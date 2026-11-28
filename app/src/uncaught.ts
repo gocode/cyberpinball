@@ -16,7 +16,8 @@
 import { createHash } from 'node:crypto';
 import * as path from 'node:path';
 import { app, BrowserWindow, crashReporter, type WebContents } from 'electron';
-import { appendErrorLog, errorLogEntry, errorLogFile, incidentLogEntry, newCrashReports, type ErrorLogKind } from '@cyberpinball/core';
+import { appendErrorLog, errorLogEntry, errorLogFile, incidentLogEntry, mayReviveWindow, newCrashReports, type ErrorLogKind } from '@cyberpinball/core';
+import { isQuitting } from './app-lifetime';
 
 /**
  * Plantages de Cyber Pinball pour les rapports automatiques (feedback-menu.ts) : exceptions non
@@ -154,6 +155,8 @@ export function reviveCrashedWindows(): void {
   const last = new WeakMap<WebContents, number>();
   app.on('render-process-gone', (_event, contents, details) => {
     if (details.reason === 'clean-exit' || selfLogged.has(contents) || contents.isDestroyed()) return;
+    // Sortie lancée : les rendus meurent avec l'application (28/11/2026 : sept « rechargée » d'un coup à la sortie).
+    if (!mayReviveWindow(isQuitting())) return;
     const win = BrowserWindow.fromWebContents(contents);
     if (!win || win.isDestroyed() || win.webContents !== contents) return;
     const again = Date.now() - (last.get(contents) ?? 0) < REVIVE_AGAIN_MS;
@@ -168,7 +171,7 @@ export function reviveCrashedWindows(): void {
       if (selfLogged.has(contents)) return;
       clearTimeout(hung);
       hung = setTimeout(() => {
-        if (contents.isDestroyed()) return;
+        if (contents.isDestroyed() || isQuitting()) return;
         write(incidentFile, incidentLogEntry(`Fenêtre « ${win.isDestroyed() ? '?' : win.getTitle()} » : ne répond plus depuis ${HUNG_WINDOW_MS / 1000} s, rendu arrêté`)); // i18n-ignore : journal
         contents.forcefullyCrashRenderer();
       }, HUNG_WINDOW_MS);

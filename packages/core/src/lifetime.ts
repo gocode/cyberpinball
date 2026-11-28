@@ -20,6 +20,29 @@
 
 /** Une fermeture demandée est forcée si le processus vit encore au bout de ce délai. */
 export const QUIT_WATCHDOG_MS = 15_000;
+/**
+ * Plantage du 28/11/2026 (PinCab, après Ghostbusters LE) : « Application Hang » à la sortie, borne
+ * redémarrée à la main. Le processus principal était figé dans un appel synchrone (Windows, écrans,
+ * barres des tâches) : la minuterie ci-dessus, dans la même boucle, ne pouvait pas se déclencher.
+ * Un fil à part (app-lifetime.ts) tue donc le processus au bout de QUIT_HARD_KILL_MS, et chaque
+ * étape de la sortie est notée au journal à son début et à sa fin (quitStepLine) : le début
+ * sans fin désigne l'étape qui bloque.
+ */
+export const QUIT_HARD_KILL_MS = 25_000;
+
+/** Ligne du journal pour une étape de la sortie : `begin` au début, `end` à la fin avec sa durée. */
+export function quitStepLine(label: string, phase: 'begin' | 'end' | 'failed', sinceQuitMs: number, stepMs = 0, detail = ''): string {
+  const at = `+${(sinceQuitMs / 1000).toFixed(1)} s`;
+  if (phase === 'begin') return `Sortie : ${label} (début, ${at})`; // i18n-ignore : journal
+  const tail = detail ? ` : ${detail}` : '';
+  return phase === 'end' ? `Sortie : ${label} terminé en ${stepMs} ms (${at})${tail}` : `Sortie : ${label} a échoué après ${stepMs} ms (${at})${tail}`; // i18n-ignore : journal
+}
+
+/** Une page dont le rendu est arrêté est rechargée, sauf quand l'application se ferme (les rendus meurent avec elle). */
+export function mayReviveWindow(quitting: boolean): boolean {
+  return !quitting;
+}
+
 /** Intervalle des nouvelles demandes du verrou d'instance unique. */
 export const SINGLE_INSTANCE_RETRY_MS = 500;
 /** Un second lancement attend au plus ce délai qu'une instance en train de se fermer libère le verrou. */

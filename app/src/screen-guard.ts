@@ -73,6 +73,7 @@ import { allowAnyForeground, foregroundWindow, hideWindow, listWindows, placeWin
 import { createWindow, desktopDisplays, isShown, OFFSCREEN, paintedOnScreen, whenReadyToShow } from './offscreen';
 import { coverDisplay, coverProblem, recoverCovered } from './cover-display';
 import { locations } from './paths';
+import { timedQuitStep } from './app-lifetime';
 import { relaunchThroughShellLauncher, shellSession } from './dedicated-session';
 import { windowsStartupDir } from './dedicated-system';
 import { handOverOrientation } from './display-orientation';
@@ -138,7 +139,7 @@ export function guardScreens(): void {
   // par le processus qui nous passe le relais ; en borne, elles restent masquées et sont reprises.
   if (fs.existsSync(taskbarMarker())) restoreTaskbars('start', parseTaskbarMarker(fs.readFileSync(taskbarMarker(), 'utf8')));
   // Une relève (app.exit, sans before-quit) laisse les barres au nouveau processus ; une fermeture les rend.
-  process.on('exit', () => (hiddenTaskbars.length > 0 || taskbarWatch) && restoreTaskbars(desktopAllowed === 'fermeture' && !relaunching ? 'quit' : 'relay'));
+  process.on('exit', () => (hiddenTaskbars.length > 0 || taskbarWatch) && timedQuitStep('barres des tâches rendues', () => restoreTaskbars(desktopAllowed === 'fermeture' && !relaunching ? 'quit' : 'relay'))); // i18n-ignore : journal
   placeVeils();
   if (cabinetTaskbars) {
     console.log('Borne lancée au démarrage de Windows : barres des tâches masquées tant que le front-end est là.');

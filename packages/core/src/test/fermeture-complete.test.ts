@@ -62,7 +62,7 @@ test('les fenêtres du menu et de l’assistant sont principales ; main.ts tient
   assert.match(read('frontend.ts'), /quitWithWindow\(win, title\)/);
   assert.match(read('wizard.ts'), /quitWithWindow\(win, /);
   const main = read('main.ts');
-  assert.match(main, /configureLifetime\(\{ relaunching: isRelaunching \}\)/);
+  assert.match(main, /configureLifetime\(\{ relaunching: isRelaunching, journalFile: /);
   // Le verrou est demandé avant que l'application ne soit prête, et rien ne s'ouvre sans lui.
   assert.ok(main.indexOf('holdSingleInstance(') < main.indexOf('app.whenReady()'), 'holdSingleInstance avant app.whenReady');
   assert.match(main, /if \(!\(await single\)\) return app\.exit\(0\);/);
