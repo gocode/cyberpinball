@@ -220,8 +220,15 @@ function spread(list: number[], n: number): number[] {
 
 /** Où brancher la reconnaissance dans le script. */
 export interface CaptureWatch {
-  /** Variable de l'objet FlexDMD dans le script (« FlexDMD »). */
+  /** Variable de l'objet qui donne l'image du DMD : FlexDMD (« FlexDMD ») ou, avec src « spa », le contrôleur VPinSPA (« Controller »). */
   flex: string;
+  /**
+   * Source de l'image. Absent : FlexDMD.DmdPixels (octets 0, 17 … 255). « spa » : contrôleur VPinSPA
+   * des tables Stern Spike (sans ROM PinMAME ni FlexDMD), image lue par Controller.RawDmdPixels.
+   */
+  src?: 'spa';
+  /** Avec src « spa » : valeur du niveau le plus clair de RawDmdPixels (15 : niveaux 0 à 15). */
+  top?: number;
   /** Variable de l'objet PinUpPlayer.PinDisplay qui a lancé le pack (« CyberPinball_PuP », « PuPlayer »). */
   pup: string;
   /** Minuteur de la table appelé à chaque image (« FrameTimer ») : la reconnaissance part au début de sa Sub <minuteur>_Timer. */
@@ -310,7 +317,9 @@ export function captureWatchLines(captures: CaptureImage[], watch: PupCapture, b
     .filter(([id]) => captures.some((c) => c.id === id))
     .map(([id, keys]) => `${P}Bg.Item(${id}) = Array(${keys.map((k) => `"${k.replace(/"/g, '""')}"`).join(', ')})`);
   const { flex, pup } = watch;
-  const settings: PupCapture = { pack: watch.pack, flex, pup, timer: watch.timer, depth: watch.depth, sig: watch.sig };
+  const settings: PupCapture = { pack: watch.pack, flex, ...(watch.src ? { src: watch.src, top: watch.top ?? SPA_TOP } : {}), pup, timer: watch.timer, depth: watch.depth, sig: watch.sig };
+  const spa = watch.src === 'spa';
+  const top = watch.top ?? SPA_TOP;
   return [
     CAPTURE_HEAD + JSON.stringify(settings),
     `Dim ${P}Full, ${P}Masked, ${P}Probes, ${P}Last, ${P}Next, ${P}Sig, ${P}SigUntil, ${P}Bg, ${P}BgOf`,
@@ -333,6 +342,22 @@ export function captureWatchLines(captures: CaptureImage[], watch: PupCapture, b
     `    If ${P}BgOf.Item(s) <> e Then ${P}Changes = True : ${P}BgOf.Item(s) = e`,
     `  Next`,
     `End Function`,
+    // Contrôleur VPinSPA : RawDmdPixels en niveaux 0 à top, remis à l'échelle de FlexDMD (0, 17 … 255) pour que tout le reste soit commun.
+    ...(spa
+      ? [
+          `Function ${P}Spa(o)`,
+          `  Dim r, q, i : ${P}Spa = Empty`,
+          `  r = o.RawDmdPixels`,
+          `  If Err Then Err.Clear : Exit Function`,
+          `  If Not IsArray(r) Then Exit Function`,
+          `  If UBound(r) <> ${PIXELS - 1} Then Exit Function`,
+          `  ReDim q(${PIXELS - 1})`,
+          `  For i = 0 To ${PIXELS - 1} : q(i) = Int(r(i) * 15 / ${top} + 0.5) * 17 : If q(i) > 255 Then q(i) = 255`,
+          `  Next`,
+          `  ${P}Spa = q`,
+          `End Function`,
+        ]
+      : []),
     `Function ${P}Join(a, b)`,
     `  Dim r : If IsArray(a) Then r = a : ReDim Preserve r(UBound(r) + 1) : r(UBound(r)) = b : ${P}Join = r Else ${P}Join = Array(b)`,
     `End Function`,
@@ -352,7 +377,7 @@ export function captureWatchLines(captures: CaptureImage[], watch: PupCapture, b
     `  ${P}Next = GameTime + ${WATCH_INTERVAL_MS}`,
     `  If Not IsObject(${flex}) Or Not IsObject(${pup}) Then Exit Sub`,
     `  Dim px, key, p, c, cands, n, i, j, t, sig, ok`,
-    `  px = ${flex}.DmdPixels`,
+    spa ? `  px = ${P}Spa(${flex})` : `  px = ${flex}.DmdPixels`,
     `  If Err Then Err.Clear : Exit Sub`,
     `  If Not IsArray(px) Then Exit Sub`,
     `  If UBound(px) <> ${PIXELS - 1} Then Exit Sub`,
@@ -445,7 +470,7 @@ export function captureBlock(script: string): { settings: PupCapture; lines: str
 
 /** Mêmes réglages : même pack, mêmes variables, même minuteur, même profondeur, mêmes captures. */
 export function sameCapture(a: PupCapture, b: PupCapture): boolean {
-  return a.pack === b.pack && a.flex === b.flex && a.pup === b.pup && a.timer.toLowerCase() === b.timer.toLowerCase() && a.depth === b.depth && a.sig === b.sig;
+  return a.pack === b.pack && a.flex === b.flex && (a.src ?? '') === (b.src ?? '') && (a.top ?? 0) === (b.top ?? 0) && a.pup === b.pup && a.timer.toLowerCase() === b.timer.toLowerCase() && a.depth === b.depth && a.sig === b.sig;
 }
 
 /**
@@ -483,7 +508,7 @@ export function captureSignature(root: string): string {
 }
 
 /** Pourquoi la reconnaissance ne peut pas être branchée sur ce script. */
-export type CaptureBlocker = 'flex' | 'depth' | 'timer' | 'pup';
+export type CaptureBlocker = 'source' | 'depth' | 'timer' | 'pup';
 
 /**
  * Réglages de la reconnaissance pour ce script (sans commentaires, scriptCode) : l'objet FlexDMD,
@@ -492,14 +517,29 @@ export type CaptureBlocker = 'flex' | 'depth' | 'timer' | 'pup';
  */
 export function captureSettings(code: string, pack: string, root: string, pup?: string): PupCapture | { blocker: CaptureBlocker } {
   const flex = findFlexDmdObject(code);
-  if (!flex) return { blocker: 'flex' };
-  const depth = flexRenderDepth(code);
+  const spaObject = flex ? undefined : findSpaController(code);
+  if (!flex && !spaObject) return { blocker: 'source' };
+  // Le contrôleur VPinSPA rend toujours 16 niveaux ; FlexDMD dit sa profondeur par RenderMode.
+  const depth = spaObject ? 4 : flexRenderDepth(code);
   if (!depth) return { blocker: 'depth' };
   const timer = findFrameTimer(code);
   if (!timer) return { blocker: 'timer' };
   const object = pup ?? findPupObject(code);
   if (!object) return { blocker: 'pup' };
-  return { pack, flex, pup: object, timer, depth, sig: captureSignature(root) };
+  if (spaObject) return { pack, flex: spaObject, src: 'spa', top: SPA_TOP, pup: object, timer, depth, sig: captureSignature(root) };
+  return { pack, flex: flex!, pup: object, timer, depth, sig: captureSignature(root) };
+}
+
+/** Niveau le plus clair de Controller.RawDmdPixels (VPinSPA), comme VPinMAME : niveaux 0 à 15. */
+export const SPA_TOP = 15;
+
+/**
+ * Variable à laquelle le script affecte CreateObject("VPinSPA.Controller") : le contrôleur des
+ * tables Stern Spike, sans ROM PinMAME ni FlexDMD (Ghostbusters LE, 28 novembre 2026). Il garde
+ * l'image du DMD dans RawDmdPixels (128 × 32), pas dans DmdPixels.
+ */
+export function findSpaController(code: string): string | undefined {
+  return /\bset\s+([a-z_]\w*)\s*=\s*createobject\s*\(\s*"vpinspa\.controller"\s*\)/i.exec(code)?.[1];
 }
 
 /** Variable à laquelle le script affecte CreateObject("PinUpPlayer.PinDisplay"). */

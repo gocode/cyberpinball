@@ -2047,8 +2047,8 @@ function captureBlockerText(blocker: CaptureBlocker | 'protected' | 'size'): str
   switch (blocker) {
     case 'protected':
       return t('Le script de la table est protégé : Cyber Pinball ne peut pas y ajouter la reconnaissance des images.');
-    case 'flex':
-      return t('Cyber Pinball ne sait reconnaître que les images de FlexDMD, et ce script ne crée pas d’objet FlexDMD.FlexDMD.');
+    case 'source':
+      return t('Cyber Pinball ne sait lire l’image du DMD que de FlexDMD et du contrôleur VPinSPA (tables Stern Spike), et ce script ne crée ni FlexDMD.FlexDMD ni VPinSPA.Controller.');
     case 'depth':
       return t('Le DMD de FlexDMD n’y est pas en niveaux de gris (RenderMode) : ni le plugin ni Cyber Pinball ne reconnaissent ses images.');
     case 'timer':
@@ -2074,7 +2074,7 @@ function pupCaptureFinding(entry: TableEntry, pack: string, root: string, overri
   const base = path.basename(entry.file).replace(/\.vpx$/i, '');
   const target = override?.file ?? path.join(entry.folder, `${base}.vbs`);
   const file = path.basename(target);
-  const params = { pack, file };
+  const params: { pack: string; file: string; dmd: string } = { pack, file, dmd: 'FlexDMD' };
   const count = tn(capture, '{n} déclencheur sur {total} attend une image du DMD (PuPCapture).', '{n} déclencheurs sur {total} attendent une image du DMD (PuPCapture).', { n: capture, total });
   const unseen = (blocker: Parameters<typeof captureBlockerText>[0]): Finding => ({
     code: 'pupCaptureUnseen',
@@ -2082,7 +2082,7 @@ function pupCaptureFinding(entry: TableEntry, pack: string, root: string, overri
     title: t('Vidéos du PuP-Pack déclenchées par le DMD : sans effet'),
     detail: [
       count,
-      t('Le plugin PUP de VPX 10.8.1 ne reçoit ces images que des ROM de PinMAME ; le DMD de cette table (FlexDMD, UltraDMD) ne les lui donne pas : ces vidéos ne se lanceront pas. Restent les vidéos de fond de chaque écran et les déclencheurs envoyés par la table.'),
+      t('Le plugin PUP de VPX 10.8.1 ne reçoit ces images que des ROM de PinMAME ; le DMD de cette table (FlexDMD, UltraDMD, VPinSPA) ne les lui donne pas : ces vidéos ne se lanceront pas. Restent les vidéos de fond de chaque écran et les déclencheurs envoyés par la table.'),
       captureBlockerText(blocker),
     ].join(' '),
   });
@@ -2096,6 +2096,7 @@ function pupCaptureFinding(entry: TableEntry, pack: string, root: string, overri
   const ours = loaderNeeded || own.loader !== undefined || /\bsub\s+CyberPinball_PuPStart\b/i.test(code);
   const settings = captureSettings(code, pack, root, ours ? 'CyberPinball_PuP' : undefined);
   if ('blocker' in settings) return unseen(settings.blocker);
+  if (settings.src === 'spa') params.dmd = 'VPinSPA';
   const current = override ? captureBlock(override.text) : undefined;
   const upToDate = current && sameCapture(current.settings, settings) && (foreign || (own.capture && sameCapture(own.capture.settings, settings)));
   if (upToDate) return undefined;
@@ -2118,10 +2119,10 @@ function pupCaptureFinding(entry: TableEntry, pack: string, root: string, overri
       count,
       current
         ? t('Les captures de pupvideos\\{pack} ou le script ont changé depuis que Cyber Pinball a écrit la reconnaissance des images dans {file}.', params)
-        : t('Le plugin PUP de VPX 10.8.1 ne reçoit ces images que des ROM de PinMAME ; FlexDMD ne les lui donne pas.'),
+        : t('Le plugin PUP de VPX 10.8.1 ne reçoit ces images que des ROM de PinMAME ; {dmd} ne les lui donne pas.', params),
       foreign
-        ? t('Cyber Pinball ajoute à {file} la lecture de l’image de FlexDMD, qui envoie ces déclencheurs au pack.', params)
-        : t('La table n’est pas modifiée : VPX joue {file}, une copie de son script qui lit l’image de FlexDMD et envoie ces déclencheurs au pack.', params),
+        ? t('Cyber Pinball ajoute à {file} la lecture de l’image de {dmd}, qui envoie ces déclencheurs au pack.', params)
+        : t('La table n’est pas modifiée : VPX joue {file}, une copie de son script qui lit l’image de {dmd} et envoie ces déclencheurs au pack.', params),
     ].join(' '),
     fix: { label: t('Reconnaître les images du DMD ({pack}, dans {file})', params), ops: [{ op: 'write', path: target, content, encoding: 'latin1' }] },
   };
