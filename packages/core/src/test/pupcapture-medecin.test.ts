@@ -231,6 +231,6 @@ test('bloc de reconnaissance : remplacé à sa place, réglages relus, empreinte
   fs.writeFileSync(path.join(t.pack, 'PupCapture', '11.bmp'), bmp(12));
   assert.notEqual(captureSignature(t.pack), sig);
   // Ce qui empêche de brancher la reconnaissance.
-  assert.deepEqual(captureSettings(scriptCode(GOT.replace('FlexDMD.FlexDMD', 'UltraDMD.DMDObject')), 'p', t.pack), { blocker: 'flex' });
+  assert.deepEqual(captureSettings(scriptCode(GOT.replace('FlexDMD.FlexDMD', 'UltraDMD.DMDObject')), 'p', t.pack), { blocker: 'source' });
   assert.deepEqual(captureSettings(scriptCode(GOT), 'p', t.pack), { blocker: 'pup' });
 });
