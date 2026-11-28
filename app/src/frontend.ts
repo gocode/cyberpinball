@@ -372,7 +372,7 @@ import { bridgeNudgeKeys } from './nudge-keys';
 import { observedDisplays, simulatedDisplays } from './displays';
 import { browserScreenFor } from './browser-screen';
 import { createWindow, isShown, OFFSCREEN, primaryRect, refuseOffscreen, whenReadyToShow, windowRect } from './offscreen';
-import { quitWithWindow } from './app-lifetime';
+import { quitWithWindow, timedQuitStep } from './app-lifetime';
 import { handleSecondLaunch } from './single-instance';
 import { installVpx, vpxArchivePresent } from './install-vpx';
 import { describeVcRuntime, ensureVcRuntime, vcRuntimeReady } from './vc-runtime';
@@ -5217,7 +5217,7 @@ export function startFrontend(): void {
       },
     });
   }
-  app.on('before-quit', () => {
+  app.on('before-quit', () => timedQuitStep('arrêt des services du menu', () => { // i18n-ignore : journal
     closing = true;
     ledAnimations.dispose();
     nightMode?.stop();
@@ -5243,7 +5243,7 @@ export function startFrontend(): void {
     friendContent.stop();
     liveGames.stop();
     void socialNet.stop();
-  });
+  })); // i18n-ignore : journal
 
   menuAssignments = choose ? {} : assignments;
   openWindows(assignments, cabinet && !choose ? cabinetZones(cabinet) : {});

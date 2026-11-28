@@ -3,7 +3,8 @@
 // ses autres fenêtres ni aucun processus derrière lui.
 
 import { app, BrowserWindow } from 'electron';
-import { QUIT_WATCHDOG_MS, quitAfterWindowClosed } from '@cyberpinball/core';
+import { Worker } from 'node:worker_threads';
+import { QUIT_HARD_KILL_MS, QUIT_WATCHDOG_MS, journalLine, quitAfterWindowClosed, quitStepLine } from '@cyberpinball/core';
 
 /** Fenêtres sans bouton dans la barre des tâches (createWindow le note, hors écran compris). Une
  * fenêtre inconnue (créée hors de createWindow, banc d'essai) compte comme en ayant un : elle garde l'application. */
@@ -11,12 +12,54 @@ const withoutTaskbar = new WeakSet<BrowserWindow>();
 /** Fenêtres principales : fermées depuis Windows, elles ferment l'application. */
 const mainWindows = new WeakMap<BrowserWindow, string>();
 let quitting = false;
+let quitAsked = 0;
 let installed = false;
+let journalFile: string | undefined;
 /** Relève en cours (screen-guard.ts, donné par main.ts : pas d'import circulaire avec createWindow). */
 let isRelaunching: () => boolean = () => false;
 
-export function configureLifetime(opts: { relaunching: () => boolean }): void {
+export function configureLifetime(opts: { relaunching: () => boolean; journalFile?: string }): void {
   isRelaunching = opts.relaunching;
+  journalFile = opts.journalFile;
+}
+
+/**
+ * Étape de la sortie (appel synchrone : Windows, écrans, barres des tâches) : début et fin au
+ * journal, écrits avant et après. Un début sans fin désigne ce qui a figé le processus (28/11/2026).
+ * Hors sortie en cours (relève, essai), l'étape s'exécute sans rien noter.
+ */
+export function timedQuitStep<T>(label: string, step: () => T): T {
+  if (!quitting && !exiting) return step();
+  const t0 = Date.now();
+  console.log(quitStepLine(label, 'begin', t0 - (quitAsked || t0)));
+  try {
+    const result = step();
+    console.log(quitStepLine(label, 'end', Date.now() - (quitAsked || t0), Date.now() - t0));
+    return result;
+  } catch (error) {
+    console.warn(quitStepLine(label, 'failed', Date.now() - (quitAsked || t0), Date.now() - t0, (error as Error).message));
+    throw error;
+  }
+}
+let exiting = false;
+process.once('exit', () => {
+  exiting = true;
+});
+
+/**
+ * Garde-fou hors de la boucle d'événements : la minuterie de installQuitWatch ne se déclenche pas
+ * quand le processus principal est figé dans un appel synchrone (« Application Hang », 28/11/2026).
+ * Un fil à part tue le processus au bout de QUIT_HARD_KILL_MS. Les barres des tâches et l'orientation
+ * des écrans non rendues le sont au démarrage suivant (témoins sur disque).
+ */
+function armHardKill(): void {
+  try {
+    const note = journalFile ? journalLine('avertissement', [`Fermeture : le processus principal est figé depuis ${QUIT_HARD_KILL_MS / 1000} s ; processus tué (garde-fou).`]) : ''; // i18n-ignore : journal
+    const code = `const fs=require('node:fs');setTimeout(()=>{try{if(${JSON.stringify(journalFile ?? '')}){fs.appendFileSync(${JSON.stringify(journalFile ?? '')},new Date().toISOString()+${JSON.stringify(note.replace(/^\S+/, ''))});}}catch{}try{process.kill(${process.pid},'SIGKILL')}catch{}},${QUIT_HARD_KILL_MS});`;
+    new Worker(code, { eval: true }).unref();
+  } catch (error) {
+    console.warn(`Fermeture : garde-fou du processus indisponible : ${(error as Error).message}`); // i18n-ignore : journal
+  }
 }
 
 /** createWindow : la fenêtre aura-t-elle un bouton dans la barre des tâches (skipTaskbar demandé, pas celui du hors écran) ? */
@@ -64,6 +107,11 @@ function installQuitWatch(): void {
     if (isRelaunching() || quitting) return;
     quitting = true;
     const asked = Date.now();
+    quitAsked = asked;
+    console.log(quitStepLine(`demandée, ${BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed()).length} fenêtre(s) ouverte(s)`, 'begin', 0)); // i18n-ignore : journal
+    armHardKill();
+    app.once('will-quit', () => console.log(quitStepLine('fermeture des fenêtres', 'end', Date.now() - asked, Date.now() - asked))); // i18n-ignore : journal
+    process.once('exit', () => console.log(quitStepLine('processus terminé', 'end', Date.now() - asked, 0))); // i18n-ignore : journal
     setTimeout(() => {
       const open = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
       const titles = open.map((w) => `« ${w.getTitle()} »`).join(', ');

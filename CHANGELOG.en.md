@@ -9,6 +9,9 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- Quitting Cyber Pinball can no longer hang forever: if the main process stops answering while closing (seen on the cabinet after a Ghostbusters LE game, Windows reported "Application Hang"), an independent safeguard kills it after 25 seconds. Taskbars and screen orientation are given back at the next start, as after a crash.
+- Windows whose renderer stops during shutdown are no longer reloaded in a loop: they die with the application.
+- The journal (`journal.txt`) now logs each shutdown step, start and end with its duration (menu services, screen orientation, taskbars): if it happens again, the last "début" line without an "end" shows what blocks.
 - PuP-Pack videos triggered by the DMD now work on Stern Spike tables that run on VPinSPA (Ghostbusters LE, for instance): the diagnosis offers "Match the DMD frames" as it does for FlexDMD tables, and when it can't, it tells you exactly why.
 - Pinball FX, Pinball FX3, Pinball FX Midnight and Future Pinball now play through the speakers chosen in the cabinet's "Sound" step (the playfield one, otherwise the backglass one; a screen's own speaker only comes after real speakers). These games have no output setting: they play on the Windows default output, which could be a headset or a monitor, so the sound came out of the wrong speakers. Cyber Pinball sets the "Sound" step output as the default output for the length of the game, then gives the previous one back.
 - Darkest Dungeon (Original 2023) starts again: its script reads the PuP-Pack root while the table loads, and the patched VPX (patch set 12) answered nothing until a game was set, so the script stopped and the game drowned in "Object required" errors. The PuP plugin now answers, like PinUP Player, with the table's pupvideos folder.

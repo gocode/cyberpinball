@@ -38,6 +38,7 @@ import { setDisplayOrientation } from '@cyberpinball/win-displays';
 import * as path from 'node:path';
 import { observedDisplays, orientationSimulated, simulatedOrientationFile } from './displays';
 import { locations } from './paths';
+import { timedQuitStep } from './app-lifetime';
 
 /** Le temps que Windows envoie ses notifications d'un changement d'écrans, avant de vérifier. */
 const SETTLE_MS = 1500;
@@ -164,7 +165,7 @@ export function handOverOrientation(): void {
 
 /** Sortie : l'orientation d'origine revient ; ce qui n'a pas pu revenir est noté pour le démarrage suivant. */
 function endOrientation(): void {
-  const report = orientation.end();
+  const report = timedQuitStep('orientation des écrans rendue', () => orientation.end()); // i18n-ignore : journal
   log('sortie', report);
 }
 

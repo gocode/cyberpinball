@@ -28,6 +28,7 @@ import { startFrontend } from './frontend';
 import { locations } from './paths';
 import { otherFrontendsGate } from './frontend-gate';
 import { guardScreens, isRelaunching, isRelay } from './screen-guard';
+import * as path from 'node:path';
 import { configureLifetime, isQuitting } from './app-lifetime';
 import { holdSingleInstance } from './single-instance';
 import { startIdleCursor } from './idle-cursor';
@@ -72,7 +73,7 @@ if (!superviseCabinet(loc.dataDir) && !runRelaunchWatcher() && !relaunchOnHidden
   // Lancé par le surveillant de la borne dédiée : le pouls qui lui dit que ce processus vit.
   beatPulse();
   // Fermer le menu ou l'assistant depuis Windows ferme toute l'application ; une relève n'en est pas une fermeture.
-  configureLifetime({ relaunching: isRelaunching });
+  configureLifetime({ relaunching: isRelaunching, journalFile: path.join(loc.dataDir, 'logs', 'journal.txt') });
   // Une seule instance : un second lancement ramène celle qui est ouverte (single-instance.ts).
   const single = holdSingleInstance({ relaying: isRelay(), ignore: () => isRelaunching() || isQuitting() });
   // Les appels bloquants faits avant la première fenêtre, au journal (startup-blocking.ts).
