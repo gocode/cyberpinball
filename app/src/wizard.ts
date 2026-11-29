@@ -173,7 +173,7 @@ import { joystickAxes, joystickStatus, moveVirtualAxis, onJoystickInput, pressVi
 import { installVpx, vpxArchivePresent } from './install-vpx';
 import { vcRuntimeReady } from './vc-runtime';
 import { plungerClick, plungerKey, plungerTick, plungerView, startPlungerStep, withoutPlunger, type PlungerAction, type PlungerOutcome, type PlungerStep } from './plunger-step';
-import { buttonTestClick, buttonTestKey, buttonTestTick, buttonTestUp, buttonTestView, namesToSave, startButtonTest as startButtonTestStep, type ButtonTestStep, type TestAction, type TestOutcome } from './button-test';
+import { HOLD_LEAVE_MS, buttonTestClick, buttonTestKey, buttonTestTick, buttonTestUp, buttonTestView, namesToSave, startButtonTest as startButtonTestStep, type ButtonTestStep, type TestAction, type TestOutcome } from './button-test';
 import { analogWithGain, startTiltStep, tiltClick, tiltKey, tiltTick, tiltView, type TiltAction, type TiltOutcome, type TiltStep } from './tilt-step';
 import { locations, vpxInstall, vpxProfile } from './paths';
 import { activeVpxIni, audioOutputs, syncVpxIni } from './vpx-ini';
@@ -183,7 +183,7 @@ import { arrangeAction, arrangeKey, arrangePanel, arrangeZones, startArrange, ty
 import { relaunchCovered } from './screen-guard';
 import { quitWithWindow } from './app-lifetime';
 import { otherFrontendsOnThisPc } from './frontend-gate';
-import { controlActions, controlCode, isControlRole, pressedIn, type ControlAction, type ControlSpec } from './wizard-controls';
+import { controlActions, controlCode, isControlRole, pressedIn, type ControlAction, type ControlRole, type ControlSpec } from './wizard-controls';
 import { progressView } from './wizard-progress';
 import { nextAssignableRole } from './wizard-roles';
 import { openSoundPanel } from './sound-panel';
@@ -376,6 +376,8 @@ interface SoundStep {
   chosen?: AudioSetup;
   /** Vérification rapide, paire entendue « ailleurs » : la question de toujours (où l'entendez-vous ?). */
   detail?: boolean;
+  /** Réponse en surbrillance, pour la question `key` (soundQuestion) ; une autre question repart de sa réponse proposée. */
+  choice?: { key: string; index: number };
 }
 
 /** Compte rendu de la fenêtre qui joue les sons (renderer/sound.js). */
@@ -889,7 +891,7 @@ function handleKey(input: Input): boolean {
   }
 
   if (wizard.phase === 'setups' || wizard.phase === 'sound' || wizard.phase === 'channels') {
-    const handled = wizard.phase === 'setups' ? handleSetupsKey(is) : wizard.phase === 'sound' ? handleSoundKey(is) : handleChannelKey(is);
+    const handled = wizard.phase === 'setups' ? handleSetupsKey(is) : handleSoundAnswerKey(is);
     if (!handled) return false;
     broadcast();
     return true;
@@ -955,7 +957,7 @@ function handleKey(input: Input): boolean {
 function handleKeyUp(input: Input): boolean {
   if (held?.code === input.code) stopHold();
   if (wizard.phase === 'buttonTest' && wizard.buttonTest) {
-    buttonTestUp(wizard.buttonTest, input.code);
+    buttonTestUp(wizard.buttonTest, input.code, Date.now());
     broadcast();
     return true;
   }
@@ -1012,6 +1014,8 @@ function confirmKeys(): string[] {
 /** Une touche vient d'être enfoncée : si elle reste tenue assez longtemps, la question s'ouvre (ou reçoit oui). */
 function watchHold(code: string): void {
   stopHold();
+  // Essai des boutons : les maintiens sont ceux de l'étape (menu à 2 s, Start ou Exit à 4 s, button-test.ts).
+  if (wizard.phase === 'buttonTest') return;
   const ms = quitHoldMs(wizard.phase, code, exitKeys());
   if (ms === undefined) return;
   const at = Date.now();
@@ -1156,7 +1160,10 @@ function quitGestures(): string[] {
   const capturing = CAPTURE_PHASES.includes(wizard.phase) && !isSummaryPhase(wizard.phase);
   const exit = exitKeys()[0];
   const gestures = [
-    capturing
+    // Essai des boutons : Exit tenu 2 s ouvre son menu, c'est à 4 s qu'il quitte (button-test.ts).
+    wizard.phase === 'buttonTest'
+      ? t('Exit ({key}) maintenu {n} s', { key: keyLabel(exit ?? 'Escape'), n: HOLD_LEAVE_MS / 1000 })
+      : capturing
       ? t('Toute touche maintenue {n} s', { n: QUIT_HOLD_MS.capture / 1000 })
       : exit
         ? t('Exit ({key}) maintenu {n} s', { key: keyLabel(exit), n: QUIT_HOLD_MS.exit / 1000 })
@@ -1644,6 +1651,13 @@ function handleWizardAction(action: WizardAction): void {
     broadcast();
     return;
   }
+  // Son : un clic sur une réponse vaut Start sur elle.
+  if ((wizard.phase === 'sound' || wizard.phase === 'channels') && action.type === 'button') {
+    const answer = soundQuestion()?.answers[action.index];
+    if (answer && !busy) answerSound(answer.role);
+    broadcast();
+    return;
+  }
   const capture = wizard.capture;
   if (!capture || !(wizard.phase === 'buttonsChoice' || CAPTURE_PHASES.includes(wizard.phase))) return;
   touched(capture);
@@ -1928,8 +1942,8 @@ function tiltViewFor(index: number, base: Record<string, unknown>) {
 // Étape « Essai et noms des boutons » (button-test.ts) : une option à part, jamais dans
 // l'assistant complet (demande du 28/11/2026). Les noms ne changent rien à VPinballX.ini.
 
-/** Rafraîchit le compte à rebours de l'attente du bouton à nommer. */
-const BUTTON_TEST_TICK_MS = 500;
+/** Relit le maintien du bouton tenu : sa jauge avance, puis son menu s'ouvre (ou Start enregistre, Exit quitte). */
+const BUTTON_TEST_TICK_MS = 100;
 
 function startButtonTest(): void {
   stopButtonTestTimer();
@@ -1940,7 +1954,11 @@ function startButtonTest(): void {
   buttonTestTimer = setInterval(() => {
     const step = wizard.buttonTest;
     if (wizard.phase !== 'buttonTest' || !step) return stopButtonTestTimer();
-    if (buttonTestTick(step, Date.now()) || step.mode === 'listen') broadcast();
+    if (wizard.quit || wizard.leaving) return;
+    const tick = buttonTestTick(step, Date.now());
+    if (tick === 'none') return;
+    if (tick !== 'changed') afterButtonTest(tick);
+    broadcast();
   }, BUTTON_TEST_TICK_MS);
 }
 
@@ -1951,15 +1969,17 @@ function stopButtonTestTimer(): void {
 
 /** Enregistrer : les noms donnés, sans toucher au reste du modèle ni à VPinballX.ini. */
 function afterButtonTest(outcome: TestOutcome): void {
-  if (outcome !== 'save') return;
+  if (outcome === 'stay') return;
   stopButtonTestTimer();
-  saveStep();
+  // Exit maintenu 4 s : un geste voulu, sans question (« quitter sans enregistrer », demande du 29/11/2026).
+  if (outcome === 'quit') leaveWithoutSaving();
+  else saveStep();
 }
 
 /** Étape « Essai et noms des boutons » : même écran partout, droit sur l'ancien playfield. */
 function buttonTestViewFor(index: number, base: Record<string, unknown>) {
   const label = (codes: string[]) => keyLabel(codes[0]);
-  const view = buttonTestView(wizard.buttonTest!, t('Enregistrer'), { previous: label(KEYS.previous), next: label(KEYS.next), confirm: label(KEYS.confirm) });
+  const view = buttonTestView(wizard.buttonTest!, t('Enregistrer'), { confirm: label(KEYS.confirm) });
   return {
     ...base,
     rotation: index === previousPlayfieldIndex() ? edgeRotation(previousEdge() ?? 'bottom') : 0,
@@ -2644,18 +2664,20 @@ function startSound(): void {
   wizard.phase = list.length ? 'setups' : 'sound';
 }
 
-/** Dernière place de la liste : « Aucune ne correspond : régler pas à pas ». */
-const isStepByStep = (s: NonNullable<SoundStep['setups']>) => s.index >= s.list.length;
+/** Avant-dernière place de la liste : « Aucune ne correspond : régler pas à pas ». */
+const isStepByStep = (s: NonNullable<SoundStep['setups']>) => s.index === s.list.length;
+/** Dernière place : « ← Revenir ». */
+const isSetupsBack = (s: NonNullable<SoundStep['setups']>) => s.index > s.list.length;
 
 /**
- * Propositions : flippers pour choisir, Start pour essayer (ou régler pas à pas, en dernière place),
- * Exit pour régler pas à pas, Retour arrière comme sur la première sortie.
+ * Propositions, comme toute liste du front-end : flippers pour choisir, Start pour valider la ligne en
+ * surbrillance (essayer, régler pas à pas, revenir), Exit ou Retour arrière pour revenir.
  */
 function handleSetupsKey(is: (group: string[]) => boolean): boolean {
   const sound = wizard.sound!;
   const setups = sound.setups!;
-  const count = setups.list.length + 1;
-  if (is(KEYS.back)) {
+  const count = setups.list.length + 2;
+  if (is(KEYS.back) || is(KEYS.exit) || (is(KEYS.confirm) && isSetupsBack(setups))) {
     if (isOnly('son')) askQuit();
     else {
       wizard.sound = undefined;
@@ -2665,8 +2687,9 @@ function handleSetupsKey(is: (group: string[]) => boolean): boolean {
   }
   if (is(KEYS.previous)) setups.index = (setups.index + count - 1) % count;
   else if (is(KEYS.next)) setups.index = (setups.index + 1) % count;
-  else if (is(KEYS.exit) || (is(KEYS.confirm) && isStepByStep(setups))) {
+  else if (is(KEYS.confirm) && isStepByStep(setups)) {
     sound.chosen = undefined;
+    sound.choice = undefined;
     sound.index = 0;
     wizard.phase = 'sound';
   } else if (is(KEYS.confirm)) trySetup(setups.list[setups.index]!);
@@ -2932,6 +2955,111 @@ function handleChannelKey(is: (group: string[]) => boolean): boolean {
   return true;
 }
 
+// ---------------------------------------------------------------------------
+// Réponses de l'étape « Son » : une liste, comme partout dans le front-end (demande du 29/11/2026).
+// Jusque-là, chaque bouton de la borne était une réponse (flipper gauche : fronton, Start : les deux…)
+// et l'écran montrait ces réponses comme des boutons qu'aucun flipper ne sélectionnait. Désormais les
+// flippers déplacent la surbrillance, Start valide la réponse en surbrillance, Exit revient. Chaque
+// réponse garde le traitement de l'ancien bouton (`role`), passé tel quel aux fonctions ci-dessus.
+
+interface SoundAnswer {
+  label: string;
+  /** Le bouton que cette réponse était avant : handleSoundKey et handleChannelKey le traitent comme avant. */
+  role: ControlRole;
+}
+
+/** La question posée et ses réponses, la réponse proposée d'abord en surbrillance (`initial`). */
+function soundQuestion(): { key: string; answers: SoundAnswer[]; initial: number } | undefined {
+  const sound = wizard.sound;
+  if (!sound) return undefined;
+  const back: SoundAnswer = { label: t('← Revenir'), role: 'back' };
+  if (wizard.phase === 'sound') {
+    const id = sound.outputs[sound.index]?.endpointId;
+    if (!id) return undefined;
+    const front = sound.roles.backglass === id;
+    const plateau = sound.roles.playfield === id;
+    return {
+      key: `sound:${sound.index}`,
+      answers: [
+        { label: t('Dans le fronton'), role: 'previous' },
+        { label: t('Sur le plateau'), role: 'next' },
+        { label: t('Les deux'), role: 'confirm' },
+        { label: t('Nulle part'), role: 'exit' },
+        back,
+      ],
+      // Le rôle qu'elle tient déjà : Start le garde.
+      initial: front && plateau ? 2 : front ? 0 : plateau ? 1 : 3,
+    };
+  }
+  if (wizard.phase !== 'channels') return undefined;
+  const card = sound.stereoCard;
+  if (card) {
+    return card.state === 'ask'
+      ? { key: 'card:ask', answers: [{ label: t('Oui, passer en 7.1'), role: 'confirm' }, { label: t('Non, rester en stéréo'), role: 'exit' }, back], initial: 0 }
+      : { key: 'card:windows', answers: [{ label: t('Rouvrir le panneau Son'), role: 'confirm' }, { label: t('Rester en stéréo'), role: 'exit' }, back], initial: 0 };
+  }
+  const output = playfieldAudio();
+  if (!output) return undefined;
+  const pairs = testPairs(output);
+  const pair = pairs[sound.pairIndex];
+  if (!pair) return undefined;
+  if (sound.chosen?.expected && !sound.detail) {
+    const texts = quickCheckTexts(sound.chosen.expected[pair.pair] ?? 'none');
+    return {
+      key: `quick:${sound.pairIndex}`,
+      answers: [{ label: texts.yes, role: 'confirm' }, { label: t('Entendu ailleurs'), role: 'previous' }, { label: t('Aucun son'), role: 'exit' }, back],
+      initial: 0,
+    };
+  }
+  return {
+    key: `pair:${sound.pairIndex}:${sound.detail ? 'detail' : ''}`,
+    answers: [
+      { label: t('Plateau, près de toi'), role: 'previous' },
+      { label: t('Plateau, côté fronton'), role: 'next' },
+      { label: t('Dans le fronton'), role: 'confirm' },
+      { label: t('Rien entendu'), role: 'exit' },
+      back,
+    ],
+    initial: 0,
+  };
+}
+
+function soundChoice(question: { key: string; initial: number }): number {
+  const choice = wizard.sound?.choice;
+  return choice?.key === question.key ? choice.index : question.initial;
+}
+
+/** Start sur une réponse : le traitement de l'ancien bouton ; la question suivante repart de sa réponse proposée. */
+function answerSound(role: ControlRole): void {
+  const sound = wizard.sound!;
+  const as = (group: string[]) => group === KEYS[role];
+  sound.choice = undefined;
+  if (wizard.phase === 'sound') handleSoundKey(as);
+  else handleChannelKey(as);
+}
+
+/** Flippers : la surbrillance ; Start : la réponse ; Exit ou Retour arrière : revenir. */
+function handleSoundAnswerKey(is: (group: string[]) => boolean): boolean {
+  const question = soundQuestion();
+  if (!question) return false;
+  const count = question.answers.length;
+  const at = soundChoice(question);
+  if (is(KEYS.previous)) wizard.sound!.choice = { key: question.key, index: (at - 1 + count) % count };
+  else if (is(KEYS.next)) wizard.sound!.choice = { key: question.key, index: (at + 1) % count };
+  else if (is(KEYS.confirm)) answerSound(question.answers[at]!.role);
+  else if (is(KEYS.exit) || is(KEYS.back)) answerSound('back');
+  else return false;
+  return true;
+}
+
+/** Les réponses, pour screen.js : la liste des boutons, une seule en surbrillance, chacune cliquable. */
+function soundAnswersView() {
+  const question = soundQuestion();
+  if (!question) return undefined;
+  const at = soundChoice(question);
+  return question.answers.map((a, index) => ({ label: a.label, key: '', state: 'answer', selected: index === at, act: { type: 'button', index } }));
+}
+
 /** Retour arrière depuis le récapitulatif : la dernière question posée. */
 function backFromSummary(): void {
   if (isOnly('playfield')) {
@@ -3057,7 +3185,7 @@ function soundNotice(): string | undefined {
     case 'no-labels':
       return t('Electron ne donne pas le nom des sorties audio : aucun son joué.');
     case 'channels':
-      return t('Electron n’a ouvert que {n} canaux sur cette sortie : ces haut-parleurs ne peuvent pas être testés. Exit : rien entendu.', { n: status.maxChannels ?? 0 });
+      return t('Electron n’a ouvert que {n} canaux sur cette sortie : ces haut-parleurs ne peuvent pas être testés : choisis « Rien entendu ».', { n: status.maxChannels ?? 0 });
     default:
       return t('Le son n’a pas pu être joué ({detail}).', { detail: status.detail ?? status.reason ?? '' });
   }
@@ -3965,18 +4093,14 @@ function setupsScreen(base: Record<string, unknown>, assignedRole: RoleId | unde
     name: '',
     details: '',
     step: setups.detected,
-    hint: t('Flippers : choisir · Start : essayer cette configuration · Exit : régler pas à pas'),
+    // La même ligne que partout : la liste est le seul focus, « ← Revenir » en est la dernière ligne.
+    hint: SOUND_HINT(),
     setups: setupsView(setups.list, setups.index),
-    // Un seul focus : la proposition choisie ; les commandes ne s'allument pas.
-    actions: controls([
-      { role: 'back', label: t('Revenir') },
-      { role: 'previous', label: t('◀ Précédente') },
-      { role: 'next', label: t('Suivante ▶') },
-      { role: 'confirm', label: isStepByStep(setups) ? t('Régler pas à pas') : t('Essayer') },
-      { role: 'exit', label: t('Pas à pas') },
-    ]),
   };
 }
+
+/** L'aide des listes de l'étape « Son », la même à chaque question. */
+const SOUND_HINT = () => t('Flippers : choisir · Start : valider · Exit : revenir');
 
 /**
  * Étapes « Son » et « Canaux » : la question s'affiche sur le playfield, que le
@@ -4011,15 +4135,9 @@ function soundView(index: number, base: { notice?: string } & Record<string, unk
         role: audioRoleLabel(output.endpointId),
         reason: reason ? t(' (proposé : {reason})', { reason }) : '',
       }),
-      hint: t('Flipper gauche : fronton · Flipper droit : plateau · Start : les deux · Exit : aucun, sortie suivante'),
-      // Son seul, première sortie : rien avant, Retour arrière propose de quitter (bouton du haut).
-      actions: controls([
-        !(isOnly('son') && sound.index === 0) && { role: 'back', label: t('Revenir') },
-        { role: 'previous', label: t('Dans le fronton') },
-        { role: 'next', label: t('Sur le plateau') },
-        { role: 'confirm', label: t('Les deux') },
-        { role: 'exit', label: t('Aucun') },
-      ]),
+      hint: SOUND_HINT(),
+      // Les réponses en liste, la réponse actuelle en surbrillance (soundQuestion).
+      buttons: soundAnswersView(),
     };
   }
 
@@ -4038,14 +4156,8 @@ function soundView(index: number, base: { notice?: string } & Record<string, unk
         : sound.chosen?.needsChannels === 6
           ? t('Dans le panneau Son de Windows : « {name} », Configurer, 5.1 Surround, puis Suivant jusqu’au bout. La vérification démarre dès que Windows annonce le 5.1.', { name: output.friendlyName })
           : t('Dans le panneau Son de Windows : « {name} », Configurer, 7.1 Surround, puis Suivant jusqu’au bout. Le test des haut-parleurs démarre dès que Windows annonce le 5.1 ou le 7.1. Le 5.1 suffit pour deux exciters, quatre demandent le 7.1. Ni l’un ni l’autre : cette sortie reste en stéréo, il faut une carte son 7.1.', { name: output.friendlyName }),
-      hint: asking
-        ? t('Start : oui, passer cette carte en 7.1 · Exit : non, rester en stéréo · Retour arrière : revenir')
-        : t('Start : rouvrir le panneau Son · Exit : rester en stéréo · Retour arrière : revenir'),
-      actions: controls([
-        { role: 'back', label: t('Revenir') },
-        { role: 'confirm', label: asking ? t('Oui, passer en 7.1') : t('Rouvrir le panneau Son'), primary: true },
-        { role: 'exit', label: asking ? t('Non, stéréo') : t('Rester en stéréo') },
-      ]),
+      hint: SOUND_HINT(),
+      buttons: soundAnswersView(),
     };
   }
 
@@ -4066,14 +4178,9 @@ function soundView(index: number, base: { notice?: string } & Record<string, unk
       details: '',
       notice,
       step: texts.step,
-      hint: t('Start : oui · Flippers : entendu ailleurs · Exit : aucun son · Retour arrière : revenir'),
+      hint: SOUND_HINT(),
       cabinet: quickCheckCabinet(chosen, pairs.map((p) => p.pair), sound.pairIndex),
-      actions: controls([
-        { role: 'back', label: t('Revenir') },
-        { role: 'confirm', label: texts.yes, primary: true },
-        { role: 'previous', label: t('Ailleurs') },
-        { role: 'exit', label: t('Aucun son') },
-      ]),
+      buttons: soundAnswersView(),
     };
   }
   const answered = pairs
@@ -4090,14 +4197,8 @@ function soundView(index: number, base: { notice?: string } & Record<string, unk
     details,
     notice,
     step: t('Un bip à gauche, puis un plus aigu à droite : où sont ces haut-parleurs ?{answered}', { answered: answered ? ` (${answered})` : '' }),
-    hint: t('Flipper gauche : plateau, près de toi · Flipper droit : plateau, côté fronton · Start : dans le fronton · Exit : rien entendu'),
-    actions: controls([
-      { role: 'back', label: t('Revenir') },
-      { role: 'previous', label: t('Plateau, près de toi') },
-      { role: 'next', label: t('Plateau, côté fronton') },
-      { role: 'confirm', label: t('Dans le fronton') },
-      { role: 'exit', label: t('Rien entendu') },
-    ]),
+    hint: SOUND_HINT(),
+    buttons: soundAnswersView(),
   };
 }
 

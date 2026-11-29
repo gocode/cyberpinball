@@ -4,12 +4,19 @@
 //    touches du clavier d'un encodeur dès qu'on les appuie ou qu'un rôle les tient) est une case ;
 //    elle s'allume quand on appuie, compte les appuis et dit « jamais appuyé » tant que rien n'est
 //    venu : un bouton muet est un fil, un contact ou une entrée de la carte à vérifier.
-// 2. Noms : « Nommer un bouton » attend l'appui sur le bouton à nommer, puis propose un nom prêt
-//    (« Flipper gauche »…) ou un repère et une place (« Bouton rouge devant »). Le nom suit le bouton
-//    partout où l'interface le cite (button-names.ts, keyLabel).
+// 2. Noms : un bouton maintenu 2 s ouvre son menu (ou un clic sur sa case) : un nom prêt
+//    (« Flipper gauche »…), un repère et une place (« Bouton rouge devant »), ou un nom écrit. Le nom
+//    suit le bouton partout où l'interface le cite (button-names.ts, keyLabel).
 //
-// Tout se fait aux boutons de la borne (flippers : choisir, Start : valider) ou à la souris. Ce module
-// ne connaît ni la fenêtre ni le disque : wizard.ts le branche, button-test.test.ts l'essaie.
+// Les quatre boutons de l'interface sont aussi ceux qu'on essaie : un appui court ne fait donc
+// qu'essayer, jamais choisir ni valider (demande du 29/11/2026, l'ancien écran déplaçait un choix
+// d'action à chaque essai d'un flipper). Les gestes tenus, et seulement à l'essai :
+//   - n'importe quel bouton maintenu 2 s : son menu ;
+//   - Start maintenu 4 s : enregistrer et quitter (relâché entre 2 et 4 s : son menu) ;
+//   - Exit maintenu 4 s : quitter sans enregistrer (relâché entre 2 et 4 s : son menu).
+// Dans un menu, la règle de tout le front-end : flippers pour choisir, Start pour valider, Exit pour
+// revenir. Ce module ne connaît ni la fenêtre ni le disque : wizard.ts le branche,
+// button-test-etape.test.ts l'essaie.
 
 import {
   BUTTONS,
@@ -31,15 +38,22 @@ import {
 } from '@cyberpinball/core';
 import type { JoystickDevice } from '@cyberpinball/win-displays';
 
-/** Sans appui, l'attente du bouton à nommer s'arrête d'elle-même. */
-export const LISTEN_MS = 15_000;
+/** Maintien qui ouvre le menu d'un bouton. */
+export const HOLD_MENU_MS = 2_000;
+/** Maintien de Start (enregistrer) ou d'Exit (quitter sans enregistrer). */
+export const HOLD_LEAVE_MS = 4_000;
+/** En dessous, un appui est un essai : la jauge du maintien ne se montre pas. */
+export const HOLD_SHOWN_MS = 300;
 /** Lignes du choix du nom montrées à la fois (la liste des noms prêts en a une quinzaine). */
 export const CHOICE_ROWS = 7;
 
-export type TestAction = 'name' | 'save' | 'cancel';
+/** Commandes à la souris de l'essai : les mêmes que Start et Exit maintenus. */
+export type TestAction = 'save' | 'quit';
 
-/** Écran d'attente : « Appuie sur le bouton à nommer ». */
-type Mode = 'test' | 'listen' | 'choose';
+type Mode = 'test' | 'choose';
+
+/** Ce que fait le bouton tenu, s'il le reste assez : Start enregistre, Exit quitte, les autres ouvrent leur menu. */
+type HoldRole = 'save' | 'quit' | 'menu';
 
 /** Niveau du choix du nom : le départ, les noms prêts, ou le repère puis la place. */
 type Stage = 'root' | 'ready' | 'marker' | 'position' | 'text';
@@ -77,8 +91,10 @@ export interface ButtonTestStep {
   counts: Map<string, number>;
   last?: string;
   mode: Mode;
-  selected: TestAction;
-  listenUntil: number;
+  /** Le bouton tenu à l'essai (le dernier enfoncé), depuis quand, et ce qu'il fera. */
+  hold?: { code: string; at: number; role: HoldRole };
+  /** Bouton dont le maintien vient d'agir : ses appuis répétés sont ignorés jusqu'au relâchement. */
+  swallow?: string;
   /** Bouton en train d'être nommé. */
   target?: string;
   stage: Stage;
@@ -125,8 +141,6 @@ export function startButtonTest(names: ButtonNames | undefined, devices: readonl
     down: new Set(),
     counts: new Map(),
     mode: 'test',
-    selected: 'name',
-    listenUntil: 0,
     stage: 'root',
     option: 0,
     text: '',
@@ -148,10 +162,6 @@ export function testedCount(step: ButtonTestStep): { tested: number; total: numb
   return { tested: step.pins.filter((p) => step.counts.has(p.code)).length, total: step.pins.length };
 }
 
-function actions(step: ButtonTestStep): TestAction[] {
-  return step.mode === 'listen' ? ['cancel'] : step.mode === 'test' ? ['name', 'save'] : [];
-}
-
 function options(step: ButtonTestStep): Option[] {
   const back: Option = { label: t('← Revenir'), go: step.stage === 'position' ? 'marker' : 'root', isBack: true };
   switch (step.stage) {
@@ -161,7 +171,7 @@ function options(step: ButtonTestStep): Option[] {
         { label: t('Un repère et une place : « Bouton rouge devant »…'), go: 'marker' },
         { label: t('Écrire un nom à toi…'), go: 'text' },
         ...(step.target && step.names[step.target] ? [{ label: t('Retirer son nom'), go: 'clear' as const }] : []),
-        { label: t('Annuler'), go: 'cancel' },
+        { label: t('← Revenir à l’essai'), go: 'cancel', isBack: true },
       ];
     case 'ready':
       return [...readyNames().map((label) => ({ label, pick: label })), back];
@@ -216,17 +226,20 @@ export interface TestKeys {
   previous: boolean;
   next: boolean;
   confirm: boolean;
-  /** Exit ou Retour : remonte d'un niveau dans le choix du nom. */
+  /** Exit ou Retour : remonte d'un niveau dans le choix du nom ; maintenu à l'essai, quitte. */
   back: boolean;
 }
 
-export type TestOutcome = 'stay' | 'save';
+/** `save` : enregistrer et quitter ; `quit` : quitter sans enregistrer. */
+export type TestOutcome = 'stay' | 'save' | 'quit';
 
 /**
- * Une touche pendant l'étape. Chaque appui allume sa case ; ensuite, selon l'écran : l'attente du bouton
- * à nommer le prend, le choix du nom le déplace, l'essai déplace son choix d'action. `repeat` : touche tenue.
+ * Une touche pendant l'étape. Chaque appui allume sa case ; à l'essai, il ne fait rien d'autre (son
+ * maintien est suivi par buttonTestTick) ; dans un menu, il choisit, valide ou revient. `repeat` : touche tenue.
  */
 export function buttonTestKey(step: ButtonTestStep, keys: TestKeys, code: string, repeat: boolean, now: number, typed?: string): TestOutcome {
+  // Le bouton dont le maintien vient d'ouvrir le menu : rien jusqu'à son relâchement (un flipper tenu défilerait).
+  if (step.swallow === code) return 'stay';
   // Saisie libre au clavier : la lettre tapée s'écrit, Retour arrière efface, Entrée valide. Ce ne sont pas des appuis d'essai.
   if (step.mode === 'choose' && step.stage === 'text') {
     if (code === 'Enter' || code === 'NumpadEnter') {
@@ -248,14 +261,6 @@ export function buttonTestKey(step: ButtonTestStep, keys: TestKeys, code: string
     step.last = code;
     addPin(step, code);
   }
-  if (step.mode === 'listen') {
-    if (repeat) return 'stay';
-    step.target = code;
-    step.mode = 'choose';
-    step.stage = 'root';
-    step.option = 0;
-    return 'stay';
-  }
   if (step.mode === 'choose') {
     const list = options(step);
     if (keys.previous) step.option = (step.option - 1 + list.length) % list.length;
@@ -265,47 +270,52 @@ export function buttonTestKey(step: ButtonTestStep, keys: TestKeys, code: string
     else if (keys.back && !repeat) chooseOption(step, step.stage === 'text' ? { label: '', go: 'root' } : (list.find((o) => o.isBack || o.go === 'cancel') ?? list[0]!));
     return 'stay';
   }
-  if (repeat) return 'stay';
-  // Exit se teste comme les autres : on sort par Exit maintenu 2 s ou Ctrl+Q (wizard.ts, watchHold).
-  const list = actions(step);
-  const at = Math.max(0, list.indexOf(step.selected));
-  if (keys.previous) step.selected = list[(at - 1 + list.length) % list.length]!;
-  else if (keys.next) step.selected = list[(at + 1) % list.length]!;
-  else if (keys.confirm) return chooseAction(step, list[at]!, now);
+  // À l'essai, un appui n'est qu'un essai : seul son maintien compte (le dernier bouton enfoncé).
+  if (!repeat) step.hold = { code, at: now, role: keys.confirm ? 'save' : keys.back ? 'quit' : 'menu' };
   return 'stay';
 }
 
-/** Un bouton relâché : sa case s'éteint (le compte reste). */
-export function buttonTestUp(step: ButtonTestStep, code: string): void {
+/**
+ * Un bouton relâché : sa case s'éteint (le compte reste). Start ou Exit relâché entre 2 et 4 s ouvre
+ * son menu (avant 2 s : un essai ; à 4 s, buttonTestTick a déjà enregistré ou quitté).
+ */
+export function buttonTestUp(step: ButtonTestStep, code: string, now = Date.now()): void {
   step.down.delete(code);
+  if (step.swallow === code) step.swallow = undefined;
+  const hold = step.hold;
+  if (hold?.code !== code) return;
+  step.hold = undefined;
+  if (step.mode === 'test' && now - hold.at >= HOLD_MENU_MS) openMenu(step, code);
 }
 
-/** Clic sur une ligne du choix du nom (indice) ou sur une action. */
-export function buttonTestClick(step: ButtonTestStep, what: { row: number } | { action: TestAction }, now: number): TestOutcome {
-  if ('action' in what) return chooseAction(step, what.action, now);
-  if (step.mode !== 'choose') return 'stay';
+/** Le menu d'un bouton : son nom, à choisir aux flippers. */
+function openMenu(step: ButtonTestStep, code: string): void {
+  addPin(step, code);
+  step.hold = undefined;
+  step.mode = 'choose';
+  step.target = code;
+  step.stage = 'root';
+  step.option = 0;
+  step.done = undefined;
+}
+
+/**
+ * Clic sur une ligne du menu (indice), sur une case de l'essai (indice dans `pins` : son menu) ou sur
+ * une commande (enregistrer, quitter).
+ */
+export function buttonTestClick(step: ButtonTestStep, what: { row: number } | { action: TestAction }, _now?: number): TestOutcome {
+  if ('action' in what) return what.action;
+  if (step.mode === 'test') {
+    const pin = step.pins[what.row];
+    if (pin) openMenu(step, pin.code);
+    return 'stay';
+  }
   const option = options(step)[what.row];
   if (option) {
     step.option = what.row;
     chooseOption(step, option);
   }
   return 'stay';
-}
-
-function chooseAction(step: ButtonTestStep, action: TestAction, now: number): TestOutcome {
-  step.selected = action === 'cancel' ? 'name' : action;
-  switch (action) {
-    case 'save':
-      return 'save';
-    case 'name':
-      step.mode = 'listen';
-      step.listenUntil = now + LISTEN_MS;
-      step.done = undefined;
-      return 'stay';
-    case 'cancel':
-      step.mode = 'test';
-      return 'stay';
-  }
 }
 
 function chooseOption(step: ButtonTestStep, option: Option): void {
@@ -362,11 +372,36 @@ function name(step: ButtonTestStep, value: string | undefined): void {
   step.option = 0;
 }
 
-/** Remet l'attente à zéro quand elle a trop duré ; vrai si l'écran a changé. */
-export function buttonTestTick(step: ButtonTestStep, now: number): boolean {
-  if (step.mode !== 'listen' || now < step.listenUntil) return false;
-  step.mode = 'test';
-  return true;
+/**
+ * Le maintien du bouton tenu, relu régulièrement. `changed` : la jauge avance (l'écran se redessine) ;
+ * `save` ou `quit` : Start ou Exit tenu 4 s ; `none` : rien à montrer.
+ */
+export function buttonTestTick(step: ButtonTestStep, now: number): 'none' | 'changed' | 'save' | 'quit' {
+  const hold = step.hold;
+  if (step.mode !== 'test' || !hold) return 'none';
+  const elapsed = now - hold.at;
+  if (hold.role === 'menu' && elapsed >= HOLD_MENU_MS) {
+    step.swallow = hold.code;
+    openMenu(step, hold.code);
+    return 'changed';
+  }
+  if (hold.role !== 'menu' && elapsed >= HOLD_LEAVE_MS) {
+    step.swallow = hold.code;
+    step.hold = undefined;
+    return hold.role;
+  }
+  return elapsed >= HOLD_SHOWN_MS ? 'changed' : 'none';
+}
+
+/** La jauge du bouton tenu : de 0 à 1 jusqu'au menu, puis, pour Start et Exit, de nouveau jusqu'à 4 s. */
+function holdGauge(step: ButtonTestStep, now: number): { code: string; fill: number; label: string; leaving: boolean } | undefined {
+  const hold = step.hold;
+  if (step.mode !== 'test' || !hold) return undefined;
+  const elapsed = now - hold.at;
+  if (elapsed < HOLD_SHOWN_MS) return undefined;
+  if (elapsed < HOLD_MENU_MS) return { code: hold.code, fill: elapsed / HOLD_MENU_MS, label: t('Son menu…'), leaving: false };
+  const fill = Math.min(1, (elapsed - HOLD_MENU_MS) / (HOLD_LEAVE_MS - HOLD_MENU_MS));
+  return { code: hold.code, fill, label: hold.role === 'save' ? t('Enregistrer…') : t('Quitter…'), leaving: true };
 }
 
 /**
@@ -378,22 +413,24 @@ export function namesToSave(step: ButtonTestStep): ButtonNames {
 }
 
 export interface TestViewKeys {
-  previous: string;
-  next: string;
+  /** Start de la borne, pour dire son maintien. */
   confirm: string;
 }
 
-/** Ce que screen.js affiche : la carte et ses cases, le choix du nom, les actions, l'aide. */
+/** Ce que screen.js affiche : la carte et ses cases, le menu d'un bouton, les commandes. */
 export function buttonTestView(step: ButtonTestStep, saveLabel: string, keys: TestViewKeys, now = Date.now()) {
   const { tested, total } = testedCount(step);
   const silent = step.pins.filter((p) => !step.counts.has(p.code) && joystickButton(p.code)).length;
   const label = (code: string) => (step.names[code] ? `${step.names[code]} (${defaultKeyLabel(code)})` : defaultKeyLabel(code));
+  const gauge = holdGauge(step, now);
   let line: string;
-  if (step.mode === 'listen') line = t('Appuie sur le bouton à nommer… ({s} s)', { s: Math.max(0, Math.ceil((step.listenUntil - now) / 1000)) });
-  else if (step.mode === 'choose') line = t('Nom de {button}', { button: label(step.target!) });
+  if (step.mode === 'choose') {
+    const roles = step.roles.get(step.target!) ?? [];
+    line = roles.length ? t('{button} · {roles}', { button: label(step.target!), roles: roles.join(' · ') }) : label(step.target!);
+  } else if (gauge?.leaving) line = step.hold!.role === 'save' ? t('Relâche : son menu · garde-le : enregistrer et quitter') : t('Relâche : son menu · garde-le : quitter sans enregistrer');
+  else if (gauge) line = t('Garde-le appuyé : son menu s’ouvre');
   else if (total === 0) line = t('Aucun joystick branché : appuie sur les boutons du clavier pour les essayer.');
   else line = silent && tested ? t('Boutons essayés : {tested} sur {total} · sans réponse sur la carte : {silent}', { tested, total, silent }) : t('Boutons essayés : {tested} sur {total}', { tested, total });
-  const selected = step.mode === 'test' ? step.selected : undefined;
   const list = step.mode === 'choose' ? options(step) : [];
   // Une liste longue (les noms prêts) ne montre que CHOICE_ROWS lignes autour du choix : elle ne déborde jamais de l'écran.
   const first = Math.max(0, Math.min(step.option - Math.floor(CHOICE_ROWS / 2), list.length - CHOICE_ROWS));
@@ -413,12 +450,12 @@ export function buttonTestView(step: ButtonTestStep, saveLabel: string, keys: Te
           : step.stage === 'position'
             ? title(t('Où est-il sur la borne ?'))
             : title(t('Comment l’appeler ?'))
-        : t('Appuie sur chaque bouton : sa case s’allume et compte les appuis.'),
-    details: step.mode === 'test' ? t('Une case qui reste muette : fil, contact ou entrée de la carte à vérifier. Les noms que tu donnes remplacent « Bouton 7 » partout : aide-mémoire, relevé, indications.') : '',
-    notice: step.done,
+        : t('Appuie sur un bouton pour l’essayer · garde-le appuyé pour le nommer'),
+    details: '',
+    notice: step.mode === 'test' ? step.done : undefined,
     step: line,
     // Pendant le choix du nom, la liste des choix prend la place des cases.
-    pins: (step.mode === 'choose' ? [] : step.pins).map((p) => ({
+    pins: (step.mode === 'choose' ? [] : step.pins).map((p, index) => ({
       id: p.code,
       group: p.group,
       title: step.names[p.code] ?? p.short,
@@ -427,17 +464,18 @@ export function buttonTestView(step: ButtonTestStep, saveLabel: string, keys: Te
       count: step.counts.get(p.code) ?? 0,
       state: step.down.has(p.code) ? 'lit' : step.last === p.code ? 'last' : step.counts.has(p.code) ? 'tested' : 'idle',
       target: step.target === p.code,
+      // Le maintien en cours : la case se remplit, puis (Start, Exit) se remplit de nouveau jusqu'à 4 s.
+      ...(gauge?.code === p.code && { hold: { fill: gauge.fill, label: gauge.label, leaving: gauge.leaving } }),
+      // À la souris : un clic sur la case ouvre son menu.
+      act: { type: 'button', index },
     })),
     keyboard: typing,
     buttons: step.mode === 'choose' ? window_.map((i) => ({ label: list[i]!.label, key: '', state: 'done', selected: step.option === i, act: { type: 'button', index: i } })) : undefined,
-    actions: actions(step).map((id) => ({ id, label: id === 'save' ? saveLabel : id === 'name' ? t('Nommer un bouton') : t('Annuler'), selected: selected === id })),
-    hint:
-      typing
-        ? t('Flippers ({left} / {right}) : choisir une touche · Start ({start}) : l’écrire · « ✔ Valider » pour finir · au clavier : tape, Entrée valide', { left: keys.previous, right: keys.next, start: keys.confirm })
-        : step.mode === 'choose'
-        ? t('Flippers ({left} / {right}) : choisir · Start ({start}) : valider · Clic sur une ligne : la choisir', { left: keys.previous, right: keys.next, start: keys.confirm })
-        : step.mode === 'listen'
-          ? t('Appuie sur le bouton à nommer · ou clique sur « Annuler »')
-          : t('Flippers ({left} / {right}) : choisir une action · Start ({start}) : la lancer', { left: keys.previous, right: keys.next, start: keys.confirm }),
+    // À l'essai seulement, « Enregistrer » et son geste dessous ; jamais en surbrillance : aucun flipper
+    // ne s'y promène, c'est le geste de Start, cliquable aussi. « Quitter sans enregistrer » est le
+    // bouton du haut de chaque écran (wizard.ts, quitGestures : Exit maintenu 4 s ici).
+    actions: step.mode === 'test' ? [{ id: 'save', label: saveLabel, keys: t('{key} maintenu {n} s', { key: keys.confirm, n: HOLD_LEAVE_MS / 1000 }), selected: false }] : undefined,
+    // Dans un menu, la même règle que partout : une ligne, toujours la même.
+    hint: typing ? t('Flippers : choisir une lettre · Start : l’écrire · Exit : revenir · au clavier : tape, Entrée valide') : step.mode === 'choose' ? t('Flippers : choisir · Start : valider · Exit : revenir') : '',
   };
 }

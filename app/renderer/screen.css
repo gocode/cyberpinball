@@ -226,6 +226,19 @@ body {
   font-size: 2.6vmin;
 }
 
+/* Son : les réponses en une colonne, les flippers passent de l'une à l'autre, Start valide celle qui est cerclée. */
+#screen.sound .buttons-list {
+  grid-template-columns: minmax(0, 1fr);
+  width: min(80%, 80vmin);
+  gap: 0.6vmin;
+  font-size: 2.3vmin;
+}
+
+#screen .buttons-list li.answer {
+  padding: 0.6vmin 2vmin;
+  cursor: pointer;
+}
+
 /* Saisie libre du nom d'un bouton : les touches en grille, la touche choisie cerclée comme une ligne choisie. */
 #screen.plunger .buttons-list.keyboard {
   grid-template-columns: repeat(10, minmax(0, 1fr));
@@ -315,6 +328,44 @@ body {
 
 .pin.target {
   border-color: var(--accent);
+}
+
+/* Cliquable : un clic ouvre le menu du bouton, comme son maintien. */
+.pin[data-act] {
+  cursor: pointer;
+}
+
+/*
+ * Maintien en cours : la case se remplit de bas en haut jusqu'à son menu (2 s), puis, pour Start et
+ * Exit, une seconde fois jusqu'à enregistrer ou quitter (4 s). Ce qui va arriver s'écrit dessus.
+ */
+.pin.holding {
+  position: relative;
+  overflow: hidden;
+}
+
+.pin-hold {
+  position: absolute;
+  inset: auto 0 0;
+  height: calc(var(--hold, 0) * 100%);
+  background: var(--signal-wash);
+  pointer-events: none;
+}
+
+.pin.leaving .pin-hold {
+  background: var(--signal-haze);
+}
+
+.pin-hold-label {
+  position: relative;
+  flex-basis: 100%;
+  font-style: normal;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.pin.holding > :not(.pin-hold) {
+  position: relative;
 }
 
 @container (max-aspect-ratio: 1 / 1) {
