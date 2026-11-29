@@ -11,6 +11,7 @@ import {
   iniMatchesVersion,
   knownTableInstallations,
   listInstallationTables,
+  type InstallationLayout,
   type InstallationTable,
   originIniCandidates,
   parsePovXml,
@@ -76,7 +77,7 @@ export function originPlan(originVpx: string, exe: string, orientation: Playfiel
 }
 
 /** Tables des autres installations du PC, lues une fois par session (« Point de vue » d'une table reprise avant). */
-let installed: InstallationTable[] | undefined;
+let installed: { table: InstallationTable; layout: InstallationLayout }[] | undefined;
 
 /**
  * La table d'une autre installation dont `tableFile` est la copie, et le VPX qui l'y jouait : même nom de fichier, ou
@@ -84,7 +85,18 @@ let installed: InstallationTable[] | undefined;
  * introuvable, ou sans VPX connu.
  */
 export function findOriginTable(tableFile: string, exclude: string[]): { vpx: string; exe: string } | undefined {
-  installed ??= knownTableInstallations(['C:', 'D:', 'E:', 'F:'], exclude, installationHints()).flatMap((layout) => listInstallationTables(layout));
+  const found = findOrigin(tableFile, exclude, (t) => Boolean(t.vpxExe));
+  return found ? { vpx: found.table.vpx, exe: found.table.vpxExe! } : undefined;
+}
+
+/** L'installation d'où `tableFile` a été reprise (même rapprochement que findOriginTable, VPX connu ou non). */
+export function findOriginInstallation(tableFile: string, exclude: string[]): { vpx: string; layout: InstallationLayout } | undefined {
+  const found = findOrigin(tableFile, exclude, () => true);
+  return found ? { vpx: found.table.vpx, layout: found.layout } : undefined;
+}
+
+function findOrigin(tableFile: string, exclude: string[], keep: (t: InstallationTable) => boolean): { table: InstallationTable; layout: InstallationLayout } | undefined {
+  installed ??= knownTableInstallations(['C:', 'D:', 'E:', 'F:'], exclude, installationHints()).flatMap((layout) => listInstallationTables(layout).map((table) => ({ table, layout })));
   const name = path.basename(tableFile).toLowerCase();
   let size = -1;
   try {
@@ -101,8 +113,7 @@ export function findOriginTable(tableFile: string, exclude: string[]): { vpx: st
       return false;
     }
   };
-  const found = installed.find((t) => t.vpxExe && same(t.vpx));
-  return found ? { vpx: found.vpx, exe: found.vpxExe! } : undefined;
+  return installed.find((t) => keep(t.table) && same(t.table.vpx));
 }
 
 /**

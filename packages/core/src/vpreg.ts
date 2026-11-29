@@ -37,13 +37,16 @@ export function vpRegStorageNames(script: string): string[] {
   return out;
 }
 
-/** Stockages de ces noms (casse indifférente) dans un VPReg.stg ; undefined si le fichier est illisible. */
-export function readVpRegStorages(file: string, names: string[]): CfbStorage[] | undefined {
+/**
+ * Stockages de ces noms (casse indifférente) dans un VPReg.stg, tous sans `names` ; undefined si le
+ * fichier est illisible.
+ */
+export function readVpRegStorages(file: string, names?: string[]): CfbStorage[] | undefined {
   let fd: number | undefined;
   try {
     fd = fs.openSync(file, 'r');
     const cfb = new CompoundFile(fd);
-    const wanted = new Set(names.map((n) => n.toLowerCase()));
+    const wanted = names && new Set(names.map((n) => n.toLowerCase()));
     const copy = (storage: DirEntry): CfbStorage => {
       const storages: CfbStorage[] = [];
       const streams: CfbStream[] = [];
@@ -51,11 +54,11 @@ export function readVpRegStorages(file: string, names: string[]): CfbStorage[] |
         if (e.type === 1) storages.push(copy(e));
         else if (e.type === 2) streams.push({ name: e.name, data: cfb.stream(e) });
       }
-      return { name: storage.name, storages, streams };
+      return { name: storage.name, storages, streams, ...(storage.modified ? { modified: storage.modified } : {}) };
     };
     return cfb
       .children(cfb.entries[0]!)
-      .filter((e) => e.type === 1 && wanted.has(e.name.toLowerCase()))
+      .filter((e) => e.type === 1 && (!wanted || wanted.has(e.name.toLowerCase())))
       .map(copy);
   } catch {
     return undefined;

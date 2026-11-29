@@ -26,10 +26,13 @@ export interface CfbStorage {
   name: string;
   storages?: CfbStorage[];
   streams?: CfbStream[];
+  /** Dernière modification (ms depuis 1970), gardée d'une copie à l'autre ; absente : pas notée. */
+  modified?: number;
 }
 
 interface Node {
   name: string;
+  modified?: number;
   type: 1 | 2 | 5;
   children: Node[];
   data?: Buffer;
@@ -65,6 +68,7 @@ export function writeCompoundFile(root: { storages?: CfbStorage[]; streams?: Cfb
   const fill = (parent: Node, storages: CfbStorage[] = [], streams: CfbStream[] = []) => {
     for (const s of storages) {
       const node = add(s.name, 1);
+      if (s.modified) node.modified = s.modified;
       parent.children.push(node);
       fill(node, s.storages, s.streams);
     }
@@ -155,6 +159,7 @@ export function writeCompoundFile(root: { storages?: CfbStorage[]; streams?: Cfb
     dir.writeUInt32LE(n.left, o + 0x44);
     dir.writeUInt32LE(n.right, o + 0x48);
     dir.writeUInt32LE(n.child, o + 0x4c);
+    if (n.modified) dir.writeBigUInt64LE(BigInt(Math.round(n.modified + 11_644_473_600_000)) * 10_000n, o + 0x6c);
     dir.writeUInt32LE(n.start, o + 0x74);
     dir.writeUInt32LE(n.size, o + 0x78);
   });

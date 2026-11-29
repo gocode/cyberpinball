@@ -315,6 +315,7 @@ export * from './feedback-threads';
 export * from './textedit';
 export * from './forget';
 export * from './autres-vpx';
+export * from './reprise-sauvegardes';
 export * from './vpx-format';
 export * from './futurepinball';
 export * from './futurepinball-archive';

@@ -328,6 +328,7 @@ import { createGameParts, type PupSwitchView } from './game-parts';
 import { createTablePov } from './table-pov';
 import { findOriginTable, freezeOriginFraming, originPlan } from './origin-framing';
 import { catchUpOriginFraming, ORIGIN_CATCHUP_DELAY_MS } from './origin-framing-catchup';
+import { runSavesRecovery } from './reprise-sauvegardes';
 import type { RecordingOutcome } from './game-recording';
 import { createRecordingMenu } from './recording-menu';
 import { qrRows } from './remote-qr';
@@ -1967,6 +1968,12 @@ export function createLibrary(host: LibraryHost) {
         if (done.noted) host.reload();
       } catch (error) {
         console.log(`Cadrage d'origine : rattrapage impossible (${(error as Error).message}).`); // i18n-ignore : journal
+      }
+      // Records et options restés chez l'autre installation, une fois par borne (reprise-sauvegardes.ts).
+      try {
+        if (host.root) runSavesRecovery(host.tables(), host.root, host.dataDir);
+      } catch (error) {
+        console.log(`Reprise des sauvegardes : impossible (${(error as Error).message}).`); // i18n-ignore : journal
       }
     }, ORIGIN_CATCHUP_DELAY_MS).unref();
   }
