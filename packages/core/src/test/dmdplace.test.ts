@@ -273,12 +273,12 @@ test('menu en partie : quitter sans enregistrer demande, enregistrer reste dans 
   markDmdSaved(s, 'Enregistré');
   assert.equal(dmdMenuDirty(s), false);
   // « Tous les réglages de VPX » sans changement : directement.
-  s.item = 12;
+  s.item = 13;
   assert.deepEqual(press(h, s, 'Digit1'), { vpx: true, discard: false });
   // Aucune touche n'ouvre le menu de VPX : grisé avec sa raison.
   const blocked = host({ vpxMenuBlocked: 'Aucune touche' });
   const b = startDmdMenu({ screen: 0, zone: band, hidden: false });
-  b.item = 12;
+  b.item = 13;
   assert.equal(press(blocked, b, 'Digit1'), 'handled');
   assert.equal(b.notice, 'Aucune touche');
 });
@@ -323,7 +323,7 @@ test('menu en partie : « Recentrer la vue 3D » seulement avec la Vision 3D, gr
   const s = startDmdMenu({ screen: 0, zone: band, hidden: false });
   s.item = 8; // « Revenir à la position générale »
   press(off, s, 'ShiftRight');
-  assert.equal(s.item, 12, 'les lignes cachées sont sautées : « Tous les réglages de VPX »');
+  assert.equal(s.item, 13, 'les lignes cachées sont sautées : « Tous les réglages de VPX »');
   press(off, s, 'ShiftLeft');
   assert.equal(s.item, 8);
   assert.equal(dmdMenuAction(off, s, { op: 'item', index: 9 }), 'handled');

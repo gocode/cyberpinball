@@ -129,9 +129,9 @@ export const WIZARD_STEPS: readonly WizardStep[] = [
     id: 'tilt',
     flag: '--tilt',
     icon: 'tilt',
-    get label() { return 'Tilt'; },
-    get detail() { return t('Balancier de la borne ou simulé par VPX, force des secousses de l’accéléromètre : réglage à l’essai'); },
-    get saved() { return t('Tilt enregistré'); },
+    get label() { return t('Nudge et tilt'); },
+    get detail() { return t('Tape sur la borne et règle la force du nudge ; balancier de tilt de la borne ou simulé par VPX'); },
+    get saved() { return t('Nudge et tilt enregistrés'); },
     phases: ['tilt'],
     // La force des secousses est l'échelle des axes de l'accéléromètre, réglée ici à l'essai.
     fields: ['tilt', 'analog'],

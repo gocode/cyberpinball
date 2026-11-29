@@ -81,9 +81,9 @@ export function readyNames(): string[] {
     'Extra Ball',
     'Exit',
     'Pause',
-    t('Tremblement à gauche'),
-    t('Tremblement à droite'),
-    t('Tremblement vers l’avant'),
+    t('Nudge à gauche'),
+    t('Nudge à droite'),
+    t('Nudge vers l’avant'),
     t('Balancier de tilt'),
     t('Porte du monnayeur'),
   ];

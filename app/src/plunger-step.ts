@@ -219,7 +219,7 @@ function choose(step: PlungerStep, choice: PlungerRow | PlungerAction): PlungerO
   }
 }
 
-/** Force des secousses de l'accéléromètre d'arrivée s'il est sur ce joystick ; sinon celle d'un Pinscape. */
+/** Force du nudge de l'accéléromètre d'arrivée s'il est sur ce joystick ; sinon celle d'un Pinscape. */
 function keptGain(step: PlungerStep, device: string): number {
   const before = step.initial?.nudge;
   return before?.device === device && before.gain !== undefined ? before.gain : NUDGE_GAIN.pinscape;
@@ -318,7 +318,7 @@ const ROW_LABELS: Record<PlungerRow, () => string> = {
   direction: () => t('Sens'),
   deadZone: () => t('Zone morte'),
   speed: () => t('Vitesse mesurée par la carte'),
-  nudge: () => t('Accéléromètre (tremblements)'),
+  nudge: () => t('Accéléromètre (nudge)'),
 };
 
 function rowValue(step: PlungerStep, row: PlungerRow): string {
@@ -354,7 +354,7 @@ function rowHelp(step: PlungerStep, choice: PlungerRow | PlungerAction | undefin
     case 'speed':
       return t('Pinscape réglé en « X/Y/Z + RX/RY/RZ » : la carte mesure la vitesse du lanceur, plus juste que VPX.');
     case 'nudge':
-      return t('L’accéléromètre de la carte fait trembler la table quand on bouscule la borne.');
+      return t('L’accéléromètre de la carte détecte les nudges : la bille bouge quand tu tapes sur la borne.');
     case 'none':
       return t('VPX ne lira aucun lanceur analogique : le bouton Lanceur seul.');
     default:

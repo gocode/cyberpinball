@@ -16,6 +16,7 @@
 import * as fs from 'node:fs';
 import {
   findTableIni,
+  planBackglassVolume,
   planPlayfieldVolume,
   readPlayfieldVolume,
   readTextIfExists,
@@ -23,6 +24,7 @@ import {
   writeFileAtomic,
   clampPlayfieldVolume,
   t,
+  type VolumeChannel,
   type CabinetConfiguration,
   type TableEntry,
 } from '@cyberpinball/core';
@@ -54,42 +56,55 @@ export interface PlayfieldVolumeHost {
   setSession(pid: number, endpointId: string, level: number): number;
 }
 
+/** Volume du plateau (SoundVolume : flippers, bille, bumpers). */
 export function startPlayfieldVolume(game: PlayfieldVolumeGame, host: PlayfieldVolumeHost): PlayfieldVolumeSession {
+  return startVolume('playfield', game, host);
+}
+
+/** Volume du backglass (MusicVolume : musique et voix) : même mécanique, sur la sortie du backglass. */
+export function startBackglassVolume(game: PlayfieldVolumeGame, host: PlayfieldVolumeHost): PlayfieldVolumeSession {
+  return startVolume('backglass', game, host);
+}
+
+function startVolume(channel: VolumeChannel, game: PlayfieldVolumeGame, host: PlayfieldVolumeHost): PlayfieldVolumeSession {
+  const music = channel === 'backglass';
+  const name = music ? 'Volume du backglass' : 'Volume du plateau'; // i18n-ignore : journal
+  const plan = music ? planBackglassVolume : planPlayfieldVolume;
   const ini = findTableIni(game.table.file).path;
-  const launch = readPlayfieldVolume(readTextIfExists(ini) || undefined, readTextIfExists(game.configurationIni) || undefined);
+  const launch = readPlayfieldVolume(readTextIfExists(ini) || undefined, readTextIfExists(game.configurationIni) || undefined, channel);
   const endpoints = { playfield: game.cabinet.audio?.roles.playfield, backglass: game.cabinet.audio?.roles.backglass };
+  const own = music ? endpoints.backglass : endpoints.playfield;
   let current = launch;
   let note = describe(launch);
 
   function describe(wanted: number): string {
-    const plan = planPlayfieldVolume(wanted, launch, endpoints);
-    if (plan.live && !game.pid) return t('Volume du plateau enregistré pour cette table (partie simulée : rien à régler en direct).');
-    return plan.live ? t('Volume du plateau : réglé en direct, enregistré pour cette table.') : plan.reason;
+    const p = plan(wanted, launch, endpoints);
+    if (p.live && !game.pid) return music ? t('Volume du backglass enregistré pour cette table (partie simulée : rien à régler en direct).') : t('Volume du plateau enregistré pour cette table (partie simulée : rien à régler en direct).');
+    return p.live ? (music ? t('Volume du backglass : réglé en direct, enregistré pour cette table.') : t('Volume du plateau : réglé en direct, enregistré pour cette table.')) : p.reason;
   }
 
   function write(volume: number): void {
     const text = readTextIfExists(ini);
-    const next = withPlayfieldVolume(text, volume);
+    const next = withPlayfieldVolume(text, volume, channel);
     if (next === text && fs.existsSync(ini)) return;
     writeFileAtomic(ini, next);
   }
 
   function apply(volume: number): void {
-    const plan = planPlayfieldVolume(volume, launch, endpoints);
-    const level = plan.level;
-    if (level === undefined || !game.pid || !endpoints.playfield) return;
+    const level = plan(volume, launch, endpoints).level;
+    if (level === undefined || !game.pid || !own) return;
     try {
-      const n = host.setSession(game.pid, endpoints.playfield, level);
-      if (!n) host.log(`Volume du plateau (${game.table.id}) : VPX ne joue pas encore sur la sortie du plateau, niveau pas appliqué en direct.`); // i18n-ignore : journal
+      const n = host.setSession(game.pid, own, level);
+      if (!n) host.log(`${name} (${game.table.id}) : VPX ne joue pas encore sur la sortie choisie, niveau pas appliqué en direct.`); // i18n-ignore : journal
     } catch (error) {
-      host.log(`Volume du plateau (${game.table.id}) : session audio de VPX non réglée (${(error as Error).message}).`); // i18n-ignore : journal
+      host.log(`${name} (${game.table.id}) : session audio de VPX non réglée (${(error as Error).message}).`); // i18n-ignore : journal
     }
   }
 
   // Départ : le curseur de VPX à 1, au cas où Windows aurait gardé celui d'une partie précédente.
-  if (game.pid && endpoints.playfield) {
+  if (game.pid && own) {
     try {
-      host.setSession(game.pid, endpoints.playfield, 1);
+      host.setSession(game.pid, own, 1);
     } catch {
       // Pas de session encore : rien à remettre.
     }
@@ -103,18 +118,18 @@ export function startPlayfieldVolume(game: PlayfieldVolumeGame, host: PlayfieldV
       try {
         write(current);
       } catch (error) {
-        host.log(`Volume du plateau (${game.table.id}) : .ini de la table non écrit (${(error as Error).message}).`); // i18n-ignore : journal
-        return t('Volume du plateau : le .ini de la table n’a pas pu être écrit ({raison}).', { raison: (error as Error).message });
+        host.log(`${name} (${game.table.id}) : .ini de la table non écrit (${(error as Error).message}).`); // i18n-ignore : journal
+        return music ? t('Volume du backglass : le .ini de la table n’a pas pu être écrit ({raison}).', { raison: (error as Error).message }) : t('Volume du plateau : le .ini de la table n’a pas pu être écrit ({raison}).', { raison: (error as Error).message });
       }
       apply(current);
       note = describe(current);
-      host.log(`Volume du plateau (${game.table.id}) : ${current} % (lancement ${launch} %), ${planPlayfieldVolume(current, launch, endpoints).live ? 'en direct' : 'à la partie suivante'}.`); // i18n-ignore : journal
+      host.log(`${name} (${game.table.id}) : ${current} % (lancement ${launch} %), ${plan(current, launch, endpoints).live ? 'en direct' : 'à la partie suivante'}.`); // i18n-ignore : journal
       return note;
     },
     end() {
-      if (game.pid && endpoints.playfield) {
+      if (game.pid && own) {
         try {
-          host.setSession(game.pid, endpoints.playfield, 1);
+          host.setSession(game.pid, own, 1);
         } catch {
           // VPX est déjà parti : sa session aussi.
         }

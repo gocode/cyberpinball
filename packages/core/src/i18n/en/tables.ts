@@ -579,6 +579,7 @@ export const messages: Record<string, string> = {
   'VPX ne répondait plus en quittant : Windows l’a fermé.': 'VPX stopped responding while quitting: Windows closed it.',
   'VPX ne se fermait pas, bloqué à l’arrêt du PuP-Pack ({n} s) : Cyber Pinball l’a fermé. Si cela revient sur cette table, joue-la sans son PuP-Pack.': 'VPX would not close, stuck while stopping the PuP-Pack ({n} s): Cyber Pinball closed it. If it keeps happening on this table, play it without its PuP-Pack.',
   'VPX ne se fermait pas après la fin de la partie ({n} s) : Cyber Pinball l’a fermé.': 'VPX would not close after the game ended ({n} s): Cyber Pinball closed it.',
+  'Un son reste coincé dans Windows après la fermeture forcée de VPX. Pour le couper : redémarre le service « Audio Windows » (Services de Windows), ou la borne.': 'A sound is stuck in Windows after VPX was force-closed. To stop it: restart the "Windows Audio" service (Windows Services), or the cabinet.',
   // app/src/archives.ts
   '{name} : introuvable.': '{name}: not found.',
   '{name} : archive illisible ({error}).': '{name}: unreadable archive ({error}).',

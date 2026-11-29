@@ -438,9 +438,9 @@ export const messages: Record<string, string> = {
   Lanceur: 'Plunger',
   'MagnaSave gauche': 'Left MagnaSave',
   'MagnaSave droit': 'Right MagnaSave',
-  'Tremblement à gauche': 'Nudge left',
-  'Tremblement à droite': 'Nudge right',
-  'Tremblement vers l’avant': 'Nudge forward',
+  'Nudge à gauche': 'Nudge left',
+  'Nudge à droite': 'Nudge right',
+  'Nudge vers l’avant': 'Nudge forward',
   '{button} : aucune touche': '{button}: no key',
   'Aucun monnayeur : relève Crédit 1, ou Crédit 2 à 4 dans les boutons avancés': 'No coin slot: set Credit 1, or Credit 2 to 4 in the advanced buttons',
   'Le monnayeur : une borne en a au moins un (Crédit 1 à 4, les trois derniers dans les boutons avancés)': 'The coin slot: a cabinet has at least one (Credit 1 to 4, the last three in the advanced buttons)',
@@ -508,7 +508,7 @@ export const messages: Record<string, string> = {
   'Retour arrière est réservée pour corriger un relevé : règle ce bouton de l’encodeur sur une autre touche.': 'Backspace is reserved for correcting the mapping: set this encoder button to another key.',
   'Touche « {code} » inconnue de VPX : règle ce bouton de l’encodeur sur une autre touche.': 'Key “{code}” is unknown to VPX: set this encoder button to another key.',
   'Quitter la partie': 'Quit the game',
-  Tremblements: 'Nudge',
+  Nudge: 'Nudge',
   'Flipper gauche en deux temps': 'Left staged flipper',
   'Flipper droit en deux temps': 'Right staged flipper',
   'Menu de VPX : ligne précédente': 'VPX menu: previous line',
@@ -700,7 +700,7 @@ export const messages: Record<string, string> = {
   'Sens': 'Direction',
   'Zone morte': 'Dead zone',
   'Vitesse mesurée par la carte': 'Speed measured by the board',
-  'Accéléromètre (tremblements)': 'Accelerometer (nudging)',
+  'Accéléromètre (nudge)': 'Accelerometer (nudging)',
   'Axe {axis} · {device}': 'Axis {axis} · {device}',
   'Inversé': 'Reversed',
   'Normal': 'Normal',
@@ -712,7 +712,7 @@ export const messages: Record<string, string> = {
   'Juste assez pour que la jauge reste à 0 quand le lanceur est au repos.': 'Just enough for the gauge to stay at 0 when the plunger is at rest.',
   'Part de la course ignorée au repos, contre le bruit du capteur.': 'Share of the travel ignored at rest, against sensor noise.',
   'Pinscape réglé en « X/Y/Z + RX/RY/RZ » : la carte mesure la vitesse du lanceur, plus juste que VPX.': 'Pinscape set to “X/Y/Z + RX/RY/RZ”: the board measures the plunger speed, more accurately than VPX.',
-  'L’accéléromètre de la carte fait trembler la table quand on bouscule la borne.': 'The board’s accelerometer nudges the table when the cabinet is shoved.',
+  'L’accéléromètre de la carte détecte les nudges : la bille bouge quand tu tapes sur la borne.': 'The board’s accelerometer picks up nudges: the ball moves when you tap the cabinet.',
   'VPX ne lira aucun lanceur analogique : le bouton Lanceur seul.': 'VPX will read no analog plunger: the Launch button only.',
   'Garder le réglage actuel': 'Keep the current setting',
   'Pas de lanceur analogique': 'No analog plunger',
@@ -745,7 +745,7 @@ export const messages: Record<string, string> = {
   'Vitesse du lanceur : calculée par VPX': 'Plunger speed: computed by VPX',
   'Vitesse du lanceur : mesurée par la carte (axe {axis})': 'Plunger speed: measured by the board (axis {axis})',
   'Pas de lanceur analogique : le bouton Lanceur seul': 'No analog plunger: the Launch button only',
-  'Pas d’accéléromètre : tremblements aux boutons': 'No accelerometer: nudging by buttons',
+  'Pas d’accéléromètre : nudge aux boutons': 'No accelerometer: nudging by buttons',
   'Plunger à capteur (Pinscape…) : axe, sens, zone morte, accéléromètre': 'Sensor plunger (Pinscape…): axis, direction, dead zone, accelerometer',
   'Lanceur enregistré': 'Plunger saved',
   // Tilt (tilt.ts, tilt-step.ts) et balancier de l'étape « Boutons »
@@ -753,7 +753,7 @@ export const messages: Record<string, string> = {
   'Fais toucher l’anneau au balancier': 'Make the tilt bob touch its ring',
   'Le pendule contre son anneau, câblé sur une entrée du Pinscape (bouton de joystick) ou de l’encodeur (touche T)': 'The pendulum against its ring, wired to a Pinscape input (joystick button) or to the encoder (T key)',
   'L’interrupteur à lame lestée de la porte du monnayeur : la ROM arrête la partie de tous les joueurs': 'The weighted leaf switch of the coin door: the ROM ends the game for every player',
-  'secousse trop forte': 'nudging too hard',
+  'nudge trop fort': 'nudging too hard',
   'slam tilt {key}': 'slam tilt {key}',
   'Balancier de la borne': 'Cabinet tilt bob',
   'Balancier simulé par VPX': 'Tilt bob simulated by VPX',
@@ -762,52 +762,56 @@ export const messages: Record<string, string> = {
   'Tilt : balancier simulé par VPX, contact à {angle}': 'Tilt: tilt bob simulated by VPX, contact at {angle}',
   'Tilt : aucun balancier, ni réel ni simulé': 'Tilt: no tilt bob, neither real nor simulated',
   'Slam tilt : {key}': 'Slam tilt: {key}',
-  'menu système > « Ma borne » > « Configuration de la borne » > « Boutons » > « Tilt »': 'system menu > “My cabinet” > “Cabinet setup” > “Buttons” > “Tilt”',
+  'menu système > « Ma borne » > « Configuration de la borne » > « Boutons » > « Nudge et tilt »': 'system menu > “My cabinet” > “Cabinet setup” > “Buttons” > “Nudge and tilt”',
   'Tilt : balancier de la borne choisi, mais aucun bouton « Balancier de tilt » relevé. Relève-le à l’étape « Boutons du jeu », ou choisis le balancier simulé ({where}).':
     'Tilt: cabinet tilt bob chosen, but no “Tilt bob” button recorded. Record it at the “Game buttons” step, or choose the simulated tilt bob ({where}).',
-  'Tilt : le balancier de la borne ({key}) et celui que VPX simule à partir des secousses sont actifs ensemble : un même coup peut compter deux fois. Choisis l’un des deux ({where}).':
+  'Tilt : le balancier de la borne ({key}) et celui que VPX simule à partir des nudges sont actifs ensemble : un même coup peut compter deux fois. Choisis l’un des deux ({where}).':
     'Tilt: the cabinet tilt bob ({key}) and the one VPX simulates from nudges are both active: a single bump can count twice. Choose one of them ({where}).',
-  'Tilt : balancier simulé, mais ni accéléromètre ni bouton de tremblement pour le faire bouger : il ne tiltera jamais.':
+  'Tilt : balancier simulé, mais ni accéléromètre ni bouton de nudge pour le faire bouger : il ne tiltera jamais.':
     'Tilt: simulated tilt bob, but neither an accelerometer nor a nudge button to move it: it will never tilt.',
-  'Tilt : balancier simulé choisi, mais éteint dans VPinballX.ini ([Player] SimulatedPlumb = 0) : la borne ne tiltera pas aux secousses.':
+  'Tilt : balancier simulé choisi, mais éteint dans VPinballX.ini ([Player] SimulatedPlumb = 0) : la borne ne tiltera pas aux nudges.':
     'Tilt: simulated tilt bob chosen, but turned off in VPinballX.ini ([Player] SimulatedPlumb = 0): the cabinet will not tilt when nudged.',
-  'Tilt enregistré': 'Tilt saved',
-  'Contact du balancier simulé': 'Simulated tilt bob contact',
+  'Nudge et tilt': 'Nudge and tilt',
+  'Nudge et tilt enregistrés': 'Nudge and tilt saved',
+  'Seuil du tilt (balancier simulé)': 'Tilt threshold (simulated tilt bob)',
+  'Tape sur la borne : le point doit bouger. Il ne bouge pas ? Augmente la force du nudge.': 'Tap the cabinet: the dot should move. It does not? Increase the nudge strength.',
+  'Fais toucher l’anneau au balancier de la borne pour l’essayer, puis enregistre.': 'Make the cabinet tilt bob touch its ring to try it, then save.',
+  'Choisis le tilt, puis enregistre.': 'Choose the tilt, then save.',
+  'Tape sur la borne : si la bille bouge comme tu veux, enregistre. Sinon change la force du nudge.': 'Tap the cabinet: if the ball moves the way you want, save. If not, change the nudge strength.',
   '{mode} · {key}': '{mode} · {key}',
   'Le balancier de la borne fait tilter ; celui que VPX simule est éteint, sinon un même coup compterait deux fois.':
     'The cabinet tilt bob tilts the game; the one VPX simulates is off, otherwise a single bump would count twice.',
-  'VPX simule un balancier d’après les secousses ; le balancier de la borne compte aussi : un même coup peut compter deux fois.':
+  'VPX simule un balancier d’après les nudges ; le balancier de la borne compte aussi : un même coup peut compter deux fois.':
     'VPX simulates a tilt bob from nudges; the cabinet tilt bob counts too: a single bump can count twice.',
-  'VPX simule un balancier d’après les secousses de l’accéléromètre et les boutons de tremblement.': 'VPX simulates a tilt bob from the accelerometer nudges and the nudge buttons.',
+  'VPX simule un balancier d’après les nudges de l’accéléromètre et les boutons de nudge.': 'VPX simulates a tilt bob from the accelerometer nudges and the nudge buttons.',
   'Ni balancier ni balancier simulé : la borne ne tilte pas (la touche T reste celle du tilt).': 'Neither a tilt bob nor a simulated one: the cabinet does not tilt (the T key is still the tilt key).',
   'Plus petit : tilt plus facile. VPX va de {min} à {max}, {def} par défaut.': 'Smaller: easier tilt. VPX goes from {min} to {max}, {def} by default.',
   'Angle auquel le balancier simulé touche son anneau : plus petit, tilt plus facile.': 'Angle at which the simulated tilt bob touches its ring: smaller, easier tilt.',
   '{mode}, contact à {angle}': '{mode}, contact at {angle}',
   'balancier simulé éteint': 'simulated tilt bob off',
-  'Contacts avec l’anneau : {n} · depuis le dernier, {pct} % du contact, secousse de {g} g': 'Contacts with the ring: {n} · since the last one, {pct}% of the contact, {g} g nudge',
-  'Secoue la borne : {pct} % du contact au plus, secousse de {g} g': 'Nudge the cabinet: {pct}% of the contact at most, {g} g nudge',
+  'Contacts avec l’anneau : {n} · depuis le dernier, {pct} % du contact, nudge de {g} g': 'Contacts with the ring: {n} · since the last one, {pct}% of the contact, {g} g nudge',
+  'Tape sur la borne : {pct} % du contact au plus, nudge de {g} g': 'Tap the cabinet: {pct}% of the contact at most, {g} g nudge',
   'Contacts du balancier : {n}': 'Tilt bob contacts: {n}',
   'Fais toucher l’anneau au balancier pour l’essayer': 'Make the tilt bob touch its ring to try it',
   'La borne ne tiltera pas.': 'The cabinet will not tilt.',
   'Réglage actuel de VPX : {what}': 'Current VPX setting: {what}',
-  'Essaie : le balancier suit ce que VPX calculera': 'Try it: the tilt bob follows what VPX will compute',
-  'Pas d’accéléromètre : seuls les boutons de tremblement feront bouger le balancier simulé, et cet essai ne le montre pas.':
+  'Pas d’accéléromètre : seuls les boutons de nudge feront bouger le balancier simulé, et cet essai ne le montre pas.':
     'No accelerometer: only the nudge buttons will move the simulated tilt bob, and this test does not show it.',
   // Accéléromètre choisi à l'étape « Tilt », sans lien avec le lanceur
   Accéléromètre: 'Accelerometer',
   'Axes {x} et {y} · {device}': 'Axes {x} and {y} · {device}',
-  'Carte dont l’accéléromètre fait trembler la table quand on bouscule la borne (un Pinscape : axes X et Y), quelle que soit la carte du lanceur. Valider : la carte suivante, puis « Aucun ».':
-    'Board whose accelerometer shakes the table when the cabinet is nudged (a Pinscape: axes X and Y), whichever board the plunger is on. Confirm: the next board, then “None”.',
+  'Carte dont l’accéléromètre détecte les nudges quand tu tapes sur la borne (un Pinscape : axes X et Y), quelle que soit la carte du lanceur. Valider : la carte suivante, puis « Aucun ».':
+    'Board whose accelerometer picks up nudges when you tap the cabinet (a Pinscape: axes X and Y), whichever board the plunger is on. Confirm: the next board, then “None”.',
   'Accéléromètre introuvable : est-il branché ?': 'Accelerometer not found: is it plugged in?',
-  // Force des secousses (plunger.ts NUDGE_GAIN, tilt-step.ts)
-  'Force des secousses': 'Nudge strength',
-  'Plus grand : la bille et le balancier réagissent à des secousses plus douces. À {pinscape}, 1 g mesuré par un Pinscape (réglé en « 1G ») vaut 1 g dans VPX.':
-    'Larger: the ball and the tilt bob react to gentler nudges. At {pinscape}, 1 g measured by a Pinscape (set to “1G”) is 1 g in VPX.',
-  'Axes {x} et {y} de {device} : secousse lue {pct} %, VPX l’ignore sous {floor} %': 'Axes {x} and {y} of {device}: {pct}% nudge read, VPX ignores it under {floor}%',
-  'Accéléromètre : axes {x} et {y} de {device}, force des secousses {gain}': 'Accelerometer: axes {x} and {y} of {device}, nudge strength {gain}',
-  'Secousses : accéléromètre lu à la force {gain} ; un Pinscape réglé en « 1G » n’y donne presque aucune secousse (VPX ignore tout ce qui reste sous {floor} % de l’échelle). Règle la force des secousses à l’essai ({where}).':
+  // Force du nudge (plunger.ts NUDGE_GAIN, tilt-step.ts)
+  'Force du nudge': 'Nudge strength',
+  'Plus grand : la bille bouge même pour un petit coup sur la borne. À {pinscape}, 1 g mesuré par un Pinscape (réglé en « 1G ») vaut 1 g dans VPX.':
+    'Larger: the ball moves even for a light tap on the cabinet. At {pinscape}, 1 g measured by a Pinscape (set to “1G”) is 1 g in VPX.',
+  'Axes {x} et {y} de {device} : nudge lu {pct} %, VPX l’ignore sous {floor} %': 'Axes {x} and {y} of {device}: {pct}% nudge read, VPX ignores it under {floor}%',
+  'Accéléromètre : axes {x} et {y} de {device}, force du nudge {gain}': 'Accelerometer: axes {x} and {y} of {device}, nudge strength {gain}',
+  'Nudge : accéléromètre lu à la force {gain} ; un Pinscape réglé en « 1G » n’y donne presque aucun nudge (VPX ignore tout ce qui reste sous {floor} % de l’échelle). Règle la force du nudge à l’essai ({where}).':
     'Nudging: accelerometer read at strength {gain}; a Pinscape set to “1G” gives almost no nudge there (VPX ignores anything under {floor}% of the scale). Set the nudge strength by testing ({where}).',
-  'Balancier de la borne ou simulé par VPX, force des secousses de l’accéléromètre : réglage à l’essai': 'Cabinet tilt bob or simulated by VPX, accelerometer nudge strength: set by testing',
+  'Tape sur la borne et règle la force du nudge ; balancier de tilt de la borne ou simulé par VPX': 'Tap the cabinet and set the nudge strength; tilt bob of the cabinet or simulated by VPX',
   'Toute touche maintenue {n} s': 'Any key held {n} s',
   'Exit ({key}) maintenu {n} s': 'Exit ({key}) held {n} s',
   'Échap maintenue {n} s': 'Esc held {n} s',

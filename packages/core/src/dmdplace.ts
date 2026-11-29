@@ -26,6 +26,9 @@ import { buttonInfo } from './buttons';
 import { t } from './i18n';
 import { IniDocument } from './ini';
 import { playfieldVolumeText, stepPlayfieldVolume } from './playfield-volume';
+
+/** Les deux lignes de volume (plateau, backglass). */
+const isVolume = (id: DmdItemId): boolean => id === 'volume' || id === 'musicVolume';
 import type { ObservedDisplay, Rect, ScreenZone } from './model';
 import { vpxDisplayId, type VpxDisplayIdFormat } from './vpx';
 import { formatLabel, moveZone, moveZoneToScreen, planDrag, ratioLabel, resizeZone, setZoneAspect, zoneRect, ZONE_FORMATS } from './zones';
@@ -255,10 +258,14 @@ export interface DmdMenuHost {
   playfieldVolume?: number;
   /** Comment le volume du plateau prend effet (en direct, ou à la prochaine partie) : dit à l'ouverture de la ligne. */
   playfieldVolumeNote?: string;
+  /** Volume du backglass (MusicVolume : musique et voix), même mécanique que le volume du plateau. Absent : ligne cachée. */
+  backglassVolume?: number;
+  /** Comment le volume du backglass prend effet. */
+  backglassVolumeNote?: string;
 }
 
 /** Lignes du menu, dans l'ordre. */
-export type DmdItemId = 'screen' | 'moveX' | 'moveY' | 'width' | 'height' | 'format' | 'shown' | 'save' | 'general' | 'recenter3d' | 'intensity3d' | 'volume' | 'framing' | 'vpx' | 'resume';
+export type DmdItemId = 'screen' | 'moveX' | 'moveY' | 'width' | 'height' | 'format' | 'shown' | 'save' | 'general' | 'recenter3d' | 'intensity3d' | 'volume' | 'musicVolume' | 'framing' | 'vpx' | 'resume';
 
 const ITEMS: readonly { id: DmdItemId; label: () => string }[] = [
   { id: 'screen', label: () => t('Écran') },
@@ -273,6 +280,7 @@ const ITEMS: readonly { id: DmdItemId; label: () => string }[] = [
   { id: 'recenter3d', label: () => t('Recentrer la vue 3D') },
   { id: 'intensity3d', label: () => t('Intensité de la vue 3D') },
   { id: 'volume', label: () => t('Volume du plateau') },
+  { id: 'musicVolume', label: () => t('Volume du backglass') },
   // Retouche du cadrage sur la table lancée (23/11/2026) : la page « Point of View » du menu de VPX règle en direct le
   // mode (Ajuster, Remplir), « garder le haut » et l'étirement (correctif 02), et l'enregistre pour cette table.
   { id: 'framing', label: () => t('Cadrage de cette table (menu de VPX › Point of View)') },
@@ -281,7 +289,7 @@ const ITEMS: readonly { id: DmdItemId; label: () => string }[] = [
 ];
 
 /** Ligne montrée dans cette partie : « Recentrer la vue 3D » seulement quand la Vision 3D est activée. */
-const shown = (host: DmdMenuHost, id: DmdItemId) => (id === 'volume' ? host.playfieldVolume !== undefined : (id !== 'recenter3d' && id !== 'intensity3d') || host.vision3d !== undefined);
+const shown = (host: DmdMenuHost, id: DmdItemId) => (id === 'volume' ? host.playfieldVolume !== undefined : id === 'musicVolume' ? host.backglassVolume !== undefined : (id !== 'recenter3d' && id !== 'intensity3d') || host.vision3d !== undefined);
 
 /** Lignes qui règlent la place du DMD (le reste : enregistrer, quitter). */
 const PLACE_ITEMS: readonly DmdItemId[] = ['screen', 'moveX', 'moveY', 'width', 'height', 'format', 'shown'];
@@ -321,7 +329,9 @@ export type DmdMenuOutcome =
   /** Vision 3D : intensité suivante (25 à 150 %), effet immédiat ; le menu reste ouvert. */
   | { intensity3d: true }
   /** Volume du plateau changé (déjà dans l'hôte) : le mémoriser et l'appliquer ; le menu reste ouvert. */
-  | { volume: number };
+  | { volume: number }
+  /** Volume du backglass changé (déjà dans l'hôte) : le mémoriser et l'appliquer ; le menu reste ouvert. */
+  | { musicVolume: number };
 
 export interface DmdMenuState {
   item: number;
@@ -426,6 +436,8 @@ function valueOf(host: DmdMenuHost, s: DmdMenuState, id: DmdItemId): string {
       return host.vision3dIntensity ?? '';
     case 'volume':
       return host.playfieldVolume === undefined ? '' : playfieldVolumeText(host.playfieldVolume);
+    case 'musicVolume':
+      return host.backglassVolume === undefined ? '' : playfieldVolumeText(host.backglassVolume);
     default:
       return '';
   }
@@ -467,6 +479,10 @@ function open(host: DmdMenuHost, s: DmdMenuState): DmdMenuOutcome {
     case 'volume':
       s.mode = 'adjust';
       s.notice = host.playfieldVolumeNote;
+      return 'handled';
+    case 'musicVolume':
+      s.mode = 'adjust';
+      s.notice = host.backglassVolumeNote;
       return 'handled';
     case 'framing':
     case 'vpx':
@@ -531,10 +547,15 @@ function cancel(s: DmdMenuState): void {
 const ADJUST_AXIS: Partial<Record<DmdItemId, 'x' | 'y' | 'width' | 'height'>> = { moveX: 'x', moveY: 'y', width: 'width', height: 'height' };
 
 /** Un pas de volume du plateau : l'hôte garde le nouveau niveau, l'application l'enregistre et l'applique. */
-function volumeStep(host: DmdMenuHost, direction: number): DmdMenuOutcome {
-  const before = host.playfieldVolume ?? 0;
+function volumeStep(host: DmdMenuHost, direction: number, id: DmdItemId = 'volume'): DmdMenuOutcome {
+  const music = id === 'musicVolume';
+  const before = (music ? host.backglassVolume : host.playfieldVolume) ?? 0;
   const next = stepPlayfieldVolume(before, direction);
   if (next === before) return 'handled';
+  if (music) {
+    host.backglassVolume = next;
+    return { musicVolume: next };
+  }
   host.playfieldVolume = next;
   return { volume: next };
 }
@@ -558,10 +579,10 @@ export function dmdMenuKey(host: DmdMenuHost, s: DmdMenuState, input: { code: st
   // largeur ou la hauteur ouverte, ← → la largeur, ↑ ↓ la hauteur.
   // Volume du plateau ouvert : flippers, MagnaSave et flèches règlent le niveau par pas de 5, Start et Exit referment la ligne
   // (chaque pas est déjà enregistré : sortir ne défait rien).
-  if (s.mode === 'adjust' && id === 'volume') {
+  if (s.mode === 'adjust' && isVolume(id)) {
     const up = is(k.next) || is(k.down) || (arrow !== undefined && arrow[0] + arrow[1] > 0) || (sizeKey ?? 0) > 0;
     const down = is(k.previous) || is(k.up) || (arrow !== undefined && arrow[0] + arrow[1] < 0) || (sizeKey ?? 0) < 0;
-    if (up || down) return volumeStep(host, up ? 1 : -1);
+    if (up || down) return volumeStep(host, up ? 1 : -1, id);
     if (is(k.confirm) || is(k.exit) || input.code === 'Enter' || input.code === 'Escape') close(s);
     else return 'unhandled';
     return 'handled';
@@ -640,7 +661,7 @@ export function dmdMenuAction(host: DmdMenuHost, s: DmdMenuState, action: DmdMen
         const choices = choicesFor(host, s, id);
         s.choice = (s.choice + action.delta + choices.length) % choices.length;
         choices[s.choice]!.apply(host, s);
-      } else if (s.mode === 'adjust' && id === 'volume') return volumeStep(host, action.delta);
+      } else if (s.mode === 'adjust' && isVolume(id)) return volumeStep(host, action.delta, id);
       else if (s.mode === 'adjust') adjust(host, s, ADJUST_AXIS[id]!, action.delta * 10);
       return 'handled';
     }
@@ -726,7 +747,7 @@ export function dmdMenuPanel(host: DmdMenuHost, s: DmdMenuState, keyLabel: (code
   const hint = s.leaving
     ? t('{previous} / {next} : choisir · {confirm} : valider · {exit} : continuer le réglage', { previous: prev, next, confirm: ok, exit: no })
     : s.mode === 'adjust'
-      ? id === 'volume'
+      ? isVolume(id)
         ? t('{previous} / {next} : moins, plus (par 5 %) · {confirm} ou {exit} : fermer le réglage', { previous: prev, next, confirm: ok, exit: no })
         : id === 'width' || id === 'height'
         ? t('{previous} / {next} : réduire ou agrandir (maintenir pour aller vite) · {confirm} : valider · {exit} : annuler', { previous: prev, next, confirm: ok, exit: no })
@@ -745,7 +766,7 @@ export function dmdMenuPanel(host: DmdMenuHost, s: DmdMenuState, keyLabel: (code
         items: indices(PLACE_ITEMS).map(line),
       },
       { title: '', items: indices(['save', 'general']).map(line) },
-      { title: t('Partie'), items: indices((['recenter3d', 'intensity3d', 'volume', 'framing', 'vpx', 'resume'] as DmdItemId[]).filter((i) => shown(host, i))).map(line) },
+      { title: t('Partie'), items: indices((['recenter3d', 'intensity3d', 'volume', 'musicVolume', 'framing', 'vpx', 'resume'] as DmdItemId[]).filter((i) => shown(host, i))).map(line) },
     ],
     ...(s.mode === 'choice' && { choices: choices.map((c, i) => ({ label: c.label, selected: i === s.choice })) }),
     ...(s.leaving && {

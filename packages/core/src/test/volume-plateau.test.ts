@@ -14,6 +14,7 @@ import {
   dmdMenuKey,
   dmdMenuPanel,
   inGameMenuButtons,
+  planBackglassVolume,
   planPlayfieldVolume,
   readPlayfieldVolume,
   startDmdMenu,
@@ -128,8 +129,9 @@ test('volume du plateau : le geste est celui des réglages en partie, les deux M
 
 // Le vrai branchement (app/dist/playfield-volume.js), compilé : .ini de la table et session audio simulée.
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { startPlayfieldVolume } = require(path.join(REPO_ROOT, 'app', 'dist', 'playfield-volume.js')) as {
+const { startPlayfieldVolume, startBackglassVolume } = require(path.join(REPO_ROOT, 'app', 'dist', 'playfield-volume.js')) as {
   startPlayfieldVolume(game: object, host: object): { volume: number; note: string; set(v: number): string; end(): void };
+  startBackglassVolume(game: object, host: object): { volume: number; note: string; set(v: number): string; end(): void };
 };
 
 function game(dir: string, over: { iniText?: string; roles?: { playfield?: string; backglass?: string }; pid?: number | undefined } = {}) {
@@ -194,5 +196,112 @@ test('volume du plateau : partie simulée, aucune session audio touchée', () =>
 test('volume du plateau : le branchement est dans in-game-menu.ts, frontend.ts n\'en sait rien', () => {
   const menu = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'in-game-menu.ts'), 'utf8');
   assert.match(menu, /startPlayfieldVolume/);
+  assert.match(menu, /startBackglassVolume/);
   assert.doesNotMatch(fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8'), /playfield-volume|PlayfieldVolume/);
+});
+
+test('volume du backglass : relu et écrit dans [Player] MusicVolume, sans toucher à SoundVolume', () => {
+  assert.equal(readPlayfieldVolume('[Player]\nMusicVolume = 35\nSoundVolume = 80\n', undefined, 'backglass'), 35);
+  assert.equal(readPlayfieldVolume('[Player]\nSoundVolume = 80\n', '[Player]\nMusicVolume = 60\n', 'backglass'), 60, 'celui de VPX sans le .ini de la table');
+  assert.equal(readPlayfieldVolume('[Player]\nSoundVolume = 80\n', undefined, 'backglass'), 100);
+  const out = IniDocument.parse(withPlayfieldVolume('[Player]\nSoundVolume = 80\n[X]\nA = 1\n', 45, 'backglass'));
+  assert.equal(out.get('Player', 'MusicVolume'), '45');
+  assert.equal(out.get('Player', 'SoundVolume'), '80');
+  assert.equal(out.get('X', 'A'), '1');
+  const setting = VPX_ESSENTIALS.flatMap((g) => g.settings).find((x) => x.key === 'MusicVolume');
+  assert.equal(setting?.section, 'Player', "la clé de l'écran des réglages de la table");
+});
+
+test('volume du backglass : en direct seulement avec la sortie du backglass à elle et sous le volume du lancement', () => {
+  const sep = { playfield: 'A', backglass: 'B' };
+  assert.deepEqual(planBackglassVolume(40, 80, sep), { live: true, level: 0.5 });
+  const over = planBackglassVolume(90, 80, sep);
+  assert.equal(over.live === false && over.level, 1);
+  assert.equal(planBackglassVolume(40, 80, { playfield: 'A', backglass: 'A' }).live, false);
+  assert.equal(planBackglassVolume(40, 80, { playfield: 'A' }).live, false);
+});
+
+test('volume du backglass : la ligne du menu, flippers, pas de 5, bornes, téléphone, Exit referme', () => {
+  const h = host({ backglassVolume: 50 });
+  const s = startDmdMenu(spot);
+  const line = dmdMenuPanel(h, s, names).sections.flatMap((x) => x.items).find((l) => l.label === 'Volume du backglass');
+  assert.ok(line);
+  assert.equal(line.value, '50 %');
+  dmdMenuAction(h, s, { op: 'item', index: line.index });
+  assert.deepEqual(dmdMenuKey(h, s, { code: 'ShiftRight' }), { musicVolume: 55 });
+  assert.deepEqual(dmdMenuKey(h, s, { code: 'ShiftLeft' }), { musicVolume: 50 });
+  assert.deepEqual(dmdMenuAction(h, s, { op: 'step', delta: 1 }), { musicVolume: 55 });
+  assert.equal(h.backglassVolume, 55);
+  assert.equal(h.playfieldVolume, 50, "le volume du plateau n'a pas bougé");
+  assert.equal(dmdMenuKey(h, s, { code: 'Escape' }), 'handled');
+  assert.equal(s.mode, undefined);
+  const top = host({ backglassVolume: 100 });
+  const t = startDmdMenu(spot);
+  const tl = dmdMenuPanel(top, t, names).sections.flatMap((x) => x.items).find((l) => l.label === 'Volume du backglass')!;
+  dmdMenuAction(top, t, { op: 'item', index: tl.index });
+  assert.equal(dmdMenuKey(top, t, { code: 'ShiftRight' }), 'handled', 'borne haute : rien à demander');
+  const none = host();
+  const labels = dmdMenuPanel(none, startDmdMenu(spot), names).sections.flatMap((x) => x.items.map((l) => l.label));
+  assert.ok(!labels.includes('Volume du backglass'), "sans réglage la ligne n'existe pas");
+});
+
+test('volume du backglass : .ini de la table (MusicVolume), session de VPX sur la sortie du backglass', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'volbackglass-'));
+  const calls: [number, string, number][] = [];
+  const hostApi = { log: () => undefined, setSession: (pid: number, id: string, level: number) => (calls.push([pid, id, level]), 1) };
+  const session = startBackglassVolume(game(dir, { iniText: '[Player]\nMusicVolume = 80\nSoundVolume = 33\n' }), hostApi);
+  assert.equal(session.volume, 80);
+  assert.deepEqual(calls, [[4242, 'B', 1]], 'départ : le curseur sur la sortie du backglass');
+  assert.match(session.set(40), /en direct/);
+  assert.deepEqual(calls.at(-1), [4242, 'B', 0.5]);
+  const ini = IniDocument.parse(fs.readFileSync(path.join(dir, 'Table.ini'), 'utf8'));
+  assert.equal(ini.get('Player', 'MusicVolume'), '40');
+  assert.equal(ini.get('Player', 'SoundVolume'), '33');
+  session.end();
+  assert.deepEqual(calls.at(-1), [4242, 'B', 1]);
+  assert.equal(startBackglassVolume(game(dir), hostApi).volume, 40, 'partie suivante');
+});
+
+test('volume du backglass : sans sortie à lui, ou partie simulée : à la partie suivante, aucune session touchée', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'volbackglass-'));
+  const calls: unknown[] = [];
+  const hostApi = { log: () => undefined, setSession: (...a: unknown[]) => (calls.push(a), 1) };
+  const same = startBackglassVolume(game(dir, { roles: { playfield: 'A', backglass: 'A' } }), hostApi);
+  assert.match(same.set(30), /même sortie/);
+  assert.equal(calls.length, 1, 'seule la remise à 1 du départ');
+  const sim = startBackglassVolume(game(dir, { pid: undefined }), hostApi);
+  sim.set(20);
+  sim.end();
+  assert.equal(calls.length, 1);
+  assert.equal(IniDocument.parse(fs.readFileSync(path.join(dir, 'Table.ini'), 'utf8')).get('Player', 'MusicVolume'), '20');
+});
+
+test('volume du plateau et du backglass : propres à la table jouée, ni une autre table ni le VPinballX.ini général ne bougent', () => {
+  const a = fs.mkdtempSync(path.join(os.tmpdir(), 'volA-'));
+  const b = fs.mkdtempSync(path.join(os.tmpdir(), 'volB-'));
+  const gameA = game(a, { iniText: '[Player]\nSoundVolume = 80\nMusicVolume = 80\n' });
+  const gameB = game(b, { iniText: '[Player]\nSoundVolume = 55\nMusicVolume = 45\n' });
+  const globalBefore = fs.readFileSync(gameA.configurationIni, 'utf8');
+  const iniB = path.join(b, 'Table.ini');
+  const bBefore = fs.readFileSync(iniB, 'utf8');
+  const hostApi = { log: () => undefined, setSession: () => 1 };
+  const playfield = startPlayfieldVolume(gameA, hostApi);
+  const backglass = startBackglassVolume(gameA, hostApi);
+  assert.match(playfield.set(30), /cette table/);
+  assert.match(backglass.set(20), /cette table/);
+  playfield.end();
+  backglass.end();
+  const ini = IniDocument.parse(fs.readFileSync(path.join(a, 'Table.ini'), 'utf8'));
+  assert.equal(ini.get('Player', 'SoundVolume'), '30');
+  assert.equal(ini.get('Player', 'MusicVolume'), '20');
+  assert.equal(fs.readFileSync(gameA.configurationIni, 'utf8'), globalBefore, 'le VPinballX.ini général est intact');
+  assert.equal(fs.readFileSync(iniB, 'utf8'), bBefore, "le .ini d'une autre table est intact");
+  assert.equal(startPlayfieldVolume(gameB, hostApi).volume, 55, "l'autre table garde son volume du plateau");
+  assert.equal(startBackglassVolume(gameB, hostApi).volume, 45, "l'autre table garde son volume du backglass");
+  // Une table sans .ini : le niveau de VPX au départ, puis SON .ini seulement.
+  const c = fs.mkdtempSync(path.join(os.tmpdir(), 'volC-'));
+  const gameC = game(c);
+  startPlayfieldVolume(gameC, hostApi).set(10);
+  assert.equal(IniDocument.parse(fs.readFileSync(path.join(c, 'Table.ini'), 'utf8')).get('Player', 'SoundVolume'), '10');
+  assert.equal(fs.readFileSync(gameC.configurationIni, 'utf8'), '[Player]\nSoundVolume = 70\n', 'le réglage général reste celui de VPX');
 });

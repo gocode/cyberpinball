@@ -88,7 +88,7 @@ export const SEARCH_PLACES: readonly SearchPlace[] = [
   { parent: 'cabinet', steps: [tLater('Boutons')], target: tLater('Boutons du jeu'), keywords: tLater('flippers magnasave touches') },
   { parent: 'cabinet', steps: [tLater('Boutons')], target: tLater('Boutons de l’interface') },
   { parent: 'cabinet', steps: [tLater('Boutons')], target: tLater('Lanceur analogique'), keywords: tLater('plunger') },
-  { parent: 'cabinet', steps: [tLater('Boutons')], target: tLater('Tilt'), keywords: tLater('nudge accéléromètre') },
+  { parent: 'cabinet', steps: [tLater('Boutons')], target: tLater('Nudge et tilt'), keywords: tLater('nudge accéléromètre balancier secousse tremblement') },
   { parent: 'cabinet', steps: [tLater('Boutons')], target: tLater('Rétablir les boutons d’avant') },
   { parent: 'cabinet', steps: [tLater('Boutons')], target: tLater('Touches par défaut des encodeurs'), keywords: tLater('réinitialiser') },
   { parent: 'cabinet', steps: [tLater('Écrans')], target: tLater('Écrans et rôles'), keywords: tLater('fronton backglass topper') },

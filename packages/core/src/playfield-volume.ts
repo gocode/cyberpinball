@@ -17,7 +17,9 @@ export const PLAYFIELD_VOLUME_STEP = 5;
 export const PLAYFIELD_VOLUME_DEFAULT = 100;
 
 const SECTION = 'Player';
-const KEY = 'SoundVolume';
+/** Les deux volumes de la partie : le plateau (SoundVolume : flippers, bille, bumpers) et le backglass (MusicVolume : musique et voix). */
+export type VolumeChannel = 'playfield' | 'backglass';
+const KEYS: Record<VolumeChannel, string> = { playfield: 'SoundVolume', backglass: 'MusicVolume' };
 
 /** Ramène un volume à 0-100, entier (valeur illisible : celle de VPX par défaut). */
 export function clampPlayfieldVolume(value: number): number {
@@ -32,19 +34,19 @@ export function stepPlayfieldVolume(current: number, direction: number): number 
 }
 
 /** Volume du plateau d'une partie : le .ini de la table prime sur celui de VPX, sinon 100. */
-export function readPlayfieldVolume(tableIni: string | undefined, globalIni?: string): number {
+export function readPlayfieldVolume(tableIni: string | undefined, globalIni?: string, channel: VolumeChannel = 'playfield'): number {
   for (const text of [tableIni, globalIni]) {
     if (!text) continue;
-    const raw = IniDocument.parse(text).get(SECTION, KEY)?.trim();
+    const raw = IniDocument.parse(text).get(SECTION, KEYS[channel])?.trim();
     if (raw !== undefined && raw !== '' && Number.isFinite(Number(raw))) return clampPlayfieldVolume(Number(raw));
   }
   return PLAYFIELD_VOLUME_DEFAULT;
 }
 
 /** Texte du .ini de la table avec le volume du plateau écrit ; le reste du fichier est gardé tel quel. */
-export function withPlayfieldVolume(tableIni: string, volume: number): string {
+export function withPlayfieldVolume(tableIni: string, volume: number, channel: VolumeChannel = 'playfield'): string {
   const doc = IniDocument.parse(tableIni);
-  doc.set(SECTION, KEY, String(clampPlayfieldVolume(volume)));
+  doc.set(SECTION, KEYS[channel], String(clampPlayfieldVolume(volume)));
   return doc.toString();
 }
 
@@ -67,8 +69,21 @@ export type PlayfieldVolumePlan =
 export function planPlayfieldVolume(wanted: number, launch: number, endpoints: { playfield?: string; backglass?: string }): PlayfieldVolumePlan {
   const w = clampPlayfieldVolume(wanted);
   const l = clampPlayfieldVolume(launch);
-  if (!endpoints.playfield) return { live: false, reason: t('Volume du plateau enregistré : il s’applique à la prochaine partie (aucune sortie du plateau dans la configuration).') };
-  if (endpoints.playfield === endpoints.backglass) return { live: false, reason: t('Volume du plateau enregistré : il s’applique à la prochaine partie (plateau et fronton jouent sur la même sortie).') };
-  if (w > l) return { live: false, reason: t('Volume du plateau enregistré : au-dessus du volume du lancement ({launch} %), il s’applique à la prochaine partie.', { launch: l }), level: 1 };
+  if (!endpoints.playfield) return { live: false, reason: t('Volume du plateau enregistré pour cette table : il s’applique à la prochaine partie (aucune sortie du plateau dans la configuration).') };
+  if (endpoints.playfield === endpoints.backglass) return { live: false, reason: t('Volume du plateau enregistré pour cette table : il s’applique à la prochaine partie (plateau et fronton jouent sur la même sortie).') };
+  if (w > l) return { live: false, reason: t('Volume du plateau enregistré pour cette table : au-dessus du volume du lancement ({launch} %), il s’applique à la prochaine partie.', { launch: l }), level: 1 };
+  return { live: true, level: l === 0 ? 1 : w / l };
+}
+
+/**
+ * Pareil pour le volume du backglass (MusicVolume : musique et voix) : en direct par la session audio de VPX sur
+ * la sortie du backglass, quand elle est à elle seule et que le volume du lancement le permet.
+ */
+export function planBackglassVolume(wanted: number, launch: number, endpoints: { playfield?: string; backglass?: string }): PlayfieldVolumePlan {
+  const w = clampPlayfieldVolume(wanted);
+  const l = clampPlayfieldVolume(launch);
+  if (!endpoints.backglass) return { live: false, reason: t('Volume du backglass enregistré pour cette table : il s’applique à la prochaine partie (aucune sortie du backglass dans la configuration).') };
+  if (endpoints.playfield === endpoints.backglass) return { live: false, reason: t('Volume du backglass enregistré pour cette table : il s’applique à la prochaine partie (plateau et fronton jouent sur la même sortie).') };
+  if (w > l) return { live: false, reason: t('Volume du backglass enregistré pour cette table : au-dessus du volume du lancement ({launch} %), il s’applique à la prochaine partie.', { launch: l }), level: 1 };
   return { live: true, level: l === 0 ? 1 : w / l };
 }

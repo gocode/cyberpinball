@@ -1,5 +1,5 @@
 // Tilt de la borne : balancier mécanique câblé sur une entrée (bouton « Balancier de tilt » de
-// l'étape « Boutons »), balancier que VPX simule à partir des secousses, ou ni l'un ni l'autre ;
+// l'étape « Boutons »), balancier que VPX simule à partir des nudges, ou ni l'un ni l'autre ;
 // slam tilt en option. Ce que l'étape « Tilt » de l'assistant décide, et sa traduction dans la
 // section [Player] de VPinballX.ini.
 //
@@ -11,7 +11,7 @@
 //   core.vbs). La ROM compte ses avertissements et tilte comme la vraie machine ;
 // - le balancier simulé (physics/cabinet/PlumbHandler.cpp) est un pendule de 10 cm mû par
 //   l'accélération de la caisse : celle que VPX déduit des secousses lues par l'accéléromètre
-//   (GamepadNudge.cpp : NudgeIntentHandler puis CabinetPhysics) ou des boutons de tremblement.
+//   (GamepadNudge.cpp : NudgeIntentHandler puis CabinetPhysics) ou des boutons de nudge.
 //   Quand il touche son anneau, il appuie lui-même sur l'action Tilt. Réglages [Player]
 //   (core/Settings_properties.inl) : SimulatedPlumb (1 par défaut), PlumbThresholdAngle (angle
 //   du contact, en degrés, de 0,15 à 4, 1 par défaut ; plus petit, tilt plus facile) et
@@ -177,7 +177,7 @@ export interface TiltFinding {
  * - balancier de la borne choisi, mais aucun bouton de balancier relevé ;
  * - balancier de la borne relevé, étape « Tilt » jamais faite, et balancier simulé de VPX
  *   allumé : deux balanciers, un même coup compte deux fois ;
- * - balancier simulé, mais rien pour le faire bouger (ni accéléromètre ni bouton de tremblement) ;
+ * - balancier simulé, mais rien pour le faire bouger (ni accéléromètre ni bouton de nudge) ;
  * - balancier simulé choisi, éteint dans VPinballX.ini (gardé à la main) ;
  * - accéléromètre lu à l'échelle 1 ou moins (celle de VPX) : VPX ignore presque toutes les
  *   secousses d'un Pinscape (plunger.ts, NUDGE_GAIN).
@@ -187,29 +187,29 @@ export function tiltFindings(cabinet: Pick<Cabinet, 'buttons' | 'analog' | 'tilt
   const plumb = plumbFromIni(ini);
   const tilt = cabinet.tilt;
   const bob = cabinet.buttons?.tilt;
-  const where = t('menu système > « Ma borne » > « Configuration de la borne » > « Boutons » > « Tilt »');
+  const where = t('menu système > « Ma borne » > « Configuration de la borne » > « Boutons » > « Nudge et tilt »');
   if (tilt?.mode === 'bob' && !bob) {
     findings.push({ severity: 'warning', message: t('Tilt : balancier de la borne choisi, mais aucun bouton « Balancier de tilt » relevé. Relève-le à l’étape « Boutons du jeu », ou choisis le balancier simulé ({where}).', { where }) });
   }
   if (!tilt && bob && plumb.simulated) {
     findings.push({
       severity: 'warning',
-      message: t('Tilt : le balancier de la borne ({key}) et celui que VPX simule à partir des secousses sont actifs ensemble : un même coup peut compter deux fois. Choisis l’un des deux ({where}).', { key: keyLabel(bob), where }),
+      message: t('Tilt : le balancier de la borne ({key}) et celui que VPX simule à partir des nudges sont actifs ensemble : un même coup peut compter deux fois. Choisis l’un des deux ({where}).', { key: keyLabel(bob), where }),
     });
   }
   if (tilt?.mode === 'simulated') {
     const keys = buttonKeys(cabinet.buttons);
     const nudgeButtons = keys.nudgeLeft || keys.nudgeRight || keys.nudgeCenter;
     if (!cabinet.analog?.nudge && !nudgeButtons) {
-      findings.push({ severity: 'info', message: t('Tilt : balancier simulé, mais ni accéléromètre ni bouton de tremblement pour le faire bouger : il ne tiltera jamais.') });
+      findings.push({ severity: 'info', message: t('Tilt : balancier simulé, mais ni accéléromètre ni bouton de nudge pour le faire bouger : il ne tiltera jamais.') });
     }
-    if (!plumb.simulated) findings.push({ severity: 'warning', message: t('Tilt : balancier simulé choisi, mais éteint dans VPinballX.ini ([Player] SimulatedPlumb = 0) : la borne ne tiltera pas aux secousses.') });
+    if (!plumb.simulated) findings.push({ severity: 'warning', message: t('Tilt : balancier simulé choisi, mais éteint dans VPinballX.ini ([Player] SimulatedPlumb = 0) : la borne ne tiltera pas aux nudges.') });
   }
   const nudge = cabinet.analog?.nudge;
   if (nudge && (nudge.gain ?? NUDGE_GAIN.default) < NUDGE_GAIN.pinscape) {
     findings.push({
       severity: 'warning',
-      message: t('Secousses : accéléromètre lu à la force {gain} ; un Pinscape réglé en « 1G » n’y donne presque aucune secousse (VPX ignore tout ce qui reste sous {floor} % de l’échelle). Règle la force des secousses à l’essai ({where}).', {
+      message: t('Nudge : accéléromètre lu à la force {gain} ; un Pinscape réglé en « 1G » n’y donne presque aucun nudge (VPX ignore tout ce qui reste sous {floor} % de l’échelle). Règle la force du nudge à l’essai ({where}).', {
         gain: gainLabel(nudge.gain ?? NUDGE_GAIN.default),
         floor: Math.round(nudgeFloor(nudge.gain ?? NUDGE_GAIN.default) * 100),
         where,

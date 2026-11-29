@@ -115,9 +115,9 @@ export const BUTTONS: readonly ButtonInfo[] = [
     default: 'Digit9',
     vpx: ['Service3'],
   },
-  { id: 'nudgeLeft', get label() { return t('Tremblement à gauche'); }, required: false, default: 'KeyZ', vpx: ['LeftNudge'] },
-  { id: 'nudgeRight', get label() { return t('Tremblement à droite'); }, required: false, default: 'Slash', vpx: ['RightNudge'] },
-  { id: 'nudgeCenter', get label() { return t('Tremblement vers l’avant'); }, required: false, default: 'Space', vpx: ['CenterNudge'] },
+  { id: 'nudgeLeft', get label() { return t('Nudge à gauche'); }, required: false, default: 'KeyZ', vpx: ['LeftNudge'] },
+  { id: 'nudgeRight', get label() { return t('Nudge à droite'); }, required: false, default: 'Slash', vpx: ['RightNudge'] },
+  { id: 'nudgeCenter', get label() { return t('Nudge vers l’avant'); }, required: false, default: 'Space', vpx: ['CenterNudge'] },
   // Le son de toute la borne, celui de Windows : Cyber Pinball lit ces boutons lui-même, au menu
   // comme en partie (cabinetvolume.ts) ; les actions de volume de VPX n'ont plus de touche.
   {
@@ -994,14 +994,14 @@ export function gameKeys(buttons: CabinetButtons | undefined, tilt?: CabinetTilt
   optional('Extra Ball', ['extraBall']);
   optional('Pause', ['pause']);
   // Une seule ligne (l'aide-mémoire remplit l'écran) : le balancier (ou la touche T), la
-  // secousse trop forte s'il est simulé, le slam tilt.
+  // nudge trop fort s'il est simulé, le slam tilt.
   const tiltWays = [
     ...(keys.tilt ? [label('tilt')] : []),
-    ...(tilt?.mode === 'simulated' ? [t('secousse trop forte')] : []),
+    ...(tilt?.mode === 'simulated' ? [t('nudge trop fort')] : []),
     ...(keys.slamTilt ? [t('slam tilt {key}', { key: label('slamTilt') })] : []),
   ];
   if (tiltWays.length) rows.push(['Tilt', tiltWays.join(' · ')]);
-  optional(t('Tremblements'), ['nudgeLeft', 'nudgeRight', 'nudgeCenter']);
+  optional(t('Nudge'), ['nudgeLeft', 'nudgeRight', 'nudgeCenter']);
   optional('Volume', ['volumeDown', 'volumeUp', 'volumeMute']);
   optional(t('Volume du jeu : porte, −, +'), ['coinDoor', 'serviceDown', 'serviceUp']);
   return rows;
