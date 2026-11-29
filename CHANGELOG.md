@@ -11,6 +11,9 @@ son interface).
 
 ## 0.2.5
 
+- Au lancement, tes boutons répondent tout de suite : quand Windows refuse le premier plan à Cyber Pinball (ouverture de session, relance par le bouton Start), les appuis des boutons de la borne étaient jetés pendant plusieurs secondes. Si le bureau ou la barre des tâches est au premier plan, l'appui va au front-end, qui reprend le premier plan ; si une autre application l'a (VPX, un navigateur), rien ne lui est pris.
+- Au démarrage, Cyber Pinball insiste pour prendre le premier plan (jusqu'à 30 s, seulement tant que le bureau le tient), et le journal dit au bout de combien de temps le clavier, les boutons et le premier plan sont arrivés, ou qu'ils ne sont jamais arrivés.
+- Le journal note tout arrêt du processus principal de plus d'une demi-seconde, avec la phase en cours, pour repérer ce qui fige les touches.
 - Essai et noms des boutons : un appui essaie le bouton, le garder appuyé 2 s ouvre son menu (nom prêt, repère et place, nom écrit). Start gardé 4 s enregistre et quitte, Exit gardé 4 s quitte sans enregistrer ; une jauge sur la case montre le maintien.
 - Son : chaque question est une simple liste de réponses. Les flippers passent d'une réponse à l'autre, Start valide celle qui est cerclée, Exit revient en arrière ; plus de boutons affichés qui semblaient se choisir et ne le pouvaient pas. Chaque liste finit par "← Revenir", et un clic sur une réponse la choisit.
 - Son des tables VPX : la musique et les sons de la ROM (VPinMAME, VPinSPA des tables Stern Spike, B2S), qui n'ont pas de choix de sortie, ne sortent plus par l'écran du DMD ou par un autre écran quand c'est la sortie par défaut de Windows : pendant la partie, Cyber Pinball pose les enceintes du fronton de l'étape « Son » comme sortie par défaut, puis rend l'ancienne à la fin (jamais dans le casque VR).

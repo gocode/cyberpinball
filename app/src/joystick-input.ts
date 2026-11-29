@@ -6,8 +6,10 @@
 // touche, suit donc les boutons du joystick sans rien savoir d'eux.
 //
 // Comme une touche du clavier, un bouton tenu se répète (isAutoRepeat) : un flipper tenu
-// fait défiler le menu. Aucune fenêtre de Cyber Pinball au premier plan (une partie de
-// VPX) : les appuis ne vont nulle part.
+// fait défiler le menu. Une autre application au premier plan (une partie de VPX, un
+// navigateur) : les appuis ne vont nulle part. Le bureau ou la barre des tâches au premier
+// plan, sans fenêtre active pour Electron (démarrage, Windows refuse le premier plan) : les
+// appuis vont au front-end, qui reprend le premier plan (target).
 //
 // Une fenêtre peut être active pour Electron sans avoir le clavier (foreground.ts) : à chaque
 // appui, le clavier doit suivre, sinon la fenêtre reprend le premier plan de Windows. Sans
@@ -19,6 +21,8 @@ import { BrowserWindow, type Input } from 'electron';
 import { hatValue, joystickCode, type AxisReading, type HatDirection } from '@cyberpinball/core';
 import { openJoysticks, sdlLibraryIn, type JoystickDevice, type JoystickReader } from '@cyberpinball/win-displays';
 import { keyboardFollows } from './foreground';
+import { foregroundHolder } from './foreground-state';
+import { buttonDelivered, buttonLost } from './input-arrival';
 import { isShown, OFFSCREEN } from './offscreen';
 import { locations, vpxInstall } from './paths';
 
@@ -236,19 +240,46 @@ function open(): void {
   }
 }
 
-/** Fenêtre qui reçoit les boutons : celle qui a le focus ; hors écran, la dernière affichée. */
-function target(): BrowserWindow | undefined {
-  const focused = BrowserWindow.getFocusedWindow();
-  if (focused && listeners.has(focused)) return listeners.get(focused)!.accepts() ? focused : undefined;
-  if (!OFFSCREEN) return undefined;
+/** La dernière fenêtre affichée qui accepterait un appui en ce moment. */
+function acceptingWindow(): BrowserWindow | undefined {
   return [...listeners.keys()].reverse().find((w) => !w.isDestroyed() && isShown(w) && listeners.get(w)!.accepts());
 }
 
+/**
+ * Fenêtre qui reçoit les boutons : celle qui a le focus ; hors écran, la dernière affichée.
+ *
+ * Aucune fenêtre n'a le focus pour Electron (Windows a refusé le premier plan à un processus
+ * lancé à l'ouverture de session ou relancé par le bouton Start) : si le premier plan est au
+ * bureau ou à la barre des tâches, personne n'y perd rien, l'appui va à la fenêtre qui
+ * l'accepterait et le clavier est repris (send). Une autre application au premier plan (VPX, un
+ * navigateur) n'est jamais dérangée : l'appui est jeté, et noté une fois (input-arrival.ts).
+ * Avant cela, tout appui de ce genre était jeté sans rien dire, et rien ne disait pendant
+ * combien de temps.
+ */
+function target(): { win?: BrowserWindow; recoveredFrom?: string; lostTo?: string } {
+  const focused = BrowserWindow.getFocusedWindow();
+  if (focused && listeners.has(focused)) return listeners.get(focused)!.accepts() ? { win: focused } : {};
+  if (OFFSCREEN) return { win: acceptingWindow() };
+  // Une fenêtre de Cyber Pinball sans écouteur a le focus : elle garde ses touches.
+  if (focused) return {};
+  const win = acceptingWindow();
+  if (!win) return {};
+  const holder = foregroundHolder();
+  if (holder.kind === 'ours') return { win };
+  if (holder.kind === 'desktop') return { win, recoveredFrom: holder.label };
+  return { lostTo: holder.label };
+}
+
 function send(code: string, type: 'keyDown' | 'keyUp', isAutoRepeat = false): void {
-  const win = target();
+  const { win, recoveredFrom, lostTo } = target();
+  const fresh = type === 'keyDown' && !isAutoRepeat;
+  if (lostTo && fresh) buttonLost(lostTo);
   if (!win) return;
   // Le clavier va là où vont les boutons du joystick.
-  if (type === 'keyDown' && !isAutoRepeat) keyboardFollows(win, `le bouton ${code} du joystick allait à Cyber Pinball`); // i18n-ignore : console
+  if (fresh) {
+    buttonDelivered(recoveredFrom);
+    keyboardFollows(win, `le bouton ${code} du joystick allait à Cyber Pinball`); // i18n-ignore : console
+  }
   listeners.get(win)!.listener({ type, code, key: '', isAutoRepeat, shift: false, control: false, alt: false, meta: false } as Input);
 }
 

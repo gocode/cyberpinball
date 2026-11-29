@@ -15,6 +15,7 @@
 // laisse passer garde son effet ordinaire, comme avant.
 
 import { ipcMain, type BrowserWindow, type Input, type WebContents } from 'electron';
+import { keyboardArrived } from './input-arrival';
 
 /** Question de la page (preload.ts) : « cet appui a-t-il été traité ? » */
 export const KEY_HANDLED_CHANNEL = 'key-handled';
@@ -36,7 +37,10 @@ export function onKeyInput(win: BrowserWindow, down: (input: Input) => boolean, 
   const handled = new Map<string, boolean>();
   decisions.set(contents, handled);
   contents.on('before-input-event', (_event, input) => {
-    if (input.type === 'keyDown') handled.set(input.code, down(input));
+    if (input.type === 'keyDown') {
+      keyboardArrived();
+      handled.set(input.code, down(input));
+    }
     else if (input.type === 'keyUp') up(input);
   });
 }

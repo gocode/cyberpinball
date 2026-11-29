@@ -9,6 +9,9 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- Your buttons now respond right at launch: when Windows refuses the foreground to Cyber Pinball (sign-in, relaunch by the Start button), the cabinet's button presses were dropped for several seconds. If the desktop or the taskbar holds the foreground, the press goes to the front-end, which takes the foreground back; if another application has it (VPX, a browser), nothing is taken from it.
+- At startup, Cyber Pinball insists on taking the foreground (for up to 30 s, only while the desktop holds it), and the log says how long the keyboard, the buttons and the foreground took to arrive, or that they never did.
+- The log records any stall of the main process longer than half a second, with the current phase, to find what freezes the keys.
 - Button test and names: a press tries the button, holding it 2 s opens its menu (ready-made name, landmark and place, typed name). Start held 4 s saves and leaves, Exit held 4 s leaves without saving; a gauge on the tile shows the hold.
 - Sound: every question is a plain list of answers. The flippers move from one answer to the next, Start confirms the circled one, Exit goes back; no more buttons on screen that looked selectable and were not. Each list ends with "← Back", and clicking an answer picks it.
 - VPX table sound: music and ROM sounds (VPinMAME, VPinSPA for Stern Spike tables, B2S), which have no output setting, no longer come out of the DMD screen or another screen when that is the Windows default output: during the game, Cyber Pinball sets the backglass speakers from the "Sound" step as the default output, then restores the previous one afterwards (never in the VR headset).

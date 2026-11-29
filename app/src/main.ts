@@ -37,6 +37,7 @@ import { beatPulse, superviseCabinet } from './supervisor';
 import { noteAppRunning, runRelaunchWatcher } from './start-relaunch';
 import { focusSafeLookup, noApplicationMenu } from './app-menu';
 import { journalConsole } from './journal';
+import { setLoopPhase, watchEventLoop } from './event-loop-watch';
 import { journalIncidents, journalNativeCrashes, journalPolicyViolations, journalProcessesGone, journalUncaught, reviveCrashedWindows } from './uncaught';
 import { startWizard } from './wizard';
 import { stereoOffAtStart } from './nvidia-3dvision';
@@ -48,6 +49,8 @@ focusSafeLookup();
 const loc = locations();
 // Tout ce que l'application écrit dans sa console, aussi dans <données>\logs\journal.txt : un essai sur la borne s'explique après coup.
 journalConsole(loc.dataDir);
+// Tout arrêt du processus principal de plus de 500 ms, avec sa phase : les touches passent toutes par lui (event-loop-watch.ts).
+watchEventLoop();
 // Variables d'essai vues au démarrage : notées ; hors essai, un avertissement (un veilleur resté d'un
 // essai rouvrait Cyber Pinball en essai, 29/11/2026).
 const trialNotice = trialEnvNotice(process.env);
@@ -104,8 +107,10 @@ if (!superviseCabinet(loc.dataDir) && !runRelaunchWatcher() && !relaunchOnHidden
     // Le pointeur de la souris se masque quand on ne s'en sert plus, sur toutes les pages.
     startIdleCursor();
     if (wantsSettings) void startSettingsAlone(loc.root ? scanTables(layoutOf(loc.root).tables) : []);
-    else if (wantsWizard) startWizard();
-    else startFrontend();
+    else if (wantsWizard) {
+      setLoopPhase('assistant'); // i18n-ignore : journal
+      startWizard();
+    } else startFrontend();
     gate.close();
   });
   app.on('window-all-closed', () => app.quit());
