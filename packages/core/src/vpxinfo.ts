@@ -50,6 +50,17 @@ export interface DirEntry {
   child: number;
   start: number;
   size: number;
+  /**
+   * Dernière modification (ms depuis 1970) ; 0 si le fichier ne la note pas. Windows la pose sur chaque
+   * stockage qu'un programme écrit (VPReg.stg : celui d'une table à chaque SaveValue), pas sur les flux.
+   */
+  modified: number;
+}
+
+/** FILETIME (centaines de ns depuis 1601) en ms depuis 1970 ; 0 pour une date absente. */
+function fileTimeMs(dir: Buffer, at: number): number {
+  const ticks = dir.readBigUInt64LE(at);
+  return ticks ? Math.max(0, Number(ticks / 10_000n) - 11_644_473_600_000) : 0;
 }
 
 /**
@@ -105,6 +116,7 @@ export class CompoundFile {
         start: dir.readUInt32LE(off + 0x74),
         // Version 3: only the 32 low-order bits count.
         size: dir.readUInt32LE(off + 0x78),
+        modified: fileTimeMs(dir, off + 0x6c),
       });
     }
     if (this.entries[0]?.type !== 5) throw new Error('répertoire du fichier composé illisible'); // i18n-ignore: internal error, always caught

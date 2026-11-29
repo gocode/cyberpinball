@@ -320,7 +320,7 @@ function readVpmAliases(dir: string): AliasLine[] {
 }
 
 /** Game VPinMAME loads for this name: its VPMAlias.txt, then the old names it knew by default. */
-function romAliasOf(layout: InstallationLayout, rom: string): string | undefined {
+export function romAliasOf(layout: Pick<InstallationLayout, 'romAliases'>, rom: string): string | undefined {
   const line = layout.romAliases?.find((l) => l.alias.toLowerCase() === rom.toLowerCase());
   const real = line?.rom ?? historicAlias(rom);
   return real && real.toLowerCase() !== rom.toLowerCase() ? real : undefined;

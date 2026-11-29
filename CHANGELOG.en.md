@@ -9,6 +9,7 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- Tables taken over from PinUP Popper (or another installation) and played for a while with its VPX: on first start, Cyber Pinball brings back, once, the high scores and options left over there (ROM memory, values saved by the table) when they are newer than its own. Your previous save is kept next to it, as ".avant-reprise".
 - When Windows antivirus (Defender) slows a table down, Cyber Pinball detects it from the game's measurements (at least 3 stutters, more than half of them inside Defender's scan): "Windows antivirus is slowing this table down", on the table sheet and in Health. Cyber Pinball never asks Windows which antiviruses are installed.
 - When you come back to the wheel after an affected game (never during the game), Cyber Pinball offers to exclude VPX from Defender scans: Yes, Later (the offer returns after 3 affected games) or Do not offer again. The exclusion is set with a single Windows authorization, on VPX's full path, after saying what it changes: Defender no longer scans table scripts.
 - The next game confirms the exclusion works, or says it does not and offers to remove it. A new VPX version replaces the old exclusion with one authorization. "Remove the exclusion" is in Health, and the uninstaller removes it. With another antivirus, the sheet explains without changing anything.
