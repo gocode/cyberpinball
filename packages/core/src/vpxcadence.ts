@@ -97,6 +97,26 @@ const STALL_PLACES: readonly [RegExp, string][] = [
   [/^sdl3?\d*\.dll$/, 'une pause de VPX, qui attend le fil du rendu'], // i18n-ignore : journal
 ];
 
+/** L'antivirus où le fil des images attendait : Defender (« windows »), ou un autre, nommé quand on le reconnaît. */
+export interface StallAntivirus {
+  kind: 'defender' | 'other';
+  name?: string;
+}
+
+/**
+ * Le module est-il celui d'un antivirus ? Lu dans la table ci-dessus, jamais en interrogeant Windows : lister les
+ * antivirus installés a déjà fait prendre Cyber Pinball pour un logiciel malveillant (techsheet.ts, powershell.ts).
+ * La mesure suffit : un fil des images qui attend dans MPCLIENT.DLL prouve que Defender est actif.
+ */
+export function stallAntivirus(module: string): StallAntivirus | undefined {
+  const what = STALL_PLACES.find(([re]) => re.test(module.toLowerCase()))?.[1];
+  if (!what) return undefined;
+  if (what.startsWith("l'antivirus de Windows")) return { kind: 'defender' }; // i18n-ignore : texte de la table ci-dessus, comparé
+  const named = /^l'antivirus (.+?), /.exec(what)?.[1];
+  if (named) return { kind: 'other', name: named };
+  return what.startsWith('un antivirus tiers') ? { kind: 'other' } : undefined; // i18n-ignore : texte de la table ci-dessus, comparé
+}
+
 /** Fonctions de Windows où un fil ne fait qu'attendre : pour le fil du rendu, on regarde alors qui l'a appelé. */
 const WAITING = /^(ntdll|kernelbase|kernel32|win32u)\.dll$/i;
 
@@ -330,6 +350,12 @@ export interface TableCadenceEntry {
   others?: string[];
   /** Écran annexe sur lequel la partie s'est calée (readScreenCap) : slow et stutters sont jugés sur sa fréquence. */
   cap?: ScreenCap;
+  /**
+   * L'antivirus où le fil des images attendait pendant les à-coups, avec la part des relevés (0 à 1) : absent quand le
+   * module le plus relevé n'est pas un antivirus. Defender ralentit la table seulement quand le constat est dressé
+   * (defender.ts, defenderHit).
+   */
+  av?: StallAntivirus & { module: string; share: number };
 }
 
 interface CadenceLog {
@@ -356,7 +382,7 @@ export function tableCadence(logsDir: string, file: string): TableCadenceEntry[]
 }
 
 /** Range le bilan d'une partie ; undefined (rien d'écrit) quand la partie était trop courte pour juger. */
-export function recordGameCadence(logsDir: string, file: string, c: VpxCadence, targetFps: number | undefined, at = new Date(), vr = false, others: string[] = [], cap?: ScreenCap): TableCadenceEntry | undefined {
+export function recordGameCadence(logsDir: string, file: string, c: VpxCadence, targetFps: number | undefined, at = new Date(), vr = false, others: string[] = [], cap?: ScreenCap, av?: TableCadenceEntry['av']): TableCadenceEntry | undefined {
   const verdict = cadenceVerdict(c, targetFps ?? 60, cap);
   if (!verdict) return undefined;
   const entry: TableCadenceEntry = {
@@ -375,6 +401,7 @@ export function recordGameCadence(logsDir: string, file: string, c: VpxCadence, 
     ...(vr ? { vr: true } : {}),
     ...(others.length ? { others } : {}),
     ...(cap ? { cap } : {}),
+    ...(av ? { av } : {}),
   };
   const rest = readCadenceLog(logsDir).filter((g) => !sameFile(g.file, file));
   const mine = [entry, ...tableCadence(logsDir, file)].slice(0, CADENCE_PER_TABLE);
@@ -388,6 +415,13 @@ export function recordGameCadence(logsDir: string, file: string, c: VpxCadence, 
 }
 
 const fr = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
+
+/** L'antivirus des à-coups d'une partie (stallPlace), prêt à ranger dans le relevé ; undefined : pas d'antivirus en cause. */
+export function stallAntivirusOf(lines: readonly string[]): TableCadenceEntry['av'] {
+  const place = stallPlace(lines);
+  const av = place ? stallAntivirus(place.module) : undefined;
+  return place && av ? { ...av, module: place.module, share: Math.round(place.share * 1000) / 1000 } : undefined;
+}
 
 /** La ligne du journal de la borne (en français, pour le diagnostic à distance). */
 export function cadenceJournal(table: string, c: VpxCadence, targetFps: number | undefined, others: readonly string[] = [], cap?: ScreenCap): string {

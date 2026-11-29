@@ -51,6 +51,7 @@ import {
   type VrNetworkFacts,
   type Nvidia3dVisionFacts,
   type AnaglyphCalibrationView,
+  type DefenderHealthFacts,
 } from '@cyberpinball/core';
 import { type PreparedImport } from './archives';
 import { type ScriptResult } from './vbs';
@@ -203,6 +204,15 @@ export interface LibraryHost {
   desktopDir?(): string;
   /** Télécharge et installe VPX, progression à l'écran (parcours « Ce qu'il manque pour jouer »). */
   installVpx?(): void;
+  /**
+   * Defender (defender-menu.ts) : l'exclusion de VPX de son analyse. Branché sur un menu créé plus loin dans frontend.ts :
+   * le médecin d'une table lui confie le bouton du constat, la Santé son relevé et son écran.
+   */
+  defender?: {
+    command(id: 'defenderExclude' | 'defenderRemove', back: () => void): void;
+    facts(): DefenderHealthFacts | undefined;
+    openStatus(back: () => void): void;
+  };
   /** Assistant de la borne : écrans, boutons, son. */
   setup?(): void;
   /** Écrans branchés (displays.ts) : la santé de la borne les compare à la configuration retenue. */

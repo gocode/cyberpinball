@@ -1590,6 +1590,8 @@ export function createLibrary(host: LibraryHost) {
       return facts ? pcHealthFacts(facts) : undefined;
     },
     openSheet: (block, back) => techSheet.openBlock(block, back),
+    defender: () => host.defender?.facts(),
+    openDefender: (back) => host.defender?.openStatus(back),
     openCustom: (build, at) => openCustom(build, at),
     openSystem: () => openSystem(),
     runSystemItem: (id, back) => runSystemItem(id, back),
@@ -3516,6 +3518,10 @@ export function createLibrary(host: LibraryHost) {
       } else if (f.fix) {
         row.action = actions.length;
         actions.push({ label: f.fix.label, detail: t('Réparer'), tone: f.severity, run: () => repair(s, [f]) });
+      } else if (f.command && host.defender) {
+        // Commande système avec l'autorisation de Windows (Defender : defender-menu.ts), puis retour à la fiche.
+        const command = f.command;
+        row.action = actions.push({ label: command.label, tone: f.severity, icon: 'lock', run: () => host.defender!.command(command.id, () => openDoctor(table.file, s.queue, s.afterImport, s.added, s.back)) }) - 1;
       }
       // Rien trouvé sur le PC : la joueuse désigne elle-même le dossier (musique, UltraDMD de l'ancien Visual Pinball).
       if (f.pick) {

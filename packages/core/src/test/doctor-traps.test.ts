@@ -695,6 +695,16 @@ const TRAPS: Trap[] = [
     },
     ctx: (folder) => ({ logsDir: logsOf(folder) }),
   },
+  // Antivirus (defender.ts) : la partie a ramé et plus de la moitié des relevés des à-coups sont dans Defender (29/11/2026).
+  {
+    code: 'antivirusSlow',
+    arm: (folder) => {
+      const vpx = fs.readdirSync(folder).find((f) => f.toLowerCase().endsWith('.vpx'))!;
+      const slow = parseVpxCadence('Cadence end: frames=2152 duration=55.2s fps=39.0 p50=17ms p95=70ms p99=127ms max=1132ms late=28.9% stalls=49 worst10s=10.1fps')!;
+      recordGameCadence(logsOf(folder), path.join(folder, vpx), slow, 60, new Date(), false, [], undefined, { kind: 'defender', module: 'MPCLIENT.DLL', share: 0.8 });
+    },
+    ctx: (folder) => ({ logsDir: logsOf(folder) }),
+  },
   // Volume de la ROM (romvolume.ts) : réglé à 6 sur 31 hors de Cyber Pinball (mémoire réelle de Monster Bash, WPC).
   {
     code: 'lowRomVolume',

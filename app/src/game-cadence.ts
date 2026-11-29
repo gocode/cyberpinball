@@ -3,7 +3,7 @@
 // qu'une table rame sur cette borne. Le plugin « CyberPinballDmd » écrit le bilan (cadence.h), dans toutes les parties.
 
 import * as fs from 'node:fs';
-import { cadenceJournal, compatFixesApplied, compileSitesJournal, flexAssetsJournal, readScreenCap, readVpxCadence, readVpxScript, readVpxTargetFps, recordGameCadence, scriptErrorsJournal, stallIsScan, stallPlaceJournal, vpxAudioJournal } from '@cyberpinball/core';
+import { cadenceJournal, compatFixesApplied, compileSitesJournal, flexAssetsJournal, noteDefenderGame, readScreenCap, readVpxCadence, readVpxScript, readVpxTargetFps, recordGameCadence, scriptErrorsJournal, stallAntivirusOf, stallIsScan, stallPlaceJournal, tableCadence, vpxAudioJournal } from '@cyberpinball/core';
 
 /** Taille du journal de VPX avant la partie : ce qu'il écrira de cette partie commence là. */
 export function vpxLogSize(file: string): number {
@@ -33,7 +33,7 @@ function linesSince(file: string, from: number): string[] {
 }
 
 /** Après la partie : la cadence au journal, et dans le relevé de la table. Rend les lignes de la partie (pré-réglages). */
-export function noteGameCadence(opts: { logsDir: string; tableFile: string; tableId: string; vpxLog: string; from: number; vr: boolean; others?: string[] }): string[] {
+export function noteGameCadence(opts: { logsDir: string; tableFile: string; tableId: string; vpxLog: string; from: number; vr: boolean; others?: string[]; defender?: { title: string; programs: () => string[] | undefined } }): string[] {
   const lines = linesSince(opts.vpxLog, opts.from);
   // Erreurs du script pendant la partie, regroupées : une erreur répétée à chaque tour d'une minuterie tient en une ligne.
   const errors = scriptErrorsJournal(opts.tableId, lines);
@@ -67,7 +67,10 @@ export function noteGameCadence(opts: { logsDir: string; tableFile: string; tabl
     }
   }
   try {
-    recordGameCadence(opts.logsDir, opts.tableFile, cadence, target, new Date(), opts.vr, opts.others, cap);
+    recordGameCadence(opts.logsDir, opts.tableFile, cadence, target, new Date(), opts.vr, opts.others, cap, stallAntivirusOf(lines));
+    // Defender en cause : prépare la proposition d'exclusion pour le retour sur la roue (jamais d'écran ici, la partie vient de finir).
+    const last = tableCadence(opts.logsDir, opts.tableFile)[0];
+    if (last && opts.defender) noteDefenderGame(opts.logsDir, last, opts.defender.title, opts.defender.programs());
   } catch (error) {
     console.warn(`Cadence de la partie (${opts.tableId}) : relevé pas enregistré (${(error as Error).message}).`); // i18n-ignore : journal
   }

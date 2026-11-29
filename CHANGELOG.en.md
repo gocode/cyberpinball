@@ -9,6 +9,9 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- When Windows antivirus (Defender) slows a table down, Cyber Pinball detects it from the game's measurements (at least 3 stutters, more than half of them inside Defender's scan): "Windows antivirus is slowing this table down", on the table sheet and in Health. Cyber Pinball never asks Windows which antiviruses are installed.
+- When you come back to the wheel after an affected game (never during the game), Cyber Pinball offers to exclude VPX from Defender scans: Yes, Later (the offer returns after 3 affected games) or Do not offer again. The exclusion is set with a single Windows authorization, on VPX's full path, after saying what it changes: Defender no longer scans table scripts.
+- The next game confirms the exclusion works, or says it does not and offers to remove it. A new VPX version replaces the old exclusion with one authorization. "Remove the exclusion" is in Health, and the uninstaller removes it. With another antivirus, the sheet explains without changing anything.
 - A table taken over from another installation (PinUP Popper…) where it was played with VPX 10.8.0 is now played with Cyber Pinball's VPX 10.8.1, with all its features: it reads the same tables. With the other installation's VPX 10.8.0, some tables quit as soon as Start was pressed.
 - Your tables already installed with another VPX 10.8.x switch back to Cyber Pinball's on startup, and that VPX leaves "Other VPX versions". A VPX from another series (10.7, 10.6…) is still offered.
 - A game played with another VPX now logs what ended it (Exit, stop, failure, VPX exit code): useful if you send a report.

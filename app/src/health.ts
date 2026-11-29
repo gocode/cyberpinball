@@ -37,6 +37,7 @@ import {
   type Finding,
   type HealthFacts,
   type HealthLine,
+  type DefenderHealthFacts,
   type HealthState,
   type HealthTarget,
   type Layout,
@@ -83,6 +84,10 @@ export interface HealthContext {
   remote?(): RemoteNameFacts | undefined;
   /** Un bloc de la fiche technique ; son « Retour » ramène à `back`. */
   openSheet?(block: TechBlockId, back: () => void): void;
+  /** Defender de la partie touchée : l'état de l'exclusion de VPX (defender-menu.ts) ; undefined si le relevé n'en sait rien. */
+  defender?(): DefenderHealthFacts | undefined;
+  /** L'écran de Defender ; son « Retour » ramène à `back`. */
+  openDefender?(back: () => void): void;
   openCustom(build: () => Built, at?: number): void;
   openSystem(): void;
   /** Ouvre une entrée du menu système ; son « Retour » ramène à `back`. */
@@ -212,7 +217,13 @@ export function createHealth(ctx: HealthContext) {
     }
     const remote = ctx.remote?.();
     const pc = ctx.pc?.();
-    return { at: new Date().toISOString(), disks, ...(pc ? { pc } : {}), tables, pup, media, screens, ...(buttons ? { buttons } : {}), ...(hardwareDmd ? { hardwareDmd } : {}), ...(dof ? { dof } : {}), ...(vr ? { vr } : {}), ...(glasses3d ? { glasses3d } : {}), ...(remote ? { remote } : {}), vpx };
+    let defender: DefenderHealthFacts | undefined;
+    try {
+      defender = ctx.defender?.();
+    } catch (error) {
+      console.error(`Santé de la borne, Defender : ${(error as Error).message}`); // i18n-ignore : journal
+    }
+    return { at: new Date().toISOString(), disks, ...(pc ? { pc } : {}), ...(defender ? { defender } : {}), tables, pup, media, screens, ...(buttons ? { buttons } : {}), ...(hardwareDmd ? { hardwareDmd } : {}), ...(dof ? { dof } : {}), ...(vr ? { vr } : {}), ...(glasses3d ? { glasses3d } : {}), ...(remote ? { remote } : {}), vpx };
   }
 
   /** Relève tout en arrière-plan ; un relevé en cours n'est pas doublé. */
@@ -260,6 +271,7 @@ export function createHealth(ctx: HealthContext) {
       if (host.installVpx) host.installVpx();
       else ctx.runSystemItem('cabinet', () => open());
     },
+    defender: () => (ctx.openDefender ? ctx.openDefender(() => open()) : ctx.runSystemItem('cabinet', () => open())),
     sheet: (target) => (ctx.openSheet ? ctx.openSheet(target.block, () => open()) : ctx.runSystemItem('tech-sheet', () => open())),
   };
 

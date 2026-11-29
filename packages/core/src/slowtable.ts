@@ -5,6 +5,7 @@
 
 import { formatDateTime, formatList, formatNumber, t, tn } from './i18n';
 import type { Finding } from './doctor';
+import { antivirusFinding } from './defender';
 import { tableCadence, type TableCadenceEntry } from './vpxcadence';
 
 const num = (n: number) => formatNumber(n, { maximumFractionDigits: 1 });
@@ -19,6 +20,9 @@ export function slowTableFinding(logsDir: string | undefined, tableFile: string)
   if (!last) return undefined;
   // Calée sur un écran annexe plus lent (vpxcadence.ts, readScreenCap) : c'est l'écran qui bride, pas la table.
   if (last.cap) return screenCapFinding(last, last.cap);
+  // Un antivirus en cause (la moitié des relevés des à-coups dans son module) : constat à part (defender.ts).
+  const antivirus = antivirusFinding(logsDir, tableFile);
+  if (antivirus) return antivirus;
   if (!last.slow && !last.stutters) return undefined;
   const target = last.targetFps ?? 60;
   const parts = [
