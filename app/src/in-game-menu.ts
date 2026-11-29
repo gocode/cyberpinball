@@ -72,12 +72,13 @@ import {
   type TableEntry,
   type VpxDisplayIdFormat,
 } from '@cyberpinball/core';
-import { bringToFront, hkcuSetValue, keysDown, listWindows, setWindowBounds, tapKey, type WindowInfo } from '@cyberpinball/win-displays';
+import { bringToFront, hkcuSetValue, keysDown, listWindows, setProcessSessionVolume, setWindowBounds, tapKey, type WindowInfo } from '@cyberpinball/win-displays';
 import { app, ipcMain, type BrowserWindow, type Input } from 'electron';
 import { keyboardFollows } from './foreground';
 import { joystickButtonsHeld, onJoystickInput, watchJoystickButtons } from './joystick-input';
 import { keepOverlayOnScreen } from './cover-display';
 import { createWindow, OFFSCREEN, windowRect } from './offscreen';
+import { startPlayfieldVolume, type PlayfieldVolumeSession } from './playfield-volume';
 
 /** Titres des fenêtres de VPX 10.8.1 (Window.cpp). */
 const PLAYER_TITLE = 'Visual Pinball Player';
@@ -109,6 +110,8 @@ export interface InGameContext {
    * (sa page « Virtual Reality Settings » cale la table).
    */
   vr?: boolean;
+  /** Table Stern Spike (VPinSPA.Controller) : son DMD n'est pas celui de VPX, il prend sa place à la partie suivante (prepareSpaDmdPlace). */
+  spa?: boolean;
   dataDir: string;
   /** Vision 3D activée pour cette partie (vision3d.ts) : l'état du suivi, le recentrage, l'intensité. */
   vision3d?: { state: () => string; recenter: () => void; intensity: () => string; nextIntensity: () => string };
@@ -250,6 +253,8 @@ export function createInGameMenu(opts: {
   let game: InGameContext | undefined;
   let comboTimer: NodeJS.Timeout | undefined;
   let stopWatch: (() => void) | undefined;
+  /** Volume du plateau de la partie (playfield-volume.ts) : la ligne « Volume du plateau » du menu. */
+  let volume: PlayfieldVolumeSession | undefined;
   /** Combinaison vue enfoncée : elle doit être relâchée avant de rouvrir le menu. */
   let latched = false;
   let menu: { host: DmdMenuHost; state: DmdMenuState; windows: ScreenWindow[]; panel: number; vpx?: WindowInfo; applied: string; vpxHidden: boolean; desktop: Rect[] } | undefined;
@@ -345,12 +350,15 @@ export function createInGameMenu(opts: {
       configuration: g.cabinet.name,
       ownPlace: Boolean(own),
       ...(general && { general }),
-      live: vpx
+      live: g.spa
+        ? t('Cette table (Stern Spike) a son propre DMD, que ce menu ne déplace pas pendant la partie : la place choisie s’y appliquera à la prochaine partie.')
+        : vpx
         ? vpxState === 'empty'
           ? t('VPX n’a encore rien dessiné dans la fenêtre du DMD : la table ne lui envoie aucun DMD (réglage de la table pour le mode bureau, ou table sans DMD). La place choisie s’enregistre et servira dès que la table en enverra un.')
           : true
         : t('VPX n’a pas ouvert de fenêtre pour le DMD dans cette partie (DMD éteint ou incrusté dans le plateau) : la place choisie se verra à la prochaine partie.'),
       ...(!vpxKey && { vpxMenuBlocked: t('Aucune touche du clavier n’ouvre le menu de VPX : un bouton de la borne a pris F12.') }),
+      ...(volume && { playfieldVolume: volume.volume, playfieldVolumeNote: volume.note }),
       ...(g.vision3d && { vision3d: vision3dLine(g.vision3d.state()), vision3dIntensity: g.vision3d.intensity() }),
     };
     const playfield = screens.findIndex((s) => s.fingerprint === g.cabinet.roles.playfield);
@@ -467,6 +475,8 @@ export function createInGameMenu(opts: {
       game.vision3d?.recenter();
       menu.state.notice = t('Vue 3D recentrée : ta position de jeu est remesurée pendant une seconde, reste en place.');
       opts.log(`Réglages en partie (${game.table.id}) : vue 3D recentrée.`); // i18n-ignore : journal
+    } else if (typeof out === 'object' && 'volume' in out && volume) {
+      menu.host.playfieldVolumeNote = menu.state.notice = volume.set(out.volume);
     } else if (typeof out === 'object' && 'intensity3d' in out && game.vision3d) {
       menu.host.vision3dIntensity = game.vision3d.nextIntensity();
       menu.state.notice = t('Intensité de la vue 3D : {v}. Bouge la tête pour juger ; Start pour la suivante.', { v: menu.host.vision3dIntensity });
@@ -481,7 +491,12 @@ export function createInGameMenu(opts: {
     const place = { screen: menu.host.screens[s.spot.screen]!.fingerprint, zone: s.spot.zone, ...(s.spot.hidden && { hidden: true }), at: new Date().toISOString() };
     saveDmdPlaces(game.dataDir, withDmdPlace(readDmdPlaces(game.dataDir), game.cabinet.id, game.table.id, place));
     menu.host.ownPlace = true;
-    markDmdSaved(s, t('Enregistré pour cette table dans la configuration « {name} » : elle s’ouvrira ainsi à chaque partie.', { name: game.cabinet.name }));
+    markDmdSaved(
+      s,
+      game.spa
+        ? t('Enregistré pour cette table dans la configuration « {name} ». Le DMD de cette table (Stern Spike) ne bouge pas pendant la partie : il prendra cette place à la prochaine partie.', { name: game.cabinet.name })
+        : t('Enregistré pour cette table dans la configuration « {name} » : elle s’ouvrira ainsi à chaque partie.', { name: game.cabinet.name }),
+    );
     const r = dmdSpotRect(menu.host, s.spot);
     opts.log(`Réglages en partie (${game.table.id}) : DMD enregistré pour la table, ${s.spot.hidden ? 'masqué' : `${r.width} × ${r.height} à ${r.x}, ${r.y}`} (configuration ${game.cabinet.id}).`); // i18n-ignore : journal
   }
@@ -640,13 +655,17 @@ export function createInGameMenu(opts: {
 
   return {
     arm(next) {
+      volume?.end();
       game = next;
+      volume = next.vr ? undefined : startPlayfieldVolume(next, { log: opts.log, setSession: (pid, id, level) => (OFFSCREEN ? 0 : setProcessSessionVolume(pid, id, level)) });
       latched = false;
       stopWatch ??= watchJoystickButtons(() => poll());
       comboTimer ??= setInterval(poll, COMBO_POLL_MS);
     },
     disarm() {
       if (menu) close(false);
+      volume?.end();
+      volume = undefined;
       game = undefined;
       stopParking();
       if (comboTimer) clearInterval(comboTimer);

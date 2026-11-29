@@ -35,6 +35,26 @@ export function vpxStuckInPup(tail: string): boolean {
   return /PUP Manager stop/.test(last);
 }
 
+/**
+ * Silence du journal après « PUP Manager stop » au-delà duquel VPX est jugé bloqué dans l'arrêt du
+ * PuP-Pack. Une sortie normale enchaîne tout de suite sur le déchargement des plugins (moins de deux
+ * secondes pour toute la fermeture) : 3 s de silence sont déjà un blocage, inutile d'attendre 10 s.
+ */
+export const VPX_PUP_STOP_KILL_MS = 3_000;
+
+/**
+ * Depuis combien de temps (ms) le journal n'a rien écrit après « PUP Manager stop », si c'est sa dernière
+ * ligne utile et qu'elle date de la partie en cours (`since`) ; undefined sinon (autre dernière ligne,
+ * ligne sans heure, partie précédente).
+ */
+export function vpxPupStopSilenceMs(tail: string, now: number, since: number): number | undefined {
+  const last = tail.split(/\r?\n/).filter((l) => l.trim()).pop() ?? '';
+  if (!/PUP Manager stop/.test(last)) return undefined;
+  const at = vpxLogLineTime(last);
+  if (at === undefined || at < since - 1000) return undefined;
+  return Math.max(0, now - at);
+}
+
 export interface ShutdownWatch {
   /** Depuis quand la fermeture dure ; undefined : la partie tourne. */
   since: number | undefined;
@@ -46,8 +66,16 @@ export interface ShutdownWatch {
  * Un tour du guet. `ending` : la fenêtre de jeu a disparu, ou ne répond plus pendant que le journal
  * dit « Closing player… ». Revenu à faux (fenêtre retrouvée), le compte repart de zéro.
  */
-export function watchVpxShutdown(since: number | undefined, ending: boolean, now: number, limitMs = VPX_SHUTDOWN_KILL_MS): ShutdownWatch {
+export function watchVpxShutdown(
+  since: number | undefined,
+  ending: boolean,
+  now: number,
+  limitMs = VPX_SHUTDOWN_KILL_MS,
+  pupSilenceMs?: number,
+): ShutdownWatch {
   if (!ending) return { since: undefined, kill: false };
   const start = since ?? now;
-  return { since: start, kill: now - start > limitMs };
+  // Seuil court : silence après « PUP Manager stop » (pupSilenceMs), sinon seuil général.
+  const pupStuck = pupSilenceMs !== undefined && pupSilenceMs > VPX_PUP_STOP_KILL_MS;
+  return { since: start, kill: pupStuck || now - start > limitMs };
 }

@@ -138,7 +138,7 @@ function renderLibrary(v) {
   else if (v.anaglyph) body.append(renderAnaglyph(v.anaglyph));
   else if (v.crop) body.append(renderCrop(v.crop));
   else if (v.journey) body.append(renderJourney(v.journey));
-  else if (v.health) body.append(zoneFrame(renderHealth(v.health, v.cursor), v.zone));
+  else if (v.health) body.append(zoneFrame(renderHealth(v.health, v.cursor, v.tabs), v.zone));
   else if (v.scoreboard) body.append(renderScoreboard(v.scoreboard));
   else if (v.media || v.sections.length) {
     const content = libEl('div', 'lib-content');
@@ -690,8 +690,10 @@ function journeyList(steps, tag, extra = '') {
  * par domaine : chaque ligne a son état (signe et mot, jamais la couleur seule) et ce qu'elle
  * ouvre pour réparer. La ligne est l'action : flippers pour la choisir, Start l'ouvre.
  */
-function renderHealth(h, cursor) {
+function renderHealth(h, cursor, tabs) {
   const box = libEl('div', 'lib-content health');
+  // Santé à onglets (Vue d'ensemble, Performances) : les onglets en tête du bilan, dans le même cadre.
+  if (tabs?.length) box.append(renderTabs(tabs, cursor));
   const summary = libEl('div', 'health-summary');
   const counts = libEl('div', 'health-counts');
   for (const c of h.counts) {

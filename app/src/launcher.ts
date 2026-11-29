@@ -15,7 +15,7 @@ import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { classifyVpxWindow, DIALOG_CLASS, t, vpxClosingLogged, vpxExitName, vpxMissingLibrary, vpxStuckInPup, VR_PREVIEW_TITLE, VPX_HUNG_EXIT_CODE, watchVpxShutdown, type WindowsFault } from '@cyberpinball/core';
+import { classifyVpxWindow, DIALOG_CLASS, t, vpxClosingLogged, vpxExitName, vpxMissingLibrary, vpxPupStopSilenceMs, vpxStuckInPup, VR_PREVIEW_TITLE, VPX_HUNG_EXIT_CODE, watchVpxShutdown, type WindowsFault } from '@cyberpinball/core';
 import { readWindowsFault } from './windows-fault';
 import {
   allowAnyForeground,
@@ -276,21 +276,25 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
       // dit que la partie se ferme.
       if (player && !failure && !shutdownKilled) {
         let ending = !windows.some((w) => w.handle === player!.handle);
-        if (!ending) {
-          try {
-            ending = isHung(player) && vpxClosingLogged(readLogEnd(opts.vpxPrefDir), t0);
-          } catch {
-            ending = false;
-          }
+        let pupSilence: number | undefined;
+        try {
+          const tail = readLogEnd(opts.vpxPrefDir);
+          // Dernière ligne « PUP Manager stop » de cette partie : silence mesuré, seuil court (3 s).
+          pupSilence = vpxPupStopSilenceMs(tail, Date.now(), t0);
+          if (pupSilence !== undefined) ending = true;
+          else if (!ending) ending = isHung(player) && vpxClosingLogged(tail, t0);
+        } catch {
+          // journal illisible : seul l'état de la fenêtre compte
         }
-        const watch = watchVpxShutdown(shutdownSince, ending, Date.now());
+        const watch = watchVpxShutdown(shutdownSince, ending, Date.now(), undefined, pupSilence);
         shutdownSince = watch.since;
         if (watch.kill) {
           shutdownKilled = true;
+          const secs = shutdownSince ? Math.round((Date.now() - shutdownSince) / 1000) : 0;
           notices.push(
             vpxStuckInPup(readLogEnd(opts.vpxPrefDir))
-              ? t('VPX ne se fermait pas, bloqué à l’arrêt du PuP-Pack : Cyber Pinball l’a fermé. Si cela revient sur cette table, joue-la sans son PuP-Pack.')
-              : t('VPX ne se fermait pas après la fin de la partie : Cyber Pinball l’a fermé.'),
+              ? t('VPX ne se fermait pas, bloqué à l’arrêt du PuP-Pack ({n} s) : Cyber Pinball l’a fermé. Si cela revient sur cette table, joue-la sans son PuP-Pack.', { n: secs })
+              : t('VPX ne se fermait pas après la fin de la partie ({n} s) : Cyber Pinball l’a fermé.', { n: secs }),
           );
           child.kill();
         }

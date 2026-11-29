@@ -79,6 +79,10 @@ const SCANS = 'qui analyse du code compilé par le script (ExecuteGlobal, Execut
  * cause que Defender, d'où le même constat, avec le nom de l'antivirus quand on le reconnaît. Un nom inconnu mais qui
  * contient « amsi » est un fournisseur AMSI. Évite « mfc*.dll » : ce sont les bibliothèques MFC de Microsoft.
  */
+const STALL_SCRIPT = 'le script de la table'; // i18n-ignore : journal
+const STALL_VIDEO = "le décodage d'une vidéo"; // i18n-ignore : journal
+const STALL_GPU = 'le pilote de la carte graphique'; // i18n-ignore : journal
+
 const STALL_PLACES: readonly [RegExp, string][] = [
   [/^(mpclient|mpoav|amsi)\.dll$/, `l'antivirus de Windows, ${SCANS}`], // i18n-ignore : journal
   [/^(mc-sec-plugin[\w-]*|mfe\w*|mcshield|mcafee\w*)\.dll$/, `l'antivirus McAfee, ${SCANS}`], // i18n-ignore : journal
@@ -89,9 +93,9 @@ const STALL_PLACES: readonly [RegExp, string][] = [
   [/^(mbam\w*|mbae\w*)\.dll$/, `l'antivirus Malwarebytes, ${SCANS}`], // i18n-ignore : journal
   [/^sophos\w*\.dll$/, `l'antivirus Sophos, ${SCANS}`], // i18n-ignore : journal
   [/^[\w-]*amsi[\w-]*\.dll$/, `un antivirus tiers (fournisseur AMSI), ${SCANS}`], // i18n-ignore : journal
-  [/^vbscript\.dll$/, 'le script de la table'], // i18n-ignore : journal
-  [/^(avcodec|avformat|avutil|swscale|swresample)[-\w]*\.dll$/, "le décodage d'une vidéo"], // i18n-ignore : journal
-  [/^(nvoglv|nvwgf2um|nvd3dum|igd|amdxx|atiu|aticfx|d3d1[01]|dxgi)[\w]*\.dll$/, 'le pilote de la carte graphique'], // i18n-ignore : journal
+  [/^vbscript\.dll$/, STALL_SCRIPT],
+  [/^(avcodec|avformat|avutil|swscale|swresample)[-\w]*\.dll$/, STALL_VIDEO],
+  [/^(nvoglv|nvwgf2um|nvd3dum|igd|amdxx|atiu|aticfx|d3d1[01]|dxgi)[\w]*\.dll$/, STALL_GPU],
   // VPX 10.8 en BGFX : la boucle de jeu attend le fil du rendu en dormant par tranches de 0,1 ms (player.cpp,
   // MultithreadedGameLoop : uOverSleep → SDL_DelayNS). Rapport du 21/11/2026 : 64 % des relevés là, le blocage ailleurs.
   [/^sdl3?\d*\.dll$/, 'une pause de VPX, qui attend le fil du rendu'], // i18n-ignore : journal
@@ -356,6 +360,12 @@ export interface TableCadenceEntry {
    * (defender.ts, defenderHit).
    */
   av?: StallAntivirus & { module: string; share: number };
+  /**
+   * Hors antivirus, ce qui tenait l'image pendant les à-coups quand on le reconnaît (stallCauseOf) : le script de la
+   * table, le décodage d'une vidéo ou le pilote de la carte graphique, avec la part des relevés (0 à 1). Lu par l'onglet
+   * Performances de la Santé (performances.ts).
+   */
+  cause?: { kind: StallCauseKind; module: string; share: number };
 }
 
 interface CadenceLog {
@@ -382,7 +392,7 @@ export function tableCadence(logsDir: string, file: string): TableCadenceEntry[]
 }
 
 /** Range le bilan d'une partie ; undefined (rien d'écrit) quand la partie était trop courte pour juger. */
-export function recordGameCadence(logsDir: string, file: string, c: VpxCadence, targetFps: number | undefined, at = new Date(), vr = false, others: string[] = [], cap?: ScreenCap, av?: TableCadenceEntry['av']): TableCadenceEntry | undefined {
+export function recordGameCadence(logsDir: string, file: string, c: VpxCadence, targetFps: number | undefined, at = new Date(), vr = false, others: string[] = [], cap?: ScreenCap, av?: TableCadenceEntry['av'], cause?: TableCadenceEntry['cause']): TableCadenceEntry | undefined {
   const verdict = cadenceVerdict(c, targetFps ?? 60, cap);
   if (!verdict) return undefined;
   const entry: TableCadenceEntry = {
@@ -402,6 +412,7 @@ export function recordGameCadence(logsDir: string, file: string, c: VpxCadence, 
     ...(others.length ? { others } : {}),
     ...(cap ? { cap } : {}),
     ...(av ? { av } : {}),
+    ...(cause && !av ? { cause } : {}),
   };
   const rest = readCadenceLog(logsDir).filter((g) => !sameFile(g.file, file));
   const mine = [entry, ...tableCadence(logsDir, file)].slice(0, CADENCE_PER_TABLE);
@@ -421,6 +432,31 @@ export function stallAntivirusOf(lines: readonly string[]): TableCadenceEntry['a
   const place = stallPlace(lines);
   const av = place ? stallAntivirus(place.module) : undefined;
   return place && av ? { ...av, module: place.module, share: Math.round(place.share * 1000) / 1000 } : undefined;
+}
+
+/** Hors antivirus, ce qui tient l'image pendant les à-coups : le script, une vidéo, le pilote de la carte graphique. */
+export type StallCauseKind = 'script' | 'video' | 'gpu';
+
+const CAUSE_OF_PLACE: readonly [string, StallCauseKind][] = [
+  [STALL_SCRIPT, 'script'],
+  [STALL_VIDEO, 'video'],
+  [STALL_GPU, 'gpu'],
+];
+
+/**
+ * La cause des à-coups d'une partie quand ce n'est pas un antivirus (stallAntivirusOf s'en charge), prête à ranger
+ * dans le relevé. Le fil des images d'abord ; s'il ne faisait qu'attendre le fil du rendu (SDL, VPX 10.8 en BGFX),
+ * le module où était le fil du rendu. undefined : rien de reconnu.
+ */
+export function stallCauseOf(lines: readonly string[]): TableCadenceEntry['cause'] {
+  const place = stallPlace(lines);
+  if (!place) return undefined;
+  const kindOf = (what: string | undefined) => CAUSE_OF_PLACE.find(([w]) => w === what)?.[1];
+  const share = (p: { share: number }) => Math.round(p.share * 1000) / 1000;
+  const own = kindOf(place.what);
+  if (own) return { kind: own, module: place.module, share: share(place) };
+  const render = place.render && /^sdl/i.test(place.module) ? kindOf(place.render.what) : undefined;
+  return render ? { kind: render, module: place.render!.module, share: share(place.render!) } : undefined;
 }
 
 /** La ligne du journal de la borne (en français, pour le diagnostic à distance). */

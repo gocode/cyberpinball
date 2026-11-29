@@ -6,6 +6,15 @@ export const messages: Record<string, string> = {
   '{up} ou {mute} pour le rétablir ({percent} %)': '{up} or {mute} to restore it ({percent}%)',
   '{up} pour le rétablir ({percent} %)': '{up} to restore it ({percent}%)',
 
+  // packages/core/src/playfield-volume.ts, dmdplace.ts (Volume du plateau en partie)
+  '{previous} / {next} : moins, plus (par 5 %) · {confirm} ou {exit} : fermer le réglage': '{previous} / {next}: lower, raise (5% steps) · {confirm} or {exit}: close the setting',
+  'Volume du plateau enregistré : il s’applique à la prochaine partie (aucune sortie du plateau dans la configuration).': 'Playfield volume saved: it applies to the next game (no playfield output in the configuration).',
+  'Volume du plateau enregistré : il s’applique à la prochaine partie (plateau et fronton jouent sur la même sortie).': 'Playfield volume saved: it applies to the next game (playfield and backglass play on the same output).',
+  'Volume du plateau enregistré : au-dessus du volume du lancement ({launch} %), il s’applique à la prochaine partie.': 'Playfield volume saved: above the launch volume ({launch}%), it applies to the next game (raised as far as it can go now).',
+  'Volume du plateau enregistré pour cette table (partie simulée : rien à régler en direct).': 'Playfield volume saved for this table (simulated game: nothing to adjust live).',
+  'Volume du plateau : réglé en direct, enregistré pour cette table.': 'Playfield volume: adjusted live, saved for this table.',
+  'Volume du plateau : le .ini de la table n’a pas pu être écrit ({raison}).': 'Playfield volume: the table .ini could not be written ({raison}).',
+
   // packages/core/src/buttons.ts (aide-mémoire de la partie)
   'Position du DMD, menu de VPX': 'DMD position, VPX menu',
 
@@ -78,6 +87,8 @@ export const messages: Record<string, string> = {
   // packages/core/src/dmdplace.ts, app/src/in-game-menu.ts : Vision 3D en partie
   'Recentrer la vue 3D': 'Recenter the 3D view',
   'Intensité de la vue 3D': '3D view intensity',
+  'Cette table (Stern Spike) a son propre DMD, que ce menu ne déplace pas pendant la partie : la place choisie s’y appliquera à la prochaine partie.': 'This table (Stern Spike) has its own DMD, which this menu does not move during the game: the place you pick will apply to it in the next game.',
+  'Enregistré pour cette table dans la configuration « {name} ». Le DMD de cette table (Stern Spike) ne bouge pas pendant la partie : il prendra cette place à la prochaine partie.': 'Saved for this table in the “{name}” configuration. This table’s DMD (Stern Spike) does not move during the game: it will take this place in the next game.',
   'Intensité de la vue 3D : {v}. Bouge la tête pour juger ; Start pour la suivante.': '3D view intensity: {v}. Move your head to judge; Start for the next one.',
   'Vue 3D recentrée : ta position de jeu est remesurée pendant une seconde, reste en place.': '3D view recentered: your playing position is measured again for one second, stay in place.',
   'Le capteur de la Vision 3D ne répond pas : vois le journal de Cyber Pinball.': 'The 3D vision sensor is not responding: see the Cyber Pinball log.',

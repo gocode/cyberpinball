@@ -51,6 +51,7 @@ import {
 import { findComponent } from '@cyberpinball/installer';
 import type { Action, Built, LibraryHost } from './library';
 import { locations, vpxProfile } from './paths';
+import type { Performances } from './performances';
 import { vpxChangedFiles } from './vpx-integrity';
 import { taskbarFacts } from './screen-guard';
 import { describeVcRuntime, vcRuntimeReady } from './vc-runtime';
@@ -88,6 +89,8 @@ export interface HealthContext {
   defender?(): DefenderHealthFacts | undefined;
   /** L'écran de Defender ; son « Retour » ramène à `back`. */
   openDefender?(back: () => void): void;
+  /** L'onglet Performances (performances.ts) ; sans lui, la page n'a pas d'onglets. */
+  performances?: Performances;
   openCustom(build: () => Built, at?: number): void;
   openSystem(): void;
   /** Ouvre une entrée du menu système ; son « Retour » ramène à `back`. */
@@ -136,6 +139,8 @@ export function createHealth(ctx: HealthContext) {
   let running: Promise<void> | undefined;
   /** Page ouverte avant le premier relevé : à son arrivée, la sélection va au premier point à régler. */
   let awaitingFirst = false;
+  /** L'onglet ouvert : la vue d'ensemble à chaque entrée dans la page depuis le menu système. */
+  let tab: 'overview' | 'perf' = 'overview';
 
   /** Cède la main au menu (touches, rendu) entre deux tables. */
   const pause = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -307,17 +312,48 @@ export function createHealth(ctx: HealthContext) {
   /** Ouvre la page sur le dernier relevé, la sélection sur la première ligne qui pose problème, et relève à nouveau. */
   function open(check = true): void {
     awaitingFirst = !facts;
-    const lines = facts ? healthLines(facts) : [];
+    const offset = ctx.performances ? 2 : 0;
+    const lines: { state: HealthState }[] = tab === 'perf' && ctx.performances ? ctx.performances.page(offset, () => {}).lines : facts ? healthLines(facts) : [];
     const worst = lines.findIndex((l) => l.state === 'blocking');
     const first = worst >= 0 ? worst : lines.findIndex((l) => l.state === 'check');
-    ctx.openCustom(build, Math.max(0, first));
+    ctx.openCustom(build, first >= 0 ? first + offset : offset ? (tab === 'perf' ? 1 : 0) : 0);
     if (check && !running) void refresh();
   }
 
+  /** Ouvre la page sur un onglet (Retour des écrans ouverts depuis l'onglet Performances). */
+  function openTab(next: 'overview' | 'perf'): void {
+    tab = next;
+    open(false);
+  }
+
+  /** Les onglets en tête du bilan : chacun est une action, aux deux premières places. */
+  function tabsOf(actions: Action[], overview: number): Built['tabs'] {
+    const perf = ctx.performances;
+    if (!perf) return undefined;
+    actions.push({ label: t('Vue d’ensemble'), key: 'health-tab:overview', run: () => openTab('overview') });
+    actions.push({ label: t('Performances'), key: 'health-tab:perf', run: () => openTab('perf') });
+    return [
+      { label: t('Vue d’ensemble'), count: String(overview), current: tab === 'overview', action: 0 },
+      { label: t('Performances'), count: String(perf.count()), current: tab === 'perf', action: 1 },
+    ];
+  }
+
   function build(): Built {
-    const back = () => ctx.openSystem();
+    const back = () => {
+      tab = 'overview';
+      ctx.openSystem();
+    };
     const lines = facts ? healthLines(facts) : [];
-    const actions: Action[] = lines.map((l) => ({ label: l.go, detail: l.title, run: () => go(l.target) }));
+    const actions: Action[] = [];
+    const tabs = tabsOf(actions, lines.filter((l) => l.state !== 'ok').length);
+    const hint = t('Flippers : choisir · Start : ouvrir · Exit : revenir');
+    if (tab === 'perf' && ctx.performances) {
+      const page = ctx.performances.page(actions.length, () => openTab('perf'));
+      actions.push(...page.actions, { label: t('Retour'), icon: 'back', run: back });
+      return { heading: SYSTEM_ITEMS.health.label, icon: SYSTEM_ITEMS.health.icon, sections: [], actions, back, tabs, health: page.view, hint };
+    }
+    const offset = actions.length;
+    actions.push(...lines.map((l) => ({ label: l.go, detail: l.title, run: () => go(l.target) })));
     actions.push({ label: t('Vérifier maintenant'), icon: 'refresh', run: () => void refresh() });
     actions.push({ label: t('Retour'), icon: 'back', run: back });
     return {
@@ -327,19 +363,20 @@ export function createHealth(ctx: HealthContext) {
       sections: [],
       actions,
       back,
-      health: facts ? view(lines) : undefined,
-      hint: t('Flippers : choisir · Start : ouvrir · Exit : revenir'),
+      tabs,
+      health: facts ? view(lines, offset) : undefined,
+      hint,
     };
   }
 
-  function view(lines: HealthLine[]): HealthView {
+  function view(lines: HealthLine[], offset = 0): HealthView {
     const states: HealthState[] = ['blocking', 'check', 'ok'];
     return {
       counts: states.map((state) => ({ state, n: lines.filter((l) => l.state === state).length, ...healthStateLabel(state) })),
       when: running ? t('{age} · nouvelle vérification en cours…', { age: healthAge(facts!.at) }) : healthAge(facts!.at),
       busy: Boolean(running),
       groups: HEALTH_CHECKS.flatMap((check) => {
-        const own = lines.flatMap((l, action) => (l.check === check ? [{ ...l, ...healthStateLabel(l.state), action }] : []));
+        const own = lines.flatMap((l, i) => (l.check === check ? [{ ...l, ...healthStateLabel(l.state), action: offset + i }] : []));
         if (!own.length) return [];
         const info = healthCheckInfo(check);
         return [{ title: info.title, icon: info.icon, meta: groupMeta(check), lines: own.map(({ state, title, detail, go, word, sign, tone, action }) => ({ state, title, detail, go, word, sign, tone, action })) }];
