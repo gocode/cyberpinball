@@ -235,6 +235,7 @@ export * from './windowssettings';
 export * from './start-relaunch';
 export * from './uisounds';
 export * from './power';
+export * from './trial-env';
 export * from './arcadehours';
 export * from './modenuit';
 export * from './cinema';

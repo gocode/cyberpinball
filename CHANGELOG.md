@@ -11,6 +11,8 @@ son interface).
 
 ## 0.2.5
 
+- Relance par Start : Cyber Pinball rouvert par un appui long sur Start démarre toujours normalement, à l'accueil ; un veilleur lancé pendant un essai pouvait le rouvrir directement sur une table puis le refermer.
+- Relance par Start : elle ne s'arrête plus quand Windows redonne le numéro du veilleur à un autre processus de Cyber Pinball ; le veilleur et l'application sont reconnus à leur ligne de commande.
 - Tables Stern Spike (VPinSPA) : le DMD garde la taille choisie, même quand un ancien réglage « taille double » de la ROM l'agrandissait deux fois et le faisait déborder de son écran.
 - Tables Stern Spike (VPinSPA) : un seul DMD à l'écran, à la place choisie ; le DMD de VPX et le DMD virtuel de dmdext, qui le doublaient (parfois sur le fronton), sont rangés hors des écrans.
 - Les musiques de l'ancienne installation (dossier Music) suivent la copie : les tables qui en jouent ont de nouveau leur musique de fond.

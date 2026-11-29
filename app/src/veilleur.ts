@@ -12,7 +12,7 @@
 import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { HoldDetector, joystickCode, joystickStartCode, loadCabinet, readPidFile, relaunchAppPidFile, relaunchDecision, relaunchWatcherPidFile, writePidFile } from '@cyberpinball/core';
+import { appLaunchEnv, HoldDetector, joystickCode, joystickStartCode, loadCabinet, readPidFile, relaunchAppPidFile, relaunchDecision, relaunchWatcherPidFile, writePidFile } from '@cyberpinball/core';
 import { openJoysticks, sdlLibraryIn, type JoystickReader } from '@cyberpinball/win-displays';
 import { journalConsole } from './journal';
 import { locations, vpxInstall } from './paths';
@@ -37,7 +37,7 @@ function main(): void {
   journalConsole(dataDir, 'Veilleur de la relance par Start'); // i18n-ignore : journal
   const pidFile = relaunchWatcherPidFile(dataDir);
   const other = readPidFile(pidFile);
-  if (other && other !== process.pid && cyberPinballAlive(other)) {
+  if (other && other !== process.pid && cyberPinballAlive(other, 'watcher')) {
     console.log(`Relance par Start : un veilleur tourne déjà (pid ${other}), celui-ci se ferme.`); // i18n-ignore : journal
     return;
   }
@@ -57,8 +57,9 @@ function watch(dataDir: string, pidFile: string): void {
   });
   // Arguments de lancement de Cyber Pinball (depuis les sources : le dossier de l'application).
   const launchArgs = process.argv.slice(2);
-  const env = { ...process.env };
-  delete env.ELECTRON_RUN_AS_NODE;
+  // Lancement normal, décidé par le joueur : aucune variable d'essai (CYBERPINBALL_*, mode Node),
+  // même si ce veilleur en a reçu (essai du 29/11/2026 rouvert en essai à chaque appui sur Start).
+  const env = appLaunchEnv(process.env);
   const hold = new HoldDetector();
   let code: string | undefined;
   let codeAt = 0;
@@ -101,7 +102,7 @@ function watch(dataDir: string, pidFile: string): void {
       // Le nom du processus n'est relu qu'à chaque nouveau pid : tasklist ne tourne pas toutes les deux secondes.
       if (pid !== lastAppPid) {
         lastAppPid = pid;
-        appOpen = cyberPinballAlive(pid);
+        appOpen = cyberPinballAlive(pid, 'app');
       } else if (appOpen && pid) {
         try {
           process.kill(pid, 0);
@@ -124,7 +125,7 @@ function watch(dataDir: string, pidFile: string): void {
     }
     for (const e of reader.poll()) if (joystickCode(e.device, e.button, e.axis) === code) held = e.down;
     if (!hold.update(held, now)) return;
-    const decision = relaunchDecision({ appAlive: cyberPinballAlive(readPidFile(relaunchAppPidFile(dataDir))), vpxPlaying: vpxPlaying() });
+    const decision = relaunchDecision({ appAlive: cyberPinballAlive(readPidFile(relaunchAppPidFile(dataDir)), 'app'), vpxPlaying: vpxPlaying() });
     if (decision !== 'launch') {
       console.log(`Relance par Start : appui long reconnu, rien à faire (${decision}).`); // i18n-ignore : journal
       return;

@@ -12,7 +12,7 @@
 import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { HoldDetector, readPidFile, RELAUNCH_SHORTCUT, RELAUNCH_WATCHER_FLAG, relaunchAppPidFile, relaunchWatcherPidFile, stopRelaunchWatcherAt, updatePending, writePidFile } from '@cyberpinball/core';
+import { appLaunchEnv, HoldDetector, readPidFile, RELAUNCH_SHORTCUT, RELAUNCH_WATCHER_FLAG, relaunchAppPidFile, relaunchWatcherPidFile, stopRelaunchWatcherAt, trialLaunch, updatePending, writePidFile } from '@cyberpinball/core';
 import { app, shell } from 'electron';
 import { joystickButtonsHeld, watchJoystickButtons } from './joystick-input';
 import { cyberPinballAlive, vpxPlaying, watcherScript } from './start-relaunch-process';
@@ -20,9 +20,13 @@ import { cyberPinballAlive, vpxPlaying, watcherScript } from './start-relaunch-p
 /** Sondage de l'appui long au bureau. */
 const HOLD_POLL_MS = 50;
 
-/** Lance le veilleur en mode Node, détaché : il survit à ce processus. */
+/**
+ * Lance le veilleur en mode Node, détaché : il survit à ce processus. Jamais depuis un essai : il
+ * survivrait aussi à l'essai, avec ses variables (29/11/2026). Et toujours sans variable d'essai.
+ */
 function startWatcher(): void {
-  const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1' };
+  if (trialLaunch(process.env)) return void console.log('Relance par Start : essai en cours, veilleur non lancé.'); // i18n-ignore : journal
+  const env = { ...appLaunchEnv(process.env), ELECTRON_RUN_AS_NODE: '1' };
   // Depuis les sources, Cyber Pinball se lance avec le dossier de l'application.
   const launchArgs = app.isPackaged ? [] : [app.getAppPath()];
   spawn(process.execPath, [watcherScript(), ...launchArgs], { detached: true, stdio: 'ignore', windowsHide: true, cwd: path.dirname(process.execPath), env }).unref();
@@ -61,7 +65,7 @@ export function noteAppRunning(dataDir: string): void {
 export function stopRelaunchWatcher(dataDir: string): boolean {
   // Le veilleur seul, jamais son arbre : Cyber Pinball lancé par le veilleur (appui long sur Start)
   // en est l'enfant, et l'arbre l'emporterait avant la mise en place (24/11/2026).
-  const pid = stopRelaunchWatcherAt(dataDir, (candidate) => cyberPinballAlive(candidate));
+  const pid = stopRelaunchWatcherAt(dataDir, (candidate) => cyberPinballAlive(candidate, 'watcher'));
   if (!pid) return false;
   console.log(`Relance par Start : veilleur arrêté (pid ${pid}).`); // i18n-ignore : journal
   return true;
@@ -102,7 +106,7 @@ export function syncRelaunchWatcher(opts: { dataDir: string; startupDir: string;
       });
       console.log(`Relance par Start : raccourci du dossier Démarrage posé (${shortcut}).`); // i18n-ignore : journal
     }
-    if (cyberPinballAlive(readPidFile(relaunchWatcherPidFile(opts.dataDir)))) return;
+    if (cyberPinballAlive(readPidFile(relaunchWatcherPidFile(opts.dataDir)), 'watcher')) return;
     // Une mise à jour en cours vient d'arrêter le veilleur : relancé ici, il tiendrait le dossier
     // qu'elle remplace (25/11/2026). La nouvelle version le relance à son démarrage.
     if (updatePending(opts.dataDir)) return void console.log('Relance par Start : mise à jour en cours, veilleur relancé par la nouvelle version.'); // i18n-ignore : journal
