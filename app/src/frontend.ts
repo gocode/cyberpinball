@@ -5,7 +5,7 @@ import { createParentalMenu } from './parental-menu';
 import { ParentalControl, b2sCacheDir, romAudioDir } from '@cyberpinball/core';
 import * as path from 'node:path';
 import { app, BrowserWindow, globalShortcut, ipcMain, net,powerMonitor, screen as electronScreen, session, shell, webContents, type Input, type Rectangle, type WebContents } from 'electron';
-import { createManagedPort, migrateToManagedVpx, type ManagedHost } from './vpx-gere';
+import { completeFromOrigins, createManagedPort, migrateToManagedVpx, type ManagedHost } from './vpx-gere';
 import {
   otherVpxEndLine,
   otherVpxFor,
@@ -6836,6 +6836,12 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     return undefined;
   }
   if (otherVpx) console.log(`Partie (${table.id}) avec un autre VPX : ${otherVpxLabel(otherVpx)}, ${otherVpx.exe}, ses propres réglages.`); // i18n-ignore : journal
+  // Copie gérée : scripts et musiques de l'installation d'origine complétés (une musique absente = « BASS cannot load »).
+  if (otherVpx?.managed && simulated === undefined) completeFromOrigins(otherVpx, (line) => console.log(line));
+  // Un autre VPX lance PinUP Player (objet COM, processus à part) que la fermeture de VPX laisse ouvert, son PuP-Pack
+  // en boucle sur les écrans : ses processus absents au lancement sont fermés à la fin, par leur numéro.
+  const otherPupPids = (): number[] => PINUP_PLAYER_PROCESSES.flatMap((exe) => processIdsByName(exe));
+  const otherPupBefore = otherVpx && simulated === undefined ? otherPupPids() : undefined;
 
   // Dès le chargement : son écran rappelle les boutons du menu de VPX, pas ceux du jeu.
   displayMode = mode === 'display';
@@ -7242,7 +7248,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     stopGame();
   };
   // DMD masqué pour cette table : sa fenêtre rangée hors des écrans avant même de paraître (in-game-menu.ts).
-  if (configuration && simulated === undefined) inGameMenu.watchHiddenDmd({ pid: game.pid, table, cabinet: configuration, displays: observedDisplays(), dataDir: loc.dataDir });
+  // Table VPinSPA : un seul DMD, celui du contrôleur ; ScoreView et DMD virtuel de dmdext rangés.
+  if (configuration && simulated === undefined) inGameMenu.watchHiddenDmd({ pid: game.pid, table, cabinet: configuration, displays: observedDisplays(), dataDir: loc.dataDir, ...(cachedScript(table.file, loc.dataDir)?.spa && { spa: true }) });
   // VPX en priorité au-dessus de la normale : la cadence tient sur une machine chargée (fluidite-partie.ts).
   if (simulated === undefined) tuneGameProcess(game.pid, (line) => console.log(line));
   if (launch) {
@@ -7331,6 +7338,10 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   if (simulated === undefined) logGameComSurrogates('after');
   // Partie avec un autre VPX : ce qui l'a finie (Exit, arrêt, échec, code de sortie), au journal (autres-vpx.ts).
   if (otherVpx) console.log(otherVpxEndLine(otherVpx, { ...result, stopAsked: gameStopAsked, exitButton: otherExitPressed }));
+  if (otherPupBefore) {
+    const closed = closePupStartedDuringGame(otherPupBefore, otherPupPids());
+    if (closed.length) console.log(`Partie (${table.id}) avec ${otherVpxLabel(otherVpx!)} : PinUP Player lancé par la table fermé (${closed.join(', ')}).`); // i18n-ignore : journal
+  }
   // VPX parti : le dernier score connu est gardé ; le VPinballX.ini et memmaps reviennent comme avant.
   const trackedGames = soloWatch?.stop();
   soloSetup?.restore();

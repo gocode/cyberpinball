@@ -36,6 +36,8 @@ export interface OtherVpx {
   version: string;
   /** Copie installée et gérée par Cyber Pinball (vpx-gere.ts), pas le VPX d'une autre installation. */
   managed?: boolean;
+  /** Copie gérée : dossiers des VPX d'origine dont elle reprend scripts et musiques (complétés avant chaque partie). */
+  origins?: string[];
 }
 
 /** Fichier de la liste, dans le dossier des données. */

@@ -129,9 +129,9 @@ export function vp10PlayerPlan(existing: RegistryValues, wanted: Record<string, 
 // ---------------------------------------------------------------------------
 // Scripts
 
-function scriptsDirIn(dir: string): string | undefined {
+function folderIn(dir: string, lower: string): string | undefined {
   try {
-    const name = fs.readdirSync(dir).find((n) => n.toLowerCase() === 'scripts');
+    const name = fs.readdirSync(dir).find((n) => n.toLowerCase() === lower);
     return name && fs.statSync(path.join(dir, name)).isDirectory() ? path.join(dir, name) : undefined;
   } catch {
     return undefined;
@@ -143,9 +143,9 @@ function scriptsDirIn(dir: string): string | undefined {
  * récents (les tables y lisent leurs scripts compagnons). Rend les noms recopiés ; rien ne s'efface.
  */
 export function completeScripts(originExeDir: string, ownDir: string): string[] {
-  const from = scriptsDirIn(originExeDir);
+  const from = folderIn(originExeDir, 'scripts');
   if (!from) return [];
-  const to = scriptsDirIn(ownDir) ?? path.join(ownDir, 'scripts');
+  const to = folderIn(ownDir, 'scripts') ?? path.join(ownDir, 'scripts');
   const copied: string[] = [];
   for (const name of fs.readdirSync(from)) {
     if (!/\.vbs$/i.test(name)) continue;
@@ -170,6 +170,59 @@ export function completeScripts(originExeDir: string, ownDir: string): string[] 
     }
   }
   return copied;
+}
+
+// ---------------------------------------------------------------------------
+// Musiques
+
+function linkOrCopy(source: string, target: string): void {
+  try {
+    fs.linkSync(source, target);
+  } catch {
+    fs.copyFileSync(source, target);
+  }
+}
+
+function completeTree(from: string, to: string, prefix: string, done: string[]): void {
+  let names: string[];
+  try {
+    names = fs.readdirSync(from);
+  } catch {
+    return;
+  }
+  let have: Set<string> | undefined;
+  for (const name of names) {
+    const source = path.join(from, name);
+    try {
+      const st = fs.statSync(source);
+      if (st.isDirectory()) {
+        completeTree(source, path.join(to, name), `${prefix}${name}/`, done);
+        continue;
+      }
+      if (!st.isFile()) continue;
+      have ??= new Set((fs.existsSync(to) ? fs.readdirSync(to) : []).map((n) => n.toLowerCase()));
+      if (have.has(name.toLowerCase())) continue;
+      fs.mkdirSync(to, { recursive: true });
+      linkOrCopy(source, path.join(to, name));
+      done.push(`${prefix}${name}`);
+    } catch {
+      // un fichier illisible n'arrête pas les autres
+    }
+  }
+}
+
+/**
+ * Complète le dossier Music de la copie avec celui de l'installation d'origine : les tables y lisent leurs musiques
+ * (PlayMusic « Halloween/AH01.mp3 » cherché dans <dossier de VPX>\Music). Sans elles, VPX affiche « BASS cannot load »
+ * et la table reste muette (Halloween 1978-1981, PinCab, 29/11/2026). Les fichiers sont liés (lien physique, aucune
+ * place prise) quand le disque le permet, copiés sinon ; rien ne s'efface, un fichier déjà là est gardé.
+ */
+export function completeMusic(originExeDir: string, ownDir: string): string[] {
+  const from = folderIn(originExeDir, 'music');
+  if (!from) return [];
+  const done: string[] = [];
+  completeTree(from, folderIn(ownDir, 'music') ?? path.join(ownDir, 'Music'), '', done);
+  return done;
 }
 
 // ---------------------------------------------------------------------------

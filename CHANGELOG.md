@@ -11,6 +11,11 @@ son interface).
 
 ## 0.2.5
 
+- Tables Stern Spike (VPinSPA) : le DMD garde la taille choisie, même quand un ancien réglage « taille double » de la ROM l'agrandissait deux fois et le faisait déborder de son écran.
+- Tables Stern Spike (VPinSPA) : un seul DMD à l'écran, à la place choisie ; le DMD de VPX et le DMD virtuel de dmdext, qui le doublaient (parfois sur le fronton), sont rangés hors des écrans.
+- Les musiques de l'ancienne installation (dossier Music) suivent la copie : les tables qui en jouent ont de nouveau leur musique de fond.
+- Pendant la partie, la fenêtre de jeu reprend le premier plan quand un PuP-Pack, le DMD ou le fronton le lui prend : crédits, Start et flippers répondent toujours.
+- En fin de partie, le PuP-Pack lancé par la table est fermé : il ne reste plus sur le FullDMD après la partie.
 - Pinball FX : en mode borne, le fronton du jeu prend tout l'écran du fronton. Windows réduisait sa fenêtre à la zone de travail de l'écran : il restait une marge en bas, où l'on voyait le fronton de Cyber Pinball, et des bandes noires sur les côtés.
 - Après une partie de Pinball FX, de Pinball FX3, de Pinball FX Midnight ou de Future Pinball, la roue joue de nouveau sur sa sortie audio (les enceintes du fronton) au lieu de la sortie par défaut de Windows. Le son du menu suit la sortie par défaut pendant la partie quand c'est la même, puis retrouve sa sortie ; le journal dit sur quelle sortie joue le menu, et vérifie après chaque partie où Cyber Pinball joue vraiment.
 - Une table déjà adaptée par une version précédente sous l'ancien nom de pack est refaite toute seule avant la partie, avec le bon pack ; le journal le note.

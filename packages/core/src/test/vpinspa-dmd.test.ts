@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { dmdWindowHidden, type DmdPlace } from '../dmdplace';
 import { scriptFacts } from '../doctor';
 import type { Cabinet } from '../model';
-import { spaDmdValues, spaRegistryKey, validRomName } from '../vpinspa-dmd';
+import { spaDmdValues, spaExtraDmdWindows, spaRegistryKey, validRomName } from '../vpinspa-dmd';
 import { devPcDisplays } from './fixtures';
 import { frontendSource } from './frontend-source';
 
@@ -32,6 +32,36 @@ test('VPinSPA : place de la table en pixels du bureau virtuel, avec le coin de s
   assert.equal(v.dmd_width, Math.round(right.bounds.width * 0.75) - Math.round(right.bounds.width * 0.25));
   assert.equal(v.dmd_height, Math.round(right.bounds.height * 0.75) - Math.round(right.bounds.height * 0.5));
   assert.deepEqual([v.dmd_only, v.dmd_title, v.dmd_border], [1, 0, 0], 'une fenêtre DMD seule, sans titre ni bordure');
+  assert.equal(v.dmd_doublesize, 0, 'taille simple : dmd_doublesize=1 doublait la fenêtre (3840 × 1280 pour 1920 × 640, sur une borne réelle)');
+});
+
+test('VPinSPA : taille simple aussi quand le DMD est masqué ou sans place pour la table', () => {
+  for (const v of [spaDmdValues(place({ hidden: true }), cabinet(), screens)!, spaDmdValues(undefined, cabinet(), screens)!]) {
+    assert.equal(v.dmd_doublesize, 0);
+  }
+});
+
+test('VPinSPA : un seul DMD, le ScoreView de VPX et le DMD virtuel de dmdext sont de trop', () => {
+  // Relevé de la borne, Ghostbusters LE le 29/11/2026 (VPX 2916, VPinSPA dans DllHost 5200).
+  const desk = [{ x: 0, y: 0, width: 3840, height: 2160 }, { x: 3840, y: 0, width: 1920, height: 1080 }, { x: 5760, y: 0, width: 1920, height: 1080 }];
+  const w = (pid: number, title: string, x: number, y: number, width: number, height: number, visible = true) => ({ pid, title, visible, rect: { x, y, width, height } });
+  const windows = [
+    w(5200, 'Virtual DMD', 5828, 322, 1788, 436),
+    w(5200, 'Ghostbusters LE', 3840, 220, 1920, 640),
+    w(2916, 'Visual Pinball Player', 0, 0, 3840, 2160),
+    w(2916, 'Visual Pinball Score View', 3840, 220, 1920, 640),
+    w(2916, 'Visual Pinball Backglass', 5760, 0, 1920, 1080),
+    w(9999, 'Visual Pinball Score View', 3840, 220, 1920, 640),
+  ];
+  assert.deepEqual(spaExtraDmdWindows(windows, 2916, desk).map((x) => `${x.pid}:${x.title}`), ['5200:Virtual DMD', '2916:Visual Pinball Score View']);
+  // Rangées hors des écrans, ou cachées : plus rien à faire (pas de déplacement à chaque tour).
+  const parked = [w(5200, 'Virtual DMD', -2300, 0, 1788, 436), w(2916, 'Visual Pinball Score View', 3840, 220, 1920, 640, false)];
+  assert.deepEqual(spaExtraDmdWindows(parked, 2916, desk), []);
+});
+
+test('VPinSPA : le lancement range les DMD en trop des tables VPinSPA', () => {
+  const source = frontendSource();
+  assert.match(source, /watchHiddenDmd\(\{[^}]*spa: true/);
 });
 
 test('VPinSPA : sans place pour la table, la zone DMD de la configuration', () => {
