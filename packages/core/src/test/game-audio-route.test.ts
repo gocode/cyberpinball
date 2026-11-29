@@ -7,7 +7,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { gameAudioRoute, menuAudioCheck, menuAudioMustFollowDefault, type CabinetAudio, type ObservedAudioOutput, type ObservedDisplay } from '../index';
+import { gameAudioRoute, menuAudioCheck, menuAudioMustFollowDefault, VPX_DEFAULT_AUDIO_ORDER, type CabinetAudio, type ObservedAudioOutput, type ObservedDisplay } from '../index';
 import { REPO_ROOT } from './i18n-scan';
 
 interface Deps {
@@ -79,6 +79,34 @@ test('décision : le haut-parleur d’un écran de la borne ne passe qu’après
   assert.equal(gameAudioRoute({ defaultId: SPEAKERS, outputs: both, audio: onlyScreen, displays }).target?.id, SCREEN);
   // Enceintes débranchées : l'écran qui est là passe avant une sortie absente.
   assert.equal(gameAudioRoute({ defaultId: SPEAKERS, outputs: [both[0]!], audio: split, displays }).target?.id, SCREEN);
+});
+
+test('VPX (29/11/2026, Ghostbusters : la musique de la ROM sortait de l’écran du DMD, sortie par défaut de Windows) : le fronton est posé, jamais l’écran s’il y a mieux', () => {
+  const DMD = '{0.0.0.00000000}.{dmd}';
+  const EXCITERS = '{0.0.0.00000000}.{exciters}';
+  const CONTAINER = '{5C5D31D9-DA90-5984-B322-628AD26691C4}';
+  const all = [
+    { endpointId: DMD, friendlyName: 'TYPEC (Intel Display Audio)', containerId: CONTAINER, formFactor: 9 },
+    { endpointId: SPEAKERS, friendlyName: 'Haut-parleurs (High Definition Audio Device)', formFactor: 1 },
+    { endpointId: EXCITERS, friendlyName: 'Exciters (USB)', formFactor: 1 },
+  ] as unknown as ObservedAudioOutput[];
+  const displays = [{ containerId: CONTAINER.toLowerCase() }] as unknown as ObservedDisplay[];
+  const cab = { roles: { playfield: EXCITERS, backglass: SPEAKERS }, outputs: [] } as unknown as CabinetAudio;
+  // Son de la ROM, du B2S : celui du fronton.
+  const r = gameAudioRoute({ defaultId: DMD, outputs: all, audio: cab, displays, order: VPX_DEFAULT_AUDIO_ORDER });
+  assert.equal(r.target?.id, SPEAKERS);
+  assert.equal(r.target?.role, 'backglass');
+  // Pinball FX garde son ordre : tout le son de la table, le playfield d'abord.
+  assert.equal(gameAudioRoute({ defaultId: DMD, outputs: all, audio: cab, displays }).target?.id, EXCITERS);
+  // Sans fronton : le playfield ; fronton sur l'écran du DMD : le playfield passe avant.
+  assert.equal(gameAudioRoute({ defaultId: DMD, outputs: all, audio: { roles: { playfield: EXCITERS }, outputs: [] } as unknown as CabinetAudio, displays, order: VPX_DEFAULT_AUDIO_ORDER }).target?.id, EXCITERS);
+  assert.equal(gameAudioRoute({ defaultId: SPEAKERS, outputs: all, audio: { roles: { playfield: EXCITERS, backglass: DMD }, outputs: [] } as unknown as CabinetAudio, displays, order: VPX_DEFAULT_AUDIO_ORDER }).target?.id, EXCITERS);
+  // Déjà la bonne : rien n'est touché.
+  assert.equal(gameAudioRoute({ defaultId: SPEAKERS, outputs: all, audio: cab, displays, order: VPX_DEFAULT_AUDIO_ORDER }).target, undefined);
+  // Le branchement : chaque partie VPX hors casque passe par là, et la sortie est rendue à la fin.
+  const front = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
+  assert.match(front, /routesVpxAudio = simulated === undefined && !vrGame[^\n]*\n[^\n]*\n[^\n]*order: VPX_DEFAULT_AUDIO_ORDER/);
+  assert.match(front, /const result = await game\.done;(?:\r?\n\s*[^\r\n]*;){0,8}\r?\n\s*giveBackVpxAudio\(\);/);
 });
 
 test('partie : la sortie de l’étape « Son » est posée, puis l’ancienne rendue, témoin effacé', async () => {

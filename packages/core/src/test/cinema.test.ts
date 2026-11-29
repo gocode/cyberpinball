@@ -71,9 +71,11 @@ test('VPX n’attend jamais l’animation : play() lance VPX comme sans elle', (
   // et, une fois pour toutes, la mise en route d'une ROM qui n'a pas encore de mémoire (rom-first-boot.ts).
   // Puis la 3D stéréoscopique du pilote NVIDIA, activée pour une partie en relief, coupée pour toute autre
   // (anaglyph-menu.ts) : avant que VPX ne crée son affichage, sinon le pilote ne la prend pas en compte.
+  // Enfin la sortie par défaut de Windows posée sur le fronton (game-audio-route.ts, 29/11/2026) : VPinMAME et la
+  // musique, sans choix de sortie, la prennent à leur ouverture.
   // Aucune ne dépend de lui.
   const awaits = [...play.slice(start, launch).matchAll(/await ([^;]+);/g)].map((m) => m[1]!.replace(/\s+/g, ' ').slice(0, 40));
-  assert.deepEqual(awaits, ['delay(Math.min(400, loadingMs))', "capture('chargement')", 'delay(Math.max(0, loadingMs - 400))', 'shrinkTableDmdVideos(table)', 'romFirstBoot.beforeGame(table, { startin', 'prepareDressing(table, { root: loc.root,', 'inspectorReady', 'handDmdToVpx()', 'anaglyphMenu.prepareGame(played.file, do', 'anaglyphMenu.flatGame()']);
+  assert.deepEqual(awaits, ['delay(Math.min(400, loadingMs))', "capture('chargement')", 'delay(Math.max(0, loadingMs - 400))', 'shrinkTableDmdVideos(table)', 'romFirstBoot.beforeGame(table, { startin', 'prepareDressing(table, { root: loc.root,', 'inspectorReady', 'handDmdToVpx()', 'anaglyphMenu.prepareGame(played.file, do', 'anaglyphMenu.flatGame()', 'routeGameAudio({ dataDir: loc.dataDir, l']);
   assert.ok(play.indexOf('const inspectorReady = ') < start, 'la lecture part avant le chargement, sans le retarder');
   assert.match(play, /const loadingMs = Number\(process\.env\.CYBERPINBALL_LOADING_MS \?\? 2500\);/, 'délai du chargement indépendant du cinéma');
   // Nulle part dans le menu on n'attend une animation (DMD, chorégraphie) : seule la partie s'attend.

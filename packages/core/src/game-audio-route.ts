@@ -18,8 +18,16 @@ export interface GameAudioRoute {
 const same = (a: string | undefined, b: string | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
 
 /**
- * Sortie de l'étape « Son » dont le son compte pour la partie : celle du playfield, à défaut celle du
- * fronton. Ces jeux n'ont qu'une sortie : le haut-parleur d'un écran de la borne (HDMI d'un moniteur) ne
+ * Ordre des rôles à essayer. Pinball FX et Future Pinball n'ont qu'une sortie, tout le son de la table :
+ * le playfield d'abord. Pour VPX, la sortie par défaut ne reçoit que ce qui n'a pas de choix de sortie
+ * (son de la ROM par VPinMAME ou VPinSPA, B2S) : le son du fronton, donc le fronton d'abord.
+ */
+export const GAME_AUDIO_ORDER: readonly AudioRole[] = ['playfield', 'backglass'];
+export const VPX_DEFAULT_AUDIO_ORDER: readonly AudioRole[] = ['backglass', 'playfield'];
+
+/**
+ * Sortie de l'étape « Son » dont le son compte pour la partie, dans l'ordre `order` (par défaut le
+ * playfield, à défaut le fronton). Le haut-parleur d'un écran de la borne (HDMI d'un moniteur) ne
  * vaut que s'il n'y a rien d'autre (28/11/2026 : playfield sur l'écran, enceintes sur le fronton, le son
  * sortait de l'écran). Une sortie absente (carte débranchée) passe après celles qui sont là.
  */
@@ -27,10 +35,13 @@ export function wantedGameOutput(
   audio: CabinetAudio | undefined,
   outputs: readonly ObservedAudioOutput[] = [],
   displays: readonly ObservedDisplay[] = [],
+  order: readonly AudioRole[] = GAME_AUDIO_ORDER,
 ): { id: string; role: AudioRole } | undefined {
   const candidates: { id: string; role: AudioRole }[] = [];
-  if (audio?.roles.playfield) candidates.push({ id: audio.roles.playfield, role: 'playfield' });
-  if (audio?.roles.backglass) candidates.push({ id: audio.roles.backglass, role: 'backglass' });
+  for (const role of order) {
+    const id = audio?.roles[role];
+    if (id) candidates.push({ id, role });
+  }
   const seen = (c: { id: string }) => outputs.find((o) => same(o.endpointId, c.id));
   const speakers = (c: { id: string }) => {
     const o = seen(c);
@@ -44,14 +55,14 @@ export function wantedGameOutput(
  * ne répond pas ; `outputs` : les sorties actives ; `audio` : l'étape « Son »). Une sortie voulue absente
  * des sorties actives (écran éteint, carte débranchée) n'est jamais posée : Windows garde la sienne.
  */
-export function gameAudioRoute(input: { defaultId: string | undefined; outputs: readonly ObservedAudioOutput[]; audio: CabinetAudio | undefined; displays?: readonly ObservedDisplay[] }): GameAudioRoute {
-  const wanted = wantedGameOutput(input.audio, input.outputs, input.displays);
+export function gameAudioRoute(input: { defaultId: string | undefined; outputs: readonly ObservedAudioOutput[]; audio: CabinetAudio | undefined; displays?: readonly ObservedDisplay[]; order?: readonly AudioRole[] }): GameAudioRoute {
+  const wanted = wantedGameOutput(input.audio, input.outputs, input.displays, input.order);
   if (!wanted) return { line: 'aucune sortie à l’étape « Son » : la sortie par défaut de Windows reste celle du jeu.' }; // i18n-ignore : journal
   const seen = input.outputs.find((o) => same(o.endpointId, wanted.id));
   const name = seen?.friendlyName ?? input.audio?.outputs.find((o) => same(o.endpointId, wanted.id))?.lastSeen?.friendlyName ?? wanted.id;
   if (!seen) return { line: `la sortie « ${name} » de l’étape « Son » (${wanted.role}) est introuvable (écran éteint, carte débranchée ?) : la sortie par défaut de Windows reste celle du jeu.` }; // i18n-ignore : journal
   if (same(input.defaultId, wanted.id)) return { line: `le jeu joue déjà sur « ${name} », la sortie de l’étape « Son » (${wanted.role}).` }; // i18n-ignore : journal
-  return { target: { id: seen.endpointId, name, role: wanted.role }, line: `le jeu n’a pas de choix de sortie : « ${name} » (étape « Son », ${wanted.role}) est posée comme sortie par défaut de Windows pour la partie.` }; // i18n-ignore : journal
+  return { target: { id: seen.endpointId, name, role: wanted.role }, line: `ce qui n’a pas de choix de sortie joue sur la sortie par défaut : « ${name} » (étape « Son », ${wanted.role}) est posée comme sortie par défaut de Windows pour la partie.` }; // i18n-ignore : journal
 }
 
 // Son du menu et sortie par défaut posée pour un jeu. Chromium (Electron) perd la sortie nommée d'un flux

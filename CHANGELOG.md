@@ -11,6 +11,9 @@ son interface).
 
 ## 0.2.5
 
+- Son des tables VPX : la musique et les sons de la ROM (VPinMAME, VPinSPA des tables Stern Spike, B2S), qui n'ont pas de choix de sortie, ne sortent plus par l'écran du DMD ou par un autre écran quand c'est la sortie par défaut de Windows : pendant la partie, Cyber Pinball pose les enceintes du fronton de l'étape « Son » comme sortie par défaut, puis rend l'ancienne à la fin (jamais dans le casque VR).
+- Musique de fond des tables : quand la musique d'une table est restée dans le dossier Music de ton ancien Visual Pinball, Cyber Pinball la reprend tout seul dans le dossier « music » de la table, avant la partie (ou juste après si le script compose son nom), sans rien remplacer. Plus besoin de passer par le Diagnostic.
+- Son avec la copie de VPX 10.7 ou 10.6 installée par Cyber Pinball : ces versions désignent leurs sorties du son par un numéro que Windows décale quand on branche, débranche ou renomme un écran ; la musique pouvait alors sortir de l'écran du DMD. Avant chaque partie, Cyber Pinball recale ces numéros sur les sorties de l'étape « Son ». Un VPX que tu as installé toi-même garde ses réglages.
 - Relance par Start : Cyber Pinball rouvert par un appui long sur Start démarre toujours normalement, à l'accueil ; un veilleur lancé pendant un essai pouvait le rouvrir directement sur une table puis le refermer.
 - Relance par Start : elle ne s'arrête plus quand Windows redonne le numéro du veilleur à un autre processus de Cyber Pinball ; le veilleur et l'application sont reconnus à leur ligne de commande.
 - Tables Stern Spike (VPinSPA) : le DMD garde la taille choisie, même quand un ancien réglage « taille double » de la ROM l'agrandissait deux fois et le faisait déborder de son écran.
