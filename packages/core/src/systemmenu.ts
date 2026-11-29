@@ -392,7 +392,7 @@ export const SYSTEM_ITEMS: Readonly<Record<SystemItemId, SystemEntry>> = {
   // Le cadrage de toutes les tables en vue borne, choisi sur une image de sa table (app/src/cadrage-menu.ts).
   'vpx-framing': { icon: 'crop', get label() { return t('Cadrage des tables'); } },
   'vpx-settings': { icon: 'sliders', get label() { return t('Réglages de VPX'); } },
-  // Un VPX déjà installé sur le PC (10.8.0…), pour les tables qui le choisissent (autres-vpx.ts).
+  // Un VPX déjà installé sur le PC (10.7…), pour les tables qui le choisissent (autres-vpx.ts).
   'other-vpx': { icon: 'layers', get label() { return t('Autres versions de VPX'); } },
   // Mode d'essai de VPX (app/src/vpx-essai.ts) : la préversion suivante de VPX sur la même installation. Seulement
   // avec la clé développeur signée de la machine (devkey.ts) : absente ailleurs (entrée non fournie).

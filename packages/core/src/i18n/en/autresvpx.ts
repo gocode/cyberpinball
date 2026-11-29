@@ -15,6 +15,7 @@ export const messages: Record<string, string> = {
   'Version de VPX introuvable dans ce fichier : seul VPX 10 se lance depuis Cyber Pinball.': 'No VPX version found in this file: only VPX 10 can be launched from Cyber Pinball.',
   'C’est la version que Cyber Pinball utilise déjà : ses tables n’y perdraient que les fonctions de Cyber Pinball.':
     'This is the version Cyber Pinball already uses: its tables would only lose Cyber Pinball’s features.',
+  '{own} lit les mêmes tables : elles se jouent avec lui, avec toutes ses fonctions.': '{own} reads the same tables: they are played with it, with all its features.',
   // Partie refusée
   '{vpx} introuvable': '{vpx} not found',
   'Il a été déplacé ou désinstallé. Pour jouer cette table avec le VPX de Cyber Pinball : Gérer la table, puis « Jouée avec {vpx} ».':
@@ -73,7 +74,7 @@ export const messages: Record<string, string> = {
   'La jouer avec {vpx}': 'Play it with {vpx}',
   'Table enregistrée par VPX {table}, que ce VPX ne sait pas ouvrir : le script n’a pas pu être lu.': 'Table saved with VPX {table}, which this VPX cannot open: the script could not be read.',
   // Nouveautés du front-end (news.ts)
-  'Les tables qui tournent mieux avec VPX 10.8.0 se jouent avec lui, table par table.': 'Tables that run better with VPX 10.8.0 are played with it, table by table.',
+  'Les tables qui tournent mieux avec VPX 10.7 se jouent avec lui, table par table.': 'Tables that run better with VPX 10.7 are played with it, table by table.',
   'Ajoute un VPX déjà installé sur ce PC (ceux des autres installations sont proposés d’office), puis choisis-le dans la fiche d’une table ou quand elle s’installe. Une table reprise d’une autre installation garde le VPX qui la jouait.':
     'Add a VPX already installed on this PC (those of other installations are offered right away), then choose it on a table’s sheet or when it is installed. A table taken over from another installation keeps the VPX that played it.',
   'Cyber Pinball le lance avec ses propres réglages ; la réalité virtuelle, le réglage de l’affichage et les parties entre amis restent avec le VPX de Cyber Pinball.':

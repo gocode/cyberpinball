@@ -1,5 +1,5 @@
-// Menu système > Ma borne > VPX > Autres versions de VPX (autres-vpx.ts) : les VPX déjà installés sur le PC (10.8.0,
-// 10.7…) que des tables peuvent choisir. Ceux des autres installations (PinUP Popper, PinballX, dossier de VPX)
+// Menu système > Ma borne > VPX > Autres versions de VPX (autres-vpx.ts) : les VPX déjà installés sur le PC (10.7,
+// 10.6…) que des tables peuvent choisir ; jamais un de la même série que celui de Cyber Pinball (ownVpxReplaces). Ceux des autres installations (PinUP Popper, PinballX, dossier de VPX)
 // sont proposés d'un Start ; un autre se choisit par son exécutable. Tant que la liste est vide, ni la fiche ni
 // l'installation d'une table ne proposent de choix.
 
@@ -12,6 +12,7 @@ import {
   otherVpxFor,
   otherVpxLabel,
   ownVpxLabel,
+  ownVpxReplaces,
   readOtherVpx,
   readVpxFileVersion,
   tableTooNew,
@@ -139,11 +140,14 @@ export function createPlanVpx() {
     plan: { vpxHints?: Map<string, string> },
     table: { steps: { kind: string; from: string }[]; info: { [key: string]: unknown } },
     others: OtherVpx[],
+    ownVersion: string | undefined,
   ): string | undefined {
     const from = table.steps.find((st) => st.kind === 'table')?.from;
     const exe = from && plan.vpxHints?.get(from.toLowerCase());
-    if (exe) return matchOtherVpx(others, exe, versionOf(exe))?.id;
-    return otherVpxFor(table.info, others)?.id;
+    // Un VPX de la même série que celui de Cyber Pinball (10.8.0 pour notre 10.8.1) : jamais, le nôtre la joue.
+    if (exe) return matchOtherVpx(others, exe, versionOf(exe), ownVersion)?.id;
+    const chosen = otherVpxFor(table.info, others);
+    return chosen && !ownVpxReplaces(chosen.version, ownVersion) ? chosen.id : undefined;
   }
   return {
     choiceFor(
@@ -154,7 +158,7 @@ export function createPlanVpx() {
     ): string | undefined {
       const key = table.folder.toLowerCase();
       if (plan.vpxChoices?.has(key)) return plan.vpxChoices.get(key) ?? undefined;
-      const base = baseChoice(plan, table, others);
+      const base = baseChoice(plan, table, others, ownVersion);
       const tooNew = tableTooNew(formatOf(table), withVpxChoice(table.info, base), ownVersion, others);
       return tooNew?.able.length ? tooNew.able[0]!.id : base;
     },
@@ -172,7 +176,7 @@ export function createOtherVpxMenu(host: OtherVpxMenuHost): { item: ProvidedSyst
   // La liste, lue une fois puis gardée : la fiche et le plan d'installation se reconstruisent sans lire le disque.
   // Cet écran est seul à l'écrire (add, openRemove) ; il la relit à chaque ouverture.
   let cached: OtherVpx[] | undefined;
-  const list = () => (cached ??= readOtherVpx(host.dataDir()));
+  const list = () => (cached ??= readOtherVpx(host.dataDir(), host.ownVersion()));
   const save = (next: OtherVpx[]) => {
     writeOtherVpx(host.dataDir(), next);
     cached = next;
