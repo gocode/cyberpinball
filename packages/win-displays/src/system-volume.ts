@@ -31,12 +31,17 @@ const CLSID_MMDEVICE_ENUMERATOR = 'BCDE0395-E52F-467C-8E3D-C4579291692E';
 const IID_IMMDEVICE_ENUMERATOR = 'A95664D2-9614-4F35-A746-DE8DB63617E6';
 const IID_IAUDIO_ENDPOINT_VOLUME = '5CDF2C82-841E-4546-9722-0CF74078229A';
 const IID_IAUDIO_SESSION_MANAGER2 = '77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F';
+const IID_IAUDIO_SESSION_CONTROL2 = 'BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D';
+const IID_ISIMPLE_AUDIO_VOLUME = '87CE5498-68D6-44E5-9215-6DA47EF883D8';
 const DEVICE_STATE_ACTIVE = 1;
 /** AudioSessionStateActive : le programme joue. */
 const SESSION_ACTIVE = 1;
 
 // Indices dans la table de méthodes (IUnknown : 0 QueryInterface, 1 AddRef, 2 Release).
+const QUERY_INTERFACE = 0;
 const RELEASE = 2;
+const SESSION2_GET_PROCESS_ID = 14;
+const SIMPLE_VOLUME_SET_MASTER = 3;
 const ENUM_ENUM_ENDPOINTS = 3;
 const ENUM_GET_DEFAULT = 4;
 const COLLECTION_GET_COUNT = 3;
@@ -69,6 +74,9 @@ interface Api {
     getState: koffi.TypeObject;
     activate: koffi.TypeObject;
     getId: koffi.TypeObject;
+    queryInterface: koffi.TypeObject;
+    getProcessId: koffi.TypeObject;
+    setMaster: koffi.TypeObject;
     getScalar: koffi.TypeObject;
     setScalar: koffi.TypeObject;
     getMute: koffi.TypeObject;
@@ -98,6 +106,9 @@ function loadApi(): Api {
       getState: koffi.proto('int32_t __stdcall CP_GetState(void *self, _Out_ int *state)'),
       activate: koffi.proto('int32_t __stdcall CP_Activate(void *self, CP_GUID *iid, uint32_t ctx, void *params, _Out_ void **out)'),
       getId: koffi.proto('int32_t __stdcall CP_GetId(void *self, _Out_ void **id)'),
+      queryInterface: koffi.proto('int32_t __stdcall CP_QueryInterface(void *self, CP_GUID *iid, _Out_ void **out)'),
+      getProcessId: koffi.proto('int32_t __stdcall CP_GetProcessId(void *self, _Out_ uint32_t *pid)'),
+      setMaster: koffi.proto('int32_t __stdcall CP_SetMasterVolume(void *self, float level, void *context)'),
       getScalar: koffi.proto('int32_t __stdcall CP_GetMasterVolumeLevelScalar(void *self, _Out_ float *level)'),
       setScalar: koffi.proto('int32_t __stdcall CP_SetMasterVolumeLevelScalar(void *self, float level, void *context)'),
       getMute: koffi.proto('int32_t __stdcall CP_GetMute(void *self, _Out_ int *muted)'),
@@ -298,4 +309,63 @@ export function writeEndpointVolumes(volumes: readonly EndpointVolume[]): Endpoi
       )
       .filter((v): v is EndpointVolume => Boolean(v)),
   );
+}
+
+/**
+ * Règle le volume des sessions audio du processus `pid` sur la sortie `endpointId` (IAudioSessionManager2,
+ * ISimpleAudioVolume : le curseur de ce programme dans le mélangeur de Windows, comme PinVol), `level` de 0 à 1,
+ * sans toucher au volume de la sortie ni des autres programmes. Rend le nombre de sessions réglées : 0 si le
+ * processus ne joue pas (encore) sur cette sortie.
+ */
+export function setProcessSessionVolume(pid: number, endpointId: string, level: number): number {
+  return withEnumerator((w, enumerator) => {
+    const dev: unknown[] = [null];
+    if (call(enumerator, ENUM_GET_DEVICE, w.proto.getDevice, endpointId, dev) < 0 || !dev[0]) return 0;
+    try {
+      const manager: unknown[] = [null];
+      if (call(dev[0], DEVICE_ACTIVATE, w.proto.activate, guid(IID_IAUDIO_SESSION_MANAGER2), CLSCTX_ALL, null, manager) < 0 || !manager[0]) return 0;
+      try {
+        const list: unknown[] = [null];
+        if (call(manager[0], MANAGER2_GET_SESSION_ENUMERATOR, w.proto.getSessionEnumerator, list) < 0 || !list[0]) return 0;
+        try {
+          const count = [0];
+          if (call(list[0], SESSION_ENUM_GET_COUNT, w.proto.getCount, count) < 0) return 0;
+          let set = 0;
+          for (let i = 0; i < count[0]!; i++) {
+            const session: unknown[] = [null];
+            if (call(list[0], SESSION_ENUM_GET_SESSION, w.proto.getSession, i, session) < 0 || !session[0]) continue;
+            try {
+              const control2: unknown[] = [null];
+              if (call(session[0], QUERY_INTERFACE, w.proto.queryInterface, guid(IID_IAUDIO_SESSION_CONTROL2), control2) < 0 || !control2[0]) continue;
+              let owner = -1;
+              try {
+                const id = [0];
+                if (call(control2[0], SESSION2_GET_PROCESS_ID, w.proto.getProcessId, id) >= 0) owner = id[0]!;
+              } finally {
+                call(control2[0], RELEASE, w.proto.release);
+              }
+              if (owner !== pid) continue;
+              const simple: unknown[] = [null];
+              if (call(session[0], QUERY_INTERFACE, w.proto.queryInterface, guid(IID_ISIMPLE_AUDIO_VOLUME), simple) < 0 || !simple[0]) continue;
+              try {
+                check(call(simple[0], SIMPLE_VOLUME_SET_MASTER, w.proto.setMaster, Math.min(1, Math.max(0, level)), null), 'ISimpleAudioVolume::SetMasterVolume');
+                set++;
+              } finally {
+                call(simple[0], RELEASE, w.proto.release);
+              }
+            } finally {
+              call(session[0], RELEASE, w.proto.release);
+            }
+          }
+          return set;
+        } finally {
+          call(list[0], RELEASE, w.proto.release);
+        }
+      } finally {
+        call(manager[0], RELEASE, w.proto.release);
+      }
+    } finally {
+      call(dev[0], RELEASE, w.proto.release);
+    }
+  });
 }

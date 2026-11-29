@@ -66,6 +66,23 @@ export interface NewsItem {
 /** Les nouveautés, la plus récente d'abord. */
 export const NEWS: readonly NewsItem[] = [
   {
+    // Onglet « Performances » de la Santé de la borne (29/11/2026) ; « Ta configuration DOF reprise » (0.2.0) sort
+    // de la liste pour la garder à 24. Date à poser au jour de la version finale.
+    id: 'onglet-performances',
+    date: '2026-11-29',
+    version: '0.2.5',
+    get title() { return t('Ce qui fait ramer ta borne'); },
+    get detail() { return t('Les tables qui ont ramé, la cause mesurée pendant la partie et la solution, réunies dans un onglet.'); },
+    get more() {
+      return [
+        t('Après chaque partie, Cyber Pinball note si la table a ramé et ce qui tenait l’image : un antivirus, le script de la table, le décodage d’une vidéo, le pilote de la carte graphique ou un écran plus lent.'),
+        t('Chaque ligne mène à sa solution : exclure VPX de l’analyse de Defender, la marche à suivre d’un autre antivirus avec le chemin de VPX à copier, le diagnostic de la table, ou la bonne page de Windows pour le mode d’alimentation et la fréquence des écrans.'),
+      ];
+    },
+    get where() { return t('Menu système › Ma borne › Santé et sauvegardes › Santé de la borne › Performances'); },
+    reach: { kind: 'system', id: 'health' },
+  },
+  {
     // Contrôle parental (28/11/2026), contribution d'un joueur sur GitHub ; « Niveaux » (0.1.14) sort
     // de la liste pour la garder à 24. Date à poser au jour de la version finale.
     id: 'controle-parental',
@@ -461,22 +478,6 @@ export const NEWS: readonly NewsItem[] = [
     },
     get where() { return t('Menu système › Ma borne › VPX › Autres versions de VPX'); },
     reach: { kind: 'system', id: 'other-vpx' },
-  },
-  {
-    // Ajoutée avant la 0.2.0 (18/11/2026) : la reprise de l'ancien DOF n'avait pas sa ligne.
-    id: 'dof-repris',
-    date: '2026-11-18',
-    version: '0.2.0',
-    get title() { return t('Ta configuration DOF reprise'); },
-    get detail() { return t('Une borne venue d’un autre front-end retrouve ses LED et ses toys, sans rien refaire dans le configtool.'); },
-    get more() {
-      return [
-        t('Cyber Pinball cherche l’ancien DOF sur les disques et montre ce qu’il a trouvé. « Reprendre la configuration de l’ancien DOF » copie ses fichiers du configtool et, s’il est cohérent, son Cabinet.xml, en sauvegardant ce qui était en place.'),
-        t('Des LED adressables sans Cabinet.xml sont signalées avec le port probable de leur contrôleur, et des bandes pilotées par une Wemos D1 reçoivent d’office les réglages qu’attend son micrologiciel.'),
-      ];
-    },
-    get where() { return t('Menu système › Ma borne › DMD et LED › LED et retours (DOF)'); },
-    reach: { kind: 'system', id: 'dof' },
   },
 ];
 

@@ -63,6 +63,7 @@ import {
   wizardStepOf,
   type CabinetField,
   type WizardPhase,
+  antivirusFirstLaunchNotice,
   type WizardStep,
   type WizardStepId,
   ANCILLARY_ROLES,
@@ -3387,6 +3388,8 @@ function targetIni(): string {
 }
 
 function save(): void {
+  // Premier enregistrement de la borne (aucune configuration avant) : l'assistant de premier lancement.
+  const firstLaunch = !previous && !NEW_CONFIGURATION;
   const built = buildCabinet();
   const cabinet = NEW_CONFIGURATION && !created ? createConfiguration(loc.dataDir, loc.vpxIni, built, displays) : built;
   if (cabinet === built) saveCabinet(loc.dataDir, cabinet);
@@ -3407,6 +3410,8 @@ function save(): void {
           : t('Configuration « {name} » mise à jour.', { name: configuration.name }),
       },
       ...channelNotices(),
+      // Jamais d'exclusion d'antivirus posée à l'installation : la mesure des parties désigne d'abord la cause (performances.ts).
+      ...(firstLaunch ? [{ severity: 'info' as const, message: antivirusFirstLaunchNotice() }] : []),
       ...plan.findings,
     ],
     iniPath,

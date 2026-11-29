@@ -25,6 +25,7 @@ import { writeFileAtomic } from './atomicwrite';
 import { buttonInfo } from './buttons';
 import { t } from './i18n';
 import { IniDocument } from './ini';
+import { playfieldVolumeText, stepPlayfieldVolume } from './playfield-volume';
 import type { ObservedDisplay, Rect, ScreenZone } from './model';
 import { vpxDisplayId, type VpxDisplayIdFormat } from './vpx';
 import { formatLabel, moveZone, moveZoneToScreen, planDrag, ratioLabel, resizeZone, setZoneAspect, zoneRect, ZONE_FORMATS } from './zones';
@@ -247,10 +248,17 @@ export interface DmdMenuHost {
   vision3d?: true | string;
   /** Intensité de la Vision 3D, telle que la ligne la montre (« 75 % »). */
   vision3dIntensity?: string;
+  /**
+   * Volume du plateau de la partie (0 à 100, playfield-volume.ts) : la ligne « Volume du plateau » le règle par pas
+   * de 5, tout de suite et sans « Enregistrer ». Absent : ligne cachée.
+   */
+  playfieldVolume?: number;
+  /** Comment le volume du plateau prend effet (en direct, ou à la prochaine partie) : dit à l'ouverture de la ligne. */
+  playfieldVolumeNote?: string;
 }
 
 /** Lignes du menu, dans l'ordre. */
-export type DmdItemId = 'screen' | 'moveX' | 'moveY' | 'width' | 'height' | 'format' | 'shown' | 'save' | 'general' | 'recenter3d' | 'intensity3d' | 'framing' | 'vpx' | 'resume';
+export type DmdItemId = 'screen' | 'moveX' | 'moveY' | 'width' | 'height' | 'format' | 'shown' | 'save' | 'general' | 'recenter3d' | 'intensity3d' | 'volume' | 'framing' | 'vpx' | 'resume';
 
 const ITEMS: readonly { id: DmdItemId; label: () => string }[] = [
   { id: 'screen', label: () => t('Écran') },
@@ -264,6 +272,7 @@ const ITEMS: readonly { id: DmdItemId; label: () => string }[] = [
   { id: 'general', label: () => t('Revenir à la position générale') },
   { id: 'recenter3d', label: () => t('Recentrer la vue 3D') },
   { id: 'intensity3d', label: () => t('Intensité de la vue 3D') },
+  { id: 'volume', label: () => t('Volume du plateau') },
   // Retouche du cadrage sur la table lancée (23/11/2026) : la page « Point of View » du menu de VPX règle en direct le
   // mode (Ajuster, Remplir), « garder le haut » et l'étirement (correctif 02), et l'enregistre pour cette table.
   { id: 'framing', label: () => t('Cadrage de cette table (menu de VPX › Point of View)') },
@@ -272,7 +281,7 @@ const ITEMS: readonly { id: DmdItemId; label: () => string }[] = [
 ];
 
 /** Ligne montrée dans cette partie : « Recentrer la vue 3D » seulement quand la Vision 3D est activée. */
-const shown = (host: DmdMenuHost, id: DmdItemId) => (id !== 'recenter3d' && id !== 'intensity3d') || host.vision3d !== undefined;
+const shown = (host: DmdMenuHost, id: DmdItemId) => (id === 'volume' ? host.playfieldVolume !== undefined : (id !== 'recenter3d' && id !== 'intensity3d') || host.vision3d !== undefined);
 
 /** Lignes qui règlent la place du DMD (le reste : enregistrer, quitter). */
 const PLACE_ITEMS: readonly DmdItemId[] = ['screen', 'moveX', 'moveY', 'width', 'height', 'format', 'shown'];
@@ -310,7 +319,9 @@ export type DmdMenuOutcome =
   /** Vision 3D : remesurer la position de jeu sur la tête du joueur ; le menu reste ouvert. */
   | { recenter3d: true }
   /** Vision 3D : intensité suivante (25 à 150 %), effet immédiat ; le menu reste ouvert. */
-  | { intensity3d: true };
+  | { intensity3d: true }
+  /** Volume du plateau changé (déjà dans l'hôte) : le mémoriser et l'appliquer ; le menu reste ouvert. */
+  | { volume: number };
 
 export interface DmdMenuState {
   item: number;
@@ -413,6 +424,8 @@ function valueOf(host: DmdMenuHost, s: DmdMenuState, id: DmdItemId): string {
       return s.spot.hidden ? t('masqué') : t('affiché');
     case 'intensity3d':
       return host.vision3dIntensity ?? '';
+    case 'volume':
+      return host.playfieldVolume === undefined ? '' : playfieldVolumeText(host.playfieldVolume);
     default:
       return '';
   }
@@ -451,6 +464,10 @@ function open(host: DmdMenuHost, s: DmdMenuState): DmdMenuOutcome {
       return { recenter3d: true };
     case 'intensity3d':
       return { intensity3d: true };
+    case 'volume':
+      s.mode = 'adjust';
+      s.notice = host.playfieldVolumeNote;
+      return 'handled';
     case 'framing':
     case 'vpx':
       return leave(s, 'vpx');
@@ -513,6 +530,15 @@ function cancel(s: DmdMenuState): void {
 
 const ADJUST_AXIS: Partial<Record<DmdItemId, 'x' | 'y' | 'width' | 'height'>> = { moveX: 'x', moveY: 'y', width: 'width', height: 'height' };
 
+/** Un pas de volume du plateau : l'hôte garde le nouveau niveau, l'application l'enregistre et l'applique. */
+function volumeStep(host: DmdMenuHost, direction: number): DmdMenuOutcome {
+  const before = host.playfieldVolume ?? 0;
+  const next = stepPlayfieldVolume(before, direction);
+  if (next === before) return 'handled';
+  host.playfieldVolume = next;
+  return { volume: next };
+}
+
 /** Touche ou bouton (KeyboardEvent.code, ou jeton de joystick) pendant le menu. */
 export function dmdMenuKey(host: DmdMenuHost, s: DmdMenuState, input: { code: string; isAutoRepeat?: boolean }): DmdMenuOutcome {
   const is = (group: string[]) => group.includes(input.code);
@@ -530,6 +556,16 @@ export function dmdMenuKey(host: DmdMenuHost, s: DmdMenuState, input: { code: st
   const sizeKey = ({ NumpadAdd: 1, Equal: 1, NumpadSubtract: -1, Minus: -1 } as Record<string, number>)[input.code];
   // Flèches du clavier et + / − : la place du DMD, quelle que soit la ligne (DMD affiché) ; sur la
   // largeur ou la hauteur ouverte, ← → la largeur, ↑ ↓ la hauteur.
+  // Volume du plateau ouvert : flippers, MagnaSave et flèches règlent le niveau par pas de 5, Start et Exit referment la ligne
+  // (chaque pas est déjà enregistré : sortir ne défait rien).
+  if (s.mode === 'adjust' && id === 'volume') {
+    const up = is(k.next) || is(k.down) || (arrow !== undefined && arrow[0] + arrow[1] > 0) || (sizeKey ?? 0) > 0;
+    const down = is(k.previous) || is(k.up) || (arrow !== undefined && arrow[0] + arrow[1] < 0) || (sizeKey ?? 0) < 0;
+    if (up || down) return volumeStep(host, up ? 1 : -1);
+    if (is(k.confirm) || is(k.exit) || input.code === 'Enter' || input.code === 'Escape') close(s);
+    else return 'unhandled';
+    return 'handled';
+  }
   if ((arrow || sizeKey) && s.mode !== 'choice' && !s.spot.hidden) {
     s.step = nextStep(s.step, Boolean(input.isAutoRepeat));
     const sizing = s.mode === 'adjust' && (id === 'width' || id === 'height');
@@ -604,7 +640,8 @@ export function dmdMenuAction(host: DmdMenuHost, s: DmdMenuState, action: DmdMen
         const choices = choicesFor(host, s, id);
         s.choice = (s.choice + action.delta + choices.length) % choices.length;
         choices[s.choice]!.apply(host, s);
-      } else if (s.mode === 'adjust') adjust(host, s, ADJUST_AXIS[id]!, action.delta * 10);
+      } else if (s.mode === 'adjust' && id === 'volume') return volumeStep(host, action.delta);
+      else if (s.mode === 'adjust') adjust(host, s, ADJUST_AXIS[id]!, action.delta * 10);
       return 'handled';
     }
     case 'confirm':
@@ -689,7 +726,9 @@ export function dmdMenuPanel(host: DmdMenuHost, s: DmdMenuState, keyLabel: (code
   const hint = s.leaving
     ? t('{previous} / {next} : choisir · {confirm} : valider · {exit} : continuer le réglage', { previous: prev, next, confirm: ok, exit: no })
     : s.mode === 'adjust'
-      ? id === 'width' || id === 'height'
+      ? id === 'volume'
+        ? t('{previous} / {next} : moins, plus (par 5 %) · {confirm} ou {exit} : fermer le réglage', { previous: prev, next, confirm: ok, exit: no })
+        : id === 'width' || id === 'height'
         ? t('{previous} / {next} : réduire ou agrandir (maintenir pour aller vite) · {confirm} : valider · {exit} : annuler', { previous: prev, next, confirm: ok, exit: no })
         : up && down
           ? t('{previous} / {next} : gauche, droite · {up} / {down} : haut, bas (maintenir pour aller vite) · {confirm} : valider · {exit} : annuler', { previous: prev, next, up, down, confirm: ok, exit: no })
@@ -706,7 +745,7 @@ export function dmdMenuPanel(host: DmdMenuHost, s: DmdMenuState, keyLabel: (code
         items: indices(PLACE_ITEMS).map(line),
       },
       { title: '', items: indices(['save', 'general']).map(line) },
-      { title: t('Partie'), items: indices(shown(host, 'recenter3d') ? ['recenter3d', 'intensity3d', 'framing', 'vpx', 'resume'] : ['framing', 'vpx', 'resume']).map(line) },
+      { title: t('Partie'), items: indices((['recenter3d', 'intensity3d', 'volume', 'framing', 'vpx', 'resume'] as DmdItemId[]).filter((i) => shown(host, i))).map(line) },
     ],
     ...(s.mode === 'choice' && { choices: choices.map((c, i) => ({ label: c.label, selected: i === s.choice })) }),
     ...(s.leaving && {

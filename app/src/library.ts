@@ -356,6 +356,7 @@ import { createDownloadCenter, type DownloadNextStep } from './download-center';
 import { httpTransport } from './download-sources';
 import { findComponent } from '@cyberpinball/installer';
 import { createHealth } from './health';
+import { createPerformances } from './performances';
 import { collectTechFacts, loadTechFacts, recentErrors, saveTechFacts } from './tech-facts';
 import { createTechSheet } from './tech-sheet';
 import { createFeedbackMenu, doctorReport, type FeedbackMenu } from './feedback-menu';
@@ -1593,6 +1594,21 @@ export function createLibrary(host: LibraryHost) {
     openSheet: (block, back) => techSheet.openBlock(block, back),
     defender: () => host.defender?.facts(),
     openDefender: (back) => host.defender?.openStatus(back),
+    // Onglet Performances : les tables qui ont ramé et pourquoi, Defender, Windows, écrans, carte graphique.
+    performances: createPerformances({
+      logsDir: path.join(host.dataDir, 'logs'),
+      tables: () => host.tables(),
+      pc: () => {
+        const facts = techSheet.facts();
+        return facts ? pcHealthFacts(facts) : undefined;
+      },
+      defender: () => host.defender?.facts(),
+      vpxExe: () => host.vpxExe(),
+      openDefender: (back) => (host.defender ? host.defender.openStatus(back) : back()),
+      openDoctor: (file, back) => openDoctor(file, [], false, undefined, back),
+      openSheet: (block, back) => techSheet.openBlock(block, back),
+      openCustom: (build, at) => openCustom(build, at),
+    }),
     openCustom: (build, at) => openCustom(build, at),
     openSystem: () => openSystem(),
     runSystemItem: (id, back) => runSystemItem(id, back),

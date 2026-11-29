@@ -102,14 +102,6 @@ export const messages: Record<string, string> = {
   'Note ton code de récupération, 24 mots ou leur QR à photographier, pour retrouver ton compte sur n’importe quel PC. Un mot de passe est possible aussi : ton pseudo devient ton identifiant, et le serveur ne garde qu’une copie chiffrée qu’il ne peut pas ouvrir.':
     'Write down your recovery code, 24 words or their QR code to photograph, to get your account back on any PC. A password works too: your nickname becomes your ID, and the server only keeps an encrypted copy it cannot open.',
   'Menu système › Communauté › Mon profil › Mon compte': 'System menu › Community › My profile › My account',
-  'Ta configuration DOF reprise': 'Your DOF setup carried over',
-  'Une borne venue d’un autre front-end retrouve ses LED et ses toys, sans rien refaire dans le configtool.':
-    'A cabinet coming from another front-end gets its LEDs and toys back, without redoing anything in the configtool.',
-  'Cyber Pinball cherche l’ancien DOF sur les disques et montre ce qu’il a trouvé. « Reprendre la configuration de l’ancien DOF » copie ses fichiers du configtool et, s’il est cohérent, son Cabinet.xml, en sauvegardant ce qui était en place.':
-    'Cyber Pinball looks for the old DOF on the drives and shows what it found. “Reuse the old DOF configuration” copies its configtool files and, if it is consistent, its Cabinet.xml, backing up whatever was in place.',
-  'Des LED adressables sans Cabinet.xml sont signalées avec le port probable de leur contrôleur, et des bandes pilotées par une Wemos D1 reçoivent d’office les réglages qu’attend son micrologiciel.':
-    'Addressable LEDs without a Cabinet.xml are flagged with the likely port of their controller, and strips driven by a Wemos D1 automatically get the settings its firmware expects.',
-  'Menu système › Ma borne › DMD et LED › LED et retours (DOF)': 'System menu › My cabinet › DMD and LEDs › LED and feedback (DOF)',
 
 
   'Communauté › Groupes': 'Community › Groups',
@@ -193,4 +185,12 @@ export const messages: Record<string, string> = {
   "Joueurs, profils, groupes, parties en direct, salons, classements et niveau, comme à la borne.": "Players, profiles, groups, live games, rooms, rankings and level, as on the cabinet.",
   "L’onglet Communauté du téléphone reprend celle de la borne : ouvre le profil d’un joueur, réponds à une demande d’ami, rejoins un groupe public, ouvre une partie en direct, choisis ton salon.": "The phone’s Community tab mirrors the cabinet’s: open a player’s profile, answer a friend request, join a public group, open an live game, pick your room.",
   "Dans Scores : ton niveau et tes badges, les classements de toutes tes tables, et la cloche de l’Activité récente en haut.": "In Scores: your level and badges, the rankings of all your tables, and the recent activity bell at the top.",
+  'Ce qui fait ramer ta borne': 'What slows your cabinet down',
+  'Les tables qui ont ramé, la cause mesurée pendant la partie et la solution, réunies dans un onglet.':
+    'The tables that lagged, the cause measured during the game and the fix, gathered in one tab.',
+  'Après chaque partie, Cyber Pinball note si la table a ramé et ce qui tenait l’image : un antivirus, le script de la table, le décodage d’une vidéo, le pilote de la carte graphique ou un écran plus lent.':
+    'After each game, Cyber Pinball notes whether the table lagged and what was holding the picture: an antivirus, the table script, decoding a video, the graphics driver or a slower display.',
+  'Chaque ligne mène à sa solution : exclure VPX de l’analyse de Defender, la marche à suivre d’un autre antivirus avec le chemin de VPX à copier, le diagnostic de la table, ou la bonne page de Windows pour le mode d’alimentation et la fréquence des écrans.':
+    'Each line leads to its fix: excluding VPX from Defender scanning, the steps for another antivirus with the VPX path to copy, the table diagnosis, or the right Windows page for the power mode and display refresh rate.',
+  'Menu système › Ma borne › Santé et sauvegardes › Santé de la borne › Performances': 'System menu › My cabinet › Health and backups › Cabinet health › Performance',
 };

@@ -3,7 +3,7 @@
 // qu'une table rame sur cette borne. Le plugin « CyberPinballDmd » écrit le bilan (cadence.h), dans toutes les parties.
 
 import * as fs from 'node:fs';
-import { cadenceJournal, compatFixesApplied, compileSitesJournal, flexAssetsJournal, noteDefenderGame, readScreenCap, readVpxCadence, readVpxScript, readVpxTargetFps, recordGameCadence, scriptErrorsJournal, stallAntivirusOf, stallIsScan, stallPlaceJournal, tableCadence, vpxAudioJournal } from '@cyberpinball/core';
+import { cadenceJournal, compatFixesApplied, compileSitesJournal, flexAssetsJournal, noteDefenderGame, readScreenCap, readVpxCadence, readVpxScript, readVpxTargetFps, recordGameCadence, scriptErrorsJournal, stallAntivirusOf, stallCauseOf, stallIsScan, stallPlaceJournal, tableCadence, vpxAudioJournal } from '@cyberpinball/core';
 
 /** Taille du journal de VPX avant la partie : ce qu'il écrira de cette partie commence là. */
 export function vpxLogSize(file: string): number {
@@ -67,7 +67,7 @@ export function noteGameCadence(opts: { logsDir: string; tableFile: string; tabl
     }
   }
   try {
-    recordGameCadence(opts.logsDir, opts.tableFile, cadence, target, new Date(), opts.vr, opts.others, cap, stallAntivirusOf(lines));
+    recordGameCadence(opts.logsDir, opts.tableFile, cadence, target, new Date(), opts.vr, opts.others, cap, stallAntivirusOf(lines), stallCauseOf(lines));
     // Defender en cause : prépare la proposition d'exclusion pour le retour sur la roue (jamais d'écran ici, la partie vient de finir).
     const last = tableCadence(opts.logsDir, opts.tableFile)[0];
     if (last && opts.defender) noteDefenderGame(opts.logsDir, last, opts.defender.title, opts.defender.programs());
