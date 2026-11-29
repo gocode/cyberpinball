@@ -3,6 +3,7 @@
 // sont proposés d'un Start ; un autre se choisit par son exécutable. Tant que la liste est vide, ni la fiche ni
 // l'installation d'une table ne proposent de choix.
 
+import * as fs from 'node:fs';
 import {
   OTHER_VPX_LIMITS,
   addOtherVpx,
@@ -29,6 +30,7 @@ import {
   type OtherVpx,
 } from '@cyberpinball/core';
 import type { Action, Built, ProvidedSystemItem } from './library';
+import type { ManagedVpxPort } from './vpx-gere';
 
 export interface OtherVpxMenuHost {
   library: {
@@ -116,7 +118,7 @@ export function vpxChoiceCursor(others: OtherVpx[], current: string | undefined)
  * sinon celui de la table déjà installée ; undefined : le VPX de Cyber Pinball. Une table enregistrée par un VPX
  * plus récent que celui-là (vpx-format.ts) prend, faute de choix fait dans le plan, le premier qui sait l'ouvrir.
  */
-export function createPlanVpx() {
+export function createPlanVpx(managed?: Pick<ManagedVpxPort, 'entryFor' | 'prepare'>) {
   /** Version de l'exécutable d'une autre installation, lue une fois par fichier. */
   const versions = new Map<string, string | undefined>();
   const versionOf = (exe: string) => {
@@ -145,11 +147,38 @@ export function createPlanVpx() {
     const from = table.steps.find((st) => st.kind === 'table')?.from;
     const exe = from && plan.vpxHints?.get(from.toLowerCase());
     // Un VPX de la même série que celui de Cyber Pinball (10.8.0 pour notre 10.8.1) : jamais, le nôtre la joue.
-    if (exe) return matchOtherVpx(others, exe, versionOf(exe), ownVersion)?.id;
+    // Une série que Cyber Pinball gère (10.7, 10.6) : sa copie, installée avec la table (vpx-gere.ts).
+    if (exe) return managed?.entryFor(exe, versionOf(exe))?.id ?? matchOtherVpx(others, exe, versionOf(exe), ownVersion)?.id;
     const chosen = otherVpxFor(table.info, others);
     return chosen && !ownVpxReplaces(chosen.version, ownVersion) ? chosen.id : undefined;
   }
   return {
+    /**
+     * La liste des autres VPX, avec les copies gérées que les tables du plan demandent et qui ne sont pas encore
+     * installées : le plan dit « Jouée avec VPX 10.7.4 » et l'installation les installe.
+     */
+    othersFor(plan: { vpxHints?: Map<string, string>; plan?: { tables: { steps: { kind: string; from: string }[] }[] } }, others: OtherVpx[]): OtherVpx[] {
+      if (!managed || !plan.vpxHints?.size) return others;
+      const next = [...others];
+      for (const t of plan.plan?.tables ?? []) {
+        const from = t.steps.find((st) => st.kind === 'table')?.from;
+        const exe = from && plan.vpxHints.get(from.toLowerCase());
+        const entry = exe ? managed.entryFor(exe, versionOf(exe)) : undefined;
+        if (entry && !next.some((v) => v.id === entry.id)) next.push(entry);
+      }
+      return next;
+    },
+    /** Installe la copie gérée choisie si elle manque (l'exécutable absent du disque). Rend true si la liste a changé. */
+    async ensure(choice: string | undefined, others: OtherVpx[], originExe: string | undefined): Promise<boolean> {
+      const chosen = choice ? others.find((v) => v.id === choice) : undefined;
+      if (!managed || !chosen?.managed || fs.existsSync(chosen.exe)) return false;
+      try {
+        await managed.prepare(chosen.id, originExe);
+      } catch (error) {
+        throw new Error(t('{vpx} n’a pas pu être installé : {reason}', { vpx: otherVpxLabel(chosen), reason: (error as Error).message }));
+      }
+      return true;
+    },
     choiceFor(
       plan: { vpxChoices?: Map<string, string | null>; vpxHints?: Map<string, string> },
       table: { folder: string; steps: { kind: string; from: string }[]; info: { [key: string]: unknown } },
@@ -169,7 +198,7 @@ export function createPlanVpx() {
   };
 }
 
-export function createOtherVpxMenu(host: OtherVpxMenuHost): { item: ProvidedSystemItem; list(): OtherVpx[] } {
+export function createOtherVpxMenu(host: OtherVpxMenuHost): { item: ProvidedSystemItem; list(): OtherVpx[]; refresh(): void } {
   /** Exécutables trouvés dans les autres installations et leur version, relus à chaque ouverture. */
   let candidates: { exe: string; version: string }[] = [];
 
@@ -306,5 +335,9 @@ export function createOtherVpxMenu(host: OtherVpxMenuHost): { item: ProvidedSyst
     },
     /** La liste des autres VPX, sans lire le disque à chaque fois (fiche, plan d'installation). */
     list,
+    /** La liste a été écrite ailleurs (installation d'une copie gérée) : relue au prochain appel. */
+    refresh: () => {
+      cached = undefined;
+    },
   };
 }

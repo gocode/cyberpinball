@@ -55,6 +55,7 @@ const CALLERS: Record<string, { count: number; how: string }> = {
   'app/src/media-download.ts': { count: 3, how: 'plans de VPinMediaDB (une table, toutes les tables, après l’ajout) : trackInstall' },
   'app/src/media-search.ts': { count: 2, how: 'stage : un média demandé, suivi (track) ; stagePreviews : aperçus du plan, pas un téléchargement demandé' },
   'app/src/vision3d.ts': { count: 1, how: 'pilote de la Kinect, chez Microsoft : manager.track' },
+  'app/src/vpx-gere.ts': { count: 1, how: 'copie gérée d’un VPX classique (10.7, 10.6) : manager.track' },
   'app/src/vpx-essai-menu.ts': { count: 1, how: 'VPX d’essai : installComponent avec l’archive déjà sur le disque (findLocalArchive), aucun téléchargement' },
   'app/src/vc-runtime.ts': { count: 1, how: 'runtime Visual C++ de VPX, chez Microsoft : manager.track' },
   'app/src/pinballfx3-backglass.ts': { count: 1, how: 'frontons de Pinball FX3, chez archive.org : manager.track' },

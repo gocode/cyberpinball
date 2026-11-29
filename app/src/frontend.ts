@@ -5,6 +5,7 @@ import { createParentalMenu } from './parental-menu';
 import { ParentalControl, b2sCacheDir, romAudioDir } from '@cyberpinball/core';
 import * as path from 'node:path';
 import { app, BrowserWindow, globalShortcut, ipcMain, net,powerMonitor, screen as electronScreen, session, shell, webContents, type Input, type Rectangle, type WebContents } from 'electron';
+import { createManagedPort, migrateToManagedVpx, type ManagedHost } from './vpx-gere';
 import {
   otherVpxEndLine,
   otherVpxFor,
@@ -486,6 +487,7 @@ import { friendTransport } from './download-sources';
 import { createGameNotices } from './game-notice';
 import { createEndCard } from './carte-fin-partie';
 import { createInGameMenu, prepareDmdPlace, prepareSpaDmdPlace } from './in-game-menu';
+import { logGameComSurrogates } from './com-surrogates';
 import { startCabinetVolume, type CabinetVolume } from './cabinet-volume';
 import { createNightMode, type NightMode } from './modenuit';
 import { startNightButton, type NightButton } from './modenuit-bouton';
@@ -1694,6 +1696,25 @@ const ledAnimations = createLedAnimations({
   log: (line) => console.warn(line),
 });
 
+// VPX classique géré par Cyber Pinball (vpx-gere.ts) : la copie 10.7 ou 10.6 d'une table jouée chez une autre installation.
+function managedVpxHost(): ManagedHost | undefined {
+  if (!loc.root) return undefined;
+  return {
+    root: loc.root,
+    dataDir: loc.dataDir,
+    ownVersion: vpxInstall(loc)?.version,
+    log: (line) => console.log(line),
+    displayCount: () => observedDisplays().length,
+    downloads: () => library.downloads.manager,
+    playfield: () => {
+      const display = menuAssignments.playfield;
+      const index = display ? observedDisplays().findIndex((d) => d.gdiName === display.gdiName) : -1;
+      return display && index >= 0 ? { index, width: display.bounds.width, height: display.bounds.height } : undefined;
+    },
+  };
+}
+const managedVpxPort = createManagedPort(managedVpxHost);
+
 const library = createLibrary({
   leds: ledService,
   ledAnimations,
@@ -1830,6 +1851,7 @@ const library = createLibrary({
   listDrives: () => listDrives(),
   ejectDrive: (drive) => ejectDrive(drive, OFFSCREEN),
   vpxVersion: () => vpxInstall(loc)?.version,
+  managedVpx: managedVpxPort,
   // Un téléchargement fini : au menu des tables, la notification du menu (selon son réglage) ; sur
   // un écran plein, le bandeau, et la notification ne le redira pas au retour (un seul mécanisme).
   notify: (text, job) => {
@@ -5116,6 +5138,9 @@ export function startFrontend(): void {
   tables = scanOrdered();
   // Tables qui avaient choisi un autre VPX de la même série que celui de Cyber Pinball (10.8.0) : repassées sur le nôtre (autres-vpx.ts).
   if (loc.dataDir && repairReplacedOtherVpx(loc.dataDir, install?.version, tables, (line) => console.log(line))) tables = scanOrdered();
+  // Entrées 10.7 et 10.6 d'autres installations : passées une fois sur la copie gérée, avec leurs tables (vpx-gere.ts).
+  const managedHost = managedVpxHost();
+  if (managedHost) void migrateToManagedVpx(managedHost, tables).then((n) => { if (n) tables = scanOrdered(); }, (error) => console.log(`VPX géré : migration en échec (${(error as Error).message}).`)); // i18n-ignore : journal
   // Table au démarrage : la première de l'ordre choisi, une au hasard, ou la dernière jouée.
   state = { ...state, index: startIndex(tables, mediaSettings.startTable) }; // garde le médaillon : celui du démarrage (Juke-box) se pose ensuite
   // Collection gardée du dernier démarrage (ou imposée par le mode invité) : la table de départ y est prise.
@@ -6707,6 +6732,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // Table de Future Pinball : la même partie, sa commande à lui (futurepinball-play.ts).
   if (isZenEmulator(table.emulator) || table.emulator === 'futurepinball') return await playPinballFx(table, autoStopAfterMs, mode, simulated, firstRunSeen, hooks.fxGameMode);
   if (!install) return undefined;
+  // Une copie gérée disparue (dossier effacé) se réinstalle avant la partie.
+  if (otherVpx?.managed && simulated === undefined && !fs.existsSync(otherVpx.exe)) await managedVpxPort.prepare(otherVpx.id).catch((error: Error) => console.log(`VPX géré : réinstallation de ${otherVpx.id} impossible (${error.message}).`)); // i18n-ignore : journal
   const otherRefused = otherVpx && otherVpxRefusal(otherVpx, { exists: simulated !== undefined || fs.existsSync(otherVpx.exe), display: mode === 'display', friends: Boolean(hooks.double) });
   if (otherRefused) {
     console.log(`Partie (${table.id}) avec ${otherVpxLabel(otherVpx)} : ${otherRefused.title}.`); // i18n-ignore : journal
@@ -6833,6 +6860,9 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
       console.log(`Position du DMD (${table.id}) : préparation impossible (${(error as Error).message}).`); // i18n-ignore : journal
     }
   }
+  // Contrôleur 32 bits (VPinSPA…) resté d'une partie d'avant (Cyber Pinball fermé entre-temps) : la
+  // nouvelle partie s'y raccrocherait et resterait figée au chargement (com-surrogates.ts).
+  if (simulated === undefined) logGameComSurrogates('before');
 
   // Arrêté pendant la préparation (Exit, Ctrl+Maj+K) : VPX n'est pas lancé, rien n'a changé.
   if (launch?.stopped) {
@@ -7210,6 +7240,9 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   if (load) console.log(load);
   stopWaitExit?.();
   endCard.close();
+  // VPX parti : un contrôleur 32 bits (VPinSPA des tables Stern Spike) vit encore dans son DllHost, qui
+  // continuerait l'émulation et le son, et figerait la partie suivante (com-surrogates.ts).
+  if (simulated === undefined) logGameComSurrogates('after');
   // Partie avec un autre VPX : ce qui l'a finie (Exit, arrêt, échec, code de sortie), au journal (autres-vpx.ts).
   if (otherVpx) console.log(otherVpxEndLine(otherVpx, { ...result, stopAsked: gameStopAsked, exitButton: otherExitPressed }));
   // VPX parti : le dernier score connu est gardé ; le VPinballX.ini et memmaps reviennent comme avant.

@@ -149,8 +149,8 @@ test('branchements : partie refusée avant VPX, plan d’installation, script lu
   assert.match(frontend, /tooNewRefusal\(tooNew\)/);
   const app = path.join(REPO_ROOT, 'app', 'src');
   const library = fs.readFileSync(path.join(app, 'library.ts'), 'utf8');
-  assert.match(library, /vpx: \{ own: host\.vpxVersion\?\.\(\), others: otherVpxMenu\.list\(\) \}/, 'diagnostic de la fiche');
-  assert.match(library, /const vpx = \{ own: host\.vpxVersion\?\.\(\), others: otherVpxMenu\.list\(\) \}/, 'Santé de la borne (quickDoctor)');
+  assert.match(library, /vpx: \{ own: host\.vpxVersion\?\.\(\), others: otherVpxMenu\.list\(\)(, comMissing: host\.managedVpx\?\.missingCom)? \}/, 'diagnostic de la fiche');
+  assert.match(library, /const vpx = \{ own: host\.vpxVersion\?\.\(\), others: otherVpxMenu\.list\(\)(, comMissing: host\.managedVpx\?\.missingCom)? \}/, 'Santé de la borne (quickDoctor)');
   assert.match(library, /planVpx\.tooNew\(/, 'plan d’installation');
   const vbs = fs.readFileSync(path.join(app, 'vbs.ts'), 'utf8');
   assert.match(vbs, /!vpxReadsFormat\(exeVersion\(exe\), format\)/, '-ExtractVBS évité pour une table trop récente');

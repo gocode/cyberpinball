@@ -34,6 +34,8 @@ export interface OtherVpx {
   exe: string;
   /** Version du fichier, « 10.8.0.2051 ». */
   version: string;
+  /** Copie installée et gérée par Cyber Pinball (vpx-gere.ts), pas le VPX d'une autre installation. */
+  managed?: boolean;
 }
 
 /** Fichier de la liste, dans le dossier des données. */

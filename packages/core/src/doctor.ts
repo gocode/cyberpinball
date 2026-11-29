@@ -103,7 +103,7 @@ import { vpxPlayedFlipperEdge } from './vpx';
 import { scriptCode } from './vbscript';
 import { cabinetDmdIni, cabinetDmdOptions, type CabinetDmdOption } from './tableoptions';
 import { readVpxFileVersion, readVpxImageNames, readVpxScript, readVpxTableName } from './vpxinfo';
-import { tableTooNew, tooNewAdvice, tooNewReason, withVpxChoice, type OtherVpx } from './autres-vpx';
+import { otherVpxFor, otherVpxLabel, tableTooNew, tooNewAdvice, tooNewReason, withVpxChoice, type OtherVpx } from './autres-vpx';
 import { describeRenames, describeTrims, emptyPlayedPlaylists, missingPackFiles, packCoverage, packFileFixes, packMostlyMissing, type PackFileFixes } from './pupfiles';
 import { activePacks, disabledPacks, isPupFolderName, packsOfTable, PUP_DISABLED_FOLDER, PUP_FOLDER, pupVideosDir } from './pupdisabled';
 import { ratioLabel } from './zones';
@@ -120,6 +120,7 @@ export interface Fix {
 
 /** All the rules of the table diagnosis; each has its trap table (doctor-traps.test.ts). */
 export const FINDING_CODES = [
+  'managedVpxCom',
   'outsideFolder',
   'folderMangled',
   'scriptOverride',
@@ -345,7 +346,7 @@ export interface DoctorContext {
    * Version of Cyber Pinball's VPX ("10.8.1-5436") and other VPX installs on the PC (autres-vpx.json): a table saved
    * by a more recent VPX than the one that plays it is reported (tableTooNew, vpx-format.ts). Absent, the rule stays silent.
    */
-  vpx?: { own?: string; others: OtherVpx[] };
+  vpx?: { own?: string; others: OtherVpx[]; /** VPinMAME et B2S Server non inscrits pour la copie gérée de ce VPX (vpx-gere.ts). */ comMissing?(id: string): { missing: string[]; bits: 32 | 64 } | undefined };
 }
 
 /** Cyber Pinball's memory in the .info: option and original name of each installed pack. */
@@ -741,6 +742,8 @@ export function diagnose(entry: TableEntry, ctx: DoctorContext): Finding[] {
   // 1 bis. Table saved by a more recent VPX than the one that plays it (vpx-format.ts): the game would fail.
   const tooNew = tooNewFinding(entry, ctx);
   if (tooNew) findings.push(tooNew);
+  const managedCom = managedVpxComFinding(entry, ctx);
+  if (managedCom) findings.push(managedCom);
 
   // 2. A .vbs named like the table replaces its script; Cyber Pinball's own (PuP-Pack
   // switched on, script fixed for the core.vbs, scriptpatch.ts) is welcome as long as it is
@@ -3973,6 +3976,23 @@ export function tooNewFinding(entry: TableEntry, ctx: DoctorContext): Finding | 
       first && fs.existsSync(entry.infoFile)
         ? { label: t('La jouer avec {vpx}', { vpx: first.label }), ops: [{ op: 'write', path: entry.infoFile, content: JSON.stringify(withVpxChoice(entry.info, first.id), null, 2) + '\n' }] }
         : undefined,
+  };
+}
+
+/**
+ * Table played with the VPX copy that Cyber Pinball manages (10.7, 10.6): VPinMAME and B2S Server are registered in
+ * Windows per architecture, and the copy needs them in its own (64 or 32 bits). Without them it starts with no ROM or backglass.
+ */
+export function managedVpxComFinding(entry: TableEntry, ctx: DoctorContext): Finding | undefined {
+  if (!ctx.vpx?.comMissing || entry.emulator !== 'vpx') return undefined;
+  const chosen = otherVpxFor(entry.info, ctx.vpx.others);
+  const state = chosen?.managed ? ctx.vpx.comMissing(chosen.id) : undefined;
+  if (!chosen || !state?.missing.length) return undefined;
+  return {
+    code: 'managedVpxCom',
+    severity: 'warning',
+    title: t('{vpx} ne trouve pas {list}', { vpx: otherVpxLabel(chosen), list: state.missing.join(', ') }),
+    detail: t('Ces composants s’inscrivent dans Windows pour chaque architecture, et cette version de VPX est en {bits} bits. Installe-les en {bits} bits (VPinMAME, B2S Server) : sans eux, la table se lance sans ROM ni fond.', { bits: String(state.bits) }),
   };
 }
 

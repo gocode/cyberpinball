@@ -9,6 +9,11 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- A table played with a VPX 10.7 or 10.6 from another installation is now played with a copy of that series, installed and managed by Cyber Pinball (in the emulators folder), with the same architecture (32 or 64-bit) as the old VPX. Never the VPX of another installation again.
+- The copy is installed along with the table ("Played with VPX 10.7.4" in the install plan). Its scripts are completed with those of the old installation, and its VPX registry is only completed where a value is missing: your settings are never overwritten.
+- The 10.7 and 10.6 entries you had already added, and the tables that had chosen them, move once to the managed copy, with the records and options from their VPReg.stg.
+- The table diagnosis tells you when VPinMAME or B2S Server is not registered in Windows for the copy's architecture.
+- **Stern Spike tables: no more game stuck on loading or sound left playing.** After a game of Ghostbusters (and the other Stern Spike tables), the VPinSPA controller could stay active in the background: it kept playing the table, sound included, once you were back in the menu, and the next game stayed stuck on the loading screen until the message "The game window did not appear after 90 s". Cyber Pinball now stops this controller at the end of every game, and before every launch if one is left. Nothing for you to set.
 - Nudge: the "Tilt" step of the wizard is now called "Nudge and tilt", and the word "nudge" replaces "tremblement" and "secousse" everywhere in French (buttons, accelerometer, test). The system menu search finds it too.
 - Nudge and tilt: an instruction says what to do ("Tap the cabinet: the dot should move") and what to adjust when it is not right ("Increase the nudge strength"). The nudge strength is now the first line, the tilt comes after.
 - After VPX is force-closed (stuck stopping the PuP-Pack, frozen in the headset, or unresponsive on exit), Cyber Pinball now checks in Windows whether a sound has been left stuck (an active audio stream whose program is gone, or an audible output with no program playing on it) and writes it to the journal, with how to stop it: restart the "Windows Audio" service. Returning to the front-end waits a few seconds longer, only in that case.

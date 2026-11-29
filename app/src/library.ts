@@ -1840,6 +1840,7 @@ export function createLibrary(host: LibraryHost) {
     changed: () => host.broadcast(),
   });
   provideSystemItem('other-vpx', otherVpxMenu.item);
+  host.managedVpx?.onListChanged(() => otherVpxMenu.refresh());
 
   // DMD réel (bêta) : ZeDMD, PIN2DMD, Pixelcade reconnus, leurs pilotes, un choix par modèle, le ZeDMD en wifi.
   const hardwareDmdMenu = createHardwareDmdMenu({
@@ -2283,7 +2284,7 @@ export function createLibrary(host: LibraryHost) {
       dmdPlaced: Boolean(cabinet && dmdPlaceOf(readDmdPlaces(host.dataDir), cabinet.id, table.id)),
       dof: readDofQuiet(),
       romVolume: host.romVolume?.(table),
-      vpx: { own: host.vpxVersion?.(), others: otherVpxMenu.list() },
+      vpx: { own: host.vpxVersion?.(), others: otherVpxMenu.list(), comMissing: host.managedVpx?.missingCom },
     });
     // Constats ignorés par le joueur pour cette table : hors du compte, gardés pour le Diagnostic.
     const { shown, ignored } = splitIgnoredFindings(findings, table.info);
@@ -2314,7 +2315,7 @@ export function createLibrary(host: LibraryHost) {
     const vpxLog = readLog(host.vpxLogFile?.());
     const orientation = host.playfieldOrientation?.();
     const dof = readDofQuiet();
-    const vpx = { own: host.vpxVersion?.(), others: otherVpxMenu.list() };
+    const vpx = { own: host.vpxVersion?.(), others: otherVpxMenu.list(), comMissing: host.managedVpx?.missingCom };
     return (table) => {
       const script = cachedScript(table.file, host.dataDir);
       if (!script) return undefined;
@@ -5400,10 +5401,10 @@ export function createLibrary(host: LibraryHost) {
   }
 
   // Le VPX des tables du plan d'installation (autres-vpx-menu.ts).
-  const planVpx = createPlanVpx();
+  const planVpx = createPlanVpx(host.managedVpx);
 
   function openPlanVpx(s: AddPlan, tp: TablePlan): void {
-    const others = otherVpxMenu.list();
+    const others = planVpx.othersFor(s, otherVpxMenu.list());
     const current = planVpx.choiceFor(s, tp, others, host.vpxVersion?.());
     const back = () => go(s);
     const choose = (id: string | undefined) => {
@@ -5423,7 +5424,7 @@ export function createLibrary(host: LibraryHost) {
     };
     const sections: Section[] = [];
     const plan = s.plan;
-    const others = otherVpxMenu.list();
+    const others = planVpx.othersFor(s, otherVpxMenu.list());
     // Après « Installer » et « Annuler » : changer le jeu VPS d'une table.
     const choiceActions: Action[] = [];
     for (const error of s.prepared?.errors ?? []) sections.push({ rows: [{ text: error, tone: 'error' }] });
@@ -5635,7 +5636,7 @@ export function createLibrary(host: LibraryHost) {
       const trashDir = trashDirFor(layout()!.trash, 'Remplacé à l’import'); // i18n-ignore : nom de dossier
       const cleanupRoots = [layout()!.import, prepared.staging];
       const checked: string[] = [];
-      const others = otherVpxMenu.list();
+      const others = planVpx.othersFor(s, otherVpxMenu.list());
       // Tables reprises d'une autre installation : le .vpx d'origine et le VPX qui l'y jouait, pour figer son cadrage.
       const origins = new Map<string, { vpx: string; exe: string }>();
       // Les tables copiées par cet ajout (pas celles qu'une ROM relie seulement).
@@ -5649,7 +5650,12 @@ export function createLibrary(host: LibraryHost) {
       }
       for (const t of plan.tables) {
         // Le VPX de la table (autres-vpx.ts), écrit dans son .info avec le reste.
-        if (others.length && t.steps.some((st) => st.kind === 'table')) t.info = withVpxChoice(t.info, planVpx.choiceFor(s, t, others, host.vpxVersion?.()));
+        if (others.length && t.steps.some((st) => st.kind === 'table')) {
+          const choice = planVpx.choiceFor(s, t, others, host.vpxVersion?.());
+          // Copie gérée de la série de l'autre installation (10.7, 10.6) : installée avant d'être choisie (vpx-gere.ts).
+          if (await planVpx.ensure(choice, others, s.vpxHints?.get(t.steps.find((st) => st.kind === 'table')!.from.toLowerCase()))) otherVpxMenu.refresh();
+          t.info = withVpxChoice(t.info, choice);
+        }
         applyImport(t, { trashDir, cleanupRoots });
         for (const step of t.steps.filter((st) => st.kind === 'table')) {
           const facts = s.scripts.get(step.from.toLowerCase());
