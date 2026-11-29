@@ -600,6 +600,8 @@ function render(state) {
   }
   placeZoneLabels();
   document.fonts.ready.then(placeZoneLabels);
+  // Validation qui n'a pas fini (pending-action.js) : la pastille « en cours », sur chaque écran.
+  CyberPending.mark(root, state.pending);
 }
 
 window.cyber.onState(render);

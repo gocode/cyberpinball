@@ -6024,7 +6024,7 @@ function handleKey(input: Input, fromPhone = false): boolean {
         state = { ...state, phase: 'menu', message: undefined };
         if (is(KEYS.confirm) && run) {
           acceptFrontends(run.frontends);
-          void run.play();
+          void run.play(); // action-ok : play passe à l’écran de chargement et refuse une deuxième partie (launchReservation)
           return true;
         }
         break;
@@ -6051,7 +6051,7 @@ function handleKey(input: Input, fromPhone = false): boolean {
         const again = tables.find((x) => x.file === state.message?.table);
         state = { ...state, phase: 'menu', message: undefined };
         if (again) {
-          void play(again);
+          void play(again); // action-ok : play passe à l’écran de chargement et refuse une deuxième partie (launchReservation)
           return true;
         }
         break;
@@ -6067,7 +6067,7 @@ function handleKey(input: Input, fromPhone = false): boolean {
           state = { ...state, phase: 'message', message: { title: t('Le PuP-Pack n’a pas pu être rangé à part'), lines: [done.text] } };
           return true;
         }
-        void play(again);
+        void play(again); // action-ok : play passe à l’écran de chargement et refuse une deuxième partie (launchReservation)
         return true;
       }
       // VPX arrêté pendant une partie entre amis : Start ouvre la partie (les autres continuent, les résultats y arrivent).

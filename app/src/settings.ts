@@ -82,6 +82,7 @@ import { menuBadgeLabel } from './library-types';
 import { relaunchCovered } from './screen-guard';
 import { createRomVolumes, type RomVolumeView } from './rom-volume';
 import { cachedScript } from './vbs';
+import { createPending } from './pending-action';
 
 export type SettingsTarget = { scope: 'global' } | { scope: 'table'; table: TableEntry };
 
@@ -168,7 +169,14 @@ interface Choice {
 type Panel =
   | { kind: 'choices'; id: string; choices: Choice[]; index: number }
   | { kind: 'text'; id: string; text: string }
-  | { kind: 'info'; id?: string; title: string; lines: string[]; actions: { label: string; run: () => void }[]; index: number };
+  | { kind: 'info'; id?: string; title: string; lines: string[]; actions: PanelAction[]; index: number };
+
+/** `slow` : l'action relance l'application (pending-action.ts) ; `run` rend vrai quand la relance est partie. */
+interface PanelAction {
+  label: string;
+  run: () => void | boolean;
+  slow?: true;
+}
 
 type Row =
   | { kind: 'group'; title: string; icon: IconName }
@@ -451,7 +459,7 @@ function openRow(row: Row): void {
           t('{name} : {value}', { name: mapping.label, value: mapping.keys }),
           [`[${row.section}] ${row.key} = ${row.value === '' ? t('(vide : touche par défaut de VPX)') : row.value}`, mapping.why],
           [
-            { label: t('Affecter les boutons de la borne'), run: () => relaunchWizard(true) },
+            { label: t('Affecter les boutons de la borne'), run: () => relaunchWizard(true), slow: true },
             { label: t('Remettre les touches par défaut des encodeurs'), run: () => askResetButtons() },
           ],
         )
@@ -468,7 +476,7 @@ function openRow(row: Row): void {
   const lock = lockOf(def);
   if (lock === 'owned') {
     const origin = ownedOrigin(def);
-    const actions = origin.wizard ? [{ label: wizardLabel(origin.wizard), run: relaunchWizard }] : [];
+    const actions: PanelAction[] = origin.wizard ? [{ label: wizardLabel(origin.wizard), run: () => relaunchWizard(), slow: true }] : [];
     if (state.table !== undefined) actions.unshift({ label: t('Retirer la surcharge de cette table'), run: () => save(def, undefined) });
     const overridden =
       origin.wizard === 'screens'
@@ -544,7 +552,7 @@ function choicesFor(def: VpxSettingDef, state: SettingState, essential?: Essenti
   return choices.filter((c) => isVpxAutofit(c.value === undefined ? undefined : String(c.value)));
 }
 
-function info(title: string, lines: string[], actions: { label: string; run: () => void }[] = [], id?: string): Panel {
+function info(title: string, lines: string[], actions: PanelAction[] = [], id?: string): Panel {
   // « Retour » est présélectionné : un Start par mégarde ne déclenche rien.
   return { kind: 'info', id, title, lines, actions: [...actions, { label: t('Retour'), run: () => undefined }], index: actions.length };
 }
@@ -708,7 +716,7 @@ function askResetButtons(): void {
   if (check.state === 'none') return;
   s.panel =
     check.state === 'refused'
-      ? info(t('Touches par défaut des encodeurs'), [check.reason], [{ label: t('Affecter les boutons de la borne'), run: () => relaunchWizard(true) }])
+      ? info(t('Touches par défaut des encodeurs'), [check.reason], [{ label: t('Affecter les boutons de la borne'), run: () => relaunchWizard(true), slow: true }])
       : info(t('Remplacer les boutons par les touches par défaut ?'), [resetConsequences()], [{ label: t('Remplacer'), run: () => resetButtonsHere() }]);
 }
 
@@ -724,10 +732,11 @@ function resetButtonsHere(): void {
 }
 
 /** Assistant complet, ou seulement l'étape « Boutons ». */
-function relaunchWizard(buttonsOnly = false): void {
-  if (process.env.CYBERPINBALL_AUTOPILOT) return;
+function relaunchWizard(buttonsOnly = false): boolean {
+  if (process.env.CYBERPINBALL_AUTOPILOT) return false;
   const args = process.argv.slice(1).filter((a) => a !== '--reglages' && !a.startsWith('--table='));
   relaunchCovered([...args, '--assistant', ...(buttonsOnly === true ? ['--boutons'] : [])]);
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -802,8 +811,13 @@ function switchTab(tab: Tab): void {
 
 function resetSelected(list: Row[]): void {
   const row = list[session!.cursor];
-  if (row?.kind === 'romVolume') return saveRomVolume(undefined);
-  if (row?.kind === 'setting' && !lockOf(row.def)) save(row.def, undefined);
+  if (row?.kind === 'romVolume') return void pending.run(t('Volume de la ROM'), () => saveRomVolume(undefined));
+  if (row?.kind === 'setting' && !lockOf(row.def)) saveNow(row.def, undefined);
+}
+
+/** Un réglage validé : écrit sous le point unique des actions en cours (pending-action.ts), qui consigne ce qui traîne. */
+function saveNow(def: VpxSettingDef, value: SettingValue | undefined): void {
+  pending.run(defLabel(def), () => save(def, value));
 }
 
 function choose(index: number): void {
@@ -812,12 +826,22 @@ function choose(index: number): void {
   if (!panel || panel.kind === 'text') return;
   s.panel = undefined;
   if (panel.kind === 'info') {
-    panel.actions[index]?.run();
+    const action = panel.actions[index];
+    if (!action) return;
+    if (action.slow) {
+      // La relance prend plusieurs secondes sans rien dessiner : l'écran dit tout de suite qu'elle est en cours, et
+      // la garde jusqu'à ce que ce processus soit remplacé (la promesse ne se termine pas).
+      void pending
+        .runDeferred(action.label, () => (action.run() === true ? new Promise<void>(() => undefined) : undefined))
+        .catch((error: unknown) => console.warn('Action des réglages en échec :', error)); // i18n-ignore : journal
+      return;
+    }
+    pending.run(action.label, () => action.run());
     return;
   }
-  if (panel.id === ROM_VOLUME) return saveRomVolume(panel.choices[index]!.value as number | undefined);
+  if (panel.id === ROM_VOLUME) return void pending.run(t('Volume de la ROM'), () => saveRomVolume(panel.choices[index]!.value as number | undefined));
   const def = s.defs.get(panel.id)!;
-  save(def, panel.choices[index]!.value);
+  pending.run(defLabel(def), () => save(def, panel.choices[index]!.value));
 }
 
 function submitText(text: string): void {
@@ -828,7 +852,7 @@ function submitText(text: string): void {
   const trimmed = text.trim();
   if (trimmed === '') {
     s.panel = undefined;
-    save(def, undefined);
+    saveNow(def, undefined);
     return;
   }
   if (def.color) {
@@ -840,11 +864,11 @@ function submitText(text: string): void {
     s.panel = undefined;
     // VPX range ses couleurs en 0xBBGGRR (macro RGB de Windows).
     const rgb = parseInt(m[1]!, 16);
-    save(def, ((rgb & 0xff) << 16) | (rgb & 0xff00) | (rgb >> 16));
+    saveNow(def, ((rgb & 0xff) << 16) | (rgb & 0xff00) | (rgb >> 16));
     return;
   }
   s.panel = undefined;
-  save(def, text);
+  saveNow(def, text);
 }
 
 type Action =
@@ -1224,6 +1248,8 @@ function view() {
     detailMove,
     panel: panelView(s.panel),
     notice: s.notice,
+    // Action validée qui n'a pas fini (pending-action.ts) : la page la montre dans le coin (pending-action.js).
+    pending: pending.view(),
     hints: s.panel
       ? t('Flippers : choisir · Start : valider · Exit : annuler')
       : t('Flippers : se déplacer · Start : {start} · Exit : {exit} · Suppr : valeur par défaut · Tab : onglet · MagnaSave : faire défiler le détail', {
@@ -1232,6 +1258,9 @@ function view() {
         }),
   };
 }
+
+/** Le point unique des actions validées de cet écran : relance, enregistrement (pending-action.ts). */
+const pending = createPending({ onChange: () => broadcast() });
 
 function broadcast(): void {
   const s = session;

@@ -2678,6 +2678,14 @@ export function romLanguage(rom: string): string | undefined {
   }
 }
 
+function isDirectory(dir: string): boolean {
+  try {
+    return fs.statSync(dir).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 /** What vpinball.log says about the pack during the last game of this table. */
 function checkPupLog(entry: TableEntry, log: string, expected: string[], found: Finding[]): Finding[] {
   const lines = log.split(/\r?\n/);
@@ -2693,7 +2701,10 @@ function checkPupLog(entry: TableEntry, log: string, expected: string[], found: 
   const pathIndex = session.findLastIndex((l) => /PUP path: /.test(l));
   const pupPath = pathIndex >= 0 ? /PUP path: (.+)$/.exec(session[pathIndex]!)![1]!.trim() : undefined;
   if (pupPath && session.slice(pathIndex).some((l) => /No screens\.pup file found/.test(l))) {
-    if (!found.some((f) => f.code === 'pupOptionNotApplied' || f.code === 'pupNoScreens')) {
+    // The VPX 10.8.1 plugin always sets pupvideos\<rom> as its path, then says "No screens.pup
+    // file found" even when that folder does not exist: every ROM table without a pack wrote it
+    // (reports of 28/11/2026, Defender dfndr_l4). Only a pack that is really there lacks its screens.
+    if (isDirectory(pupPath) && !found.some((f) => f.code === 'pupOptionNotApplied' || f.code === 'pupNoScreens')) {
       findings.push({
         code: 'pupLog',
         severity: 'warning',

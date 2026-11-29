@@ -1,0 +1,49 @@
+// Faux constat « Journal de VPX : pack sans screens.pup » (rapports du 28/11/2026, Defender et
+// d'autres tables à ROM sans PuP-Pack) : le plugin PUP de VPX 10.8.1 fixe toujours son chemin à
+// pupvideos\<rom>, puis écrit « No screens.pup file found » même quand ce dossier n'existe pas.
+// Invariant : le constat ne vise qu'un pack réellement présent ; une table sans pack n'en reçoit pas.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { diagnose, scriptFacts } from '../doctor';
+import { scanTables } from '../tables';
+import { vpxWithScript } from './fixtures';
+
+const TABLE = 'Defender (Williams 1982)';
+const ROM = 'dfndr_l4';
+const SCRIPT = `Const cGameName="${ROM}"\r\nLoadVPM "01560000", "S7.VBS", 3.26\r\nController.GameName = cGameName\r\n`;
+
+function vpxLog(folder: string): string {
+  return [
+    `2026-11-28 21:00:00.000 INFO  [Main] [PinTable::LoadGameFromFilename@1419] LoadGameFromFilename ${path.join(folder, `${TABLE}.vpx`)}`,
+    '2026-11-28 21:00:02.500 INFO  [Main] [MsgPI::MsgPlugin::Load@520] Plugin PUP loaded (library: plugin-pup64.dll) [id=13]',
+    '2026-11-28 21:00:02.600 INFO  [Main] [Player::Player@727] Starting script',
+    `2026-11-28 21:00:03.000 INFO  [Main] [PUP::PUPManager::SetGameDir@155] PUP path: ${path.join(folder, 'pupvideos', ROM)}`,
+    '2026-11-28 21:00:03.100 INFO  [Main] [PUP::PUPManager::LoadConfig@213] No screens.pup file found',
+  ].join('\r\n');
+}
+
+function screensFinding(withPackFolder: boolean): boolean {
+  const tablesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cyberpinball-puplog-'));
+  try {
+    const folder = path.join(tablesDir, TABLE);
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, `${TABLE}.vpx`), vpxWithScript(SCRIPT));
+    if (withPackFolder) fs.mkdirSync(path.join(folder, 'pupvideos', ROM), { recursive: true });
+    const findings = diagnose(scanTables(tablesDir)[0]!, { tablesDir, script: scriptFacts(SCRIPT), vpxLog: vpxLog(folder) });
+    return findings.some((f) => f.code === 'pupLog' && f.severity === 'warning');
+  } finally {
+    fs.rmSync(tablesDir, { recursive: true, force: true });
+  }
+}
+
+test('table à ROM sans PuP-Pack : le « No screens.pup » du plugin ne donne aucun constat', () => {
+  assert.equal(screensFinding(false), false);
+});
+
+test('dossier du pack présent sans screens.pup : le constat reste', () => {
+  assert.equal(screensFinding(true), true);
+});

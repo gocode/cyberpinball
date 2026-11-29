@@ -103,6 +103,7 @@ export * from './puppack';
 export { emptyPlayedPlaylists, missingPackFiles } from './pupfiles';
 export * from './pupdisabled';
 export * from './pupcapture';
+export * from './pupplaces';
 export * from './romlibrary';
 export * from './romzip';
 export * from './romalias';

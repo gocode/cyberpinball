@@ -186,6 +186,8 @@ function render(s) {
   if (s.notice) frag.append(el('div', `notice ${s.notice.tone}`, s.notice.text));
   if (s.panel) frag.append(panel(s.panel));
   root.replaceChildren(frag);
+  // Action validée qui n'a pas fini (pending-action.js) : la pastille, sans toucher au reste.
+  CyberPending.mark(root, s.pending);
 
   // La ligne choisie est ramenée dans la vue quand le choix change, jamais à une simple mise à jour.
   scroll.settle(root, [s.title, s.breadcrumb ?? '', s.tabs.find((tab) => tab.active)?.id ?? '', s.panel?.title ?? ''].join('|'));

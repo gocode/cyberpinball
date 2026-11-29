@@ -9,6 +9,11 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- When you confirm an action that takes a while (saving the setup, opening the front-end, backing up the cabinet's data…), the screen now shows it: a small ring spins on the confirmed row, or a discreet badge appears at the bottom right. You no longer need to press again thinking the screen is frozen; a second confirmation is ignored until the action is done, and you can keep navigating.
+- The diagnosis no longer reports "VPX log: pack without screens.pup" for a ROM table that has no PuP-Pack: VPX's PUP plugin writes that message even when the pack folder does not exist.
+- The built-in browser no longer makes the app crash when a page fails to load (no network, address not found) or when you close it during a load: the failure is only noted in the log.
+- A table's sheet now says where its PuP-Pack draws ("draws on: the DMD", "nothing on the backglass: it keeps its B2S or its image"), instead of a plain "active".
+- With a real DMD (PIN2DMD, ZeDMD) switched on, the sheet warns that a pack drawing on the DMD screen is not sent to the real DMD: it shows the table's own image.
 - Your buttons now respond right at launch: when Windows refuses the foreground to Cyber Pinball (sign-in, relaunch by the Start button), the cabinet's button presses were dropped for several seconds. If the desktop or the taskbar holds the foreground, the press goes to the front-end, which takes the foreground back; if another application has it (VPX, a browser), nothing is taken from it.
 - At startup, Cyber Pinball insists on taking the foreground (for up to 30 s, only while the desktop holds it), and the log says how long the keyboard, the buttons and the foreground took to arrive, or that they never did.
 - The log records any stall of the main process longer than half a second, with the current phase, to find what freezes the keys.

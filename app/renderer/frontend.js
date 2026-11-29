@@ -1449,6 +1449,8 @@ function drawPlayfield(s) {
   placeChildren(nodes);
   fitNotice();
   fitKeys(root.querySelector('.overlay .keys'));
+  // Action validée qui n'a pas fini (pending-action.js) : l'anneau sur sa ligne, ou la pastille.
+  CyberPending.mark(root, s.phase === 'library' ? s.library?.pending : undefined);
 }
 
 /**
