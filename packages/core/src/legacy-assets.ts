@@ -46,7 +46,7 @@ function dirNames(dir: string): string[] {
 }
 
 /** Le chemin `segments` sous `parent`, en ignorant la casse à chaque niveau ; undefined s'il n'existe pas. */
-function resolveCI(parent: string, segments: readonly string[]): string | undefined {
+export function resolveCI(parent: string, segments: readonly string[]): string | undefined {
   let cur = parent;
   for (const seg of segments) {
     let next: string | undefined;
@@ -180,7 +180,8 @@ export function planLegacyMusic(missing: readonly string[], tableFolder: string,
   for (const raw of missing) {
     const parts = raw.split(/[\\/]+/).filter(Boolean);
     if (!parts.length) continue;
-    const isFolder = parts.length > 1;
+    // « Akira\ » : le script compose le nom de la piste, seul son dossier est connu.
+    const isFolder = parts.length > 1 || /[\\/]$/.test(raw);
     const name = parts[0]!;
     const key = `${isFolder}:${name.toLowerCase()}`;
     if (seen.has(key)) continue;

@@ -7,7 +7,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { gameAudioRoute, type CabinetAudio, type ObservedAudioOutput, type ObservedDisplay } from '@cyberpinball/core';
+import { gameAudioRoute, type AudioRole, type CabinetAudio, type ObservedAudioOutput, type ObservedDisplay } from '@cyberpinball/core';
 import { readEndpointVolumes, setDefaultEndpoint } from '@cyberpinball/win-displays';
 
 export interface GameAudioDeps {
@@ -78,6 +78,8 @@ export interface GameAudioFacts {
   outputs: readonly ObservedAudioOutput[];
   /** Écrans branchés : le haut-parleur d'un écran n'est choisi qu'à défaut d'autre sortie. */
   displays?: readonly ObservedDisplay[];
+  /** Ordre des rôles de l'étape « Son » (VPX_DEFAULT_AUDIO_ORDER pour VPX) ; par défaut le playfield d'abord. */
+  order?: readonly AudioRole[];
   log: (line: string) => void;
   deps?: GameAudioDeps;
   /**
@@ -101,7 +103,7 @@ export async function routeGameAudio(facts: GameAudioFacts): Promise<() => void>
     const left = readWitness(file);
     if (left) giveBack(file, left, facts.log, prefix, deps);
     const before = deps.readDefault();
-    const route = gameAudioRoute({ defaultId: before, outputs: facts.outputs, audio: facts.audio, displays: facts.displays });
+    const route = gameAudioRoute({ defaultId: before, outputs: facts.outputs, audio: facts.audio, displays: facts.displays, order: facts.order });
     facts.log(`${prefix}Son : ${route.line}`); // i18n-ignore : journal
     if (!route.target || !before) {
       if (route.target && !before) facts.log(`${prefix}Son : sortie par défaut de Windows illisible, rien n'est changé.`); // i18n-ignore : journal

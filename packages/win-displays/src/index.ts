@@ -316,6 +316,7 @@ export * from './audio-jacks';
 export * from './openxr';
 export * from './handles';
 export * from './file-holders';
+export * from './directsound';
 export * from './device-guard';
 export { hkcuSetValue, hkcuValue, hklmValue } from './registry';
 export { openSerial, serialDevicePath, SerialOpenError, type SerialLink, type SerialOptions, type SerialOpenFailure } from './serial-port';

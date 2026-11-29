@@ -424,7 +424,10 @@ import { createFramingMenu } from './cadrage-menu';
 import { createFramingPreviews } from './framing-preview';
 import { loadPlugins } from './plugins';
 import { restoreLeftoverGameAudio, routeGameAudio } from './game-audio-route';
-import { menuAudioCheck, menuAudioMustFollowDefault } from '@cyberpinball/core';
+import { musicAfterGame, musicBeforeGame, type MusicGame } from './musique-reprise';
+import { alignVp10Sound } from './vp10-son';
+import { directSoundDevices } from '@cyberpinball/win-displays';
+import { menuAudioCheck, menuAudioMustFollowDefault, VPX_DEFAULT_AUDIO_ORDER } from '@cyberpinball/core';
 import { audioSnapshot } from '@cyberpinball/win-displays';
 import { activeVpxIni, audioOutputs, syncConfiguration, usbDevices } from './vpx-ini';
 import { createConfigurationsMenu } from './configurations-menu';
@@ -6838,6 +6841,9 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   if (otherVpx) console.log(`Partie (${table.id}) avec un autre VPX : ${otherVpxLabel(otherVpx)}, ${otherVpx.exe}, ses propres réglages.`); // i18n-ignore : journal
   // Copie gérée : scripts et musiques de l'installation d'origine complétés (une musique absente = « BASS cannot load »).
   if (otherVpx?.managed && simulated === undefined) completeFromOrigins(otherVpx, (line) => console.log(line));
+  // Copie gérée : ses sorties du son sont des numéros DirectSound, que Windows décale (29/11/2026, Halloween : la
+  // musique sortait de l'écran du DMD). Recalés sur l'étape « Son » avant chaque partie.
+  if (otherVpx?.managed && simulated === undefined && process.platform === 'win32') alignVp10Sound({ label: otherVpxLabel(otherVpx), audio: loadCabinet(loc.dataDir)?.audio, outputs: audioOutputs() ?? [], devices: directSoundDevices(), log: (line) => console.log(line) });
   // Un autre VPX lance PinUP Player (objet COM, processus à part) que la fermeture de VPX laisse ouvert, son PuP-Pack
   // en boucle sur les écrans : ses processus absents au lancement sont fermés à la fin, par leur numéro.
   const otherPupPids = (): number[] => PINUP_PLAYER_PROCESSES.flatMap((exe) => processIdsByName(exe));
@@ -7230,6 +7236,17 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   const soloPort = soloPlan ? inspector?.port : undefined;
   if (soloPlan && !soloPort) console.log(`Relevé en direct (${table.id}) : inspector de VPX absent (plugin manquant ou pare-feu), score lu à la fermeture seulement.`); // i18n-ignore : journal
   if (soloPlan && soloPort) soloSetup = prepareSoloInspector({ dataDir: loc.dataDir, ini: activeVpxIni(loc), tableFolder: table.folder, games: soloPlan.games, states: soloPlan.plan.states, port: soloPort, log: (line) => console.log(line) });
+  // Musique de fond restée dans une ancienne installation de Visual Pinball : reprise dans le dossier de la table (musique-reprise.ts).
+  const musicGame: MusicGame | undefined = simulated === undefined ? { tableFile: played.file, label: table.id, vpxExe: install.exe, tablesDir: loc.root ? layoutOf(loc.root).tables : undefined, log: (line) => console.log(line) } : undefined;
+  if (musicGame) musicBeforeGame(musicGame, cachedScript(table.file, loc.dataDir)?.music);
+  // Son de la ROM (VPinMAME, VPinSPA), du B2S : sans choix de sortie, il joue sur la sortie par défaut de Windows,
+  // qui peut être l'écran du DMD (29/11/2026, Ghostbusters : la musique sortait du DMD). Le fronton de l'étape
+  // « Son » est posé pour la partie, puis l'ancienne sortie rendue ; jamais dans le casque, qui a la sienne.
+  const vpxAudioLabel = `VPX (${table.id})`;
+  const routesVpxAudio = simulated === undefined && !vrGame && !simulatedDisplays() && process.platform === 'win32';
+  const giveBackVpxAudio = routesVpxAudio
+    ? await routeGameAudio({ dataDir: loc.dataDir, label: vpxAudioLabel, audio: loadCabinet(loc.dataDir)?.audio, outputs: audioOutputs() ?? [], displays: observedDisplays(), order: VPX_DEFAULT_AUDIO_ORDER, log: (line) => console.log(line), beforeDefault: (target) => menuAudioLeaves(target, vpxAudioLabel) })
+    : () => undefined;
   const game =
     simulated !== undefined
       ? simulateVpx({ onPlaying, onForeground, onWindows, ...(simulatedLoadMs ? { loadMs: simulatedLoadMs } : {}), ...(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE ? { crashCode: Number(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE) } : {}) })
@@ -7333,6 +7350,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   if (load) console.log(load);
   stopWaitExit?.();
   endCard.close();
+  giveBackVpxAudio();
+  if (routesVpxAudio) menuAudioBack(vpxAudioLabel);
   // VPX parti : un contrôleur 32 bits (VPinSPA des tables Stern Spike) vit encore dans son DllHost, qui
   // continuerait l'émulation et le son, et figerait la partie suivante (com-surrogates.ts).
   if (simulated === undefined) logGameComSurrogates('after');
@@ -7377,6 +7396,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   if (vision3dSource) noteVision3dGame(vision3dLog, vision3dLogFrom);
   if (cadenceLogFrom !== undefined) {
     const gameLines = noteGameCadence({ logsDir: path.join(loc.dataDir, 'logs'), tableFile: played.file, tableId: table.id, vpxLog, from: cadenceLogFrom, vr: playedVr, others: openDuringGame, defender: { title: table.title, programs: () => defenderExclusion.programs() } });
+    if (musicGame) musicAfterGame(musicGame, gameLines);
     // Pré-réglages (mode Auto) : le temps de rendu de la carte graphique, seulement d'une partie sur les écrans sans lunettes 3D.
     if (qualityPrepared && !playedVr && !vrGame && !anaglyphGame) {
       const quality = qualityAfterGame(loc.dataDir, gameLines, activeVpxIni(loc), played.file);
