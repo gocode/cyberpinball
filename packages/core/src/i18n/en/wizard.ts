@@ -124,8 +124,6 @@ export const messages: Record<string, string> = {
   'Electron ne trouve pas cette sortie sous ce nom : aucun son joué. Réponds quand même si tu sais où elle est branchée.':
     'Electron can’t find this output by that name: no sound played. Answer anyway if you know where it’s connected.',
   'Electron ne donne pas le nom des sorties audio : aucun son joué.': 'Electron doesn’t give the audio output names: no sound played.',
-  'Electron n’a ouvert que {n} canaux sur cette sortie : ces haut-parleurs ne peuvent pas être testés. Exit : rien entendu.':
-    'Electron only opened {n} channels on this output: these speakers can’t be tested. Exit: nothing heard.',
   'Le son n’a pas pu être joué ({detail}).': 'The sound couldn’t be played ({detail}).',
   // Configurations du son proposées (audio-setups.ts, sound-setups.ts).
   'Près du fronton': 'Near the backbox',
@@ -142,16 +140,8 @@ export const messages: Record<string, string> = {
   'Un son à gauche, puis à droite : vibrent-ils sous le plateau, près de toi ?': 'A sound on the left, then on the right: do they vibrate under the playfield, near you?',
   'Oui, près de moi': 'Yes, near me',
   'Branchement du son': 'Sound wiring',
-  'Flippers : choisir · Start : essayer cette configuration · Exit : régler pas à pas': 'Flippers: choose · Start: try this setup · Exit: set up step by step',
-  '◀ Précédente': '◀ Previous',
-  'Suivante ▶': 'Next ▶',
-  'Régler pas à pas': 'Step by step',
-  Essayer: 'Try',
-  'Pas à pas': 'Step by step',
   'Dans le panneau Son de Windows : « {name} », Configurer, 5.1 Surround, puis Suivant jusqu’au bout. La vérification démarre dès que Windows annonce le 5.1.':
     'In the Windows Sound panel: “{name}”, Configure, 5.1 Surround, then Next to the end. The check starts as soon as Windows reports 5.1.',
-  'Start : oui · Flippers : entendu ailleurs · Exit : aucun son · Retour arrière : revenir': 'Start: yes · Flippers: heard elsewhere · Exit: no sound · Back: go back',
-  Ailleurs: 'Elsewhere',
   'Aucun son': 'No sound',
   'Vérification {n} sur {total}': 'Check {n} of {total}',
   'prise verte': 'green jack',
@@ -212,11 +202,8 @@ export const messages: Record<string, string> = {
     'Playfield sound: SSF in 5.1 on “{name}”. VPX plays the playfield in stereo on the rear pair: perfect for two exciters; for four, set the card to 7.1 (Control Panel > Sound > Configure).',
   'Rien entendu sur l’arrière ou les côtés : sur une carte mère à trois prises, réaffecte la prise bleue ou rose dans la console audio du fabricant (Realtek Audio Console), ou branche sur la prise casque en façade ; vérifie aussi les câbles des prises noire et grise.':
     'Nothing heard on the rear or sides: on a motherboard with three jacks, reassign the blue or pink jack in the maker’s audio console (Realtek Audio Console), or plug into the front headphone jack; also check the cables of the black and grey jacks.',
-  'Start : oui, passer cette carte en 7.1 · Exit : non, rester en stéréo · Retour arrière : revenir': 'Start: yes, switch this card to 7.1 · Exit: no, stay in stereo · Back: go back',
-  'Start : rouvrir le panneau Son · Exit : rester en stéréo · Retour arrière : revenir': 'Start: reopen the Sound panel · Exit: stay in stereo · Back: go back',
   'Oui, passer en 7.1': 'Yes, switch to 7.1',
   'Rouvrir le panneau Son': 'Reopen the Sound panel',
-  'Non, stéréo': 'No, stereo',
   'Rester en stéréo': 'Stay in stereo',
   'Le panneau Son de Windows': 'The Windows Sound panel',
   'Le panneau Son ne s’ouvre que sous Windows.': 'The Sound panel only opens on Windows.',
@@ -330,13 +317,9 @@ export const messages: Record<string, string> = {
   '{n} bip : où l’entends-tu ? Actuellement : {role}{reason}.': '{n} beep: where do you hear it? Currently: {role}{reason}.',
   '{n} bips : où l’entends-tu ? Actuellement : {role}{reason}.': '{n} beeps: where do you hear them? Currently: {role}{reason}.',
   ' (proposé : {reason})': ' (suggested: {reason})',
-  'Flipper gauche : fronton · Flipper droit : plateau · Start : les deux · Exit : aucun, sortie suivante':
-    'Left flipper: backbox · Right flipper: playfield · Start: both · Exit: neither, next output',
   '{pair} : {place}': '{pair}: {place}',
   'Haut-parleurs {n} sur {total}': 'Speakers {n} of {total}',
   'Un bip à gauche, puis un plus aigu à droite : où sont ces haut-parleurs ?{answered}': 'A beep on the left, then a higher one on the right: where are these speakers?{answered}',
-  'Flipper gauche : plateau, près de toi · Flipper droit : plateau, côté fronton · Start : dans le fronton · Exit : rien entendu':
-    'Left flipper: playfield, near you · Right flipper: playfield, backbox side · Start: in the backbox · Exit: nothing heard',
 
   // app/src/arrange.ts
   Zone: 'Area',
@@ -820,4 +803,9 @@ export const messages: Record<string, string> = {
   '{key} était le bouton {button} : {button} n’a plus de touche.': '{key} was the {button} button: {button} has no key now.',
   'à relever': 'to record',
   '{key} est maintenant le bouton {button}': '{key} is now the {button} button',
+  // Quatre boutons : maintiens de l’essai, réponses du son en liste (29/11/2026).
+  'Nulle part': 'Nowhere',
+  'Non, rester en stéréo': 'No, stay in stereo',
+  'Entendu ailleurs': 'Heard somewhere else',
+  'Electron n’a ouvert que {n} canaux sur cette sortie : ces haut-parleurs ne peuvent pas être testés : choisis « Rien entendu ».': 'Electron only opened {n} channels on this output: these speakers cannot be tested, choose "Nothing heard".',
 };

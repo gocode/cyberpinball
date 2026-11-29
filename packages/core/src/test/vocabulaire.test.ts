@@ -25,6 +25,7 @@ const VRAIS_MENUS = [
   /Menu du casque/g, // bouton Menu des manettes du casque
   /menu complet/g, /menu fermé/g, /Retour et menu/g, // menu système, menu en partie
   /[Mm]enu en (?:jeu|partie)/g,
+  /[Ss]on menu(?:…| ·| s’ouvre)/g, // essai des boutons : le menu d'un bouton, ouvert en le gardant appuyé
 ];
 
 test('vocabulaire : aucun texte de l’interface ne dit « menu » pour le front-end', () => {

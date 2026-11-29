@@ -186,7 +186,19 @@ function renderPins(state) {
       box.append(head, grid);
     }
     const cell = document.createElement('div');
-    cell.className = `pin ${pin.state}${pin.target ? ' target' : ''}`;
+    cell.className = `pin ${pin.state}${pin.target ? ' target' : ''}${pin.hold ? ' holding' : ''}${pin.hold?.leaving ? ' leaving' : ''}`;
+    // Un clic ouvre le menu de ce bouton, comme son maintien.
+    if (pin.act) cell.dataset.act = JSON.stringify(pin.act);
+    // Maintien en cours : la case se remplit de bas en haut, ce qui va arriver écrit dessus.
+    if (pin.hold) {
+      cell.style.setProperty('--hold', String(pin.hold.fill));
+      const fill = document.createElement('i');
+      fill.className = 'pin-hold';
+      const what = document.createElement('em');
+      what.className = 'pin-hold-label';
+      what.textContent = pin.hold.label;
+      cell.append(fill, what);
+    }
     const title = document.createElement('span');
     title.className = 'pin-title';
     title.textContent = pin.title;

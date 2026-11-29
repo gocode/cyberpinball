@@ -45,9 +45,11 @@ export function setupsView(list: readonly AudioSetup[], index: number): SetupsVi
     title: t('Aucune ne correspond : régler pas à pas'),
     detail: t('Chaque sortie sonne, tu dis où tu l’entends'),
     badges: [],
-    selected: index >= list.length,
+    selected: index === list.length,
     quiet: true,
   });
+  // Revenir : une ligne de la liste, que les flippers atteignent comme les autres (Exit fait pareil).
+  items.push({ title: t('← Revenir'), detail: '', badges: [], selected: index > list.length, quiet: true });
   const chosen = list[index];
   const schema = chosen?.schema;
   return { items, ...(schema && Object.keys(schema).length && { cabinet: { ...schema, labels: labels() } }) };

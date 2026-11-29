@@ -9,6 +9,8 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- Button test and names: a press tries the button, holding it 2 s opens its menu (ready-made name, landmark and place, typed name). Start held 4 s saves and leaves, Exit held 4 s leaves without saving; a gauge on the tile shows the hold.
+- Sound: every question is a plain list of answers. The flippers move from one answer to the next, Start confirms the circled one, Exit goes back; no more buttons on screen that looked selectable and were not. Each list ends with "← Back", and clicking an answer picks it.
 - VPX table sound: music and ROM sounds (VPinMAME, VPinSPA for Stern Spike tables, B2S), which have no output setting, no longer come out of the DMD screen or another screen when that is the Windows default output: during the game, Cyber Pinball sets the backglass speakers from the "Sound" step as the default output, then restores the previous one afterwards (never in the VR headset).
 - Table background music: when a table's music was left in the Music folder of your old Visual Pinball, Cyber Pinball now copies it into the table's "music" folder by itself, before the game (or right after if the script builds its name), without replacing anything. No need to go through the Diagnostic anymore.
 - Sound with the VPX 10.7 or 10.6 copy installed by Cyber Pinball: these versions pick their sound outputs by a number that Windows shifts when a screen is plugged in, unplugged or renamed, so the music could come out of the DMD screen. Before each game, Cyber Pinball now realigns these numbers with the outputs of the "Sound" step. A VPX you installed yourself keeps its settings.
