@@ -80,6 +80,7 @@ import {
   type PupSwitch,
   type PupVariant,
   type PlaylistRename,
+  isJunkName,
 } from './puppack';
 import { addCaptureWatch, backgroundTriggers, captureBlock, captureSettings, captureWatchLines, readCaptures, sameCapture, type CaptureBlocker } from './pupcapture';
 import { buildScriptPatch, ownCapture, readScriptPatch, scriptPatchState, type ScriptPatchState } from './scriptpatch';
@@ -1181,22 +1182,41 @@ function dmdImagesMissingFinding(entry: TableEntry, log: string, legacyBases: st
   const session = tableLogSession(entry, log);
   if (!session) return undefined;
   const assets = flexAssets(session);
-  const failed = [...assets.notLoaded, ...assets.missing].filter((f) => !/^FlexDMD\.Resources\.|^VPX\./i.test(f));
-  if (!failed.length) return undefined;
+  const all = [...assets.notLoaded, ...assets.missing].filter((f) => !/^FlexDMD\.Resources\.|^VPX\./i.test(f));
+  // An image stored in the .vpx ("VPX.spinner") is logged by its bare name, without folder or extension
+  // (AssetManager::Open logs GetPath(), "VPX." removed): it is not a file to look for on the PC. It fails when
+  // the plugin does not read its format (WebP: "Unsupported asset extension: webp", SDL_image built without
+  // WebP). Report yP7LAcLkbd, 28/11/2026, JP's Space Cadet GE: three such images were said missing in "."
+  // and the player was sent to his old Tables folder.
+  const embedded = [...new Set(all.filter(isEmbeddedFlexAsset))];
+  const failed = all.filter((f) => !isEmbeddedFlexAsset(f));
+  const embeddedNote = embedded.length ? embeddedDmdImagesDetail(embedded, assets.unsupported) : '';
+  if (!failed.length) {
+    if (!embedded.length) return undefined;
+    return {
+      code: 'dmdImagesMissing',
+      severity: 'info',
+      title: tn(embedded.length, 'Image du DMD dans un format que VPX ne lit pas', 'Images du DMD dans un format que VPX ne lit pas'),
+      detail: embeddedNote,
+    };
+  }
   // "Asset not loaded" applies to a missing file as well as to a file the plugin could not read (IMG_Load,
   // AssetManager::Open): a file that is present is reported as unreadable, not missing.
   const present = (f: string) => readDirents(path.dirname(f)).some((d) => d.isFile() && d.name.toLowerCase() === path.basename(f).toLowerCase());
   const unreadable = [...new Set(failed.filter(present).map((f) => path.basename(f)))];
   const missing = failed.filter((f) => !present(f));
+  const withEmbedded = (detail: string) => (embeddedNote ? `${detail} ${embeddedNote}` : detail);
   if (!missing.length) {
     return {
       code: 'dmdImagesMissing',
       severity: 'warning',
       title: tn(unreadable.length, 'Image du DMD illisible', 'Images du DMD illisibles'),
-      detail: t('À la dernière partie, le DMD n’a pas su lire {list} dans « {folder} » : le fichier est là, mais son format ne passe pas (image abîmée, ou enregistrée sous un autre format que son extension).', {
-        list: unreadable.slice(0, 3).map((n) => `« ${n} »`).join(', ') + (unreadable.length > 3 ? '…' : ''),
-        folder: path.basename(path.dirname(failed[0]!)),
-      }),
+      detail: withEmbedded(
+        t('À la dernière partie, le DMD n’a pas su lire {list} dans « {folder} » : le fichier est là, mais son format ne passe pas (image abîmée, ou enregistrée sous un autre format que son extension).', {
+          list: unreadable.slice(0, 3).map((n) => `« ${n} »`).join(', ') + (unreadable.length > 3 ? '…' : ''),
+          folder: path.basename(path.dirname(failed[0]!)),
+        }),
+      ),
     };
   }
   const names = [...new Set(missing.map((f) => path.basename(f)))];
@@ -1220,7 +1240,32 @@ function dmdImagesMissingFinding(entry: TableEntry, log: string, legacyBases: st
     finding.detail += ` ${t('Ce dossier se trouvait dans le dossier « Tables » de ton ancien Visual Pinball, à côté du fichier de la table : choisis-le, il complétera celui de la table (rien n’est remplacé).')}`;
     finding.pick = { label: t('Choisir le dossier « {folder} »…', { folder }), title: t('Choisis le dossier « {folder} »', { folder }), name: folder, dest: folderPath };
   }
+  if (embeddedNote) finding.detail += ` ${embeddedNote}`;
   return finding;
+}
+
+/** A FlexDMD asset logged by its bare name (no folder, no extension): an image stored in the .vpx ("VPX.<name>"). */
+function isEmbeddedFlexAsset(asset: string): boolean {
+  return !/[\\/]/.test(asset) && !path.extname(asset);
+}
+
+/** Images stored in the table file that the FlexDMD plugin of VPX could not read: nothing to look for on the PC. */
+function embeddedDmdImagesDetail(names: string[], formats: string[]): string {
+  const list = names.slice(0, 3).map((n) => `« ${n} »`).join(', ') + (names.length > 3 ? '…' : '');
+  const known = formats.filter((f) => f && f !== '(aucune)'); // i18n-ignore : valeur de flexAssets
+  return known.length
+    ? tn(
+        names.length,
+        'À la dernière partie, le DMD n’a pas pu montrer {list}, une image rangée dans le fichier de la table au format {formats} : le DMD de VPX ne lit pas ce format et n’en montre que les textes. Rien ne manque sur ce PC : il n’y a rien à chercher.',
+        'À la dernière partie, le DMD n’a pas pu montrer {list}, des images rangées dans le fichier de la table au format {formats} : le DMD de VPX ne lit pas ce format et n’en montre que les textes. Rien ne manque sur ce PC : il n’y a rien à chercher.',
+        { list, formats: known.join(', ') },
+      )
+    : tn(
+        names.length,
+        'À la dernière partie, le DMD n’a pas pu montrer {list}, une image rangée dans le fichier de la table : le DMD de VPX ne lit pas son format et n’en montre que les textes. Rien ne manque sur ce PC : il n’y a rien à chercher.',
+        'À la dernière partie, le DMD n’a pas pu montrer {list}, des images rangées dans le fichier de la table : le DMD de VPX ne lit pas leur format et n’en montre que les textes. Rien ne manque sur ce PC : il n’y a rien à chercher.',
+        { list },
+      );
 }
 
 function tableWindowsFinding(tableFile: string, dress: Rect | undefined, dmdElsewhere = false): Finding | undefined {
@@ -2257,7 +2302,12 @@ function checkPup(entry: TableEntry, context: DoctorContext, override?: Override
   const disabled = tableDisabledPacks(entry, facts);
   if (disabled.length) return pupOffFindings(entry, disabled, override);
   const pupDir = pupVideosDir(folder);
-  const packs = pupDir ? listDirs(pupDir) : [];
+  // A folder without any file is not a pack: VPX opens it ("PUP path") and finds nothing in it. Counted as a
+  // pack, it hid "pack to get" behind "pack without screens.pup" (report yP7LAcLkbd, 28/11/2026: 23 tables
+  // with an empty pupvideos\<rom>, Space Cadet GE among them).
+  const folders = pupDir ? listDirs(pupDir) : [];
+  const emptyPacks = folders.filter((p) => !packHasFiles(path.join(pupDir!, p)));
+  const packs = folders.filter((p) => !emptyPacks.includes(p));
   if (!facts?.pup && !packs.length) return [];
   const findings: Finding[] = [];
   const othersKnown = ctx.otherPackNames !== undefined || listSafe(folder).filter((f) => f.toLowerCase().endsWith('.vpx')).length <= 1;
@@ -2303,14 +2353,17 @@ function checkPup(entry: TableEntry, context: DoctorContext, override?: Override
     // The option recorded for the pack follows it under its new name.
     const memory = candidate ? pupMemory(entry.info, candidate) : undefined;
     const keep: FileOp[] = candidate && memory && fs.existsSync(entry.infoFile) ? [{ op: 'write', path: entry.infoFile, content: JSON.stringify(renamePupMemory(entry.info, candidate, wanted), null, 2) + '\n' }] : [];
+    // The expected folder is there but empty: said as such, and set aside before a rename takes its name.
+    const emptyWanted = emptyPacks.filter((p) => expected.some((e) => same(e, p)));
     findings.push({
       code: 'pupMissing',
       severity: 'warning',
-      title: t('PuP-Pack « {name} » introuvable', { name: wanted }),
+      title: emptyWanted.length ? t('PuP-Pack « {name} » vide', { name: emptyWanted[0]! }) : t('PuP-Pack « {name} » introuvable', { name: wanted }),
       detail: [
         loader
           ? t('Le script ne lance pas ce pack : il est fait pour PinUP Player, qui le cherchait sous le nom du jeu pour B2S Server, pupvideos\\{name}. Cyber Pinball le lance sous ce nom.', { name: wanted })
           : t('Le plugin PUP cherche {paths} à côté de la table.', { paths: formatList(expected.map((e) => `pupvideos\\${e}`), 'or') }),
+        ...(emptyWanted.length ? [t('pupvideos\\{name} existe mais ne contient aucun fichier : le pack n’y a jamais été copié, ou il a été vidé.', { name: emptyWanted[0]! })] : []),
         candidate
           ? t('« {name} » ne sera pas chargé sous ce nom.', { name: candidate })
           : packs.length
@@ -2318,7 +2371,12 @@ function checkPup(entry: TableEntry, context: DoctorContext, override?: Override
             : t('Ajoute le pack avec « Ajouter une table » : il sera rangé et nommé comme il faut.'),
         t('La table se joue sans ses vidéos.'),
       ].join(' '),
-      fix: candidate ? { label: t('Renommer « {from} » en « {to} »', { from: candidate, to: wanted }), ops: [{ op: 'move', from: path.join(pupvideos, candidate), to: path.join(pupvideos, wanted) }, ...keep] } : undefined,
+      fix: candidate
+        ? {
+            label: t('Renommer « {from} » en « {to} »', { from: candidate, to: wanted }),
+            ops: [...emptyWanted.map((p): FileOp => ({ op: 'trash', path: path.join(pupvideos, p) })), { op: 'move', from: path.join(pupvideos, candidate), to: path.join(pupvideos, wanted) }, ...keep],
+          }
+        : undefined,
     });
   } else if (loader && !expected.length && othersKnown && others.length) {
     // Safeguard: a pack present that nobody will ever name to the plugin does not go by silently
@@ -2678,14 +2736,6 @@ export function romLanguage(rom: string): string | undefined {
   }
 }
 
-function isDirectory(dir: string): boolean {
-  try {
-    return fs.statSync(dir).isDirectory();
-  } catch {
-    return false;
-  }
-}
-
 /** What vpinball.log says about the pack during the last game of this table. */
 function checkPupLog(entry: TableEntry, log: string, expected: string[], found: Finding[]): Finding[] {
   const lines = log.split(/\r?\n/);
@@ -2703,8 +2753,10 @@ function checkPupLog(entry: TableEntry, log: string, expected: string[], found: 
   if (pupPath && session.slice(pathIndex).some((l) => /No screens\.pup file found/.test(l))) {
     // The VPX 10.8.1 plugin always sets pupvideos\<rom> as its path, then says "No screens.pup
     // file found" even when that folder does not exist: every ROM table without a pack wrote it
-    // (reports of 28/11/2026, Defender dfndr_l4). Only a pack that is really there lacks its screens.
-    if (isDirectory(pupPath) && !found.some((f) => f.code === 'pupOptionNotApplied' || f.code === 'pupNoScreens')) {
+    // (reports of 28/11/2026, Defender dfndr_l4). A folder without any file is no pack either: there is
+    // no pack whose screens stayed off (pupMissing says so when the table expects one; report yP7LAcLkbd,
+    // 28/11/2026). Only a pack that is really there lacks its screens.
+    if (packHasFiles(pupPath) && !found.some((f) => f.code === 'pupOptionNotApplied' || f.code === 'pupNoScreens' || f.code === 'pupMissing')) {
       findings.push({
         code: 'pupLog',
         severity: 'warning',
@@ -3395,6 +3447,15 @@ function listDirs(dir: string): string[] {
   return readDirents(dir)
     .filter((d) => d.isDirectory())
     .map((d) => d.name);
+}
+
+/** A pack folder holds at least one real file (Thumbs.db, desktop.ini or macOS leftovers do not count). */
+function packHasFiles(dir: string, depth = 4): boolean {
+  return readDirents(dir).some((d) => {
+    if (isJunkName(d.name) || /^(thumbs\.db|desktop\.ini)$/i.test(d.name)) return false;
+    if (d.isDirectory()) return depth > 0 && packHasFiles(path.join(dir, d.name), depth - 1);
+    return true;
+  });
 }
 
 /**

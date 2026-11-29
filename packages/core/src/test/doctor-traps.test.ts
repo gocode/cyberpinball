@@ -758,6 +758,58 @@ test('table témoin avec PuP-Pack : pack bien nommé, option appliquée, écrans
   fs.rmSync(tablesDir, { recursive: true });
 });
 
+// Rapport yP7LAcLkbd (28/11/2026) : 23 tables avaient un pupvideos\<rom> vide. Compté comme un pack, il cachait
+// « pack à récupérer » derrière « pack sans screens.pup, écrans restés éteints ».
+test('dossier pupvideos vide : pas un pack ; « vide » si la table en attend un, rien sinon', () => {
+  const tablesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cyberpinball-traps-'));
+  const folder = healthyTable(tablesDir);
+  const empty = path.join(folder, 'pupvideos', 'afm_113b');
+  write(path.join(empty, 'Thumbs.db'), 'x');
+  fs.mkdirSync(path.join(empty, 'Backglass'));
+  const entry = scanTables(tablesDir)[0]!;
+  const log = [`LoadGameFromFilename ${entry.file}`, 'Plugin PUP loaded (library: plugin-pup64.dll)', '[Player::Player@727] Starting script', `PUP path: ${empty}`, 'No screens.pup file found'].join('\n');
+
+  const expected = diagnose(entry, { tablesDir, script: scriptFacts(PUP_SCRIPT), cabinet: CABINET, vpxLog: log });
+  const missing = expected.find((f) => f.code === 'pupMissing');
+  assert.ok(missing, JSON.stringify(expected.map((f) => f.code)));
+  assert.match(missing.title, /vide/);
+  assert.match(missing.detail, /aucun fichier/);
+  assert.ok(!expected.some((f) => f.code === 'pupLog' || f.code === 'pupNoScreens'), JSON.stringify(expected.map((f) => [f.code, f.title])));
+
+  // La table n'attend aucun pack : un dossier vide ne fait rien dire.
+  assert.deepEqual(diagnose(entry, { tablesDir, script: scriptFacts(SCRIPT), cabinet: CABINET, vpxLog: log }), []);
+
+  // Un autre dossier plein serait le pack : le renommage écarte d'abord le dossier vide qui porte le nom.
+  write(path.join(folder, 'pupvideos', 'AFM', 'screens.pup'), SCREENS);
+  const renamed = diagnose(scanTables(tablesDir)[0]!, { tablesDir, script: scriptFacts(PUP_SCRIPT), cabinet: CABINET }).find((f) => f.code === 'pupMissing');
+  assert.deepEqual(renamed?.fix?.ops.map((o) => o.op), ['trash', 'move']);
+  fs.rmSync(tablesDir, { recursive: true });
+});
+
+// Même rapport : une image rangée dans le .vpx (« VPX.spinner ») au format webp, que le DMD de VPX ne lit pas, était
+// annoncée absente du dossier « . », et le joueur envoyé la chercher dans son ancienne installation.
+test('image du DMD rangée dans le .vpx dans un format illisible : dite comme telle, rien à chercher', () => {
+  const tablesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cyberpinball-traps-'));
+  healthyTable(tablesDir);
+  const entry = scanTables(tablesDir)[0]!;
+  const log = [
+    `LoadGameFromFilename ${entry.file}`,
+    'ERROR [Main] [FlexDMD:Flex::AssetManager::ResolveSrc@120] Unsupported asset extension: webp',
+    'ERROR [Main] [FlexDMD:Flex::AssetManager::Open@300] Asset not loaded: spinner',
+    'ERROR [Main] [FlexDMD:Flex::AssetManager::Open@300] Asset not loaded: spinner',
+  ].join('\n');
+  const findings = diagnose(entry, { tablesDir, script: scriptFacts(SCRIPT), vpxLog: log }).filter((f) => f.code === 'dmdImagesMissing');
+  assert.equal(findings.length, 1);
+  const [finding] = findings;
+  assert.equal(finding!.severity, 'info');
+  assert.equal(finding!.pick, undefined);
+  assert.equal(finding!.fix, undefined);
+  assert.match(finding!.detail, /« spinner »/);
+  assert.match(finding!.detail, /webp/);
+  assert.doesNotMatch(finding!.detail, /« \. »/);
+  fs.rmSync(tablesDir, { recursive: true });
+});
+
 test('table témoin liée à la bibliothèque de ROM : aucune règle ne se déclenche', () => {
   const tablesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cyberpinball-traps-'));
   const folder = healthyTable(tablesDir);

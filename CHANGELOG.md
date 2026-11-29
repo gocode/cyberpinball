@@ -11,6 +11,8 @@ son interface).
 
 ## 0.2.5
 
+- Diagnostic : une image du DMD rangée dans le fichier de la table, dans un format que le DMD de VPX ne lit pas (webp), n'est plus annoncée comme un fichier absent à aller chercher dans une ancienne installation. Le diagnostic dit qu'elle est illisible et qu'il n'y a rien à chercher.
+- Diagnostic : un dossier pupvideos vide n'est plus pris pour un PuP-Pack. Si la table attend un pack, le diagnostic dit que son dossier est vide et qu'il faut l'ajouter, au lieu de « pack sans screens.pup, écrans restés éteints ». Si elle n'en attend pas, il n'en dit rien.
 - Quand tu valides une action qui prend du temps (enregistrer la configuration, ouvrir le front-end, sauvegarder les données de la borne…), l'écran le montre : un petit anneau tourne sur la ligne validée, ou une pastille discrète apparaît en bas à droite. Tu n'as plus besoin de rappuyer en croyant l'écran figé ; une deuxième validation est ignorée tant que l'action n'est pas finie, et tu peux continuer à naviguer.
 - Le diagnostic ne signale plus « Journal de VPX : pack sans screens.pup » pour une table à ROM qui n'a pas de PuP-Pack : le plugin PUP de VPX écrit ce message même quand le dossier du pack n'existe pas.
 - Le navigateur intégré ne fait plus planter l'application quand une page ne charge pas (pas de réseau, adresse introuvable) ou quand tu le fermes pendant un chargement : l'échec est seulement noté au journal.
