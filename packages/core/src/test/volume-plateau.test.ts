@@ -14,6 +14,7 @@ import {
   dmdMenuKey,
   dmdMenuPanel,
   inGameMenuButtons,
+  nightVolumes,
   planBackglassVolume,
   planPlayfieldVolume,
   readPlayfieldVolume,
@@ -268,11 +269,11 @@ test('volume du backglass : sans sortie à lui, ou partie simulée : à la parti
   const hostApi = { log: () => undefined, setSession: (...a: unknown[]) => (calls.push(a), 1) };
   const same = startBackglassVolume(game(dir, { roles: { playfield: 'A', backglass: 'A' } }), hostApi);
   assert.match(same.set(30), /même sortie/);
-  assert.equal(calls.length, 1, 'seule la remise à 1 du départ');
+  assert.equal(calls.length, 0, "lancé à 100 (rien dans le .ini) : le curseur de VPX n'est pas touché");
   const sim = startBackglassVolume(game(dir, { pid: undefined }), hostApi);
   sim.set(20);
   sim.end();
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 0);
   assert.equal(IniDocument.parse(fs.readFileSync(path.join(dir, 'Table.ini'), 'utf8')).get('Player', 'MusicVolume'), '20');
 });
 
@@ -304,4 +305,58 @@ test('volume du plateau et du backglass : propres à la table jouée, ni une aut
   startPlayfieldVolume(gameC, hostApi).set(10);
   assert.equal(IniDocument.parse(fs.readFileSync(path.join(c, 'Table.ini'), 'utf8')).get('Player', 'SoundVolume'), '10');
   assert.equal(fs.readFileSync(gameC.configurationIni, 'utf8'), '[Player]\nSoundVolume = 70\n', 'le réglage général reste celui de VPX');
+});
+
+test('volume du plateau : un niveau de 100 % ne touche jamais au curseur de VPX tant que rien n\'est réglé en partie', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'volcent-'));
+  const calls: unknown[] = [];
+  const hostApi = { log: () => undefined, setSession: (...a: unknown[]) => (calls.push(a), 1) };
+  const g = game(dir, { iniText: '[Player]\nSoundVolume = 100\nMusicVolume = 100\n' });
+  const s = startPlayfieldVolume(g, hostApi);
+  const m = startBackglassVolume(g, hostApi);
+  s.end();
+  m.end();
+  assert.deepEqual(calls, [], 'ni au départ ni à la fin : rien à remettre');
+  const again = startPlayfieldVolume(g, hostApi);
+  again.set(50);
+  assert.equal(calls.length, 1, 'réglé en partie : le curseur suit');
+  again.end();
+  assert.equal(calls.length, 2, 'et il est remis à 1 à la fin');
+});
+
+test('volume du plateau et mode nuit : le volume de Windows et le curseur de VPX se composent, d\'une table à l\'autre', () => {
+  // Windows : le niveau de la sortie (réglé par le mode nuit, IAudioEndpointVolume) et, à part, le curseur
+  // de la session de VPX (réglé ici, ISimpleAudioVolume) : le son entendu est leur produit.
+  const night = nightVolumes([{ id: 'A', level: 1, muted: false }], 60);
+  assert.equal(night[0]!.level, 0.6);
+  const windows = { endpoint: night[0]!.level, session: 1 };
+  const hostApi = {
+    log: () => undefined,
+    setSession: (_pid: number, id: string, level: number) => {
+      assert.equal(id, 'A', 'la session de la sortie du plateau seulement');
+      windows.session = level;
+      return 1;
+    },
+  };
+  const a = fs.mkdtempSync(path.join(os.tmpdir(), 'volnuitA-'));
+  const first = startPlayfieldVolume(game(a, { iniText: '[Player]\nSoundVolume = 100\n' }), hostApi);
+  assert.equal(windows.endpoint, 0.6, 'lancement de la table : la nuit reste');
+  first.set(50);
+  assert.equal(windows.endpoint, 0.6, 'le réglage ne touche pas au volume de Windows');
+  assert.equal(windows.session, 0.5);
+  assert.equal(Math.round(windows.endpoint * windows.session * 1000) / 1000, 0.3, 'les deux se composent');
+  first.end();
+  assert.equal(windows.session, 1, 'fin de partie : le curseur est rendu');
+  assert.equal(windows.endpoint, 0.6, 'la nuit reste en place');
+  // Table suivante, réglée à 50 % depuis toujours : même composition, la nuit n'est pas remise à 100 %.
+  const b = fs.mkdtempSync(path.join(os.tmpdir(), 'volnuitB-'));
+  const second = startPlayfieldVolume(game(b, { iniText: '[Player]\nSoundVolume = 50\n' }), hostApi);
+  assert.equal(windows.endpoint, 0.6);
+  second.set(25);
+  assert.equal(windows.session, 0.5, '25 sur 50 du lancement');
+  assert.equal(windows.endpoint, 0.6);
+  second.end();
+  // Structure : le branchement n'a aucun moyen d'écrire le volume de Windows.
+  const src = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'playfield-volume.ts'), 'utf8');
+  assert.doesNotMatch(src, /writeVolumes|setEndpointVolume|cabinet-volume|modenuit/i);
 });

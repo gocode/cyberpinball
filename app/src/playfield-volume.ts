@@ -23,6 +23,7 @@ import {
   withPlayfieldVolume,
   writeFileAtomic,
   clampPlayfieldVolume,
+  PLAYFIELD_VOLUME_DEFAULT,
   t,
   type VolumeChannel,
   type CabinetConfiguration,
@@ -74,6 +75,8 @@ function startVolume(channel: VolumeChannel, game: PlayfieldVolumeGame, host: Pl
   const launch = readPlayfieldVolume(readTextIfExists(ini) || undefined, readTextIfExists(game.configurationIni) || undefined, channel);
   const endpoints = { playfield: game.cabinet.audio?.roles.playfield, backglass: game.cabinet.audio?.roles.backglass };
   const own = music ? endpoints.backglass : endpoints.playfield;
+  /** Le curseur de VPX n'est touché que pour une table réglée autrement qu'à 100 %, ou une fois réglée en partie. */
+  let touched = false;
   let current = launch;
   let note = describe(launch);
 
@@ -93,6 +96,7 @@ function startVolume(channel: VolumeChannel, game: PlayfieldVolumeGame, host: Pl
   function apply(volume: number): void {
     const level = plan(volume, launch, endpoints).level;
     if (level === undefined || !game.pid || !own) return;
+    touched = true;
     try {
       const n = host.setSession(game.pid, own, level);
       if (!n) host.log(`${name} (${game.table.id}) : VPX ne joue pas encore sur la sortie choisie, niveau pas appliqué en direct.`); // i18n-ignore : journal
@@ -102,7 +106,7 @@ function startVolume(channel: VolumeChannel, game: PlayfieldVolumeGame, host: Pl
   }
 
   // Départ : le curseur de VPX à 1, au cas où Windows aurait gardé celui d'une partie précédente.
-  if (game.pid && own) {
+  if (game.pid && own && launch !== PLAYFIELD_VOLUME_DEFAULT) {
     try {
       host.setSession(game.pid, own, 1);
     } catch {
@@ -127,7 +131,7 @@ function startVolume(channel: VolumeChannel, game: PlayfieldVolumeGame, host: Pl
       return note;
     },
     end() {
-      if (game.pid && own) {
+      if (game.pid && own && (touched || launch !== PLAYFIELD_VOLUME_DEFAULT)) {
         try {
           host.setSession(game.pid, own, 1);
         } catch {
