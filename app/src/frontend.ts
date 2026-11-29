@@ -410,6 +410,9 @@ import { createConverter } from './media-convert';
 import { RomFirstBoot } from './rom-first-boot';
 import { RomMusic } from './rom-music';
 import { onKeyInput } from './key-input';
+import { foregroundHolder } from './foreground-state';
+import { claimForegroundAtStart } from './startup-foreground';
+import { setLoopPhase } from './event-loop-watch';
 import { joystickAxes, onJoystickInput, retryJoysticks, watchJoystickButtons } from './joystick-input';
 import { createApplicationsMenu } from './applications-menu';
 import { createRootAccess } from './root-access';
@@ -5044,6 +5047,8 @@ function followButtons(cabinet: Cabinet): void {
 }
 
 export function startFrontend(): void {
+  // Les arrêts du processus principal (event-loop-watch.ts) disent dans quelle phase du front-end ils tombent.
+  setLoopPhase(() => (desktop.active ? 'bureau' : state.phase)); // i18n-ignore : journal
   // Extensions signées du dossier plugins des données (plugins.ts) : chargées une fois, journal déjà ouvert, avant les écrans qui les appellent.
   loadPlugins(loc.dataDir);
   // Cyber Pinball relancé alors que le menu est ouvert : le menu revient (mode bureau quitté,
@@ -5762,7 +5767,8 @@ function openWindows(assignments: Partial<Record<RoleId, ObservedDisplay>>, zone
     onKeyInput(win, keyboardChords.down, keyboardChords.up);
     // Le menu ne reprend pas le premier plan pendant une partie, même si Electron le croit
     // encore actif. Les observateurs globaux (Exit, réglages en partie) restent à l'écoute.
-    onJoystickInput(win, (input) => (input.type === 'keyDown' ? handleKey(input) : handleKeyUp(input)), () => state.phase !== 'playing' && !rootAccess.isOpen());
+    // Au bureau (mode bureau), le front-end ne reprend pas le premier plan à l'appui d'un bouton (joystick-input.ts, target).
+    onJoystickInput(win, (input) => (input.type === 'keyDown' ? handleKey(input) : handleKeyUp(input)), () => state.phase !== 'playing' && !rootAccess.isOpen() && !desktop.active);
     // Mode invité : Alt+F4 ne ferme pas le menu. Cyber Pinball seul se ferme (quitter, relance), et Windows à son arrêt.
     if (role.id === 'playfield') {
       win.on('blur', () => {
@@ -5788,6 +5794,17 @@ function openWindows(assignments: Partial<Record<RoleId, ObservedDisplay>>, zone
       if (role.id !== 'playfield') return;
       win.focus();
       settleScreens('start');
+      // Windows refuse souvent le premier plan à un processus qui vient de naître : on insiste, et le journal dit quand il est arrivé.
+      void claimForegroundAtStart({
+        take: takeForeground,
+        holder: foregroundHolder,
+        wait: delay,
+        seconds: () => process.uptime(),
+        log: (line) => console.log(line),
+        warn: (line) => console.warn(line),
+        offscreen: OFFSCREEN,
+        cancelled: () => closing || desktop.active || state.phase === 'loading' || state.phase === 'playing',
+      });
     });
     // Une fenêtre en plein écran qui revient de la barre des tâches émet « enter-full-screen »,
     // pas « restore » (Electron, Windows). Seul le playfield a un bouton dans la barre des
