@@ -3,7 +3,8 @@
 
 import { spawnSync } from 'node:child_process';
 import * as path from 'node:path';
-import { listWindows } from '@cyberpinball/win-displays';
+import { relaunchProcessRole } from '@cyberpinball/core';
+import { listWindows, processCommandLine } from '@cyberpinball/win-displays';
 
 /** Titre de la fenêtre de jeu de VPX 10.8.1 (Window.cpp), comme in-game-menu.ts. */
 const PLAYER_TITLE = 'Visual Pinball Player';
@@ -23,10 +24,12 @@ export function vpxPlaying(): boolean {
 }
 
 /**
- * Le processus `pid` vit et c'est bien l'exécutable de Cyber Pinball (un pid repris par un autre
- * programme ne compte pas). Le veilleur tourne dans le même exécutable, en mode Node.
+ * Le processus `pid` vit, c'est bien l'exécutable de Cyber Pinball (un pid repris par un autre
+ * programme ne compte pas) et il a le rôle attendu, lu dans sa ligne de commande : le veilleur
+ * (même exécutable, mode Node) ou la racine de l'application, jamais un sous-processus de Chromium
+ * qui aurait repris le pid (29/11/2026).
  */
-export function cyberPinballAlive(pid: number | undefined): boolean {
+export function cyberPinballAlive(pid: number | undefined, role: 'watcher' | 'app'): boolean {
   if (!pid) return false;
   try {
     process.kill(pid, 0);
@@ -34,5 +37,7 @@ export function cyberPinballAlive(pid: number | undefined): boolean {
     return false;
   }
   const listed = spawnSync('tasklist.exe', ['/FI', `PID eq ${pid}`, '/NH', '/FO', 'CSV'], { encoding: 'utf8', windowsHide: true }).stdout ?? '';
-  return listed.toLowerCase().includes(`"${path.basename(process.execPath).toLowerCase()}"`);
+  if (!listed.toLowerCase().includes(`"${path.basename(process.execPath).toLowerCase()}"`)) return false;
+  const commandLine = processCommandLine(pid);
+  return commandLine !== undefined && relaunchProcessRole(commandLine) === role;
 }

@@ -164,3 +164,17 @@ export function relaunchDecision(facts: { appAlive: boolean; vpxPlaying: boolean
   if (facts.vpxPlaying) return 'vpx-playing';
   return 'launch';
 }
+
+/** Rôle d'un processus CyberPinball.exe : veilleur, racine de l'application, ou sous-processus de Chromium. */
+export type RelaunchProcessRole = 'watcher' | 'app' | 'child';
+
+/**
+ * Rôle lu dans la ligne de commande d'un CyberPinball.exe. Le nom de l'image ne suffit pas : le
+ * 29/11/2026, le pid noté du veilleur (parti) a été repris par un sous-processus audio
+ * (« --type=utility ») de l'application relancée, pris pour le veilleur : plus de relance par Start.
+ */
+export function relaunchProcessRole(commandLine: string): RelaunchProcessRole {
+  if (/(^|\s|")--type=/i.test(commandLine)) return 'child';
+  if (/veilleur\.js\b/i.test(commandLine) || /(^|\s)--veilleur(\s|$)/i.test(commandLine)) return 'watcher';
+  return 'app';
+}

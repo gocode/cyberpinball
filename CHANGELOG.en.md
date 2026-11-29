@@ -9,6 +9,8 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- Relaunch with Start: Cyber Pinball reopened by a long press on Start always starts normally, on the home screen; a watcher started during a test could reopen it straight on a table and then close it.
+- Relaunch with Start: it no longer stops when Windows gives the watcher's number to another Cyber Pinball process; the watcher and the application are recognized by their command line.
 - Stern Spike tables (VPinSPA): the DMD keeps the chosen size, even when an old "double size" setting of the ROM made it twice as large and spill off its screen.
 - Stern Spike tables (VPinSPA): a single DMD on screen, at the chosen place; the VPX DMD and the dmdext virtual DMD, which duplicated it (sometimes on the backglass), are moved off the screens.
 - The music of the old installation (Music folder) follows the copy: tables that play it have their background music again.

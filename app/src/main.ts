@@ -23,7 +23,7 @@ import './dedicated-session';
 // Puis la langue de l'interface, avant les modules qui affichent quelque chose.
 import './language';
 import { app } from 'electron';
-import { layoutOf, loadCabinet, scanTables, wizardStepOf } from '@cyberpinball/core';
+import { layoutOf, loadCabinet, scanTables, trialEnvNotice, wizardStepOf } from '@cyberpinball/core';
 import { startFrontend } from './frontend';
 import { locations } from './paths';
 import { otherFrontendsGate } from './frontend-gate';
@@ -48,6 +48,10 @@ focusSafeLookup();
 const loc = locations();
 // Tout ce que l'application écrit dans sa console, aussi dans <données>\logs\journal.txt : un essai sur la borne s'explique après coup.
 journalConsole(loc.dataDir);
+// Variables d'essai vues au démarrage : notées ; hors essai, un avertissement (un veilleur resté d'un
+// essai rouvrait Cyber Pinball en essai, 29/11/2026).
+const trialNotice = trialEnvNotice(process.env);
+if (trialNotice) (trialNotice.warn ? console.warn : console.log)(trialNotice.text);
 // À l'écran, une erreur non rattrapée est notée dans <données>\logs\erreurs.txt et
 // l'application continue, sans boîte modale (hors écran : l'essai s'arrête, offscreen.ts).
 if (!OFFSCREEN) journalUncaught(loc.dataDir);
