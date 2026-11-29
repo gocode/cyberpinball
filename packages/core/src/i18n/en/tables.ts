@@ -282,6 +282,9 @@ export const messages: Record<string, string> = {
   '{n} déclencheurs sur {total} attendent une image du DMD (PuPCapture).': '{n} triggers out of {total} wait for a DMD image (PuPCapture).',
   'Le plugin PUP de VPX 10.8.1 ne reçoit ces images que des ROM de PinMAME ; le DMD de cette table (FlexDMD, UltraDMD, VPinSPA) ne les lui donne pas : ces vidéos ne se lanceront pas. Restent les vidéos de fond de chaque écran et les déclencheurs envoyés par la table.':
     'The VPX 10.8.1 PUP plugin only gets these images from PinMAME ROMs; this table’s DMD (FlexDMD, UltraDMD, VPinSPA) doesn’t provide them: these videos won’t start. What remains: each screen’s background videos and the triggers the table sends.',
+  'PuP-Pack chargé moins complet qu’un autre dossier': 'Loaded PuP-Pack less complete than another folder',
+  'Le plugin charge pupvideos\\{pack} ({size}), le nom que le script donne au jeu ; {list} est plus gros ({other}). Vérifie lequel est le pack complet : celui qui porte le nom du script est le seul joué.':
+    'The plugin loads pupvideos\\{pack} ({size}), the name the script gives the game; {list} is bigger ({other}). Check which one is the full pack: only the one named by the script is played.',
   'PuP-Pack inutilisé': 'Unused PuP-Pack',
   'PuP-Packs inutilisés': 'Unused PuP-Packs',
   'Le plugin charge pupvideos\\{pack} ; {list} ne sert à aucune table du dossier ({size}).': 'The plugin loads pupvideos\\{pack}; {list} isn’t used by any table in the folder ({size}).',

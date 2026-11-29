@@ -9,6 +9,10 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- Pinball FX: new "Table backglasses: get the pack" entry on the Pinball FX tables screen. The LaunchBox media pack page opens in Edge, on the backglass screen: you sign in and download it yourself. When Edge closes, Cyber Pinball picks the zip up from Downloads (or "Import the downloaded pack...") and stores the backglass of every table that has none, without replacing anything.
+- Pinball FX: a table with no backglass at all gets a made one, its logo over its blurred, darkened playfield, so the game's backglass window no longer stays empty in cabinet mode. A real backglass found later takes its place, down to the game's cabinet mode folder.
+- When a table's script gives B2S a different name from the game's (Ghostbusters LE, for instance), Cyber Pinball now picks the PuP-Pack with that name, the full pack, both on import and at launch. The diagnosis also warns you when another pack folder is bigger than the one being played.
+- Tables written for VPX 10.8.0 that change a ball's number work again with Cyber Pinball's VPX (patch set 13). AC/DC LUCI Premium VR stopped at startup: its bell stayed frozen and every ball filled the screen with "ColBall" errors.
 - A table played with a VPX 10.7 or 10.6 from another installation is now played with a copy of that series, installed and managed by Cyber Pinball (in the emulators folder), with the same architecture (32 or 64-bit) as the old VPX. Never the VPX of another installation again.
 - The copy is installed along with the table ("Played with VPX 10.7.4" in the install plan). Its scripts are completed with those of the old installation, and its VPX registry is only completed where a value is missing: your settings are never overwritten.
 - The 10.7 and 10.6 entries you had already added, and the tables that had chosen them, move once to the managed copy, with the records and options from their VPReg.stg.

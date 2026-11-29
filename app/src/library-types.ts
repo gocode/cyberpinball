@@ -196,6 +196,8 @@ export interface LibraryHost {
   phoneRemote?: PhoneRemote;
   /** Fichier qui arrive du téléphone (frontend.ts), pour la barre de l'écran de la télécommande. */
   phoneUpload?(): { name: string; received: number; size: number } | undefined;
+  /** Une page web dans Edge, sur le fronton (pack de frontons de Pinball FX : le joueur s'y connecte et télécharge lui-même) ; `after` à sa fermeture. */
+  openPage?(page: { name: string; url: string }, after: () => void): void;
   /** Choix de l'écran du navigateur intégré pour la configuration active ; Retour mène à `back`. */
   openBrowserScreen?(back: () => void): void;
   broadcast(): void;

@@ -474,6 +474,8 @@ export function mediaFallbackName(resolved: ResolvedMedia): string | undefined {
       return resolved.type === 'Backglass' ? t('image du .directb2s') : t('afficheur du .directb2s');
     case 'rom':
       return t('musique de la ROM');
+    case 'made':
+      return t('image fabriquée par Cyber Pinball');
     case 'default':
       return partner ? t('média commun de la borne ({label})', { label: partner.label }) : t('média commun de la borne');
     case 'fallback':
@@ -500,6 +502,8 @@ export function mediaStateLabel(resolved: ResolvedMedia, root?: string): { label
       return { label: t('À la place : {what}', { what: what! }), detail: t('Image tirée du fichier du backglass de la table'), present: false };
     case 'rom':
       return { label: t('À la place : {what}', { what: what! }), detail: t('Enregistrée en faisant tourner la ROM de la table ({name})', { name }), present: false };
+    case 'made':
+      return { label: t('À la place : {what}', { what: what! }), detail: t('Logo de la table sur son plateau assombri, en attendant un vrai média : le premier trouvé le remplace'), present: false };
     case 'default':
       return { label: t('À la place : {what}', { what: what! }), detail: root ? path.relative(root, resolved.file!) : name, present: false };
     case 'fallback':

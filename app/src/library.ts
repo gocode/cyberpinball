@@ -345,6 +345,7 @@ import { createInstallationImport } from './installation-import';
 import { createFuturePinballUi } from './futurepinball-ui';
 import { openPathForUser } from './open-path';
 import { createPinballFx3FolderUi } from './pinballfx3-folder-ui';
+import { createPinballFxBackglassUi } from './pinballfx-backglass-ui';
 import { fetchBackglassCatalog } from './pinballfx3-backglass';
 import { detectFuturePinball } from './futurepinball-play';
 import { userGesture } from './gesture-flash';
@@ -640,6 +641,20 @@ export function createLibrary(host: LibraryHost) {
     reopen: (stay) => openZen('pinballfx3', undefined, stay ? cursor : undefined),
     broadcast: () => host.broadcast(),
     downloads: () => downloads,
+  });
+  // Frontons des tables de Pinball FX (29/11/2026) : pack de LaunchBox et frontons fabriqués, branchés dans buildZen.
+  const pinballFxBackglass = createPinballFxBackglassUi({
+    dataDir: () => host.dataDir,
+    root: () => host.root,
+    tablesDir: () => layout()?.tables,
+    rendererDir: path.join(__dirname, '..', 'renderer'),
+    entries: () => host.tables().filter((x) => x.emulator === 'pinballfx'),
+    downloadsDir: () => host.downloadsDir?.() ?? app.getPath('downloads'),
+    ...(host.openPage ? { openPage: (page: { name: string; url: string }, after: () => void) => host.openPage!(page, after) } : {}),
+    pickZip: async () => (await pickPaths({ title: t('Pack des médias de Pinball FX'), icon: 'import', purpose: tLater('Pack des médias de Pinball FX'), mode: 'files', filter: { label: t('Archive zip'), extensions: ['zip'] }, start: 'desktop' }))?.[0],
+    reload: (files) => (files.length ? reloadTables(files[0]) : host.broadcast()),
+    reopen: () => openZen('pinballfx'),
+    broadcast: () => host.broadcast(),
   });
   const mediaImport = createMediaImport({
     tablesDir: () => layout()?.tables,
@@ -4326,6 +4341,9 @@ export function createLibrary(host: LibraryHost) {
         failed.push((error as Error).message);
       }
     }
+    // Pinball FX : aucune source n'a donné de fronton, il est fabriqué (logo sur plateau, pinballfx-backglass-ui.ts).
+    const addedTable = fx.game === 'pinballfx' ? find(file) : undefined;
+    if (addedTable) await pinballFxBackglass.afterAdd(addedTable);
     reloadTables(file);
     const siteNote = sites.placed.length ? `, ${sites.placed.join(', ')} des sites` : ''; // i18n-ignore : journal
     const loginNote = sites.login.length ? ` ; compte à connecter : ${sites.login.join(', ')}` : ''; // i18n-ignore : journal
@@ -4956,6 +4974,7 @@ export function createLibrary(host: LibraryHost) {
       });
     }
     if (fx3Setup) actions.push(...pinballFx3Folder.actions(fx3Setup));
+    if (game === 'pinballfx' && present.size) actions.push(...pinballFxBackglass.actions());
     actions.push({ label: t('Retour'), icon: 'back', key: 'back', run: back });
     const inMenu = present.size;
     // FX3 : toutes les tables sont installées, achetées ou non ; le lancement direct demande le mode

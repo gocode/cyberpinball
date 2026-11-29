@@ -313,6 +313,16 @@ const TRAPS: Trap[] = [
     script: scriptFacts(PUP_SCRIPT),
   },
   {
+    // Ghostbusters LE, 29/11/2026 : le pack au nom du script (186 fichiers) à côté du pack complet (374).
+    code: 'pupPoorer',
+    arm: (folder) => {
+      healthyPack(folder);
+      write(path.join(folder, 'pupvideos', 'afm_113b2s', 'screens.pup'), SCREENS);
+      write(path.join(folder, 'pupvideos', 'afm_113b2s', 'Backglass', 'intro.mp4'), 'x'.repeat(1_000_000));
+    },
+    script: scriptFacts(PUP_SCRIPT),
+  },
+  {
     code: 'pupOptionNotApplied',
     arm: (folder) => {
       const pack = healthyPack(folder);

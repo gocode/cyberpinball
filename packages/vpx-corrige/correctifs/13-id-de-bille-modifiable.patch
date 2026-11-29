@@ -1,0 +1,46 @@
+diff --git a/src/parts/ball.cpp b/src/parts/ball.cpp
+index 7ed71e5..0407d9b 100644
+--- a/src/parts/ball.cpp
++++ b/src/parts/ball.cpp
+@@ -23,6 +23,7 @@ unsigned int Ball::GetNextBallID() { unsigned int id = Ball::m_nextBallID; Ball:
+ 
+ Ball::Ball() : m_id(GetNextBallID())
+ {
++   m_scriptId = static_cast<int>(m_id); // Modified by Cyber Pinball, 2026-11-29 (patched Cyber Pinball 13): ID seen by the script, starts as the unique ID
+    m_wzName = std::format(L"LiveBall{}", m_id); // Default name
+    m_hitBall.m_d.m_pos = Vertex3Ds(0.f, 0.f, DEFAULT_BALL_SIZE);
+    m_hitBall.m_d.m_radius = DEFAULT_BALL_SIZE;
+@@ -828,15 +829,17 @@ STDMETHODIMP Ball::put_Mass(float newVal)
+ 
+ STDMETHODIMP Ball::get_ID(int *pVal)
+ {
+-   *pVal = m_id;
++   *pVal = m_scriptId; // Modified by Cyber Pinball, 2026-11-29 (patched Cyber Pinball 13)
+    return S_OK;
+ }
+ 
+ STDMETHODIMP Ball::put_ID(int newVal)
+ {
+-   // ID is not mutable (to guarantee a unique id)
+-   if (m_id != newVal)
+-      return E_FAIL;
++   // Modified by Cyber Pinball, 2026-11-29 (patched Cyber Pinball 13): as in VPX 10.8.0, a script may set the ID of a ball.
++   // Tables written for 10.8.0 tag their special balls this way and tell them apart by it (AC/DC LUCI Premium: its bell
++   // balls get the IDs 999 and 1000); refusing it (E_FAIL) stopped their init script and left the table broken.
++   // Only the ID seen by the script changes: the unique ID (m_id) still names the ball.
++   m_scriptId = newVal;
+    return S_OK;
+ }
+ 
+diff --git a/src/parts/ball.h b/src/parts/ball.h
+index 8984894..2dd2a8a 100644
+--- a/src/parts/ball.h
++++ b/src/parts/ball.h
+@@ -233,6 +233,7 @@ private:
+    static unsigned int GetNextBallID();
+ 
+    const unsigned int m_id; // unique ID for each ball
++   int m_scriptId; // Modified by Cyber Pinball, 2026-11-29 (patched Cyber Pinball 13): the ID read and written by the script (Ball.ID), as in VPX 10.8.0
+    Renderer *m_renderer = nullptr;
+    ITexManCacheable *m_pinballEnv = nullptr;
+    ITexManCacheable *m_pinballDecal = nullptr;

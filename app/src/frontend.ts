@@ -365,6 +365,9 @@ import {
   PINBALLFX_CABINET_SETTINGS,
   mediaKind,
   formatDateTime,
+  findMadeMedia,
+  pinballFxBackglassFile,
+  type PinballFxInstall,
 } from '@cyberpinball/core';
 import { bringToFront, foregroundWindow, keysDown, listWindows, moveWindow, probeDisplayLinks, processIdsByName, runningProcessNames, setWindowBounds, stripWindowFrame, visibleWindowsOf, type WindowInfo } from '@cyberpinball/win-displays';
 import { applyFuturePinballScreens, describeFuturePinballScreenChanges } from './futurepinball-screens';
@@ -384,6 +387,7 @@ import { launchVpx, simulateVpx, vpxPrefDir, type LaunchResult } from './launche
 import { lastLaunchLogPath, rememberLaunch } from './launch-evidence';
 import { restoreVpxFiles, vpxChangedFiles, vpxFilesStatus } from './vpx-integrity';
 import { placePinballFxBackglass, placePinballFxHomeBackglass } from './pinballfx-backglass';
+import { makeBackglass, needsMadeBackglass } from './made-backglass';
 import { launchPinballFx, PINBALLFX_EXIT_HOLD_MS, runningPinballFx, ZEN_LAUNCH_GAMES } from './pinballfx-launcher';
 import { loadingExitHint } from './exit-hint';
 import { placePinballFxPlayfield } from './pinballfx-playfield';
@@ -1816,6 +1820,7 @@ const library = createLibrary({
   phoneRemote,
   phoneUpload: () => phoneUpload,
   openBrowserScreen: (back) => configurations.openBrowserScreen(undefined, back),
+  openPage: (page, after) => applicationsMenu.openPage({ id: `page:${page.url}`, name: page.name, url: page.url, screen: 'backglass', color: '#0b3a35', added: new Date().toISOString() }, after),
   broadcast: () => broadcast(),
   installVpx: () => {
     library.leave();
@@ -6298,9 +6303,13 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
     // éteinte : elle écrirait le chemin cherché (capture du 27/11/2026), le fronton de Cyber Pinball reste.
     let tableImage = false;
     if (cabinetTable !== undefined && loc.root) {
+      // Aucun fronton (ni vrai, ni fabriqué) : on le fabrique une fois, logo sur plateau (made-backglass.ts).
+      if (needsMadeBackglass(table, loc.root) && !fs.existsSync(pinballFxBackglassFile(cabinetInstall as PinballFxInstall, cabinetTable))) {
+        await makeBackglass(table, loc.root, infoFileFor(table, layoutOf(loc.root).tables), path.join(__dirname, '..', 'renderer'), (line) => console.log(line));
+      }
       const own = resolveMedia(table, loc.root, 'Backglass');
       const source = own.source !== 'default' && own.source !== 'fallback' ? own.file : undefined;
-      const placed = placePinballFxBackglass(cabinetInstall, cabinetTable, source);
+      const placed = placePinballFxBackglass(cabinetInstall, cabinetTable, source, undefined, findMadeMedia(table, 'Backglass'));
       tableImage = placed.result === 'placed' || placed.result === 'present';
       if (placed.result === 'placed') console.log(`${zenName} (${table.id}) : fronton déposé pour le jeu, ${placed.target} (depuis ${source}).`); // i18n-ignore : journal
       else if (placed.result === 'no-media') console.log(`${zenName} (${table.id}) : pas d'image de fronton pour la table, fenêtre du fronton du jeu éteinte.`); // i18n-ignore : journal

@@ -153,6 +153,8 @@ export interface ApplicationsMenu {
   open(back: () => void): void;
   /** L'affiche du médaillon au focus. */
   poster(): MedallionPosterView;
+  /** Une page dans Edge, sur le fronton, hors des applications du joueur ; `after` à sa fermeture. */
+  openPage(app: AppEntry, after: () => void): void;
   /** Ce que dit le médaillon sous son titre dans la roue. */
   card(): { title: string; subtitle: string };
   /** L'application ouverte, s'il y en a une. */
@@ -392,7 +394,9 @@ export function createApplicationsMenu(host: ApplicationsMenuHost): Applications
     }));
   }
 
-  function openApp(app: AppEntry): void {
+  /** `after` : page ouverte pour un autre écran (pack de frontons de Pinball FX), qui reprend la main à la fermeture, au lieu de la grille. */
+  function openApp(app: AppEntry, after?: () => void): void {
+    const leave = after ?? showGrid;
     if (running) running.session.finish();
     if (!host.browser.browser()) return openMissing();
     let turned: { rect: ScreenRect; leave(): unknown } | undefined;
@@ -402,14 +406,16 @@ export function createApplicationsMenu(host: ApplicationsMenuHost): Applications
       if (turned) rect = turned.rect;
     }
     rect ??= host.screen('backglass') ?? host.screen('playfield');
-    if (!rect) return host.library.openNotice(t('Applications'), [t('Aucun écran pour ouvrir {name}.', { name: app.name })], showGrid);
+    if (!rect) return host.library.openNotice(t('Applications'), [t('Aucun écran pour ouvrir {name}.', { name: app.name })], leave);
     const session = host.browser.open(app, rect);
     if (!session) {
       turned?.leave();
       return openMissing();
     }
-    save(markOpened(store, app.id, now().toISOString()));
-    at = 0;
+    if (!after) {
+      save(markOpened(store, app.id, now().toISOString()));
+      at = 0;
+    }
     const phone = host.phone;
     const external: ExternalTarget = {
       page: () => ({ title: app.name, host: appSite(app.url) }),
@@ -467,7 +473,7 @@ export function createApplicationsMenu(host: ApplicationsMenuHost): Applications
       // Fermée par le front-end (une partie se lance, il se ferme) : ni premier plan ni grille.
       if (closedOutside.delete(session)) return;
       host.takeForeground();
-      showGrid();
+      leave();
     });
   }
 
@@ -703,6 +709,7 @@ export function createApplicationsMenu(host: ApplicationsMenuHost): Applications
       else showGrid();
     },
     poster,
+    openPage: (app, after) => openApp(app, after),
     card: () => ({ title: t('Applications'), subtitle: t('{n} applications', { n: apps().length }) }),
     running: () => running?.app,
     exitHint: () => (running && Date.now() < running.hintUntil ? { text: appExitHint(APP_EXIT_HOLD_MS), rect: running.rect } : undefined),

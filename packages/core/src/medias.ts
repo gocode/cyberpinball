@@ -585,8 +585,14 @@ export type B2sImageKind = 'backglass' | 'dmd';
  */
 export type B2sImageProvider = (table: TableEntry, kind: B2sImageKind) => string | undefined;
 
-/** Étape de la recherche (§ 5.3) qui a fourni le média. */
-export type MediaSource = 'vpx-name' | 'folder-name' | 'vpinfe' | 'b2s' | 'rom' | 'default' | 'fallback';
+/**
+ * Étape de la recherche (§ 5.3) qui a fourni le média. « made » : média fabriqué par Cyber Pinball faute
+ * de vrai (made-media.ts), rangé à part dans medias\fabrique.
+ */
+export type MediaSource = 'vpx-name' | 'folder-name' | 'vpinfe' | 'b2s' | 'rom' | 'made' | 'default' | 'fallback';
+
+/** Sous-dossier de medias\ qui garde les médias fabriqués (made-media.ts) : hors de l'inventaire des médias. */
+export const MADE_MEDIA_DIR = 'fabrique';
 
 /**
  * Musique tirée de la ROM de la table (romaudio.ts), déjà enregistrée dans
@@ -731,8 +737,8 @@ function dmdPartner(type: MediaType): MediaType | undefined {
  * Média à montrer pour une table, dans l'ordre du § 5.3 :
  * 1. medias\(Type) <nom du .vpx>.* ; 2. medias\(Type) <nom du dossier>.* ;
  * 3. noms de VPinFE dans medias\ ; 4. image du .directb2s (fronton ; DMDImage pour
- * l'afficheur), musique tirée de la ROM (musique du jeu) ; 5. <racine>\media\(Type).* ;
- * 6. affichage par défaut.
+ * l'afficheur), musique tirée de la ROM (musique du jeu) ; puis le média fabriqué par Cyber Pinball
+ * (medias\fabrique, made-media.ts) ; 5. <racine>\media\(Type).* ; 6. affichage par défaut.
  * Pour DMD et FullDMD, l'autre type est essayé aux étapes 1 à 3 avant l'étape 4.
  */
 export function resolveMedia(table: TableEntry, root: string, type: MediaType, options: ResolveOptions = {}): ResolvedMedia {
@@ -770,6 +776,9 @@ export function resolveMedia(table: TableEntry, root: string, type: MediaType, o
     const music = options.romAudio(table);
     if (music && fs.existsSync(music)) return done('rom', [music], info.type);
   }
+  // Média fabriqué par Cyber Pinball (made-media.ts) : à défaut de tout vrai média de la table.
+  const made = path.join(tableMediaDir(table), MADE_MEDIA_DIR, mediaFileName(table, info.type, 'png'));
+  if (fs.existsSync(made)) return done('made', [made], info.type);
   const byDefault = findDefault(root, info, skipped);
   if (byDefault.length) return done('default', byDefault, info.type);
   if (partner) {

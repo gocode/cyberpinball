@@ -153,6 +153,7 @@ export const FINDING_CODES = [
   'pupNotLoaded',
   'pupNested',
   'pupOrphan',
+  'pupPoorer',
   'pupOptionNotApplied',
   'pupOptionUnsuited',
   'pupOptionMismatch',
@@ -510,6 +511,24 @@ export function tableFolderName(title: string, manufacturer?: string, year?: num
   return safeName(suffix ? `${title} (${suffix})` : title) || 'Table';
 }
 
+/**
+ * Game name the script gives to B2S Server (`code`: scriptCode), under which PinUP Player looked
+ * for the pack: `.B2SName = "x"`, or a variable holding it, failing that cGameName. The two can
+ * differ: Ghostbusters LE (VPinSPA, 29 November 2026) has cGameName "spagb_100" for the controller
+ * and `B2SController.B2SName = B2ScGameName` ("spagb_100b2s"), the name of the full pack (374
+ * files against 186); only the literal form was read, and the poorer pack was launched.
+ */
+export function b2sGameName(code: string): string | undefined {
+  const set = /\.B2SName\s*=\s*(?:"([^"\r\n]*)"|([A-Za-z_]\w*))/i.exec(code);
+  const literal = set?.[1]?.trim();
+  if (literal) return literal;
+  if (set?.[2]) {
+    const value = new RegExp(`\\b${set[2]}\\s*=\\s*"([^"\\r\\n]*)"`, 'i').exec(code)?.[1]?.trim();
+    if (value) return value;
+  }
+  return /\bcGameName\s*=\s*"([^"\r\n]+)"/i.exec(code)?.[1]?.trim() || undefined;
+}
+
 /** ROM name(s) according to the table's VBScript script. */
 export function scriptFacts(vbs: string): ScriptFacts {
   const code = scriptCode(vbs);
@@ -532,8 +551,8 @@ export function scriptFacts(vbs: string): ScriptFacts {
   const pup = pupScriptFacts(code);
   if (pup) facts.pup = pup;
   if (!usesPinmame) {
-    const b2s = /\.B2SName\s*=\s*"([^"\r\n]+)"/i.exec(code)?.[1] ?? /\bcGameName\s*=\s*"([^"\r\n]+)"/i.exec(code)?.[1];
-    if (b2s?.trim()) facts.b2sName = b2s.trim();
+    const b2s = b2sGameName(code);
+    if (b2s) facts.b2sName = b2s;
   }
   const compat = compatFixesFound(code);
   if (compat.length) facts.coreCompat = compat;
@@ -2300,22 +2319,42 @@ function checkPup(entry: TableEntry, context: DoctorContext, override?: Override
       detail: t('Ni le script ni une ROM ne lancent de PuP-Pack, et rien ne dit lequel de ces dossiers lancer : {list}. La table se joue sans ses vidéos ; garde un seul pack dans pupvideos.', { list: others.map(quote).join(', ') }),
     });
   } else if (matching.length && othersKnown && others.length) {
-    const size = others.reduce((sum, p) => sum + sizeOf(path.join(pupvideos, p)), 0);
-    findings.push({
-      code: 'pupOrphan',
-      severity: 'info',
-      title: tn(others.length, 'PuP-Pack inutilisé', 'PuP-Packs inutilisés'),
-      detail: tn(
-        others.length,
-        'Le plugin charge pupvideos\\{pack} ; {list} ne sert à aucune table du dossier ({size}).',
-        'Le plugin charge pupvideos\\{pack} ; {list} ne servent à aucune table du dossier ({size}).',
-        { pack: matching[0]!, list: others.map(quote).join(', '), size: formatSize(size) },
-      ),
-      fix: {
-        label: tn(others.length, 'Mettre le dossier inutilisé à la corbeille', 'Mettre les dossiers inutilisés à la corbeille'),
-        ops: others.map((p) => ({ op: 'trash' as const, path: path.join(pupvideos, p) })),
-      },
-    });
+    // A folder richer than the pack loaded is never offered to the recycle bin: the script may name
+    // the poorer one (or the name read be wrong), and the full pack would be lost.
+    const loadedSize = sizeOf(path.join(pupvideos, matching[0]!));
+    const sizes = new Map(others.map((p) => [p, sizeOf(path.join(pupvideos, p))]));
+    const richer = others.filter((p) => sizes.get(p)! > loadedSize);
+    const unused = others.filter((p) => !richer.includes(p));
+    if (richer.length) {
+      findings.push({
+        code: 'pupPoorer',
+        severity: 'warning',
+        title: t('PuP-Pack chargé moins complet qu’un autre dossier'),
+        detail: t('Le plugin charge pupvideos\\{pack} ({size}), le nom que le script donne au jeu ; {list} est plus gros ({other}). Vérifie lequel est le pack complet : celui qui porte le nom du script est le seul joué.', {
+          pack: matching[0]!,
+          size: formatSize(loadedSize),
+          list: richer.map(quote).join(', '),
+          other: formatSize(Math.max(...richer.map((p) => sizes.get(p)!))),
+        }),
+      });
+    }
+    if (unused.length) {
+      findings.push({
+        code: 'pupOrphan',
+        severity: 'info',
+        title: tn(unused.length, 'PuP-Pack inutilisé', 'PuP-Packs inutilisés'),
+        detail: tn(
+          unused.length,
+          'Le plugin charge pupvideos\\{pack} ; {list} ne sert à aucune table du dossier ({size}).',
+          'Le plugin charge pupvideos\\{pack} ; {list} ne servent à aucune table du dossier ({size}).',
+          { pack: matching[0]!, list: unused.map(quote).join(', '), size: formatSize(unused.reduce((sum, p) => sum + sizes.get(p)!, 0)) },
+        ),
+        fix: {
+          label: tn(unused.length, 'Mettre le dossier inutilisé à la corbeille', 'Mettre les dossiers inutilisés à la corbeille'),
+          ops: unused.map((p) => ({ op: 'trash' as const, path: path.join(pupvideos, p) })),
+        },
+      });
+    }
   }
 
   // Script that never launches the pack ("usePUP = False"): properly stored, it will not be displayed.

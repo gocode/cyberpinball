@@ -125,6 +125,8 @@ export * from './taskbarguard';
 export * from './shortcuts';
 export * from './coexistence';
 export * from './medias';
+export * from './made-media';
+export * from './pinballfx-media-pack';
 export * from './b2simage';
 export * from './png';
 export * from './siteicon';

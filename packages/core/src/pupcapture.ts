@@ -227,7 +227,11 @@ export interface CaptureWatch {
    * des tables Stern Spike (sans ROM PinMAME ni FlexDMD), image lue par Controller.RawDmdPixels.
    */
   src?: 'spa';
-  /** Avec src « spa » : valeur du niveau le plus clair de RawDmdPixels (15 : niveaux 0 à 15). */
+  /**
+   * Avec src « spa » : valeur du niveau le plus clair de RawDmdPixels. 100 : luminosité en pour cent
+   * des niveaux SAM (SAM_LEVELS), ce que renvoie VPinSPA ; 15 : niveaux 0 à 15 (blocs posés avant le
+   * 29 novembre 2026, refaits puisque la valeur diffère).
+   */
   top?: number;
   /** Variable de l'objet PinUpPlayer.PinDisplay qui a lancé le pack (« CyberPinball_PuP », « PuPlayer »). */
   pup: string;
@@ -322,8 +326,9 @@ export function captureWatchLines(captures: CaptureImage[], watch: PupCapture, b
   const top = watch.top ?? SPA_TOP;
   return [
     CAPTURE_HEAD + JSON.stringify(settings),
-    `Dim ${P}Full, ${P}Masked, ${P}Probes, ${P}Last, ${P}Next, ${P}Sig, ${P}SigUntil, ${P}Bg, ${P}BgOf`,
+    `Dim ${P}Full, ${P}Masked, ${P}Probes, ${P}Last, ${P}Next, ${P}Sig, ${P}SigUntil, ${P}Bg, ${P}BgOf${spa ? `, ${P}Lut` : ''}`,
     `Sub ${P}Init`,
+    ...(spa ? [`  ${P}Lut = Array(${spaLevelTable(top).join(', ')})`] : []),
     `  Set ${P}Full = CreateObject("Scripting.Dictionary")`,
     `  Set ${P}Bg = CreateObject("Scripting.Dictionary")`,
     `  Set ${P}BgOf = CreateObject("Scripting.Dictionary")`,
@@ -342,17 +347,30 @@ export function captureWatchLines(captures: CaptureImage[], watch: PupCapture, b
     `    If ${P}BgOf.Item(s) <> e Then ${P}Changes = True : ${P}BgOf.Item(s) = e`,
     `  Next`,
     `End Function`,
-    // Contrôleur VPinSPA : RawDmdPixels en niveaux 0 à top, remis à l'échelle de FlexDMD (0, 17 … 255) pour que tout le reste soit commun.
+    // Contrôleur VPinSPA : RawDmdPixels (0 à top), remis à l'échelle de FlexDMD (0, 17 … 255) par une
+    // table pour que tout le reste soit commun. Chaque lecture de RawDmdPixels ou RawDmdColoredPixels
+    // vide l'image du contrôleur (g_needs_DMD_update, Controller.cpp) : quand core.vbs montre le DMD
+    // dans la table (UseVPMDMD, UseVPMColoredDMD, vue bureau), c'est la reconnaissance qui lit et lui
+    // passe l'image, sinon elle la lui volerait.
     ...(spa
       ? [
           `Function ${P}Spa(o)`,
-          `  Dim r, q, i : ${P}Spa = Empty`,
-          `  r = o.RawDmdPixels`,
+          `  Dim r, q, i, v, u, uc : ${P}Spa = Empty`,
+          `  On Error Resume Next`,
+          `  u = False : u = UseDMD : If Err Then Err.Clear : u = False`,
+          `  uc = False : uc = UseColoredDMD : If Err Then Err.Clear : uc = False`,
+          `  If uc And Not u Then r = o.RawDmdColoredPixels Else r = o.RawDmdPixels`,
           `  If Err Then Err.Clear : Exit Function`,
           `  If Not IsArray(r) Then Exit Function`,
+          `  If u Then DMDWidth = o.RawDmdWidth : DMDHeight = o.RawDmdHeight : DMDPixels = r : Err.Clear`,
+          `  If uc And Not u Then DMDWidth = o.RawDmdWidth : DMDHeight = o.RawDmdHeight : DMDColoredPixels = r : Err.Clear`,
           `  If UBound(r) <> ${PIXELS - 1} Then Exit Function`,
           `  ReDim q(${PIXELS - 1})`,
-          `  For i = 0 To ${PIXELS - 1} : q(i) = Int(r(i) * 15 / ${top} + 0.5) * 17 : If q(i) > 255 Then q(i) = 255`,
+          `  For i = 0 To ${PIXELS - 1}`,
+          `    If uc And Not u Then v = Int((r(i) And 255) * ${top} / 255 + 0.5) Else v = r(i)`,
+          `    If v < 0 Then v = 0`,
+          `    If v > ${top} Then v = ${top}`,
+          `    q(i) = ${P}Lut(v)`,
           `  Next`,
           `  ${P}Spa = q`,
           `End Function`,
@@ -531,7 +549,27 @@ export function captureSettings(code: string, pack: string, root: string, pup?: 
 }
 
 /** Niveau le plus clair de Controller.RawDmdPixels (VPinSPA), comme VPinMAME : niveaux 0 à 15. */
-export const SPA_TOP = 15;
+export const SPA_TOP = 100;
+
+/**
+ * Luminosité des 16 niveaux d'un DMD Stern SAM dans RawDmdPixels, en pour cent (levelsam de
+ * video_update_core_dmd, src/wpc/core.c de PinMAME et de VPinSPA). PuPCapture enregistre le niveau
+ * (0 à 15) fois 17.
+ */
+export const SAM_LEVELS = [0, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 90, 100];
+
+/**
+ * Valeur FlexDMD (0, 17 … 255) de chaque valeur 0 à top de RawDmdPixels : niveau SAM le plus proche
+ * pour top 100, niveau direct pour top 15.
+ */
+export function spaLevelTable(top: number): number[] {
+  return Array.from({ length: top + 1 }, (_, v) => {
+    if (top === 15) return v * 17;
+    let best = 0;
+    for (let i = 1; i < SAM_LEVELS.length; i++) if (Math.abs(SAM_LEVELS[i]! - v) < Math.abs(SAM_LEVELS[best]! - v)) best = i;
+    return best * 17;
+  });
+}
 
 /**
  * Variable à laquelle le script affecte CreateObject("VPinSPA.Controller") : le contrôleur des
