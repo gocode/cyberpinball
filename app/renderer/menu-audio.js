@@ -150,14 +150,20 @@
     if (wantedOutput !== name) return;
     sinkId = id;
     sinkLabel = id ? name : 'sortie par défaut'; // i18n-ignore : état lu par les essais (status), jamais affiché
-    for (const track of [music, launch, ...fading]) route(track?.el);
-    for (const el of document.querySelectorAll('audio, video')) route(el);
+    const moves = [];
+    for (const track of [music, launch, ...fading]) moves.push(route(track?.el));
+    for (const el of document.querySelectorAll('audio, video')) moves.push(route(el));
     // Les éléments hors du document (new Audio() : musique du Juke-box…) passés par route avant que
     // la sortie soit trouvée : ni querySelectorAll ni l'écouteur de play ne les voient (13/11/2026,
     // premier morceau du Juke-box sur les haut-parleurs du playfield, sortie par défaut de Windows).
-    for (const el of [...routed]) route(el);
-    window.CyberMedia?.setSink?.(sinkId);
-    window.CyberUiSounds?.setSink?.(sinkId);
+    for (const el of [...routed]) moves.push(route(el));
+    moves.push(window.CyberMedia?.setSink?.(sinkId));
+    moves.push(window.CyberUiSounds?.setSink?.(sinkId));
+    // Le processus principal attend ce constat avant de faire de la sortie du fronton la sortie par
+    // défaut de Windows pour un jeu (game-audio-route.ts) : chaque flux doit avoir quitté la sortie nommée.
+    await Promise.all(moves);
+    if (wantedOutput !== name) return;
+    window.cyber?.menuAudioSink?.({ sortie: name || '', routee: Boolean(id), probleme: sinkProblem });
   }
 
   /**
@@ -166,10 +172,10 @@
    * forcément branchée à la borne.
    */
   function route(el) {
-    if (typeof el?.setSinkId !== 'function') return;
+    if (typeof el?.setSinkId !== 'function') return undefined;
     remember(el);
-    if (el.sinkId === sinkId) return;
-    el.setSinkId(sinkId).catch(() => {});
+    if (el.sinkId === sinkId) return undefined;
+    return el.setSinkId(sinkId).catch(() => {});
   }
 
   /**

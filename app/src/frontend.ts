@@ -390,7 +390,7 @@ import { placePinballFxBackglass, placePinballFxHomeBackglass } from './pinballf
 import { makeBackglass, needsMadeBackglass } from './made-backglass';
 import { launchPinballFx, PINBALLFX_EXIT_HOLD_MS, runningPinballFx, ZEN_LAUNCH_GAMES } from './pinballfx-launcher';
 import { loadingExitHint } from './exit-hint';
-import { placePinballFxPlayfield } from './pinballfx-playfield';
+import { placePinballFxBackglassWindow, placePinballFxPlayfield } from './pinballfx-playfield';
 import { detectPinballFx, detectPinballFx3, detectPinballFxMidnight } from './pinballfx-install';
 import { bridgeZenKeys } from './zen-keys';
 import { fetchAllPinballFx3Backglasses, preparePinballFx3Backglass } from './pinballfx3-backglass';
@@ -424,6 +424,8 @@ import { createFramingMenu } from './cadrage-menu';
 import { createFramingPreviews } from './framing-preview';
 import { loadPlugins } from './plugins';
 import { restoreLeftoverGameAudio, routeGameAudio } from './game-audio-route';
+import { menuAudioCheck, menuAudioMustFollowDefault } from '@cyberpinball/core';
+import { audioSnapshot } from '@cyberpinball/win-displays';
 import { activeVpxIni, audioOutputs, syncConfiguration, usbDevices } from './vpx-ini';
 import { createConfigurationsMenu } from './configurations-menu';
 import { coverDisplay, coverReport, hideCovered, minimizeCovered, recoverExact } from './cover-display';
@@ -969,6 +971,52 @@ function findHeadsetAudio(): string | undefined {
  */
 function menuOutput(): string | undefined {
   return vrFront.headset?.inUse ? (findHeadsetAudio() ?? audioOutput) : audioOutput;
+}
+
+/**
+ * Partie d'un jeu sans choix de sortie dont la sortie posée par défaut est celle du menu
+ * (game-audio-route.ts) : le son du menu suit la sortie par défaut de Windows le temps de la partie — la
+ * même —, puis retrouve sa sortie nommée. Sinon Chromium la perd jusqu'au redémarrage (29/11/2026, PinCab :
+ * la roue sur l'écran du DMD après une partie de Pinball FX ; menuAudioMustFollowDefault dans le cœur).
+ */
+let menuAudioFollowsDefault = false;
+/** Sortie donnée aux sons du front-end (menu, Juke-box) : aucune, donc celle par défaut, pendant une telle partie. */
+function heardMenuOutput(): string | undefined {
+  return menuAudioFollowsDefault ? undefined : menuOutput();
+}
+/** Accusés du rendu (menu-audio.js, « menu-audio-sink ») attendus avant de changer la sortie par défaut. */
+const menuSinkWaiters: { output: string; ack: () => void }[] = [];
+/** Dernière ligne du journal sur la sortie du son du menu : une ligne par changement. */
+let menuSinkSaid = '';
+
+/** Avant de poser `target` comme sortie par défaut : le menu la quitte si c'est la sienne, et on attend que ce soit fait. */
+async function menuAudioLeaves(target: { id: string; name: string }, label: string): Promise<void> {
+  if (!menuAudioMustFollowDefault(menuOutput(), target.id, audioOutputs() ?? [])) return;
+  menuAudioFollowsDefault = true;
+  const acked = new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => resolve(false), 1500);
+    menuSinkWaiters.push({ output: '', ack: () => (clearTimeout(timer), resolve(true)) });
+  });
+  broadcast();
+  const ok = await acked;
+  console.log(`${label} : Son : le menu suit la sortie par défaut de Windows pendant la partie (« ${target.name} », la sienne)${ok ? '' : ' ; le rendu n’a pas confirmé à temps'}.`); // i18n-ignore : journal
+}
+
+/** Après la partie : le menu retrouve sa sortie, et Windows dit quelques secondes plus tard où Cyber Pinball joue vraiment. */
+function menuAudioBack(label: string): void {
+  if (menuAudioFollowsDefault) {
+    menuAudioFollowsDefault = false;
+    broadcast();
+  }
+  setTimeout(() => {
+    try {
+      const check = menuAudioCheck({ menuOutput: menuOutput(), endpoints: audioSnapshot(), pids: new Set(app.getAppMetrics().map((m) => m.pid)), outputs: audioOutputs() ?? [] });
+      if (check?.wrong) console.warn(`${label} : ${check.line}`); // i18n-ignore : journal
+      else if (check) console.log(`${label} : ${check.line}`); // i18n-ignore : journal
+    } catch (error) {
+      console.log(`${label} : Son du menu après la partie pas vérifié (${(error as Error).message}).`); // i18n-ignore : journal
+    }
+  }, 8000).unref();
 }
 /**
  * Sorties du son du Juke-box (Réglages du Juke-box). Casque en usage : tout le son va dans le casque
@@ -1816,7 +1864,7 @@ const library = createLibrary({
     seek: (delta) => jukeboxPlayer.previewSeek(delta),
     state: () => jukeboxPlayer.previewState(),
   },
-  audioOutput: () => menuOutput(),
+  audioOutput: () => heardMenuOutput(),
   phoneRemote,
   phoneUpload: () => phoneUpload,
   openBrowserScreen: (back) => configurations.openBrowserScreen(undefined, back),
@@ -1885,7 +1933,7 @@ const jukeboxPlayer = createJukeboxPlayer({
   windows: () => windows,
   windowRoles: () => windowRoles,
   desk: () => playfieldLandscape(),
-  output: () => menuOutput(),
+  output: () => heardMenuOutput(),
   routes: () => jukeboxAudioRoutes(),
   allow: (file) => allowJukebox(file),
   streamUrl: (file) => streamUrl(file),
@@ -2992,7 +3040,7 @@ const menuSettings = createMenuSettings({
   library,
   settings: () => mediaSettings,
   save: (next) => saveMediaSettings(next),
-  output: () => menuOutput(),
+  output: () => heardMenuOutput(),
   preview: (id) => playUiSound(id),
   wakeDevices: () => wakeDevices(),
   sleepAllowed: () => !powerUnavailable('sleep', power.capabilities()),
@@ -3023,7 +3071,7 @@ const jukeboxSettings = createJukeboxSettings({
   settings: () => mediaSettings,
   save: (next) => saveMediaSettings(next),
   outputs: () => audioOutputs(),
-  menuOutput: () => menuOutput(),
+  menuOutput: () => heardMenuOutput(),
   place: (name) => jukeboxOutputPlace(name),
   test: (route) => {
     const win = windows.get('playfield');
@@ -5017,6 +5065,21 @@ export function startFrontend(): void {
   });
   ipcMain.on('media-error', (event, error: MediaErrorReport) => !isHeadsetView(event.sender) && recordMediaError(error));
   // Fluidité de l'écran des tables relevée par le plateau (cadence-ecran.js) : une ligne au journal.
+  // Son du menu (menu-audio.js) : la sortie où ses flux viennent d'être posés ; une ligne au journal par changement.
+  ipcMain.on('menu-audio-sink', (event, sink: { sortie?: unknown; routee?: unknown; probleme?: unknown } | undefined) => {
+    if (isHeadsetView(event.sender)) return;
+    const output = typeof sink?.sortie === 'string' ? sink.sortie : '';
+    const problem = typeof sink?.probleme === 'string' ? sink.probleme : `« ${output} » introuvable`; // i18n-ignore : journal
+    const line = !output ? 'Son du menu : sur la sortie par défaut de Windows.' : sink?.routee ? `Son du menu : sur « ${output} ».` : `Son du menu : ${problem}.`; // i18n-ignore : journal
+    if (line !== menuSinkSaid) {
+      menuSinkSaid = line;
+      console.log(line);
+    }
+    for (const waiter of menuSinkWaiters.splice(0)) {
+      if (waiter.output === output) waiter.ack();
+      else menuSinkWaiters.push(waiter);
+    }
+  });
   ipcMain.on('screen-pace', (event, pace: unknown) => {
     if (isHeadsetView(event.sender)) return;
     const line = screenPaceLine(pace);
@@ -6341,11 +6404,13 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   }
   // Son : ces jeux n'ont aucun choix de sortie, ils jouent sur la sortie par défaut de Windows (28/11/2026,
   // PinCab : « le son ne sort pas par les bonnes enceintes »). La sortie de l'étape « Son » est posée comme
-  // sortie par défaut le temps de la partie, rendue à la fin (game-audio-route.ts).
-  const giveBackGameAudio =
-    simulated === undefined && !simulatedDisplays() && process.platform === 'win32'
-      ? routeGameAudio({ dataDir: loc.dataDir, label: `${zenName} (${table.id})`, audio: loadCabinet(loc.dataDir)?.audio, outputs: audioOutputs() ?? [], displays: observedDisplays(), log: (line) => console.log(line) })
-      : () => undefined;
+  // sortie par défaut le temps de la partie, rendue à la fin (game-audio-route.ts). Le menu quitte d'abord
+  // cette sortie si c'est la sienne, et la retrouve après (menuAudioLeaves, menuAudioBack).
+  const gameAudioLabel = `${zenName} (${table.id})`;
+  const routesGameAudio = simulated === undefined && !simulatedDisplays() && process.platform === 'win32';
+  const giveBackGameAudio = routesGameAudio
+    ? await routeGameAudio({ dataDir: loc.dataDir, label: gameAudioLabel, audio: loadCabinet(loc.dataDir)?.audio, outputs: audioOutputs() ?? [], displays: observedDisplays(), log: (line) => console.log(line), beforeDefault: (target) => menuAudioLeaves(target, gameAudioLabel) })
+    : () => undefined;
   // Future Pinball : son playfield et son fronton visent le NOM GDI d'un écran que Windows renumérote ; sur un
   // PinCab, le playfield 4K s'ouvrait sur l'écran du DMD (futurepinball-screens.ts). Réglé d'après les rôles.
   if (simulated === undefined && fp && !simulatedDisplays() && process.platform === 'win32') {
@@ -6488,14 +6553,25 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   // principal, essai du 27/11/2026) : sa fenêtre est posée sur l'écran du playfield (pinballfx-playfield.ts).
   // Au plus 40 déplacements : un jeu qui reprendrait sa place à chaque fois ne se bat pas avec nous.
   let playfieldMoves = 0;
+  // Fenêtre « Backglass » du mode borne de Pinball FX : réduite par Windows à la zone de travail de l'écran
+  // (PinCab, 29/11/2026 : 1920 × 1032), posée sur tout l'écran du fronton (pinballfx-playfield.ts). Même borne.
+  let backglassMoves = 0;
   const playfieldWatch =
     simulated === undefined && command && (zenKey === 'pinballfx' || zenKey === 'pinballfxmidnight') && !simulatedDisplays()
       ? setInterval(() => {
-          if (playfieldMoves >= 40) return;
-          const placed = placePinballFxPlayfield(roleRects.find((r) => r.role === 'playfield')?.rect, () => listWindows((w) => w.visible), setWindowBounds, ZEN_LAUNCH_GAMES[zenKey].isWindow);
-          if (placed) {
-            playfieldMoves++;
-            console.log(`${zenName} (${table.id}) : fenêtre du jeu posée sur l'écran du playfield (${placed.x}, ${placed.y}, ${placed.width} × ${placed.height}).`); // i18n-ignore : journal
+          if (playfieldMoves < 40) {
+            const placed = placePinballFxPlayfield(roleRects.find((r) => r.role === 'playfield')?.rect, () => listWindows((w) => w.visible), setWindowBounds, ZEN_LAUNCH_GAMES[zenKey].isWindow);
+            if (placed) {
+              playfieldMoves++;
+              console.log(`${zenName} (${table.id}) : fenêtre du jeu posée sur l'écran du playfield (${placed.x}, ${placed.y}, ${placed.width} × ${placed.height}).`); // i18n-ignore : journal
+            }
+          }
+          if (zenKey === 'pinballfx' && backglassMoves < 40) {
+            const bg = placePinballFxBackglassWindow(roleRects.find((r) => r.role === 'backglass')?.rect, () => listWindows((w) => w.visible), setWindowBounds);
+            if (bg) {
+              backglassMoves++;
+              console.log(`${zenName} (${table.id}) : fenêtre du fronton du jeu posée sur l'écran du fronton (${bg.x}, ${bg.y}, ${bg.width} × ${bg.height}).`); // i18n-ignore : journal
+            }
           }
         }, 1000)
       : undefined;
@@ -6565,6 +6641,7 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   if (simulated === undefined) globalShortcut.register(accelerator(SHORTCUTS.forceStop), () => guest.knock('game.force-stop') && game.stop());
   const result = await game.done;
   giveBackGameAudio();
+  if (routesGameAudio) menuAudioBack(gameAudioLabel);
   if (dmdMirrorWatch) clearInterval(dmdMirrorWatch);
   if (virtualDmdWatch) clearInterval(virtualDmdWatch);
   if (playfieldWatch) clearInterval(playfieldWatch);
@@ -8744,7 +8821,7 @@ function soundView() {
   // Ouverture : la musique de fond choisie, sinon le son de la vidéo d'ouverture du plateau.
   if (state.phase === 'intro') {
     const music = introSource(mediaSettings.intro, introFilesNow(), 'music');
-    return { ...introSound(mediaSettings, music.source === 'file' ? mediaUrl(music.file) : undefined), launchId: undefined, output: menuOutput() };
+    return { ...introSound(mediaSettings, music.source === 'file' ? mediaUrl(music.file) : undefined), launchId: undefined, output: heardMenuOutput() };
   }
   const now = moment();
   const plan =
@@ -8753,7 +8830,7 @@ function soundView() {
       : { video: 0 };
   // Le moment d'un badge ou d'un niveau : la musique de la table se tait le temps de la fête (niveau.js).
   const heard = levelMomentShowing() ? hushForMoment(plan) : plan;
-  return { ...heard, launchId: heard.launch ? launchCount : undefined, output: menuOutput() };
+  return { ...heard, launchId: heard.launch ? launchCount : undefined, output: heardMenuOutput() };
 }
 
 // ---------------------------------------------------------------------------

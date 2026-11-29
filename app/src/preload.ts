@@ -43,6 +43,8 @@ contextBridge.exposeInMainWorld('cyber', {
   mediaError: (error: unknown) => ipcRenderer.send('media-error', error),
   // Fluidité de l'écran des tables pendant le défilement (renderer/cadence-ecran.js, journal).
   screenPace: (pace: unknown) => ipcRenderer.send('screen-pace', pace),
+  // Son du menu (renderer/menu-audio.js) : sortie où chaque flux vient d'être posé (journal, jeux sans choix de sortie).
+  menuAudioSink: (sink: unknown) => ipcRenderer.send('menu-audio-sink', sink),
   // Mode débogage (renderer/debogage-cadence.js) : la page compte ses images quand le processus principal le demande,
   // et dit au bout de combien de temps un média de la roue est prêt.
   onDebugPace: (callback: (on: boolean) => void) => {

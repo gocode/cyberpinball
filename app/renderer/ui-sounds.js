@@ -467,7 +467,7 @@
 
   function setSink(id) {
     sinkId = id || '';
-    if (ctx?.setSinkId) ctx.setSinkId(sinkId).catch(() => {});
+    return ctx?.setSinkId ? ctx.setSinkId(sinkId).catch(() => {}) : Promise.resolve();
   }
 
   window.CyberUiSounds = {

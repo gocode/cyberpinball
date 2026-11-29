@@ -53,3 +53,44 @@ export function gameAudioRoute(input: { defaultId: string | undefined; outputs: 
   if (same(input.defaultId, wanted.id)) return { line: `le jeu joue déjà sur « ${name} », la sortie de l’étape « Son » (${wanted.role}).` }; // i18n-ignore : journal
   return { target: { id: seen.endpointId, name, role: wanted.role }, line: `le jeu n’a pas de choix de sortie : « ${name} » (étape « Son », ${wanted.role}) est posée comme sortie par défaut de Windows pour la partie.` }; // i18n-ignore : journal
 }
+
+// Son du menu et sortie par défaut posée pour un jeu. Chromium (Electron) perd la sortie nommée d'un flux
+// quand cette sortie devient la sortie par défaut de Windows alors que le flux joue, puis que le flux
+// s'arrête avant qu'elle ne soit rendue : tout nouveau son demandé sur elle part ensuite sur la sortie par
+// défaut, jusqu'au redémarrage de Cyber Pinball, même en refaisant setSinkId (29/11/2026, PinCab : après
+// une partie de Pinball FX, la roue sur l'écran du DMD au lieu des enceintes du fronton ; reproduit sur un
+// poste de dev, banc hors écran). Un flux posé sur la sortie par défaut, lui, suit la sortie de Windows
+// sans dommage. Donc : quand la sortie posée pour le jeu est celle du menu, le menu joue d'abord sur la
+// sortie par défaut (c'est la même pendant la partie), et revient sur sa sortie nommée une fois l'ancienne
+// rendue.
+
+/**
+ * Vrai quand la sortie posée pour la partie (`targetId`) est celle du son du menu (`menuOutput`, nom
+ * Windows) : le menu doit quitter sa sortie nommée avant le changement (voir plus haut).
+ */
+export function menuAudioMustFollowDefault(menuOutput: string | undefined, targetId: string | undefined, outputs: readonly ObservedAudioOutput[]): boolean {
+  if (!menuOutput || !targetId) return false;
+  const menu = outputs.find((o) => o.friendlyName === menuOutput);
+  return same(menu?.endpointId, targetId);
+}
+
+/** Une sortie audio et ses sessions, telles que Windows les donne (audioSnapshot de win-displays). */
+export interface PlayingEndpoint {
+  id: string;
+  sessions: readonly { pid: number; state: string }[];
+}
+
+/**
+ * Après une partie : sur quelles sorties Cyber Pinball (`pids` : ses processus, dont le service audio de
+ * Chromium) joue vraiment, d'après Windows, face à la sortie du menu. Rend la ligne du journal, et `wrong`
+ * quand il joue ailleurs que sur la sortie du menu sans y jouer (le défaut ci-dessus revenu).
+ */
+export function menuAudioCheck(input: { menuOutput: string | undefined; endpoints: readonly PlayingEndpoint[]; pids: ReadonlySet<number>; outputs: readonly ObservedAudioOutput[] }): { line: string; wrong: boolean } | undefined {
+  if (!input.menuOutput) return undefined;
+  const nameOf = (id: string) => input.outputs.find((o) => same(o.endpointId, id))?.friendlyName ?? id;
+  const playing = input.endpoints.filter((e) => e.sessions.some((s) => s.state === 'active' && input.pids.has(s.pid))).map((e) => nameOf(e.id));
+  if (!playing.length) return { line: `Son du menu après la partie : rien ne joue en ce moment, sortie voulue « ${input.menuOutput} ».`, wrong: false }; // i18n-ignore : journal
+  const list = playing.map((n) => `« ${n} »`).join(', ');
+  if (playing.includes(input.menuOutput)) return { line: `Son du menu après la partie : Cyber Pinball joue sur ${list}, dont la sortie du menu.`, wrong: false }; // i18n-ignore : journal
+  return { line: `Son du menu après la partie : Cyber Pinball joue sur ${list} et pas sur « ${input.menuOutput} », la sortie du menu ; le son de la roue n'est pas sur la bonne sortie (redémarrer Cyber Pinball la rend).`, wrong: true }; // i18n-ignore : journal
+}

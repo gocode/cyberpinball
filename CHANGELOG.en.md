@@ -9,6 +9,8 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- Pinball FX: in cabinet mode, the game's backglass now fills the whole backglass screen. Windows used to shrink its window to the screen's work area, leaving a margin at the bottom, where the Cyber Pinball backglass showed through, and black bars on the sides.
+- After a game of Pinball FX, Pinball FX3, Pinball FX Midnight or Future Pinball, the wheel plays on its own audio output again (the backglass speakers) instead of the Windows default output. The menu sound follows the default output during the game when it is the same one, then goes back to its own output; the log says which output the menu plays on, and checks after each game where Cyber Pinball really plays.
 - A table already adapted by an earlier version under the old pack name is redone on its own before the game, with the right pack; the log records it.
 - Pinball FX: new "Table backglasses: get the pack" entry on the Pinball FX tables screen. The LaunchBox media pack page opens in Edge, on the backglass screen: you sign in and download it yourself. When Edge closes, Cyber Pinball picks the zip up from Downloads (or "Import the downloaded pack...") and stores the backglass of every table that has none, without replacing anything.
 - Pinball FX: a table with no backglass at all gets a made one, its logo over its blurred, darkened playfield, so the game's backglass window no longer stays empty in cabinet mode. A real backglass found later takes its place, down to the game's cabinet mode folder.
