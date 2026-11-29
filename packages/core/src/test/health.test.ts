@@ -217,6 +217,12 @@ function everyCase(): HealthFacts[] {
     { at, disks: [], glasses3d: { nvapi: true, driver: 45206, stereo: true, emitter: true, playfieldPrimary: true, vpxSupported: true }, vpx: {} },
     { at, disks: [], glasses3d: { nvapi: true, driver: 45206, stereo: true, playfieldPrimary: true, vpxSupported: true }, vpx: {} },
     { at, disks: [], glasses3d: { nvapi: true, driver: 58092, emitter: false, playfieldPrimary: true, vpxSupported: true }, vpx: {} },
+    // Defender (defender.ts) : a ralenti une partie sans exclusion, puis exclusion posée, confirmée, inutile, d'une autre version.
+    { at, disks: [], defender: { status: 'none', lastHit: { table: 'Funhouse', stalls: 60 } }, vpx: {} },
+    { at, disks: [], defender: { status: 'unchecked' }, vpx: {} },
+    { at, disks: [], defender: { status: 'ok' }, vpx: {} },
+    { at, disks: [], defender: { status: 'failed' }, vpx: {} },
+    { at, disks: [], defender: { status: 'stale' }, vpx: {} },
   ];
 }
 

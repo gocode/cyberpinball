@@ -515,6 +515,8 @@ import { nvidia3dVisionFacts, refreshNvidiaDriver, stereoFor } from './nvidia-3d
 import { createDebug } from './debogage';
 import { createDebugMenu } from './debogage-menu';
 import { noteGameCadence, vpxLogSize } from './game-cadence';
+import { createDefenderExclusion } from './defender-exclusion';
+import { createDefenderMenu, type DefenderMenu } from './defender-menu';
 import { shrinkDmdVideos } from './dmd-video-shrink';
 import { createVrFrontend } from './vr-frontend';
 import { closeHeadsetViews, isHeadsetView, openHeadsetViews, sendToHeadsetViews, setHeadsetPainting, type HeadsetPage } from './casque-vues';
@@ -1475,6 +1477,10 @@ const socialMode = socialNetMode(process.env);
 // téléphone gardé la réveille au démarrage (0.1.9-essai.66 : lue avant d'exister, `undefined` dans
 // l'application assemblée, et la télécommande restait « Indisponible »). avant-declaration.test.ts.
 const socialFirewall = createFirewallRule({ exe: process.execPath, simulated: socialMode !== 'public', vpx: () => vpxFirewallTargets(vpxInstall(loc)?.exe), log: (line) => console.log(line) });
+// L'exclusion de VPX de l'analyse de Defender (defender.ts) : posée avec l'autorisation de Windows, notée dans les journaux ;
+// ses écrans (defender-menu.ts) sont créés avec les autres menus, plus loin.
+const defenderExclusion = createDefenderExclusion({ logsDir: path.join(loc.dataDir, 'logs'), simulated: socialMode !== 'public', programs: () => vpxFirewallTargets(vpxInstall(loc)?.exe), log: (line) => console.log(line) });
+let defenderMenu: DefenderMenu | undefined;
 /** Fichier qui arrive du téléphone : le bandeau du menu et l'écran de la télécommande le suivent. */
 let phoneUpload: { name: string; received: number; size: number } | undefined;
 const keptPhones = createKeptPhones(loc.dataDir, { log: (line) => console.log(line) });
@@ -1794,6 +1800,7 @@ const library = createLibrary({
     library.leave();
     startVpxInstall();
   },
+  defender: { command: (id, back) => defenderMenu?.command(id, back), facts: () => defenderMenu?.facts(), openStatus: (back) => defenderMenu?.openStatus(back) },
   setup: () => void relaunchWizard(),
   guest,
   displays: () => observedDisplays(),
@@ -3906,6 +3913,8 @@ function openStartupScreens(screens: { terms: boolean; welcome: boolean }): void
   if (screens.terms) termsMenu.ask(welcome);
   else if (screens.welcome) welcome();
 }
+
+defenderMenu = createDefenderMenu({ library, exclusion: defenderExclusion, logsDir: path.join(loc.dataDir, 'logs'), inGame: () => state.phase !== 'menu' });
 
 const friendsMenu = createFriendsMenu({
   library: {
@@ -7237,7 +7246,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   vrFront.vrWearHint = undefined;
   if (vision3dSource) noteVision3dGame(vision3dLog, vision3dLogFrom);
   if (cadenceLogFrom !== undefined) {
-    const gameLines = noteGameCadence({ logsDir: path.join(loc.dataDir, 'logs'), tableFile: played.file, tableId: table.id, vpxLog, from: cadenceLogFrom, vr: playedVr, others: openDuringGame });
+    const gameLines = noteGameCadence({ logsDir: path.join(loc.dataDir, 'logs'), tableFile: played.file, tableId: table.id, vpxLog, from: cadenceLogFrom, vr: playedVr, others: openDuringGame, defender: { title: table.title, programs: () => defenderExclusion.programs() } });
     // Pré-réglages (mode Auto) : le temps de rendu de la carte graphique, seulement d'une partie sur les écrans sans lunettes 3D.
     if (qualityPrepared && !playedVr && !vrGame && !anaglyphGame) {
       const quality = qualityAfterGame(loc.dataDir, gameLines, activeVpxIni(loc), played.file);
@@ -7402,6 +7411,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // La partie entre amis s'est finie pendant celle d'une autre table (on avait fini avant les
   // autres) : ses résultats, pas encore vus, s'ouvrent au retour ; la notification l'a annoncé.
   else if (!hooks.double && state.phase === 'menu' && friendsMenu.live.unseenResults()) friendsMenu.live.open(() => library.leave());
+  // Defender a ralenti cette partie : la proposition d'exclure VPX de son analyse, au retour seulement (defender.ts).
+  else if (state.phase === 'menu' && !guest.active) defenderMenu?.offerAfterGame(() => library.leave());
   return { result, focusReturned, entered, ...(live ? { live } : {}) };
   } catch (error) {
     // Une préparation annulée ne revient pas plus tard avec un ancien message d'erreur.

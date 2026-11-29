@@ -11,6 +11,9 @@ son interface).
 
 ## 0.2.5
 
+- Quand l'antivirus de Windows (Defender) ralentit une table, Cyber Pinball le constate d'après la mesure de la partie (au moins 3 à-coups, plus de la moitié dans l'analyse de Defender) : "L'antivirus de Windows ralentit cette table", sur la fiche de la table et dans Santé. Cyber Pinball n'interroge jamais Windows sur les antivirus installés.
+- Au retour sur la roue après une partie touchée (jamais pendant la partie), Cyber Pinball propose d'exclure VPX de l'analyse de Defender : Oui, Plus tard (la proposition revient après 3 parties touchées) ou Ne plus proposer. L'exclusion se pose en une seule autorisation de Windows, sur le chemin complet de VPX, après avoir dit ce qu'elle change : Defender n'analyse plus les scripts des tables.
+- La partie suivante confirme que l'exclusion marche, ou le dit et propose de la retirer. Un changement de version de VPX remplace l'ancienne exclusion en une autorisation. "Retirer l'exclusion" est dans Santé, et le désinstalleur la retire. Avec un autre antivirus, la fiche explique sans rien poser.
 - Une table reprise d'une autre installation (PinUP Popper…) qui y était jouée avec un VPX 10.8.0 se joue désormais avec le VPX 10.8.1 de Cyber Pinball, avec toutes ses fonctions : il lit les mêmes tables. Avec le VPX 10.8.0 de l'autre installation, certaines tables quittaient dès l'appui sur Start.
 - Tes tables déjà installées avec un autre VPX 10.8.x repassent d'elles-mêmes sur celui de Cyber Pinball au démarrage, et ce VPX quitte "Autres versions de VPX". Un VPX d'une autre série (10.7, 10.6…) reste proposé.
 - Une partie jouée avec un autre VPX dit dans le journal ce qui l'a finie (Exit, arrêt, échec, code de sortie de VPX) : utile si tu envoies un rapport.

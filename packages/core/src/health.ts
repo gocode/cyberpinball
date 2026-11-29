@@ -18,6 +18,7 @@ import * as path from 'node:path';
 import { compareVersions } from './acquisition';
 import { twinJoysticks, twinJoysticksAdvice, twinJoysticksInUse } from './buttons';
 import { activeConfiguration, chooseConfiguration, chosenId, scoreConfiguration, type CabinetSet } from './configurations';
+import type { DefenderHealthFacts } from './defender';
 import type { HardwareDmdFacts } from './dmd';
 import type { Finding } from './doctor';
 import { formatSize } from './fileops';
@@ -52,10 +53,12 @@ export type HealthTarget =
   /** Télécharger et installer la version de VPX que Cyber Pinball connaît. */
   | { kind: 'install-vpx' }
   /** Un bloc de la fiche technique (PC, Windows, Écrans…). */
-  | { kind: 'sheet'; block: TechBlockId };
+  | { kind: 'sheet'; block: TechBlockId }
+  /** L'écran de Defender : l'état de l'exclusion de VPX, la poser ou la retirer (defender-menu.ts). */
+  | { kind: 'defender' };
 
 /** Chaque sorte de cible : l'application en ouvre une pour chacune (app/src/health.ts). */
-export const HEALTH_TARGET_KINDS = ['system', 'doctor', 'tables', 'install-vpx', 'sheet'] as const satisfies readonly HealthTarget['kind'][];
+export const HEALTH_TARGET_KINDS = ['system', 'doctor', 'tables', 'install-vpx', 'sheet', 'defender'] as const satisfies readonly HealthTarget['kind'][];
 
 export interface HealthLine {
   check: HealthCheckId;
@@ -211,6 +214,8 @@ export interface HealthFacts {
   /** Le PC et Windows, d'après le relevé de la fiche technique ; absent avant le premier. */
   pc?: PcHealthFacts;
   vpx: VpxFacts;
+  /** Defender a ralenti une partie, ou une exclusion de VPX est posée (defender.ts) ; absent sinon. */
+  defender?: DefenderHealthFacts;
 }
 
 /** Comment Link passe (dernière minute relevée par Oculus) et la carte réseau du PC. */
@@ -275,7 +280,7 @@ export function diskSpace(dir: string): { free: number; total: number } | undefi
  * figent, elle a été enregistrée par un VPX plus récent que celui qui la joue (la partie est refusée avant de lancer
  * VPX, avec le moyen d'en choisir un autre).
  */
-export const HEALTH_CHECK_FINDINGS = ['crashReport', 'scriptUnreadable', 'lowRomVolume', 'slowTable', 'screenCap', 'dmdVideosHeavy', 'tableTooNew'] as const satisfies readonly Finding['code'][];
+export const HEALTH_CHECK_FINDINGS = ['crashReport', 'scriptUnreadable', 'lowRomVolume', 'slowTable', 'screenCap', 'antivirusSlow', 'dmdVideosHeavy', 'tableTooNew'] as const satisfies readonly Finding['code'][];
 
 /**
  * Tables à revoir d'après les constats du médecin (`findings` undefined : script jamais lu).
@@ -807,6 +812,28 @@ export function vpxLines(facts: VpxFacts): HealthLine[] {
   return [{ check: 'vpx', state: 'ok', title, detail: t('La plus récente que Cyber Pinball connaisse, sans chercher en ligne'), go: t('Ouvrir les réglages de VPX'), target: SYSTEM('vpx-settings') }];
 }
 
+/**
+ * Defender (defender.ts) : une partie ralentie par l'antivirus de Windows, ou l'exclusion de VPX posée et ce que la
+ * partie suivante en a dit. Une seule ligne, dans le groupe de VPX ; elle mène à l'écran de Defender.
+ */
+export function defenderLines(facts: DefenderHealthFacts): HealthLine[] {
+  const go = (kind: DefenderHealthFacts['status']) => (kind === 'ok' || kind === 'unchecked' ? t('Voir l’exclusion de VPX') : t('Exclure VPX de l’analyse de Defender'));
+  const hit = facts.lastHit ? tn(facts.lastHit.stalls, '{table} : {n} à-coup à la dernière partie touchée', '{table} : {n} à-coups à la dernière partie touchée', { table: facts.lastHit.table, n: facts.lastHit.stalls }) : undefined;
+  const base = { check: 'vpx', go: go(facts.status), target: { kind: 'defender' } } as const;
+  switch (facts.status) {
+    case 'ok':
+      return [{ ...base, state: 'ok', title: t('VPX est exclu de l’analyse de Defender'), detail: t('La partie suivante a confirmé que ça marche') }];
+    case 'unchecked':
+      return [{ ...base, state: 'ok', title: t('VPX est exclu de l’analyse de Defender'), detail: t('La prochaine partie mesurée le confirmera') }];
+    case 'failed':
+      return [{ ...base, state: 'check', title: t('L’exclusion de VPX ne sert à rien ici'), detail: t('Defender a encore ralenti une partie : retire-la') }];
+    case 'stale':
+      return [{ ...base, state: 'check', title: t('L’exclusion de VPX vise une autre version'), detail: t('Une seule autorisation la remplace par celle de la version installée') }];
+    case 'none':
+      return [{ ...base, state: 'check', title: t('Defender ralentit des tables'), ...(hit ? { detail: hit } : {}) }];
+  }
+}
+
 /** Toutes les lignes, contrôle par contrôle ; un contrôle sans fait relevé (pas de racine, pas de modèle de borne) est omis. */
 export function healthLines(facts: HealthFacts): HealthLine[] {
   return [
@@ -823,6 +850,7 @@ export function healthLines(facts: HealthFacts): HealthLine[] {
     ...(facts.vr ? vrLines(facts.vr) : []),
     ...(facts.glasses3d ? glasses3dLines(facts.glasses3d) : []),
     ...vpxLines(facts.vpx),
+    ...(facts.defender ? defenderLines(facts.defender) : []),
   ];
 }
 

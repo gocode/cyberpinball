@@ -195,6 +195,7 @@ export const FINDING_CODES = [
   'dofLocalIni',
   'slowTable',
   'screenCap',
+  'antivirusSlow',
   'lowRomVolume',
   'tableAudioMuted',
   'musicMissing',
@@ -229,6 +230,11 @@ export interface Finding {
    */
   rom?: string;
   neighbour?: string;
+  /**
+   * A command for the system, run with Windows' consent (UAC) by the front-end, not a file operation: the
+   * antivirus finding's "Exclure VPX de l'analyse de Defender" (defender.ts).
+   */
+  command?: { id: 'defenderExclude' | 'defenderRemove'; label: string };
 }
 
 /** What we learnt from the table script. */

@@ -408,6 +408,15 @@ Section "Uninstall"
       ; Et son script, dans ProgramData (firewall.ts, FIREWALL_REPAIR_DIR).
       StrCpy $4 '$4schtasks /delete /tn "Cyber Pinball pare-feu" /f & rmdir /s /q "%ProgramData%\CyberPinball"' ; i18n-ignore : nom de la tâche
     ${EndIf}
+    ; L'exclusion de VPX de l'analyse de Defender (defender.ts), si l'application en a posé une (son état note
+    ; ce qu'elle a posé : Windows cache les exclusions sans droits d'administrateur) : les chemins sous
+    ; $Racine\emulators\vpx\ sont retirés, sous la même autorisation.
+    ${If} ${FileExists} "$Racine\data\logs\defender.json"
+      ${If} $4 != ""
+        StrCpy $4 "$4 & "
+      ${EndIf}
+      StrCpy $4 '$4powershell -NoProfile -Command "Get-MpPreference | ForEach-Object { $$_.ExclusionProcess } | Where-Object { $$_ -like $\'$Racine\emulators\vpx\*$\' } | ForEach-Object { Remove-MpPreference -ExclusionProcess $$_ }"'
+    ${EndIf}
     ${If} $4 != ""
       DetailPrint "$(L_DESINST_PAREFEU)"
       ExecShellWait "runas" "$SYSDIR\cmd.exe" '/d /c $4' SW_HIDE
