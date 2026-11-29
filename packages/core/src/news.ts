@@ -452,7 +452,7 @@ export const NEWS: readonly NewsItem[] = [
     date: '2026-11-18',
     version: '0.2.0',
     get title() { return t('Autres versions de VPX'); },
-    get detail() { return t('Les tables qui tournent mieux avec VPX 10.8.0 se jouent avec lui, table par table.'); },
+    get detail() { return t('Les tables qui tournent mieux avec VPX 10.7 se jouent avec lui, table par table.'); },
     get more() {
       return [
         t('Ajoute un VPX déjà installé sur ce PC (ceux des autres installations sont proposés d’office), puis choisis-le dans la fiche d’une table ou quand elle s’installe. Une table reprise d’une autre installation garde le VPX qui la jouait.'),

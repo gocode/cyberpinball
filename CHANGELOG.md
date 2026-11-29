@@ -11,6 +11,9 @@ son interface).
 
 ## 0.2.5
 
+- Une table reprise d'une autre installation (PinUP Popper…) qui y était jouée avec un VPX 10.8.0 se joue désormais avec le VPX 10.8.1 de Cyber Pinball, avec toutes ses fonctions : il lit les mêmes tables. Avec le VPX 10.8.0 de l'autre installation, certaines tables quittaient dès l'appui sur Start.
+- Tes tables déjà installées avec un autre VPX 10.8.x repassent d'elles-mêmes sur celui de Cyber Pinball au démarrage, et ce VPX quitte "Autres versions de VPX". Un VPX d'une autre série (10.7, 10.6…) reste proposé.
+- Une partie jouée avec un autre VPX dit dans le journal ce qui l'a finie (Exit, arrêt, échec, code de sortie de VPX) : utile si tu envoies un rapport.
 - Tables qui rament sous Windows Defender (Hellboy, Daredevil) : davantage de textes que le script compile pendant la partie sont maintenant compilés une seule fois (ExecuteGlobal d'une variable, y compris dans une Class, Execute d'un texte ou d'une expression simple, Eval d'un nom d'élément bâti). Le script de la table n'est jamais modifié, seulement sa copie.
 - Une partie dont les à-coups viennent de l'antivirus note désormais au journal les compilations de texte qui restent dans le script joué, avec leur forme et leur ligne : un cas de test précis par rapport.
 - Les tables Stern Spike (Ghostbusters LE…) respectent enfin la position du DMD : leur fenêtre DMD est placée avant chaque partie, d'après la place que tu as enregistrée pour la table (ou, sinon, celle de la zone DMD de ta configuration) ; DMD masqué, elle est rangée hors des écrans.

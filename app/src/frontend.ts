@@ -6,10 +6,12 @@ import { ParentalControl, b2sCacheDir, romAudioDir } from '@cyberpinball/core';
 import * as path from 'node:path';
 import { app, BrowserWindow, globalShortcut, ipcMain, net,powerMonitor, screen as electronScreen, session, shell, webContents, type Input, type Rectangle, type WebContents } from 'electron';
 import {
+  otherVpxEndLine,
   otherVpxFor,
   otherVpxLabel,
   otherVpxRefusal,
   readOtherVpx,
+  repairReplacedOtherVpx,
   readVpxFileVersion,
   tableTooNew,
   tooNewRefusal,
@@ -1246,10 +1248,12 @@ function surprisePlayable(table: TableEntry): boolean {
   // Hors écran, la partie simulée joue une table VPX sans lire son fichier : Start la lancerait aussi.
   if (table.emulator === 'vpx' && OFFSCREEN && process.env.CYBERPINBALL_PARTIE_SIMULEE !== undefined) return Boolean(vpxInstall(loc));
   if (table.emulator === 'vpx') {
-    const other = otherVpxFor(table.info, readOtherVpx(loc.dataDir));
+    const own = vpxInstall(loc)?.version;
+    const others = readOtherVpx(loc.dataDir, own);
+    const other = otherVpxFor(table.info, others);
     const engine = other ?? vpxInstall(loc);
     const format = readVpxFileVersion(table.file);
-    return Boolean(engine?.version && format !== undefined && !(other && otherVpxRefusal(other, { exists: fs.existsSync(other.exe), display: false, friends: false })) && !tableTooNew(format, table.info, vpxInstall(loc)?.version, readOtherVpx(loc.dataDir)));
+    return Boolean(engine?.version && format !== undefined && !(other && otherVpxRefusal(other, { exists: fs.existsSync(other.exe), display: false, friends: false })) && !tableTooNew(format, table.info, own, others));
   }
   if (table.emulator === 'futurepinball') {
     const engine = detectFuturePinball(loc.dataDir, loc.root);
@@ -5101,6 +5105,8 @@ export function startFrontend(): void {
   let runtime: VcRuntimeStatus | undefined;
   const { assignments, problem, manual, choose, selection } = syncScreens();
   tables = scanOrdered();
+  // Tables qui avaient choisi un autre VPX de la même série que celui de Cyber Pinball (10.8.0) : repassées sur le nôtre (autres-vpx.ts).
+  if (loc.dataDir && repairReplacedOtherVpx(loc.dataDir, install?.version, tables, (line) => console.log(line))) tables = scanOrdered();
   // Table au démarrage : la première de l'ordre choisi, une au hasard, ou la dernière jouée.
   state = { ...state, index: startIndex(tables, mediaSettings.startTable) }; // garde le médaillon : celui du démarrage (Juke-box) se pose ensuite
   // Collection gardée du dernier démarrage (ou imposée par le mode invité) : la table de départ y est prise.
@@ -6628,7 +6634,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   pointAtTable(table);
   // Table jouée avec un autre VPX du PC (autres-vpx.ts) : Cyber Pinball n'en est que le lanceur. Rien de ce
   // qu'il fait pour son VPX 10.8.1 (INI, plugins, VR, PuP, DMD) ; jamais une écriture dans le dossier de ce VPX.
-  const otherVpx = table.emulator === 'vpx' ? otherVpxFor(table.info, readOtherVpx(loc.dataDir)) : undefined;
+  // Jamais un VPX de la même série que celui de Cyber Pinball (ownVpxReplaces) : la liste lue sans eux.
+  const otherVpx = table.emulator === 'vpx' ? otherVpxFor(table.info, readOtherVpx(loc.dataDir, vpxInstall(loc)?.version)) : undefined;
   const install = otherVpx ? { exe: otherVpx.exe, version: otherVpx.version } : vpxInstall(loc);
   if (!install && table.emulator === 'vpx') return undefined;
   // Une sauvegarde automatique cède la place (elle reprendra au prochain moment libre) ; une sauvegarde
@@ -6699,7 +6706,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     return undefined;
   }
   // Table enregistrée par un VPX plus récent (vpx-format.ts) : celui-ci afficherait une erreur et la chargerait mal.
-  const tooNew = table.emulator === 'vpx' && simulated === undefined ? tableTooNew(readVpxFileVersion(table.file), table.info, vpxInstall(loc)?.version, readOtherVpx(loc.dataDir)) : undefined;
+  const tooNew = table.emulator === 'vpx' && simulated === undefined ? tableTooNew(readVpxFileVersion(table.file), table.info, vpxInstall(loc)?.version, readOtherVpx(loc.dataDir, vpxInstall(loc)?.version)) : undefined;
   if (tooNew) {
     console.log(`Partie (${table.id}) refusée : enregistrée par VPX ${tooNew.table}, plus récent que ${tooNew.player}.`); // i18n-ignore : journal
     state = { ...state, phase: 'message', help: false, message: tooNewRefusal(tooNew) };
@@ -7128,7 +7135,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // Exit de la borne (touche ou bouton du joystick), lu ici quelle que soit la fenêtre au premier plan, arrête
   // la partie et ramène à la roue (essai.30 : le joueur restait bloqué sur cet écran).
   // Un autre VPX peut avoir des boutons différents : Exit de la borne ferme toujours sa partie.
-  const stopOtherExit = otherVpx && simulated === undefined ? vrFront.watchExitWhileWaiting(() => true, () => game.stop()) : undefined;
+  let otherExitPressed = false;
+  const stopOtherExit = otherVpx && simulated === undefined ? vrFront.watchExitWhileWaiting(() => true, () => { otherExitPressed = true; game.stop(); }) : undefined;
   const stopWaitExit = vrGame !== undefined ? vrFront.watchExitWhileWaiting(() => Boolean(vrFront.vrWearHint) && !vrFront.headset?.worn, () => {
     console.log(`Réalité virtuelle (${played.id}) : Exit pendant l'attente du casque ; la partie s'arrête, retour à la roue.`); // i18n-ignore : journal
     game.stop();
@@ -7193,6 +7201,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   if (load) console.log(load);
   stopWaitExit?.();
   endCard.close();
+  // Partie avec un autre VPX : ce qui l'a finie (Exit, arrêt, échec, code de sortie), au journal (autres-vpx.ts).
+  if (otherVpx) console.log(otherVpxEndLine(otherVpx, { ...result, stopAsked: gameStopAsked, exitButton: otherExitPressed }));
   // VPX parti : le dernier score connu est gardé ; le VPinballX.ini et memmaps reviennent comme avant.
   const trackedGames = soloWatch?.stop();
   soloSetup?.restore();

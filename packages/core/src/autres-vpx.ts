@@ -1,6 +1,10 @@
-// Autres versions de VPX : un VPX déjà installé sur le PC (10.8.0, 10.7…), choisi table par table.
+// Autres versions de VPX : un VPX déjà installé sur le PC (10.7, 10.6…), choisi table par table.
 // Cyber Pinball ne l'installe jamais : VPinMAME et B2S Server, dont ces versions ont besoin,
 // s'inscrivent dans le registre de Windows ; c'est l'installation du joueur, avec ses propres réglages.
+//
+// Jamais un VPX de la même série que celui de Cyber Pinball (10.8.0 quand le nôtre est 10.8.1, ownVpxReplaces) :
+// le nôtre lit les mêmes tables, avec ses correctifs, plugins et réglages. Décision du 29/11/2026, après des
+// parties de 10 à 25 s avec le VPX 10.8.0 d'une installation PinUP Popper reprise.
 //
 // Pour une table jouée ainsi, Cyber Pinball n'est qu'un lanceur : l'exécutable avec la table (-Play), son
 // VPinballX.ini à lui (écrans, fronton, DMD réglés pour lui), puis le retour à la roue. Rien de ce que
@@ -18,6 +22,8 @@ import { readWholeFile } from './boundedread';
 import { samePath } from './fileops';
 import { t, tLater, type LaterText } from './i18n';
 import { peFileVersion } from './vc-runtime';
+import { readInfo } from './tables';
+import { vpxExitName } from './vpxfailure';
 import { vpxFormatName, vpxReadableFormat, vpxVersionName } from './vpx-format';
 
 /** Un autre VPX, déjà installé sur le PC. */
@@ -61,16 +67,39 @@ export function ownVpxLabel(version: string | undefined): string {
   return version ? t('VPX {version} de Cyber Pinball', { version: otherVpxShortVersion(version.replace(/-/g, '.')) }) : t('VPX de Cyber Pinball');
 }
 
-export function readOtherVpx(dataDir: string): OtherVpx[] {
+/**
+ * La liste. `ownVersion` (version du VPX de Cyber Pinball, « 10.8.1-5436 ») : sans les VPX qu'il remplace
+ * (ownVpxReplaces), qu'aucune table ne joue plus ; sans elle, la liste telle qu'écrite.
+ */
+export function readOtherVpx(dataDir: string, ownVersion?: string): OtherVpx[] {
   try {
     const parsed = JSON.parse(fs.readFileSync(path.join(dataDir, OTHER_VPX_FILE), 'utf8')) as { versions?: unknown };
     if (!Array.isArray(parsed.versions)) return [];
     return parsed.versions.filter(
-      (v): v is OtherVpx => !!v && typeof v === 'object' && ['id', 'exe', 'version'].every((k) => typeof (v as Record<string, unknown>)[k] === 'string' && (v as Record<string, string>)[k]!.length > 0),
+      (v): v is OtherVpx =>
+        !!v &&
+        typeof v === 'object' &&
+        ['id', 'exe', 'version'].every((k) => typeof (v as Record<string, unknown>)[k] === 'string' && (v as Record<string, string>)[k]!.length > 0) &&
+        !ownVpxReplaces((v as OtherVpx).version, ownVersion),
     );
   } catch {
     return [];
   }
+}
+
+/**
+ * Le VPX de Cyber Pinball (`own`, « 10.8.1-5436 ») remplace-t-il cet autre VPX (« 10.8.0.2058 ») ? Oui pour la même
+ * série (10.8.x) quand il ouvre tout ce que l'autre ouvre : la table se joue avec le nôtre, sans rien proposer. Une
+ * préversion 10.9 numérotée « 10.8.1.6012 » ouvre des tables que le nôtre n'ouvre pas : pas remplacée. `own` inconnu
+ * (VPX de Cyber Pinball absent) : non.
+ */
+export function ownVpxReplaces(other: string, own: string | undefined): boolean {
+  if (!own) return false;
+  const series = (v: string) => v.split(/[.\-]/).slice(0, 2).join('.');
+  if (!/^\d+\.\d+$/.test(series(other)) || series(other) !== series(own)) return false;
+  const theirs = vpxReadableFormat(other);
+  const ours = vpxReadableFormat(own);
+  return theirs !== undefined && ours !== undefined && theirs <= ours;
 }
 
 export function writeOtherVpx(dataDir: string, list: OtherVpx[]): void {
@@ -96,6 +125,9 @@ export function checkOtherVpx(exe: string, ownVersion: string | undefined, read:
   if (!version || !/^10\.\d+\.\d+/.test(version)) return { ok: false, reason: t('Version de VPX introuvable dans ce fichier : seul VPX 10 se lance depuis Cyber Pinball.') };
   if (ownVersion && sameVpxVersion(version, ownVersion)) {
     return { ok: false, reason: t('C’est la version que Cyber Pinball utilise déjà : ses tables n’y perdraient que les fonctions de Cyber Pinball.') };
+  }
+  if (ownVpxReplaces(version, ownVersion)) {
+    return { ok: false, reason: t('{own} lit les mêmes tables : elles se jouent avec lui, avec toutes ses fonctions.', { own: ownVpxLabel(ownVersion) }) };
   }
   return { ok: true, version };
 }
@@ -152,10 +184,75 @@ export function otherVpxFor(info: { [key: string]: unknown }, list: OtherVpx[]):
 /**
  * L'autre VPX de la liste qui correspond à l'exécutable avec lequel une autre installation jouait la table
  * (PinUP Popper : émulateur et ALTEXE de la table) : le même fichier, sinon la même version. undefined : le
- * VPX de Cyber Pinball (même version que lui, ou version absente de la liste : rien n'est proposé).
+ * VPX de Cyber Pinball (même série que lui, `ownVersion`, ou version absente de la liste : rien n'est proposé).
  */
-export function matchOtherVpx(list: OtherVpx[], exe: string, version: string | undefined): OtherVpx | undefined {
-  return list.find((v) => samePath(v.exe, exe)) ?? (version ? list.find((v) => v.version === version) : undefined);
+export function matchOtherVpx(list: OtherVpx[], exe: string, version: string | undefined, ownVersion?: string): OtherVpx | undefined {
+  if (version && ownVpxReplaces(version, ownVersion)) return undefined;
+  const usable = list.filter((v) => !ownVpxReplaces(v.version, ownVersion));
+  return usable.find((v) => samePath(v.exe, exe)) ?? (version ? usable.find((v) => v.version === version) : undefined);
+}
+
+/** La version d'un identifiant de la liste (« vpx-10.8.0-2058 » → « 10.8.0.2058 »), pour un choix dont le VPX n'y est plus. */
+function versionOfId(id: string): string | undefined {
+  const m = /^vpx-(\d+\.\d+\.\d+)(?:-(\d+))?/.exec(id);
+  return m ? (m[2] ? `${m[1]}.${m[2]}` : m[1]) : undefined;
+}
+
+/**
+ * Réparation au démarrage : les VPX de la liste que celui de Cyber Pinball remplace (ownVpxReplaces) en sortent, et
+ * les tables qui les avaient choisis (dans la liste ou déjà retirés : leur identifiant porte la version) repassent
+ * sur le VPX de Cyber Pinball, une ligne au journal pour chacun. Rend le nombre de .info réécrits.
+ */
+export function repairReplacedOtherVpx(dataDir: string, ownVersion: string | undefined, tables: { file: string; infoFile: string; info: { [key: string]: unknown } }[], log: (line: string) => void): number {
+  if (!ownVersion) return 0;
+  const list = readOtherVpx(dataDir);
+  const replaced = list.filter((v) => ownVpxReplaces(v.version, ownVersion));
+  const own = ownVpxLabel(ownVersion);
+  if (replaced.length) {
+    writeOtherVpx(dataDir, list.filter((v) => !replaced.includes(v)));
+    for (const v of replaced) log(`Autres versions de VPX : ${otherVpxLabel(v)} (${v.exe}) retiré, ${own} lit les mêmes tables.`); // i18n-ignore : journal
+  }
+  let changed = 0;
+  for (const table of tables) {
+    const id = vpxChoiceOf(table.info);
+    if (!id) continue;
+    const was = replaced.find((v) => v.id === id) ?? (list.some((v) => v.id === id) ? undefined : { version: versionOfId(id) });
+    if (!was?.version || !ownVpxReplaces(was.version, ownVersion)) continue;
+    try {
+      writeFileAtomic(table.infoFile, JSON.stringify(withVpxChoice(readInfo(table.infoFile), undefined), null, 2) + '\n');
+      changed++;
+      log(`Table ${path.basename(table.file)} : jouée avec ${own} au lieu de ${otherVpxLabel({ version: was.version })}, de la même série.`); // i18n-ignore : journal
+    } catch (error) {
+      log(`Table ${path.basename(table.file)} : choix de ${otherVpxLabel({ version: was.version })} pas réparé (${(error as Error).message}).`); // i18n-ignore : journal
+    }
+  }
+  // Le total : un rapport de joueur montre que la réparation a eu lieu, et sur combien de tables.
+  if (changed) log(`Autres versions de VPX : ${changed} table${changed > 1 ? 's' : ''} de la même série repassée${changed > 1 ? 's' : ''} sur ${own}.`); // i18n-ignore : journal
+  return changed;
+}
+
+/**
+ * Ligne du journal à la fin d'une partie jouée avec un autre VPX : sa durée et ce qui l'a finie (Exit de la borne,
+ * arrêt par Cyber Pinball, échec, code de sortie de VPX). Sans elle, une partie de quelques secondes ne laissait que
+ * « aucun score relevé » (rapport du 28/11/2026).
+ */
+export function otherVpxEndLine(
+  v: Pick<OtherVpx, 'version' | 'exe'>,
+  r: { ok: boolean; failure?: string; message?: string; exitCode: number | null; seconds: number; loadSeconds?: number; logWritten?: boolean; stopAsked: boolean; exitButton: boolean },
+): string {
+  const code = r.exitCode === null ? 'sans code' : `code ${r.exitCode}${vpxExitName(r.exitCode) ? ` (${vpxExitName(r.exitCode)})` : ''}`; // i18n-ignore : journal
+  const cause = r.exitButton
+    ? 'Exit de la borne' // i18n-ignore : journal
+    : r.stopAsked
+      ? 'arrêt demandé par Cyber Pinball' // i18n-ignore : journal
+      : r.failure
+        ? `échec « ${r.failure} »${r.message ? ` : ${r.message}` : ''}` // i18n-ignore : journal
+        : r.exitCode === 0
+          ? 'VPX s’est fermé de lui-même' // i18n-ignore : journal
+          : 'VPX s’est arrêté'; // i18n-ignore : journal
+  const load = r.loadSeconds !== undefined ? `, chargement ${Math.round(r.loadSeconds)} s` : ''; // i18n-ignore : journal
+  const log = r.logWritten === false ? ', aucun journal écrit par VPX' : ''; // i18n-ignore : journal
+  return `Partie avec ${otherVpxLabel(v)} (${v.exe}) : fin après ${Math.round(r.seconds)} s de jeu${load} ; cause : ${cause}, ${code}${log}.`; // i18n-ignore : journal
 }
 
 /**

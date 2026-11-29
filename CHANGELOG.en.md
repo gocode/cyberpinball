@@ -9,6 +9,9 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- A table taken over from another installation (PinUP Popper…) where it was played with VPX 10.8.0 is now played with Cyber Pinball's VPX 10.8.1, with all its features: it reads the same tables. With the other installation's VPX 10.8.0, some tables quit as soon as Start was pressed.
+- Your tables already installed with another VPX 10.8.x switch back to Cyber Pinball's on startup, and that VPX leaves "Other VPX versions". A VPX from another series (10.7, 10.6…) is still offered.
+- A game played with another VPX now logs what ended it (Exit, stop, failure, VPX exit code): useful if you send a report.
 - Tables that stutter under Windows Defender (Hellboy, Daredevil): more of the text a script compiles during play is now compiled only once (ExecuteGlobal of a variable, including inside a Class, Execute of a text or a simple expression, Eval of a built element name). The table's own script is never modified, only its copy.
 - A game whose stutters come from the antivirus now logs the text compilations still left in the played script, with their form and line: one precise test case per report.
 - Stern Spike tables (Ghostbusters LE...) now follow the DMD position: their DMD window is placed before each game, from the place you saved for the table (or, failing that, the DMD zone of your configuration); with the DMD hidden, it is parked off the screens.

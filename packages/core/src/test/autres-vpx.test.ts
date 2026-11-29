@@ -1,6 +1,6 @@
 // Autres versions de VPX (autres-vpx.ts) : un VPX déjà installé sur le PC (10.8.0…), choisi table par table.
-// Invariants : la liste n'accepte qu'un exécutable de VPX 10 d'une autre version
-// que celle de Cyber Pinball ; le choix d'une table vit dans son .info sans toucher au reste ; un choix dont le
+// Invariants : la liste n'accepte qu'un exécutable de VPX 10 d'une autre série
+// que celle de Cyber Pinball, et une table n'est jamais jouée avec un VPX de la même série (10.8.0 pour notre 10.8.1) ; le choix d'une table vit dans son .info sans toucher au reste ; un choix dont le
 // VPX a été retiré ne compte plus ; la base de Popper dit avec quel exécutable chaque table était jouée (dossier
 // de l'émulateur, ALTEXE), sans rien deviner d'un ALTEXE propre au script de lancement ; une partie avec un autre
 // VPX ne prépare rien de ce qui est propre au VPX de Cyber Pinball et n'écrit jamais dans le dossier de l'autre.
@@ -15,12 +15,15 @@ import {
   addOtherVpx,
   checkOtherVpx,
   matchOtherVpx,
+  otherVpxEndLine,
   otherVpxFor,
   otherVpxLabel,
   otherVpxRefusal,
+  ownVpxReplaces,
   popperGameExe,
   readOtherVpx,
   removeOtherVpx,
+  repairReplacedOtherVpx,
   sameVpxVersion,
   vpxChoiceOf,
   withVpxChoice,
@@ -71,10 +74,14 @@ test('le faux exécutable porte bien sa version (comme VPinballX64.exe 10.8.0.20
   assert.equal(peFileVersion(fakeExe('10.8.0.2051')), '10.8.0.2051');
 });
 
-test('un autre VPX : un exécutable de VPX 10, d’une autre version que celle de Cyber Pinball', () => {
+test('un autre VPX : un exécutable de VPX 10, d’une autre série que celle de Cyber Pinball', () => {
   const dir = tmp();
-  const exe = write(path.join(dir, 'VPinballX64.exe'), fakeExe('10.8.0.2051'));
-  assert.deepEqual(checkOtherVpx(exe, '10.8.1-5436'), { ok: true, version: '10.8.0.2051' });
+  const exe = write(path.join(dir, 'VPinballX64.exe'), fakeExe('10.7.4.1'));
+  assert.deepEqual(checkOtherVpx(exe, '10.8.1-5436'), { ok: true, version: '10.7.4.1' });
+  // La même série (10.8.0 pour notre 10.8.1) : le nôtre lit les mêmes tables (décision du 29/11/2026).
+  const series = write(path.join(dir, 'popper', 'VPinballX64.exe'), fakeExe('10.8.0.2058'));
+  assert.equal(checkOtherVpx(series, '10.8.1-5436').ok, false);
+  assert.equal(checkOtherVpx(series, undefined).ok, true, 'VPX de Cyber Pinball absent : rien à comparer');
   // La même version que celle de Cyber Pinball : la table n'y perdrait que ses fonctions.
   const same = write(path.join(dir, 'copie', 'VPinballX_BGFX64.exe'), fakeExe('10.8.1.5436'));
   assert.equal(checkOtherVpx(same, '10.8.1-5436').ok, false);
@@ -133,6 +140,100 @@ test('l’exécutable d’une autre installation retrouve son VPX dans la liste 
   assert.equal(matchOtherVpx(list, 'd:\\copie\\vpinballx64.exe', undefined)?.id, 'a');
   assert.equal(matchOtherVpx(list, 'C:\\vPinball\\VisualPinball\\VPinballX_GL64.exe', '10.8.0.2051')?.id, 'a');
   assert.equal(matchOtherVpx(list, 'C:\\vPinball\\VisualPinball\\VPinballX64.exe', '10.8.1.5436'), undefined);
+});
+
+// Rapport du 28/11/2026 (borne d'un joueur) : les tables reprises de PinUP Popper se jouaient avec le VPX 10.8.0 de
+// Popper, déclaré dans Autres versions de VPX, et quittaient dès Start. Décision du 29/11/2026 : même série que le
+// VPX de Cyber Pinball, c'est le nôtre, sans rien proposer ; jamais le VPX d'une autre installation de cette série.
+test('même série que le VPX de Cyber Pinball : jamais proposé, jamais lu, jamais rapproché', () => {
+  const own = '10.8.1-5436';
+  assert.ok(ownVpxReplaces('10.8.0.2058', own));
+  assert.ok(ownVpxReplaces('10.8.1.5436', own));
+  assert.ok(!ownVpxReplaces('10.7.4.0', own));
+  assert.ok(!ownVpxReplaces('10.6.0.0', own));
+  assert.ok(!ownVpxReplaces('10.8.0.2058', undefined), 'VPX de Cyber Pinball absent : rien n’est remplacé');
+  // Une préversion 10.9 numérotée 10.8.1.6012 ouvre des tables que le nôtre n'ouvre pas : gardée.
+  assert.ok(!ownVpxReplaces('10.8.1.6012', own));
+  const popper = 'C:\\vPinball\\VisualPinball\\VPinballX64.exe';
+  const list: OtherVpx[] = [
+    { id: 'vpx-10.8.0-2058', exe: popper, version: '10.8.0.2058' },
+    { id: 'vpx-10.7.4-0', exe: 'C:\\vPinball\\VisualPinball\\VPinballX107_64bit.exe', version: '10.7.4.0' },
+  ];
+  // Rapprochement de l'installation d'origine : la table de l'émulateur 10.8.0 garde le VPX de Cyber Pinball.
+  assert.equal(matchOtherVpx(list, popper, '10.8.0.2058', own), undefined);
+  assert.equal(matchOtherVpx(list, 'D:\\Autre\\VPinballX64.exe', '10.8.0.2058', own), undefined);
+  assert.equal(matchOtherVpx(list, list[1]!.exe, '10.7.4.0', own)?.id, 'vpx-10.7.4-0');
+  // La liste lue pour jouer, la fiche et le plan : sans la 10.8.0.
+  const dir = tmp();
+  writeOtherVpx(dir, list);
+  assert.deepEqual(readOtherVpx(dir, own).map((v) => v.id), ['vpx-10.7.4-0']);
+  assert.deepEqual(readOtherVpx(dir).map((v) => v.id), ['vpx-10.8.0-2058', 'vpx-10.7.4-0']);
+  // Une table qui l'avait choisie se joue avec le nôtre.
+  assert.equal(otherVpxFor(withVpxChoice({}, 'vpx-10.8.0-2058'), readOtherVpx(dir, own)), undefined);
+  // Le plan d'installation et le menu passent la version du nôtre.
+  const menu = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'autres-vpx-menu.ts'), 'utf8');
+  assert.match(menu, /matchOtherVpx\(others, exe, versionOf\(exe\), ownVersion\)/);
+  assert.match(menu, /readOtherVpx\(host\.dataDir\(\), host\.ownVersion\(\)\)/);
+});
+
+test('réparation : les tables déjà installées avec un autre VPX 10.8.x repassent sur celui de Cyber Pinball', () => {
+  const dir = tmp();
+  const own = '10.8.1-5436';
+  writeOtherVpx(dir, [
+    { id: 'vpx-10.8.0-2058', exe: 'C:\\vPinball\\VisualPinball\\VPinballX64.exe', version: '10.8.0.2058' },
+    { id: 'vpx-10.7.4-0', exe: 'C:\\vPinball\\VisualPinball\\VPinballX107_64bit.exe', version: '10.7.4.0' },
+  ]);
+  const table = (name: string, vpx: string | undefined) => {
+    const infoFile = path.join(dir, 'Tables', name, `${name}.info`);
+    const info = withVpxChoice({ Info: { Title: name }, User: { StartCount: 3 } }, vpx);
+    write(infoFile, JSON.stringify(info));
+    return { file: path.join(dir, 'Tables', name, `${name}.vpx`), infoFile, info };
+  };
+  const tables = [
+    table('Apollo', 'vpx-10.8.0-2058'),
+    table('Indiana', 'vpx-10.7.4-0'),
+    table('Ancien', 'vpx-10.8.0-2051'), // VPX déjà retiré de la liste : son identifiant dit sa version
+    table('Maison', undefined),
+  ];
+  const lines: string[] = [];
+  assert.equal(repairReplacedOtherVpx(dir, own, tables, (l) => lines.push(l)), 2);
+  const choice = (i: number) => vpxChoiceOf(JSON.parse(fs.readFileSync(tables[i]!.infoFile, 'utf8')) as Record<string, unknown>);
+  assert.equal(choice(0), undefined);
+  assert.equal(choice(1), 'vpx-10.7.4-0', 'une autre série garde son VPX');
+  assert.equal(choice(2), undefined);
+  assert.equal(choice(3), undefined);
+  // Le reste du .info est gardé.
+  assert.deepEqual(JSON.parse(fs.readFileSync(tables[0]!.infoFile, 'utf8')).User, { StartCount: 3 });
+  // La liste ne garde que la 10.7 ; chaque réparation a sa ligne au journal.
+  assert.deepEqual(readOtherVpx(dir).map((v) => v.id), ['vpx-10.7.4-0']);
+  assert.equal(lines.length, 4);
+  assert.match(lines.join('\n'), /Apollo\.vpx : jouée avec VPX 10\.8\.1 de Cyber Pinball au lieu de VPX 10\.8\.0/);
+  assert.match(lines.at(-1)!, /2 tables de la même série repassées sur VPX 10\.8\.1 de Cyber Pinball/, 'le total, en dernier');
+  // Une seconde fois : rien à faire, rien au journal, la table 10.7 toujours avec son VPX.
+  const again = tables.map((x) => ({ ...x, info: JSON.parse(fs.readFileSync(x.infoFile, 'utf8')) as Record<string, unknown> }));
+  const quiet: string[] = [];
+  assert.equal(repairReplacedOtherVpx(dir, own, again, (l) => quiet.push(l)), 0);
+  assert.deepEqual(quiet, []);
+  assert.equal(choice(1), 'vpx-10.7.4-0');
+  // VPX de Cyber Pinball absent : rien n'est touché.
+  assert.equal(repairReplacedOtherVpx(dir, undefined, tables, () => {}), 0);
+});
+
+test('fin d’une partie avec un autre VPX : la cause au journal', () => {
+  const v = { exe: 'C:\\vPinball\\VisualPinball\\VPinballX107_64bit.exe', version: '10.7.4.0' };
+  const base = { ok: true, exitCode: 0, seconds: 14.2, loadSeconds: 8.4, stopAsked: false, exitButton: false };
+  assert.match(otherVpxEndLine(v, base), /VPX 10\.7\.4 .*fin après 14 s de jeu, chargement 8 s ; cause : VPX s’est fermé de lui-même, code 0\./);
+  assert.match(otherVpxEndLine(v, { ...base, stopAsked: true, exitButton: true }), /cause : Exit de la borne/);
+  assert.match(otherVpxEndLine(v, { ...base, stopAsked: true }), /cause : arrêt demandé par Cyber Pinball/);
+  assert.match(otherVpxEndLine(v, { ...base, ok: false, failure: 'crash', exitCode: 0xc0000005 }), /échec « crash ».*code -?\d+ \(0xC0000005/);
+  assert.match(otherVpxEndLine(v, { ...base, exitCode: null, logWritten: false }), /sans code, aucun journal écrit par VPX/);
+  // Branché dans la partie : après game.done, pour un autre VPX seulement, avec Exit de la borne.
+  const src = frontendSource();
+  assert.match(src, /if \(otherVpx\) console\.log\(otherVpxEndLine\(otherVpx, \{ \.\.\.result, stopAsked: gameStopAsked, exitButton: otherExitPressed \}\)\);/);
+  assert.match(src, /otherExitPressed = true; game\.stop\(\);/);
+  // Réparation au démarrage, et la liste lue sans les VPX remplacés partout où elle sert à jouer.
+  assert.match(src, /repairReplacedOtherVpx\(loc\.dataDir, install\?\.version, tables,/);
+  assert.doesNotMatch(src, /readOtherVpx\(loc\.dataDir\)/);
 });
 
 test('PinUP Popper : l’exécutable de chaque table d’après son émulateur et son ALTEXE, rien de deviné', () => {
@@ -269,7 +370,7 @@ test('avec un autre VPX, le lecteur des PuP-Packs, dmdext et B2S Server font la 
 test('une partie avec un autre VPX ne prépare rien du VPX de Cyber Pinball et n’écrit pas dans son dossier', () => {
   const src = frontendSource();
   const body = src.slice(src.indexOf('async function play('), src.indexOf('const stopGame = game.stop;'));
-  assert.match(body, /const otherVpx = table\.emulator === 'vpx' \? otherVpxFor\(table\.info, readOtherVpx\(loc\.dataDir\)\) : undefined;/);
+  assert.match(body, /const otherVpx = table\.emulator === 'vpx' \? otherVpxFor\(table\.info, readOtherVpx\(loc\.dataDir, vpxInstall\(loc\)\?\.version\)\) : undefined;/);
   // Chaque préparation propre au VPX 10.8.1 de Cyber Pinball est gardée par !otherVpx.
   for (const [what, pattern] of [
     ['PuP-Pack', /if \(!otherVpx\) preparePupPack\(table\);/],
