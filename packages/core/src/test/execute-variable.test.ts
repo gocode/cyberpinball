@@ -64,8 +64,9 @@ test('repérage : Execute d’une variable dans une procédure ; pas dans une Cl
   const found = (code: string) => compatFixesFound(scriptCode(code));
   assert.deepEqual(found('Class Q\r\n  Sub Run\r\n    Execute mCmd\r\n  End Sub\r\nEnd Class\r\n'), []);
   assert.deepEqual(found('Sub Run\r\n  With Obj\r\n    Execute c\r\n  End With\r\nEnd Sub\r\n'), []);
-  assert.deepEqual(found('Sub Run\r\n  Execute "Say 1"\r\nEnd Sub\r\n'), []);
-  assert.deepEqual(found('Sub Run\r\n  Execute a & b\r\nEnd Sub\r\n'), []);
+  assert.deepEqual(found('Sub Run\r\n  Execute "Say 1"\r\nEnd Sub\r\n'), ['executeOnce'], 'texte écrit tel quel : compilé une fois (29/11/2026)');
+  assert.deepEqual(found('Sub Run\r\n  Execute a & b\r\nEnd Sub\r\n'), ['executeOnce']);
+  assert.deepEqual(found('Sub Run\r\n  Execute f(1)\r\nEnd Sub\r\n'), []);
   assert.deepEqual(found('Sub Run(c) : Execute c : End Sub\r\n'), []);
   assert.deepEqual(found('Execute c\r\n'), [], 'hors procédure : rien');
   assert.deepEqual(found('Sub Run\r\n  \' Execute c\r\nEnd Sub\r\n'), []);

@@ -23,6 +23,9 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
+  spaDmdValues,
+  spaRegistryKey,
+  validRomName,
   buttonKeys,
   cabinetRoleLabel,
   dmdIniUpdate,
@@ -69,7 +72,7 @@ import {
   type TableEntry,
   type VpxDisplayIdFormat,
 } from '@cyberpinball/core';
-import { bringToFront, keysDown, listWindows, setWindowBounds, tapKey, type WindowInfo } from '@cyberpinball/win-displays';
+import { bringToFront, hkcuSetValue, keysDown, listWindows, setWindowBounds, tapKey, type WindowInfo } from '@cyberpinball/win-displays';
 import { app, ipcMain, type BrowserWindow, type Input } from 'electron';
 import { keyboardFollows } from './foreground';
 import { joystickButtonsHeld, onJoystickInput, watchJoystickButtons } from './joystick-input';
@@ -197,6 +200,37 @@ export function prepareDmdPlace(table: TableEntry, ctx: { cabinet: CabinetConfig
   if (place && !display) return `Position du DMD (${table.id}) : écran de la place enregistrée absent, position générale pour cette partie.`; // i18n-ignore : journal
   if (place) return `Position du DMD (${table.id}) : ${place.hidden ? 'masqué' : `place de la table (${update.written?.ScoreViewWidth} × ${update.written?.ScoreViewHeight} en ${update.written?.ScoreViewWndX}, ${update.written?.ScoreViewWndY})`}${update.content === undefined ? ', déjà écrite' : ''}.`; // i18n-ignore : journal
   return update.content !== undefined ? `Position du DMD (${table.id}) : la table suit de nouveau la position générale.` : undefined; // i18n-ignore : journal
+}
+
+/**
+ * Tables Stern Spike (VPinSPA.Controller) : la fenêtre DMD est celle du contrôleur, qui lit sa place
+ * dans HKCU\Software\Freeware\Visual PinMame\<rom> (vpinspa-dmd.ts), pas dans le .ini de la table.
+ * Écrite avant chaque partie, de la place de la table, sinon de la zone DMD de la configuration.
+ * Rend la ligne du journal. Le registre de la ROM est celui de l'utilisateur (HKCU), jamais HKLM.
+ */
+export function prepareSpaDmdPlace(
+  table: TableEntry,
+  spa: { rom?: string },
+  ctx: { cabinet: CabinetConfiguration; displays: ObservedDisplay[]; dataDir: string },
+  write: (key: string, name: string, value: number) => void = writeRegistryDword,
+): string {
+  if (!validRomName(spa.rom)) return `Position du DMD (${table.id}) : VPinSPA sans nom de ROM lisible dans le script, fenêtre laissée à sa place d'origine.`; // i18n-ignore : journal
+  const matched = matchScreens(ctx.cabinet.screens, ctx.displays).matched;
+  const place = dmdPlaceOf(readDmdPlaces(ctx.dataDir), ctx.cabinet.id, table.id);
+  const values = spaDmdValues(place, ctx.cabinet, [...matched].map(([fingerprint, display]) => ({ fingerprint, display })));
+  if (!values) return `Position du DMD (${table.id}) : VPinSPA, aucun écran pour le DMD, fenêtre laissée à sa place d'origine.`; // i18n-ignore : journal
+  const key = spaRegistryKey(spa.rom);
+  try {
+    for (const [name, value] of Object.entries(values)) write(key, name, value);
+  } catch (error) {
+    return `Position du DMD (${table.id}) : VPinSPA, écriture du registre impossible (${(error as Error).message}).`; // i18n-ignore : journal
+  }
+  return `Position du DMD (${table.id}) : VPinSPA (${spa.rom}) ${place?.hidden ? 'masqué, rangé hors des écrans' : `${values.dmd_width} × ${values.dmd_height} en ${values.dmd_pos_x}, ${values.dmd_pos_y}`}.`; // i18n-ignore : journal
+}
+
+/** Écrit une valeur DWORD sous HKCU, la clé créée au besoin (sans lancer de processus). */
+function writeRegistryDword(key: string, name: string, value: number): void {
+  hkcuSetValue(key, name, value, true);
 }
 
 /** Une fenêtre par écran pendant le menu. */

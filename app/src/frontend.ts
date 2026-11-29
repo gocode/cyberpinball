@@ -483,7 +483,7 @@ import { createFriendContent } from './friend-content';
 import { friendTransport } from './download-sources';
 import { createGameNotices } from './game-notice';
 import { createEndCard } from './carte-fin-partie';
-import { createInGameMenu, prepareDmdPlace } from './in-game-menu';
+import { createInGameMenu, prepareDmdPlace, prepareSpaDmdPlace } from './in-game-menu';
 import { startCabinetVolume, type CabinetVolume } from './cabinet-volume';
 import { createNightMode, type NightMode } from './modenuit';
 import { startNightButton, type NightButton } from './modenuit-bouton';
@@ -6807,8 +6807,12 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   const configuration = otherVpx ? undefined : loadCabinet(loc.dataDir);
   if (configuration) {
     try {
-      const placed = prepareDmdPlace(table, { cabinet: configuration, displays: observedDisplays(), dataDir: loc.dataDir, format: profile.displayIdFormat });
+      const spa = cachedScript(table.file, loc.dataDir)?.spa;
+      const context = { cabinet: configuration, displays: observedDisplays(), dataDir: loc.dataDir, format: profile.displayIdFormat };
+      const placed = prepareDmdPlace(table, context);
       if (placed) console.log(placed);
+      // Tables Stern Spike : la fenêtre DMD de VPinSPA est à elle, placée par le registre de sa ROM.
+      if (spa) console.log(prepareSpaDmdPlace(table, spa, context));
     } catch (error) {
       console.log(`Position du DMD (${table.id}) : préparation impossible (${(error as Error).message}).`); // i18n-ignore : journal
     }

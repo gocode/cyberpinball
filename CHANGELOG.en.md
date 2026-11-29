@@ -9,6 +9,9 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- Tables that stutter under Windows Defender (Hellboy, Daredevil): more of the text a script compiles during play is now compiled only once (ExecuteGlobal of a variable, including inside a Class, Execute of a text or a simple expression, Eval of a built element name). The table's own script is never modified, only its copy.
+- A game whose stutters come from the antivirus now logs the text compilations still left in the played script, with their form and line: one precise test case per report.
+- Stern Spike tables (Ghostbusters LE...) now follow the DMD position: their DMD window is placed before each game, from the place you saved for the table (or, failing that, the DMD zone of your configuration); with the DMD hidden, it is parked off the screens.
 - Quitting Cyber Pinball can no longer hang forever: if the main process stops answering while closing (seen on the cabinet after a Ghostbusters LE game, Windows reported "Application Hang"), an independent safeguard kills it after 25 seconds. Taskbars and screen orientation are given back at the next start, as after a crash.
 - Windows whose renderer stops during shutdown are no longer reloaded in a loop: they die with the application.
 - The journal (`journal.txt`) now logs each shutdown step, start and end with its duration (menu services, screen orientation, taskbars): if it happens again, the last "début" line without an "end" shows what blocks.

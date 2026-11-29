@@ -27,7 +27,7 @@ interface CacheEntry {
   fixes?: string;
 }
 
-const FACTS_VERSION = 14;
+const FACTS_VERSION = 15;
 /** Un correctif de script ajouté rend les lectures plus anciennes périmées, sans numéro à penser à changer. */
 const FACTS_FIXES = COMPAT_FIXES.join(',');
 

@@ -23,9 +23,10 @@ export type CompatFix = 'vpmInitOnce' | 'vrRoomOnScreens' | 'executeGlobalOnce' 
  * Version du texte que les correctifs écrivent, notée dans la dernière ligne du .vbs (compatVersion ; absente = 1). À
  * augmenter dès que le texte écrit par un correctif change : un .vbs de Cyber Pinball écrit avec une version
  * précédente est alors refait avant la partie suivante (scriptPatchState), au lieu de passer pour un .vbs modifié à la
- * main. 2 : minuteries compilées au premier passage et d'avance, au chargement (27/11/2026).
+ * main. 2 : minuteries compilées au premier passage et d'avance, au chargement (27/11/2026). 3 : tout ExecuteGlobal
+ * d'une procédure, Execute d'une expression simple, Eval d'un nom d'élément (29/11/2026).
  */
-export const COMPAT_VERSION = 2;
+export const COMPAT_VERSION = 3;
 
 interface CompatRule {
   id: CompatFix;
@@ -214,31 +215,73 @@ export function vrRoomFlags(code: string): string[] {
 // comme avant, à chaque fois. ExecuteGlobal agit dans la portée globale d'où qu'on l'appelle : le déplacer dans une Sub
 // ne change pas ce qu'il fait.
 
-const EXECUTE_GLOBAL_ONCE = 'CyberPinball_ExecuteGlobal';
-/** ExecuteGlobal dont le texte commence par une définition (« ExecuteGlobal "Sub " & … »), hors chaîne. */
-const DEFINING_EXECUTE_GLOBAL = /(^|[^\w.])ExecuteGlobal(?=\s*\(?\s*"\s*(?:(?:public|private)\s+)?(?:sub|function)\s)/gi;
-const PROCEDURE_START = /^\s*(?:(?:public|private)\s+)?(?:sub|function)\s/i;
-const PROCEDURE_END = /^\s*end\s+(?:sub|function)\b/i;
+//
+// Élargi le 29/11/2026 (rapport d'une borne, Defender actif : 95 à 98 % des relevés dans MPCLIENT.DLL sur Hellboy et
+// Daredevil) : tout ExecuteGlobal d'une procédure du script passe par CyberPinball_ExecuteGlobal, quelle que soit la forme
+// du texte : un littéral (« ExecuteGlobal "Sub " & … »), une variable (« str = "Sub " & t.Name & "_Hit() : … End Sub'" :
+// ExecuteGlobal(str) », FlipperPolarity de nfozzy), dans une Class comme ailleurs. La routine reconnaît au moment de
+// l'appel si le texte est une seule procédure (un commentaire final compris) et ne la recompile que si son texte a
+// changé ; tout autre texte est exécuté comme avant. Restent à ExecuteGlobal les chargements de fichiers (GetTextFile,
+// ReadAll…) : un seul au lancement, et le core.vbs que corrige timerTextOnce.
 
-/** Positions des ExecuteGlobal qui définissent une procédure dans une ligne de code (hors chaînes). */
-function definingExecuteGlobals(code: string): number[] {
+const EXECUTE_GLOBAL_ONCE = 'CyberPinball_ExecuteGlobal';
+/** Un ExecuteGlobal (le nom seul : ni membre d'un objet, ni morceau d'un autre nom), hors chaîne. */
+const EXECUTE_GLOBAL_CALL = /(^|[^\w.])ExecuteGlobal(?!\w)/gi;
+/** Ce qui charge un fichier : ce texte-là n'est pas bâti pendant la partie. */
+const LOADS_FILE = /GetTextFile|ReadAll|OpenTextFile|CyberPinball_TextFile/i;
+const PROCEDURE_NAME = /^\s*(?:(?:public|private)\s+)?(?:default\s+)?(?:sub|function|property\s+(?:get|let|set))\s+([A-Za-z_]\w*)/i;
+
+/** Une ligne de code (sans commentaire) et sa place : dans une procédure, dans une Class, dans une procédure de Cyber Pinball. */
+interface CodeLine {
+  /** À partir de 0. */
+  index: number;
+  text: string;
+  inProc: boolean;
+  inClass: boolean;
+  /** Procédure écrite par Cyber Pinball (CyberPinball_*) : ses ExecuteGlobal et Execute sont les nôtres. */
+  helper: boolean;
+}
+
+function codeLines(code: string): CodeLine[] {
+  const out: CodeLine[] = [];
+  let inClass = false;
+  let proc: { helper: boolean } | undefined;
+  code.split('\n').forEach((text, index) => {
+    if (!proc) {
+      if (CLASS_START.test(text)) inClass = true;
+      else if (CLASS_END.test(text)) inClass = false;
+    }
+    const name = !proc ? PROCEDURE_NAME.exec(text)?.[1] : undefined;
+    const oneLine = name !== undefined && /\bend\s+(?:sub|function|property)\b/i.test(text);
+    if (name !== undefined && !oneLine) proc = { helper: /^CyberPinball_/i.test(name) };
+    out.push({ index, text, inProc: Boolean(proc) || oneLine, inClass, helper: proc ? proc.helper : oneLine && /^CyberPinball_/i.test(name!) });
+    if (proc && PROC_TAIL.test(text)) proc = undefined;
+  });
+  return out;
+}
+
+/** Positions des ExecuteGlobal d'une ligne de code (hors chaînes) qui compilent un texte construit, non un fichier lu. */
+function executeGlobalCalls(code: string): number[] {
   const out: number[] = [];
-  for (const m of code.matchAll(DEFINING_EXECUTE_GLOBAL)) {
+  for (const m of code.matchAll(EXECUTE_GLOBAL_CALL)) {
     const at = m.index! + m[1]!.length;
-    if ((code.slice(0, at).match(/"/g)?.length ?? 0) % 2 === 0) out.push(at);
+    if ((code.slice(0, at).match(/"/g)?.length ?? 0) % 2) continue;
+    if (LOADS_FILE.test(code.slice(at + 'ExecuteGlobal'.length))) continue;
+    out.push(at);
   }
   return out;
 }
 
-/** Le script redéfinit une procédure par ExecuteGlobal depuis une de ses Sub (donc pendant la partie). */
+/** Lignes (à partir de 0) du script où une de ses procédures appelle ExecuteGlobal (donc pendant la partie). */
+function executeGlobalLines(code: string): number[] {
+  return codeLines(code)
+    .filter((l) => l.inProc && !l.helper && executeGlobalCalls(l.text).length)
+    .map((l) => l.index);
+}
+
+/** Le script compile du texte par ExecuteGlobal depuis une de ses procédures. */
 function redefinesDuringPlay(code: string): boolean {
-  let depth = 0;
-  for (const line of code.split('\n')) {
-    if (PROCEDURE_START.test(line)) depth++;
-    if (depth && definingExecuteGlobals(line).length) return true;
-    if (PROCEDURE_END.test(line)) depth = Math.max(0, depth - 1);
-  }
-  return false;
+  return executeGlobalLines(code).length > 0;
 }
 
 const executeGlobalOnce: CompatRule = {
@@ -250,11 +293,14 @@ const executeGlobalOnce: CompatRule = {
     const eol = /\r\n/.test(text) ? '\r\n' : '\n';
     const parts = text.split(/(\r?\n)/);
     let calls = 0;
+    // Seules les lignes des procédures du script (hors les nôtres) : un ExecuteGlobal de premier niveau reste tel quel.
+    const wanted = new Set(executeGlobalLines(scriptCode(text)));
     for (let i = 0; i < parts.length; i += 2) {
+      if (!wanted.has(i / 2)) continue;
       const line = parts[i]!;
       const at = commentStart(line);
       const code = at < 0 ? line : line.slice(0, at);
-      const positions = definingExecuteGlobals(code);
+      const positions = executeGlobalCalls(code);
       if (!positions.length) continue;
       let edited = code;
       for (const p of positions.reverse()) edited = `${edited.slice(0, p)}${EXECUTE_GLOBAL_ONCE}${edited.slice(p + 'ExecuteGlobal'.length)}`;
@@ -279,7 +325,7 @@ const executeGlobalOnce: CompatRule = {
       `    Set ${g}_Defined = CreateObject("Scripting.Dictionary")`,
       `    Set ${g}_Shape = New RegExp`,
       `    ${g}_Shape.IgnoreCase = True`,
-      `    ${g}_Shape.Pattern = "^\\s*(?:(?:public|private)\\s+)?(?:sub|function)\\s+[A-Za-z_]\\w*(?:(?!\\bend\\s+(?:sub|function)\\b)[\\s\\S])*\\bend\\s+(?:sub|function)\\s*:?\\s*$"`,
+      `    ${g}_Shape.Pattern = "^\\s*(?:(?:public|private)\\s+)?(?:sub|function)\\s+[A-Za-z_]\\w*(?:(?!\\bend\\s+(?:sub|function)\\b)[\\s\\S])*\\bend\\s+(?:sub|function)\\s*:?\\s*(?:'[^\\r\\n]*)?$"`,
       `  End If`,
       `  key = ""`,
       `  If ${g}_Shape.Test(code) Then`,
@@ -600,7 +646,14 @@ const timerTextOnce: CompatRule = {
 // correctif dans une Class (les membres s'y lisent sans Me) ni dans un bloc With (« .Nom » désigne l'objet du With).
 
 const EXECUTE_ONCE = 'CyberPinball_Execute';
-const EXECUTE_ALONE = /^(\s*)Execute(\s+)([A-Za-z_]\w*)(\s*)$/i;
+const EXECUTE_ALONE = /^(\s*)Execute(\s+)(\S.*?)(\s*)$/i;
+/**
+ * Une expression sans effet ni appel (variables, textes, nombres, & et +) : évaluée deux fois (par CyberPinball_Execute,
+ * puis par Execute si le texte reste à lui), elle donne le même texte.
+ */
+function plainExpression(expr: string): boolean {
+  return /^(?:[A-Za-z_]\w*|"(?:[^"]|"")*"|\d+(?:\.\d+)?|[&+]|\s)+$/.test(expr);
+}
 const CLASS_START = /^\s*(?:(?:public|private)\s+)?class\s+[A-Za-z_]/i;
 const CLASS_END = /^\s*end\s+class\b/i;
 const PROC_HEAD = /^\s*(?:(?:public|private)\s+)?(?:default\s+)?(?:sub|function|property\s+(?:get|let|set))\s+[A-Za-z_]\w*\s*(?:\(([^)]*)\))?/i;
@@ -664,21 +717,65 @@ function executeSites(code: string): ExecuteSite[] {
     }
     if (WITH_START.test(line)) proc.withs++;
     else if (WITH_END.test(line)) proc.withs = Math.max(0, proc.withs - 1);
-    else if (!proc.withs && EXECUTE_ALONE.test(line)) proc.found.push(i);
+    else if (!proc.withs && EXECUTE_ALONE.test(line) && plainExpression(EXECUTE_ALONE.exec(line)![3]!)) proc.found.push(i);
   });
   return sites;
 }
 
+// ---------- Eval d'un nom d'élément construit (« Eval("LU" & i) ») ----------
+//
+// Hellboy (SetLUTLine : 40 Eval à la suite), les tables qui rangent leurs bumpers ou leurs flashers par « Eval("Flasher" &
+// i) » : chaque Eval est une analyse de l'antivirus (50 ms mesurées le 18/11/2026, Defender actif), alors que le résultat
+// est toujours le même élément. Un Eval dont l'argument n'est que des morceaux de nom écrits entre guillemets, des variables
+// et des nombres, dans une procédure hors Class, passe par CyberPinball_Eval : elle garde l'objet trouvé, pour un nom que
+// l'objet porte lui-même (Name), donc un élément de la table qui ne change jamais. Tout autre résultat (nombre, variable
+// réaffectée) est évalué comme avant. Hors Class : les membres d'une Class se lisent par Eval sans Me.
+
+const EVAL_ONCE = 'CyberPinball_Eval';
+const EVAL_CALL = /(^|[^\w.])Eval(?=\s*\()/gi;
+/** L'argument d'un Eval qui ne fait que bâtir un nom : au moins un texte, des morceaux de nom, des variables, des nombres. */
+const NAME_EXPRESSION = /^(?:"\w+"|[A-Za-z_]\w*|\d+|&|\s)+$/;
+
+/** Positions des Eval d'une ligne de code (hors chaînes) dont l'argument bâtit un nom d'élément. */
+function evalNameCalls(code: string): number[] {
+  const out: number[] = [];
+  for (const m of code.matchAll(EVAL_CALL)) {
+    const at = m.index! + m[1]!.length;
+    if ((code.slice(0, at).match(/"/g)?.length ?? 0) % 2) continue;
+    const rest = code.slice(at + 'Eval'.length).replace(/^\s*\(/, '');
+    const args = callArguments(rest);
+    if (args.length === 1 && /"/.test(args[0]!) && NAME_EXPRESSION.test(args[0]!)) out.push(at);
+  }
+  return out;
+}
+
+/** Lignes (à partir de 0) où une procédure du script, hors Class, fait un Eval de nom d'élément. */
+function evalLines(code: string): number[] {
+  return codeLines(code)
+    .filter((l) => l.inProc && !l.helper && !l.inClass && evalNameCalls(l.text).length)
+    .map((l) => l.index);
+}
+
 const executeOnce: CompatRule = {
   id: 'executeOnce',
-  found: (code) => executeSites(code).length > 0,
-  applicable: (code) => executeSites(code).length > 0,
-  applied: (text) => new RegExp(`^\\s*sub\\s+${EXECUTE_ONCE}\\b`, 'im').test(text),
+  found: (code) => executeSites(code).length > 0 || evalLines(code).length > 0,
+  applicable: (code) => executeSites(code).length > 0 || evalLines(code).length > 0,
+  applied: (text) => new RegExp(`^\\s*sub\\s+${EXECUTE_ONCE}\\b`, 'im').test(text) && new RegExp(`^\\s*function\\s+${EVAL_ONCE}\\b`, 'im').test(text),
   apply(text) {
-    const sites = executeSites(scriptCode(text));
-    if (!sites.length) return undefined;
+    const code = scriptCode(text);
+    const sites = executeSites(code);
+    const evals = evalLines(code);
+    if (!sites.length && !evals.length) return undefined;
     const eol = /\r\n/.test(text) ? '\r\n' : '\n';
     const parts = text.split(/(\r?\n)/);
+    for (const i of evals) {
+      const line = parts[i * 2]!;
+      const at = commentStart(line);
+      const body = at < 0 ? line : line.slice(0, at);
+      let edited = body;
+      for (const p of evalNameCalls(body).reverse()) edited = `${edited.slice(0, p)}${EVAL_ONCE}${edited.slice(p + 'Eval'.length)}`;
+      parts[i * 2] = edited + (at < 0 ? '' : line.slice(at));
+    }
     for (const site of sites) {
       const line = parts[site.line * 2]!;
       const at = commentStart(line);
@@ -695,6 +792,43 @@ const executeOnce: CompatRule = {
       `Sub ${EXECUTE_ONCE}(aCode, aGuard)`,
       `  ${COMPILE}_Do aCode, "", Empty, aGuard`,
       `End Sub`,
+      // L'élément que nomme le texte, trouvé une fois. Un objet qui porte ce nom (Name) est un élément de la table : gardé.
+      // Tout autre résultat est rendu tel quel, évalué à chaque appel. Une erreur (nom inconnu) remonte à l'appelant.
+      `Dim ${EVAL_ONCE}_Known, ${EVAL_ONCE}_Plain`,
+      `Function ${EVAL_ONCE}(aText)`,
+      `  Dim v, n`,
+      `  If IsEmpty(${EVAL_ONCE}_Known) Then`,
+      `    Set ${EVAL_ONCE}_Known = CreateObject("Scripting.Dictionary")`,
+      `    ${EVAL_ONCE}_Known.CompareMode = 1`,
+      `    Set ${EVAL_ONCE}_Plain = CreateObject("Scripting.Dictionary")`,
+      `    ${EVAL_ONCE}_Plain.CompareMode = 1`,
+      `  End If`,
+      `  If ${EVAL_ONCE}_Known.Exists(aText) Then`,
+      `    Set ${EVAL_ONCE} = ${EVAL_ONCE}_Known.Item(aText)`,
+      `    Exit Function`,
+      `  End If`,
+      `  If ${EVAL_ONCE}_Plain.Exists(aText) Then`,
+      `    ${EVAL_ONCE} = Eval(aText)`,
+      `    Exit Function`,
+      `  End If`,
+      `  On Error Resume Next`,
+      `  Set v = Eval(aText)`,
+      `  If Err.Number = 0 Then`,
+      `    n = Empty`,
+      `    n = v.Name`,
+      `    Err.Clear`,
+      `    On Error Goto 0`,
+      `    If VarType(n) = vbString Then`,
+      `      If LCase(n) = LCase(aText) Then ${EVAL_ONCE}_Known.Add aText, v`,
+      `    End If`,
+      `    Set ${EVAL_ONCE} = v`,
+      `    Exit Function`,
+      `  End If`,
+      `  Err.Clear`,
+      `  On Error Goto 0`,
+      `  ${EVAL_ONCE}_Plain.Add aText, 0`,
+      `  ${EVAL_ONCE} = Eval(aText)`,
+      `End Function`,
     ];
     return withCompiler(out + lines.join(eol) + eol);
   },
@@ -1025,6 +1159,66 @@ export function applyCompatFixes(text: string, fixes: readonly CompatFix[]): str
     out = rule.apply(out);
   }
   return out;
+}
+
+// ---------- Compilations que les règles ne réécrivent pas ----------
+
+export interface CompileSite {
+  /** À partir de 1, comme dans l'éditeur de VPX. */
+  line: number;
+  form: 'ExecuteGlobal' | 'Execute' | 'Eval' | 'AddTimer';
+}
+
+/**
+ * Les endroits du script (tel qu'il est joué, code sans commentaires) où une procédure compile encore du texte pendant la
+ * partie : ExecuteGlobal, Execute et Eval qu'aucune règle n'a réécrits, et les minuteries de vpmTimer à texte quand le
+ * core.vbs n'est pas corrigé. Sert au journal d'une partie mesurée dans l'antivirus : chaque rapport donne ainsi la forme
+ * à couvrir.
+ */
+export function compileSitesLeft(code: string): CompileSite[] {
+  const out: CompileSite[] = [];
+  for (const l of codeLines(code)) {
+    if (!l.inProc || l.helper) continue;
+    const line = l.index + 1;
+    if (executeGlobalCalls(l.text).length) out.push({ line, form: 'ExecuteGlobal' });
+    // Execute seul ; celui qui suit « If Not CyberPinball_Compile_Done Then » est le repli de nos réécritures.
+    if (!l.text.includes(`${COMPILE}_Done`)) {
+      for (const m of l.text.matchAll(/(^|[^\w.])Execute(?!\w)/gi)) {
+        if ((l.text.slice(0, m.index! + m[1]!.length).match(/"/g)?.length ?? 0) % 2 === 0) {
+          out.push({ line, form: 'Execute' });
+          break;
+        }
+      }
+    }
+    for (const m of l.text.matchAll(EVAL_CALL)) {
+      if ((l.text.slice(0, m.index! + m[1]!.length).match(/"/g)?.length ?? 0) % 2 === 0) {
+        out.push({ line, form: 'Eval' });
+        break;
+      }
+    }
+  }
+  if (queuesTimerText(code) && !new RegExp(`^\\s*function\\s+${TIMER_TEXT}\\b`, 'im').test(code)) {
+    code.split('\n').forEach((text, i) => {
+      if (queuesTimerText(text)) out.push({ line: i + 1, form: 'AddTimer' });
+    });
+  }
+  return out;
+}
+
+/**
+ * Ligne du journal d'une partie mesurée dans l'antivirus : le script joué et ce qu'il compile encore. `applied` : les
+ * réécritures du .vbs de Cyber Pinball ; undefined quand le script joué est celui du .vpx (aucune réécriture).
+ */
+export function compileSitesJournal(table: string, script: string, applied: readonly CompatFix[] | undefined): string {
+  const sites = compileSitesLeft(scriptCode(script));
+  const source = applied === undefined ? 'script du .vpx, sans réécriture' : `.vbs de Cyber Pinball, réécritures : ${applied.length ? applied.join(', ') : 'aucune'}`; // i18n-ignore : journal
+  const byForm = new Map<string, number[]>();
+  for (const s of sites) byForm.set(s.form, [...(byForm.get(s.form) ?? []), s.line]);
+  const left = [...byForm].map(([form, lines]) => `${form} l. ${lines.slice(0, 8).join(', ')}${lines.length > 8 ? `… (${lines.length})` : ''}`); // i18n-ignore : journal
+  const tail = left.length
+    ? `compilations restées au script pendant la partie : ${left.join(' ; ')}.` // i18n-ignore : journal
+    : "aucune compilation repérée dans les procédures du script : l'analyse vient du core.vbs de VPX, d'un script chargé par la table ou d'un plugin."; // i18n-ignore : journal
+  return `Compilations du script (${table}), partie mesurée dans l'antivirus : ${source} ; ${tail}`; // i18n-ignore : journal
 }
 
 /** Nombre d'appels de vpmInit dans le code, pour le dire à l'utilisateur. */

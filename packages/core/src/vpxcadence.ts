@@ -162,6 +162,11 @@ export function stallPlace(lines: readonly string[]): (Place & { render?: Place 
   return { ...place, ...(render ? { render } : {}) };
 }
 
+/** Les à-coups de la partie venaient d'un antivirus qui analyse du code compilé par le script (AMSI). */
+export function stallIsScan(lines: readonly string[]): boolean {
+  return Boolean(stallPlace(lines)?.what?.includes(SCANS));
+}
+
 /** Ligne du journal de la borne qui dit où VPX attendait pendant les à-coups ; undefined sans relevé. */
 export function stallPlaceJournal(table: string, lines: readonly string[]): string | undefined {
   const place = stallPlace(lines);

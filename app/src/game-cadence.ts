@@ -3,7 +3,7 @@
 // qu'une table rame sur cette borne. Le plugin « CyberPinballDmd » écrit le bilan (cadence.h), dans toutes les parties.
 
 import * as fs from 'node:fs';
-import { cadenceJournal, flexAssetsJournal, readScreenCap, readVpxCadence, readVpxTargetFps, recordGameCadence, scriptErrorsJournal, stallPlaceJournal, vpxAudioJournal } from '@cyberpinball/core';
+import { cadenceJournal, compatFixesApplied, compileSitesJournal, flexAssetsJournal, readScreenCap, readVpxCadence, readVpxScript, readVpxTargetFps, recordGameCadence, scriptErrorsJournal, stallIsScan, stallPlaceJournal, vpxAudioJournal } from '@cyberpinball/core';
 
 /** Taille du journal de VPX avant la partie : ce qu'il écrira de cette partie commence là. */
 export function vpxLogSize(file: string): number {
@@ -55,6 +55,17 @@ export function noteGameCadence(opts: { logsDir: string; tableFile: string; tabl
   // Où VPX attendait pendant les à-coups (relevé du plugin du DMD) : la cause, lisible dans le rapport de la borne.
   const place = stallPlaceJournal(opts.tableId, lines);
   if (place) console.log(place);
+  // Mesurée dans l'antivirus : ce que le script joué compile encore (forme et ligne), un cas de test par rapport.
+  if (stallIsScan(lines)) {
+    try {
+      const sidecar = opts.tableFile.replace(/\.vpx$/i, '.vbs');
+      const own = sidecar !== opts.tableFile && fs.existsSync(sidecar);
+      const script = own ? fs.readFileSync(sidecar, 'latin1') : readVpxScript(opts.tableFile);
+      if (script !== undefined) console.log(compileSitesJournal(opts.tableId, script, own ? compatFixesApplied(script) : undefined));
+    } catch {
+      // Script illisible : rien à noter.
+    }
+  }
   try {
     recordGameCadence(opts.logsDir, opts.tableFile, cadence, target, new Date(), opts.vr, opts.others, cap);
   } catch (error) {

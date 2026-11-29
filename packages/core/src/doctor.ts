@@ -277,6 +277,11 @@ export interface ScriptFacts {
   b2sEvents?: number[];
   /** The table has its VR room (tableHasVrRoom): in VR, its backglass is in the room, without a .directb2s. */
   vrRoom?: boolean;
+  /**
+   * The script creates VPinSPA.Controller (Stern Spike): that clone of VPinMAME opens its own DMD
+   * window, placed by the registry of its ROM (vpinspa-dmd.ts), not by VPX. `rom`: its game name.
+   */
+  spa?: { rom?: string };
 }
 
 export interface DoctorContext {
@@ -533,6 +538,10 @@ export function scriptFacts(vbs: string): ScriptFacts {
   const b2sEvents = pupLoaderNeeded(facts) ? scriptB2sEvents(code) : undefined;
   if (b2sEvents) facts.b2sEvents = b2sEvents;
   if (tableHasVrRoom(vbs)) facts.vrRoom = true;
+  if (/CreateObject\s*\(\s*"VPinSPA\.Controller"\s*\)/i.test(code)) {
+    const rom = roms[0] ?? /\bcGameName\s*=\s*"([^"\r\n]+)"/i.exec(code)?.[1]?.trim();
+    facts.spa = rom ? { rom } : {};
+  }
   return facts;
 }
 
