@@ -9,6 +9,8 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- Diagnosis: a DMD image stored in the table file, in a format VPX's DMD can't read (webp), is no longer reported as a missing file to look for in an old installation. The diagnosis says it can't be read and that there is nothing to look for.
+- Diagnosis: an empty pupvideos folder is no longer taken for a PuP-Pack. If the table expects a pack, the diagnosis says its folder is empty and the pack needs adding, instead of "pack without screens.pup, screens stayed off". If it expects none, nothing is said.
 - When you confirm an action that takes a while (saving the setup, opening the front-end, backing up the cabinet's data…), the screen now shows it: a small ring spins on the confirmed row, or a discreet badge appears at the bottom right. You no longer need to press again thinking the screen is frozen; a second confirmation is ignored until the action is done, and you can keep navigating.
 - The diagnosis no longer reports "VPX log: pack without screens.pup" for a ROM table that has no PuP-Pack: VPX's PUP plugin writes that message even when the pack folder does not exist.
 - The built-in browser no longer makes the app crash when a page fails to load (no network, address not found) or when you close it during a load: the failure is only noted in the log.

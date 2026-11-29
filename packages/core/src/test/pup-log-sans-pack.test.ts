@@ -26,24 +26,32 @@ function vpxLog(folder: string): string {
   ].join('\r\n');
 }
 
-function screensFinding(withPackFolder: boolean): boolean {
+/** Le joueur apprend-il que les écrans du pack sont restés éteints (journal, ou constat du pack lui-même) ? */
+function screensFinding(packFolder: 'none' | 'empty' | 'media'): boolean {
   const tablesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cyberpinball-puplog-'));
   try {
     const folder = path.join(tablesDir, TABLE);
     fs.mkdirSync(folder, { recursive: true });
     fs.writeFileSync(path.join(folder, `${TABLE}.vpx`), vpxWithScript(SCRIPT));
-    if (withPackFolder) fs.mkdirSync(path.join(folder, 'pupvideos', ROM), { recursive: true });
+    const pack = path.join(folder, 'pupvideos', ROM);
+    if (packFolder !== 'none') fs.mkdirSync(path.join(pack, 'Backglass'), { recursive: true });
+    if (packFolder === 'media') fs.writeFileSync(path.join(pack, 'Backglass', 'attract.mp4'), 'mp4');
     const findings = diagnose(scanTables(tablesDir)[0]!, { tablesDir, script: scriptFacts(SCRIPT), vpxLog: vpxLog(folder) });
-    return findings.some((f) => f.code === 'pupLog' && f.severity === 'warning');
+    return findings.some((f) => (f.code === 'pupLog' && f.severity === 'warning') || f.code === 'pupNoScreens');
   } finally {
     fs.rmSync(tablesDir, { recursive: true, force: true });
   }
 }
 
 test('table à ROM sans PuP-Pack : le « No screens.pup » du plugin ne donne aucun constat', () => {
-  assert.equal(screensFinding(false), false);
+  assert.equal(screensFinding('none'), false);
 });
 
-test('dossier du pack présent sans screens.pup : le constat reste', () => {
-  assert.equal(screensFinding(true), true);
+// Rapport yP7LAcLkbd (28/11/2026) : 23 tables avaient un pupvideos\<rom> vide, pris pour un pack aux écrans éteints.
+test('dossier du pack vide : pas un pack, aucun constat d’écrans éteints', () => {
+  assert.equal(screensFinding('empty'), false);
+});
+
+test('pack présent sans screens.pup : le constat reste', () => {
+  assert.equal(screensFinding('media'), true);
 });

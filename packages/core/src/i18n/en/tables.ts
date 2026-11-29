@@ -17,6 +17,16 @@ export const messages: Record<string, string> = {
   'À la dernière partie, le DMD n’a pas su lire {list} dans « {folder} » : le fichier est là, mais son format ne passe pas (image abîmée, ou enregistrée sous un autre format que son extension).':
     'During the last game, the DMD could not read {list} in “{folder}”: the file is there, but its format does not work (damaged image, or saved in another format than its extension).',
   'Images du DMD absentes': 'DMD images missing',
+  'Image du DMD dans un format que VPX ne lit pas': 'DMD image in a format VPX can’t read',
+  'Images du DMD dans un format que VPX ne lit pas': 'DMD images in a format VPX can’t read',
+  'À la dernière partie, le DMD n’a pas pu montrer {list}, une image rangée dans le fichier de la table au format {formats} : le DMD de VPX ne lit pas ce format et n’en montre que les textes. Rien ne manque sur ce PC : il n’y a rien à chercher.':
+    'During the last game, the DMD could not show {list}, an image stored in the table file in {formats} format: VPX’s DMD can’t read this format and only shows its texts. Nothing is missing on this PC: there is nothing to look for.',
+  'À la dernière partie, le DMD n’a pas pu montrer {list}, des images rangées dans le fichier de la table au format {formats} : le DMD de VPX ne lit pas ce format et n’en montre que les textes. Rien ne manque sur ce PC : il n’y a rien à chercher.':
+    'During the last game, the DMD could not show {list}, images stored in the table file in {formats} format: VPX’s DMD can’t read this format and only shows their texts. Nothing is missing on this PC: there is nothing to look for.',
+  'À la dernière partie, le DMD n’a pas pu montrer {list}, une image rangée dans le fichier de la table : le DMD de VPX ne lit pas son format et n’en montre que les textes. Rien ne manque sur ce PC : il n’y a rien à chercher.':
+    'During the last game, the DMD could not show {list}, an image stored in the table file: VPX’s DMD can’t read its format and only shows its texts. Nothing is missing on this PC: there is nothing to look for.',
+  'À la dernière partie, le DMD n’a pas pu montrer {list}, des images rangées dans le fichier de la table : le DMD de VPX ne lit pas leur format et n’en montre que les textes. Rien ne manque sur ce PC : il n’y a rien à chercher.':
+    'During the last game, the DMD could not show {list}, images stored in the table file: VPX’s DMD can’t read their format and only shows their texts. Nothing is missing on this PC: there is nothing to look for.',
   'La musique de la table passe par ce pack ({list}) : sans elle, la table est muette. Ses vidéos et sa musique sont souvent un téléchargement à part du pack ; reprends-le en entier.':
     'The table’s music comes from this pack ({list}): without it, the table is silent. Its videos and music are often a separate download from the pack; take it again in full.',
   'Script arrêté par le fronton B2S de VPX': 'Script stopped by VPX’s B2S backglass',
@@ -220,6 +230,9 @@ export const messages: Record<string, string> = {
   'Le plugin PUP lit screens.pup à la racine de pupvideos\\{pack} ; le pack est dans « {where} ».': 'The PUP plugin reads screens.pup at the root of pupvideos\\{pack}; the pack is in “{where}”.',
   'Remonter le pack dans pupvideos\\{pack}': 'Move the pack up to pupvideos\\{pack}',
   'PuP-Pack « {name} » introuvable': 'PuP-Pack “{name}” not found',
+  'PuP-Pack « {name} » vide': 'PuP-Pack “{name}” empty',
+  'pupvideos\\{name} existe mais ne contient aucun fichier : le pack n’y a jamais été copié, ou il a été vidé.':
+    'pupvideos\\{name} exists but holds no file: the pack was never copied there, or it was emptied.',
   'Le plugin PUP cherche {paths} à côté de la table.': 'The PUP plugin looks for {paths} next to the table.',
   '« {name} » ne sera pas chargé sous ce nom.': '“{name}” won’t be loaded under that name.',
   'Présents : {list}.': 'Found: {list}.',
