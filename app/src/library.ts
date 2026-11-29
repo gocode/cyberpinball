@@ -128,6 +128,8 @@ import {
   loadCabinet,
   saveCabinet,
   hardwareDmdFacts,
+  pupPlacesFor,
+  pupVideosDir,
   buttonsHealthFacts,
   loadVpsDb,
   mediaTypeInfo,
@@ -363,6 +365,7 @@ import { createTechSheet } from './tech-sheet';
 import { createFeedbackMenu, doctorReport, type FeedbackMenu } from './feedback-menu';
 import { createTeamThreadsMenu, type TeamThreadsMenu } from './team-threads-menu';
 import { launchAttachments } from './launch-evidence';
+import { createPending } from './pending-action';
 import { isShown, primaryRect, refuseOffscreen } from './offscreen';
 import { installationHints } from './installation-hints';
 import { countDiskReads, describeDiskReads, diskWatchEnabled, type DiskReads } from './build-guard';
@@ -476,6 +479,8 @@ export function createLibrary(host: LibraryHost) {
   // Opérations longues en cours (l'installation enchaîne sur l'analyse) et leur message.
   let busyCount = 0;
   let busy: string | undefined;
+  /** Action validée au clavier ou à la souris qui n'a pas fini : l'écran le dit, une nouvelle validation est ignorée (pending-action.ts). */
+  const pending = createPending({ onChange: () => host.broadcast() });
   /**
    * Icône de l'entrée du menu système d'où l'on vient : les écrans qui suivent (catalogue,
    * ajout, ROM, médias…) la portent en titre quand ils n'en déclarent pas, pour qu'on sache
@@ -2587,15 +2592,30 @@ export function createLibrary(host: LibraryHost) {
    * fichier quand Windows le sait ; l'écran d'avant revient par `back`. Le 19/11/2026, mettre une table à la corbeille
    * pendant qu'un de ses fichiers était ouvert laissait une « exception non rattrapée » à chaque appui, et rien à l'écran.
    */
-  function runAction(run: (() => unknown) | undefined, back: () => void): unknown {
+  function runAction(run: (() => unknown) | undefined, back: () => void, validated?: { label: string; id?: string }): unknown {
     if (!run) return undefined;
-    try {
-      const result = run();
-      return result instanceof Promise ? result.catch((error: unknown) => actionFailed(error, back)) : result;
-    } catch (error) {
-      actionFailed(error, back);
-      return undefined;
-    }
+    const work = (): unknown => {
+      try {
+        const result = run();
+        return result instanceof Promise ? result.catch((error: unknown) => actionFailed(error, back)) : result;
+      } catch (error) {
+        actionFailed(error, back);
+        return undefined;
+      }
+    };
+    // Une validation du joueur (touche, clic) passe par le point unique des actions en cours ; une action lancée
+    // par une autre (enchaînement d'écrans, essais) s'y glisse sans le tenir : elle tourne déjà sous une validation.
+    if (!validated) return work();
+    const before = screen;
+    return pending.run(validated.label, work, { ...(validated.id !== undefined ? { target: validated.id } : {}), stale: () => screen !== before });
+  }
+
+  /** Le libellé et l'identité de l'action choisie, pour que l'écran dise laquelle tourne. */
+  function validatedOf(built: Built, index: number): { label: string; id?: string } | undefined {
+    const action = built.actions[index];
+    if (!action) return undefined;
+    const id = actionIds(built.actions)[index];
+    return { label: action.label, ...(id !== undefined ? { id } : {}) };
   }
 
   function actionFailed(error: unknown, back: () => void): void {
@@ -3288,6 +3308,16 @@ export function createLibrary(host: LibraryHost) {
     return s.pup;
   }
 
+  /** Où dessinent les packs actifs de la table (« le DMD »…), et ce que le DMD réel n'en montre pas ; vide si le pack ne le dit pas. */
+  function pupPlacesText(table: TableEntry, packs: readonly string[]): string | undefined {
+    if (!packs.length || samePath(table.folder, tablesDir())) return undefined;
+    return kept(`pup-places:${table.file}`, () => {
+      const devices = usbDevices();
+      const hardwareDmd = devices ? hardwareDmdFacts(devices, loadCabinet(host.dataDir)?.hardwareDmd).devices.length > 0 : false;
+      return pupPlacesFor(pupVideosDir(table.folder), packs, hardwareDmd);
+    });
+  }
+
   function pupAction(table: TableEntry, s: { pup?: TablePupPack[] }): SheetAction[] {
     // PuP-Pack désactivé : la fiche le dit, Start ouvre sa partie pour le réactiver.
     if (!samePath(table.folder, tablesDir()) && pupSwitchView(table).off) {
@@ -3312,7 +3342,7 @@ export function createLibrary(host: LibraryHost) {
         {
           label: 'PuP-Pack', // i18n-ignore : nom propre
           icon: 'pup',
-          detail: t('actif : {packs} · sans options à choisir', { packs: active.join(', ') }),
+          detail: [t('actif : {packs} · sans options à choisir', { packs: active.join(', ') }), pupPlacesText(table, active)].filter(Boolean).join(' · '),
           door: 'sheet.pup',
           run: () => gameParts.openPart(table, 'pup'),
         },
@@ -3324,7 +3354,7 @@ export function createLibrary(host: LibraryHost) {
       {
         label: 'PuP-Pack', // i18n-ignore : nom propre
         icon: 'pup',
-        detail: unsuited ? t('{applied} · une autre option convient mieux à la borne', { applied }) : applied,
+        detail: [unsuited ? t('{applied} · une autre option convient mieux à la borne', { applied }) : applied, pupPlacesText(table, packs.map((p) => p.pack))].filter(Boolean).join(' · '),
         tone: unsuited ? 'warning' : undefined,
         door: 'sheet.pup',
         run: () => go({ kind: 'pupOptions', file: table.file }),
@@ -5884,7 +5914,7 @@ export function createLibrary(host: LibraryHost) {
         if (built.actions[cursor]?.run === built.back) expectBack();
         const before = screen;
         const selected = built.actions[cursor];
-        afterRun(runAction(fromPhone ? selected?.runFromPhone ?? selected?.run : selected?.run, built.back), before);
+        afterRun(runAction(fromPhone ? selected?.runFromPhone ?? selected?.run : selected?.run, built.back, validatedOf(built, cursor)), before);
       }
     }
     // Exit dans le texte ou dans la liste de contenu : retour aux actions de l'écran ; Exit dans les actions : l'écran se ferme.
@@ -5904,7 +5934,7 @@ export function createLibrary(host: LibraryHost) {
       reading.active = false;
       userGesture();
       const before = screen;
-      afterRun(runAction(fromPhone ? hit.runFromPhone ?? hit.run : hit.run, built.back), before);
+      afterRun(runAction(fromPhone ? hit.runFromPhone ?? hit.run : hit.run, built.back, validatedOf(built, built.actions.indexOf(hit))), before);
     }
     host.broadcast();
     return true;
@@ -6320,7 +6350,7 @@ export function createLibrary(host: LibraryHost) {
       if (built.actions[index]!.run === built.back) expectBack();
       const before = screen;
       const selected = built.actions[index]!;
-      afterRun(runAction(fromPhone ? selected.runFromPhone ?? selected.run : selected.run, built.back), before);
+      afterRun(runAction(fromPhone ? selected.runFromPhone ?? selected.run : selected.run, built.back, validatedOf(built, index)), before);
     }
   }
 
@@ -6412,6 +6442,8 @@ export function createLibrary(host: LibraryHost) {
       // Dans le texte, aucune action n'est choisie : le cadre du texte porte le choix.
       cursor: read?.active ? -1 : cursor,
       busy,
+      // Action validée qui n'a pas fini : sous l'écran de travail long (busy), qui parle déjà pour elle, rien de plus.
+      pending: busy ? undefined : pending.view(),
       editor: editorView,
       pages: screen.kind === 'pages' ? pagesView(screen) : undefined,
       hint: screen.kind === 'pages'

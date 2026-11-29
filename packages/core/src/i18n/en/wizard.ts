@@ -436,6 +436,8 @@ export const messages: Record<string, string> = {
   'Annulé : touches par défaut.': 'Undone: default keys.',
   'Annulé : relevé terminé avec les touches actuelles.': 'Undone: capture finished with the current keys.',
   'Défaire': 'Undo',
+  'Enregistrement de la configuration…': 'Saving the setup…',
+  'Ouverture du front-end…': 'Opening the front-end…',
   'Ouverture de l’étape…': 'Opening the step…',
   'Ouverture de l’assistant…': 'Opening the wizard…',
   '« Annuler la dernière touche » : choisis-la aux flippers ({left} / {right}) puis Start ({start}) ; la touche d’avant revient, autant de fois qu’il faut': '"Undo the last key": pick it with the flippers ({left} / {right}) then Start ({start}); the previous key comes back, as many times as needed',

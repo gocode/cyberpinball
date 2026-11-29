@@ -181,6 +181,7 @@ import { coverDisplay } from './cover-display';
 import { LayoutReport } from './layout-check';
 import { arrangeAction, arrangeKey, arrangePanel, arrangeZones, startArrange, type ArrangeAction, type ArrangeHost, type ArrangeOutcome, type ArrangeState } from './arrange';
 import { relaunchCovered } from './screen-guard';
+import { createPending } from './pending-action';
 import { quitWithWindow } from './app-lifetime';
 import { otherFrontendsOnThisPc } from './frontend-gate';
 import { controlActions, controlCode, isControlRole, pressedIn, type ControlAction, type ControlRole, type ControlSpec } from './wizard-controls';
@@ -403,6 +404,11 @@ let previous: Cabinet | undefined;
 let wizard: Wizard;
 /** Vrai pendant un changement d'orientation : les touches sont ignorées. */
 let busy = false;
+/**
+ * Le point unique des validations qui ne finissent pas à l'instant (enregistrer, ouvrir le front-end par une relance) :
+ * l'écran dit qu'elles sont en cours, une nouvelle validation est ignorée (pending-action.ts).
+ */
+const pending = createPending({ onChange: () => broadcast() });
 let countdown: NodeJS.Timeout | undefined;
 let buttonsCountdown: NodeJS.Timeout | undefined;
 /** Lecture des axes pendant l'étape « Lanceur ». */
@@ -803,7 +809,7 @@ function handleKey(input: Input): boolean {
     }
     return true;
   }
-  if (busy || wizard.leaving) return true;
+  if (busy || wizard.leaving || pending.busy()) return true;
   if (!input.isAutoRepeat) watchHold(input.code);
   if (wizard.quit) {
     handleQuitKey(input);
@@ -879,7 +885,7 @@ function handleKey(input: Input): boolean {
 
   if (wizard.phase === 'flip') {
     if (is(KEYS.confirm)) keepFlip();
-    else if (is(KEYS.exit) || is(KEYS.back)) void revertFlip(false);
+    else if (is(KEYS.exit) || is(KEYS.back)) void revertFlip(false); // action-ok : revertFlip pose busy et dit « Retour à l’orientation d’origine… » (changeOrientation)
     broadcast();
     return true;
   }
@@ -907,8 +913,15 @@ function handleKey(input: Input): boolean {
 
   if (wizard.phase === 'summary') {
     if (is(KEYS.confirm)) {
-      if (only) saveStep();
-      else save();
+      // L'écriture de la configuration et de VPinballX.ini peut durer : l'écran dit « en cours » tout de suite, puis montre le résultat.
+      void pending
+        .runDeferred(t('Enregistrement de la configuration…'), () => (only ? saveStep() : save()))
+        .then(() => broadcast())
+        .catch((error: unknown) => {
+          console.warn('Enregistrement de la configuration en échec :', error); // i18n-ignore : journal
+          wizard.notice = t('Enregistrement impossible : {error}', { error: (error as Error).message });
+          broadcast();
+        });
     } else if (is(KEYS.exit)) {
       // Recommencer : l'étape seule depuis le début ; l'assistant complet depuis les écrans (boutons gardés).
       if (only) startMode();
@@ -3578,7 +3591,13 @@ function continueToTables(): boolean {
     broadcast();
     return true;
   }
-  relaunchCovered(process.argv.slice(1).filter((a) => !WIZARD_FLAGS.includes(a)));
+  // Le nouveau processus met plusieurs secondes à peindre ses fenêtres : l'écran dit « en cours » jusqu'à ce que celui-ci soit remplacé.
+  void pending
+    .runDeferred(t('Ouverture du front-end…'), () => {
+      relaunchCovered(process.argv.slice(1).filter((a) => !WIZARD_FLAGS.includes(a)));
+      return new Promise<void>(() => undefined);
+    })
+    .catch((error: unknown) => console.warn('Relance vers le front-end en échec :', error)); // i18n-ignore : journal
   return true;
 }
 
@@ -4210,7 +4229,7 @@ function broadcast(): void {
     if (win.isDestroyed()) return;
     // Frise des étapes en haut de chaque écran, la même partout.
     const progress = wizard.leaving ? undefined : progressView(wizard.phase, only?.label, progressCount());
-    win.webContents.send('state', { ...viewFor(i), progress, quit: quitView(), ...seq });
+    win.webContents.send('state', { ...viewFor(i), progress, quit: quitView(), pending: pending.view(), ...seq });
   });
 }
 

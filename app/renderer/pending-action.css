@@ -1,0 +1,76 @@
+/* Action validée qui n'a pas fini (pending-action.js) : un anneau sur la ligne validée, ou une pastille
+   discrète dans le coin bas droit. Rien ne recouvre le contenu : la ligne garde sa place, la pastille
+   reste au-dessus du bandeau d'aide. Teintes du design system (theme.css). */
+
+.cp-spin {
+  flex: none;
+  display: inline-block;
+  box-sizing: border-box;
+  width: 2.4cqmin;
+  height: 2.4cqmin;
+  margin-inline-start: 1.6cqmin;
+  border: 0.45cqmin solid var(--line-strong);
+  border-top-color: var(--signal);
+  border-radius: 50%;
+  animation: cp-spin 0.9s linear infinite;
+}
+
+@keyframes cp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* La ligne validée s'éteint un peu : elle est prise en compte, pas à rappuyer. L'anneau est posé en
+   fin de ligne sans entrer dans sa mise en page (grille ou flex : aucune colonne ne bouge). */
+.cp-target {
+  opacity: 0.72;
+  cursor: progress;
+}
+
+/* Sur la ligne choisie (fond vert, texte sombre) comme sur les autres (texte clair) : l'anneau prend la couleur du texte. */
+.cp-target > .cp-spin {
+  position: absolute;
+  inset-inline-end: 2cqmin;
+  top: calc(50% - 1.5cqmin);
+  width: 3cqmin;
+  height: 3cqmin;
+  margin: 0;
+  border-color: color-mix(in srgb, currentColor 30%, transparent);
+  border-top-color: currentColor;
+}
+
+.cp-chip {
+  position: fixed;
+  right: 3cqmin;
+  bottom: 7.5cqmin;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 1.4cqmin;
+  max-width: 46cqmin;
+  padding: 1.1cqmin 2.2cqmin 1.1cqmin 1.8cqmin;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  color: var(--ink);
+  font-size: 2.1cqmin;
+  line-height: 1.2;
+  pointer-events: none;
+}
+
+.cp-chip .cp-spin {
+  margin: 0;
+}
+
+.cp-chip span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-spin {
+    animation-duration: 2.4s;
+  }
+}

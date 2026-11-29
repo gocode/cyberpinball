@@ -11,6 +11,11 @@ son interface).
 
 ## 0.2.5
 
+- Quand tu valides une action qui prend du temps (enregistrer la configuration, ouvrir le front-end, sauvegarder les données de la borne…), l'écran le montre : un petit anneau tourne sur la ligne validée, ou une pastille discrète apparaît en bas à droite. Tu n'as plus besoin de rappuyer en croyant l'écran figé ; une deuxième validation est ignorée tant que l'action n'est pas finie, et tu peux continuer à naviguer.
+- Le diagnostic ne signale plus « Journal de VPX : pack sans screens.pup » pour une table à ROM qui n'a pas de PuP-Pack : le plugin PUP de VPX écrit ce message même quand le dossier du pack n'existe pas.
+- Le navigateur intégré ne fait plus planter l'application quand une page ne charge pas (pas de réseau, adresse introuvable) ou quand tu le fermes pendant un chargement : l'échec est seulement noté au journal.
+- La fiche d'une table dit où son PuP-Pack dessine ("dessine sur : le DMD", "rien sur le fronton : il garde sa B2S ou son image"), au lieu d'un simple "actif".
+- Avec un DMD réel (PIN2DMD, ZeDMD) allumé, la fiche prévient qu'un pack qui dessine sur l'écran DMD n'est pas envoyé au DMD réel : celui-ci montre l'image de la table.
 - Au lancement, tes boutons répondent tout de suite : quand Windows refuse le premier plan à Cyber Pinball (ouverture de session, relance par le bouton Start), les appuis des boutons de la borne étaient jetés pendant plusieurs secondes. Si le bureau ou la barre des tâches est au premier plan, l'appui va au front-end, qui reprend le premier plan ; si une autre application l'a (VPX, un navigateur), rien ne lui est pris.
 - Au démarrage, Cyber Pinball insiste pour prendre le premier plan (jusqu'à 30 s, seulement tant que le bureau le tient), et le journal dit au bout de combien de temps le clavier, les boutons et le premier plan sont arrivés, ou qu'ils ne sont jamais arrivés.
 - Le journal note tout arrêt du processus principal de plus d'une demi-seconde, avec la phase en cours, pour repérer ce qui fige les touches.

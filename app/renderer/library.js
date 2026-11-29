@@ -33,6 +33,8 @@ let drawn;
 function actOn(node, action) {
   const id = action.type === 'activate' ? drawn?.actions[action.index]?.id : undefined;
   node.dataset.act = JSON.stringify(id === undefined ? action : { ...action, id });
+  // L'élément que `pending.target` désigne (pending-action.js) : l'anneau « en cours » se pose sur lui.
+  if (id !== undefined) node.dataset.pendingId = id;
   return node;
 }
 

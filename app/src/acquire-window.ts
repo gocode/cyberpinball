@@ -94,6 +94,7 @@ import { onJoystickInput, watchJoystickButtons } from './joystick-input';
 import { createWindow, OFFSCREEN, primaryRect } from './offscreen';
 import type { PhoneRemote } from './phone-remote';
 import { hostForLog, journalIncident, logsOwnCrashes } from './uncaught';
+import { loadQuietly } from './load-quietly';
 import type { GrabProgress, GrabResult } from './ytdlp-tool';
 
 export const ACQUIRE_PARTITION = 'persist:acquisition';
@@ -985,7 +986,7 @@ export function createAcquirer(events: AcquireEvents) {
     const v = open.view.webContents;
     if (action === 'back' && v.navigationHistory.canGoBack()) v.navigationHistory.goBack();
     else if (action === 'forward' && v.navigationHistory.canGoForward()) v.navigationHistory.goForward();
-    else if (action === 'home') isGoogleSignIn(open.request.url) ? googleRefused() : void v.loadURL(open.request.url);
+    else if (action === 'home') isGoogleSignIn(open.request.url) ? googleRefused() : loadQuietly(v, open.request.url);
     else if (action === 'reload') v.reload();
     else if (action === 'close') close();
   }
@@ -1013,7 +1014,7 @@ export function createAcquirer(events: AcquireEvents) {
       if (!open || e.sender !== open.win.webContents) return;
       const v = open.view.webContents;
       if (action === 'back' && v.navigationHistory.canGoBack()) v.navigationHistory.goBack();
-      else if (action === 'home') isGoogleSignIn(open.request.url) ? googleRefused() : void v.loadURL(open.request.url);
+      else if (action === 'home') isGoogleSignIn(open.request.url) ? googleRefused() : loadQuietly(v, open.request.url);
       else if (action === 'browser') void shell.openExternal(v.getURL() || open.request.url);
       else if (action === 'close') close();
     });
@@ -1024,7 +1025,7 @@ export function createAcquirer(events: AcquireEvents) {
     ipcMain.on('acquire:search', (e, query: unknown, engine: unknown) => {
       if (!open?.request.search || e.sender !== open.win.webContents || typeof query !== 'string' || !query.trim()) return;
       const chosen = WEB_ENGINES.includes(engine as WebEngine) ? (engine as WebEngine) : 'web';
-      void open.view.webContents.loadURL(searchUrl(query, chosen));
+      loadQuietly(open.view.webContents, searchUrl(query, chosen));
     });
     // « Télécharger cette vidéo » : le fichier que la page lit, téléchargé comme un lien (il revient au média).
     // « Récupérer le son » / « Récupérer la vidéo » : yt-dlp, sur la page vidéo affichée.
@@ -1054,7 +1055,7 @@ export function createAcquirer(events: AcquireEvents) {
       if (!site) return;
       const connected = open.accounts?.find((a) => a.id === site.id)?.connected === true;
       const text = typeof query === 'string' && query.trim() ? query : (open.lastSearch ?? open.request.search)?.query ?? '';
-      void open.view.webContents.loadURL(connected && text.trim() ? sourceSearchUrl(site, text) : site.login);
+      loadQuietly(open.view.webContents, connected && text.trim() ? sourceSearchUrl(site, text) : site.login);
     });
     ipcMain.on('acquire:typing', (e, typing: unknown) => {
       if (open && e.sender === open.win.webContents) barTyping = typing === true;
@@ -1086,7 +1087,7 @@ export function createAcquirer(events: AcquireEvents) {
         // Le message d'une recherche libre est un mode d'emploi, pas un avertissement.
         open.warn = request.status !== undefined && !request.search && !request.info;
         if (isGoogleSignIn(request.url)) googleRefused();
-        else void contents.loadURL(request.url);
+        else loadQuietly(contents, request.url);
       }
       sendBar();
       void readAccounts();
@@ -1165,7 +1166,7 @@ export function createAcquirer(events: AcquireEvents) {
       runSearch: (query, engine) => {
         if (!open?.request.search) return;
         const chosen = WEB_ENGINES.includes(engine as WebEngine) ? (engine as WebEngine) : (webSearchOf(contents.getURL()) ?? open.lastSearch ?? open.request.search).engine;
-        void contents.loadURL(searchUrl(query, chosen));
+        loadQuietly(contents, searchUrl(query, chosen));
       },
     });
     // La page de connexion de Google, ouverte par un bouton « Se connecter » (YouTube) ou une
@@ -1183,7 +1184,7 @@ export function createAcquirer(events: AcquireEvents) {
     // Une page qui ouvre un nouvel onglet (lien de téléchargement, MEGA) : dans la même vue.
     contents.setWindowOpenHandler(({ url }) => {
       if (isGoogleSignIn(url)) googleRefused();
-      else if (/^https?:/i.test(url)) void contents.loadURL(url);
+      else if (/^https?:/i.test(url)) loadQuietly(contents, url);
       return { action: 'deny' };
     });
     // Une autre page ouverte : la proposition de la liaison par code (refus de Google) s'efface.
@@ -1218,7 +1219,7 @@ export function createAcquirer(events: AcquireEvents) {
       const image = open?.request.search && params.mediaType === 'image' && params.srcURL && /^(https?|data):/i.test(params.srcURL) ? params.srcURL : undefined;
       const link = /^https?:/i.test(params.linkURL) ? params.linkURL : undefined;
       const items = [
-        ...(link ? [{ id: 'menu-link', label: t('Ouvrir le lien'), run: () => (isGoogleSignIn(link) ? googleRefused() : void contents.loadURL(link)) }] : []),
+        ...(link ? [{ id: 'menu-link', label: t('Ouvrir le lien'), run: () => (isGoogleSignIn(link) ? googleRefused() : loadQuietly(contents, link)) }] : []),
         ...(image ? [{ id: 'menu-image', label: t('Télécharger cette image'), run: () => contents.downloadURL(image) }] : []),
       ];
       if (events.remote?.offerMenu(items)) return;
@@ -1329,9 +1330,9 @@ export function createAcquirer(events: AcquireEvents) {
     coverDisplay(win, bounds);
     open.setBar = fillBelow(win, view, barHeight(0));
     void win.loadFile(path.join(__dirname, '..', 'renderer', 'acquire.html'));
-    if (restore) void contents.navigationHistory.restore({ entries: restore.entries, index: restore.index }).catch(() => contents.loadURL(request.url));
+    if (restore) void contents.navigationHistory.restore({ entries: restore.entries, index: restore.index }).catch(() => loadQuietly(contents, request.url));
     else if (isGoogleSignIn(request.url)) googleRefused();
-    else void contents.loadURL(request.url);
+    else loadQuietly(contents, request.url);
     win.show();
     win.focus();
     bringPointer(bounds);

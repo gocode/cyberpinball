@@ -78,6 +78,7 @@ import { relaunchThroughShellLauncher, shellSession } from './dedicated-session'
 import { windowsStartupDir } from './dedicated-system';
 import { handOverOrientation } from './display-orientation';
 import { journalIncident } from './uncaught';
+import { loadQuietly } from './load-quietly';
 
 export const VEIL_TITLE = 'Cyber Pinball — Fond';
 const VEIL_PAGE = 'data:text/html;charset=utf-8,<!doctype html><html style="background:%23000;cursor:none"></html>';
@@ -219,7 +220,7 @@ function openVeil(d: Display): BrowserWindow {
   // Sans page, Chromium peint la fenêtre en blanc malgré backgroundColor. Le titre reste
   // celui du voile (constats du gardien, recherches dans la pile des fenêtres).
   win.on('page-title-updated', (e) => e.preventDefault());
-  void win.loadURL(VEIL_PAGE);
+  loadQuietly(win, VEIL_PAGE);
   // Le voile n'apparaît que peint en noir ; avant sa première image, il serait transparent
   // (createWindow) : au démarrage, le bureau se voit un peu plus longtemps ; à une relance, les
   // fenêtres de l'ancien processus couvrent les écrans jusque-là.
