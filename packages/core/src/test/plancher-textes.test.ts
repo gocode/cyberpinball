@@ -130,7 +130,8 @@ const DEVELOPER_SHEETS = new Set(['fallback-demo.css']);
  */
 // L'image de la pause en partie (schema-image.css) : une image de taille fixe que le plugin met à l'échelle du
 // fronton dans VPX ; ses px sont ceux de la planche validée, vérifiés sur la capture du banc de VPX.
-const SCALED_SHEETS = new Set(['guide.css', 'schema-image.css']);
+// Le fronton fabriqué (fronton-fabrique.css) : image 1920 × 1080 capturée hors écran, vérifiée par demo-fronton-fabrique.ps1.
+const SCALED_SHEETS = new Set(['guide.css', 'schema-image.css', 'fronton-fabrique.css']);
 
 // Un corps en px fixes ne suit pas l'écran : 16 px restent 16 px en 4K (8 px de référence). Le
 // bandeau de « Récupérer » (acquire.css), plus ancien que le design system, gardait ainsi des

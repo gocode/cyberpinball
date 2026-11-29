@@ -11,6 +11,10 @@ son interface).
 
 ## 0.2.5
 
+- Pinball FX : nouvelle entrée "Frontons des tables : récupérer le pack" dans l'écran des tables de Pinball FX. La page du pack de médias de LaunchBox s'ouvre dans Edge, sur le fronton : tu te connectes et tu le télécharges toi-même. À la fermeture d'Edge, Cyber Pinball reprend le zip dans Téléchargements (ou "Importer le pack téléchargé...") et range le fronton de chaque table qui n'en a pas, sans rien remplacer.
+- Pinball FX : une table qui n'a aucun fronton en reçoit un fabriqué, son logo sur son plateau flouté et assombri, pour que la fenêtre du fronton du jeu ne reste plus vide en mode borne. Un vrai fronton trouvé plus tard prend sa place, jusque dans le dossier du mode borne du jeu.
+- Quand le script d'une table donne à B2S un nom différent de celui du jeu (Ghostbusters LE, par exemple), Cyber Pinball prend maintenant le PuP-Pack qui porte ce nom, le pack complet, à l'import comme au lancement. Le diagnostic te prévient aussi quand un autre dossier du pack est plus gros que celui qui est joué.
+- Les tables écrites pour VPX 10.8.0 qui changent le numéro d'une bille marchent de nouveau avec le VPX de Cyber Pinball (série de correctifs 13). AC/DC LUCI Premium VR s'arrêtait au démarrage : sa cloche restait figée et chaque bille remplissait l'écran d'erreurs « ColBall ».
 - Une table jouée avec un VPX 10.7 ou 10.6 d'une autre installation se joue maintenant avec une copie de cette série, installée et gérée par Cyber Pinball (dans le dossier des émulateurs), avec la même architecture (32 ou 64 bits) que l'ancien VPX. Plus jamais le VPX d'une autre installation.
 - La copie est installée avec la table ("Jouée avec VPX 10.7.4" dans le plan d'installation). Ses scripts sont complétés avec ceux de l'ancienne installation, et son registre de VPX n'est complété que là où il manque une valeur : tes réglages ne sont jamais écrasés.
 - Les entrées 10.7 et 10.6 que tu avais déjà ajoutées, et les tables qui les avaient choisies, passent une seule fois sur la copie gérée, avec les records et options de leur VPReg.stg.

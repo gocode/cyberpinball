@@ -60,17 +60,36 @@ export function placePinballFxHomeBackglass(
 /**
  * Dépose `source` (image de fronton de la table dans Cyber Pinball) comme fronton de la table `tableId`
  * de Pinball FX, s'il n'y en a pas déjà un. Rend ce qui a été fait.
+ *
+ * `made` : le fronton fabriqué de la table (made-backglass.ts). Un Table_<n>.png identique à lui, octet
+ * pour octet, est le nôtre, déposé faute de mieux : il cède la place quand `source` est un vrai fronton.
+ * Toute autre image déjà là (celle du joueur, d'un pack) reste.
  */
 export function placePinballFxBackglass(
   install: Pick<PinballFxInstall, 'cabinetDir'>,
   tableId: number,
   source: string | undefined,
   toPng: (file: string) => Buffer = electronPng,
+  made?: string,
 ): { result: BackglassPlacement; target: string; reason?: string } {
   const target = pinballFxBackglassFile(install as PinballFxInstall, tableId);
-  if (fs.existsSync(target)) return { result: 'present', target };
+  if (fs.existsSync(target)) {
+    const replaceable = made && source && path.resolve(source) !== path.resolve(made) && mediaKind(source) === 'image' && sameBytes(target, made);
+    if (!replaceable) return { result: 'present', target };
+  }
   if (!source || mediaKind(source) !== 'image') return { result: 'no-media', target };
   return placePinballFxBackglassAt(target, source, toPng);
+}
+
+/** Deux fichiers au contenu identique (taille d'abord : pas de lecture pour des fichiers différents). */
+function sameBytes(a: string, b: string): boolean {
+  try {
+    if (fs.statSync(a).size !== fs.statSync(b).size) return false;
+    // lecture entière : tailles égales, et l'une est le fronton fabriqué (un PNG 1920 × 1080 de quelques Mo).
+    return fs.readFileSync(a).equals(fs.readFileSync(b));
+  } catch {
+    return false;
+  }
 }
 
 /** `source` déposée en PNG sous `target` : copiée si c'en est un, convertie sinon. */

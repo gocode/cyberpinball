@@ -94,6 +94,9 @@ const REVIEWED = new Set([
   // débogage lisait `vrFront.vrGameStop` dans sa première mesure, faite à sa création (incident du PinCab).
   'vrFront',
   'tableScores',
+  // Page du pack de médias de Pinball FX ouverte dans Edge (29/11/2026) : `openPage` de l'hôte de la
+  // bibliothèque, appelé seulement quand le joueur choisit « Frontons des tables : récupérer le pack ».
+  'applicationsMenu',
 ]);
 
 test('frontend.ts : aucune nouvelle fermeture ne lit une constante déclarée plus bas (undefined dans l’application assemblée)', () => {

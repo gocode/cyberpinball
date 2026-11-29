@@ -43,6 +43,8 @@ test('invariant : un script du rendu qui crée un son l’envoie sur la sortie d
     const text = fs.readFileSync(path.join(dir, file), 'utf8');
     if (!MAKES_SOUND.some((re) => re.test(text))) continue;
     makers.push(file);
+    // Le fronton fabriqué (made-backglass.ts) : une image de la vidéo du plateau, élément muet dans une fenêtre muette.
+    if (file === 'fronton-fabrique.js' && /video\.muted = true;/.test(text)) continue;
     assert.ok(ROUTES.some((re) => re.test(text)), `${file} crée un son sans le router (setSinkId, ou CyberMenuAudio.route) : il partirait sur la sortie par défaut de Windows`);
   }
   // Le contrôle voit bien les lecteurs connus (un motif cassé ne laisserait rien passer).

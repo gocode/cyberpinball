@@ -336,6 +336,21 @@ test('correctif 12 (série 12) : GetRoot répond avant le choix du jeu, avec le 
   assert.match(diff, /root \/ ""sv/, 'le séparateur final est gardé');
 });
 
+test('correctif 13 (série 13) : le script peut changer le numéro d’une bille, comme en VPX 10.8.0', () => {
+  // AC/DC LUCI Premium VR, 29/11/2026 : InitBell fait « CageBall.ID = 1000 » puis reconnaît ses billes de cloche à 999 et
+  // 1000. La 10.8.1 refusait l'écriture (E_FAIL) : l'initialisation s'arrêtait, la cloche restait figée, « Objet requis:
+  // 'ColBall' » en boucle. Ignorer l'écriture ne suffirait pas : le script relit le numéro pour trier ses billes.
+  const dir = path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs');
+  const diff = fs.readFileSync(path.join(dir, '13-id-de-bille-modifiable.patch'), 'utf8');
+  assert.doesNotMatch(diff, /\r/, 'fins de ligne LF, comme les sources de VPX');
+  assert.match(diff, /Modified by Cyber Pinball, \d{4}-\d{2}-\d{2} \(patched Cyber Pinball 13\)/);
+  assert.deepEqual([...diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]), ['src/parts/ball.cpp', 'src/parts/ball.h']);
+  assert.match(diff, /^-\s+return E_FAIL;$/m, 'le refus de la 10.8.1 est retiré');
+  assert.match(diff, /^\+\s+m_scriptId = newVal;$/m, 'l’écriture est gardée');
+  assert.match(diff, /^\+\s+\*pVal = m_scriptId;/m, 'la lecture rend le numéro écrit');
+  assert.doesNotMatch(diff, /^[-+].*const unsigned int m_id/m, 'le numéro unique interne ne change pas');
+});
+
 test('série 6, bibliothèque DOF : posée à côté du plugin-dof64.dll officiel, qui n’est jamais touché', () => {
   // Rapports du 19/11 et du 23/11/2026 (bornes à DudesCab) : VPX plantait en se fermant, pendant le déchargement de DOF.
   const DOF = path.join('plugins', 'dof', 'dof64.dll');

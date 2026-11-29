@@ -42,6 +42,8 @@ test('chaque module qui crée une fenêtre la fait couvrir son écran par coverD
     'casque-vues.ts': [/show: false,/, /offscreen: \{ useSharedTexture: true \}/],
     // L'image du schéma des manettes pour la pause en partie : page jamais montrée, rendue hors écran puis capturée.
     'schema-image.ts': [/show: false,/, /webPreferences: \{ offscreen: true/],
+    // Le fronton fabriqué d'une table de Pinball FX : page jamais montrée, rendue hors écran puis capturée.
+    'made-backglass.ts': [/show: false,/, /webPreferences: \{ offscreen: true/],
     // La webcam de la Vision 3D : page jamais montrée, dans sa propre partition sans réseau.
     'vision3d.ts': [/show: false,\s+width: 320,/, /partition: WEBCAM_PARTITION,/],
     // Root Access : le jeu caché, posé sur la zone du plateau (qui peut ne couvrir qu'une partie d'un
