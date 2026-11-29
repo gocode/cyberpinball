@@ -232,6 +232,9 @@ export const messages: Record<string, string> = {
   'Ni le script ni une ROM ne lancent de PuP-Pack, et rien ne dit lequel de ces dossiers lancer : {list}. La table se joue sans ses vidéos ; garde un seul pack dans pupvideos.':
     'Neither the script nor a ROM starts a PuP-Pack, and nothing says which of these folders to start: {list}. The table plays without its videos; keep a single pack in pupvideos.',
   'PuP-Pack jamais lancé': 'PuP-Pack never started',
+  'PuP-Pack lancé sous un autre nom': 'PuP-Pack started under another name',
+  '{file} lance pupvideos\\{previous}, mais le pack de cette table est pupvideos\\{pack}, le nom que son script donne au jeu pour B2S Server : Cyber Pinball refait {file} avant la partie.':
+    '{file} starts pupvideos\\{previous}, but this table’s pack is pupvideos\\{pack}, the name its script gives the game for B2S Server: Cyber Pinball rewrites {file} before the game.',
   'PuP-Pack fait pour une autre version de la table': 'PuP-Pack made for another version of the table',
   'E{from} à E{to}': 'E{from} to E{to}',
   'Le pack « {pack} » n’affiche rien sans les événements que le script de sa table lui envoie ({wanted}).':

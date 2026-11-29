@@ -2035,9 +2035,10 @@ function pupSwitchFinding(entry: TableEntry, pack: string, offs: PupSwitch[], ov
 /**
  * The pack that neither the script nor the ROM launch, launched by Cyber Pinball's .vbs: the table
  * script copied, plus the launch at the start of <table>_Init (addPupLoader). A .vbs from
- * elsewhere gets the launch in this very file.
+ * elsewhere gets the launch in this very file. `previous`: name under which our .vbs launches the
+ * pack today, no longer the expected one; the .vbs is rebuilt with the right name.
  */
-function pupLoaderFinding(entry: TableEntry, pack: string, override: Override | undefined): Finding {
+function pupLoaderFinding(entry: TableEntry, pack: string, override: Override | undefined, previous?: string): Finding {
   const base = path.basename(entry.file).replace(/\.vpx$/i, '');
   const target = override?.file ?? path.join(entry.folder, `${base}.vbs`);
   const file = path.basename(target);
@@ -2052,6 +2053,15 @@ function pupLoaderFinding(entry: TableEntry, pack: string, override: Override | 
     if (embedded !== undefined) content = buildScriptPatch(embedded, own.switches, loader, own.capture, own.compat, own.prewarm) ?? buildScriptPatch(embedded, own.switches, loader, undefined, own.compat, own.prewarm);
   }
   const params = { pack, file, init: table ? `${table}_Init` : '' };
+  if (previous !== undefined) {
+    return {
+      code: 'pupNotLoaded',
+      severity: 'warning',
+      title: t('PuP-Pack lancé sous un autre nom'),
+      detail: t('{file} lance pupvideos\\{previous}, mais le pack de cette table est pupvideos\\{pack}, le nom que son script donne au jeu pour B2S Server : Cyber Pinball refait {file} avant la partie.', { ...params, previous }),
+      fix: content ? { label: t('Lancer le PuP-Pack ({pack}, dans {file})', params), ops: [{ op: 'write', path: target, content, encoding: 'latin1' }] } : undefined,
+    };
+  }
   return {
     code: 'pupNotLoaded',
     severity: 'warning',
@@ -2144,7 +2154,8 @@ function pupCaptureFinding(entry: TableEntry, pack: string, root: string, overri
   if (foreign) content = addCaptureWatch(foreign.text, settings.timer, block.lines);
   else {
     const table = readVpxTableName(entry.file);
-    const loader = own.loader ?? (loaderNeeded ? (table ? { pack, table } : { pack }) : undefined);
+    // The launch follows the pack recognised: an old launch keeps its place but takes today's name.
+    const loader = own.loader || loaderNeeded ? (table ? { pack, table } : { pack }) : undefined;
     content = buildScriptPatch(source, own.switches, loader, block, own.compat, own.prewarm);
   }
   if (!content) return unseen('timer');
@@ -2372,6 +2383,10 @@ function checkPup(entry: TableEntry, context: DoctorContext, override?: Override
   // Cyber Pinball's .vbs that already launches it counts; a .vbs to rebuild is already reported.
   if (loader && matching.length && override?.state.kind !== 'stale' && !(override && pupScriptFacts(scriptCode(override.text)))) {
     findings.push(pupLoaderFinding(entry, matching[0]!, override));
+  } else if (loader && matching.length && override?.state.kind === 'ours' && override.state.patch.loader && !same(override.state.patch.loader.pack, matching[0]!)) {
+    // Our .vbs launches a pack under a name that is no longer the one expected (name for B2S read
+    // differently, pack renamed or replaced): rebuilt before the game, like any outdated adaptation.
+    findings.push(pupLoaderFinding(entry, matching[0]!, override, override.state.patch.loader.pack));
   }
 
   // Pack made for another version of the game: the script does not know PuP (Cyber Pinball launches the
