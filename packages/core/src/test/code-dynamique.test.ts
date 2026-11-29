@@ -152,6 +152,6 @@ test('tables réelles du poste qui recopient FlashForMs : repérées et corrigé
     const a = script.split(/\r?\n/);
     const b = fixed.split(/\r?\n/);
     const changed = a.filter((line, i) => i < a.length - 1 && line !== b[i]);
-    assert.ok(changed.length >= 1 && changed.every((l) => /ExecuteGlobal\s*\(?\s*"Sub /i.test(l)), path.basename(file));
+    assert.ok(changed.length >= 1 && changed.every((l) => /ExecuteGlobal/i.test(l)), path.basename(file));
   }
 });

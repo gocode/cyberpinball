@@ -36,6 +36,7 @@ interface Api {
   RegCloseKey: NativeFn;
   RegGetValueW: NativeFn;
   RegSetValueExW: NativeFn;
+  RegCreateKeyExW: NativeFn;
 }
 
 let api: Api | undefined;
@@ -53,6 +54,9 @@ function loadApi(): Api {
     RegCloseKey: advapi32.func('long __stdcall RegCloseKey(intptr_t key)'),
     RegGetValueW: advapi32.func(
       'long __stdcall RegGetValueW(intptr_t key, const char16_t *subKey, const char16_t *value, uint32_t flags, _Out_ uint32_t *type, void *data, _Inout_ uint32_t *size)',
+    ),
+    RegCreateKeyExW: advapi32.func(
+      'long __stdcall RegCreateKeyExW(intptr_t key, const char16_t *subKey, uint32_t reserved, void *cls, uint32_t options, uint32_t sam, void *security, _Out_ intptr_t *result, _Out_ uint32_t *disposition)',
     ),
     RegSetValueExW: advapi32.func('long __stdcall RegSetValueExW(intptr_t key, const char16_t *name, uint32_t reserved, uint32_t type, const void *data, uint32_t size)'),
   };
@@ -98,10 +102,13 @@ export function hkcuValue(path: string, name: string): RegistryValue | undefined
  * (un jeu qui n'a jamais tourné n'a pas de réglages à corriger : on ne les invente pas). Lève une
  * erreur si l'écriture échoue.
  */
-export function hkcuSetValue(path: string, name: string, value: string | number): void {
+export function hkcuSetValue(path: string, name: string, value: string | number, create = false): void {
   const w = loadApi();
   const handle = [0];
-  const opened = w.RegOpenKeyExW(HKEY_CURRENT_USER, path, 0, KEY_SET_VALUE, handle);
+  // create : la clé est créée si elle manque (réglages d'une ROM de VPinSPA, vpinspa-dmd.ts).
+  const opened = create
+    ? w.RegCreateKeyExW(HKEY_CURRENT_USER, path, 0, null, 0, KEY_SET_VALUE, null, handle, null)
+    : w.RegOpenKeyExW(HKEY_CURRENT_USER, path, 0, KEY_SET_VALUE, handle);
   if (opened !== ERROR_SUCCESS) throw new Error(`clé HKCU\\${path} introuvable (code Win32 ${opened}).`); // i18n-ignore : erreur technique d'un appel Win32
   try {
     let data: Buffer;

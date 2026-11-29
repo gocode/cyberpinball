@@ -112,6 +112,7 @@ export * from './sandbox';
 export * from './zones';
 export * from './dmdscreen';
 export * from './dmdplace';
+export * from './vpinspa-dmd';
 export * from './tableoptions';
 export * from './menudmd';
 export * from './scoreviewlayouts';
