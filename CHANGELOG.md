@@ -11,6 +11,11 @@ son interface).
 
 ## 0.2.5
 
+- Une table jouée avec un VPX 10.7 ou 10.6 d'une autre installation se joue maintenant avec une copie de cette série, installée et gérée par Cyber Pinball (dans le dossier des émulateurs), avec la même architecture (32 ou 64 bits) que l'ancien VPX. Plus jamais le VPX d'une autre installation.
+- La copie est installée avec la table ("Jouée avec VPX 10.7.4" dans le plan d'installation). Ses scripts sont complétés avec ceux de l'ancienne installation, et son registre de VPX n'est complété que là où il manque une valeur : tes réglages ne sont jamais écrasés.
+- Les entrées 10.7 et 10.6 que tu avais déjà ajoutées, et les tables qui les avaient choisies, passent une seule fois sur la copie gérée, avec les records et options de leur VPReg.stg.
+- Le diagnostic des tables te dit quand VPinMAME ou B2S Server n'est pas inscrit dans Windows pour l'architecture de la copie.
+- **Tables Stern Spike : plus de partie figée au chargement ni de son qui reste.** Après une partie de Ghostbusters (et des autres tables Stern Spike), le contrôleur VPinSPA pouvait rester actif en arrière-plan : il continuait à jouer la table, son compris, une fois revenu au menu, et la partie suivante restait bloquée sur l'écran de chargement jusqu'au message « La fenêtre de jeu n'est pas apparue après 90 s ». Cyber Pinball arrête maintenant ce contrôleur à la fin de chaque partie, et avant chaque lancement s'il en reste un. Rien à régler de ton côté.
 - Nudge : l'étape "Tilt" de l'assistant s'appelle maintenant "Nudge et tilt", et le mot "nudge" remplace "tremblement" et "secousse" partout (boutons, accéléromètre, essai). La recherche du menu système le trouve aussi.
 - Nudge et tilt : une consigne dit quoi faire ("Tape sur la borne : le point doit bouger"), et quoi régler si ça ne va pas ("Augmente la force du nudge"). La force du nudge passe en première ligne, le tilt vient après.
 - Après une fermeture forcée de VPX (bloqué à l'arrêt du PuP-Pack, figé dans le casque ou resté sans réponse à l'arrêt), Cyber Pinball vérifie dans Windows si un son est resté coincé (un flux audio actif dont le programme a disparu, ou une sortie audible sans programme qui y joue) et le dit au journal, avec comment le couper : redémarrer le service "Audio Windows". La fin de partie n'attend que quelques secondes de plus, et seulement dans ce cas.

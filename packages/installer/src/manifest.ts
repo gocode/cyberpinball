@@ -82,6 +82,11 @@ export interface Component {
    * fichiers (vpxRuntimeNeeds de @cyberpinball/core ; vérifiée par vc-runtime.test.ts).
    */
   vcRuntime?: string;
+  /**
+   * Dossiers ou fichiers de l'archive à ne pas installer (chemins relatifs, séparés par des « / ») : les tables d'essai
+   * des VPX classiques (vpx-gere.ts).
+   */
+  exclude?: string[];
   /** Composant « runtime » : arguments de son installateur pour une installation sans fenêtre. */
   installArguments?: string[];
 }

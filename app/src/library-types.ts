@@ -3,6 +3,7 @@
 // écrans (Screen, Editor). Sortis de library.ts tels quels ; library.ts les réexporte.
 
 import type { PhoneRemote, RemoteBar } from './phone-remote';
+import type { ManagedVpxPort } from './vpx-gere';
 import { type RemoteWording } from './phone-remote-menu';
 import { type ScoreboardView } from './scoreboard-menu';
 import type { HubView } from './hub-screen';
@@ -219,6 +220,8 @@ export interface LibraryHost {
   displays?(): ObservedDisplay[];
   /** Version de VPX installée et active ; undefined : pas installé. */
   vpxVersion?(): string | undefined;
+  /** VPX classique géré par Cyber Pinball (vpx-gere.ts) : la copie d'un VPX d'une autre installation, et son installation. */
+  managedVpx?: ManagedVpxPort;
   /** Espace d'un lecteur (essais : lecteurs simulés) ; sans lui, celui du vrai lecteur. */
   diskSpace?(dir: string): { free: number; total: number } | undefined;
   /** Mode invité : seules la fiche, ses pages et les actions à porte ouverte passent (guestmode.ts). */

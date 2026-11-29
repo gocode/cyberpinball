@@ -717,6 +717,18 @@ const TRAPS: Trap[] = [
     arm: (folder) => write(path.join(folder, `${TABLE}.vpx`), vpxSavedWith(1090)),
     ctx: () => ({ vpx: { own: '10.8.1-5436', others: [] } }),
   },
+  // VPX géré (vpx-gere.ts) : la table se joue avec la copie 10.7 en 64 bits, VPinMAME n'est pas inscrit pour cette architecture.
+  {
+    code: 'managedVpxCom',
+    arm: (folder) => write(path.join(folder, `${TABLE}.info`), JSON.stringify({ CyberPinball: { vpx: 'vpx-10.7.4-x64' } })),
+    ctx: () => ({
+      vpx: {
+        own: '10.8.1-5436',
+        others: [{ id: 'vpx-10.7.4-x64', exe: 'C:/essai/VPinballX64.exe', version: '10.7.4.433', managed: true }],
+        comMissing: () => ({ missing: ['VPinMAME.Controller'], bits: 64 as const }),
+      },
+    }),
+  },
 ];
 
 test('table témoin : aucune règle ne se déclenche', () => {

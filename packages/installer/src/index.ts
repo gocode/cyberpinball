@@ -134,6 +134,8 @@ export async function installComponent(root: string, component: Component, onPro
     extractZip(archive, staging);
     flattenSingleFolder(staging);
     unwrapInnerZip(staging, component);
+    // Ce que le manifeste écarte (tables d'essai d'un VPX classique) ne reste pas dans le dossier installé.
+    for (const name of component.exclude ?? []) fs.rmSync(path.join(staging, ...name.split('/')), { recursive: true, force: true });
     if (!findExecutable(staging, component.executablePattern, component.executable)) {
       fs.rmSync(staging, { recursive: true, force: true });
       throw new Error(t("Aucun exécutable correspondant à {pattern} dans l'archive de {name}.", { pattern: component.executablePattern, name: component.name }));

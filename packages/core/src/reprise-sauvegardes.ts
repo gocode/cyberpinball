@@ -102,7 +102,7 @@ function defaultScript(tableFile: string): string | undefined {
 }
 
 /** L'ancien fichier gardé à côté, puis le nouveau contenu, chacun d'une écriture qu'une coupure ne tronque pas. */
-function replaceKeepingOld(file: string, data: Buffer): void {
+export function replaceKeepingOld(file: string, data: Buffer): void {
   if (statOf(file)) {
     // lecture entière : sauvegarde de ROM ou VPReg.stg d'une table, quelques Ko
     writeFileAtomic(file + SAVES_BACKUP_SUFFIX, fs.readFileSync(file));
@@ -136,17 +136,17 @@ function recoverNvram(table: SavesTable, origin: OriginSaves, roms: string[], de
   return copied;
 }
 
-/** VPReg.stg de la table : ses stockages datés d'après la dernière écriture du nôtre. Rend 1 si le fichier a été réécrit. */
-function recoverVpReg(table: SavesTable, origin: OriginSaves, script: string, deps: SavesDeps): number {
-  const names = vpRegStorageNames(script);
-  if (!names.length) return 0;
-  const target = vpRegFile(table);
+/**
+ * Fusionne dans `target` les stockages de VPReg.stg d'origine (`names`) que Windows a datés après la dernière écriture
+ * de `target` ; l'ancien fichier est gardé à côté. Rend les stockages repris (vide : rien n'a changé) et si `target`
+ * existait. undefined : `target` est illisible, jamais remplacé à l'aveugle.
+ */
+export function mergeVpRegFiles(target: string, originFiles: string[], names: string[]): { taken: string[]; hadTarget: boolean } | undefined {
   const mine = statOf(target);
   const ours = mine ? readVpRegStorages(target) : [];
-  // Un VPReg.stg à nous illisible n'est jamais remplacé à l'aveugle.
-  if (!ours) return 0;
+  if (!ours) return undefined;
   const taken = new Map<string, CfbStorage>();
-  for (const file of origin.vpRegFiles) {
+  for (const file of originFiles) {
     for (const s of readVpRegStorages(file, names) ?? []) {
       const key = s.name.toLowerCase();
       // Sans date, rien ne dit qu'il est plus récent.
@@ -157,11 +157,20 @@ function recoverVpReg(table: SavesTable, origin: OriginSaves, script: string, de
       if (!before || s.modified > before.modified!) taken.set(key, s);
     }
   }
-  if (!taken.size) return 0;
+  if (!taken.size) return { taken: [], hadTarget: Boolean(mine) };
   const merged = [...ours.filter((o) => !taken.has(o.name.toLowerCase())), ...taken.values()];
   replaceKeepingOld(target, writeCompoundFile({ storages: merged }));
-  const list = [...taken.values()].map((s) => `« ${s.name} »`).join(', ');
-  deps.log(`Reprise des sauvegardes (${table.id}) : VPReg.stg, ${list} repris de ${origin.from}, plus récent que celui de Cyber Pinball${mine ? ` (l'ancien gardé en VPReg.stg${SAVES_BACKUP_SUFFIX})` : ''}.`); // i18n-ignore : journal
+  return { taken: [...taken.values()].map((s) => s.name), hadTarget: Boolean(mine) };
+}
+
+/** VPReg.stg de la table : ses stockages datés d'après la dernière écriture du nôtre. Rend 1 si le fichier a été réécrit. */
+function recoverVpReg(table: SavesTable, origin: OriginSaves, script: string, deps: SavesDeps): number {
+  const names = vpRegStorageNames(script);
+  if (!names.length) return 0;
+  const done = mergeVpRegFiles(vpRegFile(table), origin.vpRegFiles, names);
+  if (!done?.taken.length) return 0;
+  const list = done.taken.map((n) => `« ${n} »`).join(', ');
+  deps.log(`Reprise des sauvegardes (${table.id}) : VPReg.stg, ${list} repris de ${origin.from}, plus récent que celui de Cyber Pinball${done.hadTarget ? ` (l'ancien gardé en VPReg.stg${SAVES_BACKUP_SUFFIX})` : ''}.`); // i18n-ignore : journal
   return 1;
 }
 

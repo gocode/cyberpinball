@@ -9,6 +9,11 @@ export const messages: Record<string, string> = {
   'réglages de VPX de Cyber Pinball (écrans, DMD réel, boutons)': 'Cyber Pinball’s VPX settings (screens, real DMD, buttons)',
   'préparation des PuP-Packs': 'PuP-Pack preparation',
   'Pas de {limits} pour ces tables.': 'No {limits} for these tables.',
+  // Copie de VPX gérée par Cyber Pinball (vpx-gere.ts)
+  '{vpx} n’a pas pu être installé : {reason}': '{vpx} could not be installed: {reason}',
+  '{vpx} ne trouve pas {list}': '{vpx} cannot find {list}',
+  'Ces composants s’inscrivent dans Windows pour chaque architecture, et cette version de VPX est en {bits} bits. Installe-les en {bits} bits (VPinMAME, B2S Server) : sans eux, la table se lance sans ROM ni fond.':
+    'These components are registered in Windows for each architecture, and this VPX version is {bits}-bit. Install them in {bits}-bit (VPinMAME, B2S Server): without them the table starts with no ROM or backglass.',
   // Exécutable proposé
   'Ce n’est pas l’exécutable de VPX (VPinballX64.exe, VPinballX.exe…).': 'This is not the VPX executable (VPinballX64.exe, VPinballX.exe…).',
   'Fichier illisible.': 'Unreadable file.',

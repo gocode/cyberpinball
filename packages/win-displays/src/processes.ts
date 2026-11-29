@@ -64,6 +64,37 @@ export function processCpuMs(pid: number): number | undefined {
   }
 }
 
+/** ProcessCommandLineInformation (winternl.h, Windows 8.1 et suivants) : UNICODE_STRING suivie du texte. */
+const PROCESS_COMMAND_LINE_INFORMATION = 60;
+/** sizeof(UNICODE_STRING) en 64 bits : Length, MaximumLength, 4 octets d'alignement, puis le pointeur. */
+const UNICODE_STRING_SIZE = 16;
+
+let ntQuery: NativeFn | undefined;
+
+/**
+ * Ligne de commande du processus `pid` (« C:\Windows\SysWOW64\DllHost.exe /Processid:{…} ») ;
+ * undefined s'il est parti ou fermé à la lecture. Lecture seule, droit de requête limité : sert à
+ * reconnaître un substitut COM (DllHost) à la classe qu'il héberge (app/src/com-surrogates.ts).
+ */
+export function processCommandLine(pid: number): string | undefined {
+  if (process.platform !== 'win32') return undefined;
+  const w = loadApi();
+  ntQuery ??= koffi.load('ntdll.dll').func('long __stdcall NtQueryInformationProcess(intptr_t process, uint32_t infoClass, void *info, uint32_t length, _Out_ uint32_t *returned)') as NativeFn;
+  const handle = w.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) as number | bigint;
+  if (!handle) return undefined;
+  try {
+    const info = Buffer.alloc(UNICODE_STRING_SIZE + 65536);
+    const returned = [0];
+    if (ntQuery(handle, PROCESS_COMMAND_LINE_INFORMATION, info, info.length, returned) !== 0) return undefined;
+    const length = info.readUInt16LE(0);
+    // Le texte suit la structure dans le même tampon.
+    if (UNICODE_STRING_SIZE + length > info.length) return undefined;
+    return info.toString('utf16le', UNICODE_STRING_SIZE, UNICODE_STRING_SIZE + length);
+  } finally {
+    w.CloseHandle(handle);
+  }
+}
+
 /** Chaque processus ouvert : son numéro et le nom de son exécutable. */
 function eachProcess(visit: (pid: number, name: string) => void): void {
   if (process.platform !== 'win32') return;
