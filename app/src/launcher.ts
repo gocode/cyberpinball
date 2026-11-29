@@ -15,7 +15,7 @@ import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { classifyVpxWindow, DIALOG_CLASS, t, vpxClosingLogged, vpxExitName, vpxMissingLibrary, vpxPupStopSilenceMs, vpxStuckInPup, VR_PREVIEW_TITLE, VPX_HUNG_EXIT_CODE, watchVpxShutdown, type WindowsFault } from '@cyberpinball/core';
+import { classifyVpxWindow, DIALOG_CLASS, PINUP_PLAYER_PROCESSES, t,vpxClosingLogged, vpxExitName, vpxMissingLibrary, vpxPupStopSilenceMs, vpxStuckInPup, VR_PREVIEW_TITLE, VPX_HUNG_EXIT_CODE, watchVpxShutdown, type WindowsFault } from '@cyberpinball/core';
 import { readWindowsFault } from './windows-fault';
 import { checkResidualAudio } from './audio-residual';
 import {
@@ -26,6 +26,7 @@ import {
   hideWindow,
   isHung,
   pressDialogButton,
+  processIdsByName,
   visibleWindowsOf,
   windowControls,
   type DialogControl,
@@ -43,6 +44,8 @@ const HUNG_GRACE_MS = 20_000;
 const HUNG_KILL_MS = 3_000;
 /** Formulaire d'options de la table encore ouvert ce temps après son OK : il ne se fermera pas, la partie est arrêtée. */
 const OPTIONS_CLOSE_MS = 3_000;
+/** Processus à part dont une fenêtre peut prendre le premier plan à VPX pendant la partie. */
+const FOCUS_THIEVES = [...PINUP_PLAYER_PROCESSES, 'B2SBackglassServerEXE.exe', 'dmdext.exe'];
 
 export type LaunchFailure = 'spawn' | 'timeout' | 'dialog' | 'crash';
 
@@ -159,6 +162,10 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
   const optionsPressed = new Map<bigint, number>();
   /** Le journal ne note qu'une fois par partie que l'aide de débogage a été fermée. */
   let debugCancelNoted = false;
+  /** Processus annexes qui peuvent prendre le premier plan (relus toutes les 2 s), et combien de fois il a été repris. */
+  let helperPids = new Set<number>();
+  let helperPidsAt = 0;
+  let focusTaken = 0;
 
   const stop = () => {
     const target = player ?? visibleWindowsOf(child.pid ?? -1).find((w) => GAME_TITLES.includes(w.title));
@@ -314,6 +321,25 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
               : t('VPX ne se fermait pas après la fin de la partie ({n} s) : Cyber Pinball l’a fermé.', { n: secs }),
           );
           child.kill();
+        }
+      }
+
+      // Premier plan volé à la fenêtre de jeu par une fenêtre annexe : DMD virtuel de VPinMAME (même
+      // processus que VPX), PinUP Player ou B2S Server (processus à part). VPX ne lit le clavier et les
+      // boutons (DirectInput) que fenêtre de jeu au premier plan : plus de crédit ni de Start (PinCab,
+      // 29/11/2026, Halloween avec VPX 10.7, PuP-Pack sur le FullDMD). Popper fait de même
+      // (PopperKeepFocus). Jamais devant une boîte de dialogue de VPX ni une fenêtre de Cyber Pinball.
+      if (player && !failure && player.title !== VR_PREVIEW_TITLE && child.pid !== undefined) {
+        const front = foregroundWindow();
+        if (front && front.handle !== player.handle && front.className.trim() !== DIALOG_CLASS) {
+          if (Date.now() - helperPidsAt > 2000) {
+            helperPids = new Set(FOCUS_THIEVES.flatMap((exe) => processIdsByName(exe)));
+            helperPidsAt = Date.now();
+          }
+          if (front.pid === child.pid || helperPids.has(front.pid)) {
+            bringToFront(player);
+            if (focusTaken++ === 0) notices.push(t('La fenêtre de jeu a repris le premier plan pris par « {title} ».', { title: front.title.trim() || front.className.trim() }));
+          }
         }
       }
 

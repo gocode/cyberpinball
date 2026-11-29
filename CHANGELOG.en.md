@@ -9,6 +9,11 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- Stern Spike tables (VPinSPA): the DMD keeps the chosen size, even when an old "double size" setting of the ROM made it twice as large and spill off its screen.
+- Stern Spike tables (VPinSPA): a single DMD on screen, at the chosen place; the VPX DMD and the dmdext virtual DMD, which duplicated it (sometimes on the backglass), are moved off the screens.
+- The music of the old installation (Music folder) follows the copy: tables that play it have their background music again.
+- During the game, the game window takes the focus back when a PuP-Pack, the DMD or the backglass takes it: credits, Start and flippers always respond.
+- At the end of the game, the PuP-Pack started by the table is closed: it no longer stays on the FullDMD after the game.
 - Pinball FX: in cabinet mode, the game's backglass now fills the whole backglass screen. Windows used to shrink its window to the screen's work area, leaving a margin at the bottom, where the Cyber Pinball backglass showed through, and black bars on the sides.
 - After a game of Pinball FX, Pinball FX3, Pinball FX Midnight or Future Pinball, the wheel plays on its own audio output again (the backglass speakers) instead of the Windows default output. The menu sound follows the default output during the game when it is the same one, then goes back to its own output; the log says which output the menu plays on, and checks after each game where Cyber Pinball really plays.
 - A table already adapted by an earlier version under the old pack name is redone on its own before the game, with the right pack; the log records it.

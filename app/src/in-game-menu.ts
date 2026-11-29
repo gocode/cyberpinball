@@ -24,6 +24,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
   spaDmdValues,
+  spaExtraDmdWindows,
   spaRegistryKey,
   validRomName,
   buttonKeys,
@@ -90,6 +91,8 @@ const VPX_MENU_DELAY_MS = 200;
 /** DMD masqué pour la table : sa fenêtre, guettée dès le lancement, est rangée hors des écrans. */
 const PARK_POLL_MS = 40;
 const PARK_GIVE_UP_MS = 120_000;
+/** Table VPinSPA : les DMD en trop, guettés toute la partie. */
+const SPA_PARK_POLL_MS = 250;
 
 /** La partie en cours, telle que le menu en a besoin. */
 export interface InGameContext {
@@ -150,6 +153,8 @@ export interface HiddenDmdLaunch {
   cabinet: CabinetConfiguration;
   displays: ObservedDisplay[];
   dataDir: string;
+  /** Table Stern Spike (VPinSPA) : son DMD est la fenêtre du contrôleur, les autres DMD sont rangés (spaExtraDmdWindows). */
+  spa?: boolean;
 }
 
 /** Le menu ouvert, vu du téléphone. */
@@ -324,7 +329,8 @@ export function createInGameMenu(opts: {
     const places = readDmdPlaces(g.dataDir);
     const own = dmdPlaceOf(places, g.cabinet.id, g.table.id);
     const general = generalSpot(g.cabinet, screens);
-    const vpx = vpxWindow(SCORE_VIEW_TITLE);
+    // Table VPinSPA : le ScoreView de VPX est rangé (spaExtraDmdWindows), le menu ne le ramène pas.
+    const vpx = g.spa ? undefined : vpxWindow(SCORE_VIEW_TITLE);
     const desktop = g.displays.map((d) => d.bounds);
     // Fenêtre du DMD rangée hors des écrans (ou encore d'un pixel) : le DMD est masqué. Invisible sur
     // un écran, elle attend sa première image : la table n'envoie pas de DMD, il n'est pas masqué.
@@ -626,6 +632,7 @@ export function createInGameMenu(opts: {
   function parkHiddenDmd(g: HiddenDmdLaunch): void {
     stopParking();
     if (!g.pid || OFFSCREEN) return;
+    if (g.spa) return parkSpaExtraDmds(g.pid, g.table.id, g.displays.map((d) => d.bounds));
     const place = dmdPlaceOf(readDmdPlaces(g.dataDir), g.cabinet.id, g.table.id);
     if (!place?.hidden || !menuScreens(g.cabinet, g.displays).some((s) => s.fingerprint === place.screen)) return;
     const started = Date.now();
@@ -651,6 +658,31 @@ export function createInGameMenu(opts: {
         opts.log(`Position du DMD (${g.table.id}) : fenêtre de VPX pas rangée (${(error as Error).message}).`); // i18n-ignore : journal
       }
     }, PARK_POLL_MS);
+  }
+
+  /**
+   * Table VPinSPA : un seul DMD, la fenêtre du contrôleur placée par le registre. Le ScoreView de VPX
+   * et le DMD virtuel de dmdext (placé par DmdDevice.ini, sur le fronton d'une borne réelle) sont rangés
+   * hors des écrans dès qu'ils paraissent, pendant toute la partie : dmdext ouvre le sien après le
+   * chargement de la ROM. Ils existent toujours (colorisation et PuP-Pack de dmdext intacts).
+   */
+  function parkSpaExtraDmds(pid: number, tableId: string, desktop: Rect[]): void {
+    parkTimer = setInterval(() => {
+      let extra: WindowInfo[];
+      try {
+        extra = spaExtraDmdWindows(listWindows((w) => w.visible), pid, desktop);
+      } catch {
+        return;
+      }
+      for (const w of extra) {
+        try {
+          setWindowBounds(w, dmdParkedRect(desktop, w.rect));
+          opts.log(`Position du DMD (${tableId}) : VPinSPA, fenêtre « ${w.title} » rangée hors des écrans (un seul DMD, celui du contrôleur).`); // i18n-ignore : journal
+        } catch (error) {
+          opts.log(`Position du DMD (${tableId}) : fenêtre « ${w.title} » pas rangée (${(error as Error).message}).`); // i18n-ignore : journal
+        }
+      }
+    }, SPA_PARK_POLL_MS);
   }
 
   ipcMain.on('in-game:act', (event, action: DmdMenuAction) => {

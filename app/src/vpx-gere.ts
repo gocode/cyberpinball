@@ -17,6 +17,7 @@ import {
   readManagedMigration,
   readOtherVpx,
   vpxArchitecture,
+  completeMusic,
   completeScripts,
   readVpxScript,
   vp10PlayerPlan,
@@ -188,14 +189,30 @@ export async function prepareManaged(host: ManagedHost, m: ManagedVpx, originExe
     }
     job?.done([{ index: 0, file: archive }]);
   }
-  const entry = managedEntry(host.root, m);
-  if (originExe && fs.existsSync(originExe)) {
-    const copied = completeScripts(path.dirname(originExe), path.dirname(entry.exe));
-    if (copied.length) host.log(`VPX géré (${m.version}) : ${copied.length} script${copied.length > 1 ? 's' : ''} .vbs recopié${copied.length > 1 ? 's' : ''} de ${path.dirname(originExe)}.`); // i18n-ignore : journal
-  }
+  const known = readOtherVpx(host.dataDir).find((v) => v.id === managedVpxId(m))?.origins ?? [];
+  const origin = originExe && fs.existsSync(originExe) ? path.dirname(originExe) : undefined;
+  const origins = origin && !known.some((o) => o.toLowerCase() === origin.toLowerCase()) ? [...known, origin] : known;
+  const entry: OtherVpx = { ...managedEntry(host.root, m), ...(origins.length ? { origins } : {}) };
+  completeFromOrigins(entry, host.log);
   completeVp10Registry(host, m.version);
   registerManaged(host, entry);
   return entry;
+}
+
+/**
+ * Scripts et musiques des installations d'origine d'une copie gérée, complétés (seulement ce qui manque) : à sa
+ * préparation et avant chaque partie, pour qu'une musique ou un script ajouté depuis chez l'autre installation suive.
+ */
+export function completeFromOrigins(entry: OtherVpx, log: (line: string) => void): void {
+  if (!entry.managed) return;
+  const own = path.dirname(entry.exe);
+  for (const origin of entry.origins ?? []) {
+    if (!fs.existsSync(origin)) continue;
+    const scripts = completeScripts(origin, own);
+    if (scripts.length) log(`VPX géré (${entry.id}) : ${scripts.length} script(s) .vbs repris de ${origin}.`); // i18n-ignore : journal
+    const music = completeMusic(origin, own);
+    if (music.length) log(`VPX géré (${entry.id}) : ${music.length} musique(s) reprise(s) de ${origin} (${music.slice(0, 5).join(', ')}${music.length > 5 ? '…' : ''}).`); // i18n-ignore : journal
+  }
 }
 
 export interface MigrationTable {

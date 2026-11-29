@@ -14,6 +14,7 @@ import { readVpRegStorages } from '../vpreg';
 import {
   MANAGED_MIGRATION_FILE,
   MANAGED_VPX,
+  completeMusic,
   completeScripts,
   copyVpRegStorages,
   managedVpxFor,
@@ -129,6 +130,26 @@ test('scripts : les .vbs de l’origine qui manquent ou sont plus récents sont 
   assert.deepEqual(completeScripts(origin, own), []);
   // Origine sans dossier de scripts : rien.
   assert.deepEqual(completeScripts(path.join(dir, 'vide'), own), []);
+  fs.rmSync(dir, { recursive: true });
+});
+
+test('musiques : le dossier Music de l’origine complète celui de la copie (sous-dossiers compris), sans rien remplacer', () => {
+  // PinCab, 29/11/2026 : Halloween sans sa musique de fond (VPX 10.7 la lit dans <dossier de l'exe>\Music).
+  const dir = temp();
+  const origin = path.join(dir, 'origine');
+  const own = path.join(dir, 'copie');
+  write(path.join(origin, 'Music', 'Halloween', 'theme.mp3'), 'thème');
+  write(path.join(origin, 'Music', 'intro.ogg'), 'intro origine');
+  write(path.join(own, 'music', 'INTRO.ogg'), 'intro à nous');
+  assert.deepEqual(completeMusic(origin, own).sort(), ['Halloween/theme.mp3']);
+  assert.equal(fs.readFileSync(path.join(own, 'music', 'Halloween', 'theme.mp3'), 'utf8'), 'thème');
+  assert.equal(fs.readFileSync(path.join(own, 'music', 'INTRO.ogg'), 'utf8'), 'intro à nous');
+  assert.deepEqual(completeMusic(origin, own), [], 'une seconde passe ne reprend rien');
+  // Copie sans dossier Music : il est créé ; origine sans Music : rien.
+  const bare = path.join(dir, 'nue');
+  assert.deepEqual(completeMusic(origin, bare).sort(), ['Halloween/theme.mp3', 'intro.ogg']);
+  assert.ok(fs.existsSync(path.join(bare, 'Music', 'intro.ogg')));
+  assert.deepEqual(completeMusic(path.join(dir, 'vide'), own), []);
   fs.rmSync(dir, { recursive: true });
 });
 
