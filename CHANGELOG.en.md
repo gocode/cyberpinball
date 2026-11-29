@@ -9,6 +9,7 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- A table already adapted by an earlier version under the old pack name is redone on its own before the game, with the right pack; the log records it.
 - Pinball FX: new "Table backglasses: get the pack" entry on the Pinball FX tables screen. The LaunchBox media pack page opens in Edge, on the backglass screen: you sign in and download it yourself. When Edge closes, Cyber Pinball picks the zip up from Downloads (or "Import the downloaded pack...") and stores the backglass of every table that has none, without replacing anything.
 - Pinball FX: a table with no backglass at all gets a made one, its logo over its blurred, darkened playfield, so the game's backglass window no longer stays empty in cabinet mode. A real backglass found later takes its place, down to the game's cabinet mode folder.
 - When a table's script gives B2S a different name from the game's (Ghostbusters LE, for instance), Cyber Pinball now picks the PuP-Pack with that name, the full pack, both on import and at launch. The diagnosis also warns you when another pack folder is bigger than the one being played.

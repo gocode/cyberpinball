@@ -11,6 +11,7 @@ son interface).
 
 ## 0.2.5
 
+- Une table déjà adaptée par une version précédente sous l'ancien nom de pack est refaite toute seule avant la partie, avec le bon pack ; le journal le note.
 - Pinball FX : nouvelle entrée "Frontons des tables : récupérer le pack" dans l'écran des tables de Pinball FX. La page du pack de médias de LaunchBox s'ouvre dans Edge, sur le fronton : tu te connectes et tu le télécharges toi-même. À la fermeture d'Edge, Cyber Pinball reprend le zip dans Téléchargements (ou "Importer le pack téléchargé...") et range le fronton de chaque table qui n'en a pas, sans rien remplacer.
 - Pinball FX : une table qui n'a aucun fronton en reçoit un fabriqué, son logo sur son plateau flouté et assombri, pour que la fenêtre du fronton du jeu ne reste plus vide en mode borne. Un vrai fronton trouvé plus tard prend sa place, jusque dans le dossier du mode borne du jeu.
 - Quand le script d'une table donne à B2S un nom différent de celui du jeu (Ghostbusters LE, par exemple), Cyber Pinball prend maintenant le PuP-Pack qui porte ce nom, le pack complet, à l'import comme au lancement. Le diagnostic te prévient aussi quand un autre dossier du pack est plus gros que celui qui est joué.
