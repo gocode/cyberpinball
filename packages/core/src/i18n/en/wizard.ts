@@ -679,6 +679,11 @@ export const messages: Record<string, string> = {
   'Page précédente, puis fermer': 'Previous page, then close',
   'Réglages en partie, menu de VPX': 'In-game settings, VPX menu',
   'Quitter, menu fermé': 'Quit, menu closed',
+  'Changer de ligne, régler la valeur ouverte': 'Change line, adjust the opened value',
+  'Valider : ouvrir la ligne, puis garder la valeur': 'Confirm: open the line, then keep the value',
+  'Annuler la valeur ouverte, sinon page précédente, puis fermer': 'Cancel the opened value, else previous page, then close',
+  'Régler directement': 'Adjust directly',
+  'Enregistrer : la disquette en haut, puis cette table ou toutes': 'Save: the floppy disk at the top, then this table or all',
   // Étape « Lanceur » (app/src/plunger-step.ts, packages/core/src/plunger.ts)
   'Axe {axis} de {device}': 'Axis {axis} of {device}',
   'Capteur': 'Sensor',

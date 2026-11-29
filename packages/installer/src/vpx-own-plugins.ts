@@ -26,7 +26,7 @@ export interface OwnPlugin {
  */
 export const OWN_PLUGINS: OwnPlugin[] = [
   { dir: 'vpx-vision3d', cfg: 'plugin.cfg', sources: ['src/vision3d.cpp', 'src/vue.h'] },
-  { dir: 'vpx-vision3d', cfg: 'cyberpinball-dmd.cfg', sources: ['src/dmd-suivi.cpp', 'src/suivi-dmd.h', 'src/cadence.h', 'src/arrets.h'] },
+  { dir: 'vpx-vision3d', cfg: 'cyberpinball-dmd.cfg', sources: ['src/dmd-suivi.cpp', 'src/suivi-dmd.h', 'src/cadence.h', 'src/arrets.h', 'src/pup-dmd.cpp', 'src/pup-dmd.h', 'src/pup-dmd-raster.h', 'src/pup-dmd-envoi.h'] },
 ];
 
 /** La version de VPX que remplace le VPX corrigé de Cyber Pinball (app/src/vpx-corrige.ts, VPX_CORRIGE_VERSION). */

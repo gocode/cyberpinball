@@ -84,6 +84,7 @@ export * from './plunger';
 export * from './tilt';
 export * from './dmd';
 export * from './dmdserver';
+export * from './pupdmd';
 export * from './dof';
 export * from './dof-evenements';
 export * from './dof-repli';

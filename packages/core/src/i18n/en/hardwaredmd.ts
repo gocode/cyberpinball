@@ -139,4 +139,13 @@ export const messages: Record<string, string> = {
     '{port}: common USB-serial bridge, and your DOF configuration has addressable LEDs: it may be their controller. ZeDMD is not turned on there by default ({yes}).',
   '{port} : pont USB-série, pas un ZeDMD': '{port}: USB-serial bridge, not a ZeDMD',
   'USB {usb} · ZeDMD pas allumé d’office': 'USB {usb} · ZeDMD not turned on by default',
+  'Écran DMD du PuP-Pack : {mode}': 'PuP-Pack DMD screen: {mode}',
+  'Écran DMD du PuP-Pack : {mode}. Appliqué au lancement de la prochaine partie.': 'PuP-Pack DMD screen: {mode}. Applied when the next game starts.',
+  'Les vidéos du DMD d’un PuP-Pack passent aussi sur le DMD réel, par le serveur du DMD (bêta, à confirmer sur les bornes équipées). Start : changer':
+    'The videos of a PuP-Pack DMD screen also play on the real DMD, through the DMD server (beta, to be confirmed on equipped cabinets). Start: change',
+  'Écran DMD du PuP-Pack sur le DMD réel : inactif, {reason}.': 'PuP-Pack DMD screen on the real DMD: inactive, {reason}.',
+  'aucun DMD réel allumé': 'no real DMD turned on',
+  'le serveur du DMD ne tient pas l’afficheur (« Image du front-end : oui » le démarre ; un PIN2DMD le démarre d’office)': 'the DMD server does not hold the display ("Menu image: yes" starts it; a PIN2DMD starts it by default)',
+  'le plugin PUP est coupé': 'the PUP plugin is turned off',
+  'toujours': 'always',
 };

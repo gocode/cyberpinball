@@ -1,0 +1,410 @@
+diff --git a/src/input/InputAction.h b/src/input/InputAction.h
+index f321964..c5d41bc 100644
+--- a/src/input/InputAction.h
++++ b/src/input/InputAction.h
+@@ -28,6 +28,7 @@ public:
+    bool IsMappedToDevice(uint16_t deviceId) const;
+    bool HasMapping(const vector<ButtonMapping>& mapping) const;
+    bool IsMapped() const { return !m_inputMappings.empty(); }
++   const vector<vector<ButtonMapping>>& GetMappings() const { return m_inputMappings; } // Modified by Cyber Pinball, 2026-11-29 (patched Cyber Pinball 14)
+    const string& GetDefaultMappingString() const { return m_defaultMappings; }
+    string GetMappingString() const;
+    string GetMappingLabel() const;
+diff --git a/src/input/InputManager.cpp b/src/input/InputManager.cpp
+index 540b822..48fdb1f 100644
+--- a/src/input/InputManager.cpp
++++ b/src/input/InputManager.cpp
+@@ -676,7 +676,7 @@ void InputManager::CreateInputActions()
+                   else if (action.GetActionId() == m_addCreditActionId[0])
+                      m_player->m_liveUI->m_inGameUI.OnUICancelChanges();
+                   else if (action.GetActionId() == m_startActionId)
+-                     m_player->m_liveUI->m_inGameUI.OnUISaveChanges();
++                     m_player->m_liveUI->m_inGameUI.OnUIStartAction(); // Modified by Cyber Pinball, 2026-11-29 (patched Cyber Pinball 14): Start validates, like in the front-end
+                }
+             }
+             else
+@@ -695,7 +695,13 @@ void InputManager::CreateInputActions()
+          [this](const InputAction& action, bool prev, bool isPressed)
+          {
+             if (m_player->m_liveUI->IsInGameUIOpened())
++            {
++               // Modified by Cyber Pinball, 2026-11-29 (patched Cyber Pinball 14): in the in-game menu, the flippers move from
++               // option to option, like in the front-end (staged flippers, usually on the same buttons, are left out)
++               if (isPressed && (action.GetActionId() == m_leftFlipperActionId || action.GetActionId() == m_rightFlipperActionId))
++                  m_player->m_liveUI->m_inGameUI.OnUIFlipperAction(action.GetActionId() == m_leftFlipperActionId);
+                return;
++            }
+             if (isPressed)
+             {
+                m_player->m_pininput.PlayRumble(0.f, 0.2f, 150);
+diff --git a/src/ui/live/ingameui/InGameUI.cpp b/src/ui/live/ingameui/InGameUI.cpp
+index 803a105..617172f 100644
+--- a/src/ui/live/ingameui/InGameUI.cpp
++++ b/src/ui/live/ingameui/InGameUI.cpp
+@@ -181,10 +181,83 @@ void InGameUI::Update()
+       page->Render(elapsed);
+ }
+ 
++// Modified by Cyber Pinball, 2026-11-29 (patched Cyber Pinball 14): the in-game menu uses the same buttons as the front-end.
++// The flippers move from option to option, Start validates (runs the option, or opens a value that the flippers then
++// change, and keeps it), Exit cancels (puts back the value being changed, otherwise goes back). A UI action bound to the
++// same button as a flipper, Start or Exit is left to that button, so that one press does not act twice; the other UI
++// buttons (for example MagnaSave on UILeft and UIRight) keep their direct use.
++bool InGameUI::IsShadowedUIAction(unsigned int uiActionId) const
++{
++   InputManager &input = m_player->m_pininput;
++   const auto &actions = input.GetInputActions();
++   if (uiActionId >= actions.size())
++      return false;
++   for (const unsigned int id : { input.GetLeftFlipperActionId(), input.GetRightFlipperActionId(), input.GetStartActionId(), input.GetExitGameActionId() })
++   {
++      if (id >= actions.size())
++         continue;
++      for (const auto &mapping : actions[uiActionId]->GetMappings())
++         if (actions[id]->HasMapping(mapping))
++            return true;
++   }
++   return false;
++}
++
++void InGameUI::OnUIFlipperAction(bool isLeft)
++{
++   if (ImGui::IsAnyItemActive() || GetActivePage() == nullptr)
++      return;
++
++   const bool wasFlipperNav = m_useFlipperNav;
++   m_useFlipperNav = true;
++   m_flipperNavStart = msec();
++   m_flipperNavRepeatCount = 0;
++   m_heldFlipper = isLeft ? -1 : 1;
++   SDL_HideCursor();
++   InGameUIPage *const page = GetActivePage();
++   if (page->IsEditing())
++   {
++      page->AdjustItem(isLeft ? -1.f : 1.f, true);
++      return;
++   }
++   if (isLeft)
++   {
++      page->SelectPrevItem();
++      if (!wasFlipperNav)
++         page->SelectNextItem();
++   }
++   else
++   {
++      page->SelectNextItem();
++      if (!wasFlipperNav)
++         page->SelectPrevItem();
++   }
++}
++
++void InGameUI::OnUIStartAction()
++{
++   if (ImGui::IsAnyItemActive() || GetActivePage() == nullptr)
++      return;
++
++   const bool wasFlipperNav = m_useFlipperNav;
++   m_useFlipperNav = true;
++   SDL_HideCursor();
++   if (!wasFlipperNav)
++   {
++      // First show which option is selected (the mouse was in use)
++      GetActivePage()->SelectPrevItem();
++      GetActivePage()->SelectNextItem();
++      return;
++   }
++   GetActivePage()->ActivateSelectedItem();
++}
++
+ void InGameUI::OnUIUpAction()
+ {
+    if (ImGui::IsAnyItemActive())
+       return;
++   if (IsShadowedUIAction(m_player->m_pininput.GetUIUpActionId())) // Modified by Cyber Pinball, 2026-11-29 (patched Cyber Pinball 14)
++      return;
+ 
+    const bool wasFlipperNav = m_useFlipperNav;
+    m_useFlipperNav = true;
+@@ -200,6 +273,8 @@ void InGameUI::OnUIDownAction()
+ {
+    if (ImGui::IsAnyItemActive())
+       return;
++   if (IsShadowedUIAction(m_player->m_pininput.GetUIDownActionId())) // Modified by Cyber Pinball, 2026-11-29 (patched Cyber Pinball 14)
++      return;
+ 
+    const bool wasFlipperNav = m_useFlipperNav;
+    m_useFlipperNav = true;
+@@ -215,6 +290,8 @@ void InGameUI::OnUILeftAction()
+ {
+    if (ImGui::IsAnyItemActive())
+       return;
++   if (IsShadowedUIAction(m_player->m_pininput.GetUILeftActionId())) // Modified by Cyber Pinball, 2026-11-29 (patched Cyber Pinball 14)
++      return;
+ 
+    if (m_useFlipperNav)
+       GetActivePage()->AdjustItem(-1, true);
+@@ -224,6 +301,8 @@ void InGameUI::OnUIRightAction()
+ {
+    if (ImGui::IsAnyItemActive())
+       return;
++   if (IsShadowedUIAction(m_player->m_pininput.GetUIRightActionId())) // Modified by Cyber Pinball, 2026-11-29 (patched Cyber Pinball 14)
++      return;
+ 
+    if (m_useFlipperNav)
+       GetActivePage()->AdjustItem(1, true);
+@@ -258,6 +337,9 @@ void InGameUI::OnUINavigateBack()
+    if (ImGui::IsAnyItemActive())
+       return;
+ 
++   // Modified by Cyber Pinball, 2026-11-29 (patched Cyber Pinball 14): Exit first cancels the value being changed
++   if (GetActivePage() && GetActivePage()->CancelEdit())
++      return;
+    NavigateBack();
+ }
+ 
+@@ -279,16 +361,47 @@ void InGameUI::HandlePageInput()
+    for (const auto &page : m_activePages)
+       m_useFlipperNav |= page->IsFlipperNavNeeded();
+ 
++   // Modified by Cyber Pinball, 2026-11-29 (patched Cyber Pinball 14): a value opened by Start ends when the mouse takes over
++   if (!m_useFlipperNav)
++      GetActivePage()->EndEdit();
++
+    // Handle continuous press navigation
+    const uint32_t now = msec();
+    const uint32_t flipperNavRepeat = m_flipperNavRepeatCount == 0 ? 500 : m_flipperNavRepeatCount == 1 ? 250 : 125;
+-   if (m_useFlipperNav && m_player->m_pininput.IsPressed(m_player->m_pininput.GetUIUpActionId()) && (now - m_flipperNavStart) > flipperNavRepeat)
++   InputManager &input = m_player->m_pininput;
++   // Modified by Cyber Pinball, 2026-11-29 (patched Cyber Pinball 14): a flipper held down repeats, like in the front-end
++   // (moves from option to option, or changes the value opened by Start)
++   // (only for a press seen while the menu was open)
++   const bool leftFlipper = input.IsPressed(input.GetLeftFlipperActionId());
++   const bool rightFlipper = input.IsPressed(input.GetRightFlipperActionId());
++   if ((m_heldFlipper < 0 && !leftFlipper) || (m_heldFlipper > 0 && !rightFlipper) || leftFlipper == rightFlipper)
++      m_heldFlipper = 0;
++   if (m_useFlipperNav && m_heldFlipper != 0)
++   {
++      InGameUIPage *const page = GetActivePage();
++      const float direction = static_cast<float>(m_heldFlipper);
++      if (page->IsContinuousEdit())
++         page->AdjustItem(direction, false);
++      else if ((now - m_flipperNavStart) > flipperNavRepeat)
++      {
++         m_flipperNavStart = now;
++         m_flipperNavRepeatCount++;
++         if (page->IsEditing())
++            page->AdjustItem(direction, true);
++         else if (m_heldFlipper < 0)
++            page->SelectPrevItem();
++         else
++            page->SelectNextItem();
++      }
++      return;
++   }
++   if (m_useFlipperNav && input.IsPressed(input.GetUIUpActionId()) && !IsShadowedUIAction(input.GetUIUpActionId()) && (now - m_flipperNavStart) > flipperNavRepeat)
+    {
+       m_flipperNavStart = now;
+       m_flipperNavRepeatCount++;
+       GetActivePage()->SelectPrevItem();
+    }
+-   else if (m_useFlipperNav && m_player->m_pininput.IsPressed(m_player->m_pininput.GetUIDownActionId()) && (now - m_flipperNavStart) > flipperNavRepeat)
++   else if (m_useFlipperNav && input.IsPressed(input.GetUIDownActionId()) && !IsShadowedUIAction(input.GetUIDownActionId()) && (now - m_flipperNavStart) > flipperNavRepeat)
+    {
+       m_flipperNavStart = now;
+       m_flipperNavRepeatCount++;
+@@ -296,9 +409,9 @@ void InGameUI::HandlePageInput()
+    }
+ 
+    // Handle continuous press item adjustment
+-   if (m_useFlipperNav && m_player->m_pininput.IsPressed(m_player->m_pininput.GetUILeftActionId()))
++   if (m_useFlipperNav && input.IsPressed(input.GetUILeftActionId()) && !IsShadowedUIAction(input.GetUILeftActionId()))
+       GetActivePage()->AdjustItem(-1, false);
+-   else if (m_useFlipperNav && m_player->m_pininput.IsPressed(m_player->m_pininput.GetUIRightActionId()))
++   else if (m_useFlipperNav && input.IsPressed(input.GetUIRightActionId()) && !IsShadowedUIAction(input.GetUIRightActionId()))
+       GetActivePage()->AdjustItem(1, false);
+ }
+ 
+diff --git a/src/ui/live/ingameui/InGameUI.h b/src/ui/live/ingameui/InGameUI.h
+index b52eab5..f8dd0ab 100644
+--- a/src/ui/live/ingameui/InGameUI.h
++++ b/src/ui/live/ingameui/InGameUI.h
+@@ -37,9 +37,13 @@ public:
+    void OnUICancelChanges();
+    void OnUISaveChanges();
+    void OnUINavigateBack();
++   // Modified by Cyber Pinball, 2026-11-29 (patched Cyber Pinball 14): the same buttons as in the front-end
++   void OnUIFlipperAction(bool isLeft);
++   void OnUIStartAction();
+ 
+ private:
+    void HandlePageInput();
++   bool IsShadowedUIAction(unsigned int uiActionId) const; // Modified by Cyber Pinball, 2026-11-29 (patched Cyber Pinball 14)
+    void HandleLegacyFlyOver();
+    InGameUIPage* GetActivePage() const { return m_activePages.empty() ? nullptr : m_activePages.back().get(); }
+ 
+@@ -48,6 +52,7 @@ private:
+    bool m_useFlipperNav = false;
+    int m_flipperNavRepeatCount = 0;
+    uint32_t m_flipperNavStart = 0;
++   int m_heldFlipper = 0; // Modified by Cyber Pinball, 2026-11-29 (patched Cyber Pinball 14): -1 left, 1 right, 0 none
+    ankerl::unordered_dense::map<string, std::function<std::unique_ptr<InGameUIPage>()>> m_pages;
+    vector<string> m_navigationHistory;
+    vector<std::unique_ptr<InGameUIPage>> m_activePages;
+diff --git a/src/ui/live/ingameui/InGameUIPage.cpp b/src/ui/live/ingameui/InGameUIPage.cpp
+index fe194e5..0360c18 100644
+--- a/src/ui/live/ingameui/InGameUIPage.cpp
++++ b/src/ui/live/ingameui/InGameUIPage.cpp
+@@ -218,6 +218,7 @@ void InGameUIPage::SaveTableOverride()
+ 
+ void InGameUIPage::SelectNextItem()
+ {
++   m_editItemLabel.clear(); // Modified by Cyber Pinball, 2026-11-29 (patched Cyber Pinball 14): leaving an item ends its edition
+    m_pressedItemScroll = 0.f; // Start from top of item
+    const int nItems = static_cast<int>(m_items.size());
+    do
+@@ -227,6 +228,7 @@ void InGameUIPage::SelectNextItem()
+ 
+ void InGameUIPage::SelectPrevItem()
+ {
++   m_editItemLabel.clear(); // Modified by Cyber Pinball, 2026-11-29 (patched Cyber Pinball 14): leaving an item ends its edition
+    m_pressedItemScroll = 10000.f; // Start from bottom of item
+    const int nItems = static_cast<int>(m_items.size());
+    do
+@@ -367,6 +369,85 @@ void InGameUIPage::AdjustItem(float direction, bool isInitialPress)
+    }
+ }
+ 
++// Modified by Cyber Pinball, 2026-11-29 (patched Cyber Pinball 14): front-end like navigation (flippers to move, Start to
++// validate, Exit to cancel). Start runs an action item or flips a toggle at once; on a value (list, number, long text) it
++// opens it for editing: the flippers then change it (or scroll the text), Start keeps it, Exit puts back the former value.
++void InGameUIPage::ActivateSelectedItem()
++{
++   if (m_selectedItem < 0 || m_selectedItem >= (int)m_items.size())
++      return;
++   if (IsEditing())
++   {
++      m_editItemLabel.clear(); // Start again: keep the value
++      return;
++   }
++   const auto& item = m_items[m_selectedItem];
++   switch (item->m_type)
++   {
++   case InGameUIItem::Type::Label:
++      if (item->m_labelType == InGameUIItem::LabelType::Markdown)
++         m_editItemLabel = item->m_label;
++      break;
++
++   case InGameUIItem::Type::Property:
++      switch (item->m_property->m_type)
++      {
++      case VPX::Properties::PropertyDef::Type::Enum:
++      case VPX::Properties::PropertyDef::Type::Int:
++         m_editIntValue = item->GetIntValue();
++         m_editItemLabel = item->m_label;
++         break;
++
++      case VPX::Properties::PropertyDef::Type::Float:
++         m_editFloatValue = item->GetFloatValue();
++         m_editItemLabel = item->m_label;
++         break;
++
++      case VPX::Properties::PropertyDef::Type::Bool: AdjustItem(1.f, true); break;
++
++      default: break;
++      }
++      break;
++
++   default: AdjustItem(1.f, true); break;
++   }
++}
++
++bool InGameUIPage::IsEditing() const
++{
++   return !m_editItemLabel.empty() && m_selectedItem >= 0 && m_selectedItem < (int)m_items.size() && m_items[m_selectedItem]->m_label == m_editItemLabel;
++}
++
++bool InGameUIPage::IsContinuousEdit() const
++{
++   if (!IsEditing())
++      return false;
++   const auto& item = m_items[m_selectedItem];
++   if (item->m_type == InGameUIItem::Type::Label)
++      return true;
++   return item->m_type == InGameUIItem::Type::Property
++      && (item->m_property->m_type == VPX::Properties::PropertyDef::Type::Float || item->m_property->m_type == VPX::Properties::PropertyDef::Type::Int);
++}
++
++bool InGameUIPage::CancelEdit()
++{
++   if (!IsEditing())
++   {
++      m_editItemLabel.clear();
++      return false;
++   }
++   const auto& item = m_items[m_selectedItem];
++   if (item->m_type == InGameUIItem::Type::Property)
++   {
++      if (item->m_property->m_type == VPX::Properties::PropertyDef::Type::Float)
++         item->SetValue(m_editFloatValue);
++      else
++         item->SetValue(m_editIntValue);
++   }
++   m_editItemLabel.clear();
++   return true;
++}
++
+ void InGameUIPage::Render(float elapsedS)
+ {
+    if (m_needsRebuild)
+@@ -641,10 +722,12 @@ void InGameUIPage::Render(float elapsedS)
+       if (hovered)
+       {
+          hoveredItem = item.get();
+-         ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(0, 255, 0, 255));
++         // Modified by Cyber Pinball, 2026-11-29 (patched Cyber Pinball 14): a value opened by Start shows in amber
++         const bool editing = m_player->m_liveUI->m_inGameUI.IsFlipperNav() && i == m_selectedItem && IsEditing();
++         ImGui::PushStyleColor(ImGuiCol_Text, editing ? IM_COL32(255, 191, 0, 255) : IM_COL32(0, 255, 0, 255));
+          ImGui::GetWindowDrawList()->AddRectFilled(ImGui::GetCursorScreenPos() - itemPadding,
+             ImGui::GetCursorScreenPos() + ImVec2(itemPadding.x, itemPadding.y * 2.f) + ImVec2(itemEndScreenX - ImGui::GetCursorScreenPos().x + itemPadding.x, ImGui::GetTextLineHeight()),
+-            IM_COL32(0, 255, 0, 50));
++            editing ? IM_COL32(255, 191, 0, 70) : IM_COL32(0, 255, 0, 50));
+          if (m_player->m_liveUI->m_inGameUI.IsFlipperNav())
+          {
+             if (ImGui::GetCursorPosY() - ImGui::GetScrollY() < 0.f)
+@@ -932,7 +1015,7 @@ void InGameUIPage::Render(float elapsedS)
+    else if (defaultHovered)
+       ImGui::TextWrapped("Reset page to defaults\n[Input shortcut: Launch Button]");
+    else if (saveHovered)
+-      ImGui::TextWrapped("Save changes\n[Input shortcut: Start Button]");
++      ImGui::TextWrapped("Save changes\n[Start Button, once selected with the flippers]"); // Modified by Cyber Pinball, 2026-11-29 (patched Cyber Pinball 14)
+    else if (backHovered)
+       ImGui::TextWrapped("Get back\n[Input shortcut: Quit Button]");
+    else if (!m_info.empty())
+diff --git a/src/ui/live/ingameui/InGameUIPage.h b/src/ui/live/ingameui/InGameUIPage.h
+index ea0f1c2..2250ddc 100644
+--- a/src/ui/live/ingameui/InGameUIPage.h
++++ b/src/ui/live/ingameui/InGameUIPage.h
+@@ -42,6 +42,13 @@ public:
+    virtual bool IsDefaults() const;
+    virtual bool IsModified() const;
+    virtual bool IsFlipperNavNeeded() const { return false; }
++   // Modified by Cyber Pinball, 2026-11-29 (patched Cyber Pinball 14): front-end like navigation. Start opens the selected
++   // value for editing (the flippers then change it), Start again keeps it, Exit puts back the value it had when opened.
++   void ActivateSelectedItem();
++   bool IsEditing() const;
++   bool IsContinuousEdit() const;
++   void EndEdit() { m_editItemLabel.clear(); }
++   bool CancelEdit();
+ 
+    InGameUIItem* GetItem(const string& label) const;
+ 
+@@ -86,6 +93,9 @@ private:
+    ImVec2 m_dragScrollStartPos = ImVec2(0.f, 0.f);
+    vector<std::unique_ptr<InGameUIItem>> m_items;
+    int m_selectedItem = 0;
++   string m_editItemLabel; // Modified by Cyber Pinball, 2026-11-29 (patched Cyber Pinball 14): item opened by Start, empty if none
++   float m_editFloatValue = 0.f;
++   int m_editIntValue = 0;
+    unsigned int m_resetNotifId = 0;
+    bool m_resettingToDefaults = false;
+    bool m_resettingToInitialValues = false;

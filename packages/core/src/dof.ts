@@ -1074,8 +1074,14 @@ export const LED_MAX_OUTPUTS = 10;
 export interface LedStripSpec {
   /** Nom du toy, celui qu'on retrouve dans le configtool (« PF Back Effects MX »…). */
   name: string;
-  /** Sortie (canal) du contrôleur, de 1 à 10. */
+  /** Sortie (canal) du contrôleur, de 1 à 10 ; la première si la bande en couvre plusieurs. */
   output: number;
+  /**
+   * Sorties voisines que couvre la bande, à partir de `output` (1 par défaut) : une matrice faite de
+   * plusieurs dalles, une par sortie (backboard 96 × 16 en trois dalles 32 × 16 sur les sorties 1 à 3).
+   * libdof numérote les LED d'une sortie à l'autre : un seul toy les couvre toutes.
+   */
+  outputs?: number;
   /** Colonnes × lignes : une bande simple est width × 1. */
   width: number;
   height: number;
@@ -1146,18 +1152,45 @@ export function stripLedCount(s: Pick<LedStripSpec, 'width' | 'height'>): number
   return Math.max(0, Math.round(s.width)) * Math.max(0, Math.round(s.height));
 }
 
+/** Sorties que couvre une bande : 1, sauf une matrice répartie sur plusieurs sorties. */
+export function stripOutputSpan(s: Pick<LedStripSpec, 'outputs'>): number {
+  const n = Math.round(s.outputs ?? 1);
+  return Number.isFinite(n) && n > 1 ? n : 1;
+}
+
+/** Part d'une bande sur une sortie du contrôleur : `count` LED, à partir de sa LED `from` (0 : la première). */
+export interface StripPart {
+  output: number;
+  from: number;
+  count: number;
+}
+
+/**
+ * Parts d'une bande sur les sorties du contrôleur : une seule, ou une par sortie couverte, à parts
+ * égales (ledProblems exige un partage exact ; le reste irait sinon à la dernière). Source unique de la
+ * répartition : NumberOfLedsStrip du Cabinet.xml, FirstLedNumber et les octets envoyés par Cyber
+ * Pinball au contrôleur (led-live.ts) en dépendent tous.
+ */
+export function stripParts(s: Pick<LedStripSpec, 'output' | 'outputs' | 'width' | 'height'>): StripPart[] {
+  const n = stripLedCount(s);
+  const span = stripOutputSpan(s);
+  const each = Math.floor(n / span);
+  return Array.from({ length: span }, (_, k) => ({ output: s.output + k, from: k * each, count: k === span - 1 ? n - each * (span - 1) : each }));
+}
+
 /** LED de chaque sortie du contrôleur : les bandes d'une sortie sont chaînées, dans l'ordre de la liste. */
-export function ledsPerOutput(leds: CabinetLeds): number[] {
-  const max = Math.max(0, ...leds.strips.map((s) => s.output));
-  const counts = Array.from({ length: max }, () => 0);
-  for (const s of leds.strips) counts[s.output - 1]! += stripLedCount(s);
+export function ledsPerOutput(leds: Pick<CabinetLeds, 'strips'>): number[] {
+  const parts = leds.strips.flatMap(stripParts);
+  const counts = Array.from({ length: Math.max(0, ...parts.map((p) => p.output)) }, () => 0);
+  for (const p of parts) counts[p.output - 1]! += p.count;
   return counts;
 }
 
 /**
  * FirstLedNumber de chaque bande : libdof numérote les LED du contrôleur d'un bout à l'autre,
  * sortie 1 d'abord (TeensyStripController : NumberOfLedsStrip1, puis 2…). Art-Net : chaque univers
- * est un contrôleur à part, la numérotation repart de 1.
+ * est un contrôleur à part, la numérotation repart de 1. Une bande qui couvre plusieurs sorties est
+ * seule sur chacune (ledProblems) : ses LED se suivent donc d'une sortie à l'autre.
  */
 export function stripFirstLeds(leds: CabinetLeds): number[] {
   const perOutput = ledsPerOutput(leds);
@@ -1165,7 +1198,7 @@ export function stripFirstLeds(leds: CabinetLeds): number[] {
   return leds.strips.map((s) => {
     const before = leds.controller === 'ArtNet' ? 0 : perOutput.slice(0, s.output - 1).reduce((a, b) => a + b, 0);
     const first = before + used[s.output - 1]! + 1;
-    used[s.output - 1]! += stripLedCount(s);
+    for (const p of stripParts(s)) used[p.output - 1]! += p.count;
     return first;
   });
 }
@@ -1228,6 +1261,16 @@ export function ledProblems(leds: CabinetLeds): string[] {
     if (outputs.has(s.dofOutput)) problems.push(t('Sortie DOF {n} donnée à deux bandes.', { n: s.dofOutput }));
     outputs.add(s.dofOutput);
     if (!Number.isInteger(s.dofOutput) || s.dofOutput < 1) problems.push(t('« {name} » : sortie DOF invalide.', { name: s.name }));
+    const span = stripOutputSpan(s);
+    if (span > 1) {
+      const last = s.output + span - 1;
+      if (leds.controller === 'ArtNet') problems.push(t('« {name} » : une bande ne passe pas d’un univers Art-Net au suivant. Décris une bande par univers.', { name: s.name }));
+      else if (last > max) problems.push(t('« {name} » : sorties {from} à {to}, hors de 1 à {max}.', { name: s.name, from: s.output, to: last, max }));
+      if (stripLedCount(s) % span) problems.push(t('« {name} » : {n} LED ne se partagent pas également entre {span} sorties.', { name: s.name, n: stripLedCount(s), span }));
+      // Ses LED doivent se suivre d'une sortie à l'autre : aucune autre bande sur les sorties qu'elle couvre.
+      const other = leds.strips.find((o) => o !== s && stripParts(o).some((p) => p.output >= s.output && p.output <= last));
+      if (other) problems.push(t('« {name} » couvre les sorties {from} à {to} : « {other} » ne peut pas s’y brancher aussi.', { name: s.name, from: s.output, to: last, other: other.name }));
+    }
   }
   if (leds.controller === 'ArtNet') {
     ledsPerOutput(leds).forEach((n, i) => {
@@ -1415,10 +1458,30 @@ export function ledsFromCabinet(cabinet: DofCabinetFile): CabinetLeds | undefine
     for (let i = 0; i < starts.length; i++) if (firstLed >= starts[i]!) o = i + 1;
     return o;
   };
+  /**
+   * Sorties que couvre une bande : une matrice qui commence au début d'une sortie et remplit
+   * exactement plusieurs sorties de même longueur (trois dalles 32 × 16 de 512 LED sur les sorties 1
+   * à 3). Sinon 1, comme avant : une répartition que l'éditeur ne sait pas décrire.
+   */
+  const spanOf = (s: DofCabinetStrip, output: number): number => {
+    const n = Math.max(0, Math.round(s.width)) * Math.max(0, Math.round(s.height));
+    if (s.firstLed !== starts[output - 1]) return 1;
+    let total = 0;
+    let k = 0;
+    while (output - 1 + k < counts.length && total < n) total += counts[output - 1 + k++]!;
+    const covered = counts.slice(output - 1, output - 1 + k);
+    return k > 1 && total === n && covered.every((x) => x === n / k) ? k : 1;
+  };
   return {
     controller: c.type as LedControllerType,
     port: c.comPort ?? '',
-    strips: cabinet.strips.filter((s) => !s.controller || s.controller === c.name).map((s) => spec(s, outputOf(s.firstLed))),
+    strips: cabinet.strips
+      .filter((s) => !s.controller || s.controller === c.name)
+      .map((s) => {
+        const output = outputOf(s.firstLed);
+        const span = spanOf(s, output);
+        return { ...spec(s, output), ...(span > 1 ? { outputs: span } : {}) };
+      }),
     ...(c.settings ? { settings: { ...c.settings } } : {}),
   };
 }

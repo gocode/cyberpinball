@@ -1,0 +1,207 @@
+// Banc du rastériseur de l'écran DMD d'un PuP-Pack (src/pup-dmd-raster.h), sans VPX : contexte de rendu factice qui
+// rejoue des DrawImage (images 4:1 et 16:9). Lancé par packages/core/src/test/pup-dmd-raster.test.ts ;
+// sortie : une ligne « ok » ou « ECHEC : … » par cas, puis « tout va bien ».
+
+#include <cstdio>
+#include <cstdlib>
+#include <vector>
+
+#include "../src/pup-dmd-raster.h"
+
+using namespace cyberpinball::pupdmd;
+
+static int echecs = 0;
+
+#define VERIFIE(cas, condition)                              \
+   do                                                        \
+   {                                                         \
+      if (condition)                                         \
+         std::printf("ok %s\n", cas);                        \
+      else                                                   \
+      {                                                      \
+         std::printf("ECHEC : %s (ligne %d)\n", cas, __LINE__); \
+         echecs++;                                           \
+      }                                                      \
+   } while (0)
+
+static std::vector<uint8_t> uni(unsigned l, unsigned h, uint8_t r, uint8_t g, uint8_t b)
+{
+   std::vector<uint8_t> v(static_cast<size_t>(l) * h * 3);
+   for (size_t i = 0; i < v.size(); i += 3)
+   {
+      v[i] = r;
+      v[i + 1] = g;
+      v[i + 2] = b;
+   }
+   return v;
+}
+
+static const uint8_t* point(const std::vector<uint8_t>& s, int l, int x, int y) { return &s[(static_cast<size_t>(y) * l + x) * 3]; }
+
+int main()
+{
+   {
+      // Écran 4:1 (1024x256) mis à l'échelle sur tout un DMD 128x32 : un aplat rouge couvre tout.
+      Rastre r;
+      r.regler(128, 32, Cadrage::Recadrer);
+      r.debut();
+      auto rouge = uni(64, 16, 255, 0, 0);
+      Texture t { 64, 16, Format::Rvb8, rouge.data() };
+      r.image(1024, 256, t, 1, 1, 1, 1, 0, 0, 64, 16, 0, 0, 0, 0, 0, 1024, 256);
+      const auto& s = r.fin();
+      VERIFIE("4:1 : tout le DMD est rouge", point(s, 128, 0, 0)[0] == 255 && point(s, 128, 127, 31)[0] == 255 && point(s, 128, 64, 16)[1] == 0);
+      VERIFIE("4:1 : un dessin compté", r.dessines() == 1);
+   }
+   {
+      // Moitié gauche seulement : la moitié gauche du DMD.
+      Rastre r;
+      r.regler(128, 32, Cadrage::Recadrer);
+      r.debut();
+      auto vert = uni(8, 8, 0, 255, 0);
+      Texture t { 8, 8, Format::Rvb8, vert.data() };
+      r.image(1024, 256, t, 1, 1, 1, 1, 0, 0, 8, 8, 0, 0, 0, 0, 0, 512, 256);
+      const auto& s = r.fin();
+      VERIFIE("4:1 : moitié gauche verte", point(s, 128, 10, 10)[1] == 255 && point(s, 128, 100, 10)[1] == 0);
+   }
+   {
+      // Teinte et alpha : blanc teinté bleu à moitié d'opacité sur fond noir.
+      Rastre r;
+      r.regler(128, 32, Cadrage::Recadrer);
+      r.debut();
+      auto blanc = uni(4, 4, 255, 255, 255);
+      Texture t { 4, 4, Format::Rvb8, blanc.data() };
+      r.image(1024, 256, t, 0, 0, 1, 0.5f, 0, 0, 4, 4, 0, 0, 0, 0, 0, 1024, 256);
+      const auto& s = r.fin();
+      const uint8_t* p = point(s, 128, 50, 10);
+      VERIFIE("teinte bleue, alpha 0,5", p[0] == 0 && p[1] == 0 && p[2] >= 126 && p[2] <= 129);
+   }
+   {
+      // Alpha de la texture (RVBA) : demi-transparent sur un fond déjà dessiné.
+      Rastre r;
+      r.regler(128, 32, Cadrage::Recadrer);
+      r.debut();
+      auto fond = uni(4, 4, 200, 0, 0);
+      Texture tf { 4, 4, Format::Rvb8, fond.data() };
+      r.image(1024, 256, tf, 1, 1, 1, 1, 0, 0, 4, 4, 0, 0, 0, 0, 0, 1024, 256);
+      std::vector<uint8_t> dessus(4 * 4 * 4);
+      for (size_t i = 0; i < dessus.size(); i += 4)
+      {
+         dessus[i] = 0;
+         dessus[i + 1] = 0;
+         dessus[i + 2] = 200;
+         dessus[i + 3] = 128;
+      }
+      Texture td { 4, 4, Format::Rvba8, dessus.data() };
+      r.image(1024, 256, td, 1, 1, 1, 1, 0, 0, 4, 4, 0, 0, 0, 0, 0, 1024, 256);
+      const uint8_t* p = point(r.fin(), 128, 20, 20);
+      VERIFIE("alpha de la texture : mélange rouge et bleu", p[0] > 90 && p[0] < 110 && p[2] > 90 && p[2] < 110);
+   }
+   {
+      // Gris 32 bits flottants et 565.
+      Rastre r;
+      r.regler(128, 32, Cadrage::Recadrer);
+      r.debut();
+      std::vector<float> g(4 * 4, 0.5f);
+      Texture t { 4, 4, Format::Gris32F, g.data() };
+      r.image(1024, 256, t, 1, 1, 1, 1, 0, 0, 4, 4, 0, 0, 0, 0, 0, 1024, 256);
+      const uint8_t* p = point(r.fin(), 128, 5, 5);
+      VERIFIE("gris 32 bits à 0,5", p[0] >= 127 && p[0] <= 128 && p[0] == p[1] && p[1] == p[2]);
+      r.debut();
+      std::vector<uint16_t> c(4 * 4, static_cast<uint16_t>(31 << 11));
+      Texture t5 { 4, 4, Format::Rvb565, c.data() };
+      r.image(1024, 256, t5, 1, 1, 1, 1, 0, 0, 4, 4, 0, 0, 0, 0, 0, 1024, 256);
+      p = point(r.fin(), 128, 5, 5);
+      VERIFIE("565 rouge pur", p[0] == 255 && p[1] == 0 && p[2] == 0);
+   }
+   {
+      // Sous-échantillonnage : damier à blocs de 2 points sur 1 024 × 256 → gris moyen sur 128 × 32, pas un point sur huit.
+      Rastre r;
+      r.regler(128, 32, Cadrage::Recadrer);
+      r.debut();
+      std::vector<uint8_t> d(1024 * 256 * 3);
+      for (unsigned y = 0; y < 256; y++)
+         for (unsigned x = 0; x < 1024; x++)
+         {
+            const uint8_t v = (((x >> 1) + (y >> 1)) & 1) ? 255 : 0;
+            uint8_t* p = &d[(static_cast<size_t>(y) * 1024 + x) * 3];
+            p[0] = p[1] = p[2] = v;
+         }
+      Texture t { 1024, 256, Format::Rvb8, d.data() };
+      r.image(1024, 256, t, 1, 1, 1, 1, 0, 0, 1024, 256, 0, 0, 0, 0, 0, 1024, 256);
+      const auto& s = r.fin();
+      int loin = 0;
+      for (int y = 0; y < 32; y++)
+         for (int x = 0; x < 128; x++)
+         {
+            const int v = point(s, 128, x, y)[0];
+            if (v < 90 || v > 165)
+               loin++;
+         }
+      VERIFIE("damier fin : gris moyen, pas un point sur huit", loin == 0);
+   }
+   {
+      // Rotation de 90° (sens des aiguilles) autour du centre d'un carré : un rectangle large devient haut.
+      Rastre r;
+      r.regler(128, 128, Cadrage::Recadrer); // DMD carré : surface source carrée, pas de forme 4:1
+      r.debut();
+      auto b = uni(4, 4, 255, 255, 255);
+      Texture t { 4, 4, Format::Rvb8, b.data() };
+      // La surface source est carrée (128 × 128) : forme 1:1, hors forme de DMD, « recadrer » = tout (DMD carré).
+      r.image(128, 128, t, 1, 1, 1, 1, 0, 0, 4, 4, 2, 2, 90, 44, 54, 40, 20); // rectangle 40 × 20 centré en (64, 64)
+      const auto& s = r.fin();
+      VERIFIE("rotation 90° : devenu haut", point(s, 128, 64, 50)[0] == 255 && point(s, 128, 64, 78)[0] == 255 && point(s, 128, 45, 64)[0] == 0);
+   }
+   {
+      // 16:9 (1280 × 720) sur 128 × 32 : « recadrer » garde la bande centrale (1280 × 320 : de y = 200 à 520).
+      Rastre r;
+      r.regler(128, 32, Cadrage::Recadrer);
+      r.debut();
+      auto jaune = uni(4, 4, 255, 255, 0);
+      Texture t { 4, 4, Format::Rvb8, jaune.data() };
+      // Un rectangle jaune sur y = 200..520 : tout le DMD ; un autre en haut de l'écran (0..100) : rien.
+      r.image(1280, 720, t, 1, 1, 1, 1, 0, 0, 4, 4, 0, 0, 0, 0, 200, 1280, 320);
+      auto s = r.fin();
+      VERIFIE("16:9 recadré : la bande centrale remplit le DMD", point(s, 128, 5, 1)[0] == 255 && point(s, 128, 120, 30)[0] == 255);
+      r.debut();
+      r.image(1280, 720, t, 1, 1, 1, 1, 0, 0, 4, 4, 0, 0, 0, 0, 0, 1280, 100);
+      VERIFIE("16:9 recadré : le haut de l'écran est hors DMD", r.dessines() == 0);
+   }
+   {
+      // 16:9 en bandes : l'écran entier, proportions gardées, entre deux bandes noires (DMD 128 × 32, écran 1280 × 720 :
+      // échelle 32/720, largeur 57 points au milieu).
+      Rastre r;
+      r.regler(128, 32, Cadrage::Bandes);
+      r.debut();
+      auto jaune = uni(4, 4, 255, 255, 0);
+      Texture t { 4, 4, Format::Rvb8, jaune.data() };
+      r.image(1280, 720, t, 1, 1, 1, 1, 0, 0, 4, 4, 0, 0, 0, 0, 0, 1280, 720);
+      const auto& s = r.fin();
+      VERIFIE("16:9 en bandes : centre jaune, bords noirs", point(s, 128, 64, 16)[0] == 255 && point(s, 128, 5, 16)[0] == 0 && point(s, 128, 122, 16)[0] == 0);
+   }
+   {
+      // Un DMD de 256 × 64 : mêmes règles.
+      Rastre r;
+      r.regler(256, 64, Cadrage::Recadrer);
+      r.debut();
+      auto b = uni(4, 4, 10, 20, 30);
+      Texture t { 4, 4, Format::Rvb8, b.data() };
+      r.image(1024, 256, t, 1, 1, 1, 1, 0, 0, 4, 4, 0, 0, 0, 0, 0, 1024, 256);
+      const auto& s = r.fin();
+      VERIFIE("256 × 64 : taille du tampon", s.size() == 256 * 64 * 3 && point(s, 256, 255, 63)[2] == 30);
+   }
+   {
+      // Entrées dégénérées : sans plantage, sans effet.
+      Rastre r;
+      r.regler(128, 32, Cadrage::Recadrer);
+      r.debut();
+      Texture vide {};
+      r.image(1024, 256, vide, 1, 1, 1, 1, 0, 0, 4, 4, 0, 0, 0, 0, 0, 1024, 256);
+      auto b = uni(4, 4, 255, 255, 255);
+      Texture t { 4, 4, Format::Rvb8, b.data() };
+      r.image(1024, 256, t, 1, 1, 1, 0, 0, 0, 4, 4, 0, 0, 0, 0, 0, 1024, 256);  // opacité nulle
+      r.image(1024, 256, t, 1, 1, 1, 1, 0, 0, 4, 4, 0, 0, 0, 2000, 0, 100, 100); // hors écran
+      VERIFIE("entrées dégénérées sans effet", r.dessines() == 0);
+   }
+   std::printf(echecs ? "ECHEC : %d cas\n" : "tout va bien\n", echecs);
+   return echecs ? 1 : 0;
+}

@@ -24,9 +24,11 @@ export const DMDSERVER_ADDR = '127.0.0.1';
 const MODE_RGB24 = 2;
 /** sizeof(DMD::StreamHeader) : char[10], uint8, int, uint16, uint16, uint8, uint8, uint32. */
 export const DMDSTREAM_HEADER_SIZE = 25;
+/** disconnectOthers = 2 : « superposition PuP », l'écran DMD d'un PuP-Pack (plugin CyberPinballDmd) ; le serveur lui garde l'afficheur tant qu'elle envoie (arbitrage.h). */
+export const DMDSTREAM_SUPERPOSITION = 2;
 
 /** En-tête d'une image RGB24 pour dmdserver. */
-export function dmdStreamHeader(width: number, height: number, length = width * height * 3): Buffer {
+export function dmdStreamHeader(width: number, height: number, length = width * height * 3, disconnectOthers = 0): Buffer {
   const b = Buffer.alloc(DMDSTREAM_HEADER_SIZE);
   b.write('DMDStream', 0, 'latin1'); // char header[10], fini par un zéro
   b.writeUInt8(1, 10); // version
@@ -34,7 +36,7 @@ export function dmdStreamHeader(width: number, height: number, length = width * 
   b.writeUInt16BE(width, 15);
   b.writeUInt16BE(height, 17);
   b.writeUInt8(0, 19); // buffered : non, le serveur noircit l'afficheur quand le menu se déconnecte
-  b.writeUInt8(0, 20); // disconnectOthers : jamais, c'est VPX qui prend la main en partie
+  b.writeUInt8(disconnectOthers, 20); // disconnectOthers : jamais (0), c'est VPX qui prend la main en partie ; 2 : superposition PuP
   b.writeUInt32BE(length, 21);
   return b;
 }

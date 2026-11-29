@@ -351,6 +351,26 @@ test('correctif 13 (série 13) : le script peut changer le numéro d’une bille
   assert.doesNotMatch(diff, /^[-+].*const unsigned int m_id/m, 'le numéro unique interne ne change pas');
 });
 
+test('correctif 14 (série 14) : le menu de VPX en partie se règle avec les boutons du front-end', () => {
+  // 29/11/2026 : dans le menu de VPX (« Tous les réglages de VPX »), les mêmes boutons que dans le front-end :
+  // flippers pour se déplacer, Start pour valider, Exit pour sortir ou annuler. VPX câblait Start sur « Enregistrer »
+  // et les flippers n'y faisaient rien : une correspondance de touches dans VPinballX.ini ne pouvait pas suffire.
+  const dir = path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs');
+  const diff = fs.readFileSync(path.join(dir, '14-menu-vpx-comme-le-front-end.patch'), 'utf8');
+  assert.doesNotMatch(diff, /\r/, 'fins de ligne LF, comme les sources de VPX');
+  assert.match(diff, /Modified by Cyber Pinball, \d{4}-\d{2}-\d{2} \(patched Cyber Pinball 14\)/);
+  assert.deepEqual([...diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]), [
+    'src/input/InputAction.h', 'src/input/InputManager.cpp',
+    'src/ui/live/ingameui/InGameUI.cpp', 'src/ui/live/ingameui/InGameUI.h',
+    'src/ui/live/ingameui/InGameUIPage.cpp', 'src/ui/live/ingameui/InGameUIPage.h',
+  ]);
+  assert.match(diff, /^-\s+m_player->m_liveUI->m_inGameUI\.OnUISaveChanges\(\);$/m, 'Start n’enregistre plus d’office');
+  assert.match(diff, /^\+.*OnUIStartAction\(\);/m, 'Start valide la ligne choisie');
+  assert.match(diff, /^\+.*OnUIFlipperAction\(action\.GetActionId\(\) == m_leftFlipperActionId\)/m, 'les flippers changent de ligne');
+  assert.match(diff, /^\+\s+if \(GetActivePage\(\) && GetActivePage\(\)->CancelEdit\(\)\)$/m, 'Exit annule d’abord la valeur ouverte');
+  assert.match(diff, /^\+bool InGameUI::IsShadowedUIAction/m, 'une action UI sur le bouton d’un flipper, de Start ou d’Exit ne joue pas deux fois');
+});
+
 test('série 6, bibliothèque DOF : posée à côté du plugin-dof64.dll officiel, qui n’est jamais touché', () => {
   // Rapports du 19/11 et du 23/11/2026 (bornes à DudesCab) : VPX plantait en se fermant, pendant le déchargement de DOF.
   const DOF = path.join('plugins', 'dof', 'dof64.dll');

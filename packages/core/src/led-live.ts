@@ -18,6 +18,7 @@ import {
   controllerSettings,
   ledsPerOutput,
   stripLedCount,
+  stripParts,
   type CabinetLeds,
   type LedArrangement,
   type LedColorOrder,
@@ -156,24 +157,25 @@ export function ledFramesEqual(a: LedFrame, b: LedFrame): boolean {
  * luminosité de sa bande, multipliée par `master` (0 à 1).
  */
 export function ledWireOutputs(leds: Pick<CabinetLeds, 'strips'>, frame: LedFrame, master = 1): Uint8Array[] {
-  const sizes = new Array<number>(Math.max(0, ...leds.strips.map((s) => s.output))).fill(0);
-  for (const s of leds.strips) sizes[s.output - 1]! += stripLedCount(s) * 3;
-  const outputs = sizes.map((n) => new Uint8Array(n));
-  const used = sizes.map(() => 0);
+  // Une matrice sur plusieurs sorties y est coupée en parts (stripParts), comme dans le Cabinet.xml.
+  const outputs = ledsPerOutput(leds).map((n) => new Uint8Array(n * 3));
+  const used = outputs.map(() => 0);
   leds.strips.forEach((s, i) => {
-    const out = outputs[s.output - 1]!;
     const source = frame[i];
     const gain = (Math.max(0, Math.min(100, s.brightness)) / 100) * Math.max(0, Math.min(1, master));
-    const n = stripLedCount(s);
-    for (let k = 0; k < n; k++) {
-      const rgb: Rgb = source && k * 3 + 2 < source.length ? [source[k * 3]!, source[k * 3 + 1]!, source[k * 3 + 2]!] : LED_BLACK;
-      const [a, b, c] = wireColor(s.colorOrder, [clampByte(rgb[0] * gain), clampByte(rgb[1] * gain), clampByte(rgb[2] * gain)]);
-      const at = used[s.output - 1]! + k * 3;
-      out[at] = a;
-      out[at + 1] = b;
-      out[at + 2] = c;
+    for (const p of stripParts(s)) {
+      const out = outputs[p.output - 1]!;
+      for (let j = 0; j < p.count; j++) {
+        const k = p.from + j;
+        const rgb: Rgb = source && k * 3 + 2 < source.length ? [source[k * 3]!, source[k * 3 + 1]!, source[k * 3 + 2]!] : LED_BLACK;
+        const [a, b, c] = wireColor(s.colorOrder, [clampByte(rgb[0] * gain), clampByte(rgb[1] * gain), clampByte(rgb[2] * gain)]);
+        const at = used[p.output - 1]! + j * 3;
+        out[at] = a;
+        out[at + 1] = b;
+        out[at + 2] = c;
+      }
+      used[p.output - 1]! += p.count * 3;
     }
-    used[s.output - 1]! += n * 3;
   });
   return outputs;
 }
