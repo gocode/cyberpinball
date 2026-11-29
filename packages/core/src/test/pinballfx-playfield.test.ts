@@ -9,6 +9,7 @@ type Rect = { x: number; y: number; width: number; height: number };
 const app = require(path.join(REPO_ROOT, 'app', 'dist', 'pinballfx-playfield.js')) as {
   pinballFxPlayfieldPlacement(window: Rect, screen: Rect): Rect | undefined;
   placePinballFxPlayfield(screen: Rect | undefined, windows: () => object[], set: (w: { title: string }, r: Rect) => boolean): Rect | undefined;
+  placePinballFxBackglassWindow(screen: Rect | undefined, windows: () => object[], set: (w: { title: string }, r: Rect) => boolean): Rect | undefined;
 };
 
 const win = (title: string, rect: Rect, extra: object = {}) => ({ title, className: 'UnrealWindow', visible: true, minimized: false, pid: 7548, rect, ...extra });
@@ -48,6 +49,23 @@ test('déplacement refusé par Windows : rien n’est annoncé', () => {
   assert.equal(app.placePinballFxPlayfield(RIGHT, () => [win('PinballFX', PRIMARY)], () => false), undefined);
 });
 
+test('fronton du mode borne (PinCab, 29/11/2026) : la fenêtre « Backglass » réduite à la zone de travail reprend tout l’écran du fronton', () => {
+  const moved: string[] = [];
+  const set = (w: { title: string }) => (moved.push(w.title), true);
+  const BACKGLASS = { x: 5760, y: 0, width: 1920, height: 1080 };
+  const windows = () => [win('PinballFX', RIGHT), win('Cyber Pinball — Backglass', BACKGLASS, { className: 'Chrome_WidgetWin_1' }), win('Backglass', { x: 5760, y: 0, width: 1920, height: 1032 })];
+  assert.deepEqual(app.placePinballFxBackglassWindow(BACKGLASS, windows, set), BACKGLASS);
+  assert.deepEqual(moved, ['Backglass'], 'ni le jeu, ni le fronton de Cyber Pinball');
+  assert.equal(app.placePinballFxBackglassWindow(BACKGLASS, () => [win('Backglass', BACKGLASS)], set), undefined, 'déjà posée');
+  assert.equal(app.placePinballFxBackglassWindow(undefined, windows, set), undefined, 'pas d’écran fronton');
+  assert.equal(app.placePinballFxBackglassWindow(BACKGLASS, windows, () => false), undefined, 'refus de Windows');
+  const src = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
+  const at = src.indexOf('placePinballFxBackglassWindow(roleRects');
+  assert.ok(at > 0);
+  assert.match(src.slice(at - 200, at), /zenKey === 'pinballfx' && backglassMoves < 40/);
+  assert.match(src.slice(at, at + 120), /r\.role === 'backglass'/);
+});
+
 test('frontend.ts : la fenêtre du jeu est suivie pendant la partie de Pinball FX seulement, arrêtée à sa fin, déplacements bornés', () => {
   const src = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
   const body = src.slice(src.indexOf('async function playPinballFx('));
@@ -57,6 +75,6 @@ test('frontend.ts : la fenêtre du jeu est suivie pendant la partie de Pinball F
   assert.match(before, /zenKey === 'pinballfx'/);
   assert.match(before, /!simulatedDisplays\(\)/);
   assert.match(body.slice(at, at + 200), /r\.role === 'playfield'/);
-  assert.match(body.slice(at - 700, at), /playfieldMoves >= 40/);
+  assert.match(body.slice(at - 700, at), /playfieldMoves < 40/);
   assert.match(body, /clearInterval\(playfieldWatch\)/);
 });

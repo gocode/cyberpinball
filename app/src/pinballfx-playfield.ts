@@ -42,3 +42,26 @@ export function placePinballFxPlayfield(
   if (!to) return undefined;
   return setBounds(game, to) ? to : undefined;
 }
+
+/** Titre de la fenêtre du fronton de Pinball FX en mode borne ([BackglassWindow] de Settings.ini). */
+export const PINBALLFX_BACKGLASS_TITLE = 'Backglass'; // i18n-ignore : titre de fenêtre du jeu
+
+/**
+ * Fenêtre du fronton de Pinball FX posée sur tout l'écran du fronton. Essai du PinCab (29/11/2026) :
+ * Settings.ini demande 1920 × 1080, mais Windows la limite à la zone de travail de l'écran (une barre des
+ * tâches masquée y réserve encore 48 px) : 1920 × 1032, et le jeu (ScaleType=BestFit) y réduit l'image,
+ * d'où une marge en bas (le fronton de Cyber Pinball visible derrière) et des bandes noires sur les côtés.
+ * Rend la place donnée, ou undefined (pas d'écran fronton, pas de fenêtre, déjà posée, refus).
+ */
+export function placePinballFxBackglassWindow(
+  screen: Rect | undefined,
+  windows: () => WindowInfo[],
+  setBounds: (w: WindowInfo, r: Rect) => boolean,
+): Rect | undefined {
+  if (!screen) return undefined;
+  const backglass = windows().find((w) => w.visible && !w.minimized && w.className === 'UnrealWindow' && w.title.trim() === PINBALLFX_BACKGLASS_TITLE && w.rect.width > 0 && w.rect.height > 0);
+  if (!backglass) return undefined;
+  const to = pinballFxPlayfieldPlacement(backglass.rect, screen);
+  if (!to) return undefined;
+  return setBounds(backglass, to) ? to : undefined;
+}

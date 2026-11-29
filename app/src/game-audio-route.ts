@@ -80,6 +80,11 @@ export interface GameAudioFacts {
   displays?: readonly ObservedDisplay[];
   log: (line: string) => void;
   deps?: GameAudioDeps;
+  /**
+   * Juste avant de poser la sortie : le menu quitte une sortie nommée qui va devenir la sortie par défaut
+   * (menuAudioMustFollowDefault, packages/core/src/game-audio-route.ts). Ses échecs sont dits, jamais bloquants.
+   */
+  beforeDefault?: (target: { id: string; name: string }) => Promise<void>;
 }
 
 /**
@@ -87,7 +92,7 @@ export interface GameAudioFacts {
  * jeu jouerait ailleurs. Rend la fonction qui remet l'ancienne (à appeler à la fin de la partie, toujours,
  * même quand rien n'a été changé). Ne lève jamais : un échec est dit, la partie se lance quand même.
  */
-export function routeGameAudio(facts: GameAudioFacts): () => void {
+export async function routeGameAudio(facts: GameAudioFacts): Promise<() => void> {
   const deps = facts.deps ?? REAL;
   const prefix = `${facts.label} : `;
   const file = path.join(facts.dataDir, WITNESS);
@@ -101,6 +106,11 @@ export function routeGameAudio(facts: GameAudioFacts): () => void {
     if (!route.target || !before) {
       if (route.target && !before) facts.log(`${prefix}Son : sortie par défaut de Windows illisible, rien n'est changé.`); // i18n-ignore : journal
       return () => undefined;
+    }
+    try {
+      await facts.beforeDefault?.(route.target);
+    } catch (error) {
+      facts.log(`${prefix}Son : le menu n'a pas quitté « ${route.target.name} » avant la partie (${(error as Error).message}).`); // i18n-ignore : journal
     }
     const witness: Witness = { previous: before, target: route.target.id };
     // Témoin écrit avant le changement : un arrêt entre les deux se rattrape au démarrage.

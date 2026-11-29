@@ -599,12 +599,17 @@
     return node;
   }
 
-  /** Sortie audio de toutes les vidéos (celle du fronton, choisie par menu-audio.js). */
+  /**
+   * Sortie audio de toutes les vidéos (celle du fronton, choisie par menu-audio.js). La promesse se
+   * tient quand Chromium a déplacé chaque flux (menu-audio.js l'attend avant de le dire au processus principal).
+   */
   function setSink(id) {
-    if (id === sinkId) return;
+    if (id === sinkId) return Promise.resolve();
     sinkId = id ?? '';
-    for (const video of document.querySelectorAll('video')) video.setSinkId(sinkId).catch(() => {});
-    for (const node of pool.values()) if (node.tagName === 'VIDEO') node.setSinkId(sinkId).catch(() => {});
+    const moves = [];
+    for (const video of document.querySelectorAll('video')) moves.push(video.setSinkId(sinkId).catch(() => {}));
+    for (const node of pool.values()) if (node.tagName === 'VIDEO') moves.push(node.setSinkId(sinkId).catch(() => {}));
+    return Promise.all(moves);
   }
 
   /**

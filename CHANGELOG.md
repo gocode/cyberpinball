@@ -11,6 +11,8 @@ son interface).
 
 ## 0.2.5
 
+- Pinball FX : en mode borne, le fronton du jeu prend tout l'écran du fronton. Windows réduisait sa fenêtre à la zone de travail de l'écran : il restait une marge en bas, où l'on voyait le fronton de Cyber Pinball, et des bandes noires sur les côtés.
+- Après une partie de Pinball FX, de Pinball FX3, de Pinball FX Midnight ou de Future Pinball, la roue joue de nouveau sur sa sortie audio (les enceintes du fronton) au lieu de la sortie par défaut de Windows. Le son du menu suit la sortie par défaut pendant la partie quand c'est la même, puis retrouve sa sortie ; le journal dit sur quelle sortie joue le menu, et vérifie après chaque partie où Cyber Pinball joue vraiment.
 - Une table déjà adaptée par une version précédente sous l'ancien nom de pack est refaite toute seule avant la partie, avec le bon pack ; le journal le note.
 - Pinball FX : nouvelle entrée "Frontons des tables : récupérer le pack" dans l'écran des tables de Pinball FX. La page du pack de médias de LaunchBox s'ouvre dans Edge, sur le fronton : tu te connectes et tu le télécharges toi-même. À la fermeture d'Edge, Cyber Pinball reprend le zip dans Téléchargements (ou "Importer le pack téléchargé...") et range le fronton de chaque table qui n'en a pas, sans rien remplacer.
 - Pinball FX : une table qui n'a aucun fronton en reçoit un fabriqué, son logo sur son plateau flouté et assombri, pour que la fenêtre du fronton du jeu ne reste plus vide en mode borne. Un vrai fronton trouvé plus tard prend sa place, jusque dans le dossier du mode borne du jeu.
