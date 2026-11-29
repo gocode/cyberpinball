@@ -13,9 +13,12 @@ import {
   hardwareDmdName,
   HARDWARE_DMD_MODELS,
   nextHardwareDmdChoice,
+  nextPupDmdMode,
   pin2dmdProbeProblem,
   pin2dmdProduct,
   pin2dmdSize,
+  pupDmdMode,
+  pupDmdModeWord,
   t,
   tn,
   withHardwareDmdChoice,
@@ -115,7 +118,7 @@ export function createHardwareDmdMenu(host: HardwareDmdMenuHost) {
     const cabinet = host.cabinet();
     if (!cabinet) return;
     const updated: CabinetConfiguration = { ...cabinet, hardwareDmd: next };
-    if (!next.models && !next.zedmdWifi && next.menu === undefined) delete updated.hardwareDmd;
+    if (!next.models && !next.zedmdWifi && next.menu === undefined && next.pupDmd === undefined) delete updated.hardwareDmd;
     host.save(updated);
     flash = { text, tone: 'ok' };
     host.changed();
@@ -266,6 +269,24 @@ export function createHardwareDmdMenu(host: HardwareDmdMenuHost) {
       key: 'menu',
       ...(cabinet && (menuOn || (anyOn && !serverProblem)) ? {} : { tone: 'quiet' as const }),
       run: () => (cabinet ? toggleMenu(anyOn) : noCabinet()),
+    });
+    // Écran DMD d'un PuP-Pack sur le DMD réel (bêta) : Automatique, Toujours, Jamais (pupdmd.ts).
+    const pupMode = pupDmdMode(s);
+    actions.push({
+      label: t('Écran DMD du PuP-Pack : {mode}', { mode: pupDmdModeWord(pupMode) }),
+      detail: !cabinet
+        ? t('Indisponible : configure d’abord la borne (assistant d’écrans)')
+        : t('Les vidéos du DMD d’un PuP-Pack passent aussi sur le DMD réel, par le serveur du DMD (bêta, à confirmer sur les bornes équipées). Start : changer'),
+      icon: 'monitor',
+      key: 'pupdmd',
+      ...(cabinet ? {} : { tone: 'quiet' as const }),
+      run: () => {
+        if (!cabinet) return noCabinet();
+        const next = nextPupDmdMode(pupMode);
+        const { pupDmd: _old, ...rest } = s ?? {};
+        save(next === 'auto' ? rest : { ...rest, pupDmd: next }, t('Écran DMD du PuP-Pack : {mode}. Appliqué au lancement de la prochaine partie.', { mode: pupDmdModeWord(next) }));
+        open();
+      },
     });
     actions.push({ label: t('Vérifier de nouveau'), detail: t('Relit les périphériques USB et leurs pilotes'), icon: 'refresh', key: 'refresh', run: () => refresh() });
     actions.push({ label: t('Retour'), icon: 'back', run: back });

@@ -1030,10 +1030,30 @@ export function vpxActionsOf(button: ButtonInfo, buttons: CabinetButtons | undef
  * Aide-mémoire du réglage de l'affichage en partie (fiche > « Régler l'affichage en
  * partie ») : les boutons du menu de VPX, d'après InputManager.cpp (actions UIUp, UIDown,
  * UILeft, UIRight, puis Start, Credit1 et LaunchBall quand le menu est ouvert).
+ *
+ * `frontEndMenu` : le VPX corrigé de la série 14 ou plus sera en place (vpx-corrige.ts). Son menu se règle
+ * alors avec les boutons du front-end (29/11/2026) : flippers pour changer de ligne, Start pour
+ * valider (ouvrir une valeur, que les flippers règlent, puis la garder), Exit pour annuler ou revenir.
+ * Les correspondances de VPinballX.ini ne changent pas : un VPX officiel garde le menu d'origine.
  */
-export function displayKeys(buttons: CabinetButtons | undefined): [string, string][] {
+export function displayKeys(buttons: CabinetButtons | undefined, frontEndMenu = false): [string, string][] {
   const keys = buttonKeys(buttons);
   const label = (id: ButtonId) => keyLabel(keys[id]);
+  if (frontEndMenu) {
+    return [
+      [t('Changer de ligne, régler la valeur ouverte'), `${label('leftFlipper')} / ${label('rightFlipper')}`],
+      [t('Valider : ouvrir la ligne, puis garder la valeur'), label('start')],
+      [t('Annuler la valeur ouverte, sinon page précédente, puis fermer'), label('exit')],
+      ...(menuByFlippers(keys) ? [[t('Régler directement'), `${label('leftMagna')} / ${label('rightMagna')}`] as [string, string]] : []),
+      [t('Enregistrer : la disquette en haut, puis cette table ou toutes'), label('start')],
+      // VPX n'allume « Enregistrer » qu'après un changement (InGameUIPage::IsModified), comme ci-dessous.
+      [t('Enregistrer grisé : rien n’a changé ; Lancer le rallume'), label('plunger')],
+      [t('Annuler les changements'), label(coinButton(keys))],
+      [t('Valeur par défaut'), label('plunger')],
+      [t('Réglages en partie, menu de VPX'), inGameMenuButtons(keys).map(label).join(' + ')],
+      [t('Quitter, menu fermé'), label('exit')],
+    ];
+  }
   const head: [string, string][] = menuByFlippers(keys)
     ? [
         [t('Changer de ligne'), `${label('leftFlipper')} / ${label('rightFlipper')}`],

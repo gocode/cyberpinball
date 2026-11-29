@@ -27,6 +27,8 @@
 //   pupvideos à côté de la table, comme PinUP Player avec sa racine PUPVideos (Darkest Dungeon lit GetRoot au chargement).
 // - le numéro d'une bille (série 13, 29/11/2026) : comme en 10.8.0, le script peut changer Ball.ID ; la 10.8.1 le refusait
 //   et arrêtait l'initialisation des tables qui marquent ainsi leurs billes spéciales (cloche d'AC/DC LUCI Premium).
+// - le menu de VPX en partie avec les boutons du front-end (série 14, 29/11/2026) : flippers pour changer de ligne,
+//   Start pour valider (ouvrir une valeur, que les flippers règlent, puis la garder), Exit pour annuler ou revenir.
 // Les autres plugins et les bibliothèques restent ceux de l'archive.
 //
 // Seulement sur la version pour laquelle il est construit (VPX_CORRIGE_VERSION) : un autre VPX (essai 10.9, VPX de
@@ -150,8 +152,8 @@ export function installVpxCorrigeAtStartup(vpx: { exe: string; version: string }
   return r;
 }
 
-/** Série de correctifs livrée (« patched Cyber Pinball 13 ») : la même que VPX_BASE.patch de scripts/vpx-corrige.mjs. */
-export const VPX_CORRIGE_PATCH = 13;
+/** Série de correctifs livrée (« patched Cyber Pinball 14 ») : la même que VPX_BASE.patch de scripts/vpx-corrige.mjs. */
+export const VPX_CORRIGE_PATCH = 14;
 
 /** Le VPX corrigé livré est-il en place (tous ses fichiers) ? Son numéro de série de correctifs, sinon undefined. */
 export function vpxCorrigeInPlace(vpxDir: string, version: string | undefined, appDir: string): number | undefined {

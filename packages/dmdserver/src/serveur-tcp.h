@@ -12,6 +12,11 @@
 // RGB24 ; le client le plus récent a l'afficheur ; disconnectOthers ; écran noirci au départ du client
 // courant sans image gardée), même appels à libdmdutil (QueueUpdate, UpdateRGB16Data, UpdateRGB24Data),
 // mais sockets bloquants : chaque fil attend ses octets sans tourner.
+//
+// En plus (arbitrage.h) : la « superposition PUP » (disconnectOthers = 2 dans l'en-tête), l'écran DMD d'un
+// PuP-Pack que le plugin CyberPinballDmd de VPX envoie, garde l'afficheur tant qu'elle envoie des images et le rend
+// à la table environ une seconde après la dernière. La table n'envoie qu'aux changements : sa dernière image est
+// gardée et rejouée à ce moment-là.
 
 #pragma once
 
@@ -21,6 +26,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <cstdio>
@@ -32,12 +38,15 @@
 #include <vector>
 
 #include "DMDUtil/DMD.h"
+#include "arbitrage.h"
 
 namespace serveur
 {
 
 constexpr int kMaxWidth = 256;  // DMDSERVER_MAX_WIDTH
 constexpr int kMaxHeight = 64;  // DMDSERVER_MAX_HEIGHT
+constexpr uint8_t kDisconnectOthers = 1;  // le client demande l'afficheur pour lui seul
+constexpr uint8_t kSuperposition = 2;     // superposition PUP (arbitrage.h)
 
 class TcpServer
 {
@@ -80,6 +89,7 @@ class TcpServer
     m_listener = s;
     m_running = true;
     m_accept = std::thread([this]() { AcceptLoop(); });
+    m_veille = std::thread([this]() { VeilleSuperposition(); });
     return true;
   }
 
@@ -94,6 +104,7 @@ class TcpServer
       m_listener = INVALID_SOCKET;
     }
     if (m_accept.joinable()) m_accept.join();
+    if (m_veille.joinable()) m_veille.join();
     {
       std::unique_lock<std::mutex> lock(m_mutex);
       for (auto& c : m_clients) shutdown(c.second, SD_BOTH);
@@ -125,7 +136,7 @@ class TcpServer
       {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_clients.emplace_back(id, client);
-        m_current = id;  // le client le plus récent a l'afficheur
+        m_arbitre.Arrive(id);  // le client le plus récent a l'afficheur (une superposition ne le garde pas)
         m_threads++;
       }
       std::thread([this, client, id]() { Client(client, id); }).detach();
@@ -146,10 +157,69 @@ class TcpServer
     return true;
   }
 
-  bool IsCurrent(uint32_t id)
+  static double Maintenant() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
+  /** Dernière image de la table (rejouée quand la superposition rend l'afficheur). */
+  struct ImageTable
   {
-    std::lock_guard<std::mutex> lock(m_mutex);
-    return id == m_current;
+    enum class Genre { Aucune, Update, Rgb16, Rgb24 } genre = Genre::Aucune;
+    bool buffered = false;
+    uint16_t width = 0, height = 0;
+    std::vector<uint8_t> pixels;
+    std::shared_ptr<DMDUtil::DMD::Update> update;
+    std::string rom;
+  };
+
+  /** Envoie une image RVB à libdmdutil ; un seul fil à la fois (le fil de veille rejoue pendant que les clients écrivent). */
+  void AfficherRgb(bool rgb24, const uint8_t* pixels, uint16_t width, uint16_t height, bool buffered)
+  {
+    std::lock_guard<std::mutex> lock(m_afficheur);
+    if (rgb24)
+      m_dmd->UpdateRGB24Data(pixels, width, height, buffered);
+    else
+      m_dmd->UpdateRGB16Data(reinterpret_cast<const uint16_t*>(pixels), width, height, buffered);
+  }
+
+  /** La table retrouve l'afficheur : sa dernière image, ou un écran noir si elle n'en a pas envoyé. À appeler avec m_mutex. */
+  void Rejouer()
+  {
+    ImageTable& image = m_derniere;
+    switch (image.genre)
+    {
+      case ImageTable::Genre::Update:
+      {
+        std::lock_guard<std::mutex> lock(m_afficheur);
+        m_dmd->SetRomName(image.rom.c_str());
+        m_dmd->QueueUpdate(std::make_shared<DMDUtil::DMD::Update>(*image.update), image.buffered);
+        break;
+      }
+      case ImageTable::Genre::Rgb16:
+      case ImageTable::Genre::Rgb24:
+        AfficherRgb(image.genre == ImageTable::Genre::Rgb24, image.pixels.data(), image.width, image.height, image.buffered);
+        break;
+      case ImageTable::Genre::Aucune:
+      {
+        std::vector<uint8_t> noir(128 * 32 * 3, 0);
+        AfficherRgb(true, noir.data(), 128, 32, true);
+        break;
+      }
+    }
+  }
+
+  /** Rend l'afficheur à la table quand la superposition PUP se tait. */
+  void VeilleSuperposition()
+  {
+    while (m_running.load())
+    {
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      std::lock_guard<std::mutex> lock(m_mutex);
+      if (m_arbitre.Rendre(Maintenant()))
+      {
+        fprintf(stderr, "Serveur du DMD : la superposition PuP se tait, l'afficheur revient a la table.\n");
+        fflush(stderr);
+        Rejouer();
+      }
+    }
   }
 
   void Client(SOCKET s, uint32_t id)
@@ -160,14 +230,28 @@ class TcpServer
     DMDUtil::DMD::StreamHeader header;
     bool buffered = false;
     bool blockedLogged = false;
+    bool overlayLogged = false;
     while (m_running.load())
     {
       if (!ReadAll(s, &header, sizeof(header))) break;
       header.convertToHostByteOrder();
       if (strncmp(header.header, "DMDStream", sizeof(header.header)) != 0 || header.version != 1) continue;
       buffered = header.buffered == 1;
-      const bool current = IsCurrent(id);
-      if (current && header.disconnectOthers) DisconnectOthers(id);
+      const bool overlay = header.disconnectOthers == kSuperposition;
+      Decision decision;
+      bool current;
+      {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        decision = m_arbitre.Image(id, overlay, Maintenant());
+        current = m_arbitre.Courant(id) || overlay;
+        if (overlay && !overlayLogged)
+        {
+          overlayLogged = true;
+          fprintf(stderr, "Serveur du DMD : client %u : superposition PuP (l'ecran DMD du pack garde l'afficheur).\n", id);
+          fflush(stderr);
+        }
+      }
+      if (decision != Decision::Ignorer && !overlay && header.disconnectOthers == kDisconnectOthers) DisconnectOthers(id);
       if (!current && !blockedLogged)
       {
         fprintf(stderr, "Serveur du DMD : client %u en attente, un client plus recent a l'afficheur.\n", id);
@@ -187,14 +271,25 @@ class TcpServer
             ok = false;
             break;
           }
-          if (!current || strncmp(paths.header, "Paths", sizeof(paths.header)) != 0) break;
+          if (decision == Decision::Ignorer || overlay || strncmp(paths.header, "Paths", sizeof(paths.header)) != 0) break;
           auto update = std::make_shared<DMDUtil::DMD::Update>();
           memcpy(update.get(), buffer.data(), sizeof(DMDUtil::DMD::Update));
           update->convertToHostByteOrder();
           if (update->width > kMaxWidth || update->height > kMaxHeight) break;
           paths.name[sizeof(paths.name) - 1] = 0;
-          m_dmd->SetRomName(paths.name);
-          m_dmd->QueueUpdate(update, buffered);
+          {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_derniere.genre = ImageTable::Genre::Update;
+            m_derniere.buffered = buffered;
+            m_derniere.update = std::make_shared<DMDUtil::DMD::Update>(*update);
+            m_derniere.rom = paths.name;
+          }
+          if (decision == Decision::Appliquer)
+          {
+            std::lock_guard<std::mutex> lock(m_afficheur);
+            m_dmd->SetRomName(paths.name);
+            m_dmd->QueueUpdate(update, buffered);
+          }
           break;
         }
         case DMDUtil::DMD::Mode::RGB16:
@@ -214,15 +309,24 @@ class TcpServer
             ok = false;
             break;
           }
-          if (!current || header.length != expected) break;
-          if (rgb24)
-            m_dmd->UpdateRGB24Data(buffer.data(), header.width, header.height, buffered);
-          else
+          if (decision == Decision::Ignorer || header.length != expected) break;
+          if (!rgb24)
           {
             uint16_t* pixels = reinterpret_cast<uint16_t*>(buffer.data());
             for (size_t i = 0; i < header.length / 2; i++) pixels[i] = ntohs(pixels[i]);
-            m_dmd->UpdateRGB16Data(pixels, header.width, header.height, buffered);
           }
+          if (!overlay)
+          {
+            // La table : sa dernière image est gardée (rejouée au retour de l'afficheur).
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_derniere.genre = rgb24 ? ImageTable::Genre::Rgb24 : ImageTable::Genre::Rgb16;
+            m_derniere.buffered = buffered;
+            m_derniere.width = static_cast<uint16_t>(header.width);
+            m_derniere.height = static_cast<uint16_t>(header.height);
+            m_derniere.pixels.assign(buffer.begin(), buffer.begin() + header.length);
+            m_derniere.update.reset();
+          }
+          if (decision == Decision::Appliquer) AfficherRgb(rgb24, buffer.data(), static_cast<uint16_t>(header.width), static_cast<uint16_t>(header.height), buffered);
           break;
         }
         default:
@@ -232,15 +336,22 @@ class TcpServer
     }
 
     std::lock_guard<std::mutex> lock(m_mutex);
-    // Le client courant s'en va sans image gardée : écran noirci, comme DMDServer.
-    if (id == m_current && !buffered && !m_dmd->QueueBuffer())
+    // Le client courant s'en va sans image gardée : écran noirci, comme DMDServer (pas sous la superposition PuP, et
+    // jamais pour le départ d'une superposition : la table retrouve l'afficheur, avec sa dernière image).
+    bool courant = false;
+    const bool rendue = m_arbitre.Part(id, &courant);
+    if (courant)
     {
-      m_dmd->SetRomName("");
-      std::vector<uint8_t> black(128 * 32 * 3, 0);
-      m_dmd->UpdateRGB24Data(black.data(), 128, 32, true);
+      m_derniere = ImageTable {};
+      if (!m_arbitre.Active(Maintenant()) && !buffered && !m_dmd->QueueBuffer())
+      {
+        m_dmd->SetRomName("");
+        std::vector<uint8_t> black(128 * 32 * 3, 0);
+        AfficherRgb(true, black.data(), 128, 32, true);
+      }
     }
+    if (rendue) Rejouer();
     m_clients.erase(std::remove_if(m_clients.begin(), m_clients.end(), [id](const auto& c) { return c.first == id; }), m_clients.end());
-    if (id == m_current) m_current = m_clients.empty() ? 0 : m_clients.back().first;
     closesocket(s);
     fprintf(stderr, "Serveur du DMD : client %u parti.\n", id);
     fflush(stderr);
@@ -252,7 +363,7 @@ class TcpServer
   {
     std::lock_guard<std::mutex> lock(m_mutex);
     for (auto& c : m_clients)
-      if (c.first != id) shutdown(c.second, SD_BOTH);
+      if (c.first != id && !m_arbitre.EstSuperposition(c.first)) shutdown(c.second, SD_BOTH);
   }
 
   DMDUtil::DMD* m_dmd;
@@ -260,10 +371,13 @@ class TcpServer
   SOCKET m_listener = INVALID_SOCKET;
   std::atomic<bool> m_running{false};
   std::thread m_accept;
-  std::mutex m_mutex;
+  std::thread m_veille;
+  std::mutex m_mutex;     // clients, arbitre, dernière image de la table
+  std::mutex m_afficheur; // appels à libdmdutil (toujours après m_mutex quand les deux sont pris)
+  Arbitre m_arbitre;
+  ImageTable m_derniere;
   std::condition_variable m_done;
   std::vector<std::pair<uint32_t, SOCKET>> m_clients;
-  uint32_t m_current = 0;
   int m_threads = 0;
 };
 

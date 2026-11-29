@@ -309,6 +309,21 @@ test('menu de VPX en partie sans MagnaSave : les flippers gardent le réglage', 
   assert.equal(Object.fromEntries(displayKeys(buttons))['Changer de ligne'], undefined);
 });
 
+test('menu de VPX corrigé (série 14) : l’aide montre les boutons du front-end', () => {
+  // Flippers pour changer de ligne, Start pour valider, Exit pour annuler : avec ou sans MagnaSave.
+  const sans: CabinetButtons = { leftFlipper: 'KeyA', rightFlipper: 'KeyS', start: 'Digit2', exit: 'KeyQ', credit: 'Digit3', plunger: 'KeyW' };
+  const rows = Object.fromEntries(displayKeys(sans, true));
+  assert.equal(rows['Changer de ligne, régler la valeur ouverte'], 'A / S');
+  assert.equal(rows['Valider : ouvrir la ligne, puis garder la valeur'], '2');
+  assert.equal(rows['Annuler la valeur ouverte, sinon page précédente, puis fermer'], 'Q');
+  assert.equal(rows['Régler directement'], undefined);
+  assert.equal(rows['Changer de ligne'], undefined);
+  const avec = Object.fromEntries(displayKeys(undefined, true));
+  assert.equal(avec['Changer de ligne, régler la valeur ouverte'], 'Maj gauche / Maj droite');
+  assert.equal(avec['Régler directement'], 'Ctrl gauche / Ctrl droit');
+  assert.equal(avec['Régler, valider ou annuler'], undefined);
+});
+
 test('menu de VPX pendant la partie : la combinaison des boutons n’y est plus, ajouts de VPX gardés', () => {
   const noMagna: CabinetButtons = { ...DEFAULT_BUTTONS };
   delete noMagna.leftMagna;

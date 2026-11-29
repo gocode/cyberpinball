@@ -37,7 +37,18 @@ test('pack qui n\'a que l\'écran DMD : dessine sur le DMD, rien sur le fronton'
   }
 });
 
-test('DMD réel allumé : la fiche dit que le pack ne lui est pas envoyé', () => {
+test('fonction active : la fiche dit que l’écran DMD du pack est montré sur le DMD réel', () => {
+  const root = tmp();
+  try {
+    const dir = pack(root, 'uefa_cl23', ['1,DMD,DMD,intro.mp4,1,ForceBack,,']);
+    assert.match(pupPlacesDetail(pupPackPlaces(dir), true, true)!, /montré sur le DMD réel \(bêta\)/);
+    assert.doesNotMatch(pupPlacesDetail(pupPackPlaces(dir), true, true)!, /pas envoyé/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('DMD réel allumé, fonction coupée : la fiche dit que le pack ne lui est pas envoyé', () => {
   const root = tmp();
   try {
     const dir = pack(root, 'uefa_cl23', ['1,DMD,DMD,intro.mp4,1,ForceBack,,']);

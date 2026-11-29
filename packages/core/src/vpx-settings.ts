@@ -7,6 +7,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { IniDocument } from './ini';
 import { VPX_AUDIO_OWNED_KEYS } from './audio';
+import { PUP_DMD_OWNED_KEYS } from './pupdmd';
 import { VPX_STILL_TABLE, VPX_TILT_OWNED_KEYS } from './tilt';
 import type { RoleId } from './model';
 import { disabledPlugins, rendererPriorities, VPX_LAYOUT_KEYS, VPX_PLAY_SETTINGS, VPX_WINDOWS, type VpxProfile } from './vpx';
@@ -73,6 +74,8 @@ export function vpxOwnedKeys(profile: VpxProfile, manual: string[] = [], audio =
   for (const key of options.dmdKeys ?? []) keys.push(['Plugin.DMDUtil', key]);
   // DMD réel : l'attente de la fermeture que la synchronisation écrit avec lui (dmd.ts, DMD_SHUTDOWN_WAIT).
   if (options.dmdKeys?.length) keys.push(['Plugin.CyberPinballDmd', 'ShutdownWait']);
+  // Écran DMD d'un PuP-Pack sur le DMD réel (pupdmd.ts) : écrit à chaque synchronisation qui connaît les périphériques USB.
+  if (options.dmdKeys?.length) for (const [section, key] of PUP_DMD_OWNED_KEYS) keys.push([section, key]);
   if (options.dof) keys.push(['Plugin.DOF', 'Enable']);
   for (const key of options.inputKeys ?? []) keys.push(['Input', key]);
   if (options.tilt) for (const key of VPX_TILT_OWNED_KEYS) keys.push(['Player', key]);

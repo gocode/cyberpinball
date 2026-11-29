@@ -33,7 +33,7 @@ export function mergePupPlaces(places: (PupWindows | undefined)[]): PupWindows |
  * et un pack qui occupe la fenêtre du DMD, ce que ce DMD ne montrera pas.
  * Vide quand le pack ne dit rien de ses écrans (places absentes).
  */
-export function pupPlacesDetail(places: PupWindows | undefined, hardwareDmd: boolean): string | undefined {
+export function pupPlacesDetail(places: PupWindows | undefined, hardwareDmd: boolean, shown = false): string | undefined {
   if (!places) return undefined;
   const where: string[] = [];
   if (places.backglass) where.push(t('le fronton'));
@@ -42,12 +42,14 @@ export function pupPlacesDetail(places: PupWindows | undefined, hardwareDmd: boo
   if (!where.length) return t('ne dessine aucun écran (sons seulement)');
   const parts = [t('dessine sur : {places}', { places: formatList(where) })];
   if (!places.backglass) parts.push(t('rien sur le fronton : il garde sa B2S ou son image'));
-  if (hardwareDmd && places.dmd) parts.push(t('pas envoyé au DMD réel : celui-ci montre l’image de la table'));
+  // shown : la fonction « écran DMD du PuP-Pack sur le DMD réel » est active (pupdmd.ts, bêta).
+  if (shown && places.dmd) parts.push(t('montré sur le DMD réel (bêta)'));
+  else if (hardwareDmd && places.dmd) parts.push(t('pas envoyé au DMD réel : celui-ci montre l’image de la table'));
   return parts.join(' · ');
 }
 
 /** Détail pour les packs actifs d'une table, dont les dossiers sont sous `videosDir` (pupVideosDir). */
-export function pupPlacesFor(videosDir: string | undefined, packs: readonly string[], hardwareDmd: boolean): string | undefined {
+export function pupPlacesFor(videosDir: string | undefined, packs: readonly string[], hardwareDmd: boolean, shown = false): string | undefined {
   if (!videosDir) return undefined;
-  return pupPlacesDetail(mergePupPlaces(packs.map((p) => pupPackPlaces(path.join(videosDir, p)))), hardwareDmd);
+  return pupPlacesDetail(mergePupPlaces(packs.map((p) => pupPackPlaces(path.join(videosDir, p)))), hardwareDmd, shown);
 }

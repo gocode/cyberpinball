@@ -163,6 +163,7 @@ export const messages: Record<string, string> = {
   'dessine sur : {places}': 'draws on: {places}',
   'ne dessine aucun écran (sons seulement)': 'draws on no screen (sound only)',
   'rien sur le fronton : il garde sa B2S ou son image': 'nothing on the backglass: it keeps its B2S or its image',
+  'montré sur le DMD réel (bêta)': 'shown on the real DMD (beta)',
   'pas envoyé au DMD réel : celui-ci montre l’image de la table': 'not sent to the real DMD: it shows the table’s own image',
   'Dans « Parties du jeu » : la table se joue sans ses vidéos, réactivable à tout moment': 'In “Game parts”: the table plays without its videos, can be re-enabled at any time',
   'PuP-Pack désactivé dans cette table': 'PuP-Pack disabled in this table',

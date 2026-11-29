@@ -128,6 +128,7 @@ import {
   loadCabinet,
   saveCabinet,
   hardwareDmdFacts,
+  pupDmdPlan,
   pupPlacesFor,
   pupVideosDir,
   buttonsHealthFacts,
@@ -309,7 +310,7 @@ import { createDofMenu } from './dof-menu';
 import { loadEventSettings, saveEventSettings } from './dof-evenements-jeu';
 import { buildVpxChoice, createOtherVpxMenu, createPlanVpx, otherVpxLimitsText, playedWithText, vpxChoiceCursor } from './autres-vpx-menu';
 import { createHardwareDmdMenu } from './hardware-dmd-menu';
-import { applyMenuDmdServer, dmdServerProblem, dmdServerReady, onDmdServerState } from './dmd-server';
+import { applyMenuDmdServer, dmdServerForVpx, dmdServerProblem, dmdServerReady, onDmdServerState } from './dmd-server';
 import { onPin2dmdProbe } from './pin2dmd-probe';
 import { dofDir, knownLegacyDof, readDof, scanLegacyDof, vpxWorkDir } from './dof-files';
 import { dmdHints } from './dmd-hints';
@@ -3314,7 +3315,8 @@ export function createLibrary(host: LibraryHost) {
     return kept(`pup-places:${table.file}`, () => {
       const devices = usbDevices();
       const hardwareDmd = devices ? hardwareDmdFacts(devices, loadCabinet(host.dataDir)?.hardwareDmd).devices.length > 0 : false;
-      return pupPlacesFor(pupVideosDir(table.folder), packs, hardwareDmd);
+      const plan = devices ? pupDmdPlan(devices, loadCabinet(host.dataDir)?.hardwareDmd, dmdServerForVpx()) : undefined;
+      return pupPlacesFor(pupVideosDir(table.folder), packs, hardwareDmd, Boolean(plan?.active));
     });
   }
 

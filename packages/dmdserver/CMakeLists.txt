@@ -29,3 +29,6 @@ target_include_directories(cyberpinball-dmdserver PRIVATE vendor/libdmdutil vend
 target_link_libraries(cyberpinball-dmdserver PRIVATE "${DMDUTIL_LIB}" delayimp ws2_32 bcrypt)
 # Chargée à la demande, depuis le dossier passé par -d (plugins\dmdutil de VPX).
 target_link_options(cyberpinball-dmdserver PRIVATE /DELAYLOAD:dmdutil64.dll)
+
+# Banc de l'arbitre de l'afficheur (src/arbitrage.h : table et superposition PuP), logique pure, sans libdmdutil.
+add_executable(banc-arbitrage test/banc-arbitrage.cpp)

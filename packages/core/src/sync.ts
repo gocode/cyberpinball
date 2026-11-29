@@ -2,6 +2,7 @@ import { vpxAudioSettings } from './audio';
 import { managedJoysticks, noAutoLayoutSettings, vpxAnalogSettings } from './plunger';
 import { tiltFindings, VPX_STILL_TABLE, vpxTiltSettings } from './tilt';
 import { buttonInfo, buttonProblems, DEFAULT_BUTTONS, inGameMenuSetting, isInputKey, keyLabel, codeOfScancode, vpxInputSettings, vpxVolumeSettings, type SilencedAction } from './buttons';
+import { isPupDmdPriority, pupDmdPlan, PUP_DMD_OWNED_KEYS } from './pupdmd';
 import { VPX_DMD_OWNED_KEYS, vpxDmdSettings, vpxDmdShutdownWait, vpxFolderDefaults, type DetectedDmd, type GlobalDmdFolders } from './dmd';
 import { detectDofControllers, dmdPortHints, VPX_DOF_OWNED_KEYS, vpxDofSettings, type DetectedDofController, type DofSetup, type HidName } from './dof';
 import { t } from './i18n';
@@ -239,7 +240,9 @@ export function planVpxSync(
   };
 
   const dmdKind = dmdKindOf(cabinet);
-  applyOwned(vpxSettingsFor(assignments, profile, cabinetZones(cabinet), dmdKind, confusableRoles(assignments, observed, profile.displayIdFormat)));
+  // Écran DMD d'un PuP-Pack sur le DMD réel (pupdmd.ts) : actif, il reprend la priorité de PUP dans ScoreView.
+  const pupDmd = options.usb ? pupDmdPlan(options.usb, cabinet.hardwareDmd, Boolean(options.dmdServer), profile.enabledPlugins.includes('PUP')) : undefined;
+  applyOwned(vpxSettingsFor(assignments, profile, cabinetZones(cabinet), dmdKind, confusableRoles(assignments, observed, profile.displayIdFormat)).filter((s) => !(pupDmd?.active && isPupDmdPriority(s))));
   findings.push(...zoneFindings(cabinet, assignments), ...dmdKindFindings(cabinet));
   applyOwned([...VPX_PLAY_SETTINGS]);
   changes.push(...applyVpxDefaults(doc, [...vpxPluginDefaults(assignments, profile, dmdKind), ...vpxFolderDefaults(options.folders ?? {}, profile)].filter((s) => !outside(s))));
@@ -308,8 +311,16 @@ export function planVpxSync(
     dmd = plan.detected;
     findings.push(...plan.findings);
     applyOwned(plan.settings);
+    if (pupDmd?.reason) findings.push({ severity: 'info', message: t('Écran DMD du PuP-Pack sur le DMD réel : inactif, {reason}.', { reason: pupDmd.reason }) });
+    // Inactif, il n'écrit que pour couper ce qu'il avait écrit.
+    if (pupDmd?.active || (pupDmd && options.memory?.[ownedId('Plugin.CyberPinballDmd', 'PupDmd')] !== undefined)) applyOwned(pupDmd.settings);
     // DMD réel ouvert par VPX : sa fermeture attend la recherche que DMDUtil relance (dmd.ts, DMD_SHUTDOWN_WAIT).
     applyOwned(vpxDmdShutdownWait(plan.settings));
+  }
+  for (const [section, key] of PUP_DMD_OWNED_KEYS) {
+    const id = ownedId(section, key);
+    const written = options.memory?.[id];
+    if (written !== undefined && memory[id] === undefined) memory[id] = written;
   }
   for (const key of VPX_DMD_OWNED_KEYS) {
     const id = ownedId('Plugin.DMDUtil', key);

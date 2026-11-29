@@ -63,6 +63,7 @@
 #include "suivi-dmd.h"
 #include "cadence.h"
 #include "arrets.h"
+#include "pup-dmd.h"
 
 using namespace cyberpinball;
 
@@ -349,6 +350,7 @@ void MSGPIAPI onPrepareFrame(const unsigned int, void*, void*)
       releveDemarre = releve.demarrer();
    }
    const double t = maintenant();
+   cyberpinball::pupdmd::imagePrete(t); // écran DMD du PuP-Pack sans fenêtre ScoreView (pup-dmd.cpp)
    compterImage(t);
    // Banc : les images comptées, dites toutes les 2 s (VPX qui ne rend plus se voit).
    static int images = 0;
@@ -508,6 +510,7 @@ int MSGPIAPI rendreSonde(VPXRenderContext2D* ctx, void*)
 void MSGPIAPI onGetAuxRenderer(const unsigned int, void*, void* data)
 {
    auto* msg = static_cast<GetAncillaryRendererMsg*>(data);
+   cyberpinball::pupdmd::rendreAnnexe(msg);
    if (!msg || !sondeActive_Val || msg->window != VPXWINDOW_ScoreView)
       return;
    static AncillaryRendererDef def { "CyberPinballDmd", "DMD probe (Cyber Pinball)", "Test bench: lets ScoreView draw and measures how much of the window it fills", nullptr, rendreSonde };
@@ -536,6 +539,7 @@ void MSGPIAPI onGameStart(const unsigned int, void*, void*)
    diffusions = 0;
    tailles = 0;
    sonde = Sonde {};
+   cyberpinball::pupdmd::debutPartie();
    char ligne[64];
    std::snprintf(ligne, sizeof(ligne), "debut suivi=%d sonde=%d", static_cast<int>(suiviActif_Val), static_cast<int>(sondeActive_Val));
    ecrire(ligne);
@@ -564,6 +568,7 @@ void MSGPIAPI onGameEnd(const unsigned int, void*, void*)
    releve.arreter();
    releveDemarre = false;
    enPartie = false;
+   cyberpinball::pupdmd::finPartie(); // l'envoi au dmdserver cesse ici, avant tout déchargement
    partieFinie = true;
    fenetre = Fenetre {};
    char ligne[64];
@@ -590,9 +595,10 @@ MSGPI_EXPORT void MSGPIAPI CyberPinballDmdPluginLoad(const uint32_t sessionId, c
    msgApi->SubscribeMsg(endpointId, onGameEndId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_GAME_END), onGameEnd, nullptr);
    msgApi->SubscribeMsg(endpointId, onPrepareFrameId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_PREPARE_FRAME), onPrepareFrame, nullptr);
    msgApi->SubscribeMsg(endpointId, getAuxRendererId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_GET_AUX_RENDERER), onGetAuxRenderer, nullptr);
-   // La sonde (banc seulement) : VPX relit la liste des rendus annexes.
+   cyberpinball::pupdmd::charger({ msgApi, endpointId, &vpxApi, ecrire });
+   // La sonde (banc seulement) et le rendu du DMD du PuP-Pack : VPX relit la liste des rendus annexes.
    auxChangedId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_AUX_RENDERER_CHG);
-   if (sondeActive_Val)
+   if (sondeActive_Val || cyberpinball::pupdmd::actif())
       msgApi->BroadcastMsg(endpointId, auxChangedId, nullptr);
 }
 
@@ -616,7 +622,8 @@ MSGPI_EXPORT void MSGPIAPI CyberPinballDmdPluginUnload()
    msgApi->UnsubscribeMsg(onGameEndId, onGameEnd, nullptr);
    msgApi->UnsubscribeMsg(onPrepareFrameId, onPrepareFrame, nullptr);
    msgApi->UnsubscribeMsg(getAuxRendererId, onGetAuxRenderer, nullptr);
-   if (sondeActive_Val)
+   cyberpinball::pupdmd::decharger();
+   if (sondeActive_Val || cyberpinball::pupdmd::actif())
       msgApi->BroadcastMsg(endpointId, auxChangedId, nullptr);
    for (unsigned int id : { getVpxApiId, onGameStartId, onGameEndId, onPrepareFrameId, displaysChangedId, getAuxRendererId, auxChangedId })
       msgApi->ReleaseMsgID(id);

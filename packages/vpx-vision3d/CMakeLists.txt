@@ -37,7 +37,9 @@ function(plugins_vpx_pour version api)
   target_link_libraries(cyberpinball${s} PRIVATE version)
 
   # « CyberPinballDmd » : le DMD remplit sa fenêtre quand elle change de taille en partie (toutes les parties).
-  add_library(cyberpinball-dmd${s} SHARED src/dmd-suivi.cpp)
+  # Avec lui, l'écran DMD du PuP-Pack sur le DMD réel (src/pup-dmd.cpp, envoi au dmdserver par TCP).
+  add_library(cyberpinball-dmd${s} SHARED src/dmd-suivi.cpp src/pup-dmd.cpp)
+  target_link_libraries(cyberpinball-dmd${s} PRIVATE ws2_32)
   set_target_properties(cyberpinball-dmd${s} PROPERTIES OUTPUT_NAME "plugin-cyberpinballdmd64" PREFIX "")
 
   foreach(cible IN ITEMS vision3d banc-vision3d cyberpinball cyberpinball-dmd)
@@ -62,6 +64,10 @@ set_target_properties(kinect-factice PROPERTIES OUTPUT_NAME "kinect-factice" PRE
 # Banc du suivi de la fenêtre du DMD (logique, sans VPX).
 add_executable(banc-suivi-dmd test/banc-suivi-dmd.cpp)
 target_include_directories(banc-suivi-dmd PRIVATE src)
+
+# Banc du rastériseur de l'écran DMD d'un PuP-Pack (logique, sans VPX).
+add_executable(banc-pup-dmd test/banc-pup-dmd.cpp)
+target_include_directories(banc-pup-dmd PRIVATE src)
 
 # Banc de la cadence des images (logique, sans VPX).
 add_executable(banc-cadence test/banc-cadence.cpp)

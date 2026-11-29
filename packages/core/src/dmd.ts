@@ -14,6 +14,7 @@ import type { LibusbProbe, ObservedUsbDevice } from './model';
 import type { SyncFinding } from './sync';
 import type { VpxProfile, VpxSetting } from './vpx';
 import { dmdServerDrivesPin2dmd, vpxDmdServerSettings } from './dmdserver';
+import type { PupDmdMode } from './pupdmd';
 
 export type HardwareDmdModel = 'ZeDMD' | 'PIN2DMD' | 'Pixelcade';
 
@@ -210,6 +211,11 @@ export interface HardwareDmdSetup {
    * Absent : jamais réglé, [Plugin.DMDUtil] DMDServer reste tel quel ; false : écrit à 0.
    */
   menu?: boolean;
+  /**
+   * « Écran DMD du PuP-Pack sur le DMD réel » (bêta, pupdmd.ts) : Automatique (absent), Toujours, Jamais.
+   * Passe par dmdserver : sans lui, inactif.
+   */
+  pupDmd?: PupDmdMode;
 }
 
 export function hardwareDmdChoice(setup: HardwareDmdSetup | undefined, model: HardwareDmdModel): HardwareDmdChoice {

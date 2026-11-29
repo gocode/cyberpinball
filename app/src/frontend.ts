@@ -6868,6 +6868,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
 
   // Dès le chargement : son écran rappelle les boutons du menu de VPX, pas ceux du jeu.
   displayMode = mode === 'display';
+  vpxFrontEndMenu = false;
   // Partie entre amis : la règle du pare-feu de VPX relue pendant le chargement, pour l'inspector de VPX (vpx-inspector.ts).
   // Partie seul : la même règle, pour le relevé du score en direct (solo-score-watch.ts).
   const inspectorReady = (hooks.double || (!hooks.record && !autoStopAfterMs)) && !displayMode && simulated === undefined ? inspectorFor(socialFirewall, (line) => console.log(line)) : Promise.resolve(undefined);
@@ -7122,6 +7123,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     if (corrige === 'installed' || corrige === 'busy' || corrige === 'restored') console.log(`VPX corrigé : ${corrige === 'installed' ? 'exécutable posé' : corrige === 'restored' ? 'plus livré, exécutable officiel remis' : 'VPX ouvert, à la partie suivante'}.`); // i18n-ignore : journal
     // L'exécutable a changé : la fiche technique (et la santé) seront relevées de nouveau après la partie.
     if (corrige === 'installed' || corrige === 'restored') library.techFactsChanged();
+    // Série 14 ou plus : le menu de VPX se règle avec les boutons du front-end, l'aide du réglage de l'affichage le dit.
+    vpxFrontEndMenu = (vpxCorrigeInPlace(path.dirname(install.exe), install.version, path.join(__dirname, '..')) ?? 0) >= 14;
     // Pré-réglages de qualité (qualite-vpx.ts) : le mode choisi dans l'INI de la borne ; la VR a son propre profil.
     if (!vrGame && !displayMode) {
       try {
@@ -7894,6 +7897,8 @@ let wheelThumbs: WheelThumbs | undefined;
 let thumbsWarmed: readonly TableEntry[] | undefined;
 /** Partie lancée pour régler l'affichage : le chargement rappelle les boutons du menu de VPX. */
 let displayMode = false;
+/** Le VPX de la partie est le corrigé de la série 14 ou plus : son menu suit les boutons du front-end (displayKeys). */
+let vpxFrontEndMenu = false;
 
 /** Partie retenue par l'avertissement « autre menu ouvert », lancée sur Start. */
 let pendingPlay: { frontends: OtherFrontend[]; play: () => Promise<PlayReport | undefined> } | undefined;
@@ -8630,7 +8635,7 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
     collectionsMedallion: state.phase === 'menu' && !state.help && onCollections() ? { poster: collectionsPoster(collections) } : undefined,
     gameKeys: gameKeys(buttons, tilt),
     // Aide-mémoire du chargement : au bureau toujours ; en borne, celui du réglage de l'affichage seulement (display).
-    loadingKeys: displayMode ? { title: t('Réglage de l’affichage'), rows: displayKeys(buttons), display: true } : { title: t('Commandes de la partie'), rows: gameKeys(buttons, tilt), display: false },
+    loadingKeys: displayMode ? { title: t('Réglage de l’affichage'), rows: displayKeys(buttons, vpxFrontEndMenu), display: true } : { title: t('Commandes de la partie'), rows: gameKeys(buttons, tilt), display: false },
     menuKeys: menuKeys(),
     footer: menuFooter(),
     nav: { confirm: KEYS.confirm[0], exit: KEYS.exit[0], help: KEYS.help[0], next: KEYS.next[0] },

@@ -54,6 +54,8 @@ import {
   renameWithRetry,
   serialPortCandidates,
   stripLedCount,
+  stripOutputSpan,
+  stripParts,
   t,
   tLater,
   type LaterText,
@@ -582,6 +584,12 @@ export function createDofMenu(host: DofMenuHost) {
     return d.controller === 'ArtNet' ? t('Univers {n}', { n: artnetUniverse(d, output) }) : t('Sortie {n}', { n: output });
   }
 
+  /** « Sortie 2 », ou « Sorties 1 à 3 » pour une matrice répartie sur plusieurs sorties. */
+  function stripOutputLabel(d: CabinetLeds, s: LedStripSpec): string {
+    const span = stripOutputSpan(s);
+    return span > 1 && d.controller !== 'ArtNet' ? t('Sorties {from} à {to}', { from: s.output, to: s.output + span - 1 }) : outputLabel(d, s.output);
+  }
+
   /** Ce qu'il faut savoir du câblage, selon la carte. */
   function wiringRows(d: CabinetLeds): Row[] {
     if (d.controller === 'DudesCab') {
@@ -697,7 +705,7 @@ export function createDofMenu(host: DofMenuHost) {
           (s, i): Action => ({
             key: `strip-${i}`,
             label: s.name || t('Bande sans nom'),
-            detail: t('{output} · {w} × {h} = {n} LED · DOF {dof}', { output: outputLabel(d, s.output), w: s.width, h: s.height, n: stripLedCount(s), dof: s.dofOutput }),
+            detail: t('{output} · {w} × {h} = {n} LED · DOF {dof}', { output: stripOutputLabel(d, s), w: s.width, h: s.height, n: stripLedCount(s), dof: s.dofOutput }),
             run: () => openStrip(i),
           }),
         ),
@@ -853,7 +861,7 @@ export function createDofMenu(host: DofMenuHost) {
             detail: preset.detail(),
             run: () => {
               const d = (draft ??= initialDraft());
-              const used = new Set(d.strips.map((x) => x.output));
+              const used = new Set(d.strips.flatMap((x) => stripParts(x).map((p) => p.output)));
               let output = 1;
               while (used.has(output) && output < ledOutputCount(d.controller)) output++;
               d.strips.push({
@@ -1102,6 +1110,32 @@ export function createDofMenu(host: DofMenuHost) {
           openStrip(i, row);
         });
       const dofChoices = Array.from({ length: 16 }, (_, k) => 1 + 3 * k);
+      const artnet = draft!.controller === 'ArtNet';
+      // Ligne « Sorties couvertes » (Teensy, Wemos D1) : les lignes suivantes descendent d'un cran.
+      const r = artnet ? 0 : 1;
+      const span = stripOutputSpan(s);
+      const spanLabel = (v: number) => (v > 1 ? t('{n} sorties : {from} à {to}', { n: v, from: s.output, to: s.output + v - 1 }) : t('Une seule sortie'));
+      const spanRow: Action[] = artnet
+        ? []
+        : [
+            {
+              label: t('Sorties couvertes : {label}', { label: spanLabel(span) }),
+              detail: span > 1 ? tn(Math.floor(stripLedCount(s) / span), '{n} LED par sortie', '{n} LED par sortie') : t('Matrice en plusieurs dalles, une par sortie : choisis-en le nombre'),
+              icon: 'layout',
+              run: () =>
+                choose(
+                  2,
+                  t('Sorties couvertes'),
+                  Array.from({ length: Math.max(1, LED_MAX_OUTPUTS - s.output + 1) }, (_, k) => k + 1),
+                  spanLabel,
+                  span,
+                  (v) => {
+                    if (v > 1) s.outputs = v;
+                    else delete s.outputs;
+                  },
+                ),
+            },
+          ];
       return {
         heading: s.name || t('Bande sans nom'),
         icon: 'bulb',
@@ -1132,41 +1166,42 @@ export function createDofMenu(host: DofMenuHost) {
                 icon: 'link',
                 run: () => choose(1, t('Sortie du contrôleur'), Array.from({ length: LED_MAX_OUTPUTS }, (_, k) => k + 1), (v) => t('Sortie {n}', { n: v }), s.output, (v) => (s.output = v)),
               },
+          ...spanRow,
           {
             label: t('Colonnes : {n}', { n: s.width }),
             detail: t('1 pour une bande simple'),
             icon: 'layout',
-            run: () => choose(2, t('Colonnes'), SIZE_CHOICES, String, s.width, (v) => (s.width = v), number(2, t('Colonnes'), s.width, (v) => (s.width = v))),
+            run: () => choose(2 + r, t('Colonnes'), SIZE_CHOICES, String, s.width, (v) => (s.width = v), number(2 + r, t('Colonnes'), s.width, (v) => (s.width = v))),
           },
           {
             label: t('Lignes : {n}', { n: s.height }),
             detail: t('Nombre de LED d’une bande simple'),
             icon: 'list',
-            run: () => choose(3, t('Lignes'), SIZE_CHOICES, String, s.height, (v) => (s.height = v), number(3, t('Lignes'), s.height, (v) => (s.height = v))),
+            run: () => choose(3 + r, t('Lignes'), SIZE_CHOICES, String, s.height, (v) => (s.height = v), number(3 + r, t('Lignes'), s.height, (v) => (s.height = v))),
           },
           {
             label: t('Câblage : {label}', { label: arrangementLabel(s.arrangement) }),
             detail: t('Ordre des LED depuis la première'),
             icon: 'shuffle',
-            run: () => choose(4, t('Câblage de la bande'), LED_ARRANGEMENTS, arrangementLabel, s.arrangement, (v) => (s.arrangement = v)),
+            run: () => choose(4 + r, t('Câblage de la bande'), LED_ARRANGEMENTS, arrangementLabel, s.arrangement, (v) => (s.arrangement = v)),
           },
           {
             label: t('Ordre des couleurs : {order}', { order: s.colorOrder }),
             detail: t('GRB pour la plupart des WS2812 : rouge et vert inversés, essaie RGB'),
             icon: 'palette',
-            run: () => choose(5, t('Ordre des couleurs'), LED_COLOR_ORDERS, String, s.colorOrder, (v: LedColorOrder) => (s.colorOrder = v)),
+            run: () => choose(5 + r, t('Ordre des couleurs'), LED_COLOR_ORDERS, String, s.colorOrder, (v: LedColorOrder) => (s.colorOrder = v)),
           },
           {
             label: t('Luminosité : {n} %', { n: s.brightness }),
             detail: t('Moins de lumière, moins de courant demandé à l’alimentation'),
             icon: 'sun',
-            run: () => choose(6, t('Luminosité'), BRIGHTNESS_CHOICES, (v) => `${v} %`, s.brightness, (v) => (s.brightness = v)),
+            run: () => choose(6 + r, t('Luminosité'), BRIGHTNESS_CHOICES, (v) => `${v} %`, s.brightness, (v) => (s.brightness = v)),
           },
           {
             label: t('Sortie DOF : {n}', { n: s.dofOutput }),
             detail: t('Celle du toy dans le configtool'),
             icon: 'chip',
-            run: () => choose(7, t('Sortie DOF'), dofChoices, String, s.dofOutput, (v) => (s.dofOutput = v)),
+            run: () => choose(7 + r, t('Sortie DOF'), dofChoices, String, s.dofOutput, (v) => (s.dofOutput = v)),
           },
           {
             label: t('Tester cette bande'),
