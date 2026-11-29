@@ -17,6 +17,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { classifyVpxWindow, DIALOG_CLASS, t, vpxClosingLogged, vpxExitName, vpxMissingLibrary, vpxPupStopSilenceMs, vpxStuckInPup, VR_PREVIEW_TITLE, VPX_HUNG_EXIT_CODE, watchVpxShutdown, type WindowsFault } from '@cyberpinball/core';
 import { readWindowsFault } from './windows-fault';
+import { checkResidualAudio } from './audio-residual';
 import {
   allowAnyForeground,
   bringToFront,
@@ -150,6 +151,8 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
   /** Depuis quand VPX se ferme sans y arriver, et si Cyber Pinball l'a fermé pour ça. */
   let shutdownSince: number | undefined;
   let shutdownKilled = false;
+  /** Fermé de force (arrêt demandé resté sans effet) : son flux audio a pu rester ouvert dans Windows. */
+  let stopKilled = false;
   /** Fenêtres déjà traitées (masquées, fermées ou signalées), par HWND. */
   const handled = new Set<bigint>();
   /** Formulaires d'options de la table validés (OK pressé), par HWND, et quand. */
@@ -160,10 +163,24 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
   const stop = () => {
     const target = player ?? visibleWindowsOf(child.pid ?? -1).find((w) => GAME_TITLES.includes(w.title));
     if (target) closeWindow(target);
-    killTimer ??= setTimeout(() => child.kill(), 5000);
+    killTimer ??= setTimeout(() => {
+      stopKilled = true;
+      child.kill();
+    }, 5000);
   };
 
-  const done = new Promise<LaunchResult>((resolve) => {
+  const done = new Promise<LaunchResult>((resolveResult) => {
+    // VPX fermé de force (fermeture bloquée, figé dans le casque, arrêt sans effet) : un flux audio de ce
+    // processus a pu rester ouvert dans Windows et rejouer son dernier tampon (PinCab, 29/11/2026,
+    // Ghostbusters : son en boucle jusqu'au redémarrage du service Audio). Le journal dit ce qui reste
+    // (audio-residual.ts) ; la fin de partie n'attend que quelques secondes de plus, dans ce seul cas.
+    const resolve = (result: LaunchResult) => {
+      if (!(shutdownKilled || hungKilled || stopKilled)) return resolveResult(result);
+      checkResidualAudio().then(
+        (lines) => resolveResult({ ...result, notices: [...result.notices, ...lines] }),
+        () => resolveResult(result),
+      );
+    };
     const poll = setInterval(() => {
       if (child.pid === undefined || child.exitCode !== null) return;
       const windows = visibleWindowsOf(child.pid);

@@ -78,7 +78,7 @@ import { keyboardFollows } from './foreground';
 import { joystickButtonsHeld, onJoystickInput, watchJoystickButtons } from './joystick-input';
 import { keepOverlayOnScreen } from './cover-display';
 import { createWindow, OFFSCREEN, windowRect } from './offscreen';
-import { startPlayfieldVolume, type PlayfieldVolumeSession } from './playfield-volume';
+import { startBackglassVolume, startPlayfieldVolume, type PlayfieldVolumeSession } from './playfield-volume';
 
 /** Titres des fenêtres de VPX 10.8.1 (Window.cpp). */
 const PLAYER_TITLE = 'Visual Pinball Player';
@@ -255,6 +255,8 @@ export function createInGameMenu(opts: {
   let stopWatch: (() => void) | undefined;
   /** Volume du plateau de la partie (playfield-volume.ts) : la ligne « Volume du plateau » du menu. */
   let volume: PlayfieldVolumeSession | undefined;
+  /** Volume du backglass (MusicVolume) : la ligne « Volume du backglass », même mécanique. */
+  let music: PlayfieldVolumeSession | undefined;
   /** Combinaison vue enfoncée : elle doit être relâchée avant de rouvrir le menu. */
   let latched = false;
   let menu: { host: DmdMenuHost; state: DmdMenuState; windows: ScreenWindow[]; panel: number; vpx?: WindowInfo; applied: string; vpxHidden: boolean; desktop: Rect[] } | undefined;
@@ -359,6 +361,7 @@ export function createInGameMenu(opts: {
         : t('VPX n’a pas ouvert de fenêtre pour le DMD dans cette partie (DMD éteint ou incrusté dans le plateau) : la place choisie se verra à la prochaine partie.'),
       ...(!vpxKey && { vpxMenuBlocked: t('Aucune touche du clavier n’ouvre le menu de VPX : un bouton de la borne a pris F12.') }),
       ...(volume && { playfieldVolume: volume.volume, playfieldVolumeNote: volume.note }),
+      ...(music && { backglassVolume: music.volume, backglassVolumeNote: music.note }),
       ...(g.vision3d && { vision3d: vision3dLine(g.vision3d.state()), vision3dIntensity: g.vision3d.intensity() }),
     };
     const playfield = screens.findIndex((s) => s.fingerprint === g.cabinet.roles.playfield);
@@ -477,6 +480,8 @@ export function createInGameMenu(opts: {
       opts.log(`Réglages en partie (${game.table.id}) : vue 3D recentrée.`); // i18n-ignore : journal
     } else if (typeof out === 'object' && 'volume' in out && volume) {
       menu.host.playfieldVolumeNote = menu.state.notice = volume.set(out.volume);
+    } else if (typeof out === 'object' && 'musicVolume' in out && music) {
+      menu.host.backglassVolumeNote = menu.state.notice = music.set(out.musicVolume);
     } else if (typeof out === 'object' && 'intensity3d' in out && game.vision3d) {
       menu.host.vision3dIntensity = game.vision3d.nextIntensity();
       menu.state.notice = t('Intensité de la vue 3D : {v}. Bouge la tête pour juger ; Start pour la suivante.', { v: menu.host.vision3dIntensity });
@@ -656,8 +661,11 @@ export function createInGameMenu(opts: {
   return {
     arm(next) {
       volume?.end();
+      music?.end();
       game = next;
-      volume = next.vr ? undefined : startPlayfieldVolume(next, { log: opts.log, setSession: (pid, id, level) => (OFFSCREEN ? 0 : setProcessSessionVolume(pid, id, level)) });
+      const volumeHost = { log: opts.log, setSession: (pid: number, id: string, level: number) => (OFFSCREEN ? 0 : setProcessSessionVolume(pid, id, level)) };
+      volume = next.vr ? undefined : startPlayfieldVolume(next, volumeHost);
+      music = next.vr ? undefined : startBackglassVolume(next, volumeHost);
       latched = false;
       stopWatch ??= watchJoystickButtons(() => poll());
       comboTimer ??= setInterval(poll, COMBO_POLL_MS);
@@ -666,6 +674,8 @@ export function createInGameMenu(opts: {
       if (menu) close(false);
       volume?.end();
       volume = undefined;
+      music?.end();
+      music = undefined;
       game = undefined;
       stopParking();
       if (comboTimer) clearInterval(comboTimer);

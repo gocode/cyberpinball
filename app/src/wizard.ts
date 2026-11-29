@@ -3924,7 +3924,7 @@ function viewFor(index: number) {
 
 /** Colonne de gauche du récapitulatif et du résultat d'une étape seule. */
 function summaryColumn(): string {
-  return buttonsOnly ? t('Boutons') : interfaceOnly ? t('Interface') : isOnly('lanceur') ? t('Lanceur') : isOnly('tilt') ? 'Tilt' : isOnly('essai') ? t('Noms des boutons') : isOnly('son') ? t('Son') : isOnly('playfield') ? 'Playfield' : t('Rôles');
+  return buttonsOnly ? t('Boutons') : interfaceOnly ? t('Interface') : isOnly('lanceur') ? t('Lanceur') : isOnly('tilt') ? t('Nudge et tilt') : isOnly('essai') ? t('Noms des boutons') : isOnly('son') ? t('Son') : isOnly('playfield') ? 'Playfield' : t('Rôles');
 }
 
 /** Ce que l'étape seule a décidé, pour le récapitulatif et le résultat. */

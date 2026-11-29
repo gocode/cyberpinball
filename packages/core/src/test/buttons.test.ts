@@ -181,7 +181,7 @@ test('aide-mémoire de la partie : les boutons affectés seulement', () => {
   assert.ok(gameKeys(undefined).some(([title, keys]) => title === 'Position du DMD, menu de VPX' && keys === 'Ctrl gauche + Ctrl droit'));
   assert.ok(gameKeys(undefined).some(([title, keys]) => title === 'Volume' && keys === '- / ='));
   // Touche « / » (tremblement à droite par défaut) : séparateur « · », sinon « Z / / / Espace ».
-  assert.ok(gameKeys(undefined).some(([title, keys]) => title === 'Tremblements' && keys === 'Z · / · Espace'));
+  assert.ok(gameKeys(undefined).some(([title, keys]) => title === 'Nudge' && keys === 'Z · / · Espace'));
 });
 
 test('aide-mémoire du réglage de l’affichage : les boutons du menu de VPX', () => {

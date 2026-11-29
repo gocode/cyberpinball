@@ -72,3 +72,21 @@ test('gestion des retours : la page charge le module, propose le réglage, et la
   assert.doesNotMatch(app, /S\.fils = \{\};/, 'relire ne vide plus les brouillons');
   assert.match(app, /TEXTAREA/);
 });
+
+test('gestion des retours : les nouveaux rapports se voient, et rouvrir la fenêtre recharge celle qui est ouverte', { skip }, () => {
+  const html = fs.readFileSync(path.join(DIR, 'index.html'), 'utf8');
+  const app = fs.readFileSync(path.join(DIR, 'app.js'), 'utf8');
+  const css = fs.readFileSync(path.join(DIR, 'style.css'), 'utf8');
+  const main = fs.readFileSync(path.join(DIR, 'main.cjs'), 'utf8');
+  // Mise en avant : pastille sur l'onglet, ligne marquée, retirée à l'ouverture du rapport, retenue entre deux ouvertures.
+  assert.match(html, /id="neuf-rapports"/);
+  assert.match(app, /estNouveau\(r\) \? ' nouveau'/);
+  assert.match(app, /S\.vus\.add\(id\)/);
+  assert.match(app, /localStorage\.setItem\(CLE_VUS/);
+  assert.match(css, /\.ligne\.nouveau/);
+  // Un second lancement (retours.mjs interface) ne se ferme plus en silence sur l'ancien code : il recharge la fenêtre ouverte.
+  assert.match(main, /app\.on\('second-instance'/);
+  assert.match(main, /reloadIgnoringCache\(\)/);
+  // Une scène d'essai hors écran prouve le minuteur de bout en bout.
+  assert.match(app, /'nouveaux-rapports'/);
+});

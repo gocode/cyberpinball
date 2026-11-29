@@ -144,7 +144,7 @@ test('réglages incohérents signalés : deux balanciers, balancier absent, rien
   assert.match(messages({ buttons: { ...DEFAULT_BUTTONS, tilt: undefined }, tilt: { mode: 'bob', threshold: 1 } }, '[Player]\r\nSimulatedPlumb = 0\r\n').join('\n'), /aucun bouton « Balancier de tilt » relevé/);
   // Balancier simulé sans accéléromètre ni bouton de tremblement.
   const still = { ...DEFAULT_BUTTONS, nudgeLeft: undefined, nudgeRight: undefined, nudgeCenter: undefined };
-  assert.match(messages({ buttons: still, tilt: { mode: 'simulated', threshold: 1 } }).join('\n'), /^info: Tilt : balancier simulé, mais ni accéléromètre ni bouton de tremblement/m);
+  assert.match(messages({ buttons: still, tilt: { mode: 'simulated', threshold: 1 } }).join('\n'), /^info: Tilt : balancier simulé, mais ni accéléromètre ni bouton de nudge/m);
   assert.deepEqual(messages({ buttons: DEFAULT_BUTTONS, tilt: { mode: 'simulated', threshold: 1 } }), [], 'les boutons de tremblement font bouger le balancier simulé');
   // Balancier simulé choisi, éteint à la main dans VPX (clé gardée) : signalé.
   assert.match(messages({ analog: NUDGE, tilt: { mode: 'simulated', threshold: 1 } }, '[Player]\r\nSimulatedPlumb = 0\r\n').join('\n'), /éteint dans VPinballX\.ini/);
@@ -171,7 +171,7 @@ test('force des secousses : échelle des axes de l’accéléromètre, reprise d
   assert.equal(Math.round(nudgeFloor(2, 2) * 100), 5);
   // Accéléromètre à la force de VPX : la vraie borne d'octobre 2026, signalée ; à ×2, plus rien.
   const weak = tiltFindings(cabinetWith({ analog: { nudge: { device: PINSCAPE, x: 0, y: 1 } } }), VPX_FIRST_RUN);
-  assert.match(weak.map((f) => `${f.severity}: ${f.message}`).join('\n'), /^warning: Secousses : accéléromètre lu à la force ×1,00 ; .* sous 20 % de l’échelle/m);
+  assert.match(weak.map((f) => `${f.severity}: ${f.message}`).join('\n'), /^warning: Nudge : accéléromètre lu à la force ×1,00 ; .* sous 20 % de l’échelle/m);
   assert.deepEqual(tiltFindings(cabinetWith({ analog: NUDGE }), VPX_FIRST_RUN), []);
   // Étape « Tilt » : elle reprend en main l'échelle des axes, pas leur choix ni le lanceur.
   const tilt = wizardStepInfo('tilt');
@@ -224,9 +224,9 @@ test('récapitulatif et aide-mémoire de la partie', () => {
   const row = (rows: [string, string][], title: string) => rows.find(([t]) => t === title)?.[1];
   // Une seule ligne « Tilt » : l'aide-mémoire remplit déjà l'écran.
   assert.equal(row(gameKeys(buttons, { mode: 'bob', threshold: 1 }), 'Tilt'), 'Bouton 10 du joystick');
-  assert.equal(row(gameKeys(undefined, { mode: 'simulated', threshold: 1 }), 'Tilt'), 'T · secousse trop forte · slam tilt Origine');
+  assert.equal(row(gameKeys(undefined, { mode: 'simulated', threshold: 1 }), 'Tilt'), 'T · nudge trop fort · slam tilt Origine');
   assert.equal(row(gameKeys(undefined), 'Tilt'), 'T · slam tilt Origine');
-  assert.equal(row(gameKeys({ ...buttons, tilt: undefined }, { mode: 'simulated', threshold: 1 }), 'Tilt'), 'secousse trop forte');
+  assert.equal(row(gameKeys({ ...buttons, tilt: undefined }, { mode: 'simulated', threshold: 1 }), 'Tilt'), 'nudge trop fort');
   assert.equal(row(gameKeys({ ...buttons, tilt: undefined, slamTilt: undefined }), 'Tilt'), undefined);
   assert.ok(!gameKeys(undefined).some(([title]) => title === 'Slam tilt'));
 });

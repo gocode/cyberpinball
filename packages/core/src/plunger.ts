@@ -42,7 +42,7 @@ export const PINSCAPE_PLUNGER_SPEED_SCALE = 12.5;
 export const MAX_DEAD_ZONE = 0.3;
 
 /**
- * Force des secousses : échelle des axes de l'accéléromètre ([Input] Mapping.Nudge0.X et .Y).
+ * Force du nudge : échelle des axes de l'accéléromètre ([Input] Mapping.Nudge0.X et .Y).
  *
  * VPX lit un accéléromètre de manette (Mapping.Nudge0.Type = 0, sa disposition par défaut pour un
  * Pinscape, InputManager / SDLInputHandler.h) comme un stick : une valeur de 1 vaut g/2 m/s²
@@ -105,7 +105,7 @@ export function proposedNudge(readings: AxisReading[]): NudgeSensor | undefined 
   return pinscape && nudgeOn(pinscape);
 }
 
-/** Force des secousses pour l'écran : « ×2,00 ». */
+/** Force du nudge pour l'écran : « ×2,00 ». */
 export function gainLabel(gain: number): string {
   return `×${formatNumber(gain, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
@@ -467,8 +467,8 @@ export function analogLines(analog: CabinetAnalog): string[] {
   const n = analog.nudge;
   lines.push(
     n
-      ? t('Accéléromètre : axes {x} et {y} de {device}, force des secousses {gain}', { x: axisLabel(n.x), y: axisLabel(n.y), device: n.name || n.device, gain: gainLabel(n.gain ?? NUDGE_GAIN.default) })
-      : t('Pas d’accéléromètre : tremblements aux boutons'),
+      ? t('Accéléromètre : axes {x} et {y} de {device}, force du nudge {gain}', { x: axisLabel(n.x), y: axisLabel(n.y), device: n.name || n.device, gain: gainLabel(n.gain ?? NUDGE_GAIN.default) })
+      : t('Pas d’accéléromètre : nudge aux boutons'),
   );
   return lines;
 }

@@ -8,10 +8,16 @@ export const messages: Record<string, string> = {
 
   // packages/core/src/playfield-volume.ts, dmdplace.ts (Volume du plateau en partie)
   '{previous} / {next} : moins, plus (par 5 %) · {confirm} ou {exit} : fermer le réglage': '{previous} / {next}: lower, raise (5% steps) · {confirm} or {exit}: close the setting',
-  'Volume du plateau enregistré : il s’applique à la prochaine partie (aucune sortie du plateau dans la configuration).': 'Playfield volume saved: it applies to the next game (no playfield output in the configuration).',
-  'Volume du plateau enregistré : il s’applique à la prochaine partie (plateau et fronton jouent sur la même sortie).': 'Playfield volume saved: it applies to the next game (playfield and backglass play on the same output).',
-  'Volume du plateau enregistré : au-dessus du volume du lancement ({launch} %), il s’applique à la prochaine partie.': 'Playfield volume saved: above the launch volume ({launch}%), it applies to the next game (raised as far as it can go now).',
+  'Volume du plateau enregistré pour cette table : il s’applique à la prochaine partie (aucune sortie du plateau dans la configuration).': 'Playfield volume saved for this table: it applies to the next game (no playfield output in the configuration).',
+  'Volume du plateau enregistré pour cette table : il s’applique à la prochaine partie (plateau et fronton jouent sur la même sortie).': 'Playfield volume saved for this table: it applies to the next game (playfield and backglass play on the same output).',
+  'Volume du plateau enregistré pour cette table : au-dessus du volume du lancement ({launch} %), il s’applique à la prochaine partie.': 'Playfield volume saved for this table: above the launch volume ({launch}%), it applies to the next game (raised as far as it can go now).',
   'Volume du plateau enregistré pour cette table (partie simulée : rien à régler en direct).': 'Playfield volume saved for this table (simulated game: nothing to adjust live).',
+  'Volume du backglass enregistré pour cette table : il s’applique à la prochaine partie (aucune sortie du backglass dans la configuration).': 'Backglass volume saved for this table: it applies to the next game (no backglass output in the configuration).',
+  'Volume du backglass enregistré pour cette table : il s’applique à la prochaine partie (plateau et fronton jouent sur la même sortie).': 'Backglass volume saved for this table: it applies to the next game (playfield and backglass play on the same output).',
+  'Volume du backglass enregistré pour cette table : au-dessus du volume du lancement ({launch} %), il s’applique à la prochaine partie.': 'Backglass volume saved for this table: above the launch volume ({launch}%), it applies to the next game (raised as far as it can go now).',
+  'Volume du backglass enregistré pour cette table (partie simulée : rien à régler en direct).': 'Backglass volume saved for this table (simulated game: nothing to adjust live).',
+  'Volume du backglass : réglé en direct, enregistré pour cette table.': 'Backglass volume: adjusted live, saved for this table.',
+  'Volume du backglass : le .ini de la table n’a pas pu être écrit ({raison}).': 'Backglass volume: the table .ini could not be written ({raison}).',
   'Volume du plateau : réglé en direct, enregistré pour cette table.': 'Playfield volume: adjusted live, saved for this table.',
   'Volume du plateau : le .ini de la table n’a pas pu être écrit ({raison}).': 'Playfield volume: the table .ini could not be written ({raison}).',
 

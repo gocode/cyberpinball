@@ -369,3 +369,122 @@ export function setProcessSessionVolume(pid: number, endpointId: string, level: 
     }
   });
 }
+
+const IID_IAUDIO_METER_INFORMATION = 'C02216F6-8C67-4B5B-9D00-D008E73E0064';
+/** IAudioMeterInformation : 3 GetPeakValue (IUnknown 0 à 2). */
+const METER_GET_PEAK_VALUE = 3;
+let peakProto: koffi.TypeObject | undefined;
+
+/** Une session audio (un programme qui joue ou a joué sur la sortie) : son processus, son état, son niveau crête. */
+export interface AudioSessionSnapshot {
+  /** Processus propriétaire ; 0 pour les sons du système. */
+  pid: number;
+  /** AudioSessionState : `active` (le programme joue), `inactive`, `expired`. */
+  state: 'active' | 'inactive' | 'expired';
+  /** Niveau crête de la session, de 0 à 1, à l'instant de la lecture. */
+  peak: number;
+}
+
+/** Une sortie audio active : son niveau crête mesuré par Windows (ce qui sort vraiment) et ses sessions. */
+export interface AudioEndpointSnapshot {
+  id: string;
+  peak: number;
+  sessions: AudioSessionSnapshot[];
+}
+
+function readPeak(w: Api, meter: unknown): number {
+  peakProto ??= koffi.proto('int32_t __stdcall CP_GetPeakValue(void *self, _Out_ float *peak)');
+  const peak = [0];
+  return call(meter, METER_GET_PEAK_VALUE, peakProto, peak) >= 0 ? peak[0]! : 0;
+}
+
+/**
+ * Photo en lecture seule de ce qui joue sur chaque sortie active : niveau crête de la sortie et, par
+ * session, processus, état et niveau (IAudioMeterInformation, IAudioSessionManager2). Sert à voir un son
+ * resté coincé dans Windows après la fermeture forcée d'un jeu : une session `active` dont le processus
+ * n'existe plus. Ne règle rien.
+ */
+export function audioSnapshot(): AudioEndpointSnapshot[] {
+  return withEnumerator((w, enumerator) => {
+    const collection: unknown[] = [null];
+    if (call(enumerator, ENUM_ENUM_ENDPOINTS, w.proto.enumEndpoints, E_RENDER, DEVICE_STATE_ACTIVE, collection) < 0 || !collection[0]) return [];
+    try {
+      const count = [0];
+      if (call(collection[0], COLLECTION_GET_COUNT, w.proto.getCount, count) < 0) return [];
+      const endpoints: AudioEndpointSnapshot[] = [];
+      for (let i = 0; i < count[0]!; i++) {
+        const dev: unknown[] = [null];
+        if (call(collection[0], COLLECTION_ITEM, w.proto.item, i, dev) < 0 || !dev[0]) continue;
+        try {
+          endpoints.push({ id: deviceId(w, dev[0]), peak: devicePeak(w, dev[0]), sessions: deviceSessions(w, dev[0]) });
+        } catch {
+          // Une sortie illisible n'empêche pas de lire les autres.
+        } finally {
+          call(dev[0], RELEASE, w.proto.release);
+        }
+      }
+      return endpoints;
+    } finally {
+      call(collection[0], RELEASE, w.proto.release);
+    }
+  });
+}
+
+function devicePeak(w: Api, dev: unknown): number {
+  const meter: unknown[] = [null];
+  if (call(dev, DEVICE_ACTIVATE, w.proto.activate, guid(IID_IAUDIO_METER_INFORMATION), CLSCTX_ALL, null, meter) < 0 || !meter[0]) return 0;
+  try {
+    return readPeak(w, meter[0]);
+  } finally {
+    call(meter[0], RELEASE, w.proto.release);
+  }
+}
+
+function deviceSessions(w: Api, dev: unknown): AudioSessionSnapshot[] {
+  const manager: unknown[] = [null];
+  if (call(dev, DEVICE_ACTIVATE, w.proto.activate, guid(IID_IAUDIO_SESSION_MANAGER2), CLSCTX_ALL, null, manager) < 0 || !manager[0]) return [];
+  try {
+    const list: unknown[] = [null];
+    if (call(manager[0], MANAGER2_GET_SESSION_ENUMERATOR, w.proto.getSessionEnumerator, list) < 0 || !list[0]) return [];
+    try {
+      const count = [0];
+      if (call(list[0], SESSION_ENUM_GET_COUNT, w.proto.getCount, count) < 0) return [];
+      const sessions: AudioSessionSnapshot[] = [];
+      for (let i = 0; i < count[0]!; i++) {
+        const session: unknown[] = [null];
+        if (call(list[0], SESSION_ENUM_GET_SESSION, w.proto.getSession, i, session) < 0 || !session[0]) continue;
+        try {
+          const state = [0];
+          if (call(session[0], SESSION_GET_STATE, w.proto.getState, state) < 0) continue;
+          let pid = 0;
+          const control2: unknown[] = [null];
+          if (call(session[0], QUERY_INTERFACE, w.proto.queryInterface, guid(IID_IAUDIO_SESSION_CONTROL2), control2) >= 0 && control2[0]) {
+            try {
+              const id = [0];
+              if (call(control2[0], SESSION2_GET_PROCESS_ID, w.proto.getProcessId, id) >= 0) pid = id[0]!;
+            } finally {
+              call(control2[0], RELEASE, w.proto.release);
+            }
+          }
+          let peak = 0;
+          const meter: unknown[] = [null];
+          if (call(session[0], QUERY_INTERFACE, w.proto.queryInterface, guid(IID_IAUDIO_METER_INFORMATION), meter) >= 0 && meter[0]) {
+            try {
+              peak = readPeak(w, meter[0]);
+            } finally {
+              call(meter[0], RELEASE, w.proto.release);
+            }
+          }
+          sessions.push({ pid, state: state[0] === SESSION_ACTIVE ? 'active' : state[0] === 2 ? 'expired' : 'inactive', peak });
+        } finally {
+          call(session[0], RELEASE, w.proto.release);
+        }
+      }
+      return sessions;
+    } finally {
+      call(list[0], RELEASE, w.proto.release);
+    }
+  } finally {
+    call(manager[0], RELEASE, w.proto.release);
+  }
+}

@@ -4,7 +4,7 @@
 //   entrée du Pinscape en bouton de joystick, ou la touche T d'un encodeur) ; le balancier
 //   simulé de VPX est alors éteint, sinon un même coup compterait deux fois ;
 // - balancier simulé par VPX : il suit les secousses de l'accéléromètre (étape « Lanceur ») et
-//   les boutons de tremblement ; l'angle du contact se règle aux flippers ;
+//   les boutons de nudge ; l'angle du contact se règle aux flippers ;
 // - pas de tilt (aucun balancier relevé).
 //
 // L'accéléromètre se choisit ici, sans lien avec le lanceur (lanceur à bouton, ou sur une autre
@@ -79,7 +79,7 @@ export interface TiltStep {
   initialNudge?: CabinetAnalog['nudge'];
   /** Accéléromètre éteint à la main : le Pinscape n'est plus proposé. */
   nudgeOff: boolean;
-  /** Force des secousses proposée (accéléromètre seulement), enregistrée avec le tilt. */
+  /** Force du nudge proposée (accéléromètre seulement), enregistrée avec le tilt. */
   gain?: number;
   /** [Input] Mapping.Nudge0.Strength : le seuil de VPX en dépend aussi. */
   strength: number;
@@ -179,11 +179,13 @@ function nextSensor(step: TiltStep): void {
 
 export function rows(step: TiltStep): TiltRow[] {
   const sensor = step.nudge || sensorChoices(step).length > 0;
+  // Le nudge (taper sur la borne pour bouger la bille) d'abord : c'est ce que le joueur vient régler ;
+  // le tilt (balancier) vient après.
   return [
+    ...(step.gain !== undefined ? (['gain'] as const) : []),
+    ...(sensor ? (['sensor'] as const) : []),
     ...(['mode'] as const),
     ...(step.tilt.mode === 'simulated' ? (['threshold'] as const) : []),
-    ...(sensor ? (['sensor'] as const) : []),
-    ...(step.gain !== undefined ? (['gain'] as const) : []),
   ];
 }
 
@@ -328,9 +330,9 @@ function plumb(step: TiltStep, now: number): PlumbDrawing {
 
 const ROW_LABELS: Record<TiltRow, () => string> = {
   mode: () => 'Tilt',
-  threshold: () => t('Contact du balancier simulé'),
+  threshold: () => t('Seuil du tilt (balancier simulé)'),
   sensor: () => t('Accéléromètre'),
-  gain: () => t('Force des secousses'),
+  gain: () => t('Force du nudge'),
 };
 
 function rowValue(step: TiltStep, row: TiltRow): string {
@@ -363,18 +365,24 @@ function rowHelp(step: TiltStep, choice: TiltRow | TiltAction | undefined): stri
   switch (choice) {
     case 'mode':
       if (step.tilt.mode === 'bob') return t('Le balancier de la borne fait tilter ; celui que VPX simule est éteint, sinon un même coup compterait deux fois.');
-      if (step.tilt.mode === 'simulated') return step.bob ? t('VPX simule un balancier d’après les secousses ; le balancier de la borne compte aussi : un même coup peut compter deux fois.') : t('VPX simule un balancier d’après les secousses de l’accéléromètre et les boutons de tremblement.');
+      if (step.tilt.mode === 'simulated') return step.bob ? t('VPX simule un balancier d’après les nudges ; le balancier de la borne compte aussi : un même coup peut compter deux fois.') : t('VPX simule un balancier d’après les nudges de l’accéléromètre et les boutons de nudge.');
       return t('Ni balancier ni balancier simulé : la borne ne tilte pas (la touche T reste celle du tilt).');
     case 'threshold':
       return step.editing === 'threshold'
         ? t('Plus petit : tilt plus facile. VPX va de {min} à {max}, {def} par défaut.', { min: thresholdLabel(0.15), max: thresholdLabel(4), def: thresholdLabel(1) })
         : t('Angle auquel le balancier simulé touche son anneau : plus petit, tilt plus facile.');
     case 'sensor':
-      return t('Carte dont l’accéléromètre fait trembler la table quand on bouscule la borne (un Pinscape : axes X et Y), quelle que soit la carte du lanceur. Valider : la carte suivante, puis « Aucun ».');
+      return t('Carte dont l’accéléromètre détecte les nudges quand tu tapes sur la borne (un Pinscape : axes X et Y), quelle que soit la carte du lanceur. Valider : la carte suivante, puis « Aucun ».');
     case 'gain':
-      return t('Plus grand : la bille et le balancier réagissent à des secousses plus douces. À {pinscape}, 1 g mesuré par un Pinscape (réglé en « 1G ») vaut 1 g dans VPX.', { pinscape: gainLabel(NUDGE_GAIN.pinscape) });
+      return t('Plus grand : la bille bouge même pour un petit coup sur la borne. À {pinscape}, 1 g mesuré par un Pinscape (réglé en « 1G ») vaut 1 g dans VPX.', { pinscape: gainLabel(NUDGE_GAIN.pinscape) });
     default:
-      return '';
+      // « Enregistrer » : ce qu'il reste à faire, et ce que VPX fait aujourd'hui quand l'étape n'a jamais été faite.
+      return [
+        step.nudge ? t('Tape sur la borne : si la bille bouge comme tu veux, enregistre. Sinon change la force du nudge.') : '',
+        step.vpx ? t('Réglage actuel de VPX : {what}', { what: vpxLine(step.vpx) }) : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
   }
 }
 
@@ -399,7 +407,7 @@ export function tiltView(step: TiltStep, saveLabel: string, keys: TiltViewKeys, 
   // Ce que lit l'accéléromètre, et sous quoi VPX l'ignore : de quoi régler la force à l'essai.
   const accelerometer =
     n && step.gain !== undefined
-      ? t('Axes {x} et {y} de {device} : secousse lue {pct} %, VPX l’ignore sous {floor} %', {
+      ? t('Axes {x} et {y} de {device} : nudge lu {pct} %, VPX l’ignore sous {floor} %', {
           x: axisLabel(n.x),
           y: axisLabel(n.y),
           device: n.name || n.device,
@@ -410,17 +418,22 @@ export function tiltView(step: TiltStep, saveLabel: string, keys: TiltViewKeys, 
   let line: string;
   if (simulated) {
     line = v.tilts
-      ? t('Contacts avec l’anneau : {n} · depuis le dernier, {pct} % du contact, secousse de {g} g', { n: v.tilts, pct: Math.round(v.peak * 100), g: formatNumber(v.accel, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })
-      : t('Secoue la borne : {pct} % du contact au plus, secousse de {g} g', { pct: Math.round(v.peak * 100), g: formatNumber(v.accel, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) });
+      ? t('Contacts avec l’anneau : {n} · depuis le dernier, {pct} % du contact, nudge de {g} g', { n: v.tilts, pct: Math.round(v.peak * 100), g: formatNumber(v.accel, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })
+      : t('Tape sur la borne : {pct} % du contact au plus, nudge de {g} g', { pct: Math.round(v.peak * 100), g: formatNumber(v.accel, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) });
   } else if (step.tilt.mode === 'bob') {
     line = step.bobContacts ? t('Contacts du balancier : {n}', { n: step.bobContacts }) : t('Fais toucher l’anneau au balancier pour l’essayer');
   } else line = t('La borne ne tiltera pas.');
   return {
-    prompt: 'Tilt',
+    prompt: t('Nudge et tilt'),
     measure: undefined,
-    name: step.vpx ? t('Réglage actuel de VPX : {what}', { what: vpxLine(step.vpx) }) : t('Essaie : le balancier suit ce que VPX calculera'),
+    // La consigne : quoi faire sur la borne, et quoi régler si ça ne va pas.
+    name: step.nudge
+      ? t('Tape sur la borne : le point doit bouger. Il ne bouge pas ? Augmente la force du nudge.')
+      : step.tilt.mode === 'bob'
+        ? t('Fais toucher l’anneau au balancier de la borne pour l’essayer, puis enregistre.')
+        : t('Choisis le tilt, puis enregistre.'),
     details: rowHelp(step, selected),
-    notice: simulated && !step.nudge ? t('Pas d’accéléromètre : seuls les boutons de tremblement feront bouger le balancier simulé, et cet essai ne le montre pas.') : simulated && drawing.missing ? t('Accéléromètre introuvable : est-il branché ?') : undefined,
+    notice: simulated && !step.nudge ? t('Pas d’accéléromètre : seuls les boutons de nudge feront bouger le balancier simulé, et cet essai ne le montre pas.') : simulated && drawing.missing ? t('Accéléromètre introuvable : est-il branché ?') : undefined,
     plumb: { ...drawing, caption: accelerometer ?? '' },
     step: line,
     buttons: rows(step).map((row) => ({ label: ROW_LABELS[row](), key: rowValue(step, row), state: 'done', selected: selected === row })),
