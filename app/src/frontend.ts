@@ -353,6 +353,7 @@ import {
   mentions,
   maskWords,
   jukeboxRoutes,
+  jukeboxRoutesOnDefault,
   type JukeboxAudioRoute,
   accountCopiesDir,
   RELAY_ORIGIN,
@@ -1000,18 +1001,26 @@ const menuSinkWaiters: { output: string; ack: () => void }[] = [];
 /** Dernière ligne du journal sur la sortie du son du menu : une ligne par changement. */
 let menuSinkSaid = '';
 
+/**
+ * Le menu vient de passer sur la sortie par défaut (menuAudioFollowsDefault ou menuAudioResetting) : diffuse,
+ * puis attend que le rendu ait déplacé ses flux (accusé « menu-audio-sink » sur ''), 1,5 s au plus.
+ */
+function menuLeavesItsOutput(): Promise<boolean> {
+  const acked = new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => resolve(false), 1500);
+    menuSinkWaiters.push({ output: '', ack: () => (clearTimeout(timer), resolve(true)) });
+  });
+  broadcast();
+  return acked;
+}
+
 /** Avant de poser `target` comme sortie par défaut : le menu la quitte si c'est la sienne, et on attend que ce soit fait. */
 async function menuAudioLeaves(target: { id: string; name: string }, label: string): Promise<void> {
   menuAudioWatchId++; // une réparation d'après la partie précédente s'arrête là
   menuAudioResetting = false;
   if (!menuAudioMustFollowDefault(menuOutput(), target.id, audioOutputs() ?? [])) return;
   menuAudioFollowsDefault = true;
-  const acked = new Promise<boolean>((resolve) => {
-    const timer = setTimeout(() => resolve(false), 1500);
-    menuSinkWaiters.push({ output: '', ack: () => (clearTimeout(timer), resolve(true)) });
-  });
-  broadcast();
-  const ok = await acked;
+  const ok = await menuLeavesItsOutput();
   console.log(`${label} : Son : le menu suit la sortie par défaut de Windows pendant la partie (« ${target.name} », la sienne)${ok ? '' : ' ; le rendu n’a pas confirmé à temps'}.`); // i18n-ignore : journal
 }
 
@@ -1030,27 +1039,51 @@ function menuAudioBack(label: string): void {
   const alive = () => id === menuAudioWatchId && state.phase !== 'loading' && state.phase !== 'playing';
   void watchMenuAudio({
     label,
-    check: () => menuAudioCheck({ menuOutput: menuOutput(), endpoints: audioSnapshot(), pids: new Set(app.getAppMetrics().map((m) => m.pid)), outputs: audioOutputs() ?? [] }),
-    leave: () => {
+    check: () => menuAudioCheck({ menuOutput: menuOutput(), others: jukeboxAudioRoutes().map((r) => r.output).filter(Boolean), endpoints: audioSnapshot(), pids: new Set(app.getAppMetrics().map((m) => m.pid)), outputs: audioOutputs() ?? [] }),
+    leave: async () => {
       menuAudioResetting = true;
-      broadcast();
+      if (!(await menuLeavesItsOutput())) console.warn(`${label} : Son du menu : le rendu n’a pas confirmé à temps qu’il a quitté sa sortie.`); // i18n-ignore : journal
     },
     back: () => {
       if (id !== menuAudioWatchId || !menuAudioResetting) return;
       menuAudioResetting = false;
       broadcast();
     },
+    restart: () => restartFrontAudio(),
     wait: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms).unref()),
     alive,
     log: (line, warning) => (warning ? console.warn(line) : console.log(line)),
   });
 }
 /**
+ * Dernier recours de watchMenuAudio : Cyber Pinball redémarre son propre son. Le service audio de Chromium est
+ * arrêté (il repart de lui-même au premier son, sans aucun repli en mémoire), puis les fenêtres de la roue sont
+ * rechargées : leurs sons, morts avec le service, se recréent sur la sortie configurée. La page redemande son
+ * état au processus principal, comme à l'ouverture (reviveCrashedWindows fait de même).
+ */
+async function restartFrontAudio(): Promise<string | undefined> {
+  const service = app.getAppMetrics().find((m) => m.type === 'Utility' && m.serviceName === 'audio.mojom.AudioService');
+  if (!service) return undefined;
+  process.kill(service.pid);
+  await new Promise<void>((resolve) => setTimeout(resolve, 1000).unref());
+  let reloaded = 0;
+  for (const win of windows.values()) {
+    if (win.isDestroyed() || win.webContents.isDestroyed()) continue;
+    win.webContents.reload();
+    reloaded++;
+  }
+  return `service audio de Chromium arrêté (processus ${service.pid}), ${reloaded} fenêtre(s) de la roue rechargée(s) ; tous les sons se rouvrent sur leur sortie`; // i18n-ignore : journal
+}
+/**
  * Sorties du son du Juke-box (Réglages du Juke-box). Casque en usage : tout le son va dans le casque
- * (menuOutput), les sorties de la borne attendent.
+ * (menuOutput), les sorties de la borne attendent. Quand le menu suit la sortie par défaut (partie,
+ * réparation), le Juke-box aussi, sur la sortie du menu : un seul flux resté sur elle empêche Chromium de la
+ * rouvrir (30/11/2026, PinCab : réparation sans effet après Ghostbusters ; jukeboxRoutesOnDefault).
  */
 function jukeboxAudioRoutes(): JukeboxAudioRoute[] {
-  return jukeboxRoutes(vrFront.headset?.inUse ? { outputs: [] } : mediaSettings.jukeboxAudio, menuOutput());
+  const menu = menuOutput();
+  const routes = jukeboxRoutes(vrFront.headset?.inUse ? { outputs: [] } : mediaSettings.jukeboxAudio, menu);
+  return heardMenuOutput() === menu ? routes : jukeboxRoutesOnDefault(routes, menu);
 }
 /** Numéro du lancement en cours : le son de lancement est joué une fois par lancement. */
 let launchCount = 0;

@@ -200,6 +200,15 @@ export function jukeboxRoutes(settings: JukeboxAudioSettings, menuOutput: string
 }
 
 /**
+ * Le plan quand le son du menu suit la sortie par défaut de Windows (partie d'un jeu sans choix de sortie,
+ * réparation du son du menu : game-audio-route.ts) : les routes sur la sortie du menu passent sur la sortie
+ * par défaut (`output` vide), les autres restent. Aucun flux ne doit rester sur la sortie du menu.
+ */
+export function jukeboxRoutesOnDefault(routes: readonly JukeboxAudioRoute[], menuOutput: string | undefined): JukeboxAudioRoute[] {
+  return routes.map((r) => (menuOutput && r.output === menuOutput ? { ...r, output: '' } : r));
+}
+
+/**
  * Une seule sortie, son intact : l'élément y joue directement (setSinkId), sans graphe Web Audio ;
  * c'est le cas d'usine, inchangé depuis le premier Juke-box.
  */

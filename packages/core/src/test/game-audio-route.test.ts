@@ -10,7 +10,11 @@ import { test } from 'node:test';
 import {
   CHROMIUM_STREAM_CLOSE_DELAY_MS,
   gameAudioRoute,
+  audioSinkScript,
+  jukeboxRoutesOnDefault,
+  MENU_SINK_REPAIR_TRIES,
   MENU_SINK_RESET_MS,
+  MENU_SINK_RESETS_MS,
   menuAudioCheck,
   menuAudioMustFollowDefault,
   VPX_DEFAULT_AUDIO_ORDER,
@@ -241,6 +245,12 @@ test('diagnostic après la partie : la sortie où Cyber Pinball joue vraiment, d
   const lost = menuAudioCheck({ menuOutput, pids, outputs, endpoints: [{ id: SPEAKERS, sessions: [{ pid: 11, state: 'inactive' }] }, { id: HEADSET, sessions: [{ pid: 10, state: 'active' }] }] });
   assert.equal(lost?.wrong, true);
   assert.match(lost!.line, /« Casque \(USB\) ».*pas sur « Haut-parleurs/);
+  // Banc du 30/11/2026 : le menu réparé, le Juke-box resté replié ; le son joue sur les deux sorties.
+  const both = [{ id: SPEAKERS, sessions: [{ pid: 11, state: 'active' }] }, { id: HEADSET, sessions: [{ pid: 10, state: 'active' }] }];
+  const half = menuAudioCheck({ menuOutput, pids, outputs, endpoints: both });
+  assert.equal(half?.wrong, true, 'une partie du son ailleurs que sur les sorties voulues : à réparer');
+  assert.match(half!.line, /« Casque \(USB\) » n'est pas voulue/);
+  assert.equal(menuAudioCheck({ menuOutput, others: ['Casque (USB)'], pids, outputs, endpoints: both })?.wrong, false, 'le Juke-box joue aussi sur le casque : voulu');
   assert.equal(menuAudioCheck({ menuOutput, pids, outputs, endpoints: [] })?.wrong, false, 'rien ne joue : rien à conclure');
   assert.equal(menuAudioCheck({ menuOutput: undefined, pids, outputs, endpoints: [] }), undefined);
 });
@@ -306,9 +316,48 @@ test('son du menu : bon dès le premier constat, rien ne bouge ; jamais réparé
   const stuck = chromiumFallback(clock);
   const { w, lines } = watch(clock, stuck, { back: () => void (stuck.c.onNamedSink = true) }); // le repli ne cède pas
   assert.equal(await watchMenuAudio(w), 'lost');
-  assert.equal(stuck.c.leaves, 2, 'deux réparations, pas plus');
+  assert.equal(stuck.c.leaves, MENU_SINK_REPAIR_TRIES, 'trois réparations, pas plus');
+  assert.ok(MENU_SINK_RESETS_MS.every((ms, i) => ms > CHROMIUM_STREAM_CLOSE_DELAY_MS && (i === 0 || ms > MENU_SINK_RESETS_MS[i - 1]!)), 'chaque réparation dure plus que la précédente');
   assert.match(lines.at(-1)!.line, /redémarrer Cyber Pinball la rend/);
   assert.equal(stuck.c.onNamedSink, true, 'le menu finit sur sa sortie');
+});
+
+test('son du menu : les réparations échouent, le dernier recours redémarre le son de Cyber Pinball, une fois, puis revérifie', async () => {
+  // Réussi : le service audio repart à neuf, plus aucun repli.
+  const clock = { now: 0 };
+  const stuck = chromiumFallback(clock);
+  let restarts = 0;
+  const fixed = watch(clock, stuck, { back: () => void (stuck.c.onNamedSink = true), restart: async () => ((restarts++, (stuck.c.folded = false)), 'service audio arrêté') });
+  assert.equal(await watchMenuAudio(fixed.w), 'restarted');
+  assert.equal(restarts, 1);
+  assert.equal(stuck.c.leaves, MENU_SINK_REPAIR_TRIES, 'le dernier recours vient après toutes les réparations');
+  const text = fixed.lines.map((l) => l.line).join('\n');
+  assert.match(text, /dernier recours, Cyber Pinball redémarre son son[\s\S]*service audio arrêté\.[\s\S]*Réparé\./);
+  assert.ok(fixed.lines.some((l) => l.warning && /dernier recours/.test(l.line)), 'le dernier recours est un avertissement au journal');
+
+  // Échoué : une seule fois, puis le constat, sans boucler.
+  const worse = chromiumFallback(clock);
+  let tries = 0;
+  const failed = watch(clock, worse, { back: () => void (worse.c.onNamedSink = true), restart: async () => (tries++, 'service audio arrêté') });
+  assert.equal(await watchMenuAudio(failed.w), 'lost');
+  assert.equal(tries, 1, 'un seul redémarrage du son');
+  assert.match(failed.lines.at(-1)!.line, /après 3 réparation\(s\) et le redémarrage du son ; redémarrer Cyber Pinball la rend/);
+
+  // Impossible (pas de service audio trouvé, ou erreur) : le constat, sans planter.
+  for (const restart of [async () => undefined, async () => { throw new Error('accès refusé'); }]) {
+    const none = chromiumFallback(clock);
+    const r = watch(clock, none, { back: () => void (none.c.onNamedSink = true), restart });
+    assert.equal(await watchMenuAudio(r.w), 'lost');
+    assert.match(r.lines.at(-1)!.line, /après 3 réparation\(s\) ; redémarrer Cyber Pinball la rend/);
+  }
+});
+
+test('dernier recours du son du menu, côté application : service audio de Chromium arrêté, puis fenêtres de la roue rechargées', () => {
+  const front = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
+  assert.match(front, /restart: \(\) => restartFrontAudio\(\)/, 'watchMenuAudio reçoit le dernier recours');
+  const body = front.slice(front.indexOf('async function restartFrontAudio'), front.indexOf('async function restartFrontAudio') + 1200);
+  assert.match(body, /serviceName === 'audio\.mojom\.AudioService'/);
+  assert.match(body, /process\.kill\(service\.pid\)[\s\S]*setTimeout[\s\S]*for \(const win of windows\.values\(\)\)[\s\S]*webContents\.reload\(\)/, 'le service est arrêté avant le rechargement, pas après');
 });
 
 test('son du menu : une partie qui commence arrête la surveillance, et le menu n’est jamais laissé hors de sa sortie', async () => {
@@ -330,6 +379,43 @@ test('après chaque partie qui touche à la sortie par défaut, le menu est surv
   const end = front.indexOf('giveBackVpxAudio();\n') >= 0 ? front.indexOf('giveBackVpxAudio();\n') : front.indexOf('giveBackVpxAudio();\r\n');
   const tail = front.slice(end, end + 1500);
   assert.ok(tail.indexOf("logGameComSurrogates('after')") >= 0 && tail.indexOf("logGameComSurrogates('after')") < tail.indexOf('menuAudioBack(vpxAudioLabel)'), 'VPX : le menu rouvre sa sortie après l’arrêt des contrôleurs restés vivants');
+});
+
+// 30/11/2026, même borne, après la première version de la réparation : toujours sur l'écran du DMD. Un seul flux
+// resté sur la sortie nommée garde le groupe replié : le Juke-box (routes, contextes Web Audio, page YouTube)
+// doit la quitter avec le reste du menu.
+
+test('pendant la partie et la réparation, le Juke-box quitte aussi la sortie du menu ; ses autres sorties restent', () => {
+  const route = (output: string) => ({ output, gain: 1, filters: [], delay: 0 });
+  assert.deepEqual(jukeboxRoutesOnDefault([route('Haut-parleurs'), route('Caisson')], 'Haut-parleurs'), [route(''), route('Caisson')]);
+  assert.deepEqual(jukeboxRoutesOnDefault([route('Caisson')], undefined), [route('Caisson')]);
+  const front = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
+  const routes = front.slice(front.indexOf('function jukeboxAudioRoutes('), front.indexOf('function jukeboxAudioRoutes(') + 600);
+  assert.match(routes, /heardMenuOutput\(\)[\s\S]*jukeboxRoutesOnDefault\(/, 'les routes du Juke-box suivent la sortie entendue du menu');
+  const back = front.slice(front.indexOf('function menuAudioBack('), front.indexOf('function jukeboxAudioRoutes('));
+  assert.match(back, /leave: async[\s\S]*await menuLeavesItsOutput\(\)/, 'la réparation attend que le rendu ait quitté la sortie');
+  assert.match(back, /menuAudioCheck\(\{[^}]*others: jukeboxAudioRoutes\(\)/, 'les sorties du Juke-box comptent comme voulues');
+});
+
+test('un contexte Web Audio du Juke-box renvoyé sur la sortie par défaut quitte vraiment la sortie nommée', () => {
+  const js = fs.readFileSync(path.join(REPO_ROOT, 'app', 'renderer', 'audio-routes.js'), 'utf8');
+  const place = js.slice(js.indexOf('function place('), js.indexOf('function place(') + 900);
+  assert.match(place, /\(id \|\| out\.ctx\.sinkId\)[^\n]*setSinkId\(id\)/, "setSinkId('') posé quand le contexte était sur une sortie nommée");
+});
+
+test('page web (lecteur YouTube) : la sortie vide ramène tous ses éléments sur la sortie par défaut, et le lecteur suit chaque changement', async () => {
+  const el = { sinkId: 'id-haut-parleurs', setSinkId(id: string) { this.sinkId = id; return Promise.resolve(); } };
+  const win: Record<string, unknown> = { __cyberpinballSink: { id: 'id-haut-parleurs', name: 'Haut-parleurs', listening: true } };
+  const doc = { querySelectorAll: () => [el], addEventListener: () => undefined };
+  const nav = { mediaDevices: { enumerateDevices: () => Promise.resolve([]) } };
+  const run = new Function('window', 'document', 'navigator', `return ${audioSinkScript('')}`) as (w: unknown, d: unknown, n: unknown) => unknown;
+  assert.equal(await run(win, doc, nav), '');
+  assert.equal(el.sinkId, '', 'l’élément a quitté la sortie nommée');
+  const player = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'jukebox-player.ts'), 'utf8');
+  for (const probe of ['async function probeOnline(', 'async function probePreview(']) {
+    const body = player.slice(player.indexOf(probe), player.indexOf(probe) + 400);
+    assert.match(body, /followSink\(/, `${probe} : la page suit la sortie du menu`);
+  }
 });
 
 test('chaque partie qui pose la sortie par défaut de Windows fait d’abord quitter au menu sa sortie nommée', () => {

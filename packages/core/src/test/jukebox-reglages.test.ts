@@ -148,7 +148,7 @@ test('gestion du Juke-box : la ligne « Réglages du Juke-box » y mène, Exit y
   const front = frontendSource();
   assert.match(front, /jukeboxSettings: \(back\) => jukeboxSettings\.open\(back\)/);
   assert.match(front, /routes: \(\) => jukeboxAudioRoutes\(\)/);
-  assert.match(front, /return jukeboxRoutes\(headset\?\.inUse \? \{ outputs: \[\] \} : mediaSettings\.jukeboxAudio, menuOutput\(\)\);/, 'casque en usage : le Juke-box le suit');
+  assert.match(front, /= jukeboxRoutes\(headset\?\.inUse \? \{ outputs: \[\] \} : mediaSettings\.jukeboxAudio, menu\);/, 'casque en usage : le Juke-box le suit');
 });
 
 test('borne sans sortie de menu (pas d’étape « Son ») : la sortie par défaut de Windows est active, et le reste quand on en ajoute une', () => {

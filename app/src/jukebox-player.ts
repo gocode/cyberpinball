@@ -265,7 +265,7 @@ export function createJukeboxPlayer(host: JukeboxPlayerHost) {
   let entranceSeq = 0;
   /** Le cadre du clip dans sa fenêtre (pixels de la page), dit par la fenêtre du clip. */
   let clipRect: Rectangle | undefined;
-  let online: { id: number; view: WebContentsView; win: BrowserWindow; timer: NodeJS.Timeout; started: number; ended?: boolean; lastTime?: number; routed?: boolean } | undefined;
+  let online: { id: number; view: WebContentsView; win: BrowserWindow; timer: NodeJS.Timeout; started: number; ended?: boolean; lastTime?: number; routed?: boolean; sink?: string } | undefined;
   let dmd: { kind: 'wheel' | 'player'; stop(): void } | undefined;
   let wheelStats = { tracks: 0, playlists: 0 };
 
@@ -940,9 +940,29 @@ export function createJukeboxPlayer(host: JukeboxPlayerHost) {
     await contents.executeJavaScript(UNMUTE_SCRIPT).catch(() => undefined);
   }
 
+  /**
+   * La page YouTube suit la sortie du menu quand elle change (partie, réparation du son du menu :
+   * game-audio-route.ts) : ses éléments déplacés, vers la sortie par défaut comprise. Le chargement d'un cadre
+   * ne suffit pas : un élément resté sur la sortie nommée y garde un flux ouvert, et Chromium ne la rouvre pas.
+   */
+  function followSink(v: { view: WebContentsView; sink?: string }): void {
+    const output = host.output() ?? '';
+    if (v.sink === output) return;
+    try {
+      const contents = v.view.webContents;
+      if (contents.isDestroyed()) return;
+      v.sink = output;
+      for (const frame of contents.mainFrame.framesInSubtree) void frame.executeJavaScript(audioSinkScript(output)).catch(() => undefined);
+    } catch {
+      // Page fermée entre-temps.
+    }
+  }
+
   async function probeOnline(): Promise<void> {
     const o = online;
-    if (!o || !order || order.id !== o.id) return;
+    if (!o) return;
+    followSink(o);
+    if (!order || order.id !== o.id) return;
     void routeOnline();
     const r = (await onlineScript(PROBE_SCRIPT)) as
       | { state?: number; time?: number; duration?: number; paused?: boolean; ended?: boolean; ad?: boolean; code?: number; error?: string; levels?: number[] }
@@ -1006,7 +1026,7 @@ export function createJukeboxPlayer(host: JukeboxPlayerHost) {
    * son seul (la gestion garde l'écran). La musique du Juke-box se met en pause pendant l'écoute,
    * puis reprend.
    */
-  let preview: { youtube: string; view: WebContentsView; win: BrowserWindow; timer: NodeJS.Timeout; position?: number; duration?: number; paused: boolean; error?: string } | undefined;
+  let preview: { youtube: string; view: WebContentsView; win: BrowserWindow; timer: NodeJS.Timeout; position?: number; duration?: number; paused: boolean; error?: string; sink?: string } | undefined;
   let resumeAfterPreview = false;
 
   function previewScript(code: string): Promise<unknown> {
@@ -1059,6 +1079,7 @@ export function createJukeboxPlayer(host: JukeboxPlayerHost) {
   async function probePreview(): Promise<void> {
     const p = preview;
     if (!p) return;
+    followSink(p);
     const r = (await previewScript(PROBE_SCRIPT)) as { time?: number; duration?: number; paused?: boolean; code?: number; error?: string } | undefined;
     if (!r || preview !== p) return;
     const error = typeof r.code === 'number' ? embedErrorText(r.code) : r.error;
