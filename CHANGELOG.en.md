@@ -9,6 +9,7 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- Guest mode: when you turn it on, a ten-second reminder next to the padlock says how to leave it ("To exit: hold flippers + MagnaSave for 3 seconds"). Before, the combination was only written on the system menu entry screen, which a guest can no longer open.
 - First-start wizard: orientation now comes first (playfield screen, flipper edge, diagonal), before the buttons; the other screens follow after the tilt.
 - Every optional step (analog plunger, nudge and tilt, layout, sound) offers "Skip this step (I'll do it later)", says what it is for, what happens if you skip it, and where to redo it (System menu > My cabinet > Cabinet setup); required steps show why they can't be skipped.
 - Sound step: the rear and side pairs (exciters) play three low thumps on the left then three higher ones on the right, which you can count even on a small transducer; beeps remain for the backbox.

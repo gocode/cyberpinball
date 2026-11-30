@@ -14,7 +14,7 @@ export interface GuestMenuHost {
     openSystem(): void;
     leave(): void;
   };
-  guest: Pick<GuestMode, 'active' | 'set'>;
+  guest: Pick<GuestMode, 'active' | 'set' | 'remindExit'>;
   /** Collections non vides, que l'invité peut se voir imposer (collections.ts), et l'active. */
   collections(): { choices: { id: string; label: string; count: number }[]; active: string };
   /** Boutons de la borne en vigueur : la combinaison les nomme. */
@@ -83,6 +83,7 @@ export function createGuestMenu(host: GuestMenuHost): ProvidedSystemItem {
             run: () => {
               host.library.leave();
               host.guest.set(true, only);
+              host.guest.remindExit();
               if (only) console.log(`Mode invité : limité à la collection ${only}.`); // i18n-ignore : journal
             },
           },

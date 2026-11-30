@@ -1120,7 +1120,8 @@ function attractScreen(s) {
  * Mode invité : le cadenas et le mot « Invité » dans le coin, à la place de la roue dentée. Une
  * porte fermée (Exit, Tab, clic sur le cadenas, fichiers glissés…) remplace le mot par la pastille
  * « Verrouillé · mode invité » quelques secondes ; la combinaison tenue remplit l'anneau du
- * cadenas. Rien n'y dit la combinaison : seul l'écran de l'entrée « Mode invité » la montre.
+ * cadenas. Rien n'y dit la combinaison, sauf le rappel de l'activation (« Pour sortir : … », dix
+ * secondes, à la place du mot « Invité ») et l'écran de l'entrée « Mode invité ».
  * Juste après le déverrouillage, un cadenas ouvert et « Mode invité désactivé », puis la roue.
  */
 function guestLock(g) {
