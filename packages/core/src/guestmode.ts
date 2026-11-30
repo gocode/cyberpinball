@@ -18,7 +18,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
 import { BUTTONS, buttonKeys, keyLabel } from './buttons';
-import { t } from './i18n';
+import { t, tn } from './i18n';
 import type { ButtonId, CabinetButtons } from './model';
 
 /** Portes d'entrée de l'interface, ouvertes (true) ou non à l'invité : choisir, lire, jouer ; tout le reste est fermé. */
@@ -93,6 +93,8 @@ export function openGuestDoors(): GuestDoor[] {
 export const GUEST_UNLOCK_MS = 3000;
 /** Durée de l'indice « Verrouillé » après une porte fermée. */
 export const GUEST_HINT_MS = 3000;
+/** Durée du rappel de la sortie, à l'activation : le seul moment où le propriétaire est devant la borne. */
+export const GUEST_REMINDER_MS = 10000;
 /** Durée du constat « Mode invité désactivé », à la place du cadenas, après le déverrouillage. */
 export const GUEST_UNLOCKED_MS = 4000;
 
@@ -191,6 +193,8 @@ export class GuestMode {
   private on: boolean;
   private only: string | undefined;
   private hintUntil = 0;
+  /** Le rappel de la sortie est affiché (jusqu'à hintUntil) : une porte fermée ne le remplace pas. */
+  private reminding = false;
   private hintTimer: NodeJS.Timeout | undefined;
   private unlockedUntil = 0;
   /** Touches de la combinaison tenues en ce moment. */
@@ -226,6 +230,7 @@ export class GuestMode {
     if (active) this.unlockedUntil = 0;
     this.releaseAll();
     this.hintUntil = 0;
+    this.reminding = false;
     try {
       saveGuestMode(this.options.dataDir, active, this.only);
     } catch (error) {
@@ -247,11 +252,29 @@ export class GuestMode {
   knock(door: GuestDoor | undefined): boolean {
     if (this.allows(door)) return true;
     console.log(`Mode invité : porte fermée (${door ?? 'sans nom'}).`);
-    this.hintUntil = this.now() + GUEST_HINT_MS;
-    clearTimeout(this.hintTimer);
-    this.hintTimer = setTimeout(() => this.options.onChange(), GUEST_HINT_MS + 50);
+    // Pendant le rappel de la sortie, la pastille reste : elle dit déjà que c'est verrouillé.
+    if (!(this.reminding && this.hintUntil > this.now())) {
+      this.reminding = false;
+      this.hintUntil = this.now() + GUEST_HINT_MS;
+      clearTimeout(this.hintTimer);
+      this.hintTimer = setTimeout(() => this.options.onChange(), GUEST_HINT_MS + 50);
+    }
     this.options.onChange();
     return false;
+  }
+
+  /**
+   * Rappelle comment sortir du mode invité, quelques secondes, à l'activation (l'invité n'a plus
+   * d'autre endroit où le lire : l'écran de l'entrée du menu système lui est fermé). À appeler
+   * juste après `set(true)`.
+   */
+  remindExit(): void {
+    if (!this.on) return;
+    this.reminding = true;
+    this.hintUntil = this.now() + GUEST_REMINDER_MS;
+    clearTimeout(this.hintTimer);
+    this.hintTimer = setTimeout(() => this.options.onChange(), GUEST_REMINDER_MS + 50);
+    this.options.onChange();
   }
 
   /**
@@ -289,7 +312,11 @@ export class GuestMode {
     if (!this.on) return this.unlockedUntil > this.now() ? { active: false } : undefined;
     return {
       active: true,
-      ...(this.hintUntil > this.now() && { hint: t('Verrouillé · mode invité') }),
+      ...(this.hintUntil > this.now() && {
+        hint: this.reminding
+          ? tn(GUEST_UNLOCK_MS / 1000, 'Pour sortir : flippers + MagnaSave tenus {n} seconde', 'Pour sortir : flippers + MagnaSave tenus {n} secondes')
+          : t('Verrouillé · mode invité'),
+      }),
       ...(this.unlockSince !== undefined && { unlocking: { since: this.unlockSince, ms: GUEST_UNLOCK_MS } }),
     };
   }

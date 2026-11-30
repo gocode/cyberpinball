@@ -190,6 +190,31 @@ test('mode invité : une porte fermée ne s’ouvre pas et montre « Verrouillé
   }
 });
 
+test('mode invité : à l’activation, un rappel dit comment sortir ; une porte fermée ne l’efface pas, et il s’éteint seul', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const { mode, tick } = guestMode(sandbox());
+    // Hors mode invité, rien à rappeler.
+    mode.remindExit();
+    assert.equal(mode.view(), undefined);
+    mode.set(true);
+    mode.remindExit();
+    assert.match(mode.view()?.hint ?? '', /Pour sortir/);
+    assert.match(mode.view()?.hint ?? '', /flippers/);
+    // Une porte fermée frappée pendant le rappel ne le remplace pas.
+    assert.equal(mode.knock('menu.system'), false);
+    tick(3100);
+    assert.match(mode.view()?.hint ?? '', /Pour sortir/);
+    tick(7000);
+    assert.deepEqual(mode.view(), { active: true });
+    // Ensuite, une porte fermée montre de nouveau « Verrouillé ».
+    mode.knock('menu.system');
+    assert.match(mode.view()?.hint ?? '', /Verrouillé/);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
 test('mode invité : les deux flippers et les deux MagnaSave tenus 3 s déverrouillent, pas un de moins', () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   try {

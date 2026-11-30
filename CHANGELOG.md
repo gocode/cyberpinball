@@ -11,6 +11,7 @@ son interface).
 
 ## 0.2.5
 
+- Mode invité : à l'activation, un rappel de dix secondes dit comment en sortir ("Pour sortir : flippers + MagnaSave tenus 3 secondes"), à côté du cadenas. Avant, la combinaison n'était écrite que sur l'écran d'entrée du menu système, que l'invité ne peut plus ouvrir.
 - Assistant de premier démarrage : l'orientation vient en premier (écran du playfield, bord des flippers, diagonale), avant les boutons ; les autres écrans suivent après le tilt.
 - Chaque étape facultative (lanceur analogique, nudge et tilt, disposition, son) propose "Passer cette étape (je la ferai plus tard)", dit à quoi elle sert, ce qui se passe si on la passe, et où la refaire (Menu système > Ma borne > Configuration de la borne) ; les étapes obligatoires affichent pourquoi elles ne se passent pas.
 - Étape Son : l'arrière et les côtés (exciters) sonnent en trois coups graves à gauche puis trois plus aigus à droite, qu'on peut compter même sur un petit transducteur ; les bips restent pour le fronton.
