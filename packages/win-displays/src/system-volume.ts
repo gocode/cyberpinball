@@ -488,3 +488,51 @@ function deviceSessions(w: Api, dev: unknown): AudioSessionSnapshot[] {
     call(manager[0], RELEASE, w.proto.release);
   }
 }
+
+const IID_IAUDIO_CLIENT = '1CB9AD4C-DBFA-4C32-B178-C2F568A703B2';
+const CLIENT_INITIALIZE = 3;
+const CLIENT_GET_MIX_FORMAT = 8;
+const AUDCLNT_SHAREMODE_SHARED = 0;
+let clientInitProto: koffi.TypeObject | undefined;
+let mixFormatProto: koffi.TypeObject | undefined;
+
+/**
+ * Essaie d'ouvrir un flux partagé sur la sortie `id` (IAudioClient::Initialize, sans le démarrer, aussitôt
+ * relâché) : 0 quand elle accepte un son, sinon le HRESULT de Windows (0x8889000A : tenue en exclusif par un
+ * programme ; 0x88890004 : invalidée, en train de changer). Le son de Chromium se replie sur la sortie par
+ * défaut quand sa sortie refuse de s'ouvrir, et y reste : on demande d'abord à Windows. Ne lève jamais :
+ * undefined si la sortie est introuvable ou Core Audio illisible.
+ */
+export function probeSharedOutput(id: string): number | undefined {
+  if (process.platform !== 'win32') return undefined;
+  try {
+    return withEnumerator((w, enumerator) => {
+      clientInitProto ??= koffi.proto('int32_t __stdcall CP_Initialize(void *self, int mode, uint32_t flags, int64_t duration, int64_t period, void *format, void *session)');
+      mixFormatProto ??= koffi.proto('int32_t __stdcall CP_GetMixFormat(void *self, _Out_ void **format)');
+      const dev: unknown[] = [null];
+      if (call(enumerator, ENUM_GET_DEVICE, w.proto.getDevice, id, dev) < 0 || !dev[0]) return undefined;
+      try {
+        const client: unknown[] = [null];
+        const activated = call(dev[0], DEVICE_ACTIVATE, w.proto.activate, guid(IID_IAUDIO_CLIENT), CLSCTX_ALL, null, client);
+        if (activated < 0 || !client[0]) return activated < 0 ? activated : undefined;
+        try {
+          const format: unknown[] = [null];
+          const mixed = call(client[0], CLIENT_GET_MIX_FORMAT, mixFormatProto, format);
+          if (mixed < 0 || !format[0]) return mixed < 0 ? mixed : undefined;
+          try {
+            // 100 ms de tampon (en centaines de nanosecondes), comme une ouverture ordinaire en mode partagé.
+            return call(client[0], CLIENT_INITIALIZE, clientInitProto, AUDCLNT_SHAREMODE_SHARED, 0, 1_000_000, 0, format[0], null);
+          } finally {
+            w.CoTaskMemFree(format[0]);
+          }
+        } finally {
+          call(client[0], RELEASE, w.proto.release);
+        }
+      } finally {
+        call(dev[0], RELEASE, w.proto.release);
+      }
+    });
+  } catch {
+    return undefined;
+  }
+}

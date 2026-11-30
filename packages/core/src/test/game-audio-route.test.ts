@@ -12,13 +12,17 @@ import {
   gameAudioRoute,
   audioSinkScript,
   jukeboxRoutesOnDefault,
+  hresultText,
   MENU_AUDIO_FIRST_CHECK_MS,
+  MENU_OUTPUT_FREE_WAIT_MS,
+  MENU_OUTPUT_PROBE_EVERY_MS,
   MENU_SINK_REPAIR_TRIES,
   MENU_SINK_RESET_MS,
   MENU_SINK_RESETS_MS,
   menuAudioCheck,
   menuAudioMustFollowDefault,
   VPX_DEFAULT_AUDIO_ORDER,
+  waitMenuOutputFree,
   watchMenuAudio,
   type CabinetAudio,
   type MenuAudioWatch,
@@ -123,7 +127,8 @@ test('VPX (29/11/2026, Ghostbusters : la musique de la ROM sortait de l’écran
   // Le branchement : chaque partie VPX hors casque passe par là, et la sortie est rendue à la fin.
   const front = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
   assert.match(front, /routesVpxAudio = simulated === undefined && !vrGame[^\n]*\n[^\n]*\n[^\n]*order: VPX_DEFAULT_AUDIO_ORDER/);
-  assert.match(front, /const result = await game\.done;(?:\r?\n\s*[^\r\n]*;){0,8}\r?\n\s*giveBackVpxAudio\(\);/);
+  assert.match(front, /const result = await game\.done;(?:\r?\n\s*[^\r\n]*;){0,8}\r?\n\s*if \(!routesVpxAudio\) giveBackVpxAudio\(\);/);
+  assert.match(front, /if \(routesVpxAudio\) void menuAudioReturns\(vpxAudioLabel, giveBackVpxAudio\);/);
 });
 
 test('partie : la sortie de l’étape « Son » est posée, puis l’ancienne rendue, témoin effacé', async () => {
@@ -385,7 +390,43 @@ test('après chaque partie qui touche à la sortie par défaut, le menu est surv
   assert.match(front, /menuAudioFollowsDefault \|\| menuAudioResetting \? undefined/, 'pendant la réparation, les sons du front-end quittent la sortie nommée');
   const end = front.indexOf('giveBackVpxAudio();\n') >= 0 ? front.indexOf('giveBackVpxAudio();\n') : front.indexOf('giveBackVpxAudio();\r\n');
   const tail = front.slice(end, end + 1500);
-  assert.ok(tail.indexOf("logGameComSurrogates('after')") >= 0 && tail.indexOf("logGameComSurrogates('after')") < tail.indexOf('menuAudioBack(vpxAudioLabel)'), 'VPX : le menu rouvre sa sortie après l’arrêt des contrôleurs restés vivants');
+  assert.ok(tail.indexOf("logGameComSurrogates('after')") >= 0 && tail.indexOf("logGameComSurrogates('after')") < tail.indexOf('menuAudioReturns(vpxAudioLabel'), 'VPX : le menu rouvre sa sortie après l’arrêt des contrôleurs restés vivants');
+});
+
+// 30/11/2026, essai.37 sur la borne : bonne sortie rendue par le redémarrage du son, mais 5 s sur la mauvaise
+// et les écrans rechargés. Le menu ne revient sur sa sortie qu'une fois qu'elle accepte un son, et l'ancienne
+// sortie par défaut n'est rendue qu'après : il ne joue jamais ailleurs.
+
+test('retour sur la roue : le menu attend que sa sortie accepte un son, au plus quelques secondes', async () => {
+  const run = async (answers: (number | undefined)[], alive = () => true) => {
+    let probes = 0;
+    const waits: number[] = [];
+    const r = await waitMenuOutputFree({ probe: () => answers[Math.min(probes++, answers.length - 1)], wait: async (ms) => void waits.push(ms), alive });
+    return { ...r, probes, waits };
+  };
+  assert.deepEqual(await run([0]), { refused: undefined, waitedMs: 0, free: true, probes: 1, waits: [] });
+  const busy = 0x8889000a | 0;
+  const late = await run([busy, busy, busy, 0]);
+  assert.equal(late.free, true);
+  assert.equal(late.refused, busy);
+  assert.equal(late.waitedMs, 3 * MENU_OUTPUT_PROBE_EVERY_MS);
+  const never = await run([busy]);
+  assert.equal(never.free, false);
+  assert.equal(never.waitedMs, MENU_OUTPUT_FREE_WAIT_MS);
+  assert.equal((await run([undefined])).free, true, 'Windows muet : rien à attendre');
+  assert.equal((await run([busy], () => false)).probes, 1, 'une nouvelle partie arrête l’attente');
+  assert.equal(hresultText(busy), '0x8889000A : tenue en exclusif par un programme');
+  assert.equal(hresultText(0x80004005 | 0), '0x80004005');
+});
+
+test('fin de partie : sortie du menu sondée, menu revenu dessus, puis seulement l’ancienne sortie par défaut rendue', () => {
+  const front = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
+  const fn = front.slice(front.indexOf('async function menuAudioReturns('), front.indexOf('function menuAudioBack('));
+  const order = ['waitMenuOutputFree(', 'probeSharedOutput(', 'menuAudioFollowsDefault = false', 'await menuSinkMoved(output)', 'giveBack();', 'menuAudioBack(label)'].map((s) => fn.indexOf(s));
+  assert.ok(order.every((i) => i >= 0), `menuAudioReturns : ${order.join(', ')}`);
+  assert.ok(order[0]! < order[2]! && order[2]! < order[3]! && order[3]! < order[4]! && order[4]! < order[5]!, 'sonde, retour du menu, puis sortie par défaut rendue');
+  assert.match(front, /if \(routesGameAudio\) void menuAudioReturns\(gameAudioLabel, giveBackGameAudio\);\r?\n\s*else giveBackGameAudio\(\);/);
+  assert.doesNotMatch(front, /^\s*giveBackGameAudio\(\);\r?\n\s*if \(routesGameAudio\) menuAudioBack/m, 'plus de sortie par défaut rendue avant le retour du menu');
 });
 
 // 30/11/2026, même borne, après la première version de la réparation : toujours sur l'écran du DMD. Un seul flux
