@@ -31,7 +31,8 @@ import {
   BASE, DUREE_FUSION_MS, REPO, announce, coordinationDir, currentBranch, git, mainDir, readCertificate, recentFlaky, sleep, withdraw, workFingerprint,
 } from './coordination.mjs';
 import { printControles, rerunAlone, run, runControles } from './controles.mjs';
-import { failedFiles, shortReport } from './sortie-tests.mjs';
+import { fichiersEnEchec, shortReport } from './sortie-tests.mjs';
+import { collectTests } from './verifier.mjs';
 import { runAvantFusion } from './avant-fusion.mjs';
 import { resoudreNotesSupprimees } from './conflit-notes.mjs';
 import { bloqueesStatus, dropMerge, enqueueMerge, launchTrain, readMergeQueue, readTrainState, refusBrief, refusStatus, readRefus, requestLeger, trainHolder, trainStatus } from './publication-groupee.mjs';
@@ -93,7 +94,13 @@ async function verifier({ cwd, dir, branche, say }) {
     const stable = () => git(['rev-parse', 'HEAD'], cwd) === head;
     if (touched.code === 0) return stable() ? head : false;
     // Relance à part des seuls fichiers en échec, jamais une suite complète.
-    const failing = [...new Set([...failedFiles(touched.out), ...touched.hung])];
+    // Un essai déclaré dans un module d'aide est rattaché aux fichiers de test qui l'importent (sortie-tests.mjs).
+    const lus = fichiersEnEchec({ out: touched.out, files: collectTests(cwd).map((t) => t.file), cwd });
+    const failing = [...new Set([...lus.fichiers, ...touched.hung])];
+    if (lus.nonRattaches.length) {
+      say(`Tests touchés : ${lus.nonRattaches.length} échec(s) dans un module d'aide sans fichier de test (${[...new Set(lus.nonRattaches.map((e) => e.module))].join(', ')} ; tmp/fusionner-touches.txt).`);
+      return false;
+    }
     if (!failing.length) {
       say('Tests touchés en échec sans fichier identifiable (tmp/fusionner-touches.txt).');
       return false;

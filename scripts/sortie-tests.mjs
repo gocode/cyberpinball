@@ -2,6 +2,7 @@
 // Sert à scripts/controles.mjs et scripts/avant-fusion.mjs, pour que les sessions n'aient plus à
 // fouiller des journaux de 3 000 tests avec des Select-String improvisés.
 
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 /** Chemin d'une ligne « location: '…:12:3' » de la sortie TAP (barres obliques inverses doublées). */
@@ -37,6 +38,58 @@ export function failedFiles(tap) {
     seen.add(key);
     return true;
   });
+}
+
+const estFichierDeTest = (f) => /\.test\.[cm]?js$/.test(f);
+const echapper = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Fichiers de test en échec d'une série (chemins absolus, un par nom) : ceux de la sortie TAP (failedFiles) et ceux
+ * du reporter (`echecs` : durees-tests.mjs, echecsParFichier, échecs rangés sous le fichier LANCÉ).
+ *
+ * Un échec situé dans un module d'aide (pas un .test.js : disposition-ecrans-pages-banc.js) et qu'aucun fichier
+ * lancé ne réclame (reporter absent ou sans « test:summary ») est rattaché aux fichiers de `files` qui importent ce
+ * module. S'il n'y en a aucun, il est rendu dans `nonRattaches` : une série n'est jamais déclarée verte, ni dite
+ * illisible sans le dire, sur un échec qu'on ne sait pas placer (30/11/2026 : trois suites refaites pour rien, puis
+ * une préversion publiée avec deux échecs non vus).
+ * Rend { fichiers, nonRattaches: [{ module, test, erreur }] }.
+ */
+export function fichiersEnEchec({ out = '', echecs, files = [], cwd = process.cwd(), lire = (f) => fs.readFileSync(f, 'utf8') }) {
+  const trouves = new Map();
+  const ajouter = (f) => {
+    const abs = path.resolve(cwd, f);
+    if (!trouves.has(path.basename(abs))) trouves.set(path.basename(abs), abs);
+  };
+  for (const f of failedFiles(out)) ajouter(f);
+  const enAide = [];
+  if (echecs) {
+    for (const [f, liste] of Object.entries(echecs)) {
+      if (estFichierDeTest(f)) ajouter(f);
+      else for (const e of liste) enAide.push({ module: path.basename(f), ...e });
+    }
+  } else {
+    for (const d of failureDetails(out)) if (d.file && !estFichierDeTest(d.file)) enAide.push({ module: d.file, test: d.name, ...(d.error ? { erreur: d.error } : {}) });
+  }
+  const sources = new Map();
+  const source = (f) => {
+    if (!sources.has(f)) {
+      try {
+        sources.set(f, lire(path.resolve(cwd, f)));
+      } catch {
+        sources.set(f, '');
+      }
+    }
+    return sources.get(f);
+  };
+  const nonRattaches = [];
+  for (const e of enAide) {
+    const nom = e.module.replace(/\.[cm]?js$/, '');
+    const importe = new RegExp(`[/\\\\]${echapper(nom)}(?:\\.[cm]?js)?['"]`);
+    const importeurs = files.filter((f) => estFichierDeTest(f) && importe.test(source(f)));
+    if (importeurs.length) for (const f of importeurs) ajouter(f);
+    else nonRattaches.push(e);
+  }
+  return { fichiers: [...trouves.values()], nonRattaches };
 }
 
 /** Totaux de la fin de sortie (« # pass 12 »…). */
@@ -83,7 +136,11 @@ export function failureDetails(tap) {
       const loc = locationPath(l);
       if (loc && !file) file = path.basename(loc);
       const err = l.match(/^\s*error: (.*)$/);
-      if (err && !error) error = err[1].replace(/^['"|>-]+\s*|['"]$/g, '').trim();
+      if (err && !error) {
+        // « error: |- » : bloc YAML, le message est sur les lignes suivantes (la première peut être vide).
+        const valeur = /^[|>][+-]?\s*$/.test(err[1]) ? (lines.slice(j + 1, j + 8).map((s) => s.trim()).find(Boolean) ?? '') : err[1];
+        error = valeur.replace(/^['"|>-]+\s*|['"]$/g, '').trim();
+      }
     }
     if (wholeFile && !file) file = path.basename(m[2].trim().replace(/\\\\/g, '\\'));
     // Fichier arrêté par la veille des tests figés (veille-tests.mjs) : le test qui ne finissait pas.

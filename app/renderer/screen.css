@@ -287,7 +287,7 @@ body {
   gap: 0.6vmin;
 }
 
-.pin {
+.pin-cell {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -300,38 +300,38 @@ body {
   font-size: 1.9vmin;
 }
 
-.pin small {
+.pin-cell small {
   flex-basis: 100%;
   font-size: 1.9vmin;
   color: var(--ink-muted);
 }
 
-.pin.tested,
-.pin.last {
+.pin-cell.tested,
+.pin-cell.last {
   color: var(--ink);
 }
 
-.pin.tested b {
+.pin-cell.tested b {
   color: var(--accent);
 }
 
-.pin.last {
+.pin-cell.last {
   border-color: var(--tile-line);
 }
 
-.pin.lit {
+.pin-cell.lit {
   border-color: var(--accent);
   background: var(--signal-wash);
   color: var(--ink);
   box-shadow: 0 0 1.6vmin var(--signal-haze);
 }
 
-.pin.target {
+.pin-cell.target {
   border-color: var(--accent);
 }
 
 /* Cliquable : un clic ouvre le menu du bouton, comme son maintien. */
-.pin[data-act] {
+.pin-cell[data-act] {
   cursor: pointer;
 }
 
@@ -339,7 +339,7 @@ body {
  * Maintien en cours : la case se remplit de bas en haut jusqu'à son menu (2 s), puis, pour Start et
  * Exit, une seconde fois jusqu'à enregistrer ou quitter (4 s). Ce qui va arriver s'écrit dessus.
  */
-.pin.holding {
+.pin-cell.holding {
   position: relative;
   overflow: hidden;
 }
@@ -352,7 +352,7 @@ body {
   pointer-events: none;
 }
 
-.pin.leaving .pin-hold {
+.pin-cell.leaving .pin-hold {
   background: var(--signal-haze);
 }
 
@@ -364,7 +364,7 @@ body {
   color: var(--accent);
 }
 
-.pin.holding > :not(.pin-hold) {
+.pin-cell.holding > :not(.pin-hold) {
   position: relative;
 }
 

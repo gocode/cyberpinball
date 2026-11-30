@@ -186,7 +186,8 @@ function renderPins(state) {
       box.append(head, grid);
     }
     const cell = document.createElement('div');
-    cell.className = `pin ${pin.state}${pin.target ? ' target' : ''}${pin.hold ? ' holding' : ''}${pin.hold?.leaving ? ' leaving' : ''}`;
+    // « pin-cell », jamais « pin » : c'est la classe de PINBALL dans la marque (.brand .pin), qu'une case déformait.
+    cell.className = `pin-cell ${pin.state}${pin.target ? ' target' : ''}${pin.hold ? ' holding' : ''}${pin.hold?.leaving ? ' leaving' : ''}`;
     // Un clic ouvre le menu de ce bouton, comme son maintien.
     if (pin.act) cell.dataset.act = JSON.stringify(pin.act);
     // Maintien en cours : la case se remplit de bas en haut, ce qui va arriver écrit dessus.
