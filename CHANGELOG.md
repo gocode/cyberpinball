@@ -11,6 +11,8 @@ son interface).
 
 ## 0.2.5
 
+- Pendant tes premières parties, une ligne par-dessus la table te rappelle que les deux MagnaSave ensemble ouvrent les réglages en partie (position du DMD, affichage). Elle suit tes vrais boutons (Crédit et Start si ta borne n'a pas de MagnaSave), ne s'affiche que sur trois parties au plus, et ne revient plus dès que tu as ouvert ces réglages une fois.
+- Sur la fiche de la table, "Régler l'affichage en partie" rappelle aussi le geste.
 - Après certaines parties (par exemple une table fermée de force parce que VPX restait bloqué à l'arrêt de son PuP-Pack), le son de la roue ne sortait plus par les bonnes enceintes jusqu'au redémarrage de Cyber Pinball. Cyber Pinball vérifie maintenant où joue le son de la roue après chaque partie et, s'il est parti sur une autre sortie, le remet tout seul sur la bonne en quelques secondes.
 - Une table dont les sons remasterisés (AltSound) font planter VPX au lancement ne ferme plus le jeu sans message : avant chaque partie, Cyber Pinball repère le pack que le plugin AltSound de VPX ne sait pas lire (type inconnu dans g-sound.csv, fichier posé dans music ou sfx, dossier de son sans son numéro) et le met de côté sous le nom « <rom> (off) ». La table se joue avec les sons de la ROM, et le diagnostic dit quelle ligne ou quel fichier corriger.
 - Quand une partie échoue, le rapport joint aussi le journal du plugin AltSound écrit pendant ce lancement.

@@ -77,6 +77,8 @@ export const messages: Record<string, string> = {
   'Cette configuration de la borne n’a pas d’écran du DMD.': 'This cabinet configuration has no DMD screen.',
   'Réglé pour cette table': 'Set for this table',
   'Place automatique': 'Automatic position',
+  'Réglages en partie (DMD, affichage…) : appuie sur les deux MagnaSave ensemble.': 'In-game settings (DMD, display…): press both MagnaSave buttons together.',
+  'Réglages en partie (DMD, affichage…) : appuie sur {a} et {b} ensemble.': 'In-game settings (DMD, display…): press {a} and {b} together.',
   'Ce réglage ne vaut que pour la roue ; le DMD en partie se règle pendant la partie (les deux MagnaSave).': 'This setting is for the wheel only; the in-game DMD is set during the game (both MagnaSave buttons).',
   'Dans le cadre de DMD dessiné sur le média FullDMD de la table.': 'Inside the DMD frame drawn on the table’s FullDMD media.',
   'Bande 4:1 centrée sur l’écran du DMD.': '4:1 strip centred on the DMD screen.',
