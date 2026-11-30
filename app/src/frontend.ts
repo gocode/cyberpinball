@@ -432,8 +432,8 @@ import { restoreLeftoverGameAudio, routeGameAudio } from './game-audio-route';
 import { musicAfterGame, musicBeforeGame, type MusicGame } from './musique-reprise';
 import { alignVp10Sound } from './vp10-son';
 import { directSoundDevices } from '@cyberpinball/win-displays';
-import { menuAudioCheck, menuAudioMustFollowDefault, VPX_DEFAULT_AUDIO_ORDER, watchMenuAudio } from '@cyberpinball/core';
-import { audioSnapshot } from '@cyberpinball/win-displays';
+import { hresultText, menuAudioCheck, menuAudioMustFollowDefault, VPX_DEFAULT_AUDIO_ORDER, waitMenuOutputFree, watchMenuAudio } from '@cyberpinball/core';
+import { audioSnapshot, probeSharedOutput } from '@cyberpinball/win-displays';
 import { activeVpxIni, audioOutputs, syncConfiguration, usbDevices } from './vpx-ini';
 import { createConfigurationsMenu } from './configurations-menu';
 import { coverDisplay, coverReport, hideCovered, minimizeCovered, recoverExact } from './cover-display';
@@ -1006,12 +1006,45 @@ let menuSinkSaid = '';
  * puis attend que le rendu ait déplacé ses flux (accusé « menu-audio-sink » sur ''), 1,5 s au plus.
  */
 function menuLeavesItsOutput(): Promise<boolean> {
+  return menuSinkMoved('');
+}
+
+/** Diffuse la sortie du menu, puis attend que le rendu y ait posé ses flux (accusé sur `output`), 1,5 s au plus. */
+function menuSinkMoved(output: string): Promise<boolean> {
   const acked = new Promise<boolean>((resolve) => {
     const timer = setTimeout(() => resolve(false), 1500);
-    menuSinkWaiters.push({ output: '', ack: () => (clearTimeout(timer), resolve(true)) });
+    menuSinkWaiters.push({ output, ack: () => (clearTimeout(timer), resolve(true)) });
   });
   broadcast();
   return acked;
+}
+
+/**
+ * Fin d'une partie qui a posé une sortie par défaut (routeGameAudio) : si le menu suivait la sortie par défaut
+ * (la sienne pendant la partie), il ne revient sur sa sortie nommée qu'une fois qu'elle accepte un son, et
+ * l'ancienne sortie par défaut n'est rendue qu'après (waitMenuOutputFree, dans le cœur). Puis le constat
+ * habituel (menuAudioBack). Une nouvelle partie lancée entre-temps rend elle-même l'ancienne sortie (témoin).
+ */
+async function menuAudioReturns(label: string, giveBack: () => void): Promise<void> {
+  const id = ++menuAudioWatchId;
+  // La phase est encore celle de la partie à l'appel : seule une nouvelle partie qui pose sa sortie (menuAudioLeaves) arrête.
+  const alive = () => id === menuAudioWatchId;
+  try {
+    const output = menuOutput();
+    if (menuAudioFollowsDefault && output) {
+      const target = (audioOutputs() ?? []).find((o) => o.friendlyName === output);
+      const wait = target ? await waitMenuOutputFree({ probe: () => probeSharedOutput(target.endpointId), wait: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms).unref()), alive }) : undefined;
+      if (!alive()) return;
+      if (wait?.refused !== undefined) console[wait.free ? 'log' : 'warn'](`${label} : Son du menu : « ${output} » refusait d’ouvrir un son (${hresultText(wait.refused)}) ; ${wait.free ? `acceptée après ${(wait.waitedMs / 1000).toFixed(2)} s, le menu y revient` : `toujours refusée après ${wait.waitedMs / 1000} s, le menu y revient quand même`}.`); // i18n-ignore : journal
+      menuAudioFollowsDefault = false;
+      if (!(await menuSinkMoved(output))) console.warn(`${label} : Son du menu : le rendu n’a pas confirmé à temps son retour sur « ${output} ».`); // i18n-ignore : journal
+      if (!alive()) return;
+    }
+  } catch (error) {
+    console.warn(`${label} : Son du menu : retour sur sa sortie (${(error as Error).message}).`); // i18n-ignore : journal
+  }
+  giveBack();
+  menuAudioBack(label);
 }
 
 /** Avant de poser `target` comme sortie par défaut : le menu la quitte si c'est la sienne, et on attend que ce soit fait. */
@@ -6728,8 +6761,9 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   }
   if (simulated === undefined) globalShortcut.register(accelerator(SHORTCUTS.forceStop), () => guest.knock('game.force-stop') && game.stop());
   const result = await game.done;
-  giveBackGameAudio();
-  if (routesGameAudio) menuAudioBack(gameAudioLabel);
+  // Le menu retrouve sa sortie avant que l'ancienne sortie par défaut soit rendue (menuAudioReturns).
+  if (routesGameAudio) void menuAudioReturns(gameAudioLabel, giveBackGameAudio);
+  else giveBackGameAudio();
   if (dmdMirrorWatch) clearInterval(dmdMirrorWatch);
   if (virtualDmdWatch) clearInterval(virtualDmdWatch);
   if (playfieldWatch) clearInterval(playfieldWatch);
@@ -7442,12 +7476,13 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   stopWaitExit?.();
   inGameHint.stop();
   endCard.close();
-  giveBackVpxAudio();
+  if (!routesVpxAudio) giveBackVpxAudio();
   // VPX parti : un contrôleur 32 bits (VPinSPA des tables Stern Spike) vit encore dans son DllHost, qui
   // continuerait l'émulation et le son, et figerait la partie suivante (com-surrogates.ts).
   if (simulated === undefined) logGameComSurrogates('after');
   // Le menu ne rouvre sa sortie qu'une fois arrêté ce qui jouait encore pour la table (30/11/2026, Ghostbusters).
-  if (routesVpxAudio) menuAudioBack(vpxAudioLabel);
+  // Puis l'ancienne sortie par défaut est rendue, une fois le menu revenu sur la sienne (menuAudioReturns).
+  if (routesVpxAudio) void menuAudioReturns(vpxAudioLabel, giveBackVpxAudio);
   // Partie avec un autre VPX : ce qui l'a finie (Exit, arrêt, échec, code de sortie), au journal (autres-vpx.ts).
   if (otherVpx) console.log(otherVpxEndLine(otherVpx, { ...result, stopAsked: gameStopAsked, exitButton: otherExitPressed }));
   if (otherPupBefore) {

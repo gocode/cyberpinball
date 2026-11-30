@@ -11,6 +11,7 @@ son interface).
 
 ## 0.2.5
 
+- De retour sur la roue après une partie, le son du menu ne passe plus par une autre sortie et les écrans ne se rechargent plus : Cyber Pinball attend que Windows accepte de nouveau la sortie du menu avant d'y remettre le son, puis rend la sortie par défaut d'avant la partie.
 - Pinball FX, Pinball FX3, Pinball FX Midnight et Future Pinball : quand tu appuies sur Exit en partie, une ligne par-dessus le jeu te dit comment revenir à Cyber Pinball ("maintiens Exit 2 s"). Avant, elle n'apparaissait que sur l'écran de chargement : en cherchant la sortie en pleine partie, rien ne l'indiquait.
 - Assistant : la marque "CYBER PINBALL" en haut des écrans de l'assistant retrouve son allure. Les cases de l'essai des boutons lui avaient pris son style (fond, bordure, marge) ; l'en-tête grandissait et, pendant la disposition des écrans, PINBALL passait sous le panneau.
 - Coulisses : un test qui échoue dans un module partagé par plusieurs fichiers de test est maintenant reproché au bon fichier. Avant, la livraison le prenait pour une sortie illisible et refaisait toute la suite trois fois pour rien ; et s'il échouait en même temps qu'un autre test, il passait inaperçu.

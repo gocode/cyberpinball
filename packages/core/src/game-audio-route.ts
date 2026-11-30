@@ -85,6 +85,49 @@ export function menuAudioMustFollowDefault(menuOutput: string | undefined, targe
   return same(menu?.endpointId, targetId);
 }
 
+// Retour sur la roue (30/11/2026, essai.37 sur la borne) : le redémarrage du son rendait la bonne sortie,
+// mais après 5 s sur la mauvaise et un rechargement des écrans visible. Le repli de Chromium vient d'une
+// sortie qui refuse de s'ouvrir quand le menu y revient (reproduit au banc : sortie tenue au moment de
+// l'ouverture → son sur la sortie par défaut, et il y reste une fois la sortie libérée). Donc, dans cet
+// ordre : le menu reste sur la sortie par défaut, qui est encore la sienne ; Windows dit quand sa sortie
+// accepte un son (sonde d'ouverture partagée) ; le menu y revient ; alors seulement l'ancienne sortie par
+// défaut est rendue. Rien ne joue ailleurs entre-temps, et rien ne se recharge.
+
+/** Attente la plus longue que la sortie du menu accepte un son, au retour sur la roue. */
+export const MENU_OUTPUT_FREE_WAIT_MS = 8000;
+/** Intervalle entre deux sondes de la sortie du menu. */
+export const MENU_OUTPUT_PROBE_EVERY_MS = 250;
+
+/**
+ * Attend que la sortie du menu accepte un son (`probe` : HRESULT de l'ouverture partagée, 0 quand elle
+ * l'accepte, undefined quand Windows ne dit rien), au plus MENU_OUTPUT_FREE_WAIT_MS. Rend le premier refus vu
+ * (pour le journal), le temps attendu, et si elle est libre à la fin. Ne lève jamais.
+ */
+export async function waitMenuOutputFree(w: { probe: () => number | undefined; wait: (ms: number) => Promise<void>; alive: () => boolean }): Promise<{ refused?: number; waitedMs: number; free: boolean }> {
+  let refused: number | undefined;
+  let waitedMs = 0;
+  for (;;) {
+    let hr: number | undefined;
+    try {
+      hr = w.probe();
+    } catch {
+      hr = undefined;
+    }
+    if (hr === undefined || hr >= 0) return { refused, waitedMs, free: true };
+    refused ??= hr;
+    if (waitedMs >= MENU_OUTPUT_FREE_WAIT_MS || !w.alive()) return { refused, waitedMs, free: false };
+    await w.wait(MENU_OUTPUT_PROBE_EVERY_MS);
+    waitedMs += MENU_OUTPUT_PROBE_EVERY_MS;
+  }
+}
+
+/** HRESULT de Windows, lisible au journal : 0x8889000A. */
+export function hresultText(hr: number): string {
+  const known: Record<number, string> = { 0x8889000a: 'tenue en exclusif par un programme', 0x88890004: 'invalidée, en train de changer', 0x88890010: 'service audio de Windows arrêté' }; // i18n-ignore : journal
+  const code = hr >>> 0;
+  return `0x${code.toString(16).toUpperCase()}${known[code] ? ` : ${known[code]}` : ''}`;
+}
+
 /** Une sortie audio et ses sessions, telles que Windows les donne (audioSnapshot de win-displays). */
 export interface PlayingEndpoint {
   id: string;
