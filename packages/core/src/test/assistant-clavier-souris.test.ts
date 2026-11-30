@@ -46,19 +46,19 @@ test('assistant complet à la souris : seul le relevé des boutons se fait sur l
         ...keyboard('KeyJ', 'KeyL', 'KeyK', 'KeyU'), // les quatre obligatoires, sur la borne
         action('skip'), // Aide-mémoire, facultatif : passé à la souris
         action('finish'), // « Terminer le relevé » : récapitulatif
-        // Essai sur la borne ; Valider (K), essayé en dernier, passe à l'orientation.
+        // Essai sur la borne ; Valider (K), essayé en dernier, passe à l'affectation des écrans.
         ...keyboard('KeyJ', 'KeyL', 'KeyU', 'KeyK'),
-        control('confirm'), // orientation : playfield sur l'écran proposé
-        control('next'),
+        control('confirm'), // playfield : écran proposé
+        control('exit'), // backglass : aucun écran
+        control('exit'), // DMD : aucun écran
+        control('exit'), // topper : aucun écran
+        control('next'), // orientation du playfield
         control('previous'),
         control('confirm'), // flippers en bas
         control('next'),
         control('confirm'), // diagonale ; sans sortie audio, le son est sauté
         action('save'), // boutons du jeu validés, proposés sur ceux de l'interface
         action('save'), // tilt : continuer
-        control('exit'), // backglass : aucun écran
-        control('exit'), // DMD : aucun écran
-        control('exit'), // topper : aucun écran
         'click:.arrange-items li:last-child', // disposition : terminée
         control('confirm'), // récapitulatif : enregistrer
         control('confirm'), // continuer vers les tables
@@ -125,12 +125,12 @@ test('assistant complet au clavier : flèches, Entrée et Échap à chaque étap
       home,
       [
         ...keyboard('Enter'), // garder ces touches (boutons de l'interface d'abord)
-        ...keyboard('ArrowRight', 'ArrowLeft', 'Enter'), // playfield
+        ...keyboard('ArrowRight', 'ArrowLeft', 'Enter'), // écran du playfield
+        ...keyboard('Escape', 'Escape', 'Escape'), // backglass, DMD, topper : aucun écran
         ...keyboard('ArrowRight', 'ArrowLeft', 'Enter'), // flippers
         ...keyboard('ArrowRight', 'Enter'), // diagonale ; sans sortie audio, le son est sauté
         ...keyboard('Enter'), // boutons du jeu proposés : valider
         ...keyboard('Enter'), // tilt : continuer
-        ...keyboard('Escape', 'Escape', 'Escape'), // backglass, DMD, topper : aucun écran
         'click:.arrange-items li:last-child', // disposition : terminée
         ...keyboard('Enter'), // récapitulatif : enregistrer
         ...keyboard('Enter'), // continuer vers les tables

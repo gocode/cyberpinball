@@ -1,5 +1,5 @@
 // Ordre et étapes passables de l'assistant de premier démarrage (retour d'un joueur du forum, 30/11/2026) :
-// les boutons de l'interface d'abord, puis l'orientation, le son et les boutons du jeu (ordre redemandé le
+// les boutons de l'interface d'abord, puis les écrans, l'orientation, le son et les boutons du jeu (ordre redemandé le
 // 30/11/2026) ; chaque étape facultative se passe en disant ce qui arrive et où la refaire, les étapes obligatoires disent pourquoi, et tout se lit en français comme en anglais.
 
 import assert from 'node:assert/strict';
@@ -14,20 +14,17 @@ const progress = require(path.join(REPO_ROOT, 'app', 'dist', 'wizard-progress.js
   progressView(phase: string, stepLabel: string | undefined, count?: string): Item[] | undefined;
 };
 
-test('ordre voulu de la frise : boutons de l’interface, orientation, son, boutons du jeu, puis le reste', () => {
-  const current = (phase: string, orientationFirst = false) => {
-    const items = (progress as unknown as { progressView(p: string, s: undefined, c: undefined, o: boolean): Item[] }).progressView(phase, undefined, undefined, orientationFirst);
-    return items.findIndex((i) => i.state === 'current');
-  };
+test('ordre voulu de la frise : boutons de l’interface, écrans, orientation, son, boutons du jeu, puis le reste', () => {
+  const current = (phase: string) => progress.progressView(phase, undefined)!.findIndex((i) => i.state === 'current');
   assert.equal(current('buttonsChoice'), 0, 'les boutons de l’interface d’abord : de quoi naviguer');
   assert.equal(current('navigation'), 0);
-  for (const phase of ['orient', 'flip', 'size']) assert.equal(current(phase), 1, `${phase} : l’orientation, deuxième`);
-  assert.equal(current('assign', true), 1, 'l’écran du playfield choisi en tête fait partie de l’orientation');
-  for (const phase of ['setups', 'sound', 'channels']) assert.equal(current(phase), 2, `${phase} : le son, troisième`);
-  assert.equal(current('buttons'), 3, 'les boutons du jeu, quatrièmes');
-  assert.equal(current('plunger'), 4);
-  assert.equal(current('tilt'), 5);
-  assert.equal(current('assign'), 6, 'les autres rôles d’écran après le tilt');
+  assert.equal(current('assign'), 1, 'l’affectation des écrans, deuxième');
+  for (const phase of ['orient', 'flip', 'size']) assert.equal(current(phase), 2, `${phase} : l’orientation, troisième`);
+  for (const phase of ['setups', 'sound', 'channels']) assert.equal(current(phase), 3, `${phase} : le son, quatrième`);
+  assert.equal(current('buttons'), 4, 'les boutons du jeu, cinquièmes');
+  assert.equal(current('plunger'), 5);
+  assert.equal(current('tilt'), 6);
+  assert.equal(current('arrange'), 7);
   assert.equal(current('summary'), 8);
 });
 

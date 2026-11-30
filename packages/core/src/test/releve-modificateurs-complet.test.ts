@@ -29,8 +29,8 @@ test('assistant complet d’une PinOne : les MagnaSave mis sur l’aide-mémoire
         // Essai des boutons de l'interface, puis Valider : l'orientation (30/11/2026 : avant les boutons du jeu),
         // puis les boutons du jeu proposés sur ceux de l'interface, validés tels quels.
         'Clavier:ShiftLeft', 'ShiftRight', 'Clavier:Escape', 'Clavier:Digit1',
-        // (Valider est maintenant Digit1 : l'écran, les flippers et la diagonale proposés.)
-        'Clavier:Digit1', 'Clavier:Digit1', 'Clavier:Digit1',
+        // (Valider est maintenant Digit1 : les quatre écrans, les flippers et la diagonale proposés.)
+        'Clavier:Digit1', 'Clavier:Digit1', 'Clavier:Digit1', 'Clavier:Digit1', 'Clavier:Digit1', 'Clavier:Digit1',
         'Clavier:Digit1',
         'CtrlQ',
       ],

@@ -12,15 +12,15 @@ interface ProgressStep {
 
 /** Étapes de l'assistant complet, dans l'ordre où il les enchaîne. */
 const STEPS: readonly ProgressStep[] = [
-  // Ordre voulu (30/11/2026) : de quoi naviguer d'abord (boutons de l'interface), puis l'orientation
-  // de l'écran du playfield, le son, les boutons du jeu, et le reste.
+  // Ordre voulu (30/11/2026) : de quoi naviguer d'abord (boutons de l'interface), puis l'affectation des
+  // écrans, l'orientation du playfield, le son, les boutons du jeu, et le reste.
   { label: () => t('Boutons de l’interface'), phases: ['buttonsChoice', 'navigation', 'navigationSummary'] },
+  { label: () => t('Écrans'), phases: ['assign'] },
   { label: () => t('Orientation'), phases: ['orient', 'flip', 'size'] },
   { label: () => t('Son'), phases: ['setups', 'sound', 'channels'] },
   { label: () => t('Boutons du jeu'), phases: ['buttons', 'buttonsSummary'] },
   { label: () => t('Lanceur'), phases: ['plunger'] },
   { label: () => t('Nudge et tilt'), phases: ['tilt'] },
-  { label: () => t('Écrans'), phases: ['assign'] },
   { label: () => t('Disposition'), phases: ['arrange'] },
   { label: () => t('Récapitulatif'), phases: ['summary'] },
 ];
@@ -38,12 +38,11 @@ export interface ProgressItem {
  * étapes de l'assistant complet ; `count` complète le nom de l'étape en cours (« Bouton 1 sur 4 »).
  * Rien une fois l'assistant fini : l'écran du résultat dit déjà que tout est enregistré.
  */
-export function progressView(phase: WizardPhase, stepLabel: string | undefined, count?: string, orientationFirst = false): ProgressItem[] | undefined {
+export function progressView(phase: WizardPhase, stepLabel: string | undefined, count?: string): ProgressItem[] | undefined {
   if (phase === 'done') return undefined;
   const name = (label: string) => (count ? `${label} · ${count}` : label);
   if (stepLabel) return [{ label: name(stepLabel), state: 'current' }];
-  // Le choix de l'écran du playfield, au début de l'orientation, fait partie de cette étape.
-  const at = phase === 'assign' && orientationFirst ? 1 : STEPS.findIndex((s) => s.phases.includes(phase));
+  const at = STEPS.findIndex((s) => s.phases.includes(phase));
   return STEPS.map((s, i) => ({
     number: i + 1,
     ...(i === at && { label: name(s.label()) }),

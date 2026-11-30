@@ -824,8 +824,6 @@ export const messages: Record<string, string> = {
     'Required step: {why}',
   'Orientation':
     'Orientation',
-  'Écran du playfield':
-    'Playfield screen',
   'Les flippers et Start sont indispensables : sans eux, on ne peut ni choisir une table ni jouer.':
     'The flippers and Start are essential: without them you can neither pick a table nor play.',
   'Ces boutons pilotent toute la suite de l’assistant et le front-end : sans eux, impossible de naviguer.':
