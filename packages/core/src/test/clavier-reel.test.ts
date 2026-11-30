@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { BUTTONS, INTERFACE_KEYS } from '../buttons';
 import type { CabinetButtons } from '../model';
 import { loadCabinet } from '../store';
-import { cabinetIn, electron, GAME_BY_KEYBOARD, keyboard, ORIENTATION_D_ABORD, recorded, repeat, REPO, runWizard, sdlLibrary, skip } from './clavier-reel-outils';
+import { cabinetIn, electron, GAME_BY_KEYBOARD, keyboard, recorded, repeat, REPO, runWizard, sdlLibrary, skip } from './clavier-reel-outils';
 import { removeTempDir } from './temp-dir';
 
 // Relevé des boutons par le vrai chemin d'une touche du clavier : l'assistant, rendu hors
@@ -110,12 +110,13 @@ test('assistant complet au clavier : boutons de l’interface puis du jeu relev�
         // Borne neuve : « Vos boutons sont-ils déjà les bons ? » ; Échap (Exit) : modifier mes
         // boutons, sans être relevé. Les boutons de l'interface d'abord (16/11/2026) : ils pilotent
         // toute la suite. Retour (U) passe les réglages, le bureau Windows, le mode nuit et la sortie sans enregistrer.
-        ...ORIENTATION_D_ABORD,
         ...keyboard('Escape'),
         ...keyboard(...Object.values(navigation), 'KeyU', 'KeyU', 'KeyU', 'KeyU'),
         ...keyboard('KeyJ', 'KeyL', 'KeyU', 'KeyK'),
-        // Boutons du jeu proposés sur ceux de l'interface ; Retour arrière revient à l'interface,
-        // valider (K) la garde, puis « Tout modifier » et le jeu au clavier.
+        // Interface validée : l'orientation (écran, flippers, diagonale : valider, K), puis, sans sortie audio, le son est
+        // sauté et les boutons du jeu sont proposés sur ceux de l'interface ; Retour arrière revient à l'orientation
+        // (le son n'a rien à régler), valider (K) la rejoue jusqu'aux boutons du jeu, puis « Tout modifier » et le jeu au clavier.
+        ...keyboard('KeyK', 'KeyK', 'KeyK'),
         ...keyboard('Backspace', 'KeyK'),
         'click:#actions button:nth-child(4)',
         ...keyboard(...Object.values(GAME_BY_KEYBOARD)),
@@ -143,13 +144,13 @@ test('assistant complet au clavier : boutons de l’interface puis du jeu relev�
   }
 });
 
-test('premiers boutons d’une borne neuve (après l’orientation) : sans réponse, le délai garde les touches et l’assistant continue', { skip, timeout: 290_000 }, () => {
+test('premiers boutons d’une borne neuve : sans réponse, le délai garde les touches et l’assistant continue par l’orientation', { skip, timeout: 290_000 }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cyberpinball-premier-delai-'));
   try {
     const home = path.join(dir, 'home');
     // Le vrai délai, raccourci à 2 s ; l'autopilote attend sa fin (« FinDuDelai ») au lieu de 21 s comptées à part,
     // qui sous charge pouvaient finir avant lui (26/11/2026).
-    const output = runWizard(home, [...ORIENTATION_D_ABORD, 'FinDuDelai', 'CtrlQ'], [], { CYBERPINBALL_DELAI_BOUTONS_MS: '2000' });
+    const output = runWizard(home, ['FinDuDelai', 'CtrlQ'], [], { CYBERPINBALL_DELAI_BOUTONS_MS: '2000' });
     assert.doesNotMatch(output, /au bout d’une minute/, output);
     assert.doesNotMatch(output, /Assistant : relevé game/, output);
     assert.match(output, /Assistant : « Quitter sans enregistrer \? » \(assign\)/, output);

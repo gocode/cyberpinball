@@ -11,6 +11,9 @@ son interface).
 
 ## 0.2.5
 
+- Assistant de premier démarrage : nouvel ordre, pensé pour que le joueur puisse naviguer avant de choisir quoi que ce soit. D'abord les boutons de l'interface (de quoi se déplacer et valider), puis l'orientation des écrans, puis le réglage du son, puis les boutons du jeu, et ensuite seulement le lanceur, le nudge et le tilt, les autres écrans, la disposition et le récapitulatif.
+- L'écran d'entrée « Tes boutons répondent-ils ? » est retiré : le premier écran redevient « Vos boutons sont-ils déjà les bons ? », qui sert maintenant de point de départ à toute l'assistance.
+- Retour arrière : des boutons du jeu on revient au son (ou, s'il n'y a aucune sortie audio à régler, à l'orientation), et du son à l'orientation ; la frise des étapes suit le nouvel ordre.
 - Lanceur analogique : l'essai de l'assistant relève la position du lanceur à chaque sondage de la manette (toutes les 10 ms) et non plus toutes les 30 ms. Un lâcher aussitôt tiré ne tenait que quelques millisecondes à plein recul et la jauge l'ignorait (tiré à fond, elle indiquait 34 à 60 %).
 - Le journal garde les relevés qui précèdent chaque tir (instant et position), pour voir ce que le lanceur envoie vraiment quand la force paraît faible.
 - Assistant de premier démarrage, borne neuve : le premier écran (orientation) demande d'abord "Tes boutons répondent-ils ?". Un flipper, Start ou Exit qui répond laisse l'orientation continuer.

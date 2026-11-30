@@ -9,6 +9,9 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- First-run wizard: new order, so players can navigate before choosing anything. The interface buttons come first (to move around and confirm), then the screen orientation, then the sound setup, then the game buttons, and only afterwards the plunger, nudge and tilt, the other screens, the layout and the summary.
+- The "Do your buttons respond?" entry screen is removed: the first screen is again "Are your buttons already right?", now the starting point of the whole wizard.
+- Going back: from the game buttons back to the sound (or, when there is no audio output to set up, to the orientation), and from the sound back to the orientation; the step bar follows the new order.
 - Analog plunger: the wizard's test now reads the plunger position on every controller poll (every 10 ms) instead of every 30 ms. A plunger let go right after being pulled only stayed at full pull for a few milliseconds and the gauge missed it (pulled all the way, it read 34 to 60 %).
 - The log keeps the readings before each shot (time and position), to see what the plunger really sends when the strength looks low.
 - First-start wizard, new cabinet: the first screen (orientation) now asks "Do your buttons respond?" first. A flipper, Start or Exit that answers lets the orientation continue.

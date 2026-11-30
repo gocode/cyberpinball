@@ -282,8 +282,6 @@ interface Wizard {
   layoutAsked?: boolean;
   /** Assistant complet, avant les boutons : l'écran du playfield et son orientation passent en premier (5/12/2026). */
   layoutFirst?: boolean;
-  /** Borne neuve, premier écran : « Tes boutons répondent-ils ? » tant qu'aucun bouton n'a répondu (startEntryCheck). */
-  entry?: { deadline: number };
   /** Rôles auxquels on a répondu « aucun écran » dans cette session. */
   unassigned: Set<RoleId>;
   /**
@@ -623,8 +621,6 @@ let stateSent = 0;
 const stateShown = new Map<number, number>();
 let actionsReceived = 0;
 let buttonsTimedOut = false;
-/** La question d'entrée « Tes boutons répondent-ils ? » a envoyé le joueur aux boutons (essais). */
-let entryTimedOut = false;
 const autopilotWaiters = new Set<() => void>();
 function wakeAutopilot(): void {
   for (const check of [...autopilotWaiters]) check();
@@ -720,8 +716,6 @@ async function runAutopilot(codes: string[], captureDir: string | undefined): Pr
     if (wait) await delay(Number(wait[1]) * 1000);
     else if (code === 'FinDuDelai') await autopilotUntil(() => buttonsTimedOut, 'le délai des boutons ne s’est pas écoulé'); // i18n-ignore : console de l'autopilote
     else if (code === 'SansBoutons') buttonsTimeout();
-    // « DelaiEntree » : jusqu'à ce que la question d'entrée (« Tes boutons répondent-ils ? ») renvoie aux boutons, par sa propre horloge.
-    else if (code === 'DelaiEntree') await autopilotUntil(() => entryTimedOut, 'la question d’entrée n’a pas renvoyé aux boutons'); // i18n-ignore : console de l'autopilote
     // « Sorties:<fichier> » : les sorties audio relues ensuite viennent de ce fichier, comme si le
     // joueur avait changé un réglage du panneau Son de Windows (carte passée en 7.1).
     else if (code.startsWith('Sorties:')) process.env.CYBERPINBALL_AUDIO_OUTPUTS = code.slice(8);
@@ -830,9 +824,6 @@ function handleKey(input: Input): boolean {
   }
 
   if (wizard.phase === 'done') return continueToTables();
-
-  // Première question d'une borne neuve : un bouton qui fait quelque chose a répondu (startEntryCheck).
-  if (wizard.entry && !input.isAutoRepeat && (is(KEYS.previous) || is(KEYS.next) || is(KEYS.confirm) || is(KEYS.exit) || is(KEYS.back))) entryAnswered();
 
   // Un bouton de joystick quand aucun bouton de la borne n'en est un : VPX vient d'être installé et
   // lit un Pinscape dont les boutons n'ont pas pu être relevés. Retour au relevé.
@@ -1306,7 +1297,7 @@ function inForceKeys(set: KeySet): SetKeys {
 }
 
 /** Ce que la souris envoie depuis screen.js. */
-type WizardAction = { type: 'button'; index: number } | { type: 'buttons'; action: ButtonsAction | PlungerAction | TiltAction | TestAction } | { type: 'quit'; op: 'ask' | 'yes' | 'no' } | ArrangeAction | ControlAction | { type: 'skipStep' } | { type: 'entryButtons' };
+type WizardAction = { type: 'button'; index: number } | { type: 'buttons'; action: ButtonsAction | PlungerAction | TiltAction | TestAction } | { type: 'quit'; op: 'ask' | 'yes' | 'no' } | ArrangeAction | ControlAction | { type: 'skipStep' };
 
 /**
  * Étapes dont les commandes se cliquent comme on presse leur bouton (wizard-controls.ts). Pas le
@@ -1373,16 +1364,16 @@ function reviewSet(set: KeySet, keys: SetKeys = inForceKeys(set), last?: string)
  * ceux du jeu ; avant l'interface, sur une borne neuve, « Vos boutons sont-ils déjà les bons ? ».
  * Rien avant la première étape (étape seule, ou interface d'une borne configurée).
  */
-function previousStepOf(set: KeySet): 'interface' | 'choice' | undefined {
+function previousStepOf(set: KeySet): 'sound' | 'choice' | undefined {
   if (only) return undefined;
-  if (set === GAME_KEYS) return 'interface';
+  if (set === GAME_KEYS) return 'sound';
   return wizard.buttons === undefined ? 'choice' : undefined;
 }
 
 /** « ◀ Précédent » au récapitulatif, ou au premier bouton du relevé : l'étape d'avant. */
 function previousStep(): void {
   const target = previousStepOf(wizard.capture!.set);
-  if (target === 'interface') reviewSet(INTERFACE_KEYS, inForceKeys(INTERFACE_KEYS), wizard.navigation ? undefined : DEFAULTS_LAST);
+  if (target === 'sound') startSound(true);
   else if (target === 'choice') startChoice();
 }
 
@@ -1662,10 +1653,6 @@ function handleWizardAction(action: WizardAction): void {
     skipStep();
     return;
   }
-  if (action.type === 'entryButtons') {
-    if (wizard.entry && wizard.phase === 'assign' && !busy) entryToButtons(false);
-    return;
-  }
   if (action.type === 'arrange') {
     if (wizard.phase !== 'arrange') return;
     afterArrange(arrangeAction(arrangeHost(), wizard.arrange!, action));
@@ -1712,7 +1699,7 @@ function runButtonsAction(action: ButtonsAction): void {
       // Les touches affichées, comme « Touches par défaut » puis « Valider » : l'assistant continue.
       // Les boutons de l'interface gardés : ceux du jeu proposés sur les mêmes boutons, à valider.
       if (wizard.phase !== 'buttonsChoice') return;
-      return reviewSet(GAME_KEYS, gameFromNavigation(wizard.navigation), FROM_INTERFACE_LAST);
+      return startOrientationFirst();
     case 'modify':
       // Les boutons de l'interface d'abord : ils pilotent toute la suite. Ceux du jeu sont proposés dessus.
       if (wizard.phase !== 'buttonsChoice') return;
@@ -1814,14 +1801,13 @@ function finishCapture(capture: ButtonCapture): void {
 /** Personne n'a touché à rien : les touches actuelles restent (celles des encodeurs sur une nouvelle borne). */
 function buttonsTimeout(): void {
   buttonsTimedOut = true;
-  entryAnswered();
   stopButtonsCountdown();
   wizard.capture = undefined;
   if (buttonsOnly) {
     continueToTables();
     return;
   }
-  startScreens();
+  startOrientationFirst();
   wizard.notice = wizard.buttons
     ? t('Boutons : aucun bouton pressé, touches actuelles gardées.')
     : t('Boutons : aucun bouton pressé, touches par défaut des encodeurs gardées.');
@@ -1849,11 +1835,11 @@ function skipStep(): void {
       break;
     case 'disposition':
       wizard.arrange = undefined;
-      startSound();
+      wizard.phase = 'summary';
       break;
     default:
       wizard.sound = undefined;
-      wizard.phase = 'summary';
+      soundDone();
   }
   wizard.notice = skippedNotice(step);
   broadcast();
@@ -1874,9 +1860,30 @@ function acceptButtons(): void {
   wizard.capture = undefined;
   if (only) saveStep();
   else if (capture.set === INTERFACE_KEYS) {
-    if (wizard.buttons) reviewSet(GAME_KEYS);
-    else reviewSet(GAME_KEYS, gameFromNavigation(wizard.navigation), FROM_INTERFACE_LAST);
+    startOrientationFirst();
   } else startPlunger();
+}
+
+/**
+ * Les boutons du jeu, après le son : sur une borne neuve proposés sur ceux de l'interface
+ * (gameFromNavigation), sinon ceux en vigueur.
+ */
+function startGameButtons(): void {
+  if (wizard.buttons) reviewSet(GAME_KEYS);
+  else reviewSet(GAME_KEYS, gameFromNavigation(wizard.navigation), FROM_INTERFACE_LAST);
+}
+
+/** Fin de l'étape « Son » : seule, son récapitulatif ; dans l'assistant complet, les boutons du jeu. */
+function soundDone(): void {
+  if (only) wizard.phase = 'summary';
+  else startGameButtons();
+}
+
+/** Retour de l'étape « Son » : l'orientation, juste avant, à sa dernière question (la diagonale). */
+function backToOrientation(): void {
+  wizard.sound = undefined;
+  wizard.layoutFirst = true;
+  wizard.phase = 'size';
 }
 
 // ---------------------------------------------------------------------------
@@ -2484,49 +2491,6 @@ function startOrientationFirst(): void {
   wizard.phase = 'assign';
   wizard.roleIndex = 0;
   wizard.option = defaultOption();
-  startEntryCheck();
-}
-
-/**
- * Borne neuve : l'orientation se règle avec des boutons que rien n'a encore relevés. Le premier écran
- * demande donc « Tes boutons répondent-ils ? » : un flipper, Start, Exit ou un clic le valident et
- * l'orientation continue ; sans réponse dans le délai (20 s), ou sur « Mes boutons ne répondent pas »,
- * les boutons se règlent d'abord (entryToButtons), puis l'orientation, comme avant le 30/11/2026.
- * Une borne déjà réglée n'a pas cette question : ses boutons sont connus.
- */
-function startEntryCheck(): void {
-  stopButtonsCountdown();
-  delete wizard.entry;
-  if (wizard.buttons !== undefined) return;
-  wizard.entry = { deadline: Date.now() + BUTTONS_TIMEOUT_MS };
-  buttonsCountdown = setInterval(() => {
-    const entry = wizard.entry;
-    if (!entry || wizard.phase !== 'assign') stopButtonsCountdown();
-    else if (Date.now() >= entry.deadline) {
-      // Une question de sortie ouverte, ou un travail en cours : la question attend.
-      if (!wizard.quit && !wizard.leaving && !busy) entryToButtons(true);
-    } else broadcast();
-  }, 1000);
-}
-
-/** Un bouton a répondu : la question d'entrée est réglée. */
-function entryAnswered(): void {
-  if (!wizard.entry) return;
-  delete wizard.entry;
-  stopButtonsCountdown();
-}
-
-/** Les boutons d'abord (rien n'a répondu, ou le joueur le dit) : relevé, lanceur, tilt, puis l'orientation. */
-function entryToButtons(timedOut: boolean): void {
-  entryAnswered();
-  entryTimedOut = true;
-  wizard.layoutFirst = false;
-  wizard.notice = undefined;
-  startButtons(true);
-  wizard.notice = timedOut
-    ? t('Aucun bouton n’a répondu : on règle d’abord tes boutons, puis l’orientation de l’écran.')
-    : t('On règle d’abord tes boutons, puis l’orientation de l’écran.');
-  broadcast();
 }
 
 /**
@@ -2582,10 +2546,10 @@ function handleLayoutKey(is: (group: string[]) => boolean): boolean {
   else if (is(KEYS.confirm)) {
     if (isOnly('playfield')) wizard.phase = 'summary';
     else if (wizard.layoutFirst) {
-      // Première étape finie : les boutons, puis le reste des écrans (startScreens).
+      // Orientation finie : le son, puis les boutons du jeu et le reste des écrans (startScreens).
       wizard.layoutFirst = false;
       wizard.notice = undefined;
-      startButtons(true);
+      startSound();
     } else {
       wizard.phase = 'assign';
       nextRole();
@@ -2785,19 +2749,22 @@ function loadAudioOutputs(): ObservedAudioOutput[] {
 }
 
 /**
- * Après les écrans : chaque sortie audio joue son son, le joueur dit où il l'a
+ * Après l'orientation : chaque sortie audio joue son son, le joueur dit où il l'a
  * entendu. Les rôles partent du modèle existant, sinon des propositions : le
- * haut-parleur de l'écran du fronton pour le fronton, une carte 7.1 (à défaut le
- * haut-parleur de l'écran du playfield) pour le plateau.
+ * haut-parleur de l'écran du fronton pour le fronton (s'il est déjà choisi), une carte 7.1
+ * (à défaut le haut-parleur de l'écran du playfield) pour le plateau.
+ * `back` : on y revient depuis les boutons du jeu ; sans sortie à régler, l'étape se saute
+ * dans ce sens aussi (retour à l'orientation, pas au même écran).
  */
-function startSound(): void {
+function startSound(back = false): void {
   const before = previousAudioRoles();
   const known = new Set(Object.values(before));
   // Virtuelles et Bluetooth écartées, sauf si elles avaient déjà un rôle.
   const outputs = audio.filter((o) => isCabinetCandidate(o) || known.has(o.endpointId));
   if (outputs.length === 0) {
     wizard.sound = undefined;
-    wizard.phase = 'summary';
+    if (back) backToOrientation();
+    else soundDone();
     return;
   }
   const reasons = new Map<string, string>();
@@ -2834,10 +2801,7 @@ function handleSetupsKey(is: (group: string[]) => boolean): boolean {
   const count = setups.list.length + 2;
   if (is(KEYS.back) || is(KEYS.exit) || (is(KEYS.confirm) && isSetupsBack(setups))) {
     if (isOnly('son')) askQuit();
-    else {
-      wizard.sound = undefined;
-      startArrangeStep();
-    }
+    else backToOrientation();
     return true;
   }
   if (is(KEYS.previous)) setups.index = (setups.index + count - 1) % count;
@@ -2865,7 +2829,7 @@ function trySetup(setup: AudioSetup): void {
   sound.pairIndex = 0;
   sound.places = {};
   if (setup.playfieldMode === 'stereo' || setup.id === 'keep') {
-    wizard.phase = 'summary';
+    soundDone();
     return;
   }
   const output = audioById(setup.roles.playfield)!;
@@ -2941,10 +2905,7 @@ function handleSoundKey(is: (group: string[]) => boolean): boolean {
     if (sound.index > 0) sound.index--;
     // Son seul : rien avant la première sortie, Retour arrière propose de quitter sans enregistrer.
     else if (isOnly('son')) askQuit();
-    else {
-      wizard.sound = undefined;
-      startArrangeStep();
-    }
+    else backToOrientation();
     return true;
   }
   if (is(KEYS.previous)) set(true, false);
@@ -2973,7 +2934,8 @@ function finishOutputs(): void {
   }
   const card = sound.stereoDeclined ? undefined : stereoSurroundCandidate(sound.outputs, sound.roles, displays);
   if (card) sound.stereoCard = { endpointId: card.endpointId, state: 'ask' };
-  wizard.phase = card ? 'channels' : 'summary';
+  if (card) wizard.phase = 'channels';
+  else soundDone();
 }
 
 /** Relecture des sorties pendant que le joueur règle sa carte en 7.1 dans le panneau Son. */
@@ -3049,7 +3011,7 @@ function handleStereoCardKey(is: (group: string[]) => boolean): boolean {
     stopStereoWatch();
     sound.stereoCard = undefined;
     sound.stereoDeclined = true;
-    wizard.phase = 'summary';
+    soundDone();
     return true;
   }
   if (!is(KEYS.confirm)) return false;
@@ -3105,7 +3067,7 @@ function handleChannelKey(is: (group: string[]) => boolean): boolean {
   if (sound.pairIndex + 1 < pairs.length) sound.pairIndex++;
   else {
     sound.test = { endpointId: output.endpointId, result: playfieldModeFromTest(sound.places) };
-    wizard.phase = 'summary';
+    soundDone();
   }
   return true;
 }
@@ -3225,8 +3187,9 @@ function backFromSummary(): void {
     wizard.roleIndex = ROLES.length;
     return goBack();
   }
+  if (!only) return startArrangeStep();
   const sound = wizard.sound;
-  if (!sound) return isOnly('son') ? askQuit() : startArrangeStep();
+  if (!sound) return askQuit();
   // Configuration proposée en stéréo (ou réglages gardés) : retour à la liste.
   if (sound.chosen && sound.setups && (sound.chosen.playfieldMode === 'stereo' || sound.chosen.id === 'keep')) {
     sound.chosen = undefined;
@@ -3414,7 +3377,7 @@ function startMode(): void {
   restart();
   switch (only?.id) {
     case undefined:
-      return startOrientationFirst();
+      return startButtons(true);
     case 'boutons':
       return startButtons(true);
     case 'interface':
@@ -3804,7 +3767,7 @@ function afterArrange(outcome: ArrangeOutcome): void {
   if (wizard.free) return afterFreePlacement(outcome);
   if (outcome === 'done') {
     if (arrangeOnly) saveStep();
-    else startSound();
+    else wizard.phase = 'summary';
   } else if (outcome === 'back') {
     // Disposition seule : rien avant l'éditeur, Exit propose de quitter sans enregistrer.
     if (arrangeOnly) askQuit();
@@ -4131,21 +4094,8 @@ function viewForPhase(index: number) {
     const placed = roleOptions().some((o) => o.zone);
     // Rôle dmd : la réponse dit FullDMD ou DMD seul.
     const named = option?.dmdKind ? dmdKindLabel(option.dmdKind) : role.label;
-    // Borne neuve : « Tes boutons répondent-ils ? », sur l'écran que le joueur regarde (startEntryCheck).
-    const entry = wizard.entry && wizard.layoutFirst && option?.display === index ? wizard.entry : undefined;
-    const entryAction = entry && {
-      id: 'entryButtons',
-      label: t('Mes boutons ne répondent pas : les régler d’abord'),
-      keys: '',
-      act: { type: 'entryButtons' },
-      reason: t('Relève tes boutons, puis reviens à l’orientation de l’écran.'),
-      selected: false,
-    };
     return {
       ...base,
-      ...(entry && {
-        notice: t('Tes boutons répondent-ils ? Appuie sur un flipper ou sur Start. Sans réponse dans {n} s, on règle d’abord tes boutons.', { n: Math.max(0, Math.ceil((entry.deadline - Date.now()) / 1000)) }),
-      }),
       highlight: option?.display === index,
       prompt: option?.free
         ? t('{role} : placer librement…', { role: role.label })
@@ -4177,16 +4127,13 @@ function viewForPhase(index: number) {
       // « Aucun écran » : son Exit est la sortie sans enregistrer, déjà en haut de chaque écran.
       actions:
         option?.display === index
-          ? [
-              ...controls([
-                wizard.roleIndex > 0 && { role: 'back', label: t('Revenir') },
-                { role: 'previous', label: t('◀ Écran précédent') },
-                { role: 'next', label: t('Écran suivant ▶') },
-                { role: 'confirm', label: option?.free ? t('Ouvrir l’éditeur') : t('Valider'), primary: true },
-                !role.required && { role: 'exit', label: t('Aucun écran') },
-              ]),
-              ...(entryAction ? [entryAction] : []),
-            ]
+          ? controls([
+              wizard.roleIndex > 0 && { role: 'back', label: t('Revenir') },
+              { role: 'previous', label: t('◀ Écran précédent') },
+              { role: 'next', label: t('Écran suivant ▶') },
+              { role: 'confirm', label: option?.free ? t('Ouvrir l’éditeur') : t('Valider'), primary: true },
+              !role.required && { role: 'exit', label: t('Aucun écran') },
+            ])
           : undefined,
     };
   }

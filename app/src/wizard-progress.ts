@@ -12,15 +12,16 @@ interface ProgressStep {
 
 /** Étapes de l'assistant complet, dans l'ordre où il les enchaîne. */
 const STEPS: readonly ProgressStep[] = [
-  // Première étape (5/12/2026) : l'écran du playfield et son orientation, avant les boutons.
-  { label: () => t('Orientation'), phases: ['orient', 'flip', 'size'] },
+  // Ordre voulu (30/11/2026) : de quoi naviguer d'abord (boutons de l'interface), puis l'orientation
+  // de l'écran du playfield, le son, les boutons du jeu, et le reste.
   { label: () => t('Boutons de l’interface'), phases: ['buttonsChoice', 'navigation', 'navigationSummary'] },
+  { label: () => t('Orientation'), phases: ['orient', 'flip', 'size'] },
+  { label: () => t('Son'), phases: ['setups', 'sound', 'channels'] },
   { label: () => t('Boutons du jeu'), phases: ['buttons', 'buttonsSummary'] },
   { label: () => t('Lanceur'), phases: ['plunger'] },
   { label: () => t('Nudge et tilt'), phases: ['tilt'] },
   { label: () => t('Écrans'), phases: ['assign'] },
   { label: () => t('Disposition'), phases: ['arrange'] },
-  { label: () => t('Son'), phases: ['setups', 'sound', 'channels'] },
   { label: () => t('Récapitulatif'), phases: ['summary'] },
 ];
 
@@ -41,8 +42,8 @@ export function progressView(phase: WizardPhase, stepLabel: string | undefined, 
   if (phase === 'done') return undefined;
   const name = (label: string) => (count ? `${label} · ${count}` : label);
   if (stepLabel) return [{ label: name(stepLabel), state: 'current' }];
-  // Le choix de l'écran du playfield, avant les boutons, fait partie de la première étape.
-  const at = phase === 'assign' && orientationFirst ? 0 : STEPS.findIndex((s) => s.phases.includes(phase));
+  // Le choix de l'écran du playfield, au début de l'orientation, fait partie de cette étape.
+  const at = phase === 'assign' && orientationFirst ? 1 : STEPS.findIndex((s) => s.phases.includes(phase));
   return STEPS.map((s, i) => ({
     number: i + 1,
     ...(i === at && { label: name(s.label()) }),

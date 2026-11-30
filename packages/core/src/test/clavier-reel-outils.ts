@@ -86,8 +86,11 @@ export function runWizard(home: string, codes: string[], args: string[], extra: 
 
 export const keyboard = (...codes: string[]) => codes.map((c) => `Clavier:${c}`);
 
-/** L'assistant complet commence par l'orientation (30/11/2026) : playfield sur l'écran proposé, flippers en bas, diagonale proposée. */
-export const ORIENTATION_D_ABORD = keyboard('Enter', 'Enter', 'Enter');
+/**
+ * L'orientation vient juste après les boutons de l'interface (30/11/2026) : playfield sur l'écran proposé,
+ * flippers en bas, diagonale proposée. Sans sortie audio (ces essais), le son est sauté : les boutons du jeu suivent.
+ */
+export const ORIENTATION = keyboard('Enter', 'Enter', 'Enter');
 export const repeat = (code: string, n: number) => Array.from({ length: n }, () => code);
 
 /** Ligne de trace d'un relevé (handleButtonKey, sans opérateur). */
@@ -137,7 +140,7 @@ export function firstScreenTests(cases: FirstScreenCase[]): void {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cyberpinball-premier-ecran-'));
       try {
         const home = path.join(dir, 'home');
-        const output = runWizard(home, [...ORIENTATION_D_ABORD, ...keys, 'CtrlQ'], []);
+        const output = runWizard(home, [...keys, 'CtrlQ'], []);
         assert.doesNotMatch(output, /Assistant : relevé game/, `${keys} : rien n’est relevé\n${output}`);
         // Garder : boutons de l'interface ; modifier : relevé ; flippers et flèches seuls : toujours le premier écran.
         assert.ok(output.includes(`Assistant : « Quitter sans enregistrer ? » (${phase})`), `${keys} : ${phase} attendu\n${output}`);
