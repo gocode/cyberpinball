@@ -219,6 +219,24 @@ body {
   }
 }
 
+/*
+ * Jamais de recouvrement (30/11/2026, photos d'un joueur : les consignes du bas passaient sous les
+ * commandes) : le contenu est dans une rangée qui ne grandit pas (minmax(0, 1fr)) ; ce qui ne tient
+ * pas en débordait sur le pied. Tout garde sa hauteur, sauf la liste, qui prend ce qui reste et
+ * défile (sa ligne en cours reste en vue, screen.js) ; trois lignes au moins lui sont gardées.
+ */
+.content > * {
+  flex-shrink: 0;
+}
+
+.content > .buttons-list {
+  flex-shrink: 1;
+  align-content: start;
+  min-height: 9vmin;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
 /* Étapes « Lanceur » et « Tilt » : une seule colonne de réglages, libellé à gauche, valeur à droite. */
 #screen.plunger .buttons-list {
   grid-template-columns: minmax(0, 1fr);
@@ -954,7 +972,8 @@ body.pointer [data-act] {
 }
 
 #screen.report .prompt {
-  font-size: 5vmin;
+  font-size: min(5vmin, 4.2vh);
+  line-height: 1.1;
 }
 
 .panel {
@@ -985,6 +1004,33 @@ body.pointer [data-act] {
 .panel.denser {
   font-size: 1.852vmin;
   line-height: 1.3;
+}
+
+/* Encore trop haut au plancher de 20 px : chaque liste sur deux colonnes (fitPanel, screen.js). */
+.panel.columns ul {
+  columns: 2;
+  column-gap: 3vmin;
+}
+
+.panel.columns li {
+  break-inside: avoid;
+}
+
+.panel.columns {
+  padding: 1.2vmin 2.4vmin;
+  line-height: 1.2;
+}
+
+.panel.columns h2 {
+  margin-bottom: 0.4vmin;
+}
+
+.panel.columns ul {
+  margin-bottom: 0.8vmin;
+}
+
+.panel.columns p {
+  margin-top: 0.2vmin;
 }
 
 .panel h2 {

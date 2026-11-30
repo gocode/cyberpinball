@@ -256,6 +256,7 @@ const SCROLLING: Record<string, string> = {
   'frontend.css | .overlay': 'écran plein (aide « Commandes », message) : rien à choisir ; plus haut que la fenêtre (bureau en 4:3, au plancher de 20 px), il part du haut, sous la marque, et défile à la molette au lieu de remonter sous les notifications',
   'settings.css | .list ul':'réglages de VPX (settings.ts) : une liste de réglages, pas de contenu ; Exit y remonte d’un niveau, Page préc./suiv. y sautent de dix',
   'settings.css | .detail': 'réglages de VPX : le détail du réglage choisi, rien à choisir ; MagnaSave le fait défiler (data-reading, lecture.test.ts)',
+  'screen.css | .content > .buttons-list': 'assistant (Boutons du jeu) : la liste des boutons relevés prend la place qui reste au lieu de passer sous les actions ; la ligne en cours reste visible (scroll-keeper.js), les flippers ne la quittent pas',
   'settings.css | .choices': 'réglages de VPX : les valeurs d’un réglage, panneau qu’Exit referme',
 };
 

@@ -9,6 +9,7 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- Setup wizard: the instructions at the bottom no longer slide under the action buttons. On "Game buttons" and on the summary, the button list takes the remaining room and scrolls (the current line stays in view); the summary switches to two columns if it is still too tall. Nothing overlaps any more, whatever the screen resolution and aspect ratio.
 - Back on the wheel after a game, the menu sound no longer goes through another output and the screens no longer reload: Cyber Pinball waits until Windows accepts the menu output again before putting the sound back on it, then restores the default output from before the game.
 - Pinball FX, Pinball FX3, Pinball FX Midnight and Future Pinball: when you press Exit during a game, a line over the game tells you how to get back to Cyber Pinball ("hold Exit 2 s"). It used to appear only on the loading screen, so nothing told you how to leave once the game was running.
 - Setup assistant: the "CYBER PINBALL" logo at the top of the assistant screens looks right again. The button test tiles had taken over its style (background, border, padding); the header grew and, during screen layout, PINBALL slipped under the panel.
