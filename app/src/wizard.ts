@@ -61,6 +61,9 @@ import {
   QUIT_HOLD_MS,
   stepCabinet,
   wizardStepOf,
+  wizardStepInfo,
+  skippedNotice,
+  skipStepLabel,
   type CabinetField,
   type WizardPhase,
   antivirusFirstLaunchNotice,
@@ -277,6 +280,8 @@ interface Wizard {
   sound?: SoundStep;
   /** Le bord des flippers et la diagonale ont été demandés dans cette session. */
   layoutAsked?: boolean;
+  /** Assistant complet, avant les boutons : l'écran du playfield et son orientation passent en premier (5/12/2026). */
+  layoutFirst?: boolean;
   /** Rôles auxquels on a répondu « aucun écran » dans cette session. */
   unassigned: Set<RoleId>;
   /**
@@ -1291,7 +1296,7 @@ function inForceKeys(set: KeySet): SetKeys {
 }
 
 /** Ce que la souris envoie depuis screen.js. */
-type WizardAction = { type: 'button'; index: number } | { type: 'buttons'; action: ButtonsAction | PlungerAction | TiltAction | TestAction } | { type: 'quit'; op: 'ask' | 'yes' | 'no' } | ArrangeAction | ControlAction;
+type WizardAction = { type: 'button'; index: number } | { type: 'buttons'; action: ButtonsAction | PlungerAction | TiltAction | TestAction } | { type: 'quit'; op: 'ask' | 'yes' | 'no' } | ArrangeAction | ControlAction | { type: 'skipStep' };
 
 /**
  * Étapes dont les commandes se cliquent comme on presse leur bouton (wizard-controls.ts). Pas le
@@ -1643,6 +1648,10 @@ function handleWizardAction(action: WizardAction): void {
     pressControl(action.role);
     return;
   }
+  if (action.type === 'skipStep') {
+    skipStep();
+    return;
+  }
   if (action.type === 'arrange') {
     if (wizard.phase !== 'arrange') return;
     afterArrange(arrangeAction(arrangeHost(), wizard.arrange!, action));
@@ -1797,10 +1806,41 @@ function buttonsTimeout(): void {
     continueToTables();
     return;
   }
-  wizard.phase = 'assign';
+  startScreens();
   wizard.notice = wizard.buttons
     ? t('Boutons : aucun bouton pressé, touches actuelles gardées.')
     : t('Boutons : aucun bouton pressé, touches par défaut des encodeurs gardées.');
+  broadcast();
+}
+
+/**
+ * « Passer cette étape » (assistant complet, étape facultative) : rien n'est changé à ce que l'étape
+ * décide (les réglages enregistrés restent), l'assistant passe à la suivante et dit où la refaire.
+ */
+function skipStep(): void {
+  const step = skippableStepNow();
+  if (!step || busy) return;
+  console.log(`Assistant : étape passée (${step.id})`); // i18n-ignore : journal
+  switch (step.id) {
+    case 'lanceur':
+      stopPlungerTimer();
+      wizard.plunger = undefined;
+      startTilt();
+      break;
+    case 'tilt':
+      stopTiltTimer();
+      wizard.tiltStep = undefined;
+      startScreens();
+      break;
+    case 'disposition':
+      wizard.arrange = undefined;
+      startSound();
+      break;
+    default:
+      wizard.sound = undefined;
+      wizard.phase = 'summary';
+  }
+  wizard.notice = skippedNotice(step);
   broadcast();
 }
 
@@ -1878,6 +1918,8 @@ function plungerViewFor(index: number, base: Record<string, unknown>) {
     rotation: index === previousPlayfieldIndex() ? edgeRotation(previousEdge() ?? 'bottom') : 0,
     highlight: true,
     ...view,
+    details: [explainOf('lanceur'), view.details].filter(Boolean).join(' '),
+    notice: view.notice ?? base.notice,
     // Revenir aux boutons du jeu, comme Retour arrière (assistant complet seulement).
     actions: [...controls([!only && { role: 'back', label: t('Revenir') }]), ...view.actions],
   };
@@ -1897,7 +1939,7 @@ const TILT_BROADCAST_MS = 33;
  */
 function startTilt(): void {
   if (!only && !wizard.tilt && !wizard.analog?.nudge && !hasBob(wizard.buttons) && !(proposedNudge(joystickAxes()) && !wizard.analog?.nudgeOff)) {
-    wizard.phase = 'assign';
+    startScreens();
     return;
   }
   wizard.notice = undefined;
@@ -1934,7 +1976,7 @@ function afterTilt(outcome: TiltOutcome): void {
   wizard.tiltStep = undefined;
   stopTiltTimer();
   if (only) saveStep();
-  else wizard.phase = 'assign';
+  else startScreens();
 }
 
 /** Étape « Tilt » : même écran partout, comme le lanceur ; droit sur l'ancien playfield. */
@@ -1946,6 +1988,8 @@ function tiltViewFor(index: number, base: Record<string, unknown>) {
     rotation: index === previousPlayfieldIndex() ? edgeRotation(previousEdge() ?? 'bottom') : 0,
     highlight: true,
     ...view,
+    details: [explainOf('tilt'), view.details].filter(Boolean).join(' '),
+    notice: view.notice ?? base.notice,
     // Revenir au lanceur, comme Retour arrière (assistant complet seulement).
     actions: [...controls([!only && { role: 'back', label: t('Revenir') }]), ...(view.actions ?? [])],
   };
@@ -2340,7 +2384,7 @@ function choiceView(common: Record<string, unknown>, inForceSet: SetKeys) {
     prompt: t('Tes boutons sont-ils déjà les bons ?'),
     // Le nom de l'étape est dans la frise du haut (wizard-progress.ts).
     name: '',
-    details: t('Ceux qui font circuler dans le front-end et dans l’assistant. Touches par défaut des encodeurs : la plupart des bornes les envoient déjà.'),
+    details: t('Ceux qui font circuler dans le front-end et dans l’assistant. Touches par défaut des encodeurs : la plupart des bornes les envoient déjà.') + ' ' + requiredNotice('interface'),
     buttons: capture.set.items.filter((b) => !b.advanced).map((b) => ({ label: b.label, key: inForceSet[b.id] ? keyLabel(inForceSet[b.id]) : b.required ? t('aucune') : t('facultatif'), state: 'done' })),
     actions: CHOICE_ACTIONS.map((id, i) => ({ id, label: ACTION_LABELS[id], selected: i === capture.action })),
     notice: seconds === undefined ? undefined : t('Sans réponse dans {n} s : ces touches sont gardées, l’assistant passe aux écrans.', { n: seconds }),
@@ -2403,6 +2447,31 @@ function joystickLine(): string {
   return t('Joysticks en cours de lecture…');
 }
 
+/**
+ * Première étape de l'assistant complet : l'écran du playfield, puis le bord des flippers et la
+ * diagonale (5/12/2026, retour d'un joueur : l'orientation arrivait trop tard, après les boutons).
+ * Elle demande le choix de l'écran du playfield, dont l'orientation dépend ; les autres rôles, la
+ * disposition et le son viennent après les boutons (startScreens). Les touches de l'assistant sont
+ * celles en vigueur (encodeurs), et chaque commande se clique : rien n'est relevé ici.
+ */
+function startOrientationFirst(): void {
+  wizard.layoutFirst = true;
+  wizard.phase = 'assign';
+  wizard.roleIndex = 0;
+  wizard.option = defaultOption();
+}
+
+/**
+ * Écrans après les boutons, le lanceur et le tilt : le playfield, choisi et orienté en première
+ * étape, n'est pas redemandé ; on passe aux autres rôles.
+ */
+function startScreens(): void {
+  wizard.phase = 'assign';
+  if (wizard.assignments.playfield === undefined || wizard.layoutFirst) return;
+  wizard.roleIndex = 0;
+  nextRole();
+}
+
 /** Après le choix du playfield : diagonale proposée depuis l'EDID, sinon la saisie précédente. */
 function startLayout(): void {
   wizard.phase = 'orient';
@@ -2444,7 +2513,12 @@ function handleLayoutKey(is: (group: string[]) => boolean): boolean {
   else if (is(KEYS.next)) wizard.diagonal = Math.min(DIAGONAL.max, wizard.diagonal + 1);
   else if (is(KEYS.confirm)) {
     if (isOnly('playfield')) wizard.phase = 'summary';
-    else {
+    else if (wizard.layoutFirst) {
+      // Première étape finie : les boutons, puis le reste des écrans (startScreens).
+      wizard.layoutFirst = false;
+      wizard.notice = undefined;
+      startButtons(true);
+    } else {
       wizard.phase = 'assign';
       nextRole();
     }
@@ -3008,7 +3082,7 @@ function soundQuestion(): { key: string; answers: SoundAnswer[]; initial: number
   const card = sound.stereoCard;
   if (card) {
     return card.state === 'ask'
-      ? { key: 'card:ask', answers: [{ label: t('Oui, passer en 7.1'), role: 'confirm' }, { label: t('Non, rester en stéréo'), role: 'exit' }, back], initial: 0 }
+      ? { key: 'card:ask', answers: [{ label: t('Oui, j’ai des exciters : passer en 7.1'), role: 'confirm' }, { label: t('Non, sans exciters : rester en stéréo'), role: 'exit' }, back], initial: 0 }
       : { key: 'card:windows', answers: [{ label: t('Rouvrir le panneau Son'), role: 'confirm' }, { label: t('Rester en stéréo'), role: 'exit' }, back], initial: 0 };
   }
   const output = playfieldAudio();
@@ -3149,6 +3223,9 @@ function buildAudio(): CabinetAudio | undefined {
   };
 }
 
+/** Paires qu'on fait sonner en coups graves : tout sauf l'avant (fronton), où les bips suffisent. */
+const bassPair = (pair: SpeakerPair): boolean => pair !== 'front';
+
 /** Son à jouer pour l'étape en cours : les bips d'une sortie, d'une paire de haut-parleurs, ou rien. */
 function wantedSound(): { kind: string; key: string; [field: string]: unknown } {
   const sound = wizard.sound;
@@ -3168,6 +3245,8 @@ function wantedSound(): { kind: string; key: string; [field: string]: unknown } 
       channels: output.channels,
       left: pair.left,
       right: pair.right,
+      // Arrière et côtés : les exciters (petits transducteurs) reçoivent des coups graves à compter, pas des bips.
+      bass: bassPair(pair.pair),
     };
   }
   return { kind: 'stop', key: '' };
@@ -3264,6 +3343,7 @@ function startMode(): void {
   restart();
   switch (only?.id) {
     case undefined:
+      return startOrientationFirst();
     case 'boutons':
       return startButtons(true);
     case 'interface':
@@ -3778,7 +3858,45 @@ function zonesView(index: number, option: RoleOption | undefined) {
   return parts;
 }
 
+/** Étape obligatoire : la raison, à la place du bouton « Passer ». */
+const requiredNotice = (id: WizardStepId) => t('Étape obligatoire : {why}', { why: wizardStepInfo(id).why ?? '' });
+
+/** À quoi sert une étape facultative, en mots de débutant (wizardsteps.ts). */
+const explainOf = (id: WizardStepId) => wizardStepInfo(id).explain;
+
+/** Étape facultative en cours dans l'assistant complet, celle qu'on peut passer. */
+function skippableStepNow(): WizardStep | undefined {
+  if (only || wizard.leaving || wizard.free) return undefined;
+  switch (wizard.phase) {
+    case 'plunger':
+      return wizardStepInfo('lanceur');
+    case 'tilt':
+      return wizardStepInfo('tilt');
+    case 'arrange':
+      return wizardStepInfo('disposition');
+    case 'setups':
+    case 'sound':
+    case 'channels':
+      return wizardStepInfo('son');
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * La vue de l'écran, plus « Passer cette étape (je la ferai plus tard) » sur une étape facultative :
+ * à la souris, sans touche de la borne ; ce que fait la passer, et ce qu'elle sert, sont dits dessous.
+ */
 function viewFor(index: number) {
+  const view = viewForPhase(index);
+  const step = skippableStepNow();
+  const shown = view as unknown as { highlight?: boolean; actions?: unknown[]; hint?: string };
+  if (!step || !shown.highlight) return view;
+  const skip = { id: 'skipStep', label: skipStepLabel(), keys: '', act: { type: 'skipStep' }, reason: step.skipEffect, selected: false };
+  return { ...view, actions: [...(shown.actions ?? []), skip] };
+}
+
+function viewForPhase(index: number) {
   const d = displays[index]!;
   const fp = fingerprintOf(d);
   // Premier rôle de l'écran (le playfield avant un DMD incrusté, le backglass avant le DMD du bas).
@@ -3846,6 +3964,7 @@ function viewFor(index: number) {
       }
       return {
         ...base,
+        details: requiredNotice('playfield'),
         highlight: true,
         prompt: t('Où sont les flippers ?'),
         step: t("Flippers {edge} de l'image Windows", { edge: EDGE_LABELS[edge] }),
@@ -3890,6 +4009,7 @@ function viewFor(index: number) {
     const fromEdid = edidDiagonal(d);
     return {
       ...base,
+      details: requiredNotice('playfield'),
       highlight: true,
       prompt: t('Diagonale de l’écran'),
       measure: `${wizard.diagonal}″`,
@@ -4171,7 +4291,7 @@ function soundView(index: number, base: { notice?: string } & Record<string, unk
       details,
       notice: card.notice ?? notice,
       step: asking
-        ? t('Exciters ou haut-parleurs sur le plateau (SSF, surround) ? Cette carte est réglée en {channels} dans Windows : pour les piloter, elle doit passer en 7.1.', { channels: channelsLabel(output.channels) })
+        ? t('As-tu des exciters (SSF : des haut-parleurs vibrants dans la caisse) ou des haut-parleurs de plateau en surround ? Cette carte est réglée en {channels} dans Windows : pour les piloter, elle doit passer en 7.1.', { channels: channelsLabel(output.channels) })
         : sound.chosen?.needsChannels === 6
           ? t('Dans le panneau Son de Windows : « {name} », Configurer, 5.1 Surround, puis Suivant jusqu’au bout. La vérification démarre dès que Windows annonce le 5.1.', { name: output.friendlyName })
           : t('Dans le panneau Son de Windows : « {name} », Configurer, 7.1 Surround, puis Suivant jusqu’au bout. Le test des haut-parleurs démarre dès que Windows annonce le 5.1 ou le 7.1. Le 5.1 suffit pour deux exciters, quatre demandent le 7.1. Ni l’un ni l’autre : cette sortie reste en stéréo, il faut une carte son 7.1.', { name: output.friendlyName }),
@@ -4215,7 +4335,9 @@ function soundView(index: number, base: { notice?: string } & Record<string, unk
     name: '',
     details,
     notice,
-    step: t('Un bip à gauche, puis un plus aigu à droite : où sont ces haut-parleurs ?{answered}', { answered: answered ? ` (${answered})` : '' }),
+    step: bassPair(pair.pair)
+      ? t('Trois coups graves à gauche, puis trois plus aigus à droite : où sont ces exciters ou haut-parleurs ?{answered}', { answered: answered ? ` (${answered})` : '' })
+      : t('Un bip à gauche, puis un plus aigu à droite : où sont ces haut-parleurs ?{answered}', { answered: answered ? ` (${answered})` : '' }),
     hint: SOUND_HINT(),
     buttons: soundAnswersView(),
   };
@@ -4228,7 +4350,7 @@ function broadcast(): void {
   windows.forEach((win, i) => {
     if (win.isDestroyed()) return;
     // Frise des étapes en haut de chaque écran, la même partout.
-    const progress = wizard.leaving ? undefined : progressView(wizard.phase, only?.label, progressCount());
+    const progress = wizard.leaving ? undefined : progressView(wizard.phase, only?.label, progressCount(), Boolean(wizard.layoutFirst));
     win.webContents.send('state', { ...viewFor(i), progress, quit: quitView(), pending: pending.view(), ...seq });
   });
 }
@@ -4250,6 +4372,7 @@ function progressCount(): string | undefined {
       ? t('Bouton {n} sur {total}', { n: before.filter((b) => b.required).length, total: required })
       : t('Bouton facultatif {n} sur {total}', { n: before.filter((b) => !b.required && !b.advanced).length, total: items.filter((b) => !b.required && !b.advanced).length });
   }
+  if (wizard.phase === 'assign' && wizard.layoutFirst) return t('Écran du playfield');
   if (wizard.phase === 'assign' && ROLES[wizard.roleIndex]) return t('Rôle {n} sur {total}', { n: wizard.roleIndex + 1, total: ROLES.length });
   const sound = wizard.sound;
   if (wizard.phase === 'sound' && sound) return t('Sortie {n} sur {total}', { n: sound.index + 1, total: sound.outputs.length });

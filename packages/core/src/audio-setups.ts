@@ -122,7 +122,7 @@ export function proposeAudioSetups(input: SetupInputs): AudioSetup[] {
     setups.push({
       id: 'keep',
       title: t('Garder les réglages actuels'),
-      detail: mode === 'ssf' ? t('SSF, comme aujourd’hui') : mode === 'surround' ? t('Surround, comme aujourd’hui') : t('Stéréo, comme aujourd’hui'),
+      detail: mode === 'ssf' ? t('SSF (avec exciters), comme aujourd’hui') : mode === 'surround' ? t('Surround, comme aujourd’hui') : t('Stéréo, comme aujourd’hui'),
       badges: [{ text: t('Réglages enregistrés, sorties retrouvées'), tone: 'info' }],
       roles: { ...prev.roles },
       playfieldMode: mode,
@@ -164,8 +164,8 @@ export function proposeAudioSetups(input: SetupInputs): AudioSetup[] {
     const where = bgOnScreen ? t('le fronton sur les haut-parleurs de {screen}', { screen: shortName(screenBg) }) : t('le fronton sur la {jack}', { jack: jackLabel('front') });
     ssf = {
       id: bgOnScreen ? 'ssf-screen' : 'ssf',
-      title: bgOnScreen ? t('SSF : {screen} + {card}', { screen: shortName(screenBg), card: shortName(o) }) : exciters === 4 ? t('SSF sur la carte son') : t('SSF avec deux exciters'),
-      detail: t('Les bruits du jeu font vibrer la caisse : {where}, {n} exciters (haut-parleurs vibrants) sur la carte', { where, n: exciters }),
+      title: bgOnScreen ? t('Avec exciters (SSF) : {screen} + {card}', { screen: shortName(screenBg), card: shortName(o) }) : exciters === 4 ? t('Avec exciters (SSF) sur la carte son') : t('Avec deux exciters (SSF)'),
+      detail: t('SSF : les bruits du jeu (flippers, bumpers, bille) font vibrer la caisse grâce à {n} exciters, des haut-parleurs vibrants collés dans la caisse ; {where}', { where, n: exciters }),
       badges,
       roles: { backglass: bgOnScreen ? screenBg.endpointId : o.endpointId, playfield: o.endpointId },
       playfieldMode: 'ssf',
@@ -214,7 +214,7 @@ export function proposeAudioSetups(input: SetupInputs): AudioSetup[] {
     setups.push({
       id: 'card',
       title: t('Tout sur la carte, en stéréo'),
-      detail: card ? t('Fronton et plateau sur la carte son ; les exciters restent muets') : t('Fronton et plateau sur la carte son'),
+      detail: card ? t('Sans exciters : fronton et plateau sur la carte son ; s’il y en a, les exciters restent muets') : t('Fronton et plateau sur la carte son'),
       badges: [],
       roles: { backglass: analog.endpointId, playfield: analog.endpointId },
       playfieldMode: 'stereo',

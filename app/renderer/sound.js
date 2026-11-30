@@ -5,13 +5,21 @@
 //
 // Commandes : { kind: 'stop' }
 //   { kind: 'output', key, friendlyName, beeps } : « beeps » bips, tous canaux ;
-//   { kind: 'channel', key, friendlyName, channels, left, right } : un bip sur le
-//     canal « left », puis un sur « right » (rangs dans le flux de la sortie).
+//   { kind: 'channel', key, friendlyName, channels, left, right, bass } : un bip sur le
+//     canal « left », puis un sur « right » (rangs dans le flux de la sortie) ; avec « bass »
+//     (exciters, petits transducteurs), BASS_PULSES coups graves distincts par côté : un bip aigu
+//     ne fait presque pas vibrer un exciter, des coups qu'on compte se sentent.
 
 const BEEP = 0.14; // secondes
 const GAP = 0.13;
 const PAUSE = 1.1; // silence avant la répétition
 const LEVEL = 0.22;
+// Test des basses (exciters) : des coups, pas une note tenue ; le côté droit plus aigu, comme les bips.
+const BASS_PULSES = 3;
+const BASS_GAP = 0.2; // entre deux coups : assez pour les compter
+const BASS_LEVEL = 0.6;
+const BASS_LEFT = 55; // Hz
+const BASS_RIGHT = 80;
 
 let current; // { key, ctx, timer }
 let sequence = 0;
@@ -52,6 +60,34 @@ function beep(ctx, destination, at, frequency) {
   osc.connect(gain).connect(destination);
   osc.start(at);
   osc.stop(at + BEEP + 0.02);
+}
+
+/**
+ * Un coup grave à « at » secondes : un sinus qui retombe vers « frequency », et son troisième
+ * harmonique, que même un petit transducteur sait rendre (le fondamental seul se perd).
+ */
+function thump(ctx, destination, at, frequency) {
+  const length = 0.11;
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0, at);
+  gain.gain.linearRampToValueAtTime(BASS_LEVEL, at + 0.008);
+  gain.gain.exponentialRampToValueAtTime(0.001, at + length);
+  gain.connect(destination);
+  const body = ctx.createOscillator();
+  body.type = 'sine';
+  body.frequency.setValueAtTime(frequency * 1.8, at);
+  body.frequency.exponentialRampToValueAtTime(frequency, at + 0.05);
+  body.connect(gain);
+  const overtone = ctx.createOscillator();
+  overtone.type = 'triangle';
+  overtone.frequency.value = frequency * 3;
+  const overtoneGain = ctx.createGain();
+  overtoneGain.gain.value = 0.35;
+  overtone.connect(overtoneGain).connect(gain);
+  for (const osc of [body, overtone]) {
+    osc.start(at);
+    osc.stop(at + length + 0.02);
+  }
 }
 
 async function playSound(command) {
@@ -108,11 +144,18 @@ async function playSound(command) {
     const right = ctx.createGain();
     left.connect(merger, 0, command.left);
     right.connect(merger, 0, command.right);
-    schedule = (t) => {
-      beep(ctx, left, t, 660);
-      beep(ctx, right, t + BEEP + GAP * 2, 990);
-      return BEEP * 2 + GAP * 2;
-    };
+    schedule = command.bass
+      ? (t) => {
+          for (let i = 0; i < BASS_PULSES; i++) thump(ctx, left, t + i * BASS_GAP, BASS_LEFT);
+          const second = t + BASS_PULSES * BASS_GAP + 0.3;
+          for (let i = 0; i < BASS_PULSES; i++) thump(ctx, right, second + i * BASS_GAP, BASS_RIGHT);
+          return second - t + BASS_PULSES * BASS_GAP;
+        }
+      : (t) => {
+          beep(ctx, left, t, 660);
+          beep(ctx, right, t + BEEP + GAP * 2, 990);
+          return BEEP * 2 + GAP * 2;
+        };
   } else {
     schedule = (t) => {
       for (let i = 0; i < command.beeps; i++) beep(ctx, ctx.destination, t + i * (BEEP + GAP), 880);
