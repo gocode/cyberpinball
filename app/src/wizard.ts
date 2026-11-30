@@ -1836,7 +1836,7 @@ function skipStep(): void {
     case 'tilt':
       stopTiltTimer();
       wizard.tiltStep = undefined;
-      startScreens();
+      startSummary();
       break;
     case 'disposition':
       wizard.arrange = undefined;
@@ -1899,10 +1899,10 @@ function backToButtons(): void {
   else reviewSet(INTERFACE_KEYS, inForceKeys(INTERFACE_KEYS), wizard.navigation ? undefined : DEFAULTS_LAST);
 }
 
-/** Retour de l'étape « Son » : l'orientation, juste avant, à sa dernière question (la diagonale). */
-function backToOrientation(): void {
+/** Retour de l'étape « Son » : la disposition des écrans, juste avant. */
+function backToArrange(): void {
   wizard.sound = undefined;
-  wizard.phase = 'size';
+  startArrangeStep();
 }
 
 // ---------------------------------------------------------------------------
@@ -1990,12 +1990,12 @@ const TILT_BROADCAST_MS = 33;
 
 /**
  * Arrivée sur l'étape. Dans l'assistant complet, une borne sans accéléromètre, sans balancier
- * relevé ni tilt enregistré n'a rien à régler : on passe à la disposition, VPX garde son balancier simulé.
+ * relevé ni tilt enregistré n'a rien à régler : on passe au récapitulatif, VPX garde son balancier simulé.
  */
 function startTilt(back = false): void {
   if (!only && !wizard.tilt && !wizard.analog?.nudge && !hasBob(wizard.buttons) && !(proposedNudge(joystickAxes()) && !wizard.analog?.nudgeOff)) {
     if (back) startPlunger(true);
-    else startScreens();
+    else startSummary();
     return;
   }
   wizard.notice = undefined;
@@ -2032,7 +2032,7 @@ function afterTilt(outcome: TiltOutcome): void {
   wizard.tiltStep = undefined;
   stopTiltTimer();
   if (only) saveStep();
-  else startScreens();
+  else startSummary();
 }
 
 /** Étape « Tilt » : même écran partout, comme le lanceur ; droit sur l'ancien playfield. */
@@ -2505,7 +2505,7 @@ function joystickLine(): string {
 
 /**
  * Étape qui suit les boutons de l'interface dans l'assistant complet : l'affectation des écrans (playfield,
- * backglass, DMD, topper), puis l'orientation du playfield (nextRole), le son et les boutons du jeu.
+ * backglass, DMD, topper), puis l'orientation du playfield (nextRole), la disposition, le son et les boutons du jeu.
  * Les touches de l'assistant sont celles en vigueur (encodeurs), et chaque commande se clique : rien n'est relevé ici.
  */
 function startScreensFirst(): void {
@@ -2515,10 +2515,11 @@ function startScreensFirst(): void {
 }
 
 /**
- * Écrans après le tilt : plus rien à demander (les rôles sont affectés en tête d'assistant), la disposition suit.
+ * Après le tilt : plus rien à demander (écrans, orientation et disposition sont faits en tête d'assistant),
+ * le récapitulatif suit.
  */
-function startScreens(): void {
-  startArrangeStep();
+function startSummary(): void {
+  wizard.phase = 'summary';
 }
 
 /** Après le choix du playfield : diagonale proposée depuis l'EDID, sinon la saisie précédente. */
@@ -2569,9 +2570,9 @@ function handleLayoutKey(is: (group: string[]) => boolean): boolean {
   else if (is(KEYS.confirm)) {
     if (isOnly('playfield')) wizard.phase = 'summary';
     else if (!only) {
-      // Orientation finie : le son, puis les boutons du jeu, le lanceur, le tilt et la disposition.
+      // Orientation finie : la disposition des écrans, puis le son, les boutons du jeu, le lanceur et le tilt.
       wizard.notice = undefined;
-      startSound();
+      startArrangeStep();
     } else {
       wizard.phase = 'assign';
       nextRole();
@@ -2786,7 +2787,7 @@ function startSound(back = false): void {
   const outputs = audio.filter((o) => isCabinetCandidate(o) || known.has(o.endpointId));
   if (outputs.length === 0) {
     wizard.sound = undefined;
-    if (back) backToOrientation();
+    if (back) backToArrange();
     else soundDone();
     return;
   }
@@ -2824,7 +2825,7 @@ function handleSetupsKey(is: (group: string[]) => boolean): boolean {
   const count = setups.list.length + 2;
   if (is(KEYS.back) || is(KEYS.exit) || (is(KEYS.confirm) && isSetupsBack(setups))) {
     if (isOnly('son')) askQuit();
-    else backToOrientation();
+    else backToArrange();
     return true;
   }
   if (is(KEYS.previous)) setups.index = (setups.index + count - 1) % count;
@@ -2928,7 +2929,7 @@ function handleSoundKey(is: (group: string[]) => boolean): boolean {
     if (sound.index > 0) sound.index--;
     // Son seul : rien avant la première sortie, Retour arrière propose de quitter sans enregistrer.
     else if (isOnly('son')) askQuit();
-    else backToOrientation();
+    else backToArrange();
     return true;
   }
   if (is(KEYS.previous)) set(true, false);
@@ -3210,7 +3211,7 @@ function backFromSummary(): void {
     wizard.roleIndex = ROLES.length;
     return goBack();
   }
-  if (!only) return startArrangeStep();
+  if (!only) return startTilt(true);
   const sound = wizard.sound;
   if (!sound) return askQuit();
   // Configuration proposée en stéréo (ou réglages gardés) : retour à la liste.
@@ -3773,7 +3774,7 @@ function arrangeHost(): ArrangeHost {
   return { displays, assignments: wizard.assignments, zones: wizard.zones, keys: KEYS, roleLabel: wizardRoleLabel };
 }
 
-/** Après les rôles, ou en revenant du son : l'éditeur, sur « Terminer » pour passer d'un Start. */
+/** Après l'orientation, ou en revenant du son : l'éditeur, sur « Terminer » pour passer d'un Start. */
 function startArrangeStep(): void {
   wizard.phase = 'arrange';
   wizard.notice = undefined;
@@ -3792,13 +3793,18 @@ function afterArrange(outcome: ArrangeOutcome): void {
   if (wizard.free) return afterFreePlacement(outcome);
   if (outcome === 'done') {
     if (arrangeOnly) saveStep();
-    else wizard.phase = 'summary';
+    else if (only) wizard.phase = 'summary';
+    else startSound();
   } else if (outcome === 'back') {
     // Disposition seule : rien avant l'éditeur, Exit propose de quitter sans enregistrer.
     if (arrangeOnly) askQuit();
     else {
       wizard.arrange = undefined;
-      startTilt(true);
+      if (only) {
+        wizard.phase = 'assign';
+        wizard.roleIndex = ROLES.length;
+        goBack();
+      } else wizard.phase = 'size'; // assistant complet : l'orientation, juste avant
     }
   }
 }

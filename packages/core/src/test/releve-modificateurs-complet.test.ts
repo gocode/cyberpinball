@@ -31,6 +31,7 @@ test('assistant complet d’une PinOne : les MagnaSave mis sur l’aide-mémoire
         'Clavier:ShiftLeft', 'ShiftRight', 'Clavier:Escape', 'Clavier:Digit1',
         // (Valider est maintenant Digit1 : les quatre écrans, les flippers et la diagonale proposés.)
         'Clavier:Digit1', 'Clavier:Digit1', 'Clavier:Digit1', 'Clavier:Digit1', 'Clavier:Digit1', 'Clavier:Digit1',
+        'click:.arrange-items li:last-child', // disposition terminée
         'Clavier:Digit1',
         'CtrlQ',
       ],
