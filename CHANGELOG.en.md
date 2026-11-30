@@ -9,6 +9,9 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- First-start wizard, new cabinet: the first screen (orientation) now asks "Do your buttons respond?" first. A flipper, Start or Exit that answers lets the orientation continue.
+- With no answer after 20 s, or on "My buttons do not respond: set them up first", the wizard maps the buttons first, then comes back to the orientation: nobody is stuck without a keyboard or mouse.
+- A cabinet that is already set up skips this question: its buttons are known.
 - Volume of each audio output, per table: in the two-MagnaSave menu, one "Output" line per output set up in the "Sound" step of the setup assistant (backglass, playfield, and each speaker pair of the playfield card in SSF: front, rear, side), adjusted with the flippers in 5% steps, applied live and found again at the next game of that table. The Windows volume (night mode) and the overall VPX volume are left alone, and the previous levels are restored at the end of the game.
 - The setup assistant remembers where each speaker pair was heard during the channel test: the pair's line carries that name ("Rear · playfield, backbox side"). A cabinet set up before this version keeps generic names ("Front", "Rear") with a hint to run the channel test again to name them.
 - Guest mode: when you turn it on, a ten-second reminder next to the padlock says how to leave it ("To exit: hold flippers + MagnaSave for 3 seconds"). Before, the combination was only written on the system menu entry screen, which a guest can no longer open.
