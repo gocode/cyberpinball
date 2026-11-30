@@ -9,6 +9,8 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- Patched VPX, patch set 15: VPX no longer crashes when you pause PinMAME with F1 or when a DMD display appears during the game (DMDUtil plugin), nor in the sound of DCS tables such as Attack from Mars, Revenge from Mars, Tales of the Arabian Nights or Monster Bash (PinMAME).
+- The diagnostic recognises both crashes: the screen tells you their cause, that your table is not to blame, and which patched VPX set fixes them; VPX's crash report now names the module of every address, and the module noted by Windows is attached to the report even next to that crash.txt.
 - During your first games, a line over the table reminds you that pressing both MagnaSave buttons together opens the in-game settings (DMD position, display). It follows your actual buttons (Credit and Start if your cabinet has no MagnaSave), shows for three games at most, and stops for good once you have opened those settings once.
 - On the table page, "Adjust display in game" now mentions the gesture too.
 - After some games (for example a table force-closed because VPX hung while stopping its PuP-Pack), the wheel sound no longer came out of the right speakers until Cyber Pinball was restarted. Cyber Pinball now checks where the wheel sound plays after each game and, if it ended up on another output, puts it back on the right one by itself within a few seconds.

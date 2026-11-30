@@ -29,7 +29,11 @@
 //   et arrêtait l'initialisation des tables qui marquent ainsi leurs billes spéciales (cloche d'AC/DC LUCI Premium).
 // - le menu de VPX en partie avec les boutons du front-end (série 14, 29/11/2026) : flippers pour changer de ligne,
 //   Start pour valider (ouvrir une valeur, que les flippers règlent, puis la garder), Exit pour annuler ou revenir.
-// Les autres plugins et les bibliothèques restent ceux de l'archive.
+// - les plugins DMDUtil et PinMAME et la bibliothèque PinMAME plugins/pinmame/pinmame64.dll (série 15, 30/11/2026) :
+//   une source DMD sans image (PinMAME en pause par F1, écran apparu en cours de partie) plantait VPX
+//   (plugin-dmdutil64.dll+0x48A0) ; l'accélération du son DCS (AFM, Attack et Revenge from Mars, TOTAN, Monster Bash)
+//   lisait hors mémoire (pinmame64.dll+0x1FE9E8). Le rapport de plantage de VPX nomme le module de chaque adresse.
+// Les autres plugins et les bibliothèques (dont dmdutil64.dll) restent ceux de l'archive.
 //
 // Seulement sur la version pour laquelle il est construit (VPX_CORRIGE_VERSION) : un autre VPX (essai 10.9, VPX de
 // l'utilisateur) n'est jamais touché. La vérification des fichiers de VPX (vpx-integrity.ts) les reconnaît, et
@@ -44,7 +48,14 @@ import { renameWithRetry } from '@cyberpinball/core';
 export const VPX_CORRIGE_VERSION = '10.8.1-5436';
 export const VPX_CORRIGE_EXE = 'VPinballX_BGFX64.exe';
 /** Les fichiers remplacés, relatifs au dossier de VPX (séparateur « / », comme components.json). L'exécutable d'abord. */
-export const VPX_CORRIGE_FILES: readonly string[] = [VPX_CORRIGE_EXE, 'plugins/pup/plugin-pup64.dll', 'plugins/dof/dof64.dll'];
+export const VPX_CORRIGE_FILES: readonly string[] = [
+  VPX_CORRIGE_EXE,
+  'plugins/pup/plugin-pup64.dll',
+  'plugins/dof/dof64.dll',
+  'plugins/dmdutil/plugin-dmdutil64.dll',
+  'plugins/pinmame/plugin-pinmame64.dll',
+  'plugins/pinmame/pinmame64.dll',
+];
 
 /** Les dossiers où chercher le corrigé : fabriqué avec l'application (natif\vpx-corrige), ou construit (build\vpx-corrige). */
 function corrigeDirs(appDir: string): string[] {
@@ -152,8 +163,8 @@ export function installVpxCorrigeAtStartup(vpx: { exe: string; version: string }
   return r;
 }
 
-/** Série de correctifs livrée (« patched Cyber Pinball 14 ») : la même que VPX_BASE.patch de scripts/vpx-corrige.mjs. */
-export const VPX_CORRIGE_PATCH = 14;
+/** Série de correctifs livrée (« patched Cyber Pinball 15 ») : la même que VPX_BASE.patch de scripts/vpx-corrige.mjs. */
+export const VPX_CORRIGE_PATCH = 15;
 
 /** Le VPX corrigé livré est-il en place (tous ses fichiers) ? Son numéro de série de correctifs, sinon undefined. */
 export function vpxCorrigeInPlace(vpxDir: string, version: string | undefined, appDir: string): number | undefined {

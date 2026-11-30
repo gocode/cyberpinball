@@ -7,7 +7,8 @@
 
 //
 // Rapports du 27/11/2026 (The Avengers Pro, 0xC0000409) : sans crash.txt, rien ne nommait le module en
-// faute. Le module noté par Windows (windows-fault.ts) part alors dans evenement-windows.txt.
+// faute. Le module noté par Windows (windows-fault.ts) part alors dans evenement-windows.txt ; depuis le
+// 30/11/2026 aussi à côté d'un crash.txt, dont la pile ne nommait pas les modules (« <Unknown?> »).
 
 import { describeWindowsFault, type WindowsFault } from '@cyberpinball/core';
 import type { LaunchResult } from './launcher';
@@ -18,7 +19,7 @@ export interface LaunchEvidence {
   /** VPX a écrit son journal pendant ce lancement ; faux : le vpinball.log est celui d'une partie précédente. */
   logWritten?: boolean;
   crashReport?: string;
-  /** Planté sans crash.txt : l'arrêt noté par Windows (module fautif, code, décalage). */
+  /** L'arrêt noté par Windows (module fautif, code, décalage), avec ou sans crash.txt. */
   fault?: WindowsFault;
   /** Fichiers de VPX modifiés relevés à cet échec (vpx-integrity.ts). */
   changedFiles?: string[];
@@ -71,7 +72,8 @@ export function faultText(fault: WindowsFault): string {
 export function launchAttachments(vpxLog: string): { name: string; text: string; kind: 'crash' | 'log' | 'previous-log' | 'altsound' }[] {
   const out: { name: string; text: string; kind: 'crash' | 'log' | 'previous-log' | 'altsound' }[] = [];
   if (last?.crashReport) out.push({ name: 'crash.txt', text: last.crashReport, kind: 'crash' }); // i18n-ignore : nom de fichier
-  else if (last?.fault) out.push({ name: 'evenement-windows.txt', text: faultText(last.fault), kind: 'crash' }); // i18n-ignore : nom de fichier
+  // Les deux quand VPX a écrit son crash.txt : celui de la 5436 officielle ne nomme pas les modules de sa pile.
+  if (last?.fault) out.push({ name: 'evenement-windows.txt', text: faultText(last.fault), kind: 'crash' }); // i18n-ignore : nom de fichier
   if (vpxLog) {
     // Journal antérieur au lancement : joint sous un autre nom, pour qu'on ne le lise pas comme celui du plantage.
     if (lastLogWritten === false) out.push({ name: 'vpinball-partie-precedente.log', text: vpxLog, kind: 'previous-log' }); // i18n-ignore : nom de fichier

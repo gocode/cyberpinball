@@ -168,6 +168,12 @@ export const messages: Record<string, string> = {
     'Cyber Pinball’s VPX fixes it since patch set {fixed}, and it was in place (patch set {patch}): this crash has another cause. The report will help find it.',
   'C’est corrigé dans le VPX de Cyber Pinball à partir de la série {fixed} (« patched Cyber Pinball {fixed} »), posé avant chaque partie sur VPX 10.8.1-5436.':
     'It is fixed in Cyber Pinball’s VPX from patch set {fixed} on (“patched Cyber Pinball {fixed}”), installed before every game on VPX 10.8.1-5436.',
+  'VPX a planté en lisant une image du DMD': 'VPX crashed while reading a DMD frame',
+  'VPX a planté dans le son de PinMAME': 'VPX crashed in PinMAME’s sound',
+  'VPX s’est arrêté ({exit}) dans son plugin DMDUtil, qui lisait l’image d’un DMD encore vide : PinMAME mis en pause par F1, ou un écran DMD apparu en cours de partie.':
+    'VPX stopped ({exit}) in its DMDUtil plugin, which was reading the frame of a DMD that had none yet: PinMAME paused with F1, or a DMD display that appeared during the game.',
+  'VPX s’est arrêté ({exit}) dans PinMAME, en accélérant le son DCS de la table (Attack from Mars, Revenge from Mars, Tales of the Arabian Nights, Monster Bash…) : il lisait hors de la mémoire du son.':
+    'VPX stopped ({exit}) in PinMAME, while speeding up the table’s DCS sound (Attack from Mars, Revenge from Mars, Tales of the Arabian Nights, Monster Bash…): it read outside the sound memory.',
   'Partie entre amis : les autres continuent ; ton score compte jusqu’à l’arrêt.': 'Game with friends: the others carry on; your score counts up to the stop.',
   'Start : rejouer la table': 'Start: play the table again',
   'Start : voir la partie entre amis': 'Start: see the game with friends',

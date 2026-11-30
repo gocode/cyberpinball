@@ -1,10 +1,14 @@
 // Construit le VPX corrigé de Cyber Pinball : VPinballX_BGFX64.exe et le plugin PuP de VPX 10.8.1-5436, avec les
 // correctifs de packages/vpx-corrige/correctifs, et la bibliothèque DOF (plugins\dof\dof64.dll, libdof de la 5436) avec
 // ceux de packages/vpx-corrige/correctifs-libdof ; bgfx, lié à l'exécutable, reçoit ceux de
-// packages/vpx-corrige/correctifs-bgfx (voir son LISEZMOI). Cyber Pinball les pose à la place de ceux de
-// l'archive officielle (app/src/vpx-corrige.ts) ; les autres plugins et les bibliothèques restent ceux de la 5436.
+// packages/vpx-corrige/correctifs-bgfx (voir son LISEZMOI). Depuis la série 15, les plugins DMDUtil et PinMAME sont
+// aussi reconstruits (correctifs de packages/vpx-corrige/correctifs), et la bibliothèque PinMAME (plugins\pinmame\
+// pinmame64.dll, libpinmame de la 5436) reçoit ceux de packages/vpx-corrige/correctifs-pinmame. Cyber Pinball les pose
+// à la place de ceux de l'archive officielle (app/src/vpx-corrige.ts) ; les autres plugins et les bibliothèques
+// restent ceux de la 5436.
 //   node scripts/vpx-corrige.mjs            -> build\vpx-corrige\VPinballX_BGFX64.exe (et .pdb), plugins\pup\plugin-pup64.dll,
-//                                              plugins\dof\dof64.dll
+//                                              plugins\dof\dof64.dll, plugins\dmdutil\plugin-dmdutil64.dll,
+//                                              plugins\pinmame\plugin-pinmame64.dll et pinmame64.dll
 //   node scripts/vpx-corrige.mjs --libdof   -> dof64.dll seule (sans certificat : la construction complète la refait)
 //   node scripts/vpx-corrige.mjs --propre   -> repart de zéro (sources, dépendances et compilation)
 // Demande CMake, les outils C++ de Visual Studio (Build Tools 2022), curl et tar (fournis par Windows). Les sources
@@ -36,6 +40,14 @@ export const VPX_CORRIGE_DOF = 'dof64.dll';
 export const LIBDOF_PATCHES = path.join(VPX_CORRIGE_SOURCE, 'correctifs-libdof');
 /** Correctifs de bgfx (série 11) : la recette les applique au fork de bgfx de VPX, lié statiquement à l'exécutable. */
 export const BGFX_PATCHES = path.join(VPX_CORRIGE_SOURCE, 'correctifs-bgfx');
+/** Le plugin DMDUtil corrigé (série 15), posé dans <VPX>\plugins\dmdutil ; il charge le dmdutil64.dll officiel. */
+export const VPX_CORRIGE_DMDUTIL = 'plugin-dmdutil64.dll';
+/** Le plugin PinMAME corrigé (série 15), posé dans <VPX>\plugins\pinmame. */
+export const VPX_CORRIGE_PINMAME_PLUGIN = 'plugin-pinmame64.dll';
+/** La bibliothèque PinMAME corrigée (série 15, libpinmame de la 5436), à côté du plugin PinMAME. */
+export const VPX_CORRIGE_PINMAME = 'pinmame64.dll';
+/** Correctifs de libpinmame (série 15) : la recette les applique aux sources de PinMAME de la 5436. */
+export const PINMAME_PATCHES = path.join(VPX_CORRIGE_SOURCE, 'correctifs-pinmame');
 
 /** Les correctifs .patch d'un dossier, dans l'ordre, et leur empreinte (repère de la dépendance qui les reçoit). */
 function patchSet(dir) {
@@ -50,7 +62,7 @@ function patchSet(dir) {
  * dépendent). `patch` : numéro de la série de correctifs, nommée en anglais partout où elle se voit (« patched Cyber
  * Pinball 1 ») : version produit de l'exécutable, journal de VPX, release des sources, fiche technique.
  */
-export const VPX_BASE = { commit: 'af26b2d9392b4c9ec3e3edff4bbd69562085a44c', revision: '5436', patch: 14 };
+export const VPX_BASE = { commit: 'af26b2d9392b4c9ec3e3edff4bbd69562085a44c', revision: '5436', patch: 15 };
 VPX_BASE.sha = `af26b2d93-patched-cyberpinball-${VPX_BASE.patch}`;
 
 const work = process.env.CYBERPINBALL_VPX_BUILD ?? path.join(process.env.LOCALAPPDATA ?? os.tmpdir(), 'cpvpx');
@@ -324,6 +336,74 @@ function buildLibdof(cmake, deps) {
   return path.join(out, 'plugins', 'dof', VPX_CORRIGE_DOF);
 }
 
+/**
+ * Ce que demandent les plugins DMDUtil et PinMAME (série 15). Leurs bibliothèques d'import sont tirées des DLL
+ * officielles (dmdutil64.dll reste celle de l'archive ; pinmame64.dll reconstruite a les mêmes exportations, ce que
+ * vérifie replacementGaps). Les en-têtes de DMDUtil viennent de libdmdutil au commit de la 5436 ; ceux de PinMAME sont
+ * déjà posés par pupPluginDependencies.
+ */
+function dmdPluginDependencies(deps, lib, inc) {
+  importLibrary(path.join(officialPluginDir('dmdutil', 'dmdutil64.dll'), 'dmdutil64.dll'), path.join(lib, 'dmdutil64.lib'));
+  importLibrary(path.join(officialPluginDir('pinmame', VPX_CORRIGE_PINMAME), VPX_CORRIGE_PINMAME), path.join(lib, 'pinmame64.lib'));
+  const headers = dependency('dmd-entetes', deps.dmdutil, (dir) => {
+    const dmdutil = fetchTarball(`https://github.com/vpinball/libdmdutil/archive/${deps.dmdutil}.tar.gz`, `libdmdutil-${deps.dmdutil}.tar.gz`, path.join(dir, 'dmdutil'));
+    copy(path.join(dmdutil, 'include', 'DMDUtil'), path.join(dir, 'include', 'DMDUtil'));
+    fs.rmSync(path.join(dir, 'dmdutil'), { recursive: true, force: true });
+  });
+  copy(path.join(headers, 'include', 'DMDUtil'), path.join(inc, 'DMDUtil'));
+}
+
+/** Copie un plugin compilé (<build>\Release\plugins\<nom>) vers la sortie, s'il peut remplacer l'officiel. */
+function deliverPlugin(vpxBuild, name, dll) {
+  const built = path.join(vpxBuild, 'Release', 'plugins', name, dll);
+  if (!fs.existsSync(built)) throw new Error(`plugin ${name} introuvable après la compilation (${built})`);
+  const gaps = replacementGaps(path.join(officialPluginDir(name, dll), dll), built);
+  if (gaps.length) throw new Error(`${dll} ne peut pas remplacer l'officiel (${gaps.slice(0, 8).join(' ; ')}${gaps.length > 8 ? ` ; et ${gaps.length - 8} autres` : ''})`);
+  fs.mkdirSync(path.join(out, 'plugins', name), { recursive: true });
+  fs.copyFileSync(built, path.join(out, 'plugins', name, dll));
+}
+
+const pinmameSrcDir = () => path.join(work, `pinmame-${VPX_BASE.patch}`);
+const pinmameBuildDir = () => path.join(work, `pinmame-build-${VPX_BASE.patch}`);
+
+/**
+ * La bibliothèque PinMAME corrigée (série 15) : libpinmame au commit de la 5436 (PINMAME_SHA de platforms/config.sh),
+ * avec les correctifs de correctifs-pinmame, compilée par MSVC comme le fait VPX (platforms/windows-x64/external.sh :
+ * cmake/libpinmame/CMakeLists.txt copié à la racine, bibliothèque partagée seule). Toutes ses dépendances sont dans
+ * l'archive (ext\). Elle doit avoir les exportations et les bibliothèques chargées de l'officielle.
+ */
+function buildLibpinmame(cmake, deps) {
+  const patchesSet = patchSet(PINMAME_PATCHES);
+  if (!patchesSet.patches.length) throw new Error('PinMAME : aucun correctif dans correctifs-pinmame');
+  const key = `${deps.pinmame}-${patchesSet.key}`;
+  const src = pinmameSrcDir();
+  const stamp = `${src}.txt`;
+  if (!fs.existsSync(src) || !fs.existsSync(stamp) || fs.readFileSync(stamp, 'utf8').trim() !== key) {
+    const scratch = `${src}-x`;
+    const extracted = fetchTarball(`https://github.com/vbousquet/pinmame/archive/${deps.pinmame}.tar.gz`, `pinmame-${deps.pinmame}.tar.gz`, scratch);
+    fs.rmSync(src, { recursive: true, force: true });
+    fs.renameSync(extracted, src);
+    fs.rmSync(scratch, { recursive: true, force: true });
+    for (const p of patchesSet.patches) run('git', ['apply', '--whitespace=nowarn', path.join(PINMAME_PATCHES, p)], src, `PinMAME : correctif ${p}`);
+    fs.copyFileSync(path.join(src, 'cmake', 'libpinmame', 'CMakeLists.txt'), path.join(src, 'CMakeLists.txt'));
+    fs.rmSync(pinmameBuildDir(), { recursive: true, force: true });
+    fs.writeFileSync(stamp, key);
+  }
+  const build = pinmameBuildDir();
+  run(cmake, ['-S', src, '-B', build, ...GENERATOR, '-DPLATFORM=win', '-DARCH=x64', '-DBUILD_SHARED=ON', '-DBUILD_STATIC=OFF'], src, 'PinMAME : configuration');
+  run(cmake, ['--build', build, '--config', 'Release', '--target', 'pinmame_shared', '--parallel'], src, 'PinMAME : compilation');
+  const built = path.join(build, 'Release', VPX_CORRIGE_PINMAME);
+  if (!fs.existsSync(built)) throw new Error(`PinMAME : ${VPX_CORRIGE_PINMAME} introuvable après la compilation (${built})`);
+  const official = path.join(officialPluginDir('pinmame', VPX_CORRIGE_PINMAME), VPX_CORRIGE_PINMAME);
+  const gaps = replacementGaps(official, built);
+  if (gaps.length) throw new Error(`PinMAME : ${VPX_CORRIGE_PINMAME} ne peut pas remplacer l'officielle (${gaps.slice(0, 8).join(' ; ')}${gaps.length > 8 ? ` ; et ${gaps.length - 8} autres` : ''})`);
+  fs.mkdirSync(path.join(out, 'plugins', 'pinmame'), { recursive: true });
+  fs.copyFileSync(built, path.join(out, 'plugins', 'pinmame', VPX_CORRIGE_PINMAME));
+  // La licence de PinMAME voyage avec sa DLL.
+  fs.copyFileSync(path.join(src, 'LICENSE'), path.join(out, 'plugins', 'pinmame', 'LICENSE-pinmame'));
+  return path.join(out, 'plugins', 'pinmame', VPX_CORRIGE_PINMAME);
+}
+
 /** Construit une dépendance si son repère (cache.txt) ne correspond pas. */
 function dependency(name, key, build) {
   const dir = path.join(work, 'ext', name);
@@ -406,6 +486,10 @@ const builtOutputs = () => [
   path.join(out, 'plugins', 'pup', VPX_CORRIGE_PUP),
   path.join(out, 'plugins', 'dof', VPX_CORRIGE_DOF),
   path.join(out, 'plugins', 'dof', 'LICENSE-libdof'),
+  path.join(out, 'plugins', 'dmdutil', VPX_CORRIGE_DMDUTIL),
+  path.join(out, 'plugins', 'pinmame', VPX_CORRIGE_PINMAME_PLUGIN),
+  path.join(out, 'plugins', 'pinmame', VPX_CORRIGE_PINMAME),
+  path.join(out, 'plugins', 'pinmame', 'LICENSE-pinmame'),
   path.join(out, 'LICENSE'),
 ];
 
@@ -416,10 +500,11 @@ function buildInputs(cmake) {
   return filesFingerprint([
     fileURLToPath(import.meta.url), path.join(repo, 'scripts', 'vpx-cache.mjs'),
     path.join(repo, 'scripts', 'casque-vr.mjs'),
-    path.join(VPX_CORRIGE_SOURCE, 'correctifs'), LIBDOF_PATCHES, BGFX_PATCHES,
+    path.join(VPX_CORRIGE_SOURCE, 'correctifs'), LIBDOF_PATCHES, BGFX_PATCHES, PINMAME_PATCHES,
     path.join(repo, 'packages', 'installer', 'components.json'),
     vpxCorrigeSrcDir(), path.join(vpxBuildDir(), 'CMakeCache.txt'), cmakeExe,
     libdofSrcDir(), path.join(libdofBuildDir(), 'CMakeCache.txt'),
+    pinmameSrcDir(), path.join(pinmameBuildDir(), 'CMakeCache.txt'),
     // cl.exe charge notamment c1xx.dll et c2.dll : le pilote seul ne décrit pas le compilateur.
     path.dirname(msvcTool('cl.exe')),
   ]);
@@ -431,7 +516,7 @@ function buildLocked(cmake, clean, dofOnly) {
   if (!clean && !dofOnly && fs.existsSync(certificate)) {
     try {
       if (matchingBuild(certificate, buildInputs(cmake), outputs)) {
-        console.log('VPX corrigé : exécutable, plugin PuP et bibliothèque DOF vérifiés, compilation réutilisée.');
+        console.log('VPX corrigé : exécutable, plugins (PuP, DMDUtil, PinMAME) et bibliothèques (DOF, PinMAME) vérifiés, compilation réutilisée.');
         return VPX_CORRIGE_EXE;
       }
     } catch {
@@ -439,7 +524,7 @@ function buildLocked(cmake, clean, dofOnly) {
     }
   }
   if (clean) {
-    for (const dir of [vpxCorrigeSrcDir(), vpxBuildDir(), libdofSrcDir(), libdofBuildDir()]) fs.rmSync(dir, { recursive: true, force: true });
+    for (const dir of [vpxCorrigeSrcDir(), vpxBuildDir(), libdofSrcDir(), libdofBuildDir(), pinmameSrcDir(), pinmameBuildDir()]) fs.rmSync(dir, { recursive: true, force: true });
   }
   fs.rmSync(certificate, { force: true });
   if (clean) for (const shared of ['dl', 'ext']) fs.rmSync(path.join(work, shared), { recursive: true, force: true });
@@ -537,11 +622,13 @@ function buildLocked(cmake, clean, dofOnly) {
   copy(path.join(xrDir, 'include', 'openxr'), path.join(inc, 'openxr'));
 
   pupPluginDependencies(src, deps, lib, inc);
+  dmdPluginDependencies(deps, lib, inc);
 
-  // VPX : l'exécutable et le plugin PuP (les autres plugins et les bibliothèques restent ceux de l'archive officielle).
+  // VPX : l'exécutable et les plugins PuP, DMDUtil et PinMAME (les autres plugins et les bibliothèques restent ceux de
+  // l'archive officielle).
   const vpxBuild = vpxBuildDir();
   run(cmake, ['-S', src, '-B', vpxBuild, ...GENERATOR, '-DRENDERER=BGFX', '-DPLATFORM=windows', '-DARCH=x64', '-DPOST_BUILD_COPY_EXT_LIBS=OFF'], src, 'VPX : configuration');
-  run(cmake, ['--build', vpxBuild, '--config', 'Release', '--target', 'vpinball', 'PUPPlugin', '--parallel'], src, 'VPX : compilation');
+  run(cmake, ['--build', vpxBuild, '--config', 'Release', '--target', 'vpinball', 'PUPPlugin', 'DMDUtilPlugin', 'PinMAMEPlugin', '--parallel'], src, 'VPX : compilation');
   const exe = fs.readdirSync(path.join(vpxBuild, 'Release')).find((f) => /^VPinballX.*64\.exe$/i.test(f));
   if (!exe) throw new Error('VPX : exécutable introuvable après la compilation');
   fs.mkdirSync(out, { recursive: true });
@@ -553,10 +640,15 @@ function buildLocked(cmake, clean, dofOnly) {
   if (!fs.existsSync(pup)) throw new Error(`plugin PuP introuvable après la compilation (${pup})`);
   fs.mkdirSync(path.join(out, 'plugins', 'pup'), { recursive: true });
   fs.copyFileSync(pup, path.join(out, 'plugins', 'pup', VPX_CORRIGE_PUP));
+  // Les plugins DMDUtil et PinMAME (série 15) : mêmes exportations et bibliothèques chargées que les officiels.
+  deliverPlugin(vpxBuild, 'dmdutil', VPX_CORRIGE_DMDUTIL);
+  deliverPlugin(vpxBuild, 'pinmame', VPX_CORRIGE_PINMAME_PLUGIN);
   // La licence de VPX (GPLv3+ et licence héritée de MAME) voyage avec le binaire.
   fs.copyFileSync(path.join(src, 'LICENSE'), path.join(out, 'LICENSE'));
   // La bibliothèque DOF (série 6) : libdof de la 5436 corrigée, chargée par le plugin-dof64.dll officiel.
   buildLibdof(cmake, deps);
+  // La bibliothèque PinMAME (série 15) : libpinmame de la 5436 corrigée, chargée par le plugin PinMAME.
+  buildLibpinmame(cmake, deps);
   saveBuild(certificate, buildInputs(cmake), outputs, writeFileAtomic);
   return VPX_CORRIGE_EXE;
 }

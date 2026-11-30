@@ -1,0 +1,38 @@
+diff --git a/plugins/dmdutil/DMDUtilPlugin.cpp b/plugins/dmdutil/DMDUtilPlugin.cpp
+index ac73eba..c54e106 100644
+--- a/plugins/dmdutil/DMDUtilPlugin.cpp
++++ b/plugins/dmdutil/DMDUtilPlugin.cpp
+@@ -120,6 +120,11 @@ static void UpdateThread()
+       const DisplayFrame frame = selectedDmdId.GetRenderFrame(selectedDmdId.id);
+       if (lastFrameID == frame.frameId)
+          continue;
++      // Modified by Cyber Pinball, 2026-11-30 (patched Cyber Pinball 15): a source may give no frame yet (PinMAME paused
++      // with F1, or a display that appears during the game). Reading it crashed VPX (0xC0000005, plugin-dmdutil64+0x48A0).
++      // The frame ID is kept unchanged, so the first real frame is still sent.
++      if (frame.frame == nullptr)
++         continue;
+       lastFrameID = frame.frameId;
+ 
+       switch(selectedDmdId.frameFormat) {
+diff --git a/plugins/pinmame/Controller.cpp b/plugins/pinmame/Controller.cpp
+index 29c2405..c8c8d68 100644
+--- a/plugins/pinmame/Controller.cpp
++++ b/plugins/pinmame/Controller.cpp
+@@ -760,6 +760,8 @@ std::vector<uint8_t> Controller::GetRawDmdPixels()
+    if (m_defaultDmd.id.id == 0)
+       return pixels;
+    const DisplayFrame frame = m_defaultDmd.GetRenderFrame(m_defaultDmd.id);
++   if (frame.frame == nullptr) // Modified by Cyber Pinball, 2026-11-30 (patched Cyber Pinball 15): no frame yet (paused, display not ready)
++      return pixels;
+    const int size = m_defaultDmd.width * m_defaultDmd.height;
+    if (m_defaultDmd.frameFormat == CTLPI_DISPLAY_FORMAT_LUM32F)
+    {
+@@ -784,6 +786,8 @@ std::vector<uint32_t> Controller::GetRawDmdColoredPixels()
+    if (m_defaultDmd.id.id == 0)
+       return pixels;
+    const DisplayFrame frame = m_defaultDmd.GetRenderFrame(m_defaultDmd.id);
++   if (frame.frame == nullptr) // Modified by Cyber Pinball, 2026-11-30 (patched Cyber Pinball 15): no frame yet (paused, display not ready)
++      return pixels;
+    const int size = m_defaultDmd.width * m_defaultDmd.height;
+    if (m_defaultDmd.frameFormat == CTLPI_DISPLAY_FORMAT_LUM32F)
+    {

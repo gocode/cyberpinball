@@ -8,6 +8,7 @@
 // introuvable, code de sortie de Windows connu.
 
 import { t } from './i18n';
+import { knownVpxCrash, type KnownVpxCrash } from './vpxcrashsite';
 import { describeWindowsFault, isPupPluginModule, type WindowsFault } from './windowsfault';
 
 /** Erreur du script de la table, telle que VPX l'écrit dans vpinball.log (Player::OnScriptError). */
@@ -215,6 +216,8 @@ export interface VpxLaunchFacts {
   vpxPatch?: number;
   /** Ce que Windows a noté de l'arrêt (événement « Application Error », windowsfault.ts) : le module fautif. */
   fault?: WindowsFault;
+  /** Le crash.txt que VPX a écrit en plantant : celui du VPX corrigé nomme le module de chaque adresse (vpxcrashsite.ts). */
+  crashReport?: string;
   /** La table a un PuP-Pack actif (pupdisabled.ts) : « Essayer sans le PuP-Pack » a un sens. */
   pupActive?: boolean;
 }
@@ -272,6 +275,9 @@ export function diagnoseVpxFailure(
   if (!error && !exit) return undefined;
   const early = !error && !vpxMissingLibrary(exitCode) ? vpxStartupCrash(exitCode, launch) : undefined;
   if (early && exit) return early(exit, file);
+  // Planté à un endroit connu des DLL de la 5436 (vpxcrashsite.ts) : la cause est sûre, la table n'y est pour rien.
+  const site = !error && exit ? knownVpxCrash(launch.fault, launch.crashReport) : undefined;
+  if (site && exit) return knownCrashDiagnosis(site, exit, file, launch);
   // Planté en se fermant : la partie s'est jouée, rien n'est à réparer dans la table.
   const shutdown = !error ? vpxShutdownCrash(logTail, exitCode) : undefined;
   if (shutdown && exit) {
@@ -358,6 +364,32 @@ export function diagnoseVpxFailure(
     lines,
     journal: `VPX arrêté (${file}) : ${journal.join(' ; ')}${faultNote(launch.fault)}.`, // i18n-ignore : journal
     ...(error ? { scriptError: error } : {}),
+  };
+}
+
+/**
+ * L'écran d'un plantage connu (série 15 : image DMD absente, son DCS de PinMAME). Comme pour DOF : si la série qui le
+ * répare était en place, le lieu est une coïncidence et le rapport aidera à trouver la vraie cause.
+ */
+function knownCrashDiagnosis(site: KnownVpxCrash, exit: string, file: string, launch: VpxLaunchFacts): VpxFailureDiagnosis {
+  const patch = launch.vpxPatch;
+  const fixedInPlace = patch !== undefined && patch >= site.fixedIn;
+  const dmd = site.id === 'dmd-no-frame';
+  const lines = [
+    dmd
+      ? t('VPX s’est arrêté ({exit}) dans son plugin DMDUtil, qui lisait l’image d’un DMD encore vide : PinMAME mis en pause par F1, ou un écran DMD apparu en cours de partie.', { exit })
+      : t('VPX s’est arrêté ({exit}) dans PinMAME, en accélérant le son DCS de la table (Attack from Mars, Revenge from Mars, Tales of the Arabian Nights, Monster Bash…) : il lisait hors de la mémoire du son.', { exit }),
+    fixedInPlace
+      ? t('Le VPX de Cyber Pinball le corrige depuis la série {fixed}, et il était en place (série {patch}) : ce plantage a donc une autre cause. Le rapport aidera à la trouver.', { fixed: site.fixedIn, patch: patch! })
+      : t('C’est corrigé dans le VPX de Cyber Pinball à partir de la série {fixed} (« patched Cyber Pinball {fixed} »), posé avant chaque partie sur VPX 10.8.1-5436.', { fixed: site.fixedIn }),
+    t('Rien n’est à réparer dans la table : une autre partie peut se dérouler normalement.'),
+  ];
+  const where = `${site.module}+0x${site.offset.toString(16).toUpperCase()}`;
+  const what = dmd ? 'image DMD absente lue par le plugin DMDUtil' : 'accélération du son DCS de PinMAME hors mémoire'; // i18n-ignore : journal
+  return {
+    title: dmd ? t('VPX a planté en lisant une image du DMD') : t('VPX a planté dans le son de PinMAME'),
+    lines,
+    journal: `VPX arrêté (${file}) : ${exit} ; plantage connu à ${where} (${what}, corrigé par la série ${site.fixedIn} du VPX corrigé ; en place : ${patch === undefined ? 'aucune série' : `série ${patch}`})${faultNote(launch.fault)}.`, // i18n-ignore : journal
   };
 }
 

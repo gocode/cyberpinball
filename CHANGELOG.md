@@ -11,6 +11,8 @@ son interface).
 
 ## 0.2.5
 
+- VPX corrigé, série 15 : VPX ne plante plus quand tu mets PinMAME en pause avec F1 ou quand un écran DMD apparaît en cours de partie (plugin DMDUtil), ni dans le son des tables DCS comme Attack from Mars, Revenge from Mars, Tales of the Arabian Nights ou Monster Bash (PinMAME).
+- Le diagnostic reconnaît ces deux plantages : l'écran dit leur cause, que ta table n'y est pour rien, et quelle série du VPX corrigé les règle ; le rapport de plantage de VPX nomme maintenant le module de chaque adresse, et le module noté par Windows est joint au rapport même à côté de ce crash.txt.
 - Pendant tes premières parties, une ligne par-dessus la table te rappelle que les deux MagnaSave ensemble ouvrent les réglages en partie (position du DMD, affichage). Elle suit tes vrais boutons (Crédit et Start si ta borne n'a pas de MagnaSave), ne s'affiche que sur trois parties au plus, et ne revient plus dès que tu as ouvert ces réglages une fois.
 - Sur la fiche de la table, "Régler l'affichage en partie" rappelle aussi le geste.
 - Après certaines parties (par exemple une table fermée de force parce que VPX restait bloqué à l'arrêt de son PuP-Pack), le son de la roue ne sortait plus par les bonnes enceintes jusqu'au redémarrage de Cyber Pinball. Cyber Pinball vérifie maintenant où joue le son de la roue après chaque partie et, s'il est parti sur une autre sortie, le remet tout seul sur la bonne en quelques secondes.

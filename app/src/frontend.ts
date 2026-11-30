@@ -8159,6 +8159,7 @@ function explain(result: LaunchResult, table: TableEntry, repaired?: string, liv
     changedFiles,
     ...(vpxPatch !== undefined && { vpxPatch }),
     ...(result.fault && { fault: result.fault }),
+    ...(result.crashReport && { crashReport: result.crashReport }),
     pupActive: library.pupActive(table),
   });
   if (known) {
