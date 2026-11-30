@@ -9,6 +9,9 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- Cabinet buttons: the "Credit" button shown by default now sends the full credit (VPX Credit 2); the "Small coin" (VPX Credit 1, which often pays only half a credit) moves to the advanced buttons. A "Credit" you already captured keeps its key and now pays a game wherever one coin is enough.
+- The help texts say it: depending on the table pricing, one coin may not be enough to start a game. Insert a second one then.
+- Menu sound after a game: a wheel sound that briefly refuses its output is retried instead of staying on the Windows default output, and interface sounds open directly on the menu output. The log records these refusals, what plays in each window and the sound path inside Chromium, to find the cause of the 5 seconds of sound on the wrong screen.
 - Setup wizard: the instructions at the bottom no longer slide under the action buttons. On "Game buttons" and on the summary, the button list takes the remaining room and scrolls (the current line stays in view); the summary switches to two columns if it is still too tall. Nothing overlaps any more, whatever the screen resolution and aspect ratio.
 - Back on the wheel after a game, the menu sound no longer goes through another output and the screens no longer reload: Cyber Pinball waits until Windows accepts the menu output again before putting the sound back on it, then restores the default output from before the game.
 - Pinball FX, Pinball FX3, Pinball FX Midnight and Future Pinball: when you press Exit during a game, a line over the game tells you how to get back to Cyber Pinball ("hold Exit 2 s"). It used to appear only on the loading screen, so nothing told you how to leave once the game was running.

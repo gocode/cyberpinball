@@ -11,6 +11,9 @@ son interface).
 
 ## 0.2.5
 
+- Boutons de la borne : le bouton "Crédit" affiché d'office envoie maintenant le crédit plein (Crédit 2 de VPX) ; la "Petite pièce" (Crédit 1 de VPX, qui ne paie souvent qu'un demi-crédit) passe dans les boutons avancés. Ton "Crédit" déjà relevé garde sa touche et, avec elle, paie désormais une partie là où une seule pièce suffit.
+- Les aides le disent : selon le tarif de la table, une pièce peut ne pas suffire à lancer une partie. Insère-en alors une deuxième.
+- Son du menu au retour d'une partie : un son de la roue qui refuse un instant sa sortie est réessayé au lieu de rester sur la sortie par défaut de Windows, et les sons de l'interface s'ouvrent directement sur la sortie du menu. Le journal note ces refus, ce qui joue dans chaque fenêtre et le chemin du son dans Chromium, pour trouver la cause des 5 secondes de son sur le mauvais écran.
 - Assistant : les consignes du bas ne passent plus sous les boutons d'action. Sur "Boutons du jeu" et au récapitulatif, la liste des boutons prend la place qui reste et défile (la ligne en cours reste visible) ; le récapitulatif passe sur deux colonnes s'il est encore trop haut. Plus rien ne se recouvre, quels que soient la définition et le format de l'écran.
 - De retour sur la roue après une partie, le son du menu ne passe plus par une autre sortie et les écrans ne se rechargent plus : Cyber Pinball attend que Windows accepte de nouveau la sortie du menu avant d'y remettre le son, puis rend la sortie par défaut d'avant la partie.
 - Pinball FX, Pinball FX3, Pinball FX Midnight et Future Pinball : quand tu appuies sur Exit en partie, une ligne par-dessus le jeu te dit comment revenir à Cyber Pinball ("maintiens Exit 2 s"). Avant, elle n'apparaissait que sur l'écran de chargement : en cherchant la sortie en pleine partie, rien ne l'indiquait.

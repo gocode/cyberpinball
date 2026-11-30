@@ -63,7 +63,7 @@ test('chaque action de [Input] de VPX 10.8.1 a un bouton, ou est laissée à VPX
 
 test('boutons avancés : Crédit 2 à 4, Fire, règles et mode debug, facultatifs et sans touche d’office', () => {
   assert.deepEqual(ADVANCED_BUTTONS.map((b) => b.id), ['credit2', 'credit3', 'credit4', 'lockbar', 'showRules', 'debug', 'nightMode']);
-  assert.deepEqual(ADVANCED_BUTTONS.flatMap((b) => b.vpx), ['Credit2', 'Credit3', 'Credit4', 'Lockbar', 'ShowRules', 'PerfOverlay']);
+  assert.deepEqual(ADVANCED_BUTTONS.flatMap((b) => b.vpx), ['Credit1', 'Credit3', 'Credit4', 'Lockbar', 'ShowRules', 'PerfOverlay']);
   for (const b of ADVANCED_BUTTONS) {
     assert.equal(b.required, false, b.id);
     assert.equal(b.default, undefined, `${b.id} : aucun encodeur ne l’envoie d’office`);
@@ -78,14 +78,14 @@ test('boutons avancés : Crédit 2 à 4, Fire, règles et mode debug, facultatif
 
 test('boutons avancés : sans touche rien n’est écrit ; avec une touche l’action la reçoit, et la rend en la quittant', () => {
   const empty = vpxInputSettings({ ...DEFAULT_BUTTONS }, IniDocument.parse('[Input]\n'), {});
-  for (const action of ['Credit2', 'Credit3', 'Credit4', 'Lockbar', 'ShowRules', 'PerfOverlay']) {
+  for (const action of ['Credit3', 'Credit4', 'Lockbar', 'ShowRules', 'PerfOverlay']) {
     assert.equal(empty.settings.some((s) => s.key === `Mapping.${action}`), false, `${action} : laissée à VPX`);
   }
   const joy = joystickCode(`SDLJoy_${'0'.repeat(32)}_1`, 5);
   const set: CabinetButtons = { ...DEFAULT_BUTTONS, credit2: 'KeyU', credit3: 'KeyI', credit4: 'KeyO', lockbar: 'KeyL', showRules: 'KeyK', debug: joy };
   const plan = vpxInputSettings(set, IniDocument.parse('[Input]\n'), {});
   const value = (action: string) => plan.settings.find((s) => s.key === `Mapping.${action}`)?.value;
-  assert.equal(value('Credit2'), `Key;${sdlScancode('KeyU')}`);
+  assert.equal(value('Credit1'), `Key;${sdlScancode('KeyU')}`);
   assert.equal(value('Credit3'), `Key;${sdlScancode('KeyI')}`);
   assert.equal(value('Credit4'), `Key;${sdlScancode('KeyO')}`);
   assert.equal(value('Lockbar'), `Key;${sdlScancode('KeyL')}`);
@@ -96,7 +96,7 @@ test('boutons avancés : sans touche rien n’est écrit ; avec une touche l’a
   const written = Object.fromEntries(plan.settings.map((s) => [`Input.${s.key}`, s.value]));
   const ini = IniDocument.parse(`[Input]\n${plan.settings.map((s) => `${s.key} = ${s.value}`).join('\n')}\n`);
   const later = vpxInputSettings({ ...DEFAULT_BUTTONS }, ini, written);
-  for (const action of ['Credit2', 'Lockbar', 'ShowRules', 'PerfOverlay']) {
+  for (const action of ['Lockbar', 'ShowRules', 'PerfOverlay']) {
     assert.ok(later.released.some((s) => s.key === `Mapping.${action}` && s.value === ''), `${action} : rendue à VPX`);
   }
 });

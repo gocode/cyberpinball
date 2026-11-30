@@ -275,3 +275,82 @@ export async function watchMenuAudio(w: MenuAudioWatch): Promise<'ok' | 'repaire
     if (!w.alive()) return 'stopped';
   }
 }
+
+// Diagnostic du 30/11/2026 (essai.40, PinCab) : le menu revenu sur sa sortie avant que la sortie par défaut
+// soit rendue, Windows l'entendait pourtant 4 s plus tard sur l'ancienne sortie par défaut. Trois causes
+// possibles : repli de Chromium déjà en place pendant la partie, repli à la remise de la sortie par défaut, ou
+// un flux resté sur la sortie par défaut. Le journal dit laquelle : trace audio de Chromium autour du retour,
+// et relevé des flux de chaque fenêtre avant de redémarrer le son.
+
+/** Un événement de trace de Chromium (format JSON de contentTracing). */
+export interface AudioTraceEvent {
+  name?: string;
+  cat?: string;
+  ph?: string;
+  ts?: number;
+  args?: Record<string, unknown>;
+}
+
+/** Événements audio de Chromium qui disent le chemin du son, et leur nom au journal. */
+// Noms relevés au banc du 30/11/2026 (Electron de Cyber Pinball) : RecreateStream a aussi ses étapes
+// (RecreateStream_Open…), comptées à part ; OnError vient sans argument.
+const AUDIO_TRACE_WATCHED: readonly (readonly [RegExp, string])[] = [
+  [/^PCMWaveOutAudioOutputStream/, 'waveOut (repli sur la sortie par défaut)'], // i18n-ignore : journal
+  [/^WASAPIAudioOutputStream::Open$/, 'ouverture WASAPI'], // i18n-ignore : journal
+  [/^WASAPIAudioOutputStream::Start$/, 'démarrage WASAPI'], // i18n-ignore : journal
+  [/^WASAPIAudioOutputStream::Stop$/, 'arrêt WASAPI'], // i18n-ignore : journal
+  [/RecreateStream$/, 'flux recréés'], // i18n-ignore : journal
+  [/OnError$/, 'erreurs signalées (OnError)'], // i18n-ignore : journal
+  [/Reinitialize$/, 'groupes remis à zéro'], // i18n-ignore : journal
+];
+
+/**
+ * Résumé d'une trace audio de Chromium pour le journal : pour chaque événement suivi, nombre, premier et dernier
+ * instant (en secondes par rapport à `markUs`, la sortie par défaut rendue, si l'horloge concorde ; sinon par
+ * rapport au début de la trace), et motifs (args). Puis les autres événements les plus fréquents.
+ */
+export function audioTraceSummary(events: readonly AudioTraceEvent[], markUs?: number): string {
+  const timed = events.filter((e) => typeof e.name === 'string' && typeof e.ts === 'number' && e.ph !== 'M');
+  if (!timed.length) return 'trace audio de Chromium : aucun événement.'; // i18n-ignore : journal
+  const times = timed.map((e) => e.ts!);
+  const start = Math.min(...times);
+  const end = Math.max(...times);
+  // Même horloge (QueryPerformanceCounter) que process.hrtime sous Windows : le repère tombe dans la trace, à une minute près.
+  const marked = markUs !== undefined && markUs > start - 60e6 && markUs < end + 60e6;
+  const origin = marked ? markUs! : start;
+  const at = (us: number) => `${us - origin >= 0 && marked ? '+' : ''}${((us - origin) / 1e6).toFixed(2)} s`;
+  const parts: string[] = [];
+  const used = new Set<AudioTraceEvent>();
+  for (const [key, label] of AUDIO_TRACE_WATCHED) {
+    const hits = timed.filter((e) => key.test(e.name!));
+    if (!hits.length) continue;
+    for (const h of hits) used.add(h);
+    const ts = hits.map((h) => h.ts!);
+    const reasons = [...new Set(hits.flatMap((h) => Object.entries(h.args ?? {}).filter(([, v]) => typeof v === 'string' || typeof v === 'number').map(([k, v]) => `${k}=${String(v)}`)))].slice(0, 4);
+    parts.push(`${label} ×${hits.length} (${at(Math.min(...ts))} → ${at(Math.max(...ts))})${reasons.length ? ` [${reasons.join(', ')}]` : ''}`);
+  }
+  const others = new Map<string, number>();
+  for (const e of timed) if (!used.has(e)) others.set(e.name!, (others.get(e.name!) ?? 0) + 1);
+  const top = [...others].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([n, c]) => `${n} ×${c}`);
+  const span = `${timed.length} événement(s) de ${at(start)} à ${at(end)} ${marked ? 'par rapport à la sortie par défaut rendue' : 'depuis le début de la trace (horloge sans repère)'}`; // i18n-ignore : journal
+  return `trace audio de Chromium : ${span} ; ${parts.length ? parts.join(' ; ') : 'aucun événement de sortie suivi'}${top.length ? ` ; autres : ${top.join(', ')}` : ''}.`; // i18n-ignore : journal
+}
+
+/** Relevé d'une fenêtre (menu-audio.js, report) : sortie, flux qui s'entendent ou sont ailleurs, contextes. */
+export interface MenuStreamsReport {
+  sortie?: unknown;
+  flux?: unknown;
+  sonsUi?: unknown;
+  medias?: unknown;
+  jukebox?: unknown;
+}
+
+/** Ligne du journal d'une fenêtre d'après son relevé ; undefined quand rien n'y joue ni n'est ailleurs. */
+export function menuStreamsLine(role: string, report: MenuStreamsReport | undefined): string | undefined {
+  if (!report || typeof report !== 'object') return undefined;
+  const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : typeof v === 'string' ? [v] : []);
+  const items = [...list(report.flux), ...list(report.sonsUi).map((s) => `sons de l'interface : ${s}`), ...list(report.medias), ...list(report.jukebox).map((s) => `Juke-box ${s}`)]; // i18n-ignore : journal
+  if (!items.length) return undefined;
+  const output = typeof report.sortie === 'string' ? report.sortie : '?';
+  return `${role} (sortie « ${output} ») : ${items.join(' ; ')}`; // i18n-ignore : journal
+}

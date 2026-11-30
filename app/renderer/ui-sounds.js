@@ -49,9 +49,14 @@
   function context() {
     clearTimeout(idleTimer);
     if (!ctx) {
-      ctx = new AudioContext({ latencyHint: 'interactive' });
+      // Ouvert directement sur la sortie du menu : jamais un instant sur la sortie par défaut de Windows.
+      try {
+        ctx = new AudioContext(sinkId ? { latencyHint: 'interactive', sinkId } : { latencyHint: 'interactive' });
+      } catch {
+        ctx = new AudioContext({ latencyHint: 'interactive' });
+        if (sinkId && ctx.setSinkId) ctx.setSinkId(sinkId).catch(() => {});
+      }
       noise = undefined;
-      if (sinkId && ctx.setSinkId) ctx.setSinkId(sinkId).catch(() => {});
     }
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     return ctx;
@@ -465,15 +470,24 @@
     if (live.size === 0) closeContext();
   }
 
+  /** Sortie du contexte ; rend le message d'un refus, que menu-audio.js réessaie et note au journal. */
   function setSink(id) {
     sinkId = id || '';
-    return ctx?.setSinkId ? ctx.setSinkId(sinkId).catch(() => {}) : Promise.resolve();
+    if (!ctx?.setSinkId || ctx.sinkId === sinkId) return Promise.resolve();
+    return ctx.setSinkId(sinkId).then(
+      () => undefined,
+      (error) => `sons de l'interface : ${error?.name || 'Error'} ${error?.message || ''}`.trim(), // i18n-ignore : journal
+    );
   }
+
+  /** Le contexte est-il ailleurs que sur la sortie voulue ? (relevé du journal, menu-audio.js) */
+  const sinkState = (want) => (ctx && typeof ctx.sinkId === 'string' && ctx.sinkId !== want ? `contexte sur ${ctx.sinkId ? 'une autre sortie' : 'la sortie par défaut'} (${ctx.state})` : undefined); // i18n-ignore : journal
 
   window.CyberUiSounds = {
     play,
     setPhase,
     setSink,
+    sinkState,
     recipes: () => Object.keys(RECIPES),
     status: () => ({ joues: history.slice(), muet: silent, enCours: live.size }),
   };

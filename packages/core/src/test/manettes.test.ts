@@ -142,7 +142,7 @@ test('manettes : liaisons de VPX en partie, la même règle qu’au menu', () =>
     UIDown: ['OpenXR;21;x;-0.600000', 'OpenXR;23;x;-0.600000'],
     InGameUI: ['OpenXR;2'],
     Pause: ['OpenXR;11'],
-    Credit1: ['OpenXR;8'],
+    Credit2: ['OpenXR;8'],
     // Plus de sortie directe : Pause tenu 1,5 s quitte (plugin « CyberPinball »).
     ExitGame: [],
     LaunchBall: ['OpenXR;9'],
@@ -179,7 +179,7 @@ Mapping.UIDown = Key;228 | OpenXR;21;x;-0.900000
 Mapping.UILeft = Key;225 | OpenXR;22;x;-0.900000
 Mapping.UIRight = Key;229 | OpenXR;22;o;0.900000
 Mapping.LaunchBall = Key;40 | OpenXR;13
-Mapping.Credit1 = Key;34 | OpenXR;11
+Mapping.Credit2 = Key;34 | OpenXR;11
 Mapping.Start = Key;30 | OpenXR;10
 Mapping.ExitGame = Key;41 | OpenXR;9
 Mapping.InGameUI = Key;69 | OpenXR;8
@@ -203,7 +203,7 @@ test('manettes : l’INI d’une partie dans le casque, à partir des liaisons p
   const get = (key: string) => doc.get('Input', key);
   // Sa disposition automatique coupée : sans quoi VPX remettrait ses liaisons, dont le clic du joystick gauche.
   assert.equal(get('Device.OpenXR.NoAutoLayout'), '1');
-  assert.equal(get('Mapping.Credit1'), 'Key;34 | OpenXR;8');
+  assert.equal(get('Mapping.Credit2'), 'Key;34 | OpenXR;8');
   assert.equal(get('Mapping.InGameUI'), 'Key;69 | OpenXR;2');
   assert.equal(get('Mapping.Pause'), 'Key;19 | OpenXR;11');
   assert.equal(get('Mapping.UIRight'), 'Key;229 | OpenXR;20;o;0.600000 | OpenXR;22;o;0.600000 | OpenXR;10');
@@ -260,7 +260,7 @@ test('manettes : l’INI de VPX suit le réglage des manettes (boutons, lanceur 
   assert.equal(get('Mapping.Start'), 'Key;30 | OpenXR;15');
   assert.equal(get('Mapping.InGameUI'), 'Key;69 | OpenXR;2');
   assert.equal(get('Mapping.Pause'), 'Key;19 | OpenXR;3');
-  assert.equal(get('Mapping.Credit1'), 'Key;34 | OpenXR;14');
+  assert.equal(get('Mapping.Credit2'), 'Key;34 | OpenXR;14');
   assert.equal(get('Mapping.ExitGame'), 'Key;41');
   // Lanceur sur le pavé droit (y : 27), secousses sur le pavé gauche (24, 25), sans capteur en double.
   assert.equal(get('Mapping.Plunger0.Position'), 'OpenXR;27;P;0.000000;-1.000000;1.000000');

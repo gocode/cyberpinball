@@ -150,6 +150,39 @@
     if (wantedOutput !== name) return;
     sinkId = id;
     sinkLabel = id ? name : 'sortie par défaut'; // i18n-ignore : état lu par les essais (status), jamais affiché
+    // Le processus principal attend ce constat avant de faire de la sortie du fronton la sortie par
+    // défaut de Windows pour un jeu, et avant de la rendre (game-audio-route.ts) : chaque flux doit
+    // être sur sa sortie. Un déplacement refusé (setSinkId rejeté) laissait ce flux sur la sortie par
+    // défaut, qu'il suivait ensuite sur les haut-parleurs du DMD au retour d'une partie (30/11/2026) :
+    // il est réessayé, et le refus remonte au journal.
+    let failures = await moveAll();
+    const first = failures;
+    let retries = 0;
+    while (failures.length && retries < MOVE_RETRIES && wantedOutput === name) {
+      await new Promise((resolve) => setTimeout(resolve, MOVE_RETRY_MS));
+      retries++;
+      failures = await moveAll();
+    }
+    if (wantedOutput !== name) return;
+    window.cyber?.menuAudioSink?.({
+      sortie: name || '',
+      routee: Boolean(id),
+      probleme: sinkProblem,
+      echecs: first.length ? [...new Set(first)].slice(0, 4) : undefined,
+      reessais: retries || undefined,
+      restants: failures.length || undefined,
+    });
+  }
+
+  /** Réessais d'un flux qui refuse sa sortie (setSinkId rejeté), en ms et en nombre. */
+  const MOVE_RETRY_MS = 250;
+  const MOVE_RETRIES = 6;
+
+  /**
+   * Pose chaque flux de la fenêtre sur la sortie du menu ; ceux qui y sont déjà sont laissés.
+   * Résout sur la liste des refus (message de chacun).
+   */
+  async function moveAll() {
     const moves = [];
     for (const track of [music, launch, ...fading]) moves.push(route(track?.el));
     for (const el of document.querySelectorAll('audio, video')) moves.push(route(el));
@@ -159,11 +192,36 @@
     for (const el of [...routed]) moves.push(route(el));
     moves.push(window.CyberMedia?.setSink?.(sinkId));
     moves.push(window.CyberUiSounds?.setSink?.(sinkId));
-    // Le processus principal attend ce constat avant de faire de la sortie du fronton la sortie par
-    // défaut de Windows pour un jeu (game-audio-route.ts) : chaque flux doit avoir quitté la sortie nommée.
-    await Promise.all(moves);
-    if (wantedOutput !== name) return;
-    window.cyber?.menuAudioSink?.({ sortie: name || '', routee: Boolean(id), probleme: sinkProblem });
+    const results = await Promise.all(moves);
+    return results.flat().filter((r) => typeof r === 'string');
+  }
+
+  /** Message court d'un refus de sortie, pour le journal. */
+  const refusal = (what) => (error) => `${what} : ${error?.name || 'Error'} ${error?.message || ''}`.trim();
+
+  /**
+   * Flux de la fenêtre qui s'entendent ou ne sont pas sur sa sortie, pour le journal quand le son du
+   * menu est entendu ailleurs (frontend.ts, avant de redémarrer le son de Chromium). Les fenêtres autres
+   * que le playfield restent sur la sortie par défaut : un son qui y joue la suit.
+   */
+  function report() {
+    const lines = [];
+    const seen = new Set();
+    for (const el of [...document.querySelectorAll('audio, video'), ...routed]) {
+      if (seen.has(el) || typeof el.setSinkId !== 'function') continue;
+      seen.add(el);
+      const heard = !el.paused && !el.muted && el.volume > 0;
+      if (el.sinkId === sinkId && !heard) continue;
+      const where = el.sinkId === sinkId ? 'sur la sortie de la fenêtre' : el.sinkId ? 'sur une autre sortie' : 'sur la sortie par défaut'; // i18n-ignore : journal
+      lines.push(`${el.tagName.toLowerCase()} ${where}${el.paused ? ', en pause' : el.muted ? ', muet' : ', entendu'}`); // i18n-ignore : journal
+    }
+    return {
+      sortie: sinkLabel,
+      flux: lines.slice(0, 8),
+      sonsUi: window.CyberUiSounds?.sinkState?.(sinkId),
+      medias: window.CyberMedia?.sinkState?.(sinkId),
+      jukebox: window.CyberAudioRoutes?.sinks?.(),
+    };
   }
 
   /**
@@ -175,7 +233,7 @@
     if (typeof el?.setSinkId !== 'function') return undefined;
     remember(el);
     if (el.sinkId === sinkId) return undefined;
-    return el.setSinkId(sinkId).catch(() => {});
+    return el.setSinkId(sinkId).then(() => undefined, refusal(el.tagName.toLowerCase()));
   }
 
   /**
@@ -218,6 +276,7 @@
   window.CyberMenuAudio = {
     update,
     route,
+    report,
     attachVideo: (layer) => (videoLayer = layer),
     status: () => ({ sortie: sinkLabel, probleme: sinkProblem, musique: describe(music), lancement: describe(launch), enFondu: fading.size, video: videoLayer?.sound() }),
   };

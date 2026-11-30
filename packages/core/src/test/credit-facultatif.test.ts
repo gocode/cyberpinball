@@ -14,7 +14,7 @@ test('monnayeurs : Crédit 2 seul est un relevé valable, sans monnayeur il ne l
   assert.deepEqual(buttonProblems(CREDIT_2_SEUL), []);
   assert.deepEqual(buttonProblems({ ...SANS_CREDIT, credit: 'Digit5' }), []);
   for (const id of COIN_BUTTONS) assert.deepEqual(buttonProblems({ ...SANS_CREDIT, [id]: 'Digit3' }), [], id);
-  assert.deepEqual(buttonProblems(SANS_CREDIT), ['Aucun monnayeur : relève Crédit 1, ou Crédit 2 à 4 dans les boutons avancés']);
+  assert.deepEqual(buttonProblems(SANS_CREDIT), ['Aucun monnayeur : relève Crédit, ou la Petite pièce, Crédit 3 ou 4 dans les boutons avancés']);
 });
 
 test('monnayeurs : un relevé valable n’est pas remplacé par les touches par défaut, un relevé sans monnayeur l’est', () => {
@@ -26,11 +26,11 @@ test('monnayeurs : un relevé valable n’est pas remplacé par les touches par 
 test('monnayeurs : Crédit 1 non affecté n’est pas actif dans VPX (valeur neutre), Crédit 2 reçoit sa touche', () => {
   const plan = vpxInputSettings(CREDIT_2_SEUL, IniDocument.parse('[Input]\n'), {});
   const value = (action: string) => plan.settings.find((s) => s.key === `Mapping.${action}`)?.value;
-  assert.equal(value('Credit1'), 'Key;0', 'une valeur vide rendrait la touche 5 à VPX');
-  assert.equal(value('Credit2'), `Key;${sdlScancode('Digit3')}`);
+  assert.equal(value('Credit2'), 'Key;0', 'une valeur vide rendrait la touche 5 à VPX');
+  assert.equal(value('Credit1'), `Key;${sdlScancode('Digit3')}`);
   // Crédit 1 relevé : sa touche, comme avant.
   const avec = vpxInputSettings({ ...CREDIT_2_SEUL, credit: 'Digit5' }, IniDocument.parse('[Input]\n'), {});
-  assert.equal(avec.settings.find((s) => s.key === 'Mapping.Credit1')?.value, `Key;${sdlScancode('Digit5')}`);
+  assert.equal(avec.settings.find((s) => s.key === 'Mapping.Credit2')?.value, `Key;${sdlScancode('Digit5')}`);
 });
 
 test('monnayeurs : le menu de VPX en partie et l’aide ne dépendent pas de Crédit 1', () => {

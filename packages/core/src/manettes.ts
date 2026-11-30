@@ -544,7 +544,7 @@ export function vpxMappingsFor(setting: ControllerSetting): Record<string, strin
     UIDown: axes.map(([, y]) => xr(y, -UI_STICK)),
     InGameUI: button('menu'),
     Pause: button('retour'),
-    Credit1: button('credit'),
+    Credit2: button('credit'),
     ExitGame: button('quitter'),
     LaunchBall: button('lancer'),
     VRControllerCalibration: [`Key;${VPX_CALIBRATION_KEYS.VRControllerCalibration}`],
