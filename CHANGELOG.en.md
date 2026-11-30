@@ -9,6 +9,7 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- After some games (for example a table force-closed because VPX hung while stopping its PuP-Pack), the wheel sound no longer came out of the right speakers until Cyber Pinball was restarted. Cyber Pinball now checks where the wheel sound plays after each game and, if it ended up on another output, puts it back on the right one by itself within a few seconds.
 - A table whose remastered sounds (AltSound) crash VPX at launch no longer closes the game without a word: before each game, Cyber Pinball spots the pack that VPX's AltSound plugin cannot read (unknown type in g-sound.csv, a file sitting in music or sfx, a sound folder without its number) and sets it aside under the name "<rom> (off)". The table plays with the ROM's sounds, and the diagnosis says which line or file to fix.
 - When a game fails, the report also attaches the AltSound plugin's log written during that launch.
 - Setup assistant: on the Sound step, a long device name ("Speakers (Realtek High Definition Audio), 7.1") no longer runs over the text below it, and the cabinet diagram no longer has labels touching each other. The buttons screen keeps its instruction readable below the list of keys.

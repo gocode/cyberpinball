@@ -103,5 +103,74 @@ export function menuAudioCheck(input: { menuOutput: string | undefined; endpoint
   if (!playing.length) return { line: `Son du menu après la partie : rien ne joue en ce moment, sortie voulue « ${input.menuOutput} ».`, wrong: false }; // i18n-ignore : journal
   const list = playing.map((n) => `« ${n} »`).join(', ');
   if (playing.includes(input.menuOutput)) return { line: `Son du menu après la partie : Cyber Pinball joue sur ${list}, dont la sortie du menu.`, wrong: false }; // i18n-ignore : journal
-  return { line: `Son du menu après la partie : Cyber Pinball joue sur ${list} et pas sur « ${input.menuOutput} », la sortie du menu ; le son de la roue n'est pas sur la bonne sortie (redémarrer Cyber Pinball la rend).`, wrong: true }; // i18n-ignore : journal
+  return { line: `Son du menu après la partie : Cyber Pinball joue sur ${list} et pas sur « ${input.menuOutput} », la sortie du menu ; le son de la roue n'est pas sur la bonne sortie.`, wrong: true }; // i18n-ignore : journal
+}
+
+// Réparation. 30/11/2026, PinCab : après Ghostbusters (VPX bloqué à l'arrêt du PuP-Pack, fermé de force, son
+// contrôleur VPinSPA arrêté), la roue jouait sur l'écran du DMD alors que tout avait été fait dans l'ordre ;
+// après Halloween, fermé normalement, non. Mécanisme lu dans Chromium (media/audio/audio_output_resampler.cc) :
+// quand le premier flux d'un groupe (même format, même sortie) n'arrive pas à ouvrir la sortie, Chromium
+// replie ce groupe sur waveOut, qui joue toujours sur la sortie par défaut de Windows, et ne le remet sur la
+// sortie demandée qu'après 5 s sans aucun flux dans le groupe (kStreamCloseDelaySeconds). La musique et la
+// vidéo de la roue ne s'arrêtant jamais, le repli durait jusqu'au redémarrage, et refaire setSinkId sur la
+// même sortie n'y change rien. Une sortie peut refuser de s'ouvrir un instant pour des raisons hors de
+// Cyber Pinball (jeu fermé de force, pilote, sortie reconfigurée) : on ne peut pas l'empêcher, on le constate
+// (menuAudioCheck, d'après Windows) et on répare : le menu quitte sa sortie plus de 5 s, puis y revient.
+
+/** Délai de Chromium avant de remettre sur sa sortie un groupe de flux replié, sans aucun flux ouvert. */
+export const CHROMIUM_STREAM_CLOSE_DELAY_MS = 5000;
+/** Temps pendant lequel le menu quitte sa sortie pour la réparer : le délai de Chromium, et une marge. */
+export const MENU_SINK_RESET_MS = 6500;
+/** Attente avant de demander à Windows où joue le menu (après la partie, après une réparation). */
+export const MENU_AUDIO_CHECK_DELAY_MS = 8000;
+/** Réparations essayées avant de laisser le constat au journal. */
+export const MENU_SINK_REPAIR_TRIES = 2;
+
+export interface MenuAudioWatch {
+  /** Jeu et table, en tête des lignes du journal. */
+  label: string;
+  /** Où joue le menu d'après Windows (menuAudioCheck) ; undefined : pas de sortie de menu. */
+  check: () => { line: string; wrong: boolean } | undefined;
+  /** Le menu quitte sa sortie nommée (il joue sur la sortie par défaut) ; tenu quand c'est fait. */
+  leave: () => Promise<void> | void;
+  /** Le menu retrouve sa sortie nommée. */
+  back: () => void;
+  wait: (ms: number) => Promise<void>;
+  /** Faux dès qu'une autre partie commence (ou qu'une autre surveillance la remplace) : on s'arrête. */
+  alive: () => boolean;
+  log: (line: string, warning?: boolean) => void;
+}
+
+/**
+ * Après une partie qui a touché à la sortie par défaut de Windows : vérifie où joue le son du menu et, s'il
+ * joue ailleurs que sur sa sortie, le répare (voir plus haut), puis revérifie. Ne lève jamais.
+ * Rend : « ok », « réparé », « perdu » (toujours faux après les réparations), « muet » (rien à conclure), « arrêté ».
+ */
+export async function watchMenuAudio(w: MenuAudioWatch): Promise<'ok' | 'repaired' | 'lost' | 'unchecked' | 'stopped'> {
+  for (let attempt = 0; ; attempt++) {
+    await w.wait(MENU_AUDIO_CHECK_DELAY_MS);
+    if (!w.alive()) return 'stopped';
+    let check: { line: string; wrong: boolean } | undefined;
+    try {
+      check = w.check();
+    } catch (error) {
+      w.log(`${w.label} : Son du menu après la partie pas vérifié (${(error as Error).message}).`); // i18n-ignore : journal
+      return 'unchecked';
+    }
+    if (!check) return 'unchecked';
+    w.log(`${w.label} : ${check.line}${attempt && !check.wrong ? ' Réparé.' : ''}`, check.wrong); // i18n-ignore : journal
+    if (!check.wrong) return attempt ? 'repaired' : 'ok';
+    if (attempt >= MENU_SINK_REPAIR_TRIES) {
+      w.log(`${w.label} : Son du menu : toujours pas sur sa sortie après ${attempt} réparation(s) ; redémarrer Cyber Pinball la rend.`, true); // i18n-ignore : journal
+      return 'lost';
+    }
+    w.log(`${w.label} : Son du menu : Chromium l'a sans doute replié sur la sortie par défaut ; le menu quitte sa sortie ${MENU_SINK_RESET_MS / 1000} s puis y revient (réparation ${attempt + 1}).`); // i18n-ignore : journal
+    try {
+      await w.leave();
+      await w.wait(MENU_SINK_RESET_MS);
+    } finally {
+      w.back();
+    }
+    if (!w.alive()) return 'stopped';
+  }
 }
