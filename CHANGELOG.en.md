@@ -9,6 +9,8 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- First-run wizard: new order, so players can navigate before choosing anything. The interface buttons come first (to move around and confirm), then the screen assignment (playfield, backglass, DMD, topper), then the playfield orientation, then the sound setup, then the game buttons, and only afterwards the plunger, nudge and tilt, the layout and the summary. The sound setup now knows the backglass screen.
+- Going back: every back goes to the previous step of this order (from the first screen to the interface buttons, from the orientation to the last assigned screen, from the sound to the orientation, from the game buttons to the sound or, when there is no audio output to set up, to the orientation, from the layout to the tilt); the step bar follows the new order.
 - First-run wizard: new order, so players can navigate before choosing anything. The interface buttons come first (to move around and confirm), then the screen orientation, then the sound setup, then the game buttons, and only afterwards the plunger, nudge and tilt, the other screens, the layout and the summary.
 - The "Do your buttons respond?" entry screen is removed: the first screen is again "Are your buttons already right?", now the starting point of the whole wizard.
 - Going back: from the game buttons back to the sound (or, when there is no audio output to set up, to the orientation), and from the sound back to the orientation; the step bar follows the new order.

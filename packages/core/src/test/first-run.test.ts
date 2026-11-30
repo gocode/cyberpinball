@@ -133,9 +133,9 @@ test('premier écran des boutons : un choix, jamais un relevé, et toujours une 
   assert.match(choice, /is\(KEYS\.confirm\)\) runButtonsAction\(CHOICE_ACTIONS\[capture\.action\]/);
   assert.match(choice, /is\(KEYS\.exit\)[^\n]*runButtonsAction\('modify'\)/);
   // Garder : l'assistant continue par l'orientation ; modifier : les boutons de l'interface d'abord (16/11/2026).
-  assert.match(body(wizard, 'runButtonsAction'), /case 'keep':[\s\S]*?return startOrientationFirst\(\);\s*case 'modify':[\s\S]*?return startCapture\(INTERFACE_KEYS\);/);
+  assert.match(body(wizard, 'runButtonsAction'), /case 'keep':[\s\S]*?return startScreensFirst\(\);\s*case 'modify':[\s\S]*?return startCapture\(INTERFACE_KEYS\);/);
   // Après l'interface, l'orientation, le son, puis les boutons du jeu proposés sur les mêmes boutons (30/11/2026).
-  assert.match(body(wizard, 'acceptButtons'), /capture\.set === INTERFACE_KEYS\)[\s\S]*?startOrientationFirst\(\)/);
+  assert.match(body(wizard, 'acceptButtons'), /capture\.set === INTERFACE_KEYS\)[\s\S]*?startScreensFirst\(\)/);
   assert.match(body(wizard, 'startGameButtons'), /gameFromNavigation\(wizard\.navigation\)/);
   // « ◀ Précédent » au récapitulatif ou au premier bouton : l'étape d'avant, jamais un tour sur place.
   assert.match(body(wizard, 'previousButton'), /if \(summary \|\| capture\.index === 0\) return previousStep\(\);/);

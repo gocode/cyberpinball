@@ -280,8 +280,6 @@ interface Wizard {
   sound?: SoundStep;
   /** Le bord des flippers et la diagonale ont été demandés dans cette session. */
   layoutAsked?: boolean;
-  /** Assistant complet, avant les boutons : l'écran du playfield et son orientation passent en premier (5/12/2026). */
-  layoutFirst?: boolean;
   /** Rôles auxquels on a répondu « aucun écran » dans cette session. */
   unassigned: Set<RoleId>;
   /**
@@ -433,6 +431,8 @@ let buttonsOnly = false;
 let interfaceOnly = false;
 /** Mode --disposition : le modèle existe, seules les zones sont refaites. */
 let arrangeOnly = false;
+/** Les boutons de l'interface ont été gardés d'un mot (premier écran), non relevés : le retour de l'orientation y revient. */
+let interfaceFromChoice = false;
 /**
  * VPX installé par l'assistant dès son ouverture, quand il manque (premier lancement) : sa
  * bibliothèque SDL lit les boutons et le lanceur d'un Pinscape (packages/core/src/first-run.ts).
@@ -860,7 +860,7 @@ function handleKey(input: Input): boolean {
     const outcome = plungerKey(wizard.plunger!, { previous: is(KEYS.previous), next: is(KEYS.next), confirm: is(KEYS.confirm) });
     if (outcome === 'unhandled') {
       if (is(KEYS.exit)) askQuit();
-      else if (is(KEYS.back) && !only) reviewSet(GAME_KEYS, inForceKeys(GAME_KEYS), wizard.buttons ? undefined : DEFAULTS_LAST);
+      else if (is(KEYS.back) && !only) backToGameButtons();
       else return false;
     } else afterPlunger(outcome);
     broadcast();
@@ -873,7 +873,7 @@ function handleKey(input: Input): boolean {
     const outcome = tiltKey(step, { previous: is(KEYS.previous), next: is(KEYS.next), confirm: is(KEYS.confirm) }, input.code, Date.now());
     if (outcome === 'unhandled') {
       if (is(KEYS.exit)) askQuit();
-      else if (is(KEYS.back) && !only) startPlunger();
+      else if (is(KEYS.back) && !only) startPlunger(true);
       else return false;
     } else afterTilt(outcome);
     broadcast();
@@ -956,7 +956,8 @@ function handleKey(input: Input): boolean {
         wizard.placedDmd = undefined;
       }
       // Écrans et rôles seuls : bord des flippers et diagonale redemandés seulement pour un autre écran.
-      if (role.id === 'playfield' && !(isOnly('ecrans') && fingerprintOf(displays[option.display]!).key === previous?.roles.playfield)) startLayout();
+      // Assistant complet : tous les écrans d'abord, l'orientation du playfield ensuite (nextRole) ; étape seule, tout de suite.
+      if (role.id === 'playfield' && only && !(isOnly('ecrans') && fingerprintOf(displays[option.display]!).key === previous?.roles.playfield)) startLayout();
       else nextRole();
     }
   } else if (is(KEYS.exit)) {
@@ -966,8 +967,11 @@ function handleKey(input: Input): boolean {
       wizard.unassigned.add(role.id);
       nextRole();
     }
-  } else if (is(KEYS.back)) goBack();
-  else return false;
+  } else if (is(KEYS.back)) {
+    // Premier écran (le playfield) : les boutons de l'interface, d'où l'on vient.
+    if (!only && wizard.roleIndex === 0) backToButtons();
+    else goBack();
+  } else return false;
   broadcast();
   return true;
 }
@@ -1699,7 +1703,8 @@ function runButtonsAction(action: ButtonsAction): void {
       // Les touches affichées, comme « Touches par défaut » puis « Valider » : l'assistant continue.
       // Les boutons de l'interface gardés : ceux du jeu proposés sur les mêmes boutons, à valider.
       if (wizard.phase !== 'buttonsChoice') return;
-      return startOrientationFirst();
+      interfaceFromChoice = true;
+      return startScreensFirst();
     case 'modify':
       // Les boutons de l'interface d'abord : ils pilotent toute la suite. Ceux du jeu sont proposés dessus.
       if (wizard.phase !== 'buttonsChoice') return;
@@ -1807,7 +1812,7 @@ function buttonsTimeout(): void {
     continueToTables();
     return;
   }
-  startOrientationFirst();
+  startScreensFirst();
   wizard.notice = wizard.buttons
     ? t('Boutons : aucun bouton pressé, touches actuelles gardées.')
     : t('Boutons : aucun bouton pressé, touches par défaut des encodeurs gardées.');
@@ -1860,7 +1865,8 @@ function acceptButtons(): void {
   wizard.capture = undefined;
   if (only) saveStep();
   else if (capture.set === INTERFACE_KEYS) {
-    startOrientationFirst();
+    interfaceFromChoice = false;
+    startScreensFirst();
   } else startPlunger();
 }
 
@@ -1879,10 +1885,23 @@ function soundDone(): void {
   else startGameButtons();
 }
 
+/** Retour au récapitulatif des boutons du jeu, l'étape d'avant le lanceur. */
+function backToGameButtons(): void {
+  reviewSet(GAME_KEYS, inForceKeys(GAME_KEYS), wizard.buttons ? undefined : DEFAULTS_LAST);
+}
+
+/**
+ * Retour du premier écran de l'orientation : les boutons de l'interface, d'où l'on vient (la question
+ * « Vos boutons sont-ils déjà les bons ? » si on les a gardés, leur récapitulatif si on les a relevés).
+ */
+function backToButtons(): void {
+  if (interfaceFromChoice) startChoice();
+  else reviewSet(INTERFACE_KEYS, inForceKeys(INTERFACE_KEYS), wizard.navigation ? undefined : DEFAULTS_LAST);
+}
+
 /** Retour de l'étape « Son » : l'orientation, juste avant, à sa dernière question (la diagonale). */
 function backToOrientation(): void {
   wizard.sound = undefined;
-  wizard.layoutFirst = true;
   wizard.phase = 'size';
 }
 
@@ -1894,14 +1913,18 @@ const PLUNGER_TICK_MS = 30;
 
 /**
  * Arrivée sur l'étape. Dans l'assistant complet, une borne sans aucun joystick à axes ni
- * réglage connu n'a rien à régler : on passe aux écrans, sans rien écrire.
+ * réglage connu n'a rien à régler : on passe au tilt, sans rien écrire.
  */
-function startPlunger(): void {
+function startPlunger(back = false): void {
   const step = startPlungerStep(wizard.analog, readTextIfExists(activeVpxIni(loc)));
   step.readings = joystickAxes();
   if (!only && !step.initial && step.readings.length === 0) {
-    startTilt();
-    wizard.notice = t('Lanceur : aucun joystick à axes branché, rien à régler.');
+    // `back` : on y revient depuis l'étape d'après ; rien à régler, on remonte d'un cran de plus.
+    if (back) backToGameButtons();
+    else {
+      startTilt();
+      wizard.notice = t('Lanceur : aucun joystick à axes branché, rien à régler.');
+    }
     return;
   }
   wizard.plunger = step;
@@ -1967,11 +1990,12 @@ const TILT_BROADCAST_MS = 33;
 
 /**
  * Arrivée sur l'étape. Dans l'assistant complet, une borne sans accéléromètre, sans balancier
- * relevé ni tilt enregistré n'a rien à régler : on passe aux écrans, VPX garde son balancier simulé.
+ * relevé ni tilt enregistré n'a rien à régler : on passe à la disposition, VPX garde son balancier simulé.
  */
-function startTilt(): void {
+function startTilt(back = false): void {
   if (!only && !wizard.tilt && !wizard.analog?.nudge && !hasBob(wizard.buttons) && !(proposedNudge(joystickAxes()) && !wizard.analog?.nudgeOff)) {
-    startScreens();
+    if (back) startPlunger(true);
+    else startScreens();
     return;
   }
   wizard.notice = undefined;
@@ -2480,28 +2504,21 @@ function joystickLine(): string {
 }
 
 /**
- * Première étape de l'assistant complet : l'écran du playfield, puis le bord des flippers et la
- * diagonale (5/12/2026, retour d'un joueur : l'orientation arrivait trop tard, après les boutons).
- * Elle demande le choix de l'écran du playfield, dont l'orientation dépend ; les autres rôles, la
- * disposition et le son viennent après les boutons (startScreens). Les touches de l'assistant sont
- * celles en vigueur (encodeurs), et chaque commande se clique : rien n'est relevé ici.
+ * Étape qui suit les boutons de l'interface dans l'assistant complet : l'affectation des écrans (playfield,
+ * backglass, DMD, topper), puis l'orientation du playfield (nextRole), le son et les boutons du jeu.
+ * Les touches de l'assistant sont celles en vigueur (encodeurs), et chaque commande se clique : rien n'est relevé ici.
  */
-function startOrientationFirst(): void {
-  wizard.layoutFirst = true;
+function startScreensFirst(): void {
   wizard.phase = 'assign';
   wizard.roleIndex = 0;
   wizard.option = defaultOption();
 }
 
 /**
- * Écrans après les boutons, le lanceur et le tilt : le playfield, choisi et orienté en première
- * étape, n'est pas redemandé ; on passe aux autres rôles.
+ * Écrans après le tilt : plus rien à demander (les rôles sont affectés en tête d'assistant), la disposition suit.
  */
 function startScreens(): void {
-  wizard.phase = 'assign';
-  if (wizard.assignments.playfield === undefined || wizard.layoutFirst) return;
-  wizard.roleIndex = 0;
-  nextRole();
+  startArrangeStep();
 }
 
 /** Après le choix du playfield : diagonale proposée depuis l'EDID, sinon la saisie précédente. */
@@ -2537,7 +2554,13 @@ function handleLayoutKey(is: (group: string[]) => boolean): boolean {
     // Orientation seule : rien avant cette question, Exit propose de quitter sans enregistrer.
     else if (back) {
       if (isOnly('playfield')) askQuit();
-      else goBack();
+      else if (only) goBack();
+      else {
+        // Assistant complet : le dernier rôle d'écran répondu.
+        wizard.phase = 'assign';
+        wizard.roleIndex = ROLES.length;
+        goBack();
+      }
     } else return false;
     return true;
   }
@@ -2545,9 +2568,8 @@ function handleLayoutKey(is: (group: string[]) => boolean): boolean {
   else if (is(KEYS.next)) wizard.diagonal = Math.min(DIAGONAL.max, wizard.diagonal + 1);
   else if (is(KEYS.confirm)) {
     if (isOnly('playfield')) wizard.phase = 'summary';
-    else if (wizard.layoutFirst) {
-      // Orientation finie : le son, puis les boutons du jeu et le reste des écrans (startScreens).
-      wizard.layoutFirst = false;
+    else if (!only) {
+      // Orientation finie : le son, puis les boutons du jeu, le lanceur, le tilt et la disposition.
       wizard.notice = undefined;
       startSound();
     } else {
@@ -2726,7 +2748,8 @@ function nextRole(): void {
     if (isOnly('ecrans')) {
       wizard.roleIndex = ROLES.length;
       wizard.phase = 'summary';
-    } else startArrangeStep();
+    } else if (only) startArrangeStep();
+    else startLayout();
     return;
   }
   wizard.option = defaultOption();
@@ -3348,12 +3371,14 @@ function audioSummary(): string[] {
   return AUDIO_ROLES.map(line);
 }
 
+/** Un rôle passé faute d'écran à proposer (ni affecté, ni « aucun écran ») est sauté aussi en revenant. */
+const roleAnswered = (i: number): boolean => wizard.assignments[ROLES[i]!.id] !== undefined || wizard.unassigned.has(ROLES[i]!.id);
+
 function goBack(): void {
   wizard.phase = 'assign';
   wizard.notice = undefined;
   wizard.roleIndex = Math.max(0, Math.min(wizard.roleIndex, ROLES.length) - 1);
-  // Un rôle passé faute d'écran à proposer (ni affecté, ni « aucun écran ») est sauté aussi en revenant.
-  const answered = (i: number) => wizard.assignments[ROLES[i]!.id] !== undefined || wizard.unassigned.has(ROLES[i]!.id);
+  const answered = roleAnswered;
   while (wizard.roleIndex > 0 && !answered(wizard.roleIndex)) wizard.roleIndex--;
   const role = ROLES[wizard.roleIndex]!;
   wizard.unassigned.delete(role.id);
@@ -3773,9 +3798,7 @@ function afterArrange(outcome: ArrangeOutcome): void {
     if (arrangeOnly) askQuit();
     else {
       wizard.arrange = undefined;
-      wizard.phase = 'assign';
-      wizard.roleIndex = ROLES.length;
-      goBack();
+      startTilt(true);
     }
   }
 }
@@ -4384,7 +4407,7 @@ function broadcast(): void {
   windows.forEach((win, i) => {
     if (win.isDestroyed()) return;
     // Frise des étapes en haut de chaque écran, la même partout.
-    const progress = wizard.leaving ? undefined : progressView(wizard.phase, only?.label, progressCount(), Boolean(wizard.layoutFirst));
+    const progress = wizard.leaving ? undefined : progressView(wizard.phase, only?.label, progressCount());
     win.webContents.send('state', { ...viewFor(i), progress, quit: quitView(), pending: pending.view(), ...seq });
   });
 }
@@ -4406,7 +4429,6 @@ function progressCount(): string | undefined {
       ? t('Bouton {n} sur {total}', { n: before.filter((b) => b.required).length, total: required })
       : t('Bouton facultatif {n} sur {total}', { n: before.filter((b) => !b.required && !b.advanced).length, total: items.filter((b) => !b.required && !b.advanced).length });
   }
-  if (wizard.phase === 'assign' && wizard.layoutFirst) return t('Écran du playfield');
   if (wizard.phase === 'assign' && ROLES[wizard.roleIndex]) return t('Rôle {n} sur {total}', { n: wizard.roleIndex + 1, total: ROLES.length });
   const sound = wizard.sound;
   if (wizard.phase === 'sound' && sound) return t('Sortie {n} sur {total}', { n: sound.index + 1, total: sound.outputs.length });
