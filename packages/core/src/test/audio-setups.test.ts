@@ -62,10 +62,10 @@ test('le cas du rapport : SSF sur la carte en tête, réglage Windows annoncé, 
   assert.deepEqual(setups.map((s) => s.id), ['ssf', 'screens', 'card-and-screen'], 'trois propositions au plus, « pas à pas » en plus');
 });
 
-test('deux exciters : SSF avec deux exciters, en 5.1, la place vide dite', () => {
+test('deux exciters : avec deux exciters (SSF), en 5.1, la place vide dite', () => {
   const card = realtek([jack(0x3, true), jack(0x30, true), jack(0x600, false)]);
   const [ssf] = proposeAudioSetups({ outputs: [card], displays: displays() });
-  assert.equal(ssf!.title, 'SSF avec deux exciters');
+  assert.equal(ssf!.title, 'Avec deux exciters (SSF)');
   assert.equal(ssf!.needsChannels, 6);
   assert.deepEqual(ssf!.expected, { front: 'backglass', rear: 'lockbar', side: 'none' });
   assert.deepEqual(ssf!.schema.haut, { source: 'prise grise', state: 'absent' });
@@ -118,7 +118,7 @@ const PINCAB = [jack(0x3, true, 1, true), jack(0xc, true, 1, true), jack(0x30, t
 test('borne d’essai : un câble dans la prise arrière fait proposer deux exciters, vérifiés par le son', () => {
   assert.deepEqual(cardJacks(realtek(PINCAB)), { front: true, rear: true });
   const [ssf] = proposeAudioSetups({ outputs: [realtek(PINCAB)], displays: displays() });
-  assert.equal(ssf!.title, 'SSF avec deux exciters');
+  assert.equal(ssf!.title, 'Avec deux exciters (SSF)');
   assert.deepEqual(ssf!.expected, { front: 'backglass', rear: 'lockbar', side: 'none' });
 });
 

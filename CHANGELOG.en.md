@@ -9,6 +9,10 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- First-start wizard: orientation now comes first (playfield screen, flipper edge, diagonal), before the buttons; the other screens follow after the tilt.
+- Every optional step (analog plunger, nudge and tilt, layout, sound) offers "Skip this step (I'll do it later)", says what it is for, what happens if you skip it, and where to redo it (System menu > My cabinet > Cabinet setup); required steps show why they can't be skipped.
+- Sound step: the rear and side pairs (exciters) play three low thumps on the left then three higher ones on the right, which you can count even on a small transducer; beeps remain for the backbox.
+- Sound choice: the SSF option now says what it does (exciters make the cabinet vibrate with the game's sounds), and the stereo option says it is without exciters.
 - Cabinet buttons: the "Credit" button shown by default now sends the full credit (VPX Credit 2); the "Small coin" (VPX Credit 1, which often pays only half a credit) moves to the advanced buttons. A "Credit" you already captured keeps its key and now pays a game wherever one coin is enough.
 - The help texts say it: depending on the table pricing, one coin may not be enough to start a game. Insert a second one then.
 - Menu sound after a game: a wheel sound that briefly refuses its output is retried instead of staying on the Windows default output, and interface sounds open directly on the menu output. The log records these refusals, what plays in each window and the sound path inside Chromium, to find the cause of the 5 seconds of sound on the wrong screen.

@@ -76,8 +76,8 @@ export function quickCheckTexts(place: SpeakerPlace): { step: string; yes: strin
     case 'backglass':
       return { step: t('Un son à gauche, puis à droite : l’entends-tu dans le fronton, des deux côtés ?'), yes: t('Oui, dans le fronton') };
     case 'top':
-      return { step: t('Un son à gauche, puis à droite : vibrent-ils sous le plateau, près du fronton ?'), yes: t('Oui, près du fronton') };
+      return { step: t('Trois coups graves à gauche, puis trois plus aigus à droite : les sens-tu vibrer sous le plateau, près du fronton ?'), yes: t('Oui, près du fronton') };
     default:
-      return { step: t('Un son à gauche, puis à droite : vibrent-ils sous le plateau, près de toi ?'), yes: t('Oui, près de moi') };
+      return { step: t('Trois coups graves à gauche, puis trois plus aigus à droite : les sens-tu vibrer sous le plateau, près de toi ?'), yes: t('Oui, près de moi') };
   }
 }

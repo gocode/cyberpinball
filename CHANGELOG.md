@@ -11,6 +11,10 @@ son interface).
 
 ## 0.2.5
 
+- Assistant de premier démarrage : l'orientation vient en premier (écran du playfield, bord des flippers, diagonale), avant les boutons ; les autres écrans suivent après le tilt.
+- Chaque étape facultative (lanceur analogique, nudge et tilt, disposition, son) propose "Passer cette étape (je la ferai plus tard)", dit à quoi elle sert, ce qui se passe si on la passe, et où la refaire (Menu système > Ma borne > Configuration de la borne) ; les étapes obligatoires affichent pourquoi elles ne se passent pas.
+- Étape Son : l'arrière et les côtés (exciters) sonnent en trois coups graves à gauche puis trois plus aigus à droite, qu'on peut compter même sur un petit transducteur ; les bips restent pour le fronton.
+- Choix du son : l'option SSF dit ce qu'elle fait (des exciters font vibrer la caisse avec les bruits du jeu), et la stéréo dit qu'elle est sans exciters.
 - Boutons de la borne : le bouton "Crédit" affiché d'office envoie maintenant le crédit plein (Crédit 2 de VPX) ; la "Petite pièce" (Crédit 1 de VPX, qui ne paie souvent qu'un demi-crédit) passe dans les boutons avancés. Ton "Crédit" déjà relevé garde sa touche et, avec elle, paie désormais une partie là où une seule pièce suffit.
 - Les aides le disent : selon le tarif de la table, une pièce peut ne pas suffire à lancer une partie. Insère-en alors une deuxième.
 - Son du menu au retour d'une partie : un son de la roue qui refuse un instant sa sortie est réessayé au lieu de rester sur la sortie par défaut de Windows, et les sons de l'interface s'ouvrent directement sur la sortie du menu. Le journal note ces refus, ce qui joue dans chaque fenêtre et le chemin du son dans Chromium, pour trouver la cause des 5 secondes de son sur le mauvais écran.

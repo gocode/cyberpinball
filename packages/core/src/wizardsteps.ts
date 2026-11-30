@@ -63,7 +63,29 @@ export interface WizardStep {
   fields: readonly CabinetField[];
   /** Clés de VPinballX.ini (« Section.Clé ») que l'étape écrit, et reprend en main si elles ont été changées à la main. */
   owns: (id: string) => boolean;
+  /**
+   * Obligatoire : l'assistant complet ne la laisse pas passer, et dit pourquoi (`why`). Une étape qui
+   * ne l'est pas propose « Passer cette étape » (`skipLabel`) et dit où la refaire (`where`).
+   */
+  required: boolean;
+  /** Obligatoire seulement : la raison, affichée à la place du bouton « Passer ». */
+  why?: string;
+  /** Chemin du menu système où l'étape se refait seule. */
+  where: string;
+  /** Facultative seulement : à quoi elle sert, en mots de débutant. */
+  explain?: string;
+  /** Facultative seulement : ce qui se passe quand on la passe. */
+  skipEffect?: string;
 }
+
+/** Texte du bouton qui passe une étape facultative (souris : aucune touche de la borne n'y est liée). */
+export const skipStepLabel = (): string => t('Passer cette étape (je la ferai plus tard)');
+
+/** Ce que dit l'assistant juste après avoir passé une étape : comment y revenir. */
+export const skippedNotice = (step: Pick<WizardStep, 'where'>): string => t('Étape passée. Tu pourras la faire plus tard : {where}.', { where: step.where });
+
+/** Étapes de l'assistant complet qu'on peut passer, dans l'ordre. */
+export const skippableSteps = (): WizardStep[] => WIZARD_STEPS.filter((s) => !s.required && s.phases.some((p) => FULL_WIZARD_PHASES.includes(p) && !STANDALONE_PHASES.includes(p)));
 
 /**
  * Fenêtres de VPX et cadrage : ce que décident les écrans, leurs zones et la forme du
@@ -89,6 +111,9 @@ export const WIZARD_STEPS: readonly WizardStep[] = [
     phases: ['buttons', 'buttonsSummary'],
     fields: ['buttons'],
     owns: isInputKey,
+    required: true,
+    get why() { return t('Les flippers et Start sont indispensables : sans eux, on ne peut ni choisir une table ni jouer.'); },
+    get where() { return t('Menu système > Ma borne > Configuration de la borne > Boutons > Boutons du jeu'); },
   },
   {
     id: 'interface',
@@ -101,9 +126,14 @@ export const WIZARD_STEPS: readonly WizardStep[] = [
     fields: ['navigation'],
     // VPX ne lit pas les boutons de l'interface : aucune clé de VPinballX.ini.
     owns: () => false,
+    required: true,
+    get why() { return t('Ces boutons pilotent toute la suite de l’assistant et le front-end : sans eux, impossible de naviguer.'); },
+    get where() { return t('Menu système > Ma borne > Configuration de la borne > Boutons > Boutons de l’interface'); },
   },
   {
     id: 'essai',
+    required: false,
+    get where() { return t('Menu système > Ma borne > Configuration de la borne > Boutons > Essai et noms des boutons'); },
     flag: '--essai-boutons',
     icon: 'usb',
     get label() { return t('Essai et noms des boutons'); },
@@ -124,6 +154,10 @@ export const WIZARD_STEPS: readonly WizardStep[] = [
     phases: ['plunger'],
     fields: ['analog'],
     owns: isAnalogKey,
+    required: false,
+    get where() { return t('Menu système > Ma borne > Configuration de la borne > Boutons > Lanceur analogique'); },
+    get explain() { return t('Le lanceur analogique est la tirette de ta borne : un capteur (Pinscape…) mesure jusqu’où tu la tires, et la bille part plus ou moins fort. Pas de capteur ? Choisis « Pas de lanceur analogique ».'); },
+    get skipEffect() { return t('Si tu passes, VPX ne lit aucun lanceur analogique : seul le bouton Lanceur envoie la bille, toujours à la même force.'); },
   },
   {
     id: 'tilt',
@@ -136,6 +170,10 @@ export const WIZARD_STEPS: readonly WizardStep[] = [
     // La force des secousses est l'échelle des axes de l'accéléromètre, réglée ici à l'essai.
     fields: ['tilt', 'analog'],
     owns: (id) => isTiltKey(id) || isNudgeAxisKey(id),
+    required: false,
+    get where() { return t('Menu système > Ma borne > Configuration de la borne > Boutons > Nudge et tilt'); },
+    get explain() { return t('Le nudge est la secousse permise pour pousser la bille en tapant sur la borne. Le tilt coupe les flippers quand on secoue trop, comme sur un vrai flipper. Ici tu règles la force du nudge et le balancier de tilt.'); },
+    get skipEffect() { return t('Si tu passes, rien n’est réglé : VPX garde son balancier de tilt simulé et le nudge ne vient que des boutons, sans accéléromètre.'); },
   },
   {
     id: 'ecrans',
@@ -148,6 +186,9 @@ export const WIZARD_STEPS: readonly WizardStep[] = [
     phases: ['assign', 'arrange', 'orient', 'flip', 'size', 'summary'],
     fields: ['screens', 'roles', 'zones', 'dmdKind'],
     owns: isLayoutKey,
+    required: true,
+    get why() { return t('Il faut au moins l’écran du playfield : c’est là que VPX affiche la table.'); },
+    get where() { return t('Menu système > Ma borne > Configuration de la borne > Écrans > Écrans et rôles'); },
   },
   {
     id: 'playfield',
@@ -159,6 +200,9 @@ export const WIZARD_STEPS: readonly WizardStep[] = [
     phases: ['orient', 'flip', 'size', 'summary'],
     fields: ['screens', 'playfield'],
     owns: isLayoutKey,
+    required: true,
+    get why() { return t('VPX doit savoir de quel côté sont les flippers pour afficher les tables à l’endroit.'); },
+    get where() { return t('Menu système > Ma borne > Configuration de la borne > Écrans > Orientation et taille du playfield'); },
   },
   {
     id: 'disposition',
@@ -170,6 +214,10 @@ export const WIZARD_STEPS: readonly WizardStep[] = [
     phases: ['arrange'],
     fields: ['screens', 'roles', 'zones', 'dmdKind'],
     owns: isLayoutKey,
+    required: false,
+    get where() { return t('Menu système > Ma borne > Configuration de la borne > Écrans > Disposition des écrans'); },
+    get explain() { return t('La disposition place et dimensionne le playfield, le backglass, le DMD et le topper sur chaque écran. Les valeurs proposées conviennent à la plupart des bornes.'); },
+    get skipEffect() { return t('Si tu passes, chaque écran garde sa disposition actuelle (écran entier pour une borne neuve).'); },
   },
   {
     id: 'son',
@@ -181,6 +229,10 @@ export const WIZARD_STEPS: readonly WizardStep[] = [
     phases: ['setups', 'sound', 'channels', 'summary'],
     fields: ['audio'],
     owns: isAudioKey,
+    required: false,
+    get where() { return t('Menu système > Ma borne > Configuration de la borne > Son de la borne'); },
+    get explain() { return t('Le son indique à VPX quelle sortie audio joue le fronton, laquelle joue le plateau, et si ta borne a des exciters ou un SSF.'); },
+    get skipEffect() { return t('Si tu passes, VPX garde ses sorties audio actuelles, sans test des haut-parleurs.'); },
   },
 ];
 

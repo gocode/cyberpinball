@@ -135,9 +135,10 @@ export const messages: Record<string, string> = {
   'Chaque sortie sonne, tu dis où tu l’entends': 'Each output plays, you say where you hear it',
   'Un son à gauche, puis à droite : l’entends-tu dans le fronton, des deux côtés ?': 'A sound on the left, then on the right: do you hear it in the backbox, on both sides?',
   'Oui, dans le fronton': 'Yes, in the backbox',
-  'Un son à gauche, puis à droite : vibrent-ils sous le plateau, près du fronton ?': 'A sound on the left, then on the right: do they vibrate under the playfield, near the backbox?',
+  'Trois coups graves à gauche, puis trois plus aigus à droite : les sens-tu vibrer sous le plateau, près du fronton ?': 'Three low thumps on the left, then three higher ones on the right: do you feel them vibrate under the playfield, near the backbox?',
   'Oui, près du fronton': 'Yes, near the backbox',
-  'Un son à gauche, puis à droite : vibrent-ils sous le plateau, près de toi ?': 'A sound on the left, then on the right: do they vibrate under the playfield, near you?',
+  'Trois coups graves à gauche, puis trois plus aigus à droite : les sens-tu vibrer sous le plateau, près de toi ?': 'Three low thumps on the left, then three higher ones on the right: do you feel them vibrate under the playfield, near you?',
+  'Trois coups graves à gauche, puis trois plus aigus à droite : où sont ces exciters ou haut-parleurs ?{answered}': 'Three low thumps on the left, then three higher ones on the right: where are these exciters or speakers?{answered}',
   'Oui, près de moi': 'Yes, near me',
   'Branchement du son': 'Sound wiring',
   'Dans le panneau Son de Windows : « {name} », Configurer, 5.1 Surround, puis Suivant jusqu’au bout. La vérification démarre dès que Windows annonce le 5.1.':
@@ -151,7 +152,7 @@ export const messages: Record<string, string> = {
   'sortie arrière': 'rear output',
   'sortie des côtés': 'side output',
   'Garder les réglages actuels': 'Keep the current settings',
-  'SSF, comme aujourd’hui': 'SSF, as today',
+  'SSF (avec exciters), comme aujourd’hui': 'SSF (with exciters), as today',
   'Surround, comme aujourd’hui': 'Surround, as today',
   'Stéréo, comme aujourd’hui': 'Stereo, as today',
   'Réglages enregistrés, sorties retrouvées': 'Saved settings, outputs found again',
@@ -164,16 +165,16 @@ export const messages: Record<string, string> = {
   'Branche plutôt ces exciters sur la sortie arrière': 'Plug these exciters into the rear output instead',
   'le fronton sur les haut-parleurs de {screen}': 'the backbox on the speakers of {screen}',
   'le fronton sur la {jack}': 'the backbox on the {jack}',
-  'SSF : {screen} + {card}': 'SSF: {screen} + {card}',
-  'SSF sur la carte son': 'SSF on the sound card',
-  'SSF avec deux exciters': 'SSF with two exciters',
-  'Les bruits du jeu font vibrer la caisse : {where}, {n} exciters (haut-parleurs vibrants) sur la carte': 'The game’s sounds make the cabinet vibrate: {where}, {n} exciters (vibrating speakers) on the card',
+  'Avec exciters (SSF) : {screen} + {card}': 'With exciters (SSF): {screen} + {card}',
+  'Avec exciters (SSF) sur la carte son': 'With exciters (SSF) on the sound card',
+  'Avec deux exciters (SSF)': 'With two exciters (SSF)',
+  'SSF : les bruits du jeu (flippers, bumpers, bille) font vibrer la caisse grâce à {n} exciters, des haut-parleurs vibrants collés dans la caisse ; {where}': 'SSF: the game’s sounds (flippers, bumpers, ball) make the cabinet vibrate through {n} exciters, vibrating speakers fixed to the cabinet; {where}',
   'Chaque écran joue son son': 'Each screen plays its own sound',
   'Fronton sur {bg}, plateau sur {pf}': 'Backbox on {bg}, playfield on {pf}',
   'Fronton sur la carte, plateau sur {pf}': 'Backbox on the card, playfield on {pf}',
   'Stéréo : la carte son au fronton, les haut-parleurs de l’écran du playfield au plateau': 'Stereo: the sound card for the backbox, the playfield screen speakers for the playfield',
   'Tout sur la carte, en stéréo': 'Everything on the card, in stereo',
-  'Fronton et plateau sur la carte son ; les exciters restent muets': 'Backbox and playfield on the sound card; the exciters stay silent',
+  'Sans exciters : fronton et plateau sur la carte son ; s’il y en a, les exciters restent muets': 'Without exciters: backbox and playfield on the sound card; if there are any, the exciters stay silent',
   'Fronton et plateau sur la carte son': 'Backbox and playfield on the sound card',
   'Tout sur {pf}': 'Everything on {pf}',
   'Fronton et plateau sur l’écran du playfield': 'Backbox and playfield on the playfield screen',
@@ -190,8 +191,8 @@ export const messages: Record<string, string> = {
   'Un câble est bien branché sur la {jacks}, mais rien n’a vibré : l’ampli des exciters est-il allumé, son volume monté ?':
     'A cable is plugged into the {jacks}, but nothing vibrated: is the exciters’ amplifier on, its volume up?',
   ' et la ': ' and the ',
-  'Exciters ou haut-parleurs sur le plateau (SSF, surround) ? Cette carte est réglée en {channels} dans Windows : pour les piloter, elle doit passer en 7.1.':
-    'Exciters or speakers on the playfield (SSF, surround)? This card is set to {channels} in Windows: to drive them, it must switch to 7.1.',
+  'As-tu des exciters (SSF : des haut-parleurs vibrants dans la caisse) ou des haut-parleurs de plateau en surround ? Cette carte est réglée en {channels} dans Windows : pour les piloter, elle doit passer en 7.1.':
+    'Do you have exciters (SSF: vibrating speakers in the cabinet) or surround speakers for the playfield? This card is set to {channels} in Windows: to drive them, it must switch to 7.1.',
   'Dans le panneau Son de Windows : « {name} », Configurer, 7.1 Surround, puis Suivant jusqu’au bout. Le test des haut-parleurs démarre dès que Windows annonce le 5.1 ou le 7.1. Le 5.1 suffit pour deux exciters, quatre demandent le 7.1. Ni l’un ni l’autre : cette sortie reste en stéréo, il faut une carte son 7.1.':
     'In the Windows Sound panel: “{name}”, Configure, 7.1 Surround, then Next to the end. The speaker test starts as soon as Windows reports 5.1 or 7.1. 5.1 is enough for two exciters, four need 7.1. Neither: this output stays stereo, you need a 7.1 sound card.',
   'Deux exciters seulement, sur la prise arrière : règle la carte en 5.1 dans Windows. En 7.1, VPX garde une part de chaque son pour la prise des côtés, muette ici.':
@@ -202,7 +203,7 @@ export const messages: Record<string, string> = {
     'Playfield sound: SSF in 5.1 on “{name}”. VPX plays the playfield in stereo on the rear pair: perfect for two exciters; for four, set the card to 7.1 (Control Panel > Sound > Configure).',
   'Rien entendu sur l’arrière ou les côtés : sur une carte mère à trois prises, réaffecte la prise bleue ou rose dans la console audio du fabricant (Realtek Audio Console), ou branche sur la prise casque en façade ; vérifie aussi les câbles des prises noire et grise.':
     'Nothing heard on the rear or sides: on a motherboard with three jacks, reassign the blue or pink jack in the maker’s audio console (Realtek Audio Console), or plug into the front headphone jack; also check the cables of the black and grey jacks.',
-  'Oui, passer en 7.1': 'Yes, switch to 7.1',
+  'Oui, j’ai des exciters : passer en 7.1': 'Yes, I have exciters: switch to 7.1',
   'Rouvrir le panneau Son': 'Reopen the Sound panel',
   'Rester en stéréo': 'Stay in stereo',
   'Le panneau Son de Windows': 'The Windows Sound panel',
@@ -812,7 +813,59 @@ export const messages: Record<string, string> = {
   '{key} est maintenant le bouton {button}': '{key} is now the {button} button',
   // Quatre boutons : maintiens de l’essai, réponses du son en liste (29/11/2026).
   'Nulle part': 'Nowhere',
-  'Non, rester en stéréo': 'No, stay in stereo',
+  'Non, sans exciters : rester en stéréo': 'No exciters: stay in stereo',
   'Entendu ailleurs': 'Heard somewhere else',
   'Electron n’a ouvert que {n} canaux sur cette sortie : ces haut-parleurs ne peuvent pas être testés : choisis « Rien entendu ».': 'Electron only opened {n} channels on this output: these speakers cannot be tested, choose "Nothing heard".',
+  'Passer cette étape (je la ferai plus tard)':
+    'Skip this step (I’ll do it later)',
+  'Étape passée. Tu pourras la faire plus tard : {where}.':
+    'Step skipped. You can do it later: {where}.',
+  'Étape obligatoire : {why}':
+    'Required step: {why}',
+  'Orientation':
+    'Orientation',
+  'Écran du playfield':
+    'Playfield screen',
+  'Les flippers et Start sont indispensables : sans eux, on ne peut ni choisir une table ni jouer.':
+    'The flippers and Start are essential: without them you can neither pick a table nor play.',
+  'Ces boutons pilotent toute la suite de l’assistant et le front-end : sans eux, impossible de naviguer.':
+    'These buttons drive the rest of the wizard and the front-end: without them you can’t navigate.',
+  'Il faut au moins l’écran du playfield : c’est là que VPX affiche la table.':
+    'You need at least the playfield screen: that’s where VPX shows the table.',
+  'VPX doit savoir de quel côté sont les flippers pour afficher les tables à l’endroit.':
+    'VPX needs to know which side the flippers are on to show tables the right way up.',
+  'Menu système > Ma borne > Configuration de la borne > Boutons > Boutons du jeu':
+    'System menu > My cabinet > Cabinet setup > Buttons > Game buttons',
+  'Menu système > Ma borne > Configuration de la borne > Boutons > Boutons de l’interface':
+    'System menu > My cabinet > Cabinet setup > Buttons > Interface buttons',
+  'Menu système > Ma borne > Configuration de la borne > Boutons > Essai et noms des boutons':
+    'System menu > My cabinet > Cabinet setup > Buttons > Button test and names',
+  'Menu système > Ma borne > Configuration de la borne > Boutons > Lanceur analogique':
+    'System menu > My cabinet > Cabinet setup > Buttons > Analog plunger',
+  'Menu système > Ma borne > Configuration de la borne > Boutons > Nudge et tilt':
+    'System menu > My cabinet > Cabinet setup > Buttons > Nudge and tilt',
+  'Menu système > Ma borne > Configuration de la borne > Écrans > Écrans et rôles':
+    'System menu > My cabinet > Cabinet setup > Screens > Screens and roles',
+  'Menu système > Ma borne > Configuration de la borne > Écrans > Orientation et taille du playfield':
+    'System menu > My cabinet > Cabinet setup > Screens > Playfield orientation and size',
+  'Menu système > Ma borne > Configuration de la borne > Écrans > Disposition des écrans':
+    'System menu > My cabinet > Cabinet setup > Screens > Screen layout',
+  'Menu système > Ma borne > Configuration de la borne > Son de la borne':
+    'System menu > My cabinet > Cabinet setup > Cabinet sound',
+  'Le lanceur analogique est la tirette de ta borne : un capteur (Pinscape…) mesure jusqu’où tu la tires, et la bille part plus ou moins fort. Pas de capteur ? Choisis « Pas de lanceur analogique ».':
+    'The analog plunger is your cabinet’s pull rod: a sensor (Pinscape…) measures how far you pull it, and the ball launches harder or softer. No sensor? Choose "No analog plunger".',
+  'Si tu passes, VPX ne lit aucun lanceur analogique : seul le bouton Lanceur envoie la bille, toujours à la même force.':
+    'If you skip it, VPX reads no analog plunger: only the Plunger button launches the ball, always with the same force.',
+  'Le nudge est la secousse permise pour pousser la bille en tapant sur la borne. Le tilt coupe les flippers quand on secoue trop, comme sur un vrai flipper. Ici tu règles la force du nudge et le balancier de tilt.':
+    'Nudge is the allowed shake that pushes the ball when you bump the cabinet. Tilt cuts the flippers when you shake too hard, like on a real machine. Here you set the nudge strength and the tilt bob.',
+  'Si tu passes, rien n’est réglé : VPX garde son balancier de tilt simulé et le nudge ne vient que des boutons, sans accéléromètre.':
+    'If you skip it, nothing is set: VPX keeps its simulated tilt bob and nudge only comes from buttons, with no accelerometer.',
+  'La disposition place et dimensionne le playfield, le backglass, le DMD et le topper sur chaque écran. Les valeurs proposées conviennent à la plupart des bornes.':
+    'The layout places and sizes the playfield, backglass, DMD and topper on each screen. The proposed values suit most cabinets.',
+  'Si tu passes, chaque écran garde sa disposition actuelle (écran entier pour une borne neuve).':
+    'If you skip it, each screen keeps its current layout (full screen on a new cabinet).',
+  'Le son indique à VPX quelle sortie audio joue le fronton, laquelle joue le plateau, et si ta borne a des exciters ou un SSF.':
+    'Sound tells VPX which audio output plays the backglass, which plays the playfield, and whether your cabinet has exciters or SSF.',
+  'Si tu passes, VPX garde ses sorties audio actuelles, sans test des haut-parleurs.':
+    'If you skip it, VPX keeps its current audio outputs, with no speaker test.',
 };

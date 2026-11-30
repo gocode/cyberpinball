@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { NAVIGATION } from '../buttons';
-import { keyboard, recorded, runWizard, skip } from './clavier-reel-outils';
+import { keyboard, ORIENTATION_D_ABORD, recorded, runWizard, skip } from './clavier-reel-outils';
 import { removeTempDir } from './temp-dir';
 
 /** Un Échap par bouton de l'interface relevé après les Réglages de VPX (tous facultatifs : Retour les passe). */
@@ -21,6 +21,7 @@ test('assistant complet d’une PinOne : les MagnaSave mis sur l’aide-mémoire
       home,
       [
         // Borne neuve : Échap (Exit) ouvre le relevé, l'interface d'abord.
+        ...ORIENTATION_D_ABORD,
         ...keyboard('Escape'),
         // Précédent, Suivant, Valider, Retour ; les MagnaSave pour l'aide-mémoire et les réglages ;
         // Retour (Échap) passe chaque bouton facultatif qui suit les Réglages de VPX (bureau Windows, mode nuit, sortie

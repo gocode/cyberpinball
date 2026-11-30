@@ -41,6 +41,12 @@ test('assistant complet à la souris : seul le relevé des boutons se fait sur l
     const output = runWizard(
       home,
       [
+        control('confirm'), // orientation d'abord : playfield sur l'écran proposé
+        control('next'),
+        control('previous'),
+        control('confirm'), // flippers en bas
+        control('next'),
+        control('confirm'), // diagonale
         action('modify'), // « Modifier mes boutons » : relevé des boutons de l'interface
         action('skip'), // Précédent est obligatoire : rien n'est passé
         ...keyboard('KeyJ', 'KeyL', 'KeyK', 'KeyU'), // les quatre obligatoires, sur la borne
@@ -50,12 +56,6 @@ test('assistant complet à la souris : seul le relevé des boutons se fait sur l
         ...keyboard('KeyJ', 'KeyL', 'KeyU', 'KeyK'),
         action('save'), // boutons du jeu validés
         action('save'), // tilt : continuer
-        control('confirm'), // playfield sur l'écran proposé
-        control('next'),
-        control('previous'),
-        control('confirm'), // flippers en bas
-        control('next'),
-        control('confirm'), // diagonale
         control('exit'), // backglass : aucun écran
         control('exit'), // DMD : aucun écran
         control('exit'), // topper : aucun écran
@@ -124,12 +124,12 @@ test('assistant complet au clavier : flèches, Entrée et Échap à chaque étap
     const output = runWizard(
       home,
       [
-        ...keyboard('Enter'), // garder ces touches
-        ...keyboard('Enter'), // boutons du jeu proposés : valider
-        ...keyboard('Enter'), // tilt : continuer
         ...keyboard('ArrowRight', 'ArrowLeft', 'Enter'), // playfield
         ...keyboard('ArrowRight', 'ArrowLeft', 'Enter'), // flippers
         ...keyboard('ArrowRight', 'Enter'), // diagonale
+        ...keyboard('Enter'), // garder ces touches
+        ...keyboard('Enter'), // boutons du jeu proposés : valider
+        ...keyboard('Enter'), // tilt : continuer
         ...keyboard('Escape', 'Escape', 'Escape'), // backglass, DMD, topper : aucun écran
         'click:.arrange-items li:last-child', // disposition : terminée
         ...keyboard('Enter'), // récapitulatif : enregistrer
