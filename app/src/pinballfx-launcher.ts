@@ -75,6 +75,12 @@ export interface PinballFxLaunchOptions {
   game?: ZenLaunchGame;
   /** Le bouton Exit de la borne est tenu, maintenant (clavier ou joystick). */
   exitHeld?: () => boolean;
+  /**
+   * Exit vient d'être pressé en partie (chaque appui, long ou non) : le front-end dit alors comment
+   * revenir à Cyber Pinball. Le joueur qui cherche la sortie presse Exit ; rien ne se passe avant
+   * l'appui long, et rien ne le lui disait (retour d'un joueur, 30/11/2026).
+   */
+  onExitPressed?: () => void;
   timeoutMs?: number;
   onPlaying?: () => void;
   onForeground?: () => void;
@@ -170,6 +176,7 @@ export function launchPinballFx(opts: PinballFxLaunchOptions): RunningGame {
   const hold = new HoldDetector(PINBALLFX_EXIT_HOLD_MS);
   // Exit encore tenu depuis le menu (le joueur l'a pressé pour autre chose) : il faut le relâcher d'abord.
   hold.waitRelease();
+  let exitWasDown = true;
   // Jeu ouvert par un lanceur (BAM) : ses processus déjà ouverts avant ne sont pas cette partie.
   const before = zen.processName ? new Set(sys.processIds?.(zen.processName) ?? []) : undefined;
   const gameProcs = new Set<number>();
@@ -281,7 +288,13 @@ export function launchPinballFx(opts: PinballFxLaunchOptions): RunningGame {
       foreground = true;
       opts.onForeground?.();
     }
-    if (opts.exitHeld && hold.update(opts.exitHeld(), sys.now()) && !stopAsked) {
+    const exitDown = opts.exitHeld ? opts.exitHeld() : undefined;
+    if (exitDown !== undefined) {
+      // Front montant seulement ; un Exit tenu depuis le menu attend d'abord son relâchement (comme le détecteur).
+      if (exitDown && !exitWasDown && !stopAsked) opts.onExitPressed?.();
+      exitWasDown = exitDown;
+    }
+    if (exitDown !== undefined && hold.update(exitDown, sys.now()) && !stopAsked) {
       notices.push(t('Appui long sur Exit : {game} fermé, retour au front-end.', { game: zen.name }));
       stop();
     }

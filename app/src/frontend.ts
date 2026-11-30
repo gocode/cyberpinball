@@ -390,7 +390,7 @@ import { restoreVpxFiles, vpxChangedFiles, vpxFilesStatus } from './vpx-integrit
 import { placePinballFxBackglass, placePinballFxHomeBackglass } from './pinballfx-backglass';
 import { makeBackglass, needsMadeBackglass } from './made-backglass';
 import { launchPinballFx, PINBALLFX_EXIT_HOLD_MS, runningPinballFx, ZEN_LAUNCH_GAMES } from './pinballfx-launcher';
-import { loadingExitHint } from './exit-hint';
+import { appExitHint, loadingExitHint, ZEN_EXIT_HINT_MS } from './exit-hint';
 import { placePinballFxBackglassWindow, placePinballFxPlayfield } from './pinballfx-playfield';
 import { detectPinballFx, detectPinballFx3, detectPinballFxMidnight } from './pinballfx-install';
 import { bridgeZenKeys } from './zen-keys';
@@ -3915,6 +3915,18 @@ const menuDmd = createMenuDmd({
 });
 // Les deux MagnaSave pendant la partie : position du DMD, puis le menu de VPX (in-game-menu.ts).
 // Les premières parties : une ligne par-dessus VPX dit que les deux MagnaSave ouvrent ces réglages (in-game-hint.ts).
+/** Jusqu'à quand la ligne « maintiens Exit » est posée sur un jeu de Zen ou Future Pinball (exit-hint.ts) ; 0 : pas montrée. */
+let zenExitHintUntil = 0;
+/** Exit vient d'être pressé en partie : la ligne qui dit comment revenir à Cyber Pinball, quelques secondes. */
+function showZenExitHint(): void {
+  zenExitHintUntil = Date.now() + ZEN_EXIT_HINT_MS;
+  broadcast();
+  setTimeout(() => broadcast(), ZEN_EXIT_HINT_MS + 100).unref?.();
+}
+/** Pinball FX, Future Pinball : Exit n'y ramène pas ; le joueur qui le presse lit comment revenir (exit-hint.ts). */
+function zenExitHintTitle(): string | undefined {
+  return zoneScreen() === 'playing' && Date.now() < zenExitHintUntil ? appExitHint(PINBALLFX_EXIT_HOLD_MS) : undefined;
+}
 const inGameHint = createInGameHint({ dataDir: loc.dataDir, refresh: () => broadcast() });
 const inGameMenu = createInGameMenu({ log: (line) => console.log(line), allowed: () => guest.allows('game.settings'), changed: () => phoneRemote.menuChanged(), opened: () => inGameHint.used() });
 // Invitation reçue pendant la partie : carte discrète dans le coin du plateau (game-notice.ts).
@@ -6696,7 +6708,7 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   const game =
     simulated !== undefined || !command
       ? simulateVpx({ onPlaying, onForeground })
-      : launchPinballFx({ command, game: fx3?.store === 'folder' ? { ...launchGame, direct: true } : launchGame, exitHeld: vrFront.exitHeldNow, onPlaying, onForeground, ...(onWindow ? { onWindow } : {}) });
+      : launchPinballFx({ command, game: fx3?.store === 'folder' ? { ...launchGame, direct: true } : launchGame, exitHeld: vrFront.exitHeldNow, onExitPressed: showZenExitHint, onPlaying, onForeground, ...(onWindow ? { onWindow } : {}) });
   // Pinscape et encodeurs en mode manette : leurs boutons rendus au jeu de Zen comme des touches (zen-keys.ts).
   // Future Pinball ne lit que le clavier, lui aussi : ses touches viennent de ses préférences (futurepinball-play.ts).
   const stopZenKeys =
@@ -6747,6 +6759,7 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   stopWatchOccupied();
   socialNet.setPresence({ status: 'menu', since: new Date().toISOString() });
   playing = undefined;
+  zenExitHintUntil = 0;
   restoreTaskbars('game-end');
   const focusReturned = await showMenuAgain();
   settleScreens('return');
@@ -8753,7 +8766,9 @@ function menuCorner(): { zone?: 'corner' | 'head'; friendsOnline?: { count: numb
   const appHint = applicationsMenu.running() ? applicationsMenu.exitHint() : undefined;
   // En partie sur les écrans, sans autre notification : l'indice des réglages en partie (les premières parties seulement, in-game-hint.ts).
   const gameHint = !over && !appHint && zone.place === 'over' && zoneScreen() === 'playing' ? inGameHint.view() : undefined;
+  const zenHint = !over && !appHint && zone.place === 'over' ? zenExitHintTitle() : undefined;
   if (appHint && !over) gameNotices.line({ id: 'app-exit-hint', icon: 'exit', tone: 'info', title: appHint.text }, { zone: appHint.rect, rotation: 0, corner: 'bottom-left' });
+  else if (zenHint) gameNotices.line({ id: 'zen-exit-hint', icon: 'exit', tone: 'info', title: zenHint });
   else if (gameHint) gameNotices.line(gameHint);
   else gameNotices.line(over, browser ? { zone: browser, rotation: 0, corner: 'bottom-left' } : undefined);
   if (zone.place !== 'corner' && zone.place !== 'head') return {};

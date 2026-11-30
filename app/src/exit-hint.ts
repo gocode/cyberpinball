@@ -9,6 +9,9 @@ import { t, type TableEmulator } from '@cyberpinball/core';
 /** Durée d'affichage de l'indication sur une application ouverte (sa fenêtre ne dit rien d'elle-même). */
 export const APP_EXIT_HINT_MS = 10_000;
 
+/** Durée de la ligne après un appui sur Exit en partie (Pinball FX, Future Pinball) : le temps de la lire et de tenir le bouton. */
+export const ZEN_EXIT_HINT_MS = 6000;
+
 /** « Maintiens Exit 2 s » : 1 s pour une durée d'une seconde, 1,5 s pour une durée fractionnaire. */
 function seconds(holdMs: number): string {
   return String(Math.round(holdMs / 100) / 10).replace('.', ',');
