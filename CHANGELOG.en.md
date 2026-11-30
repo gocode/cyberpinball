@@ -9,6 +9,8 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- Analog plunger: the wizard's test now reads the plunger position on every controller poll (every 10 ms) instead of every 30 ms. A plunger let go right after being pulled only stayed at full pull for a few milliseconds and the gauge missed it (pulled all the way, it read 34 to 60 %).
+- The log keeps the readings before each shot (time and position), to see what the plunger really sends when the strength looks low.
 - First-start wizard, new cabinet: the first screen (orientation) now asks "Do your buttons respond?" first. A flipper, Start or Exit that answers lets the orientation continue.
 - With no answer after 20 s, or on "My buttons do not respond: set them up first", the wizard maps the buttons first, then comes back to the orientation: nobody is stuck without a keyboard or mouse.
 - A cabinet that is already set up skips this question: its buttons are known.
