@@ -430,7 +430,7 @@ import { restoreLeftoverGameAudio, routeGameAudio } from './game-audio-route';
 import { musicAfterGame, musicBeforeGame, type MusicGame } from './musique-reprise';
 import { alignVp10Sound } from './vp10-son';
 import { directSoundDevices } from '@cyberpinball/win-displays';
-import { menuAudioCheck, menuAudioMustFollowDefault, VPX_DEFAULT_AUDIO_ORDER } from '@cyberpinball/core';
+import { menuAudioCheck, menuAudioMustFollowDefault, VPX_DEFAULT_AUDIO_ORDER, watchMenuAudio } from '@cyberpinball/core';
 import { audioSnapshot } from '@cyberpinball/win-displays';
 import { activeVpxIni, audioOutputs, syncConfiguration, usbDevices } from './vpx-ini';
 import { createConfigurationsMenu } from './configurations-menu';
@@ -986,9 +986,13 @@ function menuOutput(): string | undefined {
  * la roue sur l'écran du DMD après une partie de Pinball FX ; menuAudioMustFollowDefault dans le cœur).
  */
 let menuAudioFollowsDefault = false;
+/** Réparation du son du menu après une partie (watchMenuAudio) : le menu a quitté sa sortie quelques secondes. */
+let menuAudioResetting = false;
+/** Surveillance du son du menu en cours : une nouvelle partie, ou une nouvelle surveillance, arrête l'ancienne. */
+let menuAudioWatchId = 0;
 /** Sortie donnée aux sons du front-end (menu, Juke-box) : aucune, donc celle par défaut, pendant une telle partie. */
 function heardMenuOutput(): string | undefined {
-  return menuAudioFollowsDefault ? undefined : menuOutput();
+  return menuAudioFollowsDefault || menuAudioResetting ? undefined : menuOutput();
 }
 /** Accusés du rendu (menu-audio.js, « menu-audio-sink ») attendus avant de changer la sortie par défaut. */
 const menuSinkWaiters: { output: string; ack: () => void }[] = [];
@@ -997,6 +1001,8 @@ let menuSinkSaid = '';
 
 /** Avant de poser `target` comme sortie par défaut : le menu la quitte si c'est la sienne, et on attend que ce soit fait. */
 async function menuAudioLeaves(target: { id: string; name: string }, label: string): Promise<void> {
+  menuAudioWatchId++; // une réparation d'après la partie précédente s'arrête là
+  menuAudioResetting = false;
   if (!menuAudioMustFollowDefault(menuOutput(), target.id, audioOutputs() ?? [])) return;
   menuAudioFollowsDefault = true;
   const acked = new Promise<boolean>((resolve) => {
@@ -1008,21 +1014,35 @@ async function menuAudioLeaves(target: { id: string; name: string }, label: stri
   console.log(`${label} : Son : le menu suit la sortie par défaut de Windows pendant la partie (« ${target.name} », la sienne)${ok ? '' : ' ; le rendu n’a pas confirmé à temps'}.`); // i18n-ignore : journal
 }
 
-/** Après la partie : le menu retrouve sa sortie, et Windows dit quelques secondes plus tard où Cyber Pinball joue vraiment. */
+/**
+ * Après la partie : le menu retrouve sa sortie, Windows dit quelques secondes plus tard où Cyber Pinball joue
+ * vraiment, et s'il joue ailleurs (Chromium a replié ses flux sur la sortie par défaut), le menu quitte sa
+ * sortie le temps que Chromium la rouvre, puis y revient (watchMenuAudio, dans le cœur).
+ */
 function menuAudioBack(label: string): void {
   if (menuAudioFollowsDefault) {
     menuAudioFollowsDefault = false;
     broadcast();
   }
-  setTimeout(() => {
-    try {
-      const check = menuAudioCheck({ menuOutput: menuOutput(), endpoints: audioSnapshot(), pids: new Set(app.getAppMetrics().map((m) => m.pid)), outputs: audioOutputs() ?? [] });
-      if (check?.wrong) console.warn(`${label} : ${check.line}`); // i18n-ignore : journal
-      else if (check) console.log(`${label} : ${check.line}`); // i18n-ignore : journal
-    } catch (error) {
-      console.log(`${label} : Son du menu après la partie pas vérifié (${(error as Error).message}).`); // i18n-ignore : journal
-    }
-  }, 8000).unref();
+  const id = ++menuAudioWatchId;
+  // Une partie qui se charge ou se joue : plus rien à vérifier ni à réparer, la suivante fera le sien.
+  const alive = () => id === menuAudioWatchId && state.phase !== 'loading' && state.phase !== 'playing';
+  void watchMenuAudio({
+    label,
+    check: () => menuAudioCheck({ menuOutput: menuOutput(), endpoints: audioSnapshot(), pids: new Set(app.getAppMetrics().map((m) => m.pid)), outputs: audioOutputs() ?? [] }),
+    leave: () => {
+      menuAudioResetting = true;
+      broadcast();
+    },
+    back: () => {
+      if (id !== menuAudioWatchId || !menuAudioResetting) return;
+      menuAudioResetting = false;
+      broadcast();
+    },
+    wait: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms).unref()),
+    alive,
+    log: (line, warning) => (warning ? console.warn(line) : console.log(line)),
+  });
 }
 /**
  * Sorties du son du Juke-box (Réglages du Juke-box). Casque en usage : tout le son va dans le casque
@@ -7371,10 +7391,11 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   stopWaitExit?.();
   endCard.close();
   giveBackVpxAudio();
-  if (routesVpxAudio) menuAudioBack(vpxAudioLabel);
   // VPX parti : un contrôleur 32 bits (VPinSPA des tables Stern Spike) vit encore dans son DllHost, qui
   // continuerait l'émulation et le son, et figerait la partie suivante (com-surrogates.ts).
   if (simulated === undefined) logGameComSurrogates('after');
+  // Le menu ne rouvre sa sortie qu'une fois arrêté ce qui jouait encore pour la table (30/11/2026, Ghostbusters).
+  if (routesVpxAudio) menuAudioBack(vpxAudioLabel);
   // Partie avec un autre VPX : ce qui l'a finie (Exit, arrêt, échec, code de sortie), au journal (autres-vpx.ts).
   if (otherVpx) console.log(otherVpxEndLine(otherVpx, { ...result, stopAsked: gameStopAsked, exitButton: otherExitPressed }));
   if (otherPupBefore) {

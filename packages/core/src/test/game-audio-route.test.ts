@@ -7,7 +7,19 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { gameAudioRoute, menuAudioCheck, menuAudioMustFollowDefault, VPX_DEFAULT_AUDIO_ORDER, type CabinetAudio, type ObservedAudioOutput, type ObservedDisplay } from '../index';
+import {
+  CHROMIUM_STREAM_CLOSE_DELAY_MS,
+  gameAudioRoute,
+  MENU_SINK_RESET_MS,
+  menuAudioCheck,
+  menuAudioMustFollowDefault,
+  VPX_DEFAULT_AUDIO_ORDER,
+  watchMenuAudio,
+  type CabinetAudio,
+  type MenuAudioWatch,
+  type ObservedAudioOutput,
+  type ObservedDisplay,
+} from '../index';
 import { REPO_ROOT } from './i18n-scan';
 
 interface Deps {
@@ -231,6 +243,93 @@ test('diagnostic après la partie : la sortie où Cyber Pinball joue vraiment, d
   assert.match(lost!.line, /« Casque \(USB\) ».*pas sur « Haut-parleurs/);
   assert.equal(menuAudioCheck({ menuOutput, pids, outputs, endpoints: [] })?.wrong, false, 'rien ne joue : rien à conclure');
   assert.equal(menuAudioCheck({ menuOutput: undefined, pids, outputs, endpoints: [] }), undefined);
+});
+
+// 30/11/2026, PinCab : après Ghostbusters (VPX et VPinSPA fermés de force), la roue jouait sur l'écran du DMD ;
+// après Halloween, non. Chromium (audio_output_resampler.cc) replie sur la sortie par défaut un groupe de flux
+// dont la première ouverture a échoué, et ne le remet sur sa sortie qu'après 5 s sans aucun flux dans le groupe.
+// L'invariant : un menu constaté ailleurs que sur sa sortie la quitte plus longtemps que ce délai, puis y revient.
+
+/** Chromium vu du menu : replié sur la sortie par défaut tant qu'un flux reste dans le groupe. */
+function chromiumFallback(clock: { now: number }) {
+  const c = { onNamedSink: true, folded: true, leftAt: undefined as number | undefined, leaves: 0 };
+  return {
+    c,
+    leave: () => {
+      c.onNamedSink = false;
+      c.leftAt = clock.now;
+      c.leaves++;
+    },
+    back: () => {
+      if (c.leftAt !== undefined && clock.now - c.leftAt >= CHROMIUM_STREAM_CLOSE_DELAY_MS) c.folded = false;
+      c.onNamedSink = true;
+      c.leftAt = undefined;
+    },
+    check: () => ({ line: c.onNamedSink && !c.folded ? 'sur la sortie du menu' : 'ailleurs', wrong: !(c.onNamedSink && !c.folded) }),
+  };
+}
+
+function watch(clock: { now: number }, model: ReturnType<typeof chromiumFallback>, over: Partial<MenuAudioWatch> = {}) {
+  const lines: { line: string; warning: boolean }[] = [];
+  const w: MenuAudioWatch = {
+    label: 'VPX (Ghostbusters)',
+    check: model.check,
+    leave: model.leave,
+    back: model.back,
+    wait: async (ms) => void (clock.now += ms),
+    alive: () => true,
+    log: (line, warning) => void lines.push({ line, warning: Boolean(warning) }),
+    ...over,
+  };
+  return { w, lines };
+}
+
+test('son du menu replié par Chromium après une partie : le menu quitte sa sortie plus de 5 s, y revient, et c’est réparé', async () => {
+  assert.ok(MENU_SINK_RESET_MS > CHROMIUM_STREAM_CLOSE_DELAY_MS, 'le menu reste parti plus longtemps que le délai de Chromium');
+  const clock = { now: 0 };
+  const model = chromiumFallback(clock);
+  const { w, lines } = watch(clock, model);
+  assert.equal(await watchMenuAudio(w), 'repaired');
+  assert.equal(model.c.leaves, 1);
+  assert.equal(model.c.onNamedSink, true, 'le menu est revenu sur sa sortie');
+  assert.ok(lines.some((l) => l.warning && /ailleurs/.test(l.line)), 'le constat reste au journal, en avertissement');
+  assert.match(lines.map((l) => l.line).join('\n'), /quitte sa sortie 6\.5 s[\s\S]*Réparé\./);
+});
+
+test('son du menu : bon dès le premier constat, rien ne bouge ; jamais réparé, le journal le dit sans boucler', async () => {
+  const clock = { now: 0 };
+  const good = chromiumFallback(clock);
+  good.c.folded = false;
+  assert.equal(await watchMenuAudio(watch(clock, good).w), 'ok');
+  assert.equal(good.c.leaves, 0);
+
+  const stuck = chromiumFallback(clock);
+  const { w, lines } = watch(clock, stuck, { back: () => void (stuck.c.onNamedSink = true) }); // le repli ne cède pas
+  assert.equal(await watchMenuAudio(w), 'lost');
+  assert.equal(stuck.c.leaves, 2, 'deux réparations, pas plus');
+  assert.match(lines.at(-1)!.line, /redémarrer Cyber Pinball la rend/);
+  assert.equal(stuck.c.onNamedSink, true, 'le menu finit sur sa sortie');
+});
+
+test('son du menu : une partie qui commence arrête la surveillance, et le menu n’est jamais laissé hors de sa sortie', async () => {
+  const clock = { now: 0 };
+  const model = chromiumFallback(clock);
+  let playing = false;
+  const { w } = watch(clock, model, { alive: () => !playing, wait: async (ms) => void ((clock.now += ms), ms === MENU_SINK_RESET_MS && (playing = true)) });
+  assert.equal(await watchMenuAudio(w), 'stopped');
+  assert.equal(model.c.onNamedSink, true);
+  assert.equal(await watchMenuAudio({ ...w, check: () => undefined, alive: () => true }), 'unchecked', 'pas de sortie de menu : rien à conclure');
+  assert.equal(await watchMenuAudio({ ...w, check: () => { throw new Error('Core Audio'); }, alive: () => true }), 'unchecked');
+});
+
+test('après chaque partie qui touche à la sortie par défaut, le menu est surveillé et réparé ; VPX : après l’arrêt de ses contrôleurs', () => {
+  const front = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
+  const back = front.slice(front.indexOf('function menuAudioBack('), front.indexOf('function jukeboxAudioRoutes('));
+  assert.match(back, /watchMenuAudio\(/);
+  assert.match(front, /menuAudioFollowsDefault \|\| menuAudioResetting \? undefined/, 'pendant la réparation, les sons du front-end quittent la sortie nommée');
+  const end = front.indexOf('giveBackVpxAudio();\n') >= 0 ? front.indexOf('giveBackVpxAudio();\n') : front.indexOf('giveBackVpxAudio();\r\n');
+  const tail = front.slice(end, end + 1500);
+  assert.ok(tail.indexOf("logGameComSurrogates('after')") >= 0 && tail.indexOf("logGameComSurrogates('after')") < tail.indexOf('menuAudioBack(vpxAudioLabel)'), 'VPX : le menu rouvre sa sortie après l’arrêt des contrôleurs restés vivants');
 });
 
 test('chaque partie qui pose la sortie par défaut de Windows fait d’abord quitter au menu sa sortie nommée', () => {

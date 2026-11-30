@@ -11,6 +11,7 @@ son interface).
 
 ## 0.2.5
 
+- Après certaines parties (par exemple une table fermée de force parce que VPX restait bloqué à l'arrêt de son PuP-Pack), le son de la roue ne sortait plus par les bonnes enceintes jusqu'au redémarrage de Cyber Pinball. Cyber Pinball vérifie maintenant où joue le son de la roue après chaque partie et, s'il est parti sur une autre sortie, le remet tout seul sur la bonne en quelques secondes.
 - Une table dont les sons remasterisés (AltSound) font planter VPX au lancement ne ferme plus le jeu sans message : avant chaque partie, Cyber Pinball repère le pack que le plugin AltSound de VPX ne sait pas lire (type inconnu dans g-sound.csv, fichier posé dans music ou sfx, dossier de son sans son numéro) et le met de côté sous le nom « <rom> (off) ». La table se joue avec les sons de la ROM, et le diagnostic dit quelle ligne ou quel fichier corriger.
 - Quand une partie échoue, le rapport joint aussi le journal du plugin AltSound écrit pendant ce lancement.
 - Assistant : à l'étape Son, un nom de périphérique long ("Haut-parleurs (Realtek High Definition Audio), 7.1") ne passe plus sur le texte du dessous, et le schéma de la borne n'a plus de libellés qui se touchent. L'écran des boutons garde sa consigne lisible sous la liste des touches.
