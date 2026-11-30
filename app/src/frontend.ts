@@ -4,7 +4,7 @@ import { findWheelTable } from './wheel-table';
 import { createParentalMenu } from './parental-menu';
 import { ParentalControl, b2sCacheDir, romAudioDir } from '@cyberpinball/core';
 import * as path from 'node:path';
-import { app, BrowserWindow, globalShortcut, ipcMain, net,powerMonitor, screen as electronScreen, session, shell, webContents, type Input, type Rectangle, type WebContents } from 'electron';
+import { app, BrowserWindow, contentTracing, globalShortcut, ipcMain, net,powerMonitor, screen as electronScreen, session, shell, webContents, type Input, type Rectangle, type WebContents } from 'electron';
 import { completeFromOrigins, createManagedPort, migrateToManagedVpx, type ManagedHost } from './vpx-gere';
 import {
   otherVpxEndLine,
@@ -432,7 +432,7 @@ import { restoreLeftoverGameAudio, routeGameAudio } from './game-audio-route';
 import { musicAfterGame, musicBeforeGame, type MusicGame } from './musique-reprise';
 import { alignVp10Sound } from './vp10-son';
 import { directSoundDevices } from '@cyberpinball/win-displays';
-import { hresultText, menuAudioCheck, menuAudioMustFollowDefault, VPX_DEFAULT_AUDIO_ORDER, waitMenuOutputFree, watchMenuAudio } from '@cyberpinball/core';
+import { audioTraceSummary, hresultText, menuAudioCheck, menuAudioMustFollowDefault, menuStreamsLine, VPX_DEFAULT_AUDIO_ORDER, waitMenuOutputFree, watchMenuAudio, type AudioTraceEvent, type MenuStreamsReport } from '@cyberpinball/core';
 import { audioSnapshot, probeSharedOutput } from '@cyberpinball/win-displays';
 import { activeVpxIni, audioOutputs, syncConfiguration, usbDevices } from './vpx-ini';
 import { createConfigurationsMenu } from './configurations-menu';
@@ -1029,22 +1029,80 @@ async function menuAudioReturns(label: string, giveBack: () => void): Promise<vo
   const id = ++menuAudioWatchId;
   // La phase est encore celle de la partie à l'appel : seule une nouvelle partie qui pose sa sortie (menuAudioLeaves) arrête.
   const alive = () => id === menuAudioWatchId;
+  let tracing = false;
+  const quitTrace = () => {
+    if (tracing) void stopAudioTrace(label, Number(process.hrtime.bigint() / 1000n));
+  };
   try {
     const output = menuOutput();
     if (menuAudioFollowsDefault && output) {
+      tracing = await startAudioTrace();
       const target = (audioOutputs() ?? []).find((o) => o.friendlyName === output);
       const wait = target ? await waitMenuOutputFree({ probe: () => probeSharedOutput(target.endpointId), wait: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms).unref()), alive }) : undefined;
-      if (!alive()) return;
+      if (!alive()) return quitTrace();
       if (wait?.refused !== undefined) console[wait.free ? 'log' : 'warn'](`${label} : Son du menu : « ${output} » refusait d’ouvrir un son (${hresultText(wait.refused)}) ; ${wait.free ? `acceptée après ${(wait.waitedMs / 1000).toFixed(2)} s, le menu y revient` : `toujours refusée après ${wait.waitedMs / 1000} s, le menu y revient quand même`}.`); // i18n-ignore : journal
       menuAudioFollowsDefault = false;
       if (!(await menuSinkMoved(output))) console.warn(`${label} : Son du menu : le rendu n’a pas confirmé à temps son retour sur « ${output} ».`); // i18n-ignore : journal
-      if (!alive()) return;
+      if (!alive()) return quitTrace();
     }
   } catch (error) {
     console.warn(`${label} : Son du menu : retour sur sa sortie (${(error as Error).message}).`); // i18n-ignore : journal
   }
+  const givenBackUs = Number(process.hrtime.bigint() / 1000n);
   giveBack();
   menuAudioBack(label);
+  // Arrêtée avant le constat (4 s, MENU_AUDIO_FIRST_CHECK_MS) et son éventuel redémarrage du son, qui tuerait le service tracé.
+  if (tracing) setTimeout(() => void stopAudioTrace(label, givenBackUs), 3500).unref();
+}
+
+/**
+ * Trace audio de Chromium autour du retour du menu après une partie, résumée au journal (audioTraceSummary) :
+ * dit si le son passait déjà par le repli waveOut avant que la sortie par défaut soit rendue, s'il y bascule
+ * après, ou ni l'un ni l'autre (un flux resté sur la sortie par défaut). Diagnostic du 30/11/2026.
+ */
+let audioTraceOn = false;
+async function startAudioTrace(): Promise<boolean> {
+  if (audioTraceOn) return false;
+  const started = await Promise.race([
+    contentTracing.startRecording({ included_categories: ['audio'] }).then(
+      () => true,
+      () => false,
+    ),
+    new Promise<false>((resolve) => setTimeout(() => resolve(false), 1000).unref()),
+  ]);
+  audioTraceOn = started;
+  return started;
+}
+
+async function stopAudioTrace(label: string, markUs: number): Promise<void> {
+  const file = path.join(app.getPath('temp'), `cyber-pinball-trace-audio-${process.pid}.json`);
+  try {
+    const written = await contentTracing.stopRecording(file);
+    const raw = JSON.parse(await fs.promises.readFile(written, 'utf8')) as { traceEvents?: AudioTraceEvent[] } | AudioTraceEvent[];
+    const events = Array.isArray(raw) ? raw : (raw.traceEvents ?? []);
+    console.log(`${label} : Son du menu : ${audioTraceSummary(events.filter((e) => e.cat === undefined || String(e.cat).includes('audio')), markUs)}`); // i18n-ignore : journal
+  } catch (error) {
+    console.warn(`${label} : Son du menu : trace audio de Chromium illisible (${(error as Error).message}).`); // i18n-ignore : journal
+  } finally {
+    audioTraceOn = false;
+    fs.promises.rm(file, { force: true }).catch(() => {});
+  }
+}
+
+/** Relevé des flux de chaque fenêtre de la roue (menu-audio.js, report), au journal : où joue chaque son. */
+async function logMenuStreams(label: string): Promise<void> {
+  const lines = await Promise.all(
+    [...windows].map(async ([role, win]) => {
+      if (win.isDestroyed() || win.webContents.isDestroyed()) return undefined;
+      const report = await Promise.race([
+        win.webContents.executeJavaScript('window.CyberMenuAudio?.report?.()', false).catch(() => undefined) as Promise<MenuStreamsReport | undefined>,
+        new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 800).unref()),
+      ]);
+      return menuStreamsLine(role, report);
+    }),
+  );
+  const heard = lines.filter(Boolean);
+  console.warn(`${label} : Son du menu : flux des fenêtres : ${heard.length ? heard.join(' | ') : 'aucun son entendu ni hors de sa sortie'}.`); // i18n-ignore : journal
 }
 
 /** Avant de poser `target` comme sortie par défaut : le menu la quitte si c'est la sienne, et on attend que ce soit fait. */
@@ -1082,7 +1140,10 @@ function menuAudioBack(label: string): void {
       menuAudioResetting = false;
       broadcast();
     },
-    restart: () => restartFrontAudio(),
+    restart: async () => {
+      await logMenuStreams(label);
+      return restartFrontAudio();
+    },
     wait: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms).unref()),
     alive,
     log: (line, warning) => (warning ? console.warn(line) : console.log(line)),
@@ -5175,7 +5236,7 @@ export function startFrontend(): void {
   ipcMain.on('media-error', (event, error: MediaErrorReport) => !isHeadsetView(event.sender) && recordMediaError(error));
   // Fluidité de l'écran des tables relevée par le plateau (cadence-ecran.js) : une ligne au journal.
   // Son du menu (menu-audio.js) : la sortie où ses flux viennent d'être posés ; une ligne au journal par changement.
-  ipcMain.on('menu-audio-sink', (event, sink: { sortie?: unknown; routee?: unknown; probleme?: unknown } | undefined) => {
+  ipcMain.on('menu-audio-sink', (event, sink: { sortie?: unknown; routee?: unknown; probleme?: unknown; echecs?: unknown; reessais?: unknown; restants?: unknown } | undefined) => {
     if (isHeadsetView(event.sender)) return;
     const output = typeof sink?.sortie === 'string' ? sink.sortie : '';
     const problem = typeof sink?.probleme === 'string' ? sink.probleme : `« ${output} » introuvable`; // i18n-ignore : journal
@@ -5183,6 +5244,13 @@ export function startFrontend(): void {
     if (line !== menuSinkSaid) {
       menuSinkSaid = line;
       console.log(line);
+    }
+    // Un flux qui a refusé sa sortie (setSinkId rejeté), réessayé par le rendu : toujours au journal.
+    const refused = Array.isArray(sink?.echecs) ? sink.echecs.filter((e): e is string => typeof e === 'string') : [];
+    if (refused.length) {
+      const left = typeof sink?.restants === 'number' ? sink.restants : 0;
+      const retries = typeof sink?.reessais === 'number' ? sink.reessais : 0;
+      console.warn(`Son du menu : des flux ont refusé ${output ? `« ${output} »` : 'la sortie par défaut'} (${refused.join(' ; ')}) ; ${left ? `${left} toujours ailleurs après ${retries} réessai(s)` : `tous posés après ${retries} réessai(s)`}.`); // i18n-ignore : journal
     }
     for (const waiter of menuSinkWaiters.splice(0)) {
       if (waiter.output === output) waiter.ack();

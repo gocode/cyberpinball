@@ -59,7 +59,7 @@ export const BUTTONS: readonly ButtonInfo[] = [
   { id: 'start', label: 'Start', required: true, default: 'Digit1', vpx: ['Start'] },
   { id: 'exit', label: 'Exit', required: true, default: 'Escape', vpx: ['ExitGame'] },
   // Crédit 1 est facultatif depuis le 26/11/2026 : une borne peut n'avoir que Crédit 2 (au moins un monnayeur de Crédit 1 à 4, COIN_RULE).
-  { id: 'credit', get label() { return t('Crédit'); }, get how() { return t('Le monnayeur : une borne en a au moins un (Crédit 1 à 4, les trois derniers dans les boutons avancés)'); }, required: false, default: 'Digit5', vpx: ['Credit1'], noKeyWhenUnset: true },
+  { id: 'credit', get label() { return t('Crédit'); }, get how() { return t('Le monnayeur principal : la pièce qui paie un crédit plein sur la plupart des tables (selon le tarif de la table, une pièce peut ne pas suffire : insère-en alors une deuxième)'); }, required: false, default: 'Digit5', vpx: ['Credit2'], noKeyWhenUnset: true },
   { id: 'plunger', get label() { return t('Lanceur'); }, required: true, default: 'Enter', vpx: ['LaunchBall'] },
   { id: 'leftMagna', get label() { return t('MagnaSave gauche'); }, required: false, default: 'ControlLeft', vpx: ['LeftMagna', 'UILeft'] },
   { id: 'rightMagna', get label() { return t('MagnaSave droit'); }, required: false, default: 'ControlRight', vpx: ['RightMagna', 'UIRight'] },
@@ -132,7 +132,7 @@ export const BUTTONS: readonly ButtonInfo[] = [
   { id: 'volumeMute', get label() { return t('Muet'); }, get how() { return t('Coupe ou rétablit le son de toute la borne'); }, required: false, vpx: [] },
   // Boutons avancés (section repliée « Boutons avancés ») : des actions de VPX 10.8.1 qu'aucun encodeur
   // n'envoie d'office. Sans touche, l'action garde celle de VPX (ou aucune) : rien n'est écrit.
-  { id: 'credit2', get label() { return t('Crédit 2'); }, get how() { return t('Un deuxième monnayeur : pour insérer une deuxième pièce (ou un autre prix) sur une table qui en compte plusieurs'); }, required: false, vpx: ['Credit2'], advanced: true },
+  { id: 'credit2', get label() { return t('Petite pièce'); }, get how() { return t('Le monnayeur de la petite pièce (Crédit 1 de VPX) : selon le tarif de la table, elle ne paie souvent qu’un demi-crédit, il en faut alors deux pour une partie'); }, required: false, vpx: ['Credit1'], advanced: true, noKeyWhenUnset: true },
   { id: 'credit3', get label() { return t('Crédit 3'); }, get how() { return t('Un troisième monnayeur, pour les tables qui en ont trois'); }, required: false, vpx: ['Credit3'], advanced: true },
   { id: 'credit4', get label() { return t('Crédit 4'); }, get how() { return t('Un quatrième monnayeur, pour les tables qui en ont quatre'); }, required: false, vpx: ['Credit4'], advanced: true },
   // Lockbar de VPX : le bouton « Fire » des flippers à barre de verrouillage (Alt gauche d'office).
@@ -247,7 +247,7 @@ export const GAME_KEYS: KeySet = {
   tried: MAIN_GAME_BUTTONS,
   refused: (_id, code) => refusedKey(code),
   // Crédit 1 à 4 : au moins un monnayeur, pas forcément le premier.
-  needsOne: { ids: COIN_BUTTONS, problem: () => t('Aucun monnayeur : relève Crédit 1, ou Crédit 2 à 4 dans les boutons avancés') },
+  needsOne: { ids: COIN_BUTTONS, problem: () => t('Aucun monnayeur : relève Crédit, ou la Petite pièce, Crédit 3 ou 4 dans les boutons avancés') },
 };
 
 /**
@@ -1160,7 +1160,8 @@ const VPX_ACTION_LABELS: Record<string, string> = {
   get UIDown() { return t('Menu de VPX : ligne suivante'); },
   get UILeft() { return t('Menu de VPX : diminuer ou annuler'); },
   get UIRight() { return t('Menu de VPX : augmenter ou valider'); },
-  get Credit2() { return t('Crédit 2'); },
+  get Credit1() { return t('Petite pièce'); },
+  get Credit2() { return t('Crédit'); },
   get Credit3() { return t('Crédit 3'); },
   get Credit4() { return t('Crédit 4'); },
   get Lockbar() { return t('Bouton de la lockbar'); },
@@ -1344,7 +1345,7 @@ export function vpxInputSettings(buttons: CabinetButtons, doc: IniDocument, writ
     // Bouton de joystick : la touche du clavier de VPX reste aussi, sauf si un autre bouton l'a prise.
     const joystick = code !== undefined && joystickButton(code) ? code : undefined;
     // Bouton avancé sans touche : son action reste telle quelle (la touche de VPX, ou aucune), traitée plus bas.
-    if (b.advanced && code === undefined) continue;
+    if (b.advanced && code === undefined && !b.noKeyWhenUnset) continue;
     for (const action of vpxActionsOf(b, buttons)) {
       driven.add(action);
       // Touche de secours au clavier : celle du bouton par défaut (le flipper reste sur Maj, même pour

@@ -11,6 +11,8 @@ import {
   CHROMIUM_STREAM_CLOSE_DELAY_MS,
   gameAudioRoute,
   audioSinkScript,
+  audioTraceSummary,
+  menuStreamsLine,
   jukeboxRoutesOnDefault,
   hresultText,
   MENU_AUDIO_FIRST_CHECK_MS,
@@ -366,7 +368,7 @@ test('son du menu ailleurs au retour sur la roue : Cyber Pinball redémarre son 
 
 test('redémarrage du son du menu, côté application : service audio de Chromium arrêté, puis fenêtres de la roue rechargées', () => {
   const front = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
-  assert.match(front, /restart: \(\) => restartFrontAudio\(\)/, 'watchMenuAudio reçoit le redémarrage du son');
+  assert.match(front, /restart: async \(\) => \{[^}]*return restartFrontAudio\(\);/, 'watchMenuAudio reçoit le redémarrage du son');
   const body = front.slice(front.indexOf('async function restartFrontAudio'), front.indexOf('async function restartFrontAudio') + 1200);
   assert.match(body, /serviceName === 'audio\.mojom\.AudioService'/);
   assert.match(body, /process\.kill\(service\.pid\)[\s\S]*setTimeout[\s\S]*for \(const win of windows\.values\(\)\)[\s\S]*webContents\.reload\(\)/, 'le service est arrêté avant le rechargement, pas après');
@@ -478,5 +480,59 @@ test('chaque partie qui pose la sortie par défaut de Windows fait d’abord qui
   for (const call of calls) assert.match(call, /beforeDefault/, call.slice(0, 120));
   // Le rendu dit au processus principal quand ses flux ont quitté la sortie (accusé attendu avant le changement).
   const menuAudio = fs.readFileSync(path.join(REPO_ROOT, 'app', 'renderer', 'menu-audio.js'), 'utf8');
-  assert.match(menuAudio, /await Promise\.all\(moves\)[\s\S]*menuAudioSink/);
+  assert.match(menuAudio, /await moveAll\(\)[\s\S]*menuAudioSink/);
+});
+
+test('un flux qui refuse sa sortie n’est plus avalé : réessayé, et le refus remonte au journal (30/11/2026, essai.40)', () => {
+  const read = (file: string) => fs.readFileSync(path.join(REPO_ROOT, 'app', 'renderer', file), 'utf8');
+  const menuAudio = read('menu-audio.js');
+  const media = read('media.js');
+  const ui = read('ui-sounds.js');
+  // Aucun déplacement des sons du menu ne jette son refus (hors création d'un son, posé d'emblée sur la sortie).
+  for (const [name, text] of [['menu-audio.js', menuAudio], ['media.js', media], ['ui-sounds.js', ui]] as const) {
+    const swallowed = /setSinkId\(sinkId\)\.catch\(\(\) => \{\}\)/.test(text.replace(/^.*if \(sinkId.*setSinkId.*$/gm, ''));
+    assert.equal(swallowed, false, `${name} : refus de setSinkId avalé`);
+  }
+  // Réessais bornés, puis l'accusé dit les refus, les réessais et ce qui reste ailleurs.
+  assert.match(menuAudio, /while \(failures\.length && retries < MOVE_RETRIES/);
+  assert.match(menuAudio, /echecs:[\s\S]*reessais:[\s\S]*restants:/);
+  // Plus de raccourci « même sortie » dans media.js : une vidéo restée ailleurs est reprise au réessai.
+  assert.doesNotMatch(media, /if \(id === sinkId\) return Promise\.resolve\(\)/);
+  const front = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
+  assert.match(front, /sink\?\.echecs/);
+});
+
+test('journal du retour sur la roue : trace audio de Chromium résumée par rapport à la sortie par défaut rendue', () => {
+  const mark = 5_000_000_000;
+  const events = [
+    { name: 'PCMWaveOutAudioOutputStream::BufferCallback', cat: 'audio', ph: 'X', ts: mark - 1_000_000 },
+    { name: 'PCMWaveOutAudioOutputStream::BufferCallback', cat: 'audio', ph: 'X', ts: mark + 2_000_000 },
+    { name: 'OutputController::RecreateStream', cat: 'audio', ph: 'X', ts: mark + 100_000, args: { reason: 'DEVICE_CHANGE' } },
+    { name: 'OutputController::RecreateStream_Open', cat: 'audio', ph: 'X', ts: mark + 100_000 },
+    { name: 'AudioOutputDevice::Render', cat: 'audio', ph: 'X', ts: mark + 50_000 },
+    { name: 'process_name', ph: 'M', ts: 0 },
+  ];
+  const line = audioTraceSummary(events, mark);
+  assert.match(line, /waveOut \(repli sur la sortie par défaut\) ×2 \(-1\.00 s → \+2\.00 s\)/);
+  assert.match(line, /flux recréés ×1 \(\+0\.10 s → \+0\.10 s\) \[reason=DEVICE_CHANGE\]/);
+  assert.match(line, /autres : OutputController::RecreateStream_Open ×1, AudioOutputDevice::Render ×1/);
+  assert.match(line, /par rapport à la sortie par défaut rendue/);
+  // Horloge sans rapport (repère hors de la trace) : temps depuis le début de la trace, et le journal le dit.
+  assert.match(audioTraceSummary(events, 1), /depuis le début de la trace/);
+  assert.equal(audioTraceSummary([]), 'trace audio de Chromium : aucun événement.');
+});
+
+test('journal du retour sur la roue : relevé des flux de chaque fenêtre, rien quand rien ne joue ni n’est ailleurs', () => {
+  assert.equal(menuStreamsLine('backglass', { sortie: 'sortie par défaut', flux: [] }), undefined);
+  assert.equal(menuStreamsLine('dmd', undefined), undefined);
+  assert.equal(
+    menuStreamsLine('playfield', { sortie: 'Haut-parleurs', flux: ['audio sur la sortie par défaut, entendu'], sonsUi: 'contexte sur la sortie par défaut (running)', medias: '1 vidéo(s) hors de la sortie, 1 en lecture', jukebox: ['Haut-parleurs → défaut (running)'] }),
+    'playfield (sortie « Haut-parleurs ») : audio sur la sortie par défaut, entendu ; sons de l’interface : contexte sur la sortie par défaut (running) ; 1 vidéo(s) hors de la sortie, 1 en lecture ; Juke-box Haut-parleurs → défaut (running)'.replace('l’interface', "l'interface"),
+  );
+  const front = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
+  // Le relevé précède le redémarrage du son (qui recharge les fenêtres et efface tout).
+  assert.match(front, /restart: async \(\) => \{\s*await logMenuStreams\(label\);\s*return restartFrontAudio\(\);/);
+  // La trace s'arrête avant le premier constat (4 s), donc avant un éventuel redémarrage du service audio.
+  assert.ok(MENU_AUDIO_FIRST_CHECK_MS > 3500);
+  assert.match(front, /setTimeout\(\(\) => void stopAudioTrace\(label, givenBackUs\), 3500\)/);
 });

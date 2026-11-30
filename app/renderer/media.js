@@ -604,12 +604,29 @@
    * tient quand Chromium a déplacé chaque flux (menu-audio.js l'attend avant de le dire au processus principal).
    */
   function setSink(id) {
-    if (id === sinkId) return Promise.resolve();
     sinkId = id ?? '';
+    // Une vidéo déjà sur la sortie est laissée ; celle qui refuse (setSinkId rejeté) est rendue en
+    // message, que menu-audio.js réessaie et note au journal (30/11/2026 : refus avalé, le son
+    // restait sur la sortie par défaut).
     const moves = [];
-    for (const video of document.querySelectorAll('video')) moves.push(video.setSinkId(sinkId).catch(() => {}));
-    for (const node of pool.values()) if (node.tagName === 'VIDEO') moves.push(node.setSinkId(sinkId).catch(() => {}));
+    for (const video of videos()) {
+      if (video.sinkId === sinkId) continue;
+      moves.push(video.setSinkId(sinkId).then(() => undefined, (error) => `vidéo : ${error?.name || 'Error'} ${error?.message || ''}`.trim())); // i18n-ignore : journal
+    }
     return Promise.all(moves);
+  }
+
+  /** Vidéos de la page et de la réserve, chacune une fois. */
+  function videos() {
+    const all = new Set(document.querySelectorAll('video'));
+    for (const node of pool.values()) if (node.tagName === 'VIDEO') all.add(node);
+    return all;
+  }
+
+  /** Vidéos qui ne sont pas sur la sortie voulue (relevé du journal, menu-audio.js). */
+  function sinkState(want) {
+    const off = [...videos()].filter((v) => v.sinkId !== want);
+    return off.length ? `${off.length} vidéo(s) hors de la sortie, ${off.filter((v) => !v.paused).length} en lecture` : undefined; // i18n-ignore : journal
   }
 
   /**
@@ -818,5 +835,5 @@
     return img;
   }
 
-  window.CyberMedia = { layer, preload, logo, reach, stillLogo, beginRender, measuredRotation, fitTexts, setSink };
+  window.CyberMedia = { layer, preload, logo, reach, stillLogo, beginRender, measuredRotation, fitTexts, setSink, sinkState };
 })();

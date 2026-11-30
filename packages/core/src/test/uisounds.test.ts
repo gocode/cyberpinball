@@ -127,8 +127,14 @@ function fakeAudio(log: FakeLog, audio: { outputLatency?: number; state?: string
     state = audio.state ?? 'running';
     outputLatency = audio.outputLatency ?? 0;
     destination = node({});
-    constructor() {
+    sinkId = '';
+    constructor(options?: { sinkId?: string }) {
       log.contexts++;
+      // Ouvert directement sur la sortie demandée (comme Chromium) : compté comme une sortie posée.
+      if (options?.sinkId) {
+        this.sinkId = options.sinkId;
+        log.sinks.push(options.sinkId);
+      }
     }
     createGain() {
       return node({ gain: param() });
@@ -161,6 +167,7 @@ function fakeAudio(log: FakeLog, audio: { outputLatency?: number; state?: string
     }
     setSinkId(id: string) {
       log.sinks.push(id);
+      this.sinkId = id;
       return Promise.resolve();
     }
   };

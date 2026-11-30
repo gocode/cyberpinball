@@ -90,6 +90,7 @@ test('les touches par défaut des boutons sont celles de VPX', () => {
   for (const b of BUTTONS) {
     for (const action of b.vpx) {
       // Menu de VPX : flippers et MagnaSave y sont croisés à dessein (UIUp et UIDown aux flippers).
+      if (b.id === 'credit') continue; // Crédit plein (Credit2) sur 5, comme l'ancien Credit1 : choix de Cyber Pinball, pas la touche 4 de VPX
       if (action.startsWith('UI')) continue;
       // Bouton avancé : sans touche d'encodeur ; son action a la touche de VPX, ou aucune (ShowRules).
       if (b.advanced) {
@@ -232,7 +233,7 @@ test('touches par défaut des encodeurs : écrites telles que VPX les écrit, ri
   assert.equal(input(plan.nextIni!, 'UIRight'), 'Key;228');
   assert.equal(input(plan.nextIni!, 'Start'), 'Key;30');
   assert.equal(input(plan.nextIni!, 'ExitGame'), 'Key;41');
-  assert.equal(input(plan.nextIni!, 'Credit1'), 'Key;34');
+  assert.equal(input(plan.nextIni!, 'Credit2'), 'Key;34');
   assert.equal(input(plan.nextIni!, 'LaunchBall'), 'Key;40');
   // Volume − et Volume + : Cyber Pinball règle le son de Windows, les actions de VPX n'ont plus de touche.
   assert.equal(input(plan.nextIni!, 'VolumeDown'), 'Key;0');
@@ -261,7 +262,7 @@ test('encodeur sur d’autres touches : chaque action suit son bouton', () => {
   assert.equal(input(ini, 'ExitGame'), 'Key;20');
   assert.equal(input(ini, 'LaunchBall'), 'Key;26');
   // Crédit sur 3 : le crédit n° 3 de VPX (touche 3 par défaut) se tait.
-  assert.equal(input(ini, 'Credit1'), 'Key;32');
+  assert.equal(input(ini, 'Credit2'), 'Key;32');
   assert.equal(input(ini, 'Credit3'), 'Key;0');
   assert.deepEqual(
     plan.silenced.map((s) => `${s.action}:${s.button}`),
@@ -646,7 +647,7 @@ test('relevé mixte : touches du clavier et boutons du joystick, librement d’u
   assert.equal(input(ini, 'RightFlipper'), 'Key;229');
   assert.equal(input(ini, 'Start'), `${joy(2)} | Key;30`);
   assert.equal(input(ini, 'ExitGame'), 'Key;41');
-  assert.equal(input(ini, 'Credit1'), 'Key;34');
+  assert.equal(input(ini, 'Credit2'), 'Key;34');
   assert.equal(input(ini, 'LaunchBall'), `${joy(5)} | Key;40`);
   assert.equal(input(ini, 'LeftMagna'), 'Key;224');
   assert.equal(input(ini, 'RightMagna'), `${joy(7)} | Key;228`);

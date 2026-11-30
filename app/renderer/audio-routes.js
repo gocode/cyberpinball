@@ -346,6 +346,11 @@
     attach,
     test,
     sinkIdFor,
+    /** Carte de chaque contexte de sortie, pour le journal du son du menu (menu-audio.js, report). */
+    sinks: () => {
+      const all = [...live].flatMap((h) => [h.lead, ...h.others]).filter((o) => o.ctx);
+      return all.length ? all.map((o) => `${o.route.output || 'défaut'} → ${typeof o.ctx.sinkId === 'string' ? o.ctx.sinkId ? 'nommée' : 'défaut' : 'aucune'} (${o.ctx.state})`) : undefined; // i18n-ignore : journal
+    },
     status: () => ({
       elements: live.size,
       branches: [...live].flatMap((h) =>
