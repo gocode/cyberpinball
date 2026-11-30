@@ -28,7 +28,7 @@ import { IniDocument } from './ini';
 import { playfieldVolumeText, stepPlayfieldVolume } from './playfield-volume';
 
 /** Les deux lignes de volume (plateau, backglass). */
-const isVolume = (id: DmdItemId): boolean => id === 'volume' || id === 'musicVolume';
+const isVolume = (id: DmdItemId): boolean => id === 'volume' || id === 'musicVolume' || outIndex(id) >= 0;
 import type { ObservedDisplay, Rect, ScreenZone } from './model';
 import { vpxDisplayId, type VpxDisplayIdFormat } from './vpx';
 import { formatLabel, moveZone, moveZoneToScreen, planDrag, ratioLabel, resizeZone, setZoneAspect, zoneRect, ZONE_FORMATS } from './zones';
@@ -262,10 +262,20 @@ export interface DmdMenuHost {
   backglassVolume?: number;
   /** Comment le volume du backglass prend effet. */
   backglassVolumeNote?: string;
+  /**
+   * Volume de chaque sortie audio de la borne (output-volumes.ts : fronton, plateau ou chaque paire de haut-parleurs du
+   * SSF), réglé par pas de 5 comme les deux volumes ci-dessus. Absent ou vide : lignes cachées. Six lignes au plus.
+   */
+  outputVolumes?: { label: string; volume: number; note: string }[];
 }
 
+/** Lignes « Sortie » : une par sortie audio réglable (six au plus), libellé donné par l'hôte. */
+const OUT_IDS = ['out0', 'out1', 'out2', 'out3', 'out4', 'out5'] as const;
+type OutItemId = (typeof OUT_IDS)[number];
+const outIndex = (id: DmdItemId): number => OUT_IDS.indexOf(id as OutItemId);
+
 /** Lignes du menu, dans l'ordre. */
-export type DmdItemId = 'screen' | 'moveX' | 'moveY' | 'width' | 'height' | 'format' | 'shown' | 'save' | 'general' | 'recenter3d' | 'intensity3d' | 'volume' | 'musicVolume' | 'framing' | 'vpx' | 'resume';
+export type DmdItemId = 'screen' | 'moveX' | 'moveY' | 'width' | 'height' | 'format' | 'shown' | 'save' | 'general' | 'recenter3d' | 'intensity3d' | 'volume' | 'musicVolume' | OutItemId | 'framing' | 'vpx' | 'resume';
 
 const ITEMS: readonly { id: DmdItemId; label: () => string }[] = [
   { id: 'screen', label: () => t('Écran') },
@@ -281,6 +291,7 @@ const ITEMS: readonly { id: DmdItemId; label: () => string }[] = [
   { id: 'intensity3d', label: () => t('Intensité de la vue 3D') },
   { id: 'volume', label: () => t('Volume du plateau') },
   { id: 'musicVolume', label: () => t('Volume du backglass') },
+  ...OUT_IDS.map((id) => ({ id, label: () => t('Sortie') })),
   // Retouche du cadrage sur la table lancée (23/11/2026) : la page « Point of View » du menu de VPX règle en direct le
   // mode (Ajuster, Remplir), « garder le haut » et l'étirement (correctif 02), et l'enregistre pour cette table.
   { id: 'framing', label: () => t('Cadrage de cette table (menu de VPX › Point of View)') },
@@ -289,7 +300,7 @@ const ITEMS: readonly { id: DmdItemId; label: () => string }[] = [
 ];
 
 /** Ligne montrée dans cette partie : « Recentrer la vue 3D » seulement quand la Vision 3D est activée. */
-const shown = (host: DmdMenuHost, id: DmdItemId) => (id === 'volume' ? host.playfieldVolume !== undefined : id === 'musicVolume' ? host.backglassVolume !== undefined : (id !== 'recenter3d' && id !== 'intensity3d') || host.vision3d !== undefined);
+const shown = (host: DmdMenuHost, id: DmdItemId) => (outIndex(id) >= 0 ? host.outputVolumes?.[outIndex(id)] !== undefined : id === 'volume' ? host.playfieldVolume !== undefined : id === 'musicVolume' ? host.backglassVolume !== undefined : (id !== 'recenter3d' && id !== 'intensity3d') || host.vision3d !== undefined);
 
 /** Lignes qui règlent la place du DMD (le reste : enregistrer, quitter). */
 const PLACE_ITEMS: readonly DmdItemId[] = ['screen', 'moveX', 'moveY', 'width', 'height', 'format', 'shown'];
@@ -331,7 +342,9 @@ export type DmdMenuOutcome =
   /** Volume du plateau changé (déjà dans l'hôte) : le mémoriser et l'appliquer ; le menu reste ouvert. */
   | { volume: number }
   /** Volume du backglass changé (déjà dans l'hôte) : le mémoriser et l'appliquer ; le menu reste ouvert. */
-  | { musicVolume: number };
+  | { musicVolume: number }
+  /** Volume de la sortie `index` changé (déjà dans l'hôte) : le mémoriser et l'appliquer ; le menu reste ouvert. */
+  | { outputVolume: { index: number; volume: number } };
 
 export interface DmdMenuState {
   item: number;
@@ -438,6 +451,15 @@ function valueOf(host: DmdMenuHost, s: DmdMenuState, id: DmdItemId): string {
       return host.playfieldVolume === undefined ? '' : playfieldVolumeText(host.playfieldVolume);
     case 'musicVolume':
       return host.backglassVolume === undefined ? '' : playfieldVolumeText(host.backglassVolume);
+    case 'out0':
+    case 'out1':
+    case 'out2':
+    case 'out3':
+    case 'out4':
+    case 'out5': {
+      const out = host.outputVolumes?.[outIndex(id)];
+      return out ? playfieldVolumeText(out.volume) : '';
+    }
     default:
       return '';
   }
@@ -483,6 +505,15 @@ function open(host: DmdMenuHost, s: DmdMenuState): DmdMenuOutcome {
     case 'musicVolume':
       s.mode = 'adjust';
       s.notice = host.backglassVolumeNote;
+      return 'handled';
+    case 'out0':
+    case 'out1':
+    case 'out2':
+    case 'out3':
+    case 'out4':
+    case 'out5':
+      s.mode = 'adjust';
+      s.notice = host.outputVolumes?.[outIndex(id)]?.note;
       return 'handled';
     case 'framing':
     case 'vpx':
@@ -548,6 +579,13 @@ const ADJUST_AXIS: Partial<Record<DmdItemId, 'x' | 'y' | 'width' | 'height'>> = 
 
 /** Un pas de volume du plateau : l'hôte garde le nouveau niveau, l'application l'enregistre et l'applique. */
 function volumeStep(host: DmdMenuHost, direction: number, id: DmdItemId = 'volume'): DmdMenuOutcome {
+  const out = outIndex(id) >= 0 ? host.outputVolumes?.[outIndex(id)] : undefined;
+  if (out) {
+    const to = stepPlayfieldVolume(out.volume, direction);
+    if (to === out.volume) return 'handled';
+    out.volume = to;
+    return { outputVolume: { index: outIndex(id), volume: to } };
+  }
   const music = id === 'musicVolume';
   const before = (music ? host.backglassVolume : host.playfieldVolume) ?? 0;
   const next = stepPlayfieldVolume(before, direction);
@@ -734,7 +772,7 @@ export function dmdMenuPanel(host: DmdMenuHost, s: DmdMenuState, keyLabel: (code
   const line = (index: number) => {
     const it = ITEMS[index]!;
     const disabled = itemBlocked(host, s, it.id);
-    return { index, label: it.label(), value: valueOf(host, s, it.id), selected: index === s.item && !s.leaving, open: index === s.item && Boolean(s.mode), ...(disabled && { disabled }) };
+    return { index, label: outIndex(it.id) >= 0 ? t('Sortie : {name}', { name: host.outputVolumes?.[outIndex(it.id)]?.label ?? '' }) : it.label(), value: valueOf(host, s, it.id), selected: index === s.item && !s.leaving, open: index === s.item && Boolean(s.mode), ...(disabled && { disabled }) };
   };
   const indices = (ids: readonly DmdItemId[]) => ITEMS.map((it, i) => (ids.includes(it.id) ? i : -1)).filter((i) => i >= 0);
   const prev = keyLabel(host.keys.previous);
@@ -766,7 +804,7 @@ export function dmdMenuPanel(host: DmdMenuHost, s: DmdMenuState, keyLabel: (code
         items: indices(PLACE_ITEMS).map(line),
       },
       { title: '', items: indices(['save', 'general']).map(line) },
-      { title: t('Partie'), items: indices((['recenter3d', 'intensity3d', 'volume', 'musicVolume', 'framing', 'vpx', 'resume'] as DmdItemId[]).filter((i) => shown(host, i))).map(line) },
+      { title: t('Partie'), items: indices((['recenter3d', 'intensity3d', 'volume', 'musicVolume', ...OUT_IDS, 'framing', 'vpx', 'resume'] as DmdItemId[]).filter((i) => shown(host, i))).map(line) },
     ],
     ...(s.mode === 'choice' && { choices: choices.map((c, i) => ({ label: c.label, selected: i === s.choice })) }),
     ...(s.leaving && {

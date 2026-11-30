@@ -73,12 +73,13 @@ import {
   type TableEntry,
   type VpxDisplayIdFormat,
 } from '@cyberpinball/core';
-import { bringToFront, hkcuSetValue, keysDown, listWindows, setProcessSessionVolume, setWindowBounds, tapKey, type WindowInfo } from '@cyberpinball/win-displays';
+import { bringToFront, hkcuSetValue, keysDown, listWindows, readProcessChannelVolumes, setProcessChannelVolumes, setProcessSessionVolume, setWindowBounds, tapKey, type WindowInfo } from '@cyberpinball/win-displays';
 import { app, ipcMain, type BrowserWindow, type Input } from 'electron';
 import { keyboardFollows } from './foreground';
 import { joystickButtonsHeld, onJoystickInput, watchJoystickButtons } from './joystick-input';
 import { keepOverlayOnScreen } from './cover-display';
 import { createWindow, OFFSCREEN, windowRect } from './offscreen';
+import { startOutputVolumes, type OutputVolumeSession } from './output-volumes';
 import { startBackglassVolume, startPlayfieldVolume, type PlayfieldVolumeSession } from './playfield-volume';
 
 /** Titres des fenêtres de VPX 10.8.1 (Window.cpp). */
@@ -264,6 +265,8 @@ export function createInGameMenu(opts: {
   let volume: PlayfieldVolumeSession | undefined;
   /** Volume du backglass (MusicVolume) : la ligne « Volume du backglass », même mécanique. */
   let music: PlayfieldVolumeSession | undefined;
+  /** Volume de chaque sortie audio (output-volumes.ts) : les lignes « Sortie », par table. */
+  let outputs: OutputVolumeSession | undefined;
   /** Combinaison vue enfoncée : elle doit être relâchée avant de rouvrir le menu. */
   let latched = false;
   let menu: { host: DmdMenuHost; state: DmdMenuState; windows: ScreenWindow[]; panel: number; vpx?: WindowInfo; applied: string; vpxHidden: boolean; desktop: Rect[] } | undefined;
@@ -371,6 +374,7 @@ export function createInGameMenu(opts: {
       ...(!vpxKey && { vpxMenuBlocked: t('Aucune touche du clavier n’ouvre le menu de VPX : un bouton de la borne a pris F12.') }),
       ...(volume && { playfieldVolume: volume.volume, playfieldVolumeNote: volume.note }),
       ...(music && { backglassVolume: music.volume, backglassVolumeNote: music.note }),
+      ...(outputs?.lines.length && { outputVolumes: outputs.lines.map((l) => ({ label: l.label, volume: l.volume, note: l.note })) }),
       ...(g.vision3d && { vision3d: vision3dLine(g.vision3d.state()), vision3dIntensity: g.vision3d.intensity() }),
     };
     const playfield = screens.findIndex((s) => s.fingerprint === g.cabinet.roles.playfield);
@@ -489,6 +493,14 @@ export function createInGameMenu(opts: {
       opts.log(`Réglages en partie (${game.table.id}) : vue 3D recentrée.`); // i18n-ignore : journal
     } else if (typeof out === 'object' && 'volume' in out && volume) {
       menu.host.playfieldVolumeNote = menu.state.notice = volume.set(out.volume);
+    } else if (typeof out === 'object' && 'outputVolume' in out && outputs) {
+      const line = outputs.lines[out.outputVolume.index];
+      if (line) {
+        const note = outputs.set(line.key, out.outputVolume.volume);
+        const row = menu.host.outputVolumes?.[out.outputVolume.index];
+        if (row) row.note = note;
+        menu.state.notice = note;
+      }
     } else if (typeof out === 'object' && 'musicVolume' in out && music) {
       menu.host.backglassVolumeNote = menu.state.notice = music.set(out.musicVolume);
     } else if (typeof out === 'object' && 'intensity3d' in out && game.vision3d) {
@@ -697,10 +709,16 @@ export function createInGameMenu(opts: {
     arm(next) {
       volume?.end();
       music?.end();
+      outputs?.end();
       game = next;
       const volumeHost = { log: opts.log, setSession: (pid: number, id: string, level: number) => (OFFSCREEN ? 0 : setProcessSessionVolume(pid, id, level)) };
       volume = next.vr ? undefined : startPlayfieldVolume(next, volumeHost);
       music = next.vr ? undefined : startBackglassVolume(next, volumeHost);
+      outputs = next.vr ? undefined : startOutputVolumes(next, {
+        log: opts.log,
+        readChannels: (pid, id) => (OFFSCREEN ? undefined : readProcessChannelVolumes(pid, id)),
+        setChannels: (pid, id, levels) => (OFFSCREEN ? 0 : setProcessChannelVolumes(pid, id, levels)),
+      });
       latched = false;
       stopWatch ??= watchJoystickButtons(() => poll());
       comboTimer ??= setInterval(poll, COMBO_POLL_MS);
@@ -711,6 +729,8 @@ export function createInGameMenu(opts: {
       volume = undefined;
       music?.end();
       music = undefined;
+      outputs?.end();
+      outputs = undefined;
       game = undefined;
       stopParking();
       if (comboTimer) clearInterval(comboTimer);

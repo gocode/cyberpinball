@@ -21,6 +21,17 @@ export const messages: Record<string, string> = {
   'Volume du plateau : réglé en direct, enregistré pour cette table.': 'Playfield volume: adjusted live, saved for this table.',
   'Volume du plateau : le .ini de la table n’a pas pu être écrit ({raison}).': 'Playfield volume: the table .ini could not be written ({raison}).',
 
+  // packages/core/src/output-volumes.ts, app/src/output-volumes.ts, dmdplace.ts (volume de chaque sortie, par table)
+  '{pair} · {place}': '{pair} · {place}',
+  Sortie: 'Output',
+  'Sortie : {name}': 'Output: {name}',
+  'Sortie « {name} » enregistrée pour cette table (partie simulée : rien à régler en direct).': '“{name}” output saved for this table (simulated game: nothing to adjust live).',
+  'Sortie « {name} » enregistrée pour cette table, mais Windows n’a pas réglé les canaux ({raison}) : elle s’applique à la prochaine partie.': '“{name}” output saved for this table, but Windows did not set the channels ({raison}): it applies to the next game.',
+  'Sortie « {name} » : réglée en direct, enregistrée pour cette table.': '“{name}” output: adjusted live, saved for this table.',
+  'Sortie « {name} » enregistrée pour cette table : VPX ne joue pas encore sur cette sortie, elle s’applique dès qu’il y joue ou à la prochaine partie.': '“{name}” output saved for this table: VPX is not playing on this output yet, it applies as soon as it does or at the next game.',
+  'Sortie « {name} » : le réglage n’a pas pu être enregistré ({raison}).': '“{name}” output: the setting could not be saved ({raison}).',
+  'Pour savoir où sonne cette paire, refais le test des canaux dans l’assistant (étape « Son ») : la ligne prendra son nom.': 'To find out where this pair plays, run the channel test again in the setup assistant (“Sound” step): the line will take its name.',
+
   // packages/core/src/buttons.ts (aide-mémoire de la partie)
   'Position du DMD, menu de VPX': 'DMD position, VPX menu',
 

@@ -312,12 +312,10 @@ export function writeEndpointVolumes(volumes: readonly EndpointVolume[]): Endpoi
 }
 
 /**
- * Règle le volume des sessions audio du processus `pid` sur la sortie `endpointId` (IAudioSessionManager2,
- * ISimpleAudioVolume : le curseur de ce programme dans le mélangeur de Windows, comme PinVol), `level` de 0 à 1,
- * sans toucher au volume de la sortie ni des autres programmes. Rend le nombre de sessions réglées : 0 si le
- * processus ne joue pas (encore) sur cette sortie.
+ * Appelle `use` pour chaque session audio du processus `pid` sur la sortie `endpointId` (IAudioSessionManager2) ;
+ * rend le nombre de sessions visitées : 0 si le processus ne joue pas (encore) sur cette sortie. La session est relâchée après `use`.
  */
-export function setProcessSessionVolume(pid: number, endpointId: string, level: number): number {
+function forProcessSessions(pid: number, endpointId: string, use: (w: Api, session: unknown) => void): number {
   return withEnumerator((w, enumerator) => {
     const dev: unknown[] = [null];
     if (call(enumerator, ENUM_GET_DEVICE, w.proto.getDevice, endpointId, dev) < 0 || !dev[0]) return 0;
@@ -330,7 +328,7 @@ export function setProcessSessionVolume(pid: number, endpointId: string, level: 
         try {
           const count = [0];
           if (call(list[0], SESSION_ENUM_GET_COUNT, w.proto.getCount, count) < 0) return 0;
-          let set = 0;
+          let visited = 0;
           for (let i = 0; i < count[0]!; i++) {
             const session: unknown[] = [null];
             if (call(list[0], SESSION_ENUM_GET_SESSION, w.proto.getSession, i, session) < 0 || !session[0]) continue;
@@ -345,19 +343,13 @@ export function setProcessSessionVolume(pid: number, endpointId: string, level: 
                 call(control2[0], RELEASE, w.proto.release);
               }
               if (owner !== pid) continue;
-              const simple: unknown[] = [null];
-              if (call(session[0], QUERY_INTERFACE, w.proto.queryInterface, guid(IID_ISIMPLE_AUDIO_VOLUME), simple) < 0 || !simple[0]) continue;
-              try {
-                check(call(simple[0], SIMPLE_VOLUME_SET_MASTER, w.proto.setMaster, Math.min(1, Math.max(0, level)), null), 'ISimpleAudioVolume::SetMasterVolume');
-                set++;
-              } finally {
-                call(simple[0], RELEASE, w.proto.release);
-              }
+              use(w, session[0]);
+              visited++;
             } finally {
               call(session[0], RELEASE, w.proto.release);
             }
           }
-          return set;
+          return visited;
         } finally {
           call(list[0], RELEASE, w.proto.release);
         }
@@ -368,6 +360,96 @@ export function setProcessSessionVolume(pid: number, endpointId: string, level: 
       call(dev[0], RELEASE, w.proto.release);
     }
   });
+}
+
+/**
+ * Règle le volume des sessions audio du processus `pid` sur la sortie `endpointId` (IAudioSessionManager2,
+ * ISimpleAudioVolume : le curseur de ce programme dans le mélangeur de Windows, comme PinVol), `level` de 0 à 1,
+ * sans toucher au volume de la sortie ni des autres programmes. Rend le nombre de sessions réglées : 0 si le
+ * processus ne joue pas (encore) sur cette sortie.
+ */
+export function setProcessSessionVolume(pid: number, endpointId: string, level: number): number {
+  let set = 0;
+  forProcessSessions(pid, endpointId, (w, session) => {
+    const simple: unknown[] = [null];
+    if (call(session, QUERY_INTERFACE, w.proto.queryInterface, guid(IID_ISIMPLE_AUDIO_VOLUME), simple) < 0 || !simple[0]) return;
+    try {
+      check(call(simple[0], SIMPLE_VOLUME_SET_MASTER, w.proto.setMaster, Math.min(1, Math.max(0, level)), null), 'ISimpleAudioVolume::SetMasterVolume');
+      set++;
+    } finally {
+      call(simple[0], RELEASE, w.proto.release);
+    }
+  });
+  return set;
+}
+
+const IID_ICHANNEL_AUDIO_VOLUME = '1C158861-B533-4B30-B1CF-E853E51C59B8';
+/** IChannelAudioVolume : 3 GetChannelCount, 4 SetChannelVolume, 6 GetChannelVolume (IUnknown 0 à 2). */
+const CHANNEL_GET_COUNT = 3;
+const CHANNEL_SET_VOLUME = 4;
+const CHANNEL_GET_VOLUME = 6;
+let channelProtos: { count: koffi.TypeObject; set: koffi.TypeObject; get: koffi.TypeObject } | undefined;
+
+function channelApi() {
+  channelProtos ??= {
+    count: koffi.proto('int32_t __stdcall CP_GetChannelCount(void *self, _Out_ uint32_t *count)'),
+    set: koffi.proto('int32_t __stdcall CP_SetChannelVolume(void *self, uint32_t index, float level, void *context)'),
+    get: koffi.proto('int32_t __stdcall CP_GetChannelVolume(void *self, uint32_t index, _Out_ float *level)'),
+  };
+  return channelProtos;
+}
+
+/** Ouvre IChannelAudioVolume sur une session, relâché après `use` ; rien si la session ne l'offre pas. */
+function withChannelVolume(w: Api, session: unknown, use: (channel: unknown, count: number) => void): void {
+  const channel: unknown[] = [null];
+  if (call(session, QUERY_INTERFACE, w.proto.queryInterface, guid(IID_ICHANNEL_AUDIO_VOLUME), channel) < 0 || !channel[0]) return;
+  try {
+    const count = [0];
+    if (call(channel[0], CHANNEL_GET_COUNT, channelApi().count, count) < 0) return;
+    use(channel[0], count[0]!);
+  } finally {
+    call(channel[0], RELEASE, w.proto.release);
+  }
+}
+
+/**
+ * Niveau (0 à 1) de chaque canal de la session audio du processus sur la sortie (IChannelAudioVolume : le volume
+ * par canal d'un programme, distinct du curseur général de ISimpleAudioVolume) ; undefined si le processus ne joue
+ * pas encore sur cette sortie. Sert à remettre les canaux comme on les a trouvés.
+ */
+export function readProcessChannelVolumes(pid: number, endpointId: string): number[] | undefined {
+  let levels: number[] | undefined;
+  forProcessSessions(pid, endpointId, (w, session) => {
+    if (levels) return;
+    withChannelVolume(w, session, (channel, count) => {
+      const read: number[] = [];
+      for (let i = 0; i < count; i++) {
+        const level = [0];
+        read.push(call(channel, CHANNEL_GET_VOLUME, channelApi().get, i, level) >= 0 ? level[0]! : 1);
+      }
+      levels = read;
+    });
+  });
+  return levels;
+}
+
+/**
+ * Règle le niveau (0 à 1) de canaux de la session audio du processus sur la sortie : `levels` associe le rang d'un canal
+ * dans le flux à son niveau ; un rang que la session n'a pas est passé. Rend le nombre de sessions réglées (0 : le
+ * processus ne joue pas encore sur cette sortie). Sans toucher au curseur général, ni au volume de la sortie.
+ */
+export function setProcessChannelVolumes(pid: number, endpointId: string, levels: ReadonlyMap<number, number>): number {
+  let set = 0;
+  forProcessSessions(pid, endpointId, (w, session) => {
+    withChannelVolume(w, session, (channel, count) => {
+      for (const [index, level] of levels) {
+        if (index < 0 || index >= count) continue;
+        check(call(channel, CHANNEL_SET_VOLUME, channelApi().set, index, Math.min(1, Math.max(0, level)), null), 'IChannelAudioVolume::SetChannelVolume');
+      }
+      set++;
+    });
+  });
+  return set;
 }
 
 const IID_IAUDIO_METER_INFORMATION = 'C02216F6-8C67-4B5B-9D00-D008E73E0064';
