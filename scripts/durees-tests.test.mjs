@@ -7,7 +7,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { run as runTests, test } from 'node:test';
-import { GENRES, SEUIL_FICHIER_ELECTRON_MS, SEUIL_FICHIER_LENT_MS, avertissementsLents, dureesFile, dureesParFichier, fichiersLents, lireDurees, reporterArgs } from './durees-tests.mjs';
+import { GENRES, SEUIL_FICHIER_ELECTRON_MS, SEUIL_FICHIER_LENT_MS, avertissementsLents, dureesFile, dureesParFichier, echecsParFichier, fichiersLents, lireDurees, reporterArgs } from './durees-tests.mjs';
 import reporterDurees from './durees-tests.mjs';
 
 const cwd = path.resolve('/depot');
@@ -95,6 +95,50 @@ test('durées : le reporter, sur une vraie exécution de node:test, rend la dur�
     const ms = Object.values(fichiers);
     assert.equal(ms.length, 1, json);
     assert.ok(ms[0] >= 250, `durée réelle du fichier : ${ms[0]} ms`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('échecs : un essai déclaré dans un module d’aide est rangé sous le fichier lancé que clôt « test:summary »', () => {
+  const fail = (rel, name, extra = {}) => ({ type: 'test:fail', data: { file: fichier(rel), name, nesting: 0, details: { error: { message: 'test failed', cause: { message: `Erreur de ${name}\nsuite` } } }, ...extra } });
+  const resume = (rel) => ({ type: 'test:summary', data: { file: rel && fichier(rel) } });
+  const events = [
+    fail('dist/test/disposition-banc.js', 'disposition (fr)'),
+    resume('dist/test/disposition.test.js'),
+    resume('dist/test/vert.test.js'),
+    fail('dist/test/disposition-banc.js', 'disposition (en)'),
+    fail('dist/test/disposition-banc.js', 'à faire', { todo: true }),
+    resume('dist/test/disposition-en.test.js'),
+    // Sans « test:summary » après lui (autre version de node) : sous son propre fichier.
+    fail('dist/test/autre-banc.js', 'orphelin'),
+    resume(undefined),
+  ];
+  assert.deepEqual(echecsParFichier(events, cwd), {
+    'dist/test/disposition.test.js': [{ test: 'disposition (fr)', erreur: 'Erreur de disposition (fr)' }],
+    'dist/test/disposition-en.test.js': [{ test: 'disposition (en)', erreur: 'Erreur de disposition (en)' }],
+    'dist/test/autre-banc.js': [{ test: 'orphelin', erreur: 'Erreur de orphelin' }],
+  });
+});
+
+test('échecs : le reporter, sur une vraie exécution, range l’échec de l’aide sous le seul fichier qui échoue', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'echecs-run-'));
+  try {
+    // Un module d'aide partagé, comme disposition-ecrans-pages-banc.ts : il ne déclare l'essai en échec que pour « en ».
+    fs.writeFileSync(path.join(dir, 'parcours-banc.mjs'), "import { test } from 'node:test';\nexport const parcours = (l) => test(`parcours ${l}`, () => { if (l === 'en') throw new Error('recouvert en ' + l); });\n");
+    fs.writeFileSync(path.join(dir, 'parcours.test.mjs'), "import { parcours } from './parcours-banc.mjs';\nparcours('fr');\n");
+    fs.writeFileSync(path.join(dir, 'parcours-en.test.mjs'), "import { parcours } from './parcours-banc.mjs';\nparcours('en');\n");
+    let json = '';
+    const contexte = process.env.NODE_TEST_CONTEXT;
+    delete process.env.NODE_TEST_CONTEXT;
+    try {
+      for await (const chunk of reporterDurees(runTests({ files: ['parcours.test.mjs', 'parcours-en.test.mjs'].map((f) => path.join(dir, f)), concurrency: 2 }))) json += chunk;
+    } finally {
+      if (contexte !== undefined) process.env.NODE_TEST_CONTEXT = contexte;
+    }
+    const { echecs } = JSON.parse(json);
+    const entrees = Object.entries(echecs).map(([f, l]) => [path.basename(f), l]);
+    assert.deepEqual(entrees, [['parcours-en.test.mjs', [{ test: 'parcours en', erreur: 'recouvert en en' }]]], json);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

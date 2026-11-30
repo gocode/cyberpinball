@@ -11,6 +11,8 @@ son interface).
 
 ## 0.2.5
 
+- Assistant : la marque "CYBER PINBALL" en haut des écrans de l'assistant retrouve son allure. Les cases de l'essai des boutons lui avaient pris son style (fond, bordure, marge) ; l'en-tête grandissait et, pendant la disposition des écrans, PINBALL passait sous le panneau.
+- Coulisses : un test qui échoue dans un module partagé par plusieurs fichiers de test est maintenant reproché au bon fichier. Avant, la livraison le prenait pour une sortie illisible et refaisait toute la suite trois fois pour rien ; et s'il échouait en même temps qu'un autre test, il passait inaperçu.
 - De retour sur la roue après une partie, quand le son n'est pas sur la sortie configurée, Cyber Pinball redémarre son son dès qu'il s'en aperçoit, en 5 secondes environ au lieu de plus d'une minute : les réparations qui passaient avant n'y arrivaient pas.
 - De retour sur la roue après certaines parties (Ghostbusters, par exemple), le son restait parfois sur une autre sortie que celle configurée, même après la réparation. La réparation insiste maintenant plus longtemps quand la sortie tarde à se libérer après la fermeture du jeu, tout le son de Cyber Pinball (Juke-box compris) quitte la sortie pendant ce temps, et si rien n'y fait, Cyber Pinball redémarre son propre son : les écrans de la roue se rechargent un instant et tout le son repart sur la sortie configurée.
 - VPX corrigé, série 15 : VPX ne plante plus quand tu mets PinMAME en pause avec F1 ou quand un écran DMD apparaît en cours de partie (plugin DMDUtil), ni dans le son des tables DCS comme Attack from Mars, Revenge from Mars, Tales of the Arabian Nights ou Monster Bash (PinMAME).

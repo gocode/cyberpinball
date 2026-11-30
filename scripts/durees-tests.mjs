@@ -16,6 +16,10 @@
 // train) ont le même rapport, dans tmp/durees-tests-lents.json, avec leur propre seuil : un fichier lent
 // qui dépasse SEUIL_FICHIER_ELECTRON_MS fixe la durée du train (26/11/2026 : un seul test de 167 s dans
 // un tour de 4,3 min ; la somme des 68 fichiers fait 31 min, répartie sur les cœurs).
+//
+// Le même rapport range les essais en échec sous le fichier de test lancé (`echecs`, echecsParFichier) : la
+// sortie TAP situe un essai déclaré dans un module d'aide dans cette aide, et le train ne savait pas à quel
+// fichier le reprocher (30/11/2026). Lu par runSerie et rerunAlone (scripts/controles.mjs).
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -100,11 +104,53 @@ export function lireDurees(cwd, genre = 'rapides') {
   }
 }
 
+/** Première ligne du message d'un échec de node:test (l'erreur du test est dans `cause`). */
+function premiereLigne(error) {
+  const e = error?.cause ?? error;
+  return String(e?.message ?? e ?? '').split(/\r?\n/).map((l) => l.trim()).find(Boolean)?.slice(0, 300);
+}
+
+/**
+ * Essais en échec, rangés sous le fichier de test LANCÉ : { "<chemin relatif>": [{ test, erreur }] }.
+ *
+ * Un essai déclaré dans un module d'aide (disposition-ecrans-pages-banc.ts, partagé par les fichiers fr et en)
+ * porte le nom de ce module dans son événement comme dans la sortie TAP (« location: »). Le train ne le reliait à
+ * aucun fichier de test : série « illisible », refaite trois fois puis train arrêté ; et quand un autre fichier
+ * échouait aussi, seul celui-là était relancé, la suite déclarée verte et ces échecs publiés sans être vus
+ * (30/11/2026, 0.2.5-essai.36). Les événements d'un fichier arrivent groupés, et « test:summary », qui clôt
+ * chaque groupe, porte le fichier lancé : les échecs en attente lui reviennent. Sans ce groupe (autre version de
+ * node), un échec reste sous son propre fichier, et scripts/sortie-tests.mjs (fichiersEnEchec) le rattache.
+ */
+export function echecsParFichier(events, cwd = process.cwd()) {
+  const echecs = {};
+  const ranger = (file, liste) => {
+    if (!liste.length) return;
+    const rel = norm(path.relative(cwd, file));
+    (echecs[rel] ??= []).push(...liste.map(({ test, erreur }) => ({ test, ...(erreur ? { erreur } : {}) })));
+  };
+  let enAttente = [];
+  for (const { type, data } of events) {
+    if (type === 'test:fail' && !data?.todo) enAttente.push({ test: data?.name, erreur: premiereLigne(data?.details?.error), file: data?.file });
+    else if (type === 'test:summary' && data?.file) {
+      ranger(data.file, enAttente);
+      enAttente = [];
+    }
+  }
+  for (const e of enAttente) ranger(e.file ?? '?', [e]);
+  return echecs;
+}
+
 /** Reporter de node:test : ne rend que le JSON final (la sortie TAP a son propre reporter). */
 export default async function* reporterDurees(source) {
   const events = [];
   const debut = Date.now();
-  for await (const event of source) if (event.type === 'test:complete') events.push({ type: event.type, data: { file: event.data.file, name: event.data.name, nesting: event.data.nesting, details: { duration_ms: event.data.details?.duration_ms } } });
+  for await (const event of source) {
+    const d = event.data;
+    if (event.type === 'test:complete') events.push({ type: event.type, data: { file: d.file, name: d.name, nesting: d.nesting, details: { duration_ms: d.details?.duration_ms } } });
+    else if (event.type === 'test:fail') events.push({ type: event.type, data: { file: d.file, name: d.name, nesting: d.nesting, todo: d.todo, details: { error: d.details?.error } } });
+    else if (event.type === 'test:summary') events.push({ type: event.type, data: { file: d.file } });
+  }
   const fichiers = dureesParFichier(events);
-  yield `${JSON.stringify({ date: new Date().toISOString(), total_ms: Date.now() - debut, fichiers }, null, 1)}\n`;
+  const echecs = echecsParFichier(events);
+  yield `${JSON.stringify({ date: new Date().toISOString(), debut: new Date(debut).toISOString(), total_ms: Date.now() - debut, fichiers, echecs }, null, 1)}\n`;
 }

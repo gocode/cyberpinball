@@ -19,7 +19,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { forgetCompilation, recordCompilation } from './compilation-faite.mjs';
 import { coordinationDir, currentBranch, recordFlaky } from './coordination.mjs';
-import { failedFiles, failureDetails, shortReport, totals } from './sortie-tests.mjs';
+import { failureDetails, fichiersEnEchec, shortReport, totals } from './sortie-tests.mjs';
 import { collectTests } from './verifier.mjs';
 import { NODE_TEST_ARGS } from './tests-node.mjs';
 import { TEST_FIGE_MS } from './veille-tests.mjs';
@@ -89,14 +89,21 @@ export async function rerunAlone(files, { cwd, say = console.log, prefix = 'rela
   // Tous ensemble, en une passe, hors de la grande suite : relancés un par un, six fichiers lents
   // prenaient 5 à 10 minutes de plus (21/11/2026).
   say(`Relance des ${files.length} fichier(s) en échec, à part : ${files.map((f) => path.basename(f)).join(', ')}…`);
-  const again = await run(process.execPath, [...NODE_TEST_ARGS, '--test-reporter=tap', `--test-timeout=${TEST_TIMEOUT_MS}`, ...files], { cwd, log: path.join(cwd, 'tmp', `${prefix}.txt`), timeoutMs: TEST_TIMEOUT_MS + 60_000 });
-  const still = new Set([...failedFiles(again.out), ...again.hung].map((f) => path.basename(f)));
-  if (again.code !== 0 && !still.size) for (const f of files) still.add(path.basename(f));
+  const debut = Date.now();
+  const again = await run(process.execPath, [...NODE_TEST_ARGS, ...reporterArgs(cwd, 'relance'), `--test-timeout=${TEST_TIMEOUT_MS}`, ...files], { cwd, log: path.join(cwd, 'tmp', `${prefix}.txt`), timeoutMs: TEST_TIMEOUT_MS + 60_000 });
+  const echecs = echecsDuReporter(cwd, 'relance', debut);
+  const lus = again.code === 0 ? { fichiers: [], nonRattaches: [] } : fichiersEnEchec({ out: again.out, echecs, files, cwd });
+  const still = new Set([...lus.fichiers, ...again.hung].map((f) => path.basename(f)));
+  // Échec qu'on ne sait pas placer : tous les fichiers relancés restent en échec, jamais un instable de trop.
+  if (again.code !== 0 && (!still.size || lus.nonRattaches.length)) for (const f of files) still.add(path.basename(f));
   const details = failureDetails(again.out);
   for (const file of files) {
     const name = path.basename(file);
+    // Essais déclarés dans un module d'aide : la sortie TAP les situe dans l'aide, le reporter dans le fichier lancé.
+    const parReporter = Object.entries(echecs ?? {}).filter(([f]) => path.basename(f) === name).flatMap(([, l]) => l.map((e) => ({ name: e.test, file: name, error: e.erreur })));
+    const parTap = details.filter((d) => d.file === name);
     if (!still.has(name)) flaky.push(name);
-    else failures.push({ file: name, details: again.hung.some((h) => path.basename(h) === name) ? [{ name: 'figé : ne finit pas, même à part', file: name }] : details.filter((d) => d.file === name) });
+    else failures.push({ file: name, details: again.hung.some((h) => path.basename(h) === name) ? [{ name: 'figé : ne finit pas, même à part', file: name }] : parTap.length ? parTap : parReporter });
   }
   if (flaky.length) {
     let reg = {};
@@ -110,17 +117,55 @@ export async function rerunAlone(files, { cwd, say = console.log, prefix = 'rela
   return { flaky, failures };
 }
 
+/**
+ * Codes de fin de Windows vus sur le lanceur de node : ils disent que la série n'a pas échoué d'elle-même
+ * (30/11/2026 09:44 : 0x40010004 après 2 346 lignes, puis 0xC0000142 sans une ligne).
+ */
+const CODES_WINDOWS = {
+  0x40010004: 'processus arrêté de l’extérieur : console ou session fermée, arrêt forcé',
+  0xc0000142: 'démarrage impossible (DLL non initialisée) : console, bureau ou mémoire du bureau indisponibles',
+  0xc0000005: 'plantage (violation d’accès)',
+  0xc00000fd: 'plantage (pile épuisée)',
+  0xc0000409: 'plantage (dépassement de tampon détecté)',
+  0xc000013a: 'interrompu (Ctrl+C ou fermeture de la console)',
+};
+
+/** Le code de fin lisible : tel quel, plus l'hexadécimal et le sens pour un code de Windows. */
+export function codeLisible(code) {
+  const n = Number(code);
+  if (!Number.isInteger(n) || n < 0x10000) return String(code);
+  return `${code} (0x${n.toString(16).toUpperCase().padStart(8, '0')}${CODES_WINDOWS[n] ? ` : ${CODES_WINDOWS[n]}` : ''})`;
+}
+
 /** Fin d'une sortie illisible : de quoi comprendre sans rouvrir le journal (code, dernières lignes). */
 export function diagnosticIllisible(out, code, log) {
   const lines = out.split(/\r?\n/).map((l) => l.trimEnd()).filter(Boolean);
-  return `code ${code}, ${lines.length} ligne(s) de sortie${log ? ` (journal : ${log})` : ''}. Fin :\n${lines.slice(-12).map((l) => `    ${l.slice(0, 200)}`).join('\n')}`;
+  return `code ${codeLisible(code)}, ${lines.length} ligne(s) de sortie${log ? ` (journal : ${log})` : ''}. Fin :\n${lines.slice(-12).map((l) => `    ${l.slice(0, 200)}`).join('\n')}`;
+}
+
+/** Échecs rangés par fichier lancé, d'après le reporter de la série (durees-tests.mjs) ; rien s'il n'a pas écrit depuis `debut`. */
+export function echecsDuReporter(cwd, genre, debut) {
+  const rapport = lireDurees(cwd, genre);
+  const date = Date.parse(rapport?.date ?? '');
+  return rapport && date >= debut - 1000 && rapport.echecs && typeof rapport.echecs === 'object' ? rapport.echecs : undefined;
+}
+
+/** Échecs situés dans un module d'aide sans fichier de test connu : une ligne par essai. */
+function diagnosticNonRattaches(nonRattaches, log) {
+  return `${nonRattaches.length} essai(s) en échec dans un module d'aide qu'aucun fichier de test lancé n'importe${log ? ` (journal : ${log})` : ''} :\n${nonRattaches
+    .slice(0, 12)
+    .map((e) => `    ${e.module} › ${e.test}${e.erreur ? ` : ${String(e.erreur).slice(0, 160)}` : ''}`)
+    .join('\n')}`;
 }
 
 /**
  * Passe `files` (chemins) sous node --test. Quand la série échoue sans qu'aucun fichier soit identifiable
  * (lanceur de node planté, sortie coupée, « Unable to deserialize cloned data »), elle est refaite une fois en
  * entier : seul un second échec illisible est rendu, avec son diagnostic, jamais un fichier fictif à blâmer.
- * Rend { code, out, hung, timedOut, failing, essais, illisible? } ; `illisible` : le diagnostic.
+ * Un essai déclaré dans un module d'aide est rendu sous le fichier de test lancé (reporter, sinon les importeurs de
+ * l'aide : sortie-tests.mjs, fichiersEnEchec) ; s'il n'a aucun fichier, `illisible` le dit, même à côté de fichiers
+ * nommés : la série n'est jamais verte sur un échec laissé de côté.
+ * Rend { code, out, hung, timedOut, failing, nonRattaches, essais, illisible? } ; `illisible` : le diagnostic.
  * Une série arrêtée au plafond n'est pas refaite (elle prendrait le même temps) : ses fichiers figés sont nommés.
  * Un second passage vert est noté comme instable du lanceur (registre commun), pas comme un échec.
  */
@@ -129,13 +174,18 @@ export async function runSerie({ cwd, files, log, genre = 'rapides', timeoutMs, 
   for (let essai = 1; essai <= 2; essai++) {
     const args = [...NODE_TEST_ARGS, ...reporterArgs(cwd, genre), `--test-timeout=${TEST_TIMEOUT_MS}`, ...files.map((f) => path.relative(cwd, f))];
     const logFile = essai === 1 ? log : log.replace(/\.txt$/, '-2.txt');
+    const debut = Date.now();
     const r = await run(process.execPath, args, { cwd, log: logFile, timeoutMs });
-    const failing = r.code === 0 ? [] : [...new Set([...failedFiles(r.out), ...r.hung])];
-    result = { ...r, failing, essais: essai, log: logFile };
+    // Fichiers en échec : sortie TAP, plus le reporter, qui range sous le fichier lancé les essais déclarés dans un
+    // module d'aide (la sortie TAP ne les situe que dans l'aide).
+    const lus = r.code === 0 ? { fichiers: [], nonRattaches: [] } : fichiersEnEchec({ out: r.out, echecs: echecsDuReporter(cwd, genre, debut), files, cwd });
+    const failing = [...new Set([...lus.fichiers, ...r.hung])];
+    result = { ...r, failing, nonRattaches: lus.nonRattaches, essais: essai, log: logFile };
     if (r.code === 0 || failing.length || r.timedOut) break;
-    say(`Sortie illisible (${diagnosticIllisible(r.out, r.code).split('\n')[0]}) : la série est refaite une fois.`);
+    say(`Sortie illisible (${diagnosticIllisible(r.out, r.code).split('\n')[0]}${lus.nonRattaches.length ? `, ${lus.nonRattaches.length} échec(s) dans un module d'aide sans fichier de test` : ''}) : la série est refaite une fois.`);
   }
-  if (result.code !== 0 && !result.failing.length) result.illisible = diagnosticIllisible(result.out, result.code, result.log);
+  if (result.code !== 0 && result.nonRattaches.length) result.illisible = diagnosticNonRattaches(result.nonRattaches, result.log);
+  else if (result.code !== 0 && !result.failing.length) result.illisible = diagnosticIllisible(result.out, result.code, result.log);
   else if (result.code === 0 && result.essais > 1) {
     try {
       recordFlaky(['(lanceur de node : sortie illisible)'], currentBranch(cwd), coordinationDir(cwd));
@@ -209,14 +259,14 @@ export async function runControles({ cwd = here, tests = true, say = console.log
     // Un fichier rapide de plus de 60 s fixe la durée de toute la suite : signalé, jamais un échec.
     for (const l of avertissementsLents(lireDurees(cwd)?.fichiers ?? {})) say(l);
     if (code !== 0) {
-      if (!files.length) {
-        // Même après une seconde passe : jamais un fichier à blâmer, le diagnostic complet à la place.
-        problems.push({ etape: 'tests rapides', illisible: true, lignes: [`  sortie illisible deux fois de suite : ${illisible}`] });
-      } else {
+      // Échec sans fichier de test (même après une seconde passe) : jamais un fichier à blâmer, le diagnostic complet
+      // à la place ; et à côté de fichiers nommés, il bloque aussi, même si ceux-ci repassent seuls.
+      if (illisible) problems.push({ etape: 'tests rapides', illisible: true, lignes: [`  ${files.length ? 'échecs sans fichier de test' : 'sortie illisible deux fois de suite'} : ${illisible}`] });
+      if (files.length) {
         const { failures } = await rerunAlone(files, { cwd, say, prefix: 'controles-relance' });
         if (failures.length) {
           problems.push({ etape: `tests rapides (${failures.length} fichier(s))`, fichiers: failures.map((f) => f.file), lignes: failures.flatMap((f) => (f.details.length ? shortReport(f.details, 6) : `  - ${f.file}`).split('\n')) });
-        } else {
+        } else if (!illisible) {
           say(`Contrôles : tests rapides passés (${files.length} instable(s) repassé(s) seul(s)).`);
         }
       }
