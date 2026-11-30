@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { NAVIGATION } from '../buttons';
-import { keyboard, ORIENTATION_D_ABORD, recorded, runWizard, skip } from './clavier-reel-outils';
+import { keyboard, recorded, runWizard, skip } from './clavier-reel-outils';
 import { removeTempDir } from './temp-dir';
 
 /** Un Échap par bouton de l'interface relevé après les Réglages de VPX (tous facultatifs : Retour les passe). */
@@ -21,14 +21,16 @@ test('assistant complet d’une PinOne : les MagnaSave mis sur l’aide-mémoire
       home,
       [
         // Borne neuve : Échap (Exit) ouvre le relevé, l'interface d'abord.
-        ...ORIENTATION_D_ABORD,
         ...keyboard('Escape'),
         // Précédent, Suivant, Valider, Retour ; les MagnaSave pour l'aide-mémoire et les réglages ;
         // Retour (Échap) passe chaque bouton facultatif qui suit les Réglages de VPX (bureau Windows, mode nuit, sortie
         // sans enregistrer… : le décompte suit NAVIGATION, un bouton de plus n'est plus à ajouter ici à la main).
         'Clavier:ShiftLeft', 'ShiftRight', 'Clavier:Digit1', 'Clavier:Escape', 'Clavier:ControlLeft', 'ControlRight', ...passes,
-        // Essai des boutons de l'interface, puis Valider : les boutons du jeu proposés dessus, validés tels quels.
+        // Essai des boutons de l'interface, puis Valider : l'orientation (30/11/2026 : avant les boutons du jeu),
+        // puis les boutons du jeu proposés sur ceux de l'interface, validés tels quels.
         'Clavier:ShiftLeft', 'ShiftRight', 'Clavier:Escape', 'Clavier:Digit1',
+        // (Valider est maintenant Digit1 : l'écran, les flippers et la diagonale proposés.)
+        'Clavier:Digit1', 'Clavier:Digit1', 'Clavier:Digit1',
         'Clavier:Digit1',
         'CtrlQ',
       ],

@@ -3,6 +3,6 @@
 import { firstScreenTests } from './clavier-reel-outils';
 
 firstScreenTests([
-  [['Clavier:Enter'], 'buttonsSummary', 'Entrée garde les touches'],
-  [['Clavier:Digit1'], 'buttonsSummary', 'Start garde les touches'],
+  [['Clavier:Enter'], 'assign', 'Entrée garde les touches, l’orientation suit'],
+  [['Clavier:Digit1'], 'assign', 'Start garde les touches, l’orientation suit'],
 ]);

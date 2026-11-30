@@ -41,20 +41,20 @@ test('assistant complet à la souris : seul le relevé des boutons se fait sur l
     const output = runWizard(
       home,
       [
-        control('confirm'), // orientation d'abord : playfield sur l'écran proposé
-        control('next'),
-        control('previous'),
-        control('confirm'), // flippers en bas
-        control('next'),
-        control('confirm'), // diagonale
-        action('modify'), // « Modifier mes boutons » : relevé des boutons de l'interface
+        action('modify'), // « Modifier mes boutons » : relevé des boutons de l'interface, d'abord (30/11/2026)
         action('skip'), // Précédent est obligatoire : rien n'est passé
         ...keyboard('KeyJ', 'KeyL', 'KeyK', 'KeyU'), // les quatre obligatoires, sur la borne
         action('skip'), // Aide-mémoire, facultatif : passé à la souris
         action('finish'), // « Terminer le relevé » : récapitulatif
-        // Essai sur la borne ; Valider (K), essayé en dernier, enregistre : ceux du jeu sont proposés dessus.
+        // Essai sur la borne ; Valider (K), essayé en dernier, passe à l'orientation.
         ...keyboard('KeyJ', 'KeyL', 'KeyU', 'KeyK'),
-        action('save'), // boutons du jeu validés
+        control('confirm'), // orientation : playfield sur l'écran proposé
+        control('next'),
+        control('previous'),
+        control('confirm'), // flippers en bas
+        control('next'),
+        control('confirm'), // diagonale ; sans sortie audio, le son est sauté
+        action('save'), // boutons du jeu validés, proposés sur ceux de l'interface
         action('save'), // tilt : continuer
         control('exit'), // backglass : aucun écran
         control('exit'), // DMD : aucun écran
@@ -124,10 +124,10 @@ test('assistant complet au clavier : flèches, Entrée et Échap à chaque étap
     const output = runWizard(
       home,
       [
+        ...keyboard('Enter'), // garder ces touches (boutons de l'interface d'abord)
         ...keyboard('ArrowRight', 'ArrowLeft', 'Enter'), // playfield
         ...keyboard('ArrowRight', 'ArrowLeft', 'Enter'), // flippers
-        ...keyboard('ArrowRight', 'Enter'), // diagonale
-        ...keyboard('Enter'), // garder ces touches
+        ...keyboard('ArrowRight', 'Enter'), // diagonale ; sans sortie audio, le son est sauté
         ...keyboard('Enter'), // boutons du jeu proposés : valider
         ...keyboard('Enter'), // tilt : continuer
         ...keyboard('Escape', 'Escape', 'Escape'), // backglass, DMD, topper : aucun écran

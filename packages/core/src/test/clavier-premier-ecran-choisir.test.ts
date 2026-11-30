@@ -6,5 +6,5 @@ import { firstScreenTests } from './clavier-reel-outils';
 firstScreenTests([
   [['Clavier:ArrowRight'], 'buttonsChoice', 'une flèche choisit sans changer d’écran'],
   [['ShiftLeft', 'ShiftRight'], 'buttonsChoice', 'les flippers choisissent sans changer d’écran'],
-  [['Clavier:ArrowRight', 'Clavier:ArrowLeft', 'Clavier:Enter'], 'buttonsSummary', 'flèches puis Entrée'],
+  [['Clavier:ArrowRight', 'Clavier:ArrowLeft', 'Clavier:Enter'], 'assign', 'flèches puis Entrée'],
 ]);
