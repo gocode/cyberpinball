@@ -32,10 +32,10 @@ import {
 
 /** Ce que le menu montre et règle : le niveau du lancement, comment un pas prend effet. */
 export interface PlayfieldVolumeSession {
-  /** Volume du plateau à l'ouverture (0 à 100). */
-  volume: number;
+  /** Volume courant (0 à 100) : celui du lancement, puis celui du dernier pas ; le menu le relit à chaque ouverture. */
+  readonly volume: number;
   /** Comment le réglage prend effet, dit à l'ouverture de la ligne. */
-  note: string;
+  readonly note: string;
   /** Un nouveau niveau voulu : écrit dans le .ini de la table, appliqué en direct si possible ; rend la note. */
   set(volume: number): string;
   /** Fin de la partie : session audio remise à 1, .ini réaffirmé. */
@@ -115,8 +115,12 @@ function startVolume(channel: VolumeChannel, game: PlayfieldVolumeGame, host: Pl
   }
 
   return {
-    volume: launch,
-    note,
+    get volume() {
+      return current;
+    },
+    get note() {
+      return note;
+    },
     set(volume) {
       current = clampPlayfieldVolume(volume);
       try {

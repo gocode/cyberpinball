@@ -159,6 +159,7 @@ test('volume du plateau : écrit dans le .ini de la table, relu au lancement sui
   assert.deepEqual(calls, [[4242, 'A', 1]], 'départ : le curseur de VPX remis à 1');
   const note = first.set(40);
   assert.match(note, /en direct/);
+  assert.equal(first.volume, 40, 'le menu rouvert relit le niveau courant, pas celui du lancement');
   assert.deepEqual(calls.at(-1), [4242, 'A', 0.5], '40 sur 80 du lancement : la moitié');
   const ini = fs.readFileSync(path.join(dir, 'Table.ini'), 'utf8');
   assert.equal(IniDocument.parse(ini).get('Player', 'SoundVolume'), '40');
@@ -254,6 +255,8 @@ test('volume du backglass : .ini de la table (MusicVolume), session de VPX sur l
   assert.equal(session.volume, 80);
   assert.deepEqual(calls, [[4242, 'B', 1]], 'départ : le curseur sur la sortie du backglass');
   assert.match(session.set(40), /en direct/);
+  assert.equal(session.volume, 40, 'le menu rouvert relit le niveau courant, pas celui du lancement');
+  assert.match(session.note, /en direct/);
   assert.deepEqual(calls.at(-1), [4242, 'B', 0.5]);
   const ini = IniDocument.parse(fs.readFileSync(path.join(dir, 'Table.ini'), 'utf8'));
   assert.equal(ini.get('Player', 'MusicVolume'), '40');
