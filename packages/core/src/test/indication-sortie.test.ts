@@ -100,3 +100,11 @@ test('indication de sortie : le processus principal la tire de la durée réelle
   const menu = fs.readFileSync(path.join(APP, 'src', 'applications-menu.ts'), 'utf8');
   assert.match(menu, /appExitHint\(APP_EXIT_HOLD_MS\)/, 'une application : la durée de watchAppButtons');
 });
+
+test('indication de sortie en partie : un appui sur Exit pose la ligne par-dessus le jeu de Zen ou de Future Pinball', () => {
+  const main = frontendSource();
+  assert.match(main, /onExitPressed: showZenExitHint/, 'le lanceur prévient le front-end');
+  assert.match(main, /Date\.now\(\) < zenExitHintUntil \? appExitHint\(PINBALLFX_EXIT_HOLD_MS\)/, 'la durée affichée est celle de l’appui long');
+  assert.match(main, /zenExitHintUntil = 0;/, 'la ligne part avec la partie');
+});
+

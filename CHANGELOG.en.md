@@ -9,6 +9,7 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- Pinball FX, Pinball FX3, Pinball FX Midnight and Future Pinball: when you press Exit during a game, a line over the game tells you how to get back to Cyber Pinball ("hold Exit 2 s"). It used to appear only on the loading screen, so nothing told you how to leave once the game was running.
 - Setup assistant: the "CYBER PINBALL" logo at the top of the assistant screens looks right again. The button test tiles had taken over its style (background, border, padding); the header grew and, during screen layout, PINBALL slipped under the panel.
 - Behind the scenes: a test failing inside a module shared by several test files is now attributed to the right file. Before, delivery took it for unreadable output and reran the whole suite three times for nothing; and when it failed alongside another test, it went unnoticed.
 - Back on the wheel after a game, when the sound is not on the configured output, Cyber Pinball restarts its sound as soon as it notices, in about 5 seconds instead of over a minute: the repairs that came first did not manage it.

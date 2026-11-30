@@ -34,6 +34,7 @@ const launcher = require(path.join(REPO_ROOT, 'app', 'dist', 'pinballfx-launcher
     command: { file: string; args: string[] };
     game?: unknown;
     exitHeld?: () => boolean;
+    onExitPressed?: () => void;
     timeoutMs?: number;
     onPlaying?: () => void;
     onForeground?: () => void;
@@ -270,3 +271,37 @@ test('Midnight : identifie sa fenêtre, rend le focus et termine quand son proce
   assert.equal((await game.done).ok, true);
   assert.equal(system.living.has(8), true);
 });
+
+test('appui court sur Exit en partie : le front-end est prévenu à chaque appui, jamais pour un Exit tenu depuis le menu', async () => {
+  const sys = fakeSystem();
+  let exit = true; // tenu depuis le menu
+  let pressed = 0;
+  const game = launcher.launchPinballFx({ command: { file: 'steam.exe', args: [] }, system: sys, exitHeld: () => exit, onExitPressed: () => pressed++ });
+  sys.shown.push(win(7, 'PinballFX'));
+  sys.living.add(7);
+  await tick();
+  sys.advance(500);
+  await tick();
+  assert.equal(pressed, 0, 'tenu depuis le menu : pas un appui en partie');
+  exit = false;
+  sys.advance(500);
+  await tick();
+  exit = true;
+  sys.advance(500);
+  await tick();
+  assert.equal(pressed, 1, 'un appui : une indication');
+  sys.advance(500);
+  await tick();
+  assert.equal(pressed, 1, 'Exit tenu : pas de répétition');
+  exit = false;
+  sys.advance(500);
+  await tick();
+  exit = true;
+  sys.advance(500);
+  await tick();
+  assert.equal(pressed, 2, 'un nouvel appui : une nouvelle indication');
+  assert.deepEqual(sys.closed, [], 'appui court : le jeu reste ouvert');
+  sys.living.delete(7);
+  await game.done;
+});
+
