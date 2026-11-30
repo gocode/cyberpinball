@@ -1056,7 +1056,7 @@ function menuAudioBack(label: string): void {
   });
 }
 /**
- * Dernier recours de watchMenuAudio : Cyber Pinball redémarre son propre son. Le service audio de Chromium est
+ * Remède de watchMenuAudio quand le menu joue ailleurs : Cyber Pinball redémarre son propre son. Le service audio de Chromium est
  * arrêté (il repart de lui-même au premier son, sans aucun repli en mémoire), puis les fenêtres de la roue sont
  * rechargées : leurs sons, morts avec le service, se recréent sur la sortie configurée. La page redemande son
  * état au processus principal, comme à l'ouverture (reviveCrashedWindows fait de même).

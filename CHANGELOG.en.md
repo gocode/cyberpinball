@@ -9,6 +9,7 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- Back on the wheel after a game, when the sound is not on the configured output, Cyber Pinball restarts its sound as soon as it notices, in about 5 seconds instead of over a minute: the repairs that came first did not manage it.
 - Back on the wheel after some games (Ghostbusters, for example), the sound sometimes stayed on another output than the configured one, even after the repair. The repair now keeps trying longer when the output is slow to free up after the game closes, all of Cyber Pinball's sound (Juke-box included) leaves the output in the meantime, and if nothing works, Cyber Pinball restarts its own sound: the wheel screens reload for a moment and all sound goes back to the configured output.
 - Patched VPX, patch set 15: VPX no longer crashes when you pause PinMAME with F1 or when a DMD display appears during the game (DMDUtil plugin), nor in the sound of DCS tables such as Attack from Mars, Revenge from Mars, Tales of the Arabian Nights or Monster Bash (PinMAME).
 - The diagnostic recognises both crashes: the screen tells you their cause, that your table is not to blame, and which patched VPX set fixes them; VPX's crash report now names the module of every address, and the module noted by Windows is attached to the report even next to that crash.txt.
