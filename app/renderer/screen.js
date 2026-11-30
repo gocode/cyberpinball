@@ -27,9 +27,21 @@ function list(title, items, classFor) {
 
 // Étape « Boutons » : tous les boutons de la borne, et les actions. Tout est cliquable :
 // une erreur de relevé se corrige à la souris, sans les boutons de la borne.
+// La liste défile quand l'écran est trop bas pour elle (4:3, 21 boutons) : sa ligne en cours ou choisie reste en vue.
+const buttonsScroll = CyberScroll.keeper([['.buttons-list li.current, .buttons-list li.selected', 'nearest']]);
+
 function renderButtons(state) {
   const list = $('buttons');
   const actions = $('actions');
+  buttonsScroll.capture(list.parentElement);
+  try {
+    renderButtonsIn(state, list, actions);
+  } finally {
+    buttonsScroll.settle(list.parentElement, state.phase ?? '');
+  }
+}
+
+function renderButtonsIn(state, list, actions) {
   list.hidden = !state.buttons;
   // Saisie libre d'un nom : les touches en grille, comme un clavier.
   list.classList.toggle('keyboard', Boolean(state.keyboard));
@@ -422,10 +434,11 @@ function renderArrange(state) {
  * ce qui reste coupé.
  */
 function fitPanel(panel) {
-  panel.classList.remove('dense', 'denser');
-  for (const size of ['dense', 'denser']) {
+  panel.classList.remove('dense', 'denser', 'columns');
+  // Dernier recours avant de couper : les listes sur deux colonnes (vingt et un boutons, 30/11/2026).
+  for (const size of ['dense', 'denser', 'columns']) {
     if (panel.scrollHeight <= panel.clientHeight + 1) return;
-    panel.classList.remove('dense', 'denser');
+    if (size !== 'columns') panel.classList.remove('dense', 'denser');
     panel.classList.add(size);
   }
 }
