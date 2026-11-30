@@ -9,6 +9,9 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- A table whose remastered sounds (AltSound) crash VPX at launch no longer closes the game without a word: before each game, Cyber Pinball spots the pack that VPX's AltSound plugin cannot read (unknown type in g-sound.csv, a file sitting in music or sfx, a sound folder without its number) and sets it aside under the name "<rom> (off)". The table plays with the ROM's sounds, and the diagnosis says which line or file to fix.
+- When a game fails, the report also attaches the AltSound plugin's log written during that launch.
+- Setup assistant: on the Sound step, a long device name ("Speakers (Realtek High Definition Audio), 7.1") no longer runs over the text below it, and the cabinet diagram no longer has labels touching each other. The buttons screen keeps its instruction readable below the list of keys.
 - Beta: the DMD screen of a PuP-Pack (the DMD videos, for example those of the uefa_cl23 pack) plays on the real DMD again, PIN2DMD or ZeDMD. The CyberPinballDmd plugin redraws the pack's screen at the size of the real DMD (128 x 32, 192 x 64 or 256 x 64) and sends it to the DMD server, which gives it the display while it sends, then returns it to the table's image about one second later. Proven without hardware (rendering, arbitration, the real server with a simulated PIN2DMD card); colors, delay and frame rate still have to be confirmed on an equipped cabinet.
 - "Menu système > Ma borne > DMD et LED > DMD réel" (System menu > My cabinet > DMD and LEDs > Real DMD): new "PuP-Pack DMD screen" setting (Automatic, Always, Never). Automatic: active as soon as a real DMD is on and the DMD server holds the display ("Menu image: yes" starts it, a PIN2DMD starts it by default).
 - A table's sheet says that its pack's DMD screen is "shown on the real DMD (beta)" when the feature is active.

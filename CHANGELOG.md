@@ -11,6 +11,9 @@ son interface).
 
 ## 0.2.5
 
+- Une table dont les sons remasterisés (AltSound) font planter VPX au lancement ne ferme plus le jeu sans message : avant chaque partie, Cyber Pinball repère le pack que le plugin AltSound de VPX ne sait pas lire (type inconnu dans g-sound.csv, fichier posé dans music ou sfx, dossier de son sans son numéro) et le met de côté sous le nom « <rom> (off) ». La table se joue avec les sons de la ROM, et le diagnostic dit quelle ligne ou quel fichier corriger.
+- Quand une partie échoue, le rapport joint aussi le journal du plugin AltSound écrit pendant ce lancement.
+- Assistant : à l'étape Son, un nom de périphérique long ("Haut-parleurs (Realtek High Definition Audio), 7.1") ne passe plus sur le texte du dessous, et le schéma de la borne n'a plus de libellés qui se touchent. L'écran des boutons garde sa consigne lisible sous la liste des touches.
 - Bêta : l'écran DMD d'un PuP-Pack (les vidéos du DMD, par exemple celles du pack uefa_cl23) passe de nouveau sur le DMD réel, PIN2DMD ou ZeDMD. Le plugin CyberPinballDmd redessine l'écran du pack à la taille du DMD réel (128 x 32, 192 x 64 ou 256 x 64) et l'envoie au serveur du DMD, qui lui laisse l'afficheur tant qu'il envoie, puis le rend à l'image de la table environ une seconde après. Prouvé sans matériel (rendu, arbitrage, vrai serveur avec une carte PIN2DMD simulée) ; couleurs, délai et cadence restent à confirmer sur une borne équipée.
 - Menu système > Ma borne > DMD et LED > DMD réel : nouveau réglage "Écran DMD du PuP-Pack" (Automatique, Toujours, Jamais). Automatique : actif dès qu'un DMD réel est allumé et que le serveur du DMD tient l'afficheur ("Image du front-end : oui" le démarre, un PIN2DMD le démarre d'office).
 - La fiche d'une table dit que l'écran DMD de son pack est "montré sur le DMD réel (bêta)" quand la fonction est active.

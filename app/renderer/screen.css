@@ -666,6 +666,12 @@ body.pointer [data-act] {
 #screen.sound .measure {
   font-size: 10vmin;
   line-height: 1.3;
+  flex-shrink: 0;
+}
+
+/* Le nom d'un périphérique audio peut être long (« Haut-parleurs (Realtek High Definition Audio), 7.1 ») : plus petit, il tient sur deux lignes. */
+#screen.sound .prompt {
+  font-size: 6vmin;
 }
 
 @keyframes pulse {
@@ -920,6 +926,10 @@ body.pointer [data-act] {
   font-size: 9vmin;
   font-weight: 600;
   min-height: 1em;
+  /* Jamais écrasé par ses voisins : son min-height le laissait rétrécir sous son texte, qui débordait sur eux. */
+  flex-shrink: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .name {
@@ -1035,6 +1045,12 @@ footer {
 .step {
   font-size: 3vmin;
   margin-bottom: 1vmin;
+}
+
+/* Écran à liste et commandes : une consigne longue tient sur une ligne, pour laisser sa hauteur à la liste. */
+#screen:has(.buttons-list:not([hidden])) .step {
+  font-size: 2.5vmin;
+  margin-bottom: 0.4vmin;
 }
 
 .hint {
@@ -1356,11 +1372,11 @@ body.arranging .zone.editable {
 #screen:has(.setups-view) .prompt { font-size: 5.4vmin; }
 #screen:has(.setup-figure.check) .measure { font-size: 6vmin; }
 .setups-view { display: grid; grid-template-columns: 1fr 35vmin; gap: 4vmin; align-items: center; text-align: left; margin: 1vmin auto 0; }
-.setups { list-style: none; margin: 0; padding: 0; display: grid; gap: 1vmin; counter-reset: setup; }
+.setups { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6vmin; counter-reset: setup; }
 .setups li {
   counter-increment: setup;
   display: grid; grid-template-columns: 4.6vmin 1fr; column-gap: 1.6vmin; row-gap: 0.5vmin; align-items: baseline;
-  padding: 1.1vmin 2vmin; border-radius: 0.8vmin;
+  padding: 0.7vmin 2vmin; border-radius: 0.8vmin;
   background: var(--surface-raised); border: 0.2vmin solid var(--line-strong);
 }
 .setups li::before {

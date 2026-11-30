@@ -36,8 +36,8 @@
     const second = !spot ? labels.empty : spot.state === 'absent' ? labels.absent.replace('{source}', spot.source) : spot.source;
     symbol(svg, 70, y, kind, spot);
     symbol(svg, 410, y, kind, spot);
-    svg.append(el('text', { x: 240, y: y - 12, 'text-anchor': 'middle', fill: ink, 'font-size': 29, 'font-weight': 600 }, title + (spot?.check === 'done' ? ' ✓' : '')));
-    svg.append(el('text', { x: 240, y: y + 28, 'text-anchor': 'middle', fill: '#aabdb7', 'font-size': 28 }, second));
+    svg.append(el('text', { x: 240, y: y - 14, 'text-anchor': 'middle', fill: ink, 'font-size': 29, 'font-weight': 600 }, title + (spot?.check === 'done' ? ' ✓' : '')));
+    svg.append(el('text', { x: 240, y: y + 32, 'text-anchor': 'middle', fill: '#aabdb7', 'font-size': 28 }, second));
   }
 
   /** Le schéma de la borne, d'après un CabinetView (app/src/sound-setups.ts). */
