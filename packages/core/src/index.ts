@@ -116,6 +116,7 @@ export * from './sandbox';
 export * from './zones';
 export * from './dmdscreen';
 export * from './dmdplace';
+export * from './in-game-hint';
 export * from './playfield-volume';
 export * from './vpinspa-dmd';
 export * from './com-surrogates';

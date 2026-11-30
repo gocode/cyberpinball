@@ -417,6 +417,7 @@ import { joystickAxes, onJoystickInput, retryJoysticks, watchJoystickButtons } f
 import { createApplicationsMenu } from './applications-menu';
 import { createRootAccess } from './root-access';
 import { RootAccessLeds, rootAccessAnimation } from '@cyberpinball/core';
+import { createInGameHint } from '@cyberpinball/core';
 import { createAppsBrowser, watchAppButtons } from './applications-browser';
 import { createLoadingStripFactory } from './page-loading';
 import { fetchSiteLook, storedIconSide } from './applications-icons';
@@ -3880,7 +3881,9 @@ const menuDmd = createMenuDmd({
   log: (line) => console.log(line),
 });
 // Les deux MagnaSave pendant la partie : position du DMD, puis le menu de VPX (in-game-menu.ts).
-const inGameMenu = createInGameMenu({ log: (line) => console.log(line), allowed: () => guest.allows('game.settings'), changed: () => phoneRemote.menuChanged() });
+// Les premières parties : une ligne par-dessus VPX dit que les deux MagnaSave ouvrent ces réglages (in-game-hint.ts).
+const inGameHint = createInGameHint({ dataDir: loc.dataDir, refresh: () => broadcast() });
+const inGameMenu = createInGameMenu({ log: (line) => console.log(line), allowed: () => guest.allows('game.settings'), changed: () => phoneRemote.menuChanged(), opened: () => inGameHint.used() });
 // Invitation reçue pendant la partie : carte discrète dans le coin du plateau (game-notice.ts).
 const gameNotices = createGameNotices({
   place: playfieldPlace,
@@ -7096,6 +7099,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
           },
         },
       }) });
+    // Les premières parties sur les écrans : la ligne qui dit comment ouvrir ces réglages (ni en VR, ni en mode invité : menu fermé).
+    if (configuration && !playedVr && guest.allows('game.settings')) inGameHint.start(buttonKeys(configuration.buttons));
     // Partie entre amis : l'arrêt automatique (essais) se compte depuis « partez ».
     if (autoStopAfterMs && !hooks.gate) setTimeout(() => game.stop(), autoStopAfterMs);
   };
@@ -7389,6 +7394,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   const load = gameLoad?.stop(playedVr ? 'casque' : 'ecrans');
   if (load) console.log(load);
   stopWaitExit?.();
+  inGameHint.stop();
   endCard.close();
   giveBackVpxAudio();
   // VPX parti : un contrôleur 32 bits (VPinSPA des tables Stern Spike) vit encore dans son DllHost, qui
@@ -8711,7 +8717,10 @@ function menuCorner(): { zone?: 'corner' | 'head'; friendsOnline?: { count: numb
   const browser = zoneScreen() === 'browser' ? browserScreenRect()?.bounds : undefined;
   // Une application ouverte depuis peu (Edge prend l'écran) : comment revenir à Cyber Pinball, en bas de sa fenêtre (exit-hint.ts).
   const appHint = applicationsMenu.running() ? applicationsMenu.exitHint() : undefined;
+  // En partie sur les écrans, sans autre notification : l'indice des réglages en partie (les premières parties seulement, in-game-hint.ts).
+  const gameHint = !over && !appHint && zone.place === 'over' && zoneScreen() === 'playing' ? inGameHint.view() : undefined;
   if (appHint && !over) gameNotices.line({ id: 'app-exit-hint', icon: 'exit', tone: 'info', title: appHint.text }, { zone: appHint.rect, rotation: 0, corner: 'bottom-left' });
+  else if (gameHint) gameNotices.line(gameHint);
   else gameNotices.line(over, browser ? { zone: browser, rotation: 0, corner: 'bottom-left' } : undefined);
   if (zone.place !== 'corner' && zone.place !== 'head') return {};
   // La carte du joueur et ses badges : le même en-tête sur l'écran des tables et les écrans pleins (menu

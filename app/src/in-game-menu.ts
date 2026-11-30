@@ -254,6 +254,8 @@ export function createInGameMenu(opts: {
   allowed: () => boolean;
   /** Le menu s'est ouvert, fermé ou a changé : le téléphone suit (phone-remote.ts). */
   changed?: () => void;
+  /** Le joueur vient d'ouvrir le menu (combinaison ou téléphone) : il le connaît, l'indice n'a plus lieu d'être (in-game-hint.ts). */
+  opened?: () => void;
 }): InGameMenu {
   let game: InGameContext | undefined;
   let comboTimer: NodeJS.Timeout | undefined;
@@ -326,6 +328,7 @@ export function createInGameMenu(opts: {
       opts.log('Réglages en partie : aucun écran de la configuration retrouvé, menu pas ouvert.'); // i18n-ignore : journal
       return;
     }
+    opts.opened?.();
     const places = readDmdPlaces(g.dataDir);
     const own = dmdPlaceOf(places, g.cabinet.id, g.table.id);
     const general = generalSpot(g.cabinet, screens);
