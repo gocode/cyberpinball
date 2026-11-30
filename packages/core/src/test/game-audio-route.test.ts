@@ -12,6 +12,7 @@ import {
   gameAudioRoute,
   audioSinkScript,
   jukeboxRoutesOnDefault,
+  MENU_AUDIO_FIRST_CHECK_MS,
   MENU_SINK_REPAIR_TRIES,
   MENU_SINK_RESET_MS,
   MENU_SINK_RESETS_MS,
@@ -322,39 +323,45 @@ test('son du menu : bon dès le premier constat, rien ne bouge ; jamais réparé
   assert.equal(stuck.c.onNamedSink, true, 'le menu finit sur sa sortie');
 });
 
-test('son du menu : les réparations échouent, le dernier recours redémarre le son de Cyber Pinball, une fois, puis revérifie', async () => {
-  // Réussi : le service audio repart à neuf, plus aucun repli.
+test('son du menu ailleurs au retour sur la roue : Cyber Pinball redémarre son son tout de suite, une fois, puis revérifie', async () => {
+  // Réussi : le service audio repart à neuf, plus aucun repli ; aucune réparation avant (PinCab, 30/11/2026 :
+  // six réparations sans effet, 85 s sur la mauvaise sortie).
   const clock = { now: 0 };
   const stuck = chromiumFallback(clock);
   let restarts = 0;
-  const fixed = watch(clock, stuck, { back: () => void (stuck.c.onNamedSink = true), restart: async () => ((restarts++, (stuck.c.folded = false)), 'service audio arrêté') });
+  let restartedAt = -1;
+  const fixed = watch(clock, stuck, { back: () => void (stuck.c.onNamedSink = true), restart: async () => ((restarts++, (restartedAt = clock.now), (stuck.c.folded = false)), 'service audio arrêté') });
   assert.equal(await watchMenuAudio(fixed.w), 'restarted');
   assert.equal(restarts, 1);
-  assert.equal(stuck.c.leaves, MENU_SINK_REPAIR_TRIES, 'le dernier recours vient après toutes les réparations');
+  assert.equal(stuck.c.leaves, 0, 'aucune réparation avant le redémarrage');
+  assert.equal(restartedAt, MENU_AUDIO_FIRST_CHECK_MS, 'redémarré dès le premier constat');
+  assert.ok(MENU_AUDIO_FIRST_CHECK_MS <= 4000, 'premier constat en 4 s au plus');
   const text = fixed.lines.map((l) => l.line).join('\n');
-  assert.match(text, /dernier recours, Cyber Pinball redémarre son son[\s\S]*service audio arrêté\.[\s\S]*Réparé\./);
-  assert.ok(fixed.lines.some((l) => l.warning && /dernier recours/.test(l.line)), 'le dernier recours est un avertissement au journal');
+  assert.match(text, /Cyber Pinball redémarre son son[\s\S]*service audio arrêté\.[\s\S]*Réparé\./);
+  assert.ok(fixed.lines.some((l) => l.warning && /redémarre son son/.test(l.line)), 'le redémarrage est un avertissement au journal');
 
-  // Échoué : une seule fois, puis le constat, sans boucler.
+  // Échoué : une seule fois, puis le constat, sans boucler ni réparer.
   const worse = chromiumFallback(clock);
   let tries = 0;
   const failed = watch(clock, worse, { back: () => void (worse.c.onNamedSink = true), restart: async () => (tries++, 'service audio arrêté') });
   assert.equal(await watchMenuAudio(failed.w), 'lost');
   assert.equal(tries, 1, 'un seul redémarrage du son');
-  assert.match(failed.lines.at(-1)!.line, /après 3 réparation\(s\) et le redémarrage du son ; redémarrer Cyber Pinball la rend/);
+  assert.equal(worse.c.leaves, 0);
+  assert.match(failed.lines.at(-1)!.line, /après le redémarrage du son ; redémarrer Cyber Pinball la rend/);
 
-  // Impossible (pas de service audio trouvé, ou erreur) : le constat, sans planter.
+  // Impossible (pas de service audio trouvé, ou erreur) : les réparations, puis le constat, sans planter.
   for (const restart of [async () => undefined, async () => { throw new Error('accès refusé'); }]) {
     const none = chromiumFallback(clock);
     const r = watch(clock, none, { back: () => void (none.c.onNamedSink = true), restart });
     assert.equal(await watchMenuAudio(r.w), 'lost');
+    assert.equal(none.c.leaves, MENU_SINK_REPAIR_TRIES);
     assert.match(r.lines.at(-1)!.line, /après 3 réparation\(s\) ; redémarrer Cyber Pinball la rend/);
   }
 });
 
-test('dernier recours du son du menu, côté application : service audio de Chromium arrêté, puis fenêtres de la roue rechargées', () => {
+test('redémarrage du son du menu, côté application : service audio de Chromium arrêté, puis fenêtres de la roue rechargées', () => {
   const front = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
-  assert.match(front, /restart: \(\) => restartFrontAudio\(\)/, 'watchMenuAudio reçoit le dernier recours');
+  assert.match(front, /restart: \(\) => restartFrontAudio\(\)/, 'watchMenuAudio reçoit le redémarrage du son');
   const body = front.slice(front.indexOf('async function restartFrontAudio'), front.indexOf('async function restartFrontAudio') + 1200);
   assert.match(body, /serviceName === 'audio\.mojom\.AudioService'/);
   assert.match(body, /process\.kill\(service\.pid\)[\s\S]*setTimeout[\s\S]*for \(const win of windows\.values\(\)\)[\s\S]*webContents\.reload\(\)/, 'le service est arrêté avant le rechargement, pas après');
