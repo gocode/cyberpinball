@@ -167,6 +167,7 @@ export * from './vpxinspector';
 export * from './gametracker';
 export * from './soloinspect';
 export * from './vpxfailure';
+export * from './vpxcrashsite';
 export * from './vpxshutdown';
 export * from './audio-residual';
 export * from './windowsfault';

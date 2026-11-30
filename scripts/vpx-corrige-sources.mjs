@@ -3,7 +3,7 @@
 // code source complet, celui des composants qu'il utilise compris). L'archive réunit exactement ce que la construction
 // a téléchargé (sources de VPX au commit de la 5436, SDL3, SDL_image, SDL_ttf, FreeImage, bgfx, OpenXR, FFmpeg,
 // libdmdutil, libpupdmd, PinMAME, et pour dof64.dll : libdof, libusb, libserialport, hidapi, libftdi), les correctifs
-// (correctifs, correctifs-libdof et correctifs-bgfx), la recette et les
+// (correctifs, correctifs-libdof, correctifs-pinmame et correctifs-bgfx), la recette et les
 // licences. La release n'a ni numéro de version ni flux de mise à jour : les bornes ne la lisent pas (update.ts).
 //   node scripts/vpx-corrige-sources.mjs            -> crée la release si elle manque (jeton : scripts/jeton-github.mjs)
 //   node scripts/vpx-corrige-sources.mjs --archive  -> l'archive seule, dans build\vpx-corrige
@@ -49,9 +49,9 @@ export function vpxSourcesArchive() {
 }
 
 const BODY = [
-  'Complete sources of the patched VPX files shipped with Cyber Pinball (VPinballX_BGFX64.exe, plugins/pup/plugin-pup64.dll and plugins/dof/dof64.dll, Visual Pinball X 10.8.1-5436 and its libdof with the patches listed in vpx-corrige/README.md), as required by the VPX licenses (GPLv3+ and the MAME-derived license): VPX sources at commit af26b2d93, the sources of the libraries they are built with (SDL3, SDL_image, SDL_ttf, FreeImage, bgfx, OpenXR, FFmpeg, libdmdutil, libpupdmd, PinMAME, libdof, libusb, libserialport, hidapi, libftdi), the patches and the build recipe. Not a Cyber Pinball release: cabinets never download it.',
+  'Complete sources of the patched VPX files shipped with Cyber Pinball (VPinballX_BGFX64.exe, plugins/pup/plugin-pup64.dll, plugins/dof/dof64.dll, plugins/dmdutil/plugin-dmdutil64.dll, plugins/pinmame/plugin-pinmame64.dll and plugins/pinmame/pinmame64.dll, Visual Pinball X 10.8.1-5436, its libdof and its libpinmame with the patches listed in vpx-corrige/README.md), as required by the VPX licenses (GPLv3+ and the MAME-derived license): VPX sources at commit af26b2d93, the sources of the libraries they are built with (SDL3, SDL_image, SDL_ttf, FreeImage, bgfx, OpenXR, FFmpeg, libdmdutil, libpupdmd, PinMAME, libdof, libusb, libserialport, hidapi, libftdi), the patches and the build recipe. Not a Cyber Pinball release: cabinets never download it.',
   '',
-  'Sources complètes des fichiers de VPX corrigés livrés avec Cyber Pinball (VPinballX_BGFX64.exe, plugins/pup/plugin-pup64.dll et plugins/dof/dof64.dll, Visual Pinball X 10.8.1-5436 et sa libdof avec les correctifs décrits dans vpx-corrige/LISEZMOI.md), comme le demandent les licences de VPX (GPLv3+ et licence dérivée de MAME) : sources de VPX au commit af26b2d93, celles des bibliothèques avec lesquelles ils sont construits (SDL3, SDL_image, SDL_ttf, FreeImage, bgfx, OpenXR, FFmpeg, libdmdutil, libpupdmd, PinMAME, libdof, libusb, libserialport, hidapi, libftdi), les correctifs et la recette de construction. Ce n’est pas une version de Cyber Pinball : les bornes ne la téléchargent jamais.',
+  'Sources complètes des fichiers de VPX corrigés livrés avec Cyber Pinball (VPinballX_BGFX64.exe, plugins/pup/plugin-pup64.dll, plugins/dof/dof64.dll, plugins/dmdutil/plugin-dmdutil64.dll, plugins/pinmame/plugin-pinmame64.dll et plugins/pinmame/pinmame64.dll, Visual Pinball X 10.8.1-5436, sa libdof et sa libpinmame avec les correctifs décrits dans vpx-corrige/LISEZMOI.md), comme le demandent les licences de VPX (GPLv3+ et licence dérivée de MAME) : sources de VPX au commit af26b2d93, celles des bibliothèques avec lesquelles ils sont construits (SDL3, SDL_image, SDL_ttf, FreeImage, bgfx, OpenXR, FFmpeg, libdmdutil, libpupdmd, PinMAME, libdof, libusb, libserialport, hidapi, libftdi), les correctifs et la recette de construction. Ce n’est pas une version de Cyber Pinball : les bornes ne la téléchargent jamais.',
 ].join('\n');
 
 /**

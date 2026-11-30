@@ -1,12 +1,13 @@
 ﻿# Banc du VPX corrigé (scripts\banc-vpx-corrige.mjs), sur le bureau caché : VPX y ouvre ses fenêtres, que personne ne
 # voit, et rien ne prend le focus.
-#   powershell -File scripts\banc-vpx-corrige.ps1 -Vpx <dossier de VPX 10.8.1-5436> -Table <fichier.vpx> [-Roms <dossier des ROM>] [-Duree 75000] [-Pup <plugin-pup64.dll de la partie corrigée>]
+#   powershell -File scripts\banc-vpx-corrige.ps1 -Vpx <dossier de VPX 10.8.1-5436> -Table <fichier.vpx> [-Roms <dossier des ROM>] [-Duree 75000] [-Pup <plugin-pup64.dll de la partie corrigée>] [-SansPup]
 param(
   [Parameter(Mandatory = $true)][string]$Vpx,
   [Parameter(Mandatory = $true)][string]$Table,
   [string]$Roms,
   [string]$Duree,
-  [string]$Pup
+  [string]$Pup,
+  [switch]$SansPup
 )
 . "$PSScriptRoot\bureau-cache.ps1"
 if (Enter-BureauCache $PSCommandPath $PSBoundParameters) { exit $LASTEXITCODE }
@@ -15,5 +16,6 @@ $argsNode = @("$PSScriptRoot\banc-vpx-corrige.mjs", '--vpx', $Vpx, '--table', $T
 if ($Roms) { $argsNode += @('--roms', $Roms) }
 if ($Duree) { $argsNode += @('--duree', $Duree) }
 if ($Pup) { $argsNode += @('--pup', $Pup) }
+if ($SansPup) { $argsNode += '--sans-pup' }
 & node @argsNode
 exit $LASTEXITCODE

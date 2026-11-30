@@ -1,0 +1,73 @@
+diff --git a/src/cpu/adsp2100/adsp2100.c b/src/cpu/adsp2100/adsp2100.c
+index ee70c5e..514b7a8 100644
+--- a/src/cpu/adsp2100/adsp2100.c
++++ b/src/cpu/adsp2100/adsp2100.c
+@@ -860,10 +860,16 @@ else {
+   else if (adsp2100.xcount == 2)
+     adsp2100.xcount = (op == 0x0c2000) ? 3 : 0;
+   else {
++    /* Modified by Cyber Pinball, 2026-11-30 (patched Cyber Pinball 15): dcs_speedup() may decline (the sequence matched */
++    /* elsewhere than at the decoding loop): the fetched instruction then runs as usual, and so does the code after it. */
++    #define DCS_SPEEDUP_DECLINED 0xffffffffu /* same value as in wmssnd.c */
+     extern UINT32 dcs_speedup(UINT32 pc);
+-    op = dcs_speedup(adsp2100.pc);
++    const UINT32 sped = dcs_speedup(adsp2100.pc);
+     adsp2100.xcount = 0;
+-    adsp2100_icount -= 5233; /* amount of instructions replaced by speedup */
++    if (sped != DCS_SPEEDUP_DECLINED) {
++      op = sped;
++      adsp2100_icount -= 5233; /* amount of instructions replaced by speedup */
++    }
+   }
+ }
+ resume_from_speedup:
+diff --git a/src/wpc/wmssnd.c b/src/wpc/wmssnd.c
+index b7e00af..a51cb1f 100644
+--- a/src/wpc/wmssnd.c
++++ b/src/wpc/wmssnd.c
+@@ -2829,22 +2829,42 @@ static void adsp_txCallback(int port, INT32 data) {
+  *   a common version, so we broke it out into a separate routine - see
+  *   dcs_speedup_1993() below.
+  */
++/*
++ *   Modified by Cyber Pinball, 2026-11-30 (patched Cyber Pinball 15): the volume address was read from the program
++ *   without any check. When the NOP/DIS/DIS sequence matched elsewhere than at the decoding loop, or the program held
++ *   another instruction there, the address fell below the buffer and the unsigned 32-bit index wrapped around: on
++ *   64-bit, a read about 8 GB past the data memory (0xC0000005 in pinmame64.dll+0x1FE9E8, Attack from Mars, Revenge from Mars,
++ *   Tales of the Arabian Nights, Monster Bash). The speedup is now declined (DCS_SPEEDUP_DECLINED) before doing
++ *   anything: the emulator runs the original ADSP-2100 code, which is the same sound, only slower.
++ *   dcs_speedup_1993() needs no such check: it reads ram[addr & 0x3fff] from the start of the data memory, always in
++ *   bounds, and only after its 12-byte signature has matched.
++ */
++#define DCS_SPEEDUP_DECLINED 0xffffffffu /* not a 24-bit opcode: tells the ADSP-2100 core to run the original code */
+ UINT32 dcs_speedup(UINT32 pc) {
+   UINT16 *ram1source, *ram2source, volume;
+   int ii;
+ 
+   /* DCS and DCS95 uses different buffers */
+-  UINT32 volumeOP = *(UINT32 *)&OP_ROM[ADSP2100_PGM_OFFSET + ((pc+0x2b84-0x2b44)<<2)];
++  UINT32 volumeOP;
++  int volumeAddr;
++  if (pc + (0x2b84-0x2b44) >= 0x4000)
++    return DCS_SPEEDUP_DECLINED; /* the volume instruction would be past the program memory */
++  volumeOP = *(UINT32 *)&OP_ROM[ADSP2100_PGM_OFFSET + ((pc+0x2b84-0x2b44)<<2)];
++  volumeAddr = (int)((volumeOP>>4)&0x3fff);
++  if ((volumeOP & 0xf00000) != 0x800000)
++    return DCS_SPEEDUP_DECLINED; /* not a data memory read (immediate address): not the decoding loop */
++  if (volumeAddr < (pc > 0x2000 ? 0x1000 : 0x3800))
++    return DCS_SPEEDUP_DECLINED; /* below the buffer read by the speedup */
+   if (pc > 0x2000) {
+     ram1source = (UINT16 *)(dcslocals.cpuRegion + ADSP2100_DATA_OFFSET + (0x1000<<1));
+     ram2source = dcslocals.RAMbankPtr;
+-    volume = ram1source[((volumeOP>>4)&0x3fff)-0x1000];
++    volume = ram1source[volumeAddr-0x1000];
+     /*DBGLOG(("OP=%6x addr=%4x V=%4x\n",volumeOP,(volumeOP>>4)&0x3fff,volume));*/
+   }
+   else {
+     ram1source = (UINT16 *)(dcslocals.cpuRegion + ADSP2100_DATA_OFFSET + (0x0700<<1));
+     ram2source = (UINT16 *)(dcslocals.cpuRegion + ADSP2100_DATA_OFFSET + (0x3800<<1));
+-    volume = ram2source[((volumeOP>>4)&0x3fff)-0x3800];
++    volume = ram2source[volumeAddr-0x3800];
+     /*DBGLOG(("OP=%6x addr=%4x V=%4x\n",volumeOP,(volumeOP>>4)&0x3fff,volume));*/
+   }
+   {

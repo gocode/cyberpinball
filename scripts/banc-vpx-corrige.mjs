@@ -8,7 +8,7 @@
 // Mesuré le 21/11/2026 (portable i9-9980HK, Quadro RTX 4000, Attack from Mars g5k, fenêtres 640 × 480, sans synchro) :
 // officiel 124,5 images/s (95e centile 23 ms), corrigé 211,4 (13 ms) ; mêmes fenêtres, mêmes lignes d'erreur.
 //   node scripts/banc-vpx-corrige.mjs --vpx <dossier de VPX 10.8.1-5436> --table <fichier.vpx> --roms <dossier des ROM>
-//        [--duree 75000]
+//        [--duree 75000] [--sans-pup]
 // Construit d'abord : node scripts/vpx-corrige.mjs.
 
 import { spawn, spawnSync } from 'node:child_process';
@@ -16,11 +16,19 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { VPX_CORRIGE_EXE } from './vpx-corrige.mjs';
+import { VPX_CORRIGE_DMDUTIL, VPX_CORRIGE_DOF, VPX_CORRIGE_EXE, VPX_CORRIGE_PINMAME, VPX_CORRIGE_PINMAME_PLUGIN } from './vpx-corrige.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EXE = 'VPinballX_BGFX64.exe';
 const PUP = path.join('plugins', 'pup', 'plugin-pup64.dll');
+// Les autres fichiers livrés (série 6 : DOF ; série 15 : DMDUtil et PinMAME) : le corrigé entier dans la partie
+// corrigée, ceux de l'archive dans l'officielle.
+const LIVRES = [
+  path.join('plugins', 'dof', VPX_CORRIGE_DOF),
+  path.join('plugins', 'dmdutil', VPX_CORRIGE_DMDUTIL),
+  path.join('plugins', 'pinmame', VPX_CORRIGE_PINMAME_PLUGIN),
+  path.join('plugins', 'pinmame', VPX_CORRIGE_PINMAME),
+];
 
 function args(argv) {
   const out = {};
@@ -57,7 +65,7 @@ function bilanPup(log) {
 }
 
 /** Une partie de `dureeMs` avec l'exécutable `exe` posé dans une copie de `vpx` ; le bilan lu dans son journal. */
-async function partie({ nom, vpx, exe, pup, table, roms, dureeMs, core }) {
+async function partie({ nom, vpx, exe, pup, table, roms, dureeMs, core, sansPup }) {
   const dir = path.join(os.tmpdir(), 'banc-vpx-corrige', nom);
   const copie = path.join(dir, 'vpx');
   if (!fs.existsSync(path.join(copie, EXE))) {
@@ -68,6 +76,8 @@ async function partie({ nom, vpx, exe, pup, table, roms, dureeMs, core }) {
   fs.copyFileSync(exe, path.join(copie, EXE));
   // Plugin PuP (série 3) : le corrigé pour la partie corrigée, celui de l'archive pour l'officielle.
   fs.copyFileSync(pup ?? path.join(vpx, PUP), path.join(copie, PUP));
+  const corrige = exe === VPX_CORRIGE_EXE ? path.dirname(VPX_CORRIGE_EXE) : undefined;
+  for (const f of LIVRES) fs.copyFileSync(corrige && fs.existsSync(path.join(corrige, f)) ? path.join(corrige, f) : path.join(vpx, f), path.join(copie, f));
   const appdata = path.join(dir, 'appdata');
   fs.rmSync(appdata, { recursive: true, force: true });
   const pinmame = path.join(dir, 'pinmame');
@@ -123,7 +133,13 @@ async function partie({ nom, vpx, exe, pup, table, roms, dureeMs, core }) {
     { section: 'Plugin.B2S', key: 'Enable', value: '1' },
     { section: 'Plugin.B2SLegacy', key: 'Enable', value: '0' },
     { section: 'Plugin.CyberPinballDmd', key: 'Enable', value: '1' },
-    { section: 'Plugin.PUP', key: 'Enable', value: '1' },
+    // --sans-pup : une table à ROM avec PuP-Pack plante au banc juste après « PUP Manager start » (0x14010BDA0, lecture
+    // de 0x18), l'officiel comme le corrigé (Monster Bash, TWD, Avatar) ; sans PuP, le reste de la table se mesure.
+    { section: 'Plugin.PUP', key: 'Enable', value: sansPup ? '0' : '1' },
+    // DMDUtil lit chaque image du DMD de la table dès qu'il en a une source (série 15) ; sans chercher de DMD réel.
+    { section: 'Plugin.DMDUtil', key: 'Enable', value: '1' },
+    { section: 'Plugin.DMDUtil', key: 'FindDisplays', value: '0' },
+    { section: 'Plugin.DMDUtil', key: 'DMDServer', value: '0' },
   ];
   const ini = path.join(dir, 'VPinballX.ini');
   const doc = core.IniDocument.parse('');
@@ -157,6 +173,11 @@ async function partie({ nom, vpx, exe, pup, table, roms, dureeMs, core }) {
     pupMedias: bilanPup(log),
     arrets: log.filter((l) => /Cadence: stall/.test(l)).map((l) => l.replace(/^.*?Cadence: /, '').slice(0, 200)),
     crash: fs.existsSync(path.join(path.dirname(jouee), 'crash.txt')),
+    // Le lieu de la faute (série 15) et les premiers cadres : de quoi reconnaître un plantage connu.
+    lieu: fs.existsSync(path.join(path.dirname(jouee), 'crash.txt'))
+      ? core.vpxCrashSites(fs.readFileSync(path.join(path.dirname(jouee), 'crash.txt'), 'utf8')).slice(0, 4).map((s) => `${s.module}+0x${s.offset.toString(16).toUpperCase()}`).join(', ')
+      : undefined,
+    plugins: log.filter((l) => /DMD Source Changed|Plugin (DMDUtil|PinMAME) (loaded|unloaded)/i.test(l)).length,
   };
 }
 
@@ -179,10 +200,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     ['officiel', path.join(a.vpx, EXE), undefined],
     ['corrige', VPX_CORRIGE_EXE, fs.existsSync(pupCorrige) ? pupCorrige : undefined],
   ])
-    resultats.push(await partie({ nom, vpx: a.vpx, exe, pup, table: a.table, roms: a.roms, dureeMs, core }));
+    resultats.push(await partie({ nom, vpx: a.vpx, exe, pup, table: a.table, roms: a.roms, dureeMs, core, sansPup: process.argv.includes('--sans-pup') }));
   for (const r of resultats) {
     const c = r.cadence;
-    console.log(`\n== ${r.nom} : ${r.vivant ? `encore en partie au bout de ${r.secondes} s (arrêté par le banc)` : `VPX s'est arrêté seul (code ${r.code})`}${r.crash ? ', crash.txt écrit' : ''}`);
+    console.log(`\n== ${r.nom} : ${r.vivant ? `encore en partie au bout de ${r.secondes} s (arrêté par le banc)` : `VPX s'est arrêté seul (code ${r.code})`}${r.crash ? `, crash.txt écrit${r.lieu ? ` (${r.lieu})` : ''}` : ''}`);
+    console.log(`   lignes DMDUtil et PinMAME du journal : ${r.plugins}`);
     console.log(`   ${r.version ?? 'version non lue'}`);
     console.log(`   fenêtres : ${r.fenetres.join(', ') || 'aucune'}`);
     console.log(c ? `   cadence : ${c.fps} i/s, médiane ${c.p50} ms, 99e centile ${c.p99} ms, ${c.stalls} à-coup(s), sur ${c.durationS} s` : '   cadence : aucun bilan');

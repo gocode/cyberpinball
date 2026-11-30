@@ -75,9 +75,10 @@ export interface LaunchResult {
   /** Le crash.txt que VPX a écrit à côté de la table en plantant (pile d'appels, modules), pour le rapport. */
   crashReport?: string;
   /**
-   * Planté sans crash.txt : ce que Windows a noté de l'arrêt (événement « Application Error »), dont le
-   * module fautif (windows-fault.ts). Un arrêt d'urgence (0xC0000409) ne passe pas par le gestionnaire
-   * de plantage de VPX : sans cette note, le rapport ne disait pas quel module était en faute.
+   * Planté : ce que Windows a noté de l'arrêt (événement « Application Error »), dont le module fautif et
+   * son décalage (windows-fault.ts). Un arrêt d'urgence (0xC0000409) ne passe pas par le gestionnaire de
+   * plantage de VPX, et le crash.txt de la 5436 officielle ne nomme pas les modules : sans cette note, le
+   * rapport ne disait pas quel module était en faute.
    */
   fault?: WindowsFault;
   /**
@@ -395,8 +396,10 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
       };
       const altsoundLog = failure ? altsoundLogSince(opts.vpxPrefDir, t0) : undefined;
       if (altsoundLog) result.altsoundLog = altsoundLog;
-      // Planté sur un code de plantage sans crash.txt : le module fautif, d'après Windows (2 s au plus).
-      if (failure === 'crash' && !crashReport && vpxExitName(exitCode) && !vpxMissingLibrary(exitCode)) {
+      // Planté sur un code de plantage : le module fautif et son décalage, d'après Windows (2 s au plus). Aussi avec un
+      // crash.txt : celui de la 5436 officielle ne nomme pas les modules de sa pile (« <Unknown?> »), et le lieu suffit à
+      // reconnaître un plantage connu (vpxcrashsite.ts).
+      if (failure === 'crash' && vpxExitName(exitCode) && !vpxMissingLibrary(exitCode)) {
         readWindowsFault(opts.exe, t0)
           .catch(() => undefined)
           .then((fault) => resolve(fault ? { ...result, fault } : result));

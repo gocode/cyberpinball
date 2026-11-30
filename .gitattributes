@@ -3,3 +3,4 @@
 packages/vpx-corrige/correctifs/*.patch -text
 packages/vpx-corrige/correctifs-libdof/*.patch -text
 packages/vpx-corrige/correctifs-bgfx/*.patch -text
+packages/vpx-corrige/correctifs-pinmame/*.patch -text

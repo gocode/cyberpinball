@@ -1,0 +1,114 @@
+diff --git a/src/utils/CrashHandler.cpp b/src/utils/CrashHandler.cpp
+index 627f653..e0b9f38 100644
+--- a/src/utils/CrashHandler.cpp
++++ b/src/utils/CrashHandler.cpp
+@@ -162,6 +162,61 @@ namespace
+ #undef EXC_CASE
+    }
+ 
++#if defined(_M_X64)
++   // Modified by Cyber Pinball, 2026-11-30 (patched Cyber Pinball 15): the module holding an address and the offset in it
++   // ("pinmame64.dll+0x1FE9E8"), so that a crash can be recognized from one report to another without symbols. The module
++   // name only, never its folder (the folder may hold the user name).
++   void WriteModuleOffset(FILE* f, DWORD64 address)
++   {
++      HMODULE module = nullptr;
++      if (::GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(address), &module) && module)
++      {
++         wchar_t path[MAX_PATH] = {};
++         const DWORD length = ::GetModuleFileNameW(module, path, MAX_PATH);
++         const wchar_t* name = path;
++         for (DWORD i = 0; i < length && i < MAX_PATH; i++)
++            if (path[i] == L'\\' || path[i] == L'/')
++               name = path + i + 1;
++         fprintf(f, "%ls+0x%llX", (length && *name) ? name : L"<module>", static_cast<unsigned long long>(address - reinterpret_cast<DWORD64>(module)));
++      }
++      else
++         fprintf(f, "<no module> 0x%016llX", static_cast<unsigned long long>(address));
++   }
++
++   // Walks the stack of the faulting thread from the exception context with the x64 unwind data, without symbols. Plain data
++   // only, so that the walk can be guarded: a damaged stack ends it instead of crashing the crash handler.
++   int UnwindCallStack(const CONTEXT* faultContext, DWORD64* frames, int maxFrames)
++   {
++      CONTEXT ctx = *faultContext;
++      int count = 0;
++      __try
++      {
++         while (count < maxFrames && ctx.Rip != 0)
++         {
++            frames[count++] = ctx.Rip;
++            DWORD64 imageBase = 0;
++            const PRUNTIME_FUNCTION function = ::RtlLookupFunctionEntry(ctx.Rip, &imageBase, nullptr);
++            if (function == nullptr)
++            {
++               // Leaf function (or a call to a bad address): the return address is on top of the stack.
++               ctx.Rip = *reinterpret_cast<const DWORD64*>(ctx.Rsp);
++               ctx.Rsp += 8;
++            }
++            else
++            {
++               PVOID handlerData = nullptr;
++               DWORD64 establisherFrame = 0;
++               ::RtlVirtualUnwind(UNW_FLAG_NHANDLER, imageBase, ctx.Rip, function, &ctx, &handlerData, &establisherFrame, nullptr);
++            }
++         }
++      }
++      __except (EXCEPTION_EXECUTE_HANDLER)
++      {
++      }
++      return count;
++   }
++#endif
++
+    void WriteExceptionInfo(FILE* f, const EXCEPTION_POINTERS* exceptionPtrs)
+    {
+       WriteProcessName(f);
+@@ -175,12 +230,24 @@ namespace
+       fprintf(f, " at %04X:%p\n", exceptionPtrs->ContextRecord->SegCs,
+          exceptionPtrs->ExceptionRecord->ExceptionAddress);
+ #endif
++#if defined(_M_X64)
++      fprintf(f, "Fault site: "); // Modified by Cyber Pinball, 2026-11-30 (patched Cyber Pinball 15)
++      WriteModuleOffset(f, reinterpret_cast<DWORD64>(exceptionPtrs->ExceptionRecord->ExceptionAddress));
++      fprintf(f, "\n");
++#endif
+ 
+       if (exceptionPtrs->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION)
+       {
++#if defined(_M_X64)
++         // Modified by Cyber Pinball, 2026-11-30 (patched Cyber Pinball 15): the whole 64-bit address, not its low half.
++         fprintf(f, "Attempt to %s 0x%016llX\n",
++            (exceptionPtrs->ExceptionRecord->ExceptionInformation[0] == 1 ?
++            "write to" : "read from"), static_cast<unsigned long long>(exceptionPtrs->ExceptionRecord->ExceptionInformation[1]));
++#else
+          fprintf(f, "Attempt to %s 0x%08X\n",
+             (exceptionPtrs->ExceptionRecord->ExceptionInformation[0] == 1 ?
+             "write to" : "read from"), (unsigned int) exceptionPtrs->ExceptionRecord->ExceptionInformation[1]);
++#endif
+       }
+       const DWORD threadId = ::GetCurrentThreadId();
+       fprintf(f, "Thread ID: 0x%X [%lu]\n\n", threadId, threadId);
+@@ -272,7 +339,21 @@ namespace
+ 
+    void WriteCallStack(FILE* f, PCONTEXT context)
+    {
+-      #ifdef ENABLE_BGFX
++      #if defined(_M_X64)
++      // Modified by Cyber Pinball, 2026-11-30 (patched Cyber Pinball 15): the stack written by bgfx had "<Unknown?>" on
++      // every line (no symbols shipped) and started in the crash handler. It now starts at the faulting instruction, and each
++      // frame names its module and the offset in it.
++      DWORD64 frames[64];
++      const int count = UnwindCallStack(context, frames, 64);
++      fprintf(f, "Call stack\n==========\n");
++      for (int i = 0; i < count; i++)
++      {
++         fprintf(f, "#%02d ", i);
++         WriteModuleOffset(f, frames[i]);
++         fprintf(f, "\n");
++      }
++      fprintf(f, "\n");
++      #elif defined(ENABLE_BGFX)
+       char temp[8192];
+       bx::StaticMemoryBlockWriter smb(temp, BX_COUNTOF(temp));
+       uintptr_t stack[32];

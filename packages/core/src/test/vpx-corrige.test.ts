@@ -371,6 +371,57 @@ test('correctif 14 (série 14) : le menu de VPX en partie se règle avec les bou
   assert.match(diff, /^\+bool InGameUI::IsShadowedUIAction/m, 'une action UI sur le bouton d’un flipper, de Start ou d’Exit ne joue pas deux fois');
 });
 
+test('série 15 : plugins DMDUtil et PinMAME sans image, son DCS dans la mémoire, rapport de plantage qui nomme les modules', () => {
+  // 29 et 30/11/2026 : 0xC0000005 à plugin-dmdutil64.dll+0x48A0 (image DMD absente : F1, écran apparu en cours de
+  // partie) et à pinmame64.dll+0x1FE9E8 (accélération du son DCS qui lisait hors mémoire). Le crash.txt de la 5436
+  // écrivait « <Unknown?> » à chaque cadre : le module de chaque adresse y est maintenant.
+  const vpxDir = path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs');
+  const files = (dir: string, name: string) => fs.readFileSync(path.join(dir, name), 'utf8');
+  const changed = (diff: string) => [...diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]);
+  const dmd = files(vpxDir, '15-plugins-dmd-sans-image.patch');
+  const report = files(vpxDir, '16-rapport-de-plantage-modules.patch');
+  const pinmameDir = path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs-pinmame');
+  assert.deepEqual(fs.readdirSync(pinmameDir).sort(), ['01-dcs-volume-hors-memoire.patch']);
+  const dcs = files(pinmameDir, '01-dcs-volume-hors-memoire.patch');
+  for (const diff of [dmd, report, dcs]) {
+    assert.doesNotMatch(diff, /\r/, 'fins de ligne LF, comme les sources');
+    assert.match(diff, /Modified by Cyber Pinball, \d{4}-\d{2}-\d{2} \(patched Cyber Pinball 15\)/);
+  }
+  // Seuls les plugins : ni flasher.cpp, ni textbox.cpp, ni UpscaleDMD, ni l'inspecteur, ni B2S.
+  assert.deepEqual(changed(dmd), ['plugins/dmdutil/DMDUtilPlugin.cpp', 'plugins/pinmame/Controller.cpp']);
+  assert.equal(dmd.match(/^\+.*frame\.frame == nullptr/gm)?.length, 3, 'UpdateThread, GetRawDmdPixels et GetRawDmdColoredPixels');
+  assert.deepEqual(changed(report), ['src/utils/CrashHandler.cpp']);
+  assert.match(report, /RtlVirtualUnwind/, 'la pile se déroule par les tables de x64');
+  assert.match(report, /Fault site: /);
+  assert.deepEqual(changed(dcs), ['src/cpu/adsp2100/adsp2100.c', 'src/wpc/wmssnd.c']);
+  assert.match(dcs, /^\+#define DCS_SPEEDUP_DECLINED 0xffffffffu/m);
+  assert.match(dcs, /^\+\s+if \(sped != DCS_SPEEDUP_DECLINED\)/m, 'le cœur ADSP-2100 exécute le code d’origine quand l’accélération est refusée');
+
+  // Recette : les deux plugins compilés avec VPX, libpinmame à part ; chaque DLL comparée à l'officielle.
+  const recette = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'vpx-corrige.mjs'), 'utf8');
+  assert.match(recette, /'--target', 'vpinball', 'PUPPlugin', 'DMDUtilPlugin', 'PinMAMEPlugin'/);
+  assert.match(recette, /deliverPlugin\(vpxBuild, 'dmdutil', VPX_CORRIGE_DMDUTIL\)/);
+  assert.match(recette, /deliverPlugin\(vpxBuild, 'pinmame', VPX_CORRIGE_PINMAME_PLUGIN\)/);
+  assert.match(recette, /buildLibpinmame\(cmake, deps\);/);
+  assert.match(recette, /BGFX_PATCHES, PINMAME_PATCHES,/, 'les correctifs de PinMAME font partie des entrées du certificat');
+  assert.ok((recette.match(/replacementGaps\(/g)?.length ?? 0) >= 3, 'plugins et libpinmame comparés aux DLL officielles');
+  const fabriquer = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'fabriquer.mjs'), 'utf8');
+  assert.match(fabriquer, /'correctifs-pinmame'/);
+  assert.match(fabriquer, /\[VPX_CORRIGE_PINMAME_PLUGIN, VPX_CORRIGE_PINMAME, 'LICENSE-pinmame'\]/, 'la DLL et sa licence partent avec l’application');
+  const sources = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'vpx-corrige-sources.mjs'), 'utf8');
+  for (const dll of ['plugins/dmdutil/plugin-dmdutil64.dll', 'plugins/pinmame/plugin-pinmame64.dll', 'plugins/pinmame/pinmame64.dll'])
+    assert.ok(sources.includes(dll), `les sources publiées nomment ${dll}`);
+  assert.match(fs.readFileSync(path.join(REPO_ROOT, '.gitattributes'), 'utf8'), /^packages\/vpx-corrige\/correctifs-pinmame\/\*\.patch -text$/m);
+  for (const doc of ['LISEZMOI.md', 'README.md'])
+    assert.ok(fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', doc), 'utf8').includes('`correctifs-pinmame/`'), `${doc} décrit le correctif`);
+
+  // Posés avant chaque partie, l'officiel gardé à côté (.officiel) ; dmdutil64.dll reste celui de l'archive.
+  const files15 = (corrige as unknown as { VPX_CORRIGE_FILES: string[] }).VPX_CORRIGE_FILES.map((f) => f.replace(/\\/g, '/'));
+  for (const f of ['plugins/dmdutil/plugin-dmdutil64.dll', 'plugins/pinmame/plugin-pinmame64.dll', 'plugins/pinmame/pinmame64.dll'])
+    assert.ok(files15.includes(f), `${f} est livré`);
+  assert.ok(!files15.some((f) => f.endsWith('/dmdutil64.dll')), 'la bibliothèque dmdutil64.dll n’est pas remplacée');
+});
+
 test('série 6, bibliothèque DOF : posée à côté du plugin-dof64.dll officiel, qui n’est jamais touché', () => {
   // Rapports du 19/11 et du 23/11/2026 (bornes à DudesCab) : VPX plantait en se fermant, pendant le déchargement de DOF.
   const DOF = path.join('plugins', 'dof', 'dof64.dll');

@@ -98,7 +98,7 @@ test('écran d’échec : arrêt au démarrage du PuP-Pack, Start propose de jou
 
 test('câblage : Start range le PuP-Pack par le geste de « Parties du jeu », puis rejoue ; fermé à l’invité', () => {
   const front = frontendSource();
-  assert.match(front, /\.\.\.\(result\.fault && \{ fault: result\.fault \}\),\s*pupActive: library\.pupActive\(table\),/);
+  assert.match(front, /\.\.\.\(result\.fault && \{ fault: result\.fault \}\),\s*(?:\.\.\.\(result\.crashReport && \{ crashReport: result\.crashReport \}\),\s*)?pupActive: library\.pupActive\(table\),/);
   assert.match(front, /state\.message\?\.action === 'no-pup' && is\(KEYS\.confirm\)\) \{[\s\S]{0,400}library\.setPup\(again, false\)[\s\S]{0,300}void play\(again\)/);
   const library = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'library.ts'), 'utf8');
   assert.match(library, /setPup: \(table: TableEntry, enable: boolean\) => setPupEnabled\(table, enable\)/);
@@ -108,12 +108,13 @@ test('câblage : Start range le PuP-Pack par le geste de « Parties du jeu », p
   assert.equal(GUEST_DOORS['message.no-pup'], false);
 });
 
-test('rapport : planté sans crash.txt, le module noté par Windows part dans evenement-windows.txt, sans le profil', () => {
+test('rapport : le module noté par Windows part dans evenement-windows.txt, avec ou sans crash.txt, sans le profil', () => {
   const launcher = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'launcher.ts'), 'utf8');
-  assert.match(launcher, /failure === 'crash' && !crashReport && vpxExitName\(exitCode\) && !vpxMissingLibrary\(exitCode\)/);
+  // Le crash.txt de la 5436 officielle ne nomme pas les modules de sa pile : Windows est lu même quand il existe.
+  assert.match(launcher, /failure === 'crash' && vpxExitName\(exitCode\) && !vpxMissingLibrary\(exitCode\)/);
   assert.match(launcher, /readWindowsFault\(opts\.exe, t0\)/);
   const evidence = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'launch-evidence.ts'), 'utf8');
-  assert.match(evidence, /else if \(last\?\.fault\) out\.push\(\{ name: 'evenement-windows\.txt', text: faultText\(last\.fault\), kind: 'crash' \}\)/);
+  assert.match(evidence, /\n {2}if \(last\?\.fault\) out\.push\(\{ name: 'evenement-windows\.txt', text: faultText\(last\.fault\), kind: 'crash' \}\)/);
   // Du chemin du module, les quatre derniers segments : jamais C:\Users\<profil>.
   assert.match(evidence, /parts\.slice\(-4\)/);
 });

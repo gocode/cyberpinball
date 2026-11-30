@@ -190,12 +190,13 @@ for (const name of fs.readdirSync(installerDir)) {
     console.log(`Serveur du DMD : ${path.join('natif', 'dmdserver', path.basename(exe))}`);
   }
 }
-// VPX corrigé (app/src/vpx-corrige.ts) : l'exécutable et le plugin PuP de VPX 10.8.1-5436 avec les correctifs de
+// VPX corrigé (app/src/vpx-corrige.ts) : l'exécutable et les plugins PuP, DMDUtil et PinMAME de VPX 10.8.1-5436, les
+// bibliothèques DOF et PinMAME, avec les correctifs de
 // packages/vpx-corrige, posés à la place des officiels avant chaque partie. Construit avec les mêmes outils ; sans eux,
 // ou en cas d'échec, l'application part sans lui et les parties gardent les fichiers officiels. Les correctifs et leur
 // recette vont avec (licence GPL de VPX : les sources des changements accompagnent le binaire).
 {
-  const { buildVpxCorrige, VPX_CORRIGE_SOURCE, VPX_CORRIGE_PUP, VPX_CORRIGE_DOF } = await import('./vpx-corrige.mjs');
+  const { buildVpxCorrige, VPX_CORRIGE_SOURCE, VPX_CORRIGE_PUP, VPX_CORRIGE_DOF, VPX_CORRIGE_DMDUTIL, VPX_CORRIGE_PINMAME_PLUGIN, VPX_CORRIGE_PINMAME } = await import('./vpx-corrige.mjs');
   try {
     const exe = buildVpxCorrige({ quiet: true });
     const dir = path.join(stage, 'natif', 'vpx-corrige');
@@ -206,7 +207,12 @@ for (const name of fs.readdirSync(installerDir)) {
     // La bibliothèque DOF corrigée (série 6) et sa licence (libdof).
     fs.mkdirSync(path.join(dir, 'plugins', 'dof'), { recursive: true });
     for (const f of [VPX_CORRIGE_DOF, 'LICENSE-libdof']) fs.copyFileSync(path.join(path.dirname(exe), 'plugins', 'dof', f), path.join(dir, 'plugins', 'dof', f));
-    for (const patches of ['correctifs', 'correctifs-libdof', 'correctifs-bgfx']) {
+    // Les plugins DMDUtil et PinMAME corrigés, et la bibliothèque PinMAME avec sa licence (série 15).
+    for (const [name, files] of [['dmdutil', [VPX_CORRIGE_DMDUTIL]], ['pinmame', [VPX_CORRIGE_PINMAME_PLUGIN, VPX_CORRIGE_PINMAME, 'LICENSE-pinmame']]]) {
+      fs.mkdirSync(path.join(dir, 'plugins', name), { recursive: true });
+      for (const f of files) fs.copyFileSync(path.join(path.dirname(exe), 'plugins', name, f), path.join(dir, 'plugins', name, f));
+    }
+    for (const patches of ['correctifs', 'correctifs-libdof', 'correctifs-pinmame', 'correctifs-bgfx']) {
       fs.mkdirSync(path.join(dir, patches), { recursive: true });
       for (const f of fs.readdirSync(path.join(VPX_CORRIGE_SOURCE, patches))) fs.copyFileSync(path.join(VPX_CORRIGE_SOURCE, patches, f), path.join(dir, patches, f));
     }
