@@ -13,15 +13,15 @@ interface ProgressStep {
 /** Étapes de l'assistant complet, dans l'ordre où il les enchaîne. */
 const STEPS: readonly ProgressStep[] = [
   // Ordre voulu (30/11/2026) : de quoi naviguer d'abord (boutons de l'interface), puis l'affectation des
-  // écrans, l'orientation du playfield, le son, les boutons du jeu, et le reste.
+  // écrans, l'orientation du playfield, la disposition, le son, les boutons du jeu, et le reste.
   { label: () => t('Boutons de l’interface'), phases: ['buttonsChoice', 'navigation', 'navigationSummary'] },
   { label: () => t('Écrans'), phases: ['assign'] },
   { label: () => t('Orientation'), phases: ['orient', 'flip', 'size'] },
+  { label: () => t('Disposition'), phases: ['arrange'] },
   { label: () => t('Son'), phases: ['setups', 'sound', 'channels'] },
   { label: () => t('Boutons du jeu'), phases: ['buttons', 'buttonsSummary'] },
   { label: () => t('Lanceur'), phases: ['plunger'] },
   { label: () => t('Nudge et tilt'), phases: ['tilt'] },
-  { label: () => t('Disposition'), phases: ['arrange'] },
   { label: () => t('Récapitulatif'), phases: ['summary'] },
 ];
 

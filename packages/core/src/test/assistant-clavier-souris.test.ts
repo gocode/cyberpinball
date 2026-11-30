@@ -56,10 +56,10 @@ test('assistant complet à la souris : seul le relevé des boutons se fait sur l
         control('previous'),
         control('confirm'), // flippers en bas
         control('next'),
-        control('confirm'), // diagonale ; sans sortie audio, le son est sauté
+        control('confirm'), // diagonale
+        'click:.arrange-items li:last-child', // disposition : terminée ; sans sortie audio, le son est sauté
         action('save'), // boutons du jeu validés, proposés sur ceux de l'interface
         action('save'), // tilt : continuer
-        'click:.arrange-items li:last-child', // disposition : terminée
         control('confirm'), // récapitulatif : enregistrer
         control('confirm'), // continuer vers les tables
       ],
@@ -128,10 +128,10 @@ test('assistant complet au clavier : flèches, Entrée et Échap à chaque étap
         ...keyboard('ArrowRight', 'ArrowLeft', 'Enter'), // écran du playfield
         ...keyboard('Escape', 'Escape', 'Escape'), // backglass, DMD, topper : aucun écran
         ...keyboard('ArrowRight', 'ArrowLeft', 'Enter'), // flippers
-        ...keyboard('ArrowRight', 'Enter'), // diagonale ; sans sortie audio, le son est sauté
+        ...keyboard('ArrowRight', 'Enter'), // diagonale
+        'click:.arrange-items li:last-child', // disposition : terminée ; sans sortie audio, le son est sauté
         ...keyboard('Enter'), // boutons du jeu proposés : valider
         ...keyboard('Enter'), // tilt : continuer
-        'click:.arrange-items li:last-child', // disposition : terminée
         ...keyboard('Enter'), // récapitulatif : enregistrer
         ...keyboard('Enter'), // continuer vers les tables
       ],

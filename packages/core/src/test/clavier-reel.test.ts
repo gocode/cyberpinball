@@ -113,11 +113,13 @@ test('assistant complet au clavier : boutons de l’interface puis du jeu relev�
         ...keyboard('Escape'),
         ...keyboard(...Object.values(navigation), 'KeyU', 'KeyU', 'KeyU', 'KeyU'),
         ...keyboard('KeyJ', 'KeyL', 'KeyU', 'KeyK'),
-        // Interface validée : les quatre écrans, puis l'orientation (flippers, diagonale : valider, K), puis, sans sortie audio, le son est
+        // Interface validée : les quatre écrans, l'orientation (flippers, diagonale : valider, K), la disposition (terminée au clic), puis, sans sortie audio, le son est
         // sauté et les boutons du jeu sont proposés sur ceux de l'interface ; Retour arrière revient à l'orientation
         // (le son n'a rien à régler), valider (K) la rejoue jusqu'aux boutons du jeu, puis « Tout modifier » et le jeu au clavier.
         ...keyboard('KeyK', 'KeyK', 'KeyK', 'KeyK', 'KeyK', 'KeyK'),
-        ...keyboard('Backspace', 'KeyK'),
+        'click:.arrange-items li:last-child',
+        ...keyboard('Backspace'),
+        'click:.arrange-items li:last-child',
         'click:#actions button:nth-child(4)',
         ...keyboard(...Object.values(GAME_BY_KEYBOARD)),
         ...keyboard('KeyA', 'KeyS', 'KeyQ', 'Digit2'),

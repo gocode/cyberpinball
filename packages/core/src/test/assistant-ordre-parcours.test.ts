@@ -1,5 +1,5 @@
 // Ordre de l'assistant complet sur une borne neuve (30/11/2026) : boutons de l'interface, affectation des écrans, orientation
-// du playfield, son, boutons du jeu, puis le reste. Rendu hors écran, sans clavier ni souris réels : les boutons sont ceux des encodeurs
+// du playfield, disposition des écrans, son, boutons du jeu, puis le reste. Rendu hors écran, sans clavier ni souris réels : les boutons sont ceux des encodeurs
 // (Entrée, Maj), simulés par l'autopilote ; chaque essai s'arrête par Ctrl+Q, dont la question dit l'étape atteinte.
 
 import assert from 'node:assert/strict';
@@ -46,10 +46,11 @@ function play(gestures: string[], withSound: boolean): string {
 
 const phaseOf = (output: string): string | undefined => /Assistant : « Quitter sans enregistrer \? » \((\w+)\)/.exec(output)?.[1];
 
-test('borne neuve : boutons de l’interface, puis les écrans, l’orientation, et enfin le son', { skip, timeout: 290_000 }, () => {
+test('borne neuve : boutons de l’interface, puis les écrans, l’orientation, la disposition, et enfin le son', { skip, timeout: 290_000 }, () => {
   assert.equal(phaseOf(play([KEEP], true)), 'assign', 'les écrans juste après les boutons de l’interface');
   assert.equal(phaseOf(play([KEEP, KEEP, KEEP, KEEP, KEEP], true)), 'orient', 'l’orientation du playfield après le dernier rôle d’écran');
-  assert.equal(phaseOf(play([KEEP, ...ORIENTATION], true)), 'setups', 'le son après l’orientation');
+  assert.equal(phaseOf(play([KEEP, KEEP, KEEP, KEEP, KEEP, KEEP, KEEP], true)), 'arrange', 'la disposition après l’orientation');
+  assert.equal(phaseOf(play([KEEP, ...ORIENTATION], true)), 'setups', 'le son après la disposition');
 });
 
 test('borne neuve sans sortie audio à régler : de l’orientation, l’assistant passe aux boutons du jeu', { skip, timeout: 290_000 }, () => {
@@ -65,11 +66,13 @@ test('chaque retour arrière ramène à l’étape précédente de l’ordre', {
   assert.equal(phaseOf(play([KEEP, BACK], false)), 'buttonsChoice', 'du premier écran aux boutons de l’interface');
   assert.equal(phaseOf(play([KEEP, KEEP, BACK], false)), 'assign', 'd’un rôle d’écran au précédent');
   assert.equal(phaseOf(play([KEEP, KEEP, KEEP, KEEP, KEEP, BACK], false)), 'assign', 'de l’orientation au dernier rôle d’écran');
-  assert.equal(phaseOf(play([KEEP, ...ORIENTATION, BACK], true)), 'size', 'du son à l’orientation');
-  assert.equal(phaseOf(play([KEEP, ...ORIENTATION, BACK], false)), 'size', 'des boutons du jeu, sans son, à l’orientation');
+  assert.equal(phaseOf(play([KEEP, KEEP, KEEP, KEEP, KEEP, KEEP, KEEP, BACK], false)), 'size', 'de la disposition à l’orientation');
+  assert.equal(phaseOf(play([KEEP, ...ORIENTATION, BACK], true)), 'arrange', 'du son à la disposition');
+  assert.equal(phaseOf(play([KEEP, ...ORIENTATION, BACK], false)), 'arrange', 'des boutons du jeu, sans son, à la disposition');
   assert.equal(phaseOf(play([KEEP, ...ORIENTATION, KEEP, BACK], true)), 'setups', 'des boutons du jeu au son');
   const toTilt = [KEEP, ...ORIENTATION, KEEP];
   assert.equal(phaseOf(play(toTilt, false)), 'tilt');
   assert.equal(phaseOf(play([...toTilt, BACK], false)), 'buttonsSummary', 'du tilt aux boutons du jeu (lanceur sans rien à régler)');
-  assert.equal(phaseOf(play([...toTilt, KEEP, BACK], false)), 'tilt', 'de la disposition au tilt');
+  assert.equal(phaseOf(play([...toTilt, KEEP], false)), 'summary', 'du tilt au récapitulatif');
+  assert.equal(phaseOf(play([...toTilt, KEEP, BACK], false)), 'tilt', 'du récapitulatif au tilt');
 });
