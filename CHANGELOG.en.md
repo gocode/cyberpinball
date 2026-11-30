@@ -9,6 +9,8 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- Volume of each audio output, per table: in the two-MagnaSave menu, one "Output" line per output set up in the "Sound" step of the setup assistant (backglass, playfield, and each speaker pair of the playfield card in SSF: front, rear, side), adjusted with the flippers in 5% steps, applied live and found again at the next game of that table. The Windows volume (night mode) and the overall VPX volume are left alone, and the previous levels are restored at the end of the game.
+- The setup assistant remembers where each speaker pair was heard during the channel test: the pair's line carries that name ("Rear · playfield, backbox side"). A cabinet set up before this version keeps generic names ("Front", "Rear") with a hint to run the channel test again to name them.
 - Guest mode: when you turn it on, a ten-second reminder next to the padlock says how to leave it ("To exit: hold flippers + MagnaSave for 3 seconds"). Before, the combination was only written on the system menu entry screen, which a guest can no longer open.
 - First-start wizard: orientation now comes first (playfield screen, flipper edge, diagonal), before the buttons; the other screens follow after the tilt.
 - Every optional step (analog plunger, nudge and tilt, layout, sound) offers "Skip this step (I'll do it later)", says what it is for, what happens if you skip it, and where to redo it (System menu > My cabinet > Cabinet setup); required steps show why they can't be skipped.

@@ -3215,11 +3215,14 @@ function buildAudio(): CabinetAudio | undefined {
   // Réglages gardés tels quels : leur mixage, sans nouveau test.
   const kept = !test && sound.chosen?.id === 'keep' ? previous?.audio : undefined;
   const lockbarPair = test?.lockbarPair ?? kept?.lockbarPair;
+  // Emplacements entendus par paire : ceux du test fait ici, sinon ceux des réglages gardés.
+  const places = test ? { ...sound.places } : kept?.places;
   return {
     outputs: audio.filter((o) => ids.has(o.endpointId)).map((o) => toAudioOutput(o, displays)),
     roles: { ...sound.roles },
     playfieldMode: test?.playfieldMode ?? kept?.playfieldMode ?? 'stereo',
     ...(lockbarPair && { lockbarPair }),
+    ...(places && Object.keys(places).length > 0 && { places }),
   };
 }
 

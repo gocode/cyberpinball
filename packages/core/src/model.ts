@@ -423,6 +423,11 @@ export interface CabinetAudio {
   playfieldMode: PlayfieldAudioMode;
   /** In surround: pair of channels wired on the lockbar side (front: Sound3D 3, rear: 2). */
   lockbarPair?: 'front' | 'rear';
+  /**
+   * Where the player heard each pair of speakers of the playfield output during the channel test of the
+   * "Son" step (audio.ts SpeakerPlace). Absent: cabinet from before this, or settings kept without a new test.
+   */
+  places?: Partial<Record<'front' | 'rear' | 'side', 'lockbar' | 'top' | 'backglass' | 'none'>>;
 }
 
 /**
