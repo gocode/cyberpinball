@@ -11,6 +11,9 @@ son interface).
 
 ## 0.2.5
 
+- Assistant de premier démarrage, borne neuve : le premier écran (orientation) demande d'abord "Tes boutons répondent-ils ?". Un flipper, Start ou Exit qui répond laisse l'orientation continuer.
+- Si rien ne répond au bout de 20 s, ou sur "Mes boutons ne répondent pas : les régler d'abord", l'assistant relève d'abord les boutons, puis revient à l'orientation : plus personne n'est bloqué sans clavier ni souris.
+- Une borne déjà réglée n'a pas cette question : ses boutons sont connus.
 - Volume de chaque sortie audio, par table : dans le menu des deux MagnaSave, une ligne "Sortie" par sortie configurée à l'étape "Son" de l'assistant (fronton, plateau, et chaque paire de haut-parleurs de la carte du plateau en SSF : avant, arrière, côté), réglée aux flippers par pas de 5 %, appliquée en direct et retrouvée à la partie suivante de cette table. Le volume de Windows (mode nuit) et le volume général de VPX ne sont pas touchés, et les niveaux d'avant sont rendus à la fin de la partie.
 - L'assistant retient où chaque paire de haut-parleurs a été entendue au test des canaux : la ligne de la paire porte ce nom ("Arrière · plateau, côté fronton"). Une borne configurée avant cette version garde des noms génériques ("Avant", "Arrière") avec l'indication de refaire le test des canaux pour les nommer.
 - Mode invité : à l'activation, un rappel de dix secondes dit comment en sortir ("Pour sortir : flippers + MagnaSave tenus 3 secondes"), à côté du cadenas. Avant, la combinaison n'était écrite que sur l'écran d'entrée du menu système, que l'invité ne peut plus ouvrir.
