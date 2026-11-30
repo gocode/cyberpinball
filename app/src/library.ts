@@ -1771,7 +1771,7 @@ export function createLibrary(host: LibraryHost) {
     const log = host.vpxLogFile?.();
     const logText = log ? readTextIfExists(log) : '';
     // Le crash.txt du dernier plantage, et le journal de VPX nommé selon qu'il est celui de ce lancement (launch-evidence.ts).
-    const abouts = { crash: t('le rapport de plantage de VPX (pile d’appels)'), log: t('le journal de VPX, dernière partie'), 'previous-log': t('le journal de VPX d’une partie précédente : VPX s’est arrêté avant d’écrire le sien') };
+    const abouts = { crash: t('le rapport de plantage de VPX (pile d’appels)'), log: t('le journal de VPX, dernière partie'), 'previous-log': t('le journal de VPX d’une partie précédente : VPX s’est arrêté avant d’écrire le sien'), altsound: t('le journal du plugin AltSound (sons remasterisés), écrit pendant ce lancement') };
     for (const a of launchAttachments(logText.slice(-1_500_000))) out.push({ name: a.name, text: a.text, about: abouts[a.kind] });
     const ini = readTextIfExists(activeVpxIni(locations()));
     if (ini) out.push({ name: 'VPinballX.ini', text: ini, about: t('les réglages de VPX') }); // i18n-ignore : nom de fichier

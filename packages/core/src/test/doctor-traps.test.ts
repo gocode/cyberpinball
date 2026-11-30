@@ -224,6 +224,8 @@ const TRAPS: Trap[] = [
   { code: 'dmdColorsMisnamed', arm: (folder) => write(path.join(folder, 'vni', 'pin2dmd', 'pin2dmd.pal'), 'pal') },
   { code: 'dmdColorsOtherRom', arm: (folder) => write(path.join(folder, 'serum', 'afm_11', 'afm_11.cRZ'), 'crz') },
   { code: 'dmdColorsUnread', arm: (folder) => write(path.join(folder, 'vni', 'afm_113b', 'pin2dmd.pac'), 'pac') },
+  // Sons remasterisés (altsoundpack.ts) : un .wav posé dans music, le plugin AltSound ferme VPX (0xC0000005).
+  { code: 'altsoundCrash', arm: (folder) => write(path.join(folder, 'altsound', 'afm_113b', 'music', 'theme.wav'), 'wav') },
   {
     code: 'romMisplaced',
     arm: (folder) => fs.renameSync(path.join(folder, 'pinmame', 'roms', 'afm_113b.zip'), path.join(folder, 'afm_113b.zip')),
@@ -1394,6 +1396,31 @@ test('fichier des erreurs de lecture : compteur, entrée périmée quand le fich
     [['(Wheel) T2.png', 'image']],
   );
   fs.rmSync(dir, { recursive: true });
+});
+
+test('sons remasterisés qui plantent VPX : mis de côté d’office avant la partie, un pack sain reste en place', () => {
+  const tablesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cyberpinball-altsound-'));
+  const folder = healthyTable(tablesDir);
+  const trashDir = `${tablesDir}-corbeille`;
+  const ctx = { tablesDir, script: scriptFacts(SCRIPT), cabinet: CABINET };
+  const codes = () => diagnose(scanTables(tablesDir)[0]!, ctx).map((f) => f.code);
+  // Pack g-sound sain dans pinmame\altsound : rien à dire, rien à toucher.
+  write(path.join(folder, 'pinmame', 'altsound', 'AFM_113B', 'g-sound.csv'), 'ID,TYPE,GAIN,DUCKING_PROFILE,FNAME\r\n0x0001,music,100,,a.wav\r\n');
+  assert.ok(!codes().includes('altsoundCrash'), codes().join(', '));
+  assert.deepEqual(repairPupForPlay(scanTables(tablesDir)[0]!, ctx, { trashDir }), []);
+  // Le cas de Taxi et The Addams Family (11/2026) : TYPE inconnu dans g-sound.csv.
+  write(path.join(folder, 'pinmame', 'altsound', 'AFM_113B', 'g-sound.csv'), 'ID,TYPE,GAIN,DUCKING_PROFILE,FNAME\r\n0x0001,music,100,,a.wav\r\n0x0002,voice,80,,b.wav\r\n');
+  const finding = diagnose(scanTables(tablesDir)[0]!, ctx).find((f) => f.code === 'altsoundCrash');
+  assert.ok(finding?.detail.includes('3') && finding.detail.includes('voice'), finding?.detail);
+  assert.deepEqual(repairPupForPlay(scanTables(tablesDir)[0]!, ctx, { trashDir }).map((f) => f.code), ['altsoundCrash']);
+  assert.deepEqual(fs.readdirSync(path.join(folder, 'pinmame', 'altsound')), ['AFM_113B (off)']);
+  assert.ok(!codes().includes('altsoundCrash'), codes().join(', '));
+  // Le pack de la table passe avant celui de pinmame : lui seul est lu, lui seul est mis de côté.
+  write(path.join(folder, 'altsound', 'afm_113b', 'music', 'theme', 'a.wav'), 'wav');
+  assert.deepEqual(repairPupForPlay(scanTables(tablesDir)[0]!, ctx, { trashDir }).map((f) => f.code), ['altsoundCrash']);
+  assert.deepEqual(fs.readdirSync(path.join(folder, 'altsound')), ['afm_113b (off)']);
+  fs.rmSync(tablesDir, { recursive: true });
+  fs.rmSync(trashDir, { recursive: true, force: true });
 });
 
 test('couleurs du DMD : rangées d’office avant la partie sous le nom de la ROM ; une autre révision attend un clic', () => {

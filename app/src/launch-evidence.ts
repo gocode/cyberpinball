@@ -22,6 +22,8 @@ export interface LaunchEvidence {
   fault?: WindowsFault;
   /** Fichiers de VPX modifiés relevés à cet échec (vpx-integrity.ts). */
   changedFiles?: string[];
+  /** Fin d'altsound.log écrit pendant ce lancement : le pack de sons lu au moment de l'arrêt. */
+  altsoundLog?: string;
 }
 
 let last: LaunchEvidence | undefined;
@@ -34,7 +36,7 @@ export function lastLaunchLogPath(): string | undefined {
 }
 
 /** À la fin de chaque lancement : un échec garde ses pièces, une réussite les efface. */
-export function rememberLaunch(result: Pick<LaunchResult, 'ok' | 'logWritten' | 'crashReport' | 'logPath' | 'fault'>, table: string, changedFiles: readonly string[] = [], at = Date.now()): void {
+export function rememberLaunch(result: Pick<LaunchResult, 'ok' | 'logWritten' | 'crashReport' | 'logPath' | 'fault' | 'altsoundLog'>, table: string, changedFiles: readonly string[] = [], at = Date.now()): void {
   lastLogPath = result.logPath;
   lastLogWritten = result.logWritten;
   last = result.ok
@@ -46,6 +48,7 @@ export function rememberLaunch(result: Pick<LaunchResult, 'ok' | 'logWritten' | 
         ...(result.crashReport && { crashReport: result.crashReport }),
         ...(result.fault && { fault: result.fault }),
         ...(changedFiles.length && { changedFiles: [...changedFiles] }),
+        ...(result.altsoundLog && { altsoundLog: result.altsoundLog }),
       };
 }
 
@@ -65,8 +68,8 @@ export function faultText(fault: WindowsFault): string {
 }
 
 /** Le texte joint au rapport pour ce lancement échoué ; vide sans échec retenu. */
-export function launchAttachments(vpxLog: string): { name: string; text: string; kind: 'crash' | 'log' | 'previous-log' }[] {
-  const out: { name: string; text: string; kind: 'crash' | 'log' | 'previous-log' }[] = [];
+export function launchAttachments(vpxLog: string): { name: string; text: string; kind: 'crash' | 'log' | 'previous-log' | 'altsound' }[] {
+  const out: { name: string; text: string; kind: 'crash' | 'log' | 'previous-log' | 'altsound' }[] = [];
   if (last?.crashReport) out.push({ name: 'crash.txt', text: last.crashReport, kind: 'crash' }); // i18n-ignore : nom de fichier
   else if (last?.fault) out.push({ name: 'evenement-windows.txt', text: faultText(last.fault), kind: 'crash' }); // i18n-ignore : nom de fichier
   if (vpxLog) {
@@ -74,5 +77,6 @@ export function launchAttachments(vpxLog: string): { name: string; text: string;
     if (lastLogWritten === false) out.push({ name: 'vpinball-partie-precedente.log', text: vpxLog, kind: 'previous-log' }); // i18n-ignore : nom de fichier
     else out.push({ name: 'vpinball.log', text: vpxLog, kind: 'log' }); // i18n-ignore : nom de fichier
   }
+  if (last?.altsoundLog) out.push({ name: 'altsound.log', text: last.altsoundLog, kind: 'altsound' }); // i18n-ignore : nom de fichier
   return out;
 }

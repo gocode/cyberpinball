@@ -80,10 +80,18 @@ export interface LaunchResult {
    * de plantage de VPX : sans cette note, le rapport ne disait pas quel module était en faute.
    */
   fault?: WindowsFault;
+  /**
+   * Échec : la fin d'altsound.log, que le plugin AltSound a écrit pendant ce lancement. VPX ne note rien
+   * de la lecture du pack ; ce journal-là dit quel fichier il lisait quand il a planté (Taxi et The Addams
+   * Family, 11/2026, altsoundpack.ts).
+   */
+  altsoundLog?: string;
 }
 
 /** Taille gardée du crash.txt de VPX : sa pile et ses modules tiennent en quelques dizaines de Ko. */
 const CRASH_REPORT_MAX = 200_000;
+/** Fin gardée d'altsound.log : les dernières lignes avant l'arrêt. */
+const ALTSOUND_LOG_MAX = 100_000;
 
 export interface LaunchOptions {
   exe: string;
@@ -385,6 +393,8 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
         logPath: path.join(opts.vpxPrefDir, 'vpinball.log'),
         ...(crashReport && { crashReport }),
       };
+      const altsoundLog = failure ? altsoundLogSince(opts.vpxPrefDir, t0) : undefined;
+      if (altsoundLog) result.altsoundLog = altsoundLog;
       // Planté sur un code de plantage sans crash.txt : le module fautif, d'après Windows (2 s au plus).
       if (failure === 'crash' && !crashReport && vpxExitName(exitCode) && !vpxMissingLibrary(exitCode)) {
         readWindowsFault(opts.exe, t0)
@@ -474,6 +484,17 @@ export function logWrittenSince(prefDir: string, since: number): boolean {
     return fs.statSync(path.join(prefDir, 'vpinball.log')).mtimeMs >= since - 1000;
   } catch {
     return false;
+  }
+}
+
+/** Fin d'altsound.log (dossier des réglages de VPX) s'il a été écrit depuis `since`, sinon undefined. */
+export function altsoundLogSince(prefDir: string, since: number): string | undefined {
+  try {
+    const file = path.join(prefDir, 'altsound.log');
+    if (fs.statSync(file).mtimeMs < since - 1000) return undefined;
+    return fs.readFileSync(file, 'utf8').slice(-ALTSOUND_LOG_MAX) || undefined;
+  } catch {
+    return undefined;
   }
 }
 

@@ -87,6 +87,7 @@ import { buildScriptPatch, ownCapture, readScriptPatch, scriptPatchState, type S
 import { applyCompatFixes, compatFixesApplicable, compatFixesApplied, compatFixesForStop, compatFixesFound, compatFixesFromLog, vpmInitCallCount, vrRoomFlags, type CompatFix } from './scriptcompat';
 import { aliasComment, aliasFor, historicAlias, IMPORTED_ALIAS_COMMENT, loadedRoms, neighbourRom, neighbourWarning, readTableAliases, romFamilyOf, tableAliasFile, withAlias, withoutAlias } from './romalias';
 import { colorProblems } from './dmdcolors';
+import { altsoundCrash, altsoundOffPath, altsoundPackOf } from './altsoundpack';
 import { listRoms, romFile, sameRomContent, sameRomFile, storedRom } from './romlibrary';
 import { isChipName, listRelative, readZipEntries, romContent, type RomZipMember } from './romzip';
 import { companion, nameKey } from './tablefiles';
@@ -207,6 +208,7 @@ export const FINDING_CODES = [
   'dmdColorsMisnamed',
   'dmdColorsOtherRom',
   'dmdColorsUnread',
+  'altsoundCrash',
 ] as const;
 
 export interface Finding {
@@ -844,6 +846,7 @@ export function diagnose(entry: TableEntry, ctx: DoctorContext): Finding[] {
     } else if (ctx.script.usesPinmame) {
       findings.push(...checkRom(folder, ctx.script.roms, ctx.romLibrary));
       findings.push(...dmdColorFindings(folder, ctx.script, ctx));
+      findings.push(...altsoundFindings(folder, ctx.script));
     }
     if (!('error' in ctx.script) && ctx.script.dmdFolder) {
       const finding = checkDmdFolder(folder, ctx.script.dmdFolder, ctx.script.usesPinmame, ctx.tablesDir, legacyRoots(ctx));
@@ -1909,7 +1912,7 @@ export function repairScriptAfterStop(entry: TableEntry, ctx: DoctorContext, ops
  * 25 October 2026: game played without the .vbs that switches the pack on), and a table that the core.vbs
  * stops does not start (Back to the Future, 30 October 2026: vpmInit called twice).
  */
-export const PUP_PLAY_REPAIRS: readonly Finding['code'][] = ['backglassEmpty', 'scriptCoreCompat', 'flexImagesLate', 'importedView', 'povView', 'dmdDesktopOption','pupPackDisabledScript', 'pupNested', 'pupMissing', 'scriptPatchStale', 'pupDisabledByScript', 'pupNotLoaded', 'pupCaptureUnseen', 'pupOptionNotApplied', 'pupOptionUnsuited', 'pupOptionMismatch', 'pupNoScreens', 'pupHidesDmd', 'pupDmdInBackglass', 'pupDmdBackToBackglass', 'pupPlaylistOrder', 'pupFileNames', 'dmdColorsMisnamed'];
+export const PUP_PLAY_REPAIRS: readonly Finding['code'][] = ['backglassEmpty', 'scriptCoreCompat', 'flexImagesLate', 'importedView', 'povView', 'dmdDesktopOption','pupPackDisabledScript', 'pupNested', 'pupMissing', 'scriptPatchStale', 'pupDisabledByScript', 'pupNotLoaded', 'pupCaptureUnseen', 'pupOptionNotApplied', 'pupOptionUnsuited', 'pupOptionMismatch', 'pupNoScreens', 'pupHidesDmd', 'pupDmdInBackglass', 'pupDmdBackToBackglass', 'pupPlaylistOrder', 'pupFileNames', 'dmdColorsMisnamed', 'altsoundCrash'];
 
 /**
  * Repairable findings of PUP_PLAY_REPAIRS for this table. Without a known script (outdated
@@ -1938,7 +1941,7 @@ export function pupPlayRepairs(entry: TableEntry, ctx: DoctorContext): Finding[]
   if (emptyB2s) found.push(emptyB2s);
   const desktopDmd = desktopDmdFinding(entry, { ...ctx, script });
   if (desktopDmd) found.push(desktopDmd);
-  if (script && !('error' in script)) found.push(...dmdColorFindings(entry.folder, script, ctx));
+  if (script && !('error' in script)) found.push(...dmdColorFindings(entry.folder, script, ctx), ...altsoundFindings(entry.folder, script));
   found.push(...checkPup(entry, { ...ctx, script, vpxLog: undefined }, override));
   // Framing set for the table in its old installation (tableview.ts): only when the direction of the game is checked.
   const view = ctx.orientation && !manualViewFinding(entry.file) ? importedViewFinding(entry.file, ctx.orientation) : undefined;
@@ -3521,6 +3524,38 @@ function dmdColorFindings(folder: string, facts: ScriptFacts, ctx: Pick<DoctorCo
         ...(ops.length && { fix: { label: t('Ranger dans {target}', params), ops } }),
       });
     }
+  }
+  return findings;
+}
+
+/**
+ * Sons remasterisés (AltSound) qui font planter VPX au lancement de la partie (altsoundpack.ts) :
+ * g-sound.csv au type inconnu, fichier ou dossier mal nommé dans un pack legacy. Le pack est mis de
+ * côté d'office avant chaque partie (PUP_PLAY_REPAIRS) : la table se joue avec les sons de la ROM,
+ * au lieu de fermer VPX sans message (Taxi et The Addams Family chez Qdp5, 11/2026).
+ */
+function altsoundFindings(folder: string, facts: ScriptFacts): Finding[] {
+  if (!facts.usesPinmame || !facts.roms.length) return [];
+  const packs = [...new Set([...facts.roms, ...loadedRoms(folder, facts.roms)].map((r) => altsoundPackOf(folder, r)).filter((p): p is string => !!p))];
+  const findings: Finding[] = [];
+  for (const pack of packs) {
+    const crash = altsoundCrash(pack);
+    if (!crash) continue;
+    const off = altsoundOffPath(pack);
+    const params = { pack: path.relative(folder, pack), rom: path.basename(pack), off: path.basename(off) };
+    const detail =
+      crash.kind === 'gsoundType'
+        ? t('{pack} : la ligne {line} de g-sound.csv a le type « {type} », que le plugin AltSound de VPX ne connaît pas (music, callout, solo, sfx ou overlay) : il ferme VPX au lancement de la partie.', { ...params, line: String(crash.line), type: crash.type })
+        : crash.kind === 'legacyFile'
+          ? t('{pack} : « {file} » est posé directement dans {category}, où le plugin AltSound de VPX n’attend que des dossiers de sons (« 000001-nom ») : il ferme VPX au lancement de la partie.', { ...params, file: path.basename(crash.file), category: path.basename(path.dirname(crash.file)) })
+          : t('{pack} : le dossier « {folder} » ne commence pas par le numéro du son (« 000001-nom ») : le plugin AltSound de VPX ferme VPX au lancement de la partie.', { ...params, folder: path.relative(pack, crash.folder) });
+    findings.push({
+      code: 'altsoundCrash',
+      severity: 'warning',
+      title: t('Sons remasterisés qui font planter VPX'),
+      detail: `${detail} ${t('Mis de côté sous le nom « {off} », ils laissent jouer la table avec les sons de la ROM. Une fois le pack corrigé, rends-lui le nom « {rom} ».', params)}`,
+      fix: { label: t('Mettre ces sons de côté'), ops: [{ op: 'move', from: pack, to: off }] },
+    });
   }
   return findings;
 }

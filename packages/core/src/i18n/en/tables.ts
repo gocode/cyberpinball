@@ -814,6 +814,17 @@ export const messages: Record<string, string> = {
   '{folder} : VPX ne cherche les couleurs que dans un dossier au nom de la ROM que joue la table ({rom}). Renomme ce dossier.':
     '{folder}: VPX only looks for the colors in a folder named after the ROM the table plays ({rom}). Rename this folder.',
   'Ranger dans {target}': 'Move to {target}',
+  // Sons remasterisés qui plantent VPX (altsoundpack.ts)
+  'Sons remasterisés qui font planter VPX': 'Remastered sounds that crash VPX',
+  '{pack} : la ligne {line} de g-sound.csv a le type « {type} », que le plugin AltSound de VPX ne connaît pas (music, callout, solo, sfx ou overlay) : il ferme VPX au lancement de la partie.':
+    '{pack}: line {line} of g-sound.csv has the type “{type}”, which VPX’s AltSound plugin does not know (music, callout, solo, sfx or overlay): it closes VPX when the game starts.',
+  '{pack} : « {file} » est posé directement dans {category}, où le plugin AltSound de VPX n’attend que des dossiers de sons (« 000001-nom ») : il ferme VPX au lancement de la partie.':
+    '{pack}: “{file}” sits directly in {category}, where VPX’s AltSound plugin only expects sound folders (“000001-name”): it closes VPX when the game starts.',
+  '{pack} : le dossier « {folder} » ne commence pas par le numéro du son (« 000001-nom ») : le plugin AltSound de VPX ferme VPX au lancement de la partie.':
+    '{pack}: the folder “{folder}” does not start with the sound number (“000001-name”): VPX’s AltSound plugin closes VPX when the game starts.',
+  'Mis de côté sous le nom « {off} », ils laissent jouer la table avec les sons de la ROM. Une fois le pack corrigé, rends-lui le nom « {rom} ».':
+    'Set aside under the name “{off}”, they let the table play with the ROM’s sounds. Once the pack is fixed, give it back the name “{rom}”.',
+  'Mettre ces sons de côté': 'Set these sounds aside',
   'couleurs du DMD que VPX ne lit pas (.pac, .cROM)': 'DMD colors VPX does not read (.pac, .cROM)',
   'couleurs du DMD mal nommées : VPX ne les charge pas': 'misnamed DMD colors: VPX does not load them',
   // Choix du cadrage (app/src/cadrage-menu.ts, app/src/table-pov.ts, framing-styles.ts, journey.ts, dmdplace.ts)
