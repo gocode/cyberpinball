@@ -102,7 +102,9 @@
     sinkIdFor(want).then(async (id) => {
       if (out.closed || out.route.output !== want) return;
       out.sink = id;
-      if (id && typeof out.ctx.setSinkId === 'function') await out.ctx.setSinkId(id).catch(() => {});
+      // '' : retour sur la sortie par défaut, à poser aussi (un contexte resté sur une sortie nommée y
+      // garde un flux ouvert : game-audio-route.ts, réparation du son du menu).
+      if ((id || out.ctx.sinkId) && typeof out.ctx.setSinkId === 'function') await out.ctx.setSinkId(id).catch(() => {});
       if (!out.closed) out.ctx.resume().catch(() => {});
     });
   }
