@@ -306,4 +306,15 @@ function tick(): void {
     held.set(code, now + REPEAT_EVERY_MS);
     send(code, 'keyDown', true);
   }
+  for (const poller of [...pollers]) poller();
+}
+
+/** Appelés après chaque sondage (axes à jour) : relevés du lanceur, qui ne peuvent pas attendre la lecture de l'écran. */
+const pollers = new Set<() => void>();
+
+/** `listener` est appelé après chaque sondage des joysticks (toutes les 10 ms). Rend de quoi arrêter. */
+export function onJoystickPoll(listener: () => void): () => void {
+  pollers.add(listener);
+  start();
+  return () => pollers.delete(listener);
 }

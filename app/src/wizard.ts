@@ -172,10 +172,10 @@ import { qrRows } from './remote-qr';
 import { createWindow, isShown, OFFSCREEN, readyToShow, whenReadyToShow, windowRect } from './offscreen';
 import { keyboardFollows, keyboardIncident } from './foreground';
 import { onKeyInput, sendableKey, sendableModifiers } from './key-input';
-import { joystickAxes, joystickStatus, moveVirtualAxis, onJoystickInput, pressVirtualButton, pressVirtualHat, pressVirtualPinscapeButton, readJoysticksNow, retryJoysticks } from './joystick-input';
+import { joystickAxes, joystickStatus, moveVirtualAxis, onJoystickInput, onJoystickPoll, pressVirtualButton, pressVirtualHat, pressVirtualPinscapeButton, readJoysticksNow, retryJoysticks } from './joystick-input';
 import { installVpx, vpxArchivePresent } from './install-vpx';
 import { vcRuntimeReady } from './vc-runtime';
-import { plungerClick, plungerKey, plungerTick, plungerView, startPlungerStep, withoutPlunger, type PlungerAction, type PlungerOutcome, type PlungerStep } from './plunger-step';
+import { plungerClick, plungerKey, plungerSample, plungerTick, plungerView, startPlungerStep, withoutPlunger, type PlungerAction, type PlungerOutcome, type PlungerStep } from './plunger-step';
 import { HOLD_LEAVE_MS, buttonTestClick, buttonTestKey, buttonTestTick, buttonTestUp, buttonTestView, namesToSave, startButtonTest as startButtonTestStep, type ButtonTestStep, type TestAction, type TestOutcome } from './button-test';
 import { analogWithGain, startTiltStep, tiltClick, tiltKey, tiltTick, tiltView, type TiltAction, type TiltOutcome, type TiltStep } from './tilt-step';
 import { locations, vpxInstall, vpxProfile } from './paths';
@@ -420,6 +420,7 @@ let countdown: NodeJS.Timeout | undefined;
 let buttonsCountdown: NodeJS.Timeout | undefined;
 /** Lecture des axes pendant l'étape « Lanceur ». */
 let plungerTimer: NodeJS.Timeout | undefined;
+let stopPlungerPoll: (() => void) | undefined;
 /** Lecture de l'accéléromètre pendant l'étape « Tilt ». */
 let tiltTimer: NodeJS.Timeout | undefined;
 /** Compte à rebours de l'attente du bouton à nommer (étape « Essai et noms des boutons »). */
@@ -1899,15 +1900,25 @@ function startPlunger(): void {
   wizard.plunger = step;
   wizard.phase = 'plunger';
   stopPlungerTimer();
+  // La position du lanceur est relevée à chaque sondage des joysticks (10 ms) ; l'écran, lui,
+  // n'est rafraîchi que toutes les 30 ms.
+  let sampledChange = false;
+  stopPlungerPoll = onJoystickPoll(() => {
+    if (wizard.phase === 'plunger' && wizard.plunger && plungerSample(wizard.plunger, joystickAxes(), Date.now())) sampledChange = true;
+  });
   plungerTimer = setInterval(() => {
     if (wizard.phase !== 'plunger' || !wizard.plunger) return stopPlungerTimer();
-    if (plungerTick(wizard.plunger, joystickAxes(), Date.now())) broadcast();
+    const changed = plungerTick(wizard.plunger, joystickAxes(), Date.now()) || sampledChange;
+    sampledChange = false;
+    if (changed) broadcast();
   }, PLUNGER_TICK_MS);
 }
 
 function stopPlungerTimer(): void {
   if (plungerTimer) clearInterval(plungerTimer);
   plungerTimer = undefined;
+  stopPlungerPoll?.();
+  stopPlungerPoll = undefined;
 }
 
 /**

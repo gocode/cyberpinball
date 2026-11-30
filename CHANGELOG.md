@@ -11,6 +11,8 @@ son interface).
 
 ## 0.2.5
 
+- Lanceur analogique : l'essai de l'assistant relève la position du lanceur à chaque sondage de la manette (toutes les 10 ms) et non plus toutes les 30 ms. Un lâcher aussitôt tiré ne tenait que quelques millisecondes à plein recul et la jauge l'ignorait (tiré à fond, elle indiquait 34 à 60 %).
+- Le journal garde les relevés qui précèdent chaque tir (instant et position), pour voir ce que le lanceur envoie vraiment quand la force paraît faible.
 - Assistant de premier démarrage, borne neuve : le premier écran (orientation) demande d'abord "Tes boutons répondent-ils ?". Un flipper, Start ou Exit qui répond laisse l'orientation continuer.
 - Si rien ne répond au bout de 20 s, ou sur "Mes boutons ne répondent pas : les régler d'abord", l'assistant relève d'abord les boutons, puis revient à l'orientation : plus personne n'est bloqué sans clavier ni souris.
 - Une borne déjà réglée n'a pas cette question : ses boutons sont connus.

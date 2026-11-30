@@ -58,6 +58,8 @@ export interface PlungerStep {
   editing: boolean;
   readings: AxisReading[];
   shot: ShotWatch;
+  /** Instant du dernier relevé de la position (plungerSample). */
+  sampledAt?: number;
   /** Plus grand recul vu depuis le dernier tir, pour la jauge. */
   peak: number;
   /** Repos de l'axe détecté, s'il vient d'une détection. */
@@ -267,20 +269,40 @@ export function plungerTick(step: PlungerStep, readings: AxisReading[], now: num
       step.selected = 'save';
       return true;
     }
-  } else {
-    const p = step.analog.plunger;
-    const raw = p && plungerDevice(step)?.values[p.axis];
-    if (p && raw !== undefined) {
-      const position = plungerPosition(raw, p);
-      const last = step.shot.last;
-      const until = step.shot.bounceUntil;
-      step.shot = watchShot(step.shot, position, now);
-      step.peak = step.shot.last !== last ? 0 : Math.max(step.peak, position);
-      // Journal (joint aux rapports) : de quoi voir ce que le lanceur a envoyé quand un joueur se plaint de sa force.
-      if (step.shot.last !== last) console.log(`Lanceur : tir à ${Math.round(step.shot.last!.strength * 100)} % (axe lu ${Math.round(raw * 100)} %)`); // i18n-ignore : journal
-      else if (step.shot.bounceUntil !== until && until !== undefined) console.log(`Lanceur : rebond écarté, le tir reste à ${Math.round(step.shot.last!.strength * 100)} %`); // i18n-ignore : journal
-    }
+  } else if (step.sampledAt === undefined || now - step.sampledAt >= TICK_SAMPLE_GAP_MS) {
+    // Repli : sans relevé à chaque sondage des joysticks (plungerSample), la lecture de l'écran fait foi.
+    plungerSample(step, readings, now);
   }
+  return JSON.stringify(gauge(step)) !== before;
+}
+
+/** Un relevé de l'écran plus proche que ça d'un relevé du sondage n'est pas pris : la même lecture compterait deux fois. */
+const TICK_SAMPLE_GAP_MS = 20;
+
+/**
+ * Relevé de la position du lanceur, à chaque sondage des joysticks (toutes les 10 ms) et non
+ * plus à chaque lecture de l'écran (30 ms) : un lâcher dure une cinquantaine de millisecondes et
+ * le recul maximal, qui fait la force du tir comme dans VPX, ne tient parfois que quelques
+ * millisecondes. À 30 ms, la force affichée dépendait de la chance du relevé (novembre 2026,
+ * rapports d'un joueur : « tiré à fond, 40 % »). Rend vrai si la jauge change.
+ */
+export function plungerSample(step: PlungerStep, readings: AxisReading[], now: number): boolean {
+  const p = step.mode === 'settings' ? step.analog.plunger : undefined;
+  const raw = p && readings.find((r) => r.device === p.device)?.values[p.axis];
+  if (!p || raw === undefined) return false;
+  const before = JSON.stringify(gauge(step));
+  step.sampledAt = now;
+  const position = plungerPosition(raw, p);
+  const last = step.shot.last;
+  const until = step.shot.bounceUntil;
+  const recent = step.shot.recent;
+  step.shot = watchShot(step.shot, position, now);
+  step.peak = step.shot.last !== last ? 0 : Math.max(step.peak, position);
+  // Journal (joint aux rapports) : de quoi voir ce que le lanceur a envoyé quand un joueur se plaint de sa force.
+  if (step.shot.last !== last) {
+    const trace = [...recent, [now, position] as [number, number]].map(([at, v]) => `${Math.round(at - now)} ms ${Math.round(v * 100)} %`).join(', ');
+    console.log(`Lanceur : tir à ${Math.round(step.shot.last!.strength * 100)} % (axe lu ${Math.round(raw * 100)} %) ; relevés : ${trace}`); // i18n-ignore : journal
+  } else if (step.shot.bounceUntil !== until && until !== undefined) console.log(`Lanceur : rebond écarté, le tir reste à ${Math.round(step.shot.last!.strength * 100)} %`); // i18n-ignore : journal
   return JSON.stringify(gauge(step)) !== before;
 }
 
