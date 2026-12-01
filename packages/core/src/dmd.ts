@@ -13,10 +13,10 @@ import { formatList, t, tn } from './i18n';
 import type { LibusbProbe, ObservedUsbDevice } from './model';
 import type { SyncFinding } from './sync';
 import type { VpxProfile, VpxSetting } from './vpx';
-import { dmdServerDrivesPin2dmd, vpxDmdServerSettings } from './dmdserver';
+import { dmdServerDrivesPin2dmd, dmdServerDrivesPinDmd3, vpxDmdServerSettings } from './dmdserver';
 import type { PupDmdMode } from './pupdmd';
 
-export type HardwareDmdModel = 'ZeDMD' | 'PIN2DMD' | 'Pixelcade';
+export type HardwareDmdModel = 'ZeDMD' | 'PIN2DMD' | 'Pixelcade' | 'PinDMD3';
 
 interface UsbId {
   vid: number;
@@ -49,10 +49,16 @@ export const HARDWARE_DMD_IDS: Record<HardwareDmdModel, UsbId[]> = {
   ],
   PIN2DMD: [{ vid: 0x0314, pid: 0xe457, label: 'PIN2DMD' }],
   Pixelcade: [{ vid: 0x1b4f, pid: 0x0008, label: 'SparkFun IOIO-OTG' }],
+  // PinDMD v3 : pont série dont aucun identifiant USB n'est connu (ni libdmdutil ni dmd-extensions n'en
+  // donnent : ils essaient tous les ports série). Jamais reconnu seul : « PinDMD3 : oui » (dmdserver.ts).
+  PinDMD3: [],
 };
 
-/** Ordre d'affichage et clé [Plugin.DMDUtil] de chaque modèle (même nom). */
-export const HARDWARE_DMD_MODELS: readonly HardwareDmdModel[] = ['ZeDMD', 'PIN2DMD', 'Pixelcade'];
+/** Ordre d'affichage des modèles ; la clé [Plugin.DMDUtil] est le nom, sauf PinDMD3 (DMDUTIL_MODELS). */
+export const HARDWARE_DMD_MODELS: readonly HardwareDmdModel[] = ['ZeDMD', 'PIN2DMD', 'Pixelcade', 'PinDMD3'];
+
+/** Les modèles que le module DMD de VPX sait ouvrir lui-même : ceux qui ont une clé [Plugin.DMDUtil]. */
+export const DMDUTIL_MODELS: readonly HardwareDmdModel[] = HARDWARE_DMD_MODELS.filter((m) => m !== 'PinDMD3');
 
 export interface DetectedDmd {
   model: HardwareDmdModel;
@@ -409,7 +415,7 @@ export function vpxDmdShutdownWait(settings: VpxSetting[]): VpxSetting[] {
 }
 
 /** Clés de [Plugin.DMDUtil] que Cyber Pinball peut écrire. */
-export const VPX_DMD_OWNED_KEYS = ['Enable', ...HARDWARE_DMD_MODELS, 'ZeDMDWiFiEnabled', 'ZeDMDWiFiAddr', 'DMDServer', 'DMDServerAddr', 'DMDServerPort'];
+export const VPX_DMD_OWNED_KEYS = ['Enable', ...DMDUTIL_MODELS, 'ZeDMDWiFiEnabled', 'ZeDMDWiFiAddr', 'DMDServer', 'DMDServerAddr', 'DMDServerPort'];
 
 /**
  * En automatique, sans DMD réel, rien n'est écrit : DMDUtil reste tel que VPX ou l'utilisateur
@@ -451,7 +457,7 @@ export function vpxDmdSettings(devices: ObservedUsbDevice[], setup?: HardwareDmd
     return { detected, settings: vpxDmdServerSettings(), findings };
   }
   const values: VpxSetting[] = [];
-  for (const m of HARDWARE_DMD_MODELS) {
+  for (const m of DMDUTIL_MODELS) {
     const choice = hardwareDmdChoice(setup, m);
     const on = choice === 'on' || (choice === 'auto' && detected.some((d) => d.model === m));
     if (on) values.push({ section: DMDUTIL, key: m, value: '1' });
@@ -464,7 +470,7 @@ export function vpxDmdSettings(devices: ObservedUsbDevice[], setup?: HardwareDmd
   }
   // Image du menu réglée (oui ou non), ou PIN2DMD que seul le serveur pilote, mais serveur absent : VPX
   // ouvre lui-même le DMD (un DMDServer = 1 d'une partie précédente le laisserait attendre un serveur arrêté).
-  if (setup?.menu !== undefined || dmdServerDrivesPin2dmd(devices, setup)) values.push({ section: DMDUTIL, key: 'DMDServer', value: '0' });
+  if (setup?.menu !== undefined || dmdServerDrivesPin2dmd(devices, setup) || dmdServerDrivesPinDmd3(setup)) values.push({ section: DMDUTIL, key: 'DMDServer', value: '0' });
   const anyOn = values.some((s) => s.value === '1') || Boolean(wifi?.enabled);
   const settings: VpxSetting[] = anyOn ? [{ section: DMDUTIL, key: 'Enable', value: '1' }, ...values] : values;
 
@@ -521,6 +527,11 @@ export function hardwareDmdFacts(devices: ObservedUsbDevice[], setup?: HardwareD
   if (setup?.menu && names.length && serverProblem) problems.push(t('Image du front-end sur le DMD réel : {problem}', { problem: serverProblem }));
   // PIN2DMD : seul le serveur le pilote, même sans l'image du front-end ; sans lui, la carte reste noire.
   else if (serverProblem && dmdServerDrivesPin2dmd(devices, setup)) problems.push(t('PIN2DMD : {problem}', { problem: serverProblem }));
+  // PinDMD3 : « oui » seulement (aucun identifiant USB) ; seul le serveur le pilote, sans lui la carte reste noire.
+  if (dmdServerDrivesPinDmd3(setup)) {
+    names.push('PinDMD3');
+    if (serverProblem) problems.push(t('PinDMD3 : {problem}', { problem: serverProblem }));
+  }
   const probe = on.find((d) => d.model === 'PIN2DMD' && d.device.libusbProbe)?.device.libusbProbe;
   return { devices: names, problems, ...(setup?.menu ? { menu: true } : {}), ...(probe ? { pin2dmdProbe: probe } : {}) };
 }

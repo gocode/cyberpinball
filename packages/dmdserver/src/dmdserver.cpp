@@ -12,6 +12,8 @@
 //     un code dit (3, 4), sans fenêtre d'erreur de Windows ;
 //   - --verifier : contrôle seul de cette DLL, sans chercher de DMD ;
 //   - PIN2DMD piloté par le serveur lui-même quand la DLL de VPX ne sait pas le faire (src/pin2dmd.h) ;
+//   - PinDMD v3 (port série) piloté par le serveur lui-même, la DLL de VPX n'ayant aucun PinDMD3 (src/pindmd3.h) ;
+//     choisi par [PinDMD3] Enabled / Device du dmdserver.ini, que libdmdutil ignore ;
 //   - serveur réseau à nous (src/serveur-tcp.h) : DMDUtil::DMDServer de la DLL de VPX déconnecte chaque
 //     client sous Windows et tourne à vide ;
 //   - options lues sans cargs (même syntaxe que le dmdserver d'origine).
@@ -36,6 +38,7 @@
 #include "DMDUtil/Logger.h"
 #include "empreintes.h"
 #include "pin2dmd.h"
+#include "pindmd3.h"
 #include "serveur-tcp.h"
 
 namespace
@@ -107,7 +110,9 @@ void Usage()
       "  -v, --verbose-logging\n"
       "      --verifier             controle seul de dmdutil64.dll et de son empreinte (code 0, 3, 4 ou 6)\n"
       "      --pin2dmd-essai FICHIER  essai sans carte : un PIN2DMD 128x32 simule, chaque paquet USB ecrit dans FICHIER\n"
-      "      --client-essai         essai : envoie des images au serveur de -a/-p par le client de la DLL de VPX\n"
+      "      --pindmd3-essai FICHIER  essai sans carte : un PinDMD3 simule, chaque trame ecrite dans FICHIER\n"
+      "      --pindmd3-firmware TEXTE essai : dit si TEXTE est un firmware de PinDMD3 (rev-vpin-...), sans DLL\n"
+      "      --client-essai       essai : envoie des images au serveur de -a/-p par le client de la DLL de VPX\n"
       "  -h, --help\n");
 }
 
@@ -237,6 +242,8 @@ int main(int argc, char* argv[])
   const char* pupVideosPath = nullptr;
   const char* addr = nullptr;
   const char* pin2dmdTest = nullptr;
+  const char* pindmd3Test = nullptr;
+  const char* pindmd3Firmware = nullptr;
   int port = 0;
   bool wait = false, logging = false, verbose = false, verifyOnly = false, clientTest = false;
 
@@ -260,6 +267,8 @@ int main(int argc, char* argv[])
     else if (const char* v = value("-a", "--addr")) addr = v;
     else if (const char* v = value("-p", "--port")) port = std::atoi(v);
     else if (const char* v = value("--pin2dmd-essai", "--pin2dmd-essai")) pin2dmdTest = v;
+    else if (const char* v = value("--pindmd3-essai", "--pindmd3-essai")) pindmd3Test = v;
+    else if (const char* v = value("--pindmd3-firmware", "--pindmd3-firmware")) pindmd3Firmware = v;
     else if (a == "-w" || a == "--wait-for-displays") wait = true;
     else if (a == "-l" || a == "--logging") logging = true;
     else if (a == "-v" || a == "--verbose-logging") verbose = logging = true;
@@ -276,6 +285,13 @@ int main(int argc, char* argv[])
       Usage();
       return kUsage;
     }
+  }
+
+  if (pindmd3Firmware)
+  {
+    // Essai : la règle du firmware (PinDMD3::IsValidFirmware), sans DLL ni port.
+    printf("%s\n", pindmd3::ValidFirmware(pindmd3Firmware) ? "valide" : "refuse");
+    return kOk;
   }
 
   const KnownDmdUtil* vpx = nullptr;
@@ -327,10 +343,56 @@ int main(int argc, char* argv[])
   pin2dmd::Output* pPin2dmd = nullptr;
   std::string lastWhy;
 
+  // PinDMD v3 (src/pindmd3.h) : choisi par [PinDMD3] du dmdserver.ini (Enabled, Device), que libdmdutil ne lit pas.
+  bool ownPinDmd3 = pindmd3Test != nullptr;
+  std::string pinDmd3Device;
+  if (config)
+  {
+    char full[MAX_PATH * 2];
+    const char* path = _fullpath(full, config, sizeof(full)) ? full : config;  // GetPrivateProfile* lit un chemin relatif dans le dossier de Windows
+    if (GetPrivateProfileIntA("PinDMD3", "Enabled", 0, path) != 0) ownPinDmd3 = true;
+    char device[64] = {};
+    GetPrivateProfileStringA("PinDMD3", "Device", "", device, sizeof(device), path);
+    pinDmd3Device = device;
+  }
+  pindmd3::Output* pPinDmd3 = nullptr;
+  std::string lastWhy3;
+  ULONGLONG lastScan3 = 0;
+  lastScan3 -= 10000;  // premier essai tout de suite
+
   while (running)
   {
     pDmd->FindDisplays();
     while (DMDUtil::DMD::IsFinding()) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
+    // Un balayage envoie 42 42 à chaque port série : un essai toutes les 10 s, pas toutes les secondes.
+    if (ownPinDmd3 && !pPinDmd3 && (pindmd3Test || GetTickCount64() - lastScan3 >= 10000))
+    {
+      lastScan3 = GetTickCount64();
+      pindmd3::Port card;
+      std::string why;
+      if (pindmd3Test)
+      {
+        // Essai (packages/core/src/test/dmdserver.test.ts) : tout le chemin des images sauf le port série.
+        pPinDmd3 = new pindmd3::Output(card, pindmd3Test);
+        pDmd->AddRGB24DMD(pPinDmd3);
+        fprintf(stderr, "PinDMD3 : carte simulee (essai), trames dans %s.\n", pindmd3Test);
+        fflush(stderr);
+      }
+      else if (pindmd3::OpenPinDmd3(pinDmd3Device, card, why))
+      {
+        fprintf(stderr, "PinDMD3 : carte trouvee sur %s (firmware \"%s\", taille annoncee %dx%d), pilotee par le serveur du DMD.\n", card.name.c_str(), card.firmware.c_str(), card.announcedWidth, card.announcedHeight);
+        fflush(stderr);
+        pPinDmd3 = new pindmd3::Output(card);
+        pDmd->AddRGB24DMD(pPinDmd3);
+      }
+      else if (why != lastWhy3)
+      {
+        fprintf(stderr, "%s\n", why.c_str());
+        fflush(stderr);
+        lastWhy3 = why;
+      }
+    }
 
     if (ownPin2dmd && pin2dmdTest && !pPin2dmd)
     {
@@ -369,6 +431,7 @@ int main(int argc, char* argv[])
   {
     DMDUtil::Log(DMDUtil_LogLevel_ERROR, "No DMD displays found.");
     delete pDmd;
+    delete pPinDmd3;
     return running ? kNoDisplay : kOk;
   }
 
@@ -380,13 +443,14 @@ int main(int argc, char* argv[])
     {
       delete pDmd;
       delete pPin2dmd;
+      delete pPinDmd3;
       return kStartFailed;
     }
     fprintf(stderr, "Serveur du DMD : a l'ecoute.\n");
     fflush(stderr);
 
     // PIN2DMD débranché : arrêt (code 0), Cyber Pinball relance le serveur, qui attend la carte (-w).
-    while (running && server.IsRunning() && pDmd->HasDisplay() && !(pPin2dmd && pPin2dmd->Lost()))
+    while (running && server.IsRunning() && pDmd->HasDisplay() && !(pPin2dmd && pPin2dmd->Lost()) && !(pPinDmd3 && pPinDmd3->Lost()))
     {
       std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
@@ -396,5 +460,6 @@ int main(int argc, char* argv[])
   // Le fil RGB24DMD de libdmdutil (qui appelle Output::Update) s'arrête avec le DMD : la sortie après lui.
   delete pDmd;
   delete pPin2dmd;
+  delete pPinDmd3;
   return kOk;
 }
