@@ -44,8 +44,8 @@ test('assistant complet à la souris : seul le relevé des boutons se fait sur l
         action('modify'), // « Modifier mes boutons » : relevé des boutons de l'interface, d'abord (30/11/2026)
         action('skip'), // Précédent est obligatoire : rien n'est passé
         ...keyboard('KeyJ', 'KeyL', 'KeyK', 'KeyU'), // les quatre essentiels, sur la borne : récapitulatif (les autres gardent leur touche, en deux temps)
-        // Essai sur la borne ; Valider (K), essayé en dernier, passe à l'affectation des écrans.
-        ...keyboard('KeyJ', 'KeyL', 'KeyU', 'KeyK'),
+        // Récapitulatif : « Valider » se clique, sans essai des boutons ; l'affectation des écrans suit.
+        action('save'),
         control('confirm'), // playfield : écran proposé
         control('exit'), // backglass : aucun écran
         control('exit'), // DMD : aucun écran

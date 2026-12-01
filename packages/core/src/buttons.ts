@@ -740,8 +740,6 @@ export const NAVIGATION: readonly NavigationInfo[] = [
     required: false,
     fallback: [],
   },
-  // Configuration de la borne (assistant, étapes seules) : en sortir sans rien écrire, d'un appui (wizardsteps.ts, quitButtonActs).
-  { id: 'quit', get label() { return t('Quitter sans enregistrer'); }, required: false, fallback: [] },
 ];
 
 /** Les quatre boutons de navigation : ceux qui pilotent le front-end et tout l'assistant. */

@@ -6,8 +6,7 @@
 // démarrage, ou avec --assistant ; --assistant --boutons, --ecrans, --playfield,
 // --disposition ou --son ne refait que cette étape (WIZARD_STEPS, core).
 // À toute étape, « Quitter sans enregistrer » (souris, Ctrl+Q, Échap ou Exit
-// maintenu 2 s, le bouton « Quitter sans enregistrer » de l'interface s'il est
-// affecté, n'importe quelle touche maintenue 3 s pendant le relevé des boutons)
+// maintenu 2 s, n'importe quelle touche maintenue 3 s pendant le relevé des boutons)
 // rend la main au menu sans rien écrire. Le bouton en haut à droite de chaque
 // écran dit le geste qui marche à ce moment-là.
 
@@ -59,7 +58,6 @@ import {
   WIZARD_FLAGS,
   cabinetChanges,
   isQuitShortcut,
-  quitButtonActs,
   quitDestination,
   quitHoldMs,
   QUIT_HOLD_MS,
@@ -207,8 +205,7 @@ const COLORS = ['#ff3d7f', '#22d3ee', '#facc15', '#a3e635', '#c084fc', '#fb923c'
  * Entrée, Échap et Retour arrière d'un clavier.
  */
 function wizardKeys(source: ButtonsSource) {
-  const quit = navigationButtons(source).quit;
-  return { ...navigationKeys(source, false), back: withoutButtonKeys(['Backspace'], source), quit: quit ? [quit] : [] };
+  return { ...navigationKeys(source, false), back: withoutButtonKeys(['Backspace'], source) };
 }
 let KEYS = wizardKeys(undefined);
 
@@ -817,8 +814,7 @@ function handleKey(input: Input): boolean {
   // Une touche du groupe, ou le clic sur la commande de ce groupe (wizard-controls.ts).
   const is = (group: string[]) => pressedIn(input.code, group, KEYS);
   // Quitter sans enregistrer : avant toute étape, pour qu'aucune ne puisse retenir le joueur.
-  // Ctrl+Q, ou le bouton « Quitter sans enregistrer » de la borne (sauf là où ce bouton a déjà un rôle).
-  if (isQuitShortcut(input) || quitButtonActs(wizard.phase, input.code, KEYS.quit, stepKeys())) {
+  if (isQuitShortcut(input)) {
     if (!input.isAutoRepeat && !wizard.leaving) {
       if (wizard.quit) leaveWithoutSaving();
       else askQuit();
@@ -1031,19 +1027,6 @@ function handleKeyUp(input: Input): boolean {
 // encore : oui ; sans réponse, l'assistant reprend. Rien n'est écrit : ni le modèle,
 // ni VPinballX.ini ; une orientation d'écran non confirmée est remise.
 
-/**
- * Touches que l'étape en cours lit pour autre chose que se déplacer : les boutons essayés au
- * récapitulatif des boutons, le balancier du tilt. Le bouton « Quitter sans enregistrer » ne les
- * prend pas quand il est le même bouton physique (quitButtonActs, core).
- */
-function stepKeys(): string[] {
-  if (isSummaryPhase(wizard.phase) && wizard.capture) return Object.values(wizard.capture.keys).filter((k): k is string => Boolean(k));
-  if (wizard.phase === 'tilt' && wizard.tiltStep?.bob) return [wizard.tiltStep.bob];
-  // À l'essai des boutons, le bouton « Quitter » se teste comme les autres : on sort par Exit maintenu ou Ctrl+Q.
-  if (wizard.phase === 'buttonTest') return KEYS.quit;
-  return [];
-}
-
 /** Touches Exit connues : celles de l'assistant, et Exit (ou Retour) déjà relevé pendant le relevé. */
 function exitKeys(): string[] {
   const capture = wizard.capture;
@@ -1215,8 +1198,6 @@ function quitGestures(): string[] {
         ? t('{exit} maintenu {n} s', { exit: nav('back'), n: QUIT_HOLD_MS.exit / 1000 })
         : t('Échap maintenue {n} s', { n: QUIT_HOLD_MS.exit / 1000 }),
   ];
-  const own = KEYS.quit[0];
-  if (own && quitButtonActs(wizard.phase, own, KEYS.quit, stepKeys())) gestures.push(t('ou {key}', { key: keyLabel(own) }));
   return gestures;
 }
 
@@ -1598,29 +1579,50 @@ const BOUNCE_MS = 1000;
 /** Bouton suivant sans réponse (après celui-ci, puis depuis le début) ; tous répondus : récapitulatif. */
 function nextButton(capture: ButtonCapture): void {
   const items = capture.set.items;
+  const redo = redoingOne(capture); // un seul bouton refait : retour au récapitulatif, le curseur sur lui
   // Boutons de l'interface en deux temps : les quatre essentiels (précédent, suivant, valider, retour),
   // puis le récapitulatif, d'où ces quatre boutons relèvent les autres, les corrigent et naviguent.
   if (capture.set === INTERFACE_KEYS && !capture.everything && items.every((b) => !b.required || capture.answered.has(b.id))) {
     if (!items.every((b) => capture.answered.has(b.id))) settleRemaining(capture);
-    return enterButtonsSummary(capture);
+    return enterButtonsSummary(capture, redo);
   }
   const order = [...items.keys()].map((i) => (capture.index + 1 + i) % items.length);
   // Les boutons avancés ne se demandent pas pas à pas : ils se relèvent depuis le récapitulatif.
   const next = order.find((i) => !items[i]!.advanced && !capture.answered.has(items[i]!.id));
   if (next === undefined) {
     for (const b of items) if (b.advanced) capture.answered.add(b.id);
-    enterButtonsSummary(capture);
+    enterButtonsSummary(capture, redo);
   } else capture.index = next;
 }
 
 /** Récapitulatif, curseur sur « Valider » ; les essais des touches inchangées restent acquis. */
-function enterButtonsSummary(capture: ButtonCapture): void {
+function enterButtonsSummary(capture: ButtonCapture, keep = false): void {
   wizard.phase = summaryPhase(capture.set);
-  capture.action = 0;
+  // Boutons de l'interface, un seul bouton refait : le curseur reste sur lui ; sinon (et pour les boutons du jeu,
+  // inchangés), il part du début du cercle.
+  if (!keep || capture.set === GAME_KEYS) capture.action = summaryOrder(capture)[0]!;
+}
+
+/**
+ * Ordre dans lequel les boutons de navigation parcourent le récapitulatif (en cercle), en numéros de choix :
+ * 0 à SUMMARY_ACTIONS.length - 1 pour les boutons d'action, puis les lignes de la liste.
+ * Boutons du jeu : les boutons d'action, puis la liste. Boutons de l'interface : les autres boutons (le second bloc),
+ * puis les boutons d'action ; les quatre essentiels n'y sont pas, ils se refont par « Tout modifier » ou d'un clic,
+ * et circuler avec eux ne change jamais leur affectation.
+ */
+function summaryOrder(capture: ButtonCapture): number[] {
+  const set = capture.set;
+  const rows = buttonRows(set.items, Boolean(capture.advancedOpen));
+  const actions = SUMMARY_ACTIONS.map((_, i) => i);
+  const listed = rows.map((_, position) => SUMMARY_ACTIONS.length + position);
+  if (set === GAME_KEYS) return [...actions, ...listed];
+  const second = listed.filter((_, position) => rows[position]!.kind === 'advanced' || !set.items[(rows[position] as { index: number }).index]!.required);
+  return [...second, ...actions];
 }
 
 /** Tous les boutons ont leur réponse : on refait un seul bouton, depuis le récapitulatif. */
 function redoingOne(capture: ButtonCapture): boolean {
+  if (capture.everything) return false; // « Tout modifier » : le curseur repart du début du récapitulatif
   return capture.set.items.every((b) => capture.answered.has(b.id));
 }
 
@@ -1629,6 +1631,9 @@ function redoButton(capture: ButtonCapture, index: number): void {
   if (!capture.set.items[index]) return;
   capture.index = index;
   if (capture.set.items[index]!.advanced) capture.advancedOpen = true;
+  // Le curseur reste sur ce bouton : au retour, le récapitulatif le retrouve.
+  const position = buttonRows(capture.set.items, Boolean(capture.advancedOpen)).findIndex((row) => row.kind === 'item' && row.index === index);
+  if (position >= 0) capture.action = SUMMARY_ACTIONS.length + position;
   wizard.phase = capturePhase(capture.set);
 }
 
@@ -1636,7 +1641,7 @@ function redoButton(capture: ButtonCapture, index: number): void {
 function previousButton(): void {
   const capture = wizard.capture!;
   const summary = isSummaryPhase(wizard.phase);
-  if (!summary && redoingOne(capture)) return enterButtonsSummary(capture);
+  if (!summary && redoingOne(capture)) return enterButtonsSummary(capture, true);
   // Au récapitulatif ou au premier bouton : l'étape d'avant, jamais un tour sur place (16/11/2026).
   if (summary || capture.index === 0) return previousStep();
   capture.index -= 1;
@@ -1655,8 +1660,11 @@ function handleButtonsSummaryKey(input: Input): void {
   const code = input.code;
   const { keys, set } = capture;
   const rows = buttonRows(set.items, Boolean(capture.advancedOpen));
-  const choices = SUMMARY_ACTIONS.length + rows.length;
-  const move = (step: number) => (capture.action = (capture.action + step + choices) % choices);
+  const order = summaryOrder(capture);
+  const move = (step: number) => {
+    const at = Math.max(0, order.indexOf(capture.action));
+    capture.action = order[(at + step + order.length) % order.length]!;
+  };
   const run = () => {
     if (capture.action < SUMMARY_ACTIONS.length) return runButtonsAction(SUMMARY_ACTIONS[capture.action]!);
     const row = rows[capture.action - SUMMARY_ACTIONS.length]!;
@@ -1784,12 +1792,21 @@ function runButtonsAction(action: ButtonsAction): void {
     case 'save': {
       if (!isSummaryPhase(wizard.phase)) return;
       const problems = keyProblems(set, capture.keys);
-      const untried = keysToTry(set, capture.keys, capture.reference).filter((id) => !capture.tried.has(id));
+      const untried = untriedKeys(capture);
       if (problems.length) capture.notice = t('Impossible de valider : {problems}.', { problems: problems.join(' ; ') });
       else if (untried.length) capture.notice = t('Essaie d’abord sur la borne : {buttons}.', { buttons: untried.map((id) => itemLabel(set, id)).join(', ') });
       else acceptButtons();
     }
   }
+}
+
+/**
+ * Boutons du jeu changés et pas encore essayés sur la borne : « Valider » les attend. Boutons de l'interface :
+ * aucun, on valide en se plaçant sur « Valider » (les quatre essentiels, relevés, pilotent déjà l'écran).
+ */
+function untriedKeys(capture: ButtonCapture): string[] {
+  if (capture.set !== GAME_KEYS) return [];
+  return keysToTry(capture.set, capture.keys, capture.reference).filter((id) => !capture.tried.has(id));
 }
 
 const itemLabel = (set: KeySet, id: string) => set.items.find((b) => b.id === id)!.label;
@@ -1824,7 +1841,7 @@ function skipButton(capture: ButtonCapture): void {
  * au récapitulatif, sans rien changer.
  */
 function finishCapture(capture: ButtonCapture): void {
-  if (redoingOne(capture)) return enterButtonsSummary(capture);
+  if (redoingOne(capture)) return enterButtonsSummary(capture, true);
   const set = capture.set;
   const missing = set.items.filter((b) => b.required && !capture.answered.has(b.id));
   if (missing.length) {
@@ -2315,14 +2332,29 @@ function buttonsView(index: number, base: Record<string, unknown>) {
                 : t('facultatif'),
       state: lostTo ? `${state} lost` : state,
       selected: summary && capture.action === SUMMARY_ACTIONS.length + position,
-      tried: summary && capture.tried.has(b.id),
+      tried: summary && game && capture.tried.has(b.id),
       act: { type: 'button', index: i },
       ...(b.advanced && { indent: true }),
     };
   });
+  // Boutons de l'interface : les quatre essentiels à part, comme une première étape, puis les autres (intertitres, jamais cliquables).
+  // Un seul bloc est actif, l'autre est grisé : celui du bouton relevé, ou de la ligne choisie au récapitulatif
+  // (les boutons d'action du pied d'écran : le second bloc, une fois les quatre essentiels faits).
+  const isEssential = (position: number) => {
+    const row = rows[position];
+    return row?.kind === 'item' && set.items[row.index]!.required === true;
+  };
+  const essentialActive = summary ? isEssential(capture.action - SUMMARY_ACTIONS.length) : Boolean(set.items[capture.index]?.required);
+  const shown: Record<string, unknown>[] = game ? [...list] : list.map((entry, position) => (isEssential(position) === essentialActive ? entry : { ...entry, state: `${entry.state} dim` }));
+  if (!game) {
+    const firstOptional = rows.findIndex((row) => row.kind === 'item' && !set.items[row.index]!.required);
+    const heading = (label: string, dim: boolean) => ({ heading: true, label, key: '', state: 'group', dim });
+    shown.splice(firstOptional < 0 ? shown.length : firstOptional, 0, heading(t('Ensuite, avec ces quatre boutons : les autres'), essentialActive));
+    shown.unshift(heading(t('Première étape : les quatre boutons essentiels'), !essentialActive));
+  }
   // « Valider » indisponible tant qu'un bouton changé reste à essayer : grisé, sa raison dessous dès l'arrivée.
   const problems = summary ? keyProblems(set, capture.keys) : [];
-  const untried = summary ? keysToTry(set, capture.keys, capture.reference).filter((id) => !capture.tried.has(id)) : [];
+  const untried = summary ? untriedKeys(capture) : [];
   const saveReason = problems.length
     ? t('Impossible : {problems}', { problems: problems.join(' ; ') })
     : untried.length
@@ -2349,29 +2381,29 @@ function buttonsView(index: number, base: Record<string, unknown>) {
   }));
   // Compte à rebours toujours visible : une barre, et la phrase qui dit ce qui se passera à la fin.
   const countdown = capture.deadline === undefined ? undefined : Math.max(0, capture.deadline - Date.now()) / BUTTONS_TIMEOUT_MS;
-  const common = { ...base, rotation, highlight: true, name: '', details: '', buttons: list, actions, countdown };
+  const common = { ...base, rotation, highlight: true, name: '', details: '', buttons: shown, actions, countdown };
   const keyOf = (role: keyof KeySet['move']) => moveName(set, role, capture.keys[set.move[role]]);
 
   if (wizard.phase === 'buttonsChoice') return choiceView(common, inForceSet);
 
   if (summary) {
     const keys = capture.keys;
-    const toTry = keysToTry(set, keys, capture.reference);
+    const toTry = untriedKeys(capture);
     const silenced = game ? silencedPreview(keys as CabinetButtons) : [];
     const seconds = capture.deadline === undefined ? undefined : Math.max(0, Math.ceil((capture.deadline - Date.now()) / 1000));
     const choose = { left: keyOf('previous'), right: keyOf('next'), start: keyOf('confirm'), exit: keyOf('exit') };
-    return {
+    const view = {
       ...common,
       // Le nom de l'étape est dans la frise du haut.
       prompt: toTry.length ? t('Essaie les boutons') : stepTitle,
       details: !game
-        ? t('Les quatre boutons essentiels servent maintenant à naviguer : relève les autres boutons, corrige-en un, avance ou reviens, sans clavier ni souris. Touches de secours du clavier toujours actives : Tab, flèches, Entrée, Échap.')
+        ? ''
         : silenced.length
           ? t('Perdent leur touche dans VPX : {actions}', { actions: silenced.join(', ') })
           : t('Les autres touches de VPX ne changent pas.'),
       notice: capture.notice ?? capture.taken ?? (keyProblems(set, keys).join(' ; ') || (seconds === undefined ? undefined : t('Sans réponse dans {n} s : touches actuelles gardées.', { n: seconds }))),
       // Boutons encore à presser : dits une seule fois, sous « Valider » (« Faire : … ») ; la liste coche ✓.
-      step: untried.length
+      step: untried.length || !game
         ? ''
         : t('{last} · choisis un bouton pour lui donner une autre touche.', {
             last:
@@ -2407,6 +2439,10 @@ function buttonsView(index: number, base: Record<string, unknown>) {
         { label: t('Défaire'), text: t('« Annuler la dernière touche » : choisis-la avec {left} / {right} puis {start} ; la touche d’avant revient, autant de fois qu’il faut', choose) },
       ],
     };
+    if (game) return view;
+    // Boutons de l'interface : le récapitulatif n'a qu'une ligne, les quatre boutons essentiels (relevés à l'étape d'avant) le pilotent.
+    const move = { previous: choose.left, next: choose.right, confirm: choose.start, exit: choose.exit };
+    return { ...view, details: '', guide: [{ label: '', text: t('{previous} / {next} : choisir · {confirm} : valider · {exit} : revenir', move) }] };
   }
 
   const button = set.items[capture.index]!;

@@ -43,10 +43,7 @@ Fenêtres et cadrage : `[Player] Playfield*`, `[Backglass]`, `[ScoreView]`, `[To
 **Quitter sans enregistrer, à toute étape** (éditeur de disposition, compte à rebours du retournement et récapitulatif compris) : la question « Quitter sans enregistrer ? » s'ouvre par
 
 - le bouton **« Quitter sans enregistrer »**, toujours affiché en haut à droite de chaque écran (cliquable aussi dans l'éditeur de disposition).
-  **Il dit dessous le geste qui marche à cette étape** (`quitGestures`) : « Exit (Échap) maintenu 2 s », « Toute touche maintenue 3 s » pendant le relevé, et le bouton dédié quand il agit (« ou Bouton 9 du joystick ») ; jusqu'à la 0.1.11-essai.43, ce geste n'était écrit que dans le sous-menu « Configuration de la borne », et personne ne le connaissait ;
-- **le bouton « Quitter sans enregistrer » de la borne**, facultatif, affecté à l'étape « Boutons de l'interface » (`navigation.quit`) : un appui ouvre la question, un second y répond oui, à toute étape, assistant complet ou étape seule.
-  Il garde son rôle là où ce même bouton physique en a déjà un (`quitButtonActs`, [wizardsteps.ts](../../packages/core/src/wizardsteps.ts)) : pendant le relevé d'un bouton, il se relève comme un autre (maintenu 3 s, il ouvre la question comme toute touche) ; au récapitulatif des boutons, il compte comme l'essai du bouton du jeu qu'il est aussi ; à l'étape « Tilt », il reste le balancier s'il l'est.
-  Hors de la configuration, il ne fait rien ;
+  **Il dit dessous le geste qui marche à cette étape** (`quitGestures`) : « Exit (Échap) maintenu 2 s », « Toute touche maintenue 3 s » pendant le relevé ; jusqu'à la 0.1.11-essai.43, ce geste n'était écrit que dans le sous-menu « Configuration de la borne », et personne ne le connaissait ;
 - **Ctrl+Q** d'un clavier ; Ctrl+Q de nouveau répond oui ;
 - **Échap ou Exit maintenu 2 s** (le bouton affiche « Maintenu : quitter sans enregistrer ? dans 1 s ») ;
 - **pendant le relevé des boutons, n'importe quelle touche maintenue 3 s**, qui n'est pas relevée.

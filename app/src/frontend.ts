@@ -3031,7 +3031,7 @@ function openCabinetPart(part: 'buttons' | 'screens'): void {
       heading: part === 'buttons' ? t('Boutons') : t('Écrans'),
       icon: part === 'buttons' ? 'button' : 'screens',
       subheading: SYSTEM_ITEMS.cabinet.label,
-      lead: t('Chaque étape se refait seule, puis revient à l’écran des tables. Exit maintenu 2 s (ou le bouton « Quitter sans enregistrer » des boutons de l’interface) en sort sans rien changer, à toute étape.'),
+      lead: t('Chaque étape se refait seule, puis revient à l’écran des tables. Exit maintenu 2 s en sort sans rien changer, à toute étape.'),
       sections: [],
       actions: [...items().map((i) => ({ label: i.label, detail: i.detail, icon: i.icon, attention: i.attention, ...(i.tone ? { tone: i.tone } : {}), run: i.run })), { label: t('Retour'), icon: 'back', run: up }],
       back: up,
@@ -3142,7 +3142,7 @@ function openCabinetSetup(at?: number): void {
   library.openCustom(() => ({
     heading: SYSTEM_ITEMS.cabinet.label,
     icon: SYSTEM_ITEMS.cabinet.icon,
-    lead: t('Chaque étape se refait seule, puis revient à l’écran des tables. Exit maintenu 2 s (ou le bouton « Quitter sans enregistrer » des boutons de l’interface) en sort sans rien changer, à toute étape.'),
+    lead: t('Chaque étape se refait seule, puis revient à l’écran des tables. Exit maintenu 2 s en sort sans rien changer, à toute étape.'),
     sections: [],
     // Lu à l'ouverture (relevés, écrans, VPX) et gardé pour les touches qui suivent (library.kept).
     actions: [...library.kept('cabinet:setup', cabinetSetupItems).map((i) => ({ label: i.label, detail: i.detail, icon: i.icon, attention: i.attention, ...(i.tone ? { tone: i.tone } : {}), run: i.run })), { label: t('Retour'), icon: 'back', run: () => library.openSystem() }],

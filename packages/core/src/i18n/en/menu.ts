@@ -89,8 +89,8 @@ export const messages: Record<string, string> = {
     'Every cabinet button, game and interface alike, goes back to the key encoders send by default: Shift for the flippers, 1 for Start, Esc for Exit, 5 for credit, Enter for the plunger. Only choose this if your buttons send these keyboard keys. The current mapping is kept: “Restore the previous buttons” puts it back.',
   'Les boutons de cette borne sont des boutons de joystick ({n}, Pinscape ou encodeur en mode manette) : des touches de clavier ne peuvent pas les remplacer, et plus aucun bouton ne répondrait. Pour changer un bouton, refais l’étape « Boutons ».':
     'This cabinet’s buttons are joystick buttons ({n}, Pinscape or encoder in gamepad mode): keyboard keys can’t replace them, and no button would respond anymore. To change a button, redo the “Buttons” step.',
-  'Chaque étape se refait seule, puis revient à l’écran des tables. Exit maintenu 2 s (ou le bouton « Quitter sans enregistrer » des boutons de l’interface) en sort sans rien changer, à toute étape.':
-    'Each step can be redone on its own, then returns to the table menu. Holding Exit for 2 s (or the “Quit without saving” interface button) leaves without changing anything, at any step.',
+  'Chaque étape se refait seule, puis revient à l’écran des tables. Exit maintenu 2 s en sort sans rien changer, à toute étape.':
+    'Each step can be redone on its own, then returns to the table menu. Holding Exit for 2 s leaves without changing anything, at any step.',
   'Bureau Windows': 'Windows desktop',
   'Commandes de la borne': 'Cabinet controls',
   'Les boutons du front-end et de la partie': 'The buttons of the menu and of the game',

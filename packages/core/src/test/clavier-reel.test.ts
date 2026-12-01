@@ -113,8 +113,9 @@ test('assistant complet au clavier : boutons de l’interface puis du jeu relev�
         ...keyboard('Escape'),
         ...keyboard('KeyJ', 'KeyL', 'KeyK', 'KeyU'), // les quatre essentiels : récapitulatif (30/11/2026, relevé en deux temps)
         'click:#actions button:nth-child(4)', // « Tout modifier » : les autres boutons, un à un
-        ...keyboard(...Object.values(navigation), 'KeyU', 'KeyU', 'KeyU', 'KeyU'),
-        ...keyboard('KeyJ', 'KeyL', 'KeyU', 'KeyK'),
+        ...keyboard(...Object.values(navigation), 'KeyU', 'KeyU', 'KeyU'),
+        // Récapitulatif : le curseur part sur l'aide-mémoire ; Suivant (L) ×4 le mène à Valider (K).
+        ...keyboard('KeyL', 'KeyL', 'KeyL', 'KeyL', 'KeyK'),
         // Interface validée : les quatre écrans, l'orientation (flippers, diagonale : valider, K), la disposition (terminée au clic), puis, sans sortie audio, le son est
         // sauté et les boutons du jeu sont proposés sur ceux de l'interface ; Retour arrière revient à l'orientation
         // (le son n'a rien à régler), valider (K) la rejoue jusqu'aux boutons du jeu, puis « Tout modifier » et le jeu au clavier.
@@ -129,14 +130,13 @@ test('assistant complet au clavier : boutons de l’interface puis du jeu relev�
       ],
       [],
     );
-    assert.deepEqual(INTERFACE_KEYS.items.map((b) => b.id), [...Object.keys(navigation), 'settings', 'desktop', 'nightMode', 'quit']);
+    assert.deepEqual(INTERFACE_KEYS.items.map((b) => b.id), [...Object.keys(navigation), 'settings', 'desktop', 'nightMode']);
     for (const line of [
       ...Object.entries(GAME_BY_KEYBOARD).map(([id, code]) => recorded('game', id, code)),
       ...Object.entries(navigation).map(([id, code]) => recorded('interface', id, code)),
       recorded('interface', 'settings', 'KeyU', 'passé'),
       recorded('interface', 'desktop', 'KeyU', 'passé'),
       recorded('interface', 'nightMode', 'KeyU', 'passé'),
-      recorded('interface', 'quit', 'KeyU', 'passé'),
     ])
       assert.ok(output.includes(line), `${line}\n---\n${output}`);
     // Les deux relevés validés au clavier : la question de Ctrl+Q arrive après les boutons.
