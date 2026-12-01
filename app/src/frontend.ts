@@ -488,6 +488,7 @@ import { createRankingsMenu, type RemoteAllTables } from './rankings-menu';
 import { createDailyTables } from './daily-tables';
 import { createPlaceTaken } from './place-taken';
 import { createGameReturn } from './game-return';
+import { tableIndexOf } from './table-index';
 import { createChallengeService } from './challenge-service';
 import { createChallengesMenu, type ChallengeCandidate } from './challenges-menu';
 import { createDailyTablesMenu } from './daily-tables-menu';
@@ -2238,8 +2239,7 @@ function selectedMedallion(): Medallion | undefined {
  * en changeant de rang est un choix qui se dit sur la ligne (« garde le médaillon : <raison> »).
  */
 function pointAtTable(table: TableEntry | number): void {
-  const index = typeof table === 'number' ? table : tables.indexOf(table);
-  state = { ...state, index: Math.max(0, index), medallion: undefined };
+  state = { ...state, index: tableIndexOf(table, tables, state.index, (line) => console.log(line)), medallion: undefined };
 }
 
 /** Ce que le menu dit du médaillon Collections : combien il y en a, et celle que montre la roue. */
