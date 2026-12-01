@@ -813,8 +813,9 @@ export function vpxLines(facts: VpxFacts): HealthLine[] {
 }
 
 /**
- * Defender (defender.ts) : une partie ralentie par l'antivirus de Windows, ou l'exclusion de VPX posée et ce que la
- * partie suivante en a dit. Une seule ligne, dans le groupe de VPX ; elle mène à l'écran de Defender.
+ * Defender (defender.ts) : une partie ralentie par l'antivirus de Windows, l'exclusion de VPX posée et ce que la
+ * partie suivante en a dit, ou (rien de mesuré) l'exclusion non posée, toujours atteignable. Une seule ligne, dans le
+ * groupe de VPX ; elle mène à l'écran de Defender.
  */
 export function defenderLines(facts: DefenderHealthFacts): HealthLine[] {
   const go = (kind: DefenderHealthFacts['status']) => (kind === 'ok' || kind === 'unchecked' ? t('Voir l’exclusion de VPX') : t('Exclure VPX de l’analyse de Defender'));
@@ -830,7 +831,9 @@ export function defenderLines(facts: DefenderHealthFacts): HealthLine[] {
     case 'stale':
       return [{ ...base, state: 'check', title: t('L’exclusion de VPX vise une autre version'), detail: t('Une seule autorisation la remplace par celle de la version installée') }];
     case 'none':
-      return [{ ...base, state: 'check', title: t('Defender ralentit des tables'), ...(hit ? { detail: hit } : {}) }];
+      // Sans partie touchée : un point neutre (jamais de pastille), pour que l'exclusion reste atteignable d'avance.
+      if (!hit) return [{ ...base, state: 'ok', title: t('VPX n’est pas exclu de l’analyse de Defender'), detail: t('À poser si Defender ralentit des tables : Cyber Pinball le mesure à chaque partie') }];
+      return [{ ...base, state: 'check', title: t('Defender ralentit des tables'), detail: hit }];
   }
 }
 

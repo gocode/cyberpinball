@@ -50,6 +50,7 @@ export const messages: Record<string, string> = {
   'VPX est exclu de l’analyse de Defender : la prochaine partie mesurée le confirmera': 'VPX is excluded from Defender scans: the next measured game will confirm it',
   // Santé
   'Voir l’exclusion de VPX': 'See the VPX exclusion',
+  'À poser si Defender ralentit des tables : Cyber Pinball le mesure à chaque partie': 'Set it if Defender slows tables down: Cyber Pinball measures it every game',
   '{table} : {n} à-coup à la dernière partie touchée': '{table}: {n} stutter in the last affected game',
   '{table} : {n} à-coups à la dernière partie touchée': '{table}: {n} stutters in the last affected game',
   'La partie suivante a confirmé que ça marche': 'The next game confirmed it works',

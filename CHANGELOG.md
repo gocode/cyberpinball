@@ -11,6 +11,7 @@ son interface).
 
 ## 0.2.6
 
+- Exclusion de VPX de l'analyse de Defender : elle est maintenant toujours atteignable, sans attendre qu'une partie ait été ralentie. Dès que VPX est installé, Santé de la borne (vue d'ensemble et onglet "Performances") montre la ligne "VPX n'est pas exclu de l'analyse de Defender", qui ouvre l'écran pour poser ou retirer l'exclusion. Tant que rien n'est mesuré, la ligne est neutre : aucune pastille.
 - DMD réel : le PinDMD v3 devient le quatrième afficheur pris en charge, après le ZeDMD, le PIN2DMD et le Pixelcade. Cyber Pinball le pilote lui-même, dans le serveur du DMD, en partie comme dans les menus, car le module DMD de VPX ne le connaît pas. Cette fonction est livrée sans test sur un vrai PinDMD v3 : seul le format des trames, repris de libdmdutil, est vérifié. Si tu en as un, essaie-la et dis-nous si ça marche.
 - Le PinDMD v3 n'a pas d'identifiant USB connu : il n'est donc jamais reconnu tout seul. Dans "Réglages, DMD réel", mets "PinDMD3" sur "Oui" ; le serveur du DMD cherche alors la carte sur les ports série (un essai toutes les 10 secondes) et le journal dit pourquoi aucun port ne répond. Ferme Popper et dmdext avant, un seul programme à la fois peut ouvrir la carte.
 
