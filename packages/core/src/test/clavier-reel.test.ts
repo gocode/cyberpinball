@@ -111,6 +111,8 @@ test('assistant complet au clavier : boutons de l’interface puis du jeu relev�
         // boutons, sans être relevé. Les boutons de l'interface d'abord (16/11/2026) : ils pilotent
         // toute la suite. Retour (U) passe les réglages, le bureau Windows, le mode nuit et la sortie sans enregistrer.
         ...keyboard('Escape'),
+        ...keyboard('KeyJ', 'KeyL', 'KeyK', 'KeyU'), // les quatre essentiels : récapitulatif (30/11/2026, relevé en deux temps)
+        'click:#actions button:nth-child(4)', // « Tout modifier » : les autres boutons, un à un
         ...keyboard(...Object.values(navigation), 'KeyU', 'KeyU', 'KeyU', 'KeyU'),
         ...keyboard('KeyJ', 'KeyL', 'KeyU', 'KeyK'),
         // Interface validée : les quatre écrans, l'orientation (flippers, diagonale : valider, K), la disposition (terminée au clic), puis, sans sortie audio, le son est

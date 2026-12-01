@@ -413,8 +413,11 @@ export function namesToSave(step: ButtonTestStep): ButtonNames {
 }
 
 export interface TestViewKeys {
-  /** Start de la borne, pour dire son maintien. */
+  /** Noms des boutons de navigation (Précédent, Suivant, Valider, Retour), pour les consignes. */
+  previous: string;
+  next: string;
   confirm: string;
+  exit: string;
 }
 
 /** Ce que screen.js affiche : la carte et ses cases, le menu d'un bouton, les commandes. */
@@ -476,6 +479,10 @@ export function buttonTestView(step: ButtonTestStep, saveLabel: string, keys: Te
     // bouton du haut de chaque écran (wizard.ts, quitGestures : Exit maintenu 4 s ici).
     actions: step.mode === 'test' ? [{ id: 'save', label: saveLabel, keys: t('{key} maintenu {n} s', { key: keys.confirm, n: HOLD_LEAVE_MS / 1000 }), selected: false }] : undefined,
     // Dans un menu, la même règle que partout : une ligne, toujours la même.
-    hint: typing ? t('Flippers : choisir une lettre · Start : l’écrire · Exit : revenir · au clavier : tape, Entrée valide') : step.mode === 'choose' ? t('Flippers : choisir · Start : valider · Exit : revenir') : '',
+    hint: typing
+      ? t('{previous} / {next} : choisir une lettre · {confirm} : l’écrire · {exit} : revenir · au clavier : tape, Entrée valide', { previous: keys.previous, next: keys.next, confirm: keys.confirm, exit: keys.exit })
+      : step.mode === 'choose'
+        ? t('{previous} / {next} : choisir · {confirm} : valider · {exit} : revenir', { previous: keys.previous, next: keys.next, confirm: keys.confirm, exit: keys.exit })
+        : '',
   };
 }

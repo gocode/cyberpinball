@@ -43,9 +43,7 @@ test('assistant complet à la souris : seul le relevé des boutons se fait sur l
       [
         action('modify'), // « Modifier mes boutons » : relevé des boutons de l'interface, d'abord (30/11/2026)
         action('skip'), // Précédent est obligatoire : rien n'est passé
-        ...keyboard('KeyJ', 'KeyL', 'KeyK', 'KeyU'), // les quatre obligatoires, sur la borne
-        action('skip'), // Aide-mémoire, facultatif : passé à la souris
-        action('finish'), // « Terminer le relevé » : récapitulatif
+        ...keyboard('KeyJ', 'KeyL', 'KeyK', 'KeyU'), // les quatre essentiels, sur la borne : récapitulatif (les autres gardent leur touche, en deux temps)
         // Essai sur la borne ; Valider (K), essayé en dernier, passe à l'affectation des écrans.
         ...keyboard('KeyJ', 'KeyL', 'KeyU', 'KeyK'),
         control('confirm'), // playfield : écran proposé
@@ -66,8 +64,6 @@ test('assistant complet à la souris : seul le relevé des boutons se fait sur l
       [],
     );
     assert.ok(output.includes('Assistant : relevé interface, back sur KeyU : gardé'), output);
-    assert.ok(output.includes('Assistant : relevé interface, help : passé à la souris'), output);
-    assert.ok(output.includes('Assistant : relevé interface terminé à la souris'), output);
     assert.ok(!output.includes('Assistant : relevé interface, previous : passé à la souris'), 'un bouton obligatoire ne se passe pas');
     const steps = path_(output);
     for (const phase of ['navigation', 'navigationSummary', 'buttonsSummary', 'assign', 'orient', 'size', 'arrange', 'summary', 'done'])
@@ -126,7 +122,7 @@ test('assistant complet au clavier : flèches, Entrée et Échap à chaque étap
       [
         ...keyboard('Enter'), // garder ces touches (boutons de l'interface d'abord)
         ...keyboard('ArrowRight', 'ArrowLeft', 'Enter'), // écran du playfield
-        ...keyboard('Escape', 'Escape', 'Escape'), // backglass, DMD, topper : aucun écran
+        ...keyboard('Enter', 'Enter', 'Enter'), // backglass, DMD, topper : écrans proposés (Échap recule, il ne dit plus « aucun écran »)
         ...keyboard('ArrowRight', 'ArrowLeft', 'Enter'), // flippers
         ...keyboard('ArrowRight', 'Enter'), // diagonale
         'click:.arrange-items li:last-child', // disposition : terminée ; sans sortie audio, le son est sauté

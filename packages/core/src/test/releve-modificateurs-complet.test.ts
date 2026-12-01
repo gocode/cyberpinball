@@ -25,6 +25,8 @@ test('assistant complet d’une PinOne : les MagnaSave mis sur l’aide-mémoire
         // Précédent, Suivant, Valider, Retour ; les MagnaSave pour l'aide-mémoire et les réglages ;
         // Retour (Échap) passe chaque bouton facultatif qui suit les Réglages de VPX (bureau Windows, mode nuit, sortie
         // sans enregistrer… : le décompte suit NAVIGATION, un bouton de plus n'est plus à ajouter ici à la main).
+        'Clavier:ShiftLeft', 'ShiftRight', 'Clavier:Digit1', 'Clavier:Escape', // les quatre essentiels : récapitulatif
+        'click:#actions button:nth-child(4)', // « Tout modifier » : les autres boutons, un à un
         'Clavier:ShiftLeft', 'ShiftRight', 'Clavier:Digit1', 'Clavier:Escape', 'Clavier:ControlLeft', 'ControlRight', ...passes,
         // Essai des boutons de l'interface, puis Valider : l'orientation (30/11/2026 : avant les boutons du jeu),
         // puis les boutons du jeu proposés sur ceux de l'interface, validés tels quels.

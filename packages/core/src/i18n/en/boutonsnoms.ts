@@ -63,5 +63,6 @@ export const messages: Record<string, string> = {
   'Garde-le appuyé : son menu s’ouvre': 'Keep holding: its menu opens',
   'Appuie sur un bouton pour l’essayer · garde-le appuyé pour le nommer': 'Press a button to try it · hold it to name it',
   '{key} maintenu {n} s': '{key} held {n} s',
-  'Flippers : choisir une lettre · Start : l’écrire · Exit : revenir · au clavier : tape, Entrée valide': 'Flippers: choose a letter · Start: type it · Exit: back · on a keyboard: type, Enter confirms',
+  '{previous} / {next} : choisir une lettre · {confirm} : l’écrire · {exit} : revenir · au clavier : tape, Entrée valide':
+    '{previous} / {next}: choose a letter · {confirm}: type it · {exit}: back · on a keyboard: type, Enter confirms',
 };

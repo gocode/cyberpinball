@@ -37,6 +37,10 @@ import {
   IniDocument,
   defaultKeyLabel,
   keyLabel,
+  moveName,
+  NAVIGATION_ROLES,
+  navigationName,
+  type NavigationRole,
   type HatDirection,
   twinJoysticks,
   twinJoysticksAdvice,
@@ -187,7 +191,7 @@ import { relaunchCovered } from './screen-guard';
 import { createPending } from './pending-action';
 import { quitWithWindow } from './app-lifetime';
 import { otherFrontendsOnThisPc } from './frontend-gate';
-import { controlActions, controlCode, isControlRole, pressedIn, type ControlAction, type ControlRole, type ControlSpec } from './wizard-controls';
+import { controlActions, controlCode, controlRole, isControlRole, pressedIn, type ControlAction, type ControlRole, type ControlSpec } from './wizard-controls';
 import { progressView } from './wizard-progress';
 import { nextAssignableRole } from './wizard-roles';
 import { openSoundPanel } from './sound-panel';
@@ -207,6 +211,11 @@ function wizardKeys(source: ButtonsSource) {
   return { ...navigationKeys(source, false), back: withoutButtonKeys(['Backspace'], source), quit: quit ? [quit] : [] };
 }
 let KEYS = wizardKeys(undefined);
+
+/** Nom d'un bouton de navigation dans une consigne, d'après la touche en vigueur (core, navigationName). */
+const nav = (role: NavigationRole): string => navigationName(role, KEYS[role === 'back' ? 'exit' : role][0]);
+/** Les mêmes noms, pour les écrans qui reçoivent les quatre boutons (lanceur, tilt, essai). */
+const navNames = () => ({ previous: nav('previous'), next: nav('next'), confirm: nav('confirm'), exit: nav('back') });
 
 // « buttons » : un bouton de la borne après l'autre ; « buttonsSummary » : leurs touches.
 // Après le choix du playfield : où se tient le joueur, puis la diagonale de l'écran.
@@ -300,6 +309,8 @@ interface Wizard {
 }
 
 interface ButtonCapture {
+  /** « Tout modifier » : l'interface se relève en entier, un bouton après l'autre, sans le récapitulatif après les quatre essentiels. */
+  everything?: boolean;
   /** Jeu de boutons relevé : ceux du jeu (GAME_KEYS) ou de l'interface (INTERFACE_KEYS). */
   set: KeySet;
   /** Bouton demandé, indice dans set.items. */
@@ -859,9 +870,14 @@ function handleKey(input: Input): boolean {
     if (input.isAutoRepeat && !wizard.plunger!.editing) return true;
     const outcome = plungerKey(wizard.plunger!, { previous: is(KEYS.previous), next: is(KEYS.next), confirm: is(KEYS.confirm) });
     if (outcome === 'unhandled') {
-      if (is(KEYS.exit)) askQuit();
-      else if (is(KEYS.back) && !only) backToGameButtons();
-      else return false;
+      // Retour recule comme « Revenir » (Retour arrière) : d'abord de la valeur en cours de réglage, puis de l'étape.
+      // Étape seule, rien avant : Retour propose de quitter sans enregistrer.
+      if (is(KEYS.exit) || is(KEYS.back)) {
+        if (wizard.plunger!.editing) wizard.plunger!.editing = false;
+        else if (!only) backToGameButtons();
+        else if (is(KEYS.exit) && controlRole(input.code) !== 'back') askQuit();
+        else return false;
+      } else return false;
     } else afterPlunger(outcome);
     broadcast();
     return true;
@@ -872,9 +888,12 @@ function handleKey(input: Input): boolean {
     if (input.isAutoRepeat && !step.editing) return true;
     const outcome = tiltKey(step, { previous: is(KEYS.previous), next: is(KEYS.next), confirm: is(KEYS.confirm) }, input.code, Date.now());
     if (outcome === 'unhandled') {
-      if (is(KEYS.exit)) askQuit();
-      else if (is(KEYS.back) && !only) startPlunger(true);
-      else return false;
+      if (is(KEYS.exit) || is(KEYS.back)) {
+        if (step.editing) step.editing = undefined;
+        else if (!only) startPlunger(true);
+        else if (is(KEYS.exit) && controlRole(input.code) !== 'back') askQuit();
+        else return false;
+      } else return false;
     } else afterTilt(outcome);
     broadcast();
     return true;
@@ -928,11 +947,11 @@ function handleKey(input: Input): boolean {
           wizard.notice = t('Enregistrement impossible : {error}', { error: (error as Error).message });
           broadcast();
         });
-    } else if (is(KEYS.exit)) {
-      // Recommencer : l'étape seule depuis le début ; l'assistant complet depuis les écrans (boutons gardés).
+    } else if (is(KEYS.exit) && controlRole(input.code) === 'exit') {
+      // Recommencer (le clic seulement) : l'étape seule depuis le début ; l'assistant complet depuis les écrans (boutons gardés).
       if (only) startMode();
       else restart();
-    } else if (is(KEYS.back)) backFromSummary();
+    } else if (is(KEYS.back) || is(KEYS.exit)) backFromSummary();
     else return false;
     broadcast();
     return true;
@@ -946,7 +965,10 @@ function handleKey(input: Input): boolean {
   else if (is(KEYS.confirm)) {
     const option = options[wizard.option]!;
     if (option.free) startFreePlacement(role.id as AncillaryRoleId, option.display);
-    else {
+    else if (option.none) {
+      wizard.unassigned.add(role.id);
+      nextRole();
+    } else {
       wizard.assignments[role.id] = option.display;
       wizard.unassigned.delete(role.id);
       if (option.zone && role.id !== 'playfield') wizard.zones[role.id] = option.zone;
@@ -960,16 +982,17 @@ function handleKey(input: Input): boolean {
       if (role.id === 'playfield' && only && !(isOnly('ecrans') && fingerprintOf(displays[option.display]!).key === previous?.roles.playfield)) startLayout();
       else nextRole();
     }
-  } else if (is(KEYS.exit)) {
-    // Le playfield est obligatoire : Exit propose de quitter sans enregistrer.
-    if (role.required) askQuit();
-    else {
+  } else if (is(KEYS.exit) && controlRole(input.code) === 'exit') {
+    // Le clic sur « Aucun écran » (rôle facultatif) ; au bouton, « aucun écran » est une réponse du cycle.
+    if (!role.required) {
       wizard.unassigned.add(role.id);
       nextRole();
     }
-  } else if (is(KEYS.back)) {
-    // Premier écran (le playfield) : les boutons de l'interface, d'où l'on vient.
-    if (!only && wizard.roleIndex === 0) backToButtons();
+  } else if (is(KEYS.back) || is(KEYS.exit)) {
+    // Retour (la borne) et Retour arrière : le rôle d'avant. Premier écran (le playfield) : les
+    // boutons de l'interface, d'où l'on vient ; étape seule : Retour propose de quitter sans enregistrer.
+    if (wizard.roleIndex === 0 && !only) backToButtons();
+    else if (wizard.roleIndex === 0 && is(KEYS.exit) && !is(KEYS.back)) askQuit();
     else goBack();
   } else return false;
   broadcast();
@@ -1185,11 +1208,11 @@ function quitGestures(): string[] {
   const gestures = [
     // Essai des boutons : Exit tenu 2 s ouvre son menu, c'est à 4 s qu'il quitte (button-test.ts).
     wizard.phase === 'buttonTest'
-      ? t('Exit ({key}) maintenu {n} s', { key: keyLabel(exit ?? 'Escape'), n: HOLD_LEAVE_MS / 1000 })
+      ? t('{exit} maintenu {n} s', { exit: nav('back'), n: HOLD_LEAVE_MS / 1000 })
       : capturing
       ? t('Toute touche maintenue {n} s', { n: QUIT_HOLD_MS.capture / 1000 })
       : exit
-        ? t('Exit ({key}) maintenu {n} s', { key: keyLabel(exit), n: QUIT_HOLD_MS.exit / 1000 })
+        ? t('{exit} maintenu {n} s', { exit: nav('back'), n: QUIT_HOLD_MS.exit / 1000 })
         : t('Échap maintenue {n} s', { n: QUIT_HOLD_MS.exit / 1000 }),
   ];
   const own = KEYS.quit[0];
@@ -1217,7 +1240,6 @@ function quitView() {
   const elapsed = held ? Date.now() - held.at : 0;
   const holding = held && elapsed >= HOLD_SHOWN_MS && (held.answering || !wizard.quit) ? Math.max(1, Math.ceil((held.ms - elapsed) / 1000)) : undefined;
   const quit = wizard.quit;
-  const label = (codes: string[]) => formatList([...new Set(codes)].slice(0, 2).map(keyLabel), 'or');
   return {
     how: quitGestures().join(' · '),
     button:
@@ -1232,9 +1254,9 @@ function quitView() {
       lines: quit.lines.length ? quit.lines : [t('Rien n’a été changé.')],
       lead: quit.lines.length ? t('Ce qui ne sera pas enregistré :') : '',
       destination: quitDestination(previous !== undefined).text,
-      hint: t('Start ({confirm}) : oui · Exit ({exit}) : non · le même geste encore : oui · sans réponse dans {n} s : on continue', {
-        confirm: label(confirmKeys()),
-        exit: label([...exitKeys(), ...KEYS.back]),
+      hint: t('{confirm} : oui · {exit} : non · le même geste encore : oui · sans réponse dans {n} s : on continue', {
+        confirm: nav('confirm'),
+        exit: nav('back'),
         n: Math.max(0, Math.ceil((quit.deadline - Date.now()) / 1000)),
       }),
       help: quitHelp(),
@@ -1319,7 +1341,7 @@ function pressControl(role: unknown): void {
 }
 
 /** Les boutons d'une étape, avec les touches de l'assistant. */
-const controls = (specs: (ControlSpec | false | undefined)[]) => controlActions(specs.filter((s): s is ControlSpec => Boolean(s)), KEYS);
+const controls = (specs: (ControlSpec | false | undefined)[]) => controlActions(specs.filter((s): s is ControlSpec => Boolean(s)), { ...KEYS, back: [...KEYS.exit.slice(0, 1), ...KEYS.back] }, { back: nav('back'), exit: nav('back') });
 
 /**
  * Arrivée sur les boutons. Étape seule « Boutons du jeu », ou borne neuve : les boutons du jeu
@@ -1480,6 +1502,17 @@ function handleButtonKey(input: Input): void {
   // Rebond : le contact d'un balancier ou d'un interrupteur se ferme plusieurs fois en un geste.
   if (capture.bounce?.code === code && Date.now() - capture.bounce.at < BOUNCE_MS) return;
   const button = capture.set.items[capture.index]!;
+  // Un autre bouton de l'interface relevé seul : les quatre essentiels servent à naviguer, ils ne s'y
+  // volent pas. Précédent annule et revient à la liste ; Suivant et Valider disent de presser un autre bouton ;
+  // Retour passe le bouton (recordKey).
+  if (capture.set === INTERFACE_KEYS && redoingOne(capture) && !button.required) {
+    const role = NAVIGATION_ROLES.find((r) => capture.keys[r] === code);
+    if (role === 'previous') return previousButton();
+    if (role === 'next' || role === 'confirm') {
+      capture.refused = t('{name} sert à naviguer : appuie sur un autre bouton pour {button}, ou sur {exit} pour ne pas en avoir.', { name: navigationName(role, code), button: button.label, exit: navigationName('back', capture.keys.back) });
+      return;
+    }
+  }
   const record = recordKey(capture.set, capture.keys, button.id, code);
   capture.refused = record.refused;
   if (!record.refused) capture.taken = record.taken && takenNotice(record.taken, code);
@@ -1565,6 +1598,12 @@ const BOUNCE_MS = 1000;
 /** Bouton suivant sans réponse (après celui-ci, puis depuis le début) ; tous répondus : récapitulatif. */
 function nextButton(capture: ButtonCapture): void {
   const items = capture.set.items;
+  // Boutons de l'interface en deux temps : les quatre essentiels (précédent, suivant, valider, retour),
+  // puis le récapitulatif, d'où ces quatre boutons relèvent les autres, les corrigent et naviguent.
+  if (capture.set === INTERFACE_KEYS && !capture.everything && items.every((b) => !b.required || capture.answered.has(b.id))) {
+    if (!items.every((b) => capture.answered.has(b.id))) settleRemaining(capture);
+    return enterButtonsSummary(capture);
+  }
   const order = [...items.keys()].map((i) => (capture.index + 1 + i) % items.length);
   // Les boutons avancés ne se demandent pas pas à pas : ils se relèvent depuis le récapitulatif.
   const next = order.find((i) => !items[i]!.advanced && !capture.answered.has(items[i]!.id));
@@ -1625,13 +1664,19 @@ function handleButtonsSummaryKey(input: Input): void {
     else redoButton(capture, row.index);
   };
   const tried = set.tried.find((id) => keys[id] === code);
+  const triedBefore = tried !== undefined && capture.tried.has(tried);
   if (tried) capture.tried.add(tried);
   const own = (role: keyof KeySet['move']) => keys[set.move[role]] === code;
   if (own('previous')) move(-1);
   else if (own('next')) move(1);
   else if (own('confirm')) run();
-  else if (own('exit')) return;
-  else if (code === PREVIOUS_KEY) previousButton();
+  else if (own('exit')) {
+    // Retour : une première fois, il est seulement essayé (il se coche comme les autres) ; ensuite
+    // il recule d'une étape, comme Retour arrière : le bouton qu'on vient d'essayer ne piège pas.
+    if (!previousStepOf(set)) return;
+    if (triedBefore) previousButton();
+    else capture.notice = t('{exit} fonctionne. Appuie encore dessus pour revenir à l’étape précédente.', { exit: moveName(set, 'exit') });
+  } else if (code === PREVIOUS_KEY) previousButton();
   else if (code === 'ArrowLeft' || code === 'ArrowUp' || KEYS.previous.includes(code)) move(-1);
   else if (code === 'ArrowRight' || code === 'ArrowDown' || KEYS.next.includes(code)) move(1);
   else if (KEYS.confirm.includes(code)) run();
@@ -1723,7 +1768,9 @@ function runButtonsAction(action: ButtonsAction): void {
       if (wizard.phase !== capturePhase(set)) return;
       return finishCapture(capture);
     case 'restart':
-      return startCapture(set);
+      startCapture(set);
+      if (wizard.capture) wizard.capture.everything = true; // « Tout modifier » : les autres boutons aussi, un à un
+      return;
     case 'undo':
       return undoLast(capture);
     case 'defaults':
@@ -1785,6 +1832,19 @@ function finishCapture(capture: ButtonCapture): void {
     return;
   }
   remember(capture, t('Annulé : relevé terminé avec les touches actuelles.'));
+  console.log(`Assistant : relevé ${set.kind} terminé à la souris`); // i18n-ignore : journal
+  settleRemaining(capture);
+  capture.last = t('boutons restants avec leur touche actuelle');
+  enterButtonsSummary(capture);
+}
+
+/**
+ * Les boutons sans réponse gardent la touche en vigueur (sauf si un bouton relevé l'a prise) ; ils
+ * sont dès lors répondus. Pour l'interface, c'est la suite des quatre essentiels : les autres
+ * boutons se relèvent depuis le récapitulatif, avec ces quatre-là (nextButton).
+ */
+function settleRemaining(capture: ButtonCapture): void {
+  const set = capture.set;
   const inForceSet = inForceKeys(set);
   const keys = { ...capture.keys };
   const used = new Set(Object.values(keys).filter(Boolean));
@@ -1797,10 +1857,7 @@ function finishCapture(capture: ButtonCapture): void {
     } else delete keys[b.id];
     capture.answered.add(b.id);
   }
-  console.log(`Assistant : relevé ${set.kind} terminé à la souris`); // i18n-ignore : journal
   capture.keys = keys;
-  capture.last = t('boutons restants avec leur touche actuelle');
-  enterButtonsSummary(capture);
 }
 
 /** Personne n'a touché à rien : les touches actuelles restent (celles des encodeurs sur une nouvelle borne). */
@@ -1966,8 +2023,7 @@ function afterPlunger(outcome: PlungerOutcome): void {
 
 /** Étape « Lanceur » : même écran partout, comme les boutons ; droit sur l'ancien playfield. */
 function plungerViewFor(index: number, base: Record<string, unknown>) {
-  const label = (codes: string[]) => keyLabel(codes[0]);
-  const view = plungerView(wizard.plunger!, only ? t('Enregistrer') : t('Continuer'), { previous: label(KEYS.previous), next: label(KEYS.next), confirm: label(KEYS.confirm), exit: label(KEYS.exit) });
+  const view = plungerView(wizard.plunger!, only ? t('Enregistrer') : t('Continuer'), navNames());
   return {
     ...base,
     rotation: index === previousPlayfieldIndex() ? edgeRotation(previousEdge() ?? 'bottom') : 0,
@@ -2037,8 +2093,7 @@ function afterTilt(outcome: TiltOutcome): void {
 
 /** Étape « Tilt » : même écran partout, comme le lanceur ; droit sur l'ancien playfield. */
 function tiltViewFor(index: number, base: Record<string, unknown>) {
-  const label = (codes: string[]) => keyLabel(codes[0]);
-  const view = tiltView(wizard.tiltStep!, only ? t('Enregistrer') : t('Continuer'), { previous: label(KEYS.previous), next: label(KEYS.next), confirm: label(KEYS.confirm) });
+  const view = tiltView(wizard.tiltStep!, only ? t('Enregistrer') : t('Continuer'), navNames());
   return {
     ...base,
     rotation: index === previousPlayfieldIndex() ? edgeRotation(previousEdge() ?? 'bottom') : 0,
@@ -2091,8 +2146,7 @@ function afterButtonTest(outcome: TestOutcome): void {
 
 /** Étape « Essai et noms des boutons » : même écran partout, droit sur l'ancien playfield. */
 function buttonTestViewFor(index: number, base: Record<string, unknown>) {
-  const label = (codes: string[]) => keyLabel(codes[0]);
-  const view = buttonTestView(wizard.buttonTest!, t('Enregistrer'), { confirm: label(KEYS.confirm) });
+  const view = buttonTestView(wizard.buttonTest!, t('Enregistrer'), navNames());
   return {
     ...base,
     rotation: index === previousPlayfieldIndex() ? edgeRotation(previousEdge() ?? 'bottom') : 0,
@@ -2296,7 +2350,7 @@ function buttonsView(index: number, base: Record<string, unknown>) {
   // Compte à rebours toujours visible : une barre, et la phrase qui dit ce qui se passera à la fin.
   const countdown = capture.deadline === undefined ? undefined : Math.max(0, capture.deadline - Date.now()) / BUTTONS_TIMEOUT_MS;
   const common = { ...base, rotation, highlight: true, name: '', details: '', buttons: list, actions, countdown };
-  const keyOf = (role: keyof KeySet['move']) => keyLabel(capture.keys[set.move[role]]);
+  const keyOf = (role: keyof KeySet['move']) => moveName(set, role, capture.keys[set.move[role]]);
 
   if (wizard.phase === 'buttonsChoice') return choiceView(common, inForceSet);
 
@@ -2311,7 +2365,7 @@ function buttonsView(index: number, base: Record<string, unknown>) {
       // Le nom de l'étape est dans la frise du haut.
       prompt: toTry.length ? t('Essaie les boutons') : stepTitle,
       details: !game
-        ? t('Touches de secours du clavier toujours actives : Tab, flèches, Entrée, Échap.')
+        ? t('Les quatre boutons essentiels servent maintenant à naviguer : relève les autres boutons, corrige-en un, avance ou reviens, sans clavier ni souris. Touches de secours du clavier toujours actives : Tab, flèches, Entrée, Échap.')
         : silenced.length
           ? t('Perdent leur touche dans VPX : {actions}', { actions: silenced.join(', ') })
           : t('Les autres touches de VPX ne changent pas.'),
@@ -2335,19 +2389,22 @@ function buttonsView(index: number, base: Record<string, unknown>) {
       guide: [
         {
           label: t('Choisir'),
-          text: game
-            ? t('Flippers ({left} / {right}) ou flèches, puis Start ({start}) ou Entrée ; ou un clic', choose)
-            : t('Précédent / Suivant ({left} / {right}) ou flèches, puis Valider ({start}) ou Entrée ; ou un clic', choose),
+          text: t('{left} / {right} ou flèches, puis {start} ou Entrée ; ou un clic', choose),
         },
-        { label: t('Revenir'), text: previousStepOf(set) ? t('Retour arrière ou « ◀ Précédent » : étape précédente') : t('rien avant cette étape') },
+        { label: t('Revenir'), text: previousStepOf(set) ? t('{exit}, Retour arrière ou « ◀ Précédent » : étape précédente', choose) : t('rien avant cette étape') },
         {
           label: t('Finir'),
           text: untried.length
             ? t('presse sur la borne les boutons marqués ○, puis « {save} »', { save: only ? t('Enregistrer') : t('Valider') })
             : t('« {save} »', { save: only ? t('Enregistrer') : t('Valider') }),
         },
-        { label: t('Corriger'), text: t('un bouton de la liste pour le refaire, ou « Tout modifier »') },
-        { label: t('Défaire'), text: t('« Annuler la dernière touche » : choisis-la aux flippers ({left} / {right}) puis Start ({start}) ; la touche d’avant revient, autant de fois qu’il faut', choose) },
+        {
+          label: t('Corriger'),
+          text: game
+            ? t('un bouton de la liste pour le refaire, ou « Tout modifier »')
+            : t('choisis un bouton de la liste avec {left} / {right}, puis {start} pour le relever ; ou « Tout modifier »', choose),
+        },
+        { label: t('Défaire'), text: t('« Annuler la dernière touche » : choisis-la avec {left} / {right} puis {start} ; la touche d’avant revient, autant de fois qu’il faut', choose) },
       ],
     };
   }
@@ -2410,11 +2467,10 @@ function captureGuide(capture: ButtonCapture, button: KeySet['items'][number], e
       text: button.required
         ? t('impossible, bouton obligatoire : appuie dessus sur la borne')
         : game
-          ? t('pas ce bouton sur la borne : Exit ({exit}) ou « Passer ce bouton »', { exit })
-          : t('pas de bouton pour ce rôle : Retour ({exit}) ou « Passer ce bouton »', { exit }),
+          ? t('pas ce bouton sur la borne : {exit} ou « Passer ce bouton »', { exit })
+          : t('pas de bouton pour ce rôle : {exit} ou « Passer ce bouton »', { exit }),
     },
-    { label: t('Revenir'), text: t('Retour arrière ou « ◀ Précédent » : {back}', { back }) },
-    {
+    { label: t('Revenir'), text: t('Retour arrière ou « ◀ Précédent » : {back}', { back }) },    {
       label: t('Finir'),
       text: redoingOne(capture)
         ? t('« Terminer le relevé » : retour au récapitulatif')
@@ -2433,7 +2489,6 @@ function captureGuide(capture: ButtonCapture, button: KeySet['items'][number], e
 function choiceView(common: Record<string, unknown>, inForceSet: SetKeys) {
   const capture = wizard.capture!;
   const seconds = capture.deadline === undefined ? undefined : Math.max(0, Math.ceil((capture.deadline - Date.now()) / 1000));
-  const label = (codes: string[]) => keyLabel(codes[0]);
   const offer = joystickOffer();
   return {
     ...common,
@@ -2446,12 +2501,7 @@ function choiceView(common: Record<string, unknown>, inForceSet: SetKeys) {
     notice: seconds === undefined ? undefined : t('Sans réponse dans {n} s : ces touches sont gardées, l’assistant passe aux écrans.', { n: seconds }),
     // VPX en cours d'installation : le clavier marche tout de suite, les joysticks seront lus à la fin.
     step: vpxPrep.state === 'installing' ? joystickLine() : (offer ?? t('Sur cet écran, les boutons choisissent : rien n’est relevé.')),
-    hint: t('Flippers ({left} / {right}) ou flèches : choisir · Start ({start}) ou Entrée : valider · Exit ({exit}) : modifier mes boutons · Clic : l’un ou l’autre', {
-      start: label(KEYS.confirm),
-      left: label(KEYS.previous),
-      right: label(KEYS.next),
-      exit: label(KEYS.exit),
-    }),
+    hint: t('{previous} / {next} ou flèches : choisir · {confirm} ou Entrée : valider · {exit} : modifier mes boutons · Clic : l’un ou l’autre', navNames()),
   };
 }
 
@@ -2550,7 +2600,7 @@ function handleLayoutKey(is: (group: string[]) => boolean): boolean {
     else if (back && wizard.flipWarning === wizard.flipperEdge) {
       wizard.flipWarning = undefined;
       wizard.keepEdge = wizard.flipperEdge;
-      wizard.notice = t('Orientation de Windows gardée : {names} n’est pas touché. Dans Cyber Pinball, les tables seront à l’envers pour toi. Start : continuer.', { names: frontendNames(otherFrontends) });
+      wizard.notice = t('Orientation de Windows gardée : {names} n’est pas touché. Dans Cyber Pinball, les tables seront à l’envers pour toi. {confirm} : continuer.', { names: frontendNames(otherFrontends), confirm: nav('confirm') });
     }
     // Orientation seule : rien avant cette question, Exit propose de quitter sans enregistrer.
     else if (back) {
@@ -2616,7 +2666,7 @@ async function flipPlayfield(fix: OrientationFix): Promise<void> {
   if (!done || turn === 0) {
     // Le bord suit l'image réellement affichée, même si Windows s'est arrêté en route.
     wizard.keepEdge = wizard.flipperEdge;
-    wizard.notice ??= t('Windows n’a pas tourné l’écran. Start : continuer quand même.');
+    wizard.notice ??= t('Windows n’a pas tourné l’écran. {confirm} : continuer quand même.', { confirm: nav('confirm') });
     broadcast();
     return;
   }
@@ -2652,8 +2702,8 @@ async function revertFlip(timedOut: boolean): Promise<void> {
   wizard.keepEdge = wizard.flipperEdge;
   if (done) {
     wizard.notice = timedOut
-      ? t('Pas de réponse : orientation d’origine rétablie. Start : continuer, tables à l’envers pour toi.')
-      : t('Orientation d’origine rétablie. Start : continuer, tables à l’envers pour toi.');
+      ? t('Pas de réponse : orientation d’origine rétablie. {confirm} : continuer, tables à l’envers pour toi.', { confirm: nav('confirm') })
+      : t('Orientation d’origine rétablie. {confirm} : continuer, tables à l’envers pour toi.', { confirm: nav('confirm') });
   }
   broadcast();
 }
@@ -2681,7 +2731,7 @@ async function changeOrientation(index: number, rotation: Rotation, working: str
     wizard.notice = undefined;
     return true;
   } catch (err) {
-    wizard.notice = t('{error} Start : continuer quand même.', { error: (err as Error).message });
+    wizard.notice = t('{error} {confirm} : continuer quand même.', { error: (err as Error).message, confirm: nav('confirm') });
     try {
       redetect();
     } catch {
@@ -3391,7 +3441,7 @@ function goBack(): void {
   if (role.id === 'dmd') wizard.dmdKind = undefined;
   // Le rôle qui lui avait cédé une part de son écran le retrouve entier.
   for (const r of ANCILLARY_ROLES) if (r !== role.id && wizard.assignments[r] === current) delete wizard.zones[r];
-  const at = roleOptions().findIndex((o) => !o.free && o.display === current && (zone ? Boolean(o.zone && sameZone(o.zone, zone)) : !o.zone) && (!kind || !o.dmdKind || o.dmdKind === kind));
+  const at = roleOptions().findIndex((o) => !o.free && !o.none && o.display === current && (zone ? Boolean(o.zone && sameZone(o.zone, zone)) : !o.zone) && (!kind || !o.dmdKind || o.dmdKind === kind));
   wizard.option = at >= 0 ? at : defaultOption();
 }
 
@@ -3500,6 +3550,8 @@ interface RoleOption {
   free?: boolean;
   /** Rôle dmd : FullDMD ou DMD seul, ce que dit cette réponse. */
   dmdKind?: DmdKind;
+  /** « Aucun écran » : dernière réponse d'un rôle facultatif, la seule que les boutons de la borne atteignent. */
+  none?: boolean;
 }
 
 /**
@@ -3511,6 +3563,7 @@ function roleOptions(): RoleOption[] {
   const role = ROLES[wizard.roleIndex];
   const options = placedOptions();
   if (role && role.id !== 'playfield' && options.length) options.push({ display: freeTarget(role.id as AncillaryRoleId), label: t('placer librement…'), free: true });
+  if (role && !role.required && options.length) options.push({ display: 0, label: t('aucun écran'), none: true });
   return options;
 }
 
@@ -3588,9 +3641,9 @@ function defaultOption(): number {
   const known = displays.findIndex((d) => fp && fingerprintOf(d).key === fp);
   const zone = role && role.id !== 'playfield' ? previous?.zones?.[role.id] : undefined;
   const kind = role?.id === 'dmd' && previous ? dmdKindOf(previous) : undefined;
-  const exact = options.findIndex((o) => !o.free && o.display === known && (zone ? Boolean(o.zone && sameZone(o.zone, zone)) : !o.zone) && (!kind || !o.dmdKind || o.dmdKind === kind));
+  const exact = options.findIndex((o) => !o.free && !o.none && o.display === known && (zone ? Boolean(o.zone && sameZone(o.zone, zone)) : !o.zone) && (!kind || !o.dmdKind || o.dmdKind === kind));
   // Sinon le même écran : la zone du backglass, par exemple, dépend du choix fait ensuite pour le DMD.
-  const sameScreen = options.findIndex((o) => !o.free && o.display === known);
+  const sameScreen = options.findIndex((o) => !o.free && !o.none && o.display === known);
   return Math.max(0, exact >= 0 ? exact : sameScreen);
 }
 
@@ -4017,8 +4070,8 @@ function viewForPhase(index: number) {
               ? t('{names} sont installés sur ce PC. L’orientation de l’écran est un réglage de Windows : la changer met aussi leurs tables et leur front-end à l’envers.', { names })
               : t('{names} est installé sur ce PC. L’orientation de l’écran est un réglage de Windows : la changer met aussi ses tables et son front-end à l’envers.', { names }),
           hint: flip
-            ? t('Start : retourner l’écran quand même · Exit : garder l’orientation de Windows (tables à l’envers dans Cyber Pinball)')
-            : t('Start : tourner l’écran quand même · Exit : garder l’orientation de Windows (tables à l’envers dans Cyber Pinball)'),
+            ? t('{confirm} : retourner l’écran quand même · {exit} : garder l’orientation de Windows (tables à l’envers dans Cyber Pinball)', navNames())
+            : t('{confirm} : tourner l’écran quand même · {exit} : garder l’orientation de Windows (tables à l’envers dans Cyber Pinball)', navNames()),
           actions: controls([
             { role: 'confirm', label: flip ? t('Retourner quand même') : t('Tourner quand même') },
             { role: 'exit', label: t('Garder l’orientation de Windows') },
@@ -4037,11 +4090,12 @@ function viewForPhase(index: number) {
             ? undefined
             : fix
               ? fix.delta === 180
-                ? t('VPX afficherait les tables flippers {edge} : Start retourne l’écran dans Windows pour les mettre de ton côté.', { edge: EDGE_LABELS[vpxEdge] })
-                : t('VPX afficherait les tables flippers {edge} : Start tourne l’écran dans Windows pour les mettre de ton côté.', { edge: EDGE_LABELS[vpxEdge] })
+                ? t('VPX afficherait les tables flippers {edge} : {confirm} retourne l’écran dans Windows pour les mettre de ton côté.', { edge: EDGE_LABELS[vpxEdge], confirm: nav('confirm') })
+                : t('VPX afficherait les tables flippers {edge} : {confirm} tourne l’écran dans Windows pour les mettre de ton côté.', { edge: EDGE_LABELS[vpxEdge], confirm: nav('confirm') })
               : t('VPX affichera les tables flippers {edge}, à l’envers pour toi.', { edge: EDGE_LABELS[vpxEdge] })),
-        hint: t('Flippers : tourner jusqu’à lire ce texte à l’endroit, la bande de ton côté · Start : {confirm} · Exit : revenir', {
-          confirm: fix ? t('retourner l’écran pour VPX') : t('valider'),
+        hint: t('{previous} / {next} : tourner jusqu’à lire ce texte à l’endroit, la bande de ton côté · {confirm} : {action} · {exit} : revenir', {
+          ...navNames(),
+          action: fix ? t('retourner l’écran pour VPX') : t('valider'),
         }),
         // Orientation seule : rien avant, Exit propose de quitter (bouton du haut).
         actions: controls([
@@ -4062,7 +4116,7 @@ function viewForPhase(index: number) {
         measure: `${seconds} s`,
         step: t('Les tables auront leurs flippers de ton côté. Ce texte est-il toujours à l’endroit ?'),
         notice: base.notice ?? t('Sans réponse, retour à l’orientation d’origine dans {n} s.', { n: seconds }),
-        hint: t('Start : garder cette orientation · Exit : revenir à l’orientation d’origine'),
+        hint: t('{confirm} : garder cette orientation · {exit} : revenir à l’orientation d’origine', navNames()),
         actions: controls([
           { role: 'confirm', label: t('Garder cette orientation'), primary: true },
           { role: 'exit', label: t('Revenir à l’orientation d’origine') },
@@ -4082,7 +4136,7 @@ function viewForPhase(index: number) {
           : wizard.diagonal === fromEdid
             ? t('{cm} cm, taille annoncée par l’écran. Vérifie-la : certains téléviseurs se trompent.', { cm: Math.round(wizard.diagonal * 2.54) })
             : t('{cm} cm. L’écran annonce {inches}″.', { cm: Math.round(wizard.diagonal * 2.54), inches: fromEdid }),
-      hint: t('Flippers : moins / plus · Start : valider · Exit : revenir'),
+      hint: t('{previous} / {next} : moins / plus · {confirm} : valider · {exit} : revenir', navNames()),
       actions: controls([
         { role: 'back', label: t('Revenir') },
         { role: 'previous', label: t('− Moins') },
@@ -4107,7 +4161,7 @@ function viewForPhase(index: number) {
       // du haut (« BACKGLASS · 1920 × 1080 · PLEIN ÉC… », novembre 2026).
       hint: panelHere ? '' : t('Tire une zone pour la déplacer, jusque sur un autre écran · tire un coin pour la redimensionner'),
       notice: undefined,
-      arrange: panelHere ? { ...arrangePanel(host, wizard.arrange, (codes) => formatList(codes.map(keyLabel).slice(0, 2), 'or')), findings: arrangeFindings() } : undefined,
+      arrange: panelHere ? { ...arrangePanel(host, wizard.arrange, (codes) => (codes === KEYS.previous ? nav('previous') : codes === KEYS.next ? nav('next') : codes === KEYS.confirm ? nav('confirm') : nav('back'))), findings: arrangeFindings() } : undefined,
     };
   }
 
@@ -4125,14 +4179,18 @@ function viewForPhase(index: number) {
     const named = option?.dmdKind ? dmdKindLabel(option.dmdKind) : role.label;
     return {
       ...base,
-      highlight: option?.display === index,
-      prompt: option?.free
+      highlight: !option?.none && option?.display === index,
+      prompt: option?.none
+        ? t('{role} : aucun écran', { role: named })
+        : option?.free
         ? t('{role} : placer librement…', { role: role.label })
         : option?.label
           ? t('{role} {option} ?', { role: named, option: option.label })
           : t('{role} ?', { role: named }),
       // « Rôle 1 sur 4 » : dans la frise du haut (progressCount).
-      step: option?.free
+      step: option?.none
+        ? t('Ce rôle n’aura aucun écran : VPX n’affichera pas le {role}.', { role: role.label })
+        : option?.free
         ? t('L’éditeur de disposition, pour placer le {role} où tu veux, puis retour ici.', { role: role.label })
         : option?.dmdKind === 'fulldmd'
           ? t('Un FullDMD montre l’image du jeu sur tout l’écran, son DMD incrusté.')
@@ -4141,27 +4199,30 @@ function viewForPhase(index: number) {
             : role.id === 'dmd'
               ? t('Quel écran affiche le DMD ou le FullDMD ?')
               : t('Quel écran affiche le {role} ?', { role: role.label }),
-      hint: t('{flippers} · Start : {confirm} · Exit : {exit}', {
-        flippers: placed
+      hint: t('{names} : {choose} · {confirm} : {action} · {exit} : revenir', {
+        names: t('{previous} / {next}', { previous: nav('previous'), next: nav('next') }),
+        choose: placed
           ? role.required
-            ? t("Flippers : changer d'écran ou de disposition")
-            : t("Flippers : changer d'écran ou de disposition, ou placer librement")
+            ? t("changer d'écran ou de disposition")
+            : t("changer d'écran ou de disposition, ou placer librement, ou aucun écran")
           : role.required
-            ? t("Flippers : changer d'écran")
-            : t("Flippers : changer d'écran, ou placer librement"),
-        confirm: option?.free ? t('ouvrir l’éditeur') : t('valider'),
-        exit: role.required ? t('quitter sans enregistrer ?') : t('aucun écran pour ce rôle'),
+            ? t("changer d'écran")
+            : t("changer d'écran, placer librement, ou aucun écran"),
+        confirm: nav('confirm'),
+        action: option?.free ? t('ouvrir l’éditeur') : t('valider'),
+        exit: nav('back'),
       }),
-      // Sur l'écran proposé, celui que le joueur regarde. Le playfield, obligatoire, n'a pas
-      // « Aucun écran » : son Exit est la sortie sans enregistrer, déjà en haut de chaque écran.
+      // Sur l'écran proposé, celui que le joueur regarde. « Aucun écran » (rôle facultatif) est la
+      // dernière réponse du cycle ; le clic sur son bouton la donne d'un coup. Le playfield, obligatoire,
+      // n'a pas cette réponse : la sortie sans enregistrer est le bouton du haut de chaque écran.
       actions:
-        option?.display === index
+        (option?.none ? index === (wizard.assignments.playfield ?? 0) : option?.display === index)
           ? controls([
-              wizard.roleIndex > 0 && { role: 'back', label: t('Revenir') },
+              (wizard.roleIndex > 0 || !only) && { role: 'back', label: t('Revenir') },
               { role: 'previous', label: t('◀ Écran précédent') },
               { role: 'next', label: t('Écran suivant ▶') },
               { role: 'confirm', label: option?.free ? t('Ouvrir l’éditeur') : t('Valider'), primary: true },
-              !role.required && { role: 'exit', label: t('Aucun écran') },
+              !role.required && { role: 'exit', label: t('Aucun écran'), clickOnly: true },
             ])
           : undefined,
     };
@@ -4205,14 +4266,14 @@ function viewForPhase(index: number) {
       findings: [...channelNotices(), ...plan!.findings],
       target: preview.vpx.iniPath,
       hint: only
-        ? t('Start : enregistrer ({step} seulement) · Exit : recommencer l’étape · Retour arrière : revenir', { step: only.label.toLowerCase() })
-        : t('Start : enregistrer et écrire VPinballX.ini · Exit : recommencer'),
+        ? t('{confirm} : enregistrer ({step} seulement) · {exit} : revenir · clic sur « Recommencer l’étape » : tout reprendre', { ...navNames(), step: only.label.toLowerCase() })
+        : t('{confirm} : enregistrer et écrire VPinballX.ini · {exit} : revenir · clic sur « Recommencer » : tout reprendre', navNames()),
       // Sous le panneau, sur l'écran du playfield (screen.js) : celui que le joueur regarde.
       actions: base.assignedRole === 'playfield'
         ? controls([
             { role: 'back', label: t('Revenir') },
             { role: 'confirm', label: t('Enregistrer'), primary: true },
-            { role: 'exit', label: only ? t('Recommencer l’étape') : t('Recommencer') },
+            { role: 'exit', label: only ? t('Recommencer l’étape') : t('Recommencer'), clickOnly: true },
           ])
         : undefined,
     };
@@ -4302,7 +4363,7 @@ function setupsScreen(base: Record<string, unknown>, assignedRole: RoleId | unde
 }
 
 /** L'aide des listes de l'étape « Son », la même à chaque question. */
-const SOUND_HINT = () => t('Flippers : choisir · Start : valider · Exit : revenir');
+const SOUND_HINT = () => t('{previous} / {next} : choisir · {confirm} : valider · {exit} : revenir', navNames());
 
 /**
  * Étapes « Son » et « Canaux » : la question s'affiche sur le playfield, que le
