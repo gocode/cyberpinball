@@ -139,6 +139,21 @@ export function edgeRotation(edge: FlipperEdge): Rotation {
   return ({ bottom: 0, left: 90, top: 180, right: 270 } as const)[edge];
 }
 
+/**
+ * Rotation dessinée sur l'écran n° `index` pour que le playfield soit droit pour le joueur.
+ * Le bord choisi dans la session (l'écran du playfield désigné pendant l'assistant) prime sur le
+ * modèle enregistré : un premier lancement n'a pas de modèle, et son orientation, définie avant
+ * le son et les boutons, doit s'appliquer à toutes les étapes suivantes. Les autres écrans ne tournent pas.
+ */
+export function playfieldViewRotation(
+  index: number,
+  session: { playfieldIndex: number | undefined; edge: FlipperEdge },
+  saved: { playfieldIndex: number; edge: FlipperEdge | undefined },
+): Rotation {
+  if (session.playfieldIndex !== undefined) return index === session.playfieldIndex ? edgeRotation(session.edge) : 0;
+  return index === saved.playfieldIndex ? edgeRotation(saved.edge ?? 'bottom') : 0;
+}
+
 export interface PlayfieldLayout {
   flipperEdge: FlipperEdge;
   /**

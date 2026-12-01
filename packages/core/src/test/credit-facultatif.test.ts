@@ -4,8 +4,9 @@ import { buttonKeys, buttonProblems, COIN_BUTTONS, DEFAULT_BUTTONS, displayKeys,
 import { IniDocument } from '../ini';
 import type { CabinetButtons } from '../model';
 
-// Crédit 1 est facultatif : une borne peut n'avoir que Crédit 2. Invariant : au moins un monnayeur
-// (Crédit 1 à 4), et rien dans le logiciel ne suppose que Crédit 1 existe.
+// Le bouton « Crédit » (VPX Credit2) est facultatif : une borne peut n'avoir que « Crédit 2 » (VPX Credit1,
+// la petite pièce). Invariant : au moins un monnayeur (Crédit, Crédit 2, 3 ou 4), et rien dans le logiciel
+// ne suppose que « Crédit » existe.
 
 const SANS_CREDIT: CabinetButtons = { leftFlipper: 'KeyA', rightFlipper: 'KeyS', start: 'Digit2', exit: 'KeyQ', plunger: 'KeyW' };
 const CREDIT_2_SEUL: CabinetButtons = { ...SANS_CREDIT, credit2: 'Digit3' };
@@ -14,12 +15,12 @@ test('monnayeurs : Crédit 2 seul est un relevé valable, sans monnayeur il ne l
   assert.deepEqual(buttonProblems(CREDIT_2_SEUL), []);
   assert.deepEqual(buttonProblems({ ...SANS_CREDIT, credit: 'Digit5' }), []);
   for (const id of COIN_BUTTONS) assert.deepEqual(buttonProblems({ ...SANS_CREDIT, [id]: 'Digit3' }), [], id);
-  assert.deepEqual(buttonProblems(SANS_CREDIT), ['Aucun monnayeur : relève Crédit, ou la Petite pièce, Crédit 3 ou 4 dans les boutons avancés']);
+  assert.deepEqual(buttonProblems(SANS_CREDIT), ['Aucun monnayeur : relève Crédit, ou Crédit 2, 3 ou 4 dans les boutons avancés']);
 });
 
 test('monnayeurs : un relevé valable n’est pas remplacé par les touches par défaut, un relevé sans monnayeur l’est', () => {
   assert.deepEqual(buttonKeys(CREDIT_2_SEUL), CREDIT_2_SEUL);
-  assert.equal(buttonKeys(CREDIT_2_SEUL).credit, undefined, 'Crédit 1 reste sans touche');
+  assert.equal(buttonKeys(CREDIT_2_SEUL).credit, undefined, 'Crédit reste sans touche');
   assert.deepEqual(buttonKeys(SANS_CREDIT), { ...DEFAULT_BUTTONS });
 });
 

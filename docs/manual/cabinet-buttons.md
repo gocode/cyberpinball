@@ -168,10 +168,12 @@ Polled 100 times a second in the main process (`packages/win-displays/src/joysti
   Tests: [first-run.test.ts](../../packages/core/src/test/first-run.test.ts).
 
 **Advanced buttons** ("Boutons" (Buttons) step of the wizard and of the cabinet buttons settings).
-A folded section, at the bottom of the list, lets you assign Credit 2, 3 and 4 (other coin slots), Fire (the lockbar), Show rules, Debug mode (VPX's display statistics) and Night mode.
-All of them are optional and empty by default; the wizard does not ask for them one by one.
-Credit 1 is optional too: a cabinet only needs one coin slot, Credit 1 or one of Credits 2 to 4.
-With no key, Credit 1 is no longer active in VPX, and VPX's in-game menu, the help and "Annuler les changements" (Cancel the changes) follow the first coin slot captured.
+They have their own screen, the second one of the game buttons: "Valider" (Confirm) on the game buttons summary opens it ("◀ Précédent" (Previous) goes back), with its "Advanced buttons" pill in the step bar.
+There you assign Coin 2, 3 and 4 (other coin slots), Fire (the lockbar), Show rules, Debug mode (VPX's display statistics) and Night mode.
+All of them are optional and empty by default; the wizard does not ask for them one by one: pick a button to give it a key, or confirm as is ("No advanced button" empties them all at once).
+The two screens share their keys: a key already taken by a button of the other screen is taken over as on the first one.
+Coin is optional too: a cabinet only needs one coin slot, Coin or one of Coins 2 to 4 (Coin 2 is the small coin, which often pays only half a credit).
+With no key, Coin is no longer active in VPX, and VPX's in-game menu, the help and "Annuler les changements" (Cancel the changes) follow the first coin slot captured.
 The Night mode button toggles the mode in one press, in the front-end as in a game (see [Sound](sound.md)).
 The analogue triggers of game controllers can be captured as interface and game buttons, with their axis and direction recognised by SDL and passed on to VPX; the analogue sensors of pincabs do not become buttons.
 

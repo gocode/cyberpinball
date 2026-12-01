@@ -59,7 +59,7 @@ test('frise des étapes : chaque étape de l’assistant y a sa place, une seule
   // Sauf les étapes à part (essai des boutons, 28/11/2026) : elles n'entrent jamais dans l'assistant complet.
   assert.deepEqual([...progress.progressPhases()].sort(), WIZARD_PHASES.filter((p) => p !== 'done' && !STANDALONE_PHASES.includes(p)).sort());
   const items = progress.progressView('assign', undefined, 'Rôle 2 sur 4')!;
-  assert.deepEqual(items.map((i) => i.state), ['done', 'current', 'todo', 'todo', 'todo', 'todo', 'todo', 'todo', 'todo']);
+  assert.deepEqual(items.map((i) => i.state), ['done', 'current', 'todo', 'todo', 'todo', 'todo', 'todo', 'todo', 'todo', 'todo']);
   assert.deepEqual(items.filter((i) => i.label).map((i) => i.label), ['Écrans · Rôle 2 sur 4'], 'seule l’étape en cours est nommée');
   // Étape refaite seule : une pastille, son nom ; rien une fois l'assistant fini.
   assert.deepEqual(progress.progressView('buttons', 'Boutons du jeu', 'Bouton 1 sur 6'), [{ label: 'Boutons du jeu · Bouton 1 sur 6', state: 'current' }]);

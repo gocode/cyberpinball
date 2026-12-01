@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ADVANCED_BUTTONS, BUTTONS, buttonInfo, buttonKeys, DEFAULT_BUTTONS, sdlScancode, vpxInputSettings } from '../buttons';
+import { ADVANCED_BUTTONS, BUTTONS, buttonInfo, buttonKeys, buttonProblems, COIN_BUTTONS, DEFAULT_BUTTONS, sdlScancode, vpxInputSettings } from '../buttons';
 import { IniDocument } from '../ini';
 import { setLanguage } from '../i18n';
 import type { CabinetButtons } from '../model';
@@ -19,6 +19,16 @@ test('crédit plein : le bouton affiché d’office envoie Credit2, la petite pi
   assert.deepEqual(buttonInfo('credit2').vpx, ['Credit1']);
   assert.ok(ADVANCED_BUTTONS.some((b) => b.id === 'credit2'));
   assert.equal(DEFAULT_BUTTONS.credit2, undefined, 'la petite pièce n’a pas de touche d’office');
+});
+
+test('crédit plein : les monnayeurs se nomment Crédit, Crédit 2, Crédit 3, Crédit 4 (plus de « Petite pièce »)', () => {
+  setLanguage('fr');
+  assert.deepEqual(COIN_BUTTONS.map((id) => buttonInfo(id).label), ['Crédit', 'Crédit 2', 'Crédit 3', 'Crédit 4']);
+  assert.ok(!buttonProblems(BASE).join(' ').includes('Petite pièce'), 'le message d’erreur ne cite plus la petite pièce');
+  assert.ok(buttonProblems(BASE).some((p) => p.includes('Crédit 2')), 'sans monnayeur, le message nomme Crédit 2');
+  setLanguage('en');
+  assert.equal(buttonInfo('credit2').label, 'Coin 2');
+  setLanguage('fr');
 });
 
 test('crédit plein : une borne par défaut met le crédit plein sur 5 et laisse la petite pièce sans touche', () => {

@@ -75,6 +75,8 @@ test('boutons du jeu au clavier : chaque action relevée et enregistrée, un bou
         ...keyboard('KeyA'), // le flipper gauche, redemandé après le dernier bouton
         // Essai des boutons principaux, puis Start enregistre.
         ...keyboard('KeyA', 'KeyS', 'KeyQ', 'Digit2'),
+        // Start valide : l'écran des boutons avancés suit (1/12/2026), validé tel quel ; l'étape seule s'enregistre.
+        'click:#actions button:nth-child(1)',
       ],
       ['--boutons'],
     );
@@ -126,6 +128,7 @@ test('assistant complet au clavier : boutons de l’interface puis du jeu relev�
         'click:#actions button:nth-child(4)',
         ...keyboard(...Object.values(GAME_BY_KEYBOARD)),
         ...keyboard('KeyA', 'KeyS', 'KeyQ', 'Digit2'),
+        'click:#actions button:nth-child(1)', // boutons avancés : valider tels quels
         'CtrlQ',
       ],
       [],
@@ -142,7 +145,7 @@ test('assistant complet au clavier : boutons de l’interface puis du jeu relev�
     // Les deux relevés validés au clavier : la question de Ctrl+Q arrive après les boutons.
     const quit = /Assistant : « Quitter sans enregistrer \? » \((\w+)\)/.exec(output);
     assert.ok(quit, output);
-    assert.ok(!['buttons', 'buttonsSummary', 'navigation', 'navigationSummary'].includes(quit[1]!), `encore au relevé : ${quit[1]}`);
+    assert.ok(!['buttons', 'buttonsSummary', 'advanced', 'advancedSummary', 'navigation', 'navigationSummary'].includes(quit[1]!), `encore au relevé : ${quit[1]}`);
   } finally {
     removeTempDir(dir);
   }
@@ -178,7 +181,8 @@ test('boutons du jeu au joystick (Pinscape, croix d’une manette) et au clavier
         'Clavier:Digit5', // crédit au clavier
         'JoyCroix:up', // lanceur à la croix (manette en XInput)
         ...repeat('Joy3', BUTTONS.filter((b) => !b.advanced).length - 6), // Exit passe les boutons facultatifs
-        'Joy0', 'Joy1', 'Joy3', 'Joy2', // essai, Start enregistre
+        'Joy0', 'Joy1', 'Joy3', 'Joy2', // essai, Start valide : les boutons avancés suivent
+        'click:#actions button:nth-child(1)', // boutons avancés : valider tels quels, l'étape s'enregistre
       ],
       ['--boutons'],
       { CYBERPINBALL_SDL: dll },

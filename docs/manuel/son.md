@@ -126,7 +126,7 @@ La réglette dit pourquoi le son ne bouge pas (Windows ne répond pas, aucune so
 Pour jouer sans déranger, le mode nuit baisse d'un coup ce que tu choisis, ligne par ligne : un voile noir sur les écrans du front-end, le son (un pourcentage du volume de Windows, 0 % pour le muet), la luminosité ou l'extinction des LED, les toys coupés (solénoïdes, shaker…).
 **Réglages** : Menu système > Ma borne > « Configuration de la borne » > « Mode nuit » (ligne après le son) : écrans, son, LED, toys, horaire.
 Il s'active depuis les réglages, d'un bouton de l'interface facultatif, ou, au choix, la nuit de l'horaire de la borne (lien facultatif) ; éteint pendant la nuit, l'horaire ne le rallume pas avant la nuit suivante.
-Le bouton se relève à l'étape « Boutons de l'interface », en plus du bouton avancé des boutons du jeu (section repliée « Boutons avancés » du récapitulatif, vide par défaut) : un appui l'active ou le retire, au front-end comme en partie.
+Le bouton se relève à l'étape « Boutons de l'interface », en plus du bouton avancé des boutons du jeu (second écran « Boutons avancés », vide par défaut) : un appui l'active ou le retire, au front-end comme en partie.
 Le voile noir s'applique dans la roue et les menus (plus seulement en mode attente), jamais pendant une partie.
 À la désactivation, le volume d'avant revient, sauf une sortie que tu as réglée aux boutons entre-temps.
 Pendant une partie, les toys et les LED suivent aussi, par une variante du `Cabinet.xml` posée le temps de la partie (journal de restauration : un plantage se répare au démarrage suivant).

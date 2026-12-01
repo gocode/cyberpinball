@@ -132,7 +132,7 @@ export const BUTTONS: readonly ButtonInfo[] = [
   { id: 'volumeMute', get label() { return t('Muet'); }, get how() { return t('Coupe ou rétablit le son de toute la borne'); }, required: false, vpx: [] },
   // Boutons avancés (section repliée « Boutons avancés ») : des actions de VPX 10.8.1 qu'aucun encodeur
   // n'envoie d'office. Sans touche, l'action garde celle de VPX (ou aucune) : rien n'est écrit.
-  { id: 'credit2', get label() { return t('Petite pièce'); }, get how() { return t('Le monnayeur de la petite pièce (Crédit 1 de VPX) : selon le tarif de la table, elle ne paie souvent qu’un demi-crédit, il en faut alors deux pour une partie'); }, required: false, vpx: ['Credit1'], advanced: true, noKeyWhenUnset: true },
+  { id: 'credit2', get label() { return t('Crédit 2'); }, get how() { return t('Le deuxième monnayeur, celui de la petite pièce (Crédit 1 de VPX) : selon le tarif de la table, il ne paie souvent qu’un demi-crédit, il en faut alors deux pour une partie'); }, required: false, vpx: ['Credit1'], advanced: true, noKeyWhenUnset: true },
   { id: 'credit3', get label() { return t('Crédit 3'); }, get how() { return t('Un troisième monnayeur, pour les tables qui en ont trois'); }, required: false, vpx: ['Credit3'], advanced: true },
   { id: 'credit4', get label() { return t('Crédit 4'); }, get how() { return t('Un quatrième monnayeur, pour les tables qui en ont quatre'); }, required: false, vpx: ['Credit4'], advanced: true },
   // Lockbar de VPX : le bouton « Fire » des flippers à barre de verrouillage (Alt gauche d'office).
@@ -247,7 +247,7 @@ export const GAME_KEYS: KeySet = {
   tried: MAIN_GAME_BUTTONS,
   refused: (_id, code) => refusedKey(code),
   // Crédit 1 à 4 : au moins un monnayeur, pas forcément le premier.
-  needsOne: { ids: COIN_BUTTONS, problem: () => t('Aucun monnayeur : relève Crédit, ou la Petite pièce, Crédit 3 ou 4 dans les boutons avancés') },
+  needsOne: { ids: COIN_BUTTONS, problem: () => t('Aucun monnayeur : relève Crédit, ou Crédit 2, 3 ou 4 dans les boutons avancés') },
 };
 
 /**
@@ -1184,7 +1184,7 @@ const VPX_ACTION_LABELS: Record<string, string> = {
   get UIDown() { return t('Menu de VPX : ligne suivante'); },
   get UILeft() { return t('Menu de VPX : diminuer ou annuler'); },
   get UIRight() { return t('Menu de VPX : augmenter ou valider'); },
-  get Credit1() { return t('Petite pièce'); },
+  get Credit1() { return t('Crédit 2'); },
   get Credit2() { return t('Crédit'); },
   get Credit3() { return t('Crédit 3'); },
   get Credit4() { return t('Crédit 4'); },
