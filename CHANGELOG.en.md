@@ -9,6 +9,7 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- In-game settings menu: VPX's two volume lines now say what they actually control. The playfield volume becomes "Sound effects volume" (flippers, ball, bumpers) and the backglass volume becomes "Music and voices volume", so they are no longer mistaken for the "Output" lines (one per speaker pair). The table settings use the same names.
 - Excluding VPX from Defender scans is now always reachable, without waiting for a game to be slowed down. As soon as VPX is installed, Cabinet health (overview and the "Performance" tab) shows the line "VPX is not excluded from Defender scans", which opens the screen to set or remove the exclusion. While nothing has been measured the line is neutral: no badge.
 - Real DMD: the PinDMD v3 is now the fourth supported display, after the ZeDMD, the PIN2DMD and the Pixelcade. Cyber Pinball drives it itself, in the DMD server, in game and in the menus, because VPX's DMD module does not know it. This feature ships untested on a real PinDMD v3: only the frame format, taken from libdmdutil, is checked. If you own one, try it and tell us whether it works.
 - The PinDMD v3 has no known USB identifier, so it is never recognized on its own. In "Settings, Real DMD", set "PinDMD3" to "Yes"; the DMD server then looks for the board on the serial ports (one try every 10 seconds) and the log says why no port answers. Close Popper and dmdext first, only one program at a time can open the board.

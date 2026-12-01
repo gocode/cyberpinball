@@ -261,9 +261,9 @@ export function createInGameMenu(opts: {
   let game: InGameContext | undefined;
   let comboTimer: NodeJS.Timeout | undefined;
   let stopWatch: (() => void) | undefined;
-  /** Volume du plateau de la partie (playfield-volume.ts) : la ligne « Volume du plateau » du menu. */
+  /** Volume des bruits de la partie (playfield-volume.ts) : la ligne « Volume des bruits » du menu. */
   let volume: PlayfieldVolumeSession | undefined;
-  /** Volume du backglass (MusicVolume) : la ligne « Volume du backglass », même mécanique. */
+  /** Volume de la musique et des voix (MusicVolume) : la ligne « Volume de la musique et des voix », même mécanique. */
   let music: PlayfieldVolumeSession | undefined;
   /** Volume de chaque sortie audio (output-volumes.ts) : les lignes « Sortie », par table. */
   let outputs: OutputVolumeSession | undefined;

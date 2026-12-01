@@ -252,13 +252,13 @@ export interface DmdMenuHost {
   /** Intensité de la Vision 3D, telle que la ligne la montre (« 75 % »). */
   vision3dIntensity?: string;
   /**
-   * Volume du plateau de la partie (0 à 100, playfield-volume.ts) : la ligne « Volume du plateau » le règle par pas
+   * Volume des bruits de la partie (0 à 100, playfield-volume.ts) : la ligne « Volume des bruits » le règle par pas
    * de 5, tout de suite et sans « Enregistrer ». Absent : ligne cachée.
    */
   playfieldVolume?: number;
   /** Comment le volume du plateau prend effet (en direct, ou à la prochaine partie) : dit à l'ouverture de la ligne. */
   playfieldVolumeNote?: string;
-  /** Volume du backglass (MusicVolume : musique et voix), même mécanique que le volume du plateau. Absent : ligne cachée. */
+  /** Volume de la musique et des voix (MusicVolume : musique et voix), même mécanique que le volume du plateau. Absent : ligne cachée. */
   backglassVolume?: number;
   /** Comment le volume du backglass prend effet. */
   backglassVolumeNote?: string;
@@ -289,8 +289,8 @@ const ITEMS: readonly { id: DmdItemId; label: () => string }[] = [
   { id: 'general', label: () => t('Revenir à la position générale') },
   { id: 'recenter3d', label: () => t('Recentrer la vue 3D') },
   { id: 'intensity3d', label: () => t('Intensité de la vue 3D') },
-  { id: 'volume', label: () => t('Volume du plateau') },
-  { id: 'musicVolume', label: () => t('Volume du backglass') },
+  { id: 'volume', label: () => t('Volume des bruits') },
+  { id: 'musicVolume', label: () => t('Volume de la musique et des voix') },
   ...OUT_IDS.map((id) => ({ id, label: () => t('Sortie') })),
   // Retouche du cadrage sur la table lancée (23/11/2026) : la page « Point of View » du menu de VPX règle en direct le
   // mode (Ajuster, Remplir), « garder le haut » et l'étirement (correctif 02), et l'enregistre pour cette table.
@@ -339,9 +339,9 @@ export type DmdMenuOutcome =
   | { recenter3d: true }
   /** Vision 3D : intensité suivante (25 à 150 %), effet immédiat ; le menu reste ouvert. */
   | { intensity3d: true }
-  /** Volume du plateau changé (déjà dans l'hôte) : le mémoriser et l'appliquer ; le menu reste ouvert. */
+  /** Volume des bruits changé (déjà dans l'hôte) : le mémoriser et l'appliquer ; le menu reste ouvert. */
   | { volume: number }
-  /** Volume du backglass changé (déjà dans l'hôte) : le mémoriser et l'appliquer ; le menu reste ouvert. */
+  /** Volume de la musique et des voix changé (déjà dans l'hôte) : le mémoriser et l'appliquer ; le menu reste ouvert. */
   | { musicVolume: number }
   /** Volume de la sortie `index` changé (déjà dans l'hôte) : le mémoriser et l'appliquer ; le menu reste ouvert. */
   | { outputVolume: { index: number; volume: number } };
@@ -615,7 +615,7 @@ export function dmdMenuKey(host: DmdMenuHost, s: DmdMenuState, input: { code: st
   const sizeKey = ({ NumpadAdd: 1, Equal: 1, NumpadSubtract: -1, Minus: -1 } as Record<string, number>)[input.code];
   // Flèches du clavier et + / − : la place du DMD, quelle que soit la ligne (DMD affiché) ; sur la
   // largeur ou la hauteur ouverte, ← → la largeur, ↑ ↓ la hauteur.
-  // Volume du plateau ouvert : flippers, MagnaSave et flèches règlent le niveau par pas de 5, Start et Exit referment la ligne
+  // Volume des bruits ouvert : flippers, MagnaSave et flèches règlent le niveau par pas de 5, Start et Exit referment la ligne
   // (chaque pas est déjà enregistré : sortir ne défait rien).
   if (s.mode === 'adjust' && isVolume(id)) {
     const up = is(k.next) || is(k.down) || (arrow !== undefined && arrow[0] + arrow[1] > 0) || (sizeKey ?? 0) > 0;

@@ -188,7 +188,7 @@ export const VPX_ESSENTIALS: EssentialGroup[] = [
         section: 'Player',
         key: 'MusicVolume',
         get label() {
-          return t('Volume du backglass');
+          return t('Volume de la musique et des voix');
         },
         get help() {
           return t('Musique et voix, diffusées par les haut-parleurs du fronton.');
@@ -199,7 +199,7 @@ export const VPX_ESSENTIALS: EssentialGroup[] = [
         section: 'Player',
         key: 'SoundVolume',
         get label() {
-          return t('Volume du plateau');
+          return t('Volume des bruits');
         },
         get help() {
           return t('Bruits mécaniques : flippers, bille, bumpers.');
