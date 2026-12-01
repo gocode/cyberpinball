@@ -11,7 +11,7 @@
 
 import { DMD_HEIGHT, DMD_WIDTH, type DmdColors, type DmdDots } from './livedmd';
 import { t } from './i18n';
-import { detectHardwareDmds, hardwareDmdChoice, hardwareDmdDriverProblem, type HardwareDmdSetup } from './dmd';
+import { detectHardwareDmds, hardwareDmdChoice, hardwareDmdDriverProblem, type HardwareDmdModel, type HardwareDmdSetup } from './dmd';
 import type { ObservedUsbDevice } from './model';
 import type { VpxSetting } from './vpx';
 
@@ -106,7 +106,7 @@ export const PIN2DMD_ONLY_THROUGH_SERVER = true;
  */
 export const DMDSERVER_VPX_VERSIONS: readonly string[] = ['10.8.1'];
 
-function modelOn(devices: ObservedUsbDevice[], setup: HardwareDmdSetup | undefined, model: 'ZeDMD' | 'PIN2DMD' | 'Pixelcade'): boolean {
+function modelOn(devices: ObservedUsbDevice[], setup: HardwareDmdSetup | undefined, model: HardwareDmdModel): boolean {
   const choice = hardwareDmdChoice(setup, model);
   return choice === 'on' || (choice === 'auto' && detectHardwareDmds(devices).some((d) => d.model === model));
 }
@@ -117,12 +117,23 @@ export function dmdServerDrivesPin2dmd(devices: ObservedUsbDevice[], setup: Hard
 }
 
 /**
+ * Le PinDMD v3 n'est piloté que par le serveur du DMD : le dmdutil64.dll de VPX 10.8.1-5436 n'a aucun
+ * PinDMD3 (libdmdutil amont l'a, ENABLE_PINDMD3, pas encore dans une version publiée de VPX), donc aucune clé
+ * [Plugin.DMDUtil] ne lui correspond. C'est un pont série sans identifiant USB connu (HARDWARE_DMD_IDS) :
+ * jamais reconnu seul, il faut « PinDMD3 : oui » ; le serveur cherche alors le port dont le firmware répond
+ * « rev-vpin-… ». Même fait que pindmd3.h.
+ */
+export function dmdServerDrivesPinDmd3(setup: HardwareDmdSetup | undefined): boolean {
+  return hardwareDmdChoice(setup, 'PinDMD3') === 'on';
+}
+
+/**
  * Le serveur du DMD doit-il tourner ? Avec « Image du front-end : oui » et au moins un DMD allumé
  * (reconnu en USB, automatique ou oui, forcé, ou en wifi) ; et toujours pour un PIN2DMD allumé, que
  * VPX ne sait pas piloter lui-même (PIN2DMD_ONLY_THROUGH_SERVER), même sans l'image du front-end.
  */
 export function dmdServerWanted(devices: ObservedUsbDevice[], setup: HardwareDmdSetup | undefined): boolean {
-  if (dmdServerDrivesPin2dmd(devices, setup)) return true;
+  if (dmdServerDrivesPin2dmd(devices, setup) || dmdServerDrivesPinDmd3(setup)) return true;
   if (!setup?.menu) return false;
   if (setup.zedmdWifi?.enabled) return true;
   return (['ZeDMD', 'PIN2DMD', 'Pixelcade'] as const).some((m) => modelOn(devices, setup, m));
@@ -136,6 +147,12 @@ export function dmdServerWanted(devices: ObservedUsbDevice[], setup: HardwareDmd
  */
 export function dmdServerNotFoundProblem(devices: ObservedUsbDevice[], setup: HardwareDmdSetup | undefined, seconds: number): string {
   const known = detectHardwareDmds(devices).some((d) => hardwareDmdChoice(setup, d.model) !== 'off' && hardwareDmdDriverProblem(d));
+  if (!known && dmdServerDrivesPinDmd3(setup)) {
+    return t(
+      'Le serveur du DMD ne trouve pas le PinDMD3 (aucune réponse en {seconds} s) : aucun port série (COM) ne répond comme un PinDMD3 (firmware « rev-vpin-… »). Vérifie que Windows lui a donné un port COM (Gestionnaire de périphériques > Ports), ferme Popper, dmdext ou tout programme qui garde ce port, puis débranche et rebranche la carte. Si rien n’aide, envoie un rapport (Menu système > Aide et infos > Retours et propositions) : le journal du serveur du DMD dit ce que chaque port a répondu',
+      { seconds },
+    );
+  }
   return known
     ? t('Le serveur du DMD ne trouve pas l’afficheur (aucune réponse en {seconds} s)', { seconds })
     : t('Le serveur du DMD ne trouve pas l’afficheur (aucune réponse en {seconds} s), sans cause trouvée : envoie un rapport (Menu système > Aide et infos > Retours et propositions)', { seconds });
@@ -150,6 +167,8 @@ export function dmdServerIni(devices: ObservedUsbDevice[], setup: HardwareDmdSet
   // Sans « Image du front-end », le serveur ne tourne que pour le PIN2DMD : il n'ouvre que lui.
   const onlyPin2dmd = !setup?.menu;
   const on = (m: 'ZeDMD' | 'PIN2DMD' | 'Pixelcade') => ((!onlyPin2dmd || m === 'PIN2DMD') && modelOn(devices, setup, m) ? 1 : 0);
+  // PinDMD3 : lu par le serveur lui-même (pindmd3.h), libdmdutil ignore cette section ; port vide : tous les ports série.
+  const pinDmd3 = dmdServerDrivesPinDmd3(setup) ? 1 : 0;
   const wifi = !onlyPin2dmd && setup?.zedmdWifi?.enabled ? setup.zedmdWifi.address.trim() : '';
   return [
     `; ${t('Écrit par Cyber Pinball (Menu système > Ma borne > DMD et LED > DMD réel) : réécrit à chaque lancement du serveur.')}`,
@@ -184,6 +203,10 @@ export function dmdServerIni(devices: ObservedUsbDevice[], setup: HardwareDmdSet
     '',
     '[PIN2DMD]',
     `Enabled = ${on('PIN2DMD')}`,
+    '',
+    '[PinDMD3]',
+    `Enabled = ${pinDmd3}`,
+    'Device =',
     '',
   ].join('\r\n');
 }

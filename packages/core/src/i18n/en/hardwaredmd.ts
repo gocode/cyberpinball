@@ -98,6 +98,19 @@ export const messages: Record<string, string> = {
   '{problem} ; le PIN2DMD restera noir : le module DMD de VPX ne sait pas le piloter seul': '{problem}; the PIN2DMD will stay dark: VPX’s DMD module cannot drive it on its own',
   'Pilote le PIN2DMD ; VPX lui envoie ses images pendant les parties': 'Drives the PIN2DMD; VPX sends it its frames during games',
   'Démarre, ou attend que le PIN2DMD réponde': 'Starting, or waiting for the PIN2DMD to answer',
+  // PinDMD v3 (packages/dmdserver/src/pindmd3.h)
+  'Démarre, ou attend que le PinDMD3 réponde': 'Starting, or waiting for the PinDMD3 to answer',
+  'Pilote le PinDMD3 ; VPX lui envoie ses images pendant les parties': 'Drives the PinDMD3; VPX sends it its images during games',
+  '{problem} ; le PinDMD3 restera noir : le module DMD de VPX ne sait pas le piloter seul': '{problem}; the PinDMD3 will stay dark: VPX’s DMD module cannot drive it on its own',
+  'Port série cherché par le serveur du DMD (voir son journal si le DMD reste noir)': 'Serial port searched for by the DMD server (see its log if the DMD stays dark)',
+  'PinDMD3 : {problem}': 'PinDMD3: {problem}',
+  'Allumé : le serveur du DMD cherche le port série dont le firmware répond « rev-vpin-… » et lui envoie les images, au front-end comme en partie (Start : non)':
+    'On: the DMD server looks for the serial port whose firmware answers “rev-vpin-…” and sends it the images, in the frontend and during games (Start: no)',
+  'Jamais allumé (Start : oui)': 'Never on (Start: yes)',
+  'Pas reconnu automatiquement (aucun identifiant USB connu) : choisis « oui » si tu as un PinDMD v3 (bêta, à confirmer sur matériel réel ; Start : oui)':
+    'Not recognised automatically (no known USB ID): choose “yes” if you have a PinDMD v3 (beta, to be confirmed on real hardware; Start: yes)',
+  'Le serveur du DMD ne trouve pas le PinDMD3 (aucune réponse en {seconds} s) : aucun port série (COM) ne répond comme un PinDMD3 (firmware « rev-vpin-… »). Vérifie que Windows lui a donné un port COM (Gestionnaire de périphériques > Ports), ferme Popper, dmdext ou tout programme qui garde ce port, puis débranche et rebranche la carte. Si rien n’aide, envoie un rapport (Menu système > Aide et infos > Retours et propositions) : le journal du serveur du DMD dit ce que chaque port a répondu':
+    'The DMD server cannot find the PinDMD3 (no answer within {seconds} s): no serial (COM) port answers like a PinDMD3 (firmware “rev-vpin-…”). Check that Windows gave it a COM port (Device Manager > Ports), close Popper, dmdext or any program holding that port, then unplug and replug the board. If nothing helps, send a report (System menu > Help and info > Feedback and ideas): the DMD server log says what each port answered',
   'PIN2DMD : {problem}': 'PIN2DMD: {problem}',
   'Le front-end tient le DMD réel ; VPX le reprend pendant les parties': 'The menu holds the real DMD; VPX takes it back during games',
   'Démarre, ou attend que le DMD réponde ; en attendant, VPX ouvre le DMD lui-même': 'Starting, or waiting for the DMD to answer; meanwhile, VPX opens the DMD itself',

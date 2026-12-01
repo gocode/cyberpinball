@@ -14,6 +14,7 @@ import {
   DMDSTREAM_HEADER_SIZE,
   dmdRgb24,
   dmdServerDrivesPin2dmd,
+  dmdServerDrivesPinDmd3,
   dmdServerFrame,
   dmdServerIni,
   dmdServerNotFoundProblem,
@@ -366,6 +367,83 @@ test(
       // Ni boucle à vide ni journal noyé (DMDServer de libdmdutil : « Error accepting connection » sans fin).
       assert.doesNotMatch(log, /Error accepting connection/);
       assert.ok(log.split('\n').length < 200, `journal du serveur trop long : ${log.split('\n').length} lignes`);
+    } finally {
+      child.kill();
+    }
+  },
+);
+
+// PinDMD v3 : aucun identifiant USB connu, donc jamais reconnu seul ; seul « oui » allume le serveur et le balayage
+// des ports série. Le format des trames vient de PinDMD3.cpp (libdmdutil) : 02, 12288 octets RGB 128 × 32, 02.
+test('PinDMD3 : jamais reconnu par USB, allumé par « oui » seulement, sans clé [Plugin.DMDUtil]', () => {
+  setLanguage('fr');
+  const on = { models: { PinDMD3: 'on' as const } };
+  assert.equal(dmdServerDrivesPinDmd3(undefined), false);
+  assert.equal(dmdServerDrivesPinDmd3({ models: { PinDMD3: 'auto' } }), false, '« auto » : aucun identifiant, rien à détecter');
+  assert.equal(dmdServerDrivesPinDmd3({ models: { PinDMD3: 'off' } }), false);
+  assert.equal(dmdServerDrivesPinDmd3(on), true);
+  assert.equal(dmdServerWanted([], undefined), false);
+  assert.equal(dmdServerWanted([], on), true, 'sans carte vue sur l’USB : le serveur tourne quand même');
+  assert.match(dmdServerIni([], on), /\[PinDMD3\]\r\nEnabled = 1\r\nDevice =/);
+  assert.match(dmdServerIni([PIN2DMD], undefined), /\[PinDMD3\]\r\nEnabled = 0/);
+  // VPX ne connaît pas le PinDMD3 : aucune clé à écrire, et son DMD direct est coupé au profit du serveur.
+  const plan = vpxDmdSettings([], on, true).settings;
+  assert.equal(plan.some((s) => /PinDMD3/i.test(s.key)), false);
+  assert.equal(plan.find((s) => s.key === 'DMDServer')?.value, '1');
+  assert.equal(vpxDmdSettings([], on, false).settings.some((s) => /PinDMD3/i.test(s.key)), false);
+  assert.deepEqual(hardwareDmdFacts([], on, 'le serveur ne répond pas').problems, ['PinDMD3 : le serveur ne répond pas']);
+  assert.deepEqual(hardwareDmdFacts([], on).problems, []);
+  assert.match(dmdServerNotFoundProblem([], on, 20), /PinDMD3/);
+});
+
+test('cyberpinball-dmdserver : règle du firmware PinDMD3 (rev-vpin-<chiffres>[R], casse libre)', { skip: !fs.existsSync(serverExe) && 'non construit' }, () => {
+  const verdict = (firmware: string) => spawnSync(serverExe, ['--pindmd3-firmware', firmware], { encoding: 'utf8', windowsHide: true }).stdout.trim();
+  assert.equal(verdict('rev-vpin-123'), 'valide');
+  assert.equal(verdict('rev-vpin-123R'), 'valide');
+  assert.equal(verdict('REV-VPIN-7'), 'valide');
+  for (const bad of ['rev-vpin-', 'rev-vpin-v3', 'rev-vpin-12x', 'bonjour', 'zedmd']) assert.equal(verdict(bad), 'refuse', bad);
+});
+
+// Le vrai serveur sur la DLL de VPX, avec une carte simulée (--pindmd3-essai) : une image du front-end arrive en
+// trame de 12290 octets, 02 + 128 × 32 × 3 octets RGB + 02, celle que PinDMD3::Run écrit sur le port série.
+test(
+  'cyberpinball-dmdserver : une image du front-end arrive au PinDMD3 (carte simulée, DLL de VPX)',
+  { skip: (!fs.existsSync(serverExe) && 'non construit') || (!fs.existsSync(path.join(vpxDmdutil, 'dmdutil64.dll')) && 'DLL de VPX absente'), timeout: 30_000 },
+  async () => {
+    const dir = path.join(REPO_ROOT, 'tmp', 'essai-pindmd3');
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir, { recursive: true });
+    const ini = path.join(dir, 'dmdserver.ini');
+    fs.writeFileSync(ini, dmdServerIni([], { models: { PinDMD3: 'on' } }));
+    const frames = path.join(dir, 'trames.bin');
+    const port = await freePort();
+    const child = spawn(serverExe, ['-d', vpxDmdutil, '-c', ini, '-p', String(port), '-w', '-l', '--pindmd3-essai', frames], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+    let log = '';
+    child.stderr.on('data', (d: Buffer) => (log += d.toString('utf8')));
+    const SIZE = 2 + 128 * 32 * 3;
+    try {
+      const socket = await connectWithin(port, 15_000);
+      const dots = new Uint8Array(DMD_WIDTH * DMD_HEIGHT);
+      dots[0] = 15;
+      dots[DMD_WIDTH * DMD_HEIGHT - 1] = 15;
+      let frame: Buffer | undefined;
+      const deadline = Date.now() + 10_000;
+      while (!frame && Date.now() < deadline) {
+        socket.write(dmdServerFrame(dots, '#ff8000'));
+        await new Promise((r) => setTimeout(r, 200));
+        if (fs.existsSync(frames)) {
+          const all = fs.readFileSync(frames);
+          if (all.length >= SIZE) frame = all.subarray(0, SIZE);
+        }
+      }
+      assert.ok(frame, `aucune trame PinDMD3 écrite ; journal du serveur :\n${log.slice(0, 2000)}`);
+      assert.equal(frame[0], 0x02, 'commande RGB24');
+      assert.equal(frame[SIZE - 1], 0x02, 'octet de fin');
+      assert.deepEqual([...frame.subarray(1, 4)], [255, 128, 0], 'premier point : la couleur réglée, en RGB');
+      assert.deepEqual([...frame.subarray(SIZE - 4, SIZE - 1)], [255, 128, 0], 'dernier point');
+      assert.deepEqual([...frame.subarray(4, 7)], [0, 0, 0], 'point éteint noir');
+      socket.destroy();
+      assert.match(log, /carte simulee/);
     } finally {
       child.kill();
     }

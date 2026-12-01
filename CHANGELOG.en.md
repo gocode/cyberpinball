@@ -7,6 +7,11 @@ section of [CHANGELOG.md](CHANGELOG.md) point by point (same versions, same numb
 `npm run publier` puts both languages in the update feed, where the cabinet shows the notes in
 its own language before installing, and in the GitHub release. Short sentences, written for the cabinet's user.
 
+## 0.2.6
+
+- Real DMD: the PinDMD v3 is now the fourth supported display, after the ZeDMD, the PIN2DMD and the Pixelcade. Cyber Pinball drives it itself, in the DMD server, in game and in the menus, because VPX's DMD module does not know it. This feature ships untested on a real PinDMD v3: only the frame format, taken from libdmdutil, is checked. If you own one, try it and tell us whether it works.
+- The PinDMD v3 has no known USB identifier, so it is never recognized on its own. In "Settings, Real DMD", set "PinDMD3" to "Yes"; the DMD server then looks for the board on the serial ports (one try every 10 seconds) and the log says why no port answers. Close Popper and dmdext first, only one program at a time can open the board.
+
 ## 0.2.5
 
 - Wizard, "Nudge and tilt" step: the dot following your shakes now moves whatever the tilt mode is (before, it only moved with "Balancier simulé par VPX", with no hint why). Only the contact depends on the mode: the cabinet's real tilt bob lights the ring, or the simulated bob. Each mode's explanation is rewritten in plain words, without jargon.

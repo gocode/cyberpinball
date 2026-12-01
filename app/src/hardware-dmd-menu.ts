@@ -8,6 +8,7 @@
 import {
   detectHardwareDmds,
   dmdServerDrivesPin2dmd,
+  dmdServerDrivesPinDmd3,
   hardwareDmdChoice,
   hardwareDmdDriverProblem,
   hardwareDmdName,
@@ -64,7 +65,7 @@ export interface HardwareDmdMenuHost {
 }
 
 /** Icône de chaque choix : deux actions d'un écran n'ont jamais la même. */
-const MODEL_ICONS: Record<HardwareDmdModel, IconName> = { ZeDMD: 'dmd', PIN2DMD: 'usb', Pixelcade: 'chip' };
+const MODEL_ICONS: Record<HardwareDmdModel, IconName> = { ZeDMD: 'dmd', PIN2DMD: 'usb', Pixelcade: 'chip', PinDMD3: 'link' };
 
 function choiceWord(choice: HardwareDmdChoice): string {
   return { auto: t('automatique'), on: t('oui'), off: t('non') }[choice];
@@ -72,6 +73,12 @@ function choiceWord(choice: HardwareDmdChoice): string {
 
 /** Ce que fait le choix, et ce que fera Start. */
 function choiceDetail(model: HardwareDmdModel, choice: HardwareDmdChoice, found: DetectedDmd[]): string {
+  // PinDMD3 : pont série sans identifiant USB connu, jamais reconnu seul ; piloté par le serveur du DMD (bêta, à confirmer par un joueur).
+  if (model === 'PinDMD3') {
+    if (choice === 'on') return t('Allumé : le serveur du DMD cherche le port série dont le firmware répond « rev-vpin-… » et lui envoie les images, au front-end comme en partie (Start : non)');
+    if (choice === 'off') return t('Jamais allumé (Start : oui)');
+    return t('Pas reconnu automatiquement (aucun identifiant USB connu) : choisis « oui » si tu as un PinDMD v3 (bêta, à confirmer sur matériel réel ; Start : oui)');
+  }
   if (choice === 'on') return t('Toujours allumé, même s’il n’est pas reconnu : DMDUtil le cherche au début de chaque partie (Start : non)');
   if (choice === 'off') return t('Jamais allumé : DMDUtil ne lui envoie rien, même branché (Start : automatique)');
   if (found.length) return t('Reconnu ({names}) : allumé pendant les parties (Start : oui)', { names: found.map((d) => hardwareDmdName(d)).join(', ') });
@@ -171,10 +178,14 @@ export function createHardwareDmdMenu(host: HardwareDmdMenuHost) {
     if (s?.zedmdWifi?.enabled) found.push({ icon: 'network', text: t('ZeDMD en wifi'), detail: t('{address} · VPX s’y connecte au début de chaque partie', { address: s.zedmdWifi.address }) });
     // dmdserver, quand l'image du menu est demandée ou qu'un PIN2DMD est allumé (VPX ne sait pas le piloter
     // seul : PIN2DMD_ONLY_THROUGH_SERVER) : il tient le DMD, ou il attend qu'on le branche.
-    const pin2dmdServer = dmdServerDrivesPin2dmd(
+    const pinDmd3 = dmdServerDrivesPinDmd3(s);
+    const pin2dmdOnly = dmdServerDrivesPin2dmd(
       detected.map((d) => d.device),
       s,
     );
+    const pin2dmdServer = pin2dmdOnly || pinDmd3;
+    const only3 = pinDmd3 && !pin2dmdOnly;
+    if (pinDmd3) found.push({ icon: 'link', text: 'PinDMD3', detail: t('Port série cherché par le serveur du DMD (voir son journal si le DMD reste noir)') });
     if (pin2dmdServer || (s?.menu && (detected.some((d) => hardwareDmdChoice(s, d.model) !== 'off') || s.zedmdWifi?.enabled))) {
       const problem = host.menuServer.problem();
       found.push(
@@ -182,7 +193,9 @@ export function createHardwareDmdMenu(host: HardwareDmdMenuHost) {
           ? {
               icon: 'monitor',
               text: t('Serveur du DMD'),
-              detail: pin2dmdServer
+              detail: only3
+                ? t('{problem} ; le PinDMD3 restera noir : le module DMD de VPX ne sait pas le piloter seul', { problem })
+                : pin2dmdServer
                 ? t('{problem} ; le PIN2DMD restera noir : le module DMD de VPX ne sait pas le piloter seul', { problem })
                 : t('{problem} ; VPX ouvre le DMD lui-même pendant les parties', { problem }),
               tone: 'warning',
@@ -191,13 +204,13 @@ export function createHardwareDmdMenu(host: HardwareDmdMenuHost) {
             ? {
                 icon: 'monitor',
                 text: t('Serveur du DMD'),
-                detail: s?.menu ? t('Le front-end tient le DMD réel ; VPX le reprend pendant les parties') : t('Pilote le PIN2DMD ; VPX lui envoie ses images pendant les parties'),
+                detail: s?.menu ? t('Le front-end tient le DMD réel ; VPX le reprend pendant les parties') : only3 ? t('Pilote le PinDMD3 ; VPX lui envoie ses images pendant les parties') : t('Pilote le PIN2DMD ; VPX lui envoie ses images pendant les parties'),
                 tone: 'ok',
               }
             : {
                 icon: 'monitor',
                 text: t('Serveur du DMD'),
-                detail: pin2dmdServer ? t('Démarre, ou attend que le PIN2DMD réponde') : t('Démarre, ou attend que le DMD réponde ; en attendant, VPX ouvre le DMD lui-même'),
+                detail: only3 ? t('Démarre, ou attend que le PinDMD3 réponde') : pin2dmdServer ? t('Démarre, ou attend que le PIN2DMD réponde') : t('Démarre, ou attend que le DMD réponde ; en attendant, VPX ouvre le DMD lui-même'),
               },
       );
     }
