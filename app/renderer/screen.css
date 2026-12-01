@@ -256,6 +256,60 @@ body {
   scrollbar-width: thin;
 }
 
+/*
+ * Boutons de l'interface (1er/12/2026, borne d'un joueur : liste dans un cadre qui défile et coupe des
+ * lignes, « Bouton N du joystick » à cheval sur le nom) : huit tuiles et deux intertitres, jamais de
+ * défilement. Le nom au-dessus, la touche dessous, alignés à gauche : une valeur longue ne pousse plus rien.
+ * Le bloc qui n'est pas en cours reste lisible, seul son contraste baisse.
+ */
+.content > .buttons-list.grouped {
+  flex-shrink: 0;
+  min-height: 0;
+  overflow: visible;
+}
+
+.buttons-list.grouped li:not(.group) {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 0.3vmin;
+}
+
+.buttons-list.grouped li b {
+  margin-left: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.buttons-list.grouped li.dim {
+  opacity: 0.55;
+}
+
+.buttons-list.grouped li.group {
+  font-size: 2vmin;
+}
+
+.buttons-list.grouped li.group.dim {
+  opacity: 0.55;
+}
+
+.buttons-list.grouped li.group:not(:first-child) {
+  margin-top: 1.6vmin;
+}
+
+/* Commandes de cette étape : trois par rangée, de même largeur, centrées (six commandes : deux rangées pleines). */
+#screen:has(.buttons-list.grouped:not([hidden])) .actions {
+  width: min(94%, 160vmin);
+  margin-inline: auto;
+}
+
+#screen:has(.buttons-list.grouped:not([hidden])) .actions button {
+  flex: 0 0 calc((100% - 2 * 1.5vmin) / 3);
+  padding-inline: 1vmin;
+  font-size: 2vmin;
+}
+
 /* Étapes « Lanceur » et « Tilt » : une seule colonne de réglages, libellé à gauche, valeur à droite. */
 #screen.plunger .buttons-list {
   grid-template-columns: minmax(0, 1fr);

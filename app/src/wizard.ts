@@ -2389,8 +2389,8 @@ function buttonsView(index: number, base: Record<string, unknown>) {
   if (!game) {
     const firstOptional = rows.findIndex((row) => row.kind === 'item' && !set.items[row.index]!.required);
     const heading = (label: string, dim: boolean) => ({ heading: true, label, key: '', state: 'group', dim });
-    shown.splice(firstOptional < 0 ? shown.length : firstOptional, 0, heading(t('Ensuite, avec ces quatre boutons : les autres'), essentialActive));
-    shown.unshift(heading(t('Première étape : les quatre boutons essentiels'), !essentialActive));
+    shown.splice(firstOptional < 0 ? shown.length : firstOptional, 0, heading(t('Les autres boutons'), essentialActive));
+    shown.unshift(heading(t('Les quatre boutons essentiels'), !essentialActive));
   }
   // « Valider » indisponible tant qu'un bouton changé reste à essayer : grisé, sa raison dessous dès l'arrivée.
   const problems = summary ? keyProblems(set, capture.keys) : [];
@@ -2516,18 +2516,32 @@ function buttonsView(index: number, base: Record<string, unknown>) {
           ? t('Sans réponse dans {n} s : touches actuelles gardées.', { n: seconds })
           : t('Sans réponse dans {n} s : touches par défaut des encodeurs gardées (Maj, 1, Échap…).', { n: seconds })),
     // Une touche reprise : le message le dit déjà, la ligne du relevé laisse sa place.
-    step: capture.taken
+    // Boutons de l'interface : la liste dit déjà ce qui est relevé, et un seul niveau d'aide suffit (guide).
+    step: capture.taken || !game
       ? ''
       : capture.last
       ? t('Relevé : {last}', { last: lastLabel(set, capture.last) })
-      : game
-        ? t('Chaque bouton une seule fois : ce que VPX recevra pendant une partie.')
-        : t('Chaque bouton une seule fois : ce qui pilotera le front-end et la suite de l’assistant.'),
+      : t('Chaque bouton une seule fois : ce que VPX recevra pendant une partie.'),
     // À chaque bouton, en clair (19/11/2026, un joueur ne savait pas quel bouton le faisait
     // avancer) : comment passer un bouton qu'on n'a pas, revenir, finir l'étape, corriger.
     hint: '',
-    guide: captureGuide(capture, button, keyOf('exit'), back),
+    guide: game ? captureGuide(capture, button, keyOf('exit'), back) : interfaceGuide(button, keyOf('exit')),
   };
+}
+
+/**
+ * Boutons de l'interface : une seule ligne d'aide sous les commandes (les commandes disent déjà revenir,
+ * terminer et corriger) : comment passer un bouton qu'on n'a pas, et revenir au bouton d'avant.
+ */
+function interfaceGuide(button: KeySet['items'][number], exit: string): { label: string; text: string }[] {
+  return [
+    {
+      label: '',
+      text: button.required
+        ? t('Appuie sur le bouton de la borne · Retour arrière : bouton précédent')
+        : t('Pas de bouton pour ce rôle : {exit} ou « Passer ce bouton » · Retour arrière : bouton précédent', { exit }),
+    },
+  ];
 }
 
 /**
@@ -2535,16 +2549,13 @@ function buttonsView(index: number, base: Record<string, unknown>) {
  * corriger une erreur. Chacune dit le bouton de la borne et le bouton de l'écran qui la font.
  */
 function captureGuide(capture: ButtonCapture, button: KeySet['items'][number], exit: string, back: string): { label: string; text: string }[] {
-  const game = capture.set === GAME_KEYS;
   const requiredLeft = capture.set.items.some((b) => b.required && !capture.answered.has(b.id));
   return [
     {
       label: t('Passer'),
       text: button.required
         ? t('impossible, bouton obligatoire : appuie dessus sur la borne')
-        : game
-          ? t('pas ce bouton sur la borne : {exit} ou « Passer ce bouton »', { exit })
-          : t('pas de bouton pour ce rôle : {exit} ou « Passer ce bouton »', { exit }),
+        : t('pas ce bouton sur la borne : {exit} ou « Passer ce bouton »', { exit }),
     },
     { label: t('Revenir'), text: t('Retour arrière ou « ◀ Précédent » : {back}', { back }) },    {
       label: t('Finir'),
