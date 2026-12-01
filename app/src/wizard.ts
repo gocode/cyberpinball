@@ -862,6 +862,18 @@ function handleKey(input: Input): boolean {
     return true;
   }
 
+  // Flippers : le curseur des boutons d'action du pied d'écran ; Valider presse celui qui est choisi, comme un clic.
+  if (footRoles().length) {
+    if (is(KEYS.previous) || is(KEYS.next)) {
+      if (!input.isAutoRepeat) moveFoot(is(KEYS.next) ? 1 : -1);
+      broadcast();
+      return true;
+    }
+    const chosen = footRole();
+    foot = undefined;
+    if (is(KEYS.confirm) && controlRole(input.code) === undefined && chosen && chosen !== 'confirm') return handleKey({ ...input, code: controlCode(chosen) });
+  }
+
   if (wizard.phase === 'plunger') {
     if (input.isAutoRepeat && !wizard.plunger!.editing) return true;
     const outcome = plungerKey(wizard.plunger!, { previous: is(KEYS.previous), next: is(KEYS.next), confirm: is(KEYS.confirm) });
@@ -1322,7 +1334,35 @@ function pressControl(role: unknown): void {
 }
 
 /** Les boutons d'une étape, avec les touches de l'assistant. */
-const controls = (specs: (ControlSpec | false | undefined)[]) => controlActions(specs.filter((s): s is ControlSpec => Boolean(s)), { ...KEYS, back: [...KEYS.exit.slice(0, 1), ...KEYS.back] }, { back: nav('back'), exit: nav('back') });
+const controls = (specs: (ControlSpec | false | undefined)[], chosen?: ControlRole) => controlActions(specs.filter((s): s is ControlSpec => Boolean(s)), { ...KEYS, back: [...KEYS.exit.slice(0, 1), ...KEYS.back] }, { back: nav('back'), exit: nav('back') }, chosen);
+
+/**
+ * Boutons d'action du pied d'écran que Précédent / Suivant parcourent, dans l'ordre où ils s'affichent.
+ * Seulement là où les flippers n'ont pas d'autre rôle dans l'étape : récapitulatif (Revenir, Enregistrer,
+ * Recommencer) et orientation à confirmer (Garder, Revenir). Ailleurs, ils règlent déjà une valeur ou
+ * choisissent une réponse, et leurs boutons (◀ ▶) sont ceux du pied.
+ */
+function footRoles(): ControlRole[] {
+  if (wizard.phase === 'summary') return ['back', 'confirm', 'exit'];
+  if (wizard.phase === 'flip') return ['confirm', 'exit'];
+  return [];
+}
+
+/** Bouton choisi aux flippers : l'action qui avance tant que le curseur n'a pas bougé sur cet écran. */
+let foot: { phase: string; role: ControlRole } | undefined;
+
+function footRole(): ControlRole | undefined {
+  const roles = footRoles();
+  if (!roles.length) return undefined;
+  return foot && foot.phase === wizard.phase && roles.includes(foot.role) ? foot.role : 'confirm';
+}
+
+/** Précédent / Suivant : le curseur passe au bouton d'action d'à côté, et boucle. */
+function moveFoot(step: number): void {
+  const roles = footRoles();
+  const at = Math.max(0, roles.indexOf(footRole() ?? 'confirm'));
+  foot = { phase: wizard.phase, role: roles[(at + step + roles.length) % roles.length]! };
+}
 
 /**
  * Arrivée sur les boutons. Étape seule « Boutons du jeu », ou borne neuve : les boutons du jeu
@@ -4152,11 +4192,11 @@ function viewForPhase(index: number) {
         measure: `${seconds} s`,
         step: t('Les tables auront leurs flippers de ton côté. Ce texte est-il toujours à l’endroit ?'),
         notice: base.notice ?? t('Sans réponse, retour à l’orientation d’origine dans {n} s.', { n: seconds }),
-        hint: t('{confirm} : garder cette orientation · {exit} : revenir à l’orientation d’origine', navNames()),
+        hint: t('{previous} / {next} : choisir un bouton · {confirm} : le valider (garder cette orientation par défaut) · {exit} : revenir à l’orientation d’origine', navNames()),
         actions: controls([
           { role: 'confirm', label: t('Garder cette orientation'), primary: true },
           { role: 'exit', label: t('Revenir à l’orientation d’origine') },
-        ]),
+        ], footRole()),
       };
     }
     const fromEdid = edidDiagonal(d);
@@ -4302,15 +4342,15 @@ function viewForPhase(index: number) {
       findings: [...channelNotices(), ...plan!.findings],
       target: preview.vpx.iniPath,
       hint: only
-        ? t('{confirm} : enregistrer ({step} seulement) · {exit} : revenir · clic sur « Recommencer l’étape » : tout reprendre', { ...navNames(), step: only.label.toLowerCase() })
-        : t('{confirm} : enregistrer et écrire VPinballX.ini · {exit} : revenir · clic sur « Recommencer » : tout reprendre', navNames()),
+        ? t('{previous} / {next} : choisir un bouton · {confirm} : le valider (enregistrer {step} seulement, par défaut) · {exit} : revenir', { ...navNames(), step: only.label.toLowerCase() })
+        : t('{previous} / {next} : choisir un bouton · {confirm} : le valider (enregistrer et écrire VPinballX.ini, par défaut) · {exit} : revenir', navNames()),
       // Sous le panneau, sur l'écran du playfield (screen.js) : celui que le joueur regarde.
       actions: base.assignedRole === 'playfield'
         ? controls([
             { role: 'back', label: t('Revenir') },
             { role: 'confirm', label: t('Enregistrer'), primary: true },
             { role: 'exit', label: only ? t('Recommencer l’étape') : t('Recommencer'), clickOnly: true },
-          ])
+          ], footRole())
         : undefined,
     };
   }

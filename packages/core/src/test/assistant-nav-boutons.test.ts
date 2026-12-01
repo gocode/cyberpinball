@@ -109,3 +109,20 @@ test('assistant : les quatre boutons seuls font avancer et reculer à chaque ét
   // Suivant et Précédent choisissent sans sortir de l'étape.
   assert.equal(play([CONFIRM, NEXT, PREVIOUS]), 'assign', 'Suivant puis Précédent : même étape');
 });
+
+test('assistant : au récapitulatif, Précédent et Suivant choisissent un bouton d’action du pied, Valider le presse', { skip, timeout: 290_000 }, () => {
+  const summary = [CONFIRM, CONFIRM]; // orientation puis taille : le récapitulatif de l'étape seule
+  const only = ['--playfield'];
+  assert.equal(play(summary, only), 'summary', 'le récapitulatif');
+  // Valider sans toucher au curseur : Enregistrer.
+  // Après l'enregistrement, l'assistant se ferme sans poser la question de sortie : « aucune » étape.
+  assert.equal(play([...summary, CONFIRM], only), 'aucune', 'Valider : enregistrer');
+  // Suivant : Recommencer (qui n'avait ni touche ni geste) ; Valider reprend l'étape au début.
+  assert.equal(play([...summary, NEXT, CONFIRM], only), 'orient', 'Suivant puis Valider : recommencer');
+  // Suivant deux fois (Recommencer, puis Revenir en bouclant) : Valider recule d'une étape, sans rien changer.
+  assert.equal(play([...summary, NEXT, NEXT, CONFIRM], only), 'size', 'Suivant ×2 puis Valider : revenir');
+  // Précédent : Revenir.
+  assert.equal(play([...summary, PREVIOUS, CONFIRM], only), 'size', 'Précédent puis Valider : revenir');
+  // Le curseur boucle : Précédent puis Suivant ramène sur Enregistrer.
+  assert.equal(play([...summary, PREVIOUS, NEXT, CONFIRM], only), 'aucune', 'Précédent puis Suivant : enregistrer');
+});
