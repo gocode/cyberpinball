@@ -9,6 +9,7 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- Wizard, "Nudge and tilt" step: the dot following your shakes now moves whatever the tilt mode is (before, it only moved with "Balancier simulé par VPX", with no hint why). Only the contact depends on the mode: the cabinet's real tilt bob lights the ring, or the simulated bob. Each mode's explanation is rewritten in plain words, without jargon.
 - Wizard, game buttons, advanced buttons and interface buttons: after redoing a button's key, the cursor stays on that button instead of jumping back to the actions at the bottom. You can fix several buttons in a row without walking back to the next one each time.
 - Wizard, game buttons: "Valider" (Confirm) is enough. It is no longer greyed out until the changed keys have been pressed on the cabinet ("Faire : … ○") and no longer asks for a test; only two identical keys block it, with their reason below. Buttons you press stay ticked ✓ in the list, for information only.
 - Wizard: once the playfield orientation is chosen, every following step (game buttons, plunger, tilt…) shows in that orientation on each screen, even on a new cabinet where nothing was saved yet. Before, the screen stayed in landscape at the "Game buttons" step.

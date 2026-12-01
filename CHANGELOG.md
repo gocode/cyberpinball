@@ -11,6 +11,7 @@ son interface).
 
 ## 0.2.5
 
+- Assistant, étape "Nudge et tilt" : le point qui suit tes secousses bouge maintenant quel que soit le mode du tilt (avant, il ne bougeait qu'avec le "Balancier simulé par VPX", et rien n'expliquait pourquoi). Seul le contact dépend du mode : le vrai balancier de la borne allume l'anneau, ou le balancier simulé. Les explications de chaque mode sont réécrites en clair, sans jargon.
 - Assistant, boutons du jeu, boutons avancés et boutons de l'interface : après avoir refait la touche d'un bouton, le curseur reste sur ce bouton au lieu de revenir aux actions du bas. Tu peux corriger plusieurs boutons de suite sans refaire à chaque fois le chemin jusqu'au suivant.
 - Assistant, boutons du jeu : "Valider" suffit. Il n'est plus grisé tant que les touches changées n'ont pas été pressées sur la borne ("Faire : … ○") et ne demande plus d'essai ; seules deux touches identiques le bloquent, avec leur raison dessous. Les boutons pressés restent cochés ✓ dans la liste, à titre d'information.
 - Assistant : une fois l'orientation du playfield choisie, toutes les étapes suivantes (boutons du jeu, lanceur, tilt…) s'affichent dans cette orientation sur chaque écran, même sur une borne neuve où rien n'était encore enregistré. Avant, l'écran restait en paysage à l'étape « Boutons du jeu ».
