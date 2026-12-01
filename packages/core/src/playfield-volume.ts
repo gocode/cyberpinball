@@ -1,4 +1,4 @@
-// Volume du plateau en partie : [Player] SoundVolume (0 à 100, les bruits mécaniques : flippers, bille,
+// Volume des bruits en partie : [Player] SoundVolume (0 à 100, les bruits mécaniques : flippers, bille,
 // bumpers), réglé par pas de 5 depuis le menu des deux MagnaSave (dmdplace.ts, app/src/playfield-volume.ts)
 // et mémorisé dans le .ini de la table, la même clé que l'écran des réglages de la table (« Volume du
 // plateau », vpx-essentials.ts) : une seule source de vérité.
@@ -33,7 +33,7 @@ export function stepPlayfieldVolume(current: number, direction: number): number 
   return clampPlayfieldVolume(aligned);
 }
 
-/** Volume du plateau d'une partie : le .ini de la table prime sur celui de VPX, sinon 100. */
+/** Volume des bruits d'une partie : le .ini de la table prime sur celui de VPX, sinon 100. */
 export function readPlayfieldVolume(tableIni: string | undefined, globalIni?: string, channel: VolumeChannel = 'playfield'): number {
   for (const text of [tableIni, globalIni]) {
     if (!text) continue;
@@ -69,9 +69,9 @@ export type PlayfieldVolumePlan =
 export function planPlayfieldVolume(wanted: number, launch: number, endpoints: { playfield?: string; backglass?: string }): PlayfieldVolumePlan {
   const w = clampPlayfieldVolume(wanted);
   const l = clampPlayfieldVolume(launch);
-  if (!endpoints.playfield) return { live: false, reason: t('Volume du plateau enregistré pour cette table : il s’applique à la prochaine partie (aucune sortie du plateau dans la configuration).') };
-  if (endpoints.playfield === endpoints.backglass) return { live: false, reason: t('Volume du plateau enregistré pour cette table : il s’applique à la prochaine partie (plateau et fronton jouent sur la même sortie).') };
-  if (w > l) return { live: false, reason: t('Volume du plateau enregistré pour cette table : au-dessus du volume du lancement ({launch} %), il s’applique à la prochaine partie.', { launch: l }), level: 1 };
+  if (!endpoints.playfield) return { live: false, reason: t('Volume des bruits enregistré pour cette table : il s’applique à la prochaine partie (aucune sortie du plateau dans la configuration).') };
+  if (endpoints.playfield === endpoints.backglass) return { live: false, reason: t('Volume des bruits enregistré pour cette table : il s’applique à la prochaine partie (plateau et fronton jouent sur la même sortie).') };
+  if (w > l) return { live: false, reason: t('Volume des bruits enregistré pour cette table : au-dessus du volume du lancement ({launch} %), il s’applique à la prochaine partie.', { launch: l }), level: 1 };
   return { live: true, level: l === 0 ? 1 : w / l };
 }
 
@@ -82,8 +82,8 @@ export function planPlayfieldVolume(wanted: number, launch: number, endpoints: {
 export function planBackglassVolume(wanted: number, launch: number, endpoints: { playfield?: string; backglass?: string }): PlayfieldVolumePlan {
   const w = clampPlayfieldVolume(wanted);
   const l = clampPlayfieldVolume(launch);
-  if (!endpoints.backglass) return { live: false, reason: t('Volume du backglass enregistré pour cette table : il s’applique à la prochaine partie (aucune sortie du backglass dans la configuration).') };
-  if (endpoints.playfield === endpoints.backglass) return { live: false, reason: t('Volume du backglass enregistré pour cette table : il s’applique à la prochaine partie (plateau et fronton jouent sur la même sortie).') };
-  if (w > l) return { live: false, reason: t('Volume du backglass enregistré pour cette table : au-dessus du volume du lancement ({launch} %), il s’applique à la prochaine partie.', { launch: l }), level: 1 };
+  if (!endpoints.backglass) return { live: false, reason: t('Volume de la musique et des voix enregistré pour cette table : il s’applique à la prochaine partie (aucune sortie du backglass dans la configuration).') };
+  if (endpoints.playfield === endpoints.backglass) return { live: false, reason: t('Volume de la musique et des voix enregistré pour cette table : il s’applique à la prochaine partie (plateau et fronton jouent sur la même sortie).') };
+  if (w > l) return { live: false, reason: t('Volume de la musique et des voix enregistré pour cette table : au-dessus du volume du lancement ({launch} %), il s’applique à la prochaine partie.', { launch: l }), level: 1 };
   return { live: true, level: l === 0 ? 1 : w / l };
 }

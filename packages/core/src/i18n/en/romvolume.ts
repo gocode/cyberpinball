@@ -14,7 +14,7 @@ export const messages: Record<string, string> = {
   '{now} : bas': '{now}: low',
   'Cyber Pinball ne peut pas le régler : {reason}.': 'Cyber Pinball cannot set it: {reason}.',
   'Pour le régler à la machine : {gesture}. La ROM le garde ensuite.': 'To set it on the machine: {gesture}. The ROM then keeps it.',
-  'Le volume de VPX (« Volume du backglass ») monte aussi la musique et les voix de la ROM.': 'VPX\'s volume ("Backglass volume") also raises the ROM\'s music and voices.',
+  'Le volume de VPX (« Volume de la musique et des voix ») monte aussi la musique et les voix de la ROM.': 'VPX\'s volume ("Music and voices volume") also raises the ROM\'s music and voices.',
   'Automatique : {to} si le volume d’usine est bas': 'Automatic: {to} if the factory volume is low',
   'conseillé': 'recommended',
   'bas': 'low',

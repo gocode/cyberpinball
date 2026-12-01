@@ -1,4 +1,4 @@
-// Volume du plateau en partie (playfield-volume.ts, dmdplace.ts, app/src/playfield-volume.ts) : pas de 5,
+// Volume des bruits en partie (playfield-volume.ts, dmdplace.ts, app/src/playfield-volume.ts) : pas de 5,
 // bornes 0-100, écriture dans le .ini de la table (la clé de l'écran des réglages), geste des deux MagnaSave
 // (la ligne du menu), effet en direct par la session audio de VPX seulement quand il est possible.
 
@@ -32,11 +32,11 @@ const spot = { screen: 0, hidden: false, zone: { x: 0.3, y: 0.4, width: 0.4, hei
 const host = (over: Partial<DmdMenuHost> = {}): DmdMenuHost => ({ screens: [screen], keys, table: 'T', configuration: 'Borne', ownPlace: false, live: true, playfieldVolume: 50, ...over });
 const names = (keyCodes: string[]) => keyCodes.join('/');
 
-/** Ouvre la ligne « Volume du plateau » du menu. */
+/** Ouvre la ligne « Volume des bruits » du menu. */
 function openVolume(h: DmdMenuHost) {
   const s = startDmdMenu(spot);
   const panel = () => dmdMenuPanel(h, s, names);
-  const line = panel().sections.flatMap((x) => x.items).find((l) => l.label === 'Volume du plateau');
+  const line = panel().sections.flatMap((x) => x.items).find((l) => l.label === 'Volume des bruits');
   assert.ok(line, 'la ligne est dans le menu');
   dmdMenuAction(h, s, { op: 'item', index: line.index });
   return { s, panel };
@@ -90,7 +90,7 @@ test('volume du plateau : en direct seulement avec une sortie à lui et sous le 
 test('volume du plateau : la ligne du menu, aux flippers, par pas de 5, sortie qui referme sans autre effet', () => {
   const h = host();
   const { s, panel } = openVolume(h);
-  assert.equal(panel().sections.flatMap((x) => x.items).find((l) => l.label === 'Volume du plateau')?.value, '50 %');
+  assert.equal(panel().sections.flatMap((x) => x.items).find((l) => l.label === 'Volume des bruits')?.value, '50 %');
   assert.deepEqual(dmdMenuKey(h, s, { code: 'ShiftRight' }), { volume: 55 });
   assert.deepEqual(dmdMenuKey(h, s, { code: 'ShiftRight' }), { volume: 60 });
   assert.deepEqual(dmdMenuKey(h, s, { code: 'ShiftLeft' }), { volume: 55 });
@@ -113,7 +113,7 @@ test('volume du plateau : aux bornes le menu ne demande rien, et sans réglage l
   const none = host();
   delete none.playfieldVolume;
   const labels = dmdMenuPanel(none, startDmdMenu(spot), names).sections.flatMap((x) => x.items.map((l) => l.label));
-  assert.ok(!labels.includes('Volume du plateau'));
+  assert.ok(!labels.includes('Volume des bruits'));
 });
 
 test('volume du plateau : le téléphone règle aussi par pas de 5', () => {
@@ -226,7 +226,7 @@ test('volume du backglass : en direct seulement avec la sortie du backglass à e
 test('volume du backglass : la ligne du menu, flippers, pas de 5, bornes, téléphone, Exit referme', () => {
   const h = host({ backglassVolume: 50 });
   const s = startDmdMenu(spot);
-  const line = dmdMenuPanel(h, s, names).sections.flatMap((x) => x.items).find((l) => l.label === 'Volume du backglass');
+  const line = dmdMenuPanel(h, s, names).sections.flatMap((x) => x.items).find((l) => l.label === 'Volume de la musique et des voix');
   assert.ok(line);
   assert.equal(line.value, '50 %');
   dmdMenuAction(h, s, { op: 'item', index: line.index });
@@ -239,12 +239,12 @@ test('volume du backglass : la ligne du menu, flippers, pas de 5, bornes, télé
   assert.equal(s.mode, undefined);
   const top = host({ backglassVolume: 100 });
   const t = startDmdMenu(spot);
-  const tl = dmdMenuPanel(top, t, names).sections.flatMap((x) => x.items).find((l) => l.label === 'Volume du backglass')!;
+  const tl = dmdMenuPanel(top, t, names).sections.flatMap((x) => x.items).find((l) => l.label === 'Volume de la musique et des voix')!;
   dmdMenuAction(top, t, { op: 'item', index: tl.index });
   assert.equal(dmdMenuKey(top, t, { code: 'ShiftRight' }), 'handled', 'borne haute : rien à demander');
   const none = host();
   const labels = dmdMenuPanel(none, startDmdMenu(spot), names).sections.flatMap((x) => x.items.map((l) => l.label));
-  assert.ok(!labels.includes('Volume du backglass'), "sans réglage la ligne n'existe pas");
+  assert.ok(!labels.includes('Volume de la musique et des voix'), "sans réglage la ligne n'existe pas");
 });
 
 test('volume du backglass : .ini de la table (MusicVolume), session de VPX sur la sortie du backglass', () => {

@@ -631,7 +631,7 @@ function openRomVolume(): void {
     const gesture = romGesture();
     s.panel = info(t('Volume de la ROM'), [
       t('Cyber Pinball ne peut pas le régler : {reason}.', { reason: st.reason }),
-      gesture ? t('Pour le régler à la machine : {gesture}. La ROM le garde ensuite.', { gesture }) : t('Le volume de VPX (« Volume du backglass ») monte aussi la musique et les voix de la ROM.'),
+      gesture ? t('Pour le régler à la machine : {gesture}. La ROM le garde ensuite.', { gesture }) : t('Le volume de VPX (« Volume de la musique et des voix ») monte aussi la musique et les voix de la ROM.'),
     ]);
     return;
   }

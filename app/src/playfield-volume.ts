@@ -1,5 +1,5 @@
-// Volume du plateau en partie (packages/core/src/playfield-volume.ts) : le branchement du réglage du menu
-// des deux MagnaSave (in-game-menu.ts, ligne « Volume du plateau »).
+// Volume des bruits en partie (packages/core/src/playfield-volume.ts) : le branchement du réglage du menu
+// des deux MagnaSave (in-game-menu.ts, ligne « Volume des bruits »).
 //
 // Chaque pas est écrit tout de suite dans le .ini de la table ([Player] SoundVolume, writeFileAtomic) : la
 // même clé que l'écran des réglages de la table, relue au lancement suivant. En direct, le niveau de la
@@ -57,19 +57,19 @@ export interface PlayfieldVolumeHost {
   setSession(pid: number, endpointId: string, level: number): number;
 }
 
-/** Volume du plateau (SoundVolume : flippers, bille, bumpers). */
+/** Volume des bruits (SoundVolume : flippers, bille, bumpers). */
 export function startPlayfieldVolume(game: PlayfieldVolumeGame, host: PlayfieldVolumeHost): PlayfieldVolumeSession {
   return startVolume('playfield', game, host);
 }
 
-/** Volume du backglass (MusicVolume : musique et voix) : même mécanique, sur la sortie du backglass. */
+/** Volume de la musique et des voix (MusicVolume : musique et voix) : même mécanique, sur la sortie du backglass. */
 export function startBackglassVolume(game: PlayfieldVolumeGame, host: PlayfieldVolumeHost): PlayfieldVolumeSession {
   return startVolume('backglass', game, host);
 }
 
 function startVolume(channel: VolumeChannel, game: PlayfieldVolumeGame, host: PlayfieldVolumeHost): PlayfieldVolumeSession {
   const music = channel === 'backglass';
-  const name = music ? 'Volume du backglass' : 'Volume du plateau'; // i18n-ignore : journal
+  const name = music ? 'Volume de la musique et des voix' : 'Volume des bruits'; // i18n-ignore : journal
   const plan = music ? planBackglassVolume : planPlayfieldVolume;
   const ini = findTableIni(game.table.file).path;
   const launch = readPlayfieldVolume(readTextIfExists(ini) || undefined, readTextIfExists(game.configurationIni) || undefined, channel);
@@ -82,8 +82,8 @@ function startVolume(channel: VolumeChannel, game: PlayfieldVolumeGame, host: Pl
 
   function describe(wanted: number): string {
     const p = plan(wanted, launch, endpoints);
-    if (p.live && !game.pid) return music ? t('Volume du backglass enregistré pour cette table (partie simulée : rien à régler en direct).') : t('Volume du plateau enregistré pour cette table (partie simulée : rien à régler en direct).');
-    return p.live ? (music ? t('Volume du backglass : réglé en direct, enregistré pour cette table.') : t('Volume du plateau : réglé en direct, enregistré pour cette table.')) : p.reason;
+    if (p.live && !game.pid) return music ? t('Volume de la musique et des voix enregistré pour cette table (partie simulée : rien à régler en direct).') : t('Volume des bruits enregistré pour cette table (partie simulée : rien à régler en direct).');
+    return p.live ? (music ? t('Volume de la musique et des voix : réglé en direct, enregistré pour cette table.') : t('Volume des bruits : réglé en direct, enregistré pour cette table.')) : p.reason;
   }
 
   function write(volume: number): void {
@@ -127,7 +127,7 @@ function startVolume(channel: VolumeChannel, game: PlayfieldVolumeGame, host: Pl
         write(current);
       } catch (error) {
         host.log(`${name} (${game.table.id}) : .ini de la table non écrit (${(error as Error).message}).`); // i18n-ignore : journal
-        return music ? t('Volume du backglass : le .ini de la table n’a pas pu être écrit ({raison}).', { raison: (error as Error).message }) : t('Volume du plateau : le .ini de la table n’a pas pu être écrit ({raison}).', { raison: (error as Error).message });
+        return music ? t('Volume de la musique et des voix : le .ini de la table n’a pas pu être écrit ({raison}).', { raison: (error as Error).message }) : t('Volume des bruits : le .ini de la table n’a pas pu être écrit ({raison}).', { raison: (error as Error).message });
       }
       apply(current);
       note = describe(current);
