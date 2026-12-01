@@ -57,7 +57,7 @@ for (const [name, width, height, language] of FORMATS) {
       const output = runWizard(
         home,
         [
-          // « Tout modifier » (quatrième action), les vingt et un boutons au clavier, l'essai, puis Start enregistre.
+          // « Tout modifier » (quatrième action), les vingt et un boutons au clavier, des appuis facultatifs, puis Start valide.
           ...keyboard('ArrowRight', 'ArrowRight', 'ArrowRight', 'Enter'),
           ...keyboard(...Object.values(GAME_BY_KEYBOARD)),
           ...keyboard('KeyA', 'KeyS', 'KeyQ', 'Digit2'),

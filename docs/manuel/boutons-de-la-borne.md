@@ -27,14 +27,14 @@ Un bouton qui envoie AltGr (Alt droit d'un clavier européen) est relevé une se
 Chaque relevé est écrit au journal (`<données>\logs\journal.txt`), bouton par bouton (« Assistant : relevé game, … sur … : gardé », ou passé, refusé et pourquoi, passé à la souris), puis les touches validées à la fin du relevé (« Assistant : touches validées (game) : … ») : le journal joint à un rapport suffit pour voir ce qu'un joueur a obtenu.
 
 **Assistant complet** : les boutons de l'interface d'abord, puisqu'ils pilotent le front-end et toute la suite de l'assistant (Précédent, Suivant, Valider, Retour et menu, puis Aide-mémoire, Réglages de VPX, Bureau Windows et Quitter sans enregistrer, que Retour passe), puis ceux du jeu.
-Sur une borne neuve, ceux du jeu sont proposés sur les mêmes boutons (flippers sur Précédent et Suivant, Start sur Valider, Exit sur Retour ; les autres sur les touches des encodeurs, `gameFromNavigation`) : Valider les garde sans essai ; un bouton se refait seul, ou « Tout modifier » les demande un par un.
+Sur une borne neuve, ceux du jeu sont proposés sur les mêmes boutons (flippers sur Précédent et Suivant, Start sur Valider, Exit sur Retour ; les autres sur les touches des encodeurs, `gameFromNavigation`) : Valider les garde ; un bouton se refait seul, ou « Tout modifier » les demande un par un.
 Un bouton du jeu dont la touche des encodeurs a ainsi été prise par un flipper, Start ou Exit reste sans touche, et sa ligne dit, en orange, lequel l'a reprise (« reprise par Flipper gauche », `gameKeysTakenByNavigation`).
 Les boutons facultatifs de l'interface (Aide-mémoire, Réglages de VPX, Bureau Windows, Quitter sans enregistrer) ne retirent rien au jeu : un MagnaSave choisi pour l'aide-mémoire garde sa touche aux boutons du jeu et reste le MagnaSave en partie, sur une carte en mode clavier comme la CSD PinOne (MagnaSave sur Ctrl) comme ailleurs.
 Sur une borne déjà configurée, chaque étape s'ouvre sur ses touches actuelles.
 La frise en haut de chaque écran porte le nom de l'étape et le bouton en cours (« Boutons de l'interface · Bouton 2 sur 4 », voir [Assistant et menu de configuration](assistant-et-menu-de-configuration.md#assistant-et-menu-de-configuration)) ; « ◀ Précédent » (ou Retour arrière) au récapitulatif, ou au premier bouton d'un relevé, revient à l'étape d'avant : du jeu à l'interface, de l'interface au premier écran ; grisé avec « Première étape » quand il n'y a rien avant.
 Avant le 16/11/2026, l'assistant relevait le jeu puis l'interface, et Précédent tournait en rond dans l'interface.
-Au récapitulatif de l'interface, Précédent, Suivant, Valider et Retour dont la touche a changé doivent avoir été pressés avant Valider ; au récapitulatif du jeu, les flippers, Start et Exit.
-Les touches de l'interface en vigueur, les flèches et Entrée choisissent et lancent aussi aux deux récapitulatifs, sans compter comme essai.
+Aux récapitulatifs, « Valider » suffit : aucun bouton n'est à essayer avant, et rien ne demande de confirmation.
+Les touches de l'interface en vigueur, les flèches et Entrée choisissent et lancent aussi aux deux récapitulatifs.
 Sans réponse à la première étape (20 s), les deux jeux gardent leurs touches et l'assistant passe aux écrans.
 
 Une borne neuve (pas encore de touches enregistrées) s'ouvre sur « Vos boutons sont-ils déjà les bons ? » : la liste des boutons de l'interface en vigueur, ceux des encodeurs (Précédent : Maj gauche, Suivant : Maj droite, Valider : 1, Retour et menu : Échap), « Garder ces touches » choisi d'office et « Modifier mes boutons ».
@@ -48,7 +48,7 @@ Un bouton se change seul : clic sur sa ligne, ou flippers jusqu'à sa ligne (apr
 « Tout modifier » repart du relevé complet.
 
 Sous la question, quatre consignes disent chaque geste en clair, avec le bouton de la borne et le bouton de l'écran qui le font (`captureGuide`) : **Passer** (« pas ce bouton sur la borne : Exit (…) ou « Passer ce bouton » », « pas de bouton pour ce rôle : Retour (…) ou « Passer ce bouton » » pour l'interface, « impossible, bouton obligatoire : appuyez dessus sur la borne »), **Revenir** (« Retour arrière ou « ◀ Précédent » : bouton précédent », ou l'étape précédente, ou annuler en refaisant un seul bouton), **Finir** (« Terminer le relevé » dès les boutons obligatoires relevés, puis « Valider ») et **Corriger** (clic sur un bouton de la liste).
-Au récapitulatif, elles deviennent **Choisir** (flippers ou flèches, puis Start ou Entrée ; ou un clic), **Revenir** (étape précédente), **Finir** (presser sur la borne les boutons marqués ○, puis « Valider ») et **Corriger** (un bouton de la liste pour le refaire, ou « Tout modifier »).
+Au récapitulatif, elles deviennent **Choisir** (flippers ou flèches, puis Start ou Entrée ; ou un clic), **Revenir** (étape précédente), **Finir** (« Valider ») et **Corriger** (un bouton de la liste pour le refaire, ou « Tout modifier »).
 
 Une erreur se corrige sans les boutons de la borne, puisqu'ils sont justement en train d'être relevés : clic sur une ligne de la liste (ce bouton est redemandé, puis l'étape reprend au premier bouton sans réponse), Retour arrière ou « ◀ Précédent » (le bouton d'avant ; Retour arrière ne peut donc pas être relevé comme bouton), et les actions sous la liste, toujours affichées et cliquables (le pointeur apparaît quand on bouge la souris) : « ◀ Précédent », « Passer ce bouton », « Terminer le relevé », « Touches par défaut des encodeurs » (« Touches par défaut » pour l'interface) et « Tout modifier ».
 « Passer ce bouton » fait ce que fait Exit sur un bouton facultatif : il reste sans touche ; sur un bouton obligatoire, il est grisé (« Bouton obligatoire »).
@@ -56,10 +56,10 @@ Une erreur se corrige sans les boutons de la borne, puisqu'ils sont justement en
 En refaisant un seul bouton, « Terminer le relevé » revient au récapitulatif sans rien changer.
 
 Le récapitulatif est aussi un essai : les flippers choisissent l'action (Valider, Précédent, Touches par défaut des encodeurs, Tout modifier) ou un bouton à refaire, Start lance ce choix.
-Un flipper, Start ou Exit dont la touche vient d'être relevée (différente de celle en vigueur) doit avoir été pressé au moins une fois avant que Valider soit accepté (coche dans la liste ; sous Valider, « Faire : Flipper gauche ○ · … » tant qu'il en reste) : un relevé faux ne peut donc pas être enregistré sans que le joueur s'en aperçoive.
-Les touches gardées et les touches par défaut des encodeurs, connues, n'ont pas à être essayées : « Touches par défaut des encodeurs » puis « Enregistrer » enregistre aussitôt.
-Les flèches et Entrée d'un clavier choisissent et lancent aussi, sans compter comme essai.
-Tant qu'un bouton reste à essayer (ou qu'un bouton obligatoire manque), « Valider » est grisé dès l'arrivée, sa raison dessous, seule liste des boutons encore à presser (« Faire : Start ○ · Exit ○ ») ; chaque appui coche ✓ dans la liste, et Valider s'allume.
+Presser un bouton du jeu sur la borne le coche ✓ dans la liste : c'est une information, jamais une condition.
+« Valider » est accepté tout de suite, sans essai ni confirmation ; seules deux touches identiques le grisent, avec leur raison dessous (« Impossible : … »).
+Les flèches et Entrée d'un clavier choisissent et lancent aussi.
+Après avoir refait un bouton, le curseur reste sur ce bouton : il n'y a pas à refaire le chemin jusqu'au suivant à corriger (boutons du jeu, boutons avancés et boutons de l'interface).
 Valider passe aux écrans (ou enregistre, étape seule).
 Dans l'assistant complet, si personne n'appuie sur rien pendant 20 secondes, les touches actuelles sont gardées (celles des encodeurs sur une borne neuve) : une borne sans opérateur passe ainsi aux écrans comme avant.
 

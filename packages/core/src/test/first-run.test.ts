@@ -147,12 +147,12 @@ test('premier écran des boutons : un choix, jamais un relevé, et toujours une 
   assert.match(body(wizard, 'joystickLine'), /le clavier marche tout de suite/);
 });
 
-test('récapitulatif des boutons : « Valider » grisé avec sa raison dès l’arrivée', () => {
+test('récapitulatif des boutons : « Valider » n’est grisé que par deux touches identiques, sans essai à faire', () => {
   const wizard = read('app', 'src', 'wizard.ts');
   const view = body(wizard, 'buttonsView');
-  assert.match(view, /Faire : \{buttons\}/);
-  // Dit une seule fois : ni la ligne d'étape ni l'aide ne répètent les boutons à presser.
-  assert.doesNotMatch(view, /Essai des touches relevées|à essayer aussi/);
+  // Plus de « Faire : … ○ » ni de refus « Essaie d’abord » : Valider suffit (1/12/2026).
+  assert.doesNotMatch(view, /Faire : \{buttons\}|Essaie les boutons/);
+  assert.match(view, /const saveReason = problems\.length \? t\('Impossible : \{problems\}'/);
   assert.match(view, /id === 'save' && saveReason && \{ disabled: true, reason: saveReason \}/);
   const screen = read('app', 'renderer', 'screen.js');
   assert.match(screen, /a\.disabled && 'disabled'/);

@@ -27,14 +27,14 @@ A button that sends AltGr (Right Alt on a European keyboard) is captured only on
 Each capture is written to the log (`<data>\logs\journal.txt`), button by button ("Assistant : relevé game, … sur … : gardé", or skipped, refused and why, skipped with the mouse), then the keys confirmed at the end of the capture ("Assistant : touches validées (game) : …"): the log attached to a report is enough to see what a player ended up with.
 
 **Full wizard**: the interface buttons first, since they drive the menus and the rest of the wizard (Previous, Next, Confirm, Back and menu, then Cheat sheet, VPX settings, Windows desktop and Leave without saving, which Back skips), then the game buttons.
-On a new cabinet, the game buttons are offered on the same buttons (flippers on Previous and Next, Start on Confirm, Exit on Back; the others on the encoders' keys, `gameFromNavigation`): "Valider" (Confirm) keeps them without a test; one button can be redone on its own, or "Tout modifier" (Change all) asks for them one by one.
+On a new cabinet, the game buttons are offered on the same buttons (flippers on Previous and Next, Start on Confirm, Exit on Back; the others on the encoders' keys, `gameFromNavigation`): "Valider" (Confirm) keeps them; one button can be redone on its own, or "Tout modifier" (Change all) asks for them one by one.
 A game button whose encoder key was thus taken by a flipper, Start or Exit is left without a key, and its line says, in orange, which one took it ("reprise par Flipper gauche", now on Left flipper, `gameKeysTakenByNavigation`).
 The optional interface buttons (Cheat sheet, VPX settings, Windows desktop, Leave without saving) take nothing away from the game: a MagnaSave chosen for the cheat sheet keeps its key among the game buttons and stays the MagnaSave in a game, on a board in keyboard mode such as the CSD PinOne (MagnaSaves on Ctrl) as anywhere else.
 On an already configured cabinet, each step opens on its current keys.
 The step bar at the top of every screen shows the step's name and the current button ("Boutons de l'interface · Bouton 2 sur 4", Interface buttons · Button 2 of 4, see [Setup wizard and configuration menu](setup-wizard-and-configuration-menu.md#setup-wizard-and-configuration-menu)); "◀ Précédent" (Previous, or Backspace) on the summary, or on the first button of a capture, goes back to the step before: from the game to the interface, from the interface to the first screen; greyed out with "Première étape" (First step) when there is nothing before.
 Before 16/11/2026, the wizard captured the game and then the interface, and Previous went round in circles in the interface.
-On the interface summary, Previous, Next, Confirm and Back whose key changed must have been pressed before Confirm; on the game summary, the flippers, Start and Exit.
-The interface keys in effect, the arrows and Enter also choose and run on both summaries, without counting as a test.
+On the summaries, "Valider" is enough: no button has to be tested first, and nothing asks for confirmation.
+The interface keys in effect, the arrows and Enter also choose and run on both summaries.
 With no answer on the first step (20 s), both sets keep their keys and the wizard moves on to the screens.
 
 A new cabinet (no keys saved yet) opens on "Vos boutons sont-ils déjà les bons ?" (Are your buttons already right?): the list of the interface buttons in effect, the encoders' ones (Previous: Left Shift, Next: Right Shift, Confirm: 1, Back and menu: Esc), "Garder ces touches" (Keep these keys) selected by default and "Modifier mes boutons" (Change my buttons).
@@ -48,7 +48,7 @@ A single button can be changed on its own: click its line, or use the flippers t
 "Tout modifier" (Change all) starts the full capture over.
 
 Under the question, four instructions state each gesture plainly, with the cabinet button and the on-screen button that do it (`captureGuide`): **Passer** (Skip: "pas ce bouton sur la borne : Exit (…) ou « Passer ce bouton »", the cabinet has no such button: Exit (…) or "Skip this button"; "pas de bouton pour ce rôle : Retour (…) ou « Passer ce bouton »" for the interface; "impossible, bouton obligatoire : appuyez dessus sur la borne", not possible, required button: press it on the cabinet), **Revenir** (Back: "Retour arrière ou « ◀ Précédent » : bouton précédent", Backspace or "◀ Previous": previous button, or the previous step, or cancel when redoing a single button), **Finir** (Finish: "Terminer le relevé" (Finish mapping) once the required buttons are mapped, then "Valider") and **Corriger** (Fix: click a button in the list).
-On the summary, they become **Choisir** (Choose: flippers or arrows, then Start or Enter; or a click), **Revenir** (previous step), **Finir** (press the buttons marked ○ on the cabinet, then "Valider") and **Corriger** (a button in the list to redo it, or "Tout modifier").
+On the summary, they become **Choisir** (Choose: flippers or arrows, then Start or Enter; or a click), **Revenir** (previous step), **Finir** ("Valider") and **Corriger** (a button in the list to redo it, or "Tout modifier").
 
 A mistake can be fixed without the cabinet buttons, since those are precisely what is being captured: click a line in the list (that button is asked again, then the step resumes at the first unanswered button), Backspace or "◀ Précédent" (◀ Previous) (the previous button; Backspace therefore cannot be captured as a button), and the actions under the list, always shown and clickable (the pointer appears when you move the mouse): "◀ Précédent", "Passer ce bouton" (Skip this button), "Terminer le relevé" (Finish mapping), "Touches par défaut des encodeurs" (Encoder default keys; "Touches par défaut", Default keys, for the interface) and "Tout modifier".
 "Passer ce bouton" does what Exit does on an optional button: it is left without a key; on a required button, it is greyed out ("Bouton obligatoire", Required button).
@@ -56,10 +56,10 @@ A mistake can be fixed without the cabinet buttons, since those are precisely wh
 When redoing a single button, "Terminer le relevé" goes back to the summary without changing anything.
 
 The summary is also a test: the flippers choose the action ("Valider" (Confirm), "Précédent", "Touches par défaut des encodeurs", "Tout modifier") or a button to redo, Start runs that choice.
-A flipper, Start or Exit whose key has just been captured (different from the one in effect) must have been pressed at least once before "Valider" is accepted (check mark in the list; under "Valider", "Faire : Flipper gauche ○ · …" (To press: Left flipper ○ · …) while some remain): a wrong capture therefore cannot be saved without the player noticing.
-Kept keys and the encoders' default keys are known and need no test: "Touches par défaut des encodeurs" then "Enregistrer" (Save) saves at once.
-A keyboard's arrows and Enter also choose and run, without counting as a test.
-While a button remains to be tested (or a required button is missing), "Valider" is greyed out from the start, with its reason below, the only list of the buttons still to press ("Faire : Start ○ · Exit ○", To press: Start ○ · Exit ○); each press ticks ✓ in the list, and "Valider" lights up.
+Pressing a game button on the cabinet ticks it ✓ in the list: information, never a condition.
+"Valider" is accepted at once, without a test or confirmation; only two identical keys grey it out, with their reason below ("Impossible : …").
+A keyboard's arrows and Enter also choose and run.
+After redoing a button, the cursor stays on that button: there is no need to go all the way back to the next one to fix (game buttons, advanced buttons and interface buttons).
 "Valider" moves on to the screens (or saves, for the step on its own).
 In the full wizard, if nobody presses anything for 20 seconds, the current keys are kept (the encoders' keys on a new cabinet): an unattended cabinet thus moves on to the screens as before.
 
