@@ -20,6 +20,8 @@ const STEPS: readonly ProgressStep[] = [
   { label: () => t('Disposition'), phases: ['arrange'] },
   { label: () => t('Son'), phases: ['setups', 'sound', 'channels'] },
   { label: () => t('Boutons du jeu'), phases: ['buttons', 'buttonsSummary'] },
+  // Deuxième écran des boutons du jeu (1/12/2026) : les boutons facultatifs d'actions de VPX, à part.
+  { label: () => t('Boutons avancés'), phases: ['advanced', 'advancedSummary'] },
   { label: () => t('Lanceur'), phases: ['plunger'] },
   { label: () => t('Nudge et tilt'), phases: ['tilt'] },
   { label: () => t('Récapitulatif'), phases: ['summary'] },

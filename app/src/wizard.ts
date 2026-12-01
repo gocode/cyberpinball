@@ -122,6 +122,7 @@ import {
   frontendNames,
   type OtherFrontend,
   edgeRotation,
+  playfieldViewRotation,
   edidSize,
   FLIPPER_EDGES,
   fingerprintOf,
@@ -168,7 +169,7 @@ import {
   type SyncFinding,
   type VpxChange,
 } from '@cyberpinball/core';
-import { advancedSummary, buttonRows } from './advanced-buttons';
+import { buttonRows } from './advanced-buttons';
 import { orientation } from './display-orientation';
 import { observedDisplays, orientationSimulated } from './displays';
 import { qrRows } from './remote-qr';
@@ -215,7 +216,8 @@ const nav = (role: NavigationRole): string => navigationName(role, KEYS[role ===
 /** Les mêmes noms, pour les écrans qui reçoivent les quatre boutons (lanceur, tilt, essai). */
 const navNames = () => ({ previous: nav('previous'), next: nav('next'), confirm: nav('confirm'), exit: nav('back') });
 
-// « buttons » : un bouton de la borne après l'autre ; « buttonsSummary » : leurs touches.
+// « buttons » : un bouton de la borne après l'autre ; « buttonsSummary » : leurs touches ; « advanced » et
+// « advancedSummary » : les mêmes pour le second écran, les boutons avancés.
 // Après le choix du playfield : où se tient le joueur, puis la diagonale de l'écran.
 // « flip » : l'écran vient d'être tourné dans Windows pour VPX, on attend la confirmation.
 // Après les écrans : « sound », un son sur chaque sortie audio, puis « channels », un
@@ -340,8 +342,11 @@ interface ButtonCapture {
   action: number;
   tried: Set<string>;
   notice?: string;
-  /** Section « Boutons avancés » dépliée (repliée par défaut : advanced-buttons.ts). */
-  advancedOpen?: boolean;
+  /**
+   * Second écran des boutons du jeu : les boutons avancés (advanced-buttons.ts), seuls. Le relevé reste le même
+   * (touches, essais, historique) : seuls les boutons montrés et la phase changent.
+   */
+  advanced?: boolean;
   /** Ce que chaque touche relevée, passée ou remise par défaut a changé, la dernière en dernier : « Annuler la dernière touche » les défait une à une. */
   history?: UndoStep[];
 }
@@ -356,6 +361,7 @@ interface UndoStep {
   last?: string;
   index: number;
   phase: Phase;
+  advanced?: boolean;
   action: number;
 }
 
@@ -1284,11 +1290,9 @@ const SUMMARY_ACTIONS = ['save', 'previous', 'defaults', 'restart', 'undo'] as c
  * Au relevé, chaque appui est relevé : rien ne s'y choisit aux boutons.
  */
 const CAPTURE_ACTIONS = ['previous', 'skip', 'finish', 'defaults', 'restart', 'undo'] as const;
-/** Plie ou déplie la section « Boutons avancés » (la ligne qui l'ouvre, au récapitulatif). */
-const ADVANCED_ACTION = 'advanced';
 /** Premier écran d'une borne sans boutons enregistrés : garder les touches actuelles, ou les modifier. */
 const CHOICE_ACTIONS = ['keep', 'modify'] as const;
-type ButtonsAction = (typeof SUMMARY_ACTIONS)[number] | (typeof CAPTURE_ACTIONS)[number] | (typeof CHOICE_ACTIONS)[number] | typeof ADVANCED_ACTION;
+type ButtonsAction = (typeof SUMMARY_ACTIONS)[number] | (typeof CAPTURE_ACTIONS)[number] | (typeof CHOICE_ACTIONS)[number];
 
 /** Marque de « Relevé : … » après « Touches par défaut » (le texte affiché est lastLabel). */
 const DEFAULTS_LAST = 'defaults';
@@ -1303,10 +1307,14 @@ const lastLabel = (set: KeySet, last: string) =>
         ? t('touches par défaut des encodeurs')
         : t('mêmes boutons que flippers, Start et Exit du jeu');
 
-/** Phase du relevé d'un jeu de boutons, et de son récapitulatif. */
-const capturePhase = (set: KeySet): Phase => (set === GAME_KEYS ? 'buttons' : 'navigation');
-const summaryPhase = (set: KeySet): Phase => (set === GAME_KEYS ? 'buttonsSummary' : 'navigationSummary');
-const isSummaryPhase = (phase: Phase) => phase === 'buttonsSummary' || phase === 'navigationSummary';
+/** Phase du relevé d'un jeu de boutons, et de son récapitulatif ; `advanced` : le second écran des boutons du jeu. */
+const capturePhase = (set: KeySet, advanced = false): Phase => (set !== GAME_KEYS ? 'navigation' : advanced ? 'advanced' : 'buttons');
+const summaryPhase = (set: KeySet, advanced = false): Phase => (set !== GAME_KEYS ? 'navigationSummary' : advanced ? 'advancedSummary' : 'buttonsSummary');
+const isSummaryPhase = (phase: Phase) => phase === 'buttonsSummary' || phase === 'advancedSummary' || phase === 'navigationSummary';
+/** Phase de ce relevé, ou de son récapitulatif. */
+const phaseOf = (capture: ButtonCapture, summary: boolean): Phase => (summary ? summaryPhase(capture.set, capture.advanced) : capturePhase(capture.set, capture.advanced));
+/** Indices, dans set.items, des boutons que montre cet écran : les ordinaires, ou les seuls avancés. */
+const shownIndexes = (capture: ButtonCapture): number[] => buttonRows(capture.set.items, Boolean(capture.advanced)).map((row) => row.index);
 
 /** Les deux jeux de boutons en vigueur : ceux du modèle, puis ceux relevés et validés. */
 const inForce = (): ButtonsSource => ({ buttons: wizard.buttons, navigation: wizard.navigation });
@@ -1412,7 +1420,9 @@ function reviewSet(set: KeySet, keys: SetKeys = inForceKeys(set), last?: string)
  * ceux du jeu ; avant l'interface, sur une borne neuve, « Vos boutons sont-ils déjà les bons ? ».
  * Rien avant la première étape (étape seule, ou interface d'une borne configurée).
  */
-function previousStepOf(set: KeySet): 'sound' | 'choice' | undefined {
+function previousStepOf(set: KeySet, advanced = false): 'sound' | 'choice' | 'game' | undefined {
+  // Les boutons avancés suivent les boutons du jeu, même en étape seule.
+  if (advanced) return 'game';
   if (only) return undefined;
   if (set === GAME_KEYS) return 'sound';
   return wizard.buttons === undefined ? 'choice' : undefined;
@@ -1420,8 +1430,9 @@ function previousStepOf(set: KeySet): 'sound' | 'choice' | undefined {
 
 /** « ◀ Précédent » au récapitulatif, ou au premier bouton du relevé : l'étape d'avant. */
 function previousStep(): void {
-  const target = previousStepOf(wizard.capture!.set);
-  if (target === 'sound') startSound(true);
+  const target = previousStepOf(wizard.capture!.set, wizard.capture!.advanced);
+  if (target === 'game') leaveAdvanced(wizard.capture!);
+  else if (target === 'sound') startSound(true);
   else if (target === 'choice') startChoice();
 }
 
@@ -1581,6 +1592,7 @@ function remember(capture: ButtonCapture, message: string): void {
     ...(capture.last !== undefined && { last: capture.last }),
     index: capture.index,
     phase: wizard.phase,
+    ...(capture.advanced && { advanced: true }),
     action: capture.action,
   });
   if (history.length > UNDO_LIMIT) history.shift();
@@ -1606,6 +1618,7 @@ function undoLast(capture: ButtonCapture): void {
   capture.action = step.action;
   capture.bounce = undefined;
   wizard.phase = step.phase;
+  capture.advanced = step.advanced;
   capture.notice = step.message;
   console.log(`Assistant : relevé ${capture.set.kind} : ${step.message} (${capture.history?.length ?? 0} à annuler encore)`); // i18n-ignore : journal
 }
@@ -1628,17 +1641,18 @@ function nextButton(capture: ButtonCapture): void {
     return enterButtonsSummary(capture, redo);
   }
   const order = [...items.keys()].map((i) => (capture.index + 1 + i) % items.length);
-  // Les boutons avancés ne se demandent pas pas à pas : ils se relèvent depuis le récapitulatif.
-  const next = order.find((i) => !items[i]!.advanced && !capture.answered.has(items[i]!.id));
+  // Chaque écran ne demande que ses boutons : le premier jamais les avancés, qui ont leur écran ensuite.
+  const advanced = Boolean(capture.advanced);
+  const next = order.find((i) => Boolean(items[i]!.advanced) === advanced && !capture.answered.has(items[i]!.id));
   if (next === undefined) {
-    for (const b of items) if (b.advanced) capture.answered.add(b.id);
+    if (!advanced) for (const b of items) if (b.advanced) capture.answered.add(b.id);
     enterButtonsSummary(capture, redo);
   } else capture.index = next;
 }
 
 /** Récapitulatif, curseur sur « Valider » ; les essais des touches inchangées restent acquis. */
 function enterButtonsSummary(capture: ButtonCapture, keep = false): void {
-  wizard.phase = summaryPhase(capture.set);
+  wizard.phase = summaryPhase(capture.set, capture.advanced);
   // Boutons de l'interface, un seul bouton refait : le curseur reste sur lui ; sinon (et pour les boutons du jeu,
   // inchangés), il part du début du cercle.
   if (!keep || capture.set === GAME_KEYS) capture.action = summaryOrder(capture)[0]!;
@@ -1653,29 +1667,28 @@ function enterButtonsSummary(capture: ButtonCapture, keep = false): void {
  */
 function summaryOrder(capture: ButtonCapture): number[] {
   const set = capture.set;
-  const rows = buttonRows(set.items, Boolean(capture.advancedOpen));
+  const rows = buttonRows(set.items, Boolean(capture.advanced));
   const actions = SUMMARY_ACTIONS.map((_, i) => i);
   const listed = rows.map((_, position) => SUMMARY_ACTIONS.length + position);
   if (set === GAME_KEYS) return [...actions, ...listed];
-  const second = listed.filter((_, position) => rows[position]!.kind === 'advanced' || !set.items[(rows[position] as { index: number }).index]!.required);
+  const second = listed.filter((_, position) => !set.items[rows[position]!.index]!.required);
   return [...second, ...actions];
 }
 
 /** Tous les boutons ont leur réponse : on refait un seul bouton, depuis le récapitulatif. */
 function redoingOne(capture: ButtonCapture): boolean {
   if (capture.everything) return false; // « Tout modifier » : le curseur repart du début du récapitulatif
-  return capture.set.items.every((b) => capture.answered.has(b.id));
+  return shownIndexes(capture).every((i) => capture.answered.has(capture.set.items[i]!.id));
 }
 
 /** Refaire ce bouton seul : les autres gardent leur touche, puis retour au récapitulatif. */
 function redoButton(capture: ButtonCapture, index: number): void {
   if (!capture.set.items[index]) return;
   capture.index = index;
-  if (capture.set.items[index]!.advanced) capture.advancedOpen = true;
   // Le curseur reste sur ce bouton : au retour, le récapitulatif le retrouve.
-  const position = buttonRows(capture.set.items, Boolean(capture.advancedOpen)).findIndex((row) => row.kind === 'item' && row.index === index);
+  const position = shownIndexes(capture).indexOf(index);
   if (position >= 0) capture.action = SUMMARY_ACTIONS.length + position;
-  wizard.phase = capturePhase(capture.set);
+  wizard.phase = capturePhase(capture.set, capture.advanced);
 }
 
 /** Retour arrière ou « Précédent » : le bouton d'avant ; depuis le récapitulatif, le dernier. */
@@ -1684,8 +1697,10 @@ function previousButton(): void {
   const summary = isSummaryPhase(wizard.phase);
   if (!summary && redoingOne(capture)) return enterButtonsSummary(capture, true);
   // Au récapitulatif ou au premier bouton : l'étape d'avant, jamais un tour sur place (16/11/2026).
-  if (summary || capture.index === 0) return previousStep();
-  capture.index -= 1;
+  const shown = shownIndexes(capture);
+  const at = shown.indexOf(capture.index);
+  if (summary || at <= 0) return previousStep();
+  capture.index = shown[at - 1]!;
 }
 
 /**
@@ -1700,7 +1715,7 @@ function handleButtonsSummaryKey(input: Input): void {
   touched(capture);
   const code = input.code;
   const { keys, set } = capture;
-  const rows = buttonRows(set.items, Boolean(capture.advancedOpen));
+  const rows = shownIndexes(capture);
   const order = summaryOrder(capture);
   const move = (step: number) => {
     const at = Math.max(0, order.indexOf(capture.action));
@@ -1708,9 +1723,7 @@ function handleButtonsSummaryKey(input: Input): void {
   };
   const run = () => {
     if (capture.action < SUMMARY_ACTIONS.length) return runButtonsAction(SUMMARY_ACTIONS[capture.action]!);
-    const row = rows[capture.action - SUMMARY_ACTIONS.length]!;
-    if (row.kind === 'advanced') runButtonsAction(ADVANCED_ACTION);
-    else redoButton(capture, row.index);
+    redoButton(capture, rows[capture.action - SUMMARY_ACTIONS.length]!);
   };
   const tried = set.tried.find((id) => keys[id] === code);
   const triedBefore = tried !== undefined && capture.tried.has(tried);
@@ -1722,7 +1735,7 @@ function handleButtonsSummaryKey(input: Input): void {
   else if (own('exit')) {
     // Retour : une première fois, il est seulement essayé (il se coche comme les autres) ; ensuite
     // il recule d'une étape, comme Retour arrière : le bouton qu'on vient d'essayer ne piège pas.
-    if (!previousStepOf(set)) return;
+    if (!previousStepOf(set, capture.advanced)) return;
     if (triedBefore) previousButton();
     else capture.notice = t('{exit} fonctionne. Appuie encore dessus pour revenir à l’étape précédente.', { exit: moveName(set, 'exit') });
   } else if (code === PREVIOUS_KEY) previousButton();
@@ -1805,27 +1818,34 @@ function runButtonsAction(action: ButtonsAction): void {
       return startCapture(INTERFACE_KEYS);
     case 'previous':
       return previousButton();
-    case 'advanced':
-      // Plier ou déplier la section : au récapitulatif seulement ; la ligne garde le curseur.
-      if (!isSummaryPhase(wizard.phase)) return;
-      capture.advancedOpen = !capture.advancedOpen;
-      return;
     case 'skip':
-      if (wizard.phase !== capturePhase(set)) return;
+      if (wizard.phase !== capturePhase(set, capture.advanced)) return;
       return skipButton(capture);
     case 'finish':
-      if (wizard.phase !== capturePhase(set)) return;
+      if (wizard.phase !== capturePhase(set, capture.advanced)) return;
       return finishCapture(capture);
-    case 'restart':
+    case 'restart': {
+      if (capture.advanced) return restartAdvanced(capture);
+      // Les boutons avancés ont leur écran : « Tout modifier » ici garde leurs touches.
+      const advancedKeys = Object.fromEntries(set.items.filter((b) => b.advanced && capture.keys[b.id]).map((b) => [b.id, capture.keys[b.id]]));
       startCapture(set);
-      if (wizard.capture) wizard.capture.everything = true; // « Tout modifier » : les autres boutons aussi, un à un
+      if (wizard.capture) {
+        wizard.capture.keys = { ...wizard.capture.keys, ...advancedKeys };
+        wizard.capture.everything = true; // « Tout modifier » : les autres boutons aussi, un à un
+      }
       return;
+    }
     case 'undo':
       return undoLast(capture);
     case 'defaults':
-      remember(capture, t('Annulé : touches par défaut.'));
+      remember(capture, capture.advanced ? t('Annulé : aucun bouton avancé.') : t('Annulé : touches par défaut.'));
       // Les touches des encodeurs, ou pour l'interface les flippers, Start et Exit du jeu : connues, elles s'enregistrent sans essai.
-      capture.keys = set === GAME_KEYS ? buttonKeys(undefined) : defaultNavigation(wizard.buttons);
+      // Boutons avancés : aucune touche d'office, et les boutons du jeu gardent les leurs.
+      capture.keys = capture.advanced
+        ? Object.fromEntries(Object.entries(capture.keys).filter(([id]) => !set.items.find((b) => b.id === id)?.advanced))
+        : set === GAME_KEYS
+          ? withAdvancedKeys(capture, buttonKeys(undefined))
+          : defaultNavigation(wizard.buttons);
       capture.reference = { ...capture.keys };
       capture.answered = new Set(set.items.map((b) => b.id));
       capture.last = DEFAULTS_LAST;
@@ -1836,9 +1856,59 @@ function runButtonsAction(action: ButtonsAction): void {
       const untried = untriedKeys(capture);
       if (problems.length) capture.notice = t('Impossible de valider : {problems}.', { problems: problems.join(' ; ') });
       else if (untried.length) capture.notice = t('Essaie d’abord sur la borne : {buttons}.', { buttons: untried.map((id) => itemLabel(set, id)).join(', ') });
+      else if (set === GAME_KEYS && !capture.advanced) enterAdvanced(capture);
       else acceptButtons();
     }
   }
+}
+
+/** Les boutons avancés de ce relevé, avec leur touche, par-dessus ces touches (sauf celles qu'elles prennent déjà). */
+function withAdvancedKeys(capture: ButtonCapture, keys: SetKeys): SetKeys {
+  const used = new Set(Object.values(keys));
+  const advanced = capture.set.items.filter((b) => b.advanced && capture.keys[b.id] && !used.has(capture.keys[b.id]));
+  return { ...keys, ...Object.fromEntries(advanced.map((b) => [b.id, capture.keys[b.id]])) };
+}
+
+/**
+ * « Valider » aux boutons du jeu : le second écran, les boutons avancés. Même relevé (touches, essais,
+ * historique) ; seuls changent les boutons montrés et la phase.
+ */
+function enterAdvanced(capture: ButtonCapture): void {
+  stopButtonsCountdown();
+  capture.advanced = true;
+  capture.everything = undefined;
+  capture.index = shownIndexes(capture)[0] ?? 0;
+  capture.notice = capture.refused = capture.taken = undefined;
+  wizard.phase = summaryPhase(capture.set, true);
+  capture.action = summaryOrder(capture)[0]!;
+}
+
+/** « ◀ Précédent » aux boutons avancés : le récapitulatif des boutons du jeu, tel qu'on l'a laissé. */
+function leaveAdvanced(capture: ButtonCapture): void {
+  capture.advanced = false;
+  capture.everything = undefined;
+  capture.index = 0;
+  capture.notice = capture.refused = capture.taken = undefined;
+  wizard.phase = summaryPhase(capture.set);
+  capture.action = summaryOrder(capture)[0]!;
+}
+
+/** « Tout modifier » aux boutons avancés : seuls eux sont à relever de nouveau, un à un. */
+function restartAdvanced(capture: ButtonCapture): void {
+  remember(capture, t('Annulé : boutons avancés à refaire.'));
+  const keys = { ...capture.keys };
+  for (const i of shownIndexes(capture)) {
+    const id = capture.set.items[i]!.id;
+    delete keys[id];
+    capture.answered.delete(id);
+    capture.tried.delete(id);
+    if (capture.lost) delete capture.lost[id];
+  }
+  capture.keys = keys;
+  capture.last = undefined;
+  capture.everything = true;
+  capture.index = shownIndexes(capture)[0] ?? 0;
+  wizard.phase = capturePhase(capture.set, true);
 }
 
 /**
@@ -1846,7 +1916,7 @@ function runButtonsAction(action: ButtonsAction): void {
  * aucun, on valide en se plaçant sur « Valider » (les quatre essentiels, relevés, pilotent déjà l'écran).
  */
 function untriedKeys(capture: ButtonCapture): string[] {
-  if (capture.set !== GAME_KEYS) return [];
+  if (capture.set !== GAME_KEYS || capture.advanced) return [];
   return keysToTry(capture.set, capture.keys, capture.reference).filter((id) => !capture.tried.has(id));
 }
 
@@ -2000,9 +2070,10 @@ function soundDone(): void {
   else startGameButtons();
 }
 
-/** Retour au récapitulatif des boutons du jeu, l'étape d'avant le lanceur. */
+/** Retour au dernier écran des boutons du jeu, les boutons avancés : l'étape d'avant le lanceur. */
 function backToGameButtons(): void {
   reviewSet(GAME_KEYS, inForceKeys(GAME_KEYS), wizard.buttons ? undefined : DEFAULTS_LAST);
+  enterAdvanced(wizard.capture!);
 }
 
 /**
@@ -2084,7 +2155,7 @@ function plungerViewFor(index: number, base: Record<string, unknown>) {
   const view = plungerView(wizard.plunger!, only ? t('Enregistrer') : t('Continuer'), navNames());
   return {
     ...base,
-    rotation: index === previousPlayfieldIndex() ? edgeRotation(previousEdge() ?? 'bottom') : 0,
+    rotation: viewRotation(index),
     highlight: true,
     ...view,
     details: [explainOf('lanceur'), view.details].filter(Boolean).join(' '),
@@ -2154,7 +2225,7 @@ function tiltViewFor(index: number, base: Record<string, unknown>) {
   const view = tiltView(wizard.tiltStep!, only ? t('Enregistrer') : t('Continuer'), navNames());
   return {
     ...base,
-    rotation: index === previousPlayfieldIndex() ? edgeRotation(previousEdge() ?? 'bottom') : 0,
+    rotation: viewRotation(index),
     highlight: true,
     ...view,
     details: [explainOf('tilt'), view.details].filter(Boolean).join(' '),
@@ -2207,7 +2278,7 @@ function buttonTestViewFor(index: number, base: Record<string, unknown>) {
   const view = buttonTestView(wizard.buttonTest!, t('Enregistrer'), navNames());
   return {
     ...base,
-    rotation: index === previousPlayfieldIndex() ? edgeRotation(previousEdge() ?? 'bottom') : 0,
+    rotation: viewRotation(index),
     highlight: true,
     ...view,
   };
@@ -2309,6 +2380,20 @@ function previousPlayfieldIndex(): number {
   return displays.findIndex((d) => fp && fingerprintOf(d).key === fp);
 }
 
+/**
+ * Rotation dessinée sur l'écran n° index, pour toutes les étapes après l'orientation : l'écran du
+ * playfield désigné dans cette session et le bord choisi (premier lancement, sans modèle enregistré),
+ * à défaut ceux du modèle enregistré (une étape seule). Jamais le modèle enregistré seul : il est vide
+ * au premier lancement, et l'étape s'affichait alors en paysage (assistant-orientation-suivie.test.ts).
+ */
+function viewRotation(index: number): Rotation {
+  return playfieldViewRotation(
+    index,
+    { playfieldIndex: wizard.assignments.playfield, edge: wizard.flipperEdge },
+    { playfieldIndex: previousPlayfieldIndex(), edge: previousEdge() },
+  );
+}
+
 const ACTION_LABELS: Record<ButtonsAction, string> = {
   get save() { return t('Valider'); },
   get previous() { return t('◀ Précédent'); },
@@ -2319,7 +2404,6 @@ const ACTION_LABELS: Record<ButtonsAction, string> = {
   get undo() { return t('Annuler la dernière touche'); },
   get keep() { return t('Garder ces touches'); },
   get modify() { return t('Modifier mes boutons'); },
-  get advanced() { return t('Boutons avancés'); },
 };
 
 /**
@@ -2331,25 +2415,15 @@ function buttonsView(index: number, base: Record<string, unknown>) {
   const set = capture.set;
   const game = set === GAME_KEYS;
   const summary = isSummaryPhase(wizard.phase);
-  const rotation = index === previousPlayfieldIndex() ? edgeRotation(previousEdge() ?? 'bottom') : 0;
+  const rotation = viewRotation(index);
   // Pas encore relevé : la touche en vigueur, en retrait.
   const inForceSet = inForceKeys(set);
   // Touche en vigueur d'un bouton, si un autre bouton du relevé ne l'a pas reprise (recordKey, `taken`).
   const holderOf = (id: string) => set.items.find((o) => o.id !== id && inForceSet[id] && capture.keys[o.id] === inForceSet[id]);
-  // La section « Boutons avancés » : repliée, sauf au relevé de l'un d'eux ou si on l'a dépliée.
-  const open = Boolean(capture.advancedOpen) || (!summary && Boolean(set.items[capture.index]?.advanced));
-  const rows = buttonRows(set.items, open, !summary && Boolean(set.items[capture.index]?.advanced));
+  // Un écran, ses boutons : les boutons du jeu, ou au second écran les seuls boutons avancés.
+  const advanced = Boolean(capture.advanced);
+  const rows = buttonRows(set.items, advanced);
   const list = rows.map((row, position) => {
-    if (row.kind === 'advanced') {
-      return {
-        label: t('Boutons avancés'),
-        key: advancedSummary(set.items, capture.keys, open),
-        state: 'done advanced-head',
-        selected: summary && capture.action === SUMMARY_ACTIONS.length + position,
-        tried: false,
-        act: { type: 'buttons', action: ADVANCED_ACTION },
-      };
-    }
     const i = row.index;
     const b = set.items[i]!;
     const code = capture.keys[b.id];
@@ -2375,7 +2449,6 @@ function buttonsView(index: number, base: Record<string, unknown>) {
       selected: summary && capture.action === SUMMARY_ACTIONS.length + position,
       tried: summary && game && capture.tried.has(b.id),
       act: { type: 'button', index: i },
-      ...(b.advanced && { indent: true }),
     };
   });
   // Boutons de l'interface : les quatre essentiels à part, comme une première étape, puis les autres (intertitres, jamais cliquables).
@@ -2383,12 +2456,12 @@ function buttonsView(index: number, base: Record<string, unknown>) {
   // (les boutons d'action du pied d'écran : le second bloc, une fois les quatre essentiels faits).
   const isEssential = (position: number) => {
     const row = rows[position];
-    return row?.kind === 'item' && set.items[row.index]!.required === true;
+    return row !== undefined && set.items[row.index]!.required === true;
   };
   const essentialActive = summary ? isEssential(capture.action - SUMMARY_ACTIONS.length) : Boolean(set.items[capture.index]?.required);
   const shown: Record<string, unknown>[] = game ? [...list] : list.map((entry, position) => (isEssential(position) === essentialActive ? entry : { ...entry, state: `${entry.state} dim` }));
   if (!game) {
-    const firstOptional = rows.findIndex((row) => row.kind === 'item' && !set.items[row.index]!.required);
+    const firstOptional = rows.findIndex((row) => !set.items[row.index]!.required);
     const heading = (label: string, dim: boolean) => ({ heading: true, label, key: '', state: 'group', dim });
     shown.splice(firstOptional < 0 ? shown.length : firstOptional, 0, heading(t('Les autres boutons'), essentialActive));
     shown.unshift(heading(t('Les quatre boutons essentiels'), !essentialActive));
@@ -2402,15 +2475,17 @@ function buttonsView(index: number, base: Record<string, unknown>) {
       ? t('Faire : {buttons}', { buttons: untried.map((id) => `${itemLabel(set, id)} ○`).join(' · ') })
       : undefined;
   // Une étape avant celle-ci (« ◀ Précédent » y revient), ou un bouton avant dans le relevé.
-  const hasPrevious = (!summary && (capture.index > 0 || redoingOne(capture))) || previousStepOf(set) !== undefined;
+  const hasPrevious = (!summary && (capture.index !== shownIndexes(capture)[0] || redoingOne(capture))) || previousStepOf(set, advanced) !== undefined;
   // Le nom de l'étape, sur chacun de ses écrans : relevé comme récapitulatif (16/11/2026).
-  const stepTitle = game ? t('Boutons du jeu') : t('Boutons de l’interface');
+  const stepTitle = game ? (advanced ? t('Boutons avancés') : t('Boutons du jeu')) : t('Boutons de l’interface');
+  // « Valider » enregistre au dernier écran : aux boutons avancés, seuls ou après ceux du jeu.
+  const saveLabel = only && (advanced || !game) ? t('Enregistrer') : t('Valider');
   const asked = summary ? undefined : set.items[capture.index];
   // « Terminer le relevé » : une fois les boutons obligatoires relevés (toujours en refaisant un seul bouton).
   const finishReason = !summary && set.items.some((b) => b.required && !capture.answered.has(b.id)) ? t('Après les boutons obligatoires') : undefined;
   const actions = (summary ? SUMMARY_ACTIONS : CAPTURE_ACTIONS).map((id, i) => ({
     id,
-    label: id === 'save' && only ? t('Enregistrer') : id === 'defaults' && game ? t('Touches par défaut des encodeurs') : ACTION_LABELS[id],
+    label: id === 'save' ? saveLabel : id === 'defaults' && game ? (advanced ? t('Aucun bouton avancé') : t('Touches par défaut des encodeurs')) : ACTION_LABELS[id],
     selected: summary && i === capture.action,
     ...(id === 'save' && saveReason && { disabled: true, reason: saveReason }),
     // « ◀ Précédent » sans étape avant (première étape, étape seule) : grisé, avec sa raison.
@@ -2422,7 +2497,9 @@ function buttonsView(index: number, base: Record<string, unknown>) {
   }));
   // Compte à rebours toujours visible : une barre, et la phrase qui dit ce qui se passera à la fin.
   const countdown = capture.deadline === undefined ? undefined : Math.max(0, capture.deadline - Date.now()) / BUTTONS_TIMEOUT_MS;
-  const common = { ...base, rotation, highlight: true, name: '', details: '', buttons: shown, actions, countdown };
+  // Tuiles sans défilement et ligne « Nom : appuie sur le bouton » (screen.css) : relevés du jeu et de l'interface.
+  const tiled = wizard.phase !== 'buttonsChoice';
+  const common = { ...base, rotation, highlight: true, name: '', details: '', buttons: shown, actions, countdown, tiles: tiled, askLine: tiled };
   const keyOf = (role: keyof KeySet['move']) => moveName(set, role, capture.keys[set.move[role]]);
 
   if (wizard.phase === 'buttonsChoice') return choiceView(common, inForceSet);
@@ -2446,7 +2523,9 @@ function buttonsView(index: number, base: Record<string, unknown>) {
       // Boutons encore à presser : dits une seule fois, sous « Valider » (« Faire : … ») ; la liste coche ✓.
       step: untried.length || !game
         ? ''
-        : t('{last} · choisis un bouton pour lui donner une autre touche.', {
+        : advanced
+          ? t('Boutons facultatifs : ceux que ta borne n’a pas restent sans touche. Choisis un bouton pour lui en donner une.')
+          : t('{last} · choisis un bouton pour lui donner une autre touche.', {
             last:
               capture.last === FROM_INTERFACE_LAST
                 ? t('Mêmes boutons que précédent, suivant, valider et retour de l’interface')
@@ -2464,12 +2543,12 @@ function buttonsView(index: number, base: Record<string, unknown>) {
           label: t('Choisir'),
           text: t('{left} / {right} ou flèches, puis {start} ou Entrée ; ou un clic', choose),
         },
-        { label: t('Revenir'), text: previousStepOf(set) ? t('{exit}, Retour arrière ou « ◀ Précédent » : étape précédente', choose) : t('rien avant cette étape') },
+        { label: t('Revenir'), text: previousStepOf(set, advanced) ? t('{exit}, Retour arrière ou « ◀ Précédent » : étape précédente', choose) : t('rien avant cette étape') },
         {
           label: t('Finir'),
           text: untried.length
-            ? t('presse sur la borne les boutons marqués ○, puis « {save} »', { save: only ? t('Enregistrer') : t('Valider') })
-            : t('« {save} »', { save: only ? t('Enregistrer') : t('Valider') }),
+            ? t('presse sur la borne les boutons marqués ○, puis « {save} »', { save: saveLabel })
+            : t('« {save} »', { save: saveLabel }),
         },
         {
           label: t('Corriger'),
@@ -2491,11 +2570,12 @@ function buttonsView(index: number, base: Record<string, unknown>) {
   const current = inForceSet[button.id];
   const recorded = game ? wizard.buttons : wizard.navigation;
   const seconds = capture.deadline === undefined ? undefined : Math.max(0, Math.ceil((capture.deadline - Date.now()) / 1000));
-  const back = redoingOne(capture) ? t('annuler') : capture.index > 0 ? t('bouton précédent') : previousStepOf(set) ? t('étape précédente') : t('rien avant');
+  const back = redoingOne(capture) ? t('annuler') : capture.index !== shownIndexes(capture)[0] ? t('bouton précédent') : previousStepOf(set, advanced) ? t('étape précédente') : t('rien avant');
   return {
     ...common,
     prompt: ('prompt' in button && button.prompt) || t('Appuie sur le bouton'),
-    measure: button.label,
+    // Le nom, et la consigne à côté (« Lanceur : appuie sur le bouton »).
+    measure: t('{button} :', { button: button.label }),
     // Le nom de l'étape et « Bouton 1 sur 4 » : dans la frise du haut (progressCount).
     name: '',
     details: [
@@ -4439,7 +4519,7 @@ function viewForPhase(index: number) {
     const report = buttonsOnly || interfaceOnly || isOnly('lanceur') || isOnly('tilt') || isOnly('essai') || index === (wizard.assignments.playfield ?? 0);
     return {
       ...base,
-      ...(previousLayout && { rotation: index === previousPlayfieldIndex() ? edgeRotation(previousEdge() ?? 'bottom') : 0 }),
+      ...(previousLayout && { rotation: viewRotation(index) }),
       report,
       actions: report ? controls([{ role: 'confirm', label: t('Revenir au front-end'), primary: true }]) : undefined,
       name: '',
@@ -4639,10 +4719,10 @@ function broadcast(): void {
  */
 function progressCount(): string | undefined {
   const capture = wizard.capture;
-  if (capture && wizard.phase === capturePhase(capture.set)) {
+  if (capture && wizard.phase === capturePhase(capture.set, capture.advanced)) {
     const items = capture.set.items;
     const button = items[capture.index]!;
-    if (button.advanced) return t('Bouton avancé');
+    if (capture.advanced) return t('Bouton {n} sur {total}', { n: shownIndexes(capture).indexOf(capture.index) + 1, total: shownIndexes(capture).length });
     // Compté dans l'ordre de l'assistant : un facultatif (Crédit 1) peut précéder un obligatoire (le lanceur).
     const before = items.slice(0, capture.index + 1);
     const required = items.filter((b) => b.required).length;

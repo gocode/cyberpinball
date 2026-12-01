@@ -4,7 +4,7 @@
 const $ = (id) => document.getElementById(id);
 
 // Étapes où un seul écran porte la question, les autres restent en retrait.
-const STEP_PHASES = ['buttonsChoice', 'buttons', 'buttonsSummary', 'navigation', 'navigationSummary', 'buttonTest', 'plunger', 'tilt', 'assign', 'orient', 'flip', 'size', 'arrange', 'setups', 'sound', 'channels', 'gate'];
+const STEP_PHASES = ['buttonsChoice', 'buttons', 'buttonsSummary', 'advanced', 'advancedSummary', 'navigation', 'navigationSummary', 'buttonTest', 'plunger', 'tilt', 'assign', 'orient', 'flip', 'size', 'arrange', 'setups', 'sound', 'channels', 'gate'];
 
 function text(id, value) {
   $(id).textContent = value ?? '';
@@ -46,7 +46,10 @@ function renderButtonsIn(state, list, actions) {
   // Saisie libre d'un nom : les touches en grille, comme un clavier.
   list.classList.toggle('keyboard', Boolean(state.keyboard));
   // Boutons de l'interface (deux blocs à intertitres) : tuiles nom au-dessus de la touche, colonnes alignées, sans défilement.
-  list.classList.toggle('grouped', (state.buttons ?? []).some((b) => b.heading));
+  // Boutons du jeu (state.tiles) : les mêmes tuiles, sur plus de colonnes (dense).
+  const items = (state.buttons ?? []).filter((b) => !b.heading);
+  list.classList.toggle('grouped', Boolean(state.tiles) || items.length < (state.buttons ?? []).length);
+  list.classList.toggle('dense', Boolean(state.tiles) && items.length > 12);
   actions.hidden = !state.actions;
   list.replaceChildren();
   actions.replaceChildren();
@@ -89,6 +92,21 @@ function renderButtonsIn(state, list, actions) {
     button.dataset.act = JSON.stringify(a.act ?? { type: 'buttons', action: a.id });
     actions.append(button);
   }
+}
+
+// Ligne « Nom : appuie sur le bouton » (relevé des boutons) : un nom long réduit toute la ligne pour qu'elle tienne
+// sur une seule ligne (--ask-scale, 1 par défaut), jamais en dessous de la moitié.
+function fitAsk() {
+  const ask = $('ask');
+  ask.style.removeProperty('--ask-scale');
+  if (!document.getElementById('screen').classList.contains('ask-line')) return;
+  const parts = [...ask.children].filter((child) => !child.hidden);
+  const gap = parseFloat(getComputedStyle(ask).columnGap) || 0;
+  // En colonne (écran en hauteur), seule la plus large des deux lignes compte ; en ligne, leur somme et l'écart.
+  const stacked = getComputedStyle(ask).flexDirection.startsWith('column');
+  const gaps = stacked ? 0 : gap * Math.max(0, parts.length - 1);
+  const widths = stacked ? Math.max(0, ...parts.map((child) => child.offsetWidth)) : parts.reduce((sum, child) => sum + child.offsetWidth, 0);
+  if (widths + gaps > ask.clientWidth) ask.style.setProperty('--ask-scale', String(Math.max(0.5, (ask.clientWidth - gaps) / widths)));
 }
 
 // Frise des étapes, en haut : une pastille numérotée par étape, celle en cours avec son nom.
@@ -540,7 +558,7 @@ function render(state) {
   const report = state.report ?? (['summary', 'done'].includes(state.phase) && state.assignedRole === 'playfield');
   root.classList.toggle('report', report);
   root.classList.toggle('choice', state.phase === 'buttonsChoice');
-  root.classList.toggle('buttons', ['buttonsChoice', 'buttons', 'buttonsSummary', 'navigation', 'navigationSummary', 'buttonTest', 'plunger', 'tilt'].includes(state.phase));
+  root.classList.toggle('buttons', ['buttonsChoice', 'buttons', 'buttonsSummary', 'advanced', 'advancedSummary', 'navigation', 'navigationSummary', 'buttonTest', 'plunger', 'tilt'].includes(state.phase));
   // Lanceur, tilt et essai des boutons : une colonne de réglages sous la jauge, le balancier ou les cases.
   root.classList.toggle('plunger', ['plunger', 'tilt', 'buttonTest'].includes(state.phase));
   root.classList.toggle('pinning', state.phase === 'buttonTest');
@@ -565,6 +583,7 @@ function render(state) {
   $('edge').hidden = !(['orient', 'flip'].includes(state.phase) && state.highlight);
   $('measure').hidden = state.measure === undefined;
   text('measure', state.measure);
+  root.classList.toggle('ask-line', Boolean(state.askLine));
   if (STEP_PHASES.includes(state.phase)) {
     text('prompt', state.highlight ? state.prompt : (state.assignedLabel ?? ''));
     text('step', state.step);
@@ -572,6 +591,7 @@ function render(state) {
     text('prompt', state.title ?? state.assignedLabel ?? t('Aucun rôle'));
     text('step', state.phase === 'summary' ? t('Récapitulatif') : t('Configuration enregistrée'));
   }
+  fitAsk();
 
   // Le récapitulatif et le résultat s'affichent sur l'écran du playfield, qui est
   // celui que le joueur regarde ; les autres écrans montrent seulement leur rôle.

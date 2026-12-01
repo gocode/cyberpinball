@@ -139,6 +139,71 @@ body {
 }
 
 /*
+ * Relevé d'un bouton, du jeu comme de l'interface (1er/12/2026) : « Lanceur : appuie sur le bouton » sur une
+ * seule ligne, le nom en grand et en couleur, la consigne à côté, plus petite. Une ligne de hauteur fixe, la
+ * même au récapitulatif : rien ne bouge d'un état à l'autre. Un nom long réduit toute la ligne (--ask-scale,
+ * screen.js) plutôt que de passer à la ligne. Ailleurs, le conteneur n'existe pas (display: contents).
+ */
+.ask {
+  display: contents;
+}
+
+#screen.ask-line .ask {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: center;
+  align-items: baseline;
+  column-gap: 1.6vmin;
+  box-sizing: border-box;
+  width: 100%;
+  height: 9vmin;
+  padding-top: 1vmin;
+  white-space: nowrap;
+  /* Sa largeur ne pousse jamais l'écran : c'est la ligne qui rétrécit (--ask-scale), pas le contenu qui s'élargit. */
+  min-width: 0;
+  contain: inline-size;
+  font-size: calc(1vmin * var(--ask-scale, 1));
+}
+
+#screen.ask-line .ask .prompt {
+  font-size: 6em;
+  line-height: 1;
+  min-height: 0;
+  overflow-wrap: normal;
+}
+
+#screen.ask-line .ask .measure {
+  font-size: 7em;
+  line-height: 1;
+  text-align: left;
+}
+
+#screen.ask-line.measuring .ask .prompt {
+  font-size: 3.4em;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+#screen.ask-line.measuring .ask .prompt::first-letter {
+  text-transform: lowercase;
+}
+
+/*
+ * Écran en hauteur (demande du 1er/12/2026 : deux lignes y sont moins graves qu'une ligne réduite) : le nom au-dessus,
+ * la consigne dessous, sans réduction. La hauteur est la même au récapitulatif (titre seul) : rien ne bouge.
+ */
+@container (max-aspect-ratio: 1 / 1) {
+  #screen.ask-line .ask {
+    flex-direction: column-reverse;
+    align-items: center;
+    justify-content: center;
+    height: 13vmin;
+    padding-top: 0;
+    row-gap: 0.8vmin;
+  }
+}
+
+/*
  * Tous les boutons : relevés, en cours, à venir. Quatre colonnes sur un écran en largeur
  * (vingt et un boutons du jeu : six rangées d'une ligne chacune, assez serrées pour laisser
  * sa place à l'avertissement du pied ; un bouton passé dit « aucun », pas « pas de bouton »
@@ -217,16 +282,6 @@ body {
   font-size: 1.9vmin;
 }
 
-/* Section « Boutons avancés » : son entête sur toute la largeur, repliée ou dépliée ; ses boutons en retrait de couleur. */
-.buttons-list li.advanced-head {
-  grid-column: 1 / -1;
-  cursor: pointer;
-}
-
-.buttons-list li.indent {
-  border-style: dashed;
-}
-
 .buttons-list li.tried b::after {
   content: ' ✓';
   color: var(--signal);
@@ -298,6 +353,36 @@ body {
   margin-top: 1.6vmin;
 }
 
+/*
+ * Boutons du jeu (1er/12/2026, même demande : liste dans un cadre qui défile, bas rogné, ligne en cours
+ * coupée) : les mêmes tuiles, vingt et un boutons sur quatre rangées en largeur (six colonnes), sept en
+ * hauteur (trois colonnes), jamais de défilement. « Boutons avancés » garde une ligne sur toute la largeur,
+ * son nom à gauche et son résumé à droite.
+ */
+.buttons-list.grouped.dense {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.5vmin 1vmin;
+  font-size: 2vmin;
+}
+
+.buttons-list.grouped.dense li:not(.group) {
+  gap: 0.2vmin;
+  padding: 0.4vmin 1.2vmin;
+}
+
+/* Écran en largeur (4/3 comme 16/9) : sept colonnes, trois rangées pleines pour les vingt et un boutons. */
+@container (min-aspect-ratio: 13 / 10) {
+  .buttons-list.grouped.dense {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+}
+
+@container (max-aspect-ratio: 1 / 1) {
+  .buttons-list.grouped.dense {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 /* Commandes de cette étape : trois par rangée, de même largeur, centrées (six commandes : deux rangées pleines). */
 #screen:has(.buttons-list.grouped:not([hidden])) .actions {
   width: min(94%, 160vmin);
@@ -306,8 +391,52 @@ body {
 
 #screen:has(.buttons-list.grouped:not([hidden])) .actions button {
   flex: 0 0 calc((100% - 2 * 1.5vmin) / 3);
-  padding-inline: 1vmin;
+  padding: 0.6vmin 1vmin;
   font-size: 2vmin;
+}
+
+/* Raison d'une commande grisée à côté de son nom : la rangée ne grandit pas pour elle. */
+#screen:has(.buttons-list.grouped:not([hidden])) .actions .action-reason {
+  display: inline;
+  margin: 0 0 0 1vmin;
+}
+
+#screen:has(.buttons-list.grouped:not([hidden])) .actions {
+  gap: 1vmin 1.5vmin;
+}
+
+#screen:has(.buttons-list.grouped:not([hidden])) .content {
+  gap: 1vmin;
+}
+
+#screen:has(.buttons-list.grouped:not([hidden])) .hint.guide {
+  font-size: 2vmin;
+  gap: 0.3vmin 3vmin;
+}
+
+/* Écran presque carré (4/3) : moins de largeur par tuile et plus de texte en hauteur, tout serré d'un cran pour tenir sans recouvrement. */
+@container (min-aspect-ratio: 13 / 10) and (max-aspect-ratio: 3 / 2) {
+  .buttons-list.grouped.dense {
+    font-size: 1.9vmin;
+  }
+
+  #screen.ask-line .ask {
+    height: 6vmin;
+    padding-top: 0;
+    font-size: calc(0.75vmin * var(--ask-scale, 1));
+  }
+
+  #screen:has(.buttons-list.grouped:not([hidden])) .content {
+    gap: 0.6vmin;
+  }
+
+  #screen:has(.buttons-list.grouped:not([hidden])) .step {
+    font-size: 2.1vmin;
+  }
+
+  #screen:has(.buttons-list.grouped:not([hidden])) .hint.guide {
+    font-size: 1.9vmin;
+  }
 }
 
 /* Étapes « Lanceur » et « Tilt » : une seule colonne de réglages, libellé à gauche, valeur à droite. */

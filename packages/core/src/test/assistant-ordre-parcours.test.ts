@@ -70,9 +70,13 @@ test('chaque retour arrière ramène à l’étape précédente de l’ordre', {
   assert.equal(phaseOf(play([KEEP, ...ORIENTATION, BACK], true)), 'arrange', 'du son à la disposition');
   assert.equal(phaseOf(play([KEEP, ...ORIENTATION, BACK], false)), 'arrange', 'des boutons du jeu, sans son, à la disposition');
   assert.equal(phaseOf(play([KEEP, ...ORIENTATION, KEEP, BACK], true)), 'setups', 'des boutons du jeu au son');
-  const toTilt = [KEEP, ...ORIENTATION, KEEP];
+  // Les boutons du jeu ont deux écrans (1/12/2026) : le récapitulatif ordinaire, puis les boutons avancés.
+  const toAdvanced = [KEEP, ...ORIENTATION, KEEP];
+  assert.equal(phaseOf(play(toAdvanced, false)), 'advancedSummary', 'du récapitulatif des boutons du jeu aux boutons avancés');
+  assert.equal(phaseOf(play([...toAdvanced, BACK], false)), 'buttonsSummary', 'des boutons avancés aux boutons du jeu');
+  const toTilt = [...toAdvanced, KEEP];
   assert.equal(phaseOf(play(toTilt, false)), 'tilt');
-  assert.equal(phaseOf(play([...toTilt, BACK], false)), 'buttonsSummary', 'du tilt aux boutons du jeu (lanceur sans rien à régler)');
+  assert.equal(phaseOf(play([...toTilt, BACK], false)), 'advancedSummary', 'du tilt aux boutons avancés (lanceur sans rien à régler)');
   assert.equal(phaseOf(play([...toTilt, KEEP], false)), 'summary', 'du tilt au récapitulatif');
   assert.equal(phaseOf(play([...toTilt, KEEP, BACK], false)), 'tilt', 'du récapitulatif au tilt');
 });

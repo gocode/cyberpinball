@@ -26,7 +26,7 @@ import { VPX_LAYOUT_KEYS } from './vpx';
  * « buttonsChoice » : premier écran d'une borne sans boutons enregistrés, « Vos boutons sont-ils
  * déjà les bons ? » ; ses appuis choisissent, aucun n'est relevé.
  */
-export const WIZARD_PHASES = ['buttonsChoice', 'buttons', 'buttonsSummary', 'navigation', 'navigationSummary', 'buttonTest', 'plunger', 'tilt', 'assign', 'orient', 'flip', 'size', 'arrange', 'setups', 'sound', 'channels', 'summary', 'done'] as const;
+export const WIZARD_PHASES = ['buttonsChoice', 'buttons', 'buttonsSummary', 'advanced', 'advancedSummary', 'navigation', 'navigationSummary', 'buttonTest', 'plunger', 'tilt', 'assign', 'orient', 'flip', 'size', 'arrange', 'setups', 'sound', 'channels', 'summary', 'done'] as const;
 export type WizardPhase = (typeof WIZARD_PHASES)[number];
 
 /**
@@ -36,10 +36,11 @@ export type WizardPhase = (typeof WIZARD_PHASES)[number];
 export const STANDALONE_PHASES: readonly WizardPhase[] = ['buttonTest'];
 
 /**
- * Relevé des boutons, du jeu (« buttons ») puis de l'interface (« navigation ») : tant
+ * Relevé des boutons, du jeu (« buttons »), avancés (« advanced », second écran des boutons du jeu :
+ * crédits 2 à 4, Fire, règles, debug, mode nuit) puis de l'interface (« navigation ») : tant
  * qu'il dure, les touches de la borne ne sont pas sûres.
  */
-export const CAPTURE_PHASES: readonly WizardPhase[] = ['buttons', 'buttonsSummary', 'navigation', 'navigationSummary'];
+export const CAPTURE_PHASES: readonly WizardPhase[] = ['buttons', 'buttonsSummary', 'advanced', 'advancedSummary', 'navigation', 'navigationSummary'];
 
 export type WizardStepId = 'boutons' | 'interface' | 'essai' | 'lanceur' | 'tilt' | 'ecrans' | 'playfield' | 'disposition' | 'son';
 
@@ -108,7 +109,7 @@ export const WIZARD_STEPS: readonly WizardStep[] = [
     get label() { return t('Boutons du jeu'); },
     get detail() { return t('Ce que VPX reçoit en partie : flippers, Start, crédit, lanceur…'); },
     get saved() { return t('Boutons du jeu enregistrés'); },
-    phases: ['buttons', 'buttonsSummary'],
+    phases: ['buttons', 'buttonsSummary', 'advanced', 'advancedSummary'],
     fields: ['buttons'],
     owns: isInputKey,
     required: true,

@@ -23,9 +23,10 @@ test('ordre voulu de la frise : boutons de l’interface, écrans, orientation, 
   assert.equal(current('arrange'), 3, 'la disposition des écrans, quatrième');
   for (const phase of ['setups', 'sound', 'channels']) assert.equal(current(phase), 4, `${phase} : le son, cinquième`);
   assert.equal(current('buttons'), 5, 'les boutons du jeu, sixièmes');
-  assert.equal(current('plunger'), 6);
-  assert.equal(current('tilt'), 7);
-  assert.equal(current('summary'), 8);
+  for (const phase of ['advanced', 'advancedSummary']) assert.equal(current(phase), 6, `${phase} : les boutons avancés, septièmes (second écran des boutons du jeu)`);
+  assert.equal(current('plunger'), 7);
+  assert.equal(current('tilt'), 8);
+  assert.equal(current('summary'), 9);
 });
 
 test('chaque étape facultative se passe : à quoi elle sert, ce qui arrive, où la refaire', () => {

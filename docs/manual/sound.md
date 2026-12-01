@@ -126,7 +126,7 @@ The slider says why the sound does not move (Windows does not answer, no audio o
 To play without disturbing anyone, night mode lowers in one go what you choose, line by line: a black veil on the menu's screens, the sound (a percentage of Windows' volume, 0% for mute), the LEDs' brightness or switch-off, and toys cut (solenoids, shaker…).
 **Settings**: System menu > My cabinet > "Configuration de la borne" (Cabinet configuration) > "Mode nuit" (Night mode) (line after the sound): screens, sound, LEDs, toys, schedule.
 It turns on from the settings, from an optional interface button, or, as you choose, at night on the cabinet's schedule (optional link); turned off during the night, the schedule does not turn it back on before the next night.
-The button is captured in the "Interface buttons" step, in addition to the advanced button of the game buttons (collapsed "Advanced buttons" section of the summary, empty by default): one press turns it on or removes it, in the menu as in a game.
+The button is captured in the "Interface buttons" step, in addition to the advanced button of the game buttons (second "Advanced buttons" screen, empty by default): one press turns it on or removes it, in the menu as in a game.
 The black veil also applies on the wheel and in the menus (not just in attract mode), never during a game.
 On deactivation, the previous volume comes back, except for an output you adjusted with the buttons in the meantime.
 During a game, toys and LEDs follow too, through a variant of `Cabinet.xml` placed for the length of the game (restore log: a crash is repaired at the next start).

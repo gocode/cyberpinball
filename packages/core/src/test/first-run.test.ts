@@ -48,7 +48,7 @@ test('un bouton de joystick ramène au relevé tant qu’aucun bouton de la born
   const clavier = { buttons: { leftFlipper: 'ShiftLeft', start: 'Digit1' } };
   for (const phase of WIZARD_PHASES) assert.equal(joystickReturnsToButtons(phase, joy, clavier), JOYSTICK_RETURN_PHASES.includes(phase), phase);
   // Le lanceur et le tilt lisent le joystick ; le relevé le relève ; « flip » attend sa confirmation.
-  for (const phase of ['plunger', 'tilt', 'buttons', 'buttonsSummary', 'navigation', 'navigationSummary', 'flip', 'done'] as const) assert.ok(!JOYSTICK_RETURN_PHASES.includes(phase), phase);
+  for (const phase of ['plunger', 'tilt', 'buttons', 'buttonsSummary', 'advanced', 'advancedSummary', 'navigation', 'navigationSummary', 'flip', 'done'] as const) assert.ok(!JOYSTICK_RETURN_PHASES.includes(phase), phase);
   assert.equal(joystickReturnsToButtons('assign', joy, undefined), true, 'borne neuve, touches par défaut gardées');
   assert.equal(joystickReturnsToButtons('assign', 'KeyA', clavier), false, 'une touche du clavier');
   // Un bouton du jeu ou de l'interface déjà au joystick : ses boutons ont un rôle.
@@ -138,7 +138,7 @@ test('premier écran des boutons : un choix, jamais un relevé, et toujours une 
   assert.match(body(wizard, 'acceptButtons'), /capture\.set === INTERFACE_KEYS\)[\s\S]*?startScreensFirst\(\)/);
   assert.match(body(wizard, 'startGameButtons'), /gameFromNavigation\(wizard\.navigation\)/);
   // « ◀ Précédent » au récapitulatif ou au premier bouton : l'étape d'avant, jamais un tour sur place.
-  assert.match(body(wizard, 'previousButton'), /if \(summary \|\| capture\.index === 0\) return previousStep\(\);/);
+  assert.match(body(wizard, 'previousButton'), /if \(summary \|\| at <= 0\) return previousStep\(\);/);
   assert.match(body(wizard, 'previousStepOf'), /if \(set === GAME_KEYS\) return 'sound';/);
   // Le délai court pendant ce premier écran, et dit ce qui se passera à la fin.
   assert.match(body(wizard, 'startButtonsCountdown'), /wizard\.phase === 'buttonsChoice' \|\| CAPTURE_PHASES\.includes/);

@@ -168,10 +168,12 @@ Lecture par sondage, 100 fois par seconde, dans le processus principal (`package
   Tests : [first-run.test.ts](../../packages/core/src/test/first-run.test.ts).
 
 **Boutons avancés** (étape « Boutons » de l'assistant et des réglages des boutons de la borne).
-Une section repliée, en bas de la liste, te laisse affecter Crédit 2, 3 et 4 (autres monnayeurs), Fire (la barre de verrouillage), Afficher les règles, le Mode debug (statistiques d'affichage de VPX) et le Mode nuit.
-Tous sont facultatifs et vides par défaut ; l'assistant ne te les demande pas un par un.
-Crédit 1 est facultatif lui aussi : une borne n'a besoin que d'un monnayeur, Crédit 1 ou l'un des Crédits 2 à 4.
-Sans touche, Crédit 1 n'est plus actif dans VPX, et le menu de VPX en partie, l'aide et « Annuler les changements » suivent le premier monnayeur relevé.
+Ils ont leur propre écran, le second des boutons du jeu : « Valider » au récapitulatif des boutons du jeu l'ouvre (« ◀ Précédent » y revient), avec sa pastille « Boutons avancés » dans la frise des étapes.
+Tu y affectes Crédit 2, 3 et 4 (autres monnayeurs), Fire (la barre de verrouillage), Afficher les règles, le Mode debug (statistiques d'affichage de VPX) et le Mode nuit.
+Tous sont facultatifs et vides par défaut ; l'assistant ne te les demande pas un par un : choisis un bouton pour lui donner une touche, ou « Valider » tel quel (« Aucun bouton avancé » les vide d'un coup).
+Les deux écrans partagent leurs touches : une touche déjà prise par un bouton de l'autre écran est reprise comme au premier.
+Crédit est facultatif lui aussi : une borne n'a besoin que d'un monnayeur, Crédit ou l'un des Crédits 2 à 4 (Crédit 2 est la petite pièce, qui ne paie souvent qu'un demi-crédit).
+Sans touche, Crédit n'est plus actif dans VPX, et le menu de VPX en partie, l'aide et « Annuler les changements » suivent le premier monnayeur relevé.
 Le bouton Mode nuit bascule le mode d'un appui, au front-end comme en partie (voir [Son](son.md)).
 Les gâchettes analogiques des manettes se relèvent comme boutons de l'interface et du jeu, avec leur axe et leur sens reconnus par SDL et transmis à VPX ; les capteurs analogiques des pincabs ne deviennent pas des boutons.
 

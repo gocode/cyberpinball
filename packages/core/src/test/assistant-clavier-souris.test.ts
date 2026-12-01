@@ -56,7 +56,8 @@ test('assistant complet à la souris : seul le relevé des boutons se fait sur l
         control('next'),
         control('confirm'), // diagonale
         'click:.arrange-items li:last-child', // disposition : terminée ; sans sortie audio, le son est sauté
-        action('save'), // boutons du jeu validés, proposés sur ceux de l'interface
+        action('save'), // boutons du jeu validés, proposés sur ceux de l'interface ; les boutons avancés suivent (1/12/2026)
+        action('save'), // boutons avancés : aucun relevé, on valide
         action('save'), // tilt : continuer
         control('confirm'), // récapitulatif : enregistrer
         control('confirm'), // continuer vers les tables
@@ -66,7 +67,7 @@ test('assistant complet à la souris : seul le relevé des boutons se fait sur l
     assert.ok(output.includes('Assistant : relevé interface, back sur KeyU : gardé'), output);
     assert.ok(!output.includes('Assistant : relevé interface, previous : passé à la souris'), 'un bouton obligatoire ne se passe pas');
     const steps = path_(output);
-    for (const phase of ['navigation', 'navigationSummary', 'buttonsSummary', 'assign', 'orient', 'size', 'arrange', 'summary', 'done'])
+    for (const phase of ['navigation', 'navigationSummary', 'buttonsSummary', 'advancedSummary', 'assign', 'orient', 'size', 'arrange', 'summary', 'done'])
       assert.ok(steps.includes(phase), `${phase} atteinte au clic\n${steps.join(' → ')}\n${output}`);
     // Enregistré : le modèle de la borne existe, avec les boutons de l'interface relevés.
     const cabinet = loadCabinet(home);
@@ -95,7 +96,8 @@ test('relevé des boutons du jeu : « Terminer le relevé » garde la touche aff
         ...keyboard('KeyP'), // MagnaSave gauche sur P
         action('skip'), // MagnaSave droit : pas de bouton
         action('finish'),
-        ...keyboard('KeyA', 'KeyS', 'KeyQ', 'Digit2'), // essai, Start valide
+        ...keyboard('KeyA', 'KeyS', 'KeyQ', 'Digit2'), // essai, Start valide : l'écran des boutons avancés suit
+        action('save'), // boutons avancés : on garde ce qui est affiché
       ],
       ['--boutons'],
     );
@@ -127,6 +129,7 @@ test('assistant complet au clavier : flèches, Entrée et Échap à chaque étap
         ...keyboard('ArrowRight', 'Enter'), // diagonale
         'click:.arrange-items li:last-child', // disposition : terminée ; sans sortie audio, le son est sauté
         ...keyboard('Enter'), // boutons du jeu proposés : valider
+        ...keyboard('Enter'), // boutons avancés : valider
         ...keyboard('Enter'), // tilt : continuer
         ...keyboard('Enter'), // récapitulatif : enregistrer
         ...keyboard('Enter'), // continuer vers les tables

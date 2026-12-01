@@ -32,6 +32,8 @@ test('boutons du jeu d’une PinOne en mode clavier : Maj, Ctrl, Échap et Alt r
         ...keyboard('AltLeft', ...repeat('Escape', BUTTONS.filter((b) => !b.advanced).length - PINONE.length - 1)),
         // Essai des flippers et d'Exit, puis Start enregistre.
         'Clavier:ShiftLeft', 'ShiftRight', 'Clavier:Escape', 'Clavier:Digit1',
+        // Les boutons avancés suivent (1/12/2026) : validés tels quels, l'étape seule s'enregistre.
+        'click:#actions button:nth-child(1)',
       ],
       ['--boutons'],
     );
