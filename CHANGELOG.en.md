@@ -9,6 +9,7 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- Surprise table is no longer in beta.
 - First-run wizard: the cabinet's Back button now drives every step, with no keyboard or mouse. It goes back one step (it no longer quits the wizard without confirmation); holding it for 2 seconds is still the way out, with confirmation. "Start over" and "No screen" are picked in the list (Next, then Confirm) or with a click.
 - The wizard's instructions now give your buttons' real names, Previous, Next, Confirm and Back, instead of "button 7" or "Flippers / Start / Exit": the name alone for a joystick button, the name and the key for a keyboard. The plunger, tilt and button-test steps do the same.
 - "Interface buttons" step in two stages: you record the four essential buttons first (Previous, Next, Confirm, Back), which drive everything after them; the other buttons (help, settings, Windows desktop, night mode, quit) are recorded afterwards from the summary, at your own pace, with the four buttons alone.

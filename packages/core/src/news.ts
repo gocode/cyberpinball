@@ -155,7 +155,6 @@ export const NEWS: readonly NewsItem[] = [
     },
     get where() { return t('Sur la roue : les deux flippers tenus'); },
     reach: { kind: 'surprise' },
-    beta: true,
   },
   {
     // Animations des LED hors partie (25/11/2026) : « Groupes » (0.1.14) sort de la liste pour la garder

@@ -11,6 +11,7 @@ son interface).
 
 ## 0.2.5
 
+- Table surprise n'est plus en bêta.
 - Assistant de premier démarrage : le bouton Retour de la borne pilote maintenant toutes les étapes, sans clavier ni souris. Il recule d'une étape (il ne quitte plus l'assistant sans confirmation) ; le maintenir 2 secondes reste le geste pour sortir, avec confirmation. « Recommencer » et « Aucun écran » se choisissent dans la liste (Suivant, puis Valider) ou d'un clic.
 - Les consignes de l'assistant disent le vrai nom de tes boutons, Précédent, Suivant, Valider et Retour, au lieu de « bouton 7 » ou de « Flippers / Start / Exit » : le nom seul pour un bouton de joystick, le nom et la touche pour un clavier. Même chose dans l'étape du lanceur, du tilt et de l'essai des boutons.
 - Étape « Boutons de l'interface » en deux temps : tu relèves d'abord les quatre boutons essentiels (Précédent, Suivant, Valider, Retour), qui pilotent aussitôt la suite ; les autres boutons (aide-mémoire, réglages, bureau Windows, mode nuit, quitter) se relèvent ensuite depuis le récapitulatif, à ton rythme, avec les quatre boutons seuls.
