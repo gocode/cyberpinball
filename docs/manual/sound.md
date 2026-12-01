@@ -11,15 +11,18 @@ For each one: the MMDevice identifier (`{0.0.0.00000000}.{guid}`), the name VPX 
 An HDMI output is tied to its screen through the ContainerId of the PnP monitor (`ObservedDisplay.containerId`); the container shared by everything built into the PC (`{00000000-0000-0000-FFFF-FFFFFFFFFFFF}`) ties nothing.
 `npm run probe` shows all of this.
 
-**The setup wizard's "Son" (Sound) step**, after the screens, or on its own (System menu > My cabinet > Cabinet setup > "Cabinet sound", whose line says "Backbox, playfield, SSF and exciters", `--assistant --son`: only `SoundDevice`, `SoundDeviceBG` and `Sound3D` are written).
+**The setup wizard's "Son" (Sound) step**, after the screen orientation and before the game buttons (it knows the backglass screen; optional: "Passer cette étape"), or on its own (System menu > My cabinet > Cabinet setup > "Cabinet sound", whose line says "Backbox, playfield, SSF and exciters", `--assistant --son`: only `SoundDevice`, `SoundDeviceBG` and `Sound3D` are written).
 Virtual outputs (Steam, Oculus: bus `ROOT`) and Bluetooth outputs are left out, unless they already had a role.
+The list of audio outputs is read again when you enter the step, then every 2 seconds while you choose a setup or listen to the tests: a screen woken after the wizard started (HDMI, the DMD's USB-C) brings its output, which gets its test in turn (you no longer end up with 2 tests when the cabinet has 4).
+Two screens of the same model have two outputs with the same name: each now plays its own output in Windows.
+A long device name ("Haut-parleurs (Realtek High Definition Audio), 7.1") no longer runs over the text below, and the cabinet drawing has no labels touching each other.
 
 **Suggested setups** (`proposeAudioSetups`, `packages/core/src/audio-setups.ts`; list, drawing and check in `app/src/sound-setups.ts`): before any question, the step looks at what the cabinet has and suggests at most three setups, the safest first, under a sentence saying what it detected ("Detected: Realtek, green jack, black jack plugged in, set to stereo in Windows; speakers of … (backglass).", `describeDetected`).
 It takes into account the jacks of the motherboard sound card, the speakers of the backglass and playfield screens, an amplifier connected over HDMI (an HDMI output that belongs to no screen), the channels set in Windows and the settings already saved.
 
 - **Keep the current settings**: first when the saved settings find their outputs again.
-- **SSF**: the game's sounds make the cabinet vibrate, two or four exciters on the card ("SSF on the sound card", "SSF with two exciters"); the backglass on the green jack, or on its screen's speakers when nothing is plugged into the card's front jack ("SSF: <screen> + <card>").
-- **Stereo**: each screen plays its own sound; the backglass on the card and the playfield on the playfield screen; everything on the card (the exciters then stay silent); or everything on the playfield screen.
+- **SSF**: the game's sounds make the cabinet vibrate, two or four exciters on the card ("SSF on the sound card", "SSF with two exciters"; the option says what it does: exciters make the cabinet vibrate with the game's sounds); the backglass on the green jack, or on its screen's speakers when nothing is plugged into the card's front jack ("SSF: <screen> + <card>").
+- **Stereo** (no exciters): each screen plays its own sound; the backglass on the card and the playfield on the playfield screen; everything on the card (the exciters then stay silent); or everything on the playfield screen.
 - **"None fits: set up step by step"**, always last (Exit leads there too): the output-by-output setup described below.
 
 Jacks are only read on a motherboard card (bus `HDAUDIO`, analog output), whose driver describes each one; front-panel jacks, often a headset, do not count when the rear panel has some.
@@ -33,7 +36,9 @@ Tests: [audio-setups.test.ts](../../packages/core/src/test/audio-setups.test.ts)
 Start tries the chosen setup.
 In stereo, or to keep the settings, the summary follows.
 In SSF, a **pair-by-pair check** plays each expected pair, left then right, and asks whether it is heard where the setup expects it ("do you hear it in the backbox, on both sides?", "do they vibrate under the playfield, near you?"); the drawing lights up the current pair and ticks those already checked.
-Start: yes; Exit: no sound; a flipper: heard somewhere else, and the pair gets the step-by-step question; Backspace goes back to the previous pair, then to the list.
+The answers (yes, no sound, heard elsewhere, back) form a list like the others; "heard elsewhere" gives the pair the step-by-step question.
+The wizard remembers where each pair was heard: the pair's line carries that name ("Arrière · plateau, côté fronton").
+A cabinet set up before this version keeps generic names ("Avant", "Arrière") with a hint to redo the channel test to name them.
 
 **Card set to stereo**: an SSF setup whose card reports fewer channels than needed (6 for two exciters, 8 for four) first goes through the **Windows Sound panel**.
 The wizard opens it (`mmsys.cpl`, `app/src/sound-panel.ts`) and says what to do (""<card>", Configure, 5.1 Surround, then Next to the end"); it reads the outputs again every 1.5 s and starts the check as soon as Windows reports 5.1 or 7.1.
@@ -50,19 +55,13 @@ Two exciters on the side jack: it recommends plugging them into the rear jack.
 A cable is sensed in the exciters' jack but nothing vibrated: it rather suggests looking at the exciters' amplifier, switched on and volume up (`pluggedButSilentNotices`).
 
 **Step by step**: each output plays, on itself, a sound generated by an oscillator (no file), n beeps for output n, in a loop: `AudioContext.setSinkId` in a wizard window, the output being found by `enumerateDevices` under its Windows name (Chromium appends "(vid:pid)" to the name of USB outputs, which is ignored for the comparison).
-The player answers with the buttons:
-
-| Button | Output played | Speaker test |
-| --- | --- | --- |
-| Left flipper | backglass | playfield, near the player |
-| Right flipper | playfield | playfield, backglass side |
-| Start | both (SSF with a single card) | in the backglass |
-| Exit | no role, next output | nothing heard |
-| Backspace | previous output | previous pair |
+Each question is a simple list of answers: the flippers move from one answer to the next, Start confirms the circled one, Exit goes back, and a click on an answer chooses it.
+Each list ends with "← Revenir" (Back); no displayed button seems choosable without being so.
+The output answers are "Dans le fronton" (In the backbox), "Sur le plateau" (On the playfield), "Les deux" (Both) and "Aucun" (None); the speaker test ones are "Plateau, près de vous", "Plateau, côté fronton", "Dans le fronton" and "Rien entendu".
 
 The backglass screen's speaker is offered by default for the backglass, and a card set to 7.1 (failing that, the playfield screen's speaker) for the playfield; these outputs are played first, and the screen whose output is the speaker lights up.
 Running the wizard again starts from the saved outputs.
-If the playfield output reports 6 or 8 channels, each speaker pair (front, rear, side) beeps on the left, then at a higher pitch on the right (`ChannelMergerNode`, discrete channels in the order of the Windows mask, like SDL), and the player says where they hear it.
+If the playfield output reports 6 or 8 channels, each speaker pair (front, rear, side) sounds as three low knocks on the left then three higher ones on the right for the rear and sides (exciters: you can count them even on a small transducer; beeps stay for the backbox) (`ChannelMergerNode`, discrete channels in the order of the Windows mask, like SDL), and the player says where they hear it.
 The answers choose the mix (`playfieldModeFromTest`, `packages/core/src/audio.ts`): front in the backglass and another pair on the playfield gives SSF; front and another pair on the playfield gives surround, in the direction heard; otherwise stereo.
 Rear / side wiring that is swapped for SSF is flagged.
 The summary shows the chosen outputs and the `Sound3D` value that will be written.
@@ -84,7 +83,7 @@ Keys written to `VPinballX.ini` (`vpxAudioSettings`), managed like the others (a
 A model without a "Son" (Sound) step (saved before that step existed, or with no output to offer) writes none of these keys, and the settings screen leaves them editable.
 Points to check, reported by the synchronization and the wizard: output not found (the key stays as it is, VPX will play on the default output), two active outputs with the same name (VPX takes the last one), a `Sound3D` too ambitious for the channels set in Windows (surround with fewer than 4 channels, SSF with fewer than 6: VPX falls back to stereo; set the output to 5.1 or 7.1 in the Sound control panel).
 SSF in 5.1 is reported as plain information: perfect for two exciters; four need 7.1.
-Cyber Pinball never changes the Windows default output or an output's format by itself (for 5.1 or 7.1, it opens the Sound panel and the player makes the change); only the cabinet's volume buttons set the Windows volume (see [Cabinet volume](#cabinet-volume)).
+Cyber Pinball never changes an output's format (for 5.1 or 7.1, it opens the Sound panel and the player makes the change) and only touches Windows' default output for the length of a game (see [Windows default output during a game](#windows-default-output-during-a-game)); only the cabinet's volume buttons set the Windows volume (see [Cabinet volume](#cabinet-volume)).
 Volumes (`MusicVolume`, `SoundVolume`) remain player settings.
 
 To be confirmed on a real cabinet: how `Sound3D` modes 2, 3 and 5 actually sound, the expected direction of the rear and side pairs in SSF (Pinscape guide: rear on the player's side), the channels Chromium actually opens on a 7.1 card, the ContainerId of an HDMI output after a port change, and the disappearance of a screen's HDMI output when the screen is in standby.
@@ -120,6 +119,31 @@ An Android's Back button folds the slider away.
 The phone's own volume keys still set its own sound: a web page cannot capture them, hence these on-screen buttons.
 The cabinet volume also sets the sound of Edge and of applications opened on the cabinet: by the same step it follows Windows' default output (where Edge plays) and any output where a program plays, in addition to the outputs chosen in the "Sound" step; before, a volume bar and a Mute could stay without effect.
 The slider says why the sound does not move (Windows does not answer, no audio output, or a setting not taken by an output) instead of staying silent.
+
+### Windows default output during a game
+
+Pinball FX, Pinball FX3, Pinball FX Midnight, Future Pinball and the ROM sounds of VPX tables (VPinMAME, VPinSPA of Stern Spike tables, B2S) have no output choice: they play on Windows' default output, which could be a headset or the DMD screen.
+During the game, Cyber Pinball therefore sets the "Sound" step's output as the default (the playfield, otherwise the backglass; a cabinet screen's speaker only comes after real speakers), then gives the previous one back at the end; never in the VR headset.
+Nothing is changed if the wanted output is absent (screen off, card unplugged) or already the right one.
+The old output is not given back if you changed it during the game, and if Cyber Pinball stops in the middle of a game, it is given back at the next start.
+The log says each case ("Son : …") and which output the menu plays on.
+With the copy of VPX 10.7 or 10.6 installed by Cyber Pinball (see [Other VPX versions](other-vpx-versions.md#other-vpx-versions)), outputs are named by a number that Windows shifts when you plug, unplug or rename a screen, and the music could come out of the DMD screen.
+Before each game, Cyber Pinball re-aligns these numbers on the "Sound" step's outputs; a VPX you installed yourself keeps its settings.
+
+**Back on the wheel.**
+Cyber Pinball waits until Windows accepts the menu's output again before putting the sound back on it (a wheel sound that refuses it for a moment is retried), then gives back the default output from before the game; interface sounds open straight on the menu's output.
+If the sound is not on the configured output, Cyber Pinball repairs it in about 5 seconds.
+When the output is slow to free up after the game closes (Ghostbusters), the repair insists longer, all of Cyber Pinball's sound (Juke-box included) leaves the output meanwhile, and if nothing works Cyber Pinball restarts its own sound: the wheel's screens reload for a moment and the sound returns to the configured output.
+After a forced close of VPX, the log says whether a sound got stuck (an active stream whose program is gone) and how to cut it: restart the "Windows Audio" service.
+
+### Table, backglass and per-output volume, in game
+
+Press both MagnaSave buttons together: the in-game settings menu has the "Volume du plateau" (flippers, ball, bumpers) and "Volume du backglass" (music and voices) lines, then one "Sortie" line per output set in the "Sound" step (backglass, playfield, and each pair of speakers of the playfield card in SSF: front, rear, side).
+The flippers set them in steps of 5%; Start or Exit closes the line and the game resumes.
+Playfield and backglass are kept in the table's `.ini` (the same value as "Volume du plateau" and "Volume du backglass" in its settings), never in VPX's general setting: setting one table changes no other.
+Each output's volume is found again at the next game of that table, and the previous levels are given back at the end; Windows' volume (night mode) and VPX's general volume are not touched.
+The setting is heard at once when the output concerned is alone in your audio configuration and you lower below the launch volume (it sets VPX's slider in the Windows mixer, like PinVol); otherwise the line says it applies to the next game, since VPX does not re-read these settings during a game.
+The wizard remembers where each pair of speakers was heard in the channel test ("Arrière · plateau, côté fronton"); a cabinet configured before this version keeps generic names ("Avant", "Arrière"), with a hint to redo the channel test.
 
 ### Night mode
 
@@ -209,4 +233,8 @@ After every game, the cabinet log says which sound outputs VPX opened, which one
   When tables are brought over from another installation, that music follows the table; if it is neither in the installation's Music folder nor in the table's, the import screen says it is missing ("absent de l'installation : musique « … »" (missing from the installation: music "…")).
 - **Music carried by the PuP-Pack**: a table whose music goes through its PuP-Pack (a playlist named "Music", "Audio", "Sound"…) is silent as long as that playlist is empty.
   The diagnosis then reports "Playlist du PuP-Pack vide" (Empty PuP-Pack playlist) as a warning, no longer as mere information: "La musique de la table passe par ce pack (« Music ») : sans elle, la table est muette." (The table's music goes through this pack ("Music"): without it, the table is silent.), with the advice to bring the pack over in full, its videos and music often being a separate download (see [PuP-Packs](pup-packs.md#pup-packs)).
+- **Music from the old Music folder**: when a table's music was left in the Music folder of your old Visual Pinball, Cyber Pinball takes it over into the table's "music" folder by itself, before the game (or just after if the script builds its name), replacing nothing; no need to go through the Diagnosis.
+  The old installation's music also follows the copy, and tables that play it have their background music again.
+- **Remastered sounds (AltSound) that crash VPX**: before each game, Cyber Pinball spots the pack that VPX's AltSound plugin cannot read (unknown type in `g-sound.csv`, a file put in `music` or `sfx`, a sound folder without a sound number) and sets it aside as "<rom> (off)".
+  The table plays with the ROM's sounds instead of closing the game without a message, and the diagnosis says which line or file to fix; if a game fails, the report attaches the AltSound plugin's log.
 - Tests: [son-et-dmd.test.ts](../../packages/core/src/test/son-et-dmd.test.ts) (log, findings, music named through a variable or a procedure) and the `tableAudioMuted` and `musicMissing` traps in [doctor-traps.test.ts](../../packages/core/src/test/doctor-traps.test.ts).

@@ -8,7 +8,8 @@ Edge opens in an app window, with a profile reserved for Cyber Pinball: you sign
   The MagnaSaves go left and right.
 - **Loading strip**: a thin strip in the application's color runs along the top of the screen while a page loads; you can tell whether your click started a page or did nothing.
   To know this, Edge opens a debugging pipe reserved for Cyber Pinball (no port, nothing listens on your machine), only for the applications; the Jukebox's Google sign-in stays without debugging.
-- **Grid icons**: every site has its icon, even when it only offers a small favicon (Netflix, Twitch, a Facebook group) or when its home page is heavy (YouTube).
+- **Grid icons**: Netflix, Prime Video, Disney+, YouTube, Twitch and Spotify are shown with their real icon, crisp when large and shipped with the software: nothing is looked up online for them, and they also show without a connection.
+  Other sites have their icon even when they only offer a small favicon (a Facebook group) or when their home page is heavy.
   A favicon too small to fill its tile sits on it as a crisp badge on the site's color, and the site's share image is used as the icon when there is one; applications left as initials get their icon back the next time the grid opens.
   The cabinet looks for an icon on the Internet once a week (once a day for a site without one), not at every start; the icon of a small-logo site no longer changes size at every tile you step over.
 - **An application's settings** (hold Start for 1 s on its tile, or its page): the settings wait until you release Start, so the Screen row no longer flips by itself.

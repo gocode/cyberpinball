@@ -8,7 +8,8 @@ Edge s'ouvre dans une fenêtre d'application, avec un profil réservé à Cyber 
   Les MagnaSave vont à gauche et à droite.
 - **Liseré de chargement** : un liseré fin, de la couleur de l'application, court en haut de l'écran tant qu'une page charge ; tu vois ainsi si ton clic a lancé une page ou s'il n'a rien fait.
   Pour le savoir, Edge ouvre un tube de débogage réservé à Cyber Pinball (aucun port, rien n'écoute sur ta machine), seulement pour les applications ; la connexion à Google du Juke-box reste sans débogage.
-- **Icônes de la grille** : chaque site a son icône, même quand il n'offre qu'un petit favicon (Netflix, Twitch, un groupe Facebook) ou que sa page d'accueil est lourde (YouTube).
+- **Icônes de la grille** : Netflix, Prime Video, Disney+, YouTube, Twitch et Spotify s'affichent avec leur vraie icône, nette en grand et livrée avec le logiciel : rien n'est cherché en ligne pour elles, et elles s'affichent aussi sans connexion.
+  Les autres sites ont leur icône même quand ils n'offrent qu'un petit favicon (un groupe Facebook) ou que leur page d'accueil est lourde.
   Un favicon trop petit pour remplir sa tuile s'y pose en pastille, net, sur la couleur du site, et l'image de partage du site sert d'icône quand elle existe ; les applications restées en initiales récupèrent leur icône à la prochaine ouverture de la grille.
   La borne cherche une icône sur Internet une fois par semaine (une fois par jour pour un site sans icône), et non à chaque démarrage ; l'icône d'un site à petit logo ne change plus de taille à chaque case parcourue.
 - **Réglages d'une application** (Start maintenu 1 s sur sa tuile, ou sa fiche) : les réglages attendent que tu lâches Start, la ligne Écran ne bascule plus toute seule.

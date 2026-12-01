@@ -4,7 +4,7 @@
 
 **Two independent sets of buttons.**
 The **game** buttons (flippers, Start, Exit, coin, plunger, MagnaSaves, Extra Ball, pause, tilt, nudges, volume) are what VPX receives during a game: `cabinet.json` > `buttons`, written to `[Input] Mapping.*`.
-The **interface** buttons (Previous, Next, Confirm, Back and menu; optional: Cheat sheet (Aide-mémoire), VPX settings, Windows desktop, Leave without saving) drive Cyber Pinball: table menu, details screens, VPX settings, wizard, warnings; `cabinet.json` > `navigation`, which VPX does not read.
+The **interface** buttons (Previous, Next, Confirm, Back and menu; optional: Cheat sheet (Aide-mémoire), VPX settings, Windows desktop, Night mode) drive Cyber Pinball: table menu, details screens, VPX settings, wizard, warnings; `cabinet.json` > `navigation`, which VPX does not read.
 Each set is captured, summarised and tested on its own, through the same screen and functions (`KeySet`: `GAME_KEYS`, `INTERFACE_KEYS`; `recordKey`, `keyProblems`, `keysToTry`, `packages/core/src/buttons.ts`); keyboard key or joystick button, freely from one button to the next, and one physical button can serve both sets (each set only refuses its own duplicates).
 
 - **By default**, the interface is on the same physical buttons as the game flippers, Start and Exit (`defaultNavigation`).
@@ -26,13 +26,16 @@ The Windows key and keys VPX cannot read are still refused; a button counts when
 A button that sends AltGr (Right Alt on a European keyboard) is captured only once, as Right Alt: Windows sends a Left Ctrl just before it, which the capture ignores when Right Alt follows within 50 ms (`altGrPhantomControl`); a Left Ctrl on its own, like the MagnaSave of a board in keyboard mode, is captured normally.
 Each capture is written to the log (`<data>\logs\journal.txt`), button by button ("Assistant : relevé game, … sur … : gardé", or skipped, refused and why, skipped with the mouse), then the keys confirmed at the end of the capture ("Assistant : touches validées (game) : …"): the log attached to a report is enough to see what a player ended up with.
 
-**Full wizard**: the interface buttons first, since they drive the menus and the rest of the wizard (Previous, Next, Confirm, Back and menu, then Cheat sheet, VPX settings, Windows desktop and Leave without saving, which Back skips), then the game buttons.
+**Full wizard**: the interface buttons come first, before any choice, since they let you move around and confirm in the whole rest of the wizard; the game buttons only come after the screen orientation and the sound (see [Setup wizard and configuration menu](setup-wizard-and-configuration-menu.md#setup-wizard-and-configuration-menu)).
+The step is done in two stages.
+You first capture the four essential buttons (Previous, Next, Confirm, Back and menu), which drive what follows at once: they stay alone in the light during this time, the rest of the list is greyed out and set apart by a heading.
+Then it is the other way round: the four essentials are greyed out, and the other buttons (Cheat sheet, VPX settings, Windows desktop, Night mode) are captured from the summary, at your own pace.
+The "Quitter sans enregistrer" (Leave without saving) button no longer exists among them: Back held for 2 seconds, Ctrl+Q or the button at the top right of the screen already do the same (an old configuration that contained it is read without error, it is ignored).
 On a new cabinet, the game buttons are offered on the same buttons (flippers on Previous and Next, Start on Confirm, Exit on Back; the others on the encoders' keys, `gameFromNavigation`): "Valider" (Confirm) keeps them; one button can be redone on its own, or "Tout modifier" (Change all) asks for them one by one.
 A game button whose encoder key was thus taken by a flipper, Start or Exit is left without a key, and its line says, in orange, which one took it ("reprise par Flipper gauche", now on Left flipper, `gameKeysTakenByNavigation`).
-The optional interface buttons (Cheat sheet, VPX settings, Windows desktop, Leave without saving) take nothing away from the game: a MagnaSave chosen for the cheat sheet keeps its key among the game buttons and stays the MagnaSave in a game, on a board in keyboard mode such as the CSD PinOne (MagnaSaves on Ctrl) as anywhere else.
+The optional interface buttons (Cheat sheet, VPX settings, Windows desktop, Night mode) take nothing away from the game: a MagnaSave chosen for the cheat sheet keeps its key among the game buttons and stays the MagnaSave in a game, on a board in keyboard mode such as the CSD PinOne (MagnaSaves on Ctrl) as anywhere else.
 On an already configured cabinet, each step opens on its current keys.
-The step bar at the top of every screen shows the step's name and the current button ("Boutons de l'interface · Bouton 2 sur 4", Interface buttons · Button 2 of 4, see [Setup wizard and configuration menu](setup-wizard-and-configuration-menu.md#setup-wizard-and-configuration-menu)); "◀ Précédent" (Previous, or Backspace) on the summary, or on the first button of a capture, goes back to the step before: from the game to the interface, from the interface to the first screen; greyed out with "Première étape" (First step) when there is nothing before.
-Before 16/11/2026, the wizard captured the game and then the interface, and Previous went round in circles in the interface.
+The step bar at the top of every screen shows the step's name and the current button ("Boutons de l'interface · Bouton 2 sur 4", Interface buttons · Button 2 of 4, see [Setup wizard and configuration menu](setup-wizard-and-configuration-menu.md#setup-wizard-and-configuration-menu)); "◀ Précédent" (Previous, or Backspace) on the summary, or on the first button of a capture, goes back to the step before in the wizard's order (from the game buttons to the sound, from the interface buttons to the first screen...); greyed out with "Première étape" (First step) when there is nothing before.
 On the summaries, "Valider" is enough: no button has to be tested first, and nothing asks for confirmation.
 The interface keys in effect, the arrows and Enter also choose and run on both summaries.
 With no answer on the first step (20 s), both sets keep their keys and the wizard moves on to the screens.
@@ -57,6 +60,11 @@ When redoing a single button, "Terminer le relevé" goes back to the summary wit
 
 The summary is also a test: the flippers choose the action ("Valider" (Confirm), "Précédent", "Touches par défaut des encodeurs", "Tout modifier") or a button to redo, Start runs that choice.
 Pressing a game button on the cabinet ticks it ✓ in the list: information, never a condition.
+The game buttons are captured on two screens, "Boutons du jeu" (Game buttons) then "Boutons avancés" (Advanced buttons), each with its own dot in the step bar; the twenty-one buttons of the first fit whole on the screen, as tiles (the name above, the key below), with no scrolling frame, in landscape as in portrait.
+During the capture, in landscape, the button's name and the instruction fit on a single line ("Lanceur : appuie sur le bouton"), the name large and coloured; in portrait, the name goes above and the instruction below.
+Nothing moves from one state to the next, and a long name shrinks the line instead of breaking it.
+The interface buttons are likewise in two readable blocks (the four essentials, then the others), with commands of equal width, three per row.
+On the interface buttons summary, Previous and Next move the cursor from one button to the next, then to the action buttons at the bottom (Confirm, Previous, Default keys, Change all, Undo the last key), then loop back to the start; moving around never changes the assignment of the four buttons, and the mouse stays usable everywhere.
 "Valider" is accepted at once, without a test or confirmation; only two identical keys grey it out, with their reason below ("Impossible : …").
 A keyboard's arrows and Enter also choose and run.
 After redoing a button, the cursor stays on that button: there is no need to go all the way back to the next one to fix (game buttons, advanced buttons and interface buttons).
@@ -169,13 +177,23 @@ Polled 100 times a second in the main process (`packages/win-displays/src/joysti
 
 **Advanced buttons** ("Boutons" (Buttons) step of the wizard and of the cabinet buttons settings).
 They have their own screen, the second one of the game buttons: "Valider" (Confirm) on the game buttons summary opens it ("◀ Précédent" (Previous) goes back), with its "Advanced buttons" pill in the step bar.
-There you assign Coin 2, 3 and 4 (other coin slots), Fire (the lockbar), Show rules, Debug mode (VPX's display statistics) and Night mode.
+There you assign Coin 2 (the former "small coin"), Coin 3 and Coin 4 (other coin slots), Fire (the lockbar), Show rules, Debug mode (VPX's display statistics) and Night mode.
 All of them are optional and empty by default; the wizard does not ask for them one by one: pick a button to give it a key, or confirm as is ("No advanced button" empties them all at once).
 The two screens share their keys: a key already taken by a button of the other screen is taken over as on the first one.
-Coin is optional too: a cabinet only needs one coin slot, Coin or one of Coins 2 to 4 (Coin 2 is the small coin, which often pays only half a credit).
+Coin is optional too: a cabinet only needs one coin slot, Coin or one of Coins 2 to 4.
+The Coin button shown by default sends the full credit; Coin 2 (numbered the way VPX numbers its coin slots) is the small coin, which often pays only half a credit.
+Keys and settings already saved do not change, only the displayed names, the help and the manual do.
+Depending on the table's pricing, one coin may not be enough to start a game: insert a second one then.
 With no key, Coin is no longer active in VPX, and VPX's in-game menu, the help and "Annuler les changements" (Cancel the changes) follow the first coin slot captured.
 The Night mode button toggles the mode in one press, in the front-end as in a game (see [Sound](sound.md)).
 The analogue triggers of game controllers can be captured as interface and game buttons, with their axis and direction recognised by SDL and passed on to VPX; the analogue sensors of pincabs do not become buttons.
+
+**Button test and names** (System menu > My cabinet > Cabinet setup > Buttons > "Essai et noms des boutons" (Button test and names); not part of the setup wizard).
+Each input of your board (buttons, d-pad, an encoder's keyboard) has its own box, which lights up at each press and counts them: a button that stays dark betrays a wiring or board problem.
+A press tests the button; holding it for 2 seconds opens its menu (ready-made name, marker and place, written name).
+Start held for 4 seconds saves and quits, Exit held for 4 seconds quits without saving; a gauge on the box shows the hold.
+You can give each button a name, with the mouse or the cabinet buttons: a ready-made name ("Flipper gauche", "MagnaSave droit", "Fire (barre de verrouillage)"...), a marker and a place ("Bouton rouge devant", "Bouton n° 2 dessous"), or a name you write yourself (the computer's keyboard, or an on-screen keyboard you drive with the flippers and Start).
+These names replace "Bouton 7" wherever Cyber Pinball mentions a button (settings, explanations, hints, cheat sheet, wizard instructions) and do not touch `VPinballX.ini`.
 
 **Undo the last key.**
 In the summary and during capture, "Annuler la dernière touche" (Undo the last key) undoes, with the flippers as with the mouse, each key captured, skipped or reset to default, one by one.
@@ -193,7 +211,7 @@ In VPX's in-game menu, the buttons follow Cyber Pinball's navigation: the flippe
 On a cabinet without MagnaSave, the flippers keep the adjustment, since VPX then has no other button to increase or confirm.
 The reminder of the in-game display setting ("Changer de ligne" (Change line), "Régler, valider ou annuler" (Adjust, confirm or cancel)) shows the right buttons; VPX's keys rewrite themselves at the next launch.
 
-**Surprise table** (beta).
+**Surprise table**.
 In the wheel, hold both flippers for 1.5 seconds to draw a table at random from the active collection, with a lottery of logos on the playfield; the game starts when you release both flippers.
 Exit or a MagnaSave cancels.
 As long as both flippers are held, their repeats are ignored: the wheel no longer moves during the gesture.

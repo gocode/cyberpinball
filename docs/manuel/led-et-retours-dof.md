@@ -20,6 +20,7 @@ La KL25Z (Pinscape) pilote des sorties tout-ou-rien ou à variation, pas le sign
 Il leur faut un contrôleur à elles (Teensy avec TeensyStripController, Wemos D1 avec WemosD1MPStripController, DudesCab, Pinscape Pico), déclaré dans `Cabinet.xml`.
 La KL25Z garde les boutons, le lanceur et les sorties classiques.
 L'écran le dit quand il voit une KL25Z sans contrôleur de LED adressables.
+Un Pinscape (KL25Z) n'est plus signalé à tort comme « sans directoutputconfig58.ini » : son numéro Pinscape se règle sur la carte (51 à 66), sans rapport avec son identifiant USB, et le directoutputconfig8.ini (LedWiz 8) ou un 51 à 66 du configtool lui convient.
 
 **Contrôleurs reconnus sans rien ouvrir.**
 `detectDofControllers` lit les identifiants USB par la liste passive de `probeUsbDevices` (comme les DMD réels) :
@@ -88,6 +89,9 @@ Le dossier est **commun à tout VPX 10.8 du PC** (un autre front-end de borne co
 
   Puis chaque bande : nom, sortie du contrôleur, colonnes × lignes, câblage (16 dispositions de libdof, serpentin compris), ordre des couleurs (GRB pour la plupart des WS2812), luminosité, sortie DOF (1, 4, 7… : celle du toy dans le configtool).
   Les LED sont numérotées d'un bout à l'autre du contrôleur, sortie 1 d'abord, les bandes d'une même sortie à la suite (`stripFirstLeds`).
+  **Sorties couvertes** : une matrice faite de plusieurs dalles, une par sortie du Teensy ou du Wemos D1 (une backboard 96 × 16 en trois dalles 32 × 16, par exemple), se décrit comme une seule bande.
+  Le réglage « Sorties couvertes » de la bande la répartit à parts égales sur des sorties voisines, et DOF la pilote comme un seul toy (avant, toutes ses LED allaient sur la première sortie et seule la première dalle s'allumait).
+  Un Cabinet.xml repris d'un ancien DOF garde ses matrices réparties sur plusieurs sorties, et les effets du front-end les allument en entier.
   « Enregistrer » écrit les fichiers, sauvegarde ceux qu'il remplace, et dit quoi déclarer dans le configtool (contrôleur numéro 30, chaque toy sur sa sortie).
   Une description incomplète garde « Enregistrer » grisé, avec la raison.
   « Ajouter une bande » part d'un modèle : bande verticale à gauche ou à droite du playfield (1 × 120, première LED en haut), anneau autour d'un haut-parleur du fronton (24 × 1), matrice au fond du playfield (32 × 8 en serpentin), ou autre (1 × 60) ; chacun prend la première sortie libre du contrôleur et la sortie DOF suivante.

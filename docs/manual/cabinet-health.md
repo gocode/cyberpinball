@@ -73,6 +73,20 @@ Small, almost empty volumes are no longer flagged as almost full, and the EDID r
 No more VPX frozen for a few seconds in the middle of a game when Windows keeps showing the taskbar again (Copilot, Start menu or a notification in the foreground): Cyber Pinball no longer hides it again in a burst, it leaves it a while, and the log says which program had the foreground.
 These bursts also made the backglass leave full screen, as if the screens were being detected again.
 
+### "Performances" tab
+
+The page has a "Performances" tab: the tables that stuttered at their last game, with the cause measured during the game (Windows' antivirus or another antivirus, named; the table's script; the decoding of a video; the graphics card driver; a slower screen), then the Defender exclusion, the power mode, the screens' refresh rate, the graphics card and the memory.
+Each line leads to its solution: for Defender, Cyber Pinball sets the exclusion itself; for another antivirus, it shows the steps and the VPX path to copy, only for the one the measure points to; for the power mode or a screen's refresh rate, it opens the right Windows page with the steps; for a table, it is its diagnosis.
+Defender is blamed from the game's measure (at least 3 stutters, more than half of them inside Defender's scan): "L'antivirus de Windows ralentit cette table" (Windows' antivirus slows this table), on the table's page and in Health.
+Cyber Pinball never asks Windows about the installed antiviruses.
+Back on the wheel after an affected game (never during the game), it offers to exclude VPX from Defender's scan: Yes, Later (the offer returns after 3 affected games) or Never offer.
+The exclusion is set with a single Windows authorisation, on VPX's full path, after saying what it changes: Defender no longer scans the tables' scripts.
+The next game confirms the exclusion works, or says it does not and offers to remove it; a change of VPX version replaces the old exclusion with one authorisation.
+"Retirer l'exclusion" (Remove the exclusion) is in Health, and the uninstaller removes it.
+With another antivirus, the page explains and sets nothing.
+At first launch, a sentence warns that some tables may stutter because of the antivirus and that Cyber Pinball will measure it; no exclusion is set at installation.
+The texts a table's script compiles during the game are also compiled only once in more cases (*Hellboy*, *Daredevil*: `ExecuteGlobal` of a variable, including in a Class, `Execute` of a text or a simple expression, `Eval` of a built element name), on the script's copy only; a game whose stutters come from the antivirus notes in the log the compilations that remain, with their form and line.
+
 ### Refresh rates and rendering stalls
 
 A playfield below its available refresh rate remains worth checking; a secondary screen below its possible rate is informational when it does not affect the ball.

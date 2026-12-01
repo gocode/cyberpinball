@@ -16,6 +16,9 @@ Cyber Pinball fermé, plus rien ne lit le joystick : un petit processus sans fen
 Sans Chromium, il coûte environ 0,2 % d'un cœur et 45 Mo.
 Il lit le bouton Start par le SDL de VPX, comme le front-end (mêmes jetons `SDLJoy_<GUID>_<rang>;<bouton>`), dix fois par seconde, et relit le relevé des boutons (`cabinet.json`) toutes les 5 s.
 Un seul veilleur à la fois : un second, voyant le premier vivant (son pid), se ferme aussitôt ; il ne compte pas comme un second lancement de Cyber Pinball.
+Le veilleur et l'application sont reconnus à leur ligne de commande, non au numéro de processus seul : la relance ne s'arrête plus quand Windows redonne le numéro du veilleur à un autre processus de Cyber Pinball.
+Cyber Pinball rouvert par un appui long sur Start démarre toujours normalement, à l'accueil ; un veilleur lancé pendant un essai pouvait le rouvrir directement sur une table puis le refermer.
+Au démarrage, tes boutons répondent tout de suite, même quand Windows refuse d'abord le premier plan (voir [Lancement d'une partie](lancement-d-une-partie.md#lancement-dune-partie)).
 Tant que Cyber Pinball est ouvert (`<données>\relance-start\application.pid`, pid vérifié par son nom d'exécutable), il ne lit pas le joystick.
 
 - **Lancement** : raccourci `Cyber Pinball - relance par Start.lnk` du dossier Démarrage du compte (`CyberPinball.exe --veilleur`, qui lance le veilleur et sort aussitôt), posé par Cyber Pinball installé à chaque démarrage du front-end (refait s'il vise un autre exécutable), et le veilleur lancé s'il ne tourne pas.

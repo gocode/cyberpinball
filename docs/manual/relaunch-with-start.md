@@ -16,6 +16,9 @@ With Cyber Pinball closed, nothing reads the joystick any more: a small windowle
 Without Chromium, it costs about 0.2% of one core and 45 MB.
 It reads the Start button through VPX's SDL, like the menu (same `SDLJoy_<GUID>_<rank>;<button>` tokens), ten times a second, and rereads the button mapping (`cabinet.json`) every 5 s.
 One watcher at a time: a second one, seeing the first alive (its pid), quits at once; it does not count as a second launch of Cyber Pinball.
+The watcher and the application are recognised by their command line, not by the process number alone: the relaunch no longer stops when Windows gives the watcher's number to another Cyber Pinball process.
+Cyber Pinball reopened by a long press on Start always starts normally, on the home screen; a watcher started during a test could reopen it straight on a table and then close it again.
+At startup, your buttons answer at once, even when Windows first refuses the foreground (see [Launching a game](launching-a-game.md#launching-a-game)).
 While Cyber Pinball is open (`<data>\relance-start\application.pid`, pid checked against its executable name), it does not read the joystick.
 
 - **Start-up**: a `Cyber Pinball - relance par Start.lnk` shortcut in the account's Startup folder (`CyberPinball.exe --veilleur`, which starts the watcher and exits at once), placed by installed Cyber Pinball each time the menu starts (redone if it points to another executable), and the watcher started if it is not running.

@@ -20,6 +20,7 @@ The KL25Z (Pinscape) drives on/off or dimmable outputs, not the data signal of W
 They need their own controller (Teensy with TeensyStripController, Wemos D1 with WemosD1MPStripController, DudesCab, Pinscape Pico), declared in `Cabinet.xml`.
 The KL25Z keeps the buttons, the plunger and the regular outputs.
 The screen says so when it sees a KL25Z and no addressable LED controller.
+A Pinscape (KL25Z) is no longer wrongly flagged as "without directoutputconfig58.ini": its Pinscape number is set on the board (51 to 66), unrelated to its USB identifier, and directoutputconfig8.ini (LedWiz 8) or any 51 to 66 from the configtool suits it.
 
 **Controllers recognised without opening anything.**
 `detectDofControllers` reads the USB IDs from the passive list of `probeUsbDevices` (as for real DMDs):
@@ -88,6 +89,9 @@ The folder is **shared by every VPX 10.8 on the PC** (another cabinet frontend i
 
   Then each strip: name, controller output, columns × rows, wiring (libdof's 16 arrangements, serpentine included), colour order (GRB for most WS2812), brightness, DOF output (1, 4, 7…: the toy's one in the configtool).
   LEDs are numbered from one end of the controller to the other, output 1 first, strips of the same output one after the other (`stripFirstLeds`).
+  **Outputs covered**: a matrix made of several panels, one per output of the Teensy or Wemos D1 (a 96 × 16 backboard as three 32 × 16 panels, for example), is described as a single strip.
+  The strip's "Sorties couvertes" (Outputs covered) setting splits it evenly over neighbouring outputs, and DOF drives it as a single toy (before, all its LEDs went to the first output and only the first panel lit).
+  A Cabinet.xml taken over from an old DOF keeps its matrices spread over several outputs, and the menu's effects light them entirely.
   “Enregistrer” (Save) writes the files, backs up those it replaces, and says what to declare in the configtool (controller number 30, each toy on its output).
   An incomplete description keeps “Enregistrer” greyed out, with the reason.
   “Ajouter une bande” (Add a strip) starts from a template: vertical strip on the left or right of the playfield (1 × 120, first LED at the top), ring around a backbox speaker (24 × 1), matrix at the back of the playfield (32 × 8 serpentine), or other (1 × 60); each takes the controller's first free output and the next DOF output.

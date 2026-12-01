@@ -2,8 +2,8 @@
 
 ## Tilt
 
-Ce qui fait tilter la borne se décide à l'étape « Tilt » de l'assistant ([app/src/tilt-step.ts](../../app/src/tilt-step.ts), [packages/core/src/tilt.ts](../../packages/core/src/tilt.ts)).
-Elle suit l'étape « Lanceur » dans l'assistant complet, qui la passe sans rien écrire sur une borne sans accéléromètre réglé ni Pinscape branché (ou dont l'accéléromètre a été éteint), sans balancier relevé ni tilt enregistré (VPX garde alors son balancier simulé) ; seule : menu système > « Ma borne » > « Configuration de la borne » > « Boutons » > « Tilt » (`npm run assistant -- --tilt`, action `tilt` du lanceur).
+Ce qui fait tilter la borne se décide à l'étape « Nudge et tilt » de l'assistant ([app/src/tilt-step.ts](../../app/src/tilt-step.ts), [packages/core/src/tilt.ts](../../packages/core/src/tilt.ts)).
+Elle suit l'étape « Lanceur » dans l'assistant complet, qui la passe sans rien écrire sur une borne sans accéléromètre réglé ni Pinscape branché (ou dont l'accéléromètre a été éteint), sans balancier relevé ni tilt enregistré (VPX garde alors son balancier simulé) ; seule : menu système > « Ma borne » > « Configuration de la borne » > « Boutons » > « Nudge et tilt » (`npm run assistant -- --tilt`, action `tilt` du lanceur).
 
 **Ce que VPX en fait** (VPX 10.8.1, commit `af26b2d93`) :
 
@@ -19,7 +19,7 @@ Le guide du Pinscape (mjrnet, « Nudge & Tilt ») câble un vrai balancier comme
 
 **Les quatre cas, et ce que Cyber Pinball écrit** :
 
-| Borne | Étape « Boutons » | Étape « Tilt » | `VPinballX.ini` |
+| Borne | Étape « Boutons » | Étape « Nudge et tilt » | `VPinballX.ini` |
 | --- | --- | --- | --- |
 | Balancier câblé (Pinscape ou encodeur) | « Balancier de tilt » relevé (bouton de joystick ou T) | « Balancier de la borne » | `[Input] Mapping.Tilt = SDLJoy_…;9 \| Key;23`, `[Player] SimulatedPlumb = 0` |
 | Accéléromètre seul | « Balancier de tilt » passé (Exit) | « Balancier simulé par VPX », angle du contact | `[Player] SimulatedPlumb = 1`, `PlumbThresholdAngle = 0.5` (par exemple) |
@@ -44,7 +44,7 @@ Le « Slam tilt » suit, facultatif lui aussi.
   L'accéléromètre choisi est enregistré avec le tilt (`[Input] Mapping.Nudge0.X` et `.Y`) ; quand l'étape est refaite seule, ses autres clés (`NudgeSensorCount`, `Mapping.Nudge0.Type`) suivent à la synchronisation suivante du front-end, comme toute clé hors de l'étape.
 - **Angle du contact** (balancier simulé) : Start puis flippers, par pas de 0,05°, de 0,15° à 4° ; Start pour finir.
   Plus petit, tilt plus facile : 4° est le plus dur.
-- **Force des secousses** (avec un accéléromètre) : l'échelle des axes X et Y de l'accéléromètre (`[Input] Mapping.Nudge0.X` et `.Y`, `NUDGE_GAIN` dans [plunger.ts](../../packages/core/src/plunger.ts)), de ×0,50 à ×6, par pas de 0,25 ; Start puis flippers.
+- **Force du nudge** (avec un accéléromètre) : l'échelle des axes X et Y de l'accéléromètre (`[Input] Mapping.Nudge0.X` et `.Y`, `NUDGE_GAIN` dans [plunger.ts](../../packages/core/src/plunger.ts)), de ×0,50 à ×6, par pas de 0,25 ; Start puis flippers.
   VPX lit l'accéléromètre comme un stick de manette (`Mapping.Nudge0.Type = 0`, sa propre disposition par défaut pour un Pinscape, `SDLInputHandler.h`) : une valeur de 1 vaut g/2 m/s² (`GamepadNudge.cpp`), et toute secousse sous 1 m/s² est ignorée (`NudgeIntentHandler.cpp`).
   Or un Pinscape réglé en « 1G » (son réglage par défaut) envoie l'accélération en g, pleine échelle à 1 g (`rawToReport`, `main.cpp` du firmware) : à l'échelle 1, VPX ignore tout ce qui reste sous 0,2 g et ne voit que la moitié du reste.
   Sur la vraie borne, la bille bougeait à peine et le balancier simulé ne tiltait jamais, même à 4° (l'angle le plus dur).
@@ -52,7 +52,11 @@ Le « Slam tilt » suit, facultatif lui aussi.
   Sous l'anneau, l'essai dit la plus forte secousse lue ces 3 dernières secondes, en pour cent de l'échelle, et le seuil sous lequel VPX l'ignore (`nudgeFloor` : 20 % à ×1, 10 % à ×2) ; la simulation du balancier suit la force choisie.
   Une force réglée dans le menu de VPX (échelle d'un axe, sens inversé) est reprise telle quelle.
   Un accéléromètre resté à la force ×1 est signalé à chaque synchronisation (« Secousses : accéléromètre lu à la force ×1,00… »).
+- **Consigne** : l'écran dit quoi faire (« Tape sur la borne : le point doit bouger ») et quoi régler si ça ne va pas (« Augmente la force du nudge »).
+  La force du nudge est en première ligne, le tilt vient après ; les explications de chaque mode sont écrites en clair.
+  Le mot « nudge » remplace « tremblement » et « secousse » dans l'étape, les boutons et l'essai, et la recherche du menu système le trouve aussi.
 - **Essai** : l'anneau du contact vu de dessus.
+  Le point qui suit tes nudges bouge quel que soit le mode du tilt ; seul le contact dépend du mode : le vrai balancier de la borne allume l'anneau, ou le balancier simulé.
   En balancier simulé, le point suit le balancier calculé comme VPX le calculera, pas à pas d'une milliseconde, d'après les axes de l'accéléromètre lus par la bibliothèque SDL de VPX (même mise en forme des axes, même `Mapping.Nudge0.Strength`, même amortissement) : chaque contact allume l'anneau, « TILT » dessous, et compte comme un appui sur Tilt (le balancier rebondit sur l'anneau : une secousse franche en fait souvent plusieurs, comme dans VPX) ; le pied d'écran dit la part du contact atteinte et la secousse en g.
   Avec le balancier de la borne, l'anneau s'allume à chaque contact réel (« Contacts du balancier : n »).
   Sans accéléromètre (« Aucun », ou aucune carte à deux axes), l'étape le dit : seuls les boutons de tremblement feront bouger le balancier simulé, et l'essai ne le montre pas.

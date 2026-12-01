@@ -11,15 +11,18 @@ Pour chacune : identifiant MMDevice (`{0.0.0.00000000}.{guid}`), nom attendu par
 Une sortie HDMI se rattache à son écran par le ContainerId du moniteur PnP (`ObservedDisplay.containerId`) ; le conteneur commun à tout ce qui est intégré au PC (`{00000000-0000-0000-FFFF-FFFFFFFFFFFF}`) ne rattache rien.
 `npm run probe` affiche tout cela.
 
-**Étape « Son » de l'assistant**, après les écrans, ou seule (Menu système > Ma borne > Configuration de la borne > « Son de la borne », dont la ligne dit « Fronton, plateau, SSF et exciters », `--assistant --son` : seules `SoundDevice`, `SoundDeviceBG` et `Sound3D` sont écrites).
+**Étape « Son » de l'assistant**, après l'orientation des écrans et avant les boutons du jeu (elle connaît l'écran du backglass ; facultative : « Passer cette étape »), ou seule (Menu système > Ma borne > Configuration de la borne > « Son de la borne », dont la ligne dit « Fronton, plateau, SSF et exciters », `--assistant --son` : seules `SoundDevice`, `SoundDeviceBG` et `Sound3D` sont écrites).
 Les sorties virtuelles (Steam, Oculus : bus `ROOT`) et Bluetooth sont écartées, sauf si elles avaient déjà un rôle.
+La liste des sorties audio est relue en entrant dans l'étape, puis toutes les 2 secondes tant que tu choisis une configuration ou que tu écoutes les tests : un écran réveillé après le démarrage de l'assistant (HDMI, USB-C du DMD) apporte sa sortie, qui reçoit son test à son tour (tu ne retombes plus sur 2 tests quand la borne en a 4).
+Deux écrans de même modèle ont deux sorties de même nom : chacune joue maintenant sa propre sortie dans Windows.
+Un nom de périphérique long (« Haut-parleurs (Realtek High Definition Audio), 7.1 ») ne passe plus sur le texte du dessous, et le schéma de la borne n'a plus de libellés qui se touchent.
 
 **Configurations proposées** (`proposeAudioSetups`, `packages/core/src/audio-setups.ts` ; liste, schéma et vérification dans `app/src/sound-setups.ts`) : avant toute question, l'étape regarde ce que la borne a et propose au plus trois configurations, la plus sûre en tête, sous une phrase qui dit ce qu'elle a détecté (« Détecté : Realtek, prise verte, prise noire branchées, réglée en stéréo dans Windows ; haut-parleurs de … (fronton). », `describeDetected`).
 Elle tient compte des prises de la carte son de la carte mère, des haut-parleurs des écrans du fronton et du playfield, d'un ampli branché en HDMI (une sortie HDMI qui n'appartient à aucun écran), des canaux réglés dans Windows et des réglages déjà enregistrés.
 
 - **Garder les réglages actuels** : en tête quand les réglages enregistrés retrouvent leurs sorties.
-- **SSF** : les bruits du jeu font vibrer la caisse, deux ou quatre exciters sur la carte (« SSF sur la carte son », « SSF avec deux exciters ») ; le fronton sur la prise verte, ou sur les haut-parleurs de son écran quand rien n'est branché sur l'avant de la carte (« SSF : <écran> + <carte> »).
-- **Stéréo** : chaque écran joue son son ; le fronton sur la carte et le plateau sur l'écran du playfield ; tout sur la carte (les exciters restent alors muets) ; ou tout sur l'écran du playfield.
+- **SSF** : les bruits du jeu font vibrer la caisse, deux ou quatre exciters sur la carte (« SSF sur la carte son », « SSF avec deux exciters » ; l'option dit ce qu'elle fait : des exciters font vibrer la caisse avec les bruits du jeu) ; le fronton sur la prise verte, ou sur les haut-parleurs de son écran quand rien n'est branché sur l'avant de la carte (« SSF : <écran> + <carte> »).
+- **Stéréo** (sans exciters) : chaque écran joue son son ; le fronton sur la carte et le plateau sur l'écran du playfield ; tout sur la carte (les exciters restent alors muets) ; ou tout sur l'écran du playfield.
 - **« Aucune ne correspond : régler pas à pas »**, toujours en dernier (Exit y mène aussi) : le réglage sortie par sortie décrit plus bas.
 
 Les prises ne sont lues que sur une carte de la carte mère (bus `HDAUDIO`, sortie analogique), dont le pilote décrit chacune ; les prises en façade, souvent un casque, ne comptent pas quand le panneau arrière en a.
@@ -33,7 +36,9 @@ Tests : [audio-setups.test.ts](../../packages/core/src/test/audio-setups.test.ts
 Start essaie la configuration choisie.
 En stéréo, ou pour garder les réglages, le récapitulatif suit.
 En SSF, une **vérification paire par paire** fait sonner chaque paire attendue, à gauche puis à droite, et demande si on l'entend là où la configuration l'attend (« l'entendez-vous dans le fronton, des deux côtés ? », « vibrent-ils sous le plateau, près de vous ? ») ; le schéma allume la paire en cours et coche celles déjà vérifiées.
-Start : oui ; Exit : aucun son ; un flipper : entendu ailleurs, et la paire reçoit la question du pas à pas ; Retour arrière revient à la paire précédente, puis à la liste.
+Les réponses (oui, aucun son, entendu ailleurs, revenir) forment une liste comme les autres ; « entendu ailleurs » donne à la paire la question du pas à pas.
+L'assistant retient où chaque paire a été entendue : la ligne de la paire porte ce nom (« Arrière · plateau, côté fronton »).
+Une borne configurée avant cette version garde des noms génériques (« Avant », « Arrière ») avec l'indication de refaire le test des canaux pour les nommer.
 
 **Carte réglée en stéréo** : une configuration SSF dont la carte annonce moins de canaux qu'il n'en faut (6 pour deux exciters, 8 pour quatre) passe d'abord par le **panneau Son de Windows**.
 L'assistant l'ouvre (`mmsys.cpl`, `app/src/sound-panel.ts`) et dit quoi faire (« « <carte> », Configurer, 5.1 Surround, puis Suivant jusqu'au bout ») ; il relit les sorties toutes les 1,5 s et lance la vérification dès que Windows annonce le 5.1 ou le 7.1.
@@ -50,19 +55,13 @@ Deux exciters sur la prise des côtés : il conseille de les brancher sur la pri
 Un câble est détecté dans la prise des exciters mais rien n'a vibré : il conseille plutôt de regarder l'ampli des exciters, allumé et volume monté (`pluggedButSilentNotices`).
 
 **Pas à pas** : chaque sortie joue sur elle-même un son généré par oscillateur (aucun fichier), n bips pour la sortie n, en boucle : `AudioContext.setSinkId` dans une fenêtre de l'assistant, la sortie étant trouvée par `enumerateDevices` sous son nom Windows (Chromium ajoute « (vid:pid) » au nom des sorties USB, ignoré pour la comparaison).
-Le joueur répond aux boutons :
-
-| Bouton | Sortie jouée | Test des haut-parleurs |
-| --- | --- | --- |
-| Flipper gauche | fronton | plateau, près du joueur |
-| Flipper droit | plateau | plateau, côté fronton |
-| Start | les deux (SSF à une seule carte) | dans le fronton |
-| Exit | aucun rôle, sortie suivante | rien entendu |
-| Retour arrière | sortie précédente | paire précédente |
+Chaque question est une simple liste de réponses : les flippers passent d'une réponse à l'autre, Start valide celle qui est cerclée, Exit revient en arrière, et un clic sur une réponse la choisit.
+Chaque liste finit par « ← Revenir » ; aucun bouton affiché ne semble se choisir sans pouvoir l'être.
+Les réponses de la sortie sont « Dans le fronton », « Sur le plateau », « Les deux » et « Aucun » ; celles du test des haut-parleurs, « Plateau, près de vous », « Plateau, côté fronton », « Dans le fronton » et « Rien entendu ».
 
 Le haut-parleur de l'écran du fronton est proposé d'office pour le fronton, une carte réglée en 7.1 (à défaut le haut-parleur de l'écran du playfield) pour le plateau ; ces sorties sont jouées en premier, et l'écran dont la sortie est le haut-parleur s'allume.
 Relancer l'assistant repart des sorties enregistrées.
-Si la sortie du plateau annonce 6 ou 8 canaux, chaque paire de haut-parleurs (avant, arrière, côté) bipe à gauche puis plus aigu à droite (`ChannelMergerNode`, canaux discrets dans l'ordre du masque Windows, comme SDL) et le joueur dit où il l'entend.
+Si la sortie du plateau annonce 6 ou 8 canaux, chaque paire de haut-parleurs (avant, arrière, côté) sonne en trois coups graves à gauche puis trois plus aigus à droite pour l'arrière et les côtés (exciters : on les compte même sur un petit transducteur ; les bips restent pour le fronton) (`ChannelMergerNode`, canaux discrets dans l'ordre du masque Windows, comme SDL) et le joueur dit où il l'entend.
 Les réponses choisissent le mixage (`playfieldModeFromTest`, `packages/core/src/audio.ts`) : l'avant au fronton et une autre paire sur le plateau donnent le SSF ; l'avant et une autre paire sur le plateau, le surround dans le sens entendu ; sinon la stéréo.
 Un câblage arrière / côté inversé pour le SSF est signalé.
 Le récapitulatif montre les sorties choisies et le `Sound3D` qui sera écrit.
@@ -84,7 +83,7 @@ Clés écrites dans `VPinballX.ini` (`vpxAudioSettings`), gérées comme les aut
 Un modèle sans étape « Son » (enregistré avant elle, ou sans aucune sortie à proposer) n'écrit aucune de ces clés, et l'écran de réglages les laisse modifiables.
 Points à vérifier signalés par la synchronisation et l'assistant : sortie introuvable (la clé reste telle quelle, VPX jouera sur la sortie par défaut), deux sorties actives du même nom (VPX prend la dernière), `Sound3D` trop ambitieux pour les canaux réglés dans Windows (surround avec moins de 4 canaux, SSF avec moins de 6 : VPX retombe en stéréo, il faut régler la sortie en 5.1 ou 7.1 dans le panneau Son).
 Le SSF en 5.1 est dit en simple information : parfait pour deux exciters ; quatre demandent le 7.1.
-Cyber Pinball ne change jamais lui-même la sortie par défaut de Windows ni le format d'une sortie (pour le 5.1 ou le 7.1, il ouvre le panneau Son et c'est le joueur qui règle) ; seuls les boutons de volume de la borne règlent le volume de Windows (voir [Volume de la borne](#volume-de-la-borne)).
+Cyber Pinball ne change jamais le format d'une sortie (pour le 5.1 ou le 7.1, il ouvre le panneau Son et c'est le joueur qui règle) et ne touche à la sortie par défaut de Windows que le temps d'une partie (voir [Sortie par défaut de Windows pendant une partie](#sortie-par-défaut-de-windows-pendant-une-partie)) ; seuls les boutons de volume de la borne règlent le volume de Windows (voir [Volume de la borne](#volume-de-la-borne)).
 Les volumes de VPX (`MusicVolume`, `SoundVolume`) restent des réglages du joueur.
 
 À confirmer sur une vraie borne : le rendu des modes 2, 3 et 5 de `Sound3D`, le sens attendu des paires arrière et côté en SSF (guide Pinscape : arrière côté joueur), les canaux qu'ouvre réellement Chromium sur une carte 7.1, le ContainerId d'une sortie HDMI après changement de port, et la disparition de la sortie HDMI d'un écran en veille.
@@ -120,6 +119,31 @@ Le bouton Retour d'un Android replie la réglette.
 Les touches volume du téléphone règlent toujours son propre son : une page web ne peut pas les capter, d'où ces boutons à l'écran.
 Le volume de la borne règle aussi le son d'Edge et des applications ouvertes sur la borne : il suit, du même écart, la sortie par défaut de Windows (où joue Edge) et toute sortie où un programme joue, en plus des sorties choisies à l'étape « Son » ; avant, une barre de son et un Muet pouvaient rester sans effet.
 La réglette dit pourquoi le son ne bouge pas (Windows ne répond pas, aucune sortie audio, ou réglage non pris par une sortie) au lieu de rester muette.
+
+### Sortie par défaut de Windows pendant une partie
+
+Pinball FX, Pinball FX3, Pinball FX Midnight, Future Pinball et les sons de la ROM des tables VPX (VPinMAME, VPinSPA des tables Stern Spike, B2S) n'ont aucun choix de sortie : ils jouent sur la sortie par défaut de Windows, qui pouvait être un casque ou l'écran du DMD.
+Pendant la partie, Cyber Pinball pose donc comme sortie par défaut celle de l'étape « Son » (le plateau, sinon le fronton ; le haut-parleur d'un écran de la borne ne passe qu'après de vraies enceintes), puis rend celle d'avant à la fin ; jamais dans le casque VR.
+Rien n'est changé si la sortie voulue est absente (écran éteint, carte débranchée) ou déjà la bonne.
+L'ancienne sortie n'est pas rendue si tu en as changé pendant la partie, et si Cyber Pinball s'arrête en pleine partie, elle est rendue au démarrage suivant.
+Le journal dit chaque cas (« Son : … ») et sur quelle sortie joue le menu.
+Avec la copie de VPX 10.7 ou 10.6 installée par Cyber Pinball (voir [Autres versions de VPX](autres-versions-de-vpx.md#autres-versions-de-vpx)), les sorties sont désignées par un numéro que Windows décale quand on branche, débranche ou renomme un écran, et la musique pouvait sortir de l'écran du DMD.
+Avant chaque partie, Cyber Pinball recale ces numéros sur les sorties de l'étape « Son » ; un VPX que tu as installé toi-même garde ses réglages.
+
+**Retour sur la roue.**
+Cyber Pinball attend que Windows accepte de nouveau la sortie du menu avant d'y remettre le son (un son de la roue qui la refuse un instant est réessayé), puis rend la sortie par défaut d'avant la partie ; les sons de l'interface s'ouvrent directement sur la sortie du menu.
+Si le son n'est pas sur la sortie configurée, Cyber Pinball le répare en 5 secondes environ.
+Quand la sortie tarde à se libérer après la fermeture du jeu (Ghostbusters), la réparation insiste plus longtemps, tout le son de Cyber Pinball (Juke-box compris) quitte la sortie pendant ce temps, et si rien n'y fait, Cyber Pinball redémarre son propre son : les écrans de la roue se rechargent un instant et le son repart sur la sortie configurée.
+Après une fermeture forcée de VPX, le journal dit si un son est resté coincé (un flux actif dont le programme a disparu) et comment le couper : redémarrer le service « Audio Windows ».
+
+### Volume du plateau, du backglass et de chaque sortie, en partie
+
+Appuie sur les deux MagnaSave ensemble : le menu des réglages en partie a les lignes « Volume du plateau » (flippers, bille, bumpers) et « Volume du backglass » (musique et voix), puis une ligne « Sortie » par sortie configurée à l'étape « Son » (fronton, plateau, et chaque paire de haut-parleurs de la carte du plateau en SSF : avant, arrière, côté).
+Les flippers règlent par pas de 5 % ; Start ou Exit referme la ligne et la partie reprend.
+Le plateau et le backglass sont gardés dans le `.ini` de la table (la même valeur que « Volume du plateau » et « Volume du backglass » dans ses réglages), jamais dans le réglage général de VPX : régler une table ne change aucune autre table.
+Le volume de chaque sortie est retrouvé à la partie suivante de cette table, et les niveaux d'avant sont rendus à la fin ; le volume de Windows (mode nuit) et le volume général de VPX ne sont pas touchés.
+Le réglage s'entend tout de suite quand la sortie concernée est seule dans ta configuration audio et que tu baisses sous le volume du lancement (il règle le curseur de VPX dans le mélangeur de Windows, comme PinVol) ; sinon la ligne dit qu'il s'applique à la prochaine partie, VPX ne relisant pas ces réglages en cours de partie.
+L'assistant retient où chaque paire de haut-parleurs a été entendue au test des canaux (« Arrière · plateau, côté fronton ») ; une borne configurée avant cette version garde des noms génériques (« Avant », « Arrière »), avec l'indication de refaire le test des canaux.
 
 ### Mode nuit
 
@@ -209,4 +233,8 @@ Après chaque partie, le journal de la borne dit quelles sorties du son VPX a ou
   À la reprise des tables d'une autre installation, cette musique suit la table ; si elle n'est ni dans le dossier Music de l'installation ni dans celui de la table, l'écran de la reprise la dit absente (« absent de l'installation : musique « … » »).
 - **Musique portée par le PuP-Pack** : une table dont la musique passe par son PuP-Pack (une playlist nommée « Music », « Audio », « Sound »…) est muette tant que cette playlist est vide.
   Le diagnostic signale alors « Playlist du PuP-Pack vide » en avertissement, et non plus en simple information : « La musique de la table passe par ce pack (« Music ») : sans elle, la table est muette. », avec le conseil de reprendre le pack en entier, ses vidéos et sa musique étant souvent un téléchargement à part (voir [PuP-Packs](pup-packs.md#pup-packs)).
+- **Musique de l'ancien dossier Music** : quand la musique d'une table est restée dans le dossier Music de ton ancien Visual Pinball, Cyber Pinball la reprend tout seul dans le dossier « music » de la table, avant la partie (ou juste après si le script compose son nom), sans rien remplacer ; plus besoin de passer par le Diagnostic.
+  Les musiques de l'ancienne installation suivent aussi la copie, et les tables qui en jouent retrouvent leur musique de fond.
+- **Sons remasterisés (AltSound) qui font planter VPX** : avant chaque partie, Cyber Pinball repère le pack que le plugin AltSound de VPX ne sait pas lire (type inconnu dans `g-sound.csv`, fichier posé dans `music` ou `sfx`, dossier de son sans son numéro) et le met de côté sous le nom « <rom> (off) ».
+  La table se joue avec les sons de la ROM au lieu de fermer le jeu sans message, et le diagnostic dit quelle ligne ou quel fichier corriger ; si une partie échoue, le rapport joint le journal du plugin AltSound.
 - Tests : [son-et-dmd.test.ts](../../packages/core/src/test/son-et-dmd.test.ts) (journal, constats, musique nommée par une variable ou une procédure) et les pièges `tableAudioMuted` et `musicMissing` de [doctor-traps.test.ts](../../packages/core/src/test/doctor-traps.test.ts).

@@ -73,6 +73,20 @@ Les petits volumes presque vides ne sont plus signalés comme presque pleins, et
 Plus de VPX figé quelques secondes en pleine partie quand Windows réaffiche sans cesse la barre des tâches (Copilot, menu Démarrer ou notification au premier plan) : Cyber Pinball ne la remasque plus en rafale, il la laisse un moment, et le journal dit quel programme avait le premier plan.
 Ces rafales faisaient aussi sortir le fronton du plein écran, comme si les écrans étaient redétectés.
 
+### Onglet « Performances »
+
+La page a un onglet « Performances » : les tables qui ont ramé à leur dernière partie, avec la cause mesurée pendant la partie (l'antivirus de Windows ou un autre antivirus, cité par son nom ; le script de la table ; le décodage d'une vidéo ; le pilote de la carte graphique ; un écran plus lent), puis l'exclusion Defender, le mode d'alimentation, la fréquence des écrans, la carte graphique et la mémoire.
+Chaque ligne mène à sa solution : pour Defender, Cyber Pinball pose l'exclusion lui-même ; pour un autre antivirus, il affiche la marche à suivre et le chemin de VPX à copier, seulement pour celui que la mesure désigne ; pour le mode d'alimentation ou la fréquence d'un écran, il ouvre la bonne page de Windows avec les étapes ; pour une table, c'est son diagnostic.
+Defender est mis en cause d'après la mesure de la partie (au moins 3 à-coups, plus de la moitié dans l'analyse de Defender) : « L'antivirus de Windows ralentit cette table », sur la fiche de la table et dans Santé.
+Cyber Pinball n'interroge jamais Windows sur les antivirus installés.
+Au retour sur la roue après une partie touchée (jamais pendant la partie), il propose d'exclure VPX de l'analyse de Defender : Oui, Plus tard (la proposition revient après 3 parties touchées) ou Ne plus proposer.
+L'exclusion se pose en une seule autorisation de Windows, sur le chemin complet de VPX, après avoir dit ce qu'elle change : Defender n'analyse plus les scripts des tables.
+La partie suivante confirme que l'exclusion marche, ou le dit et propose de la retirer ; un changement de version de VPX remplace l'ancienne exclusion en une autorisation.
+« Retirer l'exclusion » est dans Santé, et le désinstalleur la retire.
+Avec un autre antivirus, la fiche explique sans rien poser.
+Au premier lancement, une phrase prévient que certaines tables peuvent ramer à cause de l'antivirus et que Cyber Pinball le mesurera ; aucune exclusion n'est posée à l'installation.
+Les textes que le script d'une table compile pendant la partie sont aussi compilés une seule fois dans plus de cas (*Hellboy*, *Daredevil* : `ExecuteGlobal` d'une variable, y compris dans une Class, `Execute` d'un texte ou d'une expression simple, `Eval` d'un nom d'élément bâti), sur la copie du script seulement ; une partie dont les à-coups viennent de l'antivirus note au journal les compilations qui restent, avec leur forme et leur ligne.
+
 ### Fréquences et arrêts de rendu
 
 Le playfield sous sa fréquence possible reste à vérifier ; un écran annexe sous sa fréquence possible est seulement informatif s'il ne change pas la bille.

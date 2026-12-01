@@ -2,8 +2,20 @@
 
 ## Autres versions de VPX
 
-Une table peut se jouer avec un VPX déjà installé sur le PC (10.8.0, 10.7…), par exemple une table reprise d'une autre installation qui tourne mieux avec lui.
-Cyber Pinball ne l'installe jamais : c'est l'installation du joueur, avec ses propres réglages, et VPinMAME et B2S Server, dont ces versions ont besoin, sont inscrits dans le registre de Windows.
+Une table peut se jouer avec un VPX déjà installé sur le PC (10.9, 10.7…), par exemple une table reprise d'une autre installation qui tourne mieux avec lui.
+Cyber Pinball n'installe jamais celui du joueur : c'est son installation, avec ses propres réglages, et VPinMAME et B2S Server, dont ces versions ont besoin, sont inscrits dans le registre de Windows.
+Deux cas ne passent plus par l'installation d'un autre PC (0.2.5) :
+- **VPX 10.8.0 et autres 10.8.x** : une table reprise d'une autre installation (PinUP Popper…) qui y était jouée avec un VPX 10.8.0 se joue avec le VPX 10.8.1 de Cyber Pinball, avec toutes ses fonctions, qui lit les mêmes tables ; avec le VPX 10.8.0 de l'autre installation, certaines tables quittaient dès l'appui sur Start.
+  Tes tables déjà installées avec un autre VPX 10.8.x repassent d'elles-mêmes sur celui de Cyber Pinball au démarrage, et ce VPX quitte la liste.
+  Les tables écrites pour VPX 10.8.0 qui changent le numéro d'une bille marchent aussi avec le VPX de Cyber Pinball (série 13).
+- **VPX 10.7 et 10.6** : une table jouée avec un tel VPX d'une autre installation se joue avec une copie de cette série, installée et gérée par Cyber Pinball (dans le dossier des émulateurs), de même architecture (32 ou 64 bits) que l'ancien VPX : plus jamais le VPX d'une autre installation.
+  La copie est installée avec la table (« Jouée avec VPX 10.7.4 » dans le plan d'installation) ; ses scripts sont complétés avec ceux de l'ancienne installation, et son registre de VPX n'est complété que là où il manque une valeur, sans écraser tes réglages.
+  Les entrées 10.7 et 10.6 déjà ajoutées, et les tables qui les avaient choisies, passent une seule fois sur la copie gérée, avec les records et options de leur `VPReg.stg`.
+  Le diagnostic dit quand VPinMAME ou B2S Server n'est pas inscrit dans Windows pour l'architecture de la copie.
+  Le son de ces versions est recalé avant chaque partie (voir [Son](son.md#sortie-par-défaut-de-windows-pendant-une-partie)).
+Un VPX d'une autre série (10.9…) reste proposé dans la liste.
+Les records et options restés dans l'autre installation (mémoire de la ROM, valeurs de la table) sont repris une seule fois au premier démarrage, quand ils sont plus récents que ceux de Cyber Pinball ; ton ancienne sauvegarde est gardée à côté en `.avant-reprise`.
+Une partie jouée avec un autre VPX dit dans le journal ce qui l'a finie (Exit, arrêt, échec, code de sortie de VPX), utile pour un rapport.
 Tant qu'aucun autre VPX n'est ajouté, rien de ce qui suit n'apparaît, ni dans la fiche d'une table, ni dans le plan d'installation, sauf l'avertissement d'une table enregistrée par un VPX plus récent (plus bas).
 
 **La liste.**

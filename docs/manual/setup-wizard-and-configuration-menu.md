@@ -2,16 +2,30 @@
 
 ## Setup wizard and configuration menu
 
-The setup wizard (`app/src/wizard.ts`, screens `app/renderer/screen.*`) runs at first start, or through "Assistant complet" (Full setup wizard), and goes through: **buttons** (capturing each button), **analog plunger** (sensor plunger, accelerometer), **tilt** (cabinet tilt bob or tilt bob simulated by VPX), **screens and roles** (playfield, backglass, DMD, topper), **playfield orientation and size** (flipper edge, flipping the screen in Windows if VPX needs it, diagonal), **screen layout** (zones), **sound** (audio outputs, speaker test), then the summary and the writing of `cabinet.json` and `VPinballX.ini`.
+The setup wizard (`app/src/wizard.ts`, screens `app/renderer/screen.*`) runs at first start, or through "Assistant complet" (Full setup wizard), in an order designed so that you can move around before choosing anything: **interface buttons** (what you need to move and confirm), **screens and roles** (playfield, backglass, DMD, topper), **playfield orientation and size** (flipper edge, flipping the screen in Windows if VPX needs it, diagonal), **sound** (audio outputs, speaker test; it knows the backglass screen), **game buttons** then **advanced buttons** (Coin 2 to 4, Fire, rules, debug, night mode), **analog plunger** (sensor plunger, accelerometer), **nudge and tilt** (cabinet tilt bob or tilt bob simulated by VPX), **screen layout** (zones), then the summary and the writing of `cabinet.json` and `VPinballX.ini`.
+Once the orientation is chosen, all the following steps (game buttons, plunger, tilt...) are shown in that orientation on every screen, even on a new cabinet where nothing was saved yet.
 The list of steps, what each one decides and its keys are in [packages/core/src/wizardsteps.ts](../../packages/core/src/wizardsteps.ts) (`WIZARD_PHASES`, `WIZARD_STEPS`), tested in [wizardsteps.test.ts](../../packages/core/src/test/wizardsteps.test.ts).
 
-**Step bar**: at the top of every screen, between the logo and "Quitter sans enregistrer" (Leave without saving), one numbered dot per step of the full wizard (interface buttons, game buttons, plunger, tilt, screens, layout, sound, summary) ([app/src/wizard-progress.ts](../../app/src/wizard-progress.ts)).
+**Back**: the cabinet's Back button drives every step, with no keyboard or mouse, and goes back one step in that order (from the first screen to the interface buttons, from the orientation to the last assigned screen, from the sound to the orientation, from the game buttons to the sound or, with no audio output to set, to the orientation, from the layout to the tilt).
+It no longer leaves the wizard without confirmation; holding it for 2 seconds is still the gesture to leave, with confirmation (see below).
+"Recommencer" (Start over) and "Aucun écran" (No screen) are chosen in the list (Next, then Confirm) or with a click.
+The instructions give the real name of your buttons (Previous, Next, Confirm, Back), never "button 7": the name alone for a joystick button, the name and the key for a keyboard.
+
+**Optional steps**: the analog plunger, nudge and tilt, layout and sound offer "Passer cette étape (je la ferai plus tard)" (Skip this step, I will do it later).
+Each says what it is for, what happens if you skip it and where to redo it (System menu > My cabinet > Cabinet setup); the mandatory steps say why they cannot be skipped.
+
+**Action in progress**: when you confirm an action that takes time (saving the configuration, opening the front-end, backing up the cabinet's data...), a small ring spins on the confirmed line, or a discreet pill appears at the bottom right.
+A second confirmation is ignored until the action is finished, and you can keep navigating.
+
+**Step bar**: at the top of every screen, between the logo and "Quitter sans enregistrer" (Leave without saving), one numbered dot per step of the full wizard (interface buttons, screens, orientation, sound, game buttons, advanced buttons, plunger, nudge and tilt, layout, summary) ([app/src/wizard-progress.ts](../../app/src/wizard-progress.ts)).
 Steps done and to come only show their number; the current one, in green, shows its name and progress: "Boutons de l'interface · Bouton 1 sur 4" (Interface buttons · Button 1 of 4), "Boutons de l'interface · Bouton facultatif 2 sur 4" (Interface buttons · Optional button 2 of 4), "Écrans · Rôle 2 sur 4" (Screens · Role 2 of 4), "Son · Sortie 1 sur 3" (Sound · Output 1 of 3), "Son · Haut-parleurs 1 sur 3" (Sound · Speakers 1 of 3).
 A step redone on its own has a single dot, with its name; the end screen has none.
 
 **With keyboard and mouse**: every step has its on-screen commands, clickable, each showing below it the keys that do the same thing ([app/src/wizard-controls.ts](../../app/src/wizard-controls.ts)): "Revenir" (Back; Backspace), the two flipper choices (and the arrows), the action that moves on, highlighted (Start or Enter), and Exit's answer (Esc) when the step has one.
 For example "◀ Tourner" (◀ Rotate), "Tourner ▶" (Rotate ▶) and "Valider" (Confirm) at the flipper edge; "− Moins" (− Smaller), "Plus +" (Larger +) and "Valider" at the diagonal; "◀ Écran précédent" (◀ Previous screen), "Écran suivant ▶" (Next screen ▶), "Valider" (or "Ouvrir l'éditeur", Open the editor) and "Aucun écran" (No screen) for each role; "Dans le fronton" (In the backbox), "Sur le plateau" (On the playfield), "Les deux" (Both) and "Aucun" (None) for each sound output; "Plateau, près de vous" (Playfield, near you), "Plateau, côté fronton" (Playfield, backbox side), "Dans le fronton" and "Rien entendu" (Nothing heard) at the speaker test; "Enregistrer" (Save) and "Recommencer" (Start over) on the summary; "Continuer vers les tables" (Continue to the tables) at the end.
-The "Lanceur" (Plunger) and "Tilt" steps have "Revenir" in addition to their own lines, which are clickable too.
+On the summary and on the confirmation of a screen orientation, Previous and Next choose an action button at the bottom of the screen (Revenir, Enregistrer, Recommencer; Keep this orientation, Return to the original orientation) and Confirm presses the chosen one.
+"Recommencer" (Start over) can therefore be chosen with the flippers, no longer only with the mouse; without touching the cursor, Confirm does what it did.
+The "Lanceur" (Plunger) and "Nudge et tilt" steps have "Revenir" in addition to their own lines, which are clickable too.
 A click goes through the same handling as a press of the cabinet button, under a code no keyboard or joystick can send: it does exactly the same thing.
 The whole first setup can thus be done from a PC, remote desktop included; only button mapping needs the real cabinet buttons to be pressed.
 
@@ -21,10 +35,11 @@ Each step can be redone there on its own and returns to the tables screen, saved
 
 | Entry | Option | What is redone | `VPinballX.ini` keys written |
 | --- | --- | --- | --- |
-| Boutons > "Boutons du jeu" (Buttons > Game buttons) | `--boutons` | game button capture and test | `[Input]` |
+| Boutons > "Boutons du jeu" (Buttons > Game buttons) | `--boutons` | game button capture, then advanced buttons | `[Input]` |
 | Boutons > "Boutons de l'interface" (Buttons > Interface buttons) | `--interface` | capture and test of the buttons that drive Cyber Pinball | none |
+| Boutons > "Essai et noms des boutons" (Buttons > Button test and names) | | one box per input of the board (it lights up at each press and counts them); a name for each button (see [Cabinet buttons](cabinet-buttons.md#cabinet-buttons)); not part of the setup wizard | none |
 | Boutons > "Lanceur analogique" (Buttons > Analog plunger) | `--lanceur` | sensor plunger detection, direction, dead zone, speed, accelerometer, test | sensor `[Input]` keys |
-| Boutons > "Tilt" (Buttons > Tilt) | `--tilt` | cabinet tilt bob or tilt bob simulated by VPX, contact angle, accelerometer and nudge strength, nudge test | `[Player] SimulatedPlumb`, `PlumbThresholdAngle`, `[Input] Mapping.Nudge0.X` and `.Y` |
+| Boutons > "Nudge et tilt" (Buttons > Nudge and tilt) | `--tilt` | cabinet tilt bob or tilt bob simulated by VPX, contact angle, accelerometer and nudge strength, nudge test | `[Player] SimulatedPlumb`, `PlumbThresholdAngle`, `[Input] Mapping.Nudge0.X` and `.Y` |
 | Boutons > "Rétablir les boutons d'avant" (Buttons > Restore the previous buttons) | | only after a reset to the default keys: the replaced mapping, put back | `[Input]` |
 | Boutons > "Touches par défaut des encodeurs" (Buttons > Encoder default keys) | | after confirmation, both button sets back to the encoders' keys, no wizard; greyed out on a cabinet with joystick buttons (see [Cabinet buttons](cabinet-buttons.md#cabinet-buttons)) | `[Input]` |
 | Écrans > "Écrans et rôles" (Screens > Screens and roles) | `--ecrans` | the screen of each role; flipper edge and diagonal only if the playfield moves to another screen | VPX windows and framing |

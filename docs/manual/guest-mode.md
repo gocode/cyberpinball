@@ -14,7 +14,8 @@ The table menu opens locked, and stays so until unlocked, even after a restart (
   Four buttons held at once never happen by chance in a menu driven one button at a time, and the combination is not listened to during a game or its loading (VPX has the buttons then): it never gets in the way of play.
   The padlock ring fills up; released before the end, it drops back.
   At the end, guest mode stops (saved), "Guest mode off" replaces the padlock for a few seconds, then the gear comes back.
-  The combination is only written on the entry's screen, never on the menu nor during a game.
+  A ten-second reminder says the combination on activation ("Pour sortir : flippers + MagnaSave tenus 3 secondes", To leave: flippers + MagnaSave held 3 seconds), next to the padlock: the guest can no longer open the entry screen.
+  The combination is otherwise only written on the entry's screen, never on the menu nor during a game.
   It follows the buttons recorded in the "Buttons" step; a MagnaSave that was not recorded is held with a keyboard's Left Ctrl or Right Ctrl (the entry's screen says so), and a keyboard's default keys (Shift and Ctrl, left and right) also unlock as long as no other button has taken them.
   The first button pressed does what it usually does (a flipper moves the selection by one); the next ones, held with it, nothing else.
 - **Troubleshooting**: without the buttons (broken MagnaSave), with Cyber Pinball closed, delete `mode-invite.json` from the data folder.

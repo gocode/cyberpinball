@@ -72,6 +72,9 @@ Une seule règle couvre tous les moments, le **gardien des écrans** (`app/src/s
   Avant, seul le playfield se fermait : le fronton, le DMD, le topper et les voiles restaient ouverts, invisibles en mode bureau, et des processus « Cyber Pinball » restaient dans le gestionnaire des tâches (signalement du 08/11/2026).
   Le mode invité refuse toujours Alt+F4.
   Une fermeture demandée qui n'aboutit pas est forcée au bout de 15 s (« Fermeture : Cyber Pinball tourne encore 15 s après la demande (…) ; sortie forcée. », avec les fenêtres restées ouvertes).
+  Si le processus principal ne répond plus à la fermeture (cas vu après une partie de Ghostbusters LE : « Application Hang » dans Windows), un garde-fou indépendant le tue au bout de 25 secondes ; les barres des tâches et l'orientation de tes écrans sont alors rendues au démarrage suivant, comme après un plantage.
+  Les fenêtres dont le rendu s'arrête pendant la sortie ne sont plus rechargées en boucle : elles meurent avec l'application.
+  Le journal (`journal.txt`) note chaque étape de la sortie, début et fin avec sa durée : la dernière ligne « début » sans « fin » désigne ce qui bloque.
   Un second lancement ne démarre pas à côté du premier : l'instance ouverte quitte le mode bureau ou reprend le premier plan (pas pendant une partie), et le second lancement se ferme ; il attend jusqu'à 8 s une instance en train de se fermer (relance de la borne dédiée, double-clic juste après avoir quitté).
   Le verrou est celui d'Electron, lié au profil : chaque bac à sable d'essai a le sien ; le nouveau processus d'une relève démarre tout de suite et prend le verrou quand l'ancien est sorti.
   Tests : `packages/core/src/test/fermeture-complete.test.ts`.
@@ -119,7 +122,7 @@ VPX planté avant d'écrire la moindre ligne de son journal n'avait pas encore o
 Cyber Pinball compare alors les fichiers de son VPX à ceux de l'archive (voir « Fichiers de VPX contrôlés » dans [Installation et organisation des fichiers](installation-et-organisation-des-fichiers.md#installation-et-organisation-des-fichiers)) : remplacés hors de Cyber Pinball, ils sont nommés à l'écran et Start remet leurs originaux ; sinon l'écran renvoie à « Santé de la borne ».
 Cas réel : un autre VPX copié par-dessus celui de Cyber Pinball (SDL 3.2.18 à la place de 3.4.14) arrêtait VPX 0,2 s après chaque lancement, sur toutes les tables.
 VPX arrêté juste après le démarrage du PuP-Pack : l'écran d'échec le dit et propose de rejouer la table sans son PuP-Pack (Start), rangé à part ; « Réactiver le PuP-Pack », dans « Parties du jeu », le remet tel quel (voir [PuP-Pack désactivé, table par table](pup-pack-desactive-table-par-table.md#pup-pack-désactivé-table-par-table)).
-Si VPX reste bloqué à la fermeture (écran figé, son de la bille en boucle) et ne se ferme pas dans les 10 secondes qui suivent la fin de la partie, Cyber Pinball le ferme, relève la partie et te ramène à l'écran des tables, avec une note qui explique ce qui s'est passé : il n'y a pas à redémarrer la borne.
+Si VPX reste bloqué à la fermeture (écran figé, son de la bille en boucle) et ne se ferme pas dans les 10 secondes qui suivent la fin de la partie (3 secondes seulement quand son journal reste muet après « PUP Manager stop » : un PuP-Pack lourd comme *Back to the Future* qui se fige à l'arrêt), Cyber Pinball le ferme, relève la partie et te ramène à l'écran des tables, avec une note qui explique ce qui s'est passé : il n'y a pas à redémarrer la borne.
 Quand VPX s'est figé en arrêtant le PuP-Pack, cette note te propose de jouer la table sans son PuP-Pack.
 Quand VPX s'arrête sans laisser de rapport de plantage, le rapport joint l'événement de Windows qui nomme le module fautif (le plugin PuP, par exemple), et l'écran d'arrêt le cite.
 
@@ -232,6 +235,26 @@ Après chaque partie, Cyber Pinball relit donc ce que VPX a écrit dans `vpinbal
 
 Le diagnostic de la table lit aussi la dernière partie de la table dans `vpinball.log` : musique introuvable (voir [Musique et son d'une table](son.md#musique-et-son-dune-table)), images du DMD absentes ou illisibles (voir « Contenu du DMD » dans [Ce qu'il manque pour jouer](ce-qu-il-manque-pour-jouer-parcours-guide.md#ce-quil-manque-pour-jouer--parcours-guidé)).
 Tests : `message-du-script.test.ts` (erreurs regroupées), `son-et-dmd.test.ts` (lignes du journal et constats).
+
+**Premier plan et boutons au démarrage.**
+Au démarrage, Cyber Pinball insiste pour prendre le premier plan (jusqu'à 30 s, seulement tant que le bureau le tient).
+Quand Windows le lui refuse (ouverture de session, relance par le bouton Start), les appuis des boutons de la borne ne sont plus jetés : si le bureau ou la barre des tâches a le premier plan, l'appui va au front-end, qui le reprend ; si une autre application l'a (VPX, un navigateur), rien ne lui est pris.
+Le journal dit au bout de combien de temps le clavier, les boutons et le premier plan sont arrivés, ou qu'ils ne sont jamais arrivés, et note tout arrêt du processus principal de plus d'une demi-seconde avec la phase en cours.
+
+**Pendant la partie.**
+La fenêtre de jeu reprend le premier plan quand un PuP-Pack, le DMD ou le fronton le lui prend : crédits, Start et flippers répondent toujours.
+VPX tourne en priorité « au-dessus de la normale » : quand d'autres programmes prennent le processeur en fond (mises à jour, navigateur, autre front-end resté ouvert), il tient mieux la cadence ; la priorité haute n'est pas utilisée et aucun réglage de Windows ni de VPX n'est modifié.
+À la fin de la partie, le PuP-Pack lancé par la table est fermé : il ne reste plus sur le FullDMD.
+
+**Tables Stern Spike (VPinSPA).**
+Leur DMD garde la taille choisie (un ancien réglage « taille double » de la ROM ne l'agrandit plus deux fois) et il n'y en a qu'un seul à l'écran, à la place choisie : le DMD de VPX et le DMD virtuel de dmdext, qui le doublaient parfois sur le fronton, sont rangés hors des écrans.
+La fenêtre du DMD est placée avant chaque partie d'après la place enregistrée pour la table (sinon celle de la zone DMD de ta configuration) ; DMD masqué, elle est rangée hors des écrans.
+Cyber Pinball arrête le contrôleur VPinSPA à la fin de chaque partie, et avant chaque lancement s'il en reste un : il ne joue plus la table en arrière-plan, et la partie suivante ne reste plus sur l'écran de chargement jusqu'à « La fenêtre de jeu n'est pas apparue après 90 s ».
+Les vidéos du PuP-Pack déclenchées par le DMD marchent sur ces tables : le diagnostic propose « Reconnaître les images du DMD » comme pour FlexDMD, et dit précisément pourquoi quand ce n'est pas possible.
+Une image du DMD rangée dans le fichier de la table dans un format que le DMD de VPX ne lit pas (webp) est dite illisible, sans rien à chercher dans une ancienne installation.
+
+**Navigateur intégré.**
+Une page qui ne charge pas (pas de réseau, adresse introuvable) ou une fermeture pendant un chargement ne font plus planter l'application : l'échec est seulement noté au journal.
 
 ### Réalité virtuelle
 

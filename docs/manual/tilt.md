@@ -2,8 +2,8 @@
 
 ## Tilt
 
-What makes the cabinet tilt is decided at the wizard's "Tilt" step ([app/src/tilt-step.ts](../../app/src/tilt-step.ts), [packages/core/src/tilt.ts](../../packages/core/src/tilt.ts)).
-It follows the "Lanceur" (Plunger) step in the full wizard, which skips it without writing anything on a cabinet with no accelerometer set and no Pinscape plugged in (or whose accelerometer was turned off), no captured tilt bob and no saved tilt (VPX then keeps its simulated tilt bob); on its own: system menu > "Ma borne" (My cabinet) > "Configuration de la borne" (Cabinet setup) > "Boutons" (Buttons) > "Tilt" (`npm run assistant -- --tilt`, `tilt` action of the launcher).
+What makes the cabinet tilt is decided at the wizard's "Nudge et tilt" (Nudge and tilt) step ([app/src/tilt-step.ts](../../app/src/tilt-step.ts), [packages/core/src/tilt.ts](../../packages/core/src/tilt.ts)).
+It follows the "Lanceur" (Plunger) step in the full wizard, which skips it without writing anything on a cabinet with no accelerometer set and no Pinscape plugged in (or whose accelerometer was turned off), no captured tilt bob and no saved tilt (VPX then keeps its simulated tilt bob); on its own: system menu > "Ma borne" (My cabinet) > "Configuration de la borne" (Cabinet setup) > "Boutons" (Buttons) > "Nudge et tilt" (`npm run assistant -- --tilt`, `tilt` action of the launcher).
 
 **What VPX does with it** (VPX 10.8.1, commit `af26b2d93`):
 
@@ -19,7 +19,7 @@ The Pinscape guide (mjrnet, "Nudge & Tilt") wires a real tilt bob like a button,
 
 **The four cases, and what Cyber Pinball writes**:
 
-| Cabinet | "Boutons" (Buttons) step | "Tilt" step | `VPinballX.ini` |
+| Cabinet | "Boutons" (Buttons) step | "Nudge et tilt" step | `VPinballX.ini` |
 | --- | --- | --- | --- |
 | Wired tilt bob (Pinscape or encoder) | "Balancier de tilt" (Tilt bob) captured (joystick button or T) | "Balancier de la borne" (Cabinet tilt bob) | `[Input] Mapping.Tilt = SDLJoy_…;9 \| Key;23`, `[Player] SimulatedPlumb = 0` |
 | Accelerometer only | "Balancier de tilt" skipped (Exit) | "Balancier simulé par VPX" (Tilt bob simulated by VPX), contact angle | `[Player] SimulatedPlumb = 1`, `PlumbThresholdAngle = 0.5` (for example) |
@@ -52,7 +52,11 @@ A contact bounces, and a swinging tilt bob touches its ring again: the key just 
   Under the ring, the test shows the strongest nudge read in the last 3 seconds, as a percentage of the scale, and the threshold under which VPX ignores it (`nudgeFloor`: 20 % at ×1, 10 % at ×2); the tilt bob simulation follows the chosen strength.
   A strength set in VPX's menu (an axis scale, a reversed direction) is taken over as is.
   An accelerometer left at strength ×1 is reported at each synchronization ("Secousses : accéléromètre lu à la force ×1,00…", Nudging: accelerometer read at strength ×1.00…).
+- **Instruction**: the screen says what to do ("Tape sur la borne : le point doit bouger", Tap the cabinet: the dot must move) and what to adjust if it is not right ("Augmente la force du nudge", Increase the nudge strength).
+  The nudge strength is on the first line, the tilt comes after; the explanation of each mode is written in plain words.
+  The word "nudge" replaces "tremblement" and "secousse" in the step, the buttons and the test, and the system menu search finds it too.
 - **Test**: the contact ring seen from above.
+  The dot that follows your nudges moves whatever the tilt mode; only the contact depends on the mode: the cabinet's real tilt bob lights the ring, or the simulated one.
   With the simulated tilt bob, the dot follows the tilt bob computed as VPX will compute it, one millisecond at a time, from the accelerometer axes read by VPX's SDL library (same axis shaping, same `Mapping.Nudge0.Strength`, same damping): each contact lights the ring, "TILT" under it, and counts as a Tilt press (the tilt bob bounces on the ring: a hard nudge often makes several, as in VPX); the footer gives the share of the contact reached and the nudge in g.
   With the cabinet tilt bob, the ring lights at each real contact ("Contacts du balancier : n", Tilt bob contacts: n).
   Without an accelerometer ("Aucun", or no board with two axes), the step says so: only the nudge buttons will move the simulated tilt bob, and the test does not show it.
