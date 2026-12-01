@@ -8,7 +8,7 @@
 // à la souris, en bureau à distance ; seuls les vrais boutons de la borne doivent être pressés
 // sur la borne, pour être relevés.
 
-import { formatList, keyLabel } from '@cyberpinball/core';
+import { formatList, joystickButton, keyLabel } from '@cyberpinball/core';
 
 /** Rôles de touche qu'une étape lit, dans l'ordre où leurs boutons s'affichent. */
 export const CONTROL_ROLES = ['back', 'previous', 'next', 'confirm', 'exit'] as const;
@@ -23,6 +23,8 @@ export interface ControlSpec {
   label: string;
   /** L'action qui fait avancer (Valider, Enregistrer) : en évidence. Pas une réponse parmi d'autres. */
   primary?: boolean;
+  /** Réponse au clic seulement : aucune touche ne la fait (elle ne montre pas de geste dessous). */
+  clickOnly?: boolean;
 }
 
 /** Ce que screen.js reçoit d'un clic sur une commande. */
@@ -58,20 +60,26 @@ export function pressedIn(code: string, group: readonly string[], keys: ControlK
   return role !== undefined && keys[role] === group;
 }
 
-/** Les deux premières touches d'un rôle, « Maj gauche ou ← » ; vide s'il n'en a aucune. */
-export function keysLabel(codes: readonly string[]): string {
-  return formatList([...new Set(codes)].slice(0, 2).map(keyLabel), 'or');
+/**
+ * Les deux premières touches d'un rôle, « Maj gauche ou ← » ; vide s'il n'en a aucune.
+ * Un bouton de joystick n'y est jamais dit par son numéro (« bouton 7 » ne dit rien au joueur) :
+ * `name` le remplace, le nom du bouton de la borne (« Retour »), quand l'appelant en donne un.
+ */
+export function keysLabel(codes: readonly string[], name?: string): string {
+  const keyboard = [...new Set(codes)].filter((code) => !joystickButton(code)).map(keyLabel);
+  return formatList([...(name && codes.some((code) => joystickButton(code)) ? [name] : []), ...keyboard].slice(0, 2), 'or');
 }
 
 /**
  * Boutons d'une étape, dans l'ordre de CONTROL_ROLES (Revenir à gauche, l'action qui avance en évidence) :
  * chacun dit ce qu'il fait et sous quelles touches. Un rôle absent de `specs` n'a pas de bouton.
+ * `names` : le nom, pour chaque rôle, du bouton de la borne qui le presse (navigationName).
  */
-export function controlActions(specs: readonly ControlSpec[], keys: ControlKeys) {
+export function controlActions(specs: readonly ControlSpec[], keys: ControlKeys, names: Partial<Record<ControlRole, string>> = {}) {
   return CONTROL_ROLES.flatMap((role) => {
     const spec = specs.find((s) => s.role === role);
     if (!spec) return [];
     const act: ControlAction = { type: 'control', role };
-    return [{ id: role, label: spec.label, keys: keysLabel(keys[role]), act, selected: Boolean(spec.primary) }];
+    return [{ id: role, label: spec.label, keys: spec.clickOnly ? '' : keysLabel(keys[role], names[role]), act, selected: Boolean(spec.primary) }];
   });
 }

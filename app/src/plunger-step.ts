@@ -415,7 +415,7 @@ export function plungerView(step: PlungerStep, saveLabel: string, keys: PlungerV
       details: step.initial ? t('Réglage actuel : {what}', { what: initialLine(step) }) : t('Plunger à capteur (potentiomètre…) lu par un Pinscape ou un contrôleur en mode joystick.'),
       notice: step.notice ?? (devices ? undefined : t('Branche le Pinscape, ou choisis « Pas de lanceur analogique » si le lanceur est un simple bouton.')),
       step: t('L’axe qui bouge le plus devient le lanceur.'),
-      hint: t('Flippers ({left} / {right}) : choisir · Start ({start}) : valider · Exit ({exit}) : quitter sans enregistrer ?', { left: keys.previous, right: keys.next, start: keys.confirm, exit: keys.exit }),
+      hint: t('{previous} / {next} : choisir · {confirm} : valider · {exit} : revenir', { previous: keys.previous, next: keys.next, confirm: keys.confirm, exit: keys.exit }),
     };
   }
   const shot = g?.shot;
@@ -428,8 +428,8 @@ export function plungerView(step: PlungerStep, saveLabel: string, keys: PlungerV
     notice: step.notice ?? (g?.missing ? t('Joystick du lanceur introuvable : est-il branché ?') : step.rest !== undefined ? restProblem(step.rest) : undefined),
     step: shot === undefined ? t('Tire et lâche le lanceur pour l’essayer') : t('Dernier tir : force {n} %', { n: shot }),
     hint: step.editing
-      ? t('Flippers ({left} / {right}) : moins / plus · Start ({start}) : terminer', { left: keys.previous, right: keys.next, start: keys.confirm })
-      : t('Flippers ({left} / {right}) : choisir · Start ({start}) : changer ou valider · Clic sur une ligne : la changer', { left: keys.previous, right: keys.next, start: keys.confirm }),
+      ? t('{previous} / {next} : moins / plus · {confirm} : terminer', { previous: keys.previous, next: keys.next, confirm: keys.confirm })
+      : t('{previous} / {next} : choisir · {confirm} : changer ou valider · {exit} : revenir · Clic sur une ligne : la changer', { previous: keys.previous, next: keys.next, confirm: keys.confirm, exit: keys.exit }),
   };
 }
 

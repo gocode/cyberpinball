@@ -744,6 +744,32 @@ export const NAVIGATION: readonly NavigationInfo[] = [
   { id: 'quit', get label() { return t('Quitter sans enregistrer'); }, required: false, fallback: [] },
 ];
 
+/** Les quatre boutons de navigation : ceux qui pilotent le front-end et tout l'assistant. */
+export type NavigationRole = 'previous' | 'next' | 'confirm' | 'back';
+export const NAVIGATION_ROLES: readonly NavigationRole[] = ['previous', 'next', 'confirm', 'back'];
+
+/**
+ * Nom d'un bouton dans une consigne : « Précédent », « Suivant », « Valider », « Retour ». Un bouton
+ * de joystick n'a que son nom (son numéro ne dit rien au joueur, qui l'a relevé sous ce nom) ; une
+ * touche du clavier ajoute la touche : « Précédent (Maj gauche) ». Même nom partout : textes de
+ * l'assistant, boutons à l'écran, test d'invariant (assistant-nav-boutons.test.ts).
+ */
+export function navigationName(role: NavigationRole, code?: string): string {
+  const name = { previous: t('Précédent'), next: t('Suivant'), confirm: t('Valider'), back: t('Retour') }[role];
+  return code && !joystickButton(code) ? t('{name} ({key})', { name, key: keyLabel(code) }) : name;
+}
+
+/**
+ * Nom du bouton qui joue ce rôle de déplacement dans un jeu de boutons : « Précédent » pour
+ * l'interface, « Flipper gauche » pour le jeu (ses flippers, Start et Exit servent aussi à se
+ * déplacer au récapitulatif des boutons du jeu), sans jamais dire « Bouton 7 du joystick ».
+ */
+export function moveName(set: KeySet, role: keyof KeySet['move'], code?: string): string {
+  if (set.kind === 'interface') return navigationName(set.move[role] as NavigationRole, code);
+  const label = set.items.find((b) => b.id === set.move[role])?.label ?? set.move[role];
+  return code && !joystickButton(code) ? t('{name} ({key})', { name: label, key: keyLabel(code) }) : label;
+}
+
 /**
  * Touches qu'un bouton de l'interface refuse : celles que refuse un bouton de jeu (touche
  * Windows, Tab, Retour arrière…), et les touches de secours d'un autre rôle (flèches, Entrée,

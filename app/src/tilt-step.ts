@@ -395,6 +395,7 @@ export interface TiltViewKeys {
   previous: string;
   next: string;
   confirm: string;
+  exit: string;
 }
 
 /** Ce que screen.js affiche : question, balancier, lignes et actions (cliquables), aide. */
@@ -439,7 +440,7 @@ export function tiltView(step: TiltStep, saveLabel: string, keys: TiltViewKeys, 
     buttons: rows(step).map((row) => ({ label: ROW_LABELS[row](), key: rowValue(step, row), state: 'done', selected: selected === row })),
     actions: [{ id: 'save', label: saveLabel, selected: selected === 'save' }],
     hint: step.editing
-      ? t('Flippers ({left} / {right}) : moins / plus · Start ({start}) : terminer', { left: keys.previous, right: keys.next, start: keys.confirm })
-      : t('Flippers ({left} / {right}) : choisir · Start ({start}) : changer ou valider · Clic sur une ligne : la changer', { left: keys.previous, right: keys.next, start: keys.confirm }),
+      ? t('{previous} / {next} : moins / plus · {confirm} : terminer', { previous: keys.previous, next: keys.next, confirm: keys.confirm })
+      : t('{previous} / {next} : choisir · {confirm} : changer ou valider · {exit} : revenir · Clic sur une ligne : la changer', { previous: keys.previous, next: keys.next, confirm: keys.confirm, exit: keys.exit }),
   };
 }

@@ -8,8 +8,6 @@ export const messages: Record<string, string> = {
   'Quitter sans enregistrer ?': 'Quit without saving?',
   'Rien n’a été changé.': 'Nothing has changed.',
   'Ce qui ne sera pas enregistré :': 'What won’t be saved:',
-  'Start ({confirm}) : oui · Exit ({exit}) : non · le même geste encore : oui · sans réponse dans {n} s : on continue':
-    'Start ({confirm}): yes · Exit ({exit}): no · same gesture again: yes · no answer in {n} s: carry on',
   'touches par défaut des encodeurs': 'encoder default keys',
   '{button} : pas de bouton': '{button}: no button',
   '{button} : {key}': '{button}: {key}',
@@ -47,7 +45,6 @@ export const messages: Record<string, string> = {
   'Chaque bouton une seule fois : ce qui pilotera le front-end et la suite de l’assistant.': 'Each button once: what will drive the menu and the rest of the wizard.',
   'Boutons du jeu': 'Game buttons',
   'Boutons de l’interface': 'Interface buttons',
-  'Touches de secours du clavier toujours actives : Tab, flèches, Entrée, Échap.': 'Keyboard fallback keys always active: Tab, arrows, Enter, Esc.',
   'Mêmes boutons que flippers, Start et Exit du jeu': 'Same buttons as the game flippers, Start and Exit',
   'mêmes boutons que flippers, Start et Exit du jeu': 'same buttons as the game flippers, Start and Exit',
   'VPinballX.ini inchangé : VPX ne lit pas les boutons de l’interface.': 'VPinballX.ini unchanged: VPX does not read the interface buttons.',
@@ -74,17 +71,11 @@ export const messages: Record<string, string> = {
   Finir: 'Finish',
   Corriger: 'Fix',
   'impossible, bouton obligatoire : appuie dessus sur la borne': 'not possible, required button: press it on the cabinet',
-  'pas ce bouton sur la borne : Exit ({exit}) ou « Passer ce bouton »': 'the cabinet has no such button: Exit ({exit}) or “Skip this button”',
-  'pas de bouton pour ce rôle : Retour ({exit}) ou « Passer ce bouton »': 'no button for this role: Back ({exit}) or “Skip this button”',
   'Retour arrière ou « ◀ Précédent » : {back}': 'Backspace or “◀ Previous”: {back}',
   '« Terminer le relevé » : retour au récapitulatif': '“Finish mapping”: back to the summary',
   '« Terminer le relevé » dès les boutons obligatoires relevés, puis « Valider »': '“Finish mapping” once the required buttons are mapped, then “Confirm”',
   '« Terminer le relevé » : les autres boutons gardent leur touche, puis « Valider »': '“Finish mapping”: the other buttons keep their key, then “Confirm”',
   'clic sur un bouton de la liste': 'click a button in the list',
-  'Flippers ({left} / {right}) ou flèches, puis Start ({start}) ou Entrée ; ou un clic': 'Flippers ({left} / {right}) or arrows, then Start ({start}) or Enter; or a click',
-  'Précédent / Suivant ({left} / {right}) ou flèches, puis Valider ({start}) ou Entrée ; ou un clic':
-    'Previous / Next ({left} / {right}) or arrows, then Confirm ({start}) or Enter; or a click',
-  'Retour arrière ou « ◀ Précédent » : étape précédente': 'Backspace or “◀ Previous”: previous step',
   'rien avant cette étape': 'nothing before this step',
   'presse sur la borne les boutons marqués ○, puis « {save} »': 'press the buttons marked ○ on the cabinet, then “{save}”',
   '« {save} »': '“{save}”',
@@ -111,12 +102,7 @@ export const messages: Record<string, string> = {
   'Recommencer l’étape': 'Restart the step',
   'Continuer vers les tables': 'Continue to the tables',
   'Rotation de l’écran du playfield…': 'Rotating the playfield screen…',
-  'Windows n’a pas tourné l’écran. Start : continuer quand même.': 'Windows didn’t rotate the screen. Start: continue anyway.',
   'Retour à l’orientation d’origine…': 'Back to the original orientation…',
-  'Pas de réponse : orientation d’origine rétablie. Start : continuer, tables à l’envers pour toi.':
-    'No answer: original orientation restored. Start: continue, with tables upside down for you.',
-  'Orientation d’origine rétablie. Start : continuer, tables à l’envers pour toi.': 'Original orientation restored. Start: continue, with tables upside down for you.',
-  '{error} Start : continuer quand même.': '{error} Start: continue anyway.',
   'haut-parleur de l’écran du fronton': 'backbox screen speaker',
   'carte 7.1': '7.1 card',
   'haut-parleur de l’écran du playfield': 'playfield screen speaker',
@@ -253,25 +239,17 @@ export const messages: Record<string, string> = {
   'Réglage du playfield en cours': 'Playfield setup in progress',
   'Où sont les flippers ?': 'Where are the flippers?',
   "Flippers {edge} de l'image Windows": 'Flippers {edge} of the Windows image',
-  'VPX afficherait les tables flippers {edge} : Start retourne l’écran dans Windows pour les mettre de ton côté.':
-    'VPX would show tables with the flippers {edge}: Start flips the screen in Windows to put them on your side.',
-  'VPX afficherait les tables flippers {edge} : Start tourne l’écran dans Windows pour les mettre de ton côté.':
-    'VPX would show tables with the flippers {edge}: Start rotates the screen in Windows to put them on your side.',
   'VPX affichera les tables flippers {edge}, à l’envers pour toi.': 'VPX will show tables with the flippers {edge}, upside down for you.',
-  'Flippers : tourner jusqu’à lire ce texte à l’endroit, la bande de ton côté · Start : {confirm} · Exit : revenir':
-    'Flippers: rotate until this text reads upright, the strip on your side · Start: {confirm} · Exit: back',
   'retourner l’écran pour VPX': 'flip the screen for VPX',
   valider: 'confirm',
   'Écran retourné': 'Screen flipped',
   'Écran tourné': 'Screen rotated',
   'Les tables auront leurs flippers de ton côté. Ce texte est-il toujours à l’endroit ?': 'Tables will have their flippers on your side. Is this text still upright?',
   'Sans réponse, retour à l’orientation d’origine dans {n} s.': 'No answer: back to the original orientation in {n} s.',
-  'Start : garder cette orientation · Exit : revenir à l’orientation d’origine': 'Start: keep this orientation · Exit: back to the original orientation',
   'Diagonale de l’écran': 'Screen size',
   'L’écran ne donne pas sa taille : indique la diagonale de l’image, en pouces.': 'The screen doesn’t report its size: enter the picture diagonal, in inches.',
   '{cm} cm, taille annoncée par l’écran. Vérifie-la : certains téléviseurs se trompent.': '{cm} cm, as reported by the screen. Check it: some TVs get it wrong.',
   '{cm} cm. L’écran annonce {inches}″.': '{cm} cm. The screen reports {inches}″.',
-  'Flippers : moins / plus · Start : valider · Exit : revenir': 'Flippers: less / more · Start: confirm · Exit: back',
   'Aucun rôle': 'No role',
   'Disposition des écrans en cours': 'Screen layout in progress',
   '{role} : placer librement…': '{role}: place freely…',
@@ -282,14 +260,7 @@ export const messages: Record<string, string> = {
   'Rôle {n} sur {total}': 'Role {n} of {total}',
   // app/src/wizard-progress.ts
   Disposition: 'Layout',
-  '{flippers} · Start : {confirm} · Exit : {exit}': '{flippers} · Start: {confirm} · Exit: {exit}',
-  "Flippers : changer d'écran ou de disposition": 'Flippers: change screen or layout',
-  "Flippers : changer d'écran ou de disposition, ou placer librement": 'Flippers: change screen or layout, or place freely',
-  "Flippers : changer d'écran": 'Flippers: change screen',
-  "Flippers : changer d'écran, ou placer librement": 'Flippers: change screen, or place freely',
   'ouvrir l’éditeur': 'open the editor',
-  'quitter sans enregistrer ?': 'quit without saving?',
-  'aucun écran pour ce rôle': 'no screen for this role',
   '{role} : aucun écran': '{role}: no screen',
   ', incrusté ({width} × {height} en {x}, {y})': ', embedded ({width} × {height} at {x}, {y})',
   ', zone {width} × {height} en {x}, {y}': ', area {width} × {height} at {x}, {y}',
@@ -298,8 +269,6 @@ export const messages: Record<string, string> = {
   'vue borne': 'cabinet view',
   'vue bureau': 'desktop view',
   'Modifications prévues': 'Planned changes',
-  'Start : enregistrer ({step} seulement) · Exit : recommencer l’étape · Retour arrière : revenir': 'Start: save ({step} only) · Exit: restart the step · Backspace: back',
-  'Start : enregistrer et écrire VPinballX.ini · Exit : recommencer': 'Start: save and write VPinballX.ini · Exit: start over',
   'Modifications écrites': 'Changes written',
   "N'importe quel bouton : revenir au front-end": 'Any button: back to the menu',
   "N'importe quel bouton : continuer vers les tables": 'Any button: go to the tables',
@@ -441,7 +410,6 @@ export const messages: Record<string, string> = {
   'Ouverture du front-end…': 'Opening the front-end…',
   'Ouverture de l’étape…': 'Opening the step…',
   'Ouverture de l’assistant…': 'Opening the wizard…',
-  '« Annuler la dernière touche » : choisis-la aux flippers ({left} / {right}) puis Start ({start}) ; la touche d’avant revient, autant de fois qu’il faut': '"Undo the last key": pick it with the flippers ({left} / {right}) then Start ({start}); the previous key comes back, as many times as needed',
   '{button} : {problem}': '{button}: {problem}',
   '{first} et {second} : même touche ({key})': '{first} and {second}: same key ({key})',
   'Maj gauche': 'Left Shift',
@@ -553,7 +521,6 @@ export const messages: Record<string, string> = {
   'Modifier mes boutons': 'Change my buttons',
   'Sans réponse dans {n} s : ces touches sont gardées, l’assistant passe aux écrans.': 'No answer within {n} s: these keys are kept and the wizard moves on to the screens.',
   'Sur cet écran, les boutons choisissent : rien n’est relevé.': 'On this screen, buttons choose: nothing is mapped.',
-  'Flippers ({left} / {right}) ou flèches : choisir · Start ({start}) ou Entrée : valider · Exit ({exit}) : modifier mes boutons · Clic : l’un ou l’autre': 'Flippers ({left} / {right}) or arrows: choose · Start ({start}) or Enter: confirm · Exit ({exit}): change my buttons · Click: either one',
   'Impossible : {problems}': 'Not possible: {problems}',
   'Première étape': 'First step',
   'Ceux qui font circuler dans le front-end et dans l’assistant. Touches par défaut des encodeurs : la plupart des bornes les envoient déjà.': 'The ones that move you around the menus and the wizard. Default keys of the encoders: most cabinets already send them.',
@@ -666,12 +633,6 @@ export const messages: Record<string, string> = {
     '{names} is installed on this PC. The screen orientation is a Windows setting: changing it turns its tables and menu upside down too.',
   '{names} sont installés sur ce PC. L’orientation de l’écran est un réglage de Windows : la changer met aussi leurs tables et leur front-end à l’envers.':
     '{names} are installed on this PC. The screen orientation is a Windows setting: changing it turns their tables and menus upside down too.',
-  'Start : retourner l’écran quand même · Exit : garder l’orientation de Windows (tables à l’envers dans Cyber Pinball)':
-    'Start: flip the screen anyway · Exit: keep the Windows orientation (tables upside down in Cyber Pinball)',
-  'Start : tourner l’écran quand même · Exit : garder l’orientation de Windows (tables à l’envers dans Cyber Pinball)':
-    'Start: rotate the screen anyway · Exit: keep the Windows orientation (tables upside down in Cyber Pinball)',
-  'Orientation de Windows gardée : {names} n’est pas touché. Dans Cyber Pinball, les tables seront à l’envers pour toi. Start : continuer.':
-    'Windows orientation kept: {names} is left untouched. In Cyber Pinball, the tables will be upside down for you. Start: continue.',
   // packages/core/src/buttons.ts : boutons du menu de VPX
   'Changer de ligne': 'Change line',
   'Régler': 'Adjust',
@@ -714,15 +675,12 @@ export const messages: Record<string, string> = {
   'Plunger à capteur (potentiomètre…) lu par un Pinscape ou un contrôleur en mode joystick.': 'Sensor plunger (potentiometer…) read by a Pinscape or a controller in joystick mode.',
   'Branche le Pinscape, ou choisis « Pas de lanceur analogique » si le lanceur est un simple bouton.': 'Connect the Pinscape, or choose “No analog plunger” if the plunger is a plain button.',
   'L’axe qui bouge le plus devient le lanceur.': 'The axis that moves the most becomes the plunger.',
-  'Flippers ({left} / {right}) : choisir · Start ({start}) : valider · Exit ({exit}) : quitter sans enregistrer ?': 'Flippers ({left} / {right}): choose · Start ({start}): confirm · Exit ({exit}): quit without saving?',
   'Lanceur analogique': 'Analog plunger',
   'Réglage trouvé dans VPX': 'Setting found in VPX',
   'Essaie le lanceur : la jauge suit ce que VPX lira': 'Try the plunger: the gauge follows what VPX will read',
   'Joystick du lanceur introuvable : est-il branché ?': 'Plunger joystick not found: is it connected?',
   'Tire et lâche le lanceur pour l’essayer': 'Pull and release the plunger to try it',
   'Dernier tir : force {n} %': 'Last shot: strength {n} %',
-  'Flippers ({left} / {right}) : moins / plus · Start ({start}) : terminer': 'Flippers ({left} / {right}): less / more · Start ({start}): done',
-  'Flippers ({left} / {right}) : choisir · Start ({start}) : changer ou valider · Clic sur une ligne : la changer': 'Flippers ({left} / {right}): choose · Start ({start}): change or confirm · Click a line: change it',
   'pas de lanceur analogique': 'no analog plunger',
   'axe {axis} de {device}': 'axis {axis} of {device}',
   'Lanceur : aucun joystick à axes branché, rien à régler.': 'Plunger: no joystick with axes connected, nothing to set.',
@@ -804,7 +762,6 @@ export const messages: Record<string, string> = {
     'Nudging: accelerometer read at strength {gain}; a Pinscape set to “1G” gives almost no nudge there (VPX ignores anything under {floor}% of the scale). Set the nudge strength by testing ({where}).',
   'Tape sur la borne et règle la force du nudge ; balancier de tilt de la borne ou simulé par VPX': 'Tap the cabinet and set the nudge strength; tilt bob of the cabinet or simulated by VPX',
   'Toute touche maintenue {n} s': 'Any key held {n} s',
-  'Exit ({key}) maintenu {n} s': 'Exit ({key}) held {n} s',
   'Échap maintenue {n} s': 'Esc held {n} s',
   'ou {key}': 'or {key}',
   '{key} était le bouton {button} : {button} est à relever de nouveau.': '{key} was the {button} button: {button} must be mapped again.',
@@ -866,4 +823,62 @@ export const messages: Record<string, string> = {
     'Sound tells VPX which audio output plays the backglass, which plays the playfield, and whether your cabinet has exciters or SSF.',
   'Si tu passes, VPX garde ses sorties audio actuelles, sans test des haut-parleurs.':
     'If you skip it, VPX keeps its current audio outputs, with no speaker test.',
+  '{previous} / {next} : choisir · {confirm} : valider · {exit} : revenir':
+    '{previous} / {next}: choose · {confirm}: confirm · {exit}: back',
+  '{previous} / {next} : moins / plus · {confirm} : terminer': '{previous} / {next}: less / more · {confirm}: done',
+  '{previous} / {next} : choisir · {confirm} : changer ou valider · {exit} : revenir · Clic sur une ligne : la changer':
+    '{previous} / {next}: choose · {confirm}: change or confirm · {exit}: back · Click a line: change it',
+  '{exit} maintenu {n} s': '{exit} held {n} s',
+  '{confirm} : oui · {exit} : non · le même geste encore : oui · sans réponse dans {n} s : on continue':
+    '{confirm}: yes · {exit}: no · same gesture again: yes · no answer in {n} s: carry on',
+  '{name} sert à naviguer : appuie sur un autre bouton pour {button}, ou sur {exit} pour ne pas en avoir.':
+    '{name} is used to navigate: press another button for {button}, or {exit} to have none.',
+  '{exit} fonctionne. Appuie encore dessus pour revenir à l’étape précédente.':
+    '{exit} works. Press it again to go back to the previous step.',
+  'Les quatre boutons essentiels servent maintenant à naviguer : relève les autres boutons, corrige-en un, avance ou reviens, sans clavier ni souris. Touches de secours du clavier toujours actives : Tab, flèches, Entrée, Échap.':
+    'The four essential buttons now navigate: record the other buttons, fix one, move forward or back, with no keyboard or mouse. Keyboard fallback keys always active: Tab, arrows, Enter, Esc.',
+  '{left} / {right} ou flèches, puis {start} ou Entrée ; ou un clic': '{left} / {right} or arrows, then {start} or Enter; or a click',
+  '{exit}, Retour arrière ou « ◀ Précédent » : étape précédente': '{exit}, Backspace or “◀ Previous”: previous step',
+  'choisis un bouton de la liste avec {left} / {right}, puis {start} pour le relever ; ou « Tout modifier »':
+    'pick a button in the list with {left} / {right}, then {start} to record it; or “Change all”',
+  '« Annuler la dernière touche » : choisis-la avec {left} / {right} puis {start} ; la touche d’avant revient, autant de fois qu’il faut':
+    '"Undo the last key": pick it with {left} / {right} then {start}; the previous key comes back, as many times as needed',
+  'pas ce bouton sur la borne : {exit} ou « Passer ce bouton »': 'the cabinet has no such button: {exit} or “Skip this button”',
+  'pas de bouton pour ce rôle : {exit} ou « Passer ce bouton »': 'no button for this role: {exit} or “Skip this button”',
+  '{previous} / {next} ou flèches : choisir · {confirm} ou Entrée : valider · {exit} : modifier mes boutons · Clic : l’un ou l’autre':
+    '{previous} / {next} or arrows: choose · {confirm} or Enter: confirm · {exit}: change my buttons · Click: either one',
+  'Orientation de Windows gardée : {names} n’est pas touché. Dans Cyber Pinball, les tables seront à l’envers pour toi. {confirm} : continuer.':
+    'Windows orientation kept: {names} is untouched. In Cyber Pinball, tables will be upside down for you. {confirm}: continue.',
+  'Windows n’a pas tourné l’écran. {confirm} : continuer quand même.': 'Windows didn’t rotate the screen. {confirm}: continue anyway.',
+  'Pas de réponse : orientation d’origine rétablie. {confirm} : continuer, tables à l’envers pour toi.':
+    'No answer: original orientation restored. {confirm}: continue, with tables upside down for you.',
+  'Orientation d’origine rétablie. {confirm} : continuer, tables à l’envers pour toi.':
+    'Original orientation restored. {confirm}: continue, with tables upside down for you.',
+  '{error} {confirm} : continuer quand même.': '{error} {confirm}: continue anyway.',
+  '{confirm} : retourner l’écran quand même · {exit} : garder l’orientation de Windows (tables à l’envers dans Cyber Pinball)':
+    '{confirm}: flip the screen anyway · {exit}: keep the Windows orientation (tables upside down in Cyber Pinball)',
+  '{confirm} : tourner l’écran quand même · {exit} : garder l’orientation de Windows (tables à l’envers dans Cyber Pinball)':
+    '{confirm}: rotate the screen anyway · {exit}: keep the Windows orientation (tables upside down in Cyber Pinball)',
+  'VPX afficherait les tables flippers {edge} : {confirm} retourne l’écran dans Windows pour les mettre de ton côté.':
+    'VPX would show the tables flippers {edge}: {confirm} flips the screen in Windows to put them on your side.',
+  'VPX afficherait les tables flippers {edge} : {confirm} tourne l’écran dans Windows pour les mettre de ton côté.':
+    'VPX would show the tables flippers {edge}: {confirm} rotates the screen in Windows to put them on your side.',
+  '{previous} / {next} : tourner jusqu’à lire ce texte à l’endroit, la bande de ton côté · {confirm} : {action} · {exit} : revenir':
+    '{previous} / {next}: rotate until this text reads upright, the strip on your side · {confirm}: {action} · {exit}: back',
+  '{confirm} : garder cette orientation · {exit} : revenir à l’orientation d’origine':
+    '{confirm}: keep this orientation · {exit}: back to the original orientation',
+  '{previous} / {next} : moins / plus · {confirm} : valider · {exit} : revenir':
+    '{previous} / {next}: less / more · {confirm}: confirm · {exit}: back',
+  'Ce rôle n’aura aucun écran : VPX n’affichera pas le {role}.': 'This role will have no screen: VPX won’t show the {role}.',
+  '{previous} / {next}': '{previous} / {next}',
+  "changer d'écran ou de disposition": 'change screen or layout',
+  "changer d'écran ou de disposition, ou placer librement, ou aucun écran": 'change screen or layout, or place freely, or no screen',
+  "changer d'écran": 'change screen',
+  "changer d'écran, placer librement, ou aucun écran": 'change screen, place freely, or no screen',
+  '{names} : {choose} · {confirm} : {action} · {exit} : revenir': '{names}: {choose} · {confirm}: {action} · {exit}: back',
+  '{confirm} : enregistrer ({step} seulement) · {exit} : revenir · clic sur « Recommencer l’étape » : tout reprendre':
+    '{confirm}: save ({step} only) · {exit}: back · click “Restart the step”: start it all over',
+  '{confirm} : enregistrer et écrire VPinballX.ini · {exit} : revenir · clic sur « Recommencer » : tout reprendre':
+    '{confirm}: save and write VPinballX.ini · {exit}: back · click “Start over”: start it all over',
+  '{name} ({key})': '{name} ({key})',
 };
