@@ -324,6 +324,15 @@ function plumb(step: TiltStep, now: number): PlumbDrawing {
     const r = (n: number) => Math.round(n * 100) / 100;
     return { simulated: true, x: r(v.x), y: r(v.y), contact: v.tilted || recent(step.tiltAt), label: '', ...(!nudgeAxes(step) && { missing: true }) };
   }
+  // Le nudge (le point qui suit les secousses) ne dépend pas du mode du tilt : avec un accéléromètre,
+  // le point bouge toujours, pour qu'on voie la borne le lire ; seul le contact dépend du mode
+  // (le balancier de la borne en mode « borne », aucun sinon : le simulé est éteint).
+  if (step.nudge) {
+    const v = plumbView(step.sim);
+    const r = (n: number) => Math.round(n * 100) / 100;
+    const bob = step.tilt.mode === 'bob';
+    return { simulated: true, x: r(v.x), y: r(v.y), contact: bob && recent(step.bobAt), label: '', ...(!nudgeAxes(step) && { missing: true }) };
+  }
   if (step.tilt.mode === 'bob') return { simulated: false, x: 0, y: 0, contact: recent(step.bobAt), label: keyLabel(step.bob) };
   return { simulated: false, x: 0, y: 0, contact: false, label: t('Pas de tilt'), missing: true };
 }
@@ -364,9 +373,9 @@ function rawPeak(step: TiltStep): number {
 function rowHelp(step: TiltStep, choice: TiltRow | TiltAction | undefined): string {
   switch (choice) {
     case 'mode':
-      if (step.tilt.mode === 'bob') return t('Le balancier de la borne fait tilter ; celui que VPX simule est éteint, sinon un même coup compterait deux fois.');
-      if (step.tilt.mode === 'simulated') return step.bob ? t('VPX simule un balancier d’après les nudges ; le balancier de la borne compte aussi : un même coup peut compter deux fois.') : t('VPX simule un balancier d’après les nudges de l’accéléromètre et les boutons de nudge.');
-      return t('Ni balancier ni balancier simulé : la borne ne tilte pas (la touche T reste celle du tilt).');
+      if (step.tilt.mode === 'bob') return t('Le vrai balancier de ta borne (le pendule) fait tilter ; le balancier simulé par le logiciel est éteint, sinon un même coup compterait deux fois. Le point à l’écran suit tes secousses, mais seul le balancier de la borne allume l’anneau.');
+      if (step.tilt.mode === 'simulated') return step.bob ? t('Le logiciel simule un balancier d’après tes secousses ; le vrai balancier de la borne compte aussi : un même coup peut compter deux fois.') : t('Pour une borne sans vrai balancier : le logiciel en simule un d’après tes secousses (l’accéléromètre) et les boutons de nudge. Si le point bouge trop peu, change la force du nudge.');
+      return t('Ni vrai balancier ni balancier simulé : la borne ne tilte pas (la touche T reste celle du tilt). Le point à l’écran montre quand même tes secousses.');
     case 'threshold':
       return step.editing === 'threshold'
         ? t('Plus petit : tilt plus facile. VPX va de {min} à {max}, {def} par défaut.', { min: thresholdLabel(0.15), max: thresholdLabel(4), def: thresholdLabel(1) })
@@ -434,7 +443,7 @@ export function tiltView(step: TiltStep, saveLabel: string, keys: TiltViewKeys, 
         ? t('Fais toucher l’anneau au balancier de la borne pour l’essayer, puis enregistre.')
         : t('Choisis le tilt, puis enregistre.'),
     details: rowHelp(step, selected),
-    notice: simulated && !step.nudge ? t('Pas d’accéléromètre : seuls les boutons de nudge feront bouger le balancier simulé, et cet essai ne le montre pas.') : simulated && drawing.missing ? t('Accéléromètre introuvable : est-il branché ?') : undefined,
+    notice: simulated && !step.nudge ? t('Pas d’accéléromètre : seuls les boutons de nudge feront bouger le balancier simulé, et cet essai ne le montre pas.') : step.nudge && drawing.missing ? t('Accéléromètre introuvable : est-il branché ?') : undefined,
     plumb: { ...drawing, caption: accelerometer ?? '' },
     step: line,
     buttons: rows(step).map((row) => ({ label: ROW_LABELS[row](), key: rowValue(step, row), state: 'done', selected: selected === row })),

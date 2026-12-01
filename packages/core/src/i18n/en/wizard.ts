@@ -726,12 +726,14 @@ export const messages: Record<string, string> = {
   'Choisis le tilt, puis enregistre.': 'Choose the tilt, then save.',
   'Tape sur la borne : si la bille bouge comme tu veux, enregistre. Sinon change la force du nudge.': 'Tap the cabinet: if the ball moves the way you want, save. If not, change the nudge strength.',
   '{mode} · {key}': '{mode} · {key}',
-  'Le balancier de la borne fait tilter ; celui que VPX simule est éteint, sinon un même coup compterait deux fois.':
-    'The cabinet tilt bob tilts the game; the one VPX simulates is off, otherwise a single bump would count twice.',
-  'VPX simule un balancier d’après les nudges ; le balancier de la borne compte aussi : un même coup peut compter deux fois.':
-    'VPX simulates a tilt bob from nudges; the cabinet tilt bob counts too: a single bump can count twice.',
-  'VPX simule un balancier d’après les nudges de l’accéléromètre et les boutons de nudge.': 'VPX simulates a tilt bob from the accelerometer nudges and the nudge buttons.',
-  'Ni balancier ni balancier simulé : la borne ne tilte pas (la touche T reste celle du tilt).': 'Neither a tilt bob nor a simulated one: the cabinet does not tilt (the T key is still the tilt key).',
+  'Le vrai balancier de ta borne (le pendule) fait tilter ; le balancier simulé par le logiciel est éteint, sinon un même coup compterait deux fois. Le point à l’écran suit tes secousses, mais seul le balancier de la borne allume l’anneau.':
+    'The real tilt bob of your cabinet (the pendulum) tilts the game; the bob simulated by the software is off, otherwise a single bump would count twice. The dot on screen follows your shakes, but only the cabinet bob lights the ring.',
+  'Le logiciel simule un balancier d’après tes secousses ; le vrai balancier de la borne compte aussi : un même coup peut compter deux fois.':
+    'The software simulates a tilt bob from your shakes; the real cabinet bob counts too: a single bump can count twice.',
+  'Pour une borne sans vrai balancier : le logiciel en simule un d’après tes secousses (l’accéléromètre) et les boutons de nudge. Si le point bouge trop peu, change la force du nudge.':
+    'For a cabinet without a real tilt bob: the software simulates one from your shakes (the accelerometer) and the nudge buttons. If the dot barely moves, change the nudge strength.',
+  'Ni vrai balancier ni balancier simulé : la borne ne tilte pas (la touche T reste celle du tilt). Le point à l’écran montre quand même tes secousses.':
+    'Neither a real tilt bob nor a simulated one: the cabinet does not tilt (the T key is still the tilt key). The dot on screen still shows your shakes.',
   'Plus petit : tilt plus facile. VPX va de {min} à {max}, {def} par défaut.': 'Smaller: easier tilt. VPX goes from {min} to {max}, {def} by default.',
   'Angle auquel le balancier simulé touche son anneau : plus petit, tilt plus facile.': 'Angle at which the simulated tilt bob touches its ring: smaller, easier tilt.',
   '{mode}, contact à {angle}': '{mode}, contact at {angle}',

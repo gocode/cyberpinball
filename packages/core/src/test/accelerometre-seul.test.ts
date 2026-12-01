@@ -143,3 +143,23 @@ test('lanceur sur l’encodeur, accéléromètre sur le KL25Z : la détection le
   assert.equal(step.analog.nudge?.x, 0);
   assert.equal(step.analog.nudge?.y, 1);
 });
+
+// Retour d'un joueur (borne PinCab) : « on ne voit pas le balancier bouger si on n'est pas en mode
+// VPX ». Le point suit les secousses quel que soit le mode du tilt ; seul le contact en dépend.
+test('étape « Tilt » : le point bouge dans tous les modes, le contact dépend du mode', () => {
+  const m = tiltStep() as unknown as {
+    startTiltStep(saved: CabinetTilt | undefined, ini: string, buttons: unknown, analog: CabinetAnalog | undefined): { tilt: { mode: string } };
+    tiltTick(step: unknown, readings: AxisReading[], now: number): boolean;
+    tiltView(step: unknown, save: string, keys: { previous: string; next: string; confirm: string; exit: string }, now: number): { plumb: { simulated: boolean; x: number; y: number; contact: boolean }; details: string };
+  };
+  const keys = { previous: 'a', next: 'b', confirm: 'c', exit: 'd' };
+  const withBob = { ...DEFAULT_BUTTONS, tilt: 'KeyT' };
+  for (const [buttons, mode] of [[withBob, 'bob'], [withBob, 'simulated'], [DEFAULT_BUTTONS, 'none']] as const) {
+    const step = m.startTiltStep({ mode, threshold: 1 } as CabinetTilt, '', buttons, { nudge: { device: PINSCAPE, x: 0, y: 1, gain: NUDGE_GAIN.pinscape } });
+    m.tiltTick(step, [pinscape(0, 0)], 0);
+    for (let t = 20; t <= 200; t += 20) m.tiltTick(step, [pinscape(0.3, 0)], t);
+    const view = m.tiltView(step, 'Enregistrer', keys, 200);
+    assert.ok(view.plumb.simulated, `mode ${mode} : le point est dessiné`);
+    assert.notEqual(view.plumb.x, 0, `mode ${mode} : le point a bougé`);
+  }
+});
