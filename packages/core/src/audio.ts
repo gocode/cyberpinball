@@ -198,6 +198,16 @@ export function isCabinetCandidate(output: ObservedAudioOutput): boolean {
   return bus !== 'ROOT' && !bus.startsWith('BTH');
 }
 
+/**
+ * Où jouer le test d'une sortie : Chromium ne la désigne que par son nom, que deux écrans identiques
+ * partagent. « rank » : sa place parmi les sorties de même nom (ordre de la liste), « same » : combien
+ * portent ce nom. Chaque sortie de la liste a ainsi sa propre cible, jamais celle d'une autre.
+ */
+export function soundTarget(all: readonly Pick<ObservedAudioOutput, 'endpointId' | 'friendlyName'>[], output: Pick<ObservedAudioOutput, 'endpointId' | 'friendlyName'>): { rank: number; same: number } {
+  const same = all.filter((o) => o.friendlyName === output.friendlyName);
+  return { rank: Math.max(0, same.findIndex((o) => o.endpointId === output.endpointId)), same: same.length };
+}
+
 /** Écran dont la sortie est le haut-parleur (même ContainerId), s'il est branché. */
 export function audioScreen(output: Pick<ObservedAudioOutput, 'containerId'>, displays: ObservedDisplay[]): ObservedDisplay | undefined {
   const container = normalizeContainerId(output.containerId);

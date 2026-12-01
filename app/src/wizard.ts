@@ -100,6 +100,7 @@ import {
   describeAudioOutput,
   describeDisplay,
   isCabinetCandidate,
+  soundTarget,
   matchAudioOutputs,
   needsChannelTest,
   stereoSurroundCandidate,
@@ -2918,6 +2919,11 @@ function loadAudioOutputs(): ObservedAudioOutput[] {
  * dans ce sens aussi (retour à l'orientation, pas au même écran).
  */
 function startSound(back = false): void {
+  // Les sorties lues au démarrage datent d'avant l'orientation et la disposition : un écran
+  // (HDMI, USB-C du DMD) qui s'est réveillé depuis a sa sortie audio maintenant. Une lecture
+  // vide ne remplace pas la précédente (registre momentanément illisible).
+  const fresh = loadAudioOutputs();
+  if (fresh.length > 0) audio = fresh;
   const before = previousAudioRoles();
   const known = new Set(Object.values(before));
   // Virtuelles et Bluetooth écartées, sauf si elles avaient déjà un rôle.
@@ -2945,6 +2951,54 @@ function startSound(back = false): void {
   const list = proposeAudioSetups(input);
   wizard.sound.setups = { list, index: 0, detected: describeDetected(input) };
   wizard.phase = list.length ? 'setups' : 'sound';
+  startOutputsWatch();
+}
+
+/**
+ * Une sortie qui apparaît pendant les propositions et les tests (écran réveillé après coup, pilote
+ * lent) rejoint la liste : chaque sortie présente a son test, même arrivée tard.
+ */
+let outputsWatch: NodeJS.Timeout | undefined;
+const OUTPUTS_WATCH_MS = 2000;
+
+function startOutputsWatch(): void {
+  stopOutputsWatch();
+  outputsWatch = setInterval(() => {
+    if (refreshSoundOutputs()) broadcast();
+  }, OUTPUTS_WATCH_MS);
+}
+
+function stopOutputsWatch(): void {
+  if (outputsWatch) clearInterval(outputsWatch);
+  outputsWatch = undefined;
+}
+
+/** Ajoute à la fin de la liste les sorties du câblage qui n'y étaient pas ; vrai si la liste a changé. */
+function refreshSoundOutputs(): boolean {
+  const sound = wizard.sound;
+  if (!sound || (wizard.phase !== 'setups' && wizard.phase !== 'sound')) {
+    stopOutputsWatch();
+    return false;
+  }
+  const listed = new Set(sound.outputs.map((o) => o.endpointId));
+  const added = loadAudioOutputs().filter((o) => isCabinetCandidate(o) && !listed.has(o.endpointId));
+  if (added.length === 0) return false;
+  audio = [...audio.filter((o) => !added.some((a) => a.endpointId === o.endpointId)), ...added];
+  sound.outputs.push(...added);
+  if (wizard.phase === 'setups' && sound.setups) {
+    // Les propositions tiennent compte de la nouvelle sortie ; la ligne en surbrillance reste la même si elle existe encore.
+    const input = {
+      outputs: sound.outputs,
+      displays,
+      backglassDisplay: wizard.assignments.backglass,
+      playfieldDisplay: wizard.assignments.playfield,
+      ...(previous?.audio && Object.keys(previousAudioRoles()).length && { previous: { audio: previous.audio, roles: previousAudioRoles() } }),
+    };
+    const list = proposeAudioSetups(input);
+    sound.setups = { list, index: Math.min(sound.setups.index, list.length + 1), detected: describeDetected(input) };
+    if (!list.length) wizard.phase = 'sound';
+  }
+  return true;
 }
 
 /** Avant-dernière place de la liste : « Aucune ne correspond : régler pas à pas ». */
@@ -3421,6 +3475,16 @@ function buildAudio(): CabinetAudio | undefined {
 /** Paires qu'on fait sonner en coups graves : tout sauf l'avant (fronton), où les bips suffisent. */
 const bassPair = (pair: SpeakerPair): boolean => pair !== 'front';
 
+/**
+ * Deux écrans identiques donnent deux sorties de même nom : Chromium ne les distingue que par leur
+ * rang. « rank » : la place de cette sortie parmi celles qui portent son nom (ordre des sorties lues),
+ * « same » : combien en portent ce nom. La fenêtre des sons joue alors la sortie de même rang, pas
+ * toujours la première (deux tests sonnant au même endroit).
+ */
+function sameNameRank(output: ObservedAudioOutput): { rank: number; same: number } {
+  return soundTarget(audio, output);
+}
+
 /** Son à jouer pour l'étape en cours : les bips d'une sortie, d'une paire de haut-parleurs, ou rien. */
 function wantedSound(): { kind: string; key: string; [field: string]: unknown } {
   const sound = wizard.sound;
@@ -3428,7 +3492,7 @@ function wantedSound(): { kind: string; key: string; [field: string]: unknown } 
   if (wizard.quit || wizard.leaving) return { kind: 'stop', key: '' };
   if (wizard.phase === 'sound' && sound) {
     const output = sound.outputs[sound.index]!;
-    return { kind: 'output', key: `sortie:${output.endpointId}`, friendlyName: output.friendlyName, beeps: sound.index + 1 };
+    return { kind: 'output', key: `sortie:${output.endpointId}`, friendlyName: output.friendlyName, ...sameNameRank(output), beeps: sound.index + 1 };
   }
   const output = playfieldAudio();
   if (wizard.phase === 'channels' && sound && output && !sound.stereoCard) {
@@ -3437,6 +3501,7 @@ function wantedSound(): { kind: string; key: string; [field: string]: unknown } 
       kind: 'channel',
       key: `canaux:${output.endpointId}:${pair.pair}`,
       friendlyName: output.friendlyName,
+      ...sameNameRank(output),
       channels: output.channels,
       left: pair.left,
       right: pair.right,
@@ -3454,6 +3519,8 @@ function updateSound(): void {
   if (json === soundSent.json) return;
   soundSent = { json, key: command.key };
   soundStatus = undefined;
+  // Sans opérateur, chaque son demandé laisse sa trace, même si la fenêtre n'a pas le temps de répondre.
+  if (process.env.CYBERPINBALL_AUTOPILOT && command.kind !== 'stop') console.log(`Son demandé ${command.key} (rang ${String(command.rank)} sur ${String(command.same)})`); // i18n-ignore : console de l'autopilote
   windows.find((w) => !w.isDestroyed())?.webContents.send('sound', command);
 }
 
