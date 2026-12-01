@@ -46,6 +46,7 @@ Chacune a dans le dossier des tables un dossier « Titre (Fabricant Année) » a
   Pinball FX met 20 à 25 s à ouvrir une table : au-delà de 120 s sans fenêtre, la partie échoue avec son explication.
 - **Quitter** : quitter la table dans le jeu ramène à son propre menu ; un **appui long sur Exit** (2 s) ferme le jeu et revient à la roue.
   L'écran de chargement l'écrit en une pastille au bas de l'écran (« Pour revenir à Cyber Pinball : maintiens Exit 2 s ») ; le raccourci d'arrêt d'une partie bloquée marche aussi.
+  La même ligne s'affiche par-dessus le jeu quand tu appuies sur Exit en pleine partie (pour Pinball FX, Pinball FX3, Pinball FX Midnight et Future Pinball) : avant, elle n'était que sur l'écran de chargement, et rien n'indiquait la sortie en cours de partie.
 - **Rotation de l'image sur une borne** : avant chaque partie, Cyber Pinball règle la rotation forcée de l'image du jeu (Options > Vidéo du jeu) dans le même sens que ses propres fenêtres du playfield, pour un joueur placé au bord des flippers.
   La table est face au joueur au lieu de rester en paysage.
   Le réglage est écrit dans `LocalSettings.cfg` (`%LOCALAPPDATA%\PinballFX\Saved\PersistentDownloadDir\<boutique>\LocalSettings.cfg`, section `video` : `useForcedDisplayRotation`, et `forcedDisplayRotation` à `Rot_90`, `Rot_180` ou `Rot_270`), le reste du fichier gardé tel quel.
@@ -56,7 +57,13 @@ Chacune a dans le dossier des tables un dossier « Titre (Fabricant Année) » a
   Avant chaque partie, Cyber Pinball active le mode borne et pose la fenêtre du DMD du jeu sur l'écran DMD de la borne, d'après sa propre configuration des écrans ; sur un FullDMD, le DMD prend la bande centrale au format 4:1, comme celui de Visual Pinball.
   Le jeu pose aussi sa fenêtre sur l'écran du playfield, à sa taille, pendant la partie : il ignore l'écran et la taille écrits dans ses réglages et s'ouvrait toujours sur l'écran principal.
   La fenêtre du fronton du jeu est allumée sur l'écran du fronton de la borne : pendant la partie, le jeu y affiche lui-même le fronton de la table, comme les autres jeux.
-  Cyber Pinball lui donne l'image de fronton de la table (`Table_<numéro>.png`, dans le dossier du mode borne du jeu, sans jamais remplacer une image déjà là) ; une table sans image de fronton garde celui de Cyber Pinball, jamais un chemin de fichier.
+  Cyber Pinball lui donne l'image de fronton de la table (`Table_<numéro>.png`, dans le dossier du mode borne du jeu, sans jamais remplacer une image déjà là) ; une table qui n'a aucun fronton en reçoit un fabriqué (son logo sur son plateau flouté et assombri), pour que la fenêtre du fronton du jeu ne reste pas vide ; un vrai fronton trouvé plus tard prend sa place, jusque dans le dossier du mode borne du jeu.
+  En mode borne, le fronton du jeu prend tout l'écran du fronton : Windows réduisait sa fenêtre à la zone de travail, d'où une marge en bas, où se voyait le fronton de Cyber Pinball, et des bandes noires sur les côtés.
+- **Frontons des tables : récupérer le pack** : entrée de l'écran des tables de Pinball FX.
+  Elle ouvre dans Edge la page du pack de médias de LaunchBox, sur le fronton : tu te connectes et tu le télécharges toi-même.
+  À la fermeture d'Edge, Cyber Pinball reprend le zip dans Téléchargements (ou « Importer le pack téléchargé… ») et range le fronton de chaque table qui n'en a pas, sans rien remplacer.
+- **Son** : Pinball FX, Pinball FX3, Pinball FX Midnight et Future Pinball n'ont aucun choix de sortie audio et jouent sur la sortie par défaut de Windows (un casque, un écran…).
+  Pendant la partie, Cyber Pinball pose donc comme sortie par défaut celle de l'étape « Son » (le plateau, sinon le fronton ; le haut-parleur d'un écran ne passe qu'après de vraies enceintes), puis rend l'ancienne à la fin : voir [Sortie par défaut de Windows pendant une partie](son.md#sortie-par-défaut-de-windows-pendant-une-partie).
   Seules l'activation, la place et la taille des fenêtres du DMD et du fronton sont écrites dans `<jeu>\PinballFX\Mods\Cabinet\Settings.ini` ; le reste (DMD externe, marges, taille des points, numéro d'écran) est laissé tel quel, et un fichier en UTF-16 le reste.
   Ce fichier n'existe qu'une fois « Cabinet Support » ouvert une fois dans le jeu : sans lui, rien n'est écrit, et la partie se lance quand même.
 - **DMD envoyé à dmdext** : avec l'option « appareil externe » de son mode borne (`DmdDevice64.dll` de dmd-extensions : colorisation, PuP-Packs), le jeu ouvre le DMD virtuel de dmdext, là où `DmdDevice.ini` le place, parfois par-dessus le fronton.

@@ -9,6 +9,8 @@ The plugin looks for the pack in `<dossier de la table>\pupvideos\<nom>`, case-i
 
 - **named** the way the script loads it: name passed to `B2SInit` (a literal, or a variable such as `pGameName`, `cPuPPack`), then the ROM, then the name passed to `Init`.
   A pack already correctly named keeps its name; a pack named otherwise ("Monster Bash PuP-Pack v2") takes the expected name.
+  When the script gives B2S a name different from the game's (*Ghostbusters LE*, for example), Cyber Pinball takes the pack that bears that name, the complete pack, at import as at launch, and the diagnosis warns when another folder of the pack is bigger than the one being played.
+  A table already adapted by a previous version under the old pack name is redone by itself before the game, with the right pack; the log notes it.
   Without a readable script (VPX missing), it keeps its folder name and the plan points this out;
 - **flattened**: `rom\rom\…`, or an archive folder that contains only the pack (a readme next to it does not get in the way);
 - **cleaned**: `._*`, `.DS_Store`, `__MACOSX` and 0-byte MP4 files are not installed;
@@ -176,6 +178,8 @@ As in PinUP Player, a table that redeclares a playlist from its script now chang
 | Finding | When | Fix |
 | --- | --- | --- |
 | PuP-Pack not found | the script loads a pack (or a `pupvideos` folder exists) and there is no `pupvideos\<nom attendu>` | rename the only folder present; otherwise, add the pack |
+| Empty `pupvideos` folder | the table expects a pack and its `pupvideos` folder exists but is empty (it is no longer taken for a PuP-Pack, nor announced as "pack without screens.pup, screens left off"); nothing if the table expects none | add the pack |
+| Script looking for a pack file at load | at load, the script reads a file missing from the table's `pupvideos` folder (the PuP plugin answers with that folder like PinUP Player: *Darkest Dungeon (Original 2023)*) | add the file or the pack |
 | PuP-Pack stored one folder too deep | `pupvideos\X\X\screens.pup` | move the pack up |
 | Unused PuP-Pack | another folder in `pupvideos` that no version in the folder loads | recycle bin |
 | PuP-Pack switched off by the script | an expected pack is in place, and the script VPX plays (the `.vbs` next to the table if there is one) never starts the pack (`usePUP = False`, or `HasPup = enablePupPack` with `enablePupPack = False`), or, the pack's option taking the DMD window, leaves the PuP-DMD off (`enablePupDMD = False`: "PuP-DMD coupée par le script" (PuP-DMD switched off by the script)) | switch each switch on in `<table>.vbs` (or in the `.vbs` already there); protected script: the values to change |
@@ -198,7 +202,7 @@ As in PinUP Player, a table that redeclares a playlist from its script now chang
 | Playfield videos not displayed | screen 3 (Playfield) is visible: the plugin does not render it | — |
 | PuP-Pack driven by the script | `playlistadd` in the script and no `.pup` | — |
 | Pack meant for another ROM | `PupCapture` folder and a ROM different from the pack's original name, or a ROM in another language (suffix `f`, `g`, `i`, `s` after the version, assumed) | — |
-| VPX log | the table's last game in `vpinball.log` ("Starting script" or "Startup done" from VPX 10.8.1): pack loaded without `screens.pup`, no pack loaded (unless the script switches the pack off: the previous finding says so), `Not implemented` functions. | — |
+| VPX log | the table's last game in `vpinball.log` ("Starting script" or "Startup done" from VPX 10.8.1): pack loaded without `screens.pup` (never for a ROM table with no PuP-Pack: the PUP plugin writes this message even when the pack folder does not exist), no pack loaded (unless the script switches the pack off: the previous finding says so), `Not implemented` functions. | — |
 | PuP-Pack disabled | the table's pack is in `pupvideos (off)` ("Game parts" > PuP-Pack > "Disable the PuP-Pack") and no pack it loads is in `pupvideos` | — (information): nothing is asked for, neither "not found", nor the "no pack loaded" log, nor an option, nor a script to switch on |
 | Script still adapted for the disabled PuP-Pack | Cyber Pinball's `.vbs` switches on or starts the disabled pack (switch, start, DMD frame recognition), or comes from an older version of the table | redo the `.vbs` from the table's script with nothing PuP in it (the `core.vbs` fixes stay), or move it to the trash; also done before every game |
 

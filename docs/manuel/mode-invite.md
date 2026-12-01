@@ -14,7 +14,8 @@ L'écran des tables s'ouvre verrouillé, et le reste jusqu'au déverrouillage, m
   Quatre boutons tenus à la fois n'arrivent pas par hasard dans un menu qui se pilote un bouton à la fois, et la combinaison n'est pas écoutée pendant une partie ni son chargement (VPX a alors les boutons) : elle ne gêne jamais le jeu.
   L'anneau du cadenas se remplit ; relâché avant la fin, il retombe.
   Au bout, le mode invité s'arrête (enregistré), « Mode invité désactivé » remplace le cadenas quelques secondes, puis la roue dentée revient.
-  La combinaison n'est écrite que sur l'écran de l'entrée, jamais sur le front-end ni pendant la partie.
+  La combinaison est écrite sur l'écran de l'entrée, et un rappel de dix secondes la redit à l'activation (« Pour sortir : flippers + MagnaSave tenus 3 secondes »), à côté du cadenas : l'invité ne peut plus ouvrir cet écran.
+  Elle n'est jamais écrite sur le front-end au-delà de ces dix secondes ni pendant la partie.
   Elle suit les boutons relevés à l'étape « Boutons » ; une MagnaSave non relevée est tenue par Ctrl gauche ou Ctrl droit d'un clavier (l'écran de l'entrée le dit), et les touches par défaut d'un clavier (Maj et Ctrl, gauche et droite) déverrouillent aussi tant qu'aucun autre bouton ne les a prises.
   Le premier bouton appuyé fait ce qu'il fait d'habitude (un flipper déplace la sélection d'un cran) ; les suivants, tenus avec lui, rien d'autre.
 - **Dépannage** : sans les boutons (MagnaSave en panne), Cyber Pinball fermé, supprimer `mode-invite.json` du dossier des données.

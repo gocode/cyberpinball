@@ -2,16 +2,30 @@
 
 ## Assistant et menu de configuration
 
-L'assistant (`app/src/wizard.ts`, écrans `app/renderer/screen.*`) enchaîne au premier démarrage, ou par « Assistant complet » : **boutons** (relevé de chaque bouton), **lanceur analogique** (plunger à capteur, accéléromètre), **tilt** (balancier de la borne ou balancier simulé par VPX), **écrans et rôles** (playfield, backglass, DMD, topper), **orientation et taille du playfield** (bord des flippers, retournement de l'écran dans Windows si VPX en a besoin, diagonale), **disposition des écrans** (zones), **son** (sorties audio, test des haut-parleurs), puis le récapitulatif et l'écriture de `cabinet.json` et de `VPinballX.ini`.
+L'assistant (`app/src/wizard.ts`, écrans `app/renderer/screen.*`) enchaîne au premier démarrage, ou par « Assistant complet », dans un ordre pensé pour que tu puisses te déplacer avant de choisir quoi que ce soit : **boutons de l'interface** (de quoi te déplacer et valider), **écrans et rôles** (playfield, backglass, DMD, topper), **orientation et taille du playfield** (bord des flippers, retournement de l'écran dans Windows si VPX en a besoin, diagonale), **son** (sorties audio, test des haut-parleurs ; il connaît l'écran du backglass), **boutons du jeu** puis **boutons avancés** (Crédit 2 à 4, Fire, règles, debug, mode nuit), **lanceur analogique** (plunger à capteur, accéléromètre), **nudge et tilt** (balancier de la borne ou balancier simulé par VPX), **disposition des écrans** (zones), puis le récapitulatif et l'écriture de `cabinet.json` et de `VPinballX.ini`.
+Une fois l'orientation choisie, toutes les étapes suivantes (boutons du jeu, lanceur, tilt…) s'affichent dans cette orientation sur chaque écran, même sur une borne neuve où rien n'était encore enregistré.
 La liste des étapes, ce que chacune décide et ses clés sont dans [packages/core/src/wizardsteps.ts](../../packages/core/src/wizardsteps.ts) (`WIZARD_PHASES`, `WIZARD_STEPS`), testés dans [wizardsteps.test.ts](../../packages/core/src/test/wizardsteps.test.ts).
 
-**Frise des étapes** : en haut de chaque écran, entre la marque et « Quitter sans enregistrer », une pastille numérotée par étape de l'assistant complet (boutons de l'interface, boutons du jeu, lanceur, tilt, écrans, disposition, son, récapitulatif) ([app/src/wizard-progress.ts](../../app/src/wizard-progress.ts)).
+**Retour** : le bouton Retour de la borne pilote toutes les étapes, sans clavier ni souris, et recule d'une étape dans cet ordre (du premier écran aux boutons de l'interface, de l'orientation au dernier écran affecté, du son à l'orientation, des boutons du jeu au son ou, sans sortie audio à régler, à l'orientation, de la disposition au tilt).
+Il ne quitte plus l'assistant sans confirmation ; le maintenir 2 secondes reste le geste pour sortir, avec confirmation (voir plus bas).
+« Recommencer » et « Aucun écran » se choisissent dans la liste (Suivant, puis Valider) ou d'un clic.
+Les consignes disent le vrai nom de tes boutons (Précédent, Suivant, Valider, Retour), jamais « bouton 7 » : le nom seul pour un bouton de joystick, le nom et la touche pour un clavier.
+
+**Étapes facultatives** : le lanceur analogique, le nudge et tilt, la disposition et le son proposent « Passer cette étape (je la ferai plus tard) ».
+Chacune dit à quoi elle sert, ce qui se passe si on la passe et où la refaire (Menu système > Ma borne > Configuration de la borne) ; les étapes obligatoires disent pourquoi elles ne se passent pas.
+
+**Action en cours** : quand tu valides une action qui prend du temps (enregistrer la configuration, ouvrir le front-end, sauvegarder les données de la borne…), un petit anneau tourne sur la ligne validée, ou une pastille discrète apparaît en bas à droite.
+Une deuxième validation est ignorée tant que l'action n'est pas finie, et tu peux continuer à naviguer.
+
+**Frise des étapes** : en haut de chaque écran, entre la marque et « Quitter sans enregistrer », une pastille numérotée par étape de l'assistant complet (boutons de l'interface, écrans, orientation, son, boutons du jeu, boutons avancés, lanceur, nudge et tilt, disposition, récapitulatif) ([app/src/wizard-progress.ts](../../app/src/wizard-progress.ts)).
 Les étapes faites et à venir ne montrent que leur numéro ; celle en cours, en vert, porte son nom et où l'on en est : « Boutons de l'interface · Bouton 1 sur 4 », « Boutons de l'interface · Bouton facultatif 2 sur 4 », « Écrans · Rôle 2 sur 4 », « Son · Sortie 1 sur 3 », « Son · Haut-parleurs 1 sur 3 ».
 Une étape refaite seule n'a qu'une pastille, à son nom ; l'écran de fin n'en a pas.
 
 **Au clavier et à la souris** : chaque étape a ses commandes à l'écran, cliquables, avec sous chacune les touches qui font la même chose ([app/src/wizard-controls.ts](../../app/src/wizard-controls.ts)) : « Revenir » (Retour arrière), les deux choix des flippers (et des flèches), l'action qui fait avancer, en évidence (Start ou Entrée), et la réponse d'Exit (Échap) quand l'étape en a une.
 Par exemple « ◀ Tourner », « Tourner ▶ » et « Valider » au bord des flippers ; « − Moins », « Plus + » et « Valider » à la diagonale ; « ◀ Écran précédent », « Écran suivant ▶ », « Valider » (ou « Ouvrir l'éditeur ») et « Aucun écran » pour chaque rôle ; « Dans le fronton », « Sur le plateau », « Les deux » et « Aucun » pour chaque sortie du son ; « Plateau, près de vous », « Plateau, côté fronton », « Dans le fronton » et « Rien entendu » au test des haut-parleurs ; « Enregistrer » et « Recommencer » au récapitulatif ; « Continuer vers les tables » à la fin.
-Les étapes « Lanceur » et « Tilt » ont « Revenir » en plus de leurs propres lignes, cliquables elles aussi.
+Au récapitulatif et à la confirmation d'une orientation d'écran, Précédent et Suivant choisissent un bouton d'action du bas de l'écran (Revenir, Enregistrer, Recommencer ; Garder cette orientation, Revenir à l'orientation d'origine) et Valider presse celui qui est choisi.
+« Recommencer » se choisit donc aux flippers, plus seulement à la souris ; sans toucher au curseur, Valider fait ce qu'il faisait.
+Les étapes « Lanceur » et « Nudge et tilt » ont « Revenir » en plus de leurs propres lignes, cliquables elles aussi.
 Un clic passe par le même traitement que l'appui du bouton de la borne, sous un code qu'aucun clavier ni joystick ne peut envoyer : il fait exactement la même chose.
 Toute la première configuration se fait ainsi depuis un PC, en bureau à distance compris ; seul le relevé des boutons demande d'appuyer sur les vrais boutons de la borne.
 
@@ -21,10 +35,11 @@ Chaque étape s'y refait seule et revient à l'écran des tables, enregistrée o
 
 | Entrée | Option | Ce qui est refait | Clés de `VPinballX.ini` écrites |
 | --- | --- | --- | --- |
-| Boutons > Boutons du jeu | `--boutons` | relevé des boutons du jeu et essai | `[Input]` |
+| Boutons > Boutons du jeu | `--boutons` | relevé des boutons du jeu, puis des boutons avancés | `[Input]` |
 | Boutons > Boutons de l'interface | `--interface` | relevé des boutons qui pilotent Cyber Pinball et essai | aucune |
+| Boutons > Essai et noms des boutons | | une case par entrée de la carte (elle s'allume à chaque appui et compte les appuis) ; nom de chaque bouton (voir [Boutons de la borne](boutons-de-la-borne.md#boutons-de-la-borne)) ; hors de l'assistant d'installation | aucune |
 | Boutons > Lanceur analogique | `--lanceur` | détection du lanceur à capteur, sens, zone morte, vitesse, accéléromètre, essai | `[Input]` des capteurs |
-| Boutons > Tilt | `--tilt` | balancier de la borne ou balancier simulé par VPX, angle du contact, accéléromètre et force des secousses, essai aux secousses | `[Player] SimulatedPlumb`, `PlumbThresholdAngle`, `[Input] Mapping.Nudge0.X` et `.Y` |
+| Boutons > Nudge et tilt | `--tilt` | balancier de la borne ou balancier simulé par VPX, angle du contact, accéléromètre et force du nudge, essai au nudge | `[Player] SimulatedPlumb`, `PlumbThresholdAngle`, `[Input] Mapping.Nudge0.X` et `.Y` |
 | Boutons > Rétablir les boutons d'avant | | seulement après une remise aux touches par défaut : le relevé remplacé, remis | `[Input]` |
 | Boutons > Touches par défaut des encodeurs | | après confirmation, les deux jeux de boutons aux touches des encodeurs, sans assistant ; grisée sur une borne aux boutons de joystick (voir [Boutons de la borne](boutons-de-la-borne.md#boutons-de-la-borne)) | `[Input]` |
 | Écrans > Écrans et rôles | `--ecrans` | l'écran de chaque rôle ; bord des flippers et diagonale seulement si le playfield change d'écran | fenêtres de VPX et cadrage |

@@ -108,6 +108,16 @@ The menu and VPX send it their frames in turn (`app/src/dmd-server.ts`, protocol
 - **VPX**: the synchronization writes `DMDServer = 1` only when the server holds the display and the menu is connected to it.
   Otherwise (server missing, waiting for the DMD, stopped), it writes `DMDServer = 0` and the per-model keys, and VPX opens the DMD itself as without the menu image; a PIN2DMD then stays dark.
 
+**PuP-Pack DMD screen on the real DMD (beta).**
+A PuP-Pack's DMD screen (the DMD videos, those of the uefa_cl23 pack for example) shows on the real DMD again, PIN2DMD or ZeDMD.
+The CyberPinballDmd plugin redraws the pack's screen at the real DMD's size (128 × 32, 192 × 64 or 256 × 64) and sends it to the DMD server, which leaves it the display while it sends, then gives it back to the table's image about a second later.
+"Écran DMD du PuP-Pack" (PuP-Pack DMD screen) setting of "DMD réel" (System menu > My cabinet > DMD and LEDs > DMD réel), Start to change it:
+- **Automatique** (Automatic): active as soon as a real DMD is on and the DMD server holds the display ("Image du front-end: oui" starts it, a PIN2DMD starts it by itself).
+- **Toujours** (Always): active as soon as a real DMD is on.
+- **Jamais** (Never): the real DMD keeps the table's image.
+The table's game page says when the function is active ("shown on the real DMD (beta)").
+Proven without hardware (rendering, arbitration, a real server with a simulated PIN2DMD board); colours, delay and frame rate remain to be confirmed on an equipped cabinet.
+
 **PIN2DMD: driven by the DMD server.**
 VPX 10.8.1's DMD module (`dmdutil64.dll`, libdmdutil 3485e2e) cannot drive a PIN2DMD: its support was not compiled in, and `[Plugin.DMDUtil] PIN2DMD = 1` changes nothing.
 So the DMD server drives it itself, with VPX's `libusb64-1.0.dll` ([packages/dmdserver/src/pin2dmd.h](../../packages/dmdserver/src/pin2dmd.h)).
@@ -356,6 +366,8 @@ Code: [dmdplace.ts](../../packages/core/src/dmdplace.ts) (positions, table `.ini
 
 Every visual setting whose result has to be seen is made **during a game**, on the real picture, with VPX 10.8.1's own menu: the table's framing (above), the position and size of the backglass, DMD and topper (`DisplaySettingsPage`, read in the code at commit af26b2d93), and the look of the displays.
 A PuP-Pack, for example, often draws a frame on the backglass (bottom centre) where the DMD must land, and each pack has its own.
+During your first games, a line over the table reminds you that both MagnaSaves together open these settings (Credit and Start if your cabinet has no MagnaSave); it shows on three games at most, and never again once you have opened these settings once.
+On the table's page, "Régler l'affichage en partie" (Set the display in game) also recalls the gesture.
 
 1. **Enter VPX's menu**: from the details screen, "Régler l'affichage en partie" (Adjust display in game) (the table starts with the menu open on framing, and the game does not count in the statistics); or, during any game, both MagnaSave buttons pressed together (Credit and Start on a cabinet without MagnaSave), then "Tous les réglages de VPX" (All VPX settings) in Cyber Pinball's in-game settings (above); F12 on a keyboard directly.
    `[Input] Mapping.InGameUI` keeps F12 only, **even without recorded buttons**: it is then the only `[Input]` key Cyber Pinball writes (`inGameMenuSetting`, `packages/core/src/buttons.ts`), and the combination that earlier versions wrote there is removed.
@@ -368,13 +380,13 @@ Buttons in VPX's menu (`InputManager.cpp`), listed on the adjustment's loading s
 
 | Button | In VPX's menu |
 | --- | --- |
-| Flippers left, right | change line (left: previous, right: next) |
+| Flippers left, right | change line (left: previous, right: next; held, they scroll); in an open value (amber), they set it |
 | Left MagnaSave | decrease the value, or cancel |
 | Right MagnaSave | increase the value, or confirm |
-| Start | save: for this table or for all |
+| Start | confirm: open a page, tick an option, open a value (which turns amber) then keep it; on "Save", for this table or for all |
 | Credit | cancel the changes |
 | Plunger | default value |
-| Exit | previous page, then close the menu; with the menu closed, quit the game |
+| Exit | cancel the open value, otherwise previous page, then close the menu; with the menu closed, quit the game |
 
 On a cabinet without MagnaSave, the flippers keep adjusting the value (VPX then has no other button to increase or confirm); VPX's keys are rewritten by themselves at the next launch, and the reminder for display adjustment in game ("Change line", "Adjust, confirm or cancel") shows the right buttons.
 
@@ -421,3 +433,12 @@ What each series of the patched VPX 10.8.1 fixes for the player:
   As in PinUP Player, a table that redeclares a playlist from its script changes its order and rest time.
 - **Series 9**: VPX no longer stops when a PuP-Pack starts whose DMD capture image has too large a number (*The Avengers (Pro)* closed on the very first DMD image).
   The plugin ignores those images and reads the others; if it cannot read any, the pack plays without its DMD triggers.
+- **Series 10**: every second of a game, VPX's log says what the PuP-Pack videos cost, the logic thread (script, physics, plugins, waiting) and the render thread (graphics card time, waiting for the screen), with late frames apart.
+  Diagnosis only: neither rendering nor videos change.
+- **Series 11**: smoother games when the backglass, ScoreView or topper are on a slower screen than the playfield (60 Hz beside 120 Hz): these windows get three frame buffers instead of two, and the graphics card no longer waits for the slow screen to show the previous frame.
+  Image quality and videos unchanged.
+- **Series 12**: *Darkest Dungeon (Original 2023)* starts again.
+  Its script reads the PuP-Pack root as soon as the table loads, and the PuP plugin answered nothing until a game was set: it now answers, like PinUP Player, with the table's `pupvideos` folder.
+- **Series 13**: tables written for VPX 10.8.0 that change a ball's number work again (*AC/DC LUCI Premium VR* stopped at startup, every ball filling the screen with "ColBall" errors).
+- **Series 15**: VPX no longer crashes when you pause PinMAME with F1 or when a DMD screen appears during a game (DMDUtil plugin), nor in the sound of DCS tables (*Attack from Mars*, *Revenge from Mars*, *Tales of the Arabian Nights*, *Monster Bash*).
+  The diagnosis recognises both crashes: the screen says their cause, that your table is not at fault, and which series fixes them; the crash report names the module of each address, and the module noted by Windows is attached even beside a `crash.txt`.

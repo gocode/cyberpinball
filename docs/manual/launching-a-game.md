@@ -72,6 +72,9 @@ A single rule covers every moment, the **screen guard** (`app/src/screen-guard.t
   Before, only the playfield closed: the backglass, DMD, topper and covers stayed open, invisible in desktop mode, and "Cyber Pinball" processes stayed in the Task Manager (reported on 08/11/2026).
   Guest mode still refuses Alt+F4.
   A requested shutdown that does not complete is forced after 15 s ("Fermeture : Cyber Pinball tourne encore 15 s après la demande (…) ; sortie forcée." (Shutdown: Cyber Pinball still running 15 s after the request (…); forced exit.), with the windows left open).
+  If the main process no longer answers the shutdown (seen after a game of Ghostbusters LE: "Application Hang" in Windows), an independent safeguard kills it after 25 seconds; the taskbars and your screens' orientation are then given back at the next start, as after a crash.
+  Windows whose rendering stops during the exit are no longer reloaded in a loop: they die with the application.
+  The log (`journal.txt`) notes each step of the exit, start and end with its duration: the last "start" line with no "end" points to what blocks.
   A second launch does not start next to the first: the open instance leaves desktop mode or takes the foreground again (not during a game), and the second launch closes; it waits up to 8 s for an instance that is closing (dedicated cabinet relaunch, double-click right after quitting).
   The lock is Electron's, tied to the profile: each test sandbox has its own; the new process of a handover starts at once and takes the lock once the old one has exited.
   Tests: `packages/core/src/test/fermeture-complete.test.ts`.
@@ -119,7 +122,7 @@ VPX crashing before writing a single line of its log had not opened the table ye
 Cyber Pinball then compares its VPX's files with those of the archive (see "Checked VPX files" in [Installation and file layout](installation-and-file-layout.md#installation-and-file-layout)): replaced outside Cyber Pinball, they are named on the screen and Start puts their originals back; otherwise the screen points to "Santé de la borne" (Cabinet health).
 Real case: another VPX copied over Cyber Pinball's (SDL 3.2.18 instead of 3.4.14) stopped VPX 0.2 s after every launch, on every table.
 VPX stopped right after the PuP-Pack starts: the failure screen says so and offers to replay the table without its PuP-Pack (Start), set aside; "Re-enable the PuP-Pack", in "Game parts", puts it back as it was (see [PuP-Pack disabled, table by table](pup-pack-disabled-table-by-table.md#pup-pack-disabled-table-by-table)).
-If VPX stays stuck on closing (frozen screen, ball sound looping) and does not close within 10 seconds of the end of the game, Cyber Pinball closes it, picks up the game and takes you back to the tables screen, with a note explaining what happened: there is no need to restart the cabinet.
+If VPX stays stuck on closing (frozen screen, ball sound looping) and does not close within 10 seconds of the end of the game (only 3 seconds when its log stays silent after "PUP Manager stop": a heavy PuP-Pack like *Back to the Future* freezing on stop), Cyber Pinball closes it, picks up the game and takes you back to the tables screen, with a note explaining what happened: there is no need to restart the cabinet.
 When VPX froze while stopping the PuP-Pack, this note offers to play the table without its PuP-Pack.
 When VPX stops without leaving a crash report, the report attaches the Windows event that names the faulty module (the PuP plugin, for example), and the stop screen quotes it.
 
@@ -232,6 +235,26 @@ So after every game, Cyber Pinball reads back what VPX wrote to `vpinball.log` d
 
 The table's diagnosis also reads the table's last game in `vpinball.log`: music not found (see [Music and sound of a table](sound.md#music-and-sound-of-a-table)), DMD images missing or unreadable (see "DMD content" in [What's missing to play](what-s-missing-to-play-guided-path.md#whats-missing-to-play-guided-path)).
 Tests: `message-du-script.test.ts` (grouped errors), `son-et-dmd.test.ts` (log lines and findings).
+
+**Foreground and buttons at startup.**
+At startup, Cyber Pinball insists on taking the foreground (up to 30 s, only while the desktop holds it).
+When Windows refuses it (session opening, relaunch by the Start button), the cabinet's button presses are no longer thrown away: if the desktop or the taskbar has the foreground, the press goes to the front-end, which takes it back; if another application has it (VPX, a browser), nothing is taken from it.
+The log says how long it took for the keyboard, the buttons and the foreground to arrive, or that they never did, and notes any stop of the main process longer than half a second with the current phase.
+
+**During the game.**
+The game window takes the foreground back when a PuP-Pack, the DMD or the backglass takes it from it: credits, Start and flippers always answer.
+VPX runs at "above normal" priority: when other programs take the processor in the background (updates, browser, another front-end left open), it holds its frame rate better; high priority is not used and no Windows or VPX setting is changed.
+At the end of the game, the PuP-Pack launched by the table is closed: it no longer stays on the FullDMD.
+
+**Stern Spike tables (VPinSPA).**
+Their DMD keeps the chosen size (an old "double size" setting of the ROM no longer enlarges it twice) and there is only one on screen, at the chosen place: VPX's DMD and dmdext's virtual DMD, which sometimes doubled it on the backglass, are parked off the screens.
+The DMD window is placed before each game from the place saved for the table (otherwise that of your configuration's DMD zone); with the DMD hidden, it is parked off the screens.
+Cyber Pinball stops the VPinSPA controller at the end of each game, and before each launch if one is left: it no longer plays the table in the background, and the next game no longer stays on the loading screen until "La fenêtre de jeu n'est pas apparue après 90 s" (The game window did not appear after 90 s).
+The PuP-Pack videos triggered by the DMD work on these tables: the diagnosis offers "Reconnaître les images du DMD" (Recognise the DMD images) as for FlexDMD, and says precisely why when it is not possible.
+A DMD image stored in the table file in a format VPX's DMD cannot read (webp) is reported as unreadable, with nothing to look for in an old installation.
+
+**Built-in browser.**
+A page that does not load (no network, address not found) or a close during a load no longer crashes the application: the failure is only noted in the log.
 
 ### Virtual reality
 

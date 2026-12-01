@@ -46,6 +46,7 @@ Each one gets a "Title (Manufacturer Year)" folder in the tables folder with an 
   Pinball FX takes 20 to 25 s to open a table: after 120 s without a window, the game fails with its explanation.
 - **Quitting**: quitting the table in the game goes back to its own menu; **holding Exit** (2 s) closes the game and returns to the wheel.
   The loading screen says so in a pill at the bottom of the screen ("To get back to Cyber Pinball: hold Exit for 2 s"); the shortcut that stops a stuck game works too.
+  The same line shows over the game when you press Exit in the middle of a game (Pinball FX, Pinball FX3, Pinball FX Midnight and Future Pinball): before, it was only on the loading screen, and nothing showed the way out during a game.
 - **Image rotation on a cabinet**: before each game, Cyber Pinball sets the game's forced display rotation (the game's Options > Video) in the same direction as its own playfield windows, for a player standing at the flipper edge.
   The table faces the player instead of staying in landscape.
   The setting is written to `LocalSettings.cfg` (`%LOCALAPPDATA%\PinballFX\Saved\PersistentDownloadDir\<store>\LocalSettings.cfg`, `video` section: `useForcedDisplayRotation`, and `forcedDisplayRotation` set to `Rot_90`, `Rot_180` or `Rot_270`), the rest of the file kept as it is.
@@ -56,7 +57,13 @@ Each one gets a "Title (Manufacturer Year)" folder in the tables folder with an 
   Before each game, Cyber Pinball turns cabinet mode on and places the game's DMD window on the cabinet's DMD screen, from its own screen setup; on a FullDMD, the DMD takes the central band in 4:1 shape, like Visual Pinball's.
   The game also puts its window on the playfield screen, at its size, during the game: it ignores the screen and size written in its settings and always opened on the main screen.
   The game's backglass window is turned on, on the cabinet's backglass screen: during the game, the game itself shows the table's backglass there, like the other games.
-  Cyber Pinball gives it the table's backglass picture (`Table_<number>.png`, in the game's cabinet mode folder, never replacing a picture already there); a table without a backglass picture keeps Cyber Pinball's own, never a file path.
+  Cyber Pinball gives it the table's backglass picture (`Table_<number>.png`, in the game's cabinet mode folder, never replacing a picture already there); a table with no backglass at all gets a made one (its logo on its blurred, darkened playfield), so the game's backglass window never stays empty; a real backglass found later takes its place, down to the game's cabinet mode folder.
+  In cabinet mode, the game's backglass fills the whole backglass screen: Windows used to shrink its window to the screen's work area, leaving a margin at the bottom, where Cyber Pinball's backglass showed, and black bands on the sides.
+- **Table backglasses: get the pack**: an entry on the Pinball FX tables screen.
+  It opens LaunchBox's media pack page in Edge, on the backglass: you sign in and download it yourself.
+  When Edge closes, Cyber Pinball picks up the zip in Downloads (or "Import the downloaded pack...") and files the backglass of every table that has none, replacing nothing.
+- **Sound**: Pinball FX, Pinball FX3, Pinball FX Midnight and Future Pinball have no audio output choice and play on Windows' default output (a headset, a screen...).
+  During the game, Cyber Pinball therefore sets the "Sound" step's output as the default (the playfield, otherwise the backglass; a screen's speaker only comes after real speakers), then gives the previous one back at the end: see [Windows default output during a game](sound.md#windows-default-output-during-a-game).
   Only the activation and the place and size of the DMD and backglass windows are written to `<game>\PinballFX\Mods\Cabinet\Settings.ini`; the rest (external DMD, padding, dot size, monitor number) is left as it is, and a UTF-16 file stays UTF-16.
   This file only exists once "Cabinet Support" has been opened once in the game: without it, nothing is written, and the game starts anyway.
 - **DMD sent to dmdext**: with its cabinet mode's "external device" option (`DmdDevice64.dll` from dmd-extensions: colorisation, PuP-Packs), the game opens dmdext's virtual DMD where `DmdDevice.ini` puts it, sometimes on top of the backglass.

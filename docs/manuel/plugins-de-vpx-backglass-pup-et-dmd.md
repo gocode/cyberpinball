@@ -108,6 +108,16 @@ Le front-end et VPX lui envoient leurs images tour à tour (`app/src/dmd-server.
 - **VPX** : la synchronisation écrit `DMDServer = 1` seulement quand le serveur tient l'afficheur et que le front-end y est connecté.
   Sinon (serveur absent, en attente du DMD, arrêté), elle écrit `DMDServer = 0` et les clés par modèle, et VPX ouvre le DMD lui-même comme sans l'image du front-end ; un PIN2DMD reste alors noir.
 
+**Écran DMD d'un PuP-Pack sur le DMD réel (bêta).**
+L'écran DMD d'un PuP-Pack (les vidéos du DMD, celles du pack uefa_cl23 par exemple) passe de nouveau sur le DMD réel, PIN2DMD ou ZeDMD.
+Le plugin CyberPinballDmd redessine l'écran du pack à la taille du DMD réel (128 × 32, 192 × 64 ou 256 × 64) et l'envoie au serveur du DMD, qui lui laisse l'afficheur tant qu'il envoie, puis le rend à l'image de la table environ une seconde après.
+Réglage « Écran DMD du PuP-Pack » de « DMD réel » (Menu système > Ma borne > DMD et LED > DMD réel), Start pour changer :
+- **Automatique** : actif dès qu'un DMD réel est allumé et que le serveur du DMD tient l'afficheur (« Image du front-end : oui » le démarre, un PIN2DMD le démarre d'office).
+- **Toujours** : actif dès qu'un DMD réel est allumé.
+- **Jamais** : le DMD réel garde l'image de la table.
+La fiche de la table dit quand la fonction est active (« montré sur le DMD réel (bêta) »).
+Prouvé sans matériel (rendu, arbitrage, vrai serveur avec une carte PIN2DMD simulée) ; couleurs, délai et cadence restent à confirmer sur une borne équipée.
+
 **PIN2DMD : piloté par le serveur du DMD.**
 Le module DMD de VPX 10.8.1 (`dmdutil64.dll`, libdmdutil 3485e2e) ne sait pas piloter un PIN2DMD : sa prise en charge n'y a pas été compilée, et `[Plugin.DMDUtil] PIN2DMD = 1` n'y change rien.
 Le serveur du DMD le pilote donc lui-même, avec la `libusb64-1.0.dll` de VPX ([packages/dmdserver/src/pin2dmd.h](../../packages/dmdserver/src/pin2dmd.h)).
@@ -356,6 +366,8 @@ Code : [dmdplace.ts](../../packages/core/src/dmdplace.ts) (places, `.ini` de la 
 
 Tout réglage visuel qui demande de voir le résultat se fait **pendant une partie**, sur l'image réelle, avec le menu de VPX 10.8.1 lui-même : cadrage de la table (ci-dessus), place et taille du fronton, du DMD et du topper (`DisplaySettingsPage`, lu dans le code au commit af26b2d93), aspect des afficheurs.
 Un PuP-Pack, par exemple, dessine souvent un cadre sur le fronton (en bas, au centre) où le DMD doit tomber, et chaque pack a le sien.
+Pendant tes premières parties, une ligne par-dessus la table te rappelle que les deux MagnaSave ensemble ouvrent ces réglages (Crédit et Start si ta borne n'a pas de MagnaSave) ; elle ne s'affiche que sur trois parties au plus, et plus du tout dès que tu as ouvert ces réglages une fois.
+Sur la fiche de la table, « Régler l'affichage en partie » rappelle aussi le geste.
 
 1. **Entrer dans le menu de VPX** : depuis la fiche, « Régler l'affichage en partie » (la table démarre menu ouvert sur le cadrage, la partie ne compte pas dans les statistiques) ; ou, pendant n'importe quelle partie, les deux MagnaSave appuyés ensemble (Crédit et Start sur une borne sans MagnaSave), puis « Tous les réglages de VPX » dans les réglages en partie de Cyber Pinball (ci-dessus) ; F12 au clavier directement.
    `[Input] Mapping.InGameUI` ne garde que F12, **même sans relevé des boutons** : c'est alors la seule clé de `[Input]` que Cyber Pinball écrit (`inGameMenuSetting`, `packages/core/src/buttons.ts`), et la combinaison qu'y écrivaient les versions précédentes en est retirée.
@@ -368,13 +380,13 @@ Boutons du menu de VPX (`InputManager.cpp`), rappelés sur l'écran de chargemen
 
 | Bouton | Dans le menu de VPX |
 | --- | --- |
-| Flippers gauche, droit | changer de ligne (gauche : précédente, droit : suivante) |
+| Flippers gauche, droit | changer de ligne (gauche : précédente, droit : suivante ; maintenus, ils défilent) ; dans une valeur ouverte (ambre), la règlent |
 | MagnaSave gauche | diminuer la valeur, ou annuler |
 | MagnaSave droit | augmenter la valeur, ou valider |
-| Start | enregistrer : pour cette table ou pour toutes |
+| Start | valider : ouvrir une page, cocher une option, ouvrir une valeur (qui passe en ambre) puis la garder ; sur « Enregistrer », pour cette table ou pour toutes |
 | Crédit | annuler les changements |
 | Lanceur | valeur par défaut |
-| Exit | page précédente, puis fermer le menu ; menu fermé, quitter la partie |
+| Exit | annuler la valeur ouverte, sinon page précédente, puis fermer le menu ; menu fermé, quitter la partie |
 
 Sur une borne sans MagnaSave, les flippers gardent le réglage de la valeur (VPX n'a alors aucun autre bouton pour augmenter ou valider) ; les touches de VPX se réécrivent d'elles-mêmes au prochain lancement, et le rappel du réglage de l'affichage en partie (« Changer de ligne », « Régler, valider ou annuler ») montre les bons boutons.
 
@@ -421,3 +433,12 @@ Ce que chaque série du VPX 10.8.1 corrigé règle pour le joueur :
   Comme dans PinUP Player, une table qui redéclare une playlist depuis son script en change l'ordre et le temps de repos.
 - **Série 9** : VPX ne s'arrête plus au démarrage d'un PuP-Pack dont une image de capture du DMD porte un numéro trop grand (*The Avengers (Pro)* se fermait dès la première image du DMD).
   Le plugin ignore ces images et lit les autres ; s'il ne peut rien lire, le pack joue sans ses déclencheurs DMD.
+- **Série 10** : chaque seconde de partie, le journal de VPX dit ce que coûtent les vidéos du PuP-Pack, le fil logique (script, physique, plugins, attente) et le fil de rendu (temps de la carte graphique, attente de l'écran), avec à part les images en retard.
+  Diagnostic seulement : ni le rendu ni les vidéos ne changent.
+- **Série 11** : parties plus fluides quand le backglass, le ScoreView ou le topper sont sur un écran plus lent que le playfield (60 Hz à côté de 120 Hz) : ces fenêtres ont trois tampons d'image au lieu de deux, et la carte graphique n'attend plus que l'écran lent ait affiché l'image précédente.
+  Qualité d'image et vidéos inchangées.
+- **Série 12** : *Darkest Dungeon (Original 2023)* démarre de nouveau.
+  Son script lit la racine du PuP-Pack dès le chargement de la table, et le plugin PuP ne répondait rien tant qu'aucun jeu n'était fixé : il répond maintenant, comme PinUP Player, avec le dossier `pupvideos` de la table.
+- **Série 13** : les tables écrites pour VPX 10.8.0 qui changent le numéro d'une bille marchent de nouveau (*AC/DC LUCI Premium VR* s'arrêtait au démarrage, chaque bille remplissant l'écran d'erreurs « ColBall »).
+- **Série 15** : VPX ne plante plus quand tu mets PinMAME en pause avec F1 ou quand un écran DMD apparaît en cours de partie (plugin DMDUtil), ni dans le son des tables DCS (*Attack from Mars*, *Revenge from Mars*, *Tales of the Arabian Nights*, *Monster Bash*).
+  Le diagnostic reconnaît ces deux plantages : l'écran dit leur cause, que ta table n'y est pour rien, et quelle série les règle ; le rapport de plantage nomme le module de chaque adresse, et le module noté par Windows est joint même à côté d'un `crash.txt`.

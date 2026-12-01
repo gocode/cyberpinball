@@ -4,7 +4,7 @@
 
 **Deux jeux de boutons, indépendants.**
 Les boutons **du jeu** (flippers, Start, Exit, crédit, lanceur, MagnaSave, Extra Ball, pause, tilt, tremblements, volume) sont ce que VPX reçoit pendant une partie : `cabinet.json` > `buttons`, écrits dans `[Input] Mapping.*`.
-Les boutons **de l'interface** (Précédent, Suivant, Valider, Retour et menu ; facultatifs : Aide-mémoire, Réglages de VPX, Bureau Windows, Quitter sans enregistrer) pilotent Cyber Pinball : écran des tables, fiches, réglages de VPX, assistant, avertissements ; `cabinet.json` > `navigation`, que VPX ne lit pas.
+Les boutons **de l'interface** (Précédent, Suivant, Valider, Retour et menu ; facultatifs : Aide-mémoire, Réglages de VPX, Bureau Windows, Mode nuit) pilotent Cyber Pinball : écran des tables, fiches, réglages de VPX, assistant, avertissements ; `cabinet.json` > `navigation`, que VPX ne lit pas.
 Chacun se relève, se récapitule et s'essaie de son côté, par le même écran et les mêmes fonctions (`KeySet` : `GAME_KEYS`, `INTERFACE_KEYS` ; `recordKey`, `keyProblems`, `keysToTry`, `packages/core/src/buttons.ts`) ; touche du clavier ou bouton de joystick, librement d'un bouton à l'autre, et un même bouton physique peut servir aux deux jeux (chaque jeu ne refuse que ses propres doublons).
 
 - **Par défaut**, l'interface est sur les mêmes boutons physiques que flippers, Start et Exit du jeu (`defaultNavigation`).
@@ -26,13 +26,16 @@ La touche Windows et les touches que VPX ne sait pas lire restent refusées ; un
 Un bouton qui envoie AltGr (Alt droit d'un clavier européen) est relevé une seule fois, comme Alt droit : Windows le fait précéder d'un Ctrl gauche, que le relevé ignore quand Alt droit le suit dans les 50 ms (`altGrPhantomControl`) ; un Ctrl gauche seul, comme le MagnaSave d'une carte en mode clavier, se relève normalement.
 Chaque relevé est écrit au journal (`<données>\logs\journal.txt`), bouton par bouton (« Assistant : relevé game, … sur … : gardé », ou passé, refusé et pourquoi, passé à la souris), puis les touches validées à la fin du relevé (« Assistant : touches validées (game) : … ») : le journal joint à un rapport suffit pour voir ce qu'un joueur a obtenu.
 
-**Assistant complet** : les boutons de l'interface d'abord, puisqu'ils pilotent le front-end et toute la suite de l'assistant (Précédent, Suivant, Valider, Retour et menu, puis Aide-mémoire, Réglages de VPX, Bureau Windows et Quitter sans enregistrer, que Retour passe), puis ceux du jeu.
+**Assistant complet** : les boutons de l'interface viennent en premier, avant tout choix, puisqu'ils servent à te déplacer et à valider dans toute la suite de l'assistant ; les boutons du jeu ne viennent qu'après l'orientation des écrans et le son (voir [Assistant et menu de configuration](assistant-et-menu-de-configuration.md#assistant-et-menu-de-configuration)).
+L'étape se fait en deux temps.
+Tu relèves d'abord les quatre boutons essentiels (Précédent, Suivant, Valider, Retour et menu), qui pilotent aussitôt la suite : ils restent seuls en lumière pendant ce temps, le reste de la liste est grisé et détaché par un intertitre.
+Ensuite c'est l'inverse : les quatre essentiels sont grisés, et les autres boutons (Aide-mémoire, Réglages de VPX, Bureau Windows, Mode nuit) se relèvent depuis le récapitulatif, à ton rythme.
+Le bouton « Quitter sans enregistrer » n'existe plus parmi eux : Retour maintenu 2 secondes, Ctrl+Q ou le bouton en haut à droite de l'écran font déjà la même chose (une ancienne configuration qui le contenait se lit sans erreur, il est ignoré).
 Sur une borne neuve, ceux du jeu sont proposés sur les mêmes boutons (flippers sur Précédent et Suivant, Start sur Valider, Exit sur Retour ; les autres sur les touches des encodeurs, `gameFromNavigation`) : Valider les garde ; un bouton se refait seul, ou « Tout modifier » les demande un par un.
 Un bouton du jeu dont la touche des encodeurs a ainsi été prise par un flipper, Start ou Exit reste sans touche, et sa ligne dit, en orange, lequel l'a reprise (« reprise par Flipper gauche », `gameKeysTakenByNavigation`).
-Les boutons facultatifs de l'interface (Aide-mémoire, Réglages de VPX, Bureau Windows, Quitter sans enregistrer) ne retirent rien au jeu : un MagnaSave choisi pour l'aide-mémoire garde sa touche aux boutons du jeu et reste le MagnaSave en partie, sur une carte en mode clavier comme la CSD PinOne (MagnaSave sur Ctrl) comme ailleurs.
+Les boutons facultatifs de l'interface (Aide-mémoire, Réglages de VPX, Bureau Windows, Mode nuit) ne retirent rien au jeu : un MagnaSave choisi pour l'aide-mémoire garde sa touche aux boutons du jeu et reste le MagnaSave en partie, sur une carte en mode clavier comme la CSD PinOne (MagnaSave sur Ctrl) comme ailleurs.
 Sur une borne déjà configurée, chaque étape s'ouvre sur ses touches actuelles.
-La frise en haut de chaque écran porte le nom de l'étape et le bouton en cours (« Boutons de l'interface · Bouton 2 sur 4 », voir [Assistant et menu de configuration](assistant-et-menu-de-configuration.md#assistant-et-menu-de-configuration)) ; « ◀ Précédent » (ou Retour arrière) au récapitulatif, ou au premier bouton d'un relevé, revient à l'étape d'avant : du jeu à l'interface, de l'interface au premier écran ; grisé avec « Première étape » quand il n'y a rien avant.
-Avant le 16/11/2026, l'assistant relevait le jeu puis l'interface, et Précédent tournait en rond dans l'interface.
+La frise en haut de chaque écran porte le nom de l'étape et le bouton en cours (« Boutons de l'interface · Bouton 2 sur 4 », voir [Assistant et menu de configuration](assistant-et-menu-de-configuration.md#assistant-et-menu-de-configuration)) ; « ◀ Précédent » (ou Retour arrière) au récapitulatif, ou au premier bouton d'un relevé, revient à l'étape d'avant dans l'ordre de l'assistant (des boutons du jeu au son, des boutons de l'interface au premier écran…) ; grisé avec « Première étape » quand il n'y a rien avant.
 Aux récapitulatifs, « Valider » suffit : aucun bouton n'est à essayer avant, et rien ne demande de confirmation.
 Les touches de l'interface en vigueur, les flèches et Entrée choisissent et lancent aussi aux deux récapitulatifs.
 Sans réponse à la première étape (20 s), les deux jeux gardent leurs touches et l'assistant passe aux écrans.
@@ -57,6 +60,11 @@ En refaisant un seul bouton, « Terminer le relevé » revient au récapitulatif
 
 Le récapitulatif est aussi un essai : les flippers choisissent l'action (Valider, Précédent, Touches par défaut des encodeurs, Tout modifier) ou un bouton à refaire, Start lance ce choix.
 Presser un bouton du jeu sur la borne le coche ✓ dans la liste : c'est une information, jamais une condition.
+Les boutons du jeu se relèvent sur deux écrans, « Boutons du jeu » puis « Boutons avancés », chacun avec sa pastille dans la frise des étapes ; les vingt et un boutons du premier tiennent entiers à l'écran, en tuiles (le nom au-dessus, la touche dessous), sans cadre qui défile, en paysage comme en portrait.
+Pendant le relevé, en paysage, le nom du bouton et la consigne tiennent sur une seule ligne (« Lanceur : appuie sur le bouton »), le nom en grand et en couleur ; en portrait, le nom passe au-dessus et la consigne dessous.
+Rien ne bouge d'un état à l'autre, et un nom long réduit la ligne au lieu de la casser.
+Les boutons de l'interface sont de même en deux blocs lisibles (les quatre essentiels, puis les autres), les commandes de même largeur, trois par rangée.
+Au récapitulatif des boutons de l'interface, Précédent et Suivant font circuler le curseur d'un bouton à l'autre, puis jusqu'aux boutons d'action du bas (Valider, Précédent, Touches par défaut, Tout modifier, Annuler la dernière touche), puis reviennent au début ; circuler ne change jamais l'affectation des quatre boutons, et la souris reste utilisable partout.
 « Valider » est accepté tout de suite, sans essai ni confirmation ; seules deux touches identiques le grisent, avec leur raison dessous (« Impossible : … »).
 Les flèches et Entrée d'un clavier choisissent et lancent aussi.
 Après avoir refait un bouton, le curseur reste sur ce bouton : il n'y a pas à refaire le chemin jusqu'au suivant à corriger (boutons du jeu, boutons avancés et boutons de l'interface).
@@ -169,13 +177,23 @@ Lecture par sondage, 100 fois par seconde, dans le processus principal (`package
 
 **Boutons avancés** (étape « Boutons » de l'assistant et des réglages des boutons de la borne).
 Ils ont leur propre écran, le second des boutons du jeu : « Valider » au récapitulatif des boutons du jeu l'ouvre (« ◀ Précédent » y revient), avec sa pastille « Boutons avancés » dans la frise des étapes.
-Tu y affectes Crédit 2, 3 et 4 (autres monnayeurs), Fire (la barre de verrouillage), Afficher les règles, le Mode debug (statistiques d'affichage de VPX) et le Mode nuit.
+Tu y affectes Crédit 2 (l'ancienne « petite pièce »), Crédit 3 et Crédit 4 (autres monnayeurs), Fire (la barre de verrouillage), Afficher les règles, le Mode debug (statistiques d'affichage de VPX) et le Mode nuit.
 Tous sont facultatifs et vides par défaut ; l'assistant ne te les demande pas un par un : choisis un bouton pour lui donner une touche, ou « Valider » tel quel (« Aucun bouton avancé » les vide d'un coup).
 Les deux écrans partagent leurs touches : une touche déjà prise par un bouton de l'autre écran est reprise comme au premier.
-Crédit est facultatif lui aussi : une borne n'a besoin que d'un monnayeur, Crédit ou l'un des Crédits 2 à 4 (Crédit 2 est la petite pièce, qui ne paie souvent qu'un demi-crédit).
+Crédit est facultatif lui aussi : une borne n'a besoin que d'un monnayeur, Crédit ou l'un des Crédits 2 à 4.
+Le bouton Crédit affiché d'office envoie le crédit plein ; Crédit 2 (numéroté comme VPX numérote ses monnayeurs) est la petite pièce, qui ne paie souvent qu'un demi-crédit.
+Les touches et les réglages déjà enregistrés ne changent pas, seuls les noms affichés, l'aide et le manuel changent.
+Selon le tarif de la table, une pièce peut ne pas suffire à lancer une partie : insères-en alors une deuxième.
 Sans touche, Crédit n'est plus actif dans VPX, et le menu de VPX en partie, l'aide et « Annuler les changements » suivent le premier monnayeur relevé.
 Le bouton Mode nuit bascule le mode d'un appui, au front-end comme en partie (voir [Son](son.md)).
 Les gâchettes analogiques des manettes se relèvent comme boutons de l'interface et du jeu, avec leur axe et leur sens reconnus par SDL et transmis à VPX ; les capteurs analogiques des pincabs ne deviennent pas des boutons.
+
+**Essai et noms des boutons** (Menu système > Ma borne > Configuration de la borne > Boutons > Essai et noms des boutons ; hors de l'assistant d'installation).
+Chaque entrée de ta carte (boutons, croix, clavier d'un encodeur) a sa case, qui s'allume à chaque appui et compte les appuis : un bouton qui reste éteint trahit un problème de câblage ou de carte.
+Un appui essaie le bouton ; le garder appuyé 2 secondes ouvre son menu (nom prêt, repère et place, nom écrit).
+Start gardé 4 secondes enregistre et quitte, Exit gardé 4 secondes quitte sans enregistrer ; une jauge sur la case montre le maintien.
+Tu peux donner un nom à chaque bouton, à la souris comme aux boutons de la borne : un nom prêt (« Flipper gauche », « MagnaSave droit », « Fire (barre de verrouillage) »…), un repère et une place (« Bouton rouge devant », « Bouton n° 2 dessous »), ou le nom que tu écris toi-même (clavier de l'ordinateur, ou clavier affiché à l'écran que tu pilotes avec les flippers et Start).
+Ces noms remplacent « Bouton 7 » partout où Cyber Pinball cite un bouton (réglages, explications, indications, aide-mémoire, consignes de l'assistant) et ne touchent pas à `VPinballX.ini`.
 
 **Annuler la dernière touche.**
 Au récapitulatif et pendant le relevé, « Annuler la dernière touche » défait, aux flippers comme à la souris, chaque touche relevée, passée ou remise par défaut, une à une.
@@ -193,7 +211,7 @@ Dans le menu de VPX en partie, les boutons suivent la navigation de Cyber Pinbal
 Sur une borne sans MagnaSave, les flippers gardent le réglage, VPX n'ayant alors aucun autre bouton pour augmenter ou valider.
 Le rappel du réglage de l'affichage en partie (« Changer de ligne », « Régler, valider ou annuler ») montre les bons boutons ; les touches de VPX se réécrivent d'elles-mêmes au prochain lancement.
 
-**Table surprise** (bêta).
+**Table surprise**.
 Dans la roue, maintiens les deux flippers 1,5 seconde pour tirer au hasard une table de la collection active, avec une loterie de logos sur le plateau ; la partie part quand tu relâches les deux flippers.
 Exit ou un MagnaSave annule.
 Tant que les deux flippers sont tenus, leurs répétitions sont ignorées : la roue ne bouge plus pendant le geste.

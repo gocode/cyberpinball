@@ -52,7 +52,8 @@ A Future Pinball table is a `.fpt` file, like a `.vpx`: it gets a "Title (Manufa
   The game flow is Pinball FX's: loading, taskbars hidden, other open front-ends reported, statistics and level, back to the wheel.
   Without BAM, the game is recognised by the first visible window of its own process, never by a title a web page could carry.
   With BAM, it is recognised by its executable, "Future Pinball.exe", even when FPLoader starts it separately; a Future Pinball already open before the launch isn't taken for the game, and FPLoader, if it stays open, is closed at the end.
-  Quitting the table in the game closes it (`/exit`) and returns to the wheel; **holding Exit** (2 s) closes it too, and the loading screen says so in a pill at the bottom of the screen ("To get back to Cyber Pinball: hold Exit for 2 s").
+  Quitting the table in the game closes it (`/exit`) and returns to the wheel; **holding Exit** (2 s) closes it too, and the loading screen says so in a pill at the bottom of the screen ("To get back to Cyber Pinball: hold Exit for 2 s"); the same line shows over the game when you press Exit in the middle of a game.
+  The game plays on the "Sound" step's speakers: Cyber Pinball sets that output as Windows' default for the length of the game (see [Pinball FX tables](pinball-fx-tables.md)).
 - **Buttons of a joystick cabinet** (Pinscape, encoder in gamepad mode): Future Pinball only reads the keyboard, and its own gamepad setting only works on an English Windows.
   During the game, Cyber Pinball therefore turns each joystick button recorded by the wizard into the key the game's preferences give its role (Preferences > Keys, read from the user's registry; its original keys if they're missing).
   Turned into keys: flippers, plunger, Start, credit, left, right and forward nudges, left and right MagnaSave (the game's "Special 1" and "Special 2"); Exit sends Esc, which quits the table.

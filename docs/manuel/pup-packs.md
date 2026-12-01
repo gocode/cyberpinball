@@ -9,6 +9,8 @@ Le plugin cherche le pack dans `<dossier de la table>\pupvideos\<nom>`, sans ten
 
 - **nommé** comme le script le charge : nom passé à `B2SInit` (littéral, ou variable comme `pGameName`, `cPuPPack`), puis la ROM, puis le nom passé à `Init`.
   Un pack déjà bien nommé garde son nom ; un pack nommé autrement (« Monster Bash PuP-Pack v2 ») prend le nom attendu.
+  Quand le script donne à B2S un nom différent de celui du jeu (*Ghostbusters LE*, par exemple), Cyber Pinball prend le pack qui porte ce nom, le pack complet, à l'import comme au lancement, et le diagnostic prévient quand un autre dossier du pack est plus gros que celui qui est joué.
+  Une table déjà adaptée par une version précédente sous l'ancien nom de pack est refaite toute seule avant la partie, avec le bon pack ; le journal le note.
   Sans script lisible (VPX absent), il garde le nom de son dossier et le plan le signale ;
 - **aplati** : `rom\rom\…`, ou un dossier d'archive qui ne contient que le pack (un lisez-moi à côté ne gêne pas) ;
 - **nettoyé** : `._*`, `.DS_Store`, `__MACOSX` et MP4 de 0 octet ne sont pas installés ;
@@ -176,6 +178,8 @@ Comme dans PinUP Player, une table qui redéclare une playlist depuis son script
 | Constat | Quand | Correction |
 | --- | --- | --- |
 | PuP-Pack introuvable | le script charge un pack (ou un dossier `pupvideos` existe) et aucun `pupvideos\<nom attendu>` | renommer le seul dossier présent ; sinon, ajouter le pack |
+| Dossier `pupvideos` vide | la table attend un pack et son dossier `pupvideos` existe mais est vide (il n'est plus pris pour un PuP-Pack, ni annoncé « pack sans screens.pup, écrans restés éteints ») ; rien si la table n'en attend pas | ajouter le pack |
+| Script qui cherche un fichier du pack dès son chargement | le script lit dès le chargement de la table un fichier absent du dossier `pupvideos` de la table (le plugin PuP répond avec ce dossier comme PinUP Player : *Darkest Dungeon (Original 2023)*) | ajouter le fichier ou le pack |
 | PuP-Pack rangé un dossier trop bas | `pupvideos\X\X\screens.pup` | remonter le pack |
 | PuP-Pack inutilisé | un autre dossier de `pupvideos` qu'aucune version du dossier ne charge | corbeille |
 | PuP-Pack coupé par le script | un pack attendu est rangé, et le script que VPX joue (le `.vbs` à côté de la table s'il y en a un) ne lance jamais le pack (`usePUP = False`, ou `HasPup = enablePupPack` avec `enablePupPack = False`), ou, l'option du pack occupant la fenêtre du DMD, laisse la PuP-DMD éteinte (`enablePupDMD = False` : « PuP-DMD coupée par le script ») | allumer chaque interrupteur dans `<table>.vbs` (ou dans le `.vbs` déjà là) ; script protégé : les valeurs à changer |
@@ -198,7 +202,7 @@ Comme dans PinUP Player, une table qui redéclare une playlist depuis son script
 | Vidéos sur le plateau non affichées | l'écran 3 (Playfield) est visible : le plugin ne le rend pas | — |
 | PuP-Pack piloté par le script | `playlistadd` dans le script et aucun `.pup` | — |
 | Pack prévu pour une autre ROM | dossier `PupCapture` et ROM différente du nom d'origine du pack, ou ROM d'une autre langue (suffixe `f`, `g`, `i`, `s` après la version, supposé) | — |
-| Journal de VPX | dernière partie de la table dans `vpinball.log` (« Starting script » ou « Startup done » de VPX 10.8.1) : pack chargé sans `screens.pup`, aucun pack chargé (sauf si le script coupe le pack : le constat précédent le dit), fonctions `Not implemented`. | — |
+| Journal de VPX | dernière partie de la table dans `vpinball.log` (« Starting script » ou « Startup done » de VPX 10.8.1) : pack chargé sans `screens.pup` (jamais pour une table à ROM sans PuP-Pack : le plugin PUP écrit ce message même quand le dossier du pack n'existe pas), aucun pack chargé (sauf si le script coupe le pack : le constat précédent le dit), fonctions `Not implemented`. | — |
 | PuP-Pack désactivé | le pack de la table est dans `pupvideos (off)` (« Parties du jeu » > PuP-Pack > « Désactiver le PuP-Pack ») et aucun pack qu'elle charge n'est dans `pupvideos` | — (information) : rien n'est réclamé, ni « introuvable », ni journal « aucun pack chargé », ni option, ni script à allumer |
 | Script encore adapté pour le PuP-Pack désactivé | le `.vbs` de Cyber Pinball allume ou lance le pack désactivé (interrupteur, lancement, reconnaissance des images du DMD), ou date d'une ancienne version de la table | refaire le `.vbs` d'après le script de la table sans rien de PuP (les correctifs du `core.vbs` restent), ou le mettre à la corbeille ; fait aussi avant chaque partie |
 
