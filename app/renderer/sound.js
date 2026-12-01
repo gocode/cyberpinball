@@ -4,7 +4,8 @@
 // et rend compte : sortie trouvée ou non, canaux que Chromium a ouverts.
 //
 // Commandes : { kind: 'stop' }
-//   { kind: 'output', key, friendlyName, beeps } : « beeps » bips, tous canaux ;
+//   { kind: 'output', key, friendlyName, rank, same, beeps } : « beeps » bips, tous canaux ; « rank » et
+//     « same » : la place de la sortie parmi les « same » sorties de même nom (écrans identiques) ;
 //   { kind: 'channel', key, friendlyName, channels, left, right, bass } : un bip sur le
 //     canal « left », puis un sur « right » (rangs dans le flux de la sortie) ; avec « bass »
 //     (exciters, petits transducteurs), BASS_PULSES coups graves distincts par côté : un bip aigu
@@ -113,7 +114,10 @@ async function playSound(command) {
 
   const ctx = new AudioContext({ latencyHint: 'interactive' });
   try {
-    await ctx.setSinkId(sinks.hits[0].deviceId);
+    // Homonymes (deux écrans identiques) : la sortie de même rang que celle de l'assistant quand les
+    // deux listes comptent autant de sorties, sinon la première (la notice prévient du doute).
+    const target = command.same === sinks.hits.length && command.rank < sinks.hits.length ? sinks.hits[command.rank] : sinks.hits[0];
+    await ctx.setSinkId(target.deviceId);
     await ctx.resume();
   } catch (err) {
     ctx.close().catch(() => {});
