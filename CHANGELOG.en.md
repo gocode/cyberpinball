@@ -9,6 +9,7 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- On the wizard summary and on the screen-orientation confirmation, Previous and Next pick one of the action buttons at the bottom of the screen (Back, Save, Start over; Keep this orientation, Back to the original orientation) and Confirm presses the chosen one. "Start over", which could only be clicked, is now picked with the flippers. If you don't move the cursor, Confirm does what it always did.
 - "Interface buttons" step in two stages: you record the four essential buttons first (Previous, Next, Confirm, Back), which drive everything after them; they stay lit alone during that time, and the rest of the list is greyed out and set apart by a heading. Then it is the other way round: the four essential buttons are greyed out, and the other buttons (help, settings, Windows desktop, night mode) are recorded from the summary, at your own pace.
 - On the interface buttons summary, Previous and Next move the cursor from one button to the next and on to the action buttons at the bottom (Confirm, Previous, Default keys, Change all, Undo the last key), then back to the start; Confirm accepts them without trying each button. Moving around never changes what the four buttons do. The mouse still works everywhere.
 - The optional "Quit without saving" interface button is gone: holding Back for 2 seconds, Ctrl+Q or the button at the top right of the screen already do the same. A setup that contained it is still read without error, it is simply ignored.

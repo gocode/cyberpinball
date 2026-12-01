@@ -74,12 +74,13 @@ export function keysLabel(codes: readonly string[], name?: string): string {
  * Boutons d'une étape, dans l'ordre de CONTROL_ROLES (Revenir à gauche, l'action qui avance en évidence) :
  * chacun dit ce qu'il fait et sous quelles touches. Un rôle absent de `specs` n'a pas de bouton.
  * `names` : le nom, pour chaque rôle, du bouton de la borne qui le presse (navigationName).
+ * `chosen` : le bouton choisi aux flippers (le curseur du pied d'écran) ; absent, c'est l'action qui avance.
  */
-export function controlActions(specs: readonly ControlSpec[], keys: ControlKeys, names: Partial<Record<ControlRole, string>> = {}) {
+export function controlActions(specs: readonly ControlSpec[], keys: ControlKeys, names: Partial<Record<ControlRole, string>> = {}, chosen?: ControlRole) {
   return CONTROL_ROLES.flatMap((role) => {
     const spec = specs.find((s) => s.role === role);
     if (!spec) return [];
     const act: ControlAction = { type: 'control', role };
-    return [{ id: role, label: spec.label, keys: spec.clickOnly ? '' : keysLabel(keys[role], names[role]), act, selected: Boolean(spec.primary) }];
+    return [{ id: role, label: spec.label, keys: spec.clickOnly ? '' : keysLabel(keys[role], names[role]), act, selected: chosen ? role === chosen : Boolean(spec.primary) }];
   });
 }

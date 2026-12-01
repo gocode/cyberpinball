@@ -862,8 +862,8 @@ export const messages: Record<string, string> = {
     'VPX would show the tables flippers {edge}: {confirm} rotates the screen in Windows to put them on your side.',
   '{previous} / {next} : tourner jusqu’à lire ce texte à l’endroit, la bande de ton côté · {confirm} : {action} · {exit} : revenir':
     '{previous} / {next}: rotate until this text reads upright, the strip on your side · {confirm}: {action} · {exit}: back',
-  '{confirm} : garder cette orientation · {exit} : revenir à l’orientation d’origine':
-    '{confirm}: keep this orientation · {exit}: back to the original orientation',
+  '{previous} / {next} : choisir un bouton · {confirm} : le valider (garder cette orientation par défaut) · {exit} : revenir à l’orientation d’origine':
+    '{previous} / {next}: pick a button · {confirm}: press it (keep this orientation by default) · {exit}: back to the original orientation',
   '{previous} / {next} : moins / plus · {confirm} : valider · {exit} : revenir':
     '{previous} / {next}: less / more · {confirm}: confirm · {exit}: back',
   'Ce rôle n’aura aucun écran : VPX n’affichera pas le {role}.': 'This role will have no screen: VPX won’t show the {role}.',
@@ -873,10 +873,10 @@ export const messages: Record<string, string> = {
   "changer d'écran": 'change screen',
   "changer d'écran, placer librement, ou aucun écran": 'change screen, place freely, or no screen',
   '{names} : {choose} · {confirm} : {action} · {exit} : revenir': '{names}: {choose} · {confirm}: {action} · {exit}: back',
-  '{confirm} : enregistrer ({step} seulement) · {exit} : revenir · clic sur « Recommencer l’étape » : tout reprendre':
-    '{confirm}: save ({step} only) · {exit}: back · click “Restart the step”: start it all over',
-  '{confirm} : enregistrer et écrire VPinballX.ini · {exit} : revenir · clic sur « Recommencer » : tout reprendre':
-    '{confirm}: save and write VPinballX.ini · {exit}: back · click “Start over”: start it all over',
+  '{previous} / {next} : choisir un bouton · {confirm} : le valider (enregistrer {step} seulement, par défaut) · {exit} : revenir':
+    '{previous} / {next}: pick a button · {confirm}: press it (save {step} only, by default) · {exit}: back',
+  '{previous} / {next} : choisir un bouton · {confirm} : le valider (enregistrer et écrire VPinballX.ini, par défaut) · {exit} : revenir':
+    '{previous} / {next}: pick a button · {confirm}: press it (save and write VPinballX.ini, by default) · {exit}: back',
   '{name} ({key})': '{name} ({key})',
   'Première étape : les quatre boutons essentiels': 'First step: the four essential buttons',
   'Ensuite, avec ces quatre boutons : les autres': 'Then, with these four buttons: the others',
