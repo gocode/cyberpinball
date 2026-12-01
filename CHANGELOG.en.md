@@ -9,6 +9,8 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.5
 
+- Wizard, game buttons, advanced buttons and interface buttons: after redoing a button's key, the cursor stays on that button instead of jumping back to the actions at the bottom. You can fix several buttons in a row without walking back to the next one each time.
+- Wizard, game buttons: "Valider" (Confirm) is enough. It is no longer greyed out until the changed keys have been pressed on the cabinet ("Faire : … ○") and no longer asks for a test; only two identical keys block it, with their reason below. Buttons you press stay ticked ✓ in the list, for information only.
 - Wizard: once the playfield orientation is chosen, every following step (game buttons, plunger, tilt…) shows in that orientation on each screen, even on a new cabinet where nothing was saved yet. Before, the screen stayed in landscape at the "Game buttons" step.
 - Wizard: the game buttons are now captured on two screens, "Game buttons" then "Advanced buttons" (Coin 2 to 4, Fire, rules, debug, night mode), each with its own pill in the step bar. The twenty-one buttons of the first one fit whole on the screen as tiles (name above, key below), with no scrolling frame or cropped row, in landscape and portrait, at 1080p and 4K. The two screens share their keys, and "Previous" goes back from one to the other.
 - Wizard, mapping the game and interface buttons: in landscape, the button name and the prompt share a single line ("Plunger: press the button"), the name large and colored, the prompt beside it, smaller; in portrait, the name sits above and the prompt below, nothing cropped. Nothing moves from one state to the next, and a long name shrinks the line instead of breaking it.

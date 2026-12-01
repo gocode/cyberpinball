@@ -60,20 +60,20 @@ test('boutons du jeu au clavier : chaque action relevée et enregistrée, un bou
         // « Boutons du jeu » s'ouvre sur les touches actuelles. Flèches jusqu'à « Crédit »
         // (après les cinq actions), Entrée (Start) le refait, 5 le relève.
         ...keyboard(...repeat('ArrowRight', 9), 'Enter', 'Digit5'),
-        // Le lanceur choisi puis laissé : Retour arrière annule, sa touche reste.
-        ...keyboard(...repeat('ArrowRight', 10), 'Enter', 'Backspace'),
+        // Le lanceur choisi puis laissé : Retour arrière annule, sa touche reste. Le curseur était resté sur Crédit : une flèche suffit.
+        ...keyboard('ArrowRight', 'Enter', 'Backspace'),
         // « Quitter sans enregistrer ? » : Échap répond non, l'étape reprend.
         'click:#quit',
         ...keyboard('Escape'),
-        // « Tout modifier » (quatrième action) : chaque bouton au clavier.
-        ...keyboard(...repeat('ArrowRight', 3), 'Enter'),
+        // « Tout modifier » (quatrième action) : le curseur est resté sur le lanceur (dixième ligne, 5 + 5), sept flèches vers la gauche.
+        ...keyboard(...repeat('ArrowLeft', 7), 'Enter'),
         // A, déjà au flipper gauche, reprise par Start : le flipper gauche est vidé, redemandé à la fin.
         // Retour arrière revient à Start, relevé sur 2.
         ...keyboard('KeyA', 'KeyS', 'KeyA', 'Backspace', 'Digit2'),
         ...keyboard('KeyE', 'Backspace'), // Exit relevé sur E par erreur, refait
         ...keyboard(...Object.values(GAME_BY_KEYBOARD).slice(3)),
         ...keyboard('KeyA'), // le flipper gauche, redemandé après le dernier bouton
-        // Essai des boutons principaux, puis Start enregistre.
+        // Appuis facultatifs sur les boutons principaux (rien ne les exige), puis Start valide.
         ...keyboard('KeyA', 'KeyS', 'KeyQ', 'Digit2'),
         // Start valide : l'écran des boutons avancés suit (1/12/2026), validé tel quel ; l'étape seule s'enregistre.
         'click:#actions button:nth-child(1)',

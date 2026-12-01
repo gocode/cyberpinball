@@ -27,7 +27,6 @@ import {
   GAME_KEYS,
   INTERFACE_KEYS,
   keyProblems,
-  keysToTry,
   MAIN_GAME_BUTTONS,
   navigationButtons,
   recordKey,
@@ -333,8 +332,6 @@ interface ButtonCapture {
   lost?: Record<string, string>;
   /** Dernière touche relevée et quand : un contact qui rebondit (balancier, interrupteur) ne compte qu'une fois (BOUNCE_MS). */
   bounce?: { code: string; at: number };
-  /** Touches qui n'ont pas à être essayées (keysToTry) : celles en vigueur à l'arrivée, ou celles par défaut choisies. */
-  reference: SetKeys;
   /**
    * Récapitulatif : choix aux flippers (une action de SUMMARY_ACTIONS, puis un bouton
    * du jeu relevé à refaire), boutons essayés, message.
@@ -1276,11 +1273,9 @@ function quitView() {
 // ligne, ou précédent / suivant puis valider). Sur une nouvelle borne, relevé bouton par
 // bouton, la touche en vigueur rappelée en retrait. Une erreur se corrige sans les boutons
 // de la borne : clic sur une ligne, Retour arrière ou « Précédent », « Touches par défaut »
-// et « Tout modifier ». Au récapitulatif, les boutons à essayer du jeu relevé (flippers,
-// Start, Exit ; précédent, suivant, valider, retour) dont la touche vient d'être relevée
-// doivent avoir été pressés avant de valider (keysToTry) : un mauvais relevé ne peut pas
-// être enregistré sans que le joueur s'en aperçoive ; les touches gardées ou celles par
-// défaut n'ont pas à l'être.
+// et « Tout modifier ». « Valider » suffit à enregistrer : aucun essai ni confirmation (1/12/2026) ;
+// seules deux touches identiques le bloquent (keyProblems). Au récapitulatif, presser un bouton
+// du jeu le coche ✓ dans la liste, une information sans condition.
 
 /** Actions du récapitulatif, choisies aux boutons ou à la souris. */
 const SUMMARY_ACTIONS = ['save', 'previous', 'defaults', 'restart', 'undo'] as const;
@@ -1395,7 +1390,7 @@ function startButtons(initial = false): void {
 function startChoice(): void {
   const keys = inForceKeys(INTERFACE_KEYS);
   wizard.phase = 'buttonsChoice';
-  wizard.capture = { set: INTERFACE_KEYS, index: 0, keys, answered: new Set(), reference: { ...keys }, action: 0, tried: new Set(), deadline: Date.now() + BUTTONS_TIMEOUT_MS };
+  wizard.capture = { set: INTERFACE_KEYS, index: 0, keys, answered: new Set(), action: 0, tried: new Set(), deadline: Date.now() + BUTTONS_TIMEOUT_MS };
   startButtonsCountdown();
 }
 
@@ -1412,7 +1407,7 @@ function reviewSet(set: KeySet, keys: SetKeys = inForceKeys(set), last?: string)
   wizard.phase = summaryPhase(set);
   // Proposés sur l'interface : les boutons du jeu dont un flipper, Start ou Exit a repris la touche le disent.
   const lost = last === FROM_INTERFACE_LAST ? gameKeysTakenByNavigation(wizard.navigation) : {};
-  wizard.capture = { set, index: 0, keys, answered: new Set(set.items.map((b) => b.id)), reference: { ...keys }, action: 0, tried: new Set(), ...(last && { last }), lost: lost as Record<string, string> };
+  wizard.capture = { set, index: 0, keys, answered: new Set(set.items.map((b) => b.id)), action: 0, tried: new Set(), ...(last && { last }), lost: lost as Record<string, string> };
 }
 
 /**
@@ -1457,7 +1452,6 @@ function startCapture(set: KeySet, initial = false, first = false): void {
     index: 0,
     keys,
     answered: new Set(keep ? set.items.map((b) => b.id) : []),
-    reference: { ...keys },
     action: 0,
     tried: new Set(),
     // Interface jamais relevée : proposée sur les flippers, Start et Exit du jeu, et dite comme telle.
@@ -1653,9 +1647,10 @@ function nextButton(capture: ButtonCapture): void {
 /** Récapitulatif, curseur sur « Valider » ; les essais des touches inchangées restent acquis. */
 function enterButtonsSummary(capture: ButtonCapture, keep = false): void {
   wizard.phase = summaryPhase(capture.set, capture.advanced);
-  // Boutons de l'interface, un seul bouton refait : le curseur reste sur lui ; sinon (et pour les boutons du jeu,
-  // inchangés), il part du début du cercle.
-  if (!keep || capture.set === GAME_KEYS) capture.action = summaryOrder(capture)[0]!;
+  // Un seul bouton refait (boutons du jeu, avancés ou de l'interface) : le curseur reste sur lui, sinon il faudrait
+  // refaire tout le chemin jusqu'au prochain bouton à corriger (1/12/2026). Sinon, il part du début du cercle.
+  const order = summaryOrder(capture);
+  if (!keep || !order.includes(capture.action)) capture.action = order[0]!;
 }
 
 /**
@@ -1846,16 +1841,14 @@ function runButtonsAction(action: ButtonsAction): void {
         : set === GAME_KEYS
           ? withAdvancedKeys(capture, buttonKeys(undefined))
           : defaultNavigation(wizard.buttons);
-      capture.reference = { ...capture.keys };
       capture.answered = new Set(set.items.map((b) => b.id));
       capture.last = DEFAULTS_LAST;
       return enterButtonsSummary(capture);
     case 'save': {
       if (!isSummaryPhase(wizard.phase)) return;
       const problems = keyProblems(set, capture.keys);
-      const untried = untriedKeys(capture);
+      // Seules deux touches identiques bloquent : sinon « Valider » suffit, sans essai ni confirmation (1/12/2026).
       if (problems.length) capture.notice = t('Impossible de valider : {problems}.', { problems: problems.join(' ; ') });
-      else if (untried.length) capture.notice = t('Essaie d’abord sur la borne : {buttons}.', { buttons: untried.map((id) => itemLabel(set, id)).join(', ') });
       else if (set === GAME_KEYS && !capture.advanced) enterAdvanced(capture);
       else acceptButtons();
     }
@@ -1910,17 +1903,6 @@ function restartAdvanced(capture: ButtonCapture): void {
   capture.index = shownIndexes(capture)[0] ?? 0;
   wizard.phase = capturePhase(capture.set, true);
 }
-
-/**
- * Boutons du jeu changés et pas encore essayés sur la borne : « Valider » les attend. Boutons de l'interface :
- * aucun, on valide en se plaçant sur « Valider » (les quatre essentiels, relevés, pilotent déjà l'écran).
- */
-function untriedKeys(capture: ButtonCapture): string[] {
-  if (capture.set !== GAME_KEYS || capture.advanced) return [];
-  return keysToTry(capture.set, capture.keys, capture.reference).filter((id) => !capture.tried.has(id));
-}
-
-const itemLabel = (set: KeySet, id: string) => set.items.find((b) => b.id === id)!.label;
 
 /**
  * « Passer ce bouton », à la souris : comme Exit au relevé d'un bouton facultatif, il reste sans
@@ -2466,14 +2448,9 @@ function buttonsView(index: number, base: Record<string, unknown>) {
     shown.splice(firstOptional < 0 ? shown.length : firstOptional, 0, heading(t('Les autres boutons'), essentialActive));
     shown.unshift(heading(t('Les quatre boutons essentiels'), !essentialActive));
   }
-  // « Valider » indisponible tant qu'un bouton changé reste à essayer : grisé, sa raison dessous dès l'arrivée.
+  // « Valider » n'est grisé que par deux touches identiques (sa raison dessous) ; aucun essai n'est demandé.
   const problems = summary ? keyProblems(set, capture.keys) : [];
-  const untried = summary ? untriedKeys(capture) : [];
-  const saveReason = problems.length
-    ? t('Impossible : {problems}', { problems: problems.join(' ; ') })
-    : untried.length
-      ? t('Faire : {buttons}', { buttons: untried.map((id) => `${itemLabel(set, id)} ○`).join(' · ') })
-      : undefined;
+  const saveReason = problems.length ? t('Impossible : {problems}', { problems: problems.join(' ; ') }) : undefined;
   // Une étape avant celle-ci (« ◀ Précédent » y revient), ou un bouton avant dans le relevé.
   const hasPrevious = (!summary && (capture.index !== shownIndexes(capture)[0] || redoingOne(capture))) || previousStepOf(set, advanced) !== undefined;
   // Le nom de l'étape, sur chacun de ses écrans : relevé comme récapitulatif (16/11/2026).
@@ -2506,22 +2483,21 @@ function buttonsView(index: number, base: Record<string, unknown>) {
 
   if (summary) {
     const keys = capture.keys;
-    const toTry = untriedKeys(capture);
     const silenced = game ? silencedPreview(keys as CabinetButtons) : [];
     const seconds = capture.deadline === undefined ? undefined : Math.max(0, Math.ceil((capture.deadline - Date.now()) / 1000));
     const choose = { left: keyOf('previous'), right: keyOf('next'), start: keyOf('confirm'), exit: keyOf('exit') };
     const view = {
       ...common,
       // Le nom de l'étape est dans la frise du haut.
-      prompt: toTry.length ? t('Essaie les boutons') : stepTitle,
+      prompt: stepTitle,
       details: !game
         ? ''
         : silenced.length
           ? t('Perdent leur touche dans VPX : {actions}', { actions: silenced.join(', ') })
           : t('Les autres touches de VPX ne changent pas.'),
       notice: capture.notice ?? capture.taken ?? (keyProblems(set, keys).join(' ; ') || (seconds === undefined ? undefined : t('Sans réponse dans {n} s : touches actuelles gardées.', { n: seconds }))),
-      // Boutons encore à presser : dits une seule fois, sous « Valider » (« Faire : … ») ; la liste coche ✓.
-      step: untried.length || !game
+      // La liste coche ✓ les boutons pressés sur la borne : une information, jamais une condition.
+      step: !game
         ? ''
         : advanced
           ? t('Boutons facultatifs : ceux que ta borne n’a pas restent sans touche. Choisis un bouton pour lui en donner une.')
@@ -2546,9 +2522,7 @@ function buttonsView(index: number, base: Record<string, unknown>) {
         { label: t('Revenir'), text: previousStepOf(set, advanced) ? t('{exit}, Retour arrière ou « ◀ Précédent » : étape précédente', choose) : t('rien avant cette étape') },
         {
           label: t('Finir'),
-          text: untried.length
-            ? t('presse sur la borne les boutons marqués ○, puis « {save} »', { save: saveLabel })
-            : t('« {save} »', { save: saveLabel }),
+          text: t('« {save} »', { save: saveLabel }),
         },
         {
           label: t('Corriger'),
