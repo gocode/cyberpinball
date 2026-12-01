@@ -15,6 +15,7 @@ import {
   antivirusFinding,
   antivirusHit,
   defenderExclusionScript,
+  defenderHealthFacts,
   defenderOffer,
   defenderPrograms,
   noteDefenderGame,
@@ -23,6 +24,7 @@ import {
   readDefenderState,
 } from '../defender';
 import { HEALTH_CHECK_FINDINGS, healthLines } from '../health';
+import { perfFacts, perfLines } from '../performances';
 import { parseVpxCadence, recordGameCadence, stallAntivirus, stallAntivirusOf, tableCadence, type TableCadenceEntry } from '../vpxcadence';
 
 const TABLE = 'C:\\Tables\\Funhouse.vpx';
@@ -134,6 +136,24 @@ test('la partie suivante de la table confirme l’exclusion (plus d’antivirus)
   const finding = antivirusFinding(logs, TABLE)!;
   assert.equal(finding.command?.id, 'defenderRemove', 'exclusion inutile : le retrait est proposé');
   assert.equal(healthLines({ at: '', disks: [], vpx: { installed: '10.8.1' }, defender: { status: 'failed' } }).some((l) => l.target.kind === 'defender'), true);
+});
+
+test('l’exclusion est atteignable d’avance dès que VPX est installé : Santé et Performances ont leur ligne, sans pastille', () => {
+  const logs = dir();
+  // Rapport du 01/12/2026 : sur la borne, aucune partie touchée, donc ni ligne ni écran : l’exclusion n’était atteignable nulle part.
+  const facts = defenderHealthFacts(readDefenderState(logs), VPX);
+  assert.deepEqual(facts, { status: 'none' });
+  const own = healthLines({ at: '', disks: [], vpx: { installed: '10.8.1' }, defender: facts }).filter((l) => l.target.kind === 'defender');
+  assert.equal(own.length, 1);
+  assert.equal(own[0]!.state, 'ok', 'rien de mesuré : aucun point à revoir');
+  const perf = perfLines(perfFacts([], () => undefined, { defender: facts }));
+  assert.equal(perf.filter((l) => l.group === 'windows' && l.target.kind === 'defender').length, 1);
+  assert.equal(perf.filter((l) => l.state !== 'ok').length, 0);
+  // Sans VPX il n’y a rien à exclure ; une partie touchée garde son constat.
+  assert.equal(defenderHealthFacts(readDefenderState(logs), undefined), undefined);
+  noteDefenderGame(logs, game(logs, SLOW, MPCLIENT), 'Funhouse', VPX);
+  assert.equal(defenderHealthFacts(readDefenderState(logs), undefined)?.lastHit?.table, 'Funhouse');
+  assert.equal(healthLines({ at: '', disks: [], vpx: {}, defender: defenderHealthFacts(readDefenderState(logs), VPX) }).find((l) => l.target.kind === 'defender')?.state, 'check');
 });
 
 test('une autre version de VPX : l’exclusion est périmée, la proposition revient', () => {

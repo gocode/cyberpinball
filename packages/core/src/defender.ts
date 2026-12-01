@@ -274,9 +274,13 @@ export interface DefenderHealthFacts {
   status: ReturnType<typeof exclusionStatus>['kind'];
 }
 
-/** Un point de Santé seulement quand Defender a ralenti une partie, ou qu'une exclusion posée est à revoir. */
+/**
+ * Le point de Santé : toujours là dès que VPX est installé (`programs` connu), pour que l'exclusion se pose à la main
+ * AVANT toute mesure (un joueur dont Defender ralentit les tables sans que la mesure l'ait encore désigné, ou qui veut
+ * l'exclusion d'avance). Sans VPX (`programs` inconnu), rien à exclure : seul le constat d'une partie touchée reste.
+ */
 export function defenderHealthFacts(state: DefenderState, programs: readonly string[] | undefined): DefenderHealthFacts | undefined {
   const status = exclusionStatus(state, programs).kind;
-  if (!state.lastHit && status === 'none') return undefined;
+  if (!state.lastHit && status === 'none' && !programs?.length) return undefined;
   return { ...(state.lastHit ? { lastHit: { table: state.lastHit.table, stalls: state.lastHit.stalls } } : {}), status };
 }
