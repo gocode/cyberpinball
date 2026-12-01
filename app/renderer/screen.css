@@ -198,6 +198,25 @@ body {
   color: var(--warning);
 }
 
+/* Intertitre d'un groupe de boutons (interface : les quatre essentiels, puis les autres) : toute la largeur, sans cadre. */
+/* Le bloc qui n'est pas en cours est grisé ; un espace sépare les deux blocs. */
+.buttons-list li.dim {
+  opacity: 0.3;
+}
+.buttons-list li.group:not(:first-child) {
+  margin-top: 3vmin;
+}
+.buttons-list li.group {
+  grid-column: 1 / -1;
+  background: none;
+  padding: 0.4vmin 0.2vmin 0;
+  color: var(--accent);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 1.9vmin;
+}
+
 /* Section « Boutons avancés » : son entête sur toute la largeur, repliée ou dépliée ; ses boutons en retrait de couleur. */
 .buttons-list li.advanced-head {
   grid-column: 1 / -1;

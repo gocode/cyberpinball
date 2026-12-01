@@ -20,7 +20,6 @@ import {
   isAudioKey,
   isLayoutKey,
   isQuitShortcut,
-  quitButtonActs,
   quitDestination,
   quitHoldMs,
   stepCabinet,
@@ -83,36 +82,22 @@ test('toute étape a une sortie sans enregistrer : Échap maintenue 2 s, Ctrl+Q,
   assert.equal(isQuitShortcut({ code: 'KeyQ' }), false);
 });
 
-test('bouton « Quitter sans enregistrer » de la borne : un appui, à toute étape, sauf là où il a déjà un rôle', () => {
-  const own = 'SDLJoy_x_1;9';
-  for (const phase of WIZARD_PHASES) {
-    const acts = quitButtonActs(phase, own, [own]);
-    // Pendant le relevé d'un bouton, il se relève comme un autre (maintenu 3 s, il ouvre la question comme toute touche).
-    const expected = phase !== 'done' && phase !== 'buttons' && phase !== 'navigation';
-    assert.equal(acts, expected, phase);
-    if (phase !== 'done') assert.equal(quitButtonActs(phase, 'KeyA', [own]), false, `${phase} : une autre touche`);
-  }
-  // Même bouton physique qu'un bouton que l'étape essaie (récapitulatif) ou lit (balancier du tilt) : il garde ce rôle-là.
-  assert.equal(quitButtonActs('buttonsSummary', own, [own], [own]), false);
-  assert.equal(quitButtonActs('tilt', own, [own], [own]), false);
-  // Non affecté : rien.
-  assert.equal(quitButtonActs('assign', own, []), false);
-  // Facultatif, dans les boutons de l'interface, après Aide-mémoire et Réglages de VPX.
-  const quit = NAVIGATION.find((n) => n.id === 'quit');
-  assert.ok(quit && !quit.required && quit.fallback.length === 0);
+test('« Quitter sans enregistrer » n’est plus un bouton de la borne : Retour maintenu, Ctrl+Q ou le bouton de l’écran suffisent', () => {
+  // Retiré le 1/12/2026 : Retour maintenu 2 s fait déjà la même chose, avec la question. Les configurations qui le gardent encore sont lues, il est ignoré.
+  assert.equal(NAVIGATION.some((n) => (n.id as string) === 'quit'), false);
+  assert.ok(!/quitButtonActs/.test(read('packages', 'core', 'src', 'wizardsteps.ts')) && !/quitButtonActs|KEYS\.quit/.test(read('app', 'src', 'wizard.ts')));
 });
 
-test('wizard.ts : le geste de sortie est dit sur chaque écran, et le bouton de la borne passe avant toute étape', () => {
+test('wizard.ts : le geste de sortie est dit sur chaque écran, et Ctrl+Q passe avant toute étape', () => {
   const wizard = topLevelFunctions(read('app', 'src', 'wizard.ts'));
   const handleKey = wizard.get('handleKey')!;
-  const at = handleKey.indexOf('quitButtonActs(wizard.phase, input.code, KEYS.quit, stepKeys())');
-  assert.ok(at > 0 && at < handleKey.indexOf('wizard.phase ==='), 'handleKey : le bouton avant la première étape');
+  const at = handleKey.indexOf('isQuitShortcut(input)');
+  assert.ok(at > 0 && at < handleKey.indexOf('wizard.phase ==='), 'handleKey : Ctrl+Q avant la première étape');
   assert.match(wizard.get('quitView')!, /how: quitGestures\(\)/);
-  // Le geste qui marche : toute touche 3 s pendant le relevé, sinon Exit maintenu 2 s ; et le bouton dédié s'il agit ici.
+  // Le geste qui marche : toute touche 3 s pendant le relevé, sinon Exit maintenu 2 s.
   const gestures = wizard.get('quitGestures')!;
   assert.match(gestures, /QUIT_HOLD_MS\.capture/);
   assert.match(gestures, /QUIT_HOLD_MS\.exit/);
-  assert.match(gestures, /quitButtonActs\(wizard\.phase, own/);
   assert.match(read('app', 'renderer', 'screen.js'), /how\.className = 'quit-how'/);
 });
 

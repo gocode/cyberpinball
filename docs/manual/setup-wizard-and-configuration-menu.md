@@ -43,10 +43,7 @@ Windows and framing: `[Player] Playfield*`, `[Backglass]`, `[ScoreView]`, `[Topp
 **Leaving without saving, at any step** (layout editor, flip countdown and summary included): the "Quitter sans enregistrer ?" (Leave without saving?) question opens with
 
 - the **"Quitter sans enregistrer"** (Leave without saving) button, always shown at the top right of every screen (also clickable in the layout editor).
-  **Underneath, it states the gesture that works at this step** (`quitGestures`): "Exit (Échap) maintenu 2 s" (Exit (Esc) held 2 s), "Toute touche maintenue 3 s" (Any key held 3 s) during capture, and the dedicated button when it acts ("ou Bouton 9 du joystick", or Joystick button 9); up to 0.1.11-essai.43, this gesture was only written in the "Configuration de la borne" (Cabinet setup) submenu, and nobody knew about it;
-- **the cabinet's "Quitter sans enregistrer" (Leave without saving) button**, optional, assigned in the "Boutons de l'interface" (Interface buttons) step (`navigation.quit`): one press opens the question, a second answers yes, at any step, full wizard or single step.
-  It keeps its role where the same physical button already has one (`quitButtonActs`, [wizardsteps.ts](../../packages/core/src/wizardsteps.ts)): while a button is being captured, it is captured like any other (held 3 s, it opens the question like any key); on the buttons summary, it counts as the test of the game button it also is; in the "Tilt" step, it stays the tilt bob if it is one.
-  Outside the setup, it does nothing;
+  **Underneath, it states the gesture that works at this step** (`quitGestures`): "Exit (Échap) maintenu 2 s" (Exit (Esc) held 2 s), "Toute touche maintenue 3 s" (Any key held 3 s) during capture; up to 0.1.11-essai.43, this gesture was only written in the "Configuration de la borne" (Cabinet setup) submenu, and nobody knew about it;
 - **Ctrl+Q** on a keyboard; Ctrl+Q again answers yes;
 - **Esc or Exit held for 2 s** (the button shows "Maintenu : quitter sans enregistrer ? dans 1 s" (Held: leave without saving? in 1 s));
 - **during button capture, any key held for 3 s**, which is not captured.

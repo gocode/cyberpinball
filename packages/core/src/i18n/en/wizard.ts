@@ -763,7 +763,6 @@ export const messages: Record<string, string> = {
   'Tape sur la borne et règle la force du nudge ; balancier de tilt de la borne ou simulé par VPX': 'Tap the cabinet and set the nudge strength; tilt bob of the cabinet or simulated by VPX',
   'Toute touche maintenue {n} s': 'Any key held {n} s',
   'Échap maintenue {n} s': 'Esc held {n} s',
-  'ou {key}': 'or {key}',
   '{key} était le bouton {button} : {button} est à relever de nouveau.': '{key} was the {button} button: {button} must be mapped again.',
   '{key} était le bouton {button} : {button} n’a plus de touche.': '{key} was the {button} button: {button} has no key now.',
   'à relever': 'to record',
@@ -835,8 +834,6 @@ export const messages: Record<string, string> = {
     '{name} is used to navigate: press another button for {button}, or {exit} to have none.',
   '{exit} fonctionne. Appuie encore dessus pour revenir à l’étape précédente.':
     '{exit} works. Press it again to go back to the previous step.',
-  'Les quatre boutons essentiels servent maintenant à naviguer : relève les autres boutons, corrige-en un, avance ou reviens, sans clavier ni souris. Touches de secours du clavier toujours actives : Tab, flèches, Entrée, Échap.':
-    'The four essential buttons now navigate: record the other buttons, fix one, move forward or back, with no keyboard or mouse. Keyboard fallback keys always active: Tab, arrows, Enter, Esc.',
   '{left} / {right} ou flèches, puis {start} ou Entrée ; ou un clic': '{left} / {right} or arrows, then {start} or Enter; or a click',
   '{exit}, Retour arrière ou « ◀ Précédent » : étape précédente': '{exit}, Backspace or “◀ Previous”: previous step',
   'choisis un bouton de la liste avec {left} / {right}, puis {start} pour le relever ; ou « Tout modifier »':
@@ -881,4 +878,6 @@ export const messages: Record<string, string> = {
   '{confirm} : enregistrer et écrire VPinballX.ini · {exit} : revenir · clic sur « Recommencer » : tout reprendre':
     '{confirm}: save and write VPinballX.ini · {exit}: back · click “Start over”: start it all over',
   '{name} ({key})': '{name} ({key})',
+  'Première étape : les quatre boutons essentiels': 'First step: the four essential buttons',
+  'Ensuite, avec ces quatre boutons : les autres': 'Then, with these four buttons: the others',
 };

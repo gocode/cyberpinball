@@ -11,6 +11,9 @@ son interface).
 
 ## 0.2.5
 
+- Étape « Boutons de l'interface » en deux temps : tu relèves d'abord les quatre boutons essentiels (Précédent, Suivant, Valider, Retour), qui pilotent aussitôt la suite ; ils restent seuls en lumière pendant ce temps, le reste de la liste est grisé et détaché par un intertitre. Ensuite, c'est l'inverse : les quatre essentiels sont grisés, et les autres boutons (aide-mémoire, réglages, bureau Windows, mode nuit) se relèvent depuis le récapitulatif, à ton rythme.
+- Au récapitulatif des boutons de l'interface, Précédent et Suivant font circuler le curseur d'un bouton à l'autre puis jusqu'aux boutons d'action du bas (Valider, Précédent, Touches par défaut, Tout modifier, Annuler la dernière touche), puis reviennent au début ; Valider les valide sans essayer chaque bouton. Circuler ne change jamais l'affectation des quatre boutons. La souris reste utilisable partout.
+- Le bouton facultatif « Quitter sans enregistrer » disparaît des boutons de l'interface : Retour maintenu 2 secondes, Ctrl+Q ou le bouton en haut à droite de l'écran font déjà la même chose. Une configuration qui le contenait est lue sans erreur, il est simplement ignoré.
 - Table surprise n'est plus en bêta.
 - Assistant de premier démarrage : le bouton Retour de la borne pilote maintenant toutes les étapes, sans clavier ni souris. Il recule d'une étape (il ne quitte plus l'assistant sans confirmation) ; le maintenir 2 secondes reste le geste pour sortir, avec confirmation. « Recommencer » et « Aucun écran » se choisissent dans la liste (Suivant, puis Valider) ou d'un clic.
 - Les consignes de l'assistant disent le vrai nom de tes boutons, Précédent, Suivant, Valider et Retour, au lieu de « bouton 7 » ou de « Flippers / Start / Exit » : le nom seul pour un bouton de joystick, le nom et la touche pour un clavier. Même chose dans l'étape du lanceur, du tilt et de l'essai des boutons.

@@ -50,6 +50,13 @@ function renderButtonsIn(state, list, actions) {
   actions.replaceChildren();
   for (const [index, b] of (state.buttons ?? []).entries()) {
     const li = document.createElement('li');
+    if (b.heading) {
+      // Intertitre d'un groupe de boutons : ni cliquable ni sélectionnable.
+      li.className = b.dim ? 'group dim' : 'group';
+      li.textContent = b.label;
+      list.append(li);
+      continue;
+    }
     li.className = `${b.state}${b.selected ? ' selected' : ''}${b.tried ? ' tried' : ''}${b.indent ? ' indent' : ''}`;
     li.dataset.act = JSON.stringify(b.act ?? { type: 'button', index });
     const label = document.createElement('span');
