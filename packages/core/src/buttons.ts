@@ -727,7 +727,7 @@ export const NAVIGATION: readonly NavigationInfo[] = [
   {
     id: 'desktop',
     get label() { return t('Bureau Windows'); },
-    get how() { return t('Ouvre le bureau de Windows. Un bouton de joystick ramène aussi le front-end ; une touche du clavier non : Ctrl+Maj+D ou la barre des tâches'); },
+    get how() { return t('Ouvre le bureau de Windows ; seul un bouton de joystick ramène au front-end'); },
     required: false,
     fallback: [],
   },
@@ -736,7 +736,7 @@ export const NAVIGATION: readonly NavigationInfo[] = [
   {
     id: 'nightMode',
     get label() { return t('Mode nuit'); },
-    get how() { return t('Un appui active le mode nuit (écrans, son, LED et toys baissés, selon tes réglages), le suivant le désactive ; au front-end comme pendant une partie'); },
+    get how() { return t('Un appui active le mode nuit, le suivant le désactive ; au front-end et en partie'); },
     required: false,
     fallback: [],
   },

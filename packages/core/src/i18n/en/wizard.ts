@@ -42,7 +42,6 @@ export const messages: Record<string, string> = {
   'Touche par défaut : {key}': 'Default key: {key}',
   'Sans réponse dans {n} s : touches par défaut des encodeurs gardées (Maj, 1, Échap…).': 'No answer in {n} s: encoder default keys kept (Shift, 1, Esc…).',
   'Chaque bouton une seule fois : ce que VPX recevra pendant une partie.': 'Each button once: what VPX will receive during a game.',
-  'Chaque bouton une seule fois : ce qui pilotera le front-end et la suite de l’assistant.': 'Each button once: what will drive the menu and the rest of the wizard.',
   'Boutons du jeu': 'Game buttons',
   'Boutons de l’interface': 'Interface buttons',
   'Mêmes boutons que flippers, Start et Exit du jeu': 'Same buttons as the game flippers, Start and Exit',
@@ -488,7 +487,8 @@ export const messages: Record<string, string> = {
   '{n} bouton affecté': '{n} button assigned',
   '{n} boutons affectés': '{n} buttons assigned',
   'aucun': 'none',
-  'Ouvre le bureau de Windows. Un bouton de joystick ramène aussi le front-end ; une touche du clavier non : Ctrl+Maj+D ou la barre des tâches': 'Opens the Windows desktop. A joystick button also brings the front-end back; a keyboard key does not: use Ctrl+Shift+D or the taskbar',
+  'Ouvre le bureau de Windows ; seul un bouton de joystick ramène au front-end': 'Opens the Windows desktop; only a joystick button brings the front-end back',
+  'Un appui active le mode nuit, le suivant le désactive ; au front-end et en partie': 'One press turns night mode on, the next turns it off; in the front-end and during a game',
   'Statistiques d’affichage': 'Performance overlay',
   'Menu de VPX': 'VPX menu',
   'Porte du monnayeur': 'Coin door',
@@ -841,7 +841,8 @@ export const messages: Record<string, string> = {
   '« Annuler la dernière touche » : choisis-la avec {left} / {right} puis {start} ; la touche d’avant revient, autant de fois qu’il faut':
     '"Undo the last key": pick it with {left} / {right} then {start}; the previous key comes back, as many times as needed',
   'pas ce bouton sur la borne : {exit} ou « Passer ce bouton »': 'the cabinet has no such button: {exit} or “Skip this button”',
-  'pas de bouton pour ce rôle : {exit} ou « Passer ce bouton »': 'no button for this role: {exit} or “Skip this button”',
+  'Pas de bouton pour ce rôle : {exit} ou « Passer ce bouton » · Retour arrière : bouton précédent': 'No button for this role: {exit} or “Skip this button” · Backspace: previous button',
+  'Appuie sur le bouton de la borne · Retour arrière : bouton précédent': 'Press the button on the cabinet · Backspace: previous button',
   '{previous} / {next} ou flèches : choisir · {confirm} ou Entrée : valider · {exit} : modifier mes boutons · Clic : l’un ou l’autre':
     '{previous} / {next} or arrows: choose · {confirm} or Enter: confirm · {exit}: change my buttons · Click: either one',
   'Orientation de Windows gardée : {names} n’est pas touché. Dans Cyber Pinball, les tables seront à l’envers pour toi. {confirm} : continuer.':
@@ -878,6 +879,6 @@ export const messages: Record<string, string> = {
   '{previous} / {next} : choisir un bouton · {confirm} : le valider (enregistrer et écrire VPinballX.ini, par défaut) · {exit} : revenir':
     '{previous} / {next}: pick a button · {confirm}: press it (save and write VPinballX.ini, by default) · {exit}: back',
   '{name} ({key})': '{name} ({key})',
-  'Première étape : les quatre boutons essentiels': 'First step: the four essential buttons',
-  'Ensuite, avec ces quatre boutons : les autres': 'Then, with these four buttons: the others',
+  'Les quatre boutons essentiels': 'The four essential buttons',
+  'Les autres boutons': 'The other buttons',
 };

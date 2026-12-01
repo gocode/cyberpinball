@@ -45,6 +45,8 @@ function renderButtonsIn(state, list, actions) {
   list.hidden = !state.buttons;
   // Saisie libre d'un nom : les touches en grille, comme un clavier.
   list.classList.toggle('keyboard', Boolean(state.keyboard));
+  // Boutons de l'interface (deux blocs à intertitres) : tuiles nom au-dessus de la touche, colonnes alignées, sans défilement.
+  list.classList.toggle('grouped', (state.buttons ?? []).some((b) => b.heading));
   actions.hidden = !state.actions;
   list.replaceChildren();
   actions.replaceChildren();
