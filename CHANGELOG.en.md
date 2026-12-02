@@ -9,6 +9,7 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- In-game settings (both MagnaSave buttons) on a landscape playfield screen: when the full menu is taller than the screen (volumes, SSF outputs, 3D view, framing), the list of lines now scrolls instead of being clipped. The selected line always stays visible, from the first one to "Resume the game", and a thin line on the edge of the list marks the lines hidden above or below.
 - Relaunching a table with Start right after a game now shows that table's loading screen and backglass, instead of the first table on the wheel's.
 - In-game settings menu: VPX's two volume lines now say what they actually control. The playfield volume becomes "Sound effects volume" (flippers, ball, bumpers) and the backglass volume becomes "Music and voices volume", so they are no longer mistaken for the "Output" lines (one per speaker pair). The table settings use the same names.
 - Excluding VPX from Defender scans is now always reachable, without waiting for a game to be slowed down. As soon as VPX is installed, Cabinet health (overview and the "Performance" tab) shows the line "VPX is not excluded from Defender scans", which opens the screen to set or remove the exclusion. While nothing has been measured the line is neutral: no badge.
