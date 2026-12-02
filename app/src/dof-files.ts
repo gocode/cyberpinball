@@ -74,6 +74,12 @@ export function knownLegacyDof(): string[] {
 
 /** Ce que libdof lira ; undefined sans VPX. */
 export function readDof(loc: Locations): DofSetup | undefined {
+  const sources = dofSources(loc);
+  return sources ? readDofSetup(...sources) : undefined;
+}
+
+/** Où lire la configuration DOF (readDofSetup) ; undefined sans VPX. Le fil du relevé la lit lui-même (table-survey.ts). */
+export function dofSources(loc: Locations): Parameters<typeof readDofSetup> | undefined {
   const dir = dofDir(loc);
-  return dir ? readDofSetup(dir, vpxWorkDir(loc), knownLegacyDof()) : undefined;
+  return dir ? [dir, vpxWorkDir(loc), knownLegacyDof()] : undefined;
 }

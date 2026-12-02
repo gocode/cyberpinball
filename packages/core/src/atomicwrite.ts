@@ -16,6 +16,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { threadId } from 'node:worker_threads';
 
 /** Codes of a rename refused while another process holds the file. */
 export const BUSY_RENAME_CODES: ReadonlySet<string> = new Set(['EPERM', 'EBUSY', 'EACCES']);
@@ -89,9 +90,13 @@ export interface AtomicWriteAsyncOptions extends RenameRetryAsyncOptions {
   encoding?: BufferEncoding;
 }
 
-/** Temporary file of a synchronous write: <file>.tmp-<pid>, next to the file (same drive). */
+/**
+ * Temporary file of a synchronous write: <file>.tmp-<pid>, next to the file (same drive). A
+ * worker thread shares the pid of the main process, so its own number is added: two threads
+ * writing the same file never share a temporary file.
+ */
 export function atomicTempPath(file: string): string {
-  return `${file}.tmp-${process.pid}`;
+  return `${file}.tmp-${process.pid}${threadId ? `-${threadId}` : ''}`;
 }
 
 /**

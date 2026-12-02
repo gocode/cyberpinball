@@ -38,6 +38,7 @@ import {
   writeFileAtomic,
 } from '@cyberpinball/core';
 import type { Action, Built, Row, Section, Tone } from './library';
+import { loopTask } from './event-loop-watch';
 
 /** Un ami à qui envoyer le résumé. */
 export interface ReportFriend {
@@ -114,8 +115,11 @@ export function createTechSheet(ctx: TechSheetContext) {
   const age = () => (facts ? t('relevée le {when}', { when: formatDateTime(facts.at, { dateStyle: 'short', timeStyle: 'short' }) }) : '');
 
   function refresh(): Promise<void> {
-    running ??= ctx
+    if (running) return running;
+    const done = loopTask('fiche technique'); // i18n-ignore : journal
+    running = ctx
       .collect()
+      .finally(done)
       .then((next) => {
         facts = next;
         report = undefined;

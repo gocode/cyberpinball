@@ -23,7 +23,7 @@ export const VITAL_FILES = ['package.json', 'dist/main.js', 'dist/preload.js', '
  * la sonde du pilote NVIDIA (lunettes 3D Vision), le relais DOF des tables originales. Le 19/11/2026, ce dernier manquait à la liste : il plantait dans l'application installée, et le
  * Juke-box retombait sur la lecture qui coupe (scripts/paquet-application.test.mjs le garde).
  */
-export const SEPARATE_SCRIPTS = ['maj-legere.js', 'veilleur.js', 'enregistreur-rom.js', 'runtime-vc.js', 'sonde-pin2dmd.js', 'jukebox-media-worker.js', 'sonde-nvidia-3dvision.js', 'relais-dof.js'];
+export const SEPARATE_SCRIPTS = ['maj-legere.js', 'veilleur.js', 'enregistreur-rom.js', 'runtime-vc.js', 'sonde-pin2dmd.js', 'jukebox-media-worker.js', 'sonde-nvidia-3dvision.js', 'relais-dof.js', 'table-survey-worker.js'];
 
 export function builtApart(name) {
   return /preload\.js$/.test(name) || SEPARATE_SCRIPTS.includes(name);

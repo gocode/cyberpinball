@@ -22,8 +22,6 @@ import {
   freeSpace,
   infoFileFor,
   installMediaDb,
-  loadMediaDb,
-  loadVpsDb,
   loadCabinet,
   matchMediaDb,
   MEDIADB_CITATION,
@@ -42,7 +40,6 @@ import {
   playfieldMediaRotation,
   proposeMediaDb,
   readMediaDimensions,
-  samePath,
   t,
   tLater,
   tn,
@@ -65,6 +62,7 @@ import {
   mediaUrl,
 } from '@cyberpinball/core';
 import type { Action, Built, LibraryHost, Row, Section } from './library';
+import { oneByFolder, surveyMedia, type MediaSurveyInput } from './table-survey';
 import { allowPreview } from './media-protocol';
 import type { MediaCard, MediaThumb } from './library-medias';
 import type { DeepResult, MediaSearch } from './media-search';
@@ -672,19 +670,8 @@ export function createMediaDownload(ctx: MediaDownloadContext) {
     );
   }
 
-  /** Une table par dossier : les versions d'un même jeu partagent ses médias, rangés au nom du dossier. */
-  function oneByFolder(tables: TableEntry[]): TableEntry[] {
-    const seen = new Set<string>();
-    return tables.filter((t) => {
-      const key = (samePath(t.folder, ctx.tablesDir()) ? t.file : t.folder).toLowerCase();
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-  }
-
   async function surveyTables(found: MediaDb): Promise<Survey> {
-    const tables = oneByFolder(host.tables());
+    const tables = oneByFolder(host.tables(), ctx.tablesDir());
     const vps = await ctx.search.vps();
     const survey: Survey = { offers: [], doubtful: [], absent: [], complete: 0 };
     for (const [i, table] of tables.entries()) {
@@ -711,29 +698,15 @@ export function createMediaDownload(ctx: MediaDownloadContext) {
     return survey;
   }
 
-  /**
-   * Ce que VPinMediaDB ajouterait aux tables, d'après l'index et la base VPS déjà gardés : ni
-   * réseau, ni VPX, ni recherche approfondie ; seules les tables reconnues avec certitude
-   * comptent, comme dans le plan de « Médias manquants » (Santé de la borne, health.ts).
-   * `pause` laisse respirer le menu entre deux tables.
-   */
+  /** Le compte hors ligne de la santé, fait ici quand le fil du relevé ne l'a pas fait (table-survey.ts). */
   async function offlineSurvey(pause: () => Promise<void>): Promise<MediaFacts | undefined> {
+    const input = offlineSurveyInput();
+    return input ? surveyMedia(host.tables(), input, pause) : undefined;
+  }
+
+  function offlineSurveyInput(): MediaSurveyInput | undefined {
     const layout = ctx.layout();
-    if (!layout) return undefined;
-    const found = loadMediaDb(layout.downloads);
-    if (!found) return { tables: 0, medias: 0 };
-    const vps = loadVpsDb(layout.downloads);
-    const facts: MediaFacts = { index: (found.checkedAt ?? found.downloadedAt)?.toISOString(), tables: 0, medias: 0 };
-    for (const table of oneByFolder(host.tables())) {
-      await pause();
-      const match = matchMediaDb(found, table, vps);
-      if (!match.confident) continue;
-      const missing = choicesOf(prepare(table, match, 0, true)).length;
-      if (!missing) continue;
-      facts.tables++;
-      facts.medias += missing;
-    }
-    return facts;
+    return layout ? { tablesDir: ctx.tablesDir(), downloads: layout.downloads, root: layout.root, quality: qualityChoice().quality } : undefined;
   }
 
   function surveyRow(o: Offer, action?: number): Row {
@@ -956,7 +929,7 @@ export function createMediaDownload(ctx: MediaDownloadContext) {
     }
     acceptMediaDbNotice(host.dataDir);
     const vps = opts.quiet ? undefined : await ctx.search.vps();
-    const tables = oneByFolder(files.map((f) => ctx.find(f)).filter((x): x is TableEntry => Boolean(x)));
+    const tables = oneByFolder(files.map((f) => ctx.find(f)).filter((x): x is TableEntry => Boolean(x)), ctx.tablesDir());
     const trashDir = trashDirFor(ctx.layout()!.trash, 'Remplacé par les médias de VPinMediaDB'); // i18n-ignore : nom de dossier de la corbeille
     for (const [i, table] of tables.entries()) {
       const match = matchMediaDb(found, table, vps);
@@ -990,7 +963,7 @@ export function createMediaDownload(ctx: MediaDownloadContext) {
     return out;
   }
 
-  return { openTable, openMissing, withNotice, forGames, fillMissing, offlineSurvey };
+  return { openTable, openMissing, withNotice, forGames, fillMissing, offlineSurvey, offlineSurveyInput };
 }
 
 /**

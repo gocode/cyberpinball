@@ -109,6 +109,7 @@ test('démarrage : une partie lancée entre-temps, ou un essai hors écran, n\'i
 });
 
 interface Watch {
+  loopTask(name: string): () => void;
   watchEventLoop(options: unknown): () => void;
   setLoopPhase(phase: string | (() => string)): void;
 }
@@ -138,6 +139,19 @@ test('un processus principal qui s\'arrête plus de 500 ms est noté avec sa pha
   w.tick(100);
   w.tick(700);
   assert.match(w.warn[1]!, /bloqué 600 ms \(phase : assistant/);
+});
+
+test('un arrêt cite les tâches annoncées pendant lui, même finies avant le battement, et plus ensuite', () => {
+  const w = watchFixture();
+  const done = w.mod.loopTask('santé de la borne');
+  w.tick(1300);
+  assert.match(w.warn[0]!, /à 4\.0 s du lancement, pendant : santé de la borne\)/);
+  w.tick(100);
+  done();
+  w.tick(1300); // finie pendant l'intervalle : encore citée
+  assert.match(w.warn[1]!, /pendant : santé de la borne\)/);
+  w.tick(1300);
+  assert.doesNotMatch(w.warn[2]!, /pendant/);
 });
 
 test('les arrêts notés sont bornés : un processus qui se fige sans cesse n\'inonde pas le journal', () => {
