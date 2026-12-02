@@ -47,6 +47,10 @@ export interface CabinetSet {
   remembered?: RememberedChoice[];
   /** Configurations supprimées depuis le menu, restaurables. */
   trash?: TrashedConfiguration[];
+  /** Rangement des monnayeurs dans les relevés de boutons (credit-reprise.ts) ; absent : à reprendre. */
+  coinLayout?: number;
+  /** Borne réglée avant le changement des monnayeurs, et reprise : le casque garde sa pièce. */
+  coinsCarried?: boolean;
   updatedAt: string;
 }
 

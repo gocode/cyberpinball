@@ -243,7 +243,7 @@ Mapping.Start = Key;30 | Joy1;3
 test('manettes : branchements du compagnon et du menu', () => {
   const frontend = frontendSource();
   // L'INI de chaque partie dans le casque reçoit les liaisons des manettes.
-  assert.match(frontend, /const input = vpxHeadsetInput\(readTextIfExists\(vr\.ini\), controllerSetting\(\)\);\s*if \(input\.length\) \{\s*writeIniSettings\(vr\.ini, input\);/);
+  assert.match(frontend, /const input = vpxHeadsetInput\(readTextIfExists\(vr\.ini\), controllerSetting\(\), headsetCoin\(loadCabinetSet\(loc\.dataDir\)\)\);\s*if \(input\.length\) \{\s*writeIniSettings\(vr\.ini, input\);/);
   // Gâchettes et joysticks se répètent tant qu'on les tient, comme les flippers de la borne.
   assert.match(frontend, /if \(b !== 'previous' && b !== 'next'\) return void headsetHolds\.set\(name, \{ b \}\);/);
   // La légende du menu du casque vient du réglage des manettes branchées.
@@ -280,6 +280,6 @@ test('manettes : l’assistant, branché sur les manettes et rouvrable', () => {
   assert.match(frontend, /if \(controllerWizard\) \{\s*if \(down\) wizardButton\(name\);\s*return;/);
   assert.match(frontend, /if \(other\) w\.problem = t\('\{bouton\} sert déjà à \{fonction\}'/);
   // Le réglage gardé sert au menu et à l'INI de VPX.
-  assert.match(frontend, /const input = vpxHeadsetInput\(readTextIfExists\(vr\.ini\), controllerSetting\(\)\);/);
+  assert.match(frontend, /const input = vpxHeadsetInput\(readTextIfExists\(vr\.ini\), controllerSetting\(\), headsetCoin\(loadCabinetSet\(loc\.dataDir\)\)\);/);
   assert.match(read('packages', 'core', 'src', 'systemmenu.ts'), /entries: \['cabinet', 'vpx', 'dmd', 'realite-virtuelle'[\s\S]*entries: \['vr', 'vr-calibrate', 'vr-controllers', 'vr-mirror', 'vr-audio', 'vision3d', 'anaglyph']/);
 });

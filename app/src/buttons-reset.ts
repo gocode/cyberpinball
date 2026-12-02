@@ -94,7 +94,7 @@ export function resetConsequences(): string {
 export function describeReset(reset: ButtonsReset): string[] {
   const blocking = reset.sync.plan.findings.filter((f) => f.severity === 'blocking');
   return [
-    t('Flippers : Maj gauche / Maj droite · Start : 1 · Exit : Échap · Crédit : 5 · Lanceur : Entrée.'),
+    t('Flippers : Maj gauche / Maj droite · Start : 1 · Exit : Échap · 1 crédit : 5 · Lanceur : Entrée.'),
     t('Interface : précédent, suivant, valider, retour sur les flippers, Start et Exit.'),
     describeSync(reset, blocking),
   ];

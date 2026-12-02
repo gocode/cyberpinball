@@ -13,8 +13,10 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
 import { isInputKey, joystickButton } from './buttons';
+import { carryCoinButtons, COIN_LAYOUT, savedBeforeCoinChange } from './credit-reprise';
 import { t } from './i18n';
 import type { Cabinet } from './model';
+import { loadCabinetSet } from './store';
 
 /** Relevé remplacé par la dernière remise aux touches par défaut, dans le dossier des données. */
 export const BUTTONS_BACKUP_FILE = 'boutons-precedents.json';
@@ -28,6 +30,8 @@ export interface ButtonsBackup {
   navigation?: Cabinet['navigation'];
   /** Réglages [Input] laissés à la main dans VPX, que la remise reprend. */
   vpxManual?: string[];
+  /** Rangement des monnayeurs dans `buttons` (credit-reprise.ts) ; absent : relevé d'une version d'avant. */
+  coinLayout?: number;
 }
 
 type ButtonsOf = Pick<Cabinet, 'buttons' | 'navigation'>;
@@ -56,6 +60,7 @@ export function saveButtonsBackup(dataDir: string, cabinet: Cabinet & { id?: str
     ...(cabinet.buttons ? { buttons: { ...cabinet.buttons } } : {}),
     ...(cabinet.navigation ? { navigation: { ...cabinet.navigation } } : {}),
     ...(cabinet.vpxManual?.length ? { vpxManual: [...cabinet.vpxManual] } : {}),
+    coinLayout: COIN_LAYOUT,
   };
   writeFileAtomic(path.join(dataDir, BUTTONS_BACKUP_FILE), JSON.stringify(backup, null, 2) + '\n');
   return backup;
@@ -71,6 +76,10 @@ export function loadButtonsBackup(dataDir: string, configuration?: string): Butt
   }
   if (!backup || typeof backup.at !== 'string' || (!backup.buttons && !backup.navigation)) return undefined;
   if (configuration && backup.configuration && backup.configuration !== configuration) return undefined;
+  // Relevé gardé par une version d'avant : ses monnayeurs se rétablissent comme ceux de cabinet.json.
+  if (backup.buttons && backup.coinLayout !== COIN_LAYOUT && (savedBeforeCoinChange(backup.at) || loadCabinetSet(dataDir)?.coinsCarried)) {
+    return { ...backup, buttons: carryCoinButtons(backup.buttons, backup.at) };
+  }
   return backup;
 }
 
