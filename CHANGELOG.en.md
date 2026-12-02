@@ -9,6 +9,10 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- Cabinet set up before the coin buttons changed: each key goes back to the VPX coin it used to send. Your former "Coin" key now sits under "1/2 credit" (advanced buttons), and tables that stopped taking your coin accept it again. Nothing to set up.
+- Coin buttons are now named after what they pay: "1 credit" and "1/2 credit" (depending on the table pricing), then "Coin slot 3" and "Coin slot 4".
+- VR headset: on a carried-over cabinet, the controllers' "Coin" button sends the same coin as before again.
+- Future Pinball and Zen games with joystick buttons: every one of your coin buttons inserts a coin, whichever button it is recorded under.
 - A ROM that fails to start is now reported, when you come back from the game and in the table diagnosis: you see which ROM, which files are missing from its zip and what to do.
 - VPX script error messages no longer show broken accents ("propriÃ©tÃ©" reads "propriété" again), on screen and in the log.
 - Screen layout: when a configured screen is not connected, the arrow keys no longer cause an error. The editor names the missing screen and says what to do (plug it back in or pick another one), and its saved area is kept.

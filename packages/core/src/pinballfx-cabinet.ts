@@ -46,7 +46,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
-import { buttonKeys, coinButton, windowsVk, type ButtonsSource } from './buttons';
+import { buttonKeys, COIN_BUTTONS, windowsVk, type ButtonsSource } from './buttons';
 import { centeredDmdBand } from './dmdscreen';
 import { IniDocument } from './ini';
 import type { ButtonId, DmdKind, Rotation } from './model';
@@ -292,9 +292,11 @@ export function joystickKeysFor(source: ButtonsSource, table: Partial<Record<But
   const map = new Map<string, string[]>();
   const game = buttonKeys(source?.buttons);
   for (const [id, keys] of Object.entries(table) as [ButtonId, string[]][]) {
-    // Une borne sans Crédit 1 (Crédit 2 seul) : son monnayeur envoie la touche de pièce du jeu.
-    const code = game[id] ?? (id === 'credit' ? game[coinButton(game)] : undefined);
-    if (isJoystickCode(code)) map.set(code, [...new Set([...(map.get(code) ?? []), ...keys])]);
+    // La touche de pièce du jeu : chacun des monnayeurs de la borne l'envoie, quel que soit le bouton
+    // (Crédit à Crédit 4) où il est relevé.
+    for (const code of (id === 'credit' ? COIN_BUTTONS : [id]).map((button) => game[button])) {
+      if (isJoystickCode(code)) map.set(code, [...new Set([...(map.get(code) ?? []), ...keys])]);
+    }
   }
   return map;
 }

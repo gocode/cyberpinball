@@ -268,7 +268,7 @@ test('encodeur sur d’autres touches : chaque action suit son bouton', () => {
     plan.silenced.map((s) => `${s.action}:${s.button}`),
     ['Credit3:credit'],
   );
-  assert.ok(plan.findings.some((f) => f.severity === 'info' && f.message.includes('Crédit 3 (3, désormais Crédit)')));
+  assert.ok(plan.findings.some((f) => f.severity === 'info' && f.message.includes('Monnayeur 3 (3, désormais 1 crédit)')));
   // MagnaSave passés : touches de VPX par défaut.
   assert.equal(input(ini, 'LeftMagna'), 'Key;224');
   assert.equal(input(ini, 'UIUp'), 'Key;224');
@@ -531,7 +531,7 @@ test('joysticks : un bouton se relève, se nomme et se refuse en double comme un
   const buttons: CabinetButtons = { ...DEFAULT_BUTTONS, leftFlipper: joy(0), rightFlipper: joy(1), start: joy(2), exit: joy(3) };
   assert.deepEqual(buttonProblems(buttons), []);
   assert.deepEqual(buttonKeys(buttons), buttons);
-  assert.deepEqual(buttonProblems({ ...buttons, credit: joy(2) }), ['Start et Crédit : même touche (Bouton 3 du joystick)']);
+  assert.deepEqual(buttonProblems({ ...buttons, credit: joy(2) }), ['Start et 1 crédit : même touche (Bouton 3 du joystick)']);
   // Les boutons pilotent l'interface ; les flèches d'un clavier aussi.
   assert.deepEqual(navigationKeys({ buttons: buttons }).previous, [joy(0), 'ArrowLeft', 'ArrowUp']);
   assert.deepEqual(navigationKeys({ buttons: buttons }).confirm, [joy(2), 'Enter', 'NumpadEnter']);

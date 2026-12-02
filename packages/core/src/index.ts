@@ -21,6 +21,7 @@ export * from './sync';
 export * from './gameorientation';
 export * from './store';
 export * from './configurations';
+export * from './credit-reprise';
 export * from './locations';
 export * from './tables';
 export * from './pinballfx';

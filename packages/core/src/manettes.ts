@@ -525,7 +525,7 @@ function vpxButton(element: ControllerElement, staged = false): string {
  * autre rôle : le plugin les reconnaît (numéros 52 et 53 de VPX 10.8.1 et 10.9.0 : vpxCalibrationActions) et ne les
  * laisse jamais à la table.
  */
-export function vpxMappingsFor(setting: ControllerSetting): Record<string, string[]> {
+export function vpxMappingsFor(setting: ControllerSetting, coin: 'Credit1' | 'Credit2' = 'Credit2'): Record<string, string[]> {
   const f = setting.functions;
   const combo = calibrationCombo(setting.profile);
   const button = (fn: HeadsetFunction, staged = false) => (f[fn] ? [vpxButton(f[fn]!, staged)] : []);
@@ -544,7 +544,7 @@ export function vpxMappingsFor(setting: ControllerSetting): Record<string, strin
     UIDown: axes.map(([, y]) => xr(y, -UI_STICK)),
     InGameUI: button('menu'),
     Pause: button('retour'),
-    Credit2: button('credit'),
+    [coin]: button('credit'),
     ExitGame: button('quitter'),
     LaunchBall: button('lancer'),
     VRControllerCalibration: [`Key;${VPX_CALIBRATION_KEYS.VRControllerCalibration}`],
@@ -569,14 +569,14 @@ const isXr = (part: string) => /^OpenXR;/i.test(part.trim());
  * manque une, InputManager::SetDeviceDefaultMapping), le lanceur sur l'axe du lanceur (tiré vers soi)
  * et les secousses sur celui qui déplace la sélection. Seules les valeurs qui changent sont rendues.
  */
-export function vpxHeadsetInput(text: string, setting: ControllerSetting = defaultControllerSetting('touch')): VpxSetting[] {
+export function vpxHeadsetInput(text: string, setting: ControllerSetting = defaultControllerSetting('touch'), coin?: 'Credit1' | 'Credit2'): VpxSetting[] {
   const doc = IniDocument.parse(text);
   const settings: VpxSetting[] = [];
   const put = (key: string, value: string) => {
     if ((doc.get(INPUT, key) ?? '').trim() !== value) settings.push({ section: INPUT, key, value });
   };
   put('Device.OpenXR.NoAutoLayout', '1');
-  const mappings = vpxMappingsFor(setting);
+  const mappings = vpxMappingsFor(setting, coin);
   const inIni = doc
     .entries()
     .filter((e) => e.section.toLowerCase() === INPUT.toLowerCase() && /^Mapping\./i.test(e.key) && !SENSOR_KEY.test(e.key))

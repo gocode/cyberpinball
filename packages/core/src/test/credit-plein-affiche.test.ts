@@ -21,13 +21,13 @@ test('crédit plein : le bouton affiché d’office envoie Credit2, la petite pi
   assert.equal(DEFAULT_BUTTONS.credit2, undefined, 'la petite pièce n’a pas de touche d’office');
 });
 
-test('crédit plein : les monnayeurs se nomment Crédit, Crédit 2, Crédit 3, Crédit 4 (plus de « Petite pièce »)', () => {
+test('crédit plein : les monnayeurs se nomment par ce qu’ils paient, à l’écran comme dans les messages', () => {
   setLanguage('fr');
-  assert.deepEqual(COIN_BUTTONS.map((id) => buttonInfo(id).label), ['Crédit', 'Crédit 2', 'Crédit 3', 'Crédit 4']);
-  assert.ok(!buttonProblems(BASE).join(' ').includes('Petite pièce'), 'le message d’erreur ne cite plus la petite pièce');
-  assert.ok(buttonProblems(BASE).some((p) => p.includes('Crédit 2')), 'sans monnayeur, le message nomme Crédit 2');
+  assert.deepEqual(COIN_BUTTONS.map((id) => buttonInfo(id).label), ['1 crédit', '1/2 crédit', 'Monnayeur 3', 'Monnayeur 4']);
+  assert.doesNotMatch(buttonProblems(BASE).join(' '), /Petite pièce|Crédit [1-4]/, 'le message d’erreur ne cite plus les anciens noms');
+  assert.ok(buttonProblems(BASE).some((p) => p.includes('1/2 crédit')), 'sans monnayeur, le message nomme le demi-crédit');
   setLanguage('en');
-  assert.equal(buttonInfo('credit2').label, 'Coin 2');
+  assert.deepEqual(COIN_BUTTONS.map((id) => buttonInfo(id).label), ['1 credit', '1/2 credit', 'Coin slot 3', 'Coin slot 4']);
   setLanguage('fr');
 });
 

@@ -11,6 +11,10 @@ son interface).
 
 ## 0.2.6
 
+- Borne réglée avant le changement des monnayeurs : chaque touche revient sur la pièce de VPX qu'elle envoyait. Ton ancienne touche "Crédit" est maintenant rangée sous "1/2 crédit" (boutons avancés), et les tables qui n'acceptaient plus ta pièce la reprennent. Rien à régler de ton côté.
+- Les boutons de monnayeur se nomment par ce qu'ils paient : "1 crédit" et "1/2 crédit" (selon le tarif de la table), puis "Monnayeur 3" et "Monnayeur 4".
+- Casque VR : sur une borne reprise, le bouton "Crédit" des manettes envoie de nouveau la même pièce qu'avant.
+- Future Pinball et jeux Zen avec des boutons de joystick : chacun de tes monnayeurs insère une pièce, quel que soit le bouton sous lequel il est relevé.
 - Une ROM qui ne démarre pas est maintenant signalée, au retour de la partie et dans le diagnostic de la table : tu vois quelle ROM, quels fichiers manquent dans son zip et quoi faire.
 - Les messages d'erreur de script de VPX ne s'affichent plus avec des accents cassés ("propriÃ©tÃ©" redevient "propriété"), à l'écran comme dans le journal.
 - Disposition des écrans : quand un écran configuré n'est pas branché, les flèches ne provoquent plus d'erreur. L'éditeur nomme l'écran absent et dit quoi faire (le rebrancher ou en choisir un autre), et sa zone enregistrée est gardée.

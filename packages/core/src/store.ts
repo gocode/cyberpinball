@@ -19,6 +19,7 @@ import {
   type ConfigurationChoice,
 } from './configurations';
 import { setButtonNames } from './button-names';
+import { carryCoins, COIN_LAYOUT } from './credit-reprise';
 import { t } from './i18n';
 import type { Cabinet, ObservedDisplay } from './model';
 import type { OwnedMemory, SyncFinding } from './sync';
@@ -27,29 +28,45 @@ export const CABINET_FILE = 'cabinet.json';
 export const OWNED_MEMORY_FILE = 'vpx-owned.json';
 /** Copie de l'ancien cabinet.json (un seul modèle), faite à sa conversion. */
 export const CABINET_V1_BACKUP = 'cabinet-v1.json';
+/** Copie de cabinet.json d'avant la reprise des monnayeurs (credit-reprise.ts). */
+export const CABINET_COINS_BACKUP = 'cabinet-avant-monnayeurs.json';
 const BACKUPS_KEPT = 10;
 
 /**
- * Toutes les configurations de la borne. Un cabinet.json d'avant les
- * configurations est converti à la première lecture : l'ancien fichier est gardé
- * à côté (cabinet-v1.json), puis le nouveau est enregistré.
+ * Toutes les configurations de la borne. Un cabinet.json d'une version d'avant est
+ * repris à la première lecture, l'ancien fichier gardé à côté : un seul modèle
+ * devient la première configuration (cabinet-v1.json), et les monnayeurs d'une
+ * borne réglée avant leur changement sont rangés sous le bouton qui envoie la même
+ * pièce (cabinet-avant-monnayeurs.json).
  */
 export function loadCabinetSet(home: string): CabinetSet | undefined {
   const file = path.join(home, CABINET_FILE);
   if (!fs.existsSync(file)) return undefined;
-  const { set, migrated } = toCabinetSet(readJsonFile(file));
-  if (migrated) {
-    const backup = path.join(home, CABINET_V1_BACKUP);
-    if (!fs.existsSync(backup)) fs.copyFileSync(file, backup);
-    saveCabinetSet(home, set);
+  const { set: read, migrated } = toCabinetSet(readJsonFile(file));
+  const set = carryCoins(read, createdAt(home));
+  if (migrated) keepCopy(file, path.join(home, CABINET_V1_BACKUP));
+  if (set.coinsCarried && !read.coinsCarried) {
+    keepCopy(file, path.join(home, CABINET_COINS_BACKUP));
+    console.log('Monnayeurs : borne réglée avant le changement de « Crédit », chaque touche reste sur la pièce de VPX qu’elle envoyait.'); // i18n-ignore : journal
   }
+  if (migrated || set !== read) saveCabinetSet(home, set);
   return set;
 }
 
 export function saveCabinetSet(home: string, set: CabinetSet): string {
   const file = path.join(home, CABINET_FILE);
-  writeFileAtomic(file, JSON.stringify({ ...set, updatedAt: new Date().toISOString() }, null, 2) + '\n');
+  writeFileAtomic(file, JSON.stringify({ ...set, coinLayout: COIN_LAYOUT, updatedAt: new Date().toISOString() }, null, 2) + '\n');
   return file;
+}
+
+/** Création du dossier des données : depuis quand cette borne existe ; undefined si le disque ne la garde pas. */
+function createdAt(dir: string): number | undefined {
+  const at = fs.statSync(dir).birthtimeMs;
+  return at > 0 ? at : undefined;
+}
+
+function keepCopy(file: string, copy: string): void {
+  if (!fs.existsSync(copy)) fs.copyFileSync(file, copy);
 }
 
 /** Lit, modifie et réenregistre l'ensemble des configurations. */

@@ -68,6 +68,8 @@ import {
   type LinkTransport,
   linkTransportSince,
   loadCabinet,
+  loadCabinetSet,
+  headsetCoin,
   lockbarMarks,
   lockbarPlace,
   lockbarVpxSettings,
@@ -2122,7 +2124,7 @@ export function createVrFrontend(ctx: VrFrontendContext) {
       // Profil graphique selon la carte du casque (vr-profil.ts), dans les clés vides seulement.
       vrProfileApplied = applyVrProfile(vr.ini, details);
       // Manettes : la même règle qu'au menu (manettes.ts), et plus d'alignement de la table sur les manettes.
-      const input = vpxHeadsetInput(readTextIfExists(vr.ini), controllerSetting());
+      const input = vpxHeadsetInput(readTextIfExists(vr.ini), controllerSetting(), headsetCoin(loadCabinetSet(loc.dataDir)));
       if (input.length) {
         writeIniSettings(vr.ini, input);
         details.push(`manettes : ${input.length} liaison(s) de VPX alignée(s) sur celles du front-end`); // i18n-ignore : journal

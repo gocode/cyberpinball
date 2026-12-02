@@ -43,7 +43,7 @@ export interface ButtonInfo {
   advanced?: boolean;
   /**
    * Sans touche (passé dans l'assistant), le bouton n'en garde aucune dans [Input] : une valeur vide rendrait
-   * sa touche par défaut à VPX (Crédit 1 sur 5), alors que la borne n'a pas ce monnayeur.
+   * sa touche par défaut à VPX (le 5 du demi-crédit), alors que la borne n'a pas ce monnayeur.
    */
   noKeyWhenUnset?: boolean;
 }
@@ -58,8 +58,9 @@ export const BUTTONS: readonly ButtonInfo[] = [
   { id: 'rightFlipper', get label() { return t('Flipper droit'); }, required: true, default: 'ShiftRight', vpx: ['RightFlipper', 'RightStagedFlipper', 'UIDown'] },
   { id: 'start', label: 'Start', required: true, default: 'Digit1', vpx: ['Start'] },
   { id: 'exit', label: 'Exit', required: true, default: 'Escape', vpx: ['ExitGame'] },
-  // Crédit 1 est facultatif depuis le 26/11/2026 : une borne peut n'avoir que Crédit 2 (au moins un monnayeur de Crédit 1 à 4, COIN_RULE).
-  { id: 'credit', get label() { return t('Crédit'); }, get how() { return t('Le monnayeur principal : la pièce qui paie un crédit plein sur la plupart des tables (selon le tarif de la table, une pièce peut ne pas suffire : insère-en alors une deuxième)'); }, required: false, default: 'Digit5', vpx: ['Credit2'], noKeyWhenUnset: true },
+  // Les monnayeurs se nomment par ce qu'ils paient : « 1 crédit » (Credit2 de VPX) et « 1/2 crédit » (Credit1) ; leur valeur
+  // dépend du tarif de la table, et celle des deux autres n'a pas de nom. Aucun n'est obligatoire seul (COIN_BUTTONS).
+  { id: 'credit', get label() { return t('1 crédit'); }, get how() { return t('La pièce qui paie un crédit sur la plupart des tables (selon le tarif de la table, une seule peut ne pas suffire : insère-en alors une deuxième)'); }, required: false, default: 'Digit5', vpx: ['Credit2'], noKeyWhenUnset: true },
   { id: 'plunger', get label() { return t('Lanceur'); }, required: true, default: 'Enter', vpx: ['LaunchBall'] },
   { id: 'leftMagna', get label() { return t('MagnaSave gauche'); }, required: false, default: 'ControlLeft', vpx: ['LeftMagna', 'UILeft'] },
   { id: 'rightMagna', get label() { return t('MagnaSave droit'); }, required: false, default: 'ControlRight', vpx: ['RightMagna', 'UIRight'] },
@@ -132,9 +133,9 @@ export const BUTTONS: readonly ButtonInfo[] = [
   { id: 'volumeMute', get label() { return t('Muet'); }, get how() { return t('Coupe ou rétablit le son de toute la borne'); }, required: false, vpx: [] },
   // Boutons avancés (section repliée « Boutons avancés ») : des actions de VPX 10.8.1 qu'aucun encodeur
   // n'envoie d'office. Sans touche, l'action garde celle de VPX (ou aucune) : rien n'est écrit.
-  { id: 'credit2', get label() { return t('Crédit 2'); }, get how() { return t('Le deuxième monnayeur, celui de la petite pièce (Crédit 1 de VPX) : selon le tarif de la table, il ne paie souvent qu’un demi-crédit, il en faut alors deux pour une partie'); }, required: false, vpx: ['Credit1'], advanced: true, noKeyWhenUnset: true },
-  { id: 'credit3', get label() { return t('Crédit 3'); }, get how() { return t('Un troisième monnayeur, pour les tables qui en ont trois'); }, required: false, vpx: ['Credit3'], advanced: true },
-  { id: 'credit4', get label() { return t('Crédit 4'); }, get how() { return t('Un quatrième monnayeur, pour les tables qui en ont quatre'); }, required: false, vpx: ['Credit4'], advanced: true },
+  { id: 'credit2', get label() { return t('1/2 crédit'); }, get how() { return t('La petite pièce (Crédit 1 de VPX) : selon le tarif de la table, elle ne paie souvent qu’un demi-crédit, il en faut alors deux pour une partie ; quelques tables n’acceptent qu’elle'); }, required: false, vpx: ['Credit1'], advanced: true, noKeyWhenUnset: true },
+  { id: 'credit3', get label() { return t('Monnayeur 3'); }, get how() { return t('Un troisième monnayeur, pour les tables qui en ont trois'); }, required: false, vpx: ['Credit3'], advanced: true },
+  { id: 'credit4', get label() { return t('Monnayeur 4'); }, get how() { return t('Un quatrième monnayeur, pour les tables qui en ont quatre'); }, required: false, vpx: ['Credit4'], advanced: true },
   // Lockbar de VPX : le bouton « Fire » des flippers à barre de verrouillage (Alt gauche d'office).
   { id: 'lockbar', get label() { return t('Fire (barre de verrouillage)'); }, get how() { return t('Le bouton de la barre de verrouillage, en bas de la façade : « Fire » sur les tables qui s’en servent (multibille, tir spécial)'); }, required: false, vpx: ['Lockbar'], advanced: true },
   { id: 'showRules', get label() { return t('Afficher les règles'); }, get how() { return t('Affiche les règles de la table, quand elle en a'); }, required: false, vpx: ['ShowRules'], advanced: true },
@@ -148,10 +149,10 @@ export const BUTTONS: readonly ButtonInfo[] = [
 /** Boutons avancés, dans l'ordre de leur section. */
 export const ADVANCED_BUTTONS: readonly ButtonInfo[] = BUTTONS.filter((b) => b.advanced);
 
-/** Les monnayeurs : une borne en a au moins un (Crédit 1 à 4). */
+/** Les monnayeurs : une borne en a au moins un. */
 export const COIN_BUTTONS: readonly ButtonId[] = ['credit', 'credit2', 'credit3', 'credit4'];
 
-/** Le premier monnayeur qui a une touche (Crédit 1 si aucun : une borne valide en a un). */
+/** Le premier monnayeur qui a une touche (« 1 crédit » si aucun : une borne valide en a un). */
 export function coinButton(keys: CabinetButtons): ButtonId {
   return COIN_BUTTONS.find((id) => keys[id]) ?? 'credit';
 }
@@ -246,8 +247,8 @@ export const GAME_KEYS: KeySet = {
   move: { previous: 'leftFlipper', next: 'rightFlipper', confirm: 'start', exit: 'exit' },
   tried: MAIN_GAME_BUTTONS,
   refused: (_id, code) => refusedKey(code),
-  // Crédit 1 à 4 : au moins un monnayeur, pas forcément le premier.
-  needsOne: { ids: COIN_BUTTONS, problem: () => t('Aucun monnayeur : relève Crédit, ou Crédit 2, 3 ou 4 dans les boutons avancés') },
+  // Au moins un monnayeur, pas forcément le premier.
+  needsOne: { ids: COIN_BUTTONS, problem: () => t('Aucun monnayeur : relève le bouton 1 crédit, ou 1/2 crédit, Monnayeur 3 ou 4 dans les boutons avancés') },
 };
 
 /**
@@ -1184,10 +1185,10 @@ const VPX_ACTION_LABELS: Record<string, string> = {
   get UIDown() { return t('Menu de VPX : ligne suivante'); },
   get UILeft() { return t('Menu de VPX : diminuer ou annuler'); },
   get UIRight() { return t('Menu de VPX : augmenter ou valider'); },
-  get Credit1() { return t('Crédit 2'); },
-  get Credit2() { return t('Crédit'); },
-  get Credit3() { return t('Crédit 3'); },
-  get Credit4() { return t('Crédit 4'); },
+  get Credit1() { return t('1/2 crédit'); },
+  get Credit2() { return t('1 crédit'); },
+  get Credit3() { return t('Monnayeur 3'); },
+  get Credit4() { return t('Monnayeur 4'); },
   get Lockbar() { return t('Bouton de la lockbar'); },
   get PerfOverlay() { return t('Statistiques d’affichage'); },
   get InGameUI() { return t('Menu de VPX'); },
