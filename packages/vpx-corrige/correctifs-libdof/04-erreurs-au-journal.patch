@@ -1,0 +1,120 @@
+Cyber Pinball. libdof filtered its log with "level > configured level", but DOF_LogLevel puts WARN and ERROR after
+INFO: at the default level, which the DOF plugin of VPX never changes, no warning or error reached the VPX log. The
+plugin also ignores the WARN level, so warnings are passed to it as INFO lines starting with "Warning: ". Identical
+warnings and errors repeated by a loop are limited to 5, then one every 10 seconds.
+
+diff --git a/src/Logger.cpp b/src/Logger.cpp
+index e206046..0eecf45 100644
+--- a/src/Logger.cpp
++++ b/src/Logger.cpp
+@@ -2,9 +2,74 @@
+ 
+ #include "DOF/Config.h"
+ 
++#include <chrono>
++#include <cstdio>
++#include <mutex>
++#include <string>
++#include <unordered_map>
++
+ namespace DOF
+ {
+ 
++// Modified by Cyber Pinball, 2026-12-02 (patched Cyber Pinball 16): DOF_LogLevel is not ordered by severity (DEBUG comes
++// after ERROR), so "logLevel > level" dropped every warning and error at the default INFO level. The DOF plugin of VPX
++// also ignores DOF_LogLevel_WARN: warnings reach it as INFO lines starting with "Warning: ". A warning or error repeated
++// by a loop is written 5 times, then at most once every 10 seconds, with the number of lines left out.
++namespace
++{
++
++int Severity(DOF_LogLevel logLevel)
++{
++   switch (logLevel)
++   {
++      case DOF_LogLevel_DEBUG: return 0;
++      case DOF_LogLevel_INFO: return 1;
++      case DOF_LogLevel_WARN: return 2;
++      default: return 3;
++   }
++}
++
++// -1 to leave this line out, otherwise the number of identical lines left out since the last one written.
++int Admit(const std::string& text)
++{
++   struct Seen
++   {
++      int written = 0;
++      int leftOut = 0;
++      std::chrono::steady_clock::time_point last;
++   };
++   // Never destroyed: libdof may still log while the DLL unloads.
++   static auto* mutex = new std::mutex();
++   static auto* seen = new std::unordered_map<std::string, Seen>();
++
++   std::lock_guard<std::mutex> lock(*mutex);
++   if (seen->size() >= 256 && seen->find(text) == seen->end())
++      seen->clear();
++   Seen& line = (*seen)[text];
++   const auto now = std::chrono::steady_clock::now();
++   if (line.written >= 5 && now - line.last < std::chrono::seconds(10))
++   {
++      ++line.leftOut;
++      return -1;
++   }
++   if (line.written < 5)
++      ++line.written;
++   line.last = now;
++   const int leftOut = line.leftOut;
++   line.leftOut = 0;
++   return leftOut;
++}
++
++void Forward(DOF_LogCallback callback, DOF_LogLevel logLevel, const char* format, ...)
++{
++   va_list args;
++   va_start(args, format);
++   callback(logLevel, format, args);
++   va_end(args);
++}
++
++}
++
+ void Log(DOF_LogLevel logLevel, const char* format, ...)
+ {
+    va_list args;
+@@ -17,9 +82,33 @@ void Log(DOF_LogLevel logLevel, const char* format, va_list args)
+ {
+    static Config* pConfig = Config::GetInstance();
+    auto callback = pConfig->GetLogCallback();
+-   if (!callback || logLevel > pConfig->GetLogLevel())
++   if (!callback || Severity(logLevel) < Severity(pConfig->GetLogLevel()))
+       return;
+-   callback(logLevel, format, args);
++   if (logLevel != DOF_LogLevel_WARN && logLevel != DOF_LogLevel_ERROR)
++   {
++      callback(logLevel, format, args);
++      return;
++   }
++
++   va_list copy;
++   va_copy(copy, args);
++   const int size = vsnprintf(nullptr, 0, format, copy);
++   va_end(copy);
++   if (size <= 0)
++      return;
++   std::string text(static_cast<size_t>(size) + 1, '\0');
++   vsnprintf(&text[0], text.size(), format, args);
++   text.resize(static_cast<size_t>(size));
++
++   const int leftOut = Admit(text);
++   if (leftOut < 0)
++      return;
++   if (leftOut > 0)
++      text += " (" + std::to_string(leftOut) + " identical lines left out)";
++   if (logLevel == DOF_LogLevel_WARN)
++      Forward(callback, DOF_LogLevel_INFO, "Warning: %s", text.c_str());
++   else
++      Forward(callback, DOF_LogLevel_ERROR, "%s", text.c_str());
+ }
+ 
+ }

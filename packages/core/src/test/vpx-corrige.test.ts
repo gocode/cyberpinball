@@ -450,9 +450,40 @@ test('série 6, bibliothèque DOF : posée à côté du plugin-dof64.dll officie
   }
 });
 
+test('série 16, libdof : fondus à la bonne vitesse, avertissements et erreurs au journal de VPX, banc à chaque construction', () => {
+  // 02/12/2026 : un fondu de 600 ms durait 1,1 s sur toutes les cartes (alarme réenregistrée avancée deux fois), et le
+  // journal de VPX ne disait rien des erreurs de libdof (DOF_LogLevel comparé comme s'il était rangé par gravité).
+  const dir = path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs-libdof');
+  const fades = fs.readFileSync(path.join(dir, '03-alarmes-des-fondus.patch'), 'utf8');
+  const log = fs.readFileSync(path.join(dir, '04-erreurs-au-journal.patch'), 'utf8');
+  const changed = (diff: string) => [...diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]);
+  for (const diff of [fades, log]) {
+    assert.doesNotMatch(diff, /\r/, 'fins de ligne LF, comme les sources de libdof');
+    assert.match(diff, /Modified by Cyber Pinball, \d{4}-\d{2}-\d{2} \(patched Cyber Pinball 16\)/);
+    assert.doesNotMatch(diff, /^diff --git a\/include\//m, 'aucun en-tête public de libdof touché');
+    assert.doesNotMatch(diff, /@[a-z0-9-]+\.(com|org|net)/i, 'pas d’adresse électronique recopiée de l’amont');
+  }
+  assert.deepEqual(changed(fades), ['src/pinballsupport/AlarmHandler.cpp', 'src/pinballsupport/AlarmHandler.h']);
+  assert.match(fades, /^\+.*m_nextIntervalAlarmId\+\+\);$/m, 'chaque enregistrement a son numéro');
+  assert.match(fades, /^-\s+std::vector<size_t> toUpdateIndices;$/m, 'plus d’avance par position dans la liste');
+  assert.deepEqual(changed(log), ['src/Logger.cpp']);
+  assert.match(log, /^\+.*Severity\(logLevel\) < Severity\(pConfig->GetLogLevel\(\)\)/m, 'la gravité, pas le numéro du niveau');
+  assert.match(log, /"Warning: %s"/, 'le plugin officiel n’écrit pas DOF_LogLevel_WARN : l’avertissement passe en INFO');
+
+  // Le banc compile les fichiers corrigés et arrête la construction : à garder pour toute nouvelle version de libdof.
+  const recette = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'vpx-corrige.mjs'), 'utf8');
+  assert.match(recette, /^ {2}checkLibdof\(cmake, src\);$/m);
+  assert.match(recette, /run\(path\.join\(build, 'Release', 'banc-libdof\.exe'\)/);
+  assert.match(recette, /PINMAME_PATCHES, LIBDOF_BENCH,/, 'le banc fait partie des entrées du certificat');
+  const bench = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'banc-libdof', 'banc.cpp'), 'utf8');
+  for (const piece of ['CheckFades(1)', 'CheckFades(2)', 'Warning: carte 2 absente', 'return failures ? 1 : 0;']) assert.ok(bench.includes(piece), `banc : ${piece}`);
+  for (const doc of ['LISEZMOI.md', 'README.md'])
+    assert.ok(fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', doc), 'utf8').includes('`banc-libdof/`'), `${doc} décrit les correctifs`);
+});
+
 test('série 6 : correctifs de libdof (amont 0383246 et c79bcff), recette, fabrication, sources et diagnostic accordés', () => {
   const dir = path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs-libdof');
-  const patches = fs.readdirSync(dir).sort();
+  const patches = fs.readdirSync(dir).sort().slice(0, 2);
   assert.deepEqual(patches, ['01-dudescab-sans-second-arret.patch', '02-fils-de-sortie-attendus.patch']);
   const diffs = patches.map((p) => fs.readFileSync(path.join(dir, p), 'utf8'));
   for (const diff of diffs) {

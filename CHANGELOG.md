@@ -11,6 +11,8 @@ son interface).
 
 ## 0.2.6
 
+- VPX corrigé, série 16 : les fondus de tes toys ne durent plus le double de ce que prévoit la table. La bibliothèque DOF avançait deux fois la minuterie de chaque fondu.
+- VPX corrigé, série 16 : les avertissements et les erreurs de la bibliothèque DOF arrivent maintenant dans le journal de VPX, donc dans tes rapports. Avant, ils étaient tous perdus.
 - Réglages en partie : quand le DMD touche un bord de l'écran (la bande DMD d'un fronton, par exemple), les coins que tu tires à la souris restent entiers à l'écran, et la taille affichée d'un petit DMD posé dans un coin aussi.
 - Réglages en partie : avec un grand DMD sur l'écran du plateau, le menu se raccourcit à côté de lui au lieu de le cacher ; ses lignes défilent.
 - Disposition des écrans : les coins des zones qui touchent un bord restent entiers à l'écran.

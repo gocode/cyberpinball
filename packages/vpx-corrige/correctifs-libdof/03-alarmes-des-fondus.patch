@@ -1,0 +1,114 @@
+Backport onto libdof eef645d9 (the libdof of VPX 10.8.1-5436) of upstream libdof commit de06bd78 ("alarms: advance
+the interval alarms that fired, not the ones at their index", 2026-11-26). An interval alarm handler that registers
+itself again while it runs, as FadeEffect does every 30 ms, moved the entries of the list: its new registration was
+advanced a second time, so fades ran at half speed and other interval alarms were delayed.
+
+diff --git a/src/pinballsupport/AlarmHandler.cpp b/src/pinballsupport/AlarmHandler.cpp
+index a9afb5a..c40f6fb 100644
+--- a/src/pinballsupport/AlarmHandler.cpp
++++ b/src/pinballsupport/AlarmHandler.cpp
+@@ -113,7 +113,7 @@ void AlarmHandler::RegisterIntervalAlarm(int intervalMs, AlarmCallback intervalA
+    std::lock_guard<std::recursive_mutex> lock(m_intervalAlarmMutex);
+ 
+    UnregisterIntervalAlarm(intervalAlarmHandler);
+-   m_intervalAlarmList.emplace_back(intervalMs, intervalAlarmHandler);
++   m_intervalAlarmList.emplace_back(intervalMs, intervalAlarmHandler, m_nextIntervalAlarmId++);
+ }
+ 
+ void AlarmHandler::UnregisterIntervalAlarm(AlarmCallback intervalAlarmHandler)
+@@ -149,20 +149,22 @@ AlarmHandler::TimePoint AlarmHandler::GetNextIntervalAlarm()
+    return minElement->nextAlarm;
+ }
+ 
++// Modified by Cyber Pinball, 2026-12-02 (patched Cyber Pinball 16): backport of upstream de06bd78. The alarms that
++// fired are advanced by registration id, not by their position, which a handler registering itself again moves.
+ bool AlarmHandler::ProcessIntervalAlarms(TimePoint alarmTime)
+ {
+    std::vector<AlarmCallback> toExecute;
+-   std::vector<size_t> toUpdateIndices;
++   std::vector<uint64_t> toUpdate;
+ 
+    {
+       std::lock_guard<std::recursive_mutex> lock(m_intervalAlarmMutex);
+ 
+-      for (size_t i = 0; i < m_intervalAlarmList.size(); ++i)
++      for (const IntervalAlarmSetting& intervalAlarm : m_intervalAlarmList)
+       {
+-         if (m_intervalAlarmList[i].nextAlarm <= alarmTime)
++         if (intervalAlarm.nextAlarm <= alarmTime)
+          {
+-            toExecute.push_back(m_intervalAlarmList[i].intervalAlarmHandler);
+-            toUpdateIndices.push_back(i);
++            toExecute.push_back(intervalAlarm.intervalAlarmHandler);
++            toUpdate.push_back(intervalAlarm.id);
+          }
+       }
+    }
+@@ -183,20 +185,19 @@ bool AlarmHandler::ProcessIntervalAlarms(TimePoint alarmTime)
+    {
+       std::lock_guard<std::recursive_mutex> lock(m_intervalAlarmMutex);
+ 
+-      for (size_t i : toUpdateIndices)
++      size_t next = 0;
++      for (IntervalAlarmSetting& intervalAlarm : m_intervalAlarmList)
+       {
+-         if (i < m_intervalAlarmList.size())
+-         {
+-            auto& intervalAlarm = m_intervalAlarmList[i];
+-            if (intervalAlarm.nextAlarm + std::chrono::milliseconds(intervalAlarm.intervalMs) <= alarmTime)
+-            {
+-               intervalAlarm.nextAlarm = alarmTime + std::chrono::milliseconds(1);
+-            }
+-            else
+-            {
+-               intervalAlarm.nextAlarm = intervalAlarm.nextAlarm + std::chrono::milliseconds(intervalAlarm.intervalMs);
+-            }
+-         }
++         while (next < toUpdate.size() && toUpdate[next] < intervalAlarm.id)
++            ++next;
++         if (next == toUpdate.size())
++            break;
++         if (toUpdate[next] != intervalAlarm.id)
++            continue;
++         if (intervalAlarm.nextAlarm + std::chrono::milliseconds(intervalAlarm.intervalMs) <= alarmTime)
++            intervalAlarm.nextAlarm = alarmTime + std::chrono::milliseconds(1);
++         else
++            intervalAlarm.nextAlarm = intervalAlarm.nextAlarm + std::chrono::milliseconds(intervalAlarm.intervalMs);
+       }
+    }
+ 
+diff --git a/src/pinballsupport/AlarmHandler.h b/src/pinballsupport/AlarmHandler.h
+index a21e29e..36c7cd1 100644
+--- a/src/pinballsupport/AlarmHandler.h
++++ b/src/pinballsupport/AlarmHandler.h
+@@ -7,6 +7,7 @@
+ #include <mutex>
+ #include <chrono>
+ #include <memory>
++#include <cstdint>
+ 
+ namespace DOF
+ {
+@@ -73,11 +74,13 @@ private:
+       int intervalMs;
+       TimePoint nextAlarm;
+       AlarmCallback intervalAlarmHandler;
++      uint64_t id;
+ 
+-      IntervalAlarmSetting(int interval, AlarmCallback handler)
++      IntervalAlarmSetting(int interval, AlarmCallback handler, uint64_t registration)
+          : intervalMs(interval)
+          , intervalAlarmHandler(handler)
+          , nextAlarm(std::chrono::steady_clock::now() + std::chrono::milliseconds(interval))
++         , id(registration)
+       {
+       }
+    };
+@@ -86,6 +89,7 @@ private:
+    std::recursive_mutex m_intervalAlarmMutex;
+    std::vector<AlarmSetting> m_alarmList;
+    std::vector<IntervalAlarmSetting> m_intervalAlarmList;
++   uint64_t m_nextIntervalAlarmId = 1;
+ 
+    TimePoint GetNextAlarm();
+    TimePoint GetNextIntervalAlarm();
