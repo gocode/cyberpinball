@@ -38,6 +38,8 @@ export const VPX_CORRIGE_PUP = 'plugin-pup64.dll';
 export const VPX_CORRIGE_DOF = 'dof64.dll';
 /** Correctifs de libdof (série 6) : la recette les applique aux sources de la libdof de la 5436. */
 export const LIBDOF_PATCHES = path.join(VPX_CORRIGE_SOURCE, 'correctifs-libdof');
+/** Banc de libdof (série 16) : fondus et journal, essayés sur les sources corrigées à chaque construction. */
+export const LIBDOF_BENCH = path.join(VPX_CORRIGE_SOURCE, 'banc-libdof');
 /** Correctifs de bgfx (série 11) : la recette les applique au fork de bgfx de VPX, lié statiquement à l'exécutable. */
 export const BGFX_PATCHES = path.join(VPX_CORRIGE_SOURCE, 'correctifs-bgfx');
 /** Le plugin DMDUtil corrigé (série 15), posé dans <VPX>\plugins\dmdutil ; il charge le dmdutil64.dll officiel. */
@@ -62,7 +64,7 @@ function patchSet(dir) {
  * dépendent). `patch` : numéro de la série de correctifs, nommée en anglais partout où elle se voit (« patched Cyber
  * Pinball 1 ») : version produit de l'exécutable, journal de VPX, release des sources, fiche technique.
  */
-export const VPX_BASE = { commit: 'af26b2d9392b4c9ec3e3edff4bbd69562085a44c', revision: '5436', patch: 15 };
+export const VPX_BASE = { commit: 'af26b2d9392b4c9ec3e3edff4bbd69562085a44c', revision: '5436', patch: 16 };
 VPX_BASE.sha = `af26b2d93-patched-cyberpinball-${VPX_BASE.patch}`;
 
 const work = process.env.CYBERPINBALL_VPX_BUILD ?? path.join(process.env.LOCALAPPDATA ?? os.tmpdir(), 'cpvpx');
@@ -322,6 +324,8 @@ function buildLibdof(cmake, deps) {
   fs.mkdirSync(lib, { recursive: true });
   for (const [dll, name] of LIBDOF_LINKS) importLibrary(path.join(dofDir, dll), path.join(lib, name));
 
+  checkLibdof(cmake, src);
+
   const build = libdofBuildDir();
   run(cmake, ['-S', src, '-B', build, ...GENERATOR, '-DPLATFORM=win', '-DARCH=x64', '-DBUILD_SHARED=ON', '-DBUILD_STATIC=OFF', '-DPOST_BUILD_COPY_EXT_LIBS=OFF'], src, 'libdof : configuration');
   run(cmake, ['--build', build, '--config', 'Release', '--target', 'dof_shared', '--parallel'], src, 'libdof : compilation');
@@ -334,6 +338,18 @@ function buildLibdof(cmake, deps) {
   // La licence de libdof voyage avec sa DLL.
   fs.copyFileSync(path.join(src, 'LICENSE'), path.join(out, 'plugins', 'dof', 'LICENSE-libdof'));
   return path.join(out, 'plugins', 'dof', VPX_CORRIGE_DOF);
+}
+
+/**
+ * Le banc de libdof (série 16, packages/vpx-corrige/banc-libdof) : AlarmHandler.cpp, Logger.cpp et Config.cpp corrigés,
+ * compilés à part. Un fondu qui traîne ou une erreur qui n'arrive pas au journal arrête la construction.
+ */
+function checkLibdof(cmake, src) {
+  const build = `${libdofBuildDir()}-banc`;
+  fs.rmSync(build, { recursive: true, force: true });
+  run(cmake, ['-S', LIBDOF_BENCH, '-B', build, ...GENERATOR, `-DLIBDOF_SRC=${src.split(path.sep).join('/')}`], src, 'libdof : banc, configuration');
+  run(cmake, ['--build', build, '--config', 'Release'], src, 'libdof : banc, compilation');
+  run(path.join(build, 'Release', 'banc-libdof.exe'), [], build, 'libdof : banc (fondus et journal)');
 }
 
 /**
@@ -500,7 +516,7 @@ function buildInputs(cmake) {
   return filesFingerprint([
     fileURLToPath(import.meta.url), path.join(repo, 'scripts', 'vpx-cache.mjs'),
     path.join(repo, 'scripts', 'casque-vr.mjs'),
-    path.join(VPX_CORRIGE_SOURCE, 'correctifs'), LIBDOF_PATCHES, BGFX_PATCHES, PINMAME_PATCHES,
+    path.join(VPX_CORRIGE_SOURCE, 'correctifs'), LIBDOF_PATCHES, BGFX_PATCHES, PINMAME_PATCHES, LIBDOF_BENCH,
     path.join(repo, 'packages', 'installer', 'components.json'),
     vpxCorrigeSrcDir(), path.join(vpxBuildDir(), 'CMakeCache.txt'), cmakeExe,
     libdofSrcDir(), path.join(libdofBuildDir(), 'CMakeCache.txt'),

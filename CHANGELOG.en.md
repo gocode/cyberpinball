@@ -9,6 +9,8 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- Patched VPX, set 16: your toy fades no longer last twice as long as the table asks. The DOF library advanced each fade's timer twice.
+- Patched VPX, set 16: DOF library warnings and errors now reach the VPX log, and therefore your reports. Before, they were all lost.
 - In-game settings: when the DMD touches a screen edge (the DMD strip of a backglass, for instance), the corners you drag with the mouse stay fully on screen, and so does the size label of a small DMD placed in a corner.
 - In-game settings: with a large DMD on the playfield screen, the menu shortens next to it instead of hiding it; its lines scroll.
 - Screen layout: the corners of zones touching an edge stay fully on screen.

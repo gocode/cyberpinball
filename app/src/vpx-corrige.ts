@@ -33,6 +33,9 @@
 //   une source DMD sans image (PinMAME en pause par F1, écran apparu en cours de partie) plantait VPX
 //   (plugin-dmdutil64.dll+0x48A0) ; l'accélération du son DCS (AFM, Attack et Revenge from Mars, TOTAN, Monster Bash)
 //   lisait hors mémoire (pinmame64.dll+0x1FE9E8). Le rapport de plantage de VPX nomme le module de chaque adresse.
+// - la bibliothèque DOF encore (série 16, 02/12/2026) : les fondus des toys duraient le double (alarme réenregistrée
+//   avancée deux fois, correctif amont de06bd78), et aucun avertissement ni aucune erreur de libdof n'arrivait au journal
+//   de VPX (niveaux comparés dans le désordre).
 // Les autres plugins et les bibliothèques (dont dmdutil64.dll) restent ceux de l'archive.
 //
 // Seulement sur la version pour laquelle il est construit (VPX_CORRIGE_VERSION) : un autre VPX (essai 10.9, VPX de
@@ -163,8 +166,8 @@ export function installVpxCorrigeAtStartup(vpx: { exe: string; version: string }
   return r;
 }
 
-/** Série de correctifs livrée (« patched Cyber Pinball 15 ») : la même que VPX_BASE.patch de scripts/vpx-corrige.mjs. */
-export const VPX_CORRIGE_PATCH = 15;
+/** Série de correctifs livrée (« patched Cyber Pinball 16 ») : la même que VPX_BASE.patch de scripts/vpx-corrige.mjs. */
+export const VPX_CORRIGE_PATCH = 16;
 
 /** Le VPX corrigé livré est-il en place (tous ses fichiers) ? Son numéro de série de correctifs, sinon undefined. */
 export function vpxCorrigeInPlace(vpxDir: string, version: string | undefined, appDir: string): number | undefined {
