@@ -1,13 +1,15 @@
-// Son du menu : musique du jeu choisi (Audio)
-// en boucle, son de lancement (AudioLaunch) joué une fois, et volume du son de la vidéo
-// du playfield, sur la sortie audio du fronton (setSinkId). Seule la fenêtre du playfield
-// joue. Le processus principal décide quoi jouer et à quel volume (menuSound,
+// Son du menu : musique du jeu choisi (Audio) ou son de la vidéo de son fronton en boucle,
+// son de lancement (AudioLaunch) joué une fois, et volume du son de la vidéo du playfield,
+// sur la sortie audio du fronton (setSinkId). Seule la fenêtre du playfield joue. Le
+// processus principal décide quoi jouer et à quel volume (menuSound,
 // packages/core/src/menumoments.ts) ; ici, on enchaîne en fondu :
-//   - changement de table : l'ancienne musique s'éteint en fondu, la nouvelle ne démarre
+//   - changement de table : l'ancienne boucle s'éteint en fondu, la nouvelle ne démarre
 //     que si la table reste choisie un instant (pas de cacophonie en faisant défiler) ;
 //   - lancement : la musique s'éteint, le son de lancement part ; la partie coupe tout.
+// Le son du fronton est la piste audio du fichier vidéo, calée sur l'horloge `since` que
+// reçoit aussi la fenêtre qui montre l'image (media.js, followClock).
 //
-//   CyberMenuAudio.update(son)   // son : { music?, launch?, launchId?, video, output? }
+//   CyberMenuAudio.update(son)   // son : { music?, fronton?, launch?, launchId?, video, output? }
 //   CyberMenuAudio.route(élément)  // un <audio> ou <video> de la page sur la même sortie (library.js)
 //   CyberMenuAudio.attachVideo(couche)  // couche du fond (media.js), dont le son est relevé
 //   CyberMenuAudio.status()      // ce qui joue, pour les essais sans opérateur
@@ -22,6 +24,9 @@
   /** Fondu de sortie du son de lancement quand la partie commence. */
   const LAUNCH_FADE_MS = 300;
   const STEP_MS = 30;
+  /** Son du fronton : écart toléré avec son horloge, en s, et rythme du contrôle, en ms. */
+  const CLOCK_TOLERANCE = 0.35;
+  const CLOCK_EVERY_MS = 2000;
 
   // Chromium ajoute « (vid:pid) » au nom Windows des périphériques USB (comme sound.js,
   // l'étape « Son » de l'assistant) : « Haut-parleurs (USB Audio Device) (0711:5640) ».
@@ -33,8 +38,9 @@
   let sinkLabel = 'sortie par défaut'; // i18n-ignore : état lu par les essais (status), jamais affiché
   let sinkProblem;
 
-  /** Pistes en cours : { el, url, kind, target, timer, settle }. */
+  /** Pistes en cours : { el, url, kind, target, timer, settle, since?, clock? }. */
   let music;
+  let fronton;
   let launch;
   let lastLaunchId;
   const fading = new Set();
@@ -81,6 +87,7 @@
   function stop(track, ms = FADE_MS) {
     if (!track) return;
     clearTimeout(track.settle);
+    clearInterval(track.clock);
     fading.add(track);
     rampTo(track, 0, ms, () => {
       track.el.pause();
@@ -91,27 +98,50 @@
   }
 
   function start(track, volume) {
+    follow(track, 0);
     track.el.play().catch(() => {});
     rampTo(track, volume, FADE_MS);
   }
 
-  function updateMusic(wanted) {
-    if (music && wanted && music.url === wanted.url) {
-      // Même musique : seul le volume change (réglage, mode attente).
-      if (music.target !== wanted.volume && !music.settle) rampTo(music, wanted.volume, FADE_MS);
-      else music.target = wanted.volume;
-      return;
+  /** Remet une piste calée (son du fronton) à sa place dans la boucle. */
+  function follow(track, tolerance = CLOCK_TOLERANCE) {
+    if (track.since !== undefined) window.CyberMedia?.followClock?.(track.el, track.since, tolerance);
+  }
+
+  /** La piste suit l'horloge `since` tant qu'elle joue. */
+  function keepTime(track, since) {
+    if (track.since === since) return;
+    track.since = since;
+    clearInterval(track.clock);
+    if (since === undefined) return;
+    track.el.addEventListener('loadedmetadata', () => follow(track, 0));
+    track.clock = setInterval(() => {
+      if (!track.settle && !track.el.paused) follow(track);
+    }, CLOCK_EVERY_MS);
+  }
+
+  /**
+   * Boucle en cours (musique du jeu, son du fronton) mise à ce qui est voulu ; rend la piste.
+   * `still` : la piste est-elle encore la bonne quand son attente s'achève.
+   */
+  function updateLoop(playing, wanted, kind, still) {
+    if (playing && wanted && playing.url === wanted.url) {
+      // Même piste : seul le volume change (réglage, mode attente).
+      keepTime(playing, wanted.since);
+      if (playing.target !== wanted.volume && !playing.settle) rampTo(playing, wanted.volume, FADE_MS);
+      else playing.target = wanted.volume;
+      return playing;
     }
-    stop(music);
-    music = undefined;
-    if (!wanted) return;
-    const track = create(wanted.url, 'Audio', true);
+    stop(playing);
+    if (!wanted) return undefined;
+    const track = create(wanted.url, kind, true);
     track.target = wanted.volume;
-    music = track;
+    keepTime(track, wanted.since);
     track.settle = setTimeout(() => {
       track.settle = undefined;
-      if (music === track) start(track, track.target);
+      if (still(track)) start(track, track.target);
     }, SETTLE_MS);
+    return track;
   }
 
   function updateLaunch(wanted, id) {
@@ -184,7 +214,7 @@
    */
   async function moveAll() {
     const moves = [];
-    for (const track of [music, launch, ...fading]) moves.push(route(track?.el));
+    for (const track of [music, fronton, launch, ...fading]) moves.push(route(track?.el));
     for (const el of document.querySelectorAll('audio, video')) moves.push(route(el));
     // Les éléments hors du document (new Audio() : musique du Juke-box…) passés par route avant que
     // la sortie soit trouvée : ni querySelectorAll ni l'écouteur de play ne les voient (13/11/2026,
@@ -253,15 +283,21 @@
   function update(sound) {
     const s = sound ?? { video: 0 };
     void useOutput(s.output);
-    updateMusic(s.music);
+    music = updateLoop(music, s.music, 'Audio', (track) => music === track);
+    fronton = updateLoop(fronton, s.fronton, 'Backglass', (track) => fronton === track);
     updateLaunch(s.launch, s.launchId);
   }
 
-  // Bureau Windows (fenêtres réduites) : la musique se tait, puis reprend.
+  // Bureau Windows (fenêtres réduites) : la musique et le son du fronton se taisent, puis reprennent.
   document.addEventListener('visibilitychange', () => {
-    if (!music || music.settle) return;
-    if (document.hidden) music.el.pause();
-    else music.el.play().catch(() => {});
+    for (const track of [music, fronton]) {
+      if (!track || track.settle) continue;
+      if (document.hidden) track.el.pause();
+      else {
+        follow(track, 0);
+        track.el.play().catch(() => {});
+      }
+    }
   });
 
   const describe = (track) =>
@@ -278,6 +314,6 @@
     route,
     report,
     attachVideo: (layer) => (videoLayer = layer),
-    status: () => ({ sortie: sinkLabel, probleme: sinkProblem, musique: describe(music), lancement: describe(launch), enFondu: fading.size, video: videoLayer?.sound() }),
+    status: () => ({ sortie: sinkLabel, probleme: sinkProblem, musique: describe(music), fronton: describe(fronton), lancement: describe(launch), enFondu: fading.size, video: videoLayer?.sound() }),
   };
 })();

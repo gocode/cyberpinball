@@ -157,7 +157,7 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
       },
       videoVolume: {
         label: t('Son des vidéos du front-end : {volume}', { volume: volumeLabel(v.videoVolume) }),
-        detail: t('Vidéo du plateau, quand le jeu n’a pas de musique ou qu’elle est coupée'),
+        detail: t('Vidéo du fronton, sinon du plateau, quand le jeu n’a pas de fichier de musique ou qu’elle est coupée'),
         icon: 'video',
         run: () => openVolume('videoVolume'),
       },
@@ -342,7 +342,7 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
       case 'musicVolume':
         return { heading: t('Volume de la musique'), icon: 'volume', lead: t('Musique du jeu choisi pendant la navigation, avant le volume propre à chaque jeu.') };
       case 'videoVolume':
-        return { heading: t('Son des vidéos du front-end'), icon: 'video', lead: t('Son de la vidéo du plateau, quand le jeu n’a pas de musique ou qu’elle est coupée. 0 % : vidéos muettes.') };
+        return { heading: t('Son des vidéos du front-end'), icon: 'video', lead: t('Son de la vidéo du fronton, sinon de celle du plateau, quand le jeu n’a pas de fichier de musique ou qu’elle est coupée. 0 % : vidéos muettes.') };
       case 'launchVolume':
         return { heading: t('Volume du lancement'), icon: 'rocket', lead: t('Son joué au lancement d’une table, ou son de sa vidéo de chargement. Rien pendant la partie : VPX a la parole.') };
       case 'uiSoundsVolume':

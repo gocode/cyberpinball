@@ -12,6 +12,10 @@
 //   layer.setActive(false);           // vidéo en pause (écran recouvert)
 //   layer.setVolume(0.4);             // son de la vidéo (muette par défaut), en fondu
 //   CyberMedia.setSink(id);           // sortie audio des vidéos (menu-audio.js)
+//   CyberMedia.followClock(élément, since, tolérance); // boucle calée sur une horloge
+//
+// Une vue avec `since` (la vidéo du fronton dont la fenêtre du plateau joue le son,
+// menu-audio.js) garde son image calée sur cette horloge.
 //
 // Les vidéos des tables voisines sont préchargées (CyberMedia.preload) ; une vidéo
 // quittée reste un moment en réserve, pour revenir en arrière sans attendre. Tout
@@ -34,6 +38,19 @@
    * et que la détection de la rafale (frontend.js, WHEEL_BURST_MS).
    */
   const SETTLE_MS = 200;
+  /** Image calée sur le son (fronton) : écart toléré, en s, et rythme du contrôle, en ms. */
+  const CLOCK_TOLERANCE = 0.25;
+  const CLOCK_EVERY_MS = 1500;
+
+  /** Place `element` (vidéo ou son en boucle) là où en est l'horloge `since`, à `tolerance` secondes près. */
+  function followClock(element, since, tolerance) {
+    const length = element.duration;
+    if (!Number.isFinite(length) || length <= 0) return;
+    const expected = (Math.max(0, Date.now() - since) / 1000) % length;
+    const gap = Math.abs(element.currentTime - expected);
+    // La boucle se referme : la fin et le début se touchent.
+    if (Math.min(gap, length - gap) > tolerance) element.currentTime = expected;
+  }
 
   /** Composants de fallback.js (T3) pour chaque repli du catalogue. */
   const FALLBACK_KINDS = {
@@ -352,10 +369,41 @@
       // Ouverture finie : la vidéo garde sa dernière image, un nouvel état ne la relance pas.
       if (slot.once && video.ended) return;
       if (active && !document.hidden) {
+        keepTime(slot);
         video.play().catch(() => {});
         // La vidéo affichée a son son dès qu'elle part, même avant sa première image.
         if (slot === current) voice(slot);
       } else video.pause();
+    }
+
+    /** Remet la vidéo d'une couche calée (son entendu) à sa place dans la boucle. */
+    function keepTime(slot) {
+      const video = slot?.media;
+      if (slot?.since === undefined || slot.once || video?.tagName !== 'VIDEO' || video.seeking) return;
+      followClock(video, slot.since, CLOCK_TOLERANCE);
+    }
+
+    /** Contrôle régulier, seulement tant que la vidéo affichée a une horloge. */
+    let clock;
+    function watchClock() {
+      const wanted = current?.since !== undefined;
+      if (wanted && !clock) {
+        clock = setInterval(() => {
+          if (current?.media && !current.media.paused) keepTime(current);
+        }, CLOCK_EVERY_MS);
+      } else if (!wanted && clock) {
+        clearInterval(clock);
+        clock = undefined;
+      }
+    }
+
+    /** Même média, horloge posée, changée ou retirée : la vidéo en place la suit sans être relancée. */
+    function retune(slot, view, opts) {
+      const since = opts.still ? undefined : view?.since;
+      if (slot.since === since) return;
+      slot.since = since;
+      keepTime(slot);
+      watchClock();
     }
 
     /** Média voulu pendant une rafale (show avec settle), posé quand elle s'arrête. */
@@ -371,19 +419,21 @@
     function show(view, opts = {}) {
       const key = keyOf(view, opts);
       if (pending) {
-        if (pending.key === key) return;
+        if (pending.key === key) {
+          pending.view = view;
+          return;
+        }
         clearTimeout(pending.timer);
         pending = undefined;
       }
-      if (current?.key === key) return;
+      if (current?.key === key) return retune(current, view, opts);
       if (opts.settle) {
-        pending = {
-          key,
-          timer: setTimeout(() => {
-            pending = undefined;
-            showNow(view, opts);
-          }, SETTLE_MS),
-        };
+        const wanted = { key, view };
+        wanted.timer = setTimeout(() => {
+          pending = undefined;
+          showNow(wanted.view, opts);
+        }, SETTLE_MS);
+        pending = wanted;
         return;
       }
       showNow(view, opts);
@@ -400,12 +450,13 @@
       const node = el('div', 'media-slot');
       const frame = el('div', 'media-frame');
       node.append(frame);
-      const slot = { key, node, url: view?.url, view, once: Boolean(opts.once) };
+      const slot = { key, node, url: view?.url, view, once: Boolean(opts.once), since: opts.still ? undefined : view?.since };
       slots.add(slot);
       const previous = current;
       // L'ancienne vidéo se tait pendant le fondu enchaîné.
       if (previous?.media?.tagName === 'VIDEO' && !previous.media.muted) voiceTo(previous.media, 0, FADE_MS);
       current = slot;
+      watchClock();
       root.append(node);
       if (!previous) node.classList.add('instant');
 
@@ -543,6 +594,7 @@
       destroy() {
         clearTimeout(pending?.timer);
         pending = undefined;
+        clearInterval(clock);
         for (const slot of [...slots]) retire(slot);
         root.remove();
         layers.delete(handle);
@@ -835,5 +887,5 @@
     return img;
   }
 
-  window.CyberMedia = { layer, preload, logo, reach, stillLogo, beginRender, measuredRotation, fitTexts, setSink, sinkState };
+  window.CyberMedia = { layer, preload, logo, reach, stillLogo, beginRender, measuredRotation, fitTexts, setSink, sinkState, followClock };
 })();

@@ -9,6 +9,7 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- The video you put on the backglass is now heard on the wheel when the game has no music file or game music is off. It comes before ROM music and the playfield video's sound. It needs an MP4 video with an audio track; its volume is "Menu video sound".
 - PuP-Packs: videos meant for your FullDMD (Pulp Fiction, Back to the Future, The Twilight Zone) no longer show up shifted on the backglass. A screen position now names the real display of the cabinet, as with PinUP Player.
 - A video meant for a display your cabinet does not have is not shown anywhere: it no longer covers another screen.
 - SSF sound: a speaker pair that your sound card reports on the PC's front panel is no longer ignored. Exciters plugged into it are now offered and tested.

@@ -178,25 +178,39 @@ export interface MenuSoundPlan {
   music?: SoundTrack;
   /** Son de lancement (AudioLaunch), joué une fois. */
   launch?: SoundTrack;
+  /**
+   * Son de la vidéo du fronton, en boucle. La fenêtre du playfield, seule à sonner, joue la piste
+   * audio du fichier ; l'image reste muette sur son écran. `since` (Date.now() du début de la
+   * boucle, fronton-voice.ts) est donné aux deux, qui s'y calent.
+   */
+  fronton?: SoundTrack & { since?: number };
   /** Volume du son de la vidéo du playfield (fond du menu, ou vidéo de chargement) ; 0 : muette. */
   video: number;
 }
 
+/** Sons disponibles pour un jeu, d'une adresse chacun ; ce qui manque n'existe pas. */
+export interface MenuSoundSources {
+  /** Musique déclarée du jeu : un fichier Audio. */
+  music?: string;
+  /** Musique tirée de la ROM (rom-music.ts), repli automatique. */
+  romMusic?: string;
+  /** Vidéo montrée au fronton, si son fichier a une piste audio lisible. */
+  fronton?: string;
+  launch?: string;
+}
+
 /**
  * Son du menu à un moment (§ 5.2, § 5.4) :
- * - navigation : la musique du jeu si elle est activée (jouée par défaut), sinon le son de
- *   la vidéo du plateau à son volume (40 % par défaut) ; jamais les deux à la fois ;
+ * - navigation, le premier qui existe, jamais deux à la fois : la musique déclarée du jeu si la
+ *   musique est activée (jouée par défaut), le son de la vidéo du fronton, la musique tirée de la
+ *   ROM, enfin le son de la vidéo du plateau ; les vidéos sonnent à leur volume (40 % par défaut),
+ *   et à 0 % celle du fronton laisse la musique de la ROM jouer ;
  * - chargement : le son de lancement, sinon le son de la vidéo de chargement ;
  * - partie : rien, VPX a la parole ;
  * - attente : comme la navigation, au volume réduit, ou rien (défaut).
  * Chaque volume est multiplié par le volume relatif du jeu (`tableVolume`, en pour cent).
  */
-export function menuSound(
-  moment: MenuMoment,
-  settings: MenuMediaSettings,
-  sources: { music?: string; launch?: string },
-  tableVolume = 100,
-): MenuSoundPlan {
+export function menuSound(moment: MenuMoment, settings: MenuMediaSettings, sources: MenuSoundSources, tableVolume = 100): MenuSoundPlan {
   const at = (percent: number, factor = 1) => playVolume(percent * factor, tableVolume);
   if (moment === 'game') return { video: 0 };
   if (moment === 'loading') {
@@ -205,22 +219,30 @@ export function menuSound(
     return { video: launch ? 0 : at(settings.launchVolume) };
   }
   const factor = moment === 'attract' ? (settings.attractSound === 'reduced' ? ATTRACT_SOUND_FACTOR : 0) : 1;
-  if (settings.music && sources.music) {
+  const videos = at(settings.videoVolume, factor);
+  const musicPlan = (url: string): MenuSoundPlan => {
     const volume = at(settings.musicVolume, factor);
-    // Musique activée pour ce jeu : la vidéo reste muette, même si la musique est à zéro.
-    return volume > 0 ? { music: { url: sources.music, volume }, video: 0 } : { video: 0 };
-  }
-  return { video: at(settings.videoVolume, factor) };
+    // Musique activée pour ce jeu : les vidéos restent muettes, même si la musique est à zéro.
+    return volume > 0 ? { music: { url, volume }, video: 0 } : { video: 0 };
+  };
+  if (settings.music && sources.music) return musicPlan(sources.music);
+  if (sources.fronton && videos > 0) return { fronton: { url: sources.fronton, volume: videos }, video: 0 };
+  if (settings.music && sources.romMusic) return musicPlan(sources.romMusic);
+  return { video: videos };
 }
 
 /**
  * Son du menu pendant le moment d'un badge ou d'un niveau (niveau.js) : la musique du jeu se tait
  * en fondu sans perdre sa place (même piste à volume nul : elle revient où elle en était), le son
- * de la vidéo du plateau aussi ; la musique du moment (sons de l'interface) a seule la parole.
+ * des vidéos aussi ; la musique du moment (sons de l'interface) a seule la parole.
  * Retour du 19/11/2026 sur la borne : le passage de niveau se perdait sous la musique de la table.
  */
 export function hushForMoment(plan: MenuSoundPlan): MenuSoundPlan {
-  return { ...(plan.music ? { music: { ...plan.music, volume: 0 } } : {}), video: 0 };
+  return {
+    ...(plan.music ? { music: { ...plan.music, volume: 0 } } : {}),
+    ...(plan.fronton ? { fronton: { ...plan.fronton, volume: 0 } } : {}),
+    video: 0,
+  };
 }
 
 /**

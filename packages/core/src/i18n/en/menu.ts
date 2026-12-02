@@ -252,7 +252,7 @@ export const messages: Record<string, string> = {
   'Volume de la musique : {volume}': 'Music volume: {volume}',
   'Musique coupée pour l’instant': 'Music off for now',
   'Son des vidéos du front-end : {volume}': 'Menu video sound: {volume}',
-  'Vidéo du plateau, quand le jeu n’a pas de musique ou qu’elle est coupée': 'Playfield video, when the game has no music or it’s off',
+  'Vidéo du fronton, sinon du plateau, quand le jeu n’a pas de fichier de musique ou qu’elle est coupée': 'Backglass video, else playfield video, when the game has no music file or music is off',
   'Volume du lancement : {volume}': 'Launch volume: {volume}',
   'Son de lancement du jeu, sinon son de sa vidéo de chargement': 'Game’s launch sound, or else its loading video’s sound',
   'Lancement en cinéma : joué': 'Cinematic launch: on',
@@ -313,8 +313,8 @@ export const messages: Record<string, string> = {
   'Volume de la musique': 'Music volume',
   'Musique du jeu choisi pendant la navigation, avant le volume propre à chaque jeu.': 'Selected game’s music while browsing, before each game’s own volume.',
   'Son des vidéos du front-end': 'Menu video sound',
-  'Son de la vidéo du plateau, quand le jeu n’a pas de musique ou qu’elle est coupée. 0 % : vidéos muettes.':
-    'Playfield video sound, when the game has no music or it’s off. 0%: videos muted.',
+  'Son de la vidéo du fronton, sinon de celle du plateau, quand le jeu n’a pas de fichier de musique ou qu’elle est coupée. 0 % : vidéos muettes.':
+    'Backglass video sound, else the playfield video’s, when the game has no music file or music is off. 0%: videos muted.',
   'Volume du lancement': 'Launch volume',
   'Son joué au lancement d’une table, ou son de sa vidéo de chargement. Rien pendant la partie : VPX a la parole.':
     'Sound played when a table launches, or its loading video’s sound. Nothing during play: VPX takes over.',

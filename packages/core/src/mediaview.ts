@@ -185,6 +185,11 @@ export interface MediaView {
   card: MediaCard;
   /** Affichage par défaut de Cyber Pinball (defaultMediaView) : l'écran ne parle d'aucune table. */
   brand?: boolean;
+  /**
+   * Vidéo du fronton dont le son s'entend (menu-audio.js) : Date.now() du début de sa boucle,
+   * sur lequel le rendu cale l'image (media.js).
+   */
+  since?: number;
 }
 
 /** Bord des flippers dans l'image Windows du playfield, d'après la rotation du menu. */
@@ -326,6 +331,16 @@ export class MenuMedias {
     if (this.opts.allowed?.(table) === false) return undefined;
     const resolved = this.resolve(table, type);
     return resolved.file && resolved.kind === 'audio' ? mediaUrl(resolved.file) : undefined;
+  }
+
+  /**
+   * Musique du jeu selon son origine : `music`, déclarée (un fichier Audio), ou `romMusic`, tirée
+   * de la ROM faute de fichier. menuSound les place de part et d'autre du son du fronton.
+   */
+  music(table: TableEntry): { music?: string; romMusic?: string } {
+    const url = this.sound(table, 'Audio');
+    if (!url) return {};
+    return this.resolve(table, 'Audio').source === 'rom' ? { romMusic: url } : { music: url };
   }
 
   /** Dossiers servis par le protocole pour ces tables. */
@@ -552,7 +567,7 @@ export interface MenuMediaSettings {
   music: boolean;
   /** Volumes en pour cent, avant le volume relatif du jeu (CyberPinball.medias.volume du .info). */
   musicVolume: number;
-  /** Son de la vidéo du plateau dans le menu, pour un jeu sans musique (40 % par défaut) ; 0 : muette. */
+  /** Son des vidéos du fronton ou du plateau dans le menu, pour un jeu sans fichier de musique (40 % par défaut) ; 0 : muettes. */
   videoVolume: number;
   /** Son de lancement (AudioLaunch) et son de la vidéo de chargement (Loading). */
   launchVolume: number;
