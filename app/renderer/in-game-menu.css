@@ -53,7 +53,8 @@ body {
   position: absolute;
   left: 50%;
   top: calc(100% + 10px);
-  transform: translateX(-50%);
+  /* --label-shift : ramenée dans l'écran quand le DMD est contre un bord (in-game-menu.js). */
+  transform: translateX(calc(-50% + var(--label-shift, 0px)));
   white-space: nowrap;
   padding: 0.4vmin 1.3vmin;
   border: 1px solid var(--line-strong);
@@ -77,6 +78,9 @@ body {
   bottom: 1.6vmin;
 }
 
+/* Coins à tirer : à cheval sur le filet (12 px au dehors), rentrés d'autant que la place manque
+   quand le DMD touche un bord de l'écran (--room-*, in-game-menu.js ; 3px : le filet), pour rester
+   entiers, donc saisissables. */
 .handle {
   position: absolute;
   width: 22px;
@@ -87,26 +91,26 @@ body {
 }
 
 .handle.nw {
-  left: -12px;
-  top: -12px;
+  left: max(-12px, calc(-3px - var(--room-left, 12px)));
+  top: max(-12px, calc(-3px - var(--room-top, 12px)));
   cursor: nwse-resize;
 }
 
 .handle.ne {
-  right: -12px;
-  top: -12px;
+  right: max(-12px, calc(-3px - var(--room-right, 12px)));
+  top: max(-12px, calc(-3px - var(--room-top, 12px)));
   cursor: nesw-resize;
 }
 
 .handle.sw {
-  left: -12px;
-  bottom: -12px;
+  left: max(-12px, calc(-3px - var(--room-left, 12px)));
+  bottom: max(-12px, calc(-3px - var(--room-bottom, 12px)));
   cursor: nesw-resize;
 }
 
 .handle.se {
-  right: -12px;
-  bottom: -12px;
+  right: max(-12px, calc(-3px - var(--room-right, 12px)));
+  bottom: max(-12px, calc(-3px - var(--room-bottom, 12px)));
   cursor: nwse-resize;
 }
 

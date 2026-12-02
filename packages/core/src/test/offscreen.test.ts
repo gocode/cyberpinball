@@ -13,6 +13,7 @@ import { DEMOS, internalFiles } from './interne';
 const REPO = path.join(__dirname, '..', '..', '..', '..');
 const SOURCES = path.join(REPO, 'app', 'src');
 const SCREENS = path.join(REPO, 'packages', 'core', 'ecrans-simules');
+const SOURCE_TESTS = path.join(REPO, 'packages', 'core', 'src', 'test');
 
 const screens = (name: string) => parseSimulatedDisplays(JSON.parse(fs.readFileSync(path.join(SCREENS, `${name}.json`), 'utf8')), name);
 
@@ -264,4 +265,42 @@ test('chaque démonstration tourne sur le bureau caché, ou exige les écrans du
     const text = fs.readFileSync(path.join(DEMOS, f), 'utf8');
     assert.ok(/Enter-BureauCache \$PSCommandPath \$PSBoundParameters/.test(text) || /Assert-EcransDuPoste/.test(text), `${f} : ni bureau caché ni Assert-EcransDuPoste`);
   }
+});
+
+/** Options de chaque `new BrowserWindow(…)` d'un texte, parenthèses comprises. */
+function windowOptions(text: string): string[] {
+  return [...text.matchAll(/new BrowserWindow\(/g)].map((m) => {
+    let depth = 0;
+    let end = m.index + m[0].length - 1;
+    do {
+      depth += text[end] === '(' ? 1 : text[end] === ')' ? -1 : 0;
+      end++;
+    } while (depth > 0 && end < text.length);
+    return text.slice(m.index, end);
+  });
+}
+
+// Windows ramène une fenêtre dans la zone de travail de l'écran, bureau caché compris : un écran simulé
+// de 1920 × 1080 rendait une page de 1920 × 1032, et le garde-fou y trouvait des poignées coupées qui
+// ne l'étaient pas (réglages en partie, 02/12/2026).
+test('un banc de mise en page ouvre ses fenêtres à la taille voulue, même plus grandes que l’écran du poste', () => {
+  const benches = [
+    ...internalFiles(DEMOS, /\.cjs$/).map((f) => path.join(DEMOS, f)),
+    ...fs.readdirSync(SOURCE_TESTS).filter((f) => f.endsWith('.ts')).map((f) => path.join(SOURCE_TESTS, f)),
+  ];
+  const clamped = benches.flatMap((file) => {
+    const text = fs.readFileSync(file, 'utf8');
+    if (!/layout-check|CP_LAYOUT_CHECK/.test(text)) return [];
+    return windowOptions(text)
+      .filter((options) => {
+        // Petite fenêtre de taille fixe (générateur de médias, page témoin) : elle tient partout.
+        const small = /width: (\d+),/.exec(options);
+        const low = /height: (\d+)\b/.exec(options);
+        const fixed = small && low && Number(small[1]) <= 1280 && Number(low[1]) <= 720;
+        const sized = /\b(width|height)\b/.test(options);
+        return sized && !fixed && !/enableLargerThanScreen: true/.test(options);
+      })
+      .map((options) => `${path.basename(file)} : ${options.replace(/\s+/g, ' ').slice(0, 90)}`);
+  });
+  assert.deepEqual(clamped, [], 'ajouter enableLargerThanScreen: true (puis setContentSize) à ces fenêtres');
 });

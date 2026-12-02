@@ -281,6 +281,11 @@ function renderZones(state) {
       box.style.top = `${part.zone.y * 100}%`;
       box.style.width = `${part.zone.width * 100}%`;
       box.style.height = `${part.zone.height * 100}%`;
+      // Place qui reste jusqu'à chaque bord de l'écran : les coins à tirer ne la dépassent pas (screen.css).
+      box.style.setProperty('--room-left', `${part.zone.x * 100}vw`);
+      box.style.setProperty('--room-top', `${part.zone.y * 100}vh`);
+      box.style.setProperty('--room-right', `${(1 - part.zone.x - part.zone.width) * 100}vw`);
+      box.style.setProperty('--room-bottom', `${(1 - part.zone.y - part.zone.height) * 100}vh`);
       // L'étiquette est un vrai texte de la page, pas un ::before : le garde-fou de mise en page
       // (layout-check.ts) la voit, et voit ce qui la recouvrirait.
       const label = document.createElement('span');

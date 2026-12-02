@@ -2,7 +2,8 @@
 // rejouée, chaque fenêtre est inspectée dans son rendu réel. Sont signalés :
 // - deux textes ou commandes qui se chevauchent à l'écran (le compte à rebours
 //   dessiné sur les boutons d'action, par exemple) ;
-// - un texte ou une commande qui sort de la fenêtre ; un cadre (bordure visible) aussi, même vide ;
+// - un texte ou une commande qui sort de la fenêtre ; un cadre (bordure visible) aussi, même vide,
+//   et une poignée de redimensionnement ;
 // - un texte coupé par un conteneur qui masque ce qui dépasse (overflow: hidden),
 //   lui-même compris ;
 // - une image ou une vidéo qui ne se charge pas (protocole des médias non branché,
@@ -331,6 +332,16 @@ const SCRIPT = /* i18n-ignore : script de page, du code ; ses constats vont au r
     }
     if (hidden || v.right - v.left <= T || v.bottom - v.top <= T) continue;
     if (v.left < -T || v.top < -T || v.right > vw + T || v.bottom > vh + T) problems.add('cadre hors de la fenêtre : ' + label(el).slice(0, 80) + ' ' + [r.left, r.top, r.right, r.bottom].map(Math.round).join(','));
+  }
+  // Poignée de redimensionnement (curseur -resize) qui sort de la fenêtre, même sans texte ni bordure :
+  // on ne peut en saisir qu'un bout (coins du cadre du DMD et des zones de la disposition, 02/12/2026).
+  for (const el of document.querySelectorAll('body *')) {
+    const cursor = getComputedStyle(el).cursor;
+    if (!/-resize$/.test(cursor) || (el.parentElement && getComputedStyle(el.parentElement).cursor === cursor)) continue;
+    if (!shown(el) || el.closest('[data-bleed]')) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) continue;
+    if (r.left < -T || r.top < -T || r.right > vw + T || r.bottom > vh + T) problems.add('poignée hors de la fenêtre : ' + label(el).slice(0, 80) + ' ' + [r.left, r.top, r.right, r.bottom].map(Math.round).join(','));
   }
   // Texte écrit par la feuille de style (content: 'texte' ou attr()) : hors de ce relevé (aucun nœud
   // de texte), et hors de la traduction. L'étiquette des zones de la disposition des écrans en était un.
