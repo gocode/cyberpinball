@@ -11,6 +11,7 @@ son interface).
 
 ## 0.2.6
 
+- Tables qui proposent plusieurs ROM (Twilight Zone, par exemple) : Cyber Pinball prépare désormais la ROM que la table choisit, et la première partie ne s'arrête plus sur « FACTORY SETTINGS RESTORED ».
 - VPX corrigé, série 16 : les fondus de tes toys ne durent plus le double de ce que prévoit la table. La bibliothèque DOF avançait deux fois la minuterie de chaque fondu.
 - VPX corrigé, série 16 : les avertissements et les erreurs de la bibliothèque DOF arrivent maintenant dans le journal de VPX, donc dans tes rapports. Avant, ils étaient tous perdus.
 - Réglages en partie : quand le DMD touche un bord de l'écran (la bande DMD d'un fronton, par exemple), les coins que tu tires à la souris restent entiers à l'écran, et la taille affichée d'un petit DMD posé dans un coin aussi.

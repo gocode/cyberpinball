@@ -103,6 +103,8 @@ const HISTORIC = new Map(HISTORIC_ROM_ALIASES.map(([alias, rom]) => [alias.toLow
  * par son alias de <table>\pinmame\alias.txt (le plugin ne le lit que si <table>\pinmame\roms
  * existe). La mémoire (<jeu>.nv), sa carte et ses réglages sont ceux du jeu chargé : Star Trek
  * demande st_162h et charge st_161h, sa mémoire est st_161h.nv (relevé sur la borne le 30/10/2026).
+ * La première est celle que le script choisit (romchoice.ts) ; si son .zip manque dans le dossier
+ * de la table et qu'une autre y est, les présentes passent devant.
  */
 export function loadedRoms(folder: string, roms: readonly string[]): string[] {
   let lines: AliasLine[] = [];
@@ -111,7 +113,11 @@ export function loadedRoms(folder: string, roms: readonly string[]): string[] {
   } catch {
     // Pas de ROM à côté de la table : le dossier PinMAME commun, sans alias.txt de la table.
   }
-  return [...new Set(roms.map((r) => aliasFor(lines, r)?.rom ?? r))];
+  const loaded = [...new Set(roms.map((r) => aliasFor(lines, r)?.rom ?? r))];
+  const here = (r: string) => fs.existsSync(path.join(folder, 'pinmame', 'roms', `${r}.zip`));
+  if (loaded.length < 2 || here(loaded[0]!)) return loaded;
+  const present = loaded.filter(here);
+  return [...present, ...loaded.filter((r) => !present.includes(r))];
 }
 
 /** Jeu réel d'un ancien nom de VPinMAME (« goldfinger » : « bond ») ; undefined sinon. */

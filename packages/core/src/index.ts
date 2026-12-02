@@ -108,6 +108,7 @@ export * from './pupplaces';
 export * from './romlibrary';
 export * from './romzip';
 export * from './romalias';
+export * from './romchoice';
 export * from './dmdcolors';
 export * from './romaudio';
 export * from './romfirstboot';

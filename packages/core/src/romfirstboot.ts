@@ -78,6 +78,17 @@ export function romMemoryMissing(input: { roms: readonly string[]; pinmameDir: s
 }
 
 /**
+ * Les mémoires à poser avant de jouer la table : celle de la ROM que son script choisit (la première
+ * de `roms`). Quand on ne sait pas laquelle il choisit (`undecided`), toutes celles dont le .zip est
+ * là (`romDirs`) et qui manquent de mémoire : la ROM jouée ne reste jamais sans.
+ */
+export function romMemoryNeeds(input: { roms: readonly string[]; undecided?: boolean | undefined; pinmameDir: string | undefined; romDirs: readonly string[] }): RomMemoryNeed[] {
+  const present = input.roms.filter((r) => input.romDirs.some((d) => fs.existsSync(path.join(d, `${r.trim().toLowerCase()}.zip`))));
+  const candidates = input.undecided && present.length ? present : input.roms.slice(0, 1);
+  return candidates.flatMap((rom) => romMemoryMissing({ roms: [rom], pinmameDir: input.pinmameDir }) ?? []);
+}
+
+/**
  * Pose la mémoire obtenue au banc (`from`, le .nv du dossier de travail) là où la table la lit,
  * seulement si elle y manque encore : une mémoire apparue entre-temps (une partie jouée, un
  * réglage) n'est jamais remplacée. 'present' : déjà là ; 'none' : le banc n'a rien écrit.
