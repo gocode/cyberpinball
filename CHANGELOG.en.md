@@ -9,6 +9,8 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- On ROM tables, the VPX "add a ball" debug box ("Click YES to Add a ball to the Trough") no longer opens during a game, even if you press Extra Ball (the B key, which VPX assigns to it even with no button, or a button next to the flippers): it no longer interrupts your game.
+- The log now says, for ROM tables, when Extra Ball was pressed during a game and on which binding, to find the button involved.
 - Cabinet set up before the coin buttons changed: each key goes back to the VPX coin it used to send. Your former "Coin" key now sits under "1/2 credit" (advanced buttons), and tables that stopped taking your coin accept it again. Nothing to set up.
 - Coin buttons are now named after what they pay: "1 credit" and "1/2 credit" (depending on the table pricing), then "Coin slot 3" and "Coin slot 4".
 - VR headset: on a carried-over cabinet, the controllers' "Coin" button sends the same coin as before again.

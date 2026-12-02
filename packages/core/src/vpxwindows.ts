@@ -205,9 +205,10 @@ export function classifyVpxWindow(w: ObservedVpxWindow): VpxWindowVerdict {
     return {
       kind: 'cancel',
       cancelId: cancel.id,
-      notice: t(
-        "Un bouton de la manette a ouvert l'aide de débogage des tables à ROM (Extra Ball ou F12) : Cyber Pinball l'a fermée par Annuler, la partie continue. Évite de lier Extra Ball à un bouton voisin des flippers.",
-      ),
+      // « Ajouter une bille » ne devrait plus s'ouvrir (vpmaddball.ts) : resté pour un core.vbs non retouché.
+      notice: VPM_ADD_BALL.test(body)
+        ? t("VPX a ouvert la boîte de débogage « ajouter une bille » (commande Extra Ball pressée) : Cyber Pinball l'a fermée par Annuler, la partie continue. Évite de lier Extra Ball à un bouton voisin des flippers.")
+        : t("VPX a ouvert la saisie du volume de VPinMAME (touche F12 ou commande de débogage pressée) : Cyber Pinball l'a fermée par Annuler, la partie continue."),
     };
   }
 

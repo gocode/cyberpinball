@@ -11,6 +11,8 @@ son interface).
 
 ## 0.2.6
 
+- Sur les tables à ROM, la boîte de débogage de VPX "ajouter une bille" ("Click YES to Add a ball to the Trough") ne s'ouvre plus pendant une partie, même si tu presses Extra Ball (la touche B, que VPX lui réserve même sans bouton, ou un bouton voisin des flippers) : elle n'interrompt plus ta partie.
+- Le journal indique désormais, pour une table à ROM, quand Extra Ball a été pressé en partie et sur quelle liaison, pour retrouver le bouton en cause.
 - Borne réglée avant le changement des monnayeurs : chaque touche revient sur la pièce de VPX qu'elle envoyait. Ton ancienne touche "Crédit" est maintenant rangée sous "1/2 crédit" (boutons avancés), et les tables qui n'acceptaient plus ta pièce la reprennent. Rien à régler de ton côté.
 - Les boutons de monnayeur se nomment par ce qu'ils paient : "1 crédit" et "1/2 crédit" (selon le tarif de la table), puis "Monnayeur 3" et "Monnayeur 4".
 - Casque VR : sur une borne reprise, le bouton "Crédit" des manettes envoie de nouveau la même pièce qu'avant.
