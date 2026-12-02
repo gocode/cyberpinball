@@ -22,6 +22,18 @@ export function setLoopPhase(phase: string | (() => string)): void {
   phaseOf = typeof phase === 'string' ? () => phase : phase;
 }
 
+/** Les tâches annoncées : en cours, et finies depuis le dernier battement (un arrêt ne se constate qu'après). */
+const running = new Map<symbol, string>();
+const seenSinceBeat = new Set<string>();
+
+/** Annonce une tâche longue du processus principal ; rend de quoi la clore. Un arrêt la cite au journal. */
+export function loopTask(name: string): () => void {
+  const key = Symbol(name);
+  running.set(key, name);
+  seenSinceBeat.add(name);
+  return () => void running.delete(key);
+}
+
 export interface LoopWatchOptions {
   stallMs?: number;
   beatMs?: number;
@@ -49,9 +61,12 @@ export function watchEventLoop(options: LoopWatchOptions = {}): () => void {
     const at = now();
     const late = at - last - beatMs;
     last = at;
+    const during = [...seenSinceBeat];
+    seenSinceBeat.clear();
+    for (const name of running.values()) seenSinceBeat.add(name);
     if (late < stallMs || lines >= MAX_LINES) return;
     lines++;
-    warn(`Processus principal bloqué ${Math.round(late)} ms (phase : ${phaseOf()}, à ${seconds().toFixed(1)} s du lancement) ; touches, boutons et pages ont attendu.`); // i18n-ignore : journal
+    warn(`Processus principal bloqué ${Math.round(late)} ms (phase : ${phaseOf()}, à ${seconds().toFixed(1)} s du lancement${during.length ? `, pendant : ${during.join(', ')}` : ''}) ; touches, boutons et pages ont attendu.`); // i18n-ignore : journal
     if (lines === MAX_LINES) warn('Processus principal : trop d\'arrêts, les suivants ne sont plus notés.'); // i18n-ignore : journal
   }, beatMs);
   handle?.unref?.();

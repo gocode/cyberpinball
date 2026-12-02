@@ -312,12 +312,13 @@ import { buildVpxChoice, createOtherVpxMenu, createPlanVpx, otherVpxLimitsText, 
 import { createHardwareDmdMenu } from './hardware-dmd-menu';
 import { applyMenuDmdServer, dmdServerForVpx, dmdServerProblem, dmdServerReady, onDmdServerState } from './dmd-server';
 import { onPin2dmdProbe } from './pin2dmd-probe';
-import { dofDir, knownLegacyDof, readDof, scanLegacyDof, vpxWorkDir } from './dof-files';
+import { dofDir, knownLegacyDof, dofSources, readDof, scanLegacyDof, vpxWorkDir } from './dof-files';
 import { dmdHints } from './dmd-hints';
 import { backupDir, locations } from './paths';
 import { vpxCorrigeInPlace } from './vpx-corrige';
 import { activeVpxIni, usbDevices } from './vpx-ini';
 import { cachedScript, readScript, rememberScript, type ScriptResult } from './vbs';
+import { diagnoseQuickly, otherPackNamesOf, surveyInWorker, type QuickDoctorInput, type SurveyResult } from './table-survey';
 import { openPinballFxStore, zenSetup, type ZenSetup } from './pinballfx-install';
 import { openPinballFxModes } from './pinballfx-modes';
 import { LayoutReport } from './layout-check';
@@ -1590,6 +1591,7 @@ export function createLibrary(host: LibraryHost) {
     host,
     layout,
     doctor: () => quickDoctor(),
+    survey: () => surveyTablesAside(),
     media: (pause) => mediaDownload.offlineSurvey(pause),
     dof: () => {
       const setup = readDofQuiet();
@@ -2333,29 +2335,59 @@ export function createLibrary(host: LibraryHost) {
   }
 
   function quickDoctor(): (table: TableEntry) => Finding[] | undefined {
-    const cabinet = pupCabinet(loadCabinet(host.dataDir));
-    const vpxLog = readLog(host.vpxLogFile?.());
-    const orientation = host.playfieldOrientation?.();
-    const dof = readDofQuiet();
-    const vpx = { own: host.vpxVersion?.(), others: otherVpxMenu.list(), comMissing: host.managedVpx?.missingCom };
-    return (table) => {
-      const script = cachedScript(table.file, host.dataDir);
-      if (!script) return undefined;
-      const findings = diagnose(table, {
-        tablesDir: tablesDir(),
-        script,
-        logsDir: path.join(host.dataDir, 'logs'),
-        cabinet,
-        vpxLog,
-        otherPackNames: otherPackNames(table),
-        romLibrary: layout()?.roms,
-        orientation,
-        dof,
-        romVolume: host.romVolume?.(table),
-        vpx,
-      });
-      return splitIgnoredFindings(findings, table.info).shown;
+    const input: QuickDoctorInput = {
+      ...quickDoctorShared(),
+      vpxLog: readLog(host.vpxLogFile?.()),
+      dof: readDofQuiet(),
+      romVolume: (table) => host.romVolume?.(table),
+      vpx: { own: host.vpxVersion?.(), others: otherVpxMenu.list(), comMissing: host.managedVpx?.missingCom },
     };
+    return (table) => diagnoseQuickly(input, table);
+  }
+
+  function quickDoctorShared() {
+    return {
+      dataDir: host.dataDir,
+      tablesDir: tablesDir(),
+      tables: host.tables(),
+      cabinet: pupCabinet(loadCabinet(host.dataDir)),
+      orientation: host.playfieldOrientation?.(),
+      romLibrary: layout()?.roms,
+    };
+  }
+
+  /**
+   * Le relevé des tables et des médias de la santé, dans un fil à part (table-survey.ts) : ici,
+   * seulement ce que le processus principal sait. undefined : le fil n'a pas répondu, la santé
+   * fait le relevé elle-même.
+   */
+  async function surveyTablesAside(): Promise<SurveyResult | undefined> {
+    const started = Date.now();
+    try {
+      const root = layout()?.root;
+      let dof: ReturnType<typeof dofSources>;
+      try {
+        dof = dofSources(locations());
+      } catch {
+        dof = undefined;
+      }
+      const result = await surveyInWorker({
+        language: language(),
+        doctor: {
+          ...quickDoctorShared(),
+          vpxLogFile: host.vpxLogFile?.(),
+          dof,
+          sharedPinmame: root ? path.join(root, 'pinmame') : undefined,
+          vpx: { own: host.vpxVersion?.(), others: otherVpxMenu.list(), managed: Boolean(host.managedVpx) },
+        },
+        media: mediaDownload.offlineSurveyInput(),
+      });
+      console.log(`Santé de la borne : ${result.tables.length} table(s) relevée(s) hors du processus principal en ${((Date.now() - started) / 1000).toFixed(1)} s.`); // i18n-ignore : journal
+      return result;
+    } catch (error) {
+      console.warn(`Santé de la borne : relevé hors du processus principal impossible (${(error as Error).message}) ; il se fait ici, les boutons peuvent répondre en retard.`); // i18n-ignore : journal
+      return undefined;
+    }
   }
 
   /** Applique les corrections du médecin ; renvoie le fichier de la table, qui a pu changer de place. */
@@ -2430,14 +2462,7 @@ export function createLibrary(host: LibraryHost) {
 
   /** Packs attendus par les autres versions du dossier (pupvideos est partagé) ; undefined si l'une n'a pas été lue. */
   function otherPackNames(table: TableEntry): string[] | undefined {
-    const others = host.tables().filter((t) => samePath(t.folder, table.folder) && !samePath(t.file, table.file));
-    const names: string[] = [];
-    for (const other of others) {
-      const facts = cachedScript(other.file, host.dataDir);
-      if (!facts) return undefined;
-      names.push(...expectedPackNames(facts));
-    }
-    return names;
+    return otherPackNamesOf(host.tables(), table, host.dataDir);
   }
 
   // ---------- PuP-Pack désactivé, table par table (pupdisabled.ts) ----------

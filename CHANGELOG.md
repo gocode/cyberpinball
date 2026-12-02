@@ -11,6 +11,8 @@ son interface).
 
 ## 0.2.6
 
+- Les boutons répondent sans à-coups pendant les premières dizaines de secondes après le lancement : la vérification des tables de la Santé de la borne se fait désormais en arrière-plan, à part de ce qui reçoit les touches. C'est surtout au premier lancement après l'allumage que la différence se sent.
+- Journal : un arrêt qui retarde les boutons dit désormais quelle tâche tournait à ce moment-là.
 - La vidéo que tu mets au fronton s'entend maintenant sur la roue, quand le jeu n'a pas de fichier de musique ou que la musique des jeux est coupée. Elle passe avant la musique tirée de la ROM et le son de la vidéo du plateau. Il faut une vidéo MP4 avec une piste audio ; son volume est "Son des vidéos du front-end".
 - PuP-Packs : les vidéos prévues pour ton FullDMD (Pulp Fiction, Retour vers le futur, La Quatrième Dimension) n'apparaissent plus décalées sur le fronton. La position d'un écran désigne maintenant le vrai écran de la borne, comme avec PinUP Player.
 - Si une vidéo est prévue pour un écran que ta borne n'a pas, elle ne s'affiche nulle part : elle ne vient plus recouvrir un autre écran.

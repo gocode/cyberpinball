@@ -21,7 +21,6 @@ import {
   loadCabinetSet,
   loadHealthFacts,
   PUP_PLAY_REPAIRS,
-  pupVideosDir,
   pupFacts,
   saveHealthFacts,
   screensFacts,
@@ -51,7 +50,9 @@ import {
 import { findComponent } from '@cyberpinball/installer';
 import type { Action, Built, LibraryHost } from './library';
 import { locations, vpxProfile } from './paths';
+import { loopTask } from './event-loop-watch';
 import type { Performances } from './performances';
+import { surveyDoctor, type SurveyResult } from './table-survey';
 import { vpxChangedFiles } from './vpx-integrity';
 import { taskbarFacts } from './screen-guard';
 import { describeVcRuntime, vcRuntimeReady } from './vc-runtime';
@@ -64,6 +65,8 @@ export interface HealthContext {
    * n'a jamais été lu. Ce qu'il partage (modèle de borne, journal de VPX) est lu une fois.
    */
   doctor(): (table: TableEntry) => Finding[] | undefined;
+  /** Tables et médias relevés hors du processus principal (table-survey.ts) ; undefined : à faire ici (doctor, media). */
+  survey?(): Promise<SurveyResult | undefined>;
   /** Ce que VPinMediaDB ajouterait aux tables, hors ligne (media-download.ts, offlineSurvey). */
   media(pause: () => Promise<void>): Promise<MediaFacts | undefined>;
   /** Boutons de la borne : cartes identiques ; undefined tant que les joysticks ne sont pas lus. */
@@ -119,15 +122,6 @@ interface HealthLineView {
   tone: string;
 }
 
-/** Un dossier pupvideos à côté de la table (dossier illisible : non). */
-function hasPupFolder(folder: string): boolean {
-  try {
-    return pupVideosDir(folder) !== undefined;
-  } catch {
-    return false;
-  }
-}
-
 /** Premier relevé après le démarrage : le menu d'abord. */
 const FIRST_DELAY_MS = 15_000;
 /** Puis un relevé toutes les 30 minutes, et à chaque ouverture de la page. */
@@ -174,27 +168,16 @@ export function createHealth(ctx: HealthContext) {
     // Barres des tâches que le gardien des écrans a remises derrière le menu depuis le démarrage.
     const screens = host.displays ? { ...screensFacts(loadCabinetSet(host.dataDir), host.displays(), vpxProfile(locations()).profile.displayIdFormat), taskbars: taskbarFacts() } : undefined;
     let tables: HealthFacts['tables'];
+    let surveyed: SurveyResult | undefined;
     let pup: HealthFacts['pup'];
     if (layout) {
-      const seen: { file: string; title: string; hasPack: boolean; findings?: Finding[] }[] = [];
-      const doctor = ctx.doctor();
-      for (const table of host.tables()) {
-        await pause();
-        let findings: Finding[] | undefined;
-        try {
-          findings = doctor(table);
-        } catch (error) {
-          // Une table illisible n'arrête pas le relevé : elle est à revoir, chez son médecin.
-          findings = [{ code: 'scriptUnreadable', severity: 'warning', title: (error as Error).message, detail: '' }];
-        }
-        // Un dossier pupvideos à côté de la table : son PuP-Pack est relevé à part.
-        const hasPack = hasPupFolder(table.folder);
-        seen.push({ file: table.file, title: table.title, hasPack, findings });
-      }
+      // Dans un fil à part (table-survey.ts) : le processus principal reste libre pour les boutons.
+      surveyed = await ctx.survey?.();
+      const seen = surveyed?.tables ?? (await surveyDoctor(host.tables(), ctx.doctor(), pause));
       tables = tablesFacts(seen);
       pup = pupFacts(seen, PUP_PLAY_REPAIRS);
     }
-    const media = layout ? await ctx.media(pause) : undefined;
+    const media = layout ? (surveyed ? surveyed.media : await ctx.media(pause)) : undefined;
     let dof: DofFacts | undefined;
     try {
       dof = ctx.dof?.();
@@ -233,7 +216,10 @@ export function createHealth(ctx: HealthContext) {
 
   /** Relève tout en arrière-plan ; un relevé en cours n'est pas doublé. */
   function refresh(): Promise<void> {
-    running ??= collect()
+    if (running) return running;
+    const done = loopTask('santé de la borne'); // i18n-ignore : journal
+    running = collect()
+      .finally(done)
       .then((next) => {
         facts = next;
         try {

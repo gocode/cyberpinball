@@ -418,7 +418,7 @@ import { FrontonVoice, deskShowsBackglass } from './fronton-voice';
 import { onKeyInput } from './key-input';
 import { foregroundHolder } from './foreground-state';
 import { claimForegroundAtStart } from './startup-foreground';
-import { setLoopPhase } from './event-loop-watch';
+import { loopTask, setLoopPhase } from './event-loop-watch';
 import { joystickAxes, onJoystickInput, retryJoysticks, watchJoystickButtons } from './joystick-input';
 import { createApplicationsMenu } from './applications-menu';
 import { createRootAccess } from './root-access';
@@ -5655,10 +5655,11 @@ export function startFrontend(): void {
   // et les PuP-Packs incomplets (fichiers absents, playlists jouées mais vides).
   // Table par table, en rendant la main entre deux, et jamais pendant une partie (auditTurn).
   setTimeout(() => {
+    const done = loopTask('relevés du démarrage'); // i18n-ignore : journal
     void (async () => {
       await vrFront.auditVrBackglass();
       await auditPupPacks();
-    })().catch((error: unknown) => console.warn(`Relevés du démarrage interrompus : ${String(error)}`)); // i18n-ignore : journal
+    })().finally(done).catch((error: unknown) => console.warn(`Relevés du démarrage interrompus : ${String(error)}`)); // i18n-ignore : journal
   }, 60_000);
   // Réseau des bornes : présence aux amis, annuaire ; un échec s'affiche dans « Partage et réseau ».
   void socialNet.start().then(async () => {
