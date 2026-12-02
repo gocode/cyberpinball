@@ -96,6 +96,13 @@ function randomScreen(r: () => number): { source: ZoneSource; count: number } {
   const ranks = [...Array(count).keys()].sort(() => r() - 0.5);
   let used = 0;
   const take = (n: number) => ranks.slice(used, (used = Math.min(count, used + n)));
+  // Page de la Santé : onglets (ou non) en tête du bilan, puis ses domaines et leurs lignes, sans section.
+  // Absente de ce générateur jusqu'au 02/12/2026 : ses onglets passaient après le bilan sans qu'un test le voie.
+  if (r() < 0.25) {
+    const tabs = r() < 0.6 ? take(1 + Math.floor(r() * 3)).map((action) => ({ action })) : undefined;
+    const groups = Array.from({ length: 1 + Math.floor(r() * 4) }, () => ({ lines: take(Math.floor(r() * 5)).map((action) => ({ action })) }));
+    return { source: { sections: [], health: { groups }, ...(tabs ? { tabs } : {}) }, count };
+  }
   const sections: ZoneSource['sections'][number][] = [];
   const nSections = Math.floor(r() * 5);
   for (let i = 0; i < nSections; i++) {
@@ -113,6 +120,8 @@ function randomScreen(r: () => number): { source: ZoneSource; count: number } {
 function block(source: ZoneSource, action: number, landscape: boolean): number {
   // Les onglets, rendus en tête de la liste, au-dessus du contenu et de sa colonne latérale.
   if (source.tabs?.some((t) => t.action === action)) return -1;
+  // Les lignes du bilan de la Santé : le contenu, sous ses onglets, au-dessus des actions.
+  if (source.health) return source.health.groups.some((g) => g.lines.some((l) => l.action === action)) ? 0 : 2;
   const side = source.sections.some((s) => s.side);
   const inSide = source.sections.some((s) => s.side && s.rows.some((r) => r.pick && r.action === action));
   const inMain = source.sections.some((s) => !s.side && s.rows.some((r) => r.pick && r.action === action)) || Boolean(source.media?.cards.some((c) => c.action === action));
@@ -225,6 +234,37 @@ test('Classements, Joueurs en ligne : des dernières lignes, le flipper passe au
   // Le même écran avec les onglets rangés après les lignes : l'ordre suit l'affichage, pas le rang.
   const late: ZoneSource = { tabs: [3, 4, 5, 6].map((action) => ({ action })), sections: [{ rows: [0, 1, 2].map((action) => ({ action, pick: true })) }] };
   assert.deepEqual(visualOrder(late, 9, false), [3, 4, 5, 6, 0, 1, 2, 7, 8]);
+});
+
+test('Santé de la borne à onglets : en remontant, on atteint les onglets ; en descendant, on passe aux actions', () => {
+  // Retour du 02/12/2026 : en remontant le bilan, le flipper faisait le tour jusqu'à « Retour » au lieu
+  // d'atteindre les onglets ; en descendant, il passait aux onglets, hors de vue en haut.
+  // health.ts : onglets 0 (Vue d'ensemble) et 1 (Performances), lignes 2 à 5, « Vérifier maintenant » 6, « Retour » 7.
+  const source: ZoneSource = { sections: [], tabs: [{ action: 0 }, { action: 1 }], health: { groups: [{ lines: [{ action: 2 }, { action: 3 }] }, { lines: [{ action: 4 }, { action: 5 }] }] } };
+  const order = visualOrder(source, 8, false);
+  assert.deepEqual(order, [0, 1, 2, 3, 4, 5, 6, 7]);
+  const step = (at: number, dir: -1 | 1) => zoneStep(undefined, 8, at, dir, order);
+  assert.equal(step(2, -1), 1, 'de la première ligne, en remontant : l’onglet Performances');
+  assert.equal(step(1, -1), 0, 'puis Vue d’ensemble');
+  assert.equal(step(5, 1), 6, 'de la dernière ligne : « Vérifier maintenant », jamais les onglets');
+  assert.equal(step(7, 1), 0, 'le tour, au bout de l’écran seulement');
+  // Le rendu dessine bien ces onglets en tête du bilan, dans son en-tête accroché.
+  assert.match(read('renderer', 'library.js'), /if \(tabs\?\.length\) head\.append\(renderTabs\(tabs, cursor\)\);\s*const summary/);
+});
+
+test('tout élément que le curseur choisit reste visible : le gardien de défilement le connaît', () => {
+  // Retour du 02/12/2026 : l'onglet choisi de la Santé restait hors de vue, en haut du bilan.
+  const keeper = read('renderer', 'library.js').match(/CyberScroll\.keeper\(\[\['([^']+)'/)?.[1];
+  assert.ok(keeper, 'le gardien du menu est relevé');
+  const kept = new Set(keeper.split(',').map((s) => s.trim()));
+  let seen = 0;
+  for (const file of ['library.js', 'hub.js']) {
+    for (const m of read('renderer', file).matchAll(/`([a-z][\w-]*)[^`]*\$\{[^}`]*=== (?:v\.|e\.)?cursor \? ' (selected|current)' : ''\}/g)) {
+      seen++;
+      assert.ok(kept.has(`.${m[1]}.${m[2]}`), `${file} : « .${m[1]}.${m[2]} » doit être gardé visible (CyberScroll.keeper)`);
+    }
+  }
+  assert.ok(seen >= 6, `les éléments choisis par le curseur sont bien relevés (${seen})`);
 });
 
 test('le garde-fou de mise en page compare l’ordre des flippers à celui de l’affichage', () => {

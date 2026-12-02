@@ -29,6 +29,8 @@ test('son dans le casque : la sortie du casque trouvée sur des critères géné
   assert.deepEqual(vrAudioSettings('Casque (Oculus Virtual Audio Device)').map((s) => `${s.section}.${s.key}=${s.value}`), [
     'Player.SoundDevice=Casque (Oculus Virtual Audio Device)',
     'Player.SoundDeviceBG=Casque (Oculus Virtual Audio Device)',
+    // L'avant-arrière de la borne n'a pas de sens dans les écouteurs : la stéréo.
+    'Player.Sound3D=0',
   ]);
 });
 

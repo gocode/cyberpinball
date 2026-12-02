@@ -227,10 +227,15 @@ export function vrAudioChoices(outputs: readonly { friendlyName: string }[] | un
   return [VR_AUDIO_AUTO, VR_AUDIO_CONFIG, ...(outputs ?? []).map((o) => vrAudioChoiceFor(o.friendlyName))];
 }
 
-/** Les deux sorties de VPX (son de la table, et fronton : ROM, PuP, musique) sur la sortie du casque. */
+/**
+ * Les deux sorties de VPX (son de la table, et fronton : ROM, PuP, musique) sur la sortie du casque,
+ * le plateau en stéréo : le SSF, le surround ou l'avant-arrière de la borne n'ont pas de sens dans un
+ * casque (l'avant-arrière y mettrait le bas du plateau dans une oreille, le haut dans l'autre).
+ */
 export function vrAudioSettings(friendlyName: string): VpxSetting[] {
   return [
     { section: 'Player', key: 'SoundDevice', value: friendlyName },
     { section: 'Player', key: 'SoundDeviceBG', value: friendlyName },
+    { section: 'Player', key: 'Sound3D', value: '0' },
   ];
 }

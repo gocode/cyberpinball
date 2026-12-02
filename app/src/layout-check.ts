@@ -586,7 +586,17 @@ const SCRIPT = /* i18n-ignore : script de page, du code ; ses constats vont au r
         for (const k of a.effect.getKeyframes()) if (k.transform && now > 0) loop = Math.min(loop, scaleOf(k.transform) / now);
       }
     }
-    return Math.hypot(m.c, m.d) * loop;
+    return Math.hypot(m.c, m.d) * loop * viewBoxScale(el);
+  };
+  // Texte d'un SVG : son corps est en unités du viewBox, que le SVG agrandit ou réduit à sa taille
+  // (preserveAspectRatio par défaut, « meet » : la plus petite des deux échelles). Le schéma de la
+  // borne de l'étape « Son » (viewBox de 480 de large, corps de 28) était relevé à 14 px sur le
+  // playfield 4K, où il en fait 21 (02/12/2026).
+  const viewBoxScale = (el) => {
+    const svg = el instanceof SVGElement ? el.ownerSVGElement : null;
+    const vb = svg && svg.viewBox && svg.viewBox.baseVal;
+    if (!vb || !vb.width || !vb.height || !svg.clientWidth || !svg.clientHeight) return 1;
+    return Math.min(svg.clientWidth / vb.width, svg.clientHeight / vb.height);
   };
   const measured = new Set();
   for (const { el, text } of boxes) {

@@ -19,6 +19,7 @@ import type {
 } from './model';
 import type { SyncFinding } from './sync';
 import type { VpxSetting } from './vpx';
+import type { VpxSettingsSchema } from './vpx-settings';
 
 // ---------------------------------------------------------------------------
 // Propriétés lues dans le registre (HKLM\…\MMDevices\Audio\Render\{guid}\Properties)
@@ -286,28 +287,60 @@ export function matchAudioOutputs(saved: AudioOutput[], observed: ObservedAudioO
  * [Player] Sound3D (SoundPlayer.cpp de VPX 10.8.1) :
  * - stéréo : 0 « 2 Front channels », mais 1 sur une sortie 7.1, où le mode 0 annule tous les gains ;
  * - surround : 3 « Front at lockbar » ou 2 « Rear at lockbar » selon le câblage ;
- * - SSF : 5 (4 et 5 sont identiques dans cette version).
+ * - SSF : 5 (4 et 5 sont identiques dans cette version) ;
+ * - avant-arrière : 6 « gauche côté lockbar » ou 7 « droite côté lockbar », seulement dans le VPX
+ *   corrigé à partir de la série 17 (vpx-corrige.ts). Le VPX officiel ne connaît pas ces valeurs :
+ *   son Play() s'arrête sur `default: assert(false); return;` et le plateau resterait muet. Sans la
+ *   série 17 (`frontRear` faux), le plateau reste donc en stéréo.
  */
-export function vpxSound3D(audio: Pick<CabinetAudio, 'playfieldMode' | 'lockbarPair'>, channels: number): number {
+export function vpxSound3D(audio: Pick<CabinetAudio, 'playfieldMode' | 'lockbarPair' | 'lockbarChannel'>, channels: number, frontRear = false): number {
   switch (audio.playfieldMode) {
     case 'ssf':
       return 5;
     case 'surround':
       return audio.lockbarPair === 'rear' ? 2 : 3;
+    case 'frontrear':
+      if (frontRear) return audio.lockbarChannel === 'right' ? 7 : 6;
+      return channels >= 8 ? 1 : 0;
     case 'stereo':
       return channels >= 8 ? 1 : 0;
   }
 }
 
+/**
+ * Première série du VPX corrigé qui connaît Sound3D 6 et 7 (17-plateau-avant-arriere.patch). Ces
+ * numéros ne valent que pour ce VPX 10.8.1 corrigé : le 10.9.0 officiel a son propre 6 (« Front right
+ * channel only »), d'où le contrôle de la version et de la série (vpxCorrigeInPlace) avant de les écrire.
+ */
+export const FRONT_REAR_VPX_PATCH = 17;
+
+/**
+ * Le schéma des réglages vient des sources officielles de VPX (Sound3D de 0 à 5 en 10.8.1). Avec le
+ * VPX corrigé à partir de la série 17, Sound3D gagne les deux valeurs de l'avant-arrière, aux mêmes
+ * libellés que son menu en jeu (Settings_properties.inl corrigé).
+ */
+export function schemaWithFrontRear(schema: VpxSettingsSchema): VpxSettingsSchema {
+  return {
+    ...schema,
+    settings: schema.settings.map((s) =>
+      s.section === 'Player' && s.key === 'Sound3D' && s.type === 'enum' && s.max === 5 && s.values?.length === 6
+        ? { ...s, max: 7, values: [...s.values, '2 speakers front/rear. Left at lockbar', '2 speakers front/rear. Right at lockbar'] }
+        : s,
+    ),
+  };
+}
+
 /** Canaux que Windows doit annoncer pour qu'un Sound3D ne retombe pas en stéréo. */
 export function channelsNeeded(sound3D: number): number {
-  return sound3D >= 4 ? 8 : sound3D >= 2 ? 4 : 2;
+  // 6 et 7 : les deux canaux avant, comme la stéréo.
+  return sound3D >= 6 ? 2 : sound3D >= 4 ? 8 : sound3D >= 2 ? 4 : 2;
 }
 
 export const PLAYFIELD_MODE_LABELS: Record<PlayfieldAudioMode, string> = {
   get stereo() { return t('stéréo'); },
   surround: 'surround',
   ssf: 'SSF',
+  get frontrear() { return t('avant-arrière'); },
 };
 
 /** Où le joueur a entendu une paire de haut-parleurs pendant le test des canaux. */
@@ -387,7 +420,7 @@ export interface VpxAudioPlan {
  * vide (VPX prend alors la sortie par défaut) ; une sortie introuvable laisse la
  * clé telle quelle et le signale.
  */
-export function vpxAudioSettings(audio: CabinetAudio, observed: ObservedAudioOutput[]): VpxAudioPlan {
+export function vpxAudioSettings(audio: CabinetAudio, observed: ObservedAudioOutput[], frontRear = false): VpxAudioPlan {
   const match = matchAudioOutputs(audio.outputs, observed);
   const assignments: VpxAudioPlan['assignments'] = {};
   const settings: VpxSetting[] = [];
@@ -435,10 +468,16 @@ export function vpxAudioSettings(audio: CabinetAudio, observed: ObservedAudioOut
   const playfield = assignments.playfield;
   if (playfield || !audio.roles.playfield) {
     const channels = playfield?.channels ?? 0;
-    const sound3D = vpxSound3D(audio, channels);
+    const sound3D = vpxSound3D(audio, channels, frontRear);
     put('Sound3D', String(sound3D));
     const needed = channelsNeeded(sound3D);
-    if (playfield && audio.playfieldMode === 'ssf' && channels >= 6 && channels < 8) {
+    if (audio.playfieldMode === 'frontrear' && !frontRear) {
+      // VPX officiel ou autre VPX : Sound3D 6 et 7 y rendraient le plateau muet (vpxSound3D).
+      findings.push({
+        severity: 'info',
+        message: t('Son du plateau : l’avant-arrière demande le VPX de Cyber Pinball. Avec ce VPX, les bruits du plateau restent en stéréo.'),
+      });
+    } else if (playfield && audio.playfieldMode === 'ssf' && channels >= 6 && channels < 8) {
       // SoundPlayer.cpp de VPX 10.8.1 : le SSF en 5.1 joue le plateau en stéréo sur la paire arrière.
       findings.push({
         severity: 'info',

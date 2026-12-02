@@ -95,13 +95,14 @@ export function visualOrder(source: ZoneSource, count: number, landscape = false
         if (r.pick) add(r.action);
       }
   };
+  // Les onglets d'abord, sur tout écran qui en a : ils sont rendus en tête de la liste (ou du bilan de
+  // la Santé), au-dessus des lignes. Oubliés ici (13/11/2026 pour les listes, 02/12/2026 pour la
+  // Santé), ils passaient après la dernière ligne : en remontant, le flipper faisait le tour jusqu'à
+  // « Retour » ; en descendant, il passait aux onglets, hors de vue en haut, puis redescendait aux actions.
+  for (const tab of source.tabs ?? []) add(tab.action);
   if (source.health) for (const g of source.health.groups) for (const l of g.lines) add(l.action);
   else if (source.scoreboard) for (const c of [...(source.scoreboard.scopes ?? []), ...(source.scoreboard.tabs ?? [])]) add(c.action);
   else {
-    // Les onglets d'abord : ils sont rendus en tête de la liste, au-dessus des lignes. Oubliés ici
-    // (13/11/2026), ils passaient après la dernière ligne : du bas de la liste, le flipper remontait
-    // aux onglets, puis redescendait aux actions.
-    for (const tab of source.tabs ?? []) add(tab.action);
     const main = source.sections.filter((s) => !s.side);
     const sections = landscape ? [...side, ...main] : [...main, ...side];
     if (source.media) {

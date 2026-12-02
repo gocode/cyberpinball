@@ -70,6 +70,16 @@ export function quickCheckCabinet(setup: AudioSetup, pairs: readonly SpeakerPair
   return view;
 }
 
+/**
+ * Schéma de « D'où vient ce son ? » : l'écran du playfield sur toute la longueur du plateau, ses deux
+ * places allumées, le son pouvant venir de l'une ou de l'autre (ou des côtés).
+ */
+export function frontRearCabinet(setup: AudioSetup): CabinetView {
+  const view: CabinetView = { ...setup.schema, labels: labels() };
+  for (const key of ['haut', 'bas'] as const) if (view[key]) view[key] = { ...view[key]!, active: true };
+  return view;
+}
+
 /** Ce que demande la vérification rapide pour une paire attendue à `place`. */
 export function quickCheckTexts(place: SpeakerPlace): { step: string; yes: string } {
   switch (place) {

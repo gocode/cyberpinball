@@ -26,8 +26,8 @@ test('son : chaque écran de question est une liste de réponses, sans commande 
     assert.doesNotMatch(code, /controls\(/, `${name} : une réponse n'est plus un bouton de la borne`);
     assert.doesNotMatch(code, /hint: t\(/, `${name} : la même aide partout (SOUND_HINT)`);
   }
-  // Question de la sortie, carte stéréo, vérification rapide, paires une à une.
-  assert.equal(body('soundView').match(/buttons: soundAnswersView\(\)/g)?.length, 4);
+  // Question de la sortie, carte stéréo, vérification rapide, paires une à une, « D'où vient ce son ? ».
+  assert.equal(body('soundView').match(/buttons: soundAnswersView\(\)/g)?.length, 5);
 });
 
 test('son : les flippers déplacent la surbrillance, Start valide, Exit et Retour arrière reviennent', () => {
@@ -41,6 +41,6 @@ test('son : les flippers déplacent la surbrillance, Start valide, Exit et Retou
   // Chaque question finit par « ← Revenir » : Exit n'est jamais la seule façon de revenir.
   const question = body('soundQuestion');
   assert.match(question, /const back: SoundAnswer = \{ label: t\('← Revenir'\), role: 'back' \}/);
-  assert.equal(question.match(/answers: \[/g)?.length, 5);
-  assert.equal(question.match(/, back\]|back,\r?\n/g)?.length, 5,'la sortie, la carte (deux états), la vérification rapide et les paires');
+  assert.equal(question.match(/answers: \[/g)?.length, 6);
+  assert.equal(question.match(/, back\]|back,\r?\n/g)?.length, 6, 'la sortie, la carte (deux états), la vérification rapide, les paires et « D’où vient ce son ? »');
 });

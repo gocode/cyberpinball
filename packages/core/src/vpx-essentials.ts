@@ -213,7 +213,7 @@ export const VPX_ESSENTIALS: EssentialGroup[] = [
           return t('Haut-parleurs du plateau');
         },
         get help() {
-          return t('Répartition des bruits du plateau selon les haut-parleurs installés dans la borne.');
+          return t('Répartition des bruits du plateau selon les haut-parleurs installés dans la borne. Les deux dernières valeurs : tables VPX seulement.');
         },
         get values() {
           return [
@@ -223,6 +223,9 @@ export const VPX_ESSENTIALS: EssentialGroup[] = [
             t('Jusqu’à 6 canaux, avant côté lockbar'),
             t('6 canaux, côtés et arrière côté lockbar (ancien mixage)'),
             t('6 canaux, côtés et arrière côté lockbar (nouveau mixage)'),
+            // Sound3D 6 et 7 : VPX corrigé de Cyber Pinball (17-plateau-avant-arriere.patch).
+            t('Deux enceintes, une de ton côté et une côté fronton (la gauche de ton côté)'),
+            t('Deux enceintes, une de ton côté et une côté fronton (la droite de ton côté)'),
           ];
         },
       },

@@ -9,6 +9,10 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- Cabinet health: moving up through the report with the flippers now reaches the tabs (Overview, Performance) instead of wrapping to the bottom; moving down goes to the actions.
+- Tabs now stay pinned at the top while the list scrolls (Cabinet health, Online players…): a selected tab is always visible.
+- A tabbed screen with an empty list still shows its tabs.
+- Front-rear playfield sound: when playfield sounds go through the two speakers of the playfield screen laid flat, one on your side and the other at the backbox, they follow the ball from bottom to top. The "Cabinet sound" wizard plays a sound on one speaker only and asks where it comes from; the setting is also in VPX's in-game menu and in Settings › Essentials › Playfield speakers (VPX tables only, stereo in the VR headset).
 - Choosing a file: a "Documents" place takes you straight to your Documents folder, even when Windows keeps it in OneDrive.
 - Choosing a file: Windows' old hidden shortcuts ("Documents and Settings", "My Documents"...), which always answered "Windows denies access to this folder", no longer show up.
 - On ROM tables, the VPX "add a ball" debug box ("Click YES to Add a ball to the Trough") no longer opens during a game, even if you press Extra Ball (the B key, which VPX assigns to it even with no button, or a button next to the flippers): it no longer interrupts your game.

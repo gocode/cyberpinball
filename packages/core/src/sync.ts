@@ -67,6 +67,11 @@ export interface SyncOptions {
   overwriteManual?: boolean | ((id: string) => boolean);
   /** Sorties audio actives. Sans elles, les clés audio ne sont pas touchées. */
   audio?: ObservedAudioOutput[];
+  /**
+   * Le VPX lancé connaît le son du plateau en avant-arrière (Sound3D 6 et 7, VPX corrigé à partir de la
+   * série FRONT_REAR_VPX_PATCH d'audio.ts). Sans lui, ce mixage s'écrit en stéréo.
+   */
+  frontRearSound?: boolean;
   /** Périphériques USB présents, pour reconnaître un DMD réel. Sans eux, [Plugin.DMDUtil] n'est pas touché. */
   usb?: ObservedUsbDevice[];
   /** dmdserver tient le DMD réel et répond (image du menu, dmdserver.ts) : VPX lui envoie ses images. */
@@ -290,7 +295,7 @@ export function planVpxSync(
   // Son : le nom courant de chaque sortie et le mixage du plateau, seulement après l'étape « Son ».
   let audio: SyncPlan['audio'] = {};
   if (cabinet.audio && options.audio) {
-    const plan = vpxAudioSettings(cabinet.audio, options.audio);
+    const plan = vpxAudioSettings(cabinet.audio, options.audio, options.frontRearSound);
     audio = plan.assignments;
     findings.push(...plan.findings);
     applyOwned(plan.settings);

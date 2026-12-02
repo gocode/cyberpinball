@@ -9,6 +9,7 @@ import * as path from 'node:path';
 import {
   cabinetJoystickHids,
   configIniPath,
+  FRONT_REAR_VPX_PATCH,
   findGlobalDmdFolders,
   loadCabinet,
   prepareScoreViewLayouts,
@@ -30,6 +31,7 @@ import { readVpxLogTail, vpxLogPath } from './dmd-hints';
 import { dmdServerForVpx } from './dmd-server';
 import { dmdHolderNames, withPin2dmdProbe } from './pin2dmd-probe';
 import { backupDir, locations, vpxInstall } from './paths';
+import { vpxCorrigeInPlace } from './vpx-corrige';
 
 export type VpxIniSync = VpxSyncWrite;
 
@@ -55,9 +57,19 @@ export function syncVpxIni(
     cabinet,
     displays,
     profile,
-    { overwriteManual, audio, usb: usbDevices(), dmdServer: dmdServerForVpx(), dmdHolders: dmdHolderNames(), vpxLog: readVpxLogTail(vpxLogPath(loc)), folders, dof: readDof(loc), hidNames: cabinetJoystickHids(cabinet), only },
+    { overwriteManual, audio, frontRearSound: vpxFrontRearSound(loc), usb: usbDevices(), dmdServer: dmdServerForVpx(), dmdHolders: dmdHolderNames(), vpxLog: readVpxLogTail(vpxLogPath(loc)), folders, dof: readDof(loc), hidNames: cabinetJoystickHids(cabinet), only },
     backupDir(dataDir),
   );
+}
+
+/**
+ * Le VPX installé sait-il jouer le plateau en avant-arrière (Sound3D 6 et 7) ? Seulement le VPX corrigé
+ * en place, à partir de la série FRONT_REAR_VPX_PATCH : le VPX officiel rendrait le plateau muet (audio.ts).
+ */
+export function vpxFrontRearSound(loc: Locations = locations()): boolean {
+  const install = vpxInstall(loc);
+  if (!install) return false;
+  return (vpxCorrigeInPlace(path.dirname(install.exe), install.version, path.join(__dirname, '..')) ?? 0) >= FRONT_REAR_VPX_PATCH;
 }
 
 /**
