@@ -46,6 +46,7 @@ export const messages: Record<string, string> = {
   Téléchargements: 'Downloads',
   'Windows · {dir}': 'Windows · {dir}',
   Bureau: 'Desktop',
+  Documents: 'Documents',
   'Clé USB': 'USB drive',
   'CD ou DVD': 'CD or DVD',
   'Lecteur réseau': 'Network drive',

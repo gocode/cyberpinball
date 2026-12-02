@@ -1936,9 +1936,11 @@ const library = createLibrary({
   glasses3d: () => nvidia3dVisionChosen(),
   root: loc.root,
   dataDir: loc.dataDir,
-  // Essais : le Bureau du sélecteur de fichiers est un dossier du bac à sable (CYBERPINBALL_BUREAU),
-  // jamais celui du poste, dont les noms de fichiers finiraient dans les captures.
+  // Essais : le Bureau et les Documents du sélecteur de fichiers sont des dossiers du bac à sable
+  // (CYBERPINBALL_BUREAU, CYBERPINBALL_DOCUMENTS), jamais ceux du poste, dont les noms de
+  // fichiers finiraient dans les captures.
   ...(process.env.CYBERPINBALL_BUREAU ? { desktopDir: () => process.env.CYBERPINBALL_BUREAU! } : {}),
+  ...(process.env.CYBERPINBALL_DOCUMENTS ? { documentsDir: () => process.env.CYBERPINBALL_DOCUMENTS! } : {}),
   vpxExe: () => vpxInstall(loc)?.exe,
   tables: () => browseTables(),
   tableAllowed: (file) => { const table = tables.find((entry) => samePath(entry.file, file)); return !table || (parental.tableAllowed(table.id) && guestTableAllowed(table)); },

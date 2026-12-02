@@ -92,6 +92,7 @@ export const ICON_NAMES = [
   'palette',
   'folder',
   'folder-download',
+  'folder-documents',
   'drive',
   'bulb',
   // Design system : commandes de la borne, sources, objets
