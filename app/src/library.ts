@@ -2108,6 +2108,7 @@ export function createLibrary(host: LibraryHost) {
     inventory: () => inventoryOf(false),
     windowsDownloads: host.downloadsDir,
     desktop: host.desktopDir,
+    documents: host.documentsDir,
     broadcast: () => host.broadcast(),
   });
 

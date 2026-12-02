@@ -74,6 +74,8 @@ export interface FilePickerContext {
   windowsDownloads?(): string;
   /** Bureau (essais : un dossier du bac à sable). */
   desktop?(): string;
+  /** Documents (essais : un dossier du bac à sable). */
+  documents?(): string;
   broadcast(): void;
 }
 
@@ -134,6 +136,14 @@ export function createFilePicker(ctx: FilePickerContext) {
 
   const windowsDir = () => ctx.windowsDownloads?.() ?? app.getPath('downloads');
   const desktopDir = () => ctx.desktop?.() ?? app.getPath('desktop');
+  /** Dossier connu de Windows ; il peut manquer (profil abîmé, disque retiré) : pas d'emplacement alors. */
+  const documentsDir = (): string | undefined => {
+    try {
+      return ctx.documents?.() ?? app.getPath('documents');
+    } catch {
+      return undefined;
+    }
+  };
 
   /** Ce que l'emplacement « Cyber Pinball » propose : l'inventaire, filtré. */
   function cpEntries(s: PickerState): { shown: DownloadEntry[]; hidden: number } {
@@ -148,7 +158,7 @@ export function createFilePicker(ctx: FilePickerContext) {
     const l = ctx.layout();
     const drives = await listDrives();
     const count = l ? ctx.inventory().length : 0;
-    const places = pickerPlaces({ cpDownloads: l ? { count } : undefined, windowsDownloads: windowsDir(), importDir: l?.import, desktop: desktopDir(), drives });
+    const places = pickerPlaces({ cpDownloads: l ? { count } : undefined, windowsDownloads: windowsDir(), importDir: l?.import, desktop: desktopDir(), documents: documentsDir(), drives });
     const s: PickerState = { request, places, place: places[0]!, selected: [], showAll: false, sort: DEFAULT_PICKER_SORT };
     // Les téléchargements de Cyber Pinball d'abord, s'ils ont ce qu'on cherche ; sinon Téléchargements de Windows.
     const wanted = request.start ? places.find((p) => p.kind === ({ cp: 'cp-downloads', windows: 'windows-downloads', import: 'import', desktop: 'desktop' } as const)[request.start!]) : undefined;

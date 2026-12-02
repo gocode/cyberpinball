@@ -5,6 +5,7 @@
 // de test.
 
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -281,6 +282,55 @@ test('explorateurs de fichiers : tri par nom à l’ouverture, la date seulement
   }
   assert.deepEqual(offenders, [], 'tri par date d’office : partir de DEFAULT_PICKER_SORT');
   assert.match(fs.readFileSync(path.join(dir, 'file-picker.ts'), 'utf8'), /sort: DEFAULT_PICKER_SORT/);
+});
+
+// Les raccourcis hérités de Windows (« Documents and Settings », « Mes documents »…) sont des
+// jonctions qu'il est interdit de lister : le sélecteur les proposait, et les ouvrir échouait
+// toujours (un joueur a cru son dossier Documents refusé). Reproduits ici avec icacls.
+test('sélecteur : un raccourci hérité de Windows n’est pas proposé, les autres liens et dossiers protégés si', { skip: process.platform !== 'win32' }, (context) => {
+  setLanguage('fr');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cyberpinball-liens-'));
+  const shown = path.join(root, 'profil');
+  const documents = path.join(root, 'Documents');
+  const secret = path.join(root, 'secret');
+  put(path.join(documents, 'mm.vpx'), 'vpx');
+  fs.mkdirSync(secret);
+  fs.mkdirSync(path.join(shown, 'Dossier protégé'), { recursive: true });
+  const legacy = path.join(shown, 'Mes documents');
+  const players = path.join(shown, 'Mes tables');
+  const locked = path.join(shown, 'Vers un dossier protégé');
+  fs.symlinkSync(documents, legacy, 'junction');
+  fs.symlinkSync(documents, players, 'junction');
+  fs.symlinkSync(secret, locked, 'junction');
+  // « Tout le monde » (S-1-1-0) interdit de lister ; /L : le lien lui-même, pas sa cible.
+  const icacls = (target: string, ...args: string[]) => execFileSync('icacls.exe', [target, ...args], { stdio: 'ignore', windowsHide: true });
+  const denied: [string, string[]][] = [[legacy, ['/L']], [secret, []], [path.join(shown, 'Dossier protégé'), []]];
+  context.after(() => {
+    for (const [target, flags] of denied) icacls(target, '/remove:d', '*S-1-1-0', ...flags);
+    for (const link of [legacy, players, locked]) fs.rmdirSync(link);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  for (const [target, flags] of denied) icacls(target, '/deny', '*S-1-1-0:(RD)', ...flags);
+
+  assert.match(listFolder(legacy).error ?? '', /refuse l’accès/, 'la reproduction : comme un raccourci hérité');
+  assert.deepEqual(listFolder(shown).entries.map((e) => e.name), ['Dossier protégé', 'Mes tables', 'Vers un dossier protégé']);
+  assert.deepEqual(listFolder(players).entries.map((e) => e.name), ['mm.vpx'], 'le lien du joueur s’ouvre');
+  assert.match(listFolder(path.join(shown, 'Dossier protégé')).error ?? '', /refuse l’accès/);
+  assert.match(listFolder(locked).error ?? '', /refuse l’accès/);
+});
+
+// Sans lui, rien ne menait aux Documents : on ne remonte pas au-dessus du Bureau ni des Téléchargements.
+test('sélecteur : le dossier Documents de Windows est un emplacement', () => {
+  setLanguage('fr');
+  const documents = 'D:\\Profil\\OneDrive\\Documents';
+  const places = pickerPlaces({ windowsDownloads: 'D:\\Profil\\Downloads', desktop: 'D:\\Profil\\Desktop', documents, drives: [{ letter: 'C:', type: 'fixed' }] });
+  assert.deepEqual(places.map((p) => p.kind), ['windows-downloads', 'desktop', 'documents', 'drive']);
+  assert.equal(places[2]!.label, 'Documents');
+  assert.equal(places[2]!.path, documents, 'le dossier connu de Windows, redirigé ou non');
+  // L'écran le reçoit d'Electron (dossier connu), jamais d'un chemin composé à partir du profil.
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', 'app', 'src', 'file-picker.ts'), 'utf8');
+  assert.match(src, /app\.getPath\('documents'\)/);
+  assert.match(src, /documents: documentsDir\(\)/);
 });
 
 test('sélecteur : lecteurs, emplacements, sélection, chemin raccourci', () => {

@@ -205,6 +205,8 @@ export interface LibraryHost {
   downloadsDir?(): string;
   /** Bureau, raccourci du sélecteur de fichiers (essais : un dossier du bac à sable). */
   desktopDir?(): string;
+  /** Documents, raccourci du sélecteur de fichiers (essais : un dossier du bac à sable). */
+  documentsDir?(): string;
   /** Télécharge et installe VPX, progression à l'écran (parcours « Ce qu'il manque pour jouer »). */
   installVpx?(): void;
   /**

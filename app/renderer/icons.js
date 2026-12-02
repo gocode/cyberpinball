@@ -85,6 +85,7 @@ const CYBER_ICONS = {
   palette: '<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.5-4-8-9-8z"/><path d="M7.5 11h.01M10 7h.01M15 7.5h.01"/>', // Palette du peintre : couleur des points du DMD.
   folder: '<path d="M3 6V4h6l3 3h9v13H3z"/>', // Dossiers communs.
   'folder-download': '<path d="M10 20H3V4h6l3 3h9v5M17 13v8M14 18l3 3 3-3"/>', // Dossier Téléchargements de Windows : dossier ouvert d’une flèche qui descend.
+  'folder-documents': '<path d="M3 20V4h6l3 3h9v13zM8 12h8M8 16h5"/>', // Dossier Documents de Windows : dossier portant des lignes de texte.
   drive: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 13h18M7 16h.01M11 16h.01"/>', // Disque ou lecteur de ce PC.
   bulb: '<path d="M8 17v-2a7 7 0 1 1 8 0v2zM9 21h6"/>', // Jeu et éclairage.
 

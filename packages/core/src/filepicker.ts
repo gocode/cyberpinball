@@ -1,6 +1,6 @@
 // Sélecteur de fichiers de Cyber Pinball, à la place de la boîte de dialogue de Windows :
 // emplacements (téléchargements de Cyber Pinball, Téléchargements de Windows, dossier
-// d'import, Bureau, clés USB et disques), dossiers parcourus aux boutons de la borne,
+// d'import, Bureau, Documents, clés USB et disques), dossiers parcourus aux boutons de la borne,
 // filtrés sur ce que l'écran attend. Ici le cœur : emplacements, filtres, contenu d'un
 // dossier, remontée ; l'écran est dans app/src/file-picker.ts.
 
@@ -83,7 +83,7 @@ export function parseDrives(raw: unknown): DriveInfo[] {
   return out.sort((a, b) => rank[a.type] - rank[b.type] || a.letter.localeCompare(b.letter));
 }
 
-export type PlaceKind = 'cp-downloads' | 'windows-downloads' | 'import' | 'desktop' | 'drive';
+export type PlaceKind = 'cp-downloads' | 'windows-downloads' | 'import' | 'desktop' | 'documents' | 'drive';
 
 /** Raccourci du sélecteur. */
 export interface PickerPlace {
@@ -108,10 +108,12 @@ export interface PlaceSources {
   windowsDownloads?: string;
   importDir?: string;
   desktop?: string;
+  /** Dossier Documents de Windows (dossier connu : celui de OneDrive s'il y est redirigé). */
+  documents?: string;
   drives: DriveInfo[];
 }
 
-/** Emplacements, dans l'ordre : téléchargements de Cyber Pinball, de Windows, import, Bureau, lecteurs. */
+/** Emplacements, dans l'ordre : téléchargements de Cyber Pinball, de Windows, import, Bureau, Documents, lecteurs. */
 export function pickerPlaces(src: PlaceSources): PickerPlace[] {
   const places: PickerPlace[] = [];
   // Libellés courts (pastilles de la borne, trois de front) ; l'icône et le détail disent le reste.
@@ -119,6 +121,7 @@ export function pickerPlaces(src: PlaceSources): PickerPlace[] {
   if (src.windowsDownloads) places.push({ id: 'windows', kind: 'windows-downloads', label: t('Téléchargements'), detail: t('Windows · {dir}', { dir: src.windowsDownloads }), icon: 'folder-download', path: src.windowsDownloads });
   if (src.importDir) places.push({ id: 'import', kind: 'import', label: t('Dossier d’import'), detail: src.importDir, icon: 'inbox', path: src.importDir });
   if (src.desktop) places.push({ id: 'desktop', kind: 'desktop', label: t('Bureau'), detail: src.desktop, icon: 'desktop', path: src.desktop });
+  if (src.documents) places.push({ id: 'documents', kind: 'documents', label: t('Documents'), detail: src.documents, icon: 'folder-documents', path: src.documents });
   for (const d of src.drives) {
     const kind = d.type === 'usb' ? t('Clé USB') : d.type === 'cd' ? t('CD ou DVD') : d.type === 'network' ? t('Lecteur réseau') : t('Disque');
     const detail = d.free !== undefined ? t('{kind} · {free} libres', { kind, free: formatSize(d.free) }) : kind;
@@ -158,6 +161,38 @@ export function hiddenName(name: string): boolean {
   return /^(\$recycle\.bin|system volume information|desktop\.ini|thumbs\.db|ntuser\.dat.*|\$windows\.~.*|recovery|config\.msi|pagefile\.sys|hiberfil\.sys|swapfile\.sys|dumpstack\.log(\.tmp)?)$/i.test(name) || name.startsWith('.') || name.startsWith('~$');
 }
 
+/** Windows refuse-t-il de lister ce dossier ? Une seule entrée lue : le dossier peut être gros. */
+function listingDenied(dir: string): boolean {
+  try {
+    const handle = fs.opendirSync(dir);
+    try {
+      handle.readSync();
+    } finally {
+      handle.closeSync();
+    }
+    return false;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return code === 'EPERM' || code === 'EACCES';
+  }
+}
+
+/**
+ * Raccourci hérité de Windows (« Documents and Settings », « Application Data », « Mes
+ * documents »…) : un lien qu'il est interdit de lister alors que sa cible s'ouvre. Il n'est
+ * là que pour d'anciens logiciels, et l'ouvrir échoue toujours. Les noms changent avec la
+ * langue de Windows : seul ce comportement les reconnaît. Un lien dont la cible est elle
+ * aussi refusée reste montré, comme un dossier protégé : son message dit pourquoi.
+ */
+function deadEndLink(link: string): boolean {
+  if (!listingDenied(link)) return false;
+  try {
+    return !listingDenied(path.resolve(path.dirname(link), fs.readlinkSync(link)));
+  } catch {
+    return false;
+  }
+}
+
 export interface FolderListing {
   entries: PickerEntry[];
   /** Fichiers qui ne conviennent pas, cachés (showAll pour les voir). */
@@ -169,7 +204,7 @@ export interface FolderListing {
 /**
  * Contenu d'un dossier : les dossiers d'abord, puis les fichiers ; ceux qui ne conviennent
  * pas au filtre sont comptés et cachés, sauf showAll (ils sont alors marqués). Les fichiers
- * système et cachés n'apparaissent jamais.
+ * système et cachés n'apparaissent jamais, ni les raccourcis hérités de Windows (deadEndLink).
  */
 export function listFolder(dir: string, opts: { filter?: PickFilter; showAll?: boolean; sort?: PickerSort; foldersOnly?: boolean } = {}): FolderListing {
   let dirents: fs.Dirent[];
@@ -192,6 +227,8 @@ export function listFolder(dir: string, opts: { filter?: PickFilter; showAll?: b
     }
     const isDir = stat.isDirectory();
     if (!isDir && !stat.isFile()) continue;
+    // Les liens seulement : ouvrir chaque dossier ralentirait les gros emplacements.
+    if (isDir && d.isSymbolicLink() && deadEndLink(full)) continue;
     const matches = isDir || (!opts.foldersOnly && matchesFilter(d.name, opts.filter));
     if (!matches && !opts.showAll) {
       hidden++;
