@@ -450,6 +450,25 @@ test('série 6, bibliothèque DOF : posée à côté du plugin-dof64.dll officie
   }
 });
 
+test('série 17 : plateau avant-arrière (Sound3D 6 et 7), le reste du son inchangé', () => {
+  // 02/12/2026 : écran du playfield couché, ses deux haut-parleurs l'un côté joueur, l'autre côté fronton.
+  const diff = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs', '17-plateau-avant-arriere.patch'), 'utf8');
+  assert.deepEqual([...diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]), ['src/audio/AudioPlayer.h', 'src/audio/SoundPlayer.cpp', 'src/core/Settings_properties.inl']);
+  assert.match(diff, /Modified by Cyber Pinball, \d{4}-\d{2}-\d{2} \(patched Cyber Pinball 17\)/);
+  assert.match(diff, /^\+\s+SNDCFG_SND3DLEFTATLOCKBAR = 6,$/m);
+  assert.match(diff, /^\+\s+SNDCFG_SND3DRIGHTATLOCKBAR = 7$/m);
+  // Les valeurs 0 à 5 gardent leur sens : aucune ligne de leur mixage retirée.
+  const removed = diff.split('\n').filter((l) => l.startsWith('-') && !l.startsWith('---'));
+  assert.deepEqual(removed.filter((l) => /SNDCFG_\w+ = \d/.test(l)), ['-   SNDCFG_SND3DSSF = 5'], 'les modes officiels gardent leur numéro (une virgule ajoutée au dernier)');
+  assert.match(diff, /^\+\s+SNDCFG_SND3DSSF = 5,$/m);
+  assert.doesNotMatch(diff, /@[a-z0-9-]+\.(com|org|net)/i, 'pas d’adresse électronique recopiée de l’amont');
+  // L'application n'écrit 6 ou 7 qu'avec ce VPX en place (le VPX officiel rendrait le plateau muet).
+  const audio = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'core', 'src', 'audio.ts'), 'utf8');
+  assert.match(audio, /export const FRONT_REAR_VPX_PATCH = 17;/);
+  const ini = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'vpx-ini.ts'), 'utf8');
+  assert.match(ini, />= FRONT_REAR_VPX_PATCH;/);
+});
+
 test('série 16, libdof : fondus à la bonne vitesse, avertissements et erreurs au journal de VPX, banc à chaque construction', () => {
   // 02/12/2026 : un fondu de 600 ms durait 1,1 s sur toutes les cartes (alarme réenregistrée avancée deux fois), et le
   // journal de VPX ne disait rien des erreurs de libdof (DOF_LogLevel comparé comme s'il était rangé par gravité).

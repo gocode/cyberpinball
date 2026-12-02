@@ -100,6 +100,28 @@ test('rien de sûr : des propositions stéréo simples, pas de SSF inventé', ()
   assert.equal(setups[0]!.id, 'screens');
 });
 
+test('haut-parleurs de l’écran du playfield : un son d’essai dira s’ils sont avant-arrière, la carte seule n’en a pas', () => {
+  const setups = proposeAudioSetups({ outputs: [bgSpeaker, pfSpeaker, realtek(FOUR)], displays: displays(), backglassDisplay: BG, playfieldDisplay: PF });
+  for (const id of ['screens', 'card-and-screen']) {
+    const setup = setups.find((s) => s.id === id)!;
+    assert.equal(setup.frontRearTest, true, id);
+    assert.equal(setup.roles.playfield, pfSpeaker.endpointId, id);
+    assert.ok(setup.schema.haut && setup.schema.bas, `${id} : l’écran sur toute la longueur du plateau`);
+  }
+  assert.ok(!setups.find((s) => s.id === 'ssf')!.frontRearTest);
+  // Tout sur l'écran du playfield : même essai.
+  const alone = proposeAudioSetups({ outputs: [pfSpeaker], displays: displays(), playfieldDisplay: PF });
+  assert.ok(alone.some((s) => s.id === 'playfield-screen' && s.frontRearTest));
+  // Garder un avant-arrière enregistré : dit tel quel.
+  const kept = proposeAudioSetups({
+    outputs: [bgSpeaker, pfSpeaker],
+    displays: displays(),
+    previous: { audio: { outputs: [], roles: {}, playfieldMode: 'frontrear', lockbarChannel: 'right' }, roles: { backglass: bgSpeaker.endpointId, playfield: pfSpeaker.endpointId } },
+  });
+  assert.equal(kept[0]!.id, 'keep');
+  assert.equal(kept[0]!.detail, 'Avant-arrière, comme aujourd’hui');
+});
+
 test('réglages enregistrés retrouvés : les garder vient en premier', () => {
   const card = realtek(FOUR);
   const setups = proposeAudioSetups({

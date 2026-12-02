@@ -187,6 +187,9 @@ const CASES: Record<string, string> = {
   eteint: '<div style="opacity:0;transform:scale(0.3)"><p style="font-size:30px">Éteint</p></div>',
   'dernier-recours': '<div data-below-floor><p style="font-size:16px">Dernier recours</p></div>',
   repli: '<div class="cp-fb cp-fb-loading"><p style="font-size:14px">Média dessiné</p></div>',
+  // Corps en unités du viewBox : 14 agrandi deux fois (lisible), 28 réduit de moitié (trop petit).
+  'svg-agrandi': '<svg viewBox="0 0 480 640" style="width:960px;height:1280px"><text x="240" y="100" font-size="14">Agrandi</text></svg>',
+  'svg-reduit': '<svg viewBox="0 0 480 640" style="width:240px;height:320px"><text x="240" y="100" font-size="28">Réduit</text></svg>',
   clip: '<div style="position:absolute;left:0;top:100px;width:1000px;height:200px;clip-path:inset(0 10% 0 10%)"><p style="position:absolute;left:-80px;margin:0;font-size:30px;white-space:nowrap">Entre par le bord</p></div>',
 };
 
@@ -236,7 +239,9 @@ test('garde-fou : un texte réduit par un transform ou une pulsation est signal�
     assert.deepEqual(found.eteint, [], 'un texte éteint ne se voit pas');
     assert.deepEqual(found['dernier-recours'], [], 'dernier recours déclaré (data-below-floor)');
     assert.deepEqual(found.repli, [], 'repli d’un média (.cp-fb) : un média dessiné, à la taille de sa zone');
-    assert.deepEqual(found.clip, [], 'ce que coupe un clip-path: inset() ne sort pas de la fenêtre');
+    assert.deepEqual(small('svg-agrandi'), [], 'texte d’un SVG agrandi par son viewBox');
+    assert.match(small('svg-reduit').join('\n'), /\(14\.0 px\) : text « Réduit »/, 'texte d’un SVG réduit par son viewBox');
+    assert.deepEqual(found.clip, [],'ce que coupe un clip-path: inset() ne sort pas de la fenêtre');
   } finally {
     removeTempDir(dir);
   }

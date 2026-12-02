@@ -2922,8 +2922,8 @@ body.mouse .journey-step.fixable:hover {
 
 .lib-body.lib-health > .health,
 .lib-body.lib-health > .lib-zone > .health {
-  /* Bilan sur deux rangées ; marge réservée au scrollIntoView existant.
-   * À recalculer si son contenu dépasse deux rangées (autre langue, etc.). */
+  /* Réserve sous l'en-tête accroché (onglets et bilan) : sa vraie hauteur, mesurée à chaque rendu
+   * (library.js, clearStickyHeads) ; cette valeur ne sert qu'avant la première mesure. */
   --health-summary-clearance: 13.5cqmin;
   display: flex;
   flex-direction: column;
@@ -2945,10 +2945,28 @@ body.mouse .journey-step.fixable:hover {
   border-top-color: transparent;
 }
 
-.lib-health .health-summary {
+/* En-tête accroché en haut du cadre : les onglets puis le bilan. Les lignes passent dessous, jamais
+ * les onglets : choisis aux flippers, ils restent à l'écran (02/12/2026). */
+.lib-health .health-head {
   position: sticky;
   top: 0;
   z-index: 2;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 1.6cqmin;
+  background: var(--surface);
+  /* Surface opaque, et une bande pleine dessous : les lignes qui passent dessous ne brouillent
+   * pas le bilan. Pas de dégradé : une ligne à demi effacée passerait pour désactivée (la
+   * réserve de défilement garde la ligne choisie au-delà). */
+  box-shadow: 0 0.6cqmin 0 var(--surface);
+}
+
+.lib-health .health-head > .lib-tabs {
+  margin-bottom: 0;
+}
+
+.lib-health .health-summary {
   flex: none;
   display: flex;
   flex-direction: column;
@@ -2959,10 +2977,6 @@ body.mouse .journey-step.fixable:hover {
   border: 0.093cqmin solid var(--line-strong);
   border-radius: 0.55cqmin;
   background: var(--surface-raised);
-  /* Surface opaque, et une bande pleine dessous : les lignes qui passent dessous ne brouillent
-   * pas le bilan. Pas de dégradé : une ligne à demi effacée passerait pour désactivée (la
-   * réserve de défilement garde la ligne choisie au-delà). */
-  box-shadow: 0 0.6cqmin 0 var(--surface);
 }
 
 .lib-health .health-counts {
@@ -5389,6 +5403,16 @@ body.mouse button.lib-command:hover .lib-command-text {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1cqmin;
   margin-bottom: 1.6cqmin;
+}
+
+/* En tête d'une liste qui défile : accrochés en haut, les lignes passent dessous (fond plein, bande
+ * dessous comme le bilan de la Santé). La réserve de défilement suit leur hauteur (clearStickyHeads). */
+.lib-content > .lib-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface);
+  box-shadow: 0 1.6cqmin 0 var(--surface);
 }
 
 .lib-tab {

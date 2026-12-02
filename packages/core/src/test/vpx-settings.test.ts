@@ -7,6 +7,7 @@ import { isLiveVisual } from '../vpx-settings';
 import { IniDocument } from '../ini';
 import { writeWithBackup } from '../store';
 import { VPX_ESSENTIALS } from '../vpx-essentials';
+import { schemaWithFrontRear } from '../audio';
 import {
   applySetting,
   findTableIni,
@@ -163,7 +164,10 @@ test('Essentiels : chaque réglage existe dans le schéma, avec un libellé par 
   for (const group of VPX_ESSENTIALS) {
     for (const e of group.settings) {
       const d = def(e.section, e.key);
-      if (d.type === 'enum') assert.equal(e.values?.length, d.values!.length, `${e.key} : libellés`);
+      // Sound3D : les deux valeurs de l'avant-arrière en plus, que seul le VPX corrigé connaît
+      // (schemaWithFrontRear) ; avec le schéma officiel, le choix s'arrête à 5 et elles ne servent pas.
+      const extended = e.key === 'Sound3D' ? schemaWithFrontRear(SCHEMA).settings.find((s) => s.key === 'Sound3D')! : d;
+      if (d.type === 'enum') assert.equal(e.values?.length, extended.values!.length, `${e.key} : libellés`);
       if (d.type === 'bool') assert.equal(e.values?.length ?? 2, 2, `${e.key} : non / oui`);
     }
   }

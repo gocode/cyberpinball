@@ -323,7 +323,10 @@ export const messages: Record<string, string> = {
   'Volume des bruits': 'Sound effects volume',
   'Bruits mécaniques : flippers, bille, bumpers.': 'Mechanical sounds: flippers, ball, bumpers.',
   'Haut-parleurs du plateau': 'Playfield speakers',
-  'Répartition des bruits du plateau selon les haut-parleurs installés dans la borne.': 'How playfield sounds are spread over the speakers in the cabinet.',
+  'Répartition des bruits du plateau selon les haut-parleurs installés dans la borne. Les deux dernières valeurs : tables VPX seulement.':
+    'How playfield sounds are spread over the speakers in the cabinet. The last two values: VPX tables only.',
+  'Deux enceintes, une de ton côté et une côté fronton (la gauche de ton côté)': 'Two speakers, one on your side and one at the backbox (left on your side)',
+  'Deux enceintes, une de ton côté et une côté fronton (la droite de ton côté)': 'Two speakers, one on your side and one at the backbox (right on your side)',
   'Deux canaux à l’avant': '2 front channels',
   'Deux canaux à l’arrière': '2 rear channels',
   'Jusqu’à 6 canaux, arrière côté lockbar': 'Up to 6 channels, rear at lockbar',

@@ -38,6 +38,12 @@ export interface AudioSetup {
   expected?: Partial<Record<SpeakerPair, SpeakerPlace>>;
   /** Canaux que Windows doit annoncer sur la sortie du plateau (6 pour deux exciters, 8 pour quatre). */
   needsChannels?: number;
+  /**
+   * Plateau sur les haut-parleurs de l'écran du playfield : couché en portrait, l'un est souvent côté
+   * joueur et l'autre côté fronton. Un son sur un seul d'entre eux le dit (« D'où vient ce son ? ») :
+   * avant-arrière, ou stéréo comme avant.
+   */
+  frontRearTest?: boolean;
   /** Ce que montre le schéma de la borne vue de dessus. */
   schema: { fronton?: SchemaSpot; haut?: SchemaSpot; bas?: SchemaSpot };
   /** Appuyée sur ce qui a été détecté (prises branchées, réglages déjà enregistrés). */
@@ -122,7 +128,14 @@ export function proposeAudioSetups(input: SetupInputs): AudioSetup[] {
     setups.push({
       id: 'keep',
       title: t('Garder les réglages actuels'),
-      detail: mode === 'ssf' ? t('SSF (avec exciters), comme aujourd’hui') : mode === 'surround' ? t('Surround, comme aujourd’hui') : t('Stéréo, comme aujourd’hui'),
+      detail:
+        mode === 'ssf'
+          ? t('SSF (avec exciters), comme aujourd’hui')
+          : mode === 'surround'
+            ? t('Surround, comme aujourd’hui')
+            : mode === 'frontrear'
+              ? t('Avant-arrière, comme aujourd’hui')
+              : t('Stéréo, comme aujourd’hui'),
       badges: [{ text: t('Réglages enregistrés, sorties retrouvées'), tone: 'info' }],
       roles: { ...prev.roles },
       playfieldMode: mode,
@@ -185,16 +198,21 @@ export function proposeAudioSetups(input: SetupInputs): AudioSetup[] {
   }
 
   // Stéréo : ce qui est sûr (les haut-parleurs des écrans), puis la carte de la carte mère.
+  // Plateau sur les haut-parleurs de l'écran du playfield : l'écran est dessiné sur toute la longueur
+  // du plateau, et un son d'essai dira si ses deux haut-parleurs sont l'un près du joueur, l'autre
+  // côté fronton (avant-arrière) ; sinon, la stéréo de toujours.
   const analog = cards.find((o) => isAnalogOutput(o) && o.bus.toUpperCase() === 'HDAUDIO') ?? cards.find(isAnalogOutput);
+  const playfieldScreen = (pf: ObservedAudioOutput) => ({ haut: { source: shortName(pf) }, bas: { source: shortName(pf) } });
   if (screenBg && screenPf && screenBg !== screenPf) {
     setups.push({
       id: 'screens',
       title: t('Chaque écran joue son son'),
-      detail: t('Fronton sur {bg}, plateau sur {pf}', { bg: shortName(screenBg), pf: shortName(screenPf) }),
+      detail: t('Fronton sur {bg}, plateau sur {pf} ; un son d’essai dira où sont ses deux haut-parleurs', { bg: shortName(screenBg), pf: shortName(screenPf) }),
       badges: [],
       roles: { backglass: screenBg.endpointId, playfield: screenPf.endpointId },
       playfieldMode: 'stereo',
-      schema: { fronton: { source: shortName(screenBg) }, haut: { source: shortName(screenPf) } },
+      frontRearTest: true,
+      schema: { fronton: { source: shortName(screenBg) }, ...playfieldScreen(screenPf) },
       sure: false,
     });
   }
@@ -202,11 +220,12 @@ export function proposeAudioSetups(input: SetupInputs): AudioSetup[] {
     setups.push({
       id: 'card-and-screen',
       title: t('Fronton sur la carte, plateau sur {pf}', { pf: shortName(screenPf) }),
-      detail: t('Stéréo : la carte son au fronton, les haut-parleurs de l’écran du playfield au plateau'),
+      detail: t('La carte son au fronton, les haut-parleurs de l’écran du playfield au plateau ; un son d’essai dira où ils sont'),
       badges: [],
       roles: { backglass: analog.endpointId, playfield: screenPf.endpointId },
       playfieldMode: 'stereo',
-      schema: { fronton: { source: shortName(analog) }, haut: { source: shortName(screenPf) } },
+      frontRearTest: true,
+      schema: { fronton: { source: shortName(analog) }, ...playfieldScreen(screenPf) },
       sure: false,
     });
   }
@@ -225,11 +244,12 @@ export function proposeAudioSetups(input: SetupInputs): AudioSetup[] {
     setups.push({
       id: 'playfield-screen',
       title: t('Tout sur {pf}', { pf: shortName(screenPf) }),
-      detail: t('Fronton et plateau sur l’écran du playfield'),
+      detail: t('Fronton et plateau sur l’écran du playfield ; un son d’essai dira où sont ses deux haut-parleurs'),
       badges: [],
       roles: { backglass: screenPf.endpointId, playfield: screenPf.endpointId },
       playfieldMode: 'stereo',
-      schema: { fronton: { source: shortName(screenPf) }, haut: { source: shortName(screenPf) } },
+      frontRearTest: true,
+      schema: { fronton: { source: shortName(screenPf) }, ...playfieldScreen(screenPf) },
       sure: false,
     });
   }

@@ -4,11 +4,13 @@ import {
   audioFormatFromProperty,
   audioFriendlyName,
   audioScreen,
+  channelsNeeded,
   guidFromProperty,
   isCabinetCandidate,
   matchAudioOutputs,
   needsChannelTest,
   playfieldModeFromTest,
+  schemaWithFrontRear,
   silentPairNotices,
   speakerPairsOf,
   stereoSurroundCandidate,
@@ -233,6 +235,38 @@ test('mixage du plateau traduit en Sound3D', () => {
   assert.equal(vpxSound3D({ playfieldMode: 'surround', lockbarPair: 'front' }, 6), 3);
   assert.equal(vpxSound3D({ playfieldMode: 'surround', lockbarPair: 'rear' }, 6), 2);
   assert.equal(vpxSound3D({ playfieldMode: 'ssf' }, 8), 5);
+});
+
+test('avant-arrière : Sound3D 6 ou 7 avec le VPX corrigé, stéréo sinon (le VPX officiel rendrait le plateau muet)', () => {
+  assert.equal(vpxSound3D({ playfieldMode: 'frontrear', lockbarChannel: 'left' }, 2, true), 6);
+  assert.equal(vpxSound3D({ playfieldMode: 'frontrear', lockbarChannel: 'right' }, 2, true), 7);
+  assert.equal(vpxSound3D({ playfieldMode: 'frontrear' }, 2, true), 6, 'la gauche par défaut');
+  assert.equal(vpxSound3D({ playfieldMode: 'frontrear', lockbarChannel: 'right' }, 2), 0, 'VPX officiel ou non corrigé : stéréo');
+  assert.equal(vpxSound3D({ playfieldMode: 'frontrear', lockbarChannel: 'right' }, 8), 1);
+  assert.equal(channelsNeeded(6), 2);
+  assert.equal(channelsNeeded(7), 2);
+
+  const cabinet = cabinetWithAudio({ playfieldMode: 'frontrear', lockbarChannel: 'right' });
+  const patched = planVpxSync(cabinet, displaysWithContainers(), '', undefined, { audio: devPcAudio(), frontRearSound: true });
+  assert.equal(IniDocument.parse(patched.nextIni!).get('Player', 'Sound3D'), '7');
+  assert.ok(!patched.findings.some((f) => f.message.includes('avant-arrière')));
+  const official = planVpxSync(cabinet, displaysWithContainers(), '', undefined, { audio: devPcAudio() });
+  assert.equal(IniDocument.parse(official.nextIni!).get('Player', 'Sound3D'), '1');
+  assert.ok(official.findings.some((f) => f.message.includes('l’avant-arrière demande le VPX de Cyber Pinball')));
+});
+
+test('avant-arrière : les deux valeurs ajoutées au schéma 10.8.1, aux libellés du menu en jeu corrigé', () => {
+  const sound3D = (s: VpxSettingsSchema) => s.settings.find((x) => x.section === 'Player' && x.key === 'Sound3D')!;
+  assert.equal(sound3D(SCHEMA).max, 5, 'le schéma officiel reste intact');
+  const extended = sound3D(schemaWithFrontRear(SCHEMA));
+  assert.equal(extended.max, 7);
+  assert.deepEqual(extended.values!.slice(6), ['2 speakers front/rear. Left at lockbar', '2 speakers front/rear. Right at lockbar']);
+  // Mêmes libellés que le correctif de VPX : le menu en jeu et les Réglages disent la même chose.
+  const patch = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'vpx-corrige', 'correctifs', '17-plateau-avant-arriere.patch'), 'utf8');
+  for (const label of extended.values!.slice(6)) assert.ok(patch.includes(`"${label}"s`), label);
+  // Un autre schéma (10.9.0 : son propre 6) n'est pas touché.
+  const other = { ...SCHEMA, settings: SCHEMA.settings.map((s) => (s.key === 'Sound3D' ? { ...s, max: 6, values: [...s.values!, 'Front right channel only'] } : s)) };
+  assert.equal(sound3D(schemaWithFrontRear(other)).max, 6);
 });
 
 test('rôle sans sortie : clé vide, VPX prend la sortie par défaut', () => {

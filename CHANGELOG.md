@@ -11,6 +11,10 @@ son interface).
 
 ## 0.2.6
 
+- Santé de la borne : en remontant le bilan aux flippers, tu atteins maintenant les onglets (Vue d'ensemble, Performances) au lieu de repartir tout en bas ; en descendant, tu passes aux actions.
+- Les onglets restent accrochés en haut de l'écran pendant que la liste défile (Santé de la borne, Joueurs en ligne…) : un onglet choisi est toujours visible.
+- Un écran à onglets dont la liste est vide affiche quand même ses onglets.
+- Son du plateau en avant-arrière : quand les bruits du plateau passent par les deux haut-parleurs de l'écran du playfield couché, l'un de ton côté et l'autre côté fronton, ils suivent la bille du bas vers le haut. L'assistant « Son de la borne » joue un son sur un seul haut-parleur et demande d'où il vient ; le réglage existe aussi dans le menu de VPX en partie et dans Réglages › Essentiels › Haut-parleurs du plateau (tables VPX seulement, stéréo dans le casque VR).
 - Choisir un fichier : un emplacement "Documents" mène droit à ton dossier Documents, même quand Windows le range dans OneDrive.
 - Choisir un fichier : les anciens raccourcis cachés de Windows ("Documents and Settings", "Mes documents"...), qui répondaient toujours "Windows refuse l'accès à ce dossier", n'apparaissent plus.
 - Sur les tables à ROM, la boîte de débogage de VPX "ajouter une bille" ("Click YES to Add a ball to the Trough") ne s'ouvre plus pendant une partie, même si tu presses Extra Ball (la touche B, que VPX lui réserve même sans bouton, ou un bouton voisin des flippers) : elle n'interrompt plus ta partie.

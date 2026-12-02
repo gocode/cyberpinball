@@ -9,7 +9,8 @@
 //   { kind: 'channel', key, friendlyName, channels, left, right, bass } : un bip sur le
 //     canal « left », puis un sur « right » (rangs dans le flux de la sortie) ; avec « bass »
 //     (exciters, petits transducteurs), BASS_PULSES coups graves distincts par côté : un bip aigu
-//     ne fait presque pas vibrer un exciter, des coups qu'on compte se sentent.
+//     ne fait presque pas vibrer un exciter, des coups qu'on compte se sentent ; avec « only: 'left' »,
+//     trois bips sur le seul canal « left » (« D'où vient ce son ? », haut-parleurs de l'écran du playfield).
 
 const BEEP = 0.14; // secondes
 const GAP = 0.13;
@@ -148,7 +149,13 @@ async function playSound(command) {
     const right = ctx.createGain();
     left.connect(merger, 0, command.left);
     right.connect(merger, 0, command.right);
-    schedule = command.bass
+    schedule = command.only === 'left'
+      ? (t) => {
+          // « D'où vient ce son ? » (haut-parleurs de l'écran du playfield) : trois bips sur le seul canal gauche.
+          for (let i = 0; i < 3; i++) beep(ctx, left, t + i * (BEEP + GAP), 660);
+          return 3 * (BEEP + GAP);
+        }
+      : command.bass
       ? (t) => {
           for (let i = 0; i < BASS_PULSES; i++) thump(ctx, left, t + i * BASS_GAP, BASS_LEFT);
           const second = t + BASS_PULSES * BASS_GAP + 0.3;

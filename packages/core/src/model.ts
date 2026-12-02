@@ -415,8 +415,10 @@ export const AUDIO_ROLES: readonly { id: AudioRole; label: string }[] = [
 /**
  * Mix of the table's sounds on the playfield output, translated into [Player] Sound3D:
  * stereo, surround (two pairs on the playfield) or SSF (front at the backglass, rear and sides on the playfield).
+ * frontrear: the two speakers of a playfield screen laid in portrait, one at the lockbar and one towards the
+ * backbox; the sounds follow the ball from the bottom to the top (Sound3D 6 or 7, VPX patched Cyber Pinball 17).
  */
-export type PlayfieldAudioMode = 'stereo' | 'surround' | 'ssf';
+export type PlayfieldAudioMode = 'stereo' | 'surround' | 'ssf' | 'frontrear';
 
 /** An audio output recorded in the cabinet model. */
 export interface AudioOutput {
@@ -438,6 +440,8 @@ export interface CabinetAudio {
   playfieldMode: PlayfieldAudioMode;
   /** In surround: pair of channels wired on the lockbar side (front: Sound3D 3, rear: 2). */
   lockbarPair?: 'front' | 'rear';
+  /** In frontrear: channel of the speaker on the lockbar side (left: Sound3D 6, right: 7). */
+  lockbarChannel?: 'left' | 'right';
   /**
    * Where the player heard each pair of speakers of the playfield output during the channel test of the
    * "Son" step (audio.ts SpeakerPlace). Absent: cabinet from before this, or settings kept without a new test.

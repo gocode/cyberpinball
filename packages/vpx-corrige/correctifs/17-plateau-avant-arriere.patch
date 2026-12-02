@@ -1,0 +1,94 @@
+diff --git a/src/audio/AudioPlayer.h b/src/audio/AudioPlayer.h
+index c71717e..8f5c437 100644
+--- a/src/audio/AudioPlayer.h
++++ b/src/audio/AudioPlayer.h
+@@ -50,7 +50,14 @@ enum SoundConfigTypes : int
+    SNDCFG_SND3D6CH = 4,
+ 
+    // SSF: Same as 6CH but with a different sound horizontal panning and vertical fading are enhanced for a more realistic experience.
+-   SNDCFG_SND3DSSF = 5
++   SNDCFG_SND3DSSF = 5,
++
++   // Modified by Cyber Pinball, 2026-12-02 (patched Cyber Pinball 17)
++   // LEFTATLOCKBAR / RIGHTATLOCKBAR: Render playfield sounds to the 2 front channels, with one speaker at the lockbar and the
++   // other towards the backbox (for example the speakers of a playfield screen laid in portrait). The front/rear fade of the
++   // table drives the 2 channels instead of the left/right pan, which these speakers cannot render.
++   SNDCFG_SND3DLEFTATLOCKBAR = 6,
++   SNDCFG_SND3DRIGHTATLOCKBAR = 7
+ };
+ 
+ struct SoundSpec
+diff --git a/src/audio/SoundPlayer.cpp b/src/audio/SoundPlayer.cpp
+index ccfc2eb..fd419de 100644
+--- a/src/audio/SoundPlayer.cpp
++++ b/src/audio/SoundPlayer.cpp
+@@ -36,7 +36,11 @@ struct vpx_node
+    {
+       PF,          // Mix mono sound to playfield device channels
+       PF_NO_FRONT, // Mix mono sound to playfield device channels, keeping front channels free
+-      BG           // Mix stereo sound to backglass channels
++      BG,          // Mix stereo sound to backglass channels
++      // Modified by Cyber Pinball, 2026-12-02 (patched Cyber Pinball 17): 2 front channels, one speaker at the lockbar and
++      // the other towards the backbox (speakers of a playfield screen laid in portrait)
++      PF_LEFT_AT_LOCKBAR,  // Mix mono sound to the 2 front channels by front/rear fade, left one at the lockbar
++      PF_RIGHT_AT_LOCKBAR  // Mix mono sound to the 2 front channels by front/rear fade, right one at the lockbar
+    } mode;
+ };
+ 
+@@ -98,6 +102,23 @@ static void vpx_node_process_pcm_frames(ma_node* pNode, const float** ppFramesIn
+       for (unsigned int i = 0; i < count; i++, pFramesIn += nInChannels, pFramesOut += nOutChannels)
+          pFramesOut[0] = pVPXNode->volume * pFramesIn[0];
+    }
++   // Modified by Cyber Pinball, 2026-12-02 (patched Cyber Pinball 17): playfield on 2 speakers, one at the lockbar and one
++   // towards the backbox. The front/rear fade (+1 at the lockbar) drives them instead of the pan, which they cannot render.
++   else if (pVPXNode->mode == vpx_node::Mode::PF_LEFT_AT_LOCKBAR || pVPXNode->mode == vpx_node::Mode::PF_RIGHT_AT_LOCKBAR)
++   {
++      assert(nInChannels == 1);
++      const float lockbar = pVPXNode->volume * 0.5f * (1.f + pVPXNode->rearFrontFade);
++      const float backbox = pVPXNode->volume * 0.5f * (1.f - pVPXNode->rearFrontFade);
++      const bool leftAtLockbar = pVPXNode->mode == vpx_node::Mode::PF_LEFT_AT_LOCKBAR;
++      const float left = leftAtLockbar ? lockbar : backbox;
++      const float right = leftAtLockbar ? backbox : lockbar;
++      for (unsigned int i = 0; i < count; i++, pFramesIn += nInChannels, pFramesOut += nOutChannels)
++      {
++         const float sample = *pFramesIn;
++         pFramesOut[0] = left * sample;
++         pFramesOut[1] = right * sample;
++      }
++   }
+    // Playfield: Stereo mode
+    else if (nOutChannels < 4 || (pVPXNode-> mode == vpx_node::Mode::PF_NO_FRONT && nOutChannels < 8))
+    {
+@@ -291,6 +312,8 @@ SoundPlayer::SoundPlayer(const AudioPlayer* audioPlayer, Sound* sound)
+       }
+       m_vpxMixNode->mode = m_outputTarget == SNDOUT_BACKGLASS                                                         ? vpx_node::Mode::BG          // Output to stereo
+          : (m_audioPlayer->GetSoundMode3D() == SNDCFG_SND3D6CH || m_audioPlayer->GetSoundMode3D() == SNDCFG_SND3DSSF) ? vpx_node::Mode::PF_NO_FRONT // Output to multi channel, keeping front empty
++         : m_audioPlayer->GetSoundMode3D() == SNDCFG_SND3DLEFTATLOCKBAR ? vpx_node::Mode::PF_LEFT_AT_LOCKBAR // Modified by Cyber Pinball, 2026-12-02 (patched Cyber Pinball 17)
++         : m_audioPlayer->GetSoundMode3D() == SNDCFG_SND3DRIGHTATLOCKBAR ? vpx_node::Mode::PF_RIGHT_AT_LOCKBAR // Modified by Cyber Pinball, 2026-12-02 (patched Cyber Pinball 17)
+                                                                                                                       : vpx_node::Mode::PF;         // Output to multi channel
+       ma_node_attach_output_bus(m_vpxMixNode.get(), 0, ma_engine_get_endpoint(engine), 0);
+ 
+@@ -398,6 +421,8 @@ void SoundPlayer::Play(float volume, const float randompitch, const int pitch, f
+          case SNDCFG_SND3DFRONTISREAR: m_vpxMixNode->rearFrontFade = -m_vpxMixNode->rearFrontFade; break; // Reversed channel orientation
+          case SNDCFG_SND3D6CH: break; // Keep front empty (performed when mixing) Not clear what would be the correct way of porting this (use a less effective pan & rearfade ?), so fallback to SSF
+          case SNDCFG_SND3DSSF: break; // Keep front empty (performed when mixing)
++         case SNDCFG_SND3DLEFTATLOCKBAR: break; // Modified by Cyber Pinball, 2026-12-02 (patched Cyber Pinball 17): front/rear on 2 speakers (performed when mixing)
++         case SNDCFG_SND3DRIGHTATLOCKBAR: break; // Modified by Cyber Pinball, 2026-12-02 (patched Cyber Pinball 17): front/rear on 2 speakers (performed when mixing)
+          default: assert(false); return;
+          }
+          //Legacy hacked 3d audio, for reference:
+diff --git a/src/core/Settings_properties.inl b/src/core/Settings_properties.inl
+index 829d8af..282784e 100644
+--- a/src/core/Settings_properties.inl
++++ b/src/core/Settings_properties.inl
+@@ -11,7 +11,9 @@ PropInt(Player, SoundVolume, "Playfield Volume"s, "Main volume for mechanical so
+ PropStringDyn(Player, SoundDeviceBG, "Backglass Sound Device"s, "Select backglass sound device"s, ""s);
+ PropStringDyn(Player, SoundDevice, "Playfield Sound Device"s, "Select playfield sound device"s, ""s);
+ PropEnum(Player, Sound3D, "Playfield Output Mode"s, "Select how playfield sound is output to a speaker configuration"s, int /* VPX::SoundConfigTypes*/, 0 /* VPX::SoundConfigTypes::SNDCFG_SND3D2CH */,
+-   "2 Front channels"s, "2 Rear channels"s, "Up to 6 channels. Rear at lockbar"s, "Up to 6 channels. Front at lockbar"s, "6ch Side & Rear at lockbar. Legacy mixing"s, "6ch Side & Rear at lockbar. New mixing"s);
++   "2 Front channels"s, "2 Rear channels"s, "Up to 6 channels. Rear at lockbar"s, "Up to 6 channels. Front at lockbar"s, "6ch Side & Rear at lockbar. Legacy mixing"s, "6ch Side & Rear at lockbar. New mixing"s,
++   // Modified by Cyber Pinball, 2026-12-02 (patched Cyber Pinball 17): 2 speakers, one at the lockbar and one towards the backbox
++   "2 speakers front/rear. Left at lockbar"s, "2 speakers front/rear. Right at lockbar"s);
+ 
+ // Output (windows) settings
+ // Main window (a.k.a. playfield)

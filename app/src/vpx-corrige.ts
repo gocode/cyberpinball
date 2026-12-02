@@ -36,6 +36,9 @@
 // - la bibliothèque DOF encore (série 16, 02/12/2026) : les fondus des toys duraient le double (alarme réenregistrée
 //   avancée deux fois, correctif amont de06bd78), et aucun avertissement ni aucune erreur de libdof n'arrivait au journal
 //   de VPX (niveaux comparés dans le désordre).
+// - le son du plateau en avant-arrière (série 17, 02/12/2026) : [Player] Sound3D 6 et 7, deux haut-parleurs l'un côté
+//   joueur, l'autre côté fronton (ceux d'un écran de playfield couché) ; un VPX non corrigé ne joue alors plus aucun
+//   bruit du plateau, d'où le repli sur la stéréo ailleurs (vpxSound3D et FRONT_REAR_VPX_PATCH de packages/core/src/audio.ts).
 // Les autres plugins et les bibliothèques (dont dmdutil64.dll) restent ceux de l'archive.
 //
 // Seulement sur la version pour laquelle il est construit (VPX_CORRIGE_VERSION) : un autre VPX (essai 10.9, VPX de
@@ -166,8 +169,8 @@ export function installVpxCorrigeAtStartup(vpx: { exe: string; version: string }
   return r;
 }
 
-/** Série de correctifs livrée (« patched Cyber Pinball 16 ») : la même que VPX_BASE.patch de scripts/vpx-corrige.mjs. */
-export const VPX_CORRIGE_PATCH = 16;
+/** Série de correctifs livrée (« patched Cyber Pinball 17 ») : la même que VPX_BASE.patch de scripts/vpx-corrige.mjs. */
+export const VPX_CORRIGE_PATCH = 17;
 
 /** Le VPX corrigé livré est-il en place (tous ses fichiers) ? Son numéro de série de correctifs, sinon undefined. */
 export function vpxCorrigeInPlace(vpxDir: string, version: string | undefined, appDir: string): number | undefined {

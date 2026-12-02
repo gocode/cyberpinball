@@ -127,7 +127,7 @@ function renderLibrary(v) {
             ? 'lib-body lib-health'
             : v.scoreboard
             ? 'lib-body lib-scoreboard'
-            : v.sections.length
+            : v.sections.length || v.tabs?.length
             ? 'lib-body'
             : 'lib-body only-actions',
   );
@@ -142,12 +142,14 @@ function renderLibrary(v) {
   else if (v.journey) body.append(renderJourney(v.journey));
   else if (v.health) body.append(zoneFrame(renderHealth(v.health, v.cursor, v.tabs), v.zone));
   else if (v.scoreboard) body.append(renderScoreboard(v.scoreboard));
-  else if (v.media || v.sections.length) {
+  // Des onglets sans ligne dessous (un filtre qui ne trouve rien) : dessinés quand même. Sans eux, le
+  // curseur se posait sur des onglets absents de la page (ordre-flippers-rendu.test.ts, 02/12/2026).
+  else if (v.media || v.sections.length || v.tabs?.length) {
     const content = libEl('div', 'lib-content');
     // Télécommande du téléphone : le QR code, le code à comparer ou le téléphone, en tête ; en bande
     // après les sections quand l'écran le demande (remoteBand, « Écrire dans le salon »).
     if (v.remote && !v.remoteBand) content.append(renderRemote(v.remote, false));
-    // Onglets (Joueurs en ligne : les filtres), en tête de la liste.
+    // Onglets (Joueurs en ligne : les filtres), en tête de la liste, accrochés en haut quand elle défile.
     if (v.tabs?.length) content.append(renderTabs(v.tabs, v.cursor));
     // Médias : le message du moment, puis les cartes, puis les sections titrées.
     const sections = v.media ? [...v.sections.filter((x) => !x.title), { cards: true }, ...v.sections.filter((x) => x.title)] : v.sections;
@@ -694,8 +696,10 @@ function journeyList(steps, tag, extra = '') {
  */
 function renderHealth(h, cursor, tabs) {
   const box = libEl('div', 'lib-content health');
-  // Santé à onglets (Vue d'ensemble, Performances) : les onglets en tête du bilan, dans le même cadre.
-  if (tabs?.length) box.append(renderTabs(tabs, cursor));
+  // En-tête accroché en haut du cadre (library.css, .health-head) : les onglets (Vue d'ensemble,
+  // Performances), puis le bilan. Les lignes défilent dessous, jamais les onglets (02/12/2026).
+  const head = libEl('div', 'health-head');
+  if (tabs?.length) head.append(renderTabs(tabs, cursor));
   const summary = libEl('div', 'health-summary');
   const counts = libEl('div', 'health-counts');
   for (const c of h.counts) {
@@ -704,7 +708,8 @@ function renderHealth(h, cursor, tabs) {
     counts.append(count);
   }
   summary.append(counts, libEl('span', `health-when${h.busy ? ' busy' : ''}`, h.when));
-  box.append(summary);
+  head.append(summary);
+  box.append(head);
   for (const g of h.groups) {
     const group = libEl('section', 'health-group');
     const title = libEl('h2', 'health-group-title');
@@ -1885,8 +1890,12 @@ document.addEventListener('drop', (event) => {
   if (paths.length) window.cyber.act({ type: 'drop', paths });
 });
 
-/** Défilement du menu (scroll-keeper.js) : capture avant chaque rendu, revealSelection après. */
-const menuScroll = CyberScroll.keeper([['.lib-row.selected, .chat-line.selected, .health-line.selected, .lib-action.current, .key.current, .media-card.selected, .hub-card.selected, .hub-button.selected, .hub-block-focus', 'nearest']]);
+/**
+ * Défilement du menu (scroll-keeper.js) : capture avant chaque rendu, revealSelection après. Tout
+ * élément que le curseur choisit y figure : un onglet oublié ici (Santé, 02/12/2026) restait hors de
+ * vue en haut du bilan, choisi sans qu'on le voie (garde : parcours-ordre-visuel.test.ts).
+ */
+const menuScroll = CyberScroll.keeper([['.lib-row.selected, .chat-line.selected, .health-line.selected, .lib-tab.selected, .hub-tab.selected, .lib-action.current, .key.current, .media-card.selected, .hub-card.selected, .hub-button.selected, .hub-block-focus', 'nearest']]);
 
 /**
  * Remet chaque liste où elle était, et garde visible l'élément choisi quand la liste dépasse
@@ -1895,6 +1904,7 @@ const menuScroll = CyberScroll.keeper([['.lib-row.selected, .chat-line.selected,
  */
 function revealSelection(root, screen) {
   measureReading();
+  clearStickyHeads();
   menuScroll.settle(root, screen);
   settleReading(drawn);
   // Une liste qui défile seule dans son écran (morceaux d'un import en borne) a aussi ses filets.
@@ -1903,6 +1913,22 @@ function revealSelection(root, screen) {
     if (list.dataset.overflowWatch) continue;
     list.dataset.overflowWatch = '';
     list.addEventListener('scroll', () => markOverflow(list), { passive: true });
+  }
+}
+
+/**
+ * En-têtes accrochés en haut d'une liste qui défile (onglets d'une liste, onglets et bilan de la Santé) :
+ * la ligne choisie s'arrête sous eux, jamais dessous. La réserve suit leur vraie hauteur (une langue plus
+ * longue, un bilan sur trois rangées), avec la même marge qu'au bas de la liste.
+ */
+function clearStickyHeads() {
+  for (const head of document.querySelectorAll('.lib-content > .lib-tabs, .lib-content > .health-head')) {
+    const height = head.getBoundingClientRect?.().height || 0;
+    // Pas encore mis en page (ou caché) : la réserve de library.css tient en attendant.
+    if (!height) continue;
+    const list = head.parentElement;
+    const below = parseFloat(getComputedStyle(list).scrollPaddingBlockEnd) || 0;
+    list.style.scrollPaddingBlockStart = `${Math.ceil(height + below)}px`;
   }
 }
 

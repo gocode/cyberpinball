@@ -51,6 +51,7 @@ import {
   loadCabinet,
   writeWithBackup,
   romVolumeGesture,
+  schemaWithFrontRear,
   romVolumeNow,
   romVolumeText,
   romVolumeTarget,
@@ -71,7 +72,7 @@ import {
 } from '@cyberpinball/core';
 import { loadManifest, loadVpxSettingsSchema } from '@cyberpinball/installer';
 import { backupDir, locations, vpxInstall, vpxProfile } from './paths';
-import { activeVpxIni } from './vpx-ini';
+import { activeVpxIni, vpxFrontRearSound } from './vpx-ini';
 import { describeReset, resetButtons, resetCheck, resetConsequences } from './buttons-reset';
 import { coverDisplay } from './cover-display';
 import { onJoystickInput } from './joystick-input';
@@ -307,7 +308,9 @@ export function openSettings(target: SettingsTarget, options: OpenSettingsOption
 /** Schéma de la version de VPX installée, sinon de celle que Cyber Pinball installerait. */
 export function currentSchema(): VpxSettingsSchema | undefined {
   const version = vpxInstall(loc)?.version ?? loadManifest().find((c) => c.id === 'vpx')?.version;
-  return version ? loadVpxSettingsSchema(version) : undefined;
+  const schema = version ? loadVpxSettingsSchema(version) : undefined;
+  // VPX corrigé en place (série 17 et plus) : Sound3D a aussi l'avant-arrière (audio.ts).
+  return schema && vpxFrontRearSound(loc) ? schemaWithFrontRear(schema) : schema;
 }
 
 export interface TableIniLocation {

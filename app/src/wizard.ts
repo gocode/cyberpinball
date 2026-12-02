@@ -182,7 +182,7 @@ import { plungerClick, plungerKey, plungerSample, plungerTick, plungerView, star
 import { HOLD_LEAVE_MS, buttonTestClick, buttonTestKey, buttonTestTick, buttonTestUp, buttonTestView, namesToSave, startButtonTest as startButtonTestStep, type ButtonTestStep, type TestAction, type TestOutcome } from './button-test';
 import { analogWithGain, startTiltStep, tiltClick, tiltKey, tiltTick, tiltView, type TiltAction, type TiltOutcome, type TiltStep } from './tilt-step';
 import { locations, vpxInstall, vpxProfile } from './paths';
-import { activeVpxIni, audioOutputs, syncVpxIni } from './vpx-ini';
+import { activeVpxIni, audioOutputs, syncVpxIni, vpxFrontRearSound } from './vpx-ini';
 import { coverDisplay } from './cover-display';
 import { LayoutReport } from './layout-check';
 import { arrangeAction, arrangeKey, arrangePanel, arrangeZones, startArrange, type ArrangeAction, type ArrangeHost, type ArrangeOutcome, type ArrangeState } from './arrange';
@@ -194,7 +194,7 @@ import { controlActions, controlCode, controlRole, isControlRole, pressedIn, typ
 import { progressView } from './wizard-progress';
 import { nextAssignableRole } from './wizard-roles';
 import { openSoundPanel } from './sound-panel';
-import { quickCheckCabinet, quickCheckTexts, setupsView } from './sound-setups';
+import { frontRearCabinet, quickCheckCabinet, quickCheckTexts, setupsView } from './sound-setups';
 import { probeAudioJacks } from '@cyberpinball/win-displays';
 import { lignePourLeJournal, reperer } from './ouverture-chrono';
 
@@ -386,6 +386,13 @@ interface SoundStep {
   stereoCard?: { endpointId: string; state: 'ask' | 'windows'; notice?: string };
   /** Réponse « non » à cette question : elle n'est plus reposée dans cet assistant. */
   stereoDeclined?: boolean;
+  /**
+   * Plateau sur les haut-parleurs de l'écran du playfield (AudioSetup.frontRearTest) : un son sur le
+   * seul canal gauche, « D'où vient ce son ? ». Pendant la question, la phase est « channels ».
+   */
+  frontRearAsk?: boolean;
+  /** Réponse à cette question, pour la sortie testée : canal côté joueur, stéréo, ou rien entendu. */
+  frontRear?: { endpointId: string; answer: 'left' | 'right' | 'stereo' | 'none' };
   /** Configurations proposées avant toute question (audio-setups.ts) ; la dernière place est « pas à pas ». */
   setups?: { list: AudioSetup[]; index: number; detected: string };
   /** Configuration essayée : la vérification rapide attend chaque paire à sa place. */
@@ -3104,6 +3111,14 @@ function trySetup(setup: AudioSetup): void {
   sound.test = undefined;
   sound.pairIndex = 0;
   sound.places = {};
+  sound.frontRear = undefined;
+  sound.frontRearAsk = false;
+  // Plateau sur les haut-parleurs de l'écran du playfield : d'où vient le son de son canal gauche ?
+  if (setup.frontRearTest && audioById(setup.roles.playfield)) {
+    sound.frontRearAsk = true;
+    wizard.phase = 'channels';
+    return;
+  }
   if (setup.playfieldMode === 'stereo' || setup.id === 'keep') {
     soundDone();
     return;
@@ -3298,12 +3313,48 @@ function handleStereoCardKey(is: (group: string[]) => boolean): boolean {
   return true;
 }
 
+/** « D'où vient ce son ? » est posée (haut-parleurs de l'écran du playfield, AudioSetup.frontRearTest). */
+function askingFrontRear(): boolean {
+  const sound = wizard.sound;
+  return wizard.phase === 'channels' && Boolean(sound?.frontRearAsk && sound.chosen?.frontRearTest);
+}
+
+/**
+ * Réponses à « D'où vient ce son ? », le son joué sur le seul canal gauche : de mon côté (gauche côté
+ * joueur, Sound3D 6), du côté du fronton (droite côté joueur, 7), de gauche ou de droite (écran posé
+ * en paysage ou haut-parleurs sur les côtés : la stéréo), rien entendu (la stéréo, et un conseil).
+ */
+const FRONT_REAR_ANSWERS: { role: ControlRole; answer: 'left' | 'right' | 'stereo' | 'none'; label: () => string }[] = [
+  { role: 'previous', answer: 'left', label: () => t('De mon côté') },
+  { role: 'next', answer: 'right', label: () => t('Du côté du fronton') },
+  { role: 'confirm', answer: 'stereo', label: () => t('De gauche ou de droite') },
+  { role: 'exit', answer: 'none', label: () => t('Rien entendu') },
+];
+
+function handleFrontRearKey(is: (group: string[]) => boolean): boolean {
+  const sound = wizard.sound!;
+  if (is(KEYS.back)) {
+    sound.frontRearAsk = false;
+    sound.chosen = undefined;
+    wizard.phase = sound.setups ? 'setups' : 'sound';
+    return true;
+  }
+  const answer = FRONT_REAR_ANSWERS.find((a) => is(KEYS[a.role]))?.answer;
+  const output = playfieldAudio();
+  if (!answer || !output) return false;
+  sound.frontRear = { endpointId: output.endpointId, answer };
+  sound.frontRearAsk = false;
+  soundDone();
+  return true;
+}
+
 /**
  * Une paire de haut-parleurs à la fois : flipper gauche, plateau près du joueur ;
  * flipper droit, plateau côté fronton ; Start, dans le fronton ; Exit, rien entendu.
  */
 function handleChannelKey(is: (group: string[]) => boolean): boolean {
   const sound = wizard.sound!;
+  if (askingFrontRear()) return handleFrontRearKey(is);
   if (sound.stereoCard) return handleStereoCardKey(is);
   const output = playfieldAudio()!;
   const pairs = testPairs(output);
@@ -3385,6 +3436,7 @@ function soundQuestion(): { key: string; answers: SoundAnswer[]; initial: number
     };
   }
   if (wizard.phase !== 'channels') return undefined;
+  if (askingFrontRear()) return { key: 'frontrear', answers: [...FRONT_REAR_ANSWERS.map((a) => ({ label: a.label(), role: a.role })), back], initial: 0 };
   const card = sound.stereoCard;
   if (card) {
     return card.state === 'ask'
@@ -3466,6 +3518,12 @@ function backFromSummary(): void {
   if (!only) return startTilt(true);
   const sound = wizard.sound;
   if (!sound) return askQuit();
+  // Haut-parleurs de l'écran du playfield : la question « D'où vient ce son ? ».
+  if (sound.chosen?.frontRearTest && playfieldAudio()) {
+    sound.frontRearAsk = true;
+    wizard.phase = 'channels';
+    return;
+  }
   // Configuration proposée en stéréo (ou réglages gardés) : retour à la liste.
   if (sound.chosen && sound.setups && (sound.chosen.playfieldMode === 'stereo' || sound.chosen.id === 'keep')) {
     sound.chosen = undefined;
@@ -3510,7 +3568,15 @@ function channelNotices(): SyncFinding[] {
   // Câble détecté mais rien entendu : l'ampli des exciters ; sinon, le cas des cartes à trois prises.
   const amp = test && output ? pluggedButSilentNotices(output, wizard.sound!.places) : [];
   const silent = amp.length ? amp : test && output ? silentPairNotices(output, wizard.sound!.places) : [];
-  return [...(test?.notices ?? []), ...silent].map((message) => ({ severity: 'warning', message }));
+  // « D'où vient ce son ? » : rien entendu sur les haut-parleurs de l'écran du playfield.
+  const muted = frontRearAnswer() === 'none' ? [t('Rien entendu sur les haut-parleurs de l’écran du playfield : son volume est-il monté, ses haut-parleurs activés dans ses menus ? Le plateau reste en stéréo.')] : [];
+  return [...(test?.notices ?? []), ...silent, ...muted].map((message) => ({ severity: 'warning', message }));
+}
+
+/** Réponse à « D'où vient ce son ? », si elle porte sur la sortie choisie pour le plateau. */
+function frontRearAnswer(): 'left' | 'right' | 'stereo' | 'none' | undefined {
+  const sound = wizard.sound;
+  return sound?.frontRear && sound.frontRear.endpointId === sound.roles.playfield && sound.chosen?.frontRearTest ? sound.frontRear.answer : undefined;
 }
 
 /** Modèle audio issu de l'étape « Son » ; celui d'avant si elle n'a rien eu à proposer. */
@@ -3524,11 +3590,16 @@ function buildAudio(): CabinetAudio | undefined {
   const lockbarPair = test?.lockbarPair ?? kept?.lockbarPair;
   // Emplacements entendus par paire : ceux du test fait ici, sinon ceux des réglages gardés.
   const places = test ? { ...sound.places } : kept?.places;
+  // Haut-parleurs de l'écran du playfield, l'un côté joueur : l'avant-arrière, le canal côté joueur.
+  const answer = frontRearAnswer();
+  const lockbarChannel = answer === 'left' || answer === 'right' ? answer : kept?.playfieldMode === 'frontrear' ? kept.lockbarChannel : undefined;
+  const frontRear = answer === 'left' || answer === 'right';
   return {
     outputs: audio.filter((o) => ids.has(o.endpointId)).map((o) => toAudioOutput(o, displays)),
     roles: { ...sound.roles },
-    playfieldMode: test?.playfieldMode ?? kept?.playfieldMode ?? 'stereo',
+    playfieldMode: frontRear ? 'frontrear' : (test?.playfieldMode ?? kept?.playfieldMode ?? 'stereo'),
     ...(lockbarPair && { lockbarPair }),
+    ...(lockbarChannel && { lockbarChannel }),
     ...(places && Object.keys(places).length > 0 && { places }),
   };
 }
@@ -3556,6 +3627,19 @@ function wantedSound(): { kind: string; key: string; [field: string]: unknown } 
     return { kind: 'output', key: `sortie:${output.endpointId}`, friendlyName: output.friendlyName, ...sameNameRank(output), beeps: sound.index + 1 };
   }
   const output = playfieldAudio();
+  if (askingFrontRear() && output) {
+    // Le seul canal gauche : d'où il vient dit où sont les haut-parleurs de l'écran.
+    return {
+      kind: 'channel',
+      key: `avant-arriere:${output.endpointId}`,
+      friendlyName: output.friendlyName,
+      ...sameNameRank(output),
+      channels: Math.max(2, output.channels),
+      left: 0,
+      right: 1,
+      only: 'left',
+    };
+  }
   if (wizard.phase === 'channels' && sound && output && !sound.stereoCard) {
     const pair = testPairs(output)[sound.pairIndex]!;
     return {
@@ -3624,7 +3708,15 @@ function audioSummary(): string[] {
     const screen = audioScreen(output, displays);
     const where = screen ? t(', écran {n}', { n: displays.indexOf(screen) + 1 }) : '';
     if (role.id === 'backglass') return t('{role} : {output}{where}', { role: role.label, output: output.friendlyName, where });
-    const sound3D = vpxSound3D(model, output.channels);
+    const supported = vpxFrontRearSound();
+    const sound3D = vpxSound3D(model, output.channels, supported);
+    if (model.playfieldMode === 'frontrear') {
+      // « Plateau : Haut-parleurs (iiyama …), avant-arrière, la gauche de ton côté (Sound3D 6) ».
+      const side = model.lockbarChannel === 'right' ? t('la droite de ton côté') : t('la gauche de ton côté');
+      return supported
+        ? t('{role} : {output}{where}, avant-arrière, {side} (Sound3D {sound3D})', { role: role.label, output: output.friendlyName, where, side, sound3D })
+        : t('{role} : {output}{where}, avant-arrière demandé, stéréo avec ce VPX (Sound3D {sound3D})', { role: role.label, output: output.friendlyName, where, sound3D });
+    }
     return t('{role} : {output}{where}, {channels}, {mode} (Sound3D {sound3D})', {
       role: role.label,
       output: output.friendlyName,
@@ -4482,7 +4574,7 @@ function viewForPhase(index: number) {
 
   const preview = only ? stepCabinet(previous!, stepBuilt(), only, isOnly('ecrans') && wizard.layoutAsked ? ['playfield'] : []) : buildCabinet();
   // Étape seule : seulement ses clés, comme à l'enregistrement.
-  const plan = wizard.phase === 'summary' ? planVpxSync(preview, displays, readTextIfExists(preview.vpx.iniPath), profile, { audio, ...(only && { overwriteManual: only.owns, only: only.owns }) }) : undefined;
+  const plan = wizard.phase === 'summary' ? planVpxSync(preview, displays, readTextIfExists(preview.vpx.iniPath), profile, { audio, frontRearSound: vpxFrontRearSound(), ...(only && { overwriteManual: only.owns, only: only.owns }) }) : undefined;
   const rolesLines = ROLES.map((r) => {
     const i = wizard.assignments[r.id];
     if (i === undefined) return t('{role} : aucun écran', { role: r.label });
@@ -4656,6 +4748,22 @@ function soundView(index: number, base: { notice?: string } & Record<string, unk
     };
   }
 
+  if (askingFrontRear()) {
+    // Comme la vérification rapide : pas de grand titre, le schéma et la question.
+    return {
+      ...base,
+      highlight: true,
+      prompt: '',
+      name: '',
+      details: '',
+      notice,
+      step: t('Trois bips sur un seul des deux haut-parleurs de l’écran du playfield. D’où vient ce son ?'),
+      hint: SOUND_HINT(),
+      cabinet: frontRearCabinet(sound.chosen!),
+      buttons: soundAnswersView(),
+    };
+  }
+
   if (card) {
     const asking = card.state === 'ask';
     return {
@@ -4751,7 +4859,7 @@ function progressCount(): string | undefined {
   if (wizard.phase === 'assign' && ROLES[wizard.roleIndex]) return t('Rôle {n} sur {total}', { n: wizard.roleIndex + 1, total: ROLES.length });
   const sound = wizard.sound;
   if (wizard.phase === 'sound' && sound) return t('Sortie {n} sur {total}', { n: sound.index + 1, total: sound.outputs.length });
-  const output = wizard.phase === 'channels' && sound && !sound.stereoCard ? playfieldAudio() : undefined;
+  const output = wizard.phase === 'channels' && sound && !sound.stereoCard && !askingFrontRear() ? playfieldAudio() : undefined;
   if (output) return sound!.chosen ? t('Vérification {n} sur {total}', { n: sound!.pairIndex + 1, total: testPairs(output).length }) : t('Haut-parleurs {n} sur {total}', { n: sound!.pairIndex + 1, total: testPairs(output).length });
   return undefined;
 }
