@@ -102,6 +102,8 @@ export * from './led-ouverture';
 export * from './led-jukebox-musique';
 export * from './led-luminosite';
 export * from './vpx-plugin-settings';
+export * from './pup-check';
+export * from './pup-layout';
 export * from './puppack';
 export { emptyPlayedPlaylists, missingPackFiles } from './pupfiles';
 export * from './pupdisabled';

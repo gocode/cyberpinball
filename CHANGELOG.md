@@ -11,6 +11,10 @@ son interface).
 
 ## 0.2.6
 
+- PuP-Packs : les vidéos prévues pour ton FullDMD (Pulp Fiction, Retour vers le futur, La Quatrième Dimension) n'apparaissent plus décalées sur le fronton. La position d'un écran désigne maintenant le vrai écran de la borne, comme avec PinUP Player.
+- Si une vidéo est prévue pour un écran que ta borne n'a pas, elle ne s'affiche nulle part : elle ne vient plus recouvrir un autre écran.
+- Son SSF : une paire de haut-parleurs que ta carte son déclare sur la façade du PC n'est plus ignorée. Les exciters qui y sont branchés sont proposés et testés.
+- Son SSF : la vérification rapide fait maintenant sonner toutes les paires de la carte, même celles où aucun câble n'est détecté, et te demande où tu les entends.
 - Santé de la borne : en remontant le bilan aux flippers, tu atteins maintenant les onglets (Vue d'ensemble, Performances) au lieu de repartir tout en bas ; en descendant, tu passes aux actions.
 - Les onglets restent accrochés en haut de l'écran pendant que la liste défile (Santé de la borne, Joueurs en ligne…) : un onglet choisi est toujours visible.
 - Un écran à onglets dont la liste est vide affiche quand même ses onglets.

@@ -1,0 +1,179 @@
+diff --git a/plugins/pup/PUPManager.cpp b/plugins/pup/PUPManager.cpp
+index 6339345..cf2b102 100644
+--- a/plugins/pup/PUPManager.cpp
++++ b/plugins/pup/PUPManager.cpp
+@@ -1263,45 +1263,23 @@ int PUPManager::Render(VPXRenderContext2D* const renderCtx, void* context)
+       for (const auto& [key, screen] : me->m_screenMap)
+          screen->SetMainVolume(volume);
+    }
+-   // A usable root must exist, must be a canvas rather than a positioned element (a childless
+-   // screen positioned on another screen; a screen whose custom position references itself has
+-   // no parent and stays a canvas), and its screen tree must contain something that can render.
++   // Modified by Cyber Pinball, 2026-12-02 (patched Cyber Pinball 18): a window draws the screens whose display is one of
++   // its own (PUPScreen::GetWindowScreenNum), not the tree of one root screen. Each screen belongs to one window only, so
++   // it is never moved from one window's bounds to another's within a frame. A display with no window (playfield, music)
++   // shows nothing.
+    // Ancillary window renderers are exclusive (the first one that renders claims the window), so
+-   // claiming a window for a dead tree would blank it and starve lower priority renderers (e.g.
+-   // the B2S backglass behind an Off backglass screen 2). Skipping dead candidates also routes
+-   // content to the fallback screen (e.g. videos on DMD screen 1 when screen 5 is Off).
+-   auto isUsableRoot = [me](const std::shared_ptr<PUPScreen>& root) -> bool
++   // claiming a window with nothing to show would blank it and starve lower priority renderers (e.g.
++   // the B2S backglass behind an Off backglass screen 2). Skipping empty displays also routes
++   // content to the fallback display (e.g. videos on DMD screen 1 when screen 5 is Off).
++   auto hasContent = [me](int windowScreen) -> bool
+    {
+-      if (root == nullptr || (root->GetParent() != nullptr && !root->HasChildren()))
+-         return false;
+-      // A screen positioned on another one is drawn by the window of the screen at the top of its tree,
+-      // with its children. When that screen is one a window draws, the positioned screen is not also
+-      // the root of a second window: it would be moved to that window's bounds, and back, every frame,
+-      // and its labels rasterized for the height of one window and drawn in the other, changing size
+-      // from frame to frame (Aladdin: FullDMD screen 5 positioned on the backglass, with an Off screen 6
+-      // positioned on it, was also drawn in the score view).
+-      if (root->GetParent() != nullptr)
+-      {
+-         const PUPScreen* top = root.get();
+-         while (top->GetParent())
+-            top = top->GetParent();
+-         switch (top->GetScreenNum())
+-         {
+-         case 0: case 1: case 2: case 5: case 6: return false;
+-         default: break;
+-         }
+-      }
+-      for (const auto& screen : me->m_screenOrder)
+-      {
+-         if (screen->GetMode() == PUPScreen::Mode::Off || screen->GetMode() == PUPScreen::Mode::MusicOnly || screen->IsHidden())
+-            continue;
+-         const PUPScreen* parent = screen.get();
+-         while (parent && parent != root.get())
+-            parent = parent->GetParent();
+-         if (parent)
+-            return true;
+-      }
+-      return false;
++      return std::ranges::any_of(me->m_screenOrder, [windowScreen](const std::shared_ptr<PUPScreen>& screen)
++         { return screen->GetWindowScreenNum() == windowScreen && screen->GetMode() != PUPScreen::Mode::Off && screen->GetMode() != PUPScreen::Mode::MusicOnly && !screen->IsHidden(); });
++   };
++   auto isPositionedOn = [me](int screenNum, int source) -> bool
++   {
++      const std::shared_ptr<PUPScreen> screen = me->GetScreen(screenNum);
++      return screen && screen->GetCustomPos() && screen->GetCustomPos()->GetSourceScreen() == source;
+    };
+ 
+    int padLeft = 0;
+@@ -1309,11 +1287,12 @@ int PUPManager::Render(VPXRenderContext2D* const renderCtx, void* context)
+    int padTop = 0;
+    int padBottom = 0;
+    int displayTarget = -1; // Target index of the authored displays: 0 = backglass, 1 = score view, 2 = topper
+-   std::shared_ptr<PUPScreen> rootScreen = nullptr;
++   int mainScreen = -1; // PinUP display this window stands for
++   int fallbackScreen = -1; // and the one it stands for when the main one shows nothing
+    switch (renderCtx->window)
+    {
+    case VPXWindowId::VPXWINDOW_Topper:
+-      rootScreen = me->GetScreen(0);
++      mainScreen = 0;
+       displayTarget = 2;
+       padLeft = pupTopperPadLeft_Get();
+       padRight = pupTopperPadRight_Get();
+@@ -1321,9 +1300,8 @@ int PUPManager::Render(VPXRenderContext2D* const renderCtx, void* context)
+       padBottom = pupTopperPadBottom_Get();
+       break;
+    case VPXWindowId::VPXWINDOW_Backglass:
+-      rootScreen = me->GetScreen(2);
+-      if (!isUsableRoot(rootScreen))
+-         rootScreen = me->GetScreen(6);
++      mainScreen = 2;
++      fallbackScreen = 6;
+       displayTarget = 0;
+       padLeft = pupBGPadLeft_Get();
+       padRight = pupBGPadRight_Get();
+@@ -1331,9 +1309,8 @@ int PUPManager::Render(VPXRenderContext2D* const renderCtx, void* context)
+       padBottom = pupBGPadBottom_Get();
+       break;
+    case VPXWindowId::VPXWINDOW_ScoreView:
+-      rootScreen = me->GetScreen(5);
+-      if (!isUsableRoot(rootScreen))
+-         rootScreen = me->GetScreen(1);
++      mainScreen = 5;
++      fallbackScreen = 1;
+       displayTarget = 1;
+       padLeft = pupSVPadLeft_Get();
+       padRight = pupSVPadRight_Get();
+@@ -1346,21 +1323,23 @@ int PUPManager::Render(VPXRenderContext2D* const renderCtx, void* context)
+    renderCtx->srcWidth = renderCtx->outWidth;
+    renderCtx->srcHeight = renderCtx->outHeight;
+ 
+-   if (!isUsableRoot(rootScreen))
++   const int drawnScreen = hasContent(mainScreen) ? mainScreen : hasContent(fallbackScreen) ? fallbackScreen : -1;
++   if (drawnScreen < 0)
+       return false;
++   // Two displays sharing a window show together when the pack positions the screen of one on the other: it uses both
++   const int otherScreen = drawnScreen == mainScreen ? fallbackScreen : mainScreen;
++   const int alsoDrawnScreen = otherScreen >= 0 && (isPositionedOn(drawnScreen, otherScreen) || isPositionedOn(otherScreen, drawnScreen)) ? otherScreen : drawnScreen;
+ 
+    if (!LibAV::LibAV::GetInstance().isLoaded)
+       return false;
+-   rootScreen->SetBounds(padLeft, padTop, static_cast<int>(renderCtx->srcWidth) - padLeft - padRight, static_cast<int>(renderCtx->srcHeight) - padTop - padBottom);
+ 
+    vector<const PUPScreen*> screens;
+    for (const auto& screen : me->m_screenOrder)
+    {
+-      const PUPScreen* parent = screen.get();
+-      while (parent && parent != rootScreen.get())
+-         parent = parent->GetParent();
+-      if (parent)
+-         screens.push_back(screen.get());
++      if (const int windowScreen = screen->GetWindowScreenNum(); windowScreen != drawnScreen && windowScreen != alsoDrawnScreen)
++         continue;
++      screen->SetBounds(padLeft, padTop, static_cast<int>(renderCtx->srcWidth) - padLeft - padRight, static_cast<int>(renderCtx->srcHeight) - padTop - padBottom);
++      screens.push_back(screen.get());
+    }
+    for (const bool topmost : { false, true })
+    {
+diff --git a/plugins/pup/PUPScreen.cpp b/plugins/pup/PUPScreen.cpp
+index 6919dc6..f971b0d 100644
+--- a/plugins/pup/PUPScreen.cpp
++++ b/plugins/pup/PUPScreen.cpp
+@@ -687,9 +687,24 @@ void PUPScreen::SetBounds(int x, int y, int w, int h)
+       m_rect = rect;
+       m_pMediaPlayerManager->SetBounds(m_rect);
+    }
++}
+ 
+-   for (auto pChildren : m_children)
+-      pChildren->SetBounds(x, y, w, h);
++// Modified by Cyber Pinball, 2026-12-02 (patched Cyber Pinball 18): the first value of a custom position names a physical
++// display, as in PinUP Player (0 topper, 1 DMD, 2 backglass, 3 playfield, 4 music, 5 full DMD, 6 4:3 backglass), never the
++// pack screen of the same number: positioning that screen elsewhere does not move the screens positioned on its display.
++// Following the parent instead drew a screen "5,..." on the backglass when screen 5 of the pack was itself positioned on 2.
++// Values of 7 and above are not displays: the screen follows the pack screen of that number. A screen hosted by its parent
++// (flag 6) is drawn inside it, wherever it is.
++int PUPScreen::GetWindowScreenNum() const
++{
++   assert(std::this_thread::get_id() == m_apiThread);
++   if (m_pCustomPos && GetHost() == nullptr)
++   {
++      if (const int source = m_pCustomPos->GetSourceScreen(); source >= 0 && source <= 6)
++         return source;
++   }
++   // AddChild refuses loops: the walk up ends
++   return m_pParent ? m_pParent->GetWindowScreenNum() : m_screenNum;
+ }
+ 
+ void PUPScreen::SetCustomPos(const string& szCustomPos)
+diff --git a/plugins/pup/PUPScreen.h b/plugins/pup/PUPScreen.h
+index 1c554ed..82511da 100644
+--- a/plugins/pup/PUPScreen.h
++++ b/plugins/pup/PUPScreen.h
+@@ -113,6 +113,8 @@ public:
+    void ReplaceChild(std::shared_ptr<PUPScreen> pChild, std::shared_ptr<PUPScreen> pScreen);
+    PUPScreen* GetParent() const { return m_pParent; }
+    PUPScreen* GetHost() const;
++   // Modified by Cyber Pinball, 2026-12-02 (patched Cyber Pinball 18): the number of the PinUP display whose window draws this screen
++   int GetWindowScreenNum() const;
+    const SDL_Rect& GetRect() const { return m_rect; }
+    bool HasChildren() const { return !m_children.empty(); }
+ 

@@ -9,6 +9,7 @@ import type { AncillaryRoleId, Cabinet, RoleId } from './model';
 import { formatList, t } from './i18n';
 import { commentStart, statements } from './vbscript';
 import { dmdKindForRatio, dmdKindOf } from './dmdscreen';
+import { pupDrawnDisplays, pupLayout, type PupWindow } from './pup-layout';
 import { roleZone, zoneRatio } from './zones';
 
 export const PUP_FILES = ['screens.pup', 'playlists.pup', 'triggers.pup'] as const;
@@ -579,8 +580,10 @@ export interface PupScreen {
   mode: string;
   /** Parent screen of a CustomPos ("2,0,0,100,100"): the screen is shown inside it. */
   parent?: number;
-  /** Place of the CustomPos, in % of the parent's window (PUPCustomPos::ScaledRect). */
+  /** Place of the CustomPos, in % of the window that draws it (PUPCustomPos::ScaledRect). */
   rect?: { x: number; y: number; w: number; h: number };
+  /** Sixth value of a CustomPos: 6, the screen is drawn inside its parent (PinUP Player 2.0). */
+  flag?: number;
   /** Image or video shown by default on this screen: folder (playlist) and file, if given. */
   playlist?: string;
   playFile?: string;
@@ -606,6 +609,7 @@ export function parseScreens(text: string): PupScreen[] {
       rect: custom.length >= 5 ? { x: x!, y: y!, w: w!, h: h! } : undefined,
       playlist: parts[2] || undefined,
       playFile: parts[3] || undefined,
+      ...(custom.length === 6 && Math.round(Number.parseFloat(custom[5]!) || 0) ? { flag: Math.round(Number.parseFloat(custom[5]!)) } : {}),
     });
   }
   return screens;
@@ -624,54 +628,22 @@ export interface PupWindows {
 }
 
 /**
- * What the PUP plugin draws in each window, like PUPManager::Render (commit
- * af26b2d93): a window has a root (Topper: screen 0; Backglass: 2, otherwise 6;
- * ScoreView: 5, otherwise 1), usable if it is not a screen placed inside another without a
- * child, and if a visible screen descends from it. Screens are added in the order of the
- * file; a missing CustomPos parent is created automatically (ForceBack), a screen repeated
- * further down replaces the first one and keeps its children (PUPManager::AddScreen).
- * Example: 2001 - A Space Odyssey, option "B2S Users ... Pup on Fulldmd": screen 2 is
- * placed inside 5 ("5,12.7,13.5,74.8,74.6"): nothing on the backglass, everything on the FullDMD.
+ * What the PUP plugin draws in each window (pup-layout.ts). Example: 2001 - A Space Odyssey,
+ * option "B2S Users ... Pup on Fulldmd": screen 2 is placed on 5 ("5,12.7,13.5,74.8,74.6"):
+ * nothing on the backglass, everything on the FullDMD.
  */
 export function pupWindows(screens: PupScreen[]): PupWindows {
-  const usable = pupRoots(screens);
-  return { topper: usable(0), backglass: usable(2) || usable(6), dmd: usable(5) || usable(1) };
+  const layout = pupLayout(screens);
+  const draws = (window: PupWindow) => pupDrawnDisplays(layout, window).length > 0;
+  return { topper: draws('topper'), backglass: draws('backglass'), dmd: draws('dmd') };
 }
 
 /**
- * PuP screen that the plugin takes as root of the DMD window: 5 (FullDMD, 16:9) or, failing
- * that, 1 (DMD); undefined when the pack draws nothing there (PUPManager::Render).
+ * First display the plugin draws in the DMD window: 5 (FullDMD, 16:9) or, failing that, 1
+ * (DMD); undefined when the pack draws nothing there (pup-layout.ts).
  */
 export function pupDmdRoot(screens: PupScreen[]): 1 | 5 | undefined {
-  const usable = pupRoots(screens);
-  return usable(5) ? 5 : usable(1) ? 1 : undefined;
-}
-
-/** Usable roots according to screens.pup, like PUPManager::Render (see pupWindows). */
-function pupRoots(screens: PupScreen[]): (root: number) => boolean {
-  const byNum = new Map<number, PupScreen>();
-  const parentOf = new Map<number, number>();
-  for (const s of screens) {
-    byNum.set(s.num, s);
-    parentOf.delete(s.num);
-    if (s.parent !== undefined && s.parent !== s.num) {
-      if (!byNum.has(s.parent)) byNum.set(s.parent, { num: s.parent, description: '', mode: s.parent === 3 ? 'Off' : s.parent === 4 ? 'MusicOnly' : 'ForceBack' });
-      parentOf.set(s.num, s.parent);
-    }
-  }
-  const hasChildren = (num: number) => [...parentOf.values()].includes(num);
-  const descends = (num: number, root: number) => {
-    const seen = new Set<number>();
-    for (let n: number | undefined = num; n !== undefined && !seen.has(n); n = parentOf.get(n)) {
-      if (n === root) return true;
-      seen.add(n);
-    }
-    return false;
-  };
-  return (root: number) => {
-    if (!byNum.has(root) || (parentOf.has(root) && !hasChildren(root))) return false;
-    return [...byNum.values()].some((s) => isVisible(s) && descends(s.num, root));
-  };
+  return pupDrawnDisplays(pupLayout(screens), 'dmd')[0] as 1 | 5 | undefined;
 }
 
 /** The pack placed in `dir` (root found under the nesting) occupies the DMD window with the option in place. */
@@ -1283,7 +1255,7 @@ export function traitsOf(root: string, variant: Omit<PupVariant, 'traits'>): Var
     const dmd = shown(5) ?? shown(1);
     if (traits.dmd === undefined && screens.length) {
       if (screens.some((s) => s.num === 1 || s.num === 5)) {
-        traits.dmd = !dmd ? 'none' : dmd.parent !== undefined && dmd.parent !== dmd.num && screenRole(dmd.parent) === 'backglass' ? 'backglass' : 'separate';
+        traits.dmd = !dmd ? 'none' : screenRole(pupLayout(screens).display(dmd.num)) === 'backglass' ? 'backglass' : 'separate';
       } else {
         // No DMD screen (1) nor FullDMD (5): the pack does not occupy the DMD window, which
         // does not say that the cabinet has none. A "DMD" screen placed on the backglass tells

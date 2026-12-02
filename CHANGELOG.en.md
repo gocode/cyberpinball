@@ -9,6 +9,10 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- PuP-Packs: videos meant for your FullDMD (Pulp Fiction, Back to the Future, The Twilight Zone) no longer show up shifted on the backglass. A screen position now names the real display of the cabinet, as with PinUP Player.
+- A video meant for a display your cabinet does not have is not shown anywhere: it no longer covers another screen.
+- SSF sound: a speaker pair that your sound card reports on the PC's front panel is no longer ignored. Exciters plugged into it are now offered and tested.
+- SSF sound: the quick check now plays every speaker pair of the card, even those where no cable is detected, and asks you where you hear them.
 - Cabinet health: moving up through the report with the flippers now reaches the tabs (Overview, Performance) instead of wrapping to the bottom; moving down goes to the actions.
 - Tabs now stay pinned at the top while the list scrolls (Cabinet health, Online players…): a selected tab is always visible.
 - A tabbed screen with an empty list still shows its tabs.

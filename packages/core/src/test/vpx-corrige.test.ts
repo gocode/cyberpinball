@@ -371,6 +371,18 @@ test('correctif 14 (série 14) : le menu de VPX en partie se règle avec les bou
   assert.match(diff, /^\+bool InGameUI::IsShadowedUIAction/m, 'une action UI sur le bouton d’un flipper, de Start ou d’Exit ne joue pas deux fois');
 });
 
+test('série 18 : la source d’une position PuP désigne l’écran physique', () => {
+  // 02/12/2026 : Pulp Fiction et Retour vers le futur posent leur écran 5 sur le 2 et d’autres écrans sur « 5 » ;
+  // le plugin les dessinait sur le fronton, à l’intérieur de l’écran 5 du pack, au lieu du FullDMD.
+  const diff = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs', '18-pup-source-ecran-physique.patch'), 'utf8');
+  assert.doesNotMatch(diff, /\r/, 'fins de ligne LF, comme les sources');
+  assert.match(diff, /Modified by Cyber Pinball, \d{4}-\d{2}-\d{2} \(patched Cyber Pinball 18\)/);
+  assert.deepEqual([...diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]), ['plugins/pup/PUPManager.cpp', 'plugins/pup/PUPScreen.cpp', 'plugins/pup/PUPScreen.h']);
+  assert.match(diff, /^\+int PUPScreen::GetWindowScreenNum\(\) const$/m);
+  assert.match(diff, /^-\s+auto isUsableRoot/m);
+  assert.doesNotMatch(diff, /^\+.*PinUpPlayer\.ini/m, 'rien n’est lu dans une installation de PinUP Popper');
+});
+
 test('série 15 : plugins DMDUtil et PinMAME sans image, son DCS dans la mémoire, rapport de plantage qui nomme les modules', () => {
   // 29 et 30/11/2026 : 0xC0000005 à plugin-dmdutil64.dll+0x48A0 (image DMD absente : F1, écran apparu en cours de
   // partie) et à pinmame64.dll+0x1FE9E8 (accélération du son DCS qui lisait hors mémoire). Le crash.txt de la 5436

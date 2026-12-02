@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { audioFriendlyName } from '../audio';
-import { cardJacks, pluggedButSilentNotices, proposeAudioSetups } from '../audio-setups';
+import { cardJacks, pluggedButSilentNotices, proposeAudioSetups, quickCheckPlace } from '../audio-setups';
 import type { ObservedAudioJack, ObservedAudioOutput } from '../model';
 import { devPcDisplays } from './fixtures';
 
@@ -46,6 +46,30 @@ test('prises : seulement une carte de carte mère qui décrit ses paires arrièr
   assert.equal(cardJacks({ ...realtek(FOUR), formFactor: 3 }), undefined, 'un casque n’a pas d’exciters');
   // La prise casque en façade (même rôle que la verte) n'efface pas une verte du panneau arrière débranchée.
   assert.deepEqual(cardJacks(realtek([jack(0x3, false), jack(0x30, true), jack(0x3, true, 2)])), { front: false, rear: true });
+});
+
+// Rapport du 02/12/2026 : carte en 7.1, la prise arrière déclarée en façade par le pilote. La borne
+// l'ignorait, proposait « deux exciters » et ne faisait jamais sonner la paire arrière.
+const REAR_ON_FRONT_PANEL = [jack(0x3, true, 1, true), jack(0x30, true, 2, true), jack(0x600, true, 1, true)];
+const realtek71 = (jacks: ObservedAudioJack[]) => ({ ...realtek(jacks), channels: 8, channelMask: 0x63f });
+
+test('une prise arrière ou des côtés déclarée en façade compte : seule la prise casque est écartée', () => {
+  assert.deepEqual(cardJacks(realtek71(REAR_ON_FRONT_PANEL)), { front: true, rear: true, side: true });
+  assert.deepEqual(cardJacks(realtek([jack(0x3, true), jack(0x30, true), jack(0x600, true, 2)])), { front: true, rear: true, side: true });
+  // L'avant déclaré seulement en façade reste l'avant.
+  assert.deepEqual(cardJacks(realtek([jack(0x3, true, 2), jack(0x30, true)])), { front: true, rear: true });
+  const [ssf] = proposeAudioSetups({ outputs: [realtek71(REAR_ON_FRONT_PANEL)], displays: displays() });
+  assert.equal(ssf!.title, 'Avec exciters (SSF) sur la carte son');
+  assert.deepEqual(ssf!.expected, { front: 'backglass', rear: 'lockbar', side: 'top' });
+  assert.equal(ssf!.needsChannels, undefined);
+});
+
+test('vérification rapide : une paire attendue nulle part n’est pas tenue pour entendue ou muette d’office', () => {
+  const [ssf] = proposeAudioSetups({ outputs: [realtek71([jack(0x3, true), jack(0x30, true), jack(0x600, false)])], displays: displays() });
+  assert.equal(quickCheckPlace(ssf, 'front'), 'backglass');
+  assert.equal(quickCheckPlace(ssf, 'rear'), 'lockbar');
+  assert.equal(quickCheckPlace(ssf, 'side'), undefined, 'rien de détecté : la question ouverte');
+  assert.equal(quickCheckPlace(undefined, 'rear'), undefined, 'pas à pas : la question ouverte');
 });
 
 test('le cas du rapport : SSF sur la carte en tête, réglage Windows annoncé, prises nommées par leur rôle', () => {

@@ -84,6 +84,7 @@ import {
   type PlaylistRename,
   isJunkName,
 } from './puppack';
+import { pupLayout } from './pup-layout';
 import { addCaptureWatch, backgroundTriggers, captureBlock, captureSettings, captureWatchLines, readCaptures, sameCapture, type CaptureBlocker } from './pupcapture';
 import { buildScriptPatch, ownCapture, readScriptPatch, scriptPatchState, type ScriptPatchState } from './scriptpatch';
 import { applyCompatFixes, compatFixesApplicable, compatFixesApplied, compatFixesForStop, compatFixesFound, compatFixesFromLog, vpmInitCallCount, vrRoomFlags, type CompatFix } from './scriptcompat';
@@ -2657,9 +2658,9 @@ function checkPup(entry: TableEntry, context: DoctorContext, override?: Override
       const has = { topper: ctx.cabinet.topper, backglass: ctx.cabinet.backglass, dmd: ctx.cabinet.dmd };
       const labels = { topper: t('le topper'), backglass: t('le backglass'), dmd: t('le DMD') };
       const lost = new Set<'topper' | 'backglass' | 'dmd'>();
+      const layout = pupLayout(info.screens);
       for (const s of info.screens.filter(isVisible)) {
-        // A screen placed in another one (CustomPos) is displayed where its parent is.
-        const role = screenRole(s.parent !== undefined && s.parent !== s.num ? s.parent : s.num);
+        const role = screenRole(layout.display(s.num));
         if (role && role !== 'playfield' && !has[role]) lost.add(role);
       }
       if (lost.size) {
@@ -2674,7 +2675,8 @@ function checkPup(entry: TableEntry, context: DoctorContext, override?: Override
         });
       }
     }
-    if (info.screens.some((s) => s.num === 3 && isVisible(s) && (s.parent === undefined || s.parent === 3))) {
+    const shownOn = pupLayout(info.screens);
+    if (info.screens.some((s) => isVisible(s) && shownOn.display(s.num) === 3)) {
       findings.push({
         code: 'pupPlayfieldScreen',
         severity: 'info',
