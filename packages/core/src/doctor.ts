@@ -12,6 +12,8 @@ import { IniDocument } from './ini';
 import { flexAssets, musicNotFound, mutedAudioSettings } from './vpxgamelog';
 import { dmdFolderNames, findLegacyFolder, legacyBaseDirs, legacyCopyOps, planLegacyMusic } from './legacy-assets';
 import { slowTableFinding } from './slowtable';
+import { repairMojibake } from './mojibake';
+import { romStartFinding } from './romstart';
 import { scriptRuntimeFinding } from './scriptdiagnosis';
 import { flexPrewarmFor, type FlexPrewarm } from './flexprewarm';
 import { heavyDmdVideosFinding } from './dmdvideos';
@@ -146,6 +148,7 @@ export const FINDING_CODES = [
   'romAlias',
   'romAliasHistoric',
   'romAliasObsolete',
+  'romStartFailed',
   'dmdFolderMissing',
   'dmdVideosHeavy',
   'scriptUnreadable',
@@ -941,6 +944,9 @@ export function diagnose(entry: TableEntry, ctx: DoctorContext): Finding[] {
   const muted = tableAudioMutedFinding(entry.file);
   if (muted) findings.push(muted);
   if (ctx.vpxLog) {
+    // ROM present but that PinMAME could not start (incomplete zip): nothing to add to a missing ROM.
+    const romStart = ownFolder && !playBlockers(findings).length ? romStartFinding(entry, ctx.vpxLog, ctx.romLibrary) : undefined;
+    if (romStart) findings.push(romStart);
     const runtime = scriptRuntimeFinding(entry.file, ctx.vpxLog);
     if (runtime) findings.push(runtime);
     const music = musicNotFoundFinding(entry, ctx.vpxLog, legacyRoots(ctx));
@@ -1141,7 +1147,7 @@ function legacyRoots(ctx: DoctorContext): string[] {
 function tableLogSession(entry: TableEntry, log: string): string[] | undefined {
   const lines = log.split(/\r?\n/);
   const loads = lines.map((l, i) => ({ i, file: /LoadGameFromFilename (.+)$/.exec(l)?.[1]?.trim() })).filter((x) => x.file);
-  const start = loads.filter((x) => samePathCI(x.file!, entry.file)).at(-1);
+  const start = loads.filter((x) => samePathCI(repairMojibake(x.file!), repairMojibake(entry.file))).at(-1);
   if (!start) return undefined;
   const end = loads.find((x) => x.i > start.i)?.i ?? lines.length;
   return lines.slice(start.i, end);

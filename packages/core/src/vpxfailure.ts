@@ -8,6 +8,7 @@
 // introuvable, code de sortie de Windows connu.
 
 import { t } from './i18n';
+import { repairMojibake } from './mojibake';
 import { knownVpxCrash, type KnownVpxCrash } from './vpxcrashsite';
 import { describeWindowsFault, isPupPluginModule, type WindowsFault } from './windowsfault';
 
@@ -33,7 +34,7 @@ export interface VpxScriptError {
 export function vpxScriptError(lines: readonly string[], script?: string): VpxScriptError | undefined {
   const re = /\b(runtime|compil(?:e|ation))\s+error\s+(?:on|at)\s+line\s+(\d+)(?:\s*,\s*col(?:umn)?\s+(\d+))?\s*:\s*(.*?)\s*$/i;
   for (let i = lines.length - 1; i >= 0; i--) {
-    const m = re.exec(lines[i]!);
+    const m = re.exec(repairMojibake(lines[i]!));
     if (!m) continue;
     const line = Number(m[2]);
     const error: VpxScriptError = { kind: /^run/i.test(m[1]!) ? 'runtime' : 'compile', line, ...(m[3] ? { column: Number(m[3]) } : {}), message: m[4]! };
@@ -68,7 +69,7 @@ export function scriptErrorsDuringGame(lines: readonly string[], script?: string
   const groups = new Map<string, RepeatedScriptError>();
   const source = script?.split(/\r?\n/);
   for (const text of lines) {
-    const m = re.exec(text);
+    const m = re.exec(repairMojibake(text));
     if (!m) continue;
     const kind = /^run/i.test(m[1]!) ? 'runtime' : 'compile';
     const key = `${kind}|${m[2]}|${m[4]}`;

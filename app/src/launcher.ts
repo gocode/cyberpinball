@@ -15,7 +15,7 @@ import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { classifyVpxWindow, DIALOG_CLASS, PINUP_PLAYER_PROCESSES, t,vpxClosingLogged, vpxExitName, vpxMissingLibrary, vpxPupStopSilenceMs, vpxStuckInPup, VR_PREVIEW_TITLE, VPX_HUNG_EXIT_CODE, watchVpxShutdown, type WindowsFault } from '@cyberpinball/core';
+import { classifyVpxWindow, DIALOG_CLASS, PINUP_PLAYER_PROCESSES, repairMojibake, t,vpxClosingLogged, vpxExitName, vpxMissingLibrary, vpxPupStopSilenceMs, vpxStuckInPup, VR_PREVIEW_TITLE, VPX_HUNG_EXIT_CODE, watchVpxShutdown, type WindowsFault } from '@cyberpinball/core';
 import { readWindowsFault } from './windows-fault';
 import { checkResidualAudio } from './audio-residual';
 import {
@@ -518,7 +518,7 @@ function readLogEnd(prefDir: string, bytes = 65_536): string {
     const length = Math.min(size, bytes);
     const buf = Buffer.alloc(length);
     fs.readSync(fd, buf, 0, length, size - length);
-    return buf.toString('utf8');
+    return repairMojibake(buf.toString('utf8'));
   } catch {
     return '';
   } finally {
@@ -531,7 +531,7 @@ function readLogEnd(prefDir: string, bytes = 65_536): string {
 // cherchée dans les 15 dernières, l'écran n'en montre que 5.
 function readLogTail(prefDir: string, lines = 120): string[] {
   try {
-    const text = fs.readFileSync(path.join(prefDir, 'vpinball.log'), 'utf8');
+    const text = repairMojibake(fs.readFileSync(path.join(prefDir, 'vpinball.log'), 'utf8'));
     return text
       .split(/\r?\n/)
       .filter((l) => l && !/Script\.Print|was found but is disabled/.test(l))

@@ -60,6 +60,8 @@ export interface ArrangeHost {
   keys: ArrangeKeys;
   /** Nom montré d'un rôle, s'il dépend de la borne (FullDMD ou DMD) ; sinon celui de ROLES. */
   roleLabel?: (role: RoleId) => string;
+  /** Rôle -> nom de son écran configuré mais pas branché (disposition ouverte seule). */
+  unplugged?: Partial<Record<RoleId, string>>;
 }
 
 type ItemId = 'role' | 'screen' | 'format' | 'full' | 'moveX' | 'moveY' | 'width' | 'height' | 'exact' | 'exactPos' | 'place' | 'align' | 'snap' | 'reset' | 'done';
@@ -162,8 +164,11 @@ export type ArrangeAction =
  * le menu, plutôt la ligne « Zone » sur le rôle à placer.
  */
 export function startArrange(host: ArrangeHost, doneLabel?: string, start: { role?: RoleId; item?: 'role' | 'done' } = {}): ArrangeState {
-  const role = start.role ?? ROLES.find((r) => host.assignments[r.id] !== undefined)?.id ?? 'playfield';
+  const role = start.role ?? assignedRoles(host)[0] ?? 'playfield';
+  // Un écran configuré manque : le dire dès l'ouverture, sur le rôle choisi d'abord.
+  const missing = [role, ...ROLES.map((r) => r.id)].find((r) => unpluggedScreen(host, r) !== undefined);
   return {
+    ...(missing && { notice: noScreen(host, missing) }),
     role,
     // Dans l'assistant (sans libellé), « Terminer » ; seule (« Enregistrer », depuis le menu), la ligne « Zone ».
     item: ITEMS.findIndex((it) => it.id === (start.item ?? (doneLabel === undefined ? 'done' : 'role'))),
@@ -180,12 +185,31 @@ export function startArrange(host: ArrangeHost, doneLabel?: string, start: { rol
 /** Nom du rôle sur cette borne : « FullDMD » pour le DMD d'un écran FullDMD (ArrangeHost.roleLabel). */
 const labelOf = (host: ArrangeHost, role: RoleId) => host.roleLabel?.(role) ?? ROLES.find((r) => r.id === role)!.label;
 const screenLabel = (d: ObservedDisplay, i: number) => `${i + 1} · ${d.friendlyName || d.monitorDescription || d.gdiName} (${d.bounds.width} × ${d.bounds.height})`;
-const assignedRoles = (host: ArrangeHost) => ROLES.map((r) => r.id).filter((r) => host.assignments[r] !== undefined);
-const displayOf = (host: ArrangeHost, role: RoleId) => {
+// Un rôle peut n'avoir aucun écran présent : aucune affectation, écran configuré débranché
+// (disposition ouverte seule) ou indice hors de la liste. Rien ici ne le suppose présent.
+const displayOf = (host: ArrangeHost, role: RoleId): ObservedDisplay | undefined => {
   const i = host.assignments[role];
   return i === undefined ? undefined : host.displays[i];
 };
-const sizeOf = (host: ArrangeHost, role: RoleId) => displayOf(host, role)!.bounds;
+const sizeOf = (host: ArrangeHost, role: RoleId) => displayOf(host, role)?.bounds;
+/** Rôles posés sur un écran présent. */
+const assignedRoles = (host: ArrangeHost) => ROLES.map((r) => r.id).filter((r) => displayOf(host, r) !== undefined);
+const unpluggedScreen = (host: ArrangeHost, role: RoleId) => (displayOf(host, role) ? undefined : host.unplugged?.[role]);
+
+/** Pourquoi le rôle n'a rien à régler, et quoi faire. */
+function noScreen(host: ArrangeHost, role: RoleId): string {
+  const screen = unpluggedScreen(host, role);
+  const name = labelOf(host, role);
+  // Le playfield ne change pas d'écran ici : renvoyer à l'étape des rôles.
+  if (role === 'playfield')
+    return screen === undefined
+      ? t("Le {role} n'a pas d'écran : choisis-en un dans Menu système > Ma borne > Configuration de la borne > Écrans > Écrans et rôles.", { role: name })
+      : t("L'écran du {role} ({screen}) n'est pas branché : rebranche-le, ou choisis le nouvel écran dans Menu système > Ma borne > Configuration de la borne > Écrans > Écrans et rôles.", { role: name, screen });
+  return screen === undefined
+    ? t("Le {role} n'a pas d'écran : choisis-en un à la ligne « Écran ».", { role: name })
+    : t("L'écran du {role} ({screen}) n'est pas branché : rebranche-le puis rouvre la disposition, ou choisis-en un autre à la ligne « Écran ».", { role: name, screen });
+}
+
 const zoneOf = (host: ArrangeHost, role: RoleId) => host.zones[role] ?? FULL_ZONE;
 
 function setZone(host: ArrangeHost, role: RoleId, zone: ScreenZone): void {
@@ -196,13 +220,17 @@ function setZone(host: ArrangeHost, role: RoleId, zone: ScreenZone): void {
 
 function observed(host: ArrangeHost): Partial<Record<RoleId, ObservedDisplay>> {
   const out: Partial<Record<RoleId, ObservedDisplay>> = {};
-  for (const r of assignedRoles(host)) out[r] = displayOf(host, r)!;
+  for (const { id } of ROLES) {
+    const display = displayOf(host, id);
+    if (display) out[id] = display;
+  }
   return out;
 }
 
 /** Rôles qui partagent l'écran du rôle choisi. */
 function neighbours(host: ArrangeHost, role: RoleId): RoleId[] {
   const display = displayOf(host, role);
+  if (!display) return [];
   return assignedRoles(host).filter((r) => r !== role && sameDisplay(displayOf(host, r), display));
 }
 
@@ -214,6 +242,7 @@ interface Choice {
 /** Valeurs proposées par une ligne à choix ; chacune s'applique depuis l'état d'ouverture (undo). */
 function choicesFor(host: ArrangeHost, s: ArrangeState, item: ItemId): Choice[] {
   const base = () => s.undo?.zone ?? zoneOf(host, s.role);
+  const size = sizeOf(host, s.role);
   switch (item) {
     case 'role':
       return ROLES.map((r) => ({ label: labelOf(host, r.id), apply: (_h, st) => void (st.role = r.id) }));
@@ -223,17 +252,20 @@ function choicesFor(host: ArrangeHost, s: ArrangeState, item: ItemId): Choice[] 
         label: t('Aucun écran'),
         apply: (h, st) => {
           delete h.assignments[st.role];
-          delete h.zones[st.role];
+          // Déjà sans écran à l'ouverture de la ligne (débranché) : la zone gardée pour lui reste.
+          if (st.undo?.display === undefined && st.undo?.zone) h.zones[st.role] = st.undo.zone;
+          else delete h.zones[st.role];
           return undefined;
         },
       };
       const screens = host.displays.map((d, i) => ({
         label: screenLabel(d, i),
         apply: (h: ArrangeHost, st: ArrangeState) => {
-          const from = st.undo!.display;
+          const from = st.undo?.display;
+          const origin = from === undefined ? undefined : h.displays[from];
           h.assignments[st.role] = i;
           if (from === i) setZone(h, st.role, base());
-          else if (from !== undefined) setZone(h, st.role, moveZoneToScreen(base(), h.displays[from]!.bounds, d.bounds));
+          else if (origin) setZone(h, st.role, moveZoneToScreen(base(), origin.bounds, d.bounds));
           // Nouveau venu sur un écran déjà pris : une zone au centre, pour ne pas tout recouvrir.
           else setZone(h, st.role, neighbours(h, st.role).length ? { x: 0.25, y: 0.25, width: 0.5, height: 0.5 } : FULL_ZONE);
           return undefined;
@@ -242,15 +274,16 @@ function choicesFor(host: ArrangeHost, s: ArrangeState, item: ItemId): Choice[] 
       return [none, ...screens];
     }
     case 'format':
-      return ZONE_FORMATS.map((f) => ({ label: f.label, apply: (h, st) => void setZone(h, st.role, setZoneAspect(base(), sizeOf(h, st.role), f.aspect)) }));
+      return size ? ZONE_FORMATS.map((f) => ({ label: f.label, apply: (h, st) => void setZone(h, st.role, setZoneAspect(base(), size, f.aspect)) })) : [];
     case 'align':
-      return ALIGNMENTS.map((a) => ({ label: a.label, apply: (h, st) => void setZone(h, st.role, alignZone(base(), sizeOf(h, st.role), a.id)) }));
+      return size ? ALIGNMENTS.map((a) => ({ label: a.label, apply: (h, st) => void setZone(h, st.role, alignZone(base(), size, a.id)) })) : [];
     case 'place':
+      if (!size) return [];
       return neighbours(host, s.role).flatMap((other) =>
         SIDES.map((side) => ({
           label: side.label(labelOf(host, other)),
           apply: (h: ArrangeHost, st: ArrangeState) => {
-            const placed = placeBeside(base(), zoneOf(h, other), sizeOf(h, st.role), side.id);
+            const placed = placeBeside(base(), zoneOf(h, other), size, side.id);
             setZone(h, st.role, placed ?? base());
             return placed ? undefined : side.noRoom(labelOf(host, other));
           },
@@ -264,7 +297,7 @@ function choicesFor(host: ArrangeHost, s: ArrangeState, item: ItemId): Choice[] 
 /** Valeur affichée en face de chaque ligne. */
 function valueOf(host: ArrangeHost, s: ArrangeState, item: ItemId): string {
   const display = displayOf(host, s.role);
-  if (!display) return item === 'role' ? labelOf(host, s.role) : item === 'screen' ? t('aucun écran') : '';
+  if (!display) return item === 'role' ? labelOf(host, s.role) : item === 'screen' ? (unpluggedScreen(host, s.role) === undefined ? t('aucun écran') : t('débranché')) : '';
   const zone = zoneOf(host, s.role);
   const r = zoneRect(zone, display.bounds);
   switch (item) {
@@ -295,8 +328,9 @@ function valueOf(host: ArrangeHost, s: ArrangeState, item: ItemId): string {
 
 function itemDisabled(host: ArrangeHost, s: ArrangeState, item: ItemId): string | undefined {
   if (item === 'snap') return undefined;
-  if (item === 'screen' && s.role === 'playfield') return t("Le playfield change d'écran à l'étape des rôles.");
-  if (!displayOf(host, s.role) && !['role', 'screen', 'reset', 'done'].includes(item)) return t("Le {role} n'a pas d'écran : choisis-en un à la ligne « Écran ».", { role: labelOf(host, s.role) });
+  const display = displayOf(host, s.role);
+  if (item === 'screen' && s.role === 'playfield') return display ? t("Le playfield change d'écran à l'étape des rôles.") : noScreen(host, s.role);
+  if (!display && !['role', 'screen', 'reset', 'done'].includes(item)) return noScreen(host, s.role);
   if (item === 'place' && neighbours(host, s.role).length === 0) return t("Aucun autre rôle sur l'écran du {role}.", { role: labelOf(host, s.role) });
   return undefined;
 }
@@ -309,7 +343,8 @@ function open(host: ArrangeHost, s: ArrangeState): ArrangeOutcome {
   switch (id) {
     case 'full': {
       const zone = zoneOf(host, s.role);
-      setZone(host, s.role, maximizeZone(zone, sizeOf(host, s.role)));
+      const size = sizeOf(host, s.role);
+      if (size) setZone(host, s.role, maximizeZone(zone, size));
       s.notice = zone.aspect ? t("Plus grande zone au format {format} ; format « Libre » pour tout l'écran.", { format: formatLabel(zone.aspect) }) : undefined;
       s.undo = undefined;
       return 'handled';
@@ -350,7 +385,7 @@ function open(host: ArrangeHost, s: ArrangeState): ArrangeOutcome {
       // Choix de départ : la valeur actuelle quand on la reconnaît.
       const current = valueOf(host, s, id);
       const assigned = host.assignments[s.role];
-      const at = id === 'screen' ? (assigned === undefined ? 0 : assigned + 1) : choices.findIndex((c) => c.label === current);
+      const at = id === 'screen' ? (assigned === undefined || !displayOf(host, s.role) ? 0 : assigned + 1) : choices.findIndex((c) => c.label === current);
       s.choice = Math.max(0, at);
       return 'handled';
     }
@@ -384,6 +419,10 @@ function stepChoice(host: ArrangeHost, s: ArrangeState, delta: number): void {
 /** Un cran de réglage : position ou taille, dans le sens demandé. */
 function adjust(host: ArrangeHost, s: ArrangeState, axis: 'x' | 'y' | 'width' | 'height', delta: number): void {
   const size = sizeOf(host, s.role);
+  if (!size) {
+    s.notice = noScreen(host, s.role);
+    return;
+  }
   const zone = zoneOf(host, s.role);
   if (axis === 'x' || axis === 'y') setZone(host, s.role, moveZone(zone, size, axis === 'x' ? delta : 0, axis === 'y' ? delta : 0));
   else setZone(host, s.role, resizeZone(zone, size, axis, delta));
@@ -405,6 +444,11 @@ function typeKey(host: ArrangeHost, s: ArrangeState, input: Input, is: (g: strin
     const value = Number(s.typed);
     const zone = zoneOf(host, s.role);
     const size = sizeOf(host, s.role);
+    if (!size) {
+      close(s);
+      s.notice = noScreen(host, s.role);
+      return 'handled';
+    }
     if (s.typing === 'position') {
       if (s.typed === '') return 'handled';
       if (s.typedWidth === undefined) {
@@ -505,11 +549,11 @@ export function arrangeAction(host: ArrangeHost, s: ArrangeState, action: Arrang
       return 'handled';
     case 'select':
       if (s.mode) close(s);
-      if (host.assignments[action.role] !== undefined) {
+      if (displayOf(host, action.role)) {
         s.role = action.role;
         // Début d'un geste : la zone est saisie dans la fenêtre de son écran.
         s.grab = { role: action.role, display: host.assignments[action.role]! };
-      }
+      } else s.notice = noScreen(host, action.role);
       return 'handled';
     case 'drag':
       return drag(host, s, action);
@@ -524,7 +568,10 @@ export function arrangeAction(host: ArrangeHost, s: ArrangeState, action: Arrang
  */
 function drag(host: ArrangeHost, s: ArrangeState, action: Extract<ArrangeAction, { op: 'drag' }>): ArrangeOutcome {
   const current = host.assignments[action.role];
-  if (current === undefined) return 'handled';
+  if (current === undefined || !displayOf(host, action.role)) {
+    s.notice = noScreen(host, action.role);
+    return 'handled';
+  }
   if (s.mode) close(s);
   s.role = action.role;
   const origin = s.grab?.role === action.role ? s.grab.display : current;
@@ -555,7 +602,8 @@ function othersOn(host: ArrangeHost, role: RoleId, index: number): ScreenZone[] 
 
 /** Zones à dessiner sur un écran pendant l'étape « Disposition ». */
 export function arrangeZones(host: ArrangeHost, s: ArrangeState, index: number) {
-  const display = host.displays[index]!;
+  const display = host.displays[index];
+  if (!display) return [];
   const assignments = observed(host);
   return assignedRoles(host)
     .filter((r) => host.assignments[r] === index)
@@ -615,16 +663,20 @@ export function arrangePanel(host: ArrangeHost, s: ArrangeState, keyLabel: (code
   // Zone choisie sur l'écran du panneau : le panneau se range du côté opposé pour la laisser voir.
   const here = display && host.assignments[s.role] === (host.assignments.playfield ?? 0);
   const dock = here ? (zone.y + zone.height / 2 < 0.5 ? 'bottom' : 'top') : undefined;
+  const unplugged = unpluggedScreen(host, s.role);
   return {
     dock,
     title: t('Disposition · {role}', { role: labelOf(host, s.role) }),
     detail: rect
       ? t('{width} × {height} px en {x}, {y} · {where} · format {format}', { width: rect.width, height: rect.height, x: rect.x, y: rect.y, where, format: formatLabel(zone.aspect) })
-      : t('Aucun écran'),
+      : unplugged === undefined
+        ? t('Aucun écran')
+        : t('Écran débranché : {screen}', { screen: unplugged }),
     items,
     choices: s.mode === 'choice' ? choices.map((c, i) => ({ label: c.label, selected: i === s.choice })) : undefined,
     hint,
-    notice: s.notice,
+    // Le rôle choisi attend un écran débranché : le constat reste tant qu'il est choisi.
+    notice: s.notice ?? (unplugged === undefined ? undefined : noScreen(host, s.role)),
     mouse: s.snap
       ? t('Souris : tire une zone pour la déplacer, jusque sur un autre écran ; tire un coin pour la redimensionner ; Alt maintenu : sans aimantation. Flèches du clavier : la déplacer au pixel.')
       : t('Souris : tire une zone pour la déplacer, jusque sur un autre écran ; tire un coin pour la redimensionner. Flèches du clavier : la déplacer au pixel.'),

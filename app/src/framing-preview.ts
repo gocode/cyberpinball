@@ -9,7 +9,7 @@
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { applyVpxSettings, decodeQoi, encodePng, IniDocument, linkOrCopy, paintOutside, PINMAME_FAST_BOOT, VPX_PLAY_SETTINGS, vpxAutofitMode, writeFileAtomic, type VpxSetting } from '@cyberpinball/core';
+import { repairMojibake, applyVpxSettings, decodeQoi, encodePng, IniDocument, linkOrCopy, paintOutside, PINMAME_FAST_BOOT, VPX_PLAY_SETTINGS, vpxAutofitMode, writeFileAtomic, type VpxSetting } from '@cyberpinball/core';
 import { startOnHiddenDesktop } from '@cyberpinball/win-displays';
 
 export interface FramingPreviewRequest {
@@ -153,7 +153,7 @@ export function createFramingPreviews(deps: {
         return { image: kept };
       }
       const vpxLog = [path.join(prefs, 'vpinball.log'), path.join(prefs, '10.8', 'vpinball.log')].find((f) => fs.existsSync(f));
-      const lines = vpxLog ? fs.readFileSync(vpxLog, 'utf8').split(/\r?\n/).filter((l) => / (ERROR|FATAL) /.test(l)) : [];
+      const lines = vpxLog ? repairMojibake(fs.readFileSync(vpxLog, 'utf8')).split(/\r?\n/).filter((l) => / (ERROR|FATAL) /.test(l)) : [];
       deps.log?.(`Aperçu du cadrage : aucune image de ${path.basename(req.table)} (${lines.slice(0, 3).join(' | ') || 'journal vide'}).`); // i18n-ignore : journal
       return { needsPup: !pup && lines.some((l) => /PinUpPlayer/i.test(l)), error: lines[0] };
     } finally {

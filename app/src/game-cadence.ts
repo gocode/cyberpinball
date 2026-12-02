@@ -3,7 +3,7 @@
 // qu'une table rame sur cette borne. Le plugin « CyberPinballDmd » écrit le bilan (cadence.h), dans toutes les parties.
 
 import * as fs from 'node:fs';
-import { cadenceJournal, compatFixesApplied, compileSitesJournal, flexAssetsJournal, noteDefenderGame, readScreenCap, readVpxCadence, readVpxScript, readVpxTargetFps, recordGameCadence, scriptErrorsJournal, stallAntivirusOf, stallCauseOf, stallIsScan, stallPlaceJournal, tableCadence, vpxAudioJournal } from '@cyberpinball/core';
+import { cadenceJournal, compatFixesApplied, compileSitesJournal, flexAssetsJournal, noteDefenderGame, readScreenCap, readVpxCadence, readVpxScript, readVpxTargetFps, recordGameCadence, repairMojibake, romStartJournal, scriptErrorsJournal, stallAntivirusOf, stallCauseOf, stallIsScan, stallPlaceJournal, tableCadence, vpxAudioJournal } from '@cyberpinball/core';
 
 /** Taille du journal de VPX avant la partie : ce qu'il écrira de cette partie commence là. */
 export function vpxLogSize(file: string): number {
@@ -23,7 +23,7 @@ function linesSince(file: string, from: number): string[] {
     try {
       const buffer = Buffer.alloc(size - start);
       fs.readSync(fd, buffer, 0, buffer.length, start);
-      return buffer.toString('utf8').split(/\r?\n/);
+      return repairMojibake(buffer.toString('utf8')).split(/\r?\n/);
     } finally {
       fs.closeSync(fd);
     }
@@ -38,6 +38,8 @@ export function noteGameCadence(opts: { logsDir: string; tableFile: string; tabl
   // Erreurs du script pendant la partie, regroupées : une erreur répétée à chaque tour d'une minuterie tient en une ligne.
   const errors = scriptErrorsJournal(opts.tableId, lines);
   if (errors) console.log(errors);
+  const rom = romStartJournal(opts.tableId, lines);
+  if (rom) console.log(rom);
   // Son (sorties ouvertes, musique introuvable) et images du DMD : ce qui tranche « pas de son » ou « DMD sans ses images ».
   const audio = vpxAudioJournal(opts.tableId, lines);
   if (audio) console.log(audio);

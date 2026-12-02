@@ -9,6 +9,10 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- A ROM that fails to start is now reported, when you come back from the game and in the table diagnosis: you see which ROM, which files are missing from its zip and what to do.
+- VPX script error messages no longer show broken accents ("propriÃ©tÃ©" reads "propriété" again), on screen and in the log.
+- Screen layout: when a configured screen is not connected, the arrow keys no longer cause an error. The editor names the missing screen and says what to do (plug it back in or pick another one), and its saved area is kept.
+- Playfield orientation and size: if its screen is not connected, the setting says so and offers to quit without changing anything.
 - Tables that offer several ROMs (Twilight Zone, for instance): Cyber Pinball now prepares the ROM the table actually picks, so the first game no longer stops on "FACTORY SETTINGS RESTORED".
 - Patched VPX, set 16: your toy fades no longer last twice as long as the table asks. The DOF library advanced each fade's timer twice.
 - Patched VPX, set 16: DOF library warnings and errors now reach the VPX log, and therefore your reports. Before, they were all lost.

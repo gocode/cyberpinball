@@ -4,7 +4,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { dmdPortHints, type DmdPortHints, type Locations } from '@cyberpinball/core';
+import { dmdPortHints, repairMojibake, type DmdPortHints, type Locations } from '@cyberpinball/core';
 import { readDof } from './dof-files';
 import { vpxPrefDir } from './launcher';
 import { vpxInstall } from './paths';
@@ -30,7 +30,7 @@ export function readVpxLogTail(file: string | undefined): string | undefined {
     const length = Math.min(size, LOG_TAIL_BYTES);
     const buffer = Buffer.alloc(length);
     fs.readSync(fd, buffer, 0, length, size - length);
-    return buffer.toString('utf8');
+    return repairMojibake(buffer.toString('utf8'));
   } catch {
     return undefined;
   } finally {

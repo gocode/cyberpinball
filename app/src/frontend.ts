@@ -7,6 +7,9 @@ import * as path from 'node:path';
 import { app, BrowserWindow, contentTracing, globalShortcut, ipcMain, net,powerMonitor, screen as electronScreen, session, shell, webContents, type Input, type Rectangle, type WebContents } from 'electron';
 import { completeFromOrigins, createManagedPort, migrateToManagedVpx, type ManagedHost } from './vpx-gere';
 import {
+  repairMojibake,
+  romStartFailure,
+  romStartText,
   otherVpxEndLine,
   otherVpxFor,
   otherVpxLabel,
@@ -7590,9 +7593,13 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   vrFront.headsetExitNote = undefined;
   vrFront.vrWearHint = undefined;
   if (vision3dSource) noteVision3dGame(vision3dLog, vision3dLogFrom);
+  // ROM que PinMAME n'a pas pu démarrer pendant cette partie (romstart.ts) : dite au retour.
+  let romNotStarted: Message | undefined;
   if (cadenceLogFrom !== undefined) {
     const gameLines = noteGameCadence({ logsDir: path.join(loc.dataDir, 'logs'), tableFile: played.file, tableId: table.id, vpxLog, from: cadenceLogFrom, vr: playedVr, others: openDuringGame, defender: { title: table.title, programs: () => defenderExclusion.programs() } });
     if (musicGame) musicAfterGame(musicGame, gameLines);
+    const romFailure = romStartFailure(gameLines);
+    if (romFailure) romNotStarted = { ...romStartText(romFailure), table: table.file };
     // Pré-réglages (mode Auto) : le temps de rendu de la carte graphique, seulement d'une partie sur les écrans sans lunettes 3D.
     if (qualityPrepared && !playedVr && !vrGame && !anaglyphGame) {
       const quality = qualityAfterGame(loc.dataDir, gameLines, activeVpxIni(loc), played.file);
@@ -7726,7 +7733,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
       // Sans relevé des scores, le niveau n'attend rien de plus.
       if (!scoresBefore) levelAfterGame();
     }
-    const unseen = simulated === undefined ? joystickMessage(install.version) : undefined;
+    const unseen = romNotStarted ?? (simulated === undefined ? joystickMessage(install.version) : undefined);
     state = unseen ? { ...state, phase: 'message', message: unseen } : { ...state, phase: 'menu' };
     // Partie enregistrée : son écran (aperçu, utiliser pour la roue, garder, jeter) avant la roue.
     if (recorded && !unseen) showRecording({ ...recorded, table: tables.find((t) => t.id === table.id) ?? recorded.table });
@@ -7740,7 +7747,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     const repaired = result.failure === 'dialog' && result.message ? repairScriptStop(table, result.message) : undefined;
     // Série du VPX corrigé en place (vpx-corrige.ts) : un défaut qu'elle corrige ne se dit pas « à venir » (vpxfailure.ts).
     const vpxPatch = simulated === undefined && !otherVpx ? vpxCorrigeInPlace(path.dirname(install.exe), install.version, path.join(__dirname, '..')) : undefined;
-    const message = explain(result, table, repaired, Boolean(double), changedFiles, vpxPatch);
+    let message = explain(result, table, repaired, Boolean(double), changedFiles, vpxPatch);
+    if (romNotStarted) message = { ...message, lines: [romNotStarted.title, ...romNotStarted.lines, ...message.lines] };
     // Plantage de VPX : le rapport automatique (avec l'accord), ou la question au premier plantage, en quittant l'écran.
     if (result.failure === 'crash' && message.report && library.feedback) noteCrashOutcome(message, library.feedback.crashed(message.report.signature, table.title, message.report.about));
     state = { ...state, phase: 'message', message };
@@ -8236,7 +8244,7 @@ async function takeForeground(): Promise<boolean> {
 function joystickMessage(version: string): Message | undefined {
   const log = readTextIfExists(path.join(vpxPrefDir(version), 'vpinball.log'));
   if (!log) return undefined;
-  const seen = joysticksInVpxLog(log);
+  const seen = joysticksInVpxLog(repairMojibake(log));
   const unseen = joysticksUnseenByVpx(loadCabinet(loc.dataDir)?.buttons, seen);
   if (!unseen.length) return undefined;
   console.warn(`Joysticks des boutons absents de vpinball.log : ${unseen.join(', ')} ; VPX a vu ${seen.map((j) => `${j.name} (${j.id})`).join(', ')}`); // i18n-ignore : console

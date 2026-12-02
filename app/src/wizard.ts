@@ -2718,6 +2718,7 @@ function startSummary(): void {
 function startLayout(): void {
   wizard.phase = 'orient';
   wizard.layoutAsked = true;
+  if (!playfieldDisplay()) logUnplugged();
   wizard.diagonal = edidDiagonal(playfieldDisplay()) ?? wizard.diagonal;
   const manual = previous?.playfield?.manualSizeCm;
   if (manual) wizard.diagonal = Math.round(diagonalInches(manual));
@@ -2730,6 +2731,12 @@ function startLayout(): void {
  */
 function handleLayoutKey(is: (group: string[]) => boolean): boolean {
   const back = is(KEYS.exit) || is(KEYS.back);
+  // Écran du playfield débranché (--playfield) : rien à orienter ni à enregistrer, seulement quitter.
+  if (!playfieldDisplay()) {
+    if (back || is(KEYS.confirm)) askQuit();
+    else return is(KEYS.previous) || is(KEYS.next);
+    return true;
+  }
   if (wizard.phase === 'orient') {
     const at = FLIPPER_EDGES.indexOf(wizard.flipperEdge);
     const step = is(KEYS.previous) ? -1 : is(KEYS.next) ? 1 : 0;
@@ -4032,7 +4039,39 @@ function restoreOrientation(): void {
 // Étape « Disposition » (arrange.ts) : la zone de chaque rôle sur son écran.
 
 function arrangeHost(): ArrangeHost {
-  return { displays, assignments: wizard.assignments, zones: wizard.zones, keys: KEYS, roleLabel: wizardRoleLabel };
+  // Au fil de l'assistant, les rôles viennent d'être attribués sur les écrans présents.
+  return { displays, assignments: wizard.assignments, zones: wizard.zones, keys: KEYS, roleLabel: wizardRoleLabel, ...(arrangeOnly && { unplugged: unpluggedRoles() }) };
+}
+
+/** Rôles du modèle enregistré dont l'écran n'est pas branché, avec le nom de cet écran. */
+function unpluggedRoles(): Partial<Record<RoleId, string>> {
+  const present = new Set(displays.map((d) => fingerprintOf(d).key));
+  const out: Partial<Record<RoleId, string>> = {};
+  for (const { id } of ROLES) {
+    const fp = previous?.roles[id];
+    if (fp && !present.has(fp)) out[id] = previous!.screens.find((s) => s.fingerprint === fp)?.label ?? fp;
+  }
+  return out;
+}
+
+/** Au journal : ce que l'étape ouverte ne peut pas régler faute d'écran. */
+function logUnplugged(): void {
+  for (const [role, screen] of Object.entries(unpluggedRoles())) console.warn(`Assistant : écran du rôle ${role} non branché (${screen})`); // i18n-ignore : journal
+}
+
+/** --playfield sans l'écran du playfield : le dire, sur le premier écran, et proposer de quitter. */
+function missingPlayfieldView<T extends object>(index: number, base: T) {
+  if (index !== 0) return { ...base, highlight: false, prompt: '', step: t('Réglage du playfield en cours') };
+  const screen = unpluggedRoles().playfield ?? t('aucun écran');
+  return {
+    ...base,
+    highlight: true,
+    prompt: t('Écran du playfield non branché'),
+    step: t("L'écran du playfield ({screen}) n'est pas branché : rebranche-le puis rouvre ce réglage, ou choisis le nouvel écran dans Menu système > Ma borne > Configuration de la borne > Écrans > Écrans et rôles.", { screen }),
+    notice: undefined,
+    hint: t('{confirm} ou {exit} : quitter sans rien changer', navNames()),
+    actions: controls([{ role: 'exit', label: t('Quitter'), primary: true }]),
+  };
 }
 
 /** Après l'orientation, ou en revenant du son : l'éditeur, sur « Terminer » pour passer d'un Start. */
@@ -4047,6 +4086,7 @@ function startArrangeOnly(): void {
   loadAssignments();
   wizard.flipperEdge = previousEdge() ?? 'bottom';
   wizard.phase = 'arrange';
+  logUnplugged();
   wizard.arrange = startArrange(arrangeHost(), t('Enregistrer'));
 }
 
@@ -4141,7 +4181,10 @@ function askDmdKind(): boolean {
 function arrangeFindings(): SyncFinding[] {
   const preview = arrangeOnly ? arrangeCabinet() : buildCabinet();
   const observed: Partial<Record<RoleId, ObservedDisplay>> = {};
-  for (const [role, i] of Object.entries(wizard.assignments) as [RoleId, number][]) observed[role] = displays[i]!;
+  for (const [role, i] of Object.entries(wizard.assignments) as [RoleId, number][]) {
+    const display = displays[i];
+    if (display) observed[role] = display;
+  }
   return zoneFindings(preview, observed);
 }
 
@@ -4258,6 +4301,7 @@ function viewForPhase(index: number) {
   if (wizard.phase === 'buttonTest') return buttonTestViewFor(index, base);
 
   if (wizard.phase === 'orient' || wizard.phase === 'flip' || wizard.phase === 'size') {
+    if (!playfieldDisplay()) return missingPlayfieldView(index, base);
     const isPlayfield = assignedRole === 'playfield';
     if (!isPlayfield) return { ...base, highlight: false, prompt: '', step: t('Réglage du playfield en cours') };
     if (wizard.phase === 'orient') {

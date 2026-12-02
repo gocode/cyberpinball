@@ -597,6 +597,19 @@ const TRAPS: Trap[] = [
       ].join('\r\n'),
     }),
   },
+  // ROM que PinMAME n'a pas pu démarrer à la dernière partie (romstart.ts) : VPX reste ouvert, la table muette.
+  {
+    code: 'romStartFailed',
+    arm: () => {},
+    ctx: (folder) => ({
+      vpxLog: [
+        `INFO LoadGameFromFilename ${path.join(folder, `${TABLE}.vpx`)}`,
+        'INFO Starting script',
+        'demo_a.u26    NOT FOUND (tried in demo_100 demo)',
+        "ERROR [Controller::Run@248] Failed to start emulation of rom 'demo_100'",
+      ].join('\r\n'),
+    }),
+  },
   // Musique que VPX n'a pas trouvée à la dernière partie (« Failed to stream music »).
   {
     code: 'musicMissing',
