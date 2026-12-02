@@ -38,6 +38,7 @@
 // Version finale : elle porte toujours ses deux installeurs, que donnent les liens de
 // téléchargement direct en tête des README (releases/latest/download/…, scripts/telechargement-direct.mjs) :
 // --rapide et --leger sont refusés pour elle, et ces liens sont vérifiés une fois la version publiée.
+// Vient ensuite l'étape propre au poste qui publie, s'il en a une (scripts/apres-finale.mjs).
 //
 // Essai privé (--prive) : préversion seulement. Le dépôt privé doit déjà avoir un commit (un
 // README suffit) : ses releases y sont toutes posées. Le jeton de publication doit pouvoir écrire
@@ -56,6 +57,7 @@ import * as os from 'node:os';
 import { createRequire } from 'node:module';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runAfterFinal } from './apres-finale.mjs';
 import { auditRepository } from './audit-publication.mjs';
 import { localDate } from './date-locale.mjs';
 import { loadPrivateKey } from './cle-publication.mjs';
@@ -560,6 +562,8 @@ if (argv.includes('--brouillon')) {
     const problems = await directDownloadProblems(repository, version);
     if (problems.length) console.log(`Attention : téléchargement direct des README pas encore sur ${version} :\n  ${problems.join('\n  ')}`);
     else console.log(`Téléchargement direct des README : ${DIRECT_DOWNLOADS.join(' et ')} de la version ${version}.`);
+    // Ce que ce poste fait en plus à chaque version finale (apres-finale.mjs) ; un échec n'arrête rien.
+    runAfterFinal({ version });
   }
   // Publiée, mais pas vue : la publication échoue (le train le signale, sans la relancer : le numéro est pris).
   if (unseen.length) fail(`la release ${version} est publiée (${published.json.html_url}), mais ${unseen.join(' ; ')}.`);
