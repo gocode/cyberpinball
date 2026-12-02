@@ -9,6 +9,9 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- In-game settings: when the DMD touches a screen edge (the DMD strip of a backglass, for instance), the corners you drag with the mouse stay fully on screen, and so does the size label of a small DMD placed in a corner.
+- In-game settings: with a large DMD on the playfield screen, the menu shortens next to it instead of hiding it; its lines scroll.
+- Screen layout: the corners of zones touching an edge stay fully on screen.
 - In-game settings (both MagnaSave buttons) on a landscape playfield screen: when the full menu is taller than the screen (volumes, SSF outputs, 3D view, framing), the list of lines now scrolls instead of being clipped. The selected line always stays visible, from the first one to "Resume the game", and a thin line on the edge of the list marks the lines hidden above or below.
 - Relaunching a table with Start right after a game now shows that table's loading screen and backglass, instead of the first table on the wheel's.
 - In-game settings menu: VPX's two volume lines now say what they actually control. The playfield volume becomes "Sound effects volume" (flippers, ball, bumpers) and the backglass volume becomes "Music and voices volume", so they are no longer mistaken for the "Output" lines (one per speaker pair). The table settings use the same names.
