@@ -11,6 +11,7 @@ son interface).
 
 ## 0.2.6
 
+- La vidéo que tu mets au fronton s'entend maintenant sur la roue, quand le jeu n'a pas de fichier de musique ou que la musique des jeux est coupée. Elle passe avant la musique tirée de la ROM et le son de la vidéo du plateau. Il faut une vidéo MP4 avec une piste audio ; son volume est "Son des vidéos du front-end".
 - PuP-Packs : les vidéos prévues pour ton FullDMD (Pulp Fiction, Retour vers le futur, La Quatrième Dimension) n'apparaissent plus décalées sur le fronton. La position d'un écran désigne maintenant le vrai écran de la borne, comme avec PinUP Player.
 - Si une vidéo est prévue pour un écran que ta borne n'a pas, elle ne s'affiche nulle part : elle ne vient plus recouvrir un autre écran.
 - Son SSF : une paire de haut-parleurs que ta carte son déclare sur la façade du PC n'est plus ignorée. Les exciters qui y sont branchés sont proposés et testés.

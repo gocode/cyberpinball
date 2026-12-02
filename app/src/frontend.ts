@@ -195,6 +195,7 @@ import {
   menuAudioOutput,
   menuSound,
   hushForMoment,
+  type MenuSoundPlan,
   AttractMode,
   attractMemory,
   momentScreen,
@@ -413,6 +414,7 @@ import { DmdWheels } from './dmd-wheel';
 import { createConverter } from './media-convert';
 import { RomFirstBoot } from './rom-first-boot';
 import { RomMusic } from './rom-music';
+import { FrontonVoice, deskShowsBackglass } from './fronton-voice';
 import { onKeyInput } from './key-input';
 import { foregroundHolder } from './foreground-state';
 import { claimForegroundAtStart } from './startup-foreground';
@@ -8719,7 +8721,7 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
           .flatMap((t) => roles.map((r) => m!.roleMedia(t, r)))
           .filter((v) => v.url)
       : [];
-  return {
+  const view = {
     role,
     phase: state.phase,
     help: state.help,
@@ -8827,6 +8829,32 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
     footer: menuFooter(),
     nav: { confirm: KEYS.confirm[0], exit: KEYS.exit[0], help: KEYS.help[0], next: KEYS.next[0] },
   };
+  // La vidéo du fronton qu'on entend reçoit l'horloge de sa boucle sur les écrans qui la montrent
+  // (fronton à lui, zone d'un écran partagé, fronton dessiné à côté du plateau au bureau).
+  const heard = (view.sound ?? (roles.includes('backglass') ? soundView() : undefined))?.fronton;
+  if (!heard) return view;
+  return {
+    ...view,
+    medias: Object.fromEntries(Object.entries(view.medias).map(([r, media]) => [r, frontonVoice.dress(media, heard)])),
+    backglass: view.backglass && frontonVoice.dress(view.backglass, heard),
+  };
+}
+
+/** Son de la vidéo du fronton dans le front-end (fronton-voice.ts). */
+const frontonVoice = new FrontonVoice();
+
+/**
+ * Vidéo du fronton à faire entendre pour ce jeu. Le son vient avec l'image : rien si aucun écran
+ * ne la montre (borne sans fronton, menu en liste sur un seul écran, carte d'un ami posée dessus).
+ */
+function frontonSource(table: TableEntry): string | undefined {
+  if (!medias || (state.phase === 'library' && !socialClosed() && chatMenu.frontonCard())) return undefined;
+  const desk = windows.get('playfield');
+  const shown =
+    [...windowRoles.values()].some((roles) => roles.includes('backglass')) ||
+    vrFront.headset?.inUse ||
+    (state.phase === 'menu' && !attractTable() && desk !== undefined && !desk.isDestroyed() && deskShowsBackglass(desk.getContentBounds(), rotation, mediaSettings.menuLayout));
+  return shown ? frontonVoice.source(medias.roleMedia(table, 'backglass')) : undefined;
 }
 
 /**
@@ -9056,8 +9084,8 @@ function moment(): MenuMoment {
 }
 
 /**
- * Ce que joue la fenêtre du playfield (app/renderer/menu-audio.js) : musique du jeu choisi,
- * son de lancement, volume du son de sa vidéo, sur la sortie du fronton.
+ * Ce que joue la fenêtre du playfield (app/renderer/menu-audio.js) : musique du jeu choisi ou son
+ * de la vidéo de son fronton, son de lancement, volume du son de sa vidéo, sur la sortie du fronton.
  */
 function soundView() {
   // Hors du menu des tables, seule la table dont parle l'écran ouvert se fait entendre (screensSubject),
@@ -9069,13 +9097,20 @@ function soundView() {
     return { ...introSound(mediaSettings, music.source === 'file' ? mediaUrl(music.file) : undefined), launchId: undefined, output: heardMenuOutput() };
   }
   const now = moment();
-  const plan =
+  const browsing = now === 'browse' || now === 'attract';
+  const plan: MenuSoundPlan =
     table && medias
-      ? menuSound(now, now === 'attract' && hours.night() ? { ...mediaSettings, attractSound: 'muted' } : mediaSettings, { music: medias.sound(table, 'Audio'), launch: now === 'loading' ? medias.sound(table, 'AudioLaunch') : undefined }, tableMediaVolume(table))
+      ? menuSound(
+          now,
+          now === 'attract' && hours.night() ? { ...mediaSettings, attractSound: 'muted' } : mediaSettings,
+          { ...medias.music(table), fronton: browsing ? frontonSource(table) : undefined, launch: now === 'loading' ? medias.sound(table, 'AudioLaunch') : undefined },
+          tableMediaVolume(table),
+        )
       : { video: 0 };
   // Le moment d'un badge ou d'un niveau : la musique de la table se tait le temps de la fête (niveau.js).
   const heard = levelMomentShowing() ? hushForMoment(plan) : plan;
-  return { ...heard, launchId: heard.launch ? launchCount : undefined, output: heardMenuOutput() };
+  const since = frontonVoice.tune(heard.fronton?.url);
+  return { ...heard, ...(heard.fronton ? { fronton: { ...heard.fronton, since } } : {}), launchId: heard.launch ? launchCount : undefined, output: heardMenuOutput() };
 }
 
 // ---------------------------------------------------------------------------
