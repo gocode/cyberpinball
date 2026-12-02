@@ -78,6 +78,35 @@ test('pas à pas : un test par sortie présente, chacun avec sa clé, aucun doub
   }
 });
 
+test('vérification rapide : toutes les paires de la carte en 7.1 sonnent, même celle où rien n’est détecté', { skip, timeout: 290_000 }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cyberpinball-son-paires-'));
+  try {
+    // Arrière déclarée en façade et branchée, côtés sans câble détecté.
+    const card: ObservedAudioOutput = {
+      ...output(5, 'Haut-parleurs', 'Realtek High Definition Audio', 1),
+      channels: 8,
+      channelMask: 0x63f,
+      jacks: [
+        { channelMapping: 0x3, color: 0, geoLocation: 1, connected: true, presenceDetect: true },
+        { channelMapping: 0x30, color: 0, geoLocation: 2, connected: true, presenceDetect: true },
+        { channelMapping: 0x600, color: 0, geoLocation: 1, connected: false, presenceDetect: true },
+      ],
+    };
+    fs.writeFileSync(path.join(dir, 'sorties.json'), JSON.stringify([card]));
+    const out = runWizard(
+      path.join(dir, 'home'),
+      // La première configuration proposée (SSF), puis la réponse en surbrillance à chaque paire.
+      ['Clavier:Enter', ...ORIENTATION, 'Clavier:Enter', 'Clavier:Enter', 'Clavier:Enter', 'Clavier:Enter', 'CtrlQ'],
+      [],
+      { CYBERPINBALL_AUDIO_OUTPUTS: path.join(dir, 'sorties.json') },
+    );
+    const played = [...out.matchAll(/^Son demandé canaux:\S+:(front|rear|side) /gm)].map((m) => m[1]!);
+    assert.deepEqual(played, ['front', 'rear', 'side'], out);
+  } finally {
+    removeTempDir(dir);
+  }
+});
+
 /**
  * Des propositions au pas à pas : la liste est circulaire, « ← Revenir » en dernière ligne et « Aucune ne
  * correspond : régler pas à pas » juste avant ; deux fois le flipper gauche depuis la première ligne, puis Start.

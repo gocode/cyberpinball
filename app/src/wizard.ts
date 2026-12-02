@@ -106,6 +106,7 @@ import {
   silentPairNotices,
   pluggedButSilentNotices,
   proposeAudioSetups,
+  quickCheckPlace,
   describeDetected,
   type AudioSetup,
   PLAYFIELD_MODE_LABELS,
@@ -3131,20 +3132,21 @@ function trySetup(setup: AudioSetup): void {
   if (!checkStereoCard()) startStereoWatch();
 }
 
-/** Paires que la vérification rapide fait sonner : celles qu'on attend quelque part. */
-function testPairs(output: ObservedAudioOutput) {
-  const expected = wizard.sound?.chosen?.expected;
-  const pairs = speakerPairsOf(output);
-  return expected ? pairs.filter((p) => expected[p.pair] && expected[p.pair] !== 'none') : pairs;
-}
-
-/** Début de la vérification rapide : les paires qu'on n'attend nulle part sont déjà « rien entendu ». */
+/**
+ * Début de la vérification rapide. Toutes les paires de la carte sonnent, même celles que la
+ * configuration n'attend nulle part (quickCheckPlace) : aucune n'est notée « rien entendu » d'office.
+ */
 function startQuickCheck(): void {
   const sound = wizard.sound!;
   sound.pairIndex = 0;
   sound.detail = false;
   sound.places = {};
-  for (const [pair, place] of Object.entries(sound.chosen?.expected ?? {})) if (place === 'none') sound.places[pair as SpeakerPair] = 'none';
+}
+
+/** La place attendue de la paire en cours de vérification rapide ; undefined : la question ouverte. */
+function askedPlace(pair: SpeakerPair): Exclude<SpeakerPlace, 'none'> | undefined {
+  const sound = wizard.sound!;
+  return sound.detail ? undefined : quickCheckPlace(sound.chosen, pair);
 }
 
 /** Rôles du modèle enregistré, ramenés aux sorties actives d'aujourd'hui. */
@@ -3357,9 +3359,9 @@ function handleChannelKey(is: (group: string[]) => boolean): boolean {
   if (askingFrontRear()) return handleFrontRearKey(is);
   if (sound.stereoCard) return handleStereoCardKey(is);
   const output = playfieldAudio()!;
-  const pairs = testPairs(output);
+  const pairs = speakerPairsOf(output);
   const pair = pairs[sound.pairIndex]!;
-  const quick = sound.chosen?.expected && !sound.detail;
+  const asked = askedPlace(pair.pair);
   if (is(KEYS.back)) {
     if (sound.detail) sound.detail = false;
     else if (sound.pairIndex > 0) sound.pairIndex--;
@@ -3370,10 +3372,10 @@ function handleChannelKey(is: (group: string[]) => boolean): boolean {
     return true;
   }
   let place: SpeakerPlace | undefined;
-  if (quick) {
+  if (asked) {
     // Vérification rapide : Start, oui (là où on l'attend) ; Exit, aucun son ; un flipper, entendu
     // ailleurs : la question de toujours pour cette paire.
-    if (is(KEYS.confirm)) place = sound.chosen!.expected![pair.pair];
+    if (is(KEYS.confirm)) place = asked;
     else if (is(KEYS.exit)) place = 'none';
     else if (is(KEYS.previous) || is(KEYS.next)) {
       sound.detail = true;
@@ -3445,11 +3447,12 @@ function soundQuestion(): { key: string; answers: SoundAnswer[]; initial: number
   }
   const output = playfieldAudio();
   if (!output) return undefined;
-  const pairs = testPairs(output);
+  const pairs = speakerPairsOf(output);
   const pair = pairs[sound.pairIndex];
   if (!pair) return undefined;
-  if (sound.chosen?.expected && !sound.detail) {
-    const texts = quickCheckTexts(sound.chosen.expected[pair.pair] ?? 'none');
+  const asked = askedPlace(pair.pair);
+  if (asked) {
+    const texts = quickCheckTexts(asked);
     return {
       key: `quick:${sound.pairIndex}`,
       answers: [{ label: texts.yes, role: 'confirm' }, { label: t('Entendu ailleurs'), role: 'previous' }, { label: t('Aucun son'), role: 'exit' }, back],
@@ -3465,7 +3468,8 @@ function soundQuestion(): { key: string; answers: SoundAnswer[]; initial: number
       { label: t('Rien entendu'), role: 'exit' },
       back,
     ],
-    initial: 0,
+    // Une paire que la configuration n'attend nulle part : « Rien entendu » est la réponse proposée.
+    initial: sound.chosen && !sound.detail ? 3 : 0,
   };
 }
 
@@ -3533,7 +3537,7 @@ function backFromSummary(): void {
   const output = playfieldAudio();
   const card = output && needsChannelTest(output) ? undefined : stereoSurroundCandidate(sound.outputs, sound.roles, displays);
   if (output && needsChannelTest(output)) {
-    sound.pairIndex = testPairs(output).length - 1;
+    sound.pairIndex = speakerPairsOf(output).length - 1;
     sound.detail = false;
     wizard.phase = 'channels';
   } else if (card) {
@@ -3641,7 +3645,7 @@ function wantedSound(): { kind: string; key: string; [field: string]: unknown } 
     };
   }
   if (wizard.phase === 'channels' && sound && output && !sound.stereoCard) {
-    const pair = testPairs(output)[sound.pairIndex]!;
+    const pair = speakerPairsOf(output)[sound.pairIndex]!;
     return {
       kind: 'channel',
       key: `canaux:${output.endpointId}:${pair.pair}`,
@@ -4784,12 +4788,13 @@ function soundView(index: number, base: { notice?: string } & Record<string, unk
     };
   }
 
-  const pairs = testPairs(output);
+  const pairs = speakerPairsOf(output);
   const pair = pairs[sound.pairIndex]!;
   const chosen = sound.chosen;
-  if (chosen?.expected && !sound.detail) {
+  const asked = askedPlace(pair.pair);
+  if (chosen && asked) {
     // Vérification rapide : la paire sonne-t-elle là où la configuration l'attend ?
-    const texts = quickCheckTexts(chosen.expected[pair.pair] ?? 'none');
+    const texts = quickCheckTexts(asked);
     return {
       ...base,
       highlight: true,
@@ -4860,6 +4865,6 @@ function progressCount(): string | undefined {
   const sound = wizard.sound;
   if (wizard.phase === 'sound' && sound) return t('Sortie {n} sur {total}', { n: sound.index + 1, total: sound.outputs.length });
   const output = wizard.phase === 'channels' && sound && !sound.stereoCard && !askingFrontRear() ? playfieldAudio() : undefined;
-  if (output) return sound!.chosen ? t('Vérification {n} sur {total}', { n: sound!.pairIndex + 1, total: testPairs(output).length }) : t('Haut-parleurs {n} sur {total}', { n: sound!.pairIndex + 1, total: testPairs(output).length });
+  if (output) return sound!.chosen ? t('Vérification {n} sur {total}', { n: sound!.pairIndex + 1, total: speakerPairsOf(output).length }) : t('Haut-parleurs {n} sur {total}', { n: sound!.pairIndex + 1, total: speakerPairsOf(output).length });
   return undefined;
 }

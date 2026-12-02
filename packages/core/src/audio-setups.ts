@@ -15,7 +15,7 @@ import type { AudioRole, CabinetAudio, ObservedAudioJack, ObservedAudioOutput, O
 
 /** Masques de canaux d'une prise (KSAUDIO_SPEAKER) : avant, arrière, côtés. */
 const PAIR_MASK: Record<SpeakerPair, number> = { front: 0x3, rear: 0x30, side: 0x600 };
-/** EPcxGeoLocation : panneau arrière (eGeoLocRear) ; la façade (eGeoLocFront) porte souvent un casque. */
+/** EPcxGeoLocation eGeoLocFront : la façade, qui porte souvent un casque (même rôle que la prise verte). */
 const GEO_FRONT_PANEL = 2;
 
 export type SetupTone = 'ok' | 'warn' | 'info';
@@ -66,13 +66,16 @@ export interface CardJacks {
 /** Ce que disent les prises d'une sortie, seulement pour une carte de carte mère qui les décrit. */
 export function cardJacks(output: Pick<ObservedAudioOutput, 'bus' | 'formFactor' | 'jacks'>): CardJacks | undefined {
   if (!isAnalogOutput(output) || output.bus.toUpperCase() !== 'HDAUDIO' || !output.jacks?.length) return undefined;
-  const panel = output.jacks.filter((j) => j.geoLocation !== GEO_FRONT_PANEL);
-  const jacks = panel.length ? panel : output.jacks;
   const carries = (j: ObservedAudioJack, pair: SpeakerPair) => (j.channelMapping & PAIR_MASK[pair]) === PAIR_MASK[pair];
   const result: CardJacks = {};
   for (const pair of ['front', 'rear', 'side'] as const) {
-    const found = jacks.filter((j) => carries(j, pair));
+    let found = output.jacks.filter((j) => carries(j, pair));
     if (!found.length) continue;
+    // Une prise de façade n'est écartée que pour l'avant (le casque), et seulement si une autre le
+    // porte. L'arrière ou les côtés déclarés en façade comptent : des pilotes placent là une prise
+    // des exciters, que la borne ignorait alors sans jamais la faire sonner (rapport du 02/12/2026).
+    const elsewhere = found.filter((j) => j.geoLocation !== GEO_FRONT_PANEL);
+    if (pair === 'front' && elsewhere.length) found = elsewhere;
     // « Branchée » ne vaut que pour une prise qui sait détecter un câble (une borne d'essai, le
     // 20/11/2026, disait toutes ses prises branchées, enceintes vibrantes coupées : un câble dans la
     // prise n'est pas un exciter qui marche, d'où la vérification par le son).
@@ -108,6 +111,16 @@ export interface SetupInputs {
   playfieldDisplay?: number;
   /** Réglages enregistrés, ramenés aux sorties d'aujourd'hui (rôles retrouvés). */
   previous?: { audio: CabinetAudio; roles: Partial<Record<AudioRole, string>> };
+}
+
+/**
+ * Vérification rapide d'une paire : la place où la configuration l'attend (« l'entends-tu là ? »).
+ * Undefined : elle ne l'attend nulle part, rien n'étant détecté sur sa prise. La paire sonne quand
+ * même et on demande où : la description des prises d'une carte peut se tromper.
+ */
+export function quickCheckPlace(setup: Pick<AudioSetup, 'expected'> | undefined, pair: SpeakerPair): Exclude<SpeakerPlace, 'none'> | undefined {
+  const place = setup?.expected?.[pair];
+  return place === 'none' ? undefined : place;
 }
 
 /**
