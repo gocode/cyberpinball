@@ -25,7 +25,7 @@ import {
   readVpxScript,
   romBootWanted,
   romKey,
-  romMemoryMissing,
+  romMemoryNeeds,
   romStartSwitches,
   ROM_BOOT_PLAN,
   tablePinmameDir,
@@ -83,13 +83,14 @@ export class RomFirstBoot {
     return Boolean(this.current && !this.current.stopped);
   }
 
-  /** La mémoire qui manque à cette table, ou undefined (pas de ROM, mémoire là, dossier inconnu). */
-  need(table: TableEntry): RomMemoryNeed | undefined {
+  /** Les mémoires qui manquent à cette table (aucune : pas de ROM, mémoire là, dossier inconnu). */
+  needs(table: TableEntry): RomMemoryNeed[] {
     const facts = cachedScript(table.file, this.opts.dataDir);
-    if (!facts?.usesPinmame || !facts.roms.length) return undefined;
+    if (!facts?.usesPinmame || !facts.roms.length) return [];
     const root = this.opts.root();
     const pinmameDir = tablePinmameDir(table.folder, root ? path.join(root, 'pinmame') : undefined);
-    return romMemoryMissing({ roms: loadedRoms(table.folder, facts.roms), pinmameDir });
+    const romDirs = [...(pinmameDir ? [path.join(pinmameDir, 'roms')] : []), ...(root ? [layoutOf(root).roms] : [])];
+    return romMemoryNeeds({ roms: loadedRoms(table.folder, facts.roms), undecided: facts.romUndecided, pinmameDir, romDirs });
   }
 
   /** La liste des tables a changé (une table installée) : relue au prochain repos. */
@@ -115,21 +116,33 @@ export class RomFirstBoot {
    * chargement le dit) ; `stopper` : de quoi l'arrêter (Exit). true si la mémoire est là ensuite.
    */
   async beforeGame(table: TableEntry, hooks: { starting?: () => void; stopper?: (stop: () => void) => void } = {}): Promise<boolean> {
-    const need = this.need(table);
-    if (!need) return true;
+    let needs = this.needs(table);
+    // Plusieurs ROM possibles : celles qui échouent à chaque fois ne retardent pas toutes les parties.
+    if (needs.length > 1) needs = needs.filter((n) => romBootWanted(this.state, n.rom));
+    if (!needs.length) return true;
+    hooks.starting?.();
+    let stopped = false;
+    hooks.stopper?.(() => {
+      stopped = true;
+      this.stop();
+    });
+    let ready = true;
+    for (const need of needs) {
+      if (stopped) return false;
+      ready = (await this.bootNow(table, need)) && ready;
+    }
+    return ready;
+  }
+
+  private bootNow(table: TableEntry, need: RomMemoryNeed): Promise<boolean> {
     // Déjà en route pour cette ROM : on l'attend ; pour une autre : arrêtée, celle-ci passe d'abord.
     if (this.current && !this.current.stopped && romKey(this.current.need.rom) === romKey(need.rom) && this.current.need.file === need.file) {
       // Elle devient celle de la partie : le chargement ne l'arrête plus.
       this.background = false;
-      hooks.starting?.();
-      hooks.stopper?.(() => this.stop());
       return this.current.done;
     }
     this.stop();
-    hooks.starting?.();
-    const run = this.start({ table, need }, false);
-    hooks.stopper?.(() => this.stop());
-    return run.done;
+    return this.start({ table, need }, false).done;
   }
 
   private stop(): void {
@@ -165,10 +178,11 @@ export class RomFirstBoot {
     const seen = new Set<string>();
     this.queue = [];
     for (const table of this.opts.tables()) {
-      const need = this.need(table);
-      if (!need || seen.has(need.file.toLowerCase()) || !romBootWanted(this.state, need.rom)) continue;
-      seen.add(need.file.toLowerCase());
-      this.queue.push({ table, need });
+      for (const need of this.needs(table)) {
+        if (seen.has(need.file.toLowerCase()) || !romBootWanted(this.state, need.rom)) continue;
+        seen.add(need.file.toLowerCase());
+        this.queue.push({ table, need });
+      }
     }
     if (this.queue.length) this.opts.log?.(`Mise en route des ROM : ${this.queue.length} sans mémoire (${this.queue.map((q) => q.need.rom).join(', ')}).`); // i18n-ignore : journal
   }

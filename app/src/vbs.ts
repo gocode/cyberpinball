@@ -21,13 +21,13 @@ interface CacheEntry {
   size: number;
   mtimeMs: number;
   facts: ScriptFacts;
-  /** Version de la lecture : une entrée plus ancienne est relue (2 : dossier DMD, 3 : appels PuP, 4 : interrupteur du PuP, 5 : DMD dessiné par la table, 6 : interrupteur relayé par une autre variable et PuP-DMD, 7 : nom du jeu pour B2S et déclencheurs D envoyés par le script, 8 : ce que le core.vbs actuel refuse, 9 : musique jouée par PlayMusic, 10 : options de table du DMD, 11 : pièce VR, 13 : dossier du DMD nommé par une variable, « DirName = curDir & … », 14 : musique nommée par une variable ou jouée par une procédure du script, 16 : nom pour B2S donné par une variable, « B2SName = B2ScGameName »). */
+  /** Version de la lecture : une entrée plus ancienne est relue (2 : dossier DMD, 3 : appels PuP, 4 : interrupteur du PuP, 5 : DMD dessiné par la table, 6 : interrupteur relayé par une autre variable et PuP-DMD, 7 : nom du jeu pour B2S et déclencheurs D envoyés par le script, 8 : ce que le core.vbs actuel refuse, 9 : musique jouée par PlayMusic, 10 : options de table du DMD, 11 : pièce VR, 13 : dossier du DMD nommé par une variable, « DirName = curDir & … », 14 : musique nommée par une variable ou jouée par une procédure du script, 16 : nom pour B2S donné par une variable, « B2SName = B2ScGameName », 17 : ROM choisie par le script en tête). */
   v?: number;
   /** Correctifs de script que la lecture savait repérer (COMPAT_FIXES) : une lecture d'avant un correctif est refaite. */
   fixes?: string;
 }
 
-const FACTS_VERSION = 16;
+const FACTS_VERSION = 17;
 /** Un correctif de script ajouté rend les lectures plus anciennes périmées, sans numéro à penser à changer. */
 const FACTS_FIXES = COMPAT_FIXES.join(',');
 
@@ -152,9 +152,10 @@ export function withPlayedScript(table: string, facts: ScriptFacts): ScriptFacts
   }
   const played = known.facts;
   // Nom de ROM calculé dans le .vbs, clair dans le .vpx : celui du .vpx, c'est la même table.
-  const roms = played.roms.length || !facts.usesPinmame ? played.roms : facts.roms;
-  if (played.usesPinmame === facts.usesPinmame && sameNames(roms, facts.roms)) return facts;
-  return { ...facts, usesPinmame: played.usesPinmame, roms: played.usesPinmame ? roms : [] };
+  const from = played.roms.length || !facts.usesPinmame ? played : facts;
+  if (played.usesPinmame === facts.usesPinmame && sameNames(from.roms, facts.roms) && from.romUndecided === facts.romUndecided) return facts;
+  const { romUndecided: _, ...rest } = facts;
+  return { ...rest, usesPinmame: played.usesPinmame, roms: played.usesPinmame ? from.roms : [], ...(played.usesPinmame && from.romUndecided ? { romUndecided: true as const } : {}) };
 }
 
 function sameNames(a: string[], b: string[]): boolean {

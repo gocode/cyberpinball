@@ -103,6 +103,7 @@ import { EDGE_LABELS } from './layout';
 import { orientationFinding, type PlayfieldOrientation } from './sync';
 import { vpxPlayedFlipperEdge } from './vpx';
 import { scriptCode } from './vbscript';
+import { chosenRomFirst } from './romchoice';
 import { cabinetDmdIni, cabinetDmdOptions, type CabinetDmdOption } from './tableoptions';
 import { readVpxFileVersion, readVpxImageNames, readVpxScript, readVpxTableName } from './vpxinfo';
 import { otherVpxFor, otherVpxLabel, tableTooNew, tooNewAdvice, tooNewReason, withVpxChoice, type OtherVpx } from './autres-vpx';
@@ -246,8 +247,10 @@ export interface Finding {
 export interface ScriptFacts {
   /** The table drives a real game through PinMAME: it needs a ROM. */
   usesPinmame: boolean;
-  /** Possible ROM names (some tables let you choose between several). */
+  /** Possible ROM names (some tables let you choose between several), the one the script picks first. */
   roms: string[];
+  /** Several ROM names and no way to tell which one the script picks (romchoice.ts). */
+  romUndecided?: true;
   /**
    * Folder, next to the table, from which FlexDMD or UltraDMD loads the DMD images,
    * videos and fonts (ProjectFolder). Optional to play (playable.ts):
@@ -540,14 +543,18 @@ export function scriptFacts(vbs: string): ScriptFacts {
   const add = (name: string) => {
     if (name && !roms.some((r) => r.toLowerCase() === name.toLowerCase())) roms.push(name);
   };
+  const variables: string[] = [];
   for (const m of code.matchAll(/\.GameName\s*=\s*("([^"]*)"|[A-Za-z_]\w*)/g)) {
     if (m[2] !== undefined) add(m[2].trim());
     else {
       const variable = m[1]!;
+      variables.push(variable);
       for (const v of code.matchAll(new RegExp(`\\b${variable}\\s*=\\s*"([^"]*)"`, 'gi'))) add(v[1]!.trim());
     }
   }
-  const facts: ScriptFacts = { usesPinmame, roms: usesPinmame ? roms : [] };
+  const choice = chosenRomFirst(code, usesPinmame ? roms : [], variables);
+  const facts: ScriptFacts = { usesPinmame, roms: choice.roms };
+  if (choice.undecided) facts.romUndecided = true;
   const dmdFolder = dmdProjectFolder(code);
   if (dmdFolder) facts.dmdFolder = dmdFolder;
   if (usesPinmame || dmdFolder || /CreateObject\s*\(\s*"(FlexDMD\.FlexDMD|UltraDMD\.DMDObject)"/i.test(code)) facts.drawsDmd = true;
