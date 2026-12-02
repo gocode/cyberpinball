@@ -909,4 +909,19 @@ export const messages: Record<string, string> = {
     'Copied to the table’s folder',
   'Rien à copier : « {name} » n’est pas dans le dossier choisi.':
     'Nothing to copy: “{name}” is not in the chosen folder.',
+  // packages/core/src/romstart.ts
+  'La ROM « {rom} » n’a pas démarré':
+    'ROM “{rom}” didn’t start',
+  'PinMAME n’a pas pu démarrer la ROM {rom} : le fichier {list} manque dans son zip.':
+    'PinMAME couldn’t start ROM {rom}: the file {list} is missing from its zip.',
+  'PinMAME n’a pas pu démarrer la ROM {rom} : les fichiers {list} manquent dans son zip.':
+    'PinMAME couldn’t start ROM {rom}: the files {list} are missing from its zip.',
+  'Remplace {rom}.zip, dans pinmame\\roms de la table, par un zip complet de cette révision exacte (une version dérivée d’un jeu demande aussi le zip du jeu d’origine), puis relance la table.':
+    'Replace {rom}.zip, in the table’s pinmame\\roms, with a complete zip of this exact revision (a version derived from a game also needs the zip of the original game), then start the table again.',
+  'PinMAME n’a pas pu démarrer la ROM {rom}, sans dire quel fichier lui manque.':
+    'PinMAME couldn’t start ROM {rom}, without saying which file it is missing.',
+  'Vérifie que {rom}.zip, dans pinmame\\roms de la table, est complet et de cette révision exacte, ou remplace-le, puis relance la table.':
+    'Check that {rom}.zip, in the table’s pinmame\\roms, is complete and of this exact revision, or replace it, then start the table again.',
+  'À la dernière partie :':
+    'During the last game:',
 };

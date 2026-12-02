@@ -324,6 +324,18 @@ export const messages: Record<string, string> = {
   oui: 'yes',
   "Le playfield change d'écran à l'étape des rôles.": 'The playfield’s screen is chosen in the roles step.',
   "Le {role} n'a pas d'écran : choisis-en un à la ligne « Écran ».": 'The {role} has no screen: pick one on the “Screen” line.',
+  "L'écran du {role} ({screen}) n'est pas branché : rebranche-le puis rouvre la disposition, ou choisis-en un autre à la ligne « Écran ».":
+    'The {role} screen ({screen}) is not connected: plug it back in and reopen the layout, or pick another one on the “Screen” line.',
+  "L'écran du {role} ({screen}) n'est pas branché : rebranche-le, ou choisis le nouvel écran dans Menu système > Ma borne > Configuration de la borne > Écrans > Écrans et rôles.":
+    'The {role} screen ({screen}) is not connected: plug it back in, or pick the new screen in System menu > My cabinet > Cabinet setup > Screens > Screens and roles.',
+  "Le {role} n'a pas d'écran : choisis-en un dans Menu système > Ma borne > Configuration de la borne > Écrans > Écrans et rôles.":
+    'The {role} has no screen: pick one in System menu > My cabinet > Cabinet setup > Screens > Screens and roles.',
+  "L'écran du playfield ({screen}) n'est pas branché : rebranche-le puis rouvre ce réglage, ou choisis le nouvel écran dans Menu système > Ma borne > Configuration de la borne > Écrans > Écrans et rôles.":
+    'The playfield screen ({screen}) is not connected: plug it back in and reopen this setting, or pick the new screen in System menu > My cabinet > Cabinet setup > Screens > Screens and roles.',
+  'Écran du playfield non branché': 'Playfield screen not connected',
+  '{confirm} ou {exit} : quitter sans rien changer': '{confirm} or {exit}: quit without changing anything',
+  débranché: 'unplugged',
+  'Écran débranché : {screen}': 'Unplugged screen: {screen}',
   "Aucun autre rôle sur l'écran du {role}.": 'No other role on the {role} screen.',
   "Plus grande zone au format {format} ; format « Libre » pour tout l'écran.": 'Largest {format} area; “Free” format for the whole screen.',
   'Aimantation : les bords tirés à la souris se collent à ceux de l’écran et des autres zones.': 'Snapping: edges dragged with the mouse stick to the screen and to other areas.',

@@ -13,7 +13,7 @@ import type { RankingView } from './table-rankings';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, nativeImage, net, screen as electronScreen, type Input, type WebContents } from 'electron';
-import {
+import { repairMojibake,
   isFavorite,
   CONFIG_KEY,
   isSystemGroup,
@@ -7251,7 +7251,7 @@ async function dragEvent(win: BrowserWindow, type: 'dragover' | 'dragleave'): Pr
 function readLog(file: string | undefined): string | undefined {
   if (!file) return undefined;
   try {
-    return fs.readFileSync(file, 'utf8');
+    return repairMojibake(fs.readFileSync(file, 'utf8'));
   } catch {
     return undefined;
   }

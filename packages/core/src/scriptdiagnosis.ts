@@ -1,12 +1,13 @@
 // Erreurs de la dernière partie de cette table : la première erreur explique souvent les suivantes.
 import type { Finding } from './doctor';
 import { t, tn } from './i18n';
+import { repairMojibake } from './mojibake';
 import { scriptErrorsDuringGame, vpxScriptError } from './vpxfailure';
 
 /** Ignore les chargements pour extraire un script et les erreurs des autres tables. */
 export function scriptRuntimeFinding(file: string, log: string): Finding | undefined {
   const lines = log.split(/\r?\n/);
-  const key = (value: string) => value.replace(/\\/g, '/').toLowerCase();
+  const key = (value: string) => repairMojibake(value).replace(/\\/g, '/').toLowerCase();
   const loads = lines.flatMap((line, index) => {
     const match = /\bLoadGameFromFilename (.+)$/.exec(line);
     return match ? [{ index, file: match[1]!.trim() }] : [];

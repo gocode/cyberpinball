@@ -11,6 +11,10 @@ son interface).
 
 ## 0.2.6
 
+- Une ROM qui ne démarre pas est maintenant signalée, au retour de la partie et dans le diagnostic de la table : tu vois quelle ROM, quels fichiers manquent dans son zip et quoi faire.
+- Les messages d'erreur de script de VPX ne s'affichent plus avec des accents cassés ("propriÃ©tÃ©" redevient "propriété"), à l'écran comme dans le journal.
+- Disposition des écrans : quand un écran configuré n'est pas branché, les flèches ne provoquent plus d'erreur. L'éditeur nomme l'écran absent et dit quoi faire (le rebrancher ou en choisir un autre), et sa zone enregistrée est gardée.
+- Orientation et taille du playfield : si son écran n'est pas branché, le réglage le dit et propose de quitter sans rien changer.
 - Tables qui proposent plusieurs ROM (Twilight Zone, par exemple) : Cyber Pinball prépare désormais la ROM que la table choisit, et la première partie ne s'arrête plus sur « FACTORY SETTINGS RESTORED ».
 - VPX corrigé, série 16 : les fondus de tes toys ne durent plus le double de ce que prévoit la table. La bibliothèque DOF avançait deux fois la minuterie de chaque fondu.
 - VPX corrigé, série 16 : les avertissements et les erreurs de la bibliothèque DOF arrivent maintenant dans le journal de VPX, donc dans tes rapports. Avant, ils étaient tous perdus.

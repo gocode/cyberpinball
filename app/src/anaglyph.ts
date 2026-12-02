@@ -9,7 +9,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { anaglyphGameSettings, applyVpxSettings, findTableIni, IniDocument, isAnaglyphKey, NVIDIA_3DVISION_OUTCOME_STATES, parseAnaglyphSetting, readTextIfExists, writeFileAtomic, type AnaglyphSetting, type Nvidia3dVisionOutcome, type VpxSetting } from '@cyberpinball/core';
+import { anaglyphGameSettings, applyVpxSettings, findTableIni, IniDocument, isAnaglyphKey, NVIDIA_3DVISION_OUTCOME_STATES, parseAnaglyphSetting, readTextIfExists, repairMojibake, writeFileAtomic, type AnaglyphSetting, type Nvidia3dVisionOutcome, type VpxSetting } from '@cyberpinball/core';
 import { writeIniSettings } from './vr';
 
 const folder = (dataDir: string) => path.join(dataDir, 'anaglyphe');
@@ -72,7 +72,7 @@ function readFrom(file: string, from: number): string {
     const buffer = Buffer.alloc(length);
     fd = fs.openSync(file, 'r');
     fs.readSync(fd, buffer, 0, length, from);
-    return buffer.toString('utf8');
+    return repairMojibake(buffer.toString('utf8'));
   } catch {
     return '';
   } finally {
