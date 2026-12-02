@@ -258,6 +258,7 @@ const SCROLLING: Record<string, string> = {
   'settings.css | .detail': 'réglages de VPX : le détail du réglage choisi, rien à choisir ; MagnaSave le fait défiler (data-reading, lecture.test.ts)',
   'screen.css | .content > .buttons-list': 'assistant (Boutons du jeu) : la liste des boutons relevés prend la place qui reste au lieu de passer sous les actions ; la ligne en cours reste visible (scroll-keeper.js), les flippers ne la quittent pas',
   'settings.css | .choices': 'réglages de VPX : les valeurs d’un réglage, panneau qu’Exit referme',
+  'in-game-menu.css | .panel > .sections': 'réglages en partie (les deux MagnaSave) : les lignes du menu quand il est plus haut que l’écran du plateau ; les flippers amènent la ligne choisie dans la vue (scroll-keeper.js), Exit revient en partie (menu-partie-debordement.test.ts)',
 };
 
 test('toute liste qui défile dans app/renderer est relevée et rangée', () => {

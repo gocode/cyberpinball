@@ -11,6 +11,7 @@ son interface).
 
 ## 0.2.6
 
+- Réglages en partie (les deux boutons MagnaSave) sur un écran du plateau en paysage : quand le menu complet est plus haut que l'écran (volumes, sorties SSF, vue 3D, cadrage), la liste des lignes défile au lieu d'être rognée. La ligne choisie reste toujours visible, de la première à "Reprendre la partie", et un filet sur le bord de la liste signale les lignes cachées en haut ou en bas.
 - Relancer une table avec Start juste après la partie montre maintenant le chargement et le backglass de cette table, et non plus ceux de la première table de la roue.
 - Menu des réglages en partie : les deux lignes de volume de VPX disent enfin ce qu'elles règlent. "Volume du plateau" devient "Volume des bruits" (flippers, bille, bumpers) et "Volume du backglass" devient "Volume de la musique et des voix", pour ne plus les confondre avec les lignes "Sortie" (une par paire de haut-parleurs). Les réglages de la table portent les mêmes noms.
 - Exclusion de VPX de l'analyse de Defender : elle est maintenant toujours atteignable, sans attendre qu'une partie ait été ralentie. Dès que VPX est installé, Santé de la borne (vue d'ensemble et onglet "Performances") montre la ligne "VPX n'est pas exclu de l'analyse de Defender", qui ouvre l'écran pour poser ou retirer l'exclusion. Tant que rien n'est mesuré, la ligne est neutre : aucune pastille.

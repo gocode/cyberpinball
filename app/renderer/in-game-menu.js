@@ -141,6 +141,21 @@ function row(item, notice) {
   return li;
 }
 
+/**
+ * La liste des lignes défile quand le panneau est plus haut que l'écran (plateau en paysage, ou beaucoup de
+ * sorties). Le défilement passe par CyberScroll (scroll-keeper.js) : la liste reste où elle était d'un rendu
+ * à l'autre, et la ligne choisie est ramenée en vue quand le choix change (la marge de défilement du CSS
+ * laisse voir le titre de section et reste hors du fondu).
+ */
+const menuScroll = CyberScroll.keeper([['.row.selected', 'nearest']]);
+
+/** Filet sur le bord de la liste là où des lignes sont cachées (.more-above, .more-below, lus par le CSS). */
+function markHiddenRows(box) {
+  const hiddenBelow = box.scrollTop + box.clientHeight < box.scrollHeight - 1;
+  box.classList.toggle('more-above', box.scrollTop > 1);
+  box.classList.toggle('more-below', hiddenBelow);
+}
+
 function renderPanel(s) {
   zoneBox.hidden = !s.panel;
   if (!s.panel) return;
@@ -160,7 +175,9 @@ function renderPanel(s) {
   turn.style.setProperty('--turn', `${r}deg`);
   $('title').textContent = p.title;
   $('detail').textContent = p.detail;
-  $('sections').replaceChildren(
+  const sectionsBox = $('sections');
+  menuScroll.capture(sectionsBox);
+  sectionsBox.replaceChildren(
     ...p.sections.map((section) => {
       const box = document.createElement('div');
       box.className = 'section';
@@ -208,6 +225,15 @@ function renderPanel(s) {
     );
   }
   placePanel(s);
+  // Après placePanel : la place du panneau (côté, largeur) fixe la hauteur disponible pour la liste.
+  menuScroll.settle(sectionsBox, p.title);
+  markHiddenRows(sectionsBox);
+  // La mise en page peut encore bouger d'un cran (polices, place du panneau) : le choix tout juste amené
+  // reste entier dans la vue, recalé à l'image suivante (sans geste de l'utilisateur depuis).
+  requestAnimationFrame(() => {
+    menuScroll.settle(sectionsBox, p.title);
+    markHiddenRows(sectionsBox);
+  });
 }
 
 window.cyberInGame.onState((s) => {
