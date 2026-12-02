@@ -70,7 +70,9 @@ test("l'aide de débogage de core.vbs (Extra Ball, F12) est fermée par Annuler,
   // F12 : saisie du volume, Annuler rend une chaîne vide et le script sort.
   const volume = msgBox('Enter desired VPinMAME Volume Level (-32 to 0)', ['OK', 'Annuler'], 'VPinMAME Volume');
   volume.controls.push({ className: 'Edit', id: 3, style: 0x50810080, text: '-3' });
-  assert.equal(classifyVpxWindow(volume).kind, 'cancel');
+  const asked = classifyVpxWindow(volume);
+  assert.equal(asked.kind, 'cancel');
+  assert.match(asked.kind === 'cancel' ? asked.notice : '', /F12/, 'le journal dit laquelle des deux boîtes');
   // Une autre question Oui/Non/Annuler reste fatale.
   assert.equal(classifyVpxWindow(msgBox('Enregistrer ?', ['&Oui', 'Annuler', '&Non'])).kind, 'dialog');
 });

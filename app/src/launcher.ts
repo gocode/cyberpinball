@@ -15,7 +15,7 @@ import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { classifyVpxWindow, DIALOG_CLASS, PINUP_PLAYER_PROCESSES, repairMojibake, t,vpxClosingLogged, vpxExitName, vpxMissingLibrary, vpxPupStopSilenceMs, vpxStuckInPup, VR_PREVIEW_TITLE, VPX_HUNG_EXIT_CODE, watchVpxShutdown, type WindowsFault } from '@cyberpinball/core';
+import { ADDBALL_GUARD_ENV, addBallNotice, classifyVpxWindow, DIALOG_CLASS, findCoreVbs, IniDocument, installAddBallGuard, PINUP_PLAYER_PROCESSES, repairMojibake, t,vpxClosingLogged, vpxExitName, vpxMissingLibrary, vpxPupStopSilenceMs, vpxStuckInPup, VR_PREVIEW_TITLE, VPX_HUNG_EXIT_CODE, watchVpxShutdown, type WindowsFault } from '@cyberpinball/core';
 import { readWindowsFault } from './windows-fault';
 import { checkResidualAudio } from './audio-residual';
 import {
@@ -137,16 +137,39 @@ export interface RunningGame {
   done: Promise<LaunchResult>;
 }
 
+/** Appuis sur Extra Ball notés par core.vbs pendant la partie : la ligne du journal, et le fichier effacé. */
+function takeAddBallNotice(file: string, since: number, ini: string): string | undefined {
+  let log: string;
+  try {
+    log = fs.readFileSync(file, 'latin1');
+    fs.rmSync(file, { force: true });
+  } catch {
+    return undefined;
+  }
+  let mapping: string | undefined;
+  try {
+    mapping = IniDocument.parse(fs.readFileSync(ini, 'utf8')).get('Input', 'Mapping.ExtraBall');
+  } catch {
+    mapping = undefined;
+  }
+  return addBallNotice(log, since, mapping);
+}
+
 export function launchVpx(opts: LaunchOptions): RunningGame {
   const timeoutMs = opts.timeoutMs ?? 90_000;
   const t0 = Date.now();
   // VPX doit pouvoir prendre le premier plan même si Windows hésite.
   allowAnyForeground();
   const args = vpxLaunchArguments(opts);
+  // La boîte de débogage « ajouter une bille » de core.vbs ne s'ouvre pas pendant une partie de Cyber Pinball : le
+  // script note l'appui dans ce fichier, relu à la fin (vpmaddball.ts).
+  const addBallLog = path.join(os.tmpdir(), `cyberpinball-addball-${process.pid}-${t0}.log`);
+  const coreVbs = findCoreVbs(opts.table, opts.exe, opts.vpxPrefDir);
+  const unguarded = coreVbs && !installAddBallGuard(coreVbs) ? coreVbs : undefined;
   const child = spawn(opts.exe, args, {
     cwd: path.dirname(opts.exe),
     windowsHide: false,
-    ...(opts.env && { env: { ...process.env, ...opts.env } }),
+    env: { ...process.env, ...opts.env, [ADDBALL_GUARD_ENV]: addBallLog },
   });
 
   let player: WindowInfo | undefined;
@@ -157,6 +180,7 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
   let message: string | undefined;
   let killTimer: NodeJS.Timeout | undefined;
   const notices: string[] = [];
+  if (unguarded) notices.push(t("core.vbs n'a pas pu être retouché ({file}) : si la boîte de débogage « ajouter une bille » s'ouvre, Cyber Pinball la ferme par Annuler.", { file: unguarded }));
   /** Partie dans le casque : depuis quand la fenêtre de VPX ne répond plus, et si Cyber Pinball l'a fermé pour ça. */
   let hungSince: number | undefined;
   let hungKilled = false;
@@ -380,6 +404,8 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
         failure = 'crash';
         message = t("VPX s'est terminé avec le code {code}.", { code: exitCode });
       }
+      const addBall = takeAddBallNotice(addBallLog, playingSince ?? t0, opts.ini ?? path.join(opts.vpxPrefDir, 'VPinballX.ini'));
+      if (addBall) notices.push(addBall);
       const result: LaunchResult = {
         ok: !failure,
         failure,

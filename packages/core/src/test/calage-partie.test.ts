@@ -811,7 +811,7 @@ test('couche du repère pour VPX (essai réel du 13 novembre 2026, 23:50-23:52 :
   assert.match(front, /const carried = room && room\.jumps && room\.corrected\(\) \? room\.jump : undefined;/);
   assert.match(front, /const next = carried \? movePlace\(inVpx, carried\) : inVpx;/);
   assert.match(front, /const moved = placeVpxSettings\(launched,/);
-  assert.match(read('app', 'src', 'launcher.ts'), /\.\.\.\(opts\.env && \{ env: \{ \.\.\.process\.env, \.\.\.opts\.env \} \}\),/);
+  assert.match(read('app', 'src', 'launcher.ts'), /env: \{ \.\.\.process\.env, \.\.\.opts\.env, \[ADDBALL_GUARD_ENV\]: addBallLog \},/);
   assert.match(read('scripts', 'fabriquer.mjs'), /'XR_APILAYER_CYBERPINBALL_repere\.dll', 'XR_APILAYER_CYBERPINBALL_repere\.json'/);
   assert.match(read('packages', 'casque-vr', 'CMakeLists.txt'), /add_library\(XR_APILAYER_CYBERPINBALL_repere SHARED src\/couche-repere\.cpp\)/);
 });

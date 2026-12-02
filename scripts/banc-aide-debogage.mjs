@@ -1,9 +1,10 @@
-// Banc de l'aide de débogage de core.vbs (rapport 7anghOnWiu, 27/11/2026) : Extra Ball pressé en partie ouvre la
-// question de vpmAddBall (« Click YES to Add a ball to the Trough… », Oui/Non/Annuler) et Cyber Pinball arrêtait la
-// partie. Ici tout est vrai : VPX, la table à ROM, son core.vbs d'origine, le lanceur de Cyber Pinball
-// (app/dist/launcher.js) ; 8 s après le début de la partie, la touche Extra Ball (B, Mapping.ExtraBall = Key;5) est
-// envoyée à la fenêtre de jeu. Attendu : la question fermée par Annuler, la partie continue, une notice au journal.
+// Banc de l'aide de débogage de core.vbs (rapports du 27/11 au 02/12/2026) : Extra Ball pressé en partie ouvrait la
+// question de vpmAddBall (« Click YES to Add a ball to the Trough… », Oui/Non/Annuler). Ici tout est vrai : VPX, la
+// table à ROM, son core.vbs, le lanceur de Cyber Pinball (app/dist/launcher.js), qui y pose sa garde
+// (vpmaddball.ts) ; 8 s après le début de la partie, la touche Extra Ball (B, Mapping.ExtraBall = Key;5) est envoyée à
+// la fenêtre de jeu. Attendu : aucune boîte, la partie continue, l'appui noté au journal.
 // La table doit avoir un cvpmTrough (sinon vpmAddBall ne demande rien) : Attack from Mars g5k, Star Trek LE, Popeye…
+// Le core.vbs du VPX donné est retouché (copie .cyberpinball-avant) : donner de préférence une copie de VPX.
 // À lancer par scripts\banc-aide-debogage.ps1 (bureau caché : rien à l'écran, rien ne prend le focus).
 //   node scripts/banc-aide-debogage.mjs --vpx <dossier de VPX 10.8.1> --table <table à ROM.vpx> --ini <VPinballX.ini> [--secondes 25]
 
@@ -30,11 +31,15 @@ for (const k of ['vpx', 'table', 'ini']) {
 }
 const playMs = Number(args.secondes ?? 25) * 1000;
 
-// Le .ini est réécrit par VPX en fin de partie : une copie, avec Extra Ball sur B quoi qu'il porte.
+// Le .ini est réécrit par VPX en fin de partie : une copie, avec Extra Ball sur B quoi qu'il porte, et sans le son.
 const work = path.join(root, 'tmp', 'banc-aide-debogage');
 fs.mkdirSync(work, { recursive: true });
 const ini = path.join(work, 'VPinballX.ini');
-fs.writeFileSync(ini, fs.readFileSync(args.ini, 'utf8').replace(/^Mapping\.ExtraBall\s*=.*$/m, 'Mapping.ExtraBall = Key;5'));
+const text = fs
+  .readFileSync(args.ini, 'utf8')
+  .replace(/^Mapping\.ExtraBall\s*=.*$/m, 'Mapping.ExtraBall = Key;5')
+  .replace(/^(SoundVolume|MusicVolume)\s*=.*?(\r?)$/gm, '$1 = 0$2');
+fs.writeFileSync(ini, text);
 const exe = fs.readdirSync(args.vpx).find((f) => /^VPinballX.*64\.exe$/i.test(f));
 if (!exe) throw new Error('exécutable de VPX introuvable');
 
@@ -66,7 +71,8 @@ const game = launchVpx({
 console.log(`VPX lancé (processus ${game.pid}).`);
 const result = await game.done;
 console.log(JSON.stringify({ ok: result.ok, failure: result.failure, message: result.message, seconds: result.seconds, notices: result.notices }, null, 1));
-const cancelled = result.notices.some((n) => /aide de débogage/.test(n));
-const pass = !result.failure && cancelled && result.seconds >= playMs / 1000 - 2;
-console.log(pass ? 'VERT : question fermée par Annuler, la partie a continué jusqu’à l’arrêt demandé.' : 'ROUGE : voir ci-dessus.');
+const noted = result.notices.some((n) => /^Extra Ball pressé une fois/.test(n));
+const opened = result.notices.some((n) => /fermée par Annuler/.test(n));
+const pass = !result.failure && noted && !opened && result.seconds >= playMs / 1000 - 2;
+console.log(pass ? 'VERT : aucune boîte ouverte, l’appui est au journal, la partie a continué jusqu’à l’arrêt demandé.' : 'ROUGE : voir ci-dessus.');
 process.exit(pass ? 0 : 1);
