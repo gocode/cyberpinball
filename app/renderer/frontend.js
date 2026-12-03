@@ -779,7 +779,7 @@ function menuPanel(s) {
   else v.meta.textContent = s.table.subtitle ?? '';
   // Dans une boîte flexible, l'espace en tête d'un texte nu disparaîtrait : un seul élément de texte.
   const count = el('span');
-  count.append(el('b', '', String(s.position).padStart(String(s.count).length, '0')), ` / ${s.count}`);
+  count.append(el('b', '', tablePlace(s, true)), ` / ${s.count}`);
   v.counter.replaceChildren(count);
   return v.node;
 }
@@ -805,6 +805,16 @@ function titleArrive(v) {
   v.meta.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'linear' });
 }
 
+/**
+ * Place de la table choisie dans le compteur : il ne compte que les tables (medallionTableCounter).
+ * Sur un médaillon (Juke-box, Communauté…), aucune table n'est choisie : un tiret.
+ */
+function tablePlace(s, padded) {
+  if (!s.position) return '–';
+  const place = String(s.position);
+  return padded ? place.padStart(String(s.count).length, '0') : place;
+}
+
 /** La roue s'est posée après une rafale : le dernier titre reçoit son effet, une fois. */
 function titleOnLanding() {
   if (menuView?.titleWaiting && menuView.node.isConnected) titleArrive(menuView);
@@ -822,7 +832,7 @@ function fillShelf(box, shelf, s) {
   box.classList.toggle('locked', Boolean(shelf.locked));
   box.title = shelf.title ?? shelf.label;
   const position = el('span', 'menu-shelf-position');
-  position.append(el('b', '', String(s.position)), ` / ${s.count}`);
+  position.append(el('b', '', tablePlace(s, false)), ` / ${s.count}`);
   box.replaceChildren(cyberIcon(shelf.locked ? 'lock' : shelf.icon, 'menu-shelf-icon'), el('span', 'menu-shelf-label', shelf.label), el('span', 'menu-shelf-rule'), position);
 }
 

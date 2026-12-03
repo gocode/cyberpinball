@@ -18,7 +18,7 @@ const LEADS: Medallion[] = ['jukebox', 'community', 'collections'];
 test('roue : Collections est le dernier médaillon de tête, voisin de la première table', () => {
   const on = medallionWheel({ tables: 5, at: 2, leads: LEADS, selected: 'collections' });
   assert.equal(on.count, 8);
-  assert.equal(on.position, 3, '« 3 / 8 » : Juke-box, Communauté, Collections');
+  assert.equal(on.position, 3, 'troisième entrée de la roue : Juke-box, Communauté, Collections');
   assert.deepEqual(on.places.find((p) => p.offset === 0), { offset: 0, medallion: 'collections' });
   assert.deepEqual(on.places.find((p) => p.offset === 1), { offset: 1, table: 0 });
   assert.deepEqual(medallionWheelMove({ tables: 5, at: 0, leads: LEADS, selected: 'collections' }, 1), { table: 0 });
