@@ -7,7 +7,9 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { colorFileRenames, colorImportTarget, colorKindOf, colorProblems } from '../dmdcolors';
+import { EXPECTED_LABELS } from '../acquisition';
+import { colorFileRenames, colorImportTarget, colorKindOf, colorProblems, UNREAD_COLOR_EXT } from '../dmdcolors';
+import { messages as waitlistEn } from '../i18n/en/waitlist';
 import { diagnose, scriptFacts } from '../doctor';
 import { applyImport, planImport } from '../tableimport';
 import { scanTables } from '../tables';
@@ -97,4 +99,15 @@ test('liste des fichiers de la table : des couleurs mal nommées ne sont plus «
     ],
   );
   fs.rmSync(folder, { recursive: true });
+});
+
+// Le 03/12/2026, l'étiquette « ce qu'il faut déposer » pour les couleurs proposait encore les .pac,
+// que VPX ne lit jamais : un joueur pouvait en déposer un et croire sa colorisation en place.
+test('ce que Cyber Pinball demande pour les couleurs du DMD ne cite aucun format que VPX ne lit pas', () => {
+  const fr = EXPECTED_LABELS.altcolor;
+  const en = waitlistEn[fr];
+  assert.ok(en, `traduction anglaise manquante : ${fr}`);
+  for (const label of [fr, en]) {
+    for (const ext of UNREAD_COLOR_EXT) assert.ok(!label.toLowerCase().includes(ext), `${label} cite ${ext}`);
+  }
 });

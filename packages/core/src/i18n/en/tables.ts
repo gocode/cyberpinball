@@ -806,8 +806,8 @@ export const messages: Record<string, string> = {
   'Ranger son contenu sous son vrai nom': 'Move its contents under its real name',
   'Ranger leur contenu sous leur vrai nom': 'Move their contents under their real names',
   'Couleurs du DMD illisibles par VPX': 'DMD colors VPX cannot read',
-  '{folder} : {list}. VPX ne lit ni les .pac (colorisations chiffrées pour un vrai PIN2DMD) ni les .cROM. Il lui faut un .cRZ ou un .cROMc (Serum), ou un .pal avec son .vni (PIN2DMD).':
-    '{folder}: {list}. VPX reads neither .pac files (colorizations encrypted for a real PIN2DMD) nor .cROM files. It needs a .cRZ or a .cROMc (Serum), or a .pal with its .vni (PIN2DMD).',
+  '{folder} : {list}. VPX ne lit ni les .pac (colorisations chiffrées par PIN2DMD) ni les .cROM. Il lui faut un .cRZ ou un .cROMc (Serum), ou un .pal avec son .vni (PIN2DMD).':
+    '{folder}: {list}. VPX reads neither .pac files (colorizations encrypted by PIN2DMD) nor .cROM files. It needs a .cRZ or a .cROMc (Serum), or a .pal with its .vni (PIN2DMD).',
   'Couleurs du DMD faites pour une autre ROM': 'DMD colors made for another ROM',
   '{folder} : colorisation de la ROM {made}, alors que la table joue {rom}. VPX ne la charge pas. Renommée pour {rom}, elle colore les images que les deux révisions ont en commun.':
     '{folder}: colorization of the {made} ROM, while the table plays {rom}. VPX does not load it. Renamed for {rom}, it colors the frames both revisions have in common.',

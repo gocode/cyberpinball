@@ -3524,7 +3524,7 @@ function dmdColorFindings(folder: string, facts: ScriptFacts, ctx: Pick<DoctorCo
         code: 'dmdColorsUnread',
         severity: 'warning',
         title: t('Couleurs du DMD illisibles par VPX'),
-        detail: t('{folder} : {list}. VPX ne lit ni les .pac (colorisations chiffrées pour un vrai PIN2DMD) ni les .cROM. Il lui faut un .cRZ ou un .cROMc (Serum), ou un .pal avec son .vni (PIN2DMD).', params),
+        detail: t('{folder} : {list}. VPX ne lit ni les .pac (colorisations chiffrées par PIN2DMD) ni les .cROM. Il lui faut un .cRZ ou un .cROMc (Serum), ou un .pal avec son .vni (PIN2DMD).', params),
       });
     } else if (p.reason === 'otherRom') {
       findings.push({
