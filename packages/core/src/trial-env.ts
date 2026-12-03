@@ -48,11 +48,20 @@ export function appLaunchEnv(env: Env): Record<string, string> {
 }
 
 /**
+ * Variables que Cyber Pinball pose lui-même en fonctionnement normal (mode débogage en partie,
+ * borne dédiée, autres front-ends acceptés), et qu'une relance hérite : pas la trace d'un essai.
+ */
+export const SET_BY_APP = ['CYBERPINBALL_CADENCE_DIRECTE', 'CYBERPINBALL_BORNE_DEDIEE', 'CYBERPINBALL_AUTRES_MENUS_ACCEPTES'];
+
+/** Variables de Windows ou d'Electron qui ne disent rien d'un essai au démarrage. */
+const NOT_WORTH_NOTING = ['ELECTRON_RUN_AS_NODE', ...SET_BY_APP];
+
+/**
  * Ligne du journal au démarrage : variables d'essai vues. Hors essai (aucune variable qui pilote un
  * essai), c'est un avertissement : un processus resté d'un essai les a sans doute transmises.
  */
 export function trialEnvNotice(env: Env): { warn: boolean; text: string } | undefined {
-  const names = trialEnvVars(env).filter((name) => name.toUpperCase() !== 'ELECTRON_RUN_AS_NODE');
+  const names = trialEnvVars(env).filter((name) => !NOT_WORTH_NOTING.includes(name.toUpperCase()));
   if (!names.length) return undefined;
   if (trialLaunch(env)) return { warn: false, text: `Lancement d'essai : ${names.join(', ')}.` }; // i18n-ignore : journal
   return { warn: true, text: `Variables d'essai au démarrage hors essai, laissées sans doute par un processus d'essai (veilleur ?) : ${names.join(', ')}.` }; // i18n-ignore : journal

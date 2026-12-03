@@ -8,7 +8,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { relaunchProcessRole } from '../start-relaunch';
-import { appLaunchEnv, trialEnvNotice, trialEnvVars, trialLaunch } from '../trial-env';
+import { appLaunchEnv, SET_BY_APP, trialEnvNotice, trialEnvVars, trialLaunch } from '../trial-env';
 import { REPO_ROOT } from './i18n-scan';
 
 const source = (file: string) => fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', file), 'utf8').replace(/\r\n/g, '\n');
@@ -48,6 +48,23 @@ test('Journal au démarrage : avertissement hors essai, simple note en essai, ri
   assert.equal(trialEnvNotice(leftover)!.warn, false);
   assert.equal(trialEnvNotice({ Path: 'x' }), undefined);
   assert.equal(trialEnvNotice({ ELECTRON_RUN_AS_NODE: '1' }), undefined, 'le mode Node du veilleur n\'est pas un essai');
+});
+
+// Rapport d'une borne (02/12/2026) : mode débogage en partie, chaque démarrage avertissait d'un
+// « processus d'essai » à cause de la variable que Cyber Pinball venait de poser lui-même.
+// Invariant : toute variable CYBERPINBALL_* que l'application pose d'elle-même est connue de la note.
+test('Journal au démarrage : rien pour les variables que Cyber Pinball pose lui-même', () => {
+  const own = Object.fromEntries(SET_BY_APP.map((name) => [name, '1']));
+  assert.equal(trialEnvNotice(own), undefined);
+  assert.equal(trialEnvNotice({ ...own, CYBERPINBALL_TABLE: 'Essai' })!.text.includes('CADENCE'), false);
+  const dir = path.join(REPO_ROOT, 'app', 'src');
+  const code = fs.readdirSync(dir).filter((f) => f.endsWith('.ts')).map((f) => source(f)).join('\n');
+  const core = path.join(REPO_ROOT, 'packages', 'core', 'src');
+  const constants = fs.readdirSync(core).filter((f) => f.endsWith('.ts')).map((f) => fs.readFileSync(path.join(core, f), 'utf8')).join('\n') + code;
+  const posed = [...code.matchAll(/process\.env\[(\w+)\]\s*=(?!=)/g)].map((m) => constants.match(new RegExp(`const ${m[1]} = '(\\w+)'`))?.[1] ?? m[1]!);
+  assert.ok(posed.includes('CYBERPINBALL_CADENCE_DIRECTE'), `affectations relevées : ${posed.join(', ')}`);
+  // La langue n'est réécrite que si un essai l'avait déjà posée (language.ts).
+  assert.deepEqual(posed.filter((name) => !SET_BY_APP.includes(name) && name !== 'CYBERPINBALL_LANGUE'), []);
 });
 
 test('Veilleur : la relance par Start part d\'un environnement nettoyé', () => {

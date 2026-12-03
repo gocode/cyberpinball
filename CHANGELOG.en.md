@@ -9,6 +9,9 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- Closing: with debug mode on, its window could come back while Cyber Pinball was closing and hold the exit for about fifteen seconds, light updates included. It no longer comes back.
+- Log: debug mode no longer causes a false "test variables" warning at every start.
+- Table diagnosis: faster, old Visual Pinball installations are only searched for on your drives when a music or DMD folder is really missing.
 - Buttons respond smoothly during the first tens of seconds after launch: the Cabinet health table check now runs in the background, apart from the part that receives key presses. The difference shows mostly on the first launch after powering on.
 - Log: a stall that delays the buttons now says which task was running at that moment.
 - The video you put on the backglass is now heard on the wheel when the game has no music file or game music is off. It comes before ROM music and the playfield video's sound. It needs an MP4 video with an audio track; its volume is "Menu video sound".
