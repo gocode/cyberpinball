@@ -11,6 +11,7 @@ son interface).
 
 ## 0.2.6
 
+- Couleurs du DMD : la Santé dit désormais que les .pac sont des colorisations chiffrées par PIN2DMD, et ce qu'il faut déposer pour une colorisation ne propose plus les .pac, que VPX ne lit pas.
 - Fermeture : avec le mode débogage activé, sa fenêtre pouvait revenir pendant que Cyber Pinball se fermait et retenir la sortie une quinzaine de secondes, mise à jour légère comprise. Elle ne revient plus.
 - Journal : le mode débogage ne fait plus noter à chaque démarrage une fausse alerte "variables d'essai".
 - Diagnostic des tables : plus rapide, les anciennes installations de Visual Pinball ne sont cherchées sur tes disques que s'il manque vraiment une musique ou un dossier du DMD.

@@ -8,7 +8,7 @@
 // mode, les deux plugins sont toujours allumés. Un dossier ou un fichier nommé autrement est ignoré
 // sans rien dire à l'écran (« No colorization file found » dans vpinball.log) : le 21/11/2026, une
 // colorisation PIN2DMD déposée seule avait fini dans vni\pin2dmd\, jamais chargée.
-// Les .pac (chiffrés pour le PIN2DMD) et les .cROM (non compressés) ne sont jamais lus.
+// Les .pac (chiffrés par l'équipe PIN2DMD, que libvni refuse exprès) et les .cROM (non compressés) ne sont jamais lus.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
