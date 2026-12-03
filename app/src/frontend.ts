@@ -5511,6 +5511,9 @@ export function startFrontend(): void {
   }
   app.on('before-quit', () => timedQuitStep('arrêt des services du menu', () => { // i18n-ignore : journal
     closing = true;
+    // Avant que les fenêtres se ferment : sa mesure à la seconde en rouvrait une, et la sortie
+    // restait bloquée jusqu'à la sortie forcée (rapport d'une borne, 02/12/2026).
+    debug.close();
     ledAnimations.dispose();
     nightMode?.stop();
     void ledService.stop();

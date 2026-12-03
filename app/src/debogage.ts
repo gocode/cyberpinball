@@ -106,6 +106,7 @@ export interface DebugController {
   tick(): void;
   /** La vue montrée en ce moment (essais). */
   view(): DebugView | undefined;
+  /** Cyber Pinball se ferme : la fenêtre se retire et ne revient plus. */
   close(): void;
 }
 
@@ -474,7 +475,11 @@ export function createDebug(host: DebugHost): DebugController {
     }
   }
 
+  /** Cyber Pinball se ferme (close()) : plus aucune mesure ne rouvre la fenêtre. */
+  let closed = false;
+
   function tick(): void {
+    if (closed) return;
     if (!enabled()) return stop();
     places = new Map();
     try {
@@ -527,7 +532,7 @@ export function createDebug(host: DebugHost): DebugController {
   }
 
   function start(): void {
-    if (timer) return;
+    if (timer || closed) return;
     timer = setInterval(safeTick, TICK_MS);
     timer.unref?.();
     // Pas de mesure pendant l'initialisation de l'appelant : frontend.ts crée le mode débogage avant d'autres
@@ -597,6 +602,7 @@ export function createDebug(host: DebugHost): DebugController {
     releaseWindow: closeWindow,
     view: () => shownView,
     close() {
+      closed = true;
       stop();
     },
   };

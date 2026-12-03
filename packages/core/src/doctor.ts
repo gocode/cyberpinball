@@ -720,6 +720,7 @@ export function diagnose(entry: TableEntry, ctx: DoctorContext): Finding[] {
   const ownFolder = path.resolve(folder).toLowerCase() !== path.resolve(ctx.tablesDir).toLowerCase();
   const files = fs.readdirSync(folder);
   const has = (name: string) => files.find((f) => f.toLowerCase() === name.toLowerCase());
+  const roots = legacyRoots(ctx);
 
   // 0. Folder written by the old fs.cpSync of Node 22: "Été" turned into "Ã‰tÃ©" (copytree.ts).
   // The table's own folder (copy of a table on import) or one of its subfolders.
@@ -860,7 +861,7 @@ export function diagnose(entry: TableEntry, ctx: DoctorContext): Finding[] {
       findings.push(...altsoundFindings(folder, ctx.script));
     }
     if (!('error' in ctx.script) && ctx.script.dmdFolder) {
-      const finding = checkDmdFolder(folder, ctx.script.dmdFolder, ctx.script.usesPinmame, ctx.tablesDir, legacyRoots(ctx));
+      const finding = checkDmdFolder(folder, ctx.script.dmdFolder, ctx.script.usesPinmame, ctx.tablesDir, roots);
       if (finding) findings.push(finding);
       // DMD videos decoded in full at each scene by the FlexDMD plugin (dmdvideos.ts): the game freezes.
       const videos = finding ? undefined : heavyDmdVideosFinding(folder, ctx.script.dmdFolder);
@@ -950,9 +951,9 @@ export function diagnose(entry: TableEntry, ctx: DoctorContext): Finding[] {
     if (romStart) findings.push(romStart);
     const runtime = scriptRuntimeFinding(entry.file, ctx.vpxLog);
     if (runtime) findings.push(runtime);
-    const music = musicNotFoundFinding(entry, ctx.vpxLog, legacyRoots(ctx));
+    const music = musicNotFoundFinding(entry, ctx.vpxLog, roots);
     if (music) findings.push(music);
-    const images = dmdImagesMissingFinding(entry, ctx.vpxLog, legacyRoots(ctx));
+    const images = dmdImagesMissingFinding(entry, ctx.vpxLog, roots);
     if (images) findings.push(images);
   }
 
@@ -1139,12 +1140,17 @@ function tableAudioMutedFinding(tableFile: string): Finding | undefined {
   };
 }
 
-/** Lines of the VPX log for the last game of this table (from its loading to the next loading). */
-/** Where to look for music and DMD folders that are missing: old installations on this PC, then the other tables of the library. */
-function legacyRoots(ctx: DoctorContext): string[] {
-  return [...(ctx.legacyBases ?? legacyBaseDirs()), ctx.tablesDir];
+/**
+ * Where to look for music and DMD folders that are missing: old installations on this PC, then the other tables of
+ * the library. Listed only when something is missing, and once per diagnosis: it probes every drive, about a third
+ * of the time of a diagnosis when it was listed several times for every table (report of a cabinet, 02/12/2026).
+ */
+function legacyRoots(ctx: DoctorContext): () => string[] {
+  let roots: string[] | undefined;
+  return () => (roots ??= [...(ctx.legacyBases ?? legacyBaseDirs()), ctx.tablesDir]);
 }
 
+/** Lines of the VPX log for the last game of this table (from its loading to the next loading). */
 function tableLogSession(entry: TableEntry, log: string): string[] | undefined {
   const lines = log.split(/\r?\n/);
   const loads = lines.map((l, i) => ({ i, file: /LoadGameFromFilename (.+)$/.exec(l)?.[1]?.trim() })).filter((x) => x.file);
@@ -1158,12 +1164,12 @@ function tableLogSession(entry: TableEntry, log: string): string[] | undefined {
  * Music that VPX did not find during the last game ("Failed to stream music: <name>"): it looks for it in the
  * table's "music" folder, then in VPX's. The table plays without it.
  */
-function musicNotFoundFinding(entry: TableEntry, log: string, legacyBases: string[]): Finding | undefined {
+function musicNotFoundFinding(entry: TableEntry, log: string, legacyBases: () => string[]): Finding | undefined {
   const session = tableLogSession(entry, log);
   const names = session ? musicNotFound(session) : [];
   if (!names.length) return undefined;
   const where = path.join(path.dirname(entry.file), 'music');
-  const plan = planLegacyMusic(names, path.dirname(entry.file), legacyBases);
+  const plan = planLegacyMusic(names, path.dirname(entry.file), legacyBases());
   const base = t('À la dernière partie, VPX n’a pas trouvé {names} : il cherche la musique de la table dans « {where} ».', {
     names: names.map((n) => `« ${n} »`).join(', '),
     where,
@@ -1195,7 +1201,7 @@ function musicNotFoundFinding(entry: TableEntry, log: string, legacyBases: strin
  * images ("Asset not loaded", "Failed to resolve asset"). The DMD shows only their texts, in its colour.
  * Noted on 19/11/2026: Goldorak, "Goldorak.UltraDMD\black.jpg" missing, orange DMD.
  */
-function dmdImagesMissingFinding(entry: TableEntry, log: string, legacyBases: string[]): Finding | undefined {
+function dmdImagesMissingFinding(entry: TableEntry, log: string, legacyBases: () => string[]): Finding | undefined {
   const session = tableLogSession(entry, log);
   if (!session) return undefined;
   const assets = flexAssets(session);
@@ -1239,7 +1245,7 @@ function dmdImagesMissingFinding(entry: TableEntry, log: string, legacyBases: st
   const names = [...new Set(missing.map((f) => path.basename(f)))];
   const folderPath = path.dirname(missing[0]!);
   const folder = path.basename(folderPath);
-  const legacy = findLegacyFolder(dmdFolderNames(folder), legacyBases, { exclude: folderPath, contains: names });
+  const legacy = findLegacyFolder(dmdFolderNames(folder), legacyBases(), { exclude: folderPath, contains: names });
   const finding: Finding = {
     code: 'dmdImagesMissing',
     severity: 'warning',
@@ -3989,7 +3995,7 @@ function checkRomCopy(file: string, library: string): Finding[] {
  * plugins/flexdmd/actors/Image.cpp): that DMD stays empty, and a script that does not expect
  * it stops on "Type incompatible" (Type mismatch) (VPW's Goonies).
  */
-function checkDmdFolder(folder: string, dmdFolder: string, usesPinmame: boolean, tablesDir: string, legacyBases: string[]): Finding | undefined {
+function checkDmdFolder(folder: string, dmdFolder: string, usesPinmame: boolean, tablesDir: string, legacyBases: () => string[]): Finding | undefined {
   const dirs = readDirents(folder).filter((d) => d.isDirectory()).map((d) => d.name);
   if (dirs.some((d) => d.toLowerCase() === dmdFolder.toLowerCase())) return undefined;
   const intro = [
@@ -4037,7 +4043,7 @@ function checkDmdFolder(folder: string, dmdFolder: string, usesPinmame: boolean,
     };
   }
   const dest = path.join(folder, dmdFolder);
-  const legacy = findLegacyFolder(dmdFolderNames(dmdFolder), legacyBases, { exclude: folder });
+  const legacy = findLegacyFolder(dmdFolderNames(dmdFolder), legacyBases(), { exclude: folder });
   if (legacy) {
     return {
       code: 'dmdFolderMissing',

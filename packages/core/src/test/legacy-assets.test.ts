@@ -97,6 +97,38 @@ test('dossier UltraDMD absent : retrouvé dans le Tables de l’ancienne install
   }
 });
 
+// Rapport d'une borne (02/12/2026) : la liste des anciennes installations sonde tous les disques, et elle était
+// refaite plusieurs fois pour chaque table, même sans rien de manquant. Invariant : listée seulement quand quelque
+// chose manque, une fois par diagnostic.
+test('anciennes installations : listées seulement quand quelque chose manque, une fois par diagnostic', () => {
+  const { root, tablesDir, vpx, folder } = setup();
+  try {
+    const script = scriptFacts(`With FlexDMD${CRLF}  .ProjectFolder = "./ChampionsLeague2023.UltraDMD/"${CRLF}End With${CRLF}`);
+    const entry = scanTables(tablesDir)[0]!;
+    let reads = 0;
+    const listed = (vpxLog: string) => {
+      reads = 0;
+      // Non énumérable : les copies du contexte faites ailleurs dans le diagnostic ne comptent pas.
+      const ctx = Object.defineProperty({ tablesDir, script, vpxLog }, 'legacyBases', {
+        get: (): string[] => {
+          reads++;
+          return [];
+        },
+      });
+      diagnose(entry, ctx);
+      return reads;
+    };
+    const dmd = path.join(folder, 'ChampionsLeague2023.UltraDMD');
+    const asset = `2026-11-23 10:16:02.000 ERROR [Main] [FlexDMD:Flex::AssetManager::Open@300] Asset not loaded: ${path.join(dmd, 'fond.png')}`;
+    // Dossier du DMD, musique et image manquent à la fois : une seule liste.
+    assert.equal(listed([LOG(vpx), asset].join(CRLF)), 1);
+    write(path.join(dmd, 'fond.png'), 'fond');
+    assert.equal(listed(LOAD(vpx)), 0, 'rien ne manque : aucune recherche');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('recherche bornée : emplacements habituels des disques et des dossiers de la joueuse, jamais la racine d’un disque', () => {
   const present = new Set(['C:\\Visual Pinball', 'D:\\Games\\VPX', 'D:\\Program Files (x86)\\PinballX', 'C:\\Maison\\x\\Downloads'].map((d) => d.toLowerCase()));
   const bases = legacyBaseDirs(['C:', 'D:'], (d) => present.has(d.toLowerCase()), 'C:\\Maison\\x');

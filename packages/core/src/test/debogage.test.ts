@@ -355,6 +355,12 @@ test('sources : le mode débogage retire sa fenêtre pendant le mode bureau', ()
   assert.match(front, /desktop: \(\) => desktop\.active,/, 'frontend.ts dit au mode débogage que le mode bureau est ouvert');
 });
 
+// Rapport d'une borne (02/12/2026, trois fois) : à la sortie, la mesure à la seconde rouvrait la fenêtre du mode
+// débogage ; Cyber Pinball restait 15 s avant la sortie forcée, et une mise à jour attendait d'autant.
+test('sources : le mode débogage est arrêté dès que Cyber Pinball se ferme', () => {
+  assert.match(frontendSource(), /app\.on\('before-quit'[\s\S]{0,800}?\n\s*debug\.close\(\);/);
+});
+
 // Incident du PinCab (24/11/2026) : le mode débogage, allumé, faisait sa première mesure dans createDebug, c'est-à-dire
 // pendant l'initialisation de frontend.ts, avant `vrFront` (déclaré plus bas ; `undefined` dans l'application assemblée) :
 // « A JavaScript error occurred in the main process », et la borne restait sur cette boîte d'erreur au démarrage.
@@ -401,6 +407,11 @@ test('mode débogage : première mesure après l’initialisation de l’appelan
     await new Promise((resolve) => setImmediate(resolve));
     assert.ok(hostCalls > 0, 'la première mesure suit, au tour d’après');
     assert.ok(lines.some((l) => l.includes('mesure en échec') && l.includes('vrGameStop')), `l’échec est dit au journal : ${JSON.stringify(lines)}`);
+    // Cyber Pinball se ferme : plus aucune mesure, même demandée, ne peut rouvrir la fenêtre.
+    debug.close();
+    const before = hostCalls;
+    (debug as unknown as { tick(): void }).tick();
+    assert.equal(hostCalls, before, 'après close(), rien n’est mesuré ni montré');
   } finally {
     debug?.close();
     Module._load = realLoad;
