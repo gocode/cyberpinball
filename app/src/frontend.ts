@@ -331,6 +331,7 @@ import {
   type PlayedScore,
   jukeboxSummary,
   medallionWheel,
+  medallionTableCounter,
   medallionWheelMove,
   type Medallion,
   JUKEBOX_WHEEL_KEY,
@@ -8697,8 +8698,11 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
   // Neuf places : sept visibles (roue Médaillons), et une de chaque côté d'où les logos entrent ;
   // moins de neuf entrées : chacune une seule fois (aucune répétée pour remplir), réparties de part
   // et d'autre du choix, en boucle comme la liste. Le médaillon Juke-box en tête de la collection
-  // (jukebox-screens.ts), compté dans le compteur ; pas en mode attente, qui montre une table.
-  const ring = medallionWheel({ tables: list.length, at, leads: shown ? [] : wheelLeads(), selected: selectedMedallion() });
+  // (jukebox-screens.ts), jamais compté dans le compteur ; pas en mode attente, qui montre une table.
+  const ringInput = { tables: list.length, at, leads: shown ? [] : wheelLeads(), selected: selectedMedallion() };
+  const ring = medallionWheel(ringInput);
+  // Le compteur « 3 / 42 » ne compte que les tables : les médaillons ne sont pas des tables.
+  const counter = medallionTableCounter(ringInput);
   const neighbors = ring.places.map((p) =>
     'medallion' in p
       ? p.medallion === 'jukebox'
@@ -8729,8 +8733,8 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
     role,
     phase: state.phase,
     help: state.help,
-    count: ring.count,
-    position: ring.position,
+    count: counter.count,
+    position: counter.position,
     table: !shown && onJukebox() ? jukeboxCard() : !shown && onApplications() ? applicationsCard() : !shown && onCommunity() ? communityCard() : !shown && onArena() ? arenaCard() : !shown && onCollections() ? collectionsCard() : table ? describe(table, !shown) : undefined,
     neighbors,
     // Repère de la collection active, partout où le menu des tables est dessiné (sous une fiche aussi :

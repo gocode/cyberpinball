@@ -11,6 +11,7 @@ son interface).
 
 ## 0.2.6
 
+- Le compteur de la roue ne compte plus que les tables : les médaillons Juke-box, Applications, Communauté, Arène et Collections n'y sont plus ajoutés. Sur un médaillon, la place s'affiche « – ».
 - Crédit : le bouton « Crédit » insère de nouveau la pièce que toutes les tables acceptent (la touche 5 de VPX). Depuis la 0.2.5-essai.44, le bouton principal envoyait le deuxième monnayeur de VPX : certaines tables refusaient la pièce, d'autres donnaient 4, 2 ou 1 1/4 crédit. Les bornes déjà réglées sont reprises toutes seules, sans rien refaire. Les autres monnayeurs s'appellent désormais « Monnayeur 2, 3, 4 » (boutons avancés).
 - Si les boutons répondent encore en retard par moments au lancement, le journal dit maintenant quel code occupait Cyber Pinball à chaque blocage de la première minute.
 - Couleurs du DMD : la Santé dit désormais que les .pac sont des colorisations chiffrées par PIN2DMD, et ce qu'il faut déposer pour une colorisation ne propose plus les .pac, que VPX ne lit pas.

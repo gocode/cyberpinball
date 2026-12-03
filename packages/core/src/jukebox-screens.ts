@@ -125,6 +125,19 @@ export function medallionWheel(w: MedallionWheelInput): { count: number; positio
   return { count, position: count ? center + 1 : 0, places };
 }
 
+/**
+ * Compteur montré au joueur (« 3 / 42 ») : les tables seules, jamais les médaillons (Juke-box,
+ * Applications, Communauté, Arène, Collections), qui ne sont pas des tables. `count` et `position`
+ * de medallionWheel, eux, comptent toutes les entrées de la roue pour la déplacer. Sur un médaillon,
+ * `position` vaut 0 : aucune table n'est choisie, le compteur ne montre que leur nombre.
+ */
+export function medallionTableCounter(w: MedallionWheelInput): { count: number; position: number } {
+  const count = Math.max(0, w.tables);
+  const onMedallion = w.selected !== undefined && w.leads.includes(w.selected);
+  const position = !count || onMedallion ? 0 : Math.min(Math.max(0, w.at), count - 1) + 1;
+  return { count, position };
+}
+
 /** Flippers (ou clic sur une place) : l'entrée à `offset` du choix, médaillon ou table, en boucle. */
 export function medallionWheelMove(w: MedallionWheelInput, offset: number): { medallion: Medallion } | { table: number } | undefined {
   const { count, position } = medallionWheel(w);
