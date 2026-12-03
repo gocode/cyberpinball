@@ -9,6 +9,7 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- If buttons still lag now and then at launch, the log now says which code was keeping Cyber Pinball busy during each freeze of the first minute.
 - DMD colors: Health now says .pac files are colorizations encrypted by PIN2DMD, and what to drop for a colorization no longer suggests .pac files, which VPX does not read.
 - Closing: with debug mode on, its window could come back while Cyber Pinball was closing and hold the exit for about fifteen seconds, light updates included. It no longer comes back.
 - Log: debug mode no longer causes a false "test variables" warning at every start.

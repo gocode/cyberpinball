@@ -11,6 +11,7 @@ son interface).
 
 ## 0.2.6
 
+- Si les boutons répondent encore en retard par moments au lancement, le journal dit maintenant quel code occupait Cyber Pinball à chaque blocage de la première minute.
 - Couleurs du DMD : la Santé dit désormais que les .pac sont des colorisations chiffrées par PIN2DMD, et ce qu'il faut déposer pour une colorisation ne propose plus les .pac, que VPX ne lit pas.
 - Fermeture : avec le mode débogage activé, sa fenêtre pouvait revenir pendant que Cyber Pinball se fermait et retenir la sortie une quinzaine de secondes, mise à jour légère comprise. Elle ne revient plus.
 - Journal : le mode débogage ne fait plus noter à chaque démarrage une fausse alerte "variables d'essai".

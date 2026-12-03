@@ -34,6 +34,24 @@ export function loopTask(name: string): () => void {
   return () => void running.delete(key);
 }
 
+/** Un arrêt constaté : de `from` à `to` sur l'horloge performance.now. */
+export interface LoopStall {
+  from: number;
+  to: number;
+  /** Retard, en ms. */
+  late: number;
+  /** Secondes depuis le lancement, à son constat. */
+  seconds: number;
+}
+
+const stallListeners = new Set<(stall: LoopStall) => void>();
+
+/** Prévenu de chaque arrêt, même au-delà des lignes notées (stall-profile.ts) ; rend de quoi s'en défaire. */
+export function onLoopStall(listener: (stall: LoopStall) => void): () => void {
+  stallListeners.add(listener);
+  return () => void stallListeners.delete(listener);
+}
+
 export interface LoopWatchOptions {
   stallMs?: number;
   beatMs?: number;
@@ -60,11 +78,14 @@ export function watchEventLoop(options: LoopWatchOptions = {}): () => void {
   const handle = every(() => {
     const at = now();
     const late = at - last - beatMs;
+    const from = last;
     last = at;
     const during = [...seenSinceBeat];
     seenSinceBeat.clear();
     for (const name of running.values()) seenSinceBeat.add(name);
-    if (late < stallMs || lines >= MAX_LINES) return;
+    if (late < stallMs) return;
+    for (const listener of stallListeners) listener({ from, to: at, late, seconds: seconds() });
+    if (lines >= MAX_LINES) return;
     lines++;
     warn(`Processus principal bloqué ${Math.round(late)} ms (phase : ${phaseOf()}, à ${seconds().toFixed(1)} s du lancement${during.length ? `, pendant : ${during.join(', ')}` : ''}) ; touches, boutons et pages ont attendu.`); // i18n-ignore : journal
     if (lines === MAX_LINES) warn('Processus principal : trop d\'arrêts, les suivants ne sont plus notés.'); // i18n-ignore : journal

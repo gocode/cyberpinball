@@ -38,6 +38,7 @@ import { noteAppRunning, runRelaunchWatcher } from './start-relaunch';
 import { focusSafeLookup, noApplicationMenu } from './app-menu';
 import { journalConsole } from './journal';
 import { setLoopPhase, watchEventLoop } from './event-loop-watch';
+import { profileStartup } from './stall-profile';
 import { journalIncidents, journalNativeCrashes, journalPolicyViolations, journalProcessesGone, journalUncaught, reviveCrashedWindows } from './uncaught';
 import { startWizard } from './wizard';
 import { stereoOffAtStart } from './nvidia-3dvision';
@@ -51,6 +52,8 @@ const loc = locations();
 journalConsole(loc.dataDir);
 // Tout arrêt du processus principal de plus de 500 ms, avec sa phase : les touches passent toutes par lui (event-loop-watch.ts).
 watchEventLoop();
+// La première minute, quel code occupait le processus principal pendant chacun (stall-profile.ts).
+profileStartup({ stateFile: path.join(loc.dataDir, 'releve-demarrage.json') });
 // Variables d'essai vues au démarrage : notées ; hors essai, un avertissement (un veilleur resté d'un
 // essai rouvrait Cyber Pinball en essai, 29/11/2026).
 const trialNotice = trialEnvNotice(process.env);
