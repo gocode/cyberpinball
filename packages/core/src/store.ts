@@ -30,6 +30,8 @@ export const OWNED_MEMORY_FILE = 'vpx-owned.json';
 export const CABINET_V1_BACKUP = 'cabinet-v1.json';
 /** Copie de cabinet.json d'avant la reprise des monnayeurs (credit-reprise.ts). */
 export const CABINET_COINS_BACKUP = 'cabinet-avant-monnayeurs.json';
+/** Copie de cabinet.json au rangement 2 (« 1 crédit » sur Credit2), faite à son retour sur Credit1. */
+export const CABINET_COINS_LAYOUT2_BACKUP = 'cabinet-monnayeurs-credit2.json';
 const BACKUPS_KEPT = 10;
 
 /**
@@ -45,9 +47,9 @@ export function loadCabinetSet(home: string): CabinetSet | undefined {
   const { set: read, migrated } = toCabinetSet(readJsonFile(file));
   const set = carryCoins(read, createdAt(home));
   if (migrated) keepCopy(file, path.join(home, CABINET_V1_BACKUP));
-  if (set.coinsCarried && !read.coinsCarried) {
-    keepCopy(file, path.join(home, CABINET_COINS_BACKUP));
-    console.log('Monnayeurs : borne réglée avant le changement de « Crédit », chaque touche reste sur la pièce de VPX qu’elle envoyait.'); // i18n-ignore : journal
+  if (read.coinLayout !== set.coinLayout && JSON.stringify([set.configurations, set.trash]) !== JSON.stringify([read.configurations, read.trash])) {
+    keepCopy(file, path.join(home, read.coinLayout === 2 ? CABINET_COINS_LAYOUT2_BACKUP : CABINET_COINS_BACKUP));
+    console.log('Monnayeurs : le monnayeur principal envoie la pièce 1 de VPX (AddCreditKey) ; une touche qui envoyait déjà cette pièce la garde.'); // i18n-ignore : journal
   }
   if (migrated || set !== read) saveCabinetSet(home, set);
   return set;

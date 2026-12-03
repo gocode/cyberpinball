@@ -94,7 +94,7 @@ test('boutons du jeu au clavier : chaque action relevée et enregistrée, un bou
     // Enregistré : Échap n'a pas quitté, chaque bouton a sa touche du clavier.
     assert.deepEqual(loadCabinet(home)!.buttons, GAME_BY_KEYBOARD, output);
     const ini = fs.readFileSync(path.join(home, 'sandbox', 'VPinballX.ini'), 'utf8');
-    assert.match(ini, /^Mapping\.Credit2 = Key;32\b/m, 'crédit sur 3 dans [Input]');
+    assert.match(ini, /^Mapping\.Credit1 = Key;32\b/m, 'crédit sur 3 dans [Input]');
     assert.match(ini, /^Mapping\.LaunchBall = Key;26\b/m, 'lanceur sur W dans [Input]');
   } finally {
     removeTempDir(dir);

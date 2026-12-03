@@ -61,8 +61,8 @@ export function inGameHintDue(state: InGameHintState): boolean {
 export function inGameHintText(keys: CabinetButtons): string {
   const ids = inGameMenuButtons(keys);
   if (ids[0] === 'leftMagna') return t('Réglages en partie (DMD, affichage…) : appuie sur les deux MagnaSave ensemble.');
-  // Sans MagnaSave, le premier bouton est un monnayeur : dans une phrase il se dit « Crédit », son nom
-  // à la configuration (« 1 crédit », « 1/2 crédit ») se lirait comme une quantité.
+  // Sans MagnaSave, le premier bouton est un monnayeur : dans une phrase il se dit « Crédit », même quand
+  // c'est « Monnayeur 2 » (le joueur y met une pièce, peu importe laquelle).
   return t('Réglages en partie (DMD, affichage…) : appuie sur {a} et {b} ensemble.', { a: t('Crédit'), b: buttonInfo(ids[1]!).label });
 }
 

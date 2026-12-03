@@ -9,6 +9,7 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- Credit: the "Coin" button again inserts the coin every table accepts (VPX key 5). Since 0.2.5-essai.44, the main button sent VPX's second coin slot: some tables refused the coin, others gave 4, 2 or 1 1/4 credits. Cabinets already set up are carried over automatically, nothing to redo. The other coin slots are now called "Coin slot 2, 3, 4" (advanced buttons).
 - If buttons still lag now and then at launch, the log now says which code was keeping Cyber Pinball busy during each freeze of the first minute.
 - DMD colors: Health now says .pac files are colorizations encrypted by PIN2DMD, and what to drop for a colorization no longer suggests .pac files, which VPX does not read.
 - Closing: with debug mode on, its window could come back while Cyber Pinball was closing and hold the exit for about fifteen seconds, light updates included. It no longer comes back.

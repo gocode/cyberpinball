@@ -13,7 +13,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
 import { isInputKey, joystickButton } from './buttons';
-import { carryCoinButtons, COIN_LAYOUT, savedBeforeCoinChange } from './credit-reprise';
+import { carryCoinButtons, COIN_LAYOUT } from './credit-reprise';
 import { t } from './i18n';
 import type { Cabinet } from './model';
 import { loadCabinetSet } from './store';
@@ -77,8 +77,8 @@ export function loadButtonsBackup(dataDir: string, configuration?: string): Butt
   if (!backup || typeof backup.at !== 'string' || (!backup.buttons && !backup.navigation)) return undefined;
   if (configuration && backup.configuration && backup.configuration !== configuration) return undefined;
   // Relevé gardé par une version d'avant : ses monnayeurs se rétablissent comme ceux de cabinet.json.
-  if (backup.buttons && backup.coinLayout !== COIN_LAYOUT && (savedBeforeCoinChange(backup.at) || loadCabinetSet(dataDir)?.coinsCarried)) {
-    return { ...backup, buttons: carryCoinButtons(backup.buttons, backup.at) };
+  if (backup.buttons && backup.coinLayout !== COIN_LAYOUT) {
+    return { ...backup, buttons: carryCoinButtons(backup.buttons, backup.at, backup.coinLayout, !!loadCabinetSet(dataDir)?.coinsCarried) };
   }
   return backup;
 }

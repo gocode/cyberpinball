@@ -142,7 +142,7 @@ test('manettes : liaisons de VPX en partie, la même règle qu’au menu', () =>
     UIDown: ['OpenXR;21;x;-0.600000', 'OpenXR;23;x;-0.600000'],
     InGameUI: ['OpenXR;2'],
     Pause: ['OpenXR;11'],
-    Credit2: ['OpenXR;8'],
+    Credit1: ['OpenXR;8'],
     // Plus de sortie directe : Pause tenu 1,5 s quitte (plugin « CyberPinball »).
     ExitGame: [],
     LaunchBall: ['OpenXR;9'],
@@ -203,7 +203,7 @@ test('manettes : l’INI d’une partie dans le casque, à partir des liaisons p
   const get = (key: string) => doc.get('Input', key);
   // Sa disposition automatique coupée : sans quoi VPX remettrait ses liaisons, dont le clic du joystick gauche.
   assert.equal(get('Device.OpenXR.NoAutoLayout'), '1');
-  assert.equal(get('Mapping.Credit2'), 'Key;34 | OpenXR;8');
+  assert.equal(get('Mapping.Credit1'), 'Key;34 | OpenXR;8');
   assert.equal(get('Mapping.InGameUI'), 'Key;69 | OpenXR;2');
   assert.equal(get('Mapping.Pause'), 'Key;19 | OpenXR;11');
   assert.equal(get('Mapping.UIRight'), 'Key;229 | OpenXR;20;o;0.600000 | OpenXR;22;o;0.600000 | OpenXR;10');
@@ -243,7 +243,7 @@ Mapping.Start = Key;30 | Joy1;3
 test('manettes : branchements du compagnon et du menu', () => {
   const frontend = frontendSource();
   // L'INI de chaque partie dans le casque reçoit les liaisons des manettes.
-  assert.match(frontend, /const input = vpxHeadsetInput\(readTextIfExists\(vr\.ini\), controllerSetting\(\), headsetCoin\(loadCabinetSet\(loc\.dataDir\)\)\);\s*if \(input\.length\) \{\s*writeIniSettings\(vr\.ini, input\);/);
+  assert.match(frontend, /const input = vpxHeadsetInput\(readTextIfExists\(vr\.ini\), controllerSetting\(\)\);\s*if \(input\.length\) \{\s*writeIniSettings\(vr\.ini, input\);/);
   // Gâchettes et joysticks se répètent tant qu'on les tient, comme les flippers de la borne.
   assert.match(frontend, /if \(b !== 'previous' && b !== 'next'\) return void headsetHolds\.set\(name, \{ b \}\);/);
   // La légende du menu du casque vient du réglage des manettes branchées.
@@ -260,7 +260,7 @@ test('manettes : l’INI de VPX suit le réglage des manettes (boutons, lanceur 
   assert.equal(get('Mapping.Start'), 'Key;30 | OpenXR;15');
   assert.equal(get('Mapping.InGameUI'), 'Key;69 | OpenXR;2');
   assert.equal(get('Mapping.Pause'), 'Key;19 | OpenXR;3');
-  assert.equal(get('Mapping.Credit2'), 'Key;34 | OpenXR;14');
+  assert.equal(get('Mapping.Credit1'), 'Key;34 | OpenXR;14');
   assert.equal(get('Mapping.ExitGame'), 'Key;41');
   // Lanceur sur le pavé droit (y : 27), secousses sur le pavé gauche (24, 25), sans capteur en double.
   assert.equal(get('Mapping.Plunger0.Position'), 'OpenXR;27;P;0.000000;-1.000000;1.000000');
@@ -280,6 +280,6 @@ test('manettes : l’assistant, branché sur les manettes et rouvrable', () => {
   assert.match(frontend, /if \(controllerWizard\) \{\s*if \(down\) wizardButton\(name\);\s*return;/);
   assert.match(frontend, /if \(other\) w\.problem = t\('\{bouton\} sert déjà à \{fonction\}'/);
   // Le réglage gardé sert au menu et à l'INI de VPX.
-  assert.match(frontend, /const input = vpxHeadsetInput\(readTextIfExists\(vr\.ini\), controllerSetting\(\), headsetCoin\(loadCabinetSet\(loc\.dataDir\)\)\);/);
+  assert.match(frontend, /const input = vpxHeadsetInput\(readTextIfExists\(vr\.ini\), controllerSetting\(\)\);/);
   assert.match(read('packages', 'core', 'src', 'systemmenu.ts'), /entries: \['cabinet', 'vpx', 'dmd', 'realite-virtuelle'[\s\S]*entries: \['vr', 'vr-calibrate', 'vr-controllers', 'vr-mirror', 'vr-audio', 'vision3d', 'anaglyph']/);
 });
