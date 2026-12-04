@@ -2801,13 +2801,25 @@ body[data-panel='keys'] .upload {
   font-size: 16px;
 }
 
-#key-backspace {
+#key-backspace,
+#key-reveal {
   flex: 0 0 52px;
   padding: 0;
 }
 
-#key-backspace .icon {
+#key-backspace .icon,
+#key-reveal .icon {
   font-size: 24px;
+}
+
+#key-reveal[hidden] {
+  display: none;
+}
+
+/* Mot de passe affiché : l'œil prend la couleur du signal, comme un bouton enfoncé. */
+#key-reveal[aria-pressed='true'] {
+  border-color: var(--signal);
+  color: var(--signal);
 }
 
 .key {
@@ -3098,7 +3110,8 @@ body[data-layout='editing'][data-short='true'] .keys {
 }
 
 body[data-layout='editing'][data-short='true'] .field-row input,
-body[data-layout='editing'][data-short='true'] #key-backspace {
+body[data-layout='editing'][data-short='true'] #key-backspace,
+body[data-layout='editing'][data-short='true'] #key-reveal {
   height: 48px;
   min-height: 48px;
 }

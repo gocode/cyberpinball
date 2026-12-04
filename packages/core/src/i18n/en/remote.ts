@@ -42,6 +42,8 @@ export const messages: Record<string, string> = {
   Clavier: 'Keyboard',
   Plus: 'More',
   'Effacer le caractère précédent': 'Delete the previous character',
+  'Afficher le mot de passe': 'Show password',
+  'Masquer le mot de passe': 'Hide password',
   'Masquer le clavier': 'Hide the keyboard',
   'Pavé tactile': 'Touchpad',
   'Cadrage normal': 'Normal view',

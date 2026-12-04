@@ -6660,7 +6660,9 @@ export function createLibrary(host: LibraryHost) {
     const e = screen.editor;
     let id = editorIds.get(e);
     if (id === undefined) editorIds.set(e, (id = ++editorCount));
-    return { id, kind: e.kind, label: e.label, value: e.kind === 'text' ? (shownPrefix(e) ?? '') + e.value : e.typed || String(e.value) };
+    // Un champ secret (mot de passe du compte) : masqué au téléphone comme il l'est à la borne.
+    const kind = e.kind === 'text' && e.secret ? 'password' : e.kind;
+    return { id, kind, label: e.label, value: e.kind === 'text' ? (shownPrefix(e) ?? '') + e.value : e.typed || String(e.value) };
   }
 
   /** Le texte tapé au téléphone remplace celui du clavier à l'écran (un nombre : ses chiffres, quatre au plus). */

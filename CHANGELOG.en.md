@@ -9,6 +9,7 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- Remote: a password typed on the phone (Cyber Pinball account, web page) is hidden behind dots; an eye next to the field shows it in clear text so you can check it.
 - Phone: set the cabinet volume by sliding your finger along the bar, or by tapping where you want it; the Volume − and Volume + buttons are gone, Mute stays.
 - The wheel counter now counts tables only: the Jukebox, Applications, Community, Arena and Collections medallions are no longer added to it. On a medallion, the position shows "–".
 - Credit: the "Coin" button again inserts the coin every table accepts (VPX key 5). Since 0.2.5-essai.44, the main button sent VPX's second coin slot: some tables refused the coin, others gave 4, 2 or 1 1/4 credits. Cabinets already set up are carried over automatically, nothing to redo. The other coin slots are now called "Coin slot 2, 3, 4" (advanced buttons).
