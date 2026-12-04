@@ -9,6 +9,8 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- Prerelease publishing: after an interrupted upload is resumed, the prerelease now online is no longer resumed a second time, and the publication is no longer wrongly reported as failed.
+- Remote: a password typed on the phone now stays hidden in Edge windows too (Juke-box Google sign-in, Applications), with the eye to reveal it.
 - Juke-box: "Search YouTube" now searches inside the Juke-box itself. Type a few words (on-screen keyboard, real keyboard or phone): the tracks and playlists found are listed with their thumbnails, you can listen to a track before taking it, and Start opens the import. With your YouTube account signed in, the search uses it; without an account, it works too.
 - YouTube account: once signed in, you are no longer asked to sign in again. In "Get", the banner reminds you that your sign-in is used for Juke-box searches and that you browse there without an account.
 - YouTube account: when Microsoft Edge cannot be read back, the sign-in is shown as "not checked" instead of "not signed in", and Cyber Pinball tries again.

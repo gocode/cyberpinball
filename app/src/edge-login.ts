@@ -73,6 +73,8 @@ export interface EdgeSession {
   /** Edge refermé (par la personne ou par finish) et ses cookies relus. */
   readonly done: Promise<AccountCookieState>;
   rect(): ScreenRect | undefined;
+  /** Processus d'Edge tant qu'il tourne : la télécommande y relève le champ qui a le clavier (external-field.ts). */
+  pid(): number | undefined;
   pointer(x: number, y: number): void;
   click(button: 'left' | 'right', count: number): void;
   wheel(dx: number, dy: number): void;
@@ -256,6 +258,7 @@ export function createEdgeLogin(opts: EdgeLoginOptions) {
       shown,
       done,
       rect: () => (win ? ops().rect(win) : undefined),
+      pid: () => (child.exitCode === null ? child.pid : undefined),
       pointer: (x, y) => win && ops().pointer(x, y),
       click: (button, count) => ready() && ops().click(button, count),
       wheel: (dx, dy) => win && ops().wheel(dx, dy),

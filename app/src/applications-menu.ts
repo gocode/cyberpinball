@@ -420,6 +420,8 @@ export function createApplicationsMenu(host: ApplicationsMenuHost): Applications
     const external: ExternalTarget = {
       page: () => ({ title: app.name, host: appSite(app.url) }),
       rect: () => session.rect(),
+      // Le champ qui a le clavier dans le navigateur (UI Automation) : un mot de passe reste masqué au téléphone.
+      pid: () => session.pid(),
       pointer: (x, y) => session.pointer(x, y),
       click: (button, count) => session.click(button, count),
       scroll: (dx, dy) => session.wheel(dx, dy),

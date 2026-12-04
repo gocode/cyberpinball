@@ -10,7 +10,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {
-  REPRISES_MAX, certifiedBy, decisionReprise, enqueueMerge, mergeQueued, publishGrouped, readMergeQueue, readRefus, refusBrief, refusStatus, trainStatus, unverifiedProblem,
+  REPRISES_MAX, certifiedBy, decisionReprise, enqueueMerge, mergeQueued, publishGrouped, readMergeQueue, readRefus, refusBrief, refusStatus, releaseEnLigne, trainStatus, unverifiedProblem,
 } from './publication-groupee.mjs';
 import { mainBusy, readJson, writeJson } from './coordination.mjs';
 
@@ -52,9 +52,10 @@ const headOf = (cwd) => execFileSync('git', ['rev-parse', 'HEAD'], { cwd, encodi
  * vérifié (dans le candidat, jamais dans le dossier principal), une fausse recherche et une fausse publication qui fait
  * comme publier.mjs : commit « Version … » (CHANGELOG seul), accord du train sur ce commit, puis envoi.
  * Rouge : le fichier cassee.txt est présent dans l'arbre vérifié (échec « rouge.test.mjs »).
- * `envoi(n)` : ce que l'envoi de la n-ième publication attend avant de finir.
+ * Une reprise (sans --essai) renvoie le commit « Version … » en place et, comme publier.mjs, refuse une version déjà en ligne
+ * (`enLigne`). `envoi(n)` : ce que l'envoi de la n-ième publication attend avant de finir. `illisible` : GitHub ne répond pas.
  */
-function trainBench({ verdict, envoi = async () => true, duringVerify = () => {}, prepare = () => true } = {}) {
+function trainBench({ verdict, envoi = async () => true, duringVerify = () => {}, prepare = () => true, illisible = false } = {}) {
   const repo = makeRepo();
   const { main, git, commit } = repo;
   commit('CHANGELOG.md', '## 0.0.1-essai.1\n', 'Version 0.0.1-essai.1');
@@ -67,6 +68,8 @@ function trainBench({ verdict, envoi = async () => true, duringVerify = () => {}
   const verifies = [];
   const rechecks = [];
   const publishes = [];
+  const enLigne = new Set();
+  const published = async (version) => (illisible ? undefined : enLigne.has(version));
   // repare.txt : un commit de proto/ecrans qui répare ce que la branche cassait (réparation venue d'ailleurs).
   const rouge = (cwd) => fs.existsSync(path.join(cwd, 'cassee.txt')) && !fs.existsSync(path.join(cwd, 'repare.txt'));
   const verify = async (options) => {
@@ -86,10 +89,18 @@ function trainBench({ verdict, envoi = async () => true, duringVerify = () => {}
   const publish = (_main, args, { validate }) => {
     const n = publishes.length + 1;
     const head = git('rev-parse', 'HEAD');
-    const version = `0.0.1-essai.${n + 1}`;
-    fs.appendFileSync(path.join(main, 'CHANGELOG.md'), `## ${version}\n`);
-    git('add', 'CHANGELOG.md');
-    git('commit', '-q', '-m', `Version ${version}`);
+    const reprise = !args.includes('--essai');
+    const version = reprise ? git('log', '-1', '--format=%s').replace('Version ', '') : `0.0.1-essai.${n + 1}`;
+    if (reprise && enLigne.has(version)) {
+      publishes.push({ head, frozen: head, args });
+      events.push(`publication ${n}`);
+      return { freed: Promise.resolve(undefined), done: Promise.resolve({ code: 1, out: `Publication arrêtée : la release v${version} existe déjà : changez la version de package.json.` }) };
+    }
+    if (!reprise) {
+      fs.appendFileSync(path.join(main, 'CHANGELOG.md'), `## ${version}\n`);
+      git('add', 'CHANGELOG.md');
+      git('commit', '-q', '-m', `Version ${version}`);
+    }
     const frozen = git('rev-parse', 'HEAD');
     const problem = validate(frozen);
     publishes.push({ head, frozen, args, problem });
@@ -98,13 +109,14 @@ function trainBench({ verdict, envoi = async () => true, duringVerify = () => {}
     const done = (async () => {
       const ok = await envoi(n);
       events.push(`fin de l'envoi ${n}`);
+      if (ok) enLigne.add(version);
       return { code: ok ? 0 : 1, out: '' };
     })();
     return { freed: Promise.resolve({ frozen, version }), done };
   };
   const said = [];
-  const runTrain = (options = {}) => publishGrouped({ cwd: main, say: (t) => said.push(t), write: () => {}, deps: { verify, recheck, publish, prepare, pause: async () => {} }, ...options });
-  return { ...repo, dir, events, verifies, rechecks, publishes, said, runTrain };
+  const runTrain = (options = {}) => publishGrouped({ cwd: main, say: (t) => said.push(t), write: () => {}, deps: { verify, recheck, publish, published, prepare, pause: async () => {} }, ...options });
+  return { ...repo, dir, events, verifies, rechecks, publishes, enLigne, said, runTrain };
 }
 
 const cleanup = (root) => fs.rmSync(root, { recursive: true, force: true });
@@ -395,6 +407,79 @@ test('train : un conflit resté sans lecteur est retenté quand proto/ecrans a c
     assert.equal(await runTrain(), 0, bench.said.join('\n'));
     assert.equal(isAncestor(bench.main, a), true, 'retentée puis fusionnée');
     assert.equal(publishes.length, 1);
+  } finally {
+    cleanup(root);
+  }
+});
+
+test('train : une préversion interrompue est relancée une seule fois ; le plan est recalculé après son envoi (04/12/2026)', async () => {
+  // Rien d'autre à publier, puis une branche arrivée pendant l'envoi de la reprise.
+  for (const arrivee of [false, true]) {
+    let bench;
+    bench = trainBench({
+      envoi: async (n) => {
+        if (n === 2 && arrivee) enqueueMerge({ branche: 'pendant', head: bench.pendant }, bench.dir);
+        // Le train a le temps de refaire un tour avant la fin de l'envoi.
+        if (n === 2) await wait(300);
+        return n !== 1;
+      },
+    });
+    const { root, git, branch, dir, publishes, said, runTrain } = bench;
+    try {
+      bench.pendant = branch('pendant', [['c.txt', 'c\n']]);
+      enqueueMerge({ branche: 'a', head: branch('a', [['a1.txt', 'a\n']]) }, dir);
+      assert.equal(await runTrain(), 1, 'envoi coupé');
+      const retryFile = path.join(dir, 'publication-a-reprendre.json');
+      assert.equal(readJson(retryFile).head, git('rev-parse', 'HEAD'));
+      assert.equal(readJson(path.join(dir, 'train-etat.json')).publication, 'echec');
+      const avant = said.length;
+      assert.equal(await runTrain(), 0, said.join('\n'));
+      assert.deepEqual(publishes.map((p) => p.args), [['--rapide', '--essai'], ['--rapide'], ...(arrivee ? [['--rapide', '--essai']] : [])], said.join('\n'));
+      assert.equal(fs.existsSync(retryFile), false);
+      assert.equal(readJson(path.join(dir, 'train-etat.json')).publication, undefined);
+      assert.ok(!said.slice(avant).some((t) => /en échec/.test(t)), said.join(String.fromCharCode(10)));
+    } finally {
+      cleanup(root);
+    }
+  }
+});
+
+test('train : une reprise notée pour une version déjà en ligne n\'est jamais relancée, et l\'état resté faux est réparé', async () => {
+  // GitHub lisible : constaté avant le plan, rien n'est lancé. Illisible : publier.mjs répond « existe déjà », sans faux échec.
+  for (const illisible of [false, true]) {
+    const bench = trainBench({ illisible });
+    const { root, git, commit, dir, publishes, enLigne, said, runTrain } = bench;
+    try {
+      commit('CHANGELOG.md', '## 0.0.1-essai.9\n', 'Version 0.0.1-essai.9');
+      enLigne.add('0.0.1-essai.9');
+      const head = git('rev-parse', 'HEAD');
+      const retryFile = path.join(dir, 'publication-a-reprendre.json');
+      writeJson(retryFile, { head, leger: false });
+      writeJson(path.join(dir, 'train-etat.json'), { etat: 'vert', sha: head, publication: 'echec', date: new Date().toISOString() });
+      assert.equal(await runTrain(), 0, said.join('\n'));
+      assert.equal(publishes.length, illisible ? 1 : 0);
+      assert.equal(fs.existsSync(retryFile), false);
+      assert.equal(readJson(path.join(dir, 'train-etat.json')).publication, undefined);
+      assert.ok(said.some((t) => /déjà en ligne/.test(t)), said.join('\n'));
+      assert.ok(!said.some((t) => /en échec/.test(t)), said.join('\n'));
+    } finally {
+      cleanup(root);
+    }
+  }
+});
+
+test('train : « en ligne » se lit sur GitHub par l\'étiquette ; réseau coupé ou dépôt inconnu : on ne sait pas', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-train-'));
+  try {
+    assert.equal(await releaseEnLigne('1.0.0', root, { fetch: async () => assert.fail('aucun appel sans dépôt') }), undefined);
+    writeJson(path.join(root, 'package.json'), { repository: { url: 'https://github.com/exemple/projet.git' } });
+    const urls = [];
+    const repond = (status) => ({ fetch: async (url) => (urls.push(url), { status }), token: undefined });
+    assert.equal(await releaseEnLigne('1.0.0-essai.2', root, repond(200)), true);
+    assert.equal(await releaseEnLigne('1.0.0', root, repond(404)), false);
+    assert.equal(await releaseEnLigne('1.0.0', root, repond(502)), undefined);
+    assert.equal(await releaseEnLigne('1.0.0', root, { fetch: async () => { throw new Error('réseau'); } }), undefined);
+    assert.equal(urls[0], 'https://api.github.com/repos/exemple/projet/releases/tags/v1.0.0-essai.2');
   } finally {
     cleanup(root);
   }

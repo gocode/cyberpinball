@@ -149,6 +149,12 @@ function clockedPage() {
 }
 
 /** `at` : position dans une boucle de 10 s, à une seconde près (le temps de l'essai). */
+/** Attend un état produit par des minuteries (fondus) : un délai fixe tombe quand la machine est chargée. */
+async function until(cond: () => boolean, ms = 5000): Promise<boolean> {
+  const end = Date.now() + ms;
+  while (!cond() && Date.now() < end) await wait(25);
+  return cond();
+}
 const near = (at: number, expected: number) => assert.ok(at >= expected - 0.05 && at < expected + 1.5, `${at} s, attendu vers ${expected} s`);
 
 test('menu-audio : le son du fronton joue en boucle, calé sur son horloge, puis se tait', async () => {
@@ -159,7 +165,7 @@ test('menu-audio : le son du fronton joue en boucle, calé sur son horloge, puis
   try {
     page.send({ ...state, sound: { fronton: { url: FRONTON, volume: 0.4, since: Date.now() - 23_000 }, video: 0 } });
     assert.equal(audio.status().fronton?.lecture, 'en attente');
-    await wait(450);
+    await until(() => audio.status().fronton?.lecture === 'en lecture');
     assert.equal(audio.status().fronton?.lecture, 'en lecture');
     assert.equal(audio.status().fronton?.volume, 0.4);
     const played = page.made.find((m) => m.tag === 'audio');
@@ -168,8 +174,8 @@ test('menu-audio : le son du fronton joue en boucle, calé sur son horloge, puis
     near(played.el.currentTime, 3);
     silence();
     assert.equal(audio.status().fronton, undefined);
-    await wait(800);
-    assert.equal(played.el.paused, true);
+    // Fondu de 700 ms par minuterie : attendre sa fin, pas un délai fixe.
+    assert.equal(await until(() => played.el.paused === true), true, 'la piste se tait après son fondu');
   } finally {
     // Même en échec : une boucle calée laisse un contrôle régulier qui retiendrait le fichier de test.
     silence();

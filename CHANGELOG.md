@@ -11,6 +11,8 @@ son interface).
 
 ## 0.2.6
 
+- Publication des préversions : après un envoi interrompu puis relancé, la préversion mise en ligne n'est plus relancée une seconde fois, et la publication n'est plus signalée en échec à tort.
+- Télécommande : le mot de passe tapé au téléphone reste masqué aussi dans les fenêtres d'Edge (connexion à Google du Juke-box, Applications), avec l'œil pour l'afficher.
 - Juke-box : « Chercher sur YouTube » cherche désormais dans le Juke-box lui-même. Tape quelques mots (clavier à l’écran, vrai clavier ou téléphone) : les morceaux et les playlists trouvés s’affichent avec leur miniature, tu peux écouter un morceau avant de le prendre, et Start ouvre l’import. Avec ton compte YouTube connecté, la recherche se fait avec lui ; sans compte, elle marche aussi.
 - Compte YouTube : une fois connecté, on ne te redemande plus de te connecter. Dans « Récupérer », le bandeau rappelle que ta connexion sert aux recherches du Juke-box et que tu navigues là sans compte.
 - Compte YouTube : quand Microsoft Edge ne peut pas être relu, la connexion est dite « pas vérifiée » au lieu de « pas connecté », et Cyber Pinball réessaie.

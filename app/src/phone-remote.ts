@@ -146,6 +146,7 @@ import type { RemotePageView } from './phone-pages';
 import { journalIncident } from './uncaught';
 import type { RemoteVolumeState } from './cabinet-volume';
 import { createPhoneMirror, type MirrorShot } from './phone-mirror';
+import { createExternalFieldReader, type ExternalFieldReader } from './external-field';
 
 /** Où écouter : le réseau local réel, 127.0.0.1 seulement (essais), ou nulle part (réseau coupé). */
 export type PhoneRemoteMode = 'lan' | 'loopback' | 'off';
@@ -534,6 +535,11 @@ export interface ExternalTarget {
   touch?(phase: 'down' | 'move' | 'up', x: number, y: number): boolean;
   /** Image de la fenêtre pour le miroir du téléphone (phone-mirror.ts) ; absent : pas de miroir, le pavé seul. */
   capture?(size: { width: number; height: number }, quality: number): Promise<MirrorShot | undefined>;
+  /**
+   * Processus de la fenêtre (Edge) : la télécommande y relève le champ qui a le clavier (external-field.ts),
+   * pour masquer un mot de passe au téléphone. Absent : aucun champ connu, le clavier s'ouvre à la main.
+   */
+  pid?(): number | undefined;
   /** `del` retours arrière, puis `ins`. */
   text(del: number, ins: string): void;
   /** Tout le champ remplacé (Ctrl+A puis le texte). */
@@ -561,6 +567,8 @@ export interface PhoneRemoteOptions {
   idleMs?: number;
   /** Téléphones gardés par la borne (createKeptPhones) ; sans eux, chaque téléphone lit le QR. */
   kept?: KeptPhones;
+  /** Lecture du champ d'une fenêtre externe (essais) ; par défaut, UI Automation dans un fil (external-field.ts). */
+  externalField?: ExternalFieldReader;
   /** Port d'écoute ; par défaut REMOTE_PORT sur le réseau local, un port libre pendant un essai. */
   port?: number;
   /** Combien attendre que le port se libère avant d'en prendre un autre (essais) ; par défaut PORT_WAIT_MS. */
@@ -716,6 +724,8 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
   let detachTargetEvents: (() => void) | undefined;
   /** Fenêtre d'un autre programme (Edge), pilotée par Windows ; passe après « Récupérer ». */
   let external: ExternalTarget | undefined;
+  /** Le fil n'est lancé qu'à la première lecture : une fenêtre externe et un téléphone connecté. */
+  const externalField = opts.externalField ?? createExternalFieldReader();
   let menu: MenuTarget | undefined;
   /** Endroits qui montrent le QR code maintenant. */
   const surfaces = new Set<RemoteSurface>();
@@ -1649,6 +1659,20 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
     pushPage();
   }
 
+  /**
+   * Le champ qui a le clavier dans la fenêtre externe (Edge), demandé à Windows : sa nature seulement
+   * (mot de passe ou texte), jamais son texte. Un mot de passe y est ainsi masqué au téléphone.
+   */
+  async function probeExternalField(): Promise<void> {
+    const ext = external;
+    const pid = ext?.pid?.();
+    if (!ext || !pid || target || !active || pairing?.session() !== 'paired') return;
+    const kind = await externalField.read(pid);
+    if (external !== ext || target) return;
+    field = kind ? { kind, label: '' } : undefined;
+    pushField();
+  }
+
   // --- Injection dans la page -------------------------------------------------
 
   function wc(): WebContents | undefined {
@@ -2433,6 +2457,7 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
       opts.relay?.update(address);
     }
     if (target) void probeField();
+    else if (external) void probeExternalField();
     // L'écran du menu part à chaque redessin (menuChanged) : ici, seulement un changement de mode.
     if (mode() !== modeSent) pushState();
     // Pendant une partie, rien ne redessine le menu : les réglages en partie (ouverts ou non) sont relus ici.
@@ -2606,6 +2631,7 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
     if (!external || (next && next !== external)) return;
     mirror.stop();
     external = undefined;
+    if (!target) field = undefined;
     if (!target) surfaces.delete('browser');
     log('Télécommande : fenêtre externe fermée, le téléphone revient au front-end.'); // i18n-ignore : journal
     pushState();
@@ -2638,6 +2664,7 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
     /** Cyber Pinball se ferme : le téléphone l'apprend, rien n'écoute plus. */
     close(): void {
       closed = true;
+      externalField.stop();
       opts.names?.close();
       surfaces.clear();
       sleep('quit');
