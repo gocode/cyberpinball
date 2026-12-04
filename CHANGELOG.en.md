@@ -9,6 +9,7 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- Jukebox: Exit back to the wheel no longer cuts the current song. The previous version announced it, but the music still stopped when you got back to the wheel: it now keeps playing, paused if you had paused it, until you launch a game. The command bar says "Wheel · music keeps playing", or "Wheel" when nothing is playing.
 - Color DMD with .pac files (PIN2DMD): put the .pac in the table's vni folder, under its ROM name, and the DMD turns to color. A single file stored under another name is renamed before the game, and table health tells you if Microsoft's Visual C++ 2013 runtime is missing from your PC.
 - Diapason, a prototype rhythm game on the Juke-box songs stored on the cabinet: light notes travel down the playfield strings to the buttons (flippers and MagnaSaves, then Start, Launch and nudge on harder levels), with the music video or a visualizer on the backglass and a DMD skin. Each song is analyzed once on the cabinet (tempo, beats, charts for four levels), then its chart is kept. Adjustable audio and video offset. Not in the menu yet: it opens at launch with --rythme.
 - Jukebox: on the playlist management screen, the "JUKEBOX" mark in the top right corner is gone; your player card and the pills stay where they are on other screens, and nothing is covered anymore.

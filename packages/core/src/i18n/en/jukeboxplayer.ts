@@ -17,7 +17,7 @@ export const messages: Record<string, string> = {
   MagnaSave: 'MagnaSave',
   Playlists: 'Playlists',
   Exit: 'Exit',
-  'Roue · arrêt musique': 'Wheel · music stops',
+  'Roue · la musique continue': 'Wheel · music keeps playing',
   'Playlist · {n} morceau': 'Playlist · {n} track',
   'Playlist · {n} morceaux': 'Playlist · {n} tracks',
   'Sélection · {at} / {count}': 'Selection · {at} / {count}',
