@@ -4,7 +4,7 @@
 // l'écran des réglages les montre et que chaque clé écrite pour VPX y soit connue.
 //
 // Un dossier peut porter plusieurs plugins (packages/vpx-vision3d : Vision3D, la pause dans le casque,
-// le suivi du DMD) : chacun est lu avec son .cfg et ses propres sources seulement, sans quoi les
+// le suivi du DMD, les .pac) : chacun est lu avec son .cfg et ses propres sources seulement, sans quoi les
 // réglages de l'un seraient rangés sous un autre.
 
 import * as fs from 'node:fs';
@@ -27,6 +27,7 @@ export interface OwnPlugin {
 export const OWN_PLUGINS: OwnPlugin[] = [
   { dir: 'vpx-vision3d', cfg: 'plugin.cfg', sources: ['src/vision3d.cpp', 'src/vue.h'] },
   { dir: 'vpx-vision3d', cfg: 'cyberpinball-dmd.cfg', sources: ['src/dmd-suivi.cpp', 'src/suivi-dmd.h', 'src/cadence.h', 'src/arrets.h', 'src/pup-dmd.cpp', 'src/pup-dmd.h', 'src/pup-dmd-raster.h', 'src/pup-dmd-envoi.h'] },
+  { dir: 'vpx-vision3d', cfg: 'cyberpinball-pac.cfg', sources: ['src/pac.cpp', 'src/pac-recherche.h'] },
 ];
 
 /** La version de VPX que remplace le VPX corrigé de Cyber Pinball (app/src/vpx-corrige.ts, VPX_CORRIGE_VERSION). */

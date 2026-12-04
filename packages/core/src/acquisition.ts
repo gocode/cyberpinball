@@ -1061,7 +1061,7 @@ export const EXPECTED_LABELS: Record<NeedKind, string> = {
     return t('une archive avec altsound.csv ou g-sound.csv');
   },
   get altcolor() {
-    return t('un fichier Serum (.cRZ) ou PIN2DMD (.pal et .vni)');
+    return t('un fichier Serum (.cRZ) ou PIN2DMD (.pal et .vni, ou .pac)');
   },
   get music() {
     return t('des fichiers audio (.mp3, .ogg, .wav)');

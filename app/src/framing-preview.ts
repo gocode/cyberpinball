@@ -34,7 +34,7 @@ const RENDER_LOOK = 3;
 /** Au-delà, VPX est arrêté : une table qui ne démarre pas ne bloque pas le choix. */
 const RENDER_TIMEOUT_MS = 150_000;
 /** Plugins coupés pendant un aperçu : toys, vrai DMD, plugins de Cyber Pinball (et PUP, repris si le script l'exige). */
-const QUIET_PLUGINS = ['DOF', 'DMDUtil', 'CyberPinball', 'CyberPinballDmd', 'PUP'];
+const QUIET_PLUGINS = ['DOF', 'DMDUtil', 'CyberPinball', 'CyberPinballDmd', 'CyberPinballPac', 'PUP'];
 
 export interface FramingPreviews {
   /** L'image déjà rendue pour cette demande, s'il y en a une. */

@@ -203,7 +203,7 @@ export function tableContents(tableFile: string, opts: TableContentsOptions): Ta
         for (const sub of listDirents(full).filter((s) => s.isDirectory() && !isJunkName(s.name))) {
           const rel = path.join(name, sub.name);
           const colors = colorIssues.find((p) => lower(p.rel) === lower(rel));
-          if (colors) dirEntry(rel, kind, 'warning', colors.reason === 'unread' ? t('couleurs du DMD que VPX ne lit pas (.pac, .cROM)') : t('couleurs du DMD mal nommées : VPX ne les charge pas'));
+          if (colors) dirEntry(rel, kind, 'warning', colors.reason === 'unread' ? t('couleurs du DMD qui ne sont pas lues') : t('couleurs du DMD mal nommées : VPX ne les charge pas'));
           else dirEntry(rel, kind, 'ok', note);
         }
         continue;

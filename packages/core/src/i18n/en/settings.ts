@@ -423,6 +423,9 @@ export const messages: Record<string, string> = {
   'Couleurs VNI': 'VNI path',
   'Dossier qui contient <rom>\\<rom>.pal et .vni. Chaque table cherche d’abord dans ses dossiers vni et pinmame\\altcolor.':
     'Folder containing <rom>\\<rom>.pal and .vni. Each table first looks in its own vni and pinmame\\altcolor folders.',
+  'Couleurs PAC': 'PAC path',
+  'Dossier qui contient <rom>\\pin2dmd.pac. Chaque table cherche d’abord dans ses dossiers vni et pinmame\\altcolor.':
+    'Folder containing <rom>\\pin2dmd.pac. Each table first looks in its own vni and pinmame\\altcolor folders.',
   'Dossier PinUP Player': 'PinUP Player folder',
   'Pour réutiliser une collection de packs PuP existante : son dossier pupvideos est consulté après celui de la table.':
     'To reuse an existing PuP-Pack collection: its pupvideos folder is checked after the table’s own.',

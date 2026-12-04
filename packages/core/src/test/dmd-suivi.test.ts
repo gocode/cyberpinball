@@ -53,7 +53,7 @@ test('schéma de VPX : chaque source de packages/vpx-vision3d appartient à un s
   // rangé les réglages de la pause dans le casque et du DMD sous Vision3D.
   const own = read('packages', 'installer', 'src', 'vpx-own-plugins.ts');
   const listed = [...own.matchAll(/\{ dir: 'vpx-vision3d', cfg: '([^']+)', sources: \[([^\]]*)\] \}/g)].map((m) => ({ cfg: m[1]!, sources: [...m[2]!.matchAll(/'([^']+)'/g)].map((s) => s[1]!) }));
-  assert.deepEqual(listed.map((p) => p.cfg), ['plugin.cfg', 'cyberpinball-dmd.cfg']);
+  assert.deepEqual(listed.map((p) => p.cfg), ['plugin.cfg', 'cyberpinball-dmd.cfg', 'cyberpinball-pac.cfg']);
   // Hors schéma : la pause dans le casque (cyberpinball.cfg), activée dans l'INI des parties dans le casque seulement.
   const pause = ['src/cyberpinball.cpp', 'src/pause.h', 'src/minuterie.h'];
   const all = fs.readdirSync(path.join(repo, 'packages', 'vpx-vision3d', 'src')).map((f) => `src/${f}`);

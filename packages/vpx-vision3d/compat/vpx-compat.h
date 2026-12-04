@@ -8,7 +8,7 @@
 // plugin. Le reste vient des en-têtes eux-mêmes (noms des messages suffixés « :1 », champ « version » en tête
 // des API).
 //
-// Hors de src/ : commun aux trois plugins, il n'appartient à aucun (packages/installer/src/vpx-own-plugins.ts)
+// Hors de src/ : commun à nos plugins, il n'appartient à aucun (packages/installer/src/vpx-own-plugins.ts)
 // et ne déclare aucun réglage.
 
 #pragma once
@@ -43,12 +43,15 @@ static_assert(API_MAJEURE == 10 && (API_MINEURE == 8 || API_MINEURE == 9), "CYBE
 using ArgImage = void*;
 /** L'image courante d'une source d'affichage d'un autre plugin. */
 inline DisplayFrame imageDe(const DisplaySrcId& s) { return s.GetRenderFrame(s.callContext); }
+/** L'image d'identification courante d'une source qui en a (GetIdentifyFrame non nul). */
+inline DisplayFrame identificationDe(const DisplaySrcId& s) { return s.GetIdentifyFrame(s.callContext); }
 /** Les champs propres à l'API d'une source publiée par nos plugins (10.9.0 : son contexte, inutilisé ici). */
 inline void completerSource(DisplaySrcId& s) { s.callContext = nullptr; }
 #else
 /** Ce que reçoit la fonction d'image d'une source d'affichage : l'identifiant de la source (10.8.1). */
 using ArgImage = CtlResId;
 inline DisplayFrame imageDe(const DisplaySrcId& s) { return s.GetRenderFrame(s.id); }
+inline DisplayFrame identificationDe(const DisplaySrcId& s) { return s.GetIdentifyFrame(s.id); }
 /** 10.8.1 : une source publiée est son propre groupe. */
 inline void completerSource(DisplaySrcId& s) { s.groupId = s.id; }
 #endif

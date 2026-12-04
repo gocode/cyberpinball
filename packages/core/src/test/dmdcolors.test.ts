@@ -94,7 +94,8 @@ test('liste des fichiers de la table : des couleurs mal nommées ne sont plus «
   assert.deepEqual(
     problems.map((p) => [posix(p.rel), p.reason, p.target && posix(p.target)]),
     [
-      ['serum/t2_lx', 'unread', undefined],
+      // Un .pac sous serum\ n'y est pas cherché : sa place est sous vni\.
+      ['serum/t2_lx', 'misnamed', 'vni/t2_l8'],
       ['vni/pin2dmd', 'misnamed', 'vni/t2_l8'],
     ],
   );
@@ -102,8 +103,8 @@ test('liste des fichiers de la table : des couleurs mal nommées ne sont plus «
 });
 
 // Le 03/12/2026, l'étiquette « ce qu'il faut déposer » pour les couleurs proposait encore les .pac,
-// que VPX ne lit jamais : un joueur pouvait en déposer un et croire sa colorisation en place.
-test('ce que Cyber Pinball demande pour les couleurs du DMD ne cite aucun format que VPX ne lit pas', () => {
+// qu'aucun plugin ne lisait alors : un joueur pouvait en déposer un et croire sa colorisation en place.
+test('ce que Cyber Pinball demande pour les couleurs du DMD ne cite aucun format illisible', () => {
   const fr = EXPECTED_LABELS.altcolor;
   const en = waitlistEn[fr];
   assert.ok(en, `traduction anglaise manquante : ${fr}`);

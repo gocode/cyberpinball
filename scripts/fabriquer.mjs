@@ -130,6 +130,7 @@ for (const name of fs.readdirSync(installerDir)) {
 // manque), MediaPipe pour la webcam (le seul script classique et son WebAssembly) et le modèle du visage.
 {
   const { buildVision3d, VISION3D_SOURCE, VPX_PLUGIN_BUILDS } = await import('./vision3d.mjs');
+  const { PIN2COLOR_DLL } = await import('./pin2color.mjs');
   const dll = buildVision3d({ quiet: true });
   if (dll) {
     const dir = path.join(stage, 'natif', 'vision3d');
@@ -155,16 +156,26 @@ for (const name of fs.readdirSync(installerDir)) {
       fs.copyFileSync(path.join(VISION3D_SOURCE, 'cyberpinball-dmd.cfg'), path.join(dmdDir, 'plugin.cfg'));
       console.log(`Plugin du DMD : ${path.join('natif', 'cyberpinball-dmd', path.basename(dmdDll))}`);
     }
+    // Plugin « CyberPinballPac » (colorisations .pac) et pin2color64.dll à côté de lui (posée par buildVision3d, prise
+    // hors du dépôt : scripts/pin2color.mjs). Sans elle, ni l'un ni l'autre ne partent.
+    const pacDll = path.join(path.dirname(dll), 'plugin-cyberpinballpac64.dll');
+    if (fs.existsSync(pacDll) && fs.existsSync(path.join(path.dirname(dll), PIN2COLOR_DLL))) {
+      const pacDir = path.join(stage, 'natif', 'cyberpinball-pac');
+      fs.mkdirSync(pacDir, { recursive: true });
+      for (const name of [path.basename(pacDll), PIN2COLOR_DLL]) fs.copyFileSync(path.join(path.dirname(dll), name), path.join(pacDir, name));
+      fs.copyFileSync(path.join(VISION3D_SOURCE, 'cyberpinball-pac.cfg'), path.join(pacDir, 'plugin.cfg'));
+      console.log(`Plugin des colorisations .pac : ${path.join('natif', 'cyberpinball-pac', path.basename(pacDll))}`);
+    }
     // Les mêmes plugins construits pour les autres API de VPX (10.9.0) : natif\<dossier>\vpx-<version>, à côté du
     // plugin.cfg commun ; chaque VPX reçoit le jeu de sa version (app/src/vpx-plugins.ts, vpxPluginSet).
     for (const [version, built] of Object.entries(VPX_PLUGIN_BUILDS)) {
       if (version === '10.8.1') continue;
-      for (const [folder, name] of [['vision3d', 'plugin-vision3d64.dll'], ['cyberpinball', 'plugin-cyberpinball64.dll'], ['cyberpinball-dmd', 'plugin-cyberpinballdmd64.dll']]) {
+      for (const [folder, name, ...extras] of [['vision3d', 'plugin-vision3d64.dll'], ['cyberpinball', 'plugin-cyberpinball64.dll'], ['cyberpinball-dmd', 'plugin-cyberpinballdmd64.dll'], ['cyberpinball-pac', 'plugin-cyberpinballpac64.dll', PIN2COLOR_DLL]]) {
         const from = path.join(built, name);
         if (!fs.existsSync(from) || !fs.existsSync(path.join(stage, 'natif', folder, 'plugin.cfg'))) continue;
         const to = path.join(stage, 'natif', folder, `vpx-${version}`);
         fs.mkdirSync(to, { recursive: true });
-        fs.copyFileSync(from, path.join(to, name));
+        for (const file of [name, ...extras]) fs.copyFileSync(path.join(built, file), path.join(to, file));
         console.log(`Plugin ${folder} pour VPX ${version} : ${path.join('natif', folder, `vpx-${version}`, name)}`);
       }
     }

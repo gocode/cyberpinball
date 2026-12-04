@@ -12,6 +12,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cmakePath } from './casque-vr.mjs';
+import { poserPin2color } from './pin2color.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const VISION3D_SOURCE = path.join(repo, 'packages', 'vpx-vision3d');
@@ -51,6 +52,8 @@ export function buildVision3d({ quiet = false } = {}) {
   // Témoin d'une construction réussie : tout ce qui est dans Release répond aux sources de cet instant, même un banc
   // que MSBuild n'a pas refait (à jour). Les essais écartent un banc plus ancien que ses sources (test/banc-natif.ts).
   fs.writeFileSync(VISION3D_BUILT, `${new Date().toISOString()}\n`);
+  // pin2color64.dll à côté du plugin des .pac (scripts/pin2color.mjs : prise hors du dépôt).
+  if (!poserPin2color(Object.values(VPX_PLUGIN_BUILDS))) console.log('Colorisations .pac : pin2color absent, le plugin des .pac restera inactif (scripts/pin2color.mjs).');
   return VISION3D_DLL;
 }
 

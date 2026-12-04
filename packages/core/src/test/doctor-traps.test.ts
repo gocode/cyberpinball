@@ -223,7 +223,9 @@ const TRAPS: Trap[] = [
   // Couleurs du DMD (dmdcolors.ts) : colorisation PIN2DMD déposée seule, rangée sous le nom de son fichier (21/11/2026).
   { code: 'dmdColorsMisnamed', arm: (folder) => write(path.join(folder, 'vni', 'pin2dmd', 'pin2dmd.pal'), 'pal') },
   { code: 'dmdColorsOtherRom', arm: (folder) => write(path.join(folder, 'serum', 'afm_11', 'afm_11.cRZ'), 'crz') },
-  { code: 'dmdColorsUnread', arm: (folder) => write(path.join(folder, 'vni', 'afm_113b', 'pin2dmd.pac'), 'pac') },
+  { code: 'dmdColorsUnread', arm: (folder) => write(path.join(folder, 'serum', 'afm_113b', 'afm_113b.cROM'), 'crom') },
+  // Colorisation .pac sur un PC sans le Visual C++ 2013 que pin2color demande.
+  { code: 'dmdColorsPacRuntime', arm: (folder) => write(path.join(folder, 'vni', 'afm_113b', 'pin2dmd.pac'), 'pac'), ctx: (folder) => ({ systemDir: path.join(folder, 'system32-vide') }) },
   // Sons remasterisés (altsoundpack.ts) : un .wav posé dans music, le plugin AltSound ferme VPX (0xC0000005).
   { code: 'altsoundCrash', arm: (folder) => write(path.join(folder, 'altsound', 'afm_113b', 'music', 'theme.wav'), 'wav') },
   {

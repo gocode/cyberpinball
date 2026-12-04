@@ -552,6 +552,8 @@ export interface GlobalDmdFolders {
   serum?: string;
   /** Dossier qui contient <rom>\<rom>.pal : [Plugin.VNI] VniPath. */
   vni?: string;
+  /** Dossier qui contient <rom>\pin2dmd.pac : [Plugin.CyberPinballPac] PacPath. */
+  pac?: string;
   /** Mises en page de ScoreView qui remplissent la fenêtre du DMD (scoreviewlayouts.ts) : [Plugin.ScoreView] LayoutFolder. */
   scoreview?: string;
 }
@@ -560,7 +562,8 @@ export interface GlobalDmdFolders {
  * Dossiers communs à toutes les tables, sous la racine : <racine>\pinmame (avec
  * roms\) et sa colorisation <racine>\pinmame\altcolor\<rom>\. Chaque plugin cherche
  * d'abord à côté de la table (pinmame\roms, serum\<rom>, vni\<rom>,
- * pinmame\altcolor\<rom>), puis dans ce dossier global (PinMAMEPlugin.cpp, serum.cpp, vni.cpp).
+ * pinmame\altcolor\<rom>), puis dans ce dossier global (PinMAMEPlugin.cpp, serum.cpp, vni.cpp ;
+ * packages/vpx-vision3d/src/pac-recherche.h pour les .pac).
  */
 export function findGlobalDmdFolders(root: string): GlobalDmdFolders {
   const folders: GlobalDmdFolders = {};
@@ -571,6 +574,7 @@ export function findGlobalDmdFolders(root: string): GlobalDmdFolders {
     subdirs(altcolor).some((rom) => listSafe(path.join(altcolor, rom)).some((f) => exts.includes(path.extname(f).toLowerCase())));
   if (has(['.crz', '.cromc'])) folders.serum = altcolor;
   if (has(['.pal', '.vni'])) folders.vni = altcolor;
+  if (has(['.pac'])) folders.pac = altcolor;
   return folders;
 }
 
@@ -583,6 +587,7 @@ export function vpxFolderDefaults(folders: GlobalDmdFolders, profile?: Pick<VpxP
   if (folders.pinmame) defaults.push({ section: 'Plugin.PinMAME', key: 'PinMAMEPath', value: folders.pinmame });
   if (folders.serum) defaults.push({ section: 'Plugin.Serum', key: 'SerumPath', value: folders.serum });
   if (folders.vni) defaults.push({ section: 'Plugin.VNI', key: 'VniPath', value: folders.vni });
+  if (folders.pac) defaults.push({ section: 'Plugin.CyberPinballPac', key: 'PacPath', value: folders.pac });
   if (folders.scoreview) defaults.push({ section: `Plugin.${scoreViewPlugin(profile)}`, key: 'LayoutFolder', value: folders.scoreview });
   return defaults;
 }
