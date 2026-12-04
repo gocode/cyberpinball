@@ -91,4 +91,6 @@ export const messages: Record<string, string> = {
   'Le son d’une borne peut arriver un peu après l’image (ampli, barre de son, Bluetooth). Si tes frappes semblent toujours en retard ou en avance, corrige ici, par pas de 5 ms.':
     'A cabinet’s sound can arrive slightly after the picture (amplifier, soundbar, Bluetooth). If your hits always seem late or early, correct it here, in 5 ms steps.',
   '−5 / +5 ms': '−5 / +5 ms',
+  'régler': 'adjust',
+  'valider': 'confirm',
 };
