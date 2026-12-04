@@ -1,3 +1,4 @@
+import { isDudesCabMx } from './led-dudescab-mx';
 // Animations des LED hors partie : relie le moteur du cœur (packages/core/src/led-animations.ts) au
 // pilote des LED (led-live.ts) et au front-end.
 //
@@ -118,7 +119,7 @@ export function createLedAnimations(options: LedAnimationsOptions): LedAnimation
   /** Bandes que l'on peut piloter : décrites, sur un port, sans problème. */
   const usable = (): CabinetLeds | undefined => {
     const leds = options.leds();
-    return leds && leds.strips.length && !ledsOnBoard(leds.controller) && !ledProblems(leds).length ? leds : undefined;
+    return leds && leds.strips.length && (isDudesCabMx(leds) || (!ledsOnBoard(leds.controller) && !ledProblems(leds).length)) ? leds : undefined;
   };
 
   /** L'ouverture a démarré : ses animations LED ont leur instant de départ. */

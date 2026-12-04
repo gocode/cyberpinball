@@ -19,6 +19,7 @@
 // (animations du front-end) et « test » (outil de configuration, passe devant).
 
 import * as dgram from 'node:dgram';
+import { isDudesCabMx, type DudesCabMxLeds, type DudesCabMxLink } from './led-dudescab-mx';
 import {
   ARTNET_PORT,
   LED_ALL,
@@ -119,6 +120,7 @@ export interface LedTransports {
 
 export interface LedServiceOptions {
   transports?: LedTransports;
+  openDudesCabMx?: (leds: DudesCabMxLeds) => DudesCabMxLink;
   /** Images par seconde (30 par défaut). */
   fps?: number;
   /** Attente (remplaçable : les essais n'attendent pas). */
@@ -298,6 +300,7 @@ export function createLedService(options: LedServiceOptions = {}): LedService {
   let wanted = false;
   let gameActive = false;
   let master = 1;
+  let mx: DudesCabMxLink | undefined;
   let serial: LedSerialLink | undefined;
   let serialConfig: StripSerialConfig | undefined;
   let udp: LedUdpLink | undefined;
@@ -430,7 +433,8 @@ export function createLedService(options: LedServiceOptions = {}): LedService {
       log(`LED : ${e.code} : ${e.detail ?? e.message}`);
       throw e;
     };
-    if (ledsOnBoard(current.controller)) {
+    const openMx = isDudesCabMx(current) ? options.openDudesCabMx : undefined;
+    if (!openMx && ledsOnBoard(current.controller)) {
       fail(
         new LedError(
           'on-board',
@@ -438,11 +442,12 @@ export function createLedService(options: LedServiceOptions = {}): LedService {
         ),
       );
     }
-    const problems = ledProblems(current);
+    const problems = openMx ? [] : ledProblems(current);
     if (problems.length) fail(new LedError('not-configured', problems[0]!));
     setState('connecting');
     try {
-      if (current.controller === 'ArtNet') await connectNetwork(current);
+      if (openMx && isDudesCabMx(current)) mx = openMx(current);
+      else if (current.controller === 'ArtNet') await connectNetwork(current);
       else await connectSerial(current);
     } catch (e) {
       if (g !== generation) throw e;
@@ -467,6 +472,9 @@ export function createLedService(options: LedServiceOptions = {}): LedService {
     timer = undefined;
     const link = serial;
     const socket = udp;
+    const mxLink = mx;
+    mx = undefined;
+    mxLink?.close();
     serial = undefined;
     udp = undefined;
     lastSent = undefined;
@@ -479,7 +487,8 @@ export function createLedService(options: LedServiceOptions = {}): LedService {
     const current = leds;
     if (!current) return;
     try {
-      if (serial && serialConfig) {
+      if (mx) await mx.off();
+      else if (serial && serialConfig) {
         const link = serial;
         const config = { ...serialConfig, timeoutMs: Math.min(serialConfig.timeoutMs, OFF_TIMEOUT_MS) };
         await Promise.race([send(link, config, STRIP_OFF_PACKETS), sleep(OFF_TIMEOUT_MS * 3)]);
@@ -536,10 +545,13 @@ export function createLedService(options: LedServiceOptions = {}): LedService {
     sending = true;
     const g = generation;
     try {
-      const outputs = ledWireOutputs(current, next, master);
-      if (serial && serialConfig) await send(serial, serialConfig, stripFramePackets(serialConfig, outputs));
-      else if (udp) {
-        for (const f of artnetFrames(current, outputs)) await udp.send(artnetPacket(f.universe, f.data, sequence++ & 255), artnetTarget(current), ARTNET_PORT);
+      if (mx) await mx.send(next, master);
+      else {
+        const outputs = ledWireOutputs(current, next, master);
+        if (serial && serialConfig) await send(serial, serialConfig, stripFramePackets(serialConfig, outputs));
+        else if (udp) {
+          for (const f of artnetFrames(current, outputs)) await udp.send(artnetPacket(f.universe, f.data, sequence++ & 255), artnetTarget(current), ARTNET_PORT);
+        }
       }
       lastSent = next;
       lastSentAt = now();
