@@ -518,9 +518,10 @@ export type PhoneMessage =
   | { t: 'jb'; s: number; op: RemoteJukeboxOp; key?: string; fraction?: number }
   /**
    * Volume de la borne (le son de Windows, comme ses boutons Volume −, Volume + et Muet) : une
-   * commande, ou « read » pour le seul niveau. Dans tous les modes : menu, partie, applications.
+   * commande, ou « read » pour le seul niveau. « set » : la réglette glissée au doigt, `p` le niveau
+   * voulu (0 à 100). Dans tous les modes : menu, partie, applications.
    */
-  | { t: 'vol'; s: number; c: RemoteVolumeCommand }
+  | { t: 'vol'; s: number; c: RemoteVolumeCommand; p?: number }
   /** Miroir du navigateur (remote-mirror.ts) : demande, accusé d'image, appui, glissement. */
   | MirrorMessage
   | { t: 'ping'; s: number }
@@ -546,8 +547,8 @@ export type RemoteInstantAct = (typeof REMOTE_INSTANT_ACTS)[number];
 export const REMOTE_JUKEBOX_OPS = ['open', 'row', 'play', 'up', 'pause', 'shuffle', 'repeat', 'seek', 'next', 'prev', 'manage', 'exit'] as const;
 export type RemoteJukeboxOp = (typeof REMOTE_JUKEBOX_OPS)[number];
 
-/** Commandes du volume de la borne au téléphone ; « read » ne change rien. */
-export const REMOTE_VOLUME_COMMANDS = ['up', 'down', 'mute', 'read'] as const;
+/** Commandes du volume de la borne au téléphone ; « read » ne change rien, « set » va au niveau `p`. */
+export const REMOTE_VOLUME_COMMANDS = ['up', 'down', 'mute', 'read', 'set'] as const;
 export type RemoteVolumeCommand = (typeof REMOTE_VOLUME_COMMANDS)[number];
 
 const finite = (v: unknown, max: number): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= max;
@@ -643,7 +644,10 @@ export function parsePhoneMessage(raw: unknown): PhoneMessage | undefined {
       return { t: 'jb', s, op: m.op as RemoteJukeboxOp, ...(key ? { key } : {}), ...(fraction !== undefined ? { fraction } : {}) };
     }
     case 'vol':
-      return (REMOTE_VOLUME_COMMANDS as readonly unknown[]).includes(m.c) ? { t: 'vol', s, c: m.c as RemoteVolumeCommand } : undefined;
+      if (!(REMOTE_VOLUME_COMMANDS as readonly unknown[]).includes(m.c)) return undefined;
+      // « set » seul porte un niveau : un entier de 0 à 100, rien d'autre.
+      if (m.c === 'set') return Number.isInteger(m.p) && (m.p as number) >= 0 && (m.p as number) <= 100 ? { t: 'vol', s, c: 'set', p: m.p as number } : undefined;
+      return { t: 'vol', s, c: m.c as RemoteVolumeCommand };
     case 'chat-open':
       if (m.key === undefined || m.key === null) return { t: 'chat-open', s };
       return isChatKey(m.key) ? { t: 'chat-open', s, key: m.key } : undefined;

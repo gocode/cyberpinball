@@ -1710,7 +1710,7 @@ const phoneRemote = createPhoneRemote({
   firewall: async () => socialFirewall.state() ?? (await socialFirewall.check()),
   fromSources: !app.isPackaged,
   // Le volume de la borne au téléphone : le même réglage que ses boutons de volume (cabinet-volume.ts).
-  volume: (command) => cabinetVolume?.remote(command) ?? { none: t('Le son de la borne ne se règle pas d’ici : aucune sortie audio trouvée.') },
+  volume: (command, percent) => cabinetVolume?.remote(command, percent) ?? { none: t('Le son de la borne ne se règle pas d’ici : aucune sortie audio trouvée.') },
   mayReadImage: (file) => parentalMediaAllowed(file, true),
   allowControl: () => !parentalRemoteBlocked(),
 });

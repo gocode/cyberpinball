@@ -128,9 +128,9 @@ ${run.stderr}`;
   }
 });
 
-test('volume de la borne au téléphone : réglette, Volume + et − (tenu), Muet, en partie, sans sortie audio, retour d’Android, de bout en bout', { skip: (electron ? false : 'Electron sous Windows requis') || withoutInternal(), timeout: 200_000 }, () => {
-  // interne/demos/demo-telephone-volume.cjs : la vraie page du téléphone hors écran ; le volume de la
-  // borne simulé avec son vrai calcul (volumeAfter), le son de Windows jamais touché.
+test('volume de la borne au téléphone : barre touchée et glissée, clavier, Muet, en partie, sans sortie audio, retour d’Android, de bout en bout', { skip: (electron ? false : 'Electron sous Windows requis') || withoutInternal(), timeout: 200_000 }, () => {
+  // Démonstration interne du volume au téléphone : la vraie page du téléphone hors écran ; le volume
+  // de la borne simulé avec son vrai calcul (volumeAt, volumeAfter), le son de Windows jamais touché.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-telephone-volume-'));
   try {
     const env: NodeJS.ProcessEnv = { ...process.env, CYBERPINBALL_HORS_ECRAN: '1', CYBERPINBALL_RESEAU: 'simule', CP_TELECOMMANDE_OUT: dir, CP_TELECOMMANDE_CAPTURES: '0', CYBERPINBALL_LANGUE: 'fr' };
@@ -143,20 +143,28 @@ test('volume de la borne au téléphone : réglette, Volume + et − (tenu), Mue
     for (const step of [
       'au menu : le bouton du volume est dans la barre du haut',
       'la réglette montre le niveau de la borne (50 %)',
-      'Volume + : 55 %, comme le bouton de la borne',
-      'Volume + tenu : l’appui se répète tant que le doigt reste',
-      'le doigt levé, la répétition s’arrête',
+      'la réglette n’a plus de boutons Volume − / +',
+      'la barre est une réglette (slider) pour les lecteurs d’écran',
+      'toucher la barre à 80 % : la borne y va',
+      'la seconde sortie suit du même écart',
+      'glisser : le niveau part à la borne pendant le geste, sans rafale',
+      'doigt levé à 20 % : la borne est à 20 %',
+      'le dernier niveau est bien arrivé',
+      'glisser vers la droite : 70 %',
+      'au clavier, flèche droite : +5 %',
       'Muet : « Son coupé », comme la pastille de la borne',
+      'son coupé, toucher la barre : le son revient au niveau touché',
       'le retour d’Android replie la réglette',
-      'pendant une partie : Volume − baisse le son du flipper',
+      'pendant une partie : la barre glissée baisse le son du flipper',
       'sans sortie audio : la réglette dit pourquoi',
-      'sans sortie audio : les boutons sont grisés',
+      'sans sortie audio : la barre et Muet sont grisés',
+      'sans sortie audio : toucher la barre n’envoie rien',
       'réglé avec un bémol : la réglette dit que Windows n’a pas pris le réglage partout',
-      'avec le bémol, les boutons restent utilisables',
+      'avec le bémol, la barre et Muet restent utilisables',
       'la note disparaît quand le réglage a pris partout',
       'au navigateur : le bouton du volume est dans la barre du haut',
       'au navigateur : toucher le haut-parleur ouvre la réglette',
-      'au navigateur : Volume − arrive à la borne',
+      'au navigateur : la barre touchée arrive à la borne',
       'petit Android (320 × 568) : la barre du haut et la réglette tiennent dans la largeur',
       'garde-fou de mise en page',
     ])

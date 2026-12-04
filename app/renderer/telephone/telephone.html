@@ -44,14 +44,15 @@
       <!-- Au navigateur : masque les barres pour donner tout l'écran au pavé ou au miroir (telephone-immersif.js). -->
       <button type="button" class="top-immersive" id="top-immersive" aria-pressed="false"></button>
     </header>
-    <!-- La réglette du volume, sous la barre du haut : Volume −, le niveau, Volume +, Muet. -->
+    <!-- La réglette du volume, sous la barre du haut : le niveau, glissé au doigt, puis Muet. -->
     <section class="volume" id="volume" role="group" hidden>
-      <button type="button" class="volume-btn" id="volume-minus"></button>
       <div class="volume-level">
-        <div class="volume-track" id="volume-track" role="meter" aria-valuemin="0" aria-valuemax="100"><span class="volume-fill" id="volume-fill"></span></div>
+        <div class="volume-track" id="volume-track" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100">
+          <span class="volume-rail" id="volume-rail"><span class="volume-fill" id="volume-fill"></span></span>
+          <span class="volume-thumb" id="volume-thumb"></span>
+        </div>
         <span class="volume-value" id="volume-value"></span>
       </div>
-      <button type="button" class="volume-btn" id="volume-plus"></button>
       <button type="button" class="volume-btn volume-mute" id="volume-mute"></button>
       <p class="volume-note" id="volume-note" hidden></p>
     </section>

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { BUTTONS, DEFAULT_BUTTONS, buttonInfo, gameKeys, recordButton, vpxVolumeSettings } from '../buttons';
-import { ButtonTally, MUTE_HOLD_MS, VOLUME_BADGE_SIZE, VolumeButtons, gameNoticeBounds, volumeNoEffectLine, volumeAfter, unappliedOutputs, volumeOutputIds, volumeView, type OutputVolume, type VolumeButton } from '../index';
+import { ButtonTally, MUTE_HOLD_MS, VOLUME_BADGE_SIZE, VolumeButtons, gameNoticeBounds, volumeNoEffectLine, volumeAfter, volumeAt, unappliedOutputs, volumeOutputIds, volumeView, type OutputVolume, type VolumeButton } from '../index';
 import { IniDocument } from '../ini';
 import { planVpxSync } from '../sync';
 import type { Cabinet, CabinetButtons } from '../model';
@@ -73,6 +73,17 @@ test('volume : plusieurs sorties bougent du même pas que la première, leur éc
   const muted = volumeAfter(two, 'mute');
   assert.deepEqual(muted.map((o) => o.muted), [true, true], 'Muet : toutes les sorties');
   assert.deepEqual(levels(muted), [0.5, 0.8], 'le niveau reste, pour le son rétabli');
+});
+
+test('réglette glissée au téléphone : la première sortie au niveau voulu, sans grille, les autres du même écart, le son rétabli', () => {
+  const two: OutputVolume[] = [
+    { id: 'fronton', level: 0.5, muted: true },
+    { id: 'plateau', level: 0.8, muted: true },
+  ];
+  assert.deepEqual(volumeAt(two, 0.37), [{ id: 'fronton', level: 0.37, muted: false }, { id: 'plateau', level: 0.67, muted: false }]);
+  assert.deepEqual(levels(volumeAt(two, 1)), [1, 1], 'chacune bornée à 100 %');
+  assert.deepEqual(levels(volumeAt(two, -0.2)), [0, 0.3], 'jamais sous 0');
+  assert.deepEqual(volumeAt([], 0.5), []);
 });
 
 test('Volume − maintenu : retour au niveau d’avant l’appui, son coupé, ou rétabli s’il l’était', () => {
