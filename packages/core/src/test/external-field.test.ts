@@ -77,18 +77,24 @@ test('Windows : UI Automation lit le champ du programme qui a le clavier', { ski
   // Les indices de la table d'IUIAutomation sont justes si le processus de l'élément qui a le clavier
   // est celui de la fenêtre au premier plan (quelques essais : le premier plan peut changer entre deux lectures).
   let ok = false;
+  let compared = false;
   let last = '';
   for (let i = 0; i < 5 && !ok; i++) {
     const fg = win.foregroundWindow();
     const el = win.focusedElement();
     const fg2 = win.foregroundWindow();
     last = JSON.stringify({ fg: fg?.pid, el, fg2: fg2?.pid });
+    if (el) {
+      assert.ok(el.controlType >= 50000 && el.controlType < 50100, `type de contrôle UIA : ${last}`);
+      assert.equal(typeof el.isPassword, 'boolean');
+    }
     if (!fg || !el || fg.pid !== fg2?.pid) continue;
-    assert.ok(el.controlType >= 50000 && el.controlType < 50100, `type de contrôle UIA : ${last}`);
-    assert.equal(typeof el.isPassword, 'boolean');
+    compared = true;
     ok = el.pid === fg.pid;
   }
-  if (!ok && !last.includes('"el":{')) return; // bureau sans élément focalisé (session de service) : rien à comparer
+  // Rien à comparer : bureau sans élément focalisé (session de service), ou sans fenêtre au premier plan
+  // (session verrouillée, bureau vide) ; Windows rend alors un élément d'un autre processus que personne ne voit.
+  if (!compared) return;
   assert.ok(ok, `le processus de l'élément focalisé est celui du premier plan : ${last}`);
 });
 

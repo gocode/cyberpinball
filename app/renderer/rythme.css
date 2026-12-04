@@ -1,0 +1,810 @@
+/*
+ * Jeu de rythme. Trois écrans, une page :
+ * html[data-role] dit lequel. Tailles en cqmin de la scène (n px pour 1080 px de petit côté :
+ * n / 10,8 cqmin), comme le front-end.
+ */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--void);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  cursor: none;
+  user-select: none;
+}
+
+#scene {
+  position: fixed;
+  inset: 0;
+  container-type: size;
+  overflow: hidden;
+}
+
+/* Playfield couché et tourné : la scène pivote dans les dimensions vues du joueur (comme frontend.css). */
+html[data-rotation='90'] #scene,
+html[data-rotation='270'] #scene {
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  width: 100vh;
+  height: 100vw;
+  transform: translate(-50%, -50%) rotate(var(--turned));
+}
+html[data-rotation='90'] {
+  --turned: 90deg;
+}
+html[data-rotation='270'] {
+  --turned: 270deg;
+}
+html[data-rotation='180'] #scene {
+  transform: rotate(180deg);
+}
+
+#toile {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+#calque {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* ---------- Textes communs ---------- */
+
+.marque {
+  font-weight: 250;
+  font-stretch: 125%;
+  letter-spacing: 0.42em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+.gestes {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 3.4cqmin;
+  display: flex;
+  justify-content: center;
+  gap: 3.2cqmin;
+  font-size: 1.9cqmin;
+  color: var(--ink-muted);
+  letter-spacing: 0.04em;
+}
+.gestes b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* ---------- Accueil (playfield) ---------- */
+
+.accueil {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.accueil .titre {
+  margin-top: 17cqh;
+  font-size: 8.6cqmin;
+  padding-left: 0.42em;
+  text-shadow: 0 0 2.2cqmin rgba(54, 201, 180, 0.55), 0 0 6cqmin rgba(54, 201, 180, 0.25);
+}
+.accueil .sous-titre {
+  margin-top: 2.6cqmin;
+  font-size: 2.2cqmin;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  font-stretch: 112%;
+}
+
+/* Liste de choix : comme les listes du front-end (libellé, détail, barre verte), sans cartes. */
+.liste {
+  display: flex;
+  flex-direction: column;
+  width: 74cqmin;
+}
+.accueil .liste {
+  /* Au-dessus des récepteurs (ligne de frappe à 80 %) : aucun texte sur les anneaux. */
+  margin-top: auto;
+  margin-bottom: 29cqh;
+}
+.choix {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: 2.4cqmin;
+  min-height: 7.4cqmin;
+  padding: 1.1cqmin 2.6cqmin 1.1cqmin 3.4cqmin;
+  border-bottom: 1px solid rgba(36, 80, 74, 0.55);
+}
+.choix .libelle {
+  font-size: 3cqmin;
+  font-weight: 500;
+  line-height: 1.2;
+}
+.choix .detail {
+  font-size: 2cqmin;
+  color: var(--ink-muted);
+  text-align: right;
+}
+.choix.actif {
+  background: linear-gradient(90deg, rgba(139, 226, 58, 0.13), rgba(139, 226, 58, 0.02) 70%, transparent);
+}
+.choix.actif::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.9cqmin;
+  bottom: 0.9cqmin;
+  width: 0.55cqmin;
+  border-radius: 0.3cqmin;
+  background: var(--signal);
+  box-shadow: 0 0 1.4cqmin rgba(139, 226, 58, 0.7);
+}
+.choix.actif .libelle {
+  color: #fff;
+}
+.choix.grise .libelle,
+.choix.grise .sous {
+  color: var(--ink-faint);
+}
+.choix.grise .detail {
+  color: var(--ink-faint);
+}
+
+/* ---------- Choix du morceau ---------- */
+
+.ecran-plein {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 3cqmin 4cqmin 9cqmin;
+}
+.ecran-plein > .marque {
+  font-size: 2.1cqmin;
+  color: var(--ink-muted);
+}
+.ecran-plein > .marque b {
+  color: var(--signal);
+  font-weight: 400;
+}
+.ecran-plein h1 {
+  margin: 4.2cqmin 0 0;
+  font-size: 5cqmin;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+
+.niveaux {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  margin-top: 3cqmin;
+  border-bottom: 1px solid var(--line-strong);
+}
+.niveaux .geste {
+  display: flex;
+  align-items: center;
+  padding: 0 1.6cqmin;
+  font-size: 1.9cqmin;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+.niveau {
+  flex: 1;
+  padding: 1.5cqmin 0 1.7cqmin;
+  text-align: center;
+  font-size: 2.5cqmin;
+  color: var(--ink-muted);
+  position: relative;
+}
+.analyse .niveaux {
+  width: 88cqmin;
+}
+.niveau small {
+  display: block;
+  white-space: nowrap;
+  margin-top: 0.3cqmin;
+  font-size: 1.9cqmin;
+  color: var(--ink-faint);
+}
+.niveau.actif {
+  color: #fff;
+}
+.niveau.actif::after {
+  content: '';
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  bottom: -1px;
+  height: 0.45cqmin;
+  border-radius: 0.3cqmin;
+  background: var(--signal);
+  box-shadow: 0 0 1.2cqmin rgba(139, 226, 58, 0.75);
+}
+
+.morceaux {
+  flex: 1;
+  width: 100%;
+  margin-top: 1.4cqmin;
+  overflow: hidden;
+  position: relative;
+}
+.morceaux .defile {
+  position: absolute;
+  left: 0;
+  right: 0;
+  transition: transform 180ms ease-out;
+}
+.groupe {
+  padding: 2.6cqmin 0 0.9cqmin 3.4cqmin;
+  font-size: 1.9cqmin;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--meta);
+}
+.morceau.choix {
+  grid-template-columns: 7.4cqmin 1fr auto;
+  min-height: 9.6cqmin;
+}
+.vignette {
+  width: 7.4cqmin;
+  height: 7.4cqmin;
+  border-radius: 0.6cqmin;
+  background: #0b1715 center / cover no-repeat;
+  box-shadow: inset 0 0 0 1px rgba(98, 119, 111, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.vignette svg {
+  width: 3.6cqmin;
+  height: 3.6cqmin;
+  opacity: 0.55;
+  color: #9bada7;
+  stroke-width: 1.6;
+}
+.choix.grise .vignette {
+  filter: grayscale(1) brightness(0.55);
+}
+.morceau .textes {
+  min-width: 0;
+}
+.morceau .libelle {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.morceau .sous {
+  margin-top: 0.4cqmin;
+  font-size: 2cqmin;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.morceau .detail b {
+  display: block;
+  font-size: 2.3cqmin;
+  font-weight: 500;
+  color: var(--ink);
+}
+.etiquette {
+  display: inline-block;
+  font-size: 1.9cqmin;
+  letter-spacing: 0.04em;
+}
+.etiquette.prete {
+  color: var(--signal);
+}
+.vide {
+  margin-top: 8cqmin;
+  font-size: 2.6cqmin;
+  line-height: 1.5;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+/* ---------- Analyse ---------- */
+
+.analyse {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3cqmin 4cqmin 9cqmin;
+}
+.analyse > .marque {
+  align-self: flex-start;
+  font-size: 2.1cqmin;
+  color: var(--ink-muted);
+}
+.analyse .pochette {
+  margin-top: 9cqh;
+  width: 30cqmin;
+  height: 30cqmin;
+  border-radius: 1cqmin;
+  background: #0b1715 center / cover no-repeat;
+  box-shadow: 0 0 0 1px rgba(98, 119, 111, 0.35), 0 2cqmin 6cqmin rgba(0, 0, 0, 0.6);
+}
+.analyse .morceau-titre {
+  margin-top: 4cqmin;
+  font-size: 4.2cqmin;
+  font-weight: 500;
+  text-align: center;
+  max-width: 88cqmin;
+}
+.analyse .morceau-artiste {
+  margin-top: 1cqmin;
+  font-size: 2.5cqmin;
+  color: var(--ink-muted);
+}
+.analyse .forme {
+  margin-top: 5cqmin;
+  width: 88cqmin;
+  height: 16cqmin;
+}
+.etapes {
+  margin-top: 3.2cqmin;
+  width: 70cqmin;
+  display: flex;
+  flex-direction: column;
+  gap: 1.3cqmin;
+  font-size: 2.3cqmin;
+}
+.etape {
+  display: grid;
+  grid-template-columns: 3.4cqmin 1fr auto;
+  align-items: center;
+  color: var(--ink-faint);
+}
+.etape .puce {
+  width: 1.4cqmin;
+  height: 1.4cqmin;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+}
+.etape.faite {
+  color: var(--ink-muted);
+}
+.etape.faite .puce {
+  background: var(--signal);
+  border-color: var(--signal);
+  box-shadow: 0 0 1cqmin rgba(139, 226, 58, 0.6);
+}
+.etape.encours {
+  color: var(--ink);
+}
+.etape.encours .puce {
+  border-color: var(--signal);
+  box-shadow: 0 0 1cqmin rgba(139, 226, 58, 0.5);
+}
+.etape .valeur {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.analyse .resume {
+  margin-top: 4cqmin;
+  font-size: 2.6cqmin;
+  color: var(--ink-muted);
+  text-align: center;
+}
+.analyse .resume b {
+  color: #fff;
+  font-weight: 500;
+}
+.analyse .erreur {
+  margin-top: 4cqmin;
+  font-size: 2.6cqmin;
+  color: var(--danger);
+  text-align: center;
+  max-width: 80cqmin;
+}
+
+/* ---------- Partie : bandeau du haut, jugements ---------- */
+
+.bandeau {
+  position: absolute;
+  left: 4cqmin;
+  right: 4cqmin;
+  top: 2.6cqmin;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  font-size: 1.9cqmin;
+  color: var(--ink-muted);
+}
+.bandeau .titre-court {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bandeau .titre-court b {
+  color: var(--ink);
+  font-weight: 500;
+}
+.bandeau .score {
+  font-size: 3.4cqmin;
+  font-weight: 300;
+  font-stretch: 112%;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+.bandeau .fil {
+  grid-column: 1 / -1;
+  margin-top: 1.2cqmin;
+  height: 0.3cqmin;
+  background: rgba(36, 80, 74, 0.6);
+  border-radius: 0.2cqmin;
+  overflow: hidden;
+}
+.bandeau .fil i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #36c9b4, #8be23a);
+  box-shadow: 0 0 1cqmin rgba(139, 226, 58, 0.8);
+}
+
+.depart {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 36cqh;
+  text-align: center;
+}
+.depart .compte {
+  font-size: 14cqmin;
+  font-weight: 200;
+  font-stretch: 125%;
+  color: #fff;
+  text-shadow: 0 0 3cqmin rgba(54, 201, 180, 0.6);
+}
+.depart .consigne {
+  margin-top: 2cqmin;
+  font-size: 2.4cqmin;
+  color: var(--ink-muted);
+}
+
+/* ---------- Pause, fin ---------- */
+
+.voile {
+  position: absolute;
+  inset: 0;
+  background: rgba(3, 8, 7, 0.78);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.voile h2 {
+  margin: 0 0 5cqmin;
+  font-size: 4.6cqmin;
+  font-weight: 300;
+  letter-spacing: 0.3em;
+  padding-left: 0.3em;
+  text-transform: uppercase;
+  font-stretch: 125%;
+}
+
+.fin {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3cqmin 4cqmin 9cqmin;
+  background: radial-gradient(ellipse 80% 45% at 50% 30%, rgba(3, 8, 7, 0.2), rgba(3, 8, 7, 0.86) 70%);
+}
+.fin > .marque {
+  align-self: flex-start;
+  font-size: 2.1cqmin;
+  color: var(--ink-muted);
+}
+.fin .titre-morceau {
+  margin-top: 8cqh;
+  font-size: 2.6cqmin;
+  color: var(--ink-muted);
+  text-align: center;
+}
+.fin .rang {
+  margin-top: 2.4cqmin;
+  font-size: 11cqmin;
+  font-weight: 200;
+  font-stretch: 125%;
+  letter-spacing: 0.18em;
+  padding-left: 0.18em;
+  text-transform: uppercase;
+  color: #fff;
+  text-shadow: 0 0 2.6cqmin rgba(139, 226, 58, 0.55), 0 0 8cqmin rgba(54, 201, 180, 0.35);
+}
+.etoiles {
+  margin-top: 2cqmin;
+  display: flex;
+  gap: 1.6cqmin;
+}
+.etoiles svg {
+  width: 5cqmin;
+  height: 5cqmin;
+  color: #62776f;
+  stroke-width: 1.2;
+}
+.etoiles svg.pleine {
+  color: #ffe2a0;
+  fill: #ffe2a0;
+  filter: drop-shadow(0 0 6px rgba(255, 226, 160, 0.8));
+}
+.fin .score-final {
+  margin-top: 4.4cqmin;
+  font-size: 7.4cqmin;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+.fin .record {
+  margin-top: 0.8cqmin;
+  font-size: 2.1cqmin;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--signal);
+}
+.chiffres {
+  margin-top: 5cqmin;
+  width: 78cqmin;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 6cqmin;
+}
+.chiffre {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 1.3cqmin 0;
+  border-bottom: 1px solid rgba(36, 80, 74, 0.55);
+  font-size: 2.4cqmin;
+  color: var(--ink-muted);
+}
+.chiffre b {
+  color: var(--ink);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.fin .conseil {
+  margin-top: 4cqmin;
+  max-width: 78cqmin;
+  font-size: 2.2cqmin;
+  line-height: 1.5;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+/* ---------- Décalage ---------- */
+
+.decalage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3cqmin 4cqmin 9cqmin;
+}
+.decalage > .marque {
+  align-self: flex-start;
+  font-size: 2.1cqmin;
+  color: var(--ink-muted);
+}
+.decalage h1 {
+  margin: 8cqh 0 0;
+  font-size: 4.6cqmin;
+  font-weight: 400;
+}
+.decalage p {
+  margin: 2.4cqmin 0 0;
+  max-width: 80cqmin;
+  font-size: 2.4cqmin;
+  line-height: 1.5;
+  color: var(--ink-muted);
+  text-align: center;
+}
+.decalage .liste {
+  /* Sous l'explication, loin des récepteurs. */
+  margin-top: 7cqmin;
+}
+.choix .valeur {
+  font-size: 3cqmin;
+  font-weight: 400;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Fronton ---------- */
+
+html[data-role='fronton'] #calque {
+  font-size: 2cqmin;
+}
+.fronton {
+  position: absolute;
+  inset: 0;
+}
+.cadre-clip {
+  position: absolute;
+  left: 25%;
+  width: 50%;
+  top: 9%;
+  aspect-ratio: 16 / 9;
+  border-radius: 0.8cqmin;
+  overflow: hidden;
+  background: #000;
+  box-shadow: 0 0 0 1px rgba(54, 201, 180, 0.35), 0 0 4cqmin rgba(54, 201, 180, 0.18);
+}
+.cadre-clip video,
+.cadre-clip img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.colonne {
+  position: absolute;
+  top: 9%;
+  bottom: 18%;
+  width: 21%;
+  display: flex;
+  flex-direction: column;
+}
+.colonne.gauche {
+  left: 2%;
+  align-items: flex-end;
+  text-align: right;
+}
+.colonne.droite {
+  right: 2%;
+  align-items: flex-start;
+}
+.etiquette-hud {
+  font-size: 2.6cqmin;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  font-stretch: 112%;
+}
+.valeur-hud {
+  margin-top: 1cqmin;
+  font-size: 9cqmin;
+  font-weight: 300;
+  font-stretch: 112%;
+  line-height: 1;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+.valeur-hud.moyenne {
+  font-size: 6.4cqmin;
+}
+.sous-hud {
+  margin-top: 1.4cqmin;
+  font-size: 2.8cqmin;
+  color: var(--ink-muted);
+}
+.sous-hud b {
+  color: var(--ink);
+  font-weight: 500;
+}
+.mult {
+  margin-top: 2.4cqmin;
+  font-size: 5.6cqmin;
+  font-weight: 500;
+  color: var(--signal);
+  text-shadow: 0 0 2cqmin rgba(139, 226, 58, 0.6);
+}
+.jauge {
+  margin-top: auto;
+  width: 100%;
+}
+.jauge .barre {
+  margin-top: 1.2cqmin;
+  height: 1.6cqmin;
+  border-radius: 1cqmin;
+  background: rgba(36, 80, 74, 0.55);
+  overflow: hidden;
+}
+.jauge .barre i {
+  display: block;
+  height: 100%;
+  border-radius: 1cqmin;
+  background: linear-gradient(90deg, #36c9b4, #a77bff, #ffe2a0);
+  box-shadow: 0 0 1.6cqmin rgba(255, 226, 160, 0.6);
+}
+.jauge .aide {
+  margin-top: 1cqmin;
+  font-size: 2.4cqmin;
+  color: var(--ink-muted);
+}
+.jauge.pleine .aide {
+  color: #ffe2a0;
+}
+.fil-fronton {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: 7%;
+}
+.fil-fronton .noms {
+  display: flex;
+  justify-content: space-between;
+  font-size: 2.8cqmin;
+  color: var(--ink-muted);
+}
+.fil-fronton .noms b {
+  color: var(--ink);
+  font-weight: 500;
+}
+.fil-fronton .trait {
+  margin-top: 1.4cqmin;
+  height: 0.5cqmin;
+  border-radius: 0.3cqmin;
+  background: rgba(36, 80, 74, 0.6);
+}
+.fil-fronton .trait i {
+  display: block;
+  height: 100%;
+  border-radius: 0.3cqmin;
+  background: linear-gradient(90deg, #36c9b4, #8be23a);
+  box-shadow: 0 0 1.4cqmin rgba(139, 226, 58, 0.8);
+}
+.fronton-centre {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.fronton-centre .marque {
+  font-size: 11cqmin;
+  padding-left: 0.42em;
+  text-shadow: 0 0 2.4cqmin rgba(54, 201, 180, 0.55), 0 0 7cqmin rgba(54, 201, 180, 0.25);
+}
+.fronton-centre .ligne {
+  margin-top: 3cqmin;
+  font-size: 3.4cqmin;
+  color: var(--ink-muted);
+}
+.fronton-centre .ligne b {
+  color: var(--ink);
+  font-weight: 500;
+}
+.fronton-centre .grand {
+  font-size: 13cqmin;
+  font-weight: 200;
+  font-stretch: 125%;
+  letter-spacing: 0.18em;
+  padding-left: 0.18em;
+  text-transform: uppercase;
+  text-shadow: 0 0 3cqmin rgba(139, 226, 58, 0.5);
+}
+.fronton-centre .pochette-fronton {
+  width: 34cqmin;
+  height: 34cqmin;
+  border-radius: 1cqmin;
+  background: #0b1715 center / cover no-repeat;
+  box-shadow: 0 0 0 1px rgba(98, 119, 111, 0.35), 0 2cqmin 6cqmin rgba(0, 0, 0, 0.6);
+  margin-bottom: 3cqmin;
+}
