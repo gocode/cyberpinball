@@ -268,6 +268,7 @@ Au premier démarrage, l'assistant enchaîne toutes les étapes. Ensuite, Menu s
 ### LED et retours (DOF)
 
 - **Les contrôleurs reconnus sans rien leur envoyer** (Pinscape, LedWiz, Teensy, DudesCab, PacLed…), le plugin DOF de VPX allumé, et ce qui empêche une LED de s'allumer dit clairement (configuration absente, contrôleur sans son fichier, Teensy non déclaré).
+- **Dude’s Cab MX dans le menu des tables.** Avec les animations LED activées, Cyber Pinball lit les bandes sur la Dude’s Cab connectée en mode MX. Le menu utilise la disposition et la luminosité de la carte, puis rend l’interface USB au DOF avant la partie. Cette détection prend en charge une seule carte MX connectée.
 - **La configuration du configtool** se récupère dans « Récupérer » et s'importe d'elle-même ; l'ancienne est sauvegardée.
 - **LED adressables (WS2812)** : décrivez vos bandes (Teensy, Wemos D1, ou Art-Net vers WLED sur un ESP32) et Cyber Pinball écrit le `Cabinet.xml` de DOF, sans jamais remplacer un fichier écrit à la main.
 - **Le diagnostic d'une table** signale une ROM sans effets DOF ; les réglages de VPX choisissent, pour le knocker ou le vibreur, le son de la table, la borne ou les deux.

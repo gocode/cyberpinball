@@ -565,6 +565,7 @@ import { syncRelaunchWatcher, watchDesktopButton, watchStartHold } from './start
 import { createPowerMenu } from './power';
 import { readWakeDevices } from './arcade-hours';
 import { createLedService } from './led-live';
+import { discoverDudesCabMx, isDudesCabMx, type DudesCabMxDevice } from './led-dudescab-mx';
 import { capDofLeds, loadEventSettings, openTap, scriptCallsNoDof, startTap, tapMode, tapPlanned, type DofButton, type DofTapDeps, type DofTapGame, type DofTapMode } from './dof-evenements-jeu';
 import { ledsHaveRom, rememberPinmame, rememberedPinmame, watchPinmame } from './led-rom';
 import { installationHintsIfKnown } from './installation-hints';
@@ -1775,7 +1776,37 @@ const framingHost = {
   current: () => loadCabinet(loc.dataDir)?.framing,
 };
 // LED adressables hors partie : le port série est rendu à DOF dès qu'une partie se prépare (broadcast).
-const ledService = createLedService({ log: (line) => console.warn(line) });
+let dudesCabMxDevice: DudesCabMxDevice | undefined;
+let dudesCabMxDiscovery: Promise<void> | undefined;
+let dudesCabMxRetryAt = 0;
+const ledService = createLedService({
+  log: (line) => console.warn(line),
+  openDudesCabMx: (leds) => {
+    if (!dudesCabMxDevice || JSON.stringify(dudesCabMxDevice.leds) !== JSON.stringify(leds)) throw new Error('UMX strip layout changed');
+    return dudesCabMxDevice.open();
+  },
+});
+function dudesCabMxMenuAllowed(): boolean {
+  return process.platform === 'win32' && !OFFSCREEN && !closing && !desktop.active && !launchReservation.busy && !nightMode?.on() &&
+    state.phase !== 'loading' && state.phase !== 'playing';
+}
+function dudesCabMxMenuLeds(): CabinetLeds | undefined {
+  if (!dudesCabMxMenuAllowed()) return undefined;
+  if (!dudesCabMxDevice && !dudesCabMxDiscovery && Date.now() >= dudesCabMxRetryAt) {
+    const install = vpxInstall(loc);
+    if (!install) return undefined;
+    dudesCabMxRetryAt = Date.now() + 30000;
+    dudesCabMxDiscovery = discoverDudesCabMx(install.exe).then((device) => {
+      dudesCabMxDevice = device;
+      if (device && dudesCabMxMenuAllowed()) ledAnimations.update(ledContext());
+    }).catch((error: Error) => console.warn(`Dude’s Cab MX: ${error.message}`))
+      .finally(() => { dudesCabMxDiscovery = undefined; });
+  }
+  return dudesCabMxDevice?.leds;
+}
+ledService.onStatus((status) => {
+  if (status.state === 'error' && isDudesCabMx(ledService.leds)) dudesCabMxDevice = undefined;
+});
 // Partie sur une table sans ROM (dof-evenements-jeu.ts) : relais vers libdof pour une table originale que la
 // config DOF connaît, sinon profil générique (le port reste alors à Cyber Pinball pour elle seule).
 // La config DOF se relit au plus toutes les 5 s (lue à chaque état envoyé pendant une partie).
@@ -1904,7 +1935,7 @@ const ledAnimations = createLedAnimations({
       const setup = readDof(loc);
       savedLedsMemo = { at: Date.now(), leds: setup?.cabinet ? ledsFromCabinet(setup.cabinet) : undefined };
     }
-    return savedLedsMemo.leds;
+    return savedLedsMemo.leds ?? dudesCabMxMenuLeds();
   },
   log: (line) => console.warn(line),
 });
@@ -6963,6 +6994,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   if (!install && table.emulator === 'vpx') return undefined;
   // Une sauvegarde automatique cède la place (elle reprendra au prochain moment libre) ; une sauvegarde
   // à la main ou une restauration en cours : la partie écrirait ses scores pendant la copie.
+  await dudesCabMxDiscovery;
+  if (isDudesCabMx(ledService.leds)) await ledService.stop();
   await backups.yieldToGame();
   if (!launchReservation.owns(owner) || (reserved && reservedContext !== surpriseContext())) return undefined;
   if (!parental.tableAllowed(table.id) || !guestTableAllowed(table)) return undefined;
@@ -7781,7 +7814,10 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     // Une préparation annulée ne revient pas plus tard avec un ancien message d'erreur.
     if (reserved && !launchReservation.owns(owner)) return undefined;
     throw error;
-  } finally { launchReservation.release(owner); }
+  } finally {
+    launchReservation.release(owner);
+    ledAnimations.update(ledContext());
+  }
 }
 
 /**
@@ -9409,6 +9445,7 @@ function broadcast(): void {
   const tapOwns = gameLeds !== undefined ? gameLeds !== 'dof' && gameLeds.ownsLeds() : Boolean(tapTable && tapPlanned(dofTapDeps, hasRomOf(tapTable), b2sNameOf(tapTable), !hasRomOf(tapTable) && tableCallsNoDof(tapTable)));
   if (gameOn && !tapOwns) void ledService.gameStarted();
   else if (!gameOn) ledService.gameEnded();
+  if (!gameOn && !dudesCabMxMenuAllowed() && isDudesCabMx(ledService.leds) && ledService.status().state === 'running') void ledService.stop();
   ledAnimations.update(ledContext());
   // Le Juke-box se ferme, musique arrêtée, dès qu'on quitte son écran, par quelque chemin que ce soit
   // (Exit, partie lancée du téléphone, extinction…) ; sauf vers sa gestion : au bureau la musique y
