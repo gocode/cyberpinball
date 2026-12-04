@@ -627,6 +627,12 @@ export interface MenuMediaSettings {
    */
   applications: boolean;
   /**
+   * Médaillon Jeux en tête de chaque collection, après les Applications (jeux-menu.ts, décidé le
+   * 04/12/2026 : lancer depuis la borne des jeux autres que des flippers) : montré par défaut,
+   * masquable (Tables > Roue) ; jamais en mode invité.
+   */
+  games: boolean;
+  /**
    * Médaillon Communauté en tête de chaque collection, après le Juke-box (community-menu.ts, décidé
    * le 12/11/2026) : montré par défaut, masquable (Tables > Roue) ; jamais en mode invité.
    */
@@ -694,6 +700,7 @@ export const DEFAULT_MENU_MEDIA_SETTINGS: MenuMediaSettings = {
   wheelMotion: 'selected',
   jukebox: true,
   applications: true,
+  games: true,
   community: true,
   arena: true,
   collectionsMedallion: true,
@@ -743,6 +750,7 @@ export function normalizeMenuMediaSettings(raw: unknown): MenuMediaSettings {
     wheelMotion: WHEEL_MOTIONS.includes(r.wheelMotion as WheelMotion) ? (r.wheelMotion as WheelMotion) : d.wheelMotion,
     jukebox: typeof r.jukebox === 'boolean' ? r.jukebox : d.jukebox,
     applications: typeof r.applications === 'boolean' ? r.applications : d.applications,
+    games: typeof r.games === 'boolean' ? r.games : d.games,
     community: typeof r.community === 'boolean' ? r.community : d.community,
     arena: typeof r.arena === 'boolean' ? r.arena : d.arena,
     collectionsMedallion: typeof r.collectionsMedallion === 'boolean' ? r.collectionsMedallion : d.collectionsMedallion,

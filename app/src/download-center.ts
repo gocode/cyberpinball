@@ -83,6 +83,7 @@ function sourceIcon(j: DownloadJob): IconName {
   if (j.kind === 'mediadb') return 'image-download';
   if (j.kind === 'update') return 'upgrade';
   if (j.kind === 'jukebox') return 'music';
+  if (j.kind === 'game') return 'gamepad';
   if (j.kind === 'component' || j.kind === 'tool') return 'download';
   return 'globe';
 }

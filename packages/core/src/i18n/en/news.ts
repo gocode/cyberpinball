@@ -2,6 +2,15 @@
 // app/src/news-menu.ts). Clé : le texte français. Les noms déjà traduits ailleurs (Nouveautés,
 // Parties en direct, Groupes privés, Retours et propositions…) ne sont pas répétés ici.
 export const messages: Record<string, string> = {
+  // Jeux (04/12/2026)
+  'Des jeux sur la borne': 'Games on the cabinet',
+  'Une entrée Jeux dans la roue : des jeux gratuits et les tiens, joués avec les boutons de la borne.': 'A Games entry on the wheel: free games and your own, played with the cabinet buttons.',
+  'Le médaillon Jeux ouvre la grille au fronton et la fiche du jeu au playfield : les flippers choisissent, Start joue, Start tenu ou un MagnaSave ouvre ses réglages.':
+    'The Games medallion opens the grid on the backglass and the game’s card on the playfield: the flippers pick, Start plays, Start held or a MagnaSave opens its settings.',
+  '« Ajouter un jeu » propose des jeux gratuits, pris chez leur auteur et vérifiés, ou le programme d’un jeu déjà installé sur la borne.':
+    '“Add a game” offers free games, taken from their author and checked, or the program of a game already installed on the cabinet.',
+  'En jeu, les boutons de la borne envoient ses touches ; Exit maintenu 1 s le ferme et revient à la roue.': 'In a game, the cabinet buttons send its keys; Exit held 1 s closes it and returns to the wheel.',
+  'Sur la roue : le médaillon Jeux': 'On the wheel: the Games medallion',
   // Contrôle parental (28/11/2026)
   'Contrôle parental': 'Parental controls',
   'Un code PIN protège les collections et les tables de ton choix : les autres restent à portée des enfants.': 'A PIN protects the collections and tables you choose; the others stay within the children’s reach.',
@@ -95,13 +104,6 @@ export const messages: Record<string, string> = {
     'On the same drive, tables, backglasses, videos, PuP-Packs and ROMs are linked instead of copied: no extra space, and the original installation stays as it is.',
   'Chaque table arrive avec son PuP-Pack, sa ROM et ses médias. Avant d’installer, le plan d’ajout dit ce qui sera lié, ce qui sera copié et la place qu’il faut.':
     'Each table comes with its PuP-Pack, ROM and media. Before installing, the add plan shows what will be linked, what will be copied and the space needed.',
-  'Ton compte te suit': 'Your account follows you',
-  'Pseudo, niveau, badges et amis : tu retrouves tout sur un autre PC ou après une réinstallation.': 'Nickname, level, badges and friends: you get it all back on another PC or after reinstalling.',
-  'Cyber Pinball garde d’office une copie de secours de ton compte sur ce PC, hors de son dossier : une réinstallation la retrouve et te propose de la reprendre.':
-    'Cyber Pinball automatically keeps a backup copy of your account on this PC, outside its folder: a reinstall finds it and offers to take it back.',
-  'Note ton code de récupération, 24 mots ou leur QR à photographier, pour retrouver ton compte sur n’importe quel PC. Un mot de passe est possible aussi : ton pseudo devient ton identifiant, et le serveur ne garde qu’une copie chiffrée qu’il ne peut pas ouvrir.':
-    'Write down your recovery code, 24 words or their QR code to photograph, to get your account back on any PC. A password works too: your nickname becomes your ID, and the server only keeps an encrypted copy it cannot open.',
-  'Menu système › Communauté › Mon profil › Mon compte': 'System menu › Community › My profile › My account',
 
 
   'Communauté › Groupes': 'Community › Groups',

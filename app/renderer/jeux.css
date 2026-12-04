@@ -1,0 +1,534 @@
+/* Rubrique Jeux (04/12/2026), d'après les maquettes validées. L'en-tête, les commandes, les listes de
+   boutons, les faits et le voile viennent d'applications.css (classes ap-*) : --u y est un pixel de la
+   maquette (fronton 1920 × 1080, playfield 1080 × 1920). */
+
+.jx-screen.jx-playfield {
+  gap: calc(24 * var(--u));
+}
+
+.jx-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+/* ---------- Visuel d'un jeu ---------- */
+
+.jx-art {
+  position: relative;
+  flex: none;
+  width: calc(var(--w) * var(--u));
+  height: calc(var(--h) * var(--u));
+  border-radius: calc(12 * var(--u));
+  overflow: hidden;
+  isolation: isolate;
+  background: linear-gradient(155deg, var(--c1), var(--c2) 68%);
+}
+
+.jx-art > svg,
+.jx-art > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.jx-art-photo > img {
+  object-fit: cover;
+}
+
+.jx-art-icon > img {
+  inset: 14% 20%;
+  width: 60%;
+  height: 72%;
+  object-fit: contain;
+  filter: drop-shadow(0 calc(6 * var(--u)) calc(12 * var(--u)) #000a);
+}
+
+.jx-art > strong {
+  position: absolute;
+  z-index: 2;
+  left: 5%;
+  right: 5%;
+  bottom: 7%;
+  overflow: hidden;
+  font-style: italic;
+  font-weight: 800;
+  line-height: 1.15;
+  padding: 2px 0;
+  color: #fff;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: 0 3px 3px #000, 0 0 14px #000a;
+}
+
+.jx-art:has(> strong)::after {
+  content: '';
+  position: absolute;
+  inset: 45% 0 0;
+  background: linear-gradient(transparent, #000c);
+  z-index: 1;
+}
+
+/* ---------- Grille ---------- */
+
+.jx-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: calc(30 * var(--u)) calc(34 * var(--u));
+  align-content: start;
+  flex: 1;
+  min-height: 0;
+}
+
+.jx-solo .jx-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.jx-desktop.jx-solo .jx-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+/* Sans fronton, la grille partage la hauteur avec la note, les commandes et parfois le QR : ses rangées
+   se tassent (le visuel d'abord) au lieu de passer par-dessus. */
+.jx-solo .jx-grid {
+  grid-auto-rows: minmax(0, calc(337 * var(--u)));
+}
+
+.jx-solo .jx-grid > .jx-tile,
+.jx-solo .jx-grid > .jx-add {
+  height: auto;
+  min-height: 0;
+}
+
+.jx-solo .jx-grid > .jx-tile > .jx-art {
+  height: auto;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.jx-solo .jx-grid .jx-line {
+  flex: none;
+  height: calc(112 * var(--u));
+}
+
+.jx-tile {
+  height: calc(337 * var(--u));
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line-strong);
+  border-radius: calc(12 * var(--u));
+  background: #07110f;
+  cursor: pointer;
+}
+
+.jx-tile > .jx-art {
+  width: 100%;
+  height: calc(212 * var(--u));
+  border-radius: calc(11 * var(--u)) calc(11 * var(--u)) 0 0;
+}
+
+.jx-line {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(4 * var(--u));
+  padding: 0 calc(20 * var(--u));
+}
+
+.jx-name {
+  margin: 0;
+  font-size: calc(32 * var(--u));
+  font-weight: 600;
+  line-height: 1.45;
+  padding: 2px 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.jx-where {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  min-width: 0;
+  font-size: calc(23 * var(--u));
+  line-height: 1.35;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.jx-where-icon {
+  flex: none;
+  font-size: calc(23 * var(--u));
+}
+
+.jx-where.jx-bad {
+  color: var(--warning);
+}
+
+.jx-tile.jx-focus {
+  border-color: var(--signal);
+  box-shadow: 0 0 0 2px var(--signal), 0 0 36px #8be23a2e;
+  background: linear-gradient(180deg, #10230f, #07110f);
+}
+
+.jx-tile.jx-focus .jx-name {
+  color: var(--signal);
+}
+
+.jx-add {
+  height: calc(337 * var(--u));
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+}
+
+.jx-add-row {
+  width: 100%;
+  min-height: calc(124 * var(--u));
+  display: grid;
+  grid-template-columns: calc(40 * var(--u)) minmax(0, 1fr);
+  align-items: center;
+  gap: calc(16 * var(--u));
+  padding: calc(14 * var(--u)) calc(20 * var(--u));
+  border: 1px dashed var(--line-strong);
+  border-radius: calc(10 * var(--u));
+  cursor: pointer;
+}
+
+.jx-add-icon {
+  font-size: calc(40 * var(--u));
+  color: var(--signal);
+}
+
+.jx-add-copy {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4 * var(--u));
+  min-width: 0;
+}
+
+.jx-add-copy b {
+  font-size: calc(29 * var(--u));
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.jx-add-copy span {
+  font-size: calc(22 * var(--u));
+  line-height: 1.35;
+  color: var(--ink-muted);
+}
+
+.jx-add-row.jx-focus,
+.jx-choice.jx-focus {
+  border: 1px solid var(--signal);
+  box-shadow: 0 0 0 2px var(--signal), 0 0 36px #8be23a2e;
+  background: linear-gradient(90deg, #10230f, #07110f);
+}
+
+.jx-add-row.jx-focus b,
+.jx-choice.jx-focus b {
+  color: var(--signal);
+}
+
+.jx-note {
+  margin: 0;
+  flex: none;
+  text-align: center;
+  font-size: calc(22 * var(--u));
+  line-height: 1.4;
+}
+
+.jx-pager {
+  justify-content: center;
+  flex: none;
+}
+
+.jx-cmds {
+  justify-content: center;
+  column-gap: calc(44 * var(--u));
+}
+
+/* ---------- Anneau et étapes ---------- */
+
+.jx-progress {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(28 * var(--u));
+  flex: 1;
+  min-height: 0;
+}
+
+.jx-ring {
+  position: relative;
+  width: calc(320 * var(--u));
+  height: calc(320 * var(--u));
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  flex: none;
+}
+
+.jx-ring > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.jx-ring > .jx-art {
+  border-radius: 50%;
+}
+
+.jx-progress-title {
+  max-width: 100%;
+  margin: 0;
+  font-size: calc(56 * var(--u));
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.jx-steps {
+  width: min(100%, calc(1200 * var(--u)));
+}
+
+.jx-step {
+  display: grid;
+  grid-template-columns: calc(48 * var(--u)) minmax(0, 1fr) auto;
+  gap: calc(20 * var(--u));
+  align-items: center;
+  min-height: calc(86 * var(--u));
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-muted);
+}
+
+.jx-step:last-child {
+  border-bottom: 0;
+}
+
+.jx-step-icon {
+  justify-self: center;
+  font-size: calc(32 * var(--u));
+}
+
+.jx-step-label {
+  font-size: calc(28 * var(--u));
+  font-weight: 500;
+}
+
+.jx-step-detail {
+  font-size: calc(24 * var(--u));
+  text-align: right;
+}
+
+.jx-step-done .jx-step-icon,
+.jx-step-cur .jx-step-icon,
+.jx-step-cur .jx-step-label {
+  color: var(--signal);
+}
+
+.jx-step-cur {
+  color: var(--ink);
+}
+
+.jx-step-cur .jx-step-detail {
+  color: var(--meta);
+}
+
+/* ---------- Dialogue d'erreur ---------- */
+
+.jx-scrim {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-height: 0;
+}
+
+/* Au fronton, le dialogue se pose sur la grille assombrie. */
+.jx-body > .jx-grid + .jx-scrim {
+  position: absolute;
+  inset: 0;
+  background: #030807d9;
+}
+
+.jx-dialog {
+  width: min(100%, calc(1200 * var(--u)));
+  display: flex;
+  flex-direction: column;
+  gap: calc(20 * var(--u));
+  padding: calc(40 * var(--u));
+  border: 1px solid var(--line-strong);
+  border-radius: calc(14 * var(--u));
+  background: #07110f;
+  box-shadow: 0 20px 60px #000c;
+}
+
+.jx-dialog h1 {
+  margin: 0;
+  font-size: calc(46 * var(--u));
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.jx-dialog p {
+  margin: 0;
+  font-size: calc(28 * var(--u));
+  line-height: 1.4;
+}
+
+.jx-dialog-label {
+  display: flex;
+  align-items: center;
+  gap: calc(12 * var(--u));
+  font-size: calc(22 * var(--u));
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--danger);
+}
+
+.jx-dialog-label.jx-warn {
+  color: var(--warning);
+}
+
+.jx-dialog-icon {
+  font-size: calc(28 * var(--u));
+}
+
+.jx-choice {
+  min-height: calc(90 * var(--u));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(4 * var(--u));
+  padding: calc(12 * var(--u)) calc(24 * var(--u));
+  border: 1px solid var(--line-strong);
+  border-radius: calc(10 * var(--u));
+  cursor: pointer;
+}
+
+.jx-choice b {
+  font-size: calc(30 * var(--u));
+  font-weight: 500;
+}
+
+.jx-choice span {
+  font-size: calc(22 * var(--u));
+  color: var(--ink-muted);
+}
+
+/* ---------- Playfield : la fiche ---------- */
+
+.jx-playfield:not(.jx-solo) > .jx-art {
+  width: 100%;
+}
+
+.jx-label {
+  text-align: center;
+  flex: none;
+}
+
+.jx-what {
+  margin: 0;
+  flex: none;
+  text-align: center;
+  font-size: calc(29 * var(--u));
+  line-height: 1.4;
+}
+
+.jx-facts {
+  flex: none;
+}
+
+.jx-quit,
+.jx-quit-big {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line-strong);
+  border-radius: calc(9 * var(--u));
+  background: #07110f;
+}
+
+.jx-quit {
+  gap: calc(14 * var(--u));
+  min-height: calc(70 * var(--u));
+  font-size: calc(24 * var(--u));
+}
+
+.jx-quit-big {
+  flex-direction: column;
+  gap: calc(10 * var(--u));
+  min-height: calc(210 * var(--u));
+}
+
+.jx-quit-big .jx-quit-key {
+  border-color: var(--signal);
+  color: var(--signal);
+  font-size: calc(26 * var(--u));
+  padding: calc(6 * var(--u)) calc(18 * var(--u));
+}
+
+.jx-quit-big h2 {
+  max-width: 90%;
+  margin: 0;
+  font-size: calc(40 * var(--u));
+  line-height: 1.35;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.jx-quit-big p {
+  margin: 0;
+  font-size: calc(24 * var(--u));
+}
+
+/* ---------- Jeu en cours ---------- */
+
+.jx-now {
+  display: flex;
+  align-items: center;
+  gap: calc(36 * var(--u));
+  min-width: 0;
+}
+
+.jx-fronton > .jx-now {
+  flex: 1;
+  min-height: 0;
+  justify-content: center;
+  gap: calc(56 * var(--u));
+}
+
+.jx-playfield > .jx-now {
+  flex: none;
+}
+
+.jx-playfield > .jx-now .jx-now-name {
+  font-size: calc(56 * var(--u));
+}
+
+/* ---------- DMD ---------- */
+
+.jx-dmd .cp-fb-dotmatrix {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}

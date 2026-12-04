@@ -1,5 +1,6 @@
 // Médaillons vivants des rubriques (13/11/2026) : l'intérieur des médaillons Juke-box (« Onde ») et
-// Communauté (« Montée »), puis Collections (« Éclat », 13/11/2026) et Arène (« Coupe », 21/11/2026) dessiné en direct dans un canevas, sous l'anneau chromé commun
+// Communauté (« Montée »), puis Collections (« Éclat », 13/11/2026), Arène (« Coupe », 21/11/2026) et Jeux
+// (« Manette », 04/12/2026) dessiné en direct dans un canevas, sous l'anneau chromé commun
 // (medaillons/contour.png, contour-512.webp). Dessin validé par le mainteneur sur la planche du
 // 13/11/2026 : trois fils Soie en fuseau autour du rond à la note ; le même rond avec le bonhomme vert,
 // et des bulles de discussion qui montent, portant des emojis ou trois points. Un reflet en haut à
@@ -587,6 +588,313 @@
     volume(c);
   }
 
+  // ---------- Jeux : « Manette » ----------
+
+  /*
+   * La manette seule, en grand sur le disque, bleu nuit au liseré vert signal, et « Combo » derrière elle :
+   * un bouton s'enfonce et sa couleur jaillit en ronds, carrés, croix et triangles ; la croix s'incline un
+   * bouton sur quatre (04/12/2026). Le corps de la manette ne bouge pas : peint une fois par taille
+   * (deux flous), puis reposé à chaque image.
+   * Repère de la manette : largeur ± 97, haut des gâchettes à -58, bas des poignées à 64.
+   */
+  const PAD_VIOLET = [172, 128, 232];
+  const PAD_BLEU = [78, 160, 236];
+  const PAD_AMBRE = [244, 188, 74];
+  const BLANC = [255, 255, 255];
+  const NOIR = [0, 0, 0];
+  /** Haut, droite, bas, gauche : les quatre boutons de la manette, leurs couleurs et leurs places. */
+  const PAD_COLS = [PAD_VIOLET, PAD_BLEU, SIGNAL, PAD_AMBRE];
+  const PAD_AT = [[0, -14.5], [14.5, 0], [0, 14.5], [-14.5, 0]];
+  const PAD_SCALE = 1.06;
+
+  function padBody(c) {
+    c.beginPath();
+    c.moveTo(0, -39);
+    c.bezierCurveTo(13, -39, 27, -44.5, 46, -44.5);
+    c.bezierCurveTo(69, -44.5, 82, -32, 87.5, -12);
+    c.bezierCurveTo(93.5, 10, 98.5, 30, 96.5, 45);
+    c.bezierCurveTo(94.5, 61, 82, 68, 71, 60.5);
+    c.bezierCurveTo(59.5, 52.5, 55, 39, 43, 31);
+    c.bezierCurveTo(35, 25.5, 24, 25.5, 0, 25.5);
+    c.bezierCurveTo(-24, 25.5, -35, 25.5, -43, 31);
+    c.bezierCurveTo(-55, 39, -59.5, 52.5, -71, 60.5);
+    c.bezierCurveTo(-82, 68, -94.5, 61, -96.5, 45);
+    c.bezierCurveTo(-98.5, 30, -93.5, 10, -87.5, -12);
+    c.bezierCurveTo(-82, -32, -69, -44.5, -46, -44.5);
+    c.bezierCurveTo(-27, -44.5, -13, -39, 0, -39);
+    c.closePath();
+  }
+
+  /** Une gâchette d'un seul tenant, qui épouse l'épaule ; `s` : côté (1 ou -1). */
+  function padTrigger(c, s) {
+    c.beginPath();
+    c.moveTo(28.5 * s, -45.6);
+    c.bezierCurveTo(40 * s, -48.4, 57 * s, -48.2, 67 * s, -43);
+    c.bezierCurveTo(71 * s, -40.8, 74 * s, -38.4, 76 * s, -35.8);
+    c.bezierCurveTo(79 * s, -37, 78.4 * s, -40.6, 75 * s, -44.2);
+    c.bezierCurveTo(66 * s, -53.4, 52 * s, -56, 40 * s, -55);
+    c.bezierCurveTo(31.5 * s, -54.2, 25.4 * s, -49, 28.5 * s, -45.6);
+    c.closePath();
+  }
+
+  /** La croix : bras de demi-largeur 6,4, de demi-longueur 19, coins adoucis. */
+  function padCross(c) {
+    const a = 6.4, L = 19, r = 3.2;
+    const pts = [[-a, -L], [a, -L], [a, -a], [L, -a], [L, a], [a, a], [a, L], [-a, L], [-a, a], [-L, a], [-L, -a], [-a, -a]];
+    c.beginPath();
+    c.moveTo(0, -L);
+    for (let i = 1; i <= pts.length; i++) {
+      const p = pts[i % pts.length];
+      const q = pts[(i + 1) % pts.length];
+      c.arcTo(p[0], p[1], q[0], q[1], Math.abs(p[0]) === a && Math.abs(p[1]) === a ? 1.4 : r);
+    }
+    c.closePath();
+  }
+
+  function dot(c, x, y, r) {
+    c.beginPath();
+    c.arc(x, y, r, 0, TAU);
+    c.fill();
+  }
+
+  function upright(c, y0, y1, ...stops) {
+    const g = c.createLinearGradient(0, y0, 0, y1);
+    stops.forEach(([at, col]) => g.addColorStop(at, col));
+    return g;
+  }
+
+  function glowing(c, color, blur) {
+    c.shadowColor = color;
+    c.shadowBlur = blur;
+  }
+
+  /** Ce qui ne bouge pas : ombre portée, gâchettes, corps, volume et cuvettes. `f` : pixels par unité. */
+  function padShell(c, f) {
+    c.lineJoin = 'round';
+    c.save();
+    glowing(c, 'rgba(0,0,0,.65)', 22 * f);
+    c.shadowOffsetY = 9 * f;
+    c.fillStyle = '#04100e';
+    padBody(c);
+    c.fill();
+    c.restore();
+    for (const side of [1, -1]) {
+      c.fillStyle = upright(c, -60, -44, [0, '#b6f56b'], [1, '#5fae1e']);
+      padTrigger(c, side);
+      c.fill();
+    }
+    c.save();
+    glowing(c, 'rgba(139,226,58,.55)', 13 * f);
+    c.fillStyle = upright(c, -45, 66, [0, '#2b5751'], [0.45, '#15312d'], [1, '#071412']);
+    padBody(c);
+    c.fill();
+    c.lineWidth = 3.6;
+    c.strokeStyle = '#8be23a';
+    c.stroke();
+    c.restore();
+    // Volume : lumière douce sous l'arête du dessus, ombre fondue au bas, reflet sur chaque poignée.
+    c.save();
+    padBody(c);
+    c.clip();
+    c.filter = `blur(${(2.4 * f).toFixed(2)}px)`;
+    c.lineWidth = 6;
+    c.strokeStyle = upright(c, -48, 8, [0, 'rgba(205,255,238,.34)'], [1, 'rgba(255,255,255,0)']);
+    c.translate(0, 4.4);
+    padBody(c);
+    c.stroke();
+    c.filter = `blur(${(4.5 * f).toFixed(2)}px)`;
+    c.translate(0, -11.4);
+    c.strokeStyle = upright(c, 2, 62, [0, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,.34)']);
+    c.lineWidth = 13;
+    padBody(c);
+    c.stroke();
+    c.restore();
+    c.save();
+    padBody(c);
+    c.clip();
+    for (const side of [-1, 1]) {
+      c.save();
+      c.translate(78 * side, 24);
+      c.rotate(-0.34 * side);
+      c.scale(0.42, 1);
+      const g = c.createRadialGradient(0, 0, 0, 0, 0, 30);
+      g.addColorStop(0, 'rgba(150,240,200,.20)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = g;
+      dot(c, 0, 0, 30);
+      c.restore();
+    }
+    c.restore();
+    c.fillStyle = 'rgba(0,0,0,.34)';
+    for (const x of [-51, 51]) dot(c, x, -13, 23);
+  }
+
+  /** Le corps peint à l'avance, par taille ; sa marge garde l'ombre et la lueur entières. */
+  const padShells = new Map();
+  const PAD_BOX = { x: -130, y: -90, w: 260, h: 200 };
+
+  function padShellImage(f) {
+    const key = Math.round(f * 1000);
+    let image = padShells.get(key);
+    if (image) return image;
+    image = document.createElement('canvas');
+    image.width = Math.ceil(PAD_BOX.w * f);
+    image.height = Math.ceil(PAD_BOX.h * f);
+    const c = image.getContext('2d');
+    c.setTransform(f, 0, 0, f, -PAD_BOX.x * f, -PAD_BOX.y * f);
+    padShell(c, f);
+    padShells.set(key, image);
+    if (padShells.size > 6) padShells.delete(padShells.keys().next().value);
+    return image;
+  }
+
+  /** La manette au centre du disque ; `press` : appui de chaque bouton (0 à 1), `dir` : poussée de la croix. */
+  function gamepad(c, k, tilt, press, dir) {
+    const f = k * PAD_SCALE;
+    c.save();
+    c.translate(150, 150);
+    c.rotate(tilt);
+    c.scale(PAD_SCALE, PAD_SCALE);
+    c.translate(0, -3.5);
+    const shell = padShellImage(f);
+    c.drawImage(shell, PAD_BOX.x, PAD_BOX.y, shell.width / f, shell.height / f);
+    c.lineJoin = 'round';
+    c.save();
+    c.translate(-51 + dir[0] * 1.6, -13 + dir[1] * 1.6);
+    c.save();
+    glowing(c, 'rgba(0,0,0,.5)', 4 * f);
+    c.shadowOffsetY = 2.2 * f;
+    c.fillStyle = upright(c, -19, 19, [0, '#f2fbf7'], [1, '#9fc2b8']);
+    padCross(c);
+    c.fill();
+    c.restore();
+    const force = Math.max(Math.abs(dir[0]), Math.abs(dir[1]));
+    if (force > 0.05) {
+      c.save();
+      padCross(c);
+      c.clip();
+      const g = c.createRadialGradient(dir[0] * 17, dir[1] * 17, 0, dir[0] * 17, dir[1] * 17, 17);
+      g.addColorStop(0, rgba(SIGNAL, force));
+      g.addColorStop(1, rgba(SIGNAL, 0));
+      c.fillStyle = g;
+      c.fillRect(-20, -20, 40, 40);
+      c.restore();
+    }
+    c.fillStyle = 'rgba(0,0,0,.18)';
+    dot(c, 0, 0, 3.6);
+    c.restore();
+    PAD_AT.forEach(([x, y], i) => {
+      const p = press[i];
+      const base = mix(PAD_COLS[i], mix(PAD_COLS[i], BLANC, 0.45), p);
+      c.save();
+      c.translate(51 + x, -13 + y + p * 1.4);
+      c.fillStyle = 'rgba(0,0,0,.35)';
+      dot(c, 0, 0.4, 8.6);
+      const r = 7.7 - p * 0.7;
+      const g = c.createRadialGradient(-2.4, -3, 0.5, 0, 0, r * 1.25);
+      g.addColorStop(0, rgba(mix(base, BLANC, 0.55), 1));
+      g.addColorStop(0.5, rgba(base, 1));
+      g.addColorStop(1, rgba(mix(base, NOIR, 0.38), 1));
+      c.fillStyle = g;
+      if (p > 0.02) glowing(c, rgba(PAD_COLS[i], p), 12 * f);
+      dot(c, 0, 0, r);
+      c.restore();
+    });
+    // Les deux sticks.
+    for (const x of [-21, 21]) {
+      c.fillStyle = 'rgba(0,0,0,.42)';
+      dot(c, x, 8, 12.4);
+      c.save();
+      c.translate(x, 8);
+      glowing(c, 'rgba(0,0,0,.55)', 4 * f);
+      c.shadowOffsetY = 2 * f;
+      c.fillStyle = upright(c, -9.5, 9.5, [0, '#4a7169'], [1, '#12241f']);
+      dot(c, 0, 0, 9.6);
+      c.shadowColor = 'transparent';
+      c.lineWidth = 1.3;
+      c.strokeStyle = upright(c, -9.6, 9.6, [0, 'rgba(235,255,247,.55)'], [0.6, 'rgba(235,255,247,.08)'], [1, 'rgba(235,255,247,0)']);
+      c.beginPath();
+      c.arc(0, 0, 8.9, 0, TAU);
+      c.stroke();
+      c.fillStyle = upright(c, -6, 6, [0, 'rgba(0,0,0,.45)'], [1, 'rgba(255,255,255,.14)']);
+      dot(c, 0, 0, 5.6);
+      c.restore();
+    }
+    // Les deux petits boutons et le voyant central.
+    c.fillStyle = '#9fc2b8';
+    for (const x of [-10, 10]) {
+      c.beginPath();
+      roundedRect(c, x - 4.8, -27.4, 9.6, 4.8, 2.4);
+      c.fill();
+    }
+    c.save();
+    glowing(c, 'rgba(53,220,200,.9)', 8 * f);
+    c.fillStyle = '#35d9c8';
+    dot(c, 0, -11, 3.3);
+    c.restore();
+    c.restore();
+  }
+
+  /** Une des quatre formes lancées par un bouton : rond, carré, croix, triangle. */
+  function spark(c, x, y, rot, shape, r, col, a) {
+    if (a <= 0.01) return;
+    c.save();
+    c.globalAlpha = a;
+    c.translate(x, y);
+    c.rotate(rot);
+    c.lineJoin = 'round';
+    c.beginPath();
+    if (shape === 0) c.arc(0, 0, r, 0, TAU);
+    else if (shape === 1) roundedRect(c, -r * 0.9, -r * 0.9, r * 1.8, r * 1.8, r * 0.42);
+    else if (shape === 2) {
+      roundedRect(c, -r, -r * 0.36, r * 2, r * 0.72, r * 0.36);
+      roundedRect(c, -r * 0.36, -r, r * 0.72, r * 2, r * 0.36);
+    } else {
+      c.moveTo(0, -r * 1.15);
+      c.lineTo(r * 1.05, r * 0.75);
+      c.lineTo(-r * 1.05, r * 0.75);
+      c.closePath();
+    }
+    c.lineWidth = Math.max(2, r * 0.34);
+    c.strokeStyle = '#0a1a19';
+    c.stroke();
+    c.fillStyle = upright(c, -r, r, [0, rgba(mix(col, BLANC, 0.3), 1)], [1, rgba(mix(col, NOIR, 0.14), 1)]);
+    c.fill();
+    c.restore();
+  }
+
+  const COMBO_STEP = 0.48;
+  const COMBO_ORDER = [2, 1, 0, 3, 1, 2, 3, 0];
+  const COMBO_LIFE = 3.2;
+  const pushed = (age) => (age < 0 || age > 0.34 ? 0 : Math.sin((Math.PI * age) / 0.34));
+
+  function jeux(c, t, k) {
+    disc(c);
+    const step = Math.floor(t / COMBO_STEP);
+    const press = [0, 0, 0, 0];
+    for (let n = step - 7; n <= step; n++) {
+      const age = t - n * COMBO_STEP;
+      const b = COMBO_ORDER[((n % 8) + 8) % 8];
+      press[b] = Math.max(press[b], pushed(age));
+      const life = age / COMBO_LIFE;
+      if (life >= 1) continue;
+      for (let j = 0; j < 4; j++) {
+        const a = n * 2.39996 + j * (TAU / 4) + seed(n, j) * 0.9;
+        const r = 66 + 70 * (1 - Math.pow(1 - life, 1.8));
+        const x = 150 + r * Math.cos(a), y = 150 + r * Math.sin(a) * 0.98;
+        const size = (7 + 5.5 * seed(n, j + 7)) * (0.55 + 0.45 * clamp(life * 4));
+        // La forme s'efface avant de toucher l'anneau.
+        const edge = clamp((141 - Math.hypot(x - 150, y - 150) - size) / 11);
+        spark(c, x, y, a + age * (seed(n, j + 3) - 0.5) * 4, b, size, PAD_COLS[b], clamp(life * 9) * (1 - clamp((life - 0.7) / 0.3)) * edge);
+      }
+    }
+    const turn = Math.floor(t / (COMBO_STEP * 4));
+    const push = pushed((t - turn * COMBO_STEP * 4) * 0.5);
+    const dir = [[-1, 0], [0, -1], [1, 0], [0, 1]][((turn % 4) + 4) % 4].map((v) => v * push);
+    gamepad(c, k, 0.035 * Math.sin(t * 0.9), press, dir);
+    volume(c);
+  }
+
   /** Les intérieurs, et l'instant de leur première image (la plus parlante, montrée à l'arrêt). */
   const KINDS = {
     'juke-box': { draw: onde, t0: 1.1 },
@@ -594,6 +902,7 @@
     arene: { draw: coupe, t0: 4 },
     collections: { draw: eclat, t0: 1.6 },
     applications: { draw: ecran, t0: 1.6 },
+    jeux: { draw: jeux, t0: 2.1 },
   };
 
   /*

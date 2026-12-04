@@ -52,6 +52,8 @@ export type DownloadJobKind =
   | 'component'
   /** yt-dlp, ou une vidéo qu'il récupère. */
   | 'tool'
+  /** Jeu du catalogue des Jeux (jeux-installation.ts). */
+  | 'game'
   /** Morceaux d'une playlist du Juke-box (son et vidéo muette, par yt-dlp : jukebox-youtube.ts). */
   | 'jukebox';
 
@@ -128,6 +130,8 @@ export type DownloadReturn =
   | { screen: 'updates' }
   /** Le Juke-box, sur une de ses playlists. */
   | { screen: 'jukebox'; playlist?: string }
+  /** La rubrique Jeux. */
+  | { screen: 'jeux' }
   /** Le gestionnaire lui-même : le repli de tous les autres. */
   | { screen: 'downloads' };
 
@@ -192,7 +196,7 @@ export function downloadQueueFile(dataDir: string): string {
 }
 
 const STATES: readonly DownloadState[] = ['queued', 'running', 'waiting', 'paused', 'done', 'failed', 'cancelled'];
-const SCREENS: readonly DownloadScreen[] = ['table-medias', 'game-parts', 'table-sheet', 'friend-library', 'wait-list', 'updates', 'jukebox', 'downloads'];
+const SCREENS: readonly DownloadScreen[] = ['table-medias', 'game-parts', 'table-sheet', 'friend-library', 'wait-list', 'updates', 'jukebox', 'jeux', 'downloads'];
 
 function validJob(j: unknown): j is DownloadJob {
   if (!j || typeof j !== 'object') return false;
@@ -431,6 +435,8 @@ export function returnLabel(back: DownloadReturn, world: Pick<ReturnWorld, 'tabl
       return t('Mise à jour de Cyber Pinball');
     case 'jukebox':
       return t('Juke-box');
+    case 'jeux':
+      return t('Jeux');
     case 'downloads':
       return t('Téléchargements');
   }

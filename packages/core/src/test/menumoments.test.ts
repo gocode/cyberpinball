@@ -480,10 +480,11 @@ test('feuilles du menu : une classe n’est définie que dans une feuille (sauf 
   // niveau.css, la carte du joueur, la pastille des badges et le moment d'un badge (niveau.js), ses classes player-card*, badges-pill*, lm-*.
   // hub.css, l'écran à onglets et à cartes (hub.js), ses classes hub-* ; arena.css, l'affiche de l'Arène (arena.js), ses classes ar-*.
   // applications.css, la grille et la fiche des Applications (applications.js), ses classes ap-*.
+  // jeux.css, les écrans des Jeux (jeux.js), ses classes jx-* ; l'en-tête et les commandes viennent d'applications.css.
   // root-access-ecran.css, la carte du fronton pendant Root Access (root-access-ecran.js), ses classes ra-*.
   // parental-pin.css, la saisie du code du contrôle parental (parental-pin.js), ses classes parental-pin-*.
   // pending-action.css, l'indicateur d'action validée en cours (pending-action.js), ses classes cp-spin, cp-target et cp-chip.
-  assert.deepEqual(sheets.sort(), ['applications.css', 'arena.css', 'community.css', 'fallback.css', 'frontend.css', 'guide.css', 'hub.css', 'intro.css', 'jukebox.css', 'library.css', 'niveau.css', 'parental-pin.css', 'pending-action.css', 'root-access-ecran.css', 'schema-manettes.css', 'table-surprise.css', 'theme.css']);
+  assert.deepEqual(sheets.sort(), ['applications.css', 'arena.css', 'community.css', 'fallback.css', 'frontend.css', 'guide.css', 'hub.css', 'intro.css', 'jeux.css', 'jukebox.css', 'library.css', 'niveau.css', 'parental-pin.css', 'pending-action.css', 'root-access-ecran.css', 'schema-manettes.css', 'table-surprise.css', 'theme.css']);
   const shared = new Set(['current', 'selected', 'mouse']);
   const seen = new Map<string, string>();
   const clashes: string[] = [];

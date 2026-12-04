@@ -32,9 +32,11 @@ test('musique en fond : broadcast ne ferme le lecteur qu’à une partie, et le 
   assert.ok(start > 0, 'broadcast introuvable');
   const body = frontend.slice(start, frontend.indexOf('\n}\n', start));
   assert.match(body, /if \(jukeboxStopsOn\(state\.phase\)\) jukeboxPlayer\.close\(\);\s*else jukeboxPlayer\.toBackground\(jukeboxManaging\(\) \? 'manage' : 'away'\);/);
-  // Le lecteur ne se ferme nulle part ailleurs sans raison dite : Exit du téléphone, ou sa propre sortie.
+  // Le lecteur ne se ferme nulle part ailleurs sans raison dite : Exit du téléphone, ou un jeu de la rubrique
+  // Jeux qui démarre (une partie lui aussi, mais jouée en phase 'library' : broadcast ne la voit pas).
   const closes = frontend.match(/jukeboxPlayer\.close\(\)/g) ?? [];
-  assert.equal(closes.length, 2, 'jukeboxPlayer.close() : broadcast (partie) et Quitter du téléphone, rien d’autre');
+  assert.equal(closes.length, 3, 'jukeboxPlayer.close() : broadcast (partie), Quitter du téléphone et un jeu qui démarre, rien d’autre');
+  assert.match(frontend, /silence: \(\) => \{\s*if \(jukeboxPlayer\.active\(\)\) jukeboxPlayer\.close\(\);\s*\},/);
   // La musique du menu se tait tant que le Juke-box s'entend en fond (un seul son à la fois).
   assert.match(frontend, /table && medias && !jukeboxPlayer\.soundsInBackground\(\)/);
 });
