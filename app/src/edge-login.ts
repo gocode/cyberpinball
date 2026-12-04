@@ -93,6 +93,7 @@ const VK_A = 0x41;
 const READ_TIMEOUT_MS = 20_000;
 const CLOSE_GRACE_MS = 15_000;
 const FIND_TIMEOUT_MS = 20_000;
+const READ_RETRY_MS = 1500;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -144,7 +145,15 @@ export function createEdgeLogin(opts: EdgeLoginOptions) {
   /** Cookies du compte, relus par Edge sans fenêtre (jamais pendant la connexion). */
   function readCookies(): Promise<CookieRecord[]> {
     if (session || !hasProfile()) return Promise.resolve([]);
-    reading ??= readOnce().finally(() => (reading = undefined));
+    // Un second essai : un Edge qui finit de se refermer tient encore le profil, et la première lecture rate.
+    reading ??= readOnce()
+      .catch(async (error: unknown) => {
+        await sleep(READ_RETRY_MS);
+        // Connexion rouverte entre-temps : un Edge sans fenêtre ne se pose pas sur son profil.
+        if (session) throw error;
+        return readOnce();
+      })
+      .finally(() => (reading = undefined));
     return reading;
   }
 
@@ -228,13 +237,14 @@ export function createEdgeLogin(opts: EdgeLoginOptions) {
     const done = (async () => {
       await exited;
       if (session === mine) session = undefined;
-      let s: AccountCookieState = { connected: false };
+      let s: AccountCookieState;
       try {
         s = youtubeCookieState(await readCookies());
       } catch {
-        // Lecture impossible : pas connecté, la raison est au journal.
+        // Lecture impossible : connexion ni confirmée ni démentie, la raison est au journal.
+        s = { connected: false, unread: true };
       }
-      log(`Compte YouTube : Edge refermé, ${s.connected ? 'compte connecté' : 'pas de connexion'}`); // i18n-ignore : journal
+      log(`Compte YouTube : Edge refermé, ${s.unread ? 'connexion non relue' : s.connected ? 'compte connecté' : 'pas de connexion'}`); // i18n-ignore : journal
       return s;
     })();
     const ready = (): boolean => {

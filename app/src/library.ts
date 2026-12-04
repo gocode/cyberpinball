@@ -1391,7 +1391,7 @@ export function createLibrary(host: LibraryHost) {
     pick: (request) => pickPaths(request),
     downloads,
     // Créé plus bas : lu au moment du clic.
-    jukebox: () => ({ accepts: (url) => jukebox.linkKind(url), add: (url) => jukeboxMenu.importLink(url), account: (back) => jukeboxMenu.openAccount(back ?? (() => jukeboxMenu.open())), accountState: () => youtubeAccount.state() }),
+    jukebox: () => ({ accepts: (url) => jukebox.linkKind(url), add: (url) => jukeboxMenu.importLink(url), account: (back) => jukeboxMenu.openAccount(back ?? (() => jukeboxMenu.open())), accountState: () => youtubeAccount.state(), accountKnown: () => youtubeAccount.known() }),
   });
   if (layout()) catalogUi.start();
   // Les pages des sites reprennent par le navigateur intégré, dans la même session de cookies.
@@ -1405,7 +1405,6 @@ export function createLibrary(host: LibraryHost) {
     ytdlp: catalogUi.ytdlp,
     node: process.execPath,
     ...(fakeEdge ? { edge: { edgeExe: () => 'node', argsPrefix: [fakeEdge] } } : {}),
-    show: (request) => catalogUi.acquirer.show(request),
     changed: () => host.broadcast(),
     log: (line) => console.log(line),
   });
@@ -6598,11 +6597,11 @@ export function createLibrary(host: LibraryHost) {
   /** Le parcours : le menu des tables (la roue, ou la liste des titres) quand plus rien n'est ouvert. */
   const backTrail = new BackTrail<Screen>(() => ({ key: 'wheel', kind: 'wheel', heading: t('Écran des tables') }));
 
-  /** L'écran affiché, reconnu par sa sorte, sa table et son titre : le même écran rouvert a la même clé. */
+  /** L'écran affiché, reconnu par sa sorte, sa table, son titre (et sa place déclarée) : le même écran rouvert a la même clé. */
   function placeOf(s: Screen, built: Built): BackPlace {
     const file = 'file' in s && typeof s.file === 'string' ? s.file : '';
     const kind = s.kind === 'sheet' && s.manage ? 'sheet+manage' : s.kind;
-    return { key: `${kind}|${file}|${built.heading}`, kind, heading: built.heading };
+    return { key: `${kind}|${file}|${built.heading}${built.place ? `|${built.place}` : ''}`, kind, heading: built.heading };
   }
 
   /** Un retour va partir de l'écran affiché : ce qu'annonce son bouton, vérifié à l'arrivée. */

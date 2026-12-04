@@ -9,6 +9,9 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- Juke-box: "Search YouTube" now searches inside the Juke-box itself. Type a few words (on-screen keyboard, real keyboard or phone): the tracks and playlists found are listed with their thumbnails, you can listen to a track before taking it, and Start opens the import. With your YouTube account signed in, the search uses it; without an account, it works too.
+- YouTube account: once signed in, you are no longer asked to sign in again. In "Get", the banner reminds you that your sign-in is used for Juke-box searches and that you browse there without an account.
+- YouTube account: when Microsoft Edge cannot be read back, the sign-in is shown as "not checked" instead of "not signed in", and Cyber Pinball tries again.
 - On a cabinet without a mouse, the pointer you move with your phone (YouTube sign-in in Edge, applications, the "Get" window) stays visible: Cyber Pinball draws its own when Windows doesn't show the cursor.
 - Juke-box: adding a single song or video is now direct. It goes into "My songs", created the first time (you can rename it), or into the open playlist if you add it from there. No more picking or naming a playlist.
 - Juke-box: a link showing a video inside a playlist now asks "This song only" or "The whole playlist", instead of importing the playlist right away. A YouTube Mix link takes the song directly.

@@ -142,6 +142,7 @@ import {
   type WaitRepair,
   type AddScreenId,
   knownVpsId,
+  type BrowserAccount,
 } from '@cyberpinball/core';
 import { createAcquirer } from './acquire-window';
 import { createYtDlp } from './ytdlp-tool';
@@ -212,7 +213,7 @@ export interface CatalogContext {
    * Juke-box : « Ajouter au Juke-box » dans « Récupérer », sur une playlist ou une vidéo YouTube ;
    * l'écran de son compte YouTube (liaison par code), où mène aussi le refus de la page de Google.
    */
-  jukebox?(): { accepts(url: string): 'playlist' | 'video' | undefined; add(url: string): void; account?(back?: () => void): void; accountState?(): { connected: boolean } } | undefined;
+  jukebox?(): { accepts(url: string): 'playlist' | 'video' | undefined; add(url: string): void; account?(back?: () => void): void; accountState?(): BrowserAccount; accountKnown?(): Promise<BrowserAccount> } | undefined;
 }
 
 /** Jeux par page du catalogue : une page tient sur l'écran, cartes et vignettes comprises. */
@@ -605,7 +606,7 @@ export function createCatalog(ctx: CatalogContext) {
     audioOutput: () => host.audioOutput?.(),
     remote: host.phoneRemote,
     grabVideo: ytdlp,
-    jukebox: { accepts: (url) => ctx.jukebox?.()?.accepts(url), add: (url) => ctx.jukebox?.()?.add(url), account: () => ctx.jukebox?.()?.account?.() },
+    jukebox: { accepts: (url) => ctx.jukebox?.()?.accepts(url), add: (url) => ctx.jukebox?.()?.add(url), account: () => ctx.jukebox?.()?.account?.(), accountState: () => ctx.jukebox?.()?.accountState?.() ?? { connected: false }, accountKnown: async () => (await ctx.jukebox?.()?.accountKnown?.()) ?? { connected: false } },
     // Gestionnaire de téléchargements : le fichier d'une page y entre, avec l'écran où il ramène.
     track: ctx.downloads
       ? (d) => {
@@ -2605,13 +2606,13 @@ export function createCatalog(ctx: CatalogContext) {
     void ctx.task(t('Comptes des sites…'), async () => {
       const states = await accountStates();
       // Le compte YouTube du Juke-box : liaison par code (youtube-account.ts), hors de cette session.
-      const youtube = ctx.jukebox?.()?.accountState?.();
+      const youtube = await ctx.jukebox?.()?.accountKnown?.();
       refresh = () => openAccounts(ctx.cursor());
       ctx.show(() => buildAccounts(states, youtube), at);
     });
   }
 
-  function buildAccounts(states: { site: SourceSite; state: SiteState }[], youtube: { connected: boolean; name?: string } | undefined): Built {
+  function buildAccounts(states: { site: SourceSite; state: SiteState }[], youtube: BrowserAccount | undefined): Built {
     const l = waitList();
     const rows: Row[] = states.map(({ site, state }) => ({
       text: site.label,
@@ -2656,8 +2657,8 @@ export function createCatalog(ctx: CatalogContext) {
     if (youtube && jukeboxAccount) {
       rows.push({
         text: t('YouTube (Juke-box)'),
-        detail: youtube.connected ? t('connecté dans Edge') : t('pas connecté'),
-        badges: [youtube.connected ? t('Connecté') : t('Pas connecté')],
+        detail: youtube.connected ? t('connecté dans Edge') : youtube.unread ? t('connexion pas vérifiée') : t('pas connecté'),
+        badges: [youtube.connected ? t('Connecté') : youtube.unread ? t('À vérifier') : t('Pas connecté')],
         tone: youtube.connected ? 'ok' : 'quiet',
       });
       const at = actions.length;

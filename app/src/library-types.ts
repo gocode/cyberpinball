@@ -551,6 +551,11 @@ export type SheetAction = Action & { door: GuestDoor };
 /** Écran décrit : titre, sections, actions (flippers pour choisir, Start pour valider) et retour (Exit). */
 export interface Built {
   heading: string;
+  /**
+   * Sa place dans le retour nommé, quand un écran déjà traversé porte le même titre et n'est pas lui :
+   * sans elle, y arriver passe pour un retour à cet autre écran, et les boutons annoncent faux.
+   */
+  place?: string;
   /** Icône du titre : celle de l'entrée qui a ouvert l'écran, pour s'y retrouver. */
   icon?: IconName;
   /** Pastille du joueur dont parle l'écran (fiche d'un ami), devant le titre à la place de l'icône. */

@@ -32,8 +32,24 @@ export function isGoogleSignIn(url: string): boolean {
 }
 
 /** Pourquoi la connexion à Google ne se fait pas dans « Récupérer », et la voie qui marche. */
-export function googleRefusesText(): string {
+export function googleRefusesText(account?: BrowserAccount): string {
+  if (account?.connected) return t('Google refuse la connexion dans le navigateur intégré. Ta connexion YouTube sert aux recherches du Juke-box ; ici, tu navigues sans compte.');
+  if (account?.unread || account?.checking) return t('Google refuse la connexion dans le navigateur intégré. Ta connexion YouTube du Juke-box n’est pas encore vérifiée : vois « Compte YouTube ».');
   return t('Google refuse la connexion dans le navigateur intégré : connecte-toi dans Microsoft Edge (gestion du Juke-box > « Compte YouTube » > « Se connecter à YouTube »).');
+}
+
+/** Ce que le navigateur intégré sait du compte YouTube du Juke-box (app/src/youtube-account.ts). */
+export interface BrowserAccount {
+  connected: boolean;
+  unread?: boolean;
+  checking?: boolean;
+}
+
+/** Ligne du bandeau de « Récupérer » après le refus de Google : jamais « connecte-toi » à qui l'est déjà. */
+export function googleBannerLine(account?: BrowserAccount): { text: string; button: string } {
+  if (account?.connected) return { text: t('Ta connexion YouTube sert aux recherches du Juke-box ; ici, tu navigues sans compte.'), button: t('Compte YouTube') };
+  if (account?.unread || account?.checking) return { text: t('Connexion YouTube du Juke-box pas encore vérifiée ; ici, tu navigues sans compte.'), button: t('Compte YouTube') };
+  return { text: t('Tes playlists YouTube, privées comprises : connecte-toi dans Microsoft Edge, depuis le compte YouTube du Juke-box.'), button: t('Se connecter à YouTube') };
 }
 
 /** Les playlists du compte, telles que yt-dlp les lit avec ses cookies. */
@@ -110,6 +126,11 @@ export function parseDevToolsActivePort(text: string): { port: number; path: str
   return { port: n, path: path.trim() };
 }
 
+/** Edge n'a pas pu être relu : la connexion n'est ni confirmée ni démentie (jamais dit « pas connecté »). */
+export function accountUnreadText(): string {
+  return t('Connexion pas vérifiée : Edge n’a pas pu être relu. Rouvre « Compte YouTube » pour réessayer.');
+}
+
 export function edgeMissingText(): string {
   return t('Microsoft Edge est introuvable sur ce PC : il sert à se connecter à YouTube. Installe-le depuis microsoft.com/edge, puis réessaie.');
 }
@@ -182,6 +203,8 @@ const SESSION = ['SID', '__Secure-1PSID', '__Secure-3PSID'];
 const API_KEY = ['SAPISID', '__Secure-1PAPISID', '__Secure-3PAPISID'];
 
 export interface AccountCookieState {
+  /** Cookies pas relus (Edge refusait) : la connexion n’est ni confirmée ni démentie. */
+  unread?: boolean;
   connected: boolean;
   /** Échéance la plus proche des cookies de connexion (Google les garde environ deux ans). */
   expires?: Date;

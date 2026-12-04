@@ -66,9 +66,9 @@ import {
   SOURCE_SITES,
   siteState,
   sourceSearchUrl,
-  WEB_ENGINES,
-  youtubePlaylistSearchUrl,
-  frontMove,
+  WEB_ENGINES,  frontMove,
+  type BrowserAccount,
+  googleBannerLine,
   googleRefusesText,
   isGoogleSignIn,
   type FrontMove,
@@ -178,7 +178,7 @@ export interface AcquireRequest {
    * Recherche libre : un champ de recherche dans le bandeau, prérempli, avec ses moteurs ;
    * « Retour à la recherche » au lieu de « Retour à la fiche » ; les pages vidéo y sont décrites.
    */
-  search?: { query: string; engine: WebEngine; want?: GrabKind; playlists?: boolean };
+  search?: { query: string; engine: WebEngine; want?: GrabKind };
   /**
    * Recherche libre d'une table : la ligne « Tes comptes » sous la recherche, un site par
    * pastille avec son état (connecté ou non) ; connecté, la pastille cherche le texte sur ce
@@ -249,7 +249,14 @@ export interface AcquireEvents {
    * Juke-box » ferme la fenêtre et ouvre l'import sur ce lien. `accepts` : ce que désigne l'adresse.
    * `account` : l'écran du compte YouTube (liaison par code), où mène le refus de la page de Google.
    */
-  jukebox?: { accepts(url: string): 'playlist' | 'video' | undefined; add(url: string): void; account?(): void };
+  jukebox?: {
+    accepts(url: string): 'playlist' | 'video' | undefined;
+    add(url: string): void;
+    account?(): void;
+    /** Le compte tel qu'il est connu, et relu s'il ne l'a pas encore été : ce que le bandeau dit de la connexion. */
+    accountState?(): BrowserAccount;
+    accountKnown?(): Promise<BrowserAccount>;
+  };
   /** Bloqueur de publicités de la session (ad-blocker.ts) ; absent : les pages restent telles quelles. */
   adBlocker?: Pick<AdBlocker, 'attach' | 'refresh'>;
   /** Télécommande du téléphone (phone-remote.ts) ; absente : pas de QR code dans le bandeau. */
@@ -708,18 +715,13 @@ export function createAcquirer(events: AcquireEvents) {
     return Math.ceil(reference * (open?.scale?.unit ?? 1));
   }
 
-  /** Adresse d'une recherche libre ; ouverte du Juke-box, YouTube n'y montre que des playlists. */
-  function searchUrl(query: string, engine: WebEngine): string {
-    return engine === 'youtube' && open?.request.search?.playlists ? youtubePlaylistSearchUrl(query) : webEngineUrl(query, engine);
-  }
-
   /**
    * Ligne du Juke-box : la page est une playlist ou une vidéo YouTube qu'on peut y ajouter ; ou la
    * page de connexion de Google vient d'être refusée, et la liaison par code est proposée à la place.
    */
   function jukeboxLine(): { kind: 'playlist' | 'video' | 'account'; text: string; button: string } | undefined {
     if (!open || !events.jukebox || open.view.webContents.isDestroyed()) return undefined;
-    if (open.googleRefused && events.jukebox.account) return { kind: 'account', text: t('Tes playlists YouTube, privées comprises : connecte-toi dans Microsoft Edge, depuis le compte YouTube du Juke-box.'), button: t('Se connecter à YouTube') };
+    if (open.googleRefused && events.jukebox.account) return { kind: 'account', ...googleBannerLine(events.jukebox.accountState?.()) };
     const kind = events.jukebox.accepts(open.view.webContents.getURL());
     if (!kind) return undefined;
     return { kind, text: kind === 'playlist' ? t('Playlist YouTube : l’importer dans le Juke-box, en ligne ou téléchargée, au choix') : t('Vidéo YouTube : l’ajouter à une playlist du Juke-box'), button: t('Ajouter au Juke-box') };
@@ -1025,7 +1027,7 @@ export function createAcquirer(events: AcquireEvents) {
     ipcMain.on('acquire:search', (e, query: unknown, engine: unknown) => {
       if (!open?.request.search || e.sender !== open.win.webContents || typeof query !== 'string' || !query.trim()) return;
       const chosen = WEB_ENGINES.includes(engine as WebEngine) ? (engine as WebEngine) : 'web';
-      loadQuietly(open.view.webContents, searchUrl(query, chosen));
+      loadQuietly(open.view.webContents, webEngineUrl(query, chosen));
     });
     // « Télécharger cette vidéo » : le fichier que la page lit, téléchargé comme un lien (il revient au média).
     // « Récupérer le son » / « Récupérer la vidéo » : yt-dlp, sur la page vidéo affichée.
@@ -1166,7 +1168,7 @@ export function createAcquirer(events: AcquireEvents) {
       runSearch: (query, engine) => {
         if (!open?.request.search) return;
         const chosen = WEB_ENGINES.includes(engine as WebEngine) ? (engine as WebEngine) : (webSearchOf(contents.getURL()) ?? open.lastSearch ?? open.request.search).engine;
-        loadQuietly(contents, searchUrl(query, chosen));
+        loadQuietly(contents, webEngineUrl(query, chosen));
       },
     });
     // La page de connexion de Google, ouverte par un bouton « Se connecter » (YouTube) ou une
@@ -1378,7 +1380,13 @@ export function createAcquirer(events: AcquireEvents) {
   let googleNoted = false;
   function googleRefused(): void {
     if (open) open.googleRefused = true;
-    setStatus(googleRefusesText(), true);
+    // Compte pas encore relu : la lecture part (l'état la dit aussitôt), le bandeau se corrige à son retour.
+    const target = open;
+    const reading = events.jukebox?.accountKnown?.();
+    setStatus(googleRefusesText(events.jukebox?.accountState?.()), true);
+    void reading?.then((account) => {
+      if (open && open === target && open.googleRefused) setStatus(googleRefusesText(account), true);
+    });
     if (googleNoted) return;
     googleNoted = true;
     journalIncident('Navigateur intégré : page de connexion de Google refusée (Google refuse le navigateur intégré)'); // i18n-ignore : journal

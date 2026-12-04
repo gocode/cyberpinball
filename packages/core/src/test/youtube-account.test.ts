@@ -14,11 +14,14 @@ import { setLanguage } from '../i18n';
 import {
   accountCookies,
   accountPlaylistsArgs,
+  accountUnreadText,
   EDGE_PROFILE_DIR,
   edgeExePaths,
   edgeLoginArgs,
   edgeReadArgs,
   edgeScreenArgs,
+  googleBannerLine,
+  googleRefusesText,
   isGoogleDomain,
   isYoutubeAccountDomain,
   netscapeCookies,
@@ -230,6 +233,7 @@ if (!args.includes('--headless=new')) {
   setTimeout(() => process.exit(0), 300);
   return;
 }
+if (fs.existsSync(path.join(${JSON.stringify(tmp)}, 'lecture-ko'))) process.exit(1);
 const cookies = JSON.parse(fs.readFileSync(path.join(${JSON.stringify(tmp)}, 'cookies.json'), 'utf8'));
 const server = http.createServer();
 server.on('upgrade', (req, socket) => {
@@ -344,4 +348,64 @@ test('service : télécommande et boutons relayés à Edge comme un clavier ; Ed
   assert.match(none.edgeMissing() ?? '', /Microsoft Edge est introuvable/);
   const refused = none.signIn({ x: 0, y: 0, width: 10, height: 10 });
   assert.equal(refused.ok, false);
+});
+
+// Retour du 04/12/2026 : « connecte-toi » redit à quelqu'un qui l'était. Un compte connecté, ou dont la
+// connexion n'a pas pu être relue, n'est jamais invité à se connecter.
+test('navigateur intégré : le bandeau et le refus de Google disent l’état du compte', () => {
+  for (const account of [{ connected: true }, { connected: false, unread: true }, { connected: false, checking: true }]) {
+    for (const text of [googleBannerLine(account).text, googleBannerLine(account).button, googleRefusesText(account)]) assert.doesNotMatch(text, /connecte-toi|se connecter/i, JSON.stringify(account));
+  }
+  for (const account of [undefined, { connected: false }]) assert.equal(googleBannerLine(account).button, 'Se connecter à YouTube');
+});
+
+test('service : Edge illisible, la connexion est dite pas vérifiée, jamais perdue ; la recherche prend les cookies quand il y en a', { skip: process.platform !== 'win32' }, async () => {
+  const { createYoutubeAccount } = require(path.join(APP_DIST, 'youtube-account.js')) as { createYoutubeAccount: CreateAccount };
+  const edge = fakeEdge([
+    { name: 'SID', value: 'fictif-sid', domain: '.youtube.com', path: '/', expires: LATER },
+    { name: 'SAPISID', value: 'fictif-sapisid', domain: '.youtube.com', path: '/', expires: LATER },
+  ]);
+  const data = path.join(tmp, 'data4');
+  const broken = path.join(tmp, 'lecture-ko');
+  const seen: string[][] = [];
+  const account = createYoutubeAccount({
+    dataDir: () => data,
+    tempDir: path.join(tmp, 'cookies4'),
+    edge: { ...edge, windows: fakeOps({ calls: [] }) },
+    ytdlp: {
+      run: async (args: string[]): Promise<RunResult> => {
+        seen.push(args);
+        return { ok: true, code: 0, stdout: '{"entries":[]}', lines: [] };
+      },
+    },
+  }) as AccountApi & { known(): Promise<{ connected: boolean; unread?: boolean }>; search(q: string, kind: string): Promise<{ ok: boolean }> };
+  // Sans compte : la recherche part sans cookies.
+  assert.ok((await account.search('synthwave', 'tracks')).ok);
+  assert.ok(!seen[0]!.includes('--cookies'));
+  fs.writeFileSync(broken, '');
+  try {
+    const r = account.signIn({ x: 0, y: 0, width: 1080, height: 1920 });
+    assert.ok(r.ok);
+    const done = (await r.session.done) as { connected: boolean; unread?: boolean };
+    assert.equal(done.unread, true);
+    const state = account.state() as { connected: boolean; unread?: boolean; problem?: string };
+    assert.deepEqual([state.unread, state.problem], [true, accountUnreadText()]);
+    const lists = await account.playlists();
+    assert.deepEqual(lists, { ok: false, reason: accountUnreadText() });
+  } finally {
+    fs.rmSync(broken, { force: true });
+  }
+  // La lecture revient : l'état se rétablit seul, et la recherche reçoit la connexion.
+  assert.deepEqual(await account.known(), { connected: true });
+  assert.ok((await account.search('synthwave', 'lists')).ok);
+  assert.ok(seen.at(-1)!.includes('--cookies'));
+  // Edge illisible ensuite : le compte reste connecté, dit non vérifié.
+  fs.writeFileSync(broken, '');
+  try {
+    await account.search('synthwave', 'tracks');
+    const state = account.state() as { connected: boolean; unread?: boolean };
+    assert.deepEqual([state.connected, state.unread], [true, true]);
+  } finally {
+    fs.rmSync(broken, { force: true });
+  }
 });

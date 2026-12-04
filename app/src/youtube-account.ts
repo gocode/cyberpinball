@@ -13,8 +13,7 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { accountPlaylistsArgs, edgeMissingText, netscapeCookies, parseAccountPlaylists, t, youtubeCookieState, youtubePlaylistSearchUrl, type AccountPlaylist, type CookieRecord, type ScreenRect } from '@cyberpinball/core';
-import type { AcquireRequest } from './acquire-window';
+import { accountPlaylistsArgs, accountUnreadText, edgeMissingText, netscapeCookies, parseAccountPlaylists, readSearch, searchArgs, t, youtubeCookieState, type AccountPlaylist, type CookieRecord, type ScreenRect, type SearchKind, type SearchResults } from '@cyberpinball/core';
 import { createEdgeLogin, type EdgeLoginOptions, type EdgeSession } from './edge-login';
 import type { RunResult } from './ytdlp-tool';
 
@@ -28,8 +27,6 @@ export interface YoutubeAccountOptions {
   tempDir?: string;
   /** Edge et ses gestes (essais : un faux Edge). */
   edge?: Omit<EdgeLoginOptions, 'dataDir' | 'log'>;
-  /** Ouvre « Récupérer » (recherche de playlists sur YouTube). */
-  show?(request: AcquireRequest): void;
   /** L'état a changé : les écrans se redessinent. */
   changed?(): void;
   log?(line: string): void;
@@ -41,6 +38,8 @@ export interface YoutubeAccountState {
   signingIn?: boolean;
   /** L'état est en cours de lecture (Edge relancé sans fenêtre). */
   checking?: boolean;
+  /** La dernière lecture d'Edge a raté : `connected` n'est ni confirmé ni démenti. */
+  unread?: boolean;
   /** Pourquoi la dernière connexion n'a rien donné, ou pourquoi YouTube ne la reconnaît plus. */
   problem?: string;
 }
@@ -69,15 +68,27 @@ export function createYoutubeAccount(opts: YoutubeAccountOptions) {
     changed();
   };
 
-  /** Cookies du compte ; une lecture ratée laisse l'état tel quel. */
+  /** Une lecture d'Edge ratée : l'état d'avant reste, dit non vérifié. */
+  const unread = (connected: boolean) => set({ connected, unread: true, problem: accountUnreadText() });
+
+  /** Cookies du compte, et l'état qu'ils disent ; undefined : pas relus (connexion en cours, lecture ratée). */
   async function cookies(): Promise<CookieRecord[] | undefined> {
     const e = edge();
     if (!e || e.signingIn()) return undefined;
+    let read: CookieRecord[];
     try {
-      return await e.readCookies();
+      read = await e.readCookies();
     } catch {
+      checked = true;
+      unread(state.connected);
       return undefined;
     }
+    // Connexion ouverte pendant la lecture : c'est elle qui dira l'état.
+    if (e.signingIn()) return undefined;
+    checked = true;
+    const connected = youtubeCookieState(read).connected;
+    if (connected !== state.connected || state.unread || state.checking) set({ connected, ...(!connected && state.problem && !state.unread ? { problem: state.problem } : {}) });
+    return read;
   }
 
   /** Relit l'état dans les cookies d'Edge (Edge relancé sans fenêtre, une seconde ou deux). */
@@ -86,19 +97,17 @@ export function createYoutubeAccount(opts: YoutubeAccountOptions) {
     if (!e || e.signingIn()) return state;
     if (!e.hasProfile()) {
       checked = true;
-      if (state.connected) set({ connected: false });
+      if (state.connected || state.unread) set({ connected: false });
       return state;
     }
-    if (!checked) set({ ...state, checking: true });
-    const read = await cookies();
-    checked = true;
-    if (!read) {
-      set({ connected: state.connected });
-      return state;
-    }
-    const connected = youtubeCookieState(read).connected;
-    set({ connected, ...(!connected && state.problem ? { problem: state.problem } : {}) });
+    if (!checked || state.unread) set({ ...state, checking: true });
+    await cookies();
     return state;
+  }
+
+  /** L'état sûr : Edge relu s'il ne l'a pas encore été (ou si la dernière lecture a raté), sinon celui connu. */
+  async function known(): Promise<YoutubeAccountState> {
+    return checked && !state.unread ? state : refresh();
   }
 
   function sweep(): void {
@@ -141,7 +150,7 @@ export function createYoutubeAccount(opts: YoutubeAccountOptions) {
 
   /** Les playlists du compte (J'aime, À regarder plus tard, puis les siennes), par yt-dlp avec les cookies. */
   async function playlists(signal?: AbortSignal): Promise<AccountResult<{ lists: AccountPlaylist[] }>> {
-    const r = await withCookies((file) => (file ? opts.ytdlp.run(accountPlaylistsArgs(file, opts.node), signal) : Promise.resolve({ ok: false, reason: t('Compte YouTube pas connecté') } as RunResult)));
+    const r = await withCookies((file) => (file ? opts.ytdlp.run(accountPlaylistsArgs(file, opts.node), signal) : Promise.resolve({ ok: false, reason: state.unread ? accountUnreadText() : t('Compte YouTube pas connecté') } as RunResult)));
     if (!r.ok) return r;
     let json: unknown;
     try {
@@ -159,6 +168,12 @@ export function createYoutubeAccount(opts: YoutubeAccountOptions) {
     return { ok: true, lists: parseAccountPlaylists(json) };
   }
 
+  /** « Chercher sur YouTube » : par yt-dlp, avec les cookies du compte quand il est connecté, sans sinon. */
+  async function search<K extends SearchKind>(query: string, kind: K, signal?: AbortSignal): Promise<AccountResult<{ found: SearchResults<K> }>> {
+    const r = await withCookies((file) => opts.ytdlp.run(searchArgs(query, kind, opts.node, file), signal));
+    return r.ok ? readSearch(kind, r.stdout, r.lines) : r;
+  }
+
   /**
    * Ouvre Edge pour la connexion sur `at` (pixels physiques : l'écran choisi pour les navigateurs).
    * Edge refermé, l'état est relu ; `done` dit si le compte est connecté.
@@ -172,7 +187,8 @@ export function createYoutubeAccount(opts: YoutubeAccountOptions) {
     set({ connected: state.connected, signingIn: true });
     void session.done.then((s) => {
       checked = true;
-      set(s.connected ? { connected: true } : { connected: false, problem: t('Edge refermé sans connexion à YouTube : rien n’a été gardé.') });
+      if (s.unread) unread(false);
+      else set(s.connected ? { connected: true } : { connected: false, problem: t('Edge refermé sans connexion à YouTube : rien n’a été gardé.') });
     });
     return { ok: true, session };
   }
@@ -182,28 +198,17 @@ export function createYoutubeAccount(opts: YoutubeAccountOptions) {
     set({ connected: false });
   }
 
-  /** Recherche de playlists sur YouTube dans « Récupérer » (publique, sans connexion). */
-  function openSearch(query: string): void {
-    opts.show?.({
-      url: youtubePlaylistSearchUrl(query),
-      game: t('Juke-box'),
-      expected: t('Ouvre une playlist ou une vidéo, puis « Ajouter au Juke-box »'),
-      host: 'youtube.com',
-      status: t('Ouvre une playlist ou une vidéo, puis « Ajouter au Juke-box » : l’import du Juke-box s’ouvre sur ce lien.'),
-      search: { query: query.trim(), engine: 'youtube', playlists: true },
-    });
-  }
-
   return {
     state: (): YoutubeAccountState => (edge()?.signingIn() ? { ...state, signingIn: true } : state),
     /** Edge est là (sinon « Se connecter » est grisé avec la raison). */
     edgeMissing: (): string | undefined => (edge() && !edge()!.available() ? edgeMissingText() : undefined),
     refresh,
+    known,
     withCookies,
     playlists,
+    search,
     signIn,
     signOut,
-    openSearch,
   };
 }
 

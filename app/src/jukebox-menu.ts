@@ -75,6 +75,7 @@ import {
   t,
   tLater,
   tn,
+  accountUnreadText,
   youtubeBlocker,
   type ImportChoices,
   type LinkChoice,
@@ -90,6 +91,7 @@ import {
 import type { Input } from 'electron';
 import type { PickRequest } from './file-picker';
 import type { JukeboxLibrary, TrackView } from './jukebox-library';
+import { createJukeboxSearch } from './jukebox-search';
 import type { EdgeSession } from './edge-login';
 import type { RemoteBar } from './phone-remote';
 import type { Action, Built, PromptOptions, Row, Section, Tone } from './library';
@@ -157,7 +159,9 @@ interface ImportState {
   /** Playlist visée d'abord (import lancé depuis ses morceaux). */
   prefer?: string;
   /** D'où vient le lien : téléphone ou clavier (saisie), fenêtre « Récupérer », playlists du compte. */
-  from: 'prompt' | 'recuperer' | 'compte';
+  from: 'prompt' | 'recuperer' | 'compte' | 'recherche';
+  /** Où ramènent « Annuler » et Exit (les résultats d'une recherche) ; absent : la gestion. */
+  back?: () => void;
   phase: 'analyzing' | 'ready' | 'failed' | 'done';
   abort?: AbortController;
   /** Seconde lecture en cours (champs musicaux, indisponibilités) : l'import est déjà possible. */
@@ -237,6 +241,21 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
       display(build, at);
     }
     return true;
+  }
+
+  /** La pré-écoute d'un écran à liste de morceaux : ses gestes annoncés et ses touches ; `focused` : le morceau sous le curseur. */
+  function listening(build: () => Built, focused: () => string | undefined): Pick<Built, 'listCommands' | 'keysUp' | 'keys'> {
+    const pv = host.preview;
+    if (!pv) return {};
+    return {
+      listCommands: [
+        ...(canListen() ? [{ key: t('MagnaSave droit'), desk: t('Espace'), text: pv.state() ? t('arrêter l’écoute') : t('écouter'), first: true }] : []),
+        ...(pv.state() ? [{ key: t('Flipper tenu'), desk: t('↑↓ tenues'), text: t('avancer, reculer') }] : []),
+      ],
+      // Le relâchement d'un flipper tenu arrête l'avance ou le recul (seekPressStep).
+      keysUp: true,
+      keys: (input: Input) => listenKeys(input, build, focused),
+    };
   }
 
   /** La pré-écoute a une touche : MagnaSave droit en borne, Espace au bureau. */
@@ -997,11 +1016,13 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
       const linkAt = add({ label: t('Taper ou coller un lien'), key: 'link', icon: 'link', run: () => askLink('', undefined, prefer) });
       rows.push({ text: t('Taper ou coller un lien'), detail: t('Au clavier, un lien entier ou l’identifiant ; au téléphone, colle le lien'), icon: 'link', action: linkAt, pick: true });
       if (account) {
-        const mineReason = connected ? undefined : t('Compte YouTube pas connecté : « Compte YouTube », puis « Se connecter à YouTube »');
+        // En cours de lecture ou non relu : on ne dit jamais « pas connecté » sans le savoir.
+        const unsure = account.state().checking ? t('Vérification de la connexion…') : account.state().unread ? accountUnreadText() : undefined;
+        const mineReason = connected ? undefined : (unsure ?? t('Compte YouTube pas connecté : « Compte YouTube », puis « Se connecter à YouTube »'));
         const mineAt = add({ label: t('Mes playlists YouTube'), key: 'mine', icon: 'list', run: () => (mineReason ? undefined : openMine(prefer)), ...(mineReason ? quiet(mineReason) : {}) });
         rows.push({ text: t('Mes playlists YouTube'), detail: mineReason ?? t('Privées, « J’aime » et « À regarder plus tard » comprises'), icon: 'list', action: mineAt, pick: true, ...(mineReason ? { tone: 'quiet' as const } : {}) });
         const searchAt = add({ label: t('Chercher sur YouTube'), key: 'search', icon: 'search', run: () => askSearch(prefer) });
-        rows.push({ text: t('Chercher sur YouTube'), detail: t('Dans « Récupérer », puis « Ajouter au Juke-box » sur la playlist ou la vidéo'), icon: 'search', action: searchAt, pick: true });
+        rows.push({ text: t('Chercher sur YouTube'), detail: connected ? t('Morceaux et playlists, avec ton compte') : t('Morceaux et playlists, avec ou sans compte'), icon: 'search', action: searchAt, pick: true });
         const accountAt = add({ label: t('Compte YouTube'), key: 'account', icon: 'account', run: () => openAccount(toStart(prefer)) });
         rows.push({ text: t('Compte YouTube'), detail: accountText(), icon: 'account', action: accountAt, pick: true });
       }
@@ -1050,16 +1071,32 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
     );
   }
 
-  /** Les mots cherchés, puis « Récupérer » sur les playlists de YouTube qui y répondent. */
-  function askSearch(prefer?: string): void {
+  /** « Chercher sur YouTube » (jukebox-search.ts) ; un résultat choisi ouvre l'import, qui y ramène. */
+  const search = host.account
+    ? createJukeboxSearch({
+        account: host.account,
+        ...(host.preview ? { preview: host.preview } : {}),
+        ...(host.phone ? { phone: () => host.phone!() } : {}),
+        ask,
+        display,
+        showing: (build) => host.showing(build),
+        redraw: () => host.redraw(),
+        cursor: () => host.cursor(),
+        app,
+        thumb: (video) => imageUrl(jb.onlineThumb(video)),
+        onCabinet: (video) => jb.songs().has(video),
+        canListen,
+        listening,
+        listeningLine,
+        openImport: (link, back) => startImport(link, 'recherche', searchPrefer, back),
+      })
+    : undefined;
+  /** La playlist visée quand la recherche part de ses morceaux. */
+  let searchPrefer: string | undefined;
+  function askSearch(prefer?: string, back: () => void = toStart(prefer)): void {
     flash = undefined;
-    ask(t('Chercher sur YouTube'), t('Playlists à chercher'), '', (query) => {
-      if (query?.trim()) {
-        host.account?.openSearch(query);
-        flash = { text: t('« Récupérer » est ouvert sur YouTube : « Ajouter au Juke-box » sur une playlist ou une vidéo ramène à l’import.'), tone: 'info' };
-      }
-      openImportStart(prefer);
-    }, t('Un artiste, un genre, une ambiance. Les résultats ne montrent que des playlists.'));
+    searchPrefer = prefer;
+    search?.ask(back);
   }
 
   // ---------- Compte YouTube ----------
@@ -1070,6 +1107,7 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
     const state = account?.state();
     if (state?.signingIn) return t('Connexion en cours dans Microsoft Edge');
     if (state?.checking) return t('Vérification de la connexion…');
+    if (state?.unread) return accountUnreadText();
     if (state?.connected) return t('Connecté : tes playlists privées, « J’aime » et « À regarder plus tard » sont accessibles');
     const missing = account?.edgeMissing();
     if (missing) return missing;
@@ -1088,19 +1126,20 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
       const sections: Section[] = [];
       if (flash) sections.push({ kind: 'jb-flash', rows: [{ text: flash.text, tone: flash.tone, icon: flash.tone === 'ok' ? 'check' : flash.tone === 'warning' ? 'alert' : 'info' }] });
       // « Pas connecté » ne s'affiche jamais sans raison quand une connexion vient d'échouer.
-      else if (!state.connected && state.problem) sections.push({ kind: 'jb-flash', rows: [{ text: t('Pas de connexion à YouTube'), detail: state.problem, tone: 'warning', icon: 'alert' }] });
-      sections.push({ kind: 'jb-summary', rows: [{ text: state.connected ? t('Compte YouTube connecté') : t('Pas connecté'), detail: accountText(), icon: 'account', tone: state.connected ? 'ok' : 'quiet' }] });
+      else if (!state.connected && !state.unread && state.problem) sections.push({ kind: 'jb-flash', rows: [{ text: t('Pas de connexion à YouTube'), detail: state.problem, tone: 'warning', icon: 'alert' }] });
+      const title = state.connected ? t('Compte YouTube connecté') : state.checking ? t('Vérification de la connexion…') : state.unread ? t('Connexion pas vérifiée') : t('Pas connecté');
+      sections.push({ kind: 'jb-summary', rows: [{ text: title, detail: accountText(), icon: 'account', tone: state.connected ? 'ok' : state.unread ? 'warning' : 'quiet' }] });
       const missing = account.edgeMissing();
       const signIn = (label: string, detail: string, tone?: Tone) =>
         add({ label, icon: 'account', key: 'signin', run: () => (missing ? undefined : openSignIn(toAccount)), ...(missing ? quiet(missing) : { detail, ...(tone ? { tone } : {}) }) });
       if (state.connected) {
         add({ label: t('Mes playlists YouTube'), icon: 'list', key: 'mine', run: () => openMine(undefined, toAccount) });
-        add({ label: t('Chercher sur YouTube'), icon: 'search', key: 'search', run: () => askSearch() });
+        add({ label: t('Chercher sur YouTube'), icon: 'search', key: 'search', run: () => askSearch(undefined, toAccount) });
         signIn(t('Se reconnecter'), t('Rouvre Microsoft Edge, si YouTube ne reconnaît plus la connexion ou pour changer de compte'));
         add({ label: t('Se déconnecter'), icon: 'unlock', key: 'signout', detail: t('Efface la connexion gardée par Cyber Pinball (le profil d’Edge du Juke-box)'), run: () => void signOut() });
       } else {
         signIn(t('Se connecter à YouTube'), t('Microsoft Edge s’ouvre sur l’écran des navigateurs : connecte-toi, puis ferme-le'), 'ok');
-        add({ label: t('Chercher sur YouTube'), icon: 'search', key: 'search', run: () => askSearch() });
+        add({ label: t('Chercher sur YouTube'), icon: 'search', key: 'search', run: () => askSearch(undefined, toAccount) });
       }
       add({ label: t('Retour'), icon: 'back', key: 'back', run: backTo });
       return {
@@ -1178,7 +1217,7 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
     };
     display(build, 0);
     void session.done.then((s) => {
-      flash = s.connected ? { text: t('Compte YouTube connecté.'), tone: 'ok' } : { text: t('Edge refermé sans connexion à YouTube : rien n’a été gardé.'), tone: 'warning' };
+      flash = s.connected ? { text: t('Compte YouTube connecté.'), tone: 'ok' } : { text: host.account?.state().unread ? accountUnreadText() : t('Edge refermé sans connexion à YouTube : rien n’a été gardé.'), tone: 'warning' };
       if (host.showing(build)) backTo();
       else host.redraw();
     });
@@ -1242,13 +1281,13 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
   }
 
   /** Un lien qui porte une vidéo et une playlist : laquelle des deux importer (le morceau d'abord). */
-  function chooseLink(choices: LinkChoice[], from: ImportState['from'], prefer?: string): void {
-    const leave = () => open(prefer ?? chosen);
+  function chooseLink(choices: LinkChoice[], from: ImportState['from'], prefer?: string, back?: () => void): void {
+    const leave = back ?? (() => open(prefer ?? chosen));
     const build = (): Built => {
       const actions: Action[] = [];
       const rows: Row[] = choices.map((c) => {
         const icon = c.key === 'one' ? ('music' as const) : ('list' as const);
-        const at = actions.push({ label: c.label, key: `link:${c.key}`, icon, run: () => startImport(c.link, from, prefer) }) - 1;
+        const at = actions.push({ label: c.label, key: `link:${c.key}`, icon, run: () => startImport(c.link, from, prefer, back) }) - 1;
         return { text: c.label, detail: c.detail, icon, action: at, pick: true };
       });
       actions.push({ label: t('Annuler'), icon: 'close', key: 'cancel', run: leave });
@@ -1269,11 +1308,11 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
   }
 
   /** Analyse un lien et ouvre l'écran d'import (aussi depuis « Récupérer »). */
-  function startImport(link: string, from: ImportState['from'], prefer?: string): void {
+  function startImport(link: string, from: ImportState['from'], prefer?: string, back?: () => void): void {
     current?.abort?.abort();
     const choices = linkChoices(link);
-    if (choices) return chooseLink(choices, from, prefer);
-    const state: ImportState = { link: link.trim(), from, phase: 'analyzing', abort: new AbortController(), ...(prefer ? { prefer } : {}) };
+    if (choices) return chooseLink(choices, from, prefer, back);
+    const state: ImportState = { link: link.trim(), from, phase: 'analyzing', abort: new AbortController(), ...(prefer ? { prefer } : {}), ...(back ? { back } : {}) };
     current = state;
     jb.manageOpened(!host.landscape());
     showImport();
@@ -1338,10 +1377,13 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
     const backTo = () => {
       state?.abort?.abort();
       current = undefined;
+      // Venu d'une recherche, et rien d'importé : on revient aux résultats.
+      if (state?.back && state.phase !== 'done') return state.back();
       open(state?.result?.playlist ?? chosen);
     };
-    const linkRow: Row = { text: state?.link ?? '', detail: state?.from === 'recuperer' ? t('Lien reçu de « Récupérer »') : state?.from === 'compte' ? t('Playlist de ton compte YouTube') : host.phone?.() ? t('Lien reçu du téléphone, ou tapé au clavier') : t('Lien tapé ou collé au clavier'), icon: 'link' };
-    const base = { heading: t('Importer de YouTube'), icon: 'jukebox' as const, subheading: t('YouTube → ton Juke-box'), back: backTo };
+    const linkRow: Row = { text: state?.link ?? '', detail: state?.from === 'recherche' ? t('Trouvé par la recherche') : state?.from === 'recuperer' ? t('Lien reçu de « Récupérer »') : state?.from === 'compte' ? t('Playlist de ton compte YouTube') : host.phone?.() ? t('Lien reçu du téléphone, ou tapé au clavier') : t('Lien tapé ou collé au clavier'), icon: 'link' };
+    // Ouvert sur un résultat de recherche, il n'est pas le menu « Importer de YouTube » traversé pour chercher.
+    const base = { heading: t('Importer de YouTube'), icon: 'jukebox' as const, subheading: t('YouTube → ton Juke-box'), back: backTo, ...(state?.back ? { place: 'resultat' } : {}) };
     if (!state) return { ...base, sections: [], actions: [{ label: t('Retour aux playlists'), icon: 'back', key: 'back', run: backTo }] };
 
     if (state.phase === 'analyzing') {
@@ -1378,7 +1420,7 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
           { kind: 'jb-flash', rows: [{ text: t('Lecture impossible'), detail: state.reason, tone: 'warning', icon: 'alert' }] },
         ],
         actions: [
-          { label: t('Réessayer'), icon: 'refresh', key: 'retry', run: () => startImport(state.link, state.from, state.prefer) },
+          { label: t('Réessayer'), icon: 'refresh', key: 'retry', run: () => startImport(state.link, state.from, state.prefer, state.back) },
           { label: t('Coller un autre lien'), icon: 'link', key: 'other', run: () => askLink(state.link, undefined, state.prefer) },
           ...(host.account ? [{ label: t('Chercher sur YouTube'), icon: 'search' as const, key: 'search', run: () => askSearch(state.prefer) }] : []),
           { label: t('Retour aux playlists'), icon: 'back', key: 'back', run: backTo },
@@ -1505,22 +1547,11 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
       sections,
       actions,
       listStart: t('cocher ou décocher'),
-      ...(host.preview
-        ? {
-            listCommands: [
-              ...(canListen() ? [{ key: t('MagnaSave droit'), desk: t('Espace'), text: host.preview.state() ? t('arrêter l’écoute') : t('écouter'), first: true }] : []),
-              ...(host.preview.state() ? [{ key: t('Flipper tenu'), desk: t('↑↓ tenues'), text: t('avancer, reculer') }] : []),
-            ],
-            // Le relâchement d'un flipper tenu arrête l'avance ou le recul (seekPressStep).
-            keysUp: true,
-            keys: (input: Input) =>
-              listenKeys(input, importScreen, () => {
-                const key = actions[host.cursor()]?.key;
-                const id = key?.startsWith('entry:') ? key.slice('entry:'.length) : undefined;
-                return id && analysis.entries.some((e) => e.id === id && !e.unavailable) ? id : undefined;
-              }),
-          }
-        : {}),
+      ...listening(importScreen, () => {
+        const key = actions[host.cursor()]?.key;
+        const id = key?.startsWith('entry:') ? key.slice('entry:'.length) : undefined;
+        return id && analysis.entries.some((e) => e.id === id && !e.unavailable) ? id : undefined;
+      }),
     };
   }
 
@@ -1606,6 +1637,11 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
       current = undefined;
       if (host.account) openImportStart();
       else askLink();
+    } });
+    const results = state.back;
+    if (results) actions.push({ label: t('Retour aux résultats'), icon: 'search', key: 'results', run: () => {
+      current = undefined;
+      results();
     } });
     actions.push({ label: t('Retour au Juke-box'), icon: 'back', key: 'back', run: backTo });
     return {
