@@ -87,6 +87,7 @@ export const ICON_NAMES = [
   'star',
   'list',
   'eye',
+  'eye-off',
   'gauge',
   'dmd',
   'palette',

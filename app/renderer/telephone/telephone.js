@@ -1592,6 +1592,9 @@ function openKeys(f, manual, keepText = false) {
   $('nav-keyboard').setAttribute('aria-expanded', 'true');
   const type = kind === 'password' ? 'password' : kind === 'multiline' ? 'text' : kind === 'number' ? 'text' : kind === 'search' ? 'search' : kind === 'email' ? 'email' : kind === 'url' ? 'url' : kind === 'tel' ? 'tel' : 'text';
   if (field.type !== type) field.type = type;
+  // Un mot de passe s'ouvre toujours masqué ; l'œil l'affiche le temps de le vérifier.
+  $('key-reveal').hidden = kind !== 'password';
+  if (kind === 'password') showSecret(false);
   // Au menu, un nombre est entier (nombre de LED, port) : le pavé numérique sans virgule.
   field.inputMode = mode !== 'browser' && kind === 'number' ? 'numeric' : (INPUT_MODES[kind] ?? 'text');
   field.enterKeyHint = kind === 'multiline' ? 'enter' : kind === 'search' ? 'search' : 'go';
@@ -1617,6 +1620,16 @@ function openKeys(f, manual, keepText = false) {
   }
   releaseButtons();
   syncLayout();
+}
+
+/** Le mot de passe en clair (true) ou masqué : l'œil montre ce qu'un toucher fera. */
+function showSecret(shown) {
+  field.type = shown ? 'text' : 'password';
+  const reveal = $('key-reveal');
+  reveal.replaceChildren(cyberIcon(shown ? 'eye-off' : 'eye'));
+  reveal.setAttribute('aria-pressed', String(shown));
+  reveal.setAttribute('aria-label', shown ? t('Masquer le mot de passe') : t('Afficher le mot de passe'));
+  reveal.title = reveal.getAttribute('aria-label');
 }
 
 function hideKeys() {
@@ -1751,6 +1764,19 @@ $('key-tab').addEventListener('click', () => send({ t: 'key', key: 'Tab' }));
 // Au menu, Annuler fait ce que fait Exit sur la borne : le clavier à l'écran se ferme sans rien garder.
 $('key-cancel').addEventListener('click', () => press('exit'));
 $('keys-hide').addEventListener('click', hideKeys);
+// L'œil d'un mot de passe : le toucher ne retire pas le clavier du téléphone (le champ garde la main).
+$('key-reveal').addEventListener('pointerdown', (e) => e.preventDefault());
+$('key-reveal').addEventListener('click', () => {
+  const start = field.selectionStart;
+  const end = field.selectionEnd;
+  showSecret(field.type === 'password');
+  field.focus({ preventScroll: true });
+  try {
+    if (start !== null && end !== null) field.setSelectionRange(start, end);
+  } catch {
+    // Type de champ sans sélection.
+  }
+});
 
 // --- Boutons de la borne (mode menu) -------------------------------------------
 

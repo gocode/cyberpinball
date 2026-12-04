@@ -11,6 +11,7 @@ son interface).
 
 ## 0.2.6
 
+- Télécommande : un mot de passe tapé au téléphone (compte Cyber Pinball, page web) est masqué par des points ; un œil à côté du champ l'affiche en clair le temps de le vérifier.
 - Téléphone : le volume de la borne se règle en glissant le doigt sur la barre, ou en la touchant à l'endroit voulu ; les boutons Volume − et Volume + disparaissent, Muet reste.
 - Le compteur de la roue ne compte plus que les tables : les médaillons Juke-box, Applications, Communauté, Arène et Collections n'y sont plus ajoutés. Sur un médaillon, la place s'affiche « – ».
 - Crédit : le bouton « Crédit » insère de nouveau la pièce que toutes les tables acceptent (la touche 5 de VPX). Depuis la 0.2.5-essai.44, le bouton principal envoyait le deuxième monnayeur de VPX : certaines tables refusaient la pièce, d'autres donnaient 4, 2 ou 1 1/4 crédit. Les bornes déjà réglées sont reprises toutes seules, sans rien refaire. Les autres monnayeurs s'appellent désormais « Monnayeur 2, 3, 4 » (boutons avancés).

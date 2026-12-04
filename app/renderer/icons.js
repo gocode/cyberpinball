@@ -79,7 +79,8 @@ const CYBER_ICONS = {
   // Onglets et groupes de VPX
   star: '<path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/>', // Réglages essentiels.
   list: '<path d="M9 5h12M9 12h12M9 19h12M3 5h.01M3 12h.01M3 19h.01"/>', // Tous les réglages, onglet avancé.
-  eye: '<path d="M2 12C7 3 17 3 22 12c-5 9-15 9-20 0z"/><circle cx="12" cy="12" r="3"/>', // Vue de la table et cadrage.
+  eye: '<path d="M2 12C7 3 17 3 22 12c-5 9-15 9-20 0z"/><circle cx="12" cy="12" r="3"/>', // Vue de la table et cadrage ; mot de passe affiché (télécommande).
+  'eye-off': '<path d="M2 12C7 3 17 3 22 12c-5 9-15 9-20 0z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/>', // Mot de passe masqué (télécommande) : un toucher l'affiche.
   gauge: '<path d="M4 20a10 10 0 1 1 16 0M12 3v3M3 12h3M18 12h3M12 16l5-7"/>', // Performances et synchronisation.
   dmd: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M10 14h.01M14 14h.01M18 14h.01"/>', // Afficheur à points, backglass et DMD réel.
   palette: '<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.5-4-8-9-8z"/><path d="M7.5 11h.01M10 7h.01M15 7.5h.01"/>', // Palette du peintre : couleur des points du DMD.

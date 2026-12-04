@@ -179,11 +179,14 @@ export type RemoteMode = 'browser' | 'menu' | 'game';
 /** Où le QR code est affiché : bandeau de « Récupérer », écran de la télécommande, clavier à l'écran. */
 export type RemoteSurface = 'browser' | 'menu' | 'keyboard';
 
-/** Le clavier à l'écran du menu, tel que le téléphone le remplit (son texte n'est pas secret : un nom, une recherche). */
+/**
+ * Le clavier à l'écran du menu, tel que le téléphone le remplit : un nom, une recherche, ou un mot
+ * de passe (`password`, masqué au téléphone comme à la borne, un œil pour le lire).
+ */
 export interface MenuField {
   /** Change à chaque ouverture du clavier : le téléphone repart alors du texte de la borne. */
   id: number;
-  kind: 'text' | 'number';
+  kind: 'text' | 'number' | 'password';
   label: string;
   value: string;
 }
@@ -1560,7 +1563,7 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
     sendTo(active, { t: 'screen', ...state });
   }
 
-  /** Le clavier à l'écran : il part avec son texte (un nom, une recherche), jamais un mot de passe : le menu n'en demande pas. */
+  /** Le clavier à l'écran : il part avec son texte ; un mot de passe (`password`) y reste masqué au téléphone. */
   function pushMenuField(force = false): void {
     if (!active || !menu) return;
     const f = mode() === 'menu' ? menu.field() : undefined;
