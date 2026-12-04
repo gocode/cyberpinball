@@ -4836,21 +4836,10 @@ li.selected .lib-check.state-off .lib-check-rank {
 /* ---------- Interface propre (Built.app : gestion du Juke-box) ---------- */
 
 /*
- * Son nom en haut à droite, sur la ligne de la marque, à la place de la roue dentée : on est dans le
- * Juke-box, pas dans le menu système. Le titre en capitales, comme les maquettes (« VOS PLAYLISTS »).
+ * Rien de propre sur la ligne de la marque : ses pastilles restent à la place qu'elles ont sur les
+ * autres écrans pleins (frontend.css, .status-corner.on-head). Le titre en capitales, comme les
+ * maquettes (« VOS PLAYLISTS »).
  */
-.lib-app-name {
-  position: absolute;
-  top: 3cqmin;
-  right: 4cqmin;
-  font-size: 2.1cqmin;
-  font-weight: 400;
-  font-stretch: 125%;
-  letter-spacing: 0.32em;
-  text-transform: uppercase;
-  color: var(--ink-muted);
-}
-
 .lib-app .lib-head h1 {
   font-size: 5.6cqmin;
   font-weight: 700;

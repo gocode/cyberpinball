@@ -235,12 +235,12 @@ export function createJukeboxPlayer(host: JukeboxPlayerHost) {
   let failures = 0;
   let ad = false;
   /**
-   * Lecture en fond : au bureau, la gestion des playlists ouverte depuis le lecteur laisse la musique
-   * jouer (décision du 09/11/2026) ; le clip n'est plus montré, le son continue, les morceaux s'enchaînent.
+   * Lecture en fond : hors de l'écran du lecteur, la musique continue partout hors partie (décision du
+   * 04/12/2026) ; le clip n'est plus montré, le son continue, les morceaux s'enchaînent. `manage` : la
+   * gestion des playlists, ouverte depuis le lecteur (en borne, le morceau reste au fronton) ; `away` :
+   * la roue, le Menu système, les fiches… (les écrans reviennent au front-end, le DMD à la roue).
    */
-  let background = false;
-  /** En borne, la gestion met la lecture en pause : elle reprend au retour, là où elle s'était arrêtée. */
-  let resumeOnReturn = false;
+  let background: false | 'manage' | 'away' = false;
   /** Start tenu : appui court, jouer ou pause ; maintenu une seconde, la gestion (startPressStep). */
   let press: StartPress;
   /**
@@ -369,15 +369,8 @@ export function createJukeboxPlayer(host: JukeboxPlayerHost) {
     if (!l) return;
     const input = playlistsInput();
     if (player) {
-      // Retour de la gestion : au bureau, la musique jouait en fond ; en borne, elle reprend où elle s'était arrêtée.
+      // Retour de la gestion ou de la roue : la musique jouait en fond, elle continue sans coupure.
       background = false;
-      if (resumeOnReturn) {
-        resumeOnReturn = false;
-        if (player.playing && player.paused) {
-          player = { ...player, paused: false };
-          apply({ kind: 'resume' });
-        }
-      }
       host.log('Juke-box : de nouveau à l’écran.'); // i18n-ignore : journal
       syncDmd();
       return;
@@ -1157,9 +1150,12 @@ export function createJukeboxPlayer(host: JukeboxPlayerHost) {
     }
   }
 
-  /** Le DMD du Juke-box : JUKE-BOX et ses chiffres sur la roue, le spectre en lecture ; rien ailleurs. */
+  /**
+   * Le DMD du Juke-box : JUKE-BOX et ses chiffres sur la roue, le spectre au lecteur et pendant sa
+   * gestion ; rien ailleurs. Musique en fond hors du lecteur (roue, menus) : le DMD revient à la roue.
+   */
   function syncDmd(onWheel = false): void {
-    const want: 'wheel' | 'player' | undefined = !host.dmdOn() ? undefined : player ? 'player' : onWheel ? 'wheel' : undefined;
+    const want: 'wheel' | 'player' | undefined = !host.dmdOn() ? undefined : player && background !== 'away' ? 'player' : onWheel ? 'wheel' : undefined;
     if (want === 'wheel') {
       const store = lib()?.store();
       const stats = { tracks: store?.playlists.reduce((n, p) => n + p.tracks.length, 0) ?? 0, playlists: store?.playlists.length ?? 0 };
@@ -1279,6 +1275,8 @@ export function createJukeboxPlayer(host: JukeboxPlayerHost) {
     }
     const pv = playerView();
     const out: JukeboxWindowView = { layout: layout() };
+    // Musique en fond, le médaillon choisi dans la roue : son affiche, comme lecteur fermé.
+    if (background === 'away' && onWheel) out.wheel = { poster: poster() };
     if (entrance && Date.now() - entrance.startedAt < JUKEBOX_ENTRANCE.end) out.entrance = { ...entrance, poster: poster() };
     if (role === 'playfield' && !background) out.player = pv;
     if (role === clipRole()) {
@@ -1291,9 +1289,10 @@ export function createJukeboxPlayer(host: JukeboxPlayerHost) {
         ...(seekOrder && order?.kind !== 'online' ? { seek: seekOrder } : {}),
         poster: poster(),
       };
-      // En borne, pendant la gestion : le morceau en pause et l'affiche sur le fronton, jamais vide.
-      if (background && !host.desk()) out.cover = { ...(pv.now ? { now: pv.now } : {}), poster: poster() };
-    } else if (roles.includes('backglass')) out.cover = { ...(pv.now ? { now: pv.now } : {}), poster: poster() };
+      // En borne, pendant la gestion : le morceau en cours et l'affiche sur le fronton, jamais vide.
+      // Ailleurs (roue, menus), le fronton rend la place au média du front-end.
+      if (background === 'manage' && !host.desk()) out.cover = { ...(pv.now ? { now: pv.now } : {}), poster: poster() };
+    } else if (roles.includes('backglass') && background !== 'away') out.cover = { ...(pv.now ? { now: pv.now } : {}), poster: poster() };
     return out;
   }
 
@@ -1303,23 +1302,21 @@ export function createJukeboxPlayer(host: JukeboxPlayerHost) {
     level: () => player?.level,
     open,
     close,
-    /** Au bureau, la gestion ouverte depuis le lecteur : la musique continue, sans écran. */
     /**
-     * La gestion ouverte depuis le lecteur : le clip quitte l'écran. Au bureau la musique continue ;
-     * en borne (`pause`), elle se met en pause et reprend au retour, là où elle s'était arrêtée.
+     * L'écran du lecteur quitté sans partie (gestion, roue, Menu système, fiche…) : le clip quitte
+     * l'écran, la musique continue, en borne comme au bureau (04/12/2026). Seuls une partie lancée
+     * et la fermeture de l'application l'arrêtent (close).
      */
-    toBackground(pause = false): void {
-      if (!player || background) return;
-      background = true;
-      if (online && !online.win.isDestroyed()) placeView(online.view, undefined);
-      if (pause && player.playing && !player.paused) {
-        player = { ...player, paused: true };
-        apply({ kind: 'pause' });
-        resumeOnReturn = true;
-      }
-      host.log(pause ? 'Juke-box : lecture en pause pendant la gestion.' : 'Juke-box : la musique continue pendant la gestion.'); // i18n-ignore : journal
+    toBackground(where: 'manage' | 'away'): void {
+      if (!player || background === where) return;
+      if (!background && online && !online.win.isDestroyed()) placeView(online.view, undefined);
+      background = where;
+      host.log(where === 'manage' ? 'Juke-box : la musique continue pendant la gestion.' : 'Juke-box : la musique continue en fond.'); // i18n-ignore : journal
     },
+    /** Le lecteur joue hors de son écran : `manage` (sa gestion), `away` (roue, menus), sinon false. */
     inBackground: () => background,
+    /** Un morceau s'entend hors de l'écran du lecteur : la musique du menu se tait (un seul son à la fois). */
+    soundsInBackground: () => Boolean(background && player?.playing && !player.paused),
     /** Pré-écoute d'un morceau en ligne (identifiant YouTube) ; undefined l'arrête. */
     preview: (youtube: string | undefined): void => (youtube ? startPreview(youtube) : stopPreview()),
     previewSeek: seekPreview,

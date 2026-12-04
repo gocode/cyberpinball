@@ -72,12 +72,9 @@ function renderLibrary(v) {
   // L'ordre des flippers : le garde-fou de mise en page (layout-check.ts) le compare à l'ordre de l'affichage.
   if (v.order) o.dataset.navOrder = v.order.join(',');
   const head = libEl('header', 'lib-head');
-  // Interface propre (gestion du Juke-box) : son nom en haut à droite, sur la ligne de la marque ; ni
-  // « Retour » en tête ni bandeau de liste : ses commandes, au pied, disent et font le retour.
-  if (v.app) {
-    o.classList.add('lib-app');
-    o.append(libEl('div', 'lib-app-name', v.app.name));
-  }
+  // Interface propre (gestion du Juke-box) : ni « Retour » en tête ni bandeau de liste, ses commandes,
+  // au pied, disent et font le retour.
+  if (v.app) o.classList.add('lib-app');
   // Retour en tête : à la souris, inutile de descendre au bas de la liste chercher « Retour ».
   // Il nomme l'écran où il mène ; dans la liste d'un écran à deux zones, ce que fait Exit (passer aux actions), et un clic fait de même.
   if (v.back && !v.app) {

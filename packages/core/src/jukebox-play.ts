@@ -33,6 +33,26 @@
 
 import { MUTE_HOLD_MS } from './cabinetvolume';
 import { formatNumber, t } from './i18n';
+import type { MenuPhase } from './menumoments';
+
+/**
+ * Musique en fond (demande du 04/12/2026) : quitter l'écran du lecteur ne coupe plus la musique, ni
+ * vers la roue, ni dans le Menu système, les fiches ou la gestion. Seuls l'arrêtent une partie (sa
+ * préparation comprise : VPX prend le son) et l'ouverture rejouée, qui a sa propre musique ; la
+ * fermeture de l'application ferme le lecteur avec ses fenêtres.
+ */
+export function jukeboxStopsOn(phase: MenuPhase): boolean {
+  return phase === 'loading' || phase === 'playing' || phase === 'intro';
+}
+
+/**
+ * Commandes du téléphone pendant la musique en fond : celles du morceau (pause, suivant, avancer,
+ * modes, quitter) agissent sans changer d'écran ; celles de la liste (une ligne, remonter) ramènent
+ * d'abord le lecteur à l'écran.
+ */
+export function jukeboxRemoteInPlace(op: string): boolean {
+  return op === 'pause' || op === 'next' || op === 'prev' || op === 'seek' || op === 'shuffle' || op === 'repeat' || op === 'exit';
+}
 
 /** Volume des éléments audio et vidéo du Juke-box : plein, le son de la borne fait le reste. */
 export const JUKEBOX_ELEMENT_VOLUME = 1;

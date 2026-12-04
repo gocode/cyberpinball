@@ -602,12 +602,11 @@ export interface Built {
   /** Intitulé des actions de l'écran, quand elles portent sur un élément choisi (« Néon nocturne · playlist mixte »). */
   actionsTitle?: string;
   /**
-   * Interface propre (gestion du Juke-box) : son nom en tête à droite, à la place de la roue dentée,
-   * et la barre de ses commandes (boutons de la borne ou touches du clavier) à la place du bandeau
-   * d'aide ; ni bouton « Retour » en tête ni bandeau de la liste. Le chemin d'où l'on vient (« Juke-box ›
-   * Néon nocturne ») sous le titre.
+   * Interface propre (gestion du Juke-box) : pas de roue dentée, la barre de ses commandes (boutons
+   * de la borne ou touches du clavier) à la place du bandeau d'aide ; ni bouton « Retour » en tête ni
+   * bandeau de la liste. Le chemin d'où l'on vient (« Juke-box › Néon nocturne ») sous le titre.
    */
-  app?: { name: string; trail?: string };
+  app?: { trail?: string };
   /** Recadrage d'une image (avatar-menu.ts) : l'image, le carré gardé et l'aperçu, à la place des sections. */
   crop?: CropView;
   /** Télécommande du téléphone (phone-remote-menu.ts) : le QR code, le code à comparer ou le téléphone connecté, en tête du contenu. */
