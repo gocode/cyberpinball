@@ -14,7 +14,7 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { app, ipcMain, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent, type Input, type Rectangle } from 'electron';
-import { t, writeFileAtomic, type ButtonId, type CabinetButtons, type Rotation } from '@cyberpinball/core';
+import { keyLabel, t, writeFileAtomic, type ButtonId, type CabinetButtons, type NavigationKeys, type Rotation } from '@cyberpinball/core';
 import type { JukeboxLibrary, JukeboxPlayback } from './jukebox-library';
 import { onJoystickInput } from './joystick-input';
 import { keepOverlayOnScreen } from './cover-display';
@@ -37,7 +37,15 @@ export interface RhythmHost {
   screens(): RhythmScreens | undefined;
   rotation(): Rotation;
   buttons(): CabinetButtons;
+  /**
+   * Boutons de l'interface du front-end (interfaceKeys : Précédent, Suivant, Valider, Retour, avec les
+   * touches du clavier) : les menus du jeu se pilotent comme le front-end, les couloirs aux boutons du jeu.
+   * 05/12/2026 : sur une borne où Valider est un MagnaSave, Start validait dans le jeu et pas dans le menu.
+   */
+  navigation(): NavigationKeys;
   library(): JukeboxLibrary;
+  /** Dossier des morceaux livrés avec le jeu (app/ressources/rythme, MORCEAUX_LIVRES). */
+  bundled: string;
   /** Adresse de lecture d'un fichier par le serveur des médias du Juke-box (jukebox-media-server.ts). */
   streamUrl(file: string): string | undefined;
   /** Sortie du son du menu (nom Windows) : le jeu joue sur la même ; undefined : sortie par défaut. */
@@ -72,6 +80,15 @@ interface Morceau {
   empreinte?: string;
   pret?: boolean;
 }
+
+/**
+ * Morceaux livrés avec le jeu (app/ressources/rythme, copiés par scripts/fabriquer.mjs) : on peut jouer
+ * dès l'installation, sans rien dans le Juke-box. Droits : morceau de l'auteur du projet, publié sur sa
+ * chaîne. Le fichier est livré sans balises (ni ID3, ni manifeste) ; son empreinte ne dépend que de son
+ * nom et de sa taille, pour que ses meilleurs scores survivent aux mises à jour.
+ */
+export const MORCEAUX_LIVRES = [{ id: 'i-love-it', titre: 'I love it', artiste: 'Alex6Music', duree: 189.5, son: 'i-love-it.mp3', image: 'i-love-it.jpg' }] as const;
+const LIVRE = 'livre/';
 
 /** Fichier son d'un morceau présent sur la borne, et sa vidéo s'il en a une. */
 export function rhythmFiles(pb: JukeboxPlayback | undefined): { son: string; video?: string; image?: string } | undefined {
@@ -127,9 +144,37 @@ export function createRhythmGame(host: RhythmHost) {
     return host.streamUrl(image);
   }
 
+  /** Fichiers d'un morceau livré, et son empreinte ; undefined : absent de l'installation. */
+  function livre(id: string): { son: string; image?: string; empreinte: string } | undefined {
+    const m = MORCEAUX_LIVRES.find((x) => x.id === id);
+    if (!m) return undefined;
+    const son = path.join(host.bundled, m.son);
+    try {
+      const taille = fs.statSync(son).size;
+      const image = path.join(host.bundled, m.image);
+      return { son, ...(fs.existsSync(image) ? { image } : {}), empreinte: crypto.createHash('sha1').update(`livre|${m.id}|${taille}`).digest('hex') };
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Fichiers d'un morceau (livré ou du Juke-box) et son empreinte, s'il est sur la borne. */
+  function fichiersDe(cle: string): { son: string; video?: string; image?: string; empreinte?: string } | undefined {
+    if (cle.startsWith(LIVRE)) return livre(cle.slice(LIVRE.length));
+    const separateur = cle.indexOf('/');
+    const fichiers = rhythmFiles(host.library().playback(cle.slice(0, separateur), cle.slice(separateur + 1)));
+    return fichiers && { ...fichiers, empreinte: rhythmFingerprint(fichiers.son) };
+  }
+
   function listeMorceaux(): Morceau[] {
     const l = host.library();
     const sortie: Morceau[] = [];
+    for (const m of MORCEAUX_LIVRES) {
+      const f = livre(m.id);
+      if (!f) continue;
+      const image = adresseImage(f.image);
+      sortie.push({ cle: LIVRE + m.id, liste: 'Diapason', titre: m.titre, artiste: m.artiste, duree: m.duree, ...(image ? { image } : {}), disponible: true, empreinte: f.empreinte, pret: fs.existsSync(partitionFichier(f.empreinte)) }); // i18n-ignore : nom du jeu
+    }
     for (const pl of l.store().playlists) {
       for (const v of l.views(pl.id)) {
         const cle = `${pl.id}/${v.track.key}`;
@@ -161,6 +206,19 @@ export function createRhythmGame(host: RhythmHost) {
     return sortie;
   }
 
+  /** Touche ou bouton → rôle dans les menus du jeu, et le nom de chaque rôle (celui que le joueur a donné au bouton). */
+  function navigation() {
+    const keys = host.navigation();
+    const roles = { precedent: keys.previous, suivant: keys.next, valider: keys.confirm, retour: keys.exit };
+    const codes: Record<string, keyof typeof roles> = {};
+    const noms = {} as Record<keyof typeof roles, string>;
+    for (const [role, liste] of Object.entries(roles) as [keyof typeof roles, string[]][]) {
+      for (const code of liste) codes[code] ??= role;
+      noms[role] = keyLabel(liste[0]);
+    }
+    return { codes, noms };
+  }
+
   const depuisNous = (e: IpcMainEvent | IpcMainInvokeEvent) => Boolean(fenetres && e.sender === fenetres.piste.webContents);
   const depuisUneDesNotres = (e: IpcMainEvent | IpcMainInvokeEvent) => Boolean(fenetres && [fenetres.piste, fenetres.fronton, fenetres.dmd].some((w) => w && !w.isDestroyed() && e.sender === w.webContents));
 
@@ -168,18 +226,17 @@ export function createRhythmGame(host: RhythmHost) {
     if (!depuisUneDesNotres(e)) return undefined;
     const piste = depuisNous(e);
     if (piste) morceaux = listeMorceaux();
-    return { rotation: piste ? host.rotation() : 0, boutons: boutons(), reglages: lisReglages(), morceaux: piste ? morceaux : [], sortie: piste ? (host.output() ?? '') : '' };
+    return { rotation: piste ? host.rotation() : 0, boutons: boutons(), navigation: navigation(), reglages: lisReglages(), morceaux: piste ? morceaux : [], sortie: piste ? (host.output() ?? '') : '' };
   }
 
   function morceau(e: IpcMainInvokeEvent, cle: unknown) {
     if (!depuisNous(e) || typeof cle !== 'string') return undefined;
     const m = morceaux.find((x) => x.cle === cle);
     if (!m || !m.disponible) return { erreur: t('Télécharge-le d’abord') };
-    const separateur = cle.indexOf('/');
-    const fichiers = rhythmFiles(host.library().playback(cle.slice(0, separateur), cle.slice(separateur + 1)));
+    const fichiers = fichiersDe(cle);
     const son = fichiers && host.streamUrl(fichiers.son);
     if (!fichiers || !son) return { erreur: t('Fichier introuvable') };
-    const empreinte = rhythmFingerprint(fichiers.son);
+    const empreinte = fichiers.empreinte;
     let partition: unknown = null;
     if (empreinte) {
       try {

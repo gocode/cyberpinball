@@ -32,11 +32,34 @@
   /** Avant le premier temps : le joueur voit les boutons nommés et le compte à rebours. */
   const ELAN = 3;
   const EXIT_TENU_MS = 1000;
+  /** Navigation par défaut (page ouverte seule) : les boutons du clavier du front-end, et leurs replis. */
+  const NAV_DEFAUT = {
+    ShiftLeft: 'precedent',
+    ArrowUp: 'precedent',
+    ArrowLeft: 'precedent',
+    ShiftRight: 'suivant',
+    ArrowDown: 'suivant',
+    ArrowRight: 'suivant',
+    Digit1: 'valider',
+    Enter: 'valider',
+    NumpadEnter: 'valider',
+    Escape: 'retour',
+  };
 
   const S = {
     ecran: 'accueil',
     menu: 0,
     boutons: { ...R.TOUCHES_DEFAUT },
+    /**
+     * Hors partie, les écrans se pilotent comme le front-end : ses boutons Précédent, Suivant, Valider et
+     * Retour (code → rôle), et leurs noms pour les gestes affichés. En partie, seuls comptent les boutons du jeu.
+     */
+    nav: { ...NAV_DEFAUT },
+    nomsNav: { precedent: R.NOMS.flipG, suivant: R.NOMS.flipD, valider: 'Start', retour: 'Exit' },
+    /** Réglage en cours dans l'écran du décalage : Précédent et Suivant changent la valeur. */
+    regle: false,
+    /** Défilement de la liste des morceaux (px) : il ne bouge que si le morceau choisi sortirait de la vue. */
+    defileY: 0,
     reglages: { decalageSon: 0, decalageImage: 0, niveau: 'normal', meilleurs: {} },
     morceaux: [],
     selection: 0,
@@ -847,16 +870,23 @@
       <div class="titre marque">${esc(R.NOM_DU_JEU)}</div>
       <div class="sous-titre">${esc(t('Jeu de rythme du Juke-box'))}</div>
       <div class="liste">${items.map((it, i) => /* i18n-ignore : balisage */ `<div class="choix${i === S.menu ? ' actif' : ''}"><div class="libelle">${esc(it.libelle)}</div><div class="detail">${esc(it.detail)}</div></div>`).join('')}</div>
-      ${gestes([[R.NOMS.flipG + ' · ' + R.NOMS.flipD, t('choisir')], ['Start', t('valider')], ['Exit', t('quitter')]])}
+      ${gestes([[choisirNav(), t('choisir')], [S.nomsNav.valider, t('valider')], [S.nomsNav.retour, t('quitter')]])}
     </div>`;
   }
 
-  function niveauxHtml() {
+  /** « Flipper gauche · Flipper droit » : les boutons Précédent et Suivant de l'interface. */
+  function choisirNav() {
+    return S.nomsNav.precedent + ' · ' + S.nomsNav.suivant;
+  }
+
+  /** Les quatre niveaux ; avec `fleches`, les boutons qui en changent (écran « Prêt »). */
+  function niveauxHtml(fleches) {
     const notes = (niv) => {
       const n = A.NIVEAUX[niv];
       return n.couloirs.length === 6 ? (n.nudge ? t('6 boutons + nudge') : t('6 boutons')) : t('4 boutons');
     };
-    return `<div class="niveaux"><div class="geste">◂ ${esc(R.NOMS.magnaG)}</div>${A.ORDRE_NIVEAUX.map((niv) => `<div class="niveau${niv === S.reglages.niveau ? ' actif' : ''}">${esc(R.NIVEAUX[niv])}<small>${esc(notes(niv))}</small></div>`).join('')}<div class="geste">${esc(R.NOMS.magnaD)} ▸</div></div>`;
+    const niveaux = A.ORDRE_NIVEAUX.map((niv) => `<div class="niveau${niv === S.reglages.niveau ? ' actif' : ''}">${esc(R.NIVEAUX[niv])}<small>${esc(notes(niv))}</small></div>`).join('');
+    return fleches ? `<div class="niveaux"><div class="geste">◂ ${esc(S.nomsNav.precedent)}</div>${niveaux}<div class="geste">${esc(S.nomsNav.suivant)} ▸</div></div>` : `<div class="niveaux">${niveaux}</div>`;
   }
 
   function rendChoix() {
@@ -887,17 +917,42 @@
       <h1>${esc(t('Choisis un morceau'))}</h1>
       ${niveauxHtml()}
       <div class="morceaux"><div class="defile">${lignes.join('')}</div>${vide}</div>
-      ${gestes([[R.NOMS.flipG + ' · ' + R.NOMS.flipD, t('choisir')], ['MagnaSave', t('difficulté')], ['Start', t('jouer')], ['Exit', t('revenir')]])}
+      ${gestes([[choisirNav(), t('choisir')], [S.nomsNav.valider, t('jouer')], [S.nomsNav.retour, t('revenir')]])}
     </div>`;
-    // Le morceau choisi reste visible : la liste défile sous lui.
+    placeListe();
+  }
+
+  /**
+   * Changement de morceau : la liste n'est pas reconstruite (la ligne choisie change seulement de classe),
+   * sinon elle sauterait à chaque appui, sans transition.
+   */
+  function majChoix() {
+    const lignes = calque.querySelectorAll('.morceau.choix');
+    if (lignes.length !== S.morceaux.length) return rendChoix();
+    lignes.forEach((el, i) => el.classList.toggle('actif', i === S.selection));
+    placeListe();
+  }
+
+  /**
+   * Le morceau choisi reste visible : la liste ne défile que s'il sortirait de la vue (avec une marge
+   * d'une ligne, pour voir le suivant), et garde sinon sa place. 05/12/2026, sur la borne : recentrée à
+   * chaque appui, elle sautait d'un cran à chaque morceau.
+   */
+  function placeListe() {
     const actif = calque.querySelector('.morceau.actif');
     const boite = calque.querySelector('.morceaux');
     const defile = calque.querySelector('.defile');
-    if (actif && boite && defile) {
-      const haut = actif.offsetTop - boite.clientHeight * 0.35;
-      const max = Math.max(0, defile.scrollHeight - boite.clientHeight);
-      defile.style.transform = `translateY(${-Math.max(0, Math.min(max, haut))}px)`;
-    }
+    if (!actif || !boite || !defile) return;
+    const vue = boite.clientHeight;
+    const marge = Math.min(actif.offsetHeight, vue * 0.25);
+    const haut = actif.offsetTop - marge;
+    const bas = actif.offsetTop + actif.offsetHeight + marge;
+    let y = S.defileY;
+    if (haut < y) y = haut;
+    else if (bas > y + vue) y = bas - vue;
+    y = Math.max(0, Math.min(Math.max(0, defile.scrollHeight - vue), y));
+    S.defileY = y;
+    defile.style.transform = `translateY(${-y}px)`;
   }
 
   const ETAPES = [
@@ -924,8 +979,8 @@
         const e = S.etapes[id] || {};
         return `<div class="etape${e.fait ? ' faite' : e.encours ? ' encours' : ''}"><span class="puce"></span><span>${esc(nom())}</span><span class="valeur">${esc(e.valeur || '')}</span></div>`;
       }).join('')}</div>
-      ${S.erreur ? `<div class="erreur">${esc(S.erreur)}</div>` : fini ? `${niveauxHtml()}<div class="resume">${esc(t('Niveau {niveau} :', { niveau: R.NIVEAUX[S.reglages.niveau] }))} <b>${esc(tn(part.notes.length, '{n} note', '{n} notes', { n: R.nombre(part.notes.length) }))}</b> · ${esc(t('{bpm} BPM', { bpm: Math.round(S.analyse.bpm) }))}</div>` : ''}
-      ${gestes(fini ? [['MagnaSave', t('difficulté')], ['Start', t('jouer')], ['Exit', t('revenir')]] : [['Exit', t('revenir')]])}
+      ${S.erreur ? `<div class="erreur">${esc(S.erreur)}</div>` : fini ? `${niveauxHtml(true)}<div class="resume">${esc(t('Niveau {niveau} :', { niveau: R.NIVEAUX[S.reglages.niveau] }))} <b>${esc(tn(part.notes.length, '{n} note', '{n} notes', { n: R.nombre(part.notes.length) }))}</b> · ${esc(t('{bpm} BPM', { bpm: Math.round(S.analyse.bpm) }))}</div>` : ''}
+      ${gestes(fini ? [[choisirNav(), t('difficulté')], [S.nomsNav.valider, t('jouer')], [S.nomsNav.retour, t('revenir')]] : [[S.nomsNav.retour, t('revenir')]])}
     </div>`;
     dessineForme();
   }
@@ -989,7 +1044,7 @@
 
   function rendPause() {
     const items = [t('Reprendre'), t('Recommencer'), t('Quitter le morceau')];
-    calque.insertAdjacentHTML('beforeend', `<div class="voile"><h2>${esc(t('Pause'))}</h2><div class="liste">${items.map((l, i) => `<div class="choix${i === S.menu ? ' actif' : ''}"><div class="libelle">${esc(l)}</div><div class="detail"></div></div>`).join('')}</div>${gestes([[R.NOMS.flipG + ' · ' + R.NOMS.flipD, t('choisir')], ['Start', t('valider')], ['Exit', t('reprendre')]])}</div>`); // i18n-ignore : balisage
+    calque.insertAdjacentHTML('beforeend', `<div class="voile"><h2>${esc(t('Pause'))}</h2><div class="liste">${items.map((l, i) => `<div class="choix${i === S.menu ? ' actif' : ''}"><div class="libelle">${esc(l)}</div><div class="detail"></div></div>`).join('')}</div>${gestes([[choisirNav(), t('choisir')], [S.nomsNav.valider, t('valider')], [S.nomsNav.retour, t('reprendre')]])}</div>`); // i18n-ignore : balisage
   }
 
   function rendFin() {
@@ -1018,7 +1073,7 @@
         <div class="chiffre">${esc(R.JUGEMENTS.rate)}<b>${esc(R.nombre(r.compte.rate))}</b></div>
       </div>
       <div class="conseil">${esc(conseil)}</div>
-      ${gestes([['Start', t('rejouer')], ['Exit', t('choisir un autre morceau')]])}
+      ${gestes([[S.nomsNav.valider, t('rejouer')], [S.nomsNav.retour, t('choisir un autre morceau')]])}
     </div>`;
   }
 
@@ -1035,8 +1090,8 @@
       ${marque()}
       <h1>${esc(t('Décalage du son et de l’image'))}</h1>
       <p>${esc(t('Le son d’une borne peut arriver un peu après l’image (ampli, barre de son, Bluetooth). Si tes frappes semblent toujours en retard ou en avance, corrige ici, par pas de 5 ms.'))}</p>
-      <div class="liste">${items.map((it, i) => /* i18n-ignore : balisage */ `<div class="choix${i === S.menu ? ' actif' : ''}"><div class="libelle">${esc(it.libelle)}<div class="sous" style="font-size:2cqmin;color:var(--ink-muted);font-weight:400">${esc(it.detail)}</div></div><div class="valeur">${esc(it.valeur)}</div></div>`).join('')}</div>
-      ${gestes([[R.NOMS.flipG + ' · ' + R.NOMS.flipD, t('choisir')], ['MagnaSave', t('−5 / +5 ms')], ['Exit', t('revenir')]])}
+      <div class="liste">${items.map((it, i) => /* i18n-ignore : balisage */ `<div class="choix${i === S.menu ? ' actif' : ''}${i === S.menu && S.regle ? ' regle' : ''}"><div class="libelle">${esc(it.libelle)}<div class="sous" style="font-size:2cqmin;color:var(--ink-muted);font-weight:400">${esc(it.detail)}</div></div><div class="valeur">${S.regle && i === S.menu ? `◂ ${esc(it.valeur)} ▸` : esc(it.valeur)}</div></div>`).join('')}</div>
+      ${gestes(S.regle ? [[choisirNav(), t('−5 / +5 ms')], [S.nomsNav.valider, t('valider')]] : [[choisirNav(), t('choisir')], [S.nomsNav.valider, t('régler')], [S.nomsNav.retour, t('revenir')]])}
     </div>`;
   }
 
@@ -1057,6 +1112,7 @@
   function va(ecran, menu = 0) {
     S.ecran = ecran;
     S.menu = menu;
+    S.regle = false;
     if ((ecran === 'accueil' || ecran === 'decalage') && !S.attract) S.attract = attract();
     rend();
   }
@@ -1375,47 +1431,54 @@
     traite(evts);
   }
 
-  function boutonMenu(role, bas, repete) {
+  /**
+   * Hors partie : les boutons Précédent, Suivant, Valider et Retour de l'interface, comme dans le
+   * front-end (05/12/2026 : sur une borne où Valider est un MagnaSave, Start validait ici et pas ailleurs).
+   * Précédent et Suivant répètent quand on les tient ; Valider et Retour, jamais.
+   */
+  function boutonNav(role, bas, repete) {
     if (!bas) return;
-    const haut = role === 'flipG';
-    const basListe = role === 'flipD';
+    const prec = role === 'precedent';
+    const suiv = role === 'suivant';
+    const valider = role === 'valider' && !repete;
+    const retour = role === 'retour' && !repete;
     if (S.ecran === 'accueil') {
       const n = menuAccueil().length;
-      if (haut) S.menu = (S.menu + n - 1) % n;
-      else if (basListe) S.menu = (S.menu + 1) % n;
-      else if (role === 'start' && !repete) {
+      if (prec) S.menu = (S.menu + n - 1) % n;
+      else if (suiv) S.menu = (S.menu + 1) % n;
+      else if (valider) {
         const id = menuAccueil()[S.menu].id;
         if (id === 'jouer') return va('choix');
         if (id === 'decalage') return va('decalage');
         return R.pont.quitter();
-      } else if (role === 'exit' && !repete) return R.pont.quitter();
+      } else if (retour) return R.pont.quitter();
       else return;
       rendAccueil();
     } else if (S.ecran === 'choix') {
       const n = S.morceaux.length;
-      if (haut && n) S.selection = (S.selection + n - 1) % n;
-      else if (basListe && n) S.selection = (S.selection + 1) % n;
-      else if (role === 'magnaG' || role === 'magnaD') changeNiveau(role === 'magnaG' ? -1 : 1);
-      else if (role === 'start' && !repete && S.morceaux[S.selection]?.disponible) return void prepare(S.morceaux[S.selection]);
-      else if (role === 'exit' && !repete) return va('accueil');
+      if (prec && n) S.selection = (S.selection + n - 1) % n;
+      else if (suiv && n) S.selection = (S.selection + 1) % n;
+      else if (valider && S.morceaux[S.selection]?.disponible) return void prepare(S.morceaux[S.selection]);
+      else if (retour) return va('accueil');
       else return;
-      rendChoix();
+      majChoix();
       envoie(true);
     } else if (S.ecran === 'analyse') {
-      if (role === 'exit' && !repete) {
+      if (retour) {
         S.jeton = null;
         return va('choix');
       }
       if (!S.partitions) return;
-      if (role === 'magnaG' || role === 'magnaD') {
-        changeNiveau(role === 'magnaG' ? -1 : 1);
+      if (prec || suiv) {
+        changeNiveau(prec ? -1 : 1);
         rendAnalyse();
-      } else if (role === 'start' && !repete) demarre();
+        envoie(true);
+      } else if (valider) demarre();
     } else if (S.ecran === 'pause') {
-      if (haut) S.menu = (S.menu + 2) % 3;
-      else if (basListe) S.menu = (S.menu + 1) % 3;
-      else if (role === 'exit' && !repete) return reprend();
-      else if (role === 'start' && !repete) {
+      if (prec) S.menu = (S.menu + 2) % 3;
+      else if (suiv) S.menu = (S.menu + 1) % 3;
+      else if (retour) return reprend();
+      else if (valider) {
         if (S.menu === 0) return reprend();
         if (S.menu === 1) {
           arreteSon();
@@ -1425,20 +1488,25 @@
       } else return;
       rend();
     } else if (S.ecran === 'fin') {
-      if (role === 'start' && !repete) demarre(S.partie?.niveau);
-      else if (role === 'exit' && !repete) {
+      if (valider) demarre(S.partie?.niveau);
+      else if (retour) {
         S.partie = null;
         va('choix');
       }
     } else if (S.ecran === 'decalage') {
       const items = menuDecalage();
-      if (haut) S.menu = (S.menu + items.length - 1) % items.length;
-      else if (basListe) S.menu = (S.menu + 1) % items.length;
-      else if ((role === 'magnaG' || role === 'magnaD') && S.menu < 2) {
-        const cle = S.menu === 0 ? 'decalageSon' : 'decalageImage';
-        S.reglages[cle] = Math.max(-300, Math.min(300, (S.reglages[cle] || 0) + (role === 'magnaG' ? -5 : 5)));
-        R.pont.ecrireReglages(S.reglages);
-      } else if ((role === 'exit' || (role === 'start' && S.menu === 2)) && !repete) return va('accueil', 1);
+      if (S.regle) {
+        // Réglage d'un décalage : Précédent et Suivant le changent, Valider ou Retour le referment.
+        if (prec || suiv) {
+          const cle = S.menu === 0 ? 'decalageSon' : 'decalageImage';
+          S.reglages[cle] = Math.max(-300, Math.min(300, (S.reglages[cle] || 0) + (prec ? -5 : 5)));
+          R.pont.ecrireReglages(S.reglages);
+        } else if (valider || retour) S.regle = false;
+        else return;
+      } else if (prec) S.menu = (S.menu + items.length - 1) % items.length;
+      else if (suiv) S.menu = (S.menu + 1) % items.length;
+      else if (valider && S.menu < 2) S.regle = true;
+      else if (valider || retour) return va('accueil', 1);
       else return;
       rendDecalage();
     }
@@ -1450,24 +1518,29 @@
     R.pont.ecrireReglages(S.reglages);
   }
 
-  function bouton(id, bas, instant, repete) {
-    const role = R.BOUTONS[id];
-    if (!role) return;
-    if (S.ecran === 'partie' && S.partie) boutonPartie(role, bas, instant, repete);
-    else boutonMenu(role, bas, repete);
+  /**
+   * Une touche (clavier) ou un bouton (joystick) : en partie, son rôle dans le jeu ; ailleurs, son rôle
+   * dans l'interface. L'Exit du jeu, qui met en pause, sert aussi de Retour hors partie s'il n'est pas
+   * déjà un bouton de l'interface. Rend vrai si la touche a un rôle.
+   */
+  function touche(code, bas, instant, repete) {
+    const jeu = R.BOUTONS[S.boutons[code]];
+    if (S.ecran === 'partie' && S.partie) {
+      if (!jeu) return false;
+      boutonPartie(jeu, bas, instant, repete);
+      return true;
+    }
+    const nav = S.nav[code] || (jeu === 'exit' ? 'retour' : null);
+    if (!nav) return false;
+    boutonNav(nav, bas, repete);
+    return true;
   }
 
   window.addEventListener('keydown', (e) => {
-    const id = S.boutons[e.code];
-    if (!id) return;
-    e.preventDefault();
-    bouton(id, true, e.timeStamp, e.repeat);
+    if (touche(e.code, true, e.timeStamp, e.repeat)) e.preventDefault();
   });
   window.addEventListener('keyup', (e) => {
-    const id = S.boutons[e.code];
-    if (!id) return;
-    e.preventDefault();
-    bouton(id, false, e.timeStamp, false);
+    if (touche(e.code, false, e.timeStamp, false)) e.preventDefault();
   });
 
   // ---------------------------------------------------------------------------------------------
@@ -1503,10 +1576,11 @@
     S.reglages = { ...S.reglages, ...(init.reglages || {}) };
     S.morceaux = init.morceaux || [];
     S.selection = Math.max(0, S.morceaux.findIndex((m) => m.disponible));
-    R.pont.surTouche(({ code, bas, repete }) => {
-      const id = S.boutons[code];
-      if (id) bouton(id, bas, performance.now(), !!repete);
-    });
+    if (init.navigation && Object.keys(init.navigation.codes || {}).length) {
+      S.nav = init.navigation.codes;
+      S.nomsNav = { ...S.nomsNav, ...init.navigation.noms };
+    }
+    R.pont.surTouche(({ code, bas, repete }) => touche(code, bas, performance.now(), !!repete));
     await document.fonts.load('300 40px Saira').catch(() => {});
     cadre();
     disposer(Infinity);
@@ -1519,7 +1593,18 @@
 
   window.rythmeDemo = {
     etat: () => ({ ecran: S.ecran, selection: S.selection, niveau: S.reglages.niveau, pret: !!S.partitions, erreur: S.erreur, etapes: S.etapes, partie: S.partie ? S.partie.moteur.etat(S.tv) : null }),
-    bouton: (id, bas = true) => bouton(id, bas, performance.now(), false),
+    /** Un bouton du jeu (leftFlipper, start, exit…), par sa touche. */
+    bouton(id, bas = true) {
+      const code = Object.keys(S.boutons).find((c) => S.boutons[c] === id);
+      return code ? touche(code, bas, performance.now(), false) : false;
+    },
+    /** Une touche ou un bouton du joystick, par son code. */
+    touche: (code, bas = true) => touche(code, bas, performance.now(), false),
+    /** Un bouton de l'interface : precedent, suivant, valider, retour. */
+    nav(role) {
+      boutonNav(role, true, false);
+      return window.rythmeDemo.etat();
+    },
     /** Passe à l'horloge virtuelle : plus rien ne bouge seul. */
     figer() {
       S.horloge = 'virtuelle';
