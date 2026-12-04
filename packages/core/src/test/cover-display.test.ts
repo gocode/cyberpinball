@@ -51,6 +51,9 @@ test('chaque module qui crée une fenêtre la fait couvrir son écran par coverD
     // Root Access : le jeu caché, posé sur la zone du plateau (qui peut ne couvrir qu'une partie d'un
     // écran partagé), sans plein écran ; reposé à sa place s'il en est amputé (keepOverlayOnScreen).
     'root-access.ts': [/\.\.\.place\.bounds,/, /keepOverlayOnScreen\(w, place\.bounds\)/],
+    // Diapason (le jeu de rythme) : une fenêtre par rôle (playfield, fronton, DMD), posée sur sa zone
+    // comme Root Access, reposée à sa place si elle en est amputée.
+    'rythme.ts': [/\.\.\.bornes,/, /keepOverlayOnScreen\(win, bornes\)/],
   };
   for (const s of creators) {
     if (notScreens[s.file]) for (const re of notScreens[s.file]!) assert.match(s.text, re, `${s.file} : fenêtre qui n'est pas un écran`);

@@ -455,6 +455,7 @@ import { forcedRotation, menuRotation, openSettings, romVolumeControl } from './
 import { allowJukebox, allowPreview, serveMedias } from './media-protocol';
 import { startJukeboxMedia, stopJukeboxMedia, streamUrl } from './jukebox-media-server';
 import { createJukeboxPlayer, type JukeboxMessage } from './jukebox-player';
+import { createRhythmGame } from './rythme';
 import { createAvatarMenu } from './avatar-menu';
 import { createProfileWelcome } from './profile-welcome';
 import { createInvitationsService, createMachineTag } from './invitations-service';
@@ -2087,6 +2088,31 @@ const library = createLibrary({
     const rootPng = game ? (await game.webContents.capturePage()).toPNG() : undefined;
     return [...(png ? [{ name: 'en-ligne', png }] : []), ...(rootPng ? [{ name: 'root-access', png: rootPng }] : [])];
   },
+});
+
+/**
+ * Jeu de rythme du Juke-box (rythme.ts, prototype) : ses propres fenêtres par-dessus le menu, ouvert
+ * au lancement par --rythme. Fermé, le menu reprend le premier plan.
+ */
+const rhythmGame = createRhythmGame({
+  screens: () => {
+    const rect = (role: RoleId) => roleRects.find((r) => r.role === role)?.rect;
+    const piste = rect('playfield');
+    const fronton = rect('backglass');
+    const dmd = rect('dmd');
+    return { piste: piste ? windowRect(piste) : primaryRect(), ...(fronton ? { fronton: windowRect(fronton) } : {}), ...(dmd ? { dmd: windowRect(dmd) } : {}) };
+  },
+  rotation: () => rotation,
+  buttons: () => buttonKeys(buttons),
+  library: () => library.jukebox,
+  streamUrl: (file) => streamUrl(file),
+  output: () => heardMenuOutput(),
+  cacheDir: () => loc.root ?? loc.dataDir,
+  dataDir: () => loc.dataDir,
+  preload: path.join(__dirname, 'rythme-preload.js'),
+  page: path.join(__dirname, '..', 'renderer', 'rythme.html'),
+  log: (line) => console.log(line),
+  closed: () => void takeForeground(),
 });
 
 /**
@@ -5812,6 +5838,8 @@ export function startFrontend(): void {
   } else if (startupScreens) openStartupScreens(startupScreens);
   // Relance par le menu lui-même (retour du bureau, langue…) : la table et la rubrique d'avant.
   resumeMenuPlace(readResume(process.argv), Boolean(startupScreens));
+  // Jeu de rythme (prototype) : ouvert d'emblée à la demande, en attendant son entrée dans le menu.
+  if (process.argv.includes('--rythme')) setTimeout(() => rhythmGame.open(), 1500);
 
   const stress = process.env.CYBERPINBALL_STRESS;
   // L'endurance lance de vraies parties : jamais hors écran.
