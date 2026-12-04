@@ -142,7 +142,7 @@ body:not([data-state='paired']) .top-volume {
   display: none;
 }
 
-/* La réglette sous la barre du haut : Volume −, le niveau (jauge et pourcentage), Volume +, Muet. */
+/* La réglette sous la barre du haut : le niveau (barre glissée au doigt, pourcentage), puis Muet. */
 .volume {
   flex-shrink: 0;
   display: flex;
@@ -198,11 +198,22 @@ body:not([data-state='paired']) .top-volume {
   gap: 6px;
 }
 
+/* La zone tactile, plus haute que la barre : le doigt la trouve sans viser ; le pouce ne déborde pas. */
 .volume-track {
   position: relative;
-  height: 10px;
+  height: 44px;
+  margin: 0 14px;
+  touch-action: none;
+  cursor: pointer;
+  outline: none;
+}
+
+.volume-rail {
+  position: absolute;
+  inset: 16px 0 auto;
+  height: 12px;
   overflow: hidden;
-  border-radius: 5px;
+  border-radius: 6px;
   background: var(--surface-sunken);
 }
 
@@ -210,13 +221,48 @@ body:not([data-state='paired']) .top-volume {
   position: absolute;
   inset: 0 auto 0 0;
   width: 0;
-  border-radius: 5px;
+  border-radius: 6px;
   background: var(--signal);
   transition: width 120ms ease-out;
 }
 
+.volume-thumb {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  width: 28px;
+  height: 28px;
+  margin-left: -14px;
+  border: 2px solid var(--signal);
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 40%);
+  transition: left 120ms ease-out;
+}
+
+/* Au doigt, la barre suit sans retard. */
+.volume-track.dragging .volume-fill,
+.volume-track.dragging .volume-thumb {
+  transition: none;
+}
+
+.volume-track.dragging .volume-thumb,
+.volume-track:focus-visible .volume-thumb {
+  background: var(--signal-wash);
+  transform: scale(1.15);
+}
+
+.volume-track[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .volume.muted .volume-fill {
   background: var(--line-strong);
+}
+
+.volume.muted .volume-thumb {
+  border-color: var(--line-strong);
 }
 
 .volume-value {

@@ -28,6 +28,7 @@ import {
   t,
   unappliedOutputs,
   volumeAfter,
+  volumeAt,
   volumeLogLine,
   volumeNoEffectLine,
   volumeView,
@@ -71,10 +72,11 @@ export interface CabinetVolume {
   /** Le son est coupé : la pastille le rappelle (retour au menu, démarrage). */
   remindIfMuted(): void;
   /**
-   * Le téléphone (phone-remote.ts) : Volume −, Volume + ou Muet comme les boutons de la borne (la
-   * pastille le montre), ou la simple lecture ; le niveau qui en résulte, undefined sans sortie lisible.
+   * Le téléphone (phone-remote.ts) : Volume −, Volume + ou Muet comme les boutons de la borne, ou
+   * « set » : la réglette glissée, `percent` le niveau voulu (la pastille montre chaque réglage) ; ou
+   * la simple lecture. Le niveau qui en résulte, ou pourquoi il n'y a rien à régler.
    */
-  remote(command: 'up' | 'down' | 'mute' | 'read'): RemoteVolumeState;
+  remote(command: 'up' | 'down' | 'mute' | 'read' | 'set', percent?: number): RemoteVolumeState;
   stop(): void;
 }
 
@@ -195,11 +197,12 @@ export function startCabinetVolume(opts: CabinetVolumeOptions): CabinetVolume {
     note?: string;
   }
 
-  function apply(command: VolumeCommand, c: { keys: CabinetButtons; outputs: string[] }): Applied | undefined {
+  /** `level` : pour « set » (la réglette du téléphone), le niveau voulu, de 0 à 1. */
+  function apply(command: VolumeCommand | 'set', c: { keys: CabinetButtons; outputs: string[] }, level = 0): Applied | undefined {
     const now = readSafe(c.outputs);
     if (!now.length) return undefined;
     if (command === 'down') beforeDown = now;
-    const next = volumeAfter(now, command, command === 'hold' ? beforeDown : undefined);
+    const next = command === 'set' ? volumeAt(now, level) : volumeAfter(now, command, command === 'hold' ? beforeDown : undefined);
     try {
       writeVolumes(next);
     } catch (error) {
@@ -213,7 +216,7 @@ export function startCabinetVolume(opts: CabinetVolumeOptions): CabinetVolume {
     return { outputs: next, ...(missed.length ? { note: t('Windows n’a pas pris le réglage sur {n} sortie(s) audio sur {total} : le volume peut ne pas changer partout.', { n: missed.length, total: next.length }) } : {}) };
   }
 
-  function show(outputs: OutputVolume[], command: VolumeCommand | 'windows' | 'reminder', keys: CabinetButtons): void {
+  function show(outputs: OutputVolume[], command: VolumeCommand | 'set' | 'windows' | 'reminder', keys: CabinetButtons): void {
     const view = volumeView(outputs, Boolean(keys.volumeMute));
     if (!view) return;
     opts.log(volumeLogLine(outputs, command));
@@ -285,9 +288,10 @@ export function startCabinetVolume(opts: CabinetVolumeOptions): CabinetVolume {
       const now = readSafe(c.outputs);
       if (now[0]?.muted) show(now, 'reminder', c.keys);
     },
-    remote(command) {
+    remote(command, percent) {
       const c = config();
-      const applied: Applied | undefined = command === 'read' ? { outputs: readSafe(c.outputs) } : apply(command, c);
+      if (command === 'set' && !(typeof percent === 'number' && Number.isFinite(percent))) command = 'read';
+      const applied: Applied | undefined = command === 'read' ? { outputs: readSafe(c.outputs) } : apply(command, c, (percent ?? 0) / 100);
       const lead = applied?.outputs[0];
       if (lead) return { percent: Math.round(lead.level * 100), muted: lead.muted, ...(applied.note ? { note: applied.note } : {}) };
       return {

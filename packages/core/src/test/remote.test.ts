@@ -358,11 +358,15 @@ test('champ repris : le texte entier part (« set »), borné, sans caractère d
   assert.deepEqual(parsePhoneMessage({ t: 'search', s: 4, query: 'neon abyss', engine: '../x' }), { t: 'search', s: 4, query: 'neon abyss' }, 'moteur inconnu : celui de la page');
 });
 
-test('volume de la borne (« vol ») : les boutons de volume et la relecture, rien d’autre', () => {
+test('volume de la borne (« vol ») : les boutons de volume, la relecture et la réglette glissée, rien d’autre', () => {
   for (const c of ['up', 'down', 'mute', 'read']) assert.deepEqual(parsePhoneMessage({ t: 'vol', s: 5, c }), { t: 'vol', s: 5, c }, c);
+  assert.deepEqual(parsePhoneMessage({ t: 'vol', s: 5, c: 'up', p: 40 }), { t: 'vol', s: 5, c: 'up' }, 'un niveau hors de « set » est ignoré');
   assert.equal(parsePhoneMessage({ t: 'vol', s: 5, c: 'max' }), undefined, 'commande inconnue');
   assert.equal(parsePhoneMessage({ t: 'vol', s: 5 }), undefined, 'sans commande');
-  assert.equal(parsePhoneMessage({ t: 'vol', s: 5, c: 0.9 }), undefined, 'pas de niveau imposé');
+  assert.equal(parsePhoneMessage({ t: 'vol', s: 5, c: 0.9 }), undefined, 'un nombre n’est pas une commande');
+  // « set » : un entier de 0 à 100, rien d'autre.
+  for (const p of [0, 37, 100]) assert.deepEqual(parsePhoneMessage({ t: 'vol', s: 5, c: 'set', p }), { t: 'vol', s: 5, c: 'set', p }, String(p));
+  for (const p of [undefined, -1, 101, 37.5, '50', Number.NaN, null]) assert.equal(parsePhoneMessage({ t: 'vol', s: 5, c: 'set', p }), undefined, `niveau refusé : ${String(p)}`);
 });
 
 test('pointeur : la vitesse lissée efface les à-coups des gestes livrés par paquets', () => {

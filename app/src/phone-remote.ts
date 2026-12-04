@@ -573,10 +573,11 @@ export interface PhoneRemoteOptions {
    */
   relay?: Pick<PhoneRelay, 'update' | 'url' | 'state'>;
   /**
-   * Volume de la borne (cabinet-volume.ts) : une commande du téléphone, ou la simple lecture ; le
-   * niveau qui en résulte, ou la raison pour laquelle il ne se règle pas (`none`).
+   * Volume de la borne (cabinet-volume.ts) : une commande du téléphone, ou la simple lecture ;
+   * `percent` : le niveau voulu de « set » (la réglette glissée). Le niveau qui en résulte, ou la
+   * raison pour laquelle il ne se règle pas (`none`).
    */
-  volume?(command: RemoteVolumeCommand): RemoteVolumeState;
+  volume?(command: RemoteVolumeCommand, percent?: number): RemoteVolumeState;
 }
 
 /**
@@ -2016,7 +2017,7 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
     if (message.t === 'vol') {
       let state: RemoteVolumeState = { none: t('Le son de la borne ne se règle pas d’ici : aucune sortie audio trouvée.') };
       try {
-        state = opts.volume?.(message.c) ?? state;
+        state = opts.volume?.(message.c, message.p) ?? state;
       } catch (error) {
         journalIncident('Télécommande : volume de la borne illisible', error); // i18n-ignore : journal
         state = { none: t('Le son de la borne ne se règle pas d’ici : Windows ne répond pas ({raison}).', { raison: (error as Error).message }) };

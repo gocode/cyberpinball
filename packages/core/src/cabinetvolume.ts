@@ -101,6 +101,17 @@ export function volumeAfter(outputs: readonly OutputVolume[], command: VolumeCom
 }
 
 /**
+ * Réglage des sorties pour la réglette glissée au téléphone : la première sortie va au niveau voulu
+ * (0 à 1, sans grille), les autres suivent du même écart, et le son revient comme sous Volume +.
+ */
+export function volumeAt(outputs: readonly OutputVolume[], level: number): OutputVolume[] {
+  const lead = outputs[0];
+  if (!lead) return [];
+  const delta = clamp(level) - lead.level;
+  return outputs.map((o) => ({ ...o, level: tidy(o.level + delta), muted: false }));
+}
+
+/**
  * Sorties que règlent les boutons : celles des rôles de l'étape « Son » (le fronton d'abord), sans
  * doublon ; vide sans étape « Son » : la sortie par défaut de Windows.
  */
@@ -184,10 +195,10 @@ export function volumeNoEffectLine(command: VolumeCommand, readError: string | u
 }
 
 /** Ligne du journal : « Volume de la borne : 45 % (2 sorties) ». */
-export function volumeLogLine(outputs: readonly OutputVolume[], command: VolumeCommand | 'windows' | 'reminder'): string {
+export function volumeLogLine(outputs: readonly OutputVolume[], command: VolumeCommand | 'set' | 'windows' | 'reminder'): string {
   const lead = outputs[0];
   if (!lead) return 'Volume de la borne : aucune sortie audio active.'; // i18n-ignore : journal
   const what = lead.muted ? 'son coupé' : `${Math.round(lead.level * 100)} %`; // i18n-ignore : journal
-  const how = { up: 'Volume +', down: 'Volume −', mute: 'Muet', hold: 'Volume − maintenu', windows: 'touche multimédia (Windows)', reminder: 'rappel' }[command]; // i18n-ignore : journal
+  const how = { up: 'Volume +', down: 'Volume −', mute: 'Muet', hold: 'Volume − maintenu', set: 'réglette du téléphone', windows: 'touche multimédia (Windows)', reminder: 'rappel' }[command]; // i18n-ignore : journal
   return `Volume de la borne (${how}) : ${what}${outputs.length > 1 ? ` (${outputs.length} sorties, ${outputs.map((o) => `${Math.round(o.level * 100)} %`).join(', ')})` : ''}.`; // i18n-ignore : journal
 }
