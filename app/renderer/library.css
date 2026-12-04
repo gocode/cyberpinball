@@ -4950,6 +4950,11 @@ body.mouse button.lib-command:hover .lib-command-text {
     scroll-padding-block: 1.2cqmin;
   }
 
+  /* Recherche : sous la liste, seuls les deux onglets ; elle prend la place des choix d'un import. */
+  .lib-jukebox.jukebox-search .kind-jb-entries > .lib-rows {
+    max-height: 66cqmin;
+  }
+
   .lib-jukebox.jukebox-import .kind-jb-entries > .lib-rows.more-above {
     border-top-color: var(--line-strong);
   }

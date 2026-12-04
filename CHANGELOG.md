@@ -11,6 +11,9 @@ son interface).
 
 ## 0.2.6
 
+- Juke-box : « Chercher sur YouTube » cherche désormais dans le Juke-box lui-même. Tape quelques mots (clavier à l’écran, vrai clavier ou téléphone) : les morceaux et les playlists trouvés s’affichent avec leur miniature, tu peux écouter un morceau avant de le prendre, et Start ouvre l’import. Avec ton compte YouTube connecté, la recherche se fait avec lui ; sans compte, elle marche aussi.
+- Compte YouTube : une fois connecté, on ne te redemande plus de te connecter. Dans « Récupérer », le bandeau rappelle que ta connexion sert aux recherches du Juke-box et que tu navigues là sans compte.
+- Compte YouTube : quand Microsoft Edge ne peut pas être relu, la connexion est dite « pas vérifiée » au lieu de « pas connecté », et Cyber Pinball réessaie.
 - Sur une borne sans souris, le pointeur déplacé avec ton téléphone (connexion à YouTube dans Edge, applications, fenêtre "Récupérer") reste visible : Cyber Pinball dessine le sien quand Windows ne montre pas le curseur.
 - Juke-box : ajouter un morceau ou une vidéo seule est direct. Il va dans "Mes morceaux", créée au premier ajout (tu peux la renommer), ou dans la playlist ouverte si tu l'ajoutes depuis elle. Plus besoin de choisir ou de nommer une playlist.
 - Juke-box : un lien qui montre une vidéo dans une playlist te demande "Ce morceau seul" ou "Toute la playlist", au lieu d'importer la playlist d'office. Le lien d'un Mix YouTube prend directement le morceau.

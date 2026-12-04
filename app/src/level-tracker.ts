@@ -311,6 +311,8 @@ export function createLevelTracker(host: LevelTrackerHost): LevelTracker {
       // Le moment du départ : niveau atteint et badges déjà mérités, en cascade (pas pendant un essai
       // sans opérateur, sauf demandé : startMomentShown). Le niveau et les badges comptent de même.
       if (startMomentShown()) state = { ...state, pending: { badges, from: 0, to: state.xp, at: at.toISOString(), start: true } };
+      // startLevels et badgeGains l'ont déjà mis en attente : il se retire, sinon il s'afficherait quand même.
+      else delete state.pending;
       publishLevel();
       save();
       host.log(`Niveau : niveau de départ ${levelOf(state.xp).level} (${state.xp} XP, ${badges.length} badges).`); // i18n-ignore : journal

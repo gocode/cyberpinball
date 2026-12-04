@@ -324,6 +324,7 @@ export * from './jukebox-visualizer';
 export * from './jukebox-audio';
 export * from './jukebox-entrance';
 export * from './youtube-account';
+export * from './jukebox-search';
 export * from './fronton-vr';
 export * from './vr-reseau';
 export * from './vr-cadence';

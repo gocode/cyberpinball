@@ -6,8 +6,43 @@ export const messages: Record<string, string> = {
 
   // app/src/youtube-account.ts
   'Compte YouTube': 'YouTube account',
-  'Ouvre une playlist ou une vidéo, puis « Ajouter au Juke-box »': 'Open a playlist or a video, then “Add to the Juke-box”',
-  'Ouvre une playlist ou une vidéo, puis « Ajouter au Juke-box » : l’import du Juke-box s’ouvre sur ce lien.': 'Open a playlist or a video, then “Add to the Juke-box”: the Juke-box import opens on that link.',
+  'Connexion pas vérifiée : Edge n’a pas pu être relu. Rouvre « Compte YouTube » pour réessayer.': 'Sign-in not checked: Edge could not be read. Reopen “YouTube account” to try again.',
+
+  // packages/core/src/youtube-account.ts (bandeau de « Récupérer »)
+  'Google refuse la connexion dans le navigateur intégré. Ta connexion YouTube sert aux recherches du Juke-box ; ici, tu navigues sans compte.': 'Google refuses sign-in in the built-in browser. Your YouTube sign-in is used for Juke-box searches; here you browse without an account.',
+  'Google refuse la connexion dans le navigateur intégré. Ta connexion YouTube du Juke-box n’est pas encore vérifiée : vois « Compte YouTube ».': 'Google refuses sign-in in the built-in browser. Your Juke-box YouTube sign-in is not checked yet: see “YouTube account”.',
+  'Ta connexion YouTube sert aux recherches du Juke-box ; ici, tu navigues sans compte.': 'Your YouTube sign-in is used for Juke-box searches; here you browse without an account.',
+  'Connexion YouTube du Juke-box pas encore vérifiée ; ici, tu navigues sans compte.': 'Juke-box YouTube sign-in not checked yet; here you browse without an account.',
+
+  // app/src/catalog.ts, app/src/jukebox-menu.ts
+  'connexion pas vérifiée': 'sign-in not checked',
+  'À vérifier': 'To check',
+  'Connexion pas vérifiée': 'Sign-in not checked',
+  'Morceaux et playlists, avec ton compte': 'Tracks and playlists, with your account',
+  'Morceaux et playlists, avec ou sans compte': 'Tracks and playlists, with or without an account',
+  'Trouvé par la recherche': 'Found by the search',
+  'Retour aux résultats': 'Back to results',
+
+  // app/src/jukebox-search.ts
+  'Morceaux et playlists à chercher': 'Tracks and playlists to look for',
+  'Un artiste, un titre, un genre : tape-le sur le téléphone, puis Envoyer.': 'An artist, a title, a genre: type it on the phone, then Send.',
+  'Un artiste, un titre, un genre, une ambiance.': 'An artist, a title, a genre, a mood.',
+  'déjà sur la borne': 'already on the cabinet',
+  'Playlist YouTube': 'YouTube playlist',
+  'Recherche faite avec ton compte YouTube': 'Searched with your YouTube account',
+  'Recherche sans compte YouTube': 'Searched without a YouTube account',
+  'Recherche des morceaux…': 'Looking for tracks…',
+  'Recherche des playlists…': 'Looking for playlists…',
+  'YouTube répond en quelques secondes. Rien n’est téléchargé.': 'YouTube answers within a few seconds. Nothing is downloaded.',
+  'Recherche impossible': 'Search failed',
+  'Aucun morceau trouvé': 'No track found',
+  'Aucune playlist trouvée': 'No playlist found',
+  'Essaie avec d’autres mots.': 'Try other words.',
+  'Montrer': 'Show',
+  'Nouvelle recherche': 'New search',
+  'Morceaux et playlists': 'Tracks and playlists',
+  'ajouter': 'add',
+  'importer': 'import',
 
   // app/src/catalog.ts
   'YouTube (Juke-box)': 'YouTube (Juke-box)',
@@ -20,18 +55,13 @@ export const messages: Record<string, string> = {
   'Au clavier, un lien entier ou l’identifiant ; au téléphone, colle le lien': 'On the keyboard, a whole link or the ID; on the phone, paste the link',
   'Mes playlists YouTube': 'My YouTube playlists',
   'Chercher sur YouTube': 'Search YouTube',
-  'Dans « Récupérer », puis « Ajouter au Juke-box » sur la playlist ou la vidéo': 'In “Get”, then “Add to the Juke-box” on the playlist or video',
   'Colle un lien entier avec Ctrl+V, ou tape l’identifiant d’une vidéo ou d’une playlist (PL…, OLAK5uy_…). Dans YouTube : Partager, puis Copier le lien.': 'Paste a whole link with Ctrl+V, or type the ID of a video or a playlist (PL…, OLAK5uy_…). In YouTube: Share, then Copy link.',
-  'Playlists à chercher': 'Playlists to look for',
-  '« Récupérer » est ouvert sur YouTube : « Ajouter au Juke-box » sur une playlist ou une vidéo ramène à l’import.': '“Get” is open on YouTube: “Add to the Juke-box” on a playlist or a video brings you back to the import.',
-  'Un artiste, un genre, une ambiance. Les résultats ne montrent que des playlists.': 'An artist, a genre, a mood. The results show playlists only.',
   'Lien d’un morceau, d’une vidéo ou d’une playlist': 'Link to a song, a video or a playlist',
   'Tes playlists, privées comprises': 'Your playlists, private ones included',
   'Lecture de tes playlists…': 'Reading your playlists…',
   'Playlist personnelle': 'Personal playlist',
   'Playlist de ton compte YouTube': 'Playlist from your YouTube account',
   'Lien tapé ou collé au clavier': 'Link typed or pasted on the keyboard',
-  'importer': 'import',
 
   // Connexion dans Microsoft Edge (packages/core/src/youtube-account.ts, app/src/youtube-account.ts)
   'Google refuse la connexion dans le navigateur intégré : connecte-toi dans Microsoft Edge (gestion du Juke-box > « Compte YouTube » > « Se connecter à YouTube »).':
