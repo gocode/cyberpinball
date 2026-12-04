@@ -138,6 +138,8 @@ export interface JukeboxPlaylist {
   quality: JukeboxQuality;
   tracks: JukeboxTrack[];
   youtube?: PlaylistOrigin;
+  /** Celle qui reçoit les morceaux ajoutés un par un (« Mes morceaux ») : retrouvée même renommée. */
+  singles?: boolean;
   created: string;
   updated: string;
 }
@@ -213,7 +215,7 @@ function cleanPlaylist(v: unknown): JukeboxPlaylist | undefined {
   const tracks = (Array.isArray(r.tracks) ? r.tracks : []).map(cleanTrack).filter((x): x is JukeboxTrack => !!x && !seen.has(x.key) && !!seen.add(x.key));
   const yt = r.youtube && typeof r.youtube === 'object' && str(r.youtube.list) && str(r.youtube.url) ? { ...r.youtube, mode: r.youtube.mode === 'download' ? 'download' : 'online' } : undefined;
   const at = str(r.created) ?? new Date(0).toISOString();
-  return { id: r.id, name: r.name, quality: isQuality(r.quality) ? r.quality : JUKEBOX_DEFAULT_QUALITY, tracks, ...(yt ? { youtube: yt as PlaylistOrigin } : {}), created: at, updated: str(r.updated) ?? at };
+  return { id: r.id, name: r.name, quality: isQuality(r.quality) ? r.quality : JUKEBOX_DEFAULT_QUALITY, tracks, ...(yt ? { youtube: yt as PlaylistOrigin } : {}), ...(r.singles === true ? { singles: true } : {}), created: at, updated: str(r.updated) ?? at };
 }
 
 /** L'index écrit ; vide s'il est absent ou illisible. Une playlist ou un morceau illisible est oublié, jamais une erreur. */
@@ -716,11 +718,11 @@ export function nextTrackKeys(p: Pick<JukeboxPlaylist, 'tracks'>, count: number)
   return Array.from({ length: count }, () => `t${++n}`);
 }
 
-export function createPlaylist(store: JukeboxStore, name: string, now: Date, opts: { quality?: JukeboxQuality; youtube?: PlaylistOrigin } = {}): StoreChange<{ playlist: JukeboxPlaylist }> {
+export function createPlaylist(store: JukeboxStore, name: string, now: Date, opts: { quality?: JukeboxQuality; youtube?: PlaylistOrigin; singles?: boolean } = {}): StoreChange<{ playlist: JukeboxPlaylist }> {
   const problem = playlistNameProblem(store, name);
   if (problem) return { ok: false, reason: problem };
   const at = now.toISOString();
-  const playlist: JukeboxPlaylist = { id: nextPlaylistId(store), name: name.trim(), quality: opts.quality ?? JUKEBOX_DEFAULT_QUALITY, tracks: [], ...(opts.youtube ? { youtube: opts.youtube } : {}), created: at, updated: at };
+  const playlist: JukeboxPlaylist = { id: nextPlaylistId(store), name: name.trim(), quality: opts.quality ?? JUKEBOX_DEFAULT_QUALITY, tracks: [], ...(opts.youtube ? { youtube: opts.youtube } : {}), ...(opts.singles ? { singles: true } : {}), created: at, updated: at };
   return { ok: true, store: { ...store, playlists: [...store.playlists, playlist] }, playlist };
 }
 

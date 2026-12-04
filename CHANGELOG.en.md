@@ -9,6 +9,10 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- On a cabinet without a mouse, the pointer you move with your phone (YouTube sign-in in Edge, applications, the "Get" window) stays visible: Cyber Pinball draws its own when Windows doesn't show the cursor.
+- Juke-box: adding a single song or video is now direct. It goes into "My songs", created the first time (you can rename it), or into the open playlist if you add it from there. No more picking or naming a playlist.
+- Juke-box: a link showing a video inside a playlist now asks "This song only" or "The whole playlist", instead of importing the playlist right away. A YouTube Mix link takes the song directly.
+- Juke-box: the import screen talks about songs, videos and playlists, and the on-screen keyboard starts with a video address.
 - Remote: a password typed on the phone (Cyber Pinball account, web page) is hidden behind dots; an eye next to the field shows it in clear text so you can check it.
 - Phone: set the cabinet volume by sliding your finger along the bar, or by tapping where you want it; the Volume − and Volume + buttons are gone, Mute stays.
 - The wheel counter now counts tables only: the Jukebox, Applications, Community, Arena and Collections medallions are no longer added to it. On a medallion, the position shows "–".

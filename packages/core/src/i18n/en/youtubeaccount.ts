@@ -17,15 +17,15 @@ export const messages: Record<string, string> = {
 
   // app/src/jukebox-menu.ts
   'Taper ou coller un lien': 'Type or paste a link',
-  'Au clavier, on ne tape que l’identifiant de la playlist ; au téléphone, colle le lien entier': 'On the keyboard, type only the playlist ID; on the phone, paste the whole link',
+  'Au clavier, un lien entier ou l’identifiant ; au téléphone, colle le lien': 'On the keyboard, a whole link or the ID; on the phone, paste the link',
   'Mes playlists YouTube': 'My YouTube playlists',
   'Chercher sur YouTube': 'Search YouTube',
   'Dans « Récupérer », puis « Ajouter au Juke-box » sur la playlist ou la vidéo': 'In “Get”, then “Add to the Juke-box” on the playlist or video',
-  'Tape l’identifiant de la playlist (PL…, OLAK5uy_…), ou colle le lien entier avec Ctrl+V. Dans YouTube : Partager, puis Copier le lien.': 'Type the playlist ID (PL…, OLAK5uy_…), or paste the whole link with Ctrl+V. In YouTube: Share, then Copy link.',
+  'Colle un lien entier avec Ctrl+V, ou tape l’identifiant d’une vidéo ou d’une playlist (PL…, OLAK5uy_…). Dans YouTube : Partager, puis Copier le lien.': 'Paste a whole link with Ctrl+V, or type the ID of a video or a playlist (PL…, OLAK5uy_…). In YouTube: Share, then Copy link.',
   'Playlists à chercher': 'Playlists to look for',
   '« Récupérer » est ouvert sur YouTube : « Ajouter au Juke-box » sur une playlist ou une vidéo ramène à l’import.': '“Get” is open on YouTube: “Add to the Juke-box” on a playlist or a video brings you back to the import.',
   'Un artiste, un genre, une ambiance. Les résultats ne montrent que des playlists.': 'An artist, a genre, a mood. The results show playlists only.',
-  'Lien YouTube, ou identifiant de la playlist': 'YouTube link, or playlist ID',
+  'Lien d’un morceau, d’une vidéo ou d’une playlist': 'Link to a song, a video or a playlist',
   'Tes playlists, privées comprises': 'Your playlists, private ones included',
   'Lecture de tes playlists…': 'Reading your playlists…',
   'Playlist personnelle': 'Personal playlist',

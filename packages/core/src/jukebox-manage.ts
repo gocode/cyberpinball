@@ -1,7 +1,8 @@
 // Juke-box, étape 4 : la gestion des playlists et l'import (Menu système > Juke-box). Ce module ne
 // dessine rien : il dit ce que les écrans montrent (app/src/jukebox-menu.ts).
 // - Le lien collé (téléphone, Ctrl+V, fenêtre « Récupérer ») : une playlist YouTube, ou une vidéo
-//   seule, qu'on ajoute comme une playlist d'un morceau.
+//   seule, qu'on ajoute comme une playlist d'un morceau (par défaut dans « Mes morceaux »). Un lien
+//   qui porte les deux demande lequel ; il n'importe jamais la playlist sans ce choix.
 // - Ce qui empêche une fonction (pas installé, hors ligne, yt-dlp absent sans réseau pour
 //   l'installer, disque plein) : la fonction reste visible, grisée avec cette raison.
 // - Les textes des cartes de playlist (morceaux, durée, place, sources, dernière synchro) et de
@@ -26,10 +27,12 @@ import {
   applyPlaylistImport,
   cleanLinkText,
   estimateSongBytes,
+  isPlaylistId,
   parsePlaylistLink,
   type EntryDetail,
   type ImportRequest,
   type ImportSummary,
+  type ImportTarget,
   type PlaylistAnalysis,
   type PlaylistLink,
 } from './jukebox-youtube';
@@ -37,37 +40,73 @@ import {
 // ---------------------------------------------------------------------------
 // Le lien
 
-/** Ce qu'un lien collé désigne : une playlist, une vidéo seule, ou pourquoi il est refusé. */
-export type JukeboxLink = { kind: 'playlist'; link: PlaylistLink } | { kind: 'video'; id: string; url: string } | { refused: string };
+/**
+ * Ce qu'un lien collé désigne : une playlist, une vidéo (`list` : le lien la montre dans une playlist,
+ * on demandera laquelle des deux importer), ou pourquoi il est refusé.
+ */
+export type JukeboxLink = { kind: 'playlist'; link: PlaylistLink } | { kind: 'video'; id: string; url: string; list?: PlaylistLink } | { refused: string };
 
 /**
- * Le lien d'une playlist (comme parsePlaylistLink : une vidéo ouverte dans une playlist compte pour
- * la playlist), sinon celui d'une vidéo seule : youtube.com/watch?v=…, youtu.be/…, /shorts/…,
- * /embed/…, /live/…, music.youtube.com. Un identifiant tapé seul vaut aussi : celui d'une playlist
- * (PL…, OLAK5uy_…, RD…), ou les 11 caractères d'une vidéo.
+ * Un lien qui désigne une vidéo (youtube.com/watch?v=…, youtu.be/…, /shorts/…, /embed/…, /live/…,
+ * music.youtube.com) est une vidéo, même ouverte dans une playlist : la playlist n'est que proposée
+ * (`list`), et un Mix (liste « RD… ») ne l'est pas. Sans vidéo : la playlist (parsePlaylistLink). Un
+ * identifiant tapé seul vaut aussi : celui d'une playlist (PL…, OLAK5uy_…, RD…), ou les 11
+ * caractères d'une vidéo ; l'un tapé derrière le préfixe de l'autre est reconnu.
  */
 export function parseJukeboxLink(text: string): JukeboxLink {
   const playlist = parsePlaylistLink(text);
-  if (!('refused' in playlist)) return { kind: 'playlist', link: playlist };
   const raw = cleanLinkText(text);
-  if (isYoutubeId(raw)) return { kind: 'video', id: raw, url: `https://www.youtube.com/watch?v=${raw}` };
+  // Quand aucune vidéo n'est désignée : la playlist du lien, ou le refus.
+  const whole = (): JukeboxLink => ('refused' in playlist ? playlist : { kind: 'playlist', link: playlist });
+  if (isPlaylistId(raw)) return whole();
+  if (isYoutubeId(raw)) return videoLink(raw);
   let url: URL;
   try {
     url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
   } catch {
-    return playlist;
+    return whole();
   }
   const host = url.hostname.toLowerCase().replace(/^(www|m|music)\./, '');
-  let id: string | null = null;
-  if (host === 'youtu.be') id = url.pathname.split('/')[1] ?? null;
+  const parts = url.pathname.split('/').filter(Boolean);
+  const v = url.searchParams.get('v');
+  let id: string | null | undefined;
+  if (host === 'youtu.be') id = parts[0];
   else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
-    // Une vidéo tapée derrière le préfixe d'une playlist (…playlist?list=<vidéo>) : la vidéo.
-    id = url.searchParams.get('v') ?? url.searchParams.get('list');
-    const parts = url.pathname.split('/').filter(Boolean);
-    if (!id && parts.length >= 2 && ['shorts', 'embed', 'live', 'v'].includes(parts[0]!)) id = parts[1]!;
+    // « embed/videoseries » : le lecteur intégré d'une playlist, pas une vidéo (11 lettres pourtant).
+    id = v ?? (['shorts', 'embed', 'live', 'v'].includes(parts[0] ?? '') && parts[1] !== 'videoseries' ? parts[1] : undefined);
+  } else return whole();
+  if (isYoutubeId(id)) return videoLink(id, 'refused' in playlist || playlist.mix ? undefined : playlist);
+  if (!('refused' in playlist)) return whole();
+  // Un identifiant tapé derrière le mauvais préfixe : une vidéo après « playlist?list= », une playlist après « watch?v= ».
+  const list = url.searchParams.get('list');
+  if (!id && isYoutubeId(list)) return videoLink(list);
+  if (v && isPlaylistId(v)) {
+    const typed = parsePlaylistLink(v);
+    if (!('refused' in typed)) return { kind: 'playlist', link: typed };
   }
-  if (!isYoutubeId(id)) return playlist;
-  return { kind: 'video', id, url: `https://www.youtube.com/watch?v=${id}` };
+  return whole();
+}
+
+function videoLink(id: string, list?: PlaylistLink): JukeboxLink {
+  return { kind: 'video', id, url: `https://www.youtube.com/watch?v=${id}`, ...(list ? { list } : {}) };
+}
+
+/** Une ligne du choix proposé pour un lien qui porte une vidéo et une playlist ; `link` : ce qu'on importe alors. */
+export interface LinkChoice {
+  key: 'one' | 'all';
+  label: string;
+  detail: string;
+  link: string;
+}
+
+/** « Ce morceau seul » (d'abord) ou « Toute la playlist » ; undefined : le lien ne désigne qu'une chose. */
+export function linkChoices(text: string): LinkChoice[] | undefined {
+  const parsed = parseJukeboxLink(text);
+  if ('refused' in parsed || parsed.kind !== 'video' || !parsed.list) return undefined;
+  return [
+    { key: 'one', label: t('Ce morceau seul'), detail: t('La vidéo du lien, et rien d’autre'), link: parsed.url },
+    { key: 'all', label: t('Toute la playlist'), detail: t('La playlist du lien : tu choisis ensuite les morceaux'), link: parsed.list.url },
+  ];
 }
 
 /**
@@ -127,13 +166,27 @@ export function videoAnalysis(id: string, detail: EntryDetail | undefined): Play
 /** L'analyse vient d'une vidéo seule (pas de liste à resynchroniser). */
 export const isVideoAnalysis = (analysis: Pick<PlaylistAnalysis, 'link'>): boolean => !analysis.link.list;
 
+/** Noms donnés à la playlist des morceaux seuls avant son repère : elle est reprise, pas doublée. */
+const FORMER_SINGLES_NAMES = ['mes morceaux', 'my songs', 'my tracks']; // i18n-ignore : noms déjà écrits dans des bibliothèques
+
+/** La playlist des morceaux ajoutés un par un : son repère d'abord (elle peut être renommée). */
+export function singlesPlaylist(store: Pick<JukeboxStore, 'playlists'>): JukeboxPlaylist | undefined {
+  return store.playlists.find((p) => p.singles) ?? store.playlists.find((p) => !p.youtube && FORMER_SINGLES_NAMES.includes(p.name.toLowerCase()));
+}
+
+const markSingles = (store: JukeboxStore, id: string): JukeboxStore => ({ ...store, playlists: store.playlists.map((p) => (p.id === id ? { ...p, singles: true } : p)) });
+
 /**
  * Importe ce que l'écran d'import a retenu. Une vidéo seule versée dans une nouvelle playlist ne la
- * rattache à aucune liste YouTube : rien à resynchroniser.
+ * rattache à aucune liste YouTube : rien à resynchroniser. La playlist des morceaux seuls
+ * (`singles`) est créée au premier ajout, puis réutilisée.
  */
 export function importAnalysis(store: JukeboxStore, req: ImportRequest): ReturnType<typeof applyPlaylistImport> {
-  if (!isVideoAnalysis(req.analysis) || !('name' in req.target)) return applyPlaylistImport(store, req);
-  const created = createPlaylist(store, req.target.name, req.now, { quality: req.quality ?? '1080p' });
+  if (!isVideoAnalysis(req.analysis)) return applyPlaylistImport(store, req);
+  const { singles } = req.target;
+  const existing = 'playlist' in req.target ? req.target.playlist : singles ? singlesPlaylist(store)?.id : undefined;
+  if (existing) return applyPlaylistImport(singles ? markSingles(store, existing) : store, { ...req, target: { playlist: existing } });
+  const created = createPlaylist(store, (req.target as { name: string }).name, req.now, { quality: req.quality ?? '1080p', ...(singles ? { singles } : {}) });
   if (!created.ok) return created;
   return applyPlaylistImport(created.store, { ...req, target: { playlist: created.playlist.id } });
 }
@@ -265,20 +318,32 @@ export interface ImportChoices {
   /** Tout prendre (undefined) ou les morceaux cochés. */
   chosen?: ReadonlySet<string>;
   /** Nouvelle playlist (son nom) ou existante (son identifiant). */
-  target: { name: string } | { playlist: string };
+  target: ImportTarget;
   mode: 'online' | 'download';
   quality: JukeboxQuality;
 }
 
-/** Choix proposés d'abord : tout prendre, une nouvelle playlist au nom de la liste YouTube, téléchargée en 1080p. Une vidéo seule va à la dernière playlist, s'il y en a. */
+/**
+ * Choix proposés d'abord : tout prendre, une nouvelle playlist au nom de la liste YouTube, téléchargée
+ * en 1080p. `preferred` : la playlist ouverte d'où l'import est lancé. Sans elle, une vidéo seule va
+ * à la playlist des morceaux seuls, sans question.
+ */
 export function defaultImportChoices(analysis: PlaylistAnalysis, store: Pick<JukeboxStore, 'playlists'>, preferred?: string): ImportChoices {
   const video = isVideoAnalysis(analysis);
-  const existing = (preferred && findPlaylist(store, preferred)) || (video ? store.playlists.at(-1) : undefined);
+  const opened = preferred ? findPlaylist(store, preferred) : undefined;
+  const existing = opened ?? (video ? singlesPlaylist(store) : undefined);
+  const target: ImportTarget = existing ? { playlist: existing.id } : { name: freePlaylistName(store, video ? t('Mes morceaux') : analysis.title) };
   return {
-    target: existing ? { playlist: existing.id } : { name: freePlaylistName(store, video ? t('Mes morceaux') : analysis.title) },
+    target: video && !opened ? { ...target, singles: true } : target,
     mode: 'download',
     quality: existing?.quality ?? '1080p',
   };
+}
+
+/** Où ira un morceau seul, dit sur l'écran d'import (il n'y a pas de destination à choisir). */
+export function singleDestinationText(target: ImportTarget, store: Pick<JukeboxStore, 'playlists'>): string {
+  const name = 'name' in target ? target.name : (findPlaylist(store, target.playlist)?.name ?? '');
+  return t('Ira dans « {name} »', { name });
 }
 
 /**

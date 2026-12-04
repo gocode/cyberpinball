@@ -32,6 +32,7 @@ import * as path from 'node:path';
 import { configureLifetime, isQuitting } from './app-lifetime';
 import { holdSingleInstance } from './single-instance';
 import { startIdleCursor } from './idle-cursor';
+import { startPointerFallback } from './pointer-fallback';
 import { startSettingsAlone } from './settings';
 import { beatPulse, superviseCabinet } from './supervisor';
 import { noteAppRunning, runRelaunchWatcher } from './start-relaunch';
@@ -109,6 +110,8 @@ if (!superviseCabinet(loc.dataDir) && !runRelaunchWatcher() && !relaunchOnHidden
     await startOrientation();
     // Le pointeur de la souris se masque quand on ne s'en sert plus, sur toutes les pages.
     startIdleCursor();
+    // Pointeur dessiné quand Windows ne montre pas le sien (borne sans souris pilotée au téléphone).
+    startPointerFallback();
     if (wantsSettings) void startSettingsAlone(loc.root ? scanTables(layoutOf(loc.root).tables) : []);
     else if (wantsWizard) {
       setLoopPhase('assistant'); // i18n-ignore : journal

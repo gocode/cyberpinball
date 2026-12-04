@@ -11,6 +11,10 @@ son interface).
 
 ## 0.2.6
 
+- Sur une borne sans souris, le pointeur déplacé avec ton téléphone (connexion à YouTube dans Edge, applications, fenêtre "Récupérer") reste visible : Cyber Pinball dessine le sien quand Windows ne montre pas le curseur.
+- Juke-box : ajouter un morceau ou une vidéo seule est direct. Il va dans "Mes morceaux", créée au premier ajout (tu peux la renommer), ou dans la playlist ouverte si tu l'ajoutes depuis elle. Plus besoin de choisir ou de nommer une playlist.
+- Juke-box : un lien qui montre une vidéo dans une playlist te demande "Ce morceau seul" ou "Toute la playlist", au lieu d'importer la playlist d'office. Le lien d'un Mix YouTube prend directement le morceau.
+- Juke-box : l'écran d'import parle de morceaux, de vidéos et de playlists, et le clavier à l'écran commence par l'adresse d'une vidéo.
 - Télécommande : un mot de passe tapé au téléphone (compte Cyber Pinball, page web) est masqué par des points ; un œil à côté du champ l'affiche en clair le temps de le vérifier.
 - Téléphone : le volume de la borne se règle en glissant le doigt sur la barre, ou en la touchant à l'endroit voulu ; les boutons Volume − et Volume + disparaissent, Muet reste.
 - Le compteur de la roue ne compte plus que les tables : les médaillons Juke-box, Applications, Communauté, Arène et Collections n'y sont plus ajoutés. Sur un médaillon, la place s'affiche « – ».

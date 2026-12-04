@@ -63,6 +63,8 @@ interface Api {
   SendMessageTimeoutW: NativeFn;
   keybd_event: NativeFn;
   SetCursorPos: NativeFn;
+  GetCursorInfo: NativeFn;
+  GetSystemMetrics: NativeFn;
   SetWindowPos: NativeFn;
   GetWindowLongPtrW: NativeFn;
   SetWindowLongPtrW: NativeFn;
@@ -106,6 +108,8 @@ function loadApi(): Api {
     ),
     keybd_event: user32.func('void __stdcall keybd_event(uint8_t vk, uint8_t scan, uint32_t flags, uintptr_t extra)'),
     SetCursorPos: user32.func('bool __stdcall SetCursorPos(int x, int y)'),
+    GetCursorInfo: user32.func('bool __stdcall GetCursorInfo(void *info)'),
+    GetSystemMetrics: user32.func('int __stdcall GetSystemMetrics(int index)'),
     SetWindowPos: user32.func('bool __stdcall SetWindowPos(void *hwnd, void *after, int x, int y, int cx, int cy, uint32_t flags)'),
     GetWindowLongPtrW: user32.func('intptr_t __stdcall GetWindowLongPtrW(void *hwnd, int index)'),
     SetWindowLongPtrW: user32.func('intptr_t __stdcall SetWindowLongPtrW(void *hwnd, int index, intptr_t value)'),
@@ -550,13 +554,89 @@ export function placeWindowBelow(target: WindowInfo, after: WindowInfo): boolean
   return Boolean(loadApi().SetWindowPos(target.hwnd, after.hwnd, 0, 0, 0, 0, flags));
 }
 
+const MOUSEEVENTF_MOVE = 0x0001;
+const MOUSEEVENTF_VIRTUALDESK = 0x4000;
+const MOUSEEVENTF_ABSOLUTE = 0x8000;
+const SM_MOUSEPRESENT = 19;
+const SM_XVIRTUALSCREEN = 76;
+const SM_YVIRTUALSCREEN = 77;
+const SM_CXVIRTUALSCREEN = 78;
+const SM_CYVIRTUALSCREEN = 79;
+const CURSOR_SHOWING = 0x1;
+const CURSOR_SUPPRESSED = 0x2;
+const CURSORINFO_SIZE = 24;
+
+/** Les appels de Windows d'un déplacement du pointeur, remplaçables pour les essais (jamais de vraie entrée). */
+export interface PointerCalls {
+  metric(index: number): number;
+  sendInput(count: number, inputs: Buffer, size: number): number;
+  setCursorPos(x: number, y: number): boolean;
+}
+
+/** Déplacement absolu sur tout le bureau (tous les écrans), en entrée souris : coordonnées de 0 à 65535. */
+export function absoluteMoveInput(x: number, y: number, desktop: { x: number; y: number; width: number; height: number }): Buffer {
+  const scale = (v: number, origin: number, size: number) => Math.max(0, Math.min(65535, Math.round(((v - origin) * 65535) / Math.max(1, size - 1))));
+  const buf = mouseInput(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK);
+  buf.writeInt32LE(scale(x, desktop.x, desktop.width), 8);
+  buf.writeInt32LE(scale(y, desktop.y, desktop.height), 12);
+  return buf;
+}
+
+/**
+ * Le déplacement lui-même : une vraie entrée souris (SetCursorPos seul laisse le curseur invisible
+ * quand Windows l'a supprimé, après un doigt ou sans souris), puis SetCursorPos pour le pixel exact.
+ */
+export function movePointerWith(calls: PointerCalls, x: number, y: number): boolean {
+  const px = Math.round(x);
+  const py = Math.round(y);
+  const desktop = { x: calls.metric(SM_XVIRTUALSCREEN), y: calls.metric(SM_YVIRTUALSCREEN), width: calls.metric(SM_CXVIRTUALSCREEN), height: calls.metric(SM_CYVIRTUALSCREEN) };
+  const sent = calls.sendInput(1, absoluteMoveInput(px, py, desktop), INPUT_SIZE) === 1;
+  const placed = calls.setCursorPos(px, py);
+  return sent || placed;
+}
+
+const cursorListeners = new Set<(x: number, y: number) => void>();
+
+/** Prévient à chaque déplacement demandé par Cyber Pinball (pointeur dessiné si Windows n'en montre pas). */
+export function onCursorMoved(listener: (x: number, y: number) => void): () => void {
+  cursorListeners.add(listener);
+  return () => void cursorListeners.delete(listener);
+}
+
 /**
  * Place le pointeur de la souris en (x, y), pixels physiques du bureau : sur une borne, une
  * fenêtre qui se lit à la souris l'amène sous le pointeur, qui pouvait être sur un écran
- * qui le cache.
+ * qui le cache. Seul chemin de Cyber Pinball pour déplacer le pointeur.
  */
 export function setCursorPosition(x: number, y: number): boolean {
-  return Boolean(loadApi().SetCursorPos(Math.round(x), Math.round(y)));
+  const w = loadApi();
+  const moved = movePointerWith(
+    {
+      metric: (i) => w.GetSystemMetrics(i) as number,
+      sendInput: (count, inputs, size) => w.SendInput(count, inputs, size) as number,
+      setCursorPos: (px, py) => Boolean(w.SetCursorPos(px, py)),
+    },
+    x,
+    y,
+  );
+  for (const listener of cursorListeners) listener(Math.round(x), Math.round(y));
+  return moved;
+}
+
+/** CURSORINFO relu : l'état du curseur et sa place ; exporté pour les essais. */
+export function readCursorInfo(buf: Buffer): { state: 'showing' | 'hidden' | 'suppressed'; x: number; y: number } {
+  const flags = buf.readUInt32LE(4);
+  const state = flags & CURSOR_SHOWING ? 'showing' : flags & CURSOR_SUPPRESSED ? 'suppressed' : 'hidden';
+  return { state, x: buf.readInt32LE(16), y: buf.readInt32LE(20) };
+}
+
+/** Ce que Windows fait du curseur (GetCursorInfo) et s'il détecte une souris ; undefined si illisible (bureau sécurisé). */
+export function cursorStatus(): { state: 'showing' | 'hidden' | 'suppressed'; mousePresent: boolean; x: number; y: number } | undefined {
+  const w = loadApi();
+  const buf = Buffer.alloc(CURSORINFO_SIZE);
+  buf.writeUInt32LE(CURSORINFO_SIZE, 0);
+  if (!w.GetCursorInfo(buf)) return undefined;
+  return { ...readCursorInfo(buf), mousePresent: (w.GetSystemMetrics(SM_MOUSEPRESENT) as number) !== 0 };
 }
 
 /**

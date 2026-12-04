@@ -38,6 +38,8 @@ test('chaque module qui crée une fenêtre la fait couvrir son écran par coverD
     'in-game-menu.ts': [/menuScreens\(/, /transparent: true,[\s\S]*?\.\.\.windowRect\(screen\.bounds\)/],
     // Le pointeur du téléphone : calque transparent posé sur la fenêtre « Récupérer », qui couvre déjà son écran.
     'remote-pointer.ts': [/parent,/, /transparent: true,/, /overlayContent\(win, parent\)/],
+    // Le pointeur de Cyber Pinball, dessiné quand Windows ne montre pas le sien : petite flèche transparente à sa taille.
+    'pointer-fallback.ts': [/\.\.\.windowRect\(bounds\)/, /transparent: true,/, /const SIZE = 48;/],
     // Le menu dessiné pour le casque : rendu hors écran par nature (texture partagée), jamais montré.
     'casque-vues.ts': [/show: false,/, /offscreen: \{ useSharedTexture: true \}/],
     // L'image du schéma des manettes pour la pause en partie : page jamais montrée, rendue hors écran puis capturée.
