@@ -9,6 +9,10 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- New: a "Games" entry on the wheel (beta) to launch more than pinball from the cabinet. Games open on the backglass, or on the playfield in portrait if you prefer, and Exit held 1 s closes them and returns to the wheel.
+- Games: a catalog of six free games (Pixel Wheels, CaveExpress, Open Surge, X-Moto, Gunroar, Torus Trooper), downloaded from their authors, checked before installation and installed without administrator rights. Cyber Pinball hosts none of them.
+- Games: "Add a game" also takes a game already installed on the cabinet (its .exe program, from the cabinet or your phone), with its name, image and screen.
+- Games: each game has its own controls, which turn the cabinet buttons into the game's keys, with no driver to install.
 - Jukebox: Exit back to the wheel no longer cuts the current song. The previous version announced it, but the music still stopped when you got back to the wheel: it now keeps playing, paused if you had paused it, until you launch a game. The command bar says "Wheel · music keeps playing", or "Wheel" when nothing is playing.
 - Color DMD with .pac files (PIN2DMD): put the .pac in the table's vni folder, under its ROM name, and the DMD turns to color. A single file stored under another name is renamed before the game, and table health tells you if Microsoft's Visual C++ 2013 runtime is missing from your PC.
 - Diapason, a prototype rhythm game on the Juke-box songs stored on the cabinet: light notes travel down the playfield strings to the buttons (flippers and MagnaSaves, then Start, Launch and nudge on harder levels), with the music video or a visualizer on the backglass and a DMD skin. Each song is analyzed once on the cabinet (tempo, beats, charts for four levels), then its chart is kept. Adjustable audio and video offset. Not in the menu yet: it opens at launch with --rythme.

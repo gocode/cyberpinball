@@ -336,7 +336,9 @@ import {
   type Medallion,
   JUKEBOX_WHEEL_KEY,
   APPLICATIONS_WHEEL_KEY,
+  GAMES_WHEEL_KEY,
   applicationsIconDir,
+  gamesImageDir,
   EDGE_DOWNLOAD_URL,
   COMMUNITY_WHEEL_KEY,
   ARENA_WHEEL_KEY,
@@ -430,6 +432,9 @@ import { createInGameHint } from '@cyberpinball/core';
 import { createAppsBrowser, watchAppButtons } from './applications-browser';
 import { createLoadingStripFactory } from './page-loading';
 import { fetchSiteLook, storedIconSide } from './applications-icons';
+import { createGamesMenu } from './jeux-menu';
+import { windowsGameSystem } from './jeux-lancement';
+import { desktopShortcuts, programIcon } from './jeux-bureau';
 import { locations, trialVpxAllowedHere, vpxInstall, vpxProfile } from './paths';
 import { createVpxTrialMenu } from './vpx-essai-menu';
 import { createVpxPresetsMenu, prepareQuality, qualityAfterGame, qualityMachine, qualitySummary } from './qualite-vpx';
@@ -636,20 +641,20 @@ function menuKeys(): [string, string][] {
  */
 function menuFooter(): [string, string?][] {
   const magna = collectionKeys();
-  // Médaillons Applications, Communauté, Arène et Collections : Start ouvre la grille, l'accueil, l'écran de l'Arène, ou la liste des collections.
-  if (onApplications() || onCommunity() || onArena() || onCollections())
-    return [
-      [t('Flippers : choisir')],
-      ...(!collections.locked() && (magna.previous.length || magna.next.length) ? [[t('MagnaSave : collections')] as [string]] : []),
-      [t('Start : ouvrir'), KEYS.confirm[0]],
-      ...(guest.allows('menu.system') ? [[t('Exit : Menu système'), KEYS.exit[0]] as [string, string]] : []),
-    ];
   // Médaillon Juke-box : Start ouvre le lecteur (ou l'invitation à importer).
   if (onJukebox())
     return [
       [t('Flippers : choisir')],
       ...(!collections.locked() && (magna.previous.length || magna.next.length) ? [[t('MagnaSave : collections')] as [string]] : []),
       [library.jukebox.store().playlists.length ? t('Start : ouvrir') : t('Start : importer'), KEYS.confirm[0]],
+      ...(guest.allows('menu.system') ? [[t('Exit : Menu système'), KEYS.exit[0]] as [string, string]] : []),
+    ];
+  // Les autres médaillons : Start ouvre leur écran. onMedallion() les compte tous, un nouveau n'a rien à ajouter ici.
+  if (onMedallion())
+    return [
+      [t('Flippers : choisir')],
+      ...(!collections.locked() && (magna.previous.length || magna.next.length) ? [[t('MagnaSave : collections')] as [string]] : []),
+      [t('Start : ouvrir'), KEYS.confirm[0]],
       ...(guest.allows('menu.system') ? [[t('Exit : Menu système'), KEYS.exit[0]] as [string, string]] : []),
     ];
   if (onAddTable()) return addTableFooter({ confirm: guest.allows('wheel.add-table') ? KEYS.confirm[0] : undefined, exit: guest.allows('menu.system') ? KEYS.exit[0] : undefined });
@@ -2245,9 +2250,19 @@ function onApplications(): boolean {
   return applicationsShown() && state.medallion === 'applications' && !attractTable() && !rootAccess.isOpen();
 }
 
-/** Un médaillon (Juke-box, Applications, Communauté, Arène, Collections) est choisi (pas pendant Root Access : le jeu a ses propres écrans, même si la combinaison de flips a fait tourner la roue jusqu'à un médaillon) : rien de ce qui parle d'une table ne s'applique. */
+/** Le médaillon Jeux est dans la roue (réglage « Jeux dans la roue ») ; jamais en mode invité : un jeu est un programme à part. */
+function gamesShown(): boolean {
+  return mediaSettings.games && !guest.active;
+}
+
+/** Le médaillon Jeux est choisi dans la roue. */
+function onGames(): boolean {
+  return gamesShown() && state.medallion === 'games' && !attractTable() && !rootAccess.isOpen();
+}
+
+/** Un médaillon (Juke-box, Applications, Jeux, Communauté, Arène, Collections) est choisi (pas pendant Root Access : le jeu a ses propres écrans, même si la combinaison de flips a fait tourner la roue jusqu'à un médaillon) : rien de ce qui parle d'une table ne s'applique. */
 function onMedallion(): boolean {
-  return onJukebox() || onApplications() || onCommunity() || onArena() || onCollections();
+  return onJukebox() || onApplications() || onGames() || onCommunity() || onArena() || onCollections();
 }
 
 /** L'entrée « Ajouter une table » est choisie : borne sans aucune table, et aucun médaillon choisi. */
@@ -2264,13 +2279,15 @@ function openAddFromWheel(): void {
 }
 
 /**
- * Les médaillons en tête de la roue, dans l'ordre : le Juke-box, les Applications (26/11/2026), la
+ * Les médaillons en tête de la roue, dans l'ordre : le Juke-box, les Applications (26/11/2026), les
+ * Jeux (04/12/2026), la
  * Communauté, l'Arène (21/11/2026), puis les Collections (le plus près des tables).
  */
 function wheelLeads(): Medallion[] {
   return [
     ...(jukeboxShown() ? (['jukebox'] as const) : []),
     ...(applicationsShown() ? (['applications'] as const) : []),
+    ...(gamesShown() ? (['games'] as const) : []),
     ...(communityShown() ? (['community'] as const) : []),
     ...(arenaShown() ? (['arena'] as const) : []),
     ...(collectionsShown() ? (['collections'] as const) : []),
@@ -2278,7 +2295,7 @@ function wheelLeads(): Medallion[] {
 }
 
 function selectedMedallion(): Medallion | undefined {
-  return onJukebox() ? 'jukebox' : onApplications() ? 'applications' : onCommunity() ? 'community' : onArena() ? 'arena' : onCollections() ? 'collections' : undefined;
+  return onJukebox() ? 'jukebox' : onApplications() ? 'applications' : onGames() ? 'games' : onCommunity() ? 'community' : onArena() ? 'arena' : onCollections() ? 'collections' : undefined;
 }
 
 /**
@@ -2359,6 +2376,20 @@ function openApplications(): void {
   if (guest.active) return;
   cancelWheelPress();
   applicationsMenu.open(() => library.leave());
+  broadcast();
+}
+
+/** Ce que le menu dit du médaillon Jeux : combien la borne en a. */
+function gamesCard() {
+  const c = gamesMenu.card();
+  return { title: c.title, subtitle: c.subtitle, games: true, favorite: false, plays: 0 };
+}
+
+/** Start sur le médaillon Jeux : la grille (jeux-menu.ts) ; Exit revient à la roue. */
+function openGames(): void {
+  if (guest.active) return;
+  cancelWheelPress();
+  gamesMenu.open(() => library.leave());
   broadcast();
 }
 
@@ -2726,6 +2757,7 @@ function wheelEntries(media = false): MenuEntries {
   const leads = wheelLeads();
   if (leads.includes('jukebox')) items.push({ ...toRemoteEntry({ label: t('Juke-box'), detail: jukeboxCard().subtitle, icon: 'jukebox' }), pick: () => remotePickJukebox() });
   if (leads.includes('applications')) items.push({ ...toRemoteEntry({ label: t('Applications'), detail: applicationsCard().subtitle, icon: 'layout' }), pick: () => remotePickApplications() });
+  if (leads.includes('games')) items.push({ ...toRemoteEntry({ label: t('Jeux'), detail: gamesCard().subtitle, icon: 'gamepad' }), pick: () => remotePickGames() });
   if (leads.includes('community')) items.push({ ...toRemoteEntry({ label: t('Communauté'), detail: communityCard().subtitle, icon: 'friends' }), pick: () => remotePickCommunity() });
   if (leads.includes('arena')) items.push({ ...toRemoteEntry({ label: t('Arène'), detail: arenaCard().subtitle, icon: 'trophy' }), pick: () => remotePickArena() });
   if (leads.includes('collections')) items.push({ ...toRemoteEntry({ label: t('Collections'), detail: collectionsCard().subtitle, icon: 'star' }), pick: () => remotePickCollections() });
@@ -2897,6 +2929,16 @@ function remotePickApplications(): void {
   if (onApplications()) return void openApplications();
   if (!guest.knock('menu.choose')) return;
   state = { ...state, medallion: 'applications' };
+  playUiSound('solenoid');
+  broadcast();
+}
+
+/** Le médaillon Jeux touché au téléphone : choisi, ou, déjà choisi, ouvert (la grille, à la borne). */
+function remotePickGames(): void {
+  if (!remoteWakes() || state.phase !== 'menu' || !gamesShown()) return;
+  if (onGames()) return void openGames();
+  if (!guest.knock('menu.choose')) return;
+  state = { ...state, medallion: 'games' };
   playUiSound('solenoid');
   broadcast();
 }
@@ -3786,6 +3828,8 @@ function newsReach(target: NewsReach, back: () => void): { run?: () => void; gon
       return { run: () => openJukebox() };
     case 'applications':
       return mediaSettings.applications ? { run: () => applicationsMenu.open(back) } : { gone: t('Indisponible : Applications masquées dans la roue (Réglages de la roue)') };
+    case 'games':
+      return { run: () => gamesMenu.open(back) };
     // L'écran des tables de Pinball FX Midnight (library.ts, openZen) : son Exit revient au Menu système.
     case 'midnight':
       return { run: () => library.openZen('pinballfxmidnight') };
@@ -4747,6 +4791,43 @@ const applicationsMenu = createApplicationsMenu({
   edgeDownloadUrl: EDGE_DOWNLOAD_URL,
   log: (line) => console.log(line),
 });
+// Jeux (jeux-menu.ts, 04/12/2026) : le médaillon après les Applications, la grille des jeux autres que
+// des flippers ; le jeu prend un écran de la borne, les boutons lui sont envoyés, Exit tenu le ferme.
+const gamesMenu = createGamesMenu({
+  dataDir: loc.dataDir,
+  root: () => loc.root,
+  library,
+  keys: () => KEYS,
+  zoneKeys: () => zoneSwitchKeys({ buttons, navigation }),
+  // Les écrans relevés sont en pixels physiques ; sans playfield relevé, l'écran principal du front-end.
+  screen: (where) => {
+    const d = menuAssignments[where];
+    if (d) return { ...d.bounds };
+    if (where !== 'playfield') return undefined;
+    return OFFSCREEN ? primaryRect() : electronScreen.dipToScreenRect(null, primaryRect());
+  },
+  fronton: () => Boolean(menuAssignments.backglass),
+  portrait: () => orientationForApp(),
+  system: windowsGameSystem(process.env),
+  cabinet: () => ({ buttons, navigation }),
+  phone: {
+    pending: () => phoneRemote.pending(),
+    accept: () => phoneRemote.accept(),
+    refuse: () => phoneRemote.refuse(),
+  },
+  takeForeground: () => void takeForeground(),
+  online: () => net.isOnline(),
+  shortcuts: () => (OFFSCREEN ? [] : desktopShortcuts()),
+  icon: (exe) => programIcon(exe),
+  imageUrl: (file) => mediaUrl(path.join(gamesImageDir(loc.dataDir), file)),
+  silence: () => {
+    if (jukeboxPlayer.active()) jukeboxPlayer.close();
+  },
+  downloads: library.downloads.manager,
+  log: (line) => console.log(line),
+});
+library.downloads.opener('jeux', () => openGames());
+
 // Retour de partie (game-return.ts, 21/11/2026 ; carte sur la roue depuis le 26/11/2026) : après une
 // partie au score connu, le score, les XP et le classement dans une fenêtre posée sur la roue, après le
 // moment des badges ; le premier geste la ferme (gameReturnKey).
@@ -5435,6 +5516,7 @@ export function startFrontend(): void {
       // Clic sur la table au centre : comme Start (la fiche, ou la partie en « jouer directement ») ; le médaillon Juke-box : le lecteur.
       if (action.offset === 0 && onJukebox()) return void openJukebox();
       if (action.offset === 0 && onApplications()) return void openApplications();
+      if (action.offset === 0 && onGames()) return void openGames();
       if (action.offset === 0 && onCommunity()) return void openCommunity();
       if (action.offset === 0 && onArena()) return void openArena();
       if (action.offset === 0 && onCollections()) return void openCollectionsMedallion();
@@ -5545,12 +5627,13 @@ export function startFrontend(): void {
     log: (line) => console.log(line),
   });
   // Les avatars des joueurs (avatar.ts) et les miniatures de la roue se lisent aussi par le protocole des médias.
-  serveMedias(() => [...medias!.allowedDirs(tables), avatarsDir(loc.dataDir), wheelThumbs!.dir, applicationsIconDir(loc.dataDir)], parentalMediaAllowed);
+  serveMedias(() => [...medias!.allowedDirs(tables), avatarsDir(loc.dataDir), wheelThumbs!.dir, applicationsIconDir(loc.dataDir), gamesImageDir(loc.dataDir)], parentalMediaAllowed);
   // Morceaux du Juke-box lus hors du processus principal (jukebox-media-server.ts).
   startJukeboxMedia({ log: (line) => console.log(line) });
   app.on('will-quit', () => {
     stopJukeboxMedia();
     applicationsMenu.close();
+    gamesMenu.dispose();
   });
 
   // Média ajouté, remplacé ou supprimé, table ajoutée, renommée ou supprimée, par
@@ -6339,6 +6422,10 @@ function handleKey(input: Input, fromPhone = false): boolean {
         // Médaillon Applications : Start ouvre la grille.
         if (!input.isAutoRepeat) openApplications();
         return true;
+      } else if (button === 'confirm' && onGames()) {
+        // Médaillon Jeux : Start ouvre la grille.
+        if (!input.isAutoRepeat) openGames();
+        return true;
       } else if (button === 'confirm' && onArena()) {
         // Médaillon Arène : Start ouvre son écran à onglets.
         if (!input.isAutoRepeat) openArena();
@@ -6999,8 +7086,9 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   const owner = reserved ?? launchReservation.reserve();
   if (!owner) return undefined;
   const reservedContext = reserved ? surpriseContext() : undefined;
-  // Une application ouverte (Edge) ou le jeu caché se ferme : la partie prend les écrans.
+  // Une application ouverte (Edge), un jeu de la rubrique Jeux ou le jeu caché se ferme : la partie prend les écrans.
   applicationsMenu.close();
+  gamesMenu.close();
   rootAccess.close();
   try {
   // Une partie est celle d'une table, d'où qu'elle parte (roue, fiche, Bibliothèque, groupe, partie
@@ -8761,6 +8849,8 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
         ? { offset: p.offset, key: JUKEBOX_WHEEL_KEY, title: t('Juke-box'), jukebox: true }
         : p.medallion === 'applications'
           ? { offset: p.offset, key: APPLICATIONS_WHEEL_KEY, title: t('Applications'), applications: true }
+        : p.medallion === 'games'
+          ? { offset: p.offset, key: GAMES_WHEEL_KEY, title: t('Jeux'), games: true }
           : p.medallion === 'community'
           ? { offset: p.offset, key: COMMUNITY_WHEEL_KEY, title: t('Communauté'), community: true }
           : p.medallion === 'arena'
@@ -8789,7 +8879,7 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
     help: state.help,
     count: counter.count,
     position: counter.position,
-    table: !shown && onJukebox() ? jukeboxCard() : !shown && onApplications() ? applicationsCard() : !shown && onCommunity() ? communityCard() : !shown && onArena() ? arenaCard() : !shown && onCollections() ? collectionsCard() : table ? describe(table, !shown) : !shown && !tables.length ? addTableCard() : undefined,
+    table: !shown && onJukebox() ? jukeboxCard() : !shown && onApplications() ? applicationsCard() : !shown && onGames() ? gamesCard() : !shown && onCommunity() ? communityCard() : !shown && onArena() ? arenaCard() : !shown && onCollections() ? collectionsCard() : table ? describe(table, !shown) : !shown && !tables.length ? addTableCard() : undefined,
     neighbors,
     // Repère de la collection active, partout où le menu des tables est dessiné (sous une fiche aussi :
     // sa zone ne bouge jamais). La liste des collections ne paraît plus par-dessus la roue : le médaillon Collections l'ouvre.
@@ -8882,6 +8972,8 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
     arena: state.phase === 'menu' && !state.help && onArena() ? { poster: arenaMenu.poster() } : undefined,
     // Applications : l'affiche du médaillon choisi (applications.js, même mise en page que la Communauté).
     applications: state.phase === 'menu' && !state.help && onApplications() ? { poster: applicationsMenu.poster() } : undefined,
+    // Jeux : l'affiche du médaillon choisi (jeux.js), de même.
+    gamesMenu: state.phase === 'menu' && !state.help && onGames() ? { poster: gamesMenu.poster() } : undefined,
     // Collections : l'affiche du médaillon choisi, de même (même mise en page, community.js).
     collectionsMedallion: state.phase === 'menu' && !state.help && onCollections() ? { poster: collectionsPoster(collections) } : undefined,
     gameKeys: gameKeys(buttons, tilt),
@@ -8965,8 +9057,8 @@ function menuCorner(): { zone?: 'corner' | 'head'; friendsOnline?: { count: numb
   const over = zone.place === 'over' && corner.notice ? corner.notice : undefined;
   // Le navigateur : en bas de sa page, jamais sur sa barre (adresse, téléchargements) ; VPX : le coin haut du joueur.
   const browser = zoneScreen() === 'browser' ? browserScreenRect()?.bounds : undefined;
-  // Une application ouverte depuis peu (Edge prend l'écran) : comment revenir à Cyber Pinball, en bas de sa fenêtre (exit-hint.ts).
-  const appHint = applicationsMenu.running() ? applicationsMenu.exitHint() : undefined;
+  // Une application ou un jeu ouvert depuis peu (il prend l'écran) : comment revenir à Cyber Pinball, en bas de sa fenêtre (exit-hint.ts).
+  const appHint = (applicationsMenu.running() ? applicationsMenu.exitHint() : undefined) ?? gamesMenu.exitHint();
   // En partie sur les écrans, sans autre notification : l'indice des réglages en partie (les premières parties seulement, in-game-hint.ts).
   const gameHint = !over && !appHint && zone.place === 'over' && zoneScreen() === 'playing' ? inGameHint.view() : undefined;
   const zenHint = !over && !appHint && zone.place === 'over' ? zenExitHintTitle() : undefined;

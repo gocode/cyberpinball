@@ -1334,6 +1334,10 @@ export function createLibrary(host: LibraryHost) {
         const opener = returnOpeners.get('jukebox');
         return opener ? opener(back) : downloadCenter.open();
       }
+      case 'jeux': {
+        const opener = returnOpeners.get('jeux');
+        return opener ? opener(back) : downloadCenter.open();
+      }
       case 'downloads':
         return downloadCenter.open();
     }
@@ -6452,6 +6456,7 @@ export function createLibrary(host: LibraryHost) {
       hub: built.hub,
       // Rubrique Applications : la grille, la fiche et les commandes (app/renderer/applications.js).
       apps: built.apps,
+      games: built.games,
       newsPage: built.newsPage,
       // Calibrage des lunettes 3D (anaglyph-menu.ts) : les deux visages et la consigne.
       anaglyph: built.anaglyph,
@@ -7097,6 +7102,8 @@ export function createLibrary(host: LibraryHost) {
     openSystemGroupFrom,
     decorateSystemGroup,
     openCustom,
+    /** L'écran affiché est-il celui que construit `build` ? Une fonction tierce (Jeux) ne revient que sur le sien. */
+    showing: (build: () => Built) => screen?.kind === 'custom' && screen.build === build,
     /**
      * L'entrée « Tables de … » d'un jeu de Zen Studios (Pinball FX, FX3, Midnight) ouverte depuis un autre
      * écran (Nouveautés) : sa liste si le jeu est là, sinon « Installer … » ou l'attente de Steam, comme

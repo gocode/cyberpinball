@@ -11,6 +11,10 @@ son interface).
 
 ## 0.2.6
 
+- Nouveau : une entrée "Jeux" dans la roue (bêta) pour lancer depuis la borne autre chose que des flippers. Les jeux s'ouvrent au fronton, ou au playfield en portrait au choix, et Exit maintenu 1 s les ferme pour revenir à la roue.
+- Jeux : un catalogue de six jeux gratuits (Pixel Wheels, CaveExpress, Open Surge, X-Moto, Gunroar, Torus Trooper), téléchargés chez leur auteur, vérifiés avant installation et installés sans droits d'administrateur. Cyber Pinball n'en héberge aucun.
+- Jeux : "Ajouter un jeu" prend aussi un jeu déjà installé sur la borne (son programme .exe, depuis la borne ou ton téléphone), avec son nom, son image et son écran.
+- Jeux : chaque jeu a ses commandes, qui traduisent les boutons de la borne en touches du jeu, sans aucun pilote à installer.
 - Juke-box : Exit jusqu'à la roue ne coupe plus le morceau en cours. La version précédente l'annonçait, mais la musique s'arrêtait encore au retour à la roue : elle continue maintenant, en pause si tu l'avais mise en pause, jusqu'au lancement d'une partie. Le bandeau des commandes dit « Roue · la musique continue », ou « Roue » quand rien ne joue.
 - DMD en couleur avec les fichiers .pac (PIN2DMD) : pose le .pac dans le dossier vni de la table, sous le nom de sa ROM, et le DMD passe en couleur. Un fichier seul sous un autre nom est renommé avant la partie, et la santé de la table signale s'il manque le Visual C++ 2013 de Microsoft sur ton PC.
 - Diapason, prototype d'un jeu de rythme sur les morceaux du Juke-box présents sur la borne : des volumes de lumière descendent des cordes du playfield jusqu'aux boutons (flippers et MagnaSave, puis Start, Lancer et nudge aux niveaux durs), avec le clip ou un visualiseur au fronton et un habillage du DMD. Chaque morceau s'analyse une fois sur la borne (tempo, temps, partitions de quatre niveaux), puis sa partition reste en mémoire. Décalage du son et de l'image réglable. Pas encore dans le menu : il s'ouvre au lancement avec --rythme.

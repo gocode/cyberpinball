@@ -33,6 +33,8 @@ export type NewsReach =
   | { kind: 'jukebox' }
   /** La grille des Applications. */
   | { kind: 'applications' }
+  /** La grille des Jeux. */
+  | { kind: 'games' }
   /** L'écran « Tables de Pinball FX Midnight » (Menu système › Tables › Ajouter une table). */
   | { kind: 'midnight' }
   /** La roue, et un tirage de la table surprise tout de suite. */
@@ -65,6 +67,25 @@ export interface NewsItem {
 
 /** Les nouveautés, la plus récente d'abord. */
 export const NEWS: readonly NewsItem[] = [
+  {
+    // Jeux (04/12/2026) : « Ton compte te suit » (0.2.0) sort de la liste pour la garder à 24. Date à
+    // poser au jour de la version finale.
+    id: 'jeux',
+    beta: true,
+    date: '2026-12-04',
+    version: '0.2.6',
+    get title() { return t('Des jeux sur la borne'); },
+    get detail() { return t('Une entrée Jeux dans la roue : des jeux gratuits et les tiens, joués avec les boutons de la borne.'); },
+    get more() {
+      return [
+        t('Le médaillon Jeux ouvre la grille au fronton et la fiche du jeu au playfield : les flippers choisissent, Start joue, Start tenu ou un MagnaSave ouvre ses réglages.'),
+        t('« Ajouter un jeu » propose des jeux gratuits, pris chez leur auteur et vérifiés, ou le programme d’un jeu déjà installé sur la borne.'),
+        t('En jeu, les boutons de la borne envoient ses touches ; Exit maintenu 1 s le ferme et revient à la roue.'),
+      ];
+    },
+    get where() { return t('Sur la roue : le médaillon Jeux'); },
+    reach: { kind: 'games' },
+  },
   {
     // Onglet « Performances » de la Santé de la borne (29/11/2026) ; « Ta configuration DOF reprise » (0.2.0) sort
     // de la liste pour la garder à 24. Date à poser au jour de la version finale.
@@ -446,22 +467,6 @@ export const NEWS: readonly NewsItem[] = [
     },
     get where() { return t('Menu système › Ma borne › Télécommande du téléphone'); },
     reach: { kind: 'system', id: 'phone-remote' },
-  },
-  {
-    // Demandé par un joueur (Retours et propositions, 18/11/2026) : réinstallé, il avait perdu son niveau.
-    id: 'mon-compte',
-    date: '2026-11-18',
-    version: '0.2.0',
-    get title() { return t('Ton compte te suit'); },
-    get detail() { return t('Pseudo, niveau, badges et amis : tu retrouves tout sur un autre PC ou après une réinstallation.'); },
-    get more() {
-      return [
-        t('Cyber Pinball garde d’office une copie de secours de ton compte sur ce PC, hors de son dossier : une réinstallation la retrouve et te propose de la reprendre.'),
-        t('Note ton code de récupération, 24 mots ou leur QR à photographier, pour retrouver ton compte sur n’importe quel PC. Un mot de passe est possible aussi : ton pseudo devient ton identifiant, et le serveur ne garde qu’une copie chiffrée qu’il ne peut pas ouvrir.'),
-      ];
-    },
-    get where() { return t('Menu système › Communauté › Mon profil › Mon compte'); },
-    reach: { kind: 'system', id: 'account' },
   },
   {
     id: 'autres-vpx',

@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { REPO_ROOT } from './i18n-scan';
 import { medallionTableCounter, medallionWheel, type Medallion } from '../jukebox-screens';
 
-const ALL: Medallion[] = ['jukebox', 'applications', 'community', 'arena', 'collections'];
+const ALL: Medallion[] = ['jukebox', 'applications', 'games', 'community', 'arena', 'collections'];
 
 test('compteur : le nombre de tables, quels que soient les médaillons montrés', () => {
   for (let shown = 0; shown <= ALL.length; shown++) {
@@ -25,7 +25,7 @@ test('compteur : la place de la table choisie parmi les tables seules', () => {
   assert.deepEqual(medallionTableCounter({ tables: 5, at: 2, leads: ALL }), { count: 5, position: 3 });
   assert.deepEqual(medallionTableCounter({ tables: 5, at: 4, leads: ALL }), { count: 5, position: 5 });
   // La roue, elle, compte toutes ses entrées pour tourner.
-  assert.equal(medallionWheel({ tables: 5, at: 4, leads: ALL }).count, 10);
+  assert.equal(medallionWheel({ tables: 5, at: 4, leads: ALL }).count, 11);
 });
 
 test('compteur : sur un médaillon, aucune table choisie (place 0, tiret à l’écran)', () => {

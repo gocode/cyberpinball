@@ -1,0 +1,299 @@
+// Jeux (04/12/2026) : le catalogue figé, la liste du joueur, les boutons traduits en touches, et
+// l'installation d'un jeu. Invariants : rien n'est installé sans la bonne empreinte, rien n'est écrit hors
+// du dossier « Jeux », aucun programme qui demande les droits d'administrateur, les fichiers du joueur gardés.
+
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { test } from 'node:test';
+import {
+  buttonProblems,
+  DEFAULT_BUTTONS,
+  joystickCode,
+  addCatalogEntry,
+  addOwnEntry,
+  buildZip,
+  catalogGame,
+  GAME_CATALOG,
+  gameBindings,
+  gameDownloadPart,
+  GameInstallError,
+  gameInstallDir,
+  gameKeysOf,
+  gameLaunch,
+  gameSavesDir,
+  gamesFolder,
+  HIDE_JOYSTICK_ENV,
+  installCatalogGame,
+  isGameInstalled,
+  loadGames,
+  moveGameEntry,
+  needsAdmin,
+  PROFILE_KEYS,
+  saveGames,
+  uninstallCatalogGame,
+  updateGameEntry,
+  type CatalogGame,
+  type GamesStore,
+} from '../index';
+
+const REPO = path.resolve(__dirname, '..', '..', '..', '..');
+const empty = (): GamesStore => ({ version: 1, games: [] });
+const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cyberpinball-jeux-'));
+
+test('catalogue : chaque jeu pris chez son auteur, taille et empreinte figées, licence dite', () => {
+  assert.equal(new Set(GAME_CATALOG.map((g) => g.id)).size, GAME_CATALOG.length);
+  for (const game of GAME_CATALOG) {
+    assert.match(game.url, /^https:\/\/(github\.com\/[^/]+\/[^/]+\/releases\/download\/|abagames\.sakura\.ne\.jp\/)/, game.id);
+    assert.ok(!/cyberpinball/i.test(game.url), `${game.id} : rien n’est hébergé par Cyber Pinball`);
+    assert.ok(game.url.includes(game.page.replace(/^github\.com\//, '').split('/')[0]!), game.id);
+    assert.match(game.sha256, /^[0-9a-f]{64}$/, game.id);
+    assert.ok(game.size > 1_000_000 && game.license && game.author && game.what, game.id);
+    assert.ok(game.exe.endsWith('.exe') && !game.exe.includes('..') && !game.folder.includes('/'), game.id);
+    for (const value of [...game.args, ...Object.values(game.env ?? {})]) assert.deepEqual((value.match(/\{[^}]*\}/g) ?? []).filter((p) => !['{width}', '{height}', '{saves}'].includes(p)), [], game.id);
+  }
+});
+
+test('liste : écrite, relue, ordonnée ; les entrées prévues (intégré, émulateur) sont gardées', () => {
+  const dir = temp();
+  let store = addCatalogEntry(empty(), catalogGame('x-moto')!);
+  const own = addOwnEntry(store, { name: 'Mon Jeu Été !', exe: 'C:\\Jeux\\mon\\jeu.exe', profile: 'aucun', screen: 'playfield' });
+  store = own.store;
+  assert.equal(own.id, 'mon-jeu-ete');
+  assert.equal(store.games[1]!.hideJoystick, false, 'un jeu à manette la garde');
+  assert.equal(addOwnEntry(store, { name: 'X-Moto', exe: 'C:\\x.exe', profile: 'tir', screen: 'backglass' }).id, 'x-moto-2', 'jamais l’identité d’un jeu du catalogue');
+  store = { ...store, games: [...store.games, { id: 'rythme', kind: 'integre', name: 'Rythme', module: 'rythme', screen: 'backglass', profile: 'aucun', hideJoystick: false, added: new Date().toISOString() }] };
+  store = moveGameEntry(store, 'rythme', -5);
+  saveGames(dir, store);
+  const read = loadGames(dir);
+  assert.deepEqual(read.games.map((g) => g.id), ['rythme', 'x-moto', 'mon-jeu-ete']);
+  assert.equal(read.games[0]!.module, 'rythme');
+  fs.writeFileSync(path.join(dir, 'jeux.json'), JSON.stringify({ games: [{ id: 'inconnu', kind: 'catalogue', name: 'x' }, { id: 'sans-exe', kind: 'ajoute', name: 'y' }, 4] }));
+  assert.deepEqual(loadGames(dir).games, []);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('touches : modèle, puis celles du jeu, puis les réglages du joueur', () => {
+  let store = addCatalogEntry(empty(), catalogGame('x-moto')!);
+  assert.equal(gameKeysOf(store.games[0]!).start, 'Enter');
+  store = updateGameEntry(store, 'x-moto', { keys: { plunger: 'KeyP' } });
+  assert.equal(gameKeysOf(store.games[0]!).plunger, 'KeyP');
+  store = updateGameEntry(store, 'x-moto', { profile: 'tir', keys: undefined });
+  assert.deepEqual(gameKeysOf(store.games[0]!), PROFILE_KEYS.tir);
+});
+
+test('lancement : écran et sauvegardes passés au jeu, manette cachée, jeu ajouté lancé depuis son dossier', () => {
+  const games = path.join('R', 'Jeux');
+  const surge = gameLaunch(addCatalogEntry(empty(), catalogGame('open-surge')!).games[0]!, games, { width: 1920, height: 1080 })!;
+  assert.equal(surge.cwd, gameInstallDir(games, 'open-surge'));
+  assert.equal(surge.env.OPENSURGE_USER_PATH, gameSavesDir(games, 'open-surge'));
+  assert.equal(surge.saves, gameSavesDir(games, 'open-surge'));
+  assert.equal(surge.env.SDL_DIRECTINPUT_ENABLED, HIDE_JOYSTICK_ENV.SDL_DIRECTINPUT_ENABLED);
+  const moto = gameLaunch(addCatalogEntry(empty(), catalogGame('x-moto')!).games[0]!, games, { width: 1080, height: 1920 })!;
+  assert.ok(moto.args.includes('1080x1920'));
+  const own = addOwnEntry(empty(), { name: 'A', exe: path.join('C:', 'j', 'a.exe'), profile: 'aucun', screen: 'backglass' }).store.games[0]!;
+  assert.deepEqual(gameLaunch(own, games, { width: 1, height: 1 }), { exe: own.exe, args: [], cwd: path.dirname(own.exe!), env: {} });
+  assert.equal(gameLaunch({ ...own, kind: 'emulateur' }, games, { width: 1, height: 1 }), undefined);
+});
+
+test('boutons : joystick traduit, touche d’un encodeur seulement doublée si elle diffère', () => {
+  const left = joystickCode('SDLJoy_00000000000000000000000000000000_1', 8);
+  const exit = joystickCode('SDLJoy_00000000000000000000000000000000_1', 2);
+  const joystick = { ...DEFAULT_BUTTONS, leftFlipper: left, exit };
+  assert.deepEqual(buttonProblems(joystick), []);
+  const pad = gameBindings({ buttons: joystick }, PROFILE_KEYS.course);
+  assert.deepEqual(pad.joystick.get(left), ['ArrowLeft']);
+  assert.deepEqual(pad.exit, { code: exit, key: 'Escape' });
+  // Les touches par défaut de la borne sont celles d'un encodeur clavier.
+  const encoder = gameBindings({ buttons: { ...DEFAULT_BUTTONS } }, PROFILE_KEYS.plateforme);
+  assert.deepEqual(encoder.keyboard.get('ShiftLeft'), ['ArrowLeft']);
+  assert.deepEqual(encoder.keyboard.get('Enter'), ['Space'], 'lanceur Entrée : le jeu attend Espace');
+  assert.equal(encoder.keyboard.get('Escape'), undefined);
+  assert.equal(encoder.exit.key, '', 'Échap arrive déjà au jeu');
+});
+
+// ---------------------------------------------------------------------------
+// Installation, avec une vraie archive et le tar.exe de Windows ; le réseau est faux.
+
+function archive(files: Record<string, string>): Buffer {
+  const work = temp();
+  const members = Object.entries(files).map(([name, content], i) => {
+    const from = path.join(work, String(i));
+    fs.writeFileSync(from, content);
+    return { from, name };
+  });
+  const zip = buildZip(members);
+  fs.rmSync(work, { recursive: true, force: true });
+  return Buffer.from(zip);
+}
+
+function fakeGame(zip: Buffer, over: Partial<CatalogGame> = {}): CatalogGame {
+  return {
+    id: 'faux',
+    name: 'Faux',
+    author: 'Essai',
+    license: 'GPL',
+    version: '1',
+    page: 'example.com',
+    url: 'https://example.com/faux.zip',
+    size: zip.length,
+    sha256: createHash('sha256').update(zip).digest('hex'),
+    folder: 'faux-1',
+    exe: 'faux.exe',
+    args: [],
+    profile: 'tir',
+    art: 'tir',
+    colors: ['#000', '#fff'],
+    what: 'essai',
+    ...over,
+  };
+}
+
+const serve = (body: Buffer, status = 200): typeof fetch => async () => new Response(new Uint8Array(body), { status, headers: { 'content-length': String(body.length) } });
+const GOOD = { 'faux-1/faux.exe': 'MZ faux programme', 'faux-1/data/niveau.txt': 'niveau', 'faux-1/reglages.cfg': 'son=1', 'lisezmoi.txt': 'hors du dossier du jeu' };
+const reason = (wanted: string) => (error: unknown) => error instanceof GameInstallError && error.reason === wanted;
+
+/** Plus rien de téléchargé, de déplié ni d’installé. */
+function untouched(games: string): void {
+  const left = fs.existsSync(games) ? fs.readdirSync(games, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()) : [];
+  assert.deepEqual(left.map((e) => e.name), []);
+}
+
+test('installation : vérifiée puis dépliée dans « Jeux/<id> », rien d’autre ne reste', async () => {
+  const root = temp();
+  const games = gamesFolder(root, 'inutile');
+  const zip = archive(GOOD);
+  const game = fakeGame(zip);
+  const steps: string[] = [];
+  const dir = await installCatalogGame(game, games, { fetch: serve(zip), onProgress: (p) => steps.at(-1) !== p.step && steps.push(p.step) });
+  assert.equal(dir, path.join(root, 'Jeux', 'faux'));
+  assert.deepEqual(steps, ['telechargement', 'verification', 'installation']);
+  assert.ok(isGameInstalled(games, game));
+  assert.ok(!isGameInstalled(games, { ...game, version: '2' }));
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['.cyberpinball.json', 'data', 'faux.exe', 'reglages.cfg']);
+  assert.deepEqual(fs.readdirSync(path.join(games, '.telechargements')), []);
+  assert.ok(!fs.existsSync(path.join(games, '.preparation', 'faux')));
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('installation : un fichier différent de celui prévu est effacé, rien n’est installé', async () => {
+  const root = temp();
+  const games = gamesFolder(root, '');
+  const zip = archive(GOOD);
+  const other = Buffer.from(zip);
+  other[other.length - 1] = other[other.length - 1]! ^ 1;
+  let unpacked = 0;
+  await assert.rejects(installCatalogGame(fakeGame(zip), games, { fetch: serve(other), extract: async () => void unpacked++ }), reason('empreinte'));
+  await assert.rejects(installCatalogGame(fakeGame(zip), games, { fetch: serve(Buffer.concat([zip, Buffer.from('x')])), extract: async () => void unpacked++ }), reason('empreinte'));
+  assert.equal(unpacked, 0, 'jamais dépliée avant la vérification');
+  untouched(games);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('installation : une pause ou la fermeture gardent ce qui est reçu, une annulation ne laisse rien', async () => {
+  const root = temp();
+  const games = gamesFolder(root, '');
+  const zip = archive(GOOD);
+  const game = fakeGame(zip);
+  /** La moitié du fichier, puis plus rien : seul l’arrêt demandé finit la lecture. */
+  const half: typeof fetch = async (_url, init) =>
+    new Response(
+      new ReadableStream({
+        start(c) {
+          c.enqueue(new Uint8Array(zip.subarray(0, 40)));
+          init?.signal?.addEventListener('abort', () => c.error(new Error('abort')));
+        },
+      }),
+      { status: 200, headers: { 'content-length': String(zip.length) } },
+    );
+  const stopped = async (why?: string) => {
+    const abort = new AbortController();
+    await assert.rejects(installCatalogGame(game, games, { fetch: half, signal: abort.signal, onProgress: (p) => p.received > 0 && abort.abort(why) }), reason('annule'));
+    return fs.existsSync(gameDownloadPart(games, game.id));
+  };
+  assert.equal(await stopped('pause'), true);
+  fs.rmSync(gameDownloadPart(games, game.id));
+  assert.equal(await stopped('stop'), true);
+  fs.rmSync(gameDownloadPart(games, game.id));
+  assert.equal(await stopped(), false);
+  assert.equal(await stopped('cancel'), false);
+  untouched(games);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('pendant un essai sans opérateur, un jeu du catalogue n’est pas pris sur le réseau', async () => {
+  const root = temp();
+  const games = gamesFolder(root, '');
+  const before = { auto: process.env.CYBERPINBALL_AUTOPILOT, allow: process.env.CYBERPINBALL_TELECHARGER_JEUX };
+  try {
+    process.env.CYBERPINBALL_AUTOPILOT = 'wait:1';
+    delete process.env.CYBERPINBALL_TELECHARGER_JEUX;
+    const abort = new AbortController();
+    const seen: number[] = [];
+    const run = installCatalogGame(fakeGame(archive(GOOD), { url: 'https://example.invalid/faux.zip' }), games, { signal: abort.signal, onProgress: (p) => seen.push(p.received) });
+    abort.abort();
+    await assert.rejects(run, reason('annule'));
+    assert.equal(seen.length, 1);
+    assert.ok(!fs.existsSync(games), 'rien de créé sur le disque');
+  } finally {
+    if (before.auto === undefined) delete process.env.CYBERPINBALL_AUTOPILOT;
+    else process.env.CYBERPINBALL_AUTOPILOT = before.auto;
+    if (before.allow !== undefined) process.env.CYBERPINBALL_TELECHARGER_JEUX = before.allow;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('installation : archive qui écrirait ailleurs, programme qui demande l’élévation : refusés', async () => {
+  const root = temp();
+  const games = gamesFolder(root, '');
+  const slip = archive({ ...GOOD, 'faux-1/../../dehors.txt': 'x' });
+  await assert.rejects(installCatalogGame(fakeGame(slip), games, { fetch: serve(slip) }), reason('archive'));
+  assert.ok(!fs.existsSync(path.join(root, 'dehors.txt')));
+  const admin = archive({ ...GOOD, 'faux-1/faux.exe': 'MZ <requestedExecutionLevel level="requireAdministrator" uiAccess="false"/>' });
+  await assert.rejects(installCatalogGame(fakeGame(admin), games, { fetch: serve(admin) }), reason('admin'));
+  await assert.rejects(installCatalogGame(fakeGame(slip), games, { fetch: serve(slip, 404) }), reason('reseau'));
+  untouched(games);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('élévation : reconnue dans le programme ou son manifeste, même à cheval sur deux lectures', () => {
+  const dir = temp();
+  const exe = path.join(dir, 'a.exe');
+  fs.writeFileSync(exe, 'MZ <requestedExecutionLevel level="asInvoker"/>');
+  assert.equal(needsAdmin(exe), false);
+  fs.writeFileSync(exe, Buffer.concat([Buffer.alloc(1024 * 1024 - 20), Buffer.from("<requestedExecutionLevel level='highestAvailable'/>")]));
+  assert.equal(needsAdmin(exe), true);
+  fs.writeFileSync(exe, 'MZ');
+  fs.writeFileSync(`${exe}.manifest`, '<ms_asmv3:requestedExecutionLevel level="requireAdministrator"/>');
+  assert.equal(needsAdmin(exe), true);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('désinstallation : les fichiers créés ou changés sont gardés, puis rendus à la réinstallation', async () => {
+  const root = temp();
+  const games = gamesFolder(root, '');
+  const zip = archive(GOOD);
+  const game = fakeGame(zip);
+  const dir = await installCatalogGame(game, games, { fetch: serve(zip) });
+  fs.writeFileSync(path.join(dir, 'reglages.cfg'), 'son=0 volume=3');
+  fs.writeFileSync(path.join(dir, 'partie.sav'), 'niveau 4');
+  assert.deepEqual(uninstallCatalogGame(games, 'faux'), { kept: 2 });
+  assert.ok(!fs.existsSync(dir));
+  await installCatalogGame(game, games, { fetch: serve(zip) });
+  assert.equal(fs.readFileSync(path.join(dir, 'reglages.cfg'), 'utf8'), 'son=0 volume=3');
+  assert.equal(fs.readFileSync(path.join(dir, 'partie.sav'), 'utf8'), 'niveau 4');
+  assert.deepEqual(uninstallCatalogGame(games, 'faux'), { kept: 2 });
+  assert.throws(() => uninstallCatalogGame(games, '..'));
+  assert.throws(() => uninstallCatalogGame(games, 'sauvegardes'));
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('jamais d’élévation : aucun des modules Jeux ne demande les droits d’administrateur', () => {
+  for (const dir of [path.join(REPO, 'app', 'src'), path.join(REPO, 'packages', 'core', 'src')]) {
+    for (const file of fs.readdirSync(dir).filter((f) => /^jeux.*\.ts$/.test(f))) {
+      assert.doesNotMatch(fs.readFileSync(path.join(dir, file), 'utf8'), /['"]runas['"]|startElevated|-Verb\s+RunAs|ShellExecute/, file);
+    }
+  }
+});

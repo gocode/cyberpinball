@@ -23,7 +23,7 @@ const PRIMITIVES: { name: string; re: RegExp }[] = [
 ];
 
 /** Appels de l'application à un téléchargement : ils doivent être suivis dans la file. */
-const CALLS = /\b(installMediaDb|stageMediaDbFile|downloadMediaDbFile|downloadUpdate|downloadAppPackage|installComponent|downloadComponent|fetchResumable|fetchFile)\(/g;
+const CALLS = /\b(installMediaDb|stageMediaDbFile|downloadMediaDbFile|downloadUpdate|downloadAppPackage|installComponent|downloadComponent|installCatalogGame|fetchResumable|fetchFile)\(/g;
 /** Ce qui fait entrer un téléchargement dans la file. */
 const TRACKED = /\.track\(|\.add\(\{|trackInstall\(|track: |trackGrab: |friendTransport\(|httpTransport\(|siteTransport\b/;
 
@@ -52,6 +52,7 @@ const CALLERS: Record<string, { count: number; how: string }> = {
   'app/src/friend-content.ts': { count: 2, how: 'fetchFile lui-même (sa déclaration et sa définition)' },
   'app/src/futurepinball-install.ts': { count: 2, how: 'installateur de Future Pinball et BAM, chez l’auteur de BAM, avec l’accord du joueur (manager.track), et innoextract, l’outil qui en extrait les fichiers (manager.track aussi)' },
   'app/src/install-vpx.ts': { count: 1, how: 'archive de VPX : manager.track' },
+  'app/src/jeux-menu.ts': { count: 1, how: 'jeu du catalogue des Jeux, pris chez son auteur : manager.track' },
   'app/src/media-download.ts': { count: 3, how: 'plans de VPinMediaDB (une table, toutes les tables, après l’ajout) : trackInstall' },
   'app/src/media-search.ts': { count: 2, how: 'stage : un média demandé, suivi (track) ; stagePreviews : aperçus du plan, pas un téléchargement demandé' },
   'app/src/vision3d.ts': { count: 1, how: 'pilote de la Kinect, chez Microsoft : manager.track' },

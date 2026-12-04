@@ -64,6 +64,14 @@ function renderLibrary(v) {
     forgetInfoCard();
     return o;
   }
+  // Rubrique Jeux (jeux-menu.ts) : de même, la grille, la fiche et les dialogues (jeux.js).
+  if (v.games && window.CyberGames) {
+    keepTextCatcher(false);
+    const o = CyberGames.render(v, (node, index) => actOn(node, { type: 'activate', index }), v.remote ? renderRemote(v.remote) : undefined);
+    forgetMediaNodes();
+    forgetInfoCard();
+    return o;
+  }
   // Rang des lignes, pour leur arrivée en cascade (library.css, .lib-arrive) ; plafonné : une longue liste ne traîne pas.
   let rank = 0;
   // Page d'un guide du jeu : elle prend la place de l'en-tête (guide.css).

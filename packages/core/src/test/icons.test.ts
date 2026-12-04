@@ -87,7 +87,9 @@ test('les écrans ne copient pas de dessin : ils demandent une icône au registr
   // schema-manettes.js est le registre du schéma des manettes du casque : un seul dessin, paramétré (la commande à
   // mettre en vert), réutilisé partout ; pas une icône fixe du registre. niveau.js est de même le registre du dessin
   // des badges : un gabarit paramétré (rareté, forme), dont le pictogramme vient du registre (CYBER_ICONS).
-  for (const file of fs.readdirSync(RENDERER).filter((f) => f.endsWith('.js') && f !== 'icons.js' && f !== 'schema-manettes.js' && f !== 'niveau.js')) {
+  // jeux-visuels.js est le registre des décors de la rubrique Jeux (un par genre) et de l'anneau d'avancement.
+  const registres = ['icons.js', 'schema-manettes.js', 'niveau.js', 'jeux-visuels.js'];
+  for (const file of fs.readdirSync(RENDERER).filter((f) => f.endsWith('.js') && !registres.includes(f))) {
     const text = fs.readFileSync(path.join(RENDERER, file), 'utf8');
     assert.ok(!/<path d=|createElementNS\([^)]*svg/.test(text), `${file} dessine un SVG lui-même : l'ajouter au registre (icons.js)`);
   }

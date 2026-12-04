@@ -8,6 +8,7 @@ import { type RemoteWording } from './phone-remote-menu';
 import { type ScoreboardView } from './scoreboard-menu';
 import type { HubView } from './hub-screen';
 import type { AppsView } from './applications-menu';
+import type { GamesView } from './jeux-menu';
 import type { RankingView } from './table-rankings';
 import type { TableBoard } from './table-scores';
 import type { RomVolumeView } from './rom-volume';
@@ -589,6 +590,11 @@ export interface Built {
    * au playfield (app/renderer/applications.js), à la place de l'en-tête, des sections et des actions.
    */
   apps?: AppsView;
+  /**
+   * Rubrique Jeux (jeux-menu.ts) : la grille au fronton, la fiche, le téléchargement et les dialogues au
+   * playfield, le nom au DMD (app/renderer/jeux.js), à la place de l’en-tête, des sections et des actions.
+   */
+  games?: GamesView;
   /** Clic direct dans la barre d’onglets, indépendant du parcours des flippers. */
   selectHubTab?: (tab: string) => void;
   /**

@@ -91,11 +91,11 @@ test('branchement : plus de PuP-Pack ni de vidéo pendant le jeu, DMD et fronton
   assert.ok(fs.existsSync(path.join(REPO_ROOT, 'app', 'renderer', 'root-access-ecran.js')));
 });
 
-test('fronton et DMD : aucun médaillon (Juke-box, communauté, arène, collections, applications) ne prend le pas pendant Root Access', () => {
+test('fronton et DMD : aucun médaillon (Juke-box, communauté, arène, collections, applications, jeux) ne prend le pas pendant Root Access', () => {
   // La combinaison de flips fait aussi défiler la roue : le médaillon choisi peut être le Juke-box à
   // l'ouverture du jeu. Chaque sélecteur de médaillon doit donc se taire tant que le jeu est ouvert.
   const src = read('app', 'src', 'frontend.ts');
-  for (const nom of ['onJukebox', 'onCommunity', 'onArena', 'onCollections', 'onApplications']) {
+  for (const nom of ['onJukebox', 'onCommunity', 'onArena', 'onCollections', 'onApplications', 'onGames']) {
     const m = new RegExp(String.raw`function ${nom}\([^)]*\)[^{]*\{([\s\S]*?)\n\}`).exec(src);
     assert.ok(m, `${nom} introuvable`);
     assert.match(m[1] ?? '', /!rootAccess\.isOpen\(\)/, `${nom} doit se taire pendant Root Access`);
