@@ -31,6 +31,7 @@ export const GUEST_DOORS = {
   'menu.vpx-settings': false, // Réglages de VPX : bouton Réglages, R
   'menu.collections': true, // Changer de collection (Toutes, Favoris, un fabricant…) : MagnaSave, clic sur le repère
   'menu.collection-locked': false, // Changer de collection quand le mode invité en impose une (collections.ts)
+  'wheel.add-table': false, // Entrée « Ajouter une table » de la roue, sur une borne sans aucune table
   'shortcut.desktop': false, // Bureau Windows : Ctrl+Maj+D
   'shortcut.quit': false, // Quitter Cyber Pinball : Ctrl+Q
   'window.close': false, // Fermer une fenêtre de Cyber Pinball : Alt+F4
@@ -44,7 +45,6 @@ export const GUEST_DOORS = {
   'message.power': true, // Extinction, veille ou redémarrage en cours (une action programmée peut arriver en mode invité) : l'écran noir reste, Start et Exit n'y font rien
   'message.wizard': false, // Relancer l’assistant des écrans
   'message.install-vpx': false, // Installer VPX
-  'message.add-table': false, // Ajouter une table
   'message.manual-edits': false, // Garder ou remettre les valeurs de VPinballX.ini changées à la main
   'message.buttons': false, // Refaire l’étape « Boutons »
   'message.interface': false, // Refaire l’étape « Boutons de l’interface »

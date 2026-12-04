@@ -9,6 +9,13 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- Jukebox: on the playlist management screen, the "JUKEBOX" mark in the top right corner is gone; your player card and the pills stay where they are on other screens, and nothing is covered anymore.
+- Jukebox: the music keeps playing when you leave the player. Go back to the wheel, pick a table, open the System menu or a table sheet: the current song keeps playing and the next ones follow. Only launching a game stops it. Opening the Jukebox again from the wheel picks the player up where it is, without cutting the song.
+- Meanwhile the table screen gets its media, DMD and buttons back; the menu music and video sound stay quiet so they don't mix with the Jukebox.
+- On a cabinet, managing the Jukebox no longer pauses the music: it keeps playing, like on a desktop.
+- On the phone, pause, next, previous and seek control the song without changing screens; Quit stops the music.
+- With no table installed, the front-end now opens on the wheel: its medallions (Jukebox, Community, What's new…) are reachable, and an "Add a table" entry takes the place of the tables. Start opens table adding.
+- On the wheel, a table without a wheel image (name or initial) and the add entry now use a real medallion, with the same chrome ring as the Jukebox and Community ones.
 - Prerelease publishing: after an interrupted upload is resumed, the prerelease now online is no longer resumed a second time, and the publication is no longer wrongly reported as failed.
 - Remote: a password typed on the phone now stays hidden in Edge windows too (Juke-box Google sign-in, Applications), with the eye to reveal it.
 - Juke-box: "Search YouTube" now searches inside the Juke-box itself. Type a few words (on-screen keyboard, real keyboard or phone): the tracks and playlists found are listed with their thumbnails, you can listen to a track before taking it, and Start opens the import. With your YouTube account signed in, the search uses it; without an account, it works too.

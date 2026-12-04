@@ -1496,20 +1496,20 @@ html.menu-desktop .menu.menu-band .menu-nav {
   height: calc(232 * 0.8065 * var(--w));
 }
 
+/*
+ * Médaillon par défaut (nom, initiale, ou logo qui n'est pas un médaillon) : l'image vierge du
+ * gabarit commun, à la taille des autres médaillons dessinés ; jamais un disque dessiné en CSS.
+ */
 .menu-band .wheel-item.disc .wheel-tilt::before,
 .menu-band .wheel-halo.disc .wheel-tilt::before {
   content: '';
   position: absolute;
-  left: calc(50% - 112.5 * var(--w));
-  top: calc(50% - 112.5 * var(--w));
+  left: calc(50% - 116 * var(--w));
+  top: calc(50% - 116 * var(--w));
   z-index: -1;
-  width: calc(225 * var(--w));
-  height: calc(225 * var(--w));
-  box-sizing: border-box;
-  border-radius: 50%;
-  border: calc(9 * var(--w)) solid #8fa39d;
-  background: radial-gradient(circle at 50% 35%, #12342c, #030807 75%);
-  box-shadow: inset 0 0 0 calc(2 * var(--w)) #e6f0ec, 0 calc(6 * var(--w)) calc(16 * var(--w)) rgba(0, 0, 0, 0.7);
+  width: calc(232 * var(--w));
+  height: calc(232 * var(--w));
+  background: url('medaillons/vierge-512.webp') center / 100% 100% no-repeat;
 }
 
 .menu-band .wheel-item.disc .wheel-img,
@@ -4108,17 +4108,17 @@ html.has-backdrop .wheel li:not(.current) {
   object-fit: contain;
 }
 
+/* Sans logo : l'initiale sur le médaillon par défaut, comme dans la roue. */
 .logo-slot .initial {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.6em;
-  height: 1.6em;
-  border-radius: 0.35em;
+  width: 1.75em;
+  height: 1.75em;
   font-size: 0.8em;
   font-weight: 700;
-  color: var(--meta);
-  background: var(--surface-raised);
+  color: var(--ink);
+  background: url('medaillons/vierge-512.webp') center / 100% 100% no-repeat;
 }
 
 img.broken {

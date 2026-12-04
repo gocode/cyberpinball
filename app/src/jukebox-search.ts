@@ -20,7 +20,7 @@ export interface JukeboxSearchContext {
   cursor(): number;
   /** Un téléphone pilote le menu. */
   phone?(): boolean;
-  app(trail?: string): { name: string; trail?: string };
+  app(trail?: string): { trail?: string };
   /** Miniature d'une vidéo, gardée sur la borne dès qu'elle arrive ; undefined en attendant. */
   thumb(video: string): string | undefined;
   /** La vidéo est déjà un morceau de la borne. */

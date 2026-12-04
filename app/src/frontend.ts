@@ -350,6 +350,8 @@ import {
   type RoomId,
   REMOTE_ENTRIES_MAX,
   isJukeboxAction,
+  jukeboxRemoteInPlace,
+  jukeboxStopsOn,
   type RemoteJukeboxOp,
   countryName,
   locale,
@@ -459,6 +461,7 @@ import { createInvitationsService, createMachineTag } from './invitations-servic
 import { createMenuSettings } from './menu-settings';
 import { createWheelSettings } from './wheel-settings';
 import { WheelRepeat } from './wheel-repeat';
+import { addTableCard, addTableFooter, addTableNeighbor, backToWheel, wheelSlots } from './empty-wheel';
 import { WheelThumbs } from './wheel-thumbs';
 import { screenPaceLine } from './screen-pace';
 import { createJukeboxSettings } from './jukebox-settings';
@@ -648,6 +651,7 @@ function menuFooter(): [string, string?][] {
       [library.jukebox.store().playlists.length ? t('Start : ouvrir') : t('Start : importer'), KEYS.confirm[0]],
       ...(guest.allows('menu.system') ? [[t('Exit : Menu système'), KEYS.exit[0]] as [string, string]] : []),
     ];
+  if (onAddTable()) return addTableFooter({ confirm: guest.allows('wheel.add-table') ? KEYS.confirm[0] : undefined, exit: guest.allows('menu.system') ? KEYS.exit[0] : undefined });
   return [
     [t('Flippers : choisir')],
     // Mode invité qui impose une collection : les MagnaSave n'y font rien, l'aide n'en parle pas.
@@ -806,7 +810,7 @@ export interface Message {
    */
   report?: { about: string; table: string; signature: string; consent?: boolean; notified?: boolean };
   /** Ce que fait Start sur ce message. */
-  action?: 'wizard' | 'install-vpx' | 'addTable' | 'manualEdits' | 'buttons' | 'interface' | 'otherFrontend' | 'zenFirstRun' | 'journey' | 'replay' | 'live' | 'no-pup' | 'power' | 'orientation';
+  action?: 'wizard' | 'install-vpx' | 'manualEdits' | 'buttons' | 'interface' | 'otherFrontend' | 'zenFirstRun' | 'journey' | 'replay' | 'live' | 'no-pup' | 'power' | 'orientation';
   /**
    * Table d'une partie échouée : Start ouvre « Ce qu'il manque pour jouer » (action 'journey'), ou la
    * relance quand rien ne manque (action 'replay' : le script de la table ou VPX s'est arrêté).
@@ -842,7 +846,6 @@ export interface Message {
 const MESSAGE_DOORS: Record<NonNullable<Message['action']>, GuestDoor> = {
   wizard: 'message.wizard',
   'install-vpx': 'message.install-vpx',
-  addTable: 'message.add-table',
   manualEdits: 'message.manual-edits',
   buttons: 'message.buttons',
   interface: 'message.interface',
@@ -1245,7 +1248,7 @@ function introStarted(): void {
 function leaveIntro(): boolean {
   const back = introRun.end();
   if (back === 'library') state = { ...state, phase: 'library' };
-  else state = tables.length ? { ...state, phase: 'menu' } : { ...state, phase: 'message', message: noTables() };
+  else state = backToWheel(state);
   broadcast();
   const banners = pendingBanners;
   pendingBanners = [];
@@ -1455,7 +1458,7 @@ const collections = createCollectionsMenu({
 
 const launchReservation = new LaunchReservation();
 function surpriseContext(): string | undefined {
-  if (parentalMenu.active || state.phase !== 'menu' || state.help || closing || desktop.active || attract.active || levelMomentAt || vrFront.controllerWizard || vrFront.calibration) return undefined;
+  if (!tables.length || parentalMenu.active || state.phase !== 'menu' || state.help || closing || desktop.active || attract.active || levelMomentAt || vrFront.controllerWizard || vrFront.calibration) return undefined;
   const collection = collections.exact();
   return JSON.stringify([guest.active, guest.collection, collection?.id, collection?.tables.map((table) => table.id) ?? []]);
 }
@@ -1949,7 +1952,7 @@ const library = createLibrary({
   tableAllowed: (file) => { const table = tables.find((entry) => samePath(entry.file, file)); return !table || (parental.tableAllowed(table.id) && guestTableAllowed(table)); },
   reload: (file) => reloadTables(file),
   enter: () => (state = { ...state, phase: 'library', help: false, message: undefined }),
-  leave: () => (state = tables.length ? { ...state, phase: 'menu' } : { ...state, phase: 'message', message: noTables() }),
+  leave: () => (state = backToWheel(state)),
   play: (table, fxGameMode) => {
     // Sans opérateur, la partie s'arrête seule après 10 s, ou CYBERPINBALL_PARTIE_MS (et ne compte pas dans les statistiques).
     void play(table, process.env.CYBERPINBALL_AUTOPILOT ? Number(process.env.CYBERPINBALL_PARTIE_MS) || 10_000 : undefined, undefined, { fxGameMode });
@@ -2101,7 +2104,7 @@ const jukeboxPlayer = createJukeboxPlayer({
   allow: (file) => allowJukebox(file),
   streamUrl: (file) => streamUrl(file),
   leave: () => {
-    state = { ...state, phase: tables.length ? 'menu' : 'message', medallion: 'jukebox', ...(tables.length ? {} : { message: noTables() }) };
+    state = { ...backToWheel(state), medallion: 'jukebox' };
   },
   redraw: () => broadcast(),
   dmd: (name, animation) => liveDmd.custom(name, animation),
@@ -2219,6 +2222,19 @@ function onApplications(): boolean {
 /** Un médaillon (Juke-box, Applications, Communauté, Arène, Collections) est choisi (pas pendant Root Access : le jeu a ses propres écrans, même si la combinaison de flips a fait tourner la roue jusqu'à un médaillon) : rien de ce qui parle d'une table ne s'applique. */
 function onMedallion(): boolean {
   return onJukebox() || onApplications() || onCommunity() || onArena() || onCollections();
+}
+
+/** L'entrée « Ajouter une table » est choisie : borne sans aucune table, et aucun médaillon choisi. */
+function onAddTable(): boolean {
+  return !tables.length && !onMedallion() && !attractTable() && !rootAccess.isOpen();
+}
+
+/** Start sur l'entrée « Ajouter une table » (empty-wheel.ts) : l'ajout de table, par la porte du mode invité. */
+function openAddFromWheel(): void {
+  if (!guest.knock('wheel.add-table')) return;
+  cancelWheelPress();
+  library.openAdd();
+  broadcast();
 }
 
 /**
@@ -2536,8 +2552,13 @@ function remoteJukeboxAct(op: RemoteJukeboxOp, key?: string, fraction?: number):
     return void broadcast();
   }
   if (!jukeboxPlayer.active()) return;
-  // Le lecteur en fond pendant sa gestion : il revient d'abord à l'écran, comme au retour de la gestion.
-  if (state.phase !== 'jukebox') openJukebox();
+  // Musique en fond (roue, menus, gestion) : le morceau se commande sans changer d'écran ; Quitter
+  // arrête la musique là où l'on est. Une ligne, ou remonter : le lecteur revient d'abord à l'écran.
+  if (state.phase !== 'jukebox' && op === 'exit') {
+    jukeboxPlayer.close();
+    return void broadcast();
+  }
+  if (state.phase !== 'jukebox' && !jukeboxRemoteInPlace(op)) openJukebox();
   switch (op) {
     case 'row':
       if (key) jukeboxPlayer.click({ op: 'row', key });
@@ -2585,7 +2606,7 @@ function remoteScreen(): { title: string; item?: string; zone?: string } {
   if (state.phase === 'jukebox') return { title: t('Juke-box'), ...(jukeboxPlayer.level() === 'tracks' && collectionKeys().next.length ? { zone: t('Playlist suivante') } : {}) };
   // La roue : la collection active, la table choisie ; MagnaSave y passe à la collection suivante.
   const table = tables[state.index];
-  return { title: collections.current().label || t('Écran des tables'), item: table && !parental.tableProtected(table.id) ? table.title : undefined, zone: collections.locked() ? undefined : t('Collection suivante') };
+  return { title: collections.current().label || t('Écran des tables'), item: onAddTable() ? t('Ajouter une table') : table && !parental.tableProtected(table.id) ? table.title : undefined, zone: collections.locked() ? undefined : t('Collection suivante') };
 }
 
 // --- Accès direct depuis le téléphone (remote-menus.ts) ---------------------------------------
@@ -2682,6 +2703,7 @@ function wheelEntries(media = false): MenuEntries {
   if (leads.includes('community')) items.push({ ...toRemoteEntry({ label: t('Communauté'), detail: communityCard().subtitle, icon: 'friends' }), pick: () => remotePickCommunity() });
   if (leads.includes('arena')) items.push({ ...toRemoteEntry({ label: t('Arène'), detail: arenaCard().subtitle, icon: 'trophy' }), pick: () => remotePickArena() });
   if (leads.includes('collections')) items.push({ ...toRemoteEntry({ label: t('Collections'), detail: collectionsCard().subtitle, icon: 'star' }), pick: () => remotePickCollections() });
+  if (!tables.length) items.push({ ...toRemoteEntry({ label: t('Ajouter une table'), icon: 'plus', ...(guest.allows('wheel.add-table') ? {} : { tone: 'quiet', detail: t('Fermé en mode invité') }) }), pick: () => remotePickAddTable() });
   for (const table of shelf.tables) {
     if (parental.tableProtected(table.id)) continue;
     const file = table.file;
@@ -2702,9 +2724,20 @@ function wheelEntries(media = false): MenuEntries {
     ...(locked ? { locked } : {}),
   };
   const chosen = selectedMedallion();
-  const current = chosen ? leads.indexOf(chosen) : shelf.tables.length ? leads.length + shelf.index : -1;
+  const current = chosen ? leads.indexOf(chosen) : !tables.length ? leads.length : shelf.tables.length ? leads.length + shelf.index : -1;
   const again = wheelPlays() ? t('Touche une table pour la choisir, puis touche-la encore pour jouer.') : t('Touche une table pour la choisir, puis touche-la encore pour ouvrir sa fiche.');
-  return { kind: 'wheel', title: collections.current().label || t('Écran des tables'), icon: 'tables', items, current, note: items.length ? again : t('Aucune table dans cette collection.'), collections: choices };
+  const note = !tables.length ? t('Aucune table pour le moment.') : items.length ? again : t('Aucune table dans cette collection.');
+  return { kind: 'wheel', title: collections.current().label || t('Écran des tables'), icon: 'tables', items, current, note, collections: choices };
+}
+
+/** L'entrée « Ajouter une table » touchée : choisie, ou, déjà choisie, ouverte. */
+function remotePickAddTable(): void {
+  if (!remoteWakes() || state.phase !== 'menu' || tables.length) return;
+  if (onAddTable()) return openAddFromWheel();
+  if (!guest.knock('menu.choose')) return;
+  state = { ...state, medallion: undefined };
+  playUiSound('solenoid');
+  broadcast();
 }
 
 /** Une collection choisie au téléphone : comme un clic sur la ligne de la liste des collections à la borne. */
@@ -2893,7 +2926,7 @@ function remoteOpen(id: string): void {
   if (target.kind === 'wheel') {
     // La roue, d'où qu'on soit au menu (le Juke-box se ferme au redessin, comme par Exit).
     if (state.phase === 'library') library.leave();
-    else if (tables.length && (state.phase === 'jukebox' || state.phase === 'confirmQuit' || state.phase === 'message')) state = { ...state, phase: 'menu', message: undefined, help: false };
+    else if (state.phase === 'jukebox' || state.phase === 'confirmQuit' || state.phase === 'message') state = { ...backToWheel(state), help: false };
     return void broadcast();
   }
   // Le menu système : fermé à l'invité ; le téléphone ne déverrouille rien (et la borne ne montre pas de cadenas pour lui).
@@ -3352,7 +3385,7 @@ library.provideSystemItem('controls', {
     return interfaceShortcut(KEYS.help);
   },
   run: () => {
-    state = tables.length ? { ...state, phase: 'menu', help: true } : { ...state, phase: 'message', message: noTables() };
+    state = { ...backToWheel(state), help: true };
     broadcast();
   },
 });
@@ -4970,7 +5003,7 @@ const power = createPowerMenu({
 
 /** Après une action d'alimentation, demandée au menu ou faite par l'horaire : réveil, refus de Windows, fin d'un essai. */
 function powerFinished(action: PowerAction, outcome: PowerOutcome): void {
-  const menu = () => (state = tables.length ? { ...state, phase: 'menu', message: undefined } : { ...state, phase: 'message', message: noTables() });
+  const menu = () => (state = backToWheel(state));
   if (outcome.simulated) {
     menu();
     showBanner(powerTexts(action).simulated);
@@ -5372,14 +5405,15 @@ export function startFrontend(): void {
     else if (action.type === 'jukebox') {
       if (state.phase === 'jukebox') jukeboxPlayer.click(action);
     }
-    else if (action.type === 'wheel' && state.phase === 'menu' && tables.length) {
+    else if (action.type === 'wheel' && state.phase === 'menu') {
       // Clic sur la table au centre : comme Start (la fiche, ou la partie en « jouer directement ») ; le médaillon Juke-box : le lecteur.
       if (action.offset === 0 && onJukebox()) return void openJukebox();
       if (action.offset === 0 && onApplications()) return void openApplications();
       if (action.offset === 0 && onCommunity()) return void openCommunity();
       if (action.offset === 0 && onArena()) return void openArena();
       if (action.offset === 0 && onCollections()) return void openCollectionsMedallion();
-      if (action.offset === 0) wheelConfirm(tables[state.index]!, !wheelPlays());
+      if (action.offset === 0 && onAddTable()) return openAddFromWheel();
+      if (action.offset === 0) tables.length && wheelConfirm(tables[state.index]!, !wheelPlays());
       else if (guest.knock('menu.choose')) moveSelection(action.offset);
       broadcast();
     } else library.handleAction(action);
@@ -5755,8 +5789,6 @@ export function startFrontend(): void {
     // Windows neuf : VPX est là, mais pas le runtime Visual C++ sans lequel il ne démarre pas (vc-runtime.ts).
     console.log(`Runtime Visual C++ insuffisant pour VPX au démarrage : ${describeVcRuntime(runtime)}.`); // i18n-ignore : journal
     state = { ...state, phase: 'message', message: vcRuntimeMessage(runtime) };
-  } else if (tables.length === 0) {
-    state = { ...state, phase: 'message', message: noTables() };
   }
 
   // Pseudo pas encore choisi (premier démarrage, juste après l'assistant de l'installation, ou profil
@@ -5803,10 +5835,6 @@ export function startFrontend(): void {
 /** Les tables du disque, dans l'ordre choisi pour le menu. */
 function scanOrdered(): TableEntry[] {
   return loc.root ? sortTables(scanTables(layoutOf(loc.root).tables), mediaSettings.tableOrder, shuffleKeys) : [];
-}
-
-function noTables(): Message {
-  return { title: t('Aucune table'), lines: [t('Start : ajouter une table.'), t('Exit : Menu système.')], action: 'addTable' };
 }
 
 /** Relit les tables après un ajout, une réparation ou une suppression, en gardant la sélection. */
@@ -6185,8 +6213,7 @@ function handleKey(input: Input, fromPhone = false): boolean {
       // Mode invité, action du message fermée : Start ne la fait pas ; Exit ferme le message sans rien changer.
       if (state.message?.action && !guest.allows(MESSAGE_DOORS[state.message.action])) {
         if (is(KEYS.confirm)) guest.knock(MESSAGE_DOORS[state.message.action]);
-        else if (tables.length) state = { ...state, phase: 'menu', message: undefined };
-        else guest.knock('menu.system');
+        else state = backToWheel(state);
         break;
       }
       if (is(KEYS.confirm) && state.message?.action === 'wizard') return relaunchWizard();
@@ -6195,7 +6222,7 @@ function handleKey(input: Input, fromPhone = false): boolean {
       if (is(KEYS.confirm) && state.message?.action === 'interface') return relaunchWizard('--interface');
       if (state.message?.action === 'manualEdits') {
         resolveManualEdits(is(KEYS.confirm));
-        state = { ...state, phase: tables.length ? 'menu' : 'message', message: tables.length ? undefined : noTables() };
+        state = backToWheel(state);
         break;
       }
       // Autre menu de borne ouvert, ou Pinball FX3 jamais ouvert sur ce PC : Start joue quand même.
@@ -6213,15 +6240,10 @@ function handleKey(input: Input, fromPhone = false): boolean {
       if (state.message?.action === 'orientation' && legacyOrientation) {
         const report = answerLegacy(legacyOrientation, is(KEYS.confirm));
         legacyOrientation = undefined;
-        state = { ...state, phase: tables.length ? 'menu' : 'message', message: tables.length ? undefined : noTables() };
+        state = backToWheel(state);
         if (report.problems.length) showBanner(report.problems.join(' '));
         else if (is(KEYS.confirm)) showBanner(t('Orientation rendue à Windows : le bureau sera droit après Cyber Pinball.'));
         break;
-      }
-      if (state.message?.action === 'addTable') {
-        if (is(KEYS.confirm)) library.openAdd();
-        else library.openSystem();
-        return true;
       }
       if (state.message?.action === 'journey' && state.message.table && is(KEYS.confirm)) {
         library.openJourney(state.message.table);
@@ -6257,9 +6279,7 @@ function handleKey(input: Input, fromPhone = false): boolean {
         friendsMenu.live.open(() => library.leave());
         return true;
       }
-      if (tables.length) state = { ...state, phase: 'menu', message: undefined };
-      // « Plus tard » sur l'installation de VPX, sans table : l'invite d'ajout, sinon le Start suivant lancerait le téléchargement.
-      else if (state.message?.action === 'install-vpx') state = { ...state, message: noTables() };
+      state = backToWheel(state);
       break;
     case 'confirmQuit':
       if (is(KEYS.confirm)) return guest.knock('shortcut.quit') ? quit() : true;
@@ -6299,16 +6319,19 @@ function handleKey(input: Input, fromPhone = false): boolean {
         // Médaillon Collections : Start ouvre la liste des collections.
         if (!input.isAutoRepeat) openCollectionsMedallion();
         return true;
-      } else if (button === 'confirm') {
+      } else if (button === 'confirm' && onAddTable()) {
+        if (!input.isAutoRepeat) openAddFromWheel();
+        return true;
+      } else if (button === 'confirm' && tables.length) {
         // « Jouer directement » : l'appui attend son relâchement (partie) ou sa durée (fiche) ; la répétition d'une touche tenue n'y change rien.
         if (!wheelPlays()) wheelConfirm(tables[state.index]!, true);
         else if (!input.isAutoRepeat) pressWheelStart(input.code);
-      } else if (button === 'settings') !onMedallion() && guest.knock('menu.vpx-settings') && openVpxSettings();
+      } else if (button === 'settings') !onMedallion() && !onAddTable() && guest.knock('menu.vpx-settings') && openVpxSettings();
       else if (button === 'exit') guest.knock('menu.system') && library.openSystem();
       else if (button === 'collection-previous') changeCollection({ step: -1 });
       else if (button === 'collection-next') changeCollection({ step: 1 });
       // « Jouer directement » : F6 d'un clavier ouvre aussi la fiche (les MagnaSave de la borne changent de collection).
-      else if (wheelPlays() && is(sheetKeys()) && !onMedallion()) {
+      else if (wheelPlays() && is(sheetKeys()) && !onMedallion() && !onAddTable()) {
         if (!input.isAutoRepeat) wheelConfirm(tables[state.index]!, true);
       }
       else return false;
@@ -8469,7 +8492,7 @@ function startVpxInstall(): boolean {
   return true;
 }
 
-/** VPX prêt à jouer : aux tables, ou à l'ajout s'il n'y en a pas encore. */
+/** VPX prêt à jouer : à la roue, dont l'entrée d'ajout attend s'il n'y a pas encore de table. */
 function vpxReady(done: string): void {
   // La bibliothèque SDL de VPX est enfin chargeable : les joysticks (Pinscape…) se relisent tout de
   // suite. Leurs boutons, que l'assistant n'avait pas pu lire, sont à relever.
@@ -8478,9 +8501,7 @@ function vpxReady(done: string): void {
   const redo = joystickButtonsUnrecorded(loadCabinet(loc.dataDir)?.buttons, devices.length)
     ? [t('Joystick lu : {names}. Relève ses boutons dans Menu système > « Ma borne » > « Configuration de la borne » > « Boutons » > « Boutons du jeu », puis « Lanceur analogique ».', { names: devices.map((d) => d.name || d.id).join(', ') })]
     : [];
-  if (tables.length) state = { ...state, phase: 'message', message: { title: t('Installation de VPX'), lines: [done, ...redo, t('Start ou Exit : aller aux tables.')] } };
-  // Pas encore de table : on enchaîne sur l'ajout.
-  else state = { ...state, phase: 'message', message: { ...noTables(), lines: [done, ...redo, ...noTables().lines] } };
+  state = { ...state, phase: 'message', message: { title: t('Installation de VPX'), lines: [done, ...redo, t('Start ou Exit : aller à la roue.')] } };
   broadcast();
 }
 
@@ -8700,7 +8721,7 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
   // et d'autre du choix, en boucle comme la liste. Le médaillon Juke-box en tête de la collection
   // (jukebox-screens.ts), jamais compté dans le compteur ; pas en mode attente, qui montre une table.
   const ringInput = { tables: list.length, at, leads: shown ? [] : wheelLeads(), selected: selectedMedallion() };
-  const ring = medallionWheel(ringInput);
+  const ring = medallionWheel({ ...ringInput, tables: wheelSlots(tables.length, list.length) });
   // Le compteur « 3 / 42 » ne compte que les tables : les médaillons ne sont pas des tables.
   const counter = medallionTableCounter(ringInput);
   const neighbors = ring.places.map((p) =>
@@ -8714,7 +8735,9 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
           : p.medallion === 'arena'
             ? { offset: p.offset, key: ARENA_WHEEL_KEY, title: t('Arène'), arena: true }
             : { offset: p.offset, key: COLLECTIONS_WHEEL_KEY, title: t('Collections'), collectionsMedallion: true }
-      : neighbor(list[p.table]!, p.offset),
+      : tables.length
+        ? neighbor(list[p.table]!, p.offset)
+        : addTableNeighbor(p.offset),
   );
   // Média de chaque rôle de cette fenêtre (le sien et ceux de ses zones), et ceux des voisines à précharger.
   const roles = windowRoles.get(role) ?? [role];
@@ -8735,7 +8758,7 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
     help: state.help,
     count: counter.count,
     position: counter.position,
-    table: !shown && onJukebox() ? jukeboxCard() : !shown && onApplications() ? applicationsCard() : !shown && onCommunity() ? communityCard() : !shown && onArena() ? arenaCard() : !shown && onCollections() ? collectionsCard() : table ? describe(table, !shown) : undefined,
+    table: !shown && onJukebox() ? jukeboxCard() : !shown && onApplications() ? applicationsCard() : !shown && onCommunity() ? communityCard() : !shown && onArena() ? arenaCard() : !shown && onCollections() ? collectionsCard() : table ? describe(table, !shown) : !shown && !tables.length ? addTableCard() : undefined,
     neighbors,
     // Repère de la collection active, partout où le menu des tables est dessiné (sous une fiche aussi :
     // sa zone ne bouge jamais). La liste des collections ne paraît plus par-dessus la roue : le médaillon Collections l'ouvre.
@@ -9054,11 +9077,17 @@ function moveSelection(offset: number): void {
     // Les médaillons (Juke-box, Communauté, Arène, Collections) en tête de la collection : ils se choisissent comme une table.
     const shelf = collections.shelf();
     const chosen = selectedMedallion();
-    const target = medallionWheelMove({ tables: shelf.tables.length, at: shelf.index, leads, selected: chosen }, offset);
+    const target = medallionWheelMove({ tables: wheelSlots(tables.length, shelf.tables.length), at: shelf.index, leads, selected: chosen }, offset);
     if (!target) return;
     if ('medallion' in target) {
       if (chosen === target.medallion) return;
       state = { ...state, medallion: target.medallion };
+      return playUiSound('solenoid');
+    }
+    // Sans aucune table, la place visée est l'entrée d'ajout : quitter le médaillon suffit à la choisir.
+    if (!tables.length) {
+      if (!chosen) return;
+      state = { ...state, medallion: undefined };
       return playUiSound('solenoid');
     }
     const picked = collections.move(target.table - shelf.index);
@@ -9106,8 +9135,9 @@ function soundView() {
   }
   const now = moment();
   const browsing = now === 'browse' || now === 'attract';
+  // Le Juke-box joue en fond (roue, menus) : la musique et le son des vidéos du menu se taisent.
   const plan: MenuSoundPlan =
-    table && medias
+    table && medias && !jukeboxPlayer.soundsInBackground()
       ? menuSound(
           now,
           now === 'attract' && hours.night() ? { ...mediaSettings, attractSound: 'muted' } : mediaSettings,
@@ -9410,12 +9440,12 @@ function broadcast(): void {
   if (gameOn && !tapOwns) void ledService.gameStarted();
   else if (!gameOn) ledService.gameEnded();
   ledAnimations.update(ledContext());
-  // Le Juke-box se ferme, musique arrêtée, dès qu'on quitte son écran, par quelque chemin que ce soit
-  // (Exit, partie lancée du téléphone, extinction…) ; sauf vers sa gestion : au bureau la musique y
-  // continue, en fond ; en borne elle s'y met en pause et reprend au retour au lecteur.
+  // Le Juke-box joue partout hors partie (04/12/2026) : quitter son écran (roue, gestion, Menu système,
+  // fiches…) garde la musique en fond, clip retiré ; une partie lancée, de quelque chemin que ce soit
+  // (roue, téléphone, Surprise…), ou l'ouverture rejouée, qui a sa musique, l'arrêtent.
   if (state.phase !== 'jukebox' && jukeboxPlayer.active() && !reopeningJukebox) {
-    if (state.phase === 'library' && (playfieldLandscape() || jukeboxManaging())) jukeboxPlayer.toBackground(!playfieldLandscape());
-    else jukeboxPlayer.close();
+    if (jukeboxStopsOn(state.phase)) jukeboxPlayer.close();
+    else jukeboxPlayer.toBackground(jukeboxManaging() ? 'manage' : 'away');
   }
   // Menu dans le casque (porté au moins une fois, ses écrans y arrivent) : ceux du PC n'affichent plus que
   // « Dans le casque », même casque retiré ; casque éteint ou Link coupé, le compagnon s'arrête et ils reprennent.

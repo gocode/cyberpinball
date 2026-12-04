@@ -329,8 +329,8 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
     if (store().playlists.length) host.openPlayer(chosen);
     else host.leave();
   };
-  /** En tête de chaque écran : le nom de l'interface, et d'où l'on vient. */
-  const app = (trail?: string) => ({ name: t('Juke-box'), ...(trail ? { trail } : {}) });
+  /** Chaque écran a l'interface propre du Juke-box ; `trail` : d'où l'on vient. */
+  const app = (trail?: string) => (trail ? { trail } : {});
   /** Une action indisponible : grisée, sa raison en détail, rien au Start. */
   const quiet = (reason: string) => ({ tone: 'quiet' as const, detail: reason });
 

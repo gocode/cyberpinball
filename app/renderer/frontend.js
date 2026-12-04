@@ -258,6 +258,23 @@ function fillWheelItem(item, n) {
   item.wheel = n.wheel;
   item.title = n.title;
   const { node, tilt } = item;
+  // Entrée « Ajouter une table » (borne sans aucune table, empty-wheel.ts) : son médaillon, sur le
+  // gabarit commun, à la taille des autres médaillons dessinés.
+  if (n.addTable) {
+    const img = el('img', 'wheel-img');
+    img.src = 'medaillons/ajout-512.webp';
+    img.alt = n.title;
+    img.draggable = false;
+    tilt.replaceChildren(img);
+    node.classList.remove('disc', 'jukebox');
+    node.classList.add('community');
+    item.ratio = 1;
+    if (wheelView) {
+      placeWheelItem(item, wheelView.style);
+      if (item.offset === 0) fitMedallion(wheelView);
+    }
+    return;
+  }
   // Médaillons Communauté et Collections : leur intérieur vivant (« Montée », « Carrousel »,
   // medaillons-vivants.js) sous l'anneau chromé commun ; l'image fixe du générateur (medaillons.cjs)
   // faute de canevas. Les deux ont la classe community (taille et place du médaillon dessiné).
@@ -780,7 +797,8 @@ function menuPanel(s) {
   // Dans une boîte flexible, l'espace en tête d'un texte nu disparaîtrait : un seul élément de texte.
   const count = el('span');
   count.append(el('b', '', tablePlace(s, true)), ` / ${s.count}`);
-  v.counter.replaceChildren(count);
+  // Aucune table : rien à compter.
+  v.counter.replaceChildren(...(s.count ? [count] : []));
   return v.node;
 }
 
@@ -874,6 +892,13 @@ function placeInto(parent, nodes) {
  */
 function logoSlot(n) {
   const slot = el('span', 'logo-slot');
+  if (n.addTable) {
+    const img = el('img', 'list-logo');
+    img.src = 'medaillons/ajout-512.webp';
+    img.alt = '';
+    slot.append(img);
+    return slot;
+  }
   const logo = CyberMedia.logo(n.wheel, 'list-logo');
   if (logo) slot.append(logo);
   else slot.append(el('span', 'initial', initialOf(n.title)));
@@ -1378,7 +1403,8 @@ function drawPlayfield(s) {
   else if (s.phase === 'menu' && s.collectionsMedallion?.poster && window.CyberCollections) nodes.push(CyberCollections.wheelPoster(s, document.documentElement.classList.contains('menu-desktop')));
   // Extinction, veille ou redémarrage en cours : plus rien à choisir, ni roue dentée ni cadenas.
   // Mode invité : le cadenas prend la place de la roue dentée, le menu système est fermé.
-  // Interface propre (gestion du Juke-box) : son nom à la place de la roue dentée, ni rubriques ni cadre du menu système.
+  // Interface propre (gestion du Juke-box) : ni roue dentée, ni rubriques, ni cadre du menu système ;
+  // les pastilles gardent la place qu'elles ont sur les autres écrans.
   const ownApp = s.phase === 'library' && s.library?.app;
   if (!(s.phase === 'message' && s.message?.action === 'power') && !jukebox && !ownApp) nodes.push(s.guest ? guestLock(s.guest) : gearButton(s));
   // La zone des notifications (noticezone.ts) : le processus principal dit où (s.zone), sur chaque
@@ -1438,9 +1464,8 @@ function drawPlayfield(s) {
     // Une partie échouée : un flipper envoie un rapport aux développeurs, ce problème rappelé ; le rapport
     // automatique déjà parti (l'encart le dit), il n'ajoute plus que des détails.
     const report = s.message.report ? [[s.message.report.notified ? t('Flipper : ajouter des détails pour les développeurs') : t('Flipper : envoyer un rapport aux développeurs'), s.nav.next]] : [];
-    if (s.message.action === 'addTable') cover.append(footer([[t('Ajouter une table'), s.nav.confirm], [t('Menu système'), s.nav.exit]]));
     // Partie échouée : Start mène au parcours « Ce qu'il manque pour jouer » (clic compris).
-    else if (s.message.action === 'journey') cover.append(footer([[t('Start : voir ce qu’il manque pour jouer'), s.nav.confirm], [t('Exit : revenir au front-end'), s.nav.exit], ...report]));
+    if (s.message.action === 'journey') cover.append(footer([[t('Start : voir ce qu’il manque pour jouer'), s.nav.confirm], [t('Exit : revenir au front-end'), s.nav.exit], ...report]));
     // Arrêt reconnu (script de la table, VPX fermé) : rien ne manque, Start relance la table, ou ouvre la partie entre amis.
     else if (s.message.action === 'no-pup') cover.append(footer([[t('Start : rejouer sans le PuP-Pack'), s.nav.confirm], [t('Exit : revenir au front-end'), s.nav.exit], ...report]));
     else if (s.message.action === 'replay') cover.append(footer([[t('Start : rejouer la table'), s.nav.confirm], [t('Exit : revenir au front-end'), s.nav.exit], ...report]));

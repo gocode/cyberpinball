@@ -596,12 +596,43 @@
     applications: { draw: ecran, t0: 1.6 },
   };
 
+  /*
+   * Intérieurs fixes, rendus en images par le générateur (medaillons.cjs) sous le même anneau :
+   *   vierge : le disque seul, fond du médaillon par défaut de la roue ; le nom, l'initiale ou un logo
+   *            qui n'est pas un médaillon s'y posent (04/12/2026, à la place d'un disque en CSS) ;
+   *   ajout  : « Ajouter une table », le plus vert signal dans le rond commun.
+   */
+  const STILLS = {
+    vierge: (c) => {
+      disc(c);
+      volume(c);
+    },
+    ajout: (c, t, k) => {
+      disc(c);
+      label(c, k, 0.45);
+      c.save();
+      c.strokeStyle = '#8be23a';
+      c.lineWidth = 13;
+      c.lineCap = 'round';
+      c.shadowColor = 'rgba(139,226,58,.6)';
+      c.shadowBlur = 12 * k;
+      c.beginPath();
+      c.moveTo(121, 150);
+      c.lineTo(179, 150);
+      c.moveTo(150, 121);
+      c.lineTo(150, 179);
+      c.stroke();
+      c.restore();
+      volume(c);
+    },
+  };
+
   /** Un intérieur dans un carré de px × px (le disque de rayon 147 le remplit). */
-  function paint(kind, c, px, t = KINDS[kind].t0) {
+  function paint(kind, c, px, t = KINDS[kind]?.t0 ?? 0) {
     const k = px / 294;
     c.save();
     c.setTransform(k, 0, 0, k, -3 * k, -3 * k);
-    KINDS[kind].draw(c, t, k);
+    (STILLS[kind] ?? KINDS[kind].draw)(c, t, k);
     c.restore();
   }
 

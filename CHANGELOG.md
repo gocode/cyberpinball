@@ -11,6 +11,13 @@ son interface).
 
 ## 0.2.6
 
+- Juke-box : sur l'écran de gestion de tes playlists, la mention "JUKE-BOX" en haut à droite disparaît ; la carte du joueur et les pastilles gardent la même place que sur les autres écrans, sans plus rien recouvrir.
+- Juke-box : la musique continue quand tu quittes le lecteur. Tu reviens à la roue, tu choisis une table, tu ouvres le Menu système ou une fiche : le morceau en cours joue toujours, et les suivants s'enchaînent. Seul le lancement d'une partie l'arrête. Rouvrir le Juke-box depuis la roue reprend le lecteur là où il en est, sans couper le morceau.
+- Pendant ce temps, l'écran des tables retrouve ses médias, son DMD et ses boutons ; la musique et le son des vidéos du menu se taisent pour ne pas se mélanger au Juke-box.
+- En borne, la gestion du Juke-box ne met plus la musique en pause : elle continue, comme au bureau.
+- Au téléphone, pause, suivant, précédent et avance commandent le morceau sans changer d'écran ; Quitter arrête la musique.
+- Sans aucune table, le front-end arrive sur la roue : ses médaillons (Juke-box, Communauté, Nouveautés…) sont accessibles, et une entrée « Ajouter une table » tient la place des tables. Start ouvre l'ajout.
+- Dans la roue, une table sans image de roue (nom ou initiale) et l'entrée d'ajout ont désormais un vrai médaillon, au même anneau chromé que les médaillons Juke-box et Communauté.
 - Publication des préversions : après un envoi interrompu puis relancé, la préversion mise en ligne n'est plus relancée une seconde fois, et la publication n'est plus signalée en échec à tort.
 - Télécommande : le mot de passe tapé au téléphone reste masqué aussi dans les fenêtres d'Edge (connexion à Google du Juke-box, Applications), avec l'œil pour l'afficher.
 - Juke-box : « Chercher sur YouTube » cherche désormais dans le Juke-box lui-même. Tape quelques mots (clavier à l’écran, vrai clavier ou téléphone) : les morceaux et les playlists trouvés s’affichent avec leur miniature, tu peux écouter un morceau avant de le prendre, et Start ouvre l’import. Avec ton compte YouTube connecté, la recherche se fait avec lui ; sans compte, elle marche aussi.
