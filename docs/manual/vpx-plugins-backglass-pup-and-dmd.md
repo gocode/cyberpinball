@@ -414,7 +414,12 @@ The reminder says so, "Save greyed out: nothing changed; Launch turns it back on
 
 A standalone colourisation is stored under the played ROM's name: Serum uses <rom>.cRZ, PIN2DMD pin2dmd.pal and pin2dmd.vni.
 Earlier incorrect layouts are repaired automatically before play; nothing needs enabling in F1 because this VPinMAME window does not exist in the bundled VPX.
-Diagnostics offers to try colours for another ROM revision and flags unread formats, including .pac and .cROM.
+Diagnostics offers to try colours for another ROM revision and flags unread formats, including .cROM.
+
+**.pac colorizations**: the `CyberPinballPac` plugin ([packages/vpx-vision3d/src/pac.cpp](../../packages/vpx-vision3d/src/pac.cpp)), enabled in every game, colorizes the DMD with `<rom>\pin2dmd.pac`, looked up in the table's `vni\` then `pinmame\altcolor\` folders, then in the global folder (`[Plugin.CyberPinballPac] PacPath`).
+It gives way to a Serum or `.pal` colorization of the same ROM.
+The file is read by `pin2color64.dll`, a component of the PIN2DMD team, shipped with the installer next to the plugin; it requires the Visual C++ 2013 runtime (x64), whose absence diagnostics report.
+A single `.pac` stored under another name is renamed `pin2dmd.pac` before the game.
 
 ### Patched VPX shipped with Cyber Pinball
 

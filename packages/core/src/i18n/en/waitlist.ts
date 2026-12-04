@@ -19,7 +19,7 @@ export const messages: Record<string, string> = {
   'une ROM : un .zip de fichiers de puces, sans dossier': 'a ROM: a .zip of chip files, with no folder',
   'un PuP-Pack : une archive avec des fichiers .pup': 'a PuP-Pack: an archive with .pup files',
   'une archive avec altsound.csv ou g-sound.csv': 'an archive with altsound.csv or g-sound.csv',
-  'un fichier Serum (.cRZ) ou PIN2DMD (.pal et .vni)': 'a Serum (.cRZ) or PIN2DMD (.pal and .vni) file',
+  'un fichier Serum (.cRZ) ou PIN2DMD (.pal et .vni, ou .pac)': 'a Serum (.cRZ) or PIN2DMD (.pal and .vni, or .pac) file',
   'des fichiers audio (.mp3, .ogg, .wav)': 'audio files (.mp3, .ogg, .wav)',
   'une vidéo ou une image de topper': 'a topper video or image',
   'un fichier de point de vue (.pov, ou .ini de POV)': 'a point of view file (.pov, or POV .ini)',

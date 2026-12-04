@@ -8,7 +8,10 @@
 // mode, les deux plugins sont toujours allumés. Un dossier ou un fichier nommé autrement est ignoré
 // sans rien dire à l'écran (« No colorization file found » dans vpinball.log) : le 21/11/2026, une
 // colorisation PIN2DMD déposée seule avait fini dans vni\pin2dmd\, jamais chargée.
-// Les .pac (chiffrés par l'équipe PIN2DMD, que libvni refuse exprès) et les .cROM (non compressés) ne sont jamais lus.
+//
+// Les .pac (colorisations de l'équipe PIN2DMD, que le plugin VNI refuse) sont lus par le plugin « CyberPinballPac »
+// de Cyber Pinball (packages/vpx-vision3d/src/pac-recherche.h) : vni\<rom>\pin2dmd.pac, puis pinmame\altcolor\<rom>\,
+// quand la table n'a ni Serum ni .pal. Les .cROM (non compressés) ne sont jamais lus.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -19,8 +22,10 @@ export type ColorKind = 'serum' | 'vni';
 const SERUM_EXT = ['.crz', '.cromc'];
 const VNI_EXT = ['.pal', '.vni'];
 /** Fichiers de couleurs que VPX ne lit jamais. */
-export const UNREAD_COLOR_EXT = ['.pac', '.crom'];
+export const UNREAD_COLOR_EXT = ['.crom'];
 const PIN2DMD = 'pin2dmd';
+/** Le seul nom sous lequel un .pac est lu. */
+const PAC_FILE = `${PIN2DMD}.pac`;
 
 /** Dossiers de couleurs à côté de la table, dans l'ordre où les plugins les lisent. */
 export const COLOR_PARENTS: readonly string[] = ['serum', 'vni', path.join('pinmame', 'altcolor')];
@@ -45,8 +50,9 @@ export interface ColorRename {
 
 /**
  * Renommages qui font lire les fichiers de couleurs d'un dossier <rom> : Serum <rom>.cRZ (ou
- * .cROMc) ; PIN2DMD <rom>.pal ou pin2dmd.pal, et le .vni du même nom que le .pal. Vide si les
- * fichiers sont déjà lus, ou si aucun renommage n'est sûr (plusieurs .pal sans nom attendu).
+ * .cROMc) ; PIN2DMD <rom>.pal ou pin2dmd.pal, et le .vni du même nom que le .pal ; sans .pal,
+ * pin2dmd.pac. Vide si les fichiers sont déjà lus, ou si aucun renommage n'est sûr (plusieurs
+ * .pal ou .pac sans nom attendu).
  */
 export function colorFileRenames(kind: ColorKind, files: readonly string[], rom: string): ColorRename[] {
   const taken = new Set(files.map((f) => f.toLowerCase()));
@@ -65,6 +71,13 @@ export function colorFileRenames(kind: ColorKind, files: readonly string[], rom:
   }
   const pals = files.filter((f) => ext(f) === '.pal');
   const vnis = files.filter((f) => ext(f) === '.vni');
+  if (!pals.length) {
+    const pacs = files.filter((f) => ext(f) === '.pac');
+    if (pacs.length) {
+      if (pacs.length === 1 && !same(pacs[0]!, PAC_FILE)) rename(pacs[0]!, PIN2DMD);
+      return renames;
+    }
+  }
   const good = pals.find((f) => same(stem(f), rom)) ?? pals.find((f) => same(stem(f), PIN2DMD));
   const name = good ? stem(good) : pals.length === 1 ? PIN2DMD : undefined;
   if (!name) return [];
@@ -81,15 +94,16 @@ export interface ColorProblem {
   /**
    * misnamed : dossier ou fichiers mal nommés, renommés sans risque (moves) ou à renommer à la main ;
    * otherRom : faites pour une autre révision du même jeu (madeFor) ;
-   * unread : rien que des fichiers que VPX ne lit pas (.pac, .cROM).
+   * ambiguous : plusieurs fichiers, aucun au nom lu : au joueur de choisir ;
+   * unread : rien que des fichiers qui ne sont pas lus (.cROM, .vni sans .pal).
    */
-  reason: 'misnamed' | 'otherRom' | 'unread';
+  reason: 'misnamed' | 'otherRom' | 'ambiguous' | 'unread';
   /** Déplacements (chemins complets, dans l'ordre) qui les font lire ; vide si aucun n'est sûr. */
   moves: { from: string; to: string }[];
   /** Dossier relatif où elles seront lues après les déplacements. */
   target?: string;
   madeFor?: string;
-  /** Fichiers jamais lus (.pac, .cROM), relatifs au dossier de la table. */
+  /** Fichiers jamais lus, relatifs au dossier de la table. */
   unread: string[];
 }
 
@@ -115,6 +129,29 @@ function filesOf(dir: string): string[] {
   }
 }
 
+/** Les fichiers d'un dossier <name> sont-ils lus tels quels ? */
+function isRead(kind: ColorKind, files: readonly string[], name: string): boolean {
+  if (kind === 'serum') return files.some((f) => SERUM_EXT.includes(ext(f)) && same(stem(f), name));
+  return files.some((f) => (ext(f) === '.pal' && (same(stem(f), name) || same(stem(f), PIN2DMD))) || same(f, PAC_FILE));
+}
+
+/**
+ * Le .pac que le plugin « CyberPinballPac » chargera pour une de ces ROM, relatif au dossier de la
+ * table : celui d'une ROM sans colorisation Serum ni .pal, qui passeraient devant.
+ */
+export function tablePac(folder: string, roms: readonly string[]): string | undefined {
+  for (const rom of roms) {
+    const dirs = COLOR_PARENTS.map((p) => ({ rel: path.join(p, rom), files: filesOf(path.join(folder, p, rom)) }));
+    const before = [`${rom}.cromc`, `${rom}.crz`, `${rom}.pal`, `${PIN2DMD}.pal`];
+    if (dirs.some((d) => d.files.some((f) => before.some((b) => same(b, f))))) continue;
+    for (const d of dirs) {
+      const pac = d.rel.startsWith('serum') ? undefined : d.files.find((f) => same(f, PAC_FILE));
+      if (pac) return path.join(d.rel, pac);
+    }
+  }
+  return undefined;
+}
+
 /**
  * Couleurs de la table que VPX ne chargera pas. `accepted` : noms sous lesquels elles sont lues
  * (ROM demandées par le script et jeux que PinMAME charge vraiment, alias compris) ; `rom` : le jeu
@@ -135,16 +172,26 @@ export function colorProblems(folder: string, accepted: readonly string[], rom?:
     for (const d of colored) {
       const rel = path.join(parent, d.name);
       const unread = d.files.filter((f) => UNREAD_COLOR_EXT.includes(ext(f))).map((f) => path.join(rel, f));
-      const readable = d.files.filter((f) => SERUM_EXT.includes(ext(f)) || ext(f) === '.pal');
+      const readable = d.files.filter((f) => SERUM_EXT.includes(ext(f)) || ext(f) === '.pal' || ext(f) === '.pac');
       if (!readable.length) {
-        problems.push({ rel, kind: d.kind, reason: 'unread', moves: [], unread });
+        problems.push({ rel, kind: d.kind, reason: 'unread', moves: [], unread: unread.length ? unread : d.files.map((f) => path.join(rel, f)) });
         continue;
       }
-      const inside = (name: string) =>
-        colorFileRenames(d.kind, d.files, name).map((r) => ({ from: path.join(dir, name, r.from), to: path.join(dir, name, r.to) }));
+      const inside = (base: string, name: string) =>
+        colorFileRenames(d.kind, d.files, name).map((r) => ({ from: path.join(folder, base, name, r.from), to: path.join(folder, base, name, r.to) }));
+      // Couleurs rangées chez l'autre sorte (un .pac ou un .pal sous serum\, un .cRZ sous vni\) : jamais cherchées là.
+      if (parent === (d.kind === 'vni' ? 'serum' : 'vni')) {
+        const name = known(d.name) ? d.name : rom;
+        const target = name ? path.join(d.kind, name) : undefined;
+        const free = target !== undefined && !fs.existsSync(path.join(folder, target));
+        const moves = free ? [{ from: path.join(dir, d.name), to: path.join(folder, target) }, ...inside(d.kind, name!)] : [];
+        problems.push({ rel, kind: d.kind, reason: 'misnamed', moves, target, unread });
+        continue;
+      }
       if (known(d.name)) {
-        const moves = inside(d.name);
+        const moves = inside(parent, d.name);
         if (moves.length) problems.push({ rel, kind: d.kind, reason: 'misnamed', moves, target: rel, unread });
+        else if (!isRead(d.kind, d.files, d.name)) problems.push({ rel, kind: d.kind, reason: 'ambiguous', moves, unread });
         continue;
       }
       if (!rom) {
@@ -153,7 +200,7 @@ export function colorProblems(folder: string, accepted: readonly string[], rom?:
       }
       // Un seul dossier étranger de cette sorte, et la place au nom de la ROM libre : il y va.
       const free = !dirs.some((n) => same(n, rom)) && strangers.filter((s) => s.kind === d.kind).length === 1;
-      const moves = free ? [{ from: path.join(dir, d.name), to: path.join(dir, rom) }, ...inside(rom)] : [];
+      const moves = free ? [{ from: path.join(dir, d.name), to: path.join(dir, rom) }, ...inside(parent, rom)] : [];
       const target = free ? path.join(parent, rom) : undefined;
       // Nom d'une autre révision du même jeu (st_161h pour st_162h) : faite pour elle, à essayer à la main.
       const otherRom = d.name.includes('_') && romFamilyOf(d.name) === romFamilyOf(rom);

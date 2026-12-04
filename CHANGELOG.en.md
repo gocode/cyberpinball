@@ -9,6 +9,7 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- Color DMD with .pac files (PIN2DMD): put the .pac in the table's vni folder, under its ROM name, and the DMD turns to color. A single file stored under another name is renamed before the game, and table health tells you if Microsoft's Visual C++ 2013 runtime is missing from your PC.
 - Diapason, a prototype rhythm game on the Juke-box songs stored on the cabinet: light notes travel down the playfield strings to the buttons (flippers and MagnaSaves, then Start, Launch and nudge on harder levels), with the music video or a visualizer on the backglass and a DMD skin. Each song is analyzed once on the cabinet (tempo, beats, charts for four levels), then its chart is kept. Adjustable audio and video offset. Not in the menu yet: it opens at launch with --rythme.
 - Jukebox: on the playlist management screen, the "JUKEBOX" mark in the top right corner is gone; your player card and the pills stay where they are on other screens, and nothing is covered anymore.
 - Jukebox: the music keeps playing when you leave the player. Go back to the wheel, pick a table, open the System menu or a table sheet: the current song keeps playing and the next ones follow. Only launching a game stops it. Opening the Jukebox again from the wheel picks the player up where it is, without cutting the song.

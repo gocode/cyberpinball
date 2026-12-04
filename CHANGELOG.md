@@ -11,6 +11,7 @@ son interface).
 
 ## 0.2.6
 
+- DMD en couleur avec les fichiers .pac (PIN2DMD) : pose le .pac dans le dossier vni de la table, sous le nom de sa ROM, et le DMD passe en couleur. Un fichier seul sous un autre nom est renommé avant la partie, et la santé de la table signale s'il manque le Visual C++ 2013 de Microsoft sur ton PC.
 - Diapason, prototype d'un jeu de rythme sur les morceaux du Juke-box présents sur la borne : des volumes de lumière descendent des cordes du playfield jusqu'aux boutons (flippers et MagnaSave, puis Start, Lancer et nudge aux niveaux durs), avec le clip ou un visualiseur au fronton et un habillage du DMD. Chaque morceau s'analyse une fois sur la borne (tempo, temps, partitions de quatre niveaux), puis sa partition reste en mémoire. Décalage du son et de l'image réglable. Pas encore dans le menu : il s'ouvre au lancement avec --rythme.
 - Juke-box : sur l'écran de gestion de tes playlists, la mention "JUKE-BOX" en haut à droite disparaît ; la carte du joueur et les pastilles gardent la même place que sur les autres écrans, sans plus rien recouvrir.
 - Juke-box : la musique continue quand tu quittes le lecteur. Tu reviens à la roue, tu choisis une table, tu ouvres le Menu système ou une fiche : le morceau en cours joue toujours, et les suivants s'enchaînent. Seul le lancement d'une partie l'arrête. Rouvrir le Juke-box depuis la roue reprend le lecteur là où il en est, sans couper le morceau.

@@ -3,9 +3,12 @@
 // - « Vision3D » (vision3d.ts) : suivi de la tête ;
 // - « CyberPinball » (pause-vr.ts) : la pause dans le casque, activée dans l'INI des parties dans le casque seulement ;
 // - « CyberPinballDmd » : le DMD remplit sa fenêtre quand elle change de taille en partie (dmd-suivi.cpp), activé
-//   dans toutes les parties ([Plugin.CyberPinballDmd] Enable, components.json).
-// Chacun : sa DLL et son plugin.cfg, fabriqués avec l'application (natif\<dossier>), ou construits en développement
-// (build\vision3d\Release, packages\vpx-vision3d\<cfg>). VPX ouvert garde la DLL : la copie attend la partie d'après.
+//   dans toutes les parties ([Plugin.CyberPinballDmd] Enable, components.json) ;
+// - « CyberPinballPac » : colorise le DMD avec un pin2dmd.pac (pac.cpp), activé dans toutes les parties ; il charge
+//   pin2color64.dll, à côté de lui (composant de l'équipe PIN2DMD, scripts/pin2color.mjs).
+// Chacun : sa DLL, son plugin.cfg et au besoin ses autres fichiers, fabriqués avec l'application (natif\<dossier>), ou
+// construits en développement (build\vision3d\Release, packages\vpx-vision3d\<cfg>). VPX ouvert garde la DLL : la
+// copie attend la partie d'après.
 //
 // Un jeu de DLL par API de plugins de VPX, même source (packages/vpx-vision3d/CMakeLists.txt) : celui de 10.8.1 à
 // la place d'origine, les autres dans un sous-dossier vpx-<version> (natif\<dossier>\vpx-10.9.0,
@@ -21,11 +24,14 @@ export interface VpxPluginSpec {
   dll: string;
   /** Le plugin.cfg dans packages\vpx-vision3d (en développement). */
   cfg: string;
+  /** Autres fichiers que le plugin charge à côté de sa DLL (le jeu de DLL les a au même endroit). */
+  extras?: readonly string[];
 }
 
 export const VISION3D_PLUGIN: VpxPluginSpec = { folder: 'vision3d', dll: 'plugin-vision3d64.dll', cfg: 'plugin.cfg' };
 export const PAUSE_PLUGIN: VpxPluginSpec = { folder: 'cyberpinball', dll: 'plugin-cyberpinball64.dll', cfg: 'cyberpinball.cfg' };
 export const DMD_PLUGIN: VpxPluginSpec = { folder: 'cyberpinball-dmd', dll: 'plugin-cyberpinballdmd64.dll', cfg: 'cyberpinball-dmd.cfg' };
+export const PAC_PLUGIN: VpxPluginSpec = { folder: 'cyberpinball-pac', dll: 'plugin-cyberpinballpac64.dll', cfg: 'cyberpinball-pac.cfg', extras: ['pin2color64.dll'] };
 
 export type VpxPluginInstall = 'installed' | 'up-to-date' | 'missing' | 'busy';
 
@@ -88,13 +94,19 @@ export function installVpxPlugin(spec: VpxPluginSpec, vpxDir: string, appDir: st
   const files = vpxPluginFiles(spec, appDir, vpxPluginSet(vpxVersion));
   if (!files) return 'missing';
   const target = path.join(vpxDir, 'plugins', spec.folder);
-  const dll = path.join(target, spec.dll);
-  const cfg = path.join(target, 'plugin.cfg');
-  if (sameFile(files.dll, dll) && sameFile(files.cfg, cfg)) return 'up-to-date';
+  // plugin.cfg d'abord, la DLL en dernier : avec elle seulement, VPX charge le plugin, ses fichiers déjà là.
+  const copies: [string, string][] = [[files.cfg, path.join(target, 'plugin.cfg')]];
+  for (const extra of spec.extras ?? []) {
+    const from = path.join(path.dirname(files.dll), extra);
+    if (!fs.existsSync(from)) return 'missing';
+    copies.push([from, path.join(target, extra)]);
+  }
+  copies.push([files.dll, path.join(target, spec.dll)]);
+  const stale = copies.filter(([from, to]) => !sameFile(from, to));
+  if (!stale.length) return 'up-to-date';
   try {
     fs.mkdirSync(target, { recursive: true });
-    fs.copyFileSync(files.cfg, cfg);
-    fs.copyFileSync(files.dll, dll);
+    for (const [from, to] of stale) fs.copyFileSync(from, to);
     return 'installed';
   } catch {
     return 'busy';

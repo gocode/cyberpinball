@@ -206,13 +206,15 @@ test('schéma de VPX 10.8.1-5436 : nombre de réglages et cas particuliers', () 
   // 1148 macros de réglage moins les 9 de la branche #else (non BGFX), puis 101 réglages
   // déclarés par les plugins ; vérifié par `npm run vpx-schema -- --ini` contre un
   // VPinballX.ini écrit par cette version. Plus les 3 du plugin Vision3D de Cyber Pinball
-  // (Enable, Port, Gain) et les 5 de CyberPinballDmd (Enable, LogFile, Probe, Follow, ShutdownWait : vpx-own-plugins.ts). Plus les 2 du VPX corrigé de Cyber Pinball
+  // (Enable, Port, Gain), les 13 de CyberPinballDmd (dont l'écran DMD d'un PuP-Pack sur le DMD réel) et les 2 de
+  // CyberPinballPac (Enable, PacPath : vpx-own-plugins.ts). Plus les 2 du VPX corrigé de Cyber Pinball
   // (CabinetAutofitKeepTop, CabinetAutofitMaxStretch : correctif 02, patchedSettingsSource), et
   // Stereo3DNvidiaDirect (NVIDIA 3D Vision : correctif 06).
-  assert.equal(schema.count, 1251);
-  assert.equal(schema.settings.length, 1251);
+  assert.equal(schema.count, 1261);
+  assert.equal(schema.settings.length, 1261);
   assert.deepEqual(schema.settings.filter((s) => s.plugin === 'Vision3D').map((s) => s.key), ['Enable', 'Port', 'Gain']);
-  assert.deepEqual(schema.settings.filter((s) => s.plugin === 'CyberPinballDmd').map((s) => s.key), ['Enable', 'LogFile', 'Probe', 'Follow', 'ShutdownWait']);
+  assert.deepEqual(schema.settings.filter((s) => s.plugin === 'CyberPinballDmd').map((s) => s.key), ['Enable', 'LogFile', 'Probe', 'Follow', 'ShutdownWait', 'StallThreads', 'PupDmd', 'PupDmdWidth', 'PupDmdHeight', 'PupDmdRoot', 'PupDmdFit', 'PupDmdPort', 'PupDmdDump']);
+  assert.deepEqual(schema.settings.filter((s) => s.plugin === 'CyberPinballPac').map((s) => s.key), ['Enable', 'PacPath']);
   // La pause dans le casque (activée dans l'INI des parties dans le casque seulement) reste hors du schéma.
   assert.equal(schema.settings.filter((s) => s.plugin === 'CyberPinball').length, 0);
   assert.equal(schema.settings.filter((s) => !s.plugin).length, 1142);

@@ -1,4 +1,4 @@
-# Plugins VPX de Cyber Pinball (Vision3D, CyberPinball, CyberPinballDmd) et leurs bancs d'essai.
+# Plugins VPX de Cyber Pinball (Vision3D, CyberPinball, CyberPinballDmd, CyberPinballPac) et leurs bancs d'essai.
 # Construction : node scripts/vision3d.mjs [--banc] (MSVC, Visual Studio 2022 Build Tools).
 cmake_minimum_required(VERSION 3.20)
 project(vision3d CXX)
@@ -42,7 +42,16 @@ function(plugins_vpx_pour version api)
   target_link_libraries(cyberpinball-dmd${s} PRIVATE ws2_32)
   set_target_properties(cyberpinball-dmd${s} PROPERTIES OUTPUT_NAME "plugin-cyberpinballdmd64" PREFIX "")
 
-  foreach(cible IN ITEMS vision3d banc-vision3d cyberpinball cyberpinball-dmd)
+  # « CyberPinballPac » : la colorisation des .pac par pin2color64.dll, livrée à côté (scripts/pin2color.mjs).
+  add_library(cyberpinball-pac${s} SHARED src/pac.cpp)
+  set_target_properties(cyberpinball-pac${s} PROPERTIES OUTPUT_NAME "plugin-cyberpinballpac64" PREFIX "")
+
+  # Son banc : la recherche des fichiers, et le plugin chargé avec VPX et PinMAME simulés (sans VPX ni écran).
+  add_executable(banc-pac${s} test/banc-pac.cpp)
+  target_link_libraries(banc-pac${s} PRIVATE user32)
+  set_target_properties(banc-pac${s} PROPERTIES OUTPUT_NAME "banc-pac")
+
+  foreach(cible IN ITEMS vision3d banc-vision3d cyberpinball cyberpinball-dmd cyberpinball-pac banc-pac)
     target_include_directories(${cible}${s} PRIVATE ${entetes})
     target_compile_definitions(${cible}${s} PRIVATE CYBERPINBALL_VPX_API=${api})
     if(s)

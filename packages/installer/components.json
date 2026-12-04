@@ -96,7 +96,7 @@
       "requires": ["vc-redist-x64"],
       "adapterSettings": {
         "displayIdFormat": "name",
-        "enabledPlugins": ["PinMAME", "AlphaDMD", "B2S", "ScoreView", "PUP", "AltSound", "Serum", "VNI", "FlexDMD", "WMP", "Vision3D", "CyberPinballDmd"],
+        "enabledPlugins": ["PinMAME", "AlphaDMD", "B2S", "ScoreView", "PUP", "AltSound", "Serum", "VNI", "FlexDMD", "WMP", "Vision3D", "CyberPinballDmd", "CyberPinballPac"],
         "keepTopFraming": true
       },
       "license": "GPLv3+ pour la majorité des fichiers, licence dérivée de MAME pour le reste : redistribution gratuite, sans usage commercial, avec la licence jointe.",
@@ -124,7 +124,7 @@
       "requires": ["vc-redist-x64"],
       "adapterSettings": {
         "displayIdFormat": "name-position",
-        "enabledPlugins": ["PinMAME", "AlphaDMD", "B2S", "Nixie", "PUP", "AltSound", "Serum", "VNI", "FlexDMD", "WMP", "Vision3D", "CyberPinballDmd"],
+        "enabledPlugins": ["PinMAME", "AlphaDMD", "B2S", "Nixie", "PUP", "AltSound", "Serum", "VNI", "FlexDMD", "WMP", "Vision3D", "CyberPinballDmd", "CyberPinballPac"],
         "retiredPlugins": ["B2SLegacy", "ScoreView"]
       },
       "license": "GPLv3+ pour la majorité des fichiers, licence dérivée de MAME pour le reste : redistribution gratuite, sans usage commercial, avec la licence jointe.",

@@ -806,8 +806,13 @@ export const messages: Record<string, string> = {
   'Ranger son contenu sous son vrai nom': 'Move its contents under its real name',
   'Ranger leur contenu sous leur vrai nom': 'Move their contents under their real names',
   'Couleurs du DMD illisibles par VPX': 'DMD colors VPX cannot read',
-  '{folder} : {list}. VPX ne lit ni les .pac (colorisations chiffrées par PIN2DMD) ni les .cROM. Il lui faut un .cRZ ou un .cROMc (Serum), ou un .pal avec son .vni (PIN2DMD).':
-    '{folder}: {list}. VPX reads neither .pac files (colorizations encrypted by PIN2DMD) nor .cROM files. It needs a .cRZ or a .cROMc (Serum), or a .pal with its .vni (PIN2DMD).',
+  '{folder} : {list}. Ces fichiers ne sont pas lus. Il faut un .cRZ ou un .cROMc (Serum), un .pal avec son .vni ou un .pac (PIN2DMD).':
+    '{folder}: {list}. These files are not read. It takes a .cRZ or a .cROMc (Serum), a .pal with its .vni, or a .pac (PIN2DMD).',
+  '{folder} : plusieurs fichiers de couleurs, aucun au nom attendu. Garde celui à utiliser et nomme-le pin2dmd.pal (son .vni : pin2dmd.vni) ou pin2dmd.pac.':
+    '{folder}: several color files, none with the expected name. Keep the one to use and name it pin2dmd.pal (its .vni: pin2dmd.vni) or pin2dmd.pac.',
+  'Couleurs .pac : il manque Visual C++ 2013': '.pac colors: Visual C++ 2013 is missing',
+  '{file} : cette colorisation demande le paquet redistribuable Visual C++ 2013 (x64) de Microsoft, absent de ce PC. Installe-le depuis {url} : le DMD passera en couleur à la partie suivante.':
+    '{file}: this colorization needs the Microsoft Visual C++ 2013 redistributable (x64), missing from this PC. Install it from {url}: the DMD will be in color from the next game.',
   'Couleurs du DMD faites pour une autre ROM': 'DMD colors made for another ROM',
   '{folder} : colorisation de la ROM {made}, alors que la table joue {rom}. VPX ne la charge pas. Renommée pour {rom}, elle colore les images que les deux révisions ont en commun.':
     '{folder}: colorization of the {made} ROM, while the table plays {rom}. VPX does not load it. Renamed for {rom}, it colors the frames both revisions have in common.',
@@ -829,7 +834,7 @@ export const messages: Record<string, string> = {
   'Mis de côté sous le nom « {off} », ils laissent jouer la table avec les sons de la ROM. Une fois le pack corrigé, rends-lui le nom « {rom} ».':
     'Set aside under the name “{off}”, they let the table play with the ROM’s sounds. Once the pack is fixed, give it back the name “{rom}”.',
   'Mettre ces sons de côté': 'Set these sounds aside',
-  'couleurs du DMD que VPX ne lit pas (.pac, .cROM)': 'DMD colors VPX does not read (.pac, .cROM)',
+  'couleurs du DMD qui ne sont pas lues': 'DMD colors that are not read',
   'couleurs du DMD mal nommées : VPX ne les charge pas': 'misnamed DMD colors: VPX does not load them',
   // Choix du cadrage (app/src/cadrage-menu.ts, app/src/table-pov.ts, framing-styles.ts, journey.ts, dmdplace.ts)
   'Cadrage des tables': 'Table framing',

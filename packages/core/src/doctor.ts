@@ -89,7 +89,7 @@ import { addCaptureWatch, backgroundTriggers, captureBlock, captureSettings, cap
 import { buildScriptPatch, ownCapture, readScriptPatch, scriptPatchState, type ScriptPatchState } from './scriptpatch';
 import { applyCompatFixes, compatFixesApplicable, compatFixesApplied, compatFixesForStop, compatFixesFound, compatFixesFromLog, vpmInitCallCount, vrRoomFlags, type CompatFix } from './scriptcompat';
 import { aliasComment, aliasFor, historicAlias, IMPORTED_ALIAS_COMMENT, loadedRoms, neighbourRom, neighbourWarning, readTableAliases, romFamilyOf, tableAliasFile, withAlias, withoutAlias } from './romalias';
-import { colorProblems } from './dmdcolors';
+import { colorProblems, tablePac } from './dmdcolors';
 import { altsoundCrash, altsoundOffPath, altsoundPackOf } from './altsoundpack';
 import { listRoms, romFile, sameRomContent, sameRomFile, storedRom } from './romlibrary';
 import { isChipName, listRelative, readZipEntries, romContent, type RomZipMember } from './romzip';
@@ -213,6 +213,7 @@ export const FINDING_CODES = [
   'dmdColorsMisnamed',
   'dmdColorsOtherRom',
   'dmdColorsUnread',
+  'dmdColorsPacRuntime',
   'altsoundCrash',
 ] as const;
 
@@ -324,6 +325,8 @@ export interface DoctorContext {
    * manquent (legacy-assets.ts) ; absent, la liste habituelle des disques C: D: E:.
    */
   legacyBases?: string[];
+  /** Dossier System32 où chercher msvcr120.dll (colorisations .pac) ; absent, celui de ce Windows. */
+  systemDir?: string;
   /**
    * Media playback errors recorded by the display; absent, they
    * are read from <logsDir>\medias-erreurs.json (mediaerrors.ts).
@@ -3503,13 +3506,16 @@ export function romBlockers(folder: string, roms: string[], library?: string): F
   return roms.length ? playBlockers(checkRom(folder, roms, library)) : [];
 }
 
+/** Téléchargement officiel du redistribuable Visual C++ 2013 x64 (msvcr120.dll). */
+const VC2013_URL = 'https://aka.ms/highdpimfc2013x64enu';
+
 /**
  * Couleurs du DMD (Serum, PIN2DMD) que VPX ne chargera pas (dmdcolors.ts) : dossier ou fichiers qui
  * ne portent pas le nom de la ROM jouée, colorisation d'une autre révision, fichiers jamais lus.
  * Un dossier sans nom de ROM est renommé d'office avant chaque partie (PUP_PLAY_REPAIRS) ; celui
  * d'une autre révision seulement à la demande, ses images peuvent ne pas correspondre.
  */
-function dmdColorFindings(folder: string, facts: ScriptFacts, ctx: Pick<DoctorContext, 'romLibrary' | 'tablesDir'>): Finding[] {
+function dmdColorFindings(folder: string, facts: ScriptFacts, ctx: Pick<DoctorContext, 'romLibrary' | 'tablesDir' | 'systemDir'>): Finding[] {
   if (!facts.usesPinmame || !facts.roms.length) return [];
   const loaded = loadedRoms(folder, facts.roms);
   const library = ctx.romLibrary ?? path.join(path.dirname(ctx.tablesDir), 'pinmame', 'roms');
@@ -3524,7 +3530,14 @@ function dmdColorFindings(folder: string, facts: ScriptFacts, ctx: Pick<DoctorCo
         code: 'dmdColorsUnread',
         severity: 'warning',
         title: t('Couleurs du DMD illisibles par VPX'),
-        detail: t('{folder} : {list}. VPX ne lit ni les .pac (colorisations chiffrées par PIN2DMD) ni les .cROM. Il lui faut un .cRZ ou un .cROMc (Serum), ou un .pal avec son .vni (PIN2DMD).', params),
+        detail: t('{folder} : {list}. Ces fichiers ne sont pas lus. Il faut un .cRZ ou un .cROMc (Serum), un .pal avec son .vni ou un .pac (PIN2DMD).', params),
+      });
+    } else if (p.reason === 'ambiguous') {
+      findings.push({
+        code: 'dmdColorsMisnamed',
+        severity: 'warning',
+        title: t('Couleurs du DMD mal nommées : VPX ne les charge pas'),
+        detail: t('{folder} : plusieurs fichiers de couleurs, aucun au nom attendu. Garde celui à utiliser et nomme-le pin2dmd.pal (son .vni : pin2dmd.vni) ou pin2dmd.pac.', params),
       });
     } else if (p.reason === 'otherRom') {
       findings.push({
@@ -3545,6 +3558,17 @@ function dmdColorFindings(folder: string, facts: ScriptFacts, ctx: Pick<DoctorCo
         ...(ops.length && { fix: { label: t('Ranger dans {target}', params), ops } }),
       });
     }
+  }
+  // Un .pac à charger, sans le runtime Visual C++ 2013 que pin2color demande : le DMD resterait sans couleurs.
+  const pac = tablePac(folder, loaded);
+  const system = ctx.systemDir ?? (process.env.SystemRoot && path.join(process.env.SystemRoot, 'System32'));
+  if (pac && system && !fs.existsSync(path.join(system, 'msvcr120.dll'))) {
+    findings.push({
+      code: 'dmdColorsPacRuntime',
+      severity: 'warning',
+      title: t('Couleurs .pac : il manque Visual C++ 2013'),
+      detail: t('{file} : cette colorisation demande le paquet redistribuable Visual C++ 2013 (x64) de Microsoft, absent de ce PC. Installe-le depuis {url} : le DMD passera en couleur à la partie suivante.', { file: pac, url: VC2013_URL }),
+    });
   }
   return findings;
 }

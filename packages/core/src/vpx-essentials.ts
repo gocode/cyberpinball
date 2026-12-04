@@ -696,6 +696,16 @@ export const VPX_ESSENTIALS: EssentialGroup[] = [
         },
       },
       {
+        section: 'Plugin.CyberPinballPac',
+        key: 'PacPath',
+        get label() {
+          return t('Couleurs PAC');
+        },
+        get help() {
+          return t('Dossier qui contient <rom>\\pin2dmd.pac. Chaque table cherche d’abord dans ses dossiers vni et pinmame\\altcolor.');
+        },
+      },
+      {
         section: 'Plugin.PUP',
         key: 'PUPFolder',
         get label() {
