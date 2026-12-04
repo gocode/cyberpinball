@@ -79,6 +79,8 @@ export interface AppSession {
   /** Navigateur refermé (par la personne, Exit tenu ou finish). */
   readonly done: Promise<void>;
   rect(): ScreenRect | undefined;
+  /** Processus du navigateur tant qu'il tourne : la télécommande y relève le champ qui a le clavier (external-field.ts). */
+  pid(): number | undefined;
   pointer(x: number, y: number): void;
   click(button: 'left' | 'right', count: number): void;
   wheel(dx: number, dy: number): void;
@@ -187,6 +189,7 @@ export function createAppsBrowser(opts: AppsBrowserOptions) {
         recheckWindow();
         return win ? ops().rect(win) : undefined;
       },
+      pid: () => (child.exitCode === null ? child.pid : undefined),
       pointer: (x, y) => win && ops().pointer(x, y),
       click: (button, count) => ready() && ops().click(button, count),
       wheel: (dx, dy) => win && ops().wheel(dx, dy),

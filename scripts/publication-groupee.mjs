@@ -31,6 +31,10 @@
 //    reprend aussitôt : il fusionne les branches arrivées et lance la vérification du lot suivant
 //    pendant l'envoi. Les publications restent en série : la suivante attend la fin de l'envoi.
 // Puis un nouveau tour pour les fusions arrivées entre-temps ; rien de neuf : le train s'arrête.
+// Reprise d'une préversion interrompue (publication-a-reprendre.json) : jamais pendant un envoi (le plan
+// est recalculé après lui), et jamais d'une version déjà en ligne (GitHub interrogé d'abord, sinon la
+// réponse de publier.mjs) : l'état resté faux est alors effacé (04/12/2026 : la préversion juste
+// publiée était relancée, « existe déjà », faux échec).
 //
 // Pendant la suite et la fabrication, le dossier principal ne bouge pas : les branches qui arrivent
 // attendent dans a-fusionner.json, leur session n'attend pas (elle s'arrête à « en file »).
@@ -55,6 +59,7 @@ import {
 import { versionOnlyDiff } from './compilation-faite.mjs';
 import { SANS_TESTS_RAPIDES } from './avant-fusion.mjs';
 import { shortReport } from './sortie-tests.mjs';
+import { githubToken } from './jeton-github.mjs';
 import { resoudreNotesSupprimees } from './conflit-notes.mjs';
 
 export const ATTENTE_MAX_MS = 2 * 60_000;
@@ -114,6 +119,25 @@ export function publicationRetry({ before, head, subject, reprendre, leger, out 
   if (!/^Version [0-9]+[.][0-9]+[.][0-9]+-essai[.][0-9]+$/.test(subject) || (!reprendre && before === head)) return undefined;
   if (/^Publiée : https?:\/\//m.test(out)) return undefined;
   return { head, leger };
+}
+
+/**
+ * La release v`version` du dépôt de `main` est-elle en ligne ? true, false, ou undefined si on ne peut pas le savoir
+ * (dépôt sans adresse GitHub, réseau coupé, réponse inattendue) : publier.mjs le vérifie alors lui-même. Un brouillon
+ * laissé par un envoi interrompu n'est pas « en ligne » : GitHub ne le donne pas par son étiquette.
+ */
+export async function releaseEnLigne(version, main, { fetch = globalThis.fetch, token = githubToken()?.token } = {}) {
+  const repository = /github[.]com[/]([^/]+[/][^/.]+)/.exec(readJson(path.join(main, 'package.json'), {})?.repository?.url ?? '')?.[1];
+  if (!repository) return undefined;
+  try {
+    const { status } = await fetch(`https://api.github.com/repos/${repository}/releases/tags/v${version}`, {
+      headers: { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', ...(token && { authorization: `Bearer ${token}` }) },
+      signal: AbortSignal.timeout(20_000),
+    });
+    return status === 200 ? true : status === 404 ? false : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 // ---------------------------------------------------------------- file des fusions
@@ -589,7 +613,7 @@ export function startPublication(main, args, { say, write, validate }) {
  * Le train. Rend 0 si tout ce qu'il y avait à publier l'est (ou si un autre train s'en charge, ou s'il
  * n'y a rien à publier), 1 sinon (suite rouge, publication en échec, dossier principal occupé).
  * `deps` (essais) : `verify` (scripts/avant-fusion.mjs, runAvantFusion), `publish`
- * (startPublication), `pause` (attente entre deux regards sur la file).
+ * (startPublication), `published` (releaseEnLigne), `pause` (attente entre deux regards sur la file).
  */
 export async function publishGrouped({ cwd = process.cwd(), say = console.log, write = (d) => process.stdout.write(d), publier = true, deps = {} } = {}) {
   const dir = coordinationDir(cwd);
@@ -600,6 +624,7 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
   const recheck = deps.recheck ?? (async (options) => (await import('./avant-fusion.mjs')).recheckFailures(options));
   const prepare = deps.prepare ?? prepareCandidate;
   const publish = deps.publish ?? startPublication;
+  const published = deps.published ?? releaseEnLigne;
   const pause = deps.pause ?? sleep;
   const cand = deps.candidat ?? candidateDir(main);
   const release = tryLock(leaderFile, { branche: 'train', etat: 'attente', phase: 'attente' });
@@ -796,9 +821,32 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
     return {};
   };
 
+  /** Plus rien à reprendre : la note de reprise et la marque d'échec (lue par npm run fusionner) sont effacées. */
+  const solderReprise = () => {
+    fs.rmSync(retryFile, { force: true });
+    const { publication, ...state } = readTrainState(dir);
+    if (publication) writeTrainState(dir, state);
+  };
+  /** Avant toute reprise : une préversion déjà en ligne n'est jamais relancée, et l'état resté faux est réparé. */
+  const oublierRepriseFaite = async () => {
+    const previous = readJson(retryFile);
+    if (!previous?.head) return;
+    const subject = gitRun(['log', '-1', '--format=%s', previous.head], main).stdout?.trim() ?? '';
+    const version = /^Version ([0-9]\S*)$/.exec(subject)?.[1];
+    if (!version || (await published(version, main)) !== true) return;
+    solderReprise();
+    say(`La ${version} est déjà en ligne : rien à reprendre, la reprise notée est effacée.`);
+  };
+
   /** La fin d'une publication : préversion en ligne, ou échec noté pour la reprise. Rend true si publiée. */
   const settle = (result, lot) => {
     if (result.etapes?.length) say(`Durées de la publication${lot.version ? ` ${lot.version}` : ''} : ${stepsSummary(result)}.`);
+    // Reprise d'une version que publier.mjs trouve déjà en ligne (GitHub illisible au moment du plan) : ce n'est pas un échec.
+    if (result.code !== 0 && lot.plan.reprendre && /la release v\S+ existe déjà/.test(result.out ?? '')) {
+      solderReprise();
+      say('Cette préversion était déjà en ligne : rien à reprendre.');
+      return true;
+    }
     if (result.code !== 0) {
       const head = lot.frozen ?? git(['rev-parse', 'HEAD'], main);
       const interrupted = publicationRetry({ before: lot.verified, head, subject: git(['log', '-1', '--format=%s', head], main), reprendre: lot.plan.reprendre, leger: lot.args[0] === '--leger', out: result.out ?? '' });
@@ -817,6 +865,7 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
     const sha = lot.frozen ?? git(['rev-parse', 'HEAD'], main);
     const current = readTrainState(dir);
     if (!current.sha || current.sha === lot.verified) writeTrainState(dir, { etat: 'vert', sha });
+    solderReprise();
     if (lot.leger.length) writeJson(legerFile(dir), readJson(legerFile(dir), []).filter((b) => !lot.leger.includes(b)));
     say(`Préversion publiée (${git(['log', '-1', '--format=%s', sha], main)}).`);
     return true;
@@ -881,10 +930,12 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
         say('Fusions et suite faites ; publication non demandée (--sans-publier).');
         return (await finishEnvoi()) ? 0 : 1;
       }
+      // Pendant un envoi, la reprise notée peut être celle qu'il est en train de faire : elle ne compte pas.
+      if (!envoi) await oublierRepriseFaite();
       const pending = pendingCommits(main);
       const previous = readJson(retryFile);
       const before = git(['rev-parse', 'HEAD'], main);
-      const retry = previous?.head === before;
+      const retry = !envoi && previous?.head === before;
       const leger = readJson(legerFile(dir), []);
       const plan = publicationPlan({ pending, retry, leger: leger.length > 0 || (retry && previous.leger) });
       if (!plan) {
@@ -920,10 +971,12 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
         }
         writeTrainState(dir, { etat: 'vert', sha: before });
       }
-      // 3. Publication, en série : l'envoi précédent d'abord.
+      // 3. Publication, en série : l'envoi précédent d'abord. Sa fin change ce qu'il reste à faire (reprise soldée,
+      // publication légère faite) : le plan est recalculé, jamais gardé d'avant elle.
       if (envoi) {
         envoi.waitSaid = `Vérification faite ; j'attends la fin de l'envoi de la ${envoi.version} avant de publier ce lot.`;
         if (!(await finishEnvoi())) return 1;
+        continue;
       }
       // Jamais un commit non vérifié : le dossier principal n'a pas bougé depuis la vérification.
       const head = git(['rev-parse', 'HEAD'], main);

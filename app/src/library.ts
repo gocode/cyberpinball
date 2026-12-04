@@ -1426,6 +1426,8 @@ export function createLibrary(host: LibraryHost) {
     const external = {
       page: () => ({ title: t('Connexion à YouTube'), host: 'Microsoft Edge' }),
       rect: () => session.rect(),
+      // Le champ qui a le clavier dans Edge (UI Automation) : un mot de passe reste masqué au téléphone.
+      pid: () => session.pid(),
       pointer: (x: number, y: number) => session.pointer(x, y),
       click: (button: 'left' | 'right', count: number) => session.click(button, count),
       scroll: (dx: number, dy: number) => session.wheel(dx, dy),
