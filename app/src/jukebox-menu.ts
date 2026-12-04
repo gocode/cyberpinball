@@ -44,6 +44,8 @@ import {
   importActionLabel,
   importBlocker,
   JUKEBOX_LINK_PREFIXES,
+  linkChoices,
+  singleDestinationText,
   isVideoAnalysis,
   JUKEBOX_AUDIO_EXTENSIONS,
   JUKEBOX_QUALITIES,
@@ -75,6 +77,7 @@ import {
   tn,
   youtubeBlocker,
   type ImportChoices,
+  type LinkChoice,
   type JukeboxAbility,
   type JukeboxQuality,
   type LocalScan,
@@ -992,7 +995,7 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
       const add = (a: Action) => actions.push(a) - 1;
       const rows: Row[] = [];
       const linkAt = add({ label: t('Taper ou coller un lien'), key: 'link', icon: 'link', run: () => askLink('', undefined, prefer) });
-      rows.push({ text: t('Taper ou coller un lien'), detail: t('Au clavier, on ne tape que l’identifiant de la playlist ; au téléphone, colle le lien entier'), icon: 'link', action: linkAt, pick: true });
+      rows.push({ text: t('Taper ou coller un lien'), detail: t('Au clavier, un lien entier ou l’identifiant ; au téléphone, colle le lien'), icon: 'link', action: linkAt, pick: true });
       if (account) {
         const mineReason = connected ? undefined : t('Compte YouTube pas connecté : « Compte YouTube », puis « Se connecter à YouTube »');
         const mineAt = add({ label: t('Mes playlists YouTube'), key: 'mine', icon: 'list', run: () => (mineReason ? undefined : openMine(prefer)), ...(mineReason ? quiet(mineReason) : {}) });
@@ -1023,25 +1026,25 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
 
   /**
    * Le lien, par le clavier à l'écran : rempli depuis le téléphone, ou au clavier (Ctrl+V). Le champ
-   * commence par l'adresse d'une playlist (bascule « Playlist / Vidéo ») : on ne tape que
-   * l'identifiant ; une adresse entière, tapée ou collée, remplace ce début.
+   * commence par l'adresse d'une vidéo (bascule « Vidéo / Playlist ») : on tape un identifiant ; une
+   * adresse entière, tapée ou collée, remplace ce début.
    */
   function askLink(value = '', problem?: string, prefer?: string): void {
     const phone = host.phone?.();
     flash = undefined;
     ask(
       t('Importer de YouTube'),
-      t('Lien YouTube, ou identifiant de la playlist'),
+      t('Lien d’un morceau, d’une vidéo ou d’une playlist'),
       value,
       (link) => {
         if (!link?.trim()) return host.account ? openImportStart(prefer) : open();
         startImport(link, 'prompt', prefer);
       },
-      problem ?? (phone ? t('Colle le lien sur le téléphone, puis Envoyer. Dans YouTube : Partager, puis Copier le lien.') : t('Tape l’identifiant de la playlist (PL…, OLAK5uy_…), ou colle le lien entier avec Ctrl+V. Dans YouTube : Partager, puis Copier le lien.')),
+      problem ?? (phone ? t('Colle le lien sur le téléphone, puis Envoyer. Dans YouTube : Partager, puis Copier le lien.') : t('Colle un lien entier avec Ctrl+V, ou tape l’identifiant d’une vidéo ou d’une playlist (PL…, OLAK5uy_…). Dans YouTube : Partager, puis Copier le lien.')),
       {
         prefixes: [
-          { label: t('Playlist'), text: JUKEBOX_LINK_PREFIXES.playlist },
           { label: t('Vidéo'), text: JUKEBOX_LINK_PREFIXES.video },
+          { label: t('Playlist'), text: JUKEBOX_LINK_PREFIXES.playlist },
         ],
       },
     );
@@ -1238,9 +1241,38 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
     display(importScreen, Math.max(0, at));
   }
 
+  /** Un lien qui porte une vidéo et une playlist : laquelle des deux importer (le morceau d'abord). */
+  function chooseLink(choices: LinkChoice[], from: ImportState['from'], prefer?: string): void {
+    const leave = () => open(prefer ?? chosen);
+    const build = (): Built => {
+      const actions: Action[] = [];
+      const rows: Row[] = choices.map((c) => {
+        const icon = c.key === 'one' ? ('music' as const) : ('list' as const);
+        const at = actions.push({ label: c.label, key: `link:${c.key}`, icon, run: () => startImport(c.link, from, prefer) }) - 1;
+        return { text: c.label, detail: c.detail, icon, action: at, pick: true };
+      });
+      actions.push({ label: t('Annuler'), icon: 'close', key: 'cancel', run: leave });
+      return {
+        heading: t('Importer de YouTube'),
+        icon: 'jukebox',
+        subheading: t('Ce lien montre un morceau dans une playlist'),
+        variant: 'jukebox jukebox-start', app: app(),
+        sections: [{ kind: 'jb-global', options: true, rows }],
+        actions,
+        back: leave,
+      };
+    };
+    flash = undefined;
+    current = undefined;
+    jb.manageOpened(!host.landscape());
+    display(build, 0);
+  }
+
   /** Analyse un lien et ouvre l'écran d'import (aussi depuis « Récupérer »). */
   function startImport(link: string, from: ImportState['from'], prefer?: string): void {
     current?.abort?.abort();
+    const choices = linkChoices(link);
+    if (choices) return chooseLink(choices, from, prefer);
     const state: ImportState = { link: link.trim(), from, phase: 'analyzing', abort: new AbortController(), ...(prefer ? { prefer } : {}) };
     current = state;
     jb.manageOpened(!host.landscape());
@@ -1259,7 +1291,7 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
       return;
     }
     state.analysis = r.analysis;
-    state.choices = defaultImportChoices(r.analysis, store(), state.prefer ?? (isVideoAnalysis(r.analysis) ? chosen : undefined));
+    state.choices = defaultImportChoices(r.analysis, store(), state.prefer);
     state.phase = 'ready';
     // Seconde lecture (champs musicaux, vidéos bloquées) : l'import est déjà possible pendant ce temps.
     state.checking = !isVideoAnalysis(r.analysis);
@@ -1313,12 +1345,23 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
     if (!state) return { ...base, sections: [], actions: [{ label: t('Retour aux playlists'), icon: 'back', key: 'back', run: backTo }] };
 
     if (state.phase === 'analyzing') {
+      const single = jb.linkKind(state.link) === 'video';
       return {
         ...base,
         variant: 'jukebox jukebox-import jukebox-wait', app: app(),
         sections: [
           { kind: 'jb-link', rows: [linkRow] },
-          { kind: 'jb-wait', rows: [{ text: t('Lecture de la playlist…'), detail: t('Nombre de morceaux, durée, disponibilité et morceaux déjà sur la borne. Rien n’est téléchargé à cette étape.'), icon: 'refresh', progress: { busy: true } }] },
+          {
+            kind: 'jb-wait',
+            rows: [
+              {
+                text: single ? t('Lecture du morceau…') : t('Lecture de la playlist…'),
+                detail: single ? t('Titre, durée et disponibilité. Rien n’est téléchargé à cette étape.') : t('Nombre de morceaux, durée, disponibilité et morceaux déjà sur la borne. Rien n’est téléchargé à cette étape.'),
+                icon: 'refresh',
+                progress: { busy: true },
+              },
+            ],
+          },
         ],
         actions: [
           { label: t('Annuler l’analyse'), icon: 'close', key: 'cancel-analysis', run: backTo },
@@ -1383,6 +1426,7 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
             aside: retainedText(summary),
             icon: 'jukebox',
             ...(analysis.capped ? { sub: t('Mix YouTube : les {n} premiers morceaux seulement', { n: analysis.entries.length }) } : {}),
+            ...(video ? { sub: singleDestinationText(choices.target, store()) } : {}),
           },
         ],
       },
@@ -1409,22 +1453,23 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
       // Grisée, sa raison dite une seule fois, dans les remarques sous les choix.
       rows: JUKEBOX_QUALITIES.map((q) => segment(qualityBadge(q), q === quality, `quality:${q}`, () => (qualityReason ? undefined : set({ quality: q })), { sub: estimateText(summary.bytes[q]), ...(qualityReason ? { tone: 'quiet' as const } : {}) })),
     });
-    const playlists = store().playlists;
-    const newName = 'name' in choices.target ? choices.target.name : (video ? t('Mes morceaux') : analysis.title);
-    sections.push({
-      title: t('Destination'),
-      kind: 'jb-segments jb-target',
-      side: true,
-      options: true,
-      rows: [
-        segment(t('Nouvelle : {name}', { name: newName }), 'name' in choices.target, 'target:new', () => {
-          if ('name' in choices.target) return askImportName(state, newName);
-          set({ target: { name: newName } });
-        }, { icon: 'plus' }),
-        segment(target ? t('Existante : {name}', { name: target.name }) : t('Existante…'), Boolean(target), 'target:existing', () => chooseTarget(state), { icon: 'list' }, playlists.length ? undefined : t('Aucune playlist pour l’instant')),
-      ],
-    });
+    // Un morceau seul n'a ni destination ni morceaux à choisir (« Déplacer vers… » le range ensuite).
     if (!video) {
+      const playlists = store().playlists;
+      const newName = 'name' in choices.target ? choices.target.name : analysis.title;
+      sections.push({
+        title: t('Destination'),
+        kind: 'jb-segments jb-target',
+        side: true,
+        options: true,
+        rows: [
+          segment(t('Nouvelle : {name}', { name: newName }), 'name' in choices.target, 'target:new', () => {
+            if ('name' in choices.target) return askImportName(state, newName);
+            set({ target: { name: newName } });
+          }, { icon: 'plus' }),
+          segment(target ? t('Existante : {name}', { name: target.name }) : t('Existante…'), Boolean(target), 'target:existing', () => chooseTarget(state), { icon: 'list' }, playlists.length ? undefined : t('Aucune playlist pour l’instant')),
+        ],
+      });
       sections.push({
         title: t('Morceaux'),
         kind: 'jb-segments jb-take',

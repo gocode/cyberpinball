@@ -152,6 +152,7 @@ export * from './mediawatch';
 export * from './mediaedit';
 export * from './focus';
 export * from './idlecursor';
+export * from './pointervisible';
 export * from './listzones';
 export * from './reading';
 export * from './offscreen';

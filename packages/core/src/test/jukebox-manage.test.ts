@@ -9,6 +9,7 @@ import { setLanguage } from '../i18n';
 import {
   addTracks,
   createPlaylist,
+  renamePlaylist,
   emptyJukebox,
   findPlaylist,
   type JukeboxStore,
@@ -31,6 +32,8 @@ import {
   prefixedText,
   isFullAddress,
   JUKEBOX_LINK_PREFIXES,
+  linkChoices,
+  singleDestinationText,
   playlistFacts,
   playlistKind,
   playlistSecondLine,
@@ -69,9 +72,6 @@ function store(): { s: JukeboxStore; id: string } {
 test('lien collé : une playlist, une vidéo seule, ou la raison du refus', () => {
   const pl = parseJukeboxLink('https://www.youtube.com/playlist?list=PLexempleNeonNocturne');
   assert.ok('kind' in pl && pl.kind === 'playlist');
-  // Une vidéo ouverte dans une playlist : la playlist.
-  const both = parseJukeboxLink(`https://www.youtube.com/watch?v=${A}&list=PLexempleNeonNocturne`);
-  assert.ok('kind' in both && both.kind === 'playlist');
   for (const link of [`https://www.youtube.com/watch?v=${A}`, `youtu.be/${A}?si=partage`, `https://m.youtube.com/shorts/${A}`, `https://music.youtube.com/watch?v=${A}&feature=share`, `https://www.youtube.com/embed/${A}`]) {
     const v = parseJukeboxLink(link);
     assert.ok('kind' in v && v.kind === 'video', link);
@@ -126,6 +126,71 @@ test('lien tapé au clavier : préfixe, adresse complète, identifiant seul, esp
   const ll = parseJukeboxLink('https://www.youtube.com/playlist?list=LL');
   assert.ok('kind' in ll && ll.kind === 'playlist' && ll.link.personal === true);
   assert.equal(kind('WL'), 'playlist:WL');
+});
+
+test('un lien qui désigne une vidéo n’importe jamais une playlist sans qu’on l’ait choisie', () => {
+  const PL = 'PLexempleNeonNocturne01';
+  const forms = [`https://www.youtube.com/watch?v=${A}`, `youtube.com/watch?v=${A}`, `https://m.youtube.com/watch?v=${A}`, `https://music.youtube.com/watch?v=${A}`, `https://youtu.be/${A}?`, `https://www.youtube.com/shorts/${A}?`, `https://www.youtube.com/live/${A}?`, `https://www.youtube.com/embed/${A}?`];
+  for (const form of forms) {
+    for (const extra of ['', '&si=partage', '&index=3', '&pp=xyz', '&start_radio=1']) {
+      for (const list of [PL, 'OLAK5uy_exempleAlbumFictif', 'WL', `RD${A}`]) {
+        const link = `${form}&list=${list}${extra}`;
+        const r = parseJukeboxLink(link);
+        assert.ok('kind' in r && r.kind === 'video' && r.id === A, link);
+        const choices = linkChoices(link);
+        // Un Mix : le morceau directement, sans question.
+        if (list.startsWith('RD')) {
+          assert.equal(choices, undefined, link);
+          continue;
+        }
+        assert.deepEqual(choices?.map((c) => c.key), ['one', 'all'], link);
+        assert.deepEqual(choices!.map((c) => c.link), [`https://www.youtube.com/watch?v=${A}`, `https://www.youtube.com/playlist?list=${list}`], link);
+        // Chacune des deux réponses ne redemande rien.
+        for (const c of choices!) assert.equal(linkChoices(c.link), undefined);
+      }
+    }
+  }
+  // Sans vidéo, la playlist : lien, identifiant, lecteur intégré d'une playlist.
+  for (const link of [`https://www.youtube.com/playlist?list=${PL}`, PL, `https://www.youtube.com/embed/videoseries?list=${PL}`, `https://www.youtube.com/playlist?list=RD${A}`]) {
+    const r = parseJukeboxLink(link);
+    assert.ok('kind' in r && r.kind === 'playlist', link);
+    assert.equal(linkChoices(link), undefined, link);
+  }
+  // Un identifiant de playlist tapé derrière le préfixe « Vidéo » (celui proposé d'abord) : la playlist.
+  const typed = parseJukeboxLink(prefixedText(JUKEBOX_LINK_PREFIXES.video, PL));
+  assert.ok('kind' in typed && typed.kind === 'playlist' && typed.link.list === PL);
+});
+
+test('morceau seul : « Mes morceaux » créée au premier ajout, puis retrouvée même renommée', () => {
+  const one = (id: string, s: ReturnType<typeof emptyJukebox>, preferred?: string) => {
+    const analysis = videoAnalysis(id, { title: 'Morceau', duration: 100 });
+    const choices = defaultImportChoices(analysis, s, preferred);
+    const r = importAnalysis(s, { analysis, target: choices.target, mode: choices.mode, quality: choices.quality, library: new Map(), now: NOW });
+    assert.ok(r.ok);
+    return r;
+  };
+  const { s } = store();
+  const first = one(C, s);
+  assert.equal(first.playlist.name, 'Mes morceaux');
+  assert.equal(first.playlist.singles, true);
+  assert.equal(first.playlist.youtube, undefined);
+  const renamed = renamePlaylist(first.store, first.playlist.id, 'Pépites', NOW);
+  assert.ok(renamed.ok);
+  assert.equal(singleDestinationText(defaultImportChoices(videoAnalysis(A, undefined), renamed.store).target, renamed.store), 'Ira dans « Pépites »');
+  const second = one(B, renamed.store);
+  assert.equal(second.playlist.id, first.playlist.id);
+  assert.equal(second.store.playlists.length, first.store.playlists.length);
+  // Depuis une playlist ouverte : dans celle-là, qui ne devient pas celle des morceaux seuls.
+  const base = store();
+  const into = one(C, base.s, base.id);
+  assert.equal(into.playlist.id, base.id);
+  assert.equal(into.playlist.singles, undefined);
+  // Une « Mes morceaux » d'avant le repère est reprise, pas doublée.
+  const old = createPlaylist(emptyJukebox(), 'Mes morceaux', NOW);
+  assert.ok(old.ok);
+  const reused = one(A, old.store);
+  assert.equal(reused.store.playlists.length, 1);
+  assert.equal(reused.playlist.singles, true);
 });
 
 test('vidéo seule : une playlist d’un morceau, sans liste à resynchroniser', () => {
@@ -213,10 +278,10 @@ test('import : choix proposés, retenus, sautés, libellé et ce qui l’empêch
   const choices = defaultImportChoices(analysis, s);
   assert.deepEqual(choices, { target: { name: 'Néon nocturne (2)' }, mode: 'download', quality: '1080p' });
   assert.equal(freePlaylistName(emptyJukebox(), '  '), 'Nouvelle playlist');
-  // Une vidéo seule va à la dernière playlist (ou celle qu'on a choisie).
+  // Une vidéo seule va dans « Mes morceaux » (ou la playlist ouverte).
   const video = videoAnalysis(C, { title: 'Morceau', duration: 100 });
-  assert.ok('playlist' in defaultImportChoices(video, s).target);
-  assert.deepEqual(defaultImportChoices(video, emptyJukebox()).target, { name: 'Mes morceaux' });
+  assert.deepEqual(defaultImportChoices(video, s).target, { name: 'Mes morceaux', singles: true });
+  assert.deepEqual(defaultImportChoices(video, s, s.playlists[0]!.id).target, { playlist: s.playlists[0]!.id });
 
   const all = summarizeImport(analysis);
   assert.equal(retainedText(all), '2 / 3 retenus');

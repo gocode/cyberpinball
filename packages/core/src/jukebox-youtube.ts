@@ -405,10 +405,13 @@ export function entryTrack(e: PlaylistEntry, source: 'online' | 'download', now:
   };
 }
 
+/** Où va un import. `singles` : la playlist des morceaux ajoutés un par un (jukebox-manage.ts). */
+export type ImportTarget = ({ name: string } | { playlist: string }) & { singles?: boolean };
+
 export interface ImportRequest {
   analysis: PlaylistAnalysis;
   /** Nouvelle playlist (son nom), ou une playlist existante (sa qualité ne change pas). */
-  target: { name: string } | { playlist: string };
+  target: ImportTarget;
   /** Morceaux cochés ; absent : tout prendre. */
   chosen?: ReadonlySet<string>;
   /** En ligne, ou téléchargé sur la borne (modifiable ensuite). */
