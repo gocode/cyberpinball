@@ -41,6 +41,10 @@ test('musique en fond : broadcast ne ferme le lecteur qu’à une partie, et le 
 
 test('musique en fond : le lecteur garde le son, rend les écrans et le DMD au front-end hors de sa gestion', () => {
   const player = read('jukebox-player.ts');
+  // Le lecteur ne se ferme lui-même qu'au retour à la roue sans morceau en cours (Exit) : jamais quand
+  // un morceau joue (essai du 04/12/2026 : Exit appelait close() avant de rendre la main).
+  const calls = [...player.matchAll(/^(.*?)(?<![.\w])close\(\);/gm)].map((m) => m[1]!.trim());
+  assert.deepEqual(calls, ['if (!player?.playing)'], `appels de close() dans le lecteur : ${JSON.stringify(calls)}`);
   const bg = player.slice(player.indexOf('toBackground(where'), player.indexOf('inBackground:'));
   // Plus de pause en borne : la musique continue partout, rien n'est mis en pause en passant en fond.
   assert.doesNotMatch(bg, /apply\(\{ kind: 'pause' \}\)/);

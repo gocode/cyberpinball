@@ -652,7 +652,9 @@ export function createJukeboxPlayer(host: JukeboxPlayerHost) {
         host.log('Juke-box : plus aucun morceau jouable, lecture arrêtée.'); // i18n-ignore : journal
         return;
       case 'exit':
-        close();
+        // Retour à la roue : un morceau en cours (même en pause) continue en fond (broadcast le met en
+        // fond, 04/12/2026) ; rien en cours, le lecteur se ferme.
+        if (!player?.playing) close();
         host.leave();
         return;
       case 'refused':

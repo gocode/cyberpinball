@@ -142,10 +142,13 @@ test('niveau des playlists : la gestion en tête, une ligne par playlist (pochet
   assert.deepEqual(v.commands.map((c) => [c.id, c.action]), [
     ['flippers', 'Choisir'],
     ['start', 'Ouvrir la playlist'],
-    ['exit', 'Roue · arrêt musique'],
+    ['exit', 'Roue · la musique continue'],
     ['seek', 'Avancer / reculer'],
     ['manage', 'Lecture aléatoire'],
   ]);
+  // Rien en cours : Exit ramène à la roue, sans parler de musique.
+  const silent = jukeboxPlayerView({ playlists: ALL, state: { ...state, playing: undefined }, top: 0, rows: 8 });
+  assert.equal(silent.commands.find((c) => c.id === 'exit')!.action, 'Roue');
   // La gestion choisie : Start l'ouvre, Start maintenu aussi ; le compteur dit le nombre de playlists.
   const onManage = jukeboxPlayerView({ playlists: ALL, state: { ...state, at: JUKEBOX_MANAGE_KEY }, top: 0, rows: 8 });
   assert.equal(onManage.list.rows[0]!.focus, true);

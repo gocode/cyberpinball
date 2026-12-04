@@ -230,7 +230,7 @@ export type PlayerEffect =
   | { kind: 'resume' }
   /** Plus rien à jouer (fin de morceau sans suivant disponible). */
   | { kind: 'stop' }
-  /** Exit aux playlists : retour à la roue, la musique s'arrête. */
+  /** Exit aux playlists : retour à la roue ; un morceau en cours continue en fond, sinon le lecteur se ferme. */
   | { kind: 'exit' }
   /** Start sur une playlist : ses morceaux. */
   | { kind: 'open'; playlist: string }
@@ -461,7 +461,8 @@ function playlistsStep(state: PlayerState, input: Exclude<PlayerInput, 'ended' |
       return r.effect?.kind === 'refused' ? { state: r.state, effect: { kind: 'open', playlist: at } } : r;
     }
     case 'exit':
-      return { state: { ...state, playing: undefined, paused: false }, effect: { kind: 'exit' } };
+      // Le morceau en cours reste : le lecteur passe en fond et la musique continue (04/12/2026).
+      return { state, effect: { kind: 'exit' } };
   }
 }
 

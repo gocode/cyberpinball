@@ -517,7 +517,7 @@ export function jukeboxPlayerView(view: JukeboxViewInput): JukeboxPlayerView {
     const commands: JukeboxCommandView[] = [
       { id: 'flippers', cab: t('Flippers'), desk: '↑↓', action: t('Choisir') },
       { id: 'start', cab: t('Start'), desk: t('Entrée'), action: start(undefined).action },
-      { id: 'exit', cab: t('Exit'), desk: t('Échap'), action: t('Roue · arrêt musique') },
+      { id: 'exit', cab: t('Exit'), desk: t('Échap'), action: playing ? t('Roue · la musique continue') : t('Roue') },
       // Start maintenu : sur une playlist, sa lecture aléatoire ; sur la gestion, la gestion.
       holdHint(view.state, lists) === 'shuffle' ? { ...manageCommand, action: t('Lecture aléatoire') } : manageCommand,
     ];

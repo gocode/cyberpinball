@@ -748,10 +748,13 @@ test('deux niveaux : on entre sur les playlists (gestion en tête), Start ouvre,
   assert.deepEqual(up.state.playing, { playlist: 'p1', key: 'c' }, 'la musique continue');
   // La fin d'un morceau enchaîne aussi au niveau des playlists.
   assert.deepEqual(playerStep(up.state, 'ended', lists).effect, { kind: 'play', playlist: 'p1', key: 'a' });
-  // Exit aux playlists : la roue, la musique s'arrête.
+  // Exit aux playlists : la roue ; le morceau en cours reste, le lecteur le joue en fond (04/12/2026 :
+  // l'effacer ici faisait fermer le lecteur, la musique s'arrêtait au retour à la roue).
   const exit = playerStep(up.state, 'exit', lists);
   assert.deepEqual(exit.effect, { kind: 'exit' });
-  assert.equal(exit.state.playing, undefined);
+  assert.deepEqual(exit.state.playing, { playlist: 'p1', key: 'c' }, 'la musique continue en fond');
+  const pausedExit = playerStep({ ...up.state, paused: true }, 'exit', lists);
+  assert.deepEqual([pausedExit.state.playing, pausedExit.state.paused], [{ playlist: 'p1', key: 'c' }, true], 'en pause, il reste en pause');
   // Playlist vide : elle s'ouvre sur la gestion (on y ajoute des morceaux) ; Tout lire y est indisponible avec sa raison.
   const empty = playerStep({ ...initialPlayer(lists), at: 'p3' }, 'start', lists).state;
   assert.deepEqual([empty.level, empty.shown], ['tracks', 'p3']);
