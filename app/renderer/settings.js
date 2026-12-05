@@ -167,7 +167,7 @@ function panel(p) {
 
 /** Défilement (scroll-keeper.js) : chaque liste reste où elle était d'un état à l'autre. */
 const scroll = CyberScroll.keeper([
-  ['.list ul .selected', 'nearest'],
+  ['.list ul .selected', 'middle'],
   ['.wheel .selected', 'center'],
 ]);
 

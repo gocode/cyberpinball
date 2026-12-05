@@ -1900,7 +1900,12 @@ document.addEventListener('drop', (event) => {
  * élément que le curseur choisit y figure : un onglet oublié ici (Santé, 02/12/2026) restait hors de
  * vue en haut du bilan, choisi sans qu'on le voie (garde : parcours-ordre-visuel.test.ts).
  */
-const menuScroll = CyberScroll.keeper([['.lib-row.selected, .chat-line.selected, .health-line.selected, .lib-tab.selected, .hub-tab.selected, .lib-action.current, .key.current, .media-card.selected, .hub-card.selected, .hub-button.selected, .hub-block-focus', 'nearest']]);
+const menuScroll = CyberScroll.keeper([
+  // Onglets et touches du clavier : ils tiennent en place, montrés seulement s'ils débordent. En premier :
+  // quand une ligne est choisie aussi, c'est elle qui place la liste.
+  ['.lib-tab.selected, .hub-tab.selected, .key.current', 'nearest'],
+  ['.lib-row.selected, .chat-line.selected, .health-line.selected, .lib-action.current, .media-card.selected, .hub-card.selected, .hub-button.selected, .hub-block-focus', 'middle'],
+]);
 
 /**
  * Remet chaque liste où elle était, et garde visible l'élément choisi quand la liste dépasse

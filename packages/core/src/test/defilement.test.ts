@@ -192,6 +192,89 @@ test('réglages de VPX : une mise à jour garde la liste et le détail où ils s
   assert.equal(revealed.length, 1);
 });
 
+/**
+ * Fausse liste mise en page (linkedom n'en fait aucune) : 20 lignes de 20 px dans une vue de 100 px,
+ * sous un en-tête accroché de `head` px (réserve de défilement), puis le gardien de scroll-keeper.js.
+ */
+function laidOutList(head = 0) {
+  const listeners = new Map<string, (event: { type: string }) => void>();
+  const document = { addEventListener: (type: string, f: (event: { type: string }) => void) => listeners.set(type, f) };
+  let top = 0;
+  const list = {
+    dataset: {} as Record<string, string>,
+    clientHeight: 100,
+    scrollHeight: 400,
+    offsetTop: 0,
+    get scrollTop() {
+      return top;
+    },
+    set scrollTop(value: number) {
+      top = Math.max(0, Math.min(300, value));
+    },
+    scrollLeft: 0,
+  };
+  let chosen = 0;
+  const rows = Array.from({ length: 20 }, (_, i) => ({
+    dataset: { act: String(i) },
+    offsetTop: i * 20,
+    offsetHeight: 20,
+    offsetParent: list,
+    parentElement: list,
+    // Comme le navigateur : le moins possible, réserve de défilement comprise.
+    scrollIntoView() {
+      if (i * 20 < list.scrollTop + head) list.scrollTop = i * 20 - head;
+      else if (i * 20 + 20 > list.scrollTop + 100) list.scrollTop = i * 20 - 80;
+    },
+  }));
+  const root = { querySelectorAll: (selector: string) => (selector === '.row' ? [rows[chosen]!] : []), contains: () => true };
+  const ctx = { document, console, getComputedStyle: () => ({ overflowY: 'auto', scrollPaddingBlockStart: `${head}px`, scrollPaddingBlockEnd: 'auto' }), module: { exports: {} as any } };
+  vm.runInNewContext(fs.readFileSync(path.join(RENDERER, 'scroll-keeper.js'), 'utf8'), ctx);
+  const keeper = ctx.module.exports.CyberScroll.keeper([['.row', 'middle']]);
+  return {
+    list,
+    click: () => listeners.get('pointerdown')!({ type: 'pointerdown' }),
+    choose(index: number) {
+      keeper.capture(root);
+      chosen = index;
+      keeper.settle(root, 'liste');
+      return list.scrollTop;
+    },
+  };
+}
+
+test('la ligne choisie se tient au milieu de la partie visible, la liste arrêtée aux deux bouts', () => {
+  const { choose } = laidOutList();
+  assert.equal(choose(0), 0);
+  assert.equal(choose(1), 0, 'près du haut, la liste ne bouge pas');
+  for (const i of [5, 6, 7, 12]) assert.equal(choose(i), i * 20 - 40, `ligne ${i} au milieu`);
+  assert.equal(choose(19), 300, 'au bout, la liste s’arrête');
+  assert.equal(choose(11), 180, 'en remontant aussi');
+});
+
+test('sous un en-tête accroché, le milieu est celui de ce qui reste visible', () => {
+  const { choose } = laidOutList(40);
+  assert.equal(choose(10), 10 * 20 - 40 - 20);
+});
+
+test('un choix à la souris ne fait pas glisser la liste sous le pointeur', () => {
+  const { choose, click, list } = laidOutList();
+  choose(10);
+  const before = list.scrollTop;
+  click();
+  assert.equal(choose(11), before, 'ligne déjà visible : rien ne bouge');
+});
+
+test('aucune ligne de liste n’est seulement ramenée au bord', () => {
+  // 'nearest' est réservé à ce qui tient en place : onglets et touches du clavier.
+  const offenders: string[] = [];
+  for (const file of fs.readdirSync(RENDERER).filter((f) => f.endsWith('.js') && f !== 'scroll-keeper.js')) {
+    for (const [, selectors] of fs.readFileSync(path.join(RENDERER, file), 'utf8').matchAll(/\['([^'\n]+)', 'nearest'\]/g)) {
+      offenders.push(...selectors!.split(',').map((s) => s.trim()).filter((s) => !/^\.(lib-tab|hub-tab|key)\./.test(s)).map((s) => `${file} ${s}`));
+    }
+  }
+  assert.deepEqual(offenders, [], 'une liste suit le choix en le gardant au milieu : \'middle\'');
+});
+
 test('seul scroll-keeper.js fait défiler une liste du rendu', () => {
   const offenders: string[] = [];
   for (const file of fs.readdirSync(RENDERER).filter((f) => f.endsWith('.js') && f !== 'scroll-keeper.js')) {

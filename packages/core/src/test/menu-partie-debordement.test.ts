@@ -58,7 +58,7 @@ test('la ligne choisie est ramenée dans la vue par CyberScroll, après la mise 
   // Le défilement ne se pose qu'à un endroit (scroll-keeper.js, défilement.test.ts) : chargé avant la page.
   const html = read('in-game-menu.html');
   assert.ok(html.indexOf('scroll-keeper.js') >= 0 && html.indexOf('scroll-keeper.js') < html.indexOf('in-game-menu.js'));
-  assert.match(js, /CyberScroll\.keeper\(\[\['\.row\.selected', 'nearest'\]\]\)/);
+  assert.match(js, /CyberScroll\.keeper\(\[\['\.row\.selected', 'middle'\]\]\)/);
   assert.match(js, /menuScroll\.capture\(sectionsBox\);/);
   // Après placePanel : avant elle, la mise en page change encore et le défilement tombe trop court.
   assert.match(js, /placePanel\(s\);(?:\s*\/\/[^\n]*)*\s*menuScroll\.settle\(sectionsBox, p\.title\);/);

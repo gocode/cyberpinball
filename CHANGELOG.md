@@ -11,6 +11,7 @@ son interface).
 
 ## 0.2.6
 
+- Dans les listes (Joueurs en ligne, menus, réglages, menu en partie), la ligne choisie reste au milieu de la zone visible quand tu les parcours : tu vois ce qui précède et ce qui suit.
 - Chaque table a un "Volume de la table" (menu des deux MagnaSave et réglages de la table) : il multiplie tous les sons de la table sans toucher aux autres réglages, en direct.
 - "Volume des bruits" et "Volume de la musique et des voix" montent jusqu'à 200 % : monter l'un baisse l'autre, le plus fort reste au maximum.
 - Les tables à PuP-Pack ont un "Volume du PuP-Pack" de 0 à 200 %, appliqué à la partie suivante (au-dessus de 100 %, le son peut saturer).
