@@ -653,6 +653,47 @@ function bench(dir: string, leds: CabinetLeds | undefined = teensy([strip()]), i
 const shown = (b: Bench, count = 20) => b.service.simulation!.device.shownOutput(0, count);
 
 test(
+  'Animations LED : des bandes éteintes disent pourquoi au journal, une liaison ouverte dit ce qui y part',
+  withDir(async (dir) => {
+    const lines: string[] = [];
+    const service = driver.createLedService({ simulated: true, manual: true, resumeDelayMs: 10 });
+    const config: { leds: CabinetLeds | undefined } = { leds: teensy([strip(), strip({ name: 'Autre', output: 2 })]) };
+    const controller = animationsModule.createLedAnimations({
+      service,
+      dataDir: dir,
+      leds: () => config.leds,
+      idleFor: () => 0,
+      setInterval: () => 1,
+      clearInterval: () => undefined,
+      log: (line: string) => lines.push('échec ' + line),
+      info: (line: string) => lines.push('info ' + line),
+    });
+    // Deux bandes sur la même sortie DOF : rien ne s'allume, la raison est écrite une seule fois.
+    controller.update({ phase: 'menu' });
+    controller.update({ phase: 'menu' });
+    await settle();
+    assert.equal(lines.length, 1, lines.join(' | '));
+    assert.match(lines[0]!, /^échec Animations des LED : bandes non pilotées \(\w+\) : .*Sortie DOF 1/);
+    assert.equal(service.status().state === 'running', false);
+    // Corrigées : la liaison s'ouvre et dit ce qui y part.
+    config.leds = teensy([strip()]);
+    controller.update({ phase: 'menu' });
+    await settle();
+    controller.update({ phase: 'menu' });
+    await settle();
+    assert.equal(lines.length, 2, lines.join(' | '));
+    assert.match(lines[1]!, /^info Animations des LED : liaison ouverte \(.*LED par sortie .*sortie 1, \d+ LED, DOF 1/);
+    // Coupées : dit aussi.
+    controller.change({ enabled: false });
+    await settle();
+    controller.update({ phase: 'menu' });
+    assert.match(lines.at(-1)!, /coupées dans les réglages/);
+    controller.dispose();
+    await service.stop();
+  }),
+);
+
+test(
   'Animations LED : au repos dans un menu, les bandes s’allument d’elles-mêmes',
   withDir(async (dir) => {
     const b = bench(dir);

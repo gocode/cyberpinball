@@ -338,6 +338,7 @@ export function planVpxSync(
     dmd = plan.detected;
     findings.push(...plan.findings);
     applyOwned(plan.settings);
+    applyOwned(plan.retract.filter((s) => options.memory?.[ownedId(s.section, s.key)] === '1'));
     if (pupDmd?.reason) findings.push({ severity: 'info', message: t('Écran DMD du PuP-Pack sur le DMD réel : inactif, {reason}.', { reason: pupDmd.reason }) });
     // Inactif, il n'écrit que pour couper ce qu'il avait écrit.
     if (pupDmd?.active || (pupDmd && options.memory?.[ownedId('Plugin.CyberPinballDmd', 'PupDmd')] !== undefined)) applyOwned(pupDmd.settings);

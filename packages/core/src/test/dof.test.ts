@@ -853,7 +853,8 @@ test('DMD réel : un pont USB-série qui ne répond pas comme un ZeDMD n’est p
   const declared = dmdPortHints(readDofSetup(dir), undefined);
   assert.deepEqual(declared.dof, ['COM3']);
   assert.equal(declared.addressable, false);
-  assert.equal(zedmd(vpxDmdSettings(devices, undefined, false, [], declared)), undefined);
+  // Éteint, pas seulement tu : un 1 resté dans l'ini ferait encore chercher DMDUtil sur ce port.
+  assert.equal(zedmd(vpxDmdSettings(devices, undefined, false, [], declared)), '0');
   // Un vrai ZeDMD sur un autre pont (CH340, COM4) reste allumé.
   const both = [...devices, usb(0x1a86, 0x7523, { port: 'COM4' })];
   assert.equal(zedmd(vpxDmdSettings(both, undefined, false, [], declared)), '1');
@@ -867,4 +868,51 @@ test('DMD réel : un pont USB-série qui ne répond pas comme un ZeDMD n’est p
   fs.writeFileSync(path.join(before, 'directoutputconfig30.ini'), INI);
   const synced = planVpxSync(cabinet, displays, '', undefined, { usb: devices, dof: readDofSetup(before), vpxLog: ZEDMD_FAILED_LOG });
   assert.ok(!/ZeDMD = 1/.test(synced.nextIni ?? ''), synced.nextIni);
+});
+
+test('DMD réel : un ZeDMD = 1 resté dans l’ini ne fait plus chercher DMDUtil sur le port des LED', () => {
+  const devices = [usb(0x1209, 0xeaea), CP210X_COM3];
+  const displays = devPcDisplays();
+  const cabinet = emptyCabinet();
+  cabinet.screens = displays.map(toPhysicalScreen);
+  cabinet.roles = { playfield: cabinet.screens[3]!.fingerprint };
+
+  const addressableDir = tmp();
+  fs.writeFileSync(path.join(addressableDir, 'directoutputconfig30.ini'), INI);
+  const declaredDir = tmp();
+  fs.writeFileSync(path.join(declaredDir, 'directoutputconfig30.ini'), INI);
+  const leds: CabinetLeds = { controller: 'WemosD1MPStripController', port: 'COM3', strips: [{ name: 'PF Left Flippers MX', output: 1, width: 1, height: 20, arrangement: 'LeftRightTopDown', colorOrder: 'RGB', brightness: 100, dofOutput: 1 }] };
+  for (const f of planLedWrite(declaredDir, leds).files) fs.writeFileSync(f.file, f.content);
+
+  // Allumé par Cyber Pinball avant que quoi que ce soit ne désigne le port.
+  const before = planVpxSync(cabinet, displays, '', undefined, { usb: devices });
+  assert.match(before.nextIni!, /ZeDMD = 1/);
+
+  // Le Cabinet.xml donne COM3 à DOF : coupé, que le 1 soit de nous ou repris d'ailleurs.
+  const declared = readDofSetup(declaredDir);
+  for (const memory of [before.memory, undefined]) {
+    const after = planVpxSync(cabinet, displays, before.nextIni!, undefined, { usb: devices, dof: declared, memory });
+    assert.match(after.nextIni!, /ZeDMD = 0/);
+    assert.equal(after.memory['Plugin.DMDUtil.ZeDMD'], '0');
+    const again = planVpxSync(cabinet, displays, after.nextIni!, undefined, { usb: devices, dof: declared, memory: after.memory });
+    assert.ok(!again.changes.some((c) => c.key === 'ZeDMD'), 'une fois coupé, plus rien à écrire');
+  }
+
+  // LED adressables sans contrôleur déclaré : on ne retire que notre propre 1.
+  const addressable = readDofSetup(addressableDir);
+  const ours = planVpxSync(cabinet, displays, before.nextIni!, undefined, { usb: devices, dof: addressable, memory: before.memory });
+  assert.match(ours.nextIni!, /ZeDMD = 0/);
+  const theirs = planVpxSync(cabinet, displays, before.nextIni!, undefined, { usb: devices, dof: addressable });
+  assert.ok(!theirs.changes.some((c) => c.key === 'ZeDMD'));
+
+  // Poignée de main échouée seule : rien n'est retiré (sinon le 1 reviendrait une partie sur deux).
+  const failed = planVpxSync(cabinet, displays, before.nextIni!, undefined, { usb: devices, vpxLog: ZEDMD_FAILED_LOG, memory: before.memory });
+  assert.ok(!failed.changes.some((c) => c.key === 'ZeDMD'));
+
+  // « ZeDMD : oui » passe outre ; un autre ZeDMD plausible le garde allumé.
+  cabinet.hardwareDmd = { models: { ZeDMD: 'on' } };
+  assert.match(planVpxSync(cabinet, displays, before.nextIni!, undefined, { usb: devices, dof: declared, memory: before.memory }).nextIni ?? before.nextIni!, /ZeDMD = 1/);
+  cabinet.hardwareDmd = undefined;
+  const other = [...devices, usb(0x1a86, 0x7523, { port: 'COM4' })];
+  assert.ok(!planVpxSync(cabinet, displays, before.nextIni!, undefined, { usb: other, dof: declared, memory: before.memory }).changes.some((c) => c.key === 'ZeDMD'));
 });

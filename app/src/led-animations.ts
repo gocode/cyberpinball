@@ -17,12 +17,16 @@ import { isDudesCabMx } from './led-dudescab-mx';
 //   d'essai) garde la main : tant que le pilote porte une autre description que celle enregistrée,
 //   on n'y touche pas.
 // - Une carte absente ne déclenche pas de nouvelle tentative à chaque image : une par minute au plus.
+// - Des bandes décrites qui restent éteintes disent pourquoi au journal (le rapport d'un joueur doit
+//   suffire) : coupées, non pilotables, ou liaison ouverte avec ce qui est envoyé. Une ligne par changement.
 
 import {
   LedAmbientEngine,
   LedJukeboxMusic,
   ledProblems,
   ledsOnBoard,
+  ledsPerOutput,
+  stripLedCount,
   normalizeLedAnimations,
   readLedAnimations,
   writeLedAnimations,
@@ -78,7 +82,10 @@ export interface LedAnimationsOptions {
   seed?: number;
   setInterval?: (run: () => void, ms: number) => unknown;
   clearInterval?: (id: unknown) => void;
+  /** Échecs et bandes qu'on ne peut pas piloter. */
   log?: (line: string) => void;
+  /** Ce qui se passe normalement (liaison ouverte). */
+  info?: (line: string) => void;
 }
 
 export interface LedAnimations {
@@ -115,6 +122,32 @@ export function createLedAnimations(options: LedAnimationsOptions): LedAnimation
   let errorAt = -Infinity;
   let idle = false;
   let shown = false;
+
+  /** Dernier état des bandes écrit au journal : une ligne par changement, jamais à chaque état envoyé. */
+  let noted = '';
+  const note = (line: string, write: ((line: string) => void) | undefined): void => {
+    if (line === noted) return;
+    noted = line;
+    write?.(line);
+  };
+
+  /** Des bandes décrites qui resteront éteintes : pourquoi. */
+  function explain(): void {
+    const leds = options.leds();
+    if (!leds) return;
+    if (!settings.enabled) return note('Animations des LED : coupées dans les réglages.', options.info); // i18n-ignore : journal
+    if (usable()) return;
+    const problems = ledProblems(leds);
+    const why = problems.length ? problems.slice(0, 3).join(' ') : 'aucune bande décrite.'; // i18n-ignore : journal
+    note(`Animations des LED : bandes non pilotées (${leds.controller}) : ${why}`, options.log); // i18n-ignore : journal
+  }
+
+  /** La liaison est ouverte : sur quoi, et ce qui y part (des LED restées noires se comprennent avec ça). */
+  function linked(leds: CabinetLeds): void {
+    const strips = leds.strips.map((s) => `${s.name} : sortie ${s.output}, ${stripLedCount(s)} LED, DOF ${s.dofOutput}`).join(' ; '); // i18n-ignore : journal
+    const outputs = isDudesCabMx(leds) ? '' : ` ; LED par sortie ${ledsPerOutput(leds).join(', ')}`; // i18n-ignore : journal
+    note(`Animations des LED : liaison ouverte (${[leds.controller, leds.port].filter(Boolean).join(' ')})${outputs} ; ${strips}`, options.info); // i18n-ignore : journal
+  }
 
   /** Bandes que l'on peut piloter : décrites, sur un port, sans problème. */
   const usable = (): CabinetLeds | undefined => {
@@ -182,10 +215,13 @@ export function createLedAnimations(options: LedAnimationsOptions): LedAnimation
     service
       .start()
       .then(() => {
+        linked(saved);
         if (!disposed && wanted() && timer === undefined) timer = setTimer(tick, FRAME_MS);
       })
       .catch((error: unknown) => {
         errorAt = now();
+        // La prochaine liaison réussie se redit.
+        noted = '';
         options.log?.(`Animations des LED : ${(error as Error).message}`); // i18n-ignore : journal
       });
   }
@@ -200,6 +236,7 @@ export function createLedAnimations(options: LedAnimationsOptions): LedAnimation
     if (idle && (settings.idleMinutes === 0 || options.idleFor() < settings.idleMinutes * 60_000)) idle = false;
     // Sortie de l'ouverture : son image se fond dans l'ambiance, sans passer par le noir (rien si elle ne jouait pas).
     if (next.phase !== LED_INTRO_PHASE) engine.endIntro(t);
+    explain();
     if (!wanted()) return clear();
     engine.configure(settings);
     if (introOn()) {

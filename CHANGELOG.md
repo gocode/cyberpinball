@@ -11,6 +11,9 @@ son interface).
 
 ## 0.2.6
 
+- LED adressables éteintes en partie : un "ZeDMD = 1" resté dans les réglages de VPX faisait chercher un écran DMD sur le port de la carte des LED. Cyber Pinball le coupe désormais tout seul quand ce port est celui de tes LED.
+- LED du front-end éteintes : le journal dit pourquoi (bandes non pilotables, animations coupées) ou ce qui est envoyé à la carte.
+- Rapport de borne : le Cabinet.xml de DOF y est joint.
 - La musique de fond qu'une table joue avec son propre lecteur (une bande originale à ajouter soi-même, par exemple) est maintenant reconnue : elle est copiée depuis ton ancienne installation de Visual Pinball à l'import ou avant la partie, et le Diagnostic la signale quand elle manque.
 - Une table qui a son propre dossier de musique ne passe plus pour complète quand sa musique est restée dans celui de VPX : elle est reprise de là.
 - Dans les listes (Joueurs en ligne, menus, réglages, menu en partie), la ligne choisie reste au milieu de la zone visible quand tu les parcours : tu vois ce qui précède et ce qui suit.

@@ -1792,7 +1792,7 @@ export function createLibrary(host: LibraryHost) {
     run: () => techSheet.open(),
   });
 
-  /** Fichiers joints au rapport : journal de VPX de la dernière partie, VPinballX.ini, configurations sans empreintes d'écrans. */
+  /** Fichiers joints au rapport : journal de VPX de la dernière partie, VPinballX.ini, Cabinet.xml de DOF, configurations sans empreintes d'écrans. */
   function reportAttachments(): { name: string; text: string; about: string }[] {
     const out: { name: string; text: string; about: string }[] = [];
     const log = host.vpxLogFile?.();
@@ -1802,6 +1802,12 @@ export function createLibrary(host: LibraryHost) {
     for (const a of launchAttachments(logText.slice(-1_500_000))) out.push({ name: a.name, text: a.text, about: abouts[a.kind] });
     const ini = readTextIfExists(activeVpxIni(locations()));
     if (ini) out.push({ name: 'VPinballX.ini', text: ini, about: t('les réglages de VPX') }); // i18n-ignore : nom de fichier
+    // Le Cabinet.xml, même illisible ou ignoré par libdof : sans lui, des LED muettes ne se comprennent pas.
+    const dof = readDofQuiet();
+    const dir = dofDirOf();
+    const cabinetFile = dof?.cabinet?.file ?? dof?.ignoredCabinet ?? (dir ? path.join(dir, 'Cabinet.xml') : undefined);
+    const cabinet = cabinetFile ? readTextIfExists(cabinetFile) : '';
+    if (cabinet) out.push({ name: 'Cabinet.xml', text: cabinet, about: t('la description des toys et des LED (DOF)') }); // i18n-ignore : nom de fichier
     // Mode débogage : ce que les écrans et VPX ont mesuré pendant les dernières minutes (debogage.ts).
     const measures = host.debugReport?.();
     if (measures) out.push({ name: 'debogage.json', text: measures, about: t('les mesures du mode débogage, 10 minutes') }); // i18n-ignore : nom de fichier
