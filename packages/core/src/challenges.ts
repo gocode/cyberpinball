@@ -24,6 +24,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
 import { t, tn } from './i18n';
+import { isScore } from './score';
 import { isPlayerPublicKey, signText, verifyText, type PlayerKey } from './sharing';
 import { normalizeName } from './social';
 import { readKeptJson } from './store';
@@ -144,7 +145,6 @@ const isId = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{16
 const isCountry = (v: unknown): v is string => typeof v === 'string' && /^[A-Z]{2}$/.test(v);
 const isTitle = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 160 && !/[\x00-\x1f\x7f]/.test(v);
 const isBoard = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 300 && /^[0-9A-Za-z:._-]+$/.test(v);
-const isScore = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0 && v < 1e15;
 
 /** Un nouvel identifiant de défi. */
 export const newChallengeId = (): string => randomBytes(8).toString('hex');

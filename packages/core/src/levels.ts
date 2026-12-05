@@ -25,6 +25,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { renameWithRetry, writeFileAtomic } from './atomicwrite';
 import { t, tn } from './i18n';
+import { isScore } from './score';
 import { periodStart } from './scoreboard';
 import type { PresenceTable } from './social';
 
@@ -337,7 +338,7 @@ export function gameGains(state: LevelState, f: GameFacts): GameOutcome {
   const at = f.at.toISOString();
   const day = dayKey(f.at);
   const today = state.days[day] ?? { xp: 0, seconds: 0, games: 0 };
-  const best = Math.max(0, ...(f.scores ?? []));
+  const best = Math.max(0, ...(f.scores ?? []).filter(isScore));
   const scored = f.scores === undefined ? undefined : best > 0;
   // Une table laissée ouverte sans jouer : ses scores relevés sont nuls, ses minutes ne comptent pas.
   const active = scored !== false || f.entered.length > 0;
@@ -768,7 +769,7 @@ export function parseLevels(raw: unknown): LevelState | undefined {
     seenReactions: Array.isArray(r.seenReactions) ? r.seenReactions.filter((x): x is string => typeof x === 'string' && x.length <= 300).slice(-SEEN_IDS_MAX) : [],
     invitees: record(r.invitees, (x) => typeof x === 'number' && Number.isInteger(x) && x >= 0 && x < TIER_IDS.length) as Record<string, number>,
     hostedGroups: Array.isArray(r.hostedGroups) ? r.hostedGroups.filter((x): x is string => typeof x === 'string' && x.length >= 8 && x.length <= 2000).slice(-HOSTED_GROUPS_MAX) : [],
-    bests: record(r.bests, (x) => typeof x === 'number' && Number.isSafeInteger(x) && x >= 0) as Record<string, number>,
+    bests: record(r.bests, (x) => x === 0 || isScore(x)) as Record<string, number>,
     bestPaid: record(r.bestPaid, isDay) as Record<string, string>,
     beaten: num(r.beaten),
     doubled: num(r.doubled),

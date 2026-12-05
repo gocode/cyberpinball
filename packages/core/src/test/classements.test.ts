@@ -197,6 +197,9 @@ test('deux bornes : mes scores partent signés, avec mon pays ; l’autre les re
     const first = ana.publishScore(score(95_000_000));
     assert.equal(first?.country, 'FR', 'le pays de Windows par défaut');
     assert.equal(first?.name, 'Ana');
+    // De la mémoire effacée n'est pas un score (score.ts) : ni gardé, ni relayé, même sur sa borne.
+    assert.equal(ana.publishScore(score(2 ** 64)), undefined);
+    assert.equal(ana.publishScore(score(2 ** 32 - 1)), undefined);
     await Promise.all([ana.start(), bob.start()]);
     await until('Bob reçoit le score d’Ana au bonjour', () => bob.rankings().scores.some((s) => s.score === 95_000_000));
     // Pays choisi ; puis un score en direct.

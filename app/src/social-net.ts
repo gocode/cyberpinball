@@ -121,6 +121,7 @@ import {
   type ModReason,
   type ModReport,
   isRoomId,
+  isScore,
   roomsFile,
   ROOM_BATCH,
   ROOM_REACTIONS_BATCH,
@@ -2572,7 +2573,8 @@ export function createSocialNet(opts: SocialNetOptions): SocialNet {
     unblock: (key) => commit(unblockPlayer(state, key)),
     setShareLibrary: (on) => commit({ ...state, shareLibrary: on, shareLibraryChosen: true }),
     publishScore(score) {
-      if (!state.enabled || state.shareScores === false) return undefined;
+      // Les autres bornes refuseraient ce qui n'est pas un score (verifyScore) : la sienne aussi.
+      if (!state.enabled || state.shareScores === false || !isScore(score.score)) return undefined;
       const country = myCountry();
       const avatar = ownAvatarHash();
       const signed = signScore(state.key, { ...score, name: state.name, ...(country ? { country } : {}), ...(avatar ? { avatar } : {}), ...(myXp !== undefined ? { xp: myXp } : {}) });

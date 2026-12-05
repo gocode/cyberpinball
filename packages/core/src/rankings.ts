@@ -20,6 +20,7 @@ import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
 import { isAvatarHash } from './avatar';
 import { isBallCount } from './ballcount';
+import { isScore } from './score';
 import { inPeriod, SCORE_PERIODS, type PlayedSource, type ScorePeriod } from './scoreboard';
 import { isPlayerPublicKey, signText, verifyText, type PlayerKey } from './sharing';
 import { normalizeName, type PresenceTable } from './social';
@@ -121,7 +122,7 @@ export function verifyScore(raw: unknown, now = new Date()): RankedScore | undef
   const name = normalizeName(r.name);
   const table = parseTable(r.table);
   if (!isPlayerPublicKey(r.key) || !name || name !== r.name || !table || !isBoard(r.board) || !isIso(r.at) || typeof r.sig !== 'string') return undefined;
-  if (typeof r.score !== 'number' || !Number.isSafeInteger(r.score) || r.score <= 0 || !SOURCES.includes(r.how as PlayedSource)) return undefined;
+  if (!isScore(r.score) || !SOURCES.includes(r.how as PlayedSource)) return undefined;
   if (r.country !== undefined && !isCountry(r.country)) return undefined;
   if (r.balls !== undefined && !isBallCount(r.balls)) return undefined;
   if (r.avatar !== undefined && !isAvatarHash(r.avatar)) return undefined;
@@ -411,7 +412,7 @@ export function loadRankings(file: string, now = new Date()): { store: RankingSt
   // Relus sans revérifier chaque signature (ils l'ont été à l'arrivée) : seulement leur forme.
   const scores = (Array.isArray(raw.scores) ? raw.scores : []).filter((s): s is RankedScore => {
     const r = s as RankedScore;
-    return !!r && typeof r === 'object' && isPlayerPublicKey(r.key) && isBoard(r.board) && isIso(r.at) && Number.isSafeInteger(r.score) && r.score > 0 && typeof r.sig === 'string' && !!r.table?.title && typeof r.name === 'string' && (r.avatar === undefined || isAvatarHash(r.avatar));
+    return !!r && typeof r === 'object' && isPlayerPublicKey(r.key) && isBoard(r.board) && isIso(r.at) && isScore(r.score) && typeof r.sig === 'string' && !!r.table?.title && typeof r.name === 'string' && (r.avatar === undefined || isAvatarHash(r.avatar));
   });
   const hidden = (Array.isArray(raw.hidden) ? raw.hidden : []).filter((h): h is string => typeof h === 'string' && /^[sk]:.{1,200}$/.test(h));
   return { store: { v, scores, hidden }, ...(v > RANKINGS_VERSION ? { newer: true } : {}) };

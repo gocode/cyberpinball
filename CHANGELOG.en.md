@@ -9,6 +9,7 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- Absurd score (billions of billions of points) published after merely launching a table: ROM memory that was never written is no longer taken for a score. Nothing is read, published or counted towards your levels from it, and the value already kept disappears from your rankings.
 - Patched VPX, set 20: on WPC95 tables whose script reads ROM outputs 37 to 40, these outputs reach the table again. On Medieval Madness, the drawbridge goes down on the playfield, not only on the DMD, and the castle can be destroyed.
 - In-game settings: when your flippers are on the gamepad but a MagnaSave is still on a keyboard key (cabinet without those buttons), Credit + Start opens them too. On-screen help names your cabinet's combination.
 - Framing: some TVs, LG ones in particular, report a size of 160 × 90 cm whatever the model. Cyber Pinball no longer takes it as the real one, and removes from VPX the size it had written from it.

@@ -15,6 +15,7 @@ import * as path from 'node:path';
 import type { RomMemory } from './ballcount';
 import type { HighScore } from './highscores';
 import { t } from './i18n';
+import { isErased, isScore } from './score';
 
 interface Descriptor {
   start?: unknown;
@@ -79,17 +80,16 @@ function place(p: ReturnType<typeof parts>, d: { start?: unknown; end?: unknown;
   return { at, length };
 }
 
-function readScore(p: ReturnType<typeof parts>, d: Descriptor | undefined, nv: Buffer): number | undefined {
+/** Le nombre d'une place ; null : aucun nombre là (jamais écrite, ou hors de toute partie) ; undefined : illisible. */
+function readNumber(p: ReturnType<typeof parts>, d: Descriptor | undefined, nv: Buffer): number | null | undefined {
   const where = place(p, d, nv);
-  if (!where || (d!.nibble ?? 'both') !== 'both') return undefined;
+  if (!where || (d!.nibble ?? 'both') !== 'both' || (d!.encoding !== 'int' && d!.encoding !== 'bcd')) return undefined;
   const bytes = [...nv.subarray(where.at, where.at + where.length)];
+  if (isErased(bytes)) return null;
   const ordered = (d!.endian ?? (p.little ? 'little' : 'big')) === 'little' ? bytes.reverse() : bytes;
-  if (d!.encoding === 'int') return ordered.reduce((n, b) => n * 256 + b, 0);
-  if (d!.encoding === 'bcd') {
-    if (ordered.some((b) => (b & 15) > 9 || b >> 4 > 9)) return undefined;
-    return ordered.reduce((n, b) => n * 100 + (b >> 4) * 10 + (b & 15), 0);
-  }
-  return undefined;
+  if (d!.encoding === 'bcd' && ordered.some((b) => (b & 15) > 9 || b >> 4 > 9)) return undefined;
+  const n = d!.encoding === 'int' ? ordered.reduce((sum, b) => sum * 256 + b, 0) : ordered.reduce((sum, b) => sum * 100 + (b >> 4) * 10 + (b & 15), 0);
+  return n === 0 || isScore(n) ? n : null;
 }
 
 function readInitials(p: ReturnType<typeof parts>, d: Descriptor | undefined, nv: Buffer): string | undefined {
@@ -105,39 +105,58 @@ function readInitials(p: ReturnType<typeof parts>, d: Descriptor | undefined, nv
   return clean || undefined;
 }
 
-/** Le tableau de la machine, de la première place à la dernière ; undefined si la carte ne le décrit pas. */
+/**
+ * Le tableau de la machine, de la première place à la dernière, les places jamais écrites laissées de
+ * côté ; undefined si la carte ne le décrit pas ou s'il n'y a rien à y lire.
+ */
 export function readRomRecords(memory: RomMemory, nv: Buffer): HighScore[] | undefined {
   const p = parts(memory);
   if (!p.scores.length) return undefined;
   const out: HighScore[] = [];
   for (const [i, entry] of p.scores.entries()) {
-    const score = readScore(p, entry.score, nv);
+    const score = readNumber(p, entry.score, nv);
     if (score === undefined) return undefined;
+    if (score === null) continue;
     const initials = readInitials(p, entry.initials, nv)?.toUpperCase();
     out.push({ rank: i + 1, score, ...(initials ? { initials } : {}) });
   }
-  return out;
+  return out.length ? out : undefined;
+}
+
+/**
+ * Les places des joueurs de la dernière partie, telles que la mémoire les garde : un nombre, ou null
+ * quand il n'y en a aucun ; undefined si la carte ne les décrit pas ou si l'une est illisible.
+ */
+function lastGameSlots(memory: RomMemory, nv: Buffer): (number | null)[] | undefined {
+  const p = parts(memory);
+  const state = (memory.map as { game_state?: { scores?: unknown; player_count?: Descriptor } }).game_state;
+  if (!state || !Array.isArray(state.scores) || !state.scores.length) return undefined;
+  const all = state.scores as Descriptor[];
+  // Nombre de joueurs de la partie, s'il se lit : les places au-delà gardent parfois une partie plus ancienne.
+  const count = state.player_count ? readNumber(p, { ...state.player_count, length: state.player_count.length ?? 1 }, nv) : undefined;
+  const slots: (number | null)[] = [];
+  for (const d of typeof count === 'number' && count >= 1 && count <= all.length ? all.slice(0, count) : all) {
+    const score = readNumber(p, d, nv);
+    if (score === undefined) return undefined;
+    slots.push(score);
+  }
+  return slots;
 }
 
 /**
  * Scores de la dernière partie, joueur par joueur, tels que la ROM les garde dans sa mémoire après
  * la partie (« game_state » de la carte : scores, et player_count quand la carte le décrit) ;
  * undefined si la carte ne les décrit pas ou s'ils sont illisibles. Pour le tableau des scores
- * (scoreboard.ts) : une partie solo n'a pas d'autre source de son score final.
+ * (scoreboard.ts) : une partie solo n'a pas d'autre source de son score final. Une place sans aucun
+ * nombre (jamais écrite) vaut zéro : pas de score.
  */
 export function readRomLastGame(memory: RomMemory, nv: Buffer): number[] | undefined {
-  const p = parts(memory);
-  const state = (memory.map as { game_state?: { scores?: unknown; player_count?: Descriptor } }).game_state;
-  if (!state || !Array.isArray(state.scores) || !state.scores.length) return undefined;
-  const scores: number[] = [];
-  for (const d of state.scores as Descriptor[]) {
-    const score = readScore(p, d, nv);
-    if (score === undefined) return undefined;
-    scores.push(score);
-  }
-  // Nombre de joueurs de la partie, s'il se lit : les places au-delà gardent parfois une partie plus ancienne.
-  const count = state.player_count ? readScore(p, { ...state.player_count, length: state.player_count.length ?? 1 }, nv) : undefined;
-  return count !== undefined && count >= 1 && count <= scores.length ? scores.slice(0, count) : scores;
+  return lastGameSlots(memory, nv)?.map((s) => s ?? 0);
+}
+
+/** Combien de joueurs de la dernière partie ont une place sans aucun nombre (pour le journal). */
+export function romBlankScores(memory: RomMemory, nv: Buffer): number {
+  return lastGameSlots(memory, nv)?.filter((s) => s === null).length ?? 0;
 }
 
 function encodeScore(p: ReturnType<typeof parts>, d: Descriptor, length: number, score: number): Buffer | undefined {
