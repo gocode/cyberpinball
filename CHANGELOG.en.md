@@ -9,6 +9,9 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- DudesCab in MX mode: its addressable LEDs now follow the front-end, read from the board with nothing to describe; USB is handed back to DOF before a game. Thanks to lechable472-cloud for this contribution.
+- Games: Diapason, the Cyber Pinball rhythm game, is in the grid with nothing to install. Confirm opens it on the playfield, backglass and DMD; the Jukebox music stops; quitting from its home screen returns to the wheel. It can be moved in the list, but not removed.
+- Games: the screens now say "Confirm" where they said "Start", and the catalog mentions "MagnaSave" only when a cabinet MagnaSave is free.
 - "Game parts": the "DMD colors (altcolor)" line is now "DMD colorization", and its screen names the accepted formats (Serum, PIN2DMD .pal and .vni, or .pac).
 - Searching for a colorization: .pac results are recognized, the web search no longer asks for Serum only, and each offer from the table database shows its format (Serum or Pin2DMD).
 - New: a "Games" entry on the wheel (beta) to launch more than pinball from the cabinet. Games open on the backglass, or on the playfield in portrait if you prefer, and Exit held 1 s closes them and returns to the wheel.

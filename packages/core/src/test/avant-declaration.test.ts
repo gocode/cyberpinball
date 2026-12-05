@@ -37,6 +37,8 @@ const REVIEWED = new Set([
   // après un geste sur la roue.
   'loadCabinetMemo',
   'rootAccessCombo',
+  // Diapason : ses fenêtres ne sont lues avant sa déclaration que par les captures d'un essai (captureExtras).
+  'rhythmGame',
   // Mode débogage (23/11/2026) : lu par le rapport technique (debugReport), seulement quand le joueur en envoie un.
   // Ses propres rappels (vr, windows, table…) lisent des blocs déclarés plus bas : sa première mesure est donc
   // différée (setImmediate dans createDebug) et isolée (une erreur est journalisée, jamais lancée) ; garde plus bas.

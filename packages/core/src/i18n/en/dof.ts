@@ -335,6 +335,10 @@ export const messages: Record<string, string> = {
   'Ta configuration du configtool a des LED adressables (contrôleur {n}) mais rien ne dit à DOF où elles sont branchées : décris tes bandes dans « Bandes de LED adressables… »{port}.':
     'Your configtool configuration has addressable LEDs (controller {n}) but nothing tells DOF where they are connected: describe your strips in “Addressable LED strips…”{port}.',
   ' (port série {port} branché : sans doute leur contrôleur)': ' (serial port {port} connected: probably their controller)',
+  'La DudesCab ne répond pas : débranche puis rebranche son câble USB.': 'The DudesCab does not answer: unplug its USB cable, then plug it back in.',
+  'Impossible d’ouvrir la DudesCab : un autre logiciel la tient peut-être.': 'Cannot open the DudesCab: another program may be holding it.',
+  'La DudesCab n’a pas reçu toute l’image.': 'The DudesCab did not receive the whole frame.',
+  'Les bandes de la DudesCab ont changé : elles seront relues dans un instant.': 'The DudesCab strips have changed: they will be read again shortly.',
   'Tes fichiers du configtool attendent des LED adressables : dis ici où elles sont branchées': 'Your configtool files expect addressable LEDs: say here where they are connected',
   'Son Cabinet.xml (LED adressables) est repris aussi, avec un GlobalConfig de Cyber Pinball qui le désigne.': 'Its Cabinet.xml (addressable LEDs) is reused too, with a Cyber Pinball GlobalConfig pointing to it.',
 };

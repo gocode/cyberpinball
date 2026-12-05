@@ -1,8 +1,8 @@
 // Rubrique Jeux (04/12/2026, d'après les maquettes validées) : des jeux autres que des flippers lancés
-// depuis la borne. Deux sources aujourd'hui : le catalogue (jeux-catalogue.ts, téléchargés chez leur
-// auteur puis vérifiés, jeux-installation.ts) et les jeux déjà installés que le joueur ajoute. Prévus,
-// pas encore faits : un jeu intégré au logiciel (le jeu de rythme) et un émulateur avec sa ROM ; leurs
-// entrées sont lues et gardées, sans être lancées par ce module.
+// depuis la borne. Trois sources : le catalogue (jeux-catalogue.ts, téléchargés chez leur auteur puis
+// vérifiés, jeux-installation.ts), les jeux déjà installés que le joueur ajoute, et les jeux intégrés au
+// logiciel (BUILTIN_GAMES), toujours à la liste, ouverts par le front-end. Prévu, pas encore fait : un
+// émulateur avec sa ROM ; ses entrées sont lues et gardées, sans être lancées.
 //
 // La liste est écrite dans jeux.json (dossier des données), dans l'ordre montré. Les programmes ajoutés
 // par le joueur restent à leur place : jamais copiés, jamais effacés.
@@ -41,7 +41,7 @@ export interface GameEntry {
   image?: string;
   /** 'catalogue' : la version installée. */
   version?: string;
-  /** 'integre' : nom du jeu intégré (prévu). */
+  /** 'integre' : lequel (BUILTIN_GAMES) ; un nom inconnu, d'une version plus récente, est gardé. */
   module?: string;
   /** 'emulateur' : émulateur et ROM (prévus). */
   emulator?: string;
@@ -53,6 +53,22 @@ export interface GameEntry {
 export interface GamesStore {
   version: 1;
   games: GameEntry[];
+}
+
+/** Un jeu livré avec le logiciel : rien à installer, et il ne se retire pas de la liste. */
+export interface BuiltinGameDef {
+  /** Identité à la liste (réservée : gameId ne la donne à aucun jeu ajouté). */
+  id: string;
+  /** Ce que le front-end ouvre. */
+  module: string;
+  name: string;
+}
+
+export const BUILTIN_GAMES: readonly BuiltinGameDef[] = [{ id: 'diapason', module: 'rythme', name: 'Diapason' }]; // i18n-ignore : nom du jeu
+
+/** Entrée d'un jeu intégré que cette version connaît. */
+export function isBuiltinGame(entry: Pick<GameEntry, 'kind' | 'module'>): boolean {
+  return entry.kind === 'integre' && BUILTIN_GAMES.some((b) => b.module === entry.module);
 }
 
 export function gamesFile(dataDir: string): string {
@@ -97,6 +113,7 @@ export function parseGameEntry(raw: unknown): GameEntry | undefined {
   return entry;
 }
 
+/** La liste du joueur, dans son ordre ; un jeu intégré qui n'y est pas encore arrive à la fin. */
 export function loadGames(dataDir: string): GamesStore {
   const { value } = readKeptJson(gamesFile(dataDir));
   const list = (value as { games?: unknown } | undefined)?.games;
@@ -104,6 +121,12 @@ export function loadGames(dataDir: string): GamesStore {
   for (const raw of Array.isArray(list) ? list : []) {
     const entry = parseGameEntry(raw);
     if (entry && !games.some((g) => g.id === entry.id)) games.push(entry);
+  }
+  for (const builtin of BUILTIN_GAMES) {
+    if (games.some((g) => g.kind === 'integre' && g.module === builtin.module)) continue;
+    // Son identité est déjà celle d'un jeu ajouté avant qu'il existe : il en prend une autre.
+    const id = freeId(builtin.id, (candidate) => games.some((g) => g.id === candidate));
+    games.push({ id, kind: 'integre', name: builtin.name, module: builtin.module, screen: 'playfield', profile: 'aucun', hideJoystick: false, added: new Date(0).toISOString() });
   }
   return { version: 1, games };
 }
@@ -120,6 +143,13 @@ export function addCatalogEntry(store: GamesStore, game: CatalogGame, now = new 
   return { ...store, games: [...store.games, entry] };
 }
 
+/** `base`, ou la première de `base-2`, `base-3`… qui n'est pas prise. */
+function freeId(base: string, taken: (id: string) => boolean): string {
+  let id = base;
+  for (let i = 2; taken(id); i++) id = `${base}-${i}`;
+  return id;
+}
+
 export function gameId(store: GamesStore, name: string): string {
   const base =
     name
@@ -129,10 +159,7 @@ export function gameId(store: GamesStore, name: string): string {
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
       .slice(0, 40) || 'jeu';
-  const taken = (id: string) => store.games.some((g) => g.id === id) || Boolean(catalogGame(id));
-  let id = base;
-  for (let i = 2; taken(id); i++) id = `${base}-${i}`;
-  return id;
+  return freeId(base, (id) => store.games.some((g) => g.id === id) || Boolean(catalogGame(id)) || BUILTIN_GAMES.some((b) => b.id === id));
 }
 
 export interface OwnGame {
@@ -165,8 +192,9 @@ export function updateGameEntry(store: GamesStore, id: string, patch: Partial<Om
   return { ...store, games: store.games.map((g) => (g.id === id ? { ...g, ...patch } : g)) };
 }
 
+/** Retire un jeu de la liste ; un jeu intégré y reste. */
 export function removeGameEntry(store: GamesStore, id: string): GamesStore {
-  return { ...store, games: store.games.filter((g) => g.id !== id) };
+  return { ...store, games: store.games.filter((g) => g.id !== id || isBuiltinGame(g)) };
 }
 
 /** Déplace un jeu de `delta` places dans la liste. */
@@ -206,7 +234,8 @@ export interface GameLaunch {
 
 /**
  * De quoi lancer le jeu sur un écran de `screen`. undefined : ce jeu ne se lance pas par un programme
- * (intégré, émulateur : prévus). `gamesDir` : dossier des jeux installés (jeux-installation.ts).
+ * (intégré : ouvert par le front-end ; émulateur : prévu). `gamesDir` : dossier des jeux installés
+ * (jeux-installation.ts).
  */
 export function gameLaunch(entry: GameEntry, gamesDir: string, screen: Pick<ScreenRect, 'width' | 'height'>): GameLaunch | undefined {
   const hide = entry.hideJoystick ? HIDE_JOYSTICK_ENV : {};

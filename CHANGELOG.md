@@ -11,6 +11,9 @@ son interface).
 
 ## 0.2.6
 
+- DudesCab en mode MX : ses LED adressables suivent maintenant le front-end, lues sur la carte sans rien décrire ; l'USB est rendu à DOF avant la partie. Merci à lechable472-cloud pour cette contribution.
+- Jeux : Diapason, le jeu de rythme de Cyber Pinball, est dans la grille sans rien à installer. Valider l'ouvre sur le playfield, le fronton et le DMD ; la musique du Juke-box s'arrête ; le quitter depuis son accueil ramène à la roue. Il se déplace dans la liste, mais ne se retire pas.
+- Jeux : les écrans disent « Valider » là où ils disaient « Start », et le catalogue n'annonce « MagnaSave » que si un MagnaSave de la borne est libre.
 - "Parties du jeu" : la ligne "Couleurs du DMD (altcolor)" s'appelle "Colorisation du DMD", et son écran dit les formats acceptés (Serum, PIN2DMD .pal et .vni, ou .pac).
 - Recherche d'une colorisation : les résultats en .pac sont reconnus, la recherche sur le web ne demande plus seulement du Serum, et chaque proposition de la base des tables indique son format (Serum ou Pin2DMD).
 - Nouveau : une entrée "Jeux" dans la roue (bêta) pour lancer depuis la borne autre chose que des flippers. Les jeux s'ouvrent au fronton, ou au playfield en portrait au choix, et Exit maintenu 1 s les ferme pour revenir à la roue.

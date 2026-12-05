@@ -96,7 +96,7 @@ export const NEWS: readonly NewsItem[] = [
     get detail() { return t('Une entrée Jeux dans la roue : des jeux gratuits et les tiens, joués avec les boutons de la borne.'); },
     get more() {
       return [
-        t('Le médaillon Jeux ouvre la grille au fronton et la fiche du jeu au playfield : les flippers choisissent, Start joue, Start tenu ou un MagnaSave ouvre ses réglages.'),
+        t('Le médaillon Jeux ouvre la grille au fronton et la fiche du jeu au playfield : les flippers choisissent, Valider joue, Valider tenu ou un MagnaSave libre ouvre ses réglages.'),
         t('« Ajouter un jeu » propose des jeux gratuits, pris chez leur auteur et vérifiés, ou le programme d’un jeu déjà installé sur la borne.'),
         t('En jeu, les boutons de la borne envoient ses touches ; Exit maintenu 1 s le ferme et revient à la roue.'),
       ];
