@@ -41,6 +41,8 @@ export interface B2sImage {
 export interface B2sImages {
   backglass?: B2sImage;
   dmd?: B2sImage;
+  /** L'image FullDMD affiche elle-même les afficheurs à segments de la ROM (romScoreOnDmd). */
+  dmdScore?: boolean;
   /** Ce qui a empêché une extraction (fichier illisible, image tronquée…), en français. */
   problems?: string[];
 }
@@ -51,7 +53,7 @@ export function b2sCacheDir(dataDir: string): string {
 }
 
 /** Change quand la façon d'extraire change : les entrées plus anciennes sont refaites. */
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
 const MANIFEST_SUFFIX = '.b2s.json';
 const TEMP_MARK = '.tmp-';
 const CHUNK = 1024 * 1024;
@@ -63,6 +65,7 @@ interface Manifest {
   mtimeMs: number;
   backglass?: Omit<B2sImage, 'file'> & { file: string };
   dmd?: Omit<B2sImage, 'file'> & { file: string };
+  dmdScore?: boolean;
   problems?: string[];
 }
 
@@ -151,6 +154,7 @@ async function loadOrExtract(file: string, cacheDir: string): Promise<B2sImages>
     await fs.promises.mkdir(cacheDir, { recursive: true });
     const found = await scanB2s(file);
     problems.push(...found.problems);
+    if (romScoreOnDmd(found.scores)) result.dmdScore = true;
     const backglass = B2S_BACKGLASS_ELEMENTS.map((name) => found.values.get(name)).filter((v) => v !== undefined);
     for (const range of backglass) {
       const image = await extract(file, range, path.join(cacheDir, `${stamp}.backglass`), problems);
@@ -181,6 +185,7 @@ async function loadOrExtract(file: string, cacheDir: string): Promise<B2sImages>
         mtimeMs: stat.mtimeMs,
         ...(result.backglass ? { backglass: { ...result.backglass, file: path.basename(result.backglass.file) } } : {}),
         ...(result.dmd ? { dmd: { ...result.dmd, file: path.basename(result.dmd.file) } } : {}),
+        ...(result.dmdScore ? { dmdScore: true } : {}),
         ...(result.problems ? { problems: result.problems } : {}),
       };
       await writeFileAtomicAsync(manifestFile, JSON.stringify(manifest, null, 2));
@@ -205,6 +210,7 @@ function fromManifest(m: Manifest, cacheDir: string): B2sImages {
   const result: B2sImages = {};
   if (m.backglass) result.backglass = { ...m.backglass, file: path.join(cacheDir, m.backglass.file) };
   if (m.dmd) result.dmd = { ...m.dmd, file: path.join(cacheDir, m.dmd.file) };
+  if (m.dmdScore) result.dmdScore = true;
   if (m.problems?.length) result.problems = [...m.problems];
   return result;
 }
@@ -260,14 +266,18 @@ function isSpace(c: number): boolean {
  * suivant, et seules les balises voulues sont lues en détail. La lecture
  * s'arrête à </Images>.
  */
-export async function scanB2s(file: string): Promise<{ values: Map<B2sElement, ValueRange>; bulbs: B2sBulb[]; problems: string[] }> {
+export async function scanB2s(file: string): Promise<{ values: Map<B2sElement, ValueRange>; bulbs: B2sBulb[]; scores: B2sScore[]; problems: string[] }> {
   const values = new Map<B2sElement, ValueRange>();
   const problems: string[] = [];
   /** Attributs de chaque <Bulb> (octets de leur valeur), lus après le passage. */
   const bulbRanges: Map<string, ByteRange>[] = [];
+  /** De même pour chaque <Score> (afficheur de score posé sur une image). */
+  const scoreRanges: Map<string, ByteRange>[] = [];
+  /** Attributs de la balise en cours, et la liste qui les reçoit à sa fermeture. */
   let bulb: Map<string, ByteRange> | undefined;
+  let list = bulbRanges;
   const closeTag = () => {
-    if (bulb) bulbRanges.push(bulb);
+    if (bulb) list.push(bulb);
     bulb = undefined;
   };
   type State = 'text' | 'name' | 'tag' | 'attr' | 'eq' | 'value';
@@ -323,7 +333,8 @@ export async function scanB2s(file: string): Promise<{ values: Map<B2sElement, V
             break;
           }
           element = WANTED.has(name) ? (name as B2sElement) : undefined;
-          bulb = name === 'Bulb' ? new Map() : undefined;
+          list = name === 'Score' ? scoreRanges : bulbRanges;
+          bulb = name === 'Bulb' || name === 'Score' ? new Map() : undefined;
           state = element || bulb ? 'tag' : 'text';
           continue;
         }
@@ -377,7 +388,26 @@ export async function scanB2s(file: string): Promise<{ values: Map<B2sElement, V
   if (state === 'value' && element && attr === 'Value' && !values.has(element)) {
     problems.push(`${element} est tronqué dans ${path.basename(file)} (fin de fichier dans la valeur).`); // i18n-ignore : diagnostic gardé dans le cache, jamais affiché
   }
-  return { values, bulbs: await readBulbs(file, bulbRanges), problems };
+  return { values, bulbs: await readBulbs(file, bulbRanges), scores: await readScores(file, scoreRanges), problems };
+}
+
+/** Un <Score> de <Scores> : un afficheur que le plugin B2S dessine sur une image et que la partie anime. */
+export interface B2sScore {
+  /** « Backglass » ou « DMD » : l'image sur laquelle il se pose. */
+  parent: string;
+  /** « Dream7LED14 », « RenderedLED… » (segments), ou un rouleau de table électromécanique. */
+  reelType: string;
+  digits: number;
+  visible: boolean;
+}
+
+/** En dessous, les afficheurs montrés sont un compteur de crédits ou de billes, pas le score. */
+const SCORE_DIGITS = 12;
+
+/** L'image FullDMD affiche elle-même le score à segments : assez de chiffres LED visibles posés sur elle. */
+export function romScoreOnDmd(scores: B2sScore[]): boolean {
+  const shown = scores.filter((s) => s.visible && s.parent === 'DMD' && /led/i.test(s.reelType));
+  return shown.reduce((sum, s) => sum + s.digits, 0) >= SCORE_DIGITS;
 }
 
 /** Une ampoule de <Illumination> : où elle se pose, et l'image qu'elle allume. */
@@ -403,11 +433,12 @@ export interface B2sBulb {
 /** Au-delà, un attribut n'est pas un petit champ (c'est une image) : pas relu. */
 const SMALL_ATTRIBUTE = 512;
 
-async function readBulbs(file: string, list: Map<string, ByteRange>[]): Promise<B2sBulb[]> {
+/** Relit les petits attributs de chaque balise repérée. */
+async function readTags<T>(file: string, list: Map<string, ByteRange>[], read: (text: (name: string) => Promise<string>, attrs: Map<string, ByteRange>) => Promise<T>): Promise<T[]> {
   if (!list.length) return [];
   const fd = await fs.promises.open(file, 'r');
   try {
-    const out: B2sBulb[] = [];
+    const out: T[] = [];
     for (const attrs of list) {
       const text = async (name: string): Promise<string> => {
         const r = attrs.get(name);
@@ -416,27 +447,42 @@ async function readBulbs(file: string, list: Map<string, ByteRange>[]): Promise<
         await fd.read(buf, 0, buf.length, r.start);
         return buf.toString('utf8').replace(ENTITY, entity);
       };
-      const num = async (name: string) => Number.parseInt(await text(name), 10) || 0;
-      const color = (await text('LightColor')).split('.').map((v) => Number.parseInt(v, 10));
-      const image = attrs.get('Image');
-      out.push({
-        name: await text('Name'),
-        parent: (await text('Parent')) || 'Backglass',
-        visible: (await text('Visible')) !== '0',
-        snippet: (await text('IsImageSnippit')) === '1',
-        x: await num('LocX'),
-        y: await num('LocY'),
-        width: await num('Width'),
-        height: await num('Height'),
-        ...(color.length === 3 && color.every((v) => v >= 0 && v <= 255) ? { lightColor: color as [number, number, number] } : {}),
-        text: await text('Text'),
-        ...(image && image.end > image.start ? { image } : {}),
-      });
+      out.push(await read(text, attrs));
     }
     return out;
   } finally {
     await fd.close();
   }
+}
+
+function readScores(file: string, list: Map<string, ByteRange>[]): Promise<B2sScore[]> {
+  return readTags(file, list, async (text) => ({
+    parent: (await text('Parent')) || 'Backglass',
+    reelType: await text('ReelType'),
+    digits: Number.parseInt(await text('Digits'), 10) || 0,
+    visible: (await text('DisplayState')) !== '1',
+  }));
+}
+
+function readBulbs(file: string, list: Map<string, ByteRange>[]): Promise<B2sBulb[]> {
+  return readTags(file, list, async (text, attrs) => {
+    const num = async (name: string) => Number.parseInt(await text(name), 10) || 0;
+    const color = (await text('LightColor')).split('.').map((v) => Number.parseInt(v, 10));
+    const image = attrs.get('Image');
+    return {
+      name: await text('Name'),
+      parent: (await text('Parent')) || 'Backglass',
+      visible: (await text('Visible')) !== '0',
+      snippet: (await text('IsImageSnippit')) === '1',
+      x: await num('LocX'),
+      y: await num('LocY'),
+      width: await num('Width'),
+      height: await num('Height'),
+      ...(color.length === 3 && color.every((v) => v >= 0 && v <= 255) ? { lightColor: color as [number, number, number] } : {}),
+      text: await text('Text'),
+      ...(image && image.end > image.start ? { image } : {}),
+    };
+  });
 }
 
 // ---------- Second passage : décodage vers le cache ----------

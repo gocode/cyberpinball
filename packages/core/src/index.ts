@@ -141,6 +141,7 @@ export * from './medias';
 export * from './made-media';
 export * from './pinballfx-media-pack';
 export * from './b2simage';
+export * from './b2sdmd';
 export * from './png';
 export * from './siteicon';
 export * from './mediaerrors';
