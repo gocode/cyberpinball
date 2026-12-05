@@ -56,6 +56,7 @@ import {
   BASE, IMMINENT_MS, coordinationDir, expectedPublicationMs, expectedSuiteMs, git, imminent, lockHolder, mainBusy, mainDir, readDurations, readJson, readQueue,
   recordPublication, sleep, tryLock, writeJson,
 } from './coordination.mjs';
+import { outilsWindowsEnTete } from './chemin-windows.mjs';
 import { versionOnlyDiff } from './compilation-faite.mjs';
 import { SANS_TESTS_RAPIDES } from './avant-fusion.mjs';
 import { shortReport } from './sortie-tests.mjs';
@@ -1030,6 +1031,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     }
   };
   const say = (text) => write(`[${new Date().toLocaleTimeString('fr-FR')}] ${text}\n`);
+  // Suite et publication héritent de ce PATH, même si le train vient d'une session lancée depuis Git Bash.
+  outilsWindowsEnTete();
   try {
     // Le journal garde les derniers tours seulement.
     if (fs.statSync(journal).size > 2_000_000) fs.writeFileSync(journal, fs.readFileSync(journal, 'utf8').slice(-500_000));

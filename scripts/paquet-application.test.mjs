@@ -147,3 +147,16 @@ test('fabrication : chaque script chargé par son nom (path.join(__dirname, …)
   // adblock-preload.js est copié tel quel depuis le paquet de Ghostery (fabriquer.mjs).
   assert.deepEqual([...named].filter((name) => !builtApart(name)).sort(), []);
 });
+
+// Lancé depuis Git Bash, 'tar.exe' désigne le GNU tar de Git : il lit "C:\..." comme une machine distante
+// ("Cannot connect to C: resolve failed") et n'écrit pas de zip. La préversion de la série VPX 19 en est tombée.
+test('paquet : aucun script ne lance le tar trouvé dans le PATH, seulement celui de Windows (windowsTar)', () => {
+  const scripts = path.dirname(fileURLToPath(import.meta.url));
+  const appel = /\b(spawn|spawnSync|execFile|execFileSync|exec|execSync|run)\(\s*['"\u0060]tar(\.exe)?['"\u0060 ]/;
+  assert.ok(appel.test("run('tar.exe', ['-xf'])") && appel.test("spawnSync('tar', [])"), 'la recherche voit bien un appel nu');
+  const fautifs = fs
+    .readdirSync(scripts)
+    .filter((f) => /\.(mjs|cjs|js)$/.test(f) && !/\.test\./.test(f))
+    .filter((f) => appel.test(fs.readFileSync(path.join(scripts, f), 'utf8')));
+  assert.deepEqual(fautifs, []);
+});
