@@ -366,7 +366,7 @@ export const messages: Record<string, string> = {
   'version sans auteur': 'version with no author',
   'Fronton (.directb2s)': 'Backglass (.directb2s)',
   'Sons remasterisés (altsound)': 'Remastered sounds (altsound)',
-  'Couleurs du DMD (altcolor)': 'DMD colors (altcolor)',
+  'Colorisation du DMD': 'DMD colorization',
   Musique: 'Music',
   'Point de vue (POV)': 'Point of view (POV)',
   'déjà installée sur cette borne': 'already installed on this cabinet',

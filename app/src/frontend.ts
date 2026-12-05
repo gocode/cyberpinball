@@ -3846,6 +3846,10 @@ function newsReach(target: NewsReach, back: () => void): { run?: () => void; gon
         if (table.emulator !== 'vpx') return { gone: t('Indisponible : choisis une table VPX sur la roue') };
         return { run: () => library.openPov(table, back) };
       }
+      if (target.part === 'colors') {
+        if (table.emulator !== 'vpx') return { gone: t('Indisponible : choisis une table VPX sur la roue') };
+        return { run: () => library.openColors(table, back) };
+      }
       if (target.part === 'credits') return { run: () => library.credits.open(table) };
       if (target.part === 'scores') return { run: () => library.openScores(table, 'world', 'week', back) };
       return { run: () => library.openSheet(table) };

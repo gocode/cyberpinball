@@ -37,6 +37,8 @@ const MAX_CANDIDATES_DEEP = 12;
 
 export interface VpsTableFile {
   id: string;
+  /** Colorisations : « Serum » ou « Pin2DMD ». */
+  type?: string;
   authors?: string[];
   version?: string;
   tableFormat?: string;

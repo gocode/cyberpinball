@@ -131,7 +131,6 @@ export const messages: Record<string, string> = {
     'Each table can also have its own: another style, the supplied POV or a community one, and a way back. Tables taken over from another installation keep the framing they had.',
   'Menu système › Ma borne › VPX › Cadrage des tables': 'System menu › My cabinet › VPX › Table framing',
 
-  'Menu système › Ma borne › Télécommande du téléphone': 'System menu › My cabinet › Phone remote',
 
   'La table en relief avec de simples lunettes rouge et cyan, et avec la Vision 3D si tu veux.': 'The table in 3D with simple red and cyan glasses, and with 3D vision if you like.',
   'Mets des lunettes à filtres colorés : rouge / cyan, vert / magenta ou ambre / bleu. Le plateau sort de l’écran ; avec la Vision 3D, le relief suit aussi ta tête.':
@@ -183,10 +182,11 @@ export const messages: Record<string, string> = {
   'Indisponible en mode invité': 'Not available in guest mode',
   'Indisponible sur cette borne': 'Not available on this cabinet',
   // La Communauté dans votre téléphone (18/11/2026)
-  "La Communauté dans ton téléphone": "The Community on your phone",
-  "Joueurs, profils, groupes, parties en direct, salons, classements et niveau, comme à la borne.": "Players, profiles, groups, live games, rooms, rankings and level, as on the cabinet.",
-  "L’onglet Communauté du téléphone reprend celle de la borne : ouvre le profil d’un joueur, réponds à une demande d’ami, rejoins un groupe public, ouvre une partie en direct, choisis ton salon.": "The phone’s Community tab mirrors the cabinet’s: open a player’s profile, answer a friend request, join a public group, open an live game, pick your room.",
-  "Dans Scores : ton niveau et tes badges, les classements de toutes tes tables, et la cloche de l’Activité récente en haut.": "In Scores: your level and badges, the rankings of all your tables, and the recent activity bell at the top.",
+  "Ton DMD en couleurs": "Your DMD in color",
+  "Des tables passent en couleurs : la colorisation Serum ou PIN2DMD se cherche depuis leur fiche.": "Some tables turn to color: search for their Serum or PIN2DMD colorization from their sheet.",
+  "« Gérer la table… › Parties du jeu › Colorisation du DMD » propose les fichiers de la base des tables, ceux que tu as déjà téléchargés et les résultats de VPForums et VPUniverse.": "\"Manage table… › Game parts › DMD colorization\" offers the files from the table database, those you have already downloaded and the results from VPForums and VPUniverse.",
+  "Les formats Serum (.cRZ) et PIN2DMD (.pal et .vni, ou .pac) sont joués. Une colorisation vaut pour une ROM précise, et toutes les tables n’en ont pas.": "Serum (.cRZ) and PIN2DMD (.pal and .vni, or .pac) formats are played. A colorization is made for one specific ROM, and not every table has one.",
+  "Fiche d’une table › Gérer la table… › Parties du jeu": "A table’s sheet › Manage table… › Game parts",
   'Ce qui fait ramer ta borne': 'What slows your cabinet down',
   'Les tables qui ont ramé, la cause mesurée pendant la partie et la solution, réunies dans un onglet.':
     'The tables that lagged, the cause measured during the game and the fix, gathered in one tab.',

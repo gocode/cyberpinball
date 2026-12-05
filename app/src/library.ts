@@ -7157,6 +7157,7 @@ export function createLibrary(host: LibraryHost) {
       openSheet(table, flash);
     },
     openPov: (table: TableEntry, back: () => void) => tablePov.open(table, back),
+    openColors: (table: TableEntry, back: () => void) => gameParts.openPartFrom(table, 'altcolor', back),
     openAdd,
     /** Opération longue : le message à l'écran, les touches ignorées (borne dédiée : l'autorisation de Windows). */
     task,

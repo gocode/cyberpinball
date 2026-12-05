@@ -11,6 +11,8 @@ son interface).
 
 ## 0.2.6
 
+- "Parties du jeu" : la ligne "Couleurs du DMD (altcolor)" s'appelle "Colorisation du DMD", et son écran dit les formats acceptés (Serum, PIN2DMD .pal et .vni, ou .pac).
+- Recherche d'une colorisation : les résultats en .pac sont reconnus, la recherche sur le web ne demande plus seulement du Serum, et chaque proposition de la base des tables indique son format (Serum ou Pin2DMD).
 - Nouveau : une entrée "Jeux" dans la roue (bêta) pour lancer depuis la borne autre chose que des flippers. Les jeux s'ouvrent au fronton, ou au playfield en portrait au choix, et Exit maintenu 1 s les ferme pour revenir à la roue.
 - Jeux : un catalogue de six jeux gratuits (Pixel Wheels, CaveExpress, Open Surge, X-Moto, Gunroar, Torus Trooper), téléchargés chez leur auteur, vérifiés avant installation et installés sans droits d'administrateur. Cyber Pinball n'en héberge aucun.
 - Jeux : "Ajouter un jeu" prend aussi un jeu déjà installé sur la borne (son programme .exe, depuis la borne ou ton téléphone), avec son nom, son image et son écran.

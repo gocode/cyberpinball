@@ -74,6 +74,8 @@ test('une partie absente est cherchée d’office partout : VPS, Téléchargemen
   }
   assert.equal(partSearchUrl('vpuniverse', 'The Goonies Never Say Die Pinball', 'pup'), 'https://vpuniverse.com/search/?q=goonies%20never&type=downloads_file&nodes=120&search_and_or=and&sortby=relevancy');
   assert.equal(partWebQuery('The Goonies Never Say Die Pinball (VPW 2021)', 'pup'), 'The Goonies Never Say Die Pinball pup-pack vpinball');
+  // Une colorisation n'est pas que Serum : les .pac et .pal/.vni se cherchent aussi.
+  assert.equal(partWebQuery('Monster Bash (Williams 1998)', 'altcolor'), 'Monster Bash colorization vpinball');
 });
 
 const GOONIES: VpsGame = { id: '34pZqivK', name: 'The Goonies Never Say Die Pinball', manufacturer: 'Original', year: 2021, type: 'SS', tableFiles: [{ id: 'g1', tableFormat: 'VPX', authors: ['VPW'], version: '1.5', urls: [{ url: 'https://vpuniverse.com/files/file/1-goonies/' }] }] };
@@ -122,6 +124,10 @@ test('résultats des sites : la partie d’après la catégorie ou le titre, le 
   assert.equal(hitPart(hit('Goonies', { category: { id: '120', label: 'PuP-Packs' } })), 'pup');
   assert.equal(hitPart({ ...hit('The Goonies Never Say Die PuP Pack'), site: 'vpforums' }), 'pup');
   assert.equal(hitPart({ ...hit('Goonies Never Say Die directB2S'), site: 'vpforums' }), 'b2s');
+  for (const title of ['Monster Bash PAC', 'MB_1.2.pac Monster Bash', 'Monster Bash PIN2DMD']) assert.equal(hitPart({ ...hit(title), site: 'vpforums' }), 'altcolor', title);
+  assert.equal(hitPart({ ...hit('Pac-Man directB2S'), site: 'vpforums' }), 'b2s');
+  assert.notEqual(hitPart({ ...hit('Pac Man VPX'), site: 'vpforums' }), 'altcolor');
+  assert.equal(partOffers([{ ...hit('Monster Bash PIN2DMD .pac'), site: 'vpforums' }], 'altcolor', 'Monster Bash').length, 1);
   const hits = [
     hit('The Goonies Never Say Die Pinball PuP-Pack', { category: { id: '120', label: 'PuP-Packs' }, downloads: 900 }),
     hit('The Goonies Pinball Adventure PuP-Pack', { category: { id: '120', label: 'PuP-Packs' }, downloads: 5000 }),

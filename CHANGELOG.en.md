@@ -9,6 +9,8 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- "Game parts": the "DMD colors (altcolor)" line is now "DMD colorization", and its screen names the accepted formats (Serum, PIN2DMD .pal and .vni, or .pac).
+- Searching for a colorization: .pac results are recognized, the web search no longer asks for Serum only, and each offer from the table database shows its format (Serum or Pin2DMD).
 - New: a "Games" entry on the wheel (beta) to launch more than pinball from the cabinet. Games open on the backglass, or on the playfield in portrait if you prefer, and Exit held 1 s closes them and returns to the wheel.
 - Games: a catalog of six free games (Pixel Wheels, CaveExpress, Open Surge, X-Moto, Gunroar, Torus Trooper), downloaded from their authors, checked before installation and installed without administrator rights. Cyber Pinball hosts none of them.
 - Games: "Add a game" also takes a game already installed on the cabinet (its .exe program, from the cabinet or your phone), with its name, image and screen.
