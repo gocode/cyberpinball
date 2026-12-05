@@ -283,7 +283,12 @@ export function movePath(from: string, to: string): void {
 }
 
 export function samePath(a: string, b: string): boolean {
-  return path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+  return pathKey(a) === pathKey(b);
+}
+
+/** The form under which samePath compares: a key for a Map or a Set of paths. */
+export function pathKey(p: string): string {
+  return path.resolve(p).toLowerCase();
 }
 
 /** true if child is inside parent (or is parent), case-insensitively. */

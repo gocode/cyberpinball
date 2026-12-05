@@ -28,6 +28,14 @@ import {
   wantedVolumes,
   withOutputVolume,
   withPupVolume,
+  PUP_DIRECT_ENV,
+  PUP_DIRECT_FILE,
+  PUP_DIRECT_READY_SUFFIX,
+  PUP_GAIN_MAX,
+  pupDirectFactor,
+  pupDirectReadyPid,
+  pupDirectText,
+  readPupGain,
   type CabinetAudio,
   type DmdMenuHost,
 } from '../index';
@@ -43,8 +51,9 @@ const { startPlayfieldVolume, startBackglassVolume } = app('playfield-volume.js'
   startPlayfieldVolume(game: object, host: object): object;
   startBackglassVolume(game: object, host: object): object;
 };
-const { startRelativeVolumes, startPupVolume, tableMixIds, tableMixRow, chooseTableMix } = app('table-mix.js') as {
+const { preparePupDirect, startRelativeVolumes, startPupVolume, tableMixIds, tableMixRow, chooseTableMix } = app('table-mix.js') as {
   startRelativeVolumes(game: object, real: object, log: (l: string) => void): { volume(c: string): number; note(c: string): string; set(c: string, v: number): string };
+  preparePupDirect(game: object, log: (l: string) => void): void;
   startPupVolume(game: object, log: (l: string) => void): { volume: number; note: string; set(v: number): string; end(): void } | undefined;
   tableMixIds(host: object): string[];
   tableMixRow(host: object, id: string): { volume: number; own: boolean };
@@ -232,6 +241,54 @@ test('PuP-Pack : la ligne seulement pour une table à PuP-Pack, effet annoncé �
   fs.writeFileSync(path.join(dir, 'Table.ini'), '[Player]\n');
   s.end();
   assert.equal(readPupVolume(iniOf(dir)), 150, 'VPX a réécrit ses réglages en quittant : réaffirmé');
+});
+
+test('PuP-Pack en direct : quel que soit le gain du lancement, le facteur mène au volume voulu', () => {
+  for (const atLaunch of [0, 5, 45, 80, 100, 150, 200]) {
+    const gain = readPupGain(withPupVolume('[Player]\n', atLaunch));
+    assert.ok(gain > 0, `${atLaunch} % : jamais un gain nul, qui ne remonterait pas en partie`);
+    assert.equal(readPupVolume(withPupVolume('[Player]\n', atLaunch)), atLaunch);
+    for (let wanted = 0; wanted <= PUP_GAIN_MAX; wanted += 5) {
+      const factor = pupDirectFactor(wanted, gain)!;
+      const told = Number(/^PUP (.+)$/m.exec(pupDirectText(1, factor))![1]);
+      assert.ok(Math.abs(told * gain - wanted / 100) < 1e-5, `${atLaunch} vers ${wanted}`);
+      assert.ok(told <= 4000, 'dans les bornes du plugin');
+    }
+  }
+  assert.equal(pupDirectFactor(50, 0), undefined, 'gain nul écrit à la main : pas en direct');
+  assert.equal(pupDirectReadyPid('pid 4242\n'), 4242);
+  assert.equal(pupDirectReadyPid(undefined), undefined);
+});
+
+test('PuP-Pack en direct : écrit pour le VPX qui s’est annoncé, sinon annoncé à la partie suivante', () => {
+  const dir = tmp();
+  const g = game(dir, { pup: true, ini: '[Player]\nAudioSource.PUP.Gain = 0\n' });
+  fs.mkdirSync(g.dataDir, { recursive: true });
+  const control = path.join(g.dataDir, PUP_DIRECT_FILE);
+  fs.writeFileSync(control, 'pid 1\nPUP 0\n');
+  fs.writeFileSync(control + PUP_DIRECT_READY_SUFFIX, 'pid 4242\n');
+  const before = process.env[PUP_DIRECT_ENV];
+  try {
+    preparePupDirect(g, () => undefined);
+    assert.equal(process.env[PUP_DIRECT_ENV], control);
+    assert.ok(!fs.existsSync(control) && !fs.existsSync(control + PUP_DIRECT_READY_SUFFIX), 'rien de la partie d’avant');
+    assert.equal(readPupGain(iniOf(dir)), 0.001, 'le gain nul d’avant est réparé avant le lancement');
+  } finally {
+    if (before === undefined) delete process.env[PUP_DIRECT_ENV];
+    else process.env[PUP_DIRECT_ENV] = before;
+  }
+  const s = startPupVolume(g, () => undefined)!;
+  assert.equal(s.volume, 0);
+  assert.match(s.set(5), /prochaine partie/, 'plugin pas annoncé');
+  fs.writeFileSync(control + PUP_DIRECT_READY_SUFFIX, 'pid 7\n');
+  assert.match(s.set(10), /prochaine partie/, 'la marque d’un autre VPX ne compte pas');
+  assert.ok(!fs.existsSync(control));
+  fs.writeFileSync(control + PUP_DIRECT_READY_SUFFIX, 'pid 4242\n');
+  assert.match(s.set(50), /en direct/);
+  assert.equal(fs.readFileSync(control, 'utf8'), 'pid 4242\nPUP 500\n');
+  assert.equal(readPupVolume(iniOf(dir)), 50, 'et gardé pour la table');
+  s.end();
+  assert.ok(!fs.existsSync(control));
 });
 
 test('son de la table dans les réglages : les lignes présentes, la valeur choisie relue, « comme le réglage général »', () => {

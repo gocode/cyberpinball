@@ -20,7 +20,7 @@ import * as path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { expectedPackNames, findPackRoot, isJunkName, isPackRoot, type PupLoadFacts } from './puppack';
 import { popperGameExe, vpxExesIn } from './autres-vpx';
-import { isInside, samePath } from './fileops';
+import { isInside, pathKey, samePath } from './fileops';
 import { PUP_FOLDER } from './pupdisabled';
 import { formatList, t } from './i18n';
 import { mediaGameNames, scanInstallation, type IncomingMedia } from './mediaimport';
@@ -800,13 +800,17 @@ function companionsOf(sources: ImportSource[], facts: (vpx: string) => Companion
   const layouts = new Map<string, { layout: InstallationLayout; medias?: Map<string, IncomingMedia[]> } | undefined>();
   const result: ImportSource[] = [...sources];
   const extra: ImportSource[] = [];
-  const taken = (p: string) => [...result, ...extra].some((s) => isInside(p, s.path) && !s.exclude?.some((x) => isInside(p, x)));
+  // Sources by path: going through all of them for every part grew with the square of the tables.
+  const inResult = sourceIndex(result);
+  const inExtra = sourceIndex(extra);
+  const takes = (p: string) => (s: ImportSource) => !s.exclude?.some((x) => isInside(p, x));
+  const taken = (p: string) => inResult.holding(p).some(takes(p)) || inExtra.holding(p).some(takes(p));
   // A part the import already brings (the PuP-Pack of a download) is never duplicated by the installation's one.
   // A ROM, by its name: a table folder that contains another ROM (old revision, the one
   // of another version) does not prevent the one the table loads from coming from VPinMAME.
   const brought = broughtParts(sources);
   const broughtRoms = broughtRomNames(sources);
-  const chosen = sources.filter((s) => !s.unpacked && s.mode === 'copy').flatMap((s) => vpxIn(s.path));
+  const chosen = new Set(sources.filter((s) => !s.unpacked && s.mode === 'copy').flatMap((s) => vpxIn(s.path)).map(pathKey));
   // Sources taken from an installation: their big files are linked, not copied (hardlink.ts).
   const fromInstallation = new Set<ImportSource>();
   for (const src of sources) {
@@ -836,14 +840,20 @@ function companionsOf(sources: ImportSource[], facts: (vpx: string) => Companion
           // The table's folder replaces its .vpx chosen alone; the other versions it contains
           // are only part of it if they were ticked too. Already chosen (another version
           // ticked, or a folder above): nothing to add.
-          if (result.some((s) => isInside(c.path, s.path))) continue;
-          const others = tableHome(vpx, entry.layout)!.others.filter((o) => !chosen.some((v) => samePath(v, o)));
+          if (inResult.holding(c.path).length) continue;
+          const others = tableHome(vpx, entry.layout)!.others.filter((o) => !chosen.has(pathKey(o)));
           // Its name alone ("Ghostbusters"): it is one of the table's candidate names (describeGame).
           const folder: ImportSource = { path: c.path, mode: 'copy', link: true, label: path.basename(c.path), ...(others.length ? { exclude: others.flatMap(withSiblings) } : {}) };
           // The ticked .vpx files of this folder are in it: their source alone gives way to the folder.
-          const at = result.findIndex((s) => isInside(s.path, c.path));
-          for (let i = result.length - 1; i >= 0; i--) if (isInside(result[i]!.path, c.path)) result.splice(i, 1);
+          const within = inResult.within(c.path);
+          const at = result.findIndex(within);
+          for (let i = result.length - 1; i >= 0; i--) {
+            if (!within(result[i]!)) continue;
+            inResult.remove(result[i]!);
+            result.splice(i, 1);
+          }
           result.splice(at >= 0 ? at : result.length, 0, folder);
+          inResult.add(folder);
           ownBrought = broughtParts([folder]);
           ownRoms = broughtRomNames([folder]);
           kept.push(c);
@@ -855,11 +865,15 @@ function companionsOf(sources: ImportSource[], facts: (vpx: string) => Companion
           // The file of the whole installation is never copied: only the table's storages, in a VPReg.stg of its own.
           const user = vpRegSource(c);
           if (!user) continue;
-          extra.push({ path: user, mode: 'copy', owner: vpx, label: label(c.path) });
+          const vpReg: ImportSource = { path: user, mode: 'copy', owner: vpx, label: label(c.path) };
+          extra.push(vpReg);
+          inExtra.add(vpReg);
           kept.push(c);
           continue;
         }
-        extra.push({ path: c.path, mode: 'copy', link: true, owner: vpx, label: label(c.path) });
+        const part: ImportSource = { path: c.path, mode: 'copy', link: true, owner: vpx, label: label(c.path) };
+        extra.push(part);
+        inExtra.add(part);
         kept.push(c);
       }
       report.found = kept;
@@ -867,6 +881,39 @@ function companionsOf(sources: ImportSource[], facts: (vpx: string) => Companion
     }
   }
   return { sources: [...result.map((s) => (fromInstallation.has(s) ? { ...s, link: true } : s)), ...extra], reports };
+}
+
+/** Sources found by their path: those that hold a path (itself or a parent folder), those within a folder. */
+function sourceIndex(initial: ImportSource[]) {
+  const byPath = new Map<string, ImportSource[]>();
+  const keys = new Map<ImportSource, string>();
+  const keyOf = (s: ImportSource) => {
+    let key = keys.get(s);
+    if (key === undefined) keys.set(s, (key = pathKey(s.path)));
+    return key;
+  };
+  const add = (s: ImportSource) => void byPath.set(keyOf(s), [...(byPath.get(keyOf(s)) ?? []), s]);
+  for (const s of initial) add(s);
+  return {
+    add,
+    remove: (s: ImportSource) => {
+      const left = (byPath.get(keyOf(s)) ?? []).filter((o) => o !== s);
+      if (left.length) byPath.set(keyOf(s), left);
+      else byPath.delete(keyOf(s));
+    },
+    holding(p: string): ImportSource[] {
+      const found: ImportSource[] = [];
+      for (let dir = pathKey(p); ; dir = path.dirname(dir)) {
+        found.push(...(byPath.get(dir) ?? []));
+        if (path.dirname(dir) === dir) return found;
+      }
+    },
+    within(folder: string): (s: ImportSource) => boolean {
+      const root = pathKey(folder);
+      const prefix = root.endsWith(path.sep) ? root : root + path.sep;
+      return (s) => keyOf(s) === root || keyOf(s).startsWith(prefix);
+    },
+  };
 }
 
 /** A .vpx and the files named like it next to it (its backglass, its settings...). */

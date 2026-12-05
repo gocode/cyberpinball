@@ -37,8 +37,9 @@ function(plugins_vpx_pour version api)
   target_link_libraries(cyberpinball${s} PRIVATE version)
 
   # « CyberPinballDmd » : le DMD remplit sa fenêtre quand elle change de taille en partie (toutes les parties).
-  # Avec lui, l'écran DMD du PuP-Pack sur le DMD réel (src/pup-dmd.cpp, envoi au dmdserver par TCP).
-  add_library(cyberpinball-dmd${s} SHARED src/dmd-suivi.cpp src/pup-dmd.cpp)
+  # Avec lui, l'écran DMD du PuP-Pack sur le DMD réel (src/pup-dmd.cpp, envoi au dmdserver par TCP),
+  # et le volume du PuP-Pack réglé pendant la partie (src/son-direct.cpp).
+  add_library(cyberpinball-dmd${s} SHARED src/dmd-suivi.cpp src/pup-dmd.cpp src/son-direct.cpp)
   target_link_libraries(cyberpinball-dmd${s} PRIVATE ws2_32)
   set_target_properties(cyberpinball-dmd${s} PROPERTIES OUTPUT_NAME "plugin-cyberpinballdmd64" PREFIX "")
 
@@ -69,6 +70,12 @@ plugins_vpx_pour("10.9.0" 100900)
 # Fausse Kinect10.dll (essais de la Vision 3D sans capteur).
 add_library(kinect-factice SHARED test/kinect-factice.cpp)
 set_target_properties(kinect-factice PROPERTIES OUTPUT_NAME "kinect-factice" PREFIX "")
+
+# Plugin de banc : le son du PuP-Pack remplacé par un son pur, pour le mesurer seul (scripts/banc-son-pup.mjs).
+add_library(banc-son-ton SHARED test/son-ton.cpp)
+target_include_directories(banc-son-ton PRIVATE vendor/vpx-10.8.1 compat src)
+target_compile_definitions(banc-son-ton PRIVATE CYBERPINBALL_VPX_API=100801)
+set_target_properties(banc-son-ton PROPERTIES OUTPUT_NAME "plugin-bancsonton64" PREFIX "")
 
 # Banc du suivi de la fenêtre du DMD (logique, sans VPX).
 add_executable(banc-suivi-dmd test/banc-suivi-dmd.cpp)

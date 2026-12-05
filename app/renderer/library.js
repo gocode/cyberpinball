@@ -1174,6 +1174,7 @@ function pageMedia(page) {
 function renderHelp(h) {
   if (h.kind === 'media') return [pageMedia(h.page), libEl('p', 'help-caption', h.source)];
   if (h.kind === 'guide') return [renderGuidePage(h)];
+  if (h.kind === 'request') return [renderRuleRequest(h)];
   if (h.kind === 'text') return [renderRuleText(h)];
   if (h.kind === 'video') return [renderRuleVideo(h)];
   return [renderGameKeys(h.keys ?? [], h.sources ?? [])];

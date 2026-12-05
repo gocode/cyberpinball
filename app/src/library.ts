@@ -55,8 +55,9 @@ import { repairMojibake,
   applyImport,
   applyOps,
   applyRomImport,
-  importSpace,
   importSpaceProblems,
+  type ImportSpace,
+  pathKey,
   addZenTable,
   isZenEmulator,
   isFuturePinballTable,
@@ -139,7 +140,6 @@ import { repairMojibake,
   mediaTypeInfo,
   missingRoms,
   moveToTrash,
-  planImport,
   planRomMigration,
   pruneEmptyDirs,
   pupCabinet,
@@ -207,8 +207,6 @@ import { repairMojibake,
   formatList,
   formatNumber,
   companionLabel,
-  installationCompanions,
-  importLinks,
   type CompanionReport,
   language,
   activeConfiguration,
@@ -235,6 +233,7 @@ import { repairMojibake,
   type RomState,
   type RomTable,
   type SheetPageType,
+  type SheetRequest,
   type ZenGameKey,
   type ZenTable,
   type TableEntry,
@@ -314,6 +313,7 @@ import { importLinksRows } from './import-links-menu';
 import { importSpaceSection, importSpaceShort } from './import-space-menu';
 import { createDofMenu } from './dof-menu';
 import { loadEventSettings, saveEventSettings } from './dof-evenements-jeu';
+import { planJob, type InstallPlanRequest, type InstallPlanResult } from './install-plan';
 import { buildVpxChoice, createOtherVpxMenu, createPlanVpx, otherVpxLimitsText, playedWithText, vpxChoiceCursor } from './autres-vpx-menu';
 import { createHardwareDmdMenu } from './hardware-dmd-menu';
 import { applyMenuDmdServer, dmdServerForVpx, dmdServerProblem, dmdServerReady, onDmdServerState } from './dmd-server';
@@ -347,6 +347,7 @@ import { createJourney } from './journey';
 import { createMediaDownload, mediaOffersLabel } from './media-download';
 import { createMediaSearch } from './media-search';
 import { allowPreview } from './media-protocol';
+import { sheetSendProblem } from './rules-sheets';
 import { createTableRules, type HelpPage } from './table-rules';
 import { createConverter } from './media-convert';
 import { analyseDressing } from './fulldmd';
@@ -1209,6 +1210,7 @@ export function createLibrary(host: LibraryHost) {
     playfieldImage: (table) => mediaSearch.vpxImages(table).find((i) => i.type === 'Playfield')?.file,
     // Règles trouvées : la fiche et le livret relisent ce qu'ils montrent (kept).
     broadcast: () => changed(),
+    requests: host.sheetRequests,
   });
 
   // ---------- Crédits de la communauté (credits-menu.ts) ----------
@@ -3347,6 +3349,50 @@ export function createLibrary(host: LibraryHost) {
   /** Dernière page du livret (celle des commandes) : Valider revient ensuite à la fiche. */
   const bookletEnd = (s: PagesScreen, counts: number[]) => s.type === SHEET_PAGE_TYPES.at(-1) && s.index >= counts.at(-1)! - 1;
 
+  /** La demande de fiche en français proposée sur la page montrée, s'il y en a une. */
+  function askedSheet(s: PagesScreen, table: TableEntry) {
+    return s.type === 'GameHelp' && helpPages(table)[s.index]?.kind === 'request' ? tableRules.request(table) : undefined;
+  }
+
+  /** Ce qui partira, avant de l'envoyer : le bouton d'envoi n'est pas sous le curseur à l'arrivée. */
+  function openSheetRequest(s: PagesScreen, table: TableEntry, request: SheetRequest): void {
+    const back = () => go(s);
+    const send = async () => {
+      const result = await host.sheetRequests!.send(request);
+      changed();
+      go({
+        kind: 'notice',
+        heading: result === 'sent' ? t('Demande envoyée') : t('Envoi impossible'),
+        lines: [result === 'sent' ? t('La fiche apparaîtra dans ce livret une fois écrite.') : sheetSendProblem(result)],
+        then: back,
+      });
+    };
+    openCustom(
+      () => ({
+        heading: t('Demander la fiche en français'),
+        subheading: request.name,
+        sections: [
+          {
+            title: t('Ce qui part'),
+            rows: [
+              { text: t('Le jeu'), detail: t('Son nom et la version de ta table') },
+              { text: t('Les règles de la table'), detail: request.text ? t('Le texte que son auteur y a rangé') : t('Aucun texte dans la table') },
+              { text: t('Le plateau'), detail: tn(request.items.length, 'Le nom et la place de {n} élément', 'Le nom et la place de {n} éléments') },
+              { text: t('Rien sur toi'), detail: t('Ni pseudo, ni adresse, ni image, ni fichier de table'), tone: 'ok' as const },
+            ],
+          },
+        ],
+        actions: [
+          { label: t('Envoyer la demande'), sends: true as const, run: send },
+          { label: t('Retour'), run: back },
+        ],
+        back,
+      }),
+      0,
+      table.file,
+    );
+  }
+
   function buildPages(s: PagesScreen): Built {
     const table = find(s.file);
     const back = () => (table ? openSheet(table) : leave());
@@ -3365,12 +3411,14 @@ export function createLibrary(host: LibraryHost) {
       host.broadcast();
     };
     const label = mediaTypeInfo(s.type).label;
+    const asked = askedSheet(s, table);
     return {
       heading: table.title,
       subheading: count > 1 ? t('{label} · page {page} sur {count}', { label, page: s.index + 1, count }) : label,
       sections: [],
       // Lire, page par page : ouvert à l'invité comme la fiche.
       actions: [
+        ...(asked ? [{ label: t('Demander la fiche en français'), key: 'sheet:request', sends: true as const, run: () => openSheetRequest(s, table, asked) }] : []),
         { label: t('‹ Page précédente'), door: 'sheet.read' as const, run: () => turn(-1) },
         { label: t('Page suivante ›'), door: 'sheet.read' as const, run: () => turn(1) },
         ...SHEET_PAGE_TYPES.filter((type) => type !== s.type).map((type) => ({ label: mediaTypeInfo(type).label, door: 'sheet.read' as const, run: () => jump(type) })),
@@ -3390,7 +3438,12 @@ export function createLibrary(host: LibraryHost) {
     const is = (group: string[]) => group.includes(input.code);
     const table = find(s.file);
     const counts = table ? bookletCounts(table) : SHEET_PAGE_TYPES.map(() => 1);
-    if (is(KEYS.previous) || is(KEYS.next)) turnBooklet(s, counts, is(KEYS.previous) ? -1 : 1);
+    // Demander la fiche : MagnaSave ou F6, jamais Valider, qui ne fait que tourner les pages.
+    if (!is(KEYS.confirm) && !is(KEYS.exit) && is(host.zoneKeys?.() ?? [])) {
+      const ask = build().actions.find((a) => a.key === 'sheet:request');
+      if (!ask) return false;
+      void ask.run();
+    } else if (is(KEYS.previous) || is(KEYS.next)) turnBooklet(s, counts, is(KEYS.previous) ? -1 : 1);
     else if (is(KEYS.confirm) && !bookletEnd(s, counts)) turnBooklet(s, counts, 1);
     else if (is(KEYS.confirm) || is(KEYS.exit)) build().back();
     else return false;
@@ -5282,23 +5335,19 @@ export function createLibrary(host: LibraryHost) {
       // ses couleurs, ses sons, son dossier DMD et ses médias sont rangés ailleurs ; ils la suivent.
       busy = t('Recherche de ses parties dans l’installation d’origine…');
       host.broadcast();
-      const companions = installationCompanions(s.prepared.sources, (vpx) => s.scripts.get(vpx.toLowerCase()), host.root ? [host.root] : [], installationHints());
-      // Le dossier propre à une table remplace son .vpx ; ses parties rangées ailleurs s'ajoutent.
-      s.prepared.sources = companions.sources;
-      s.companions = companions.reports;
       s.existing = knownTables();
       if (s.prepared.sources.some((src) => listVpx(src.path).length)) s.vps = await vpsForImport();
-      replan(s);
+      await replan(s, { exclude: host.root ? [host.root] : [], hints: installationHints() });
       // Récupéré depuis le catalogue : le jeu est celui qu'on a choisi, inutile de le redemander.
       if (acquisition && s.vps?.games.some((g) => g.id === acquisition.gameId)) {
         for (const t of s.plan?.tables ?? []) if (t.vps && !s.vpsChoices.has(t.vps.key)) s.vpsChoices.set(t.vps.key, acquisition.gameId);
-        replan(s);
+        await replan(s);
       }
       // Une ROM se lie dans toutes les tables qui la jouent : il faut connaître la ROM de chacune.
       if (s.plan?.roms.length && host.tables().some((t) => !samePath(t.folder, tablesDir()) && !cachedScript(t.file, host.dataDir))) {
         await readUnknownScripts();
         s.existing = knownTables();
-        replan(s);
+        await replan(s);
       }
       await planMedias(s);
       // Jeu incertain ou option de PuP-Pack à trancher : on demande d'abord.
@@ -5385,9 +5434,11 @@ export function createLibrary(host: LibraryHost) {
         };
       });
     // Une table a une entrée par version : un seul dossier suffit.
-    const unique = existing.filter((t, i) => existing.findIndex((o) => samePath(o.folder, t.folder)) === i);
+    const folders = new Map<string, KnownTable[]>();
+    for (const t of existing) folders.set(pathKey(t.folder), [...(folders.get(pathKey(t.folder)) ?? []), t]);
+    const unique = [...folders.values()].map((versions) => versions[0]!);
     for (const t of unique) {
-      const versions = existing.filter((o) => samePath(o.folder, t.folder));
+      const versions = folders.get(pathKey(t.folder))!;
       t.roms = [...new Set(versions.flatMap((o) => o.roms))];
       t.pupNames = [...new Set(versions.flatMap((o) => o.pupNames ?? []))];
       t.pupOff = versions.flatMap((o) => o.pupOff ?? []);
@@ -5395,24 +5446,52 @@ export function createLibrary(host: LibraryHost) {
     return unique;
   }
 
-  function replan(s: AddPlan): void {
-    s.plan = planImport(s.prepared!.sources, {
-      tablesDir: tablesDir(),
-      scripts: s.scripts,
-      existing: s.existing,
-      vps: s.vps,
-      vpsChoices: s.vpsChoices,
-      cabinet: s.cabinet,
-      pupChoices: s.pupChoices,
-      versionChoices: s.versionChoices,
-      romLibrary: layout()!.roms,
-      romChoices: s.romChoices,
-      vpsGame: s.acquisition?.gameId,
-      target: s.target,
-      companions: s.companions,
+  /** Refait le plan, dans son fil (install-plan.ts) : jamais sur le processus principal, qui reçoit les touches. */
+  async function replan(s: AddPlan, find?: InstallPlanRequest['find']): Promise<void> {
+    const result = await planJob<InstallPlanResult>({
+      language: language(),
+      sources: s.prepared!.sources,
+      find,
+      options: {
+        tablesDir: tablesDir(),
+        scripts: s.scripts,
+        existing: s.existing,
+        vps: s.vps,
+        vpsChoices: s.vpsChoices,
+        cabinet: s.cabinet,
+        pupChoices: s.pupChoices,
+        versionChoices: s.versionChoices,
+        romLibrary: layout()!.roms,
+        romChoices: s.romChoices,
+        vpsGame: s.acquisition?.gameId,
+        target: s.target,
+        companions: s.companions,
+      },
+      sizes: s.sizes ?? new Map(),
+      linkScan: s.linkScan ?? new Map(),
+      exes: [...new Set(s.vpxHints?.values() ?? [])],
+      known: planVpx.known(),
     });
-    s.links = importLinks(s.plan, (s.linkScan ??= new Map()));
-    s.space = importSpace(s.plan, { sizes: (s.sizes ??= new Map()), scan: s.linkScan });
+    // Le dossier propre à une table remplace son .vpx ; ses parties rangées ailleurs s'ajoutent.
+    s.prepared!.sources = result.sources;
+    s.companions = result.companions;
+    s.plan = result.plan;
+    s.links = result.links;
+    s.space = result.space;
+    s.sizes = result.sizes;
+    s.linkScan = result.linkScan;
+    planVpx.learn(result.vpx);
+    // Ce que l'écran du plan dit du VPX, lu ici une fois : il se construit sans toucher au disque.
+    s.ownVpx = host.vpxVersion?.();
+    otherVpxMenu.list();
+  }
+
+  /** Un choix fait dans le plan : il se refait pendant que l'écran le dit, puis `then`. */
+  function updatePlan(s: AddPlan, then?: () => Promise<void> | void): void {
+    void task(t('Analyse des fichiers…'), async () => {
+      await replan(s);
+      await then?.();
+    });
   }
 
   type Pending = { kind: 'vps' | 'pup' | 'version'; key: string };
@@ -5445,10 +5524,7 @@ export function createLibrary(host: LibraryHost) {
     if (!table) return { heading: t('Table introuvable'), sections: [], actions: [{ label: t('Retour au plan'), run: back }], back };
     const decide = (choice: VersionChoice) => {
       s.versionChoices.set(c.key, choice);
-      replan(s);
-      const next = pendingChoices(s)[0];
-      if (next) go(choiceScreen(s, next));
-      else go(s, planCursor(s));
+      updatePlan(s, () => nextChoice(s));
     };
     return versionChoiceScreen(table, decide, back);
   }
@@ -5459,6 +5535,13 @@ export function createLibrary(host: LibraryHost) {
       if (pack) return { table, pack };
     }
     return undefined;
+  }
+
+  /** La question suivante du plan, sinon le plan lui-même. */
+  function nextChoice(s: AddPlan): void {
+    const next = pendingChoices(s)[0];
+    if (next) go(choiceScreen(s, next));
+    else go(s, planCursor(s));
   }
 
   /** Si l'import remplace un fichier existant, c'est « Annuler » qui est proposé d'abord. */
@@ -5475,12 +5558,11 @@ export function createLibrary(host: LibraryHost) {
     const v = tp.vps;
     const decide = (choice: string | null) => {
       s.vpsChoices.set(v.key, choice);
-      replan(s);
-      const next = pendingChoices(s)[0];
-      if (next) go(choiceScreen(s, next));
-      else go(s, planCursor(s));
-      // Un autre jeu : ses médias de VPinMediaDB.
-      if (s.medias && planMediaIds(s).some((id) => !s.medias!.games.has(id))) void task(t('Médias de VPinMediaDB…'), () => planMedias(s));
+      updatePlan(s, async () => {
+        nextChoice(s);
+        // Un autre jeu : ses médias de VPinMediaDB.
+        if (s.medias && planMediaIds(s).some((id) => !s.medias!.games.has(id))) await planMedias(s);
+      });
     };
     const files = tp.steps.filter((st) => st.kind === 'table' || st.kind === 'backglass').map((st) => ({ text: st.source, badges: [KIND_LABELS[st.kind]] }));
     const chosenId = v.decided ? (v.chosen?.game.id ?? null) : undefined;
@@ -5522,10 +5604,7 @@ export function createLibrary(host: LibraryHost) {
     const { table, pack } = found;
     const decide = (label: string) => {
       s.pupChoices.set(pack.key, label);
-      replan(s);
-      const next = pendingChoices(s)[0];
-      if (next) go(choiceScreen(s, next));
-      else go(s, planCursor(s));
+      updatePlan(s, () => nextChoice(s));
     };
     const proposed = pack.choice.chosen?.label;
     const actions: Action[] = pack.variants.map((v) => ({
@@ -5612,13 +5691,13 @@ export function createLibrary(host: LibraryHost) {
 
   function openPlanVpx(s: AddPlan, tp: TablePlan): void {
     const others = planVpx.othersFor(s, otherVpxMenu.list());
-    const current = planVpx.choiceFor(s, tp, others, host.vpxVersion?.());
+    const current = planVpx.choiceFor(s, tp, others, s.ownVpx);
     const back = () => go(s);
     const choose = (id: string | undefined) => {
       (s.vpxChoices ??= new Map()).set(tp.folder.toLowerCase(), id ?? null);
       back();
     };
-    openCustom(() => buildVpxChoice({ subheading: path.basename(tp.folder), planned: true, others, current, ownVersion: host.vpxVersion?.(), choose, back }), vpxChoiceCursor(others, current));
+    openCustom(() => buildVpxChoice({ subheading: path.basename(tp.folder), planned: true, others, current, ownVersion: s.ownVpx, choose, back }), vpxChoiceCursor(others, current));
   }
 
   function buildAddPlan(s: AddPlan): Built {
@@ -5664,10 +5743,10 @@ export function createLibrary(host: LibraryHost) {
       }
       // Le VPX de la table, seulement quand un autre VPX est dans Menu système > Ma borne > VPX > Autres versions de VPX.
       if (others.length && tp.steps.some((st) => st.kind === 'table')) {
-        const choice = planVpx.choiceFor(s, tp, others, host.vpxVersion?.());
+        const choice = planVpx.choiceFor(s, tp, others, s.ownVpx);
         const chosen = others.find((v) => v.id === choice);
         rows.push({
-          text: playedWithText(chosen, host.vpxVersion?.()),
+          text: playedWithText(chosen, s.ownVpx),
           detail: chosen ? otherVpxLimitsText() : undefined,
           badges: ['VPX'],
           action: 2 + choiceActions.length,
@@ -5676,7 +5755,7 @@ export function createLibrary(host: LibraryHost) {
       }
       // Table enregistrée par un VPX plus récent que celui qui la jouerait (vpx-format.ts) : dit avant d'installer.
       if (tp.steps.some((st) => st.kind === 'table')) {
-        const tooNew = planVpx.tooNew(tp, others.length ? planVpx.choiceFor(s, tp, others, host.vpxVersion?.()) : undefined, others, host.vpxVersion?.());
+        const tooNew = planVpx.tooNew(tp, others.length ? planVpx.choiceFor(s, tp, others, s.ownVpx) : undefined, others, s.ownVpx);
         if (tooNew) rows.push({ text: tooNewReason(tooNew), detail: tooNewAdvice(tooNew), tone: 'warning' });
       }
       for (const step of tp.steps) {
@@ -5720,10 +5799,7 @@ export function createLibrary(host: LibraryHost) {
       .join(' · ');
     // Disque trop plein : « Revérifier la place » (après en avoir libéré) remplace « Installer ».
     const first: Action = importSpaceShort(s.space)
-      ? { label: t('Revérifier la place'), detail: t('Après avoir libéré de la place sur le disque'), run: () => {
-          replan(s);
-          host.broadcast();
-        } }
+      ? { label: t('Revérifier la place'), detail: t('Après avoir libéré de la place sur le disque'), run: () => updatePlan(s) }
       : { label: t('Installer'), detail: what || undefined, tone: 'ok', run: () => install(s) };
     const actions: Action[] = count ? [first, { label: t('Annuler'), run: cancel }, ...choiceActions] : [{ label: t('Retour'), run: cancel }];
     return {
@@ -5810,8 +5886,7 @@ export function createLibrary(host: LibraryHost) {
         detail: r.name,
         run: () => {
           s.romChoices.set(r.key, next.hash);
-          replan(s);
-          host.broadcast();
+          updatePlan(s);
         },
       });
     }
@@ -5843,7 +5918,7 @@ export function createLibrary(host: LibraryHost) {
     const prepared = s.prepared!;
     void task(t('Installation…'), async () => {
       // La place a pu changer depuis le plan : revérifiée avant de copier quoi que ce soit.
-      const short = importSpaceProblems(importSpace(plan, { sizes: s.sizes, scan: s.linkScan }));
+      const short = importSpaceProblems(await planJob<ImportSpace>({ language: language(), spaceOf: plan, sizes: s.sizes ?? new Map(), linkScan: s.linkScan ?? new Map() }));
       if (short.length) throw new Error(short.join(' '));
       const trashDir = trashDirFor(layout()!.trash, 'Remplacé à l’import'); // i18n-ignore : nom de dossier
       const cleanupRoots = [layout()!.import, prepared.staging];
@@ -6615,7 +6690,9 @@ export function createLibrary(host: LibraryHost) {
       editor: editorView,
       pages: screen.kind === 'pages' ? pagesView(screen) : undefined,
       hint: screen.kind === 'pages'
-        ? built.actions.length > 1
+        ? built.actions.some((a) => a.key === 'sheet:request')
+          ? t('MagnaSave ou F6 : demander la fiche en français · Flippers ou Valider : tourner les pages · Retour : à la fiche')
+          : built.actions.length > 1
           ? t('Flippers : page précédente ou suivante · Valider : page suivante · Retour : à la fiche')
           : t('Valider ou Retour : à la fiche')
         : editorView

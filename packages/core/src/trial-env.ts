@@ -49,9 +49,9 @@ export function appLaunchEnv(env: Env): Record<string, string> {
 
 /**
  * Variables que Cyber Pinball pose lui-même en fonctionnement normal (mode débogage en partie,
- * borne dédiée, autres front-ends acceptés), et qu'une relance hérite : pas la trace d'un essai.
+ * borne dédiée, autres front-ends acceptés, volume du PuP-Pack en partie), et qu'une relance hérite : pas la trace d'un essai.
  */
-export const SET_BY_APP = ['CYBERPINBALL_CADENCE_DIRECTE', 'CYBERPINBALL_BORNE_DEDIEE', 'CYBERPINBALL_AUTRES_MENUS_ACCEPTES'];
+export const SET_BY_APP = ['CYBERPINBALL_CADENCE_DIRECTE', 'CYBERPINBALL_BORNE_DEDIEE', 'CYBERPINBALL_AUTRES_MENUS_ACCEPTES', 'CYBERPINBALL_SON_DIRECT'];
 
 /** Variables de Windows ou d'Electron qui ne disent rien d'un essai au démarrage. */
 const NOT_WORTH_NOTING = ['ELECTRON_RUN_AS_NODE', ...SET_BY_APP];

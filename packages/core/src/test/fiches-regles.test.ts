@@ -1,0 +1,187 @@
+// Fiches de règles en français : la demande d'une borne (core/rulesheets.ts, app rules-sheets.ts), son
+// service (worker.mjs) et les fiches publiées.
+//
+// Invariants fixés ici :
+// - une demande ne porte que le jeu, le texte de règles débarrassé des adresses et des chemins, et les
+//   noms et places des éléments ; le service ne garde ni auteur, ni clé, ni adresse ;
+// - les demandes d'un même jeu se regroupent ; le texte reçu est effacé dès que la fiche est écrite ;
+// - la liste et les états ne s'ouvrent qu'à la clé d'administration ;
+// - une fiche publiée mal formée n'est pas montrée ; sans réseau, la copie gardée sert ;
+// - « pas relue » reste écrit sous le titre tant que la fiche ne l'est pas.
+// Rien ne sort sur le vrai réseau.
+
+import assert from 'node:assert/strict';
+import * as crypto from 'node:crypto';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { REPO_ROOT } from './i18n-scan';
+import { memoryD1, SERVICE_DIR } from './fausse-d1';
+import { buildSheetRequest, findPublishedSheet, parseSheet, scrubRuleText, sheetBlocks, sheetCacheDir, type SheetRequest } from '../rulesheets';
+import type { VpxPlayfield } from '../vpxinfo';
+import type { VpsGame } from '../vps';
+import type { PlacedGuide, TableGuide } from '../tableguide';
+
+const NOW = Date.UTC(2026, 11, 5, 12);
+
+// Types décrits ici : importer app/src depuis core compilerait l'appli deux fois.
+const { frenchSheet, sheetRequestFor, createSheetRequests } = require(path.join(REPO_ROOT, 'app', 'dist', 'rules-sheets.js')) as {
+  frenchSheet(dataDir: string, vps: string, playfield: () => VpxPlayfield | undefined, get?: typeof fetch): Promise<{ status: string; placed?: PlacedGuide; guide?: TableGuide }>;
+  sheetRequestFor(input: { game: VpsGame; rules?: string; freeSheet: boolean; playfield: () => VpxPlayfield | undefined }): SheetRequest | undefined;
+  createSheetRequests(opts: { dataDir: string; origin?: string; simulated?: boolean; fetch?: typeof fetch }): { requested(vps: string): boolean; send(r: SheetRequest): Promise<string> };
+};
+
+const FIELD: VpxPlayfield = {
+  left: 100,
+  top: 200,
+  right: 1100,
+  bottom: 2200,
+  items: [
+    { type: 'trigger', name: 'sw1', pts: [[300, 600]] },
+    { type: 'wall', name: 'sw2', pts: [[500, 700], [700, 700]] },
+    { type: 'flipper', name: 'LeftFlipper', pts: [[400, 1900]] },
+    { type: 'flipper', name: 'RightFlipper', pts: [[750, 1900]] },
+  ],
+};
+
+const SHEET = {
+  reviewed: false,
+  guide: {
+    id: 'table-inventee',
+    vps: ['abc123XY'],
+    title: 'Table inventée',
+    sub: 'Atelier · 1990',
+    source: 'Rédigée d’après le texte de règles rangé dans la table.',
+    shots: { 1: { name: 'Rampe', el: 'sw1' }, 2: { name: 'Trou', el: 'sw2' } },
+    pages: [
+      { title: 'Le but', all: true, shots: { 1: 'Jackpot' }, intro: 'Vise la *rampe* [1].' },
+      { title: 'Multiball', paths: [['l', 2]], steps: ['Remplis le trou [2].'], tips: [['Astuce', 'Garde une bille.']] },
+    ],
+  },
+};
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'fiches-'));
+const answer = (status: number, body: unknown = {}) => new Response(JSON.stringify(body), { status });
+
+function published(sheet: unknown = SHEET, rev = 1): typeof fetch {
+  return (async (url: string) => (url.endsWith('/index.json') ? answer(200, { fiches: { abc123XY: { rev } } }) : answer(200, sheet))) as typeof fetch;
+}
+const offline: typeof fetch = async () => {
+  throw new Error('pas de réseau');
+};
+
+test('fiches : la demande ne porte que le jeu, le texte nettoyé et les éléments placés depuis le coin du plateau', () => {
+  const text = 'Écrire à jean.dupont@example.com ou voir https://example.com/regles\r\nC:\\Users\\jean\\table.vpx\nTirez la rampe.';
+  assert.equal(scrubRuleText(text), 'Écrire à … ou voir …\n…\nTirez la rampe.');
+  const r = buildSheetRequest({ vps: 'abc123XY', name: ' Table inventée (Atelier 1990) ', version: '1.0', text, playfield: FIELD })!;
+  assert.deepEqual(Object.keys(r).sort(), ['items', 'name', 'size', 'text', 'v', 'version', 'vps']);
+  assert.deepEqual(r.size, [1000, 2000]);
+  assert.deepEqual(r.items[1], { n: 'sw2', t: 'wall', x: 500, y: 500 });
+  assert.ok(!/example|Users/.test(r.text));
+  assert.equal(buildSheetRequest({ vps: '../x', name: 'a' }), undefined);
+  assert.equal(buildSheetRequest({ vps: 'abc123XY', name: '  ' }), undefined);
+});
+
+test('fiches : sans texte de règles ni feuille libre, rien à demander', () => {
+  const game = { id: 'abc123XY', name: 'Table inventée', manufacturer: 'Atelier', year: 1990 } as unknown as VpsGame;
+  const ask = (rules: string, freeSheet = false) => sheetRequestFor({ game, rules, freeSheet, playfield: () => FIELD });
+  assert.equal(ask('Trop court.'), undefined);
+  assert.equal(ask('x'.repeat(300))?.name, 'Table inventée (Atelier 1990)');
+  assert.ok(ask('', true));
+});
+
+test('fiches : une fiche mal formée est refusée, une fiche sans coup se lit en texte', () => {
+  assert.ok(parseSheet(SHEET));
+  assert.equal(parseSheet({ ...SHEET, reviewed: 'oui' }), undefined);
+  assert.equal(parseSheet({ reviewed: true, guide: { ...SHEET.guide, pages: [{ title: 'x', paths: [['l', 9]] }] } }), undefined);
+  const blocks = sheetBlocks(parseSheet(SHEET)!.guide);
+  assert.deepEqual(blocks[0]!.lines, ['Vise la rampe (Rampe).', '• Rampe : Jackpot']);
+});
+
+test('fiches : la fiche publiée est gardée, sert sans réseau, et dit « pas relue »', async () => {
+  const dir = tmp();
+  assert.equal((await findPublishedSheet(dir, 'abc123XY', { fetch: offline })).status, 'offline');
+  const first = await frenchSheet(dir, 'abc123XY', () => FIELD, published());
+  assert.equal(first.status, 'found');
+  assert.equal(first.placed?.guide.sub, 'Atelier · 1990 · pas relue');
+  assert.deepEqual([first.placed?.shots['2']?.x, first.placed?.shots['2']?.y], [500, 500]);
+  fs.utimesSync(path.join(sheetCacheDir(dir), 'index.json'), 0, 0);
+  const again = await frenchSheet(dir, 'abc123XY', () => undefined, offline);
+  assert.equal(again.status, 'found');
+  assert.equal(again.guide?.id, 'table-inventee', 'sans plateau : la fiche en texte');
+  assert.equal((await findPublishedSheet(dir, 'zzzz9999', { fetch: offline })).status, 'none');
+});
+
+test('fiches : l’envoi retient le jeu demandé, un refus ne retient rien', async () => {
+  const request = buildSheetRequest({ vps: 'abc123XY', name: 'Table inventée', text: 'règles' })!;
+  const dir = tmp();
+  const sent: { url: string; body: string }[] = [];
+  const reply = (status: number, body?: unknown) =>
+    createSheetRequests({
+      dataDir: dir,
+      origin: 'https://example.com',
+      fetch: (async (url: string, init: RequestInit) => {
+        sent.push({ url, body: String(init.body) });
+        return answer(status, body);
+      }) as typeof fetch,
+    });
+  assert.equal(await reply(429, { erreur: 'plein' }).send(request), 'full');
+  assert.equal(await createSheetRequests({ dataDir: dir, fetch: offline }).send(request), 'offline');
+  assert.equal(reply(200).requested('abc123XY'), false);
+  assert.equal(await reply(201).send(request), 'sent');
+  assert.equal(reply(200).requested('abc123XY'), true);
+  assert.equal(sent.at(-1)!.url, 'https://example.com/api/fiches');
+  assert.deepEqual(JSON.parse(sent.at(-1)!.body), request);
+  assert.equal(await createSheetRequests({ dataDir: tmp(), simulated: true, fetch: offline }).send(request), 'sent');
+});
+
+/** Le service en mémoire, avec une clé d'administration d'essai. */
+async function service() {
+  const w = (await import(pathToFileURL(path.join(SERVICE_DIR, 'worker.mjs')).href)) as {
+    default: { fetch(request: Request, env: unknown, ctx: unknown, now?: number): Promise<Response> };
+    ADMIN_PREFIX: string;
+  };
+  const d1 = memoryD1();
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+  const env = { RETOURS: d1, ADMIN_PUBLIC_KEY: Buffer.from(publicKey.export({ format: 'jwk' }).x as string, 'base64url').toString('hex') };
+  let seq = 0;
+  const call = (method: string, url: string, body?: string, headers: Record<string, string> = {}) =>
+    w.default.fetch(new Request(new URL(url, 'https://t.cyberpinball.com'), { method, headers, ...(body === undefined ? {} : { body }) }), env, {}, NOW + seq);
+  const ask = (r: SheetRequest | object) => call('POST', '/api/fiches', JSON.stringify(r), { 'CF-Connecting-IP': '203.0.113.7' });
+  const admin = (method: string, url: string, body?: string) => {
+    const date = String(NOW + ++seq);
+    const text = `${w.ADMIN_PREFIX}${method}\n${url}\n${date}\n${crypto.createHash('sha256').update(body ?? '').digest('hex')}`;
+    return call(method, url, body, { 'X-Retours-Date': date, 'X-Retours-Signature': crypto.sign(null, Buffer.from(text), privateKey).toString('base64') });
+  };
+  return { d1, call, ask, admin };
+}
+
+test('fiches, service : demandes regroupées, sans auteur ; texte effacé une fois la fiche écrite', async () => {
+  const s = await service();
+  const poor = buildSheetRequest({ vps: 'abc123XY', name: 'Table inventée', text: 'court' })!;
+  const rich = buildSheetRequest({ vps: 'abc123XY', name: 'Table inventée', version: '1.1', text: 'un texte bien plus long', playfield: FIELD })!;
+  const other = buildSheetRequest({ vps: 'zzzz9999', name: 'Autre table', text: 'règles' })!;
+  assert.equal((await s.ask(other)).status, 201);
+  assert.equal((await s.ask(poor)).status, 201);
+  assert.equal((await s.ask(rich)).status, 200);
+  assert.equal((await s.ask({ ...rich, vps: '' })).status, 400);
+  assert.equal((await s.ask({ ...rich, text: 'x'.repeat(50_000) })).status, 400);
+  assert.equal((await s.call('GET', '/api/admin/fiches')).status, 403);
+  const list = (await (await s.admin('GET', '/api/admin/fiches')).json()) as { fiches: Record<string, unknown>[] };
+  assert.deepEqual(list.fiches.map((f) => [f.vps, f.count, f.state]), [['abc123XY', 2, 'demandee'], ['zzzz9999', 1, 'demandee']]);
+  assert.ok(!('text' in list.fiches[0]!));
+  const full = (await (await s.admin('GET', '/api/admin/fiches/abc123XY')).json()) as { text: string; items: unknown[]; width: number; version: string };
+  assert.deepEqual([full.text, full.items.length, full.width, full.version], ['un texte bien plus long', 4, 1000, '1.1']);
+  const columns = (await s.d1.prepare('SELECT * FROM fiches_demandes WHERE vps = ?1').bind('abc123XY').first()) as Record<string, unknown>;
+  assert.ok(!JSON.stringify(columns).includes('203.0.113.7'));
+  assert.equal((await s.admin('POST', '/api/admin/fiches/abc123XY', JSON.stringify({ state: 'redigee' }))).status, 200);
+  // Une demande de plus compte, sans redéposer de texte.
+  assert.deepEqual(await (await s.ask(rich)).json(), { state: 'redigee' });
+  const after = (await (await s.admin('GET', '/api/admin/fiches/abc123XY')).json()) as { text: string; count: number };
+  assert.deepEqual([after.text, after.count], ['', 3]);
+  assert.equal((await s.admin('POST', '/api/admin/fiches/abc123XY', JSON.stringify({ state: 'perdue' }))).status, 400);
+  assert.equal((await s.admin('DELETE', '/api/admin/fiches/zzzz9999')).status, 204);
+  assert.equal((await s.admin('GET', '/api/admin/fiches/zzzz9999')).status, 404);
+});

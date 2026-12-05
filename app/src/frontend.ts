@@ -419,6 +419,7 @@ import { LiveDmd, type LiveDmdAnimationHandle } from './live-dmd';
 import { applyMenuDmdServer, handDmdToVpx, menuDmdServer } from './dmd-server';
 import { DmdWheels } from './dmd-wheel';
 import { createConverter } from './media-convert';
+import { createSheetRequests } from './rules-sheets';
 import { RomFirstBoot } from './rom-first-boot';
 import { RomMusic } from './rom-music';
 import { FrontonVoice, deskShowsBackglass } from './fronton-voice';
@@ -518,7 +519,7 @@ import { createFriendContent } from './friend-content';
 import { friendTransport } from './download-sources';
 import { createGameNotices } from './game-notice';
 import { createEndCard } from './carte-fin-partie';
-import { createInGameMenu, prepareDmdPlace, prepareSpaDmdPlace } from './in-game-menu';
+import { createInGameMenu, prepareDmdPlace, preparePupDirect, prepareSpaDmdPlace } from './in-game-menu';
 import { logGameComSurrogates } from './com-surrogates';
 import { startCabinetVolume, type CabinetVolume } from './cabinet-volume';
 import { createNightMode, type NightMode } from './modenuit';
@@ -1970,6 +1971,12 @@ const library = createLibrary({
   leds: ledService,
   ledAnimations,
   feedbackService,
+  sheetRequests: createSheetRequests({
+    dataDir: loc.dataDir,
+    ...(process.env.CYBERPINBALL_RELAIS ? { origin: process.env.CYBERPINBALL_RELAIS } : {}),
+    simulated: process.env.CYBERPINBALL_RETOURS_SIMULES !== undefined || process.env.CYBERPINBALL_RESEAU === 'simule' || OFFSCREEN,
+    log: (line) => console.log(line),
+  }),
   teamThreads,
   feedbackWho: () => feedbackWho(),
   romMusic: () => romMusic,
@@ -7661,6 +7668,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   const giveBackVpxAudio = routesVpxAudio
     ? await routeGameAudio({ dataDir: loc.dataDir, label: vpxAudioLabel, audio: loadCabinet(loc.dataDir)?.audio, outputs: audioOutputs() ?? [], displays: observedDisplays(), order: VPX_DEFAULT_AUDIO_ORDER, log: (line) => console.log(line), beforeDefault: (target) => menuAudioLeaves(target, vpxAudioLabel) })
     : () => undefined;
+  // Volume du PuP-Pack réglable pendant la partie (in-game-menu.ts) : VPX hérite du nom du fichier de réglage.
+  if (simulated === undefined) preparePupDirect({ table: played, dataDir: loc.dataDir }, (line) => console.log(line));
   const game =
     simulated !== undefined
       ? simulateVpx({ onPlaying, onForeground, onWindows, ...(simulatedLoadMs ? { loadMs: simulatedLoadMs } : {}), ...(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE ? { crashCode: Number(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE) } : {}) })

@@ -92,6 +92,24 @@ CREATE TABLE IF NOT EXISTS reponses (
 CREATE INDEX IF NOT EXISTS reponses_fil ON reponses (fil, at);
 CREATE INDEX IF NOT EXISTS reponses_at ON reponses (at);
 
+-- Demandes de fiches de règles en français (packages/core/src/rulesheets.ts), regroupées par jeu VPS :
+-- `count` : combien de fois demandée ; `state` : demandee, redigee, relue ou publiee. `text` : le texte de
+-- règles reçu, effacé dès la fiche écrite ; `items` : noms et positions des éléments du plateau (JSON).
+-- Ni auteur, ni clé, ni adresse : rien ne dit qui a demandé.
+CREATE TABLE IF NOT EXISTS fiches_demandes (
+  vps TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  version TEXT NOT NULL DEFAULT '',
+  count INTEGER NOT NULL,
+  state TEXT NOT NULL DEFAULT 'demandee',
+  text TEXT NOT NULL DEFAULT '',
+  items TEXT NOT NULL DEFAULT '[]',
+  width INTEGER NOT NULL DEFAULT 0,
+  height INTEGER NOT NULL DEFAULT 0,
+  at INTEGER NOT NULL,
+  updated INTEGER NOT NULL
+);
+
 -- Signatures déjà reçues (clé publique ou « admin », date signée), gardées vingt minutes : un rejeu est refusé.
 CREATE TABLE IF NOT EXISTS signatures (
   pk TEXT NOT NULL,
