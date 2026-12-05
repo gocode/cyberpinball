@@ -25,7 +25,7 @@ export const messages: Record<string, string> = {
   'Ouvre la tienne : elle s’affiche chez tous les joueurs en ligne, et part dès qu’elle est complète': 'Open yours: it shows up for every player online, and starts as soon as it is full',
   'Une partie en direct ouverte à tous : chacun joue sur sa borne, la même version de la table, au même moment. Elle part d’elle-même dès qu’elle est complète.':
     'A live game open to everyone: each player plays on their own cabinet, the same version of the table, at the same time. It starts by itself as soon as it is full.',
-  'Flippers : choisir · Start : rejoindre · Exit : retour': 'Flippers: choose · Start: join · Exit: back',
+  'Flippers : choisir · Valider : rejoindre · Retour : revenir': 'Flippers: choose · Confirm: join · Back: return',
   'Vérification de la table…': 'Checking the table…',
   'La partie se joue sur la même version pour tous': 'The game is played on the same version for everyone',
 

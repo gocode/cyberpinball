@@ -171,7 +171,7 @@ test('borne sans sortie de menu (pas d’étape « Son ») : la sortie par défa
   const list = opened.at(-1)!().actions;
   assert.equal(list[0]!.label, PLAYFIELD, 'la sortie par défaut de Windows en tête');
   assert.equal(list[0]!.tone, 'ok', 'active : c’est elle qui joue');
-  assert.match(list[0]!.detail!, /^100 % · complet · sortie par défaut de Windows \(Start : régler\)$/);
+  assert.match(list[0]!.detail!, /^100 % · complet · sortie par défaut de Windows \(Valider : régler\)$/);
   assert.ok(list.every((a) => a.icon === undefined || ['restore', 'back'].includes(a.icon)), 'aucune icône répétée sur les sorties');
   // Ajouter le fronton : la sortie par défaut continue de jouer.
   list.find((a) => a.label === FRONTON)!.run();

@@ -288,7 +288,7 @@ export function createArenaMenu(host: ArenaMenuHost): ArenaMenu {
     const first = pages[0];
     const headline = first
       ? { eyebrow: first.lines.slice(0, 2).map((l) => l.cells.map((c) => c.text).join(' ')).join(' · '), heading: first.foot }
-      : { eyebrow: t('Parties en direct, classements, progression'), heading: live?.text ?? t('Start pour ouvrir l’Arène') };
+      : { eyebrow: t('Parties en direct, classements, progression'), heading: live?.text ?? t('Valider pour ouvrir l’Arène') };
     return {
       headline,
       title: t('ARÈNE'),
@@ -298,7 +298,7 @@ export function createArenaMenu(host: ArenaMenuHost): ArenaMenu {
       tiles,
       ...(live ? { live } : {}),
       chips,
-      start: t('Start'),
+      start: t('Valider'),
       open: t('Ouvrir l’Arène'),
     };
   }
@@ -621,7 +621,7 @@ export function createArenaMenu(host: ArenaMenuHost): ArenaMenu {
     }));
     return {
       sections: [
-        { title: t('Classement des scores'), layout: 'list', cards: [], choices: [{ key: 'score-rankings', icon: 'trophy', title: t('Classement des scores'), detail: t('Recherche, portée et période ; Start sur une table : son tableau des scores'), run: () => (r.openTables ? r.openTables(here, t('Retour : Arène')) : r.open(here)) }] },
+        { title: t('Classement des scores'), layout: 'list', cards: [], choices: [{ key: 'score-rankings', icon: 'trophy', title: t('Classement des scores'), detail: t('Recherche, portée et période ; Valider sur une table : son tableau des scores'), run: () => (r.openTables ? r.openTables(here, t('Retour : Arène')) : r.open(here)) }] },
         {
           title: t('Jouées récemment'),
           note: recent.where,

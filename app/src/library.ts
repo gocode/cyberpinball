@@ -2,7 +2,7 @@
 // médecin, suppression et ajout. Aucune manipulation de fichier pour l'utilisateur :
 // chaque action montre d'abord ce qu'elle va faire, et ce qui est retiré ou
 // remplacé part dans la corbeille de la racine.
-// Pilotage aux boutons de la borne (flippers : choisir, Start : valider, Exit :
+// Pilotage aux boutons de la borne (flippers : choisir, Valider : confirmer, Retour :
 // revenir), au clavier ou à la souris (clics envoyés par le rendu).
 
 import type { MenuEntries, MenuField } from './phone-remote';
@@ -828,7 +828,7 @@ export function createLibrary(host: LibraryHost) {
   // ---------- Ouvertures ----------
 
   /**
-   * Menu système. Depuis les tables (Exit, roue dentée) : ses rubriques. Depuis un écran qui
+   * Menu système. Depuis les tables (Retour, roue dentée) : ses rubriques. Depuis un écran qui
    * s'en est ouvert (son « Retour ») : la rubrique d'où l'on venait, sur l'entrée choisie.
    */
   function openSystem(): void {
@@ -1118,7 +1118,7 @@ export function createLibrary(host: LibraryHost) {
       heading: SYSTEM_ITEMS['all-tables'].label,
       icon: SYSTEM_ITEMS['all-tables'].icon,
       lead: list.length
-        ? t('Start : la fiche de la table, avec les mêmes actions que depuis la roue. Exit, dans la fiche, revient ici.')
+        ? t('Valider : la fiche de la table, avec les mêmes actions que depuis la roue. Retour, dans la fiche, revient ici.')
         : t('Aucune table pour le moment : « Ajouter une table » en installe une.'),
       sections: [{ title: tn(list.length, '{n} table', '{n} tables'), rows }],
       actions,
@@ -1416,7 +1416,7 @@ export function createLibrary(host: LibraryHost) {
    * Connexion au compte YouTube dans Edge, sur l'écran choisi pour les navigateurs (configuration de
    * la borne, « Écran du navigateur intégré » ; automatique : jamais un playfield tourné). Pendant
    * qu'Edge est ouvert, le téléphone en est la souris et le clavier, les boutons de la borne y vont
-   * aussi : flippers Maj+Tab et Tab, Start Entrée, Exit le ferme.
+   * aussi : flippers Maj+Tab et Tab, Valider Entrée, Retour le ferme.
    */
   function youtubeSignIn(): { ok: true; session: EdgeSession; screen?: string; notice?: string } | { ok: false; reason: string } {
     const where = host.browserScreen?.();
@@ -1456,7 +1456,7 @@ export function createLibrary(host: LibraryHost) {
     const stop = watchJoystickButtons((code, down) => {
       if (!down || BrowserWindow.getFocusedWindow()) return;
       const keys = host.keys();
-      // Un téléphone attend d'être accepté (codes comparés sur l'écran de connexion) : Start accepte, Exit refuse.
+      // Un téléphone attend d'être accepté (codes comparés sur l'écran de connexion) : Valider accepte, Retour refuse.
       if (remote?.pending()) {
         if (keys.confirm.includes(code)) remote.accept();
         else if (keys.exit.includes(code)) remote.refuse();
@@ -2276,7 +2276,7 @@ export function createLibrary(host: LibraryHost) {
       current.script = script;
       current.findings = findings;
       current.ignored = ignored;
-      // Rien à réparer ni à ignorer : Start mène plus loin, sur la dernière action (« Table suivante »,
+      // Rien à réparer ni à ignorer : Valider mène plus loin, sur la dernière action (« Table suivante »,
       // « Retour à la fiche » : buildDoctor), que la vue recale (followCursor).
       // Un cadrage à choisir (framing-choice.ts) ne retient pas le curseur non plus.
       cursor = findings.every((f) => (f.note && !f.fix) || (f.fix && isFramingChoice(f))) ? Number.MAX_SAFE_INTEGER : 0;
@@ -2749,7 +2749,7 @@ export function createLibrary(host: LibraryHost) {
 
   function buildSheet(s: Extract<Screen, { kind: 'sheet' }>): Built {
     const table = find(s.file);
-    // Ouverte depuis « Toutes les tables » : Exit et « Retour » y ramènent.
+    // Ouverte depuis « Toutes les tables » : Retour (la touche comme le bouton) y ramène.
     const exit = sheetReturn ?? leave;
     const exitLabel = sheetReturn ? t('Retour à la liste des tables') : t('Retour au front-end');
     if (!table) return { heading: t('Table introuvable'), sections: [], actions: [{ label: exitLabel, door: 'sheet.back', run: exit }], back: exit };
@@ -2919,7 +2919,7 @@ export function createLibrary(host: LibraryHost) {
     const dofReplace = host.dofReplace && !guest ? host.dofReplace(table, () => openSheet(table)) : undefined;
     if (dofReplace) manage.push({ ...dofReplace, door: 'sheet.manage' });
     if (s.manage) {
-      // Exit et « Retour » : la fiche, sans plus y revenir depuis les écrans ouverts ensuite.
+      // Retour (touche ou bouton) : la fiche, sans plus y revenir depuis les écrans ouverts ensuite.
       const up = () => {
         sheetManage = undefined;
         openSheet(table);
@@ -3006,7 +3006,7 @@ export function createLibrary(host: LibraryHost) {
     const others = otherVpxMenu.list();
     if (!others.length) return [];
     const chosen = otherVpxFor(table.info, others);
-    const detail = chosen ? t('{limits} (Start : choisir)', { limits: otherVpxLimitsText() }) : t('Avec toutes les fonctions de Cyber Pinball (Start : choisir)');
+    const detail = chosen ? t('{limits} (Valider : choisir)', { limits: otherVpxLimitsText() }) : t('Avec toutes les fonctions de Cyber Pinball (Valider : choisir)');
     return [{ label: playedWithText(chosen, host.vpxVersion?.()), detail, icon: 'layers', door: 'sheet.vpx', run: () => openTableVpx(table) }];
   }
 
@@ -3106,12 +3106,12 @@ export function createLibrary(host: LibraryHost) {
       ],
       back,
       hint: local
-        ? t('Flippers : période précédente ou suivante · Exit : retour à la fiche · souris')
-        : s.back ? t('Flippers : période précédente ou suivante · Start ou MagnaSave : portée suivante · Exit : retour aux classements · souris') : t('Flippers : période précédente ou suivante · Start ou MagnaSave : portée suivante · Exit : retour à la fiche · souris'),
+        ? t('Flippers : période précédente ou suivante · Retour : à la fiche · souris')
+        : s.back ? t('Flippers : période précédente ou suivante · Valider ou MagnaSave : portée suivante · Retour : aux classements · souris') : t('Flippers : période précédente ou suivante · Valider ou MagnaSave : portée suivante · Retour : à la fiche · souris'),
       keys: (input) => {
         const KEYS = host.keys();
-        // Start ou MagnaSave : la portée suivante (la gauche, première touche relevée : la précédente) ;
-        // Exit revient. Start seul suffit : une borne dont les MagnaSave valident et reviennent dans
+        // Valider ou MagnaSave : la portée suivante (la gauche, première touche relevée : la précédente) ;
+        // Retour revient. Valider seul suffit : une borne dont les MagnaSave valident et reviennent dans
         // l'OS (étape « Boutons de l'interface ») n'avait aucun moyen de changer de portée (18/11/2026).
         const magna = host.zoneKeys?.() ?? [];
         const start = KEYS.confirm.includes(input.code);
@@ -3239,7 +3239,7 @@ export function createLibrary(host: LibraryHost) {
     }
   }
 
-  /** Dernière page du livret (celle des commandes) : Start revient ensuite à la fiche. */
+  /** Dernière page du livret (celle des commandes) : Valider revient ensuite à la fiche. */
   const bookletEnd = (s: PagesScreen, counts: number[]) => s.type === SHEET_PAGE_TYPES.at(-1) && s.index >= counts.at(-1)! - 1;
 
   function buildPages(s: PagesScreen): Built {
@@ -3279,7 +3279,7 @@ export function createLibrary(host: LibraryHost) {
     };
   }
 
-  /** Flippers : page précédente ou suivante, du prospectus aux règles ; Start : page suivante, puis la fiche après la dernière ; Exit : la fiche. */
+  /** Flippers : page précédente ou suivante, du prospectus aux règles ; Valider : page suivante, puis la fiche après la dernière ; Retour : la fiche. */
   function pagesKey(s: PagesScreen, input: Input): boolean {
     const KEYS = host.keys();
     const is = (group: string[]) => group.includes(input.code);
@@ -3352,13 +3352,13 @@ export function createLibrary(host: LibraryHost) {
   }
 
   function pupAction(table: TableEntry, s: { pup?: TablePupPack[] }): SheetAction[] {
-    // PuP-Pack désactivé : la fiche le dit, Start ouvre sa partie pour le réactiver.
+    // PuP-Pack désactivé : la fiche le dit, Valider ouvre sa partie pour le réactiver.
     if (!samePath(table.folder, tablesDir()) && pupSwitchView(table).off) {
       return [
         {
           label: 'PuP-Pack', // i18n-ignore : nom propre
           icon: 'pup',
-          detail: t('désactivé : la table se joue sans ses vidéos · Start pour le réactiver'),
+          detail: t('désactivé : la table se joue sans ses vidéos · Valider pour le réactiver'),
           tone: 'quiet',
           door: 'sheet.pup',
           run: () => gameParts.openPart(table, 'pup'),
@@ -3368,7 +3368,7 @@ export function createLibrary(host: LibraryHost) {
     const packs = pupPacksOf(table, s);
     if (!packs.length) {
       // Pack sans options : la fiche le montre quand même (on le cherchait là, Indiana Jones,
-      // 13/11/2026) ; Start ouvre sa partie, où il se désactive.
+      // 13/11/2026) ; Valider ouvre sa partie, où il se désactive.
       const active = samePath(table.folder, tablesDir()) ? [] : pupSwitchView(table).sw.active;
       if (!active.length) return [];
       return [
@@ -3459,7 +3459,7 @@ export function createLibrary(host: LibraryHost) {
     return {
       heading: 'PuP-Pack', // i18n-ignore : nom propre
       subheading: table.title,
-      lead: s.flash ?? t('Chaque option est une disposition des écrans prévue par l’auteur du pack. Start l’applique ; elle sert dès la prochaine partie.'),
+      lead: s.flash ?? t('Chaque option est une disposition des écrans prévue par l’auteur du pack. Valider l’applique ; elle sert dès la prochaine partie.'),
       sections,
       actions,
       back,
@@ -4235,7 +4235,7 @@ export function createLibrary(host: LibraryHost) {
 
   /**
    * Tables d'un jeu de Zen : Pinball FX, le catalogue de Zen ; Pinball FX3, les fichiers de tables
-   * installés avec le jeu (toutes, achetées ou non). Start ajoute la table au menu, ou ouvre sa
+   * installés avec le jeu (toutes, achetées ou non). Valider ajoute la table au menu, ou ouvre sa
    * fiche si elle y est. Vignettes et médias viennent de la base VPS : téléchargée une fois (8 Mo),
    * gardée ensuite.
    */
@@ -4433,7 +4433,7 @@ export function createLibrary(host: LibraryHost) {
     ui.flash = sites.login.length
       ? `${got} ${t('Pour le reste ({missing}) : connecte ton compte {site} (Ajouter une table > Comptes des sites), puis « Chercher les médias manquants » ici.', { missing, site: sites.login.join(', ') })}`
       : sites.missing.length
-        ? `${got} ${t('Introuvable : {missing}. Start ouvre sa fiche, « Médias du jeu » en cherche sur le web.', { missing })}`
+        ? `${got} ${t('Introuvable : {missing}. Valider ouvre sa fiche, « Médias du jeu » en cherche sur le web.', { missing })}`
         : got;
     host.broadcast();
   }
@@ -4481,7 +4481,7 @@ export function createLibrary(host: LibraryHost) {
   /**
    * Fiche d'ajout ouverte : la table, le média retenu pour chaque type, ceux qu'on prend (cochés par
    * défaut quand ils viennent sans compte), et tous les choix possibles de chaque type (20/11/2026 :
-   * Start sur une carte les montre, pour prendre une autre variante ou une autre fiche).
+   * Valider sur une carte les montre, pour prendre une autre variante ou une autre fiche).
    */
   let pinballFxDetail: { fx: ZenTable; elements: FxElement[]; options: Map<MediaType, FxElement[]>; chosen: Set<MediaType>; bytes: number; unknown: number; previews: Map<string, string> } | undefined;
 
@@ -4498,7 +4498,7 @@ export function createLibrary(host: LibraryHost) {
   /**
    * Choisir une table d'un jeu de Zen (17/11/2026), comme une table VPX : sa fiche d'abord, avec
    * ses médias et leur provenance (VPinMediaDB, fiche d'un site rattachée par VPS, capture de
-   * VPS), chacun pris ou laissé à Start ; la table n'est ajoutée qu'à « Ajouter au front-end ».
+   * VPS), chacun pris ou laissé à Valider ; la table n'est ajoutée qu'à « Ajouter au front-end ».
    * Le disque et le réseau sont lus ici, à l'ouverture.
    */
   function openPinballFxDetail(fx: ZenTable, at = 0): void {
@@ -4673,10 +4673,10 @@ export function createLibrary(host: LibraryHost) {
       const on = d.chosen.has(e.type);
       const others = (d.options.get(e.type)?.length ?? 1) - 1;
       const card = fxMediaCard(d, e, on ? { label: t('Pris'), tone: 'ok' } : e.login ? { label: t('Compte {site} nécessaire', { site: e.login }), tone: 'warning' } : { label: t('Laissé'), tone: 'quiet' });
-      if (others) card.extra = [...(card.extra ?? []), tn(others, 'Start : {n} autre choix pour ce média', 'Start : {n} autres choix pour ce média')];
+      if (others) card.extra = [...(card.extra ?? []), tn(others, 'Valider : {n} autre choix pour ce média', 'Valider : {n} autres choix pour ce média')];
       card.action = actions.length;
       actions.push({
-        // Plusieurs choix : Start les montre (prendre celui-ci, un autre, ou laisser). Un seul : prendre ou laisser.
+        // Plusieurs choix : Valider les montre (prendre celui-ci, un autre, ou laisser). Un seul : prendre ou laisser.
         label: others ? t('{type} : choisir', { type: label }) : on ? t('{type} : laisser', { type: label }) : t('{type} : prendre', { type: label }),
         key: `${fx.game}:media:${e.type}`,
         run: () => {
@@ -4693,7 +4693,7 @@ export function createLibrary(host: LibraryHost) {
       heading: fx.title,
       icon: 'pinball-app',
       subheading: [fx.manufacturer, fx.year, t('{game} (bêta)', { game: name })].filter(Boolean).join(' · '),
-      lead: t('Start sur un média : le prendre, le laisser ou en choisir un autre. « Ajouter au front-end » ajoute la table ; ses médias arrivent ensuite en arrière-plan (Téléchargements). Rien n’est écrit avant.'),
+      lead: t('Valider sur un média : le prendre, le laisser ou en choisir un autre. « Ajouter au front-end » ajoute la table ; ses médias arrivent ensuite en arrière-plan (Téléchargements). Rien n’est écrit avant.'),
       sections: [],
       actions,
       back,
@@ -4726,7 +4726,7 @@ export function createLibrary(host: LibraryHost) {
 
   /**
    * Les choix d'un média de la fiche d'ajout (20/11/2026) : chaque variante de VPinMediaDB, l'image
-   * du dossier du jeu, la capture de VPS, chaque fiche des sites. Start en prend un : il remplace
+   * du dossier du jeu, la capture de VPS, chaque fiche des sites. Valider en prend un : il remplace
    * celui de la fiche, qui le prend ; « Laisser ce média » l'écarte. Rien n'est écrit ici.
    */
   function buildPinballFxChoice(type: MediaType): Built {
@@ -4777,7 +4777,7 @@ export function createLibrary(host: LibraryHost) {
       heading: t('{type} : choisir', { type: label }),
       icon: 'pinball-app',
       subheading: [d.fx.title, tn(list.length, '{n} choix possible', '{n} choix possibles')].join(' · '),
-      lead: t('Start sur un choix : il remplace celui de la fiche. Les autres médias ne changent pas, rien n’est écrit avant « Ajouter au front-end ».'),
+      lead: t('Valider sur un choix : il remplace celui de la fiche. Les autres médias ne changent pas, rien n’est écrit avant « Ajouter au front-end ».'),
       sections: [],
       actions,
       back,
@@ -5044,10 +5044,10 @@ export function createLibrary(host: LibraryHost) {
     // borne, activé une fois dans le jeu (plus de code à demander à Zen depuis le 4 novembre 2024).
     const lead =
       midnight
-        ? t('Start ajoute une table ou ouvre sa fiche. Choisis une table que tu possèdes sur Steam et règle les écrans dans le mode borne du jeu.')
+        ? t('Valider ajoute une table ou ouvre sa fiche. Choisis une table que tu possèdes sur Steam et règle les écrans dans le mode borne du jeu.')
         : game === 'pinballfx'
-        ? t('Start : ajouter au front-end une table que tu possèdes dans Pinball FX. Une table déjà dans le front-end : Start ouvre sa fiche. Les écrans et le DMD se règlent dans le mode borne de Pinball FX.')
-        : t('Start : ajouter au front-end une table que tu possèdes dans {game}. Le jeu installe toutes ses tables, même celles que tu n’as pas achetées : Cyber Pinball ne peut pas savoir lesquelles sont à toi. Mode borne : à activer une fois dans le jeu (icône de borne à côté du profil), sans code à demander à Zen ; aide de Zen : {url}.', { game: name, url: PINBALLFX3_CABINET_HELP_URL.replace(/^https:\/\/(www\.)?/, '') });
+        ? t('Valider : ajouter au front-end une table que tu possèdes dans Pinball FX. Une table déjà dans le front-end : Valider ouvre sa fiche. Les écrans et le DMD se règlent dans le mode borne de Pinball FX.')
+        : t('Valider : ajouter au front-end une table que tu possèdes dans {game}. Le jeu installe toutes ses tables, même celles que tu n’as pas achetées : Cyber Pinball ne peut pas savoir lesquelles sont à toi. Mode borne : à activer une fois dans le jeu (icône de borne à côté du profil), sans code à demander à Zen ; aide de Zen : {url}.', { game: name, url: PINBALLFX3_CABINET_HELP_URL.replace(/^https:\/\/(www\.)?/, '') });
     return {
       heading: t('Tables de {game}', { game: name }),
       icon: 'table-add',
@@ -5245,7 +5245,7 @@ export function createLibrary(host: LibraryHost) {
     choiceActions.push({
       icon: 'image-download',
       label: wanted ? t('Médias de VPinMediaDB : oui') : t('Médias de VPinMediaDB : non'),
-      detail: wanted ? t('Start : non, la table seule') : t('Start : oui, après l’installation'),
+      detail: wanted ? t('Valider : non, la table seule') : t('Valider : oui, après l’installation'),
       run: () => {
         s.medias!.wanted = !wanted;
         host.broadcast();
@@ -5897,7 +5897,7 @@ export function createLibrary(host: LibraryHost) {
     }
     const n = built.actions.length;
     const ids = actionIds(built.actions);
-    // Start valide l'élément que la dernière vue montrait sous le curseur, même si la liste a bougé.
+    // Valider valide l'élément que la dernière vue montrait sous le curseur, même si la liste a bougé.
     cursor = followCursor(ids, cursor, screen, anchor);
     const zones = screenZones(built, n);
     // Ordre des flippers : celui de l'affichage, de haut en bas (la colonne des choix en haut à droite au bureau).
@@ -5940,7 +5940,7 @@ export function createLibrary(host: LibraryHost) {
         cursor = moved.cursor;
       } else cursor = zoneStep(zones, n, cursor, dir, order);
     } else if (is(KEYS.confirm)) {
-      // Start dans le texte : la page suivante, puis la première action ; jamais une action sans l'avoir choisie.
+      // Valider dans le texte : la page suivante, puis la première action ; jamais une action sans l'avoir choisie.
       if (edges && reading.active) applyReading(readingStep(edges, n, 1));
       else {
         userGesture();
@@ -5950,7 +5950,7 @@ export function createLibrary(host: LibraryHost) {
         afterRun(runAction(fromPhone ? selected?.runFromPhone ?? selected?.run : selected?.run, built.back, validatedOf(built, cursor)), before);
       }
     }
-    // Exit dans le texte ou dans la liste de contenu : retour aux actions de l'écran ; Exit dans les actions : l'écran se ferme.
+    // Retour dans le texte ou dans la liste de contenu : retour aux actions de l'écran ; Retour dans les actions : l'écran se ferme.
     else if (is(KEYS.exit)) {
       if (edges && reading.active) reading.active = false;
       else if (zones && zoneOf(zones, cursor) === 'list') cursor = leaveList(zones, ids, zonesMemory(), backIndex(built));
@@ -6045,8 +6045,8 @@ export function createLibrary(host: LibraryHost) {
   /**
    * Commandes d'une interface propre (gestion du Juke-box), comme le bandeau des maquettes : en borne
    * les boutons (FLIPPERS, START, MAGNASAVE, EXIT), au bureau les touches (↑↓, ENTRÉE, F6, ÉCHAP).
-   * Ce que fait chacun suit la zone où l'on est : dans la liste, Start fait ce que dit l'écran
-   * (« ouvrir ses morceaux », « cocher ou décocher »), Exit en sort ; MagnaSave seulement s'il y a une liste.
+   * Ce que fait chacun suit la zone où l'on est : dans la liste, Valider fait ce que dit l'écran
+   * (« ouvrir ses morceaux », « cocher ou décocher »), Retour en sort ; MagnaSave seulement s'il y a une liste.
    */
   function appCommands(built: Built, zone: ReturnType<typeof zoneView>): { key: string; text: string; act?: UiAction }[] {
     const desk = host.landscape?.() ?? false;
@@ -6056,24 +6056,24 @@ export function createLibrary(host: LibraryHost) {
     const out: { key: string; text: string; act?: UiAction }[] = [
       { key: desk ? '↑↓' : t('Flippers'), text: t('choisir') },
       ...extra.filter((c) => c.first).map(said),
-      { key: desk ? t('Entrée') : 'Start', text: inList && built.listStart ? built.listStart : t('valider') },
+      { key: desk ? t('Entrée') : t('Valider'), text: inList && built.listStart ? built.listStart : t('confirmer') },
       ...extra.filter((c) => !c.first).map(said),
     ];
     // Le MagnaSave droit écoute (pré-écoute) : la bascule des zones est le gauche, le bandeau le dit.
     const rightTaken = (built.listCommands ?? []).some((c) => c.key === t('MagnaSave droit'));
     if (zone) out.push({ key: desk ? 'F6' : rightTaken ? t('MagnaSave gauche') : 'MagnaSave', text: inList ? t('actions') : t('la liste'), act: { type: 'zone' } });
-    out.push({ key: desk ? t('Échap') : 'Exit', text: inList ? t('sortir de la liste') : t('retour'), act: inList ? { type: 'zone' } : { type: 'back' } });
+    out.push({ key: desk ? t('Échap') : t('Retour'), text: inList ? t('sortir de la liste') : t('revenir'), act: inList ? { type: 'zone' } : { type: 'back' } });
     return out;
   }
 
-  /** Rang de l'action qui fait la même chose qu'Exit (« Retour », « Annuler »…), s'il y en a une. */
+  /** Rang de l'action qui fait la même chose que Retour (« Retour », « Annuler »…), s'il y en a une. */
   function backIndex(built: Built): number | undefined {
     const at = built.actions.findIndex((a) => a.run === built.back);
     return at >= 0 ? at : undefined;
   }
 
   /**
-   * Repère de la liste de contenu pour le rendu : où est le choix, et ce que font Exit et MagnaSave.
+   * Repère de la liste de contenu pour le rendu : où est le choix, et ce que font Retour et MagnaSave.
    * `listCursor` : l'élément de la liste où l'on est, ou celui où MagnaSave ramènera (le détail
    * d'une galerie reste le sien sur les actions de l'écran).
    */
@@ -6086,7 +6086,7 @@ export function createLibrary(host: LibraryHost) {
       position: active === 'list' ? zones.list.indexOf(cursor) + 1 : undefined,
       total: zones.list.length,
       letter: active === 'list' ? zoneMemory.letter : undefined,
-      tag: active === 'list' ? { key: 'Exit', text: t('Sortir de la liste') } : { key: 'MagnaSave', text: t('Revenir à la liste') },
+      tag: active === 'list' ? { key: t('Retour'), text: t('Sortir de la liste') } : { key: 'MagnaSave', text: t('Revenir à la liste') },
     };
   }
 
@@ -6095,7 +6095,7 @@ export function createLibrary(host: LibraryHost) {
     const KEYS = host.keys();
     const is = (group: string[]) => group.includes(input.code);
     // Caractère tapé sur un vrai clavier. Un bouton de la borne qui pilote le clavier
-    // à l'écran (Start, sur 1 par défaut ; flippers) ne tape rien, sauf quand on a
+    // à l'écran (Valider, sur 1 par défaut ; flippers) ne tape rien, sauf quand on a
     // commencé à taper ou qu'on l'obtient avec Maj (le 1 d'un clavier AZERTY).
     const char = input.key && input.key.length === 1 ? input.key : undefined;
     const button = [KEYS.previous[0], KEYS.next[0], KEYS.confirm[0]].includes(input.code);
@@ -6161,7 +6161,7 @@ export function createLibrary(host: LibraryHost) {
     closeEditor(s, false);
   }
 
-  /** Touche du clavier à l'écran (bouton Start ou clic). */
+  /** Touche du clavier à l'écran (bouton Valider ou clic). */
   function pressKey(s: EditorScreen, index: number): void {
     const e = s.editor!;
     if (e.kind === 'choice') return chooseManufacturer(s as Extract<Screen, { kind: 'edit' }>, e.choices[index]!);
@@ -6404,10 +6404,10 @@ export function createLibrary(host: LibraryHost) {
     arrived(placeOf(screen, built), screen);
     const ids = actionIds(built.actions);
     cursor = followCursor(ids, cursor, screen, anchor);
-    // À l'arrivée, jamais sur une action qui envoie : Start n'envoie que ce que le joueur a choisi.
+    // À l'arrivée, jamais sur une action qui envoie : Valider n'envoie que ce que le joueur a choisi.
     if (!busy) cursor = arrivalCursor(cursor, built.actions.map((a) => a.sends === true), screen, anchor);
     const zones = screenZones(built, built.actions.length);
-    // Passage d'une zone à l'autre, par n'importe quel geste (flipper, MagnaSave, Exit, clic) : retenu pour y revenir.
+    // Passage d'une zone à l'autre, par n'importe quel geste (flipper, MagnaSave, Retour, clic) : retenu pour y revenir.
     if (zones && anchor?.screen === screen && anchor.cursor < built.actions.length) {
       const memory = zonesMemory();
       zoneMemory.memory = rememberZones(zones, memory, { index: anchor.cursor, id: anchor.id }, cursor);
@@ -6438,8 +6438,8 @@ export function createLibrary(host: LibraryHost) {
       remoteBand: built.phoneBand,
 
       back: backLabel(built),
-      // Dans la liste d'un écran à deux zones, Exit n'y ramène pas : il passe aux actions, le bouton le dit (et fait de même au clic).
-      backTag: zone?.active === 'list' ? { key: 'Exit', text: t('actions') } : undefined,
+      // Dans la liste d'un écran à deux zones, Retour n'y ramène pas : il passe aux actions, le bouton le dit (et fait de même au clic).
+      backTag: zone?.active === 'list' ? { key: t('Retour'), text: t('actions') } : undefined,
       actions: built.actions.map(({ label, detail, tone, icon, flag, web, attention, activeChoice, badge, shortcut, run }, i) => ({ label: shownLabel({ label, run }, built.back), detail, tone, icon: web && !iconMenu ? undefined : icon, flag, activeChoice, attention: attention || undefined, badge: badge ? menuBadgeLabel(badge) : undefined, keys: shortcut?.keys.length ? shortcut.keys : undefined, id: ids[i] })),
       // La page web de l'élément choisi (une ligne des crédits) : son QR code sous les actions.
       actionQr: actionQrView(built.actions[cursor]?.qr),
@@ -6470,7 +6470,7 @@ export function createLibrary(host: LibraryHost) {
             key: read.key,
             active: read.active,
             move: read.move,
-            tag: read.active ? { key: 'Exit', text: t('Revenir aux actions') } : { key: 'MagnaSave', text: t('Faire défiler le texte') },
+            tag: read.active ? { key: t('Retour'), text: t('Revenir aux actions') } : { key: 'MagnaSave', text: t('Faire défiler le texte') },
           }
         : undefined,
       // Dans le texte, aucune action n'est choisie : le cadre du texte porte le choix.
@@ -6482,25 +6482,25 @@ export function createLibrary(host: LibraryHost) {
       pages: screen.kind === 'pages' ? pagesView(screen) : undefined,
       hint: screen.kind === 'pages'
         ? built.actions.length > 1
-          ? t('Flippers : page précédente ou suivante · Start : page suivante · Exit : retour à la fiche')
-          : t('Start ou Exit : retour à la fiche')
+          ? t('Flippers : page précédente ou suivante · Valider : page suivante · Retour : à la fiche')
+          : t('Valider ou Retour : à la fiche')
         : editorView
         ? editorView.kind === 'choice'
-          ? t('Flippers : choisir · Start : valider · Exit : annuler')
+          ? t('Flippers : choisir · Valider : confirmer · Retour : annuler')
           : editorView.remoteBar?.phase === 'pending'
-            ? t('Start : accepter le téléphone · Exit : le refuser')
+            ? t('Valider : accepter le téléphone · Retour : le refuser')
             : host.phoneRemote?.connected() === 'menu'
-              ? t('Tape sur le téléphone · ou flippers : choisir une touche · Start : la taper · Exit : annuler')
-              : t('Flippers : choisir une touche · Start : la taper · Exit : annuler · ou tape au clavier, Entrée pour valider')
+              ? t('Tape sur le téléphone · ou flippers : choisir une touche · Valider : la taper · Retour : annuler')
+              : t('Flippers : choisir une touche · Valider : la taper · Retour : annuler · ou tape au clavier, Entrée pour valider')
         : read?.active
-          ? t('Flippers : faire défiler, tenus pour aller vite · Start ou Entrée : page suivante · Exit ou Échap : revenir aux actions · MagnaSave ou F6 : actions de l’écran')
+          ? t('Flippers : faire défiler, tenus pour aller vite · Valider ou Entrée : page suivante · Retour ou Échap : revenir aux actions · MagnaSave ou F6 : actions de l’écran')
         : zone?.active === 'list'
           ? built.listHint
             ? built.listHint
             : built.listStart
-            ? t('Flippers : parcourir, tenus pour aller vite · Start ou Entrée : {start} · Exit ou Échap : sortir de la liste · MagnaSave ou F6 : actions de l’écran', { start: built.listStart })
-            : t('Flippers : parcourir, tenus pour aller vite · Start ou Entrée : valider · Exit ou Échap : sortir de la liste · MagnaSave ou F6 : actions de l’écran')
-          : `${built.hint ?? t('Flippers ou Tab : choisir · Start ou Entrée : valider · Exit ou Échap : revenir · souris')}${zone ? ` · ${t('MagnaSave ou F6 : la liste')}` : readingOn ? ` · ${t('MagnaSave ou F6 : le texte')}` : ''}`,
+            ? t('Flippers : parcourir, tenus pour aller vite · Valider ou Entrée : {start} · Retour ou Échap : sortir de la liste · MagnaSave ou F6 : actions de l’écran', { start: built.listStart })
+            : t('Flippers : parcourir, tenus pour aller vite · Valider ou Entrée : confirmer · Retour ou Échap : sortir de la liste · MagnaSave ou F6 : actions de l’écran')
+          : `${built.hint ?? t('Flippers ou Tab : choisir · Valider ou Entrée : confirmer · Retour ou Échap : revenir · souris')}${zone ? ` · ${t('MagnaSave ou F6 : la liste')}` : readingOn ? ` · ${t('MagnaSave ou F6 : le texte')}` : ''}`,
     };
   }
 
@@ -6919,7 +6919,7 @@ export function createLibrary(host: LibraryHost) {
       if (i > 0) {
         if (step.startsWith('type:')) for (const ch of step.slice(5)) key(ch === ' ' ? 'Space' : `Key${ch.toUpperCase()}`, ch);
         else if (step === 'drag') await dragEvent(playfield, 'dragover');
-        // Retour au menu des tables d'un coup, d'où qu'on soit dans la gestion des tables (une liste à deux zones demande deux Exit).
+        // Retour au menu des tables d'un coup, d'où qu'on soit dans la gestion des tables (une liste à deux zones demande deux Retour).
         else if (step === 'leave') leave();
         else if (step.startsWith('drop:')) await dragEvent(playfield, 'dragleave').then(() => handleAction({ type: 'drop', paths: step.slice(5).split('|') }));
         else if (step.startsWith('wait:')) await delay(Number(step.slice(5)));

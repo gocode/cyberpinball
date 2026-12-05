@@ -39,7 +39,7 @@ export const messages: Record<string, string> = {
   'Définition': 'Resolution',
   'pas d’écran': 'no screen',
   'CHARGEMENT': 'LOADING',
-  'depuis le Start': 'since Start',
+  'depuis le lancement': 'since launch',
   'Lancement précédent de cette table : {time}.': 'Previous launch of this table: {time}.',
   '10 dernières secondes': 'last 10 seconds',
   'Cadence': 'Frame rate',

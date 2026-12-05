@@ -77,7 +77,7 @@ export const messages: Record<string, string> = {
   '{n} tables à revoir : le diagnostic de chacune dit quoi faire.': '{n} tables to review: each one’s diagnosis says what to do.',
   'Vérifier maintenant': 'Check now',
   'Premier relevé en cours : espace disque, tables, PuP-Packs, médias, écrans et VPX.': 'First check under way: disk space, tables, PuP-Packs, media, screens and VPX.',
-  'Flippers : choisir · Start : ouvrir · Exit : revenir': 'Flippers: choose · Start: open · Exit: go back',
+  'Flippers : choisir · Valider : ouvrir · Retour : revenir': 'Flippers: choose · Confirm: open · Back: go back',
   '{age} · nouvelle vérification en cours…': '{age} · new check under way…',
   '{n} lecteur': '{n} drive',
   '{n} lecteurs': '{n} drives',

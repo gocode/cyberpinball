@@ -286,7 +286,7 @@ export function createAvatarMenu(host: AvatarMenuHost): AvatarMenu {
     return {
       heading: t('Recadrer mon avatar'),
       icon: 'crop',
-      lead: t('Flippers : choisir un geste · Start : l’appliquer, autant de fois qu’il faut. À la souris : glisse le cadre, la molette zoome.'),
+      lead: t('Flippers : choisir un geste · Valider : l’appliquer, autant de fois qu’il faut. À la souris : glisse le cadre, la molette zoome.'),
       sections: [],
       crop: {
         src: mediaUrl(w.file),

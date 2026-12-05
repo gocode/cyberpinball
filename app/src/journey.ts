@@ -155,7 +155,7 @@ export function createJourney(ctx: JourneyContext) {
             files: action.sources.map((s) => s.file),
             heading: t('{kind} : au choix', { kind: NEED_LABELS[first.kind] }),
             subheading: table.title,
-            lead: t('Le plus adapté à la borne d’abord. Start ouvre sa page dans la fenêtre « Récupérer » : le fichier téléchargé est rangé pour cette table, puis le parcours reprend.'),
+            lead: t('Le plus adapté à la borne d’abord. Valider ouvre sa page dans la fenêtre « Récupérer » : le fichier téléchargé est rangé pour cette table, puis le parcours reprend.'),
             advised: t('adapté à la borne'),
           },
           { table: table.file, back, web: ctx.catalog.webAction('journey.files', { query: partWebQuery(table.title, first.kind), target: { gameId: first.game.id, gameLabel: table.title, kind: first.kind, table: table.file } }, back) },

@@ -90,7 +90,7 @@ export function createIntroMenu(host: IntroMenuHost) {
       where,
       state.kept ? t('« {name} » gardé, prêt à reprendre', { name: state.kept }) : undefined,
       absent ? t('Cette borne n’a pas cet écran : servira s’il est ajouté') : undefined,
-      t('Start : changer'),
+      t('Valider : changer'),
     ].filter(Boolean);
     return {
       label: t('{screen} : {value}', { screen: INTRO_SLOT_LABELS[slot], value: state.value }),
@@ -107,8 +107,8 @@ export function createIntroMenu(host: IntroMenuHost) {
       enabled: {
         label: v.enabled ? t('Ouverture au démarrage : jouée') : t('Ouverture au démarrage : coupée'),
         detail: v.enabled
-          ? t('Chaque écran joue son animation, puis garde sa dernière image ; le premier bouton affiche la roue (Start : couper)')
-          : t('Cyber Pinball s’ouvre droit sur la roue (Start : jouer l’ouverture)'),
+          ? t('Chaque écran joue son animation, puis garde sa dernière image ; le premier bouton affiche la roue (Valider : couper)')
+          : t('Cyber Pinball s’ouvre droit sur la roue (Valider : jouer l’ouverture)'),
         icon: 'power',
         run: () => host.save({ ...v, enabled: !v.enabled }),
       },
@@ -183,7 +183,7 @@ export function createIntroMenu(host: IntroMenuHost) {
         })();
         list.push({
           label: t('Ton fichier : {name}', { name: path.basename(file) }),
-          detail: [size, usingFile ? t('choix actuel') : t('gardé ; Start : le reprendre')].filter(Boolean).join(' · '),
+          detail: [size, usingFile ? t('choix actuel') : t('gardé ; Valider : le reprendre')].filter(Boolean).join(' · '),
           tone: usingFile ? 'ok' : undefined,
           icon: music ? 'sound' : 'film',
           run: () => {

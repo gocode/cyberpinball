@@ -1254,10 +1254,10 @@ function view() {
     // Action validée qui n'a pas fini (pending-action.ts) : la page la montre dans le coin (pending-action.js).
     pending: pending.view(),
     hints: s.panel
-      ? t('Flippers : choisir · Start : valider · Exit : annuler')
-      : t('Flippers : se déplacer · Start : {start} · Exit : {exit} · Suppr : valeur par défaut · Tab : onglet · MagnaSave : faire défiler le détail', {
+      ? t('Flippers : choisir · Valider : confirmer · Retour : annuler')
+      : t('Flippers : se déplacer · Valider : {start} · Retour : {exit} · Suppr : valeur par défaut · Tab : onglet · MagnaSave : faire défiler le détail', {
           start: s.cursor === -1 ? t('changer d’onglet') : t('modifier'),
-          exit: s.tab === 'advanced' && s.section !== undefined ? t('retour aux sections') : t('fermer'),
+          exit: s.tab === 'advanced' && s.section !== undefined ? t('revenir aux sections') : t('fermer'),
         }),
   };
 }

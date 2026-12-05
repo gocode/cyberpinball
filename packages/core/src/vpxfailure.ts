@@ -237,7 +237,7 @@ export function vpxStartupCrash(exitCode: number | null | undefined, launch: Vpx
     lines: [
       t('VPX s’est arrêté ({exit}) avant d’écrire la moindre ligne de son journal : il n’avait pas encore ouvert la table. La panne vient de VPX, pas de cette table.', { exit }),
       changed.length
-        ? t('Des fichiers de VPX ont été remplacés hors de Cyber Pinball : {files}. Start : remettre ses fichiers d’origine.', { files: changed.slice(0, 3).join(', ') + (changed.length > 3 ? '…' : '') })
+        ? t('Des fichiers de VPX ont été remplacés hors de Cyber Pinball : {files}. Valider : remettre ses fichiers d’origine.', { files: changed.slice(0, 3).join(', ') + (changed.length > 3 ? '…' : '') })
         : t('Menu système > Ma borne > « Santé et sauvegardes » > « Santé de la borne » vérifie VPX et ses fichiers.'),
     ],
     journal: `VPX arrêté au démarrage, avant son journal (${file}) : ${exit}${changed.length ? ` ; fichiers de VPX modifiés : ${changed.join(', ')}` : ''}.`, // i18n-ignore : journal
@@ -319,7 +319,7 @@ export function diagnoseVpxFailure(
     if (launch.fault) lines.push(t('Module en faute, d’après Windows : {module}.', { module: launch.fault.module }));
     lines.push(
       launch.pupActive
-        ? t('Start : essayer sans le PuP-Pack. Il est rangé à part, pas effacé : « Réactiver le PuP-Pack », dans « Parties du jeu », le remet tel quel.')
+        ? t('Valider : essayer sans le PuP-Pack. Il est rangé à part, pas effacé : « Réactiver le PuP-Pack », dans « Parties du jeu », le remet tel quel.')
         : t('Rien ne manque pour jouer : une autre partie peut se dérouler sans cet arrêt. Le rapport aidera à trouver ce qui, dans ce PuP-Pack, arrête VPX.'),
     );
     return {

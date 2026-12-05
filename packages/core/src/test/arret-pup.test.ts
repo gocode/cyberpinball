@@ -77,33 +77,33 @@ test('règle : un arrêt au plus 15 s après « PUP Manager start » est un arr�
   assert.deepEqual(vpxPupStartCrash(TAIL, STACK_BUFFER, { ...PUP_FAULT, module: 'ucrtbase.dll' }), { afterSeconds: 0.7 });
 });
 
-test('écran d’échec : arrêt au démarrage du PuP-Pack, Start propose de jouer sans lui, rangé à part', () => {
+test('écran d’échec : arrêt au démarrage du PuP-Pack, Valider propose de jouer sans lui, rangé à part', () => {
   const file = 'Avengers Pro (Stern 2012)_Bigus(MOD)1.3.vbs';
   const d = diagnoseVpxFailure(TAIL, STACK_BUFFER, file, undefined, { logWritten: true, fault: PUP_FAULT, pupActive: true })!;
   assert.equal(d.title, 'VPX s’est arrêté au démarrage du PuP-Pack');
   assert.equal(d.withoutPup, true);
   assert.match(d.lines[0]!, /0,7 s|0\.7 s/);
   assert.ok(d.lines.some((l) => /plugin-pup64\.dll/.test(l)), 'le module fautif est nommé');
-  assert.ok(d.lines.some((l) => /Start : essayer sans le PuP-Pack/.test(l) && /pas effacé/.test(l) && /Réactiver le PuP-Pack/.test(l)));
+  assert.ok(d.lines.some((l) => /Valider : essayer sans le PuP-Pack/.test(l) && /pas effacé/.test(l) && /Réactiver le PuP-Pack/.test(l)));
   assert.match(d.journal, /VPX arrêté au démarrage du PuP-Pack .*0\.7 s après « PUP Manager start » ; module fautif \(Windows\) : plugin-pup64\.dll \(0\.0\.0\.0, 0x6b09ec6a\), 0xc0000409 au décalage 0x7c4f5/);
   // Sans PuP-Pack à ranger (table sans dossier à elle, pack déjà rangé) : pas de geste proposé.
   const none = diagnoseVpxFailure(TAIL, STACK_BUFFER, file, undefined, { logWritten: true })!;
   assert.equal(none.title, 'VPX s’est arrêté au démarrage du PuP-Pack');
   assert.equal(none.withoutPup, undefined);
-  assert.ok(!none.lines.some((l) => /Start/.test(l)));
+  assert.ok(!none.lines.some((l) => /Valider/.test(l)));
   // Une erreur du script de la table l'emporte : c'est elle qu'on montre.
   const script = diagnoseVpxFailure([...TAIL, "2026-11-27 23:06:10.260 ERROR [Main] [Player::OnScriptError@1235] Runtime error on line 12, col 2: Objet requis: 'x'"], STACK_BUFFER, file, undefined, { pupActive: true })!;
   assert.equal(script.withoutPup, undefined);
 });
 
-test('câblage : Start range le PuP-Pack par le geste de « Parties du jeu », puis rejoue ; fermé à l’invité', () => {
+test('câblage : Valider range le PuP-Pack par le geste de « Parties du jeu », puis rejoue ; fermé à l’invité', () => {
   const front = frontendSource();
   assert.match(front, /\.\.\.\(result\.fault && \{ fault: result\.fault \}\),\s*(?:\.\.\.\(result\.crashReport && \{ crashReport: result\.crashReport \}\),\s*)?pupActive: library\.pupActive\(table\),/);
   assert.match(front, /state\.message\?\.action === 'no-pup' && is\(KEYS\.confirm\)\) \{[\s\S]{0,400}library\.setPup\(again, false\)[\s\S]{0,300}void play\(again\)/);
   const library = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'library.ts'), 'utf8');
   assert.match(library, /setPup: \(table: TableEntry, enable: boolean\) => setPupEnabled\(table, enable\)/);
   const renderer = fs.readFileSync(path.join(REPO_ROOT, 'app', 'renderer', 'frontend.js'), 'utf8');
-  assert.match(renderer, /s\.message\.action === 'no-pup'\) cover\.append\(footer\(\[\[t\('Start : rejouer sans le PuP-Pack'\)/);
+  assert.match(renderer, /s\.message\.action === 'no-pup'\) cover\.append\(footer\(\[\[t\('Valider : rejouer sans le PuP-Pack'\)/);
   // Ranger un PuP-Pack modifie la table : fermé en mode invité, comme « Parties du jeu ».
   assert.equal(GUEST_DOORS['message.no-pup'], false);
 });

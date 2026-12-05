@@ -82,7 +82,7 @@ export function createLocalPlayItem(host: LocalPlayHost): ProvidedSystemItem {
     },
     get detail() {
       return local()
-        ? t('Toute la partie sociale est retirée, niveaux compris (Start : remettre la communauté)')
+        ? t('Toute la partie sociale est retirée, niveaux compris (Valider : remettre la communauté)')
         : t('Retirer toute la partie sociale d’un coup : niveaux, badges, amis, messages, salons, classements en ligne');
     },
     get tone() {

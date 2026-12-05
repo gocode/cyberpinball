@@ -38,7 +38,7 @@ function showDownloads(list, more) {
     row.el.classList.toggle('armed', Boolean(d.armed));
     row.fill.style.width = known ? `${d.percent}%` : '';
     row.pct.textContent = known ? t('{pct} %', { pct: d.percent }) : '';
-    row.text.textContent = d.armed ? t('Start de nouveau : annuler · flippers : un autre · Exit : garder') : d.text;
+    row.text.textContent = d.armed ? t('Valider de nouveau : annuler · flippers : un autre · Retour : garder') : d.text;
     row.text.title = d.text;
     row.cancel.textContent = d.armed ? t('Annuler ?') : t('Annuler');
     // Déplacée seulement si l'ordre change : un clic en cours sur Annuler n'est pas perdu.

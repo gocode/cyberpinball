@@ -167,7 +167,7 @@ test('niveau des playlists : la gestion en tête, une ligne par playlist (pochet
   assert.equal(none.header.label, 'Juke-box · 0 playlist');
 });
 
-test('niveau des morceaux : le nom en en-tête et le fil d’Ariane ; Exit « Playlists » ; MagnaSave seulement si la borne en a', () => {
+test('niveau des morceaux : le nom en en-tête et le fil d’Ariane ; Retour « Playlists » ; MagnaSave seulement si la borne en a', () => {
   const lists = playerListsOf(ALL);
   let state: PlayerState = initialPlayer(lists, { playlist: 'neon', key: 't2' });
   state = playerStep(state, 'start', lists).state;
@@ -206,12 +206,12 @@ test('niveau des morceaux : le nom en en-tête et le fil d’Ariane ; Exit « Pl
   // Commandes de ce niveau ; au bureau, les touches du clavier.
   assert.deepEqual(v.commands.map((c) => [c.cab, c.desk, c.action]), [
     ['Flippers', '↑↓', 'Choisir'],
-    ['Start', 'Entrée', 'Indisponible · 42 %'],
+    ['Valider', 'Entrée', 'Indisponible · 42 %'],
     ['MagnaSave', '←→', 'Playlist préc. / suiv.'],
-    ['Exit', 'Échap', 'Playlists'],
+    ['Retour', 'Échap', 'Playlists'],
     ['Flipper tenu', 'Flèches tenues', 'Avancer / reculer'],
     // Six commandes en deux colonnes : Start maintenu prend son nom court.
-    ['Start maintenu', 'Entrée maintenue', 'Gestion'],
+    ['Valider maintenu', 'Entrée maintenue', 'Gestion'],
   ]);
   // Une borne dont les MagnaSave sont Valider ou Retour de l'interface : le bandeau ne les propose pas.
   const noMagna = jukeboxPlayerView({ playlists: ALL, state, top: 0, rows: 8, magnaSave: false });

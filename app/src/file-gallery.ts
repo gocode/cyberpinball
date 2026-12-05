@@ -108,7 +108,7 @@ export function createFileGallery(ctx: FileGalleryContext) {
       actions.push({
         key: 'sort',
         label: t('Trier : {order}', { order: names[current] }),
-        detail: t('Start : {order}', { order: names[next] }),
+        detail: t('Valider : {order}', { order: names[next] }),
         run: () => {
           sort = next;
           ctx.redraw();

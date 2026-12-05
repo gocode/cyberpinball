@@ -320,7 +320,7 @@ test('activité : la vraie file consigne tout, sur chaque écran, partie et noti
   }
 });
 
-test('activité : l’écran, par jour, chaque action dite ou grisée avec sa raison ; Start la fait', () => {
+test('activité : l’écran, par jour, chaque action dite ou grisée avec sa raison ; Valider la fait', () => {
   setLanguage('fr');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-activite-ecran-'));
   const { menu, did, last } = activityScreen(dir, { friends: [BRUNO], online: [BRUNO], invites: ['aaaaaaaaaaaaaaaa'], jobs: ['j1'] });
@@ -346,10 +346,10 @@ test('activité : l’écran, par jour, chaque action dite ou grisée avec sa ra
   // Ce qui ne vaut plus : grisé, la raison dite, Start ne fait rien.
   assert.deepEqual(rows.map((r) => [r.tone === 'quiet', r.note?.sign, r.note?.text]), [
     [true, '✕', 'Retiré de la liste des téléchargements'],
-    [false, '↩', 'Start : ouvrir les téléchargements'],
-    [false, '↩', 'Start : répondre à l’invitation'],
+    [false, '↩', 'Valider : ouvrir les téléchargements'],
+    [false, '↩', 'Valider : répondre à l’invitation'],
     [true, '✕', 'Invitation expirée'],
-    [false, '↩', 'Start : voir son profil'],
+    [false, '↩', 'Valider : voir son profil'],
   ]);
   assert.ok(rows[4]!.badges!.includes('En ligne'), 'son état à côté de l’heure, séparé de l’action');
   for (const a of screen.actions.slice(0, 5)) a.run();

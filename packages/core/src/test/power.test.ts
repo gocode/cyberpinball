@@ -236,12 +236,12 @@ test('action programmée manquée (borne en veille à l’heure dite) : rien au 
   assert.deepEqual(calls, ['suspend']);
 });
 
-test('textes : chaque action dit ce qui va se passer, et ce que font Start et Exit', () => {
+test('textes : chaque action dit ce qui va se passer, et ce que font Valider et Retour', () => {
   for (const action of POWER_ACTIONS) {
     const texts = powerTexts(action);
     assert.match(texts.question, /\?$/, action);
     assert.ok(texts.steps.length >= 2, action);
-    assert.match(texts.hint, /^Start : .+ · Exit : annuler$/, action);
+    assert.match(texts.hint, /^Valider : .+ · Retour : annuler$/, action);
     assert.ok(texts.progress.endsWith('…'), action);
     assert.ok(texts.label && texts.detail && texts.progressLine, action);
   }

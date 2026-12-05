@@ -173,7 +173,7 @@ test('partie trop courte : causes possibles d’un jeu resté sur son écran d�
   assert.doesNotMatch(short.lines.join('\n'), /Attack from Mars/);
   // « Mars » : le défaut connu du jeu dit en plus.
   assert.match(pinballFx3ShortGameMessage(5, 'Mars')!.lines.join('\n'), /Attack from Mars/);
-  assert.equal(short.lines.at(-1), 'Start ou Exit : revenir au front-end.');
+  assert.equal(short.lines.at(-1), 'Valider ou Retour : revenir au front-end.');
 });
 
 test('fenêtre de jeu : « Pinball FX Classic » ou « Pinball FX3 », jamais une page de Steam ni Pinball FX', () => {

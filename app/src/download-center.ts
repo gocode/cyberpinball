@@ -134,13 +134,13 @@ export function createDownloadCenter(ctx: DownloadCenterContext): DownloadCenter
         return { sign: '‖', text: t('En pause : reprise manuelle'), tone: 'quiet' };
       case 'done': {
         const step = ctx.nextStep?.(j);
-        if (step) return { sign: '→', text: t('{state} · Start : {action}', { state: step.state, action: step.label }), tone: 'ok' };
+        if (step) return { sign: '→', text: t('{state} · Valider : {action}', { state: step.state, action: step.label }), tone: 'ok' };
         return j.delivered ? { sign: '✓', text: t('Rendu à : {screen}', { screen: to }), tone: 'ok' } : { sign: '↩', text: t('Revenir à : {screen}', { screen: to }), tone: 'ok' };
       }
       case 'failed':
         return j.attached || j.reason === 'login'
-          ? { sign: '!', text: t('Start : rouvrir {screen} pour reprendre', { screen: to }), tone: 'error' }
-          : { sign: '!', text: t('Start : réessayer, à partir des données reçues'), tone: 'error' };
+          ? { sign: '!', text: t('Valider : rouvrir {screen} pour reprendre', { screen: to }), tone: 'error' }
+          : { sign: '!', text: t('Valider : réessayer, à partir des données reçues'), tone: 'error' };
       case 'cancelled':
         return { sign: '×', text: t('Annulé : ce qui était reçu est effacé'), tone: 'quiet' };
     }

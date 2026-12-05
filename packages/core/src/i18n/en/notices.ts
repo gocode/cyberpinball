@@ -94,10 +94,9 @@ export const messages: Record<string, string> = {
   'Notifications du front-end : affichées': 'Menu notifications: shown',
   'Notifications du front-end : compteur seul': 'Menu notifications: counter only',
   'Notifications du front-end : coupées': 'Menu notifications: off',
-  'Nombre d’amis en ligne et un message discret, sur chaque écran, quand un ami se connecte, une demande arrive, un téléchargement finit ; pendant une partie, seulement une invitation, un ami qui se connecte et la partie entre amis (Start : compteur seul)':
-    'Number of friends online and a discreet message, on every screen, when a friend comes online, a request arrives or a download finishes; during a game, only an invitation, a friend coming online and the game with friends (Start: counter only)',
-  'Le nombre d’amis en ligne ; seulement les nouvelles d’une partie entre amis (Start : rien)': 'The number of friends online; only news of a game with friends (Start: nothing)',
-  'Ni compteur ni message, sauf les nouvelles d’une partie entre amis ; la pastille des téléchargements reste (Start : tout afficher)': 'No counter, no messages except news of a game with friends; the downloads pill stays (Start: show everything)',
+  'Nombre d’amis en ligne et un message discret, sur chaque écran, quand un ami se connecte, une demande arrive, un téléchargement finit ; pendant une partie, seulement une invitation, un ami qui se connecte et la partie entre amis (Valider : compteur seul)': 'Number of friends online and a discreet message, on every screen, when a friend comes online, a request arrives or a download finishes; during a game, only an invitation, a friend coming online and the game with friends (Confirm: counter only)',
+  'Le nombre d’amis en ligne ; seulement les nouvelles d’une partie entre amis (Valider : rien)': 'The number of friends online; only news of a game with friends (Confirm: nothing)',
+  'Ni compteur ni message, sauf les nouvelles d’une partie entre amis ; la pastille des téléchargements reste (Valider : tout afficher)': 'No counter, no messages except news of a game with friends; the downloads pill stays (Confirm: show everything)',
   // Fins d'invitation dites aux deux bornes (live-game-menu.ts, notices.ts), essai réel du 04/11/2026
   'Lance la partie quand tu veux': 'Start the game whenever you like',
   'Sa place est libérée : invite un autre ami, ou change de table': 'Their seat is free: invite another friend, or change table',

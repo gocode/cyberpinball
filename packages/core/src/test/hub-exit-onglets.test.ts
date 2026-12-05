@@ -76,7 +76,7 @@ function screen(options: { menuFirst: boolean; list: boolean }) {
 
 for (const menuFirst of [false, true])
   for (const list of [false, true])
-    test(`barre d’onglets : Exit rend la main au contenu de l’onglet affiché, puis quitte (menuFirst=${menuFirst}, liste=${list})`, () => {
+    test(`barre d’onglets : Retour rend la main au contenu de l’onglet affiché, puis quitte (menuFirst=${menuFirst}, liste=${list})`, () => {
       const h = screen({ menuFirst, list });
       h.open();
       h.toBar();
@@ -94,7 +94,7 @@ for (const menuFirst of [false, true])
       const shown = h.current();
       // Exit dans la barre : le contenu de l'onglet affiché ; la barre sans curseur.
       h.built().back();
-      assert.equal(h.left(), 0, 'le premier Exit ne quitte pas');
+      assert.equal(h.left(), 0, 'le premier Retour ne quitte pas');
       assert.equal(h.current(), shown, 'l’onglet affiché ne change pas');
       assert.ok(!h.inBar(), 'sorti de la barre');
       assert.ok(h.built().hub.tabs.every((t) => t.action === undefined), 'aucun onglet sous le curseur');
@@ -103,13 +103,13 @@ for (const menuFirst of [false, true])
       assert.ok(bar > 0 && keys.slice(0, bar).every((k) => k.startsWith('block:person:')), `la barre, à sa place, est un arrêt : ${keys.join(', ')}`);
       assert.equal(h.at(), bar + 1, 'le curseur sur le premier élément du contenu');
       // Exit au premier niveau du contenu : on quitte l'écran, sans repasser par la barre.
-      assert.match(h.built().hint ?? '', /Exit : retour$/);
+      assert.match(h.built().hint ?? '', /Retour : revenir$/);
       h.built().back();
-      assert.equal(h.left(), 1, 'le second Exit quitte');
+      assert.equal(h.left(), 1, 'le second Retour quitte');
     });
 
 for (const menuFirst of [false, true])
-  test(`barre d’onglets : un onglet sans contenu, Exit quitte d’un appui (menuFirst=${menuFirst})`, () => {
+  test(`barre d’onglets : un onglet sans contenu, Retour quitte d’un appui (menuFirst=${menuFirst})`, () => {
     const h = screen({ menuFirst, list: true });
     h.open('empty');
     h.toBar();

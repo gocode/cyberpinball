@@ -129,7 +129,7 @@ export function createLedAnimationsMenu(host: LedAnimationsMenuHost) {
       },
       {
         label: t('Luminosité maximale : {n} %', { n: s.brightness }),
-        detail: t('Rien ne dépasse ce niveau, pas même les balayages de la roue ni l’ouverture · Start : de 0 à 100 %'),
+        detail: t('Rien ne dépasse ce niveau, pas même les balayages de la roue ni l’ouverture · Valider : de 0 à 100 %'),
         icon: 'sun',
         run: () =>
           openLedLevelPicker(library, {
@@ -155,7 +155,7 @@ export function createLedAnimationsMenu(host: LedAnimationsMenuHost) {
       },
       {
         label: t('Couleur fixe : {color}', { color: colorId ? ledColorLabel(colorId) : s.color }),
-        detail: t('Start : choisir parmi {n} couleurs', { n: LED_FIXED_COLORS.length }),
+        detail: t('Valider : choisir parmi {n} couleurs', { n: LED_FIXED_COLORS.length }),
         icon: 'spectrum',
         run: () => openColors(back),
       },

@@ -97,8 +97,8 @@ export const messages: Record<string, string> = {
   'Étape par étape, jusqu’à « Jouer »': 'Step by step, up to “Play”',
   'Installé. La table est revérifiée.': 'Installed. The table is checked again.',
   'Reprendre : ce qu’il manque pour jouer {title}': 'Resume: what’s missing to play {title}',
-  'Start : voir ce qu’il manque pour jouer': 'Start: see what’s missing to play',
-  'Exit : revenir au front-end': 'Exit: back to the menu',
+  'Valider : voir ce qu’il manque pour jouer': 'Confirm: see what’s missing to play',
+  'Retour : revenir au front-end': 'Back: to the menu',
   '{file} est là.': '{file} is here.',
   '{file} est là ; son script demande la ROM {rom}.': '{file} is here; its script asks for the {rom} ROM.',
   '{file} est là ; son script utilise PinMAME.': '{file} is here; its script uses PinMAME.',
@@ -111,12 +111,11 @@ export const messages: Record<string, string> = {
   '{n} améliorations proposées': '{n} suggested improvements',
   'Pour aller plus loin': 'Going further',
   'Contenu du DMD absent (facultatif) : le récupérer': 'DMD content missing (optional): get it',
-  'Le script s’est arrêté sur le DMD qu’il dessine : son dossier « {folder} » manque. Start : le récupérer (« Pour aller plus loin »).': 'The script stopped on the DMD it draws: its “{folder}” folder is missing. Start: get it (“Going further”).',
+  'Le script s’est arrêté sur le DMD qu’il dessine : son dossier « {folder} » manque. Valider : le récupérer (« Pour aller plus loin »).': 'The script stopped on the DMD it draws: its “{folder}” folder is missing. Confirm: get it (“Going further”).',
   // Plusieurs fichiers d'une partie : la galerie des fichiers.
   '{kind} : voir les {n} au choix': '{kind}: see the {n} to choose from',
   'Aperçu, téléchargements, note, auteur et date de chacun': 'Preview, downloads, rating, author and date of each',
-  'Le plus adapté à la borne d’abord. Start ouvre sa page dans la fenêtre « Récupérer » : le fichier téléchargé est rangé pour cette table, puis le parcours reprend.':
-    'The best fit for the cabinet first. Start opens its page in the “Get” window: the downloaded file is stored for this table, then the checklist resumes.',
+  'Le plus adapté à la borne d’abord. Valider ouvre sa page dans la fenêtre « Récupérer » : le fichier téléchargé est rangé pour cette table, puis le parcours reprend.': 'The best fit for the cabinet first. Confirm opens its page in the “Get” window: the downloaded file is stored for this table, then the checklist resumes.',
   'adapté à la borne': 'cabinet fit',
   // packages/core/src/journey.ts : PuP-Pack désactivé
   'Désactivé : la table se joue sans ses vidéos. « Parties du jeu » > PuP-Pack pour le réactiver.': 'Disabled: the table plays without its videos. “Game parts” > PuP-Pack to re-enable it.',

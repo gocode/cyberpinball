@@ -50,10 +50,10 @@ export const messages: Record<string, string> = {
   'DMD du front-end': 'Menu DMD',
   'Indisponible : la borne n’a pas d’écran de DMD (assistant d’écrans, étape « Disposition »)': 'Unavailable: the cabinet has no DMD screen (screen wizard, “Layout” step)',
   // hardware-dmd-menu.ts
-  'Toujours allumé, même s’il n’est pas reconnu : DMDUtil le cherche au début de chaque partie (Start : non)': 'Always on, even when not recognized: DMDUtil looks for it at the start of each game (Start: no)',
-  'Jamais allumé : DMDUtil ne lui envoie rien, même branché (Start : automatique)': 'Never on: DMDUtil sends it nothing, even when plugged in (Start: automatic)',
-  'Reconnu ({names}) : allumé pendant les parties (Start : oui)': 'Recognized ({names}): on during games (Start: yes)',
-  'Allumé dès qu’un {model} est reconnu à son identifiant USB (Start : oui)': 'On as soon as a {model} is recognized by its USB ID (Start: yes)',
+  'Toujours allumé, même s’il n’est pas reconnu : DMDUtil le cherche au début de chaque partie (Valider : non)': 'Always on, even when not recognized: DMDUtil looks for it at the start of each game (Confirm: no)',
+  'Jamais allumé : DMDUtil ne lui envoie rien, même branché (Valider : automatique)': 'Never on: DMDUtil sends it nothing, even when plugged in (Confirm: automatic)',
+  'Reconnu ({names}) : allumé pendant les parties (Valider : oui)': 'Recognized ({names}): on during games (Confirm: yes)',
+  'Allumé dès qu’un {model} est reconnu à son identifiant USB (Valider : oui)': 'On as soon as a {model} is recognized by its USB ID (Confirm: yes)',
   'Borne à configurer': 'Cabinet to set up',
   'Les choix du DMD réel sont gardés avec la configuration de la borne : fais d’abord l’assistant d’écrans (Menu système > Ma borne > Configuration de la borne).':
     'The real DMD choices are kept with the cabinet configuration: run the screen wizard first (System menu > My cabinet > Cabinet setup).',
@@ -73,8 +73,8 @@ export const messages: Record<string, string> = {
   '{model} : {choice}. Appliqué au lancement de la prochaine partie.': '{model}: {choice}. Applied when the next game starts.',
   'ZeDMD en wifi : {address}': 'ZeDMD over Wi-Fi: {address}',
   'ZeDMD en wifi : non': 'ZeDMD over Wi-Fi: no',
-  'VPX s’y connecte au début de chaque partie (Start : changer l’adresse, ou la vider pour couper)': 'VPX connects to it at the start of each game (Start: change the address, or clear it to turn off)',
-  'Un ZeDMD relié par le réseau, que l’USB ne voit pas (Start : indiquer son adresse)': 'A ZeDMD connected over the network, which USB cannot see (Start: enter its address)',
+  'VPX s’y connecte au début de chaque partie (Valider : changer l’adresse, ou la vider pour couper)': 'VPX connects to it at the start of each game (Confirm: change the address, or clear it to turn off)',
+  'Un ZeDMD relié par le réseau, que l’USB ne voit pas (Valider : indiquer son adresse)': 'A ZeDMD connected over the network, which USB cannot see (Confirm: enter its address)',
   'Relit les périphériques USB et leurs pilotes': 'Reads the USB devices and their drivers again',
   'Un afficheur à LED branché à la borne (ZeDMD, PIN2DMD, Pixelcade). VPX l’allume pendant les parties ; « Image du front-end » lui fait aussi montrer le front-end. Bêta : à confirmer sur les bornes équipées.':
     'An LED display connected to the cabinet (ZeDMD, PIN2DMD, Pixelcade). VPX lights it during games; “Menu image” makes it show the menu too. Beta: to be confirmed on equipped cabinets.',
@@ -104,11 +104,9 @@ export const messages: Record<string, string> = {
   '{problem} ; le PinDMD3 restera noir : le module DMD de VPX ne sait pas le piloter seul': '{problem}; the PinDMD3 will stay dark: VPX’s DMD module cannot drive it on its own',
   'Port série cherché par le serveur du DMD (voir son journal si le DMD reste noir)': 'Serial port searched for by the DMD server (see its log if the DMD stays dark)',
   'PinDMD3 : {problem}': 'PinDMD3: {problem}',
-  'Allumé : le serveur du DMD cherche le port série dont le firmware répond « rev-vpin-… » et lui envoie les images, au front-end comme en partie (Start : non)':
-    'On: the DMD server looks for the serial port whose firmware answers “rev-vpin-…” and sends it the images, in the frontend and during games (Start: no)',
-  'Jamais allumé (Start : oui)': 'Never on (Start: yes)',
-  'Pas reconnu automatiquement (aucun identifiant USB connu) : choisis « oui » si tu as un PinDMD v3 (bêta, à confirmer sur matériel réel ; Start : oui)':
-    'Not recognised automatically (no known USB ID): choose “yes” if you have a PinDMD v3 (beta, to be confirmed on real hardware; Start: yes)',
+  'Allumé : le serveur du DMD cherche le port série dont le firmware répond « rev-vpin-… » et lui envoie les images, au front-end comme en partie (Valider : non)': 'On: the DMD server looks for the serial port whose firmware answers “rev-vpin-…” and sends it the images, in the frontend and during games (Confirm: no)',
+  'Jamais allumé (Valider : oui)': 'Never on (Confirm: yes)',
+  'Pas reconnu automatiquement (aucun identifiant USB connu) : choisis « oui » si tu as un PinDMD v3 (bêta, à confirmer sur matériel réel ; Valider : oui)': 'Not recognised automatically (no known USB ID): choose “yes” if you have a PinDMD v3 (beta, to be confirmed on real hardware; Confirm: yes)',
   'Le serveur du DMD ne trouve pas le PinDMD3 (aucune réponse en {seconds} s) : aucun port série (COM) ne répond comme un PinDMD3 (firmware « rev-vpin-… »). Vérifie que Windows lui a donné un port COM (Gestionnaire de périphériques > Ports), ferme Popper, dmdext ou tout programme qui garde ce port, puis débranche et rebranche la carte. Si rien n’aide, envoie un rapport (Menu système > Aide et infos > Retours et propositions) : le journal du serveur du DMD dit ce que chaque port a répondu':
     'The DMD server cannot find the PinDMD3 (no answer within {seconds} s): no serial (COM) port answers like a PinDMD3 (firmware “rev-vpin-…”). Check that Windows gave it a COM port (Device Manager > Ports), close Popper, dmdext or any program holding that port, then unplug and replug the board. If nothing helps, send a report (System menu > Help and info > Feedback and ideas): the DMD server log says what each port answered',
   'PIN2DMD : {problem}': 'PIN2DMD: {problem}',
@@ -117,10 +115,10 @@ export const messages: Record<string, string> = {
   'Image du front-end : oui': 'Menu image: yes',
   'Image du front-end : non': 'Menu image: no',
   'Image du front-end': 'Menu image',
-  'Le DMD réel montre aussi le DMD du front-end ; VPX le reprend pendant les parties (Start : non)': 'The real DMD also shows the menu DMD; VPX takes it back during games (Start: no)',
+  'Le DMD réel montre aussi le DMD du front-end ; VPX le reprend pendant les parties (Valider : non)': 'The real DMD also shows the menu DMD; VPX takes it back during games (Confirm: no)',
   'Indisponible : aucun DMD réel allumé (branche-le, ou choisis « oui » pour son modèle)': 'Unavailable: no real DMD turned on (plug it in, or choose “yes” for its model)',
   'Indisponible : {problem}': 'Unavailable: {problem}',
-  'Le DMD réel montre aussi le DMD du front-end, entre les parties (Start : oui)': 'The real DMD also shows the menu DMD, between games (Start: yes)',
+  'Le DMD réel montre aussi le DMD du front-end, entre les parties (Valider : oui)': 'The real DMD also shows the menu DMD, between games (Confirm: yes)',
   'Image du front-end : non. VPX ouvre de nouveau le DMD lui-même.': 'Menu image: no. VPX opens the DMD itself again.',
   'Aucun DMD réel n’est allumé : branche-le (puis « Vérifier de nouveau »), ou choisis « oui » pour son modèle, ou indique un ZeDMD en wifi.':
     'No real DMD is turned on: plug it in (then “Check again”), or choose “yes” for its model, or enter a ZeDMD over Wi-Fi.',
@@ -154,8 +152,7 @@ export const messages: Record<string, string> = {
   'USB {usb} · ZeDMD pas allumé d’office': 'USB {usb} · ZeDMD not turned on by default',
   'Écran DMD du PuP-Pack : {mode}': 'PuP-Pack DMD screen: {mode}',
   'Écran DMD du PuP-Pack : {mode}. Appliqué au lancement de la prochaine partie.': 'PuP-Pack DMD screen: {mode}. Applied when the next game starts.',
-  'Les vidéos du DMD d’un PuP-Pack passent aussi sur le DMD réel, par le serveur du DMD (bêta, à confirmer sur les bornes équipées). Start : changer':
-    'The videos of a PuP-Pack DMD screen also play on the real DMD, through the DMD server (beta, to be confirmed on equipped cabinets). Start: change',
+  'Les vidéos du DMD d’un PuP-Pack passent aussi sur le DMD réel, par le serveur du DMD (bêta, à confirmer sur les bornes équipées). Valider : changer': 'The videos of a PuP-Pack DMD screen also play on the real DMD, through the DMD server (beta, to be confirmed on equipped cabinets). Confirm: change',
   'Écran DMD du PuP-Pack sur le DMD réel : inactif, {reason}.': 'PuP-Pack DMD screen on the real DMD: inactive, {reason}.',
   'aucun DMD réel allumé': 'no real DMD turned on',
   'le serveur du DMD ne tient pas l’afficheur (« Image du front-end : oui » le démarre ; un PIN2DMD le démarre d’office)': 'the DMD server does not hold the display ("Menu image: yes" starts it; a PIN2DMD starts it by default)',

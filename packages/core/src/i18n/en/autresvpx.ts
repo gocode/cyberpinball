@@ -32,7 +32,7 @@ export const messages: Record<string, string> = {
     'Games with friends are played with Cyber Pinball’s VPX: Manage table, then “Played with {vpx}”, to choose it.',
   // Menu système > Ma borne > VPX > Autres versions de VPX
   'Autres versions de VPX': 'Other VPX versions',
-  '{exe} · {tables} (Start : retirer)': '{exe} · {tables} (Start: remove)',
+  '{exe} · {tables} (Valider : retirer)': '{exe} · {tables} (Confirm: remove)',
   'aucune table': 'no table',
   'Ajouter {vpx}': 'Add {vpx}',
   'Trouvé sur ce PC : {exe}': 'Found on this PC: {exe}',
@@ -57,8 +57,8 @@ export const messages: Record<string, string> = {
   'VPX {version} de Cyber Pinball': 'Cyber Pinball’s VPX {version}',
   'VPX de Cyber Pinball': 'Cyber Pinball’s VPX',
   'Jouée avec {vpx}': 'Played with {vpx}',
-  '{limits} (Start : choisir)': '{limits} (Start: choose)',
-  'Avec toutes les fonctions de Cyber Pinball (Start : choisir)': 'With all of Cyber Pinball’s features (Start: choose)',
+  '{limits} (Valider : choisir)': '{limits} (Confirm: choose)',
+  'Avec toutes les fonctions de Cyber Pinball (Valider : choisir)': 'With all of Cyber Pinball’s features (Confirm: choose)',
   'VPX de cette table': 'This table’s VPX',
   'Le VPX qui joue cette table. Un autre VPX est lancé avec ses propres réglages (écrans, fronton, DMD). {limits}':
     'The VPX that plays this table. Another VPX is launched with its own settings (screens, backglass, DMD). {limits}',

@@ -38,7 +38,7 @@ export function addTableCard() {
 export function addTableFooter(keys: { confirm?: string; exit?: string }): [string, string?][] {
   return [
     [t('Flippers : choisir')],
-    ...(keys.confirm ? [[t('Start : ajouter'), keys.confirm] as [string, string]] : []),
-    ...(keys.exit ? [[t('Exit : Menu système'), keys.exit] as [string, string]] : []),
+    ...(keys.confirm ? [[t('Valider : ajouter'), keys.confirm] as [string, string]] : []),
+    ...(keys.exit ? [[t('Retour : Menu système'), keys.exit] as [string, string]] : []),
   ];
 }

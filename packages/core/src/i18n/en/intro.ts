@@ -18,8 +18,7 @@ export const messages: Record<string, string> = {
   'Appuie sur un bouton pour choisir une table': 'Press a button to choose a table',
   // app/src/menu-settings.ts
   'Ouverture au démarrage : {summary}': 'Startup intro: {summary}',
-  'Une animation sur chaque écran, gardée sur sa dernière image jusqu’au premier bouton ; tes images, vidéos et musique de fond (Start : régler)':
-    'An animation on each screen, held on its last frame until the first button; your images, videos and background music (Start: set)',
+  'Une animation sur chaque écran, gardée sur sa dernière image jusqu’au premier bouton ; tes images, vidéos et musique de fond (Valider : régler)': 'An animation on each screen, held on its last frame until the first button; your images, videos and background music (Confirm: set)',
   // app/src/intro-menu.ts
   'ta vidéo « {name} »': 'your video “{name}”',
   'ton image « {name} »': 'your image “{name}”',
@@ -28,13 +27,12 @@ export const messages: Record<string, string> = {
   'Jouée en boucle jusqu’au premier bouton, au volume de la musique': 'Played in a loop until the first button, at the music volume',
   '« {name} » gardé, prêt à reprendre': '“{name}” kept, ready to use again',
   'Cette borne n’a pas cet écran : servira s’il est ajouté': 'This cabinet has no such screen: used if one is added',
-  'Start : changer': 'Start: change',
+  'Valider : changer': 'Confirm: change',
   '{screen} : {value}': '{screen}: {value}',
   'Ouverture au démarrage : jouée': 'Startup intro: played',
   'Ouverture au démarrage : coupée': 'Startup intro: off',
-  'Chaque écran joue son animation, puis garde sa dernière image ; le premier bouton affiche la roue (Start : couper)':
-    'Each screen plays its animation, then holds its last frame; the first button shows the wheel (Start: turn off)',
-  'Cyber Pinball s’ouvre droit sur la roue (Start : jouer l’ouverture)': 'Cyber Pinball opens straight on the wheel (Start: play the intro)',
+  'Chaque écran joue son animation, puis garde sa dernière image ; le premier bouton affiche la roue (Valider : couper)': 'Each screen plays its animation, then holds its last frame; the first button shows the wheel (Confirm: turn off)',
+  'Cyber Pinball s’ouvre droit sur la roue (Valider : jouer l’ouverture)': 'Cyber Pinball opens straight on the wheel (Confirm: play the intro)',
   'Voir l’ouverture': 'Watch the intro',
   'Sur tous les écrans de la borne, tout de suite ; un bouton revient ici': 'On every screen of the cabinet, right now; a button comes back here',
   'Tout revenir aux animations de Cyber Pinball': 'Back to the Cyber Pinball animations everywhere',
@@ -48,7 +46,7 @@ export const messages: Record<string, string> = {
   'Animation de Cyber Pinball': 'Cyber Pinball animation',
   'Les animations de Cyber Pinball sont muettes ; une vidéo du plateau garde son son': 'The Cyber Pinball animations are silent; a playfield video keeps its sound',
   'Ton fichier : {name}': 'Your file: {name}',
-  'gardé ; Start : le reprendre': 'kept; Start: use it again',
+  'gardé ; Valider : le reprendre': 'kept; Confirm: use it again',
   'Choisir une musique…': 'Choose music…',
   'Choisir une image ou une vidéo…': 'Choose an image or a video…',
   'Clé USB, Téléchargements, Bureau, disques ; formats : {formats}': 'USB stick, Downloads, Desktop, drives; formats: {formats}',

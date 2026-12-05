@@ -241,8 +241,8 @@ export function createApplicationsMenu(host: ApplicationsMenuHost): Applications
       ...(online ? {} : { banner: t('Pas de connexion Internet. Les applications du réseau local restent disponibles.') }),
       count: host.fronton() ? t('{n} applications · choix sur le fronton', { n: tiles.length }) : t('{n} applications', { n: tiles.length }),
       commands: chosen
-        ? [k(t('Flippers'), t('Choisir')), k(t('Start'), t('Ouvrir {name}', { name: chosen.name })), k(t('Start maintenu 1 s'), t('Réglages de l’application')), k(t('Exit'), t('Retour à la roue'))]
-        : [k(t('Flippers'), t('Choisir')), k(t('Start'), t('Ajouter une application')), k(t('Exit'), t('Retour à la roue'))],
+        ? [k(t('Flippers'), t('Choisir')), k(t('Valider'), t('Ouvrir {name}', { name: chosen.name })), k(t('Valider maintenu 1 s'), t('Réglages de l’application')), k(t('Retour'), t('Retour à la roue'))]
+        : [k(t('Flippers'), t('Choisir')), k(t('Valider'), t('Ajouter une application')), k(t('Retour'), t('Retour à la roue'))],
       dmd: { label: t('Applications'), name: chosen?.name ?? t('Ajouter') },
       dim,
       remote: { title: t('Télécommande'), text: t('Scanne pour piloter depuis ton téléphone : croix, pavé tactile et clavier.') },
@@ -608,11 +608,11 @@ export function createApplicationsMenu(host: ApplicationsMenuHost): Applications
         icon: 'gear',
         sections: [],
         actions: [
-          { label: t('Écran'), activeChoice: appScreenLabel(a.screen), detail: t('Start : {screen}', { screen: appScreenLabel(other) }), icon: 'screens', key: 'screen', run: () => (save(updateApplication(store, id, { screen: other })), host.library.openCustom(build)) },
+          { label: t('Écran'), activeChoice: appScreenLabel(a.screen), detail: t('Valider : {screen}', { screen: appScreenLabel(other) }), icon: 'screens', key: 'screen', run: () => (save(updateApplication(store, id, { screen: other })), host.library.openCustom(build)) },
           {
             label: t('Affichage mobile'),
             activeChoice: appMobile(a) ? t('Oui') : t('Non'),
-            detail: appMobile(a) ? t('Le site s’affiche comme sur un téléphone · Start : Non') : t('Le site s’affiche comme sur un ordinateur · Start : Oui'),
+            detail: appMobile(a) ? t('Le site s’affiche comme sur un téléphone · Valider : Non') : t('Le site s’affiche comme sur un ordinateur · Valider : Oui'),
             icon: 'phone',
             key: 'mobile',
             run: () => (save(updateApplication(store, id, { mobile: !appMobile(a) })), host.library.openCustom(build)),
@@ -620,7 +620,7 @@ export function createApplicationsMenu(host: ApplicationsMenuHost): Applications
           {
             label: t('Zoom de la page'),
             activeChoice: `${appZoom(a)} %`,
-            detail: t('Agrandit le texte du site · Start : {zoom} %', { zoom: nextAppZoom(appZoom(a)) }),
+            detail: t('Agrandit le texte du site · Valider : {zoom} %', { zoom: nextAppZoom(appZoom(a)) }),
             icon: 'search',
             key: 'zoom',
             run: () => (save(updateApplication(store, id, { zoom: nextAppZoom(appZoom(a)) })), host.library.openCustom(build)),
@@ -697,7 +697,7 @@ export function createApplicationsMenu(host: ApplicationsMenuHost): Applications
       heading: last ? last.name : list.slice(0, IN_GRID).map((a) => a.name).join(' · ') || t('Ajoute une application'),
       ...(last?.opened ? { detail: socialAgo(last.opened, now()) } : {}),
       tagline: t('En plein écran sur le fronton ou le playfield.'),
-      start: t('Start'),
+      start: t('Valider'),
       open: t('Ouvrir les applications'),
     };
   }

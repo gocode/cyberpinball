@@ -178,7 +178,7 @@ test('crédits : la communauté, des plus présents aux moins présents, sans la
   assert.deepEqual(ranked[0]!.tables, ['Autre', 'Retour Express']);
 });
 
-test('crédits : Start sur une ligne qui a une page l’ouvre ; son QR code accompagne la ligne choisie ; l’invité garde le QR code', () => {
+test('crédits : Valider sur une ligne qui a une page l’ouvre ; son QR code accompagne la ligne choisie ; l’invité garde le QR code', () => {
   setLanguage('fr');
   type Built = { lead?: string; actions: { label: string; qr?: { url: string; title: string }; run(): void }[]; remote?: { url: string } };
   const { createCreditsMenu } = require(path.join(REPO_ROOT, 'app', 'dist', 'credits-menu.js')) as {
@@ -197,7 +197,7 @@ test('crédits : Start sur une ligne qui a une page l’ouvre ; son QR code acco
   });
   menu.open(table);
   const page = shown!;
-  assert.match(page.lead!, /Start sur une ligne ouvre sa page ; son QR code, à côté, l’ouvre sur le téléphone/);
+  assert.match(page.lead!, /Valider sur une ligne ouvre sa page ; son QR code, à côté, l’ouvre sur le téléphone/);
   const linked = page.actions.find((a) => a.qr);
   assert.ok(linked, 'la recréation a une page : son action porte son QR code');
   assert.deepEqual(linked.qr, { url: 'https://vpuniverse.com/files/file/1-retour/', title: 'Sa page sur VPUniverse' });

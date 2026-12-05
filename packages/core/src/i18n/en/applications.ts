@@ -25,10 +25,8 @@ export const messages: Record<string, string> = {
   // Médaillon de la roue (Tables > Roue)
   'Applications dans la roue : affichées': 'Applications on the wheel: shown',
   'Applications dans la roue : masquées': 'Applications on the wheel: hidden',
-  'Le médaillon Applications suit le Juke-box : Netflix, YouTube et tes sites en plein écran sur la borne (Start : le masquer)':
-    'The Applications medallion follows the Juke-box: Netflix, YouTube and your sites full screen on the cabinet (Start: hide it)',
-  'Sans le médaillon, tes applications ne s’ouvrent plus depuis la roue ; elles restent enregistrées (Start : afficher le médaillon)':
-    'Without the medallion, your applications no longer open from the wheel; they stay saved (Start: show the medallion)',
+  'Le médaillon Applications suit le Juke-box : Netflix, YouTube et tes sites en plein écran sur la borne (Valider : le masquer)': 'The Applications medallion follows the Juke-box: Netflix, YouTube and your sites full screen on the cabinet (Confirm: hide it)',
+  'Sans le médaillon, tes applications ne s’ouvrent plus depuis la roue ; elles restent enregistrées (Valider : afficher le médaillon)': 'Without the medallion, your applications no longer open from the wheel; they stay saved (Confirm: show the medallion)',
   'Indisponible : Applications masquées dans la roue (Réglages de la roue)': 'Unavailable: Applications hidden from the wheel (wheel settings)',
 
   // Grille et fiche (applications-menu.ts)
@@ -40,7 +38,6 @@ export const messages: Record<string, string> = {
   'Catalogue ou adresse': 'Catalog or address',
   'Pas de connexion Internet. Les applications du réseau local restent disponibles.': 'No Internet connection. Applications on your local network are still available.',
   'Ouvrir {name}': 'Open {name}',
-  'Start maintenu 1 s': 'Start held 1 s',
   'Réglages de l’application': 'Application settings',
   'Retour à la roue': 'Back to the wheel',
   'Ajouter une application': 'Add an application',
@@ -96,14 +93,14 @@ export const messages: Record<string, string> = {
 
   // Réglages d'une application
   'Réglages': 'Settings',
-  'Start : {screen}': 'Start: {screen}',
+  'Valider : {screen}': 'Confirm: {screen}',
   'Reprendre l’icône du site': 'Fetch the site icon again',
   'Si le site a changé de logo': 'If the site changed its logo',
   'Affichage mobile': 'Mobile display',
-  'Le site s’affiche comme sur un téléphone · Start : Non': 'The site shows as on a phone · Start: No',
-  'Le site s’affiche comme sur un ordinateur · Start : Oui': 'The site shows as on a computer · Start: Yes',
+  'Le site s’affiche comme sur un téléphone · Valider : Non': 'The site shows as on a phone · Confirm: No',
+  'Le site s’affiche comme sur un ordinateur · Valider : Oui': 'The site shows as on a computer · Confirm: Yes',
   'Zoom de la page': 'Page zoom',
-  'Agrandit le texte du site · Start : {zoom} %': 'Enlarges the site text · Start: {zoom}%',
+  'Agrandit le texte du site · Valider : {zoom} %': 'Enlarges the site text · Confirm: {zoom}%',
   'Retirer l’application': 'Remove the application',
   'Elle reste dans le catalogue': 'It stays in the catalog',
   'Son adresse est oubliée': 'Its address is forgotten',

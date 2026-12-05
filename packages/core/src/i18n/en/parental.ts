@@ -25,7 +25,7 @@ export const parental: Readonly<Record<string, string>> = {
   "Ouvrir une table protégée": "Open a protected table",
   "Reverrouiller maintenant": "Lock now",
   "Configuration illisible. Consulte la procédure de récupération.": "Settings could not be read. See the recovery instructions.",
-  "Flippers : chiffre · Start : valider · Exit : annuler": "Flippers: digit · Start: confirm · Exit: cancel",
+  'Flippers : chiffre · Valider : confirmer · Retour : annuler': 'Flippers: digit · Confirm: select · Back: cancel',
   "Nouvel essai dans {seconds} s": "Try again in {seconds} s",
   "Table verrouillée": "Locked table",
   "Collection verrouillée": "Locked collection",

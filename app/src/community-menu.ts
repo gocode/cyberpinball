@@ -411,7 +411,7 @@ export function createCommunityMenu(host: CommunityMenuHost): CommunityMenu {
         rows: s.incoming.map((r) => {
           const index = actions.push({ label: r.name, key: `request:${r.key}`, icon: 'friend-request', attention: true, run: () => host.openProfile(r.key, here) }) - 1;
           const country = net.publicCard(r.key)?.country;
-          return { text: r.name, avatar: avatar(r.key, r.name), flag: playerFlag(country, locale()), detail: t('Demande reçue {ago} · Start : accepter ou refuser', { ago: socialAgo(r.at, now()) }), tone: 'ok', action: index, pick: true } satisfies Row;
+          return { text: r.name, avatar: avatar(r.key, r.name), flag: playerFlag(country, locale()), detail: t('Demande reçue {ago} · Valider : accepter ou refuser', { ago: socialAgo(r.at, now()) }), tone: 'ok', action: index, pick: true } satisfies Row;
         }),
       });
     const friends = list.filter((p) => p.friend);
@@ -517,13 +517,13 @@ export function createCommunityMenu(host: CommunityMenuHost): CommunityMenu {
       heading: t('Joueurs'),
       icon: 'friends',
       subheading: countsLine(online),
-      lead: filter === 'friends' ? t('Tes amis, ceux en ligne d’abord, et les demandes reçues en tête. Start ouvre le profil d’un joueur.') : t('Tous les joueurs croisés par ta borne, ceux en ligne d’abord. La table en cours n’est montrée qu’entre amis.'),
+      lead: filter === 'friends' ? t('Tes amis, ceux en ligne d’abord, et les demandes reçues en tête. Valider ouvre le profil d’un joueur.') : t('Tous les joueurs croisés par ta borne, ceux en ligne d’abord. La table en cours n’est montrée qu’entre amis.'),
       tabs,
       sections,
       actions,
       back,
-      hint: t('Flippers : choisir · Start : son profil · MagnaSave : onglet suivant · Exit : retour'),
-      listHint: t('Flippers : parcourir · Start : son profil · MagnaSave : onglet suivant · Exit : sortir de la liste'),
+      hint: t('Flippers : choisir · Valider : son profil · MagnaSave : onglet suivant · Retour : revenir'),
+      listHint: t('Flippers : parcourir · Valider : son profil · MagnaSave : onglet suivant · Retour : sortir de la liste'),
       keys: (input) => {
         const magna = host.zoneKeys();
         if (!magna.includes(input.code)) return false;
@@ -655,7 +655,7 @@ export function createCommunityMenu(host: CommunityMenuHost): CommunityMenu {
   }
 
   function poster(): CommunityPosterView {
-    const frame = { edition: t('Le flipper se joue à plusieurs'), label: t('Ta borne. Tes joueurs.'), title: t('COMMUNAUTÉ'), tagline: t('Ta borne. Tes joueurs.'), start: t('Start'), open: t('Ouvrir la Communauté') };
+    const frame = { edition: t('Le flipper se joue à plusieurs'), label: t('Ta borne. Tes joueurs.'), title: t('COMMUNAUTÉ'), tagline: t('Ta borne. Tes joueurs.'), start: t('Valider'), open: t('Ouvrir la Communauté') };
     if (!net.state().enabled)
       return { ...frame, stats: t('Le réseau des bornes t’attend.'), empty: true, eyebrow: t('Pour commencer'), heading: t('Active le partage'), detail: t('Menu système › Communauté › Réglages de la communauté › Partage et réseau'), people: [], chips: [] };
     const s = net.state();

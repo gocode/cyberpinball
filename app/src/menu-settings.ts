@@ -134,10 +134,10 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
   function gameDetail(): string {
     const mode = s().game;
     return mode === 'still'
-      ? t('Première image du jeu sur les écrans que VPX n’occupe pas (Start : changer)')
+      ? t('Première image du jeu sur les écrans que VPX n’occupe pas (Valider : changer)')
       : mode === 'animated'
-        ? t('Vidéos du jeu sur les écrans que VPX n’occupe pas ; plus de travail pour la carte graphique (Start : changer)')
-        : t('Écrans que VPX n’occupe pas laissés noirs (Start : changer)');
+        ? t('Vidéos du jeu sur les écrans que VPX n’occupe pas ; plus de travail pour la carte graphique (Valider : changer)')
+        : t('Écrans que VPX n’occupe pas laissés noirs (Valider : changer)');
   }
 
   function actions(): Action[] {
@@ -145,7 +145,7 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
     const rows: Record<Row, Action> = {
       music: {
         label: v.music ? t('Musique des jeux : jouée') : t('Musique des jeux : coupée'),
-        detail: v.music ? t('Musique du jeu choisi pendant la navigation (Start : couper)') : t('Borne silencieuse dans le front-end (Start : jouer la musique de chaque jeu)'),
+        detail: v.music ? t('Musique du jeu choisi pendant la navigation (Valider : couper)') : t('Borne silencieuse dans le front-end (Valider : jouer la musique de chaque jeu)'),
         icon: 'music',
         run: () => set({ music: !v.music }),
       },
@@ -170,8 +170,8 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
       cinema: {
         label: v.cinema ? t('Lancement en cinéma : joué') : t('Lancement en cinéma : coupé'),
         detail: v.cinema
-          ? t('Au Start, le logo du jeu s’envole du plateau vers le fronton, le DMD charge, un coup de bobine quand VPX prend la main ; VPX n’attend jamais (Start : couper)')
-          : t('Le chargement seul, sans logo ni coup de bobine (Start : jouer le lancement en cinéma)'),
+          ? t('Au lancement, le logo du jeu s’envole du plateau vers le fronton, le DMD charge, un coup de bobine quand VPX prend la main ; VPX n’attend jamais (Valider : couper)')
+          : t('Le chargement seul, sans logo ni coup de bobine (Valider : jouer le lancement en cinéma)'),
         icon: 'plunger',
         run: () => {
           set({ cinema: !v.cinema });
@@ -181,15 +181,15 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
       },
       intro: {
         label: t('Ouverture au démarrage : {summary}', { summary: host.intro.summary() }),
-        detail: t('Une animation sur chaque écran, gardée sur sa dernière image jusqu’au premier bouton ; tes images, vidéos et musique de fond (Start : régler)'),
+        detail: t('Une animation sur chaque écran, gardée sur sa dernière image jusqu’au premier bouton ; tes images, vidéos et musique de fond (Valider : régler)'),
         icon: 'play',
         run: () => host.intro.open(() => open(row('intro'))),
       },
       uiSounds: {
         label: v.uiSounds ? t('Sons de l’interface : joués') : t('Sons de l’interface : coupés'),
         detail: v.uiSounds
-          ? t('Clic de solénoïde au changement de table, pièce au Start, knocker sur un record, coup de bobine au lancement en cinéma ; rien pendant la partie (Start : couper)')
-          : t('Aucun bruit de flipper dans le front-end (Start : les jouer)'),
+          ? t('Clic de solénoïde au changement de table, pièce au lancement, knocker sur un record, coup de bobine au lancement en cinéma ; rien pendant la partie (Valider : couper)')
+          : t('Aucun bruit de flipper dans le front-end (Valider : les jouer)'),
         icon: 'flipper',
         run: () => {
           set({ uiSounds: !v.uiSounds });
@@ -206,22 +206,22 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
         label: v.notices === 'all' ? t('Notifications du front-end : affichées') : v.notices === 'count' ? t('Notifications du front-end : compteur seul') : t('Notifications du front-end : coupées'),
         detail:
           v.notices === 'all'
-            ? t('Nombre d’amis en ligne et un message discret, sur chaque écran, quand un ami se connecte, une demande arrive, un téléchargement finit ; pendant une partie, seulement une invitation, un ami qui se connecte et la partie entre amis (Start : compteur seul)')
+            ? t('Nombre d’amis en ligne et un message discret, sur chaque écran, quand un ami se connecte, une demande arrive, un téléchargement finit ; pendant une partie, seulement une invitation, un ami qui se connecte et la partie entre amis (Valider : compteur seul)')
             : v.notices === 'count'
-              ? t('Le nombre d’amis en ligne ; seulement les nouvelles d’une partie entre amis (Start : rien)')
-              : t('Ni compteur ni message, sauf les nouvelles d’une partie entre amis ; la pastille des téléchargements reste (Start : tout afficher)'),
+              ? t('Le nombre d’amis en ligne ; seulement les nouvelles d’une partie entre amis (Valider : rien)')
+              : t('Ni compteur ni message, sauf les nouvelles d’une partie entre amis ; la pastille des téléchargements reste (Valider : tout afficher)'),
         icon: 'bell',
         run: () => set({ notices: NOTICES_MODES[(NOTICES_MODES.indexOf(v.notices) + 1) % NOTICES_MODES.length]! }),
       },
       attract: {
         label: t('Mode attente : {delay}', { delay: attractDelayLabel(v.attractDelay) }),
-        detail: t('{summary} (Start : régler)', { summary: attractSummary() }),
+        detail: t('{summary} (Valider : régler)', { summary: attractSummary() }),
         icon: 'attract',
         run: () => openAttract(),
       },
       nightMode: {
         label: t('Mode nuit : {summary}', { summary: host.nightMode.summary() }),
-        detail: t('Baisse les écrans, le son, les LED et les toys pour jouer sans déranger (Start : régler)'),
+        detail: t('Baisse les écrans, le son, les LED et les toys pour jouer sans déranger (Valider : régler)'),
         icon: 'moon',
         run: () => host.nightMode.open(() => open(row('nightMode'))),
       },
@@ -231,10 +231,10 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
         icon: 'quality',
         detail:
           v.downloadQuality === 'auto'
-            ? t('4k si l’écran du plateau dépasse {pixels} points, 1k sinon ; seule l’image du plateau existe en 4k (Start : changer)', { pixels: formatNumber(MEDIADB_4K_ABOVE) })
+            ? t('4k si l’écran du plateau dépasse {pixels} points, 1k sinon ; seule l’image du plateau existe en 4k (Valider : changer)', { pixels: formatNumber(MEDIADB_4K_ABOVE) })
             : v.downloadQuality === '4k'
-              ? t('Image du plateau en 4k, environ 4 fois plus lourde (Start : changer)')
-              : t('Image du plateau en 1k, la plus légère (Start : changer)'),
+              ? t('Image du plateau en 4k, environ 4 fois plus lourde (Valider : changer)')
+              : t('Image du plateau en 1k, la plus légère (Valider : changer)'),
         run: () => set({ downloadQuality: MEDIADB_QUALITY_SETTINGS[(MEDIADB_QUALITY_SETTINGS.indexOf(v.downloadQuality) + 1) % MEDIADB_QUALITY_SETTINGS.length]! }),
       },
       recordQuality: (() => {
@@ -242,7 +242,7 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
         const size = RECORDING_QUALITY_SIZES[q];
         return {
           label: t('Qualité des parties enregistrées : {quality}', { quality: RECORDING_QUALITY_LABELS[q] }),
-          detail: t('Vidéo du plateau filmée par « Jouer et enregistrer » pour la roue : {width} × {height} au plus, jamais au-delà de l’écran (Start : changer)', { width: formatNumber(size.short), height: formatNumber(size.long) }),
+          detail: t('Vidéo du plateau filmée par « Jouer et enregistrer » pour la roue : {width} × {height} au plus, jamais au-delà de l’écran (Valider : changer)', { width: formatNumber(size.short), height: formatNumber(size.long) }),
           icon: 'record',
           // Basculé sur place, comme la qualité téléchargée : l'hôte redessine l'écran.
           run: () => host.recording.setQuality(RECORDING_QUALITIES[(RECORDING_QUALITIES.indexOf(q) + 1) % RECORDING_QUALITIES.length]!),
@@ -282,13 +282,13 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
       },
       attractSound: {
         label: v.attractSound === 'reduced' ? t('Son en attente : réduit') : t('Son en attente : coupé'),
-        detail: v.attractSound === 'reduced' ? t('Musique et vidéos à 30 % de leur volume (Start : couper)') : t('Rien ne joue en attente (Start : son réduit)'),
+        detail: v.attractSound === 'reduced' ? t('Musique et vidéos à 30 % de leur volume (Valider : couper)') : t('Rien ne joue en attente (Valider : son réduit)'),
         icon: 'volume-low',
         run: () => set({ attractSound: v.attractSound === 'reduced' ? 'muted' : 'reduced' }),
       },
       attractCredits: {
         label: v.attractCredits ? t('Crédits de la table : affichés') : t('Crédits de la table : masqués'),
-        detail: v.attractCredits ? t('Une ligne discrète en bas : table, fronton, couleurs du DMD (Start : masquer)') : t('Rien sous le logo de la table montrée (Start : afficher)'),
+        detail: v.attractCredits ? t('Une ligne discrète en bas : table, fronton, couleurs du DMD (Valider : masquer)') : t('Rien sous le logo de la table montrée (Valider : afficher)'),
         icon: 'credits',
         run: () => set({ attractCredits: !v.attractCredits }),
       },
@@ -296,8 +296,8 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
         label: t('Horaire de la borne : {summary}', { summary: arcadeHoursSummary(v.hours) }),
         detail:
           v.hours.on && v.attractDelay === 0
-            ? t('Mode attente réglé sur « jamais » : pas de voile la nuit ; l’arrêt attend {minutes} min sans bouton (Start : régler)', { minutes: 5 })
-            : t('Attente muette et écrans assombris la nuit, arrêt automatique (Start : régler)'),
+            ? t('Mode attente réglé sur « jamais » : pas de voile la nuit ; l’arrêt attend {minutes} min sans bouton (Valider : régler)', { minutes: 5 })
+            : t('Attente muette et écrans assombris la nuit, arrêt automatique (Valider : régler)'),
         icon: 'clock',
         run: () => openHours(),
       },
@@ -448,7 +448,7 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
           },
           {
             label: free() ? t('Couleur libre : {hex}', { hex: current().toUpperCase() }) : t('Couleur libre…'),
-            detail: free() ? t('Choix actuel · Start : en écrire une autre') : t('Une couleur écrite en hexadécimal, comme #8BE23A'),
+            detail: free() ? t('Choix actuel · Valider : en écrire une autre') : t('Une couleur écrite en hexadécimal, comme #8BE23A'),
             tone: free() ? ('ok' as const) : undefined,
             icon: 'edit',
             run: () => openFreeDmdColor(),
@@ -515,7 +515,7 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
     const rows: Record<HoursRow, Action> = {
       on: {
         label: v.on ? t('Horaire de la borne : activé') : t('Horaire de la borne : désactivé'),
-        detail: v.on ? t('Règle l’attente la nuit et l’arrêt automatique (Start : désactiver)') : t('Réglages conservés ; aucun effet tant que l’horaire est désactivé (Start : activer)'),
+        detail: v.on ? t('Règle l’attente la nuit et l’arrêt automatique (Valider : désactiver)') : t('Réglages conservés ; aucun effet tant que l’horaire est désactivé (Valider : activer)'),
         icon: 'auto',
         run: () => setHours({ on: !v.on }),
       },
@@ -543,12 +543,12 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
         label: t('Mode d’arrêt : {action}', { action: stopActionLabel(v.stopBy) }),
         detail:
           v.stopBy === 'sleep' && !host.sleepAllowed()
-            ? t('Ce PC n’a que la veille moderne : la borne ne pourra pas se mettre en veille (Start : extinction)')
+            ? t('Ce PC n’a que la veille moderne : la borne ne pourra pas se mettre en veille (Valider : extinction)')
             : v.stopAt === null
-              ? t('Utilisé si une heure d’arrêt est choisie (Start : changer)')
+              ? t('Utilisé si une heure d’arrêt est choisie (Valider : changer)')
               : v.stopBy === 'sleep'
-                ? t('Le front-end revient au réveil (Start : extinction)')
-                : t('Cyber Pinball se ferme, puis Windows éteint le PC (Start : mise en veille)'),
+                ? t('Le front-end revient au réveil (Valider : extinction)')
+                : t('Cyber Pinball se ferme, puis Windows éteint le PC (Valider : mise en veille)'),
         tone: v.stopBy === 'sleep' && !host.sleepAllowed() ? 'warning' : undefined,
         icon: v.stopBy === 'sleep' ? 'moon' : 'power',
         run: () => setHours({ stopBy: v.stopBy === 'sleep' ? 'shutdown' : 'sleep' }),
@@ -675,8 +675,8 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
     },
     get detail() {
       return s().dmd === 'live'
-        ? t('Cyber Pinball dessine l’afficheur en continu : titre, records, PRESS START, horloge, crédits (Start : média seul)')
-        : t('Le média DMD du jeu, sinon son titre qui défile (Start : DMD vivant)');
+        ? t('Cyber Pinball dessine l’afficheur en continu : titre, records, PRESS START, horloge, crédits (Valider : média seul)')
+        : t('Le média DMD du jeu, sinon son titre qui défile (Valider : DMD vivant)');
     },
     run: () => {
       set({ dmd: s().dmd === 'live' ? 'classic' : 'live' });
@@ -687,7 +687,7 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
     get label() {
       return t('Couleur du DMD : {color}', { color: dmdColorLabel(s().dmdColor) });
     },
-    detail: t('Les points de l’afficheur que Cyber Pinball dessine : DMD du front-end, DMD d’un jeu sans média ; pas celui de VPX en partie (Start : choisir)'),
+    detail: t('Les points de l’afficheur que Cyber Pinball dessine : DMD du front-end, DMD d’un jeu sans média ; pas celui de VPX en partie (Valider : choisir)'),
     run: () => openDmdColor(),
   };
   return { item, menuDmd, dmdColor };

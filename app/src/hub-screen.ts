@@ -570,20 +570,20 @@ export function createHubScreen(host: HubScreenHost, describe: (tab: string, reo
     };
     const navHint = (): string | undefined => {
       if (spec.hint || spec.flat) return undefined;
-      if (toContent) return options.menuFirst ? t('Flippers : changer d’onglet · Start ou Exit : y entrer') : t('Flippers : choisir un onglet · Start : l’ouvrir · Exit : revenir au contenu');
-      if (inside === 'tabs' && options.backNotWheel) return options.menuFirst ? t('Flippers : changer d’onglet · Start : y entrer · Exit : retour') : t('Flippers : choisir un onglet · Start : l’ouvrir · Exit : retour');
-      if (inside === 'tabs') return options.menuFirst ? t('Flippers : changer d’onglet · Start : y entrer · Exit : retour à la roue') : t('Flippers : choisir un onglet · Start : l’ouvrir · Exit : retour à la roue');
+      if (toContent) return options.menuFirst ? t('Flippers : changer d’onglet · Valider ou Retour : y entrer') : t('Flippers : choisir un onglet · Valider : l’ouvrir · Retour : revenir au contenu');
+      if (inside === 'tabs' && options.backNotWheel) return options.menuFirst ? t('Flippers : changer d’onglet · Valider : y entrer · Retour : revenir') : t('Flippers : choisir un onglet · Valider : l’ouvrir · Retour : revenir');
+      if (inside === 'tabs') return options.menuFirst ? t('Flippers : changer d’onglet · Valider : y entrer · Retour : à la roue') : t('Flippers : choisir un onglet · Valider : l’ouvrir · Retour : à la roue');
       if (origin && (enteredAt < 0 || enteredAt === firstContent))
-        return enteredAt >= 0 || spec.list ? t('Flippers : choisir · Start : valider · Exit : retour à l’accueil') : t('Flippers : choisir un bloc · Start : y entrer · Exit : retour à l’accueil');
+        return enteredAt >= 0 || spec.list ? t('Flippers : choisir · Valider : confirmer · Retour : à l’accueil') : t('Flippers : choisir un bloc · Valider : y entrer · Retour : à l’accueil');
       if (enteredAt >= 0) return undefined;
-      if (options.backNotWheel) return spec.list ? t('Flippers : choisir · Start : valider · Exit : retour') : t('Flippers : choisir un bloc · Start : y entrer · Exit : retour');
-      return spec.list ? t('Flippers : choisir · Start : valider · Exit : retour à la roue') : undefined;
+      if (options.backNotWheel) return spec.list ? t('Flippers : choisir · Valider : confirmer · Retour : revenir') : t('Flippers : choisir un bloc · Valider : y entrer · Retour : revenir');
+      return spec.list ? t('Flippers : choisir · Valider : confirmer · Retour : à la roue') : undefined;
     };
     // Sur une carte qui se lit seulement : Exit fait ce qu'il fait au premier niveau.
-    const readingHint = origin ? t('Flippers : parcourir · Exit : retour à l’accueil') : options.backNotWheel ? t('Flippers : parcourir · Exit : retour') : t('Flippers : parcourir · Exit : retour à la roue');
+    const readingHint = origin ? t('Flippers : parcourir · Retour : à l’accueil') : options.backNotWheel ? t('Flippers : parcourir · Retour : revenir') : t('Flippers : parcourir · Retour : à la roue');
     const hub: HubView = {
       medallion: spec.medallion,
-      start: t('Start'),
+      start: t('Valider'),
       title: spec.title,
       facts: spec.facts,
       ...(spec.readableCards ? { readingHint } : {}),
@@ -607,7 +607,7 @@ export function createHubScreen(host: HubScreenHost, describe: (tab: string, reo
       selectHubTab: (tab) => {
         if (usable(spec).some((item) => item.id === tab)) go(tab);
       },
-      hint: navHint() ?? spec.hint ?? (enteredAt >= 0 ? t('Flippers : choisir · Start : valider · Exit : sortir du bloc') : t('Flippers : choisir un bloc · Start : y entrer · Exit : retour à la roue')),
+      hint: navHint() ?? spec.hint ?? (enteredAt >= 0 ? t('Flippers : choisir · Valider : confirmer · Retour : sortir du bloc') : t('Flippers : choisir un bloc · Valider : y entrer · Retour : à la roue')),
       keys: (input) => {
         if (spec.keys?.(input)) return true;
         // Dans la barre d'onglets (menuFirst) : les flippers changent d'onglet, son contenu tout de suite.

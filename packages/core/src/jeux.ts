@@ -113,26 +113,37 @@ export function parseGameEntry(raw: unknown): GameEntry | undefined {
   return entry;
 }
 
-/** La liste du joueur, dans son ordre ; un jeu intégré qui n'y est pas encore arrive à la fin. */
+/**
+ * La liste du joueur, dans son ordre ; un jeu intégré qui n'y est pas encore arrive en tête. Un fichier
+ * sans `integresEnTete` vient de la 0.2.6-essai.35, qui l'ajoutait à la fin : il y est remonté, et la
+ * place que le joueur lui donne ensuite est gardée.
+ */
 export function loadGames(dataDir: string): GamesStore {
   const { value } = readKeptJson(gamesFile(dataDir));
-  const list = (value as { games?: unknown } | undefined)?.games;
-  const games: GameEntry[] = [];
-  for (const raw of Array.isArray(list) ? list : []) {
+  const file = value as { games?: unknown; integresEnTete?: unknown } | undefined;
+  let games: GameEntry[] = [];
+  for (const raw of Array.isArray(file?.games) ? file.games : []) {
     const entry = parseGameEntry(raw);
     if (entry && !games.some((g) => g.id === entry.id)) games.push(entry);
   }
+  const head: GameEntry[] = [];
   for (const builtin of BUILTIN_GAMES) {
-    if (games.some((g) => g.kind === 'integre' && g.module === builtin.module)) continue;
+    const had = games.find((g) => g.kind === 'integre' && g.module === builtin.module);
+    if (had) {
+      if (file?.integresEnTete === true) continue;
+      games = games.filter((g) => g !== had);
+      head.push(had);
+      continue;
+    }
     // Son identité est déjà celle d'un jeu ajouté avant qu'il existe : il en prend une autre.
     const id = freeId(builtin.id, (candidate) => games.some((g) => g.id === candidate));
-    games.push({ id, kind: 'integre', name: builtin.name, module: builtin.module, screen: 'playfield', profile: 'aucun', hideJoystick: false, added: new Date(0).toISOString() });
+    head.push({ id, kind: 'integre', name: builtin.name, module: builtin.module, screen: 'playfield', profile: 'aucun', hideJoystick: false, added: new Date(0).toISOString() });
   }
-  return { version: 1, games };
+  return { version: 1, games: [...head, ...games] };
 }
 
 export function saveGames(dataDir: string, store: GamesStore): void {
-  writeFileAtomic(gamesFile(dataDir), `${JSON.stringify(store, null, 2)}\n`);
+  writeFileAtomic(gamesFile(dataDir), `${JSON.stringify({ ...store, integresEnTete: true }, null, 2)}\n`);
 }
 
 /** Le jeu du catalogue à la liste (installé) ; déjà là : sa version suit, ses réglages restent. */

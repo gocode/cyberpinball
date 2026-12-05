@@ -75,14 +75,14 @@ function choiceWord(choice: HardwareDmdChoice): string {
 function choiceDetail(model: HardwareDmdModel, choice: HardwareDmdChoice, found: DetectedDmd[]): string {
   // PinDMD3 : pont série sans identifiant USB connu, jamais reconnu seul ; piloté par le serveur du DMD (bêta, à confirmer par un joueur).
   if (model === 'PinDMD3') {
-    if (choice === 'on') return t('Allumé : le serveur du DMD cherche le port série dont le firmware répond « rev-vpin-… » et lui envoie les images, au front-end comme en partie (Start : non)');
-    if (choice === 'off') return t('Jamais allumé (Start : oui)');
-    return t('Pas reconnu automatiquement (aucun identifiant USB connu) : choisis « oui » si tu as un PinDMD v3 (bêta, à confirmer sur matériel réel ; Start : oui)');
+    if (choice === 'on') return t('Allumé : le serveur du DMD cherche le port série dont le firmware répond « rev-vpin-… » et lui envoie les images, au front-end comme en partie (Valider : non)');
+    if (choice === 'off') return t('Jamais allumé (Valider : oui)');
+    return t('Pas reconnu automatiquement (aucun identifiant USB connu) : choisis « oui » si tu as un PinDMD v3 (bêta, à confirmer sur matériel réel ; Valider : oui)');
   }
-  if (choice === 'on') return t('Toujours allumé, même s’il n’est pas reconnu : DMDUtil le cherche au début de chaque partie (Start : non)');
-  if (choice === 'off') return t('Jamais allumé : DMDUtil ne lui envoie rien, même branché (Start : automatique)');
-  if (found.length) return t('Reconnu ({names}) : allumé pendant les parties (Start : oui)', { names: found.map((d) => hardwareDmdName(d)).join(', ') });
-  return t('Allumé dès qu’un {model} est reconnu à son identifiant USB (Start : oui)', { model });
+  if (choice === 'on') return t('Toujours allumé, même s’il n’est pas reconnu : DMDUtil le cherche au début de chaque partie (Valider : non)');
+  if (choice === 'off') return t('Jamais allumé : DMDUtil ne lui envoie rien, même branché (Valider : automatique)');
+  if (found.length) return t('Reconnu ({names}) : allumé pendant les parties (Valider : oui)', { names: found.map((d) => hardwareDmdName(d)).join(', ') });
+  return t('Allumé dès qu’un {model} est reconnu à son identifiant USB (Valider : oui)', { model });
 }
 
 export function createHardwareDmdMenu(host: HardwareDmdMenuHost) {
@@ -256,8 +256,8 @@ export function createHardwareDmdMenu(host: HardwareDmdMenuHost) {
       detail: !cabinet
         ? t('Indisponible : configure d’abord la borne (assistant d’écrans)')
         : wifi?.enabled
-          ? t('VPX s’y connecte au début de chaque partie (Start : changer l’adresse, ou la vider pour couper)')
-          : t('Un ZeDMD relié par le réseau, que l’USB ne voit pas (Start : indiquer son adresse)'),
+          ? t('VPX s’y connecte au début de chaque partie (Valider : changer l’adresse, ou la vider pour couper)')
+          : t('Un ZeDMD relié par le réseau, que l’USB ne voit pas (Valider : indiquer son adresse)'),
       icon: 'network',
       key: 'wifi',
       ...(cabinet ? {} : { tone: 'quiet' as const }),
@@ -272,12 +272,12 @@ export function createHardwareDmdMenu(host: HardwareDmdMenuHost) {
       detail: !cabinet
         ? t('Indisponible : configure d’abord la borne (assistant d’écrans)')
         : menuOn
-          ? t('Le DMD réel montre aussi le DMD du front-end ; VPX le reprend pendant les parties (Start : non)')
+          ? t('Le DMD réel montre aussi le DMD du front-end ; VPX le reprend pendant les parties (Valider : non)')
           : !anyOn
             ? t('Indisponible : aucun DMD réel allumé (branche-le, ou choisis « oui » pour son modèle)')
             : serverProblem
               ? t('Indisponible : {problem}', { problem: serverProblem })
-              : t('Le DMD réel montre aussi le DMD du front-end, entre les parties (Start : oui)'),
+              : t('Le DMD réel montre aussi le DMD du front-end, entre les parties (Valider : oui)'),
       icon: 'monitor',
       key: 'menu',
       ...(cabinet && (menuOn || (anyOn && !serverProblem)) ? {} : { tone: 'quiet' as const }),
@@ -289,7 +289,7 @@ export function createHardwareDmdMenu(host: HardwareDmdMenuHost) {
       label: t('Écran DMD du PuP-Pack : {mode}', { mode: pupDmdModeWord(pupMode) }),
       detail: !cabinet
         ? t('Indisponible : configure d’abord la borne (assistant d’écrans)')
-        : t('Les vidéos du DMD d’un PuP-Pack passent aussi sur le DMD réel, par le serveur du DMD (bêta, à confirmer sur les bornes équipées). Start : changer'),
+        : t('Les vidéos du DMD d’un PuP-Pack passent aussi sur le DMD réel, par le serveur du DMD (bêta, à confirmer sur les bornes équipées). Valider : changer'),
       icon: 'monitor',
       key: 'pupdmd',
       ...(cabinet ? {} : { tone: 'quiet' as const }),

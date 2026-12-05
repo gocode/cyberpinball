@@ -161,12 +161,12 @@ test('écran des parties : ouvert dans la liste, cochée ou non en toutes lettre
     // Les flippers descendent de la dernière partie à « Récupérer… », puis « Retour ».
     assert.match(parts.actions[4]!.label, /^Récupérer les 2 parties cochées/);
     assert.equal(parts.actions[5]!.label, 'Retour');
-    assert.equal((parts as { listStart?: string }).listStart, 'cocher ou décocher la partie', 'le bandeau de la liste dit que Start coche');
+    assert.equal((parts as { listStart?: string }).listStart, 'cocher ou décocher la partie', 'le bandeau de la liste dit que Valider coche');
     const row = (part: string) => parts.sections.flatMap((x) => x.rows).find((r) => r.text === partLabel(part as never))!;
     assert.deepEqual(row('table').badges, ['Cochée']);
     assert.deepEqual(row('rom').badges, ['Non cochée']);
-    assert.match(row('rom').note?.text ?? '', /Start, puis l’attestation/, 'la ROM dit comment la prendre');
-    assert.match(row('pup').note?.text ?? '', /Start, puis l’attestation/);
+    assert.match(row('rom').note?.text ?? '', /Valider, puis l’attestation/, 'la ROM dit comment la prendre');
+    assert.match(row('pup').note?.text ?? '', /Valider, puis l’attestation/);
     assert.match(parts.sections.find((x) => x.title)!.title!, /2 cochées sur 4/);
     // Start sur la ROM : l'attestation ; cochée, le curseur passe sur « Prendre la ROM ».
     s.act(partLabel('rom'));
@@ -210,12 +210,12 @@ test('toute partie décochée d’office, une seule règle : elle dit qu’elle 
     for (const r of rows()) {
       if (r.badges?.[0] === 'Cochée') continue;
       assert.match(r.note?.text ?? '', /^Disponible/, `« ${r.text} », non cochée, dit qu’elle est disponible`);
-      assert.match(r.note?.text ?? '', /Start/, `« ${r.text} » dit comment la cocher`);
+      assert.match(r.note?.text ?? '', /Valider/, `« ${r.text} » dit comment la cocher`);
     }
-    assert.equal(row('b2s').note?.text, 'Disponible : Start pour la cocher');
+    assert.equal(row('b2s').note?.text, 'Disponible : Valider pour la cocher');
     // Chaque partie sous droits, la même attestation, puis retour sur sa ligne, cochée.
     for (const [part, heading, take] of [['rom', 'La ROM : tes droits', 'Prendre la ROM'], ['pup', 'Le PuP-Pack : tes droits', 'Prendre le PuP-Pack']] as const) {
-      assert.equal(row(part).note?.text, 'Disponible, à cocher toi-même : Start, puis l’attestation de tes droits');
+      assert.equal(row(part).note?.text, 'Disponible, à cocher toi-même : Valider, puis l’attestation de tes droits');
       s.act(partLabel(part));
       assert.equal(s.view().heading, heading);
       s.act('J’atteste');
@@ -232,7 +232,7 @@ test('toute partie décochée d’office, une seule règle : elle dit qu’elle 
   }
 });
 
-test('réception : jamais deux fois, son état « en cours » se voit sur la table, Start y mène', async () => {
+test('réception : jamais deux fois, son état « en cours » se voit sur la table, Valider y mène', async () => {
   const s = setup();
   try {
     const home = () => s.menu.open('ami', () => undefined);
@@ -261,7 +261,7 @@ test('réception : jamais deux fois, son état « en cours » se voit sur la tab
     const line = s.view().sections.flatMap((x) => x.rows).find((r) => r.text.startsWith('Comet Lounge'))!;
     assert.deepEqual(line.badges, ['Réception en cours']);
     assert.ok(line.progress, 'sa barre');
-    assert.match(line.detail ?? '', /%.*Start : voir la réception/);
+    assert.match(line.detail ?? '', /%.*Valider : voir la réception/);
     s.act('Comet Lounge');
     assert.equal(s.view().heading, 'Réception de la table');
     // Toutes les entrées qui la lanceraient mènent à la même : l'invitation (openMatching), la fiche de l'ami.
@@ -414,7 +414,7 @@ test('un travail fini propose d’abord sa suite : « Installer dans ma biblioth
     assert.ok(!shown().actions.some((a) => a.label.startsWith('Revenir à')), 'pas de retour à la bibliothèque de l’ami');
     assert.ok(shown().sections[0]!.rows.some((r) => r.detail?.includes('Reçue, pas encore installée')));
     center.open();
-    assert.match(shown().sections.flatMap((x) => x.rows).find((r) => r.text === job.title)!.note!.text, /^Reçue, pas encore installée · Start : Installer dans ma bibliothèque/);
+    assert.match(shown().sections.flatMap((x) => x.rows).find((r) => r.text === job.title)!.note!.text, /^Reçue, pas encore installée · Valider : Installer dans ma bibliothèque/);
     // Installée (le plan d'ajout a rangé le dossier reçu) : plus de suite, le retour habituel.
     fs.rmSync(dir, { recursive: true });
     center.openJob(job.id);

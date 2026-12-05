@@ -211,7 +211,7 @@ export function createNewsMenu(host: NewsMenuHost): NewsMenu {
       };
     });
     const total = REACTIONS.reduce((s, k) => s + (mine.counts[k] ?? 0), 0);
-    const note = closed ?? (net === 'loading' && !total ? t('Lecture des réactions…') : mine.mine ? t('Ta réaction : {reaction} · Start sur elle la retire', { reaction: reactionText(mine.mine) }) : total ? tn(total, '{n} joueur a réagi', '{n} joueurs ont réagi') : t('Sois le premier à réagir'));
+    const note = closed ?? (net === 'loading' && !total ? t('Lecture des réactions…') : mine.mine ? t('Ta réaction : {reaction} · Valider sur elle la retire', { reaction: reactionText(mine.mine) }) : total ? tn(total, '{n} joueur a réagi', '{n} joueurs ont réagi') : t('Sois le premier à réagir'));
     return { section: { title: t('Réagir'), kind: 'news-reactions', options: true, rows }, note };
   }
 
@@ -243,7 +243,7 @@ export function createNewsMenu(host: NewsMenuHost): NewsMenu {
       newsPage: { ...(preview ? { preview } : {}), lines: [...n.more], where: t('Où : {where}', { where: n.where }), ...(tiles.note ? { note: tiles.note } : {}) },
       actions,
       back,
-      hint: t('Flippers : choisir · Start : valider · Exit : retour à la liste'),
+      hint: t('Flippers : choisir · Valider : confirmer · Retour : à la liste'),
     };
   }
 

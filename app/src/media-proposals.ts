@@ -659,13 +659,13 @@ export function createProposals(ctx: ProposalsContext) {
         if (pct !== undefined) progress = pct / 100;
         facts.push(ctx.sites!.progressText(job));
       } else if (job.state === 'unpacking') state = { label: t('Déballage…'), tone: 'ok' };
-      extra.push(job.state === 'waiting' ? t('Le téléchargement part seul à la fin du décompte. Start : retirer de la file.') : t('Start : retirer de la file.'));
+      extra.push(job.state === 'waiting' ? t('Le téléchargement part seul à la fin du décompte. Valider : retirer de la file.') : t('Valider : retirer de la file.'));
     } else if (job?.state === 'failed') {
       state = { label: job.login ? t('Connexion nécessaire') : t('Échec'), tone: job.login ? 'warning' : 'error' };
-      extra.push(job.login ? t('Start ouvre la page de connexion du site.') : t('{error}. Start ouvre la page du site, pour le faire toi-même.', { error: job.error ?? t('raison inconnue') }));
+      extra.push(job.login ? t('Valider ouvre la page de connexion du site.') : t('{error}. Valider ouvre la page du site, pour le faire toi-même.', { error: job.error ?? t('raison inconnue') }));
     } else if (account && !account.connected) {
       state = { label: t('Connexion nécessaire'), tone: 'warning' };
-      extra.push(t('Start ouvre la page de connexion du site.'));
+      extra.push(t('Valider ouvre la page de connexion du site.'));
     } else {
       // Seulement quand le site impose une attente : « sans attente » sur chaque tuile n'apprenait rien.
       state = site.wait ? { label: t('≈ {n} s d’attente', { n: site.wait }), tone: 'info' } : undefined;
@@ -813,7 +813,7 @@ export function createProposals(ctx: ProposalsContext) {
       actions.push({
         key: 'sort',
         label: sort === 'popularity' ? t('Trier : popularité') : t('Trier : pertinence'),
-        detail: sort === 'popularity' ? t('Start : pertinence') : t('Start : popularité'),
+        detail: sort === 'popularity' ? t('Valider : pertinence') : t('Valider : popularité'),
         run: () => {
           sort = sort === 'popularity' ? 'relevance' : 'popularity';
           ctx.show(() => build(type), ctx.cursor());
@@ -836,7 +836,7 @@ export function createProposals(ctx: ProposalsContext) {
       actions.push({
         key: 'animated',
         label: animatedOnly ? t('Animés seulement : oui') : t('Animés seulement : non'),
-        detail: animatedOnly ? t('Vidéos et images animées (APNG, GIF). Start : tout montrer') : t('Start : ne garder que les vidéos et les images animées (APNG, GIF)'),
+        detail: animatedOnly ? t('Vidéos et images animées (APNG, GIF). Valider : tout montrer') : t('Valider : ne garder que les vidéos et les images animées (APNG, GIF)'),
         tone: animatedOnly ? 'ok' : undefined,
         run: () => {
           animatedOnly = !animatedOnly;
@@ -850,7 +850,7 @@ export function createProposals(ctx: ProposalsContext) {
       key: 'extra',
       label: st.extra ? t('Mots ajoutés : « {words} »', { words: st.extra }) : t('Ajouter des mots à la recherche…'),
       detail: st.extra
-        ? t('Recherche : « {query} » · Start pour les changer ; vide pour les retirer', { query: searched })
+        ? t('Recherche : « {query} » · Valider pour les changer ; vide pour les retirer', { query: searched })
         : t('Recherche : « {query} » · un style, un auteur, une couleur : « neon », « tarcisio »…', { query: searched }),
       tone: st.extra ? 'ok' : undefined,
       run: () => askWords(table, type),
@@ -924,7 +924,7 @@ export function createProposals(ctx: ProposalsContext) {
       });
     }
     const howMany = tn(choices.length, '{n} proposition', '{n} propositions') + (hidden ? ` ${tn(hidden, '({n} masquée)', '({n} masquées)')}` : '');
-    const how = info.pages ? t('Start l’ajoute comme nouvelle page ; rien n’est écrit avant « Enregistrer ».') : t('Start la met dans le brouillon ; rien n’est écrit avant « Enregistrer ».');
+    const how = info.pages ? t('Valider l’ajoute comme nouvelle page ; rien n’est écrit avant « Enregistrer ».') : t('Valider la met dans le brouillon ; rien n’est écrit avant « Enregistrer ».');
     return {
       heading: t('{label} : propositions', { label: info.label }),
       subheading: `${table.title}${st.query ? ` · ${t('recherche « {query} »', { query: st.query })}` : ''}`,
@@ -1187,7 +1187,7 @@ export function createProposals(ctx: ProposalsContext) {
       return {
         key: `game:${id}`,
         label: vpsLabel(g.lead.game),
-        detail: on ? t('Proposé : Start pour le retirer') : t('Start pour proposer ses médias'),
+        detail: on ? t('Proposé : Valider pour le retirer') : t('Valider pour proposer ses médias'),
         tone: on ? 'ok' : undefined,
         run: () => {
           st.included = on ? st.included.filter((x) => x !== id) : [...st.included, id];
@@ -1236,7 +1236,7 @@ export function createProposals(ctx: ProposalsContext) {
     return {
       heading: t('Jeux dont les médias sont proposés'),
       subheading: `${table.title}${st.query ? ` · ${t('recherche « {query} »', { query: st.query })}` : ''}`,
-      lead: t('Les jeux que désignent la table ou ta recherche, le plus probable d’abord. Start ajoute ou retire un jeu des propositions.'),
+      lead: t('Les jeux que désignent la table ou ta recherche, le plus probable d’abord. Valider ajoute ou retire un jeu des propositions.'),
       sections,
       actions,
       back,

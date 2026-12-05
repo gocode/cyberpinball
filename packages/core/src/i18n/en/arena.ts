@@ -2,14 +2,14 @@
 // son réglage dans la roue. Clé : le texte français tel qu'il est passé à t() ou tn().
 export const messages: Record<string, string> = {
   // app/src/hub-screen.ts : Exit de la barre d'onglets au contenu, puis hors de l'écran (23/11/2026)
-  'Flippers : parcourir · Exit : retour': 'Flippers: browse · Exit: back',
-  'Flippers : parcourir · Exit : retour à la roue': 'Flippers: browse · Exit: back to the wheel',
-  'Flippers : parcourir · Exit : retour à l’accueil': 'Flippers: browse · Exit: back to home',
-  'Flippers : changer d’onglet · Start ou Exit : y entrer': 'Flippers: switch tab · Start or Exit: enter it',
-  'Flippers : choisir un onglet · Start : l’ouvrir · Exit : revenir au contenu': 'Flippers: choose a tab · Start: open it · Exit: back to the content',
-  'Flippers : choisir · Start : valider · Exit : retour': 'Flippers: choose · Start: confirm · Exit: back',
-  'Flippers : choisir un bloc · Start : y entrer · Exit : retour': 'Flippers: choose a block · Start: enter it · Exit: back',
-  'Flippers : changer d’onglet · Start : y entrer · Exit : retour': 'Flippers: change tab · Start: enter · Exit: back',
+  'Flippers : parcourir · Retour : revenir': 'Flippers: browse · Back: return',
+  'Flippers : parcourir · Retour : à la roue': 'Flippers: browse · Back: to the wheel',
+  'Flippers : parcourir · Retour : à l’accueil': 'Flippers: browse · Back: to home',
+  'Flippers : changer d’onglet · Valider ou Retour : y entrer': 'Flippers: switch tab · Confirm or Back: enter it',
+  'Flippers : choisir un onglet · Valider : l’ouvrir · Retour : revenir au contenu': 'Flippers: choose a tab · Confirm: open it · Back: to the content',
+  'Flippers : choisir · Valider : confirmer · Retour : revenir': 'Flippers: choose · Confirm: select · Back: return',
+  'Flippers : choisir un bloc · Valider : y entrer · Retour : revenir': 'Flippers: choose a block · Confirm: enter it · Back: return',
+  'Flippers : changer d’onglet · Valider : y entrer · Retour : revenir': 'Flippers: change tab · Confirm: enter · Back: return',
   'Classement des scores': 'Score rankings',
   // packages/core/src/arena.ts
   'Une partie peut suffire': 'One game may be enough',
@@ -59,7 +59,7 @@ export const messages: Record<string, string> = {
   '{n} parties ouvertes': '{n} open games',
   'Cette semaine : {xp}': 'This week: {xp}',
   'Parties en direct, classements, progression': 'Live games, leaderboards, progress',
-  'Start pour ouvrir l’Arène': 'Start to open the Arena',
+  'Valider pour ouvrir l’Arène': 'Confirm to open the Arena',
   'Ouvrir l’Arène': 'Open the Arena',
   Accueil: 'Home',
   Parties: 'Games',
@@ -114,26 +114,25 @@ export const messages: Record<string, string> = {
   'Tes parties en ligne et leurs résultats': 'Your online games and their results',
   // app/src/hub-screen.ts
   Onglets: 'Tabs',
-  'Flippers : choisir · Start : valider · Exit : sortir du bloc': 'Flippers: choose · Start: confirm · Exit: leave the block',
-  'Flippers : choisir un bloc · Start : y entrer · Exit : retour à la roue': 'Flippers: choose a block · Start: enter it · Exit: back to the wheel',
+  'Flippers : choisir · Valider : confirmer · Retour : sortir du bloc': 'Flippers: choose · Confirm: select · Back: leave the block',
+  'Flippers : choisir un bloc · Valider : y entrer · Retour : à la roue': 'Flippers: choose a block · Confirm: enter it · Back: to the wheel',
   // app/src/wheel-settings.ts
   'Arène dans la roue : affichée': 'Arena on the wheel: shown',
   'Arène dans la roue : masquée': 'Arena on the wheel: hidden',
-  'Le médaillon Arène suit la Communauté en tête de chaque collection : parties en direct, classements, progression (Start : le masquer)': 'The Arena medallion follows Community at the head of every collection: live games, leaderboards, progress (Start: hide it)',
-  'L’Arène reste dans Menu système › Arène (Start : afficher le médaillon)': 'The Arena stays in System menu › Arena (Start: show the medallion)',
+  'Le médaillon Arène suit la Communauté en tête de chaque collection : parties en direct, classements, progression (Valider : le masquer)': 'The Arena medallion follows Community at the head of every collection: live games, leaderboards, progress (Confirm: hide it)',
+  'L’Arène reste dans Menu système › Arène (Valider : afficher le médaillon)': 'The Arena stays in System menu › Arena (Confirm: show the medallion)',
   // packages/core/src/news.ts
   'Un médaillon pour se mesurer aux autres : parties ouvertes, places à reprendre, ton niveau.': 'A medallion to measure yourself against others: open games, places to win back, your level.',
-  'Dans la roue, à côté de la Communauté. Son affiche fait tourner tes records et les places qu’on vient de te prendre ; Start ouvre l’Arène, ses onglets se changent aux MagnaSave.':
-    'On the wheel, next to Community. Its poster turns through your records and the places just taken from you; Start opens the Arena, and the MagnaSave buttons switch its tabs.',
+  'Dans la roue, à côté de la Communauté. Son affiche fait tourner tes records et les places qu’on vient de te prendre ; Valider ouvre l’Arène, ses onglets se changent aux MagnaSave.': 'On the wheel, next to Community. Its poster turns through your records and the places just taken from you; Confirm opens the Arena, and the MagnaSave buttons switch its tabs.',
   'Roue › Arène': 'Wheel › Arena',
   'En tête, ton niveau et le plus pressant (une place à reprendre, une partie qui t’attend), puis le classement mondial. Une partie que tu ouvres et que d’autres rejoignent rapporte des XP, une fois par groupe.':
     'On top, your level and what is most pressing (a place to win back, a game waiting for you), then the world ranking. A game you open that others join brings XP, once per group.',
   // Le classement mondial sur l'Accueil, et l'XP de la partie rejointe (22/11/2026)
   'Retour : Arène': 'Back: Arena',
   // Onglets en liste, onglet Scores (22/11/2026)
-  'Flippers : choisir · Start : valider · Exit : retour à la roue': 'Flippers: choose · Start: confirm · Exit: back to the wheel',
-  'Flippers : choisir un onglet · Start : l’ouvrir · Exit : retour à la roue': 'Flippers: choose a tab · Start: open it · Exit: back to the wheel',
-  'Recherche, portée et période ; Start sur une table : son tableau des scores': 'Search, scope and period; Start on a table: its scoreboard',
+  'Flippers : choisir · Valider : confirmer · Retour : à la roue': 'Flippers: choose · Confirm: select · Back: to the wheel',
+  'Flippers : choisir un onglet · Valider : l’ouvrir · Retour : à la roue': 'Flippers: choose a tab · Confirm: open it · Back: to the wheel',
+  'Recherche, portée et période ; Valider sur une table : son tableau des scores': 'Search, scope and period; Confirm on a table: its scoreboard',
   'Classement des joueurs': 'Player ranking',
   'Les joueurs classés par leurs XP : monde, pays, amis': 'Players ranked by their XP: world, country, friends',
   '1ᵉʳ · {name}': '#1 · {name}',
@@ -144,5 +143,5 @@ export const messages: Record<string, string> = {
   '{n} joueur classé': '{n} ranked player',
   '{n} joueurs classés': '{n} ranked players',
   'Une fois par groupe de joueurs': 'Once per group of players',
-  'Flippers : Cette semaine ou Tout temps · Start ou MagnaSave : portée suivante · Exit : retour · souris': 'Flippers: This week or All time · Start or MagnaSave: next scope · Exit: back · mouse',
+  'Flippers : Cette semaine ou Tout temps · Valider ou MagnaSave : portée suivante · Retour : revenir · souris': 'Flippers: This week or All time · Confirm or MagnaSave: next scope · Back: return · mouse',
 };

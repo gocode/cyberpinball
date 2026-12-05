@@ -888,8 +888,16 @@ html.menu-desktop[data-menu-band] #root {
     display: none;
   }
 
-  /* Cinq (« Start sur la roue : jouer directement ») : « Start tenu : fiche » cède aussi, l'aide-mémoire (H) le dit. */
+  /* Cinq (« Valider sur la roue : jouer directement ») : « Valider tenu : fiche » cède aussi, l'aide-mémoire (H) le dit. */
   html.menu-desktop[data-menu-band] #root > .footer.menu-help .hint:first-child:nth-last-child(5) ~ .hint:nth-child(4) {
+    display: none;
+  }
+
+  /*
+   * Quatre ou cinq : « MagnaSave : collections » (le seul repère sans touche à cette place) cède à
+   * son tour, sinon « Retour : Menu système » sortait de l'écran en 1280 × 1024.
+   */
+  html.menu-desktop[data-menu-band] #root > .footer.menu-help .hint:first-child:nth-last-child(n + 4) ~ .hint:nth-child(2):not([data-act]) {
     display: none;
   }
 
@@ -1627,15 +1635,25 @@ html[data-menu-band] #root > .footer.menu-help {
   flex-wrap: nowrap;
   justify-content: center;
   align-items: center;
-  gap: calc(22 * var(--b));
+  gap: max(calc(14 * var(--b)), calc(9 * var(--u)));
   padding: 0;
   border: 0;
   background: none;
   font-size: max(calc(20 * var(--b)), calc(var(--floor-help) * var(--u)));
   font-weight: 500;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.01em;
   text-transform: uppercase;
   color: var(--ink-muted);
+}
+
+/*
+ * Quatre commandes « Valider », « Retour » et « Menu système » sur la ligne du bandeau : espacement
+ * serré et libellés d'un seul tenant. Plus lâche, « Menu système » passait sur deux lignes, et en
+ * 5:4 au bureau le pied sortait de l'écran (pied-roue-chromium.test.ts).
+ */
+html[data-menu-band] #root > .footer.menu-help .hint {
+  gap: max(calc(7 * var(--b)), calc(5 * var(--u)));
+  white-space: nowrap;
 }
 
 /*
@@ -1656,6 +1674,7 @@ html[data-menu-band] #root > .footer.menu-help .cap {
   background: rgba(139, 226, 58, 0.08);
   box-shadow: 0 0 calc(10 * var(--b)) rgba(139, 226, 58, 0.45);
   font-size: max(calc(20 * var(--b)), calc(var(--floor-help) * var(--u)));
+  letter-spacing: 0.04em;
   color: var(--signal);
 }
 
@@ -1850,7 +1869,7 @@ html.menu-desktop .menu-band .menu-frame.fronton {
   color: var(--ink);
 }
 
-.footer .cap.start {
+.footer .cap.confirm {
   border-color: rgba(139, 226, 58, 0.55);
   color: var(--signal);
 }

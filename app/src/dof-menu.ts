@@ -529,7 +529,7 @@ export function createDofMenu(host: DofMenuHost) {
       toggle,
       {
         label: t('Intensité des effets : {n} %', { n: s.intensity }),
-        detail: t('Jamais au-dessus de la luminosité maximale des animations · Start : de 0 à 100 %'),
+        detail: t('Jamais au-dessus de la luminosité maximale des animations · Valider : de 0 à 100 %'),
         icon: 'gauge',
         run: () =>
           openLedLevelPicker(library, {
@@ -675,10 +675,10 @@ export function createDofMenu(host: DofMenuHost) {
 
     const unavailable = (label: string, icon: Action['icon'], reason: string): Action => ({ label, detail: reason, icon, tone: 'quiet', run: () => library.openNotice(label, [reason], () => openEditor()) });
     const actions: Action[] = [
-      { label: t('Contrôleur : {controller}', { controller: controllerLabel(d.controller) }), detail: t('Start : choisir la carte des LED adressables'), icon: 'chip', run: () => openControllers() },
+      { label: t('Contrôleur : {controller}', { controller: controllerLabel(d.controller) }), detail: t('Valider : choisir la carte des LED adressables'), icon: 'chip', run: () => openControllers() },
     ];
     if (ledsOnSerial(d.controller)) {
-      actions.push({ label: t('Port série : {port}', { port: d.port || t('à choisir') }), detail: t('Start : choisir parmi les ports branchés'), icon: 'link', run: () => openPorts() });
+      actions.push({ label: t('Port série : {port}', { port: d.port || t('à choisir') }), detail: t('Valider : choisir parmi les ports branchés'), icon: 'link', run: () => openPorts() });
     } else if (d.controller === 'ArtNet') {
       actions.push(
         {
@@ -1144,7 +1144,7 @@ export function createDofMenu(host: DofMenuHost) {
         actions: [
           {
             label: t('Nom : {name}', { name: s.name }),
-            detail: t('Start : écrire'),
+            detail: t('Valider : écrire'),
             icon: 'edit',
             run: () =>
               library.openPrompt(t('Nom de la bande'), t('Nom'), s.name, (value) => {

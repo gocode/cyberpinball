@@ -55,5 +55,5 @@ export const messages: Record<string, string> = {
   'Tableau de la table': 'Table scoreboard',
   '· {n} XP avant le niveau {next}': '· {n} XP before level {next}',
   '{what} +{n}': '{what} +{n}',
-  'Start : rejouer · Flippers : changer de table · Exit : fermer': 'Start: play again · Flippers: change table · Exit: close',
+  'Valider : rejouer · Flippers : changer de table · Retour : fermer': 'Confirm: play again · Flippers: change table · Back: close',
 };

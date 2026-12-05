@@ -332,7 +332,7 @@ export function createHealth(ctx: HealthContext) {
     const lines = facts ? healthLines(facts) : [];
     const actions: Action[] = [];
     const tabs = tabsOf(actions, lines.filter((l) => l.state !== 'ok').length);
-    const hint = t('Flippers : choisir · Start : ouvrir · Exit : revenir');
+    const hint = t('Flippers : choisir · Valider : ouvrir · Retour : revenir');
     if (tab === 'perf' && ctx.performances) {
       const page = ctx.performances.page(actions.length, () => openTab('perf'));
       actions.push(...page.actions, { label: t('Retour'), icon: 'back', run: back });

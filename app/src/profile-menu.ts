@@ -341,7 +341,7 @@ export function createProfileMenu(host: ProfileMenuHost): ProfileMenu {
 
   /** Activité masquée sur cette borne : le dire, et de quoi l'afficher de nouveau d'un geste (jamais un chemin à retrouver). */
   function hiddenSections(key: string, reopen: () => void): HubSectionSpec[] {
-    return [{ title: t('Activité'), layout: 'list', column: 'left', cards: [{ key: 'hidden', icon: 'eye', title: t('Activité masquée sur cette borne'), detail: t('Ses évènements, ses badges et ses « J’aime » ne s’affichent plus ici. Start : l’afficher de nouveau'), run: () => { net.hideActivity(key, false); reopen(); } }] }];
+    return [{ title: t('Activité'), layout: 'list', column: 'left', cards: [{ key: 'hidden', icon: 'eye', title: t('Activité masquée sur cette borne'), detail: t('Ses évènements, ses badges et ses « J’aime » ne s’affichent plus ici. Valider : l’afficher de nouveau'), run: () => { net.hideActivity(key, false); reopen(); } }] }];
   }
 
   /** Sous mon nom : le partage coupé, mon profil public activé (et les « J'aime » reçus), coupé, ou pas encore prêt. */
@@ -431,7 +431,7 @@ export function createProfileMenu(host: ProfileMenuHost): ProfileMenu {
       const liked = net.likedByMe(key, e.id);
       return { ...base, detail: liked ? t('{ago} · tu aimes', { ago: socialAgo(e.at, now()) }) : socialAgo(e.at, now()), aside: String(n), asideIcon: liked ? 'thumb-up-filled' : 'thumb-up', run: () => { net.like(key, e.id, !liked); flash = { text: liked ? t('Tu n’aimes plus cette publication') : t('Tu aimes cette publication'), tone: 'ok' }; reopen(); } };
     });
-    if (posts.length) out.push({ title: mine ? t('Mon activité') : t('Activité'), note: mine ? t('Start : qui a aimé') : t('Start : aimer ou ne plus aimer · {n} derniers jours', { n: 30 }), layout: 'list', column: 'left', cards: posts });
+    if (posts.length) out.push({ title: mine ? t('Mon activité') : t('Activité'), note: mine ? t('Valider : qui a aimé') : t('Valider : aimer ou ne plus aimer · {n} derniers jours', { n: 30 }), layout: 'list', column: 'left', cards: posts });
     else if (card || friend || mine)
       out.push({ title: mine ? t('Mon activité') : t('Activité'), layout: 'list', column: 'left', cards: [{ key: 'none', icon: 'history', title: friend ? t('Rien encore : ses records, badges et parties s’afficheront ici') : t('Ni record ni badge ces derniers jours'), quiet: true }] });
     // Sa carte publique n'est pas encore arrivée : le dire, plutôt qu'un fil vide.

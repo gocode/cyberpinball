@@ -42,7 +42,7 @@ export function createFollowMenu(host: FollowMenuHost) {
     return {
       heading: t('Nous suivre'),
       icon: 'globe',
-      lead: t('Tutoriels vidéo, nouveautés, réponses à tes questions : retrouve Cyber Pinball ici. Start ouvre la page ; son QR code l’ouvre sur ton téléphone.'),
+      lead: t('Tutoriels vidéo, nouveautés, réponses à tes questions : retrouve Cyber Pinball ici. Valider ouvre la page ; son QR code l’ouvre sur ton téléphone.'),
       sections: [],
       actions,
       back,

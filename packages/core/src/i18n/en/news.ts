@@ -14,8 +14,7 @@ export const messages: Record<string, string> = {
   // Contrôle parental (28/11/2026)
   'Contrôle parental': 'Parental controls',
   'Un code PIN protège les collections et les tables de ton choix : les autres restent à portée des enfants.': 'A PIN protects the collections and tables you choose; the others stay within the children’s reach.',
-  'Active-le dans Menu système › Ma borne › Contrôle parental : choisis un code à quatre chiffres, puis les collections ou les tables à protéger. Sur la borne, les flippers font défiler le chiffre et Start le valide.':
-    'Turn it on in System menu › My cabinet › Parental controls: choose a four-digit code, then the collections or tables to protect. On the cabinet, the flippers scroll the digit and Start confirms it.',
+  'Active-le dans Menu système › Ma borne › Contrôle parental : choisis un code à quatre chiffres, puis les collections ou les tables à protéger. Sur la borne, les flippers font défiler le chiffre, Valider le confirme.': 'Turn it on in System menu › My cabinet › Parental controls: choose a four-digit code, then the collections or tables to protect. On the cabinet, the flippers scroll the digit and Confirm confirms it.',
   'Une table protégée reste verrouillée partout (Favoris, recherche, Table surprise, défilement au repos). Un code correct l’ouvre le temps que tu choisis, sans jamais interrompre une partie.':
     'A protected table stays locked everywhere (Favorites, search, Surprise table, idle scrolling). A correct code opens it for the time you choose, without ever interrupting a game.',
   'Menu système › Ma borne › Contrôle parental': 'System menu › My cabinet › Parental controls',
@@ -30,8 +29,7 @@ export const messages: Record<string, string> = {
   'Menu système › Tables › Ajouter une table › Tables de Pinball FX Midnight': 'System menu › Tables › Add a table › Pinball FX Midnight tables',
   // Applications (26/11/2026)
   'Netflix, YouTube, Spotify ou ton serveur de la maison, en plein écran sur la borne.': 'Netflix, YouTube, Spotify or your home server, full screen on the cabinet.',
-  'Le médaillon suit le Juke-box. Start ouvre la grille au fronton, avec la fiche de l’application au playfield ; les flippers choisissent, Start ouvre, Start tenu ou un MagnaSave ouvre ses réglages.':
-    'The medallion follows the Juke-box. Start opens the grid on the backglass, with the application’s card on the playfield; the flippers pick, Start opens, Start held or a MagnaSave opens its settings.',
+  'Le médaillon suit le Juke-box. Valider ouvre la grille au fronton, avec la fiche de l’application au playfield ; les flippers choisissent, Valider ouvre, Valider tenu ou un MagnaSave ouvre ses réglages.': 'The medallion follows the Juke-box. Confirm opens the grid on the backglass, with the application’s card on the playfield; the flippers pick, Confirm opens, Confirm held or a MagnaSave opens its settings.',
   'Le site s’ouvre en plein écran dans Microsoft Edge et ton compte y reste connecté. Les boutons de la borne le pilotent, ton téléphone sert de pavé tactile et de clavier, Exit tenu le ferme.':
     'The site opens full screen in Microsoft Edge and your account stays signed in. The cabinet buttons control it, your phone acts as a touchpad and keyboard, Exit held closes it.',
   'Sur la roue : le médaillon Applications': 'On the wheel: the Applications medallion',
@@ -90,8 +88,7 @@ export const messages: Record<string, string> = {
   'Menu système › Ma borne › Configuration de la borne › Son de la borne': 'System menu › My cabinet › Cabinet setup › Cabinet sound',
   'Future Pinball sur la roue': 'Future Pinball on the wheel',
   'Tes tables Future Pinball (.fpt) à côté de tes tables VPX, lancées en un appui.': 'Your Future Pinball tables (.fpt) next to your VPX tables, started with one press.',
-  'Cyber Pinball trouve Future Pinball sur ce PC et liste les tables de son dossier Tables ; Start en ajoute une, avec son nom et ses médias.':
-    'Cyber Pinball finds Future Pinball on this PC and lists the tables in its Tables folder; Start adds one, with its name and media.',
+  'Cyber Pinball trouve Future Pinball sur ce PC et liste les tables de son dossier Tables ; Valider en ajoute une, avec son nom et ses médias.': 'Cyber Pinball finds Future Pinball on this PC and lists the tables in its Tables folder; Confirm adds one, with its name and media.',
   'La partie passe par BAM s’il est installé et revient à la roue quand tu quittes la table ; un appui long sur Exit la ferme.':
     'The game goes through BAM when it’s installed and comes back to the wheel when you leave the table; holding Exit closes it.',
   '« Trouver une table en ligne » propose aussi ses tables : l’archive reçue est rangée dans le jeu, sans rien écraser.':
@@ -110,8 +107,7 @@ export const messages: Record<string, string> = {
 
   // Table surprise (packages/core/src/news.ts) ; le titre est dans table-surprise.ts.
   'Tiens les deux flippers sur la roue : une table de la collection est tirée au hasard.': 'Hold both flippers on the wheel: a table from the collection is drawn at random.',
-  'Sur la roue, tiens les deux flippers une seconde et demie : les logos des tables défilent comme à la loterie, puis l’une d’elles est tirée. Relâche les deux flippers et la partie démarre ; Exit ou un MagnaSave annule.':
-    'On the wheel, hold both flippers for a second and a half: the table logos spin like a lottery, then one of them is drawn. Release both flippers and the game starts; Exit or a MagnaSave cancels.',
+  'Sur la roue, tiens les deux flippers une seconde et demie : les logos des tables défilent comme à la loterie, puis l’une d’elles est tirée. Relâche les deux flippers et la partie démarre ; Retour ou un MagnaSave annule.': 'On the wheel, hold both flippers for a second and a half: the table logos spin like a lottery, then one of them is drawn. Release both flippers and the game starts; Back or a MagnaSave cancels.',
   'Le tirage se fait dans la collection affichée. Une table s’en écarte dans Gérer la table > Table surprise ; une collection s’écarte du tirage de « Toutes les tables » dans Collections.':
     'The draw uses the displayed collection. A table is left out in Manage the table > Surprise table; a collection is left out of the “All tables” draw in Collections.',
   'Sur la roue : les deux flippers tenus': 'On the wheel: both flippers held',
@@ -141,8 +137,7 @@ export const messages: Record<string, string> = {
 
   'Les tables du jour': 'Tables of the day',
   'Les tables les plus jouées aujourd’hui, le record du jour et le joueur juste devant toi.': 'The most played tables today, the record of the day and the player just ahead of you.',
-  'Dans le monde, ton pays ou entre amis : chaque table montre son record du jour, ta place et ce qu’il te manque. Start lance la table.':
-    'Worldwide, in your country or among friends: each table shows its record of the day, your place and what you are missing. Start launches the table.',
+  'Dans le monde, ton pays ou entre amis : chaque table montre son record du jour, ta place et ce qu’il te manque. Valider lance la table.': 'Worldwide, in your country or among friends: each table shows its record of the day, your place and what you are missing. Confirm launches the table.',
   'La fiche d’une table dit qui battre, qui y joue en ce moment, et regroupe les parties à plusieurs dans « Jouer ensemble… ». Sans vidéo de chargement, l’objectif s’affiche aussi au lancement.':
     'A table’s page says who to beat and who is playing it right now, and groups multiplayer games under “Play together…”. Without a loading video, the goal also shows at launch.',
   'Arène › Du jour': 'Arena › Daily',
@@ -165,11 +160,11 @@ export const messages: Record<string, string> = {
   '‹ Précédente': '‹ Previous',
   'Suivante ›': 'Next ›',
   'Retour à la liste': 'Back to the list',
-  'Flippers : choisir · Start : valider · Exit : retour à la liste': 'Flippers: choose · Start: confirm · Exit: back to the list',
+  'Flippers : choisir · Valider : confirmer · Retour : à la liste': 'Flippers: choose · Confirm: select · Back: to the list',
   // Réagir à une nouveauté (les sept réactions des messages)
   'Réactions hors ligne : elles reviennent dès que le service répond': 'Reactions offline: they come back as soon as the service answers',
   'Lecture des réactions…': 'Reading reactions…',
-  'Ta réaction : {reaction} · Start sur elle la retire': 'Your reaction: {reaction} · Start on it removes it',
+  'Ta réaction : {reaction} · Valider sur elle la retire': 'Your reaction: {reaction} · Confirm on it removes it',
   '{n} joueur a réagi': '{n} player reacted',
   '{n} joueurs ont réagi': '{n} players reacted',
   'Sois le premier à réagir': 'Be the first to react',

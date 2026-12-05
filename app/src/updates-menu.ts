@@ -225,7 +225,7 @@ export function createUpdatesMenu(host: UpdatesHost) {
     const on = loadAutoUpdate(host.loc.dataDir);
     return {
       label: on ? t('Mise à jour automatique au lancement : oui') : t('Mise à jour automatique au lancement : non'),
-      detail: on ? t('Une version plus récente s’installe d’elle-même au démarrage (Start : désactiver)') : t('Au démarrage, une version plus récente est seulement signalée (Start : activer)'),
+      detail: on ? t('Une version plus récente s’installe d’elle-même au démarrage (Valider : désactiver)') : t('Au démarrage, une version plus récente est seulement signalée (Valider : activer)'),
       icon: on ? 'check' : 'close',
       ...(on && { tone: 'ok' as const }),
       run: () => {

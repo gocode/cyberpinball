@@ -13,7 +13,7 @@ export const messages: Record<string, string> = {
   'hors tirage': 'not in the draw',
   'Table surprise interrompue': 'Surprise table interrupted',
   'Le tirage a été interrompu. Réessaie, ou choisis la table sur la roue.': 'The draw was interrupted. Try again, or pick the table on the wheel.',
-  'Relâche les deux flippers pour jouer · Exit : annuler': 'Release both flippers to play · Exit: cancel',
-  'Tirage en cours · Exit : annuler': 'Drawing a table · Exit: cancel',
+  'Relâche les deux flippers pour jouer · Retour : annuler': 'Release both flippers to play · Back: cancel',
+  'Tirage en cours · Retour : annuler': 'Drawing a table · Back: cancel',
   'Préparation du tirage…': 'Preparing the draw…',
 };

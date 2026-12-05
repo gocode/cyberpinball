@@ -298,7 +298,7 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
         lead: queued
           ? tn(queued, 'Vote pour ce qui compte pour toi : l’équipe commence par le plus demandé. {n} rapport attend la connexion pour partir.', 'Vote pour ce qui compte pour toi : l’équipe commence par le plus demandé. {n} rapports attendent la connexion pour partir.')
           : t('Vote pour ce qui compte pour toi : l’équipe commence par le plus demandé.'),
-        hint: t('Flippers : choisir · Start : ouvrir, voter · Exit : revenir'),
+        hint: t('Flippers : choisir · Valider : ouvrir, voter · Retour : revenir'),
         tabs,
         sections: rows.length
           ? [{ title: tab === 'mine' ? t('Proposées ou votées depuis cette borne') : t('Les plus demandées'), rows }]
@@ -456,7 +456,7 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
         pick: true,
         icon: isImageName(f.name) ? 'image' : 'report',
         text: f.name,
-        detail: [formatSize(f.data.length), ...(f.shrunk ? [t('image réduite pour tenir')] : []), t('Start : retirer')].join(' · '),
+        detail: [formatSize(f.data.length), ...(f.shrunk ? [t('image réduite pour tenir')] : []), t('Valider : retirer')].join(' · '),
       });
     }
     return { title: t('Fichiers joints · privés'), rows };
@@ -569,7 +569,7 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
         icon: draft.kind === 'bug' ? 'alert' : 'plus',
         subheading: t('Retours et propositions'),
         lead: t('Envoyé à l’équipe seulement, tout reste privé. Publié en public, le titre et la description sont visibles de tous ; le rapport technique et les fichiers joints restent privés.'),
-        hint: t('Flippers : choisir · Start : écrire, changer, envoyer · Exit : revenir'),
+        hint: t('Flippers : choisir · Valider : écrire, changer, envoyer · Retour : revenir'),
         sections,
         actions,
         back,
@@ -755,7 +755,7 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
         icon: 'report',
         ...(report.table ? { subheading: report.table } : {}),
         lead: report.notified ? undefined : t('Un rapport anonymisé aide les développeurs à corriger ce problème pour tout le monde.'),
-        hint: t('Flippers : choisir · Start : écrire, envoyer · Exit : revenir'),
+        hint: t('Flippers : choisir · Valider : écrire, envoyer · Retour : revenir'),
         sections,
         actions,
         back,

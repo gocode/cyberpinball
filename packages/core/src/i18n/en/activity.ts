@@ -48,7 +48,7 @@ export const messages: Record<string, string> = {
   'voir la mise à jour': 'see the update',
   'ouvrir « {entry} »': 'open “{entry}”',
   'Non lu': 'Unread',
-  'Start : {action}': 'Start: {action}',
+  'Valider : {action}': 'Confirm: {action}',
   'Effacer l’activité récente': 'Clear recent activity',
   'Tes amis, téléchargements et parties restent': 'Your friends, downloads and games stay',
   '{n} notification non lue': '{n} unread notification',

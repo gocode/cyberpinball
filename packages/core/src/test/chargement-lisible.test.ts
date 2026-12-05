@@ -37,7 +37,7 @@ test('chargement lisible : des étapes observées, jamais de pourcentage ni de p
   assert.match(main, /const onPlaying = \(\) => \{\s+\/\/[^\n]*\n\s+playingSince = Date\.now\(\);\s+state = \{ \.\.\.state, phase: 'playing' \};\s+\/\/[^\n]*\n\s+endLaunch\(\);/);
 });
 
-test('chargement lisible : Exit (une fois le cartouche affiché) et Ctrl+Maj+K arrêtent, par la porte de l’arrêt forcé ; rien n’est compté', () => {
+test('chargement lisible : Retour (une fois le cartouche affiché) et Ctrl+Maj+K arrêtent, par la porte de l’arrêt forcé ; rien n’est compté', () => {
   const main = frontendSource();
   assert.match(main, /case 'loading':\s+\/\/[^\n]*\n\s+if \(matchesShortcut\(input, SHORTCUTS\.forceStop\) \|\| \(launch\?\.slow && is\(KEYS\.exit\)\)\) \{\s+if \(guest\.knock\('game\.force-stop'\)\) stopLaunch\(\);/);
   // Arrêté avant le lancement de VPX : il ne l'est pas ; après : il se ferme ; dans les deux cas, la roue, sans statistiques.
@@ -46,7 +46,7 @@ test('chargement lisible : Exit (une fois le cartouche affiché) et Ctrl+Maj+K a
   const play = main.slice(main.indexOf('async function play('));
   assert.ok(play.indexOf('if (stoppedLoading) {') < play.indexOf('recordPlay(table, startedAt, result.seconds)'), 'un lancement arrêté sort avant de compter la partie');
   // Le cartouche dit l'arrêt avec le raccourci de la borne.
-  assert.match(main, /t\('\{keys\} ou Exit : arrêter', \{ keys: shortcutLabel\(SHORTCUTS\.forceStop\) \}\)/);
+  assert.match(main, /t\('\{keys\} ou Retour : arrêter', \{ keys: shortcutLabel\(SHORTCUTS\.forceStop\) \}\)/);
   // En borne, rien sur le média de chargement, même quand la table tarde (demande du mainteneur,
   // 06/11/2026) : l'écran de la borne ne lit pas le cartouche, et le garde-fou refuse tout texte.
   const renderer = read('app', 'renderer', 'frontend.js');

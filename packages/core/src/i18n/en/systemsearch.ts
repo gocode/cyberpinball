@@ -56,7 +56,7 @@ export const messages: Record<string, string> = {
 
   // packages/core/src/systemsearch-places.ts : débuts de libellés
   'Table au démarrage': 'Table at startup',
-  'Start sur la roue': 'Start on the wheel',
+  'Valider sur la roue': 'Confirm on the wheel',
   'Logos animés': 'Animated logos',
   'Couleur de chaque table dans le front-end': 'Colour of each table in the menu',
   'Juke-box dans la roue': 'Juke-box in the wheel',

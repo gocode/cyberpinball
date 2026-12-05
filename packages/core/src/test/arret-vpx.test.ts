@@ -187,7 +187,7 @@ test('application : l’inspector n’est pas posé pour le DMD d’une table sa
   assert.match(watch, /pas lu par l'inspector de VPX/);
 });
 
-test('écran d’échec : arrêt reconnu = vraie raison, Start rejoue (ou ouvre la partie entre amis), jamais « ce qu’il manque »', () => {
+test('écran d’échec : arrêt reconnu = vraie raison, Valider rejoue (ou ouvre la partie entre amis), jamais « ce qu’il manque »', () => {
   const front = frontendSource();
   assert.match(front, /const known = repaired \? undefined : diagnoseVpxFailure\(result\.logTail, result\.exitCode,/);
   // Arrêté en démarrant, fichiers de VPX modifiés : Start les remet (vpx-fichiers-modifies.test.ts) ; sinon rejouer.
@@ -198,8 +198,8 @@ test('écran d’échec : arrêt reconnu = vraie raison, Start rejoue (ou ouvre 
   assert.match(front, /state\.message\?\.action === 'replay' && is\(KEYS\.confirm\)/);
   assert.match(front, /state\.message\?\.action === 'live' && is\(KEYS\.confirm\)/);
   const renderer = fs.readFileSync(path.join(REPO_ROOT, 'app', 'renderer', 'frontend.js'), 'utf8');
-  assert.match(renderer, /s\.message\.action === 'replay'\) cover\.append\(footer\(\[\[t\('Start : rejouer la table'\)/);
-  assert.match(renderer, /s\.message\.action === 'live'\) cover\.append\(footer\(\[\[t\('Start : voir la partie entre amis'\)/);
+  assert.match(renderer, /s\.message\.action === 'replay'\) cover\.append\(footer\(\[\[t\('Valider : rejouer la table'\)/);
+  assert.match(renderer, /s\.message\.action === 'live'\) cover\.append\(footer\(\[\[t\('Valider : voir la partie entre amis'\)/);
   // Mode invité : rejouer est ouvert (comme « Jouer »), la partie entre amis non (comme « Jouer avec un ami »).
   assert.equal(GUEST_DOORS['message.replay'], true);
   assert.equal(GUEST_DOORS['message.live'], false);

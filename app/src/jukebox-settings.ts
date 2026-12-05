@@ -108,7 +108,7 @@ export function createJukeboxSettings(host: JukeboxSettingsHost) {
     const rows: Record<Row, Action> = {
       outputs: {
         label: t('Sorties du son : {summary}', { summary: outputsSummary() }),
-        detail: t('Une ou plusieurs sorties, chacune avec son volume, ses basses, médiums et aigus (Start : régler)'),
+        detail: t('Une ou plusieurs sorties, chacune avec son volume, ses basses, médiums et aigus (Valider : régler)'),
         icon: 'sound',
         run: () => openOutputs(),
       },
@@ -116,18 +116,18 @@ export function createJukeboxSettings(host: JukeboxSettingsHost) {
         label: t('Visualiseur du Juke-box : {mode}', { mode: visualizerModeLabel(v.jukeboxVisualizer) }),
         detail:
           v.jukeboxVisualizer === 'pochette'
-            ? t('Le DMD prend les couleurs de la pochette du morceau, en dégradé ; multicolore sans pochette (Start : changer)')
+            ? t('Le DMD prend les couleurs de la pochette du morceau, en dégradé ; multicolore sans pochette (Valider : changer)')
             : v.jukeboxVisualizer === 'multicolore'
-              ? t('Le DMD change doucement de couleur, d’une colonne à l’autre et dans le temps (Start : changer)')
-              : t('Le DMD garde sa couleur réglée, sans dégradé (Start : changer)'),
+              ? t('Le DMD change doucement de couleur, d’une colonne à l’autre et dans le temps (Valider : changer)')
+              : t('Le DMD garde sa couleur réglée, sans dégradé (Valider : changer)'),
         icon: 'spectrum',
         run: () => set({ jukeboxVisualizer: JUKEBOX_VISUALIZER_MODES[(JUKEBOX_VISUALIZER_MODES.indexOf(v.jukeboxVisualizer) + 1) % JUKEBOX_VISUALIZER_MODES.length]! }),
       },
       wheel: {
         label: v.jukebox ? t('Juke-box dans la roue : affiché') : t('Juke-box dans la roue : masqué'),
         detail: v.jukebox
-          ? t('Le médaillon Juke-box ouvre chaque collection de la roue, avant les tables (Start : le masquer)')
-          : t('La roue ne montre que les tables ; tes playlists restent dans la gestion du Juke-box (Start : afficher le médaillon)'),
+          ? t('Le médaillon Juke-box ouvre chaque collection de la roue, avant les tables (Valider : le masquer)')
+          : t('La roue ne montre que les tables ; tes playlists restent dans la gestion du Juke-box (Valider : afficher le médaillon)'),
         icon: 'wheel',
         run: () => set({ jukebox: !v.jukebox }),
       },
@@ -183,7 +183,7 @@ export function createJukeboxSettings(host: JukeboxSettingsHost) {
         // Pas d'icône : une même icône sur plusieurs lignes ne dirait rien ; l'état est dans le détail et la couleur.
         return {
           label: name,
-          detail: t('{facts} (Start : régler)', { facts: bits.join(' · ') }),
+          detail: t('{facts} (Valider : régler)', { facts: bits.join(' · ') }),
           tone: on ? ('ok' as const) : missing ? ('quiet' as const) : undefined,
           key: `output:${name}`,
           run: () => openOutput(name),
@@ -207,7 +207,7 @@ export function createJukeboxSettings(host: JukeboxSettingsHost) {
       return {
         heading: t('Sorties du son'),
         icon: 'sound',
-        lead: t('Le Juke-box peut jouer sur plusieurs sorties à la fois : par exemple le fronton pour la musique, un caisson pour les basses. Start sur une sortie : l’activer, régler son volume, son profil, l’écouter.'),
+        lead: t('Le Juke-box peut jouer sur plusieurs sorties à la fois : par exemple le fronton pour la musique, un caisson pour les basses. Valider sur une sortie : l’activer, régler son volume, son profil, l’écouter.'),
         sections: [],
         actions: list,
         back: () => open(row('outputs')),
@@ -227,14 +227,14 @@ export function createJukeboxSettings(host: JukeboxSettingsHost) {
       const eqRow = (key: 'bass' | 'mid' | 'treble', label: string, icon: IconName, about: string): Action => ({
         label: t('{band} : {db}', { band: label, db: eqLabel(o[key]) }),
         icon,
-        ...(custom ? { detail: t('{about} (Start : choisir)', { about }) } : quiet(t('Profil personnalisé seulement'))),
+        ...(custom ? { detail: t('{about} (Valider : choisir)', { about }) } : quiet(t('Profil personnalisé seulement'))),
         run: () => (custom ? openEq(name, key, label) : undefined),
       });
       const rows: Record<OutputRow, Action> = {
         enabled: {
           label: on ? t('Juke-box sur cette sortie : oui') : t('Juke-box sur cette sortie : non'),
           icon: on ? 'check' : 'volume-mute',
-          ...(last ? quiet(t('Seule sortie du Juke-box : actives-en une autre avant de couper celle-ci')) : { detail: on ? t('Start : couper') : t('Start : l’ajouter aux sorties du Juke-box') }),
+          ...(last ? quiet(t('Seule sortie du Juke-box : actives-en une autre avant de couper celle-ci')) : { detail: on ? t('Valider : couper') : t('Valider : l’ajouter aux sorties du Juke-box') }),
           run: () => {
             const next = toggleJukeboxOutput(audio(), menu, name);
             if (next) set({ jukeboxAudio: next });
@@ -242,13 +242,13 @@ export function createJukeboxSettings(host: JukeboxSettingsHost) {
         },
         volume: {
           label: t('Volume : {n} %', { n: o.volume }),
-          detail: t('Par rapport aux autres sorties ; le volume général reste celui de la borne (Start : choisir)'),
+          detail: t('Par rapport aux autres sorties ; le volume général reste celui de la borne (Valider : choisir)'),
           icon: 'volume-low',
           run: () => openNumber(name, 'volume', t('Volume'), JUKEBOX_VOLUME_CHOICES, (n) => t('{n} %', { n })),
         },
         profile: {
           label: t('Profil : {profile}', { profile: JUKEBOX_AUDIO_PROFILE_LABELS[o.profile] }),
-          detail: t('{detail} (Start : choisir)', { detail: PROFILE_DETAILS[o.profile] }),
+          detail: t('{detail} (Valider : choisir)', { detail: PROFILE_DETAILS[o.profile] }),
           icon: 'sliders',
           run: () => openProfile(name),
         },
@@ -257,7 +257,7 @@ export function createJukeboxSettings(host: JukeboxSettingsHost) {
         treble: eqRow('treble', t('Aigus'), 'sparkle', t('À partir de 4 kHz : cymbales, souffle')),
         delay: {
           label: t('Retard : {n} ms', { n: o.delay }),
-          detail: t('Retient le son de cette sortie, pour qu’il arrive en même temps que celui des autres (Start : choisir)'),
+          detail: t('Retient le son de cette sortie, pour qu’il arrive en même temps que celui des autres (Valider : choisir)'),
           icon: 'clock',
           run: () => openNumber(name, 'delay', t('Retard'), JUKEBOX_DELAY_CHOICES, (n) => t('{n} ms', { n })),
         },

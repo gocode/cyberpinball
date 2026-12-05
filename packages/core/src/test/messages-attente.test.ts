@@ -143,8 +143,8 @@ test('messages en attente : la ligne ouvre sa conversation, dit ce qui y attend,
     const rows = build!().sections.flatMap((s) => s.rows);
     const row = (title: string) => rows.find((r) => r.text === title)!;
     assert.ok(row('2 messages de Nova').badges?.includes('2 en attente'));
-    assert.equal(row('2 messages de Nova').note?.text, 'Start : lire la conversation');
-    assert.equal(row('Bruno · Les Flippeurs du Nord').note?.text, 'Start : ouvrir la discussion du groupe');
+    assert.equal(row('2 messages de Nova').note?.text, 'Valider : lire la conversation');
+    assert.equal(row('Bruno · Les Flippeurs du Nord').note?.text, 'Valider : ouvrir la discussion du groupe');
     assert.equal(row('Bruno · Les Flippeurs du Nord').avatar, undefined, 'un groupe : son icône, pas la pastille du dernier auteur');
     // Le groupe quitté : la ligne reste, grisée avec sa raison.
     assert.equal(row('Orion · Tilt du samedi').note?.text, 'Tu n’es plus dans ce groupe');

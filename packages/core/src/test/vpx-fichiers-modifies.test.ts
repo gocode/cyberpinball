@@ -123,7 +123,7 @@ test('règle : VPX arrêté avant d’écrire son journal s’est arrêté en d�
   const early = diagnoseVpxFailure([], access, 'Diablo Pinball v4.3.vbs', undefined, { logWritten: false, changedFiles: ['SDL364.dll 3.2.18.0'] })!;
   assert.equal(early.startup, true);
   assert.equal(early.title, 'VPX s’est arrêté en démarrant');
-  assert.match(early.lines.join('\n'), /SDL364\.dll 3\.2\.18\.0.*Start : remettre/s);
+  assert.match(early.lines.join('\n'), /SDL364\.dll 3\.2\.18\.0.*Valider : remettre/s);
   assert.match(early.journal, /avant son journal.*fichiers de VPX modifiés : SDL364\.dll/);
   // Sans fichier modifié, il renvoie à la Santé de la borne.
   assert.match(diagnoseVpxFailure([], access, 'x.vpx', undefined, { logWritten: false })!.lines.join('\n'), /Santé de la borne/);

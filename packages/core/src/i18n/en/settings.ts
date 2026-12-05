@@ -65,7 +65,7 @@ export const messages: Record<string, string> = {
   'Casque non détecté : partie en mode normal': 'Headset not detected: game in normal mode',
   'Partie dans le casque': 'Game in the headset',
   'Mets le casque : la table démarre quand il est sur la tête': 'Put the headset on: the table starts once it’s on your head',
-  'Exit : arrêter (au clavier : {keys} ou Échap)': 'Exit: stop (on the keyboard: {keys} or Esc)',
+  'Retour : arrêter (au clavier : {keys} ou Échap)': 'Back: stop (on the keyboard: {keys} or Esc)',
   'Pour jouer sur les écrans : Menu système > Ma borne > Réalité virtuelle et vision 3D': 'To play on the screens: System menu > My cabinet > Virtual reality and 3D vision',
   // app/src/frontend.ts : menu du casque (≡ de la manette gauche)
   'Menu du casque': 'Headset menu',
@@ -260,12 +260,10 @@ export const messages: Record<string, string> = {
   'Réglages de VPX': 'VPX settings',
   Essentiels: 'Essentials',
   Avancé: 'Advanced',
-  'Flippers : choisir · Start : valider · Exit : annuler': 'Flippers: choose · Start: confirm · Exit: cancel',
-  'Flippers : se déplacer · Start : {start} · Exit : {exit} · Suppr : valeur par défaut · Tab : onglet · MagnaSave : faire défiler le détail':
-    'Flippers: move · Start: {start} · Exit: {exit} · Delete: default value · Tab: tab · MagnaSave: scroll the details',
+  'Flippers : se déplacer · Valider : {start} · Retour : {exit} · Suppr : valeur par défaut · Tab : onglet · MagnaSave : faire défiler le détail': 'Flippers: move · Confirm: {start} · Back: {exit} · Delete: default value · Tab: tab · MagnaSave: scroll the details',
   'changer d’onglet': 'switch tab',
   modifier: 'edit',
-  'retour aux sections': 'back to sections',
+  'revenir aux sections': 'back to sections',
   fermer: 'close',
 
 

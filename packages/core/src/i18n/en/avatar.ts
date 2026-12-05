@@ -51,8 +51,7 @@ export const messages: Record<string, string> = {
   'Déplacer vers le bas': 'Move down',
   Recentrer: 'Recenter',
   'Choisir une autre image': 'Choose another picture',
-  'Flippers : choisir un geste · Start : l’appliquer, autant de fois qu’il faut. À la souris : glisse le cadre, la molette zoome.':
-    'Flippers: choose a move · Start: apply it, as many times as needed. With the mouse: drag the frame, the wheel zooms.',
+  'Flippers : choisir un geste · Valider : l’appliquer, autant de fois qu’il faut. À la souris : glisse le cadre, la molette zoome.': 'Flippers: choose a move · Confirm: apply it, as many times as needed. With the mouse: drag the frame, the wheel zooms.',
   'Ce que verront tes amis': 'What your friends will see',
   'Enregistrement de l’avatar…': 'Saving the avatar…',
   'image trop lourde même réduite': 'picture too large even when reduced',

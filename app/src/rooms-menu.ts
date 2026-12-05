@@ -416,7 +416,7 @@ export function createRoomsMenu(host: RoomsMenuHost): RoomsMenu {
       actions,
       back: () => leave(back),
       variant: 'room',
-      listHint: t('Flippers : parcourir · Start : options de la ligne · Exit : sortir du journal'),
+      listHint: t('Flippers : parcourir · Valider : options de la ligne · Retour : sortir du journal'),
     };
   }
 
@@ -485,7 +485,7 @@ export function createRoomsMenu(host: RoomsMenuHost): RoomsMenu {
         ],
         actions,
         back: backToRoom,
-        listHint: t('Flippers : choisir une phrase · Start : l’envoyer · Exit : sortir des phrases'),
+        listHint: t('Flippers : choisir une phrase · Valider : l’envoyer · Retour : sortir des phrases'),
       };
     };
     roomScreens.add(build);
@@ -541,7 +541,7 @@ export function createRoomsMenu(host: RoomsMenuHost): RoomsMenu {
             backToRoom();
           };
           const index = actions.push({ label: reactionText(r), key: `react:${r}`, run }) - 1;
-          return { text: reactionName(r), emoji: REACTION_EMOJI[r], ...(on ? { current: true, detail: t('Ta réaction · Start la retire') } : {}), ...(problem ? { tone: 'quiet' as const } : {}), action: index, pick: true };
+          return { text: reactionName(r), emoji: REACTION_EMOJI[r], ...(on ? { current: true, detail: t('Ta réaction · Valider la retire') } : {}), ...(problem ? { tone: 'quiet' as const } : {}), action: index, pick: true };
         });
         sections.push({ title: t('Réagir'), kind: 'reactions', rows });
       }
@@ -877,7 +877,7 @@ export function createRoomsMenu(host: RoomsMenuHost): RoomsMenu {
         sections: [...noticeRows(notice), { title: tn(list.length, '{n} phrase', '{n} phrases'), rows: rows.length ? rows : [{ text: t('Aucune phrase : « Ajouter une phrase… » en crée une'), icon: 'message', tone: 'quiet' }] }],
         actions,
         back,
-        listHint: t('Flippers : parcourir · Start : modifier, ranger ou supprimer la phrase · Exit : sortir de la liste'),
+        listHint: t('Flippers : parcourir · Valider : modifier, ranger ou supprimer la phrase · Retour : sortir de la liste'),
       };
     };
     lib.openCustom(build, at);
@@ -1003,7 +1003,7 @@ export function createRoomsMenu(host: RoomsMenuHost): RoomsMenu {
         { label: s.mentionsInGame ? t('Mentions pendant les parties : carte et son') : t('Mentions pendant les parties : rien'), detail: t('Quand on te cite dans un salon, en haut du plateau'), icon: 'bell', run: () => { net.setRooms({ mentionsInGame: !s.mentionsInGame }); here(4); } },
         { label: s.lineNotices !== false ? t('Nouveaux messages de mes salons : notification') : t('Nouveaux messages de mes salons : rien'), detail: t('Ton salon et ceux où tu as écrit depuis hier · dans le front-end, deux minutes au plus'), icon: 'inbox', run: () => { net.setRooms({ lineNotices: s.lineNotices === false ? undefined : false }); here(5); } },
         { label: t('Phrases préparées'), detail: tn(roomPhrases(s).length, '{n} phrase, en badges dans « Écrire dans le salon » et au téléphone', '{n} phrases, en badges dans « Écrire dans le salon » et au téléphone'), icon: 'message', run: () => openPhrases(() => here(6)) },
-        { label: tn(s.ignored.length, '{n} joueur ignoré', '{n} joueurs ignorés'), detail: s.ignored.length ? t('Start : ne plus les ignorer') : t('Leurs lignes disparaissent de tes salons'), icon: 'eye', ...(s.ignored.length ? {} : { tone: 'quiet' as const }), run: () => (s.ignored.length ? openIgnored(() => here(7)) : here(7)) },
+        { label: tn(s.ignored.length, '{n} joueur ignoré', '{n} joueurs ignorés'), detail: s.ignored.length ? t('Valider : ne plus les ignorer') : t('Leurs lignes disparaissent de tes salons'), icon: 'eye', ...(s.ignored.length ? {} : { tone: 'quiet' as const }), run: () => (s.ignored.length ? openIgnored(() => here(7)) : here(7)) },
         { label: t('Règles des salons'), detail: s.rulesAt ? t('Acceptées le {date}', { date: new Date(s.rulesAt).toLocaleDateString(locale()) }) : t('Pas encore acceptées'), icon: 'rules', run: () => openRules(() => here(8)) },
         { label: t('Retour'), icon: 'back', run: back },
       ];

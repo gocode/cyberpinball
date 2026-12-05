@@ -130,7 +130,7 @@ export const messages: Record<string, string> = {
   'Fin : {time}': 'End: {time}',
   'Fin plus tôt (−{n} s)': 'End earlier (−{n} s)',
   'Pas : {n} s': 'Step: {n} s',
-  'Start : passer à {n} s': 'Start: switch to {n} s',
+  'Valider : passer à {n} s': 'Confirm: switch to {n} s',
   'Fondu de fin : oui': 'Fade-out: yes',
   'Fondu de fin : non': 'Fade-out: no',
   '{n} s pour finir en douceur au lieu d’une coupure nette': '{n} s to end softly instead of a hard cut',

@@ -377,7 +377,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
   ];
 
   /** Les gestes de la grille sur un jeu choisi ; `play` : ce que fait Valider. */
-  const entryCommands = (play: string) => [k(t('Flippers'), t('Choisir')), k(t('Valider'), play), k(t('Valider maintenu 1 s'), t('Réglages')), k(t('Exit'), t('Retour à la roue'))];
+  const entryCommands = (play: string) => [k(t('Flippers'), t('Choisir')), k(t('Valider'), play), k(t('Valider maintenu 1 s'), t('Réglages')), k(t('Retour'), t('Retour à la roue'))];
 
   function gridView(): GamesView {
     const list = store.games;
@@ -432,7 +432,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
       v.dmd = { label: t('Jeux'), name: entry.name, hint: t('Valider : jouer') };
     } else {
       v.addCard = { label: t('Ajouter un jeu'), detail: t('Prends un jeu gratuit au catalogue, ou ajoute un jeu déjà installé sur la borne.') };
-      v.commands = [k(t('Flippers'), t('Choisir')), k(t('Valider'), t('Ajouter un jeu')), k(t('Exit'), t('Retour à la roue'))];
+      v.commands = [k(t('Flippers'), t('Choisir')), k(t('Valider'), t('Ajouter un jeu')), k(t('Retour'), t('Retour à la roue'))];
       v.dmd = { label: t('Jeux'), name: t('Ajouter'), hint: t('Valider : ajouter') };
     }
     return v;
@@ -455,7 +455,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
     const mine = freeMagna() ? [k(t('MagnaSave'), t('Mes jeux'))] : [];
     if (!game) {
       v.addCard = { label: t('Jeu déjà installé'), detail: t('Choisis le programme d’un jeu présent sur la borne.') };
-      v.commands = [k(t('Flippers'), t('Choisir')), k(t('Valider'), t('Ajouter un jeu installé')), ...mine, k(t('Exit'), t('Retour aux jeux'))];
+      v.commands = [k(t('Flippers'), t('Choisir')), k(t('Valider'), t('Ajouter un jeu installé')), ...mine, k(t('Retour'), t('Retour aux jeux'))];
       v.dmd = { label: t('Catalogue'), name: t('Jeu installé'), hint: t('Valider : ajouter') };
       return v;
     }
@@ -476,7 +476,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
       buttons: [...buttonRows({ id: game.id, kind: 'catalogue', profile: game.profile }), { key: t('Exit maintenu 1 s'), text: t('Quitter et revenir à la roue') }],
     };
     const act = going ? t('Voir le téléchargement') : have ? t('Jouer à {name}', { name: game.name }) : t('Télécharger {name}', { name: game.name });
-    v.commands = [k(t('Flippers'), t('Choisir')), k(t('Valider'), act), ...mine, k(t('Exit'), t('Retour aux jeux'))];
+    v.commands = [k(t('Flippers'), t('Choisir')), k(t('Valider'), act), ...mine, k(t('Retour'), t('Retour aux jeux'))];
     v.dmd = { label: t('Catalogue'), name: game.name, hint: have ? t('Valider : jouer') : t('Valider : télécharger') };
     return v;
   }
@@ -510,7 +510,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
         { icon: 'globe', label: t('Chez l’auteur'), value: game.page },
       ],
     };
-    v.commands = [k(t('Exit'), t('Continuer en fond, retour au catalogue')), k(t('Valider maintenu 1 s'), t('Annuler le téléchargement'))];
+    v.commands = [k(t('Retour'), t('Continuer en fond, retour au catalogue')), k(t('Valider maintenu 1 s'), t('Annuler le téléchargement'))];
     v.dmd = { label: t('Téléchargement'), name: game.name, hint: `${percent} %` };
     return v;
   }
@@ -539,7 +539,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
     if (behind.add) v.add = behind.add;
     v.current = -1;
     v.dialog = { tone: d.tone, label: d.label, title: d.title, text: d.text, choices: d.choices.map((c, i) => ({ label: c.label, ...(c.detail ? { detail: c.detail } : {}), action: i })), current: d.at };
-    v.commands = [k(t('Flippers'), t('Choisir')), k(t('Valider'), d.choices[d.at]?.label ?? ''), k(t('Exit'), t('Retour'))];
+    v.commands = [k(t('Flippers'), t('Choisir')), k(t('Valider'), d.choices[d.at]?.label ?? ''), k(t('Retour'), t('Revenir'))];
     v.dmd = { label: d.label, name: d.name };
     return v;
   }

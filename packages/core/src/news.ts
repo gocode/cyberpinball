@@ -132,7 +132,7 @@ export const NEWS: readonly NewsItem[] = [
     get detail() { return t('Un code PIN protège les collections et les tables de ton choix : les autres restent à portée des enfants.'); },
     get more() {
       return [
-        t('Active-le dans Menu système › Ma borne › Contrôle parental : choisis un code à quatre chiffres, puis les collections ou les tables à protéger. Sur la borne, les flippers font défiler le chiffre et Start le valide.'),
+        t('Active-le dans Menu système › Ma borne › Contrôle parental : choisis un code à quatre chiffres, puis les collections ou les tables à protéger. Sur la borne, les flippers font défiler le chiffre, Valider le confirme.'),
         t('Une table protégée reste verrouillée partout (Favoris, recherche, Table surprise, défilement au repos). Un code correct l’ouvre le temps que tu choisis, sans jamais interrompre une partie.'),
         t('Développé par Emeric (lechable472-cloud), merci à lui.'),
       ];
@@ -169,7 +169,7 @@ export const NEWS: readonly NewsItem[] = [
     get detail() { return t('Netflix, YouTube, Spotify ou ton serveur de la maison, en plein écran sur la borne.'); },
     get more() {
       return [
-        t('Le médaillon suit le Juke-box. Start ouvre la grille au fronton, avec la fiche de l’application au playfield ; les flippers choisissent, Start ouvre, Start tenu ou un MagnaSave ouvre ses réglages.'),
+        t('Le médaillon suit le Juke-box. Valider ouvre la grille au fronton, avec la fiche de l’application au playfield ; les flippers choisissent, Valider ouvre, Valider tenu ou un MagnaSave ouvre ses réglages.'),
         t('Le site s’ouvre en plein écran dans Microsoft Edge et ton compte y reste connecté. Les boutons de la borne le pilotent, ton téléphone sert de pavé tactile et de clavier, Exit tenu le ferme.'),
       ];
     },
@@ -187,7 +187,7 @@ export const NEWS: readonly NewsItem[] = [
     get detail() { return t('Tiens les deux flippers sur la roue : une table de la collection est tirée au hasard.'); },
     get more() {
       return [
-        t('Sur la roue, tiens les deux flippers une seconde et demie : les logos des tables défilent comme à la loterie, puis l’une d’elles est tirée. Relâche les deux flippers et la partie démarre ; Exit ou un MagnaSave annule.'),
+        t('Sur la roue, tiens les deux flippers une seconde et demie : les logos des tables défilent comme à la loterie, puis l’une d’elles est tirée. Relâche les deux flippers et la partie démarre ; Retour ou un MagnaSave annule.'),
         t('Le tirage se fait dans la collection affichée. Une table s’en écarte dans Gérer la table > Table surprise ; une collection s’écarte du tirage de « Toutes les tables » dans Collections.'),
         t('Développé par Emeric (lechable472-cloud), merci à lui.'),
       ];
@@ -358,7 +358,7 @@ export const NEWS: readonly NewsItem[] = [
     get detail() { return t('Un médaillon pour se mesurer aux autres : parties ouvertes, places à reprendre, ton niveau.'); },
     get more() {
       return [
-        t('Dans la roue, à côté de la Communauté. Son affiche fait tourner tes records et les places qu’on vient de te prendre ; Start ouvre l’Arène, ses onglets se changent aux MagnaSave.'),
+        t('Dans la roue, à côté de la Communauté. Son affiche fait tourner tes records et les places qu’on vient de te prendre ; Valider ouvre l’Arène, ses onglets se changent aux MagnaSave.'),
         t('En tête, ton niveau et le plus pressant (une place à reprendre, une partie qui t’attend), puis le classement mondial. Une partie que tu ouvres et que d’autres rejoignent rapporte des XP, une fois par groupe.'),
       ];
     },
@@ -375,7 +375,7 @@ export const NEWS: readonly NewsItem[] = [
     get detail() { return t('Les tables les plus jouées aujourd’hui, le record du jour et le joueur juste devant toi.'); },
     get more() {
       return [
-        t('Dans le monde, ton pays ou entre amis : chaque table montre son record du jour, ta place et ce qu’il te manque. Start lance la table.'),
+        t('Dans le monde, ton pays ou entre amis : chaque table montre son record du jour, ta place et ce qu’il te manque. Valider lance la table.'),
         t('La fiche d’une table dit qui battre, qui y joue en ce moment, et regroupe les parties à plusieurs dans « Jouer ensemble… ». Sans vidéo de chargement, l’objectif s’affiche aussi au lancement.'),
       ];
     },
@@ -443,7 +443,7 @@ export const NEWS: readonly NewsItem[] = [
     get detail() { return t('Tes tables Future Pinball (.fpt) à côté de tes tables VPX, lancées en un appui.'); },
     get more() {
       return [
-        t('Cyber Pinball trouve Future Pinball sur ce PC et liste les tables de son dossier Tables ; Start en ajoute une, avec son nom et ses médias.'),
+        t('Cyber Pinball trouve Future Pinball sur ce PC et liste les tables de son dossier Tables ; Valider en ajoute une, avec son nom et ses médias.'),
         t('La partie passe par BAM s’il est installé et revient à la roue quand tu quittes la table ; un appui long sur Exit la ferme.'),
         t('« Trouver une table en ligne » propose aussi ses tables : l’archive reçue est rangée dans le jeu, sans rien écraser.'),
       ];

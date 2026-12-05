@@ -80,8 +80,8 @@ export function createDailyTablesMenu(host: DailyTablesMenuHost): DailyTablesMen
   function mineText(line: DailyLine, board: DailyBoard, local: LocalMatch, holder: { name: string } | undefined): string {
     if (local.state === 'pending') return t('Empreinte de la table en calcul…');
     if (local.state === 'other')
-      return holder ? t('Autre version que la tienne · Start : récupérer cette version chez {name}', { name: holder.name }) : t('Autre version que la tienne · récupérer cette version : aucun ami ne l’a pour l’instant');
-    if (local.state === 'missing') return holder ? t('Tu n’as pas cette table · Start : la récupérer chez {name}', { name: holder.name }) : t('Tu n’as pas cette table');
+      return holder ? t('Autre version que la tienne · Valider : récupérer cette version chez {name}', { name: holder.name }) : t('Autre version que la tienne · récupérer cette version : aucun ami ne l’a pour l’instant');
+    if (local.state === 'missing') return holder ? t('Tu n’as pas cette table · Valider : la récupérer chez {name}', { name: holder.name }) : t('Tu n’as pas cette table');
     const me = line.me;
     if (!me) return board.period === 'today' ? t('Pas encore jouée aujourd’hui') : t('Pas encore jouée cette semaine');
     if (!me.above) return t('Toi : {score} · {place}, le record est à toi', { score: formatNumber(me.score), place: placeLabel(me.rank) });
@@ -168,8 +168,8 @@ export function createDailyTablesMenu(host: DailyTablesMenuHost): DailyTablesMen
       sections,
       actions,
       back: () => back(),
-      hint: t('Flippers : choisir · Start : jouer · MagnaSave : portée suivante · Exit : retour'),
-      listHint: t('Flippers : parcourir · Start : jouer · MagnaSave : portée suivante · Exit : sortir de la liste'),
+      hint: t('Flippers : choisir · Valider : jouer · MagnaSave : portée suivante · Retour : revenir'),
+      listHint: t('Flippers : parcourir · Valider : jouer · MagnaSave : portée suivante · Retour : sortir de la liste'),
       keys: (input) => {
         const magna = host.zoneKeys();
         if (!magna.includes(input.code)) return false;

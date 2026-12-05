@@ -106,28 +106,28 @@ export function createWheelSettings(host: WheelSettingsHost): ProvidedSystemItem
     const rows: Record<Row, Action> = {
       menuLayout: {
         label: t('Présentation des tables : {layout}', { layout: MENU_LAYOUT_LABELS[v.menuLayout] }),
-        detail: t('{detail} (Start : choisir)', { detail: LAYOUT_DETAILS[v.menuLayout] }),
+        detail: t('{detail} (Valider : choisir)', { detail: LAYOUT_DETAILS[v.menuLayout] }),
         icon: 'layout-menu',
         run: () => openLayout(),
       },
       tableOrder: {
         label: t('Ordre des tables : {order}', { order: TABLE_ORDER_LABELS[v.tableOrder] }),
-        detail: t('{detail} (Start : choisir)', { detail: ORDER_DETAILS[v.tableOrder] }),
+        detail: t('{detail} (Valider : choisir)', { detail: ORDER_DETAILS[v.tableOrder] }),
         icon: 'sort',
         run: () => openTableOrder(),
       },
       startTable: {
         label: t('Table au démarrage : {start}', { start: START_TABLE_LABELS[v.startTable] }),
-        detail: t('{detail} (Start : changer)', { detail: START_DETAILS[v.startTable] }),
+        detail: t('{detail} (Valider : changer)', { detail: START_DETAILS[v.startTable] }),
         icon: 'pin',
         run: () => set({ startTable: START_TABLES[(START_TABLES.indexOf(v.startTable) + 1) % START_TABLES.length]! }),
       },
       wheelStart: {
-        label: t('Start sur la roue : {start}', { start: WHEEL_START_LABELS[v.wheelStart] }),
+        label: t('Valider sur la roue : {start}', { start: WHEEL_START_LABELS[v.wheelStart] }),
         detail:
           v.wheelStart === 'play'
-            ? t('Start lance la table choisie ; sa fiche s’ouvre à Start maintenu, ou F6 d’un clavier (Start : ouvrir plutôt la fiche)')
-            : t('Start ouvre la fiche de la table (Jouer, Prospectus…), un second Start la lance (Start : jouer directement)'),
+            ? t('Valider lance la table choisie ; sa fiche s’ouvre à Valider maintenu, ou F6 d’un clavier (Valider : ouvrir plutôt la fiche)')
+            : t('Valider ouvre la fiche de la table (Jouer, Prospectus…), un second Valider la lance (Valider : jouer directement)'),
         icon: 'start',
         run: () => set({ wheelStart: v.wheelStart === 'play' ? 'sheet' : 'play' }),
       },
@@ -136,64 +136,64 @@ export function createWheelSettings(host: WheelSettingsHost): ProvidedSystemItem
         label: t('Logos animés : {motion}', { motion: WHEEL_MOTION_LABELS[v.wheelMotion] }),
         detail:
           v.wheelMotion === 'selected'
-            ? t('Seul le logo de la table choisie s’anime ; les autres restent fixes, sur leur première image (Start : animer tous les logos)')
-            : t('Chaque logo animé de la roue joue son animation, même loin du centre (Start : seulement la table choisie)'),
+            ? t('Seul le logo de la table choisie s’anime ; les autres restent fixes, sur leur première image (Valider : animer tous les logos)')
+            : t('Chaque logo animé de la roue joue son animation, même loin du centre (Valider : seulement la table choisie)'),
         icon: 'sparkle',
         run: () => set({ wheelMotion: v.wheelMotion === 'selected' ? 'all' : 'selected' }),
       },
       tableColor: {
         label: v.tableColor ? t('Couleur de chaque table dans le front-end : affichée') : t('Couleur de chaque table dans le front-end : coupée'),
         detail: v.tableColor
-          ? t('La lumière du bandeau de la roue, le halo des cadres et le fond des affichages par défaut prennent la couleur du fronton de la table ; la table choisie reste en vert (Start : couper)')
-          : t('Le front-end garde la sarcelle de Cyber Pinball pour toutes les tables (Start : la couleur de chaque table)'),
+          ? t('La lumière du bandeau de la roue, le halo des cadres et le fond des affichages par défaut prennent la couleur du fronton de la table ; la table choisie reste en vert (Valider : couper)')
+          : t('Le front-end garde la sarcelle de Cyber Pinball pour toutes les tables (Valider : la couleur de chaque table)'),
         icon: 'bulb',
         run: () => set({ tableColor: !v.tableColor }),
       },
       jukebox: {
         label: v.jukebox ? t('Juke-box dans la roue : affiché') : t('Juke-box dans la roue : masqué'),
         detail: v.jukebox
-          ? t('Le médaillon Juke-box ouvre chaque collection de la roue, avant les tables (Start : le masquer)')
-          : t('La roue ne montre que les tables ; tes playlists restent dans la gestion du Juke-box (Start : afficher le médaillon)'),
+          ? t('Le médaillon Juke-box ouvre chaque collection de la roue, avant les tables (Valider : le masquer)')
+          : t('La roue ne montre que les tables ; tes playlists restent dans la gestion du Juke-box (Valider : afficher le médaillon)'),
         icon: 'jukebox',
         run: () => set({ jukebox: !v.jukebox }),
       },
       applications: {
         label: v.applications ? t('Applications dans la roue : affichées') : t('Applications dans la roue : masquées'),
         detail: v.applications
-          ? t('Le médaillon Applications suit le Juke-box : Netflix, YouTube et tes sites en plein écran sur la borne (Start : le masquer)')
-          : t('Sans le médaillon, tes applications ne s’ouvrent plus depuis la roue ; elles restent enregistrées (Start : afficher le médaillon)'),
+          ? t('Le médaillon Applications suit le Juke-box : Netflix, YouTube et tes sites en plein écran sur la borne (Valider : le masquer)')
+          : t('Sans le médaillon, tes applications ne s’ouvrent plus depuis la roue ; elles restent enregistrées (Valider : afficher le médaillon)'),
         icon: 'layout',
         run: () => set({ applications: !v.applications }),
       },
       games: {
         label: v.games ? t('Jeux dans la roue : affichés') : t('Jeux dans la roue : masqués'),
         detail: v.games
-          ? t('Le médaillon Jeux suit les Applications : des jeux autres que des flippers, aux boutons de la borne (Start : le masquer)')
-          : t('Sans le médaillon, tes jeux ne se lancent plus depuis la roue ; ils restent installés (Start : afficher le médaillon)'),
+          ? t('Le médaillon Jeux suit les Applications : des jeux autres que des flippers, aux boutons de la borne (Valider : le masquer)')
+          : t('Sans le médaillon, tes jeux ne se lancent plus depuis la roue ; ils restent installés (Valider : afficher le médaillon)'),
         icon: 'gamepad',
         run: () => set({ games: !v.games }),
       },
       community: {
         label: v.community ? t('Communauté dans la roue : affichée') : t('Communauté dans la roue : masquée'),
         detail: v.community
-          ? t('Le médaillon Communauté suit le Juke-box, les Applications et les Jeux en tête de chaque collection : joueurs en ligne, messages, classements (Start : le masquer)')
-          : t('La communauté reste dans Menu système › Communauté (Start : afficher le médaillon)'),
+          ? t('Le médaillon Communauté suit le Juke-box, les Applications et les Jeux en tête de chaque collection : joueurs en ligne, messages, classements (Valider : le masquer)')
+          : t('La communauté reste dans Menu système › Communauté (Valider : afficher le médaillon)'),
         icon: 'friends',
         run: () => set({ community: !v.community }),
       },
       arena: {
         label: v.arena ? t('Arène dans la roue : affichée') : t('Arène dans la roue : masquée'),
         detail: v.arena
-          ? t('Le médaillon Arène suit la Communauté en tête de chaque collection : parties en direct, classements, progression (Start : le masquer)')
-          : t('L’Arène reste dans Menu système › Arène (Start : afficher le médaillon)'),
+          ? t('Le médaillon Arène suit la Communauté en tête de chaque collection : parties en direct, classements, progression (Valider : le masquer)')
+          : t('L’Arène reste dans Menu système › Arène (Valider : afficher le médaillon)'),
         icon: 'trophy',
         run: () => set({ arena: !v.arena }),
       },
       collectionsMedallion: {
         label: v.collectionsMedallion ? t('Collections dans la roue : affichées') : t('Collections dans la roue : masquées'),
         detail: v.collectionsMedallion
-          ? t('Le médaillon Collections suit l’Arène en tête de chaque collection : Start ouvre la liste des collections (Start : le masquer)')
-          : t('Les MagnaSave et Menu système › Tables › Collections changent toujours de collection (Start : afficher le médaillon)'),
+          ? t('Le médaillon Collections suit l’Arène en tête de chaque collection : Valider ouvre la liste des collections (Valider : le masquer)')
+          : t('Les MagnaSave et Menu système › Tables › Collections changent toujours de collection (Valider : afficher le médaillon)'),
         icon: 'star',
         run: () => set({ collectionsMedallion: !v.collectionsMedallion }),
       },

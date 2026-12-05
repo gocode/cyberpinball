@@ -933,7 +933,7 @@ export function createCatalog(ctx: CatalogContext) {
         label: filter.text ? t('Recherche : « {text} »', { text: filter.text }) : t('Chercher un titre…'),
         key: 'search',
         icon: 'search',
-        detail: filter.text ? t('Start pour changer ; vide pour tout revoir') : t('Titre, initiales (TMNT) ou nom de ROM (t2_l8)'),
+        detail: filter.text ? t('Valider pour changer ; vide pour tout revoir') : t('Titre, initiales (TMNT) ou nom de ROM (t2_l8)'),
         run: () =>
           ctx.prompt(t('Chercher un titre'), t('Titre du jeu'), filter.text ?? '', (text) => {
             if (text !== undefined) {
@@ -947,7 +947,7 @@ export function createCatalog(ctx: CatalogContext) {
         label: active.length ? t('Filtres : {list}', { list: active.join(' · ') }) : t('Filtres et tri'),
         key: 'filters',
         icon: 'filter',
-        detail: t('{state}, {sort} · Start pour les changer', { state, sort: filter.text ? t('ordre de la recherche') : SORT_LABELS[filter.sort ?? 'name'] }),
+        detail: t('{state}, {sort} · Valider pour les changer', { state, sort: filter.text ? t('ordre de la recherche') : SORT_LABELS[filter.sort ?? 'name'] }),
         run: () => openFilters(),
       },
     );
@@ -1021,7 +1021,7 @@ export function createCatalog(ctx: CatalogContext) {
       return {
         label: f.line(current),
         key: `filter:${f.key}`,
-        detail: f.key === 'sort' ? t('Start : choisir l’ordre ({n} au choix)', { n: f.values.length }) : t('Start : choisir ({n} au choix, avec le nombre de jeux)', { n: f.values.length }),
+        detail: f.key === 'sort' ? t('Valider : choisir l’ordre ({n} au choix)', { n: f.values.length }) : t('Valider : choisir ({n} au choix, avec le nombre de jeux)', { n: f.values.length }),
         icon: FILTER_ICONS[f.key],
         run: () => openChoices(f.key, i),
       };
@@ -1045,7 +1045,7 @@ export function createCatalog(ctx: CatalogContext) {
     return {
       heading: t('Filtres du catalogue'),
       subheading: t('{count} sur {total}', { count: tn(count, '{n} jeu', '{n} jeux'), total: formatNumber(total) }),
-      lead: t('Start ouvre les choix d’un filtre, avec le nombre de jeux de chacun. Tes choix sont gardés pour la prochaine fois. « Fichiers » : ce que le jeu propose au téléchargement ; « Site » : où se télécharge la table (ou ces fichiers).'),
+      lead: t('Valider ouvre les choix d’un filtre, avec le nombre de jeux de chacun. Tes choix sont gardés pour la prochaine fois. « Fichiers » : ce que le jeu propose au téléchargement ; « Site » : où se télécharge la table (ou ces fichiers).'),
       sections: [],
       actions,
       back: see,
@@ -1346,7 +1346,7 @@ export function createCatalog(ctx: CatalogContext) {
       allowPreview(file);
       const url = mediaUrl(file);
       const thumb: MediaThumb = offer.kind === 'audio' ? { kind: 'audio', url, rotation: 0, text: '♪' } : { kind: 'video', url, rotation: 0 };
-      openPlanned(game, version, { ...card, extra: card.extra?.filter((e) => e !== t('Start : la lire')), thumb }, at, true);
+      openPlanned(game, version, { ...card, extra: card.extra?.filter((e) => e !== t('Valider : la lire')), thumb }, at, true);
     });
   }
 
@@ -1400,7 +1400,7 @@ export function createCatalog(ctx: CatalogContext) {
         // Vidéo ou musique pas encore là : l'aperçu fixe est marqué « à la demande », Start la récupère et la lit.
         const demand = offer.kind === 'video' || offer.kind === 'audio' ? offer.kind : undefined;
         const still: MediaThumb = offer.preview ? thumbOf(offer.preview, title) : { kind: 'fallback', rotation: 0, text: '♪' };
-        card = { group, title, source: { label: t('VPinMediaDB · sans compte'), base: true }, state: { label: t('Prévu'), tone: 'ok' }, facts: where, extra: demand ? [t('Start : la lire'), ...extra] : extra, thumb: demand ? { ...still, onDemand: demand } : still };
+        card = { group, title, source: { label: t('VPinMediaDB · sans compte'), base: true }, state: { label: t('Prévu'), tone: 'ok' }, facts: where, extra: demand ? [t('Valider : la lire'), ...extra] : extra, thumb: demand ? { ...still, onDemand: demand } : still };
         const at = actions.length;
         place(card, { label: t('{group} : {title}', { group, title }), detail: card.source?.label, run: () => (demand ? playOffer(game, version, card, offer, at) : openPlanned(game, version, card, at)) });
         return;
@@ -1481,7 +1481,7 @@ export function createCatalog(ctx: CatalogContext) {
         // Les autres : la galerie les montre tous, le conseillé compris (il y est repéré).
         if (b2s.need.files.length > 1) {
           const rest = b2s.need.files.slice(1);
-          more(group, 'b2s', tn(rest.length, 'un fronton animé', '{n} frontons animés'), rest, t('Start : tous en grand, le conseillé compris'));
+          more(group, 'b2s', tn(rest.length, 'un fronton animé', '{n} frontons animés'), rest, t('Valider : tous en grand, le conseillé compris'));
         } else off(group, t('Pas d’autre fronton connu de VPS'));
       } else {
         planned(group, 'Backglass', 'backglass', t('Dans le front-end et pendant la partie'));
@@ -1655,7 +1655,7 @@ export function createCatalog(ctx: CatalogContext) {
         ? t('Installation rapide : chaque page s’ouvre d’elle-même dans la fenêtre « Récupérer », l’indispensable d’abord ; connecte-toi, télécharge. Dès que l’indispensable est là, « Installer sans attendre » ouvre le plan.')
         : missing.length
           ? // Ce qui manque est dit par le bandeau en tête des cartes (needsSummary) : ici, comment l'obtenir.
-            t('Start sur une carte ouvre sa page dans la fenêtre « Récupérer » : connecte-toi, télécharge ; le fichier est rangé tout seul dans la liste d’attente.')
+            t('Valider sur une carte ouvre sa page dans la fenêtre « Récupérer » : connecte-toi, télécharge ; le fichier est rangé tout seul dans la liste d’attente.')
           : received.length
             ? t('Tout l’indispensable est là ou attendu. « Préparer l’installation » montre le plan avant d’écrire quoi que ce soit.')
             : t('Tout l’indispensable est là ou attendu : un fichier téléchargé arrive tout seul dans « Récupérés et attendus ».'),
@@ -1673,7 +1673,7 @@ export function createCatalog(ctx: CatalogContext) {
       files: need.files,
       heading: t('{kind} : au choix', { kind: NEED_LABELS[need.kind] }),
       subheading: vpsLabel(game),
-      lead: need.kind === 'b2s' ? t('Les frontons qui vont avec les écrans de la borne d’abord (2 ou 3 écrans, afficheur large), puis les plus récents. Start ouvre sa page dans la fenêtre « Récupérer ».') : t('Les plus récents d’abord. Start ouvre sa page dans la fenêtre « Récupérer ».'),
+      lead: need.kind === 'b2s' ? t('Les frontons qui vont avec les écrans de la borne d’abord (2 ou 3 écrans, afficheur large), puis les plus récents. Valider ouvre sa page dans la fenêtre « Récupérer ».') : t('Les plus récents d’abord. Valider ouvre sa page dans la fenêtre « Récupérer ».'),
       advised: need.kind === 'b2s' ? t('écrans de la borne') : undefined,
       state: (f) => (itemFor(game, need)?.fileId === f.id ? WAIT_LABELS[itemFor(game, need)!.state] : undefined),
       pick: (f) => get(game, need, f, back),
@@ -2028,7 +2028,7 @@ export function createCatalog(ctx: CatalogContext) {
     const games = [...new Map(active.map((i) => [i.gameId, i.gameLabel])).entries()];
     const actions: Action[] = [];
     const sections: Section[] = noticeSection();
-    if (issues.length === 1) sections.push({ rows: [{ text: t('À corriger : {item}, {problem}.', { item: itemName(issues[0]!.item), problem: problemText(issues[0]!) }), detail: t('Start sur l’élément pour le réaffecter, le vider ou le remplacer.'), tone: 'error' }] });
+    if (issues.length === 1) sections.push({ rows: [{ text: t('À corriger : {item}, {problem}.', { item: itemName(issues[0]!.item), problem: problemText(issues[0]!) }), detail: t('Valider sur l’élément pour le réaffecter, le vider ou le remplacer.'), tone: 'error' }] });
     else if (issues.length) sections.push({ rows: [{ text: tn(issues.length, '{n} élément à corriger', '{n} éléments à corriger'), detail: issues.map((p) => `${itemName(p.item)} : ${problemText(p)}`).join(' · '), tone: 'error' }] });
     for (const [gameId, label] of games) {
       const rows: Row[] = active
@@ -2119,7 +2119,7 @@ export function createCatalog(ctx: CatalogContext) {
     return {
       heading: t('Récupérés et attendus'),
       subheading: [tn(waitingCount, '{n} attendu', '{n} attendus'), tn(receivedCount, '{n} reçu', '{n} reçus'), issues.length ? tn(issues.length, '{n} à corriger', '{n} à corriger') : undefined, strays.length ? tn(strays.length, '{n} sans élément', '{n} sans élément') : undefined].filter(Boolean).join(' · '),
-      lead: t('Ce que tu récupères, jeu par jeu. Chaque fichier va dans la partie que dit son contenu, quel que soit l’élément qu’on attendait ; s’il y a un doute, on te le demande. Start sur un élément : le rouvrir, le réaffecter, le vider ou le remplacer. Rien n’est installé avant le plan.'),
+      lead: t('Ce que tu récupères, jeu par jeu. Chaque fichier va dans la partie que dit son contenu, quel que soit l’élément qu’on attendait ; s’il y a un doute, on te le demande. Valider sur un élément : le rouvrir, le réaffecter, le vider ou le remplacer. Rien n’est installé avant le plan.'),
       sections,
       actions,
       back: () => waitBack(),
@@ -2734,7 +2734,7 @@ export function createCatalog(ctx: CatalogContext) {
       ctx.show(() => ({
         heading: t('Mises à jour des tables'),
         subheading: found.length ? tn(found.length, '{n} table à mettre à jour', '{n} tables à mettre à jour') : t('Tout est à jour'),
-        lead: t('D’après la provenance notée à l’installation, ou l’auteur et la version écrits dans la table. Start ouvre ce qu’il faut pour la nouvelle version ; rien n’est téléchargé d’office.'),
+        lead: t('D’après la provenance notée à l’installation, ou l’auteur et la version écrits dans la table. Valider ouvre ce qu’il faut pour la nouvelle version ; rien n’est téléchargé d’office.'),
         sections: found.length
           ? [
               {
