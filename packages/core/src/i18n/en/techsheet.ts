@@ -8,6 +8,7 @@ export const messages: Record<string, string> = {
   "le journal de VPX, dernière partie": "the VPX log, last game",
   "les réglages de VPX": "the VPX settings",
   "les écrans et les boutons de la borne": "the cabinet screens and buttons",
+  "la description des toys et des LED (DOF)": "the description of the toys and LEDs (DOF)",
   "! À vérifier": "! To check",
   "✕ Bloquant": "✕ Blocking",
   "✓ OK": "✓ OK",

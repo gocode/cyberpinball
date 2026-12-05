@@ -392,6 +392,8 @@ export interface VpxDmdPlan {
   /** [Plugin.DMDUtil] Enable et la clé de chaque modèle allumé ou éteint ; vide sans DMD réel ni choix. */
   settings: VpxSetting[];
   findings: SyncFinding[];
+  /** Clés à couper seulement si c'est Cyber Pinball qui les avait allumées (sync.ts, sa mémoire). */
+  retract: VpxSetting[];
 }
 
 const DMDUTIL = 'Plugin.DMDUtil';
@@ -428,9 +430,12 @@ export function vpxDmdSettings(devices: ObservedUsbDevice[], setup?: HardwareDmd
   const all = detectHardwareDmds(devices);
   const findings: SyncFinding[] = [];
   // Un pont USB-série qui n'est sans doute pas un ZeDMD (contrôleur de LED…) : pas allumé d'office.
+  const doubts: ZedmdDoubt['reason'][] = [];
   for (const d of all) {
     const doubt = zedmdDoubt(d, hints, setup);
-    if (doubt) findings.push({ severity: doubt.reason === 'failed' ? 'warning' : 'info', message: doubt.message });
+    if (!doubt) continue;
+    doubts.push(doubt.reason);
+    findings.push({ severity: doubt.reason === 'failed' ? 'warning' : 'info', message: doubt.message });
   }
   const detected = all.filter((d) => !zedmdDoubt(d, hints, setup));
   for (const d of detected) {
@@ -454,7 +459,7 @@ export function vpxDmdSettings(devices: ObservedUsbDevice[], setup?: HardwareDmd
       const driver = hardwareDmdDriverProblem(d);
       if (driver) findings.push({ severity: 'warning', message: driver });
     }
-    return { detected, settings: vpxDmdServerSettings(), findings };
+    return { detected, settings: vpxDmdServerSettings(), findings, retract: [] };
   }
   const values: VpxSetting[] = [];
   for (const m of DMDUTIL_MODELS) {
@@ -462,6 +467,17 @@ export function vpxDmdSettings(devices: ObservedUsbDevice[], setup?: HardwareDmd
     const on = choice === 'on' || (choice === 'auto' && detected.some((d) => d.model === m));
     if (on) values.push({ section: DMDUTIL, key: m, value: '1' });
     else if (choice === 'off') values.push({ section: DMDUTIL, key: m, value: '0' });
+  }
+  // Ne plus écrire le 1 ne suffit pas : un ZeDMD = 1 resté dans l'ini (posé avant que Cabinet.xml ne
+  // désigne ce port, ou repris d'un autre VPX) fait chercher DMDUtil sur le port des LED, qu'il tient au
+  // moment où DOF l'ouvre : les LED restent noires en partie. Port donné à DOF : coupé. LED adressables
+  // sans contrôleur déclaré : coupé seulement s'il venait de nous. Poignée de main échouée seule : laissé,
+  // la couper effacerait l'échec du journal suivant et le 1 reviendrait une partie sur deux.
+  const retract: VpxSetting[] = [];
+  if (hardwareDmdChoice(setup, 'ZeDMD') === 'auto' && !detected.some((d) => d.model === 'ZeDMD')) {
+    const off = { section: DMDUTIL, key: 'ZeDMD', value: '0' };
+    if (doubts.includes('dof')) values.push(off);
+    else if (doubts.includes('addressable')) retract.push(off);
   }
   const wifi = setup?.zedmdWifi;
   if (wifi) {
@@ -495,7 +511,7 @@ export function vpxDmdSettings(devices: ObservedUsbDevice[], setup?: HardwareDmd
       });
     }
   }
-  return { detected, settings, findings };
+  return { detected, settings, findings, retract };
 }
 
 // ---------------------------------------------------------------------------

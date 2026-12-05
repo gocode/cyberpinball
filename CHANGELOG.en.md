@@ -9,6 +9,9 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- Addressable LEDs staying dark in game: a leftover "ZeDMD = 1" in the VPX settings made it look for a DMD display on the LED board's port. Cyber Pinball now turns it off by itself when that port is the one your LEDs use.
+- Front-end LEDs staying dark: the log now says why (strips that cannot be driven, animations turned off) or what is sent to the board.
+- Cabinet report: the DOF Cabinet.xml is now attached.
 - Background music that a table plays with its own player (a soundtrack you add yourself, for instance) is now recognised: it is copied from your old Visual Pinball installation on import or before the game, and the Diagnostic reports it when it is missing.
 - A table that has its own music folder no longer looks complete when its music stayed in VPX's one: it is taken from there.
 - In lists (online players, menus, settings, in-game menu), the selected line now stays in the middle of the visible area as you browse: you can see what comes before and after.

@@ -1949,6 +1949,7 @@ const ledAnimations = createLedAnimations({
     return savedLedsMemo.leds ?? dudesCabMxMenuLeds();
   },
   log: (line) => console.warn(line),
+  info: (line) => console.log(line),
 });
 
 // VPX classique géré par Cyber Pinball (vpx-gere.ts) : la copie 10.7 ou 10.6 d'une table jouée chez une autre installation.
