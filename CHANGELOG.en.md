@@ -9,6 +9,7 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- In lists (online players, menus, settings, in-game menu), the selected line now stays in the middle of the visible area as you browse: you can see what comes before and after.
 - Each table has a "Table volume" (both MagnaSave menu and table settings): it multiplies all the table's sounds without touching the other settings, live.
 - "Sound effects volume" and "Music and voices volume" go up to 200%: raising one lowers the other, the loudest stays at maximum.
 - Tables with a PuP-Pack have a "PuP-Pack volume" from 0 to 200%, applied to the next game (above 100% the sound may clip).

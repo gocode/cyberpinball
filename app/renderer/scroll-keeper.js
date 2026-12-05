@@ -9,7 +9,10 @@
 //
 // La règle : la position d'une liste ne suit que les gestes de l'utilisateur. Un rendu remet
 // chaque liste où elle était ; l'élément choisi n'est ramené dans la vue que lorsque le choix
-// change (flippers, Tab, clic) ou qu'un autre écran s'ouvre. Une liste dont le contenu change
+// change (flippers, Tab, clic) ou qu'un autre écran s'ouvre. Une ligne choisie aux boutons se
+// tient alors au milieu de la partie visible de sa liste (05/12/2026, « Joueurs en ligne » : elle
+// collait au bord, sans rien montrer de la suite) ; aux deux bouts, la liste s'arrête. Un choix
+// à la souris ne déplace la liste que pour le montrer : rien ne bouge sous le pointeur. Une liste dont le contenu change
 // de nature garde sa clé à elle (data-scroll-key) : elle repart alors du haut.
 // Ce qu'on voit ne bouge pas non plus : l'élément choisi, s'il était dans la vue, reste au même
 // endroit de sa liste quand une mise à jour insère quelque chose au-dessus (le bandeau « Non
@@ -35,16 +38,21 @@ const CyberScroll = (() => {
   /** Un défilement dans ce délai après un geste de l'utilisateur est le sien. */
   const GESTURE_MS = 1500;
   let lastGesture = -Infinity;
+  /** Le dernier geste vu par la page est-il celui d'un pointeur (souris, doigt) ? */
+  let pointed = false;
   /** Position posée ici (ou suivie d'un geste) : un événement scroll qui l'atteint est attendu. */
   const expected = new WeakMap();
   const drifts = [];
 
-  const gesture = () => {
+  const gesture = (event) => {
     lastGesture = Date.now();
+    pointed = /^(pointer|mouse|touch)/.test(event?.type ?? '');
   };
   for (const type of ['wheel', 'pointerdown', 'mousedown', 'keydown', 'touchstart']) {
     document.addEventListener(type, gesture, { capture: true, passive: true });
   }
+  /** Un clic ou un doigt vient de choisir (les boutons de la borne, eux, ne passent pas par la page). */
+  const byPointer = () => pointed && Date.now() - lastGesture <= GESTURE_MS;
 
   const positionOf = (node) => [node.scrollTop || 0, node.scrollLeft || 0];
   const same = (a, b) => Boolean(a && b) && Math.abs(a[0] - b[0]) <= 1 && Math.abs(a[1] - b[1]) <= 1;
@@ -141,9 +149,32 @@ const CyberScroll = (() => {
   };
 
   /**
+   * `node` au milieu de la partie visible de sa liste : sous les en-têtes accrochés et au-dessus du
+   * bas, d'après la réserve de défilement (scroll-padding). Seule sa liste bouge, et le navigateur
+   * l'arrête aux deux bouts. Un élément plus haut que la vue reste où `nearest` l'a mis.
+   */
+  function middle(node, list) {
+    const style = getComputedStyle(list);
+    const before = parseFloat(style.scrollPaddingBlockStart) || 0;
+    const view = list.clientHeight - before - (parseFloat(style.scrollPaddingBlockEnd) || 0);
+    if (node.offsetHeight >= view) return;
+    const top = list.scrollTop + offsetIn(node, list) - before - (view - node.offsetHeight) / 2;
+    list.scrollTop = Math.round(Math.max(0, Math.min(list.scrollHeight - list.clientHeight, top)));
+  }
+
+  /** Amène le choix `node` dans la vue : `block` de scrollIntoView, ou 'middle' (au milieu de sa liste). */
+  function bring(node, block, pointer) {
+    node.scrollIntoView?.({ block: block === 'middle' ? 'nearest' : block, inline: 'nearest' });
+    if (block !== 'middle' || pointer) return;
+    const list = listOf(node);
+    if (list) middle(node, list);
+  }
+
+  /**
    * Gardien d'une fenêtre : capture(root) juste avant de redessiner `root`, settle(root, screen)
    * juste après. `screen` nomme l'écran (un autre écran repart du haut). `reveal` donne les
-   * éléments choisis à garder visibles, [sélecteur, block] (block de scrollIntoView).
+   * éléments choisis à garder visibles, [sélecteur, block] : 'middle' pour les lignes et les cartes
+   * d'une liste, 'nearest' pour ce qui reste accroché en place (onglets, touches).
    */
   function keeper(reveal) {
     let last;
@@ -158,10 +189,13 @@ const CyberScroll = (() => {
     const stillRevealed = () => revealed !== undefined && lastGesture < revealed.at;
     /** Ramène dans la vue le choix qui en déborde, sauf dans une liste que l'utilisateur a déplacée. */
     function keepWhole(root) {
-      for (const [node] of chosenIn(root)) {
+      for (const [node, block] of chosenIn(root)) {
         const list = listOf(node);
-        if (!list || byUser(list) || wholeIn(node, list)) continue;
-        node.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        if (!list || byUser(list)) continue;
+        // Tant que le choix vient d'être amené au milieu, il y revient quand les cartes grandissent.
+        const centred = block === 'middle' && !revealed.pointer;
+        if (!centred && wholeIn(node, list)) continue;
+        bring(node, block, revealed.pointer);
         expected.set(list, positionOf(list));
       }
     }
@@ -218,9 +252,9 @@ const CyberScroll = (() => {
           // Poussé tout entier hors de la vue (rien d'ancré) : ramené tant qu'aucun geste n'a suivi.
           if (stillRevealed()) keepWhole(root);
         } else {
-          revealed = { root, at: Date.now() };
+          revealed = { root, at: Date.now(), pointer: byPointer() };
           for (const [node, block] of chosen) {
-            node.scrollIntoView?.({ block, inline: 'nearest' });
+            bring(node, block, revealed.pointer);
             for (let n = node.parentElement; n; n = n.parentElement) {
               moved.add(n);
               delete n.dataset?.userScroll;

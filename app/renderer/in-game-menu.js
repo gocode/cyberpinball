@@ -213,10 +213,10 @@ function row(item, notice) {
 /**
  * La liste des lignes défile quand le panneau est plus haut que l'écran (plateau en paysage, ou beaucoup de
  * sorties). Le défilement passe par CyberScroll (scroll-keeper.js) : la liste reste où elle était d'un rendu
- * à l'autre, et la ligne choisie est ramenée en vue quand le choix change (la marge de défilement du CSS
- * laisse voir le titre de section et reste hors du fondu).
+ * à l'autre, et la ligne choisie est amenée au milieu de la vue quand le choix change (la marge de défilement
+ * du CSS reste hors du fondu).
  */
-const menuScroll = CyberScroll.keeper([['.row.selected', 'nearest']]);
+const menuScroll = CyberScroll.keeper([['.row.selected', 'middle']]);
 
 /** Filet sur le bord de la liste là où des lignes sont cachées (.more-above, .more-below, lus par le CSS). */
 function markHiddenRows(box) {

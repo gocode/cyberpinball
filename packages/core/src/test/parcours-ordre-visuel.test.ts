@@ -254,9 +254,9 @@ test('Santé de la borne à onglets : en remontant, on atteint les onglets ; en 
 
 test('tout élément que le curseur choisit reste visible : le gardien de défilement le connaît', () => {
   // Retour du 02/12/2026 : l'onglet choisi de la Santé restait hors de vue, en haut du bilan.
-  const keeper = read('renderer', 'library.js').match(/CyberScroll\.keeper\(\[\['([^']+)'/)?.[1];
+  const keeper = read('renderer', 'library.js').match(/const menuScroll = CyberScroll\.keeper\(\[([\s\S]*?)\]\);/)?.[1];
   assert.ok(keeper, 'le gardien du menu est relevé');
-  const kept = new Set(keeper.split(',').map((s) => s.trim()));
+  const kept = new Set([...keeper.matchAll(/\['([^']+)', '(?:nearest|middle)'\]/g)].flatMap((m) => m[1]!.split(',').map((s) => s.trim())));
   let seen = 0;
   for (const file of ['library.js', 'hub.js']) {
     for (const m of read('renderer', file).matchAll(/`([a-z][\w-]*)[^`]*\$\{[^}`]*=== (?:v\.|e\.)?cursor \? ' (selected|current)' : ''\}/g)) {

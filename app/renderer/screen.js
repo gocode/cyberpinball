@@ -28,7 +28,7 @@ function list(title, items, classFor) {
 // Étape « Boutons » : tous les boutons de la borne, et les actions. Tout est cliquable :
 // une erreur de relevé se corrige à la souris, sans les boutons de la borne.
 // La liste défile quand l'écran est trop bas pour elle (4:3, 21 boutons) : sa ligne en cours ou choisie reste en vue.
-const buttonsScroll = CyberScroll.keeper([['.buttons-list li.current, .buttons-list li.selected', 'nearest']]);
+const buttonsScroll = CyberScroll.keeper([['.buttons-list li.current, .buttons-list li.selected', 'middle']]);
 
 function renderButtons(state) {
   const list = $('buttons');
