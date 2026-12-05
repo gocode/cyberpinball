@@ -11,6 +11,14 @@ son interface).
 
 ## 0.2.6
 
+- Les frontons fabriqués par Cyber Pinball (logo sur plateau, tables Pinball FX sans vrai fronton) s’affichent de nouveau.
+- Listes à onglets sur le plateau de la borne ("Joueurs", santé de l'installation…) : la liste défile de nouveau avec la sélection, qui ne disparaît plus sous le bas du cadre.
+- Plateau tourné, à la souris ou au doigt : le recadrage d'un avatar et le clic sur la barre d'un morceau suivent le bon sens.
+- Mises à jour des tables (bêta) : une pastille signale les tables dont une nouvelle version est sortie chez VPS, de l'engrenage à "Tables" puis à la nouvelle entrée "Mises à jour des tables", qui les liste toutes. Chaque table est reconnue une fois (provenance notée à l'installation, ou auteur et version écrits dans la table), puis comparée à la base VPS déjà gardée, sans requête par table : la base n'est relue qu'au plus deux fois par jour, et téléchargée seulement si elle a changé.
+- Mises à jour des tables : la pastille se voit aussi sur chaque table de "Toutes les tables" et sur sa fiche, et une ligne "Mise à jour disponible" apparaît en tête du menu en partie ; choisie, elle ouvre l'écran de mise à jour de la table à la fin de la partie. Rien n'est téléchargé sans toi : "Récupérer la nouvelle version", "Ignorer cette version" (la suivante sera signalée) ou "Ce n'est pas ma version" pour corriger la version reconnue.
+- Menu système : "Trouver les médias manquants" et "Bibliothèque de ROM" passent dans la sous-rubrique "Tables > Médias et ROM", pour garder "Tables" à huit lignes.
+- Contrôle parental activé : le schéma des objectifs du guide du jeu affiche de nouveau l’image du plateau.
+- Même correction pour les images de la table dans les propositions de « Médias du jeu » (plateau, fronton, DMD) et pour la vignette vidéo des règles.
 - Diagnostic : une table originale sans ROM ne réclame plus de "ROM absente" parce que son script recopie la bibliothèque générique des contrôleurs sans jamais charger PinMAME.
 - LED adressables éteintes en partie : un "ZeDMD = 1" resté dans les réglages de VPX faisait chercher un écran DMD sur le port de la carte des LED. Cyber Pinball le coupe désormais tout seul quand ce port est celui de tes LED.
 - LED du front-end éteintes : le journal dit pourquoi (bandes non pilotables, animations coupées) ou ce qui est envoyé à la carte.

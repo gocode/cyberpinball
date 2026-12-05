@@ -315,9 +315,23 @@ const CyberScroll = (() => {
     };
   }
 
+  /**
+   * Déplacement à l'écran (pointeur, boîtes de getBoundingClientRect) rendu dans les axes de la page :
+   * plateau tourné (data-rotation, frontend.css), les deux diffèrent. Les tailles de mise en page, elles,
+   * se lisent par offsetWidth et offsetHeight.
+   */
+  function unturn(dx, dy) {
+    const turn = Number(document.documentElement?.dataset?.rotation) || 0;
+    if (turn === 90) return { x: dy, y: -dx };
+    if (turn === 180) return { x: -dx, y: -dy };
+    if (turn === 270) return { x: -dy, y: dx };
+    return { x: dx, y: dy };
+  }
+
   return {
     keeper,
     page,
+    unturn,
     readingAt,
     /** Geste simulé (autopilote des essais) : le défilement qui suit est voulu. */
     gesture,

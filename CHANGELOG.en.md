@@ -9,6 +9,14 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- Backglasses made by Cyber Pinball (logo over playfield, Pinball FX tables without a real one) show up again.
+- Tabbed lists on the cabinet playfield ("Players", setup health…): the list scrolls with the selection again, which no longer vanishes below the bottom of the frame.
+- Rotated playfield, with mouse or touch: avatar cropping and clicking a track's progress bar now follow the right direction.
+- Table updates (beta): a dot flags the tables with a new version out on VPS, from the gear to "Tables" then to the new "Table updates" entry, which lists them all. Each table is recognised once (source noted at install, or author and version written in the table), then compared with the VPS database already kept, with no request per table: the database is read again at most twice a day, and downloaded only if it has changed.
+- Table updates: the dot also shows on each table in "All tables" and on its sheet, and an "Update available" line appears at the top of the in-game menu; chosen, it opens the table's update screen at the end of the game. Nothing is downloaded without you: "Get the new version", "Ignore this version" (the next one will be flagged) or "That's not my version" to correct the recognised version.
+- System menu: "Find missing media" and "ROM library" move to the "Tables > Media and ROMs" sub-section, to keep "Tables" at eight lines.
+- With parental controls on, the objectives map in the game guide shows the playfield picture again.
+- Same fix for the table’s own pictures offered in "Game media" (playfield, backglass, DMD) and for the video thumbnail in the rules.
 - Diagnostics: an original table without a ROM no longer reports a "missing ROM" just because its script copies the generic controller library without ever loading PinMAME.
 - Addressable LEDs staying dark in game: a leftover "ZeDMD = 1" in the VPX settings made it look for a DMD display on the LED board's port. Cyber Pinball now turns it off by itself when that port is the one your LEDs use.
 - Front-end LEDs staying dark: the log now says why (strips that cannot be driven, animations turned off) or what is sent to the board.

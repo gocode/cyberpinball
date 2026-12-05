@@ -829,7 +829,7 @@ Cyber Pinball downloads them **on request only**, never automatically.
   The source is credited in the plan, on the media item's details ("Source : VPinMediaDB (github.com/superhac/vpinmediadb), téléchargé le …" (Source: VPinMediaDB (github.com/superhac/vpinmediadb), downloaded on ...), followed by the file's address) and here.
 - **Two entry points**:
   - a table's details screen > "Médias du jeu" (Game media) > "Chercher les médias" (Search for media): everything VPinMediaDB has for that game;
-  - system menu > "Tables" > "Trouver les médias manquants" (Find missing media): whatever each table is missing, one table per folder.
+  - system menu > "Tables" > "Médias et ROM" (Media and ROMs) > "Trouver les médias manquants" (Find missing media): whatever each table is missing, one table per folder.
     From here, an existing media file is never replaced, and a table matched by its title alone is not served automatically.
 - **Matching**: by the `VPSId` in the `.info`.
   Otherwise, by the table's name (title, initials, manufacturer, year) matched against the VPS database (section "VPS database"), which supplies the identifier.

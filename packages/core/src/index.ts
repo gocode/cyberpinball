@@ -212,6 +212,7 @@ export * from './videocadence';
 export * from './recordingini';
 export * from './tablesounds';
 export * from './acquisition';
+export * from './tableupdates';
 export * from './gameparts';
 export * from './partsources';
 export * from './tablerules';

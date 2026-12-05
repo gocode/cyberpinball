@@ -261,6 +261,10 @@ export function createInGameMenu(opts: {
   changed?: () => void;
   /** Le joueur vient d'ouvrir le menu (combinaison ou téléphone) : il le connaît, l'indice n'a plus lieu d'être (in-game-hint.ts). */
   opened?: () => void;
+  /** Nouvelle version de la table chez VPS (table-updates.ts) : la ligne « Mise à jour disponible », et si le joueur l'a déjà demandée dans cette partie. */
+  tableUpdate?: (table: TableEntry) => { text: string; queued: boolean } | undefined;
+  /** Le joueur a choisi « Mise à jour disponible » : l'écran de mise à jour de la table s'ouvrira à la fin de la partie. */
+  updateAfterGame?: (table: TableEntry) => void;
 }): InGameMenu {
   let game: InGameContext | undefined;
   let comboTimer: NodeJS.Timeout | undefined;
@@ -358,6 +362,7 @@ export function createInGameMenu(opts: {
     const vpxKey = vpxMenuKeys(IniDocument.parse(readTextIfExists(g.configurationIni))).find((c) => windowsVk(c) !== undefined);
     const keys = buttonKeys(g.cabinet.buttons);
     const group = (...codes: (string | undefined)[]) => codes.filter((c): c is string => Boolean(c));
+    const update = opts.tableUpdate?.(g.table);
     const host: DmdMenuHost = {
       screens,
       keys: {
@@ -387,6 +392,7 @@ export function createInGameMenu(opts: {
       ...(pup && { pupVolume: pup.volume, pupVolumeNote: pup.note }),
       ...(outputs?.lines.length && { outputVolumes: outputs.lines.map((l) => ({ label: l.label, volume: l.volume, note: l.note })) }),
       ...(g.vision3d && { vision3d: vision3dLine(g.vision3d.state()), vision3dIntensity: g.vision3d.intensity() }),
+      ...(update && { update: { text: update.text, ...(update.queued && { queued: true }) } }),
     };
     const playfield = screens.findIndex((s) => s.fingerprint === g.cabinet.roles.playfield);
     const panel = Math.max(0, playfield);
@@ -524,6 +530,9 @@ export function createInGameMenu(opts: {
     } else if (typeof out === 'object' && 'intensity3d' in out && game.vision3d) {
       menu.host.vision3dIntensity = game.vision3d.nextIntensity();
       menu.state.notice = t('Intensité de la vue 3D : {v}. Bouge la tête pour juger ; Start pour la suivante.', { v: menu.host.vision3dIntensity });
+    } else if (typeof out === 'object' && 'update' in out) {
+      opts.updateAfterGame?.(game.table);
+      opts.log(`Réglages en partie (${game.table.id}) : écran de mise à jour demandé pour la fin de la partie.`); // i18n-ignore : journal
     }
     applyLive(menu.state.spot);
     render();

@@ -29,7 +29,7 @@ import {
   resolveMedia,
   resolveRoleMedia,
   roleMediaType,
-  tableMediaDir,
+  servedTableMediaDirs,
   type B2sImageKind,
   type MediaFallback,
   type MediaSource,
@@ -142,13 +142,13 @@ export function isServedMedia(file: string, allowedDirs: readonly string[]): boo
 }
 
 /**
- * Dossiers que le protocole peut lire : medias\ de chaque table, <racine>\media\
- * (défauts de la borne), le cache des images du .directb2s et les musiques tirées des ROM
+ * Dossiers que le protocole peut lire : medias\ de chaque table et ses médias fabriqués
+ * (servedTableMediaDirs), <racine>\media\ (défauts de la borne),le cache des images du .directb2s et les musiques tirées des ROM
  * (romaudio.ts : leur dossier seul, pas celui de travail de PinMAME). Les affichages par défaut sont
  * dessinés par le rendu (fallback.js) : aucun fichier de l'application à servir.
  */
 export function allowedMediaDirs(opts: { root?: string; dataDir: string; tables: readonly TableEntry[] }): string[] {
-  const dirs = opts.tables.map(tableMediaDir);
+  const dirs = opts.tables.flatMap(servedTableMediaDirs);
   if (opts.root) dirs.push(layoutOf(opts.root).media);
   dirs.push(b2sCacheDir(opts.dataDir));
   dirs.push(romAudioDir(opts.dataDir));

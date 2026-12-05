@@ -49,7 +49,8 @@ export function allowJukebox(file: string): void {
 export function serveMedias(allowedDirs: () => string[], mayRead: (file: string) => boolean = () => true): void {
   protocol.handle(MEDIA_SCHEME, async (request) => {
     const file = mediaPathFromUrl(request.url);
-    if (!file || !mayRead(file) || !(isServedMedia(file, allowedDirs()) || previews.has(file.toLowerCase()) || jukebox.has(file.toLowerCase()))) return refuse(request.url, 403);
+    if (file && !mayRead(file)) return refuse(request.url, 403, 'refusé par le contrôle parental'); // i18n-ignore : journal
+    if (!file || !(isServedMedia(file, allowedDirs()) || previews.has(file.toLowerCase()) || jukebox.has(file.toLowerCase()))) return refuse(request.url, 403);
     let stat: fs.Stats;
     try {
       // Un lien symbolique pourrait mener hors des dossiers autorisés : refusé.
@@ -67,10 +68,10 @@ function respond(file: string, size: number, range: string | null): Response {
   return mediaResponse(file, size, range, mediaContentType(file));
 }
 
-function refuse(what: string, status: number): Response {
+function refuse(what: string, status: number, why = status === 404 ? 'fichier introuvable' : 'accès refusé hors des dossiers de médias'): Response { // i18n-ignore : journal
   if (!refused.has(what)) {
     refused.add(what);
-    console.log(`Médias : ${status === 404 ? 'fichier introuvable' : 'accès refusé hors des dossiers de médias'} : ${what}`);
+    console.log(`Médias : ${why} : ${what}`);
   }
   return new Response(null, { status });
 }

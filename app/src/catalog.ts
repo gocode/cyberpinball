@@ -2706,54 +2706,6 @@ export function createCatalog(ctx: CatalogContext) {
     };
   }
 
-  // ---------- Mises à jour ----------
-
-  function openUpdates(): void {
-    void ctx.task(t('Recherche des mises à jour…'), async () => {
-      const db = await vpsDb();
-      if (!db) return ctx.openNotice(t('Base VPS indisponible'), [t('Réessaie quand la borne est reliée à Internet.')], () => ctx.home());
-      const found: { table: TableEntry; update: TableUpdate }[] = [];
-      const seen = new Set<string>();
-      for (const [i, table] of host.tables().entries()) {
-        ctx.progress(t('Mises à jour : table {n} sur {total}…', { n: i + 1, total: host.tables().length }));
-        const source = tableSourceOf(table.info);
-        let update = source ? tableUpdate(db, { source }) : undefined;
-        if (!update && table.info.Info?.VPSId) {
-          // Sans provenance : la recréation que désignent l'auteur et la version écrits dans la table.
-          const info = readVpxTableInfo(table.file);
-          const game = db.games.find((g) => g.id === table.info.Info!.VPSId);
-          const authors = (info?.author ?? '').split(/[,/&+;]|\band\b/i).map((a) => vpsKey(a)).filter((k) => k.length >= 3);
-          const file = game && authors.length ? vpxVersions(game).find((f) => (f.authors ?? []).some((a) => authors.includes(vpsKey(a)))) : undefined;
-          if (file && info?.version) update = tableUpdate(db, { vpsGameId: game!.id, tableFileId: file.id, version: info.version });
-        }
-        if (update && !seen.has(`${update.game.id}:${update.latest.id}`)) {
-          seen.add(`${update.game.id}:${update.latest.id}`);
-          found.push({ table, update });
-        }
-      }
-      ctx.show(() => ({
-        heading: t('Mises à jour des tables'),
-        subheading: found.length ? tn(found.length, '{n} table à mettre à jour', '{n} tables à mettre à jour') : t('Tout est à jour'),
-        lead: t('D’après la provenance notée à l’installation, ou l’auteur et la version écrits dans la table. Valider ouvre ce qu’il faut pour la nouvelle version ; rien n’est téléchargé d’office.'),
-        sections: found.length
-          ? [
-              {
-                rows: found.map((f, i) => ({
-                  text: f.table.title,
-                  detail: t('{version} : {reason}', { version: versionLabel(f.update.latest), reason: f.update.reason }),
-                  badges: [t('Mise à jour')],
-                  tone: 'warning' as const,
-                  action: i,
-                })),
-              },
-            ]
-          : [{ rows: [{ text: t('Aucune mise à jour connue'), detail: t('Les tables installées sans provenance ni version écrite dedans ne peuvent pas être comparées.'), tone: 'quiet' }] }],
-        actions: [...found.map((f) => ({ label: f.table.title, detail: f.update.reason, run: () => openNeeds(f.update.game.id, f.update.latest.id) })), { label: t('Retour'), run: () => ctx.home() }],
-        back: () => ctx.home(),
-      }));
-    });
-  }
-
   function summary(): string {
     const l = waitList();
     const waiting = l.items.filter((i) => i.state === 'waiting').length;
@@ -2808,7 +2760,6 @@ export function createCatalog(ctx: CatalogContext) {
     quickInstall: (gameId: string, versionId?: string) => withNotice(() => quickInstall(gameId, versionId)),
     /** Récupérés et attendus ; `back` : là où revenir. */
     openWaitList: (back?: () => void) => (ctx.layout() ? openWaitList(undefined, back) : open()),
-    openUpdates,
     openAccounts,
     installGame,
     ready,

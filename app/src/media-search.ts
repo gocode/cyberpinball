@@ -210,7 +210,7 @@ export function createMediaSearch(ctx: MediaSearchContext) {
     const summary = path.join(dir, `vpx-${key}-images2.json`);
     try {
       const known = JSON.parse(fs.readFileSync(summary, 'utf8')) as VpxImageEntry[];
-      if (known.every((k) => VPX_IMAGE_FROM.includes(k.from) && fs.existsSync(k.file))) return known.map(withLabel);
+      if (known.every((k) => VPX_IMAGE_FROM.includes(k.from) && fs.existsSync(k.file))) return owned(table, known);
     } catch {
       // Jamais lu, ou fichiers effacés : on relit la table.
     }
@@ -228,7 +228,13 @@ export function createMediaSearch(ctx: MediaSearchContext) {
     images.backglass.forEach((img, i) => write('Backglass', img, i, 'vr-backglass'));
     images.logos.forEach((img, i) => write('Wheel', img, i, 'vr-logo'));
     fs.writeFileSync(summary, JSON.stringify(out, null, 2) + '\n');
-    return out.map(withLabel);
+    return owned(table, out);
+  }
+
+  /** Les images tirées de la table, déclarées à elle pour le contrôle parental. */
+  function owned(table: TableEntry, images: VpxImageEntry[]) {
+    for (const img of images) host.ownMedia?.(table, img.file);
+    return images.map(withLabel);
   }
 
   function quality(): MediaDbQualityChoice {

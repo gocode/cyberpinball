@@ -437,7 +437,6 @@ export const messages: Record<string, string> = {
   'Dossier d’import': 'Import folder',
   '{dir} : copies-y les fichiers d’une table (depuis une clé USB), ils apparaissent ici.': '{dir}: copy a table’s files there (from a USB stick), they show up here.',
   'Catalogue VPS : versions, filtres, installation rapide': 'VPS catalog: versions, filters, quick install',
-  'Nouvelles versions des tables installées': 'New versions of installed tables',
   'vpuniverse.com, vpforums.org… : connexions gardées': 'vpuniverse.com, vpforums.org…: sign-ins kept',
   'dossier {folder} absent (facultatif)': 'folder {folder} missing (optional)',
   '{rom} (bibliothèque ou alias)': '{rom} (library or alias)',

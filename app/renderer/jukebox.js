@@ -690,7 +690,9 @@
       bar.classList.add('jb-seekable');
       bar.addEventListener('click', (event) => {
         const r = bar.getBoundingClientRect();
-        if (r.width > 0) window.cyber?.act?.({ type: 'jukebox', op: 'seek-to', fraction: (event.clientX - r.left) / r.width });
+        // Du milieu de la barre au pointeur, dans le sens de la page (plateau tourné compris).
+        const along = CyberScroll.unturn(event.clientX - (r.left + r.width / 2), event.clientY - (r.top + r.height / 2)).x;
+        if (bar.offsetWidth > 0) window.cyber?.act?.({ type: 'jukebox', op: 'seek-to', fraction: 0.5 + along / bar.offsetWidth });
       });
       box.replaceChildren(top, bar, time);
     } else {

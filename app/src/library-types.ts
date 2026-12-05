@@ -107,6 +107,8 @@ export interface LibraryHost {
   vpxExe(): string | undefined;
   tables(): TableEntry[];
   tableAllowed?(file: string): boolean;
+  /** Fichier d'un cache commun montré pour cette table : sans cela, le contrôle parental le refuse (parental-media.ts). */
+  ownMedia?(table: TableEntry, file: string): void;
   /** Relit les tables et sélectionne celle-ci dans le menu. */
   reload(selectFile?: string): void;
   /** La gestion des tables prend la main sur le menu (phase « library »). */

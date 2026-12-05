@@ -1,0 +1,437 @@
+// Mises à jour des tables installées (05/12/2026) : la détection (tableupdates.ts, core) tenue à jour
+// en arrière-plan, et ses écrans.
+//
+// Charge : la base VPS déjà en cache (vps.ts : 13 octets vérifiés au plus toutes les 12 h, la base
+// téléchargée seulement quand elle a changé, et seulement si une table est reliée à VPS). Chaque table
+// n'est lue qu'une fois (taille et date gardées) ; ensuite, la comparaison se fait en mémoire, à
+// chaque nouvelle base ou quand les tables changent. Rien n'est téléchargé d'office : « Récupérer la
+// nouvelle version » ouvre « Ce qu'il faut » du catalogue.
+//
+// Signalement (décidé le 05/12/2026) : pastille de la roue dentée, de la rubrique Tables et
+// de son entrée « Mises à jour des tables » (attention()) ; pastille sur la table dans « Toutes les
+// tables » ; ligne « Mise à jour disponible » du menu en partie.
+
+import * as fs from 'node:fs';
+import {
+  SYSTEM_ITEMS,
+  formatDay,
+  identifyVpsFile,
+  pendingTableUpdate,
+  readTableUpdateStore,
+  readVpxTableInfo,
+  t,
+  tableSourceOf,
+  tableUpdateKey,
+  tn,
+  versionKey,
+  versionLabel,
+  vpxVersions,
+  writeTableUpdateStore,
+  type TableEntry,
+  type TableUpdate,
+  type TableUpdateRecord,
+  type TableUpdateStore,
+  type VpsDb,
+  type VpsGame,
+  type VpsRefresh,
+  type VpsTableFile,
+} from '@cyberpinball/core';
+import type { Action, Built, Row, Section } from './library';
+
+/** Première vérification après le démarrage : le front-end a fini de s'ouvrir. */
+const FIRST_CHECK_MS = 60_000;
+/** Vérifications suivantes : la base elle-même n'est relue chez VPS qu'au plus toutes les 12 h (vps.ts). */
+const CHECK_EVERY_MS = 3600_000;
+/** Une pause rendue à la boucle d'évènements toutes les N tables lues. */
+const YIELD_EVERY = 8;
+
+export interface TableUpdatesOptions {
+  dataDir: () => string;
+  tables: () => TableEntry[];
+  /** La base VPS en cache, sans réseau (undefined : jamais reçue). */
+  cached: () => VpsDb | undefined;
+  /** Vérifie la base chez VPS (au plus toutes les 12 h, sauf `force`) et la télécharge si elle a changé. */
+  refresh: (force?: boolean) => Promise<VpsRefresh>;
+  changed: () => void;
+  log: (line: string) => void;
+}
+
+export interface TableUpdatesScreens {
+  show: (build: () => Built, at?: number) => void;
+  /** « Ce qu'il faut » du catalogue pour cette version (rien n'est téléchargé d'office). */
+  openNeeds: (gameId: string, fileId: string) => void;
+  openSheet: (table: TableEntry, back: () => void) => void;
+  /** Le menu système, sur l'entrée « Mises à jour des tables ». */
+  home: () => void;
+}
+
+export interface PendingUpdate {
+  table: TableEntry;
+  update: TableUpdate;
+}
+
+export function createTableUpdates(opts: TableUpdatesOptions) {
+  let store: TableUpdateStore | undefined;
+  let pending = new Map<string, PendingUpdate>();
+  /** Tables reliées à un jeu VPS dont la version reste à confirmer : les candidates. */
+  let unsure = new Map<string, { table: TableEntry; game: VpsGame; candidates: string[] }>();
+  let scanning: Promise<void> | undefined;
+  let again = false;
+  let checking = false;
+  let lastProblem: string | undefined;
+  let timers: NodeJS.Timeout[] = [];
+
+  const load = () => (store ??= readTableUpdateStore(opts.dataDir()));
+  const save = () => {
+    try {
+      writeTableUpdateStore(opts.dataDir(), load());
+    } catch (e) {
+      opts.log(`Mises à jour des tables : état non gardé (${(e as Error).message}).`); // i18n-ignore : journal
+    }
+  };
+  const vpx = (table: TableEntry) => table.emulator === 'vpx' && /\.vpx$/i.test(table.file);
+  const linked = (table: TableEntry) => vpx(table) && Boolean(tableSourceOf(table.info) ?? table.info.Info?.VPSId);
+
+  /** Ce que la table dit d'elle-même, lu une seule fois par fichier. */
+  function identify(table: TableEntry, game: VpsGame, size: number, mtime: number): TableUpdateRecord {
+    const source = tableSourceOf(table.info);
+    if (source && source.vpsGameId === game.id) return { size, mtime, gameId: game.id, match: { kind: 'found', fileId: source.vpsFileId, by: 'source' }, ...(source.version ? { version: source.version } : {}) };
+    const info = readVpxTableInfo(table.file);
+    const authors = table.info.Info?.Authors?.length ? table.info.Info.Authors : info?.author ? [info.author] : [];
+    const match = identifyVpsFile(game, { title: table.info.Info?.Title ?? table.title, fileName: table.file, authors, version: info?.version });
+    return { size, mtime, gameId: game.id, match, ...(info?.version ? { version: info.version } : {}) };
+  }
+
+  /** La mise à jour en attente d'une table, d'après ce qui est gardé. */
+  function compute(db: VpsDb, games: Map<string, VpsGame>, table: TableEntry, record: TableUpdateRecord | undefined, key: string): void {
+    pending.delete(key);
+    unsure.delete(key);
+    if (!record) return;
+    const update = pendingTableUpdate(db, record, tableSourceOf(table.info));
+    if (update) pending.set(key, { table, update });
+    else if (record.match.kind === 'unsure') {
+      const game = games.get(record.gameId);
+      if (game) unsure.set(key, { table, game, candidates: record.match.candidates });
+    }
+  }
+
+  async function scanNow(): Promise<void> {
+    const db = opts.cached();
+    if (!db) return;
+    const games = new Map(db.games.map((g) => [g.id, g] as const));
+    const s = load();
+    const seen = new Set<string>();
+    let dirty = false;
+    let read = 0;
+    const nextPending = new Map<string, PendingUpdate>();
+    const nextUnsure = new Map<string, { table: TableEntry; game: VpsGame; candidates: string[] }>();
+    // Les cartes en cours restent montrées pendant la lecture : remplacées d'un coup à la fin.
+    const was = { pending, unsure };
+    pending = nextPending;
+    unsure = nextUnsure;
+    try {
+      for (const table of opts.tables()) {
+        if (!linked(table)) continue;
+        const key = tableUpdateKey(table.file);
+        seen.add(key);
+        const gameId = tableSourceOf(table.info)?.vpsGameId ?? table.info.Info!.VPSId!;
+        const game = games.get(gameId);
+        if (!game) continue;
+        let stat: fs.Stats;
+        try {
+          stat = fs.statSync(table.file);
+        } catch {
+          continue;
+        }
+        let record = s.tables[key];
+        if (!record || record.size !== stat.size || record.mtime !== stat.mtimeMs || record.gameId !== gameId) {
+          record = identify(table, game, stat.size, stat.mtimeMs);
+          s.tables[key] = record;
+          dirty = true;
+          if (++read % YIELD_EVERY === 0) await new Promise((r) => setImmediate(r));
+        }
+        compute(db, games, table, record, key);
+      }
+    } catch (e) {
+      pending = was.pending;
+      unsure = was.unsure;
+      throw e;
+    }
+    for (const key of Object.keys(s.tables)) {
+      if (!seen.has(key)) {
+        delete s.tables[key];
+        dirty = true;
+      }
+    }
+    if (dirty) save();
+    opts.log(`Mises à jour des tables : ${pending.size} en attente, ${unsure.size} à confirmer (${read} table(s) lue(s)).`); // i18n-ignore : journal
+    opts.changed();
+  }
+
+  /** Relit ce qui a changé et recompare ; une demande pendant la lecture la relance une fois à la fin. */
+  function scan(): Promise<void> {
+    if (scanning) {
+      again = true;
+      return scanning;
+    }
+    scanning = scanNow()
+      .catch((e) => opts.log(`Mises à jour des tables : lecture interrompue (${(e as Error).message}).`)) // i18n-ignore : journal
+      .finally(() => {
+        scanning = undefined;
+        if (again) {
+          again = false;
+          void scan();
+        }
+      });
+    return scanning;
+  }
+
+  /** Vérifie la base VPS (rien sur le réseau si elle a moins de 12 h), puis recompare si elle a changé ou si rien n'est encore lu. */
+  async function check(force = false): Promise<void> {
+    if (!opts.tables().some(linked)) return;
+    checking = true;
+    opts.changed();
+    try {
+      const result = await opts.refresh(force);
+      lastProblem = result.status === 'offline' ? result.message ?? t('Base VPS injoignable') : undefined;
+      if (result.status === 'updated' || !store || force) await scan();
+    } finally {
+      checking = false;
+      opts.changed();
+    }
+  }
+
+  function start(): void {
+    stop();
+    const first = setTimeout(() => {
+      // Ce qui est déjà en cache d'abord : les pastilles sans attendre le réseau.
+      void scan().then(() => check());
+    }, FIRST_CHECK_MS);
+    const every = setInterval(() => void check(), CHECK_EVERY_MS);
+    first.unref?.();
+    every.unref?.();
+    timers = [first, every];
+  }
+
+  function stop(): void {
+    for (const x of timers) clearTimeout(x);
+    timers = [];
+  }
+
+  /** Les tables ont changé (ajout, retrait, nouvelle version installée) : recomparées, la base n'est pas relue. */
+  function tablesChanged(): void {
+    if (!store && !pending.size) return;
+    void scan();
+  }
+
+  const keyOf = (table: TableEntry) => tableUpdateKey(table.file);
+
+  function forTable(table: TableEntry): TableUpdate | undefined {
+    return pending.get(keyOf(table))?.update;
+  }
+
+  function sorted<T extends { table: TableEntry }>(list: Iterable<T>): T[] {
+    return [...list].sort((a, b) => a.table.title.localeCompare(b.table.title));
+  }
+
+  /** Change ce qui est gardé pour une table, puis la recompare. */
+  function edit(table: TableEntry, change: (record: TableUpdateRecord) => void): void {
+    const db = opts.cached();
+    const key = keyOf(table);
+    const record = load().tables[key];
+    if (!db || !record) return;
+    change(record);
+    save();
+    compute(db, new Map(db.games.map((g) => [g.id, g] as const)), table, record, key);
+    opts.changed();
+  }
+
+  function ignore(table: TableEntry): void {
+    const update = forTable(table);
+    if (!update) return;
+    edit(table, (r) => (r.ignored = versionKey(update.latest)));
+    opts.log(`Mises à jour des tables : « ${table.title} » ${update.latest.version ?? ''} ignorée.`); // i18n-ignore : journal
+  }
+
+  function choose(table: TableEntry, fileId: string | undefined): void {
+    edit(table, (r) => {
+      r.match = fileId ? { kind: 'found', fileId, by: 'player' } : { kind: 'none', by: 'player' };
+      delete r.ignored;
+    });
+  }
+
+  // ---------- Écrans ----------
+
+  function screens(ui: TableUpdatesScreens) {
+    const item = SYSTEM_ITEMS['table-updates'];
+
+    function openList(focus?: TableEntry): void {
+      const list = sorted(pending.values());
+      const at = focus ? list.findIndex((p) => p.table.file === focus.file) : -1;
+      ui.show(buildList, Math.max(0, at));
+    }
+
+    function buildList(): Built {
+      const list = sorted(pending.values());
+      const doubt = sorted(unsure.values());
+      const actions: Action[] = [];
+      const sections: Section[] = [];
+      if (list.length) {
+        sections.push({
+          title: tn(list.length, '{n} table à mettre à jour', '{n} tables à mettre à jour'),
+          rows: list.map(({ table, update }): Row => ({
+            text: table.title,
+            detail: t('{version} : {reason}', { version: versionLabel(update.latest), reason: update.reason }),
+            badges: [t('Mise à jour')],
+            unread: true,
+            pick: true,
+            action: actions.push({ label: table.title, key: `update:${table.file}`, run: () => openFor(table, () => openList(table)) }) - 1,
+          })),
+        });
+      }
+      if (doubt.length) {
+        sections.push({
+          title: tn(doubt.length, '{n} table à confirmer', '{n} tables à confirmer'),
+          rows: doubt.map(({ table, candidates }): Row => ({
+            text: table.title,
+            detail: tn(candidates.length, '{n} version possible chez VPS : choisis la tienne une fois', '{n} versions possibles chez VPS : choisis la tienne une fois'),
+            badges: [t('À confirmer')],
+            pick: true,
+            action: actions.push({ label: table.title, key: `choose:${table.file}`, run: () => openChoose(table, () => openList()) }) - 1,
+          })),
+        });
+      }
+      if (!sections.length) {
+        const any = opts.tables().some(linked);
+        sections.push({
+          rows: [
+            any
+              ? { text: t('Toutes tes tables sont à jour'), detail: t('Comparées à la base VPS à chaque nouvelle version de la base.'), tone: 'ok', icon: 'check' }
+              : { text: t('Aucune table reliée à la base VPS'), detail: t('Les tables installées depuis le catalogue, ou reconnues dans la base VPS, sont suivies ici.'), tone: 'quiet' },
+          ],
+        });
+      }
+      actions.push({
+        label: checking ? t('Vérification en cours…') : t('Vérifier maintenant'),
+        detail: lastProblem ? t('Dernier essai : {reason}', { reason: lastProblem }) : t('Une petite requête : la base n’est téléchargée que si elle a changé'),
+        icon: 'refresh',
+        key: 'check',
+        run: () => void check(true),
+      });
+      actions.push({ label: t('Retour'), icon: 'back', key: 'back', run: ui.home });
+      return {
+        heading: item.label,
+        icon: item.icon,
+        subheading: checking ? t('Vérification de la base VPS…') : list.length ? tn(list.length, '{n} mise à jour disponible', '{n} mises à jour disponibles') : t('Tout est à jour'),
+        lead: t('Chaque table est comparée à la base VPS, sans requête par table. Rien n’est téléchargé d’office : valider ouvre la table, puis ce qu’il faut pour sa nouvelle version.'),
+        sections,
+        actions,
+        back: ui.home,
+      };
+    }
+
+    /** L'écran de mise à jour d'une table (depuis la liste, « Toutes les tables », la fiche ou après une partie). */
+    function openFor(table: TableEntry, back: () => void = () => openList(table)): void {
+      if (!forTable(table)) {
+        if (unsure.has(keyOf(table))) return openChoose(table, back);
+        return openList();
+      }
+      ui.show(() => buildFor(table, back));
+    }
+
+    function buildFor(table: TableEntry, back: () => void): Built {
+      const update = forTable(table);
+      const record = load().tables[keyOf(table)];
+      const actions: Action[] = [];
+      const rows: Row[] = [];
+      if (update) {
+        const latest = update.latest;
+        rows.push({ label: t('Installée'), text: update.installed.version ? t('Version {version}', { version: update.installed.version }) : t('Version inconnue'), detail: update.installed.updatedAt ? t('Publiée le {date}', { date: formatDay(update.installed.updatedAt) }) : undefined });
+        rows.push({ label: t('Chez VPS'), text: versionLabel(latest), detail: latest.updatedAt ? t('Mise à jour le {date}', { date: formatDay(latest.updatedAt) }) : undefined, badges: [t('Nouvelle version')], unread: true });
+        rows.push({ label: t('Pourquoi'), text: update.reason });
+        actions.push({ label: t('Récupérer la nouvelle version'), detail: t('Ce qu’il faut pour cette version : rien n’est téléchargé sans toi'), icon: 'download', key: 'get', run: () => ui.openNeeds(update.game.id, latest.id) });
+        actions.push({ label: t('Ignorer cette version'), detail: t('La pastille part ; la version suivante sera signalée'), icon: 'eye-off', key: 'ignore', run: () => (ignore(table), back()) });
+      }
+      if (record && record.match.kind === 'found' && record.match.by !== 'source') {
+        actions.push({ label: t('Ce n’est pas ma version'), detail: t('Choisir parmi les versions de ce jeu chez VPS'), icon: 'list', key: 'choose', run: () => openChoose(table, () => openFor(table, back)) });
+      }
+      actions.push({ label: t('Fiche de la table'), icon: 'tables', key: 'sheet', run: () => ui.openSheet(table, () => openFor(table, back)) });
+      actions.push({ label: t('Retour'), icon: 'back', key: 'back', run: back });
+      return {
+        heading: table.title,
+        place: item.label,
+        icon: item.icon,
+        subheading: update ? t('Mise à jour disponible') : t('À jour'),
+        sections: [{ kind: 'facts', rows }],
+        variant: 'facts',
+        actions,
+        back,
+      };
+    }
+
+    /** Choisir une fois la version VPS de cette table : les candidates d'abord, puis les autres versions du jeu. */
+    function openChoose(table: TableEntry, back: () => void): void {
+      ui.show(() => buildChoose(table, back));
+    }
+
+    function buildChoose(table: TableEntry, back: () => void): Built {
+      const record = load().tables[keyOf(table)];
+      const game = record ? opts.cached()?.games.find((g) => g.id === record.gameId) : undefined;
+      const candidates = record?.match.kind === 'unsure' ? record.match.candidates : [];
+      const files: VpsTableFile[] = game ? vpxVersions(game) : [];
+      const ordered = [...files.filter((f) => candidates.includes(f.id)), ...files.filter((f) => !candidates.includes(f.id))];
+      const current = record?.match.kind === 'found' ? record.match.fileId : undefined;
+      const actions: Action[] = [];
+      const rows: Row[] = ordered.map((f) => ({
+        text: versionLabel(f),
+        detail: [f.edition, f.updatedAt ? t('mise à jour le {date}', { date: formatDay(f.updatedAt) }) : undefined].filter(Boolean).join(' · ') || undefined,
+        badges: candidates.includes(f.id) ? [t('Probable')] : [],
+        current: f.id === current,
+        pick: true,
+        action:
+          actions.push({
+            label: versionLabel(f),
+            key: `file:${f.id}`,
+            run: () => {
+              choose(table, f.id);
+              if (forTable(table)) openFor(table, back);
+              else back();
+            },
+          }) - 1,
+      }));
+      actions.push({ label: t('Aucune de ces versions'), detail: t('Cette table ne sera plus comparée'), icon: 'eye-off', key: 'none', run: () => (choose(table, undefined), back()) });
+      actions.push({ label: t('Retour'), icon: 'back', key: 'back', run: back });
+      return {
+        heading: t('Quelle version est installée ?'),
+        place: item.label,
+        icon: item.icon,
+        subheading: table.title,
+        lead: t('Plusieurs versions de {game} existent chez VPS. Choisis celle de ta table une fois : ses mises à jour seront ensuite signalées.', { game: game?.name ?? table.title }),
+        sections: [{ rows }],
+        actions,
+        back,
+      };
+    }
+
+    return { openList, openFor };
+  }
+
+  return {
+    start,
+    stop,
+    check,
+    scan,
+    tablesChanged,
+    forTable,
+    ignore,
+    choose,
+    screens,
+    /** Pastille rouge : une mise à jour attend, ou une table attend qu'on confirme sa version. */
+    attention: () => pending.size > 0,
+    count: () => pending.size,
+    unsureCount: () => unsure.size,
+    pending: () => sorted(pending.values()),
+  };
+}
+
+export type TableUpdates = ReturnType<typeof createTableUpdates>;

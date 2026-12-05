@@ -3,7 +3,9 @@
 // Clé : le texte français tel qu'il est passé à t() ou tn().
 export const messages: Record<string, string> = {
   // packages/core/src/systemmenu.ts
-  'Toutes les tables, collections, ajouter une table, médias, ROM, roue, son et mode attente, migration': 'All tables, collections, add a table, media, ROMs, wheel, sound and attract mode, migration',
+  'Toutes les tables, collections, ajouter une table, mises à jour, médias, ROM, roue, son et mode attente, migration': 'All tables, collections, add a table, updates, media, ROMs, wheel, sound and attract mode, migration',
+  'Médias et ROM': 'Media and ROMs',
+  'Trouver les médias manquants, bibliothèque de ROM': 'Find missing media, ROM library',
   'Ma borne': 'My cabinet',
   'Configuration, VPX, DMD et LED, VR et vision 3D, télécommande, démarrage, santé et sauvegardes': 'Setup, VPX, DMD and LEDs, VR and 3D vision, remote, startup, health and backups',
   'Réglages de VPX pour toutes les tables, autres versions installées': 'VPX settings for every table, other installed versions',

@@ -95,6 +95,8 @@ export interface TableRulesContext {
   playfield(table: TableEntry): VpxPlayfield | undefined;
   /** Image du plateau à plat rangée dans le .vpx (fichier du cache des médias). */
   playfieldImage(table: TableEntry): string | undefined;
+  /** Fichier du cache montré pour cette table (contrôle parental, parental-media.ts). */
+  ownMedia(table: TableEntry, file: string): void;
   broadcast(): void;
   fetch?: typeof fetch;
 }
@@ -183,7 +185,10 @@ export function createTableRules(ctx: TableRulesContext) {
       ctx.broadcast();
       const sheet = await findRuleSheet(ctx.dataDir, game, { fetch: ctx.fetch });
       f.sheet = sheet.sheet ? { state: 'found', sheet: sheet.sheet } : { state: sheet.status === 'offline' ? 'offline' : 'none' };
-      if (video) f.video.thumb = await thumbnail(video.youtubeId);
+      if (video) {
+        f.video.thumb = await thumbnail(video.youtubeId);
+        if (f.video.thumb) ctx.ownMedia(table, f.video.thumb);
+      }
     } finally {
       f.running = false;
       ctx.broadcast();

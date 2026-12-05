@@ -1,0 +1,64 @@
+// Catalogue anglais : mises à jour des tables (05/12/2026) — app/src/table-updates.ts, ses pastilles
+// (library.ts), la ligne du menu en partie (dmdplace.ts) et sa Nouveauté (news.ts).
+// Clé : le texte français tel qu'il est passé à t() ou tn().
+export const messages: Record<string, string> = {
+  // app/src/library.ts
+  '{n} table a une nouvelle version chez VPS': '{n} table has a new version on VPS',
+  '{n} tables ont une nouvelle version chez VPS': '{n} tables have a new version on VPS',
+  'Tout est à jour · {n} table à confirmer': 'Everything is up to date · {n} table to confirm',
+  'Tout est à jour · {n} tables à confirmer': 'Everything is up to date · {n} tables to confirm',
+  'Nouvelles versions des tables installées, comparées à la base VPS': 'New versions of installed tables, compared with the VPS database',
+  'Mise à jour disponible': 'Update available',
+  // app/src/table-updates.ts
+  'Base VPS injoignable': 'VPS database unreachable',
+  '{n} table à confirmer': '{n} table to confirm',
+  '{n} tables à confirmer': '{n} tables to confirm',
+  '{n} version possible chez VPS : choisis la tienne une fois': '{n} possible version on VPS: pick yours once',
+  '{n} versions possibles chez VPS : choisis la tienne une fois': '{n} possible versions on VPS: pick yours once',
+  'À confirmer': 'To confirm',
+  'Toutes tes tables sont à jour': 'All your tables are up to date',
+  'Comparées à la base VPS à chaque nouvelle version de la base.': 'Compared with the VPS database whenever the database changes.',
+  'Aucune table reliée à la base VPS': 'No table linked to the VPS database',
+  'Les tables installées depuis le catalogue, ou reconnues dans la base VPS, sont suivies ici.': 'Tables installed from the catalog, or recognised in the VPS database, are followed here.',
+  'Dernier essai : {reason}': 'Last attempt: {reason}',
+  'Une petite requête : la base n’est téléchargée que si elle a changé': 'One small request: the database is only downloaded if it has changed',
+  'Vérification de la base VPS…': 'Checking the VPS database…',
+  '{n} mise à jour disponible': '{n} update available',
+  '{n} mises à jour disponibles': '{n} updates available',
+  'Chaque table est comparée à la base VPS, sans requête par table. Rien n’est téléchargé d’office : valider ouvre la table, puis ce qu’il faut pour sa nouvelle version.':
+    'Each table is compared with the VPS database, with no request per table. Nothing is downloaded automatically: confirming opens the table, then what its new version takes.',
+  'Version inconnue': 'Unknown version',
+  'Publiée le {date}': 'Released on {date}',
+  'Chez VPS': 'On VPS',
+  'Mise à jour le {date}': 'Updated on {date}',
+  'Pourquoi': 'Why',
+  'Récupérer la nouvelle version': 'Get the new version',
+  'Ce qu’il faut pour cette version : rien n’est téléchargé sans toi': 'What this version takes: nothing is downloaded without you',
+  'Ignorer cette version': 'Ignore this version',
+  'La pastille part ; la version suivante sera signalée': 'The dot goes away; the next version will be flagged',
+  'Ce n’est pas ma version': 'That’s not my version',
+  'Choisir parmi les versions de ce jeu chez VPS': 'Choose from this game’s versions on VPS',
+  'Probable': 'Likely',
+  'Aucune de ces versions': 'None of these versions',
+  'Cette table ne sera plus comparée': 'This table will no longer be compared',
+  'Quelle version est installée ?': 'Which version is installed?',
+  'Plusieurs versions de {game} existent chez VPS. Choisis celle de ta table une fois : ses mises à jour seront ensuite signalées.':
+    'Several versions of {game} exist on VPS. Pick your table’s version once: its updates will then be flagged.',
+  // packages/core/src/dmdplace.ts (menu en partie)
+  'à la fin de la partie': 'at the end of the game',
+  'L’écran de mise à jour de cette table s’ouvrira à la fin de la partie. Rien n’est téléchargé sans toi.':
+    'This table’s update screen will open at the end of the game. Nothing is downloaded without you.',
+  // packages/core/src/systemsearch.ts
+  'nouvelle version vps mettre à jour récente': 'new version vps update recent',
+  // packages/core/src/news.ts
+  'Tes tables à jour': 'Your tables up to date',
+  'Une pastille signale les tables dont une nouvelle version est sortie chez VPS, sans rien télécharger.':
+    'A dot flags the tables with a new version out on VPS, without downloading anything.',
+  'Chaque table est reconnue une fois, d’après son auteur et sa version ; ensuite, la base VPS n’est relue qu’au plus deux fois par jour.':
+    'Each table is recognised once, from its author and version; after that, the VPS database is read again at most twice a day.',
+  'La pastille mène de l’engrenage à « Tables › Mises à jour des tables » ; elle se voit aussi dans « Toutes les tables », sur la fiche et en partie.':
+    'The dot leads from the gear to “Tables › Table updates”; it also shows in “All tables”, on the table’s sheet and in game.',
+  'Rien n’est téléchargé sans toi : récupère la nouvelle version, ignore-la ou corrige la version reconnue.':
+    'Nothing is downloaded without you: get the new version, ignore it or correct the recognised version.',
+  'Menu système › Tables › Mises à jour des tables': 'System menu › Tables › Table updates',
+};

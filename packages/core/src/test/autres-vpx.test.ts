@@ -398,12 +398,13 @@ test('les textes visibles des autres versions de VPX ne citent pas PinUP Popper,
   const popper = /popper/i;
   const read = (rel: string) => fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8');
 
-  // La ligne des Nouveautés : titre, détail, suite et chemin, dans les deux langues.
+  // La ligne des Nouveautés, tant qu'elle y est (sortie le 05/12/2026 pour garder la liste à 24) :
+  // titre, détail, suite et chemin, dans les deux langues.
   try {
     for (const lang of ['fr', 'en'] as const) {
       setLanguage(lang);
       const item = NEWS.find((n) => n.id === 'autres-vpx');
-      assert.ok(item, 'la ligne autres-vpx des Nouveautés');
+      if (!item) continue;
       for (const text of [item.title, item.detail, ...item.more, item.where]) assert.doesNotMatch(text, popper, `Nouveautés (${lang}) : ${text}`);
     }
   } finally {

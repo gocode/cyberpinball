@@ -68,6 +68,25 @@ export interface NewsItem {
 /** Les nouveautés, la plus récente d'abord. */
 export const NEWS: readonly NewsItem[] = [
   {
+    // Mises à jour des tables (05/12/2026) : « Autres versions de VPX » (0.2.0) sort de la liste pour
+    // la garder à 24. Date à poser au jour de la version finale.
+    id: 'mises-a-jour-tables',
+    beta: true,
+    date: '2026-12-05',
+    version: '0.2.6',
+    get title() { return t('Tes tables à jour'); },
+    get detail() { return t('Une pastille signale les tables dont une nouvelle version est sortie chez VPS, sans rien télécharger.'); },
+    get more() {
+      return [
+        t('Chaque table est reconnue une fois, d’après son auteur et sa version ; ensuite, la base VPS n’est relue qu’au plus deux fois par jour.'),
+        t('La pastille mène de l’engrenage à « Tables › Mises à jour des tables » ; elle se voit aussi dans « Toutes les tables », sur la fiche et en partie.'),
+        t('Rien n’est téléchargé sans toi : récupère la nouvelle version, ignore-la ou corrige la version reconnue.'),
+      ];
+    },
+    get where() { return t('Menu système › Tables › Mises à jour des tables'); },
+    reach: { kind: 'system', id: 'table-updates' },
+  },
+  {
     // Colorisation du DMD (05/12/2026) : « La Communauté dans ton téléphone » (0.2.0) sort de la liste
     // pour la garder à 24. Date à poser au jour de la version finale.
     id: 'colorisation-dmd',
@@ -469,21 +488,6 @@ export const NEWS: readonly NewsItem[] = [
     get where() { return t('Menu système › Tables › Ajouter une table › Depuis une autre installation'); },
     reach: { kind: 'system', id: 'add-table' },
     beta: true,
-  },
-  {
-    id: 'autres-vpx',
-    date: '2026-11-18',
-    version: '0.2.0',
-    get title() { return t('Autres versions de VPX'); },
-    get detail() { return t('Les tables qui tournent mieux avec VPX 10.7 se jouent avec lui, table par table.'); },
-    get more() {
-      return [
-        t('Ajoute un VPX déjà installé sur ce PC (ceux des autres installations sont proposés d’office), puis choisis-le dans la fiche d’une table ou quand elle s’installe. Une table reprise d’une autre installation garde le VPX qui la jouait.'),
-        t('Cyber Pinball le lance avec ses propres réglages ; la réalité virtuelle, le réglage de l’affichage et les parties entre amis restent avec le VPX de Cyber Pinball.'),
-      ];
-    },
-    get where() { return t('Menu système › Ma borne › VPX › Autres versions de VPX'); },
-    reach: { kind: 'system', id: 'other-vpx' },
   },
 ];
 

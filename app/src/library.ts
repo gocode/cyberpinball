@@ -167,6 +167,7 @@ import { repairMojibake,
   partWebQuery,
   tableSourceOf,
   vpsGameImages,
+  versionLabel as vpsVersionLabel,
   scanRomLibrary,
   sizeOf,
   trashDirFor,
@@ -333,6 +334,7 @@ import { createYoutubeAccount } from './youtube-account';
 import type { EdgeSession } from './edge-login';
 import { joystickStatus, watchJoystickButtons } from './joystick-input';
 import { createCatalog } from './catalog';
+import { createTableUpdates } from './table-updates';
 import { createGameParts, type PupSwitchView } from './game-parts';
 import { createTablePov } from './table-pov';
 import { findOriginTable, freezeOriginFraming, originPlan } from './origin-framing';
@@ -547,6 +549,19 @@ export function createLibrary(host: LibraryHost) {
         run: () => openDownloads(),
       },
     ],
+    [
+      // Nouvelles versions chez VPS des tables installées : la pastille remonte à Tables et à la roue dentée.
+      'table-updates',
+      {
+        get detail() {
+          return tableUpdatesDetail();
+        },
+        get attention() {
+          return tableUpdates.attention();
+        },
+        run: () => tableUpdatesUi.openList(),
+      },
+    ],
     ['roms', { get detail() { return t('Chaque ROM, ses tables, sa taille ; inutilisées et absentes'); }, run: () => openRoms() }],
     ['rom-migration', { get detail() { return t('Réunir les ROM dans la bibliothèque : une copie partagée par les tables'); }, run: () => openRomMigration() }],
     ['media-import', { get detail() { return t('Copier les logos, vidéos et frontons de PinUP Popper ou PinballX dans les dossiers des tables'); }, run: () => mediaImport.open() }],
@@ -709,10 +724,10 @@ export function createLibrary(host: LibraryHost) {
   /** Raison du dernier échec de mise à jour (sans réseau…). */
   let vpsProblem: string | undefined;
 
-  function refreshVps(): Promise<VpsRefresh> {
+  function refreshVps(force = false): Promise<VpsRefresh> {
     const dir = layout()?.downloads;
     if (!dir) return Promise.resolve({ status: 'offline' });
-    vpsRefresh ??= refreshVpsDb(dir)
+    vpsRefresh ??= refreshVpsDb(dir, force ? { force: true } : {})
       .then((result) => {
         if (result.status === 'updated') vpsLoaded = false;
         vpsProblem = result.status === 'offline' ? result.message : undefined;
@@ -765,15 +780,19 @@ export function createLibrary(host: LibraryHost) {
     return placed;
   }
 
+  /** La base VPS déjà reçue, sans réseau (lue une fois, relue après une mise à jour). */
+  function vpsCached(): VpsDb | undefined {
+    const dir = layout()?.downloads;
+    if (!dir) return undefined;
+    if (!vpsLoaded) {
+      vpsDb = loadVpsDb(dir);
+      vpsLoaded = true;
+    }
+    return vpsDb;
+  }
+
   async function vpsForImport(): Promise<VpsDb | undefined> {
-    const dir = layout()!.downloads;
-    const load = () => {
-      if (!vpsLoaded) {
-        vpsDb = loadVpsDb(dir);
-        vpsLoaded = true;
-      }
-      return vpsDb;
-    };
+    const load = vpsCached;
     if (load()) {
       void refreshVps();
       return vpsDb;
@@ -1108,17 +1127,29 @@ export function createLibrary(host: LibraryHost) {
     openCustom(buildAllTables, Math.max(0, at));
   }
 
+  /** Ligne de l'entrée « Mises à jour des tables » (menu système, entonnoir d'ajout). */
+  function tableUpdatesDetail(): string {
+    const n = tableUpdates.count();
+    if (n) return tn(n, '{n} table a une nouvelle version chez VPS', '{n} tables ont une nouvelle version chez VPS');
+    const doubt = tableUpdates.unsureCount();
+    if (doubt) return tn(doubt, 'Tout est à jour · {n} table à confirmer', 'Tout est à jour · {n} tables à confirmer');
+    return t('Nouvelles versions des tables installées, comparées à la base VPS');
+  }
+
   function buildAllTables(): Built {
     const back = () => openSystem();
     const list = sortTables(host.tables(), 'title');
     const actions: Action[] = [];
     const rows: Row[] = list.map((table) => {
       const plays = table.info.User?.StartCount ?? 0;
+      // Une nouvelle version chez VPS : la pastille, et la ligne mène à l'écran de mise à jour de la table.
+      const update = tableUpdates.forTable(table);
       const action =
         actions.push({
           label: table.title,
           key: `table:${table.file}`,
           run: () => {
+            if (update) return tableUpdatesUi.openFor(table, () => openAllTables(table.file));
             sheetReturn = () => openAllTables(table.file);
             openSheet(table);
           },
@@ -1126,7 +1157,8 @@ export function createLibrary(host: LibraryHost) {
       return {
         text: table.title,
         detail: [table.manufacturer, table.year, table.version].filter(Boolean).join(' · ') || undefined,
-        badges: [plays ? tn(plays, 'Jouée {n} fois', 'Jouée {n} fois') : t('Jamais jouée')],
+        badges: [...(update ? [t('Mise à jour')] : []), plays ? tn(plays, 'Jouée {n} fois', 'Jouée {n} fois') : t('Jamais jouée')],
+        ...(update ? { unread: true } : {}),
         action,
         pick: true,
       };
@@ -1173,6 +1205,7 @@ export function createLibrary(host: LibraryHost) {
     vpxCard: (table) => mediaSearch.vpxImages(table).find((i) => i.type === 'GameHelp')?.file,
     vpxRules: (table) => mediaSearch.vpxInfo(table.file)?.rules,
     playfield: (table) => readVpxPlayfield(table.file),
+    ownMedia: (table, file) => host.ownMedia?.(table, file),
     playfieldImage: (table) => mediaSearch.vpxImages(table).find((i) => i.type === 'Playfield')?.file,
     // Règles trouvées : la fiche et le livret relisent ce qu'ils montrent (kept).
     broadcast: () => changed(),
@@ -1418,6 +1451,26 @@ export function createLibrary(host: LibraryHost) {
     jukebox: () => ({ accepts: (url) => jukebox.linkKind(url), add: (url) => jukeboxMenu.importLink(url), account: (back) => jukeboxMenu.openAccount(back ?? (() => jukeboxMenu.open())), accountState: () => youtubeAccount.state(), accountKnown: () => youtubeAccount.known() }),
   });
   if (layout()) catalogUi.start();
+
+  // Mises à jour des tables installées : comparées à la base VPS en cache, en arrière-plan (table-updates.ts).
+  const tableUpdates = createTableUpdates({
+    dataDir: () => host.dataDir,
+    tables: () => host.tables(),
+    cached: () => vpsCached(),
+    refresh: (force) => refreshVps(force),
+    changed: () => host.broadcast(),
+    log: (line) => console.log(line),
+  });
+  const tableUpdatesUi = tableUpdates.screens({
+    show: (build, at) => openCustom(build, at),
+    openNeeds: (gameId, fileId) => catalogUi.openNeeds(gameId, fileId),
+    openSheet: (table, back) => {
+      sheetReturn = back;
+      openSheet(table);
+    },
+    home: () => openSystem(),
+  });
+  if (layout()) tableUpdates.start();
   // Les pages des sites reprennent par le navigateur intégré, dans la même session de cookies.
   downloads.setTransport('site', catalogUi.acquirer.siteTransport);
   // Compte YouTube du Juke-box : connecté dans un vrai Edge (profil du Juke-box), sur l'écran choisi
@@ -3004,6 +3057,13 @@ export function createLibrary(host: LibraryHost) {
         },
         runFromPhone: () => launch(),
       },
+      // Nouvelle version chez VPS (table-updates.ts) : mise en avant, pastille comprise.
+      ...((): SheetAction[] => {
+        const update = guest ? undefined : tableUpdates.forTable(table);
+        return update
+          ? [{ label: t('Mise à jour disponible'), detail: t('{version} : {reason}', { version: vpsVersionLabel(update.latest), reason: update.reason }), tone: 'info', attention: true, icon: 'upgrade', door: 'sheet.manage', run: () => tableUpdatesUi.openFor(table, () => openSheet(table)) }]
+          : [];
+      })(),
       // « Jouer ensemble… » regroupe ami et partie en direct (table-social.ts) ; sans lui, les deux entrées d'avant.
       ...(social
         ? [notFx({ ...social.together, door: 'sheet.friends' as const }, t('Parties entre amis : tables VPX seulement'))]
@@ -4124,7 +4184,7 @@ export function createLibrary(host: LibraryHost) {
       { label: t('Depuis une autre installation…'), detail: t('PinUP Popper, PinballX : les tables une à une, avec leur PuP-Pack, leur ROM et leurs médias'), icon: 'layers', badge: 'beta', run: () => installationImport.open() },
       ...(addFromFriend ? [{ label: t('Depuis un ami…'), detail: addFromFriend.detail(), icon: 'friend-list' as const, run: () => addFromFriend!.open(() => openAdd()) }] : []),
       { label: t('Récupérés et attendus'), detail: kept('attendus', () => catalogUi.summary()), icon: 'inbox', run: () => catalogUi.openWaitList(() => openAdd()) },
-      { label: t('Mises à jour des tables'), detail: t('Nouvelles versions des tables installées'), icon: 'refresh', run: () => catalogUi.openUpdates() },
+      { label: SYSTEM_ITEMS['table-updates'].label, detail: tableUpdatesDetail(), icon: 'upgrade', attention: tableUpdates.attention(), run: () => runSystemItem('table-updates', () => openAdd()) },
       { label: t('Comptes des sites'), detail: t('vpuniverse.com, vpforums.org… : connexions gardées'), icon: 'account', run: () => catalogUi.openAccounts() },
       catalogUi.webAction('add.funnel', { query: partWebQuery('table', 'table'), received: (file) => startImport([file], 'copy', undefined, undefined, true) }, () => openAdd()),
       { label: t('Retour'), icon: 'back', run: () => openSystem() },
@@ -7230,6 +7290,12 @@ export function createLibrary(host: LibraryHost) {
       sheetManage = undefined;
       openSheet(table, flash);
     },
+    /** Les tables ont été relues (frontend.ts) : les mises à jour recomparées, seules les tables changées sont relues. */
+    tablesChanged: () => tableUpdates.tablesChanged(),
+    /** Nouvelle version chez VPS pour cette table (menu en partie, fiche). */
+    tableUpdate: (table: TableEntry) => tableUpdates.forTable(table),
+    /** L'écran de mise à jour d'une table (après une partie, depuis le menu en partie) ; son « Retour » ramène à `back`. */
+    openTableUpdate: (table: TableEntry, back: () => void) => tableUpdatesUi.openFor(table, back),
     openPov: (table: TableEntry, back: () => void) => tablePov.open(table, back),
     openColors: (table: TableEntry, back: () => void) => gameParts.openPartFrom(table, 'altcolor', back),
     openAdd,
