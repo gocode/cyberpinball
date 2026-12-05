@@ -7,7 +7,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { AncillaryRoleId, Cabinet, RoleId } from './model';
 import { formatList, t } from './i18n';
-import { commentStart, statements } from './vbscript';
+import { executedCode } from './vbsreach';
+import { commentStart, scriptCode, statements } from './vbscript';
 import { dmdKindForRatio, dmdKindOf } from './dmdscreen';
 import { pupDrawnDisplays, pupLayout, type PupWindow } from './pup-layout';
 import { roleZone, zoneRatio } from './zones';
@@ -435,10 +436,15 @@ export function packDrivers(root: string): { events: number[]; capture: number; 
   return { events: [...events].sort((a, b) => a - b), capture: captureTriggers(root).capture, defaults };
 }
 
-/** The script drives a game through PinMAME (`code`: scriptCode). */
+/**
+ * The script drives a game through PinMAME (`code`: scriptCode). Only what the script can run
+ * counts (vbsreach.ts): many original tables copy the whole generic controller library and only
+ * call LoadEM (*Blood Machines*, 5 December 2026: "ROM missing" on a table that has none).
+ */
 export function usesPinmameCode(code: string): boolean {
   // LoadVPMALT: variant of LoadVPM in some tables (controller of choice), a ROM all the same.
-  return /\bLoadVPM(?:ALT)?\b|VPinMAME\.Controller/i.test(code);
+  const pinmame = /\bLoadVPM(?:ALT)?\b|VPinMAME\.Controller/i;
+  return pinmame.test(code) && pinmame.test(executedCode(scriptCode(code)));
 }
 
 /** What must be known from the script to tell how the plugin finds the pack. */
