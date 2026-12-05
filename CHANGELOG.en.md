@@ -9,6 +9,9 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- A table with several versions in the same folder keeps one VPX per version: choosing another VPX in "Manage the table…", "Played with", no longer changes it for the other versions. A version that had taken another one's choice can be set back to the VPX you want from its own sheet.
+- You can delete several tables at once (System menu › Tables › All tables › Delete several tables…): tick them, sort them by space used, check the list, then confirm. They go to the Cyber Pinball trash, and a table held by another program stays ticked without stopping the others.
+- Deleting one version of a table no longer takes the files of another version whose name starts the same way ("Foo.vpx" and "Foo.v2.vpx").
 - Playfield rotated to portrait in Windows (90° or 270°): its size is now read after rotation. The Pinball FX table is no longer moved back to a landscape rectangle spilling onto the other screens, the playfield window covers its whole screen and VPX framing is computed for the right image. A cabinet already set up with the wrong size is fixed automatically.
 - Pinball FX3: the orientation to enter in the game now accounts for Windows having been rotated after the cabinet was set up (it could lay the table sideways).
 - DMD position during a game: the FullDMD background stays on screen instead of turning black, so you can place the DMD against it.

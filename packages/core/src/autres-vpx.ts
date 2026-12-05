@@ -162,26 +162,77 @@ export function removeOtherVpx(list: OtherVpx[], id: string): OtherVpx[] {
 // ---------------------------------------------------------------------------
 // Choix d'une table (.info, CyberPinball.vpx)
 
-/** Identifiant de l'autre VPX choisi pour cette table, tel qu'écrit ; undefined : le VPX de Cyber Pinball. */
-export function vpxChoiceOf(info: { [key: string]: unknown }): string | undefined {
-  const own = info.CyberPinball as { vpx?: unknown } | undefined;
-  return typeof own?.vpx === 'string' && own.vpx ? own.vpx : undefined;
+// Un dossier de table n'a qu'un .info, partagé par toutes ses versions (plusieurs .vpx) : chacune a son propre
+// choix, dans CyberPinball.vpxByTable (nom du fichier en minuscules ; chaîne vide : le VPX de Cyber Pinball).
+// CyberPinball.vpx vaut pour une table seule dans son dossier, et pour les versions qui n'ont rien choisi.
+
+interface OwnVpxInfo {
+  vpx?: unknown;
+  vpxByTable?: Record<string, unknown>;
 }
 
-/** Le .info avec ce choix (undefined : le VPX de Cyber Pinball), les autres champs conservés. */
-export function withVpxChoice<T extends { [key: string]: unknown }>(info: T, id: string | undefined): T {
-  const own: Record<string, unknown> = { ...(info.CyberPinball as Record<string, unknown> | undefined) };
-  if (id) own.vpx = id;
-  else delete own.vpx;
+const tableKey = (file: string) => path.basename(file).toLowerCase();
+
+/** Identifiant de l'autre VPX choisi pour la table `file`, tel qu'écrit ; undefined : le VPX de Cyber Pinball. */
+export function vpxChoiceOf(info: { [key: string]: unknown }, file?: string): string | undefined {
+  const own = info.CyberPinball as OwnVpxInfo | undefined;
+  const mine = file ? own?.vpxByTable?.[tableKey(file)] : undefined;
+  const id = typeof mine === 'string' ? mine : own?.vpx;
+  return typeof id === 'string' && id ? id : undefined;
+}
+
+function withOwn<T extends { [key: string]: unknown }>(info: T, own: Record<string, unknown>): T {
   const next: Record<string, unknown> = { ...info };
   if (Object.keys(own).length) next.CyberPinball = own;
   else delete next.CyberPinball;
   return next as T;
 }
 
-/** L'autre VPX avec lequel jouer cette table : celui qu'elle a choisi, s'il est encore dans la liste. */
-export function otherVpxFor(info: { [key: string]: unknown }, list: OtherVpx[]): OtherVpx | undefined {
-  const id = vpxChoiceOf(info);
+/**
+ * Le .info avec ce choix (undefined : le VPX de Cyber Pinball), les autres champs conservés. `table` : la table qui
+ * choisit et les tables qui partagent ce .info (vpxSharedInfo) ; quand il y en a d'autres, leur VPX ne change pas.
+ */
+export function withVpxChoice<T extends { [key: string]: unknown }>(info: T, id: string | undefined, table?: { file: string; versions: string[] }): T {
+  const own: Record<string, unknown> = { ...(info.CyberPinball as Record<string, unknown> | undefined) };
+  const byTable: Record<string, unknown> = { ...(own.vpxByTable as Record<string, unknown> | undefined) };
+  const mine = table ? tableKey(table.file) : undefined;
+  if (mine && table!.versions.some((v) => tableKey(v) !== mine)) {
+    byTable[mine] = id ?? '';
+  } else {
+    if (mine) delete byTable[mine];
+    if (id) own.vpx = id;
+    else delete own.vpx;
+  }
+  if (Object.keys(byTable).length) own.vpxByTable = byTable;
+  else delete own.vpxByTable;
+  return withOwn(info, own);
+}
+
+/** La table `file` et les autres .vpx de son dossier (qui partagent son .info) ; `more` : ceux qui vont s'y installer. */
+export function vpxSharedInfo(file: string, more: string[] = []): { file: string; versions: string[] } {
+  let names: string[] = [];
+  try {
+    names = fs.readdirSync(path.dirname(file)).filter((n) => /\.vpx$/i.test(n));
+  } catch {
+    // Dossier pas encore là : une table qui s'installe.
+  }
+  return { file, versions: [...names, ...more.map((m) => path.basename(m))] };
+}
+
+/** Le .info où l'identifiant `from` devient `to` (undefined : le VPX de Cyber Pinball), pour toutes les versions. */
+export function replaceVpxChoice<T extends { [key: string]: unknown }>(info: T, from: string, to: string | undefined): T {
+  const own: Record<string, unknown> = { ...(info.CyberPinball as Record<string, unknown> | undefined) };
+  if (own.vpx === from) {
+    if (to) own.vpx = to;
+    else delete own.vpx;
+  }
+  if (own.vpxByTable) own.vpxByTable = Object.fromEntries(Object.entries(own.vpxByTable as Record<string, unknown>).map(([k, v]) => [k, v === from ? (to ?? '') : v]));
+  return withOwn(info, own);
+}
+
+/** L'autre VPX avec lequel jouer la table `file` : celui qu'elle a choisi, s'il est encore dans la liste. */
+export function otherVpxFor(info: { [key: string]: unknown }, list: OtherVpx[], file?: string): OtherVpx | undefined {
+  const id = vpxChoiceOf(info, file);
   return id ? list.find((v) => v.id === id) : undefined;
 }
 
@@ -218,12 +269,12 @@ export function repairReplacedOtherVpx(dataDir: string, ownVersion: string | und
   }
   let changed = 0;
   for (const table of tables) {
-    const id = vpxChoiceOf(table.info);
+    const id = vpxChoiceOf(table.info, table.file);
     if (!id) continue;
     const was = replaced.find((v) => v.id === id) ?? (list.some((v) => v.id === id) ? undefined : { version: versionOfId(id) });
     if (!was?.version || !ownVpxReplaces(was.version, ownVersion)) continue;
     try {
-      writeFileAtomic(table.infoFile, JSON.stringify(withVpxChoice(readInfo(table.infoFile), undefined), null, 2) + '\n');
+      writeFileAtomic(table.infoFile, JSON.stringify(replaceVpxChoice(readInfo(table.infoFile), id, undefined), null, 2) + '\n');
       changed++;
       log(`Table ${path.basename(table.file)} : jouée avec ${own} au lieu de ${otherVpxLabel({ version: was.version })}, de la même série.`); // i18n-ignore : journal
     } catch (error) {
@@ -308,13 +359,13 @@ export interface TooNewTable {
  * joue ? `own` : version du VPX de Cyber Pinball (« 10.8.1-5436 ») ; `others` : autres-vpx.json. undefined : il
  * sait l'ouvrir, ou rien ne permet de le dire (format ou version inconnus, VPX de Cyber Pinball absent).
  */
-export function tableTooNew(format: number | undefined, info: { [key: string]: unknown }, own: string | undefined, others: OtherVpx[]): TooNewTable | undefined {
+export function tableTooNew(format: number | undefined, info: { [key: string]: unknown }, own: string | undefined, others: OtherVpx[], file?: string): TooNewTable | undefined {
   if (format === undefined) return undefined;
   const reads = (version: string | undefined) => {
     const readable = version === undefined ? undefined : vpxReadableFormat(version);
     return readable !== undefined && format <= readable;
   };
-  const chosen = otherVpxFor(info, others);
+  const chosen = otherVpxFor(info, others, file);
   const version = chosen ? chosen.version : own;
   const readable = version === undefined ? undefined : vpxReadableFormat(version);
   if (readable === undefined || format <= readable) return undefined;

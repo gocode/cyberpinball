@@ -182,7 +182,7 @@ export function recoverOtherSaves(tables: SavesTable[], deps: SavesDeps): SavesR
   if (savesRecoveryOf(deps.dataDir)) return undefined;
   const record: SavesRecord = { at: deps.now?.() ?? new Date().toISOString(), tables: 0, files: 0 };
   for (const table of tables) {
-    if (!/\.vpx$/i.test(table.file) || vpxChoiceOf(table.info)) continue;
+    if (!/\.vpx$/i.test(table.file) || vpxChoiceOf(table.info, table.file)) continue;
     try {
       const origin = deps.findOrigin(table.file);
       if (!origin) continue;

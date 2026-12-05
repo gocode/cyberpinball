@@ -109,7 +109,7 @@ import { scriptCode } from './vbscript';
 import { chosenRomFirst } from './romchoice';
 import { cabinetDmdIni, cabinetDmdOptions, type CabinetDmdOption } from './tableoptions';
 import { readVpxFileVersion, readVpxImageNames, readVpxScript, readVpxTableName } from './vpxinfo';
-import { otherVpxFor, otherVpxLabel, tableTooNew, tooNewAdvice, tooNewReason, withVpxChoice, type OtherVpx } from './autres-vpx';
+import { otherVpxFor, otherVpxLabel, tableTooNew, vpxSharedInfo, tooNewAdvice, tooNewReason, withVpxChoice, type OtherVpx } from './autres-vpx';
 import { describeRenames, describeTrims, emptyPlayedPlaylists, missingPackFiles, packCoverage, packFileFixes, packMostlyMissing, type PackFileFixes } from './pupfiles';
 import { activePacks, disabledPacks, isPupFolderName, packsOfTable, PUP_DISABLED_FOLDER, PUP_FOLDER, pupVideosDir } from './pupdisabled';
 import { ratioLabel } from './zones';
@@ -4170,7 +4170,7 @@ function readDirents(dir: string): fs.Dirent[] {
  */
 export function tooNewFinding(entry: TableEntry, ctx: DoctorContext): Finding | undefined {
   if (!ctx.vpx || entry.emulator !== 'vpx') return undefined;
-  const tooNew = tableTooNew(readVpxFileVersion(entry.file), entry.info, ctx.vpx.own, ctx.vpx.others);
+  const tooNew = tableTooNew(readVpxFileVersion(entry.file), entry.info, ctx.vpx.own, ctx.vpx.others, entry.file);
   if (!tooNew) return undefined;
   const first = tooNew.able[0];
   return {
@@ -4180,7 +4180,7 @@ export function tooNewFinding(entry: TableEntry, ctx: DoctorContext): Finding | 
     detail: `${tooNewReason(tooNew)} ${tooNewAdvice(tooNew)}`,
     fix:
       first && fs.existsSync(entry.infoFile)
-        ? { label: t('La jouer avec {vpx}', { vpx: first.label }), ops: [{ op: 'write', path: entry.infoFile, content: JSON.stringify(withVpxChoice(entry.info, first.id), null, 2) + '\n' }] }
+        ? { label: t('La jouer avec {vpx}', { vpx: first.label }), ops: [{ op: 'write', path: entry.infoFile, content: JSON.stringify(withVpxChoice(entry.info, first.id, vpxSharedInfo(entry.file)), null, 2) + '\n' }] }
         : undefined,
   };
 }
@@ -4191,7 +4191,7 @@ export function tooNewFinding(entry: TableEntry, ctx: DoctorContext): Finding | 
  */
 export function managedVpxComFinding(entry: TableEntry, ctx: DoctorContext): Finding | undefined {
   if (!ctx.vpx?.comMissing || entry.emulator !== 'vpx') return undefined;
-  const chosen = otherVpxFor(entry.info, ctx.vpx.others);
+  const chosen = otherVpxFor(entry.info, ctx.vpx.others, entry.file);
   const state = chosen?.managed ? ctx.vpx.comMissing(chosen.id) : undefined;
   if (!chosen || !state?.missing.length) return undefined;
   return {

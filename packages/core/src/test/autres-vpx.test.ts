@@ -24,6 +24,8 @@ import {
   readOtherVpx,
   removeOtherVpx,
   repairReplacedOtherVpx,
+  replaceVpxChoice,
+  vpxSharedInfo,
   sameVpxVersion,
   vpxChoiceOf,
   withVpxChoice,
@@ -370,7 +372,7 @@ test('avec un autre VPX, le lecteur des PuP-Packs, dmdext et B2S Server font la 
 test('une partie avec un autre VPX ne prépare rien du VPX de Cyber Pinball et n’écrit pas dans son dossier', () => {
   const src = frontendSource();
   const body = src.slice(src.indexOf('async function play('), src.indexOf('const stopGame = game.stop;'));
-  assert.match(body, /const otherVpx = table\.emulator === 'vpx' \? otherVpxFor\(table\.info, readOtherVpx\(loc\.dataDir, vpxInstall\(loc\)\?\.version\)\) : undefined;/);
+  assert.match(body, /const otherVpx = table\.emulator === 'vpx' \? otherVpxFor\(table\.info, readOtherVpx\(loc\.dataDir, vpxInstall\(loc\)\?\.version\), table\.file\) : undefined;/);
   // Chaque préparation propre au VPX 10.8.1 de Cyber Pinball est gardée par !otherVpx.
   for (const [what, pattern] of [
     ['PuP-Pack', /if \(!otherVpx\) preparePupPack\(table\);/],
@@ -435,4 +437,46 @@ test('les textes visibles des autres versions de VPX ne citent pas PinUP Popper,
     }
   }
   assert.ok(seen >= 6, `notes de version de la fonction retrouvées (${seen})`);
+});
+
+// Plusieurs versions d'une table partagent le .info de leur dossier (retour du 05/12/2026 : choisir VPX 10.7 pour
+// une version le choisissait pour l'autre).
+test('le VPX choisi pour une version d’une table ne change pas celui des autres versions du dossier', () => {
+  const folder = path.join(tmp(), 'Medieval Castle (Maker 1997)');
+  const a = write(path.join(folder, 'Medieval Castle Remake.vpx'));
+  // Seule dans son dossier : le choix garde sa forme d'avant, et une version ajoutée ensuite le reprend.
+  let info = withVpxChoice<{ [key: string]: unknown }>({ User: { StartCount: 2 } }, 'vpx-10.7.4-x64', vpxSharedInfo(a));
+  assert.deepEqual(info.CyberPinball, { vpx: 'vpx-10.7.4-x64' });
+  const b = write(path.join(folder, 'Medieval Castle_Redux.vpx'));
+  assert.equal(vpxChoiceOf(info, b), 'vpx-10.7.4-x64');
+  // La seconde version revient au VPX de Cyber Pinball : la première garde le sien.
+  info = withVpxChoice(info, undefined, vpxSharedInfo(b));
+  assert.equal(vpxChoiceOf(info, a), 'vpx-10.7.4-x64');
+  assert.equal(vpxChoiceOf(info, b), undefined);
+  info = withVpxChoice(info, 'vpx-10.9.0-0', vpxSharedInfo(a));
+  assert.equal(vpxChoiceOf(info, a), 'vpx-10.9.0-0');
+  assert.equal(vpxChoiceOf(info, b), undefined);
+  assert.deepEqual(info.User, { StartCount: 2 });
+  // Un VPX remplacé (copie gérée) ou retiré l'est pour chaque version, sans toucher aux autres choix.
+  assert.equal(vpxChoiceOf(replaceVpxChoice(info, 'vpx-10.9.0-0', 'vpx-10.9.1-0'), a), 'vpx-10.9.1-0');
+  assert.equal(vpxChoiceOf(replaceVpxChoice(info, 'vpx-10.9.0-0', undefined), a), undefined);
+  assert.equal(vpxChoiceOf(replaceVpxChoice(info, 'vpx-10.7.4-x64', undefined), a), 'vpx-10.9.0-0');
+  // Deux versions installées d'un coup dans un dossier neuf : chacune le sien.
+  const neuf = [path.join(folder, 'Neuf', 'A.vpx'), path.join(folder, 'Neuf', 'B.vpx')];
+  let planned: { [key: string]: unknown } = {};
+  planned = withVpxChoice(planned, 'vpx-10.7.4-x64', vpxSharedInfo(neuf[0]!, neuf));
+  planned = withVpxChoice(planned, undefined, vpxSharedInfo(neuf[1]!, neuf));
+  assert.equal(vpxChoiceOf(planned, neuf[0]), 'vpx-10.7.4-x64');
+  assert.equal(vpxChoiceOf(planned, neuf[1]), undefined);
+});
+
+// La classe de problème : qui lit ou écrit le VPX d'une table installée doit nommer son fichier.
+test('chaque lecture ou écriture du VPX d’une table installée nomme son fichier', () => {
+  const sources = ['app/src/library.ts', 'app/src/frontend.ts', 'app/src/autres-vpx-menu.ts', 'app/src/vpx-gere.ts', 'packages/core/src/doctor.ts', 'packages/core/src/reprise-sauvegardes.ts'];
+  for (const file of sources) {
+    const src = fs.readFileSync(path.join(REPO_ROOT, file), 'utf8');
+    assert.doesNotMatch(src, /vpxChoiceOf\((?:t|e|table|entry)\.info\)/, file);
+    assert.doesNotMatch(src, /otherVpxFor\((?:table|entry)\.info, (?:others|ctx\.vpx\.others|otherVpxMenu\.list\(\))\)/, file);
+    assert.doesNotMatch(src, /withVpxChoice\((?:readInfo\(\w+\)|entry\.info), [\w.]+\)/, file);
+  }
 });
