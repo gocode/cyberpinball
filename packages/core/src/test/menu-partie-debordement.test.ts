@@ -16,6 +16,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { REPO_ROOT } from './i18n-scan';
+import { withoutInternal } from './interne';
 
 const read = (name: string): string => fs.readFileSync(path.join(REPO_ROOT, 'app', 'renderer', name), 'utf8');
 const css = read('in-game-menu.css').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -68,7 +69,7 @@ test('la ligne choisie est ramenée dans la vue par CyberScroll, après la mise 
   assert.match(block('.row'), /scroll-margin-block:/);
 });
 
-test('la mesure hors écran du menu complet existe et échoue au premier problème', () => {
+test('la mesure hors écran du menu complet existe et échoue au premier problème', { skip: withoutInternal() }, () => {
   const measure = fs.readFileSync(path.join(REPO_ROOT, 'interne', 'demos', 'mesure-menu-partie.cjs'), 'utf8');
   assert.match(measure, /if \(bad\) return app\.exit\(1\)/);
   assert.match(measure, /le panneau déborde/);

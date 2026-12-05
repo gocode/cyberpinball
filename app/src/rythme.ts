@@ -353,13 +353,19 @@ export function createRhythmGame(host: RhythmHost) {
     return win;
   }
 
-  function open(): boolean {
+  /** Où revenir quand le jeu se ferme : dit par l'écran qui l'a ouvert (rubrique Jeux). */
+  let retour: (() => void) | undefined;
+
+  /** Ouvre le jeu, ou le ramène devant s'il l'est déjà ; faux : aucun écran. */
+  function open(ferme?: () => void): boolean {
     if (fenetres) {
+      if (ferme) retour = ferme;
       fenetres.piste.focus();
       return true;
     }
     const ecrans = host.screens();
     if (!ecrans) return false;
+    retour = ferme;
     brancheIpc();
     const piste = fenetre('piste', ecrans.piste);
     fenetres = { piste, ...(ecrans.fronton ? { fronton: fenetre('fronton', ecrans.fronton) } : {}), ...(ecrans.dmd ? { dmd: fenetre('dmd', ecrans.dmd) } : {}) };
@@ -380,7 +386,13 @@ export function createRhythmGame(host: RhythmHost) {
     for (const w of [f.piste, f.fronton, f.dmd]) if (w && !w.isDestroyed()) w.destroy();
     host.log('Rythme : jeu fermé.'); // i18n-ignore : journal
     host.closed();
+    const suite = retour;
+    retour = undefined;
+    suite?.();
   }
 
-  return { open, close, isOpen: () => Boolean(fenetres) };
+  /** Les fenêtres ouvertes, par écran (captures des essais hors écran). */
+  const windows = (): [string, BrowserWindow][] => Object.entries(fenetres ?? {}).filter(([, w]) => !w.isDestroyed());
+
+  return { open, close, isOpen: () => Boolean(fenetres), windows };
 }

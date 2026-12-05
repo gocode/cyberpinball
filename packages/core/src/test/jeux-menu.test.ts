@@ -9,7 +9,7 @@ import { EventEmitter } from 'node:events';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { addOwnEntry, GAME_CATALOG, GameInstallError, loadGames, saveGames, type GameScreen } from '..';
+import { addOwnEntry, GAME_CATALOG, GameInstallError, loadGames, navigationProblems, saveGames, zoneSwitchKeys, type ButtonsSource, type GameScreen } from '..';
 
 const APP_DIST = path.join(__dirname, '..', '..', '..', '..', 'app', 'dist');
 const { createGamesMenu } = require(path.join(APP_DIST, 'jeux-menu.js'));
@@ -66,7 +66,39 @@ function fakeDownloads() {
   return { said, abort, downloads: { track } };
 }
 
-function setup(opts: { obeys?: 'close' | 'nothing'; window?: boolean; own?: Own; install?: (...args: any[]) => Promise<string>; downloads?: ReturnType<typeof fakeDownloads>['downloads'] } = {}) {
+/** Le jeu intégré, comme rythme.ts : fermé, il le dit une fois à qui l'a ouvert. */
+function fakeBuiltin(screens: boolean) {
+  let closed: (() => void) | undefined;
+  const game = {
+    opened: 0,
+    closes: 0,
+    open(then: () => void) {
+      if (!screens) return false;
+      game.opened++;
+      closed = then;
+      return true;
+    },
+    close() {
+      game.closes++;
+      const then = closed;
+      closed = undefined;
+      then?.();
+    },
+  };
+  return game;
+}
+
+interface Options {
+  obeys?: 'close' | 'nothing';
+  window?: boolean;
+  own?: Own;
+  install?: (...args: any[]) => Promise<string>;
+  downloads?: ReturnType<typeof fakeDownloads>['downloads'];
+  noScreen?: boolean;
+  cabinet?: ButtonsSource;
+}
+
+function setup(opts: Options = {}) {
   const dataDir = temp('jeux-donnees');
   const root = temp('jeux-racine');
   if (opts.own) {
@@ -76,6 +108,8 @@ function setup(opts: { obeys?: 'close' | 'nothing'; window?: boolean; own?: Own;
   }
   const f = fakeSystem(opts.obeys ?? 'close', opts.window ?? true);
   const screens: (() => any)[] = [];
+  const notices: string[] = [];
+  const builtin = fakeBuiltin(!opts.noScreen);
   const count = { front: 0, wheel: 0, turned: 0, silence: 0 };
   const menu = createGamesMenu({
     dataDir,
@@ -83,18 +117,19 @@ function setup(opts: { obeys?: 'close' | 'nothing'; window?: boolean; own?: Own;
     library: {
       openCustom: (build: () => any) => screens.push(build),
       openPrompt: () => undefined,
-      openNotice: () => undefined,
+      openNotice: (_heading: string, lines: string[]) => notices.push(...lines),
       changed: () => undefined,
       showing: (build: () => any) => screens.at(-1) === build,
       pick: async () => undefined,
     },
     keys: () => ({ previous: ['ArrowLeft'], next: ['ArrowRight'], confirm: ['Enter'], exit: ['Escape'] }),
-    zoneKeys: () => ['ShiftLeft'],
+    zoneKeys: () => (opts.cabinet ? zoneSwitchKeys(opts.cabinet) : ['ShiftLeft']),
     screen: (where: GameScreen) => (where === 'backglass' ? FRONTON : PLAYFIELD),
     fronton: () => true,
     portrait: () => (count.turned++, { rect: TURNED, leave: () => count.turned-- }),
     system: f.system,
-    cabinet: () => ({}),
+    cabinet: () => opts.cabinet ?? {},
+    builtin: (module: string) => (module === 'rythme' ? builtin : undefined),
     silence: () => count.silence++,
     takeForeground: () => count.front++,
     online: () => true,
@@ -107,9 +142,11 @@ function setup(opts: { obeys?: 'close' | 'nothing'; window?: boolean; own?: Own;
   });
   menu.open(() => count.wheel++);
   const top = () => screens.at(-1)!();
+  // Comme la bibliothèque : le relâchement n'arrive qu'aux écrans qui le demandent (keysUp).
   const press = (code: string) => {
     top().keys(key('keyDown', code));
-    top().keys(key('keyUp', code));
+    const shown = top();
+    if (shown.keysUp) shown.keys(key('keyUp', code));
   };
   const run = (action: string) => {
     const found = top().actions.find((a: { key: string }) => a.key === action);
@@ -117,13 +154,13 @@ function setup(opts: { obeys?: 'close' | 'nothing'; window?: boolean; own?: Own;
     found.run();
   };
   const labels = () => top().actions.map((a: { label: string }) => a.label);
-  return { menu, f, count, screens, top, press, run, labels, dataDir };
+  return { menu, f, count, screens, top, press, run, labels, dataDir, builtin, notices };
 }
 
 test('affiche du médaillon : un seul nom en titre, jamais une liste qui se rognerait', () => {
   const s = setup({ own: {} });
   const alone = s.menu.poster();
-  assert.deepEqual([alone.heading, alone.detail], ['Mon jeu', undefined]);
+  assert.deepEqual([alone.heading, alone.detail], ['Mon jeu', 'et un autre jeu']);
   let store = loadGames(s.dataDir);
   for (const name of ['Deuxième jeu', 'Troisième jeu']) {
     const exe = path.join(temp('faux-jeu'), 'autre.exe');
@@ -133,7 +170,12 @@ test('affiche du médaillon : un seul nom en titre, jamais une liste qui se rogn
   saveGames(s.dataDir, store);
   s.menu.open(() => undefined);
   const three = s.menu.poster();
-  assert.deepEqual([three.heading, three.detail], ['Mon jeu', 'et 2 autres jeux']);
+  assert.deepEqual([three.heading, three.detail], ['Mon jeu', 'et 3 autres jeux']);
+});
+
+test('affiche du médaillon sans jeu ajouté : Diapason en titre, le catalogue annoncé', () => {
+  const poster = setup().menu.poster();
+  assert.deepEqual([poster.heading, poster.detail, poster.empty], ['Diapason', `et ${GAME_CATALOG.length} jeux gratuits au catalogue`, false]);
 });
 
 test('la grille et le catalogue ne lisent pas le disque en se construisant', () => {
@@ -256,7 +298,7 @@ test('installation refusée : message au catalogue, le jeu n’entre pas à la l
   s.run('add');
   s.run(`cat:${game.id}`);
   await until(() => s.top().heading === 'Installation arrêtée');
-  assert.deepEqual(loadGames(s.dataDir).games, []);
+  assert.deepEqual(loadGames(s.dataDir).games.filter((g) => g.kind !== 'integre'), []);
   s.run('choix:0');
   assert.equal(s.top().heading, 'Catalogue de jeux');
 });
@@ -267,7 +309,7 @@ test('installation réussie : le jeu est à la liste, et la grille le montre', a
   s.run('add');
   s.run(`cat:${game.id}`);
   await until(() => s.top().heading === 'Jeux');
-  assert.deepEqual(loadGames(s.dataDir).games.map((g) => g.id), [game.id]);
+  assert.deepEqual(loadGames(s.dataDir).games.map((g) => g.id), ['diapason', game.id]);
 });
 
 test('gestionnaire de téléchargements : la réussite, l’échec et l’annulation y sont dits', async () => {
@@ -326,7 +368,108 @@ test('téléchargement suivi de loin : sa fin ne change pas l’écran', async (
   s.run('back');
   const shown = s.screens.length;
   finish();
-  await until(() => loadGames(s.dataDir).games.length === 1);
+  await until(() => loadGames(s.dataDir).games.length === 2);
   assert.equal(s.screens.length, shown);
   s.menu.dispose();
+});
+
+test('Diapason : à la grille sans rien installer, ouvert avec Valider, le Juke-box se tait', () => {
+  const s = setup();
+  const view = s.top().games;
+  assert.deepEqual(view.tiles.map((t: { name: string; line: string }) => [t.name, t.line]), [['Diapason', 'Intégré']]);
+  assert.ok(view.commands.some((c: { key: string; text: string }) => c.key === 'Valider' && c.text === 'Jouer à Diapason'));
+  s.press('Enter');
+  assert.equal(s.builtin.opened, 1);
+  assert.equal(s.count.silence, 1, 'la musique du Juke-box ne se superpose pas');
+  assert.equal(s.menu.running()?.name, 'Diapason');
+  assert.equal(s.top().heading, 'Diapason');
+  assert.ok(loadGames(s.dataDir).games[0]!.lastPlayed);
+  // Revenu devant le menu sans fermer le jeu : Valider le ramène, les autres boutons n'ouvrent rien dessous.
+  s.press('Enter');
+  s.press('Escape');
+  assert.deepEqual([s.builtin.opened, s.builtin.closes, s.count.silence], [2, 0, 1]);
+  s.menu.open(() => s.count.wheel++);
+  assert.equal(s.top().heading, 'Diapason', 'le médaillon revient au jeu ouvert');
+});
+
+test('Diapason : quitté depuis son menu ou depuis le front-end, la roue revient une fois', () => {
+  for (const quit of [(s: ReturnType<typeof setup>) => s.builtin.close(), (s: ReturnType<typeof setup>) => s.run('quit')]) {
+    const s = setup();
+    s.press('Enter');
+    quit(s);
+    assert.equal(s.count.wheel, 1);
+    assert.equal(s.menu.running(), undefined);
+  }
+});
+
+test('Diapason fermé par une partie de flipper : ni roue ni écran', () => {
+  const s = setup();
+  s.press('Enter');
+  const shown = s.screens.length;
+  s.menu.close();
+  assert.equal(s.builtin.closes, 1);
+  assert.deepEqual([s.count.wheel, s.screens.length, s.menu.running()], [0, shown, undefined]);
+});
+
+test('Diapason sans écran pour l’ouvrir : message, et la musique continue', () => {
+  const s = setup({ noScreen: true });
+  s.press('Enter');
+  assert.deepEqual(s.notices, ['Aucun écran pour ouvrir Diapason.']);
+  assert.deepEqual([s.count.silence, s.menu.running()], [0, undefined]);
+});
+
+test('Diapason ne se supprime pas : ses réglages ne règlent que sa place', () => {
+  const alone = setup();
+  alone.press('ShiftLeft');
+  assert.deepEqual(alone.labels(), ['Retour aux jeux']);
+  const s = setup({ own: {} });
+  s.press('ArrowRight');
+  s.press('ShiftLeft');
+  assert.equal(s.top().heading, 'Diapason');
+  assert.deepEqual(s.labels(), ['Place dans la liste', 'Retour aux jeux']);
+});
+
+test('la rubrique dit « Valider », jamais « Start », pour ses propres gestes', async () => {
+  const said: string[] = [];
+  const read = (s: ReturnType<typeof setup>) => {
+    const built = s.top();
+    const v = built.games;
+    for (const c of v?.commands ?? []) said.push(c.key, c.text);
+    if (v) said.push(v.dmd.hint ?? '', v.banner ?? '', v.note ?? '');
+    for (const a of built.actions) said.push(a.label, a.detail ?? '');
+  };
+  const s = setup({ own: {}, install: () => new Promise<string>(() => undefined) });
+  said.push(s.menu.poster().start);
+  read(s); // un jeu ajouté
+  s.press('ArrowRight');
+  read(s); // Diapason
+  s.press('ShiftLeft');
+  read(s); // ses réglages
+  s.run('place');
+  read(s); // sa place
+  s.run('done');
+  s.run('back');
+  s.run('add');
+  read(s); // le catalogue
+  s.run('add');
+  read(s); // ajouter un jeu installé
+  s.run('back');
+  s.run(`cat:${GAME_CATALOG[0]!.id}`);
+  read(s); // le téléchargement
+  assert.ok(said.includes('Valider'));
+  assert.deepEqual(said.filter((text) => /\bStart\b/.test(text)), []);
+  s.menu.dispose();
+});
+
+test('catalogue : « MagnaSave » annoncé seulement quand un MagnaSave est libre', () => {
+  const keys = (cabinet: ButtonsSource) => {
+    const s = setup({ cabinet });
+    s.run('add');
+    return s.top().games.commands.map((c: { key: string }) => c.key);
+  };
+  assert.ok(keys({}).includes('MagnaSave'));
+  // Une borne où Valider et Retour sont les MagnaSave.
+  const taken: ButtonsSource = { buttons: { leftMagna: 'ControlLeft', rightMagna: 'ControlRight' } as never, navigation: { previous: 'ShiftLeft', next: 'ShiftRight', back: 'ControlLeft', confirm: 'ControlRight' } as never };
+  assert.deepEqual(navigationProblems(taken!.navigation!), [], 'relevé cohérent, sinon l’interface retombe sur les boutons du jeu');
+  assert.ok(!keys(taken).includes('MagnaSave'));
 });

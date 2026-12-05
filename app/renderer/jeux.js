@@ -83,7 +83,7 @@
     return box;
   }
 
-  /** Les tuiles : un clic ouvre (ou ajoute), comme Start. */
+  /** Les tuiles : un clic ouvre (ou ajoute), comme Valider. */
   function grid(v, act) {
     const box = el('div', 'jx-grid');
     v.tiles.forEach((tile, i) => {
@@ -266,7 +266,7 @@
         box.append(remote);
       }
     }
-    if (!desktop && v.mode === 'running' && v.open) box.append(el('p', 'ap-muted ap-dim-note', v.open.note));
+    if (!desktop && v.mode === 'running' && v.open?.note) box.append(el('p', 'ap-muted ap-dim-note', v.open.note));
     return box;
   }
 

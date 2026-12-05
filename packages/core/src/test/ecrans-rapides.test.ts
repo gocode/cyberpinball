@@ -13,6 +13,7 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import { PARTIES, parcoursEcrans } from './ecrans-rapides-banc';
 import { REPO_ROOT } from './i18n-scan';
+import { withoutInternal } from './interne';
 import { removeTempDir } from './temp-dir';
 
 const APP_SRC = path.join(REPO_ROOT, 'app', 'src');
@@ -81,7 +82,7 @@ test('une construction ne relit le disque qu’à l’ouverture de l’écran : 
 });
 
 // Le parcours des écrans est découpé en parties (ecrans-rapides-banc.ts), une par fichier de test : celui-ci passe la première.
-test('le parcours du banc est découpé en autant de parties que de fichiers de test, et le banc connaît les mêmes', () => {
+test('le parcours du banc est découpé en autant de parties que de fichiers de test, et le banc connaît les mêmes', { skip: withoutInternal() }, () => {
   const banc = fs.readFileSync(path.join(REPO_ROOT, 'interne', 'demos', 'banc-ecrans-rapides.cjs'), 'utf8');
   assert.ok(banc.includes(`const PARTIES = [${PARTIES.map((p) => `'${p}'`).join(', ')}];`), 'le banc et ecrans-rapides-banc.ts ont les mêmes parties');
   const dir = path.join(REPO_ROOT, 'packages', 'core', 'src', 'test');

@@ -268,6 +268,7 @@ On first start, the wizard runs through every step. Afterwards, System menu > "M
 ### LED and feedback (DOF)
 
 - **Controllers recognised without sending them anything** (Pinscape, LedWiz, Teensy, DudesCab, PacLed…), the VPX DOF plugin turned on, and what keeps an LED from lighting stated plainly (missing configuration, controller without its file, undeclared Teensy).
+- **Dude’s Cab MX in the table menu.** With LED animations enabled, Cyber Pinball reads the strips from a single connected Dude’s Cab in MX mode. The menu uses the configured geometry and brightness, then releases the USB interface for DOF before a game starts.
 - **The configtool configuration** is fetched in "Get" and imports itself; the old one is backed up.
 - **Addressable LEDs (WS2812)**: describe your strips (Teensy, Wemos D1, or Art-Net to WLED on an ESP32) and Cyber Pinball writes the DOF `Cabinet.xml`, never replacing a hand-written file.
 - **A table's diagnosis** points out a ROM with no DOF effects; the VPX settings choose, for the knocker or the shaker, the table's sound, the cabinet or both.

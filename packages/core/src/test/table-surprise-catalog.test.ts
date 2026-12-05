@@ -159,7 +159,7 @@ test('S23–S28 : raccordement commun avant await ; continuations Zen repassent 
   const play = src.slice(src.indexOf('async function play(table'), src.indexOf('async function publishScores'));
   assert.ok(play.indexOf('launchReservation.reserve()') < play.indexOf('await backups.yieldToGame()'));
   assert.ok(play.indexOf('if (reserved && !launchReservation.owns(reserved)) return undefined;') < play.indexOf('launchReservation.reserve()'), 'un ancien jeton ne peut jamais acquérir une nouvelle réservation');
-  assert.match(play, /finally \{ launchReservation.release\(owner\); \}/);
+  assert.match(play, /finally \{\s*launchReservation\.release\(owner\);/, 'la réservation se libère en premier, quoi qu’il arrive');
   assert.match(src, /pendingPlay = \{ frontends: \[\], play: \(\) => play\(table, autoStopAfterMs, mode, \{\}, undefined, true\)/);
   assert.match(src, /if \(surprise.busy \|\| \(state.phase === 'menu' && launchReservation.busy\)\) \{\s*if \(action.type === 'key' && surpriseCancelKey/);
   assert.ok(play.indexOf('launchReservation.owns(owner)', play.indexOf('await backups.yieldToGame()')) > play.indexOf('await backups.yieldToGame()'));

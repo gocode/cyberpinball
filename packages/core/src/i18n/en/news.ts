@@ -5,8 +5,8 @@ export const messages: Record<string, string> = {
   // Jeux (04/12/2026)
   'Des jeux sur la borne': 'Games on the cabinet',
   'Une entrée Jeux dans la roue : des jeux gratuits et les tiens, joués avec les boutons de la borne.': 'A Games entry on the wheel: free games and your own, played with the cabinet buttons.',
-  'Le médaillon Jeux ouvre la grille au fronton et la fiche du jeu au playfield : les flippers choisissent, Start joue, Start tenu ou un MagnaSave ouvre ses réglages.':
-    'The Games medallion opens the grid on the backglass and the game’s card on the playfield: the flippers pick, Start plays, Start held or a MagnaSave opens its settings.',
+  'Le médaillon Jeux ouvre la grille au fronton et la fiche du jeu au playfield : les flippers choisissent, Valider joue, Valider tenu ou un MagnaSave libre ouvre ses réglages.':
+    'The Games medallion opens the grid on the backglass and the game’s card on the playfield: the flippers pick, Confirm plays, Confirm held or a free MagnaSave opens its settings.',
   '« Ajouter un jeu » propose des jeux gratuits, pris chez leur auteur et vérifiés, ou le programme d’un jeu déjà installé sur la borne.':
     '“Add a game” offers free games, taken from their author and checked, or the program of a game already installed on the cabinet.',
   'En jeu, les boutons de la borne envoient ses touches ; Exit maintenu 1 s le ferme et revient à la roue.': 'In a game, the cabinet buttons send its keys; Exit held 1 s closes it and returns to the wheel.',

@@ -60,6 +60,10 @@ const pageHas = async (win, text) => {
   }
   return false;
 };
+/** Attend (au plus 20 s) qu'un fait soit vrai : une fenêtre neuve n'a pas d'adresse avant d'avoir chargé sa page, ce qui dépasse tout délai fixe sur un poste chargé. */
+const until = async (ok) => {
+  for (let i = 0; i < 100 && !ok(); i++) await wait(200);
+};
 app.whenReady().then(async () => {
   try {
     const core = require(path.join(repo, 'packages', 'core', 'dist', 'index.js'));
@@ -110,6 +114,7 @@ app.whenReady().then(async () => {
     // 2. Allumé en détaillé, automatique : le backglass.
     debug.update({ mode: 'detailed' });
     await wait(2500);
+    await until(() => overlays().length > 0);
     const win = overlays()[0];
     facts.allume = { windows: overlays().length, layout: debug.view()?.layout ?? null };
     if (win) {
@@ -150,7 +155,9 @@ app.whenReady().then(async () => {
     // 4. Un écran choisi : le DMD ne porte que la bande.
     debug.update({ screen: 'dmd' });
     await wait(1500);
-    facts.dmd = { layout: debug.view()?.layout ?? null, windows: overlays().length, bounds: overlays()[0]?.getBounds() ?? null };
+    // La bande, et elle seule : l'ancienne fenêtre peut encore être là pendant que la neuve charge.
+    await until(() => overlays().length === 1 && overlays()[0].getBounds().width === zones.dmd.zone.width);
+    facts.dmd ={ layout: debug.view()?.layout ?? null, windows: overlays().length, bounds: overlays()[0]?.getBounds() ?? null };
     debug.update({ screen: 'auto' });
 
     save('4');
@@ -166,6 +173,7 @@ app.whenReady().then(async () => {
       await wait(120);
     }
     await wait(1200);
+    await until(() => overlays().length === 1 && overlays()[0].getBounds().width !== zones.dmd.zone.width);
     const view = debug.view();
     facts.partie = { layout: view?.layout ?? null, blocks: view?.blocks.map((b) => b.kind) ?? [], head: view?.head ?? null, parts: view?.parts.map((p) => p.text) ?? [] };
     const cad = view?.blocks.find((b) => b.kind === 'cadence');
@@ -188,7 +196,8 @@ app.whenReady().then(async () => {
     // 7. Éteint de nouveau : tout part.
     debug.update({ mode: 'off' });
     await wait(1500);
-    facts.fin = { windows: overlays().length, env: debug.env() };
+    await until(() => BrowserWindow.getAllWindows().every((w) => w.isDestroyed()));
+    facts.fin ={ windows: overlays().length, env: debug.env() };
     facts.journal = log;
     done(0);
   } catch (error) {

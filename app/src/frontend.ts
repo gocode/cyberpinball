@@ -574,6 +574,7 @@ import { syncRelaunchWatcher, watchDesktopButton, watchStartHold } from './start
 import { createPowerMenu } from './power';
 import { readWakeDevices } from './arcade-hours';
 import { createLedService } from './led-live';
+import { discoverDudesCabMx, dudesCabPlugged, isDudesCabMx, type DudesCabMxDevice } from './led-dudescab-mx';
 import { capDofLeds, loadEventSettings, openTap, scriptCallsNoDof, startTap, tapMode, tapPlanned, type DofButton, type DofTapDeps, type DofTapGame, type DofTapMode } from './dof-evenements-jeu';
 import { ledsHaveRom, rememberPinmame, rememberedPinmame, watchPinmame } from './led-rom';
 import { installationHintsIfKnown } from './installation-hints';
@@ -1784,7 +1785,38 @@ const framingHost = {
   current: () => loadCabinet(loc.dataDir)?.framing,
 };
 // LED adressables hors partie : le port série est rendu à DOF dès qu'une partie se prépare (broadcast).
-const ledService = createLedService({ log: (line) => console.warn(line) });
+let dudesCabMxDevice: DudesCabMxDevice | undefined;
+let dudesCabMxDiscovery: Promise<void> | undefined;
+let dudesCabMxRetryAt = 0;
+const ledService = createLedService({
+  log: (line) => console.warn(line),
+  openDudesCabMx: (leds) => {
+    if (!dudesCabMxDevice || JSON.stringify(dudesCabMxDevice.leds) !== JSON.stringify(leds)) throw new Error(t('Les bandes de la DudesCab ont changé : elles seront relues dans un instant.'));
+    return dudesCabMxDevice.open();
+  },
+});
+function dudesCabMxMenuAllowed(): boolean {
+  return process.platform === 'win32' && !OFFSCREEN && !closing && !desktop.active && !launchReservation.busy && !nightMode?.on() &&
+    state.phase !== 'loading' && state.phase !== 'playing';
+}
+function dudesCabMxMenuLeds(): CabinetLeds | undefined {
+  if (!dudesCabMxMenuAllowed()) return undefined;
+  if (!dudesCabMxDevice && !dudesCabMxDiscovery && Date.now() >= dudesCabMxRetryAt) {
+    const install = vpxInstall(loc);
+    if (!install) return undefined;
+    dudesCabMxRetryAt = Date.now() + 30000;
+    if (!dudesCabPlugged(usbDevices())) return undefined;
+    dudesCabMxDiscovery = discoverDudesCabMx(install.exe).then((device) => {
+      dudesCabMxDevice = device;
+      if (device && dudesCabMxMenuAllowed()) ledAnimations.update(ledContext());
+    }).catch((error: Error) => console.warn(`Dude’s Cab MX: ${error.message}`))
+      .finally(() => { dudesCabMxDiscovery = undefined; });
+  }
+  return dudesCabMxDevice?.leds;
+}
+ledService.onStatus((status) => {
+  if (status.state === 'error' && isDudesCabMx(ledService.leds)) dudesCabMxDevice = undefined;
+});
 // Partie sur une table sans ROM (dof-evenements-jeu.ts) : relais vers libdof pour une table originale que la
 // config DOF connaît, sinon profil générique (le port reste alors à Cyber Pinball pour elle seule).
 // La config DOF se relit au plus toutes les 5 s (lue à chaque état envoyé pendant une partie).
@@ -1913,7 +1945,7 @@ const ledAnimations = createLedAnimations({
       const setup = readDof(loc);
       savedLedsMemo = { at: Date.now(), leds: setup?.cabinet ? ledsFromCabinet(setup.cabinet) : undefined };
     }
-    return savedLedsMemo.leds;
+    return savedLedsMemo.leds ?? dudesCabMxMenuLeds();
   },
   log: (line) => console.warn(line),
 });
@@ -2091,13 +2123,14 @@ const library = createLibrary({
     const png = await jukeboxPlayer.onlineCapture();
     const game = rootAccess.window();
     const rootPng = game ? (await game.webContents.capturePage()).toPNG() : undefined;
-    return [...(png ? [{ name: 'en-ligne', png }] : []), ...(rootPng ? [{ name: 'root-access', png: rootPng }] : [])];
+    const rhythm = await Promise.all(rhythmGame.windows().map(async ([role, win]) => ({ name: `diapason-${role}`, png: (await win.webContents.capturePage()).toPNG() })));
+    return [...(png ? [{ name: 'en-ligne', png }] : []), ...(rootPng ? [{ name: 'root-access', png: rootPng }] : []), ...rhythm];
   },
 });
 
 /**
- * Jeu de rythme du Juke-box (rythme.ts, prototype) : ses propres fenêtres par-dessus le menu, ouvert
- * au lancement par --rythme. Fermé, le menu reprend le premier plan.
+ * Diapason, le jeu de rythme (rythme.ts) : ses propres fenêtres par-dessus le menu, ouvert depuis la
+ * rubrique Jeux (ou au lancement par --rythme). Fermé, le menu reprend le premier plan.
  */
 const rhythmGame = createRhythmGame({
   screens: () => {
@@ -4829,6 +4862,8 @@ const gamesMenu = createGamesMenu({
   silence: () => {
     if (jukeboxPlayer.active()) jukeboxPlayer.close();
   },
+  // Diapason, le jeu de rythme livré : il ouvre ses propres fenêtres et dit quand il se ferme.
+  builtin: (module) => (module === 'rythme' ? { open: (closed) => rhythmGame.open(closed), close: () => rhythmGame.close() } : undefined),
   downloads: library.downloads.manager,
   log: (line) => console.log(line),
 });
@@ -5927,7 +5962,7 @@ export function startFrontend(): void {
   } else if (startupScreens) openStartupScreens(startupScreens);
   // Relance par le menu lui-même (retour du bureau, langue…) : la table et la rubrique d'avant.
   resumeMenuPlace(readResume(process.argv), Boolean(startupScreens));
-  // Jeu de rythme (prototype) : ouvert d'emblée à la demande, en attendant son entrée dans le menu.
+  // Jeu de rythme : ouvert d'emblée à la demande (essais et démonstrations).
   if (process.argv.includes('--rythme')) setTimeout(() => rhythmGame.open(), 1500);
 
   const stress = process.env.CYBERPINBALL_STRESS;
@@ -7108,6 +7143,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   if (!install && table.emulator === 'vpx') return undefined;
   // Une sauvegarde automatique cède la place (elle reprendra au prochain moment libre) ; une sauvegarde
   // à la main ou une restauration en cours : la partie écrirait ses scores pendant la copie.
+  await dudesCabMxDiscovery;
+  if (isDudesCabMx(ledService.leds)) await ledService.stop();
   await backups.yieldToGame();
   if (!launchReservation.owns(owner) || (reserved && reservedContext !== surpriseContext())) return undefined;
   if (!parental.tableAllowed(table.id) || !guestTableAllowed(table)) return undefined;
@@ -7929,7 +7966,10 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     // Une préparation annulée ne revient pas plus tard avec un ancien message d'erreur.
     if (reserved && !launchReservation.owns(owner)) return undefined;
     throw error;
-  } finally { launchReservation.release(owner); }
+  } finally {
+    launchReservation.release(owner);
+    ledAnimations.update(ledContext());
+  }
 }
 
 /**
@@ -9568,6 +9608,7 @@ function broadcast(): void {
   const tapOwns = gameLeds !== undefined ? gameLeds !== 'dof' && gameLeds.ownsLeds() : Boolean(tapTable && tapPlanned(dofTapDeps, hasRomOf(tapTable), b2sNameOf(tapTable), !hasRomOf(tapTable) && tableCallsNoDof(tapTable)));
   if (gameOn && !tapOwns) void ledService.gameStarted();
   else if (!gameOn) ledService.gameEnded();
+  if (!gameOn && !dudesCabMxMenuAllowed() && isDudesCabMx(ledService.leds) && ledService.status().state === 'running') void ledService.stop();
   ledAnimations.update(ledContext());
   // Le Juke-box joue partout hors partie (04/12/2026) : quitter son écran (roue, gestion, Menu système,
   // fiches…) garde la musique en fond, clip retiré ; une partie lancée, de quelque chemin que ce soit

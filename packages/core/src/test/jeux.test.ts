@@ -14,6 +14,7 @@ import {
   joystickCode,
   addCatalogEntry,
   addOwnEntry,
+  BUILTIN_GAMES,
   buildZip,
   catalogGame,
   GAME_CATALOG,
@@ -27,11 +28,13 @@ import {
   gamesFolder,
   HIDE_JOYSTICK_ENV,
   installCatalogGame,
+  isBuiltinGame,
   isGameInstalled,
   loadGames,
   moveGameEntry,
   needsAdmin,
   PROFILE_KEYS,
+  removeGameEntry,
   saveGames,
   uninstallCatalogGame,
   updateGameEntry,
@@ -56,7 +59,7 @@ test('catalogue : chaque jeu pris chez son auteur, taille et empreinte figées, 
   }
 });
 
-test('liste : écrite, relue, ordonnée ; les entrées prévues (intégré, émulateur) sont gardées', () => {
+test('liste : écrite, relue, ordonnée ; les entrées illisibles sont écartées', () => {
   const dir = temp();
   let store = addCatalogEntry(empty(), catalogGame('x-moto')!);
   const own = addOwnEntry(store, { name: 'Mon Jeu Été !', exe: 'C:\\Jeux\\mon\\jeu.exe', profile: 'aucun', screen: 'playfield' });
@@ -71,7 +74,32 @@ test('liste : écrite, relue, ordonnée ; les entrées prévues (intégré, ému
   assert.deepEqual(read.games.map((g) => g.id), ['rythme', 'x-moto', 'mon-jeu-ete']);
   assert.equal(read.games[0]!.module, 'rythme');
   fs.writeFileSync(path.join(dir, 'jeux.json'), JSON.stringify({ games: [{ id: 'inconnu', kind: 'catalogue', name: 'x' }, { id: 'sans-exe', kind: 'ajoute', name: 'y' }, 4] }));
-  assert.deepEqual(loadGames(dir).games, []);
+  assert.deepEqual(loadGames(dir).games.map((g) => g.id), ['diapason']);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('jeu intégré : Diapason à la liste sans rien installer, à la place que lui donne le joueur, et il y reste', () => {
+  const dir = temp();
+  assert.deepEqual(BUILTIN_GAMES.map((b) => b.module), ['rythme']);
+  const first = loadGames(dir);
+  assert.deepEqual(first.games.map((g) => [g.id, g.kind, g.module, g.name]), [['diapason', 'integre', 'rythme', 'Diapason']]);
+  assert.ok(isBuiltinGame(first.games[0]!));
+  assert.equal(gameLaunch(first.games[0]!, 'J', { width: 1, height: 1 }), undefined, 'aucun programme : le front-end l’ouvre');
+  assert.deepEqual(removeGameEntry(first, 'diapason'), first);
+  const moved = moveGameEntry(addCatalogEntry(first, catalogGame('x-moto')!), 'x-moto', -1);
+  saveGames(dir, moved);
+  assert.deepEqual(loadGames(dir).games.map((g) => g.id), ['x-moto', 'diapason'], 'une seule fois, à sa place');
+  assert.equal(addOwnEntry(empty(), { name: 'Diapason', exe: 'C:\\d.exe', profile: 'aucun', screen: 'backglass' }).id, 'diapason-2', 'identité réservée');
+  // Un jeu ajouté sous ce nom avant que le jeu intégré existe : les deux restent, le sien se retire.
+  saveGames(dir, { version: 1, games: [{ ...first.games[0]!, kind: 'ajoute', module: undefined, exe: 'C:\\d.exe' }] });
+  const both = loadGames(dir);
+  assert.deepEqual(both.games.map((g) => [g.id, g.kind]), [['diapason', 'ajoute'], ['diapason-2', 'integre']]);
+  assert.deepEqual(removeGameEntry(both, 'diapason').games.map((g) => g.id), ['diapason-2']);
+  // Le jeu intégré d'une version plus récente : gardé, et retirable.
+  const later = { ...first.games[0]!, id: 'futur', module: 'futur' };
+  saveGames(dir, { version: 1, games: [later] });
+  assert.deepEqual(loadGames(dir).games.map((g) => g.id), ['futur', 'diapason']);
+  assert.ok(!isBuiltinGame(later));
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
