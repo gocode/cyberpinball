@@ -59,6 +59,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runAfterFinal } from './apres-finale.mjs';
 import { auditRepository } from './audit-publication.mjs';
+import { outilsWindowsEnTete } from './chemin-windows.mjs';
 import { localDate } from './date-locale.mjs';
 import { loadPrivateKey } from './cle-publication.mjs';
 import { lockBuild, zipProblems } from './paquet-application.mjs';
@@ -74,6 +75,7 @@ import { signatureConfigured } from './signature.mjs';
 import { bulletPoints, changelogNotes, changelogSections, fragmentNotes } from './traductions.mjs';
 import { FRAGMENTS_DIR, applyVersion, foldFragments, nextVersion, notesVersion } from './version-suivante.mjs';
 
+outilsWindowsEnTete();
 const require = createRequire(import.meta.url);
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const release = path.join(repo, 'release');

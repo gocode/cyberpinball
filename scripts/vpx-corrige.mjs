@@ -25,6 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { cmakePath } from './casque-vr.mjs';
 import { filesFingerprint, matchingBuild, saveBuild } from './vpx-cache.mjs';
+import { windowsTar } from './paquet-application.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { copyTree } = createRequire(import.meta.url)(path.join(repo, 'packages', 'core', 'dist', 'copytree.js'));
@@ -95,7 +96,7 @@ function fetchTarball(url, name, dest, exclude = []) {
   }
   fs.rmSync(dest, { recursive: true, force: true });
   fs.mkdirSync(dest, { recursive: true });
-  run('tar.exe', ['-xzf', archive, '-C', dest, ...exclude.flatMap((e) => ['--exclude', e])], dest, `extraction de ${name}`);
+  run(windowsTar(), ['-xzf', archive, '-C', dest, ...exclude.flatMap((e) => ['--exclude', e])], dest, `extraction de ${name}`);
   const [inner] = fs.readdirSync(dest);
   return path.join(dest, inner);
 }
@@ -211,7 +212,7 @@ function officialPluginDir(name, dll) {
       fs.renameSync(`${zip}.part`, zip);
     }
     fs.mkdirSync(path.join(dir, 'x'), { recursive: true });
-    run('tar.exe', ['-xf', zip, '-C', path.join(dir, 'x')], dir, 'extraction de VPX 10.8.1-5436 officiel');
+    run(windowsTar(), ['-xf', zip, '-C', path.join(dir, 'x')], dir, 'extraction de VPX 10.8.1-5436 officiel');
   });
   const found = (function find(dir) {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {

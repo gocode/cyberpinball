@@ -15,6 +15,7 @@ import { createRequire } from 'node:module';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { githubToken, missingTokenMessage } from './jeton-github.mjs';
+import { windowsTar } from './paquet-application.mjs';
 import { VPX_BASE, VPX_CORRIGE_SOURCE, vpxCorrigeSrcDir, vpxCorrigeWorkDir } from './vpx-corrige.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -42,7 +43,7 @@ export function vpxSourcesArchive() {
   if (fs.existsSync(license)) fs.copyFileSync(license, path.join(stage, 'LICENSE-VPX'));
   const zip = path.join(out, VPX_SOURCES_NAME);
   fs.rmSync(zip, { force: true });
-  const r = spawnSync('tar.exe', ['-a', '-cf', zip, '-C', stage, '.'], { stdio: 'inherit', windowsHide: true });
+  const r = spawnSync(windowsTar(), ['-a', '-cf', zip, '-C', stage, '.'], { stdio: 'inherit', windowsHide: true });
   if (r.status !== 0 || !fs.existsSync(zip)) throw new Error('archive des sources : échec de tar');
   fs.rmSync(stage, { recursive: true, force: true });
   return zip;
