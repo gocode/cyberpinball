@@ -88,8 +88,4 @@ export const messages: Record<string, string> = {
   'Favoris, fabricants, décennies, les tiennes.': 'Favourites, manufacturers, decades, your own.',
   'Choisir une collection': 'Choose a collection',
   'Valider affiche la collection sur la roue ; Retour revient au médaillon.': 'Confirm shows the collection on the wheel; Back goes back to the medallion.',
-  'Collections dans la roue : affichées': 'Collections on the wheel: shown',
-  'Collections dans la roue : masquées': 'Collections on the wheel: hidden',
-  'Le médaillon Collections suit l’Arène en tête de chaque collection : Valider ouvre la liste des collections (Valider : le masquer)': 'The Collections medallion follows the Arena at the head of every collection: Confirm opens the list of collections (Confirm: hide it)',
-  'Les MagnaSave et Menu système › Tables › Collections changent toujours de collection (Valider : afficher le médaillon)': 'The MagnaSave buttons and System menu › Tables › Collections still change collection (Confirm: show the medallion)',
 };

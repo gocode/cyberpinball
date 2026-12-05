@@ -9,6 +9,8 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- You choose the order of the wheel medallions (Juke-box, Applications, Games, Community, Arena, Collections): System menu > Tables > Wheel > "Wheel medallions". Confirm picks up a medallion, the flippers move it, Confirm puts it down.
+- The same screen replaces the six "shown / hidden" lines: move a medallion below the last one to hide it, move it back up to restore it.
 - FullDMD screen: when a table backglass already shows the game score and messages itself (Back to the Future, for instance), the VPX DMD no longer draws them a second time on top. Cyber Pinball sets this before the game, for that table only; if you turn "ScoreView DMD overlay" back on for it, your choice is kept.
 - Absurd score (billions of billions of points) published after merely launching a table: ROM memory that was never written is no longer taken for a score. Nothing is read, published or counted towards your levels from it, and the value already kept disappears from your rankings.
 - Patched VPX, set 20: on WPC95 tables whose script reads ROM outputs 37 to 40, these outputs reach the table again. On Medieval Madness, the drawbridge goes down on the playfield, not only on the DMD, and the castle can be destroyed.

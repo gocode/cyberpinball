@@ -23,10 +23,6 @@ export const messages: Record<string, string> = {
   'Microsoft Edge est introuvable : réinstalle-le pour ouvrir tes applications sur la borne.': 'Microsoft Edge cannot be found: reinstall it to open your applications on the cabinet.',
 
   // Médaillon de la roue (Tables > Roue)
-  'Applications dans la roue : affichées': 'Applications on the wheel: shown',
-  'Applications dans la roue : masquées': 'Applications on the wheel: hidden',
-  'Le médaillon Applications suit le Juke-box : Netflix, YouTube et tes sites en plein écran sur la borne (Valider : le masquer)': 'The Applications medallion follows the Juke-box: Netflix, YouTube and your sites full screen on the cabinet (Confirm: hide it)',
-  'Sans le médaillon, tes applications ne s’ouvrent plus depuis la roue ; elles restent enregistrées (Valider : afficher le médaillon)': 'Without the medallion, your applications no longer open from the wheel; they stay saved (Confirm: show the medallion)',
   'Indisponible : Applications masquées dans la roue (Réglages de la roue)': 'Unavailable: Applications hidden from the wheel (wheel settings)',
 
   // Grille et fiche (applications-menu.ts)

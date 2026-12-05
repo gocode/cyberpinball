@@ -1,8 +1,8 @@
 // Menu système > Tables > Roue : tous les réglages de la roue des tables au même endroit
 // (demande du 12/11/2026 : « réunir dans un même menu toutes les options de la roue »).
 // Présentation (une des quatre roues, ou la liste), ordre des tables, table au démarrage, ce que
-// fait Start, logos animés (la table choisie seule, ou tous), couleur de chaque table, médaillon
-// Juke-box. Ils étaient dans « Médias, son et attente », qui garde le son, l'attente et le DMD.
+// fait Start, logos animés (la table choisie seule, ou tous), couleur de chaque table, médaillons
+// (ordre et affichage, wheel-medallions-menu.ts). Ils étaient dans « Médias, son et attente », qui garde le son, l'attente et le DMD.
 // Tout se règle aux boutons : Start change un choix ou ouvre la liste des valeurs, Exit revient.
 // Les réglages s'appliquent tout de suite et sont gardés dans <données>\medias.json.
 
@@ -22,6 +22,7 @@ import {
   type TableOrder,
 } from '@cyberpinball/core';
 import type { Action, Built, ProvidedSystemItem } from './library';
+import { createWheelMedallionsMenu, medallionsSummary, type WheelMedallionsHost } from './wheel-medallions-menu';
 
 export interface WheelSettingsHost {
   library: {
@@ -31,6 +32,9 @@ export interface WheelSettingsHost {
   settings(): MenuMediaSettings;
   /** Enregistre et applique (état renvoyé aux fenêtres). */
   save(next: MenuMediaSettings): void;
+  /** Boutons de la borne et médaillons retirés pour un moment (« Médaillons de la roue »). */
+  keys: WheelMedallionsHost['keys'];
+  blocked: WheelMedallionsHost['blocked'];
 }
 
 const heading = () => t('Roue');
@@ -93,13 +97,20 @@ const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase() + text.
  * Lignes de l'écran, dans l'ordre : un sous-écran revient sur sa ligne par son rang, tiré
  * d'ici (une ligne ajoutée ne décale pas les retours).
  */
-export const WHEEL_SETTINGS_ROWS = ['menuLayout', 'tableOrder', 'startTable', 'wheelStart', 'wheelMotion', 'tableColor', 'jukebox', 'applications', 'games', 'community', 'arena', 'collectionsMedallion'] as const;
+export const WHEEL_SETTINGS_ROWS = ['menuLayout', 'tableOrder', 'startTable', 'wheelStart', 'wheelMotion', 'tableColor', 'medallions'] as const;
 type Row = (typeof WHEEL_SETTINGS_ROWS)[number];
 const row = (key: Row) => WHEEL_SETTINGS_ROWS.indexOf(key);
 
 export function createWheelSettings(host: WheelSettingsHost): ProvidedSystemItem {
   const s = () => host.settings();
   const set = (patch: Partial<MenuMediaSettings>) => host.save({ ...s(), ...patch });
+  const medallions = createWheelMedallionsMenu({
+    openCustom: (build, at) => host.library.openCustom(build, at),
+    settings: s,
+    save: (next) => host.save(next),
+    keys: () => host.keys(),
+    blocked: (m) => host.blocked(m),
+  });
 
   function actions(): Action[] {
     const v = s();
@@ -149,53 +160,11 @@ export function createWheelSettings(host: WheelSettingsHost): ProvidedSystemItem
         icon: 'bulb',
         run: () => set({ tableColor: !v.tableColor }),
       },
-      jukebox: {
-        label: v.jukebox ? t('Juke-box dans la roue : affiché') : t('Juke-box dans la roue : masqué'),
-        detail: v.jukebox
-          ? t('Le médaillon Juke-box ouvre chaque collection de la roue, avant les tables (Valider : le masquer)')
-          : t('La roue ne montre que les tables ; tes playlists restent dans la gestion du Juke-box (Valider : afficher le médaillon)'),
-        icon: 'jukebox',
-        run: () => set({ jukebox: !v.jukebox }),
-      },
-      applications: {
-        label: v.applications ? t('Applications dans la roue : affichées') : t('Applications dans la roue : masquées'),
-        detail: v.applications
-          ? t('Le médaillon Applications suit le Juke-box : Netflix, YouTube et tes sites en plein écran sur la borne (Valider : le masquer)')
-          : t('Sans le médaillon, tes applications ne s’ouvrent plus depuis la roue ; elles restent enregistrées (Valider : afficher le médaillon)'),
-        icon: 'layout',
-        run: () => set({ applications: !v.applications }),
-      },
-      games: {
-        label: v.games ? t('Jeux dans la roue : affichés') : t('Jeux dans la roue : masqués'),
-        detail: v.games
-          ? t('Le médaillon Jeux suit les Applications : des jeux autres que des flippers, aux boutons de la borne (Valider : le masquer)')
-          : t('Sans le médaillon, tes jeux ne se lancent plus depuis la roue ; ils restent installés (Valider : afficher le médaillon)'),
-        icon: 'gamepad',
-        run: () => set({ games: !v.games }),
-      },
-      community: {
-        label: v.community ? t('Communauté dans la roue : affichée') : t('Communauté dans la roue : masquée'),
-        detail: v.community
-          ? t('Le médaillon Communauté suit le Juke-box, les Applications et les Jeux en tête de chaque collection : joueurs en ligne, messages, classements (Valider : le masquer)')
-          : t('La communauté reste dans Menu système › Communauté (Valider : afficher le médaillon)'),
-        icon: 'friends',
-        run: () => set({ community: !v.community }),
-      },
-      arena: {
-        label: v.arena ? t('Arène dans la roue : affichée') : t('Arène dans la roue : masquée'),
-        detail: v.arena
-          ? t('Le médaillon Arène suit la Communauté en tête de chaque collection : parties en direct, classements, progression (Valider : le masquer)')
-          : t('L’Arène reste dans Menu système › Arène (Valider : afficher le médaillon)'),
-        icon: 'trophy',
-        run: () => set({ arena: !v.arena }),
-      },
-      collectionsMedallion: {
-        label: v.collectionsMedallion ? t('Collections dans la roue : affichées') : t('Collections dans la roue : masquées'),
-        detail: v.collectionsMedallion
-          ? t('Le médaillon Collections suit l’Arène en tête de chaque collection : Valider ouvre la liste des collections (Valider : le masquer)')
-          : t('Les MagnaSave et Menu système › Tables › Collections changent toujours de collection (Valider : afficher le médaillon)'),
-        icon: 'star',
-        run: () => set({ collectionsMedallion: !v.collectionsMedallion }),
+      medallions: {
+        label: t('Médaillons de la roue : {summary}', { summary: medallionsSummary(v) }),
+        detail: t('L’ordre du Juke-box, des Applications, des Jeux, de la Communauté, de l’Arène et des Collections dans la roue, et ceux qu’on masque (Valider : ranger)'),
+        icon: 'move-right',
+        run: () => medallions.open(() => open(row('medallions'))),
       },
     };
     return WHEEL_SETTINGS_ROWS.map((key) => rows[key]);

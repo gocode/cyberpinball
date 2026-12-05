@@ -2157,7 +2157,7 @@ const rhythmGame = createRhythmGame({
 });
 
 /**
- * Juke-box (jukebox-player.ts) : le médaillon en tête de chaque collection de la roue, et le mode
+ * Juke-box (jukebox-player.ts) : son médaillon dans la roue, et le mode
  * Juke-box (la liste sur le plateau, le clip sur le fronton, le spectre sur le DMD). Retour ramène à la
  * roue, la musique s'arrête.
  */
@@ -2214,7 +2214,7 @@ function jukeboxMenu(): { open(playlist?: string): void } | undefined {
 // Une playlist qui attendait un téléchargement : « Revenir au Juke-box » rouvre le lecteur sur elle.
 library.downloads.opener('jukebox', (back) => openJukebox('playlist' in back && typeof back.playlist === 'string' ? back.playlist : undefined));
 
-/** Le médaillon Juke-box est dans la roue (réglage « Juke-box dans la roue », Menu système > Tables > Roue). */
+/** Le médaillon Juke-box est dans la roue (Tables > Roue > « Médaillons de la roue », ou les réglages du Juke-box). */
 function jukeboxShown(): boolean {
   return mediaSettings.jukebox;
 }
@@ -2224,7 +2224,7 @@ function onJukebox(): boolean {
   return jukeboxShown() && state.medallion === 'jukebox' && !attractTable() && !rootAccess.isOpen();
 }
 
-/** Le médaillon Communauté est dans la roue (réglage « Communauté dans la roue ») ; jamais en mode invité, qui ferme la communauté, ni en jeu local. */
+/** Le médaillon Communauté est dans la roue (Tables > Roue > « Médaillons de la roue ») ; jamais en mode invité, qui ferme la communauté, ni en jeu local. */
 function communityShown(): boolean {
   return mediaSettings.community && !guest.active && !localPlay();
 }
@@ -2248,7 +2248,7 @@ function onCommunity(): boolean {
 }
 
 /**
- * Le médaillon Arène est dans la roue (réglage « Arène dans la roue ») ; comme la Communauté, jamais
+ * Le médaillon Arène est dans la roue (Tables > Roue > « Médaillons de la roue ») ; comme la Communauté, jamais
  * en mode invité ni en jeu local (« Jouer en local » retire toute la partie sociale, niveaux compris).
  */
 function arenaShown(): boolean {
@@ -2261,7 +2261,7 @@ function onArena(): boolean {
 }
 
 /**
- * Le médaillon Collections est dans la roue (réglage « Collections dans la roue ») ; pas quand le
+ * Le médaillon Collections est dans la roue (Tables > Roue > « Médaillons de la roue ») ; pas quand le
  * mode invité impose une collection ou ferme le choix des collections.
  */
 function collectionsShown(): boolean {
@@ -2274,7 +2274,7 @@ function onCollections(): boolean {
 }
 
 /**
- * Le médaillon Applications est dans la roue (réglage « Applications dans la roue ») ; jamais en mode
+ * Le médaillon Applications est dans la roue (Tables > Roue > « Médaillons de la roue ») ; jamais en mode
  * invité : un site ouvert sort de ce que le propriétaire a permis (comptes, achats).
  */
 function applicationsShown(): boolean {
@@ -2286,7 +2286,7 @@ function onApplications(): boolean {
   return applicationsShown() && state.medallion === 'applications' && !attractTable() && !rootAccess.isOpen();
 }
 
-/** Le médaillon Jeux est dans la roue (réglage « Jeux dans la roue ») ; jamais en mode invité : un jeu est un programme à part. */
+/** Le médaillon Jeux est dans la roue (Tables > Roue > « Médaillons de la roue ») ; jamais en mode invité : un jeu est un programme à part. */
 function gamesShown(): boolean {
   return mediaSettings.games && !guest.active;
 }
@@ -2315,19 +2315,19 @@ function openAddFromWheel(): void {
 }
 
 /**
- * Les médaillons en tête de la roue, dans l'ordre : le Juke-box, les Applications (26/11/2026), les
- * Jeux (04/12/2026), la
- * Communauté, l'Arène (21/11/2026), puis les Collections (le plus près des tables).
+ * Les médaillons en tête de la roue, dans l'ordre choisi (Tables > Roue > « Médaillons de la roue »,
+ * wheelmedallions.ts), sans ceux que leur réglage ou le moment retire.
  */
 function wheelLeads(): Medallion[] {
-  return [
-    ...(jukeboxShown() ? (['jukebox'] as const) : []),
-    ...(applicationsShown() ? (['applications'] as const) : []),
-    ...(gamesShown() ? (['games'] as const) : []),
-    ...(communityShown() ? (['community'] as const) : []),
-    ...(arenaShown() ? (['arena'] as const) : []),
-    ...(collectionsShown() ? (['collections'] as const) : []),
-  ];
+  const shown: Record<Medallion, () => boolean> = {
+    jukebox: jukeboxShown,
+    applications: applicationsShown,
+    games: gamesShown,
+    community: communityShown,
+    arena: arenaShown,
+    collections: collectionsShown,
+  };
+  return mediaSettings.medallionOrder.filter((m) => shown[m]());
 }
 
 function selectedMedallion(): Medallion | undefined {
@@ -2616,7 +2616,7 @@ phoneRemote.setMenu({
 function remoteJukebox(): RemoteJukebox {
   const card = jukeboxCard();
   if (state.phase === 'loading' || state.phase === 'playing') return { open: false, title: card.title, detail: card.subtitle, reason: t('Après la partie') };
-  if (!jukeboxShown()) return { open: false, title: card.title, reason: t('Masqué de la roue : réglage « Juke-box dans la roue »') };
+  if (!jukeboxShown()) return { open: false, title: card.title, reason: t('Masqué de la roue : à remettre dans « Médaillons de la roue »') };
   const view = jukeboxPlayer.remoteView(REMOTE_ENTRIES_MAX);
   const time = jukeboxPlayer.time();
   return { open: Boolean(view), title: card.title, detail: card.subtitle, ...(view ? { view } : {}), ...(time ? { time } : {}) };
@@ -2782,7 +2782,7 @@ function openFailureReport(r: NonNullable<Message['report']>): void {
 }
 
 /**
- * Le menu des tables : le médaillon du Juke-box s'il est dans la roue, puis les tables de la
+ * Le menu des tables : les médaillons de la roue dans leur ordre, puis les tables de la
  * collection montrée. Toucher une table la choisit sur la roue ; la toucher encore fait Valider
  * (sa fiche, ou la partie en « jouer directement »).
  */
@@ -2791,12 +2791,15 @@ function wheelEntries(media = false): MenuEntries {
   const choose = guest.allows('menu.choose');
   const items: MenuEntry[] = [];
   const leads = wheelLeads();
-  if (leads.includes('jukebox')) items.push({ ...toRemoteEntry({ label: t('Juke-box'), detail: jukeboxCard().subtitle, icon: 'jukebox' }), pick: () => remotePickJukebox() });
-  if (leads.includes('applications')) items.push({ ...toRemoteEntry({ label: t('Applications'), detail: applicationsCard().subtitle, icon: 'layout' }), pick: () => remotePickApplications() });
-  if (leads.includes('games')) items.push({ ...toRemoteEntry({ label: t('Jeux'), detail: gamesCard().subtitle, icon: 'gamepad' }), pick: () => remotePickGames() });
-  if (leads.includes('community')) items.push({ ...toRemoteEntry({ label: t('Communauté'), detail: communityCard().subtitle, icon: 'friends' }), pick: () => remotePickCommunity() });
-  if (leads.includes('arena')) items.push({ ...toRemoteEntry({ label: t('Arène'), detail: arenaCard().subtitle, icon: 'trophy' }), pick: () => remotePickArena() });
-  if (leads.includes('collections')) items.push({ ...toRemoteEntry({ label: t('Collections'), detail: collectionsCard().subtitle, icon: 'star' }), pick: () => remotePickCollections() });
+  const medallionItems: Record<Medallion, () => MenuEntry> = {
+    jukebox: () => ({ ...toRemoteEntry({ label: t('Juke-box'), detail: jukeboxCard().subtitle, icon: 'jukebox' }), pick: () => remotePickJukebox() }),
+    applications: () => ({ ...toRemoteEntry({ label: t('Applications'), detail: applicationsCard().subtitle, icon: 'layout' }), pick: () => remotePickApplications() }),
+    games: () => ({ ...toRemoteEntry({ label: t('Jeux'), detail: gamesCard().subtitle, icon: 'gamepad' }), pick: () => remotePickGames() }),
+    community: () => ({ ...toRemoteEntry({ label: t('Communauté'), detail: communityCard().subtitle, icon: 'friends' }), pick: () => remotePickCommunity() }),
+    arena: () => ({ ...toRemoteEntry({ label: t('Arène'), detail: arenaCard().subtitle, icon: 'trophy' }), pick: () => remotePickArena() }),
+    collections: () => ({ ...toRemoteEntry({ label: t('Collections'), detail: collectionsCard().subtitle, icon: 'star' }), pick: () => remotePickCollections() }),
+  };
+  for (const medallion of leads) items.push(medallionItems[medallion]());
   if (!tables.length) items.push({ ...toRemoteEntry({ label: t('Ajouter une table'), icon: 'plus', ...(guest.allows('wheel.add-table') ? {} : { tone: 'quiet', detail: t('Fermé en mode invité') }) }), pick: () => remotePickAddTable() });
   for (const table of shelf.tables) {
     if (parental.tableProtected(table.id)) continue;
@@ -3363,7 +3366,16 @@ library.provideSystemItem('menu-media', menuSettings.item);
 library.provideSystemItem('menu-dmd', menuSettings.menuDmd);
 library.provideSystemItem('dmd-color', menuSettings.dmdColor);
 // Roue des tables (Tables > Roue) : présentation, ordre, Valider, logos animés, couleur, Juke-box ; dans medias.json aussi.
-library.provideSystemItem('wheel', createWheelSettings({ library, settings: () => mediaSettings, save: (next) => saveMediaSettings(next) }));
+library.provideSystemItem(
+  'wheel',
+  createWheelSettings({
+    library,
+    settings: () => mediaSettings,
+    save: (next) => saveMediaSettings(next),
+    keys: () => KEYS,
+    blocked: (m) => ((m === 'community' || m === 'arena') && localPlay() ? t('Retiré par « Jouer en local »') : undefined),
+  }),
+);
 // Réglages du Juke-box (Médias > Réglages du Juke-box, et depuis sa gestion) : sorties du son, visualiseur, médaillon.
 const jukeboxSettings = createJukeboxSettings({
   library,
@@ -4784,7 +4796,7 @@ const arenaMenu = createArenaMenu({
   navKeys: () => KEYS,
   zoneKeys: () => zoneSwitchKeys({ buttons, navigation }),
 });
-// Applications (applications-menu.ts, 26/11/2026) : le médaillon après le Juke-box, la grille des sites
+// Applications (applications-menu.ts, 26/11/2026) : son médaillon dans la roue, la grille des sites
 // ouverts dans Edge sur un écran de la borne. Sur le playfield, Windows tourne l'écran le temps de
 // l'application (display-orientation.ts, orientationForApp) pour que le site s'affiche à l'endroit ; les
 // voiles et les fenêtres du menu suivent le changement d'écrans (screen-guard.ts, followMenuScreens).
@@ -4831,7 +4843,7 @@ const applicationsMenu = createApplicationsMenu({
   edgeDownloadUrl: EDGE_DOWNLOAD_URL,
   log: (line) => console.log(line),
 });
-// Jeux (jeux-menu.ts, 04/12/2026) : le médaillon après les Applications, la grille des jeux autres que
+// Jeux (jeux-menu.ts, 04/12/2026) : son médaillon dans la roue, la grille des jeux autres que
 // des flippers ; le jeu prend un écran de la borne, les boutons lui sont envoyés, Exit tenu le ferme.
 const gamesMenu = createGamesMenu({
   dataDir: loc.dataDir,

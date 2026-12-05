@@ -36,7 +36,7 @@ test('jouer en local : toute l’Arène part, rubrique et médaillon (21/11/2026
   }
   // Le médaillon de la roue (et du téléphone, qui suit wheelLeads) : comme la Communauté.
   assert.match(frontendSource(), /function arenaShown\(\): boolean \{\s*return mediaSettings\.arena && !socialClosed\(\);/);
-  assert.match(frontendSource(), /\.\.\.\(arenaShown\(\) \? \(\['arena'\] as const\) : \[\]\)/);
+  assert.match(frontendSource(), /arena: arenaShown,/);
 });
 
 test('jouer en local : seule la part sociale de la Communauté et de l’Arène part, jamais la mise à jour ni le reste', () => {

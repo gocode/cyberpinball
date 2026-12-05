@@ -68,11 +68,6 @@ export const messages: Record<string, string> = {
   // Garde-fou des essais sans opérateur (install-vpx.ts)
   'Essai sans opérateur : pas de téléchargement de VPX': 'Unattended test: no VPX download',
 
-  // Médaillon de la roue (Tables > Roue)
-  'Communauté dans la roue : affichée': 'Community on the wheel: shown',
-  'Communauté dans la roue : masquée': 'Community on the wheel: hidden',
-  'Le médaillon Communauté suit le Juke-box, les Applications et les Jeux en tête de chaque collection : joueurs en ligne, messages, classements (Valider : le masquer)': 'The Community medallion follows the Juke-box, the Applications and the Games at the top of each collection: players online, messages, leaderboards (Confirm: hide it)',
-  'La communauté reste dans Menu système › Communauté (Valider : afficher le médaillon)': 'The community stays in System menu › Community (Confirm: show the medallion)',
   // L'affiche du médaillon (plateau, fronton), comme celle du Juke-box
   'Le flipper se joue à plusieurs': 'Pinball is better together',
   'Ta borne. Tes joueurs.': 'Your cabinet. Your players.',

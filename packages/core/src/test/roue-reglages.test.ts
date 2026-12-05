@@ -35,9 +35,8 @@ test('menu système : « Roue » est dans Tables, à côté des Collections', ()
   assert.equal(entries.indexOf('wheel'), entries.indexOf('collections') + 1);
 });
 
-// L'Arène (21/11/2026) entre la Communauté et les Collections, comme leurs médaillons dans la roue ;
-// les Applications (26/11/2026) entre le Juke-box et la Communauté, les Jeux (04/12/2026) après elles.
-const WHEEL_ROWS = ['menuLayout', 'tableOrder', 'startTable', 'wheelStart', 'wheelMotion', 'tableColor', 'jukebox', 'applications', 'games', 'community', 'arena', 'collectionsMedallion'];
+// Les médaillons (ordre et affichage) tiennent sur une ligne, qui ouvre leur écran (05/12/2026).
+const WHEEL_ROWS = ['menuLayout', 'tableOrder', 'startTable', 'wheelStart', 'wheelMotion', 'tableColor', 'medallions'];
 
 test('écran Roue : tous les réglages de la roue, et eux seuls ; plus aucun dans « Médias, son et attente »', () => {
   const { WHEEL_SETTINGS_ROWS } = require(path.join(REPO_ROOT, 'app', 'dist', 'wheel-settings.js')) as { WHEEL_SETTINGS_ROWS: readonly string[] };
@@ -60,6 +59,8 @@ test('écran Roue : chaque sous-écran revient sur sa ligne ; Start bascule les 
     library: { openCustom: (build: () => BuiltLike, at = 0) => opened.push({ build, at }), openSystem() {} },
     settings: () => settings,
     save: (next: MenuMediaSettings) => (settings = next),
+    keys: () => ({ previous: [], next: [], confirm: [] }),
+    blocked: () => undefined,
   });
   assert.match(item.detail ?? '', /logos animés : seulement la table choisie/);
   item.run();
@@ -81,6 +82,8 @@ test('écran Roue : chaque sous-écran revient sur sa ligne ; Start bascule les 
     }
     opened.at(-1)!.build().back();
     assert.equal(opened.at(-1)!.at, i, `${WHEEL_SETTINGS_ROWS[i]} : Exit revient sur sa ligne`);
+    // « Médaillons de la roue » n'est pas une liste de valeurs : son écran a son propre test.
+    if (WHEEL_SETTINGS_ROWS[i] === 'medallions') continue;
     opened.at(-2)!.build().actions[0]!.run();
     assert.equal(opened.at(-1)!.at, i, `${WHEEL_SETTINGS_ROWS[i]} : un choix revient sur sa ligne`);
     settings = snapshot;
