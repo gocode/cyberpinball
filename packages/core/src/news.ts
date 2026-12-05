@@ -98,7 +98,7 @@ export const NEWS: readonly NewsItem[] = [
       return [
         t('Le médaillon Jeux ouvre la grille au fronton et la fiche du jeu au playfield : les flippers choisissent, Valider joue, Valider tenu ou un MagnaSave libre ouvre ses réglages.'),
         t('« Ajouter un jeu » propose des jeux gratuits, pris chez leur auteur et vérifiés, ou le programme d’un jeu déjà installé sur la borne.'),
-        t('En jeu, les boutons de la borne envoient ses touches ; Exit maintenu 1 s le ferme et revient à la roue.'),
+        t('En jeu, tes boutons de navigation parcourent ses menus et reviennent en arrière ; Exit maintenu 1 s le ferme.'),
       ];
     },
     get where() { return t('Sur la roue : le médaillon Jeux'); },

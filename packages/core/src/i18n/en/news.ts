@@ -9,7 +9,7 @@ export const messages: Record<string, string> = {
     'The Games medallion opens the grid on the backglass and the game’s card on the playfield: the flippers pick, Confirm plays, Confirm held or a free MagnaSave opens its settings.',
   '« Ajouter un jeu » propose des jeux gratuits, pris chez leur auteur et vérifiés, ou le programme d’un jeu déjà installé sur la borne.':
     '“Add a game” offers free games, taken from their author and checked, or the program of a game already installed on the cabinet.',
-  'En jeu, les boutons de la borne envoient ses touches ; Exit maintenu 1 s le ferme et revient à la roue.': 'In a game, the cabinet buttons send its keys; Exit held 1 s closes it and returns to the wheel.',
+  'En jeu, tes boutons de navigation parcourent ses menus et reviennent en arrière ; Exit maintenu 1 s le ferme.': 'In a game, your navigation buttons move through its menus and go back; Exit held 1 s closes it.',
   'Sur la roue : le médaillon Jeux': 'On the wheel: the Games medallion',
   // Contrôle parental (28/11/2026)
   'Contrôle parental': 'Parental controls',

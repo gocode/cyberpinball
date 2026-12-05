@@ -11,6 +11,12 @@ son interface).
 
 ## 0.2.6
 
+- Position du DMD pendant une partie : le fond du FullDMD reste affiché au lieu de passer au noir, tu peux placer le DMD d'après lui.
+- DMD sur la roue : pendant le réglage, le média du FullDMD se voit autour des points dès l'ouverture.
+- Jeux : dans chaque jeu, les boutons de navigation de la borne (Précédent, Suivant, Valider, Retour), tels que tu les as réglés, parcourent ses menus, valident et reviennent en arrière ; ses autres actions prennent les boutons libres, Start seulement faute de mieux. Un téléphone qui attend se répond avec Valider ou Retour, même en jeu.
+- Jeux : chaque jeu du catalogue, et Diapason, a sa vraie image dans la grille, le catalogue et la fiche.
+- Jeux : X-Moto, injouable avec les boutons de la borne, sort du catalogue ; son installation faite par Cyber Pinball est retirée, avec son téléchargement.
+- Jeux : nouveau dessin du médaillon, une manette dans le rond, entourée d’un casse-briques.
 - Jeux : Diapason ouvre la liste, devant les autres jeux. Tu peux toujours le déplacer.
 - Aides à l'écran : les menus, fiches et messages disent "Valider" et "Retour" là où ils disaient "Start" et "Exit". Ce sont les boutons réglés pour l'interface de ta borne qui agissent, par exemple tes MagnaSave. "Start" et "Exit" ne nomment plus que les boutons du jeu, en partie ou dans un jeu lancé depuis la rubrique Jeux.
 - Télécommande du téléphone : ses boutons "Valider" et "Retour" sont traduits.

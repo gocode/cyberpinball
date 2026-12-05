@@ -137,7 +137,7 @@ function releve(changes: CabinetButtons): CabinetButtons {
 
 const joy = (button: number) => joystickCode('SDLJoy_00000000000000000000000000000000_1', button);
 
-function cabinet(changes: CabinetButtons, keys: Readonly<GameKeys>, options: { focus?: () => boolean; intercept?: (b: string) => boolean } = {}) {
+function cabinet(changes: CabinetButtons, keys: Readonly<GameKeys>, options: { focus?: () => boolean; intercept?: (button: string | undefined, code: string) => boolean; others?: [string, string][] } = {}) {
   const buttons = releve(changes);
   const down = new Set<number>();
   const sent: string[] = [];
@@ -145,7 +145,7 @@ function cabinet(changes: CabinetButtons, keys: Readonly<GameKeys>, options: { f
   let quits = 0;
   const stop = watchGameButtons({
     source: { buttons },
-    bindings: gameBindings({ buttons }, keys),
+    bindings: gameBindings({ buttons }, keys, options.others),
     system: {
       // Comme Windows : une touche envoyée se lit ensuite comme enfoncée.
       key: (vk: number, d: boolean) => {
@@ -167,7 +167,7 @@ function cabinet(changes: CabinetButtons, keys: Readonly<GameKeys>, options: { f
 const vk = (code: string) => windowsVk(code)!;
 
 test('encodeur : Start envoie Échap sans passer pour le bouton Exit de la borne', async () => {
-  const c = cabinet({ start: 'Digit1', exit: 'Escape' }, PROFILE_KEYS.course);
+  const c = cabinet({ start: 'Digit1', exit: 'Escape' }, { ...PROFILE_KEYS.course, start: 'Escape' });
   c.down.add(vk('Digit1'));
   await wait(GAME_EXIT_HOLD_MS + 200);
   c.down.delete(vk('Digit1'));
@@ -216,6 +216,16 @@ test('premier plan : rien n’est envoyé ailleurs, et tout ce qui est tenu est 
   focus = false;
   c.stop();
   assert.deepEqual(c.sent, [`${vk('ArrowRight')} bas`, `${vk('ArrowRight')} haut`]);
+});
+
+test('navigation au clavier hors des boutons de jeu : la touche relevée envoie celle du jeu', async () => {
+  const c = cabinet({ exit: 'Escape' }, PROFILE_KEYS.course, { others: [['KeyB', 'Escape']] });
+  c.down.add(vk('KeyB'));
+  await wait(100);
+  c.down.delete(vk('KeyB'));
+  await wait(150);
+  c.stop();
+  assert.deepEqual(c.sent, [`${vk('Escape')} bas`, `${vk('Escape')} haut`]);
 });
 
 test('téléphone à accepter : le bouton pris ne va pas au jeu', () => {

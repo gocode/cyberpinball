@@ -18,6 +18,7 @@ import {
   menuDmdKey,
   menuDmdPlaceFor,
   menuDmdPlaceOf,
+  menuDmdShowsMedia,
   menuDmdSpot,
   menuDmdValue,
   MENU_DMD_FILE,
@@ -50,6 +51,15 @@ test('réglage enregistré : sa place, masqué ou non ; masqué seul garde la pl
   const zone = { x: 0.1, y: 0.6, width: 0.8, height: 0.2, aspect: 4 };
   assert.deepEqual(menuDmdSpot(AUTO, { zone, at: '' }), { zone, hidden: false, own: true });
   assert.deepEqual(menuDmdSpot(AUTO, { hidden: true, at: '' }), { zone: AUTO, hidden: true, own: true });
+});
+
+test('pendant le réglage, le média FullDMD se voit autour des points, jamais du noir', () => {
+  const auto = { zone: AUTO, framed: false, media: true };
+  assert.equal(menuDmdShowsMedia(auto, { zone: { ...AUTO } }), false, 'sur la roue, la bande automatique reste sur du noir');
+  assert.equal(menuDmdShowsMedia(auto, { zone: { ...AUTO }, editing: 'DMD · 4:1' }), true, 'dès l’ouverture du réglage');
+  assert.equal(menuDmdShowsMedia(auto, { zone: { ...AUTO, y: AUTO.y + 0.1 } }), true, 'place déplacée');
+  assert.equal(menuDmdShowsMedia({ ...auto, media: false }, { zone: { ...AUTO }, editing: 'DMD · 4:1' }), false, 'sans média FullDMD, rien à montrer');
+  assert.equal(menuDmdShowsMedia({ ...auto, framed: true }, { zone: { ...AUTO } }), true, 'cadre trouvé sur le média');
 });
 
 test('ce qui s’enregistre : rien pour l’automatique, la place seulement si elle a bougé', () => {

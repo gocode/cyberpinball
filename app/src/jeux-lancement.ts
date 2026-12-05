@@ -130,7 +130,7 @@ export interface GameButtonsInput {
   /** Exit tenu : fermer le jeu. */
   quit(): void;
   /** Un bouton appuyé : vrai s'il est pris ailleurs (un téléphone à accepter), le jeu ne le reçoit pas. */
-  intercept?(button: GameButton): boolean;
+  intercept?(button: GameButton | undefined, code: string): boolean;
   /** Tout geste sur un bouton (l'écran assombri se rallume). */
   activity?(): void;
   log?(line: string): void;
@@ -153,7 +153,7 @@ export function watchGameButtons(input: GameButtonsInput): () => void {
     if (code && !buttonOf.has(code)) buttonOf.set(code, button);
   }
   const presser = new ZenKeyPresser(new Map([...bindings.joystick, ...bindings.keyboard]));
-  const polled = [...buttonOf.keys()].flatMap((code) => {
+  const polled = [...new Set([...buttonOf.keys(), ...bindings.keyboard.keys()])].flatMap((code) => {
     const vk = code.startsWith('SDLJoy_') ? undefined : windowsVk(code);
     return vk === undefined ? [] : [{ code, vk }];
   });
@@ -207,7 +207,7 @@ export function watchGameButtons(input: GameButtonsInput): () => void {
     if (down) held.add(code);
     else held.delete(code);
     const button = buttonOf.get(code);
-    if (down && button && input.intercept?.(button)) {
+    if (down && input.intercept?.(button, code)) {
       taken.add(code);
       return;
     }

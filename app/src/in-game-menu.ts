@@ -74,10 +74,11 @@ import {
   type VpxDisplayIdFormat,
 } from '@cyberpinball/core';
 import { bringToFront, hkcuSetValue, keysDown, listWindows, readProcessChannelVolumes, setProcessChannelVolumes, setProcessSessionVolume, setWindowBounds, tapKey, type WindowInfo } from '@cyberpinball/win-displays';
-import { app, ipcMain, type BrowserWindow, type Input } from 'electron';
+import { app, BrowserWindow, ipcMain, type Input } from 'electron';
 import { keyboardFollows } from './foreground';
 import { joystickButtonsHeld, onJoystickInput, watchJoystickButtons } from './joystick-input';
 import { keepOverlayOnScreen } from './cover-display';
+import { keepDrawnUnder } from './draw-under';
 import { createWindow, OFFSCREEN, windowRect } from './offscreen';
 import { startOutputVolumes, type OutputVolumeSession } from './output-volumes';
 import { startBackglassVolume, startPlayfieldVolume, type PlayfieldVolumeSession } from './playfield-volume';
@@ -418,6 +419,9 @@ export function createInGameMenu(opts: {
     });
     win.setContentProtection(true);
     win.setAlwaysOnTop(true, 'screen-saver');
+    // Ce que le calque recouvre reste dessiné : le fond du FullDMD sert à placer le DMD.
+    const under = keepDrawnUnder(win, windowRect(screen.bounds), BrowserWindow.getAllWindows());
+    if (under.length) opts.log(`Réglages en partie : sous le calque de l'écran ${screen.label}, gardées à l'écran : ${under.join(', ')}.`); // i18n-ignore : journal
     const sw: ScreenWindow = { win, index, loaded: false };
     win.webContents.once('did-finish-load', () => {
       sw.loaded = true;

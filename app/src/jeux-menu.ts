@@ -20,6 +20,7 @@ import * as path from 'node:path';
 import {
   addCatalogEntry,
   addOwnEntry,
+  BUILTIN_GAMES,
   catalogGame,
   collectionKeys,
   dropGameDownload,
@@ -36,16 +37,20 @@ import {
   gameKeyLabel,
   gameKeysOf,
   gameLaunch,
+  gameLayoutOf,
   gameProfileLabel,
   gamesFolder,
   gamesImageDir,
   installCatalogGame,
   isBuiltinGame,
   isGameInstalled,
+  keyLabel,
   loadGames,
   moveGameEntry,
+  navigationButtons,
   needsAdmin,
   removeGameEntry,
+  removeRetiredGames,
   saveGames,
   socialAgo,
   t,
@@ -87,7 +92,7 @@ export interface GameFace {
   name: string;
   art: GameArt | 'rythme';
   colors: readonly [string, string];
-  /** Image du jeu ajouté ; `icon` : une icône, montrée entière sur le dégradé. */
+  /** Image du jeu : livrée avec le front-end (catalogue, jeu intégré) ou choisie à l'ajout ; `icon` : une icône, montrée entière sur le dégradé. */
   image?: string;
   icon?: true;
 }
@@ -271,6 +276,15 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
     onDisk.own = new Set(store.games.filter((g) => g.kind === 'ajoute' && g.exe && fs.existsSync(g.exe)).map((g) => g.id));
   }
 
+  /** Les jeux sortis du catalogue : ce que Cyber Pinball en avait installé est retiré (la liste les oublie seule). */
+  function retire(): void {
+    try {
+      for (const id of removeRetiredGames(gamesDir())) log(`Jeux : ${id} sorti du catalogue, installation retirée`); // i18n-ignore : journal
+    } catch (error) {
+      log(`Jeux : retrait d'un jeu sorti du catalogue impossible (${(error as Error).message})`); // i18n-ignore : journal
+    }
+  }
+
   const save = (next: GamesStore) => {
     store = next;
     try {
@@ -293,12 +307,13 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
 
   function face(entry: GameEntry): GameFace {
     const known = entry.kind === 'catalogue' ? catalogGame(entry.id) : undefined;
-    if (known) return { id: entry.id, name: entry.name, art: known.art, colors: known.colors };
-    const look = entry.kind === 'integre' ? { art: 'rythme' as const, colors: ['#12414a', '#07191d'] as const } : PROFILE_ART[entry.profile];
+    if (known) return { ...catalogFace(known), id: entry.id, name: entry.name };
+    const builtin = entry.kind === 'integre' ? BUILTIN_GAMES.find((b) => b.module === entry.module) : undefined;
+    const look = entry.kind === 'integre' ? { art: 'rythme' as const, colors: ['#12414a', '#07191d'] as const, ...(builtin ? { image: builtin.image } : {}) } : PROFILE_ART[entry.profile];
     return { id: entry.id, name: entry.name, ...look, ...(entry.image ? { image: host.imageUrl(entry.image), ...(/-icone\.png$/.test(entry.image) ? { icon: true as const } : {}) } : {}) };
   }
 
-  const catalogFace = (game: CatalogGame): GameFace => ({ id: game.id, name: game.name, art: game.art, colors: game.colors });
+  const catalogFace = (game: CatalogGame): GameFace => ({ id: game.id, name: game.name, art: game.art, colors: game.colors, image: game.image });
 
   const screenName = (screen: GameScreen) => (screen === 'playfield' ? t('Playfield') : t('Fronton'));
   const screenChoice = (screen: GameScreen) => (screen === 'playfield' ? t('Playfield en portrait') : t('Fronton'));
@@ -324,9 +339,9 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
     return { line: t('{size} à télécharger', { size: formatSize(game.size) }), lineIcon: 'download' };
   }
 
-  /** Les touches du jeu, par bouton de la borne. */
+  /** Les touches du jeu, par bouton de la borne ; un bouton de navigation hors des boutons de jeu a sa ligne, sous son nom. */
   function buttonRows(entry: Pick<GameEntry, 'id' | 'kind' | 'profile' | 'keys'>): { key: string; text: string }[] {
-    const keys = gameKeysOf(entry);
+    const { keys, others } = gameLayoutOf(entry, host.cabinet());
     const pair = (left: GameButton, right: GameButton) => (keys[left] || keys[right] ? `${gameKeyLabel(keys[left])} / ${gameKeyLabel(keys[right])}` : '');
     const rows = [
       { key: t('Flippers'), text: pair('leftFlipper', 'rightFlipper') },
@@ -334,7 +349,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
       { key: t('Lanceur'), text: keys.plunger ? gameKeyLabel(keys.plunger) : '' },
       { key: t('Start'), text: keys.start ? gameKeyLabel(keys.start) : '' },
     ];
-    return rows.filter((r) => r.text);
+    return [...rows.filter((r) => r.text), ...others.map(([code, key]) => ({ key: keyLabel(code), text: gameKeyLabel(key) }))];
   }
 
   // ---------- La vue ----------
@@ -547,7 +562,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
   function runningView(r: Running): GamesView {
     const v = base('running', t('Jeux'));
     const rows = buttonRows(r.entry);
-    const exit = gameKeysOf(r.entry).exit;
+    const exit = gameKeysOf(r.entry, host.cabinet()).exit;
     if (exit) rows.push({ key: t('Exit, appui bref'), text: gameKeyLabel(exit) });
     v.open = {
       ...face(r.entry),
@@ -1068,17 +1083,19 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
     host.silence();
     const phone = host.phone;
     const source = host.cabinet();
+    const layout = gameLayoutOf(entry, source);
     const stop = watchGameButtons({
       source,
-      bindings: gameBindings(source, gameKeysOf(entry)),
+      bindings: gameBindings(source, layout.keys, layout.others),
       system: host.system,
       gameHasFocus: () => session.hasFocus(),
       quit,
-      // Un téléphone attend d'être accepté (codes comparés à l'écran) : le Start de la borne accepte, Exit refuse.
-      intercept: (button) => {
+      // Un téléphone attend d'être accepté (codes comparés à l'écran) : Valider accepte, Retour (ou Exit) refuse.
+      intercept: (button, code) => {
         if (!phone?.pending()) return false;
-        if (button === 'start') phone.accept();
-        else if (button === 'exit') phone.refuse();
+        const nav = navigationButtons(source);
+        if (code === nav.confirm) phone.accept();
+        else if (code === nav.back || button === 'exit') phone.refuse();
         else return false;
         return true;
       },
@@ -1386,12 +1403,15 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
     host.library.openCustom(build);
   }
 
+  /** Une icône par bouton : sans elle, chaque ligne ne montrerait que la coche de sa valeur. */
+  const BUTTON_ICONS = { leftFlipper: 'chevron-left', rightFlipper: 'chevron-right', leftMagna: 'move-left', rightMagna: 'move-right', plunger: 'plunger', start: 'start', exit: 'exit' } as const satisfies Record<GameButton, string>;
+
   function openCommands(id: string, from: () => void): void {
     const build = (): Built => {
       const entry = store.games.find((g) => g.id === id);
       if (!entry) return gridBuilt();
       const show = () => host.library.openCustom(build);
-      const keys = gameKeysOf(entry);
+      const keys = gameKeysOf(entry, host.cabinet());
       return {
         heading: t('Commandes'),
         subheading: entry.name,
@@ -1401,6 +1421,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
         actions: [
           {
             label: t('Modèle'),
+            icon: 'gamepad' as const,
             activeChoice: gameProfileLabel(entry.profile),
             detail: t('Valider : {choice}', { choice: gameProfileLabel(nextProfile(entry.profile)) }),
             key: 'profile',
@@ -1411,8 +1432,8 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
               show();
             },
           },
-          ...GAME_BUTTONS.map((button) => ({ label: gameButtonLabel(button), activeChoice: gameKeyLabel(keys[button]), key: `bouton:${button}`, run: () => openKey(id, button, show) })),
-          { label: t('Exit maintenu 1 s'), detail: t('Toujours réservé : il quitte le jeu'), tone: 'quiet' as const, key: 'hold', run: () => undefined },
+          ...GAME_BUTTONS.map((button) => ({ label: gameButtonLabel(button), icon: BUTTON_ICONS[button], activeChoice: gameKeyLabel(keys[button]), key: `bouton:${button}`, run: () => openKey(id, button, show) })),
+          { label: t('Exit maintenu 1 s'), icon: 'lock' as const, detail: t('Toujours réservé : il quitte le jeu'), tone: 'quiet' as const, key: 'hold', run: () => undefined },
           { label: t('Retour'), icon: 'back' as const, key: 'back', run: from },
         ],
         back: from,
@@ -1424,7 +1445,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
   function openKey(id: string, button: GameButton, from: () => void): void {
     const entry = store.games.find((g) => g.id === id);
     if (!entry) return from();
-    const current = gameKeysOf(entry)[button];
+    const current = gameKeysOf(entry, host.cabinet())[button];
     const choices = GAME_KEY_CHOICES.includes(current) ? GAME_KEY_CHOICES : [current, ...GAME_KEY_CHOICES];
     host.library.openCustom(
       () => ({
@@ -1487,6 +1508,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
   return {
     open(to) {
       back = to;
+      retire();
       store = loadGames(host.dataDir);
       at = 0;
       dialog = undefined;

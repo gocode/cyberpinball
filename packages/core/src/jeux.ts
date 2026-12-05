@@ -10,7 +10,8 @@
 import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
 import { catalogGame, type CatalogGame } from './jeux-catalogue';
-import { GAME_PROFILES, PROFILE_KEYS, type GameKeys, type GameProfile } from './jeux-commandes';
+import { GAME_BUTTONS, GAME_PROFILES, gameLayout, PROFILE_CONTROLS, type GameKeys, type GameLayout, type GameProfile } from './jeux-commandes';
+import type { ButtonsSource } from './buttons';
 import { gameInstallDir, gameSavesDir } from './jeux-installation';
 import { readKeptJson } from './store';
 import type { ScreenRect } from './youtube-account';
@@ -62,9 +63,11 @@ export interface BuiltinGameDef {
   /** Ce que le front-end ouvre. */
   module: string;
   name: string;
+  /** Son image, livrée avec le front-end (chemin sous app/renderer). */
+  image: string;
 }
 
-export const BUILTIN_GAMES: readonly BuiltinGameDef[] = [{ id: 'diapason', module: 'rythme', name: 'Diapason' }]; // i18n-ignore : nom du jeu
+export const BUILTIN_GAMES: readonly BuiltinGameDef[] = [{ id: 'diapason', module: 'rythme', name: 'Diapason', image: 'jeux-images/diapason.webp' }]; // i18n-ignore : nom du jeu
 
 /** Entrée d'un jeu intégré que cette version connaît. */
 export function isBuiltinGame(entry: Pick<GameEntry, 'kind' | 'module'>): boolean {
@@ -107,7 +110,7 @@ export function parseGameEntry(raw: unknown): GameEntry | undefined {
     if (value) entry[field] = value;
   }
   if (r.keys && typeof r.keys === 'object') {
-    const keys = Object.fromEntries(Object.entries(r.keys as Record<string, unknown>).filter(([b, k]) => b in PROFILE_KEYS.aucun && typeof k === 'string'));
+    const keys = Object.fromEntries(Object.entries(r.keys as Record<string, unknown>).filter(([b, k]) => (GAME_BUTTONS as readonly string[]).includes(b) && typeof k === 'string'));
     if (Object.keys(keys).length) entry.keys = keys as Partial<GameKeys>;
   }
   return entry;
@@ -220,10 +223,18 @@ export function moveGameEntry(store: GamesStore, id: string, delta: number): Gam
   return { ...store, games };
 }
 
-/** Les touches du jeu : modèle, puis celles propres au jeu du catalogue (sur son modèle d'origine), puis les réglages. */
-export function gameKeysOf(entry: Pick<GameEntry, 'id' | 'kind' | 'profile' | 'keys'>): GameKeys {
+/**
+ * Les touches d'un jeu sur la borne `source` : celles du catalogue ou du modèle, réparties d'après les
+ * boutons de navigation, puis les réglages du joueur bouton par bouton.
+ */
+export function gameLayoutOf(entry: Pick<GameEntry, 'id' | 'kind' | 'profile' | 'keys'>, source?: ButtonsSource): GameLayout {
   const known = entry.kind === 'catalogue' ? catalogGame(entry.id) : undefined;
-  return { ...PROFILE_KEYS[entry.profile], ...(known && known.profile === entry.profile ? known.keys : undefined), ...entry.keys };
+  const layout = gameLayout(source, known && known.profile === entry.profile ? known.controls : PROFILE_CONTROLS[entry.profile]);
+  return { ...layout, keys: { ...layout.keys, ...entry.keys } };
+}
+
+export function gameKeysOf(entry: Pick<GameEntry, 'id' | 'kind' | 'profile' | 'keys'>, source?: ButtonsSource): GameKeys {
+  return gameLayoutOf(entry, source).keys;
 }
 
 /** Variables qui cachent aux jeux bâtis sur SDL les manettes autres que XInput (celle de la borne, son capteur de secousses). */

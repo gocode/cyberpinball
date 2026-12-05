@@ -11,6 +11,7 @@ import { test } from 'node:test';
 import {
   buttonProblems,
   DEFAULT_BUTTONS,
+  defaultNavigation,
   joystickCode,
   addCatalogEntry,
   addOwnEntry,
@@ -24,6 +25,9 @@ import {
   gameInstallDir,
   gameKeysOf,
   gameLaunch,
+  gameLayout,
+  gameLayoutOf,
+  PROFILE_CONTROLS,
   gameSavesDir,
   gamesFolder,
   HIDE_JOYSTICK_ENV,
@@ -35,6 +39,8 @@ import {
   needsAdmin,
   PROFILE_KEYS,
   removeGameEntry,
+  removeRetiredGames,
+  RETIRED_GAMES,
   saveGames,
   uninstallCatalogGame,
   updateGameEntry,
@@ -61,17 +67,17 @@ test('catalogue : chaque jeu pris chez son auteur, taille et empreinte figées, 
 
 test('liste : écrite, relue, ordonnée ; les entrées illisibles sont écartées', () => {
   const dir = temp();
-  let store = addCatalogEntry(empty(), catalogGame('x-moto')!);
+  let store = addCatalogEntry(empty(), catalogGame('pixel-wheels')!);
   const own = addOwnEntry(store, { name: 'Mon Jeu Été !', exe: 'C:\\Jeux\\mon\\jeu.exe', profile: 'aucun', screen: 'playfield' });
   store = own.store;
   assert.equal(own.id, 'mon-jeu-ete');
   assert.equal(store.games[1]!.hideJoystick, false, 'un jeu à manette la garde');
-  assert.equal(addOwnEntry(store, { name: 'X-Moto', exe: 'C:\\x.exe', profile: 'tir', screen: 'backglass' }).id, 'x-moto-2', 'jamais l’identité d’un jeu du catalogue');
+  assert.equal(addOwnEntry(store, { name: 'Pixel Wheels', exe: 'C:\\x.exe', profile: 'tir', screen: 'backglass' }).id, 'pixel-wheels-2', 'jamais l’identité d’un jeu du catalogue');
   store = { ...store, games: [...store.games, { id: 'rythme', kind: 'integre', name: 'Rythme', module: 'rythme', screen: 'backglass', profile: 'aucun', hideJoystick: false, added: new Date().toISOString() }] };
   store = moveGameEntry(store, 'rythme', -5);
   saveGames(dir, store);
   const read = loadGames(dir);
-  assert.deepEqual(read.games.map((g) => g.id), ['rythme', 'x-moto', 'mon-jeu-ete']);
+  assert.deepEqual(read.games.map((g) => g.id), ['rythme', 'pixel-wheels', 'mon-jeu-ete']);
   assert.equal(read.games[0]!.module, 'rythme');
   fs.writeFileSync(path.join(dir, 'jeux.json'), JSON.stringify({ games: [{ id: 'inconnu', kind: 'catalogue', name: 'x' }, { id: 'sans-exe', kind: 'ajoute', name: 'y' }, 4] }));
   assert.deepEqual(loadGames(dir).games.map((g) => g.id), ['diapason']);
@@ -86,9 +92,9 @@ test('jeu intégré : Diapason à la liste sans rien installer, à la place que 
   assert.ok(isBuiltinGame(first.games[0]!));
   assert.equal(gameLaunch(first.games[0]!, 'J', { width: 1, height: 1 }), undefined, 'aucun programme : le front-end l’ouvre');
   assert.deepEqual(removeGameEntry(first, 'diapason'), first);
-  const moved = moveGameEntry(addCatalogEntry(first, catalogGame('x-moto')!), 'x-moto', -1);
+  const moved = moveGameEntry(addCatalogEntry(first, catalogGame('pixel-wheels')!), 'pixel-wheels', -1);
   saveGames(dir, moved);
-  assert.deepEqual(loadGames(dir).games.map((g) => g.id), ['x-moto', 'diapason'], 'une seule fois, à sa place');
+  assert.deepEqual(loadGames(dir).games.map((g) => g.id), ['pixel-wheels', 'diapason'], 'une seule fois, à sa place');
   assert.equal(addOwnEntry(empty(), { name: 'Diapason', exe: 'C:\\d.exe', profile: 'aucun', screen: 'backglass' }).id, 'diapason-2', 'identité réservée');
   // Un jeu ajouté sous ce nom avant que le jeu intégré existe : les deux restent, le sien se retire.
   saveGames(dir, { version: 1, games: [{ ...first.games[0]!, kind: 'ajoute', module: undefined, exe: 'C:\\d.exe' }] });
@@ -122,11 +128,11 @@ test('jeu intégré : en tête de liste, y compris d’une liste écrite avant',
 });
 
 test('touches : modèle, puis celles du jeu, puis les réglages du joueur', () => {
-  let store = addCatalogEntry(empty(), catalogGame('x-moto')!);
-  assert.equal(gameKeysOf(store.games[0]!).start, 'Enter');
-  store = updateGameEntry(store, 'x-moto', { keys: { plunger: 'KeyP' } });
+  let store = addCatalogEntry(empty(), catalogGame('pixel-wheels')!);
+  assert.equal(gameKeysOf(store.games[0]!).start, 'Space');
+  store = updateGameEntry(store, 'pixel-wheels', { keys: { plunger: 'KeyP' } });
   assert.equal(gameKeysOf(store.games[0]!).plunger, 'KeyP');
-  store = updateGameEntry(store, 'x-moto', { profile: 'tir', keys: undefined });
+  store = updateGameEntry(store, 'pixel-wheels', { profile: 'tir', keys: undefined });
   assert.deepEqual(gameKeysOf(store.games[0]!), PROFILE_KEYS.tir);
 });
 
@@ -137,8 +143,8 @@ test('lancement : écran et sauvegardes passés au jeu, manette cachée, jeu ajo
   assert.equal(surge.env.OPENSURGE_USER_PATH, gameSavesDir(games, 'open-surge'));
   assert.equal(surge.saves, gameSavesDir(games, 'open-surge'));
   assert.equal(surge.env.SDL_DIRECTINPUT_ENABLED, HIDE_JOYSTICK_ENV.SDL_DIRECTINPUT_ENABLED);
-  const moto = gameLaunch(addCatalogEntry(empty(), catalogGame('x-moto')!).games[0]!, games, { width: 1080, height: 1920 })!;
-  assert.ok(moto.args.includes('1080x1920'));
+  const gunroar = gameLaunch(addCatalogEntry(empty(), catalogGame('gunroar')!).games[0]!, games, { width: 1080, height: 1920 })!;
+  assert.deepEqual(gunroar.args.slice(-2), ['1080', '1920']);
   const own = addOwnEntry(empty(), { name: 'A', exe: path.join('C:', 'j', 'a.exe'), profile: 'aucun', screen: 'backglass' }).store.games[0]!;
   assert.deepEqual(gameLaunch(own, games, { width: 1, height: 1 }), { exe: own.exe, args: [], cwd: path.dirname(own.exe!), env: {} });
   assert.equal(gameLaunch({ ...own, kind: 'emulateur' }, games, { width: 1, height: 1 }), undefined);
@@ -158,6 +164,73 @@ test('boutons : joystick traduit, touche d’un encodeur seulement doublée si e
   assert.deepEqual(encoder.keyboard.get('Enter'), ['Space'], 'lanceur Entrée : le jeu attend Espace');
   assert.equal(encoder.keyboard.get('Escape'), undefined);
   assert.equal(encoder.exit.key, '', 'Échap arrive déjà au jeu');
+});
+
+/** Ce que chaque bouton de la borne envoie au jeu, boutons de navigation hors boutons de jeu compris. */
+const reachable = (layout: ReturnType<typeof gameLayout>) => new Set([...Object.values(layout.keys), ...layout.others.map(([, key]) => key)]);
+
+test('navigation d’origine : flippers pour avancer et reculer, Start valide, Exit revient', () => {
+  for (const game of GAME_CATALOG) {
+    const { keys, others } = gameLayout(undefined, game.controls);
+    assert.deepEqual([keys.leftFlipper, keys.rightFlipper, keys.start, keys.exit], ['ArrowLeft', 'ArrowRight', game.controls.validate, 'Escape'], game.id);
+    assert.deepEqual(others, [], game.id);
+    for (const action of game.controls.actions) assert.ok(Object.values(keys).includes(action.key), `${game.id} : ${action.key} sans bouton`);
+  }
+});
+
+test('navigation sur les MagnaSave : Valider et Retour naviguent aussi dans le jeu, Start en dernier recours', () => {
+  const source = { buttons: DEFAULT_BUTTONS, navigation: { ...defaultNavigation(DEFAULT_BUTTONS), confirm: DEFAULT_BUTTONS.rightMagna, back: DEFAULT_BUTTONS.leftMagna } };
+  for (const game of GAME_CATALOG) {
+    const { keys } = gameLayout(source, game.controls);
+    assert.deepEqual([keys.leftFlipper, keys.rightFlipper, keys.rightMagna, keys.leftMagna], ['ArrowLeft', 'ArrowRight', game.controls.validate, 'Escape'], game.id);
+    // Start ne sert que lorsque tous les autres boutons sont pris.
+    assert.ok(keys.plunger && keys.start, game.id);
+    assert.ok(reachable(gameLayout(source, game.controls)).has(game.controls.actions[0]!.key), game.id);
+  }});
+
+test('navigation : un bouton qui n’est aucun bouton de jeu, une borne au joystick, un jeu à manette', () => {
+  const joystick = (n: number) => joystickCode('SDLJoy_00000000000000000000000000000000_1', n);
+  const source = { buttons: DEFAULT_BUTTONS, navigation: { ...defaultNavigation(DEFAULT_BUTTONS), confirm: joystick(12), back: 'KeyB' } };
+  const layout = gameLayout(source, PROFILE_CONTROLS.plateforme);
+  assert.deepEqual(layout.others, [[joystick(12), 'Enter'], ['KeyB', 'Escape']]);
+  const bindings = gameBindings(source, layout.keys, layout.others);
+  assert.deepEqual(bindings.joystick.get(joystick(12)), ['Enter']);
+  assert.deepEqual(bindings.keyboard.get('KeyB'), ['Escape']);
+  // Un jeu qui lit lui-même la manette ne reçoit que le retour.
+  const pad = gameLayout(source, PROFILE_CONTROLS.aucun);
+  assert.deepEqual(pad.others, [['KeyB', 'Escape']]);
+  assert.deepEqual(Object.values(pad.keys).filter(Boolean), ['Escape'], 'l’appui bref d’Exit seulement');
+});
+
+test('jeu sorti du catalogue : son installation est retirée, un dossier du joueur reste, rien d’autre ne bouge', () => {
+  const games = temp();
+  const put = (id: string, manifest: boolean) => {
+    const dir = gameInstallDir(games, id);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'jeu.exe'), 'MZ');
+    if (manifest) fs.writeFileSync(path.join(dir, '.cyberpinball.json'), JSON.stringify({ id, version: '1', sha256: '', installedAt: '', files: {} }));
+  };
+  put('x-moto', false);
+  put('gunroar', true);
+  assert.deepEqual(removeRetiredGames(games), [], 'un dossier sans relevé n’est pas le nôtre');
+  put('x-moto', true);
+  assert.deepEqual(removeRetiredGames(games), ['x-moto']);
+  assert.ok(!fs.existsSync(gameInstallDir(games, 'x-moto')));
+  assert.ok(fs.existsSync(gameInstallDir(games, 'gunroar')));
+  for (const id of RETIRED_GAMES) assert.equal(catalogGame(id), undefined, id);
+  fs.rmSync(games, { recursive: true, force: true });
+});
+
+test('chaque jeu du catalogue ou livré a son image, créditée', () => {
+  const folder = path.join(REPO, 'app', 'renderer');
+  const credits = fs.readFileSync(path.join(folder, 'jeux-images', 'CREDITS.md'), 'utf8');
+  for (const game of [...GAME_CATALOG, ...BUILTIN_GAMES]) {
+    assert.equal(game.image, `jeux-images/${game.id}.webp`);
+    const image = fs.readFileSync(path.join(folder, game.image));
+    assert.equal(image.subarray(8, 12).toString('latin1'), 'WEBP', game.id);
+    assert.ok(image.length < 200_000, `${game.id} : image trop lourde`);
+    assert.ok(credits.includes(`| \`${game.id}.webp\` |`), `${game.id} sans crédit`);
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -190,7 +263,9 @@ function fakeGame(zip: Buffer, over: Partial<CatalogGame> = {}): CatalogGame {
     exe: 'faux.exe',
     args: [],
     profile: 'tir',
+    controls: PROFILE_CONTROLS.tir,
     art: 'tir',
+    image: 'jeux-images/faux.webp',
     colors: ['#000', '#fff'],
     what: 'essai',
     ...over,

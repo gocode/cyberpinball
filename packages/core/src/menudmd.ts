@@ -118,6 +118,15 @@ export function menuDmdPlaceFor(spot: MenuDmdSpot, auto: ScreenZone, at: string)
   return { ...(moved && { zone: { ...spot.zone } }), ...(spot.hidden && { hidden: true }), at };
 }
 
+/**
+ * Le média FullDMD se voit-il autour des points, ou sont-ils posés sur du noir ? Il se voit avec un
+ * cadre de DMD trouvé, une place déplacée, et pendant tout le réglage : les points se placent
+ * d'après le fond, jamais sur du noir.
+ */
+export function menuDmdShowsMedia(auto: { zone: ScreenZone; framed: boolean; media: boolean }, spot: { zone: ScreenZone; editing?: string }): boolean {
+  return auto.framed || (auto.media && (spot.editing !== undefined || !sameZone(spot.zone, auto.zone)));
+}
+
 // ---------------------------------------------------------------------------
 // Écran de réglage (fiche > « DMD sur la roue »)
 
