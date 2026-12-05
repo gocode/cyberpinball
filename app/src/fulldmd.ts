@@ -20,6 +20,7 @@ import {
   fullDmdReasonLabel,
   mediaKind,
   pngFrame,
+  prepareB2sOverlay,
   storeFrame,
   tableDressing,
   VIDEO_FRAME_TIMES,
@@ -95,9 +96,26 @@ export async function analyseDressing(entry: TableEntry, ctx: DressContext): Pro
 /**
  * Avant la partie : la fenêtre du DMD posée dans le cadre de l'habillage (ou rendue à la
  * disposition générale quand il n'y en a plus), sans toucher à une place réglée en partie
- * par l'utilisateur. Renvoie l'habillage, pour le fond de partie de l'écran du DMD.
+ * par l'utilisateur. Renvoie l'habillage, pour le fond de partie de l'écran du DMD. Coupe
+ * aussi le DMD incrusté quand le .directb2s montre déjà le score (b2sdmd.ts).
  */
 export async function prepareDressing(entry: TableEntry, ctx: DressContext & { trashDir: string }): Promise<TableDressing | undefined> {
+  const dressing = await placeDressing(entry, ctx);
+  await cutDoubleScore(entry, ctx);
+  return dressing;
+}
+
+async function cutDoubleScore(entry: TableEntry, ctx: DressContext & { trashDir: string }): Promise<void> {
+  try {
+    const state = await prepareB2sOverlay(entry, ctx);
+    if (state === 'cut') console.log(`DMD en double (${entry.id}) : le .directb2s affiche déjà le score sur son FullDMD, DMD de VPX non incrusté pour cette table ([Plugin.B2S] ScoreViewDMDOverlay = 0 dans son .ini).`);
+    if (state === 'restored') console.log(`DMD en double (${entry.id}) : le .directb2s n'affiche plus le score, incrustation du DMD rendue au réglage général.`);
+  } catch (error) {
+    console.log(`DMD en double (${entry.id}) : vérification impossible (${(error as Error).message}).`);
+  }
+}
+
+async function placeDressing(entry: TableEntry, ctx: DressContext & { trashDir: string }): Promise<TableDressing | undefined> {
   try {
     const dressing = await analyseDressing(entry, ctx);
     const { state, ops } = dressingOps(entry, dressing);

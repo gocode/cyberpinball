@@ -11,6 +11,7 @@ son interface).
 
 ## 0.2.6
 
+- Écran FullDMD : quand le backglass d'une table affiche déjà lui-même le score et les messages du jeu (Back to the Future, par exemple), le DMD de VPX ne les redessine plus par-dessus. Cyber Pinball le règle avant la partie, pour cette table seulement ; si tu remets "DMD dans le cadre du FullDMD" sur Oui pour elle, ton choix est gardé.
 - Score aberrant (des milliards de milliards de points) publié après un simple lancement de table : une mémoire de ROM jamais écrite n'est plus prise pour un score. Rien n'est plus relevé, publié ni compté pour tes niveaux à partir d'elle, et la valeur déjà gardée disparaît de ton classement.
 - VPX corrigé, série 20 : sur les tables WPC95 dont le script lit les sorties 37 à 40 de la ROM, ces sorties arrivent de nouveau à la table. Sur Medieval Madness, le pont-levis s’abaisse sur le plateau, pas seulement au DMD, et le château peut être détruit.
 - Réglages en partie : quand tes flippers sont sur la manette mais qu'une MagnaSave est restée sur une touche du clavier (borne sans ces boutons), Crédit + Start les ouvre aussi. Les aides à l'écran nomment la combinaison de ta borne.
