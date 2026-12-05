@@ -13,7 +13,7 @@
   'use strict';
 
   /** Change à chaque évolution du calcul : les partitions en cache sont refaites. */
-  const VERSION = 1;
+  const VERSION = 2;
   const FREQUENCE = 22050;
   const FENETRE = 1024;
   const PAS = 256;
@@ -34,19 +34,25 @@
   /**
    * Niveaux (concept, « Difficultés ») : grille (subdivisions du temps), densité visée (notes par
    * seconde au plus fort), écarts minimaux en secondes (toutes notes ; même main, même bouton ; même main,
-   * autre bouton ; vers Start ou Lancer), accords, nudge, temps de vol des volumes.
+   * autre bouton ; vers Start ou Lancer), accords, nudge, temps de vol des volumes ; notes tenues (durée
+   * minimale et écart entre deux tenues, en s) et taille des solos (notes).
    */
   const NIVEAUX = {
-    eveil: { grille: 1, densite: 1.1, ecart: 0.3, meme: 0.33, change: 0.4, lointain: 0.6, accords: false, couloirs: ['magnaG', 'flipG', 'flipD', 'magnaD'], nudge: false, vol: 1.9 },
-    normal: { grille: 2, densite: 2.1, ecart: 0.15, meme: 0.19, change: 0.24, lointain: 0.45, accords: true, couloirs: ['magnaG', 'flipG', 'flipD', 'magnaD'], nudge: false, vol: 1.6 },
-    difficile: { grille: 4, densite: 3.1, ecart: 0.1, meme: 0.13, change: 0.17, lointain: 0.36, accords: true, couloirs: COULOIRS, nudge: false, vol: 1.35 },
-    virtuose: { grille: 4, densite: 4.2, ecart: 0.085, meme: 0.1, change: 0.14, lointain: 0.3, accords: true, couloirs: COULOIRS, nudge: true, vol: 1.15 },
+    eveil: { grille: 1, densite: 1.1, ecart: 0.3, meme: 0.33, change: 0.4, lointain: 0.6, accords: false, couloirs: ['magnaG', 'flipG', 'flipD', 'magnaD'], nudge: false, vol: 1.9, tenue: 0.75, tenueEspace: 6, solo: 6 },
+    normal: { grille: 2, densite: 2.1, ecart: 0.15, meme: 0.19, change: 0.24, lointain: 0.45, accords: true, couloirs: ['magnaG', 'flipG', 'flipD', 'magnaD'], nudge: false, vol: 1.6, tenue: 0.6, tenueEspace: 5, solo: 8 },
+    difficile: { grille: 4, densite: 3.1, ecart: 0.1, meme: 0.13, change: 0.17, lointain: 0.36, accords: true, couloirs: COULOIRS, nudge: false, vol: 1.35, tenue: 0.5, tenueEspace: 4, solo: 10 },
+    virtuose: { grille: 4, densite: 4.2, ecart: 0.085, meme: 0.1, change: 0.14, lointain: 0.3, accords: true, couloirs: COULOIRS, nudge: true, vol: 1.15, tenue: 0.45, tenueEspace: 3.5, solo: 12 },
   };
   const ORDRE_NIVEAUX = ['eveil', 'normal', 'difficile', 'virtuose'];
   /** Deux appuis d'un accord : écart toléré entre eux (s). */
   const ACCORD_TOLERANCE = 0.04;
   /** Deux nudges : écart minimal (s). */
   const NUDGE_ECART = 1.5;
+  /** Note tenue : durée maximale (s). */
+  const TENUE_MAX = 2.5;
+  /** Solos : un toutes les SOLO_ESPACE secondes au plus, jamais avant SOLO_DEBUT (on se met en jambes). */
+  const SOLO_ESPACE = 40;
+  const SOLO_DEBUT = 12;
 
   // ---------------------------------------------------------------------------------------------
   // Spectre
@@ -459,7 +465,73 @@
       dernierT = c.t;
       cote = main;
     }
+    ajouteTenues(analyse, n, sortie);
+    ajouteSolos(analyse, n, sortie);
     return { version: VERSION, niveau, couloirs: couloirs.slice(), vol: n.vol, nudge: n.nudge, notes: sortie };
+  }
+
+  /**
+   * Notes tenues : une note d'un seul bouton, que sa main n'a pas à quitter tout de suite. Elle se tient
+   * jusqu'à un temps du morceau, et la main garde ensuite de quoi changer de bouton (écart « change » du
+   * niveau). Jamais avec un nudge ; espacées d'au moins tenueEspace secondes.
+   */
+  function ajouteTenues(analyse, n, notes) {
+    const temps = analyse.temps;
+    let derniere = -99;
+    for (let i = 0; i < notes.length; i++) {
+      const note = notes[i];
+      if (note.l.length !== 1 || note.n || note.t - derniere < n.tenueEspace) continue;
+      const main = MAIN[note.l[0]];
+      // Prochaine note de cette main, ou prochain nudge.
+      let suivante = analyse.duree;
+      for (let k = i + 1; k < notes.length; k++) {
+        if (notes[k].n || notes[k].l.some((l) => MAIN[l] === main)) {
+          suivante = notes[k].t;
+          break;
+        }
+      }
+      // Fin : le dernier temps du morceau avant la limite.
+      const limite = Math.min(note.t + TENUE_MAX, suivante - n.change);
+      let fin = 0;
+      for (const b of temps) {
+        if (b > limite + 1e-6) break;
+        fin = b;
+      }
+      const d = arrondi(fin - note.t);
+      if (d < n.tenue) continue;
+      note.d = d;
+      derniere = note.t;
+    }
+  }
+
+  /**
+   * Solos : les suites de notes (taille du niveau) des passages les plus intenses, numérotées dans
+   * l'ordre ; toutes frappées, elles paient un bonus. Un solo toutes les SOLO_ESPACE secondes au plus.
+   */
+  function ajouteSolos(analyse, n, notes) {
+    const taille = n.solo;
+    if (notes.length < taille * 3) return;
+    const fenetres = [];
+    for (let i = 0; i + taille <= notes.length; i++) {
+      if (notes[i].t < SOLO_DEBUT) continue;
+      let somme = 0;
+      for (let k = i; k < i + taille; k++) somme += intensiteA(analyse, notes[k].t);
+      fenetres.push({ i, note: somme / taille });
+    }
+    fenetres.sort((a, b) => b.note - a.note || a.i - b.i);
+    const max = Math.max(1, Math.floor(analyse.duree / SOLO_ESPACE));
+    const pris = [];
+    for (const f of fenetres) {
+      if (pris.length >= max) break;
+      const t0 = notes[f.i].t;
+      const t1 = notes[f.i + taille - 1].t;
+      if (pris.some((p) => t0 < p.t1 + SOLO_ESPACE / 2 && t1 > p.t0 - SOLO_ESPACE / 2)) continue;
+      pris.push({ i: f.i, t0, t1 });
+    }
+    pris.sort((a, b) => a.t0 - b.t0);
+    pris.forEach((p, k) => {
+      for (let j = p.i; j < p.i + taille; j++) notes[j].s = k + 1;
+    });
   }
 
   function partitions(analyse) {
@@ -475,6 +547,10 @@
     const dernier = { g: { t: -9, l: '' }, d: { t: -9, l: '' } };
     let dernierNudge = -9;
     let precedent = -9;
+    /** Fin de la note tenue en cours, par main. */
+    const tenue = { g: -9, d: -9 };
+    const solos = [];
+    let soloPrecedent = 0;
     for (const note of p.notes) {
       if (note.t - precedent < n.ecart - 1e-6) fautes.push(`${note.t} : trop près de la note précédente`); // i18n-ignore : diagnostic des tests, jamais affiché
       precedent = note.t;
@@ -486,8 +562,20 @@
         const ecart = note.t - d.t;
         const min = d.l === l ? n.meme : LOINTAINS.has(l) || LOINTAINS.has(d.l) ? n.lointain : n.change;
         if (ecart < min - 1e-6) fautes.push(`${note.t} : main ${MAIN[l]} pas encore libre (${Math.round(ecart * 1000)} ms)`); // i18n-ignore : diagnostic des tests, jamais affiché
+        if (note.t < tenue[MAIN[l]] + n.change - 1e-6) fautes.push(`${note.t} : main ${MAIN[l]} encore sur une note tenue`); // i18n-ignore : diagnostic des tests, jamais affiché
         dernier[MAIN[l]] = { t: note.t, l };
       }
+      if (note.n && (note.t < tenue.g - 1e-6 || note.t < tenue.d - 1e-6)) fautes.push(`${note.t} : nudge pendant une note tenue`); // i18n-ignore : diagnostic des tests, jamais affiché
+      if (note.d) {
+        if (note.l.length !== 1 || note.n) fautes.push(`${note.t} : note tenue sur un accord ou un nudge`); // i18n-ignore : diagnostic des tests, jamais affiché
+        else tenue[MAIN[note.l[0]]] = note.t + note.d;
+      }
+      // Un solo d'un seul tenant : ses notes se suivent, les numéros dans l'ordre.
+      if (note.s && note.s !== soloPrecedent) {
+        if (solos.includes(note.s) || note.s !== solos.length + 1) fautes.push(`${note.t} : solo ${note.s} en morceaux ou hors d'ordre`); // i18n-ignore : diagnostic des tests, jamais affiché
+        solos.push(note.s);
+      }
+      soloPrecedent = note.s || 0;
       if (note.n) {
         if (!n.nudge) fautes.push(`${note.t} : nudge hors du niveau Virtuose`); // i18n-ignore : diagnostic des tests, jamais affiché
         if (note.t - dernierNudge < NUDGE_ECART - 1e-6) fautes.push(`${note.t} : nudges trop rapprochés`); // i18n-ignore : diagnostic des tests, jamais affiché
@@ -498,7 +586,7 @@
     return fautes;
   }
 
-  const api = { VERSION, FREQUENCE, COULOIRS, MAIN, NIVEAUX, ORDRE_NIVEAUX, ACCORD_TOLERANCE, NUDGE_ECART, fft, analyser, partition, partitions, jouable };
+  const api = { VERSION, FREQUENCE, COULOIRS, MAIN, NIVEAUX, ORDRE_NIVEAUX, ACCORD_TOLERANCE, NUDGE_ECART, TENUE_MAX, SOLO_ESPACE, fft, analyser, partition, partitions, jouable };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else racine.CyberRythmeAnalyse = api;
 })(typeof self !== 'undefined' ? self : this);

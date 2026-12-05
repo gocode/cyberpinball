@@ -2,7 +2,7 @@
 // énergie de la musique) et l'habille. Clip du morceau au centre s'il en a un (jamais recouvert),
 // sinon un visualiseur : six cordes de lumière, les mêmes que sur la piste, que la musique fait vibrer.
 
-/* global t, RYTHME */
+/* global t, RYTHME, CyberRythmeAmbiance */
 
 (() => {
   if (RYTHME.role !== 'fronton') return;
@@ -21,6 +21,8 @@
   let videoSource = '';
   const lisse = { bandes: [0, 0, 0, 0], intensite: 0.3, envolee: 0 };
   let horloge = null;
+  /** Dernière annonce de palier montrée : elle ne se rejoue pas à chaque état reçu. */
+  let annonceId = '';
 
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -61,6 +63,7 @@
             <div class="aide" data-aide></div>
           </div>
         </div>
+        <div class="annonce-fronton${e.video ? ' sous-clip' : ''}" data-annonce></div>
         <div class="fil-fronton">
           <div class="noms"><span><b>${esc(m?.titre)}</b>${m?.artiste ? ` · ${esc(m.artiste)}` : ''}</span><span data-temps></span></div>
           <div class="trait"><i style="width:0%"></i></div>
@@ -76,7 +79,9 @@
         aide: calque.querySelector('[data-aide]'),
         temps: calque.querySelector('[data-temps]'),
         fil: calque.querySelector('.fil-fronton .trait i'), // i18n-ignore : balisage
+        annonce: calque.querySelector('[data-annonce]'),
       };
+      annonceId = '';
       video = calque.querySelector('video');
       videoSource = e.video || '';
       if (video) video.addEventListener('error', () => calque.querySelector('.cadre-clip')?.remove(), { once: true });
@@ -95,7 +100,8 @@
       const r = e.resultats;
       calque.innerHTML = centre(`<div class="grand">${esc(R.RANGS[r.rang])}</div>
         <div class="ligne"><b>${esc(R.nombre(r.score))}</b> · ${esc(R.pourcent(r.precision))}${r.record ? ` · <b style="color:#ffe2a0">${esc(t('Meilleur score'))}</b>` : ''}</div>
-        <div class="ligne">${esc(m?.titre)}${m?.artiste ? ` · ${esc(m.artiste)}` : ''}</div>`);
+        <div class="ligne">${esc(m?.titre)}${m?.artiste ? ` · ${esc(m.artiste)}` : ''}</div>
+        ${r.debloque ? /* i18n-ignore : balisage */ `<div class="debloque">${esc(t('Niveau {niveau} débloqué !', { niveau: r.debloque }))}</div>` : ''}`);
     } else {
       calque.innerHTML = centre(`${marque}<div class="ligne">${esc(t('Jeu de rythme du Juke-box'))}</div>`);
     }
@@ -110,8 +116,12 @@
     dom.combo.textContent = R.nombre(e.combo);
     const mult = e.mult > 1 ? `×${e.mult}` : '';
     if (dom.mult.textContent !== mult) dom.mult.textContent = mult;
-    dom.mult.style.color = e.envolee > 0 ? '#ffe2a0' : '';
-    dom.mult.style.textShadow = e.envolee > 0 ? '0 0 2cqmin rgba(255,226,160,.7)' : '';
+    // Le multiplicateur prend la couleur de son palier, l'or pendant l'Envolée.
+    const A = CyberRythmeAmbiance;
+    const c = (e.envolee > 0 ? OR : A.PALIERS[A.rangCombo(e.combo || 0)].c).join(',');
+    dom.mult.style.color = `rgb(${c})`;
+    dom.mult.style.textShadow = `0 0 2cqmin rgba(${c},.7)`;
+    montreAnnonce(e.annonce);
     dom.barre.style.width = `${Math.round((e.envolee > 0 ? e.envolee / 10 : e.jauge) * 100)}%`;
     const pleine = e.jauge >= 1 && !(e.envolee > 0);
     dom.jauge.classList.toggle('pleine', pleine);
@@ -121,6 +131,19 @@
     const temps = `${R.duree(tm) || '0:00'} / ${R.duree(e.duree)}`;
     if (dom.temps.textContent !== temps) dom.temps.textContent = temps;
     dom.fil.style.width = `${Math.max(0, Math.min(100, (tm / (e.duree || 1)) * 100))}%`;
+  }
+
+  /** Annonce de palier (×2, ×4, ×8, Ovation) : sous le clip, jamais dessus ; un fondu CSS la fait passer. */
+  function montreAnnonce(an) {
+    if (!dom.annonce || !an || an.id === annonceId) return;
+    annonceId = an.id;
+    const c = an.couleur.join(',');
+    const el = dom.annonce;
+    el.innerHTML = /* i18n-ignore : balisage */ `<div class="grand-annonce" style="color:rgb(${c});text-shadow:0 0 3cqmin rgba(${c},.6)">${esc(an.grand)} <span>${esc(an.nom)}</span></div><div class="sous-annonce">${esc(an.sous)}</div>`;
+    el.classList.remove('vue');
+    void el.offsetWidth;
+    el.style.animationDelay = `-${Math.max(0, an.age || 0)}s`;
+    el.classList.add('vue');
   }
 
   /** Le clip suit l'horloge du playfield : saut au-delà de 80 ms, sinon la vitesse se corrige en douceur. */

@@ -1,7 +1,8 @@
 // Jeu de rythme : analyse d'un morceau et partitions (app/renderer/rythme-analyse.js).
 // Un morceau fabriqué ici, au tempo connu (grosse caisse sur chaque temps, caisse claire sur 2 et 4,
 // charleston en croches, une mélodie), doit donner son tempo, des temps calés sur les coups, et des
-// partitions jouables à chaque niveau (une main, un bouton ; écarts tenus ; nudges espacés).
+// partitions jouables à chaque niveau (une main, un bouton ; écarts tenus ; nudges espacés ; main libre
+// pendant une note tenue ; solos d'un seul tenant).
 
 import assert from 'node:assert/strict';
 import * as path from 'node:path';
@@ -13,6 +14,8 @@ interface Note {
   t: number;
   l: string[];
   n?: number;
+  d?: number;
+  s?: number;
 }
 interface Partition {
   niveau: string;
@@ -33,6 +36,8 @@ interface Module {
   FREQUENCE: number;
   ORDRE_NIVEAUX: Niveau[];
   MAIN: Record<string, string>;
+  NIVEAUX: Record<Niveau, { tenue: number; solo: number }>;
+  TENUE_MAX: number;
   analyser(e: Float32Array, sr: number, prog?: (f: number, etape: string) => void): Analyse;
   partition(a: Analyse, niveau: string): Partition;
   partitions(a: Analyse): Record<Niveau, Partition>;
@@ -140,6 +145,30 @@ test('rythme : les partitions sont jouables et vont crescendo', () => {
   assert.ok(p.virtuose.notes.length / a.duree > 2.2);
 });
 
+test('rythme : chaque niveau a des notes tenues et un solo', () => {
+  const a = R.analyser(morceau(128, 45), R.FREQUENCE);
+  const p = R.partitions(a);
+  for (const niveau of R.ORDRE_NIVEAUX) {
+    const notes = p[niveau].notes;
+    const tenues = notes.filter((n) => n.d);
+    assert.ok(tenues.length >= 2, `${niveau} : ${tenues.length} notes tenues`);
+    for (const n of tenues) {
+      assert.equal(n.l.length, 1, `${niveau} : tenue d'un seul bouton`);
+      assert.ok(n.d! >= R.NIVEAUX[niveau].tenue - 1e-6 && n.d! <= R.TENUE_MAX + 1e-6, `${niveau} : tenue de ${n.d} s`);
+    }
+    // Un solo (45 s de morceau), de la taille du niveau, d'un seul tenant, dans un passage intense.
+    const solo = notes.filter((n) => n.s);
+    assert.equal(solo.length, R.NIVEAUX[niveau].solo, `${niveau} : solo de ${solo.length} notes`);
+    assert.ok(solo.every((n) => n.s === 1));
+    const i0 = notes.indexOf(solo[0]!);
+    assert.deepEqual(notes.slice(i0, i0 + solo.length), solo, `${niveau} : solo d'un seul tenant`);
+    assert.ok(solo[0]!.t >= 12, `${niveau} : pas de solo dans le calme du début`);
+  }
+  // Progressivité : les tenues d'Éveil sont au moins aussi longues qu'en Virtuose.
+  const plusCourte = (niveau: Niveau) => Math.min(...p[niveau].notes.filter((n) => n.d).map((n) => n.d!));
+  assert.ok(plusCourte('eveil') >= plusCourte('virtuose'));
+});
+
 test('rythme : jouable() relève une partition injouable', () => {
   const fautes = R.jouable({
     niveau: 'normal',
@@ -155,6 +184,22 @@ test('rythme : jouable() relève une partition injouable', () => {
   assert.ok(fautes.some((f) => f.includes('trop près')));
   assert.ok(fautes.some((f) => f.includes('couloir lancer absent')));
   assert.ok(fautes.some((f) => f.includes('nudge hors du niveau')));
+  // Une note tenue occupe sa main ; un solo ne se coupe pas en deux.
+  const tenues = R.jouable({
+    niveau: 'normal',
+    couloirs: ['magnaG', 'flipG', 'flipD', 'magnaD'],
+    notes: [
+      { t: 1, l: ['flipG'], d: 1, s: 1 },
+      { t: 1.5, l: ['flipD'], s: 1 },
+      { t: 1.6, l: ['magnaG'] },
+      { t: 2, l: ['flipD', 'magnaG'], d: 0.5 },
+      { t: 3, l: ['magnaD'], s: 1 },
+    ],
+  });
+  assert.ok(tenues.some((f) => f.startsWith('1.6') && f.includes('encore sur une note tenue')), tenues.join(' / '));
+  assert.ok(tenues.some((f) => f.includes('note tenue sur un accord')));
+  assert.ok(tenues.some((f) => f.includes('solo 1 en morceaux')));
+  assert.ok(!tenues.some((f) => f.startsWith('1.5')), "l'autre main reste libre");
 });
 
 test('rythme : un silence ne casse rien', () => {

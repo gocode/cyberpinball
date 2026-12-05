@@ -10,13 +10,15 @@
 // (Web Audio) ; en démonstration (captures, essais), une horloge virtuelle qu'on avance à la main
 // (window.rythmeDemo), image par image : le rendu est le même, à l'image près.
 
-/* global t, tn, RYTHME, CyberRythmeAnalyse, CyberRythmeMoteur */
+/* global t, tn, RYTHME, CyberRythmeAnalyse, CyberRythmeMoteur, CyberRythmeAmbiance, CyberRythmeSons */
 
 (() => {
   if (RYTHME.role !== 'piste') return;
   const R = RYTHME;
   const A = CyberRythmeAnalyse;
   const M = CyberRythmeMoteur;
+  /** Rails de feu, annonces des paliers, rupture, foule, notes tenues et solos (rythme-ambiance.js). */
+  const ambiance = CyberRythmeAmbiance.creer(R);
   const toile = document.getElementById('toile');
   const ctx = toile.getContext('2d');
   const calque = document.getElementById('calque');
@@ -83,8 +85,6 @@
     anneaux: [],
     colonnes: [],
     poussieres: [],
-    comboCasse: null,
-    palier: null,
     envolee: 0,
     lumiere: 0,
     horloge: null,
@@ -192,6 +192,19 @@
     S.textes.push({ chaine, x, y, c, taille, age: 0, vie, monte });
   }
 
+  /**
+   * Message au centre de la piste (Résonance pleine, Envolée, solo) : il occupe la place de
+   * l'annonce des paliers, donc il attend qu'elle soit finie au lieu de s'écrire dessus.
+   */
+  function texteCentre(chaine, x, y, c, taille, vie = 0.6, monte = 46) {
+    S.textes.push({ chaine, x, y, c, taille, age: -ambiance.resteAnnonce(), vie, monte, centre: true });
+  }
+
+  /** Un palier s'annonce : les messages du centre encore visibles se rejouent après lui. */
+  function laissePlaceAnnonce() {
+    for (const tx of S.textes) if (tx.centre && tx.age < tx.vie) tx.age = -ambiance.ANNONCE_DUREE;
+  }
+
   function recepteur(l) {
     const d = S.disposition[l];
     if (!d) return null;
@@ -199,9 +212,64 @@
   }
 
   /** Les événements du moteur deviennent lumière. */
+  // ---------------------------------------------------------------------------------------------
+  // Bruitages synthétisés (rythme-sons.js) : seulement en vraie partie, jamais dans l'attract ni à
+  // l'horloge virtuelle des captures. Les sons de frappe se coupent dans les réglages.
+
+  let sons = null;
+  /** Bourdons des notes tenues en cours, par couloir. */
+  const tenuesSon = new Map();
+
+  function bruitages() {
+    if (S.horloge === 'virtuelle') return null;
+    if (!sons) {
+      const a = contexteSon();
+      const sortie = a.createGain();
+      sortie.gain.value = 0.8;
+      sortie.connect(a.destination);
+      sons = CyberRythmeSons.creer(a, sortie);
+    }
+    return sons;
+  }
+
+  function coupeTenues() {
+    for (const h of tenuesSon.values()) h.arrete();
+    tenuesSon.clear();
+  }
+
+  function bruite(e) {
+    const s = bruitages();
+    if (!s) return;
+    if (e.type === 'frappe') {
+      if (S.reglages.sonsFrappe !== false) s.frappe(e.l, e.jugement);
+    } else if (e.type === 'palier') s.palier(e.rang);
+    else if (e.type === 'ovation') {
+      s.palier(4);
+      s.foule(1);
+    } else if (e.type === 'rate' && e.combo >= 10) s.rupture(undefined, Math.min(1, 0.5 + e.combo / 100));
+    else if (e.type === 'jauge') s.jauge();
+    else if (e.type === 'envolee') s.envolee();
+    else if (e.type === 'tenueDebut') {
+      tenuesSon.get(e.l)?.arrete();
+      tenuesSon.set(e.l, s.tenue(e.l, undefined, Math.max(0.2, e.fin - e.t)));
+    } else if (e.type === 'tenueFin' || e.type === 'tenueLachee') {
+      tenuesSon.get(e.l)?.arrete();
+      tenuesSon.delete(e.l);
+      if (e.type === 'tenueFin') s.impact(undefined, 0.4);
+    } else if (e.type === 'solo') {
+      s.impact(undefined, 0.8);
+      s.foule(0.6, undefined, 2.4);
+    } else if (e.type === 'soloRate') s.rupture(undefined, 0.4);
+  }
+
   function traite(evts, discret = false) {
     const k = discret ? 0.45 : 1;
     for (const e of evts) {
+      if (!discret) {
+        if (e.type === 'palier' || e.type === 'ovation') laissePlaceAnnonce();
+        ambiance.evenement(e);
+        bruite(e);
+      }
       if (e.type === 'frappe') {
         if (e.l === 'nudge') {
           for (const l of couloirsVus()) pousse(l, 0.55 * k);
@@ -227,20 +295,31 @@
         const p = recepteur(e.l);
         corde(e.l).rate = 1;
         if (p && !discret) texte(R.JUGEMENTS.rate, p[0], p[1] - 92 * G.u, ROUGE, 26 * G.u, 0.55, 20);
-        if (e.combo >= 10 && !discret) S.comboCasse = { valeur: e.combo, age: 0 };
-      } else if (e.type === 'palier' && !discret) {
-        S.palier = { mult: e.mult, age: 0 };
-        for (const l of couloirsVus()) pousse(l, 0.35);
-        S.anneaux.push({ x: G.cx, y: G.hz + (G.ln - G.hz) * 0.62, r0: 40 * G.u, r1: G.larg * 0.62, age: 0, vie: 0.8, c: [139, 226, 58], ep: 4 });
+      } else if ((e.type === 'palier' || e.type === 'ovation') && !discret) {
+        for (const l of couloirsVus()) pousse(l, e.type === 'ovation' ? 0.7 : 0.35);
+        const c = ambiance.couleurPalier(e.type === 'ovation' ? 4 : e.rang);
+        S.anneaux.push({ x: G.cx, y: G.hz + (G.ln - G.hz) * 0.62, r0: 40 * G.u, r1: G.larg * 0.62, age: 0, vie: 0.8, c, ep: 4 });
+      } else if ((e.type === 'tenueFin' || e.type === 'tenueLachee') && !discret) {
+        const p = recepteur(e.l);
+        const fin = e.type === 'tenueFin';
+        if (p && e.points > 0) texte(fin ? t('Tenu ! +{n}', { n: R.nombre(e.points) }) : `+${R.nombre(e.points)}`, p[0], p[1] - 130 * G.u, fin ? R.melange(couleur(e.l), BLANC, 0.4) : couleur(e.l), (fin ? 34 : 26) * G.u, 0.9, 40);
+        if (fin) pousse(e.l, 0.6);
+      } else if (e.type === 'solo' && !discret) {
+        for (const l of couloirsVus()) pousse(l, 0.6);
+        S.anneaux.push({ x: G.cx, y: G.ln, r0: 30 * G.u, r1: G.larg * 0.9, age: 0, vie: 1, c: OR, ep: 6 });
+        texteCentre(t('Solo réussi !'), G.cx, G.hz - 50 * G.u + 0.3 * (G.ln - G.hz), R.melange(OR, BLANC, 0.3), 52 * G.u, 1.6, 20);
+        texteCentre(`+${R.nombre(e.bonus)}`, G.cx, G.hz + 10 * G.u + 0.3 * (G.ln - G.hz), OR, 40 * G.u, 1.6, 20);
+      } else if (e.type === 'soloRate' && !discret) {
+        texteCentre(t('Solo raté'), G.cx, G.hz - 50 * G.u, ROUGE, 34 * G.u, 1.2, 10);
       } else if (e.type === 'jauge' && !discret) {
         const p = S.partie;
-        texte(t('Résonance pleine'), G.cx, G.hz + (G.ln - G.hz) * 0.38, OR, 34 * G.u, 1.6, 12);
-        texte(p && p.moteur.etat().lancerLibere ? t('Lancer ou nudge : Envolée') : t('Nudge : Envolée'), G.cx, G.hz + (G.ln - G.hz) * 0.38 + 44 * G.u, R.melange(OR, BLANC, 0.3), 24 * G.u, 1.6, 12);
+        texteCentre(t('Résonance pleine'), G.cx, G.hz + (G.ln - G.hz) * 0.38, OR, 34 * G.u, 1.6, 12);
+        texteCentre(p && p.moteur.etat().lancerLibere ? t('Lancer ou nudge : Envolée') : t('Nudge : Envolée'), G.cx, G.hz + (G.ln - G.hz) * 0.38 + 44 * G.u, R.melange(OR, BLANC, 0.3), 24 * G.u, 1.6, 12);
       } else if (e.type === 'envolee') {
         S.envolee = 10;
         for (const l of couloirsVus()) pousse(l, 0.9);
         S.anneaux.push({ x: G.cx, y: G.ln, r0: 30 * G.u, r1: G.H * 0.9, age: 0, vie: 1.2, c: OR, ep: 8 });
-        texte(t('Envolée'), G.cx, G.hz + (G.ln - G.hz) * 0.42, R.melange(OR, BLANC, 0.4), 72 * G.u, 1.4, 30);
+        texteCentre(t('Envolée'), G.cx, G.hz + (G.ln - G.hz) * 0.42, R.melange(OR, BLANC, 0.4), 72 * G.u, 1.4, 30);
       } else if (e.type === 'vide') {
         const p = recepteur(e.l);
         if (p) corde(e.l).lum = Math.max(corde(e.l).lum, 0.35);
@@ -305,8 +384,7 @@
     S.textes = S.textes.filter((e) => e.age < e.vie);
     S.anneaux = S.anneaux.filter((e) => e.age < e.vie);
     S.colonnes = S.colonnes.filter((e) => e.age < e.vie);
-    if (S.comboCasse && (S.comboCasse.age += dt) > 0.8) S.comboCasse = null;
-    if (S.palier && (S.palier.age += dt) > 1.1) S.palier = null;
+    if (S.partie && S.ecran === 'partie') ambiance.pas(dt, S.partie.moteur.etat(t).combo);
     // Poussière de lumière qui vient vers le joueur, le long de la piste.
     const vitesse = S.partie ? 1 / S.partie.partition.vol : 0.45;
     while (S.poussieres.length < 70) S.poussieres.push({ z: Math.random() * 1.2 + (S.poussieres.length ? 1 : 0) * 0, x: (Math.random() - 0.5) * 1.5, c: [SARCELLE, VIOLET, [139, 226, 58], [79, 141, 255]][Math.floor(Math.random() * 4)], a: 0.3 + Math.random() * 0.7 });
@@ -738,6 +816,7 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (const tx of S.textes) {
+      if (tx.age < 0) continue; // message du centre qui attend la fin d'une annonce
       const v = tx.age / tx.vie;
       const a = v < 0.15 ? v / 0.15 : 1 - Math.max(0, (v - 0.55) / 0.45);
       const y = tx.y - tx.monte * G.u * Math.sqrt(v);
@@ -748,42 +827,6 @@
       ctx.fillStyle = R.rgba(R.melange(tx.c, BLANC, 0.25), a);
       ctx.fillText(tx.chaine, tx.x, y);
       ctx.shadowBlur = 0;
-    }
-  }
-
-  /** Combo au milieu de la piste, discret : les volumes passent par-dessus. */
-  function combo(p, tm) {
-    const e = p.moteur.etat(tm);
-    const y = G.hz + (G.ln - G.hz) * 0.6;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-    if (e.combo >= 4) {
-      const grand = e.combo >= 30;
-      const pal = S.palier ? Math.max(0, 1 - S.palier.age / 0.4) : 0;
-      ctx.font = `200 ${(grand ? 120 : 96) * G.u * (1 + 0.18 * pal)}px Saira`;
-      ctx.fillStyle = R.rgba(BLANC, 0.3 + 0.2 * Math.min(1, e.combo / 30));
-      ctx.shadowColor = R.rgba(S.envolee > 0 ? OR : SARCELLE, 0.8);
-      ctx.shadowBlur = 30 * G.u;
-      ctx.fillText(R.nombre(e.combo), G.cx, y);
-      ctx.shadowBlur = 0;
-      ctx.font = `500 ${20 * G.u}px Saira`;
-      ctx.fillStyle = R.rgba(BLANC, 0.42);
-      ctx.fillText(t('COMBO'), G.cx, y + 34 * G.u);
-    }
-    if (e.mult > 1 || e.envolee > 0) {
-      ctx.font = `600 ${34 * G.u}px Saira`;
-      const c = e.envolee > 0 ? OR : [139, 226, 58];
-      ctx.fillStyle = R.rgba(c, 0.85);
-      ctx.shadowColor = R.rgba(c, 0.9);
-      ctx.shadowBlur = 16 * G.u;
-      ctx.fillText(`×${e.mult * (e.envolee > 0 ? 2 : 1)}`, G.cx, y + 82 * G.u);
-      ctx.shadowBlur = 0;
-    }
-    if (S.comboCasse) {
-      const v = S.comboCasse.age / 0.8;
-      ctx.font = `200 ${96 * G.u * (1 + v * 0.3)}px Saira`;
-      ctx.fillStyle = R.rgba(ROUGE, 0.45 * (1 - v));
-      ctx.fillText(R.nombre(S.comboCasse.valeur), G.cx, y + v * 40 * G.u);
     }
   }
 
@@ -812,10 +855,15 @@
     cordes(t);
     const etiquettes = S.ecran === 'partie' || S.ecran === 'pause' ? (t < 1.5 ? 1 : 0.55) : S.ecran === 'choix' || S.ecran === 'analyse' ? 0.7 : 0;
     recepteurs(etiquettes);
+    const enPartie = p === S.partie && p && (S.ecran === 'partie' || S.ecran === 'pause');
+    const scene = { ctx, G, S, p, point, prisme, avancee, couleur, couloirsVus };
+    if (enPartie) ambiance.fond(scene, t);
     if (p) volumes(p, t);
     voileEnvolee();
     effets();
-    if (p === S.partie && p && (S.ecran === 'partie' || S.ecran === 'pause')) combo(p, t);
+    if (enPartie) ambiance.dessus(scene, t);
+    // Fin de morceau au rang Musicien ou mieux : la foule acclame, sous le voile des menus.
+    if (S.ecran === 'fin' && S.resultats && ['virtuose', 'soliste', 'musicien'].includes(S.resultats.rang)) ambiance.foule(scene, 0.75, t);
     // Les écrans de menu assombrissent la scène pour que le texte reste lisible.
     if (S.ecran === 'choix' || S.ecran === 'analyse' || S.ecran === 'fin' || S.ecran === 'decalage') {
       ctx.fillStyle = S.ecran === 'fin' ? 'rgba(3,8,7,0.45)' : 'rgba(3,8,7,0.62)';
@@ -848,6 +896,7 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   // Icônes du registre (icons.js) ; couleurs et épaisseur par rythme.css (.vignette, .etoiles).
   const NOTE_SVG = cyberIcon('music').outerHTML;
+  const CADENAS_SVG = cyberIcon('lock', 'cadenas').outerHTML;
   const etoile = (pleine) => cyberIcon('star-filled', pleine ? 'pleine' : '').outerHTML;
   const marque = () => `<div class="marque">CYBER <b>PINBALL</b> · ${esc(R.NOM_DU_JEU)}</div>`; // i18n-ignore : marque
   const gestes = (liste) => `<div class="gestes">${liste.map(([b, quoi]) => `<span><b>${esc(b)}</b> ${esc(quoi)}</span>`).join('')}</div>`;
@@ -879,14 +928,26 @@
     return S.nomsNav.precedent + ' · ' + S.nomsNav.suivant;
   }
 
-  /** Les quatre niveaux ; avec `fleches`, les boutons qui en changent (écran « Prêt »). */
+  /**
+   * Les quatre niveaux ; avec `fleches`, deux flèches qui disent qu'on en change (écran « Prêt »).
+   * Les noms des boutons restent dans la barre du bas : sur une borne, « Bouton 5 du joystick »
+   * écrasait les onglets (05/12/2026).
+   */
   function niveauxHtml(fleches) {
     const notes = (niv) => {
       const n = A.NIVEAUX[niv];
       return n.couloirs.length === 6 ? (n.nudge ? t('6 boutons + nudge') : t('6 boutons')) : t('4 boutons');
     };
-    const niveaux = A.ORDRE_NIVEAUX.map((niv) => `<div class="niveau${niv === S.reglages.niveau ? ' actif' : ''}">${esc(R.NIVEAUX[niv])}<small>${esc(notes(niv))}</small></div>`).join('');
-    return fleches ? `<div class="niveaux"><div class="geste">◂ ${esc(S.nomsNav.precedent)}</div>${niveaux}<div class="geste">${esc(S.nomsNav.suivant)} ▸</div></div>` : `<div class="niveaux">${niveaux}</div>`;
+    const ouverts = niveauxOuverts();
+    const niveaux = A.ORDRE_NIVEAUX.map((niv) =>
+      ouverts.includes(niv)
+        ? `<div class="niveau${niv === S.reglages.niveau ? ' actif' : ''}">${esc(R.NIVEAUX[niv])}<small>${esc(notes(niv))}</small></div>`
+        : `<div class="niveau ferme">${CADENAS_SVG}${esc(R.NIVEAUX[niv])}<small>${esc(t('Fermé'))}</small></div>`,
+    ).join('');
+    // Le prochain niveau à ouvrir, et comment.
+    const suivant = A.ORDRE_NIVEAUX[ouverts.length];
+    const indice = suivant ? `<div class="indice-niveau">${esc(t('Finis un morceau en {niveau} au rang {rang} pour ouvrir {suivant}.', { niveau: R.NIVEAUX[ouverts[ouverts.length - 1]], rang: R.RANGS[M.RANG_POUR_OUVRIR], suivant: R.NIVEAUX[suivant] }))}</div>` : '';
+    return (fleches ? `<div class="niveaux"><div class="geste">◂</div>${niveaux}<div class="geste">▸</div></div>` : `<div class="niveaux">${niveaux}</div>`) + indice;
   }
 
   function rendChoix() {
@@ -1064,6 +1125,7 @@
       <div class="etoiles">${[1, 2, 3, 4, 5].map((i) => etoile(i <= r.etoiles)).join('')}</div>
       <div class="score-final">${esc(R.nombre(r.score))}</div>
       ${S.record ? `<div class="record">${esc(t('Meilleur score'))}</div>` : ''}
+      ${S.debloque ? `<div class="debloque">${esc(t('Niveau {niveau} débloqué !', { niveau: R.NIVEAUX[S.debloque] }))}</div>` : ''}
       <div class="chiffres">
         <div class="chiffre">${esc(t('Précision'))}<b>${esc(R.pourcent(r.precision))}</b></div>
         <div class="chiffre">${esc(t('Plus long combo'))}<b>${esc(R.nombre(r.plusLong))}</b></div>
@@ -1081,6 +1143,7 @@
     return [
       { id: 'son', libelle: t('Décalage du son'), valeur: `${signe(S.reglages.decalageSon)} ms`, detail: t('Le son arrive en retard : augmente') },
       { id: 'image', libelle: t('Décalage de l’image'), valeur: `${signe(S.reglages.decalageImage)} ms`, detail: t('Les volumes arrivent en retard : augmente') },
+      { id: 'frappe', libelle: t('Sons de frappe'), valeur: S.reglages.sonsFrappe === false ? t('Coupés') : t('Activés'), detail: t('Un tintement à chaque note touchée') },
       { id: 'retour', libelle: t('Retour'), valeur: '', detail: '' },
     ];
   }
@@ -1154,7 +1217,9 @@
       bandes: en ? en.bandes : [0, 0, 0, 0],
       intensite: en ? en.intensite : 0.3,
       analyse: S.ecran === 'analyse' ? { fini: !!S.partitions, etape: Object.keys(S.etapes).filter((k) => S.etapes[k].fait).length / ETAPES.length } : null,
-      resultats: S.ecran === 'fin' ? { ...S.resultats, record: S.record } : null,
+      resultats: S.ecran === 'fin' ? { ...S.resultats, record: S.record, debloque: S.debloque ? R.NIVEAUX[S.debloque] : null } : null,
+      // Palier ou Ovation en cours d'annonce : le fronton et le DMD la relaient.
+      annonce: p && S.ecran === 'partie' ? ambiance.annonceVue() : null,
     });
   }
 
@@ -1336,8 +1401,8 @@
     S.textes = [];
     S.anneaux = [];
     S.colonnes = [];
-    S.comboCasse = null;
-    S.palier = null;
+    ambiance.reinit();
+    coupeTenues();
     S.envolee = 0;
     S.cordes = {};
     S.pressees = new Set();
@@ -1367,18 +1432,32 @@
     if (!p) return;
     arreteSon();
     traite(p.moteur.avance(t + 10));
+    coupeTenues();
     S.resultats = p.moteur.resultats();
     const cle = `${S.morceau?.empreinte}:${p.niveau}`;
     const avant = S.reglages.meilleurs?.[cle];
     S.record = !avant || S.resultats.score > avant.score;
-    if (S.record && S.morceau?.empreinte) {
-      S.reglages.meilleurs = { ...(S.reglages.meilleurs || {}), [cle]: { score: S.resultats.score, rang: S.resultats.rang, precision: Math.round(S.resultats.precision * 1000) / 1000 } };
+    S.debloque = null;
+    const rangMax = M.meilleurRang(S.resultats.rang, M.meilleurRang(avant?.rang, avant?.rangMax));
+    if (S.morceau?.empreinte && (S.record || rangMax !== (avant.rangMax || avant.rang))) {
+      const ouvertsAvant = niveauxOuverts();
+      const meilleur = S.record ? { score: S.resultats.score, rang: S.resultats.rang, precision: Math.round(S.resultats.precision * 1000) / 1000 } : { ...avant };
+      if (rangMax && rangMax !== meilleur.rang) meilleur.rangMax = rangMax;
+      else delete meilleur.rangMax;
+      S.reglages.meilleurs = { ...(S.reglages.meilleurs || {}), [cle]: meilleur };
+      // Un niveau vient de s'ouvrir : l'écran de fin l'annonce, et il devient le niveau choisi.
+      S.debloque = niveauxOuverts().find((n) => !ouvertsAvant.includes(n)) || null;
+      if (S.debloque) S.reglages.niveau = S.debloque;
       R.pont.ecrireReglages(S.reglages);
     }
     va('fin');
+    // Un beau rang : la foule acclame l'écran de fin.
+    const acclame = { virtuose: 1, soliste: 0.8, musicien: 0.6 }[S.resultats.rang];
+    if (acclame) bruitages()?.foule(acclame, undefined, 4);
   }
 
   function abandonner() {
+    coupeTenues();
     arreteSon();
     S.partie = null;
     va('choix');
@@ -1416,6 +1495,8 @@
     }
     if (!bas) {
       S.pressees.delete(role);
+      // Une note tenue sur ce couloir s'arrête au lâcher.
+      if (p && !p.pause && A.COULOIRS.includes(role)) traite(p.moteur.relache(role, tempsA(instant)));
       return;
     }
     if (repete) return;
@@ -1506,15 +1587,30 @@
       } else if (prec) S.menu = (S.menu + items.length - 1) % items.length;
       else if (suiv) S.menu = (S.menu + 1) % items.length;
       else if (valider && S.menu < 2) S.regle = true;
-      else if (valider || retour) return va('accueil', 1);
+      else if (valider && items[S.menu].id === 'frappe') {
+        S.reglages.sonsFrappe = S.reglages.sonsFrappe === false;
+        R.pont.ecrireReglages(S.reglages);
+      } else if (valider || retour) return va('accueil', 1);
       else return;
       rendDecalage();
     }
   }
 
+  /** Niveaux ouverts : Éveil, puis chacun dès qu'un morceau du précédent est fini au rang Musicien. */
+  function niveauxOuverts() {
+    return M.niveauxOuverts(S.reglages.meilleurs, A.ORDRE_NIVEAUX);
+  }
+
+  /** Ramène le niveau choisi au plus haut niveau ouvert s'il est fermé. */
+  function niveauPermis() {
+    const ouverts = niveauxOuverts();
+    if (!ouverts.includes(S.reglages.niveau)) S.reglages.niveau = ouverts[ouverts.length - 1];
+  }
+
   function changeNiveau(sens) {
-    const i = A.ORDRE_NIVEAUX.indexOf(S.reglages.niveau);
-    S.reglages.niveau = A.ORDRE_NIVEAUX[Math.max(0, Math.min(A.ORDRE_NIVEAUX.length - 1, i + sens))];
+    const ouverts = niveauxOuverts();
+    const i = ouverts.indexOf(S.reglages.niveau);
+    S.reglages.niveau = ouverts[Math.max(0, Math.min(ouverts.length - 1, i + sens))];
     R.pont.ecrireReglages(S.reglages);
   }
 
@@ -1574,6 +1670,7 @@
     R.tourne(init.rotation);
     if (init.boutons && Object.keys(init.boutons).length) S.boutons = init.boutons;
     S.reglages = { ...S.reglages, ...(init.reglages || {}) };
+    niveauPermis();
     S.morceaux = init.morceaux || [];
     S.selection = Math.max(0, S.morceaux.findIndex((m) => m.disponible));
     if (init.navigation && Object.keys(init.navigation.codes || {}).length) {

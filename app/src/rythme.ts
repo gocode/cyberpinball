@@ -65,7 +65,10 @@ interface Reglages {
   decalageSon: number;
   decalageImage: number;
   niveau: (typeof NIVEAUX)[number];
-  meilleurs: Record<string, { score: number; rang: string; precision: number }>;
+  /** Par `empreinte:niveau` : le meilleur score, son rang et sa précision ; `rangMax`, le meilleur rang obtenu (il ouvre le niveau suivant). */
+  meilleurs: Record<string, { score: number; rang: string; precision: number; rangMax?: string }>;
+  /** Bruitages de frappe (discrets) ; la foule et les annonces restent. */
+  sonsFrappe: boolean;
 }
 
 interface Morceau {
@@ -116,12 +119,18 @@ export function sanitizeRhythmSettings(raw: unknown): Reglages {
   if (r.meilleurs && typeof r.meilleurs === 'object') {
     for (const [cle, v] of Object.entries(r.meilleurs as Record<string, unknown>).slice(0, 5000)) {
       if (!/^[0-9a-f]{40}:(eveil|normal|difficile|virtuose)$/.test(cle) || !v || typeof v !== 'object') continue;
-      const { score, rang, precision } = v as Record<string, unknown>;
+      const { score, rang, precision, rangMax } = v as Record<string, unknown>;
       if (typeof score !== 'number' || !Number.isFinite(score) || score < 0) continue;
-      meilleurs[cle] = { score: Math.round(score), rang: typeof rang === 'string' && /^[a-z]{1,20}$/.test(rang) ? rang : 'auditeur', precision: typeof precision === 'number' && Number.isFinite(precision) ? Math.max(0, Math.min(1, precision)) : 0 };
+      const id = (x: unknown) => (typeof x === 'string' && /^[a-z]{1,20}$/.test(x) ? x : undefined);
+      meilleurs[cle] = {
+        score: Math.round(score),
+        rang: id(rang) ?? 'auditeur',
+        precision: typeof precision === 'number' && Number.isFinite(precision) ? Math.max(0, Math.min(1, precision)) : 0,
+        ...(id(rangMax) ? { rangMax: id(rangMax)! } : {}),
+      };
     }
   }
-  return { decalageSon: decalage(r.decalageSon), decalageImage: decalage(r.decalageImage), niveau, meilleurs };
+  return { decalageSon: decalage(r.decalageSon), decalageImage: decalage(r.decalageImage), niveau, meilleurs, sonsFrappe: r.sonsFrappe !== false };
 }
 
 export function createRhythmGame(host: RhythmHost) {
