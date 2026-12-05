@@ -173,7 +173,7 @@ function describeTable(tablesDir: string, folder: string, fileName: string): Tab
     title: info.Info?.Title ?? known?.title ?? fromFolder?.title ?? fromFile.title,
     manufacturer: info.Info?.Manufacturer ?? known?.manufacturer ?? fromFolder?.manufacturer ?? fromFile.manufacturer,
     year: info.Info?.Year ?? (known ? known.year : (fromFolder?.year ?? fromFile.year)),
-    version: zen ? undefined : fromFile.rest ?? (fromFolder && fromFile.title !== fromFolder.title ? base.replace(/^\d{6,}_/, '') : undefined),
+    version: zen ? undefined : fromFile.rest ?? (fromFolder && fromFile.title !== fromFolder.title ? base.replace(/^\d{6,}_/, '') : fromFolder?.rest),
     infoFile,
     info,
   };

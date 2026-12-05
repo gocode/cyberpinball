@@ -188,6 +188,8 @@ const TRAPS: Trap[] = [
       write(path.join(tablesDir, `${TABLE}.vpx`), 'vpx');
     },
   },
+  // Un autre jeu de même titre rangé ici (tableversions.ts) : classé avant la table saine, il est celui qu'on diagnostique.
+  { code: 'otherGameInFolder', arm: (folder) => write(path.join(folder, 'Attack from Mars (Allied 1960).vpx'), 'vpx') },
   // Sous-dossier écrit par l'ancien fs.cpSync de Node 22 : « désactivés » devenu « dÃ©sactivÃ©s » (copytree.ts).
   { code: 'folderMangled', arm: (folder) => write(path.join(folder, mangled('pupvideos (désactivés)'), 'afm_113b', 'screens.pup'), SCREENS) },
   { code: 'scriptOverride', arm: (folder) => write(path.join(folder, `${TABLE}.vbs`), 'script extrait') },

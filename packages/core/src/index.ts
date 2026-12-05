@@ -69,6 +69,7 @@ export * from './musique-reprise';
 export * from './vp10-son';
 export * from './playable';
 export * from './tableimport';
+export * from './tableversions';
 export * from './installation';
 export * from './vpx-settings';
 export * from './vpx-libelles';

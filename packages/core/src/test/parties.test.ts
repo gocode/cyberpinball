@@ -201,11 +201,17 @@ test('plan d’ajout ciblé : tout revient à la table choisie, même un pack qu
   const sources = [{ path: src, mode: 'copy' as const, unpacked: true, label: 'pack.zip' }];
   const untargeted = planImport(sources, { tablesDir, existing });
   assert.ok(untargeted.tables.some((t) => t.isNew), 'sans cible : une nouvelle table');
-  const plan = planImport(sources, { tablesDir, existing, target: folder });
-  assert.deepEqual(plan.tables.map((t) => t.folder), [folder], 'tout va dans la table choisie');
+  // Sans réponse, la nouvelle version est gardée à part, avec ce qui arrive avec elle.
+  const kept = planImport(sources, { tablesDir, existing, target: folder });
+  assert.equal(kept.tables.length, 1);
+  assert.notEqual(kept.tables[0]!.folder, folder);
+  const { key } = kept.tables[0]!.version!;
+  const versionChoices = new Map([[key, { mode: 'update' as const, file: path.join(folder, 'The Matrix.vpx') }]]);
+  const plan = planImport(sources, { tablesDir, existing, target: folder, versionChoices });
+  assert.deepEqual(plan.tables.map((t) => t.folder), [folder], 'mise à jour : tout va dans la table choisie');
   const steps = plan.tables[0]!.steps;
   assert.ok(steps.some((s) => s.kind === 'pup' && s.to.startsWith(path.join(folder, 'pupvideos'))), 'le PuP-Pack dans pupvideos de la table');
-  assert.ok(steps.some((s) => s.kind === 'table' && path.dirname(s.to) === folder), 'le .vpx comme une version de la table');
+  assert.ok(steps.some((s) => s.kind === 'table' && path.dirname(s.to) === folder), 'le .vpx dans le dossier de la table');
   assert.deepEqual(plan.leftovers, []);
 });
 

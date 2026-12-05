@@ -11,6 +11,11 @@ son interface).
 
 ## 0.2.6
 
+- Deux jeux de même titre mais d'un autre fabricant ou d'une autre époque ("Time Machine" de Data East et de Zaccaria) ne sont plus réunis dans le même dossier à l'import : chacun a ses images, son fronton et ses réglages.
+- Quand tu ajoutes une autre version d'un jeu déjà installé, tu choisis "Garder les deux" (elle a son propre dossier et sa place sur la roue) ou "Mettre à jour" (elle remplace une version installée).
+- Deux jeux déjà mélangés dans un dossier sont signalés par le diagnostic, qui donne à l'autre jeu son propre dossier en un clic.
+- Dans "Fichiers de la table", un .vpx qui partage son dossier peut recevoir le sien : "Lui donner son dossier".
+- "Déjà installée" et l'import des médias ne confondent plus deux jeux homonymes.
 - Tu choisis l'ordre des médaillons de la roue (Juke-box, Applications, Jeux, Communauté, Arène, Collections) : Menu système > Tables > Roue > « Médaillons de la roue ». Valider prend un médaillon, les flippers le déplacent, Valider le pose.
 - Le même écran remplace les six lignes « affiché / masqué » : descends un médaillon sous le dernier pour le masquer, remonte-le pour le remettre.
 - Écran FullDMD : quand le backglass d'une table affiche déjà lui-même le score et les messages du jeu (Back to the Future, par exemple), le DMD de VPX ne les redessine plus par-dessus. Cyber Pinball le règle avant la partie, pour cette table seulement ; si tu remets "DMD dans le cadre du FullDMD" sur Oui pour elle, ton choix est gardé.

@@ -106,7 +106,7 @@ export function createInstallationImport(host: InstallationImportHost) {
   }
 
   function buildTables(l: Listing): Built {
-    const installed = host.tables().map((e) => ({ title: e.title, files: [e.file] }));
+    const installed = host.tables().map((e) => ({ title: e.title, manufacturer: e.info.Info?.Manufacturer ?? e.manufacturer, year: e.info.Info?.Year ?? e.year, files: [e.file] }));
     const actions: Action[] = [];
     const rows: Row[] = [];
     const redraw = () => host.openCustom(() => buildTables(l), host.cursor());
