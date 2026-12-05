@@ -11,6 +11,7 @@ son interface).
 
 ## 0.2.6
 
+- VPX corrigé, série 20 : sur les tables WPC95 dont le script lit les sorties 37 à 40 de la ROM, ces sorties arrivent de nouveau à la table. Sur Medieval Madness, le pont-levis s’abaisse sur le plateau, pas seulement au DMD, et le château peut être détruit.
 - Réglages en partie : quand tes flippers sont sur la manette mais qu'une MagnaSave est restée sur une touche du clavier (borne sans ces boutons), Crédit + Start les ouvre aussi. Les aides à l'écran nomment la combinaison de ta borne.
 - Cadrage : certains téléviseurs, des LG notamment, annoncent une taille de 160 × 90 cm quel que soit le modèle. Cyber Pinball ne la prend plus pour la vraie, et retire de VPX la taille qu'il avait écrite d'après elle.
 - Cadrage : une table dont le cadrage de ton ancienne installation avait été écarté est réexaminée quand la vue de la borne change (écran tourné, passage en mode borne).

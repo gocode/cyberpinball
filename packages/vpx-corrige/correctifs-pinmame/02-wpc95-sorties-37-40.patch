@@ -1,0 +1,19 @@
+diff --git a/src/libpinmame/libpinmame.cpp b/src/libpinmame/libpinmame.cpp
+index 6966d77..002a17b 100644
+--- a/src/libpinmame/libpinmame.cpp
++++ b/src/libpinmame/libpinmame.cpp
+@@ -2366,11 +2366,13 @@ static void SetupMsgApi()
+       // 37..44
+       {
+          // 37..44, WPC95: 4 low power digital outputs (duplicated 37..40 / 41..44, stored in 0xF0000000 of solenoids)
++         // Modified by Cyber Pinball, 2026-12-05 (patched Cyber Pinball 20): the mask was 1 << (36 + (i & 3)), a shift past
++         // the 32 bits of solenoids, so these outputs never read the driver bits (core_getSol reads bits 28..31).
+          if (core_gameData->gen & (GEN_WPC95 | GEN_WPC95DCS))
+          {
+             for (uint16_t i = 0; i < 8; i++)
+                addPhysSol(fmtString("Output #%02d (WPC95 J110 LPDC)", 37 + (i & 3)),
+-                  PMPI_GROUP_SOLENOID | 0x0001, 37 + i, LPM_DM_CORE_SOL1, 1 << (36 + (i & 3)), 36 + (i & 3));
++                  PMPI_GROUP_SOLENOID | 0x0001, 37 + i, LPM_DM_CORE_SOL1, 1u << (28 + (i & 3)), 36 + (i & 3));
+          }
+          // 37..44, S11, SAM, SPA: extension board with 8 outputs (stored in 0xFF00 of solenoids2)
+          else if (core_gameData->gen & (GEN_ALLS11 | GEN_SAM | GEN_SPA))
