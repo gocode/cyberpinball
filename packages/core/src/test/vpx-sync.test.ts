@@ -282,3 +282,45 @@ test('un nombre réenregistré par VPX avec d’autres décimales n’est pas un
   const plan = planVpxSync(cabinet, devPcDisplays(), doc.toString(), undefined, { memory: first.memory });
   assert.deepEqual(plan.manualEdits, []);
 });
+
+/** Playfield sur un téléviseur qui annonce la taille de remplissage, et ce qu'une version précédente en avait écrit. */
+function placeholderCabinet() {
+  const displays = devPcDisplays();
+  displays[3]!.edid = { ...displays[3]!.edid!, widthCm: 160, heightCm: 90, imageMm: { width: 1600, height: 900 } };
+  const cabinet = emptyCabinet();
+  cabinet.screens = displays.map(toPhysicalScreen);
+  cabinet.roles = { playfield: cabinet.screens[3]!.fingerprint };
+  const before = planVpxSync({ ...cabinet, playfield: { flipperEdge: 'right', manualSizeCm: { width: 160, height: 90 } } }, displays, '');
+  cabinet.playfield = { flipperEdge: 'right' };
+  return { cabinet, displays, before };
+}
+
+const screenSize = (ini: string) => {
+  const doc = IniDocument.parse(ini);
+  return [doc.get('Player', 'ScreenWidth'), doc.get('Player', 'ScreenHeight')];
+};
+
+test('taille de remplissage déjà écrite : VPX retrouve sa taille par défaut, une seule fois', () => {
+  const { cabinet, displays, before } = placeholderCabinet();
+  assert.deepEqual(screenSize(before.nextIni!), ['160', '90']);
+  // VPX réenregistre le nombre avec ses décimales.
+  const rewritten = before.nextIni!.replace(/ScreenWidth\s*=\s*160/, 'ScreenWidth = 160.0');
+  const plan = planVpxSync(cabinet, displays, rewritten, undefined, { memory: before.memory });
+  assert.deepEqual(screenSize(plan.nextIni!), ['95.89', '53.94']);
+  assert.ok(plan.findings.some((f) => /taille de l'écran inconnue/.test(f.message)));
+  assert.deepEqual(planVpxSync(cabinet, displays, plan.nextIni!, undefined, { memory: plan.memory }).changes, []);
+  // La diagonale indiquée ensuite s'écrit sans rien demander.
+  const sized = planVpxSync({ ...cabinet, playfield: { flipperEdge: 'right', manualSizeCm: { width: 95.2, height: 53.55 } } }, displays, plan.nextIni!, undefined, { memory: plan.memory });
+  assert.deepEqual(screenSize(sized.nextIni!), ['95.2', '53.6']);
+  assert.deepEqual(sized.manualEdits, []);
+});
+
+test('taille de remplissage : une valeur changée ou gardée par le joueur reste', () => {
+  const { cabinet, displays, before } = placeholderCabinet();
+  const edited = before.nextIni!.replace(/ScreenWidth\s*=\s*160/, 'ScreenWidth = 106').replace(/ScreenHeight\s*=\s*90/, 'ScreenHeight = 60');
+  assert.deepEqual(screenSize(planVpxSync(cabinet, displays, edited, undefined, { memory: before.memory }).nextIni ?? edited), ['106', '60']);
+  const kept = { ...cabinet, vpxManual: ['Player.ScreenWidth', 'Player.ScreenHeight'] };
+  assert.deepEqual(screenSize(planVpxSync(kept, displays, before.nextIni!, undefined, { memory: before.memory }).nextIni ?? before.nextIni!), ['160', '90']);
+  // Sans trace de notre écriture, la valeur n'est pas à nous.
+  assert.deepEqual(screenSize(planVpxSync(cabinet, displays, before.nextIni!).nextIni ?? before.nextIni!), ['160', '90']);
+});

@@ -9,6 +9,12 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- In-game settings: when your flippers are on the gamepad but a MagnaSave is still on a keyboard key (cabinet without those buttons), Credit + Start opens them too. On-screen help names your cabinet's combination.
+- Framing: some TVs, LG ones in particular, report a size of 160 × 90 cm whatever the model. Cyber Pinball no longer takes it as the real one, and removes from VPX the size it had written from it.
+- Framing: a table whose framing from your previous install had been rejected is checked again when the cabinet view changes (rotated screen, switch to cabinet mode).
+- Cabinet health: a drive with no card or disc no longer raises the nearly-full-disk warning.
+- VPX: a crash whose report did not finish writing is now reported as a crash, no longer as a hang while leaving the table.
+- Analog plunger: a clean release now launches the ball with the strength of your pull, without having to ease the rod back, on boards that only report its position (Cyber Pinball's VPX, patch set 19).
 - A table with several versions in the same folder keeps one VPX per version: choosing another VPX in "Manage the table…", "Played with", no longer changes it for the other versions. A version that had taken another one's choice can be set back to the VPX you want from its own sheet.
 - You can delete several tables at once (System menu › Tables › All tables › Delete several tables…): tick them, sort them by space used, check the list, then confirm. They go to the Cyber Pinball trash, and a table held by another program stays ticked without stopping the others.
 - Deleting one version of a table no longer takes the files of another version whose name starts the same way ("Foo.vpx" and "Foo.v2.vpx").

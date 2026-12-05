@@ -1111,8 +1111,40 @@ export function displayKeys(buttons: CabinetButtons | undefined, frontEndMenu = 
  * (01/11/2026). Exit seul quitterait la partie : il n'entre dans aucune combinaison.
  */
 export function inGameMenuButtons(keys: CabinetButtons): ButtonId[] {
+  return inGameMenuChords(keys)[0]!;
+}
+
+/**
+ * La combinaison des réglages en partie de cette borne, telle qu'une phrase la nomme. Écrite en dur
+ * dans un texte, elle est fausse sur une partie des bornes : Crédit et Start n'ouvrent rien quand les
+ * MagnaSave sont câblées, et la borne qui n'en a pas ne peut pas les presser.
+ */
+export function inGameMenuPhrase(buttons: CabinetButtons | undefined): string {
+  return inGameMenuButtons(buttonKeys(buttons))[0] === 'leftMagna' ? t('les deux MagnaSave') : t('Crédit + Start');
+}
+
+/**
+ * Toutes les combinaisons qui ouvrent les réglages en partie ; la première est celle qu'on annonce.
+ * Quand les MagnaSave sont douteuses (magnasInDoubt), les deux sont acceptées et Crédit et Start
+ * passe devant : annoncer des boutons que la borne n'a pas laissait le joueur sans aucun accès au
+ * menu (Start et Coin « n'affichent aucune option », rapport d'un joueur, 3/12/2026).
+ */
+export function inGameMenuChords(keys: CabinetButtons): ButtonId[][] {
   // Sans MagnaSave : un monnayeur (le premier renseigné : Crédit 1 n'est plus obligatoire) et Start.
-  return keys.leftMagna && keys.rightMagna ? ['leftMagna', 'rightMagna'] : [coinButton(keys), 'start'];
+  const coinStart: ButtonId[] = [coinButton(keys), 'start'];
+  if (!menuByFlippers(keys)) return [coinStart];
+  const magnas: ButtonId[] = ['leftMagna', 'rightMagna'];
+  return magnasInDoubt(keys) ? [coinStart, magnas] : [magnas];
+}
+
+/**
+ * La borne n'a sans doute pas ses MagnaSave : les flippers sont sur la manette, mais une MagnaSave
+ * est restée sur une touche du clavier (défaut jamais relevé, ou touche tapée au clavier pendant le
+ * relevé, faute de bouton sur la borne).
+ */
+export function magnasInDoubt(keys: CabinetButtons): boolean {
+  const joystick = (code: string | undefined) => Boolean(code?.startsWith('SDLJoy_'));
+  return menuByFlippers(keys) && joystick(keys.leftFlipper) && joystick(keys.rightFlipper) && !(joystick(keys.leftMagna) && joystick(keys.rightMagna));
 }
 
 // ---------------------------------------------------------------------------
@@ -1437,8 +1469,8 @@ export function vpxVolumeSettings(doc: IniDocument, written: Record<string, stri
  * VPX sont gardées.
  */
 function inGameMenuMapping(buttons: CabinetButtons, current: string, before: string | undefined, keys: number[]): string {
-  const combo = inGameMenuButtons(buttons).map((id) => mappingToken(buttons[id]!));
-  const stale = new Set([formatMapping([combo]), ...parseMapping(before ?? '').filter((alt) => alt.length > 1).map((alt) => formatMapping([alt]))]);
+  const combos = inGameMenuChords(buttons).map((ids) => formatMapping([ids.map((id) => mappingToken(buttons[id]!))]));
+  const stale = new Set([...combos, ...parseMapping(before ?? '').filter((alt) => alt.length > 1).map((alt) => formatMapping([alt]))]);
   const others = parseMapping(current).filter((alt) => !stale.has(formatMapping([alt])));
   const base = parseMapping(withKeyboardKeys(formatMapping(others), keys)).filter((alt) => singleKey(alt) !== NO_KEY);
   return formatMapping(base);

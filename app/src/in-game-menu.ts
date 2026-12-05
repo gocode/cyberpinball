@@ -1,5 +1,5 @@
 // Réglages en partie (packages/core/src/dmdplace.ts) : pendant une partie, les deux MagnaSave
-// ensemble (sans eux, Crédit et Start : inGameMenuButtons) ouvrent le menu de Cyber Pinball,
+// ensemble (sans eux, ou s'ils sont douteux, Crédit et Start : inGameMenuChords) ouvrent le menu de Cyber Pinball,
 // « Position du DMD » en tête, puis « Tous les réglages de VPX » et « Reprendre la partie ».
 //
 // La combinaison est lue ici, VPX au premier plan : touches du clavier par GetAsyncKeyState
@@ -43,7 +43,9 @@ import {
   vpxDmdWindowState,
   findTableIni,
   IniDocument,
-  inGameMenuButtons,
+  inGameMenuChords,
+  inGameMenuPhrase,
+  magnasInDoubt,
   dmdMenuKeyNames,
   markDmdGeneral,
   markDmdSaved,
@@ -274,9 +276,10 @@ export function createInGameMenu(opts: {
   /** Guet de la fenêtre du DMD de VPX, à ranger hors des écrans (DMD masqué pour la table). */
   let parkTimer: NodeJS.Timeout | undefined;
 
-  function comboCodes(cabinet: CabinetConfiguration): string[] {
+  /** Les combinaisons qui ouvrent le menu, chacune en codes de boutons. */
+  function comboCodes(cabinet: CabinetConfiguration): string[][] {
     const keys = buttonKeys(cabinet.buttons);
-    return inGameMenuButtons(keys).map((id) => keys[id]!).filter(Boolean);
+    return inGameMenuChords(keys).map((ids) => ids.map((id) => keys[id]!).filter(Boolean));
   }
 
   /** La combinaison est-elle tenue, maintenant ? Clavier par Windows, joystick par SDL. */
@@ -296,7 +299,7 @@ export function createInGameMenu(opts: {
 
   function poll(): void {
     if (!game || menu) return;
-    const down = comboDown(comboCodes(game.cabinet));
+    const down = comboCodes(game.cabinet).some(comboDown);
     if (down && !latched) {
       latched = true;
       // Mode invité : la porte game.settings est fermée, la partie continue sans menu.
@@ -360,6 +363,7 @@ export function createInGameMenu(opts: {
         exit: group(keys.exit),
         up: group(keys.leftMagna),
         down: group(keys.rightMagna),
+        ...(magnasInDoubt(keys) && { magnaUnsure: true }),
       },
       table: g.table.title || g.table.id,
       configuration: g.cabinet.name,
@@ -632,7 +636,7 @@ export function createInGameMenu(opts: {
   function openable(): true | string {
     if (!game) return t('Aucune partie en cours.');
     if (!opts.allowed()) return t('Fermés en mode invité.');
-    if (game.vr) return t('Partie dans le casque : les réglages s’ouvrent dans le casque (les deux MagnaSave).');
+    if (game.vr) return t('Partie dans le casque : les réglages s’ouvrent dans le casque ({combo}).', { combo: inGameMenuPhrase(game.cabinet.buttons) });
     return true;
   }
 
@@ -724,6 +728,7 @@ export function createInGameMenu(opts: {
         setChannels: (pid, id, levels) => (OFFSCREEN ? 0 : setProcessChannelVolumes(pid, id, levels)),
       });
       latched = false;
+      if (magnasInDoubt(buttonKeys(next.cabinet.buttons))) opts.log(`Réglages en partie (${next.table.id}) : MagnaSave restées au clavier sur une borne à manette, Crédit et Start ouvrent aussi le menu.`); // i18n-ignore : journal
       stopWatch ??= watchJoystickButtons(() => poll());
       comboTimer ??= setInterval(poll, COMBO_POLL_MS);
     },

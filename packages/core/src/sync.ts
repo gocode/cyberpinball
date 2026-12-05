@@ -10,6 +10,8 @@ import { IniDocument } from './ini';
 import { framingStyles, framingStyleSettings } from './framing-styles';
 import { loadOwnedMemory, readTextIfExists, saveOwnedMemory, writeWithBackup, type WriteReport } from './store';
 import { currentFlipperEdge, EDGE_LABELS, playfieldSize } from './layout';
+import { edidPlaceholder } from './screen-placeholder';
+import { VPX_FRAMING_DEFAULTS } from './origin-framing';
 import { matchScreens } from './match';
 import { ROLES, type AncillaryRoleId, type AudioRole, type Cabinet, type FlipperEdge, type ObservedAudioOutput, type ObservedDisplay, type ObservedUsbDevice, type RoleId, type ScreenZone } from './model';
 import {
@@ -244,6 +246,25 @@ export function planVpxSync(
     }
   };
 
+  /**
+   * Une version précédente a pris la taille de remplissage de l'écran (screen-placeholder.ts) pour la
+   * sienne et l'a écrite : tant que la valeur est restée la nôtre, VPX retrouve sa taille par défaut.
+   * Une valeur changée ou gardée par le joueur reste.
+   */
+  const withdrawPlaceholderSize = (display: ObservedDisplay, edge: FlipperEdge) => {
+    const declared = edidPlaceholder(display.edid);
+    if (!declared) return;
+    const zones = cabinetZones(cabinet);
+    const wrong = vpxLayoutSettings(zoneDisplay(display, zones.playfield), edge, zoneSizeCm(declared, display, zones.playfield));
+    for (const s of wrong.settings) {
+      const id = ownedId(s.section, s.key);
+      if (!SIZE_KEYS.includes(id) || kept.has(id) || outside(s)) continue;
+      const written = options.memory?.[id];
+      if (written === undefined || !sameValue(written, s.value) || !sameValue(doc.get(s.section, s.key), written)) continue;
+      changes.push(...applyVpxSettings(doc, [{ ...s, value: VPX_FRAMING_DEFAULTS[s.key]! }]));
+    }
+  };
+
   const dmdKind = dmdKindOf(cabinet);
   // Écran DMD d'un PuP-Pack sur le DMD réel (pupdmd.ts) : actif, il reprend la priorité de PUP dans ScoreView.
   const pupDmd = options.usb ? pupDmdPlan(options.usb, cabinet.hardwareDmd, Boolean(options.dmdServer), profile.enabledPlugins.includes('PUP')) : undefined;
@@ -264,6 +285,7 @@ export function planVpxSync(
     const size = screenSize && zoneSizeCm(screenSize, assignments.playfield, zones.playfield);
     const settings = vpxLayoutSettings(playfield, edge, size);
     applyOwned(settings.settings);
+    if (!screenSize) withdrawPlaceholderSize(assignments.playfield, edge);
     if (settings.autofit && !outside(settings.autofit)) {
       const keepTop = Boolean(profile.keepTopFraming);
       if (cabinet.framing && framingStyles(keepTop).includes(cabinet.framing)) {

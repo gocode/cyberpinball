@@ -3,6 +3,7 @@
 
 import { t } from './i18n';
 import { edgeRotation, type Cabinet, type EdidInfo, type FlipperEdge, type ObservedDisplay, type Rotation } from './model';
+import { isPlaceholderSize } from './screen-placeholder';
 
 const CM_PER_INCH = 2.54;
 
@@ -99,6 +100,7 @@ function plausible(raw: SizeCm | undefined, display: ObservedDisplay): SizeCm | 
   const ratioGap = Math.abs(size.width / size.height / (px.width / px.height) - 1);
   const diagonal = diagonalInches(size);
   if (ratioGap > 0.1 || diagonal < 10 || diagonal > 110) return undefined;
+  if (isPlaceholderSize(size)) return undefined; // taille de remplissage (screen-placeholder.ts)
   return size;
 }
 

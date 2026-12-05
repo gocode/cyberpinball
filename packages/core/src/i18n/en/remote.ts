@@ -205,7 +205,7 @@ export const messages: Record<string, string> = {
   'Mode invité : seul l’écran des tables est ouvert. Le menu système se déverrouille à la borne.': 'Guest mode: only the table menu is open. The system menu is unlocked at the cabinet.',
   'Aucune partie en cours.': 'No game in progress.',
   'Fermés en mode invité.': 'Closed in guest mode.',
-  'Partie dans le casque : les réglages s’ouvrent dans le casque (les deux MagnaSave).': 'Game in the headset: the settings open in the headset (both MagnaSave buttons).',
+  'Partie dans le casque : les réglages s’ouvrent dans le casque ({combo}).': 'Game in the headset: the settings open in the headset ({combo}).',
   'La partie se charge.': 'The game is loading.',
   Ouverture: 'Opening',
   'Passer l’ouverture': 'Skip the opening',

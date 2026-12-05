@@ -12,4 +12,8 @@ test('espace disque : les petites partitions presque vides restent listées sans
     assert.doesNotMatch(b.summary, /disque presque plein/);
   }
   for (const d of [disk(500e9, 5e9), disk(8e9, 100e6), disk(undefined, 1e9)]) assert.match(check(d).summary, /disque presque plein/);
+  // Lecteur sans support (deux clés lues 0 octet sur une borne, 12/2026) : ni ligne, ni alerte.
+  const empty = check(disk(0, 0));
+  assert.doesNotMatch(empty.summary, /disque presque plein/);
+  assert.ok(!empty.sections.some((s) => s.rows.some((r) => r.label.includes('D:'))));
 });

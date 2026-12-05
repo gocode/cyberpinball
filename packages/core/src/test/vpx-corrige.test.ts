@@ -383,6 +383,20 @@ test('série 18 : la source d’une position PuP désigne l’écran physique', 
   assert.doesNotMatch(diff, /^\+.*PinUpPlayer\.ini/m, 'rien n’est lu dans une installation de PinUP Popper');
 });
 
+test('série 19 : un relâchement franc du lanceur analogique lance la bille, sans vitesse envoyée par la carte', () => {
+  // 23/11 au 03/12/2026 : sur une carte qui n’envoie que la position, la bille ne partait que si le joueur
+  // accompagnait la tige. La 5436 y menait la tige simulée par son seul ressort, qui arrivait trop tard ou trop
+  // lentement sur la bille (reports de VPX 89e4310 et 5dbcc03).
+  const diff = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs', '19-lanceur-relachement-franc.patch'), 'utf8');
+  assert.doesNotMatch(diff, /\r/, 'fins de ligne LF, comme les sources');
+  assert.match(diff, /Modified by Cyber Pinball, \d{4}-\d{2}-\d{2} \(patched Cyber Pinball 19\)/);
+  assert.deepEqual([...diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]), ['src/input/PlungerHandler.cpp', 'src/input/PlungerHandler.h', 'src/physics/hitplunger.cpp', 'src/physics/hitplunger.h']);
+  assert.match(diff, /^\+\s+if \(m_position > releaseApexPu - 0\.1f\)$/m, 'sommet et position comparés dans la même unité');
+  assert.match(diff, /^\+\s+m_speed = releaseVelocity \* m_frameLen/m, 'la tige est menée à la vitesse du lancer');
+  assert.match(diff, /^\+.*GetVelocitySensor\(\)->IsMapped\(\) \? 0\.f/m, 'une carte qui envoie sa vitesse garde le ressort');
+  assert.match(diff, /^\+.*PLOGI << "Plunger release:/m, 'chaque relâchement est écrit au journal de VPX');
+});
+
 test('série 15 : plugins DMDUtil et PinMAME sans image, son DCS dans la mémoire, rapport de plantage qui nomme les modules', () => {
   // 29 et 30/11/2026 : 0xC0000005 à plugin-dmdutil64.dll+0x48A0 (image DMD absente : F1, écran apparu en cours de
   // partie) et à pinmame64.dll+0x1FE9E8 (accélération du son DCS qui lisait hors mémoire). Le crash.txt de la 5436

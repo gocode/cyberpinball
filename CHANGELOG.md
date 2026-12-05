@@ -11,6 +11,12 @@ son interface).
 
 ## 0.2.6
 
+- Réglages en partie : quand tes flippers sont sur la manette mais qu'une MagnaSave est restée sur une touche du clavier (borne sans ces boutons), Crédit + Start les ouvre aussi. Les aides à l'écran nomment la combinaison de ta borne.
+- Cadrage : certains téléviseurs, des LG notamment, annoncent une taille de 160 × 90 cm quel que soit le modèle. Cyber Pinball ne la prend plus pour la vraie, et retire de VPX la taille qu'il avait écrite d'après elle.
+- Cadrage : une table dont le cadrage de ton ancienne installation avait été écarté est réexaminée quand la vue de la borne change (écran tourné, passage en mode borne).
+- Santé de la borne : un lecteur sans carte ni disque ne déclenche plus l'alerte de disque presque plein.
+- VPX : un plantage dont le rapport n'a pas fini de s'écrire est annoncé comme un plantage, et non plus comme un blocage en quittant la table.
+- Lanceur analogique : un relâchement franc lance désormais la bille avec la force du tirage, sans devoir accompagner la tige, sur les cartes qui n'envoient que la position (VPX de Cyber Pinball, série 19).
 - Une table qui a plusieurs versions dans le même dossier garde un VPX par version : choisir un autre VPX dans « Gérer la table… », « Jouée avec », ne change plus celui des autres versions. Une version qui avait pris le choix d'une autre se remet sur le VPX voulu dans sa propre fiche.
 - Tu peux supprimer plusieurs tables d'un coup (Menu système › Tables › Toutes les tables › Supprimer plusieurs tables…) : coche-les, trie-les par place prise, vérifie la liste, puis confirme. Elles partent dans la corbeille de Cyber Pinball, et une table tenue par un autre programme reste cochée sans empêcher les autres de partir.
 - Supprimer une version d'une table n'emporte plus les fichiers d'une autre version dont le nom commence pareil (« Foo.vpx » et « Foo.v2.vpx »).

@@ -441,7 +441,7 @@ export const messages: Record<string, string> = {
   'Lumière ambiante, de la nuit (0 %) au plein jour (100 %), si le niveau de lumière est imposé.': 'Ambient light, from night (0%) to full daylight (100%), when the light level is overridden.',
 
   // app/src/settings.ts : réglages visuels, en partie
-  'Réglage visuel : il se juge sur la table lancée. Fiche de la table > « Régler l’affichage en partie » (ou, pendant une partie, les deux MagnaSave ensemble), puis enregistrer pour cette table.': 'Visual setting: it is judged on the running table. Table page > “Adjust display in game” (or, during a game, both MagnaSave buttons together), then save it for this table.',
+  'Réglage visuel : il se juge sur la table lancée. Fiche de la table > « Régler l’affichage en partie » (ou, pendant une partie, {combo} ensemble), puis enregistrer pour cette table.': 'Visual setting: it is judged on the running table. Table page > “Adjust display in game” (or, during a game, {combo} together), then save it for this table.',
   'Cette table a sa propre valeur ; la retirer lui rend le réglage général.': 'This table has its own value; removing it gives the table the general setting back.',
   'Retirer la valeur de cette table': 'Remove this table’s value',
   'En partie': 'In game',

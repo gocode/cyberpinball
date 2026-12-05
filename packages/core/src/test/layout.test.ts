@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { toPhysicalScreen } from '../fingerprint';
 import { currentFlipperEdge, diagonalInches, edgeAfterRotation, edidSize, isCabinetView, playerView, playfieldRotation, playfieldSize, readingScreen, rotatedDisplay, sizeFromDiagonal } from '../layout';
+import { edidPlaceholder } from '../screen-placeholder';
 import { edgeRotation, type FlipperEdge } from '../model';
 import { vpxFlipperEdge, vpxOrientationFix } from '../vpx';
 import { devPcDisplays, display, emptyCabinet } from './fixtures';
@@ -182,4 +183,17 @@ test('écran de lecture à la souris : le playfield droit, sinon le fronton', ()
   assert.equal(readingScreen([{ role: 'topper', bounds: { ...dmd } }, { role: 'backglass', bounds: dmd }], 270), dmd);
   assert.equal(readingScreen([{ role: 'playfield', bounds: playfield }], 270), playfield);
   assert.equal(readingScreen([], 270), undefined);
+});
+
+test('taille de remplissage des téléviseurs (160 × 90 cm) : taille inconnue', () => {
+  const tv = { ...iiyama(), bounds: { x: 0, y: 0, width: 3840, height: 2160 } };
+  const lg = { ...tv.edid!, manufacturer: 'GSM', widthCm: 160, heightCm: 90 };
+  assert.equal(edidSize({ ...lg, imageMm: { width: 1600, height: 900 } }, tv), undefined);
+  assert.equal(edidSize({ ...lg, imageMm: { width: 160, height: 90 } }, tv), undefined);
+  assert.equal(edidSize(lg, tv), undefined);
+  // Les vraies tailles voisines restent.
+  assert.deepEqual(edidSize({ ...lg, widthCm: 144, heightCm: 81 }, tv), { width: 144, height: 81 });
+  assert.deepEqual(edidSize({ ...lg, imageMm: { width: 1594, height: 897 } }, tv), { width: 159.4, height: 89.7 });
+  assert.deepEqual(edidPlaceholder({ ...lg, imageMm: { width: 1600, height: 900 } }), { width: 160, height: 90 });
+  assert.equal(edidPlaceholder(iiyama().edid), undefined);
 });

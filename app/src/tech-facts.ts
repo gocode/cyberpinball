@@ -16,6 +16,7 @@ import { execFile } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
+  edidPlaceholder,
   IniDocument,
   journalErrors,
   language,
@@ -153,7 +154,8 @@ export function techDisplays(observed: ObservedDisplay[], links: DisplayLinkFact
     const link = links.find((l) => l.gdiName === d.gdiName);
     const cm = d.edid && d.edid.widthCm && d.edid.heightCm ? Math.hypot(d.edid.widthCm, d.edid.heightCm) : undefined;
     const mm = d.edid?.imageMm ? Math.hypot(d.edid.imageMm.width, d.edid.imageMm.height) / 10 : undefined;
-    const inches = (mm ?? cm) ? Math.round(((mm ?? cm)! / 2.54) * 10) / 10 : undefined;
+    // Taille de remplissage (160 × 90 cm des téléviseurs LG) : la fiche ne l'affiche pas comme la sienne.
+    const inches = (mm ?? cm) && !edidPlaceholder(d.edid) ? Math.round(((mm ?? cm)! / 2.54) * 10) / 10 : undefined;
     return {
       ...(roleOf.get(d) && { role: roleOf.get(d) }),
       name: d.edid?.monitorName || d.friendlyName || d.monitorDescription || d.gdiName,
