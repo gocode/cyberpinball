@@ -117,10 +117,6 @@ export const messages: Record<string, string> = {
   'Flippers : choisir · Valider : confirmer · Retour : sortir du bloc': 'Flippers: choose · Confirm: select · Back: leave the block',
   'Flippers : choisir un bloc · Valider : y entrer · Retour : à la roue': 'Flippers: choose a block · Confirm: enter it · Back: to the wheel',
   // app/src/wheel-settings.ts
-  'Arène dans la roue : affichée': 'Arena on the wheel: shown',
-  'Arène dans la roue : masquée': 'Arena on the wheel: hidden',
-  'Le médaillon Arène suit la Communauté en tête de chaque collection : parties en direct, classements, progression (Valider : le masquer)': 'The Arena medallion follows Community at the head of every collection: live games, leaderboards, progress (Confirm: hide it)',
-  'L’Arène reste dans Menu système › Arène (Valider : afficher le médaillon)': 'The Arena stays in System menu › Arena (Confirm: show the medallion)',
   // packages/core/src/news.ts
   'Un médaillon pour se mesurer aux autres : parties ouvertes, places à reprendre, ton niveau.': 'A medallion to measure yourself against others: open games, places to win back, your level.',
   'Dans la roue, à côté de la Communauté. Son affiche fait tourner tes records et les places qu’on vient de te prendre ; Valider ouvre l’Arène, ses onglets se changent aux MagnaSave.': 'On the wheel, next to Community. Its poster turns through your records and the places just taken from you; Confirm opens the Arena, and the MagnaSave buttons switch its tabs.',

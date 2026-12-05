@@ -42,6 +42,8 @@ import { companion } from './tablefiles';
 import type { TableEntry } from './tables';
 import { START_TABLES, TABLE_ORDERS, WHEEL_STARTS, type StartTable, type TableOrder, type WheelStart } from './tableorder';
 import { tableBaseName } from './tables';
+import type { Medallion } from './jukebox-screens';
+import { DEFAULT_MEDALLION_ORDER, normalizeMedallionOrder } from './wheelmedallions';
 
 // ---------------------------------------------------------------------------
 // Adresse des fichiers
@@ -650,6 +652,11 @@ export interface MenuMediaSettings {
    */
   collectionsMedallion: boolean;
   /**
+   * Ordre des médaillons dans la roue (wheelmedallions.ts, Tables > Roue > « Médaillons de la
+   * roue », demandé le 05/12/2026) ; les réglages ci-dessus disent lesquels sont affichés.
+   */
+  medallionOrder: Medallion[];
+  /**
    * Visualiseur du DMD pendant le Juke-box, quand aucun habillage n'est choisi
    * (jukebox-visualizer.ts) : les couleurs de la pochette (défaut), multicolore, ou classique (la
    * couleur du DMD).
@@ -704,6 +711,7 @@ export const DEFAULT_MENU_MEDIA_SETTINGS: MenuMediaSettings = {
   community: true,
   arena: true,
   collectionsMedallion: true,
+  medallionOrder: [...DEFAULT_MEDALLION_ORDER],
   jukeboxVisualizer: DEFAULT_JUKEBOX_VISUALIZER,
   jukeboxAudio: DEFAULT_JUKEBOX_AUDIO,
   hours: DEFAULT_ARCADE_HOURS,
@@ -754,6 +762,7 @@ export function normalizeMenuMediaSettings(raw: unknown): MenuMediaSettings {
     community: typeof r.community === 'boolean' ? r.community : d.community,
     arena: typeof r.arena === 'boolean' ? r.arena : d.arena,
     collectionsMedallion: typeof r.collectionsMedallion === 'boolean' ? r.collectionsMedallion : d.collectionsMedallion,
+    medallionOrder: normalizeMedallionOrder(r.medallionOrder),
     jukeboxVisualizer: isVisualizerMode(r.jukeboxVisualizer) ? r.jukeboxVisualizer : d.jukeboxVisualizer,
     jukeboxAudio: normalizeJukeboxAudio(r.jukeboxAudio),
     hours: normalizeArcadeHours(r.hours),

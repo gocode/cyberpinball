@@ -249,7 +249,7 @@ export const messages: Record<string, string> = {
   'La borne envoie ses playlists.': 'The cabinet is sending its playlists.',
   'Gérer': 'Manage',
   '« Gérer » : importer de YouTube ou ajouter des fichiers.': '"Manage": import from YouTube or add files.',
-  'Masqué de la roue : réglage « Juke-box dans la roue »': 'Hidden from the wheel: "Juke-box in the wheel" setting',
+  'Masqué de la roue : à remettre dans « Médaillons de la roue »': 'Hidden from the wheel: put it back in "Wheel medallions"',
   'Morceau précédent': 'Previous track',
   'Morceau suivant': 'Next track',
   'Le Juke-box se pilote dans l’onglet Juke-box du téléphone, ou avec les boutons : flippers pour choisir, Valider pour écouter, Retour pour revenir à la roue.': 'The Juke-box is controlled from the phone\'s Juke-box tab, or with the buttons: flippers to choose, Confirm to listen, Back to go back to the wheel.',

@@ -62,6 +62,7 @@ import {
 } from '../sessionorientation';
 import { devPcDisplays, emptyCabinet } from './fixtures';
 import { frontendSource } from './frontend-source';
+import { DEFAULT_MEDALLION_ORDER } from '../wheelmedallions';
 
 setLanguage('fr');
 
@@ -554,11 +555,8 @@ test('playfield : Cyber Pinball quitté ou planté pendant l’application, l’
 
 test('frontend.ts : médaillon juste après le Juke-box, icônes servies, application fermée avant une partie et à la sortie', () => {
   const front = frontendSource();
-  const leads = front.slice(front.indexOf('function wheelLeads('), front.indexOf('function selectedMedallion('));
-  const jukebox = leads.indexOf("'jukebox'");
-  const apps = leads.indexOf("'applications'");
-  assert.ok(jukebox >= 0 && apps > jukebox, 'Applications suit le Juke-box');
-  assert.ok(apps < leads.indexOf("'community'"), 'et précède la Communauté');
+  assert.deepEqual(DEFAULT_MEDALLION_ORDER.slice(0, 2), ['jukebox', 'applications'], 'sur une borne qui n’a rien rangé, Applications suit le Juke-box');
+  assert.match(front, /applications: applicationsShown,/);
   assert.match(front, /serveMedias\([^;]*applicationsIconDir\(loc\.dataDir\)/s);
   const play = front.slice(front.indexOf('async function play(table: TableEntry'));
   assert.ok(play.indexOf('applicationsMenu.close();') >= 0 && play.indexOf('applicationsMenu.close();') < play.indexOf('\n}'), 'play() ferme l’application ouverte');

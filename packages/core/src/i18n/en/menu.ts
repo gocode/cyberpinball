@@ -225,6 +225,27 @@ export const messages: Record<string, string> = {
   'Logos animés : {motion}': 'Animated logos: {motion}',
   'Seul le logo de la table choisie s’anime ; les autres restent fixes, sur leur première image (Valider : animer tous les logos)': 'Only the chosen table’s logo moves; the others stay still, on their first frame (Confirm: animate every logo)',
   'Chaque logo animé de la roue joue son animation, même loin du centre (Valider : seulement la table choisie)': 'Every animated logo on the wheel plays its animation, even far from the centre (Confirm: only the chosen table)',
+  // Médaillons de la roue (app/src/wheel-medallions-menu.ts, ligne de l’écran Roue)
+  'Médaillons de la roue': 'Wheel medallions',
+  'Médaillons de la roue : {summary}': 'Wheel medallions: {summary}',
+  'L’ordre du Juke-box, des Applications, des Jeux, de la Communauté, de l’Arène et des Collections dans la roue, et ceux qu’on masque (Valider : ranger)': 'The order of the Juke-box, Applications, Games, Community, Arena and Collections on the wheel, and which ones are hidden (Confirm: arrange)',
+  '{n} affiché': '{n} shown',
+  '{n} affichés': '{n} shown',
+  'tous masqués': 'all hidden',
+  'Sur la roue': 'On the wheel',
+  Masqués: 'Hidden',
+  'Aucun médaillon : la roue ne montre que les tables': 'No medallion: the wheel only shows the tables',
+  'Valider : prendre un médaillon pour le déplacer ou le masquer. Ils se suivent dans cet ordre, les tables après le dernier ; la roue bouclant, le premier suit la dernière table.':
+    'Confirm: pick up a medallion to move or hide it. They follow each other in this order, the tables after the last one; as the wheel loops, the first one follows the last table.',
+  prendre: 'pick up',
+  'Déplacer un médaillon': 'Move a medallion',
+  'Flippers : monter ou descendre ; sous le dernier de la roue, il est masqué. Valider : poser. Retour : annuler.':
+    'Flippers: move up or down; below the last one on the wheel, it is hidden. Confirm: put it down. Back: cancel.',
+  'Flippers : déplacer · Valider : poser · Retour : annuler': 'Flippers: move · Confirm: put down · Back: cancel',
+  'Remettre sur la roue': 'Put back on the wheel',
+  'Déjà masqué': 'Already hidden',
+  'Poser ici': 'Put it here',
+  'Retiré par « Jouer en local »': 'Removed by "Local play"',
   // Start sur la roue (tableorder.ts, WHEEL_STARTS ; app/src/wheel-settings.ts, app/src/frontend.ts)
   'ouvrir la fiche': 'open the game page',
   'jouer directement': 'play right away',

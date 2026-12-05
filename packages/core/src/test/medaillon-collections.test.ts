@@ -1,5 +1,5 @@
 // Médaillon Collections de la roue (demande du 13/11/2026), comme ceux du Juke-box et de la
-// Communauté : le dernier des médaillons de tête, le plus près des tables ; Start ouvre la liste des
+// Communauté : par défaut le dernier des médaillons, le plus près des tables ; Start ouvre la liste des
 // collections (la même que Menu système › Tables › Collections) ; Start sur une collection l'affiche sur la
 // roue, sur sa table ; Exit revient au médaillon. Son affiche : la collection montrée et les autres.
 
@@ -158,10 +158,10 @@ test('affiche du médaillon : nombre de collections et de tables, la collection 
 
 test('frontend : le médaillon est câblé comme les deux autres (roue, Start, clic, téléphone, affiche, rendu)', () => {
   const main = frontendSource();
-  assert.match(main, /collectionsShown\(\) \? \(\['collections'\] as const\)/, 'dans les médaillons de tête, après la Communauté');
+  assert.match(main, /collections: collectionsShown,/, 'dans les médaillons de la roue');
   assert.match(main, /button === 'confirm' && onCollections\(\)/, 'Start ouvre la liste');
   assert.match(main, /action\.offset === 0 && onCollections\(\)/, 'clic au centre de la roue');
-  assert.match(main, /leads\.includes\('collections'\)/, 'au téléphone');
+  assert.match(main, /collections: \(\) => \(\{[^\n]*remotePickCollections\(\)/, 'au téléphone');
   assert.match(main, /collectionsMedallion: state\.phase === 'menu'/, 'son affiche');
   const renderer = fs.readFileSync(path.join(REPO_ROOT, 'app', 'renderer', 'frontend.js'), 'utf8');
   assert.match(renderer, /n\.collectionsMedallion/);

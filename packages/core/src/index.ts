@@ -327,6 +327,7 @@ export * from './jeux-catalogue';
 export * from './jeux-commandes';
 export * from './jeux-installation';
 export * from './jukebox-screens';
+export * from './wheelmedallions';
 export * from './jukebox-youtube';
 export * from './jukebox-manage';
 export * from './jukebox-visualizer';
