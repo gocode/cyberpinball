@@ -626,7 +626,7 @@ export const NEED_LABELS: Record<NeedKind, string> = {
     return t('Sons remasterisés (altsound)');
   },
   get altcolor() {
-    return t('Couleurs du DMD (altcolor)');
+    return t('Colorisation du DMD');
   },
   get music() {
     return t('Musique');

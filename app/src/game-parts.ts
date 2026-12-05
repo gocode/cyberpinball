@@ -440,7 +440,8 @@ export function createGameParts(ctx: GamePartsContext) {
             action: actions.length,
             title,
             code: where ? mediaSite(where.site).name : linkHost(link.url).label,
-            tags: f.features?.length ? f.features : undefined,
+            // Le format d'une colorisation (Serum, Pin2DMD) distingue deux fichiers du même jeu.
+            tags: fileTags(f),
             facts: [f.comment?.trim(), f.updatedAt ? formatDay(f.updatedAt) : undefined].filter(Boolean).join(' · '),
             thumb: siteThumb(undefined, partLabel(part), f.imgUrl),
           });
@@ -461,7 +462,7 @@ export function createGameParts(ctx: GamePartsContext) {
           downloads: o.hit.downloads || undefined,
           facts: [o.hit.category?.label, o.hit.author ? t('par {author}', { author: o.hit.author }) : undefined, o.hit.date ? formatDay(Date.parse(o.hit.date)) : undefined].filter(Boolean).join(' · '),
           extra: mediaSite(o.hit.site).wait ? [t('≈ {n} s d’attente imposée par le site', { n: mediaSite(o.hit.site).wait })] : undefined,
-          tags: known?.features?.length ? known.features : undefined,
+          tags: known && fileTags(known),
           thumb: siteThumb(o.hit, partLabel(part), known?.imgUrl),
         });
         actions.push({ label: o.hit.title, key: `${o.hit.site}:${o.hit.id}`, run: () => ctx.catalog.fetchPart({ ...target(table, kind), kind }, { url: o.hit.url, label: o.hit.title }, after) });
@@ -875,7 +876,7 @@ const PART_LEADS: Record<GamePart, () => string> = {
   b2s: () => t('Le fronton animé (.directb2s), nommé comme la table pour que VPX le charge.'),
   rom: () => t('La ROM que joue PinMAME : rangée dans la bibliothèque, liée dans la table.'),
   pup: () => t('Vidéos sur le fronton et l’afficheur pendant la partie. Un nouveau PuP-Pack remplace l’ancien en entier (l’ancien part à la corbeille).'),
-  altcolor: () => t('Couleurs du DMD (Serum, VNI).'),
+  altcolor: () => t('Le DMD en couleurs : un fichier Serum (.cRZ) ou PIN2DMD (.pal et .vni, ou .pac), propre à une ROM.'),
   altsound: () => t('Sons du jeu remasterisés.'),
   music: () => t('Musique que la table joue pendant la partie.'),
   pov: () => t('Point de vue de la caméra (.pov), nommé comme la table.'),
@@ -883,6 +884,12 @@ const PART_LEADS: Record<GamePart, () => string> = {
   ini: () => t('Réglages propres à cette table (.ini nommé comme elle) ; sans eux, ceux de VPX servent.'),
   media: () => t('Logo, fronton, vidéos, règles : ce que montre le front-end. Ils se choisissent dans « Médias du jeu ».'),
 };
+
+/** Étiquettes d'un fichier de la base : son format, puis ses particularités. */
+function fileTags(f: VpsTableFile): string[] | undefined {
+  const tags = [f.type, ...(f.features ?? [])].filter((x): x is string => Boolean(x));
+  return tags.length ? tags : undefined;
+}
 
 const samePathText = (a: string, b: string) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
 

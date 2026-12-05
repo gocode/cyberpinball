@@ -39,7 +39,7 @@ export type NewsReach =
   | { kind: 'midnight' }
   /** La roue, et un tirage de la table surprise tout de suite. */
   | { kind: 'surprise' }
-  | { kind: 'sheet'; part: 'credits' | 'scores' | 'rules' | 'pov' };
+  | { kind: 'sheet'; part: 'credits' | 'scores' | 'rules' | 'pov' | 'colors' };
 
 export interface NewsItem {
   /** Identité stable : l'état lu, le nom de l'aperçu (app/renderer/nouveautes/<id>-<langue>.webp). */
@@ -67,6 +67,24 @@ export interface NewsItem {
 
 /** Les nouveautés, la plus récente d'abord. */
 export const NEWS: readonly NewsItem[] = [
+  {
+    // Colorisation du DMD (05/12/2026) : « La Communauté dans ton téléphone » (0.2.0) sort de la liste
+    // pour la garder à 24. Date à poser au jour de la version finale.
+    id: 'colorisation-dmd',
+    beta: true,
+    date: '2026-12-05',
+    version: '0.2.6',
+    get title() { return t('Ton DMD en couleurs'); },
+    get detail() { return t('Des tables passent en couleurs : la colorisation Serum ou PIN2DMD se cherche depuis leur fiche.'); },
+    get more() {
+      return [
+        t('« Gérer la table… › Parties du jeu › Colorisation du DMD » propose les fichiers de la base des tables, ceux que tu as déjà téléchargés et les résultats de VPForums et VPUniverse.'),
+        t('Les formats Serum (.cRZ) et PIN2DMD (.pal et .vni, ou .pac) sont joués. Une colorisation vaut pour une ROM précise, et toutes les tables n’en ont pas.'),
+      ];
+    },
+    get where() { return t('Fiche d’une table › Gérer la table… › Parties du jeu'); },
+    reach: { kind: 'sheet', part: 'colors' },
+  },
   {
     // Jeux (04/12/2026) : « Ton compte te suit » (0.2.0) sort de la liste pour la garder à 24. Date à
     // poser au jour de la version finale.
@@ -451,22 +469,6 @@ export const NEWS: readonly NewsItem[] = [
     get where() { return t('Menu système › Tables › Ajouter une table › Depuis une autre installation'); },
     reach: { kind: 'system', id: 'add-table' },
     beta: true,
-  },
-  {
-    // Lots 2 à 5 de la Communauté au téléphone (18/11/2026), la ligne ajoutée avec le dernier.
-    id: 'communaute-telephone',
-    date: '2026-11-18',
-    version: '0.2.0',
-    get title() { return t('La Communauté dans ton téléphone'); },
-    get detail() { return t('Joueurs, profils, groupes, parties en direct, salons, classements et niveau, comme à la borne.'); },
-    get more() {
-      return [
-        t('L’onglet Communauté du téléphone reprend celle de la borne : ouvre le profil d’un joueur, réponds à une demande d’ami, rejoins un groupe public, ouvre une partie en direct, choisis ton salon.'),
-        t('Dans Scores : ton niveau et tes badges, les classements de toutes tes tables, et la cloche de l’Activité récente en haut.'),
-      ];
-    },
-    get where() { return t('Menu système › Ma borne › Télécommande du téléphone'); },
-    reach: { kind: 'system', id: 'phone-remote' },
   },
   {
     id: 'autres-vpx',

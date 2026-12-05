@@ -90,7 +90,8 @@ export const messages: Record<string, string> = {
   'Le fronton animé (.directb2s), nommé comme la table pour que VPX le charge.': 'The animated backglass (.directb2s), named like the table so that VPX loads it.',
   'La ROM que joue PinMAME : rangée dans la bibliothèque, liée dans la table.': 'The ROM PinMAME plays: stored in the library, linked in the table.',
   'Vidéos sur le fronton et l’afficheur pendant la partie. Un nouveau PuP-Pack remplace l’ancien en entier (l’ancien part à la corbeille).': 'Videos on the backglass and the display during the game. A new PuP-Pack replaces the old one entirely (the old one goes to the trash).',
-  'Couleurs du DMD (Serum, VNI).': 'DMD colors (Serum, VNI).',
+  'Le DMD en couleurs : un fichier Serum (.cRZ) ou PIN2DMD (.pal et .vni, ou .pac), propre à une ROM.':
+    'The DMD in color: a Serum (.cRZ) or PIN2DMD (.pal and .vni, or .pac) file, specific to one ROM.',
   'Sons du jeu remasterisés.': 'Remastered game sounds.',
   'Musique que la table joue pendant la partie.': 'Music the table plays during the game.',
   'Point de vue de la caméra (.pov), nommé comme la table.': 'Camera point of view (.pov), named like the table.',

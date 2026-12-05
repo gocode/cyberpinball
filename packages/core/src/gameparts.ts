@@ -159,7 +159,7 @@ const PART_WORDS: Record<GamePart, string> = {
   b2s: 'directb2s',
   rom: 'rom',
   pup: 'pup-pack',
-  altcolor: 'serum',
+  altcolor: 'colorization',
   altsound: 'altsound',
   music: 'music',
   pov: 'pov',
@@ -185,7 +185,7 @@ export function partSearchUrl(site: MediaSiteId, title: string, part: NeedKind, 
 const HIT_PARTS: [RegExp, NeedKind][] = [
   [/pup.?pack|\bpup\b/, 'pup'],
   [/direct.?b2s|\bb2s\b|backglass/, 'b2s'],
-  [/serum|colori[sz]|pin2dmd|\bvni\b|altcolor/, 'altcolor'],
+  [/serum|colori[sz]|pin2dmd|\bvni\b|altcolor|\.pac\b|\bpac\b(?![ -]?man)/, 'altcolor'],
   [/alt.?sound/, 'altsound'],
   [/\bpov\b|point of view/, 'pov'],
   [/topper/, 'topper'],
@@ -223,7 +223,7 @@ export function partOffers(hits: SiteHit[], part: NeedKind, title: string, game?
   const out: PartOffer[] = [];
   for (const hit of hits) {
     if (hitPart(hit) !== part) continue;
-    const name = hitGameName(hit.title.replace(/direct.?b2s|pup.?pack|serum|alt.?sound|colori[sz]ations?|\bpov\b|\brom\b/gi, ' '));
+    const name = hitGameName(hit.title.replace(/direct.?b2s|pup.?pack|serum|pin2dmd|\.pac\b|\bvni\b|alt.?color|alt.?sound|colori[sz]ations?|\bpov\b|\brom\b/gi, ' '));
     let score = name && want.length >= 3 && vpsKey(name).includes(want) ? 0.8 : 0;
     let other = false;
     if (vps && game && name) {
