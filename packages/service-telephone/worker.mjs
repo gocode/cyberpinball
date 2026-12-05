@@ -35,6 +35,10 @@
 //    nouveauté (et la mienne si `pk` est donné) ; POST /api/nouveautes pose, change ou retire ma
 //    réaction, signée comme un vote, une par borne et par nouveauté.
 //
+//    Fiches de règles en français (packages/core/src/rulesheets.ts) : POST /api/fiches enregistre une
+//    demande anonyme (jeu, texte de règles de la table, noms et positions des éléments), regroupée par
+//    jeu ; l'administrateur les liste, change leur état, et le texte reçu est effacé dès la fiche écrite.
+//
 // 3. Le relais des mises à jour (/maj/…, /telecharger) : pour une borne qui ne joint plus GitHub,
 //    voir « Relais des mises à jour » plus bas.
 //
@@ -197,6 +201,14 @@ export const SIGNED_MAX = 8192;
 /** Propositions rendues par la liste publique. */
 export const LIST_MAX = 500;
 const ADMIN_BODY_MAX = 65_536;
+
+// Demandes de fiches de règles (les mêmes bornes que rulesheets.ts).
+export const SHEET_BODY_MAX = 200_000;
+export const SHEET_TEXT_MAX = 40_000;
+export const SHEET_ITEMS_MAX = 1500;
+export const SHEET_GAMES_MAX = 2000;
+export const SHEET_STATES = ['demandee', 'redigee', 'relue', 'publiee'];
+const VPS_ID = /^[A-Za-z0-9_-]{4,20}$/;
 /** Soutiens nommés rendus au plus pour une proposition ; les autres se comptent. */
 export const SUPPORTERS_MAX = 200;
 /** Pseudo d'un joueur : la même règle que normalizeName (packages/core/src/social.ts). */
@@ -764,6 +776,90 @@ async function report(request, env, now) {
   return reply(201, { id });
 }
 
+const shortText = (v, max) => typeof v === 'string' && v.length <= max;
+
+/** Une demande de fiche bien formée (SheetRequest de rulesheets.ts), sinon undefined. */
+export function cleanSheetRequest(body) {
+  if (!body || body.v !== 1 || typeof body.vps !== 'string' || !VPS_ID.test(body.vps)) return undefined;
+  if (!shortText(body.name, 120) || !body.name.trim() || !shortText(body.version, 40) || !shortText(body.text, SHEET_TEXT_MAX)) return undefined;
+  if (!Array.isArray(body.items) || body.items.length > SHEET_ITEMS_MAX) return undefined;
+  const items = [];
+  for (const i of body.items) {
+    if (!i || !shortText(i.n, 60) || !shortText(i.t, 12) || !Number.isSafeInteger(i.x) || !Number.isSafeInteger(i.y)) return undefined;
+    items.push({ n: i.n, t: i.t, x: i.x, y: i.y });
+  }
+  const size = Array.isArray(body.size) && body.size.length === 2 && body.size.every((n) => Number.isSafeInteger(n) && n > 0 && n < 100_000) ? body.size : [0, 0];
+  return { vps: body.vps, name: body.name.trim(), version: body.version, text: body.text, items, width: size[0], height: size[1] };
+}
+
+/**
+ * Demande de fiche, anonyme : { v, vps, name, version, text, size, items }. Une ligne par jeu : les
+ * demandes suivantes comptent ; la matière la plus riche est gardée tant que la fiche n'est pas écrite.
+ */
+async function requestSheet(request, env, now) {
+  if (await limited(request, env)) return reply(429, { erreur: 'trop' });
+  const text = await boundedText(request, SHEET_BODY_MAX);
+  if (text === undefined) return reply(413, { erreur: 'taille' });
+  let body;
+  try {
+    body = cleanSheetRequest(JSON.parse(text));
+  } catch {
+    body = undefined;
+  }
+  if (!body) return reply(400, { erreur: 'forme' });
+  const db = env.RETOURS;
+  const row = await db.prepare('SELECT state, text, items FROM fiches_demandes WHERE vps = ?1').bind(body.vps).first();
+  if (!row) {
+    if (Number(await db.prepare('SELECT COUNT(*) AS n FROM fiches_demandes').first('n')) >= SHEET_GAMES_MAX) return reply(429, { erreur: 'plein' });
+    await db
+      .prepare("INSERT INTO fiches_demandes (vps, name, version, count, text, items, width, height, at, updated) VALUES (?1, ?2, ?3, 1, ?4, ?5, ?6, ?7, ?8, ?8) ON CONFLICT (vps) DO UPDATE SET count = count + 1, updated = excluded.updated")
+      .bind(body.vps, body.name, body.version, body.text, JSON.stringify(body.items), body.width, body.height, now)
+      .run();
+    return reply(201, { state: 'demandee' });
+  }
+  const richer = row.state === 'demandee' && body.text.length > row.text.length;
+  await (richer
+    ? db.prepare('UPDATE fiches_demandes SET count = count + 1, updated = ?2, name = ?3, version = ?4, text = ?5, items = ?6, width = ?7, height = ?8 WHERE vps = ?1').bind(body.vps, now, body.name, body.version, body.text, JSON.stringify(body.items), body.width, body.height)
+    : db.prepare('UPDATE fiches_demandes SET count = count + 1, updated = ?2 WHERE vps = ?1').bind(body.vps, now)
+  ).run();
+  return reply(200, { state: row.state });
+}
+
+const sheetRow = (r) => ({ vps: r.vps, name: r.name, version: r.version, count: r.count, state: r.state, at: r.at, updated: r.updated, hasText: !!r.hasText });
+
+/**
+ * Administration des demandes : GET /api/admin/fiches (les plus demandées en tête), GET …/<vps> (avec
+ * la matière), POST …/<vps> { state } (hors « demandee », le texte reçu est effacé), DELETE …/<vps>.
+ */
+async function adminSheets(env, method, vps, raw, date, now) {
+  const db = env.RETOURS;
+  if (!vps) {
+    if (method !== 'GET') return reply(405, { erreur: 'méthode' });
+    const { results } = await db.prepare("SELECT vps, name, version, count, state, at, updated, text <> '' AS hasText FROM fiches_demandes ORDER BY count DESC, updated DESC").all();
+    return reply(200, { fiches: results.map(sheetRow) });
+  }
+  const row = await db.prepare("SELECT *, text <> '' AS hasText FROM fiches_demandes WHERE vps = ?1").bind(vps).first();
+  if (!row) return reply(404, { erreur: 'inconnue' });
+  if (method === 'GET') return reply(200, { ...sheetRow(row), text: row.text, items: JSON.parse(row.items), width: row.width, height: row.height });
+  if (method === 'DELETE') {
+    const again = await writeOnce(db, 'admin', date, [...markSeen(db, 'admin', date, now), db.prepare('DELETE FROM fiches_demandes WHERE vps = ?1').bind(vps)]);
+    return again ?? reply(204);
+  }
+  if (method !== 'POST') return reply(405, { erreur: 'méthode' });
+  let body;
+  try {
+    body = JSON.parse(new TextDecoder().decode(raw));
+  } catch {
+    return reply(400, { erreur: 'forme' });
+  }
+  if (!SHEET_STATES.includes(body?.state)) return reply(400, { erreur: 'forme' });
+  const refused = await writeOnce(db, 'admin', date, [
+    ...markSeen(db, 'admin', date, now),
+    db.prepare("UPDATE fiches_demandes SET state = ?2, text = CASE WHEN ?2 = 'demandee' THEN text ELSE '' END, updated = ?3 WHERE vps = ?1").bind(vps, body.state, now),
+  ]);
+  return refused ?? reply(200, { vps, state: body.state });
+}
+
 /**
  * Relève des fils d'une borne : { fils: [{ fil, since }] } → les réponses de l'équipe arrivées après
  * `since` (date du service), scellées. Sans signature : un fil ne se connaît que par son rapport.
@@ -924,6 +1020,8 @@ async function admin(request, env, url, now, ctx) {
   if (edit) return request.method === 'POST' ? adminEdit(env, edit[1], raw, date, now, ctx) : reply(405, { erreur: 'méthode' });
   const fil = /^fils\/([A-Za-z0-9_-]{22})$/.exec(route);
   if (fil) return request.method === 'POST' ? adminReply(env, fil[1], raw, date, now) : reply(405, { erreur: 'méthode' });
+  const sheets = /^fiches(?:\/([A-Za-z0-9_-]{4,20}))?$/.exec(route);
+  if (sheets) return adminSheets(env, request.method, sheets[1], raw, date, now);
   if (route === 'rapports') {
     if (request.method !== 'GET') return reply(405, { erreur: 'méthode' });
     const { results } = await db.prepare('SELECT id, at, size FROM rapports ORDER BY at DESC, rowid DESC').all();
@@ -1085,7 +1183,7 @@ async function coffre(request, env, url, now) {
 /** Les routes des retours (/api/propositions, /api/soutiens, /api/votes, /api/rapports, /api/admin/…) ; undefined pour les autres. */
 async function retours(request, env, url, now, ctx) {
   const path = url.pathname;
-  const known = path === '/api/propositions' || path === '/api/soutiens' || path === '/api/noms' || path === '/api/votes' || path === '/api/oubli' || path === '/api/rapports' || path === '/api/fils' || path === '/api/nouveautes' || path.startsWith('/api/admin/');
+  const known = path === '/api/propositions' || path === '/api/soutiens' || path === '/api/noms' || path === '/api/votes' || path === '/api/oubli' || path === '/api/rapports' || path === '/api/fils' || path === '/api/nouveautes' || path === '/api/fiches' || path.startsWith('/api/admin/');
   if (!known) return undefined;
   if (!env.RETOURS) return reply(503, { erreur: 'indisponible' });
   try {
@@ -1103,6 +1201,7 @@ async function retours(request, env, url, now, ctx) {
     if (path === '/api/oubli') return await forget(request, env, now);
     if (path === '/api/noms') return await rename(request, env, now);
     if (path === '/api/fils') return await listReplies(request, env);
+    if (path === '/api/fiches') return await requestSheet(request, env, now);
     return path === '/api/votes' ? await vote(request, env, now) : await report(request, env, now);
   } catch {
     // Rien n'est journalisé : ni la requête, ni l'erreur (qui pourrait citer un contenu).

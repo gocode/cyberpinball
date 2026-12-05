@@ -2,6 +2,7 @@
 // entrées du Menu système, les écrans décrits (Built, Row, Section, Action) et l'état interne des
 // écrans (Screen, Editor). Sortis de library.ts tels quels ; library.ts les réexporte.
 
+import type { SheetRequests } from './rules-sheets';
 import type { PhoneRemote, RemoteBar } from './phone-remote';
 import type { ManagedVpxPort } from './vpx-gere';
 import { type RemoteWording } from './phone-remote-menu';
@@ -95,6 +96,8 @@ export interface LibraryHost {
   reportNames?(): string[];
   /** Le service des retours (feedback-service.ts) : propositions, votes, rapports privés. */
   feedbackService?: FeedbackService;
+  /** Demandes de fiches de règles en français (rules-sheets.ts). */
+  sheetRequests?: SheetRequests;
   /** Les fils avec l'équipe (team-threads.ts) : chaque rapport en ouvre un, l'équipe y répond. */
   teamThreads?: TeamThreads;
   /** Le pseudo et le pays du joueur (écrans d'envoi des rapports). */
@@ -812,6 +815,8 @@ export type Screen =
       vpxChoices?: Map<string, string | null>;
       /** L'exécutable de VPX qui jouait chaque .vpx dans l'installation d'où il vient (chemin en minuscules). */
       vpxHints?: Map<string, string>;
+      /** Version du VPX de Cyber Pinball, lue avec le plan : son écran la dit sans relire le disque. */
+      ownVpx?: string;
       /** Fichiers récupérés depuis le catalogue : le jeu VPS est déjà choisi, la provenance notée après l'installation ; `quick` : installation rapide. */
       acquisition?: { gameId: string; items: WaitItem[]; quick?: boolean };
       /** Ajout fait depuis le parcours de cette table (« Ce qu'il manque pour jouer ») : on y revient ensuite. */

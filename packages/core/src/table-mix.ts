@@ -151,11 +151,28 @@ export function withRelativeVolumes(file: RelativeVolumesFile, tableId: string, 
 /** `PUP` : l'identifiant du plugin de VPX (plugins\pup\plugin.cfg), qui nomme sa source audio. */
 export const PUP_GAIN_KEY = 'AudioSource.PUP.Gain';
 
-function gainIn(ini: string | undefined): number | undefined {
+/**
+ * Le 0 % s'écrit 0,001 (-60 dB) et non 0 : le réglage en direct multiplie le gain que VPX a lu au lancement,
+ * et un gain nul ne se remonterait pas avant la partie suivante.
+ */
+export const PUP_GAIN_SILENT = 0.001;
+
+function rawGainIn(ini: string | undefined): number | undefined {
   if (!ini) return undefined;
   const raw = IniDocument.parse(ini).get('Player', PUP_GAIN_KEY)?.trim();
-  return raw !== undefined && raw !== '' && Number.isFinite(Number(raw)) ? clamp(Number(raw) * 100, PUP_GAIN_MAX) : undefined;
+  return raw !== undefined && raw !== '' && Number.isFinite(Number(raw)) ? Math.min(PUP_GAIN_MAX / 100, Math.max(0, Number(raw))) : undefined;
 }
+
+function gainIn(ini: string | undefined): number | undefined {
+  const raw = rawGainIn(ini);
+  return raw === undefined ? undefined : clamp(raw * 100, PUP_GAIN_MAX);
+}
+
+/** Le gain exact (0 à 2) que VPX lit au lancement de la table. */
+export const readPupGain = (tableIni: string | undefined, globalIni?: string): number => rawGainIn(tableIni) ?? rawGainIn(globalIni) ?? 1;
+
+/** Le .ini de la table porte un gain nul (écrit à la main, ou par une version d'avant) : à réécrire avant la partie. */
+export const pupGainStuckAtZero = (tableIni: string | undefined): boolean => rawGainIn(tableIni) === 0;
 
 /** Volume du PuP-Pack d'une table en pour cent : le .ini de la table, sinon celui de VPX, sinon 100. */
 export const readPupVolume = (tableIni: string | undefined, globalIni?: string): number => gainIn(tableIni) ?? gainIn(globalIni) ?? PLAYFIELD_VOLUME_DEFAULT;
@@ -168,6 +185,30 @@ export function withPupVolume(tableIni: string, volume: number, globalIni?: stri
   const v = clamp(volume, PUP_GAIN_MAX);
   const doc = IniDocument.parse(tableIni);
   if (v === PLAYFIELD_VOLUME_DEFAULT && (gainIn(globalIni) ?? PLAYFIELD_VOLUME_DEFAULT) === PLAYFIELD_VOLUME_DEFAULT) return doc.remove('Player', PUP_GAIN_KEY) ? doc.toString() : tableIni;
-  doc.set('Player', PUP_GAIN_KEY, String(v / 100));
+  doc.set('Player', PUP_GAIN_KEY, String(v === 0 ? PUP_GAIN_SILENT : v / 100));
   return doc.toString();
+}
+
+// ---------------------------------------------------------------------------
+// Le volume du PuP-Pack en direct : le plugin « CyberPinballDmd » (packages/vpx-vision3d/src/son-direct.cpp)
+// multiplie le niveau de chaque son du PuP-Pack par le facteur écrit ici pendant la partie.
+
+/** La variable d'environnement de VPX qui nomme le fichier de réglage, et son nom dans le dossier des données. */
+export const PUP_DIRECT_ENV = 'CYBERPINBALL_SON_DIRECT';
+export const PUP_DIRECT_FILE = 'son-direct.txt';
+/** Écrit par le plugin à son chargement : « pid <pid de VPX> ». */
+export const PUP_DIRECT_READY_SUFFIX = '.pret';
+
+/** Le facteur à appliquer au gain lu au lancement ; undefined : impossible en direct (gain nul au lancement). */
+export function pupDirectFactor(volume: number, launchGain: number): number | undefined {
+  const wanted = clamp(volume, PUP_GAIN_MAX) / 100;
+  if (launchGain <= 0) return wanted === 0 ? 1 : undefined;
+  return wanted / launchGain;
+}
+
+export const pupDirectText = (pid: number, factor: number): string => `pid ${pid}\nPUP ${Number(factor.toFixed(6))}\n`;
+
+export function pupDirectReadyPid(text: string | undefined): number | undefined {
+  const found = /^pid (\d+)\s*$/m.exec(text ?? '');
+  return found ? Number(found[1]) : undefined;
 }

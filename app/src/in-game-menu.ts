@@ -86,6 +86,9 @@ import { startOutputVolumes, type OutputVolumeSession } from './output-volumes';
 import { startBackglassVolume, startPlayfieldVolume, type PlayfieldVolumeSession } from './playfield-volume';
 import { startPupVolume, startRelativeVolumes, type PupVolumeSession, type RelativeSession } from './table-mix';
 
+/** Avant le lancement de VPX, pour que le volume du PuP-Pack du menu agisse pendant la partie. */
+export { preparePupDirect } from './table-mix';
+
 /** Titres des fenêtres de VPX 10.8.1 (Window.cpp). */
 const PLAYER_TITLE = 'Visual Pinball Player';
 const SCORE_VIEW_TITLE = 'Visual Pinball Score View';

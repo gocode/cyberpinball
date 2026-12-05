@@ -14,7 +14,15 @@ import {
   outputVolumeSlots,
   parseRelativeVolumes,
   PLAYFIELD_VOLUME_DEFAULT,
+  PUP_DIRECT_ENV,
+  PUP_DIRECT_FILE,
+  PUP_DIRECT_READY_SUFFIX,
   PUP_GAIN_MAX,
+  pupDirectFactor,
+  pupDirectReadyPid,
+  pupDirectText,
+  pupGainStuckAtZero,
+  readPupGain,
   readPupVolume,
   readRealVolumes,
   readTextIfExists,
@@ -111,42 +119,80 @@ export interface PupVolumeSession {
   end(): void;
 }
 
+/**
+ * Avant le lancement de VPX : le fichier de réglage en direct lui est nommé (son environnement est le nôtre), la
+ * marque de la partie d'avant retirée, et un gain nul de la table réécrit pour qu'il puisse remonter en partie.
+ */
+export function preparePupDirect(game: Pick<MixGame, 'table' | 'dataDir'>, log: (line: string) => void): void {
+  const file = path.join(game.dataDir, PUP_DIRECT_FILE);
+  process.env[PUP_DIRECT_ENV] = file;
+  try {
+    fs.mkdirSync(game.dataDir, { recursive: true });
+    fs.rmSync(file, { force: true });
+    fs.rmSync(file + PUP_DIRECT_READY_SUFFIX, { force: true });
+    if (!hasPupPack(game.table)) return;
+    const ini = findTableIni(game.table.file).path;
+    const text = readTextIfExists(ini);
+    if (pupGainStuckAtZero(text || undefined)) writeFileAtomic(ini, withPupVolume(text, 0));
+  } catch (error) {
+    log(`Volume du PuP-Pack en direct (${game.table.id}) : préparation incomplète (${(error as Error).message}).`); // i18n-ignore : journal
+  }
+}
+
 /** undefined : la table n'a pas de PuP-Pack, pas de ligne. */
-export function startPupVolume(game: MixGame, log: (line: string) => void): PupVolumeSession | undefined {
+export function startPupVolume(game: MixGame & { pid: number | undefined }, log: (line: string) => void): PupVolumeSession | undefined {
   if (!hasPupPack(game.table)) return undefined;
   const ini = findTableIni(game.table.file).path;
+  const control = path.join(game.dataDir, PUP_DIRECT_FILE);
   const globalIni = () => readTextIfExists(game.configurationIni) || undefined;
-  let current = readPupVolume(readTextIfExists(ini) || undefined, globalIni());
+  const atLaunch = readTextIfExists(ini) || undefined;
+  /** Le gain que VPX a lu en lançant la table : le direct le multiplie. */
+  const launchGain = readPupGain(atLaunch, globalIni());
+  let current = readPupVolume(atLaunch, globalIni());
   let changed = false;
-  const note = () => `${t('Volume du PuP-Pack enregistré pour cette table : il s’applique à la prochaine partie.')}${pupSaturation(current)}`;
+  /** Le plugin de cette partie s'est annoncé, et le gain de départ se multiplie. */
+  const heard = () => Boolean(game.pid) && pupDirectReadyPid(readTextIfExists(control + PUP_DIRECT_READY_SUFFIX)) === game.pid && pupDirectFactor(current, launchGain) !== undefined;
+  const note = (live: boolean) => `${live ? t('Volume du PuP-Pack réglé en direct, et enregistré pour cette table.') : t('Volume du PuP-Pack enregistré pour cette table : il s’applique à la prochaine partie.')}${pupSaturation(current)}`;
   function write(): void {
     const text = readTextIfExists(ini);
     const next = withPupVolume(text, current, globalIni());
     if (next !== text) writeFileAtomic(ini, next);
   }
+  function applyLive(): boolean {
+    if (!heard()) return false;
+    try {
+      writeFileAtomic(control, pupDirectText(game.pid!, pupDirectFactor(current, launchGain)!));
+      return true;
+    } catch (error) {
+      log(`Volume du PuP-Pack (${game.table.id}) : réglage en direct non transmis (${(error as Error).message}).`); // i18n-ignore : journal
+      return false;
+    }
+  }
+  let live: boolean | undefined;
   return {
     get volume() {
       return current;
     },
     get note() {
-      return note();
+      return note(live ?? heard());
     },
     set(volume) {
       current = Math.min(PUP_GAIN_MAX, Math.max(0, Math.round(volume)));
       changed = true;
+      live = applyLive();
       try {
         write();
       } catch (error) {
         log(`Volume du PuP-Pack (${game.table.id}) : .ini de la table non écrit (${(error as Error).message}).`); // i18n-ignore : journal
         return t('Volume du PuP-Pack : le .ini de la table n’a pas pu être écrit ({raison}).', { raison: (error as Error).message });
       }
-      log(`Volume du PuP-Pack (${game.table.id}) : ${current} %, à la partie suivante.`); // i18n-ignore : journal
-      return note();
+      log(`Volume du PuP-Pack (${game.table.id}) : ${current} %, ${live ? 'en direct' : 'à la partie suivante'}.`); // i18n-ignore : journal
+      return note(live);
     },
     end() {
-      if (!changed) return;
       try {
-        write();
+        fs.rmSync(control, { force: true });
+        if (changed) write();
       } catch {
         // Le pas a déjà été écrit ; rien de plus à faire.
       }
@@ -190,7 +236,7 @@ const HELP: Record<TableMixId, () => string> = {
   table: () => t('Volume général de cette table : il multiplie les autres volumes sans les modifier.'),
   backglass: () => `${t('Musique et voix, diffusées par les haut-parleurs du fronton.')} ${relativeHint()}`,
   playfield: () => `${t('Bruits mécaniques : flippers, bille, bumpers.')} ${relativeHint()}`,
-  pup: () => t('Son des vidéos et des musiques du PuP-Pack, jusqu’à 200 % (au-dessus de 100 %, il peut saturer). Il s’applique à la prochaine partie.'),
+  pup: () => t('Son des vidéos et des musiques du PuP-Pack, jusqu’à 200 % (au-dessus de 100 %, il peut saturer). Réglé ici, il vaut dès la prochaine partie ; en cours de partie, appuie sur les deux MagnaSave ensemble pour le changer en direct.'),
 };
 
 const MAX: Record<TableMixId, number> = { table: TABLE_VOLUME_MAX, backglass: RELATIVE_VOLUME_MAX, playfield: RELATIVE_VOLUME_MAX, pup: PUP_GAIN_MAX };

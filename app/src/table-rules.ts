@@ -1,5 +1,6 @@
 // Rubrique « Règles » du livret de la fiche (Prospectus et règles) : ce que Cyber Pinball trouve
 // seul pour expliquer le jeu, dans cet ordre :
+//   0. le guide du jeu ou la fiche en français publiée (rules-sheets.ts) ; sans fiche, de quoi la demander ;
 //   1. les cartes de règles de la table (ses médias GameHelp ; sinon la carte rangée dans le .vpx) ;
 //   2. le texte de règles que l'auteur a rangé dans le .vpx ;
 //   3. une feuille de règles publique (The Pinball Primer, Pinball Rule Sheets), lue sur la
@@ -30,11 +31,14 @@ import {
   type RuleVideo,
   type RulesCredit,
   type SheetPage,
+  type SheetRequest,
+  sheetBlocks,
   type TableEntry,
   type VpsGame,
   type VpxPlayfield,
 } from '@cyberpinball/core';
 import { qrRows } from './remote-qr';
+import { frenchSheet, sheetRequestFor, type FrenchSheet, type SheetRequests } from './rules-sheets';
 
 /** Où en est une source de règles, pour la dernière page. */
 export type RuleSourceState = 'found' | 'none' | 'offline' | 'searching' | 'no-game' | 'no-catalog';
@@ -61,6 +65,7 @@ export type HelpPage =
       parts: number;
     }
   | { kind: 'video'; source: string; title?: string; authors?: string; url: string; thumb?: string; qr: string[] }
+  | { kind: 'request'; title: string; requested: boolean }
   | { kind: 'controls'; keys: [string, string][]; sources: RuleSourceLine[] };
 
 interface Found {
@@ -79,6 +84,10 @@ interface Found {
   /** Guide du jeu rédigé, placé sur le plateau de cette table, et l'image du plateau. */
   guide?: PlacedGuide;
   guideImage?: string;
+  /** Fiche en français publiée (jeu sans guide livré, interface en français). */
+  fiche?: FrenchSheet;
+  /** Pas de fiche, et de quoi en demander une. */
+  request?: SheetRequest;
 }
 
 export interface TableRulesContext {
@@ -98,6 +107,8 @@ export interface TableRulesContext {
   /** Fichier du cache montré pour cette table (contrôle parental, parental-media.ts). */
   ownMedia(table: TableEntry, file: string): void;
   broadcast(): void;
+  /** Demandes de fiches en français ; absent : rien n'est proposé. */
+  requests?: SheetRequests;
   fetch?: typeof fetch;
 }
 
@@ -180,11 +191,21 @@ export function createTableRules(ctx: TableRulesContext) {
           f.guide = undefined;
         }
       }
+      if (!guide && !ctx.english()) {
+        f.fiche = await frenchSheet(ctx.dataDir, game.id, () => ctx.playfield(table), ctx.fetch).catch(() => ({ status: 'offline' as const }));
+        if (f.fiche.placed) {
+          f.guide = f.fiche.placed;
+          f.guideImage = ctx.playfieldImage(table);
+        }
+      }
       const video = ruleVideo(game);
       f.video = video ? { state: 'found', video } : { state: 'none' };
       ctx.broadcast();
       const sheet = await findRuleSheet(ctx.dataDir, game, { fetch: ctx.fetch });
       f.sheet = sheet.sheet ? { state: 'found', sheet: sheet.sheet } : { state: sheet.status === 'offline' ? 'offline' : 'none' };
+      if (ctx.requests && f.fiche?.status === 'none') {
+        f.request = sheetRequestFor({ game, version: table.version, rules: ctx.vpxRules(table), freeSheet: sheet.sheet?.site === 'rulesheets', playfield: () => ctx.playfield(table) });
+      }
       if (video) {
         f.video.thumb = await thumbnail(video.youtubeId);
         if (f.video.thumb) ctx.ownMedia(table, f.video.thumb);
@@ -249,7 +270,12 @@ export function createTableRules(ctx: TableRulesContext) {
       ? { label: t('Vidéo d’explication'), detail: 'YouTube', state: 'found' } // i18n-ignore : nom propre
       : { label: t('Vidéo d’explication'), detail: reason(videoState), state: wait(videoState) ? 'searching' : videoState };
     // Le guide rédigé n'existe que pour quelques jeux : dit quand il est là, jamais grisé.
-    const guide: RuleSourceLine[] = f?.guide ? [{ label: t('Guide du jeu'), detail: t('rédigé pour Cyber Pinball'), state: 'found' }] : [];
+    const guide: RuleSourceLine[] =
+      f?.fiche?.status === 'found'
+        ? [{ label: t('Fiche en français'), detail: f.fiche.reviewed ? t('rédigée pour Cyber Pinball, relue') : t('rédigée pour Cyber Pinball, pas relue'), state: 'found' }]
+        : f?.guide
+          ? [{ label: t('Guide du jeu'), detail: t('rédigé pour Cyber Pinball'), state: 'found' }]
+          : [];
     return [...guide, card, author, sheet, video];
   }
 
@@ -257,15 +283,21 @@ export function createTableRules(ctx: TableRulesContext) {
   function pages(table: TableEntry, own: readonly SheetPage[], keys: [string, string][]): HelpPage[] {
     const f = stateOf(table);
     const image = f?.guideImage && fs.existsSync(f.guideImage) ? mediaUrl(f.guideImage) : undefined;
-    const out: HelpPage[] = f?.guide ? guideViews(f.guide, { image, french: ctx.english() }) : [];
-    out.push(...own.map((page) => ({ kind: 'media' as const, page, source: t('Carte de règles du jeu') })));
-    if (!own.length && f?.vpxCard && fs.existsSync(f.vpxCard)) {
-      out.push({ kind: 'media', page: { url: mediaUrl(f.vpxCard), kind: 'image' }, source: t('Carte de règles rangée dans la table par son auteur') });
-    }
+    // La fiche en français et sa demande ne se montrent qu'en français (langue changée en cours de route).
+    const french = !ctx.english();
+    const out: HelpPage[] = f?.guide && (french || !f.fiche) ? guideViews(f.guide, { image, french: ctx.english() }) : [];
+    const request = french ? f?.request : undefined;
+    if (request) out.push({ kind: 'request', title: request.name, requested: !!ctx.requests?.requested(request.vps) });
     const text = (blocks: RuleBlock[], title: string, source: string, english: boolean, url?: string) => {
       const chunks = paginateRules(blocks).slice(0, MAX_TEXT_PAGES);
       chunks.forEach((chunk, i) => out.push({ kind: 'text', title, source, english, url, blocks: chunk, part: i + 1, parts: chunks.length }));
     };
+    const fiche = french ? f?.fiche?.guide : undefined;
+    if (fiche) text(sheetBlocks(fiche), t('Fiche en français'), fiche.source, false);
+    out.push(...own.map((page) => ({ kind: 'media' as const, page, source: t('Carte de règles du jeu') })));
+    if (!own.length && f?.vpxCard && fs.existsSync(f.vpxCard)) {
+      out.push({ kind: 'media', page: { url: mediaUrl(f.vpxCard), kind: 'image' }, source: t('Carte de règles rangée dans la table par son auteur') });
+    }
     if (f?.author.length) text(f.author, t('Règles de l’auteur de la table'), t('Texte rangé dans la table par son auteur'), !ctx.english() && looksEnglish(f.author));
     const sheet = f?.sheet.sheet;
     if (sheet) text(sheet.blocks, sheet.title, siteLabel(sheet), !ctx.english(), sheet.url);
@@ -289,7 +321,8 @@ export function createTableRules(ctx: TableRulesContext) {
   function summary(table: TableEntry, ownCards: number): string {
     const f = stateOf(table);
     const parts: string[] = [];
-    if (f?.guide) parts.push(t('guide du jeu'));
+    if (f?.fiche?.status === 'found') parts.push(t('fiche en français'));
+    else if (f?.guide) parts.push(t('guide du jeu'));
     if (ownCards || f?.vpxCard) parts.push(t('carte'));
     if (f?.author.length) parts.push(t('texte de l’auteur'));
     if (f?.sheet.sheet) parts.push(siteLabel(f.sheet.sheet));
@@ -306,7 +339,9 @@ export function createTableRules(ctx: TableRulesContext) {
   function credits(table: TableEntry, ownCards: number): RulesCredit[] {
     const f = stateOf(table);
     const out: RulesCredit[] = [];
-    if (f?.guide) out.push({ kind: 'rules', label: t('Guide du jeu'), text: 'Cyber Pinball', detail: t('rédigé pour la borne, d’après les règles de la machine') });
+    const fiche = f?.fiche?.placed?.guide ?? f?.fiche?.guide;
+    if (fiche) out.push({ kind: 'rules', label: t('Fiche en français'), text: 'Cyber Pinball', detail: fiche.source });
+    else if (f?.guide) out.push({ kind: 'rules', label: t('Guide du jeu'), text: 'Cyber Pinball', detail: t('rédigé pour la borne, d’après les règles de la machine') });
     if (ownCards) out.push({ kind: 'rules', label: t('Carte des règles'), text: t('Rangée avec les médias de la table') });
     else if (f?.vpxCard) out.push({ kind: 'rules', label: t('Carte des règles'), text: t('L’auteur de la table'), detail: t('rangée dans la table') });
     if (f?.author.length) out.push({ kind: 'rules', label: t('Texte des règles'), text: t('L’auteur de la table'), detail: t('rangé dans la table') });
@@ -317,7 +352,13 @@ export function createTableRules(ctx: TableRulesContext) {
     return out;
   }
 
-  return { ensure, pages, summary, sourceLines, credits };
+  /** La demande de fiche proposée pour cette table, pas encore faite. */
+  function request(table: TableEntry): SheetRequest | undefined {
+    const asked = ctx.english() ? undefined : stateOf(table)?.request;
+    return asked && !ctx.requests?.requested(asked.vps) ? asked : undefined;
+  }
+
+  return { ensure, pages, summary, sourceLines, credits, request };
 }
 
 export type TableRules = ReturnType<typeof createTableRules>;

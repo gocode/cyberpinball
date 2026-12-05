@@ -11,6 +11,12 @@ son interface).
 
 ## 0.2.6
 
+- Règles d'une table sans fiche en français : « Demander la fiche en français » (MagnaSave, F6 ou la souris, dans « Prospectus et règles »). Un écran dit ce qui part avant l'envoi : le jeu, la version de la table, son texte de règles et la position des éléments du plateau ; ni donnée personnelle, ni image, ni fichier de table.
+- Les fiches en français publiées par l'équipe se téléchargent seules et s'affichent en tête des Règles, avec les tirs numérotés sur le plateau quand la table le permet, en texte sinon ; une fiche pas encore relue le dit.
+- Ajouter beaucoup de tables d'un coup (reprise d'une autre installation) ne fige plus le front-end pendant plusieurs minutes : le plan d'installation se calcule à part, et les flippers continuent de répondre.
+- Ce calcul est aussi nettement plus rapide sur un gros import : chaque dossier n'est plus relu une fois par ROM.
+- L'écran "Plan d'installation" ne relit plus le disque à chaque touche.
+- Le "Volume du PuP-Pack" se règle maintenant en direct : avec les deux MagnaSave ensemble, le son du PuP-Pack change pendant la partie, de 0 à 200 %, et reste enregistré pour la table.
 - Les frontons fabriqués par Cyber Pinball (logo sur plateau, tables Pinball FX sans vrai fronton) s’affichent de nouveau.
 - Listes à onglets sur le plateau de la borne ("Joueurs", santé de l'installation…) : la liste défile de nouveau avec la sélection, qui ne disparaît plus sous le bas du cadre.
 - Plateau tourné, à la souris ou au doigt : le recadrage d'un avatar et le clic sur la barre d'un morceau suivent le bon sens.

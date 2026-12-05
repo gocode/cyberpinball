@@ -36,7 +36,7 @@ export const TITRES: Record<Partie, string[]> = {
   fiches: ['Back to the Future', 'Crédits', 'Menu système', 'Toutes les tables'],
   'gerer-1': ['Gérer la table', 'Parties du jeu', 'Médias du jeu'],
   'gerer-2': ['Gérer la table', 'PuP-Pack', 'Supprimer'],
-  ajouter: ['Ajouter une table', 'Choisir des fichiers'],
+  ajouter: ['Ajouter une table', 'Choisir des fichiers', 'Plan d’installation'],
 };
 
 const skip = (electron ? false : 'Electron sous Windows requis') || (built ? false : 'npm run build requis') || withoutInternal();

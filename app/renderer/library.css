@@ -2494,6 +2494,33 @@ body.mouse .media-card[data-act]:hover {
   background-color: var(--bg);
 }
 
+.rule-request-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 3cqmin;
+  text-align: center;
+  font-size: 3.4cqmin;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.rule-request-body p {
+  margin: 0;
+  max-width: 28em;
+}
+
+.rule-request-lead {
+  font-size: 4.2cqmin;
+  font-weight: 600;
+}
+
+.rule-request-key {
+  color: var(--accent);
+  font-weight: 600;
+}
+
 .rule-head {
   display: flex;
   align-items: baseline;

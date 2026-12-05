@@ -9,6 +9,12 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- Rules of a table with no French sheet: "Request the French sheet" (MagnaSave, F6 or the mouse, in "Flyer and rules"). A screen lists what is sent first: the game, the table version, its rule text and the position of the playfield elements; no personal data, no image, no table file.
+- French sheets published by the team download on their own and come first in the rules, with the shots numbered on the playfield when the table allows it, as text otherwise; a sheet not yet reviewed says so.
+- Adding many tables at once (taken from another installation) no longer freezes the front-end for several minutes: the installation plan is computed aside, and the flippers keep responding.
+- This computation is also much faster on a large import: folders are no longer read again once per ROM.
+- The "Installation plan" screen no longer reads the disk at every key press.
+- "PuP-Pack volume" is now live: with both MagnaSave buttons pressed together, the PuP-Pack sound changes during the game, from 0 to 200%, and stays saved for the table.
 - Backglasses made by Cyber Pinball (logo over playfield, Pinball FX tables without a real one) show up again.
 - Tabbed lists on the cabinet playfield ("Players", setup health…): the list scrolls with the selection again, which no longer vanishes below the bottom of the frame.
 - Rotated playfield, with mouse or touch: avatar cropping and clicking a track's progress bar now follow the right direction.

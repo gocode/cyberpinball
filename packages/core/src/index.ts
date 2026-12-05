@@ -217,6 +217,7 @@ export * from './gameparts';
 export * from './partsources';
 export * from './tablerules';
 export * from './tableguide';
+export * from './rulesheets';
 export * from './addscreens';
 export * from './downloads';
 export * from './downloadqueue';

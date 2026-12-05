@@ -1,0 +1,158 @@
+// Banc du volume du PuP-Pack réglé en direct : le vrai VPX 10.8.1 avec les plugins PUP et « CyberPinballDmd »
+// (packages/vpx-vision3d/src/son-direct.cpp), sur une table à PuP-Pack. Le son ne sort sur aucun haut-parleur :
+// SDL l'écrit dans un fichier (pilote « disk », 16 bits stéréo 44,1 kHz). Un plugin de banc
+// (packages/vpx-vision3d/test/son-ton.cpp) remplace le son du PuP-Pack par un son pur à 997 Hz, d'amplitude 0,25 :
+// son niveau se lit seul dans le fichier, malgré les autres sons de la table. Le volume est changé en cours de partie
+// par le code du menu des MagnaSave (app/dist/table-mix.js).
+// À lancer par scripts/banc-son-pup.ps1, sur le bureau caché, après npm run build et node scripts/vision3d.mjs.
+//   node scripts/banc-son-pup.mjs --vpx <dossier de VPX 10.8.1> --table <fichier.vpx> [--phase <ms>] [--paliers 100,0,100,50]
+
+import { spawn, spawnSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import { createRequire } from 'node:module';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { copieVpx } from './banc-vpx.mjs';
+import { BANC_PUP_PLUGIN } from './banc-pup-dmd.mjs';
+
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
+const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
+const args = {};
+for (let i = 2; i < process.argv.length; i += 2) args[process.argv[i].slice(2)] = process.argv[i + 1];
+if (!args.vpx || !args.table) {
+  console.error('node scripts/banc-son-pup.mjs --vpx <dossier de VPX> --table <fichier.vpx>');
+  process.exit(2);
+}
+const dureePhase = Number(args.phase ?? 10000);
+const paliers = String(args.paliers ?? '100,0,100,50,0,100').split(',').map(Number);
+
+const core = await import(pathToFileURL(path.join(repo, 'packages', 'core', 'dist', 'index.js')).href);
+const mix = require(path.join(repo, 'app', 'dist', 'table-mix.js'));
+const copie = copieVpx(args.vpx);
+const plugin = path.join(copie, 'plugins', 'cyberpinball-dmd');
+fs.mkdirSync(plugin, { recursive: true });
+fs.copyFileSync(BANC_PUP_PLUGIN, path.join(plugin, path.basename(BANC_PUP_PLUGIN)));
+fs.copyFileSync(path.join(repo, 'packages', 'vpx-vision3d', 'cyberpinball-dmd.cfg'), path.join(plugin, 'plugin.cfg'));
+// Le son pur, dans la copie de VPX réservée aux bancs ; sans son activation dans le .ini, VPX ne le charge pas.
+const ton = path.join(copie, 'plugins', 'banc-son-ton');
+const TON_DLL = 'plugin-bancsonton64.dll';
+fs.mkdirSync(ton, { recursive: true });
+fs.copyFileSync(path.join(path.dirname(BANC_PUP_PLUGIN), TON_DLL), path.join(ton, TON_DLL));
+fs.writeFileSync(path.join(ton, 'plugin.cfg'), `[configuration]
+id = "BancSonTon"
+name = "Banc son pur"
+description = "Banc"
+author = "Cyber Pinball"
+version = "1.0"
+link = ""
+
+[libraries]
+windows.x64 = "${TON_DLL}"
+`);
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'banc-son-pup-'));
+const journal = path.join(dir, 'dmd.txt');
+const sortie = path.join(dir, 'son.raw');
+const ini = path.join(dir, 'VPinballX.ini');
+const doc = core.IniDocument.parse('');
+core.applyVpxSettings(doc, [
+  ...core.VPX_PLAY_SETTINGS,
+  { section: 'Player', key: 'MusicVolume', value: '100' },
+  { section: 'Player', key: 'SoundVolume', value: '0' },
+  { section: 'Player', key: 'SyncMode', value: '0' },
+  { section: 'Player', key: 'MaxFramerate', value: '60' },
+  { section: 'Player', key: 'PlayfieldFullScreen', value: '0' },
+  { section: 'Player', key: 'PlayfieldWidth', value: '640' },
+  { section: 'Player', key: 'PlayfieldHeight', value: '480' },
+  { section: 'Plugin.PUP', key: 'Enable', value: '1' },
+  { section: 'Plugin.B2S', key: 'Enable', value: '0' },
+  { section: 'Plugin.CyberPinballDmd', key: 'Enable', value: '1' },
+  { section: 'Plugin.BancSonTon', key: 'Enable', value: '1' },
+  { section: 'Plugin.CyberPinballDmd', key: 'LogFile', value: journal },
+]);
+fs.writeFileSync(ini, doc.toString());
+const source = path.dirname(args.table);
+const jouee = path.join(dir, path.basename(args.table));
+fs.copyFileSync(args.table, jouee);
+for (const ext of ['.vbs', '.directb2s', '.ini']) {
+  const voisin = args.table.replace(/\.vpx$/i, ext);
+  if (fs.existsSync(voisin)) fs.copyFileSync(voisin, jouee.replace(/\.vpx$/i, ext));
+}
+for (const sous of ['pupvideos', 'cache', 'pinmame', 'music']) {
+  if (fs.existsSync(path.join(source, sous))) fs.symlinkSync(path.join(source, sous), path.join(dir, sous), 'junction');
+}
+
+// folder : le vrai dossier de la table (la jonction pupvideos de la copie n'est pas vue comme un dossier).
+const partie = { table: { id: 'banc', file: jouee, folder: source, title: 'Banc' }, configurationIni: ini, dataDir: path.join(dir, 'data') };
+mix.preparePupDirect(partie, console.log);
+const env = { ...process.env, SDL_AUDIO_DRIVER: 'disk', SDL_AUDIODRIVER: 'disk', SDL_AUDIO_DISK_OUTPUT_FILE: sortie };
+const child = spawn(path.join(copie, 'VPinballX_BGFX64.exe'), ['-Ini', ini, '-Play', jouee], { cwd: copie, env, windowsHide: true, stdio: 'ignore' });
+const lire = () => (fs.existsSync(journal) ? fs.readFileSync(journal, 'utf8') : '');
+const taille = () => (fs.existsSync(sortie) ? fs.statSync(sortie).size : 0);
+const fini = new Promise((resolve) => child.on('exit', resolve));
+const phases = [];
+try {
+  const t0 = Date.now();
+  while (!lire().includes('son PUP recu') && Date.now() - t0 < 150000 && child.exitCode === null) await attendre(500);
+  if (!lire().includes('son PUP recu')) throw new Error(`Aucun son du PuP-Pack reçu (VPX ${child.exitCode ?? 'en cours'}).\n${lire()}`);
+  const session = mix.startPupVolume({ ...partie, pid: child.pid }, console.log);
+  for (const palier of paliers) {
+    const note = session.set(palier);
+    await attendre(1000); // le son déjà en file
+    const debut = taille();
+    const t = Date.now();
+    await attendre(dureePhase);
+    phases.push({ palier, note, debut, fin: taille(), ms: Date.now() - t });
+  }
+  session.end();
+} finally {
+  if (child.exitCode === null) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true });
+}
+await fini;
+
+/** Le fichier du son, dès que Windows le rend (VPX tué le tient encore un instant). */
+async function lireSon() {
+  for (let essai = 0; ; essai++) {
+    try {
+      return fs.readFileSync(sortie);
+    } catch (error) {
+      if (essai >= 60) throw error;
+      await attendre(500);
+    }
+  }
+}
+const brut = await lireSon();
+// Les jonctions vers la bibliothèque retirées (la jonction seule) : le dossier du banc peut être effacé sans risque.
+for (const sous of fs.readdirSync(dir)) {
+  const chemin = path.join(dir, sous);
+  if (fs.lstatSync(chemin).isSymbolicLink()) fs.rmdirSync(chemin);
+}
+const AMPLITUDE = 0.25;
+const FREQUENCE_SORTIE = 44100;
+const BLOC = FREQUENCE_SORTIE / 10;
+/** Amplitude du son pur (algorithme de Goertzel, voie gauche) : la médiane des blocs d'un dixième de seconde. */
+function niveau(debut, fin) {
+  const k = 2 * Math.cos((2 * Math.PI * 997) / FREQUENCE_SORTIE);
+  const blocs = [];
+  for (let d = Math.ceil(debut / 4) * 4; d + BLOC * 4 <= Math.min(fin, brut.length); d += BLOC * 4) {
+    let s1 = 0;
+    let s2 = 0;
+    for (let i = 0; i < BLOC; i++) {
+      const s = brut.readInt16LE(d + i * 4) / 32768 + k * s1 - s2;
+      s2 = s1;
+      s1 = s;
+    }
+    blocs.push((2 * Math.sqrt(Math.max(0, s1 * s1 + s2 * s2 - k * s1 * s2))) / BLOC);
+  }
+  blocs.sort((a, b) => a - b);
+  return blocs.length ? blocs[blocs.length >> 1] : NaN;
+}
+console.log(`--- ${dir} ; ${brut.length} octets ---`);
+for (const p of phases) console.log(`${String(p.palier).padStart(3)} % : son pur ${niveau(p.debut, p.fin).toFixed(4)}, attendu ${((AMPLITUDE * p.palier) / 100).toFixed(4)}  « ${p.note} »`);
+console.log(lire().split(/\r?\n/).filter((l) => l.includes('son PUP')).join('\n'));
+// Tolérance : les autres sons de la table gardent un peu d'énergie à 997 Hz.
+const ok = phases.length === paliers.length && phases.every((p) => Math.abs(niveau(p.debut, p.fin) - (AMPLITUDE * p.palier) / 100) < 0.025);
+console.log(ok ? 'OK : le niveau suit le réglage pendant la partie.' : 'ÉCHEC : le niveau ne suit pas le réglage.');
+process.exit(ok ? 0 : 1);

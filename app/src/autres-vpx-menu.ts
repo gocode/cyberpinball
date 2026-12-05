@@ -153,6 +153,13 @@ export function createPlanVpx(managed?: Pick<ManagedVpxPort, 'entryFor' | 'prepa
     return chosen && !ownVpxReplaces(chosen.version, ownVersion) ? chosen.id : undefined;
   }
   return {
+    /** Versions et formats déjà lus, que le calcul du plan n'a pas à relire (install-plan.ts). */
+    known: () => ({ formats: new Map(formats), versions: new Map(versions) }),
+    /** Ceux lus avec le plan : l'écran se construit sans ouvrir ni exécutable ni table. */
+    learn(facts: { formats: Map<string, number | undefined>; versions: Map<string, string | undefined> }): void {
+      for (const [key, format] of facts.formats) formats.set(key, format);
+      for (const [key, version] of facts.versions) versions.set(key, version);
+    },
     /**
      * La liste des autres VPX, avec les copies gérées que les tables du plan demandent et qui ne sont pas encore
      * installées : le plan dit « Jouée avec VPX 10.7.4 » et l'installation les installe.

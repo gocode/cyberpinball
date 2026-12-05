@@ -4,8 +4,8 @@
 //   sinon Pinball Rule Sheets (pinballrulesheets.com, reconnue dans sa liste par titre et fabricant) ;
 // - une vidéo d'explication sur YouTube (VPS, tutorialFiles).
 //
-// Ces feuilles sont écrites par des communautés et ne déclarent aucune licence : Cyber Pinball
-// n'en livre aucune. Elles sont lues sur la machine du joueur quand il ouvre les règles, gardées
+// Ces feuilles sont écrites par des communautés (The Pinball Primer : CC BY-NC-ND 4.0 ; Pinball Rule
+// Sheets : CC0) : Cyber Pinball n'en livre aucune. Elles sont lues sur la machine du joueur quand il ouvre les règles, gardées
 // dans un cache local (<données>\cache\regles), et toujours montrées avec leur source et leur adresse.
 
 import * as fs from 'node:fs';

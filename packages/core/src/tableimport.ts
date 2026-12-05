@@ -7,7 +7,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
 import { bestMatch, pupMemory, setPupMemory, tableFolderName, type ScriptFacts } from './doctor';
-import { applyOps, isInside, moveToTrash, pruneEmptyDirs, samePath, sameVolume, type FileOp, type OpContext } from './fileops';
+import { applyOps, isInside, moveToTrash, pathKey, pruneEmptyDirs, samePath, sameVolume, type FileOp, type OpContext } from './fileops';
 import { t } from './i18n';
 import {
   arrangeMedias,
@@ -422,8 +422,11 @@ export function planImport(sources: ImportSource[], opts: PlanOptions): ImportPl
   // With the library, a ROM does not belong to a table: it goes to the library.
   const romItems: { item: Item; owner?: Game }[] = [];
   const ofGame = opts.vpsGame ? games.filter((g) => g.vpsId === opts.vpsGame) : [];
+  // By path: a search through every table for every item took seconds on a large import.
+  const gameOfVpx = new Map<string, Game>();
+  for (const g of games) for (const v of g.vpx) if (!gameOfVpx.has(pathKey(v.path))) gameOfVpx.set(pathKey(v.path), g);
   for (const item of items.filter((i) => i.kind !== 'table')) {
-    const owned = item.owner ? games.find((g) => g.vpx.some((v) => samePath(v.path, item.owner!))) : undefined;
+    const owned = item.owner ? gameOfVpx.get(pathKey(item.owner)) : undefined;
     const game = target ?? owned ?? assign(item, games, packages, opts.vps) ?? (ofGame.length === 1 ? ofGame[0] : undefined);
     if (opts.romLibrary && item.kind === 'rom' && (!item.isDir || item.rom)) romItems.push({ item, owner: game });
     else if (game) game.others.push(item);
@@ -432,7 +435,9 @@ export function planImport(sources: ImportSource[], opts: PlanOptions): ImportPl
 
   const planned = games.filter((g) => g.vpx.length || g.others.length);
   const roms = opts.romLibrary ? planRoms(romItems, games, planned, opts.romLibrary, opts.romChoices) : [];
-  const linked = (g: Game) => roms.filter((r) => r.links.some((l) => samePath(l.folder, g.folder))).map((r) => r.key);
+  const linkedByFolder = new Map<string, string[]>();
+  for (const r of roms) for (const folder of new Set(r.links.map((l) => pathKey(l.folder)))) linkedByFolder.set(folder, [...(linkedByFolder.get(folder) ?? []), r.key]);
+  const linked = (g: Game) => linkedByFolder.get(pathKey(g.folder)) ?? [];
   return { tables: planned.map((g) => buildTablePlan(g, opts, linked(g))), leftovers, ignored, roms };
 }
 
@@ -445,6 +450,20 @@ export function planImport(sources: ImportSource[], opts: PlanOptions): ImportPl
  */
 function planRoms(romItems: { item: Item; owner?: Game }[], games: Game[], planned: Game[], library: string, choices = new Map<string, string>()): RomImport[] {
   const stored = listRoms(library);
+  // Each table's ROM folder and disk are read once: once per ROM and per table, a large
+  // import froze the process for minutes (400 tables: 160,000 folder listings).
+  const folders = new Map<string, ReturnType<typeof listRoms>>();
+  const romsIn = (folder: string) => {
+    let present = folders.get(folder);
+    if (!present) folders.set(folder, (present = listRoms(tableRomsDir(folder))));
+    return present;
+  };
+  const volumes = new Map<string, boolean>();
+  const onLibraryVolume = (folder: string) => {
+    let same = volumes.get(folder);
+    if (same === undefined) volumes.set(folder, (same = sameVolume(library, folder)));
+    return same;
+  };
   const byKey = new Map<string, { item: Item; owner?: Game }[]>();
   for (const r of romItems) {
     const key = romKey(r.item.rom?.name ?? path.basename(r.item.path));
@@ -452,7 +471,7 @@ function planRoms(romItems: { item: Item; owner?: Game }[], games: Game[], plann
   }
   // ROM already in the library that a table of the import asks for, without having or receiving it.
   for (const g of planned) {
-    const present = listRoms(tableRomsDir(g.folder));
+    const present = romsIn(g.folder);
     if (!g.roms.length || g.roms.some((r) => byKey.has(romKey(r)) || present.has(romKey(r)))) continue;
     const inLibrary = g.roms.find((r) => stored.has(romKey(r)));
     if (inLibrary && !byKey.has(romKey(inLibrary))) byKey.set(romKey(inLibrary), []);
@@ -496,7 +515,7 @@ function planRoms(romItems: { item: Item; owner?: Game }[], games: Game[], plann
     const links: RomImport['links'] = [];
     const owners = new Set(incoming.map((r) => r.owner).filter((g): g is Game => Boolean(g)));
     for (const g of games) {
-      const present = listRoms(tableRomsDir(g.folder));
+      const present = romsIn(g.folder);
       const own = present.get(key);
       const wants = g.roms.some((r) => romKey(r) === key) && !g.roms.some((r) => present.has(romKey(r)));
       if (!own && !wants && !owners.has(g)) continue;
@@ -506,7 +525,7 @@ function planRoms(romItems: { item: Item; owner?: Game }[], games: Game[], plann
         if (kept.inLibrary && storedFile && sameRomFile(own, storedFile)) state = 'linked';
         else state = romHash(own) === kept.hash ? 'copy' : 'different';
       }
-      links.push({ folder: g.folder, title: g.title, to: target, state, copy: !sameVolume(library, g.folder) });
+      links.push({ folder: g.folder, title: g.title, to: target, state, copy: !onLibraryVolume(g.folder) });
       if (state !== 'linked') ops.push({ op: 'link', from: to, to: target });
     }
     result.push({ key, name, to, versions, keep, decided: picked >= 0, unused, recognized, links, ops });
@@ -704,8 +723,10 @@ function groupGames(vpx: Item[], items: Item[], packages: { name: string; isPack
   }
   const games = groups.map((group) => describeGame(group, items, packages, opts));
   // Existing tables: an addition (ROM alone, PuP videos...) may be intended for them.
+  const folders = new Set(games.map((g) => pathKey(g.folder)));
   for (const known of opts.existing ?? []) {
-    if (games.some((g) => samePath(g.folder, known.folder))) continue;
+    if (folders.has(pathKey(known.folder))) continue;
+    folders.add(pathKey(known.folder));
     games.push({
       vpx: [],
       others: [],
