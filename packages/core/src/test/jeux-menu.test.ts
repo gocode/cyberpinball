@@ -9,7 +9,7 @@ import { EventEmitter } from 'node:events';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { addOwnEntry, GAME_CATALOG, GameInstallError, loadGames, moveGameEntry, navigationProblems, saveGames, zoneSwitchKeys, type ButtonsSource, type GameScreen } from '..';
+import { addOwnEntry, GAME_CATALOG, gameInstallDir, GameInstallError, gameKeyLabel, gamesFolder, loadGames, moveGameEntry, navigationProblems, saveGames, windowsVk, zoneSwitchKeys, type ButtonsSource, type GameScreen } from '..';
 
 const APP_DIST = path.join(__dirname, '..', '..', '..', '..', 'app', 'dist');
 const { createGamesMenu } = require(path.join(APP_DIST, 'jeux-menu.js'));
@@ -31,6 +31,8 @@ function fakeSystem(obeys: 'close' | 'nothing', window: boolean) {
   const child = Object.assign(new EventEmitter(), { pid: 4242, kill: () => true });
   const exit = (code: number) => setTimeout(() => child.emit('exit', code, null), 2);
   const placed: unknown[] = [];
+  /** Touches tenues, comme Windows les rend. */
+  const down = new Set<number>();
   const system = {
     start: () => (calls.push('start'), child),
     windows: () => (window ? [{ handle: 7n, visible: true, minimized: false, framed: true, rect: { x: 0, y: 0, width: 800, height: 600 } }] : []),
@@ -43,10 +45,10 @@ function fakeSystem(obeys: 'close' | 'nothing', window: boolean) {
     },
     kill: () => calls.push('kill'),
     key: () => undefined,
-    keysDown: () => [],
+    keysDown: (vks: number[]) => vks.filter((v) => down.has(v)),
     watchJoystick: () => () => undefined,
   };
-  return { system, calls, exit, placed };
+  return { system, calls, exit, placed, down };
 }
 
 interface Own {
@@ -96,6 +98,7 @@ interface Options {
   downloads?: ReturnType<typeof fakeDownloads>['downloads'];
   noScreen?: boolean;
   cabinet?: ButtonsSource;
+  phone?: { pending(): boolean; accept(): void; refuse(): void };
 }
 
 function setup(opts: Options = {}) {
@@ -141,6 +144,7 @@ function setup(opts: Options = {}) {
     timing: FAST,
     ...(opts.install ? { install: opts.install } : {}),
     ...(opts.downloads ? { downloads: opts.downloads } : {}),
+    ...(opts.phone ? { phone: opts.phone } : {}),
   });
   menu.open(() => count.wheel++);
   const top = () => screens.at(-1)!();
@@ -156,7 +160,7 @@ function setup(opts: Options = {}) {
     found.run();
   };
   const labels = () => top().actions.map((a: { label: string }) => a.label);
-  return { menu, f, count, screens, top, press, run, labels, dataDir, builtin, notices };
+  return { menu, f, count, screens, top, press, run, labels, dataDir, root, builtin, notices };
 }
 
 test('affiche du médaillon : un seul nom en titre, jamais une liste qui se rognerait', () => {
@@ -474,4 +478,46 @@ test('catalogue : « MagnaSave » annoncé seulement quand un MagnaSave est libr
   const taken: ButtonsSource = { buttons: { leftMagna: 'ControlLeft', rightMagna: 'ControlRight' } as never, navigation: { previous: 'ShiftLeft', next: 'ShiftRight', back: 'ControlLeft', confirm: 'ControlRight' } as never };
   assert.deepEqual(navigationProblems(taken!.navigation!), [], 'relevé cohérent, sinon l’interface retombe sur les boutons du jeu');
   assert.ok(!keys(taken).includes('MagnaSave'));
+});
+
+/** Une borne où Valider et Retour sont les MagnaSave. */
+const MAGNA_NAV: ButtonsSource = { buttons: { leftMagna: 'ControlLeft', rightMagna: 'ControlRight' } as never, navigation: { previous: 'ShiftLeft', next: 'ShiftRight', back: 'ControlLeft', confirm: 'ControlRight' } as never };
+
+test('en jeu : les lignes des boutons suivent la navigation de la borne', () => {
+  const s = setup({ own: {}, cabinet: MAGNA_NAV });
+  s.press('Enter');
+  const rows: { key: string; text: string }[] = s.top().games.open.buttons;
+  assert.equal(rows.find((r) => r.key === 'MagnaSave')?.text, `${gameKeyLabel('Escape')} / ${gameKeyLabel('Enter')}`, 'Retour à gauche, Valider à droite');
+  s.menu.dispose();
+});
+
+test('en jeu : un téléphone en attente s’accepte avec Valider et se refuse avec Retour, quels qu’en soient les boutons', async () => {
+  const said: string[] = [];
+  const s = setup({ own: {}, cabinet: MAGNA_NAV, phone: { pending: () => true, accept: () => said.push('accepté'), refuse: () => said.push('refusé') } });
+  s.press('Enter');
+  for (const [code, answer] of [['ControlRight', 'accepté'], ['ControlLeft', 'refusé']] as const) {
+    s.f.down.add(windowsVk(code)!);
+    await until(() => said.at(-1) === answer);
+    s.f.down.clear();
+    await new Promise((r) => setTimeout(r, 120));
+  }
+  assert.deepEqual(said, ['accepté', 'refusé']);
+  s.menu.dispose();
+});
+
+test('grille et catalogue : chaque jeu livré ou du catalogue montre son image', () => {
+  const s = setup();
+  assert.equal(s.top().games.tiles[0].image, 'jeux-images/diapason.webp');
+  s.run('add');
+  const images = s.top().games.tiles.map((t: { image?: string }) => t.image).filter(Boolean);
+  assert.deepEqual(images, GAME_CATALOG.map((g) => g.image));
+});
+
+test('ouvrir Jeux retire ce qui avait été installé d’un jeu sorti du catalogue', () => {
+  const s = setup();
+  const dir = gameInstallDir(gamesFolder(s.root, s.dataDir), 'x-moto');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, '.cyberpinball.json'), JSON.stringify({ id: 'x-moto', version: '1', sha256: '', installedAt: '', files: {} }));
+  s.menu.open(() => undefined);
+  assert.ok(!fs.existsSync(dir));
 });

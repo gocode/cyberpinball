@@ -172,8 +172,6 @@ export const messages: Record<string, string> = {
   'Livraisons en grotte': 'Cave deliveries',
   'GPL 3, images et sons libres': 'GPL 3, free pictures and sounds',
   'Plateforme rapide': 'Fast platformer',
-  'Équipe X-Moto': 'X-Moto team',
-  'Moto trial en vue de côté': 'Side-view motorbike trials',
   'BSD à 2 clauses': '2-clause BSD',
   'Combat naval vu de dessus': 'Top-down naval combat',
   'Tir à grande vitesse dans un tunnel': 'High-speed tunnel shooter',

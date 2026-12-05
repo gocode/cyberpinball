@@ -17,7 +17,7 @@ import * as path from 'node:path';
 import { renameWithRetry, writeFileAtomic } from './atomicwrite';
 import { copyTree } from './copytree';
 import { t } from './i18n';
-import type { CatalogGame } from './jeux-catalogue';
+import { RETIRED_GAMES, type CatalogGame } from './jeux-catalogue';
 import { fetchResumable, ResumableError } from './resumable';
 import { readZipEntries } from './romzip';
 import { windowsTar } from './update';
@@ -276,6 +276,17 @@ export async function installCatalogGame(game: CatalogGame, gamesDir: string, op
     fs.rmSync(staging, REMOVE);
     fs.rmSync(zip, { force: true });
   }
+}
+
+/** Les jeux sortis du catalogue que Cyber Pinball avait installés sont désinstallés (plus aucun écran ne le permettrait) ; rend leurs identités. */
+export function removeRetiredGames(gamesDir: string): string[] {
+  return RETIRED_GAMES.filter((id) => {
+    dropGameDownload(gamesDir, id);
+    // Sans le relevé de l'installation, ce dossier n'est pas le nôtre : il reste.
+    if (readGameManifest(gamesDir, id)?.id !== id) return false;
+    uninstallCatalogGame(gamesDir, id);
+    return true;
+  });
 }
 
 /** Retire un jeu installé ; ce qu'il a écrit dans son dossier reste dans Jeux/sauvegardes. */

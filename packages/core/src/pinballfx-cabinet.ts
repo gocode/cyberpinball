@@ -271,7 +271,7 @@ export function zenGameKeys(game?: ZenGameKey): Partial<Record<ButtonId, string[
 }
 
 /** Bouton de joystick (jeton de VPX « SDLJoy_… »), pas une touche du clavier. */
-function isJoystickCode(code: string | undefined): code is string {
+export function isJoystickCode(code: string | undefined): code is string {
   return typeof code === 'string' && code.startsWith('SDLJoy_');
 }
 

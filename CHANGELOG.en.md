@@ -9,6 +9,12 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- DMD position during a game: the FullDMD background stays on screen instead of turning black, so you can place the DMD against it.
+- DMD on the wheel: while adjusting, the FullDMD media shows around the dots as soon as the screen opens.
+- Games: in every game, the cabinet navigation buttons (Previous, Next, Confirm, Back), as you set them, move through its menus, confirm and go back; its other actions take the free buttons, Start only as a last resort. A waiting phone is answered with Confirm or Back, even during a game.
+- Games: every catalogue game, and Diapason, has its own picture in the grid, the catalogue and the game sheet.
+- Games: X-Moto, unplayable with cabinet buttons, leaves the catalogue; the copy installed by Cyber Pinball is removed, along with its download.
+- Games: new medallion artwork, a gamepad in the centre ring with a brick breaker around it.
 - Games: Diapason now comes first in the list, ahead of the other games. You can still move it.
 - On-screen help: menus, cards and messages now say "Confirm" and "Back" where they said "Start" and "Exit". The buttons set for your cabinet's interface are the ones that act, your MagnaSave buttons for example. "Start" and "Exit" now only name the game buttons, during play or in a game launched from the Games section.
 - Phone remote: its "Confirm" and "Back" buttons are translated.

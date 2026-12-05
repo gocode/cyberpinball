@@ -3,9 +3,12 @@
 // empreinte SHA-256 sont figées ici, relevées sur le fichier publié le 04/12/2026 : un fichier différent
 // n'est jamais installé. Aucun jeu sous licence d'un tiers (le projet est public).
 //
-// Les visuels de ces jeux ne sont pas livrés : le rendu les figure d'après `art`.
+// Chaque jeu a sa jaquette, recadrée d'une image libre de son auteur (app/renderer/jeux-images, sources
+// et licences dans CREDITS.md) ; `art` et `colors` servent au dessin de repli et aux jeux ajoutés.
+//
+// `controls` : touches relevées le 05/12/2026 dans les fichiers du jeu ou ses sources publiées.
 
-import type { GameKeys, GameProfile } from './jeux-commandes';
+import type { GameControls, GameProfile } from './jeux-commandes';
 import { t } from './i18n';
 
 export type GameArt = 'course' | 'plateforme' | 'tir' | 'blocs';
@@ -30,8 +33,10 @@ export interface CatalogGame {
   args: readonly string[];
   env?: Readonly<Record<string, string>>;
   profile: GameProfile;
-  /** Touches propres à ce jeu, par-dessus celles du modèle. */
-  keys?: Partial<GameKeys>;
+  /** Les touches propres à ce jeu, à la place de celles du modèle. */
+  controls: GameControls;
+  /** Jaquette, relative au dossier des pages (app/renderer). */
+  image: string;
   art: GameArt;
   /** Couleurs de la figure. */
   colors: readonly [string, string];
@@ -55,6 +60,8 @@ export const GAME_CATALOG: readonly CatalogGame[] = [
     exe: 'pixelwheels.exe',
     args: [],
     profile: 'course',
+    controls: { validate: 'Space', actions: [{ key: 'Space', button: 'plunger' }, { key: 'ArrowUp', button: 'rightMagna' }, { key: 'ArrowDown', button: 'leftMagna' }] },
+    image: 'jeux-images/pixel-wheels.webp',
     art: 'course',
     colors: ['#f2b33d', '#4a2a07'],
     get what() {
@@ -77,7 +84,8 @@ export const GAME_CATALOG: readonly CatalogGame[] = [
     exe: 'caveexpress.exe',
     args: ['-set', 'fullscreen', 'false', '-set', 'width', '{width}', '-set', 'height', '{height}', '-set', 'grabmouse', 'false', '-set', 'network', 'false'],
     profile: 'plateforme',
-    keys: { start: 'Escape' },
+    controls: { validate: 'Space', actions: [{ key: 'ArrowUp', button: 'rightMagna' }, { key: 'Space', button: 'plunger' }, { key: 'ArrowDown', button: 'leftMagna' }] },
+    image: 'jeux-images/caveexpress.webp',
     art: 'plateforme',
     colors: ['#d99a5b', '#3b2108'],
     get what() {
@@ -101,35 +109,12 @@ export const GAME_CATALOG: readonly CatalogGame[] = [
     args: ['--windowed'],
     env: { OPENSURGE_USER_PATH: '{saves}' },
     profile: 'plateforme',
+    controls: { validate: 'Space', actions: [{ key: 'Space', button: 'plunger' }, { key: 'ArrowDown', button: 'leftMagna' }, { key: 'ArrowUp', button: 'rightMagna' }] },
+    image: 'jeux-images/open-surge.webp',
     art: 'plateforme',
     colors: ['#8be23a', '#123d1a'],
     get what() {
       return t('Plateforme rapide');
-    },
-  },
-  {
-    id: 'x-moto',
-    name: 'X-Moto',
-    get author() {
-      return t('Équipe X-Moto');
-    },
-    get license() {
-      return 'GPL 2';
-    },
-    version: '0.6.3',
-    page: 'github.com/xmoto/xmoto',
-    url: 'https://github.com/xmoto/xmoto/releases/download/v0.6.3/xmoto-0.6.3-win32.zip',
-    size: 48953790,
-    sha256: 'f6af9bc850d02a0dd106aa7fce035d13d9869e6ee33801ce118a0d0869e024c6',
-    folder: 'xmoto-0.6.3',
-    exe: 'xmoto.exe',
-    args: ['-win', '--nowww', '-res', '{width}x{height}'],
-    profile: 'course',
-    keys: { start: 'Enter' },
-    art: 'course',
-    colors: ['#e0e34a', '#3a3b08'],
-    get what() {
-      return t('Moto trial en vue de côté');
     },
   },
   {
@@ -148,6 +133,8 @@ export const GAME_CATALOG: readonly CatalogGame[] = [
     exe: 'gr.exe',
     args: ['-window', '-res', '{width}', '{height}'],
     profile: 'tir',
+    controls: { validate: 'KeyZ', actions: [{ key: 'KeyX', button: 'plunger' }, { key: 'ArrowUp', button: 'rightMagna' }, { key: 'ArrowDown', button: 'leftMagna' }, { key: 'KeyZ', button: 'plunger' }] },
+    image: 'jeux-images/gunroar.webp',
     art: 'tir',
     colors: ['#5fb4cf', '#0b3142'],
     get what() {
@@ -170,6 +157,8 @@ export const GAME_CATALOG: readonly CatalogGame[] = [
     exe: 'tt.exe',
     args: ['-window', '-res', '{width}', '{height}'],
     profile: 'tir',
+    controls: { validate: 'KeyZ', actions: [{ key: 'KeyX', button: 'plunger' }, { key: 'ArrowUp', button: 'rightMagna' }, { key: 'ArrowDown', button: 'leftMagna' }, { key: 'KeyZ', button: 'plunger' }] },
+    image: 'jeux-images/torus-trooper.webp',
     art: 'blocs',
     colors: ['#ff7b5c', '#451308'],
     get what() {
@@ -177,6 +166,9 @@ export const GAME_CATALOG: readonly CatalogGame[] = [
     },
   },
 ];
+
+/** Jeux sortis du catalogue : l'installation faite par Cyber Pinball est retirée (removeRetiredGames). X-Moto : injouable aux boutons (05/12/2026). */
+export const RETIRED_GAMES: readonly string[] = ['x-moto'];
 
 export function catalogGame(id: string): CatalogGame | undefined {
   return GAME_CATALOG.find((g) => g.id === id);

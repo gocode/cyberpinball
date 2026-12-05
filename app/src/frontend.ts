@@ -275,6 +275,7 @@ import {
   cachedFrame,
   frameCacheFile,
   liveDmdArea,
+  menuDmdShowsMedia,
   readHostSettings,
   loadedRoms,
   tableRomsDir,
@@ -9455,12 +9456,10 @@ function liveDmdView(role: RoleId): { area: ReturnType<typeof liveDmdArea>; fram
   if (!table || state.phase === 'loading') return { area: auto.zone, framed: auto.framed };
   const spot = menuDmd.spot(table, auto.zone, state.phase === 'library');
   const { aspect: _aspect, ...area } = spot.zone;
-  // Points déplacés hors de la place automatique, sur un média FullDMD : le média se voit autour
-  // (pendant le réglage aussi : l'aperçu est ce que la roue montrera une fois enregistré).
-  const moved = (['x', 'y', 'width', 'height'] as const).some((k) => Math.abs(spot.zone[k] - auto.zone[k]) > 1e-6);
   return {
     area,
-    framed: auto.framed || (moved && auto.media),
+    // Média FullDMD autour des points : cadre trouvé, place déplacée, ou réglage en cours.
+    framed: menuDmdShowsMedia(auto, spot),
     ...(spot.hidden && { hidden: true }),
     ...(spot.editing && { editing: spot.editing }),
   };
