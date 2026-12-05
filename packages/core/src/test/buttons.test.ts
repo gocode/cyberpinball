@@ -50,7 +50,12 @@ import {
   VPX_INPUT_DEFAULTS,
   withKeyboardKeys,
   withoutButtonKeys,
+  inGameMenuButtons,
+  inGameMenuChords,
+  inGameMenuPhrase,
+  magnasInDoubt,
 } from '../buttons';
+import { inGameHintText } from '../in-game-hint';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -61,6 +66,7 @@ import { keepManualEdits, planVpxSync } from '../sync';
 import { isOwned, vpxOwnedKeys } from '../vpx-settings';
 import { devPcDisplays, emptyCabinet } from './fixtures';
 import { frontendSource } from './frontend-source';
+import { REPO_ROOT } from './i18n-scan';
 
 /** Extrait de [Input] tel que VPX 10.8.1 l'écrit au premier lancement : toutes les clés vides. */
 const VPX_FIRST_RUN = [
@@ -984,4 +990,29 @@ test('porte du monnayeur et ses boutons − et + : relevés, écrits dans [Input
   const old = planVpxSync(cabinetWith(before), devPcDisplays(), VPX_FIRST_RUN).nextIni!;
   for (const action of ['CoinDoor', 'Service2', 'Service3']) assert.equal(input(old, action) ?? `Key;${VPX_INPUT_DEFAULTS[action]}`, `Key;${VPX_INPUT_DEFAULTS[action]}`, action);
   assert.equal(gameKeys(before).some(([title]) => title.startsWith('Volume du jeu')), false);
+});
+
+test('réglages en partie : des MagnaSave restées au clavier sur une borne à manette n’enferment pas le joueur', () => {
+  const joy = (n: number) => `SDLJoy_0300000000000000000000000000000a_3;${n}`;
+  const borne: CabinetButtons = { leftFlipper: joy(7), rightFlipper: joy(8), plunger: joy(4), start: joy(0), credit: joy(5), exit: joy(6), leftMagna: 'KeyG', rightMagna: 'ControlRight' };
+  // Un relevé valable : sinon les écrans retombent sur les touches par défaut (buttonKeys).
+  assert.deepEqual(buttonProblems(borne), []);
+  assert.equal(magnasInDoubt(borne), true);
+  assert.deepEqual(inGameMenuChords(borne), [['credit', 'start'], ['leftMagna', 'rightMagna']]);
+  assert.deepEqual(inGameMenuButtons(borne), ['credit', 'start']);
+  assert.match(inGameHintText(borne), /Crédit et Start/);
+  // MagnaSave câblées, borne au clavier, ou borne sans MagnaSave : une seule combinaison.
+  const wired = { ...borne, leftMagna: joy(9), rightMagna: joy(10) };
+  assert.deepEqual(inGameMenuChords(wired), [['leftMagna', 'rightMagna']]);
+  assert.deepEqual(inGameMenuChords(buttonKeys(undefined)), [['leftMagna', 'rightMagna']]);
+  assert.deepEqual(inGameMenuChords({ ...borne, leftMagna: '', rightMagna: '' }), [['credit', 'start']]);
+  // Les phrases des écrans nomment la combinaison de la borne, pas une combinaison écrite d'avance.
+  assert.equal(inGameMenuPhrase(borne), 'Crédit + Start');
+  assert.equal(inGameMenuPhrase(wired), 'les deux MagnaSave');
+  assert.equal(inGameMenuPhrase(undefined), 'les deux MagnaSave');
+  for (const file of ['in-game-menu', 'library', 'menu-dmd', 'settings']) {
+    const source = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', `${file}.ts`), 'utf8');
+    assert.match(source, /\binGameMenuPhrase\(/, file);
+    assert.doesNotMatch(source, /t\('[^'\n]*\(les deux MagnaSave|t\('[^'\n]*partie, les deux MagnaSave ensemble\)/, file);
+  }
 });

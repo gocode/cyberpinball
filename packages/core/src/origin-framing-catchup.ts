@@ -18,6 +18,8 @@ import { framingHistory } from './framing-history';
 import { IniDocument } from './ini';
 import { VPX_FRAMING_DEFAULTS } from './origin-framing';
 import { readJsonFile } from './store';
+import type { PlayfieldOrientation } from './sync';
+import { isVpxCabinetView } from './vpx';
 
 /** Clés [Player] qui font le cadrage, en plus de la vue ([TableOverride] ViewCab*). */
 export const ORIGIN_FRAMING_PLAYER_KEYS: readonly string[] = ['CabinetAutofitMode', 'CabinetAutofitKeepTop', 'CabinetAutofitMaxStretch', ...Object.keys(VPX_FRAMING_DEFAULTS)];
@@ -86,6 +88,19 @@ export interface OriginCatchUpRecord {
   detail?: string;
   /** Version de la recherche de l'origine qui a produit ce résultat (absente : la première). */
   v?: number;
+  /** La vue de la borne quand le cadrage a été refusé (catchUpContext). */
+  context?: string;
+}
+
+/**
+ * La vue de la borne : celle de VPX (bureau ou borne), la forme de la fenêtre du playfield et le bord du joueur. Un
+ * cadrage refusé l'est contre cette vue : quand elle change (playfield qui restait en vue bureau, écran remis dans
+ * son sens), la table est reprise.
+ */
+export function catchUpContext(orientation: PlayfieldOrientation): string {
+  const window = orientation.window.bounds;
+  const cabinet = isVpxCabinetView(IniDocument.parse(orientation.globalIni).get('Player', 'BGSet'));
+  return `${cabinet ? 'borne' : 'bureau'} ${window.width < window.height ? 'portrait' : 'paysage'} ${orientation.edge}`; // i18n-ignore : donnée gardée
 }
 
 /**
@@ -112,11 +127,13 @@ function loadCatchUp(dataDir: string): Record<string, OriginCatchUpRecord> {
 
 /**
  * Le rattrapage déjà fait pour cette table, s'il l'a été. Un « pas d'origine » ou « ne s'applique pas » trouvé par
- * une recherche plus ancienne que ORIGIN_FINDER_VERSION ne compte pas : la table est reprise.
+ * une recherche plus ancienne que ORIGIN_FINDER_VERSION ne compte pas : la table est reprise. De même un « ne
+ * s'applique pas » prononcé contre une autre vue de la borne que `context`, celle d'aujourd'hui.
  */
-export function originCatchUpOf(dataDir: string, tableFile: string): OriginCatchUpRecord | undefined {
+export function originCatchUpOf(dataDir: string, tableFile: string, context?: string): OriginCatchUpRecord | undefined {
   const record = loadCatchUp(dataDir)[keyOf(tableFile)];
   if (record && (record.result === 'none' || record.result === 'refused') && (record.v ?? 1) < ORIGIN_FINDER_VERSION) return undefined;
+  if (record?.result === 'refused' && context !== undefined && record.context !== context) return undefined;
   return record;
 }
 

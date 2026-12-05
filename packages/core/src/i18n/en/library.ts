@@ -351,7 +351,7 @@ export const messages: Record<string, string> = {
   Rôle: 'Role',
   // app/src/library.ts : réglage de l’affichage en partie
   'Régler l’affichage en partie': 'Adjust display in game',
-  'Cadrage, fronton, DMD, topper : sur la table lancée, dans le menu de VPX (en partie : les deux MagnaSave)': 'Framing, backglass, DMD, topper: on the running table, in the VPX menu (in game: both MagnaSave buttons)',
+  'Cadrage, fronton, DMD, topper : sur la table lancée, dans le menu de VPX (en partie : {combo})': 'Framing, backglass, DMD, topper: on the running table, in the VPX menu (in game: {combo})',
   'Son, jeu… pour cette table seulement': 'Sound, gameplay… for this table only',
   'Le réglage de l’affichage n’a pas pu se dérouler : {message}': 'The display adjustment could not run: {message}',
   'Affichage enregistré pour cette table ({file}).': 'Display saved for this table ({file}).',

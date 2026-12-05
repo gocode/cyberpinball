@@ -1,0 +1,109 @@
+diff --git a/src/input/PlungerHandler.cpp b/src/input/PlungerHandler.cpp
+index 0540118..5e5b936 100644
+--- a/src/input/PlungerHandler.cpp
++++ b/src/input/PlungerHandler.cpp
+@@ -68,6 +68,15 @@ float PlungerHandler::GetHitVelocity(float restPos) const
+    return 0.f;
+ }
+ 
++// Modified by Cyber Pinball, 2026-12-05 (patched Cyber Pinball 19)
++float PlungerHandler::GetReleaseVelocity(float restPos) const
++{
++   for (const auto& sensor : m_sensors)
++      if (sensor->IsActive())
++         return sensor->GetVelocitySensor()->IsMapped() ? 0.f : sensor->GetHitVelocity(restPos);
++   return 0.f;
++}
++
+ float PlungerHandler::GetPosition(float restPos) const
+ {
+    // Symmetric calibration: 0 is rest, 1 is fully retracted, scale is symmetric along rest position
+@@ -339,14 +348,17 @@ float PlungerSensor::GetHitVelocity(float restPos) const
+       // . the actual hit position that we guess to be at the park position
+       // So we figure the release speed as a fraction of the fire speed property, linearly proportional to the starting distance.
+       // The 100/13 factor is a magic conversion factor that matches what is used for keyboard driven plunger.
+-      const float releaseApex = *std::max_element(m_prevPosition.begin(), m_prevPosition.end());
+-      const float hitSpeed = -max(0.f, releaseApex - restPos) * 100.f / 13.0f;
++      // Modified by Cyber Pinball, 2026-12-05 (patched Cyber Pinball 19): backport of VPX 89e4310, apex and current
++      // position are both compared in sensor units (0 = rest, +1 = fully retracted)
++      const float releaseApexPu = *std::max_element(m_prevPosition.begin(), m_prevPosition.end());
+ 
+       // If the plunger is not far enough from the release apex, then we're not in a fire situation
+-      const float currentPos = clamp(lerp(restPos, 1.f, GetPosition()), 0.f, 1.f);
+-      if (currentPos > releaseApex - 0.1f)
++      if (m_position > releaseApexPu - 0.1f)
+          return 0.f;
+ 
+-      return hitSpeed;
++      // Pull distance in table units: the apex mapped to table space is lerp(restPos, 1, releaseApexPu)
++      const float dx = lerp(restPos, 1.f, releaseApexPu) - restPos;
++
++      return -max(0.f, dx) * (100.f / 13.f);
+    }
+ }
+diff --git a/src/input/PlungerHandler.h b/src/input/PlungerHandler.h
+index 16bf52f..7ae9aa9 100644
+--- a/src/input/PlungerHandler.h
++++ b/src/input/PlungerHandler.h
+@@ -19,6 +19,9 @@ public:
+    bool HasPlungerSensor() const;
+    float GetRawVelocity() const;
+    float GetHitVelocity(float restPos) const;
++   // Modified by Cyber Pinball, 2026-12-05 (patched Cyber Pinball 19): launch speed of a release guessed from the position
++   // alone, 0 when the plunger is not being released or when the controller reports its own speed
++   float GetReleaseVelocity(float restPos) const;
+    float GetPosition(float restPos) const;
+ 
+    bool IsPullBackandRetract() const;
+diff --git a/src/physics/hitplunger.cpp b/src/physics/hitplunger.cpp
+index 1cea6a8..b6bd0f4 100644
+--- a/src/physics/hitplunger.cpp
++++ b/src/physics/hitplunger.cpp
+@@ -461,10 +461,28 @@ void PlungerMoverObject::UpdateVelocities()
+       // 1.0 equals the amount of real time in one VP 9 physics frame. The other normalization factors were originally chosen for VP 9
+       // timing, so we need to adjust for the new VP 10 time base.  VP 10 runs physics frames at roughly 10x the rate of VP 9, so the time
+       // per frame is about 1/10 the VP 9 time.
+-      constexpr float plungerFriction = 0.95f;
+-      constexpr float dt = 0.1f; // 1ms in VPT
+-      m_speed *= plungerFriction;
+-      m_speed += dt * m_plunger->m_d.m_mechStrength * dx * m_frameLen / (m_mass * 13.0f);
++      //
++      // Modified by Cyber Pinball, 2026-12-05 (patched Cyber Pinball 19): backport of VPX 5dbcc03, for controllers that only
++      // report the position. During a release, the spring above lets the tip reach the ball too late (the launch speed is
++      // only known for about 100ms) or too slowly, so the ball barely moved unless the player held the plunger back. Drive
++      // the tip at the launch speed instead, with the same conversion as the ball hit impulse. Controllers that report a
++      // speed keep the spring.
++      const float releaseVelocity = autoPlunger ? 0.f : g_pplayer->m_pininput.m_plungerHandler->GetReleaseVelocity(m_restPos);
++      const bool released = releaseVelocity < 0.f && dx < 0.f;
++      if (released)
++      {
++         m_speed = releaseVelocity * m_frameLen * (m_plunger->m_d.m_speedFire / 100.f) / m_mass;
++         if (!m_releaseDriven)
++            PLOGI << "Plunger release: pulled to " << static_cast<int>(-releaseVelocity * 13.f / (1.f - m_restPos) + 0.5f) << "% of travel, tip speed " << -m_speed;
++      }
++      else
++      {
++         constexpr float plungerFriction = 0.95f;
++         constexpr float dt = 0.1f; // 1ms in VPT
++         m_speed *= plungerFriction;
++         m_speed += dt * m_plunger->m_d.m_mechStrength * dx * m_frameLen / (m_mass * 13.0f);
++      }
++      m_releaseDriven = released;
+ 
+       // add any reverse impulse to the result
+       m_speed += m_reverseImpulse;
+diff --git a/src/physics/hitplunger.h b/src/physics/hitplunger.h
+index 3c34821..17a5b2f 100644
+--- a/src/physics/hitplunger.h
++++ b/src/physics/hitplunger.h
+@@ -77,6 +77,10 @@ public:
+    // as well.
+    float m_travelLimit;
+ 
++   // Modified by Cyber Pinball, 2026-12-05 (patched Cyber Pinball 19): the tip is being driven by a release of the
++   // physical plunger (written to the log once per release)
++   bool m_releaseDriven = false;
++
+    // Mass of the moving parts.  This is in arbitrary units, and serves
+    // as a scaling factor in some of the plunger speed calculations.
+    //

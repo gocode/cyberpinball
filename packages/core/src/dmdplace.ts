@@ -227,6 +227,8 @@ export interface DmdMenuKeys {
   up: string[];
   /** MagnaSave droit : descendre (dans une ligne de position), sinon ligne suivante. */
   down: string[];
+  /** La borne n'a sans doute pas de MagnaSave (buttons.ts, magnasInDoubt) : l'aide ne les promet pas. */
+  magnaUnsure?: boolean;
 }
 
 export interface DmdMenuHost {
@@ -789,7 +791,7 @@ export function dmdMenuPanel(host: DmdMenuHost, s: DmdMenuState, keyLabel: (code
         ? t('{previous} / {next} : moins, plus (par 5 %) · {confirm} ou {exit} : fermer le réglage', { previous: prev, next, confirm: ok, exit: no })
         : id === 'width' || id === 'height'
         ? t('{previous} / {next} : réduire ou agrandir (maintenir pour aller vite) · {confirm} : valider · {exit} : annuler', { previous: prev, next, confirm: ok, exit: no })
-        : up && down
+        : up && down && !host.keys.magnaUnsure
           ? t('{previous} / {next} : gauche, droite · {up} / {down} : haut, bas (maintenir pour aller vite) · {confirm} : valider · {exit} : annuler', { previous: prev, next, up, down, confirm: ok, exit: no })
           : t('{previous} / {next} : déplacer (maintenir pour aller vite) · {confirm} : valider · {exit} : annuler', { previous: prev, next, confirm: ok, exit: no })
       : s.mode === 'choice'

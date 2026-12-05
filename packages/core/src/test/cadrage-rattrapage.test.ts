@@ -5,7 +5,8 @@
 // - une table reprise d'une autre installation, sans cadrage choisi par le joueur, se joue avec la vue de l'origine ;
 // - le reste du .ini de la copie est gardé, l'état d'avant va dans l'historique du cadrage (retour arrière possible) ;
 // - un cadrage choisi dans Cyber Pinball (Point de vue, réglage en partie, œil bas, coins) n'est jamais remplacé ;
-// - une table n'est traitée qu'une fois, et les réparations automatiques ne défont pas ensuite le cadrage rendu.
+// - une table n'est traitée qu'une fois, et les réparations automatiques ne défont pas ensuite le cadrage rendu ;
+// - un cadrage refusé à cause de la vue de la borne (playfield resté en vue bureau) est repris quand elle change.
 
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
@@ -17,7 +18,7 @@ import { framingHistory, rememberFraming, restoreFramingOps } from '../framing-h
 import { applyOps } from '../fileops';
 import { IniDocument } from '../ini';
 import { originFramingOf, planOriginFraming, type OriginVpx } from '../origin-framing';
-import { mergeOriginFraming, originCatchUpOf, ORIGIN_FINDER_VERSION, sameFraming } from '../origin-framing-catchup';
+import { catchUpContext, mergeOriginFraming, originCatchUpOf, ORIGIN_FINDER_VERSION, sameFraming } from '../origin-framing-catchup';
 import { readInfo, scanTables } from '../tables';
 import { devPcDisplays, vpxWithScript } from './fixtures';
 import { REPO_ROOT } from './i18n-scan';
@@ -78,7 +79,7 @@ function setup(copyIni: string | undefined, popperIni: string | undefined) {
     });
   const ctx = (): DoctorContext => ({ tablesDir, script: scriptFacts(SCRIPT), orientation });
   const done = () => fs.rmSync(root, { recursive: true, force: true });
-  return { root, dataDir, entry, ini, read, run, ctx, lines, done, trashDir: path.join(root, 'corbeille') };
+  return { root, dataDir, entry, ini, read, run, ctx, lines, done, orientation, trashDir: path.join(root, 'corbeille') };
 }
 
 test('rattrapage : la vue « Legacy » de PinUP Popper est rendue, le reste du .ini gardé, l’état d’avant dans l’historique', () => {
@@ -196,6 +197,37 @@ test('rattrapage : une table notée « pas d’origine » par l’ancienne reche
     // Un cadrage choisi (kept) ou rendu (restored) par l'ancienne recherche n'est jamais refait.
     fs.writeFileSync(path.join(s.dataDir, 'cadrage-origine-rattrapage.json'), JSON.stringify({ [key]: { at: '2026-11-27T19:50:24.076Z', result: 'kept' } }));
     assert.equal(originCatchUpOf(s.dataDir, s.entry().file)?.result, 'kept');
+  } finally {
+    s.done();
+  }
+});
+// Borne d'un joueur (0.2.5, 12/2026) : Windows tourné après la configuration, playfield resté en vue bureau. Les
+// quatre cadrages d'origine, refusés « vue borne à l'origine, pas ici », n'auraient jamais été repris.
+test('rattrapage : un cadrage refusé en vue bureau est repris quand la borne passe en vue borne', () => {
+  const s = setup(COPY_INI, POPPER_INI);
+  try {
+    const borne = s.orientation.globalIni;
+    s.orientation.globalIni = borne.replace('BGSet = 1', 'BGSet = 0');
+    const desktop = catchUpContext(s.orientation);
+    s.run();
+    assert.equal(originCatchUpOf(s.dataDir, s.entry().file)?.result, 'refused');
+    assert.equal(originCatchUpOf(s.dataDir, s.entry().file, desktop)?.result, 'refused');
+    // Même vue de la borne : acquis, rien n'est refait ni journalisé.
+    const lines = s.lines.length;
+    s.run();
+    assert.equal(s.lines.length, lines);
+    assert.equal(s.read(), COPY_INI);
+    // La vue de la borne change : la table est reprise, et le cadrage d'origine rendu.
+    s.orientation.globalIni = borne;
+    assert.notEqual(catchUpContext(s.orientation), desktop);
+    assert.equal(originCatchUpOf(s.dataDir, s.entry().file, catchUpContext(s.orientation)), undefined);
+    assert.equal(s.run().restored.length, 1);
+    // Un cadrage rendu le reste, quelle que soit la vue ensuite.
+    assert.equal(originCatchUpOf(s.dataDir, s.entry().file, desktop)?.result, 'restored');
+    // Refus noté avant que la vue soit gardée avec lui (0.2.5) : repris une fois.
+    const key = path.resolve(s.entry().file).toLowerCase();
+    fs.writeFileSync(path.join(s.dataDir, 'cadrage-origine-rattrapage.json'), JSON.stringify({ [key]: { at: '2026-11-30T17:05:58.000Z', result: 'refused', v: ORIGIN_FINDER_VERSION } }));
+    assert.equal(originCatchUpOf(s.dataDir, s.entry().file, catchUpContext(s.orientation)), undefined);
   } finally {
     s.done();
   }

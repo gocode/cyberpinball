@@ -5,14 +5,16 @@
 // cadre de sa pile.
 // Invariants : le lieu de la faute, lu dans l'événement de Windows ou dans le crash.txt du VPX corrigé (série 15 et
 // suivantes), donne la cause ; seule l'instruction en faute compte, pas une adresse plus bas dans la pile ; une
-// série qui le corrige, en place, n'est pas accusée ; Windows est lu aussi à côté d'un crash.txt.
+// série qui le corrige, en place, n'est pas accusée ; Windows est lu aussi à côté d'un crash.txt ; un VPX fermé
+// pendant qu'il écrivait son vidage (crash.dmp sans crash.txt) a planté, il ne s'est pas seulement figé en quittant.
 
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { REPO_ROOT } from './i18n-scan';
-import { diagnoseVpxFailure, knownVpxCrash, KNOWN_VPX_CRASHES, vpxCrashSites, vpxExitName, type WindowsFault } from '../index';
+import { diagnoseVpxFailure, knownVpxCrash, KNOWN_VPX_CRASHES, vpxCrashFile, vpxCrashSites, vpxExitName, type WindowsFault } from '../index';
 
 const ACCESS_VIOLATION = 0xc0000005;
 
@@ -81,4 +83,32 @@ test('branchements : l’écran reçoit le crash.txt, Windows est lu aussi à c�
   assert.doesNotMatch(launcher, /!crashReport && vpxExitName/);
   const evidence = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'launch-evidence.ts'), 'utf8');
   assert.doesNotMatch(evidence, /else if \(last\?\.fault\)/);
+});
+
+test('un plantage se lit à ses traces, crash.dmp seul compris, et seulement depuis le lancement', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-crash-'));
+  const table = path.join(dir, 'Attack from Mars.vpx');
+  const since = Date.now() - 60_000;
+  const put = (name: string, at: number) => {
+    fs.writeFileSync(path.join(dir, name), 'x');
+    fs.utimesSync(path.join(dir, name), at / 1000, at / 1000);
+  };
+  assert.equal(vpxCrashFile(table, since), undefined);
+  // Les traces d’une partie précédente ne disent rien de celle-ci.
+  put('crash.txt', since - 3_600_000);
+  put('crash.dmp', since - 3_600_000);
+  assert.equal(vpxCrashFile(table, since), undefined);
+  // VPX fermé pendant son vidage : le crash.txt est resté celui d’avant.
+  put('crash.dmp', since + 30_000);
+  assert.deepEqual(vpxCrashFile(table, since), { file: path.join(dir, 'crash.dmp'), kind: 'dump' });
+  put('crash.txt', since + 31_000);
+  assert.deepEqual(vpxCrashFile(table, since), { file: path.join(dir, 'crash.txt'), kind: 'report' });
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('le lanceur juge le plantage sur ses traces avant le code de fermeture par Windows', () => {
+  const launcher = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'launcher.ts'), 'utf8');
+  const crash = launcher.indexOf('vpxCrashFile(opts.table, t0)');
+  assert.ok(crash >= 0 && crash < launcher.indexOf('exitCode === VPX_HUNG_EXIT_CODE'));
+  assert.match(launcher, /if \(!failure && crash\) \{\s*failure = 'crash';/);
 });

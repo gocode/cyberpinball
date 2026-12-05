@@ -385,9 +385,10 @@ function pcBlock(f: TechFacts, now: number): TechBlock {
   if (pc.board) rows.push({ label: t('Carte mère'), value: joined([pc.board.maker, pc.board.model]), detail: pc.board.bios ? (pc.board.biosDate ? t('BIOS {version} du {date}', { version: pc.board.bios, date: day(pc.board.biosDate)! }) : t('BIOS {version}', { version: pc.board.bios })) : undefined });
   for (const n of pc.network ?? []) rows.push({ label: t('Réseau'), value: joined([n.wifi ? t('Wi-Fi') : t('Ethernet'), n.bps ? speed(n.bps) : undefined]), detail: n.name });
   if (pc.bootAt) rows.push({ label: t('Démarré'), value: day(pc.bootAt)!, detail: uptime(now - Date.parse(pc.bootAt)) });
-  const disks: TechRow[] = (pc.disks ?? []).map((d) => {
+  // Une taille nulle : lecteur sans support (lecteur de cartes, clé vide), ni un disque ni de la place qui manque.
+  const disks: TechRow[] = (pc.disks ?? []).filter((d) => d.size !== 0).map((d) => {
     // Une petite partition système presque vide ne manque pas d’espace de stockage.
-    const low = d.free !== undefined && d.free < LOW_DISK_BYTES && (d.size === undefined || d.size <= 0 || d.free / d.size < 0.1);
+    const low = d.free !== undefined && d.free < LOW_DISK_BYTES && (d.size === undefined || d.free / d.size < 0.1);
     return {
       label: joined([d.root.replace(/\\$/, ''), d.label]),
       value: joined([d.model, d.size ? gb(d.size) : undefined]) || t('Disque'),

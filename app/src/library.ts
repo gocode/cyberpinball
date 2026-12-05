@@ -126,6 +126,7 @@ import { repairMojibake,
   layoutOf,
   MANAGED_MEDIA_TYPES,
   ownMediaPages,
+  inGameMenuPhrase,
   loadCabinet,
   saveCabinet,
   hardwareDmdFacts,
@@ -300,6 +301,7 @@ import { repairMojibake,
   legacyPickOps,
   rememberFraming,
   rememberOriginCatchUp,
+  catchUpContext,
 } from '@cyberpinball/core';
 import { createCreditsMenu, type CreditsDepth } from './credits-menu';
 import { createFollowMenu } from './follow-menu';
@@ -2915,7 +2917,7 @@ export function createLibrary(host: LibraryHost) {
         : []),
       ...(fx ? [] : tableVpxAction(table)),
       ...(host.adjustDisplay && (fx || kept('vpx', () => host.vpxExe())) && !otherVpxFor(table.info, otherVpxMenu.list(), table.file)
-        ? [notFx({ label: t('Régler l’affichage en partie'), detail: t('Cadrage, fronton, DMD, topper : sur la table lancée, dans le menu de VPX (en partie : les deux MagnaSave)'), icon: 'frame' as const, door: 'sheet.display' as const, run: () => adjustDisplay(table) }, t('Écrans et cadrage : dans le mode borne de {game}', { game: zenName }), t('Écrans et cadrage : dans les préférences de {game} (Vidéo)', { game: zenName }))]
+        ? [notFx({ label: t('Régler l’affichage en partie'), detail: t('Cadrage, fronton, DMD, topper : sur la table lancée, dans le menu de VPX (en partie : {combo})', { combo: kept('combinaison', () => inGameMenuPhrase(loadCabinet(host.dataDir)?.buttons)) }), icon: 'frame' as const, door: 'sheet.display' as const, run: () => adjustDisplay(table) }, t('Écrans et cadrage : dans le mode borne de {game}', { game: zenName }), t('Écrans et cadrage : dans les préférences de {game} (Vidéo)', { game: zenName }))]
         : []),
       // Point de vue (bêta) : le cadrage de la borne, le POV fourni avec la table, ou un POV à importer (table-pov.ts).
       ...(fx || fp || otherVpxFor(table.info, otherVpxMenu.list(), table.file)
@@ -5810,7 +5812,7 @@ export function createLibrary(host: LibraryHost) {
             if (framed.note) framedAny = true;
             // Le rattrapage au démarrage (origin-framing-catchup.ts) ne repasse pas sur une table traitée ici ; borne
             // pas décrite : il la reprendra une fois l'assistant d'écrans passé.
-            if (orientation) rememberOriginCatchUp(host.dataDir, [{ file: table.file, record: { at: new Date().toISOString(), result: framed.note ? 'same' : 'refused', detail: framed.summary } }]);
+            if (orientation) rememberOriginCatchUp(host.dataDir, [{ file: table.file, record: { at: new Date().toISOString(), result: framed.note ? 'same' : 'refused', detail: framed.summary, context: catchUpContext(orientation) } }]);
           } catch (error) {
             console.log(`Cadrage d'origine (${table.id}) : non figé (${(error as Error).message}).`); // i18n-ignore : journal
           }

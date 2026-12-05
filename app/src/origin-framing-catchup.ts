@@ -4,6 +4,7 @@
 
 import * as fs from 'node:fs';
 import {
+  catchUpContext,
   chosenFramingReason,
   findTableIni,
   mergeOriginFraming,
@@ -63,7 +64,7 @@ export function catchUpTable(table: CatchUpTable, deps: CatchUpDeps): OriginCatc
   const chosen = chosenFramingReason(deps.dataDir, table.file, current);
   if (chosen) return { at, result: 'kept', detail: chosen };
   const plan = deps.plan(origin.vpx, origin.exe, deps.orientation);
-  if (!plan.note) return { at, result: 'refused', detail: plan.refused ?? plan.summary };
+  if (!plan.note) return { at, result: 'refused', detail: plan.refused ?? plan.summary, context: catchUpContext(deps.orientation) };
   // Le .ini que le VPX d'origine lisait, cadrage figé compris (plan.ini : undefined quand il n'y a rien à y changer).
   const originIni = findTableIni(origin.vpx);
   const target = plan.ini ?? (originIni.exists ? readText(originIni.path) : undefined) ?? '';
@@ -85,8 +86,9 @@ export function catchUpOriginFraming(tables: CatchUpTable[], deps: CatchUpDeps):
   const done: { file: string; record: OriginCatchUpRecord }[] = [];
   const restored: string[] = [];
   let noted = 0;
+  const context = deps.orientation && catchUpContext(deps.orientation);
   for (const table of tables) {
-    if (!/\.vpx$/i.test(table.file) || originCatchUpOf(deps.dataDir, table.file)) continue;
+    if (!/\.vpx$/i.test(table.file) || originCatchUpOf(deps.dataDir, table.file, context)) continue;
     let record: OriginCatchUpRecord | undefined;
     try {
       record = catchUpTable(table, deps);

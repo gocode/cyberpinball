@@ -48,6 +48,7 @@ import {
   VPX_STILL_TABLE,
   VPX_TILT_OWNED_KEYS,
   vpxOwnedKeys,
+  inGameMenuPhrase,
   loadCabinet,
   writeWithBackup,
   romVolumeGesture,
@@ -509,7 +510,7 @@ function openRow(row: Row): void {
     s.panel = info(
       label(row),
       [
-        t('Réglage visuel : il se juge sur la table lancée. Fiche de la table > « Régler l’affichage en partie » (ou, pendant une partie, les deux MagnaSave ensemble), puis enregistrer pour cette table.'),
+        t('Réglage visuel : il se juge sur la table lancée. Fiche de la table > « Régler l’affichage en partie » (ou, pendant une partie, {combo} ensemble), puis enregistrer pour cette table.', { combo: inGameMenuPhrase(loadCabinet(loc.dataDir)?.buttons) }),
         ...(state.table !== undefined ? [t('Cette table a sa propre valeur ; la retirer lui rend le réglage général.')] : []),
       ],
       state.table !== undefined ? [{ label: t('Retirer la valeur de cette table'), run: () => save(def, undefined) }] : [],

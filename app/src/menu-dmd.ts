@@ -6,6 +6,8 @@
 import {
   answerMenuDmdLeave,
   dmdMenuKeyNames,
+  inGameMenuPhrase,
+  loadCabinet,
   markMenuDmdAuto,
   markMenuDmdSaved,
   menuDmdBlocked,
@@ -93,7 +95,7 @@ const ICONS: Record<MenuDmdItemId, IconName> = {
 export function createMenuDmd(host: MenuDmdHost): MenuDmd {
   let file: MenuDmdPlacesFile | undefined;
   /** Réglage ouvert : la table et l'état de l'écran. */
-  let open: { table: TableEntry; editor: MenuDmdEditor; back?: () => void } | undefined;
+  let open: { table: TableEntry; editor: MenuDmdEditor; combo: string; back?: () => void } | undefined;
 
   const places = () => (file ??= readMenuDmdPlaces(host.dataDir));
   const placeOf = (table: TableEntry) => menuDmdPlaceOf(places(), host.configuration(), table.id);
@@ -161,7 +163,7 @@ export function createMenuDmd(host: MenuDmdHost): MenuDmd {
       {
         text: eh.ownPlace ? t('Réglé pour cette table') : t('Place automatique'),
         detail: eh.ownPlace
-          ? t('Ce réglage ne vaut que pour la roue ; le DMD en partie se règle pendant la partie (les deux MagnaSave).')
+          ? t('Ce réglage ne vaut que pour la roue ; le DMD en partie se règle pendant la partie ({combo}).', { combo: open.combo })
           : host.auto(table)?.framed
             ? t('Dans le cadre de DMD dessiné sur le média FullDMD de la table.')
             : t('Bande 4:1 centrée sur l’écran du DMD.'),
@@ -265,7 +267,8 @@ export function createMenuDmd(host: MenuDmdHost): MenuDmd {
       file = undefined;
       const auto = host.auto(table);
       const spot = menuDmdSpot(auto?.zone ?? { x: 0, y: 0, width: 1, height: 1 }, placeOf(table));
-      open = { table, editor: startMenuDmdEditor(spot), ...(back && { back }) };
+      // La combinaison des réglages en partie est lue ici, pas à chaque reconstruction de l'écran.
+      open = { table, editor: startMenuDmdEditor(spot), combo: inGameMenuPhrase(loadCabinet(host.dataDir)?.buttons), ...(back && { back }) };
       host.library.openCustom(() => build(table), 0, table.file);
       host.broadcast();
     },

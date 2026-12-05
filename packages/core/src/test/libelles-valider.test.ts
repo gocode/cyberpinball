@@ -25,6 +25,7 @@ const PHYSICAL: Record<string, string[]> = {
     'Attends « Pars ! » pour appuyer sur Start',
     '{why} ; chacun appuie sur Start à « Pars ! », et son score compte s’il entre au tableau d’honneur',
     'Ce que VPX reçoit en partie : flippers, Start, crédit, lanceur…',
+    'Crédit + Start',
     'Start ; valider dans le menu de VPX',
     '{n} s de son seulement après Start{where}',
   ],

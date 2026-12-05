@@ -15,7 +15,7 @@ import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { ADDBALL_GUARD_ENV, addBallNotice, classifyVpxWindow, DIALOG_CLASS, findCoreVbs, IniDocument, installAddBallGuard, PINUP_PLAYER_PROCESSES, repairMojibake, t,vpxClosingLogged, vpxExitName, vpxMissingLibrary, vpxPupStopSilenceMs, vpxStuckInPup, VR_PREVIEW_TITLE, VPX_HUNG_EXIT_CODE, watchVpxShutdown, type WindowsFault } from '@cyberpinball/core';
+import { ADDBALL_GUARD_ENV, addBallNotice, classifyVpxWindow, DIALOG_CLASS, findCoreVbs, IniDocument, installAddBallGuard, PINUP_PLAYER_PROCESSES, repairMojibake, t,vpxClosingLogged, vpxExitName, vpxMissingLibrary, vpxPupStopSilenceMs, vpxStuckInPup, VR_PREVIEW_TITLE, VPX_HUNG_EXIT_CODE, vpxCrashFile, watchVpxShutdown, type WindowsFault } from '@cyberpinball/core';
 import { readWindowsFault } from './windows-fault';
 import { checkResidualAudio } from './audio-residual';
 import {
@@ -386,17 +386,20 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
     const finish = (exitCode: number | null) => {
       clearInterval(poll);
       if (killTimer) clearTimeout(killTimer);
-      const crash = newCrashReport(opts.table, t0);
+      const crash = vpxCrashFile(opts.table, t0);
       const logWritten = logWrittenSince(opts.vpxPrefDir, t0);
       let crashReport: string | undefined;
       try {
-        crashReport = crash ? fs.readFileSync(crash, 'utf8').slice(0, CRASH_REPORT_MAX) : undefined;
+        crashReport = crash?.kind === 'report' ? fs.readFileSync(crash.file, 'utf8').slice(0, CRASH_REPORT_MAX) : undefined;
       } catch {
         crashReport = undefined;
       }
       if (!failure && crash) {
         failure = 'crash';
-        message = t("VPX s'est arrêté brutalement (rapport : {file}).", { file: crash });
+        message =
+          crash.kind === 'report'
+            ? t("VPX s'est arrêté brutalement (rapport : {file}).", { file: crash.file })
+            : t('VPX s’est arrêté brutalement, avant d’avoir fini d’écrire son rapport (vidage : {file}).', { file: crash.file });
       } else if (!failure && exitCode === VPX_HUNG_EXIT_CODE) {
         // « Fermer le programme » choisi dans la fenêtre « ne répond pas » de Windows : la partie a eu lieu.
         notices.push(t('VPX ne répondait plus en quittant : Windows l’a fermé.'));
@@ -490,16 +493,6 @@ export function simulateVpx(opts: { onPlaying?: () => void; onForeground?: () =>
     });
   };
   return { pid: undefined, stop, done };
-}
-
-/** VPX écrit crash.txt à côté de la table quand il plante. */
-function newCrashReport(table: string, since: number): string | undefined {
-  const file = path.join(path.dirname(table), 'crash.txt');
-  try {
-    return fs.statSync(file).mtimeMs >= since ? file : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 /**

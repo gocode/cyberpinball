@@ -591,6 +591,7 @@ export const messages: Record<string, string> = {
   // app/src/launcher.ts
   'La fenêtre de jeu n\'est pas apparue après {n} s.': 'The game window didn’t appear after {n} s.',
   'VPX s\'est arrêté brutalement (rapport : {file}).': 'VPX crashed (report: {file}).',
+  'VPX s’est arrêté brutalement, avant d’avoir fini d’écrire son rapport (vidage : {file}).': 'VPX crashed before it finished writing its report (dump: {file}).',
   'VPX s\'est terminé avec le code {code}.': 'VPX exited with code {code}.',
   'Impossible de lancer VPX : {error}': 'Couldn’t start VPX: {error}',
   // app/src/vbs.ts
