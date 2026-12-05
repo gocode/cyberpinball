@@ -9,6 +9,8 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- Background music that a table plays with its own player (a soundtrack you add yourself, for instance) is now recognised: it is copied from your old Visual Pinball installation on import or before the game, and the Diagnostic reports it when it is missing.
+- A table that has its own music folder no longer looks complete when its music stayed in VPX's one: it is taken from there.
 - In lists (online players, menus, settings, in-game menu), the selected line now stays in the middle of the visible area as you browse: you can see what comes before and after.
 - Each table has a "Table volume" (both MagnaSave menu and table settings): it multiplies all the table's sounds without touching the other settings, live.
 - "Sound effects volume" and "Music and voices volume" go up to 200%: raising one lowers the other, the loudest stays at maximum.

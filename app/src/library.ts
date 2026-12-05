@@ -2342,6 +2342,7 @@ export function createLibrary(host: LibraryHost) {
       otherPackNames: otherPackNames(table),
       romLibrary: layout()?.roms,
       orientation: host.playfieldOrientation?.(),
+      vpxDir: exe ? path.dirname(exe) : undefined,
       dmdPlaced: Boolean(cabinet && dmdPlaceOf(readDmdPlaces(host.dataDir), cabinet.id, table.id)),
       dof: readDofQuiet(),
       romVolume: host.romVolume?.(table),
@@ -2383,7 +2384,9 @@ export function createLibrary(host: LibraryHost) {
   }
 
   function quickDoctorShared() {
+    const exe = host.vpxExe();
     return {
+      vpxDir: exe ? path.dirname(exe) : undefined,
       dataDir: host.dataDir,
       tablesDir: tablesDir(),
       tables: host.tables(),

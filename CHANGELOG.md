@@ -11,6 +11,8 @@ son interface).
 
 ## 0.2.6
 
+- La musique de fond qu'une table joue avec son propre lecteur (une bande originale à ajouter soi-même, par exemple) est maintenant reconnue : elle est copiée depuis ton ancienne installation de Visual Pinball à l'import ou avant la partie, et le Diagnostic la signale quand elle manque.
+- Une table qui a son propre dossier de musique ne passe plus pour complète quand sa musique est restée dans celui de VPX : elle est reprise de là.
 - Dans les listes (Joueurs en ligne, menus, réglages, menu en partie), la ligne choisie reste au milieu de la zone visible quand tu les parcours : tu vois ce qui précède et ce qui suit.
 - Chaque table a un "Volume de la table" (menu des deux MagnaSave et réglages de la table) : il multiplie tous les sons de la table sans toucher aux autres réglages, en direct.
 - "Volume des bruits" et "Volume de la musique et des voix" montent jusqu'à 200 % : monter l'un baisse l'autre, le plus fort reste au maximum.

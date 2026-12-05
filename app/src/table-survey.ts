@@ -48,6 +48,7 @@ export interface QuickDoctorInput {
   vpxLog?: string;
   romLibrary?: string;
   orientation?: DoctorContext['orientation'];
+  vpxDir?: string;
   dof?: DoctorContext['dof'];
   romVolume?(table: TableEntry): DoctorContext['romVolume'];
   vpx?: DoctorContext['vpx'];
@@ -78,6 +79,7 @@ export function diagnoseQuickly(input: QuickDoctorInput, table: TableEntry): Fin
     otherPackNames: otherPackNamesOf(input.tables, table, input.dataDir),
     romLibrary: input.romLibrary,
     orientation: input.orientation,
+    vpxDir: input.vpxDir,
     dof: input.dof,
     romVolume: input.romVolume?.(table),
     vpx: input.vpx,
