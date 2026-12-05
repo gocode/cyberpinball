@@ -10,7 +10,9 @@ import { findMangledDirs } from './copytree';
 import { formatDate, formatDateTime, formatList, t, tn } from './i18n';
 import { IniDocument } from './ini';
 import { flexAssets, musicNotFound, mutedAudioSettings } from './vpxgamelog';
-import { dmdFolderNames, findLegacyFolder, legacyBaseDirs, legacyCopyOps, planLegacyMusic } from './legacy-assets';
+import { dmdFolderNames, findLegacyFolder, legacyBaseDirs, legacyCopyOps } from './legacy-assets';
+import { missingMusic, planMusic } from './musique-reprise';
+import { musicDirectoryTracks } from './musique-script';
 import { slowTableFinding } from './slowtable';
 import { repairMojibake } from './mojibake';
 import { romStartFinding } from './romstart';
@@ -282,10 +284,15 @@ export interface ScriptFacts {
    */
   coreCompat?: CompatFix[];
   /**
-   * Tracks the script plays through PlayMusic, as it names them ("Akira\track.mp3", or only the
-   * folder "Akira\" when the rest is computed): VPX looks for them in its Music folder.
+   * Tracks the script plays from VPX's music folder, as it names them ("Akira\track.mp3", or only the
+   * folder "Akira\" when the rest is computed): through PlayMusic, or with its own player (musicDirectory).
    */
   music?: string[];
+  /**
+   * Those of `music` taken through MusicDirectory by a player of the script (musique-script.ts): VPX's log says
+   * nothing when they are missing, so the diagnosis looks for them itself.
+   */
+  musicDirectory?: string[];
   /**
    * Table options (VPX F12 menu) that leave the DMD in the desktop mode scenery, with the
    * value that sends it to the cabinet's DMD window (tableoptions.ts, finding dmdDesktopOption).
@@ -327,6 +334,11 @@ export interface DoctorContext {
    * manquent (legacy-assets.ts) ; absent, la liste habituelle des disques C: D: E:.
    */
   legacyBases?: string[];
+  /**
+   * Dossier de l'exécutable du VPX de Cyber Pinball : son dossier « music » sert quand la table n'a pas le sien.
+   * Absent, la musique que le script joue lui-même n'est pas contrôlée.
+   */
+  vpxDir?: string;
   /** Dossier System32 où chercher msvcr120.dll (colorisations .pac) ; absent, celui de ce Windows. */
   systemDir?: string;
   /**
@@ -576,6 +588,11 @@ export function scriptFacts(vbs: string): ScriptFacts {
   const compat = compatFixesFound(code);
   if (compat.length) facts.coreCompat = compat;
   const music = playedMusic(code);
+  const fromFolder = musicDirectoryTracks(code, (name) => variableValue(code, name, 0));
+  if (fromFolder.length) {
+    facts.musicDirectory = fromFolder;
+    for (const track of fromFolder) if (!music.some((m) => m.toLowerCase() === track.toLowerCase())) music.push(track);
+  }
   if (music.length) facts.music = music;
   const dmdOptions = cabinetDmdOptions(vbs);
   if (dmdOptions.length) facts.dmdOptions = dmdOptions;
@@ -973,14 +990,14 @@ export function diagnose(entry: TableEntry, ctx: DoctorContext): Finding[] {
   // Sound muted by the table's .ini, or music that VPX did not find during the last game (vpxgamelog.ts).
   const muted = tableAudioMutedFinding(entry.file);
   if (muted) findings.push(muted);
+  const music = (ctx.vpxLog ? musicNotFoundFinding(entry, ctx, ctx.vpxLog, roots) : undefined) ?? scriptMusicFinding(entry, ctx, roots);
+  if (music) findings.push(music);
   if (ctx.vpxLog) {
     // ROM present but that PinMAME could not start (incomplete zip): nothing to add to a missing ROM.
     const romStart = ownFolder && !playBlockers(findings).length ? romStartFinding(entry, ctx.vpxLog, ctx.romLibrary) : undefined;
     if (romStart) findings.push(romStart);
     const runtime = scriptRuntimeFinding(entry.file, ctx.vpxLog);
     if (runtime) findings.push(runtime);
-    const music = musicNotFoundFinding(entry, ctx.vpxLog, roots);
-    if (music) findings.push(music);
     const images = dmdImagesMissingFinding(entry, ctx.vpxLog, roots);
     if (images) findings.push(images);
   }
@@ -1190,22 +1207,43 @@ function tableLogSession(entry: TableEntry, log: string): string[] | undefined {
 
 /**
  * Music that VPX did not find during the last game ("Failed to stream music: <name>"): it looks for it in the
- * table's "music" folder, then in VPX's. The table plays without it.
+ * table's "music" folder, or in VPX's when the table has none. The table plays without it.
  */
-function musicNotFoundFinding(entry: TableEntry, log: string, legacyBases: () => string[]): Finding | undefined {
+function musicNotFoundFinding(entry: TableEntry, ctx: DoctorContext, log: string, legacyBases: () => string[]): Finding | undefined {
   const session = tableLogSession(entry, log);
   const names = session ? musicNotFound(session) : [];
   if (!names.length) return undefined;
   const where = path.join(path.dirname(entry.file), 'music');
-  const plan = planLegacyMusic(names, path.dirname(entry.file), legacyBases());
   const base = t('À la dernière partie, VPX n’a pas trouvé {names} : il cherche la musique de la table dans « {where} ».', {
     names: names.map((n) => `« ${n} »`).join(', '),
     where,
   });
+  return musicFinding(entry, ctx, names, base, 'warning', legacyBases);
+}
+
+/**
+ * Music the script takes under MusicDirectory and plays itself: when it is missing, VPX's log says nothing
+ * and the table just stays without it. A notice only: some of these soundtracks are sold apart.
+ */
+function scriptMusicFinding(entry: TableEntry, ctx: DoctorContext, legacyBases: () => string[]): Finding | undefined {
+  const facts = ctx.script && !('error' in ctx.script) ? ctx.script : undefined;
+  if (!ctx.vpxDir || !facts?.musicDirectory) return undefined;
+  const names = missingMusic(facts.musicDirectory, path.dirname(entry.file), ctx.vpxDir);
+  if (!names.length) return undefined;
+  const base = t('Le script de la table joue sa propre musique, absente d’ici : {names}. Elle se range dans « {where} ».', {
+    names: names.map((n) => `« ${n} »`).join(', '),
+    where: path.join(path.dirname(entry.file), 'music'),
+  });
+  return musicFinding(entry, ctx, names, base, 'info', legacyBases);
+}
+
+function musicFinding(entry: TableEntry, ctx: DoctorContext, names: string[], base: string, severity: FindingSeverity, legacyBases: () => string[]): Finding {
+  const script = ctx.script && !('error' in ctx.script) ? ctx.script : undefined;
+  const plan = planMusic(names, path.dirname(entry.file), legacyBases(), { dir: ctx.vpxDir, tracks: script?.music ?? [] });
   const first = plan.notFound[0];
   const finding: Finding = {
     code: 'musicMissing',
-    severity: 'warning',
+    severity,
     title: tn(names.length, 'Musique introuvable', 'Musiques introuvables'),
     detail: base,
   };

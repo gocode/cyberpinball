@@ -18,9 +18,13 @@ export interface MusicGame {
   /** Dossier des tables de la bibliothèque : une autre table peut avoir la même musique. */
   tablesDir?: string;
   log: (line: string) => void;
+  /** Les pistes du script, retenues par la reprise d'avant la partie pour celle d'après. */
+  tracks?: readonly string[];
   /** Racines de recherche (essais) ; par défaut les anciennes installations de ce PC. */
   bases?: () => string[];
 }
+
+const vpxDirOf = (game: MusicGame) => (game.vpxExe ? path.dirname(game.vpxExe) : undefined);
 
 function recover(game: MusicGame, missing: readonly string[], when: 'avant' | 'après'): void { // i18n-ignore : journal
   const folder = path.dirname(game.tableFile);
@@ -28,7 +32,7 @@ function recover(game: MusicGame, missing: readonly string[], when: 'avant' | 'a
   if (!todo.length) return;
   try {
     const bases = [...(game.bases ?? (() => legacyBaseDirs()))(), ...(game.tablesDir ? [game.tablesDir] : [])];
-    const r = recoverMusic(todo, folder, bases, game.label, when);
+    const r = recoverMusic(todo, folder, bases, game.label, when, { dir: vpxDirOf(game), tracks: game.tracks ?? [] });
     for (const name of r.notFound) {
       for (const m of todo) if (m.toLowerCase().startsWith(name.toLowerCase())) searched.add(`${folder}|${m}`.toLowerCase());
     }
@@ -41,9 +45,10 @@ function recover(game: MusicGame, missing: readonly string[], when: 'avant' | 'a
 /** Avant la partie : les pistes du script (`tracks`, ScriptFacts.music) que VPX ne trouverait pas. Ne lève jamais. */
 export function musicBeforeGame(game: MusicGame, tracks: readonly string[] | undefined): void {
   if (!tracks?.length) return;
+  game.tracks = tracks;
   let missing: string[];
   try {
-    missing = missingMusic(tracks, path.dirname(game.tableFile), game.vpxExe ? path.dirname(game.vpxExe) : undefined);
+    missing = missingMusic(tracks, path.dirname(game.tableFile), vpxDirOf(game));
   } catch {
     return;
   }

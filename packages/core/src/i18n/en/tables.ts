@@ -888,6 +888,8 @@ export const messages: Record<string, string> = {
     'During the last game, the DMD did not find {n} images in “{folder}” ({list}): it only shows its texts.',
   'À la dernière partie, VPX n’a pas trouvé {names} : il cherche la musique de la table dans « {where} ».':
     'During the last game, VPX did not find {names}: it looks for the table’s music in “{where}”.',
+  'Le script de la table joue sa propre musique, absente d’ici : {names}. Elle se range dans « {where} ».':
+    'The table’s script plays its own music, which is not here: {names}. It goes in “{where}”.',
   'Cyber Pinball l’a retrouvée dans « {from} », ton ancien Visual Pinball : il peut la copier dans le dossier « music » de la table (rien n’est remplacé).':
     'Cyber Pinball found it in “{from}”, your old Visual Pinball: it can copy it to the table’s “music” folder (nothing is replaced).',
   'Copier la musique trouvée dans {from}':

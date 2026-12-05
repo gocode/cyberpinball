@@ -1,34 +1,61 @@
 // Musique de fond d'une table reprise sans geste depuis une ancienne installation. VPX cherche la musique
-// (PlayMusic) dans le dossier « music » de la table, puis dans celui de VPX ; une table installée avec un
-// autre Visual Pinball l'a souvent laissée dans le dossier Music de celui-ci. Lancée depuis Cyber Pinball,
+// (PlayMusic, MusicDirectory) dans le dossier « music » de la table s'il existe, sinon dans celui de VPX,
+// jamais dans les deux ; une table installée avec un autre Visual Pinball l'a souvent laissée dans le
+// dossier Music de celui-ci. Lancée depuis Cyber Pinball,
 // elle restait muette alors qu'elle jouait dans l'ancien VPX (29/11/2026, Champions League - Season 2023 :
 // le Diagnostic proposait seulement une copie à la main). Désormais, avant la partie, les pistes que le
 // script nomme et qui manquent sont cherchées dans les anciennes installations (legacy-assets.ts) et
 // liées (lien physique, aucune place prise) ou copiées dans <dossier de la table>\music ; après la partie,
 // celles que VPX dit introuvables (vpinball.log) le sont aussi, pour la partie suivante.
-// Invariants : rien n'est jamais remplacé ni effacé ; la recherche n'a lieu que s'il manque une piste.
+// Invariants : rien n'est jamais remplacé ni effacé ; la recherche n'a lieu que s'il manque une piste ;
+// créer le dossier « music » d'une table ne lui fait rien perdre de ce qu'elle trouvait dans celui de VPX.
 // Lignes de journal : en français seulement, comme celles du reste du journal.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { planLegacyMusic, resolveCI } from './legacy-assets';
+import { planLegacyMusic, resolveCI, type LegacyMusicPlan } from './legacy-assets';
 
 const split = (name: string) => name.split(/[\\/]+/).filter(Boolean);
 
-/** Vrai si la piste (ou le dossier, « Akira\ ») est dans un des dossiers « music » où VPX la cherche. */
-function present(name: string, musicDirs: readonly string[]): boolean {
+/** Vrai si la piste (ou le dossier, « Akira\ ») est dans ce dossier « music ». */
+function present(name: string, musicDir: string | undefined): boolean {
   const parts = split(name);
   if (!parts.length) return true;
-  return musicDirs.some((dir) => resolveCI(dir, parts) !== undefined);
+  return musicDir !== undefined && resolveCI(musicDir, parts) !== undefined;
+}
+
+const musicOf = (dir: string | undefined) => (dir ? resolveCI(dir, ['music']) : undefined);
+
+/**
+ * Les pistes que le script joue (`tracks`, ScriptFacts.music) et que VPX ne trouvera pas dans le dossier
+ * où il cherche : le « music » de la table, sinon celui de VPX (`vpxDir` : dossier de son exécutable).
+ */
+export function missingMusic(tracks: readonly string[], tableFolder: string, vpxDir: string | undefined): string[] {
+  const dir = musicOf(tableFolder) ?? musicOf(vpxDir);
+  return tracks.filter((t) => !present(t, dir));
+}
+
+export interface VpxMusic {
+  /** Dossier de l'exécutable de VPX. */
+  dir: string | undefined;
+  /** Toutes les pistes que le script joue. */
+  tracks: readonly string[];
 }
 
 /**
- * Les pistes que le script joue (`tracks`, ScriptFacts.music) et que VPX ne trouvera ni dans le dossier
- * « music » de la table, ni dans celui de VPX (`vpxDir` : dossier de son exécutable).
+ * Où reprendre les pistes `missing` : dans le dossier « music » de VPX (que la table ne voit plus dès
+ * qu'elle a le sien), puis dans les anciennes installations (`bases`). Quand la reprise va créer le
+ * dossier de la table, ce que son script trouvait dans celui de VPX vient avec.
  */
-export function missingMusic(tracks: readonly string[], tableFolder: string, vpxDir: string | undefined): string[] {
-  const dirs = [resolveCI(tableFolder, ['music']), vpxDir ? resolveCI(vpxDir, ['music']) : undefined].filter((d): d is string => !!d);
-  return tracks.filter((t) => !present(t, dirs));
+export function planMusic(missing: readonly string[], tableFolder: string, bases: readonly string[], vpx?: VpxMusic): LegacyMusicPlan {
+  const plan = planLegacyMusic(missing, tableFolder, vpx?.dir ? [vpx.dir, ...bases] : bases);
+  const shared = musicOf(vpx?.dir);
+  if (!shared || !plan.found.length || musicOf(tableFolder)) return plan;
+  const kept = vpx!.tracks.filter((t) => !missing.includes(t) && present(t, shared));
+  for (const f of planLegacyMusic(kept, tableFolder, [shared]).found) {
+    if (!plan.found.some((o) => o.to.toLowerCase() === f.to.toLowerCase())) plan.found.push(f);
+  }
+  return plan;
 }
 
 function linkOrCopy(source: string, target: string): void {
@@ -85,11 +112,12 @@ export interface MusicRecovery {
 
 /**
  * Reprend les pistes `missing` (noms tels que le script ou vpinball.log les donnent) depuis les anciennes
- * installations (`bases`, legacyBaseDirs) dans <tableFolder>\music. `when` : « avant la partie » ou « après la partie ».
+ * installations (`bases`, legacyBaseDirs) ou le dossier de VPX (`vpx`, planMusic) dans <tableFolder>\music.
+ * `when` : « avant la partie » ou « après la partie ».
  */
-export function recoverMusic(missing: readonly string[], tableFolder: string, bases: readonly string[], label: string, when: 'avant' | 'après'): MusicRecovery { // i18n-ignore : journal
+export function recoverMusic(missing: readonly string[], tableFolder: string, bases: readonly string[], label: string, when: 'avant' | 'après', vpx?: VpxMusic): MusicRecovery { // i18n-ignore : journal
   if (!missing.length) return { recovered: [], notFound: [] };
-  const plan = planLegacyMusic(missing, tableFolder, bases);
+  const plan = planMusic(missing, tableFolder, bases, vpx);
   const recovered: MusicRecovery['recovered'] = [];
   for (const f of plan.found) {
     try {
