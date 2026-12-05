@@ -17,11 +17,13 @@ import {
   addPlayed,
   cachedRomMemory,
   gamesInPeriod,
+  isScore,
   loadedRoms,
   loadRomMemory,
   loadScoreJournal,
   newRecords,
   readRomLastGame,
+  romBlankScores,
   readRomRecords,
   readTableRecords,
   romMapMissing,
@@ -241,6 +243,8 @@ export function createTableScores(opts: TableScoresOptions): TableScores {
           if (!memory || !after) continue;
           const last = readRomLastGame(memory, after);
           if (!last) continue;
+          const blank = romBlankScores(memory, after);
+          if (blank) log(`Tableau des scores (${table.id}) : mémoire de ${r.rom} sans nombre à la place de ${blank} score(s) (jamais écrite ou effacée), rien de relevé là.`); // i18n-ignore : journal
           const before = r.bytes ? readRomLastGame(memory, r.bytes) : undefined;
           const entered = newRecords(
             r.bytes ? { file: '', storage: r.rom, scores: readRomRecords(memory, r.bytes) ?? [] } : undefined,
@@ -255,6 +259,10 @@ export function createTableScores(opts: TableScoresOptions): TableScores {
       // Relevé en direct (solo-score-watch.ts) : chaque partie de la session, la partie quittée en cours
       // comprise. Les initiales viennent de la mémoire de la ROM quand son score y est entré.
       if (game.tracked?.length) played = mergeTracked(game.tracked, played, at);
+      // Rendu à l'appelant, qui publie et compte les niveaux : rien qui ne soit un score (score.ts).
+      const refused = played.filter((p) => !isScore(p.score));
+      if (refused.length) log(`Tableau des scores (${table.id}) : écarté, pas un score : ${refused.map((p) => p.score).join(', ')} (${refused[0]!.how}).`); // i18n-ignore : journal
+      played = played.filter((p) => isScore(p.score));
       if (!played.length) return [];
       if (addPlayed(load(), table.id, played, now())) save();
       log(`Tableau des scores (${table.id}) : ${played.map((p) => `${p.score}${p.initials ? ` ${p.initials}` : ''}`).join(', ')} (${played[0]!.how}).`); // i18n-ignore : journal

@@ -195,6 +195,7 @@ export * from './webmfile';
 export * from './mp4track';
 export * from './flexprewarm';
 export * from './highscores';
+export * from './score';
 export * from './scoreboard';
 export * from './rankings';
 export * from './dmdfont';

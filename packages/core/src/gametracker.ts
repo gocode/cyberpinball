@@ -17,6 +17,8 @@
 //
 // Pur : le temps vient des échantillons, aucune dépendance (tests du cœur).
 
+import { isScore } from './score';
+
 /** Ce que la table dit à un instant. */
 export interface GameSample {
   /** Millisecondes (horloge de l'appelant, croissante). */
@@ -52,7 +54,9 @@ export class GameTracker {
   private carried: (number | undefined)[] = [];
 
   /** Un échantillon ; rend la partie qu'il vient de terminer, s'il y en a une. */
-  feed(s: GameSample): TrackedGame | undefined {
+  feed(sample: GameSample): TrackedGame | undefined {
+    // Une place de mémoire jamais écrite n'est pas un score (score.ts) : elle vaut zéro.
+    const s: GameSample = { ...sample, scores: sample.scores.map((v) => (isScore(v) ? v : 0)) };
     let ended: TrackedGame | undefined;
     const total = (g: readonly number[]) => g.reduce((a, b) => a + b, 0);
     if (s.inGame) {
@@ -75,7 +79,7 @@ export class GameTracker {
           if (v === this.carried[i]) return;
           this.carried[i] = undefined;
         }
-        if (Number.isSafeInteger(v) && v > (g.scores[i] ?? 0)) g.scores[i] = v;
+        if (v > (g.scores[i] ?? 0)) g.scores[i] = v;
       });
       for (let i = 0; i < g.scores.length; i++) g.scores[i] ??= 0;
       if (s.ball > g.ball) g.ball = s.ball;
@@ -89,7 +93,7 @@ export class GameTracker {
     this.idleSince ??= s.at;
     // Les scores de la fin de partie se lisent encore à l'attente : gardés si plus hauts.
     s.scores.forEach((v, i) => {
-      if (Number.isSafeInteger(v) && v > (c.scores[i] ?? 0)) c.scores[i] = v;
+      if (v > (c.scores[i] ?? 0)) c.scores[i] = v;
     });
     if (s.at - this.idleSince < GAME_SETTLE_MS) return undefined;
     ended = this.close(c, this.idleSince, true);

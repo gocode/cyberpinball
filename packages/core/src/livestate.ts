@@ -58,6 +58,7 @@
 // et le fichier reste là : un relevé plus lent, ou une table encore en chargement, le trouve aussi.
 
 import { romBallsEntry, type RomMemory } from './ballcount';
+import { isScore } from './score';
 
 /** Ce que le relevé écrit, une ligne « clé=valeur;… ». */
 export interface LiveGameState {
@@ -595,8 +596,8 @@ export function parseLiveState(text: string): LiveGameState | undefined {
   const orZero = (k: string) => int(k) ?? (before && fields.has(k) && !fields.get(k)!.trim() ? 0 : undefined);
   const players = orZero('joueurs'), player = orZero('joueur'), ball = orZero('bille'), balls = orZero('billes'), score = orZero('score');
   if ([inGame, started, players, player, ball, balls, score].some((v) => v === undefined)) return undefined;
-  if (score! < 0 || !Number.isSafeInteger(score!)) return undefined;
+  if (score! < 0) return undefined;
   // « pret » : seulement avec le départ commun (livestart.ts).
   const ready = int('pret');
-  return { inGame: inGame === 1, started: started === 1, players: players!, player: player!, ball: Math.max(1, Math.min(ball!, balls! || ball!)), balls: balls!, score: score!, ...(ready !== undefined ? { ready: ready === 1 } : {}) };
+  return { inGame: inGame === 1, started: started === 1, players: players!, player: player!, ball: Math.max(1, Math.min(ball!, balls! || ball!)), balls: balls!, score: isScore(score) ? score : 0, ...(ready !== undefined ? { ready: ready === 1 } : {}) };
 }

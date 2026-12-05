@@ -23,6 +23,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
 import type { HighScore } from './highscores';
+import { isScore } from './score';
 import { readKeptJson } from './store';
 
 /** Version du format de scores.json. */
@@ -162,7 +163,7 @@ export function gamesInPeriod(played: readonly PlayedScore[], period: ScorePerio
  */
 export function addPlayed(journal: ScoreJournal, table: string, scores: readonly PlayedScore[], now = new Date()): boolean {
   if (journal.v !== SCORES_VERSION) return false;
-  const fresh = scores.filter((s) => Number.isSafeInteger(s.score) && s.score > 0);
+  const fresh = scores.filter((s) => isScore(s.score));
   if (!fresh.length) return false;
   let list = [...fresh, ...(journal.tables[table] ?? [])].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   if (list.length > MAX_PLAYED) {
@@ -180,13 +181,13 @@ export function addPlayed(journal: ScoreJournal, table: string, scores: readonly
  * donnent leurs initiales. Vide si la mémoire n'a pas bougé (aucune partie commencée).
  */
 export function romPlayedScores(before: readonly number[] | undefined, after: readonly number[] | undefined, entered: readonly HighScore[], at: string): PlayedScore[] {
-  if (!after?.some((s) => s > 0)) return [];
+  if (!after?.some(isScore)) return [];
   if (before && before.length === after.length && before.every((s, i) => s === after[i])) return [];
-  const playing = after.filter((s) => s > 0).length;
+  const playing = after.filter(isScore).length;
   const left = [...entered];
   const out: PlayedScore[] = [];
   after.forEach((score, i) => {
-    if (score <= 0) return;
+    if (!isScore(score)) return;
     const found = left.findIndex((e) => e.score === score);
     const initials = found >= 0 ? left.splice(found, 1)[0]!.initials : undefined;
     out.push({ at, score, ...(initials ? { initials } : {}), ...(playing > 1 ? { player: i + 1, of: playing } : {}), how: 'rom' });
@@ -203,7 +204,7 @@ const SOURCES: readonly PlayedSource[] = ['rom', 'record', 'live'];
 function parsePlayed(raw: unknown): PlayedScore | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const r = raw as Record<string, unknown>;
-  if (!isIso(r.at) || typeof r.score !== 'number' || !Number.isSafeInteger(r.score) || r.score <= 0 || !SOURCES.includes(r.how as PlayedSource)) return undefined;
+  if (!isIso(r.at) || !isScore(r.score) || !SOURCES.includes(r.how as PlayedSource)) return undefined;
   const small = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 8;
   return {
     at: r.at,
