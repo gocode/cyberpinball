@@ -30,7 +30,7 @@ test('hors écran : imposé, automatique sans opérateur, sauf CYBERPINBALL_A_L_
 
 test('les jeux d’écrans de packages\\core\\ecrans-simules sont valides', () => {
   const files = fs.readdirSync(SCREENS).filter((f) => f.endsWith('.json'));
-  assert.deepEqual(files.sort(), ['borne.json', 'pc-dev.json', 'pincab.json', 'poste-deux-ecrans.json', 'un-ecran.json']);
+  assert.deepEqual(files.sort(), ['borne-portrait.json', 'borne.json', 'pc-dev.json','pincab.json', 'poste-deux-ecrans.json', 'un-ecran.json']);
   for (const f of files) assert.ok(screens(f.replace('.json', '')).length >= 1, f);
 });
 

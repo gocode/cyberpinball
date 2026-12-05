@@ -134,7 +134,7 @@ import {
   createFx3PlacementWatch,
   pinballFx3FirstRunMessage,
   pinballFx3OrientationChange,
-  pinballFx3OrientationOnWindows,
+  pinballFx3CabinetOrientation,
   takePinballFx3OrientationNotice,
   playsOnWindowsOrientation,
   resolveMedia,
@@ -6671,7 +6671,7 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   // écran d'accueil. Dit avant de lancer (ses réglages sont chiffrés : rien à écrire, pinballfx3-cabinet.ts).
   const fx3Cabinet = fx3 && !firstRunSeen && !autoStopAfterMs ? loadCabinet(loc.dataDir) : undefined;
   const fx3Edge = fx3Cabinet?.playfield?.flipperEdge;
-  const firstRun = fx3 && table.pinballFx3Table !== undefined && !firstRunSeen && !autoStopAfterMs ? pinballFx3FirstRunMessage(fx3.gameDir, table.pinballFx3Table, fx3Edge ? pinballFx3OrientationOnWindows(fx3Edge, fx3Cabinet?.playfield?.windowsRotation, playfieldOrigin()) : undefined) : undefined;
+  const firstRun = fx3 && table.pinballFx3Table !== undefined && !firstRunSeen && !autoStopAfterMs ? pinballFx3FirstRunMessage(fx3.gameDir, table.pinballFx3Table, fx3Cabinet ? pinballFx3CabinetOrientation(fx3Cabinet, observedDisplays(), playfieldOrigin()) : undefined) : undefined;
   // FX3 déjà lancé par Cyber Pinball quand il démarrait sur l'orientation de la session (avant
   // 0.2.2-essai.10) : une fois par borne, l'ancienne et la nouvelle orientation à saisir. Le témoin
   // est posé dès la première partie de FX3, même sans rien à dire (jeu jamais ouvert compris).

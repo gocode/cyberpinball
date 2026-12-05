@@ -19,6 +19,7 @@ import {
   type ConfigurationChoice,
 } from './configurations';
 import { setButtonNames } from './button-names';
+import { repairScreenGeometry } from './displaygeometry';
 import { carryCoins, COIN_LAYOUT } from './credit-reprise';
 import { t } from './i18n';
 import type { Cabinet, ObservedDisplay } from './model';
@@ -148,6 +149,8 @@ export interface ConfigurationSelection {
   findings: SyncFinding[];
   /** Explication en une phrase. */
   summary: string;
+  /** Écrans enregistrés dont la taille a été remise à l'endroit (repairScreenGeometry), pour le journal. */
+  repaired?: string[];
 }
 
 /**
@@ -156,13 +159,17 @@ export interface ConfigurationSelection {
  * rien ne change, l'utilisateur choisit (constat bloquant pour la synchronisation).
  */
 export function selectConfiguration(home: string, observed: ObservedDisplay[]): ConfigurationSelection | undefined {
-  const set = loadCabinetSet(home);
-  if (!set) return undefined;
+  const loaded = loadCabinetSet(home);
+  if (!loaded) return undefined;
+  const fixed = repairScreenGeometry(loaded, observed);
+  const set = fixed ? fixed.set : loaded;
+  if (fixed) saveCabinetSet(home, set);
+  const repaired = fixed && { repaired: fixed.repaired };
   const choice = chooseConfiguration(set, observed);
   const summary = explainChoice(set, choice);
   const configuration = set.configurations.find((c) => c.id === chosenId(choice));
   if (!configuration) {
-    return { choice, summary, findings: [{ severity: 'blocking', message: t('Configuration de la borne à choisir. {summary}', { summary }) }] };
+    return { choice, summary, ...repaired, findings: [{ severity: 'blocking', message: t('Configuration de la borne à choisir. {summary}', { summary }) }] };
   }
   const before = activeConfiguration(set);
   const previous = before && before.id !== configuration.id ? before : undefined;
@@ -172,7 +179,7 @@ export function selectConfiguration(home: string, observed: ObservedDisplay[]): 
   if (previous) {
     findings.push({ severity: 'warning', message: t('Configuration changée : « {name} » à la place de « {previous} ». {summary}', { name: configuration.name, previous: previous.name, summary }) });
   } else findings.push({ severity: score.missing.length ? 'warning' : 'info', message: t('Configuration {summary}', { summary }) });
-  return { choice, configuration, previous, findings, summary };
+  return { choice, configuration, previous, findings, summary, ...repaired };
 }
 
 /**

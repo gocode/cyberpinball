@@ -11,6 +11,8 @@ son interface).
 
 ## 0.2.6
 
+- Playfield tourné en portrait dans Windows (90° ou 270°) : sa taille est lue après rotation. La table Pinball FX n'est plus reposée en paysage à cheval sur les autres écrans, la fenêtre du playfield couvre tout son écran et le cadrage de VPX est calculé pour la bonne image. Une borne déjà configurée avec la mauvaise taille est remise à l'endroit toute seule.
+- Pinball FX3 : l'orientation à saisir dans le jeu tient compte d'un Windows tourné après la configuration de la borne (elle pouvait mettre la table en travers).
 - Position du DMD pendant une partie : le fond du FullDMD reste affiché au lieu de passer au noir, tu peux placer le DMD d'après lui.
 - DMD sur la roue : pendant le réglage, le média du FullDMD se voit autour des points dès l'ouverture.
 - Jeux : dans chaque jeu, les boutons de navigation de la borne (Précédent, Suivant, Valider, Retour), tels que tu les as réglés, parcourent ses menus, valident et reviennent en arrière ; ses autres actions prennent les boutons libres, Start seulement faute de mieux. Un téléphone qui attend se répond avec Valider ou Retour, même en jeu.

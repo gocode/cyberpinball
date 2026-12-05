@@ -6,8 +6,8 @@
 // facile à vérifier contre la documentation.
 
 import * as koffi from 'koffi';
-import { edidMaxRefresh, parseEdid, t, type Connection, type EdidInfo, type ObservedDisplay, type Rotation } from '@cyberpinball/core';
-import { displayRefresh } from './orientation';
+import { desktopBounds, edidMaxRefresh, parseEdid, t, type Connection, type EdidInfo, type ObservedDisplay, type Rotation } from '@cyberpinball/core';
+import { displayRefresh, displayResolution } from './orientation';
 import { monitorContainerId } from './audio';
 import { hklmValue } from './registry';
 
@@ -98,7 +98,7 @@ export function probeDisplays(): ObservedDisplay[] {
     if (sourceModeIdx === INVALID_INDEX) continue;
     const m = sourceModeIdx * MODE_INFO_SIZE;
     if (modes.readUInt32LE(m) !== MODE_INFO_TYPE_SOURCE) continue;
-    const bounds = {
+    const source = {
       width: modes.readUInt32LE(m + 16),
       height: modes.readUInt32LE(m + 20),
       x: modes.readInt32LE(m + 28),
@@ -106,6 +106,9 @@ export function probeDisplays(): ObservedDisplay[] {
     };
 
     const gdiName = getSourceName(w, sourceAdapter, sourceId);
+    // Écran tourné d'un quart de tour : certains pilotes laissent à la source sa définition d'avant
+    // rotation (displaygeometry.ts) ; la taille de l'image vient du mode en cours.
+    const bounds = desktopBounds(source, displayResolution(gdiName));
     const target = getTargetName(w, targetAdapter, targetId);
     displays.push({
       gdiName,

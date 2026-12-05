@@ -74,6 +74,7 @@ export * from './vpx-settings';
 export * from './vpx-libelles';
 export * from './vpx-essentials';
 export * from './layout';
+export * from './displaygeometry';
 export * from './browser-screen';
 export * from './vps';
 export * from './audio';
