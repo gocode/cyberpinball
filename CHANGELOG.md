@@ -11,6 +11,9 @@ son interface).
 
 ## 0.2.6
 
+- Chaque table a un "Volume de la table" (menu des deux MagnaSave et réglages de la table) : il multiplie tous les sons de la table sans toucher aux autres réglages, en direct.
+- "Volume des bruits" et "Volume de la musique et des voix" montent jusqu'à 200 % : monter l'un baisse l'autre, le plus fort reste au maximum.
+- Les tables à PuP-Pack ont un "Volume du PuP-Pack" de 0 à 200 %, appliqué à la partie suivante (au-dessus de 100 %, le son peut saturer).
 - Deux jeux de même titre mais d'un autre fabricant ou d'une autre époque ("Time Machine" de Data East et de Zaccaria) ne sont plus réunis dans le même dossier à l'import : chacun a ses images, son fronton et ses réglages.
 - Quand tu ajoutes une autre version d'un jeu déjà installé, tu choisis "Garder les deux" (elle a son propre dossier et sa place sur la roue) ou "Mettre à jour" (elle remplace une version installée).
 - Deux jeux déjà mélangés dans un dossier sont signalés par le diagnostic, qui donne à l'autre jeu son propre dossier en un clic.

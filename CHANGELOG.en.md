@@ -9,6 +9,9 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- Each table has a "Table volume" (both MagnaSave menu and table settings): it multiplies all the table's sounds without touching the other settings, live.
+- "Sound effects volume" and "Music and voices volume" go up to 200%: raising one lowers the other, the loudest stays at maximum.
+- Tables with a PuP-Pack have a "PuP-Pack volume" from 0 to 200%, applied to the next game (above 100% the sound may clip).
 - Two games sharing a title but from another manufacturer or era (Data East's and Zaccaria's "Time Machine") are no longer merged into one folder on import: each has its own images, backglass and settings.
 - When you add another version of a game already installed, you choose "Keep both" (it gets its own folder and its place on the wheel) or "Update" (it replaces an installed version).
 - Two games already mixed in one folder are reported by the diagnostic, which gives the other game its own folder in one click.

@@ -84,6 +84,7 @@ import { keepDrawnUnder } from './draw-under';
 import { createWindow, OFFSCREEN, windowRect } from './offscreen';
 import { startOutputVolumes, type OutputVolumeSession } from './output-volumes';
 import { startBackglassVolume, startPlayfieldVolume, type PlayfieldVolumeSession } from './playfield-volume';
+import { startPupVolume, startRelativeVolumes, type PupVolumeSession, type RelativeSession } from './table-mix';
 
 /** Titres des fenêtres de VPX 10.8.1 (Window.cpp). */
 const PLAYER_TITLE = 'Visual Pinball Player';
@@ -270,6 +271,9 @@ export function createInGameMenu(opts: {
   let music: PlayfieldVolumeSession | undefined;
   /** Volume de chaque sortie audio (output-volumes.ts) : les lignes « Sortie », par table. */
   let outputs: OutputVolumeSession | undefined;
+  /** Valeurs voulues (0 à 200) des deux volumes ci-dessus, et volume du PuP-Pack (table-mix.ts). */
+  let relative: RelativeSession | undefined;
+  let pup: PupVolumeSession | undefined;
   /** Combinaison vue enfoncée : elle doit être relâchée avant de rouvrir le menu. */
   let latched = false;
   let menu: { host: DmdMenuHost; state: DmdMenuState; windows: ScreenWindow[]; panel: number; vpx?: WindowInfo; applied: string; vpxHidden: boolean; desktop: Rect[] } | undefined;
@@ -377,8 +381,10 @@ export function createInGameMenu(opts: {
           : true
         : t('VPX n’a pas ouvert de fenêtre pour le DMD dans cette partie (DMD éteint ou incrusté dans le plateau) : la place choisie se verra à la prochaine partie.'),
       ...(!vpxKey && { vpxMenuBlocked: t('Aucune touche du clavier n’ouvre le menu de VPX : un bouton de la borne a pris F12.') }),
-      ...(volume && { playfieldVolume: volume.volume, playfieldVolumeNote: volume.note }),
-      ...(music && { backglassVolume: music.volume, backglassVolumeNote: music.note }),
+      ...(outputs?.table && { tableVolume: outputs.table.volume, tableVolumeNote: outputs.table.note }),
+      ...(relative && { playfieldVolume: relative.volume('playfield'), playfieldVolumeNote: relative.note('playfield') }),
+      ...(relative && { backglassVolume: relative.volume('backglass'), backglassVolumeNote: relative.note('backglass') }),
+      ...(pup && { pupVolume: pup.volume, pupVolumeNote: pup.note }),
       ...(outputs?.lines.length && { outputVolumes: outputs.lines.map((l) => ({ label: l.label, volume: l.volume, note: l.note })) }),
       ...(g.vision3d && { vision3d: vision3dLine(g.vision3d.state()), vision3dIntensity: g.vision3d.intensity() }),
     };
@@ -499,8 +505,12 @@ export function createInGameMenu(opts: {
       game.vision3d?.recenter();
       menu.state.notice = t('Vue 3D recentrée : ta position de jeu est remesurée pendant une seconde, reste en place.');
       opts.log(`Réglages en partie (${game.table.id}) : vue 3D recentrée.`); // i18n-ignore : journal
-    } else if (typeof out === 'object' && 'volume' in out && volume) {
-      menu.host.playfieldVolumeNote = menu.state.notice = volume.set(out.volume);
+    } else if (typeof out === 'object' && 'volume' in out && relative) {
+      menu.host.playfieldVolumeNote = menu.state.notice = relative.set('playfield', out.volume);
+    } else if (typeof out === 'object' && 'tableVolume' in out && outputs) {
+      menu.host.tableVolumeNote = menu.state.notice = outputs.setTable(out.tableVolume);
+    } else if (typeof out === 'object' && 'pupVolume' in out && pup) {
+      menu.host.pupVolumeNote = menu.state.notice = pup.set(out.pupVolume);
     } else if (typeof out === 'object' && 'outputVolume' in out && outputs) {
       const line = outputs.lines[out.outputVolume.index];
       if (line) {
@@ -509,8 +519,8 @@ export function createInGameMenu(opts: {
         if (row) row.note = note;
         menu.state.notice = note;
       }
-    } else if (typeof out === 'object' && 'musicVolume' in out && music) {
-      menu.host.backglassVolumeNote = menu.state.notice = music.set(out.musicVolume);
+    } else if (typeof out === 'object' && 'musicVolume' in out && relative) {
+      menu.host.backglassVolumeNote = menu.state.notice = relative.set('backglass', out.musicVolume);
     } else if (typeof out === 'object' && 'intensity3d' in out && game.vision3d) {
       menu.host.vision3dIntensity = game.vision3d.nextIntensity();
       menu.state.notice = t('Intensité de la vue 3D : {v}. Bouge la tête pour juger ; Start pour la suivante.', { v: menu.host.vision3dIntensity });
@@ -718,10 +728,13 @@ export function createInGameMenu(opts: {
       volume?.end();
       music?.end();
       outputs?.end();
+      pup?.end();
       game = next;
       const volumeHost = { log: opts.log, setSession: (pid: number, id: string, level: number) => (OFFSCREEN ? 0 : setProcessSessionVolume(pid, id, level)) };
       volume = next.vr ? undefined : startPlayfieldVolume(next, volumeHost);
       music = next.vr ? undefined : startBackglassVolume(next, volumeHost);
+      relative = volume && music ? startRelativeVolumes(next, { playfield: volume, backglass: music }, opts.log) : undefined;
+      pup = next.vr ? undefined : startPupVolume(next, opts.log);
       outputs = next.vr ? undefined : startOutputVolumes(next, {
         log: opts.log,
         readChannels: (pid, id) => (OFFSCREEN ? undefined : readProcessChannelVolumes(pid, id)),
@@ -740,6 +753,9 @@ export function createInGameMenu(opts: {
       music = undefined;
       outputs?.end();
       outputs = undefined;
+      relative = undefined;
+      pup?.end();
+      pup = undefined;
       game = undefined;
       stopParking();
       if (comboTimer) clearInterval(comboTimer);

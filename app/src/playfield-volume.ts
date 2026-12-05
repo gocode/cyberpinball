@@ -36,6 +36,8 @@ export interface PlayfieldVolumeSession {
   readonly volume: number;
   /** Comment le réglage prend effet, dit à l'ouverture de la ligne. */
   readonly note: string;
+  /** Le dernier niveau voulu s'entend-il dès cette partie. */
+  readonly live: boolean;
   /** Un nouveau niveau voulu : écrit dans le .ini de la table, appliqué en direct si possible ; rend la note. */
   set(volume: number): string;
   /** Fin de la partie : session audio remise à 1, .ini réaffirmé. */
@@ -120,6 +122,9 @@ function startVolume(channel: VolumeChannel, game: PlayfieldVolumeGame, host: Pl
     },
     get note() {
       return note;
+    },
+    get live() {
+      return Boolean(game.pid) && plan(current, launch, endpoints).live;
     },
     set(volume) {
       current = clampPlayfieldVolume(volume);

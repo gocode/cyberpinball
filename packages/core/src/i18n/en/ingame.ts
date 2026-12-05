@@ -115,4 +115,18 @@ export const messages: Record<string, string> = {
   'Le capteur de la Vision 3D ne répond pas : vois le journal de Cyber Pinball.': 'The 3D vision sensor is not responding: see the Cyber Pinball log.',
   'Vision 3D : aucune tête devant le capteur pour l’instant.': '3D vision: no head in front of the sensor yet.',
   'Vision 3D : le capteur démarre, réessaie dans un instant.': '3D vision: the sensor is starting, try again in a moment.',
+  // packages/core/src/table-mix.ts, app/src/table-mix.ts, app/src/output-volumes.ts : le son réglé par table
+  'Volume de la table': 'Table volume',
+  'Volume du PuP-Pack': 'PuP-Pack volume',
+  'Volume général de cette table : il multiplie les autres volumes sans les modifier.': 'Overall volume of this table: it multiplies the other volumes without changing them.',
+  'Son des vidéos et des musiques du PuP-Pack, jusqu’à 200 % (au-dessus de 100 %, il peut saturer). Il s’applique à la prochaine partie.': 'Sound of the PuP-Pack videos and music, up to 200% (above 100% it may clip). It applies to the next game.',
+  'Au-dessus de 100 %, monter l’un baisse l’autre : le plus fort reste au maximum.': 'Above 100%, raising one lowers the other: the loudest stays at maximum.',
+  'Au-dessus de 100 %, le son du PuP-Pack peut saturer.': 'Above 100%, the PuP-Pack sound may clip.',
+  'Volume du PuP-Pack enregistré pour cette table : il s’applique à la prochaine partie.': 'PuP-Pack volume saved for this table: it applies to the next game.',
+  'Volume du PuP-Pack : le .ini de la table n’a pas pu être écrit ({raison}).': 'PuP-Pack volume: the table .ini could not be written ({raison}).',
+  'Volume de la table enregistré (partie simulée : rien à régler en direct).': 'Table volume saved (simulated game: nothing to adjust live).',
+  'Volume de la table enregistré, mais Windows n’a pas réglé les canaux ({raison}) : il s’applique à la prochaine partie.': 'Table volume saved, but Windows did not set the channels ({raison}): it applies to the next game.',
+  'Volume de la table : réglé en direct. Il multiplie les autres volumes sans les modifier.': 'Table volume: adjusted live. It multiplies the other volumes without changing them.',
+  'Volume de la table enregistré : VPX ne joue pas encore, il s’applique dès qu’il joue ou à la prochaine partie.': 'Table volume saved: VPX is not playing yet, it applies as soon as it does or in the next game.',
+  'Volume de la table : le réglage n’a pas pu être enregistré ({raison}).': 'Table volume: the setting could not be saved ({raison}).',
 };

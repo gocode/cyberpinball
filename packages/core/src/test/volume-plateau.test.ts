@@ -104,7 +104,8 @@ test('volume du plateau : la ligne du menu, aux flippers, par pas de 5, sortie q
 });
 
 test('volume du plateau : aux bornes le menu ne demande rien, et sans réglage la ligne n\'existe pas', () => {
-  const top = host({ playfieldVolume: 100 });
+  // 200 : la borne haute du menu (volumes relatifs, table-mix.ts).
+  const top = host({ playfieldVolume: 200 });
   const { s } = openVolume(top);
   assert.equal(dmdMenuKey(top, s, { code: 'ShiftRight' }), 'handled');
   const low = host({ playfieldVolume: 0 });
@@ -237,7 +238,7 @@ test('volume du backglass : la ligne du menu, flippers, pas de 5, bornes, télé
   assert.equal(h.playfieldVolume, 50, "le volume du plateau n'a pas bougé");
   assert.equal(dmdMenuKey(h, s, { code: 'Escape' }), 'handled');
   assert.equal(s.mode, undefined);
-  const top = host({ backglassVolume: 100 });
+  const top = host({ backglassVolume: 200 });
   const t = startDmdMenu(spot);
   const tl = dmdMenuPanel(top, t, names).sections.flatMap((x) => x.items).find((l) => l.label === 'Volume de la musique et des voix')!;
   dmdMenuAction(top, t, { op: 'item', index: tl.index });
