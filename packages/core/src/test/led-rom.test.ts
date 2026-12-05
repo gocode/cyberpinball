@@ -58,7 +58,7 @@ test('LED « à ROM » : un nom de ROM ET son zip là où PinMAME le cherche ; l
   const { dir, tableRoms, library } = folders();
   const dirs = [tableRoms, library];
   // Sans ROM : jamais « à ROM », contrôleur recopié ou non.
-  assert.equal(scriptFacts(SCRIPTS.embeddedController).usesPinmame, true, 'le script appelle bien VPinMAME');
+  assert.equal(scriptFacts(SCRIPTS.embeddedController).usesPinmame, false, 'chargement recopié que rien n’appelle');
   assert.equal(decide(SCRIPTS.embeddedController, dirs), false, 'contrôleur recopié sans ROM : effets sans ROM');
   for (const name of ['jpspacecadetGE', 'TheMatrix', 'City_Hunter', 'goonies']) assert.equal(decide(SCRIPTS.original(name), dirs), false, name);
   // À ROM : seulement avec le zip, dans le dossier de la table ou dans la bibliothèque.

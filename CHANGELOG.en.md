@@ -9,6 +9,7 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- Diagnostics: an original table without a ROM no longer reports a "missing ROM" just because its script copies the generic controller library without ever loading PinMAME.
 - Addressable LEDs staying dark in game: a leftover "ZeDMD = 1" in the VPX settings made it look for a DMD display on the LED board's port. Cyber Pinball now turns it off by itself when that port is the one your LEDs use.
 - Front-end LEDs staying dark: the log now says why (strips that cannot be driven, animations turned off) or what is sent to the board.
 - Cabinet report: the DOF Cabinet.xml is now attached.

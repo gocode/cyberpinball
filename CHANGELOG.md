@@ -11,6 +11,7 @@ son interface).
 
 ## 0.2.6
 
+- Diagnostic : une table originale sans ROM ne réclame plus de "ROM absente" parce que son script recopie la bibliothèque générique des contrôleurs sans jamais charger PinMAME.
 - LED adressables éteintes en partie : un "ZeDMD = 1" resté dans les réglages de VPX faisait chercher un écran DMD sur le port de la carte des LED. Cyber Pinball le coupe désormais tout seul quand ce port est celui de tes LED.
 - LED du front-end éteintes : le journal dit pourquoi (bandes non pilotables, animations coupées) ou ce qui est envoyé à la carte.
 - Rapport de borne : le Cabinet.xml de DOF y est joint.
