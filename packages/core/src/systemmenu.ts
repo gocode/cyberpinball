@@ -35,6 +35,7 @@ export const SYSTEM_ITEM_IDS = [
   'collections',
   'wheel',
   'add-table',
+  'table-updates',
   'downloads',
   'roms',
   'missing-media',
@@ -114,6 +115,7 @@ export type SystemItemId = (typeof SYSTEM_ITEM_IDS)[number];
 /** Rubriques (et sous-rubriques) : l'arbre les ouvre lui-même. */
 export const SYSTEM_GROUP_IDS = [
   'tables',
+  'medias-roms',
   'migration',
   'borne',
   'vpx',
@@ -176,9 +178,17 @@ export const SYSTEM_GROUPS: Readonly<Record<SystemGroupId, SystemGroup>> = {
     id: 'tables',
     icon: 'tables',
     get label() { return t('Tables'); },
-    get detail() { return t('Toutes les tables, collections, ajouter une table, médias, ROM, roue, son et mode attente, migration'); },
+    get detail() { return t('Toutes les tables, collections, ajouter une table, mises à jour, médias, ROM, roue, son et mode attente, migration'); },
     // Collections et Migration rejoignent les tables (20/11/2026) ; la roue à côté des collections qu'elle montre.
-    entries: ['all-tables', 'collections', 'wheel', 'add-table', 'missing-media', 'roms', 'menu-media', 'migration'],
+    // Les mises à jour des tables y entrent (05/12/2026) : médias manquants et ROM passent dans « Médias et ROM ».
+    entries: ['all-tables', 'collections', 'wheel', 'add-table', 'table-updates', 'medias-roms', 'menu-media', 'migration'],
+  },
+  'medias-roms': {
+    id: 'medias-roms',
+    icon: 'layers',
+    get label() { return t('Médias et ROM'); },
+    get detail() { return t('Trouver les médias manquants, bibliothèque de ROM'); },
+    entries: ['missing-media', 'roms'],
   },
   // Ce qui ne sert qu'une fois, en venant d'un autre front-end : médias de PinUP Popper, ROM copiées dans chaque table.
   migration: {
@@ -335,6 +345,7 @@ export const SYSTEM_GROUPS: Readonly<Record<SystemGroupId, SystemGroup>> = {
 export const SYSTEM_ITEMS: Readonly<Record<SystemItemId, SystemEntry>> = {
   'all-tables': { icon: 'list', get label() { return t('Toutes les tables'); } },
   'add-table': { icon: 'table-add', get label() { return t('Ajouter une table'); } },
+  'table-updates': { icon: 'upgrade', get label() { return t('Mises à jour des tables'); } },
   downloads: { icon: 'download', get label() { return t('Téléchargements'); } },
   roms: { icon: 'chip', get label() { return t('Bibliothèque de ROM'); } },
   'missing-media': { icon: 'image-download', get label() { return t('Trouver les médias manquants'); } },

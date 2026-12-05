@@ -26,8 +26,10 @@ import {
   saveMenuMediaSettings,
   sheetPages,
 } from '../mediaview';
-import { MEDIA_TYPES } from '../medias';
+import { MEDIA_TYPES, madeMediaDir, resolveMedia, tableMediaDir, type MediaSource, type MediaType, type ResolveOptions } from '../medias';
+import { madeMediaPath } from '../made-media';
 import { b2sCacheDir } from '../b2simage';
+import { romAudioDir } from '../romaudio';
 import type { Cabinet, PhysicalScreen } from '../model';
 import { scanTables, type TableEntry } from '../tables';
 
@@ -290,6 +292,52 @@ test('prospectus et règles : pages dans l’ordre, servies par le protocole ; s
   assert.ok(info.every((p) => isServedMedia(mediaPathFromUrl(p.url)!, dirs)));
   assert.deepEqual(sheetPages(alpha!, b.root, b.dataDir, 'GameHelp').map((p) => p.kind), ['video']);
   assert.deepEqual(sheetPages(bravo!, b.root, b.dataDir, 'GameInfo'), []);
+});
+
+// Tout fichier que resolveMedia choisit est servi par le protocole. Ce test fixe l'invariant qui
+// manquait quand les médias fabriqués (medias\fabrique) étaient refusés. Le Record oblige toute
+// nouvelle origine de média à avoir son cas.
+test('toute origine de média donne un fichier servi par le protocole', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cyberpinball-origines-'));
+  const dataDir = path.join(root, 'data');
+  const folder = path.join(root, 'tables', 'Delta (Test 1990)');
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, 'autre nom.vpx'), '');
+  const table = scanTables(path.join(root, 'tables'))[0]!;
+  const dirs = allowedMediaDirs({ root, dataDir, tables: [table] });
+  const put = (file: string) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, png(10, 10));
+    return file;
+  };
+  const medias = tableMediaDir(table);
+  const alias = MEDIA_TYPES.find((t) => t.type === 'Backglass')!.aliases.vpinfe[0]!;
+  const cached = path.join(b2sCacheDir(dataDir), 'image.png');
+  const music = path.join(romAudioDir(dataDir), 'musique.ogg');
+  const cases: Record<Exclude<MediaSource, 'fallback'>, { type: MediaType; file: string; options?: ResolveOptions }> = {
+    'vpx-name': { type: 'Backglass', file: path.join(medias, '(Backglass) autre nom.png') },
+    'folder-name': { type: 'Backglass', file: path.join(medias, '(Backglass) Delta (Test 1990).png') },
+    vpinfe: { type: 'Backglass', file: path.join(medias, alias) },
+    b2s: { type: 'Backglass', file: cached, options: { b2sImage: () => cached } },
+    rom: { type: 'Audio', file: music, options: { romAudio: () => music } },
+    made: { type: 'Backglass', file: madeMediaPath(table, 'Backglass') },
+    default: { type: 'Backglass', file: path.join(root, 'media', '(Backglass).png') },
+  };
+  for (const [source, c] of Object.entries(cases)) {
+    put(c.file);
+    const found = resolveMedia(table, root, c.type, c.options);
+    assert.equal(found.source, source);
+    assert.ok(isServedMedia(found.file!, dirs), `${source} : ${found.file}`);
+    fs.rmSync(c.file);
+  }
+  // Un média fabriqué de n'importe quel type, avec son adresse telle que la lit le rendu.
+  for (const { type } of MEDIA_TYPES) {
+    const made = put(madeMediaPath(table, type));
+    assert.ok(isServedMedia(mediaPathFromUrl(mediaUrl(made))!, dirs), type);
+  }
+  // Rien de plus profond, ni un autre sous-dossier de medias\.
+  assert.ok(!isServedMedia(path.join(medias, 'autre', 'x.png'), dirs));
+  assert.ok(!isServedMedia(path.join(madeMediaDir(table), 'autre', 'x.png'), dirs));
 });
 
 // Le catalogue dit « depuis la fiche » (moment sheet) : la fiche doit l'offrir. Ce test fixe

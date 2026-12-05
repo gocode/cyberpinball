@@ -78,13 +78,6 @@ export const messages: Record<string, string> = {
   'Elle a été enregistrée par VPX {table}, plus récent.': 'It was saved with VPX {table}, a newer version.',
   'La jouer avec {vpx}': 'Play it with {vpx}',
   'Table enregistrée par VPX {table}, que ce VPX ne sait pas ouvrir : le script n’a pas pu être lu.': 'Table saved with VPX {table}, which this VPX cannot open: the script could not be read.',
-  // Nouveautés du front-end (news.ts)
-  'Les tables qui tournent mieux avec VPX 10.7 se jouent avec lui, table par table.': 'Tables that run better with VPX 10.7 are played with it, table by table.',
-  'Ajoute un VPX déjà installé sur ce PC (ceux des autres installations sont proposés d’office), puis choisis-le dans la fiche d’une table ou quand elle s’installe. Une table reprise d’une autre installation garde le VPX qui la jouait.':
-    'Add a VPX already installed on this PC (those of other installations are offered right away), then choose it on a table’s sheet or when it is installed. A table taken over from another installation keeps the VPX that played it.',
-  'Cyber Pinball le lance avec ses propres réglages ; la réalité virtuelle, le réglage de l’affichage et les parties entre amis restent avec le VPX de Cyber Pinball.':
-    'Cyber Pinball launches it with its own settings; virtual reality, display adjustment and games with friends stay with Cyber Pinball’s VPX.',
-  'Menu système › Ma borne › VPX › Autres versions de VPX': 'System menu › My cabinet › VPX › Other VPX versions',
   // Menu système > Ma borne > VPX > VPX d’essai (vpx-essai-menu.ts)
   'VPX d’essai': 'Trial VPX',
   'VPX {number} (essai {build})': 'VPX {number} (trial {build})',

@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import { prepareClassicPov } from './vpx-launch-compat';
 import { findWheelTable } from './wheel-table';
 import { createParentalMenu } from './parental-menu';
+import { createParentalMedia } from './parental-media';
 import { ParentalControl, b2sCacheDir, romAudioDir } from '@cyberpinball/core';
 import * as path from 'node:path';
 import { app, BrowserWindow, contentTracing, globalShortcut, ipcMain, net,powerMonitor, screen as electronScreen, session, shell, webContents, type Input, type Rectangle, type WebContents } from 'electron';
@@ -1419,26 +1420,19 @@ function mediaTableAllowed(table: TableEntry): boolean {
   return (state.phase === 'playing' && table.id === playing?.id) || (parental.tableAllowed(table.id) && guestTableAllowed(table));
 }
 
-const mediaOwners = new Map<string, Set<string>>();
-const fileKey = (file: string) => path.resolve(file).toLowerCase();
-function rememberParentalMedia(table: TableEntry, file: string): void {
-  const resolved = fileKey(file);
-  let owners = mediaOwners.get(resolved);
-  if (!owners) { owners = new Set(); mediaOwners.set(resolved, owners); }
-  owners.add(table.id);
+function parentalSharedDirs(): (string | undefined)[] {
+  return [b2sCacheDir(loc.dataDir), romAudioDir(loc.dataDir), wheelThumbs?.dir];
 }
 
-function parentalMediaAllowed(file: string, remote = false): boolean {
-  if (!parental.enabled) return true;
-  if (parental.damaged) return false;
-  const resolved = fileKey(file);
-  const allowed = (table: TableEntry) => remote ? !parental.tableProtected(table.id) : mediaTableAllowed(table);
-  const associated = mediaOwners.get(resolved);
-  if (associated && !tables.some((table) => associated.has(table.id) && allowed(table))) return false;
-  const dir = fileKey(path.dirname(file));
-  if ([b2sCacheDir(loc.dataDir), romAudioDir(loc.dataDir), wheelThumbs?.dir].some((folder) => folder && dir === fileKey(folder))) return associated !== undefined;
-  return !tables.some((table) => !allowed(table) && table.id.includes('/') && resolved.startsWith(fileKey(table.folder) + path.sep));
-}
+const parentalMedia = createParentalMedia({
+  enabled: () => parental.enabled,
+  damaged: () => parental.damaged,
+  tables: () => tables,
+  allowed: (table, remote) => (remote ? !parental.tableProtected(table.id) : mediaTableAllowed(table)),
+  sharedDirs: parentalSharedDirs,
+});
+const rememberParentalMedia = parentalMedia.remember;
+const parentalMediaAllowed = parentalMedia.mayRead;
 
 const collections = createCollectionsMenu({
   dataDir: loc.dataDir,
@@ -1972,6 +1966,7 @@ function managedVpxHost(): ManagedHost | undefined {
 const managedVpxPort = createManagedPort(managedVpxHost);
 
 const library = createLibrary({
+  ownMedia: (table, file) => rememberParentalMedia(table, file),
   leds: ledService,
   ledAnimations,
   feedbackService,
@@ -4186,7 +4181,20 @@ function zenExitHintTitle(): string | undefined {
   return zoneScreen() === 'playing' && Date.now() < zenExitHintUntil ? appExitHint(PINBALLFX_EXIT_HOLD_MS) : undefined;
 }
 const inGameHint = createInGameHint({ dataDir: loc.dataDir, refresh: () => broadcast() });
-const inGameMenu = createInGameMenu({ log: (line) => console.log(line), allowed: () => guest.allows('game.settings'), changed: () => phoneRemote.menuChanged(), opened: () => inGameHint.used() });
+/** Table dont le joueur a demandé l'écran de mise à jour pendant la partie (menu en partie) : il s'ouvre au retour au menu. */
+let updateAfterGame: string | undefined;
+const inGameMenu = createInGameMenu({
+  log: (line) => console.log(line),
+  allowed: () => guest.allows('game.settings'),
+  changed: () => phoneRemote.menuChanged(),
+  opened: () => inGameHint.used(),
+  // Pas en invité : la mise à jour passe par la porte sheet.manage, comme sur la fiche.
+  tableUpdate: (table) => {
+    const update = guest.allows('sheet.manage') ? library.tableUpdate(table) : undefined;
+    return update && { text: update.reason, queued: updateAfterGame === table.id };
+  },
+  updateAfterGame: (table) => (updateAfterGame = table.id),
+});
 // Invitation reçue pendant la partie : carte discrète dans le coin du plateau (game-notice.ts).
 const gameNotices = createGameNotices({
   place: playfieldPlace,
@@ -6012,6 +6020,8 @@ function reloadTables(selectFile?: string): void {
   medias?.invalidate();
   romMusic?.tablesChanged();
   romFirstBoot?.tablesChanged();
+  // Mises à jour des tables : seules les tables nouvelles ou changées sont relues (taille et date).
+  library.tablesChanged();
   headsetMedias?.invalidate();
   // Dossier des tables ou des médias créé depuis le démarrage (première table) : guetté aussi.
   mediaWatch?.rearm();
@@ -7974,7 +7984,10 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // autres) : ses résultats, pas encore vus, s'ouvrent au retour ; la notification l'a annoncé.
   else if (!hooks.double && state.phase === 'menu' && friendsMenu.live.unseenResults()) friendsMenu.live.open(() => library.leave());
   // Defender a ralenti cette partie : la proposition d'exclure VPX de son analyse, au retour seulement (defender.ts).
+  // « Mise à jour disponible » choisie dans le menu en partie : l'écran de mise à jour de la table, au retour.
+  else if (state.phase === 'menu' && updateAfterGame === table.id && library.tableUpdate(table)) library.openTableUpdate(table, () => library.leave());
   else if (state.phase === 'menu' && !guest.active) defenderMenu?.offerAfterGame(() => library.leave());
+  updateAfterGame = undefined;
   return { result, focusReturned, entered, ...(live ? { live } : {}) };
   } catch (error) {
     // Une préparation annulée ne revient pas plus tard avec un ancien message d'erreur.

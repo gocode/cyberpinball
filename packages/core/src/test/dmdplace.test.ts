@@ -162,6 +162,29 @@ test('.ini de la table : la place écrite, puis retirée sans toucher à ce que 
   assert.equal(writtenKey('C:\\Tables\\MM\\MM.ini'), writtenKey('c:/tables/mm/MM.INI'));
 });
 
+test('menu en partie : « Mise à jour disponible » en tête et mise en avant, l’écran attend la fin de la partie', () => {
+  const h = host({ update: { text: 'version 1.1 → 1.2' } });
+  const s = startDmdMenu({ screen: 0, zone: band, hidden: false });
+  const panel = dmdMenuPanel(h, s, (codes) => codes.join(' ou '));
+  assert.equal(panel.sections[0]!.title, 'Table', 'la mise à jour dans sa propre section, en tête');
+  const line = panel.sections[0]!.items[0]!;
+  assert.equal(line.label, 'Mise à jour disponible');
+  assert.equal(line.value, 'version 1.1 → 1.2');
+  assert.equal(line.attention, true, 'pastille tant que rien n’est demandé');
+  assert.equal(panel.sections[1]!.items[0]!.label, 'Écran', 'le menu commence toujours sur la place du DMD');
+  // Sans mise à jour : aucune ligne.
+  assert.equal(dmdMenuPanel(host(), s, (c) => c[0]!).sections.flatMap((x) => x.items).some((i) => i.label === 'Mise à jour disponible'), false);
+  // Flipper gauche depuis « Écran » : la ligne de mise à jour, puis Start la met de côté pour la fin de la partie.
+  press(h, s, 'ShiftLeft');
+  assert.equal(s.item, itemOf(h, 'Mise à jour disponible'));
+  assert.deepEqual(press(h, s, 'Digit1'), { update: true });
+  assert.equal(h.update!.queued, true);
+  assert.match(s.notice!, /fin de la partie/);
+  const after = dmdMenuPanel(h, s, (c) => c[0]!).sections[0]!.items[0]!;
+  assert.equal(after.value, 'à la fin de la partie');
+  assert.equal(after.attention, undefined, 'demandée : plus de pastille');
+});
+
 test('menu en partie : « Position du DMD » en tête, réglée aux flippers et aux MagnaSave', () => {
   const h = host();
   const s = startDmdMenu({ screen: 0, zone: band, hidden: false });

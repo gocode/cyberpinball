@@ -170,7 +170,7 @@ function placePanel(s) {
 /** Une ligne du menu ; `notice` : la nouvelle du bas du panneau, que la ligne ne répète pas. */
 function row(item, notice) {
   const li = document.createElement('li');
-  li.className = ['row', item.selected && 'selected', item.open && 'open', item.disabled && 'disabled'].filter(Boolean).join(' ');
+  li.className = ['row', item.selected && 'selected', item.open && 'open', item.disabled && 'disabled', item.attention && 'attention'].filter(Boolean).join(' ');
   li.addEventListener('click', () => act({ op: 'item', index: item.index }));
   const label = document.createElement('span');
   label.className = 'row-label';

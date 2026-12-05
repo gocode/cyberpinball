@@ -829,7 +829,7 @@ Cyber Pinball les télécharge **à la demande seulement**, jamais d'office.
   La source est citée dans le plan, sur la fiche du média (« Source : VPinMediaDB (github.com/superhac/vpinmediadb), téléchargé le … », puis l'adresse du fichier) et ici.
 - **Deux entrées** :
   - fiche d'une table > « Médias du jeu » > « Chercher les médias » : tout ce que VPinMediaDB a pour ce jeu ;
-  - menu système > « Tables » > « Trouver les médias manquants » : ce qui manque à chaque table, une table par dossier.
+  - menu système > « Tables » > « Médias et ROM » > « Trouver les médias manquants » : ce qui manque à chaque table, une table par dossier.
     D'ici, un média existant n'est jamais remplacé, et une table reconnue au titre seulement n'est pas servie d'office.
 - **Correspondance** : par le `VPSId` du `.info`.
   Sinon, par le nom de la table (titre, initiales, fabricant, année) rapproché de la base VPS (section « Base VPS »), qui donne l'identifiant.

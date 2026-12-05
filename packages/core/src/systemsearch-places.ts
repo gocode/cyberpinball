@@ -70,7 +70,7 @@ export const SEARCH_PLACES: readonly SearchPlace[] = [
   { parent: 'add-table', target: tLater('Depuis une autre installation…'), keywords: tLater('popper pinballx pinbally reprendre') },
   { parent: 'add-table', target: tLater('Depuis un ami…') },
   { parent: 'add-table', target: tLater('Récupérés et attendus') },
-  { parent: 'add-table', target: tLater('Mises à jour des tables') },
+  { parent: 'table-updates', target: tLater('Vérifier maintenant'), alt: [tLater('Vérification en cours…')] },
   { parent: 'add-table', target: tLater('Comptes des sites'), keywords: tLater('vpuniverse vpforums connexion') },
   { parent: 'roms', target: tLater('Ranger les ROM dans la bibliothèque') },
   { parent: 'roms', target: tLater('Mettre toutes les ROM inutilisées à la corbeille') },

@@ -511,16 +511,16 @@ function renderCrop(c) {
   let drag;
   stage.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
-    const r = stage.getBoundingClientRect();
-    drag = { x: e.clientX, y: e.clientY, w: r.width, h: r.height, dx: 0, dy: 0 };
+    drag = { x: e.clientX, y: e.clientY, w: stage.offsetWidth, h: stage.offsetHeight, dx: 0, dy: 0 };
     stage.setPointerCapture(e.pointerId);
     stage.classList.add('dragging');
   });
   stage.addEventListener('pointermove', (e) => {
     if (!drag) return;
     const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-    drag.dx = clamp((e.clientX - drag.x) / drag.w, -c.box.left, 1 - c.box.left - c.box.width);
-    drag.dy = clamp((e.clientY - drag.y) / drag.h, -c.box.top, 1 - c.box.top - c.box.height);
+    const moved = CyberScroll.unturn(e.clientX - drag.x, e.clientY - drag.y);
+    drag.dx = clamp(moved.x / drag.w, -c.box.left, 1 - c.box.left - c.box.width);
+    drag.dy = clamp(moved.y / drag.h, -c.box.top, 1 - c.box.top - c.box.height);
     place({ ...c.box, left: c.box.left + drag.dx, top: c.box.top + drag.dy });
   });
   const release = () => {
@@ -1933,7 +1933,8 @@ function revealSelection(root, screen) {
  */
 function clearStickyHeads() {
   for (const head of document.querySelectorAll('.lib-content > .lib-tabs, .lib-content > .health-head')) {
-    const height = head.getBoundingClientRect?.().height || 0;
+    // Hauteur de mise en page : plateau tourné, la boîte à l'écran donne la largeur à la place.
+    const height = head.offsetHeight || 0;
     // Pas encore mis en page (ou caché) : la réserve de library.css tient en attendant.
     if (!height) continue;
     const list = head.parentElement;

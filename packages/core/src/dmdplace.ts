@@ -277,6 +277,12 @@ export interface DmdMenuHost {
    * SSF), réglé par pas de 5 comme les deux volumes ci-dessus. Absent ou vide : lignes cachées. Six lignes au plus.
    */
   outputVolumes?: { label: string; volume: number; note: string }[];
+  /**
+   * Nouvelle version de la table chez VPS (table-updates.ts) : la ligne « Mise à jour disponible », en tête et
+   * signalée, ce qui change (« version 1.1 → 1.2 »). Absente : ligne cachée. `queued` : déjà choisie, son
+   * écran s'ouvrira à la fin de la partie (le menu ne quitte pas la partie).
+   */
+  update?: { text: string; queued?: boolean };
 }
 
 /** Lignes « Sortie » : une par sortie audio réglable (six au plus), libellé donné par l'hôte. */
@@ -285,7 +291,7 @@ type OutItemId = (typeof OUT_IDS)[number];
 const outIndex = (id: DmdItemId): number => OUT_IDS.indexOf(id as OutItemId);
 
 /** Lignes du menu, dans l'ordre. */
-export type DmdItemId = 'screen' | 'moveX' | 'moveY' | 'width' | 'height' | 'format' | 'shown' | 'save' | 'general' | 'recenter3d' | 'intensity3d' | 'tableVolume' | 'volume' | 'musicVolume' | 'pupVolume' | OutItemId | 'framing' | 'vpx' | 'resume';
+export type DmdItemId = 'screen' | 'moveX' | 'moveY' | 'width' | 'height' | 'format' | 'shown' | 'save' | 'general' | 'recenter3d' | 'intensity3d' | 'tableVolume' | 'volume' | 'musicVolume' | 'pupVolume' | OutItemId | 'framing' | 'vpx' | 'resume' | 'update';
 
 const ITEMS: readonly { id: DmdItemId; label: () => string }[] = [
   { id: 'screen', label: () => t('Écran') },
@@ -309,10 +315,13 @@ const ITEMS: readonly { id: DmdItemId; label: () => string }[] = [
   { id: 'framing', label: () => t('Cadrage de cette table (menu de VPX › Point of View)') },
   { id: 'vpx', label: () => t('Tous les réglages de VPX') },
   { id: 'resume', label: () => t('Reprendre la partie') },
+  // Montrée en tête du panneau (sa propre section), mais dernière ici : les flippers passent de
+  // « Reprendre la partie » à elle, puis à « Écran », dans l'ordre où on les voit en boucle.
+  { id: 'update', label: () => t('Mise à jour disponible') },
 ];
 
 /** Ligne montrée dans cette partie : « Recentrer la vue 3D » seulement quand la Vision 3D est activée. */
-const shown = (host: DmdMenuHost, id: DmdItemId) => (outIndex(id) >= 0 ? host.outputVolumes?.[outIndex(id)] !== undefined : id === 'volume' ? host.playfieldVolume !== undefined : id === 'musicVolume' ? host.backglassVolume !== undefined : id === 'tableVolume' ? host.tableVolume !== undefined : id === 'pupVolume' ? host.pupVolume !== undefined : (id !== 'recenter3d' && id !== 'intensity3d') || host.vision3d !== undefined);
+const shown = (host: DmdMenuHost, id: DmdItemId) => (id === 'update' ? host.update !== undefined : outIndex(id) >= 0 ? host.outputVolumes?.[outIndex(id)] !== undefined : id === 'volume' ? host.playfieldVolume !== undefined : id === 'musicVolume' ? host.backglassVolume !== undefined : id === 'tableVolume' ? host.tableVolume !== undefined : id === 'pupVolume' ? host.pupVolume !== undefined : (id !== 'recenter3d' && id !== 'intensity3d') || host.vision3d !== undefined);
 
 /** Lignes qui règlent la place du DMD (le reste : enregistrer, quitter). */
 const PLACE_ITEMS: readonly DmdItemId[] = ['screen', 'moveX', 'moveY', 'width', 'height', 'format', 'shown'];
@@ -359,7 +368,9 @@ export type DmdMenuOutcome =
   | { tableVolume: number }
   | { pupVolume: number }
   /** Volume de la sortie `index` changé (déjà dans l'hôte) : le mémoriser et l'appliquer ; le menu reste ouvert. */
-  | { outputVolume: { index: number; volume: number } };
+  | { outputVolume: { index: number; volume: number } }
+  /** « Mise à jour disponible » choisie : son écran s'ouvrira à la fin de la partie ; le menu reste ouvert. */
+  | { update: true };
 
 export interface DmdMenuState {
   item: number;
@@ -479,6 +490,8 @@ function valueOf(host: DmdMenuHost, s: DmdMenuState, id: DmdItemId): string {
       const out = host.outputVolumes?.[outIndex(id)];
       return out ? mixText(out.volume) : '';
     }
+    case 'update':
+      return host.update?.queued ? t('à la fin de la partie') : (host.update?.text ?? '');
     default:
       return '';
   }
@@ -544,6 +557,11 @@ function open(host: DmdMenuHost, s: DmdMenuState): DmdMenuOutcome {
       return leave(s, 'vpx');
     case 'resume':
       return leave(s, 'resume');
+    case 'update':
+      // Le menu ne quitte pas la partie : l'écran de mise à jour de la table l'attend à sa fin.
+      if (host.update) host.update.queued = true;
+      s.notice = t('L’écran de mise à jour de cette table s’ouvrira à la fin de la partie. Rien n’est téléchargé sans toi.');
+      return { update: true };
     case 'moveX':
     case 'moveY':
     case 'width':
@@ -769,7 +787,8 @@ export function dmdMenuAction(host: DmdMenuHost, s: DmdMenuState, action: DmdMen
 export interface DmdMenuPanel {
   title: string;
   detail: string;
-  sections: { title: string; items: { index: number; label: string; value: string; selected: boolean; open: boolean; disabled?: string }[] }[];
+  /** `attention` : ligne mise en avant, pastille rouge (« Mise à jour disponible »). */
+  sections: { title: string; items: { index: number; label: string; value: string; selected: boolean; open: boolean; disabled?: string; attention?: boolean }[] }[];
   choices?: { label: string; selected: boolean }[];
   leaving?: { title: string; choices: { label: string; selected: boolean }[] };
   hint: string;
@@ -800,7 +819,7 @@ export function dmdMenuPanel(host: DmdMenuHost, s: DmdMenuState, keyLabel: (code
   const line = (index: number) => {
     const it = ITEMS[index]!;
     const disabled = itemBlocked(host, s, it.id);
-    return { index, label: outIndex(it.id) >= 0 ? t('Sortie : {name}', { name: host.outputVolumes?.[outIndex(it.id)]?.label ?? '' }) : it.label(), value: valueOf(host, s, it.id), selected: index === s.item && !s.leaving, open: index === s.item && Boolean(s.mode), ...(disabled && { disabled }) };
+    return { index, label: outIndex(it.id) >= 0 ? t('Sortie : {name}', { name: host.outputVolumes?.[outIndex(it.id)]?.label ?? '' }) : it.label(), value: valueOf(host, s, it.id), selected: index === s.item && !s.leaving, open: index === s.item && Boolean(s.mode), ...(disabled && { disabled }), ...(it.id === 'update' && !host.update?.queued && { attention: true }) };
   };
   const indices = (ids: readonly DmdItemId[]) => ITEMS.map((it, i) => (ids.includes(it.id) ? i : -1)).filter((i) => i >= 0);
   const prev = keyLabel(host.keys.previous);
@@ -827,6 +846,7 @@ export function dmdMenuPanel(host: DmdMenuHost, s: DmdMenuState, keyLabel: (code
     title: t('Réglages en partie'),
     detail: t('{table} · configuration « {configuration} »', { table: host.table, configuration: host.configuration }),
     sections: [
+      ...(shown(host, 'update') ? [{ title: t('Table'), items: indices(['update']).map(line) }] : []),
       {
         title: host.ownPlace ? t('Position du DMD · réglée pour cette table') : t('Position du DMD · position générale'),
         items: indices(PLACE_ITEMS).map(line),

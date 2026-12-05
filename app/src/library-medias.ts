@@ -308,12 +308,18 @@ export function createMedias(ctx: MediasContext) {
     return (_t: TableEntry, kind: 'backglass' | 'dmd') => (kind === 'backglass' ? s.b2s?.backglass?.file : s.b2s?.dmd?.file);
   }
 
+  /** Images tirées des .directb2s d'une table, déclarées à elle pour le contrôle parental. */
+  function own(table: TableEntry, ...sets: ({ backglass?: { file: string }; dmd?: { file: string } } | undefined)[]): void {
+    for (const set of sets) for (const image of [set?.backglass, set?.dmd]) if (image) host.ownMedia?.(table, image.file);
+  }
+
   /** Image du .directb2s extraite en tâche de fond (des dizaines de Mo), puis l'écran se redessine. */
   function startB2s(s: Session, table: TableEntry): Promise<B2sImages | undefined> {
     if (s.b2sDone) return s.b2sDone;
     const name = inventory(table.file, !samePath(table.folder, ctx.tablesDir())).backglass;
     if (!name) return (s.b2sDone = Promise.resolve(undefined));
     return (s.b2sDone = b2sImages(path.join(table.folder, name), b2sCacheDir(host.dataDir)).then((images) => {
+      own(table, images);
       s.b2s = images;
       if (session === s) ctx.changed();
       return images;
@@ -333,7 +339,9 @@ export function createMedias(ctx: MediasContext) {
       const name = path.basename(file);
       const loaded = name === inv.backglass;
       const images = (loaded ? await startB2s(s, table) : await b2sImages(file, b2sCacheDir(host.dataDir))) ?? {};
-      out.push({ name, loaded, images, lit: await b2sLitImages(file, b2sCacheDir(host.dataDir)) });
+      const lit = await b2sLitImages(file, b2sCacheDir(host.dataDir));
+      own(table, images, lit);
+      out.push({ name, loaded, images, lit });
     }
     return out;
   }

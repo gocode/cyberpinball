@@ -71,6 +71,7 @@ const ENTRY_KEYWORDS: Partial<Record<SystemEntryId, () => string>> = {
   roms: () => t('rom pinmame'),
   'all-tables': () => t('liste bibliothèque jeux'),
   'add-table': () => t('installer importer nouvelle table télécharger pinball fx future pinball zen'),
+  'table-updates': () => t('nouvelle version vps mettre à jour récente'),
   cabinet: () => t('boutons écrans son langue assistant'),
   'vpx-settings': () => t('visual pinball réglages graphismes nudge physique'),
   'dmd-screen': () => t('fulldmd dmd seul'),

@@ -455,6 +455,19 @@ export function tableMediaDir(table: TableEntry): string {
   return path.join(table.folder, 'medias');
 }
 
+/** Dossier des médias fabriqués d'une table (made-media.ts), sous medias\. */
+export function madeMediaDir(table: TableEntry): string {
+  return path.join(tableMediaDir(table), MADE_MEDIA_DIR);
+}
+
+/**
+ * Tous les dossiers d'une table où resolveMedia prend un fichier : le protocole des fenêtres les
+ * sert tous (allowedMediaDirs) et rien de plus profond. Un nouveau sous-dossier s'ajoute ici.
+ */
+export function servedTableMediaDirs(table: TableEntry): string[] {
+  return [tableMediaDir(table), madeMediaDir(table)];
+}
+
 /** Nom du .vpx sans extension : premier nom cherché (règle commune de VPX, FileLayout l. 58-61). */
 function vpxName(table: TableEntry): string {
   return tableBaseName(table.file);
@@ -777,7 +790,7 @@ export function resolveMedia(table: TableEntry, root: string, type: MediaType, o
     if (music && fs.existsSync(music)) return done('rom', [music], info.type);
   }
   // Média fabriqué par Cyber Pinball (made-media.ts) : à défaut de tout vrai média de la table.
-  const made = path.join(tableMediaDir(table), MADE_MEDIA_DIR, mediaFileName(table, info.type, 'png'));
+  const made = path.join(madeMediaDir(table), mediaFileName(table, info.type, 'png'));
   if (fs.existsSync(made)) return done('made', [made], info.type);
   const byDefault = findDefault(root, info, skipped);
   if (byDefault.length) return done('default', byDefault, info.type);

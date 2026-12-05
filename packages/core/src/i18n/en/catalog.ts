@@ -221,18 +221,12 @@ export const messages: Record<string, string> = {
   '{n} connectés sur {total}': '{n} of {total} signed in',
   'Connecte-toi une fois à chaque site, avec ton propre compte : la connexion est gardée d’un démarrage à l’autre, comme dans un navigateur. Cyber Pinball ne voit ni ne garde aucun mot de passe. « Récupérer » ouvre la page du site, et c’est toi qui cliques sur Télécharger.':
     'Sign in once to each site, with your own account: the sign-in is kept from one start to the next, as in a browser. Cyber Pinball never sees or keeps any password. “Get” opens the site’s page, and you click Download yourself.',
-  'Recherche des mises à jour…': 'Checking for updates…',
-  'Réessaie quand la borne est reliée à Internet.': 'Try again once the cabinet is online.',
-  'Mises à jour : table {n} sur {total}…': 'Updates: table {n} of {total}…',
   'Mises à jour des tables': 'Table updates',
   '{n} table à mettre à jour': '{n} table to update',
   '{n} tables à mettre à jour': '{n} tables to update',
   'Tout est à jour': 'Everything is up to date',
-  'D’après la provenance notée à l’installation, ou l’auteur et la version écrits dans la table. Valider ouvre ce qu’il faut pour la nouvelle version ; rien n’est téléchargé d’office.': 'Based on the source noted at install, or the author and version written in the table. Confirm opens what the new version takes; nothing is downloaded automatically.',
   '{version} : {reason}': '{version}: {reason}',
   'Mise à jour': 'Update',
-  'Aucune mise à jour connue': 'No known updates',
-  'Les tables installées sans provenance ni version écrite dedans ne peuvent pas être comparées.': 'Tables installed with no source and no version written inside can’t be compared.',
 
   // app/src/acquire-window.ts
   'Téléchargement de {file}…': 'Downloading {file}…',

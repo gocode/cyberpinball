@@ -9,7 +9,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
-import { MADE_MEDIA_DIR, mediaFileName, mediaMemory, setMediaMemory, tableMediaDir, type MediaType } from './medias';
+import { madeMediaDir, mediaFileName, mediaMemory, setMediaMemory, type MediaType } from './medias';
 import { readInfo, type TableEntry } from './tables';
 
 /** Version de la recette du fronton fabriqué : un fronton d'une version plus ancienne se refait. */
@@ -29,7 +29,7 @@ export interface MadeMediaNote {
 
 /** Où se range le média fabriqué de ce type (toujours un PNG). */
 export function madeMediaPath(table: TableEntry, type: MediaType): string {
-  return path.join(tableMediaDir(table), MADE_MEDIA_DIR, mediaFileName(table, type, 'png'));
+  return path.join(madeMediaDir(table), mediaFileName(table, type, 'png'));
 }
 
 /** Le média fabriqué de ce type, s'il existe. */
