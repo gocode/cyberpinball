@@ -34,6 +34,7 @@ import {
   type FlagView,
   type ImportPlan,
   type KnownTable,
+  type VersionChoice,
   type NavigationKeys,
   type ObservedDisplay,
   type PlayfieldOrientation,
@@ -796,6 +797,8 @@ export type Screen =
       vpsChoices: Map<string, string | null>;
       /** Option choisie par PuP-Pack (PackPlan.key). */
       pupChoices: Map<string, string>;
+      /** Un autre .vpx d'un jeu installé, par table (VersionQuestion.key) : à part, ou à la place d'un autre. */
+      versionChoices: Map<string, VersionChoice>;
       /** Écrans de la borne, pour l'option des PuP-Packs. */
       cabinet?: PupCabinet;
       /** Version gardée par ROM (RomImport.key) : empreinte du contenu choisi. */
@@ -838,6 +841,7 @@ export type Screen =
     }
   | { kind: 'addChoice'; plan: AddPlan; key: string }
   | { kind: 'addPupChoice'; plan: AddPlan; key: string }
+  | { kind: 'addVersionChoice'; plan: AddPlan; key: string }
   /** Bibliothèque de ROM : vue globale. */
   | { kind: 'roms'; scan?: RomLibraryScan }
   /** Rangement des ROM existantes dans la bibliothèque : plan à valider. */

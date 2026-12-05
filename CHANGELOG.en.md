@@ -9,6 +9,11 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- Two games sharing a title but from another manufacturer or era (Data East's and Zaccaria's "Time Machine") are no longer merged into one folder on import: each has its own images, backglass and settings.
+- When you add another version of a game already installed, you choose "Keep both" (it gets its own folder and its place on the wheel) or "Update" (it replaces an installed version).
+- Two games already mixed in one folder are reported by the diagnostic, which gives the other game its own folder in one click.
+- In "Table files", a .vpx that shares its folder can be given its own: "Give it its own folder".
+- "Already installed" and media import no longer confuse two games of the same name.
 - You choose the order of the wheel medallions (Juke-box, Applications, Games, Community, Arena, Collections): System menu > Tables > Wheel > "Wheel medallions". Confirm picks up a medallion, the flippers move it, Confirm puts it down.
 - The same screen replaces the six "shown / hidden" lines: move a medallion below the last one to hide it, move it back up to restore it.
 - FullDMD screen: when a table backglass already shows the game score and messages itself (Back to the Future, for instance), the VPX DMD no longer draws them a second time on top. Cyber Pinball sets this before the game, for that table only; if you turn "ScoreView DMD overlay" back on for it, your choice is kept.

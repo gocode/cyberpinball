@@ -8,6 +8,9 @@ export const messages: Record<string, string> = {
   'VPX a signalé une erreur pendant cette partie.': 'VPX reported one error during this game.',
   'VPX a signalé {n} erreurs pendant cette partie.': 'VPX reported {n} errors during this game.',
   // packages/core/src/doctor.ts
+  'Lui donner son dossier « {target} »': 'Give it its own folder “{target}”',
+  'Un autre jeu dans le même dossier': 'Another game in the same folder',
+  '{file} n’est pas le jeu de « {folder} » : ils partagent le fronton, les médias, le PuP-Pack et les statistiques.': '{file} is not the game of “{folder}”: they share the backglass, media, PuP-Pack and statistics.',
   'Table hors de son propre dossier': 'Table outside its own folder',
   'Son coupé pour cette table': 'Sound muted for this table',
   '« {folder} » était dans le dossier de « {table} », qui ne le charge pas : il revient à cette table.': '“{folder}” was in the folder of “{table}”, which does not load it: it goes back to this table.',

@@ -200,14 +200,16 @@ test('plan d’installation : nouvelle version d’une table installée, retrouv
   const folder = path.join(tablesDir, 'T2 maison');
   write(path.join(folder, 'T2.vpx'), 'vpx');
   const file = write(path.join(root, 'usb', 'Terminator 2 (Williams 1991) VPW 1.25.vpx'), 'vpx');
-  const plan = planImport([{ path: file, mode: 'copy' }], {
-    tablesDir,
-    vps: db,
-    existing: [{ folder, title: 'T2 maison', roms: [], vpsId: 'BunvWvh9' }],
-  });
+  const options = { tablesDir, vps: db, existing: [{ folder, title: 'T2 maison', roms: [], vpsId: 'BunvWvh9' }] };
+  const plan = planImport([{ path: file, mode: 'copy' }], options);
   assert.equal(plan.tables.length, 1);
-  assert.equal(plan.tables[0]!.folder, folder);
-  assert.equal(plan.tables[0]!.isNew, false);
+  // Reconnue : le choix est posé ; sans réponse, elle est gardée à part.
+  const version = plan.tables[0]!.version!;
+  assert.equal(version.installedFolder, folder);
+  assert.equal(plan.tables[0]!.isNew, true);
+  const update = planImport([{ path: file, mode: 'copy' }], { ...options, versionChoices: new Map([[version.key, { mode: 'update', file: path.join(folder, 'T2.vpx') }]]) });
+  assert.equal(update.tables[0]!.folder, folder);
+  assert.equal(update.tables[0]!.isNew, false);
 });
 
 test('plan d’installation sans base VPS : noms déduits des fichiers, comme avant', () => {

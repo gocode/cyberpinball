@@ -5,6 +5,7 @@
 // Pilotage aux boutons de la borne (flippers : choisir, Valider : confirmer, Retour :
 // revenir), au clavier ou à la souris (clics envoyés par le rendu).
 
+import { versionChoiceScreen, versionPlanRow } from './version-choice';
 import type { MenuEntries, MenuField } from './phone-remote';
 import { createPhoneRemoteMenu, remoteBlock } from './phone-remote-menu';
 import { periodLabel, rankingScoreboardView, scopeLabel, scoreboardView, scoresSummary } from './scoreboard-menu';
@@ -237,6 +238,7 @@ import { repairMojibake,
   type ZenTable,
   type TableEntry,
   type TablePlan,
+  type VersionChoice,
   type VpsDb,
   type VpsGame,
   type VpsRefresh,
@@ -1975,6 +1977,18 @@ export function createLibrary(host: LibraryHost) {
     doctor: (table) => openDoctor(table.file),
     roms: () => openRoms(),
     leave: () => leave(),
+    readScript: (file, work) =>
+      task(t('Lecture du script de {file}…', { file: path.basename(file) }), async () => {
+        const exe = host.vpxExe();
+        const script = exe ? await readScript(exe, file, host.dataDir) : cachedScript(file, host.dataDir);
+        if (exe) host.windows().get('playfield')?.focus();
+        work(script);
+      }),
+    moved: (file) => {
+      reloadTables(file);
+      const table = find(file);
+      if (table) openSheet(table, t('Elle a son propre dossier : {folder}', { folder: path.basename(table.folder) }));
+    },
   });
 
   // « Jouer et enregistrer » de la fiche, et l'écran du retour de la partie enregistrée.
@@ -2748,6 +2762,8 @@ export function createLibrary(host: LibraryHost) {
         return buildChoice(screen as Extract<Screen, { kind: 'addChoice' }>);
       case 'addPupChoice':
         return buildPupChoice(screen as Extract<Screen, { kind: 'addPupChoice' }>);
+      case 'addVersionChoice':
+        return buildVersionChoice(screen as Extract<Screen, { kind: 'addVersionChoice' }>);
       case 'roms':
         return buildRoms(screen as Extract<Screen, { kind: 'roms' }>);
       case 'romMigrate':
@@ -5160,7 +5176,7 @@ export function createLibrary(host: LibraryHost) {
       // Avec d'autres fichiers : le dossier est gardé aussi, le plan d'ajout s'ouvre pour le reste.
       pinballFx3Folder.use(fx3.install, { via: 'import', show: false });
     }
-    const s: AddPlan = { kind: 'addPlan', mode, scripts: new Map(), existing: [], vpsChoices: new Map(), pupChoices: new Map(), romChoices: new Map(), cabinet: pupCabinet(loadCabinet(host.dataDir)), acquisition, journey, fromHub, target, back, vpxChoices: new Map(), ...(vpxHints?.size ? { vpxHints } : {}) };
+    const s: AddPlan = { kind: 'addPlan', mode, scripts: new Map(), existing: [], vpsChoices: new Map(), pupChoices: new Map(), versionChoices: new Map(), romChoices: new Map(), cabinet: pupCabinet(loadCabinet(host.dataDir)), acquisition, journey, fromHub, target, back, vpxChoices: new Map(), ...(vpxHints?.size ? { vpxHints } : {}) };
     go(s);
     void task(t('Analyse des fichiers…'), async () => {
       s.prepared = await prepareImport(paths, mode, path.join(host.dataDir, 'staging'));
@@ -5290,6 +5306,8 @@ export function createLibrary(host: LibraryHost) {
         return {
           folder: t.folder,
           title: t.title,
+          manufacturer: t.info.Info?.Manufacturer ?? t.manufacturer,
+          year: t.info.Info?.Year ?? t.year,
           roms: facts?.roms ?? [],
           dmdFolder: facts?.dmdFolder,
           pupNames: expectedPackNames(facts),
@@ -5317,6 +5335,7 @@ export function createLibrary(host: LibraryHost) {
       vpsChoices: s.vpsChoices,
       cabinet: s.cabinet,
       pupChoices: s.pupChoices,
+      versionChoices: s.versionChoices,
       romLibrary: layout()!.roms,
       romChoices: s.romChoices,
       vpsGame: s.acquisition?.gameId,
@@ -5327,7 +5346,7 @@ export function createLibrary(host: LibraryHost) {
     s.space = importSpace(s.plan, { sizes: (s.sizes ??= new Map()), scan: s.linkScan });
   }
 
-  type Pending = { kind: 'vps' | 'pup'; key: string };
+  type Pending = { kind: 'vps' | 'pup' | 'version'; key: string };
 
   /**
    * Ce que l'utilisateur doit encore trancher : jeu VPS incertain, option de
@@ -5337,6 +5356,7 @@ export function createLibrary(host: LibraryHost) {
     const pending: Pending[] = [];
     for (const t of s.plan?.tables ?? []) {
       if (t.vps && !t.vps.confident && !t.vps.decided && t.vps.candidates.length) pending.push({ kind: 'vps', key: t.vps.key });
+      if (t.version && !t.version.choice) pending.push({ kind: 'version', key: t.version.key });
       for (const p of t.steps.flatMap((st) => (st.pack ? [st.pack] : []))) {
         if (packNeedsChoice(p)) pending.push({ kind: 'pup', key: p.key });
       }
@@ -5345,7 +5365,23 @@ export function createLibrary(host: LibraryHost) {
   }
 
   function choiceScreen(s: AddPlan, pending: Pending): Screen {
-    return pending.kind === 'vps' ? { kind: 'addChoice', plan: s, key: pending.key } : { kind: 'addPupChoice', plan: s, key: pending.key };
+    const kinds = { vps: 'addChoice', pup: 'addPupChoice', version: 'addVersionChoice' } as const;
+    return { kind: kinds[pending.kind], plan: s, key: pending.key };
+  }
+
+  function buildVersionChoice(c: Extract<Screen, { kind: 'addVersionChoice' }>): Built {
+    const s = c.plan;
+    const back = () => go(s, planCursor(s));
+    const table = s.plan?.tables.find((x) => x.version?.key === c.key);
+    if (!table) return { heading: t('Table introuvable'), sections: [], actions: [{ label: t('Retour au plan'), run: back }], back };
+    const decide = (choice: VersionChoice) => {
+      s.versionChoices.set(c.key, choice);
+      replan(s);
+      const next = pendingChoices(s)[0];
+      if (next) go(choiceScreen(s, next));
+      else go(s, planCursor(s));
+    };
+    return versionChoiceScreen(table, decide, back);
   }
 
   function packOf(s: AddPlan, key: string): { table: TablePlan; pack: PackPlan } | undefined {
@@ -5551,6 +5587,11 @@ export function createLibrary(host: LibraryHost) {
             run: () => go({ kind: 'addChoice', plan: s, key }, chosen >= 0 ? chosen : tp.vps!.decided ? tp.vps!.candidates.length : 0),
           });
         }
+      }
+      if (tp.version) {
+        const key = tp.version.key;
+        rows.push({ ...versionPlanRow(tp), action: 2 + choiceActions.length });
+        choiceActions.push({ label: t('Mettre à jour ou garder les deux'), detail: path.basename(tp.folder), run: () => go({ kind: 'addVersionChoice', plan: s, key }) });
       }
       // Le VPX de la table, seulement quand un autre VPX est dans Menu système > Ma borne > VPX > Autres versions de VPX.
       if (others.length && tp.steps.some((st) => st.kind === 'table')) {

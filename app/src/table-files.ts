@@ -7,12 +7,15 @@
 
 import * as path from 'node:path';
 import {
+  applyOps,
   formatDateTime,
   formatSize,
   KIND_LABELS,
+  planOwnFolder,
   t,
   tableContents,
   tn,
+  trashDirFor,
   type FileKind,
   type Layout,
   type TableContents,
@@ -34,6 +37,10 @@ export interface TableFilesContext {
   doctor(table: TableEntry): void;
   roms(): void;
   leave(): void;
+  /** Lit le script d'un .vpx (VPX au besoin), l'écran occupé pendant ce temps. */
+  readScript(file: string, work: (script: ScriptResult | undefined) => void): Promise<void>;
+  /** La table a changé de dossier : la liste est relue, `file` sélectionné. */
+  moved(file: string): void;
 }
 
 const TONES: Record<TableFileEntry['state'], Tone> = { ok: 'ok', info: 'info', warning: 'warning', error: 'error', quiet: 'quiet' };
@@ -116,10 +123,24 @@ export function createTableFiles(ctx: TableFilesContext) {
       if (entry.library) rows.push({ text: t('Bibliothèque'), detail: entry.library });
       const actions: Action[] = [];
       if (entry.kind === 'rom') actions.push({ label: t('Bibliothèque de ROM'), detail: t('Chaque ROM, ses tables, sa taille'), run: ctx.roms });
+      // Un .vpx qui partage ce dossier avec un autre jeu ou une autre version peut avoir le sien.
+      const own = entry.kind === 'table' && !entry.missing ? planOwnFolder(entry.path, ctx.tablesDir()) : undefined;
+      if (own) actions.push({ label: t('Lui donner son dossier « {target} »', { target: path.basename(own.folder) }), detail: t('Ses images, son fronton, son favori et ses statistiques'), run: () => void giveOwnFolder(entry.path) });
       if (entry.state === 'warning' || entry.state === 'error') actions.push({ label: t('Diagnostiquer et réparer'), tone: 'warning', run: () => ctx.doctor(table) });
       actions.push({ label: t('Retour aux fichiers'), run: back });
       return { heading: entry.name, subheading: `${KIND_LABELS[entry.kind]} · ${table.title}`, sections: [{ rows }], actions, back, variant: 'facts' };
     }, undefined, table.file);
+  }
+
+  /** Sort un .vpx d'un dossier partagé, avec ce que son script demande (tableversions.ts). */
+  async function giveOwnFolder(vpx: string): Promise<void> {
+    await ctx.readScript(vpx, (script) => {
+      if (!script || 'error' in script) throw new Error(t('Son script n’a pas pu être lu : rien ne dit quels fichiers doivent la suivre.'));
+      const plan = planOwnFolder(vpx, ctx.tablesDir(), script);
+      if (!plan) return;
+      applyOps(plan.ops, { trashDir: trashDirFor(ctx.layout()!.trash, `Diagnostic ${path.basename(path.dirname(vpx))}`) }); // i18n-ignore : nom de dossier
+      ctx.moved(path.join(plan.folder, path.basename(vpx)));
+    });
   }
 
   return { open, contentsOf, summary };

@@ -20,7 +20,7 @@ import {
   type MediaFrontend,
   type RecognizedMedia,
 } from './mediaimport';
-import type { MediaType } from './medias';
+import { mediaTypeInfo, type MediaType } from './medias';
 import {
   analysePack,
   chooseVariant,
@@ -51,6 +51,7 @@ import { compatFixesApplicable, compatFixesFound } from './scriptcompat';
 import { scriptCode } from './vbscript';
 import { readVpxScript } from './vpxinfo';
 import { disabledPacks, PUP_DISABLED_FOLDER, PUP_FOLDER } from './pupdisabled';
+import { distinctGames, folderVersions, identityOfName, identityOfNames, inheritedParts, namedLike, versionFolderName, type GameIdentity } from './tableversions';
 
 export interface ImportSource {
   /** File or folder on the disk (an archive already unpacked is a folder). */
@@ -80,6 +81,8 @@ export interface ImportSource {
 export interface KnownTable {
   folder: string;
   title: string;
+  manufacturer?: string;
+  year?: number;
   roms: string[];
   /** DMD folder loaded by its script (ProjectFolder of FlexDMD or UltraDMD). */
   dmdFolder?: string;
@@ -92,6 +95,8 @@ export interface KnownTable {
 }
 
 export interface PlanOptions {
+  /** Answer to "update or keep both", per table (key VersionQuestion.key). */
+  versionChoices?: Map<string, VersionChoice>;
   tablesDir: string;
   /** Script of each .vpx to import (key: path in lower case), read by the application. */
   scripts?: Map<string, ScriptFacts>;
@@ -232,6 +237,20 @@ export function packNeedsChoice(pack: Pick<PackPlan, 'decided' | 'variants' | 'c
   return pack.choice.reason !== 'remembered' || pack.failedBats.length > 0;
 }
 
+/** What becomes of a .vpx added to a game already installed: its own folder, or the replacement of one of its .vpx. */
+export type VersionChoice = { mode: 'separate' } | { mode: 'update'; file: string };
+
+/** The import brings another .vpx of an installed game. Without a choice, the plan shows both kept. */
+export interface VersionQuestion {
+  /** Key of the table in the plan (first incoming .vpx). */
+  key: string;
+  /** Folder of the installed game. */
+  installedFolder: string;
+  /** Its .vpx files, any of which the new one can replace. */
+  installed: string[];
+  choice?: VersionChoice;
+}
+
 /** What the VPS database says about a new table. */
 export interface TableVps {
   /** Key of the table in the plan (first .vpx), to remember the choice. */
@@ -292,6 +311,9 @@ export interface TablePlan {
   warnings: string[];
   /** Absent without a VPS database, and for an addition without a table. */
   vps?: TableVps;
+  version?: VersionQuestion;
+  /** Update of a version: the old .vpx goes to the recycle bin, what was named like it takes the new name. */
+  replaced?: { vpx: string; renames: { from: string; to: string }[]; trash: string[] };
   /** Cyber Pinball .vbs files (PuP-Pack turned on) to write or to remove. */
   scripts: ScriptPatchPlan[];
   /** Alias lines to add to pinmame\alias.txt: the ROM taken over under the name VPinMAME gave it. */
@@ -365,6 +387,7 @@ interface Game {
   vps?: TableVps;
   /** VPS game kept, or the one of the .info of an installed table. */
   vpsId?: string;
+  version?: VersionQuestion;
 }
 
 export function planImport(sources: ImportSource[], opts: PlanOptions): ImportPlan {
@@ -394,6 +417,7 @@ export function planImport(sources: ImportSource[], opts: PlanOptions): ImportPl
     }
     games = games.filter((g) => g === target || !g.isNew);
   }
+  for (const g of games) askVersion(g, opts);
 
   // With the library, a ROM does not belong to a table: it goes to the library.
   const romItems: { item: Item; owner?: Game }[] = [];
@@ -661,12 +685,22 @@ function collect(src: ImportSource, pkg: number, items: Item[], ignored: string[
  */
 function groupGames(vpx: Item[], items: Item[], packages: { name: string; isPack: boolean }[], opts: PlanOptions): Game[] {
   let groups: Item[][] = [];
-  for (const item of vpx) {
+  // Names that say their manufacturer or year first: a bare name joins one of them without bridging two games.
+  const said = (i: Item) => Boolean(vpxIdentity(i).manufacturer || vpxIdentity(i).year);
+  const apart = (a: Item[], b: Item[]) => a.some((x) => b.some((y) => distinctGames(vpxIdentity(x), vpxIdentity(y))));
+  for (const item of [...vpx.filter(said), ...vpx.filter((i) => !said(i))]) {
     const related = (o: Item) => vpxKey(o) === vpxKey(item) || (o.pkg === item.pkg && packages[item.pkg]!.isPack && versionsOfOneGame(o, item, packages[item.pkg]!.name));
-    const matching = groups.filter((g) => g.some(related));
     // Merged when it links several groups (A ~ B, B ~ C): the order of the files changes nothing.
-    groups = groups.filter((g) => !matching.includes(g));
-    groups.push([...matching.flat(), item]);
+    // Never two different games, even through a file that resembles both.
+    let merged = [item];
+    const used: Item[][] = [];
+    for (const g of groups.filter((g) => g.some(related))) {
+      if (apart(g, merged)) continue;
+      merged = [...g, ...merged];
+      used.push(g);
+    }
+    groups = groups.filter((g) => !used.includes(g));
+    groups.push(merged);
   }
   const games = groups.map((group) => describeGame(group, items, packages, opts));
   // Existing tables: an addition (ROM alone, PuP videos...) may be intended for them.
@@ -677,6 +711,7 @@ function groupGames(vpx: Item[], items: Item[], packages: { name: string; isPack
       others: [],
       key: nameKey(known.title),
       title: known.title,
+      ...knownIdentity(known),
       folderName: path.basename(known.folder),
       folder: known.folder,
       isNew: false,
@@ -688,6 +723,42 @@ function groupGames(vpx: Item[], items: Item[], packages: { name: string; isPack
     });
   }
   return games;
+}
+
+/** Manufacturer and year a .vpx says: by its name, otherwise by its folder in the import. */
+function vpxIdentity(item: Item): GameIdentity {
+  return identityOfNames(path.basename(item.path, path.extname(item.path)), item.parents.at(-1));
+}
+
+/** Manufacturer and year of an installed table: its .info, otherwise its folder's name. */
+function knownIdentity(known: KnownTable): GameIdentity {
+  const folder = identityOfName(path.basename(known.folder));
+  return { manufacturer: known.manufacturer ?? folder.manufacturer, year: known.year ?? folder.year };
+}
+
+/**
+ * Another .vpx of a game already installed: each version has its own folder (backglass, media,
+ * PuP-Pack, sounds, settings, favourite), unless the player says it replaces one.
+ */
+function askVersion(game: Game, opts: PlanOptions): void {
+  if (!game.vpx.length || game.isNew) return;
+  const installed = folderVersions(game.folder);
+  const incoming = game.vpx.map((v) => path.basename(v.path).toLowerCase());
+  // The same file name again: a refresh of that version.
+  if (!installed.length || installed.some((f) => incoming.includes(f.toLowerCase()))) return;
+  const key = game.vpx[0]!.path.toLowerCase();
+  const choice = opts.versionChoices?.get(key);
+  game.version = { key, installedFolder: game.folder, installed: installed.map((f) => path.join(game.folder, f)), ...(choice ? { choice } : {}) };
+  if (choice?.mode === 'update') return;
+  const base = path.basename(game.vpx[0]!.path, path.extname(game.vpx[0]!.path));
+  game.folderName = versionFolderName(game.folderName, base, game.title, (n) => fs.existsSync(path.join(opts.tablesDir, n)));
+  game.folder = path.join(opts.tablesDir, game.folderName);
+  game.isNew = true;
+  const facts = game.vpx.map((v) => opts.scripts?.get(v.path.toLowerCase()));
+  game.roms = [...new Set(facts.flatMap((f) => f?.roms ?? []))];
+  game.dmdFolders = facts.map((f) => f?.dmdFolder).filter((d): d is string => Boolean(d));
+  game.pupNames = uniqueNames(facts.flatMap((f) => expectedPackNames(f)));
+  game.pupOff = undefined;
 }
 
 function vpxKey(item: Item): string {
@@ -723,9 +794,15 @@ function describeGame(vpx: Item[], items: Item[], packages: { name: string; isPa
   const folderName = tableFolderName(named.title, named.manufacturer, named.year);
   const keys = [nameKey(named.title), nameKey(fromFiles.title)];
   const folders = [folderName, fromFiles.folderName].map((f) => f.toLowerCase());
-  const known = (opts.existing ?? []).find(
-    (k) => (game && k.vpsId === game.id) || folders.includes(path.basename(k.folder).toLowerCase()) || keys.includes(nameKey(k.title)),
+  const matching = (opts.existing ?? []).filter(
+    (k) => (game && k.vpsId === game.id) || folders.includes(path.basename(k.folder).toLowerCase()) || (keys.includes(nameKey(k.title)) && !distinctGames(named, knownIdentity(k))),
   );
+  // Several folders of this game (its versions): the one that has this .vpx, then the one of this name.
+  const files = vpx.map((v) => path.basename(v.path).toLowerCase());
+  const known =
+    matching.find((k) => folderVersions(k.folder).some((f) => files.includes(f.toLowerCase()))) ??
+    matching.find((k) => folders.includes(path.basename(k.folder).toLowerCase())) ??
+    matching[0];
   return {
     vpx,
     others: [],
@@ -784,6 +861,10 @@ function assign(item: Item, games: Game[], packages: { name: string; isPack: boo
   const inPackage = games.filter((g) => g.vpx.some((v) => v.pkg === item.pkg));
   if (inPackage.length === 1 && packages[item.pkg]!.isPack) return inPackage[0];
   if (item.media) return assignMedia(item.media, games, vps);
+  // Named exactly like the .vpx of one table: its backglass, its settings.
+  const own = path.basename(item.path).replace(/\.[^.]+$/, '').toLowerCase();
+  const stemmed = games.filter((g) => g.vpx.some((v) => path.basename(v.path, path.extname(v.path)).toLowerCase() === own));
+  if (stemmed.length === 1) return stemmed[0];
   // 2. Named like the ROM of a table (ROM, colours, alternative sounds, PuP videos),
   // or like the pack its script loads.
   const name = (item.kind === 'pup' ? packOrigin(item) : (item.rom?.name ?? path.basename(item.path).replace(/\.[^.]+$/, ''))).toLowerCase();
@@ -807,13 +888,15 @@ function assign(item: Item, games: Game[], packages: { name: string; isPack: boo
     if (byPack) return byPack;
   }
   // 3. Named like the table.
+  const said = identityOfNames(name, parent);
+  const fits = games.filter((g) => !distinctGames(said, g));
   const key = nameKey(parseTableName(name).title);
   if (key.length >= 3) {
-    const byName = games.find((g) => g.key.length >= 3 && (key === g.key || key.startsWith(g.key) || g.key.startsWith(key)));
+    const byName = fits.find((g) => g.key.length >= 3 && (key === g.key || key.startsWith(g.key) || g.key.startsWith(key)));
     if (byName) return byName;
   }
   // 4. A single new table in the import: everything goes to it.
-  const fresh = games.filter((g) => g.isNew);
+  const fresh = fits.filter((g) => g.isNew);
   return fresh.length === 1 ? fresh[0] : undefined;
 }
 
@@ -840,9 +923,10 @@ function assignMedia(media: RecognizedMedia, games: Game[], vps?: VpsDb): Game |
   for (const n of names) {
     const key = nameKey(parseTableName(n).title);
     if (key.length < 3) continue;
+    const fits = games.filter((g) => !distinctGames(identityOfName(n), g));
     const byTitle =
-      only(games.filter((g) => key === g.key || key === nameKey(g.title))) ??
-      only(games.filter((g) => g.key.length >= 3 && (key.startsWith(g.key) || g.key.startsWith(key))));
+      only(fits.filter((g) => key === g.key || key === nameKey(g.title))) ??
+      only(fits.filter((g) => g.key.length >= 3 && (key.startsWith(g.key) || g.key.startsWith(key))));
     if (byTitle) return byTitle;
   }
   if (vps) {
@@ -1073,6 +1157,19 @@ function buildTablePlan(game: Game, opts: PlanOptions, linkedRoms: string[] = []
   if (Object.keys(cp).length) info.CyberPinball = cp;
   else delete info.CyberPinball;
   if (!game.isNew && !game.vpx.length && !steps.length) warnings.push(t('Rien à ajouter à cette table.'));
+  // Its own folder: what the script asks for and the import does not bring comes from the installed version.
+  if (game.version && !samePath(game.version.installedFolder, game.folder)) {
+    const facts = opts.scripts?.get(game.version.key);
+    const base = path.basename(game.vpx[0]!.path, path.extname(game.vpx[0]!.path));
+    for (const part of inheritedParts(game.version.installedFolder, facts, { folder: game.folder, vpxBase: base, sameGame: true })) {
+      const to = path.join(game.folder, part.target);
+      if (steps.some((s) => samePath(s.to, to) || (part.kind === 'backglass' && s.kind === 'backglass'))) continue;
+      if (part.kind === 'rom' && linkedRoms.includes(romKey(path.basename(part.from)))) continue;
+      if (part.kind === 'media' && steps.some((s) => s.media && part.target.toLowerCase().includes(`(${mediaTypeInfo(s.media.type).type.toLowerCase()})`))) continue;
+      steps.push({ kind: part.kind, from: part.from, source: path.relative(opts.tablesDir, part.from), to, target: part.target, mode: 'copy', link: true, isDir: part.isDir, renamed: path.basename(part.from) !== path.basename(to), replaces: fs.existsSync(to) });
+    }
+  }
+  const replaced = replacedVersion(game, steps);
   const scripts = planScriptPatches(game, steps, opts, warnings);
 
   return {
@@ -1090,8 +1187,34 @@ function buildTablePlan(game: Game, opts: PlanOptions, linkedRoms: string[] = []
     warnings,
     vps: game.vps,
     scripts,
+    ...(game.version ? { version: game.version } : {}),
+    ...(replaced ? { replaced } : {}),
     ...(romAliases.length ? { romAliases } : {}),
   };
+}
+
+/**
+ * Update of an installed version: its .vpx goes to the recycle bin; its backglass, settings and
+ * point of view take the name of the new one, unless the import brings them; its script (.vbs) does
+ * not carry over to another table file.
+ */
+function replacedVersion(game: Game, steps: ImportStep[]): TablePlan['replaced'] {
+  const choice = game.version?.choice;
+  if (choice?.mode !== 'update') return undefined;
+  const old = path.basename(choice.file);
+  if (!game.version!.installed.some((f) => samePath(f, choice.file))) return undefined;
+  const oldBase = old.replace(/\.vpx$/i, '');
+  const newBase = path.basename(game.vpx[0]!.path, path.extname(game.vpx[0]!.path));
+  const renames: { from: string; to: string }[] = [];
+  const trash: string[] = [];
+  for (const name of namedLike(game.folder, old)) {
+    const from = path.join(game.folder, name);
+    if (name.toLowerCase() === old.toLowerCase()) continue;
+    const to = path.join(game.folder, `${newBase}${name.slice(oldBase.length)}`);
+    if (/\.vbs$/i.test(name) || fs.existsSync(to) || steps.some((s) => samePath(s.to, to))) trash.push(from);
+    else renames.push({ from, to });
+  }
+  return { vpx: choice.file, renames, trash };
 }
 
 /**
@@ -1204,6 +1327,10 @@ export function applyImport(plan: TablePlan, ctx: ImportContext): void {
     if (s.pack) ops.push(...packOps(s.to, s.pack));
   }
   applyOps(ops, ctx);
+  if (plan.replaced) {
+    const { vpx, renames, trash } = plan.replaced;
+    applyOps([...renames.map((r): FileOp => ({ op: 'move', ...r })), ...[...trash, vpx].filter((p) => fs.existsSync(p)).map((p): FileOp => ({ op: 'trash', path: p }))], ctx);
+  }
   applyOps(
     (plan.scripts ?? []).map((s): FileOp => (s.content !== undefined ? { op: 'write', path: s.to, content: s.content, encoding: 'latin1' } : { op: 'trash', path: s.to })),
     ctx,

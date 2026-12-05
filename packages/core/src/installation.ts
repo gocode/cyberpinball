@@ -27,6 +27,7 @@ import { mediaGameNames, scanInstallation, type IncomingMedia } from './mediaimp
 import { historicAlias, parseAliases, type AliasLine } from './romalias';
 import { isRomZip } from './romzip';
 import { nameKey } from './tablefiles';
+import { distinctGames, identityOfName, identityOfNames, type GameIdentity } from './tableversions';
 import type { ImportSource } from './tableimport';
 import { parseTableName } from './tables';
 import { extractVpReg, readVpRegStorages, vpRegStorageNames } from './vpreg';
@@ -539,7 +540,10 @@ export function tableHome(vpx: string, layout: InstallationLayout): { dir: strin
   if ([layout.pupVideos, ...layout.pinmameDirs, ...layout.mediaRoots, layout.musicDir].some((p) => p && isInside(p, dir))) return undefined;
   const all = vpxUnder(dir, 3, 50);
   const own = titleKey(path.basename(vpx, path.extname(vpx)));
-  if (!all.every((v) => sameGame(titleKey(path.basename(v, path.extname(v))), own))) return undefined;
+  const stem = (v: string) => path.basename(v, path.extname(v));
+  // Another game of the same title ("Time Machine" of Data East and of Zaccaria): not a version.
+  const identity = identityOfName(stem(vpx));
+  if (!all.every((v) => sameGame(titleKey(stem(v)), own) && !distinctGames(identity, identityOfName(stem(v))))) return undefined;
   return { dir, others: all.filter((v) => !samePath(v, vpx)) };
 }
 
@@ -960,10 +964,15 @@ export function companionLabel(part: Companion['part']): string {
 }
 
 /** Title of an installation table already present in the cabinet? By the name of the .vpx or the title. */
-export function alreadyInstalled(table: InstallationTable, installed: { title: string; files: string[] }[]): boolean {
+export function alreadyInstalled(table: InstallationTable, installed: ({ title: string; files: string[] } & GameIdentity)[]): boolean {
   const key = nameKey(table.title);
   const file = path.basename(table.vpx).toLowerCase();
-  return installed.some((i) => nameKey(i.title) === key || i.files.some((f) => path.basename(f).toLowerCase() === file));
+  return installed.some((i) => {
+    if (i.files.some((f) => path.basename(f).toLowerCase() === file)) return true;
+    // The same title from another manufacturer or era is another game.
+    const identity = i.manufacturer || i.year ? i : identityOfNames(...i.files.map((f) => path.basename(f)));
+    return nameKey(i.title) === key && !distinctGames(table, identity);
+  });
 }
 
 // ---------------------------------------------------------------------------

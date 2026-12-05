@@ -30,6 +30,7 @@ import {
 import { isPupFolderName } from './pupdisabled';
 import { nameKey } from './tablefiles';
 import { parseTableName, type TableEntry, tableBaseName } from './tables';
+import { distinctGames } from './tableversions';
 import { matchVps, type VpsDb } from './vps';
 
 /** D'où vient la façon de ranger un média : un autre frontend, ou le nom « (Type) » de VPX. */
@@ -396,7 +397,8 @@ export function matchMediaGame(game: string, tables: InstalledTable[], vps?: Vps
     const p = parseTableName(n);
     const key = nameKey(p.title);
     if (key.length < 2) continue;
-    let found = tables.filter((t) => nameKey(t.title) === key);
+    // Never to a table of the same title that is another game.
+    let found = tables.filter((t) => nameKey(t.title) === key && !distinctGames(p, t));
     if (found.length > 1 && p.manufacturer) found = found.filter((t) => !t.manufacturer || nameKey(t.manufacturer) === nameKey(p.manufacturer!));
     if (found.length > 1 && p.year) found = found.filter((t) => !t.year || t.year === p.year);
     const r = one(found, 'title');

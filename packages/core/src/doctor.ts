@@ -98,6 +98,7 @@ import { b2sWithoutBackglass } from './b2simage';
 import { dofRomNumbers, tableDofIni, tableIniMasksGlobal, type DofSetup } from './dof';
 import { playBlockers, playSeverity } from './playable';
 import { isVpxTable, parseTableName, readInfo, type TableEntry } from './tables';
+import { planOwnFolder } from './tableversions';
 import { findTableIni } from './vpx-settings';
 import { hasOwnCabinetView, importedViewFinding, touchesCabinetView } from './tableview';
 import { povViewFinding } from './povview';
@@ -128,6 +129,7 @@ export interface Fix {
 export const FINDING_CODES = [
   'managedVpxCom',
   'outsideFolder',
+  'otherGameInFolder',
   'folderMangled',
   'scriptOverride',
   'scriptPatchStale',
@@ -712,6 +714,25 @@ function variableValue(code: string, name: string, depth: number): string | unde
   return undefined;
 }
 
+/**
+ * Another game in this folder: they share the backglass, the media, the PuP-Pack, the favourite and the
+ * statistics. One more version of the same game is a choice, not a defect: its own folder is offered in
+ * the table's files (table-files.ts). Without the script, nothing tells what must follow: no fix offered.
+ */
+function otherGameFinding(entry: TableEntry, ctx: DoctorContext): Finding | undefined {
+  const facts = ctx.script && !('error' in ctx.script) ? ctx.script : undefined;
+  const own = planOwnFolder(entry.file, ctx.tablesDir, facts);
+  if (!own?.otherGame) return undefined;
+  const params = { file: path.basename(entry.file), folder: path.basename(entry.folder), target: path.basename(own.folder) };
+  return {
+    code: 'otherGameInFolder',
+    severity: 'warning',
+    title: t('Un autre jeu dans le même dossier'),
+    detail: t('{file} n’est pas le jeu de « {folder} » : ils partagent le fronton, les médias, le PuP-Pack et les statistiques.', params),
+    fix: facts ? { label: t('Lui donner son dossier « {target} »', params), ops: own.ops } : undefined,
+  };
+}
+
 export function diagnose(entry: TableEntry, ctx: DoctorContext): Finding[] {
   // The table diagnosis reads VPX tables (script, ROM, PuP-Pack, backglass, VPX settings). A table from another
   // program (Pinball FX, Future Pinball...) has none of that: no finding, never a false
@@ -775,6 +796,10 @@ export function diagnose(entry: TableEntry, ctx: DoctorContext): Finding[] {
       },
     });
   }
+
+  // 1 ter. Another game stored in the folder of this one (tableversions.ts).
+  const otherGame = ownFolder ? otherGameFinding(entry, ctx) : undefined;
+  if (otherGame) findings.push(otherGame);
 
   // 1 bis. Table saved by a more recent VPX than the one that plays it (vpx-format.ts): the game would fail.
   const tooNew = tooNewFinding(entry, ctx);
