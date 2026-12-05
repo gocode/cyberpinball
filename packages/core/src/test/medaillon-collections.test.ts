@@ -88,7 +88,7 @@ function harness() {
   return { item, c, screens, events, last, pick };
 }
 
-test('Start sur le médaillon : la liste des collections ; Start sur l’une l’affiche sur la roue, Exit revient au médaillon', () => {
+test('Valider sur le médaillon : la liste des collections ; Valider sur l’une l’affiche sur la roue, Retour revient au médaillon', () => {
   const h = harness();
   h.item.openFromWheel(
     () => h.events.push('médaillon'),
@@ -96,7 +96,7 @@ test('Start sur le médaillon : la liste des collections ; Start sur l’une l�
   );
   const built = h.last();
   assert.equal(built.heading, 'Collections');
-  assert.match(built.lead ?? '', /Exit revient au médaillon/);
+  assert.match(built.lead ?? '', /Retour revient au médaillon/);
   assert.equal(h.screens[0]!.at, 0, 'le curseur sur la collection montrée');
   assert.deepEqual(
     built.sections.flatMap((s) => s.rows.map((r) => r.text)),

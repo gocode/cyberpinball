@@ -9,7 +9,7 @@ import { EventEmitter } from 'node:events';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { addOwnEntry, GAME_CATALOG, GameInstallError, loadGames, navigationProblems, saveGames, zoneSwitchKeys, type ButtonsSource, type GameScreen } from '..';
+import { addOwnEntry, GAME_CATALOG, GameInstallError, loadGames, moveGameEntry, navigationProblems, saveGames, zoneSwitchKeys, type ButtonsSource, type GameScreen } from '..';
 
 const APP_DIST = path.join(__dirname, '..', '..', '..', '..', 'app', 'dist');
 const { createGamesMenu } = require(path.join(APP_DIST, 'jeux-menu.js'));
@@ -104,7 +104,9 @@ function setup(opts: Options = {}) {
   if (opts.own) {
     const exe = path.join(temp('faux-jeu'), 'jeu.exe');
     if (opts.own.program !== null) fs.writeFileSync(exe, opts.own.program ?? 'MZ');
-    saveGames(dataDir, addOwnEntry({ version: 1, games: [] }, { name: 'Mon jeu', exe, profile: 'course', screen: opts.own.screen ?? 'backglass' }).store);
+    // Placé en tête par le joueur, devant Diapason : Valider sur la grille ouvre son jeu.
+    const added = addOwnEntry(loadGames(dataDir), { name: 'Mon jeu', exe, profile: 'course', screen: opts.own.screen ?? 'backglass' });
+    saveGames(dataDir, moveGameEntry(added.store, added.id, -1));
   }
   const f = fakeSystem(opts.obeys ?? 'close', opts.window ?? true);
   const screens: (() => any)[] = [];

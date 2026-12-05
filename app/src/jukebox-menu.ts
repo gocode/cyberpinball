@@ -160,7 +160,7 @@ interface ImportState {
   prefer?: string;
   /** D'où vient le lien : téléphone ou clavier (saisie), fenêtre « Récupérer », playlists du compte. */
   from: 'prompt' | 'recuperer' | 'compte' | 'recherche';
-  /** Où ramènent « Annuler » et Exit (les résultats d'une recherche) ; absent : la gestion. */
+  /** Où ramènent « Annuler » et Retour (les résultats d'une recherche) ; absent : la gestion. */
   back?: () => void;
   phase: 'analyzing' | 'ready' | 'failed' | 'done';
   abort?: AbortController;
@@ -308,7 +308,7 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
 
   /**
    * Gestes de retour, une seule fonction par destination : l'action « Retour » d'un écran et son
-   * Exit sont alors le même geste, et le bouton en tête nomme la bonne destination (library.ts, backLabel).
+   * Retour sont alors le même geste, et le bouton en tête nomme la bonne destination (library.ts, backLabel).
    */
   const returns = new Map<string, () => void>();
   const to = (key: string, go: () => void) => returns.get(key) ?? (returns.set(key, go), go);
@@ -318,11 +318,11 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
   const toStart = (prefer?: string) => to(`start:${prefer ?? ''}`, () => openImportStart(prefer));
 
   /**
-   * D'où la gestion a été ouverte : du lecteur (« Gestion du Juke-box », Start sur le médaillon sans
-   * playlist), où Exit ramène, ou du menu système (son raccourci « Juke-box »), où il ramène.
+   * D'où la gestion a été ouverte : du lecteur (« Gestion du Juke-box », Valider sur le médaillon sans
+   * playlist), où Retour ramène, ou du menu système (son raccourci « Juke-box »), où il ramène.
    */
   let from: 'player' | 'system' = 'player';
-  /** Exit de la gestion : le lecteur sur la playlist choisie, la roue s'il n'y a aucune playlist, ou le menu système. */
+  /** Retour de la gestion : le lecteur sur la playlist choisie, la roue s'il n'y a aucune playlist, ou le menu système. */
   const back = () => {
     flash = undefined;
     if (from === 'system') return host.openSystem();
@@ -331,7 +331,7 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
   };
   /** Chaque écran a l'interface propre du Juke-box ; `trail` : d'où l'on vient. */
   const app = (trail?: string) => (trail ? { trail } : {});
-  /** Une action indisponible : grisée, sa raison en détail, rien au Start. */
+  /** Une action indisponible : grisée, sa raison en détail, rien au Valider. */
   const quiet = (reason: string) => ({ tone: 'quiet' as const, detail: reason });
 
   // ---------- « Menu système > Juke-box » ----------
@@ -393,7 +393,7 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
     }
     sections.push({ kind: 'jb-global', options: true, rows: global });
 
-    // Les playlists, en cartes ; Start ouvre ses morceaux.
+    // Les playlists, en cartes ; Valider ouvre ses morceaux.
     const cursor = host.cursor();
     const rows: Row[] = [];
     for (const p of s.playlists) {
@@ -448,7 +448,7 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
         },
       ],
     });
-    // Exit : le lecteur (ouverte de lui), ou le menu système (son raccourci).
+    // Retour : le lecteur (ouverte de lui), ou le menu système (son raccourci).
     add({ label: from === 'player' && s.playlists.length ? t('Retour au lecteur') : t('Retour'), icon: 'back', key: 'back', run: back });
     return {
       heading: t('Tes playlists'),
@@ -486,7 +486,7 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
     }, problem);
   }
 
-  /** Réordonner : flippers déplacent la playlist, Start enregistre, Exit annule (l'ordre d'avant revient). */
+  /** Réordonner : flippers déplacent la playlist, Valider enregistre, Retour annule (l'ordre d'avant revient). */
   function openReorder(id: string): void {
     const before = store().playlists.map((p) => p.id);
     const restore = () => {
@@ -508,7 +508,7 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
         heading: t('Réordonner'),
         icon: 'sort',
         subheading: playlistOf(id)?.name,
-        lead: t('Flippers : monter ou descendre la playlist · Start : enregistrer · Exit : annuler. L’ordre est celui des MagnaSave dans le Juke-box.'),
+        lead: t('Flippers : monter ou descendre la playlist · Valider : enregistrer · Retour : annuler. L’ordre est celui des MagnaSave dans le Juke-box.'),
         variant: 'jukebox jukebox-order', app: app(),
         sections: [{ kind: 'jb-playlists', rows }],
         actions: [
@@ -518,7 +518,7 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
           { label: t('Annuler'), icon: 'close', key: 'cancel', run: cancel },
         ],
         back: cancel,
-        hint: t('Flippers : déplacer · Start : enregistrer · Exit : annuler'),
+        hint: t('Flippers : déplacer · Valider : enregistrer · Retour : annuler'),
         keys: (input: Input) => {
           if (input.type !== 'keyDown') return false;
           const k = host.keys();
@@ -815,7 +815,7 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
   }
 
   /**
-   * « Déplacer vers… », « Copier vers… » : les autres playlists, Start choisit ; « Nouvelle playlist… »
+   * « Déplacer vers… », « Copier vers… » : les autres playlists, Valider choisit ; « Nouvelle playlist… »
    * en crée une (de la qualité de l'origine). Une playlist qui a déjà le morceau est grisée, avec sa
    * raison : rien n'est doublé. Le morceau en cours de lecture continue sans coupure (le lecteur suit).
    */
@@ -1167,7 +1167,7 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
 
   /**
    * Connexion dans Edge : Edge s'ouvre sur l'écran des navigateurs ; cet écran dit quoi faire et
-   * attend qu'il se ferme (« J'ai fini », Exit, ou la croix d'Edge), puis revient au compte.
+   * attend qu'il se ferme (« J'ai fini », Retour, ou la croix d'Edge), puis revient au compte.
    */
   function openSignIn(backTo: () => void): void {
     const opened = host.signIn?.();
@@ -1196,7 +1196,7 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
           rows: [
             { text: where, detail: t('Connecte-toi à YouTube avec ton compte Google, puis ferme Edge.'), icon: 'account', tone: 'ok' },
             ...(phone ? [] : [{ text: t('Au téléphone'), detail: t('Le pavé tactile est la souris d’Edge, le clavier y tape.'), icon: 'phone' as const }]),
-            { text: t('Avec les boutons de la borne'), detail: t('Flippers : champ précédent ou suivant · Start : Entrée · Exit : fermer Edge'), icon: 'gamepad' },
+            { text: t('Avec les boutons de la borne'), detail: t('Flippers : champ précédent ou suivant · Valider : Entrée · Retour : fermer Edge'), icon: 'gamepad' },
           ],
         });
         if (opened.notice) sections.push({ kind: 'jb-flash', rows: [{ text: opened.notice, tone: 'warning', icon: 'alert' }] });
@@ -1223,7 +1223,7 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
     });
   }
 
-  /** Les playlists du compte : J'aime, À regarder plus tard, puis les siennes ; Start ouvre l'import. */
+  /** Les playlists du compte : J'aime, À regarder plus tard, puis les siennes ; Valider ouvre l'import. */
   function openMine(prefer?: string, backTo?: () => void): void {
     const account = host.account;
     if (!account) return;
@@ -1445,7 +1445,7 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
       host.redraw();
     };
 
-    // Les morceaux : Start coche ou décoche (on passe alors à « Choisir les morceaux »).
+    // Les morceaux : Valider coche ou décoche (on passe alors à « Choisir les morceaux »).
     const entries = analysis.entries.map((e) => {
       const checked = !e.unavailable && (!choices.chosen || choices.chosen.has(e.id));
       const at = add({ label: e.title, key: `entry:${e.id}`, run: () => (e.unavailable ? undefined : set({ chosen: toggleChoice(choices.chosen, analysis, e.id) })) });
@@ -1566,7 +1566,7 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
     }, problem);
   }
 
-  /** La playlist existante qui reçoit l'import : une liste, Start choisit. */
+  /** La playlist existante qui reçoit l'import : une liste, Valider choisit. */
   function chooseTarget(state: ImportState): void {
     const build = (): Built => {
       const usage = jb.usage();
@@ -1657,7 +1657,7 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
   }
 
   return {
-    /** Menu système > Juke-box : un raccourci vers la gestion, dont Exit ramène au menu système. */
+    /** Menu système > Juke-box : un raccourci vers la gestion, dont Retour ramène au menu système. */
     item: {
       get detail() {
         return detail();
@@ -1669,7 +1669,7 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
     },
     /** Un écran de la gestion (ou sa saisie) est affiché : le fronton montre l'affiche du Juke-box, le DMD ses points. */
     active: () => asking || picking || Boolean(shown && host.showing(shown)),
-    /** La gestion, ouverte du lecteur (« Gestion du Juke-box ») : Exit y ramène. */
+    /** La gestion, ouverte du lecteur (« Gestion du Juke-box ») : Retour y ramène. */
     open: (focus?: string) => open(focus, 'player'),
     /** Import d'un lien venu d'ailleurs (« Récupérer ») : l'écran d'import s'ouvre sur son analyse. */
     importLink: (link: string) => startImport(link, 'recuperer'),

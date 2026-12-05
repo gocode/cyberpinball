@@ -54,7 +54,7 @@ export function collectionsPoster(collections: Pick<CollectionsMenu, 'list' | 'c
     heading: `${current.label} · ${tn(current.tables.length, '{n} table', '{n} tables')}`,
     ...(named.length ? { detail: t('Aussi : {names}', { names: [...named, ...(more ? [`+${more}`] : [])].join(', ') }) } : {}),
     tagline: t('Favoris, fabricants, décennies, les tiennes.'),
-    start: t('Start'),
+    start: t('Valider'),
     open: t('Choisir une collection'),
   };
 }
@@ -138,7 +138,7 @@ export function createCollectionsItem(host: {
     const keys = host.keysLabel();
     actions.push({
       label: t('Boutons des collections'),
-      detail: keys ? t('{keys} sur la roue · Start pour en choisir d’autres', { keys }) : t('Aucun bouton pour l’instant : Start pour en choisir deux'),
+      detail: keys ? t('{keys} sur la roue · Valider pour en choisir d’autres', { keys }) : t('Aucun bouton pour l’instant : Valider pour en choisir deux'),
       tone: keys ? undefined : 'warning',
       icon: 'button',
       run: () => host.captureKeys(reopen),
@@ -147,7 +147,7 @@ export function createCollectionsItem(host: {
     return {
       heading: t('Collections'),
       icon: 'star',
-      lead: from ? t('Start affiche la collection sur la roue ; Exit revient au médaillon.') : t('La roue ne montre que les tables de la collection choisie. Start l’affiche ; sur la roue, les boutons des collections passent de l’une à l’autre.'),
+      lead: from ? t('Valider affiche la collection sur la roue ; Retour revient au médaillon.') : t('La roue ne montre que les tables de la collection choisie. Valider l’affiche ; sur la roue, les boutons des collections passent de l’une à l’autre.'),
       sections,
       actions,
       back,
@@ -302,7 +302,7 @@ export function tableCollectionsAction(host: {
                   host.redraw();
                 },
               }) - 1;
-            return { text: m.name, detail: on ? t('Dans cette collection · Start pour l’en retirer') : t('Start pour l’y ajouter'), icon: on ? 'check' : 'list', tone: on ? 'ok' : undefined, action: index, pick: true };
+            return { text: m.name, detail: on ? t('Dans cette collection · Valider pour l’en retirer') : t('Valider pour l’y ajouter'), icon: on ? 'check' : 'list', tone: on ? 'ok' : undefined, action: index, pick: true };
           });
           actions.push({
             label: t('Nouvelle collection…'),

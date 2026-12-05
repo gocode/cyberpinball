@@ -95,7 +95,8 @@ function footer(parts) {
   for (const [label, code] of parts) {
     const hint = el('span', 'hint');
     const m = /^(.+?) ?: (.+)$/.exec(label);
-    if (m) hint.append(el('span', `cap${/^start\b/i.test(m[1]) ? ' start' : ''}`, m[1]), el('span', 'what', m[2]));
+    // La pastille de Valider se détache en vert (.cap.confirm), dans la langue affichée.
+    if (m) hint.append(el('span', `cap${m[1].toLowerCase().startsWith(t('Valider').toLowerCase()) ? ' confirm' : ''}`, m[1]), el('span', 'what', m[2]));
     else hint.append(el('span', 'what', label));
     if (code) hint.dataset.act = JSON.stringify({ type: 'key', code });
     box.append(hint);
@@ -1449,10 +1450,10 @@ function drawPlayfield(s) {
     const keys = el('div', 'keys');
     keys.append(keysTable(t('Dans le front-end'), s.menuKeys), keysTable(t('Pendant une partie'), s.gameKeys));
     // Exit seul dans le badge : le nom du bouton de l'aide (« Bouton 14 du joystick ») n'y tient pas ; il ferme aussi.
-    cover.append(keys, footer([[t('Exit : fermer'), s.nav.exit]]));
+    cover.append(keys, footer([[t('Retour : fermer'), s.nav.exit]]));
   } else if (s.phase === 'confirmQuit') {
     cover = el('section', 'overlay');
-    cover.append(el('h1', '', t('Quitter Cyber Pinball ?')), el('div', 'lead', t('Start : quitter · Exit : rester')));
+    cover.append(el('h1', '', t('Quitter Cyber Pinball ?')), el('div', 'lead', t('Valider : quitter · Retour : rester')));
   } else if (s.phase === 'message' && s.message?.wizard) {
     cover = el('section', 'overlay');
     cover.append(wizardCard(s.message.wizard));
@@ -1469,11 +1470,11 @@ function drawPlayfield(s) {
     // automatique déjà parti (l'encart le dit), il n'ajoute plus que des détails.
     const report = s.message.report ? [[s.message.report.notified ? t('Flipper : ajouter des détails pour les développeurs') : t('Flipper : envoyer un rapport aux développeurs'), s.nav.next]] : [];
     // Partie échouée : Start mène au parcours « Ce qu'il manque pour jouer » (clic compris).
-    if (s.message.action === 'journey') cover.append(footer([[t('Start : voir ce qu’il manque pour jouer'), s.nav.confirm], [t('Exit : revenir au front-end'), s.nav.exit], ...report]));
+    if (s.message.action === 'journey') cover.append(footer([[t('Valider : voir ce qu’il manque pour jouer'), s.nav.confirm], [t('Retour : revenir au front-end'), s.nav.exit], ...report]));
     // Arrêt reconnu (script de la table, VPX fermé) : rien ne manque, Start relance la table, ou ouvre la partie entre amis.
-    else if (s.message.action === 'no-pup') cover.append(footer([[t('Start : rejouer sans le PuP-Pack'), s.nav.confirm], [t('Exit : revenir au front-end'), s.nav.exit], ...report]));
-    else if (s.message.action === 'replay') cover.append(footer([[t('Start : rejouer la table'), s.nav.confirm], [t('Exit : revenir au front-end'), s.nav.exit], ...report]));
-    else if (s.message.action === 'live') cover.append(footer([[t('Start : voir la partie entre amis'), s.nav.confirm], [t('Exit : revenir au front-end'), s.nav.exit], ...report]));
+    else if (s.message.action === 'no-pup') cover.append(footer([[t('Valider : rejouer sans le PuP-Pack'), s.nav.confirm], [t('Retour : revenir au front-end'), s.nav.exit], ...report]));
+    else if (s.message.action === 'replay') cover.append(footer([[t('Valider : rejouer la table'), s.nav.confirm], [t('Retour : revenir au front-end'), s.nav.exit], ...report]));
+    else if (s.message.action === 'live') cover.append(footer([[t('Valider : voir la partie entre amis'), s.nav.confirm], [t('Retour : revenir au front-end'), s.nav.exit], ...report]));
     else if (!s.message.action) cover.append(footer([[t('Revenir au front-end'), s.nav.exit], ...report]));
   }
   // Constat bref (configuration de la borne changée, mise à jour installée) : il s'efface seul.

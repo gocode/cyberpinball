@@ -48,15 +48,15 @@ export function createNightModeMenu(host: NightModeMenuHost) {
     const rows: Record<RowKey, Action> = {
       on: {
         label: host.on() ? t('Mode nuit : actif') : t('Mode nuit : inactif'),
-        detail: host.on() ? t('Écrans, son, LED et toys suivent tes réglages ci-dessous (Start : désactiver)') : t('Rien ne change tant qu’il est inactif (Start : activer)'),
+        detail: host.on() ? t('Écrans, son, LED et toys suivent tes réglages ci-dessous (Valider : désactiver)') : t('Rien ne change tant qu’il est inactif (Valider : activer)'),
         icon: 'moon',
         run: () => void host.toggle(),
       },
       withHours: {
         label: v.withHours ? t('Lié à l’horaire de la borne : oui') : t('Lié à l’horaire de la borne : non'),
         detail: v.withHours
-          ? t('Le mode s’active de lui-même la nuit de l’horaire, et s’arrête à la fin de la nuit (Start : délier)')
-          : t('Sans lien : seul le bouton ou ce réglage l’active (Start : l’activer la nuit de l’horaire)'),
+          ? t('Le mode s’active de lui-même la nuit de l’horaire, et s’arrête à la fin de la nuit (Valider : délier)')
+          : t('Sans lien : seul le bouton ou ce réglage l’active (Valider : l’activer la nuit de l’horaire)'),
         icon: 'clock',
         run: () => set({ withHours: !v.withHours }),
       },
@@ -80,7 +80,7 @@ export function createNightModeMenu(host: NightModeMenuHost) {
       },
       ledsOff: {
         label: v.ledsOff ? t('LED éteintes : oui') : t('LED éteintes : non'),
-        detail: refusal ? t('Sans effet en partie : {reason}', { reason: refusal }) : t('Éteint toutes les LED pendant le mode nuit (Start : changer)'),
+        detail: refusal ? t('Sans effet en partie : {reason}', { reason: refusal }) : t('Éteint toutes les LED pendant le mode nuit (Valider : changer)'),
         tone: refusal ? 'warning' : undefined,
         icon: 'sun',
         run: () => set({ ledsOff: !v.ledsOff }),
@@ -89,7 +89,7 @@ export function createNightModeMenu(host: NightModeMenuHost) {
         label: v.toysOff ? t('Toys coupés : oui') : t('Toys coupés : non'),
         detail: refusal
           ? t('Sans effet en partie : {reason}', { reason: refusal })
-          : t('Solénoïdes, shaker et autres toys de la borne se taisent pendant les parties (Start : changer)'),
+          : t('Solénoïdes, shaker et autres toys de la borne se taisent pendant les parties (Valider : changer)'),
         tone: refusal ? 'warning' : undefined,
         icon: 'flipper',
         run: () => set({ toysOff: !v.toysOff }),

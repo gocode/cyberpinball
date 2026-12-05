@@ -70,7 +70,7 @@ export function createGuestMenu(host: GuestMenuHost): ProvidedSystemItem {
         actions: [
           {
             label: chosen ? t('Tables proposées : {collection} ({n})', { collection: chosen.label, n: chosen.count }) : t('Tables proposées : toutes'),
-            detail: chosen ? t('Start : choix suivant · les MagnaSave ne changent pas de collection') : t('Start : choix suivant · les MagnaSave passent d’une collection à l’autre'),
+            detail: chosen ? t('Valider : choix suivant · les MagnaSave ne changent pas de collection') : t('Valider : choix suivant · les MagnaSave passent d’une collection à l’autre'),
             icon: chosen ? 'star' : 'tables',
             key: 'guest-collection',
             run: next,

@@ -476,7 +476,7 @@ export function createBackupsMenu(host: BackupsMenuHost) {
       icon: 'drive',
       subheading: t('Vers {where} · {free} libres', { where: placeName(drive), free: formatSize(freeOf(drive) ?? 0) }),
       lead: t('Chaque niveau contient le précédent ; ce qui est déjà sur la destination n’est pas recopié.'),
-      hint: t('Flippers ou Tab : choisir · Start ou Entrée : choisir ce niveau · Exit ou Échap : revenir · souris'),
+      hint: t('Flippers ou Tab : choisir · Valider ou Entrée : choisir ce niveau · Retour ou Échap : revenir · souris'),
       sections: [
         { title: t('Ce qu’on sauvegarde'), options: true, rows },
         { rows: [{ icon: 'info', text: t('Cyber Pinball lui-même n’est pas dans la sauvegarde'), detail: t('Sur un autre PC : installe d’abord Cyber Pinball, puis restaure. Jamais copiés : cache, corbeille, journaux'), tone: 'info' }] },
@@ -780,7 +780,7 @@ export function createBackupsMenu(host: BackupsMenuHost) {
       heading: t('Destination'),
       icon: 'usb',
       subheading: t('Une clé, un disque ou un dossier · le dossier {dir} y est créé', { dir: BACKUP_DIR_NAME }),
-      hint: t('Flippers ou Tab : choisir · Start ou Entrée : choisir cette destination · Exit ou Échap : revenir · souris'),
+      hint: t('Flippers ou Tab : choisir · Valider ou Entrée : choisir cette destination · Retour ou Échap : revenir · souris'),
       sections,
       actions: [
         ...actions,
@@ -1057,7 +1057,7 @@ export function createBackupsMenu(host: BackupsMenuHost) {
       subheading: c.same
         ? t('{level} du {when} · cette borne · rien n’a encore changé', { level: levelLabel(c.backup.manifest.level), when: shortWhen(c.backup.manifest.createdAt) })
         : t('« {name} » · {level} du {when} · une autre borne que celle-ci', { name: c.backup.manifest.cabinet.name, level: levelLabel(c.backup.manifest.level).toLowerCase(), when: shortWhen(c.backup.manifest.createdAt) }),
-      hint: t('Flippers ou Tab : choisir · Start ou Entrée : inclure ou exclure · Exit ou Échap : revenir · souris'),
+      hint: t('Flippers ou Tab : choisir · Valider ou Entrée : inclure ou exclure · Retour ou Échap : revenir · souris'),
       sections,
       actions,
       back: () => host.library.openCustom(buildRestoreList, 0),
@@ -1226,7 +1226,7 @@ export function createBackupsMenu(host: BackupsMenuHost) {
       icon: 'clock',
       subheading: t('Réglages et scores'),
       lead: t('Quand la borne est libre ; une partie lancée passe avant, la sauvegarde reprend après. Pour les tables, « Sauvegarder maintenant ».'),
-      hint: t('Flippers ou Tab : choisir · Start ou Entrée : choisir · Exit ou Échap : revenir · souris'),
+      hint: t('Flippers ou Tab : choisir · Valider ou Entrée : choisir · Retour ou Échap : revenir · souris'),
       sections,
       actions,
       back: () => host.library.openCustom(buildMain, 0),

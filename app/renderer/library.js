@@ -393,7 +393,7 @@ function renderLibrary(v) {
     qr.className = 'lib-actions-qr-code';
     qr.setAttribute('aria-label', v.actionQr.title || t('QR code de la page'));
     // `hint` : un QR qui n'est pas une page (code de récupération du compte) dit lui-même à quoi il sert.
-    li.append(libEl('p', 'lib-actions-qr-title', v.actionQr.title), qr, libEl('p', 'lib-actions-qr-url', v.actionQr.url), libEl('p', 'lib-actions-qr-hint', v.actionQr.hint || t('Start l’ouvre ici. Vise ce code pour l’ouvrir sur ton téléphone.')));
+    li.append(libEl('p', 'lib-actions-qr-title', v.actionQr.title), qr, libEl('p', 'lib-actions-qr-url', v.actionQr.url), libEl('p', 'lib-actions-qr-hint', v.actionQr.hint || t('Valider l’ouvre ici. Vise ce code pour l’ouvrir sur ton téléphone.')));
     actions.append(li);
   }
   body.append(actions);
@@ -1088,7 +1088,7 @@ function newsLine(row, cursor, moved, rank) {
   for (const b of n.badges) head.append(libEl('span', `news-badge ${b.kind}`, b.text));
   text.append(head);
   if (row.detail) text.append(libEl('div', 'news-detail', row.detail));
-  if (row.action === cursor && n.start) text.append(libEl('div', 'news-start', t('Start : {action}', { action: n.start })));
+  if (row.action === cursor && n.start) text.append(libEl('div', 'news-start', t('Valider : {action}', { action: n.start })));
   main.append(text);
   block.append(main);
   // Les réactions des joueurs en bref, sous la ligne comme sous un message : les trois emojis les plus

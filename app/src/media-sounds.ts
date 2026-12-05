@@ -158,7 +158,7 @@ export function createTableSounds(ctx: TableSoundsContext) {
     return {
       heading: t('{label} : {folder}', { label: info.label, folder: folderLabel(folder) }),
       subheading: s.table.title,
-      lead: t('Le son de la carte choisie se joue. Start le prend : copié dans medias\\ à l’enregistrement, l’original reste à sa place. D’une vidéo, seul le son est gardé.'),
+      lead: t('Le son de la carte choisie se joue. Valider le prend : copié dans medias\\ à l’enregistrement, l’original reste à sa place. D’une vidéo, seul le son est gardé.'),
       sections: rows.length ? [{ rows }] : [],
       actions,
       back,

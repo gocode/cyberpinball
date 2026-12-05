@@ -35,7 +35,7 @@
       reel.dataset.identity = identity;
       reel.replaceChildren(...[-1, 0, 1].map((offset) => item(entries[(at + offset + entries.length) % entries.length], offset === 0)));
     }
-    root.querySelector('.surprise-hint').textContent = phase === 'release' ? t('Relâche les deux flippers pour jouer · Exit : annuler') : t('Tirage en cours · Exit : annuler');
+    root.querySelector('.surprise-hint').textContent = phase === 'release' ? t('Relâche les deux flippers pour jouer · Retour : annuler') : t('Tirage en cours · Retour : annuler');
     if (progress < 1) frame = requestAnimationFrame(draw); else frame = undefined;
   }
   window.CyberTableSurprise = {

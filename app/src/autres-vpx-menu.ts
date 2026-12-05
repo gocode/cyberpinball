@@ -225,7 +225,7 @@ export function createOtherVpxMenu(host: OtherVpxMenuHost): { item: ProvidedSyst
       const n = usedBy(v);
       return {
         label: otherVpxLabel(v),
-        detail: t('{exe} · {tables} (Start : retirer)', { exe: v.exe, tables: n ? tn(n, '{n} table', '{n} tables') : t('aucune table') }),
+        detail: t('{exe} · {tables} (Valider : retirer)', { exe: v.exe, tables: n ? tn(n, '{n} table', '{n} tables') : t('aucune table') }),
         icon: 'layers',
         tone: 'ok',
         run: () => openRemove(v),

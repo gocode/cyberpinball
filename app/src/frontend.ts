@@ -617,17 +617,17 @@ function menuKeys(): [string, string][] {
     ...(collections.locked()
       ? []
       : [['menu.collections', t('Changer de collection (Toutes, Favoris, Récentes, un fabricant, une décennie…)'), t('MagnaSave gauche ou droit, ou clic sur le repère au-dessus de la roue')] as [GuestDoor, string, string]]),
-    // Start sur la roue (réglage « Start sur la roue ») : la fiche, ou la partie, la fiche passant alors à Start maintenu (et F6).
+    // Valider sur la roue (réglage « Valider sur la roue ») : la fiche, ou la partie, la fiche passant alors à Valider maintenu (et F6).
     ...(wheelPlays()
       ? ([
-          ['sheet.play', t('Jouer la table choisie'), `Start (${or(KEYS.confirm.filter((k) => k !== 'NumpadEnter'))})`],
+          ['sheet.play', t('Jouer la table choisie'), t('Valider ({keys})', { keys: or(KEYS.confirm.filter((k) => k !== 'NumpadEnter')) })],
           // Une ligne chacune : l'aide-mémoire tient à l'écran sans rien pousser hors de la fenêtre (bureau en 1080p).
-          ['menu.sheet', t('Fiche de la table'), sheetKeys().length ? t('Start maintenu, ou {keys}', { keys: or(sheetKeys()) }) : t('Start maintenu')],
+          ['menu.sheet', t('Fiche de la table'), sheetKeys().length ? t('Valider maintenu, ou {keys}', { keys: or(sheetKeys()) }) : t('Valider maintenu')],
         ] as [GuestDoor, string, string][])
-      : ([['menu.sheet', guest.active ? t('Fiche de la table (Jouer, Prospectus, Règles)') : t('Fiche de la table (Jouer, Modifier…)'), `Start (${or(KEYS.confirm.filter((k) => k !== 'NumpadEnter'))})`]] as [GuestDoor, string, string][])),
+      : ([['menu.sheet', guest.active ? t('Fiche de la table (Jouer, Prospectus, Règles)') : t('Fiche de la table (Jouer, Modifier…)'), t('Valider ({keys})', { keys: or(KEYS.confirm.filter((k) => k !== 'NumpadEnter')) })]] as [GuestDoor, string, string][])),
     ...(KEYS.help.length ? [['menu.commands', t('Afficher les commandes'), or(KEYS.help)] as [GuestDoor, string, string]] : []),
-    ['menu.vpx-settings', t('Réglages de VPX'), KEYS.settings.length ? t('{keys}, ou Exit puis « Réglages de VPX »', { keys: or(KEYS.settings) }) : t('Exit puis « Réglages de VPX »')],
-    ['menu.system', t('Menu système (tables, réglages, boutons, écrans, Bureau Windows, quitter)'), t('Exit ({keys}), Tab, ou clic sur ⚙ en haut à droite', { keys: or(KEYS.exit) })],
+    ['menu.vpx-settings', t('Réglages de VPX'), KEYS.settings.length ? t('{keys}, ou Retour puis « Réglages de VPX »', { keys: or(KEYS.settings) }) : t('Retour puis « Réglages de VPX »')],
+    ['menu.system', t('Menu système (tables, réglages, boutons, écrans, Bureau Windows, quitter)'), t('Retour ({keys}), Tab, ou clic sur ⚙ en haut à droite', { keys: or(KEYS.exit) })],
     ['shortcut.desktop', t('Bureau Windows (tous les écrans du PC), puis retour au front-end'), formatList([...KEYS.desktop.map(keyLabel), shortcutLabel(SHORTCUTS.desktop)], 'or')],
     ['game.force-stop', t('Arrêter une partie bloquée'), shortcutLabel(SHORTCUTS.forceStop)],
   ];
@@ -636,48 +636,48 @@ function menuKeys(): [string, string][] {
 
 /**
  * Pied du menu : chaque commande est aussi cliquable (code de la touche équivalente). Les
- * boutons nommés par leur rôle seulement (Flippers, Start, Exit) : un nom de touche
+ * boutons nommés par leur rôle seulement (Flippers, Valider, Retour) : un nom de touche
  * (« Bouton 14 du joystick ») ne tient pas dans un badge, et l'aide-mémoire et les réglages
- * de VPX s'ouvrent aussi depuis le menu système (Exit).
+ * de VPX s'ouvrent aussi depuis le menu système (Retour).
  */
 function menuFooter(): [string, string?][] {
   const magna = collectionKeys();
-  // Médaillon Juke-box : Start ouvre le lecteur (ou l'invitation à importer).
+  // Médaillon Juke-box : Valider ouvre le lecteur (ou l'invitation à importer).
   if (onJukebox())
     return [
       [t('Flippers : choisir')],
       ...(!collections.locked() && (magna.previous.length || magna.next.length) ? [[t('MagnaSave : collections')] as [string]] : []),
-      [library.jukebox.store().playlists.length ? t('Start : ouvrir') : t('Start : importer'), KEYS.confirm[0]],
-      ...(guest.allows('menu.system') ? [[t('Exit : Menu système'), KEYS.exit[0]] as [string, string]] : []),
+      [library.jukebox.store().playlists.length ? t('Valider : ouvrir') : t('Valider : importer'), KEYS.confirm[0]],
+      ...(guest.allows('menu.system') ? [[t('Retour : Menu système'), KEYS.exit[0]] as [string, string]] : []),
     ];
-  // Les autres médaillons : Start ouvre leur écran. onMedallion() les compte tous, un nouveau n'a rien à ajouter ici.
+  // Les autres médaillons : Valider ouvre leur écran. onMedallion() les compte tous, un nouveau n'a rien à ajouter ici.
   if (onMedallion())
     return [
       [t('Flippers : choisir')],
       ...(!collections.locked() && (magna.previous.length || magna.next.length) ? [[t('MagnaSave : collections')] as [string]] : []),
-      [t('Start : ouvrir'), KEYS.confirm[0]],
-      ...(guest.allows('menu.system') ? [[t('Exit : Menu système'), KEYS.exit[0]] as [string, string]] : []),
+      [t('Valider : ouvrir'), KEYS.confirm[0]],
+      ...(guest.allows('menu.system') ? [[t('Retour : Menu système'), KEYS.exit[0]] as [string, string]] : []),
     ];
   if (onAddTable()) return addTableFooter({ confirm: guest.allows('wheel.add-table') ? KEYS.confirm[0] : undefined, exit: guest.allows('menu.system') ? KEYS.exit[0] : undefined });
   return [
     [t('Flippers : choisir')],
     // Mode invité qui impose une collection : les MagnaSave n'y font rien, l'aide n'en parle pas.
     ...(!collections.locked() && (magna.previous.length || magna.next.length) ? [[t('MagnaSave : collections')] as [string]] : []),
-    // « Jouer directement » : Start joue ; tenu, la fiche (les MagnaSave restent aux collections). Deux repères courts : un seul long passait sur trois lignes en borne.
+    // « Jouer directement » : Valider joue ; tenu, la fiche (les MagnaSave restent aux collections). Deux repères courts : un seul long passait sur trois lignes en borne.
     ...(wheelPlays()
       ? ([
-          [t('Start : jouer'), KEYS.confirm[0]],
-          [t('Start tenu : fiche'), sheetKeys()[0]],
+          [t('Valider : jouer'), KEYS.confirm[0]],
+          [t('Valider tenu : fiche'), sheetKeys()[0]],
         ] as [string, string?][])
-      : ([[t('Start : fiche'), KEYS.confirm[0]]] as [string, string?][])),
-    // Mode invité : Exit n'ouvre pas le menu système.
-    ...(guest.allows('menu.system') ? [[t('Exit : Menu système'), KEYS.exit[0]] as [string, string]] : []),
+      : ([[t('Valider : fiche'), KEYS.confirm[0]]] as [string, string?][])),
+    // Mode invité : Retour n'ouvre pas le menu système.
+    ...(guest.allows('menu.system') ? [[t('Retour : Menu système'), KEYS.exit[0]] as [string, string]] : []),
   ];
 }
 
 /**
- * Lancement en cours (loadingprogress.ts) : l'étape observée, l'heure du Start, `slow` passé
- * LOADING_SLOW_MS (le cartouche paraît), `stop` une fois VPX lancé, `stopped` quand Exit ou
+ * Lancement en cours (loadingprogress.ts) : l'étape observée, l'heure du lancement, `slow` passé
+ * LOADING_SLOW_MS (le cartouche paraît), `stop` une fois VPX lancé, `stopped` quand Retour ou
  * Ctrl+Maj+K l'a arrêté. Effacé quand la table est à l'écran.
  */
 let launch: { step: LoadingStep; since: number; slow: boolean; timer: NodeJS.Timeout; stop?: () => void; stopped?: boolean } | undefined;
@@ -714,7 +714,7 @@ function endLaunch(): void {
   launch = undefined;
 }
 
-/** Exit ou Ctrl+Maj+K pendant un chargement : VPX se ferme s'il est lancé, sinon il ne le sera pas. */
+/** Retour ou Ctrl+Maj+K pendant un chargement : VPX se ferme s'il est lancé, sinon il ne le sera pas. */
 function stopLaunch(): void {
   if (!launch || launch.stopped) return;
   launch.stopped = true;
@@ -732,13 +732,13 @@ function sheetKeys(): string[] {
   return zoneSwitchKeys({ buttons, navigation }).filter((k) => !magna.previous.includes(k) && !magna.next.includes(k));
 }
 
-/** Réglage « Start sur la roue » sur « jouer directement » (tableorder.ts, WHEEL_STARTS). */
+/** Réglage « Valider sur la roue » sur « jouer directement » (tableorder.ts, WHEEL_STARTS). */
 function wheelPlays(): boolean {
   return mediaSettings.wheelStart === 'play';
 }
 
 /**
- * Start appuyé sur la roue en « jouer directement » : relâché avant WHEEL_START_HOLD_MS, la
+ * Valider appuyé sur la roue en « jouer directement » : relâché avant WHEEL_START_HOLD_MS, la
  * partie ; tenu jusque-là, la fiche s'ouvre sans attendre le relâchement (un appui qui dure
  * ne lance jamais une partie par surprise).
  */
@@ -751,7 +751,7 @@ function cancelWheelPress(): void {
   wheelPress = undefined;
 }
 
-/** Start sur la roue : la fiche (réglage par défaut), ou la partie de la table choisie. */
+/** Valider sur la roue : la fiche (réglage par défaut), ou la partie de la table choisie. */
 function wheelConfirm(table: TableEntry | undefined, sheet: boolean): void {
   if (surprise.busy || launchReservation.busy || parentalMenu.active) return;
   const group = collections.current();
@@ -769,7 +769,7 @@ function wheelConfirm(table: TableEntry | undefined, sheet: boolean): void {
   }
 }
 
-/** Start enfoncé sur la roue, en « jouer directement » : la minuterie de l'appui maintenu. */
+/** Valider enfoncé sur la roue, en « jouer directement » : la minuterie de l'appui maintenu. */
 function pressWheelStart(code: string): void {
   const table = tables[state.index];
   if (!table || !guestTableAllowed(table)) return;
@@ -788,7 +788,7 @@ function pressWheelStart(code: string): void {
   };
 }
 
-/** Start relâché avant la minuterie : la partie de la table sur laquelle il a été enfoncé. */
+/** Valider relâché avant la minuterie : la partie de la table sur laquelle il a été enfoncé. */
 function releaseWheelStart(code: string): void {
   if (wheelPress?.code !== code) return;
   const table = tables.find((x) => x.file === wheelPress!.file);
@@ -816,10 +816,10 @@ export interface Message {
    * n'ajoute plus que des détails.
    */
   report?: { about: string; table: string; signature: string; consent?: boolean; notified?: boolean };
-  /** Ce que fait Start sur ce message. */
+  /** Ce que fait Valider sur ce message. */
   action?: 'wizard' | 'install-vpx' | 'manualEdits' | 'buttons' | 'interface' | 'otherFrontend' | 'zenFirstRun' | 'journey' | 'replay' | 'live' | 'no-pup' | 'power' | 'orientation';
   /**
-   * Table d'une partie échouée : Start ouvre « Ce qu'il manque pour jouer » (action 'journey'), ou la
+   * Table d'une partie échouée : Valider ouvre « Ce qu'il manque pour jouer » (action 'journey'), ou la
    * relance quand rien ne manque (action 'replay' : le script de la table ou VPX s'est arrêté).
    */
   table?: string;
@@ -847,8 +847,8 @@ export interface Message {
 }
 
 /**
- * Porte de Start sur chaque message (mode invité, GUEST_DOORS) : fermée, Start ne fait rien et
- * Exit ferme le message sans rien faire d'autre. Un message nouveau doit dire la sienne.
+ * Porte de Valider sur chaque message (mode invité, GUEST_DOORS) : fermée, Valider ne fait rien et
+ * Retour ferme le message sans rien faire d'autre. Un message nouveau doit dire la sienne.
  */
 const MESSAGE_DOORS: Record<NonNullable<Message['action']>, GuestDoor> = {
   wizard: 'message.wizard',
@@ -1469,10 +1469,10 @@ function surpriseContext(): string | undefined {
   const collection = collections.exact();
   return JSON.stringify([guest.active, guest.collection, collection?.id, collection?.tables.map((table) => table.id) ?? []]);
 }
-/** Les mêmes contrôles que Start avant de lancer, sans rien lancer : moteur présent, fichier accepté. */
+/** Les mêmes contrôles que Valider avant de lancer, sans rien lancer : moteur présent, fichier accepté. */
 function surprisePlayable(table: TableEntry): boolean {
   if (parental.tableProtected(table.id) || !guestTableAllowed(table)) return false;
-  // Hors écran, la partie simulée joue une table VPX sans lire son fichier : Start la lancerait aussi.
+  // Hors écran, la partie simulée joue une table VPX sans lire son fichier : Valider la lancerait aussi.
   if (table.emulator === 'vpx' && OFFSCREEN && process.env.CYBERPINBALL_PARTIE_SIMULEE !== undefined) return Boolean(vpxInstall(loc));
   if (table.emulator === 'vpx') {
     const own = vpxInstall(loc)?.version;
@@ -1512,11 +1512,11 @@ const surprise = new SurpriseSession({
   },
   changed: () => broadcast(),
   empty: () => {
-    state = { ...state, phase: 'message', help: false, message: { title: t('Aucune table à tirer'), lines: [t('Aucune table de cette collection ne peut sortir : son jeu n’est pas installé, ou elle est exclue (Gérer la table > Table surprise).'), t('Start ou Exit : revenir au front-end.')] } };
+    state = { ...state, phase: 'message', help: false, message: { title: t('Aucune table à tirer'), lines: [t('Aucune table de cette collection ne peut sortir : son jeu n’est pas installé, ou elle est exclue (Gérer la table > Table surprise).'), t('Valider ou Retour : revenir au front-end.')] } };
     broadcast();
   },
   failed: () => {
-    state = { ...state, phase: 'message', help: false, message: { title: t('Table surprise interrompue'), lines: [t('Le tirage a été interrompu. Réessaie, ou choisis la table sur la roue.'), t('Start ou Exit : revenir au front-end.')] } };
+    state = { ...state, phase: 'message', help: false, message: { title: t('Table surprise interrompue'), lines: [t('Le tirage a été interrompu. Réessaie, ou choisis la table sur la roue.'), t('Valider ou Retour : revenir au front-end.')] } };
     broadcast();
   },
 });
@@ -1536,7 +1536,7 @@ const surpriseGesture = new SurpriseGesture({
 const rootAccessLeds = new RootAccessLeds(Date.now());
 // Root Access (root-access.ts, 26/11/2026) : le jeu de flipper caché, sur la zone du plateau. La roue
 // l'ouvre par une combinaison de flips (ROOT_ACCESS_SEQUENCE : gauche, droite, deux fois à gauche, deux
-// fois à droite, trois fois à gauche, trois fois à droite), qui la ramène sur sa table. Exit le ferme.
+// fois à droite, trois fois à gauche, trois fois à droite), qui la ramène sur sa table. Retour le ferme.
 const rootAccess = createRootAccess({
   place: () => {
     const place = playfieldPlace();
@@ -1600,7 +1600,7 @@ function collectionKeys(): { previous: string[]; next: string[] } {
 /**
  * « Boutons des collections » (Menu système > Tables > Collections) : l'écran attend deux appuis, la
  * collection précédente puis la suivante ; n'importe quel bouton de la borne ou touche du clavier,
- * sauf les flippers, Start et Exit (ils restent à cet écran : choisir « Remettre les MagnaSave »,
+ * sauf les flippers, Valider et Retour (ils restent à cet écran : choisir « Remettre les MagnaSave »,
  * revenir). Une borne dont les MagnaSave ne répondent pas y choisit les siens (PinCab, 10/11/2026).
  */
 let collectionCapture: { previous?: string; refused?: string; back: () => void } | undefined;
@@ -1624,7 +1624,7 @@ function startCollectionCapture(back: () => void): void {
             { text: t('Collection précédente'), detail: c?.previous ? keyLabel(c.previous) : t('en attente d’un appui'), icon: 'chevron-left', tone: c?.previous ? 'ok' : 'info' },
             { text: t('Collection suivante'), detail: c?.previous ? t('en attente d’un appui') : '—', icon: 'chevron-right', tone: 'info' },
             ...(c?.refused ? [{ text: c.refused, tone: 'warning' as const, icon: 'alert' as const }] : []),
-            { text: t('Les flippers, Start et Exit restent à cet écran : ils ne peuvent pas changer de collection.'), tone: 'quiet' as const },
+            { text: t('Les flippers, Valider et Retour restent à cet écran : ils ne peuvent pas changer de collection.'), tone: 'quiet' as const },
           ],
         },
       ],
@@ -2047,9 +2047,9 @@ const library = createLibrary({
   zoneKeys: () => zoneSwitchKeys({ buttons, navigation }),
   windows: () => windows,
   landscape: () => playfieldLandscape(),
-  // Exit de la gestion du Juke-box : le lecteur, sur la playlist choisie.
+  // Retour de la gestion du Juke-box : le lecteur, sur la playlist choisie.
   jukeboxPlayer: (playlist) => openJukebox(playlist),
-  // « Réglages du Juke-box » depuis sa gestion : Exit y ramène.
+  // « Réglages du Juke-box » depuis sa gestion : Retour y ramène.
   jukeboxSettings: (back) => jukeboxSettings.open(back),
   browserScreen: () => browserScreenRect(),
   takeForeground: () => void takeForeground(),
@@ -2157,7 +2157,7 @@ const rhythmGame = createRhythmGame({
 
 /**
  * Juke-box (jukebox-player.ts) : le médaillon en tête de chaque collection de la roue, et le mode
- * Juke-box (la liste sur le plateau, le clip sur le fronton, le spectre sur le DMD). Exit ramène à la
+ * Juke-box (la liste sur le plateau, le clip sur le fronton, le spectre sur le DMD). Retour ramène à la
  * roue, la musique s'arrête.
  */
 const jukeboxPlayer = createJukeboxPlayer({
@@ -2305,7 +2305,7 @@ function onAddTable(): boolean {
   return !tables.length && !onMedallion() && !attractTable() && !rootAccess.isOpen();
 }
 
-/** Start sur l'entrée « Ajouter une table » (empty-wheel.ts) : l'ajout de table, par la porte du mode invité. */
+/** Valider sur l'entrée « Ajouter une table » (empty-wheel.ts) : l'ajout de table, par la porte du mode invité. */
 function openAddFromWheel(): void {
   if (!guest.knock('wheel.add-table')) return;
   cancelWheelPress();
@@ -2352,8 +2352,8 @@ function collectionsCard() {
 }
 
 /**
- * Start sur le médaillon Collections : la liste des collections (la même que Menu système ›
- * Collections) ; Start sur l'une l'affiche sur la roue, sur sa table ; Exit revient au médaillon.
+ * Valider sur le médaillon Collections : la liste des collections (la même que Menu système ›
+ * Collections) ; Valider sur l'une l'affiche sur la roue, sur sa table ; Retour revient au médaillon.
  */
 function openCollectionsMedallion(): void {
   if (!guest.knock('menu.collections')) return;
@@ -2378,7 +2378,7 @@ function communityCard() {
   return { title: t('Communauté'), subtitle: parts.length ? parts.join(' · ') : t('Joueurs, salons, classements.'), community: true, favorite: false, plays: 0 };
 }
 
-/** Start sur le médaillon Communauté : l'accueil (Joueurs en ligne, Messages, Salon, Classements) ; Exit revient à la roue. */
+/** Valider sur le médaillon Communauté : l'accueil (Joueurs en ligne, Messages, Salon, Classements) ; Retour revient à la roue. */
 function openCommunity(): void {
   if (!guest.knock('menu.system')) return;
   cancelWheelPress();
@@ -2392,7 +2392,7 @@ function arenaCard() {
   return { title: c.title, subtitle: c.subtitle, arena: true, favorite: false, plays: 0 };
 }
 
-/** Start sur le médaillon Arène : son écran à onglets (arena-menu.ts) ; Exit revient à la roue. */
+/** Valider sur le médaillon Arène : son écran à onglets (arena-menu.ts) ; Retour revient à la roue. */
 function openArena(): void {
   if (!guest.knock('menu.system')) return;
   cancelWheelPress();
@@ -2406,7 +2406,7 @@ function applicationsCard() {
   return { title: c.title, subtitle: c.subtitle, applications: true, favorite: false, plays: 0 };
 }
 
-/** Start sur le médaillon Applications : la grille (applications-menu.ts) ; Exit revient à la roue. */
+/** Valider sur le médaillon Applications : la grille (applications-menu.ts) ; Retour revient à la roue. */
 function openApplications(): void {
   if (guest.active) return;
   cancelWheelPress();
@@ -2420,7 +2420,7 @@ function gamesCard() {
   return { title: c.title, subtitle: c.subtitle, games: true, favorite: false, plays: 0 };
 }
 
-/** Start sur le médaillon Jeux : la grille (jeux-menu.ts) ; Exit revient à la roue. */
+/** Valider sur le médaillon Jeux : la grille (jeux-menu.ts) ; Retour revient à la roue. */
 function openGames(): void {
   if (guest.active) return;
   cancelWheelPress();
@@ -2431,13 +2431,13 @@ function openGames(): void {
 /** Ce que le menu dit du médaillon choisi : son titre et ses chiffres, comme le fabricant · année d'une table. */
 function jukeboxCard() {
   const store = library.jukebox.store();
-  const summary = store.playlists.length ? jukeboxSummary(store) : t('Aucune playlist · Start pour importer');
+  const summary = store.playlists.length ? jukeboxSummary(store) : t('Aucune playlist · Valider pour importer');
   return { title: t('Juke-box'), subtitle: summary, jukebox: true, favorite: false, plays: 0 };
 }
 
-/** Ouvre le mode Juke-box (Start sur le médaillon, retour d'un téléchargement), sur une playlist si elle est dite. */
+/** Ouvre le mode Juke-box (Valider sur le médaillon, retour d'un téléchargement), sur une playlist si elle est dite. */
 function openJukebox(playlist?: string): void {
-  // Aucune playlist : Start ouvre la gestion, où l'on en crée ou en importe une (sinon, l'invitation du lecteur).
+  // Aucune playlist : Valider ouvre la gestion, où l'on en crée ou en importe une (sinon, l'invitation du lecteur).
   const menu = jukeboxMenu();
   if (menu && !library.jukebox.store().playlists.length && state.phase !== 'library') {
     if (!guest.knock('menu.system')) return;
@@ -2623,7 +2623,7 @@ function remoteJukebox(): RemoteJukebox {
 
 /**
  * Une commande du Juke-box venue du téléphone, comme un clic ou un bouton à la borne : ouvrir le
- * Juke-box (comme Start sur le médaillon, mêmes portes), une ligne (la choisir, ou l'ouvrir), lire
+ * Juke-box (comme Valider sur le médaillon, mêmes portes), une ligne (la choisir, ou l'ouvrir), lire
  * un morceau d'un toucher, remonter, pause, aléatoire, répétition, avancer, précédent, suivant, la
  * gestion, quitter.
  */
@@ -2656,7 +2656,7 @@ function remoteJukeboxAct(op: RemoteJukeboxOp, key?: string, fraction?: number):
       if (key) jukeboxPlayer.click({ op: 'row', key });
       break;
     case 'play': {
-      // Un morceau touché au téléphone se lit d'un coup : choisi, puis Start, comme deux touchers à la borne.
+      // Un morceau touché au téléphone se lit d'un coup : choisi, puis Valider, comme deux touchers à la borne.
       if (!key) break;
       const before = jukeboxPlayer.state();
       const chosen = before?.level === 'tracks' && before.selected[before.shown] === key;
@@ -2720,7 +2720,7 @@ function remoteWakes(): boolean {
   return true;
 }
 
-/** Un appui bref d'un bouton de la borne, pour une entrée du téléphone qui le remplace (Start, Exit d'un message). */
+/** Un appui bref d'un bouton de la borne, pour une entrée du téléphone qui le remplace (Valider, Retour d'un message). */
 function remotePress(b: 'confirm' | 'exit'): void {
   remoteButton(b, true, false);
   remoteButton(b, false, false);
@@ -2734,12 +2734,12 @@ function parentalRemoteBlocked(): boolean {
 function remoteEntries(media = false): MenuEntries {
   const none = (title: string, note: string): MenuEntries => ({ kind: 'none', title, items: [], current: -1, note });
   if (parentalRemoteBlocked()) return none(t('Contrôle parental'), t('Opération disponible sur la borne.'));
-  if (surprise.busy) return none(t('Table surprise'), t('Tirage en cours · Exit : annuler'));
+  if (surprise.busy) return none(t('Table surprise'), t('Tirage en cours · Retour : annuler'));
   if (state.phase === 'loading') return none(remoteScreen().title, t('La partie se charge.'));
   if (state.phase === 'playing') return inGameEntries();
   if (state.phase === 'library') return library.remoteEntries() ?? none(t('Menu système'), '');
   if (state.phase === 'menu') return wheelEntries(media);
-  if (state.phase === 'jukebox') return none(t('Juke-box'), t('Le Juke-box se pilote dans l’onglet Juke-box du téléphone, ou avec les boutons : flippers pour choisir, Start pour écouter, Exit pour revenir à la roue.'));
+  if (state.phase === 'jukebox') return none(t('Juke-box'), t('Le Juke-box se pilote dans l’onglet Juke-box du téléphone, ou avec les boutons : flippers pour choisir, Valider pour écouter, Retour pour revenir à la roue.'));
   if (state.phase === 'intro') return { kind: 'none', title: t('Ouverture'), items: [{ label: t('Passer l’ouverture'), icon: 'chevron-right', pick: () => void remoteWakes() }], current: -1 };
   if (state.phase === 'confirmQuit') {
     const items: MenuEntry[] = [
@@ -2748,11 +2748,11 @@ function remoteEntries(media = false): MenuEntries {
     ];
     return { kind: 'screen', title: t('Quitter Cyber Pinball ?'), items, current: -1 };
   }
-  // Un message : Start fait son action (si sa porte est ouverte), Exit le ferme ; rien pendant une extinction.
+  // Un message : Valider fait son action (si sa porte est ouverte), Retour le ferme ; rien pendant une extinction.
   const message = state.message;
   if (!message || message.action === 'power') return none(message?.title ?? '', t('Rien à faire ici depuis le téléphone.'));
   const items: MenuEntry[] = [];
-  if (message.action && guest.allows(MESSAGE_DOORS[message.action])) items.push({ ...toRemoteEntry({ label: t('Valider (Start)'), detail: message.lines[0], icon: 'start' }), pick: () => remotePress('confirm') });
+  if (message.action && guest.allows(MESSAGE_DOORS[message.action])) items.push({ ...toRemoteEntry({ label: t('Valider'), detail: message.lines[0], icon: 'start' }), pick: () => remotePress('confirm') });
   if (message.report && library.feedback) {
     const r = message.report;
     items.push({
@@ -2764,7 +2764,7 @@ function remoteEntries(media = false): MenuEntries {
       pick: () => openFailureReport(r),
     });
   }
-  items.push({ ...toRemoteEntry({ label: t('Fermer (Exit)'), icon: 'close', back: true }), pick: () => remotePress('exit') });
+  items.push({ ...toRemoteEntry({ label: t('Fermer'), icon: 'close', back: true }), pick: () => remotePress('exit') });
   return { kind: 'screen', title: message.title, items, current: -1 };
 }
 
@@ -2782,7 +2782,7 @@ function openFailureReport(r: NonNullable<Message['report']>): void {
 
 /**
  * Le menu des tables : le médaillon du Juke-box s'il est dans la roue, puis les tables de la
- * collection montrée. Toucher une table la choisit sur la roue ; la toucher encore fait Start
+ * collection montrée. Toucher une table la choisit sur la roue ; la toucher encore fait Valider
  * (sa fiche, ou la partie en « jouer directement »).
  */
 function wheelEntries(media = false): MenuEntries {
@@ -2844,7 +2844,7 @@ function remoteChooseCollection(id: string): void {
   broadcast();
 }
 
-/** Une table touchée au téléphone : choisie sur la roue, ou, déjà choisie, Start. */
+/** Une table touchée au téléphone : choisie sur la roue, ou, déjà choisie, Valider. */
 function remotePickTable(file: string): void {
   if (parentalRemoteBlocked() || !remoteWakes() || state.phase !== 'menu') return;
   const index = tables.findIndex((x) => x.file === file);
@@ -3027,7 +3027,7 @@ function remoteOpen(id: string): void {
   if (state.phase === 'message' && state.message?.action === 'power') return;
   if (!remoteWakes()) return;
   if (target.kind === 'wheel') {
-    // La roue, d'où qu'on soit au menu (le Juke-box se ferme au redessin, comme par Exit).
+    // La roue, d'où qu'on soit au menu (le Juke-box se ferme au redessin, comme par Retour).
     if (state.phase === 'library') library.leave();
     else if (state.phase === 'jukebox' || state.phase === 'confirmQuit' || state.phase === 'message') state = { ...backToWheel(state), help: false };
     return void broadcast();
@@ -3077,7 +3077,7 @@ const configurations = createConfigurationsMenu({
 // Langue de l'interface : dans Ma borne > Configuration de la borne (cabinetSetupItems, 20/11/2026) ; le
 // choix relance le menu, comme un changement de configuration. Son « Retour » ramène à la configuration.
 const languageItem = createLanguageMenu({ library: { ...library, openSystem: () => openCabinetSetup(3) }, relaunch: () => relaunchMenu() });
-// Le menu système (Exit) donne aussi accès aux réglages de VPX et à la configuration de la borne ;
+// Le menu système (Retour) donne aussi accès aux réglages de VPX et à la configuration de la borne ;
 // l'arbre des rubriques (systemmenu.ts, core) dit où va chaque entrée.
 // Les démonstrations désignent les entrées par leur libellé (data-label), pas par leur rang.
 library.provideSystemItem('vpx-settings', {
@@ -3175,7 +3175,7 @@ function openCabinetPart(part: 'buttons' | 'screens'): void {
       heading: part === 'buttons' ? t('Boutons') : t('Écrans'),
       icon: part === 'buttons' ? 'button' : 'screens',
       subheading: SYSTEM_ITEMS.cabinet.label,
-      lead: t('Chaque étape se refait seule, puis revient à l’écran des tables. Exit maintenu 2 s en sort sans rien changer, à toute étape.'),
+      lead: t('Chaque étape se refait seule, puis revient à l’écran des tables. Retour maintenu 2 s en sort sans rien changer, à toute étape.'),
       sections: [],
       actions: [...items().map((i) => ({ label: i.label, detail: i.detail, icon: i.icon, attention: i.attention, ...(i.tone ? { tone: i.tone } : {}), run: i.run })), { label: t('Retour'), icon: 'back', run: up }],
       back: up,
@@ -3219,7 +3219,7 @@ library.provideSystemItem('dmd-screen', {
 
 /**
  * Écran « Écran du DMD » : l'état actuel (ambigu : « À vérifier »), puis les deux réponses avec
- * leur schéma. Start enregistre le choix (zone ajustée seulement si elle n'a pas la bonne forme,
+ * leur schéma. Valider enregistre le choix (zone ajustée seulement si elle n'a pas la bonne forme,
  * withDmdKind) et relance le menu : ses fenêtres, VPinballX.ini et les PuP-Packs suivent.
  */
 function openDmdScreen(back: () => void = () => openCabinetPart('screens')): void {
@@ -3286,7 +3286,7 @@ function openCabinetSetup(at?: number): void {
   library.openCustom(() => ({
     heading: SYSTEM_ITEMS.cabinet.label,
     icon: SYSTEM_ITEMS.cabinet.icon,
-    lead: t('Chaque étape se refait seule, puis revient à l’écran des tables. Exit maintenu 2 s en sort sans rien changer, à toute étape.'),
+    lead: t('Chaque étape se refait seule, puis revient à l’écran des tables. Retour maintenu 2 s en sort sans rien changer, à toute étape.'),
     sections: [],
     // Lu à l'ouverture (relevés, écrans, VPX) et gardé pour les touches qui suivent (library.kept).
     actions: [...library.kept('cabinet:setup', cabinetSetupItems).map((i) => ({ label: i.label, detail: i.detail, icon: i.icon, attention: i.attention, ...(i.tone ? { tone: i.tone } : {}), run: i.run })), { label: t('Retour'), icon: 'back', run: () => library.openSystem() }],
@@ -3361,7 +3361,7 @@ library.provideSystemItem('menu-media', menuSettings.item);
 // Borne > DMD : le DMD du menu et sa couleur, avec l'écran du DMD et le DMD réel (tous les réglages du DMD ensemble).
 library.provideSystemItem('menu-dmd', menuSettings.menuDmd);
 library.provideSystemItem('dmd-color', menuSettings.dmdColor);
-// Roue des tables (Tables > Roue) : présentation, ordre, Start, logos animés, couleur, Juke-box ; dans medias.json aussi.
+// Roue des tables (Tables > Roue) : présentation, ordre, Valider, logos animés, couleur, Juke-box ; dans medias.json aussi.
 library.provideSystemItem('wheel', createWheelSettings({ library, settings: () => mediaSettings, save: (next) => saveMediaSettings(next) }));
 // Réglages du Juke-box (Médias > Réglages du Juke-box, et depuis sa gestion) : sorties du son, visualiseur, médaillon.
 const jukeboxSettings = createJukeboxSettings({
@@ -3479,7 +3479,7 @@ library.provideSystemItem('backups', backups.systemItem);
   // Sauvegarde automatique : regardée chaque minute, faite quand la borne est libre.
   setInterval(() => void backups.autoTick(backupFree()).catch((error: Error) => console.error(`Sauvegarde automatique : ${error.message}`)), 60_000).unref(); // i18n-ignore : journal
 }
-// Aide-mémoire des boutons : aussi ici, puisque le pied du menu ne nomme que Flippers, Start et Exit.
+// Aide-mémoire des boutons : aussi ici, puisque le pied du menu ne nomme que Flippers, Valider et Retour.
 library.provideSystemItem('controls', {
   get detail() {
     return t('Les boutons du front-end et de la partie');
@@ -3763,7 +3763,7 @@ library.downloads.friends({
 let quietInGame = readQuietInGame(loc.dataDir);
 /**
  * Activité récente (Menu système > Activité récente, activity-menu.ts) : chaque notification en
- * entier, affichée ou retenue, gardée d'un démarrage à l'autre ; ce que Start y fait passe par les
+ * entier, affichée ou retenue, gardée d'un démarrage à l'autre ; ce que Valider y fait passe par les
  * écrans des amis, de la partie entre amis, des téléchargements et du menu système.
  */
 /** L'écran des défis (challenges-menu.ts), créé plus bas : Activité récente le lit ici. */
@@ -3800,9 +3800,9 @@ const activityMenu = createActivityMenu({
   },
   // Une ligne de messages : ce qui attend encore dans sa conversation, et l'ouvrir (Messages en attente).
   threads: { pending: (kind, thread) => threadPending(kind, thread), open: (kind, thread, back) => openThread(kind, thread, back) },
-  // Une place prise (place-taken.ts) : Start reprend ma place, la table lancée.
+  // Une place prise (place-taken.ts) : Valider reprend ma place, la table lancée.
   places: { reach: (key) => placeTaken.reach(key) },
-  // Un défi (challenges-menu.ts) : Start ouvre son écran.
+  // Un défi (challenges-menu.ts) : Valider ouvre son écran.
   challenges: { gone: (id) => (challengeScreens ? challengeScreens.gone(id) : t('Ce défi n’est plus sur cette borne.')), open: (id, back) => challengeScreens?.open(id, back) },
   // La pastille de la roue dentée et de l'entrée suit le non lu.
   changed: () => {
@@ -3856,7 +3856,7 @@ function newsReach(target: NewsReach, back: () => void): { run?: () => void; gon
     }
     case 'level':
       return localPlay() ? { gone: local } : { run: () => levelMenu.open(back) };
-    // L'écran de l'Arène (arena-menu.ts) : son Exit revient d'où l'on vient.
+    // L'écran de l'Arène (arena-menu.ts) : son Retour revient d'où l'on vient.
     case 'arena':
       return localPlay() ? { gone: local } : { run: () => arenaMenu.openHome(back) };
     case 'jukebox':
@@ -3865,7 +3865,7 @@ function newsReach(target: NewsReach, back: () => void): { run?: () => void; gon
       return mediaSettings.applications ? { run: () => applicationsMenu.open(back) } : { gone: t('Indisponible : Applications masquées dans la roue (Réglages de la roue)') };
     case 'games':
       return { run: () => gamesMenu.open(back) };
-    // L'écran des tables de Pinball FX Midnight (library.ts, openZen) : son Exit revient au Menu système.
+    // L'écran des tables de Pinball FX Midnight (library.ts, openZen) : son Retour revient au Menu système.
     case 'midnight':
       return { run: () => library.openZen('pinballfxmidnight') };
     // Table surprise : retour à la roue et tirage aussitôt, comme les deux flippers tenus.
@@ -3949,7 +3949,7 @@ function openArrivedInvite(id: string): boolean {
   if (state.phase === 'library') return library.interrupt((back) => friendsMenu.live.openInvite(id, back));
   return false;
 }
-// Partie en direct : invitation, départ commun, puis la table lancée ici comme par Start.
+// Partie en direct : invitation, départ commun, puis la table lancée ici comme par Valider.
 // Billes par partie (ROM, script, menu de service) : une partie en direct ne classe pas 5 billes contre 3.
 const ballCounts = createBallCounts({ dataDir: loc.dataDir, romsOf, pinmameDirs: () => (loc.root ? [path.join(loc.root, 'pinmame')] : []) });
 // Tableau des scores de chaque table : les scores de chaque partie, datés (table-scores.ts).
@@ -4012,7 +4012,7 @@ const liveGames = createLiveGames({
     else if (!openArrivedInvite(invite.id)) console.log(`Invitation de ${invite.host.name} : annoncée par la notification (écran « ${zoneScreen()} » laissé tel quel).`); // i18n-ignore : journal
   },
   play: async (table, onPlaying, settings, board, progress, gate) => {
-    // Le départ commun ferme l'écran ouvert (le compte à rebours), comme Start sur une table.
+    // Le départ commun ferme l'écran ouvert (le compte à rebours), comme Valider sur une table.
     if (library.isActive()) library.leave();
     const report = await play(table, process.env.CYBERPINBALL_AUTOPILOT ? 10_000 : undefined, undefined, { onPlaying, double: `${Date.now().toString(36)}`, ...(settings ? { settings } : {}), ...(board ? { board } : {}), ...(progress ? { onProgress: progress } : {}), ...(gate ? { gate } : {}) });
     // De retour au menu : les résultats, qui se complètent à mesure que les autres reviennent.
@@ -4466,7 +4466,7 @@ socialNet.onRoomLines((lines) => {
   const news = roomsMenu.newsOf(lines);
   if (news.length) menuNotices.push(news.map((l) => ({ kind: 'room-line' as const, key: `${l.room}|${l.id}`, at: Date.now(), who: l.name, player: l.key, subject: roomsMenu.roomName(l.room), extra: s.filter ? maskWords(l.text) : l.text })));
 });
-// Classements > Tables du jour (daily-tables-menu.ts) : les plus jouées, le record du jour, ma place ; Start lance la table.
+// Classements > Tables du jour (daily-tables-menu.ts) : les plus jouées, le record du jour, ma place ; Valider lance la table.
 const dailyTablesMenu = createDailyTablesMenu({
   library,
   service: dailyTables,
@@ -4494,7 +4494,7 @@ const challengesMenu = createChallengesMenu({
   sharingOff: () => !socialNet.state().enabled,
   openSharing: (back) => library.runSystemItem('sharing', back),
 });
-// Activité récente (créée plus haut) : Start sur la ligne d'un défi ouvre son écran.
+// Activité récente (créée plus haut) : Valider sur la ligne d'un défi ouvre son écran.
 challengeScreens = {
   gone: (id) => challengeService.unavailable() ?? (challengeService.get(id) ? undefined : t('Ce défi n’est plus sur cette borne.')),
   open: (id, back) => challengesMenu.openChallenge(id, back),
@@ -4965,7 +4965,7 @@ library.provideSystemItem('sharing', friendsMenu.items.sharing);
 library.provideSystemItem('local-play', createLocalPlayItem({ net: socialNet, library, redraw: () => broadcast() }));
 // « Ajouter une table > Depuis un ami… » : la bibliothèque d'un ami, ses tables absentes d'abord.
 library.provideAddFromFriend(friendsMenu.addFromFriend);
-// « Masquer les notifications pendant les parties » : Start bascule, le curseur reste sur l'entrée.
+// « Masquer les notifications pendant les parties » : Valider bascule, le curseur reste sur l'entrée.
 library.provideSystemItem('quiet-in-game', {
   get detail() {
     return quietInGame
@@ -5477,7 +5477,7 @@ export function startFrontend(): void {
       if (action.type === 'key' && surpriseCancelKey(action.code)) { surprise.cancel(); launchReservation.cancelPending(); }
       return;
     }
-    // Clic sur « Start : jouer » de la roue : un clic n'a pas de durée, il joue tout de suite.
+    // Clic sur « Valider : jouer » de la roue : un clic n'a pas de durée, il joue tout de suite.
     if (action.type === 'key' && state.phase === 'menu' && !state.help && wheelPlays() && KEYS.confirm.includes(action.code) && tables[state.index] && !onMedallion()) wheelConfirm(tables[state.index]!, false), broadcast();
     else if (action.type === 'key') handleKey({ type: 'keyDown', code: action.code, key: '' } as Input, true);
     // Roue dentée (ou cadenas, en mode invité).
@@ -5554,7 +5554,7 @@ export function startFrontend(): void {
       if (state.phase === 'jukebox') jukeboxPlayer.click(action);
     }
     else if (action.type === 'wheel' && state.phase === 'menu') {
-      // Clic sur la table au centre : comme Start (la fiche, ou la partie en « jouer directement ») ; le médaillon Juke-box : le lecteur.
+      // Clic sur la table au centre : comme Valider (la fiche, ou la partie en « jouer directement ») ; le médaillon Juke-box : le lecteur.
       if (action.offset === 0 && onJukebox()) return void openJukebox();
       if (action.offset === 0 && onApplications()) return void openApplications();
       if (action.offset === 0 && onGames()) return void openGames();
@@ -5886,7 +5886,7 @@ export function startFrontend(): void {
       phase: 'message',
       message: {
         title: t('Boutons de la borne à refaire'),
-        lines: [...buttonProblems(buttons), t('Les touches par défaut des encodeurs servent en attendant.'), t('Start : refaire l’étape « Boutons » · Exit : Menu système')],
+        lines: [...buttonProblems(buttons), t('Les touches par défaut des encodeurs servent en attendant.'), t('Valider : refaire l’étape « Boutons » · Retour : Menu système')],
         action: 'buttons',
       },
     };
@@ -5897,7 +5897,7 @@ export function startFrontend(): void {
       phase: 'message',
       message: {
         title: t('Boutons de l’interface à refaire'),
-        lines: [...navigationProblems(navigation), t('Les flippers, Start et Exit du jeu servent en attendant.'), t('Start : refaire l’étape « Boutons de l’interface » · Exit : Menu système')],
+        lines: [...navigationProblems(navigation), t('Les flippers, Start et Exit du jeu servent en attendant.'), t('Valider : refaire l’étape « Boutons de l’interface » · Retour : Menu système')],
         action: 'interface',
       },
     };
@@ -5913,7 +5913,7 @@ export function startFrontend(): void {
         lines: [
           t('Une version précédente de l’assistant a tourné l’écran du playfield dans Windows ({playing}°) et l’y a laissé : hors de Cyber Pinball, le bureau et le menu Démarrer de cet écran sont tournés aussi.', { playing: legacy.playing }),
           t('Désormais, Cyber Pinball ne le tourne que pendant qu’il est ouvert, et rend son orientation à Windows en sortant. Les tables restent dans le même sens.'),
-          t('Start : rendre à Windows l’orientation {origin}° (l’écran clignote deux fois) · Exit : garder {playing}° pour le bureau', { origin: legacy.origin, playing: legacy.playing }),
+          t('Valider : rendre à Windows l’orientation {origin}° (l’écran clignote deux fois) · Retour : garder {playing}° pour le bureau', { origin: legacy.origin, playing: legacy.playing }),
         ],
         action: 'orientation',
       },
@@ -5929,7 +5929,7 @@ export function startFrontend(): void {
               vpxArchivePresent(loc.root)
                 ? t('Cyber Pinball a besoin de Visual Pinball X pour jouer. Son archive est déjà sur la borne : l’installation se passe de connexion.')
                 : t('Cyber Pinball a besoin de Visual Pinball X pour jouer (téléchargement d’environ 173 Mo).'),
-              t('Start : l’installer maintenant · Exit : plus tard'),
+              t('Valider : l’installer maintenant · Retour : plus tard'),
             ],
             action: 'install-vpx',
           }
@@ -6035,7 +6035,7 @@ function syncScreens(overwriteManual = false): {
         lines: [
           ...blocking.map((f) => f.message),
           t('Configuration {summary}', { summary: selection!.summary }),
-          t('Start : relancer l’assistant d’écrans · Exit : Menu système (Configurations de la borne pour en changer).'),
+          t('Valider : relancer l’assistant d’écrans · Retour : Menu système (Configurations de la borne pour en changer).'),
         ],
         action: 'wizard',
       },
@@ -6051,7 +6051,7 @@ function syncScreens(overwriteManual = false): {
       lines: [
         ...plan.manualEdits.map(formatManualEdit),
         t('Cyber Pinball n’a rien écrasé.'),
-        t('Start : garder ces valeurs · Exit : remettre celles de Cyber Pinball'),
+        t('Valider : garder ces valeurs · Retour : remettre celles de Cyber Pinball'),
       ],
       action: 'manualEdits',
     },
@@ -6061,7 +6061,7 @@ function syncScreens(overwriteManual = false): {
 /** Clés gérées changées à la main, en attente du choix de l'utilisateur. */
 let pendingManualEdits: ManualEdit[] = [];
 
-/** Start : la taille revient dans le modèle, le reste est laissé à l'utilisateur. Exit : on réécrit. */
+/** Valider : la taille revient dans le modèle, le reste est laissé à l'utilisateur. Retour : on réécrit. */
 function resolveManualEdits(keep: boolean): void {
   if (keep) {
     const cabinet = loadCabinet(loc.dataDir)!;
@@ -6233,11 +6233,11 @@ function handleKeyUp(input: Input, fromPhone = false): void {
     nightButton?.windowInput(input);
     surpriseGesture.input(input.code, false);
   }
-  // Roue en « jouer directement » : Start relâché tôt lance la partie (au téléphone aussi).
+  // Roue en « jouer directement » : Valider relâché tôt lance la partie (au téléphone aussi).
   releaseWheelStart(input.code);
   // Gestion des tables : MagnaSave (F6) relâché bascule entre la liste et les actions de l'écran.
   if (state.phase === 'library') library.handleKeyUp(input);
-  // Juke-box : Start relâché tôt joue ou met en pause ; maintenu, il a déjà ouvert la gestion.
+  // Juke-box : Valider relâché tôt joue ou met en pause ; maintenu, il a déjà ouvert la gestion.
   if (state.phase === 'jukebox') jukeboxPlayer.handleKey(input);
 }
 
@@ -6272,8 +6272,8 @@ function handleKey(input: Input, fromPhone = false): boolean {
     if (Date.now() - levelMomentAt > 1500) levelTracker.seen();
     return true;
   }
-  // Le bilan de la partie posé sur la roue (game-return.ts) : le premier geste le ferme. Start relance la
-  // table de la partie, Exit ferme seulement ; les flippers et les autres touches agissent aussi sur la roue.
+  // Le bilan de la partie posé sur la roue (game-return.ts) : le premier geste le ferme. Valider relance la
+  // table de la partie, Retour ferme seulement ; les flippers et les autres touches agissent aussi sur la roue.
   if (gameReturnShowing()) {
     const kind = KEYS.confirm.includes(input.code) ? 'start' : KEYS.exit.includes(input.code) ? 'exit' : 'other';
     const taken = gameReturn.key(kind);
@@ -6291,7 +6291,7 @@ function handleKey(input: Input, fromPhone = false): boolean {
   if (input.control && input.code === 'KeyQ') return guest.knock('shortcut.quit') ? quit() : true;
   // Extinction, veille ou redémarrage en cours : plus rien ne se choisit.
   if (state.phase === 'message' && state.message?.action === 'power') return true;
-  // Calage de la borne aux manettes : Start garde, Exit annule, rien d'autre.
+  // Calage de la borne aux manettes : Valider garde, Retour annule, rien d'autre.
   if (vrFront.controllerWizard) {
     if (!input.isAutoRepeat && KEYS.exit.includes(input.code)) vrFront.closeControllerWizard(false);
     return true;
@@ -6315,8 +6315,8 @@ function handleKey(input: Input, fromPhone = false): boolean {
   // Ouverture : n'importe quel bouton affiche la roue (pendant la lecture aussi), sans autre effet.
   if (state.phase === 'intro') return leaveIntro();
 
-  // Un téléphone a lu le QR de l'écran affiché (télécommande, clavier à l'écran) : Start et Exit
-  // sont à lui, jamais à l'écran derrière. Start l'accepte, Exit le refuse.
+  // Un téléphone a lu le QR de l'écran affiché (télécommande, clavier à l'écran) : Valider et Retour
+  // sont à lui, jamais à l'écran derrière. Valider l'accepte, Retour le refuse.
   if (!fromPhone && !input.isAutoRepeat && state.phase === 'library' && (phoneRemote.pendingOn('menu') || phoneRemote.pendingOn('keyboard') || phoneRemote.pendingOn('browser'))) {
     if (is(KEYS.confirm)) {
       phoneRemote.accept();
@@ -6337,7 +6337,7 @@ function handleKey(input: Input, fromPhone = false): boolean {
   if (captureCollectionKey(input)) return true;
   switch (state.phase) {
     case 'loading':
-      // Ctrl+Maj+K arrête le lancement ; Exit aussi, une fois que le chargement tarde et le dit.
+      // Ctrl+Maj+K arrête le lancement ; Retour aussi, une fois que le chargement tarde et le dit.
       if (matchesShortcut(input, SHORTCUTS.forceStop) || (launch?.slow && is(KEYS.exit))) {
         if (guest.knock('game.force-stop')) stopLaunch();
       }
@@ -6346,7 +6346,7 @@ function handleKey(input: Input, fromPhone = false): boolean {
       return true;
     case 'library':
       return library.handleKey(input, fromPhone);
-    // Juke-box : flippers, Start, MagnaSave, Exit (jukebox-player.ts), qui redessine lui-même.
+    // Juke-box : flippers, Valider, MagnaSave, Retour (jukebox-player.ts), qui redessine lui-même.
     case 'jukebox':
       return jukeboxPlayer.handleKey(input);
     case 'message':
@@ -6362,7 +6362,7 @@ function handleKey(input: Input, fromPhone = false): boolean {
         library.feedback.askConsent(r.signature, r.table, r.about, () => library.leave());
         return true;
       }
-      // Mode invité, action du message fermée : Start ne la fait pas ; Exit ferme le message sans rien changer.
+      // Mode invité, action du message fermée : Valider ne la fait pas ; Retour ferme le message sans rien changer.
       if (state.message?.action && !guest.allows(MESSAGE_DOORS[state.message.action])) {
         if (is(KEYS.confirm)) guest.knock(MESSAGE_DOORS[state.message.action]);
         else state = backToWheel(state);
@@ -6377,7 +6377,7 @@ function handleKey(input: Input, fromPhone = false): boolean {
         state = backToWheel(state);
         break;
       }
-      // Autre menu de borne ouvert, ou Pinball FX3 jamais ouvert sur ce PC : Start joue quand même.
+      // Autre menu de borne ouvert, ou Pinball FX3 jamais ouvert sur ce PC : Valider joue quand même.
       if (state.message?.action === 'otherFrontend' || state.message?.action === 'zenFirstRun') {
         const run = pendingPlay;
         pendingPlay = undefined;
@@ -6401,7 +6401,7 @@ function handleKey(input: Input, fromPhone = false): boolean {
         library.openJourney(state.message.table);
         return true;
       }
-      // VPX arrêté par le script de la table (rien ne manque) : Start la relance.
+      // VPX arrêté par le script de la table (rien ne manque) : Valider la relance.
       if (state.message?.action === 'replay' && is(KEYS.confirm)) {
         const again = tables.find((x) => x.file === state.message?.table);
         state = { ...state, phase: 'menu', message: undefined };
@@ -6411,7 +6411,7 @@ function handleKey(input: Input, fromPhone = false): boolean {
         }
         break;
       }
-      // VPX arrêté au démarrage du PuP-Pack (vpxPupStartCrash) : Start range le PuP-Pack à part, sans
+      // VPX arrêté au démarrage du PuP-Pack (vpxPupStartCrash) : Valider range le PuP-Pack à part, sans
       // rien effacer (« Réactiver le PuP-Pack » le remet), et relance la table.
       if (state.message?.action === 'no-pup' && is(KEYS.confirm)) {
         const again = tables.find((x) => x.file === state.message?.table);
@@ -6425,7 +6425,7 @@ function handleKey(input: Input, fromPhone = false): boolean {
         void play(again); // action-ok : play passe à l’écran de chargement et refuse une deuxième partie (launchReservation)
         return true;
       }
-      // VPX arrêté pendant une partie entre amis : Start ouvre la partie (les autres continuent, les résultats y arrivent).
+      // VPX arrêté pendant une partie entre amis : Valider ouvre la partie (les autres continuent, les résultats y arrivent).
       if (state.message?.action === 'live' && is(KEYS.confirm)) {
         state = { ...state, phase: 'menu', message: undefined };
         friendsMenu.live.open(() => library.leave());
@@ -6438,7 +6438,7 @@ function handleKey(input: Input, fromPhone = false): boolean {
       state = { ...state, phase: 'menu' };
       break;
     case 'menu':
-      // Un autre bouton pendant que Start est tenu (« jouer directement ») : l'appui ne lance plus rien.
+      // Un autre bouton pendant que Valider est tenu (« jouer directement ») : l'appui ne lance plus rien.
       if (wheelPress && input.code !== wheelPress.code) cancelWheelPress();
       // Le rôle du bouton : la même résolution que dans le Juke-box (menuButton).
       const button = menuButton(input.code, KEYS, collectionKeys());
@@ -6452,27 +6452,27 @@ function handleKey(input: Input, fromPhone = false): boolean {
       else if (button === 'previous') guest.knock('menu.choose') && moveSelection(-1);
       else if (button === 'next') guest.knock('menu.choose') && moveSelection(1);
       else if (button === 'confirm' && onJukebox()) {
-        // Médaillon Juke-box : Start ouvre le lecteur (rien ne démarre seul).
+        // Médaillon Juke-box : Valider ouvre le lecteur (rien ne démarre seul).
         if (!input.isAutoRepeat) openJukebox();
         return true;
       } else if (button === 'confirm' && onCommunity()) {
-        // Médaillon Communauté : Start ouvre l'accueil.
+        // Médaillon Communauté : Valider ouvre l'accueil.
         if (!input.isAutoRepeat) openCommunity();
         return true;
       } else if (button === 'confirm' && onApplications()) {
-        // Médaillon Applications : Start ouvre la grille.
+        // Médaillon Applications : Valider ouvre la grille.
         if (!input.isAutoRepeat) openApplications();
         return true;
       } else if (button === 'confirm' && onGames()) {
-        // Médaillon Jeux : Start ouvre la grille.
+        // Médaillon Jeux : Valider ouvre la grille.
         if (!input.isAutoRepeat) openGames();
         return true;
       } else if (button === 'confirm' && onArena()) {
-        // Médaillon Arène : Start ouvre son écran à onglets.
+        // Médaillon Arène : Valider ouvre son écran à onglets.
         if (!input.isAutoRepeat) openArena();
         return true;
       } else if (button === 'confirm' && onCollections()) {
-        // Médaillon Collections : Start ouvre la liste des collections.
+        // Médaillon Collections : Valider ouvre la liste des collections.
         if (!input.isAutoRepeat) openCollectionsMedallion();
         return true;
       } else if (button === 'confirm' && onAddTable()) {
@@ -6662,7 +6662,7 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
               : t('{game} n’est pas installé sur ce PC. Menu système > Tables > Ajouter une table > « Installer {game} ».', { game: zenName })
             : undefined;
   if (why) {
-    state = { ...state, phase: 'message', help: false, message: { title: t('Partie impossible'), lines: [why, t('Start ou Exit : revenir au front-end.')] } };
+    state = { ...state, phase: 'message', help: false, message: { title: t('Partie impossible'), lines: [why, t('Valider ou Retour : revenir au front-end.')] } };
     broadcast();
     return undefined;
   }
@@ -7106,7 +7106,7 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
             : zenKey === 'pinballfx3' || zenKey === 'pinballfxmidnight'
             ? t('Vérifie que Steam est connecté, que la table est sur ce compte Steam et que le mode borne est activé dans {game}.', { game: zenName })
             : t('Vérifie que la table est achetée dans Pinball FX et que Steam (ou Epic) est connecté.'),
-          t('Start ou Exit : revenir au front-end.'),
+          t('Valider ou Retour : revenir au front-end.'),
         ],
       },
     };
@@ -7151,7 +7151,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   if (reserved && !surpriseCatalog.eligible(table, collections.exact()?.id)) return undefined;
   const copying = backups.busy();
   if (copying) {
-    state = { ...state, phase: 'message', help: false, message: { title: t('Partie impossible pour l’instant'), lines: [copying, t('Start ou Exit : revenir au front-end.')] } };
+    state = { ...state, phase: 'message', help: false, message: { title: t('Partie impossible pour l’instant'), lines: [copying, t('Valider ou Retour : revenir au front-end.')] } };
     broadcast();
     return undefined;
   }
@@ -7160,7 +7160,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   const simulated = OFFSCREEN ? process.env.CYBERPINBALL_PARTIE_SIMULEE : undefined;
   const refused = simulated === undefined ? refuseOffscreen(t('Lancer une partie de VPX')) : undefined;
   if (refused) {
-    state = { ...state, phase: 'message', help: false, message: { title: t('Partie impossible hors écran'), lines: [refused, t('Start ou Exit : revenir au front-end.')] } };
+    state = { ...state, phase: 'message', help: false, message: { title: t('Partie impossible hors écran'), lines: [refused, t('Valider ou Retour : revenir au front-end.')] } };
     broadcast();
     return undefined;
   }
@@ -7181,7 +7181,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
               lines: [
                 t('Pendant la partie, {names} réagiraient aussi aux boutons de la borne et pourraient prendre les écrans ou l’afficheur DMD.', { names }),
                 t('Ferme {names} depuis leur menu (Quitter), puis relance la partie.', { names }),
-                t('Start : jouer quand même · Exit : revenir au front-end'),
+                t('Valider : jouer quand même · Retour : revenir au front-end'),
               ],
               action: 'otherFrontend',
             }
@@ -7190,7 +7190,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
               lines: [
                 t('Pendant la partie, {names} réagirait aussi aux boutons de la borne et pourrait prendre les écrans ou l’afficheur DMD.', { names }),
                 t('Ferme {names} depuis son menu (Quitter), puis relance la partie.', { names }),
-                t('Start : jouer quand même · Exit : revenir au front-end'),
+                t('Valider : jouer quand même · Retour : revenir au front-end'),
               ],
               action: 'otherFrontend',
             },
@@ -7244,15 +7244,15 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   startLaunch();
   launchCount++;
   const pressedAt = Date.now();
-  // Vision 3D : le capteur s'allume dès le Start, pas quand la table paraît. Le joueur bouge encore
+  // Vision 3D : le capteur s'allume dès le lancement, pas quand la table paraît. Le joueur bouge encore
   // (il vient d'appuyer) : la Kinect, en mode assis, ne repère quelqu'un qu'en mouvement ; allumée
   // une fois le joueur immobile devant le plateau, elle tardait parfois de longues secondes.
   if (simulated === undefined && mode !== 'display') warmVision3d();
-  // Lancement en cinéma, pour une vraie partie : la chorégraphie part au Start, dans les fenêtres
+  // Lancement en cinéma, pour une vraie partie : la chorégraphie part au lancement, dans les fenêtres
   // du menu ; elle ne retarde rien de ce qui suit (cinema.test.ts).
   if (mediaSettings.cinema && !displayMode) cinema.start(launchCount, { title: table.title, manufacturer: table.manufacturer, year: table.year, logo: medias?.wheel(table) });
   broadcast();
-  // La pièce tombe au Start d'une vraie partie (pas au réglage de l'affichage), avant que VPX ne prenne les écrans.
+  // La pièce tombe au lancement d'une vraie partie (pas au réglage de l'affichage), avant que VPX ne prenne les écrans.
   if (!displayMode) playUiSound('coin');
   // Records d'avant la partie (VPReg.stg de la table, highscores.ts), pour savoir au retour si l'un est tombé (knocker).
   // Pour une partie entre amis, relus dans le double une fois fait (réglages de l'hôte, records du groupe).
@@ -7345,7 +7345,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // nouvelle partie s'y raccrocherait et resterait figée au chargement (com-surrogates.ts).
   if (simulated === undefined) logGameComSurrogates('before');
 
-  // Arrêté pendant la préparation (Exit, Ctrl+Maj+K) : VPX n'est pas lancé, rien n'a changé.
+  // Arrêté pendant la préparation (Retour, Ctrl+Maj+K) : VPX n'est pas lancé, rien n'a changé.
   if (launch?.stopped) {
     endLaunch();
     dressing = undefined;
@@ -7451,7 +7451,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     if (cinema.handover()) playUiSound('coil');
     recording?.shown();
   };
-  // Ce qui a pris le temps du Start au lancement : rien d'autre que l'écran de chargement et la préparation.
+  // Ce qui a pris le temps de l’appui au démarrage de VPX : rien d'autre que l'écran de chargement et la préparation.
   console.log(`Lancement : VPX lancé ${Date.now() - pressedAt} ms après le Start (écran de chargement ${loadingMs} ms${captureMs ? `, captures des essais ${captureMs} ms` : ''}, préparation ${Date.now() - preparing} ms ; lancement en cinéma ${cinema.running ? 'joué' : 'coupé'}).`);
   // Les fenêtres de VPX paraissent avant celle du jeu : le cartouche du chargement le dit.
   const onWindows = () => launchStep('windows');
@@ -7467,7 +7467,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
           status: t('Partie dans le casque'),
           text: t('Mets le casque : la table démarre quand il est sur la tête'),
           // Une consigne par ligne (essai.30 : les deux sur une ligne, coupée avant « : », illisible).
-          keys: [t('Exit : arrêter (au clavier : {keys} ou Échap)', { keys: shortcutLabel(SHORTCUTS.forceStop) }), t('Pour jouer sur les écrans : Menu système > Ma borne > Réalité virtuelle et vision 3D')],
+          keys: [t('Retour : arrêter (au clavier : {keys} ou Échap)', { keys: shortcutLabel(SHORTCUTS.forceStop) }), t('Pour jouer sur les écrans : Menu système > Ma borne > Réalité virtuelle et vision 3D')],
         }
       : undefined;
   if (vrFront.vrWearHint) console.log(`Réalité virtuelle (${played.id}) : casque pas sur la tête au lancement ; la borne dit de le mettre.`); // i18n-ignore : journal
@@ -7506,9 +7506,9 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
       }
     }
   }
-  // Vision 3D (vision3d.ts) : le capteur, allumé dès le Start, suit la tête pour VPX quand la table est à l'écran.
+  // Vision 3D (vision3d.ts) : le capteur, allumé dès le lancement, suit la tête pour VPX quand la table est à l'écran.
   const vision3dSource = simulated === undefined && !displayMode && !otherVpx ? prepareVision3d(install.exe, Boolean(vrGame)) : undefined;
-  // Allumé au Start, mais pas de Vision 3D pour cette partie (dans le casque) : éteint tout de suite.
+  // Allumé au lancement, mais pas de Vision 3D pour cette partie (dans le casque) : éteint tout de suite.
   if (!vision3dSource && headTracker.running && !vision3dMenu.testing()) headTracker.stop();
   // Bilan de la Vision 3D : ce que VPX écrira de son module dans vpinball.log, à partir d'ici.
   const vision3dLog = path.join(vpxPrefDir(install.version), 'vpinball.log');
@@ -8281,7 +8281,7 @@ let displayMode = false;
 /** Le VPX de la partie est le corrigé de la série 14 ou plus : son menu suit les boutons du front-end (displayKeys). */
 let vpxFrontEndMenu = false;
 
-/** Partie retenue par l'avertissement « autre menu ouvert », lancée sur Start. */
+/** Partie retenue par l'avertissement « autre menu ouvert », lancée sur Valider. */
 let pendingPlay: { frontends: OtherFrontend[]; play: () => Promise<PlayReport | undefined> } | undefined;
 
 /**
@@ -8449,7 +8449,7 @@ function joystickMessage(version: string): Message | undefined {
     title: t('Boutons du joystick introuvables dans VPX'),
     lines: [
       t('VPX a vu {seen}, mais pas le joystick des boutons relevés ({unseen}) : ces boutons n’ont pas répondu pendant la partie.', { seen: formatList(seen.map((j) => j.name), 'and'), unseen: unseen.join(', ') }),
-      t('Start : refaire l’étape « Boutons » · Exit : Menu système'),
+      t('Valider : refaire l’étape « Boutons » · Retour : Menu système'),
     ],
     action: 'buttons',
   };
@@ -8499,14 +8499,14 @@ function tableCallsNoDof(table: TableEntry): boolean {
 }
 
 /**
- * Partie échouée : ce qu'en dit VPX, puis Start mène à « Ce qu'il manque pour jouer », qui
+ * Partie échouée : ce qu'en dit VPX, puis Valider mène à « Ce qu'il manque pour jouer », qui
  * relit la table, dit ce qui manque et où le trouver. Seule la ROM empêche une table de
  * démarrer (playable.ts) ; un script arrêté par un DMD sans son dossier est signalé comme
  * tel, le dossier restant proposé (« Pour aller plus loin »), pas exigé. `repaired` : le script
  * vient d'être corrigé pour le core.vbs actuel (repairScriptStop), la partie suivante démarre.
  */
 function explain(result: LaunchResult, table: TableEntry, repaired?: string, live = false, changedFiles: readonly string[] = [], vpxPatch?: number): Message {
-  // Arrêt reconnu dans le journal de VPX (vpxfailure.ts) : la vraie raison, et Start relance la
+  // Arrêt reconnu dans le journal de VPX (vpxfailure.ts) : la vraie raison, et Valider relance la
   // table, ou ouvre la partie entre amis ; jamais « ce qu'il manque pour jouer », rien ne manque.
   const known = repaired ? undefined : diagnoseVpxFailure(result.logTail, result.exitCode, path.basename(tableScriptFile(table) ?? table.file), tableScriptText(table), {
     ...(result.logWritten !== undefined && { logWritten: result.logWritten }),
@@ -8522,8 +8522,8 @@ function explain(result: LaunchResult, table: TableEntry, repaired?: string, liv
     if (live) lines.push(t('Partie entre amis : les autres continuent ; ton score compte jusqu’à l’arrêt.'));
     lines.push(...result.notices);
     if (result.logTail.length) lines.push(t('Fin du journal de VPX :'), ...result.logTail.slice(-5));
-    // VPX arrêté en démarrant, ses fichiers modifiés : Start les remet (startVpxInstall).
-    // Arrêt au démarrage du PuP-Pack : Start rejoue sans lui.
+    // VPX arrêté en démarrant, ses fichiers modifiés : Valider les remet (startVpxInstall).
+    // Arrêt au démarrage du PuP-Pack : Valider rejoue sans lui.
     const action: Message['action'] = known.startup && changedFiles.length ? 'install-vpx' : live ? 'live' : known.withoutPup ? 'no-pup' : 'replay';
     return { title: known.title, lines, action, table: table.file, report: failureReport(result, table, known.title, known.startup) };
   }
@@ -8535,7 +8535,7 @@ function explain(result: LaunchResult, table: TableEntry, repaired?: string, liv
   const dmdFolder = cachedScript(table.file, loc.dataDir)?.dmdFolder;
   const scriptStopped = /type (mismatch|incompatible)/i.test([result.message ?? '', ...result.logTail.slice(-15)].join('\n'));
   if (dmdFolder && scriptStopped && !fs.existsSync(path.join(table.folder, dmdFolder))) {
-    lines.push(t('Le script s’est arrêté sur le DMD qu’il dessine : son dossier « {folder} » manque. Start : le récupérer (« Pour aller plus loin »).', { folder: dmdFolder }));
+    lines.push(t('Le script s’est arrêté sur le DMD qu’il dessine : son dossier « {folder} » manque. Valider : le récupérer (« Pour aller plus loin »).', { folder: dmdFolder }));
   }
   lines.push(...result.notices);
   if (result.logTail.length) lines.push(t('Fin du journal de VPX :'), ...result.logTail.slice(-5));
@@ -8637,7 +8637,7 @@ function startVpxInstall(): boolean {
     show([t('Préparation…')]);
     restoreVpxFiles(loc, (received, total) => show([t('Téléchargement : {percent} % ({received} / {total} Mo)', { percent: Math.floor((received / total) * 100), received: Math.round(received / 1e6), total: Math.round(total / 1e6) }), t('Ne débranche pas la borne.')]), library.downloads.manager)
       .then((n) => vpxReady(tn(n, 'Le fichier d’origine de VPX est remis.', 'Les {n} fichiers d’origine de VPX sont remis.')))
-      .catch((error: Error) => show([t('Les fichiers de VPX n’ont pas été remis : {error}', { error: error.message }), t('Start : réessayer · Exit : plus tard')], 'install-vpx'));
+      .catch((error: Error) => show([t('Les fichiers de VPX n’ont pas été remis : {error}', { error: error.message }), t('Valider : réessayer · Retour : plus tard')], 'install-vpx'));
     return true;
   }
   show([t('Préparation…')]);
@@ -8653,7 +8653,7 @@ function startVpxInstall(): boolean {
       if (!vcRuntimeReady().ok) askVcRuntime();
       else vpxReady(done);
     })
-    .catch((error: Error) => show([t('L’installation a échoué : {error}', { error: error.message }), t('Start : réessayer · Exit : plus tard')], 'install-vpx'));
+    .catch((error: Error) => show([t('L’installation a échoué : {error}', { error: error.message }), t('Valider : réessayer · Retour : plus tard')], 'install-vpx'));
   return true;
 }
 
@@ -8666,18 +8666,18 @@ function vpxReady(done: string): void {
   const redo = joystickButtonsUnrecorded(loadCabinet(loc.dataDir)?.buttons, devices.length)
     ? [t('Joystick lu : {names}. Relève ses boutons dans Menu système > « Ma borne » > « Configuration de la borne » > « Boutons » > « Boutons du jeu », puis « Lanceur analogique ».', { names: devices.map((d) => d.name || d.id).join(', ') })]
     : [];
-  state = { ...state, phase: 'message', message: { title: t('Installation de VPX'), lines: [done, ...redo, t('Start ou Exit : aller à la roue.')] } };
+  state = { ...state, phase: 'message', message: { title: t('Installation de VPX'), lines: [done, ...redo, t('Valider ou Retour : aller à la roue.')] } };
   broadcast();
 }
 
-/** Le message « il manque le runtime Visual C++ » ; Start l'installe (startVpxInstall, puis askVcRuntime). */
+/** Le message « il manque le runtime Visual C++ » ; Valider l'installe (startVpxInstall, puis askVcRuntime). */
 function vcRuntimeMessage(status: VcRuntimeStatus): Message {
   return {
     title: t('Il manque le runtime Visual C++ à Windows'),
     lines: [
       t('VPX ne peut pas démarrer sans le runtime Visual C++ de Microsoft ({detail}).', { detail: describeVcRuntime(status) }),
       t('Cyber Pinball installe la version officielle de Microsoft (19 Mo) ; Windows demande ton accord une fois.'),
-      t('Start : l’installer maintenant · Exit : plus tard'),
+      t('Valider : l’installer maintenant · Retour : plus tard'),
     ],
     action: 'install-vpx',
   };
@@ -8712,9 +8712,9 @@ function installVcRuntime(): void {
   ensureVcRuntime(layoutOf(loc.root!).downloads, { downloads: library.downloads.manager, onStep: (line) => show([line]) })
     .then((result) => {
       if (result.ok) vpxReady(t('Le runtime Visual C++ de Microsoft est installé : VPX peut démarrer.'));
-      else show([t('Le runtime Visual C++ n’est pas installé : {reason}.', { reason: result.reason }), t('Start : réessayer · Exit : plus tard')], 'install-vpx');
+      else show([t('Le runtime Visual C++ n’est pas installé : {reason}.', { reason: result.reason }), t('Valider : réessayer · Retour : plus tard')], 'install-vpx');
     })
-    .catch((error: Error) => show([t('Le runtime Visual C++ n’est pas installé : {reason}.', { reason: error.message }), t('Start : réessayer · Exit : plus tard')], 'install-vpx'));
+    .catch((error: Error) => show([t('Le runtime Visual C++ n’est pas installé : {reason}.', { reason: error.message }), t('Valider : réessayer · Retour : plus tard')], 'install-vpx'));
 }
 
 /**
@@ -8801,7 +8801,7 @@ async function checkFirewallAtStart(): Promise<void> {
 
 /**
  * Constat bref en haut du menu, qui s'efface seul : il ne demande aucun bouton. `note` : il entre
- * aussi à Activité récente, Start y ouvrant l'entrée du menu système qu'il nomme (un constat du
+ * aussi à Activité récente, Valider y ouvrant l'entrée du menu système qu'il nomme (un constat du
  * démarrage) ; la réponse immédiate à un geste (orientation rendue, veille simulée) n'y entre pas.
  */
 function showBanner(said: StoredText, note?: SystemItemId): void {
@@ -8955,14 +8955,14 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
     loading: state.phase === 'loading' && role === 'playfield' && m && table ? m.typeMedia(playing ?? table, 'playfield', 'Loading') : undefined,
     // La carte « Objectif » (loading-objective.ts) : le rendu ne la pose que sur l'écran de repli ou dans l'encart du bureau, jamais sur un média du joueur.
     objective: state.phase === 'loading' && role === 'playfield' && !displayMode ? loadingObjectiveFor(playing ?? table) : undefined,
-    // Partie dans le casque, casque pas sur la tête : la consigne sur le playfield et le fronton, du Start à la fin.
+    // Partie dans le casque, casque pas sur la tête : la consigne sur le playfield et le fronton, du lancement à la fin.
     vrWear: vrFront.vrWearHint && (role === 'playfield' || role === 'backglass') && (state.phase === 'loading' || state.phase === 'playing') ? vrFront.vrWearHint : undefined,
-    // Chargement qui tarde (loadingprogress.ts) : l'étape vue, l'heure du Start (le rendu compte les secondes), comment arrêter.
+    // Chargement qui tarde (loadingprogress.ts) : l'étape vue, l'heure du lancement (le rendu compte les secondes), comment arrêter.
     slow:
       state.phase === 'loading' && role === 'playfield' && launch?.slow
         ? launch.stopped
           ? { step: t('Arrêt demandé : VPX se ferme'), since: launch.since }
-          : { step: loadingStepLabel(launch.step), since: launch.since, stop: isZenEmulator(playing?.emulator) || playing?.emulator === 'futurepinball' ? t('{keys} ou Exit : arrêter · en partie, appui long sur Exit : quitter {game}', { keys: shortcutLabel(SHORTCUTS.forceStop), game: TABLE_ENGINES[playing!.emulator].short }) : t('{keys} ou Exit : arrêter', { keys: shortcutLabel(SHORTCUTS.forceStop) }) }
+          : { step: loadingStepLabel(launch.step), since: launch.since, stop: isZenEmulator(playing?.emulator) || playing?.emulator === 'futurepinball' ? t('{keys} ou Retour : arrêter · en partie, appui long sur Exit : quitter {game}', { keys: shortcutLabel(SHORTCUTS.forceStop), game: TABLE_ENGINES[playing!.emulator].short }) : t('{keys} ou Retour : arrêter', { keys: shortcutLabel(SHORTCUTS.forceStop) }) }
         : undefined,
     // Jeu d'un autre éditeur (Pinball FX, Future Pinball) : Exit n'y ramène pas à Cyber Pinball, un appui long le fait ; dit dès le chargement (exit-hint.ts).
     exitHint: state.phase === 'loading' && role === 'playfield' && !displayMode ? loadingExitHint((playing ?? table)?.emulator, PINBALLFX_EXIT_HOLD_MS) : undefined,

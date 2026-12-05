@@ -151,7 +151,7 @@ test('écran « Joueurs » : trois portées, la semaine d’abord ; flippers pou
 // Retour du 18/11/2026 sur un vrai PinCab : ses MagnaSave valident et reviennent dans l'OS (étape
 // « Boutons de l'interface »), donc aucune touche MagnaSave n'est libre (zoneKeys vide) ; la portée ne
 // changeait plus. Start suffit, sur toute borne.
-test('écran « Joueurs » : sans MagnaSave libre, Start change de portée', () => {
+test('écran « Joueurs » : sans MagnaSave libre, Valider change de portée', () => {
   setLanguage('fr');
   let screen: (() => Built) | undefined;
   const menu = createRankingsMenu({
@@ -170,9 +170,9 @@ test('écran « Joueurs » : sans MagnaSave libre, Start change de portée', () 
   assert.equal(screen!().subheading, 'National · Cette semaine');
   const seen = [];
   for (let i = 0; i < 3; i++) {
-    assert.ok(screen!().keys?.({ code: 'Joy6' }), 'Start est pris');
+    assert.ok(screen!().keys?.({ code: 'Joy6' }), 'Valider est pris');
     seen.push(screen!().subheading);
   }
   assert.deepEqual(seen, ['Mondial · Cette semaine', 'Amis · Cette semaine', 'National · Cette semaine']);
-  assert.match(String((screen!() as unknown as { hint: string }).hint), /Start ou MagnaSave : portée suivante · Exit : retour/);
+  assert.match(String((screen!() as unknown as { hint: string }).hint), /Valider ou MagnaSave : portée suivante · Retour : aux classements/);
 });

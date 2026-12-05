@@ -4,7 +4,7 @@ import type { Catalog } from '../../i18n';
 export const messages: Catalog = {
   'Jouer en local': 'Local play',
   'Jouer en local : activé': 'Local play: on',
-  'Toute la partie sociale est retirée, niveaux compris (Start : remettre la communauté)': 'The whole social side is removed, levels included (Start: bring the community back)',
+  'Toute la partie sociale est retirée, niveaux compris (Valider : remettre la communauté)': 'The whole social side is removed, levels included (Confirm: bring the community back)',
   'Retirer toute la partie sociale d’un coup : niveaux, badges, amis, messages, salons, classements en ligne': 'Remove the whole social side at once: levels, badges, friends, messages, rooms, online rankings',
   'La borne joue en local : toute la partie sociale est retirée, niveaux compris.': 'This cabinet plays locally: the whole social side is removed, levels included.',
   'Pour une borne qui ne joue qu’en local : toute la partie sociale part d’un coup, niveaux compris.': 'For a cabinet that only plays locally: the whole social side goes at once, levels included.',
@@ -30,5 +30,5 @@ export const messages: Catalog = {
   'Tes amis, tes XP et tes badges, gardés tels quels : tout revient si tu remets la communauté': 'Your friends, XP and badges, kept as they are: everything comes back if you bring the community back',
   'Retirée : la borne joue en local (Menu système › Communauté › Réglages de la communauté › Jouer en local).': 'Removed: this cabinet plays locally (System menu › Community › Community settings › Local play).',
   'Indisponible : la borne joue en local (Communauté › Jouer en local)': 'Unavailable: this cabinet plays locally (Community › Local play)',
-  'Flippers : période précédente ou suivante · Exit : retour à la fiche · souris': 'Flippers: previous or next period · Exit: back to the sheet · mouse',
+  'Flippers : période précédente ou suivante · Retour : à la fiche · souris': 'Flippers: previous or next period · Back: to the sheet · mouse',
 };

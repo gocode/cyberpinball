@@ -556,7 +556,7 @@ export function createWebSearch(ctx: WebSearchContext) {
       { label: t('Fin plus tôt (−{n} s)', { n: step }), detail: t('Fin : {time}', { time: formatClock(trim.end) }), run: () => adjust((x) => ({ ...x, end: x.end - step })) },
       {
         label: t('Pas : {n} s', { n: step }),
-        detail: t('Start : passer à {n} s', { n: nextStep }),
+        detail: t('Valider : passer à {n} s', { n: nextStep }),
         run: () => {
           tr.step = nextStep;
           ctx.show(() => buildTrim(), ctx.cursor());

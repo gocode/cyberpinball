@@ -572,7 +572,7 @@ test('choix de la table avec deux amis : la même version chez tous en tête, le
       [
         'Indisponibles (2)',
         [
-          ['Fish Tales (Williams 1991)', 'Autre version chez Bruno · Start : récupérer sa version chez Bruno', 'quiet'],
+          ['Fish Tales (Williams 1991)', 'Autre version chez Bruno · Valider : récupérer sa version chez Bruno', 'quiet'],
           ['Medieval Madness (Williams 1991)', 'Bruno n’a pas cette table', 'quiet'],
         ],
       ],
@@ -584,7 +584,7 @@ test('choix de la table avec deux amis : la même version chez tous en tête, le
   const rowAction = (text: string) => built.actions[built.sections.flatMap((s) => s.rows).find((r) => r.text.startsWith(text))!.action!]!;
   const before = last();
   await rowAction('Medieval Madness').run();
-  assert.equal(last(), before, 'grisée : Start n’ouvre rien');
+  assert.equal(last(), before, 'grisée : Valider n’ouvre rien');
   // Une autre version chez Bruno : les parties de sa table, la table cochée d'office.
   await rowAction('Fish Tales').run();
   assert.equal(last().build().heading, 'Parties de sa table');

@@ -758,7 +758,7 @@ export function createMedias(ctx: MediasContext) {
       case 'ok':
         return {
           label,
-          detail: t('{what} : Start pour la prendre', { what: romMusicLabel(status.rom, status.record) }),
+          detail: t('{what} : Valider pour la prendre', { what: romMusicLabel(status.rom, status.record) }),
           tone: 'ok',
           run: () => {
             s.next = { text: place(s, table, type, { from: status.file!, mode: 'copy' }, { kind: 'set' }), tone: 'info' };
@@ -770,9 +770,9 @@ export function createMedias(ctx: MediasContext) {
       case 'queued':
         return { label, detail: t('{rom} : enregistrement demandé, il part dès que possible', { rom: status.rom }), run: () => openType(s, type, at) };
       case 'silent':
-        return { label, detail: t('{rom} n’a rien joué au dernier essai ({detail}) ; Start pour réessayer', { rom: status.rom, detail: status.record.detail ?? '' }), run: record };
+        return { label, detail: t('{rom} n’a rien joué au dernier essai ({detail}) ; Valider pour réessayer', { rom: status.rom, detail: status.record.detail ?? '' }), run: record };
       case 'failed':
-        return { label, detail: t('{rom} : échec au dernier essai ({detail}) ; Start pour réessayer', { rom: status.rom, detail: status.record.detail ?? '' }), tone: 'warning', run: record };
+        return { label, detail: t('{rom} : échec au dernier essai ({detail}) ; Valider pour réessayer', { rom: status.rom, detail: status.record.detail ?? '' }), tone: 'warning', run: record };
       case 'none':
         return { label, detail: t('Faire tourner {rom} sans son ni écran et garder sa musique (environ une minute)', { rom: status.rom }), run: record };
     }

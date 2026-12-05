@@ -402,7 +402,7 @@ export function createRankingsMenu(host: RankingsMenuHost): RankingsMenu {
       const action = actions.push({ label: t('Rechercher une table'), key: 'search', icon: 'search', run: openSearch }) - 1;
       search.push(
         query
-          ? { text: t('Recherche : « {query} »', { query }), detail: tn(shown.length, '{n} table sur {total} · Start : changer', '{n} tables sur {total} · Start : changer', { total: tables.length }), icon: 'search', action, pick: true }
+          ? { text: t('Recherche : « {query} »', { query }), detail: tn(shown.length, '{n} table sur {total} · Valider : changer', '{n} tables sur {total} · Valider : changer', { total: tables.length }), icon: 'search', action, pick: true }
           : { text: t('Rechercher une table'), detail: t('Clavier de la borne ou du PC · flipper tenu : saut à l’initiale'), icon: 'search', action, pick: true },
       );
       if (query) {
@@ -434,7 +434,7 @@ export function createRankingsMenu(host: RankingsMenuHost): RankingsMenu {
     }
     actions.push({
       label: t('Période : {period}', { period: periodLabel(period) }),
-      detail: t('Start : {next}', { next: periodLabel(SCORE_PERIODS[(SCORE_PERIODS.indexOf(period) + 1) % SCORE_PERIODS.length]!) }),
+      detail: t('Valider : {next}', { next: periodLabel(SCORE_PERIODS[(SCORE_PERIODS.indexOf(period) + 1) % SCORE_PERIODS.length]!) }),
       icon: 'calendar',
       key: 'period',
       run: () => ((period = SCORE_PERIODS[(SCORE_PERIODS.indexOf(period) + 1) % SCORE_PERIODS.length]!), here()),
@@ -445,13 +445,13 @@ export function createRankingsMenu(host: RankingsMenuHost): RankingsMenu {
       heading: t('Tables'),
       icon: 'trophy',
       subheading: `${scopeLabel(scope)} · ${periodLabel(period)}`,
-      lead: t('Toutes tes tables, le premier de chacune et ta place. Start sur une table : son tableau des scores.'),
+      lead: t('Toutes tes tables, le premier de chacune et ta place. Valider sur une table : son tableau des scores.'),
       tabs,
       sections,
       actions,
       back: exit.run,
-      hint: t('Flippers : choisir · Start : le tableau des scores · MagnaSave : portée suivante · Exit : retour'),
-      listHint: t('Flippers : parcourir · Start : le tableau des scores · MagnaSave : portée suivante · Exit : sortir de la liste'),
+      hint: t('Flippers : choisir · Valider : le tableau des scores · MagnaSave : portée suivante · Retour : revenir'),
+      listHint: t('Flippers : parcourir · Valider : le tableau des scores · MagnaSave : portée suivante · Retour : sortir de la liste'),
       keys: (input) => {
         const magna = host.zoneKeys();
         if (!magna.includes(input.code)) return false;
@@ -596,7 +596,7 @@ export function createRankingsMenu(host: RankingsMenuHost): RankingsMenu {
       scoreboard: view,
       actions,
       back: exit.run,
-      hint: playersExit ? t('Flippers : Cette semaine ou Tout temps · Start ou MagnaSave : portée suivante · Exit : retour · souris') : t('Flippers : Cette semaine ou Tout temps · Start ou MagnaSave : portée suivante · Exit : retour aux classements · souris'),
+      hint: playersExit ? t('Flippers : Cette semaine ou Tout temps · Valider ou MagnaSave : portée suivante · Retour : revenir · souris') : t('Flippers : Cette semaine ou Tout temps · Valider ou MagnaSave : portée suivante · Retour : aux classements · souris'),
       keys: (input) => {
         const keys = host.keys?.();
         // Start : la portée suivante. Une borne dont les MagnaSave valident et reviennent dans l'OS (étape

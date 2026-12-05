@@ -80,7 +80,7 @@ export const messages: Record<string, string> = {
   'Le clavier à l’écran, ou ton téléphone appairé : son texte s’écrit ici en direct. 500 caractères au plus.': 'The on-screen keyboard, or your paired phone: its text appears here as you type. 500 characters at most.',
 
   // Répondre
-  'Ta réaction · Start la retire': 'Your reaction · Start removes it',
+  'Ta réaction · Valider la retire': 'Your reaction · Confirm removes it',
   'Réagir à « {text} »': 'React to "{text}"',
   'Phrases': 'Sentences',
   'Répondre à {name}': 'Reply to {name}',

@@ -270,7 +270,7 @@ export function createFilePicker(ctx: FilePickerContext) {
       gestures.push(
         n
           ? { label: tn(n, 'Prendre le fichier choisi', 'Prendre les {n} fichiers choisis'), detail: s.selected.map((f) => path.basename(f)).slice(0, 3).join(', ') + (n > 3 ? '…' : ''), icon: 'check', tone: 'ok', run: () => finish(s, [...s.selected]) }
-          : { label: t('Prendre les fichiers choisis'), detail: t('Choisis au moins un fichier : Start le coche'), icon: 'check', tone: 'quiet', run: () => undefined },
+          : { label: t('Prendre les fichiers choisis'), detail: t('Choisis au moins un fichier : Valider le coche'), icon: 'check', tone: 'quiet', run: () => undefined },
       );
     }
     if ((r.mode === 'folder' || r.mode === 'files-or-folder') && s.dir && s.place.kind !== 'cp-downloads' && !error)
@@ -291,17 +291,17 @@ export function createFilePicker(ctx: FilePickerContext) {
       subheading: [where, chosen].filter(Boolean).join(' · '),
       lead:
         r.mode === 'folder'
-          ? t('Start ouvre un dossier ; « Prendre ce dossier entier » le choisit. Exit remonte d’un dossier.')
+          ? t('Valider ouvre un dossier ; « Prendre ce dossier entier » le choisit. Retour remonte d’un dossier.')
           : r.filter
-            ? t('Filtre : {label} ({ext}). {how}', { label: r.filter.label, ext: filterExtensions(r.filter), how: multiple ? t('Start coche un fichier ou ouvre un dossier.') : t('Start prend le fichier ou ouvre le dossier.') })
+            ? t('Filtre : {label} ({ext}). {how}', { label: r.filter.label, ext: filterExtensions(r.filter), how: multiple ? t('Valider coche un fichier ou ouvre un dossier.') : t('Valider prend le fichier ou ouvre le dossier.') })
             : multiple
-              ? t('Start coche un fichier ou ouvre un dossier.')
-              : t('Start prend le fichier ou ouvre le dossier.'),
+              ? t('Valider coche un fichier ou ouvre un dossier.')
+              : t('Valider prend le fichier ou ouvre le dossier.'),
       sections,
       actions,
       back: () => back(s),
       variant: 'picker',
-      hint: up || s.place.kind === 'drive' ? t('Flippers : choisir · Start : ouvrir, cocher ou prendre · Exit : dossier parent') : t('Flippers : choisir · Start : ouvrir, cocher ou prendre · Exit : annuler'),
+      hint: up || s.place.kind === 'drive' ? t('Flippers : choisir · Valider : ouvrir, cocher ou prendre · Retour : dossier parent') : t('Flippers : choisir · Valider : ouvrir, cocher ou prendre · Retour : annuler'),
       // Glisser un fichier sur la fenêtre : il est pris comme s'il avait été choisi.
       drop: (paths) => {
         const ok = paths.filter((p) => r.mode === 'folder' ? fs.existsSync(p) && fs.statSync(p).isDirectory() : matchesFilter(p, r.filter));

@@ -386,8 +386,8 @@ export function createMediaDownload(ctx: MediaDownloadContext) {
       state = { label: t('Gardé'), tone: 'quiet' };
       pending = tn(
         p.replaces.length,
-        'Gardé : {names} reste. Start pour le remplacer par celui de VPinMediaDB.',
-        'Gardé : {names} restent. Start pour le remplacer par celui de VPinMediaDB.',
+        'Gardé : {names} reste. Valider pour le remplacer par celui de VPinMediaDB.',
+        'Gardé : {names} restent. Valider pour le remplacer par celui de VPinMediaDB.',
         { names },
       );
     } else {
@@ -432,7 +432,7 @@ export function createMediaDownload(ctx: MediaDownloadContext) {
     const actions: Action[] = o.proposals.map((p) => ({
       key: `type:${p.type}`,
       label: t('{type} : {choice}', { type: mediaTypeInfo(p.type).label, choice: choiceLabel(p, o.chosen.get(p.type)) }),
-      detail: t('Start : {choice}', { choice: choiceLabel(p, nextChoice(p, o.chosen.get(p.type))) }),
+      detail: t('Valider : {choice}', { choice: choiceLabel(p, nextChoice(p, o.chosen.get(p.type))) }),
       run: () => {
         o.chosen.set(p.type, nextChoice(p, o.chosen.get(p.type)));
         host.broadcast();
@@ -504,7 +504,7 @@ export function createMediaDownload(ctx: MediaDownloadContext) {
     return {
       heading: mode.single ? t('Médias proposés par VPinMediaDB') : t('Détail : {title}', { title: o.title }),
       subheading: `${o.title} · ${MEDIADB_CITATION}`,
-      lead: `${mediaDbNotice()} ${t('Start sur un média : vidéo, image ou rien. Rien n’est téléchargé avant « Télécharger et ranger ».')}`,
+      lead: `${mediaDbNotice()} ${t('Valider sur un média : vidéo, image ou rien. Rien n’est téléchargé avant « Télécharger et ranger ».')}`,
       sections,
       actions,
       back: cancel,

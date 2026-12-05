@@ -9,8 +9,7 @@ export const messages: Record<string, string> = {
   // app/src/follow-menu.ts, app/src/library.ts
   'Nous suivre': 'Follow us',
   '{name} sur ton téléphone': '{name} on your phone',
-  'Tutoriels vidéo, nouveautés, réponses à tes questions : retrouve Cyber Pinball ici. Start ouvre la page ; son QR code l’ouvre sur ton téléphone.':
-    'Video tutorials, news, answers to your questions: find Cyber Pinball here. Start opens the page; its QR code opens it on your phone.',
+  'Tutoriels vidéo, nouveautés, réponses à tes questions : retrouve Cyber Pinball ici. Valider ouvre la page ; son QR code l’ouvre sur ton téléphone.': 'Video tutorials, news, answers to your questions: find Cyber Pinball here. Confirm opens the page; its QR code opens it on your phone.',
   'Vise ce code avec ton téléphone pour ouvrir la page.': 'Point your phone at this code to open the page.',
   'Tutoriels vidéo, nouveautés, questions': 'Video tutorials, news, questions',
   '{name} de Cyber Pinball. Fermer (Échap) revient au front-end.': 'Cyber Pinball on {name}. Close (Esc) returns to the front-end.',

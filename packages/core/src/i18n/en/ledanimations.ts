@@ -41,7 +41,7 @@ export const messages: Record<string, string> = {
   'Une ambiance douce quand rien ne se passe, dans les écrans et à la roue ; elle s’éteint dès qu’une partie se prépare': 'A soft mood when nothing is happening, in the screens and at the wheel; it goes out as soon as a game is being prepared',
   'Style : {style}': 'Style: {style}',
   'Luminosité maximale : {n} %': 'Maximum brightness: {n}%',
-  'Rien ne dépasse ce niveau, pas même les balayages de la roue ni l’ouverture · Start : de 0 à 100 %': 'Nothing goes above this level, not even the sweeps at the wheel or the opening · Start: from 0 to 100%',
+  'Rien ne dépasse ce niveau, pas même les balayages de la roue ni l’ouverture · Valider : de 0 à 100 %': 'Nothing goes above this level, not even the sweeps at the wheel or the opening · Confirm: from 0 to 100%',
   'Luminosité maximale': 'Maximum brightness',
   'En luminosité perçue : 50 % paraît moitié moins fort que 100 %, 10 % est très tamisé. Chaque choix se voit aussitôt sur les bandes.':
     'In perceived brightness: 50% looks half as bright as 100%, 10% is very dim. Each choice shows on the strips right away.',
@@ -53,7 +53,7 @@ export const messages: Record<string, string> = {
   'À la roue, les LED prennent la teinte de chaque table ; la couleur fixe sert quand elle n’en a pas': 'At the wheel, the LEDs take on each table’s tint; the fixed colour is used when it has none',
   'Toujours la même couleur, quelle que soit la table': 'Always the same colour, whatever the table',
   'Couleur fixe : {color}': 'Fixed colour: {color}',
-  'Start : choisir parmi {n} couleurs': 'Start: choose among {n} colours',
+  'Valider : choisir parmi {n} couleurs': 'Confirm: choose among {n} colours',
   'Extinction après inactivité : {delay}': 'Turn off after inactivity: {delay}',
   'Les LED s’éteignent quand plus personne ne touche à la borne, et se rallument au premier geste': 'The LEDs go out when nobody touches the cabinet any more, and come back on at the first move',
   'Juke-box : les LED suivent la musique': 'Jukebox: the LEDs follow the music',

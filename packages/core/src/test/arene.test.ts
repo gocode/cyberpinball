@@ -246,7 +246,7 @@ test('écran de l’Arène : onglets à icônes, ceux qui n’existent pas encor
     assert.equal(h.built().hub.tabs.find((tab) => tab.current)?.label, label);
   }
   // Exit depuis la barre d'onglets : le contenu de l'onglet ouvert (règle du 23/11/2026) ; Exit à nouveau : la roue.
-  assert.match(h.built().hint!, /Start ou Exit : y entrer/);
+  assert.match(h.built().hint!, /Valider ou Retour : y entrer/);
   h.built().back();
   assert.deepEqual(h.events, []);
   assert.ok(!h.built().actions.some((a) => a.key!.startsWith('tab:')), 'sorti de la barre');
@@ -267,13 +267,13 @@ test('écran de l’Arène : onglets à icônes, ceux qui n’existent pas encor
   h.built().keys!({ code: 'MagnaLeft' });
   assert.equal(h.built().hub.tabs.find((t) => t.current)!.label, 'Parties', 'le MagnaSave gauche revient en arrière');
   // Exit depuis le contenu : la roue, d'un appui (règle du 23/11/2026 : plus de détour par la barre).
-  assert.match(h.built().hint!, /Exit : retour à la roue/);
+  assert.match(h.built().hint!, /Retour : à la roue/);
   assert.deepEqual(h.events, []);
   h.built().back();
   assert.deepEqual(h.events, ['roue']);
 });
 
-test('navigation par blocs : les flippers vont de bloc en bloc, Start entre, Exit ressort, puis revient à la roue', () => {
+test('navigation par blocs : les flippers vont de bloc en bloc, Valider entre, Retour ressort, puis revient à la roue', () => {
   // Léa vient de me passer devant sur Attack from Mars : la carte du moment a deux boutons.
   const h = arena({ net: fakeSocialNet({ state: () => ({ key: { publicKey: ME }, badges: [] }), rankings: () => store() }), table: { has: () => true, go: () => h.events.push('table') } });
   h.menu.openHome(() => h.events.push('roue'));
@@ -282,7 +282,7 @@ test('navigation par blocs : les flippers vont de bloc en bloc, Start entre, Exi
   // Premier niveau : une action par bloc, la barre d'onglets d'abord, puis chaque section qui a de quoi agir.
   assert.ok(b.actions.every((a) => a.key!.startsWith('block:')), b.actions.map((a) => a.key).join(', '));
   assert.equal(b.actions[0]!.key, 'block:tabs');
-  assert.equal(h.at(), 1, 'Start place le curseur sur le premier bloc du contenu');
+  assert.equal(h.at(), 1, 'Valider place le curseur sur le premier bloc du contenu');
   // Les blocs de l'Accueil : la barre d'onglets, la carte du moment, jouer, classements, progression, et
   // sous chacune ses entrées, en lignes d'actions (un arrêt chacune, 21/11/2026) ; le barème des XP se lit
   // seulement : ce n'est pas un bloc (aucun arrêt pour rien).
@@ -296,7 +296,7 @@ test('navigation par blocs : les flippers vont de bloc en bloc, Start entre, Exi
   inside.back();
   assert.equal(h.at(), 1);
   assert.deepEqual(h.events, []);
-  assert.match(h.built().hint!, /Exit : retour à la roue/);
+  assert.match(h.built().hint!, /Retour : à la roue/);
   h.built().back();
   assert.deepEqual(h.events, ['roue']);
 });
@@ -388,15 +388,15 @@ test('onglets hors Accueil : en liste, chaque élément est un arrêt direct des
   h.tab('progress');
   const b = h.built();
   const keys = b.actions.map((a) => a.key!);
-  assert.equal(keys[0], 'block:tabs', 'la barre d’onglets, à sa place au-dessus de la liste (23/11/2026 : Exit n’y mène plus)');
+  assert.equal(keys[0], 'block:tabs', 'la barre d’onglets, à sa place au-dessus de la liste (23/11/2026 : Retour n’y mène plus)');
   assert.ok(!keys.some((k) => k.startsWith('block:section:')), `aucun bloc de section : ${keys.join(', ')}`);
   assert.equal(h.at(), 1, 'le curseur sur le premier élément du contenu');
-  assert.match(b.hint!, /Flippers : choisir · Start : valider · Exit : retour à la roue/);
+  assert.match(b.hint!, /Flippers : choisir · Valider : confirmer · Retour : à la roue/);
   // Aucune section sous liseré ; chaque ligne porte son arrêt.
   assert.ok(b.hub.sections.every((s) => !(s as { block?: unknown }).block));
   const level = b.actions.find((a) => a.label === 'Mon niveau')!;
   level.run();
-  assert.equal(h.events.at(-1), 'niveau', 'Start sur la ligne : son écran, tout de suite');
+  assert.equal(h.events.at(-1), 'niveau', 'Valider sur la ligne : son écran, tout de suite');
   // Start sur la barre : dedans, sur Progression ; Exit : retour au contenu de Progression ; Exit à nouveau : la roue.
   h.run('block:tabs');
   assert.ok(h.built().actions.every((a) => a.key!.startsWith('tab:')));

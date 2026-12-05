@@ -122,7 +122,7 @@ export function buildCollections<T extends Shelved & { id?: string }>(tables: re
       label: t('Favoris'),
       icon: 'star',
       tables: favorites,
-      ...(favorites.length ? {} : { reason: t('Aucune table en favori : Start sur une table, puis « Ajouter aux favoris »') }),
+      ...(favorites.length ? {} : { reason: t('Aucune table en favori : Valider sur une table, puis « Ajouter aux favoris »') }),
     },
     {
       id: 'recent',

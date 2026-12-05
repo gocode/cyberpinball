@@ -68,7 +68,7 @@ export const UI_SOUNDS: Readonly<Record<UiSoundId, UiSoundSpec>> = {
       return t('Pièce qui tombe');
     },
     get when() {
-      return t('Start : lancement d’une partie');
+      return t('Lancement d’une partie');
     },
     source: SYNTH_SOURCE,
     license: OWN_LICENSE,

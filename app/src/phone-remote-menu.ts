@@ -52,7 +52,7 @@ export function remoteBlock(bar: RemoteBar, place: 'screen' | 'keyboard', wordin
         phase: 'pending',
         code: bar.code,
         title: t('Compare les codes'),
-        lines: big ? [t('Le même code doit apparaître sur le téléphone ({device}).', { device: bar.line }), t('Start : accepter · Exit : refuser')] : [t('Start : accepter · Exit : refuser')],
+        lines: big ? [t('Le même code doit apparaître sur le téléphone ({device}).', { device: bar.line }), t('Valider : accepter · Retour : refuser')] : [t('Valider : accepter · Retour : refuser')],
       };
     case 'paired':
       return { phase: 'paired', title: big ? t('Téléphone connecté') : t('Le téléphone connecté tape ici'), lines: wording?.paired ? [bar.line, ...wording.paired] : [bar.line] };
@@ -117,8 +117,8 @@ export function createPhoneRemoteMenu(host: PhoneRemoteMenuHost) {
     const back = () => host.library.openSystem();
     if (bar?.phase === 'pending') {
       actions.push(
-        { label: t('Accepter ce téléphone'), detail: t('Start : le même code est affiché sur le téléphone'), icon: 'check', tone: 'ok', key: 'remote:accept', run: () => void host.remote.accept() },
-        { label: t('Refuser'), detail: t('Exit : ce n’est pas mon téléphone'), icon: 'close', key: 'remote:refuse', run: () => void host.remote.refuse() },
+        { label: t('Accepter ce téléphone'), detail: t('Valider : le même code est affiché sur le téléphone'), icon: 'check', tone: 'ok', key: 'remote:accept', run: () => void host.remote.accept() },
+        { label: t('Refuser'), detail: t('Retour : ce n’est pas mon téléphone'), icon: 'close', key: 'remote:refuse', run: () => void host.remote.refuse() },
       );
     }
     if (bar?.phase === 'paired') {
@@ -153,7 +153,7 @@ export function createPhoneRemoteMenu(host: PhoneRemoteMenuHost) {
     const up = host.upload();
     // Une ligne chacune : l'écran tient sans zone de lecture, même avec le téléphone connecté.
     const rows: Row[] = [
-      { text: t('Boutons de la borne : Start, flippers, Exit, MagnaSave'), icon: 'gamepad' },
+      { text: t('Boutons de la borne : Valider, flippers, Retour, MagnaSave'), icon: 'gamepad' },
       { text: t('Clavier : il tape à la place du clavier à l’écran'), icon: 'keyboard' },
       { text: t('Envoyer un fichier : dans le dossier d’import, {max} au plus', { max: formatSize(REMOTE_UPLOAD_MAX) }), icon: 'upload' },
       { text: t('Navigateur intégré : pavé tactile et clavier, dans « Récupérer »'), icon: 'globe' },
@@ -176,7 +176,7 @@ export function createPhoneRemoteMenu(host: PhoneRemoteMenuHost) {
       sections,
       actions,
       back,
-      hint: bar?.phase === 'pending' ? t('Start : accepter ce téléphone · Exit : le refuser · Flippers ou Tab : choisir') : undefined,
+      hint: bar?.phase === 'pending' ? t('Valider : accepter ce téléphone · Retour : le refuser · Flippers ou Tab : choisir') : undefined,
     };
   }
 

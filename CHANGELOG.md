@@ -11,6 +11,10 @@ son interface).
 
 ## 0.2.6
 
+- Jeux : Diapason ouvre la liste, devant les autres jeux. Tu peux toujours le déplacer.
+- Aides à l'écran : les menus, fiches et messages disent "Valider" et "Retour" là où ils disaient "Start" et "Exit". Ce sont les boutons réglés pour l'interface de ta borne qui agissent, par exemple tes MagnaSave. "Start" et "Exit" ne nomment plus que les boutons du jeu, en partie ou dans un jeu lancé depuis la rubrique Jeux.
+- Télécommande du téléphone : ses boutons "Valider" et "Retour" sont traduits.
+- Pied de la roue : "Menu système" ne passe plus sur deux lignes. Au bureau sur un écran 5:4, le repère des MagnaSave cède sa place pour que tout reste dans l'écran.
 - Diapason : les combos se voient et s'entendent. Les bords de la piste prennent feu à mesure que le combo monte. Chaque palier s'annonce en grand, sur la piste, le fronton et le DMD : Crescendo (×2 à 10 frappes), Fortissimo (×4 à 25), Apothéose (×8 à 50). À 100 frappes sans faute, c'est l'Ovation, et la foule se lève et acclame.
 - Diapason : un combo cassé se brise en éclats (« Combo perdu, retour à ×1 »), et chaque palier a son jingle. Tous les sons sont synthétisés par le jeu. Les sons de frappe se coupent dans les réglages.
 - Diapason : deux nouvelles façons de jouer. Les notes tenues se gardent enfoncées jusqu'au bout du ruban et rapportent des points tant qu'on tient. Les solos dorés, dans les passages les plus intenses, paient un bonus s'ils sont joués sans faute.

@@ -39,8 +39,7 @@ export const messages: Record<string, string> = {
     'Resolution of the playfield video, never above the screen’s: a 1080p playfield stays 1080p. 4K shows the table on the wheel as sharp as in the game; a lower resolution gives a lighter file and spares a more modest PC during the game.',
   // app/src/menu-settings.ts
   'Qualité des parties enregistrées : {quality}': 'Recorded game quality: {quality}',
-  'Vidéo du plateau filmée par « Jouer et enregistrer » pour la roue : {width} × {height} au plus, jamais au-delà de l’écran (Start : changer)':
-    'Playfield video filmed by “Play and record” for the wheel: {width} × {height} at most, never above the screen (Start: change)',
+  'Vidéo du plateau filmée par « Jouer et enregistrer » pour la roue : {width} × {height} au plus, jamais au-delà de l’écran (Valider : changer)': 'Playfield video filmed by “Play and record” for the wheel: {width} × {height} at most, never above the screen (Confirm: change)',
   '{delay} s après l’apparition de la table': '{delay} s after the table appears',
   'Dès l’apparition de la table': 'As soon as the table appears',
   'Chaque écran filmé devient le média de cet écran sur la roue. Le plateau l’est toujours ; le fronton et l’afficheur, si tu le veux.': 'Each filmed screen becomes that screen’s media on the wheel. The playfield always is; the backglass and the display, if you wish.',
@@ -69,7 +68,7 @@ export const messages: Record<string, string> = {
   '{n} écran': '{n} screen',
   '{n} écrans': '{n} screens',
   '{screens} : vérifier les changements avant de confirmer': '{screens}: check the changes before confirming',
-  'Disponible dans « Médias du jeu » ; Exit fait de même': 'Available in “Game media”; Exit does the same',
+  'Disponible dans « Médias du jeu » ; Retour fait de même': 'Available in “Game media”; Back does the same',
   'Cette prise sera gardée de côté': 'This take will be kept aside',
   'Déplacer vers la corbeille de Cyber Pinball': 'Move to Cyber Pinball’s recycle bin',
   '{screen} : remplacer la vidéo actuelle': '{screen}: replace the current video',

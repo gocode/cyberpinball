@@ -3,7 +3,7 @@
 //   le lancement. Les réglages sont gardés pour la fois suivante (<données>\enregistrement.json) ;
 //   « Enregistrement de la partie », au retour : l'aperçu de chaque vidéo, puis le choix. « Utiliser
 //   pour la roue » montre d'abord le plan (ce qui arrive dans medias\, ce qui part à la corbeille) :
-//   rien n'est remplacé sans « Confirmer ». « Garder de côté » (et Exit) ne change rien sur la roue :
+//   rien n'est remplacé sans « Confirmer ». « Garder de côté » (et Retour) ne change rien sur la roue :
 //   l'enregistrement attend parmi les propositions du média (« Médias du jeu »). « Jeter » le met à
 //   la corbeille de Cyber Pinball.
 
@@ -287,11 +287,11 @@ export function createRecordingMenu(ctx: RecordingMenuContext) {
       media,
       actions: [
         { label: t('Utiliser pour la roue'), detail: t('{screens} : vérifier les changements avant de confirmer', { screens: kept }), tone: 'ok', icon: 'check', run: () => ctx.show(() => buildPlan(outcome), 0, table.file) },
-        { label: t('Garder de côté'), detail: t('Disponible dans « Médias du jeu » ; Exit fait de même'), icon: 'folder', run: leave },
+        { label: t('Garder de côté'), detail: t('Disponible dans « Médias du jeu » ; Retour fait de même'), icon: 'folder', run: leave },
         { label: t('Rejouer et enregistrer'), detail: t('Cette prise sera gardée de côté'), icon: 'restart', run: () => ctx.play(table, settings()) },
         { label: t('Jeter l’enregistrement'), detail: t('Déplacer vers la corbeille de Cyber Pinball'), tone: 'error', icon: 'trash', run: () => discard(outcome) },
       ],
-      // Exit ne perd rien : l'enregistrement reste de côté.
+      // Retour ne perd rien : l'enregistrement reste de côté.
       back: leave,
     };
   }

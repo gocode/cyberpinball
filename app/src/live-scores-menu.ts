@@ -56,7 +56,7 @@ export function createLiveScoresMenu(host: LiveScoresMenuHost): ProvidedSystemIt
       label: dmdLabel(current.dmd),
       key: 'dmd',
       icon: 'dmd',
-      detail: unavailable ?? (current.dmd ? t('Aux moments où il montre l’écran de score, jamais pendant une animation ni la saisie des initiales ; Start pour les désactiver') : t('Plus rien sur le DMD ; Start pour les activer')),
+      detail: unavailable ?? (current.dmd ? t('Aux moments où il montre l’écran de score, jamais pendant une animation ni la saisie des initiales ; Valider pour les désactiver') : t('Plus rien sur le DMD ; Valider pour les activer')),
       ...(unavailable ? { tone: 'quiet' as const } : current.dmd ? { tone: 'ok' as const } : {}),
       run: () => {
         if (unavailable) return;

@@ -19,14 +19,14 @@ export const messages: Record<string, string> = {
   'Numéro de table Steam': 'Steam table number',
   'Le numéro de table doit être un entier positif.': 'The table number must be a positive integer.',
   'Entre le numéro de table utilisé par Pinball FX Midnight.': 'Enter the table number used by Pinball FX Midnight.',
-  'Start ajoute une table ou ouvre sa fiche. Choisis une table que tu possèdes sur Steam et règle les écrans dans le mode borne du jeu.': 'Start adds a table or opens its game page. Choose a table you own on Steam and set up your screens in the game’s cabinet mode.',
+  'Valider ajoute une table ou ouvre sa fiche. Choisis une table que tu possèdes sur Steam et règle les écrans dans le mode borne du jeu.': 'Confirm adds a table or opens its game page. Choose a table you own on Steam and set up your screens in the game’s cabinet mode.',
   'Le cadrage d’une table de {game} se règle dans le jeu (mode borne).': 'A {game} table’s framing is set in the game (cabinet mode).',
   'La fiche de cette table ne dit pas quelle table de {game} ouvrir.': 'This table’s entry doesn’t say which {game} table to open.',
   '{game} n’est pas installé sur ce PC. Menu système > Tables > Ajouter une table > « Installer {game} ».': '{game} isn’t installed on this PC. System menu > Tables > Add a table > "Install {game}".',
   'Partie impossible': 'Can’t play',
   '{game} n’a pas ouvert la table': '{game} didn’t open the table',
   'Vérifie que la table est achetée dans Pinball FX et que Steam (ou Epic) est connecté.': 'Check that the table is owned in Pinball FX and that Steam (or Epic) is signed in.',
-  '{keys} ou Exit : arrêter · en partie, appui long sur Exit : quitter {game}': '{keys} or Exit: stop · during the game, hold Exit: quit {game}',
+  '{keys} ou Retour : arrêter · en partie, appui long sur Exit : quitter {game}': '{keys} or Back: stop · during the game, hold Back: quit {game}',
   // app/src/pinballfx-launcher.ts
   'Impossible de lancer {game} : {error}': 'Couldn’t start {game}: {error}',
   '{game} n’a pas ouvert sa fenêtre de jeu après {n} s.': '{game} didn’t open its game window after {n} s.',
@@ -65,7 +65,7 @@ export const messages: Record<string, string> = {
   '« {title} » ajoutée au front-end, avec {n} médias.': '“{title}” added to the menu, with {n} media files.',
   'Pour le reste ({missing}) : connecte ton compte {site} (Ajouter une table > Comptes des sites), puis « Chercher les médias manquants » ici.':
     'For the rest ({missing}): sign in to your {site} account (Add a table > Site accounts), then "Find missing media" here.',
-  'Introuvable : {missing}. Start ouvre sa fiche, « Médias du jeu » en cherche sur le web.': 'Not found: {missing}. Start opens its page, "Game media" searches the web for some.',
+  'Introuvable : {missing}. Valider ouvre sa fiche, « Médias du jeu » en cherche sur le web.': 'Not found: {missing}. Confirm opens its page, "Game media" searches the web for some.',
   // app/src/library.ts : fiche d'ajout d'une table de Pinball FX (ses médias à prendre ou laisser)
   'Médias de la table…': 'Table media…',
   'Ajouter au front-end': 'Add to the menu',
@@ -92,8 +92,7 @@ export const messages: Record<string, string> = {
   '{type} : laisser': '{type}: leave out',
   '{type} : prendre': '{type}: take',
   '{game} (bêta)': '{game} (beta)',
-  'Start sur un média : le prendre, le laisser ou en choisir un autre. « Ajouter au front-end » ajoute la table ; ses médias arrivent ensuite en arrière-plan (Téléchargements). Rien n’est écrit avant.':
-    'Start on a media file: take it, leave it out or choose another one. "Add to the menu" adds the table; its media then arrive in the background (Downloads). Nothing is written before.',
+  'Valider sur un média : le prendre, le laisser ou en choisir un autre. « Ajouter au front-end » ajoute la table ; ses médias arrivent ensuite en arrière-plan (Téléchargements). Rien n’est écrit avant.': 'Confirm on a media file: take it, leave it out or choose another one. "Add to the menu" adds the table; its media then arrive in the background (Downloads). Nothing is written before.',
   // app/src/library.ts : après l'ajout, les médias de la table ouverts et relus à l'arrivée des fichiers
   '« {title} » ajoutée au front-end. Ses médias choisis arrivent en arrière-plan et s’affichent ici à leur arrivée. Choisis un média pour en prendre un autre ou le régler.':
     '"{title}" added to the menu. Its chosen media arrive in the background and show here as they arrive. Choose a media to take another one or adjust it.',
@@ -110,8 +109,8 @@ export const messages: Record<string, string> = {
   'Catalogue « {title} » (archive.org), créé par des joueurs': 'Catalog "{title}" (archive.org), made by players',
   'fronton du catalogue pas reçu': 'backglass from the catalog not received',
   // app/src/library.ts : choix d'un média de la fiche d'ajout
-  'Start : {n} autre choix pour ce média': 'Start: {n} other choice for this media',
-  'Start : {n} autres choix pour ce média': 'Start: {n} other choices for this media',
+  'Valider : {n} autre choix pour ce média': 'Confirm: {n} other choice for this media',
+  'Valider : {n} autres choix pour ce média': 'Confirm: {n} other choices for this media',
   '{type} : choisir': '{type}: choose',
   'Autre choix': 'Other choice',
   'Garder celui-ci': 'Keep this one',
@@ -120,8 +119,7 @@ export const messages: Record<string, string> = {
   'La table sera ajoutée sans {type}': 'The table will be added without {type}',
   '{n} choix possible': '{n} possible choice',
   '{n} choix possibles': '{n} possible choices',
-  'Start sur un choix : il remplace celui de la fiche. Les autres médias ne changent pas, rien n’est écrit avant « Ajouter au front-end ».':
-    'Start on a choice: it replaces the one on the page. The other media don’t change, nothing is written before "Add to the menu".',
+  'Valider sur un choix : il remplace celui de la fiche. Les autres médias ne changent pas, rien n’est écrit avant « Ajouter au front-end ».': 'Confirm on a choice: it replaces the one on the page. The other media don’t change, nothing is written before "Add to the menu".',
   // app/src/library.ts : « Chercher les médias manquants » (tables de Pinball FX déjà dans le front-end)
   'Chercher les médias manquants': 'Find missing media',
   'Logo, fronton, topper, vidéos… des tables de {game} déjà dans le front-end': 'Logo, backglass, topper, videos… of the {game} tables already in the menu',
@@ -134,8 +132,7 @@ export const messages: Record<string, string> = {
   'Dans le front-end': 'In the menu',
   '{n} table dans le front-end': '{n} table in the menu',
   '{n} tables dans le front-end': '{n} tables in the menu',
-  'Start : ajouter au front-end une table que tu possèdes dans Pinball FX. Une table déjà dans le front-end : Start ouvre sa fiche. Les écrans et le DMD se règlent dans le mode borne de Pinball FX.':
-    'Start: add to the menu a table you own in Pinball FX. A table already in the menu: Start opens its page. Screens and DMD are set in Pinball FX’s cabinet mode.',
+  'Valider : ajouter au front-end une table que tu possèdes dans Pinball FX. Une table déjà dans le front-end : Valider ouvre sa fiche. Les écrans et le DMD se règlent dans le mode borne de Pinball FX.': 'Confirm: add to the menu a table you own in Pinball FX. A table already in the menu: Confirm opens its page. Screens and DMD are set in Pinball FX’s cabinet mode.',
   // Pinball FX3 (17/11/2026) : fiche, écran « Tables de Pinball FX3 », partie trop courte
   'Vérifie que Steam est connecté, que la table est sur ce compte Steam et que le mode borne est activé dans {game}.': 'Check that Steam is signed in, that the table is on this Steam account and that cabinet mode is turned on in {game}.',
   'Fiche illisible : nom de table absent': 'Unreadable entry: no table name',
@@ -146,7 +143,7 @@ export const messages: Record<string, string> = {
   'Steam absent de ce PC : installe-le, puis {game}': 'No Steam on this PC: install it, then {game}',
   'Pinball FX3, fichier « {name} »': 'Pinball FX3, file “{name}”',
   'Lancée dans son mode classique : les règles de la machine, sans les améliorations de Zen.': 'Started in its classic mode: the machine’s rules, without Zen’s upgrades.',
-  'Start : ajouter au front-end une table que tu possèdes dans {game}. Le jeu installe toutes ses tables, même celles que tu n’as pas achetées : Cyber Pinball ne peut pas savoir lesquelles sont à toi. Mode borne : à activer une fois dans le jeu (icône de borne à côté du profil), sans code à demander à Zen ; aide de Zen : {url}.': 'Start: add to the menu a table you own in {game}. The game installs all its tables, even the ones you haven’t bought: Cyber Pinball can’t tell which ones are yours. Cabinet mode: turn it on once in the game (cabinet icon next to the profile), no code to ask Zen for; Zen’s help: {url}.',
+  'Valider : ajouter au front-end une table que tu possèdes dans {game}. Le jeu installe toutes ses tables, même celles que tu n’as pas achetées : Cyber Pinball ne peut pas savoir lesquelles sont à toi. Mode borne : à activer une fois dans le jeu (icône de borne à côté du profil), sans code à demander à Zen ; aide de Zen : {url}.': 'Confirm: add to the menu a table you own in {game}. The game installs all its tables, even the ones you haven’t bought: Cyber Pinball can’t tell which ones are yours. Cabinet mode: turn it on once in the game (cabinet icon next to the profile), no code to ask Zen for; Zen’s help: {url}.',
   'Aucune table trouvée': 'No table found',
   'Le dossier des tables de {game} est vide ou illisible : vérifie le jeu dans Steam (Propriétés > Fichiers installés > Vérifier).': '{game}’s table folder is empty or unreadable: verify the game in Steam (Properties > Installed files > Verify).',
   '{game} est resté sur son écran d’accueil ?': 'Did {game} stay on its home screen?',
@@ -158,13 +155,12 @@ export const messages: Record<string, string> = {
   'Première ouverture de {game} sur ce PC': 'First time {game} opens on this PC',
   '{game} n’a encore jamais été ouvert ici : son mode borne n’y est pas activé. Sans lui, le jeu s’ouvre sur son écran d’accueil, en paysage, et pas sur la table.':
     '{game} has never been opened here: its cabinet mode isn’t turned on. Without it, the game opens on its home screen, in landscape, and not on the table.',
-  'Dans le jeu : icône de borne à côté du profil, « Activer », puis la rotation du plateau et les écrans du fronton et du DMD. Cyber Pinball ne peut pas le faire à sa place : ces réglages sont chiffrés. Ferme ensuite le jeu (Exit tenu) et relance la table.':
-    'In the game: cabinet icon next to the profile, "Activate", then the playfield rotation and the backglass and DMD screens. Cyber Pinball can’t do it for you: these settings are encrypted. Then close the game (hold Exit) and start the table again.',
+  'Dans le jeu : icône de borne à côté du profil, « Activer », puis la rotation du plateau et les écrans du fronton et du DMD. Cyber Pinball ne peut pas le faire à sa place : ces réglages sont chiffrés. Ferme ensuite le jeu (Exit tenu) et relance la table.': 'In the game: cabinet icon next to the profile, "Activate", then the playfield rotation and the backglass and DMD screens. Cyber Pinball can’t do it for you: these settings are encrypted. Then close the game (hold Exit) and start the table again.',
   'Orientation à saisir dans {game} : {rotation}° (celle qui met les flippers du bon côté, d’après la configuration de la borne). Le DMD et le fronton, Cyber Pinball les replace lui-même sur leurs écrans après le lancement : leurs positions saisies dans le jeu n’ont pas à être exactes.':
     'Orientation to enter in {game}: {rotation}° (the one that puts the flippers on the right side, from the cabinet setup). Cyber Pinball moves the DMD and the backglass onto their screens itself after launch: the positions entered in the game don’t have to be exact.',
   'Seules Fish Tales et Sorcerer’s Lair sont gratuites : les autres tables ne s’ouvrent que si elles sont achetées sur ce compte Steam, sinon le jeu reste sur son écran d’accueil.':
     'Only Fish Tales and Sorcerer’s Lair are free: the other tables only open if they are bought on this Steam account, otherwise the game stays on its home screen.',
-  'Start : ouvrir {game} · Exit : revenir au front-end': 'Start: open {game} · Exit: back to the menu',
+  'Valider : ouvrir {game} · Retour : revenir au front-end': 'Confirm: open {game} · Back: to the menu',
   // Orientation de FX3 à changer après 0.2.2-essai.10 (packages/core/src/pinballfx3-cabinet.ts, 20/11/2026)
   '{game} : orientation à changer': '{game}: orientation to change',
   'Depuis cette version, {game} démarre sur l’écran du playfield tel que Windows l’oriente, comme avec un autre front-end. Son orientation réglée avec Cyber Pinball ne vaut plus : l’image serait à l’envers.':

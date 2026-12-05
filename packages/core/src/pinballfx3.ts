@@ -283,7 +283,7 @@ export function pinballFx3ShortGameMessage(seconds: number, name: string): { tit
       ...(isFreePinballFx3Table(name) ? [] : [t('la table n’est peut-être pas sur ce compte Steam : seules les tables achetées s’ouvrent directement, les autres restent en essai dans le jeu ;')]),
       t('ou le mode borne n’est pas activé : dans {game}, icône de borne à côté du profil, puis « Activer ». Aucun code à demander à Zen depuis novembre 2024.', { game }),
       ...(name.toLowerCase() === 'mars' ? [t('« Mars » : un défaut connu de {game} ouvre « Attack from Mars » à sa place quand le compte a les deux tables.', { game })] : []),
-      t('Start ou Exit : revenir au front-end.'),
+      t('Valider ou Retour : revenir au front-end.'),
     ],
   };
 }

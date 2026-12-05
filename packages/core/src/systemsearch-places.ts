@@ -17,7 +17,7 @@ export const SEARCH_PLACES: readonly SearchPlace[] = [
   { parent: 'wheel', target: tLater('Présentation des tables') },
   { parent: 'wheel', target: tLater('Ordre des tables'), keywords: tLater('tri trier') },
   { parent: 'wheel', target: tLater('Table au démarrage') },
-  { parent: 'wheel', target: tLater('Start sur la roue') },
+  { parent: 'wheel', target: tLater('Valider sur la roue') },
   { parent: 'wheel', target: tLater('Logos animés'), keywords: tLater('animation') },
   { parent: 'wheel', target: tLater('Couleur de chaque table dans le front-end') },
   { parent: 'wheel', target: tLater('Juke-box dans la roue') },

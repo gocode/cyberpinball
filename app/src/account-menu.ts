@@ -599,10 +599,10 @@ export function createAccountMenu(host: AccountMenuHost): AccountMenu {
           : { label: t('Ne plus apparaître en ligne pour tous'), icon: 'pulse', run: toggle(() => host.net.setPublicPresence(false), t('Tu n’apparais plus en ligne pour les autres joueurs')) },
         // Qui voit mes amis : Start passe au choix suivant (publics, amis seulement, privés), le curseur reste dessus.
         s.friendsVisibility === 'private'
-          ? { label: t('Mes amis : privés'), detail: t('Start : publics'), icon: 'friend-list', run: toggle(() => host.net.setFriendsVisibility('public'), t('Tes amis sont publics')) }
+          ? { label: t('Mes amis : privés'), detail: t('Valider : publics'), icon: 'friend-list', run: toggle(() => host.net.setFriendsVisibility('public'), t('Tes amis sont publics')) }
           : s.friendsVisibility === 'friends'
-            ? { label: t('Mes amis : tes amis seulement'), detail: t('Start : privés'), icon: 'friend-list', run: toggle(() => host.net.setFriendsVisibility('private'), t('Tes amis sont privés')) }
-            : { label: t('Mes amis : publics'), detail: t('Start : tes amis seulement'), icon: 'friend-list', run: toggle(() => host.net.setFriendsVisibility('friends'), t('Tes amis ne sont visibles que de tes amis')) },
+            ? { label: t('Mes amis : tes amis seulement'), detail: t('Valider : privés'), icon: 'friend-list', run: toggle(() => host.net.setFriendsVisibility('private'), t('Tes amis sont privés')) }
+            : { label: t('Mes amis : publics'), detail: t('Valider : tes amis seulement'), icon: 'friend-list', run: toggle(() => host.net.setFriendsVisibility('friends'), t('Tes amis ne sont visibles que de tes amis')) },
         backAction(itemBack),
       ],
       back: itemBack,

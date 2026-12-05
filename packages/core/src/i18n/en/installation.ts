@@ -29,7 +29,7 @@ export const messages: Record<string, string> = {
   'Aucune table cochée': 'No table ticked',
   'Avec son dossier, son PuP-Pack, sa ROM, ses couleurs, ses sons, sa musique et ses médias : le plan d’ajout montre tout avant d’installer':
     'With its folder, PuP-Pack, ROM, colours, sounds, music and media: the add plan shows everything before installing',
-  'Start sur une table la coche ou la décoche': 'Start on a table ticks or unticks it',
+  'Valider sur une table la coche ou la décoche': 'Confirm on a table ticks or unticks it',
   'Tout décocher': 'Untick all',
   'Une autre installation…': 'Another installation…',
   'Choisir son dossier': 'Choose its folder',
@@ -88,6 +88,6 @@ export const messages: Record<string, string> = {
   'Un fichier, ou tout un dossier (« Prendre ce dossier entier ») : Téléchargements, clé USB, disques, une autre installation': 'A file, or a whole folder (“Take this whole folder”): Downloads, USB stick, drives, another installation',
   'Téléchargements de Cyber Pinball, clé USB, disques ; un dossier aussi': 'Cyber Pinball downloads, USB stick, drives; a folder too',
   '{part} : lequel ?': '{part}: which one?',
-  'Ce dossier en contient plusieurs, et aucun ne porte un nom que la table attend. Start sur le sien : seul celui-là passe par le plan d’ajout.': 'This folder holds several, and none has a name the table expects. Start on its own: only that one goes through the add plan.',
+  'Ce dossier en contient plusieurs, et aucun ne porte un nom que la table attend. Valider sur le sien : seul celui-là passe par le plan d’ajout.': 'This folder holds several, and none has a name the table expects. Confirm on its own: only that one goes through the add plan.',
   'Retour : {part}': 'Back: {part}',
 };

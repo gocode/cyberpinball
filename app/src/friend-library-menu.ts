@@ -312,7 +312,7 @@ export function createFriendLibraryMenu(host: FriendLibraryMenuHost): FriendLibr
         if (job)
           return {
             text: titleOf(m.entry.table),
-            detail: [receptionDetail(job), t('Start : voir la réception')].join(' · '),
+            detail: [receptionDetail(job), t('Valider : voir la réception')].join(' · '),
             tone: receptionTone(job),
             icon: job.state === 'done' ? 'check' : 'download',
             badges: [receptionWord(job)],
@@ -470,8 +470,8 @@ export function createFriendLibraryMenu(host: FriendLibraryMenuHost): FriendLibr
    */
   function partNote(rights: boolean, taken: boolean, mineHas: boolean): Pick<Row, 'note'> {
     if (taken) return rights ? { note: { sign: '✓', text: t('Droits attestés : elle part avec les autres'), tone: 'ok' } } : {};
-    if (rights) return { note: { sign: '!', text: t('Disponible, à cocher toi-même : Start, puis l’attestation de tes droits'), tone: 'warning' } };
-    return { note: { sign: '+', text: mineHas ? t('Disponible : Start pour prendre la sienne à la place de la tienne') : t('Disponible : Start pour la cocher'), tone: 'info' } };
+    if (rights) return { note: { sign: '!', text: t('Disponible, à cocher toi-même : Valider, puis l’attestation de tes droits'), tone: 'warning' } };
+    return { note: { sign: '+', text: mineHas ? t('Disponible : Valider pour prendre la sienne à la place de la tienne') : t('Disponible : Valider pour la cocher'), tone: 'info' } };
   }
 
   function matchOf(key: string, tableId: string): LibraryMatch | undefined {
@@ -544,7 +544,7 @@ export function createFriendLibraryMenu(host: FriendLibraryMenuHost): FriendLibr
     }
     actions.push({
       label: chosen.length ? tn(chosen.length, 'Récupérer la partie cochée', 'Récupérer les {n} parties cochées') : t('Aucune partie cochée'),
-      detail: chosen.length ? t('{size} · puis le plan d’ajout, avant toute installation', { size: formatSize(bytes) }) : t('Start sur une partie la coche ou la décoche'),
+      detail: chosen.length ? t('{size} · puis le plan d’ajout, avant toute installation', { size: formatSize(bytes) }) : t('Valider sur une partie la coche ou la décoche'),
       icon: 'download',
       tone: chosen.length && room ? 'ok' : undefined,
       run: () => {
@@ -821,7 +821,7 @@ export function createFriendLibraryMenu(host: FriendLibraryMenuHost): FriendLibr
       if (active)
         rows.push({
           text: t('Lancée à {time} : rien d’autre à faire', { time: downloadClock(job.created) }),
-          detail: t('Elle continue si tu quittes cet écran. La table le montre dans la bibliothèque de {name} : Start dessus revient ici, sans la relancer.', { name: plain }),
+          detail: t('Elle continue si tu quittes cet écran. La table le montre dans la bibliothèque de {name} : Valider dessus revient ici, sans la relancer.', { name: plain }),
           icon: 'info',
           tone: 'quiet',
         });

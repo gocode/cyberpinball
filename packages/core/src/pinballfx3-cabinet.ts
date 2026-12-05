@@ -81,7 +81,7 @@ export function pinballFx3FirstRunMessage(gameDir: string, name: string, orienta
       t('Dans le jeu : icône de borne à côté du profil, « Activer », puis la rotation du plateau et les écrans du fronton et du DMD. Cyber Pinball ne peut pas le faire à sa place : ces réglages sont chiffrés. Ferme ensuite le jeu (Exit tenu) et relance la table.'),
       ...(rotation ? [rotation] : []),
       ...(purchase ? [purchase] : []),
-      t('Start : ouvrir {game} · Exit : revenir au front-end', { game }),
+      t('Valider : ouvrir {game} · Retour : revenir au front-end', { game }),
     ],
   };
 }
@@ -152,7 +152,7 @@ export function takePinballFx3OrientationNotice(dataDir: string, playedBefore: b
     lines: [
       t('Depuis cette version, {game} démarre sur l’écran du playfield tel que Windows l’oriente, comme avec un autre front-end. Son orientation réglée avec Cyber Pinball ne vaut plus : l’image serait à l’envers.', { game }),
       t('Dans {game}, mode borne : passe Orientation de {before}° à {after}°.', { game, before: change.before, after: change.after }),
-      t('Start : ouvrir {game} · Exit : revenir au front-end', { game }),
+      t('Valider : ouvrir {game} · Retour : revenir au front-end', { game }),
     ],
   };
 }

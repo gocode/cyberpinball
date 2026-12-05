@@ -58,7 +58,7 @@ export const messages: Record<string, string> = {
   'pas encore vérifié': 'not checked yet',
   'Liste d’attente…': 'Download queue…',
   'À corriger : {item}, {problem}.': 'To fix: {item}, {problem}.',
-  'Start sur l’élément pour le réaffecter, le vider ou le remplacer.': 'Start on the item to reassign, clear or replace it.',
+  'Valider sur l’élément pour le réaffecter, le vider ou le remplacer.': 'Confirm on the item to reassign, clear or replace it.',
   '{n} élément à corriger': '{n} item to fix',
   '{n} éléments à corriger': '{n} items to fix',
   'Reçus sans élément': 'Received, not assigned',

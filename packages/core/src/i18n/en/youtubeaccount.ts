@@ -97,7 +97,7 @@ export const messages: Record<string, string> = {
   'Au téléphone': 'On the phone',
   'Le pavé tactile est la souris d’Edge, le clavier y tape.': 'The touchpad is Edge’s mouse, the keyboard types into it.',
   'Avec les boutons de la borne': 'With the cabinet buttons',
-  'Flippers : champ précédent ou suivant · Start : Entrée · Exit : fermer Edge': 'Flippers: previous or next field · Start: Enter · Exit: close Edge',
+  'Flippers : champ précédent ou suivant · Valider : Entrée · Retour : fermer Edge': 'Flippers: previous or next field · Confirm: Enter · Back: close Edge',
   'J’ai fini': 'I’m done',
   'Ferme Edge et garde la connexion': 'Closes Edge and keeps the sign-in',
   'Ramener Edge devant': 'Bring Edge to the front',

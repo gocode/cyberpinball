@@ -228,7 +228,7 @@ export function createGameParts(ctx: GamePartsContext) {
     return {
       heading: t('Parties du jeu'),
       subheading: [table.title, tn(present, '{n} présente', '{n} présentes'), received.length ? tn(received.length, '{n} reçue, à installer', '{n} reçues, à installer') : undefined].filter(Boolean).join(' · '),
-      lead: t('Tout ce qui fait le jeu, partie par partie. Start sur une partie : ses propositions arrivent de toutes les sources (base des tables, Téléchargements, VPForums, VPUniverse) ; « Chercher sur le web… » reste toujours possible. Rien n’est installé avant le plan.'),
+      lead: t('Tout ce qui fait le jeu, partie par partie. Valider sur une partie : ses propositions arrivent de toutes les sources (base des tables, Téléchargements, VPForums, VPUniverse) ; « Chercher sur le web… » reste toujours possible. Rien n’est installé avant le plan.'),
       sections: [...flashSections(), { rows }],
       actions,
       back,
@@ -241,7 +241,7 @@ export function createGameParts(ctx: GamePartsContext) {
     const how = identified.how === 'search' ? t('reconnu d’après la table') : identified.how === 'medias' ? t('celui de ses médias') : t('noté dans la table');
     return {
       label: g ? t('Jeu : {game}', { game: vpsLabel(g) }) : t('Jeu : à choisir'),
-      detail: g ? t('{how} · Start pour le changer', { how }) : identified.leads.length ? tn(identified.leads.length, '{n} jeu possible ; sans lui, la recherche se fait par le titre', '{n} jeux possibles ; sans lui, la recherche se fait par le titre') : t('Aucun jeu trouvé ; la recherche se fait par le titre'),
+      detail: g ? t('{how} · Valider pour le changer', { how }) : identified.leads.length ? tn(identified.leads.length, '{n} jeu possible ; sans lui, la recherche se fait par le titre', '{n} jeux possibles ; sans lui, la recherche se fait par le titre') : t('Aucun jeu trouvé ; la recherche se fait par le titre'),
       tone: g ? undefined : 'warning',
       run: () => openGame(table),
     };
@@ -509,7 +509,7 @@ export function createGameParts(ctx: GamePartsContext) {
     } else if (item) rows.push({ text: t('Attendu'), detail: t('{label} · {site}', { label: item.label, site: linkHost(item.page).label }), tone: 'warning' });
     rows.push(...sourceRows(part, p));
     const lead = cards.length
-      ? `${tn(cards.length, '{n} proposition', '{n} propositions')} · ${t('Start ouvre sa page dans « Récupérer » ; le fichier reçu est rangé pour cette table.')}`
+      ? `${tn(cards.length, '{n} proposition', '{n} propositions')} · ${t('Valider ouvre sa page dans « Récupérer » ; le fichier reçu est rangé pour cette table.')}`
       : searchingSites(part, p)
         ? t('Recherche en cours…')
         : t('Aucune proposition pour l’instant : « Chercher sur le web… » pour la trouver toi-même.');
@@ -610,7 +610,7 @@ export function createGameParts(ctx: GamePartsContext) {
       () => ({
         heading: t('{part} : lequel ?', { part: partLabel(part) }),
         subheading: [table.title, dir].join(' · '),
-        lead: t('Ce dossier en contient plusieurs, et aucun ne porte un nom que la table attend. Start sur le sien : seul celui-là passe par le plan d’ajout.'),
+        lead: t('Ce dossier en contient plusieurs, et aucun ne porte un nom que la table attend. Valider sur le sien : seul celui-là passe par le plan d’ajout.'),
         sections: [],
         actions: [
           ...choices.map((c): Action => ({ label: path.basename(c), key: `dir:${c}`, run: () => ctx.install([c], table, back) })),
@@ -657,7 +657,7 @@ export function createGameParts(ctx: GamePartsContext) {
           return {
             heading: t('{part} : {title}', { part: partLabel(part), title: table.title }),
             subheading: t('Depuis Téléchargements'),
-            lead: t('Ceux qui conviennent d’abord. Start ouvre le plan d’ajout à cette table : il montre ce qui sera rangé et remplacé, rien n’est écrit avant « Installer ».'),
+            lead: t('Ceux qui conviennent d’abord. Valider ouvre le plan d’ajout à cette table : il montre ce qui sera rangé et remplacé, rien n’est écrit avant « Installer ».'),
             sections,
             actions,
             back,

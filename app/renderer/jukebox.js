@@ -203,7 +203,7 @@
     if (hint) {
       const foot = el('footer', 'jb-poster-foot');
       const go = el('span', 'jb-poster-go');
-      go.append(el('span', 'jb-keycap', t('Start')), document.createTextNode(t('Ouvrir le Juke-box')));
+      go.append(el('span', 'jb-keycap', t('Valider')), document.createTextNode(t('Ouvrir le Juke-box')));
       foot.append(el('span', '', t('Tes playlists prennent la scène.')), go);
       stage.append(foot);
     }
@@ -407,8 +407,8 @@
       return c;
     };
     const first = el('span', 'jb-empty-line');
-    if (view.empty === 'library') first.append(pill(t('Start'), t('Gestion du Juke-box')));
-    else first.append(pill(t('Start maintenu'), t('Gestion des playlists')));
+    if (view.empty === 'library') first.append(pill(t('Valider'), t('Gestion du Juke-box')));
+    else first.append(pill(t('Valider maintenu'), t('Gestion des playlists')));
     p.append(first, el('span', 'jb-empty-line', view.empty === 'library' ? t('Importer de YouTube, ou une nouvelle playlist') : t('Ajouter des fichiers, ou importer de YouTube')));
     return p;
   }
@@ -668,7 +668,7 @@
       const b = el('span', '', now.duration ? fmt(now.duration) : '–:––');
       b.dataset.jbTotal = '';
       // Entre les deux temps, comment mettre en pause : Start sur ce morceau (le bandeau le dit aussi sur sa ligne).
-      time.append(a, el('span', 'jb-now-hint jb-ellipsis', now.paused ? t('Start sur ce morceau : reprendre') : t('Start sur ce morceau : pause')), b);
+      time.append(a, el('span', 'jb-now-hint jb-ellipsis', now.paused ? t('Valider sur ce morceau : reprendre') : t('Valider sur ce morceau : pause')), b);
     }
     if (desk) {
       const top = el('div', 'jb-between');

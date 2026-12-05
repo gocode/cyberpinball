@@ -221,7 +221,7 @@ export function createGameReturn(host: GameReturnHost): GameReturn {
     }
     return {
       medallion: 'arene',
-      start: t('Start'),
+      start: t('Valider'),
       title: t('PARTIE TERMINÉE'),
       facts: [f.table.title, ...(o || s.standing ? [t('Version classée')] : [])],
       band: {
@@ -265,7 +265,7 @@ export function createGameReturn(host: GameReturnHost): GameReturn {
     showing,
     view() {
       if (!showing() || !shown) return undefined;
-      return { key: shown.key, hub: hubOf(shown), hint: t('Start : rejouer · Flippers : changer de table · Exit : fermer') };
+      return { key: shown.key, hub: hubOf(shown), hint: t('Valider : rejouer · Flippers : changer de table · Retour : fermer') };
     },
     key(kind) {
       if (!showing() || !shown) return false;

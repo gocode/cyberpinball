@@ -98,7 +98,6 @@ export const messages: Record<string, string> = {
   'Ce que tu feras': 'What you will do',
   'Ce qu’il faut exclure': 'What to exclude',
   'VPX n’est pas installé par Cyber Pinball : exclus le programme VPinballX que tu lances.': 'VPX was not installed by Cyber Pinball: exclude the VPinballX program you run.',
-  'Flippers : choisir · Start : valider · Exit : revenir': 'Flippers: choose · Start: confirm · Exit: back',
   'Ouvrir le mode d’alimentation de Windows': 'Open the Windows power mode',
   'Ouvrir les réglages d’affichage de Windows': 'Open the Windows display settings',
   'Mode d’alimentation': 'Power mode',

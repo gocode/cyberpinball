@@ -187,7 +187,7 @@ export function createPerformances(ctx: PerformancesContext) {
         ],
         actions,
         back,
-        hint: t('Flippers : choisir · Start : valider · Exit : revenir'),
+        hint: t('Flippers : choisir · Valider : confirmer · Retour : revenir'),
       };
     };
     ctx.openCustom(build, 0);
@@ -221,7 +221,7 @@ export function createPerformances(ctx: PerformancesContext) {
           { label: t('Retour aux performances'), icon: 'back', run: back },
         ],
         back,
-        hint: t('Flippers : choisir · Start : valider · Exit : revenir'),
+        hint: t('Flippers : choisir · Valider : confirmer · Retour : revenir'),
       };
     };
     ctx.openCustom(build, 0);

@@ -165,13 +165,13 @@ test('profil : un écran à onglets, l’en-tête du joueur, quatre onglets et j
   assert.equal(b.hub.person.status?.text, 'En ligne', 'sa présence publique, jamais sa table');
   assert.deepEqual(b.hub.tabs.map((x) => x.label), ['Activité', 'Records', 'Badges', 'À propos']);
   assert.ok(b.hub.tabs.find((x) => x.label === 'Activité')!.current, 'ouvert sur Activité');
-  assert.ok(!/retour à la roue/.test(b.hint ?? ''), 'Exit revient d’où l’on vient, pas à la roue');
+  assert.ok(!/retour à la roue/.test(b.hint ?? ''), 'Retour revient d’où l’on vient, pas à la roue');
   // À l'arrivée, déjà dans la barre : Exit rend la main au contenu de l'onglet ouvert (23/11/2026) ;
   // un second Exit revient d'où l'on vient.
-  assert.match(b.hint ?? '', /changer d’onglet · Start ou Exit : y entrer$/);
+  assert.match(b.hint ?? '', /changer d’onglet · Valider ou Retour : y entrer$/);
   b.back();
   assert.deepEqual(p.events, []);
-  assert.match(p.built().hint ?? '', /Exit : retour$/);
+  assert.match(p.built().hint ?? '', /Retour : revenir$/);
   p.built().back();
   assert.deepEqual(p.events, ['back']);
 });
@@ -211,12 +211,12 @@ test('Activité : chaque publication porte le pouce et son nombre ; Start l’ai
   assert.ok(p.events.includes('like:ev-b:true'));
 });
 
-test('Start sur la publication d’un autre joueur : le J’aime est dit à l’écran, jamais en silence', () => {
+test('Valider sur la publication d’un autre joueur : le J’aime est dit à l’écran, jamais en silence', () => {
   const p = profile();
   p.pick('event:ev-b');
   assert.equal(p.built().hub.person.eyebrow, 'Tu aimes cette publication');
   const note = p.built().hub.sections.find((s) => s.title === 'Activité')!.note ?? '';
-  assert.match(note, /Start : aimer ou ne plus aimer/, 'la note du titre dit ce que fait Start');
+  assert.match(note, /Valider : aimer ou ne plus aimer/, 'la note du titre dit ce que fait Valider');
 });
 
 test('activité masquée : dite sur l’en-tête, Badges jamais grisé « Aucun encore », et de quoi l’afficher d’un geste', () => {

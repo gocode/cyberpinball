@@ -101,7 +101,7 @@ test('invariant : table plus récente que son VPX → signalée ; même format o
 
   const refusal = tooNewRefusal(own);
   assert.equal(refusal.title, 'VPX 10.8.1 de Cyber Pinball ne peut pas ouvrir cette table');
-  assert.equal(refusal.lines.at(-1), 'Start ou Exit : revenir au front-end.');
+  assert.equal(refusal.lines.at(-1), 'Valider ou Retour : revenir au front-end.');
 });
 
 test('médecin : la table de VPX 10.9 est signalée, la correction la fait jouer par le VPX qui sait l’ouvrir ; Santé de la borne', () => {

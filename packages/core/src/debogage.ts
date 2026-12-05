@@ -487,7 +487,7 @@ export function buildDebugView(input: DebugInput): DebugView | undefined {
     view.blocks.push({
       kind: 'chrono',
       title: t('CHARGEMENT'),
-      sub: t('depuis le Start'),
+      sub: t('depuis le lancement'),
       rows: steps.map((s) => ({ state: s.current ? 'current' : s.ms === undefined ? 'wait' : 'ok', k: s.label, ...(s.detail ? { small: s.detail } : {}), v: s.ms === undefined ? '–' : debugDuration(s.ms) })),
       ...(input.launch?.previousMs ? { note: t('Lancement précédent de cette table : {time}.', { time: debugDuration(input.launch.previousMs) }) } : {}),
     });

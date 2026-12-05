@@ -390,8 +390,8 @@ export function createGroupsMenu(host: GroupsMenuHost): GroupsMenu {
     const here = () => lib.openCustom(buildCreate);
     const nameIndex = actions.push({ label: t('Nom'), key: 'name', icon: 'edit', run: () => askName(d.name, (name) => ((d.name = name), here())) }) - 1;
     const nameRow: Row = d.name
-      ? { text: d.name, detail: t('Start : modifier · {n} caractères au plus', { n: GROUP_NAME_MAX }), aside: `${[...d.name].length} / ${GROUP_NAME_MAX}`, icon: 'edit', action: nameIndex, pick: true }
-      : { text: t('Choisir un nom…'), detail: t('Start : écrire · {n} caractères au plus', { n: GROUP_NAME_MAX }), icon: 'edit', tone: 'info', action: nameIndex, pick: true };
+      ? { text: d.name, detail: t('Valider : modifier · {n} caractères au plus', { n: GROUP_NAME_MAX }), aside: `${[...d.name].length} / ${GROUP_NAME_MAX}`, icon: 'edit', action: nameIndex, pick: true }
+      : { text: t('Choisir un nom…'), detail: t('Valider : écrire · {n} caractères au plus', { n: GROUP_NAME_MAX }), icon: 'edit', tone: 'info', action: nameIndex, pick: true };
     const friends = friendsSorted();
     const room = GROUP_MEMBERS_MAX - 1;
     const invite: Row[] = friends.map((f) => {
@@ -403,8 +403,8 @@ export function createGroupsMenu(host: GroupsMenuHost): GroupsMenu {
     const accessIndex = actions.push({ label: t('Accès'), key: 'access', icon: d.access === 'public' ? 'group' : 'lock', run: () => ((d.access = d.access === 'public' ? 'private' : 'public'), here()) }) - 1;
     const accessRow: Row =
       d.access === 'public'
-        ? { text: t('Ouvert à tous'), detail: t('Dans la liste des groupes publics : n’importe quel joueur le rejoint. Start : le rendre privé'), aside: t('Public'), icon: 'group', action: accessIndex, pick: true }
-        : { text: t('Sur invitation seulement'), detail: t('Personne ne voit ce groupe sans y être invité ; chaque membre peut inviter ses amis. Start : le rendre public'), aside: t('Privé'), icon: 'lock', action: accessIndex, pick: true };
+        ? { text: t('Ouvert à tous'), detail: t('Dans la liste des groupes publics : n’importe quel joueur le rejoint. Valider : le rendre privé'), aside: t('Public'), icon: 'group', action: accessIndex, pick: true }
+        : { text: t('Sur invitation seulement'), detail: t('Personne ne voit ce groupe sans y être invité ; chaque membre peut inviter ses amis. Valider : le rendre public'), aside: t('Privé'), icon: 'lock', action: accessIndex, pick: true };
     const ready = Boolean(d.name);
     actions.push(
       ready
@@ -678,7 +678,7 @@ export function createGroupsMenu(host: GroupsMenuHost): GroupsMenu {
       const rows: Row[] = REACTIONS.map((r: Reaction) => {
         const on = mine === r;
         const index = actions.push({ label: reactionLabel(r), key: `react:${r}`, run: () => (groups.react(g, line.id, on ? null : r), back()) }) - 1;
-        return { text: reactionName(r), emoji: REACTION_EMOJI[r], ...(on ? { current: true, detail: t('Ta réaction · Start la retire') } : {}), action: index, pick: true };
+        return { text: reactionName(r), emoji: REACTION_EMOJI[r], ...(on ? { current: true, detail: t('Ta réaction · Valider la retire') } : {}), action: index, pick: true };
       });
       sections.push({ title: t('Réagir à « {text} »', { text: oneLine(shownText(line.body.text)).slice(0, 60) }), kind: 'reactions', rows });
     }
@@ -846,8 +846,8 @@ export function createGroupsMenu(host: GroupsMenuHost): GroupsMenu {
       // L'accès : le créateur l'ouvre ou le ferme (le curseur reste dessus) ; les autres le lisent.
       const access: Action =
         v.access === 'public'
-          ? { label: t('Accès : public'), icon: 'group', detail: creator ? t('Dans la liste des groupes publics. Start : le rendre privé (il en sort aussitôt)') : t('Dans la liste des groupes publics ; seul le créateur change l’accès'), ...(creator ? {} : { tone: 'quiet' as const }), run: () => (creator ? (groups.setAccess(g, 'private'), here()) : undefined) }
-          : { label: t('Accès : privé'), icon: 'lock', detail: creator ? t('Sur invitation seulement. Start : le rendre public') : t('Sur invitation seulement ; seul le créateur change l’accès'), ...(creator ? {} : { tone: 'quiet' as const }), run: () => (creator ? (groups.setAccess(g, 'public'), here()) : undefined) };
+          ? { label: t('Accès : public'), icon: 'group', detail: creator ? t('Dans la liste des groupes publics. Valider : le rendre privé (il en sort aussitôt)') : t('Dans la liste des groupes publics ; seul le créateur change l’accès'), ...(creator ? {} : { tone: 'quiet' as const }), run: () => (creator ? (groups.setAccess(g, 'private'), here()) : undefined) }
+          : { label: t('Accès : privé'), icon: 'lock', detail: creator ? t('Sur invitation seulement. Valider : le rendre public') : t('Sur invitation seulement ; seul le créateur change l’accès'), ...(creator ? {} : { tone: 'quiet' as const }), run: () => (creator ? (groups.setAccess(g, 'public'), here()) : undefined) };
       actions.push(
         access,
         e?.muted
@@ -859,7 +859,7 @@ export function createGroupsMenu(host: GroupsMenuHost): GroupsMenu {
         heading: t('Membres'),
         icon: 'friends',
         subheading: v.name,
-        lead: creator ? t('Tu as créé ce groupe : Start sur un membre pour le retirer.') : t('Chaque membre peut inviter ses amis ; le créateur peut retirer un membre.'),
+        lead: creator ? t('Tu as créé ce groupe : Valider sur un membre pour le retirer.') : t('Chaque membre peut inviter ses amis ; le créateur peut retirer un membre.'),
         sections: [{ title: tn(v.members.length, '{n} membre', '{n} membres'), kind: 'players', rows }, ...(pending.length ? [{ title: tn(pending.length, '{n} invitation en attente', '{n} invitations en attente'), kind: 'players', rows: pending }] : [])],
         actions,
         back,

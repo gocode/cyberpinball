@@ -70,10 +70,10 @@ $('key-backspace').replaceChildren(cyberIcon('backspace'));
 
 /** Boutons de la borne, au menu : le nom du bouton, puis ce qu'il fait. */
 const BUTTONS = {
-  confirm: { icon: 'start', name: () => 'Start', what: () => t('Valider') },
+  confirm: { icon: 'start', name: () => t('Valider'), what: () => t('Ouvrir, choisir') },
   previous: { icon: 'flipper', name: () => t('Flipper gauche'), what: () => t('Précédent') },
   next: { icon: 'flipper', name: () => t('Flipper droit'), what: () => t('Suivant') },
-  exit: { icon: 'exit', name: () => 'Exit', what: () => t('Retour') },
+  exit: { icon: 'exit', name: () => t('Retour'), what: () => t('Revenir') },
   zone: { icon: 'layers', name: () => 'MagnaSave', what: () => t('Liste / actions') },
 };
 for (const b of document.querySelectorAll('.btn')) {
@@ -159,7 +159,7 @@ const INPUT_MODES = { email: 'email', number: 'decimal', tel: 'tel', url: 'url',
  */
 const MESSAGES = {
   connecting: { icon: 'network', title: () => t('Connexion à la borne…'), text: () => t('Le téléphone et la borne doivent être sur le même réseau local.') },
-  waiting: { title: () => t('Compare les codes'), text: () => t('Si ce code est aussi affiché sur la borne, appuie sur Start pour accepter. Sinon, appuie sur Exit pour refuser.') },
+  waiting: { title: () => t('Compare les codes'), text: () => t('Si ce code est aussi affiché sur la borne, appuie sur Valider pour accepter. Sinon, appuie sur Retour pour refuser.') },
   lost: { icon: 'refresh', title: () => t('Reconnexion en cours…'), text: () => t('La liaison a été interrompue. Vérifie le Wi-Fi du téléphone ; la reconnexion est automatique.') },
   // Plusieurs essais sans réponse (autre Wi-Fi, borne éteinte) : la page réessaie toujours, seule.
   unreachable: { icon: 'network', title: () => t('Borne injoignable'), text: () => t('Vérifie que le téléphone est sur le même Wi-Fi que la borne, et que Cyber Pinball est ouvert. La reconnexion est automatique.') },

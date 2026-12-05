@@ -337,7 +337,7 @@ test('retour de partie : une carte sur la roue après toute partie au score conn
   for (const absent of ['Ligue', 'Mission', 'Défier']) assert.ok(!JSON.stringify(b.hub).includes(absent), `ni ${absent}`);
   // Une carte à lire, pas un écran à parcourir : aucun bouton, les commandes en pied.
   assert.ok(b.hub.sections.every((s) => s.cards.every((c) => !c.buttons)), 'aucun bouton sur la carte');
-  assert.equal(b.hint, 'Start : rejouer · Flippers : changer de table · Exit : fermer');
+  assert.equal(b.hint, 'Valider : rejouer · Flippers : changer de table · Retour : fermer');
 });
 
 test('retour de partie : le premier geste ferme la carte pour de bon', () => {

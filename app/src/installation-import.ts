@@ -152,7 +152,7 @@ export function createInstallationImport(host: InstallationImportHost) {
     const chosen = l.tables.filter((tb) => l.checked.has(tb.vpx));
     actions.push({
       label: chosen.length ? tn(chosen.length, 'Reprendre la table cochée', 'Reprendre les {n} tables cochées') : t('Aucune table cochée'),
-      detail: chosen.length ? t('Avec son dossier, son PuP-Pack, sa ROM, ses couleurs, ses sons, sa musique et ses médias : le plan d’ajout montre tout avant d’installer') : t('Start sur une table la coche ou la décoche'),
+      detail: chosen.length ? t('Avec son dossier, son PuP-Pack, sa ROM, ses couleurs, ses sons, sa musique et ses médias : le plan d’ajout montre tout avant d’installer') : t('Valider sur une table la coche ou la décoche'),
       icon: 'table-add',
       tone: chosen.length ? 'ok' : undefined,
       run: () => {

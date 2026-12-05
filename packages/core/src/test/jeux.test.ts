@@ -93,13 +93,31 @@ test('jeu intégré : Diapason à la liste sans rien installer, à la place que 
   // Un jeu ajouté sous ce nom avant que le jeu intégré existe : les deux restent, le sien se retire.
   saveGames(dir, { version: 1, games: [{ ...first.games[0]!, kind: 'ajoute', module: undefined, exe: 'C:\\d.exe' }] });
   const both = loadGames(dir);
-  assert.deepEqual(both.games.map((g) => [g.id, g.kind]), [['diapason', 'ajoute'], ['diapason-2', 'integre']]);
+  assert.deepEqual(both.games.map((g) => [g.id, g.kind]), [['diapason-2', 'integre'], ['diapason', 'ajoute']]);
   assert.deepEqual(removeGameEntry(both, 'diapason').games.map((g) => g.id), ['diapason-2']);
   // Le jeu intégré d'une version plus récente : gardé, et retirable.
   const later = { ...first.games[0]!, id: 'futur', module: 'futur' };
   saveGames(dir, { version: 1, games: [later] });
-  assert.deepEqual(loadGames(dir).games.map((g) => g.id), ['futur', 'diapason']);
+  assert.deepEqual(loadGames(dir).games.map((g) => g.id), ['diapason', 'futur']);
   assert.ok(!isBuiltinGame(later));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('jeu intégré : en tête de liste, y compris d’une liste écrite avant', () => {
+  const dir = temp();
+  const own = (store: GamesStore, name: string) => addOwnEntry(store, { name, exe: 'C:\\j.exe', profile: 'aucun', screen: 'backglass' }).store;
+  const [diapason, a, b] = own(own(loadGames(dir), 'A'), 'B').games;
+  const ids = () => loadGames(dir).games.map((g) => g.id);
+  const write = (games: unknown[]) => fs.writeFileSync(path.join(dir, 'jeux.json'), JSON.stringify({ version: 1, games }));
+  // Une liste d’avant Diapason : il passe devant, les autres gardent leur ordre.
+  write([a, b]);
+  assert.deepEqual(ids(), ['diapason', 'a', 'b']);
+  // Écrite par la 0.2.6-essai.35, qui l’ajoutait à la fin (puis les jeux ajoutés après lui) : remonté.
+  write([a, diapason, b]);
+  assert.deepEqual(ids(), ['diapason', 'a', 'b']);
+  // La place que le joueur lui donne ensuite est gardée.
+  saveGames(dir, moveGameEntry(loadGames(dir), 'diapason', 5));
+  assert.deepEqual(ids(), ['a', 'b', 'diapason']);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

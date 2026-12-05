@@ -265,7 +265,7 @@ export function otherVpxEndLine(
  */
 export function otherVpxRefusal(v: OtherVpx, game: { exists: boolean; display?: boolean; friends?: boolean }): { title: string; lines: string[] } | undefined {
   const vpx = otherVpxLabel(v);
-  const back = t('Start ou Exit : revenir au front-end.');
+  const back = t('Valider ou Retour : revenir au front-end.');
   if (!game.exists) {
     return {
       title: t('{vpx} introuvable', { vpx }),
@@ -341,7 +341,7 @@ export function tooNewAdvice(c: TooNewTable): string {
 export function tooNewRefusal(c: TooNewTable): { title: string; lines: string[] } {
   return {
     title: t('{vpx} ne peut pas ouvrir cette table', { vpx: c.player }),
-    lines: [t('Elle a été enregistrée par VPX {table}, plus récent.', { table: c.table }), tooNewAdvice(c), t('Start ou Exit : revenir au front-end.')],
+    lines: [t('Elle a été enregistrée par VPX {table}, plus récent.', { table: c.table }), tooNewAdvice(c), t('Valider ou Retour : revenir au front-end.')],
   };
 }
 

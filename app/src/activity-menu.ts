@@ -350,7 +350,7 @@ export function createActivityMenu(host: ActivityMenuHost): ActivityMenu {
         tone: r.gone ? 'quiet' : look.tone,
         badges: [time(e.at), ...(r.status ? [r.status] : []), ...(unread ? [t('Non lu')] : [])],
         ...(unread ? { unread: true } : {}),
-        ...(r.gone ? { note: { sign: '✕', text: r.gone, tone: 'quiet' as const } } : r.label ? { note: { sign: '↩', text: t('Start : {action}', { action: r.label }), tone: 'quiet' as const } } : {}),
+        ...(r.gone ? { note: { sign: '✕', text: r.gone, tone: 'quiet' as const } } : r.label ? { note: { sign: '↩', text: t('Valider : {action}', { action: r.label }), tone: 'quiet' as const } } : {}),
         action: i,
         pick: true,
       };

@@ -30,8 +30,7 @@ export const messages: Record<string, string> = {
   'Oublier le dossier choisi à la main': 'Forget the folder chosen by hand',
   'Dossier oublié : Future Pinball est de nouveau cherché aux emplacements habituels.': 'Folder forgotten: Future Pinball is looked for in the usual places again.',
   'Dossier choisi à la main': 'Folder chosen by hand',
-  'Start : ajouter une table au front-end. Elle y garde son dossier, ses médias et ses statistiques ; l’original reste dans Future Pinball, intact. La partie se lance dans Future Pinball, par BAM s’il est installé ; ses écrans se règlent dans ses préférences (Vidéo).':
-    'Start: add a table to the menu. It gets its own folder, media and statistics there; the original stays in Future Pinball, untouched. The game runs in Future Pinball, through BAM when it’s installed; its screens are set in its preferences (Video).',
+  'Valider : ajouter une table au front-end. Elle y garde son dossier, ses médias et ses statistiques ; l’original reste dans Future Pinball, intact. La partie se lance dans Future Pinball, par BAM s’il est installé ; ses écrans se règlent dans ses préférences (Vidéo).': 'Confirm: add a table to the menu. It gets its own folder, media and statistics there; the original stays in Future Pinball, untouched. The game runs in Future Pinball, through BAM when it’s installed; its screens are set in its preferences (Video).',
   'Aucune table dans son dossier Tables': 'No table in its Tables folder',
   'Aucune table à lister': 'No table to list',
   '« Choisir des fichiers .fpt… » marche aussi sans le dossier du jeu.': '"Choose .fpt files…" also works without the game folder.',

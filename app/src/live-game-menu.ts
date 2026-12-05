@@ -333,7 +333,7 @@ export function createLiveMenu(host: LiveMenuHost): LiveMenu {
       const run = fit.fit === 'same' || fit.fit === 'unknown' ? () => inviteOn(table, f.key, reopen) : fetch ? () => fetchVersion(f.key, table, reopen) : () => undefined;
       const index = actions.push({ label: f.name, key: `friend:${f.key}`, icon: 'friend-list', run }) - 1;
       const doing = playingNow(f.key) ? t('En partie : notifié sur sa table') : t('Dans l’écran des tables');
-      const detail = [doing, liveFitLabel(fit), fetch ? t('Start : récupérer sa version chez {name}', { name: f.name }) : undefined].filter(Boolean).join(' · ');
+      const detail = [doing, liveFitLabel(fit), fetch ? t('Valider : récupérer sa version chez {name}', { name: f.name }) : undefined].filter(Boolean).join(' · ');
       return { text: f.name, ...face(f.key, f.name), detail, icon: 'friend-list', tone: fitTone(fit), action: index, pick: true };
     });
     actions.push({ label: t('Retour'), icon: 'back', run: back });
@@ -396,7 +396,7 @@ export function createLiveMenu(host: LiveMenuHost): LiveMenu {
       const marked = manual ? liveManualLabel(manual) : undefined;
       return {
         text: fullTitle(c.entry),
-        detail: [c.entry.version, liveChoiceDetail(c), marked ? `${marked.text} : ${marked.detail}` : undefined, other ? t('Start : récupérer sa version chez {name}', { name: other.name }) : undefined].filter(Boolean).join(' · '),
+        detail: [c.entry.version, liveChoiceDetail(c), marked ? `${marked.text} : ${marked.detail}` : undefined, other ? t('Valider : récupérer sa version chez {name}', { name: other.name }) : undefined].filter(Boolean).join(' · '),
         tone: c.fit === 'same' ? 'ok' : c.fit === 'unknown' ? 'warning' : 'quiet',
         ...(marked ? { badges: [t('Départ manuel')] } : {}),
         action: index,
@@ -409,7 +409,7 @@ export function createLiveMenu(host: LiveMenuHost): LiveMenu {
     const sections: Section[] = [];
     if (!choices.length) sections.push({ rows: [{ text: t('Aucune table sur cette borne'), tone: 'info' }] });
     if (same.length) sections.push({ title: t('Même version chez tous ({n})', { n: same.length }), rows: same.map(row) });
-    else if (choices.length && !unsure.length) sections.push({ rows: [{ text: t('Aucune table en commun dans la même version'), detail: t('Récupère la version d’un ami (Start sur une table grisée), ou laisse-le prendre la tienne dans ta bibliothèque partagée.'), tone: 'info' }] });
+    else if (choices.length && !unsure.length) sections.push({ rows: [{ text: t('Aucune table en commun dans la même version'), detail: t('Récupère la version d’un ami (Valider sur une table grisée), ou laisse-le prendre la tienne dans ta bibliothèque partagée.'), tone: 'info' }] });
     if (unsure.length) sections.push({ title: t('À vérifier ({n})', { n: unsure.length }), rows: unsure.map(row) });
     if (blocked.length) sections.push({ title: t('Indisponibles ({n})', { n: blocked.length }), rows: blocked.map(row) });
     actions.push({ label: t('Retour'), icon: 'back', run: back });
@@ -582,7 +582,7 @@ export function createLiveMenu(host: LiveMenuHost): LiveMenu {
         return {
           text: f.name,
           ...face(f.key, f.name),
-          detail: fit ? [liveFitLabel(fit), fetch ? t('Start : récupérer sa version chez {name}', { name: f.name }) : undefined].filter(Boolean).join(' · ') : t('En ligne'),
+          detail: fit ? [liveFitLabel(fit), fetch ? t('Valider : récupérer sa version chez {name}', { name: f.name }) : undefined].filter(Boolean).join(' · ') : t('En ligne'),
           tone: fit ? fitTone(fit) : 'ok',
           action: index,
           pick: true,

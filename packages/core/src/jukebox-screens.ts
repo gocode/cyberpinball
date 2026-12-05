@@ -467,7 +467,7 @@ function actionRow(key: string, p: JukeboxPlaylistInput, mode: PlayMode, focus: 
   return {
     ...base,
     title: REPEAT_TEXT[mode.repeat](),
-    line: t('Start : playlist, morceau, aucune'),
+    line: t('Valider : playlist, morceau, aucune'),
     action: mode.repeat === 'track' ? 'repeat-one' : 'repeat',
     ...(mode.repeat !== 'none' ? { on: true } : {}),
   };
@@ -485,7 +485,7 @@ export function jukeboxPlayerView(view: JukeboxViewInput): JukeboxPlayerView {
   const now = nowView(view);
   const hold = view.holdSince !== undefined ? { manageHold: { since: view.holdSince, ms: JUKEBOX_MANAGE_HOLD_MS } } : {};
   const start = (row: JukeboxRowInput | undefined) => startAction(view, lists, row);
-  const manageCommand: JukeboxCommandView = { id: 'manage', cab: t('Start maintenu'), desk: t('Entrée maintenue'), action: t('Gestion des playlists') };
+  const manageCommand: JukeboxCommandView = { id: 'manage', cab: t('Valider maintenu'), desk: t('Entrée maintenue'), action: t('Gestion des playlists') };
   const window = <T,>(all: readonly T[]) => {
     const top = Math.min(Math.max(0, view.top), Math.max(0, all.length - view.rows));
     const shownRows = all.slice(top, top + view.rows);
@@ -518,8 +518,8 @@ export function jukeboxPlayerView(view: JukeboxViewInput): JukeboxPlayerView {
     const atIndex = view.playlists.findIndex((p) => p.id === at);
     const commands: JukeboxCommandView[] = [
       { id: 'flippers', cab: t('Flippers'), desk: '↑↓', action: t('Choisir') },
-      { id: 'start', cab: t('Start'), desk: t('Entrée'), action: start(undefined).action },
-      { id: 'exit', cab: t('Exit'), desk: t('Échap'), action: playing ? t('Roue · la musique continue') : t('Roue') },
+      { id: 'start', cab: t('Valider'), desk: t('Entrée'), action: start(undefined).action },
+      { id: 'exit', cab: t('Retour'), desk: t('Échap'), action: playing ? t('Roue · la musique continue') : t('Roue') },
       // Start maintenu : sur une playlist, sa lecture aléatoire ; sur la gestion, la gestion.
       holdHint(view.state, lists) === 'shuffle' ? { ...manageCommand, action: t('Lecture aléatoire') } : manageCommand,
     ];
@@ -576,12 +576,12 @@ export function jukeboxPlayerView(view: JukeboxViewInput): JukeboxPlayerView {
   const startNow = isJukeboxAction(focusKey) ? { action: startHint(view.state, lists).label, disabled: !startHint(view.state, lists).enabled } : start(at >= 0 ? tracks[at] : undefined);
   const commands: JukeboxCommandView[] = [
     { id: 'flippers', cab: t('Flippers'), desk: '↑↓', action: t('Choisir') },
-    { id: 'start', cab: t('Start'), desk: t('Entrée'), action: startNow.action, ...(startNow.disabled ? { disabled: true } : {}) },
+    { id: 'start', cab: t('Valider'), desk: t('Entrée'), action: startNow.action, ...(startNow.disabled ? { disabled: true } : {}) },
     // Les MagnaSave, en raccourci, seulement si la borne en a pour cela ; grisés avec leur raison s'il n'y a qu'une playlist.
     ...(view.magnaSave !== false
       ? [{ id: 'magnasave' as const, cab: t('MagnaSave'), desk: '←→', action: n > 1 ? t('Playlist préc. / suiv.') : t('Une seule playlist'), ...(n > 1 ? {} : { disabled: true }) }]
       : []),
-    { id: 'exit', cab: t('Exit'), desk: t('Échap'), action: t('Playlists') },
+    { id: 'exit', cab: t('Retour'), desk: t('Échap'), action: t('Playlists') },
     manageCommand,
   ];
   return {
@@ -638,7 +638,7 @@ export function jukeboxPoster(input: { stats: string; empty: boolean; last?: { t
   const detail = [input.last?.artist, input.last?.album ? t('album {album}', { album: input.last.album }) : undefined].filter(Boolean).join(' · ');
   return input.last
     ? { stats: input.stats, empty: false, eyebrow: t('Dernière écoute'), heading: input.last.title, detail }
-    : { stats: input.stats, empty: false, eyebrow: t('Prêt à jouer'), heading: t('Start pour ouvrir le Juke-box'), detail: t('Flippers : choisir · Start : jouer') };
+    : { stats: input.stats, empty: false, eyebrow: t('Prêt à jouer'), heading: t('Valider pour ouvrir le Juke-box'), detail: t('Flippers : choisir · Valider : jouer') };
 }
 
 // ---------------------------------------------------------------------------

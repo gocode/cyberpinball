@@ -78,7 +78,7 @@ export function otherFrontendsGate(): Promise<Gate> {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
   });
   coverDisplay(win, primaryRect());
-  console.log(`${frontendNames(open)} ouvert : Cyber Pinball attend qu'il soit fermé (Start : continuer quand même · Exit : quitter).`);
+  console.log(`${frontendNames(open)} ouvert : Cyber Pinball attend qu'il soit fermé (Valider : continuer quand même · Retour : quitter).`);
 
   return new Promise<Gate>((resolve) => {
     let timer: NodeJS.Timeout | undefined;
@@ -137,7 +137,7 @@ function gateView(open: OtherFrontend[]) {
       ? t('Les deux front-ends se disputeraient les écrans, l’afficheur DMD et les boutons de la borne. Ferme {names} depuis son menu (Quitter) : Cyber Pinball démarre tout seul dès qu’il est fermé.', { names })
       : t('Les front-ends se disputeraient les écrans, l’afficheur DMD et les boutons de la borne. Ferme {names} depuis leur menu (Quitter) : Cyber Pinball démarre tout seul dès qu’ils sont fermés.', { names }),
     step: t('Rien n’est fermé ni modifié chez {names}.', { names }),
-    hint: t('Start : continuer quand même · Exit : quitter Cyber Pinball'),
+    hint: t('Valider : continuer quand même · Retour : quitter Cyber Pinball'),
     actions: [
       { id: 'continue', label: t('Continuer quand même'), selected: false },
       { id: 'quit', label: t('Quitter Cyber Pinball'), selected: false },

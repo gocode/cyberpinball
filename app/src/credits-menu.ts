@@ -124,9 +124,9 @@ export function createCreditsMenu(host: CreditsMenuHost) {
       icon: 'credits',
       subheading: [table.title, table.manufacturer, table.year].filter(Boolean).join(' · '),
       lead: picks.some((row) => row.url)
-        ? t('Les auteurs de cette table et de tout ce qui l’entoure. Start sur une ligne ouvre sa page ; son QR code, à côté, l’ouvre sur le téléphone.')
+        ? t('Les auteurs de cette table et de tout ce qui l’entoure. Valider sur une ligne ouvre sa page ; son QR code, à côté, l’ouvre sur le téléphone.')
         : picks.length
-          ? t('Les auteurs de cette table et de tout ce qui l’entoure. Start sur une ligne : tous ses auteurs.')
+          ? t('Les auteurs de cette table et de tout ce qui l’entoure. Valider sur une ligne : tous ses auteurs.')
           : t('Les auteurs de cette table et de tout ce qui l’entoure.'),
       // Une colonne de rôles commune à tous les groupes : les noms partent du même bord (library.css, .lib-credits).
       variant: 'credits',

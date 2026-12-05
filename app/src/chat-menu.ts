@@ -486,7 +486,7 @@ export function createChatMenu(host: ChatMenuHost): ChatMenu {
       const rows: Row[] = CHAT_REACTIONS.map((r: Reaction) => {
         const on = mine === r;
         const index = actions.push({ label: reactionLabel(r), key: `react:${r}`, run: () => { chat.react(key, target!, on ? null : r); back(); } }) - 1;
-        return { text: reactionName(r), emoji: REACTION_EMOJI[r], ...(on ? { current: true, detail: t('Ta réaction · Start la retire') } : {}), action: index, pick: true };
+        return { text: reactionName(r), emoji: REACTION_EMOJI[r], ...(on ? { current: true, detail: t('Ta réaction · Valider la retire') } : {}), action: index, pick: true };
       });
       sections.push({ title: t('Réagir à « {text} »', { text: oneLine(targetLine.text ?? '').slice(0, 60) }), kind: 'reactions', rows });
     }

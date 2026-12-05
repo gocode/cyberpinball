@@ -100,10 +100,10 @@ test('retour nommé : chaque façon de revenir est vérifiée, et le bouton nomm
   assert.match(library, /if \(!screen\) \{\s+arrived\(undefined\);/);
   // Le libellé : la destination, sauf une action qui dit autre chose qu'un retour (« Annuler »).
   assert.match(library, /return backTrail\.destination\(\)\.heading;/);
-  // Dans la liste d'un écran à deux zones : « Exit : actions ».
-  assert.match(library, /backTag: zone\?\.active === 'list' \? \{ key: 'Exit', text: t\('actions'\) \} : undefined,/);
+  // Dans la liste d'un écran à deux zones : « Retour : actions ».
+  assert.match(library, /backTag: zone\?\.active === 'list' \? \{ key: t\('Retour'\), text: t\('actions'\) \} : undefined,/);
   const renderer = fs.readFileSync(path.join(REPO_ROOT, 'app', 'renderer', 'library.js'), 'utf8');
-  assert.match(renderer, /v\.backTag \? \{ type: 'zone' \} : \{ type: 'back' \}/, 'un clic sur « Exit : actions » fait ce que fait Exit');
+  assert.match(renderer, /v\.backTag \? \{ type: 'zone' \} : \{ type: 'back' \}/, 'un clic sur « Retour : actions » fait ce que fait Retour');
 });
 
 test('retour nommé : un écran fourni redessiné avec un rang reste le même écran, il ne s’empile pas sous son ancien titre', () => {

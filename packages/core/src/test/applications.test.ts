@@ -673,7 +673,7 @@ test('zoom de la page : 200 % d\'office sur le playfield, 100 % au fronton, born
   assert.ok(args(200).includes('--start-fullscreen') && args(200).includes('--app=https://a.example.com/'));
 });
 
-test('réglage Zoom de la page : ligne des réglages, 200 % d\'office sur le playfield et 100 % au fronton, Start passe au pas suivant et le choix se retient', () => {
+test('réglage Zoom de la page : ligne des réglages, 200 % d\'office sur le playfield et 100 % au fronton, Valider passe au pas suivant et le choix se retient', () => {
   const dir = tmp();
   const pf = { id: 'sur-playfield', name: 'Playfield', url: 'https://pf.example.com/', screen: 'playfield' as const, color: '#112233', added: 'a' };
   const fr = { id: 'au-fronton', name: 'Fronton', url: 'https://fr.example.com/', screen: 'backglass' as const, color: '#223344', added: 'b' };
@@ -682,14 +682,14 @@ test('réglage Zoom de la page : ligne des réglages, 200 % d\'office sur le pla
   m2.top().keys(key('keyDown', 'ShiftLeft'));
   const zoom2 = () => m2.top().actions.find((a: any) => a.key === 'zoom');
   assert.equal(zoom2().activeChoice, '100 %');
-  assert.match(zoom2().detail, /Start : 125 %/);
+  assert.match(zoom2().detail, /Valider : 125 %/);
   const m = makeMenu({ dataDir: dir, apps: [pf, fr] });
   m.top().keys(key('keyDown', 'ShiftLeft'));
   assert.equal(m.top().heading, 'Playfield');
   const zoom = () => m.top().actions.find((a: any) => a.key === 'zoom');
   assert.equal(zoom().label, 'Zoom de la page');
   assert.equal(zoom().activeChoice, '200 %');
-  assert.match(zoom().detail, /Start : 250 %/);
+  assert.match(zoom().detail, /Valider : 250 %/);
   zoom().run();
   assert.equal(zoom().activeChoice, '250 %');
   zoom().run();

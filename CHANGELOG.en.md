@@ -9,6 +9,10 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- Games: Diapason now comes first in the list, ahead of the other games. You can still move it.
+- On-screen help: menus, cards and messages now say "Confirm" and "Back" where they said "Start" and "Exit". The buttons set for your cabinet's interface are the ones that act, your MagnaSave buttons for example. "Start" and "Exit" now only name the game buttons, during play or in a game launched from the Games section.
+- Phone remote: its "Confirm" and "Back" buttons are translated.
+- Wheel footer: its hints now stay on one line. On a 5:4 desktop screen, the MagnaSave hint steps aside so that everything stays on screen.
 - Diapason: combos can now be seen and heard. The edges of the track catch fire as the combo builds. Each tier is announced in large letters on the playfield, backglass and DMD: Crescendo (×2 at 10 hits), Fortissimo (×4 at 25), Apotheosis (×8 at 50). At 100 flawless hits comes the Ovation, and the crowd rises and cheers.
 - Diapason: a broken combo shatters ("Combo lost, back to ×1"), and each tier has its own jingle. Every sound is synthesized by the game. Hit sounds can be turned off in the settings.
 - Diapason: two new ways to play. Hold notes are kept pressed to the end of their ribbon and score for as long as you hold. Golden solos, in the most intense passages, pay a bonus when played without a miss.

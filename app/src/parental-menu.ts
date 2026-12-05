@@ -231,7 +231,7 @@ export function createParentalMenu(host: Host) {
       return {
         title, index,
         digits: [0, 1, 2, 3].map((n) => busy || n < index ? '●' : n === index ? String(digit) : '—'),
-        hint: t('Flippers : chiffre · Start : valider · Exit : annuler'),
+        hint: t('Flippers : chiffre · Valider : confirmer · Retour : annuler'),
         ...(busy ? { status: error('busy') } : waiting ? { status: t('Nouvel essai dans {seconds} s', { seconds: waiting }) } : status ? { status } : {}),
       };
     },

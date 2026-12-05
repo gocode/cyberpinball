@@ -211,7 +211,7 @@ export function createInstantMenu(host: InstantMenuHost): InstantMenu {
       sections,
       actions,
       back,
-      hint: t('Flippers : choisir · Start : rejoindre · Exit : retour'),
+      hint: t('Flippers : choisir · Valider : rejoindre · Retour : revenir'),
     };
   }
 

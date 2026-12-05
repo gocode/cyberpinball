@@ -14,9 +14,9 @@
 // fronton quand le playfield est couché et tourné, où la souris irait de travers), et y amène
 // le pointeur, qui pouvait être sur un écran qui le cache. Une ligne de plus dans le bandeau
 // dit quand l'écran choisi n'est pas branché, ou que le playfield choisi est de travers.
-// Exit de la borne la ferme, comme Échap.
+// Retour de la borne la ferme, comme Échap.
 // Télécommande du téléphone (phone-remote.ts) : un QR code dans le bandeau, « Télécommande » ;
-// le téléphone qui l’a lu, accepté à la borne (Start, ou « Accepter » ; Exit refuse), pilote la
+// le téléphone qui l’a lu, accepté à la borne (Valider, ou « Accepter » ; Retour refuse), pilote la
 // page du site (pavé tactile, clavier, Retour, Avancer, Fermer), jamais le bandeau.
 // Recherche libre (« Chercher moi-même sur le web… ») :
 // le bandeau gagne un champ de recherche prérempli et ses moteurs (web, images, vidéos,
@@ -30,8 +30,8 @@
 // ou média d'un site depuis une vue cachée), le bandeau lui donne une ligne : barre de
 // progression, pourcentage, « 48,2 Mo sur 312 Mo · 3,1 Mo/s · environ 1 min » (transfer.ts)
 // et Annuler. Les téléchargements sont relevés quatre fois par seconde, pas à chaque paquet.
-// À la borne : Start désigne le dernier téléchargement, les flippers en choisissent un autre,
-// Start de nouveau l'annule ; Exit (ou Échap) renonce sans fermer la fenêtre.
+// À la borne : Valider désigne le dernier téléchargement, les flippers en choisissent un autre,
+// Valider de nouveau l'annule ; Retour (ou Échap) renonce sans fermer la fenêtre.
 //
 // Gestionnaire de téléchargements (packages/core/src/downloadmanager.ts) : chaque téléchargement
 // de la session y est suivi (events.track) avec ce qu'il faut pour le reprendre (adresses
@@ -118,7 +118,7 @@ const NO_WEBAUTHN = 'WebAuth';
 const PAGE_PERMISSIONS: ReadonlySet<string> = new Set(['fullscreen', 'clipboard-sanitized-write', 'speaker-selection', 'storage-access', 'top-level-storage-access', 'mediaKeySystem']);
 /** Une page qui retombe avant ce délai n'est plus rechargée d'office : le bandeau dit quoi faire. */
 const CRASH_AGAIN_MS = 15_000;
-/** Exit tenu ce temps : « Récupérer » se ferme de force, quoi que fasse la page. */
+/** Retour tenu ce temps : « Récupérer » se ferme de force, quoi que fasse la page. */
 const EXIT_HOLD_MS = 2000;
 /** Page qui ne répond plus depuis ce temps : son rendu est arrêté, puis la page rechargée. */
 const HUNG_MS = 8000;
@@ -154,7 +154,7 @@ const DOWNLOAD_ROWS = 3;
 /** Relevé des téléchargements en cours (bandeau) ; un relevé sur REPORT_EVERY va aussi au menu. */
 const SAMPLE_MS = 250;
 const REPORT_EVERY = 2;
-/** Annulation à la borne : Start désigne un téléchargement, puis l'annule s'il est pressé dans ce délai. */
+/** Annulation à la borne : Valider désigne un téléchargement, puis l'annule s'il est pressé dans ce délai. */
 const ARM_MS = 6000;
 /** Touches qu'une page garde pour elle : jamais prises pour un bouton de la borne quand elle a le clavier. */
 const PAGE_KEYS = new Set(['Enter', 'NumpadEnter', 'Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Backspace']);
@@ -227,7 +227,7 @@ export interface AcquireEvents {
    * dès l'ouverture suivante.
    */
   screen?(): { bounds: Rectangle; notice?: string } | undefined;
-  /** Touches qui ferment la fenêtre comme Échap : Exit de la borne (touche ou bouton de joystick). */
+  /** Touches qui ferment la fenêtre comme Échap : Retour de la borne (touche ou bouton de joystick). */
   exitKeys?(): string[];
   /**
    * Un téléchargement commence : il entre dans le gestionnaire de téléchargements, qui le
@@ -238,7 +238,7 @@ export interface AcquireEvents {
   trackGrab?(grab: { label: string; url: string; host: string; out: string; claim: DownloadClaim }): TrackedDownload;
   /** Nom Windows de la sortie audio de la borne (celle du menu) ; absent : sortie par défaut. */
   audioOutput?(): string | undefined;
-  /** Boutons de l'interface qui annulent un téléchargement à la borne : Valider (Start), Précédent et Suivant (flippers). */
+  /** Boutons de l'interface qui annulent un téléchargement à la borne : Valider, Précédent et Suivant (flippers). */
   navKeys?(): Pick<NavigationKeys, 'previous' | 'next' | 'confirm'>;
   /**
    * Recherche libre : la vidéo ou le son d'une page vidéo qui ne lit pas de fichier ordinaire
@@ -276,7 +276,7 @@ export interface DownloadLine {
   percent?: number;
   /** « 48,2 Mo sur 312 Mo · 3,1 Mo/s · environ 1 min », précédé de l'état s'il n'avance pas. */
   text: string;
-  /** Désigné à la borne : Start de nouveau l'annule. */
+  /** Désigné à la borne : Valider de nouveau l'annule. */
   armed?: boolean;
 }
 
@@ -621,7 +621,7 @@ export function createAcquirer(events: AcquireEvents) {
   let nextDownload = 1;
   let sampler: NodeJS.Timeout | undefined;
   let samples = 0;
-  /** Téléchargement désigné à la borne (Start), jusqu'à quand. */
+  /** Téléchargement désigné à la borne (Valider), jusqu'à quand. */
   let armed: { id: number; until: number } | undefined;
 
   function track(item: DownloadItem, filename: string, report: (p: TransferProgress) => void) {
@@ -790,7 +790,7 @@ export function createAcquirer(events: AcquireEvents) {
     }
   }
 
-  /** Annule un téléchargement en cours (bouton Annuler, ou Start à la borne). */
+  /** Annule un téléchargement en cours (bouton Annuler, ou Valider à la borne). */
   function cancelDownload(id: number): void {
     const d = downloads.get(id);
     armed = undefined;
@@ -870,11 +870,11 @@ export function createAcquirer(events: AcquireEvents) {
   }
 
   /**
-   * Boutons de la borne pour annuler : Start désigne le dernier téléchargement, les flippers
-   * en choisissent un autre, Start de nouveau l'annule. Vrai si la touche a servi.
+   * Boutons de la borne pour annuler : Valider désigne le dernier téléchargement, les flippers
+   * en choisissent un autre, Valider de nouveau l'annule. Vrai si la touche a servi.
    */
   function cabinetKey(input: Electron.Input): boolean {
-    // Un téléphone attend d'être accepté : Start l'accepte (Exit le refuse : exit, plus bas).
+    // Un téléphone attend d'être accepté : Valider l'accepte (Retour le refuse : exit, plus bas).
     if (input.type === 'keyDown' && !input.isAutoRepeat && events.remote?.pending() && events.navKeys?.().confirm.includes(input.code)) return events.remote.accept();
     if (input.type !== 'keyDown' || (!downloads.size && !grabs.size)) return false;
     const keys = events.navKeys?.();
@@ -898,7 +898,7 @@ export function createAcquirer(events: AcquireEvents) {
     return true;
   }
 
-  /** Exit ou Échap pendant qu'un téléchargement est désigné : on renonce, la fenêtre reste. */
+  /** Retour ou Échap pendant qu'un téléchargement est désigné : on renonce, la fenêtre reste. */
   function disarm(): boolean {
     if (!armed || Date.now() > armed.until) return false;
     armed = undefined;
@@ -1129,7 +1129,7 @@ export function createAcquirer(events: AcquireEvents) {
     watchSizes(contents);
     guardContents(contents);
     // La page tombe (plantage du rendu, mémoire) : notée, rechargée une fois, et le clavier passe au
-    // bandeau, où Échap et Exit ferment toujours. Avant le 10/11/2026, elle restait blanche au-dessus de
+    // bandeau, où Échap et Retour ferment toujours. Avant le 10/11/2026, elle restait blanche au-dessus de
     // tout et Échap, envoyé à la page morte, ne fermait plus rien.
     logsOwnCrashes(contents);
     let crashedAt = 0;
@@ -1244,12 +1244,12 @@ export function createAcquirer(events: AcquireEvents) {
     let pageFullScreen = false;
     contents.on('enter-html-full-screen', () => (pageFullScreen = true));
     contents.on('leave-html-full-screen', () => (pageFullScreen = false));
-    // Échap ferme, comme Exit partout ailleurs ; Exit de la borne aussi, même tapé dans un
+    // Échap ferme, comme Retour partout ailleurs ; Retour de la borne aussi, même tapé dans un
     // champ (un encodeur envoie une touche, sans clavier pour la corriger).
     const closing = (input: Electron.Input) =>
       input.type === 'keyDown' && !pageFullScreen && (input.key === 'Escape' || Boolean(events.exitKeys?.().includes(input.code)));
-    // Exit pendant qu'un téléchargement est désigné pour l'annulation : on renonce, sans fermer.
-    // Exit pendant qu'un téléphone attend d'être accepté : il est refusé, la fenêtre reste.
+    // Retour pendant qu'un téléchargement est désigné pour l'annulation : on renonce, sans fermer.
+    // Retour pendant qu'un téléphone attend d'être accepté : il est refusé, la fenêtre reste.
     const exit = () => disarm() || Boolean(events.remote?.refuse()) || close();
     const escape = (e: Electron.Event, input: Electron.Input) => {
       if (!closing(input)) return;
@@ -1260,9 +1260,9 @@ export function createAcquirer(events: AcquireEvents) {
     win.webContents.on('before-input-event', escape);
     // Les boutons de la borne servent dans le bandeau, sauf pendant qu'on tape dans son champ de recherche.
     // Un téléphone attend : Entrée, Espace, Tab et les flèches vont au bouton choisi (Accepter ou
-    // Refuser) ; Start accepte, quel que soit le bouton choisi.
+    // Refuser) ; Valider accepte, quel que soit le bouton choisi.
     win.webContents.on('before-input-event', (e, input) => !barTyping && !(events.remote?.pending() && PAGE_KEYS.has(input.code)) && cabinetKey(input) && e.preventDefault());
-    // La page garde ses touches (Entrée, flèches…) et ce qu'on tape dans un champ : Start n'y
+    // La page garde ses touches (Entrée, flèches…) et ce qu'on tape dans un champ : Valider n'y
     // désigne un téléchargement que hors d'un champ de saisie, sans retirer la touche à la page.
     contents.on('before-input-event', (_e, input) => {
       const phone = Boolean(events.remote?.pending());
@@ -1282,7 +1282,7 @@ export function createAcquirer(events: AcquireEvents) {
     });
     keepInFront(win);
     // Toujours une sortie (PinCab, 10/11/2026 : écrans noirs, il fallait le gestionnaire des tâches).
-    // Le bouton Exit du joystick est lu ici quelle que soit la fenêtre au premier plan : si aucune
+    // Le bouton Retour du joystick est lu ici quelle que soit la fenêtre au premier plan : si aucune
     // fenêtre de Cyber Pinball n'a le focus (une fenêtre de Windows l'a pris, la page est tombée),
     // il ferme quand même ; tenu EXIT_HOLD_MS, il ferme de force, page figée ou pas.
     const stopExitWatch = watchJoystickButtons((code, down) => exitButton(code, down));
@@ -1291,7 +1291,7 @@ export function createAcquirer(events: AcquireEvents) {
     let hung: NodeJS.Timeout | undefined;
     contents.on('unresponsive', () => {
       journalIncident(`Navigateur intégré : la page ${hostForLog(contents.getURL())} ne répond plus`); // i18n-ignore : journal
-      setStatus(t('La page ne répond plus : Fermer (Échap ou Exit), ou attends son rechargement.'), true);
+      setStatus(t('La page ne répond plus : Fermer (Échap ou Retour), ou attends son rechargement.'), true);
       if (!win.isDestroyed()) {
         win.focus();
         win.webContents.focus();
@@ -1392,11 +1392,11 @@ export function createAcquirer(events: AcquireEvents) {
     journalIncident('Navigateur intégré : page de connexion de Google refusée (Google refuse le navigateur intégré)'); // i18n-ignore : journal
   }
 
-  /** Bouton Exit tenu : depuis quand, et son minuteur de fermeture forcée. */
+  /** Bouton Retour tenu : depuis quand, et son minuteur de fermeture forcée. */
   let exitHold: { timer: NodeJS.Timeout } | undefined;
 
   /**
-   * Bouton du joystick lu quelle que soit la fenêtre au premier plan (watchJoystickButtons). Exit,
+   * Bouton du joystick lu quelle que soit la fenêtre au premier plan (watchJoystickButtons). Retour,
    * fenêtre ouverte : sans fenêtre de Cyber Pinball au premier plan, il ferme comme d'habitude (le
    * chemin ordinaire ne le recevrait pas) ; tenu EXIT_HOLD_MS, il ferme de force (forceClose).
    */

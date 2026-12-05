@@ -247,7 +247,7 @@ export function createTechSheet(ctx: TechSheetContext) {
       };
       if (ctx.feedback) pick({ icon: 'inbox', text: t('À l’équipe de Cyber Pinball'), detail: t('Par Internet, chiffré : seule l’équipe le lit · Retours et propositions') }, { label: t('À l’équipe de Cyber Pinball'), key: 'report:team', run: () => ctx.feedback!(description, self) });
       if (phone) pick({ icon: 'phone', text: t('Sur le téléphone connecté'), detail: t('{phone} · il le partage ensuite par e-mail, WhatsApp, Messenger…', { phone }) }, { label: t('Sur le téléphone connecté'), key: 'report:phone', run: () => sendPhone() });
-      else pick({ icon: 'phone', text: t('Connecter un téléphone'), detail: t('Start : un QR code à lire avec l’appareil photo, le téléphone sur le même réseau que la borne'), tone: 'info' }, { label: t('Connecter un téléphone'), key: 'report:phone', run: () => ctx.runSystemItem('phone-remote', self) });
+      else pick({ icon: 'phone', text: t('Connecter un téléphone'), detail: t('Valider : un QR code à lire avec l’appareil photo, le téléphone sur le même réseau que la borne'), tone: 'info' }, { label: t('Connecter un téléphone'), key: 'report:phone', run: () => ctx.runSystemItem('phone-remote', self) });
       for (const d of drives)
         pick(
           { icon: 'usb', text: d.name ? t('Sur la clé « {name} » ({letter})', { name: d.name, letter: d.letter }) : t('Sur la clé {letter}', { letter: d.letter }), detail: d.free !== undefined ? t('{free} libres · pour l’ouvrir sur un autre ordinateur', { free: formatSize(d.free) }) : t('Pour l’ouvrir sur un autre ordinateur') },
@@ -284,7 +284,7 @@ export function createTechSheet(ctx: TechSheetContext) {
         icon: 'upload',
         subheading: t('Fiche technique, santé, réglages et journaux · {files} · {size}', { files: tn(r.files.length, '{n} fichier', '{n} fichiers'), size: formatSize(r.zip.length) }),
         lead: t('Anonymisé : ni ton nom, ni le nom du PC, ni adresse IP, ni noms d’amis. Pour qu’un ami, un forum ou un dépanneur comprenne ta borne sans venir la voir.'),
-        hint: t('Flippers : choisir · Start : envoyer ici · Exit : revenir'),
+        hint: t('Flippers : choisir · Valider : envoyer ici · Retour : revenir'),
         sections: [
           { title: t('Où l’envoyer'), options: true, rows },
           { title: t('Ce qu’il contient'), rows: contents },
@@ -393,7 +393,7 @@ export function createTechSheet(ctx: TechSheetContext) {
         icon: 'message',
         subheading: t('Le résumé du rapport arrive dans ton fil avec lui, comme un message'),
         lead: t('Le fichier complet passe par le téléphone ou une clé USB : la messagerie ne transporte que du texte.'),
-        hint: t('Flippers : choisir · Start : envoyer à cet ami · Exit : revenir'),
+        hint: t('Flippers : choisir · Valider : envoyer à cet ami · Retour : revenir'),
         sections: [{ options: true, rows }],
         actions,
         back,
