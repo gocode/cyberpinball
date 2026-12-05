@@ -1478,10 +1478,10 @@ function surprisePlayable(table: TableEntry): boolean {
   if (table.emulator === 'vpx') {
     const own = vpxInstall(loc)?.version;
     const others = readOtherVpx(loc.dataDir, own);
-    const other = otherVpxFor(table.info, others);
+    const other = otherVpxFor(table.info, others, table.file);
     const engine = other ?? vpxInstall(loc);
     const format = readVpxFileVersion(table.file);
-    return Boolean(engine?.version && format !== undefined && !(other && otherVpxRefusal(other, { exists: fs.existsSync(other.exe), display: false, friends: false })) && !tableTooNew(format, table.info, own, others));
+    return Boolean(engine?.version && format !== undefined && !(other && otherVpxRefusal(other, { exists: fs.existsSync(other.exe), display: false, friends: false })) && !tableTooNew(format, table.info, own, others, table.file));
   }
   if (table.emulator === 'futurepinball') {
     const engine = detectFuturePinball(loc.dataDir, loc.root);
@@ -7139,7 +7139,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // Table jouée avec un autre VPX du PC (autres-vpx.ts) : Cyber Pinball n'en est que le lanceur. Rien de ce
   // qu'il fait pour son VPX 10.8.1 (INI, plugins, VR, PuP, DMD) ; jamais une écriture dans le dossier de ce VPX.
   // Jamais un VPX de la même série que celui de Cyber Pinball (ownVpxReplaces) : la liste lue sans eux.
-  const otherVpx = table.emulator === 'vpx' ? otherVpxFor(table.info, readOtherVpx(loc.dataDir, vpxInstall(loc)?.version)) : undefined;
+  const otherVpx = table.emulator === 'vpx' ? otherVpxFor(table.info, readOtherVpx(loc.dataDir, vpxInstall(loc)?.version), table.file) : undefined;
   const install = otherVpx ? { exe: otherVpx.exe, version: otherVpx.version } : vpxInstall(loc);
   if (!install && table.emulator === 'vpx') return undefined;
   // Une sauvegarde automatique cède la place (elle reprendra au prochain moment libre) ; une sauvegarde
@@ -7214,7 +7214,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     return undefined;
   }
   // Table enregistrée par un VPX plus récent (vpx-format.ts) : celui-ci afficherait une erreur et la chargerait mal.
-  const tooNew = table.emulator === 'vpx' && simulated === undefined ? tableTooNew(readVpxFileVersion(table.file), table.info, vpxInstall(loc)?.version, readOtherVpx(loc.dataDir, vpxInstall(loc)?.version)) : undefined;
+  const tooNew = table.emulator === 'vpx' && simulated === undefined ? tableTooNew(readVpxFileVersion(table.file), table.info, vpxInstall(loc)?.version, readOtherVpx(loc.dataDir, vpxInstall(loc)?.version), table.file) : undefined;
   if (tooNew) {
     console.log(`Partie (${table.id}) refusée : enregistrée par VPX ${tooNew.table}, plus récent que ${tooNew.player}.`); // i18n-ignore : journal
     state = { ...state, phase: 'message', help: false, message: tooNewRefusal(tooNew) };

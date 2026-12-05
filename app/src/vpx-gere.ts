@@ -14,6 +14,7 @@ import {
   managedVpxOfId,
   needsManagedMigration,
   peFileVersion,
+  readInfo,
   readManagedMigration,
   readOtherVpx,
   vpxArchitecture,
@@ -22,7 +23,7 @@ import {
   readVpxScript,
   vp10PlayerPlan,
   vpxChoiceOf,
-  withVpxChoice,
+  replaceVpxChoice,
   writeFileAtomic,
   writeManagedMigration,
   writeOtherVpx,
@@ -235,12 +236,14 @@ export async function migrateToManagedVpx(host: ManagedHost, tables: MigrationTa
     try {
       const managed = await prepareManaged(host, m, entry.exe);
       const originDir = path.dirname(entry.exe);
-      const mine = tables.filter((t) => vpxChoiceOf(t.info) === entry.id);
+      const mine = tables.filter((t) => vpxChoiceOf(t.info, t.file) === entry.id);
       for (const table of mine) {
         const script = readScript(table.file);
         if (script) copyVpRegStorages(originDir, path.dirname(managed.exe), script, host.log, `${path.basename(table.file)}`);
-        writeFileAtomic(table.infoFile, JSON.stringify(withVpxChoice(table.info, managed.id), null, 2) + '\n');
-        table.info = withVpxChoice(table.info, managed.id);
+        // Relu sur le disque : plusieurs versions partagent le .info d'un dossier.
+        const info = replaceVpxChoice(readInfo(table.infoFile), entry.id, managed.id);
+        writeFileAtomic(table.infoFile, JSON.stringify(info, null, 2) + '\n');
+        table.info = info;
       }
       registerManaged(host, managed, entry.id);
       state.done[entry.id] = managed.id;

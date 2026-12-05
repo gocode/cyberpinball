@@ -68,6 +68,7 @@ import { repairMojibake,
   otherVpxLabel,
   tooNewAdvice,
   tooNewReason,
+  vpxSharedInfo,
   withVpxChoice,
   IniDocument,
   isVpxCabinetView,
@@ -346,6 +347,7 @@ import { analyseDressing } from './fulldmd';
 import { createMediaSites, jobKey } from './media-sites';
 import { createMediaImport } from './media-import';
 import { createInstallationImport } from './installation-import';
+import { createTableCleanup } from './table-cleanup';
 import { createFuturePinballUi } from './futurepinball-ui';
 import { openPathForUser } from './open-path';
 import { createPinballFx3FolderUi } from './pinballfx3-folder-ui';
@@ -600,6 +602,19 @@ export function createLibrary(host: LibraryHost) {
   const layout = () => (host.root ? layoutOf(host.root) : undefined);
   const tablesDir = () => layout()?.tables ?? '';
   const find = (file: string) => host.tables().find((t) => samePath(t.file, file));
+  const tableCleanup = createTableCleanup({
+    tables: () => host.tables(),
+    tablesDir: () => tablesDir(),
+    trashRoot: () => layout()!.trash,
+    openCustom: (build, at) => openCustom(build, at),
+    cursor: () => cursor,
+    task: (message, work) => task(message, work),
+    progress: (message) => showOpening(message),
+    reload: () => reloadTables(),
+    notice: (heading, lines, then) => go({ kind: 'notice', heading, lines, then }),
+    holders: (file) => holdersOf(file),
+    back: () => openAllTables(),
+  });
   const installationImport = createInstallationImport({
     root: () => host.root,
     tables: () => host.tables(),
@@ -1113,6 +1128,7 @@ export function createLibrary(host: LibraryHost) {
       };
     });
     actions.push({ label: t('Ajouter une table'), icon: 'table-add', key: 'add', run: () => runSystemItem('add-table', () => openAllTables()) });
+    if (list.length) actions.push({ label: t('Supprimer plusieurs tables…'), detail: t('Cocher, puis mettre à la corbeille d’un coup'), icon: 'trash', key: 'cleanup', door: 'sheet.remove', run: () => tableCleanup.open() });
     actions.push({ label: t('Retour'), icon: 'back', key: 'back', run: back });
     return {
       heading: SYSTEM_ITEMS['all-tables'].label,
@@ -2650,18 +2666,20 @@ export function createLibrary(host: LibraryHost) {
     return { label: action.label, ...(id !== undefined ? { id } : {}) };
   }
 
+  /** Les programmes qui tiennent un fichier. */
+  function holdersOf(target: string): string[] {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const w = require('@cyberpinball/win-displays') as typeof import('@cyberpinball/win-displays');
+      return [...new Set(w.fileHolders(target).map((h) => h.name))];
+    } catch {
+      return []; // Hors Windows, ou Windows ne sait pas le dire : le message général suffit.
+    }
+  }
+
   function actionFailed(error: unknown, back: () => void): void {
     const target = (error as { path?: string } | undefined)?.path;
-    let holders: string[] = [];
-    if (target && isFileLocked(error)) {
-      try {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const w = require('@cyberpinball/win-displays') as typeof import('@cyberpinball/win-displays');
-        holders = [...new Set(w.fileHolders(target).map((h) => h.name))];
-      } catch {
-        // Hors Windows, ou Windows ne sait pas le dire : le message général suffit.
-      }
-    }
+    const holders = target && isFileLocked(error) ? holdersOf(target) : [];
     const text = fileErrorText(error, holders);
     console.warn(`Action du front-end refusée : ${(error as Error)?.message ?? String(error)}${holders.length ? ` (tenu par ${holders.join(', ')})` : ''}`); // i18n-ignore : journal
     go({ kind: 'notice', heading: t('Opération impossible'), lines: [text], then: back });
@@ -2896,11 +2914,11 @@ export function createLibrary(host: LibraryHost) {
         ? [notFx({ label: t('Réglages de cette table'), detail: t('Son, jeu… pour cette table seulement'), icon: 'sliders' as const, door: 'sheet.table-settings' as const, run: () => host.tableSettings!(table) }, t('Ils se règlent dans {game}', { game: zenName }))]
         : []),
       ...(fx ? [] : tableVpxAction(table)),
-      ...(host.adjustDisplay && (fx || kept('vpx', () => host.vpxExe())) && !otherVpxFor(table.info, otherVpxMenu.list())
+      ...(host.adjustDisplay && (fx || kept('vpx', () => host.vpxExe())) && !otherVpxFor(table.info, otherVpxMenu.list(), table.file)
         ? [notFx({ label: t('Régler l’affichage en partie'), detail: t('Cadrage, fronton, DMD, topper : sur la table lancée, dans le menu de VPX (en partie : les deux MagnaSave)'), icon: 'frame' as const, door: 'sheet.display' as const, run: () => adjustDisplay(table) }, t('Écrans et cadrage : dans le mode borne de {game}', { game: zenName }), t('Écrans et cadrage : dans les préférences de {game} (Vidéo)', { game: zenName }))]
         : []),
       // Point de vue (bêta) : le cadrage de la borne, le POV fourni avec la table, ou un POV à importer (table-pov.ts).
-      ...(fx || fp || otherVpxFor(table.info, otherVpxMenu.list())
+      ...(fx || fp || otherVpxFor(table.info, otherVpxMenu.list(), table.file)
         ? []
         : [{ label: t('Point de vue'), detail: kept(`pov:${table.file}`, () => tablePov.detail(table)), icon: 'crop' as const, badge: 'beta' as const, door: 'sheet.pov' as const, run: () => tablePov.open(table) }]),
       ...(host.menuDmd
@@ -3005,17 +3023,17 @@ export function createLibrary(host: LibraryHost) {
   function tableVpxAction(table: TableEntry): SheetAction[] {
     const others = otherVpxMenu.list();
     if (!others.length) return [];
-    const chosen = otherVpxFor(table.info, others);
+    const chosen = otherVpxFor(table.info, others, table.file);
     const detail = chosen ? t('{limits} (Valider : choisir)', { limits: otherVpxLimitsText() }) : t('Avec toutes les fonctions de Cyber Pinball (Valider : choisir)');
     return [{ label: playedWithText(chosen, host.vpxVersion?.()), detail, icon: 'layers', door: 'sheet.vpx', run: () => openTableVpx(table) }];
   }
 
   function openTableVpx(table: TableEntry): void {
     const others = otherVpxMenu.list();
-    const current = otherVpxFor(table.info, others)?.id;
+    const current = otherVpxFor(table.info, others, table.file)?.id;
     const choose = (id: string | undefined) => {
       const infoFile = infoFileFor(table, tablesDir());
-      writeFileAtomic(infoFile, JSON.stringify(withVpxChoice(readInfo(infoFile), id), null, 2) + '\n');
+      writeFileAtomic(infoFile, JSON.stringify(withVpxChoice(readInfo(infoFile), id, vpxSharedInfo(table.file)), null, 2) + '\n');
       console.log(`Table ${path.basename(table.file)} : jouée avec ${id ? otherVpxLabel(others.find((v) => v.id === id)!) : 'le VPX de Cyber Pinball'}.`); // i18n-ignore : journal
       reloadTables(table.file);
       openSheet(find(table.file) ?? table);
@@ -5732,11 +5750,15 @@ export function createLibrary(host: LibraryHost) {
       }
       for (const t of plan.tables) {
         // Le VPX de la table (autres-vpx.ts), écrit dans son .info avec le reste.
-        if (others.length && t.steps.some((st) => st.kind === 'table')) {
-          const choice = planVpx.choiceFor(s, t, others, host.vpxVersion?.());
-          // Copie gérée de la série de l'autre installation (10.7, 10.6) : installée avant d'être choisie (vpx-gere.ts).
-          if (await planVpx.ensure(choice, others, s.vpxHints?.get(t.steps.find((st) => st.kind === 'table')!.from.toLowerCase()))) otherVpxMenu.refresh();
-          t.info = withVpxChoice(t.info, choice);
+        // Version par version : chacune venait peut-être d'un autre VPX, et les versions déjà là gardent le leur.
+        const vpxSteps = t.steps.filter((st) => st.kind === 'table' && /\.vpx$/i.test(st.to));
+        if (others.length) {
+          for (const step of vpxSteps) {
+            const choice = planVpx.choiceFor(s, { ...t, steps: [step] }, others, host.vpxVersion?.());
+            // Copie gérée de la série de l'autre installation (10.7, 10.6) : installée avant d'être choisie (vpx-gere.ts).
+            if (await planVpx.ensure(choice, others, s.vpxHints?.get(step.from.toLowerCase()))) otherVpxMenu.refresh();
+            t.info = withVpxChoice(t.info, choice, vpxSharedInfo(step.to, vpxSteps.map((st) => st.to)));
+          }
         }
         applyImport(t, { trashDir, cleanupRoots });
         for (const step of t.steps.filter((st) => st.kind === 'table')) {

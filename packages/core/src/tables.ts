@@ -244,14 +244,56 @@ export function removalTargets(entry: TableEntry, tablesDir: string): { whole: b
   const ownFolder = path.resolve(entry.folder).toLowerCase() !== path.resolve(tablesDir).toLowerCase();
   const versions = fs.readdirSync(entry.folder).filter((f) => tableFileEmulator(f));
   if (ownFolder && versions.length <= 1) return { whole: true, paths: [entry.folder] };
-  const base = path.basename(entry.file).replace(TABLE_FILE, '').toLowerCase();
+  const stem = (f: string) => f.replace(TABLE_FILE, '').toLowerCase();
+  const base = stem(path.basename(entry.file));
+  // Une autre version au nom plus long (« Foo.v2.vpx » à côté de « Foo.vpx ») garde ses fichiers.
+  const longer = versions.map(stem).filter((other) => other.startsWith(`${base}.`));
   const paths = fs
     .readdirSync(entry.folder)
-    .filter((f) => f.toLowerCase().startsWith(`${base}.`))
+    .filter((f) => f.toLowerCase().startsWith(`${base}.`) && !longer.some((other) => f.toLowerCase().startsWith(`${other}.`)))
     .map((f) => path.join(entry.folder, f));
   const cache = path.join(entry.folder, 'cache', path.basename(entry.file).replace(TABLE_FILE, ''));
   if (fs.existsSync(cache)) paths.push(cache);
   return { whole: false, paths };
+}
+
+/** Une table à retirer et ce qui part avec elle. */
+export interface Removal {
+  /** Les tables emportées : plusieurs quand toutes les versions d'un dossier partent ensemble. */
+  entries: TableEntry[];
+  whole: boolean;
+  paths: string[];
+}
+
+/**
+ * « Supprimer plusieurs tables » : ce que chacune met à la corbeille, relevé avant que rien ne bouge.
+ * Toutes les versions d'un dossier cochées : le dossier part en entier (une à une, il resterait un
+ * dossier plein de PuP-Packs, de ROM et de médias sans table).
+ */
+export function removalPlan(entries: TableEntry[], tablesDir: string): Removal[] {
+  const folders = new Map<string, TableEntry[]>();
+  for (const entry of entries) {
+    const key = path.resolve(entry.folder).toLowerCase();
+    folders.set(key, [...(folders.get(key) ?? []), entry]);
+  }
+  const root = path.resolve(tablesDir).toLowerCase();
+  const plan: Removal[] = [];
+  for (const [key, chosen] of folders) {
+    const folder = chosen[0]!.folder;
+    let versions: string[] = [];
+    try {
+      versions = fs.readdirSync(folder).filter((f) => tableFileEmulator(f)).map((f) => f.toLowerCase());
+    } catch {
+      continue; // Dossier déjà parti : rien à retirer.
+    }
+    // Une table dont le fichier a disparu entre-temps n'emporte pas le dossier d'une autre.
+    const present = chosen.filter((e) => versions.includes(path.basename(e.file).toLowerCase()));
+    if (!present.length) continue;
+    const files = new Set(present.map((e) => path.basename(e.file).toLowerCase()));
+    if (key !== root && versions.every((v) => files.has(v))) plan.push({ entries: present, whole: true, paths: [folder] });
+    else for (const entry of present) plan.push({ entries: [entry], ...removalTargets(entry, tablesDir) });
+  }
+  return plan;
 }
 
 // ---------------------------------------------------------------------------

@@ -44,7 +44,7 @@ export interface OtherVpxMenuHost {
   /** Version du VPX de Cyber Pinball (« 10.8.1-5436 ») ; undefined s'il n'est pas installé. */
   ownVersion(): string | undefined;
   /** Le .info de chaque table (le choix CyberPinball.vpx). */
-  tables(): { info: { [key: string]: unknown } }[];
+  tables(): { file?: string; info: { [key: string]: unknown } }[];
   /** Exécutables de VPX des autres installations du PC (InstallationLayout.vpxExes). */
   found(): string[];
   /** La liste a changé : la fiche et l'installation d'une table la relisent. */
@@ -140,7 +140,7 @@ export function createPlanVpx(managed?: Pick<ManagedVpxPort, 'entryFor' | 'prepa
   };
   function baseChoice(
     plan: { vpxHints?: Map<string, string> },
-    table: { steps: { kind: string; from: string }[]; info: { [key: string]: unknown } },
+    table: { steps: { kind: string; from: string; to?: string }[]; info: { [key: string]: unknown } },
     others: OtherVpx[],
     ownVersion: string | undefined,
   ): string | undefined {
@@ -149,7 +149,7 @@ export function createPlanVpx(managed?: Pick<ManagedVpxPort, 'entryFor' | 'prepa
     // Un VPX de la même série que celui de Cyber Pinball (10.8.0 pour notre 10.8.1) : jamais, le nôtre la joue.
     // Une série que Cyber Pinball gère (10.7, 10.6) : sa copie, installée avec la table (vpx-gere.ts).
     if (exe) return managed?.entryFor(exe, versionOf(exe))?.id ?? matchOtherVpx(others, exe, versionOf(exe), ownVersion)?.id;
-    const chosen = otherVpxFor(table.info, others);
+    const chosen = otherVpxFor(table.info, others, table.steps.find((st) => st.kind === 'table')?.to);
     return chosen && !ownVpxReplaces(chosen.version, ownVersion) ? chosen.id : undefined;
   }
   return {
@@ -181,7 +181,7 @@ export function createPlanVpx(managed?: Pick<ManagedVpxPort, 'entryFor' | 'prepa
     },
     choiceFor(
       plan: { vpxChoices?: Map<string, string | null>; vpxHints?: Map<string, string> },
-      table: { folder: string; steps: { kind: string; from: string }[]; info: { [key: string]: unknown } },
+      table: { folder: string; steps: { kind: string; from: string; to?: string }[]; info: { [key: string]: unknown } },
       others: OtherVpx[],
       ownVersion?: string,
     ): string | undefined {
@@ -210,7 +210,7 @@ export function createOtherVpxMenu(host: OtherVpxMenuHost): { item: ProvidedSyst
     writeOtherVpx(host.dataDir(), next);
     cached = next;
   };
-  const usedBy = (v: OtherVpx) => host.tables().filter((e) => vpxChoiceOf(e.info) === v.id).length;
+  const usedBy = (v: OtherVpx) => host.tables().filter((e) => vpxChoiceOf(e.info, e.file) === v.id).length;
 
   function add(exe: string, version: string): void {
     const next = addOtherVpx(list(), exe, version);

@@ -11,6 +11,9 @@ son interface).
 
 ## 0.2.6
 
+- Une table qui a plusieurs versions dans le même dossier garde un VPX par version : choisir un autre VPX dans « Gérer la table… », « Jouée avec », ne change plus celui des autres versions. Une version qui avait pris le choix d'une autre se remet sur le VPX voulu dans sa propre fiche.
+- Tu peux supprimer plusieurs tables d'un coup (Menu système › Tables › Toutes les tables › Supprimer plusieurs tables…) : coche-les, trie-les par place prise, vérifie la liste, puis confirme. Elles partent dans la corbeille de Cyber Pinball, et une table tenue par un autre programme reste cochée sans empêcher les autres de partir.
+- Supprimer une version d'une table n'emporte plus les fichiers d'une autre version dont le nom commence pareil (« Foo.vpx » et « Foo.v2.vpx »).
 - Playfield tourné en portrait dans Windows (90° ou 270°) : sa taille est lue après rotation. La table Pinball FX n'est plus reposée en paysage à cheval sur les autres écrans, la fenêtre du playfield couvre tout son écran et le cadrage de VPX est calculé pour la bonne image. Une borne déjà configurée avec la mauvaise taille est remise à l'endroit toute seule.
 - Pinball FX3 : l'orientation à saisir dans le jeu tient compte d'un Windows tourné après la configuration de la borne (elle pouvait mettre la table en travers).
 - Position du DMD pendant une partie : le fond du FullDMD reste affiché au lieu de passer au noir, tu peux placer le DMD d'après lui.
