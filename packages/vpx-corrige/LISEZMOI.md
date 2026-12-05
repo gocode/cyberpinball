@@ -6,8 +6,8 @@ Cyber Pinball installe Visual Pinball X 10.8.1-5436 depuis son archive officiell
 Les autres plugins et les bibliothèques (dont `plugins/dmdutil/dmdutil64.dll`) restent ceux de l'archive officielle.
 Un autre VPX (version d'essai, VPX installé par l'utilisateur) n'est jamais touché.
 
-Série de correctifs actuelle : « patched Cyber Pinball 19 ».
-Le numéro de version reste 10.8.1.5436 (Cyber Pinball, les plugins et les tables s'y règlent) ; la version produit de l'exécutable, le journal de VPX et ses rapports de plantage affichent `af26b2d93-patched-cyberpinball-19`.
+Série de correctifs actuelle : « patched Cyber Pinball 20 ».
+Le numéro de version reste 10.8.1.5436 (Cyber Pinball, les plugins et les tables s'y règlent) ; la version produit de l'exécutable, le journal de VPX et ses rapports de plantage affichent `af26b2d93-patched-cyberpinball-20`.
 
 ## Correctifs
 
@@ -32,7 +32,7 @@ Le numéro de version reste 10.8.1.5436 (Cyber Pinball, les plugins et les table
 
 - `correctifs-bgfx/` (bgfx, lié à l'exécutable, série 11) : `01-fenetres-annexes-trois-tampons.patch` donne au moins trois tampons au lieu de deux au swapchain de chaque fenêtre annexe (backglass, ScoreView, topper). Avec deux tampons en mode flip, l'image dessinée pour une fenêtre sur un écran plus lent (60 Hz à côté d'un playfield à 120 Hz) attendait que cet écran rende le tampon encore affiché, et cette attente bloquait toute la file de la carte graphique, playfield compris. Mesuré sur Back to the Future avec son PuP-Pack (playfield 4K à 120 Hz, deux écrans à 60 Hz, pré-réglage Qualité, 150 s de partie) : images du playfield en retard de 8,95 % à 1,12 %, moyenne de 110 à 119 images par seconde, aucune seconde sous 115 au lieu de 75. Le swapchain principal et la qualité d'image ne changent pas.
 
-- `correctifs-pinmame/` (bibliothèque PinMAME, série 15) : `01-dcs-volume-hors-memoire.patch` s'applique à la libpinmame de la 5436 (PinMAME au commit `23321ec7de`). L'accélération du son DCS (Attack from Mars, Revenge from Mars, Tales of the Arabian Nights, Monster Bash) remplace la boucle de décodage de la ROM son par du code natif ; elle cherchait l'instruction de volume au-delà de la mémoire programme, et VPX plantait (0xC0000005 à `pinmame64.dll+0x1FE9E8`). L'accélération est désormais refusée quand ses adresses sortent de la mémoire : le cœur ADSP-2100 exécute alors le code d'origine de la ROM, plus lent mais exact. Les exportations de la bibliothèque ne changent pas : le `plugin-pinmame64.dll` la charge telle quelle.
+- `correctifs-pinmame/` (bibliothèque PinMAME, série 15) : `01-dcs-volume-hors-memoire.patch` s'applique à la libpinmame de la 5436 (PinMAME au commit `23321ec7de`). L'accélération du son DCS (Attack from Mars, Revenge from Mars, Tales of the Arabian Nights, Monster Bash) remplace la boucle de décodage de la ROM son par du code natif ; elle cherchait l'instruction de volume au-delà de la mémoire programme, et VPX plantait (0xC0000005 à `pinmame64.dll+0x1FE9E8`). L'accélération est désormais refusée quand ses adresses sortent de la mémoire : le cœur ADSP-2100 exécute alors le code d'origine de la ROM, plus lent mais exact. Les exportations de la bibliothèque ne changent pas : le `plugin-pinmame64.dll` la charge telle quelle. Série 20, `02-wpc95-sorties-37-40.patch` (correction reprise de PinMAME) : sans le mode des sorties physiques, la bibliothèque lisait les sorties 37 à 44 des ROM WPC95 au-delà des 32 bits des solénoïdes, et elles n’arrivaient jamais au script de la table. Medieval Madness : le pont-levis (moteur sur la sortie 37) s’abaissait au DMD mais restait fermé sur le plateau, et le château ne se détruisait pas.
 
 ## Construire
 
@@ -48,4 +48,4 @@ Les plugins DMDUtil et PinMAME sont compilés avec VPX, liés au `dmdutil64.dll`
 ## Licence
 
 VPX est distribué sous GPLv3+ (et une licence dérivée de MAME pour une partie des fichiers), voir le fichier `LICENSE` joint ; libdof sous sa propre licence, jointe dans `plugins/dof/LICENSE-libdof` ; PinMAME sous sa propre licence, jointe dans `plugins/pinmame/LICENSE-pinmame`.
-Les sources complètes de ces fichiers (VPX au commit `af26b2d93`, les bibliothèques avec lesquelles ils sont construits, les correctifs et la recette) sont publiées ici : https://github.com/gocode/cyberpinball/releases/tag/sources-vpx-10.8.1-5436-patched-cyberpinball-19
+Les sources complètes de ces fichiers (VPX au commit `af26b2d93`, les bibliothèques avec lesquelles ils sont construits, les correctifs et la recette) sont publiées ici : https://github.com/gocode/cyberpinball/releases/tag/sources-vpx-10.8.1-5436-patched-cyberpinball-20

@@ -397,6 +397,19 @@ test('série 19 : un relâchement franc du lanceur analogique lance la bille, sa
   assert.match(diff, /^\+.*PLOGI << "Plunger release:/m, 'chaque relâchement est écrit au journal de VPX');
 });
 
+test('série 20 : les sorties 37 à 40 des ROM WPC95 arrivent au script de la table', () => {
+  // 28/11 au 05/12/2026, Medieval Madness : le pont-levis s’abaissait au DMD, pas sur le plateau. Sans le mode des
+  // sorties physiques, libpinmame lisait les sorties 37 à 44 au-delà des 32 bits des solénoïdes : le moteur du pont
+  // (sortie 37) n’arrivait jamais au script. PinMAME lit ces sorties aux bits 28 à 31, (n° - 13) | 4 (core_getSol).
+  const diff = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs-pinmame', '02-wpc95-sorties-37-40.patch'), 'utf8');
+  assert.doesNotMatch(diff, /\r/, 'fins de ligne LF, comme les sources');
+  assert.match(diff, /Modified by Cyber Pinball, \d{4}-\d{2}-\d{2} \(patched Cyber Pinball 20\)/);
+  assert.deepEqual([...diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]), ['src/libpinmame/libpinmame.cpp']);
+  const added = diff.split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\n');
+  assert.ok(added.includes('1u << (28 + (i & 3))'), 'le masque est dans les 32 bits des solénoïdes');
+  for (let i = 0; i < 8; i++) assert.equal(28 + (i & 3), (37 + (i & 3) - 13) | 4, 'sorties 37 à 44 : les bits que lit core_getSol');
+});
+
 test('série 15 : plugins DMDUtil et PinMAME sans image, son DCS dans la mémoire, rapport de plantage qui nomme les modules', () => {
   // 29 et 30/11/2026 : 0xC0000005 à plugin-dmdutil64.dll+0x48A0 (image DMD absente : F1, écran apparu en cours de
   // partie) et à pinmame64.dll+0x1FE9E8 (accélération du son DCS qui lisait hors mémoire). Le crash.txt de la 5436
@@ -407,7 +420,7 @@ test('série 15 : plugins DMDUtil et PinMAME sans image, son DCS dans la mémoir
   const dmd = files(vpxDir, '15-plugins-dmd-sans-image.patch');
   const report = files(vpxDir, '16-rapport-de-plantage-modules.patch');
   const pinmameDir = path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs-pinmame');
-  assert.deepEqual(fs.readdirSync(pinmameDir).sort(), ['01-dcs-volume-hors-memoire.patch']);
+  assert.deepEqual(fs.readdirSync(pinmameDir).sort(), ['01-dcs-volume-hors-memoire.patch', '02-wpc95-sorties-37-40.patch']);
   const dcs = files(pinmameDir, '01-dcs-volume-hors-memoire.patch');
   for (const diff of [dmd, report, dcs]) {
     assert.doesNotMatch(diff, /\r/, 'fins de ligne LF, comme les sources');
