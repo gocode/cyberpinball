@@ -27,8 +27,9 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
 import { t } from './i18n';
-import { edgeAfterRotation, rotationDelta } from './layout';
-import { edgeRotation, type FlipperEdge, type Rotation } from './model';
+import { currentFlipperEdge, edgeAfterRotation, rotationDelta } from './layout';
+import { matchScreens } from './match';
+import { edgeRotation, type Cabinet, type FlipperEdge, type ObservedDisplay, type Rotation } from './model';
 
 /** Réglages du jeu sur ce PC, écrits à sa première ouverture (chiffrés). */
 export const PINBALLFX3_SYSTEM_CONFIG = 'SystemConfigCache.dat';
@@ -124,6 +125,25 @@ export function pinballFx3OrientationChange(flipperEdge: FlipperEdge, windowsRot
 export function pinballFx3OrientationOnWindows(flipperEdge: FlipperEdge, windowsRotation: Rotation | undefined, origin: Rotation | undefined): Rotation {
   if (windowsRotation === undefined || origin === undefined) return pinballFx3Orientation(flipperEdge);
   return pinballFx3Orientation(edgeAfterRotation(flipperEdge, rotationDelta(origin, windowsRotation)));
+}
+
+/**
+ * Orientation à saisir dans FX3 sur cette borne, d'après le playfield branché : le bord du joueur
+ * vaut pour l'orientation relevée à l'enregistrement (currentFlipperEdge : Windows tourné depuis
+ * dans ses paramètres le fait tourner aussi), puis passe dans l'image sur laquelle FX3 démarre,
+ * celle de Windows (`origin` quand la session a tourné l'écran, sinon l'image actuelle). Playfield
+ * non branché : d'après le modèle seul. undefined sans bord de flippers enregistré.
+ * Cas d'origine (rapport d'un joueur, 03/12/2026) : borne configurée en paysage, Windows passé
+ * ensuite en portrait, l'orientation conseillée mettait la table en travers.
+ */
+export function pinballFx3CabinetOrientation(cabinet: Cabinet, observed: ObservedDisplay[], origin: Rotation | undefined): Rotation | undefined {
+  const edge = cabinet.playfield?.flipperEdge;
+  if (!edge) return undefined;
+  const fp = cabinet.roles.playfield;
+  const display = fp ? matchScreens(cabinet.screens, observed).matched.get(fp) : undefined;
+  if (!display) return pinballFx3OrientationOnWindows(edge, cabinet.playfield?.windowsRotation, origin);
+  const player = currentFlipperEdge(cabinet, display)!;
+  return pinballFx3Orientation(edgeAfterRotation(player, rotationDelta(origin ?? display.rotation, display.rotation)));
 }
 
 /** Témoin, dans le dossier des données : l'avertissement du changement d'orientation de FX3 est passé. */

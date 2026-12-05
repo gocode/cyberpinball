@@ -3,6 +3,7 @@
 
 import * as path from 'node:path';
 import {
+  displayGeometryProblems,
   offscreenMode,
   parseSimulatedDisplays,
   readJsonFile,
@@ -23,7 +24,18 @@ import { locations } from './paths';
 export function observedDisplays(): ObservedDisplay[] {
   const fixture = process.env.CYBERPINBALL_DISPLAYS;
   const displays = fixture ? parseSimulatedDisplays(readJsonFile(fixture), fixture) : probeDisplays();
-  return orientationSimulated() ? withSimulatedOrientations(displays, readSimulatedOrientations(simulatedOrientationFile())) : displays;
+  const current = orientationSimulated() ? withSimulatedOrientations(displays, readSimulatedOrientations(simulatedOrientationFile())) : displays;
+  reportGeometry(current);
+  return current;
+}
+
+let reported = '';
+
+/** Écrans qui ne peuvent pas être là où Windows les décrit (displayGeometryProblems) : dit une fois par géométrie. */
+function reportGeometry(displays: ObservedDisplay[]): void {
+  const problems = displayGeometryProblems(displays).join(' ; ');
+  if (problems && problems !== reported) console.warn(`Écrans incohérents : ${problems}.`); // i18n-ignore : journal
+  reported = problems;
 }
 
 /** Vrai quand les écrans viennent d'un fichier : aucun vrai écran ne doit alors être touché. */

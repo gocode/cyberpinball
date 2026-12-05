@@ -9,6 +9,8 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- Playfield rotated to portrait in Windows (90° or 270°): its size is now read after rotation. The Pinball FX table is no longer moved back to a landscape rectangle spilling onto the other screens, the playfield window covers its whole screen and VPX framing is computed for the right image. A cabinet already set up with the wrong size is fixed automatically.
+- Pinball FX3: the orientation to enter in the game now accounts for Windows having been rotated after the cabinet was set up (it could lay the table sideways).
 - DMD position during a game: the FullDMD background stays on screen instead of turning black, so you can place the DMD against it.
 - DMD on the wheel: while adjusting, the FullDMD media shows around the dots as soon as the screen opens.
 - Games: in every game, the cabinet navigation buttons (Previous, Next, Confirm, Back), as you set them, move through its menus, confirm and go back; its other actions take the free buttons, Start only as a last resort. A waiting phone is answered with Confirm or Back, even during a game.

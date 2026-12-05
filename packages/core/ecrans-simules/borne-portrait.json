@@ -1,0 +1,86 @@
+[
+  {
+    "gdiName": "\\\\.\\DISPLAY1",
+    "friendlyName": "PLAYFIELD 4K",
+    "monitorDescription": "Generic PnP Monitor",
+    "devicePath": "\\\\?\\DISPLAY#TST1000#5&9f8e7d6c&0&UID1#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}",
+    "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 2160,
+      "height": 3840
+    },
+    "rotation": 270,
+    "primary": true,
+    "scale": 1,
+    "edid": {
+      "manufacturer": "TST",
+      "productCode": 1,
+      "serialNumber": 0,
+      "serialText": "ESSAI0001",
+      "monitorName": "PLAYFIELD 4K",
+      "widthCm": 94,
+      "heightCm": 53,
+      "imageMm": {
+        "width": 941,
+        "height": 529
+      }
+    }
+  },
+  {
+    "gdiName": "\\\\.\\DISPLAY2",
+    "friendlyName": "FRONTON",
+    "monitorDescription": "Generic PnP Monitor",
+    "devicePath": "\\\\?\\DISPLAY#TST2000#5&9f8e7d6c&0&UID2#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}",
+    "bounds": {
+      "x": 2160,
+      "y": 0,
+      "width": 1920,
+      "height": 1080
+    },
+    "rotation": 180,
+    "primary": false,
+    "scale": 1,
+    "edid": {
+      "manufacturer": "TST",
+      "productCode": 2,
+      "serialNumber": 0,
+      "serialText": "ESSAI0002",
+      "monitorName": "FRONTON",
+      "widthCm": 60,
+      "heightCm": 34,
+      "imageMm": {
+        "width": 598,
+        "height": 336
+      }
+    }
+  },
+  {
+    "gdiName": "\\\\.\\DISPLAY3",
+    "friendlyName": "FULLDMD",
+    "monitorDescription": "Generic PnP Monitor",
+    "devicePath": "\\\\?\\DISPLAY#TST3000#5&9f8e7d6c&0&UID3#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}",
+    "bounds": {
+      "x": 4080,
+      "y": 0,
+      "width": 1920,
+      "height": 1080
+    },
+    "rotation": 0,
+    "primary": false,
+    "scale": 1,
+    "edid": {
+      "manufacturer": "TST",
+      "productCode": 3,
+      "serialNumber": 0,
+      "serialText": "ESSAI0003",
+      "monitorName": "FULLDMD",
+      "widthCm": 60,
+      "heightCm": 34,
+      "imageMm": {
+        "width": 598,
+        "height": 336
+      }
+    }
+  }
+]

@@ -114,6 +114,19 @@ function describe(code: number): string {
   return t('{reason}, code {code}', { reason: Object.hasOwn(DISP_CHANGE, code) ? DISP_CHANGE[code]! : t('erreur inconnue'), code });
 }
 
+/**
+ * Taille de l'image d'un écran dans le mode en cours : après rotation, en pixels physiques (celle du
+ * bureau). undefined quand Windows ne donne pas le mode.
+ */
+export function displayResolution(gdiName: string): { width: number; height: number } | undefined {
+  try {
+    const mode = currentMode(loadApi(), gdiName);
+    return { width: mode.readUInt32LE(OFFSET_PELS_WIDTH), height: mode.readUInt32LE(OFFSET_PELS_HEIGHT) };
+  } catch {
+    return undefined;
+  }
+}
+
 /** Orientation actuelle d'un écran, désigné par son nom GDI (« \\.\DISPLAY13 »). */
 export function displayOrientation(gdiName: string): Rotation {
   if (process.platform !== 'win32') throw new Error(t("L'orientation des écrans ne se règle que sous Windows."));

@@ -111,6 +111,7 @@ export interface ConfigurationSync {
 export function syncConfiguration(displays: ObservedDisplay[], profile: VpxProfile, overwriteManual: boolean | ((id: string) => boolean) = false): ConfigurationSync {
   const loc = locations();
   const selection = selectConfiguration(loc.dataDir, displays);
+  if (selection?.repaired) console.log(`Écrans : taille remise à l’endroit dans le modèle de borne (écran tourné d’un quart de tour) : ${selection.repaired.join(' ; ')}.`); // i18n-ignore : journal
   const cabinet = selection?.configuration;
   if (!cabinet) return { selection };
   const iniPath = configIniPath(loc.vpxIni, cabinet);
