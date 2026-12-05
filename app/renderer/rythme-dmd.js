@@ -1,5 +1,6 @@
 // Jeu de rythme : l'habillage du DMD. Un écran de 128 × 32 points dessiné en pastilles, comme un vrai
 // DMD : nom du jeu sur l'accueil, score et combo en partie, rang à la fin. Il ne fait que recevoir l'état.
+// Les paliers de combo (×2, ×4, ×8, Ovation) y passent en grand, dans la couleur du palier.
 
 /* global t, RYTHME */
 
@@ -18,8 +19,11 @@
   const OR = [255, 226, 160];
   let E = { ecran: 'accueil', nom: R.NOM_DU_JEU };
   let horloge = null;
-  let comboVu = 0;
   let eclat = 0;
+  /** Annonce de palier reçue mais pas encore datée (elle l'est à l'image suivante, sur l'horloge du dessin). */
+  let annonceRecue = null;
+  let annonce = null;
+  const ANNONCE_DUREE = 1.7;
 
   function texte(chaine, x, y, taille, poids = 600, aligne = 'center') {
     p.font = `${poids} ${taille}px Saira`;
@@ -34,7 +38,13 @@
     p.fillStyle = '#000';
     p.fillRect(0, 0, LW, LH);
     p.fillStyle = '#fff';
-    if (e.ecran === 'partie' || e.ecran === 'pause') {
+    const an = annonce && temps - annonce.debut < ANNONCE_DUREE && e.ecran === 'partie' && !e.pause ? annonce : null;
+    if (an) {
+      // Le palier prend tout l'écran : le chiffre et son nom, puis la phrase en petit.
+      texte(`${an.grand} ${String(an.nom).toUpperCase()}`, 64, 12, 15, 600);
+      p.fillStyle = 'rgba(255,255,255,0.7)';
+      texte(String(an.sous).toUpperCase(), 64, 26, 8, 500);
+    } else if (e.ecran === 'partie' || e.ecran === 'pause') {
       texte(R.nombre(e.score || 0), 64, 12, 17, 600);
       p.fillStyle = 'rgba(255,255,255,0.55)';
       const combo = e.combo >= 4 ? `${t('COMBO')} ${e.combo}` : '';
@@ -50,6 +60,11 @@
         p.fillStyle = '#fff';
         texte(t('PAUSE'), 64, 16, 14, 600);
       }
+    } else if (e.ecran === 'fin' && e.resultats?.debloque && Math.floor(temps / 2.5) % 2 === 1) {
+      // Un niveau ouvert alterne avec le rang.
+      texte(String(e.resultats.debloque).toUpperCase(), 64, 10, 13, 600);
+      p.fillStyle = 'rgba(255,255,255,0.75)';
+      texte(t('DÉBLOQUÉ'), 64, 24, 10, 500);
     } else if (e.ecran === 'fin' && e.resultats) {
       texte(R.RANGS[e.resultats.rang].toUpperCase(), 64, 10, 13, 600);
       p.fillStyle = 'rgba(255,255,255,0.75)';
@@ -77,9 +92,12 @@
 
   function dessine(temps, dt) {
     const e = E;
-    if (e.combo > comboVu && e.combo % 10 === 0) eclat = 1;
-    comboVu = e.combo || 0;
-    eclat = Math.max(0, eclat - dt * 2.5);
+    if (annonceRecue) {
+      annonce = { ...annonceRecue, debut: temps - (annonceRecue.age || 0) };
+      annonceRecue = null;
+      eclat = 1;
+    }
+    eclat = Math.max(0, eclat - dt * 0.8);
     compose(temps);
     const { W, H } = R.ajuste(toile);
     ctx.fillStyle = '#000';
@@ -89,7 +107,7 @@
     const oy = (H - pas * LH) / 2;
     const r = pas * 0.42;
     const pixels = p.getImageData(0, 0, LW, LH).data;
-    const couleur = R.melange(TEINTE, OR, e.envolee > 0 ? 0.85 : eclat * 0.7);
+    const couleur = e.envolee > 0 ? R.melange(TEINTE, OR, 0.85) : R.melange(TEINTE, annonce?.couleur || OR, Math.min(1, eclat * 1.4));
     // Points éteints d'abord (la grille se devine), puis les points allumés avec leur halo.
     ctx.fillStyle = 'rgba(54,201,180,0.07)';
     for (let y = 0; y < LH; y++) for (let x = 0; x < LW; x++) {
@@ -112,6 +130,9 @@
 
   function recoit(etat) {
     E = { ...E, ...etat };
+    if (etat.annonce?.id && etat.annonce.id !== (annonceRecue || annonce)?.id) annonceRecue = etat.annonce;
+    // La piste fait foi : plus d'annonce chez elle, plus d'annonce ici (pas de reste après un saut).
+    else if ('annonce' in etat && !etat.annonce) annonceRecue = annonce = null;
   }
 
   let precedent = performance.now();

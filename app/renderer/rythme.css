@@ -76,8 +76,11 @@ html[data-rotation='180'] #scene {
   right: 0;
   bottom: 3.4cqmin;
   display: flex;
+  flex-wrap: wrap; /* des noms de boutons longs passent à la ligne au lieu de sortir de l'écran */
   justify-content: center;
-  gap: 3.2cqmin;
+  gap: 1.2cqmin 3.2cqmin;
+  padding: 0 4cqmin;
+  text-align: center;
   font-size: 1.9cqmin;
   color: var(--ink-muted);
   letter-spacing: 0.04em;
@@ -201,14 +204,15 @@ html[data-rotation='180'] #scene {
 .niveaux .geste {
   display: flex;
   align-items: center;
-  padding: 0 1.6cqmin;
-  font-size: 1.9cqmin;
+  padding: 0 1.2cqmin;
+  font-size: 2.5cqmin;
   color: var(--ink-faint);
   white-space: nowrap;
 }
 .niveau {
-  flex: 1;
-  padding: 1.5cqmin 0 1.7cqmin;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 1.5cqmin 0.6cqmin 1.7cqmin;
   text-align: center;
   font-size: 2.5cqmin;
   color: var(--ink-muted);
@@ -219,13 +223,30 @@ html[data-rotation='180'] #scene {
 }
 .niveau small {
   display: block;
-  white-space: nowrap;
   margin-top: 0.3cqmin;
   font-size: 1.9cqmin;
   color: var(--ink-faint);
 }
 .niveau.actif {
   color: #fff;
+}
+/* Niveau pas encore ouvert : grisé, cadenas devant le nom. */
+.niveau.ferme {
+  color: var(--ink-faint);
+  opacity: 0.6;
+}
+.niveau .cadenas {
+  width: 2.2cqmin;
+  height: 2.2cqmin;
+  margin-right: 0.8cqmin;
+  vertical-align: -0.3cqmin;
+}
+/* Comment ouvrir le niveau suivant. */
+.indice-niveau {
+  margin-top: 1.2cqmin;
+  font-size: 1.9cqmin;
+  color: var(--ink-muted);
+  text-align: center;
 }
 .niveau.actif::after {
   content: '';
@@ -565,6 +586,19 @@ html[data-rotation='180'] #scene {
   text-transform: uppercase;
   color: var(--signal);
 }
+/* Un niveau vient de s'ouvrir. */
+.fin .debloque,
+.fronton-centre .debloque {
+  margin-top: 1.4cqmin;
+  padding: 0.8cqmin 2.4cqmin;
+  font-size: 2.4cqmin;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #ffd27a;
+  border: 1px solid rgba(255, 190, 90, 0.55);
+  border-radius: 0.6cqmin;
+  box-shadow: 0 0 2.4cqmin rgba(255, 170, 60, 0.35), inset 0 0 1.6cqmin rgba(255, 170, 60, 0.18);
+}
 .chiffres {
   margin-top: 5cqmin;
   width: 78cqmin;
@@ -738,6 +772,61 @@ html[data-role='fronton'] #calque {
 }
 .jauge.pleine .aide {
   color: #ffe2a0;
+}
+.fronton-centre .debloque {
+  margin-top: 3cqmin;
+  font-size: 3.2cqmin;
+}
+/* Annonce de palier : centrée sous le clip (jamais dessus), ou au cœur du visualiseur sans clip. */
+.annonce-fronton {
+  position: absolute;
+  left: 25%;
+  right: 25%;
+  top: 34%;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+}
+.annonce-fronton.sous-clip {
+  top: 62%;
+}
+.annonce-fronton.vue {
+  animation: annonce-fronton 1.7s ease-out both;
+}
+.grand-annonce {
+  font-size: 9cqmin;
+  font-weight: 300;
+  font-stretch: 118%;
+  line-height: 1;
+  letter-spacing: 0.06em;
+}
+.grand-annonce span {
+  font-size: 0.6em;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+.sous-annonce {
+  margin-top: 1.2cqmin;
+  font-size: 2.8cqmin;
+  letter-spacing: 0.14em;
+  color: var(--ink);
+}
+@keyframes annonce-fronton {
+  0% {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+  12% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.97);
+  }
 }
 .fil-fronton {
   position: absolute;

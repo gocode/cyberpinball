@@ -11,6 +11,11 @@ son interface).
 
 ## 0.2.6
 
+- Diapason : les combos se voient et s'entendent. Les bords de la piste prennent feu à mesure que le combo monte. Chaque palier s'annonce en grand, sur la piste, le fronton et le DMD : Crescendo (×2 à 10 frappes), Fortissimo (×4 à 25), Apothéose (×8 à 50). À 100 frappes sans faute, c'est l'Ovation, et la foule se lève et acclame.
+- Diapason : un combo cassé se brise en éclats (« Combo perdu, retour à ×1 »), et chaque palier a son jingle. Tous les sons sont synthétisés par le jeu. Les sons de frappe se coupent dans les réglages.
+- Diapason : deux nouvelles façons de jouer. Les notes tenues se gardent enfoncées jusqu'au bout du ruban et rapportent des points tant qu'on tient. Les solos dorés, dans les passages les plus intenses, paient un bonus s'ils sont joués sans faute.
+- Diapason : les niveaux se débloquent un par un. Seul Éveil est ouvert au début ; finir un morceau au rang Musicien ou mieux ouvre le niveau suivant, que l'écran de fin annonce.
+- Diapason : sur une borne aux noms de boutons longs (« Bouton 5 du joystick »), les onglets des niveaux ne se collent plus les uns aux autres et la barre d'aide du bas passe à la ligne au lieu de sortir de l'écran.
 - DudesCab en mode MX : ses LED adressables suivent maintenant le front-end, lues sur la carte sans rien décrire ; l'USB est rendu à DOF avant la partie. Merci à lechable472-cloud pour cette contribution.
 - Jeux : Diapason, le jeu de rythme de Cyber Pinball, est dans la grille sans rien à installer. Valider l'ouvre sur le playfield, le fronton et le DMD ; la musique du Juke-box s'arrête ; le quitter depuis son accueil ramène à la roue. Il se déplace dans la liste, mais ne se retire pas.
 - Jeux : les écrans disent « Valider » là où ils disaient « Start », et le catalogue n'annonce « MagnaSave » que si un MagnaSave de la borne est libre.

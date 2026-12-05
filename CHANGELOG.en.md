@@ -9,6 +9,11 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- Diapason: combos can now be seen and heard. The edges of the track catch fire as the combo builds. Each tier is announced in large letters on the playfield, backglass and DMD: Crescendo (×2 at 10 hits), Fortissimo (×4 at 25), Apotheosis (×8 at 50). At 100 flawless hits comes the Ovation, and the crowd rises and cheers.
+- Diapason: a broken combo shatters ("Combo lost, back to ×1"), and each tier has its own jingle. Every sound is synthesized by the game. Hit sounds can be turned off in the settings.
+- Diapason: two new ways to play. Hold notes are kept pressed to the end of their ribbon and score for as long as you hold. Golden solos, in the most intense passages, pay a bonus when played without a miss.
+- Diapason: levels now unlock one by one. Only Warm-up is open at first; finishing a song at Musician rank or better unlocks the next level, which the end screen announces.
+- Diapason: on a cabinet with long button names ("Joystick button 5"), the level tabs no longer run into each other and the help bar at the bottom wraps instead of running off the screen.
 - DudesCab in MX mode: its addressable LEDs now follow the front-end, read from the board with nothing to describe; USB is handed back to DOF before a game. Thanks to lechable472-cloud for this contribution.
 - Games: Diapason, the Cyber Pinball rhythm game, is in the grid with nothing to install. Confirm opens it on the playfield, backglass and DMD; the Jukebox music stops; quitting from its home screen returns to the wheel. It can be moved in the list, but not removed.
 - Games: the screens now say "Confirm" where they said "Start", and the catalog mentions "MagnaSave" only when a cabinet MagnaSave is free.
