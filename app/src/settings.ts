@@ -85,6 +85,7 @@ import { relaunchCovered } from './screen-guard';
 import { createRomVolumes, type RomVolumeView } from './rom-volume';
 import { cachedScript } from './vbs';
 import { createPending } from './pending-action';
+import { chooseTableMix, tableMixChoices, tableMixIds, tableMixRow, type TableMixHost, type TableMixId } from './table-mix';
 
 export type SettingsTarget = { scope: 'global' } | { scope: 'table'; table: TableEntry };
 
@@ -158,6 +159,12 @@ type Tab = 'essentials' | 'advanced';
 /** Panneau du volume de la ROM (pas une clé de VPX). */
 const ROM_VOLUME = String.fromCharCode(0) + 'romVolume';
 
+/** Panneaux du son de la table (table-mix.ts) : volume de la table, volumes relatifs, PuP-Pack. */
+const MIX = String.fromCharCode(0) + 'mix:';
+const mixPanel = (id: string): TableMixId | undefined => (id.startsWith(MIX) ? (id.slice(MIX.length) as TableMixId) : undefined);
+/** Clés de VPX que les lignes relatives remplacent dans les réglages d'une table. */
+const MIXED_KEYS = ['SoundVolume', 'MusicVolume'];
+
 /** Liste « Surcharges de cette table » dans l'onglet Avancé. */
 const OVERRIDES = '\u0000overrides';
 
@@ -187,7 +194,9 @@ type Row =
   | { kind: 'overrides' }
   | { kind: 'extra'; section: string; key: string; value: string }
   /** Volume de la ROM, gardé dans sa mémoire (groupe Son, réglages d'une table). */
-  | { kind: 'romVolume' };
+  | { kind: 'romVolume' }
+  /** Son de la table (table-mix.ts) : ses lignes remplacent « Volume des bruits » et « Volume de la musique ». */
+  | { kind: 'mix'; id: TableMixId };
 
 interface Session {
   target: SettingsTarget;
@@ -211,6 +220,7 @@ interface Session {
   onClose?: () => void;
   closed: Promise<void>;
   romVolume?: RomVolumeControl;
+  mix?: TableMixHost;
 }
 
 const loc = locations();
@@ -287,7 +297,10 @@ export function openSettings(target: SettingsTarget, options: OpenSettingsOption
   };
   for (const def of s.schema.settings) s.defs.set(settingId(def.section, def.key), def);
   for (const group of VPX_ESSENTIALS) for (const e of group.settings) s.essentials.set(settingId(e.section, e.key), e);
-  if (target.scope === 'table') s.table = tableIniLocation(target.table);
+  if (target.scope === 'table') {
+    s.table = tableIniLocation(target.table);
+    s.mix = tableMixHost(target.table);
+  }
   session = s;
   reload();
   s.cursor = firstSelectable(rows(), 0, 1);
@@ -358,15 +371,19 @@ function rows(): Row[] {
   const s = session!;
   if (s.tab === 'essentials') {
     return VPX_ESSENTIALS.flatMap((group) => {
+      const mix: Row[] = group.icon === 'sound' && s.mix ? tableMixIds(s.mix).map((id) => ({ kind: 'mix' as const, id })) : [];
       const settings = group.settings.flatMap((e) => {
+        if (s.mix && e.section === 'Player' && MIXED_KEYS.includes(e.key)) return [];
         const def = s.defs.get(settingId(e.section, e.key));
         // Pour une table, les réglages visuels se font en partie (isLiveVisual) : pas ici.
         if (def && s.target.scope === 'table' && isLiveVisual(def)) return [];
+        // Une table à PuP-Pack a « Volume du PuP-Pack » (groupe Son) : un seul volume des packs, sauf valeur déjà posée.
+        if (def && s.mix && e.section === 'Plugin.PUP' && e.key === 'MainVol' && tableMixIds(s.mix).includes('pup') && stateOf(def).table === undefined) return [];
         return def ? [{ kind: 'setting' as const, def, essential: e }] : [];
       });
       // Groupe Son d'une table à ROM : son volume, gardé par la ROM, à côté de ceux de VPX.
       const rom: Row[] = group.icon === 'sound' && romVolumeShown() ? [{ kind: 'romVolume' }] : [];
-      return settings.length || rom.length ? [{ kind: 'group' as const, title: group.title, icon: group.icon }, ...settings, ...rom] : [];
+      return mix.length || settings.length || rom.length ? [{ kind: 'group' as const, title: group.title, icon: group.icon }, ...mix, ...settings, ...rom] : [];
     });
   }
   if (s.section === OVERRIDES) {
@@ -442,6 +459,10 @@ function openRow(row: Row): void {
   const s = session!;
   if (row.kind === 'romVolume') {
     openRomVolume();
+    return;
+  }
+  if (row.kind === 'mix') {
+    openMix(row.id);
     return;
   }
   if (row.kind === 'section') {
@@ -612,6 +633,41 @@ export function writeTableIni(location: TableIniLocation, doc: IniDocument): voi
   }
   writeWithBackup(target, doc.toString(), backups);
 }
+
+// ---------------------------------------------------------------------------
+// Son de la table (table-mix.ts) : lu et écrit comme le reste du .ini de la table, bac à sable compris
+
+function tableMixHost(table: TableEntry): TableMixHost {
+  return {
+    table,
+    dataDir: loc.dataDir,
+    cabinet: loadCabinet(loc.dataDir),
+    readTableIni: () => readTextIfExists(tableIniLocation(table).file),
+    readGlobalIni: () => readTextIfExists(activeVpxIni(loc)),
+    writeTableIni: (text) => writeTableIni(tableIniLocation(table), IniDocument.parse(text)),
+  };
+}
+
+function openMix(id: TableMixId): void {
+  const s = session!;
+  const choices = tableMixChoices(s.mix!, id);
+  const row = tableMixRow(s.mix!, id);
+  const index = row.own ? Math.max(0, choices.findIndex((c) => c.value === row.volume)) : 0;
+  s.panel = { kind: 'choices', id: MIX + id, choices, index };
+}
+
+function saveMix(id: TableMixId, value: number | undefined): void {
+  const s = session!;
+  try {
+    const text = chooseTableMix(s.mix!, id, value);
+    reload();
+    s.notice = { tone: 'ok', text };
+  } catch (err) {
+    s.notice = { tone: 'error', text: t('Enregistrement impossible : {error}', { error: (err as Error).message }) };
+  }
+}
+
+const mixLabel = (id: TableMixId): string => tableMixRow(session!.mix!, id).label;
 
 // ---------------------------------------------------------------------------
 // Volume de la ROM (rom-volume.ts) : dans sa mémoire, pas dans le .ini
@@ -816,6 +872,7 @@ function switchTab(tab: Tab): void {
 function resetSelected(list: Row[]): void {
   const row = list[session!.cursor];
   if (row?.kind === 'romVolume') return void pending.run(t('Volume de la ROM'), () => saveRomVolume(undefined));
+  if (row?.kind === 'mix') return void pending.run(mixLabel(row.id), () => saveMix(row.id, undefined));
   if (row?.kind === 'setting' && !lockOf(row.def)) saveNow(row.def, undefined);
 }
 
@@ -843,6 +900,8 @@ function choose(index: number): void {
     pending.run(action.label, () => action.run());
     return;
   }
+  const mix = mixPanel(panel.id);
+  if (mix) return void pending.run(mixLabel(mix), () => saveMix(mix, panel.choices[index]!.value as number | undefined));
   if (panel.id === ROM_VOLUME) return void pending.run(t('Volume de la ROM'), () => saveRomVolume(panel.choices[index]!.value as number | undefined));
   const def = s.defs.get(panel.id)!;
   pending.run(defLabel(def), () => save(def, panel.choices[index]!.value));
@@ -915,6 +974,10 @@ function handleAction(action: Action): void {
       if (s.panel?.kind === 'choices' && s.panel.id === ROM_VOLUME) {
         s.panel = undefined;
         saveRomVolume(undefined);
+      } else if (s.panel?.kind === 'choices' && mixPanel(s.panel.id)) {
+        const mix = mixPanel(s.panel.id)!;
+        s.panel = undefined;
+        saveMix(mix, undefined);
       } else if (s.panel && s.panel.kind !== 'info' && s.panel.id) {
         const def = s.defs.get(s.panel.id)!;
         s.panel = undefined;
@@ -1140,6 +1203,10 @@ function rowView(row: Row) {
     }
     case 'romVolume':
       return romVolumeRow();
+    case 'mix': {
+      const mix = tableMixRow(s.mix!, row.id);
+      return { kind: 'setting', label: mix.label, value: mix.value, badges: mix.own ? [{ text: t('Cette table'), tone: 'table' }] : [] };
+    }
     case 'setting': {
       const state = stateOf(row.def);
       return {
@@ -1170,6 +1237,10 @@ function detailView(row: Row | undefined) {
     return { title: row.key, lines: [`[${row.section}] ${row.key}`, t('Réglage enregistré par un plugin ou une table, absent du schéma de VPX.')] };
   }
   if (row.kind === 'romVolume') return romVolumeDetail();
+  if (row.kind === 'mix') {
+    const mix = tableMixRow(s.mix!, row.id);
+    return { title: mix.label, help: mix.help, facts: [[t('Valeur utilisée'), mix.value]] as [string, string][] };
+  }
   if (row.kind !== 'setting') return undefined;
   const def = row.def;
   const state = stateOf(def);
@@ -1201,6 +1272,8 @@ function panelView(panel: Panel | undefined) {
   if (!panel) return undefined;
   if (panel.kind === 'info') return { kind: 'info', title: panel.title, lines: panel.lines, actions: panel.actions.map((a) => a.label), index: panel.index };
   if (panel.id === ROM_VOLUME && panel.kind === 'choices') return { kind: 'choices', title: t('Volume de la ROM'), choices: panel.choices.map((c) => ({ label: c.label, note: c.note })), index: panel.index };
+  const mix = mixPanel(panel.id);
+  if (mix && panel.kind === 'choices') return { kind: 'choices', title: mixLabel(mix), choices: panel.choices.map((c) => ({ label: c.label, note: c.note })), index: panel.index };
   const def = s.defs.get(panel.id)!;
   const e = s.essentials.get(panel.id);
   const title = s.tab === 'essentials' && e ? e.label : defLabel(def);
