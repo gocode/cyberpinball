@@ -14,7 +14,7 @@ import { IniDocument } from './ini';
 import { PLAYFIELD_VOLUME_DEFAULT, PLAYFIELD_VOLUME_STEP, readPlayfieldVolume, withPlayfieldVolume, type VolumeChannel } from './playfield-volume';
 
 export const RELATIVE_VOLUME_MAX = 200;
-export const PUP_GAIN_MAX = 200;
+export const GAIN_VOLUME_MAX = 200;
 export const TABLE_VOLUME_MAX = 100;
 /** Clé du volume de la table dans `volumes-sorties.json`, à côté des clés des sorties (`fronton`, `paire:…`). */
 export const TABLE_VOLUME_KEY = 'general';
@@ -146,69 +146,116 @@ export function withRelativeVolumes(file: RelativeVolumesFile, tableId: string, 
 }
 
 // ---------------------------------------------------------------------------
-// Gain du PuP-Pack : [Player] AudioSource.PUP.Gain (0 à 2)
+// Gain d'une source de son d'un plugin de VPX : [Player] AudioSource.<source>.Gain (0 à 2)
 
-/** `PUP` : l'identifiant du plugin de VPX (plugins\pup\plugin.cfg), qui nomme sa source audio. */
-export const PUP_GAIN_KEY = 'AudioSource.PUP.Gain';
+/** Les deux sons réglés ainsi : le PuP-Pack, et la ROM de la machine. */
+export type GainKind = 'pup' | 'rom';
+
+/**
+ * Les identifiants des plugins de VPX (plugins\<nom>\plugin.cfg), qui nomment leur source audio. La ROM en a
+ * deux : PinMAME, et AltSound qui prend sa place quand la table en a un ; les deux reçoivent la même valeur.
+ */
+export const GAIN_SOURCES = { pup: ['PUP'], rom: ['PinMAME', 'AltSound'] } as const;
+export type GainSource = (typeof GAIN_SOURCES)[GainKind][number];
+
+export const gainKey = (source: GainSource): string => `AudioSource.${source}.Gain`;
 
 /**
  * Le 0 % s'écrit 0,001 (-60 dB) et non 0 : le réglage en direct multiplie le gain que VPX a lu au lancement,
  * et un gain nul ne se remonterait pas avant la partie suivante.
  */
-export const PUP_GAIN_SILENT = 0.001;
+export const GAIN_SILENT = 0.001;
 
-function rawGainIn(ini: string | undefined): number | undefined {
+function rawGainIn(ini: string | undefined, source: GainSource): number | undefined {
   if (!ini) return undefined;
-  const raw = IniDocument.parse(ini).get('Player', PUP_GAIN_KEY)?.trim();
-  return raw !== undefined && raw !== '' && Number.isFinite(Number(raw)) ? Math.min(PUP_GAIN_MAX / 100, Math.max(0, Number(raw))) : undefined;
+  const raw = IniDocument.parse(ini).get('Player', gainKey(source))?.trim();
+  return raw !== undefined && raw !== '' && Number.isFinite(Number(raw)) ? Math.min(GAIN_VOLUME_MAX / 100, Math.max(0, Number(raw))) : undefined;
 }
 
-function gainIn(ini: string | undefined): number | undefined {
-  const raw = rawGainIn(ini);
-  return raw === undefined ? undefined : clamp(raw * 100, PUP_GAIN_MAX);
+function gainIn(ini: string | undefined, source: GainSource): number | undefined {
+  const raw = rawGainIn(ini, source);
+  return raw === undefined ? undefined : clamp(raw * 100, GAIN_VOLUME_MAX);
 }
 
-/** Le gain exact (0 à 2) que VPX lit au lancement de la table. */
-export const readPupGain = (tableIni: string | undefined, globalIni?: string): number => rawGainIn(tableIni) ?? rawGainIn(globalIni) ?? 1;
+/** Le gain exact (0 à 2) que VPX lit au lancement de la table pour cette source. */
+export const readSourceGain = (source: GainSource, tableIni: string | undefined, globalIni?: string): number => rawGainIn(tableIni, source) ?? rawGainIn(globalIni, source) ?? 1;
 
-/** Le .ini de la table porte un gain nul (écrit à la main, ou par une version d'avant) : à réécrire avant la partie. */
-export const pupGainStuckAtZero = (tableIni: string | undefined): boolean => rawGainIn(tableIni) === 0;
-
-/** Volume du PuP-Pack d'une table en pour cent : le .ini de la table, sinon celui de VPX, sinon 100. */
-export const readPupVolume = (tableIni: string | undefined, globalIni?: string): number => gainIn(tableIni) ?? gainIn(globalIni) ?? PLAYFIELD_VOLUME_DEFAULT;
+/** Volume du PuP-Pack ou de la ROM d'une table en pour cent : le .ini de la table, sinon celui de VPX, sinon 100. */
+export function readGainVolume(kind: GainKind, tableIni: string | undefined, globalIni?: string): number {
+  for (const ini of [tableIni, globalIni]) {
+    for (const source of GAIN_SOURCES[kind]) {
+      const found = gainIn(ini, source);
+      if (found !== undefined) return found;
+    }
+  }
+  return PLAYFIELD_VOLUME_DEFAULT;
+}
 
 /**
- * Le .ini de la table avec le volume du PuP-Pack (0 à 200 %) ; 100 % efface la clé, sauf si VPX a un autre gain
- * général, qu'il faut alors couvrir. Le reste du fichier est gardé tel quel.
+ * Le .ini de la table avec ce volume (0 à 200 %) ; 100 % efface la clé, sauf si VPX a un autre gain général,
+ * qu'il faut alors couvrir. Le reste du fichier est gardé tel quel.
  */
-export function withPupVolume(tableIni: string, volume: number, globalIni?: string): string {
-  const v = clamp(volume, PUP_GAIN_MAX);
+export function withGainVolume(kind: GainKind, tableIni: string, volume: number, globalIni?: string): string {
+  const v = clamp(volume, GAIN_VOLUME_MAX);
   const doc = IniDocument.parse(tableIni);
-  if (v === PLAYFIELD_VOLUME_DEFAULT && (gainIn(globalIni) ?? PLAYFIELD_VOLUME_DEFAULT) === PLAYFIELD_VOLUME_DEFAULT) return doc.remove('Player', PUP_GAIN_KEY) ? doc.toString() : tableIni;
-  doc.set('Player', PUP_GAIN_KEY, String(v === 0 ? PUP_GAIN_SILENT : v / 100));
+  let changed = false;
+  for (const source of GAIN_SOURCES[kind]) {
+    if (v === PLAYFIELD_VOLUME_DEFAULT && (gainIn(globalIni, source) ?? PLAYFIELD_VOLUME_DEFAULT) === PLAYFIELD_VOLUME_DEFAULT) changed = doc.remove('Player', gainKey(source)) || changed;
+    else {
+      doc.set('Player', gainKey(source), String(v === 0 ? GAIN_SILENT : v / 100));
+      changed = true;
+    }
+  }
+  return changed ? doc.toString() : tableIni;
+}
+
+/** Les gains nuls du .ini de la table (écrits à la main, ou par une version d'avant) réécrits pour pouvoir remonter en partie. */
+export function withoutStuckGains(tableIni: string): string {
+  const stuck = Object.values(GAIN_SOURCES).flatMap((sources) => [...sources]).filter((source) => rawGainIn(tableIni, source) === 0);
+  if (!stuck.length) return tableIni;
+  const doc = IniDocument.parse(tableIni);
+  for (const source of stuck) doc.set('Player', gainKey(source), String(GAIN_SILENT));
   return doc.toString();
 }
 
 // ---------------------------------------------------------------------------
-// Le volume du PuP-Pack en direct : le plugin « CyberPinballDmd » (packages/vpx-vision3d/src/son-direct.cpp)
-// multiplie le niveau de chaque son du PuP-Pack par le facteur écrit ici pendant la partie.
+// Ces volumes en direct : le plugin « CyberPinballDmd » (packages/vpx-vision3d/src/son-direct.cpp) multiplie le
+// niveau de chaque son d'une source par le facteur écrit ici pendant la partie.
 
 /** La variable d'environnement de VPX qui nomme le fichier de réglage, et son nom dans le dossier des données. */
-export const PUP_DIRECT_ENV = 'CYBERPINBALL_SON_DIRECT';
-export const PUP_DIRECT_FILE = 'son-direct.txt';
-/** Écrit par le plugin à son chargement : « pid <pid de VPX> ». */
-export const PUP_DIRECT_READY_SUFFIX = '.pret';
+export const SOUND_DIRECT_ENV = 'CYBERPINBALL_SON_DIRECT';
+export const SOUND_DIRECT_FILE = 'son-direct.txt';
+/** Écrit par le plugin à son chargement : « pid <pid de VPX> » puis « sources <les sources qu'il sait régler> ». */
+export const SOUND_DIRECT_READY_SUFFIX = '.pret';
 
 /** Le facteur à appliquer au gain lu au lancement ; undefined : impossible en direct (gain nul au lancement). */
-export function pupDirectFactor(volume: number, launchGain: number): number | undefined {
-  const wanted = clamp(volume, PUP_GAIN_MAX) / 100;
+export function directFactor(volume: number, launchGain: number): number | undefined {
+  const wanted = clamp(volume, GAIN_VOLUME_MAX) / 100;
   if (launchGain <= 0) return wanted === 0 ? 1 : undefined;
   return wanted / launchGain;
 }
 
-export const pupDirectText = (pid: number, factor: number): string => `pid ${pid}\nPUP ${Number(factor.toFixed(6))}\n`;
-
-export function pupDirectReadyPid(text: string | undefined): number | undefined {
+const pidIn = (text: string | undefined): number | undefined => {
   const found = /^pid (\d+)\s*$/m.exec(text ?? '');
   return found ? Number(found[1]) : undefined;
+};
+
+/**
+ * Le fichier de réglage de cette partie avec les facteurs donnés ; ceux des autres sources déjà écrits pour le
+ * même VPX sont gardés (le PuP-Pack et la ROM se règlent chacun de leur côté).
+ */
+export function directText(before: string | undefined, pid: number, factors: Partial<Record<GainSource, number>>): string {
+  const lines = new Map<string, string>();
+  if (pidIn(before) === pid) {
+    for (const found of (before ?? '').matchAll(/^(PUP|PinMAME|AltSound) (\S+)\s*$/gm)) lines.set(found[1]!, found[2]!);
+  }
+  for (const [source, factor] of Object.entries(factors)) lines.set(source, String(Number(factor.toFixed(6))));
+  return `pid ${pid}\n${[...lines].map(([source, factor]) => `${source} ${factor}\n`).join('')}`;
+}
+
+/** Ce VPX entend-il en direct toutes ces sources ? D'après la marque écrite par son plugin. */
+export function directReady(text: string | undefined, pid: number, sources: readonly GainSource[]): boolean {
+  if (pidIn(text) !== pid) return false;
+  const known = /^sources (.*?)\s*$/m.exec(text!)?.[1]?.split(/\s+/) ?? [];
+  return sources.every((s) => known.includes(s));
 }

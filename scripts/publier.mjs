@@ -72,7 +72,7 @@ import { DIRECT_DOWNLOADS, directDownloadProblems } from './telechargement-direc
 import { toReview } from './manuels-a-reviser.mjs';
 import { releaseBody } from './page-release.mjs';
 import { signatureConfigured } from './signature.mjs';
-import { bulletPoints, changelogNotes, changelogSections, fragmentNotes } from './traductions.mjs';
+import { bulletPoints, fragmentNotes } from './traductions.mjs';
 import { FRAGMENTS_DIR, applyVersion, foldFragments, nextVersion, notesVersion } from './version-suivante.mjs';
 
 outilsWindowsEnTete();
@@ -130,6 +130,7 @@ try {
   fail(error.message);
 }
 const update = require(path.join(repo, 'packages', 'core', 'dist', 'update.js'));
+const journal = require(path.join(repo, 'packages', 'core', 'dist', 'changelog.js'));
 const repository = /github\.com\/([^/]+\/[^/.]+)/.exec(pkg.repository?.url ?? '')?.[1];
 if (repository !== update.UPDATE_REPOSITORY) fail(`le dépôt de package.json (${repository}) n'est pas celui que lisent les bornes (${update.UPDATE_REPOSITORY}).`);
 const privateKey = loadPrivateKey();
@@ -185,7 +186,7 @@ if (bump) {
   if (!published.includes(pkg.version) && update.compareAppVersions(pkg.version, next) > 0) next = pkg.version;
   console.log(`Dernière version publiée : ${latest}${secret ? ` (dépôt public et canal d'essai)` : ''}. Version de cette publication : ${next}.`);
   if (next !== pkg.version) applyVersion(next);
-  const folded = foldFragments(notesVersion(next));
+  const folded = foldFragments(next);
   if (folded.files.length) console.log(`Nouveautés rassemblées sous « ## ${notesVersion(next)} » : ${folded.fr} point(s), de ${folded.files.join(', ')}.`);
   if (git(['status', '--porcelain', '--', 'package.json', 'package-lock.json', 'CHANGELOG.md', 'CHANGELOG.en.md', FRAGMENTS_DIR]).trim()) {
     git(['add', '-A', '--', 'package.json', 'package-lock.json', 'CHANGELOG.md', 'CHANGELOG.en.md', FRAGMENTS_DIR]);
@@ -326,12 +327,11 @@ if (rapid) {
 
 step('Nouveautés');
 const notesFile = option('--notes');
-// Une préversion (0.2.0-essai.1) sans section à elle prend celle de sa version finale (## 0.2.0).
+// Une préversion d'essai (0.2.0-essai.1) n'annonce que ses nouveautés, rangées sous son titre dans la
+// section de sa version finale (## 0.2.0) : core/changelog.ts.
 const base = version.replace(/-.*$/, '');
-const changelog = (file) => {
-  const own = changelogNotes(file, version);
-  return own.length || !prerelease ? own : changelogNotes(file, base);
-};
+const readText = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '');
+const changelog = (file) => journal.publishedNotes(readText(file), version);
 // --notes : même forme que changements/<branche>.md (« ## Français » puis « ## English »).
 const notesText = notesFile ? fs.readFileSync(notesFile, 'utf8') : undefined;
 const fromFile = notesText && (/^## English\s*$/m.test(notesText) ? fragmentNotes(notesText) : { fr: bulletPoints(notesText), en: [] });
@@ -353,15 +353,9 @@ if (!local && notesEn.length !== notes.length) {
       : `${notes.length} nouveauté(s) en français, ${notesEn.length} en anglais (section « ## ${version} » de CHANGELOG.en.md) : la page de release commence par l'anglais.`,
   );
 }
-// Nouveautés des versions précédentes (les 20 dernières) : une borne qui en a sauté les voit toutes.
-const readText = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '');
-const sectionsFr = changelogSections(readText(path.join(repo, 'CHANGELOG.md')));
-const sectionsEn = changelogSections(readText(path.join(repo, 'CHANGELOG.en.md')));
-const history = [...sectionsFr.keys()]
-  .filter((v) => update.isVersion(v) && update.compareAppVersions(v, version) < 0)
-  .sort((a, b) => update.compareAppVersions(b, a))
-  .slice(0, 20)
-  .map((v) => ({ version: v, notes: sectionsFr.get(v), ...(sectionsEn.get(v)?.length && { notesByLanguage: { en: sectionsEn.get(v) } }) }));
+// Nouveautés des versions précédentes (les 20 dernières finales, et chaque essai de celle en cours) :
+// une borne qui en a sauté les voit toutes.
+const history = journal.publishedHistory(readText(path.join(repo, 'CHANGELOG.md')), readText(path.join(repo, 'CHANGELOG.en.md')), version);
 if (history.length) console.log(`  Versions précédentes dans le flux : ${history.map((h) => h.version).join(', ')}`);
 
 step('Flux signé');

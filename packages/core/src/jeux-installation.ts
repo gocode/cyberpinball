@@ -65,6 +65,8 @@ export interface GameManifest {
   installedAt: string;
   /** Fichiers posés par l'installation : chemin relatif → [taille, date]. */
   files: Record<string, [number, number]>;
+  /** Empreintes des archives des bibliothèques posées avec le jeu. */
+  libraries?: string[];
 }
 
 export function readGameManifest(gamesDir: string, id: string): GameManifest | undefined {
@@ -76,9 +78,16 @@ export function readGameManifest(gamesDir: string, id: string): GameManifest | u
   }
 }
 
-/** Le jeu est-il en place, dans la version du catalogue, avec son programme ? */
+/** Posé sur la borne, mais d’une version ou de bibliothèques qui ne sont plus celles du catalogue. */
+export function isGameOutdated(gamesDir: string, game: CatalogGame): boolean {
+  return !isGameInstalled(gamesDir, game) && Boolean(readGameManifest(gamesDir, game.id)) && fs.existsSync(path.join(gameInstallDir(gamesDir, game.id), game.exe));
+}
+
+/** Le jeu est-il en place, dans la version du catalogue, avec son programme et ses bibliothèques ? */
 export function isGameInstalled(gamesDir: string, game: CatalogGame): boolean {
-  return readGameManifest(gamesDir, game.id)?.version === game.version && fs.existsSync(path.join(gameInstallDir(gamesDir, game.id), game.exe));
+  const manifest = readGameManifest(gamesDir, game.id);
+  if (manifest?.version !== game.version || !fs.existsSync(path.join(gameInstallDir(gamesDir, game.id), game.exe))) return false;
+  return (game.libraries ?? []).every((lib) => Array.isArray(manifest.libraries) && manifest.libraries.includes(lib.sha256));
 }
 
 export type GameInstallStep = 'telechargement' | 'verification' | 'installation';
@@ -123,12 +132,17 @@ function unpack(zip: string, target: string, signal?: AbortSignal): Promise<void
 
 /** Refuse une archive qui écrirait hors du dossier de préparation, ou démesurée. */
 export function checkGameArchive(zip: string, game: Pick<CatalogGame, 'folder' | 'exe'>): void {
+  checkArchive(zip, `${game.folder}/${game.exe}`);
+}
+
+/** Idem, pour une archive qui doit contenir le fichier `member`. */
+function checkArchive(zip: string, member: string): void {
   const entries = readZipEntries(zip);
   const bad = () => new GameInstallError(t('L’archive reçue ne peut pas être ouverte.'), 'archive');
   if (!entries?.length || entries.length > ENTRIES_MAX) throw bad();
   let size = 0;
   let found = false;
-  const wanted = `${game.folder}/${game.exe}`.toLowerCase();
+  const wanted = member.toLowerCase();
   for (const entry of entries) {
     const parts = entry.name.split('/');
     if (entry.name.startsWith('/') || entry.name.includes(':') || parts.includes('..')) throw bad();
@@ -205,59 +219,86 @@ export async function installCatalogGame(game: CatalogGame, gamesDir: string, op
   const part = gameDownloadPart(gamesDir, game.id);
   const zip = part.slice(0, -'.part'.length);
   const staging = path.join(gamesDir, STAGING, checkId(game.id));
-  const report = (step: GameInstallStep, received: number) => opts.onProgress?.({ step, received, total: game.size });
+  const libraries = game.libraries ?? [];
+  const total = libraries.reduce((sum, lib) => sum + lib.size, game.size);
+  const report = (step: GameInstallStep, received: number) => opts.onProgress?.({ step, received, total });
   const cancelled = () => new GameInstallError(t('Téléchargement annulé.'), 'annule');
   // Essais sans opérateur : rien n'est pris sur le réseau ; l'avancement reste à 40 % jusqu'à l'arrêt.
   if (!opts.fetch && process.env.CYBERPINBALL_AUTOPILOT && process.env.CYBERPINBALL_TELECHARGER_JEUX !== '1') {
-    report('telechargement', Math.round(game.size * 0.4));
+    report('telechargement', Math.round(total * 0.4));
     return new Promise<string>((_resolve, reject) => {
       if (opts.signal?.aborted) reject(cancelled());
       else opts.signal?.addEventListener('abort', () => reject(cancelled()), { once: true });
     });
   }
-  try {
-    report('telechargement', 0);
+  /** Prend `url` dans `into`, et le rend seulement si sa taille et son empreinte sont celles prévues. */
+  const receive = async (file: { url: string; size: number; sha256: string }, into: string, before: number) => {
+    const other = () => new GameInstallError(t('Le fichier reçu n’est pas celui prévu : il est effacé, rien n’est installé.'), 'empreinte');
     let got: Awaited<ReturnType<typeof fetchResumable>>;
     try {
       got = await fetchResumable({
-        url: game.url,
-        part,
-        size: game.size,
+        url: file.url,
+        part: into,
+        size: file.size,
         hashes: ['sha256'],
         ...(opts.fetch ? { fetch: opts.fetch } : {}),
         ...(opts.signal ? { signal: opts.signal } : {}),
-        onData: (received) => report('telechargement', received),
+        onData: (received) => report('telechargement', before + received),
       });
     } catch (error) {
       const e = error instanceof ResumableError ? error : undefined;
       if (opts.signal?.aborted || e?.reason === 'aborted') throw cancelled();
-      if (e?.reason === 'size') throw new GameInstallError(t('Le fichier reçu n’est pas celui prévu : il est effacé, rien n’est installé.'), 'empreinte');
-      if (e?.reason === 'http') fs.rmSync(part, { force: true });
+      if (e?.reason === 'size') throw other();
+      if (e?.reason === 'http') fs.rmSync(into, { force: true });
       throw new GameInstallError(t('Téléchargement impossible : {message}', { message: (error as Error).message }), 'reseau');
     }
-    report('verification', got.received);
-    if (got.received !== game.size || got.sha256 !== game.sha256) {
-      fs.rmSync(part, { force: true });
-      throw new GameInstallError(t('Le fichier reçu n’est pas celui prévu : il est effacé, rien n’est installé.'), 'empreinte');
+    if (got.received !== file.size || got.sha256 !== file.sha256) {
+      fs.rmSync(into, { force: true });
+      throw other();
     }
-    renameWithRetry(part, zip);
-    checkGameArchive(zip, game);
-    if (opts.signal?.aborted) throw cancelled();
-
-    report('installation', got.received);
-    fs.rmSync(staging, REMOVE);
-    fs.mkdirSync(staging, { recursive: true });
+  };
+  const dig = async (archive: string, into: string) => {
+    fs.mkdirSync(into, { recursive: true });
     try {
-      await (opts.extract ?? unpack)(zip, staging, opts.signal);
+      await (opts.extract ?? unpack)(archive, into, opts.signal);
     } catch (error) {
       if (opts.signal?.aborted) throw cancelled();
       throw new GameInstallError(t('Installation impossible : {message}', { message: (error as Error).message }), 'archive');
     }
-    const unpacked = path.join(staging, game.folder);
+  };
+  try {
+    report('telechargement', 0);
+    await receive(game, part, 0);
+    // Les bibliothèques, petites, sont reprises entières à chaque essai.
+    const parts = path.join(staging, 'bibliotheques');
+    fs.rmSync(staging, REMOVE);
+    fs.mkdirSync(parts, { recursive: true });
+    let before = game.size;
+    for (const [i, lib] of libraries.entries()) {
+      await receive(lib, path.join(parts, `${i}.zip`), before);
+      before += lib.size;
+    }
+    report('verification', total);
+    renameWithRetry(part, zip);
+    checkGameArchive(zip, game);
+    if (opts.signal?.aborted) throw cancelled();
+
+    report('installation', total);
+    const main = path.join(staging, 'jeu');
+    await dig(zip, main);
+    const unpacked = path.join(main, game.folder);
+    for (const [i, lib] of libraries.entries()) {
+      const archive = path.join(parts, `${i}.zip`);
+      checkArchive(archive, lib.member);
+      const into = path.join(parts, String(i));
+      await dig(archive, into);
+      fs.mkdirSync(path.dirname(path.join(unpacked, lib.to)), { recursive: true });
+      fs.copyFileSync(path.join(into, lib.member), path.join(unpacked, lib.to));
+    }
     const exe = path.join(unpacked, game.exe);
     if (!fs.existsSync(exe)) throw new GameInstallError(t('L’archive reçue ne peut pas être ouverte.'), 'archive');
     if (needsAdmin(exe)) throw new GameInstallError(t('Ce jeu demande les droits d’administrateur.'), 'admin');
-    const manifest: GameManifest = { id: game.id, version: game.version, sha256: game.sha256, installedAt: (opts.now?.() ?? new Date()).toISOString(), files: manifestFiles(unpacked) };
+    const manifest: GameManifest = { id: game.id, version: game.version, sha256: game.sha256, installedAt: (opts.now?.() ?? new Date()).toISOString(), files: manifestFiles(unpacked), ...(libraries.length ? { libraries: libraries.map((lib) => lib.sha256) } : {}) };
     writeFileAtomic(path.join(unpacked, GAME_MANIFEST), `${JSON.stringify(manifest)}\n`);
 
     const target = gameInstallDir(gamesDir, game.id);

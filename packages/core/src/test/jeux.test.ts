@@ -34,6 +34,10 @@ import {
   installCatalogGame,
   isBuiltinGame,
   isGameInstalled,
+  isGameOutdated,
+  assignGameKey,
+  gameButtonOf,
+  gameFrame,
   loadGames,
   moveGameEntry,
   needsAdmin,
@@ -172,7 +176,7 @@ const reachable = (layout: ReturnType<typeof gameLayout>) => new Set([...Object.
 test('navigation d’origine : flippers pour avancer et reculer, Start valide, Exit revient', () => {
   for (const game of GAME_CATALOG) {
     const { keys, others } = gameLayout(undefined, game.controls);
-    assert.deepEqual([keys.leftFlipper, keys.rightFlipper, keys.start, keys.exit], ['ArrowLeft', 'ArrowRight', game.controls.validate, 'Escape'], game.id);
+    assert.deepEqual([keys.leftFlipper, keys.rightFlipper, keys.start, keys.exit], ['ArrowLeft', 'ArrowRight', game.controls.validate, game.controls.pause ?? 'Escape'], game.id);
     assert.deepEqual(others, [], game.id);
     for (const action of game.controls.actions) assert.ok(Object.values(keys).includes(action.key), `${game.id} : ${action.key} sans bouton`);
   }
@@ -182,7 +186,9 @@ test('navigation sur les MagnaSave : Valider et Retour naviguent aussi dans le j
   const source = { buttons: DEFAULT_BUTTONS, navigation: { ...defaultNavigation(DEFAULT_BUTTONS), confirm: DEFAULT_BUTTONS.rightMagna, back: DEFAULT_BUTTONS.leftMagna } };
   for (const game of GAME_CATALOG) {
     const { keys } = gameLayout(source, game.controls);
-    assert.deepEqual([keys.leftFlipper, keys.rightFlipper, keys.rightMagna, keys.leftMagna], ['ArrowLeft', 'ArrowRight', game.controls.validate, 'Escape'], game.id);
+    // Un jeu qu’Échap quitte ne la reçoit pas : son MagnaSave de retour reste à une action.
+    const left = game.controls.pause ? game.controls.actions.find((a) => a.button === 'leftMagna')!.key : 'Escape';
+    assert.deepEqual([keys.leftFlipper, keys.rightFlipper, keys.rightMagna, keys.leftMagna], ['ArrowLeft', 'ArrowRight', game.controls.validate, left], game.id);
     // Start ne sert que lorsque tous les autres boutons sont pris.
     assert.ok(keys.plunger && keys.start, game.id);
     assert.ok(reachable(gameLayout(source, game.controls)).has(game.controls.actions[0]!.key), game.id);
@@ -296,6 +302,31 @@ test('installation : vérifiée puis dépliée dans « Jeux/<id> », rien d’au
   assert.deepEqual(fs.readdirSync(dir).sort(), ['.cyberpinball.json', 'data', 'faux.exe', 'reglages.cfg']);
   assert.deepEqual(fs.readdirSync(path.join(games, '.telechargements')), []);
   assert.ok(!fs.existsSync(path.join(games, '.preparation', 'faux')));
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('installation : les bibliothèques du jeu sont vérifiées et posées avec lui ; une installation sans elles est à mettre à jour', async () => {
+  const root = temp();
+  const games = gamesFolder(root, '');
+  const zip = archive(GOOD);
+  const lib = archive({ 'SDL.dll': 'MZ bibliotheque recente' });
+  const bare = fakeGame(zip);
+  const game = fakeGame(zip, { libraries: [{ url: 'https://example.com/lib.zip', size: lib.length, sha256: createHash('sha256').update(lib).digest('hex'), member: 'SDL.dll', to: 'SDL.dll' }] });
+  const both = (wanted: Buffer): typeof fetch => (url, init) => serve(String(url).endsWith('lib.zip') ? wanted : zip)(url, init);
+  const dir = await installCatalogGame(bare, games, { fetch: serve(zip) });
+  assert.ok(!isGameInstalled(games, game));
+  assert.ok(isGameOutdated(games, game));
+  // Une bibliothèque qui n’est pas celle prévue : l’installation d’avant reste telle quelle.
+  const other = Buffer.from(lib);
+  other[other.length - 1] = other[other.length - 1]! ^ 1;
+  await assert.rejects(installCatalogGame(game, games, { fetch: both(other) }), reason('empreinte'));
+  assert.ok(isGameInstalled(games, bare) && !fs.existsSync(path.join(dir, 'SDL.dll')));
+  const totals = new Set<number>();
+  await installCatalogGame(game, games, { fetch: both(lib), onProgress: (p) => void totals.add(p.total) });
+  assert.ok(isGameInstalled(games, game) && !isGameOutdated(games, game));
+  assert.equal(fs.readFileSync(path.join(dir, 'SDL.dll'), 'utf8'), 'MZ bibliotheque recente');
+  assert.ok(totals.has(zip.length + lib.length), 'la progression compte le jeu et ses bibliothèques');
+  assert.deepEqual(fs.readdirSync(path.join(games, '.telechargements')), []);
   fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -417,4 +448,50 @@ test('jamais d’élévation : aucun des modules Jeux ne demande les droits d’
       assert.doesNotMatch(fs.readFileSync(path.join(dir, file), 'utf8'), /['"]runas['"]|startElevated|-Verb\s+RunAs|ShellExecute/, file);
     }
   }
+});
+
+/** La borne d'essai : flippers pour naviguer, MagnaSave droit pour valider, gauche pour revenir. */
+const MAGNAS = { buttons: DEFAULT_BUTTONS, navigation: { ...defaultNavigation(DEFAULT_BUTTONS), confirm: DEFAULT_BUTTONS.rightMagna, back: DEFAULT_BUTTONS.leftMagna } };
+
+test('un jeu qu’Échap quitte ne la reçoit d’aucun bouton, quelle que soit la navigation ; Exit bref met en pause', () => {
+  const elsewhere = { buttons: DEFAULT_BUTTONS, navigation: { ...defaultNavigation(DEFAULT_BUTTONS), confirm: 'KeyN', back: 'KeyB' } };
+  const paused = GAME_CATALOG.filter((g) => g.controls.pause);
+  assert.deepEqual(paused.map((g) => g.id), ['gunroar', 'torus-trooper']);
+  for (const game of paused)
+    for (const source of [undefined, MAGNAS, elsewhere]) {
+      const layout = gameLayout(source, game.controls);
+      assert.ok(!reachable(layout).has('Escape'), game.id);
+      assert.equal(layout.keys.exit, game.controls.pause, game.id);
+      for (const action of game.controls.actions) assert.ok(reachable(layout).has(action.key), `${game.id} : ${action.key} sans bouton`);
+    }
+  assert.deepEqual(gameLayout(MAGNAS, catalogGame('torus-trooper')!.controls).keys, { leftFlipper: 'ArrowLeft', rightFlipper: 'ArrowRight', leftMagna: 'KeyX', rightMagna: 'KeyZ', plunger: 'ArrowUp', start: 'KeyP', exit: 'KeyP' });
+});
+
+test('chaque action d’un jeu du catalogue a un nom, et chaque touche conseillée en a un', () => {
+  for (const game of GAME_CATALOG) {
+    const named = new Set((game.controls.moves ?? []).map((m) => m.key));
+    assert.equal(named.size, game.controls.moves!.length, `${game.id} : une action nommée deux fois`);
+    for (const source of [undefined, MAGNAS]) for (const key of reachable(gameLayout(source, game.controls))) if (key) assert.ok(named.has(key), `${game.id} : ${key} sans nom`);
+  }
+});
+
+test('changer un bouton : l’action le prend, et la sienne passe à celui qui la donne', () => {
+  const keys = gameLayout(MAGNAS, catalogGame('torus-trooper')!.controls).keys;
+  // Le flipper gauche était seul à aller à gauche : il échange avec le MagnaSave qui tirait.
+  assert.deepEqual(assignGameKey(keys, 'leftFlipper', 'KeyZ'), { leftFlipper: 'KeyZ', rightMagna: 'ArrowLeft' });
+  // La pause reste sur Start et sur Exit : le bouton pris à l'une des deux ne la déplace pas.
+  assert.deepEqual(assignGameKey(keys, 'start', 'KeyZ'), { start: 'KeyZ' });
+  assert.deepEqual(assignGameKey(keys, 'rightMagna', 'KeyZ'), {});
+  // Envoyée aussi par un bouton de navigation hors boutons de jeu : rien à rendre.
+  assert.deepEqual(assignGameKey(keys, 'leftFlipper', 'KeyZ', ['ArrowLeft']), { leftFlipper: 'KeyZ' });
+  assert.equal(gameButtonOf(MAGNAS, DEFAULT_BUTTONS.rightMagna!), 'rightMagna');
+  assert.equal(gameButtonOf(MAGNAS, 'KeyQ'), undefined);
+});
+
+test('un jeu en 4:3 garde son format, centré entre deux bandes ; les autres remplissent l’écran', () => {
+  const fronton = { x: 5760, y: 0, width: 1920, height: 1080 };
+  assert.deepEqual(gameFrame({ id: 'torus-trooper', kind: 'catalogue' }, fronton), { x: 6000, y: 0, width: 1440, height: 1080 });
+  assert.deepEqual(gameFrame({ id: 'gunroar', kind: 'catalogue' }, { x: 0, y: 0, width: 1080, height: 1920 }), { x: 0, y: 555, width: 1080, height: 810 });
+  assert.deepEqual(gameFrame({ id: 'open-surge', kind: 'catalogue' }, fronton), fronton);
+  assert.deepEqual(gameFrame({ id: 'torus-trooper', kind: 'ajoute' }, fronton), fronton);
 });

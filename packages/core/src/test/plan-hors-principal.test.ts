@@ -3,8 +3,9 @@
 // le dossier des ROM de chaque table pour chaque ROM. Invariants : le plan se calcule dans un fil à
 // part, qui n'a pas besoin d'Electron et trouve la même chose ; ses lectures croissent comme le nombre
 // de tables, pas comme son carré ; ce que son écran dit des VPX est lu avec lui, jamais à la
-// construction ; library.ts ne le calcule jamais lui-même. L'écran réel : banc des écrans
-// (ecrans-rapides-ajouter.test.ts).
+// construction ; library.ts ne le calcule jamais lui-même. La copie des fichiers (install-apply.ts)
+// passe par le même fil : même résultat, une erreur rendue sans être rejouée, jamais faite par
+// library.ts. L'écran réel : banc des écrans (ecrans-rapides-ajouter.test.ts).
 
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
@@ -51,7 +52,7 @@ interface VpxMenuApi {
 const plans = require(path.join(APP_DIST, 'install-plan.js')) as PlanApi;
 const guard = require(path.join(APP_DIST, 'build-guard.js')) as GuardApi;
 const vpxMenu = require(path.join(APP_DIST, 'autres-vpx-menu.js')) as VpxMenuApi;
-const { planImport } = require('../tableimport') as typeof import('../tableimport');
+const { applyImport, applyRomImport, planImport } = require('../tableimport') as typeof import('../tableimport');
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 function write(file: string, data: string | Buffer = 'x'): string {
@@ -125,6 +126,55 @@ test('sans fil, le plan se calcule quand même, et le journal le dit', async (t)
   }
 });
 
+/** Les fichiers d'un dossier, chemins relatifs triés. */
+function listing(dir: string): string[] {
+  return (fs.readdirSync(dir, { recursive: true }) as string[]).sort();
+}
+
+function applyJob(i: ReturnType<typeof installation>) {
+  const { plan } = plans.computeInstallPlan(i.request());
+  const apply = { tables: plan.tables, roms: plan.roms, archives: [] as string[], trashDir: path.join(i.root, 'corbeille'), cleanupRoots: [] as string[] };
+  return { plan, apply, job: { language: 'fr', apply } };
+}
+
+test('les fichiers se copient dans le fil, et arrivent comme par la copie directe', async (t) => {
+  setLanguage('fr');
+  const aside = installation(3);
+  const direct = installation(3);
+  const warned: string[] = [];
+  t.mock.method(console, 'warn', (line: string) => void warned.push(line));
+  try {
+    const archive = write(path.join(aside.root, 'import', 'lot.zip'));
+    const { apply, job } = applyJob(aside);
+    apply.archives.push(archive);
+    await plans.planJob(job);
+    const there = applyJob(direct);
+    for (const table of there.plan.tables) applyImport(table, there.apply);
+    for (const rom of there.plan.roms) applyRomImport(rom, there.apply);
+    assert.deepEqual(listing(aside.options.tablesDir), listing(direct.options.tablesDir));
+    assert.equal(listing(aside.options.tablesDir).filter((f) => f.endsWith('.vpx')).length, 3);
+    assert.equal(fs.existsSync(archive), false, 'l’archive déplacée va à la corbeille');
+    assert.deepEqual(warned, [], 'la copie s’est faite dans le fil');
+  } finally {
+    fs.rmSync(aside.root, { recursive: true, force: true });
+    fs.rmSync(direct.root, { recursive: true, force: true });
+  }
+});
+
+test('une copie qui échoue rend son erreur, sans être rejouée sur le processus principal', async (t) => {
+  const i = installation(2);
+  const warned: string[] = [];
+  t.mock.method(console, 'warn', (line: string) => void warned.push(line));
+  try {
+    const { job } = applyJob(i);
+    fs.rmSync(i.sources[1]!.path);
+    await assert.rejects(plans.planJob(job), /ENOENT/);
+    assert.deepEqual(warned, []);
+  } finally {
+    fs.rmSync(i.root, { recursive: true, force: true });
+  }
+});
+
 test('les dossiers lus par le plan croissent comme le nombre de tables, pas comme son carré', () => {
   const listings = (count: number) => {
     const i = installation(count);
@@ -162,7 +212,7 @@ test('l’écran du plan ne lit ni table ni exécutable de VPX : formats et vers
   }
 });
 
-test('le fil du plan ne tire pas Electron, il est fabriqué à part, et library.ts ne calcule jamais le plan lui-même', () => {
+test('le fil du plan ne tire pas Electron, il est fabriqué à part, et library.ts ne calcule ni ne copie jamais lui-même', () => {
   const seen = new Set<string>();
   const external = new Set<string>();
   const walk = (file: string) => {
@@ -178,5 +228,5 @@ test('le fil du plan ne tire pas Electron, il est fabriqué à part, et library.
   assert.deepEqual([...external].filter((n) => !n.startsWith('@cyberpinball/')), []);
   assert.match(fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'paquet-application.mjs'), 'utf8'), /'install-plan-worker\.js'/);
   const library = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'library.ts'), 'utf8');
-  assert.doesNotMatch(library, /\b(planImport|installationCompanions|importLinks|importSpace)\(/);
+  assert.doesNotMatch(library, /\b(planImport|installationCompanions|importLinks|importSpace|applyImport|applyRomImport)\(/);
 });

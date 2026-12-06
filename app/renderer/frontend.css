@@ -1930,6 +1930,12 @@ html.menu-desktop .footer.menu-help .cap {
  * Icône de 30 px. En borne, sans souris, l'icône seule reste estompée : le rond, lui, est plein
  * comme ses voisines (17/11/2026 : carré au survol, plus haut et décalé, il jurait à côté d'elles).
  */
+/* Bandes noires autour d'un jeu posé sur le playfield (jeux.js) : ni roue dentée ni pastilles
+   dessus, les notifications restent. */
+html:has([data-game-bars]) :is(.gear, .status-corner > :not(.notice-line)) {
+  display: none;
+}
+
 .gear {
   position: absolute;
   top: 0.74cqmin;

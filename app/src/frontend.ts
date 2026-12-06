@@ -519,7 +519,7 @@ import { createFriendContent } from './friend-content';
 import { friendTransport } from './download-sources';
 import { createGameNotices } from './game-notice';
 import { createEndCard } from './carte-fin-partie';
-import { createInGameMenu, prepareDmdPlace, preparePupDirect, prepareSpaDmdPlace } from './in-game-menu';
+import { createInGameMenu, prepareDmdPlace, prepareSoundDirect, prepareSpaDmdPlace } from './in-game-menu';
 import { logGameComSurrogates } from './com-surrogates';
 import { startCabinetVolume, type CabinetVolume } from './cabinet-volume';
 import { createNightMode, type NightMode } from './modenuit';
@@ -5774,12 +5774,14 @@ export function startFrontend(): void {
   // un lancement ou une partie, rien ne bouge (le premier plan va à VPX) : la reprise se fait au retour.
   // Écran qui change de place ou de définition (un jeu en plein écran exclusif, partie comprise) :
   // chaque fenêtre suit d'abord l'écran de son rôle (game-screens.ts).
+  // Pris : une partie, un lancement, ou un jeu de la rubrique Jeux, qui a la main sur son écran.
+  const screensTaken = () => Boolean(playing || launch || gamesMenu.running());
   onScreensSettled(() => {
     followMenuScreens();
-    return playing || launch || recoverScreens('displays');
+    return screensTaken() || recoverScreens('displays');
   });
-  // Pendant une partie ou un lancement, VPX couvre les écrans : le voile seul y est normal.
-  setScreensBusy(() => Boolean(playing || launch));
+  // Pendant ce temps le jeu couvre les écrans : le voile seul sur les autres, ou autour, y est normal.
+  setScreensBusy(screensTaken);
   vrFront.headset = new HeadsetMenu({
     appDir: path.join(__dirname, '..'),
     wanted: () =>
@@ -7682,8 +7684,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   const giveBackVpxAudio = routesVpxAudio
     ? await routeGameAudio({ dataDir: loc.dataDir, label: vpxAudioLabel, audio: loadCabinet(loc.dataDir)?.audio, outputs: audioOutputs() ?? [], displays: observedDisplays(), order: VPX_DEFAULT_AUDIO_ORDER, log: (line) => console.log(line), beforeDefault: (target) => menuAudioLeaves(target, vpxAudioLabel) })
     : () => undefined;
-  // Volume du PuP-Pack réglable pendant la partie (in-game-menu.ts) : VPX hérite du nom du fichier de réglage.
-  if (simulated === undefined) preparePupDirect({ table: played, dataDir: loc.dataDir }, (line) => console.log(line));
+  // Volume du PuP-Pack et de la ROM réglables pendant la partie (in-game-menu.ts) : VPX hérite du nom du fichier de réglage.
+  if (simulated === undefined) prepareSoundDirect({ table: played, dataDir: loc.dataDir }, (line) => console.log(line));
   const game =
     simulated !== undefined
       ? simulateVpx({ onPlaying, onForeground, onWindows, ...(simulatedLoadMs ? { loadMs: simulatedLoadMs } : {}), ...(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE ? { crashCode: Number(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE) } : {}) })

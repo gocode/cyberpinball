@@ -68,11 +68,15 @@ export function fragmentText(fr, en) {
 }
 
 /**
- * Rassemble les nouveautés en attente (changements/*.md) en tête de la section « ## <section> »
- * des deux CHANGELOG (créée au besoin, avant la plus récente), et retire leurs fichiers.
+ * Rassemble les nouveautés en attente (changements/*.md) dans la section de la version des deux
+ * CHANGELOG (créée au besoin, avant la plus récente), et retire leurs fichiers. Une version finale
+ * les prend en tête de sa section « ## <version> » ; une préversion d'essai sous son propre titre
+ * « ### <version>-essai.<n> · <jour> », avant ceux des essais précédents.
  * Rend { files, fr, en } : fichiers rassemblés et nombre de points par langue.
  */
-export function foldFragments(section, root = repo) {
+export function foldFragments(version, root = repo, day = today()) {
+  const section = notesVersion(version);
+  const essai = /-essai\.\d+$/.test(version) ? version : undefined;
   const problems = fragmentProblems(root);
   if (problems.length) throw new Error(`nouveautés en attente à corriger d'abord :\n  ${problems.join('\n  ')}`);
   const files = fragmentFiles(root);
@@ -96,19 +100,44 @@ export function foldFragments(section, root = repo) {
       at = insert;
     }
     if (notes[lang].length) {
-      // En tête de la section : la plus récente d'abord, comme les points déjà écrits.
-      let start = at + 1;
-      while (start < lines.length && !lines[start].trim()) start++;
-      const next = lines[start] ?? '';
       const points = notes[lang].map((n) => `- ${n}`);
-      if (/^## /.test(next) || start >= lines.length) lines.splice(at + 1, start - at - 1, '', ...points, '');
-      else lines.splice(start, 0, ...points);
+      if (essai) addToEssai(lines, at, essai, day, points);
+      else addAtHead(lines, at, points);
     }
     const text = lines.join('\n');
     fs.writeFileSync(file, crlf ? text.replace(/\n/g, '\r\n') : text);
   }
   for (const file of files) fs.rmSync(path.join(root, file));
   return { files, fr: notes.fr.length, en: notes.en.length };
+}
+
+/** Jour de la publication (AAAA-MM-JJ), à l'heure du poste. */
+function today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Points ajoutés juste sous le titre de la ligne `at` : la plus récente d'abord, comme les points déjà écrits. */
+function addAtHead(lines, at, points) {
+  let start = at + 1;
+  while (start < lines.length && !lines[start].trim()) start++;
+  if (start >= lines.length || /^###? /.test(lines[start])) lines.splice(at + 1, start - at - 1, '', ...points, '');
+  else lines.splice(start, 0, ...points);
+}
+
+/** Points d'une préversion d'essai, sous son titre dans la section qui commence à la ligne `at`. */
+function addToEssai(lines, at, essai, day, points) {
+  let end = at + 1;
+  while (end < lines.length && !/^## /.test(lines[end])) end++;
+  const inside = (test) => lines.findIndex((l, i) => i > at && i < end && test(l));
+  // Un numéro repris après une publication interrompue : son titre est déjà là.
+  const own = inside((l) => l === `### ${essai}` || l.startsWith(`### ${essai} `));
+  if (own >= 0) return addAtHead(lines, own, points);
+  const first = inside((l) => /^### /.test(l));
+  const before = first >= 0 ? first : end;
+  let from = before;
+  while (from > at + 1 && !lines[from - 1].trim()) from--;
+  lines.splice(from, before - from, '', `### ${essai} · ${day}`, '', ...points, '');
 }
 
 /** Points de la version (ou, pour une préversion, de sa version finale) dans un CHANGELOG. */
@@ -145,7 +174,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const next = nextVersion(currentVersion(), arg);
     const section = notesVersion(next);
     applyVersion(next);
-    const folded = foldFragments(section);
+    const folded = foldFragments(next);
     console.log(`Version ${next} : ${folded.files.length ? `${folded.fr} nouveauté(s) de ${folded.files.length} fichier(s) de ${FRAGMENTS_DIR}/ rassemblée(s)` : 'aucune nouveauté en attente'} sous « ## ${section} » de CHANGELOG.md et CHANGELOG.en.md (à relire).`);
   } catch (error) {
     console.error(`Version suivante : ${error.message}`);

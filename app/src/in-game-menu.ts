@@ -84,10 +84,10 @@ import { keepDrawnUnder } from './draw-under';
 import { createWindow, OFFSCREEN, windowRect } from './offscreen';
 import { startOutputVolumes, type OutputVolumeSession } from './output-volumes';
 import { startBackglassVolume, startPlayfieldVolume, type PlayfieldVolumeSession } from './playfield-volume';
-import { startPupVolume, startRelativeVolumes, type PupVolumeSession, type RelativeSession } from './table-mix';
+import { startGainVolume, startRelativeVolumes, type GainSession, type RelativeSession } from './table-mix';
 
 /** Avant le lancement de VPX, pour que le volume du PuP-Pack du menu agisse pendant la partie. */
-export { preparePupDirect } from './table-mix';
+export { prepareSoundDirect } from './table-mix';
 
 /** Titres des fenêtres de VPX 10.8.1 (Window.cpp). */
 const PLAYER_TITLE = 'Visual Pinball Player';
@@ -278,9 +278,10 @@ export function createInGameMenu(opts: {
   let music: PlayfieldVolumeSession | undefined;
   /** Volume de chaque sortie audio (output-volumes.ts) : les lignes « Sortie », par table. */
   let outputs: OutputVolumeSession | undefined;
-  /** Valeurs voulues (0 à 200) des deux volumes ci-dessus, et volume du PuP-Pack (table-mix.ts). */
+  /** Valeurs voulues (0 à 200) des deux volumes ci-dessus, volume du PuP-Pack et amplification de la ROM (table-mix.ts). */
   let relative: RelativeSession | undefined;
-  let pup: PupVolumeSession | undefined;
+  let pup: GainSession | undefined;
+  let rom: GainSession | undefined;
   /** Combinaison vue enfoncée : elle doit être relâchée avant de rouvrir le menu. */
   let latched = false;
   let menu: { host: DmdMenuHost; state: DmdMenuState; windows: ScreenWindow[]; panel: number; vpx?: WindowInfo; applied: string; vpxHidden: boolean; desktop: Rect[] } | undefined;
@@ -392,6 +393,7 @@ export function createInGameMenu(opts: {
       ...(outputs?.table && { tableVolume: outputs.table.volume, tableVolumeNote: outputs.table.note }),
       ...(relative && { playfieldVolume: relative.volume('playfield'), playfieldVolumeNote: relative.note('playfield') }),
       ...(relative && { backglassVolume: relative.volume('backglass'), backglassVolumeNote: relative.note('backglass') }),
+      ...(rom && { romGain: rom.volume, romGainNote: rom.note }),
       ...(pup && { pupVolume: pup.volume, pupVolumeNote: pup.note }),
       ...(outputs?.lines.length && { outputVolumes: outputs.lines.map((l) => ({ label: l.label, volume: l.volume, note: l.note })) }),
       ...(g.vision3d && { vision3d: vision3dLine(g.vision3d.state()), vision3dIntensity: g.vision3d.intensity() }),
@@ -518,6 +520,8 @@ export function createInGameMenu(opts: {
       menu.host.playfieldVolumeNote = menu.state.notice = relative.set('playfield', out.volume);
     } else if (typeof out === 'object' && 'tableVolume' in out && outputs) {
       menu.host.tableVolumeNote = menu.state.notice = outputs.setTable(out.tableVolume);
+    } else if (typeof out === 'object' && 'romGain' in out && rom) {
+      menu.host.romGainNote = menu.state.notice = rom.set(out.romGain);
     } else if (typeof out === 'object' && 'pupVolume' in out && pup) {
       menu.host.pupVolumeNote = menu.state.notice = pup.set(out.pupVolume);
     } else if (typeof out === 'object' && 'outputVolume' in out && outputs) {
@@ -741,12 +745,14 @@ export function createInGameMenu(opts: {
       music?.end();
       outputs?.end();
       pup?.end();
+      rom?.end();
       game = next;
       const volumeHost = { log: opts.log, setSession: (pid: number, id: string, level: number) => (OFFSCREEN ? 0 : setProcessSessionVolume(pid, id, level)) };
       volume = next.vr ? undefined : startPlayfieldVolume(next, volumeHost);
       music = next.vr ? undefined : startBackglassVolume(next, volumeHost);
       relative = volume && music ? startRelativeVolumes(next, { playfield: volume, backglass: music }, opts.log) : undefined;
-      pup = next.vr ? undefined : startPupVolume(next, opts.log);
+      pup = next.vr ? undefined : startGainVolume('pup', next, opts.log);
+      rom = next.vr ? undefined : startGainVolume('rom', next, opts.log);
       outputs = next.vr ? undefined : startOutputVolumes(next, {
         log: opts.log,
         readChannels: (pid, id) => (OFFSCREEN ? undefined : readProcessChannelVolumes(pid, id)),
@@ -768,6 +774,8 @@ export function createInGameMenu(opts: {
       relative = undefined;
       pup?.end();
       pup = undefined;
+      rom?.end();
+      rom = undefined;
       game = undefined;
       stopParking();
       if (comboTimer) clearInterval(comboTimer);

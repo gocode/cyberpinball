@@ -243,6 +243,7 @@ export * from './parental';
 export * from './health';
 export * from './techsheet';
 export * from './update';
+export * from './changelog';
 export * from './updaterelay';
 export * from './netcause';
 export * from './devkey';

@@ -33,17 +33,22 @@ import {
   GAME_PROFILES,
   gameBindings,
   gameButtonLabel,
+  gameButtonOf,
+  gameFrame,
   GameInstallError,
   gameKeyLabel,
   gameKeysOf,
   gameLaunch,
   gameLayoutOf,
+  gameMoves,
+  assignGameKey,
   gameProfileLabel,
   gamesFolder,
   gamesImageDir,
   installCatalogGame,
   isBuiltinGame,
   isGameInstalled,
+  isGameOutdated,
   keyLabel,
   loadGames,
   moveGameEntry,
@@ -64,6 +69,7 @@ import {
   type GameArt,
   type GameButton,
   type GameEntry,
+  type GameMove,
   type GameInstallFailure,
   type GameInstallProgress,
   type GameProfile,
@@ -136,6 +142,8 @@ export interface GamesView {
   dmd: { label: string; name: string; hint?: string };
   /** L'écran s'assombrit après GAME_DIM_MS sans geste pendant un jeu. */
   dim: boolean;
+  /** Cet écran n'est que les bandes noires autour d'un jeu qui garde son format : rien d'autre dessus. */
+  black?: GameScreen;
   remote: { title: string; text: string };
 }
 
@@ -233,7 +241,13 @@ interface Running {
   rect: ScreenRect;
   playfield: boolean;
   hintUntil: number;
+  /** Le jeu ne remplit pas son écran (format gardé), et sa fenêtre y est posée. */
+  banded: boolean;
+  placed: boolean;
 }
+
+/** L'icône d'une action d'un jeu, d'après la touche qu'il reçoit : une par action dans un même écran. */
+const MOVE_ICONS: Readonly<Record<string, IconName>> = { ArrowLeft: 'chevron-left', ArrowRight: 'chevron-right', ArrowUp: 'move-up', ArrowDown: 'move-down', Space: 'check', KeyZ: 'rocket', KeyX: 'star', KeyP: 'pause', Escape: 'exit' };
 
 const PROFILE_ART: Readonly<Record<GameProfile, { art: GameArt; colors: readonly [string, string] }>> = {
   course: { art: 'course', colors: ['#12414a', '#07191d'] },
@@ -269,10 +283,11 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
   let confirmDown: ReturnType<typeof setTimeout> | undefined;
 
   /** Ce qui est sur le disque, lu à l'ouverture d'un écran et après un changement : un écran ne lit pas le disque en se construisant. */
-  const onDisk = { catalog: new Set<string>(), own: new Set<string>() };
+  const onDisk = { catalog: new Set<string>(), outdated: new Set<string>(), own: new Set<string>() };
   function look(): void {
     const dir = gamesDir();
     onDisk.catalog = new Set(GAME_CATALOG.filter((g) => isGameInstalled(dir, g)).map((g) => g.id));
+    onDisk.outdated = new Set(GAME_CATALOG.filter((g) => isGameOutdated(dir, g)).map((g) => g.id));
     onDisk.own = new Set(store.games.filter((g) => g.kind === 'ajoute' && g.exe && fs.existsSync(g.exe)).map((g) => g.id));
   }
 
@@ -296,6 +311,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
   };
 
   const installed = (entry: GameEntry): boolean => (entry.kind === 'catalogue' ? onDisk.catalog.has(entry.id) : entry.kind === 'ajoute' ? onDisk.own.has(entry.id) : isBuiltinGame(entry));
+  const outdated = (entry: GameEntry): boolean => entry.kind === 'catalogue' && onDisk.outdated.has(entry.id);
 
   /** Un MagnaSave dont aucun autre geste ne se sert : sur certaines bornes ils sont Valider et Retour. */
   const freeMagna = (): boolean => {
@@ -326,6 +342,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
     if (download) return { line: t('Téléchargement {percent} %', { percent: percentOf(download.progress) }), lineIcon: 'download' };
     if (entry.kind === 'integre') return { line: t('Intégré'), lineIcon: 'pinball-app' };
     if (entry.kind === 'emulateur') return { line: t('Émulateur'), lineIcon: 'chip' };
+    if (outdated(entry)) return { line: t('À mettre à jour'), lineIcon: 'download' };
     if (!installed(entry)) return entry.kind === 'catalogue' ? { line: t('À retélécharger'), lineIcon: 'alert', tone: 'bad' } : { line: t('Introuvable'), lineIcon: 'alert', tone: 'bad' };
     if (entry.kind === 'ajoute') return { line: t('Ajouté par toi'), lineIcon: screenIcon(entry.screen) };
     return { line: screenName(entry.screen), lineIcon: screenIcon(entry.screen) };
@@ -339,17 +356,32 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
     return { line: t('{size} à télécharger', { size: formatSize(game.size) }), lineIcon: 'download' };
   }
 
-  /** Les touches du jeu, par bouton de la borne ; un bouton de navigation hors des boutons de jeu a sa ligne, sous son nom. */
+  /** Ce que fait la touche dans ce jeu : le nom de son action quand le jeu les donne, sinon celui de la touche. */
+  const moveName = (entry: Pick<GameEntry, 'id' | 'kind' | 'profile'>, key: string): string => gameMoves(entry).find((m) => m.key === key)?.label ?? gameKeyLabel(key);
+
+  /** Ce que fait chaque bouton dans le jeu ; un bouton de navigation hors des boutons de jeu a sa ligne, sous son nom. */
   function buttonRows(entry: Pick<GameEntry, 'id' | 'kind' | 'profile' | 'keys'>): { key: string; text: string }[] {
     const { keys, others } = gameLayoutOf(entry, host.cabinet());
-    const pair = (left: GameButton, right: GameButton) => (keys[left] || keys[right] ? `${gameKeyLabel(keys[left])} / ${gameKeyLabel(keys[right])}` : '');
+    const name = (key: string) => moveName(entry, key);
+    const pair = (left: GameButton, right: GameButton) => (keys[left] || keys[right] ? `${name(keys[left])} / ${name(keys[right])}` : '');
     const rows = [
       { key: t('Flippers'), text: pair('leftFlipper', 'rightFlipper') },
       { key: t('MagnaSave'), text: pair('leftMagna', 'rightMagna') },
-      { key: t('Lanceur'), text: keys.plunger ? gameKeyLabel(keys.plunger) : '' },
-      { key: t('Start'), text: keys.start ? gameKeyLabel(keys.start) : '' },
+      { key: t('Lanceur'), text: keys.plunger ? name(keys.plunger) : '' },
+      { key: t('Start'), text: keys.start ? name(keys.start) : '' },
     ];
-    return [...rows.filter((r) => r.text), ...others.map(([code, key]) => ({ key: keyLabel(code), text: gameKeyLabel(key) }))];
+    return [...rows.filter((r) => r.text), ...others.map(([code, key]) => ({ key: keyLabel(code), text: name(key) }))];
+  }
+
+  /** Avant une partie : un bouton par ligne, puis les deux gestes d'Exit. */
+  function buttonFacts(entry: GameEntry): { label: string; text: string }[] {
+    const { keys, others } = gameLayoutOf(entry, host.cabinet());
+    return [
+      ...GAME_BUTTONS.filter((b) => b !== 'exit' && keys[b]).map((b) => ({ label: gameButtonLabel(b), text: moveName(entry, keys[b]) })),
+      ...others.map(([code, key]) => ({ label: keyLabel(code), text: moveName(entry, key) })),
+      ...(keys.exit ? [{ label: t('Exit, appui bref'), text: moveName(entry, keys.exit) }] : []),
+      { label: t('Exit maintenu 1 s'), text: t('Quitter le jeu') },
+    ];
   }
 
   // ---------- La vue ----------
@@ -443,7 +475,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
         buttons: rows.length ? rows : [{ key: t('Manette'), text: t('Le jeu lit la manette lui-même.') }],
         quit: { key: t('Exit maintenu 1 s'), text: t('En jeu : quitter et revenir à la roue') },
       };
-      v.commands = entryCommands(installed(entry) || entry.kind !== 'catalogue' ? t('Jouer à {name}', { name: entry.name }) : t('Télécharger à nouveau'));
+      v.commands = entryCommands(installed(entry) || entry.kind !== 'catalogue' ? t('Jouer à {name}', { name: entry.name }) : outdated(entry) ? t('Mettre à jour') : t('Télécharger à nouveau'));
       v.dmd = { label: t('Jeux'), name: entry.name, hint: t('Valider : jouer') };
     } else {
       v.addCard = { label: t('Ajouter un jeu'), detail: t('Prends un jeu gratuit au catalogue, ou ajoute un jeu déjà installé sur la borne.') };
@@ -563,7 +595,8 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
     const v = base('running', t('Jeux'));
     const rows = buttonRows(r.entry);
     const exit = gameKeysOf(r.entry, host.cabinet()).exit;
-    if (exit) rows.push({ key: t('Exit, appui bref'), text: gameKeyLabel(exit) });
+    if (exit) rows.push({ key: t('Exit, appui bref'), text: moveName(r.entry, exit) });
+    if (r.banded && r.placed) v.black = r.playfield ? 'playfield' : 'backglass';
     v.open = {
       ...face(r.entry),
       label: t('En jeu'),
@@ -641,7 +674,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
     dropConfirm();
     at = Math.min(index, store.games.length);
     const entry = store.games[at];
-    if (entry) play(entry);
+    if (entry) launch(entry, showGrid);
     else openCatalog();
   }
 
@@ -702,7 +735,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
     if (!isGameInstalled(gamesDir(), game)) return download(game);
     // Déjà sur le disque mais sorti de la liste : il y revient avant de jouer.
     save(addCatalogEntry(store, game, now()));
-    play(store.games.find((g) => g.id === game.id)!);
+    launch(store.games.find((g) => g.id === game.id)!, openCatalog);
   }
 
   function catalogBuilt(): Built {
@@ -1035,6 +1068,127 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
     host.library.openCustom(insideBuilt);
   }
 
+  // ---------- Avant la partie ----------
+
+  /** Valider sur un jeu : ses boutons d'abord, quand c'est le front-end qui les lui envoie. */
+  function launch(entry: GameEntry, from: () => void): void {
+    dropConfirm();
+    const program = (entry.kind === 'catalogue' || entry.kind === 'ajoute') && entry.profile !== 'aucun';
+    if (running || inside || !program || !installed(entry)) return play(entry);
+    openReady(entry.id, from);
+  }
+
+  function openReady(id: string, from: () => void): void {
+    const build = (): Built => {
+      const entry = store.games.find((g) => g.id === id);
+      if (!entry) return gridBuilt();
+      const show = () => host.library.openCustom(build);
+      return {
+        heading: entry.name,
+        subheading: t('Avant de jouer'),
+        icon: 'gamepad',
+        // 'spec' : les actions dans une colonne commune, au même bord d'une ligne à l'autre.
+        sections: [{ kind: 'spec', rows: buttonFacts(entry) }],
+        variant: 'facts',
+        actions: [
+          { label: t('Jouer'), icon: 'play', key: 'play', run: () => play(entry) },
+          { label: t('Changer les boutons'), icon: 'button', key: 'keys', run: () => openButtons(id, show) },
+          { label: t('Retour'), icon: 'back', key: 'back', run: from },
+        ],
+        back: from,
+      };
+    };
+    host.library.openCustom(build);
+  }
+
+  /** Les boutons d'un jeu : par action quand le jeu les nomme (choisir l'action, appuyer sur le bouton), sinon touche par touche. */
+  function openButtons(id: string, from: () => void): void {
+    const first = store.games.find((g) => g.id === id);
+    if (!first || !gameMoves(first).length) return openCommands(id, from);
+    const build = (): Built => {
+      const entry = store.games.find((g) => g.id === id);
+      if (!entry) return gridBuilt();
+      const moves = gameMoves(entry);
+      // Un autre modèle de commandes choisi dans le détail : le jeu ne nomme plus ses actions.
+      if (!moves.length) return { heading: t('Changer les boutons'), subheading: entry.name, icon: 'button', sections: [], actions: [{ label: t('Modèle et touches'), icon: 'keyboard', key: 'detail', run: () => openCommands(id, show) }, { label: t('Retour'), icon: 'back', key: 'back', run: from }], back: from };
+      const { keys, others } = gameLayoutOf(entry, host.cabinet());
+      const doing = (key: string) => [...GAME_BUTTONS.filter((b) => keys[b] === key).map((b) => (b === 'exit' ? t('Exit, appui bref') : gameButtonLabel(b))), ...others.filter(([, k]) => k === key).map(([code]) => keyLabel(code))].join(', ');
+      const changed = Boolean(entry.keys && Object.keys(entry.keys).length);
+      return {
+        heading: t('Changer les boutons'),
+        subheading: entry.name,
+        icon: 'button',
+        lead: t('Choisis une action, puis appuie sur le bouton qui doit la faire.'),
+        sections: [],
+        actions: [
+          ...moves.map((move) => ({ label: move.label, activeChoice: doing(move.key) || t('Aucun bouton'), icon: MOVE_ICONS[move.key] ?? ('button' as const), key: `action:${move.key}`, run: () => openCapture(id, move, show) })),
+          changed
+            ? { label: t('Boutons conseillés'), detail: t('Revenir aux boutons prévus pour ce jeu'), icon: 'refresh' as const, key: 'reset', run: () => (save(updateGameEntry(store, id, { keys: undefined })), show()) }
+            : { label: t('Boutons conseillés'), detail: t('Ce jeu les a déjà'), icon: 'refresh' as const, tone: 'quiet' as const, key: 'reset', run: () => undefined },
+          { label: t('Modèle et touches'), detail: t('Réglage détaillé, bouton par bouton'), icon: 'keyboard' as const, key: 'detail', run: () => openCommands(id, show) },
+          { label: t('Retour'), icon: 'back' as const, key: 'back', run: from },
+        ],
+        back: from,
+      };
+    };
+    const show = () => host.library.openCustom(build);
+    show();
+  }
+
+  /** Le prochain bouton relâché fait l'action ; tenu une seconde, il annule. */
+  function openCapture(id: string, move: GameMove, from: () => void): void {
+    let pending: { code: string; timer: ReturnType<typeof setTimeout> } | undefined;
+    let refused: string | undefined;
+    const drop = () => {
+      clearTimeout(pending?.timer);
+      pending = undefined;
+    };
+    const cancel = () => (drop(), from());
+    const take = (code: string) => {
+      const entry = store.games.find((g) => g.id === id);
+      if (!entry) return from();
+      const source = host.cabinet();
+      const button = gameButtonOf(source, code);
+      if (!button) {
+        refused = t('{key} ne peut pas servir dans un jeu. Choisis un autre bouton de la borne.', { key: keyLabel(code) });
+        return host.library.changed();
+      }
+      const layout = gameLayoutOf(entry, source);
+      const changes = assignGameKey(layout.keys, button, move.key, layout.others.map(([, key]) => key));
+      if (Object.keys(changes).length) save(updateGameEntry(store, id, { keys: { ...entry.keys, ...changes } }));
+      from();
+    };
+    const build = (): Built => ({
+      heading: move.label,
+      subheading: store.games.find((g) => g.id === id)?.name ?? t('Jeux'),
+      icon: 'button',
+      lead: t('Appuie sur le bouton de la borne qui doit faire cette action. Maintiens un bouton 1 s pour annuler.'),
+      sections: refused ? [{ rows: [{ text: refused, tone: 'warning' }] }] : [],
+      actions: [{ label: t('Annuler'), icon: 'back', key: 'back', run: cancel }],
+      keysUp: true,
+      keys: (input) => {
+        if (input.type === 'keyDown') {
+          if (input.isAutoRepeat || pending) return true;
+          pending = {
+            code: input.code,
+            timer: setTimeout(() => {
+              pending = undefined;
+              if (host.library.showing(build)) from();
+            }, GAME_EXIT_HOLD_MS),
+          };
+          return true;
+        }
+        // Relâché sans avoir été pressé ici (le Valider qui a ouvert l'écran) : rien.
+        if (pending?.code !== input.code) return true;
+        drop();
+        take(input.code);
+        return true;
+      },
+      back: cancel,
+    });
+    host.library.openCustom(build);
+  }
+
   // ---------- La partie d'un programme ----------
 
   /** `after` : où revenir après la partie (la roue) ; `home` : d'où elle a été lancée (retour d'une erreur). */
@@ -1062,12 +1216,15 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
       playfield = !host.screen('backglass');
     }
     if (!rect) return host.library.openNotice(t('Jeux'), [t('Aucun écran pour ouvrir {name}.', { name: entry.name })], home);
-    const launch = gameLaunch(entry, gamesDir(), rect);
-    if (!launch) {
+    // Un jeu qui ne sait pas remplir un autre format garde le sien, centré entre deux bandes noires.
+    const frame = gameFrame(entry, rect);
+    const banded = frame.width < rect.width || frame.height < rect.height;
+    const program = gameLaunch(entry, gamesDir(), frame);
+    if (!program) {
       turned?.leave();
       return showDialog(launchDialog(entry, 'absent', undefined, after, home));
     }
-    const session = startGame(launch, rect, { system: host.system, log, ...(host.timing ? { timing: host.timing } : {}) });
+    const session = startGame(program, frame, { system: host.system, log, ...(host.timing ? { timing: host.timing } : {}) });
     const failed = (end: GameEnd) => showDialog(launchDialog(entry, end.reason, end.reason === 'echec' ? end.detail : undefined, after, home));
     // Refus immédiat (programme absent, élévation) : rien ne tourne. Ni partie, ni boutons repris, ni
     // indication de sortie (l'écran se redessine avant que la fin soit connue) : seul le message suit.
@@ -1102,13 +1259,16 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
       activity: wake,
       log,
     });
-    const r: Running = { entry, session, stop, rect, playfield, hintUntil: Date.now() + APP_EXIT_HINT_MS };
+    const r: Running = { entry, session, stop, rect: frame, playfield, hintUntil: Date.now() + APP_EXIT_HINT_MS, banded, placed: false };
     running = r;
     if (store.games.some((g) => g.id === entry.id)) save(updateGameEntry(store, entry.id, { lastPlayed: now().toISOString() }));
     setTimeout(() => host.library.changed(), APP_EXIT_HINT_MS + 100).unref?.();
     wake();
     host.library.openCustom(runningBuilt);
-    void session.shown.then(() => host.library.changed());
+    void session.shown.then((placed) => {
+      r.placed = placed;
+      host.library.changed();
+    });
     void session.done.then((end) => {
       stop();
       clearTimeout(dimTimer);
@@ -1291,7 +1451,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
         ...frame,
         actions: [
           { label: t('Écran du jeu'), activeChoice: screenChoice(entry.screen), detail: t('Valider : {choice}', { choice: screenChoice(otherScreen(entry.screen)) }), icon: 'screens', key: 'screen', run: () => set({ screen: otherScreen(entry.screen) }) },
-          { label: t('Commandes'), activeChoice: gameProfileLabel(entry.profile), detail: t('Les boutons de la borne dans ce jeu'), icon: 'button', key: 'keys', run: () => openCommands(id, show) },
+          { label: t('Commandes'), activeChoice: !gameMoves(entry).length ? gameProfileLabel(entry.profile) : entry.keys && Object.keys(entry.keys).length ? t('Changées') : t('Conseillées'), detail: t('Les boutons de la borne dans ce jeu'), icon: 'button', key: 'keys', run: () => openButtons(id, show) },
           { label: t('Manette de la borne'), activeChoice: entry.hideJoystick ? t('Cachée au jeu') : t('Laissée au jeu'), detail: t('Le capteur de secousses ne doit pas diriger le jeu'), icon: 'gamepad', key: 'joystick', run: () => set({ hideJoystick: !entry.hideJoystick }) },
           ...(own
             ? [

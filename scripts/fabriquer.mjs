@@ -91,6 +91,8 @@ fs.copyFileSync(require.resolve('node-unrar-js/dist/js/unrar.wasm'), path.join(s
 step('Fichiers de l’application');
 // Mêmes chemins relatifs qu'en développement : dist\..\renderer, dist\..\components.json.
 copyTree(path.join(repo, 'app', 'renderer'), path.join(stage, 'renderer'));
+// Notes de version, lues sur la borne : « Journal des versions » de l'écran de mise à jour (core/changelog.ts).
+for (const name of ['CHANGELOG.md', 'CHANGELOG.en.md']) fs.copyFileSync(path.join(repo, name), path.join(stage, name));
 // Diapason : morceaux livrés avec le jeu (app/src/rythme.ts, MORCEAUX_LIVRES), lus à côté du code.
 copyTree(path.join(repo, 'app', 'ressources', 'rythme'), path.join(stage, 'ressources', 'rythme'));
 const installerDir = path.join(repo, 'packages', 'installer');

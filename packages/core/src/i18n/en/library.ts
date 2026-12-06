@@ -555,7 +555,8 @@ export const messages: Record<string, string> = {
   'Rien sur toi': 'Nothing about you',
   'Ni pseudo, ni adresse, ni image, ni fichier de table': 'No nickname, no address, no image, no table file',
   'Envoyer la demande': 'Send the request',
-  'MagnaSave ou F6 : demander la fiche en français · Flippers ou Valider : tourner les pages · Retour : à la fiche': 'MagnaSave or F6: request the French sheet · Flippers or Confirm: turn the pages · Back: to the table sheet',
+  'Valider : demander la fiche en français · Flippers : tourner les pages · Retour : à la fiche': 'Confirm: request the French sheet · Flippers: turn the pages · Back: to the table sheet',
+  'Pour l’envoyer : choisis « Envoyer la demande » aux flippers, puis Valider.': 'To send it: pick "Send the request" with the flippers, then Confirm.',
   '{sub} · pas relue': '{sub} · not reviewed',
   'Trop de demandes d’un coup : réessaie dans quelques minutes.': 'Too many requests at once: try again in a few minutes.',
   'La liste des demandes est pleine pour le moment : réessaie plus tard.': 'The request list is full for now: try again later.',
@@ -568,5 +569,5 @@ export const messages: Record<string, string> = {
   'Pas encore de fiche en français pour {title}.': 'No French sheet yet for {title}.',
   'Tu l’as demandée : elle apparaîtra ici une fois écrite.': 'You requested it: it will appear here once written.',
   'But du jeu, tirs prioritaires, multiballs et astuces : demande-la, elle sera écrite pour toutes les bornes.': 'Goal, key shots, multiballs and tips: request it, it will be written for every cabinet.',
-  'Appuie sur MagnaSave (F6 au clavier) pour la demander.': 'Press MagnaSave (F6 on a keyboard) to request it.',
+  'Appuie sur Valider pour la demander.': 'Press Confirm to request it.',
 };

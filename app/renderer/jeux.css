@@ -2,6 +2,24 @@
    boutons, les faits et le voile viennent d'applications.css (classes ap-*) : --u y est un pixel de la
    maquette (fronton 1920 × 1080, playfield 1080 × 1920). */
 
+/* Bandes autour d'un jeu en 4:3 : noir plein, sans fond ni halo de la rubrique. */
+.jx-screen.jx-black {
+  /* Sans contenu, la section ne mesurait que ses marges : une bande de 100 px en haut du fronton. */
+  height: 100%;
+  padding: 0;
+  background: #000;
+}
+
+.jx-screen.jx-black::before,
+.jx-screen.jx-black::after {
+  content: none;
+}
+
+/* Autour d'un jeu : ni marque ni contenu (roue dentée et pastilles : frontend.css). */
+.jx-screen.jx-black > * {
+  display: none;
+}
+
 .jx-screen.jx-playfield {
   gap: calc(24 * var(--u));
 }

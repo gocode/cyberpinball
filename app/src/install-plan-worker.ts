@@ -1,4 +1,4 @@
-// Le fil du plan d'installation (install-plan.ts) : la demande en workerData, le résultat en un
+// Le fil d'une installation, plan et copie (install-plan.ts) : la demande en workerData, le résultat en un
 // message. Un échec du calcul remonte au processus principal par l'événement « error ». Regroupé
 // dans son propre fichier à la fabrication (paquet-application.mjs, SEPARATE_SCRIPTS).
 

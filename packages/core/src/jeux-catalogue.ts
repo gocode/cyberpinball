@@ -13,6 +13,36 @@ import { t } from './i18n';
 
 export type GameArt = 'course' | 'plateforme' | 'tir' | 'blocs';
 
+/** Une bibliothèque prise chez son auteur, comme le jeu : taille et empreinte figées. */
+export interface GameLibrary {
+  url: string;
+  size: number;
+  sha256: string;
+  /** Fichier voulu dans son archive. */
+  member: string;
+  /** Sa place, relative au dossier du jeu. */
+  to: string;
+}
+
+// Les deux jeux de Kenta Cho sont bâtis sur SDL 1.2, qui lit toute manette et son capteur de secousses sans
+// qu'on puisse la lui cacher. sdl12-compat (SDL 1.2 rejouée par SDL2, licence zlib) obéit aux réglages de SDL2.
+const MODERN_SDL: readonly GameLibrary[] = [
+  {
+    url: 'https://github.com/libsdl-org/sdl12-compat/releases/download/release-1.2.78/sdl12-compat-1.2.78-win32-x86.zip',
+    size: 1161315,
+    sha256: 'bebe84e3951015e8543dce3a29305c46bd32db6c0e8bc3ac1e8b7f882c692c28',
+    member: 'SDL.dll',
+    to: 'SDL.dll',
+  },
+  {
+    url: 'https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10-win32-x86.zip',
+    size: 530617,
+    sha256: 'd72b0728a315ab25ad43123b89baa2ab6fd7c335a43f737213685d29fd2aa4fe',
+    member: 'SDL2.dll',
+    to: 'SDL2.dll',
+  },
+];
+
 export interface CatalogGame {
   id: string;
   name: string;
@@ -40,6 +70,10 @@ export interface CatalogGame {
   art: GameArt;
   /** Couleurs de la figure. */
   colors: readonly [string, string];
+  /** Format de l'image (largeur / hauteur) d'un jeu qui rogne tout autre : il est lancé à ce format, centré. */
+  ratio?: number;
+  /** Bibliothèques posées dans le dossier du jeu, à la place des siennes. */
+  libraries?: readonly GameLibrary[];
   readonly what: string;
 }
 
@@ -60,7 +94,19 @@ export const GAME_CATALOG: readonly CatalogGame[] = [
     exe: 'pixelwheels.exe',
     args: [],
     profile: 'course',
-    controls: { validate: 'Space', actions: [{ key: 'Space', button: 'plunger' }, { key: 'ArrowUp', button: 'rightMagna' }, { key: 'ArrowDown', button: 'leftMagna' }] },
+    controls: {
+      validate: 'Space', actions: [{ key: 'Space', button: 'plunger' }, { key: 'ArrowUp', button: 'rightMagna' }, { key: 'ArrowDown', button: 'leftMagna' }],
+      get moves() {
+        return [
+          { key: 'ArrowLeft', label: t('Gauche') },
+          { key: 'ArrowRight', label: t('Droite') },
+          { key: 'Space', label: t('Valider, bonus') },
+          { key: 'ArrowUp', label: t('Monter') },
+          { key: 'ArrowDown', label: t('Descendre') },
+          { key: 'Escape', label: t('Retour, pause') },
+        ];
+      },
+    },
     image: 'jeux-images/pixel-wheels.webp',
     art: 'course',
     colors: ['#f2b33d', '#4a2a07'],
@@ -84,7 +130,19 @@ export const GAME_CATALOG: readonly CatalogGame[] = [
     exe: 'caveexpress.exe',
     args: ['-set', 'fullscreen', 'false', '-set', 'width', '{width}', '-set', 'height', '{height}', '-set', 'grabmouse', 'false', '-set', 'network', 'false'],
     profile: 'plateforme',
-    controls: { validate: 'Space', actions: [{ key: 'ArrowUp', button: 'rightMagna' }, { key: 'Space', button: 'plunger' }, { key: 'ArrowDown', button: 'leftMagna' }] },
+    controls: {
+      validate: 'Space', actions: [{ key: 'ArrowUp', button: 'rightMagna' }, { key: 'Space', button: 'plunger' }, { key: 'ArrowDown', button: 'leftMagna' }],
+      get moves() {
+        return [
+          { key: 'ArrowLeft', label: t('Gauche') },
+          { key: 'ArrowRight', label: t('Droite') },
+          { key: 'ArrowUp', label: t('Monter') },
+          { key: 'ArrowDown', label: t('Descendre') },
+          { key: 'Space', label: t('Valider, action') },
+          { key: 'Escape', label: t('Retour, pause') },
+        ];
+      },
+    },
     image: 'jeux-images/caveexpress.webp',
     art: 'plateforme',
     colors: ['#d99a5b', '#3b2108'],
@@ -109,7 +167,19 @@ export const GAME_CATALOG: readonly CatalogGame[] = [
     args: ['--windowed'],
     env: { OPENSURGE_USER_PATH: '{saves}' },
     profile: 'plateforme',
-    controls: { validate: 'Space', actions: [{ key: 'Space', button: 'plunger' }, { key: 'ArrowDown', button: 'leftMagna' }, { key: 'ArrowUp', button: 'rightMagna' }] },
+    controls: {
+      validate: 'Space', actions: [{ key: 'Space', button: 'plunger' }, { key: 'ArrowDown', button: 'leftMagna' }, { key: 'ArrowUp', button: 'rightMagna' }],
+      get moves() {
+        return [
+          { key: 'ArrowLeft', label: t('Gauche') },
+          { key: 'ArrowRight', label: t('Droite') },
+          { key: 'Space', label: t('Sauter, valider') },
+          { key: 'ArrowUp', label: t('Monter') },
+          { key: 'ArrowDown', label: t('Descendre') },
+          { key: 'Escape', label: t('Retour') },
+        ];
+      },
+    },
     image: 'jeux-images/open-surge.webp',
     art: 'plateforme',
     colors: ['#8be23a', '#123d1a'],
@@ -132,8 +202,25 @@ export const GAME_CATALOG: readonly CatalogGame[] = [
     folder: 'gr',
     exe: 'gr.exe',
     args: ['-window', '-res', '{width}', '{height}'],
+    ratio: 4 / 3,
+    libraries: MODERN_SDL,
     profile: 'tir',
-    controls: { validate: 'KeyZ', actions: [{ key: 'KeyX', button: 'plunger' }, { key: 'ArrowUp', button: 'rightMagna' }, { key: 'ArrowDown', button: 'leftMagna' }, { key: 'KeyZ', button: 'plunger' }] },
+    controls: {
+      validate: 'KeyZ',
+      pause: 'KeyP',
+      actions: [{ key: 'KeyZ', button: 'rightMagna' }, { key: 'KeyX', button: 'leftMagna' }, { key: 'ArrowUp', button: 'plunger' }, { key: 'ArrowDown', button: 'start' }],
+      get moves() {
+        return [
+          { key: 'ArrowLeft', label: t('Gauche') },
+          { key: 'ArrowRight', label: t('Droite') },
+          { key: 'ArrowUp', label: t('Monter') },
+          { key: 'ArrowDown', label: t('Descendre') },
+          { key: 'KeyZ', label: t('Tirer') },
+          { key: 'KeyX', label: t('Tir de lance') },
+          { key: 'KeyP', label: t('Pause') },
+        ];
+      },
+    },
     image: 'jeux-images/gunroar.webp',
     art: 'tir',
     colors: ['#5fb4cf', '#0b3142'],
@@ -156,8 +243,24 @@ export const GAME_CATALOG: readonly CatalogGame[] = [
     folder: 'tt',
     exe: 'tt.exe',
     args: ['-window', '-res', '{width}', '{height}'],
+    ratio: 4 / 3,
+    libraries: MODERN_SDL,
     profile: 'tir',
-    controls: { validate: 'KeyZ', actions: [{ key: 'KeyX', button: 'plunger' }, { key: 'ArrowUp', button: 'rightMagna' }, { key: 'ArrowDown', button: 'leftMagna' }, { key: 'KeyZ', button: 'plunger' }] },
+    controls: {
+      validate: 'KeyZ',
+      pause: 'KeyP',
+      actions: [{ key: 'KeyZ', button: 'rightMagna' }, { key: 'KeyX', button: 'leftMagna' }, { key: 'ArrowUp', button: 'plunger' }],
+      get moves() {
+        return [
+          { key: 'ArrowLeft', label: t('Gauche') },
+          { key: 'ArrowRight', label: t('Droite') },
+          { key: 'KeyZ', label: t('Tirer') },
+          { key: 'KeyX', label: t('Tir chargé') },
+          { key: 'ArrowUp', label: t('Accélérer') },
+          { key: 'KeyP', label: t('Pause') },
+        ];
+      },
+    },
     image: 'jeux-images/torus-trooper.webp',
     art: 'blocs',
     colors: ['#ff7b5c', '#451308'],

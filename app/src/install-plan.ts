@@ -1,9 +1,11 @@
-// Le calcul du plan d'installation (parties retrouvées dans l'installation d'origine, rangement,
-// liens, place sur les disques, version des VPX), hors du processus principal : ce sont des
+// Le travail d'une installation, hors du processus principal. D'abord le calcul de son plan
+// (parties retrouvées dans l'installation d'origine, rangement,
+// liens, place sur les disques, version des VPX) : ce sont des
 // dizaines de milliers de lectures, et toutes les touches passent par ce processus. Relevé du
 // 04/12/2026 : sur un gros import, le front-end figé près de cinq minutes. Le fil
 // (install-plan-worker.ts) reçoit des données et rend des données ; sans fil, le calcul se fait sur
 // place, et le journal le dit. L'écran « Plan d'installation » se construit ensuite sans rien lire.
+// Le même fil copie ensuite les fichiers (install-apply.ts).
 // Aucun import d'electron : le fil ne l'a pas. Fixé par plan-hors-principal.test.ts.
 
 import * as path from 'node:path';
@@ -25,6 +27,7 @@ import {
   type PlanOptions,
   type SourceFiles,
 } from '@cyberpinball/core';
+import { applyInstallFiles, type ApplyJob } from './install-apply';
 
 /** Ce que l'écran « Plan d'installation » aurait à lire des VPX : lu avec le plan. */
 export interface PlanVpxFacts {
@@ -67,8 +70,8 @@ export interface SpaceRequest extends PlanCaches {
   spaceOf: ImportPlan;
 }
 
-export type PlanJob = InstallPlanRequest | SpaceRequest;
-export type PlanJobResult = InstallPlanResult | ImportSpace;
+export type PlanJob = InstallPlanRequest | SpaceRequest | ApplyJob;
+export type PlanJobResult = InstallPlanResult | ImportSpace | null;
 
 /** Le calcul entier, tel que le fil l'exécute. */
 export function computeInstallPlan(request: InstallPlanRequest): InstallPlanResult {
@@ -98,6 +101,10 @@ export function computeInstallPlan(request: InstallPlanRequest): InstallPlanResu
 }
 
 export function runPlanJob(job: PlanJob): PlanJobResult {
+  if ('apply' in job) {
+    applyInstallFiles(job.apply);
+    return null;
+  }
   return 'spaceOf' in job ? importSpace(job.spaceOf, { sizes: job.sizes, scan: job.linkScan }) : computeInstallPlan(job);
 }
 
@@ -130,7 +137,7 @@ export async function planJob<T extends PlanJobResult>(job: PlanJob, script = pa
     return await inWorker<T>(job, script);
   } catch (error) {
     if (!(error instanceof WorkerUnavailable)) throw error;
-    console.warn(`Plan d'installation calculé sur le processus principal, le fil n'a pas démarré : ${error.message}`); // i18n-ignore : journal
+    console.warn(`Travail d'installation fait sur le processus principal, le fil n'a pas démarré : ${error.message}`); // i18n-ignore : journal
     return runPlanJob(job) as T;
   }
 }
