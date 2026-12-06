@@ -200,6 +200,14 @@ test('DOF : numérotation des LED d’un bout à l’autre du contrôleur', () =
   assert.ok(ledProblems({ ...leds, strips: [...leds.strips, { ...leds.strips[0]! }] }).some((p) => p.includes('PF Left')));
 });
 
+test('DOF : la sortie DOF en double bloque l’écriture de Cabinet.xml, pas le pilotage série des bandes', () => {
+  const leds = teensyLeds();
+  const same = { ...leds, strips: leds.strips.map((s) => ({ ...s, dofOutput: 1 })) };
+  assert.ok(ledProblems(same).some((p) => p.includes('Sortie DOF 1')), 'écrire Cabinet.xml : refusé');
+  assert.deepEqual(ledProblems(same, { dofOutputs: false }), [], 'piloter le port série : les sorties DOF ne servent à rien');
+  assert.ok(ledProblems({ ...same, port: '' }, { dofOutputs: false }).length, 'les autres contrôles restent');
+});
+
 test('DOF : Cabinet.xml écrit puis relu par le même lecteur que libdof', () => {
   const leds = teensyLeds();
   const xml = cabinetXml(leds, new Date('2026-11-05T10:00:00Z'));

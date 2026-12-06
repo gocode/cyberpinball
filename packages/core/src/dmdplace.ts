@@ -283,9 +283,15 @@ export interface DmdMenuHost {
   /**
    * Nouvelle version de la table chez VPS (table-updates.ts) : la ligne « Mise à jour disponible », en tête et
    * signalée, ce qui change (« version 1.1 → 1.2 »). Absente : ligne cachée. `queued` : déjà choisie, son
-   * écran s'ouvrira à la fin de la partie (le menu ne quitte pas la partie).
+   * écran s'ouvrira à la fin de la partie (le menu ne quitte pas la partie). `seen` : le joueur l'a déjà vue
+   * (liste ou écran de la table) : la ligne reste, sans pastille.
    */
-  update?: { text: string; queued?: boolean };
+  update?: { text: string; queued?: boolean; seen?: boolean };
+  /**
+   * Mode débogage (debogage.ts) : le sous-menu « Mode débogage » et ses lignes, chaque valeur telle que la ligne la montre
+   * (« compact », « backglass »). Absent : sous-menu caché.
+   */
+  debug?: { mode: string; screen: string };
 }
 
 /** Lignes « Sortie » : une par sortie audio réglable (six au plus), libellé donné par l'hôte. */
@@ -294,9 +300,14 @@ type OutItemId = (typeof OUT_IDS)[number];
 const outIndex = (id: DmdItemId): number => OUT_IDS.indexOf(id as OutItemId);
 
 /** Lignes du menu, dans l'ordre. */
-export type DmdItemId = 'screen' | 'moveX' | 'moveY' | 'width' | 'height' | 'format' | 'shown' | 'save' | 'general' | 'recenter3d' | 'intensity3d' | 'tableVolume' | 'volume' | 'musicVolume' | 'romGain' | 'pupVolume' | OutItemId | 'framing' | 'vpx' | 'resume' | 'update';
+export type DmdItemId = 'goDmd' | 'goSound' | 'goDebug' | 'back' | 'debugMode' | 'debugScreen' | 'screen' | 'moveX' | 'moveY' | 'width' | 'height' | 'format' | 'shown' | 'save' | 'general' | 'recenter3d' | 'intensity3d' | 'tableVolume' | 'volume' | 'musicVolume' | 'romGain' | 'pupVolume' | OutItemId | 'framing' | 'vpx' | 'resume' | 'update';
 
 const ITEMS: readonly { id: DmdItemId; label: () => string }[] = [
+  // Page principale : trois sous-menus (DMD, Son, Débogage) puis les lignes de la partie. Les lignes de chaque sous-menu
+  // suivent (DMD, Son, Débogage) et « Retour » ferme le groupe ; chaque page ne montre que les siennes (inPage).
+  { id: 'goDmd', label: () => t('Réglages du DMD') },
+  { id: 'goSound', label: () => t('Réglages du son') },
+  { id: 'goDebug', label: () => t('Mode débogage') },
   { id: 'screen', label: () => t('Écran') },
   { id: 'moveX', label: () => t('Position horizontale') },
   { id: 'moveY', label: () => t('Position verticale') },
@@ -314,6 +325,9 @@ const ITEMS: readonly { id: DmdItemId; label: () => string }[] = [
   { id: 'romGain', label: () => t('Amplification de la ROM') },
   { id: 'pupVolume', label: () => t('Volume du PuP-Pack') },
   ...OUT_IDS.map((id) => ({ id, label: () => t('Sortie') })),
+  { id: 'debugMode', label: () => t('Affichage') },
+  { id: 'debugScreen', label: () => t('Écran des mesures') },
+  { id: 'back', label: () => t('Retour') },
   // Retouche du cadrage sur la table lancée (23/11/2026) : la page « Point of View » du menu de VPX règle en direct le
   // mode (Ajuster, Remplir), « garder le haut » et l'étirement (correctif 02), et l'enregistre pour cette table.
   { id: 'framing', label: () => t('Cadrage de cette table (menu de VPX › Point of View)') },
@@ -325,10 +339,28 @@ const ITEMS: readonly { id: DmdItemId; label: () => string }[] = [
 ];
 
 /** Ligne montrée dans cette partie : « Recentrer la vue 3D » seulement quand la Vision 3D est activée. */
-const shown = (host: DmdMenuHost, id: DmdItemId) => (id === 'update' ? host.update !== undefined : outIndex(id) >= 0 ? host.outputVolumes?.[outIndex(id)] !== undefined : id === 'volume' ? host.playfieldVolume !== undefined : id === 'musicVolume' ? host.backglassVolume !== undefined : id === 'tableVolume' ? host.tableVolume !== undefined : id === 'romGain' ? host.romGain !== undefined : id === 'pupVolume' ? host.pupVolume !== undefined : (id !== 'recenter3d' && id !== 'intensity3d') || host.vision3d !== undefined);
+const shown = (host: DmdMenuHost, id: DmdItemId): boolean => (id === 'goSound' ? SOUND_ITEMS.some((i) => shown(host, i)) : id === 'goDebug' || id === 'debugMode' || id === 'debugScreen' ? host.debug !== undefined : id === 'update' ? host.update !== undefined : outIndex(id) >= 0 ? host.outputVolumes?.[outIndex(id)] !== undefined : id === 'volume' ? host.playfieldVolume !== undefined : id === 'musicVolume' ? host.backglassVolume !== undefined : id === 'tableVolume' ? host.tableVolume !== undefined : id === 'romGain' ? host.romGain !== undefined : id === 'pupVolume' ? host.pupVolume !== undefined : (id !== 'recenter3d' && id !== 'intensity3d') || host.vision3d !== undefined);
 
 /** Lignes qui règlent la place du DMD (le reste : enregistrer, quitter). */
 const PLACE_ITEMS: readonly DmdItemId[] = ['screen', 'moveX', 'moveY', 'width', 'height', 'format', 'shown'];
+
+/** Pages du menu : la principale, puis un sous-menu par sujet (« Retour » ramène à la principale, sur la ligne qui l'a ouvert). */
+export type DmdMenuPage = 'main' | 'dmd' | 'sound' | 'debug';
+
+const DMD_ITEMS: readonly DmdItemId[] = [...PLACE_ITEMS, 'save', 'general'];
+const SOUND_ITEMS: readonly DmdItemId[] = ['tableVolume', 'volume', 'musicVolume', 'romGain', 'pupVolume', ...OUT_IDS];
+const DEBUG_ITEMS: readonly DmdItemId[] = ['debugMode', 'debugScreen'];
+const MAIN_ITEMS: readonly DmdItemId[] = ['goDmd', 'goSound', 'goDebug', 'recenter3d', 'intensity3d', 'framing', 'vpx', 'resume', 'update'];
+const PAGE_ITEMS: Record<DmdMenuPage, readonly DmdItemId[]> = { main: MAIN_ITEMS, dmd: DMD_ITEMS, sound: SOUND_ITEMS, debug: DEBUG_ITEMS };
+/** Ligne de la page principale qui ouvre chaque sous-menu. */
+const PAGE_ENTRY: Record<Exclude<DmdMenuPage, 'main'>, DmdItemId> = { dmd: 'goDmd', sound: 'goSound', debug: 'goDebug' };
+
+const inPage = (id: DmdItemId, page: DmdMenuPage): boolean => (id === 'back' ? page !== 'main' : PAGE_ITEMS[page].includes(id));
+
+/** Ligne présente dans cette partie ET sur la page ouverte : seules celles-là se parcourent aux flippers. */
+const visible = (host: DmdMenuHost, s: DmdMenuState, id: DmdItemId): boolean => shown(host, id) && inPage(id, s.page);
+
+const firstOnPage = (host: DmdMenuHost, s: DmdMenuState): number => ITEMS.findIndex((it) => visible(host, s, it.id));
 
 /**
  * Formats proposés pour le DMD : 4:1 (128 × 32) d'abord, puis libre (largeur et hauteur réglées
@@ -375,9 +407,13 @@ export type DmdMenuOutcome =
   /** Volume de la sortie `index` changé (déjà dans l'hôte) : le mémoriser et l'appliquer ; le menu reste ouvert. */
   | { outputVolume: { index: number; volume: number } }
   /** « Mise à jour disponible » choisie : son écran s'ouvrira à la fin de la partie ; le menu reste ouvert. */
-  | { update: true };
+  | { update: true }
+  /** Mode débogage : passer au réglage suivant (`mode` : désactivé, compact, détaillé ; `screen` : l'écran des mesures) ; le menu reste ouvert. */
+  | { debug: 'mode' | 'screen' };
 
 export interface DmdMenuState {
+  /** Page ouverte : la principale ou un sous-menu. */
+  page: DmdMenuPage;
   item: number;
   mode?: 'adjust' | 'choice';
   choice: number;
@@ -398,7 +434,7 @@ export interface DmdMenuState {
 
 /** Menu ouvert sur la place actuelle du DMD, la ligne « Écran » choisie. */
 export function startDmdMenu(spot: DmdSpot): DmdMenuState {
-  return { item: 0, choice: 0, step: STEP, spot: { ...spot, zone: { ...spot.zone } }, saved: { ...spot, zone: { ...spot.zone } }, snap: true };
+  return { page: 'main', item: 0, choice: 0, step: STEP, spot: { ...spot, zone: { ...spot.zone } }, saved: { ...spot, zone: { ...spot.zone } }, snap: true };
 }
 
 const sameSpot = (a: DmdSpot, b: DmdSpot) =>
@@ -478,6 +514,13 @@ function valueOf(host: DmdMenuHost, s: DmdMenuState, id: DmdItemId): string {
       return s.spot.hidden ? t('masqué') : t('affiché');
     case 'intensity3d':
       return host.vision3dIntensity ?? '';
+    case 'goDmd':
+      return s.spot.hidden ? t('masqué') : t('affiché');
+    case 'goDebug':
+    case 'debugMode':
+      return host.debug?.mode ?? '';
+    case 'debugScreen':
+      return host.debug?.screen ?? '';
     case 'volume':
       return host.playfieldVolume === undefined ? '' : mixText(host.playfieldVolume);
     case 'musicVolume':
@@ -526,6 +569,24 @@ function open(host: DmdMenuHost, s: DmdMenuState): DmdMenuOutcome {
   s.notice = itemBlocked(host, s, id);
   if (s.notice) return 'handled';
   switch (id) {
+    case 'goDmd':
+    case 'goSound':
+    case 'goDebug': {
+      s.page = (Object.keys(PAGE_ENTRY) as (keyof typeof PAGE_ENTRY)[]).find((p) => PAGE_ENTRY[p] === id)!;
+      s.item = firstOnPage(host, s);
+      return 'handled';
+    }
+    case 'back': {
+      // De retour sur la page principale, le curseur retrouve la ligne qui avait ouvert le sous-menu.
+      const entry = PAGE_ENTRY[s.page as Exclude<DmdMenuPage, 'main'>];
+      s.page = 'main';
+      s.item = ITEMS.findIndex((it) => it.id === entry);
+      return 'handled';
+    }
+    case 'debugMode':
+      return { debug: 'mode' };
+    case 'debugScreen':
+      return { debug: 'screen' };
     case 'shown':
       s.spot = { ...s.spot, hidden: !s.spot.hidden };
       return 'handled';
@@ -680,7 +741,7 @@ export function dmdMenuKey(host: DmdMenuHost, s: DmdMenuState, input: { code: st
     else return 'unhandled';
     return 'handled';
   }
-  if ((arrow || sizeKey) && s.mode !== 'choice' && !s.spot.hidden) {
+  if ((arrow || sizeKey) && s.mode !== 'choice' && !s.spot.hidden && s.page === 'dmd') {
     s.step = nextStep(s.step, Boolean(input.isAutoRepeat));
     const sizing = s.mode === 'adjust' && (id === 'width' || id === 'height');
     if (arrow && sizing) adjust(host, s, arrow[0] ? 'width' : 'height', (arrow[0] || -arrow[1]) * s.step);
@@ -715,10 +776,14 @@ export function dmdMenuKey(host: DmdMenuHost, s: DmdMenuState, input: { code: st
   if (is(k.previous) || is(k.up) || is(k.next) || is(k.down)) {
     const step = is(k.previous) || is(k.up) ? -1 : 1;
     do s.item = (s.item + step + ITEMS.length) % ITEMS.length;
-    while (!shown(host, ITEMS[s.item]!.id));
+    while (!visible(host, s, ITEMS[s.item]!.id));
   }
   else if (is(k.confirm) || input.code === 'Enter') return open(host, s);
-  else if (is(k.exit) || input.code === 'Escape') return leave(s, 'resume');
+  else if (is(k.exit) || input.code === 'Escape') {
+    if (s.page === 'main') return leave(s, 'resume');
+    s.item = ITEMS.findIndex((it) => it.id === 'back');
+    return open(host, s);
+  }
   else return 'unhandled';
   return 'handled';
 }
@@ -744,7 +809,7 @@ export type DmdMenuAction =
 export function dmdMenuAction(host: DmdMenuHost, s: DmdMenuState, action: DmdMenuAction): DmdMenuOutcome {
   switch (action.op) {
     case 'item':
-      if (!ITEMS[action.index] || !shown(host, ITEMS[action.index]!.id) || s.leaving) return 'handled';
+      if (!ITEMS[action.index] || !visible(host, s, ITEMS[action.index]!.id) || s.leaving) return 'handled';
       if (s.mode) close(s);
       s.item = action.index;
       return open(host, s);
@@ -828,7 +893,7 @@ export function dmdMenuPanel(host: DmdMenuHost, s: DmdMenuState, keyLabel: (code
   const line = (index: number) => {
     const it = ITEMS[index]!;
     const disabled = itemBlocked(host, s, it.id);
-    return { index, label: outIndex(it.id) >= 0 ? t('Sortie : {name}', { name: host.outputVolumes?.[outIndex(it.id)]?.label ?? '' }) : it.label(), value: valueOf(host, s, it.id), selected: index === s.item && !s.leaving, open: index === s.item && Boolean(s.mode), ...(disabled && { disabled }), ...(it.id === 'update' && !host.update?.queued && { attention: true }) };
+    return { index, label: outIndex(it.id) >= 0 ? t('Sortie : {name}', { name: host.outputVolumes?.[outIndex(it.id)]?.label ?? '' }) : it.label(), value: valueOf(host, s, it.id), selected: index === s.item && !s.leaving, open: index === s.item && Boolean(s.mode), ...(disabled && { disabled }), ...(it.id === 'update' && !host.update?.queued && !host.update?.seen && { attention: true }) };
   };
   const indices = (ids: readonly DmdItemId[]) => ITEMS.map((it, i) => (ids.includes(it.id) ? i : -1)).filter((i) => i >= 0);
   const prev = keyLabel(host.keys.previous);
@@ -850,19 +915,29 @@ export function dmdMenuPanel(host: DmdMenuHost, s: DmdMenuState, keyLabel: (code
           : t('{previous} / {next} : déplacer (maintenir pour aller vite) · {confirm} : valider · {exit} : annuler', { previous: prev, next, confirm: ok, exit: no })
       : s.mode === 'choice'
         ? t('{previous} / {next} : {choice} · {confirm} : valider · {exit} : annuler', { previous: prev, next, choice: choices[s.choice]?.label ?? '', confirm: ok, exit: no })
-        : t('{previous} / {next} : choisir une ligne · {confirm} : l’ouvrir · {exit} : reprendre la partie', { previous: prev, next, confirm: ok, exit: no });
+        : s.page === 'main'
+          ? t('{previous} / {next} : choisir une ligne · {confirm} : l’ouvrir · {exit} : reprendre la partie', { previous: prev, next, confirm: ok, exit: no })
+          : t('{previous} / {next} : choisir une ligne · {confirm} : l’ouvrir · {exit} : retour', { previous: prev, next, confirm: ok, exit: no });
+  const some = (ids: readonly DmdItemId[]) => indices(ids.filter((i) => shown(host, i))).map(line);
+  const sections: DmdMenuPanel['sections'] =
+    s.page === 'dmd'
+      ? [
+          { title: host.ownPlace ? t('Position du DMD · réglée pour cette table') : t('Position du DMD · position générale'), items: some(PLACE_ITEMS) },
+          { title: '', items: some(['save', 'general', 'back']) },
+        ]
+      : s.page === 'sound'
+        ? [{ title: t('Son'), items: some([...SOUND_ITEMS, 'back']) }]
+        : s.page === 'debug'
+          ? [{ title: t('Mode débogage'), items: some([...DEBUG_ITEMS, 'back']) }]
+          : [
+              ...(shown(host, 'update') ? [{ title: t('Table'), items: some(['update']) }] : []),
+              { title: t('Réglages'), items: some(['goDmd', 'goSound', 'goDebug']) },
+              { title: t('Partie'), items: some(['recenter3d', 'intensity3d', 'framing', 'vpx', 'resume']) },
+            ];
   return {
-    title: t('Réglages en partie'),
+    title: s.page === 'main' ? t('Réglages en partie') : t('Réglages en partie · {page}', { page: { dmd: t('DMD'), sound: t('Son'), debug: t('Débogage') }[s.page] }),
     detail: t('{table} · configuration « {configuration} »', { table: host.table, configuration: host.configuration }),
-    sections: [
-      ...(shown(host, 'update') ? [{ title: t('Table'), items: indices(['update']).map(line) }] : []),
-      {
-        title: host.ownPlace ? t('Position du DMD · réglée pour cette table') : t('Position du DMD · position générale'),
-        items: indices(PLACE_ITEMS).map(line),
-      },
-      { title: '', items: indices(['save', 'general']).map(line) },
-      { title: t('Partie'), items: indices((['recenter3d', 'intensity3d', 'tableVolume', 'volume', 'musicVolume', 'romGain', 'pupVolume', ...OUT_IDS, 'framing', 'vpx', 'resume'] as DmdItemId[]).filter((i) => shown(host, i))).map(line) },
-    ],
+    sections,
     ...(s.mode === 'choice' && { choices: choices.map((c, i) => ({ label: c.label, selected: i === s.choice })) }),
     ...(s.leaving && {
       leaving: {
@@ -872,8 +947,9 @@ export function dmdMenuPanel(host: DmdMenuHost, s: DmdMenuState, keyLabel: (code
     }),
     hint,
     ...(s.notice && { notice: s.notice }),
-    ...(host.live !== true && { live: host.live }),
-    mouse: t('Souris : tire le DMD pour le déplacer, jusque sur un autre écran ; tire un coin pour le redimensionner ; Alt maintenu : sans aimantation.'),
+    // La mise en garde sur la fenêtre du DMD et l'aide de la souris ne concernent que la page du DMD.
+    ...(host.live !== true && s.page === 'dmd' && { live: host.live }),
+    mouse: s.page === 'dmd' ? t('Souris : tire le DMD pour le déplacer, jusque sur un autre écran ; tire un coin pour le redimensionner ; Alt maintenu : sans aimantation.') : '',
   };
 }
 

@@ -350,10 +350,10 @@ test('miroir : le verrou d\'orientation refusé avant le plein écran est repris
   const page = loadMirror();
   page.run('mirror.available = true; mirror.choice = true; mirror.landscape = true;');
   page.fullscreenChange(true);
-  assert.deepEqual(page.locks, ['landscape'], 'fenêtre en paysage : paysage');
+  assert.deepEqual(page.locks, ['portrait'], 'fenêtre en paysage : la page reste en portrait (le fronton y est tourné)');
   page.run('mirror.landscape = false;');
   page.fullscreenChange(true);
-  assert.deepEqual(page.locks, ['landscape', 'portrait'], 'fenêtre en portrait : portrait');
+  assert.deepEqual(page.locks, ['portrait', 'portrait'], 'fenêtre en portrait : portrait');
 });
 
 test('miroir : sans miroir choisi, le plein écran ne touche pas à l\'orientation ; en sortir non plus', () => {

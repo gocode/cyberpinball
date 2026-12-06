@@ -7,7 +7,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { scriptFacts } from '../doctor';
+import { romBlockers, scriptFacts } from '../doctor';
 import { loadedRoms } from '../romalias';
 import { romMemoryNeeds } from '../romfirstboot';
 
@@ -70,4 +70,17 @@ test('mise en route : la ROM choisie ; sans choix sûr, toutes les présentes, j
   assert.deepEqual(needs(table(['tz_94h']), all, true), ['tz_94h']);
   assert.deepEqual(needs(table(['tz_94h', 'tz_92']), all, true), ['tz_94h', 'tz_92']);
   assert.equal(loadedRoms(table(['tz_92']), all)[0], 'tz_92');
+});
+
+test('diagnostic : le script choisit sa ROM, une autre ROM de son menu ne la remplace pas (CW1ao7oGoe, 06/12/2026)', () => {
+  const all = ['tz_94ch', 'tz_94h', 'tz_92'];
+  // Choix sûr : tz_94ch en tête ; seule tz_92.zip est là, PinMAME s'arrêtera sur « tz_94ch.rom NOT FOUND ».
+  const blockers = romBlockers(table(['tz_92']), all, undefined, true);
+  assert.deepEqual(blockers.map((f) => [f.code, f.rom]), [['romAlias', 'tz_94ch']], 'tz_92 est une révision voisine : alias proposé, la table ne démarre pas sans');
+  // La ROM choisie est là : rien à dire, même sans les autres.
+  assert.deepEqual(romBlockers(table(['tz_94ch']), all, undefined, true), []);
+  // Sans choix sûr, n'importe laquelle peut être jouée : comme avant.
+  assert.deepEqual(romBlockers(table(['tz_92']), all), []);
+  // Une seule ROM nommée : « choisie » ou non, rien ne change.
+  assert.deepEqual(romBlockers(table([]), ['mm_109c'], undefined, true).map((f) => f.code), ['romMissing']);
 });

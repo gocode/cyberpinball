@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { identifyVpsFile, pendingTableUpdate, readTableUpdateStore, tableUpdateKey, versionKey, writeTableUpdateStore, type TableUpdateRecord } from '../tableupdates';
+import { identifyVpsFile, pendingTableUpdate, readTableUpdateStore, tableUpdateKey, tableUpdateSeen, versionKey, writeTableUpdateStore, type TableUpdateRecord } from '../tableupdates';
 import { createVpsDb, loadVpsDb, type VpsGame } from '../vps';
 
 // JP's Space Cadet tel que VPS le donne le 30/11/2026 (identifiants, auteurs, versions, éditions, dates) :
@@ -48,13 +48,21 @@ test('mises à jour des tables : une version signée par le même auteur que tou
   assert.deepEqual(identifyVpsFile(SPACE_CADET, { title: 'Space Cadet', fileName: 'x.vpx', authors: ['Quelquun'] }), { kind: 'none' });
 });
 
-test('mises à jour des tables : la version reconnue est comparée, une version ignorée ne revient pas', () => {
+test('mises à jour des tables : la version reconnue est comparée ; vue, elle reste listée sans pastille', () => {
   const db = createVpsDb([SPACE_CADET]);
   const record: TableUpdateRecord = { size: 1, mtime: 1, gameId: 'fFQCNbNK', match: { kind: 'found', fileId: 'aHb-SNzjDs', by: 'score' }, version: '1.1' };
   const update = pendingTableUpdate(db, record, undefined);
   assert.equal(update?.latest.id, 'aHb-SNzjDs');
   assert.equal(update?.latest.version, '1.2');
-  assert.equal(pendingTableUpdate(db, { ...record, ignored: versionKey(update!.latest) }, undefined), undefined);
+  assert.equal(tableUpdateSeen(record, update!), false, 'jamais vue : pastille');
+  // Vue (liste ou écran de la table ouverts) : toujours en attente, mais plus de pastille.
+  const seen = { ...record, seen: versionKey(update!.latest) };
+  assert.equal(pendingTableUpdate(db, seen, undefined)?.latest.id, 'aHb-SNzjDs');
+  assert.equal(tableUpdateSeen(seen, update!), true);
+  // L'ancien « Ignorer cette version » vaut « vue ».
+  assert.equal(tableUpdateSeen({ ...record, ignored: versionKey(update!.latest) }, update!), true);
+  // Une version plus récente que celle vue rallume la pastille.
+  assert.equal(tableUpdateSeen({ ...record, seen: '1.1@1' }, update!), false);
   // La provenance notée à l'installation l'emporte.
   const source = { origin: 'VPS' as const, vpsGameId: 'fFQCNbNK', vpsFileId: 'sLvaS6Io', version: '6.9', installedAt: '2026-01-01' };
   assert.equal(pendingTableUpdate(db, record, source)?.latest.id, 'sLvaS6Io');

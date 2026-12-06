@@ -13,6 +13,18 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.6
 
+### 0.2.6-essai.58 · 2026-12-06
+
+- Front-end LEDs: strips described by a hand-written Cabinet.xml (all on the same DOF output because nothing matches the toys) light up again in the animations; the DOF output is only used to write Cabinet.xml.
+- LED animations menu: when strips are described but refused, it says why instead of "no strip described".
+- In-game menu: the list is now organised in sub-menus. "DMD settings" (position, size, format, saving) and "Sound settings" (all the volumes) each have their own page; "Back" (or Exit) returns to the main list, on the line that opened it.
+- In-game menu: new "Debug mode" sub-menu to show, hide or change the screen of the measurements without leaving the game (off, compact or detailed).
+- Phone mirror: the page now always stays locked in portrait; a 16:9 backglass is turned a quarter turn and enlarged to the maximum of the area: turn the phone to read it, the page does not move (it no longer switches to landscape). The lock is released when going back to the pad.
+- Table updates: once the "Table updates" list or a table's update screen has been opened, the red dots of those updates go out everywhere (gear, "Tables", list, "All tables", table sheet, in-game menu), even if nothing is installed. The updates stay listed, and only a newer version on VPS brings the dot back. The "Ignore this version" button, no longer needed, is gone.
+- Sound: when Windows renames an audio output (for example "Speakers (Realtek)" becomes "Speakers (2- Realtek)"), the front-end sound and the speaker test now still find it instead of falling back to the default output.
+- Log: a speaker test that stays silent now writes its cause (output not found, channels opened, outputs seen by Chromium).
+- The diagnosis no longer accepts a different ROM than the one the table's script plays: when the script picks its ROM (Twilight Zone offers three: tz_94ch, tz_94h, tz_92), that one must be present, otherwise the ROM is reported missing before you play.
+
 ### 0.2.6-essai.57 · 2026-12-06
 
 - Help texts no longer promise a MagnaSave button that does nothing: on a cabinet whose two MagnaSave buttons are Confirm and Back ("Interface buttons" step), screen banners and markers (players, leaderboards and daily tables tabs, list and actions, scrolling text, settings) now say F6 instead of MagnaSave, and a table's sheet no longer says "MagnaSave on the wheel" for favourites. Flippers, Confirm and Back are still enough to switch tabs.

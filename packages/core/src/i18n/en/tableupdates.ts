@@ -34,8 +34,6 @@ export const messages: Record<string, string> = {
   'Pourquoi': 'Why',
   'Récupérer la nouvelle version': 'Get the new version',
   'Ce qu’il faut pour cette version : rien n’est téléchargé sans toi': 'What this version takes: nothing is downloaded without you',
-  'Ignorer cette version': 'Ignore this version',
-  'La pastille part ; la version suivante sera signalée': 'The dot goes away; the next version will be flagged',
   'Ce n’est pas ma version': 'That’s not my version',
   'Choisir parmi les versions de ce jeu chez VPS': 'Choose from this game’s versions on VPS',
   'Probable': 'Likely',
@@ -58,7 +56,7 @@ export const messages: Record<string, string> = {
     'Each table is recognised once, from its author and version; after that, the VPS database is read again at most twice a day.',
   'La pastille mène de l’engrenage à « Tables › Mises à jour des tables » ; elle se voit aussi dans « Toutes les tables », sur la fiche et en partie.':
     'The dot leads from the gear to “Tables › Table updates”; it also shows in “All tables”, on the table’s sheet and in game.',
-  'Rien n’est téléchargé sans toi : récupère la nouvelle version, ignore-la ou corrige la version reconnue.':
-    'Nothing is downloaded without you: get the new version, ignore it or correct the recognised version.',
+  'Une fois la liste vue, la pastille s’éteint, même sans rien installer ; seule une version plus récente la rallume. Rien n’est téléchargé sans toi.':
+    'Once you have seen the list, the dot goes out, even if you install nothing; only a newer version brings it back. Nothing is downloaded without you.',
   'Menu système › Tables › Mises à jour des tables': 'System menu › Tables › Table updates',
 };

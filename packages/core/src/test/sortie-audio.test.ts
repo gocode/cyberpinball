@@ -81,6 +81,22 @@ test('invariant : une vue de page web posée dans une fenêtre est fermée avec 
   assert.ok(hosts >= 1, 'fenêtre « Récupérer » trouvée');
 });
 
+// Décembre 2026 (rapport YQsoJQDAq7) : Windows a renommé « Haut-parleurs (Realtek) » en « Haut-parleurs
+// (2- Realtek) » sans changer d'identifiant ; le nom enregistré ne trouvait plus la sortie de Chromium, et
+// le menu comme le test des haut-parleurs partaient sur la sortie par défaut. Tout script du rendu qui
+// retrouve une sortie d'après son nom Windows doit ignorer ce rang comme l'identifiant USB.
+test('invariant : un script du rendu qui retrouve une sortie par son nom ignore le rang « 2- » de Windows', () => {
+  const dir = path.join(APP, 'renderer');
+  let finders = 0;
+  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.js'))) {
+    const text = fs.readFileSync(path.join(dir, file), 'utf8');
+    if (!text.includes('[0-9a-f]{4}:[0-9a-f]{4}')) continue; // ne compare pas de nom de sortie
+    finders++;
+    assert.ok(text.includes('\\(\\d+- '), `${file} compare des noms de sortie sans ignorer le rang « 2- » de Windows : le son partirait sur la sortie par défaut`);
+  }
+  assert.ok(finders >= 4, 'les quatre scripts qui retrouvent une sortie sont vus');
+});
+
 // ---------------------------------------------------------------------------
 // Rendu réel du menu : menu-audio.js et library.js
 

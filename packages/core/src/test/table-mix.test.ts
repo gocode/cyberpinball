@@ -355,16 +355,18 @@ test('son de la table au menu des MagnaSave : les lignes, leurs bornes, et le br
   const keys = { previous: ['ShiftLeft'], next: ['ShiftRight'], confirm: ['Digit1'], exit: ['Escape'], up: ['ControlLeft'], down: ['ControlRight'] };
   const screen = { fingerprint: 'fp', label: '1', bounds: { x: 0, y: 0, width: 1920, height: 1080 } };
   const spot = { screen: 0, hidden: false, zone: { x: 0.3, y: 0.4, width: 0.4, height: 0.1, aspect: 4 } };
+  /** Menu ouvert sur le sous-menu « Son » : c'est là que vivent les lignes de volume. */
+  const soundMenu = () => ({ ...startDmdMenu(spot), page: 'sound' as const });
   const host: DmdMenuHost = { screens: [screen], keys, table: 'T', configuration: 'Borne', ownPlace: false, live: true, tableVolume: 100, tableVolumeNote: 'a', playfieldVolume: 195, playfieldVolumeNote: 'b', romGain: 100, romGainNote: 'd', pupVolume: 200, pupVolumeNote: 'c' };
   const names = (codes: string[]) => codes.join('/');
-  const lines = dmdMenuPanel(host, startDmdMenu(spot), names).sections.flatMap((x) => x.items);
+  const lines = dmdMenuPanel(host, soundMenu(), names).sections.flatMap((x) => x.items);
   const labels = lines.map((l) => l.label);
   assert.ok(labels.indexOf('Volume de la table') >= 0 && labels.indexOf('Volume de la table') < labels.indexOf('Volume des bruits'));
   assert.equal(lines.find((l) => l.label === 'Volume du PuP-Pack')?.value, '200 %');
-  const none = dmdMenuPanel({ ...host, tableVolume: undefined, pupVolume: undefined }, startDmdMenu(spot), names).sections.flatMap((x) => x.items.map((l) => l.label));
+  const none = dmdMenuPanel({ ...host, tableVolume: undefined, pupVolume: undefined }, soundMenu(), names).sections.flatMap((x) => x.items.map((l) => l.label));
   assert.ok(!none.includes('Volume de la table') && !none.includes('Volume du PuP-Pack'));
   const press = (label: string, code: string) => {
-    const s = startDmdMenu(spot);
+    const s = soundMenu();
     dmdMenuAction(host, s, { op: 'item', index: lines.find((l) => l.label === label)!.index });
     return dmdMenuKey(host, s, { code });
   };

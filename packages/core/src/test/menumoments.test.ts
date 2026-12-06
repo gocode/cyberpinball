@@ -240,6 +240,21 @@ test('sortie du menu : celle du fronton (musique de VPX), sinon celle du plateau
   assert.equal(menuAudioOutput(undefined), undefined);
 });
 
+test('sortie du menu : le nom actuel de Windows l’emporte sur le dernier nom enregistré (rapport YQsoJQDAq7)', () => {
+  // Windows a renommé « Haut-parleurs (Realtek) » en « Haut-parleurs (2- Realtek) », même identifiant :
+  // Chromium ne trouve plus le nom enregistré et le menu part sur la sortie par défaut.
+  const audio: CabinetAudio = {
+    outputs: [{ endpointId: '{0.0.0.00000000}.{AAA}', label: 'Haut-parleurs (Realtek)', lastSeen: { friendlyName: 'Haut-parleurs (Realtek)' } as ObservedAudioOutput }],
+    roles: { backglass: '{0.0.0.00000000}.{AAA}' },
+    playfieldMode: 'stereo',
+  };
+  const now = [{ endpointId: '{0.0.0.00000000}.{aaa}', friendlyName: 'Haut-parleurs (2- Realtek)' }];
+  assert.deepEqual(menuAudioOutput({ audio }, now), { role: 'backglass', friendlyName: 'Haut-parleurs (2- Realtek)' });
+  // Sortie absente aujourd'hui (écran éteint) ou relevé impossible : le dernier nom connu reste.
+  assert.deepEqual(menuAudioOutput({ audio }, []), { role: 'backglass', friendlyName: 'Haut-parleurs (Realtek)' });
+  assert.deepEqual(menuAudioOutput({ audio }, undefined), { role: 'backglass', friendlyName: 'Haut-parleurs (Realtek)' });
+});
+
 // ---------------------------------------------------------------------------
 // Médias de chaque moment, résolus sur le disque
 

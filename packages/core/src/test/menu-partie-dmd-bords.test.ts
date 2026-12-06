@@ -56,21 +56,27 @@ function stateOf({ screen, zone, rotation, keys = [], item }) {
   const general = { screen, zone, hidden: false };
   const host = { screens: SCREENS, keys: KEYS, table: 'Table inventée', configuration: 'Borne du salon', ownPlace: false, general, live: true };
   const s = core.startDmdMenu(general);
+  // La page du DMD est la plus longue du menu : c'est elle qui doit tenir à côté d'un grand DMD (les autres sont plus courtes).
+  s.page = 'dmd';
   for (const code of keys) core.dmdMenuKey(host, s, { code });
-  if (item !== undefined) s.item = item;
+  s.page = 'dmd';
+  if (item !== undefined) s.item = core.dmdMenuPanel(host, s, core.dmdMenuKeyNames(host.keys)).sections.flatMap((x) => x.items).find((l) => l.label === item).index;
   const panel = screen === 0 ? core.dmdMenuPanel(host, s, core.dmdMenuKeyNames(host.keys)) : undefined;
   return { screen, frame: core.dmdMenuFrame(host, s, screen), dirty: core.dmdMenuDirty(s), ...(panel && { panel, zone: { x: 0, y: 0, width: 1, height: 1 }, rotation }) };
 }
+
+const GENERAL = 'Revenir à la position générale';
 
 const CASES = {
   'bande-entiere': { screen: 1, zone: core.FULL_ZONE },
   'coin-haut-gauche': { screen: 1, zone: { x: 0, y: 0, width: 0.1, height: 0.1 } },
   'coin-bas-droit': { screen: 1, zone: { x: 0.9, y: 0.9, width: 0.1, height: 0.1 } },
-  'plateau-0': { screen: 0, zone: BAND, rotation: 0, item: 8 },
-  'plateau-90': { screen: 0, zone: BAND, rotation: 90, item: 8 },
-  'plateau-180': { screen: 0, zone: BAND, rotation: 180, item: 8 },
-  'plateau-270': { screen: 0, zone: BAND, rotation: 270, item: 8 },
-  'plateau-question': { screen: 0, zone: BAND, rotation: 0, keys: ['NumpadSubtract', 'Escape'] },
+  'plateau-0': { screen: 0, zone: BAND, rotation: 0, item: GENERAL },
+  'plateau-90': { screen: 0, zone: BAND, rotation: 90, item: GENERAL },
+  'plateau-180': { screen: 0, zone: BAND, rotation: 180, item: GENERAL },
+  'plateau-270': { screen: 0, zone: BAND, rotation: 270, item: GENERAL },
+  // Exit dans le sous-menu revient à la liste, le second pose la question ; la page du DMD reste affichée dessous.
+  'plateau-question': { screen: 0, zone: BAND, rotation: 0, keys: ['NumpadSubtract', 'Escape', 'Escape'] },
 };
 
 const MEASURE = '(' + (() => {
@@ -149,7 +155,8 @@ test('réglages en partie : DMD contre les bords ou sous le menu, tout reste à 
       assert.ok(found.selectedSeen, `${name} : ligne choisie hors de la liste`);
     }
     // Grand DMD sous le joueur ou au-dessus : aucune place à la hauteur du menu, il s'est raccourci.
-    for (const name of ['plateau-0', 'plateau-180', 'plateau-question']) assert.ok(cases[name]!.shortened, `${name} : le menu devait se raccourcir`);
+    // (Le cas « question » a un DMD rétréci et une page du DMD plus courte qu'avant les sous-menus : il tient sans se raccourcir, mais ne doit rien cacher, vérifié plus haut.)
+    for (const name of ['plateau-0', 'plateau-180']) assert.ok(cases[name]!.shortened, `${name} : le menu devait se raccourcir`);
     assert.ok(cases['plateau-question']!.leaving, 'la question « quitter sans enregistrer » est posée');
   } finally {
     removeTempDir(dir);

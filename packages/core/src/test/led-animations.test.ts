@@ -591,6 +591,7 @@ interface Controller {
   settings(): LedAnimationSettings;
   change(patch: Partial<LedAnimationSettings>): void;
   available(): boolean;
+  unavailable(): string | undefined;
   readonly running: boolean;
   dispose(): void;
 }
@@ -657,7 +658,7 @@ test(
   withDir(async (dir) => {
     const lines: string[] = [];
     const service = driver.createLedService({ simulated: true, manual: true, resumeDelayMs: 10 });
-    const config: { leds: CabinetLeds | undefined } = { leds: teensy([strip(), strip({ name: 'Autre', output: 2 })]) };
+    const config: { leds: CabinetLeds | undefined } = { leds: teensy([strip(), strip({ output: 2 })]) };
     const controller = animationsModule.createLedAnimations({
       service,
       dataDir: dir,
@@ -668,12 +669,12 @@ test(
       log: (line: string) => lines.push('échec ' + line),
       info: (line: string) => lines.push('info ' + line),
     });
-    // Deux bandes sur la même sortie DOF : rien ne s'allume, la raison est écrite une seule fois.
+    // Deux bandes de même nom : rien ne s'allume, la raison est écrite une seule fois.
     controller.update({ phase: 'menu' });
     controller.update({ phase: 'menu' });
     await settle();
     assert.equal(lines.length, 1, lines.join(' | '));
-    assert.match(lines[0]!, /^échec Animations des LED : bandes non pilotées \(\w+\) : .*Sortie DOF 1/);
+    assert.match(lines[0]!, /^échec Animations des LED : bandes non pilotées \(\w+\) : .*Deux bandes s’appellent/);
     assert.equal(service.status().state === 'running', false);
     // Corrigées : la liaison s'ouvre et dit ce qui y part.
     config.leds = teensy([strip()]);
@@ -690,6 +691,36 @@ test(
     assert.match(lines.at(-1)!, /coupées dans les réglages/);
     controller.dispose();
     await service.stop();
+  }),
+);
+
+test(
+  'Animations LED : des sorties DOF identiques (Cabinet.xml écrit à la main) n’empêchent pas de piloter les bandes',
+  withDir(async (dir) => {
+    // Toutes à la sortie DOF 1 : aucun toy ne correspond, mais les bandes sont sur le port série, sans DOF.
+    const b = bench(dir, teensy([strip({ name: 'A', output: 1 }), strip({ name: 'B', output: 2 }), strip({ name: 'C', output: 3 })]));
+    assert.equal(b.controller.available(), true);
+    assert.equal(b.controller.unavailable(), undefined);
+    b.controller.update({ phase: 'menu', tableKey: 'a.vpx', index: 0 });
+    await settle();
+    assert.equal(b.service.status().state, 'running');
+    b.controller.dispose();
+    await b.service.stop();
+  }),
+);
+
+test(
+  'Animations LED : des bandes refusées disent la vraie raison, aucune bande se distingue',
+  withDir(async (dir) => {
+    const b = bench(dir, teensy([strip({ height: 0 })]));
+    assert.equal(b.controller.available(), false);
+    assert.match(b.controller.unavailable() ?? '', /aucune LED/);
+    b.config.leds = teensy([]);
+    assert.equal(b.controller.unavailable(), undefined, 'aucune bande décrite : pas de raison à donner');
+    b.config.leds = undefined;
+    assert.equal(b.controller.unavailable(), undefined);
+    b.controller.dispose();
+    await b.service.stop();
   }),
 );
 

@@ -37,7 +37,7 @@ export function idleLabel(minutes: number): string {
 /** Ligne de résumé de l'entrée du menu qui mène à cet écran. */
 export function ledAnimationsSummary(animations: LedAnimations): string {
   const s = animations.settings();
-  if (!animations.available()) return t('Décris d’abord tes bandes de LED adressables');
+  if (!animations.available()) return animations.unavailable() ? t('Tes bandes de LED sont refusées : voir le détail') : t('Décris d’abord tes bandes de LED adressables');
   if (!s.enabled) return t('Éteintes');
   return t('{style} · {brightness} %', { style: ledStyleLabel(s.style), brightness: s.brightness });
 }
@@ -109,8 +109,13 @@ export function createLedAnimationsMenu(host: LedAnimationsMenuHost) {
     const colorId = ledFixedColorId(s.color);
     const sections: Built['sections'] = [];
     if (!animations.available()) {
+      const why = animations.unavailable();
       sections.push({
-        rows: [{ icon: 'alert', tone: 'warning', text: t('Aucune bande de LED adressables n’est décrite : les animations n’ont rien à allumer.'), detail: t('Décris-les dans « Bandes de LED adressables… », puis reviens ici.') }],
+        rows: [
+          why
+            ? { icon: 'alert', tone: 'warning', text: t('Les bandes de LED sont décrites, mais les animations ne peuvent pas les piloter : {why}', { why }), detail: t('Corrige-les dans « Bandes de LED adressables… », puis reviens ici.') }
+            : { icon: 'alert', tone: 'warning', text: t('Aucune bande de LED adressables n’est décrite : les animations n’ont rien à allumer.'), detail: t('Décris-les dans « Bandes de LED adressables… », puis reviens ici.') },
+        ],
       });
     }
     const actions: Action[] = [

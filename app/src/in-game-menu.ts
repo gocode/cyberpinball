@@ -23,6 +23,11 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
+  debugModeLabel,
+  debugScreenLabel,
+  nextDebugMode,
+  nextDebugScreen,
+  type DebugSettings,
   spaDmdValues,
   spaExtraDmdWindows,
   spaRegistryKey,
@@ -265,9 +270,11 @@ export function createInGameMenu(opts: {
   /** Le joueur vient d'ouvrir le menu (combinaison ou téléphone) : il le connaît, l'indice n'a plus lieu d'être (in-game-hint.ts). */
   opened?: () => void;
   /** Nouvelle version de la table chez VPS (table-updates.ts) : la ligne « Mise à jour disponible », et si le joueur l'a déjà demandée dans cette partie. */
-  tableUpdate?: (table: TableEntry) => { text: string; queued: boolean } | undefined;
+  tableUpdate?: (table: TableEntry) => { text: string; queued: boolean; seen: boolean } | undefined;
   /** Le joueur a choisi « Mise à jour disponible » : l'écran de mise à jour de la table s'ouvrira à la fin de la partie. */
   updateAfterGame?: (table: TableEntry) => void;
+  /** Mode débogage (debogage.ts) : le sous-menu « Mode débogage » du menu. Absent : sous-menu caché. */
+  debug?: () => { settings(): DebugSettings; update(change: Partial<DebugSettings>): void };
 }): InGameMenu {
   let game: InGameContext | undefined;
   let comboTimer: NodeJS.Timeout | undefined;
@@ -397,7 +404,8 @@ export function createInGameMenu(opts: {
       ...(pup && { pupVolume: pup.volume, pupVolumeNote: pup.note }),
       ...(outputs?.lines.length && { outputVolumes: outputs.lines.map((l) => ({ label: l.label, volume: l.volume, note: l.note })) }),
       ...(g.vision3d && { vision3d: vision3dLine(g.vision3d.state()), vision3dIntensity: g.vision3d.intensity() }),
-      ...(update && { update: { text: update.text, ...(update.queued && { queued: true }) } }),
+      ...(update && { update: { text: update.text, ...(update.queued && { queued: true }), ...(update.seen && { seen: true }) } }),
+      ...(opts.debug && { debug: debugLines(opts.debug().settings()) }),
     };
     const playfield = screens.findIndex((s) => s.fingerprint === g.cabinet.roles.playfield);
     const panel = Math.max(0, playfield);
@@ -537,6 +545,20 @@ export function createInGameMenu(opts: {
     } else if (typeof out === 'object' && 'intensity3d' in out && game.vision3d) {
       menu.host.vision3dIntensity = game.vision3d.nextIntensity();
       menu.state.notice = t('Intensité de la vue 3D : {v}. Bouge la tête pour juger ; Start pour la suivante.', { v: menu.host.vision3dIntensity });
+    } else if (typeof out === 'object' && 'debug' in out && opts.debug) {
+      const controller = opts.debug();
+      const now = controller.settings();
+      if (out.debug === 'mode') {
+        const mode = nextDebugMode(now.mode);
+        // Les mesures demandées depuis la partie doivent s'y voir : « Pendant les parties » est remis à oui si le joueur l'avait retiré.
+        controller.update({ mode, ...(mode !== 'off' && !now.inGame && { inGame: true }) });
+      } else controller.update({ screen: nextDebugScreen(now.screen) });
+      const after = controller.settings();
+      menu.host.debug = debugLines(after);
+      menu.state.notice =
+        after.mode === 'off'
+          ? t('Mode débogage désactivé : plus aucune mesure à l’écran.')
+          : t('Mesures {mode} sur l’écran {screen}. Les mesures de VPX lui-même (cadence de la table) ne viennent qu’aux parties lancées avec le mode allumé.', { mode: debugModeLabel(after.mode), screen: debugScreenLabel(after.screen) });
     } else if (typeof out === 'object' && 'update' in out) {
       opts.updateAfterGame?.(game.table);
       opts.log(`Réglages en partie (${game.table.id}) : écran de mise à jour demandé pour la fin de la partie.`); // i18n-ignore : journal
@@ -799,6 +821,11 @@ export function createInGameMenu(opts: {
 }
 
 /** « Recentrer la vue 3D » : possible quand la tête est suivie, sinon pourquoi (HeadTracker.state). */
+/** Les deux lignes du sous-menu « Mode débogage », telles que le menu les montre. */
+function debugLines(s: DebugSettings): { mode: string; screen: string } {
+  return { mode: debugModeLabel(s.mode), screen: debugScreenLabel(s.screen) };
+}
+
 function vision3dLine(state: string): true | string {
   if (state === 'tracking') return true;
   if (state === 'failed') return t('Le capteur de la Vision 3D ne répond pas : vois le journal de Cyber Pinball.');

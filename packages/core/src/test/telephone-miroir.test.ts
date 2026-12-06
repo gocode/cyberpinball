@@ -788,20 +788,22 @@ test('page du téléphone : aucun texte en miroir (ni aide ni attente), seulemen
   assert.equal(page.classes.has('hinting'), false);
 });
 
-test('page du téléphone : la page est verrouillée dans le sens de la fenêtre montrée, libérée au retour au pavé', async () => {
-  // Le fronton (paysage) : paysage ; TikTok sur le playfield (portrait) : portrait ; retour au pavé : libre.
+test('page du téléphone : la page reste verrouillée en portrait pendant le miroir, et le fronton 16:9 y est tourné au maximum de la place', async () => {
   const landscape = loadMirrorPage({ width: 400, height: 800 }, { width: 1920, height: 1080 });
   landscape.run('mirror.choice = false; mirrorChoose(true)');
-  assert.deepEqual(landscape.locks, ['portrait'], 'avant la première image : portrait');
   await landscape.frame();
-  assert.deepEqual(landscape.locks, ['portrait', 'landscape'], 'image en paysage : verrou en paysage');
+  assert.deepEqual(landscape.locks, ['portrait'], 'portrait, même pour une fenêtre en paysage');
+  assert.equal(landscape.run('mirror.turned'), true, 'le 16:9 est tourné d\'un quart de tour');
+  // Maximisé : l'image tournée occupe toute la largeur de la place (400) ; la borne prépare un 16:9 qui remplit la hauteur (800).
+  const r = landscape.run<{ w: number; h: number }>('mirrorBox()');
+  assert.deepEqual(r, { w: 800, h: 400 });
   landscape.run('mirrorChoose(false)');
-  assert.equal(landscape.locks.at(-1), 'unlock');
+  assert.equal(landscape.locks.at(-1), 'unlock', 'libérée au retour au pavé');
 
   const portrait = loadMirrorPage({ width: 400, height: 800 }, { width: 1080, height: 1920 });
   portrait.run('mirror.choice = false; mirrorChoose(true)');
   await portrait.frame();
-  assert.deepEqual(portrait.locks, ['portrait'], 'fenêtre en portrait : le portrait reste');
+  assert.deepEqual(portrait.locks, ['portrait']);
 });
 
 // ---------------------------------------------------------------------------

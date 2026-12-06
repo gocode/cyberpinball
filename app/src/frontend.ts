@@ -4212,9 +4212,10 @@ const inGameMenu = createInGameMenu({
   // Pas en invité : la mise à jour passe par la porte sheet.manage, comme sur la fiche.
   tableUpdate: (table) => {
     const update = guest.allows('sheet.manage') ? library.tableUpdate(table) : undefined;
-    return update && { text: update.reason, queued: updateAfterGame === table.id };
+    return update && { text: update.reason, queued: updateAfterGame === table.id, seen: !library.tableUpdateNew(table) };
   },
   updateAfterGame: (table) => (updateAfterGame = table.id),
+  debug: () => debug,
 });
 // Invitation reçue pendant la partie : carte discrète dans le coin du plateau (game-notice.ts).
 const gameNotices = createGameNotices({
@@ -5641,7 +5642,7 @@ export function startFrontend(): void {
   // Le veilleur de la relance par Start suit le Start relevé ; relancé ici s'il ne tourne pas (après une mise à jour).
   // Après l'ouverture : tasklist et le raccourci ne la retardent pas.
   setTimeout(applyRelaunchWatcher, RELAUNCH_SYNC_DELAY_MS).unref();
-  audioOutput = choose ? undefined : menuAudioOutput(cabinet)?.friendlyName;
+  audioOutput = choose ? undefined : menuAudioOutput(cabinet, audioOutputs())?.friendlyName;
   // Mode nuit : ce qu'un plantage a laissé (volume, config DOF) est remis, puis le mode se réapplique s'il est voulu.
   nightMode?.recover();
   // Partie de Pinball FX ou de Future Pinball arrêtée en route : la sortie par défaut de Windows d'avant est rendue.

@@ -1234,7 +1234,9 @@
     if (!nom) return '';
     try {
       const sorties = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
-      const trouvee = sorties.find((d) => d.label === nom || d.label.replace(/ \([0-9a-f]{4}:[0-9a-f]{4}\)$/i, '') === nom);
+      // Sans l'identifiant USB ni le rang « 2- » que Windows insère dans le nom (« Haut-parleurs (2- Realtek) »).
+      const nu = (n) => n.replace(/ \([0-9a-f]{4}:[0-9a-f]{4}\)$/i, '').replace(/\(\d+- /, '(');
+      const trouvee = sorties.find((d) => d.label === nom || nu(d.label) === nu(nom));
       return trouvee ? trouvee.deviceId : '';
     } catch {
       return '';
