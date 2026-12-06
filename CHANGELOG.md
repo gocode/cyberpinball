@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.2.6
 
+### 0.2.6-essai.65 · 2026-12-06
+
+- Borne lancée au démarrage de Windows : un écran qui se présente après Cyber Pinball ne laisse plus « Écrans à revoir » à l'écran. Au démarrage, les écrans ont jusqu'à 30 s pour se présenter (journal : « Écran attendu », « Écran apparu après N s ») ; si l'écran arrive plus tard, le blocage se lève seul et le menu revient, sans rien écrire dans le VPinballX.ini ni changer la configuration tant que l'écran manque.
+- La demande de fiche en français est maintenant offerte pour toute table sans fiche publiée, même sans texte de règles, et aussi pour une table qui a déjà son guide (Retour vers le futur) : la feuille anglaise trouvée, Pinball Primer comprise, accompagne la demande pour être traduite.
+- Console d'administration, onglet Train : chaque branche s'affiche d'abord par le titre de sa session, le nom de la branche restant dessous en petit.
+
 ### 0.2.6-essai.64 · 2026-12-06
 
 - Règles en partie, tir par tir : sur une page du guide, le lanceur regarde les tirs un à un (dans l'ordre où on les joue). Le tir choisi s'allume sur le plateau, les autres s'effacent, et sa fiche (rôle, conseils, mentions ailleurs dans le guide) remplace le texte de la page. Après le dernier tir, le lanceur passe à la page suivante ; un MagnaSave ramène à la page entière.

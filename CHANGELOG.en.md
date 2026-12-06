@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.6
 
+### 0.2.6-essai.65 · 2026-12-06
+
+- Cabinet launched at Windows startup: a screen that shows up after Cyber Pinball no longer leaves "Screens to review" on display. At startup the screens get up to 30 s to appear (log: "Écran attendu", "Écran apparu après N s"); if the screen arrives later, the block clears by itself and the menu comes back, with nothing written to VPinballX.ini and no configuration changed while the screen is missing.
+- The request for a French rules sheet is now offered for every table without a published sheet, even with no rules text, and also for a table that already has its built-in guide (Back to the Future): the English sheet found, Pinball Primer included, goes with the request to be translated.
+- Administration console, Train tab: each branch is shown first by its session's title, with the branch name kept below in small type.
+
 ### 0.2.6-essai.64 · 2026-12-06
 
 - In-game rules, shot by shot: on a guide page, the plunger button looks at the shots one by one (in the order you play them). The chosen shot lights up on the playfield, the others fade, and its card (role, tips, mentions elsewhere in the guide) replaces the page text. After the last shot, the plunger moves on to the next page; a MagnaSave button returns to the whole page.
