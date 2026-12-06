@@ -8,6 +8,7 @@ import type { ScriptFacts } from './doctor';
 import { safeName, type FileOp } from './fileops';
 import { expectedPackNames } from './puppack';
 import { PUP_FOLDER } from './pupdisabled';
+import { ROM_ORIGIN_SUFFIX } from './romadjust';
 import { nameKey } from './tablefiles';
 import { parseTableName, readInfo, type TableInfoFile } from './tables';
 
@@ -142,7 +143,8 @@ export function inheritedParts(from: string, facts: ScriptFacts | undefined, to:
   };
   const roms = facts?.roms ?? [];
   add('rom', path.join('pinmame', 'roms'), roms.map((r) => `${r}.zip`));
-  add('nvram', path.join('pinmame', 'nvram'), roms.map((r) => `${r}.nv`));
+  // With the memory, the copy kept before Cyber Pinball changed its settings (romadjust.ts).
+  add('nvram', path.join('pinmame', 'nvram'), roms.flatMap((r) => [`${r}.nv`, `${r}.nv${ROM_ORIGIN_SUFFIX}`]));
   add('pinmame', path.join('pinmame', 'cfg'), roms.map((r) => `${r}.cfg`));
   if (roms.length) add('pinmame', 'pinmame', ['alias.txt']);
   add('serum', path.join('pinmame', 'altcolor'), roms);

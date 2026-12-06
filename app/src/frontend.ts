@@ -527,6 +527,7 @@ import { startNightButton, type NightButton } from './modenuit-bouton';
 import { createNightModeMenu } from './modenuit-menu';
 import { createBallCounts } from './ball-count';
 import { createRomVolumes } from './rom-volume';
+import { createRomAdjust, romAdjustControl } from './rom-adjust';
 import { createTableScores } from './table-scores';
 import { createTableRankings, playerStatus } from './table-rankings';
 import { createRemoteRanks } from './remote-ranks';
@@ -1768,6 +1769,15 @@ const teamThreads = createTeamThreads({
 // Volume de la ROM (rom-volume.ts) : lu sur la fiche, réglé dans « Réglages de cette table », posé avant
 // la partie. Déclaré avant la bibliothèque, qui le lit ; les ROM d'après le script déjà lu de la table.
 const romVolumes = createRomVolumes({ dataDir: loc.dataDir, romsOf: (table) => cachedScript(table.file, loc.dataDir)?.roms ?? [], sharedPinmame: () => (loc.root ? path.join(loc.root, 'pinmame') : undefined), log: (line) => console.log(line) });
+// Réglages de la ROM (rom-adjust.ts), mêmes ROM : jamais écrits pendant qu'une partie (le double d'une
+// partie entre amis compris) ou un premier démarrage de ROM tourne, PinMAME les réécrirait en s'arrêtant.
+const romAdjust = createRomAdjust({
+  dataDir: loc.dataDir,
+  romsOf: (table) => cachedScript(table.file, loc.dataDir)?.roms ?? [],
+  sharedPinmame: () => (loc.root ? path.join(loc.root, 'pinmame') : undefined),
+  busy: () => remoteBusy() ?? (desktop.active || romFirstBoot?.active() === true ? t('La mémoire de la ROM sert en ce moment') : undefined),
+  log: (line) => console.log(line),
+});
 // Aperçus du cadrage rendus par VPX (framing-preview.ts) et style de la borne : déclarés avant la bibliothèque, qui les
 // lit (Point de vue d'une table), et l'écran « Cadrage des tables » (cadrage-menu.ts).
 const framingHost = {
@@ -3899,6 +3909,10 @@ function newsReach(target: NewsReach, back: () => void): { run?: () => void; gon
         if (table.emulator !== 'vpx') return { gone: t('Indisponible : choisis une table VPX sur la roue') };
         return { run: () => library.openColors(table, back) };
       }
+      if (target.part === 'machine') {
+        if (table.emulator !== 'vpx') return { gone: t('Indisponible : choisis une table VPX sur la roue') };
+        return { run: () => openVpxSettings(table, true) };
+      }
       if (target.part === 'credits') return { run: () => library.credits.open(table) };
       if (target.part === 'scores') return { run: () => library.openScores(table, 'world', 'week', back) };
       return { run: () => library.openSheet(table) };
@@ -3981,7 +3995,7 @@ const tableScores = createTableScores({
 const tableRankings = createTableRankings({
   net: socialNet,
   versionOf: (table) => liveGames.versionOf(table),
-  ballsOf: async (table) => (await ballCounts.of(table))?.balls,
+  ballsOf: async (table) => (await ballCounts.ranked(table))?.balls,
   // Le niveau de ma ligne : mes XP d'aujourd'hui (le suivi du niveau, créé plus bas, n'est lu qu'à l'affichage).
   myXp: () => levelTracker.state().xp,
   changed: () => (library.isActive() ? library.changed() : broadcast()),
@@ -8020,7 +8034,7 @@ async function publishScores(table: TableEntry, kept: readonly PlayedScore[], mu
   if (vpxInstall(loc)?.trial) return void console.log(`Classements (${table.id}) : non publiés, partie jouée avec le VPX d'essai.`); // i18n-ignore : journal
   const board = boardKey(await liveGames.versionOf(table));
   if (!board) return;
-  const balls = (await ballCounts.of(table))?.balls;
+  const balls = (await ballCounts.ranked(table))?.balls;
   for (const p of solo) {
     const sent = socialNet.publishScore({ board, ...(balls ? { balls } : {}), table: presenceTable(table), score: p.score, at: p.at, how: p.how });
     if (sent) console.log(`Classements (${table.id}) : ${p.score} publié (${balls ? `${balls} billes` : 'billes inconnues'}).`); // i18n-ignore : journal
@@ -8100,7 +8114,7 @@ async function noteChallengeScores(table: TableEntry, kept: readonly PlayedScore
   try {
     const board = boardKey(await liveGames.versionOf(table));
     if (!board) return;
-    const balls = (await ballCounts.of(table))?.balls;
+    const balls = (await ballCounts.ranked(table))?.balls;
     challengeService.gamePlayed({ board, ...(balls ? { balls } : {}) }, solo.map((p) => p.score));
   } catch (error) {
     console.log(`Défis (${table.id}) : scores non comptés (${(error as Error).message}).`); // i18n-ignore : journal
@@ -8127,7 +8141,7 @@ function loadingObjectiveFor(table: TableEntry | undefined): LoadingObjectiveVie
 async function showGameReturn(table: TableEntry, report: GameReport, since: Date): Promise<void> {
   try {
     const board = boardKey(await liveGames.versionOf(table));
-    const balls = board ? (await ballCounts.of(table))?.balls : undefined;
+    const balls = board ? (await ballCounts.ranked(table))?.balls : undefined;
     const fresh = tables.find((x) => x.id === table.id) ?? table;
     if (gameReturn.report({ table: fresh, ...(board ? { version: { board, ...(balls ? { balls } : {}) } } : {}), since, report })) broadcast();
   } catch (error) {
@@ -8141,7 +8155,7 @@ async function notePlayedVersion(table: TableEntry): Promise<void> {
   try {
     const board = boardKey(await liveGames.versionOf(table));
     if (!board) return;
-    const balls = (await ballCounts.of(table))?.balls;
+    const balls = (await ballCounts.ranked(table))?.balls;
     dailyTables.gamePlayed(table, { board, ...(balls ? { balls } : {}) });
   } catch (error) {
     console.log(`Tables du jour (${table.id}) : partie non comptée (${(error as Error).message}).`); // i18n-ignore : journal
@@ -8757,14 +8771,14 @@ function installVcRuntime(): void {
  * Réglages de VPX par-dessus le menu (ou la fiche) : généraux, ou propres à une
  * table. Le focus revient au playfield à la fermeture.
  */
-function openVpxSettings(table?: TableEntry): void {
+function openVpxSettings(table?: TableEntry, openRom = false): void {
   const playfield = windows.get('playfield');
   const target = table ? ({ scope: 'table', table } as const) : ({ scope: 'global' } as const);
   // Réglages généraux : rien d'une table sur les écrans de la borne ; réglages d'une table : ses médias.
   vpxSettingsOpen = { about: table };
   broadcast();
   // À la fermeture de l'application, le playfield peut être détruit avant les réglages.
-  void openSettings(target, { bounds: playfield?.getBounds(), rotation, onClose: () => playfield && !playfield.isDestroyed() && playfield.focus(), ...(table ? { romVolume: romVolumeControl(table, romVolumes) } : {}) }).then(() => {
+  void openSettings(target, { bounds: playfield?.getBounds(), rotation, onClose: () => playfield && !playfield.isDestroyed() && playfield.focus(), ...(table ? { romVolume: romVolumeControl(table, romVolumes), romAdjust: romAdjustControl(table, romAdjust), openRom } : {}) }).then(() => {
     vpxSettingsOpen = undefined;
     broadcast();
   });

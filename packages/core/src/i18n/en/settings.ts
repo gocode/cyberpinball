@@ -260,7 +260,7 @@ export const messages: Record<string, string> = {
   'Réglages de VPX': 'VPX settings',
   Essentiels: 'Essentials',
   Avancé: 'Advanced',
-  'Flippers : se déplacer · Valider : {start} · Retour : {exit} · Suppr : valeur par défaut · Tab : onglet · MagnaSave : faire défiler le détail': 'Flippers: move · Confirm: {start} · Back: {exit} · Delete: default value · Tab: tab · MagnaSave: scroll the details',
+  'Flippers : se déplacer · Valider : {start} · Retour : {exit} · Suppr : {reset} · Tab : onglet · MagnaSave : faire défiler le détail': 'Flippers: move · Confirm: {start} · Back: {exit} · Delete: {reset} · Tab: tab · MagnaSave: scroll the details',
   'changer d’onglet': 'switch tab',
   modifier: 'edit',
   'revenir aux sections': 'back to sections',

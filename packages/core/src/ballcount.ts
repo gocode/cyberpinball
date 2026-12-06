@@ -29,6 +29,18 @@ export type BallSource = 'script' | 'service' | 'rom';
 export interface BallCount {
   balls: number;
   source: BallSource;
+  /** Lu à sa place déduite (wpcBareAdjustments) : la carte ne détaille pas le réglage. */
+  deduced?: true;
+}
+
+/**
+ * Le nombre de billes qui range un score en ligne (classements, défis, tables du jour). Sur une ROM
+ * à carte non détaillée, les parties à 3 billes restent « billes inconnues », comme avant qu'on
+ * sache y lire ce réglage : leurs classements ne se coupent pas en deux ; tout autre nombre les en
+ * sort. La partie entre amis, elle, compare le nombre lu tel quel.
+ */
+export function rankingBalls(count: BallCount | undefined): BallCount | undefined {
+  return count?.deduced && count.balls === 3 ? undefined : count;
 }
 
 // ---------------------------------------------------------------------------
@@ -132,14 +144,43 @@ export function romBallsEntry(memory: RomMemory): AdjustmentEntry | undefined {
 }
 
 /**
+ * WPC dont la carte situe le bloc « Adjustments » (sa somme de contrôle) sans détailler aucun
+ * réglage : l'adresse du début de ce bloc. Les réglages courants y sont à la même distance que dans
+ * les 71 cartes WPC détaillées (billes +2, avertissements avant tilt +4, extra balls au plus +6),
+ * mesuré le 05/12/2026 et prouvé au banc libpinmame.
+ */
+export function wpcBareAdjustments(memory: RomMemory): number | undefined {
+  const map = memory.map as RomMemory['map'] & { _metadata?: { validation?: { checksum?: { label?: unknown; start?: unknown; end?: unknown }[] } } };
+  if (!/^williams-wpc/i.test(String(map._metadata?.platform ?? '')) || Object.keys(map.adjustments ?? {}).length) return undefined;
+  const block = map._metadata?.validation?.checksum?.find((c) => c.label === 'Adjustments');
+  const start = num(block?.start);
+  const end = num(block?.end);
+  return start !== undefined && end !== undefined && end - start >= 63 ? start : undefined;
+}
+
+/**
  * Billes par partie d'après la carte de la ROM et son .nv (undefined : pas de .nv, la ROM part
  * de son réglage d'usine). Seuls les réglages en octets entiers d'une seule zone de NVRAM se
  * lisent ; une carte qui ne décrit pas ce réglage, ou un encodage inconnu : rien.
  */
 export function romBallsPerGame(memory: RomMemory, nv: Buffer | undefined): number | undefined {
   const entry = romBallsEntry(memory);
-  if (!entry) return undefined;
+  if (!entry) return deducedBalls(memory, nv);
   if (!nv) return isBallCount(entry.default) ? entry.default : undefined;
+  const value = readEntry(memory, nv, entry);
+  return isBallCount(value) ? value : undefined;
+}
+
+/** Les billes d'une WPC à carte non détaillée, si le début du bloc a bien la forme attendue. */
+function deducedBalls(memory: RomMemory, nv: Buffer | undefined): number | undefined {
+  const block = wpcBareAdjustments(memory);
+  if (block === undefined || !nv) return undefined;
+  const [balls, tilt, extra] = [2, 4, 6].map((delta) => readEntry(memory, nv, { start: block + delta, length: 2, encoding: 'int' }));
+  return isBallCount(balls) && isBallCount(tilt) && extra !== undefined && extra <= 10 ? balls : undefined;
+}
+
+/** La valeur entière d'un réglage dans le .nv. */
+function readEntry(memory: RomMemory, nv: Buffer, entry: AdjustmentEntry): number | undefined {
   const start = num(entry.start);
   const length = num(entry.length) ?? 1;
   const nvram = (memory.platform.memory_layout ?? []).filter((r) => r.type === 'nvram');
@@ -157,7 +198,7 @@ export function romBallsPerGame(memory: RomMemory, nv: Buffer | undefined): numb
   if (entry.encoding === 'int') value = ordered.reduce((n, b) => n * 256 + b, 0);
   else if (entry.encoding === 'bcd') value = ordered.reduce((n, b) => n * 100 + (b >> 4) * 10 + (b & 15), 0);
   else return undefined;
-  return isBallCount(value) ? value : undefined;
+  return value;
 }
 
 export interface MemoryMapOptions {
@@ -232,7 +273,7 @@ export async function tableBallCount(input: BallCountInput): Promise<BallCount |
   for (const rom of input.roms) {
     const memory = await input.memory(rom);
     const balls = memory ? romBallsPerGame(memory, input.nv(rom)) : undefined;
-    if (balls) return { balls, source: 'rom' };
+    if (balls) return { balls, source: 'rom', ...(romBallsEntry(memory!) ? {} : { deduced: true as const }) };
   }
   if (input.roms.length || !input.script) return undefined;
   const setting = scriptBallSetting(input.script);

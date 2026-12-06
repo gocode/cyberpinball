@@ -9,6 +9,10 @@ its own language before installing, and in the GitHub release. Short sentences, 
 
 ## 0.2.6
 
+- Machine settings, table by table: in "Settings for this table", the new "Machine" tab shows the ROM settings a player cares about (balls per game, tilt warnings, extra balls, replay, language, free play, then the game's own settings), with their value and factory value, without the service menu. Available for Williams WPC and Stern SAM tables whose ROM is documented well enough; otherwise the tab says why.
+- The ROM file is never changed: the settings live in its memory. Before your first change, Cyber Pinball keeps a copy of it; you can go back to that original or to the factory values, and your high scores stay.
+- "Balls per game" warns you: any number other than 3 takes your scores off the live ranking of 3-ball games with friends.
+- For less documented Williams WPC tables, the tab offers a few common settings (balls, tilt warnings, extra balls), without factory values; replay and language too for Medieval Madness, Monster Bash, The Addams Family and Twilight Zone (tested ROM versions). Their games played with a number of balls other than 3 are ranked separately.
 - Rules of a table with no French sheet: "Request the French sheet" (MagnaSave, F6 or the mouse, in "Flyer and rules"). A screen lists what is sent first: the game, the table version, its rule text and the position of the playfield elements; no personal data, no image, no table file.
 - French sheets published by the team download on their own and come first in the rules, with the shots numbered on the playfield when the table allows it, as text otherwise; a sheet not yet reviewed says so.
 - Adding many tables at once (taken from another installation) no longer freezes the front-end for several minutes: the installation plan is computed aside, and the flippers keep responding.

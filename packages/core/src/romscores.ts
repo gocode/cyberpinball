@@ -486,6 +486,54 @@ export function writeRomVolume(memory: RomMemory, nv: Buffer, value: number): { 
   return { ok: true, data: out };
 }
 
+// ---------------------------------------------------------------------------
+// Des octets quelconques de la mémoire (romadjust.ts : les réglages de la ROM)
+
+/** Place d'un descripteur de la carte dans le .nv ; undefined hors de la NVRAM ou en demi-octets. */
+export function romPlace(memory: RomMemory, nv: Buffer, d: { start?: unknown; end?: unknown; length?: unknown; nibble?: unknown }): { at: number; length: number } | undefined {
+  return (d.nibble ?? 'both') === 'both' ? place(parts(memory), d, nv) : undefined;
+}
+
+/** Une somme de contrôle connue couvre-t-elle chacun de ces octets ? */
+export function romProtected(memory: RomMemory, nv: Buffer, at: number, length: number): boolean {
+  const sums = checksums(parts(memory), nv);
+  for (let i = at; i < at + length; i++) if (!sums.some((c) => c.at <= i && i < c.at + c.length)) return false;
+  return true;
+}
+
+/**
+ * La mémoire avec ces octets, copies en miroir et sommes de contrôle refaites ; relue avant d'être
+ * rendue. Refusé quand un octet écrit n'est couvert par aucune somme connue, ou quand un bloc
+ * touché a déjà une somme fausse (la refaire validerait des octets que la ROM rejetait).
+ */
+export function writeRomBytes(memory: RomMemory, nv: Buffer, writes: readonly { at: number; bytes: Uint8Array }[]): { ok: true; data: Buffer } | { ok: false; reason: string } {
+  const p = parts(memory);
+  const out = Buffer.from(nv);
+  for (const w of writes) {
+    if (w.at < 0 || w.at + w.bytes.length > out.length) return { ok: false, reason: t('mémoire de la ROM trop courte') };
+    if (!romProtected(memory, nv, w.at, w.bytes.length)) return { ok: false, reason: t('aucune somme de contrôle connue ne protège ce réglage') };
+    out.set(w.bytes, w.at);
+  }
+  const written = writes.map((w) => ({ at: w.at, length: w.bytes.length }));
+  copyMirrors(p, out, written);
+  const changed = [...out.keys()].filter((i) => out[i] !== nv[i]);
+  if (!changed.length) return { ok: true, data: out };
+  const touched = checksums(p, out).filter((c) => changed.some((i) => c.at <= i && i < c.at + c.length));
+  const valid = (buf: Buffer, c: (typeof touched)[number]) => buf.length >= c.sumAt + c.bits / 8 && checksumOf(buf, c) === storedChecksum(p, buf, c);
+  const broken = touched.find((c) => !valid(nv, c));
+  if (broken) return { ok: false, reason: t('somme de contrôle déjà fausse dans « {block} » : la ROM remettrait ces réglages', { block: broken.label || '?' }) };
+  for (const c of touched) {
+    const sum = checksumOf(out, c);
+    if (c.bits === 8) out[c.sumAt] = sum;
+    else if (p.little) out.writeUInt16LE(sum, c.sumAt);
+    else out.writeUInt16BE(sum, c.sumAt);
+  }
+  // Une copie en miroir qui contient la somme reçoit la nouvelle.
+  copyMirrors(p, out, written);
+  if (touched.some((c) => !valid(out, c)) || writes.some((w) => !out.subarray(w.at, w.at + w.bytes.length).equals(Buffer.from(w.bytes)))) return { ok: false, reason: t('relecture différente après écriture') };
+  return { ok: true, data: out };
+}
+
 /**
  * Pourquoi la carte d'une ROM n'est pas en cache (journal du relevé en direct, 26/11/2026 : une table
  * originale n'était pas relevée sans un mot) : `no-index`, l'index des cartes jamais téléchargé ;

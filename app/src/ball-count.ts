@@ -1,13 +1,14 @@
 // Nombre de billes par partie d'une table installée (packages/core/src/ballcount.ts) : sa ROM
 // (le .nv à côté de la table, sinon dans le dossier PinMAME commun, lu d'après la carte de Pinball
 // Memory Maps, en cache dans <données>\cache\cartes-memoire), sinon son script et ses réglages
-// enregistrés (VPReg.stg). Calculé à la demande, pour la partie en direct ; jamais deviné.
+// enregistrés (VPReg.stg). Calculé à la demande, pour la partie en direct et les classements ; jamais
+// deviné.
 //
 // Sans electron à l'exécution : les tests du cœur le chargent avec un faux téléchargement.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { loadedRoms, loadRomMemory, readVpReg, readVpxScript, tableBallCount, vpRegFile, type BallCount, type MemoryMapOptions, type TableEntry } from '@cyberpinball/core';
+import { loadedRoms, loadRomMemory, rankingBalls, readVpReg, readVpxScript, tableBallCount, vpRegFile, type BallCount, type MemoryMapOptions, type TableEntry } from '@cyberpinball/core';
 
 export interface BallCountsOptions {
   dataDir: string;
@@ -17,10 +18,15 @@ export interface BallCountsOptions {
   fetch?: MemoryMapOptions['fetch'];
 }
 
-export function createBallCounts(opts: BallCountsOptions): { of(table: TableEntry): Promise<BallCount | undefined> } {
+export function createBallCounts(opts: BallCountsOptions): {
+  /** Ce que la table joue : la partie entre amis compare ce nombre. */
+  of(table: TableEntry): Promise<BallCount | undefined>;
+  /** Ce qui range un score en ligne (rankingBalls). */
+  ranked(table: TableEntry): Promise<BallCount | undefined>;
+} {
   const cacheDir = path.join(opts.dataDir, 'cache', 'cartes-memoire');
-  return {
-    async of(table) {
+  const counts = {
+    async of(table: TableEntry) {
       try {
         // Le jeu que PinMAME charge (alias.txt de la table) : sa mémoire et sa carte, pas celles du nom demandé.
         const roms = loadedRoms(table.folder, opts.romsOf?.(table) ?? []);
@@ -46,4 +52,5 @@ export function createBallCounts(opts: BallCountsOptions): { of(table: TableEntr
       }
     },
   };
+  return { of: counts.of, ranked: async (table) => rankingBalls(await counts.of(table)) };
 }
