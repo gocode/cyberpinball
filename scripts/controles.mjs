@@ -174,10 +174,12 @@ function diagnosticNonRattaches(nonRattaches, log) {
  * Une série arrêtée au plafond n'est pas refaite (elle prendrait le même temps) : ses fichiers figés sont nommés.
  * Un second passage vert est noté comme instable du lanceur (registre commun), pas comme un échec.
  */
-export async function runSerie({ cwd, files, log, genre = 'rapides', timeoutMs, say = () => {} }) {
+export async function runSerie({ cwd, files, log, genre = 'rapides', timeoutMs, say = () => {}, concurrence }) {
   let result;
   for (let essai = 1; essai <= 2; essai++) {
-    const args = [...NODE_TEST_ARGS, ...reporterArgs(cwd, genre), `--test-timeout=${TEST_TIMEOUT_MS}`, ...files.map((f) => path.relative(cwd, f))];
+    // `concurrence` : fichiers lancés en même temps au plus (1 = un par un, pour confirmer un échec sans charge).
+    const limite = concurrence ? [`--test-concurrency=${concurrence}`] : [];
+    const args = [...NODE_TEST_ARGS, ...reporterArgs(cwd, genre), `--test-timeout=${TEST_TIMEOUT_MS}`, ...limite, ...files.map((f) => path.relative(cwd, f))];
     const logFile = essai === 1 ? log : log.replace(/\.txt$/, '-2.txt');
     const debut = Date.now();
     const r = await run(process.execPath, args, { cwd, log: logFile, timeoutMs });

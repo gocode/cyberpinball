@@ -194,7 +194,7 @@ export function etatVerifie(cwd) {
  * échecs nommés sont rejoués (compilation, traductions et audit sans les tests, puis les fichiers de test en échec,
  * chacun deux fois s'il tombe : un fichier qui passe à la seconde fois n'accuse personne), jamais la suite.
  */
-export async function recheckFailures({ cwd, failures, say = () => {} }) {
+export async function recheckFailures({ cwd, failures, say = () => {}, concurrence }) {
   const files = failures.filter((f) => /\.test\.m?js$/.test(f)).map((f) => path.basename(f));
   const steps = failures.filter((f) => !/\.test\.m?js$/.test(f));
   const controles = await runControles({ cwd, say: () => {}, tests: false });
@@ -204,7 +204,7 @@ export async function recheckFailures({ cwd, failures, say = () => {} }) {
   let wanted = collectTests(cwd).filter((x) => files.includes(x.name));
   if (wanted.some((x) => x.slow)) ensureElectron(cwd, say);
   for (let essai = 1; essai <= 2 && wanted.length; essai++) {
-    const r = await runSerie({ cwd, files: wanted.map((x) => x.file), log: path.join(cwd, 'tmp', `recherche-${essai}.txt`), genre: 'lents', timeoutMs: TEST_TIMEOUT_MS + 60_000, say });
+    const r = await runSerie({ cwd, files: wanted.map((x) => x.file), log: path.join(cwd, 'tmp', `recherche-${essai}.txt`), genre: 'lents', timeoutMs: TEST_TIMEOUT_MS + 60_000, say, concurrence });
     if (r.code === 0) return [...new Set(still)];
     const names = r.failing.length ? r.failing.map((x) => path.basename(x)) : wanted.map((x) => x.name);
     wanted = wanted.filter((x) => names.includes(x.name));

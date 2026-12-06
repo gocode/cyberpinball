@@ -12,7 +12,7 @@ import * as path from 'node:path';
 import {
   REPRISES_MAX, certifiedBy, decisionReprise, enqueueMerge, mergeQueued, publishGrouped, readMergeQueue, readRefus, refusBrief, refusStatus, releaseEnLigne, trainStatus, unverifiedProblem,
 } from './publication-groupee.mjs';
-import { mainBusy, readJson, writeJson } from './coordination.mjs';
+import { mainBusy, readFlaky, readJson, writeJson } from './coordination.mjs';
 
 function makeRepo() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-train-'));
@@ -82,8 +82,8 @@ function trainBench({ verdict, envoi = async () => true, duringVerify = () => {}
     if (r === 'illisible') return { ok: false, failures: ['(sortie illisible)'], flaky: [], illisible: true };
     return { ok: false, failures: ['rouge.test.mjs'], flaky: [], details: [{ file: 'rouge.test.mjs', details: [{ name: 'tient', error: 'attendu vert' }] }] };
   };
-  const recheck = async ({ cwd, failures }) => {
-    rechecks.push({ sha: headOf(cwd), failures });
+  const recheck = async ({ cwd, failures, concurrence }) => {
+    rechecks.push({ sha: headOf(cwd), failures, concurrence });
     return rouge(cwd) ? ['rouge.test.mjs'] : [];
   };
   const publish = (_main, args, { validate }) => {
@@ -180,8 +180,10 @@ test('train : la branche fautive est trouvée sur les préfixes du lot, écarté
     assert.equal(verifies.length, 2, bench.said.join('\n'));
     assert.notEqual(verifies[1].sha, verifies[0].sha);
     assert.equal(verifies[0].mainHead, avant, 'proto/ecrans n\'a pas avancé sur un lot rouge');
-    // Recherche : le préfixe 0, puis la dichotomie ; seuls les fichiers en échec sont rejoués.
-    assert.ok(rechecks.length >= 2 && rechecks.length <= 3, `${rechecks.length} recherches`);
+    // Confirmation sur le lot entier (un fichier à la fois), puis le préfixe 0 et la dichotomie ; seuls les fichiers en échec sont rejoués.
+    assert.ok(rechecks.length >= 3 && rechecks.length <= 4, `${rechecks.length} recherches`);
+    assert.equal(rechecks[0].concurrence, 1, 'la confirmation rejoue un fichier à la fois');
+    assert.equal(rechecks[0].sha, verifies[0].sha, 'la confirmation porte sur le lot entier');
     assert.ok(rechecks.every((r) => r.failures.length === 1 && r.failures[0] === 'rouge.test.mjs'));
     // b écartée, a et c fusionnées et publiées ; b n'est jamais entrée dans proto/ecrans.
     assert.equal(isAncestor(main, b), false);
@@ -203,6 +205,32 @@ test('train : la branche fautive est trouvée sur les préfixes du lot, écarté
     // Reconfiée, la branche n'est plus refusée.
     enqueueMerge({ branche: 'b', head: b }, dir);
     assert.deepEqual(readRefus(dir), []);
+  } finally {
+    cleanup(root);
+  }
+});
+
+test('train : un échec qui passe seul sur le lot entier (charge) n\'écarte personne : instable noté, le lot part', async () => {
+  // Rouge à la suite complète, mais le lot (sans cassee.txt) passe quand l'échec est rejoué seul.
+  const bench = trainBench({ verdict: (n) => n > 1 });
+  const { root, main, git, branch, dir, verifies, rechecks, publishes, runTrain } = bench;
+  try {
+    const a = branch('a', [['a1.txt', 'a\n']]);
+    const b = branch('b', [['b1.txt', 'b\n']]);
+    for (const [branche, head] of [['a', a], ['b', b]]) enqueueMerge({ branche, head }, dir);
+    assert.equal(await runTrain(), 0, bench.said.join('\n'));
+    assert.equal(rechecks.length, 1, 'une seule confirmation, aucune recherche de coupable');
+    assert.equal(rechecks[0].concurrence, 1);
+    assert.equal(verifies.length, 1, 'le lot n\'est pas refait : sa suite complète est la bonne');
+    assert.deepEqual(readRefus(dir), [], 'aucune branche écartée');
+    assert.equal(isAncestor(main, a), true);
+    assert.equal(isAncestor(main, b), true);
+    assert.equal(publishes.length, 1);
+    assert.equal(publishes[0].head, verifies[0].sha, 'la préversion porte le lot vérifié');
+    assert.equal(readJson(path.join(dir, 'train-etat.json')).etat, 'vert');
+    assert.ok(readFlaky(dir)['rouge.test.mjs'], 'noté instable');
+    assert.match(bench.said.join('\n'), /instable \(charge\)/);
+    assert.equal(git('log', '-1', '--format=%s').startsWith('Version '), true);
   } finally {
     cleanup(root);
   }
