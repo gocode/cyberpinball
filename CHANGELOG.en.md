@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.6
 
+### 0.2.6-essai.57 · 2026-12-06
+
+- Help texts no longer promise a MagnaSave button that does nothing: on a cabinet whose two MagnaSave buttons are Confirm and Back ("Interface buttons" step), screen banners and markers (players, leaderboards and daily tables tabs, list and actions, scrolling text, settings) now say F6 instead of MagnaSave, and a table's sheet no longer says "MagnaSave on the wheel" for favourites. Flippers, Confirm and Back are still enough to switch tabs.
+
 ### 0.2.6-essai.56 · 2026-12-06
 
 - French sheet request: it now starts from Confirm, available on every cabinet. Where the MagnaSaves act as Confirm and Back, the page announced a MagnaSave that requested nothing. The "What is sent" screen says how to send it.
