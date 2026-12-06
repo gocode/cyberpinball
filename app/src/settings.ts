@@ -83,6 +83,7 @@ import { click } from './library';
 import { menuBadgeLabel } from './library-types';
 import { relaunchCovered } from './screen-guard';
 import { createRomVolumes, type RomVolumeView } from './rom-volume';
+import { createRomAdjust, romAdjustControl, romChoiceNotice, romChoices, romDetail, romNote, romRestoreChanges, romRestoreLabel, romRestoreNotice, romRows, romRowView, romState, romTabShown, type RomAdjustControl, type RomRow } from './rom-adjust';
 import { cachedScript } from './vbs';
 import { createPending } from './pending-action';
 import { chooseTableMix, tableMixChoices, tableMixIds, tableMixRow, type TableMixHost, type TableMixId } from './table-mix';
@@ -101,6 +102,10 @@ export interface OpenSettingsOptions {
    * du volume choisi (`undefined` : automatique). Absent : pas de ligne.
    */
   romVolume?: RomVolumeControl;
+  /** Réglages de la ROM de la table (rom-adjust.ts), dans leur onglet. Absent : pas d’onglet. */
+  romAdjust?: RomAdjustControl;
+  /** Ouvre directement l’onglet « Machine » (« Essayer » des Nouveautés), quand la table en a un. */
+  openRom?: boolean;
 }
 
 export interface RomVolumeControl {
@@ -154,10 +159,15 @@ let KEYS = settingsKeys(undefined);
 /** Dernier défilement du détail demandé (MagnaSave) : numéroté, le rendu ne le fait qu'une fois. */
 let detailMove: { id: number; dir: -1 | 1 } = { id: 0, dir: 1 };
 
-type Tab = 'essentials' | 'advanced';
+/** `rom` : les réglages de la ROM de la table (rom-adjust.ts), pour une table à ROM. */
+type Tab = 'essentials' | 'rom' | 'advanced';
 
 /** Panneau du volume de la ROM (pas une clé de VPX). */
 const ROM_VOLUME = String.fromCharCode(0) + 'romVolume';
+
+/** Panneau des valeurs d’un réglage de la ROM, suivi de son identifiant. */
+const ROM_SETTING = String.fromCharCode(0) + 'rom:';
+const romPanel = (id: string): string | undefined => (id.startsWith(ROM_SETTING) ? id.slice(ROM_SETTING.length) : undefined);
 
 /** Panneaux du son de la table (table-mix.ts) : volume de la table, volumes relatifs, PuP-Pack. */
 const MIX = String.fromCharCode(0) + 'mix:';
@@ -188,7 +198,7 @@ interface PanelAction {
 }
 
 type Row =
-  | { kind: 'group'; title: string; icon: IconName }
+  | { kind: 'group'; title: string; icon: IconName; columns?: [string, string] }
   | { kind: 'setting'; def: VpxSettingDef; essential?: EssentialSetting }
   | { kind: 'section'; name: string }
   | { kind: 'overrides' }
@@ -196,7 +206,9 @@ type Row =
   /** Volume de la ROM, gardé dans sa mémoire (groupe Son, réglages d'une table). */
   | { kind: 'romVolume' }
   /** Son de la table (table-mix.ts) : ses lignes remplacent « Volume des bruits » et « Volume de la musique ». */
-  | { kind: 'mix'; id: TableMixId };
+  | { kind: 'mix'; id: TableMixId }
+  /** Onglet des réglages de la ROM. */
+  | Extract<RomRow, { kind: 'romSetting' | 'romRestore' }>;
 
 interface Session {
   target: SettingsTarget;
@@ -220,6 +232,9 @@ interface Session {
   onClose?: () => void;
   closed: Promise<void>;
   romVolume?: RomVolumeControl;
+  romAdjust?: RomAdjustControl;
+  /** Une carte mémoire de ROM est cherchée. */
+  romLoading?: boolean;
   mix?: TableMixHost;
 }
 
@@ -288,12 +303,13 @@ export function openSettings(target: SettingsTarget, options: OpenSettingsOption
     essentials: new Map(),
     owned: ownedKeys(),
     globalIni: IniDocument.parse(''),
-    tab: 'essentials',
+    tab: target.scope === 'table' && options.openRom && options.romAdjust && romTabShown(options.romAdjust.view()) ? 'rom' : 'essentials',
     cursor: 0,
     sectionCursor: 0,
     onClose: options.onClose,
     closed: new Promise((resolve) => (resolveClosed = resolve)),
     ...(target.scope === 'table' && options.romVolume ? { romVolume: options.romVolume } : {}),
+    ...(target.scope === 'table' && options.romAdjust ? { romAdjust: options.romAdjust } : {}),
   };
   for (const def of s.schema.settings) s.defs.set(settingId(def.section, def.key), def);
   for (const group of VPX_ESSENTIALS) for (const e of group.settings) s.essentials.set(settingId(e.section, e.key), e);
@@ -304,6 +320,7 @@ export function openSettings(target: SettingsTarget, options: OpenSettingsOption
   session = s;
   reload();
   s.cursor = firstSelectable(rows(), 0, 1);
+  loadRomMaps(s);
   if (!schema) s.notice = { text: t('Aucun schéma de réglages pour cette version de VPX : lance « npm run vpx-schema ».'), tone: 'error' };
 
   win.on('closed', () => {
@@ -364,11 +381,35 @@ function close(): void {
   session?.win.close();
 }
 
+/** Les cartes mémoire qui manquent aux ROM de la table : cherchées en arrière-plan, l’onglet suit. */
+function loadRomMaps(s: Session): void {
+  if (!s.romAdjust) return;
+  s.romLoading = true;
+  void s.romAdjust
+    .load()
+    .catch((error: unknown) => console.warn('Carte mémoire de la ROM non cherchée :', error)) // i18n-ignore : journal
+    .finally(() => {
+      s.romLoading = false;
+      if (session === s) broadcast();
+    });
+}
+
+function tabs(): Tab[] {
+  const rom = session!.romAdjust;
+  return ['essentials', ...(rom && romTabShown(rom.view()) ? ['rom' as const] : []), 'advanced'];
+}
+
+function nextTab(): Tab {
+  const list = tabs();
+  return list[(list.indexOf(session!.tab) + 1) % list.length]!;
+}
+
 // ---------------------------------------------------------------------------
 // Lignes affichées
 
 function rows(): Row[] {
   const s = session!;
+  if (s.tab === 'rom') return romRows(s.romAdjust!.view());
   if (s.tab === 'essentials') {
     return VPX_ESSENTIALS.flatMap((group) => {
       const mix: Row[] = group.icon === 'sound' && s.mix ? tableMixIds(s.mix).map((id) => ({ kind: 'mix' as const, id })) : [];
@@ -457,6 +498,14 @@ function lockOf(def: VpxSettingDef): Lock {
 
 function openRow(row: Row): void {
   const s = session!;
+  if (row.kind === 'romSetting') {
+    openRomSetting(row.id);
+    return;
+  }
+  if (row.kind === 'romRestore') {
+    openRomRestore(row.to);
+    return;
+  }
   if (row.kind === 'romVolume') {
     openRomVolume();
     return;
@@ -766,6 +815,65 @@ function romVolumeDetail() {
   return { title: t('Volume de la ROM'), help, facts };
 }
 
+// ---------------------------------------------------------------------------
+// Réglages de la ROM (rom-adjust.ts) : l’onglet « Machine »
+
+function openRomSetting(id: string): void {
+  const s = session!;
+  const status = s.romAdjust!.view();
+  const state = romState(status, id);
+  if (!state || status.kind === 'none') return;
+  const blocked = s.romAdjust!.blocked();
+  const reason = blocked ?? (status.kind === 'absent' ? t('Pas encore de mémoire : la ROM la crée à la première partie de cette table. Joue une partie, puis reviens la régler.') : undefined);
+  if (reason) {
+    s.panel = info(state.setting.name, [reason]);
+    return;
+  }
+  const { choices, index } = romChoices(status, id);
+  s.panel = { kind: 'choices', id: ROM_SETTING + id, choices, index };
+}
+
+function saveRomSetting(id: string, value: number): void {
+  const s = session!;
+  const status = s.romAdjust!.view();
+  const name = romState(status, id)?.setting.name ?? '';
+  const shown = romChoices(status, id).choices.find((c) => c.value === value)?.label ?? String(value);
+  s.notice = romChoiceNotice(name, shown, s.romAdjust!.choose(id, value));
+}
+
+/** Un retour : ce qu’il change est dit d’abord, « Retour » présélectionné. */
+function openRomRestore(to: 'origin' | 'factory'): void {
+  const s = session!;
+  const status = s.romAdjust!.view();
+  const changes = romRestoreChanges(status, to);
+  const blocked = s.romAdjust!.blocked();
+  if (blocked || !changes.length) {
+    s.panel = info(romRestoreLabel(to), [blocked ?? romDetail(status, { kind: 'romRestore', to }, false).lines?.[0] ?? '']);
+    return;
+  }
+  const shown = changes.slice(0, 8).map(([name, change]) => t('{name} : {value}', { name, value: change }));
+  if (changes.length > shown.length) shown.push(tn(changes.length - shown.length, 'et {n} autre réglage', 'et {n} autres réglages'));
+  s.panel = info(romRestoreLabel(to), shown, [{ label: tn(changes.length, 'Remettre {n} réglage', 'Remettre {n} réglages'), run: () => restoreRom(to) }]);
+}
+
+function restoreRom(to: 'origin' | 'factory'): void {
+  const s = session!;
+  s.notice = romRestoreNotice(to, s.romAdjust!.restore(to));
+}
+
+/** Suppr sur un réglage de la ROM : sa valeur d’origine. */
+function resetRomSetting(id: string): void {
+  const s = session!;
+  const blocked = s.romAdjust!.blocked();
+  const state = romState(s.romAdjust!.view(), id);
+  if (!state) return;
+  if (!blocked && (state.origin === undefined || state.origin === state.value)) {
+    s.notice = { tone: 'ok', text: t('{name} : déjà à sa valeur d’origine.', { name: state.setting.name }) };
+    return;
+  }
+  pending.run(state.setting.name, () => saveRomSetting(id, state.origin ?? state.value ?? 0));
+}
+
 /**
  * Avant la remise : ce qu'elle fait, « Retour » présélectionné ; sur une borne aux boutons de joystick,
  * la raison du refus et l'étape « Boutons » à la place (buttons-reset.ts).
@@ -840,11 +948,11 @@ export function handleKey(input: Pick<Input, 'code' | 'control'>): boolean {
   else if (is(KEYS.next)) s.cursor = firstSelectable(list, s.cursor + 1, 1) === -1 ? s.cursor : firstSelectable(list, s.cursor + 1, 1);
   else if (is(KEYS.pageUp)) s.cursor = Math.max(firstSelectable(list, 0, 1), firstSelectable(list, Math.max(0, s.cursor - 10), 1));
   else if (is(KEYS.pageDown)) s.cursor = firstSelectable(list, Math.min(list.length - 1, s.cursor + 10), -1);
-  else if (is(KEYS.tab)) switchTab(s.tab === 'essentials' ? 'advanced' : 'essentials');
+  else if (is(KEYS.tab)) switchTab(nextTab());
   else if (is(KEYS.detailUp) || is(KEYS.detailDown)) detailMove = { id: detailMove.id + 1, dir: is(KEYS.detailUp) ? -1 : 1 };
   else if (is(KEYS.reset)) resetSelected(list);
   else if (is(KEYS.confirm)) {
-    if (s.cursor === -1) switchTab(s.tab === 'essentials' ? 'advanced' : 'essentials');
+    if (s.cursor === -1) switchTab(nextTab());
     else if (list[s.cursor]) openRow(list[s.cursor]!);
   } else if (is(KEYS.exit)) back();
   else return false;
@@ -871,6 +979,7 @@ function switchTab(tab: Tab): void {
 
 function resetSelected(list: Row[]): void {
   const row = list[session!.cursor];
+  if (row?.kind === 'romSetting') return resetRomSetting(row.id);
   if (row?.kind === 'romVolume') return void pending.run(t('Volume de la ROM'), () => saveRomVolume(undefined));
   if (row?.kind === 'mix') return void pending.run(mixLabel(row.id), () => saveMix(row.id, undefined));
   if (row?.kind === 'setting' && !lockOf(row.def)) saveNow(row.def, undefined);
@@ -899,6 +1008,11 @@ function choose(index: number): void {
     }
     pending.run(action.label, () => action.run());
     return;
+  }
+  const rom = romPanel(panel.id);
+  if (rom !== undefined) {
+    const value = panel.choices[index]!.value as number;
+    return void pending.run(romState(s.romAdjust!.view(), rom)?.setting.name ?? '', () => saveRomSetting(rom, value));
   }
   const mix = mixPanel(panel.id);
   if (mix) return void pending.run(mixLabel(mix), () => saveMix(mix, panel.choices[index]!.value as number | undefined));
@@ -971,7 +1085,11 @@ function handleAction(action: Action): void {
       handleKey({ code: action.delta < 0 ? 'ArrowUp' : 'ArrowDown', control: false });
       return;
     case 'reset':
-      if (s.panel?.kind === 'choices' && s.panel.id === ROM_VOLUME) {
+      if (s.panel?.kind === 'choices' && romPanel(s.panel.id) !== undefined) {
+        const rom = romPanel(s.panel.id)!;
+        s.panel = undefined;
+        resetRomSetting(rom);
+      } else if (s.panel?.kind === 'choices' && s.panel.id === ROM_VOLUME) {
         s.panel = undefined;
         saveRomVolume(undefined);
       } else if (s.panel?.kind === 'choices' && mixPanel(s.panel.id)) {
@@ -1166,7 +1284,10 @@ function rowView(row: Row) {
   const s = session!;
   switch (row.kind) {
     case 'group':
-      return { kind: 'group', label: row.title, icon: row.icon };
+      return { kind: 'group', label: row.title, icon: row.icon, columns: row.columns };
+    case 'romSetting':
+    case 'romRestore':
+      return romRowView(s.romAdjust!.view(), row);
     case 'section': {
       const count = s.schema.settings.filter((d) => d.section === row.name).length;
       const extras = extraEntries().filter((e) => e.section === row.name).length;
@@ -1223,6 +1344,7 @@ function rowView(row: Row) {
 
 function detailView(row: Row | undefined) {
   const s = session!;
+  if (s.tab === 'rom') return romDetail(s.romAdjust!.view(), row as RomRow | undefined, Boolean(s.romLoading));
   if (!row) return undefined;
   if (row.kind === 'section' || row.kind === 'overrides') {
     const name = row.kind === 'section' ? row.name : t('Surcharges de cette table');
@@ -1272,6 +1394,8 @@ function panelView(panel: Panel | undefined) {
   if (!panel) return undefined;
   if (panel.kind === 'info') return { kind: 'info', title: panel.title, lines: panel.lines, actions: panel.actions.map((a) => a.label), index: panel.index };
   if (panel.id === ROM_VOLUME && panel.kind === 'choices') return { kind: 'choices', title: t('Volume de la ROM'), choices: panel.choices.map((c) => ({ label: c.label, note: c.note })), index: panel.index };
+  const rom = romPanel(panel.id);
+  if (rom !== undefined && panel.kind === 'choices') return { kind: 'choices', title: romState(s.romAdjust!.view(), rom)?.setting.name ?? '', choices: panel.choices.map((c) => ({ label: c.label, note: c.note })), index: panel.index };
   const mix = mixPanel(panel.id);
   if (mix && panel.kind === 'choices') return { kind: 'choices', title: mixLabel(mix), choices: panel.choices.map((c) => ({ label: c.label, note: c.note })), index: panel.index };
   const def = s.defs.get(panel.id)!;
@@ -1305,16 +1429,31 @@ function view() {
       : loc.sandbox
         ? t('Bac à sable')
         : undefined;
+  const rom = s.tab === 'rom' ? s.romAdjust!.view() : undefined;
+  const romRead = rom && rom.kind !== 'none' ? rom : undefined;
+  const labels: Record<Tab, { label: string; icon: IconName }> = {
+    essentials: { label: t('Essentiels'), icon: 'star' },
+    rom: { label: t('Machine'), icon: 'chip' },
+    advanced: { label: t('Avancé'), icon: 'list' },
+  };
   return {
-    title: t('Réglages de VPX'),
+    title: rom ? t('Réglages de la ROM') : t('Réglages de VPX'),
     scope,
-    file,
-    fileNote,
-    vpx: s.schema.count ? `VPX ${s.schema.vpx}${s.schema.variant ? ` ${s.schema.variant}` : ''} · ${tn(s.schema.count, '{n} réglage', '{n} réglages')}` : '',
-    tabs: [
-      { id: 'essentials', label: t('Essentiels'), icon: 'star', active: s.tab === 'essentials' },
-      { id: 'advanced', label: t('Avancé'), icon: 'list', active: s.tab === 'advanced' },
-    ],
+    file: rom ? (romRead?.file ?? '') : file,
+    fileNote: rom ? (romRead?.kind === 'absent' ? t('Créé à la première partie.') : romRead?.kept ? t('Mémoire d’origine gardée à côté.') : undefined) : fileNote,
+    vpx: rom
+      ? romRead
+        ? `ROM ${romRead.rom} · ${tn(romRead.settings.length, '{n} réglage', '{n} réglages')}`
+        : rom.kind === 'none' && rom.rom
+          ? `ROM ${rom.rom}`
+          : ''
+      : s.schema.count
+        ? `VPX ${s.schema.vpx}${s.schema.variant ? ` ${s.schema.variant}` : ''} · ${tn(s.schema.count, '{n} réglage', '{n} réglages')}`
+        : '',
+    tabs: tabs().map((id) => ({ id, ...labels[id], active: s.tab === id })),
+    // Au-dessus de la liste des réglages de la ROM : pourquoi rien ne s’écrit en ce moment.
+    note: rom && romRead ? romNote(romRead, s.romAdjust!.blocked()) : undefined,
+    empty: rom ? (s.romLoading ? t('Recherche de la carte mémoire…') : t('Aucun réglage disponible pour cette ROM.')) : undefined,
     tabsFocused: s.cursor === -1,
     // Bouton de retour en tête (Exit à la souris) : sortir d'une section, ou fermer les réglages.
     back: s.tab === 'advanced' && s.section !== undefined ? t('Retour aux sections') : t('Fermer'),
@@ -1329,9 +1468,10 @@ function view() {
     pending: pending.view(),
     hints: s.panel
       ? t('Flippers : choisir · Valider : confirmer · Retour : annuler')
-      : t('Flippers : se déplacer · Valider : {start} · Retour : {exit} · Suppr : valeur par défaut · Tab : onglet · MagnaSave : faire défiler le détail', {
+      : t('Flippers : se déplacer · Valider : {start} · Retour : {exit} · Suppr : {reset} · Tab : onglet · MagnaSave : faire défiler le détail', {
           start: s.cursor === -1 ? t('changer d’onglet') : t('modifier'),
           exit: s.tab === 'advanced' && s.section !== undefined ? t('revenir aux sections') : t('fermer'),
+          reset: s.tab === 'rom' ? t('valeur d’origine') : t('valeur par défaut'),
         }),
   };
 }
@@ -1363,7 +1503,8 @@ export async function startSettingsAlone(tables: TableEntry[]): Promise<void> {
   }
   // Seul, l'écran s'ouvre sur l'écran principal, qui n'est pas forcément le playfield :
   // il ne pivote que si le bord des flippers est forcé.
-  const closed = openSettings(table ? { scope: 'table', table } : { scope: 'global' }, { rotation: forcedRotation(), ...(table ? { romVolume: romVolumeControl(table) } : {}) });
+  const adjust = createRomAdjust({ dataDir: loc.dataDir, romsOf: (one) => cachedScript(one.file, loc.dataDir)?.roms ?? [], sharedPinmame: () => (loc.root ? path.join(loc.root, 'pinmame') : undefined), log: (line) => console.log(line) });
+  const closed = openSettings(table ? { scope: 'table', table } : { scope: 'global' }, { rotation: forcedRotation(), ...(table ? { romVolume: romVolumeControl(table), romAdjust: romAdjustControl(table, adjust) } : {}) });
   const codes = process.env.CYBERPINBALL_AUTOPILOT;
   if (codes) await runAutopilot(codes.split(','), process.env.CYBERPINBALL_CAPTURE);
   else await closed;

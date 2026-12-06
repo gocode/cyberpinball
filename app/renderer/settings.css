@@ -354,6 +354,93 @@ h1 {
   color: var(--quiet);
 }
 
+/* ---------- Réglages de la ROM : un tableau en grille commune (nom, réglé, usine) ---------- */
+
+.list ul.rom-table {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-auto-rows: max-content;
+  column-gap: 3vmin;
+  align-content: start;
+}
+
+.list ul.rom-table > li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  /* L'écart de colonnes du tableau, pas celui des lignes de liste (.list li.row, .list li.group). */
+  column-gap: inherit;
+  align-items: baseline;
+  padding-inline: 2vmin;
+}
+
+.list ul.rom-table > li.empty {
+  display: block;
+}
+
+/* L'icône est dans le fil du texte : l'intertitre garde la ligne de base des têtes de colonne. */
+.rom-table .group-title .group-icon {
+  margin-right: 1.2vmin;
+  vertical-align: -0.35vmin;
+}
+
+.rom-table .column {
+  text-align: right;
+  white-space: nowrap;
+  color: var(--quiet);
+}
+
+.rom-table .value {
+  max-width: none;
+  overflow: visible;
+}
+
+/* L'espacement des têtes de colonne suit aussi leur dernière lettre (0,2em de 2vmin) : les valeurs
+   s'arrêtent au même endroit que leur tête. */
+.rom-table .row .value,
+.rom-table .row .factory {
+  padding-right: 0.4vmin;
+}
+
+.rom-table .value.changed {
+  color: var(--warning);
+}
+
+.rom-table .factory {
+  text-align: right;
+  white-space: nowrap;
+  color: var(--quiet);
+}
+
+.rom-table .row.idle .label,
+.rom-table .row.idle .value {
+  color: var(--quiet);
+  font-weight: 400;
+}
+
+.list-note {
+  /* Même bord droit que les lignes : la liste garde 1vmin pour sa barre de défilement. */
+  margin: 0 1vmin 1.2vmin 0;
+  padding: 1.1vmin 2vmin;
+  border: 1px solid rgba(242, 179, 61, 0.45);
+  border-radius: 0.5vmin;
+  background: rgba(242, 179, 61, 0.1);
+  color: var(--warning);
+  font-size: 2.1vmin;
+  line-height: 1.4;
+}
+
+.warning-note {
+  margin: 1.4vmin 0 0;
+  padding: 1.2vmin 1.6vmin;
+  border: 1px solid rgba(242, 179, 61, 0.45);
+  border-radius: 0.5vmin;
+  background: rgba(242, 179, 61, 0.1);
+  color: var(--warning);
+  font-size: 2vmin;
+  line-height: 1.4;
+}
+
 .badges {
   display: inline-flex;
   flex-wrap: wrap;

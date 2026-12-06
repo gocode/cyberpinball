@@ -102,6 +102,8 @@ function withVersion() {
   write(path.join(installed, 'Terminator 2 (Williams 1991).ini'), 'réglages');
   write(path.join(installed, 'pinmame', 'roms', 't2_l8.zip'), 'rom');
   write(path.join(installed, 'pinmame', 'nvram', 't2_l8.nv'), 'scores');
+  // La mémoire d'avant les réglages changés dans Cyber Pinball (romadjust.ts).
+  write(path.join(installed, 'pinmame', 'nvram', 't2_l8.nv.cyberpinball-origine'), 'origine');
   write(path.join(installed, 'medias', '(Wheel) Terminator 2 (Williams 1991).png'), 'roue');
   write(path.join(installed, 'Terminator 2 (Williams 1991).info'), JSON.stringify({ Info: { Title: 'Terminator 2', Manufacturer: 'Williams', Year: 1991 }, User: { Favorite: 1 } }));
   const vpx = write(path.join(dirs.incoming, 'Terminator 2 (Williams 1991) VPW 2.0.vpx'), 'version 2');
@@ -121,6 +123,7 @@ test('autre version d’un jeu installé : gardée à part sans réponse, avec u
   applyImport(p.tables[0]!, { trashDir: trash, cleanupRoots: [] });
   assert.deepEqual(fs.readdirSync(installed, { recursive: true }).map(String).sort(), before);
   assert.equal(read(path.join(own, 'pinmame', 'roms', 't2_l8.zip')), 'rom');
+  assert.equal(read(path.join(own, 'pinmame', 'nvram', 't2_l8.nv.cyberpinball-origine')), 'origine');
   assert.equal(read(path.join(own, 'Terminator 2 (Williams 1991) VPW 2.0.directb2s')), 'fronton');
   assert.equal(read(path.join(own, 'medias', '(Wheel) Terminator 2 (Williams 1991) VPW 2.0.png')), 'roue');
   // Ses scores à elle : une copie, pas un lien.

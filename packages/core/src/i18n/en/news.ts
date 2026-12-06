@@ -94,13 +94,6 @@ export const messages: Record<string, string> = {
   '« Trouver une table en ligne » propose aussi ses tables : l’archive reçue est rangée dans le jeu, sans rien écraser.':
     '"Find a table online" offers its tables too: the received archive is put into the game, without overwriting anything.',
   'Menu système › Tables › Ajouter une table › Tables de Future Pinball': 'System menu › Tables › Add a table › Future Pinball tables',
-  'Reprendre tes tables sans les dupliquer': 'Bring your tables over without duplicating them',
-  'Les tables de PinUP Popper, PinballX ou PinballY rejoignent la roue sans être dupliquées sur le disque.':
-    'Tables from PinUP Popper, PinballX or PinballY join the wheel without being duplicated on disk.',
-  'Sur le même disque, tables, frontons, vidéos, PuP-Packs et ROM sont liés au lieu d’être copiés : aucune place en plus, et l’installation d’origine reste telle quelle.':
-    'On the same drive, tables, backglasses, videos, PuP-Packs and ROMs are linked instead of copied: no extra space, and the original installation stays as it is.',
-  'Chaque table arrive avec son PuP-Pack, sa ROM et ses médias. Avant d’installer, le plan d’ajout dit ce qui sera lié, ce qui sera copié et la place qu’il faut.':
-    'Each table comes with its PuP-Pack, ROM and media. Before installing, the add plan shows what will be linked, what will be copied and the space needed.',
 
 
   'Communauté › Groupes': 'Community › Groups',
@@ -141,7 +134,6 @@ export const messages: Record<string, string> = {
   'La fiche d’une table dit qui battre, qui y joue en ce moment, et regroupe les parties à plusieurs dans « Jouer ensemble… ». Sans vidéo de chargement, l’objectif s’affiche aussi au lancement.':
     'A table’s page says who to beat and who is playing it right now, and groups multiplayer games under “Play together…”. Without a loading video, the goal also shows at launch.',
   'Arène › Du jour': 'Arena › Daily',
-  'Menu système › Tables › Ajouter une table › Depuis une autre installation': 'System menu › Tables › Add a table › From another installation',
 
 
   // app/src/news-menu.ts : l'écran
@@ -190,4 +182,12 @@ export const messages: Record<string, string> = {
   'Chaque ligne mène à sa solution : exclure VPX de l’analyse de Defender, la marche à suivre d’un autre antivirus avec le chemin de VPX à copier, le diagnostic de la table, ou la bonne page de Windows pour le mode d’alimentation et la fréquence des écrans.':
     'Each line leads to its fix: excluding VPX from Defender scanning, the steps for another antivirus with the VPX path to copy, the table diagnosis, or the right Windows page for the power mode and display refresh rate.',
   'Menu système › Ma borne › Santé et sauvegardes › Santé de la borne › Performances': 'System menu › My cabinet › Health and backups › Cabinet health › Performance',
+  'Les réglages de la machine, table par table': 'Machine settings, table by table',
+  'Billes, tilt, extra balls, langue : les réglages de la ROM se changent depuis la fiche, sans menu de service.':
+    'Balls, tilt, extra balls, language: change the ROM settings from the table sheet, without the service menu.',
+  'L’onglet « Machine » sert les tables Williams WPC et Stern SAM dont la ROM est assez documentée.':
+    'The “Machine” tab covers Williams WPC and Stern SAM tables whose ROM is documented well enough.',
+  'La ROM n’est jamais modifiée : sa mémoire d’origine est gardée avant ton premier changement, et tu peux y revenir.':
+    'The ROM is never changed: its original memory is kept before your first change, and you can go back to it.',
+  'Fiche d’une table › Gérer la table… › Réglages de cette table': 'Table details › Manage the table… › Settings for this table',
 };

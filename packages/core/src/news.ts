@@ -39,7 +39,7 @@ export type NewsReach =
   | { kind: 'midnight' }
   /** La roue, et un tirage de la table surprise tout de suite. */
   | { kind: 'surprise' }
-  | { kind: 'sheet'; part: 'credits' | 'scores' | 'rules' | 'pov' | 'colors' };
+  | { kind: 'sheet'; part: 'credits' | 'scores' | 'rules' | 'pov' | 'colors' | 'machine' };
 
 export interface NewsItem {
   /** Identité stable : l'état lu, le nom de l'aperçu (app/renderer/nouveautes/<id>-<langue>.webp). */
@@ -67,6 +67,24 @@ export interface NewsItem {
 
 /** Les nouveautés, la plus récente d'abord. */
 export const NEWS: readonly NewsItem[] = [
+  {
+    // Réglages de la ROM (06/12/2026) : « Reprendre tes tables sans les dupliquer » (0.2.1) sort de la
+    // liste pour la garder à 24. Date à poser au jour de la version finale.
+    id: 'reglages-rom',
+    beta: true,
+    date: '2026-12-06',
+    version: '0.2.6',
+    get title() { return t('Les réglages de la machine, table par table'); },
+    get detail() { return t('Billes, tilt, extra balls, langue : les réglages de la ROM se changent depuis la fiche, sans menu de service.'); },
+    get more() {
+      return [
+        t('L’onglet « Machine » sert les tables Williams WPC et Stern SAM dont la ROM est assez documentée.'),
+        t('La ROM n’est jamais modifiée : sa mémoire d’origine est gardée avant ton premier changement, et tu peux y revenir.'),
+      ];
+    },
+    get where() { return t('Fiche d’une table › Gérer la table… › Réglages de cette table'); },
+    reach: { kind: 'sheet', part: 'machine' },
+  },
   {
     // Mises à jour des tables (05/12/2026) : « Autres versions de VPX » (0.2.0) sort de la liste pour
     // la garder à 24. Date à poser au jour de la version finale.
@@ -468,24 +486,6 @@ export const NEWS: readonly NewsItem[] = [
       ];
     },
     get where() { return t('Menu système › Tables › Ajouter une table › Tables de Future Pinball'); },
-    reach: { kind: 'system', id: 'add-table' },
-    beta: true,
-  },
-  {
-    // Reprise d'une autre installation par liens physiques NTFS (0.2.1-essai.15), retenue pour la
-    // 0.2.1 en bêta (19/11/2026), à la place de la traduction des propositions.
-    id: 'reprise-sans-duplication',
-    date: '2026-11-20',
-    version: '0.2.1',
-    get title() { return t('Reprendre tes tables sans les dupliquer'); },
-    get detail() { return t('Les tables de PinUP Popper, PinballX ou PinballY rejoignent la roue sans être dupliquées sur le disque.'); },
-    get more() {
-      return [
-        t('Sur le même disque, tables, frontons, vidéos, PuP-Packs et ROM sont liés au lieu d’être copiés : aucune place en plus, et l’installation d’origine reste telle quelle.'),
-        t('Chaque table arrive avec son PuP-Pack, sa ROM et ses médias. Avant d’installer, le plan d’ajout dit ce qui sera lié, ce qui sera copié et la place qu’il faut.'),
-      ];
-    },
-    get where() { return t('Menu système › Tables › Ajouter une table › Depuis une autre installation'); },
     reach: { kind: 'system', id: 'add-table' },
     beta: true,
   },

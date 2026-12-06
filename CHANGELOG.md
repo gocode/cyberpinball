@@ -11,6 +11,10 @@ son interface).
 
 ## 0.2.6
 
+- Réglages de la machine, table par table : dans « Réglages de cette table », le nouvel onglet « Machine » montre les réglages de la ROM utiles au joueur (billes par partie, avertissements avant tilt, extra balls, replay, langue, jeu gratuit, puis les réglages propres au jeu), avec leur valeur et leur valeur d'usine, sans passer par le menu de service. Disponible pour les tables Williams WPC et Stern SAM dont la ROM est assez documentée ; sinon, l'onglet dit pourquoi.
+- Le fichier de la ROM n'est jamais modifié : les réglages vivent dans sa mémoire. Avant ta première modification, Cyber Pinball en garde une copie ; tu peux revenir à cette origine ou aux valeurs d'usine, et tes records restent.
+- « Billes par partie » prévient : un nombre différent de 3 retire les scores du classement en direct des parties entre amis jouées à 3 billes.
+- Pour les Williams WPC moins documentées, l'onglet propose quelques réglages courants (billes, avertissements avant tilt, extra balls), sans valeur d'usine ; le replay et la langue aussi pour Medieval Madness, Monster Bash, The Addams Family et Twilight Zone (versions de ROM essayées). Leurs parties jouées à un autre nombre que 3 billes sont classées à part.
 - Règles d'une table sans fiche en français : « Demander la fiche en français » (MagnaSave, F6 ou la souris, dans « Prospectus et règles »). Un écran dit ce qui part avant l'envoi : le jeu, la version de la table, son texte de règles et la position des éléments du plateau ; ni donnée personnelle, ni image, ni fichier de table.
 - Les fiches en français publiées par l'équipe se téléchargent seules et s'affichent en tête des Règles, avec les tirs numérotés sur le plateau quand la table le permet, en texte sinon ; une fiche pas encore relue le dit.
 - Ajouter beaucoup de tables d'un coup (reprise d'une autre installation) ne fige plus le front-end pendant plusieurs minutes : le plan d'installation se calcule à part, et les flippers continuent de répondre.

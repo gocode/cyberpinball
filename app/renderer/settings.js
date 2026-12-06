@@ -60,10 +60,22 @@ function list(s) {
     // Où l'on est ; le retour aux sections est le bouton de l'en-tête.
     box.append(el('div', 'crumb', `${t('Sections')}  /  ${s.breadcrumb}`));
   }
+  // Réglages de la ROM : pourquoi rien ne s'écrit en ce moment.
+  if (s.note) box.append(el('div', 'list-note', s.note));
   const ul = el('ul');
   // Liste de réglages : sur les onglets, aucun n'est choisi (garde-fou de mise en page).
   ul.dataset.choices = '';
+  // Réglages de la ROM : un tableau (nom, valeur réglée, valeur d'usine), colonnes communes à toutes les lignes.
+  const table = s.rows.some((row) => row.columns);
+  if (table) {
+    ul.className = 'rom-table';
+    ul.dataset.aligned = '';
+  }
   s.rows.forEach((row, index) => {
+    if (table) {
+      ul.append(tableRow(row, index, s.cursor));
+      return;
+    }
     if (row.kind === 'group') {
       const group = el('li', 'group');
       group.append(cyberIcon(row.icon, 'group-icon'), el('span', '', row.label));
@@ -79,9 +91,26 @@ function list(s) {
     li.addEventListener('click', () => act({ type: 'row', index }));
     ul.append(li);
   });
-  if (!s.rows.length) ul.append(el('li', 'empty', t('Aucun réglage.')));
+  if (!s.rows.length) ul.append(el('li', 'empty', s.empty ?? t('Aucun réglage.')));
   box.append(ul);
   return box;
+}
+
+/** Une ligne du tableau des réglages de la ROM : toujours trois cases, vides au besoin. */
+function tableRow(row, index, cursor) {
+  if (row.kind === 'group') {
+    const group = el('li', 'group');
+    const title = el('div', 'group-title');
+    title.append(cyberIcon(row.icon, 'group-icon'), el('span', '', row.label));
+    group.append(title, el('div', 'column', row.columns?.[0] ?? ''), el('div', 'column', row.columns?.[1] ?? ''));
+    return group;
+  }
+  const li = el('li', `row ${row.kind}${index === cursor ? ' selected' : ''}${row.idle ? ' idle' : ''}`);
+  const name = el('div', 'name');
+  name.append(el('span', 'label', row.label), badges(row.badges));
+  li.append(name, el('div', `value${row.changed ? ' changed' : ''}`, row.value ?? ''), el('div', 'factory', row.factory ?? ''));
+  li.addEventListener('click', () => act({ type: 'row', index }));
+  return li;
 }
 
 function detail(d) {
@@ -94,6 +123,7 @@ function detail(d) {
   box.append(el('h2', '', d.title));
   if (d.help) box.append(el('p', 'help', d.help));
   for (const line of d.lines ?? []) box.append(el('p', 'help', line));
+  if (d.warning) box.append(el('p', 'warning-note', d.warning));
   if (d.owned) {
     const owned = el('p', 'owned-note');
     owned.append(el('strong', '', `${t('Gérée par Cyber Pinball.')} `), document.createTextNode(d.owned));

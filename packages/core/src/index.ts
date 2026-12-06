@@ -173,6 +173,7 @@ export * from './groupboard';
 export * from './gamehistory';
 export * from './romscores';
 export * from './romvolume';
+export * from './romadjust';
 export * from './journal';
 export * from './livestate';
 export * from './vpxinspector';
