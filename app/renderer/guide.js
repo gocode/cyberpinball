@@ -32,15 +32,16 @@ function gdSvg(tag, attrs = {}) {
 
 /**
  * La page : un cadre qui remplit la scène, l'écran du guide dedans, construit au premier
- * affichage (il faut connaître la place pour choisir en hauteur ou en largeur).
+ * affichage (il faut connaître la place pour choisir en hauteur ou en largeur). `focus` : le numéro du
+ * tir regardé de près (in-game-rules.js, tir par tir), sinon la page entière.
  */
-function renderGuidePage(h) {
+function renderGuidePage(h, focus) {
   const box = libEl('div', 'gd-fit');
-  requestAnimationFrame(() => layoutGuide(box, h));
+  requestAnimationFrame(() => layoutGuide(box, h, focus));
   return box;
 }
 
-function layoutGuide(box, h) {
+function layoutGuide(box, h, focus) {
   if (!box.isConnected) return;
   const W = box.clientWidth;
   const H = box.clientHeight;
@@ -48,7 +49,7 @@ function layoutGuide(box, h) {
   const mode = H >= W ? 'borne' : 'bureau';
   const [dw, dh] = GUIDE_DESIGN[mode];
   const scale = Math.min(W / dw, H / dh);
-  const screen = buildGuideScreen(h, mode);
+  const screen = buildGuideScreen(h, mode, focus);
   screen.style.transform = `translate(${(W - dw * scale) / 2}px, ${(H - dh * scale) / 2}px) scale(${scale})`;
   box.replaceChildren(screen);
   // En largeur, un titre long fait passer le surtitre à la ligne : le texte commence sous l'en-tête.
@@ -56,14 +57,15 @@ function layoutGuide(box, h) {
   const panel = screen.querySelector('.gd-panel');
   const under = head.offsetTop + head.offsetHeight + 16;
   if (mode === 'bureau' && under > panel.offsetTop) panel.style.top = `${under}px`;
-  placeGuideTags(screen, h);
+  placeGuideTags(screen, h, focus);
   // Police pas encore chargée (fenêtre neuve, comme en pleine partie) : à remesurer avec elle.
-  if (document.fonts.status === 'loading') document.fonts.ready.then(() => layoutGuide(box, h));
+  if (document.fonts.status === 'loading') document.fonts.ready.then(() => layoutGuide(box, h, focus));
 }
 
-function buildGuideScreen(h, mode) {
+function buildGuideScreen(h, mode, focus) {
   const p = h.page;
-  const screen = gdEl('div', `gd-screen ${mode}`);
+  const target = focus === undefined ? undefined : h.shots.find((s) => s.n === focus);
+  const screen = gdEl('div', `gd-screen ${mode}${target ? ' gd-focusing' : ''}`);
 
   // En-tête : surtitre, titre, « fabricant · année · page », points de page.
   const head = gdEl('div', 'gd-head');
@@ -110,7 +112,7 @@ function buildGuideScreen(h, mode) {
   }
   const draw = gdSvg('svg', { class: 'gd-draw', viewBox: `0 0 ${h.width} ${h.height}`, preserveAspectRatio: 'none' });
   for (const path of h.paths) {
-    const g = gdSvg('g');
+    const g = gdSvg('g', target && path.to !== target.n ? { class: 'gd-faded' } : {});
     const k = path.second ? ' second' : '';
     g.append(
       gdSvg('path', { class: 'gd-shot-under', d: path.d }),
@@ -122,7 +124,7 @@ function buildGuideScreen(h, mode) {
   for (const [a, b] of h.bats) draw.append(gdSvg('line', { class: 'gd-bat', x1: a[0], y1: a[1], x2: b[0], y2: b[1], 'stroke-width': h.width * 0.025 }));
   pf.append(draw);
   for (const s of h.shots) {
-    const mark = gdEl('div', `gd-mark ${s.lit ? 'gd-on' : 'gd-dim'}`);
+    const mark = gdEl('div', `gd-mark ${s.lit ? 'gd-on' : 'gd-dim'}${target ? (s === target ? ' gd-focus' : ' gd-back') : ''}`);
     mark.textContent = s.n;
     mark.style.left = `${(s.x / h.width) * 100}%`;
     mark.style.top = `${(s.y / h.height) * 100}%`;
@@ -131,6 +133,11 @@ function buildGuideScreen(h, mode) {
 
   // Texte : titre (et légende des tirs), introduction, étapes, astuces, mise en garde, source.
   const panel = gdEl('div', 'gd-panel');
+  if (target) {
+    fillFocusPanel(panel, h, target);
+    screen.append(head, pf, panel);
+    return screen;
+  }
   const title = gdEl('h2', '', guideRich(p.title));
   if (h.paths.length) {
     const top = gdEl('div', 'gd-top');
@@ -177,7 +184,7 @@ function buildGuideScreen(h, mode) {
  * hauteur de leur coup quand la place le permet, sans se chevaucher (hauteur réelle de chacune),
  * remontées ensemble si la dernière dépasse le bas du plateau.
  */
-function placeGuideTags(screen, h) {
+function placeGuideTags(screen, h, focus) {
   const pf = screen.querySelector('[data-pf]');
   const left = pf.offsetLeft;
   const top = pf.offsetTop;
@@ -188,7 +195,7 @@ function placeGuideTags(screen, h) {
   for (const side of ['l', 'r']) {
     const list = h.shots.filter((s) => s.detail !== undefined && (s.x < h.width / 2) === (side === 'l')).sort((a, b) => a.y - b.y);
     const tags = list.map((s) => {
-      const tag = gdEl('div', `gd-tag ${side}`);
+      const tag = gdEl('div', `gd-tag ${side}${focus === undefined ? '' : s.n === focus ? ' gd-focus' : ' gd-back'}`);
       const name = `<span>${guideRich(s.name)}</span>`;
       const num = `<span class="n">${s.n}</span>`;
       tag.append(gdEl('b', '', side === 'l' ? name + num : num + name), gdEl('span', '', guideRich(s.detail)));
@@ -212,8 +219,48 @@ function placeGuideTags(screen, h) {
       const x = left + (s.x / h.width) * w;
       const y = top + (s.y / h.height) * ht;
       const ex = side === 'l' ? left - 16 : left + w + 16;
-      leaders.append(gdSvg('path', { d: `M${ex} ${ty + 17} L ${side === 'l' ? left : left + w} ${ty + 17} L ${x + (side === 'l' ? -28 : 28)} ${y}` }));
+      leaders.append(gdSvg('path', { d: `M${ex} ${ty + 17} L ${side === 'l' ? left : left + w} ${ty + 17} L ${x + (side === 'l' ? -28 : 28)} ${y}`, ...(focus === undefined ? {} : { class: s.n === focus ? 'gd-focus' : 'gd-back' }) }));
     });
   }
   screen.prepend(leaders);
+}
+
+/** Les lignes de la page (étapes, final, astuces, mise en garde) qui parlent du coup `n`, par son [n]. */
+function guideMentions(p, n) {
+  const mark = `[${n}]`;
+  const out = [];
+  (p.steps ?? []).forEach((s, i) => s.includes(mark) && out.push([String(i + 1), s]));
+  if (p.final?.includes(mark)) out.push(['★', p.final]); // i18n-ignore : signe
+  for (const [a, b] of p.tips ?? []) if (`${a} ${b}`.includes(mark)) out.push(['', `*${a}* : ${b}`]);
+  if (p.warn?.includes(mark)) out.push(['!', p.warn]); // i18n-ignore : signe
+  return out;
+}
+
+/**
+ * Tir par tir : à la place du texte de la page, la fiche du coup regardé de près : ce qu'il fait ici, ce
+ * qu'il fait dans le reste du guide, et les lignes de la page qui en parlent.
+ */
+function fillFocusPanel(panel, h, target) {
+  const p = h.page;
+  const title = gdEl('h2', '', guideRich(`[${target.n}] ${target.name}`));
+  const top = gdEl('div', 'gd-top');
+  const legend = gdEl('span', 'gd-legend');
+  legend.textContent = p.title;
+  top.append(title, legend);
+  panel.append(top);
+  if (target.detail !== undefined) panel.append(gdEl('p', 'gd-here', guideRich(target.detail)));
+  const others = target.roles.filter((r) => r.page !== h.index);
+  if (others.length) {
+    const roles = gdEl('div', 'gd-roles');
+    roles.append(gdEl('div', 'gd-label', t('Ailleurs dans le guide')));
+    for (const r of others) roles.append(gdEl('div', '', `<b>${guideRich(r.title)}</b>${guideRich(r.detail)}`));
+    panel.append(roles);
+  }
+  const mentions = guideMentions(p, target.n);
+  if (mentions.length) {
+    panel.append(gdEl('div', 'gd-label', t('Sur cette page')));
+    const ol = gdEl('ol', 'gd-steps');
+    for (const [mark, text] of mentions) ol.append(gdEl('li', '', `<span class="gd-n">${mark}</span><span>${guideRich(text)}</span>`));
+    panel.append(ol);
+  }
 }

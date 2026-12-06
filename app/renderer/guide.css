@@ -523,3 +523,84 @@
   border: 1px solid var(--line-strong);
   border-radius: 8px;
 }
+
+/*
+ * Tir par tir (règles en partie) : un coup regardé de près. Sa pastille grossit et s'allume, son tir et son
+ * étiquette restent, le reste s'efface ; le texte de la page cède la place à la fiche du coup. Les lueurs
+ * restent dans le plateau : rien ne les coupe.
+ */
+.gd-faded {
+  opacity: 0.18;
+}
+
+.gd-mark.gd-back {
+  opacity: 0.4;
+}
+
+.gd-mark.gd-focus {
+  z-index: 5;
+  width: 74px;
+  height: 74px;
+  margin: -37px 0 0 -37px;
+  font-size: 40px;
+  background: var(--signal);
+  border-color: var(--signal);
+  color: var(--on-signal);
+  box-shadow:
+    0 0 0 6px rgba(3, 8, 7, 0.7),
+    0 0 34px var(--signal);
+}
+
+.gd-tag.gd-back {
+  opacity: 0.35;
+}
+
+.gd-tag.gd-focus b {
+  color: var(--signal);
+}
+
+.gd-tag.gd-focus > span {
+  color: var(--ink);
+}
+
+.gd-leaders path.gd-back {
+  stroke-opacity: 0.15;
+}
+
+.gd-leaders path.gd-focus {
+  stroke: var(--signal);
+  stroke-opacity: 1;
+  stroke-width: 3;
+}
+
+.gd-panel p.gd-here {
+  color: var(--ink);
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.gd-label {
+  font-size: 27px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.gd-roles {
+  display: grid;
+  gap: 10px;
+}
+
+.gd-roles div:not(.gd-label) {
+  font-size: 28px;
+  line-height: 1.3;
+  color: var(--ink-muted);
+}
+
+.gd-roles b {
+  margin-right: 14px;
+  color: var(--ink);
+  font-weight: 600;
+}
+

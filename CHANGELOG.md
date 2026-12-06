@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.6
 
+### 0.2.6-essai.64 · 2026-12-06
+
+- Règles en partie, tir par tir : sur une page du guide, le lanceur regarde les tirs un à un (dans l'ordre où on les joue). Le tir choisi s'allume sur le plateau, les autres s'effacent, et sa fiche (rôle, conseils, mentions ailleurs dans le guide) remplace le texte de la page. Après le dernier tir, le lanceur passe à la page suivante ; un MagnaSave ramène à la page entière.
+- Au téléphone, une ligne « Tir suivant » s'ajoute au menu des règles.
+
 ### 0.2.6-essai.63 · 2026-12-06
 
 - Fusion : un test qui tombe pendant la suite d'un lot mais passe seul sur le lot entier (charge de la machine) n'écarte plus aucune branche : il est noté instable, le lot est publié sans être refait.

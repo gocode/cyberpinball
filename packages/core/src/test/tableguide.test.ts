@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { GUIDES } from '../guides';
-import { guideFor, guidePath, placeGuide, type TableGuide } from '../tableguide';
+import { guideFocusOrder, guideFor, guidePath, guideViews, placeGuide, type TableGuide } from '../tableguide';
 import { readVpxPlayfield, type VpxPlayfield } from '../vpxinfo';
 import { biff, cfb, u32 } from './fixtures';
 
@@ -94,6 +94,25 @@ test('guide placé : chaque coup au centre de ses éléments (nom sans casse), f
   // Bords décalés : les positions restent relatives au coin du plateau.
   const moved = placeGuide(GUIDE, { ...PF, left: -50, top: -100, items: PF.items.map((i) => ({ ...i, pts: i.pts.map(([x, y]) => [x - 50, y - 100] as [number, number]) })) })!;
   assert.deepEqual(moved.shots['1'], { name: 'Trou', x: 500, y: 600 });
+});
+
+test('tir par tir : les coups précisés d’une page, dans l’ordre où on les joue puis par numéro, et le rôle de chacun page par page', () => {
+  const guide: TableGuide = {
+    ...GUIDE,
+    pages: [
+      { title: 'Le but', all: true, shots: { 1: 'a', 2: 'b', 3: 'c', 4: 'd' } },
+      { title: 'Deux', shots: { 4: 'x', 1: 'y', 3: 'z' }, paths: [['l', 4], ['r', 1, 2], ['l', 2]] },
+      { title: 'Trois', paths: [['l', 1]] },
+    ],
+  };
+  const views = guideViews(placeGuide(guide, PF)!, { french: false });
+  assert.deepEqual(guideFocusOrder(views[0]!), ['1', '2', '3', '4'], 'sans tir : par numéro');
+  // Le coup 2 est visé mais pas précisé sur la page : il n'est pas à regarder ; le 3, précisé sans tir, vient après les tirs.
+  assert.deepEqual(guideFocusOrder(views[1]!), ['4', '1', '3']);
+  assert.deepEqual(guideFocusOrder(views[2]!), [], 'une page sans coup précisé n’en a aucun');
+  assert.deepEqual(views[1]!.paths.map((p) => p.to), ['4', '1', '2']);
+  assert.deepEqual(views[0]!.shots.find((s) => s.n === '4')!.roles, [{ page: 0, title: 'Le but', detail: 'd' }, { page: 1, title: 'Deux', detail: 'x' }]);
+  assert.deepEqual(views[0]!.shots.find((s) => s.n === '2')!.roles, [{ page: 0, title: 'Le but', detail: 'b' }]);
 });
 
 test('autre recréation du jeu (moins des trois quarts des éléments) : pas de guide', () => {

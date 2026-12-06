@@ -175,9 +175,16 @@ export interface GuideView {
   /** Vue de la table avec ses objets (média « Plateau »), calée sur image par le rendu (guide-calage.js). */
   vue?: { url: string; video: boolean };
   schema?: PlacedGuide['schema'];
-  shots: { n: string; name: string; x: number; y: number; lit: boolean; detail?: string }[];
+  shots: { n: string; name: string; x: number; y: number; lit: boolean; detail?: string; roles: GuideRole[] }[];
   bats: PlacedGuide['bats'];
-  paths: { d: string; end: [number, number]; angle: number; second: boolean }[];
+  paths: { d: string; end: [number, number]; angle: number; second: boolean; to: string }[];
+}
+
+/** Le rôle d'un coup sur une page du guide : le rang de la page, son titre, la précision donnée. */
+export interface GuideRole {
+  page: number;
+  title: string;
+  detail: string;
 }
 
 /** Pages du guide placé : le plateau, tous ses coups (allumés ceux de la page, avec leur précision), les tirs de la page. */
@@ -198,11 +205,26 @@ export function guideViews(placed: PlacedGuide, opts: { image?: string; vue?: Gu
     image: opts.image,
     vue: opts.image ? opts.vue : undefined,
     schema: opts.image ? undefined : placed.schema,
-    shots: Object.entries(placed.shots).map(([n, s]) => ({ n, name: s.name, x: s.x, y: s.y, lit: page.shots?.[n] !== undefined, detail: page.shots?.[n] })),
+    shots: Object.entries(placed.shots).map(([n, s]) => ({ n, name: s.name, x: s.x, y: s.y, lit: page.shots?.[n] !== undefined, detail: page.shots?.[n], roles: guideRoles(g, n) })),
     bats: placed.bats,
     paths: (page.paths ?? []).flatMap(([from, to, second]) => {
       const path = guidePath(placed, from, to);
-      return path ? [{ ...path, second: second === 2 }] : [];
+      return path ? [{ ...path, second: second === 2, to: String(to) }] : [];
     }),
   }));
+}
+
+/** Ce que fait un coup sur chaque page du guide qui le précise, dans l'ordre des pages. */
+function guideRoles(guide: TableGuide, n: string): GuideRole[] {
+  return guide.pages.flatMap((p, page) => (p.shots?.[n] === undefined ? [] : [{ page, title: p.title, detail: p.shots[n]! }]));
+}
+
+/**
+ * Les coups qu'on parcourt tir par tir sur une page : ceux qu'elle précise, dans l'ordre où on les joue (les
+ * tirs de la page), puis les autres par numéro. Une page sans coup précisé n'en a aucun.
+ */
+export function guideFocusOrder(view: Pick<GuideView, 'shots' | 'paths'>): string[] {
+  const lit = view.shots.filter((s) => s.detail !== undefined).map((s) => s.n);
+  const played = [...new Set(view.paths.map((p) => p.to))].filter((n) => lit.includes(n));
+  return [...played, ...lit.filter((n) => !played.includes(n)).sort((a, b) => Number(a) - Number(b))];
 }
