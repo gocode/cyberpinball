@@ -484,6 +484,8 @@ export const messages: Record<string, string> = {
   '{sub} · {title} · page {page} sur {count}': '{sub} · {title} · page {page} of {count}',
   'Plateau dessiné d’après la table': 'Playfield drawn from the table',
   'Tirs indicatifs': 'Suggested shots',
+  'Ailleurs dans le guide': 'Elsewhere in the guide',
+  'Sur cette page': 'On this page',
   'Viser': 'Aim',
   'Ensuite': 'Then',
   'en français': 'in French',

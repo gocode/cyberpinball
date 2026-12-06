@@ -7,6 +7,7 @@ import { DEFAULT_BUTTONS, joystickCode, vpxInputSettings } from '../buttons';
 import { dmdMenuKey, dmdMenuPanel, startDmdMenu, type DmdMenuHost } from '../dmdplace';
 import {
   CreditHold,
+  inGameRulesAct,
   inGameRulesHelp,
   inGameRulesKey,
   inGameRulesKeys,
@@ -63,6 +64,52 @@ test('règles en partie : les flippers choisissent l’écran, les MagnaSave la 
   assert.equal(inGameRulesKey(s, keys, both, 3, { code: K.start, isAutoRepeat: true }), 'handled');
   inGameRulesKey(s, keys, both, 3, { code: K.magnaRight, isAutoRepeat: true });
   assert.equal(s.page, 0);
+});
+
+test('règles en partie : tir par tir, le lanceur regarde les tirs un à un puis passe à la page suivante', () => {
+  const s = startInGameRules('backglass');
+  const plunger = () => inGameRulesKey(s, keys, both, 3, { code: K.plunger }, 2);
+  assert.equal(plunger(), 'handled');
+  assert.deepEqual([s.page, s.shot], [0, 1]);
+  plunger();
+  assert.deepEqual([s.page, s.shot], [0, 2]);
+  plunger();
+  assert.deepEqual([s.page, s.shot], [1, 0], 'après le dernier tir : la page suivante, entière');
+  // Une page sans tir à regarder : le lanceur tourne les pages comme avant, jusqu'à la première.
+  inGameRulesKey(s, keys, both, 3, { code: K.plunger }, 0);
+  inGameRulesKey(s, keys, both, 3, { code: K.plunger }, 0);
+  assert.deepEqual([s.page, s.shot], [0, 0]);
+  // Les MagnaSave tournent les pages sans passer par les tirs, et ramènent à la page entière, même au bout.
+  s.shot = 2;
+  inGameRulesKey(s, keys, both, 3, { code: K.magnaLeft }, 2);
+  assert.deepEqual([s.page, s.shot], [0, 0]);
+  s.shot = 1;
+  inGameRulesKey(s, keys, both, 3, { code: K.magnaRight }, 2);
+  assert.deepEqual([s.page, s.shot], [1, 0]);
+  // Les flippers changent l'écran sans quitter le tir regardé ; un tir en trop (page qui a changé) est ramené.
+  s.shot = 2;
+  assert.equal(inGameRulesKey(s, keys, both, 3, { code: K.left }, 2), 'place');
+  assert.equal(s.shot, 2);
+  s.shot = 4;
+  inGameRulesAct(s, 'playfield', both, 3, 1);
+  assert.equal(s.shot, 1);
+  // Un tir seul sur une page unique : tir, puis retour à la page entière.
+  const one = startInGameRules('backglass');
+  inGameRulesAct(one, 'loop', both, 1, 1);
+  assert.equal(one.shot, 1);
+  inGameRulesAct(one, 'loop', both, 1, 1);
+  assert.deepEqual([one.page, one.shot], [0, 0]);
+});
+
+test('règles en partie : le bas de page annonce le lanceur et ses tirs', () => {
+  const help = (k: typeof keys, pages: number, shots: number) => inGameRulesHelp(k, both, pages, shots).map((h) => `${h.button} : ${h.action}`);
+  assert.ok(help(keys, 3, 2).includes('Lanceur : tir, puis page suivante'));
+  assert.ok(help(keys, 1, 2).includes('Lanceur : tir suivant'));
+  assert.ok(!help(keys, 3, 0).some((l) => l.startsWith('Lanceur')), 'avec ses MagnaSave, sans tir : pas de ligne pour le lanceur');
+  const { leftMagna: _l, rightMagna: _r, ...bare } = DEFAULT_BUTTONS as CabinetButtons;
+  const alone = inGameRulesKeys(bare);
+  assert.equal(help(alone, 3, 2).filter((l) => l.startsWith('Lanceur')).length, 1, 'une seule ligne pour le lanceur');
+  assert.ok(help(alone, 3, 0).includes('Lanceur : page suivante'));
 });
 
 test('règles en partie : une page disparue (recherche finie) ramène dans les pages', () => {

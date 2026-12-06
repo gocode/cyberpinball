@@ -86,7 +86,7 @@ export interface InGameRulesKeys {
   previous: string[];
   /** Page suivante (MagnaSave droit). */
   next: string[];
-  /** Page suivante, puis la première (lanceur) : une borne sans MagnaSave lit tout avec lui. */
+  /** Tir suivant du guide, puis page suivante, puis la première (lanceur) : une borne sans MagnaSave lit tout avec lui. */
   loop: string[];
   /** Refermer et reprendre la partie (Start, Exit, bouton « Afficher les règles »). */
   close: string[];
@@ -99,6 +99,7 @@ export interface InGameRulesKeys {
 export function inGameRulesKeys(buttons: CabinetButtons | undefined): InGameRulesKeys {
   const keys = buttonKeys(buttons);
   const group = (...codes: (string | undefined)[]) => codes.filter((c): c is string => Boolean(c));
+  const magnas = Boolean(keys.leftMagna && keys.rightMagna) && !magnasInDoubt(keys);
   return {
     playfield: group(keys.leftFlipper),
     backglass: group(keys.rightFlipper),
@@ -106,7 +107,7 @@ export function inGameRulesKeys(buttons: CabinetButtons | undefined): InGameRule
     next: group(keys.rightMagna),
     loop: group(keys.plunger),
     close: group(keys.start, keys.exit, keys.showRules),
-    magnas: Boolean(keys.leftMagna && keys.rightMagna) && !magnasInDoubt(keys),
+    magnas,
     rules: Boolean(keys.showRules),
   };
 }
@@ -115,10 +116,12 @@ export interface InGameRulesState {
   /** Écran voulu par le joueur (shownRulesPlace dit celui qui sert). */
   wanted: RulesPlace;
   page: number;
+  /** Tir du guide regardé de près, de 1 au nombre de tirs de la page ; 0 : la page entière. */
+  shot: number;
 }
 
 export function startInGameRules(wanted: RulesPlace): InGameRulesState {
-  return { wanted, page: 0 };
+  return { wanted, page: 0, shot: 0 };
 }
 
 /** Geste sur les règles : `place`, l'écran choisi a changé (à retenir) ; `close`, la partie reprend. */
@@ -126,20 +129,35 @@ export type InGameRulesAct = 'playfield' | 'backglass' | 'previous' | 'next' | '
 
 export type InGameRulesOutcome = 'unhandled' | 'handled' | 'place' | 'close';
 
-export function inGameRulesAct(s: InGameRulesState, act: InGameRulesAct, screens: RulesScreens, pages: number): InGameRulesOutcome {
+/**
+ * Applique un geste. `pages` : le nombre de pages ; `shots` : le nombre de tirs que la page montrée laisse
+ * regarder de près (0 : aucun). Le lanceur les regarde un à un puis passe à la page suivante ; une page
+ * tournée, même au bout, ramène à la page entière.
+ */
+export function inGameRulesAct(s: InGameRulesState, act: InGameRulesAct, screens: RulesScreens, pages: number, shots = 0): InGameRulesOutcome {
   const last = Math.max(0, pages - 1);
   s.page = Math.min(Math.max(0, s.page), last);
+  s.shot = Math.min(Math.max(0, s.shot), Math.max(0, shots));
+  const moved = (): InGameRulesOutcome => {
+    s.shot = 0;
+    return 'handled';
+  };
   switch (act) {
     case 'close':
       return 'close';
     case 'previous':
       s.page = Math.max(0, s.page - 1);
-      return 'handled';
+      return moved();
     case 'next':
       s.page = Math.min(last, s.page + 1);
-      return 'handled';
+      return moved();
     case 'loop':
+      if (s.shot < shots) {
+        s.shot++;
+        return 'handled';
+      }
       s.page = s.page >= last ? 0 : s.page + 1;
+      s.shot = 0;
       return 'handled';
     default:
       if (!screens[act] || shownRulesPlace(s.wanted, screens) === act) return 'handled';
@@ -169,11 +187,12 @@ export function inGameRulesKey(
   screens: RulesScreens,
   pages: number,
   input: { code: string; isAutoRepeat?: boolean },
+  shots = 0,
 ): InGameRulesOutcome {
   const act = (['close', 'playfield', 'backglass', 'previous', 'next', 'loop'] as const).find((a) => keys[a].includes(input.code)) ?? KEYBOARD[input.code];
   if (!act) return 'unhandled';
   if (input.isAutoRepeat) return 'handled';
-  return inGameRulesAct(s, act, screens, pages);
+  return inGameRulesAct(s, act, screens, pages, shots);
 }
 
 /**
@@ -227,19 +246,21 @@ export function rulesShortcutPhrase(buttons: CabinetButtons | undefined, button:
 }
 
 /** Bas de page : les boutons de la lecture, ceux que la borne a. */
-export function inGameRulesHelp(keys: InGameRulesKeys, screens: RulesScreens, pages: number): { button: string; action: string }[] {
+export function inGameRulesHelp(keys: InGameRulesKeys, screens: RulesScreens, pages: number, shots = 0): { button: string; action: string }[] {
   const label = (id: 'leftFlipper' | 'rightFlipper' | 'leftMagna' | 'rightMagna' | 'plunger' | 'start' | 'exit') => buttonInfo(id).label;
   const out: { button: string; action: string }[] = [];
   if (screens.playfield && screens.backglass) {
     out.push({ button: label('leftFlipper'), action: t('sur le plateau') });
     out.push({ button: label('rightFlipper'), action: t('sur le backglass') });
   }
-  if (pages > 1) {
-    if (keys.magnas) {
+  if (keys.magnas) {
+    if (pages > 1) {
       out.push({ button: label('leftMagna'), action: t('page précédente') });
       out.push({ button: label('rightMagna'), action: t('page suivante') });
-    } else out.push({ button: label('plunger'), action: t('page suivante') });
+    }
   }
+  if (shots) out.push({ button: label('plunger'), action: pages > 1 ? t('tir, puis page suivante') : t('tir suivant') });
+  else if (!keys.magnas && pages > 1) out.push({ button: label('plunger'), action: t('page suivante') });
   out.push({ button: [...(keys.rules ? [t('Règles')] : []), label('start'), label('exit')].join(' / '), action: t('reprendre la partie') });
   return out;
 }

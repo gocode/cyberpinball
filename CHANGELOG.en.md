@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.6
 
+### 0.2.6-essai.64 · 2026-12-06
+
+- In-game rules, shot by shot: on a guide page, the plunger button looks at the shots one by one (in the order you play them). The chosen shot lights up on the playfield, the others fade, and its card (role, tips, mentions elsewhere in the guide) replaces the page text. After the last shot, the plunger moves on to the next page; a MagnaSave button returns to the whole page.
+- On the phone, a "Next shot" line is added to the rules menu.
+
 ### 0.2.6-essai.63 · 2026-12-06
 
 - Merging: a test that fails during a batch's suite but passes alone on the whole batch (machine load) no longer sets any branch aside: it is recorded as flaky and the batch is published without being redone.

@@ -5,6 +5,7 @@
 
 import {
   FULL_ZONE,
+  guideFocusOrder,
   inGameRulesAct,
   inGameRulesHelp,
   inGameRulesKey,
@@ -61,6 +62,8 @@ export interface RulesView {
   page?: HelpPage;
   /** « 2 / 7 », quand il y a plusieurs pages. */
   counter?: string;
+  /** Tir du guide regardé de près (son numéro dans le guide, son rang et le nombre de tirs de la page). */
+  shot?: { n: string; index: number; count: number };
   help: { button: string; action: string }[];
   /** Aucune page à montrer : recherche en cours, ou aucune règle trouvée. */
   empty?: string;
@@ -136,6 +139,11 @@ export function createInGameRules(opts: {
 
   const shown = () => shownRulesPlace(state.wanted, screens);
   const index = () => Math.min(state.page, Math.max(0, found.pages.length - 1));
+  /** Les tirs que la page montrée laisse regarder de près, dans l'ordre où on les joue. */
+  const focus = (): string[] => {
+    const page = found.pages[index()];
+    return page?.kind === 'guide' ? guideFocusOrder(page) : [];
+  };
 
   /** Un geste fait : le choix d'écran est retenu ; `close` : à l'appelant de reprendre la partie. */
   function done(out: InGameRulesOutcome): InGameRulesOutcome {
@@ -150,10 +158,10 @@ export function createInGameRules(opts: {
     return out;
   }
 
-  const act = (a: InGameRulesAct) => done(inGameRulesAct(state, a, screens, found.pages.length));
+  const act = (a: InGameRulesAct) => done(inGameRulesAct(state, a, screens, found.pages.length, focus().length));
 
   return {
-    key: (input: { code: string; isAutoRepeat?: boolean }) => done(inGameRulesKey(state, keys, screens, found.pages.length, input)),
+    key: (input: { code: string; isAutoRepeat?: boolean }) => done(inGameRulesKey(state, keys, screens, found.pages.length, input, focus().length)),
     act,
     /** Un bouton tenu au téléphone, comme celui de la borne ; maintenu, il ne répète rien. */
     button(b: RemoteButton, repeat: boolean): InGameRulesOutcome {
@@ -169,10 +177,13 @@ export function createInGameRules(opts: {
       if (!target || target.screen !== screen) return undefined;
       const count = found.pages.length;
       const page = found.pages[index()];
+      const order = focus();
+      const rank = Math.min(state.shot, order.length);
       return {
         zone: target.zone,
         rotation: target.rotation,
-        help: inGameRulesHelp(keys, screens, count),
+        help: inGameRulesHelp(keys, screens, count, order.length),
+        ...(rank > 0 && { shot: { n: order[rank - 1]!, index: rank, count: order.length } }),
         ...(page ? { page } : { empty: found.searching ? t('Recherche des règles de cette table…') : t('Aucune règle trouvée pour cette table.') }),
         ...(count > 1 && { counter: `${index() + 1} / ${count}` }),
       };
@@ -180,12 +191,14 @@ export function createInGameRules(opts: {
     /** Le menu vu du téléphone pendant la lecture : chaque ligne, un geste. */
     remote(pick: (a: InGameRulesAct) => void) {
       const count = found.pages.length;
+      const shots = focus().length;
       const line = (label: string, a: InGameRulesAct) => ({ label, pick: () => pick(a) });
       return {
         title: t('Règles du jeu'),
         note: count ? `${index() + 1} / ${count}` : found.searching ? t('Recherche des règles de cette table…') : t('Aucune règle trouvée pour cette table.'),
         items: [
-          ...(count > 1 ? [line(t('Page suivante'), 'loop'), line(t('Page précédente'), 'previous')] : []),
+          ...(shots ? [line(t('Tir suivant'), 'loop')] : []),
+          ...(count > 1 ? [line(t('Page suivante'), shots ? 'next' : 'loop'), line(t('Page précédente'), 'previous')] : []),
           ...(screens.playfield && screens.backglass ? [shown() === 'playfield' ? line(t('Sur le backglass'), 'backglass') : line(t('Sur le plateau'), 'playfield')] : []),
           line(t('Reprendre la partie'), 'close'),
         ],

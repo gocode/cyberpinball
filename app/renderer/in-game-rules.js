@@ -16,7 +16,7 @@ let rulesDrawn;
 function rulesNodes(view) {
   const h = view.page;
   if (!h) return [libEl('p', 'rules-empty', view.empty)];
-  if (h.kind === 'guide') return [renderGuidePage(h)];
+  if (h.kind === 'guide') return [renderGuidePage(h, view.shot?.n)];
   if (h.kind === 'text') return [renderRuleText(h)];
   if (h.kind !== 'media') return [];
   const media = libEl('img', 'rules-media');
@@ -61,7 +61,7 @@ function renderRules(view, b) {
   counter.hidden = !view.counter;
   counter.textContent = view.counter ?? '';
   // Après le bas de page : sa hauteur fixe la place de la page, que le texte et le guide mesurent.
-  const drawn = JSON.stringify([view.page ?? view.empty, w, h, r]);
+  const drawn = JSON.stringify([view.page ?? view.empty, view.shot?.n, w, h, r]);
   if (drawn === rulesDrawn) return;
   rulesDrawn = drawn;
   stage.replaceChildren(...rulesNodes(view));
