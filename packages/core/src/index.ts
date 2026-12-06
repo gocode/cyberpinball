@@ -52,6 +52,7 @@ export * from './transfer';
 export * from './ratelimit';
 export * from './tablefiles';
 export * from './povview';
+export * from './cabinet-fov';
 export * from './origin-framing';
 export * from './origin-framing-catchup';
 export * from './framing-styles';

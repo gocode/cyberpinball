@@ -349,7 +349,7 @@ import { createMediaDownload, mediaOffersLabel } from './media-download';
 import { createMediaSearch } from './media-search';
 import { allowPreview } from './media-protocol';
 import { sheetSendProblem } from './rules-sheets';
-import { createTableRules, type HelpPage } from './table-rules';
+import { createTableRules, ownPlayfieldView, type HelpPage } from './table-rules';
 import { createConverter } from './media-convert';
 import { analyseDressing } from './fulldmd';
 import { createMediaSites, jobKey } from './media-sites';
@@ -1210,6 +1210,7 @@ export function createLibrary(host: LibraryHost) {
     playfield: (table) => readVpxPlayfield(table.file),
     ownMedia: (table, file) => host.ownMedia?.(table, file),
     playfieldImage: (table) => mediaSearch.vpxImages(table).find((i) => i.type === 'Playfield')?.file,
+    playfieldView: (table) => ownPlayfieldView(table, host.root),
     // Règles trouvées : la fiche et le livret relisent ce qu'ils montrent (kept).
     broadcast: () => changed(),
     requests: host.sheetRequests,

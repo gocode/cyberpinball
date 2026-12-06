@@ -587,6 +587,34 @@ export function readVpxGlass(file: string): VpxGlass | undefined {
   }
 }
 
+/**
+ * Field of view, in degrees, of the cabinet view saved in the table (FOVF of GameData: the legacy
+ * "cabinet" view of the table, the one VPX 10.8 applies when its .ini sets none). undefined if the
+ * table is not readable or does not hold it.
+ */
+export function readVpxCabinetFov(file: string): number | undefined {
+  let fd: number | undefined;
+  try {
+    fd = fs.openSync(file, 'r');
+    const cfb = new CompoundFile(fd);
+    const game = cfb.children(cfb.entries[0]!).find((e) => e.type === 1 && e.name === 'GameStg');
+    const gameData = game && cfb.children(game).find((e) => e.type === 2 && e.name === 'GameData');
+    if (!gameData) return undefined;
+    for (const { tag, body } of layoutRecords(cfb.stream(gameData))) {
+      if (tag === 'FOVF' && body.length >= 4) {
+        const fov = body.readFloatLE(0);
+        return Number.isFinite(fov) ? fov : undefined;
+      }
+      if (tag === 'ENDB') break;
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
 /** Script protection (SECB, pintable.h): encrypted script, unreadable without VPX. */
 const DISABLE_SCRIPT_EDITING = 0x00000002;
 const DISABLE_EVERYTHING = 0x80000000;

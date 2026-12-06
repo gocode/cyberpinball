@@ -15,6 +15,13 @@ Pinball, « Journal des versions »).
 
 ## 0.2.6
 
+### 0.2.6-essai.59 · 2026-12-06
+
+- Les tables dont le script presse des contacts de la ROM dès le démarrage (Stargate : message "SWITCH SHORT RETURN 5" qui tourne en boucle sur le DMD) attendent maintenant la fin du démarrage de la ROM, sans toucher à la table.
+- Une table qui s'affichait toute petite au milieu de l'écran (Stargate, reprise de PinUP Popper) est remise à la bonne taille : sa vue de borne enregistrée dans le fichier de la table avait un champ de vision de 90 ° (une vue de borne en a 15 à 50), que VPX 10.8.1 applique en cadrage manuel. Elle passe au cadrage de la borne avant la partie, et une table reprise d'une autre installation n'en reprend plus ce cadrage.
+- Quand PinMAME ne démarre pas la ROM d'une table (zip absent ou incomplet : VPX reste ouvert sur une table muette, sans DMD), Cyber Pinball relit le journal de VPX pendant la partie et te le dit tout de suite, par-dessus la table, avec le fichier qui manque ; à la sortie, l'écran de la table donne le correctif. Avant, le problème n'apparaissait qu'à la sortie ou au prochain Diagnostic.
+- Guide du jeu : le plateau sous les numéros montre maintenant la table avec ses rampes, ses bumpers et ses figurines, tiré de la vidéo "Plateau" de ses médias et calé sur le dessin du plateau. Quelques secondes à la première ouverture ; sans vidéo, ou si elle ne se cale pas, le dessin à plat reste affiché.
+
 ### 0.2.6-essai.58 · 2026-12-06
 
 - LED du front-end : des bandes décrites par un Cabinet.xml écrit à la main (toutes à la même sortie DOF faute de correspondance avec les toys) s'allument de nouveau dans les animations ; la sortie DOF ne sert qu'à écrire Cabinet.xml.

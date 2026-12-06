@@ -85,6 +85,7 @@ function buildGuideScreen(h, mode) {
   const img = gdEl('div', `gd-img${h.image ? '' : ' schema'}`);
   if (h.image) img.style.backgroundImage = `url("${h.image}")`;
   pf.append(img);
+  if (h.image && h.vue) gcBackdrop(img, h.image, h.vue);
   if (!h.image && h.schema) {
     const svg = gdSvg('svg', { class: 'gd-schema', viewBox: `0 0 ${h.width} ${h.height}`, preserveAspectRatio: 'none' });
     for (const s of h.schema) {

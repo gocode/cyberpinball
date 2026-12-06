@@ -155,6 +155,62 @@ test('médecin : vpmInit en double réparé avant la partie, table intacte, plus
   cleanup(t.tablesDir);
 });
 
+/** Stargate (Gottlieb 1995, v1.3.0) réduit à ce qui compte : une minuterie qui presse les contacts 5 et 6 dès le premier tic. */
+const STARGATE = [
+  'Option Explicit',
+  'LoadVPM "01560000", "sys80.VBS", 3.1',
+  'Const cGameName="stargat5"',
+  '',
+  "TournamentTimer.Interval = 1 \t'If you have \"switch short return 5 / 6\" message at ROM startup,",
+  "\t\t\t\t\t\t\t\t'set it to 3000 and Increase it in steps of 100",
+  'Sub Table1_Init : vpmInit Me : End Sub',
+  "'  JLouLou SYS3 Freeplay & Tournament MOD",
+  'sub TournamentTimer_Timer()',
+  '\tController.Switch(5)=1',
+  '\tController.Switch(6)=1',
+  '\tTournamentTimer.Enabled = False ',
+  'End Sub',
+  '',
+].join('\r\n');
+
+test('contacts pressés au démarrage : minuterie trop courte repérée, délai porté à 3000 sur la même ligne, une seule fois', () => {
+  assert.deepEqual(compatFixesFound(scriptCode(STARGATE)), ['startupSwitchTimer']);
+  const fixed = applyCompatFixes(STARGATE, ['startupSwitchTimer'])!;
+  const before = STARGATE.split('\r\n');
+  const after = fixed.split('\r\n');
+  assert.equal(after.length, before.length, 'aucune ligne déplacée');
+  for (const [i, line] of before.entries()) {
+    if (i === 4) assert.equal(after[i], "TournamentTimer.Interval = 3000 \t' CyberPinball_StartupTimer 'If you have \"switch short return 5 / 6\" message at ROM startup,");
+    else assert.equal(after[i], line, `ligne ${i + 1}`);
+  }
+  assert.deepEqual(compatFixesApplied(fixed), ['startupSwitchTimer']);
+  assert.deepEqual(compatFixesFound(scriptCode(fixed)), [], 'plus rien à corriger');
+  assert.equal(applyCompatFixes(fixed, ['startupSwitchTimer']), fixed, 'idempotent');
+});
+
+test('contacts pressés au démarrage : seule la minuterie qui ne fait que presser des contacts puis s’arrête est touchée', () => {
+  const found = (s: string) => compatFixesFound(scriptCode(s)).includes('startupSwitchTimer');
+  // Délai déjà assez long, ou minuterie de l'auteur qui fait autre chose : rien.
+  assert.equal(found(STARGATE.replace('Interval = 1 ', 'Interval = 3000 ')), false);
+  assert.equal(found(STARGATE.replace('\tTournamentTimer.Enabled = False ', '\tTournamentTimer.Enabled = False\r\n\tScore = 0')), false);
+  assert.equal(found(STARGATE.replace('\tTournamentTimer.Enabled = False ', '')), false, 'une minuterie qui continue de tourner n’est pas un appui unique');
+  assert.equal(found(STARGATE.replace('TournamentTimer.Interval = 1 ', 'OtherTimer.Interval = 1 ')), false, 'le délai d’une autre minuterie ne compte pas');
+  assert.equal(found(STARGATE.replace('Controller.Switch(5)=1', 'Controller.Switch(5)=0').replace('Controller.Switch(6)=1', 'Controller.Switch(6)=0')), false, 'relâcher n’est pas presser');
+});
+
+test('médecin : minuterie de contacts trop courte réparée avant la partie, table intacte, plus rien ensuite', () => {
+  const t = table(STARGATE);
+  const vpxBefore = fs.readFileSync(t.vpx);
+  const done = repairPupForPlay(entry(t.tablesDir), t.ctx, { trashDir: `${t.tablesDir}-corbeille` });
+  assert.deepEqual(codes(done), ['scriptCoreCompat']);
+  const vbs = fs.readFileSync(t.vbs, 'latin1');
+  assert.deepEqual(readScriptPatch(vbs)?.compat, ['startupSwitchTimer']);
+  assert.match(vbs, /^TournamentTimer\.Interval = 3000 /m);
+  assert.deepEqual(fs.readFileSync(t.vpx), vpxBefore, 'la table n’est jamais modifiée');
+  assert.deepEqual(repairPupForPlay(entry(t.tablesDir), t.ctx, { trashDir: `${t.tablesDir}-corbeille` }), []);
+  cleanup(t.tablesDir);
+});
+
 test('médecin : table saine, rien à faire et aucun .vbs', () => {
   const t = table(ONCE_TWICE);
   assert.ok(!codes(diagnose(entry(t.tablesDir), t.ctx)).includes('scriptCoreCompat'));

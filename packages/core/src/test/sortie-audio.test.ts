@@ -45,6 +45,8 @@ test('invariant : un script du rendu qui crée un son l’envoie sur la sortie d
     makers.push(file);
     // Le fronton fabriqué (made-backglass.ts) : une image de la vidéo du plateau, élément muet dans une fenêtre muette.
     if (file === 'fronton-fabrique.js' && /video\.muted = true;/.test(text)) continue;
+    // Le plateau du guide (guide-calage.js) : une image prise dans la vidéo, élément muet jamais lu.
+    if (file === 'guide-calage.js' && /video\.muted = true;/.test(text) && !/\.play\(|new (?:webkit)?AudioContext\(|new Audio\(/.test(text)) continue;
     // Le clip de Diapason au fronton : muet, calé sur le son que joue le playfield (rythme-piste.js, routé).
     if (file === 'rythme-fronton.js' && /<video muted /.test(text) && !/new (?:webkit)?AudioContext\(|new Audio\(/.test(text)) continue;
     assert.ok(ROUTES.some((re) => re.test(text)), `${file} crée un son sans le router (setSinkId, ou CyberMenuAudio.route) : il partirait sur la sortie par défaut de Windows`);

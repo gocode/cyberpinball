@@ -551,6 +551,7 @@ import { nvidia3dVisionFacts, refreshNvidiaDriver, stereoFor } from './nvidia-3d
 import { createDebug } from './debogage';
 import { createDebugMenu } from './debogage-menu';
 import { noteGameCadence, vpxLogSize } from './game-cadence';
+import { watchRomStart } from './rom-live';
 import { createDefenderExclusion } from './defender-exclusion';
 import { createDefenderMenu, type DefenderMenu } from './defender-menu';
 import { shrinkDmdVideos } from './dmd-video-shrink';
@@ -7715,6 +7716,12 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     // Arrêt demandé pendant la préparation, juste après le contrôle : VPX se ferme aussitôt lancé.
     if (launch.stopped) game.stop();
   }
+  // ROM que PinMAME ne démarre pas : dite par-dessus VPX dès que le journal le montre (rom-live.ts), sans attendre la
+  // sortie de la table, où l'écran de la table donne le fichier et le correctif (romNotStarted plus bas).
+  const romLive = cadenceLogFrom === undefined ? undefined : watchRomStart({ file: vpxLog, from: cadenceLogFrom, onFailure: (failure, afterMs) => {
+    console.log(`Partie (${table.id}) : ROM « ${failure.rom} » non démarrée, vue dans vpinball.log ${Math.round(afterMs / 1000)} s après le lancement.`); // i18n-ignore : journal
+    menuNotices.push([{ kind: 'rom-not-started' as const, key: `rom|${table.id}|${failure.rom}`, at: Date.now(), subject: failure.rom, extra: failure.missing.join(', ') }]);
+  } });
   // Départ commun : la carte de l'attente se charge, cachée, pendant que VPX charge la table ; elle
   // paraît dès la première vue, même quand l'attente ne dure qu'un instant (borne lente à créer ses fenêtres).
   if (hooks.gate) gameNotices.prepareWait(liveGames.waitView({ manual: liveManual }));
@@ -7792,6 +7799,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   inGameHint.stop();
   endCard.close();
   if (!routesVpxAudio) giveBackVpxAudio();
+  romLive?.stop();
   // VPX parti : un contrôleur 32 bits (VPinSPA des tables Stern Spike) vit encore dans son DllHost, qui
   // continuerait l'émulation et le son, et figerait la partie suivante (com-surrogates.ts).
   if (simulated === undefined) logGameComSurrogates('after');

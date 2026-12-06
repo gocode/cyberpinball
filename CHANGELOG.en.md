@@ -13,6 +13,13 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.6
 
+### 0.2.6-essai.59 · 2026-12-06
+
+- Tables whose script presses ROM switches right at startup (Stargate: a "SWITCH SHORT RETURN 5" message looping on the DMD) now wait for the ROM to finish starting, without touching the table.
+- A table that showed tiny in the middle of the screen (Stargate, imported from PinUP Popper) is back to the right size: the cabinet view saved in the table file had a 90° field of view (a cabinet view has 15 to 50), which VPX 10.8.1 applies in manual framing. It switches to the cabinet framing before the game, and a table imported from another installation no longer takes that framing over.
+- When PinMAME can't start a table's ROM (zip missing or incomplete: VPX stays open on a silent table, with no DMD), Cyber Pinball now reads VPX's log during the game and tells you right away, over the table, with the file that's missing; when you leave, the table's screen gives the fix. Before, the problem only showed up when you left or at the next Diagnostic.
+- Game guide: the playfield under the numbers now shows the table with its ramps, bumpers and toys, taken from its "Playfield" media video and aligned on the playfield artwork. It takes a few seconds the first time; without a video, or if it cannot be aligned, the flat artwork stays.
+
 ### 0.2.6-essai.58 · 2026-12-06
 
 - Front-end LEDs: strips described by a hand-written Cabinet.xml (all on the same DOF output because nothing matches the toys) light up again in the animations; the DOF output is only used to write Cabinet.xml.

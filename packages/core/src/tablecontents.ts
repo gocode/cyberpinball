@@ -34,6 +34,7 @@ const COMPAT_FIX_LABELS: Record<CompatFix, () => string> = {
   tablesDirectoryDmd: () => t('dossier du DMD cherché dans celui de la table'),
   b2sArgs: () => t('appels au fronton B2S convertis en nombres'),
   dofTapOwnSub: () => t('événements DOF du script transmis aux effets LED'),
+  startupSwitchTimer: () => t('contacts de la ROM pressés après son démarrage'),
 };
 
 export const compatFixLabel = (fix: CompatFix): string => COMPAT_FIX_LABELS[fix]();

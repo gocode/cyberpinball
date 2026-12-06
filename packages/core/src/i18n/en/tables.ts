@@ -197,6 +197,12 @@ export const messages: Record<string, string> = {
   'Cette table garde le cadrage qu’elle avait dans son installation d’origine ({from}) : cadrage automatique de VPX, avec les mesures d’écran d’alors. « Régler l’affichage en partie » dans la fiche permet de le retoucher.':
     'This table keeps the framing it had in its original installation ({from}): VPX automatic framing, with the screen measurements from back then. “Adjust the display in game” in the table page lets you touch it up.',
   'Passer cette table au cadrage de la borne': 'Switch this table to the cabinet framing',
+  'Vue de borne démesurée': 'Cabinet view out of range',
+  'La vue de borne enregistrée dans cette table a un champ de vision de {fov} ° (une vue de borne en a 15 à 50) : VPX 10.8.1 la dessine toute petite au milieu de l’écran. Elle passe au cadrage de la borne, qui la montre à la bonne taille. « Régler l’affichage en partie » dans la fiche permet de la retoucher.':
+    'The cabinet view saved in this table has a field of view of {fov}° (a cabinet view has 15 to 50): VPX 10.8.1 draws it tiny in the middle of the screen. It switches to the cabinet framing, which shows it at the right size. “Adjust the display in game” in the table page lets you touch it up.',
+  'Dans son installation d’origine ({from}), cette table se cadrait à la main avec la vue de borne enregistrée dans la table, au champ de vision démesuré ({fov} °) : VPX 10.8.1 la dessinerait toute petite. Elle suit le cadrage de la borne.':
+    'In its original installation ({from}), this table was framed by hand with the cabinet view saved in the table, with an out-of-range field of view ({fov}°): VPX 10.8.1 would draw it tiny. It follows the cabinet framing.',
+  'contacts de la ROM pressés après son démarrage': 'ROM switches pressed after it has started',
   '« {name} » n’est pas un fichier de point de vue (.pov ou .ini).': '“{name}” is not a point of view file (.pov or .ini).',
   '« {name} » illisible : {error}': '“{name}” unreadable: {error}',
   '« {name} » ne contient pas de point de vue de borne (section fullscreen d’un .pov, ou [TableOverride] ViewCab… d’un .ini).':
@@ -937,6 +943,14 @@ export const messages: Record<string, string> = {
     'PinMAME couldn’t start ROM {rom}, without saying which file it is missing.',
   'Vérifie que {rom}.zip, dans pinmame\\roms de la table, est complet et de cette révision exacte, ou remplace-le, puis relance la table.':
     'Check that {rom}.zip, in the table’s pinmame\\roms, is complete and of this exact revision, or replace it, then start the table again.',
+  'Manque dans son zip : {files}':
+    'Missing from its zip: {files}',
+  'Ferme la table : la suite te dit quoi faire':
+    'Close the table: the next screen says what to do',
+  '{n} ROM non démarrée':
+    '{n} ROM not started',
+  '{n} ROM non démarrées':
+    '{n} ROMs not started',
   'À la dernière partie :':
     'During the last game:',
 };

@@ -17,6 +17,7 @@ import {
   parsePovXml,
   planOriginFraming,
   readInfo,
+  readVpxCabinetFov,
   registryPlayerIni,
   vpxHasAutofit,
   vpxUsesIni,
@@ -73,7 +74,7 @@ export function originPlan(originVpx: string, exe: string, orientation: Playfiel
   const originIni = findTableIni(originVpx);
   const povText = readText(originVpx.replace(/\.[^.\\/]+$/, '') + '.pov');
   const pov = povText === undefined ? undefined : parsePovXml(povText);
-  return planOriginFraming({ origin: readOriginVpx(exe), tableIni: originIni.exists ? readText(originIni.path) : undefined, pov, orientation });
+  return planOriginFraming({ origin: readOriginVpx(exe), tableIni: originIni.exists ? readText(originIni.path) : undefined, pov, orientation, embeddedFov: readVpxCabinetFov(originVpx) });
 }
 
 /** Tables des autres installations du PC, lues une fois par session (« Point de vue » d'une table reprise avant). */

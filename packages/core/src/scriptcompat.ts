@@ -17,7 +17,7 @@ import { addTableDofTap, dofCallLines, DOF_TAP_TABLE_SUB, ownDofSubs } from './d
 import { commentStart, scriptCode, statements } from './vbscript';
 
 /** Correctifs connus, nommés dans la dernière ligne du .vbs de Cyber Pinball. */
-export type CompatFix = 'vpmInitOnce' | 'vrRoomOnScreens' | 'executeGlobalOnce' | 'timerTextOnce' | 'executeOnce' | 'tablesDirectoryDmd' | 'b2sArgs' | 'dofTapOwnSub';
+export type CompatFix = 'vpmInitOnce' | 'vrRoomOnScreens' | 'executeGlobalOnce' | 'timerTextOnce' | 'executeOnce' | 'tablesDirectoryDmd' | 'b2sArgs' | 'dofTapOwnSub' | 'startupSwitchTimer';
 
 /**
  * Version du texte que les correctifs écrivent, notée dans la dernière ligne du .vbs (compatVersion ; absente = 1). À
@@ -1117,7 +1117,84 @@ const dofTapOwnSub: CompatRule = {
   stop: /(?!)/,
 };
 
-const RULES: readonly CompatRule[] = [vpmInitOnce, vrRoomOnScreens, executeGlobalOnce, timerTextOnce, executeOnce, tablesDirectoryDmd, b2sArgs, dofTapOwnSub];
+// ---------- Contacts pressés avant la fin du démarrage de la ROM ----------
+//
+// Stargate (Gottlieb 1995, v1.3.0, mod « Freeplay & Tournament ») règle `TournamentTimer.Interval = 1` : une minuterie
+// qui, au premier tic, appuie sur les contacts 5 et 6 de la ROM (`Controller.Switch(5) = 1`) puis s'arrête. Pressés
+// pendant que PinMAME démarre encore la ROM, ils font afficher « SWITCH SHORT RETURN 5 » en boucle sur le DMD. Le
+// PinMAME de VPX 10.8.0 démarrait la ROM assez vite pour que cela passe, celui de 10.8.1 non ; l'auteur donne lui-même
+// le remède (« set it to 3000 »). Tout script qui garde une minuterie de ce genre (que des `Controller.Switch(n) = 1`,
+// puis elle-même désactivée) et lui donne un délai plus court reçoit ce délai, sur la même ligne : les numéros de ligne
+// ne bougent pas. Une ROM déjà démarrée ne souffre pas d'un appui plus tardif.
+
+const STARTUP_TIMER_MARK = 'CyberPinball_StartupTimer';
+/** Délai (ms) en dessous duquel une telle minuterie presse ses contacts avant que la ROM soit prête. */
+const STARTUP_TIMER_DELAY = 3000;
+const SWITCH_PRESS = /^controller\.switch\s*\(\s*\d+\s*\)\s*=\s*(?:1|true)$/i;
+/** « Minuterie.Interval = n » (code seul, sans commentaire). */
+const TIMER_INTERVAL = /^(\s*(\w+)\.interval\s*=\s*)(\d+)(\s*)$/i;
+
+/** Minuteries (noms en minuscules) dont le tic ne fait qu'appuyer sur des contacts de la ROM puis arrêter la minuterie. */
+function switchPressTimers(code: string): Set<string> {
+  const out = new Set<string>();
+  const lines = code.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const head = /^\s*(?:public\s+|private\s+)?sub\s+(\w+)_timer\s*\(\s*\)\s*$/i.exec(lines[i]!);
+    if (!head) continue;
+    const name = head[1]!.toLowerCase();
+    const stop = new RegExp(`^${name}\\.enabled\\s*=\\s*(?:false|0)$`, 'i');
+    let presses = 0;
+    let stops = false;
+    let plain = true;
+    for (let j = i + 1; j < lines.length && plain; j++) {
+      const body = lines[j]!.trim();
+      if (/^end\s+sub$/i.test(body)) break;
+      for (const statement of body.split(':').map((x) => x.trim()).filter(Boolean)) {
+        if (SWITCH_PRESS.test(statement)) presses++;
+        else if (stop.test(statement)) stops = true;
+        else plain = false;
+      }
+    }
+    if (plain && presses > 0 && stops) out.add(name);
+  }
+  return out;
+}
+
+function hasShortStartupTimer(code: string): boolean {
+  const timers = switchPressTimers(code);
+  return (
+    timers.size > 0 &&
+    code.split('\n').some((l) => {
+      const m = TIMER_INTERVAL.exec(l);
+      return Boolean(m && timers.has(m[2]!.toLowerCase()) && Number(m[3]) < STARTUP_TIMER_DELAY);
+    })
+  );
+}
+
+const startupSwitchTimer: CompatRule = {
+  id: 'startupSwitchTimer',
+  found: hasShortStartupTimer,
+  applicable: hasShortStartupTimer,
+  applied: (text) => text.includes(STARTUP_TIMER_MARK),
+  apply(text) {
+    const timers = switchPressTimers(scriptCode(text));
+    if (!timers.size) return undefined;
+    const parts = text.split(/(\r?\n)/);
+    let changed = false;
+    for (let i = 0; i < parts.length; i += 2) {
+      const line = parts[i]!;
+      const at = commentStart(line);
+      const m = TIMER_INTERVAL.exec(at < 0 ? line : line.slice(0, at));
+      if (!m || !timers.has(m[2]!.toLowerCase()) || Number(m[3]) >= STARTUP_TIMER_DELAY) continue;
+      parts[i] = `${m[1]}${STARTUP_TIMER_DELAY}${m[4] || ' '}' ${STARTUP_TIMER_MARK}${at < 0 ? '' : ' ' + line.slice(at)}`;
+      changed = true;
+    }
+    return changed ? parts.join('') : undefined;
+  },
+  stop: /(?!)/,
+};
+
+const RULES: readonly CompatRule[] = [vpmInitOnce, vrRoomOnScreens, executeGlobalOnce, timerTextOnce, executeOnce, tablesDirectoryDmd, b2sArgs, dofTapOwnSub, startupSwitchTimer];
 
 /** Correctifs que réclament les lignes du journal de VPX d'une partie de la table (erreurs du script, refus d'un plugin). */
 export function compatFixesFromLog(lines: readonly string[], code?: string): CompatFix[] {

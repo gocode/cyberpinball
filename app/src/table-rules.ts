@@ -19,6 +19,7 @@ import {
   guideViews,
   looksEnglish,
   mediaUrl,
+  resolveMedia,
   paginateRules,
   placeGuide,
   RULE_SITES,
@@ -104,6 +105,8 @@ export interface TableRulesContext {
   playfield(table: TableEntry): VpxPlayfield | undefined;
   /** Image du plateau à plat rangée dans le .vpx (fichier du cache des médias). */
   playfieldImage(table: TableEntry): string | undefined;
+  /** Vue de la table avec ses objets : le média « Plateau » propre au jeu (vidéo ou image). */
+  playfieldView(table: TableEntry): { file: string; video: boolean } | undefined;
   /** Fichier du cache montré pour cette table (contrôle parental, parental-media.ts). */
   ownMedia(table: TableEntry, file: string): void;
   broadcast(): void;
@@ -114,6 +117,13 @@ export interface TableRulesContext {
 
 /** Pages de texte, au plus : au-delà, la feuille se lit sur son site (adresse sous chaque page). */
 const MAX_TEXT_PAGES = 80;
+
+/** Vue de la table pour le guide : son propre média « Plateau », jamais celui par défaut de la borne. */
+export function ownPlayfieldView(table: TableEntry, root: string | undefined): { file: string; video: boolean } | undefined {
+  const found = resolveMedia(table, root ?? '', 'Playfield');
+  if (!found.file || !['vpx-name', 'folder-name', 'vpinfe'].includes(found.source)) return undefined;
+  return found.kind === 'video' || found.kind === 'image' ? { file: found.file, video: found.kind === 'video' } : undefined;
+}
 
 export function createTableRules(ctx: TableRulesContext) {
   const found = new Map<string, Found>();
@@ -285,7 +295,9 @@ export function createTableRules(ctx: TableRulesContext) {
     const image = f?.guideImage && fs.existsSync(f.guideImage) ? mediaUrl(f.guideImage) : undefined;
     // La fiche en français et sa demande ne se montrent qu'en français (langue changée en cours de route).
     const french = !ctx.english();
-    const out: HelpPage[] = f?.guide && (french || !f.fiche) ? guideViews(f.guide, { image, french: ctx.english() }) : [];
+    const shot = image && f?.guide ? ctx.playfieldView(table) : undefined;
+    const vue = shot && { url: mediaUrl(shot.file), video: shot.video };
+    const out: HelpPage[] = f?.guide && (french || !f.fiche) ? guideViews(f.guide, { image, vue, french: ctx.english() }) : [];
     const request = french ? f?.request : undefined;
     if (request) out.push({ kind: 'request', title: request.name, requested: !!ctx.requests?.requested(request.vps) });
     const text = (blocks: RuleBlock[], title: string, source: string, english: boolean, url?: string) => {

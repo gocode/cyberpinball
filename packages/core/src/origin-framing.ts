@@ -17,6 +17,7 @@ import { t } from './i18n';
 import { IniDocument } from './ini';
 import type { PlayfieldOrientation } from './sync';
 import { isVpxAutofit, isVpxCabinetView, vpxAutofitMode, vpxPlayedFlipperEdge } from './vpx';
+import { wideCabinetFov } from './cabinet-fov';
 import { touchesCabinetView } from './tableview';
 
 /**
@@ -134,7 +135,7 @@ function iniShape(doc: IniDocument): OriginFramingNote['shape'] | undefined {
  * Refusé quand la vue n'est pas du même genre (bureau d'un côté, borne de l'autre), ou quand un cadrage manuel
  * dessinerait la table de travers sur la fenêtre d'aujourd'hui.
  */
-export function planOriginFraming(o: { origin: OriginVpx; tableIni: string | undefined; pov: { key: string; value: string }[] | undefined; orientation: PlayfieldOrientation }): OriginFramingPlan {
+export function planOriginFraming(o: { origin: OriginVpx; tableIni: string | undefined; pov: { key: string; value: string }[] | undefined; orientation: PlayfieldOrientation; embeddedFov?: number }): OriginFramingPlan {
   const { origin, orientation } = o;
   const global = IniDocument.parse(origin.ini);
   const table = IniDocument.parse(o.tableIni ?? '');
@@ -173,6 +174,17 @@ export function planOriginFraming(o: { origin: OriginVpx; tableIni: string | und
     if (fromPov) {
       for (const e of next.entries()) if (e.section.toLowerCase() === 'tableoverride' && /^ViewCab/i.test(e.key)) next.remove(e.section, e.key);
       for (const v of o.pov) next.set('TableOverride', v.key, v.value);
+    }
+  }
+  if (mode === 0) {
+    // Cadrage manuel avec la vue de borne enregistrée dans la table, au champ de vision démesuré : VPX 10.8.0 l'affichait
+    // grande, VPX 10.8.1 la dessine minuscule (cabinet-fov.ts). La table suit le cadrage de la borne.
+    const fov = wideCabinetFov(next, o.embeddedFov);
+    if (fov !== undefined) {
+      return {
+        refused: t('Dans son installation d’origine ({from}), cette table se cadrait à la main avec la vue de borne enregistrée dans la table, au champ de vision démesuré ({fov} °) : VPX 10.8.1 la dessinerait toute petite. Elle suit le cadrage de la borne.', { from: label, fov: String(Math.round(fov)) }),
+        summary: `${label} : cadrage manuel, vue enregistrée au champ de vision de ${Math.round(fov)} ° ; non figé`, // i18n-ignore : journal
+      };
     }
   }
   // Le mode est écrit même quand la table le portait déjà : c'est lui que le retour au cadrage de la borne remplace.

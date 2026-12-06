@@ -16,7 +16,7 @@ import { blocksPlay, playBlockers } from '../playable';
 import { readInfo, scanTables, type TableEntry } from '../tables';
 import { buildZip } from '../romzip';
 import { readDofSetup, type DofSetup } from '../dof';
-import { devPcDisplays, framedFullDmd, starTrekPack, vpxSavedWith, vpxWithScript, vpxWithScriptAndImages } from './fixtures';
+import { biff, biffStr, cfb, devPcDisplays, framedFullDmd, starTrekPack, u32, vpxSavedWith, vpxWithScript, vpxWithScriptAndImages } from './fixtures';
 import { pngFrame } from '../fulldmdframe';
 import { dressScreen, tableDressing } from '../fulldmdtable';
 import type { Cabinet, PhysicalScreen } from '../model';
@@ -560,6 +560,19 @@ const TRAPS: Trap[] = [
       write(path.join(folder, `${TABLE}.ini`), '[Player]\r\nCabinetAutofitMode = 1\r\nCabinetAutofitKeepTop = 0\r\n');
       write(path.join(folder, `${TABLE}.info`), JSON.stringify({ CyberPinball: { framing: { from: 'VPX 10.8.1.5436', mode: 'auto', shape: 'landscape', keys: ['CabinetAutofitMode', 'CabinetAutofitKeepTop'] } } }));
     },
+  },
+  // Vue de borne enregistrée dans la table à champ de vision démesuré, en cadrage manuel (Stargate, 06/12/2026).
+  {
+    code: 'cabinetViewWide',
+    arm: (folder) => {
+      const fov = Buffer.alloc(4);
+      fov.writeFloatLE(90, 0);
+      const script = Buffer.from(SCRIPT, 'latin1');
+      const gameData = Buffer.concat([biff('NAME', biffStr('Table1')), biff('CODE'), u32(script.length), script, biff('FOVF', fov), biff('ENDB')]);
+      write(path.join(folder, `${TABLE}.vpx`), cfb({ TableName: 'Table' }, { GameData: gameData }));
+      write(path.join(folder, `${TABLE}.ini`), '[Player]\r\nCabinetAutofitMode = 0\r\n');
+    },
+    ctx: () => ({ orientation: portraitOrientation() }),
   },
   // Vue de borne réglée pour la table sous un VPX d'avant 10.8.1 (reprise d'une installation PinUP Popper, 17/11/2026).
   { code: 'importedView', arm: (folder) => write(path.join(folder, `${TABLE}.ini`), '[TableOverride]\r\nViewCabHOfs = 1.5\r\nViewCabVOfs = 8\r\nViewCabScaleY = 1.04\r\n') },
