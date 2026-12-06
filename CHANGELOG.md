@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.2.6
 
+### 0.2.6-essai.61 · 2026-12-06
+
+- Les règles de la table en pleine partie : le bouton « Afficher les règles » (boutons avancés), une nouvelle ligne « Règles du jeu » dans le menu en partie, ou le bouton Crédit maintenu une seconde (un crédit est ajouté à la table au passage). La partie se met en pause le temps de la lecture.
+- Le bouton « Afficher les règles » ouvre désormais ces règles à la place de la page de VPX, qu'il garde dans le casque VR. Une nouvelle pression referme.
+- Pendant la lecture, les flippers posent les règles sur le plateau ou sur le backglass (le choix est retenu), les MagnaSave tournent les pages (le lanceur sur une borne sans MagnaSave), Start ou Exit reprennent la partie. Pas encore dans le casque VR.
+
 ### 0.2.6-essai.60 · 2026-12-06
 
 - Réglages en partie : "Cadrage de cette table" ouvre maintenant directement la page "Point Of View" de VPX (dans le casque, ses réglages de VR), au lieu du menu de VPX où il fallait encore la choisir. "Tous les réglages de VPX" garde son menu. Cela demande le VPX corrigé de Cyber Pinball (série 21) ; avec un VPX officiel, la ligne ouvre le menu de VPX comme avant.

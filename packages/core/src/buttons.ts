@@ -46,6 +46,11 @@ export interface ButtonInfo {
    * sa touche par défaut à VPX (5 pour Credit1, 4 pour Credit2), alors que la borne n'a pas ce monnayeur.
    */
   noKeyWhenUnset?: boolean;
+  /**
+   * Sur les écrans, Cyber Pinball s'en charge lui-même (« Afficher les règles », ingamerules.ts) : VPX n'en
+   * reçoit ni la touche ni le bouton, sauf dans l'INI d'une partie dans le casque (vpxHeadsetRulesSettings).
+   */
+  headsetOnly?: boolean;
 }
 
 /** Ordre de l'assistant : les boutons qui pilotent l'interface d'abord, Exit avant les facultatifs. */
@@ -140,7 +145,7 @@ export const BUTTONS: readonly ButtonInfo[] = [
   { id: 'credit4', get label() { return t('Monnayeur 4'); }, get how() { return t('Un quatrième monnayeur, pour les tables qui en ont quatre'); }, required: false, vpx: ['Credit4'], advanced: true },
   // Lockbar de VPX : le bouton « Fire » des flippers à barre de verrouillage (Alt gauche d'office).
   { id: 'lockbar', get label() { return t('Fire (barre de verrouillage)'); }, get how() { return t('Le bouton de la barre de verrouillage, en bas de la façade : « Fire » sur les tables qui s’en servent (multibille, tir spécial)'); }, required: false, vpx: ['Lockbar'], advanced: true },
-  { id: 'showRules', get label() { return t('Afficher les règles'); }, get how() { return t('Affiche les règles de la table, quand elle en a'); }, required: false, vpx: ['ShowRules'], advanced: true },
+  { id: 'showRules', get label() { return t('Afficher les règles'); }, get how() { return t('En partie, affiche les règles de la table (en casque VR, la page de VPX)'); }, required: false, vpx: ['ShowRules'], advanced: true, headsetOnly: true },
   // Le mode debug : les statistiques d'affichage de VPX en partie (PerfOverlay, F11 d'office).
   { id: 'debug', get label() { return t('Mode debug'); }, get how() { return t('Affiche ou masque les statistiques d’affichage de VPX pendant la partie (images par seconde, temps de calcul)'); }, required: false, vpx: ['PerfOverlay'], advanced: true },
   // Le mode nuit (modenuit.ts) : Cyber Pinball lit ce bouton lui-même, au front-end comme en partie
@@ -1317,6 +1322,22 @@ export function withKeyboardKeys(current: string, keys: number[]): string {
   return formatMapping(result.length ? result : [[`Key;${NO_KEY}`]]);
 }
 
+/** Une entrée « périphérique;élément » comparable : VPX réécrit les seuils avec six décimales. */
+function comparableEntry(token: string): string {
+  const joy = joystickButton(token);
+  if (!joy) return token;
+  // Un seuil nul, dans le sens normal, est entièrement omis par VPX.
+  const axis = joy.button >= 0x200 ? (joy.axis ?? { threshold: 0, reversed: false }) : undefined;
+  return joystickCode(joy.device, joy.button, axis);
+}
+
+/** La valeur Mapping.* donne-t-elle à l'action ce bouton de la borne (touche ou joystick), seul ? */
+export function mappingHasButton(value: string | undefined, code: string): boolean {
+  const scancode = sdlScancode(code);
+  const wanted = joystickButton(code) ? comparableEntry(code) : scancode === undefined ? undefined : `Key;${scancode}`;
+  return wanted !== undefined && parseMapping(value ?? '').some((alt) => alt.length === 1 && comparableEntry(alt[0]!) === wanted);
+}
+
 /**
  * Valeur Mapping.* d'une action d'un bouton de la borne : les touches seules du clavier
  * remplacées par `keys` (withKeyboardKeys), le bouton de joystick `joystick` en tête. Les
@@ -1324,13 +1345,7 @@ export function withKeyboardKeys(current: string, keys: number[]): string {
  * changé ne laisse pas l'ancien ; ceux ajoutés dans VPX sont gardés.
  */
 export function withButtonMapping(current: string, keys: number[], joystick?: string, before?: string): string {
-  // VPX réécrit les seuils avec six décimales : comparer leur valeur, pas leur orthographe.
-  const identity = (token: string) => {
-    const joy = joystickButton(token);
-    // Un seuil nul, dans le sens normal, est entièrement omis par VPX.
-    const axis = joy && joy.button >= 0x200 ? (joy.axis ?? { threshold: 0, reversed: false }) : undefined;
-    return joy ? joystickCode(joy.device, joy.button, axis) : token;
-  };
+  const identity = comparableEntry;
   const stale = new Set(parseMapping(before ?? '').filter((alt) => alt.length === 1 && joystickButton(alt[0]!)).map((alt) => identity(alt[0]!)));
   if (joystick) stale.add(identity(joystick));
   const kept = parseMapping(current).filter((alt) => !(alt.length === 1 && stale.has(identity(alt[0]!))));
@@ -1384,11 +1399,13 @@ export function vpxInputSettings(buttons: CabinetButtons, doc: IniDocument, writ
   const settings: VpxSetting[] = [];
   const silenced: SilencedAction[] = [];
   const released: VpxSetting[] = [];
-  const put = (action: string, keys: number[], joystick?: string) => {
+  // `drop` : un bouton de joystick à retirer, en plus de ceux écrits la dernière fois.
+  const put = (action: string, keys: number[], joystick?: string, drop?: string) => {
     // Une valeur vide vaut la touche par défaut de VPX : elle est remplacée, rien à garder.
     const key = mappingKey(action);
     const current = doc.get(VPX_INPUT_SECTION, key) ?? '';
-    settings.push({ section: VPX_INPUT_SECTION, key, value: withButtonMapping(current, keys, joystick, written[`${VPX_INPUT_SECTION}.${key}`]) });
+    const before = [written[`${VPX_INPUT_SECTION}.${key}`], drop].filter(Boolean).join(' | ');
+    settings.push({ section: VPX_INPUT_SECTION, key, value: withButtonMapping(current, keys, joystick, before) });
   };
 
   // Scancode -> bouton qui le tient.
@@ -1423,6 +1440,10 @@ export function vpxInputSettings(buttons: CabinetButtons, doc: IniDocument, writ
     if (b.advanced && code === undefined && !b.noKeyWhenUnset) continue;
     for (const action of vpxActionsOf(b, buttons)) {
       driven.add(action);
+      if (b.headsetOnly) {
+        put(action, [], undefined, joystick);
+        continue;
+      }
       // Touche de secours au clavier : celle du bouton par défaut (le flipper reste sur Maj, même pour
       // UIUp), pas celle de VPX pour l'action, qui croise flippers et MagnaSave dans son menu.
       const fallback = b.noKeyWhenUnset && code === undefined ? undefined : (b.default ? sdlScancode(b.default) : undefined) ?? VPX_INPUT_DEFAULTS[action];

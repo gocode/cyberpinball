@@ -51,7 +51,14 @@ function layoutGuide(box, h) {
   const screen = buildGuideScreen(h, mode);
   screen.style.transform = `translate(${(W - dw * scale) / 2}px, ${(H - dh * scale) / 2}px) scale(${scale})`;
   box.replaceChildren(screen);
+  // En largeur, un titre long fait passer le surtitre à la ligne : le texte commence sous l'en-tête.
+  const head = screen.querySelector('.gd-head');
+  const panel = screen.querySelector('.gd-panel');
+  const under = head.offsetTop + head.offsetHeight + 16;
+  if (mode === 'bureau' && under > panel.offsetTop) panel.style.top = `${under}px`;
   placeGuideTags(screen, h);
+  // Police pas encore chargée (fenêtre neuve, comme en pleine partie) : à remesurer avec elle.
+  if (document.fonts.status === 'loading') document.fonts.ready.then(() => layoutGuide(box, h));
 }
 
 function buildGuideScreen(h, mode) {

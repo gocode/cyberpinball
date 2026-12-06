@@ -34,6 +34,8 @@ import {
   validRomName,
   buttonKeys,
   cabinetRoleLabel,
+  coinButton,
+  CreditHold,
   dmdIniUpdate,
   dmdMenuAction,
   dmdMenuDirty,
@@ -55,10 +57,13 @@ import {
   markDmdGeneral,
   markDmdSaved,
   matchScreens,
+  ownRulesButton,
+  PressEdge,
   readDmdPlaces,
   readTextIfExists,
   roleZone,
   ROLES,
+  rulesShortcutPhrase,
   saveDmdPlaces,
   startDmdMenu,
   t,
@@ -74,6 +79,7 @@ import {
   type DmdMenuState,
   type DmdScreen,
   type DmdSpot,
+  type InGameRulesOutcome,
   type ObservedDisplay,
   type RemoteButton,
   type Rect,
@@ -84,6 +90,7 @@ import {
 import { bringToFront, hkcuSetValue, keysDown, listWindows, readProcessChannelVolumes, setProcessChannelVolumes, setProcessSessionVolume, setWindowBounds, tapKey, type WindowInfo } from '@cyberpinball/win-displays';
 import { app, BrowserWindow, ipcMain, type Input } from 'electron';
 import { keyboardFollows } from './foreground';
+import { createInGameRules, rulesTargets, type GameRulesSource, type InGameRules } from './in-game-rules';
 import { joystickButtonsHeld, onJoystickInput, watchJoystickButtons } from './joystick-input';
 import { keepOverlayOnScreen } from './cover-display';
 import { keepDrawnUnder } from './draw-under';
@@ -134,6 +141,8 @@ export interface InGameContext {
   dataDir: string;
   /** Vision 3D activée pour cette partie (vision3d.ts) : l'état du suivi, le recentrage, l'intensité. */
   vision3d?: { state: () => string; recenter: () => void; intensity: () => string; nextIntensity: () => string };
+  /** Règles de la table, lisibles pendant la partie (in-game-rules.ts) ; absent dans le casque. */
+  rules?: GameRulesSource;
 }
 
 export interface InGameMenu {
@@ -294,7 +303,13 @@ export function createInGameMenu(opts: {
   let rom: GainSession | undefined;
   /** Combinaison vue enfoncée : elle doit être relâchée avant de rouvrir le menu. */
   let latched = false;
-  let menu: { host: DmdMenuHost; state: DmdMenuState; windows: ScreenWindow[]; panel: number; vpx?: WindowInfo; applied: string; vpxHidden: boolean; desktop: Rect[] } | undefined;
+  /** `rules` : le menu montre les règles de la table (in-game-rules.ts), qui prennent les boutons. */
+  let menu: { host: DmdMenuHost; state: DmdMenuState; windows: ScreenWindow[]; panel: number; vpx?: WindowInfo; applied: string; vpxHidden: boolean; desktop: Rect[]; rules?: InGameRules } | undefined;
+  /** Crédit maintenu, ou le bouton « Afficher les règles » : les règles, sans passer par le menu. */
+  const creditHold = new CreditHold();
+  const rulesPress = new PressEdge();
+  /** Le bouton « Afficher les règles » quand il ouvre les nôtres dans cette partie (ownRulesButton). */
+  let rulesButton: string | undefined;
   /** Guet de la fenêtre du DMD de VPX, à ranger hors des écrans (DMD masqué pour la table). */
   let parkTimer: NodeJS.Timeout | undefined;
 
@@ -320,7 +335,12 @@ export function createInGameMenu(opts: {
   }
 
   function poll(): void {
-    if (!game || menu) return;
+    if (!game) return;
+    // Menu ouvert : un Crédit ou un bouton des règles tenu alors ne comptera pas à la reprise.
+    if (menu) {
+      creditHold.waitRelease();
+      return rulesPress.waitRelease();
+    }
     const down = comboCodes(game.cabinet).some(comboDown);
     if (down && !latched) {
       latched = true;
@@ -329,6 +349,27 @@ export function createInGameMenu(opts: {
       else if (game.vr) openVpxMenuInHeadset();
       else open();
     } else if (!down) latched = false;
+    if (menu) return;
+    const asked = rulesAsked();
+    if (asked) {
+      opts.log(`Règles en partie (${game.table.id}) : demandées par ${asked}.`); // i18n-ignore : journal
+      open(true);
+    }
+  }
+
+  /**
+   * Le geste qui vient de demander les règles sans passer par le menu (ouvertes aussi en mode invité : lire
+   * ne règle rien) : un appui sur « Afficher les règles », ou Crédit tenu assez longtemps.
+   */
+  function rulesAsked(): string | undefined {
+    if (!game?.rules) return undefined;
+    const keys = buttonKeys(game.cabinet.buttons);
+    const pressed = rulesButton !== undefined && rulesPress.update(comboDown([rulesButton]));
+    const coin = keys[coinButton(keys)];
+    const down = coin !== undefined && comboDown([coin]);
+    const held = creditHold.update(down, down && Boolean(keys.start) && comboDown([keys.start!]), Date.now());
+    if (pressed) return 'le bouton « Afficher les règles »'; // i18n-ignore : journal
+    return held ? 'Crédit maintenu' : undefined; // i18n-ignore : journal
   }
 
   /** En VR : la touche du menu de VPX, appuyée pour lui (il a le premier plan pendant la partie). */
@@ -349,7 +390,8 @@ export function createInGameMenu(opts: {
     }
   }
 
-  function open(): void {
+  /** `reading` : droit sur les règles (Crédit maintenu), sans montrer le menu. */
+  function open(reading = false): void {
     if (!game || menu) return;
     const g = game;
     const screens = menuScreens(g.cabinet, g.displays);
@@ -357,7 +399,7 @@ export function createInGameMenu(opts: {
       opts.log('Réglages en partie : aucun écran de la configuration retrouvé, menu pas ouvert.'); // i18n-ignore : journal
       return;
     }
-    opts.opened?.();
+    if (!reading) opts.opened?.();
     const places = readDmdPlaces(g.dataDir);
     const own = dmdPlaceOf(places, g.cabinet.id, g.table.id);
     const general = generalSpot(g.cabinet, screens);
@@ -408,6 +450,7 @@ export function createInGameMenu(opts: {
       ...(pup && { pupVolume: pup.volume, pupVolumeNote: pup.note }),
       ...(outputs?.lines.length && { outputVolumes: outputs.lines.map((l) => ({ label: l.label, volume: l.volume, note: l.note })) }),
       ...(g.vision3d && { vision3d: vision3dLine(g.vision3d.state()), vision3dIntensity: g.vision3d.intensity() }),
+      ...(g.rules && { rules: t('ou {gesture}', { gesture: rulesShortcutPhrase(g.cabinet.buttons, rulesButton !== undefined) }) }),
       ...(update && { update: { text: update.text, ...(update.queued && { queued: true }), ...(update.seen && { seen: true }) } }),
       ...(opts.debug && { debug: debugLines(opts.debug().settings()) }),
     };
@@ -415,6 +458,7 @@ export function createInGameMenu(opts: {
     const panel = Math.max(0, playfield);
     const windows = screens.map((screen, index) => overlay(screen, index, index === panel));
     menu = { host, state: startDmdMenu(spot), windows, panel, ...(vpx && { vpx }), applied: '', vpxHidden, desktop };
+    if (reading) return startRules();
     opts.log(`Réglages en partie (${g.table.id}) : menu ouvert, DMD ${vpx ? `de VPX ${vpxHidden ? 'masqué (fenêtre rangée hors des écrans)' : vpxState === 'empty' ? `vide (VPX n'y a rien dessiné : la table n'envoie pas de DMD), fenêtre en ${vpx.rect.width} × ${vpx.rect.height} à ${vpx.rect.x}, ${vpx.rect.y}` : `en ${vpx.rect.width} × ${vpx.rect.height} à ${vpx.rect.x}, ${vpx.rect.y}`}` : 'sans fenêtre dans cette partie'}${own ? ', place de la table' : ''}.`); // i18n-ignore : journal
   }
 
@@ -499,12 +543,33 @@ export function createInGameMenu(opts: {
 
   function key(input: Input): void {
     if (!menu) return;
+    if (menu.rules) return read(menu.rules.key(input));
     outcome(dmdMenuKey(menu.host, menu.state, input));
   }
 
   function act(action: DmdMenuAction): void {
-    if (!menu) return;
+    if (!menu || menu.rules) return;
     outcome(dmdMenuAction(menu.host, menu.state, action));
+  }
+
+  /** Les règles prennent le menu : mêmes fenêtres, VPX toujours en pause. */
+  function startRules(): void {
+    if (!menu || !game?.rules) return;
+    menu.rules = createInGameRules({
+      source: game.rules,
+      cabinet: game.cabinet,
+      targets: rulesTargets(game.cabinet, menu.host.screens, menu.panel, game.place),
+      dataDir: game.dataDir,
+      log: opts.log,
+      changed: render,
+    });
+    opts.log(`Règles en partie (${game.table.id}) : ouvertes ${menu.rules.where()}.`); // i18n-ignore : journal
+    render();
+  }
+
+  /** Fin de lecture : la partie reprend. */
+  function read(out: InGameRulesOutcome): void {
+    if (out === 'close') close(false);
   }
 
   function outcome(out: DmdMenuOutcome): void {
@@ -517,7 +582,11 @@ export function createInGameMenu(opts: {
       opts.log(`Réglages en partie (${game.table.id}) : la table suit de nouveau la position générale.`); // i18n-ignore : journal
     } else if (typeof out === 'object' && 'save' in out) {
       save();
+      if (out.then === 'rules') return startRules();
       if (out.then !== 'stay') return close(out.then === 'vpx' || out.then === 'pov', out.then === 'pov');
+    } else if (typeof out === 'object' && 'rules' in out) {
+      if (out.discard) applyLive(menu.state.saved);
+      return startRules();
     } else if (typeof out === 'object' && 'resume' in out) {
       if (out.discard) applyLive(menu.state.saved);
       return close(false);
@@ -617,6 +686,12 @@ export function createInGameMenu(opts: {
     const place = game?.place;
     for (const sw of menu.windows) {
       if (!sw.loaded || sw.win.isDestroyed()) continue;
+      if (menu.rules) {
+        // Lecture : ni cadre du DMD ni panneau ; seul l'écran choisi est couvert.
+        const rules = menu.rules.view(sw.index);
+        sw.win.webContents.send('in-game:state', { screen: sw.index, box: screenBox(sw, menu.host.screens[sw.index]!), ...(rules && { rules }) });
+        continue;
+      }
       const bounds = menu.host.screens[sw.index]!.bounds;
       const isPanel = sw.index === menu.panel;
       // Le panneau se pose dans la zone du plateau, en fractions de la fenêtre de son écran, tourné vers le joueur.
@@ -645,6 +720,7 @@ export function createInGameMenu(opts: {
     if (!menu) return;
     const closing = menu;
     menu = undefined;
+    closing.rules?.end();
     for (const sw of closing.windows) if (!sw.win.isDestroyed()) sw.win.close();
     const player = vpxWindow(PLAYER_TITLE);
     if (player) {
@@ -667,6 +743,11 @@ export function createInGameMenu(opts: {
    */
   function remote(): InGameRemote | undefined {
     if (!menu) return undefined;
+    if (menu.rules) {
+      return menu.rules.remote((a) => {
+        if (menu?.rules) read(menu.rules.act(a));
+      });
+    }
     const panel = dmdMenuPanel(menu.host, menu.state, dmdMenuKeyNames(menu.host.keys));
     const note = panel.notice ?? panel.hint;
     if (panel.leaving) {
@@ -795,6 +876,9 @@ export function createInGameMenu(opts: {
         setChannels: (pid, id, levels) => (OFFSCREEN ? 0 : setProcessChannelVolumes(pid, id, levels)),
       });
       latched = false;
+      creditHold.waitRelease();
+      rulesPress.waitRelease();
+      rulesButton = next.rules ? ownRulesButton(next.cabinet.buttons, readTextIfExists(next.configurationIni)) : undefined;
       if (magnasInDoubt(buttonKeys(next.cabinet.buttons))) opts.log(`Réglages en partie (${next.table.id}) : MagnaSave restées au clavier sur une borne à manette, Crédit et Start ouvrent aussi le menu.`); // i18n-ignore : journal
       stopWatch ??= watchJoystickButtons(() => poll());
       comboTimer ??= setInterval(poll, COMBO_POLL_MS);
@@ -820,12 +904,13 @@ export function createInGameMenu(opts: {
       stopWatch = undefined;
     },
     watchHiddenDmd: parkHiddenDmd,
-    open,
+    open: () => open(),
     isOpen: () => Boolean(menu),
     openable,
     remote,
     button(b, repeat) {
       if (!menu) return;
+      if (menu.rules) return read(menu.rules.button(b, repeat));
       const k = menu.host.keys;
       // MagnaSave du téléphone : le MagnaSave droit de la borne (la hauteur dans les lignes de position).
       const code = { previous: k.previous, next: k.next, confirm: k.confirm, exit: k.exit, zone: k.down }[b][0];

@@ -7479,7 +7479,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     }
     if (vision3dSource && configuration) headTracker.start(vision3dSource, configuration.id, vision3dMenu.setting());
     // Les deux MagnaSave ouvrent désormais les réglages en partie (position du DMD, puis menu de VPX ; en VR, celui de VPX dans le casque).
-    if (configuration) inGameMenu.arm({ pid: game.pid, table, cabinet: configuration, displays: observedDisplays(), place: playfieldPlace(), configurationIni: vrGame?.ini ?? recordIni?.ini ?? activeVpxIni(loc), dataDir: loc.dataDir, vr: playedVr, ...(cachedScript(table.file, loc.dataDir)?.spa && { spa: true }), ...(povDirect && { povPage: true }), ...(vision3dSource && {
+    if (configuration) inGameMenu.arm({ pid: game.pid, table, cabinet: configuration, displays: observedDisplays(), place: playfieldPlace(), configurationIni: vrGame?.ini ?? recordIni?.ini ?? activeVpxIni(loc), dataDir: loc.dataDir, vr: playedVr, ...(cachedScript(table.file, loc.dataDir)?.spa && { spa: true }), ...(!playedVr && { rules: () => library.gameRules(table) }), ...(povDirect && { povPage: true }), ...(vision3dSource && {
         vision3d: {
           state: () => headTracker.state,
           recenter: () => headTracker.recenter(),

@@ -89,7 +89,7 @@ test('boutons avancés : sans touche rien n’est écrit ; avec une touche l’a
   assert.equal(value('Credit3'), `Key;${sdlScancode('KeyI')}`);
   assert.equal(value('Credit4'), `Key;${sdlScancode('KeyO')}`);
   assert.equal(value('Lockbar'), `Key;${sdlScancode('KeyL')}`);
-  assert.equal(value('ShowRules'), `Key;${sdlScancode('KeyK')}`);
+  assert.equal(value('ShowRules'), 'Key;0', 'sur les écrans, Cyber Pinball tient ce bouton (ingamerules.ts)');
   assert.ok(value('PerfOverlay')?.includes(joy), 'le mode debug au joystick');
   assert.deepEqual(buttonProblems(set), []);
   // Boutons vidés plus tard : ce que Cyber Pinball avait écrit est rendu à VPX.

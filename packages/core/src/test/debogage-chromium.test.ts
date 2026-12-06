@@ -148,7 +148,9 @@ app.whenReady().then(async () => {
       times.push(Number(process.hrtime.bigint() - t0) / 1e6);
     }
     times.sort((a, b) => a - b);
-    facts.cout = { mean: times.reduce((a, b) => a + b, 0) / times.length, p95: times[Math.floor(times.length * 0.95)], max: times[times.length - 1] };
+    // La médiane juge le coût du dessin : sur un poste saturé (d'autres tests tournent), quelques pointes de
+    // préemption gonflent la moyenne de 15 à 30 ms sans rien dire du code (test tombé 85 fois en sept jours).
+    facts.cout = { median: times[Math.floor(times.length / 2)], mean: times.reduce((a, b) => a + b, 0) / times.length, p95: times[Math.floor(times.length * 0.95)], max: times[times.length - 1] };
     facts.heapMb = process.memoryUsage().heapUsed / 1048576;
 
     save('3');
@@ -239,7 +241,7 @@ test('mode débogage dans un vrai Electron : éteint = rien, allumé = fenêtre 
     assert.ok(page.rows >= 2, 'des blocs dessinés');
 
     // Le coût : une seconde de mesure et de vue.
-    assert.ok(facts.cout.mean < 15, `une seconde de mesure coûte ${facts.cout.mean.toFixed(2)} ms en moyenne (au plus 15)`);
+    assert.ok(facts.cout.median < 15, `une seconde de mesure coûte ${facts.cout.median.toFixed(2)} ms en médiane, ${facts.cout.mean.toFixed(2)} ms en moyenne (au plus 15 en médiane)`);
 
     // Le DMD : une bande, en bas de son écran.
     assert.equal(facts.dmd.layout, 'bar');

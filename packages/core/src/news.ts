@@ -68,6 +68,24 @@ export interface NewsItem {
 /** Les nouveautés, la plus récente d'abord. */
 export const NEWS: readonly NewsItem[] = [
   {
+    // Règles de la table pendant la partie (06/12/2026). Date à poser au jour de la version finale.
+    id: 'regles-en-partie',
+    beta: true,
+    date: '2026-12-06',
+    version: '0.2.6',
+    get title() { return t('Les règles en pleine partie'); },
+    get detail() { return t('Un bouton met la partie en pause et affiche les règles de la table, sur le backglass ou le plateau.'); },
+    get more() {
+      return [
+        t('Trois accès : le bouton avancé « Afficher les règles », la ligne « Règles du jeu » du menu en partie, ou le bouton Crédit maintenu une seconde (un crédit est ajouté à la table au passage).'),
+        t('Les flippers posent la page sur le plateau ou sur le backglass, les MagnaSave la tournent, Start ou Exit reprennent la partie.'),
+        t('Pas encore dans le casque VR, où le bouton « Afficher les règles » garde la page de VPX.'),
+      ];
+    },
+    get where() { return t('Pendant une partie : menu en partie › Règles du jeu'); },
+    reach: { kind: 'sheet', part: 'rules' },
+  },
+  {
     // Réglages de la ROM (06/12/2026) : « Reprendre tes tables sans les dupliquer » (0.2.1) sort de la
     // liste pour la garder à 24. Date à poser au jour de la version finale.
     id: 'reglages-rom',
@@ -470,24 +488,6 @@ export const NEWS: readonly NewsItem[] = [
     },
     get where() { return t('Menu système › Ma borne › Configuration de la borne › Son de la borne'); },
     reach: { kind: 'system', id: 'cabinet' },
-  },
-  {
-    // Demandé par un joueur sur Facebook (19/11/2026) : premier niveau, sans BAM.
-    id: 'future-pinball',
-    date: '2026-11-20',
-    version: '0.2.1',
-    get title() { return t('Future Pinball sur la roue'); },
-    get detail() { return t('Tes tables Future Pinball (.fpt) à côté de tes tables VPX, lancées en un appui.'); },
-    get more() {
-      return [
-        t('Cyber Pinball trouve Future Pinball sur ce PC et liste les tables de son dossier Tables ; Valider en ajoute une, avec son nom et ses médias.'),
-        t('La partie passe par BAM s’il est installé et revient à la roue quand tu quittes la table ; un appui long sur Exit la ferme.'),
-        t('« Trouver une table en ligne » propose aussi ses tables : l’archive reçue est rangée dans le jeu, sans rien écraser.'),
-      ];
-    },
-    get where() { return t('Menu système › Tables › Ajouter une table › Tables de Future Pinball'); },
-    reach: { kind: 'system', id: 'add-table' },
-    beta: true,
   },
 ];
 

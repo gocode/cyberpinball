@@ -125,6 +125,7 @@ export * from './sandbox';
 export * from './zones';
 export * from './dmdscreen';
 export * from './dmdplace';
+export * from './ingamerules';
 export * from './in-game-hint';
 export * from './playfield-volume';
 export * from './output-volumes';

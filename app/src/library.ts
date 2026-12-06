@@ -348,6 +348,7 @@ import { createJourney } from './journey';
 import { createMediaDownload, mediaOffersLabel } from './media-download';
 import { createMediaSearch } from './media-search';
 import { allowPreview } from './media-protocol';
+import { inGameRulesPages } from './in-game-rules';
 import { sheetSendProblem } from './rules-sheets';
 import { createTableRules, ownPlayfieldView, type HelpPage } from './table-rules';
 import { createConverter } from './media-convert';
@@ -3304,6 +3305,17 @@ export function createLibrary(host: LibraryHost) {
       const cabinet = loadCabinet(host.dataDir);
       return tableRules.pages(table, own, gameKeys(cabinet?.buttons, cabinet?.tilt));
     });
+  }
+
+  /**
+   * Les règles pendant la partie (in-game-rules.ts) : les pages du livret, sans la vidéo ni les
+   * commandes. L'appel lance leur recherche, faite seulement à la demande : lire un gros .vpx en
+   * jouant ferait saccader la table.
+   */
+  function gameRules(table: TableEntry): { pages: HelpPage[]; searching: boolean } {
+    const own = sheetPages(table, host.root, host.dataDir, 'GameHelp');
+    tableRules.ensure(table, own.length > 0);
+    return { pages: inGameRulesPages(tableRules.pages(table, own, [])), searching: tableRules.searching(table) };
   }
 
   /**
@@ -7337,6 +7349,8 @@ export function createLibrary(host: LibraryHost) {
     kept,
     /** Le disque a changé (guet des dossiers, téléchargement fini) : l'écran affiché relit ce qu'il montre. */
     changed,
+    /** Les règles d'une table pendant sa partie (in-game-menu.ts). */
+    gameRules,
     /** Crédits de la communauté : page d'une table, La communauté, lignes de la roue et du mode attente. */
     credits,
     /** Position du curseur de l'écran ouvert (Activité récente : la ligne qu'on regarde est vue). */

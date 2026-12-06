@@ -370,7 +370,10 @@ export function createTableRules(ctx: TableRulesContext) {
     return asked && !ctx.requests?.requested(asked.vps) ? asked : undefined;
   }
 
-  return { ensure, pages, summary, sourceLines, credits, request };
+  /** La recherche lancée par `ensure` court encore. */
+  const searching = (table: TableEntry) => stateOf(table)?.running ?? false;
+
+  return { ensure, pages, searching, summary, sourceLines, credits, request };
 }
 
 export type TableRules = ReturnType<typeof createTableRules>;

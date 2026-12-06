@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.6
 
+### 0.2.6-essai.61 · 2026-12-06
+
+- Table rules during a game: the "Show rules" button (advanced buttons), a new "Game rules" line in the in-game menu, or the Coin button held for one second (the table gets a credit on the way). The game pauses while you read.
+- The "Show rules" button now opens these rules instead of the VPX page, which it keeps in the VR headset. Press it again to close.
+- While reading, the flippers put the rules on the playfield or on the backglass (your choice is remembered), the MagnaSave buttons turn the pages (the plunger button on a cabinet without MagnaSave), Start or Exit resume the game. Not in the VR headset yet.
+
 ### 0.2.6-essai.60 · 2026-12-06
 
 - In-game settings: "Framing of this table" now opens VPX's "Point Of View" page directly (its VR settings in a headset), instead of VPX's menu where you still had to pick it. "All VPX settings" keeps opening the menu. This needs Cyber Pinball's corrected VPX (series 21); with an official VPX, the line opens VPX's menu as before.
