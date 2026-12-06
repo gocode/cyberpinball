@@ -24,7 +24,7 @@ import './dedicated-session';
 import './language';
 import { app } from 'electron';
 import { layoutOf, loadCabinet, scanTables, trialEnvNotice, wizardStepOf } from '@cyberpinball/core';
-import { startFrontend } from './frontend';
+import { awaitScreens, startFrontend } from './frontend';
 import { locations } from './paths';
 import { otherFrontendsGate } from './frontend-gate';
 import { guardScreens, isRelaunching, isRelay } from './screen-guard';
@@ -116,7 +116,11 @@ if (!superviseCabinet(loc.dataDir) && !runRelaunchWatcher() && !relaunchOnHidden
     else if (wantsWizard) {
       setLoopPhase('assistant'); // i18n-ignore : journal
       startWizard();
-    } else startFrontend();
+    } else {
+      // Démarrage de Windows : un écran peut se présenter après nous (screens-arrival.ts).
+      await awaitScreens();
+      startFrontend();
+    }
     gate.close();
   });
   app.on('window-all-closed', () => app.quit());

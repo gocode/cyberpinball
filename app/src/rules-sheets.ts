@@ -9,7 +9,6 @@ import {
   findPublishedSheet,
   placeGuide,
   RELAY_ORIGIN,
-  SHEET_TEXT_MIN,
   t,
   writeFileAtomic,
   type PlacedGuide,
@@ -48,10 +47,11 @@ export async function frenchSheet(dataDir: string, vps: string, playfield: () =>
 }
 
 /**
- * La demande que la borne peut faire pour ce jeu : il faut de la matière pour rédiger (le texte de
- * règles de la table, ou à défaut la feuille libre de Pinball Rule Sheets), rien n'étant inventé.
+ * La demande que la borne peut faire pour ce jeu, pour toute table sans fiche en français (6/12/2026) :
+ * le texte de règles de la table et celui de la feuille trouvée (même courts ou absents) l'accompagnent ;
+ * rien n'est inventé côté borne.
  */
-export function sheetRequestFor(input: { game: VpsGame; version?: string; rules?: string; freeSheet: boolean; playfield: () => VpxPlayfield | undefined }): SheetRequest | undefined {
+export function sheetRequestFor(input: { game: VpsGame; version?: string; rules?: string; playfield: () => VpxPlayfield | undefined }): SheetRequest | undefined {
   const { game } = input;
   const maker = [game.manufacturer, game.year].filter(Boolean).join(' ');
   let playfield: VpxPlayfield | undefined;
@@ -61,7 +61,7 @@ export function sheetRequestFor(input: { game: VpsGame; version?: string; rules?
     playfield = undefined;
   }
   const request = buildSheetRequest({ vps: game.id, name: maker ? `${game.name} (${maker})` : game.name, version: input.version, text: input.rules, playfield });
-  return request && (request.text.length >= SHEET_TEXT_MIN || input.freeSheet) ? request : undefined;
+  return request;
 }
 
 export type SheetSendResult = 'sent' | 'busy' | 'full' | 'offline' | 'refused';

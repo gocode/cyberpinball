@@ -432,6 +432,7 @@ import { createApplicationsMenu } from './applications-menu';
 import { createRootAccess } from './root-access';
 import { RootAccessLeds, rootAccessAnimation } from '@cyberpinball/core';
 import { createInGameHint } from '@cyberpinball/core';
+import { SCREENS_WAIT_MS, ScreensBlockWatch, waitForScreens } from '@cyberpinball/core';
 import { createAppsBrowser, watchAppButtons } from './applications-browser';
 import { createLoadingStripFactory } from './page-loading';
 import { fetchSiteLook, storedIconSide } from './applications-icons';
@@ -5923,6 +5924,7 @@ export function startFrontend(): void {
   powerMonitor.on('resume', () => updates.checkSoon());
   if (updateNotice) showBanner(updateNotice);
   if (guest.active) console.log('Mode invité : actif (réglage gardé) ; le menu système et les réglages sont fermés.');
+  if (choose || problem) startBlockedScreensWatch(Boolean(choose));
   if (choose) configurations.openChooser();
   else if (problem) state = { ...state, phase: 'message', message: problem };
   else if (manual) state = { ...state, phase: 'message', message: manual };
@@ -6105,6 +6107,66 @@ function syncScreens(overwriteManual = false): {
       action: 'manualEdits',
     },
   };
+}
+
+/**
+ * Démarrage de Windows : un écran peut se présenter après le processus (rapport keJRylmYA5, un 4K
+ * « introuvable » alors qu'il était là une minute plus tard). Avant d'ouvrir le menu, si la
+ * configuration ne retrouve pas tous ses écrans, ils ont un délai borné pour se présenter ; chaque
+ * attente est au journal (screens-arrival.ts). Rien n'est écrit tant que l'écran manque : seule la
+ * relecture sans blocage rejoue la synchronisation habituelle. Appelée par main.ts avant startFrontend.
+ */
+export async function awaitScreens(): Promise<void> {
+  // Essais sans opérateur : écrans d'un fichier, aucune attente (sauf CYBERPINBALL_ECRANS_ATTENTE_MS).
+  const wanted = Number(process.env.CYBERPINBALL_ECRANS_ATTENTE_MS ?? (simulatedDisplays() || OFFSCREEN ? 0 : SCREENS_WAIT_MS));
+  if (!(wanted > 0)) return;
+  const screensBlocked = changedScreensBlocked();
+  await waitForScreens({ blocked: () => screensBlocked(false), sleep: delay, now: Date.now, log: (line) => console.log(line), timeoutMs: wanted });
+}
+
+/**
+ * Relit la configuration quand les écrans ont changé depuis la dernière lecture (sinon rend le
+ * dernier constat) ; vrai quand un point bloque (écran introuvable ; avec `orChoose`, aussi un choix à faire).
+ */
+function changedScreensBlocked(): (orChoose: boolean) => boolean {
+  let last: string | undefined;
+  let blocked = false;
+  return (orChoose) => {
+    const signature = JSON.stringify(observedDisplays());
+    if (signature !== last) {
+      last = signature;
+      const read = syncScreens();
+      blocked = Boolean(read.problem || (orChoose && read.choose));
+    }
+    return blocked;
+  };
+}
+
+const blockedScreens = new ScreensBlockWatch((line) => console.log(line));
+let blockedScreensKind: 'problem' | 'choose' = 'problem';
+let readBlockedScreens: ReturnType<typeof changedScreensBlocked> | undefined;
+
+/** « Écrans à revoir » (ou le choix de configuration) est à l'écran : il se lève seul quand l'écran arrive. */
+function startBlockedScreensWatch(choose: boolean): void {
+  blockedScreensKind = choose ? 'choose' : 'problem';
+  readBlockedScreens = changedScreensBlocked();
+  readBlockedScreens(choose); // première lecture : celle du démarrage
+  blockedScreens.begin(Date.now() - process.uptime() * 1000);
+  console.log(`Écran attendu : ${choose ? 'configuration de la borne à choisir' : '« Écrans à revoir »'} à l'écran ; les écrans sont relus à chaque changement (et toutes les 3 s), le blocage se lève sans action.`);
+  setInterval(recheckBlockedScreens, 3000).unref();
+}
+
+/** Écrans changés pendant le blocage : si la configuration est de nouveau complète, retour au menu seul (relance couverte). */
+function recheckBlockedScreens(): void {
+  if (!blockedScreens.active || !readBlockedScreens || desktop.active || playing || launch) return;
+  // Le joueur est déjà parti (assistant, « Plus tard »…) : plus rien à lever.
+  const shown = state.phase === 'message' ? state.message?.action === 'wizard' : state.phase === 'library' && blockedScreensKind === 'choose';
+  if (!shown) return;
+  try {
+    if (blockedScreens.update(readBlockedScreens(blockedScreensKind === 'choose'), Date.now())) relaunchMenu();
+  } catch (error) {
+    console.log(`Écrans : relecture du blocage en échec (${(error as Error).message}).`); // i18n-ignore : journal
+  }
 }
 
 /** Clés gérées changées à la main, en attente du choix de l'utilisateur. */
@@ -8423,6 +8485,7 @@ function roleLabel(role: RoleId): string {
 
 /** Écrans qui ont fini de changer : chaque fenêtre reprend l'écran de son rôle, là où il est désormais (game-screens.ts). */
 function followMenuScreens(): void {
+  recheckBlockedScreens(); // « Écrans à revoir » à l'écran : il se lève quand l'écran arrive (screens-arrival.ts)
   if (desktop.active) return;
   try {
     const cabinet = loadCabinet(loc.dataDir);

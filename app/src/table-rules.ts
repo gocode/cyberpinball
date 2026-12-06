@@ -201,11 +201,17 @@ export function createTableRules(ctx: TableRulesContext) {
           f.guide = undefined;
         }
       }
-      if (!guide && !ctx.english()) {
-        f.fiche = await frenchSheet(ctx.dataDir, game.id, () => ctx.playfield(table), ctx.fetch).catch(() => ({ status: 'offline' as const }));
-        if (f.fiche.placed) {
-          f.guide = f.fiche.placed;
-          f.guideImage = ctx.playfieldImage(table);
+      // La fiche publiée sert aux jeux sans guide livré ; un jeu qui a son guide la consulte aussi, pour
+      // savoir s'il reste à demander la fiche (la traduction d'une feuille anglaise qui complète le guide).
+      let published: FrenchSheet | undefined;
+      if (!ctx.english()) {
+        published = await frenchSheet(ctx.dataDir, game.id, () => ctx.playfield(table), ctx.fetch).catch(() => ({ status: 'offline' as const }));
+        if (!guide) {
+          f.fiche = published;
+          if (published.placed) {
+            f.guide = published.placed;
+            f.guideImage = ctx.playfieldImage(table);
+          }
         }
       }
       const video = ruleVideo(game);
@@ -213,8 +219,11 @@ export function createTableRules(ctx: TableRulesContext) {
       ctx.broadcast();
       const sheet = await findRuleSheet(ctx.dataDir, game, { fetch: ctx.fetch });
       f.sheet = sheet.sheet ? { state: 'found', sheet: sheet.sheet } : { state: sheet.status === 'offline' ? 'offline' : 'none' };
-      if (ctx.requests && f.fiche?.status === 'none') {
-        f.request = sheetRequestFor({ game, version: table.version, rules: ctx.vpxRules(table), freeSheet: sheet.sheet?.site === 'rulesheets', playfield: () => ctx.playfield(table) });
+      if (ctx.requests && published?.status === 'none') {
+        // Matière : les règles de l'auteur, puis la feuille trouvée (Pinball Primer comme les autres) ; rien n'est exigé.
+        const found = sheet.sheet?.blocks.flatMap((b) => [...(b.heading ? [b.heading] : []), ...b.lines]).join('\n');
+        const rules = [ctx.vpxRules(table), found].filter(Boolean).join('\n\n');
+        f.request = sheetRequestFor({ game, version: table.version, rules, playfield: () => ctx.playfield(table) });
       }
       if (video) {
         f.video.thumb = await thumbnail(video.youtubeId);

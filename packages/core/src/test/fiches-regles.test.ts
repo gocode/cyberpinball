@@ -30,7 +30,7 @@ const NOW = Date.UTC(2026, 11, 5, 12);
 // Types décrits ici : importer app/src depuis core compilerait l'appli deux fois.
 const { frenchSheet, sheetRequestFor, createSheetRequests } = require(path.join(REPO_ROOT, 'app', 'dist', 'rules-sheets.js')) as {
   frenchSheet(dataDir: string, vps: string, playfield: () => VpxPlayfield | undefined, get?: typeof fetch): Promise<{ status: string; placed?: PlacedGuide; guide?: TableGuide }>;
-  sheetRequestFor(input: { game: VpsGame; rules?: string; freeSheet: boolean; playfield: () => VpxPlayfield | undefined }): SheetRequest | undefined;
+  sheetRequestFor(input: { game: VpsGame; rules?: string; playfield: () => VpxPlayfield | undefined }): SheetRequest | undefined;
   createSheetRequests(opts: { dataDir: string; origin?: string; simulated?: boolean; fetch?: typeof fetch }): { requested(vps: string): boolean; send(r: SheetRequest): Promise<string> };
 };
 
@@ -85,12 +85,12 @@ test('fiches : la demande ne porte que le jeu, le texte nettoyé et les élémen
   assert.equal(buildSheetRequest({ vps: 'abc123XY', name: '  ' }), undefined);
 });
 
-test('fiches : sans texte de règles ni feuille libre, rien à demander', () => {
+test('fiches : toute table sans fiche peut être demandée, avec ou sans texte de règles', () => {
   const game = { id: 'abc123XY', name: 'Table inventée', manufacturer: 'Atelier', year: 1990 } as unknown as VpsGame;
-  const ask = (rules: string, freeSheet = false) => sheetRequestFor({ game, rules, freeSheet, playfield: () => FIELD });
-  assert.equal(ask('Trop court.'), undefined);
+  const ask = (rules: string) => sheetRequestFor({ game, rules, playfield: () => FIELD });
+  assert.equal(ask('Trop court.')?.text, 'Trop court.');
   assert.equal(ask('x'.repeat(300))?.name, 'Table inventée (Atelier 1990)');
-  assert.ok(ask('', true));
+  assert.ok(ask(''), 'sans aucun texte : la demande part avec le plateau');
 });
 
 test('fiches : une fiche mal formée est refusée, une fiche sans coup se lit en texte', () => {
