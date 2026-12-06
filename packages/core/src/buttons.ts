@@ -986,14 +986,28 @@ export function hasZoneMagna(zoneKeys: readonly string[] | undefined): boolean {
 }
 
 /**
- * Un texte d'aide qui annonce MagnaSave, dit juste pour cette borne : quand les deux MagnaSave sont
- * Valider et Retour de l'interface (étape « Boutons de l'interface »), il ne reste que F6, et l'aide
- * ne promet plus un bouton qui n'agit pas (6/12/2026 : « MagnaSave : onglet suivant » sur une borne
- * dont les MagnaSave quittent l'écran). « MagnaSave ou F6 » devient « F6 », « MagnaSave » seul aussi.
+ * Un texte d'aide en segments (« Flippers : choisir · Valider ou MagnaSave : portée suivante »), dit juste
+ * pour cette borne : quand les deux MagnaSave sont Valider et Retour de l'interface (étape « Boutons de
+ * l'interface »), il ne reste que F6, inutile sur un pincab (6/12/2026 : « MagnaSave : onglet suivant »
+ * sur une borne dont les MagnaSave quittent l'écran). Les segments qui ne promettent que MagnaSave ou F6
+ * disparaissent, et « Valider ou MagnaSave » redevient « Valider ».
  */
 export function zoneGestureText(text: string, zoneKeys: readonly string[] | undefined): string {
   if (hasZoneMagna(zoneKeys)) return text;
-  return text.replace(/MagnaSave (?:ou|or) F6/g, 'F6').replace(/MagnaSave(?: (?:gauche|droit|left|right))?/g, 'F6');
+  const own = /^(?:MagnaSave(?: (?:gauche|droit|left|right))?|F6)$/;
+  return text
+    .split(' · ')
+    .flatMap((segment) => {
+      const colon = /^(.*?)\s?:(?:\s|$)/.exec(segment);
+      if (!colon) return [segment];
+      const label = colon[1]!;
+      const words = label.split(/\s+(ou|or)\s+/);
+      const sep = words[1] ?? 'ou';
+      const kept = words.filter((w, i) => i % 2 === 0 && !own.test(w));
+      if (!kept.length) return [];
+      return [kept.join(` ${sep} `) + segment.slice(label.length)];
+    })
+    .join(' · ');
 }
 
 /**

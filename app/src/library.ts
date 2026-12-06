@@ -6282,7 +6282,6 @@ export function createLibrary(host: LibraryHost) {
    */
   function appCommands(built: Built, zone: ReturnType<typeof zoneView>): { key: string; text: string; act?: UiAction }[] {
     const desk = host.landscape?.() ?? false;
-    const gesture = (key: string) => zoneGestureText(key, host.zoneKeys?.());
     const inList = zone?.active === 'list';
     const extra = inList ? (built.listCommands ?? []) : [];
     const said = (c: { key: string; desk: string; text: string }) => ({ key: desk ? c.desk : c.key, text: c.text });
@@ -6294,7 +6293,7 @@ export function createLibrary(host: LibraryHost) {
     ];
     // Le MagnaSave droit écoute (pré-écoute) : la bascule des zones est le gauche, le bandeau le dit.
     const rightTaken = (built.listCommands ?? []).some((c) => c.key === t('MagnaSave droit'));
-    if (zone) out.push({ key: desk ? 'F6' : gesture(rightTaken ? t('MagnaSave gauche') : 'MagnaSave'), text: inList ? t('actions') : t('la liste'), act: { type: 'zone' } });
+    if (zone && (desk || hasZoneMagna(host.zoneKeys?.()))) out.push({ key: desk ? 'F6' : rightTaken ? t('MagnaSave gauche') : 'MagnaSave', text: inList ? t('actions') : t('la liste'), act: { type: 'zone' } });
     out.push({ key: desk ? t('Échap') : t('Retour'), text: inList ? t('sortir de la liste') : t('revenir'), act: inList ? { type: 'zone' } : { type: 'back' } });
     return out;
   }
@@ -6319,7 +6318,7 @@ export function createLibrary(host: LibraryHost) {
       position: active === 'list' ? zones.list.indexOf(cursor) + 1 : undefined,
       total: zones.list.length,
       letter: active === 'list' ? zoneMemory.letter : undefined,
-      tag: active === 'list' ? { key: t('Retour'), text: t('Sortir de la liste') } : { key: zoneGestureText('MagnaSave', host.zoneKeys?.()), text: t('Revenir à la liste') },
+      tag: active === 'list' ? { key: t('Retour'), text: t('Sortir de la liste') } : { key: hasZoneMagna(host.zoneKeys?.()) ? 'MagnaSave' : t('Flippers'), text: t('Revenir à la liste') },
     };
   }
 
@@ -6703,7 +6702,7 @@ export function createLibrary(host: LibraryHost) {
             key: read.key,
             active: read.active,
             move: read.move,
-            tag: read.active ? { key: t('Retour'), text: t('Revenir aux actions') } : { key: zoneGestureText('MagnaSave', host.zoneKeys?.()), text: t('Faire défiler le texte') },
+            tag: read.active ? { key: t('Retour'), text: t('Revenir aux actions') } : { key: hasZoneMagna(host.zoneKeys?.()) ? 'MagnaSave' : t('Flippers'), text: t('Faire défiler le texte') },
           }
         : undefined,
       // Dans le texte, aucune action n'est choisie : le cadre du texte porte le choix.

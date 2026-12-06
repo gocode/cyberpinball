@@ -637,7 +637,7 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
   const setState = (etat, phase, extra = {}) => writeJson(leaderFile, { ...readJson(leaderFile, {}), etat, phase, pid: process.pid, maj: new Date().toISOString(), finPrevue: undefined, ...extra });
   // Pendant un envoi, le train attend sans tenir le dossier principal ; la fin prévue est celle de l'envoi.
   let envoi;
-  const idle = () => (envoi ? setState('attente', 'attente', { envoi: envoi.version, finPrevue: envoi.finPrevue }) : setState('attente', 'attente', { envoi: undefined }));
+  const idle = () => (envoi ? setState('attente', 'attente', { envoi: envoi.version, finPrevue: envoi.finPrevue, lot: undefined, candidat: undefined }) : setState('attente', 'attente', { envoi: undefined, lot: undefined, candidat: undefined }));
   const key = (f) => path.basename(String(f));
 
   /**
@@ -713,7 +713,8 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
       const certified = certifiedBy(main, dir, candSha);
       const chemin = certified ? { chemin: SANS_TESTS_RAPIDES } : undefined;
       const expected = expectedSuiteMs(readDurations(dir), undefined, chemin);
-      setState('publication', 'verification', { finPrevue: new Date(Date.now() + expected).toISOString(), envoi: envoi?.version });
+      // Le lot et le candidat sont écrits pour la vue du train (scripts/train-vue.mjs, console d'administration).
+      setState('publication', 'verification', { finPrevue: new Date(Date.now() + expected).toISOString(), envoi: envoi?.version, lot: noms, candidat: candSha.slice(0, 8) });
       if (certified) say(`Arbre déjà certifié vert par ${certified.branche} (${certified.head.slice(0, 8)}, tous les tests rapides passés) : tests rapides sautés.`);
       say(`Candidat ${candSha.slice(0, 8)} (${noms.join(', ')} sur ${base.slice(0, 8)}) : suite complète${certified ? ' sans tests rapides' : ''}, fin prévue vers ${hhmm(Date.now() + expected)}${envoi ? `, pendant l'envoi de la ${envoi.version}` : ''}. ${BASE} n'avance qu'une fois elle verte.`);
       const result = await verify({ cwd: cand, say, complete: true, train: true, testsRapides: !certified });

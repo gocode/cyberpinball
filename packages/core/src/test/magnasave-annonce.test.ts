@@ -17,8 +17,6 @@ const TEXTS = [
   'Flippers: browse · Confirm or MagnaSave: next scope · Back: leave the list',
   'Flippers : parcourir · Valider ou Entrée : confirmer · MagnaSave ou F6 : actions de l’écran',
   'Flippers: scroll · MagnaSave or F6: screen actions',
-  'MagnaSave gauche',
-  'MagnaSave',
 ];
 
 test('MagnaSave annoncés : une borne dont les MagnaSave sont Valider et Retour n\'en entend plus parler', () => {
@@ -30,9 +28,13 @@ test('MagnaSave annoncés : une borne dont les MagnaSave sont Valider et Retour 
   assert.deepEqual(keys.confirm.includes(B.rightMagna!), true);
   assert.deepEqual(keys.exit.includes(B.leftMagna!), true);
   for (const text of TEXTS) assert.doesNotMatch(zoneGestureText(text, zone), /MagnaSave/, text);
-  assert.equal(zoneGestureText(TEXTS[3]!, zone), 'Flippers : parcourir · Valider ou Entrée : confirmer · F6 : actions de l’écran');
-  assert.equal(zoneGestureText(TEXTS[4]!, zone), 'Flippers: scroll · F6: screen actions');
-  assert.equal(zoneGestureText(TEXTS[1]!, zone), 'Flippers : Cette semaine ou Tout temps · Valider ou F6 : portée suivante · Retour : revenir · souris');
+  // Ni MagnaSave ni F6 (inutile sur un pincab) : le segment disparaît, « Valider ou MagnaSave » redevient « Valider ».
+  assert.equal(zoneGestureText(TEXTS[0]!, zone), 'Flippers : choisir · Valider : son profil · Retour : revenir');
+  assert.equal(zoneGestureText(TEXTS[1]!, zone), 'Flippers : Cette semaine ou Tout temps · Valider : portée suivante · Retour : revenir · souris');
+  assert.equal(zoneGestureText(TEXTS[2]!, zone), 'Flippers: browse · Confirm: next scope · Back: leave the list');
+  assert.equal(zoneGestureText(TEXTS[3]!, zone), 'Flippers : parcourir · Valider ou Entrée : confirmer');
+  assert.equal(zoneGestureText(TEXTS[4]!, zone), 'Flippers: scroll');
+  assert.doesNotMatch(zoneGestureText(TEXTS.join(' · '), zone), /MagnaSave|F6/);
 });
 
 test('MagnaSave annoncés : une borne aux MagnaSave libres, ou sans liste de touches, garde son texte', () => {
@@ -49,9 +51,9 @@ test('MagnaSave annoncés : tout texte d\'aide passe par zoneGestureText (roue, 
   const library = src('app/src/library.ts');
   // L'aide affichée d'un écran, le repère « Revenir à la liste », celui du texte à faire défiler, le bandeau d'une interface propre.
   assert.match(library, /hint: zoneGestureText\(screen\.kind === 'pages'/);
-  assert.match(library, /zoneGestureText\('MagnaSave', host\.zoneKeys\?\.\(\)\), text: t\('Revenir à la liste'\)/);
-  assert.match(library, /zoneGestureText\('MagnaSave', host\.zoneKeys\?\.\(\)\), text: t\('Faire défiler le texte'\)/);
-  assert.match(library, /gesture\(rightTaken/);
+  assert.match(library, /hasZoneMagna\(host\.zoneKeys\?\.\(\)\) \? 'MagnaSave' : t\('Flippers'\), text: t\('Revenir à la liste'\)/);
+  assert.match(library, /hasZoneMagna\(host\.zoneKeys\?\.\(\)\) \? 'MagnaSave' : t\('Flippers'\), text: t\('Faire défiler le texte'\)/);
+  assert.match(library, /zone && \(desk \|\| hasZoneMagna\(host\.zoneKeys\?\.\(\)\)\)\) out\.push/);
   assert.match(library, /hasZoneMagna\(host\.zoneKeys\?\.\(\)\) \? t\('Elle rejoint la collection Favoris : MagnaSave sur la roue'\)/);
   assert.match(src('app/src/settings.ts'), /zoneGestureText\(\s*t\('Flippers : se déplacer/);
   assert.match(src('app/src/community-menu.ts'), /zoneGestureText\(t\('MagnaSave : onglet suivant'\)/);
