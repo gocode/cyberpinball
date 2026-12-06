@@ -121,7 +121,7 @@ let incidents: string[] = [];
  */
 const veiledSince = new Map<number, number>();
 const VEIL_ALONE_MS = 4000;
-/** Une partie ou un lancement : VPX couvre les écrans, le voile seul y est normal (frontend.ts). */
+/** Une partie, un lancement ou un jeu : les écrans sont pris, le voile seul y est normal (frontend.ts). */
 let screensBusy: () => boolean = () => false;
 export function setScreensBusy(busy: () => boolean): void {
   screensBusy = busy;
@@ -604,7 +604,7 @@ function checkScreens(): void {
   checkVeils(stack, now);
 }
 
-/** Écrans restés sous leur seul voile noir hors partie : la fenêtre du menu repasse devant, c'est noté. */
+/** Écrans restés sous leur seul voile noir hors partie et hors jeu : la fenêtre du menu repasse devant, c’est noté. */
 function checkVeils(stack: WindowInfo[], now: number): void {
   try {
     const screens = desktopDisplays().map((d) => ({ id: d.id, name: displayName(d), role: names.has(rectKey(d.bounds)), rect: screen.dipToScreenRect(null, d.bounds) }));

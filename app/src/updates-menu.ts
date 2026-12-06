@@ -1,6 +1,6 @@
 // Menu système > « Aide et infos » > « Mise à jour de Cyber Pinball » : recherche de la dernière version
 // publiée (lancée dès l'ouverture de l'entrée), ses nouveautés, puis, à la demande seulement, téléchargement vérifié et
-// installation (packages/core/src/update.ts).
+// installation (packages/core/src/update.ts). « Journal des versions » : les notes de toutes les versions (version-journal.ts).
 //
 // Une recherche discrète part aussi en arrière-plan : dès le démarrage, puis toutes les 30 min
 // tant que Cyber Pinball tourne (toutes les 5 min tant qu'elle échoue : réseau pas encore prêt
@@ -64,6 +64,7 @@ import {
 } from '@cyberpinball/core';
 import type { Action, Built, ProvidedSystemItem, Row, Section } from './library';
 import { stopRelaunchWatcher } from './start-relaunch';
+import { createVersionJournal } from './version-journal';
 
 export interface UpdatesHost {
   loc: Locations;
@@ -247,6 +248,9 @@ export function createUpdatesMenu(host: UpdatesHost) {
     icon: 'flask',
     run: openSources,
   });
+
+  /** « Journal des versions » : sur chaque écran de résultat. */
+  const journal = createVersionJournal({ version: host.version, appDir: host.appDir, library: host.library, back: () => show() });
 
   const systemItem: ProvidedSystemItem = {
     /** Pastille rouge : une version plus récente attend l'utilisateur, ou la dernière mise à jour n'a pas abouti. */
@@ -609,7 +613,7 @@ export function createUpdatesMenu(host: UpdatesHost) {
               rows: [{ text: t('Cyber Pinball est à jour'), detail: t('Dernière version publiée : {version}, le {date}', { version: state.latest.version, date: date(state.latest.date) }), tone: 'ok' }],
             },
           ],
-          actions: [{ label: t('Rechercher à nouveau'), icon: 'refresh', run: () => void check() }, sourceAction(), autoAction(), retour],
+          actions: [{ label: t('Rechercher à nouveau'), icon: 'refresh', run: () => void check() }, journal.action(), sourceAction(), autoAction(), retour],
           back,
         };
       case 'available': {
@@ -641,7 +645,7 @@ export function createUpdatesMenu(host: UpdatesHost) {
             tone: 'warning',
           });
         }
-        actions.push(sourceAction(), autoAction(), { label: t('Plus tard'), icon: 'back', run: back });
+        actions.push(journal.action(), sourceAction(), autoAction(), { label: t('Plus tard'), icon: 'back', run: back });
         return {
           heading: t('Cyber Pinball {version} est disponible', { version: latest.version }),
           subheading: t('{subheading} · publiée le {date}', { subheading, date: date(latest.date) }),
@@ -699,6 +703,7 @@ export function createUpdatesMenu(host: UpdatesHost) {
                   },
                 ]
               : []),
+            journal.action(),
             sourceAction(),
             autoAction(),
             retour,

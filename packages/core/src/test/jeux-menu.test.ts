@@ -9,7 +9,7 @@ import { EventEmitter } from 'node:events';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { addOwnEntry, GAME_CATALOG, gameInstallDir, GameInstallError, gameKeyLabel, gamesFolder, loadGames, moveGameEntry, navigationProblems, saveGames, windowsVk, zoneSwitchKeys, type ButtonsSource, type GameScreen } from '..';
+import { addCatalogEntry, addOwnEntry, catalogGame, GAME_CATALOG, gameInstallDir, GameInstallError, gameKeyLabel, gamesFolder, loadGames, moveGameEntry, navigationProblems, saveGames, windowsVk, zoneSwitchKeys, type ButtonsSource, type GameScreen } from '..';
 
 const APP_DIST = path.join(__dirname, '..', '..', '..', '..', 'app', 'dist');
 const { createGamesMenu } = require(path.join(APP_DIST, 'jeux-menu.js'));
@@ -160,7 +160,9 @@ function setup(opts: Options = {}) {
     found.run();
   };
   const labels = () => top().actions.map((a: { label: string }) => a.label);
-  return { menu, f, count, screens, top, press, run, labels, dataDir, root, builtin, notices };
+  /** Valider sur le jeu choisi, puis « Jouer » à l’écran de ses boutons. */
+  const play = () => (press('Enter'), run('play'));
+  return { menu, f, count, screens, top, press, run, labels, play, dataDir, root, builtin, notices };
 }
 
 test('affiche du médaillon : un seul nom en titre, jamais une liste qui se rognerait', () => {
@@ -196,7 +198,7 @@ test('la grille et le catalogue ne lisent pas le disque en se construisant', () 
 
 test('retour au front-end : le jeu fermé de lui-même rend la main et la roue', async () => {
   const s = setup({ own: {} });
-  s.press('Enter');
+  s.play();
   assert.equal(s.top().heading, 'Mon jeu');
   assert.equal(s.menu.running()?.name, 'Mon jeu');
   assert.equal(s.count.silence, 1, 'le Juke-box en fond se tait : le jeu a le son');
@@ -209,7 +211,7 @@ test('retour au front-end : le jeu fermé de lui-même rend la main et la roue',
 
 test('retour au front-end : Exit bref reste au jeu, « Quitter » le ferme et revient à la roue', async () => {
   const s = setup({ own: {} });
-  s.press('Enter');
+  s.play();
   s.press('Escape');
   assert.ok(s.menu.running(), 'un Exit bref ne quitte pas');
   assert.ok(!s.f.calls.includes('close'));
@@ -222,7 +224,7 @@ test('retour au front-end : Exit bref reste au jeu, « Quitter » le ferme et re
 
 test('retour au front-end : un jeu qui refuse de se fermer rend quand même la main, avec le message', async () => {
   const s = setup({ own: {}, obeys: 'nothing' });
-  s.press('Enter');
+  s.play();
   s.run('quit');
   await until(() => s.count.front === 1);
   assert.equal(s.top().heading, 'Fermeture impossible');
@@ -233,7 +235,7 @@ test('retour au front-end : un jeu qui refuse de se fermer rend quand même la m
 
 test('échec : le jeu qui s’arrête aussitôt est signalé, Exit revient à mes jeux', async () => {
   const s = setup({ own: {}, window: false });
-  s.press('Enter');
+  s.play();
   s.f.exit(3);
   await until(() => s.count.front === 1);
   assert.equal(s.top().heading, 'Lancement impossible');
@@ -244,7 +246,7 @@ test('échec : le jeu qui s’arrête aussitôt est signalé, Exit revient à me
 
 test('jamais d’élévation : un programme qui la demande n’est pas lancé, et le front-end le dit', async () => {
   const s = setup({ own: { program: 'MZ <requestedExecutionLevel level="requireAdministrator"/>' } });
-  s.press('Enter');
+  s.play();
   await until(() => s.count.front === 1);
   assert.deepEqual(s.f.calls, []);
   assert.equal(s.top().heading, 'Lancement impossible');
@@ -263,6 +265,8 @@ test('refus immédiat : ni partie, ni indication de sortie, avant même que le m
   for (const program of [null, 'MZ <requestedExecutionLevel level="requireAdministrator"/>']) {
     const s = setup({ own: { program, screen: 'playfield' } });
     s.press('Enter');
+    // Un programme disparu n’a pas d’écran avant la partie : son message vient aussitôt.
+    if (program) s.run('play');
     // L'écran se redessine aussitôt après l'appui : rien ne doit déjà s'annoncer en cours.
     assert.equal(s.menu.running(), undefined);
     assert.equal(s.menu.exitHint(), undefined);
@@ -276,7 +280,7 @@ test('refus immédiat : ni partie, ni indication de sortie, avant même que le m
 
 test('playfield : l’écran tourné pour un jeu en portrait est rendu à la fin', async () => {
   const s = setup({ own: { screen: 'playfield' } });
-  s.press('Enter');
+  s.play();
   assert.equal(s.count.turned, 1);
   await until(() => s.f.placed.length > 0);
   assert.deepEqual(s.f.placed[0], TURNED);
@@ -287,7 +291,7 @@ test('playfield : l’écran tourné pour un jeu en portrait est rendu à la fin
 
 test('partie de flipper lancée : le jeu est fermé sans que le front-end prenne le premier plan', async () => {
   const s = setup({ own: {}, obeys: 'nothing' });
-  s.press('Enter');
+  s.play();
   const shown = s.screens.length;
   s.menu.close();
   s.f.exit(1);
@@ -485,7 +489,7 @@ const MAGNA_NAV: ButtonsSource = { buttons: { leftMagna: 'ControlLeft', rightMag
 
 test('en jeu : les lignes des boutons suivent la navigation de la borne', () => {
   const s = setup({ own: {}, cabinet: MAGNA_NAV });
-  s.press('Enter');
+  s.play();
   const rows: { key: string; text: string }[] = s.top().games.open.buttons;
   assert.equal(rows.find((r) => r.key === 'MagnaSave')?.text, `${gameKeyLabel('Escape')} / ${gameKeyLabel('Enter')}`, 'Retour à gauche, Valider à droite');
   s.menu.dispose();
@@ -494,7 +498,7 @@ test('en jeu : les lignes des boutons suivent la navigation de la borne', () => 
 test('en jeu : un téléphone en attente s’accepte avec Valider et se refuse avec Retour, quels qu’en soient les boutons', async () => {
   const said: string[] = [];
   const s = setup({ own: {}, cabinet: MAGNA_NAV, phone: { pending: () => true, accept: () => said.push('accepté'), refuse: () => said.push('refusé') } });
-  s.press('Enter');
+  s.play();
   for (const [code, answer] of [['ControlRight', 'accepté'], ['ControlLeft', 'refusé']] as const) {
     s.f.down.add(windowsVk(code)!);
     await until(() => said.at(-1) === answer);
@@ -520,4 +524,68 @@ test('ouvrir Jeux retire ce qui avait été installé d’un jeu sorti du catalo
   fs.writeFileSync(path.join(dir, '.cyberpinball.json'), JSON.stringify({ id: 'x-moto', version: '1', sha256: '', installedAt: '', files: {} }));
   s.menu.open(() => undefined);
   assert.ok(!fs.existsSync(dir));
+});
+
+/** Torus Trooper déjà posé sur la borne et en tête de la grille : rien n’est téléchargé. */
+function withTrooper(opts: Options = {}) {
+  const s = setup({ cabinet: MAGNA_NAV, ...opts });
+  const game = catalogGame('torus-trooper')!;
+  const dir = gameInstallDir(gamesFolder(s.root, s.dataDir), game.id);
+  fs.mkdirSync(path.dirname(path.join(dir, game.exe)), { recursive: true });
+  fs.writeFileSync(path.join(dir, game.exe), 'MZ');
+  fs.writeFileSync(path.join(dir, '.cyberpinball.json'), JSON.stringify({ id: game.id, version: game.version, sha256: game.sha256, installedAt: '', files: {}, libraries: game.libraries!.map((l) => l.sha256) }));
+  saveGames(s.dataDir, moveGameEntry(addCatalogEntry(loadGames(s.dataDir), game), game.id, -1));
+  s.menu.open(() => s.count.wheel++);
+  const keys = () => loadGames(s.dataDir).games.find((g) => g.id === game.id)!.keys;
+  const tap = (code: string) => (s.top().keys(key('keyDown', code)), s.top().keys(key('keyUp', code)));
+  return { ...s, keys, tap };
+}
+
+test('avant la partie : chaque bouton et son action, « Jouer » en premier, rien de lancé', () => {
+  const s = withTrooper();
+  s.press('Enter');
+  assert.deepEqual([s.top().heading, s.top().subheading, s.labels()], ['Torus Trooper', 'Avant de jouer', ['Jouer', 'Changer les boutons', 'Retour']]);
+  const rows: { label: string; text: string }[] = s.top().sections[0].rows;
+  assert.deepEqual(rows.map((r) => r.text), ['Gauche', 'Droite', 'Tir chargé', 'Tirer', 'Accélérer', 'Pause', 'Pause', 'Quitter le jeu']);
+  assert.equal(s.menu.running(), undefined);
+  assert.deepEqual(s.f.calls, []);
+  s.run('back');
+  assert.equal(s.top().heading, 'Jeux');
+});
+
+test('changer les boutons : choisir l’action, appuyer sur le bouton ; tenu, il annule', async () => {
+  const s = withTrooper();
+  s.press('Enter');
+  s.run('keys');
+  assert.equal(s.top().heading, 'Changer les boutons');
+  assert.equal(s.top().actions.find((a: { key: string }) => a.key === 'reset').tone, 'quiet', 'rien à rétablir');
+  s.run('action:KeyZ');
+  assert.equal(s.top().heading, 'Tirer');
+  // Le relâchement du Valider qui a ouvert l’écran ne choisit rien.
+  s.top().keys(key('keyUp', 'ControlRight'));
+  assert.equal(s.top().heading, 'Tirer');
+  // Un bouton qui n’est pas de la borne : dit, et l’écran attend toujours.
+  s.tap('KeyQ');
+  assert.equal(s.top().heading, 'Tirer');
+  assert.match(s.top().sections[0].rows[0].text, /ne peut pas servir/);
+  s.tap('ShiftLeft');
+  assert.equal(s.top().heading, 'Changer les boutons');
+  assert.deepEqual(s.keys(), { leftFlipper: 'KeyZ', rightMagna: 'ArrowLeft' });
+  s.run('action:KeyX');
+  s.top().keys(key('keyDown', 'ShiftRight'));
+  await until(() => s.top().heading === 'Changer les boutons');
+  assert.deepEqual(s.keys(), { leftFlipper: 'KeyZ', rightMagna: 'ArrowLeft' }, 'un bouton tenu ne change rien');
+  s.run('reset');
+  assert.equal(s.keys(), undefined);
+});
+
+test('4:3 : le jeu est posé au centre du fronton, qui reste noir autour', async () => {
+  const s = withTrooper();
+  s.press('Enter');
+  s.run('play');
+  assert.equal(s.top().games.black, undefined, 'rien de noir tant que la fenêtre du jeu n’est pas posée');
+  await until(() => s.top().games.black === 'backglass');
+  assert.deepEqual(s.f.placed[0], { x: FRONTON.x + 240, y: 0, width: 1440, height: 1080 });
+  s.f.exit(0);
+  await until(() => s.count.wheel === 1);
 });

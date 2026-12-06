@@ -221,3 +221,12 @@ export async function findPublishedSheet(dataDir: string, vps: string, opts: She
   }
   return held ? { status: 'found', sheet: held } : { status: 'offline' };
 }
+
+/**
+ * Touche qui demande la fiche sur la page qui la propose : Valider, ou la bascule des zones (MagnaSave,
+ * F6) ; jamais Retour. Valider y est toujours : sur une borne dont les MagnaSave servent à Valider et
+ * Retour (étape « Boutons de l’interface »), la page qui n’attendait qu’eux ne demandait rien (06/12/2026).
+ */
+export function sheetAskKey(code: string, keys: { confirm: string[]; exit: string[] }, zone: string[]): boolean {
+  return !keys.exit.includes(code) && (keys.confirm.includes(code) || zone.includes(code));
+}

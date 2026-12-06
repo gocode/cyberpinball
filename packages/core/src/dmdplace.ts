@@ -25,10 +25,10 @@ import { writeFileAtomic } from './atomicwrite';
 import { buttonInfo } from './buttons';
 import { t } from './i18n';
 import { IniDocument } from './ini';
-import { mixText, PUP_GAIN_MAX, RELATIVE_VOLUME_MAX, stepMix, TABLE_VOLUME_MAX } from './table-mix';
+import { GAIN_VOLUME_MAX, mixText, RELATIVE_VOLUME_MAX, stepMix, TABLE_VOLUME_MAX } from './table-mix';
 
 /** Les lignes de volume : la table, les bruits, la musique, le PuP-Pack, les sorties. */
-const isVolume = (id: DmdItemId): boolean => id === 'tableVolume' || id === 'volume' || id === 'musicVolume' || id === 'pupVolume' || outIndex(id) >= 0;
+const isVolume = (id: DmdItemId): boolean => id === 'tableVolume' || id === 'volume' || id === 'musicVolume' || id === 'romGain' || id === 'pupVolume' || outIndex(id) >= 0;
 import type { ObservedDisplay, Rect, ScreenZone } from './model';
 import { vpxDisplayId, type VpxDisplayIdFormat } from './vpx';
 import { formatLabel, moveZone, moveZoneToScreen, planDrag, ratioLabel, resizeZone, setZoneAspect, zoneRect, ZONE_FORMATS } from './zones';
@@ -258,7 +258,10 @@ export interface DmdMenuHost {
    */
   tableVolume?: number;
   tableVolumeNote?: string;
-  /** Volume du PuP-Pack (0 à 200, table-mix.ts) : à la partie suivante. Absent (table sans PuP-Pack) : ligne cachée. */
+  /** Amplification de la ROM (0 à 200, table-mix.ts). Absent (table sans ROM) : ligne cachée. */
+  romGain?: number;
+  romGainNote?: string;
+  /** Volume du PuP-Pack (0 à 200, table-mix.ts). Absent (table sans PuP-Pack) : ligne cachée. */
   pupVolume?: number;
   pupVolumeNote?: string;
   /**
@@ -291,7 +294,7 @@ type OutItemId = (typeof OUT_IDS)[number];
 const outIndex = (id: DmdItemId): number => OUT_IDS.indexOf(id as OutItemId);
 
 /** Lignes du menu, dans l'ordre. */
-export type DmdItemId = 'screen' | 'moveX' | 'moveY' | 'width' | 'height' | 'format' | 'shown' | 'save' | 'general' | 'recenter3d' | 'intensity3d' | 'tableVolume' | 'volume' | 'musicVolume' | 'pupVolume' | OutItemId | 'framing' | 'vpx' | 'resume' | 'update';
+export type DmdItemId = 'screen' | 'moveX' | 'moveY' | 'width' | 'height' | 'format' | 'shown' | 'save' | 'general' | 'recenter3d' | 'intensity3d' | 'tableVolume' | 'volume' | 'musicVolume' | 'romGain' | 'pupVolume' | OutItemId | 'framing' | 'vpx' | 'resume' | 'update';
 
 const ITEMS: readonly { id: DmdItemId; label: () => string }[] = [
   { id: 'screen', label: () => t('Écran') },
@@ -308,6 +311,7 @@ const ITEMS: readonly { id: DmdItemId; label: () => string }[] = [
   { id: 'tableVolume', label: () => t('Volume de la table') },
   { id: 'volume', label: () => t('Volume des bruits') },
   { id: 'musicVolume', label: () => t('Volume de la musique et des voix') },
+  { id: 'romGain', label: () => t('Amplification de la ROM') },
   { id: 'pupVolume', label: () => t('Volume du PuP-Pack') },
   ...OUT_IDS.map((id) => ({ id, label: () => t('Sortie') })),
   // Retouche du cadrage sur la table lancée (23/11/2026) : la page « Point of View » du menu de VPX règle en direct le
@@ -321,7 +325,7 @@ const ITEMS: readonly { id: DmdItemId; label: () => string }[] = [
 ];
 
 /** Ligne montrée dans cette partie : « Recentrer la vue 3D » seulement quand la Vision 3D est activée. */
-const shown = (host: DmdMenuHost, id: DmdItemId) => (id === 'update' ? host.update !== undefined : outIndex(id) >= 0 ? host.outputVolumes?.[outIndex(id)] !== undefined : id === 'volume' ? host.playfieldVolume !== undefined : id === 'musicVolume' ? host.backglassVolume !== undefined : id === 'tableVolume' ? host.tableVolume !== undefined : id === 'pupVolume' ? host.pupVolume !== undefined : (id !== 'recenter3d' && id !== 'intensity3d') || host.vision3d !== undefined);
+const shown = (host: DmdMenuHost, id: DmdItemId) => (id === 'update' ? host.update !== undefined : outIndex(id) >= 0 ? host.outputVolumes?.[outIndex(id)] !== undefined : id === 'volume' ? host.playfieldVolume !== undefined : id === 'musicVolume' ? host.backglassVolume !== undefined : id === 'tableVolume' ? host.tableVolume !== undefined : id === 'romGain' ? host.romGain !== undefined : id === 'pupVolume' ? host.pupVolume !== undefined : (id !== 'recenter3d' && id !== 'intensity3d') || host.vision3d !== undefined);
 
 /** Lignes qui règlent la place du DMD (le reste : enregistrer, quitter). */
 const PLACE_ITEMS: readonly DmdItemId[] = ['screen', 'moveX', 'moveY', 'width', 'height', 'format', 'shown'];
@@ -364,8 +368,9 @@ export type DmdMenuOutcome =
   | { volume: number }
   /** Volume de la musique et des voix changé (déjà dans l'hôte) : le mémoriser et l'appliquer ; le menu reste ouvert. */
   | { musicVolume: number }
-  /** Volume de la table ou du PuP-Pack changé (déjà dans l'hôte) : le mémoriser et l'appliquer ; le menu reste ouvert. */
+  /** Volume de la table, de la ROM ou du PuP-Pack changé (déjà dans l'hôte) : le mémoriser et l'appliquer ; le menu reste ouvert. */
   | { tableVolume: number }
+  | { romGain: number }
   | { pupVolume: number }
   /** Volume de la sortie `index` changé (déjà dans l'hôte) : le mémoriser et l'appliquer ; le menu reste ouvert. */
   | { outputVolume: { index: number; volume: number } }
@@ -479,6 +484,8 @@ function valueOf(host: DmdMenuHost, s: DmdMenuState, id: DmdItemId): string {
       return host.backglassVolume === undefined ? '' : mixText(host.backglassVolume);
     case 'tableVolume':
       return host.tableVolume === undefined ? '' : mixText(host.tableVolume);
+    case 'romGain':
+      return host.romGain === undefined ? '' : mixText(host.romGain);
     case 'pupVolume':
       return host.pupVolume === undefined ? '' : mixText(host.pupVolume);
     case 'out0':
@@ -539,9 +546,10 @@ function open(host: DmdMenuHost, s: DmdMenuState): DmdMenuOutcome {
       s.notice = host.backglassVolumeNote;
       return 'handled';
     case 'tableVolume':
+    case 'romGain':
     case 'pupVolume':
       s.mode = 'adjust';
-      s.notice = id === 'pupVolume' ? host.pupVolumeNote : host.tableVolumeNote;
+      s.notice = id === 'pupVolume' ? host.pupVolumeNote : id === 'romGain' ? host.romGainNote : host.tableVolumeNote;
       return 'handled';
     case 'out0':
     case 'out1':
@@ -624,7 +632,8 @@ const VOLUME_ROWS = {
   tableVolume: { field: 'tableVolume', max: TABLE_VOLUME_MAX, out: (v: number) => ({ tableVolume: v }) },
   volume: { field: 'playfieldVolume', max: RELATIVE_VOLUME_MAX, out: (v: number) => ({ volume: v }) },
   musicVolume: { field: 'backglassVolume', max: RELATIVE_VOLUME_MAX, out: (v: number) => ({ musicVolume: v }) },
-  pupVolume: { field: 'pupVolume', max: PUP_GAIN_MAX, out: (v: number) => ({ pupVolume: v }) },
+  romGain: { field: 'romGain', max: GAIN_VOLUME_MAX, out: (v: number) => ({ romGain: v }) },
+  pupVolume: { field: 'pupVolume', max: GAIN_VOLUME_MAX, out: (v: number) => ({ pupVolume: v }) },
 } as const;
 
 /** Un pas de volume : l'hôte garde le nouveau niveau, l'application l'enregistre et l'applique. */
@@ -852,7 +861,7 @@ export function dmdMenuPanel(host: DmdMenuHost, s: DmdMenuState, keyLabel: (code
         items: indices(PLACE_ITEMS).map(line),
       },
       { title: '', items: indices(['save', 'general']).map(line) },
-      { title: t('Partie'), items: indices((['recenter3d', 'intensity3d', 'tableVolume', 'volume', 'musicVolume', 'pupVolume', ...OUT_IDS, 'framing', 'vpx', 'resume'] as DmdItemId[]).filter((i) => shown(host, i))).map(line) },
+      { title: t('Partie'), items: indices((['recenter3d', 'intensity3d', 'tableVolume', 'volume', 'musicVolume', 'romGain', 'pupVolume', ...OUT_IDS, 'framing', 'vpx', 'resume'] as DmdItemId[]).filter((i) => shown(host, i))).map(line) },
     ],
     ...(s.mode === 'choice' && { choices: choices.map((c, i) => ({ label: c.label, selected: i === s.choice })) }),
     ...(s.leaving && {

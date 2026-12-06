@@ -1,11 +1,12 @@
-// Banc du volume du PuP-Pack réglé en direct : le vrai VPX 10.8.1 avec les plugins PUP et « CyberPinballDmd »
-// (packages/vpx-vision3d/src/son-direct.cpp), sur une table à PuP-Pack. Le son ne sort sur aucun haut-parleur :
+// Banc du volume d'une source de son réglé en direct : le vrai VPX 10.8.1 avec le plugin « CyberPinballDmd »
+// (packages/vpx-vision3d/src/son-direct.cpp), sur une table à PuP-Pack (--source pup, défaut) ou à ROM (--source rom). Le son ne sort sur aucun haut-parleur :
 // SDL l'écrit dans un fichier (pilote « disk », 16 bits stéréo 44,1 kHz). Un plugin de banc
-// (packages/vpx-vision3d/test/son-ton.cpp) remplace le son du PuP-Pack par un son pur à 997 Hz, d'amplitude 0,25 :
-// son niveau se lit seul dans le fichier, malgré les autres sons de la table. Le volume est changé en cours de partie
+// (packages/vpx-vision3d/test/son-ton.cpp) remplace le son de la source par un son pur à 997 Hz, d'amplitude 0,25 :
+// son niveau se lit seul dans le fichier, malgré les autres sons de la table ; il donne aussi le focus au plateau,
+// sans quoi la partie reste en pause sur le bureau caché. Le volume est changé en cours de partie
 // par le code du menu des MagnaSave (app/dist/table-mix.js).
 // À lancer par scripts/banc-son-pup.ps1, sur le bureau caché, après npm run build et node scripts/vision3d.mjs.
-//   node scripts/banc-son-pup.mjs --vpx <dossier de VPX 10.8.1> --table <fichier.vpx> [--phase <ms>] [--paliers 100,0,100,50]
+//   node scripts/banc-son-pup.mjs --vpx <dossier de VPX 10.8.1> --table <fichier.vpx> [--source pup|rom] [--phase <ms>] [--paliers 100,0,100,50]
 
 import { spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -28,6 +29,8 @@ if (!args.vpx || !args.table) {
 const dureePhase = Number(args.phase ?? 10000);
 const paliers = String(args.paliers ?? '100,0,100,50,0,100').split(',').map(Number);
 
+const kind = args.source === 'rom' ? 'rom' : 'pup';
+const SOURCE = kind === 'rom' ? 'PinMAME' : 'PUP';
 const core = await import(pathToFileURL(path.join(repo, 'packages', 'core', 'dist', 'index.js')).href);
 const mix = require(path.join(repo, 'app', 'dist', 'table-mix.js'));
 const copie = copieVpx(args.vpx);
@@ -66,7 +69,8 @@ core.applyVpxSettings(doc, [
   { section: 'Player', key: 'PlayfieldFullScreen', value: '0' },
   { section: 'Player', key: 'PlayfieldWidth', value: '640' },
   { section: 'Player', key: 'PlayfieldHeight', value: '480' },
-  { section: 'Plugin.PUP', key: 'Enable', value: '1' },
+  { section: 'Plugin.PUP', key: 'Enable', value: kind === 'pup' ? '1' : '0' },
+  { section: 'Plugin.PinMAME', key: 'Enable', value: '1' },
   { section: 'Plugin.B2S', key: 'Enable', value: '0' },
   { section: 'Plugin.CyberPinballDmd', key: 'Enable', value: '1' },
   { section: 'Plugin.BancSonTon', key: 'Enable', value: '1' },
@@ -80,24 +84,34 @@ for (const ext of ['.vbs', '.directb2s', '.ini']) {
   const voisin = args.table.replace(/\.vpx$/i, ext);
   if (fs.existsSync(voisin)) fs.copyFileSync(voisin, jouee.replace(/\.vpx$/i, ext));
 }
-for (const sous of ['pupvideos', 'cache', 'pinmame', 'music']) {
+for (const sous of ['pupvideos', 'cache', 'music']) {
   if (fs.existsSync(path.join(source, sous))) fs.symlinkSync(path.join(source, sous), path.join(dir, sous), 'junction');
 }
-
+// PinMAME écrit dans ce dossier (nvram) : une copie, la bibliothèque n'est pas touchée.
+if (fs.existsSync(path.join(source, 'pinmame'))) core.copyTree(path.join(source, 'pinmame'), path.join(dir, 'pinmame'));
 // folder : le vrai dossier de la table (la jonction pupvideos de la copie n'est pas vue comme un dossier).
 const partie = { table: { id: 'banc', file: jouee, folder: source, title: 'Banc' }, configurationIni: ini, dataDir: path.join(dir, 'data') };
-mix.preparePupDirect(partie, console.log);
-const env = { ...process.env, SDL_AUDIO_DRIVER: 'disk', SDL_AUDIODRIVER: 'disk', SDL_AUDIO_DISK_OUTPUT_FILE: sortie };
+mix.prepareSoundDirect(partie, console.log);
+const env = { ...process.env, SDL_AUDIO_DRIVER: 'disk', SDL_AUDIODRIVER: 'disk', SDL_AUDIO_DISK_OUTPUT_FILE: sortie, CYBERPINBALL_BANC_SOURCE: SOURCE };
 const child = spawn(path.join(copie, 'VPinballX_BGFX64.exe'), ['-Ini', ini, '-Play', jouee], { cwd: copie, env, windowsHide: true, stdio: 'ignore' });
 const lire = () => (fs.existsSync(journal) ? fs.readFileSync(journal, 'utf8') : '');
 const taille = () => (fs.existsSync(sortie) ? fs.statSync(sortie).size : 0);
 const fini = new Promise((resolve) => child.on('exit', resolve));
 const phases = [];
+// Les jonctions vers la bibliothèque retirées (la jonction seule), même après un échec : le dossier du banc peut
+// alors être effacé sans risque.
+function retirerJonctions() {
+  for (const sous of fs.readdirSync(dir)) {
+    const chemin = path.join(dir, sous);
+    if (fs.lstatSync(chemin).isSymbolicLink()) fs.rmdirSync(chemin);
+  }
+}
 try {
   const t0 = Date.now();
-  while (!lire().includes('son PUP recu') && Date.now() - t0 < 150000 && child.exitCode === null) await attendre(500);
-  if (!lire().includes('son PUP recu')) throw new Error(`Aucun son du PuP-Pack reçu (VPX ${child.exitCode ?? 'en cours'}).\n${lire()}`);
-  const session = mix.startPupVolume({ ...partie, pid: child.pid }, console.log);
+  while (!lire().includes(`son ${SOURCE} recu`) && Date.now() - t0 < 150000 && child.exitCode === null) await attendre(500);
+  if (!lire().includes(`son ${SOURCE} recu`)) throw new Error(`Aucun son de ${SOURCE} reçu (VPX ${child.exitCode ?? 'en cours'}).\n${lire()}`);
+  const session = mix.startGainVolume(kind, { ...partie, pid: child.pid }, console.log);
+  if (!session) throw new Error(`La table ne propose pas ce réglage (${kind}).`);
   for (const palier of paliers) {
     const note = session.set(palier);
     await attendre(1000); // le son déjà en file
@@ -109,6 +123,7 @@ try {
   session.end();
 } finally {
   if (child.exitCode === null) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true });
+  retirerJonctions();
 }
 await fini;
 
@@ -124,11 +139,6 @@ async function lireSon() {
   }
 }
 const brut = await lireSon();
-// Les jonctions vers la bibliothèque retirées (la jonction seule) : le dossier du banc peut être effacé sans risque.
-for (const sous of fs.readdirSync(dir)) {
-  const chemin = path.join(dir, sous);
-  if (fs.lstatSync(chemin).isSymbolicLink()) fs.rmdirSync(chemin);
-}
 const AMPLITUDE = 0.25;
 const FREQUENCE_SORTIE = 44100;
 const BLOC = FREQUENCE_SORTIE / 10;
@@ -151,7 +161,7 @@ function niveau(debut, fin) {
 }
 console.log(`--- ${dir} ; ${brut.length} octets ---`);
 for (const p of phases) console.log(`${String(p.palier).padStart(3)} % : son pur ${niveau(p.debut, p.fin).toFixed(4)}, attendu ${((AMPLITUDE * p.palier) / 100).toFixed(4)}  « ${p.note} »`);
-console.log(lire().split(/\r?\n/).filter((l) => l.includes('son PUP')).join('\n'));
+console.log(lire().split(/\r?\n/).filter((l) => l.includes(`son ${SOURCE}`)).join('\n'));
 // Tolérance : les autres sons de la table gardent un peu d'énergie à 997 Hz.
 const ok = phases.length === paliers.length && phases.every((p) => Math.abs(niveau(p.debut, p.fin) - (AMPLITUDE * p.palier) / 100) < 0.025);
 console.log(ok ? 'OK : le niveau suit le réglage pendant la partie.' : 'ÉCHEC : le niveau ne suit pas le réglage.');

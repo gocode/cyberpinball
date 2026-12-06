@@ -75,6 +75,16 @@ export interface GameAction {
 export interface GameControls {
   validate: string;
   actions: readonly GameAction[];
+  /** La touche de pause d'un jeu qu'Échap quitte : Échap ne lui est jamais envoyée, Exit bref envoie la pause. */
+  pause?: string;
+  /** Ce que fait chaque touche dans ce jeu, dans l'ordre où l'écran des commandes les montre. */
+  readonly moves?: readonly GameMove[];
+}
+
+/** Une action du jeu, nommée pour le joueur. */
+export interface GameMove {
+  key: string;
+  label: string;
 }
 
 export const PROFILE_CONTROLS: Readonly<Record<GameProfile, GameControls>> = {
@@ -107,13 +117,15 @@ export function gameLayout(source: ButtonsSource, controls: GameControls): GameL
         [nav.previous, 'ArrowLeft'],
         [nav.next, 'ArrowRight'],
         [nav.confirm, controls.validate],
-        [nav.back, 'Escape'],
+        [nav.back, controls.pause ?? 'Escape'],
       ];
   for (const [code, key] of roles) {
     if (!code) continue;
     const button = GAME_BUTTONS.find((b) => cabinet[b] === code);
-    if (button) keys[button] ??= key;
-    else if (!others.some(([c]) => c === code)) others.push([code, key]);
+    // Sans Échap, le bouton Retour reste libre pour une action du jeu : la pause est sur Exit bref.
+    if (button) {
+      if (key !== controls.pause) keys[button] ??= key;
+    } else if (!others.some(([c]) => c === code)) others.push([code, key]);
   }
   const free = (button: GameButton) => keys[button] === undefined;
   const sent = (key: string) => Object.values(keys).includes(key) || others.some(([, k]) => k === key);
@@ -124,11 +136,13 @@ export function gameLayout(source: ButtonsSource, controls: GameControls): GameL
       if (button) keys[button] = action.key;
     }
     // Les boutons restés libres reprennent leur geste naturel, même déjà envoyé ailleurs.
-    for (const action of [...controls.actions, { key: 'ArrowLeft', button: 'leftFlipper' as const }, { key: 'ArrowRight', button: 'rightFlipper' as const }]) {
+    const natural: GameAction[] = [...controls.actions, { key: 'ArrowLeft', button: 'leftFlipper' }, { key: 'ArrowRight', button: 'rightFlipper' }];
+    if (controls.pause) natural.push({ key: controls.pause, button: 'start' });
+    for (const action of natural) {
       if (free(action.button)) keys[action.button] = action.key;
     }
   }
-  keys.exit ??= 'Escape';
+  keys.exit ??= controls.pause ?? 'Escape';
   return { keys: { ...NO_KEYS, ...keys }, others };
 }
 
@@ -247,4 +261,25 @@ export function gameBindings(source: ButtonsSource, keys: Readonly<GameKeys>, ot
   // Un encodeur qui envoie déjà cette touche : le jeu l'a reçue, rien à ajouter.
   const native = Boolean(code) && !code.startsWith('SDLJoy_') && windowsVk(code) === windowsVk(keys.exit);
   return { joystick, keyboard, exit: { code, key: native || windowsVk(keys.exit) === undefined ? '' : keys.exit } };
+}
+
+/** Le bouton de jeu de la borne qui porte ce code ; undefined : aucun (il ne peut rien envoyer à un jeu). */
+export function gameButtonOf(source: ButtonsSource, code: string): GameButton | undefined {
+  const cabinet = buttonKeys(source?.buttons);
+  return GAME_BUTTONS.find((b) => cabinet[b] === code);
+}
+
+/**
+ * Donne l'action `key` au bouton `button`. Si ce que ce bouton faisait n'est plus envoyé par aucun autre,
+ * il passe au bouton qui tenait `key` : les deux échangent. `sentElsewhere` : les touches des boutons de
+ * navigation hors des boutons de jeu. Rend les boutons à changer.
+ */
+export function assignGameKey(keys: Readonly<GameKeys>, button: GameButton, key: string, sentElsewhere: readonly string[] = []): Partial<GameKeys> {
+  const old = keys[button];
+  if (old === key) return {};
+  const changes: Partial<GameKeys> = { [button]: key };
+  const kept = !old || sentElsewhere.includes(old) || GAME_BUTTONS.some((b) => b !== button && keys[b] === old);
+  const holder = GAME_BUTTONS.find((b) => b !== button && keys[b] === key);
+  if (!kept && holder) changes[holder] = old;
+  return changes;
 }

@@ -1,5 +1,5 @@
-// Page des règles d'une table sans fiche en français (table-rules.ts) : la proposer. La demande part
-// d'un MagnaSave (F6) ou du bouton à la souris, jamais de Valider, qui tourne les pages.
+// Page des règles d'une table sans fiche en français (table-rules.ts) : la proposer. Valider ou le bouton à la
+// souris ouvre « Ce qui part », d'où elle s'envoie ; les flippers tournent les pages.
 function renderRuleRequest(h) {
   const box = libEl('article', 'rule-text rule-request');
   const head = libEl('header', 'rule-head');
@@ -10,7 +10,7 @@ function renderRuleRequest(h) {
     body.append(libEl('p', '', t('Tu l’as demandée : elle apparaîtra ici une fois écrite.')));
   } else {
     body.append(libEl('p', '', t('But du jeu, tirs prioritaires, multiballs et astuces : demande-la, elle sera écrite pour toutes les bornes.')));
-    body.append(libEl('p', 'rule-request-key', t('Appuie sur MagnaSave (F6 au clavier) pour la demander.')));
+    body.append(libEl('p', 'rule-request-key', t('Appuie sur Valider pour la demander.')));
   }
   box.append(head, body);
   return box;

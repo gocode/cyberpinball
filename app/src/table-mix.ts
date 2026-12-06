@@ -1,5 +1,5 @@
 // Le son réglé par table (packages/core/src/table-mix.ts) : le branchement des volumes relatifs des bruits et
-// de la musique (0 à 200 %) et du volume du PuP-Pack, pour le menu des deux MagnaSave (in-game-menu.ts) et pour
+// de la musique (0 à 200 %), du volume du PuP-Pack et de l'amplification de la ROM, pour le menu des deux MagnaSave (in-game-menu.ts) et pour
 // les réglages de la table (settings.ts). Le volume de la table, lui, se pose avec les sorties (output-volumes.ts).
 //
 // Sans electron à l'exécution : les tests le chargent tel quel.
@@ -9,48 +9,75 @@ import * as path from 'node:path';
 import {
   activePacks,
   changeRelativeVolume,
+  directFactor,
+  directReady,
+  directText,
   findTableIni,
+  GAIN_SOURCES,
+  GAIN_VOLUME_MAX,
   mixText,
   outputVolumeSlots,
   parseRelativeVolumes,
   PLAYFIELD_VOLUME_DEFAULT,
-  PUP_DIRECT_ENV,
-  PUP_DIRECT_FILE,
-  PUP_DIRECT_READY_SUFFIX,
-  PUP_GAIN_MAX,
-  pupDirectFactor,
-  pupDirectReadyPid,
-  pupDirectText,
-  pupGainStuckAtZero,
-  readPupGain,
-  readPupVolume,
+  readGainVolume,
   readRealVolumes,
+  readSourceGain,
   readTextIfExists,
   RELATIVE_VOLUME_MAX,
   RELATIVE_VOLUMES_FILE,
   serializeRelativeVolumes,
+  SOUND_DIRECT_ENV,
+  SOUND_DIRECT_FILE,
+  SOUND_DIRECT_READY_SUFFIX,
   stepMix,
   t,
   TABLE_VOLUME_KEY,
   TABLE_VOLUME_MAX,
   volumeOf,
   wantedVolumes,
-  withPupVolume,
+  withGainVolume,
+  withoutStuckGains,
   withRelativeVolumes,
   writeFileAtomic,
   type CabinetConfiguration,
+  type GainKind,
+  type GainSource,
   type RelativeVolumes,
   type TableEntry,
   type VolumeChannel,
 } from '@cyberpinball/core';
 import { readTableOutputVolumes, saveTableOutputVolume } from './output-volumes';
 import type { PlayfieldVolumeSession } from './playfield-volume';
+import { cachedScript } from './vbs';
 
 /** La phrase des deux lignes relatives. */
 const relativeHint = (): string => t('Au-dessus de 100 %, monter l’un baisse l’autre : le plus fort reste au maximum.');
-const pupSaturation = (volume: number): string => (volume > PLAYFIELD_VOLUME_DEFAULT ? ` ${t('Au-dessus de 100 %, le son du PuP-Pack peut saturer.')}` : '');
 
 export const hasPupPack = (table: TableEntry): boolean => activePacks(table.folder).length > 0;
+/** La table joue le son d'une ROM (PinMAME), d'après son script. */
+export const hasRomSound = (table: TableEntry, dataDir: string): boolean => cachedScript(table.file, dataDir)?.usesPinmame === true;
+
+const applies = (kind: GainKind, table: TableEntry, dataDir: string): boolean => (kind === 'pup' ? hasPupPack(table) : hasRomSound(table, dataDir));
+
+/** Ce qui se dit d'un volume de source (PuP-Pack, ROM). */
+const GAIN_TEXT: Record<GainKind, { log: string; live(): string; later(): string; saturation(): string; failed(reason: string): string }> = {
+  pup: {
+    log: 'Volume du PuP-Pack', // i18n-ignore : journal
+    live: () => t('Volume du PuP-Pack réglé en direct, et enregistré pour cette table.'),
+    later: () => t('Volume du PuP-Pack enregistré pour cette table : il s’applique à la prochaine partie.'),
+    saturation: () => t('Au-dessus de 100 %, le son du PuP-Pack peut saturer.'),
+    failed: (reason) => t('Volume du PuP-Pack : le .ini de la table n’a pas pu être écrit ({raison}).', { raison: reason }),
+  },
+  rom: {
+    log: 'Amplification de la ROM', // i18n-ignore : journal
+    live: () => t('Amplification de la ROM réglée en direct, et enregistrée pour cette table.'),
+    later: () => t('Amplification de la ROM enregistrée pour cette table : elle s’applique à la prochaine partie.'),
+    saturation: () => t('Au-dessus de 100 %, le son de la ROM peut saturer.'),
+    failed: (reason) => t('Amplification de la ROM : le .ini de la table n’a pas pu être écrit ({raison}).', { raison: reason }),
+  },
+};
+
+const saturation = (kind: GainKind, volume: number): string => (volume > PLAYFIELD_VOLUME_DEFAULT ? ` ${GAIN_TEXT[kind].saturation()}` : '');
 
 export function readStoredRelative(dataDir: string, tableId: string): RelativeVolumes | undefined {
   return parseRelativeVolumes(readTextIfExists(path.join(dataDir, RELATIVE_VOLUMES_FILE)) || undefined).tables[tableId];
@@ -111,7 +138,7 @@ export function startRelativeVolumes(game: MixGame, real: Record<VolumeChannel, 
   };
 }
 
-export interface PupVolumeSession {
+export interface GainSession {
   readonly volume: number;
   readonly note: string;
   set(volume: number): string;
@@ -123,48 +150,60 @@ export interface PupVolumeSession {
  * Avant le lancement de VPX : le fichier de réglage en direct lui est nommé (son environnement est le nôtre), la
  * marque de la partie d'avant retirée, et un gain nul de la table réécrit pour qu'il puisse remonter en partie.
  */
-export function preparePupDirect(game: Pick<MixGame, 'table' | 'dataDir'>, log: (line: string) => void): void {
-  const file = path.join(game.dataDir, PUP_DIRECT_FILE);
-  process.env[PUP_DIRECT_ENV] = file;
+export function prepareSoundDirect(game: Pick<MixGame, 'table' | 'dataDir'>, log: (line: string) => void): void {
+  const file = path.join(game.dataDir, SOUND_DIRECT_FILE);
+  process.env[SOUND_DIRECT_ENV] = file;
   try {
     fs.mkdirSync(game.dataDir, { recursive: true });
     fs.rmSync(file, { force: true });
-    fs.rmSync(file + PUP_DIRECT_READY_SUFFIX, { force: true });
-    if (!hasPupPack(game.table)) return;
+    fs.rmSync(file + SOUND_DIRECT_READY_SUFFIX, { force: true });
     const ini = findTableIni(game.table.file).path;
     const text = readTextIfExists(ini);
-    if (pupGainStuckAtZero(text || undefined)) writeFileAtomic(ini, withPupVolume(text, 0));
+    const next = withoutStuckGains(text);
+    if (next !== text) writeFileAtomic(ini, next);
   } catch (error) {
-    log(`Volume du PuP-Pack en direct (${game.table.id}) : préparation incomplète (${(error as Error).message}).`); // i18n-ignore : journal
+    log(`Son en direct (${game.table.id}) : préparation incomplète (${(error as Error).message}).`); // i18n-ignore : journal
   }
 }
 
-/** undefined : la table n'a pas de PuP-Pack, pas de ligne. */
-export function startPupVolume(game: MixGame & { pid: number | undefined }, log: (line: string) => void): PupVolumeSession | undefined {
-  if (!hasPupPack(game.table)) return undefined;
+/** undefined : la table n'a pas ce son (pas de PuP-Pack, pas de ROM), pas de ligne. */
+export function startGainVolume(kind: GainKind, game: MixGame & { pid: number | undefined }, log: (line: string) => void): GainSession | undefined {
+  if (!applies(kind, game.table, game.dataDir)) return undefined;
+  const text = GAIN_TEXT[kind];
+  const sources: readonly GainSource[] = GAIN_SOURCES[kind];
   const ini = findTableIni(game.table.file).path;
-  const control = path.join(game.dataDir, PUP_DIRECT_FILE);
+  const control = path.join(game.dataDir, SOUND_DIRECT_FILE);
   const globalIni = () => readTextIfExists(game.configurationIni) || undefined;
   const atLaunch = readTextIfExists(ini) || undefined;
-  /** Le gain que VPX a lu en lançant la table : le direct le multiplie. */
-  const launchGain = readPupGain(atLaunch, globalIni());
-  let current = readPupVolume(atLaunch, globalIni());
+  /** Les gains que VPX a lus en lançant la table : le direct les multiplie. */
+  const launchGains = sources.map((source) => [source, readSourceGain(source, atLaunch, globalIni())] as const);
+  let current = readGainVolume(kind, atLaunch, globalIni());
   let changed = false;
-  /** Le plugin de cette partie s'est annoncé, et le gain de départ se multiplie. */
-  const heard = () => Boolean(game.pid) && pupDirectReadyPid(readTextIfExists(control + PUP_DIRECT_READY_SUFFIX)) === game.pid && pupDirectFactor(current, launchGain) !== undefined;
-  const note = (live: boolean) => `${live ? t('Volume du PuP-Pack réglé en direct, et enregistré pour cette table.') : t('Volume du PuP-Pack enregistré pour cette table : il s’applique à la prochaine partie.')}${pupSaturation(current)}`;
+  /** Les facteurs à écrire ; undefined : un gain nul au lancement ne se multiplie pas. */
+  function factors(): Partial<Record<GainSource, number>> | undefined {
+    const out: Partial<Record<GainSource, number>> = {};
+    for (const [source, gain] of launchGains) {
+      const factor = directFactor(current, gain);
+      if (factor === undefined) return undefined;
+      out[source] = factor;
+    }
+    return out;
+  }
+  /** Le plugin de cette partie s'est annoncé, et les gains de départ se multiplient. */
+  const heard = () => Boolean(game.pid) && directReady(readTextIfExists(control + SOUND_DIRECT_READY_SUFFIX), game.pid!, sources) && factors() !== undefined;
+  const note = (live: boolean) => `${live ? text.live() : text.later()}${saturation(kind, current)}`;
   function write(): void {
-    const text = readTextIfExists(ini);
-    const next = withPupVolume(text, current, globalIni());
-    if (next !== text) writeFileAtomic(ini, next);
+    const before = readTextIfExists(ini);
+    const next = withGainVolume(kind, before, current, globalIni());
+    if (next !== before) writeFileAtomic(ini, next);
   }
   function applyLive(): boolean {
     if (!heard()) return false;
     try {
-      writeFileAtomic(control, pupDirectText(game.pid!, pupDirectFactor(current, launchGain)!));
+      writeFileAtomic(control, directText(readTextIfExists(control), game.pid!, factors()!));
       return true;
     } catch (error) {
-      log(`Volume du PuP-Pack (${game.table.id}) : réglage en direct non transmis (${(error as Error).message}).`); // i18n-ignore : journal
+      log(`${text.log} (${game.table.id}) : réglage en direct non transmis (${(error as Error).message}).`); // i18n-ignore : journal
       return false;
     }
   }
@@ -177,16 +216,16 @@ export function startPupVolume(game: MixGame & { pid: number | undefined }, log:
       return note(live ?? heard());
     },
     set(volume) {
-      current = Math.min(PUP_GAIN_MAX, Math.max(0, Math.round(volume)));
+      current = Math.min(GAIN_VOLUME_MAX, Math.max(0, Math.round(volume)));
       changed = true;
       live = applyLive();
       try {
         write();
       } catch (error) {
-        log(`Volume du PuP-Pack (${game.table.id}) : .ini de la table non écrit (${(error as Error).message}).`); // i18n-ignore : journal
-        return t('Volume du PuP-Pack : le .ini de la table n’a pas pu être écrit ({raison}).', { raison: (error as Error).message });
+        log(`${text.log} (${game.table.id}) : .ini de la table non écrit (${(error as Error).message}).`); // i18n-ignore : journal
+        return text.failed((error as Error).message);
       }
-      log(`Volume du PuP-Pack (${game.table.id}) : ${current} %, ${live ? 'en direct' : 'à la partie suivante'}.`); // i18n-ignore : journal
+      log(`${text.log} (${game.table.id}) : ${current} %, ${live ? 'en direct' : 'à la partie suivante'}.`); // i18n-ignore : journal
       return note(live);
     },
     end() {
@@ -203,7 +242,7 @@ export function startPupVolume(game: MixGame & { pid: number | undefined }, log:
 // ---------------------------------------------------------------------------
 // Réglages de la table (settings.ts)
 
-export type TableMixId = 'table' | 'backglass' | 'playfield' | 'pup';
+export type TableMixId = 'table' | 'backglass' | 'playfield' | 'rom' | 'pup';
 
 export interface TableMixHost {
   table: TableEntry;
@@ -229,6 +268,7 @@ const LABELS: Record<TableMixId, () => string> = {
   table: () => t('Volume de la table'),
   backglass: () => t('Volume de la musique et des voix'),
   playfield: () => t('Volume des bruits'),
+  rom: () => t('Amplification de la ROM'),
   pup: () => t('Volume du PuP-Pack'),
 };
 
@@ -236,16 +276,17 @@ const HELP: Record<TableMixId, () => string> = {
   table: () => t('Volume général de cette table : il multiplie les autres volumes sans les modifier.'),
   backglass: () => `${t('Musique et voix, diffusées par les haut-parleurs du fronton.')} ${relativeHint()}`,
   playfield: () => `${t('Bruits mécaniques : flippers, bille, bumpers.')} ${relativeHint()}`,
+  rom: () => t('Son joué par la ROM de la machine (ou son AltSound), jusqu’à 200 % (au-dessus de 100 %, il peut saturer), sans toucher au volume gardé dans la mémoire de la ROM. Réglé ici, il vaut dès la prochaine partie ; en cours de partie, appuie sur les deux MagnaSave ensemble pour le changer en direct.'),
   pup: () => t('Son des vidéos et des musiques du PuP-Pack, jusqu’à 200 % (au-dessus de 100 %, il peut saturer). Réglé ici, il vaut dès la prochaine partie ; en cours de partie, appuie sur les deux MagnaSave ensemble pour le changer en direct.'),
 };
 
-const MAX: Record<TableMixId, number> = { table: TABLE_VOLUME_MAX, backglass: RELATIVE_VOLUME_MAX, playfield: RELATIVE_VOLUME_MAX, pup: PUP_GAIN_MAX };
+const MAX: Record<TableMixId, number> = { table: TABLE_VOLUME_MAX, backglass: RELATIVE_VOLUME_MAX, playfield: RELATIVE_VOLUME_MAX, rom: GAIN_VOLUME_MAX, pup: GAIN_VOLUME_MAX };
 
 const hasOutputs = (cabinet: CabinetConfiguration | undefined): boolean => Boolean(cabinet && (outputVolumeSlots(cabinet.audio).length || cabinet.audio?.roles.backglass || cabinet.audio?.roles.playfield));
 
 /** Les lignes présentes, dans l'ordre du groupe Son. */
 export function tableMixIds(host: TableMixHost): TableMixId[] {
-  return [...(hasOutputs(host.cabinet) ? (['table'] as const) : []), 'backglass', 'playfield', ...(hasPupPack(host.table) ? (['pup'] as const) : [])];
+  return [...(hasOutputs(host.cabinet) ? (['table'] as const) : []), 'backglass', 'playfield', ...(['rom', 'pup'] as const).filter((kind) => applies(kind, host.table, host.dataDir))];
 }
 
 export function tableMixRow(host: TableMixHost, id: TableMixId): TableMixRow {
@@ -256,9 +297,9 @@ export function tableMixRow(host: TableMixHost, id: TableMixId): TableMixRow {
   if (id === 'table') {
     volume = host.cabinet ? volumeOf(readTableOutputVolumes(host.dataDir, host.cabinet.id, host.table.id), TABLE_VOLUME_KEY) : TABLE_VOLUME_MAX;
     own = volume !== TABLE_VOLUME_MAX;
-  } else if (id === 'pup') {
-    volume = readPupVolume(tableIni, globalIni);
-    own = volume !== readPupVolume(undefined, globalIni);
+  } else if (id === 'pup' || id === 'rom') {
+    volume = readGainVolume(id, tableIni, globalIni);
+    own = volume !== readGainVolume(id, undefined, globalIni);
   } else {
     volume = wantedVolumes(readStoredRelative(host.dataDir, host.table.id), readRealVolumes(tableIni, globalIni))[id];
     own = volume !== readRealVolumes(undefined, globalIni)[id];
@@ -276,7 +317,7 @@ export function tableMixChoices(host: TableMixHost, id: TableMixId): { label: st
     if (next === v) break;
   }
   const globalIni = host.readGlobalIni() || undefined;
-  const base = id === 'table' ? TABLE_VOLUME_MAX : id === 'pup' ? readPupVolume(undefined, globalIni) : readRealVolumes(undefined, globalIni)[id];
+  const base = id === 'table' ? TABLE_VOLUME_MAX : id === 'pup' || id === 'rom' ? readGainVolume(id, undefined, globalIni) : readRealVolumes(undefined, globalIni)[id];
   return [
     { label: t('Comme le réglage général : {value}', { value: mixText(base) }), value: undefined, note: t('retire la surcharge') },
     ...[...values].sort((a, b) => a - b).map((v) => ({ label: mixText(v), value: v })),
@@ -287,10 +328,10 @@ export function tableMixChoices(host: TableMixHost, id: TableMixId): { label: st
 export function chooseTableMix(host: TableMixHost, id: TableMixId, value: number | undefined): string {
   if (id === 'table') {
     if (host.cabinet) saveTableOutputVolume(host.dataDir, host.cabinet.id, host.table.id, TABLE_VOLUME_KEY, value ?? TABLE_VOLUME_MAX);
-  } else if (id === 'pup') {
+  } else if (id === 'pup' || id === 'rom') {
     const globalIni = host.readGlobalIni() || undefined;
     const text = host.readTableIni();
-    const next = withPupVolume(text, value ?? readPupVolume(undefined, globalIni), globalIni);
+    const next = withGainVolume(id, text, value ?? readGainVolume(id, undefined, globalIni), globalIni);
     if (next !== text) host.writeTableIni(next);
   } else {
     const text = host.readTableIni();
@@ -300,6 +341,6 @@ export function chooseTableMix(host: TableMixHost, id: TableMixId, value: number
   }
   const row = tableMixRow(host, id);
   const said = t('{name} : {value}, enregistré pour cette table.', { name: row.label, value: row.value });
-  if (id === 'pup') return `${said}${pupSaturation(row.volume)}`;
+  if (id === 'pup' || id === 'rom') return `${said}${saturation(id, row.volume)}`;
   return id === 'table' ? said : `${said} ${relativeHint()}`;
 }

@@ -67,7 +67,11 @@ app.whenReady().then(async () => {
     const { parseVision3dSetting } = require(${JSON.stringify(core)});
     const tracker = new HeadTracker({ dataDir: ${JSON.stringify(dir)}, appDir: ${JSON.stringify(path.join(REPO, 'app'))}, log: (l) => seen.log.push(l) });
     tracker.start('webcam', 'essai', parseVision3dSetting({}));
-    await new Promise((r) => setTimeout(r, 15000));
+    // 15 s d'observation, prolongées tant que les deux positions n'ont pas été vues : sous charge,
+    // MediaPipe démarre tard et il ne restait que 20 paquets dans une fenêtre fixe.
+    const enough = () => seen.packets.length > 20 && seen.packets.some((p) => Math.abs(p[0]) < 2) && seen.packets.some((p) => p[0] > 5);
+    const from = Date.now();
+    while (Date.now() - from < 15000 || (!enough() && !tracker.failureReason && Date.now() - from < 60000)) await new Promise((r) => setTimeout(r, 250));
     seen.state = tracker.state;
     seen.failure = tracker.failureReason;
     tracker.stop();

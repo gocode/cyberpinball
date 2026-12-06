@@ -159,7 +159,11 @@
 
   // ---------- Fronton ----------
 
+  /** Les bandes autour d'un jeu qui garde son format : l'écran reste tout noir dessous. */
+  const black = (side) => el('section', `jx-screen ap-screen ${side} jx-black`); // i18n-ignore : classes CSS
+
   function fronton(v, act) {
+    if (v.black === 'backglass') return black('ap-fronton jx-fronton'); // i18n-ignore : classes CSS
     const box = el('section', `jx-screen ap-screen ap-fronton jx-fronton${v.dim ? ' ap-dim' : ''}`); // i18n-ignore : classes CSS
     box.append(head(v));
     if (v.mode === 'running' && v.open) {
@@ -233,6 +237,12 @@
   /** Le playfield (écran du front-end, dessiné par library.js). */
   function render(lib, act, remote) {
     const v = lib.games;
+    if (v.black === 'playfield') {
+      const bars = black('lib lib-apps lib-games ap-playfield jx-playfield'); // i18n-ignore : classes CSS
+      // Lu par frontend.css, qui retire la roue dentée et les pastilles autour du jeu.
+      bars.dataset.gameBars = '';
+      return bars;
+    }
     const desktop = document.documentElement.classList.contains('menu-desktop');
     // Au bureau, le cadre du plateau est plus large que haut : la grille, jamais la fiche en hauteur.
     const tall = v.fronton && !desktop;

@@ -118,6 +118,12 @@ export const messages: Record<string, string> = {
   // packages/core/src/table-mix.ts, app/src/table-mix.ts, app/src/output-volumes.ts : le son réglé par table
   'Volume de la table': 'Table volume',
   'Volume du PuP-Pack': 'PuP-Pack volume',
+  'Amplification de la ROM': 'ROM sound boost',
+  'Son joué par la ROM de la machine (ou son AltSound), jusqu’à 200 % (au-dessus de 100 %, il peut saturer), sans toucher au volume gardé dans la mémoire de la ROM. Réglé ici, il vaut dès la prochaine partie ; en cours de partie, appuie sur les deux MagnaSave ensemble pour le changer en direct.': 'Sound played by the machine ROM (or its AltSound), up to 200% (above 100% it may clip), without touching the volume stored in the ROM memory. Set here, it applies from the next game; during a game, press both MagnaSave buttons together to change it live.',
+  'Amplification de la ROM réglée en direct, et enregistrée pour cette table.': 'ROM sound boost set live, and saved for this table.',
+  'Amplification de la ROM enregistrée pour cette table : elle s’applique à la prochaine partie.': 'ROM sound boost saved for this table: it applies to the next game.',
+  'Au-dessus de 100 %, le son de la ROM peut saturer.': 'Above 100%, the ROM sound may clip.',
+  'Amplification de la ROM : le .ini de la table n’a pas pu être écrit ({raison}).': 'ROM sound boost: the table .ini could not be written ({raison}).',
   'Volume général de cette table : il multiplie les autres volumes sans les modifier.': 'Overall volume of this table: it multiplies the other volumes without changing them.',
   'Son des vidéos et des musiques du PuP-Pack, jusqu’à 200 % (au-dessus de 100 %, il peut saturer). Réglé ici, il vaut dès la prochaine partie ; en cours de partie, appuie sur les deux MagnaSave ensemble pour le changer en direct.': 'Sound of the PuP-Pack videos and music, up to 200% (above 100% it may clip). Set here, it applies from the next game; during a game, press both MagnaSave buttons together to change it live.',
   'Volume du PuP-Pack réglé en direct, et enregistré pour cette table.': 'PuP-Pack volume set live, and saved for this table.',

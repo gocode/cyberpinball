@@ -19,7 +19,8 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { REPO_ROOT } from './i18n-scan';
 import { memoryD1, SERVICE_DIR } from './fausse-d1';
-import { buildSheetRequest, findPublishedSheet, parseSheet, scrubRuleText, sheetBlocks, sheetCacheDir, type SheetRequest } from '../rulesheets';
+import { buildSheetRequest, findPublishedSheet, parseSheet, scrubRuleText, sheetBlocks, sheetAskKey, sheetCacheDir, type SheetRequest } from '../rulesheets';
+import { DEFAULT_BUTTONS, interfaceKeys, zoneSwitchKeys } from '../buttons';
 import type { VpxPlayfield } from '../vpxinfo';
 import type { VpsGame } from '../vps';
 import type { PlacedGuide, TableGuide } from '../tableguide';
@@ -184,4 +185,25 @@ test('fiches, service : demandes regroupées, sans auteur ; texte effacé une fo
   assert.equal((await s.admin('POST', '/api/admin/fiches/abc123XY', JSON.stringify({ state: 'perdue' }))).status, 400);
   assert.equal((await s.admin('DELETE', '/api/admin/fiches/zzzz9999')).status, 204);
   assert.equal((await s.admin('GET', '/api/admin/fiches/zzzz9999')).status, 404);
+});
+
+test('fiches : sur toute borne, Valider demande la fiche, Retour revient ; même quand les MagnaSave sont Valider et Retour', () => {
+  const B = DEFAULT_BUTTONS;
+  const cabinets = [
+    undefined,
+    { buttons: B },
+    { buttons: B, navigation: { previous: B.leftFlipper, next: B.rightFlipper, confirm: B.rightMagna, back: B.leftMagna } },
+    { buttons: B, navigation: { previous: B.leftFlipper, next: B.rightFlipper, confirm: B.leftMagna, back: B.rightMagna } },
+  ];
+  for (const cabinet of cabinets) {
+    const keys = interfaceKeys(cabinet);
+    const zone = zoneSwitchKeys(cabinet);
+    for (const code of keys.confirm) assert.ok(sheetAskKey(code, keys, zone), 'Valider demande : ' + code);
+    for (const code of [...keys.exit, ...keys.previous, ...keys.next]) assert.ok(!sheetAskKey(code, keys, zone), 'Retour et flippers ne demandent pas : ' + code);
+  }
+  // Les textes de la demande n'annoncent que Valider : un MagnaSave n'est pas libre sur toutes les bornes.
+  const src = (file: string) => fs.readFileSync(path.join(REPO_ROOT, file), 'utf8');
+  assert.match(src('app/src/library.ts'), /sheetAskKey\(input\.code/);
+  assert.doesNotMatch(src('app/renderer/rule-request.js'), /t\('[^']*MagnaSave/);
+  assert.doesNotMatch(src('app/src/library.ts'), /t\('[^'\n]*MagnaSave[^'\n]*demander la fiche/);
 });

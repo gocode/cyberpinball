@@ -11,7 +11,10 @@
 // s'arrête avant toute release si un fichier que la fabrication embarque a changé pendant qu'elle
 // tournait.
 
-/** Fichiers que la fabrication n'embarque jamais : un changement de ces seuls fichiers ne gêne pas. */
+/**
+ * Fichiers qu'un changement en cours de fabrication ne gêne pas : jamais embarqués, ou, pour les
+ * CHANGELOG copiés dans le paquet, écrits par les seules publications, qui passent une à la fois.
+ */
 const NOT_BUILT = /^(?:docs\/|interne\/|hors-depot\/|changements\/|video\/|[^/]+\.md$)/i;
 
 /** Parmi des chemins du dépôt (séparés par « / »), ceux que la fabrication peut embarquer. */

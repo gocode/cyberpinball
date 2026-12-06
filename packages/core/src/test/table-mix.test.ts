@@ -1,6 +1,6 @@
 // Le son réglé par table (table-mix.ts, app/src/table-mix.ts, app/src/output-volumes.ts) : tout à 100 % ne change
 // rien, le volume de la table multiplie sans réécrire, le plus fort des deux volumes relatifs reste à 100 % réel,
-// le gain du PuP-Pack est borné à 0-2 et effacé à 100 %, et une table existante garde ses valeurs.
+// les gains du PuP-Pack et de la ROM sont bornés à 0-2 et effacés à 100 %, et une table existante garde ses valeurs.
 
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
@@ -20,22 +20,23 @@ import {
   mixedChannelLevels,
   parseOutputVolumes,
   parseRelativeVolumes,
-  readPupVolume,
+  readGainVolume,
   realVolumes,
   serializeOutputVolumes,
   startDmdMenu,
   stepMix,
   wantedVolumes,
   withOutputVolume,
-  withPupVolume,
-  PUP_DIRECT_ENV,
-  PUP_DIRECT_FILE,
-  PUP_DIRECT_READY_SUFFIX,
-  PUP_GAIN_MAX,
-  pupDirectFactor,
-  pupDirectReadyPid,
-  pupDirectText,
-  readPupGain,
+  withGainVolume,
+  SOUND_DIRECT_ENV,
+  SOUND_DIRECT_FILE,
+  SOUND_DIRECT_READY_SUFFIX,
+  GAIN_SOURCES,
+  GAIN_VOLUME_MAX,
+  directFactor,
+  directReady,
+  directText,
+  readSourceGain,
   type CabinetAudio,
   type DmdMenuHost,
 } from '../index';
@@ -51,10 +52,10 @@ const { startPlayfieldVolume, startBackglassVolume } = app('playfield-volume.js'
   startPlayfieldVolume(game: object, host: object): object;
   startBackglassVolume(game: object, host: object): object;
 };
-const { preparePupDirect, startRelativeVolumes, startPupVolume, tableMixIds, tableMixRow, chooseTableMix } = app('table-mix.js') as {
+const { prepareSoundDirect, startRelativeVolumes, startGainVolume, tableMixIds, tableMixRow, chooseTableMix } = app('table-mix.js') as {
   startRelativeVolumes(game: object, real: object, log: (l: string) => void): { volume(c: string): number; note(c: string): string; set(c: string, v: number): string };
-  preparePupDirect(game: object, log: (l: string) => void): void;
-  startPupVolume(game: object, log: (l: string) => void): { volume: number; note: string; set(v: number): string; end(): void } | undefined;
+  prepareSoundDirect(game: object, log: (l: string) => void): void;
+  startGainVolume(kind: 'pup' | 'rom', game: object, log: (l: string) => void): { volume: number; note: string; set(v: number): string; end(): void } | undefined;
   tableMixIds(host: object): string[];
   tableMixRow(host: object, id: string): { volume: number; own: boolean };
   chooseTableMix(host: object, id: string, v: number | undefined): string;
@@ -70,8 +71,8 @@ const audio: CabinetAudio = {
   playfieldMode: 'stereo',
 };
 
-/** Table et .ini de VPX fictifs ; `pup` ajoute un PuP-Pack au dossier de la table. */
-function game(dir: string, over: { ini?: string; pup?: boolean } = {}) {
+/** Table et .ini de VPX fictifs ; `pup` ajoute un PuP-Pack au dossier de la table, `rom` un script à ROM. */
+function game(dir: string, over: { ini?: string; pup?: boolean; rom?: boolean } = {}) {
   const file = path.join(dir, 'Table.vpx');
   fs.writeFileSync(file, '');
   if (over.ini !== undefined) fs.writeFileSync(path.join(dir, 'Table.ini'), over.ini);
@@ -79,6 +80,7 @@ function game(dir: string, over: { ini?: string; pup?: boolean } = {}) {
     fs.mkdirSync(path.join(dir, 'pupvideos', 'rom'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'pupvideos', 'rom', 'screens.pup'), '');
   }
+  if (over.rom) fs.writeFileSync(path.join(dir, 'Table.vbs'), 'Const cGameName = "jeu_essai"\nLoadVPM "01560000", "WPC.VBS", 3.26\n');
   const configurationIni = path.join(dir, 'VPinballX.ini');
   fs.writeFileSync(configurationIni, '[Player]\n');
   return { pid: 4242, table: { id: 't1', file, folder: dir, title: 'T' }, cabinet: { id: 'borne', audio }, configurationIni, dataDir: path.join(dir, 'data') };
@@ -116,7 +118,7 @@ test('son de la table : tout à 100 %, ni fichier, ni .ini, ni canal touché', (
   const host = { log: () => undefined, setSession: (...a: unknown[]) => (sessions.push(a), 1) };
   const outputs = startOutputVolumes(g, win.host);
   const relative = startRelativeVolumes(g, { playfield: startPlayfieldVolume(g, host), backglass: startBackglassVolume(g, host) }, () => undefined);
-  const pup = startPupVolume(g, () => undefined)!;
+  const pup = startGainVolume('pup', g, () => undefined)!;
   assert.equal(outputs.table?.volume, 100);
   assert.equal(relative.volume('playfield'), 100);
   assert.equal(relative.volume('backglass'), 100);
@@ -220,75 +222,107 @@ test('volumes relatifs en partie : valeurs voulues mémorisées à part, valeurs
 });
 
 test('PuP-Pack : gain borné à 0-2, effacé à 100 %, reste du .ini gardé', () => {
-  assert.equal(readPupVolume(undefined), 100);
-  assert.equal(readPupVolume('[Player]\nAudioSource.PUP.Gain = 1.5\n'), 150);
-  assert.equal(readPupVolume('[Player]\nAudioSource.PUP.Gain = 9\n'), 200);
-  const text = withPupVolume('[Player]\nSoundVolume = 80\n', 350);
+  assert.equal(readGainVolume('pup', undefined), 100);
+  assert.equal(readGainVolume('pup', '[Player]\nAudioSource.PUP.Gain = 1.5\n'), 150);
+  assert.equal(readGainVolume('pup', '[Player]\nAudioSource.PUP.Gain = 9\n'), 200);
+  const text = withGainVolume('pup', '[Player]\nSoundVolume = 80\n', 350);
   assert.equal(IniDocument.parse(text).get('Player', 'AudioSource.PUP.Gain'), '2');
-  const off = IniDocument.parse(withPupVolume(text, 100));
+  const off = IniDocument.parse(withGainVolume('pup', text, 100));
   assert.equal(off.get('Player', 'AudioSource.PUP.Gain'), undefined);
   assert.equal(off.get('Player', 'SoundVolume'), '80');
-  assert.equal(withPupVolume('[Player]\n', 100), '[Player]\n', 'rien à retirer : texte intact');
-  assert.equal(IniDocument.parse(withPupVolume('', 100, '[Player]\nAudioSource.PUP.Gain = 0.5\n')).get('Player', 'AudioSource.PUP.Gain'), '1', 'le gain général est couvert');
+  assert.equal(withGainVolume('pup', '[Player]\n', 100), '[Player]\n', 'rien à retirer : texte intact');
+  assert.equal(IniDocument.parse(withGainVolume('pup', '', 100, '[Player]\nAudioSource.PUP.Gain = 0.5\n')).get('Player', 'AudioSource.PUP.Gain'), '1', 'le gain général est couvert');
 });
 
 test('PuP-Pack : la ligne seulement pour une table à PuP-Pack, effet annoncé à la partie suivante', () => {
-  assert.equal(startPupVolume(game(tmp()), () => undefined), undefined);
+  assert.equal(startGainVolume('pup', game(tmp()), () => undefined), undefined);
   const dir = tmp();
   const g = game(dir, { pup: true });
-  const s = startPupVolume(g, () => undefined)!;
+  const s = startGainVolume('pup', g, () => undefined)!;
   assert.match(s.set(150), /prochaine partie.*saturer/);
   fs.writeFileSync(path.join(dir, 'Table.ini'), '[Player]\n');
   s.end();
-  assert.equal(readPupVolume(iniOf(dir)), 150, 'VPX a réécrit ses réglages en quittant : réaffirmé');
+  assert.equal(readGainVolume('pup', iniOf(dir)), 150, 'VPX a réécrit ses réglages en quittant : réaffirmé');
 });
 
 test('PuP-Pack en direct : quel que soit le gain du lancement, le facteur mène au volume voulu', () => {
   for (const atLaunch of [0, 5, 45, 80, 100, 150, 200]) {
-    const gain = readPupGain(withPupVolume('[Player]\n', atLaunch));
+    const gain = readSourceGain('PUP', withGainVolume('pup', '[Player]\n', atLaunch));
     assert.ok(gain > 0, `${atLaunch} % : jamais un gain nul, qui ne remonterait pas en partie`);
-    assert.equal(readPupVolume(withPupVolume('[Player]\n', atLaunch)), atLaunch);
-    for (let wanted = 0; wanted <= PUP_GAIN_MAX; wanted += 5) {
-      const factor = pupDirectFactor(wanted, gain)!;
-      const told = Number(/^PUP (.+)$/m.exec(pupDirectText(1, factor))![1]);
+    assert.equal(readGainVolume('pup', withGainVolume('pup', '[Player]\n', atLaunch)), atLaunch);
+    for (let wanted = 0; wanted <= GAIN_VOLUME_MAX; wanted += 5) {
+      const factor = directFactor(wanted, gain)!;
+      const told = Number(/^PUP (.+)$/m.exec(directText(undefined, 1, { PUP: factor }))![1]);
       assert.ok(Math.abs(told * gain - wanted / 100) < 1e-5, `${atLaunch} vers ${wanted}`);
       assert.ok(told <= 4000, 'dans les bornes du plugin');
     }
   }
-  assert.equal(pupDirectFactor(50, 0), undefined, 'gain nul écrit à la main : pas en direct');
-  assert.equal(pupDirectReadyPid('pid 4242\n'), 4242);
-  assert.equal(pupDirectReadyPid(undefined), undefined);
+  assert.equal(directFactor(50, 0), undefined, 'gain nul écrit à la main : pas en direct');
+  assert.ok(directReady('pid 4242\nsources PUP PinMAME AltSound\n', 4242, GAIN_SOURCES.rom));
+  assert.ok(!directReady('pid 4242\n', 4242, GAIN_SOURCES.pup), 'un plugin qui ne dit pas ses sources : rien de promis en direct');
+  assert.ok(!directReady('pid 4242\nsources PUP\n', 4242, GAIN_SOURCES.rom));
+  assert.ok(!directReady(undefined, 4242, GAIN_SOURCES.pup));
+  assert.equal(directText('pid 1\nPUP 2\n', 1, { PinMAME: 0.5 }), 'pid 1\nPUP 2\nPinMAME 0.5\n', 'le facteur de l’autre réglage est gardé');
+  assert.equal(directText('pid 9\nPUP 2\n', 1, { PinMAME: 0.5 }), 'pid 1\nPinMAME 0.5\n', 'pas celui d’une autre partie');
 });
 
 test('PuP-Pack en direct : écrit pour le VPX qui s’est annoncé, sinon annoncé à la partie suivante', () => {
   const dir = tmp();
   const g = game(dir, { pup: true, ini: '[Player]\nAudioSource.PUP.Gain = 0\n' });
   fs.mkdirSync(g.dataDir, { recursive: true });
-  const control = path.join(g.dataDir, PUP_DIRECT_FILE);
+  const control = path.join(g.dataDir, SOUND_DIRECT_FILE);
   fs.writeFileSync(control, 'pid 1\nPUP 0\n');
-  fs.writeFileSync(control + PUP_DIRECT_READY_SUFFIX, 'pid 4242\n');
-  const before = process.env[PUP_DIRECT_ENV];
+  fs.writeFileSync(control + SOUND_DIRECT_READY_SUFFIX, 'pid 4242\nsources PUP\n');
+  const before = process.env[SOUND_DIRECT_ENV];
   try {
-    preparePupDirect(g, () => undefined);
-    assert.equal(process.env[PUP_DIRECT_ENV], control);
-    assert.ok(!fs.existsSync(control) && !fs.existsSync(control + PUP_DIRECT_READY_SUFFIX), 'rien de la partie d’avant');
-    assert.equal(readPupGain(iniOf(dir)), 0.001, 'le gain nul d’avant est réparé avant le lancement');
+    prepareSoundDirect(g, () => undefined);
+    assert.equal(process.env[SOUND_DIRECT_ENV], control);
+    assert.ok(!fs.existsSync(control) && !fs.existsSync(control + SOUND_DIRECT_READY_SUFFIX), 'rien de la partie d’avant');
+    assert.equal(readSourceGain('PUP', iniOf(dir)), 0.001, 'le gain nul d’avant est réparé avant le lancement');
   } finally {
-    if (before === undefined) delete process.env[PUP_DIRECT_ENV];
-    else process.env[PUP_DIRECT_ENV] = before;
+    if (before === undefined) delete process.env[SOUND_DIRECT_ENV];
+    else process.env[SOUND_DIRECT_ENV] = before;
   }
-  const s = startPupVolume(g, () => undefined)!;
+  const s = startGainVolume('pup', g, () => undefined)!;
   assert.equal(s.volume, 0);
   assert.match(s.set(5), /prochaine partie/, 'plugin pas annoncé');
-  fs.writeFileSync(control + PUP_DIRECT_READY_SUFFIX, 'pid 7\n');
+  fs.writeFileSync(control + SOUND_DIRECT_READY_SUFFIX, 'pid 7\nsources PUP\n');
   assert.match(s.set(10), /prochaine partie/, 'la marque d’un autre VPX ne compte pas');
   assert.ok(!fs.existsSync(control));
-  fs.writeFileSync(control + PUP_DIRECT_READY_SUFFIX, 'pid 4242\n');
+  fs.writeFileSync(control + SOUND_DIRECT_READY_SUFFIX, 'pid 4242\nsources PUP PinMAME AltSound\n');
   assert.match(s.set(50), /en direct/);
   assert.equal(fs.readFileSync(control, 'utf8'), 'pid 4242\nPUP 500\n');
-  assert.equal(readPupVolume(iniOf(dir)), 50, 'et gardé pour la table');
+  assert.equal(readGainVolume('pup', iniOf(dir)), 50, 'et gardé pour la table');
   s.end();
   assert.ok(!fs.existsSync(control));
+});
+
+test('amplification de la ROM : la ligne seulement pour une table à ROM, PinMAME et AltSound réglés en direct à côté du PuP-Pack', () => {
+  assert.equal(startGainVolume('rom', game(tmp(), { pup: true }), () => undefined), undefined);
+  const dir = tmp();
+  const g = game(dir, { pup: true, rom: true, ini: '[Player]\nAudioSource.AltSound.Gain = 0\nAudioSource.PinMAME.Gain = 0.5\n' });
+  prepareSoundDirect(g, () => undefined);
+  delete process.env[SOUND_DIRECT_ENV];
+  assert.equal(readSourceGain('AltSound', iniOf(dir)), 0.001, 'gain nul réparé avant le lancement');
+  const control = path.join(g.dataDir, SOUND_DIRECT_FILE);
+  fs.writeFileSync(control + SOUND_DIRECT_READY_SUFFIX, 'pid 4242\nsources PUP PinMAME AltSound\n');
+  const rom = startGainVolume('rom', g, () => undefined)!;
+  const pup = startGainVolume('pup', g, () => undefined)!;
+  assert.equal(rom.volume, 50);
+  assert.match(rom.set(150), /ROM réglée en direct.*saturer/);
+  assert.match(pup.set(80), /en direct/);
+  assert.equal(fs.readFileSync(control, 'utf8'), 'pid 4242\nPinMAME 3\nAltSound 1500\nPUP 0.8\n', 'chacun garde la ligne de l’autre');
+  assert.equal(readSourceGain('PinMAME', iniOf(dir)), 1.5);
+  assert.equal(readSourceGain('AltSound', iniOf(dir)), 1.5);
+  pup.end();
+  rom.end();
+  assert.ok(!fs.existsSync(control));
+  assert.equal(readGainVolume('rom', iniOf(dir)), 150);
+  assert.equal(readGainVolume('pup', iniOf(dir)), 80);
+  const plain = IniDocument.parse(withGainVolume('rom', iniOf(dir), 100));
+  assert.equal(plain.get('Player', 'AudioSource.PinMAME.Gain'), undefined);
+  assert.equal(plain.get('Player', 'AudioSource.AltSound.Gain'), undefined);
+  assert.equal(plain.get('Player', 'AudioSource.PUP.Gain'), '0.8');
 });
 
 test('son de la table dans les réglages : les lignes présentes, la valeur choisie relue, « comme le réglage général »', () => {
@@ -308,13 +342,20 @@ test('son de la table dans les réglages : les lignes présentes, la valeur choi
   assert.equal(tableMixRow(host, 'table').volume, 35);
   chooseTableMix(host, 'pup', 45);
   assert.equal(tableMixRow(host, 'pup').volume, 45);
+  const romDir = tmp();
+  const withRom = game(romDir, { rom: true });
+  const romHost = { ...host, table: withRom.table, dataDir: withRom.dataDir };
+  assert.deepEqual(tableMixIds(romHost), ['table', 'backglass', 'playfield', 'rom']);
+  chooseTableMix(romHost, 'rom', 170);
+  assert.equal(tableMixRow(romHost, 'rom').volume, 170);
+  assert.equal(readSourceGain('AltSound', tableIni), 1.7);
 });
 
 test('son de la table au menu des MagnaSave : les lignes, leurs bornes, et le branchement', () => {
   const keys = { previous: ['ShiftLeft'], next: ['ShiftRight'], confirm: ['Digit1'], exit: ['Escape'], up: ['ControlLeft'], down: ['ControlRight'] };
   const screen = { fingerprint: 'fp', label: '1', bounds: { x: 0, y: 0, width: 1920, height: 1080 } };
   const spot = { screen: 0, hidden: false, zone: { x: 0.3, y: 0.4, width: 0.4, height: 0.1, aspect: 4 } };
-  const host: DmdMenuHost = { screens: [screen], keys, table: 'T', configuration: 'Borne', ownPlace: false, live: true, tableVolume: 100, tableVolumeNote: 'a', playfieldVolume: 195, playfieldVolumeNote: 'b', pupVolume: 200, pupVolumeNote: 'c' };
+  const host: DmdMenuHost = { screens: [screen], keys, table: 'T', configuration: 'Borne', ownPlace: false, live: true, tableVolume: 100, tableVolumeNote: 'a', playfieldVolume: 195, playfieldVolumeNote: 'b', romGain: 100, romGainNote: 'd', pupVolume: 200, pupVolumeNote: 'c' };
   const names = (codes: string[]) => codes.join('/');
   const lines = dmdMenuPanel(host, startDmdMenu(spot), names).sections.flatMap((x) => x.items);
   const labels = lines.map((l) => l.label);
@@ -332,8 +373,10 @@ test('son de la table au menu des MagnaSave : les lignes, leurs bornes, et le br
   assert.deepEqual(press('Volume des bruits', 'ShiftRight'), { volume: 200 }, 'les bruits montent jusqu’à 200');
   assert.equal(press('Volume du PuP-Pack', 'ShiftRight'), 'handled', 'à 200 : rien à demander');
   assert.deepEqual(press('Volume du PuP-Pack', 'ShiftLeft'), { pupVolume: 195 });
+  assert.deepEqual(press('Amplification de la ROM', 'ShiftRight'), { romGain: 105 });
   const menu = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'in-game-menu.ts'), 'utf8');
   assert.match(menu, /startRelativeVolumes/);
-  assert.match(menu, /startPupVolume/);
+  assert.match(menu, /startGainVolume\('pup'/);
+  assert.match(menu, /startGainVolume\('rom'/);
   assert.doesNotMatch(fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8'), /table-mix|TableMix/);
 });

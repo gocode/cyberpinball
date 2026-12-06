@@ -143,7 +143,7 @@ test('fenêtres du front-end décalées par le réarrangement des écrans : pass
 test('branchement : les écrans changés reposent les fenêtres, et les jeux autres que VPX ont leur relevé', () => {
   const frontend = frontendSource();
   // Écrans qui ont fini de changer : les fenêtres suivent leur écran avant toute reprise.
-  assert.match(frontend, /onScreensSettled\(\(\) => \{\s*followMenuScreens\(\);\s*return playing \|\| launch \|\| recoverScreens\('displays'\);/);
+  assert.match(frontend, /onScreensSettled\(\(\) => \{\s*followMenuScreens\(\);\s*return screensTaken\(\) \|\| recoverScreens\('displays'\);/);
   // Partie de Zen ou de Future Pinball : relevé des écrans par les fenêtres du processus du jeu, et de
   // dmdext qui recopie le DMD de Future Pinball sur l'écran DMD (20/11/2026).
   const zen = frontend.slice(frontend.indexOf('async function playPinballFx('), frontend.indexOf('async function play(table'));

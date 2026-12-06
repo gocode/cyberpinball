@@ -16,6 +16,7 @@ import * as path from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, nativeImage, net, screen as electronScreen, type Input, type WebContents } from 'electron';
 import { repairMojibake,
   isFavorite,
+  sheetAskKey,
   CONFIG_KEY,
   isSystemGroup,
   hiddenInLocalPlay,
@@ -52,9 +53,7 @@ import { repairMojibake,
   type TablePupPack,
   findTableIni,
   readTextIfExists,
-  applyImport,
   applyOps,
-  applyRomImport,
   importSpaceProblems,
   type ImportSpace,
   pathKey,
@@ -3371,6 +3370,7 @@ export function createLibrary(host: LibraryHost) {
       () => ({
         heading: t('Demander la fiche en français'),
         subheading: request.name,
+        lead: t('Pour l’envoyer : choisis « Envoyer la demande » aux flippers, puis Valider.'),
         sections: [
           {
             title: t('Ce qui part'),
@@ -3432,17 +3432,16 @@ export function createLibrary(host: LibraryHost) {
     };
   }
 
-  /** Flippers : page précédente ou suivante, du prospectus aux règles ; Valider : page suivante, puis la fiche après la dernière ; Retour : la fiche. */
+  /** Flippers : page précédente ou suivante, du prospectus aux règles ; Valider : page suivante, puis la fiche après la dernière (sur la page qui la propose : demander la fiche) ; Retour : la fiche. */
   function pagesKey(s: PagesScreen, input: Input): boolean {
     const KEYS = host.keys();
     const is = (group: string[]) => group.includes(input.code);
     const table = find(s.file);
     const counts = table ? bookletCounts(table) : SHEET_PAGE_TYPES.map(() => 1);
-    // Demander la fiche : MagnaSave ou F6, jamais Valider, qui ne fait que tourner les pages.
-    if (!is(KEYS.confirm) && !is(KEYS.exit) && is(host.zoneKeys?.() ?? [])) {
-      const ask = build().actions.find((a) => a.key === 'sheet:request');
-      if (!ask) return false;
-      void ask.run();
+    const ask = sheetAskKey(input.code, KEYS, host.zoneKeys?.() ?? []) ? build().actions.find((a) => a.key === 'sheet:request') : undefined;
+    if (ask) {
+      // Un Valider tenu ne repasse pas de la page à « Ce qui part » et retour.
+      if (!input.isAutoRepeat) void ask.run();
     } else if (is(KEYS.previous) || is(KEYS.next)) turnBooklet(s, counts, is(KEYS.previous) ? -1 : 1);
     else if (is(KEYS.confirm) && !bookletEnd(s, counts)) turnBooklet(s, counts, 1);
     else if (is(KEYS.confirm) || is(KEYS.exit)) build().back();
@@ -5537,6 +5536,9 @@ export function createLibrary(host: LibraryHost) {
     return undefined;
   }
 
+  /** Rend la main au processus principal, le temps que les touches en attente passent. */
+  const breathe = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
   /** La question suivante du plan, sinon le plan lui-même. */
   function nextChoice(s: AddPlan): void {
     const next = pendingChoices(s)[0];
@@ -5947,7 +5949,13 @@ export function createLibrary(host: LibraryHost) {
             t.info = withVpxChoice(t.info, choice, vpxSharedInfo(step.to, vpxSteps.map((st) => st.to)));
           }
         }
-        applyImport(t, { trashDir, cleanupRoots });
+      }
+      // Les fichiers, copiés dans le fil (install-apply.ts) : des gigaoctets, et les touches passent par ici.
+      const archives = prepared.archives.filter((a) => a.mode === 'move').map((a) => a.path);
+      await planJob<null>({ language: language(), apply: { tables: plan.tables, roms: plan.roms, archives, trashDir, cleanupRoots } });
+      for (const t of plan.tables) {
+        // Entre deux tables, la main est rendue : les touches en attente passent.
+        await breathe();
         for (const step of t.steps.filter((st) => st.kind === 'table')) {
           const facts = s.scripts.get(step.from.toLowerCase());
           if (facts) rememberScript(step.to, facts, host.dataDir);
@@ -5958,16 +5966,14 @@ export function createLibrary(host: LibraryHost) {
           if (first) checked.push(first.file);
         }
       }
-      // Les ROM, une fois les dossiers des nouvelles tables créés : bibliothèque, puis liens.
+      // Les tables que les ROM relient seulement : revérifiées elles aussi.
       for (const r of plan.roms) {
-        applyRomImport(r, { trashDir, cleanupRoots });
         for (const link of r.links) {
           if (link.state === 'linked' || checked.some((f) => samePath(path.dirname(f), link.folder))) continue;
           const first = host.tables().find((e) => samePath(e.folder, link.folder));
           if (first) checked.push(first.file);
         }
       }
-      for (const archive of prepared.archives) if (archive.mode === 'move' && fs.existsSync(archive.path)) moveToTrash(archive.path, { trashDir });
       void cleanupImportStaging(prepared.staging, path.join(host.dataDir, 'staging'));
       reloadTables(checked[0]);
       // Les réparations des PuP-Packs que le menu fait avant chaque partie (PUP_PLAY_REPAIRS), faites
@@ -5975,6 +5981,7 @@ export function createLibrary(host: LibraryHost) {
       const borne = pupCabinet(loadCabinet(host.dataDir));
       let framedAny = false;
       for (const file of checked) {
+        await breathe();
         const table = find(file);
         if (!table) continue;
         // Avant les réparations : le cadrage de l'installation d'origine, figé (mode écrit dans le .ini), passe avant un
@@ -6691,7 +6698,7 @@ export function createLibrary(host: LibraryHost) {
       pages: screen.kind === 'pages' ? pagesView(screen) : undefined,
       hint: screen.kind === 'pages'
         ? built.actions.some((a) => a.key === 'sheet:request')
-          ? t('MagnaSave ou F6 : demander la fiche en français · Flippers ou Valider : tourner les pages · Retour : à la fiche')
+          ? t('Valider : demander la fiche en français · Flippers : tourner les pages · Retour : à la fiche')
           : built.actions.length > 1
           ? t('Flippers : page précédente ou suivante · Valider : page suivante · Retour : à la fiche')
           : t('Valider ou Retour : à la fiche')

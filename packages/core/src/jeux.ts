@@ -10,7 +10,7 @@
 import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
 import { catalogGame, type CatalogGame } from './jeux-catalogue';
-import { GAME_BUTTONS, GAME_PROFILES, gameLayout, PROFILE_CONTROLS, type GameKeys, type GameLayout, type GameProfile } from './jeux-commandes';
+import { GAME_BUTTONS, GAME_PROFILES, gameLayout, PROFILE_CONTROLS, type GameKeys, type GameLayout, type GameMove, type GameProfile } from './jeux-commandes';
 import type { ButtonsSource } from './buttons';
 import { gameInstallDir, gameSavesDir } from './jeux-installation';
 import { readKeptJson } from './store';
@@ -233,6 +233,21 @@ export function gameLayoutOf(entry: Pick<GameEntry, 'id' | 'kind' | 'profile' | 
   return { ...layout, keys: { ...layout.keys, ...entry.keys } };
 }
 
+/** Les actions nommées d'un jeu du catalogue réglé sur son modèle ; vide : ses touches se lisent telles quelles. */
+export function gameMoves(entry: Pick<GameEntry, 'id' | 'kind' | 'profile'>): readonly GameMove[] {
+  const known = entry.kind === 'catalogue' ? catalogGame(entry.id) : undefined;
+  return known && known.profile === entry.profile ? (known.controls.moves ?? []) : [];
+}
+
+/** Où poser le jeu sur l'écran `screen` : tout l'écran, ou le plus grand cadre à son format, centré. */
+export function gameFrame(entry: Pick<GameEntry, 'id' | 'kind'>, screen: ScreenRect): ScreenRect {
+  const ratio = entry.kind === 'catalogue' ? catalogGame(entry.id)?.ratio : undefined;
+  if (!ratio) return { ...screen };
+  const width = Math.min(screen.width, Math.round(screen.height * ratio));
+  const height = Math.min(screen.height, Math.round(screen.width / ratio));
+  return { x: screen.x + Math.floor((screen.width - width) / 2), y: screen.y + Math.floor((screen.height - height) / 2), width, height };
+}
+
 export function gameKeysOf(entry: Pick<GameEntry, 'id' | 'kind' | 'profile' | 'keys'>, source?: ButtonsSource): GameKeys {
   return gameLayoutOf(entry, source).keys;
 }
@@ -242,6 +257,7 @@ export const HIDE_JOYSTICK_ENV: Readonly<Record<string, string>> = {
   SDL_DIRECTINPUT_ENABLED: '0',
   SDL_JOYSTICK_RAWINPUT: '0',
   SDL_JOYSTICK_HIDAPI: '0',
+  SDL_JOYSTICK_WGI: '0',
 };
 
 export interface GameLaunch {
