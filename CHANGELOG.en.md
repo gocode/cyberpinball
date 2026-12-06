@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.6
 
+### 0.2.6-essai.63 · 2026-12-06
+
+- Merging: a test that fails during a batch's suite but passes alone on the whole batch (machine load) no longer sets any branch aside: it is recorded as flaky and the batch is published without being redone.
+
 ### 0.2.6-essai.62 · 2026-12-06
 
 - On a cabinet whose two MagnaSave buttons are Confirm and Back, help texts no longer mention MagnaSave or F6 (useless on a pincab): screen banners (tabs, list, settings) keep only the flippers, Confirm and Back, and the "Back to the list" and "Scroll the text" markers speak of the flippers.

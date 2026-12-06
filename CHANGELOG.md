@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.6
 
+### 0.2.6-essai.63 · 2026-12-06
+
+- Fusion : un test qui tombe pendant la suite d'un lot mais passe seul sur le lot entier (charge de la machine) n'écarte plus aucune branche : il est noté instable, le lot est publié sans être refait.
+
 ### 0.2.6-essai.62 · 2026-12-06
 
 - Sur une borne dont les deux MagnaSave sont Valider et Retour, les aides n'annoncent plus ni MagnaSave ni F6 (inutile sur un pincab) : les bandeaux des écrans (onglets, liste, réglages) ne gardent que les flippers, Valider et Retour, et les repères "Revenir à la liste" et "Faire défiler le texte" parlent des flippers.

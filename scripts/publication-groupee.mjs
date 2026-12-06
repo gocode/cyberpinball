@@ -54,7 +54,7 @@ import * as fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   BASE, IMMINENT_MS, coordinationDir, expectedPublicationMs, expectedSuiteMs, git, imminent, lockHolder, mainBusy, mainDir, readDurations, readJson, readQueue,
-  recordPublication, sleep, tryLock, writeJson,
+  recordFlaky, recordPublication, sleep, tryLock, writeJson,
 } from './coordination.mjs';
 import { outilsWindowsEnTete } from './chemin-windows.mjs';
 import { versionOnlyDiff } from './compilation-faite.mjs';
@@ -735,20 +735,42 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
         return { arret: true };
       }
       // Échec confirmé : qui l'a causé ?
-      const echecs = [...new Set(result.failures.map(key))];
+      let echecs = [...new Set(result.failures.map(key))];
       const cache = new Map();
-      /** Parmi les échecs du lot, ceux qui tombent encore sur le préfixe k (k branches fusionnées), jamais la suite entière. */
-      const encore = async (k) => {
+      /**
+       * Parmi les échecs du lot, ceux qui tombent encore sur le préfixe k (k branches fusionnées), jamais la suite entière.
+       * `isole` : un fichier à la fois, sans la charge d'une relance en groupe (confirmation sur le lot entier).
+       */
+      const encore = async (k, { isole = false } = {}) => {
         if (!cache.has(k)) {
           const sha = k === 0 ? base : merged[k - 1].apres;
           resetCandidate(main, cand, sha);
           if (!prepare(cand, say)) throw new Error('candidat non préparé');
           setState('publication', 'recherche', { envoi: envoi?.version });
-          say(`Recherche : ${k === 0 ? `${BASE} seul` : `lot jusqu'à ${merged[k - 1].entry.branche}`} (${sha.slice(0, 8)}), ${echecs.length} échec(s) rejoué(s).`);
-          cache.set(k, (await recheck({ cwd: cand, failures: echecs, say })).map(key));
+          say(`${isole ? 'Confirmation' : 'Recherche'} : ${k === 0 ? `${BASE} seul` : `lot jusqu'à ${merged[k - 1].entry.branche}`} (${sha.slice(0, 8)}), ${echecs.length} échec(s) rejoué(s)${isole ? ', un à la fois' : ''}.`);
+          cache.set(k, (await recheck({ cwd: cand, failures: echecs, say, ...(isole ? { concurrence: 1 } : {}) })).map(key));
         }
         return cache.get(k);
       };
+      // Avant d'accuser une branche : le lot entier est rejoué sur ces seuls échecs, un fichier à la fois. Ce qui passe alors
+      // est tombé sous la charge (suite lancée avec d'autres, relance à plusieurs) : noté instable, il n'écarte personne
+      // (06/12/2026 : des lots entiers refaits pour un test de délai qui passait seul).
+      const reproduits = await encore(merged.length, { isole: true });
+      const instables = echecs.filter((f) => !reproduits.includes(f));
+      if (instables.length) {
+        try {
+          recordFlaky(instables, 'train', dir);
+        } catch {
+          // Registre illisible : la confirmation verte suffit.
+        }
+        echecs = echecs.filter((f) => reproduits.includes(f));
+        say(`${instables.join(', ')} : tombé pendant la suite, passé seul sur le lot entier : instable (charge), non bloquant, aucune branche écartée.`);
+        if (!echecs.length) {
+          const avance = await advance({ merged, base, candSha });
+          if (avance.refaire) continue;
+          return avance;
+        }
+      }
       const etat = readTrainState(dir);
       const anterieurs = etat.etat === 'vert' && etat.sha === base ? [] : await encore(0);
       const restants = echecs.filter((f) => !anterieurs.includes(f));
