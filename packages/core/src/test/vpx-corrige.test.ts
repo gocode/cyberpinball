@@ -13,7 +13,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { techBlocks, type TechFacts } from '../index';
+import { sdlScancode, techBlocks, VPX_POV_DEFAULT_KEY, type TechFacts } from '../index';
 import { REPO_ROOT } from './i18n-scan';
 
 const corrige = require(path.join(REPO_ROOT, 'app', 'dist', 'vpx-corrige.js')) as {
@@ -408,6 +408,22 @@ test('série 20 : les sorties 37 à 40 des ROM WPC95 arrivent au script de la ta
   const added = diff.split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\n');
   assert.ok(added.includes('1u << (28 + (i & 3))'), 'le masque est dans les 32 bits des solénoïdes');
   for (let i = 0; i < 8; i++) assert.equal(28 + (i & 3), (37 + (i & 3) - 13) | 4, 'sorties 37 à 44 : les bits que lit core_getSol');
+});
+
+test('série 21 : une action de VPX ouvre directement la page Point Of View, que l’appli appuie pour « Cadrage de cette table »', () => {
+  // 06/12/2026 : « Cadrage de cette table » appuyait seulement la touche du menu de VPX, le joueur devait encore choisir
+  // « Point Of View » ; la page d'accueil de VPX change avec la table (règles, options, VR), aucune suite de touches
+  // n'y mène sûrement. Comme ShowRules, une action ouvre la page par son chemin (settings/pov, settings/vr dans le casque).
+  const diff = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs', '20-menu-vpx-page-pov.patch'), 'utf8');
+  assert.doesNotMatch(diff, /\r/, 'fins de ligne LF, comme les sources');
+  assert.match(diff, /Modified by Cyber Pinball, \d{4}-\d{2}-\d{2} \(patched Cyber Pinball 21\)/);
+  assert.deepEqual([...diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]), ['src/input/InputManager.cpp']);
+  const added = diff.split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\n');
+  assert.ok(added.includes('"ShowPOV"s'), 'l’action que lit Mapping.ShowPOV');
+  assert.ok(added.includes('keyMapping(SDL_SCANCODE_F24)'), 'F24 d’office : la touche que l’appli appuie (buttons.ts, VPX_POV_DEFAULT_KEY)');
+  assert.ok(added.includes('"settings/pov"s') && added.includes('"settings/vr"s'), 'la page du point de vue, celle de la VR dans le casque');
+  assert.equal(sdlScancode(VPX_POV_DEFAULT_KEY), 115, 'SDL_SCANCODE_F24');
+  assert.ok((corrige as unknown as { POV_PAGE_VPX_PATCH: number }).POV_PAGE_VPX_PATCH <= (corrige as unknown as { VPX_CORRIGE_PATCH: number }).VPX_CORRIGE_PATCH);
 });
 
 test('série 15 : plugins DMDUtil et PinMAME sans image, son DCS dans la mémoire, rapport de plantage qui nomme les modules', () => {

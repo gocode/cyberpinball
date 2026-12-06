@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.6
 
+### 0.2.6-essai.60 · 2026-12-06
+
+- Réglages en partie : "Cadrage de cette table" ouvre maintenant directement la page "Point Of View" de VPX (dans le casque, ses réglages de VR), au lieu du menu de VPX où il fallait encore la choisir. "Tous les réglages de VPX" garde son menu. Cela demande le VPX corrigé de Cyber Pinball (série 21) ; avec un VPX officiel, la ligne ouvre le menu de VPX comme avant.
+- VPX corrigé (série 21) : nouvelle action "ShowPOV" (touche F24 d'office, réglable dans [Input] Mapping.ShowPOV) qui ouvre la page "Point Of View" de VPX, comme "ShowRules" ouvre ses règles.
+
 ### 0.2.6-essai.59 · 2026-12-06
 
 - Les tables dont le script presse des contacts de la ROM dès le démarrage (Stargate : message "SWITCH SHORT RETURN 5" qui tourne en boucle sur le DMD) attendent maintenant la fin du démarrage de la ROM, sans toucher à la table.

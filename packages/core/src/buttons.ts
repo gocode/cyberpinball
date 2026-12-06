@@ -1503,6 +1503,27 @@ export function vpxMenuKeys(doc: IniDocument): string[] {
     .filter((c): c is string => Boolean(c));
 }
 
+/** Action du VPX corrigé (série 21) qui ouvre directement la page Point Of View. */
+export const VPX_POV_ACTION = 'ShowPOV';
+
+/** Touche de cette action quand [Input] n'en dit rien : aucun clavier ni encodeur de borne ne l'a. */
+export const VPX_POV_DEFAULT_KEY = 'F24';
+
+/**
+ * Touches du clavier (KeyboardEvent.code) qui ouvrent la page Point Of View du VPX corrigé d'après
+ * [Input] Mapping.ShowPOV (F24 quand la clé est vide) : « Cadrage de cette table » en appuie une
+ * pour VPX. Vide : la clé a été vidée ou n'a que des boutons de manette.
+ */
+export function vpxPovKeys(doc: IniDocument): string[] {
+  const value = doc.get(VPX_INPUT_SECTION, mappingKey(VPX_POV_ACTION));
+  if (!value?.trim()) return [VPX_POV_DEFAULT_KEY];
+  return parseMapping(value)
+    .map(singleKey)
+    .filter((k): k is number => k !== undefined && k !== NO_KEY)
+    .map(codeOfScancode)
+    .filter((c): c is string => Boolean(c));
+}
+
 /**
  * Code de touche virtuelle de Windows d'une touche (KeyboardEvent.code), pour la lire pendant une
  * partie (GetAsyncKeyState) ou l'appuyer pour VPX (keybd_event). Les lettres et la ponctuation

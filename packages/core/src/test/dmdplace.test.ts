@@ -365,6 +365,44 @@ test('menu en partie : quitter sans enregistrer demande, enregistrer reste dans 
   assert.equal(b.notice, 'Aucune touche');
 });
 
+test('menu en partie : « Cadrage de cette table » ouvre la page Point Of View de VPX seulement avec le VPX corrigé', () => {
+  const framing = 'Cadrage de cette table (menu de VPX › Point of View)';
+  // VPX officiel (ou sans la touche) : le menu de VPX, où le joueur choisit Point Of View.
+  const plain = host({ ownPlace: true });
+  const a = startDmdMenu({ screen: 0, zone: band, hidden: false });
+  a.item = itemOf(plain, framing);
+  assert.deepEqual(press(plain, a, 'Digit1'), { vpx: true, discard: false });
+  // VPX corrigé (série 21) : sa page Point Of View, « Tous les réglages » restant son menu.
+  const direct = host({ ownPlace: true, framingDirect: true });
+  const b = startDmdMenu({ screen: 0, zone: band, hidden: false });
+  b.item = itemOf(direct, framing);
+  assert.deepEqual(press(direct, b, 'Digit1'), { vpx: true, discard: false, pov: true });
+  b.item = itemOf(direct, 'Tous les réglages de VPX');
+  assert.deepEqual(press(direct, b, 'Digit1'), { vpx: true, discard: false });
+  // Un réglage non enregistré : la question, puis la page Point Of View avec l'un ou l'autre choix.
+  const c = startDmdMenu({ screen: 0, zone: band, hidden: false });
+  c.page = 'dmd';
+  press(direct, c, 'ArrowRight');
+  assert.equal(dmdMenuDirty(c), true);
+  c.page = 'main';
+  c.item = itemOf(direct, framing);
+  assert.equal(press(direct, c, 'Digit1'), 'handled');
+  assert.equal((c as { leaving?: { to: string } }).leaving?.to, 'pov');
+  assert.deepEqual(press(direct, c, 'Digit1'), { save: true, then: 'pov' });
+  c.item = itemOf(direct, framing);
+  press(direct, c, 'Digit1');
+  press(direct, c, 'ShiftRight');
+  assert.deepEqual(press(direct, c, 'Digit1'), { vpx: true, discard: true, pov: true });
+  // Aucune touche pour le menu de VPX mais celle de la page Point Of View : le cadrage n'est pas grisé.
+  const free = host({ vpxMenuBlocked: 'Aucune touche', framingDirect: true });
+  const d = startDmdMenu({ screen: 0, zone: band, hidden: false });
+  d.item = itemOf(free, framing);
+  assert.deepEqual(press(free, d, 'Digit1'), { vpx: true, discard: false, pov: true });
+  d.item = itemOf(free, 'Tous les réglages de VPX');
+  assert.equal(press(free, d, 'Digit1'), 'handled');
+  assert.equal(d.notice, 'Aucune touche');
+});
+
 test('menu en partie : le DMD tiré à la souris, jusque sur un autre écran', () => {
   const h = host();
   const s = startDmdMenu({ screen: 0, zone: band, hidden: false });

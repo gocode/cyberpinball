@@ -1,0 +1,31 @@
+diff --git a/src/input/InputManager.cpp b/src/input/InputManager.cpp
+index 48fdb1f..af85328 100644
+--- a/src/input/InputManager.cpp
++++ b/src/input/InputManager.cpp
+@@ -860,6 +860,26 @@ void InputManager::CreateInputActions()
+          }
+       }));
+ 
++   // Modified by Cyber Pinball, 2026-12-06 (patched Cyber Pinball 21): like ShowRules, a key that opens one page of the in-game menu
++   // directly: Point Of View (the VR Settings page in a headset). Cyber Pinball taps it for the player from its own in-game menu
++   // ("Framing of this table"); the home page cannot be walked by keys, its entries come and go with the table (rules, options).
++   // F24 by default: no keyboard has it, no cabinet encoder button is mapped to it, and the SDL scancode reaches VPX like any other.
++   AddAction(std::make_unique<InputAction>(this, "ShowPOV"s, "Show Point Of View"s, keyMapping(SDL_SCANCODE_F24),
++      [this](const InputAction&, bool, bool isPressed)
++      {
++         if (!isPressed)
++            return;
++         const string page = m_player->m_vrDevice ? "settings/vr"s : "settings/pov"s;
++         PLOGI << "ShowPOV: " << (m_player->m_liveUI->m_inGameUI.IsOpened(page) ? "closing" : "opening") << " page '" << page << '\'';
++         if (m_player->m_liveUI->m_inGameUI.IsOpened(page))
++            m_player->m_liveUI->HideUI();
++         else
++         {
++            m_player->m_liveUI->HideUI();
++            m_player->m_liveUI->OpenInGameUI(page);
++         }
++      }));
++
+    m_slamTiltActionId = addKeyAction("SlamTilt"s, "Slam Tilt"s, SDL_SCANCODE_HOME);
+    m_coinDoorActionId = addKeyAction("CoinDoor"s, "Coin Door"s, SDL_SCANCODE_END);
+    m_resetActionId = addKeyAction("Reset"s, "Reset"s, SDL_SCANCODE_F3);

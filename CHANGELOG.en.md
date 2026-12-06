@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.6
 
+### 0.2.6-essai.60 · 2026-12-06
+
+- In-game settings: "Framing of this table" now opens VPX's "Point Of View" page directly (its VR settings in a headset), instead of VPX's menu where you still had to pick it. "All VPX settings" keeps opening the menu. This needs Cyber Pinball's corrected VPX (series 21); with an official VPX, the line opens VPX's menu as before.
+- Corrected VPX (series 21): new "ShowPOV" action (F24 by default, changeable in [Input] Mapping.ShowPOV) that opens VPX's "Point Of View" page, the way "ShowRules" opens its rules.
+
 ### 0.2.6-essai.59 · 2026-12-06
 
 - Tables whose script presses ROM switches right at startup (Stargate: a "SWITCH SHORT RETURN 5" message looping on the DMD) now wait for the ROM to finish starting, without touching the table.

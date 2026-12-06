@@ -247,6 +247,11 @@ export interface DmdMenuHost {
   /** « Tous les réglages de VPX » impossible : pourquoi (aucune touche n'ouvre son menu). */
   vpxMenuBlocked?: string;
   /**
+   * « Cadrage de cette table » ouvre la page Point Of View de VPX elle-même (VPX corrigé, série 21,
+   * et une touche du clavier pour elle) : sans cela, il ouvre le menu de VPX, où le joueur la choisit.
+   */
+  framingDirect?: boolean;
+  /**
    * Vision 3D activée (vision3d.ts) : true, la tête est suivie et « Recentrer la vue 3D » est
    * possible ; un texte, pourquoi elle ne l'est pas. Absente : Vision 3D désactivée, ligne cachée.
    */
@@ -385,11 +390,14 @@ export type DmdMenuOutcome =
   | 'handled'
   | 'unhandled'
   /** Enregistrer la place pour la table, puis `then`. */
-  | { save: true; then: 'stay' | 'resume' | 'vpx' }
+  | { save: true; then: 'stay' | 'resume' | 'vpx' | 'pov' }
   /** Retirer la place de la table (position générale), le menu reste ouvert. */
   | 'general'
-  /** Fermer le menu et ouvrir celui de VPX ; `discard` : les changements sont abandonnés. */
-  | { vpx: true; discard: boolean }
+  /**
+   * Fermer le menu et ouvrir celui de VPX (`pov` : directement sa page Point Of View, à demander
+   * seulement si `framingDirect`) ; `discard` : les changements sont abandonnés.
+   */
+  | { vpx: true; discard: boolean; pov?: true }
   /** Fermer le menu, la partie reprend ; `discard` : les changements sont abandonnés. */
   | { resume: true; discard: boolean }
   /** Vision 3D : remesurer la position de jeu sur la tête du joueur ; le menu reste ouvert. */
@@ -424,7 +432,7 @@ export interface DmdMenuState {
   /** Place à l'ouverture de la ligne : Exit y revient. */
   undo?: DmdSpot;
   /** Changements pas enregistrés au moment de quitter : la question, et vers quoi on allait. */
-  leaving?: { to: 'resume' | 'vpx'; choice: number };
+  leaving?: { to: 'resume' | 'vpx' | 'pov'; choice: number };
   /** Aimantation des bords tirés à la souris. */
   snap: boolean;
   /** Geste de souris en cours : l'écran où le DMD a été saisi. */
@@ -462,6 +470,7 @@ const boundsOf = (host: DmdMenuHost, s: DmdMenuState) => host.screens[s.spot.scr
 
 function itemBlocked(host: DmdMenuHost, s: DmdMenuState, id: DmdItemId): string | undefined {
   if (id === 'general' && !host.ownPlace) return t('Cette table n’a pas de position à elle : elle suit déjà la position générale.');
+  if (id === 'framing' && host.framingDirect) return undefined;
   if (id === 'vpx' || id === 'framing') return host.vpxMenuBlocked;
   if (id === 'recenter3d' && typeof host.vision3d === 'string') return host.vision3d;
   if (id === 'screen' && host.screens.length < 2) return t('Un seul écran branché.');
@@ -622,6 +631,7 @@ function open(host: DmdMenuHost, s: DmdMenuState): DmdMenuOutcome {
       s.notice = host.outputVolumes?.[outIndex(id)]?.note;
       return 'handled';
     case 'framing':
+      return leave(s, host.framingDirect ? 'pov' : 'vpx');
     case 'vpx':
       return leave(s, 'vpx');
     case 'resume':
@@ -651,8 +661,8 @@ function open(host: DmdMenuHost, s: DmdMenuState): DmdMenuOutcome {
 }
 
 /** Quitter : directement sans changement, sinon la question « Enregistrer ? ». */
-function leave(s: DmdMenuState, to: 'resume' | 'vpx'): DmdMenuOutcome {
-  if (!dmdMenuDirty(s)) return to === 'vpx' ? { vpx: true, discard: false } : { resume: true, discard: false };
+function leave(s: DmdMenuState, to: 'resume' | 'vpx' | 'pov'): DmdMenuOutcome {
+  if (!dmdMenuDirty(s)) return toVpx(to, false);
   s.leaving = { to, choice: 0 };
   return 'handled';
 }
@@ -670,10 +680,16 @@ function answerLeave(s: DmdMenuState, index: number): DmdMenuOutcome {
     case 'save':
       return { save: true, then: to };
     case 'discard':
-      return to === 'vpx' ? { vpx: true, discard: true } : { resume: true, discard: true };
+      return toVpx(to, true);
     default:
       return 'handled';
   }
+}
+
+/** La sortie du menu vers VPX (son menu, ou sa page Point Of View) ou vers la partie. */
+function toVpx(to: 'resume' | 'vpx' | 'pov', discard: boolean): DmdMenuOutcome {
+  if (to === 'resume') return { resume: true, discard };
+  return to === 'pov' ? { vpx: true, discard, pov: true } : { vpx: true, discard };
 }
 
 function close(s: DmdMenuState): void {

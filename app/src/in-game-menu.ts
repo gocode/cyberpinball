@@ -63,6 +63,7 @@ import {
   startDmdMenu,
   t,
   vpxMenuKeys,
+  vpxPovKeys,
   windowsVk,
   withDmdPlace,
   writtenKey,
@@ -128,6 +129,8 @@ export interface InGameContext {
   vr?: boolean;
   /** Table Stern Spike (VPinSPA.Controller) : son DMD n'est pas celui de VPX, il prend sa place à la partie suivante (prepareSpaDmdPlace). */
   spa?: boolean;
+  /** VPX corrigé de série 21 ou plus : une touche (vpxPovKeys) ouvre directement sa page Point Of View. */
+  povPage?: boolean;
   dataDir: string;
   /** Vision 3D activée pour cette partie (vision3d.ts) : l'état du suivi, le recentrage, l'intensité. */
   vision3d?: { state: () => string; recenter: () => void; intensity: () => string; nextIntensity: () => string };
@@ -396,6 +399,7 @@ export function createInGameMenu(opts: {
           ? t('VPX n’a encore rien dessiné dans la fenêtre du DMD : la table ne lui envoie aucun DMD (réglage de la table pour le mode bureau, ou table sans DMD). La place choisie s’enregistre et servira dès que la table en enverra un.')
           : true
         : t('VPX n’a pas ouvert de fenêtre pour le DMD dans cette partie (DMD éteint ou incrusté dans le plateau) : la place choisie se verra à la prochaine partie.'),
+      ...(povKey(g) && { framingDirect: true }),
       ...(!vpxKey && { vpxMenuBlocked: t('Aucune touche du clavier n’ouvre le menu de VPX : un bouton de la borne a pris F12.') }),
       ...(outputs?.table && { tableVolume: outputs.table.volume, tableVolumeNote: outputs.table.note }),
       ...(relative && { playfieldVolume: relative.volume('playfield'), playfieldVolumeNote: relative.note('playfield') }),
@@ -513,13 +517,13 @@ export function createInGameMenu(opts: {
       opts.log(`Réglages en partie (${game.table.id}) : la table suit de nouveau la position générale.`); // i18n-ignore : journal
     } else if (typeof out === 'object' && 'save' in out) {
       save();
-      if (out.then !== 'stay') return close(out.then === 'vpx');
+      if (out.then !== 'stay') return close(out.then === 'vpx' || out.then === 'pov', out.then === 'pov');
     } else if (typeof out === 'object' && 'resume' in out) {
       if (out.discard) applyLive(menu.state.saved);
       return close(false);
     } else if (typeof out === 'object' && 'vpx' in out) {
       if (out.discard) applyLive(menu.state.saved);
-      return close(true);
+      return close(true, out.pov === true);
     } else if (typeof out === 'object' && 'recenter3d' in out) {
       game.vision3d?.recenter();
       menu.state.notice = t('Vue 3D recentrée : ta position de jeu est remesurée pendant une seconde, reste en place.');
@@ -627,8 +631,17 @@ export function createInGameMenu(opts: {
     }
   }
 
-  /** Le menu se ferme, VPX reprend le premier plan (et la partie) ; `vpxMenu` : puis son propre menu. */
-  function close(vpxMenu: boolean): void {
+  /** Touche du clavier qui ouvre la page Point Of View du VPX corrigé (série 21), s'il y en a une pour cette partie. */
+  function povKey(g: InGameContext | undefined): string | undefined {
+    if (!g?.povPage) return undefined;
+    return vpxPovKeys(IniDocument.parse(readTextIfExists(g.configurationIni))).find((c) => windowsVk(c) !== undefined);
+  }
+
+  /**
+   * Le menu se ferme, VPX reprend le premier plan (et la partie) ; `vpxMenu` : puis son propre menu,
+   * ou, avec `pov` et la touche du VPX corrigé, directement sa page Point Of View.
+   */
+  function close(vpxMenu: boolean, pov = false): void {
     if (!menu) return;
     const closing = menu;
     menu = undefined;
@@ -641,9 +654,10 @@ export function createInGameMenu(opts: {
         // VPX quitte peut-être déjà.
       }
     }
-    const vk = vpxMenu ? windowsVk(vpxMenuKeys(IniDocument.parse(readTextIfExists(game?.configurationIni ?? ''))).find((c) => windowsVk(c) !== undefined) ?? '') : undefined;
+    const direct = vpxMenu && pov ? povKey(game) : undefined;
+    const vk = vpxMenu ? windowsVk(direct ?? vpxMenuKeys(IniDocument.parse(readTextIfExists(game?.configurationIni ?? ''))).find((c) => windowsVk(c) !== undefined) ?? '') : undefined;
     if (vk !== undefined && player) setTimeout(() => tapKey(vk), VPX_MENU_DELAY_MS);
-    opts.log(`Réglages en partie : menu fermé${vpxMenu ? ', menu de VPX ouvert' : ', la partie reprend'}.`); // i18n-ignore : journal
+    opts.log(`Réglages en partie : menu fermé${vpxMenu ? (direct ? `, page Point Of View de VPX ouverte (touche ${direct})` : ', menu de VPX ouvert') : ', la partie reprend'}.`); // i18n-ignore : journal
     opts.changed?.();
   }
 
