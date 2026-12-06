@@ -91,6 +91,55 @@ test('gestion des retours : les nouveaux rapports se voient, et rouvrir la fenê
   assert.match(app, /'nouveaux-rapports'/);
 });
 
+test('gestion des retours : les rapports vus ne s\'oublient jamais d\'après une lecture (6/12/2026 : tous revenus « nouveaux »)', { skip }, () => {
+  const a = require(path.join(DIR, 'actualisation.js'));
+  const app = fs.readFileSync(path.join(DIR, 'app.js'), 'utf8');
+  const main = fs.readFileSync(path.join(DIR, 'main.cjs'), 'utf8');
+  const rapports = [{ id: 'r1' }, { id: 'r2' }, { id: 'r3' }];
+  // Une liste retenue est reprise telle quelle, même si le service n'en présente aucun ou d'autres.
+  assert.deepEqual([...a.vusInitiaux(['r1'], undefined, rapports)], ['r1']);
+  assert.deepEqual([...a.vusInitiaux([], undefined, rapports)], [], 'une liste retenue vide reste vide : rien n\'est deviné');
+  // Sans liste retenue : tout ce que le service présente est vu, plus ce que l'ancienne version gardait.
+  assert.deepEqual([...a.vusInitiaux(undefined, ['rX'], rapports)].sort(), ['r1', 'r2', 'r3', 'rX']);
+  assert.deepEqual([...a.vusInitiaux(undefined, 'abîmé', rapports)].sort(), ['r1', 'r2', 'r3']);
+  // La liste est bornée, en gardant les derniers vus.
+  const beaucoup = new Set(Array.from({ length: a.MAX_VUS + 5 }, (_, i) => `r${i}`));
+  const gardes = a.borner(beaucoup);
+  assert.equal(gardes.length, a.MAX_VUS);
+  assert.equal(gardes.at(-1), `r${a.MAX_VUS + 4}`);
+  assert.deepEqual(a.borner(new Set(['a', 'b']), 5), ['a', 'b']);
+  // La page n'élague plus d'après une lecture, et ne partage plus son profil avec un essai.
+  assert.doesNotMatch(app, /presents\.has\(id\)|S\.vus\.delete\(/, 'aucun élagage d\'après la lecture du service');
+  assert.match(app, /rapports-vus-2/, 'la liste de l\'ancienne version n\'est plus utilisée telle quelle');
+  assert.match(main, /app\.setPath\('userData'/, 'démonstration et essais hors écran ont leur propre profil');
+  assert.match(main, /if \(demo \|\| offscreen\) app\.setPath/);
+});
+
+test('gestion des retours : le séparateur borne la liste des deux côtés et la page le branche', { skip }, () => {
+  const s = require(path.join(DIR, 'separateur.js'));
+  assert.equal(s.borner(100, 1360), s.MIN_LISTE, 'jamais sous le minimum');
+  assert.equal(s.borner(5000, 1360), 1360 - s.MIN_VOLET, 'le volet garde son minimum');
+  assert.equal(s.borner(600, 1360), 600);
+  assert.equal(s.borner('abc', 1360), undefined);
+  assert.equal(s.borner(500, 600), s.MIN_LISTE, 'fenêtre trop étroite : le minimum de la liste l\'emporte');
+  const html = fs.readFileSync(path.join(DIR, 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(DIR, 'style.css'), 'utf8');
+  assert.match(html, /<script src="separateur\.js">/);
+  assert.match(css, /var\(--colonne-liste, minmax\(480px, 46%\)\)/, 'sans réglage, la largeur d\'origine');
+  assert.match(css, /\.separateur\s*\{[^}]*col-resize/);
+});
+
+test('gestion des retours : l\'en-tête est court (Administration, Rapports), le service un témoin, Actualiser et la relecture ensemble', { skip }, () => {
+  const html = fs.readFileSync(path.join(DIR, 'index.html'), 'utf8');
+  const main = fs.readFileSync(path.join(DIR, 'main.cjs'), 'utf8');
+  assert.match(html, /<\/span>Administration<\/div>/);
+  assert.doesNotMatch(html, /Console d'administration|Rapports privés/);
+  assert.doesNotMatch(main, /Console d'administration/);
+  assert.match(html, /<div class="actualiser-groupe">\s*<button[^>]*id="actualiser"[\s\S]*?<select id="auto"/, 'le bouton et le délai forment un seul groupe');
+  assert.doesNotMatch(html, /<label class="auto"/, 'plus de « Relecture » à part');
+  assert.match(html, /id="service-texte" hidden/, 'le texte du service est caché quand tout va bien');
+});
+
 test('gestion des retours : les réponses de l\'équipe vivent dans le dossier principal, jamais dans la copie qui lance la fenêtre', { skip }, () => {
   const main = fs.readFileSync(path.join(DIR, 'main.cjs'), 'utf8');
   // Le 29/11/2026, une fenêtre lancée depuis un worktree puis depuis le dossier principal a fait « disparaître »

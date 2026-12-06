@@ -46,6 +46,7 @@ import {
   sdlScancode,
   vpxInputSettings,
   vpxMenuKeys,
+  vpxPovKeys,
   windowsVk,
   VPX_INPUT_DEFAULTS,
   withKeyboardKeys,
@@ -352,6 +353,12 @@ test('menu de VPX pendant la partie : la combinaison des boutons n’y est plus,
   assert.deepEqual(vpxMenuKeys(IniDocument.parse(next.nextIni ?? first.nextIni!)), ['F12']);
   assert.deepEqual(vpxMenuKeys(IniDocument.parse(['[Input]', `Mapping.InGameUI = ${value}`, ''].join('\n'))), []);
   assert.deepEqual(vpxMenuKeys(IniDocument.parse('')), ['F12'], 'clé absente : la touche par défaut de VPX');
+  // « Cadrage de cette table » (VPX corrigé, série 21) : sa propre touche, F24 d'office, que Windows sait appuyer.
+  assert.deepEqual(vpxPovKeys(IniDocument.parse('')), ['F24']);
+  assert.equal(windowsVk('F24'), 0x87);
+  assert.equal(sdlScancode('F24'), 115);
+  assert.deepEqual(vpxPovKeys(IniDocument.parse(['[Input]', 'Mapping.ShowPOV = Key;62', ''].join('\n'))), ['F5'], 'touche choisie dans VPX');
+  assert.deepEqual(vpxPovKeys(IniDocument.parse(['[Input]', 'Mapping.ShowPOV = SDLJoy_0300_1;9', ''].join('\n'))), [], 'bouton de manette seul : aucune touche');
 });
 
 test('touches de Windows : les boutons d’une borne lus pendant la partie', () => {

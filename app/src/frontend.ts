@@ -541,7 +541,7 @@ import { readQuietInGame, writeQuietInGame } from './quiet-in-game-setting';
 import { centerWhenStarted, probeVr, readVrAudio, rememberVrSettings, restoreVrTableIni, writeIniSettings,  } from './vr';
 import { HEADSET_TRIAL_DIR, HeadsetMenu, readCabinetPlace } from './casque';
 import { DMD_PLUGIN, installVpxPlugin, PAC_PLUGIN } from './vpx-plugins';
-import { installVpxCorrige, installVpxCorrigeAtStartup, vpxCorrigeInPlace } from './vpx-corrige';
+import { installVpxCorrige, installVpxCorrigeAtStartup, POV_PAGE_VPX_PATCH, vpxCorrigeInPlace } from './vpx-corrige';
 import { prepareVpxClr } from './vpx-clr';
 import { askElevation } from './uac-confirm';
 import { createVision3dMenu } from './vision3d-menu';
@@ -7479,7 +7479,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     }
     if (vision3dSource && configuration) headTracker.start(vision3dSource, configuration.id, vision3dMenu.setting());
     // Les deux MagnaSave ouvrent désormais les réglages en partie (position du DMD, puis menu de VPX ; en VR, celui de VPX dans le casque).
-    if (configuration) inGameMenu.arm({ pid: game.pid, table, cabinet: configuration, displays: observedDisplays(), place: playfieldPlace(), configurationIni: vrGame?.ini ?? recordIni?.ini ?? activeVpxIni(loc), dataDir: loc.dataDir, vr: playedVr, ...(cachedScript(table.file, loc.dataDir)?.spa && { spa: true }), ...(vision3dSource && {
+    if (configuration) inGameMenu.arm({ pid: game.pid, table, cabinet: configuration, displays: observedDisplays(), place: playfieldPlace(), configurationIni: vrGame?.ini ?? recordIni?.ini ?? activeVpxIni(loc), dataDir: loc.dataDir, vr: playedVr, ...(cachedScript(table.file, loc.dataDir)?.spa && { spa: true }), ...(povDirect && { povPage: true }), ...(vision3dSource && {
         vision3d: {
           state: () => headTracker.state,
           recenter: () => headTracker.recenter(),
@@ -7528,6 +7528,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     console.log(`Casque : Air Link sur un PC en Wi-Fi (${vrFront.pcNetwork!.adapter}), avertissement donné au chargement.`); // i18n-ignore : journal
   }
   if (vrGame) vrFront.refreshVrNetwork();
+  let povDirect = false;
   if (simulated === undefined && !otherVpx) prepareVpxClr(install.exe);
   // Le DMD qui remplit sa fenêtre redimensionnée en partie : le plugin « CyberPinballDmd », activé dans toutes les
   // parties (components.json), remis dans VPX avant chaque partie s'il a changé (vpx-plugins.ts).
@@ -7544,6 +7545,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     if (corrige === 'installed' || corrige === 'restored') library.techFactsChanged();
     // Série 14 ou plus : le menu de VPX se règle avec les boutons du front-end, l'aide du réglage de l'affichage le dit.
     vpxFrontEndMenu = (vpxCorrigeInPlace(path.dirname(install.exe), install.version, path.join(__dirname, '..')) ?? 0) >= 14;
+    // Série 21 ou plus : une touche de VPX ouvre directement la page Point Of View (« Cadrage de cette table »).
+    povDirect = (vpxCorrigeInPlace(path.dirname(install.exe), install.version, path.join(__dirname, '..')) ?? 0) >= POV_PAGE_VPX_PATCH;
     // Pré-réglages de qualité (qualite-vpx.ts) : le mode choisi dans l'INI de la borne ; la VR a son propre profil.
     if (!vrGame && !displayMode) {
       try {
