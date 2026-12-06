@@ -499,7 +499,8 @@ test('feuilles du menu : une classe n’est définie que dans une feuille (sauf 
   // root-access-ecran.css, la carte du fronton pendant Root Access (root-access-ecran.js), ses classes ra-*.
   // parental-pin.css, la saisie du code du contrôle parental (parental-pin.js), ses classes parental-pin-*.
   // pending-action.css, l'indicateur d'action validée en cours (pending-action.js), ses classes cp-spin, cp-target et cp-chip.
-  assert.deepEqual(sheets.sort(), ['applications.css', 'arena.css', 'community.css', 'fallback.css', 'frontend.css', 'guide.css', 'hub.css', 'intro.css', 'jeux.css', 'jukebox.css', 'library.css', 'niveau.css', 'parental-pin.css', 'pending-action.css', 'root-access-ecran.css', 'schema-manettes.css', 'table-surprise.css', 'theme.css']);
+  // rules-page.css, une page de règles (rules-page.js), partagée avec le menu en partie, ses classes rule-* et help-*.
+  assert.deepEqual(sheets.sort(), ['applications.css', 'arena.css', 'community.css', 'fallback.css', 'frontend.css', 'guide.css', 'hub.css', 'intro.css', 'jeux.css', 'jukebox.css', 'library.css', 'niveau.css', 'parental-pin.css', 'pending-action.css', 'root-access-ecran.css', 'rules-page.css', 'schema-manettes.css', 'table-surprise.css', 'theme.css']);
   const shared = new Set(['current', 'selected', 'mouse']);
   const seen = new Map<string, string>();
   const clashes: string[] = [];

@@ -35,6 +35,9 @@ const here = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
  */
 export const TEST_TIMEOUT_MS = 4 * TEST_FIGE_MS;
 
+/** Fichiers relancés en même temps au plus par rerunAlone (node --test-concurrency). */
+export const RELANCE_CONCURRENCE = 3;
+
 /** Fichiers de test encore en cours sous un lanceur node --test (ceux qui l'empêchent de finir). */
 export function runningTestFiles(pid) {
   const r = spawnSync('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process -Filter 'ParentProcessId=${Number(pid)}' | ForEach-Object CommandLine`], { encoding: 'utf8', windowsHide: true });
@@ -90,7 +93,9 @@ export async function rerunAlone(files, { cwd, say = console.log, prefix = 'rela
   // prenaient 5 à 10 minutes de plus (21/11/2026).
   say(`Relance des ${files.length} fichier(s) en échec, à part : ${files.map((f) => path.basename(f)).join(', ')}…`);
   const debut = Date.now();
-  const again = await run(process.execPath, [...NODE_TEST_ARGS, ...reporterArgs(cwd, 'relance'), `--test-timeout=${TEST_TIMEOUT_MS}`, ...files], { cwd, log: path.join(cwd, 'tmp', `${prefix}.txt`), timeoutMs: TEST_TIMEOUT_MS + 60_000 });
+  // Trois fichiers à la fois au plus : la relance confirme un échec, elle ne doit pas retomber sur la charge qui l'a causé
+  // (dix fichiers Electron ensemble, 6/12/2026 : le même test à 1 200 s au premier passage et à la relance).
+  const again = await run(process.execPath, [...NODE_TEST_ARGS, ...reporterArgs(cwd, 'relance'), `--test-timeout=${TEST_TIMEOUT_MS}`, `--test-concurrency=${RELANCE_CONCURRENCE}`, ...files], { cwd, log: path.join(cwd, 'tmp', `${prefix}.txt`), timeoutMs: TEST_TIMEOUT_MS + 60_000 });
   const echecs = echecsDuReporter(cwd, 'relance', debut);
   const lus = again.code === 0 ? { fichiers: [], nonRattaches: [] } : fichiersEnEchec({ out: again.out, echecs, files, cwd });
   const still = new Set([...lus.fichiers, ...again.hung].map((f) => path.basename(f)));

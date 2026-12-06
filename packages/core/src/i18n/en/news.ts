@@ -86,15 +86,15 @@ export const messages: Record<string, string> = {
   'Essayer une configuration la vérifie paire par paire. Carte en stéréo dans Windows : le panneau Son s’ouvre et l’assistant attend le 5.1 ou le 7.1. Sinon, « Régler pas à pas » reste là.':
     'Trying a setup checks it pair by pair. Card in stereo in Windows: the Sound panel opens and the wizard waits for 5.1 or 7.1. Otherwise, “Step by step” is still there.',
   'Menu système › Ma borne › Configuration de la borne › Son de la borne': 'System menu › My cabinet › Cabinet setup › Cabinet sound',
-  'Future Pinball sur la roue': 'Future Pinball on the wheel',
-  'Tes tables Future Pinball (.fpt) à côté de tes tables VPX, lancées en un appui.': 'Your Future Pinball tables (.fpt) next to your VPX tables, started with one press.',
-  'Cyber Pinball trouve Future Pinball sur ce PC et liste les tables de son dossier Tables ; Valider en ajoute une, avec son nom et ses médias.': 'Cyber Pinball finds Future Pinball on this PC and lists the tables in its Tables folder; Confirm adds one, with its name and media.',
-  'La partie passe par BAM s’il est installé et revient à la roue quand tu quittes la table ; un appui long sur Exit la ferme.':
-    'The game goes through BAM when it’s installed and comes back to the wheel when you leave the table; holding Exit closes it.',
-  '« Trouver une table en ligne » propose aussi ses tables : l’archive reçue est rangée dans le jeu, sans rien écraser.':
-    '"Find a table online" offers its tables too: the received archive is put into the game, without overwriting anything.',
-  'Menu système › Tables › Ajouter une table › Tables de Future Pinball': 'System menu › Tables › Add a table › Future Pinball tables',
-
+  // Règles en pleine partie (06/12/2026)
+  'Les règles en pleine partie': 'Table rules mid-game',
+  'Un bouton met la partie en pause et affiche les règles de la table, sur le backglass ou le plateau.': 'One button pauses the game and shows the table rules, on the backglass or the playfield.',
+  'Trois accès : le bouton avancé « Afficher les règles », la ligne « Règles du jeu » du menu en partie, ou le bouton Crédit maintenu une seconde (un crédit est ajouté à la table au passage).':
+    'Three ways in: the advanced "Show rules" button, the "Game rules" line of the in-game menu, or the Coin button held for one second (the table gets a credit on the way).',
+  'Les flippers posent la page sur le plateau ou sur le backglass, les MagnaSave la tournent, Start ou Exit reprennent la partie.':
+    'The flippers put the page on the playfield or on the backglass, the MagnaSave buttons turn it, Start or Exit resume the game.',
+  'Pas encore dans le casque VR, où le bouton « Afficher les règles » garde la page de VPX.': 'Not in the VR headset yet, where the "Show rules" button keeps the VPX page.',
+  'Pendant une partie : menu en partie › Règles du jeu': 'During a game: in-game menu › Game rules',
 
   'Communauté › Groupes': 'Community › Groups',
 

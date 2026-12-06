@@ -19,7 +19,6 @@ const PHYSICAL: Record<string, string[]> = {
     'Pour revenir à Cyber Pinball : maintiens Exit {seconds} s',
     'Dans le jeu : icône de borne à côté du profil, « Activer », puis la rotation du plateau et les écrans du fronton et du DMD. Cyber Pinball ne peut pas le faire à sa place : ces réglages sont chiffrés. Ferme ensuite le jeu (Exit tenu) et relance la table.',
     'En partie, les deux MagnaSave ensemble ouvrent le menu de BAM pour régler la vue : les flippers changent la valeur, les MagnaSave choisissent la ligne, Start valide et Exit le ferme. BAM enregistre lui-même la vue de la table.',
-    'La partie passe par BAM s’il est installé et revient à la roue quand tu quittes la table ; un appui long sur Exit la ferme.',
     'Intensité de la vue 3D : {v}. Bouge la tête pour juger ; Start pour la suivante.',
     '{lead} · Appuie sur Start',
     'Attends « Pars ! » pour appuyer sur Start',
@@ -27,6 +26,7 @@ const PHYSICAL: Record<string, string[]> = {
     'Ce que VPX reçoit en partie : flippers, Start, crédit, lanceur…',
     'Crédit + Start',
     'Start ; valider dans le menu de VPX',
+    'Les flippers posent la page sur le plateau ou sur le backglass, les MagnaSave la tournent, Start ou Exit reprennent la partie.',
     '{n} s de son seulement après Start{where}',
   ],
   'jeu lancé de la grille Jeux (dont Diapason) ou application ouverte : boutons du jeu': [

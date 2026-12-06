@@ -10,6 +10,7 @@
 //   instables.json   : tests tombés dans une suite puis passés seuls (scripts/avant-fusion.mjs)
 //   certificats\     : dernière vérification verte de chaque branche (scripts/fusionner.mjs)
 //   suite-<n>.lock   : places des vérifications (trois à la fois par défaut, avant-fusion.mjs)
+//   train-attend.json : le train attend une place ; les branches la lui laissent (trainWaiting)
 //   chef-publication.lock : le train de fusion (un seul à la fois, scripts/publication-groupee.mjs)
 //   a-fusionner.json : branches vérifiées que le train doit fusionner (commit exact vérifié)
 //   fusions.json     : fusions faites par le train, pour désigner les suspectes d'une suite rouge
@@ -117,6 +118,30 @@ export function tryLock(file, info = {}) {
 export function lockHolder(file) {
   const held = readJson(file);
   return held && alive(held.pid) ? held : undefined;
+}
+
+/** Marqueur « le train attend une place de vérification » (train-attend.json), lu par les vérifications de branche. */
+export const TRAIN_ATTEND = 'train-attend.json';
+/** Un marqueur plus vieux que ça est ignoré, même si son processus vit encore (train figé : les branches ne s'arrêtent pas pour lui). */
+export const TRAIN_ATTEND_MAX_MS = 45 * 60_000;
+
+/**
+ * Le train attend-il une place ? Tant que c'est le cas, une vérification de branche ne prend pas la place qui se libère :
+ * le train est sur le chemin de chaque préversion, les branches vérifiées attendent de toute façon derrière lui
+ * (6/12/2026 : lot de 22 commits, 2 h 30 entre la suite et la préversion, dont une heure derrière les vérifications de branches).
+ */
+export function trainWaiting(dir, now = Date.now()) {
+  const held = readJson(path.join(dir, TRAIN_ATTEND));
+  return Boolean(held && alive(held.pid) && now - Date.parse(held.since) < TRAIN_ATTEND_MAX_MS);
+}
+
+/** Pose (`on`) ou retire le marqueur du train pour le processus courant ; ne retire jamais celui d'un autre processus. */
+export function markTrainWaiting(dir, on) {
+  const file = path.join(dir, TRAIN_ATTEND);
+  const held = readJson(file);
+  if (on) {
+    if (held?.pid !== process.pid) writeJson(file, { pid: process.pid, since: new Date().toISOString() });
+  } else if (held?.pid === process.pid) fs.rmSync(file, { force: true });
 }
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

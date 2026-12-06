@@ -7,7 +7,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {
   DUREE_PUBLICATION_DEFAUT_MS, DUREE_SUITE_DEFAUT_MS, IMMINENT_MS, PART_SANS_TESTS_RAPIDES, expectedPublicationMs, expectedSuiteMs, imminent, liveEntries, readDurations, readJson,
-  recentFlaky, recordDuration, recordFlaky, recordPublication, tryLock, writeJson,
+  TRAIN_ATTEND, TRAIN_ATTEND_MAX_MS, markTrainWaiting, recentFlaky, recordDuration, recordFlaky, recordPublication, trainWaiting, tryLock, writeJson,
 } from './coordination.mjs';
 import { flakyLine } from './fusionner.mjs';
 import {
@@ -126,6 +126,89 @@ test('verrou : exclusif tant que son processus vit, repris quand il a disparu', 
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('train : le marqueur « il attend une place » se pose, se lit, expire, et ne se retire que par son processus', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-train-attend-'));
+  try {
+    assert.equal(trainWaiting(dir), false, 'rien posé : les branches passent');
+    markTrainWaiting(dir, true);
+    assert.equal(trainWaiting(dir), true, 'posé par un processus vivant');
+    assert.equal(trainWaiting(dir, Date.now() + TRAIN_ATTEND_MAX_MS + 1000), false, 'un marqueur trop vieux est ignoré : un train figé n’arrête pas les branches');
+    // Marqueur d'un autre processus : on ne le retire pas.
+    const file = path.join(dir, TRAIN_ATTEND);
+    writeJson(file, { pid: process.pid + 100000, since: new Date().toISOString() });
+    markTrainWaiting(dir, false);
+    assert.ok(fs.existsSync(file), 'le marqueur d’un autre processus reste');
+    // Processus disparu : ignoré.
+    assert.equal(trainWaiting(dir), false, 'processus absent : ignoré');
+    writeJson(file, { pid: process.pid, since: new Date().toISOString() });
+    markTrainWaiting(dir, false);
+    assert.equal(fs.existsSync(file), false, 'retiré par son processus');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('vérification de branche : tant que le train attend une place, elle ne prend pas celle qui se libère', async () => {
+  const { prendrePlace, suiteSlots } = await import('./avant-fusion.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-priorite-'));
+  try {
+    const slots = suiteSlots(dir);
+    const messages = [];
+    const say = (m) => messages.push(m);
+    // Deux places prises sur trois, une libre ; le train attend (marqueur d'un autre processus vivant : celui-ci).
+    const a = tryLock(slots[0]);
+    const b = tryLock(slots[1]);
+    writeJson(path.join(dir, TRAIN_ATTEND), { pid: process.pid, since: new Date().toISOString() });
+    const branche = prendrePlace({ dir, branche: 'b1', expected: 60_000, say, pause: 20 });
+    let prise = false;
+    branche.then(() => (prise = true));
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(prise, false, 'la branche ne prend pas la place libre tant que le train attend');
+    assert.equal(fs.existsSync(slots[2]), false, 'la troisième place est restée libre pour le train');
+    assert.ok(messages.some((m) => /Le train attend une place/.test(m)), messages.join('\n'));
+    // Le train, lui, la prend aussitôt, et son marqueur disparaît.
+    const train = await prendrePlace({ dir, branche: 'train', expected: 60_000, train: true, say, pause: 20 });
+    assert.ok(fs.existsSync(slots[2]), 'le train a la troisième place');
+    fs.rmSync(path.join(dir, TRAIN_ATTEND), { force: true });
+    // Plus de train en attente, plus de place : la branche attend, puis prend la première qui se libère.
+    a();
+    const libre = await branche;
+    assert.equal(typeof libre, 'function');
+    libre();
+    train();
+    b();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('train : en attente, il pose son marqueur ; une fois la place prise, il le retire', async () => {
+  const { prendrePlace, suiteSlots } = await import('./avant-fusion.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-train-marqueur-'));
+  try {
+    const locks = suiteSlots(dir).map((f) => tryLock(f));
+    assert.ok(locks.every(Boolean), 'trois places prises');
+    const train = prendrePlace({ dir, branche: 'train', expected: 60_000, train: true, pause: 20 });
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(trainWaiting(dir), true, 'toutes les places sont prises : le train signale qu’il attend');
+    locks[0]();
+    const libere = await train;
+    assert.equal(trainWaiting(dir), false, 'place prise : marqueur retiré');
+    libere();
+    locks[1]();
+    locks[2]();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('relance des fichiers en échec : trois à la fois au plus', async () => {
+  const { RELANCE_CONCURRENCE } = await import('./controles.mjs');
+  assert.ok(RELANCE_CONCURRENCE >= 1 && RELANCE_CONCURRENCE <= 4, 'ni dix fichiers Electron ensemble, ni un par un (5 à 10 min de plus)');
+  const source = fs.readFileSync(new URL('./controles.mjs', import.meta.url), 'utf8');
+  assert.match(source, /--test-concurrency=\$\{RELANCE_CONCURRENCE\}/, 'rerunAlone passe la limite à node --test');
 });
 
 test('places de vérification : trois par défaut ; quand toutes sont prises, la suivante attend', async () => {

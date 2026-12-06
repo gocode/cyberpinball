@@ -24,7 +24,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   APRES_TESTS_MS, DUREE_FUSION_MS, REPO, BASE, announce, coordinationDir, currentBranch, expectedSuiteMs, git, lockHolder,
-  readDurations, readFlaky, recordDuration, sleep, tryLock, withdraw, workFingerprint, writeCertificate,
+  markTrainWaiting, readDurations, readFlaky, recordDuration, sleep, trainWaiting, tryLock, withdraw, workFingerprint, writeCertificate,
 } from './coordination.mjs';
 import { TEST_TIMEOUT_MS, printControles, rerunAlone, runControles, runSerie } from './controles.mjs';
 import { GENRES, avertissementsLents, lireDurees } from './durees-tests.mjs';
@@ -43,6 +43,36 @@ export const DUREE_BRANCHE_DEFAUT_MS = 4 * 60_000;
 /** Les verrous des places de vérification (suite-1.lock, suite-2.lock…). */
 export function suiteSlots(dir, n = SUITES_SIMULTANEES) {
   return Array.from({ length: n }, (_, i) => path.join(dir, `suite-${i + 1}.lock`));
+}
+
+/**
+ * Attend une place de vérification et rend sa libération. Le train passe avant les branches : tant qu'il attend (marqueur
+ * posé ici), une branche ne prend pas la place qui se libère (coordination.mjs, trainWaiting). Le train n'attend ainsi que la
+ * fin des vérifications en cours, jamais derrière celles qui arrivent.
+ */
+export async function prendrePlace({ dir, branche, expected, train = false, say = () => {}, note = () => {}, pause = 10_000 }) {
+  const slots = suiteSlots(dir);
+  let release;
+  let told;
+  try {
+    for (;;) {
+      const laisse = !train && trainWaiting(dir);
+      if (!laisse) for (const file of slots) if ((release = tryLock(file, { branche, finPrevue: iso(Date.now() + expected) }))) break;
+      if (release) return release;
+      if (train) markTrainWaiting(dir, true);
+      const holders = slots.map((f) => lockHolder(f)).filter(Boolean);
+      const firstEnd = holders.length ? Math.min(...holders.map((h) => (h.finPrevue ? Date.parse(h.finPrevue) : Date.now() + expected))) : Date.now();
+      note({ etape: 'attente-suite', finPrevue: iso(Math.max(firstEnd, Date.now()) + expected + DUREE_FUSION_MS) });
+      const key = `${laisse}:${holders.map((h) => h.pid).join(',')}`;
+      if (told !== key) {
+        say(laisse ? `Le train attend une place de vérification : je la lui laisse (${holders.length} en cours, vers ${hhmm(firstEnd)}).` : `${holders.length} vérifications tournent déjà (${holders.map((h) => h.branche ?? '?').join(', ')}) : attente d'une place, vers ${hhmm(firstEnd)}.`);
+        told = key;
+      }
+      await sleep(pause);
+    }
+  } finally {
+    if (train) markTrainWaiting(dir, false);
+  }
 }
 
 /**
@@ -86,22 +116,7 @@ export async function runAvantFusion({ cwd = REPO, say = console.log, complete =
   say(complete ? `Suite complète de ${branche}${testsRapides ? '' : ' sans tests rapides (compilation, traductions, audit, puis tous les tests lents)'}.` : `Vérification de la branche ${branche} : contrôles express, puis les tests lents qu'elle touche.`);
   // Au plus SUITES_SIMULTANEES vérifications à la fois sur la machine, contrôles express compris :
   // trois ou quatre suites menées ensemble mettaient le processeur à 100 % (21/11/2026).
-  const slots = suiteSlots(dir);
-  let release;
-  let told;
-  for (;;) {
-    for (const file of slots) if ((release = tryLock(file, { branche, finPrevue: iso(Date.now() + expected) }))) break;
-    if (release) break;
-    const holders = slots.map((f) => lockHolder(f)).filter(Boolean);
-    const firstEnd = Math.min(...holders.map((h) => (h.finPrevue ? Date.parse(h.finPrevue) : Date.now() + expected)));
-    note({ etape: 'attente-suite', finPrevue: iso(Math.max(firstEnd, Date.now()) + expected + DUREE_FUSION_MS) });
-    const key = holders.map((h) => h.pid).join(',');
-    if (told !== key) {
-      say(`${holders.length} vérifications tournent déjà (${holders.map((h) => h.branche ?? '?').join(', ')}) : attente d'une place, vers ${hhmm(firstEnd)}.`);
-      told = key;
-    }
-    await sleep(10_000);
-  }
+  const release = await prendrePlace({ dir, branche, expected, train, say, note, pause: 10_000 });
   const started = Date.now();
   // Le travail vérifié est fixé ICI, avant tout contrôle : le certificat porte sur ce commit et cette empreinte, jamais
   // sur ce que HEAD est devenu à la fin. Un commit ou une intégration de proto/ecrans faits pendant les tests étaient
@@ -139,8 +154,10 @@ export async function runAvantFusion({ cwd = REPO, say = console.log, complete =
       failing = first.failing;
       illisible = first.illisible;
     }
-    // La place est rendue avant la relance : une autre session peut lancer sa vérification.
-    release();
+    // La place reste tenue pendant la relance : rendue avant, une autre vérification démarrait en même temps et la relance
+    // (jusqu'à dix fichiers Electron) tombait sur une machine saturée, au plafond de 20 min (6/12/2026 : assistant-ordre-parcours,
+    // 1 200 s à chaque passage, la branche écartée et tout le lot refait, une heure de plus). La relance qui confirme un échec
+    // se fait dans les conditions les plus calmes possibles ; la place est rendue juste après (finally).
     const { flaky, failures } = await rerunAlone(failing.filter((f) => f.endsWith('js')), { cwd, say, prefix: 'avant-fusion-relance' });
     if (illisible) failures.push({ file: '(sortie illisible)', details: [{ name: 'diagnostic', error: illisible }] });
     if (failures.length) {

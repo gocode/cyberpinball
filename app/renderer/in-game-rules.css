@@ -1,0 +1,118 @@
+/* Règles du jeu en partie (in-game-rules.js) : la zone de l'écran choisi couverte d'un fond opaque,
+   la page en grand, en bas ce que font les boutons. Les pages elles-mêmes : rules-page.css, guide.css. */
+
+.rules-turn {
+  --bg: var(--void);
+  --quiet: var(--ink-muted);
+  --accent: var(--signal);
+  --line: var(--line-soft);
+  padding: 0;
+}
+
+.rules {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  overflow: hidden;
+  background: var(--fond-ambiance);
+  background-color: var(--void);
+}
+
+/* Les pages sont dessinées pour le livret, où les marges intérieures comptent dans les dimensions
+   (frontend.css, que cette fenêtre ne charge pas) : sans cela, le texte du guide sort de son écran. */
+.rules * {
+  box-sizing: border-box;
+}
+
+/* La place d'une page : les cqmin de rules-page.css se comptent sur elle. */
+.rules-stage {
+  position: relative;
+  min-height: 0;
+  container-type: size;
+}
+
+/* Une carte, et sa source en dessous : rien ne la recouvre. */
+.rules-card {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding-top: 2cqmin;
+}
+
+.rules-media {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.rules-card .help-caption {
+  position: static;
+  background: none;
+}
+
+.rules-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 6cqmin;
+  text-align: center;
+  font-size: max(4cqmin, 2.4vmin);
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+/* Les boutons : sur autant de lignes qu'il en faut, jamais sous 20 px à 1080. */
+.rules-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(30 * var(--u));
+  padding: calc(18 * var(--u)) calc(30 * var(--u));
+  border-top: 1px solid var(--line-strong);
+  background: var(--scrim-strong);
+  font-size: max(calc(24 * var(--u)), 1.86vmin);
+  line-height: 1.3;
+}
+
+.rules-help {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em 1.6em;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rules-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.5em;
+}
+
+.rules-key b {
+  font-weight: 600;
+  color: var(--signal);
+}
+
+.rules-key span {
+  color: var(--ink);
+}
+
+.rules-counter {
+  flex: none;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--meta);
+}

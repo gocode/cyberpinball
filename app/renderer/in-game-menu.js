@@ -311,6 +311,7 @@ window.cyberInGame.onState((s) => {
   state = s;
   renderFrame(s.frame);
   renderPanel(s);
+  renderRules(s.rules, box());
   document.body.classList.toggle('dirty', Boolean(s.dirty));
 });
 

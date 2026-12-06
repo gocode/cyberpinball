@@ -2,10 +2,13 @@
 <html lang="fr">
   <head>
     <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' cyber-media:; media-src cyber-media:" />
     <title data-i18n>Cyber Pinball — Réglages en partie</title>
     <link rel="stylesheet" href="theme.css" />
     <link rel="stylesheet" href="in-game-menu.css" />
+    <link rel="stylesheet" href="rules-page.css" />
+    <link rel="stylesheet" href="guide.css" />
+    <link rel="stylesheet" href="in-game-rules.css" />
   </head>
   <body>
     <div id="frame" class="dmd-frame" hidden>
@@ -37,9 +40,23 @@
         </section>
       </div>
     </div>
+    <div id="rules-zone" class="zone" hidden>
+      <div id="rules-turn" class="turn rules-turn">
+        <section class="rules">
+          <div id="rules-stage" class="rules-stage"></div>
+          <footer class="rules-foot">
+            <ul id="rules-help" class="rules-help"></ul>
+            <p id="rules-counter" class="rules-counter"></p>
+          </footer>
+        </section>
+      </div>
+    </div>
     <script src="i18n.js"></script>
     <script src="icons.js"></script>
     <script src="scroll-keeper.js"></script>
+    <script src="rules-page.js"></script>
+    <script src="guide.js"></script>
+    <script src="in-game-rules.js"></script>
     <script src="in-game-menu.js"></script>
   </body>
 </html>

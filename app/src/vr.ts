@@ -25,8 +25,10 @@ import {
   normalizeVrAudioChoice,
   VR_AUDIO_AUTO,
   vrReadiness,
+  withHeadsetRulesButton,
   withoutQualityPreset,
   writeFileAtomic,
+  type CabinetButtons,
   type VpxSetting,
   type VrMode,
   type VrReadiness,
@@ -153,7 +155,7 @@ export interface VrGame {
  * double d'une partie entre amis). Le double est déjà une copie à part : il est réécrit sur place
  * (`inPlace`). Sinon, l'INI de la partie est <données>\vr\VPinballX.ini.
  */
-export function prepareVrGame(opts: { dataDir: string; baseIni: string; qualityIni?: string; tableFile: string; inPlace: boolean; mirror?: boolean }): VrGame {
+export function prepareVrGame(opts: { dataDir: string; baseIni: string; qualityIni?: string; tableFile: string; inPlace: boolean; mirror?: boolean; buttons?: CabinetButtons }): VrGame {
   const target = opts.inPlace ? opts.baseIni : vrIniFile(opts.dataDir);
   const previous = readTextIfExists(vrIniFile(opts.dataDir)) || undefined;
   const script = readVpxScript(opts.tableFile);
@@ -167,7 +169,8 @@ export function prepareVrGame(opts: { dataDir: string; baseIni: string; qualityI
   // Les valeurs d'un pré-réglage de qualité (qualite-vpx.ts) restent sur les écrans : le casque a son profil (vr-profil.ts).
   const plan = planVrIni(withoutQualityPreset(base, readQualityState(opts.dataDir, opts.qualityIni ?? opts.baseIni)?.written), previous, { addBackglass, mirror: Boolean(opts.mirror) });
   fs.mkdirSync(path.dirname(target), { recursive: true });
-  writeFileAtomic(target, plan.text);
+  // Dans le casque, le bouton « Afficher les règles » ouvre la page de VPX (ingamerules.ts).
+  writeFileAtomic(target, withHeadsetRulesButton(plan.text, opts.buttons));
   return { ini: target, room, backglassDisplays, addBackglass, changes: formatChanges(plan.changes), carried: plan.carried, baseText: base };
 }
 
