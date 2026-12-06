@@ -49,6 +49,7 @@ export type NoticeKind =
   | 'team-reply'
   | 'program-open'
   | 'stereo-flat'
+  | 'rom-not-started'
   | 'room-mention'
   | 'room-line'
   | 'room-report'
@@ -205,6 +206,10 @@ export const NOTICE_RULES: Readonly<Record<NoticeKind, NoticeRule>> = {
   // Une partie lancée en relief NVIDIA qui se joue à plat (anaglyph-menu.ts, prepareGame) : la raison par-dessus VPX,
   // sinon le joueur ne voit qu'une table sans relief (PinCab, 25/11/2026 : 3D Fix Manager resté ouvert). Une fois par raison et par heure.
   'stereo-flat': { priority: 5, ttlMs: 10 * MIN, quietMs: 60 * MIN, icon: 'alert', tone: 'warning', act: { type: 'activity' }, away: true, journal: false },
+  // La ROM de la table n'a pas démarré (romstart.ts, lue dans vpinball.log pendant la partie) : VPX reste ouvert sur
+  // une table muette, sans DMD (Twilight Zone d'un joueur, 05/12/2026 : tz_94ch absente). Par-dessus VPX, dès que le
+  // journal le dit ; à la sortie, l'écran de la table donne le fichier et le correctif. Une fois par table et par ROM.
+  'rom-not-started': { priority: 3, ttlMs: 10 * MIN, quietMs: MIN, icon: 'alert', tone: 'error', act: { type: 'activity' }, away: true, journal: false },
   'idea-shipped': { priority: 12, ttlMs: 24 * 60 * MIN, quietMs: MIN, icon: 'sparkle', tone: 'ok', act: { type: 'my-profile' }, sound: 'news' },
   // L'équipe répond à un rapport ou à une proposition du joueur (feedback-threads.ts) : partout, comme
   // un message d'ami ; un clic ouvre l'échange (team-threads-menu.ts).
@@ -514,6 +519,11 @@ export function noticeText(kind: NoticeKind, stored: readonly NoticeEvent[], opt
     case 'stereo-flat':
       // `subject` : la raison (titre du manque, nvidia3dVisionIssues).
       return fit({ title: t('Partie à plat, sans relief'), detail: events[events.length - 1]!.subject ?? '' });
+    case 'rom-not-started': {
+      // `subject` : la ROM ; `extra` : les fichiers que PinMAME n'a pas trouvés (vide s'il n'en a nommé aucun).
+      const last = events[events.length - 1]!;
+      return fit({ title: t('La ROM « {rom} » n’a pas démarré', { rom: last.subject ?? '' }), detail: last.extra ? t('Manque dans son zip : {files}', { files: last.extra }) : t('Ferme la table : la suite te dit quoi faire') });
+    }
     case 'idea-shipped':
       // `subject` : le titre de la proposition.
       return fit(one ? { title: t('Ton idée est arrivée dans Cyber Pinball'), ...(one.subject ? { detail: subject(one) } : {}) } : { title: tn(n, '{n} de tes idées est arrivée dans Cyber Pinball', '{n} de tes idées sont arrivées dans Cyber Pinball'), detail: subjectList(events.map(subject)) });
@@ -573,6 +583,8 @@ function digestPart(kind: NoticeKind, n: number): string {
       return tn(n, '{n} programme ouvert', '{n} programmes ouverts');
     case 'stereo-flat':
       return tn(n, '{n} partie à plat', '{n} parties à plat');
+    case 'rom-not-started':
+      return tn(n, '{n} ROM non démarrée', '{n} ROM non démarrées');
     case 'idea-shipped':
       return tn(n, '{n} idée arrivée', '{n} idées arrivées');
     case 'team-reply':

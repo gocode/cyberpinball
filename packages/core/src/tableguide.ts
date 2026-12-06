@@ -172,6 +172,8 @@ export interface GuideView {
   aspect: number;
   /** Adresse de l'image du plateau à plat ; sans elle, le plateau est dessiné (schema). */
   image?: string;
+  /** Vue de la table avec ses objets (média « Plateau »), calée sur image par le rendu (guide-calage.js). */
+  vue?: { url: string; video: boolean };
   schema?: PlacedGuide['schema'];
   shots: { n: string; name: string; x: number; y: number; lit: boolean; detail?: string }[];
   bats: PlacedGuide['bats'];
@@ -179,7 +181,7 @@ export interface GuideView {
 }
 
 /** Pages du guide placé : le plateau, tous ses coups (allumés ceux de la page, avec leur précision), les tirs de la page. */
-export function guideViews(placed: PlacedGuide, opts: { image?: string; french: boolean }): GuideView[] {
+export function guideViews(placed: PlacedGuide, opts: { image?: string; vue?: GuideView['vue']; french: boolean }): GuideView[] {
   const g = placed.guide;
   return g.pages.map((page, index) => ({
     kind: 'guide' as const,
@@ -194,6 +196,7 @@ export function guideViews(placed: PlacedGuide, opts: { image?: string; french: 
     height: placed.height,
     aspect: placed.width / placed.height,
     image: opts.image,
+    vue: opts.image ? opts.vue : undefined,
     schema: opts.image ? undefined : placed.schema,
     shots: Object.entries(placed.shots).map(([n, s]) => ({ n, name: s.name, x: s.x, y: s.y, lit: page.shots?.[n] !== undefined, detail: page.shots?.[n] })),
     bats: placed.bats,

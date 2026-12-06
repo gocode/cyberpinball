@@ -104,6 +104,7 @@ import { planOwnFolder } from './tableversions';
 import { findTableIni } from './vpx-settings';
 import { hasOwnCabinetView, importedViewFinding, touchesCabinetView } from './tableview';
 import { povViewFinding } from './povview';
+import { wideCabinetViewFinding } from './cabinet-fov';
 import { originFramingHolds, originFramingOf, withOriginFraming, withoutOriginFraming } from './origin-framing';
 import { EDGE_LABELS } from './layout';
 import { orientationFinding, type PlayfieldOrientation } from './sync';
@@ -186,6 +187,7 @@ export const FINDING_CODES = [
   'pupLog',
   'pupPackDisabled',
   'pupPackDisabledScript',
+  'cabinetViewWide',
   'originFraming',
   'manualView',
   'importedView',
@@ -972,12 +974,15 @@ export function diagnose(entry: TableEntry, ctx: DoctorContext): Finding[] {
   // 7. Direction of the game changed by the table's .ini, otherwise the manual framing it imposes (often shipped with it).
   // Cadrage de l'installation d'origine figé pour cette table (origin-framing.ts) : il passe avant tout le reste, tant
   // que la fenêtre du playfield a la forme d'alors.
-  const origin = originFramingFinding(entry, ctx.orientation);
-  const orientation = !origin && ctx.orientation && tableOrientationFinding(entry.file, ctx.orientation);
-  const manual = origin || orientation || manualViewFinding(entry.file) || importedViewFinding(entry.file, ctx.orientation);
+  // Vue de borne enregistrée dans la table à champ de vision démesuré (cabinet-fov.ts) : un défaut certain, réparé avant
+  // la partie ; elle passe avant le cadrage d'origine qui la figerait.
+  const wide = wideCabinetViewFinding(entry, ctx.orientation);
+  const origin = wide ? undefined : originFramingFinding(entry, ctx.orientation);
+  const orientation = !origin && !wide && ctx.orientation && tableOrientationFinding(entry.file, ctx.orientation);
+  const manual = wide || origin || orientation || manualViewFinding(entry.file) || importedViewFinding(entry.file, ctx.orientation);
   if (manual) findings.push(manual);
   // Point de vue fourni avec la table (fichier POV, povview.ts), sauf si son .ini la met déjà de travers.
-  const pov = orientation ? undefined : povViewFinding(entry.file, ctx.orientation);
+  const pov = orientation || wide ? undefined : povViewFinding(entry.file, ctx.orientation);
   if (pov) findings.push(pov);
 
   // 7 bis. Screens placed for this table only (VPX menu, "Save as Table Override"),
@@ -1998,7 +2003,7 @@ export function repairScriptAfterStop(entry: TableEntry, ctx: DoctorContext, ops
  * 25 October 2026: game played without the .vbs that switches the pack on), and a table that the core.vbs
  * stops does not start (Back to the Future, 30 October 2026: vpmInit called twice).
  */
-export const PUP_PLAY_REPAIRS: readonly Finding['code'][] = ['backglassEmpty', 'scriptCoreCompat', 'flexImagesLate', 'importedView', 'povView', 'dmdDesktopOption','pupPackDisabledScript', 'pupNested', 'pupMissing', 'scriptPatchStale', 'pupDisabledByScript', 'pupNotLoaded', 'pupCaptureUnseen', 'pupOptionNotApplied', 'pupOptionUnsuited', 'pupOptionMismatch', 'pupNoScreens', 'pupHidesDmd', 'pupDmdInBackglass', 'pupDmdBackToBackglass', 'pupPlaylistOrder', 'pupFileNames', 'dmdColorsMisnamed', 'altsoundCrash'];
+export const PUP_PLAY_REPAIRS: readonly Finding['code'][] = ['backglassEmpty', 'scriptCoreCompat', 'flexImagesLate', 'cabinetViewWide', 'importedView', 'povView', 'dmdDesktopOption','pupPackDisabledScript', 'pupNested', 'pupMissing', 'scriptPatchStale', 'pupDisabledByScript', 'pupNotLoaded', 'pupCaptureUnseen', 'pupOptionNotApplied', 'pupOptionUnsuited', 'pupOptionMismatch', 'pupNoScreens', 'pupHidesDmd', 'pupDmdInBackglass', 'pupDmdBackToBackglass', 'pupPlaylistOrder', 'pupFileNames', 'dmdColorsMisnamed', 'altsoundCrash'];
 
 /**
  * Repairable findings of PUP_PLAY_REPAIRS for this table. Without a known script (outdated
@@ -2029,11 +2034,14 @@ export function pupPlayRepairs(entry: TableEntry, ctx: DoctorContext): Finding[]
   if (desktopDmd) found.push(desktopDmd);
   if (script && !('error' in script)) found.push(...dmdColorFindings(entry.folder, script, ctx), ...altsoundFindings(entry.folder, script));
   found.push(...checkPup(entry, { ...ctx, script, vpxLog: undefined }, override));
+  // Vue de borne démesurée enregistrée dans la table (cabinet-fov.ts) : le cadrage de la borne, avant tout autre cadrage.
+  const wide = wideCabinetViewFinding(entry, ctx.orientation);
+  if (wide) found.push(wide);
   // Framing set for the table in its old installation (tableview.ts): only when the direction of the game is checked.
-  const view = ctx.orientation && !manualViewFinding(entry.file) ? importedViewFinding(entry.file, ctx.orientation) : undefined;
+  const view = ctx.orientation && !wide && !manualViewFinding(entry.file) ? importedViewFinding(entry.file, ctx.orientation) : undefined;
   if (view) found.push(view);
   // Point de vue fourni avec la table (povview.ts) : seulement quand rien n'est choisi pour elle et le sens est vérifié.
-  const pov = ctx.orientation && !view ? povViewFinding(entry.file, ctx.orientation) : undefined;
+  const pov = ctx.orientation && !view && !wide ? povViewFinding(entry.file, ctx.orientation) : undefined;
   if (pov) found.push(pov);
   return found.filter((f) => f.fix && PUP_PLAY_REPAIRS.includes(f.code));
 }
