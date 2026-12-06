@@ -975,6 +975,22 @@ export function zoneSwitchKeys(source: ButtonsSource): string[] {
   return [...new Set([...magna.previous, ...magna.next, ZONE_KEY])].filter((k) => !taken.has(k));
 }
 
+/** Cette borne a-t-elle au moins un MagnaSave libre pour la bascule des zones (autre que F6) ? Sans liste (hôte de test), oui. */
+export function hasZoneMagna(zoneKeys: readonly string[] | undefined): boolean {
+  return zoneKeys === undefined || zoneKeys.some((k) => k !== ZONE_KEY);
+}
+
+/**
+ * Un texte d'aide qui annonce MagnaSave, dit juste pour cette borne : quand les deux MagnaSave sont
+ * Valider et Retour de l'interface (étape « Boutons de l'interface »), il ne reste que F6, et l'aide
+ * ne promet plus un bouton qui n'agit pas (6/12/2026 : « MagnaSave : onglet suivant » sur une borne
+ * dont les MagnaSave quittent l'écran). « MagnaSave ou F6 » devient « F6 », « MagnaSave » seul aussi.
+ */
+export function zoneGestureText(text: string, zoneKeys: readonly string[] | undefined): string {
+  if (hasZoneMagna(zoneKeys)) return text;
+  return text.replace(/MagnaSave (?:ou|or) F6/g, 'F6').replace(/MagnaSave(?: (?:gauche|droit|left|right))?/g, 'F6');
+}
+
 /**
  * Touche de la pré-écoute (import du Juke-box) : le MagnaSave droit, lu comme sur la roue, tant que le
  * gauche reste là pour changer de zone. Sinon aucune : le droit garde la bascule des zones.

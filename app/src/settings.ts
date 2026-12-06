@@ -19,6 +19,7 @@ import {
   navigationKeys,
   buttonKeys,
   zoneSwitchKeys,
+  zoneGestureText,
   vpxActionLabel,
   withoutButtonKeys,
   edgeRotation,
@@ -1468,11 +1469,14 @@ function view() {
     pending: pending.view(),
     hints: s.panel
       ? t('Flippers : choisir · Valider : confirmer · Retour : annuler')
-      : t('Flippers : se déplacer · Valider : {start} · Retour : {exit} · Suppr : {reset} · Tab : onglet · MagnaSave : faire défiler le détail', {
-          start: s.cursor === -1 ? t('changer d’onglet') : t('modifier'),
-          exit: s.tab === 'advanced' && s.section !== undefined ? t('revenir aux sections') : t('fermer'),
-          reset: s.tab === 'rom' ? t('valeur d’origine') : t('valeur par défaut'),
-        }),
+      : zoneGestureText(
+          t('Flippers : se déplacer · Valider : {start} · Retour : {exit} · Suppr : {reset} · Tab : onglet · MagnaSave : faire défiler le détail', {
+            start: s.cursor === -1 ? t('changer d’onglet') : t('modifier'),
+            exit: s.tab === 'advanced' && s.section !== undefined ? t('revenir aux sections') : t('fermer'),
+            reset: s.tab === 'rom' ? t('valeur d’origine') : t('valeur par défaut'),
+          }),
+          [...KEYS.detailUp, ...KEYS.detailDown],
+        ),
   };
 }
 

@@ -41,6 +41,7 @@ export const messages: Record<string, string> = {
   'Retirer des favoris': 'Remove from favourites',
   'Ajouter aux favoris': 'Add to favourites',
   'Elle quitte la collection Favoris': 'It leaves the Favourites collection',
+  'Elle rejoint la collection Favoris': 'It joins the Favourites collection',
   'Elle rejoint la collection Favoris : MagnaSave sur la roue': 'It joins the Favourites collection: MagnaSave on the wheel',
   'Afficher sur la roue': 'Show on the wheel',
   'Ajouter à une collection': 'Add to a collection',

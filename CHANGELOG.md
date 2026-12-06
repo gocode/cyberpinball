@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.6
 
+### 0.2.6-essai.57 · 2026-12-06
+
+- Les aides ne promettent plus un MagnaSave qui n'agit pas : sur une borne dont les deux MagnaSave sont Valider et Retour (étape "Boutons de l'interface"), les bandeaux et repères des écrans (onglets des joueurs, des classements et des tables du jour, liste et actions, texte à faire défiler, réglages) annoncent F6 au lieu de MagnaSave, et la fiche d'une table n'annonce plus "MagnaSave sur la roue" pour les favoris. Les flippers, Valider et Retour suffisent toujours à changer d'onglet.
+
 ### 0.2.6-essai.56 · 2026-12-06
 
 - Demande de fiche en français : elle part de Valider, présent sur toutes les bornes. Là où les MagnaSave servent à Valider et Retour, la page annonçait un MagnaSave qui ne demandait rien. L’écran « Ce qui part » dit comment envoyer.

@@ -303,6 +303,8 @@ import { repairMojibake,
   rememberFraming,
   rememberOriginCatchUp,
   catchUpContext,
+  zoneGestureText,
+  hasZoneMagna,
 } from '@cyberpinball/core';
 import { createCreditsMenu, type CreditsDepth } from './credits-menu';
 import { createFollowMenu } from './follow-menu';
@@ -3135,7 +3137,7 @@ export function createLibrary(host: LibraryHost) {
     const on = isFavorite(table.info);
     return {
       label: on ? t('Retirer des favoris') : t('Ajouter aux favoris'),
-      detail: on ? t('Elle quitte la collection Favoris') : t('Elle rejoint la collection Favoris : MagnaSave sur la roue'),
+      detail: on ? t('Elle quitte la collection Favoris') : hasZoneMagna(host.zoneKeys?.()) ? t('Elle rejoint la collection Favoris : MagnaSave sur la roue') : t('Elle rejoint la collection Favoris'),
       icon: 'star',
       key: 'favorite',
       door: 'sheet.favorite',
@@ -6266,6 +6268,7 @@ export function createLibrary(host: LibraryHost) {
    */
   function appCommands(built: Built, zone: ReturnType<typeof zoneView>): { key: string; text: string; act?: UiAction }[] {
     const desk = host.landscape?.() ?? false;
+    const gesture = (key: string) => zoneGestureText(key, host.zoneKeys?.());
     const inList = zone?.active === 'list';
     const extra = inList ? (built.listCommands ?? []) : [];
     const said = (c: { key: string; desk: string; text: string }) => ({ key: desk ? c.desk : c.key, text: c.text });
@@ -6277,7 +6280,7 @@ export function createLibrary(host: LibraryHost) {
     ];
     // Le MagnaSave droit écoute (pré-écoute) : la bascule des zones est le gauche, le bandeau le dit.
     const rightTaken = (built.listCommands ?? []).some((c) => c.key === t('MagnaSave droit'));
-    if (zone) out.push({ key: desk ? 'F6' : rightTaken ? t('MagnaSave gauche') : 'MagnaSave', text: inList ? t('actions') : t('la liste'), act: { type: 'zone' } });
+    if (zone) out.push({ key: desk ? 'F6' : gesture(rightTaken ? t('MagnaSave gauche') : 'MagnaSave'), text: inList ? t('actions') : t('la liste'), act: { type: 'zone' } });
     out.push({ key: desk ? t('Échap') : t('Retour'), text: inList ? t('sortir de la liste') : t('revenir'), act: inList ? { type: 'zone' } : { type: 'back' } });
     return out;
   }
@@ -6302,7 +6305,7 @@ export function createLibrary(host: LibraryHost) {
       position: active === 'list' ? zones.list.indexOf(cursor) + 1 : undefined,
       total: zones.list.length,
       letter: active === 'list' ? zoneMemory.letter : undefined,
-      tag: active === 'list' ? { key: t('Retour'), text: t('Sortir de la liste') } : { key: 'MagnaSave', text: t('Revenir à la liste') },
+      tag: active === 'list' ? { key: t('Retour'), text: t('Sortir de la liste') } : { key: zoneGestureText('MagnaSave', host.zoneKeys?.()), text: t('Revenir à la liste') },
     };
   }
 
@@ -6686,7 +6689,7 @@ export function createLibrary(host: LibraryHost) {
             key: read.key,
             active: read.active,
             move: read.move,
-            tag: read.active ? { key: t('Retour'), text: t('Revenir aux actions') } : { key: 'MagnaSave', text: t('Faire défiler le texte') },
+            tag: read.active ? { key: t('Retour'), text: t('Revenir aux actions') } : { key: zoneGestureText('MagnaSave', host.zoneKeys?.()), text: t('Faire défiler le texte') },
           }
         : undefined,
       // Dans le texte, aucune action n'est choisie : le cadre du texte porte le choix.
@@ -6696,7 +6699,7 @@ export function createLibrary(host: LibraryHost) {
       pending: busy ? undefined : pending.view(),
       editor: editorView,
       pages: screen.kind === 'pages' ? pagesView(screen) : undefined,
-      hint: screen.kind === 'pages'
+      hint: zoneGestureText(screen.kind === 'pages'
         ? built.actions.some((a) => a.key === 'sheet:request')
           ? t('Valider : demander la fiche en français · Flippers : tourner les pages · Retour : à la fiche')
           : built.actions.length > 1
@@ -6718,7 +6721,7 @@ export function createLibrary(host: LibraryHost) {
             : built.listStart
             ? t('Flippers : parcourir, tenus pour aller vite · Valider ou Entrée : {start} · Retour ou Échap : sortir de la liste · MagnaSave ou F6 : actions de l’écran', { start: built.listStart })
             : t('Flippers : parcourir, tenus pour aller vite · Valider ou Entrée : confirmer · Retour ou Échap : sortir de la liste · MagnaSave ou F6 : actions de l’écran')
-          : `${built.hint ?? t('Flippers ou Tab : choisir · Valider ou Entrée : confirmer · Retour ou Échap : revenir · souris')}${zone ? ` · ${t('MagnaSave ou F6 : la liste')}` : readingOn ? ` · ${t('MagnaSave ou F6 : le texte')}` : ''}`,
+          : `${built.hint ?? t('Flippers ou Tab : choisir · Valider ou Entrée : confirmer · Retour ou Échap : revenir · souris')}${zone ? ` · ${t('MagnaSave ou F6 : la liste')}` : readingOn ? ` · ${t('MagnaSave ou F6 : le texte')}` : ''}`, host.zoneKeys?.()),
     };
   }
 

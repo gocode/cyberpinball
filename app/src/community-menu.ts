@@ -43,6 +43,7 @@ import {
   type OnlineGroup,
   type OnlinePlayer,
   type TableEntry,
+  zoneGestureText,
 } from '@cyberpinball/core';
 import type { Action, Built, ProvidedSystemItem, Row, Section } from './library';
 import type { PlayerStanding } from './rankings-menu';
@@ -485,7 +486,7 @@ export function createCommunityMenu(host: CommunityMenuHost): CommunityMenu {
             problem
               ? { text: t('{filter} : {reason}', { filter: filterLabel(shownFilter), reason: problem }), detail: shownFilter === 'nearby' ? t('Le réactiver : Partage et réseau') : t('Le choisir : Mon profil › Modifier mon profil › Mon pays'), icon: 'info', tone: 'quiet' }
               : list.length
-                ? { text: t('Personne pour ce filtre en ce moment'), detail: t('MagnaSave : onglet suivant'), icon: 'info', tone: 'quiet' }
+                ? { text: t('Personne pour ce filtre en ce moment'), detail: zoneGestureText(t('MagnaSave : onglet suivant'), host.zoneKeys()), icon: 'info', tone: 'quiet' }
                 : { text: t('Aucun joueur connu pour l’instant'), detail: t('La liste se remplit à mesure que les bornes se signalent'), icon: 'info', tone: 'quiet' },
           ],
         });
