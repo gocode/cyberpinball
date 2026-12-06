@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.6
 
+### 0.2.6-essai.62 · 2026-12-06
+
+- On a cabinet whose two MagnaSave buttons are Confirm and Back, help texts no longer mention MagnaSave or F6 (useless on a pincab): screen banners (tabs, list, settings) keep only the flippers, Confirm and Back, and the "Back to the list" and "Scroll the text" markers speak of the flippers.
+- Administration console: a "Train" tab shows merging and publishing live (current train and its batch, check slots, branch queue, set-aside or conflicting branches, planning with expected times, log), refreshed every 2 seconds. `node scripts/train-vue.mjs` prints the same state in a terminal.
+
 ### 0.2.6-essai.61 · 2026-12-06
 
 - Table rules during a game: the "Show rules" button (advanced buttons), a new "Game rules" line in the in-game menu, or the Coin button held for one second (the table gets a credit on the way). The game pauses while you read.

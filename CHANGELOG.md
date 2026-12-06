@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.6
 
+### 0.2.6-essai.62 · 2026-12-06
+
+- Sur une borne dont les deux MagnaSave sont Valider et Retour, les aides n'annoncent plus ni MagnaSave ni F6 (inutile sur un pincab) : les bandeaux des écrans (onglets, liste, réglages) ne gardent que les flippers, Valider et Retour, et les repères "Revenir à la liste" et "Faire défiler le texte" parlent des flippers.
+- Console d'administration : un onglet "Train" montre en direct la fusion et la publication (train en cours et son lot, places de vérification, file des branches, branches écartées ou en conflit, planning avec heures prévues, journal), relu toutes les 2 secondes. `node scripts/train-vue.mjs` donne le même état dans un terminal.
+
 ### 0.2.6-essai.61 · 2026-12-06
 
 - Les règles de la table en pleine partie : le bouton « Afficher les règles » (boutons avancés), une nouvelle ligne « Règles du jeu » dans le menu en partie, ou le bouton Crédit maintenu une seconde (un crédit est ajouté à la table au passage). La partie se met en pause le temps de la lecture.
