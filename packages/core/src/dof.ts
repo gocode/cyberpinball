@@ -1237,8 +1237,13 @@ export function wledLedCount(leds: CabinetLeds): number {
   return Math.max(0, ...wledSegments(leds).map((g) => g.start + g.length));
 }
 
-/** Ce qui empêche d'écrire Cabinet.xml (liste vide : on peut). */
-export function ledProblems(leds: CabinetLeds): string[] {
+/**
+ * Ce qui empêche d'écrire Cabinet.xml (liste vide : on peut).
+ * `dofOutputs: false` : on ne pilote que le port série, sans DOF. La sortie DOF ne sert qu'à écrire Cabinet.xml ;
+ * un Cabinet.xml écrit à la main (toutes les sorties à 1 faute de correspondance avec les toys) n'empêche pas de piloter les bandes.
+ */
+export function ledProblems(leds: CabinetLeds, options: { dofOutputs?: boolean } = {}): string[] {
+  const dofOutputs = options.dofOutputs !== false;
   const problems: string[] = [];
   if (ledsOnBoard(leds.controller)) {
     problems.push(t('{controller} : les bandes se décrivent dans l’outil de la carte, DOF les y lit ; Cyber Pinball n’a rien à écrire.', { controller: DOF_CONTROLLERS[leds.controller].label }));
@@ -1258,9 +1263,9 @@ export function ledProblems(leds: CabinetLeds): string[] {
     names.add(s.name.trim());
     if (!Number.isInteger(s.output) || s.output < 1 || s.output > max) problems.push(t('« {name} » : sortie {n} hors de 1 à {max}.', { name: s.name, n: s.output, max }));
     if (stripLedCount(s) < 1) problems.push(t('« {name} » : aucune LED.', { name: s.name }));
-    if (outputs.has(s.dofOutput)) problems.push(t('Sortie DOF {n} donnée à deux bandes.', { n: s.dofOutput }));
+    if (dofOutputs && outputs.has(s.dofOutput)) problems.push(t('Sortie DOF {n} donnée à deux bandes.', { n: s.dofOutput }));
     outputs.add(s.dofOutput);
-    if (!Number.isInteger(s.dofOutput) || s.dofOutput < 1) problems.push(t('« {name} » : sortie DOF invalide.', { name: s.name }));
+    if (dofOutputs && (!Number.isInteger(s.dofOutput) || s.dofOutput < 1)) problems.push(t('« {name} » : sortie DOF invalide.', { name: s.name }));
     const span = stripOutputSpan(s);
     if (span > 1) {
       const last = s.output + span - 1;

@@ -113,8 +113,9 @@ function mirrorWanted() {
 
 /**
  * Une fenêtre en paysage (le fronton) dans une place en portrait : l'image est tournée d'un quart de tour
- * pour remplir la place, et on pivote le téléphone pour la lire. Si la page passe en paysage (téléphone
- * pivoté, verrou accordé), la place est plus large que haute : l'image est alors droite (mirrorLockOrientation).
+ * pour remplir la place, et on pivote le téléphone pour la lire (la page reste verrouillée en portrait,
+ * mirrorLockOrientation). Si la page passe quand même en paysage, la place est plus large que haute :
+ * l'image est alors droite.
  */
 function mirrorTurns(landscape, areaW, areaH) {
   return landscape && areaH > areaW;
@@ -171,17 +172,17 @@ function mirrorChoose(on) {
 }
 
 /**
- * Orientation de la page pendant le miroir : verrouillée sur celle de la fenêtre montrée, pour que la page
- * ne se retourne pas quand on pivote le téléphone. Une fenêtre en paysage (le fronton) : paysage, et on
- * pivote le téléphone pour la lire ; une fenêtre en portrait (TikTok sur le playfield) : portrait. Hors miroir : libre.
- * Android n'accorde le verrou qu'en plein écran, iOS jamais : sans verrou, la place s'adapte toute seule
- * (image tournée d'un quart de tour dans une page en portrait, droite dans une page en paysage ; mirrorTurns).
+ * Orientation de la page pendant le miroir : toujours verrouillée en portrait, pour que la page ne se
+ * retourne pas quand on pivote le téléphone. Une fenêtre en paysage (le fronton, 16:9) est dessinée
+ * tournée d'un quart de tour, au maximum de la place (mirrorPaint) : on pivote le téléphone pour la
+ * lire, la page ne bouge pas. Hors miroir : libre. Android n'accorde le verrou qu'en plein écran, iOS
+ * jamais ; sans verrou, si la page passe en paysage, l'image est droite (mirrorTurns).
  */
 function mirrorLockOrientation() {
   try {
     const o = screen.orientation;
     if (!o) return;
-    if (mirror.choice) o.lock?.(mirror.landscape ? 'landscape' : 'portrait')?.catch?.(() => undefined);
+    if (mirror.choice) o.lock?.('portrait')?.catch?.(() => undefined);
     else o.unlock?.();
   } catch {
     // Verrou refusé ou absent.
@@ -298,7 +299,6 @@ async function mirrorFrame(m) {
         // Une autre fenêtre (ou un autre sens) : l'ancien cadrage n'a plus de sens.
         mirrorZoomReset();
         mirrorSync();
-        mirrorLockOrientation();
       }
     } else {
       bitmap.close?.();

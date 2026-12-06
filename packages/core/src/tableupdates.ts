@@ -134,7 +134,12 @@ export interface TableUpdateRecord {
   match: VersionMatch;
   /** Version écrite dans le .vpx. */
   version?: string;
-  /** Version de VPS que le joueur a choisi d'ignorer (versionKey). */
+  /**
+   * Dernière version de VPS que le joueur a vue (versionKey) : la liste ou l'écran de la table ouverts, la
+   * pastille s'éteint, même sans rien installer (06/12/2026) ; une version plus récente la rallume.
+   */
+  seen?: string;
+  /** Ancien « Ignorer cette version » (0.2.6-essai.51), lu comme `seen`. */
   ignored?: string;
 }
 
@@ -163,19 +168,23 @@ export function writeTableUpdateStore(dataDir: string, store: TableUpdateStore):
   writeFileAtomic(path.join(dataDir, TABLE_UPDATES_FILE), JSON.stringify(store, null, 1) + '\n');
 }
 
-/** Une version publiée chez VPS, telle qu'« Ignorer cette version » la retient. */
+/** Une version publiée chez VPS, telle que « vue » la retient. */
 export function versionKey(file: VpsTableFile): string {
   return `${file.version ?? ''}@${file.updatedAt ?? 0}`;
 }
 
 /**
- * Mise à jour en attente pour une table : sa provenance, sinon la version reconnue. Une version que
- * le joueur a ignorée ne revient pas ; la suivante, si.
+ * Mise à jour en attente pour une table : sa provenance, sinon la version reconnue. Elle reste dans la
+ * liste tant qu'elle n'est pas installée, vue ou non (tableUpdateSeen décide de la pastille).
  */
 export function pendingTableUpdate(db: VpsDb, record: TableUpdateRecord | undefined, source: TableSource | undefined): TableUpdate | undefined {
-  let update: TableUpdate | undefined;
-  if (source) update = tableUpdate(db, { source });
-  else if (record?.match.kind === 'found') update = tableUpdate(db, { vpsGameId: record.gameId, tableFileId: record.match.fileId, version: record.version });
-  if (update && record?.ignored === versionKey(update.latest)) return undefined;
-  return update;
+  if (source) return tableUpdate(db, { source });
+  if (record?.match.kind === 'found') return tableUpdate(db, { vpsGameId: record.gameId, tableFileId: record.match.fileId, version: record.version });
+  return undefined;
+}
+
+/** Le joueur a déjà vu cette version : plus de pastille rouge pour elle. */
+export function tableUpdateSeen(record: TableUpdateRecord | undefined, update: TableUpdate): boolean {
+  const key = versionKey(update.latest);
+  return record?.seen === key || record?.ignored === key;
 }

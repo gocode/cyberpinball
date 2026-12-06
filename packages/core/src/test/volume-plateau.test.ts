@@ -29,12 +29,14 @@ import { REPO_ROOT } from './i18n-scan';
 const keys = { previous: ['ShiftLeft'], next: ['ShiftRight'], confirm: ['Digit1'], exit: ['Escape'], up: ['ControlLeft'], down: ['ControlRight'] };
 const screen = { fingerprint: 'fp', label: '1', bounds: { x: 0, y: 0, width: 1920, height: 1080 } };
 const spot = { screen: 0, hidden: false, zone: { x: 0.3, y: 0.4, width: 0.4, height: 0.1, aspect: 4 } };
+/** Menu ouvert sur le sous-menu « Son » : c'est là que vivent les lignes de volume. */
+const soundMenu = () => ({ ...startDmdMenu(spot), page: 'sound' as const });
 const host = (over: Partial<DmdMenuHost> = {}): DmdMenuHost => ({ screens: [screen], keys, table: 'T', configuration: 'Borne', ownPlace: false, live: true, playfieldVolume: 50, ...over });
 const names = (keyCodes: string[]) => keyCodes.join('/');
 
 /** Ouvre la ligne « Volume des bruits » du menu. */
 function openVolume(h: DmdMenuHost) {
-  const s = startDmdMenu(spot);
+  const s = soundMenu();
   const panel = () => dmdMenuPanel(h, s, names);
   const line = panel().sections.flatMap((x) => x.items).find((l) => l.label === 'Volume des bruits');
   assert.ok(line, 'la ligne est dans le menu');
@@ -100,7 +102,7 @@ test('volume du plateau : la ligne du menu, aux flippers, par pas de 5, sortie q
   assert.equal(s.mode, undefined);
   assert.equal(h.playfieldVolume, 60, 'sortir ne défait rien : chaque pas est déjà gardé');
   assert.equal(s.spot.hidden, false);
-  assert.deepEqual(s.spot, startDmdMenu(spot).spot, 'la place du DMD n\'a pas bougé');
+  assert.deepEqual(s.spot, soundMenu().spot, 'la place du DMD n\'a pas bougé');
 });
 
 test('volume du plateau : aux bornes le menu ne demande rien, et sans réglage la ligne n\'existe pas', () => {
@@ -113,7 +115,7 @@ test('volume du plateau : aux bornes le menu ne demande rien, et sans réglage l
   assert.equal(dmdMenuKey(low, o.s, { code: 'ShiftLeft' }), 'handled');
   const none = host();
   delete none.playfieldVolume;
-  const labels = dmdMenuPanel(none, startDmdMenu(spot), names).sections.flatMap((x) => x.items.map((l) => l.label));
+  const labels = dmdMenuPanel(none, soundMenu(), names).sections.flatMap((x) => x.items.map((l) => l.label));
   assert.ok(!labels.includes('Volume des bruits'));
 });
 
@@ -226,7 +228,7 @@ test('volume du backglass : en direct seulement avec la sortie du backglass à e
 
 test('volume du backglass : la ligne du menu, flippers, pas de 5, bornes, téléphone, Exit referme', () => {
   const h = host({ backglassVolume: 50 });
-  const s = startDmdMenu(spot);
+  const s = soundMenu();
   const line = dmdMenuPanel(h, s, names).sections.flatMap((x) => x.items).find((l) => l.label === 'Volume de la musique et des voix');
   assert.ok(line);
   assert.equal(line.value, '50 %');
@@ -239,12 +241,12 @@ test('volume du backglass : la ligne du menu, flippers, pas de 5, bornes, télé
   assert.equal(dmdMenuKey(h, s, { code: 'Escape' }), 'handled');
   assert.equal(s.mode, undefined);
   const top = host({ backglassVolume: 200 });
-  const t = startDmdMenu(spot);
+  const t = soundMenu();
   const tl = dmdMenuPanel(top, t, names).sections.flatMap((x) => x.items).find((l) => l.label === 'Volume de la musique et des voix')!;
   dmdMenuAction(top, t, { op: 'item', index: tl.index });
   assert.equal(dmdMenuKey(top, t, { code: 'ShiftRight' }), 'handled', 'borne haute : rien à demander');
   const none = host();
-  const labels = dmdMenuPanel(none, startDmdMenu(spot), names).sections.flatMap((x) => x.items.map((l) => l.label));
+  const labels = dmdMenuPanel(none, soundMenu(), names).sections.flatMap((x) => x.items.map((l) => l.label));
   assert.ok(!labels.includes('Volume de la musique et des voix'), "sans réglage la ligne n'existe pas");
 });
 

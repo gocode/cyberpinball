@@ -25,6 +25,8 @@
 
   // Chromium ajoute « (vid:pid) » au nom Windows des périphériques USB (comme menu-audio.js).
   const USB_IDS = / \([0-9a-f]{4}:[0-9a-f]{4}\)$/i;
+  // Le rang « 2- » que Windows insère dans le nom (« Haut-parleurs (2- Realtek) ») change sans que la sortie bouge.
+  const withoutIds = (name) => name.replace(USB_IDS, '').replace(/\(\d+- /, '(');
   /** Suivi des copies : relevé, zone morte, correction de vitesse maximale, saut. */
   const SYNC_MS = 200;
   const DEAD_ZONE = 0.02;
@@ -36,7 +38,7 @@
     if (!name || !navigator.mediaDevices?.enumerateDevices) return '';
     try {
       const devices = await navigator.mediaDevices.enumerateDevices();
-      const hit = devices.find((d) => d.kind === 'audiooutput' && d.deviceId !== 'default' && d.deviceId !== 'communications' && (d.label === name || d.label.replace(USB_IDS, '') === name));
+      const hit = devices.find((d) => d.kind === 'audiooutput' && d.deviceId !== 'default' && d.deviceId !== 'communications' && (d.label === name || withoutIds(d.label) === withoutIds(name)));
       return hit ? hit.deviceId : '';
     } catch {
       return '';

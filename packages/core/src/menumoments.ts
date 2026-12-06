@@ -5,7 +5,7 @@
 // et media.js jouent ce qu'elles décident.
 
 import { t } from './i18n';
-import type { AudioRole, Cabinet, RoleId } from './model';
+import type { AudioRole, Cabinet, ObservedAudioOutput, RoleId } from './model';
 import type { GameMediaMode, MenuMediaSettings } from './mediaview';
 import { mediaMemory } from './medias';
 import { TASKBAR_CLASSES, type CoverRect, type StackedWindow } from './screencover';
@@ -264,13 +264,22 @@ export function introSound(settings: Pick<MenuMediaSettings, 'musicVolume' | 'vi
  * Windows, que le rendu retrouve parmi les sorties de Chromium ; undefined : la sortie
  * par défaut de Windows (pas de son affecté par l'assistant).
  */
-export function menuAudioOutput(cabinet: Pick<Cabinet, 'audio'> | undefined): { role: AudioRole; friendlyName: string } | undefined {
+export function menuAudioOutput(
+  cabinet: Pick<Cabinet, 'audio'> | undefined,
+  /**
+   * Sorties actives de Windows. Le nom d'une sortie change sans que son identifiant bouge (Windows
+   * ajoute « 2- » quand un second endpoint du même pilote apparaît) : le nom enregistré (lastSeen)
+   * ne désignerait plus rien pour Chromium, qui rend alors le son sur la sortie par défaut.
+   */
+  observed?: readonly Pick<ObservedAudioOutput, 'endpointId' | 'friendlyName'>[],
+): { role: AudioRole; friendlyName: string } | undefined {
   const audio = cabinet?.audio;
   if (!audio) return undefined;
   for (const role of ['backglass', 'playfield'] as const) {
     const id = audio.roles[role];
     const output = id ? audio.outputs.find((o) => o.endpointId.toLowerCase() === id.toLowerCase()) : undefined;
-    const friendlyName = output?.lastSeen?.friendlyName ?? output?.label;
+    const current = id ? observed?.find((o) => o.endpointId.toLowerCase() === id.toLowerCase())?.friendlyName : undefined;
+    const friendlyName = current ?? output?.lastSeen?.friendlyName ?? output?.label;
     if (friendlyName) return { role, friendlyName };
   }
   return undefined;

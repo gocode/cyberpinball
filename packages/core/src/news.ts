@@ -98,7 +98,7 @@ export const NEWS: readonly NewsItem[] = [
       return [
         t('Chaque table est reconnue une fois, d’après son auteur et sa version ; ensuite, la base VPS n’est relue qu’au plus deux fois par jour.'),
         t('La pastille mène de l’engrenage à « Tables › Mises à jour des tables » ; elle se voit aussi dans « Toutes les tables », sur la fiche et en partie.'),
-        t('Rien n’est téléchargé sans toi : récupère la nouvelle version, ignore-la ou corrige la version reconnue.'),
+        t('Une fois la liste vue, la pastille s’éteint, même sans rien installer ; seule une version plus récente la rallume. Rien n’est téléchargé sans toi.'),
       ];
     },
     get where() { return t('Menu système › Tables › Mises à jour des tables'); },

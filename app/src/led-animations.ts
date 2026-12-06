@@ -97,6 +97,8 @@ export interface LedAnimations {
   change(patch: Partial<LedAnimationSettings>): void;
   /** Il y a des bandes que les animations peuvent piloter (sert à l'écran de réglage). */
   available(): boolean;
+  /** Des bandes sont décrites mais refusées : ce qui les empêche (premiers problèmes, en clair) ; rien si aucune bande n'est décrite ou si tout va bien. */
+  unavailable(): string | undefined;
   /** La minuterie des images tourne. */
   readonly running: boolean;
   /** À la fermeture : plus aucune image, plus de réouverture du port. */
@@ -137,7 +139,7 @@ export function createLedAnimations(options: LedAnimationsOptions): LedAnimation
     if (!leds) return;
     if (!settings.enabled) return note('Animations des LED : coupées dans les réglages.', options.info); // i18n-ignore : journal
     if (usable()) return;
-    const problems = ledProblems(leds);
+    const problems = ledProblems(leds, { dofOutputs: false });
     const why = problems.length ? problems.slice(0, 3).join(' ') : 'aucune bande décrite.'; // i18n-ignore : journal
     note(`Animations des LED : bandes non pilotées (${leds.controller}) : ${why}`, options.log); // i18n-ignore : journal
   }
@@ -152,7 +154,7 @@ export function createLedAnimations(options: LedAnimationsOptions): LedAnimation
   /** Bandes que l'on peut piloter : décrites, sur un port, sans problème. */
   const usable = (): CabinetLeds | undefined => {
     const leds = options.leds();
-    return leds && leds.strips.length && (isDudesCabMx(leds) || (!ledsOnBoard(leds.controller) && !ledProblems(leds).length)) ? leds : undefined;
+    return leds && leds.strips.length && (isDudesCabMx(leds) || (!ledsOnBoard(leds.controller) && !ledProblems(leds, { dofOutputs: false }).length)) ? leds : undefined;
   };
 
   /** L'ouverture a démarré : ses animations LED ont leur instant de départ. */
@@ -305,6 +307,11 @@ export function createLedAnimations(options: LedAnimationsOptions): LedAnimation
       update(context);
     },
     available: () => Boolean(usable()),
+    unavailable: () => {
+      const leds = options.leds();
+      if (!leds || !leds.strips.length || usable()) return undefined;
+      return ledProblems(leds, { dofOutputs: false }).slice(0, 2).join(' ') || undefined;
+    },
     get running() {
       return timer !== undefined;
     },

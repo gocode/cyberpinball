@@ -15,6 +15,18 @@ Pinball, « Journal des versions »).
 
 ## 0.2.6
 
+### 0.2.6-essai.58 · 2026-12-06
+
+- LED du front-end : des bandes décrites par un Cabinet.xml écrit à la main (toutes à la même sortie DOF faute de correspondance avec les toys) s'allument de nouveau dans les animations ; la sortie DOF ne sert qu'à écrire Cabinet.xml.
+- Menu des animations des LED : quand des bandes sont décrites mais refusées, il dit pourquoi au lieu de "aucune bande décrite".
+- Menu en cours de partie : la liste se range en sous-menus. "Réglages du DMD" (position, taille, format, enregistrement) et "Réglages du son" (tous les volumes) ont chacun leur page ; "Retour" (ou Exit) revient à la liste principale sur la ligne qui l'avait ouverte.
+- Menu en cours de partie : nouveau sous-menu "Mode débogage" pour afficher, cacher ou changer l'écran des mesures sans quitter la partie (désactivé, compact ou détaillé).
+- Miroir du téléphone : la page reste toujours verrouillée en portrait ; un fronton en 16:9 est tourné d'un quart de tour et agrandi au maximum de la place : on pivote le téléphone pour le lire, la page ne bouge pas (elle ne passe plus en paysage). Le verrou est libéré au retour au pavé.
+- Mises à jour des tables : une fois la liste "Mises à jour des tables" ouverte, ou l'écran de mise à jour d'une table, les pastilles rouges de ces mises à jour s'éteignent partout (engrenage, "Tables", liste, "Toutes les tables", fiche, menu en partie), même sans rien installer. Les mises à jour restent listées, et seule une version plus récente chez VPS rallume la pastille. Le bouton "Ignorer cette version", devenu inutile, disparaît.
+- Son : quand Windows renomme une sortie audio (par exemple "Haut-parleurs (Realtek)" devient "Haut-parleurs (2- Realtek)"), le son du front-end et le test des haut-parleurs la retrouvent au lieu de partir sur la sortie par défaut.
+- Journal : un essai des haut-parleurs resté muet en écrit maintenant la cause (sortie introuvable, canaux ouverts, sorties vues par Chromium).
+- Le diagnostic ne se contente plus d'une autre ROM que celle que le script de la table joue : quand le script choisit sa ROM (Twilight Zone en propose trois : tz_94ch, tz_94h, tz_92), c'est celle-là qui doit être présente, sinon la ROM est signalée absente avant la partie.
+
 ### 0.2.6-essai.57 · 2026-12-06
 
 - Les aides ne promettent plus un MagnaSave qui n'agit pas : sur une borne dont les deux MagnaSave sont Valider et Retour (étape "Boutons de l'interface"), les bandeaux et repères des écrans (onglets des joueurs, des classements et des tables du jour, liste et actions, texte à faire défiler, réglages) annoncent F6 au lieu de MagnaSave, et la fiche d'une table n'annonce plus "MagnaSave sur la roue" pour les favoris. Les flippers, Valider et Retour suffisent toujours à changer d'onglet.

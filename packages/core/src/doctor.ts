@@ -901,7 +901,7 @@ export function diagnose(entry: TableEntry, ctx: DoctorContext): Finding[] {
     } else if (ctx.script.usesPinmame && ctx.script.roms.length === 0) {
       findings.push({ code: 'romUnknown', severity: 'info', title: t('ROM non vérifiée'), detail: t('La table utilise PinMAME, mais le nom de sa ROM n’apparaît pas clairement dans son script.') });
     } else if (ctx.script.usesPinmame) {
-      findings.push(...checkRom(folder, ctx.script.roms, ctx.romLibrary));
+      findings.push(...checkRom(folder, ctx.script.roms, ctx.romLibrary, !ctx.script.romUndecided));
       findings.push(...dmdColorFindings(folder, ctx.script, ctx));
       findings.push(...altsoundFindings(folder, ctx.script));
     }
@@ -3565,8 +3565,8 @@ function packHasFiles(dir: string, depth = 4): boolean {
  * table again: empty when it is there, linked, found by PinMAME's common folder or
  * provided by an alias. For the game page, which does not call the whole table diagnosis.
  */
-export function romBlockers(folder: string, roms: string[], library?: string): Finding[] {
-  return roms.length ? playBlockers(checkRom(folder, roms, library)) : [];
+export function romBlockers(folder: string, roms: string[], library?: string, chosen = false): Finding[] {
+  return roms.length ? playBlockers(checkRom(folder, roms, library, chosen)) : [];
 }
 
 /** Téléchargement officiel du redistribuable Visual C++ 2013 x64 (msvcr120.dll). */
@@ -3668,7 +3668,14 @@ function altsoundFindings(folder: string, facts: ScriptFacts): Finding[] {
   return findings;
 }
 
-function checkRom(folder: string, roms: string[], library?: string): Finding[] {
+/**
+ * `chosen`: the script picks its ROM (the first of `roms`, see chosenRomFirst): the others it names are never
+ * loaded, and having one of them is no help (Twilight Zone names tz_94ch, tz_94h and tz_92 and plays one: with
+ * only tz_92.zip at hand and tz_94ch chosen, PinMAME stops on "NOT FOUND", yet any one of them satisfied this
+ * check). Without a sure choice, any of them will do.
+ */
+function checkRom(folder: string, allRoms: string[], library?: string, chosen = false): Finding[] {
+  const roms = chosen ? allRoms.slice(0, 1) : allRoms;
   const scattered = scatteredRom(folder, roms);
   const findings = checkRomFiles(folder, roms, library, scattered);
   if (!scattered || findings.some((f) => f.code === 'romScattered')) return findings;

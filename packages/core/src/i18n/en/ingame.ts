@@ -105,6 +105,16 @@ export const messages: Record<string, string> = {
   'Place réglée pour cette table': 'Position set for this table',
   '« DMD du front-end » est réglé sur « classique » : la roue montre le média DMD de la table, sans points (Menu système > Tables > « Son et mode attente »).':
     '“Menu DMD” is set to “classic”: the wheel shows the table’s DMD media, without dots (System menu > Tables > “Sound and attract mode”).',
+  // packages/core/src/dmdplace.ts, app/src/in-game-menu.ts : sous-menus DMD, Son et Débogage
+  'Réglages du DMD': 'DMD settings',
+  'Réglages du son': 'Sound settings',
+  'Écran des mesures': 'Measurements screen',
+  Débogage: 'Debug',
+  'Réglages en partie · {page}': 'In-game settings · {page}',
+  '{previous} / {next} : choisir une ligne · {confirm} : l’ouvrir · {exit} : retour': '{previous} / {next}: choose a line · {confirm}: open it · {exit}: back',
+  'Mode débogage désactivé : plus aucune mesure à l’écran.': 'Debug mode off: no more measurements on screen.',
+  'Mesures {mode} sur l’écran {screen}. Les mesures de VPX lui-même (cadence de la table) ne viennent qu’aux parties lancées avec le mode allumé.':
+    'Measurements {mode} on the {screen} screen. VPX’s own measurements (the table’s frame rate) only come with games started while the mode was on.',
   // packages/core/src/dmdplace.ts, app/src/in-game-menu.ts : Vision 3D en partie
   'Recentrer la vue 3D': 'Recenter the 3D view',
   'Intensité de la vue 3D': '3D view intensity',

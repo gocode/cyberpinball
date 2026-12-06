@@ -1160,7 +1160,8 @@ export function createLibrary(host: LibraryHost) {
         text: table.title,
         detail: [table.manufacturer, table.year, table.version].filter(Boolean).join(' · ') || undefined,
         badges: [...(update ? [t('Mise à jour')] : []), plays ? tn(plays, 'Jouée {n} fois', 'Jouée {n} fois') : t('Jamais jouée')],
-        ...(update ? { unread: true } : {}),
+        // Vue une fois (liste ou écran de la table) : plus de pastille, l'étiquette reste.
+        ...(update && tableUpdates.isNew(table) ? { unread: true } : {}),
         action,
         pick: true,
       };
@@ -2871,7 +2872,7 @@ export function createLibrary(host: LibraryHost) {
 
     const script = kept('script', () => cachedScript(table.file, host.dataDir));
     // Seule la ROM peut empêcher de jouer (playable.ts) : la règle du médecin, sans relire la table.
-    const romMissing = kept('rom-absente', () => Boolean(script?.usesPinmame && romBlockers(table.folder, script.roms, layout()?.roms).length));
+    const romMissing = kept('rom-absente', () => Boolean(script?.usesPinmame && romBlockers(table.folder, script.roms, layout()?.roms, !script.romUndecided).length));
     // Résumé borné : une ligne par sorte présente, une pour les absentes, une pour ce qui est à
     // vérifier ; trois noms au plus par ligne. Le détail de chaque fichier est dans « Fichiers ».
     const list = (items: string[]) => (items.length > 3 ? t('{names} et {n} autres', { names: items.slice(0, 2).join(', '), n: items.length - 2 }) : items.join(', '));
@@ -3064,7 +3065,7 @@ export function createLibrary(host: LibraryHost) {
       ...((): SheetAction[] => {
         const update = guest ? undefined : tableUpdates.forTable(table);
         return update
-          ? [{ label: t('Mise à jour disponible'), detail: t('{version} : {reason}', { version: vpsVersionLabel(update.latest), reason: update.reason }), tone: 'info', attention: true, icon: 'upgrade', door: 'sheet.manage', run: () => tableUpdatesUi.openFor(table, () => openSheet(table)) }]
+          ? [{ label: t('Mise à jour disponible'), detail: t('{version} : {reason}', { version: vpsVersionLabel(update.latest), reason: update.reason }), tone: 'info', ...(tableUpdates.isNew(table) && { attention: true }), icon: 'upgrade', door: 'sheet.manage', run: () => tableUpdatesUi.openFor(table, () => openSheet(table)) }]
           : [];
       })(),
       // « Jouer ensemble… » regroupe ami et partie en direct (table-social.ts) ; sans lui, les deux entrées d'avant.
@@ -7381,6 +7382,8 @@ export function createLibrary(host: LibraryHost) {
     tablesChanged: () => tableUpdates.tablesChanged(),
     /** Nouvelle version chez VPS pour cette table (menu en partie, fiche). */
     tableUpdate: (table: TableEntry) => tableUpdates.forTable(table),
+    /** Cette mise à jour n'a pas encore été vue : sa pastille (menu en partie). */
+    tableUpdateNew: (table: TableEntry) => tableUpdates.isNew(table),
     /** L'écran de mise à jour d'une table (après une partie, depuis le menu en partie) ; son « Retour » ramène à `back`. */
     openTableUpdate: (table: TableEntry, back: () => void) => tableUpdatesUi.openFor(table, back),
     openPov: (table: TableEntry, back: () => void) => tablePov.open(table, back),

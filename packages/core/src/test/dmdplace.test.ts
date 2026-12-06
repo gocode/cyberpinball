@@ -53,11 +53,25 @@ const press = (h: DmdMenuHost, s: ReturnType<typeof startDmdMenu>, code: string,
   return out;
 };
 
-/** Rang d'une ligne du menu, par son libellé : ajouter une ligne ne décale pas les tests. */
+const PAGES = ['main', 'dmd', 'sound', 'debug'] as const;
+
+/** Rang d'une ligne du menu, par son libellé (cherchée sur toutes les pages) : ajouter une ligne ne décale pas les tests. */
 const itemOf = (h: DmdMenuHost, label: string): number => {
-  const line = dmdMenuPanel(h, startDmdMenu({ screen: 0, zone: band, hidden: false }), (c) => c[0]!).sections.flatMap((x) => x.items).find((l) => l.label === label);
-  assert.ok(line, `ligne « ${label} » au menu`);
-  return line.index;
+  for (const page of PAGES) {
+    const s = startDmdMenu({ screen: 0, zone: band, hidden: false });
+    s.page = page;
+    const line = dmdMenuPanel(h, s, (c) => c[0]!).sections.flatMap((x) => x.items).find((l) => l.label === label);
+    if (line) return line.index;
+  }
+  return assert.fail(`ligne « ${label} » au menu`);
+};
+
+/** Menu ouvert sur une page (sous-menu), le curseur sur sa première ligne. */
+const startOn = (h: DmdMenuHost, page: (typeof PAGES)[number]) => {
+  const s = startDmdMenu({ screen: 0, zone: band, hidden: false });
+  s.page = page;
+  s.item = dmdMenuPanel(h, s, (c) => c[0]!).sections.flatMap((x) => x.items)[0]!.index;
+  return s;
 };
 
 /** Une bande 4:1 de 512 × 128 en 704, 476 sur l'écran 1920 × 1080. */
@@ -171,10 +185,10 @@ test('menu en partie : « Mise à jour disponible » en tête et mise en avant, 
   assert.equal(line.label, 'Mise à jour disponible');
   assert.equal(line.value, 'version 1.1 → 1.2');
   assert.equal(line.attention, true, 'pastille tant que rien n’est demandé');
-  assert.equal(panel.sections[1]!.items[0]!.label, 'Écran', 'le menu commence toujours sur la place du DMD');
+  assert.equal(panel.sections[1]!.items[0]!.label, 'Réglages du DMD', 'le menu commence sur ses sous-menus');
   // Sans mise à jour : aucune ligne.
   assert.equal(dmdMenuPanel(host(), s, (c) => c[0]!).sections.flatMap((x) => x.items).some((i) => i.label === 'Mise à jour disponible'), false);
-  // Flipper gauche depuis « Écran » : la ligne de mise à jour, puis Start la met de côté pour la fin de la partie.
+  // Flipper gauche depuis « Réglages du DMD » : la ligne de mise à jour, puis Start la met de côté pour la fin de la partie.
   press(h, s, 'ShiftLeft');
   assert.equal(s.item, itemOf(h, 'Mise à jour disponible'));
   assert.deepEqual(press(h, s, 'Digit1'), { update: true });
@@ -183,17 +197,50 @@ test('menu en partie : « Mise à jour disponible » en tête et mise en avant, 
   const after = dmdMenuPanel(h, s, (c) => c[0]!).sections[0]!.items[0]!;
   assert.equal(after.value, 'à la fin de la partie');
   assert.equal(after.attention, undefined, 'demandée : plus de pastille');
+  // Déjà vue (liste ou écran de la table) : la ligne reste, sans pastille.
+  const seen = dmdMenuPanel(host({ update: { text: 'version 1.1 → 1.2', seen: true } }), s, (c) => c[0]!).sections[0]!.items[0]!;
+  assert.equal(seen.label, 'Mise à jour disponible');
+  assert.equal(seen.attention, undefined, 'vue : plus de pastille');
 });
 
-test('menu en partie : « Position du DMD » en tête, réglée aux flippers et aux MagnaSave', () => {
-  const h = host();
+test('menu en partie : sous-menus DMD, Son et Débogage, chacun sa page, « Retour » (ou Exit) revient sur sa ligne', () => {
+  const h = host({ debug: { mode: 'compact', screen: 'automatique' }, playfieldVolume: 100 });
   const s = startDmdMenu({ screen: 0, zone: band, hidden: false });
+  const labels = (page: (typeof PAGES)[number]) => {
+    s.page = page;
+    return dmdMenuPanel(h, s, (c) => c[0]!).sections.flatMap((x) => x.items.map((i) => i.label));
+  };
+  assert.deepEqual(labels('main'), ['Réglages du DMD', 'Réglages du son', 'Mode débogage', 'Cadrage de cette table (menu de VPX › Point of View)', 'Tous les réglages de VPX', 'Reprendre la partie']);
+  assert.deepEqual(labels('dmd'), ['Écran', 'Position horizontale', 'Position verticale', 'Largeur', 'Hauteur', 'Format', 'DMD', 'Enregistrer pour cette table', 'Revenir à la position générale', 'Retour']);
+  assert.deepEqual(labels('sound'), ['Volume des bruits', 'Retour']);
+  assert.deepEqual(labels('debug'), ['Affichage', 'Écran des mesures', 'Retour']);
+  // Sans volume ni mode débogage dans la partie, leurs sous-menus n'existent pas.
+  s.page = 'main';
+  assert.deepEqual(dmdMenuPanel(host(), s, (c) => c[0]!).sections.flatMap((x) => x.items.map((i) => i.label)), ['Réglages du DMD', 'Cadrage de cette table (menu de VPX › Point of View)', 'Tous les réglages de VPX', 'Reprendre la partie']);
+  // Start sur « Mode débogage » ouvre sa page, le curseur sur sa première ligne ; Exit referme sur la ligne qui l'a ouverte.
+  s.page = 'main';
+  s.item = itemOf(h, 'Mode débogage');
+  press(h, s, 'Digit1');
+  assert.equal(s.page, 'debug');
+  assert.equal(s.item, itemOf(h, 'Affichage'));
+  assert.deepEqual(press(h, s, 'Digit1'), { debug: 'mode' }, 'Start change l’affichage, le menu reste ouvert');
+  press(h, s, 'ShiftLeft');
+  assert.equal(s.item, itemOf(h, 'Retour'), 'les flippers bouclent sur la page seulement');
+  press(h, s, 'Escape');
+  assert.equal(s.page, 'main');
+  assert.equal(s.item, itemOf(h, 'Mode débogage'));
+  // Les flèches du clavier ne déplacent le DMD que sur sa page.
+  press(h, s, 'ArrowRight');
+  assert.equal(dmdMenuDirty(s), false);
+  assert.match(dmdMenuPanel(h, startOn(h, 'dmd'), (c) => c[0]!).mouse, /Souris/);
+  assert.equal(dmdMenuPanel(h, startOn(h, 'sound'), (c) => c[0]!).mouse, '');
+});
+
+test('menu en partie : « Position du DMD » réglée aux flippers et aux MagnaSave', () => {
+  const h = host();
+  const s = startOn(h, 'dmd');
   const panel = dmdMenuPanel(h, s, (codes) => codes.join(' ou '));
   assert.equal(panel.sections[0]!.items[0]!.label, 'Écran', 'la place du DMD avant toute autre ligne');
-  assert.deepEqual(
-    panel.sections.flatMap((x) => x.items.map((i) => i.label)),
-    ['Écran', 'Position horizontale', 'Position verticale', 'Largeur', 'Hauteur', 'Format', 'DMD', 'Enregistrer pour cette table', 'Revenir à la position générale', 'Cadrage de cette table (menu de VPX › Point of View)', 'Tous les réglages de VPX', 'Reprendre la partie'],
-  );
   // Sans place pour la table : la ligne est grisée avec sa raison, jamais cachée.
   assert.match(panel.sections[1]!.items[1]!.disabled!, /suit déjà la position générale/);
   // Position horizontale : flippers à gauche et à droite, MagnaSave en haut et en bas.
@@ -218,9 +265,9 @@ const panelChoice = (h: DmdMenuHost, s: ReturnType<typeof startDmdMenu>) => dmdM
 
 test('menu en partie : largeur et hauteur chacune seule, « Format » rend le 4:1, autre écran, masqué', () => {
   const h = host();
-  const s = startDmdMenu({ screen: 0, zone: band, hidden: false });
+  const s = startOn(h, 'dmd');
   // Largeur seule : la hauteur ne bouge pas, le format se libère (demande du 12/11/2026).
-  s.item = 3;
+  s.item = itemOf(h, 'Largeur');
   press(h, s, 'Digit1');
   press(h, s, 'ShiftRight', 2);
   press(h, s, 'Digit1');
@@ -228,7 +275,7 @@ test('menu en partie : largeur et hauteur chacune seule, « Format » rend le 4:
   assert.deepEqual([r.width, r.height], [514, 128]);
   assert.equal(s.spot.zone.aspect, undefined);
   // Hauteur seule : la largeur ne bouge pas.
-  s.item = 4;
+  s.item = itemOf(h, 'Hauteur');
   press(h, s, 'Digit1');
   press(h, s, 'ShiftLeft', 3);
   press(h, s, 'Digit1');
@@ -237,7 +284,7 @@ test('menu en partie : largeur et hauteur chacune seule, « Format » rend le 4:
   const panel = dmdMenuPanel(h, s, (codes) => codes.join(' ou '));
   assert.match(panel.sections[0]!.items.find((i) => i.label === 'Format')!.value, /^Libre · 4,11:1$/);
   // « Format » : 4:1 d'abord, il rend les proportions du DMD (largeur gardée).
-  s.item = 5;
+  s.item = itemOf(h, 'Format');
   press(h, s, 'Digit1');
   assert.equal(s.mode, 'choice');
   assert.equal(panelChoice(h, s), 'Libre');
@@ -249,11 +296,11 @@ test('menu en partie : largeur et hauteur chacune seule, « Format » rend le 4:
   // Au pixel près : la hauteur est arrondie.
   assert.ok(Math.abs(r.width / r.height - 4) < 0.02);
   // Retour aux mesures du reste du test : 520 × 130.
-  s.item = 3;
+  s.item = itemOf(h, 'Largeur');
   press(h, s, 'Digit1');
   press(h, s, 'ShiftRight', 6);
   press(h, s, 'Digit1');
-  s.item = 4;
+  s.item = itemOf(h, 'Hauteur');
   press(h, s, 'Digit1');
   press(h, s, 'ShiftRight', 130 - zoneRect(s.spot.zone, h.screens[0]!.bounds).height);
   press(h, s, 'Digit1');
@@ -263,7 +310,7 @@ test('menu en partie : largeur et hauteur chacune seule, « Format » rend le 4:
   press(h, s, 'ArrowDown');
   assert.equal(zoneRect(s.spot.zone, h.screens[0]!.bounds).y, r.y + 1);
   // Écran : le DMD passe sur l'écran choisi, même taille en pixels, même place relative.
-  s.item = 0;
+  s.item = itemOf(h, 'Écran');
   press(h, s, 'Digit1');
   press(h, s, 'ShiftRight');
   assert.equal(s.spot.screen, 1);
@@ -272,10 +319,10 @@ test('menu en partie : largeur et hauteur chacune seule, « Format » rend le 4:
   assert.equal(dmdSpotRect(h, s.spot).x < 0, true, 'S22E450 est à gauche du bureau');
   assert.ok(dmdMenuFrame(h, s, 1) && !dmdMenuFrame(h, s, 0), 'le cadre suit le DMD sur son écran');
   // Masqué : les lignes de place sont grisées avec leur raison, la ligne « DMD » le rend.
-  s.item = 6;
+  s.item = itemOf(h, 'DMD');
   press(h, s, 'Digit1');
   assert.equal(s.spot.hidden, true);
-  s.item = 1;
+  s.item = itemOf(h, 'Position horizontale');
   press(h, s, 'Digit1');
   assert.match(s.notice!, /DMD masqué/);
   assert.equal(s.mode, undefined);
@@ -286,7 +333,10 @@ test('menu en partie : quitter sans enregistrer demande, enregistrer reste dans 
   const s = startDmdMenu({ screen: 0, zone: band, hidden: false });
   // Rien de changé : Exit rend la partie.
   assert.deepEqual(press(h, s, 'Escape'), { resume: true, discard: false });
+  s.page = 'dmd';
   press(h, s, 'ArrowRight');
+  assert.equal(press(h, s, 'Escape'), 'handled');
+  assert.equal(s.page, 'main', 'Exit dans un sous-menu : retour à la liste, la partie ne reprend pas');
   assert.equal(press(h, s, 'Escape'), 'handled');
   assert.ok(s.leaving);
   const panel = dmdMenuPanel(h, s, (codes) => codes[0]!);
@@ -298,11 +348,13 @@ test('menu en partie : quitter sans enregistrer demande, enregistrer reste dans 
   press(h, s, 'Escape');
   assert.deepEqual(press(h, s, 'Digit1'), { save: true, then: 'resume' });
   // Ligne « Enregistrer pour cette table » : le menu reste ouvert, plus rien à enregistrer ensuite.
-  s.item = 7;
+  s.page = 'dmd';
+  s.item = itemOf(h, 'Enregistrer pour cette table');
   assert.deepEqual(press(h, s, 'Digit1'), { save: true, then: 'stay' });
   markDmdSaved(s, 'Enregistré');
   assert.equal(dmdMenuDirty(s), false);
   // « Tous les réglages de VPX » sans changement : directement.
+  s.page = 'main';
   s.item = itemOf(h, 'Tous les réglages de VPX');
   assert.deepEqual(press(h, s, 'Digit1'), { vpx: true, discard: false });
   // Aucune touche n'ouvre le menu de VPX : grisé avec sa raison.
@@ -351,28 +403,28 @@ test('menu en partie : « Recentrer la vue 3D » seulement avec la Vision 3D, gr
   const off = host();
   assert.ok(!titles(off).includes('Recentrer la vue 3D'));
   const s = startDmdMenu({ screen: 0, zone: band, hidden: false });
-  s.item = 8; // « Revenir à la position générale »
+  s.item = itemOf(off, 'Réglages du DMD');
   press(off, s, 'ShiftRight');
   assert.equal(s.item, itemOf(off, 'Cadrage de cette table (menu de VPX › Point of View)'), 'les lignes cachées sont sautées : « Cadrage de cette table »');
   press(off, s, 'ShiftLeft');
-  assert.equal(s.item, 8);
-  assert.equal(dmdMenuAction(off, s, { op: 'item', index: 9 }), 'handled');
+  assert.equal(s.item, itemOf(off, 'Réglages du DMD'));
+  assert.equal(dmdMenuAction(off, s, { op: 'item', index: itemOf(host({ vision3d: true }), 'Recentrer la vue 3D') }), 'handled');
   // Tête suivie : la ligne est là, dans « Partie », et demande le recentrage sans fermer le menu.
   const on = host({ vision3d: true, vision3dIntensity: '75 %' });
   const partie = dmdMenuPanel(on, s, (c) => c[0]!).sections.find((x) => x.title === 'Partie')!;
   assert.deepEqual(partie.items.map((i) => i.label), ['Recentrer la vue 3D', 'Intensité de la vue 3D', 'Cadrage de cette table (menu de VPX › Point of View)', 'Tous les réglages de VPX', 'Reprendre la partie']);
   assert.equal(partie.items[1]!.value, '75 %');
   const i3 = startDmdMenu({ screen: 0, zone: band, hidden: false });
-  i3.item = 10;
+  i3.item = itemOf(on, 'Intensité de la vue 3D');
   assert.deepEqual(press(on, i3, 'Digit1'), { intensity3d: true });
-  s.item = 8;
+  s.item = itemOf(on, 'Réglages du DMD');
   press(on, s, 'ShiftRight');
-  assert.equal(s.item, 9);
+  assert.equal(s.item, itemOf(on, 'Recentrer la vue 3D'));
   assert.deepEqual(press(on, s, 'Digit1'), { recenter3d: true });
   // Capteur muet : grisée avec sa raison, rien ne se passe.
   const quiet = host({ vision3d: 'aucune tête' });
   const q = startDmdMenu({ screen: 0, zone: band, hidden: false });
-  q.item = 9;
+  q.item = itemOf(quiet, 'Recentrer la vue 3D');
   assert.equal(press(quiet, q, 'Digit1'), 'handled');
   assert.equal(q.notice, 'aucune tête');
   assert.equal(dmdMenuPanel(quiet, q, (c) => c[0]!).sections.find((x) => x.title === 'Partie')!.items[0]!.disabled, 'aucune tête');

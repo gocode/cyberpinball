@@ -412,6 +412,17 @@ interface SoundStatus {
   maxChannels?: number;
   homonyms?: number;
   detail?: string;
+  /** Noms des sorties que Chromium voit, quand aucune ne porte le nom demandé. */
+  labels?: string[];
+}
+
+/** La cause d'un essai muet, pour le journal : la raison, et les noms vus par Chromium si la sortie n'y est pas. */
+function soundFailure(status: SoundStatus): string {
+  const parts = [status.reason ?? 'inconnue']; // i18n-ignore : journal
+  if (status.maxChannels !== undefined) parts.push(`${String(status.maxChannels)} canaux ouverts`); // i18n-ignore : journal
+  if (status.detail) parts.push(status.detail);
+  if (status.labels?.length) parts.push(`sorties vues par Chromium : ${status.labels.map((l) => `« ${l} »`).join(', ')}`); // i18n-ignore : journal
+  return parts.join(' ; ');
 }
 
 const loc = locations();
@@ -511,6 +522,8 @@ export function startWizard(): void {
     if (status.key !== soundSent.key) return; // compte rendu d'un son déjà remplacé
     // Sans opérateur, le compte rendu est la seule trace que le son a bien été joué.
     if (process.env.CYBERPINBALL_AUTOPILOT) console.log(`Son ${status.key} : ${JSON.stringify(status)}`);
+    // Un essai muet doit laisser sa cause dans le journal (rapport YQsoJQDAq7 : « pas de son lors du test SSF », rien d'écrit).
+    else if (!status.ok) console.log(`[avertissement] Essai du son sans son (${status.key}) : ${soundFailure(status)}`); // i18n-ignore : journal
     soundStatus = status;
     broadcast();
   });

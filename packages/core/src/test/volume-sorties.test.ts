@@ -109,12 +109,14 @@ test('volume des sorties : fichier par configuration et par table, 100 efface, l
 const keys = { previous: ['ShiftLeft'], next: ['ShiftRight'], confirm: ['Digit1'], exit: ['Escape'], up: ['ControlLeft'], down: ['ControlRight'] };
 const screen = { fingerprint: 'fp', label: '1', bounds: { x: 0, y: 0, width: 1920, height: 1080 } };
 const spot = { screen: 0, hidden: false, zone: { x: 0.3, y: 0.4, width: 0.4, height: 0.1, aspect: 4 } };
+/** Menu ouvert sur le sous-menu « Son » : c'est là que vivent les lignes de volume. */
+const soundMenu = () => ({ ...startDmdMenu(spot), page: 'sound' as const });
 const names = (codes: string[]) => codes.join('/');
 const menuHost = (over: Partial<DmdMenuHost> = {}): DmdMenuHost => ({ screens: [screen], keys, table: 'T', configuration: 'Borne', ownPlace: false, live: true, ...over });
 
 test('volume des sorties : une ligne par sortie au menu des MagnaSave, flippers par pas de 5, l\'aide de la ligne affichée', () => {
   const h = menuHost({ outputVolumes: [{ label: 'Fronton', volume: 100, note: 'note fronton' }, { label: 'Arrière', volume: 80, note: 'note arrière' }] });
-  const s = startDmdMenu(spot);
+  const s = soundMenu();
   const lines = dmdMenuPanel(h, s, names).sections.flatMap((x) => x.items);
   const out = lines.filter((l) => l.label.startsWith('Sortie : '));
   assert.deepEqual(out.map((l) => [l.label, l.value]), [['Sortie : Fronton', '100 %'], ['Sortie : Arrière', '80 %']]);
@@ -127,10 +129,10 @@ test('volume des sorties : une ligne par sortie au menu des MagnaSave, flippers 
   assert.equal(h.outputVolumes![0]!.volume, 100, 'l\'autre sortie n\'a pas bougé');
   assert.equal(dmdMenuKey(h, s, { code: 'Escape' }), 'handled');
   assert.equal(s.mode, undefined);
-  const t = startDmdMenu(spot);
+  const t = soundMenu();
   dmdMenuAction(h, t, { op: 'item', index: out[0]!.index });
   assert.equal(dmdMenuKey(h, t, { code: 'ShiftRight' }), 'handled', 'à 100 : rien à demander');
-  const none = dmdMenuPanel(menuHost(), startDmdMenu(spot), names).sections.flatMap((x) => x.items.map((l) => l.label));
+  const none = dmdMenuPanel(menuHost(), soundMenu(), names).sections.flatMap((x) => x.items.map((l) => l.label));
   assert.ok(!none.some((l) => l.startsWith('Sortie')), 'sans sortie réglable : aucune ligne');
 });
 

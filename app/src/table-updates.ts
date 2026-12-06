@@ -9,7 +9,10 @@
 //
 // Signalement (décidé le 05/12/2026) : pastille de la roue dentée, de la rubrique Tables et
 // de son entrée « Mises à jour des tables » (attention()) ; pastille sur la table dans « Toutes les
-// tables » ; ligne « Mise à jour disponible » du menu en partie.
+// tables » ; ligne « Mise à jour disponible » du menu en partie. Vue une fois (la liste ou l'écran
+// de la table ouverts, 06/12/2026), une mise à jour garde sa ligne mais perd toutes ses pastilles,
+// même sans rien installer ; seule une version plus récente les rallume. Cela remplace le bouton
+// « Ignorer cette version » de la 0.2.6-essai.51.
 
 import * as fs from 'node:fs';
 import {
@@ -17,6 +20,7 @@ import {
   formatDay,
   identifyVpsFile,
   pendingTableUpdate,
+  tableUpdateSeen,
   readTableUpdateStore,
   readVpxTableInfo,
   t,
@@ -68,6 +72,8 @@ export interface TableUpdatesScreens {
 export interface PendingUpdate {
   table: TableEntry;
   update: TableUpdate;
+  /** Jamais vue : pastille rouge. Vue, elle reste listée sans pastille (06/12/2026). */
+  fresh: boolean;
 }
 
 export function createTableUpdates(opts: TableUpdatesOptions) {
@@ -108,7 +114,7 @@ export function createTableUpdates(opts: TableUpdatesOptions) {
     unsure.delete(key);
     if (!record) return;
     const update = pendingTableUpdate(db, record, tableSourceOf(table.info));
-    if (update) pending.set(key, { table, update });
+    if (update) pending.set(key, { table, update, fresh: !tableUpdateSeen(record, update) });
     else if (record.match.kind === 'unsure') {
       const game = games.get(record.gameId);
       if (game) unsure.set(key, { table, game, candidates: record.match.candidates });
@@ -246,16 +252,36 @@ export function createTableUpdates(opts: TableUpdatesOptions) {
     opts.changed();
   }
 
-  function ignore(table: TableEntry): void {
-    const update = forTable(table);
-    if (!update) return;
-    edit(table, (r) => (r.ignored = versionKey(update.latest)));
-    opts.log(`Mises à jour des tables : « ${table.title} » ${update.latest.version ?? ''} ignorée.`); // i18n-ignore : journal
+  /** Une mise à jour jamais vue : sa pastille. */
+  function isNew(table: TableEntry): boolean {
+    return pending.get(keyOf(table))?.fresh ?? false;
+  }
+
+  /**
+   * Le joueur a pris connaissance de ces mises à jour (liste ou écran de la table ouverts) : leurs pastilles
+   * s'éteignent, même sans rien installer ; une version plus récente chez VPS les rallumera.
+   */
+  function markSeen(list: readonly PendingUpdate[]): void {
+    const s = load();
+    let n = 0;
+    for (const p of list) {
+      const record = s.tables[keyOf(p.table)];
+      if (!p.fresh || !record) continue;
+      record.seen = versionKey(p.update.latest);
+      delete record.ignored;
+      p.fresh = false;
+      n++;
+    }
+    if (!n) return;
+    save();
+    opts.log(`Mises à jour des tables : ${n} vue(s), pastille éteinte.`); // i18n-ignore : journal
+    opts.changed();
   }
 
   function choose(table: TableEntry, fileId: string | undefined): void {
     edit(table, (r) => {
       r.match = fileId ? { kind: 'found', fileId, by: 'player' } : { kind: 'none', by: 'player' };
+      delete r.seen;
       delete r.ignored;
     });
   }
@@ -264,11 +290,15 @@ export function createTableUpdates(opts: TableUpdatesOptions) {
 
   function screens(ui: TableUpdatesScreens) {
     const item = SYSTEM_ITEMS['table-updates'];
+    /** Les mises à jour nouvelles à l'ouverture de l'écran : elles gardent leur marque le temps de la visite. */
+    let shownFresh = new Set<string>();
 
     function openList(focus?: TableEntry): void {
       const list = sorted(pending.values());
       const at = focus ? list.findIndex((p) => p.table.file === focus.file) : -1;
+      shownFresh = new Set(list.filter((p) => p.fresh).map((p) => keyOf(p.table)));
       ui.show(buildList, Math.max(0, at));
+      markSeen(list);
     }
 
     function buildList(): Built {
@@ -283,7 +313,7 @@ export function createTableUpdates(opts: TableUpdatesOptions) {
             text: table.title,
             detail: t('{version} : {reason}', { version: versionLabel(update.latest), reason: update.reason }),
             badges: [t('Mise à jour')],
-            unread: true,
+            ...(shownFresh.has(keyOf(table)) && { unread: true }),
             pick: true,
             action: actions.push({ label: table.title, key: `update:${table.file}`, run: () => openFor(table, () => openList(table)) }) - 1,
           })),
@@ -336,10 +366,13 @@ export function createTableUpdates(opts: TableUpdatesOptions) {
         if (unsure.has(keyOf(table))) return openChoose(table, back);
         return openList();
       }
-      ui.show(() => buildFor(table, back));
+      const current = pending.get(keyOf(table));
+      const fresh = current?.fresh ?? false;
+      ui.show(() => buildFor(table, back, fresh));
+      if (current) markSeen([current]);
     }
 
-    function buildFor(table: TableEntry, back: () => void): Built {
+    function buildFor(table: TableEntry, back: () => void, fresh = false): Built {
       const update = forTable(table);
       const record = load().tables[keyOf(table)];
       const actions: Action[] = [];
@@ -347,10 +380,9 @@ export function createTableUpdates(opts: TableUpdatesOptions) {
       if (update) {
         const latest = update.latest;
         rows.push({ label: t('Installée'), text: update.installed.version ? t('Version {version}', { version: update.installed.version }) : t('Version inconnue'), detail: update.installed.updatedAt ? t('Publiée le {date}', { date: formatDay(update.installed.updatedAt) }) : undefined });
-        rows.push({ label: t('Chez VPS'), text: versionLabel(latest), detail: latest.updatedAt ? t('Mise à jour le {date}', { date: formatDay(latest.updatedAt) }) : undefined, badges: [t('Nouvelle version')], unread: true });
+        rows.push({ label: t('Chez VPS'), text: versionLabel(latest), detail: latest.updatedAt ? t('Mise à jour le {date}', { date: formatDay(latest.updatedAt) }) : undefined, badges: [t('Nouvelle version')], ...(fresh && { unread: true }) });
         rows.push({ label: t('Pourquoi'), text: update.reason });
         actions.push({ label: t('Récupérer la nouvelle version'), detail: t('Ce qu’il faut pour cette version : rien n’est téléchargé sans toi'), icon: 'download', key: 'get', run: () => ui.openNeeds(update.game.id, latest.id) });
-        actions.push({ label: t('Ignorer cette version'), detail: t('La pastille part ; la version suivante sera signalée'), icon: 'eye-off', key: 'ignore', run: () => (ignore(table), back()) });
       }
       if (record && record.match.kind === 'found' && record.match.by !== 'source') {
         actions.push({ label: t('Ce n’est pas ma version'), detail: t('Choisir parmi les versions de ce jeu chez VPS'), icon: 'list', key: 'choose', run: () => openChoose(table, () => openFor(table, back)) });
@@ -423,11 +455,11 @@ export function createTableUpdates(opts: TableUpdatesOptions) {
     scan,
     tablesChanged,
     forTable,
-    ignore,
+    isNew,
     choose,
     screens,
-    /** Pastille rouge : une mise à jour attend, ou une table attend qu'on confirme sa version. */
-    attention: () => pending.size > 0,
+    /** Pastille rouge (engrenage, Tables, l'entrée) : une mise à jour que le joueur n'a pas encore vue. */
+    attention: () => [...pending.values()].some((p) => p.fresh),
     count: () => pending.size,
     unsureCount: () => unsure.size,
     pending: () => sorted(pending.values()),

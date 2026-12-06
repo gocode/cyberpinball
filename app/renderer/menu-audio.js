@@ -31,6 +31,8 @@
   // Chromium ajoute « (vid:pid) » au nom Windows des périphériques USB (comme sound.js,
   // l'étape « Son » de l'assistant) : « Haut-parleurs (USB Audio Device) (0711:5640) ».
   const USB_IDS = / \([0-9a-f]{4}:[0-9a-f]{4}\)$/i;
+  // Le rang « 2- » que Windows insère dans le nom (« Haut-parleurs (2- Realtek) ») change sans que la sortie bouge.
+  const withoutIds = (name) => name.replace(USB_IDS, '').replace(/\(\d+- /, '(');
 
   /** Sortie demandée (nom Windows) et identifiant Chromium trouvé ; '' : sortie par défaut. */
   let wantedOutput;
@@ -170,7 +172,7 @@
       try {
         const devices = await navigator.mediaDevices.enumerateDevices();
         const outputs = devices.filter((d) => d.kind === 'audiooutput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
-        const hit = outputs.find((d) => d.label === name || d.label.replace(USB_IDS, '') === name);
+        const hit = outputs.find((d) => d.label === name || withoutIds(d.label) === withoutIds(name));
         if (hit) id = hit.deviceId;
         else sinkProblem = `sortie « ${name} » introuvable : sortie par défaut`; // i18n-ignore : état lu par les essais (status), jamais affiché
       } catch (error) {

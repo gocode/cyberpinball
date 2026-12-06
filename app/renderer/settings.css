@@ -49,6 +49,8 @@ button {
 #root {
   display: grid;
   grid-template-rows: auto 1fr auto;
+  /* Une seule colonne de la largeur de la fenêtre : un texte long ne l'élargit jamais. */
+  grid-template-columns: minmax(0, 1fr);
   height: 100%;
   padding: 3vmin 4vmin 2.5vmin;
   gap: 2.5vmin;
@@ -98,6 +100,10 @@ header {
   justify-content: space-between;
   align-items: flex-end;
   gap: 4vmin;
+}
+
+.titles {
+  min-width: 0;
 }
 
 /* Marque : capitales très espacées et larges, PINBALL en vert signal. */
@@ -172,9 +178,10 @@ h1 {
   word-break: break-all;
 }
 
+/* La note passe à la ligne : un chemin long ne doit jamais élargir l'en-tête ni repousser les onglets hors de l'écran. */
 .file-note {
   margin-left: 1.5vmin;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   color: var(--warning);
   font-family: var(--font-ui);
 }
@@ -250,6 +257,46 @@ h1 {
   .body {
     grid-template-columns: 1fr;
     grid-template-rows: minmax(0, 1.6fr) minmax(0, 1fr);
+  }
+
+  /*
+   * En-tête en portrait : titre, table et chemin du fichier prennent toute la largeur,
+   * puis la barre d'onglets sur sa propre ligne, pleine largeur (trois onglets de même
+   * largeur) : rien n'est tronqué ni coupé en plusieurs lignes par le voisin de droite.
+   */
+  header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2vmin;
+  }
+
+  h1 {
+    white-space: nowrap;
+  }
+
+  .head-side {
+    align-items: stretch;
+  }
+
+  .tabs {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+
+  .tab {
+    justify-content: center;
+    min-width: 0;
+    padding: 1.2vmin 1vmin;
+  }
+
+  .vpx {
+    text-align: right;
+  }
+
+  .file-note {
+    display: block;
+    margin-left: 0;
   }
 }
 

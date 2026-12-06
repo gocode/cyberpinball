@@ -442,7 +442,7 @@ export function createLedService(options: LedServiceOptions = {}): LedService {
         ),
       );
     }
-    const problems = openMx ? [] : ledProblems(current);
+    const problems = openMx ? [] : ledProblems(current, { dofOutputs: false });
     if (problems.length) fail(new LedError('not-configured', problems[0]!));
     setState('connecting');
     try {

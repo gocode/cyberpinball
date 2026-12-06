@@ -39,7 +39,14 @@ const USB_IDS = / \([0-9a-f]{4}:[0-9a-f]{4}\)$/i;
 
 /** Le label de Chromium désigne-t-il la sortie que Windows (et VPX) appelle friendlyName ? */
 function sameOutput(label, friendlyName) {
-  return label === friendlyName || label.replace(USB_IDS, '') === friendlyName;
+  return label === friendlyName || withoutIds(label) === withoutIds(friendlyName);
+}
+
+// Windows insère « 2- » (rang du endpoint du même pilote) dans le nom : « Haut-parleurs (2- Realtek) »
+// devient « Haut-parleurs (Realtek) » pour VPX, et l'inverse après une réinstallation du pilote.
+// Le nom enregistré et celui de Chromium peuvent différer par ce seul préfixe.
+function withoutIds(name) {
+  return name.replace(USB_IDS, '').replace(/\(\d+- /, '(');
 }
 
 /** Sorties audio réelles portant ce nom ; « default » et « communications » sont des alias de Chromium. */
