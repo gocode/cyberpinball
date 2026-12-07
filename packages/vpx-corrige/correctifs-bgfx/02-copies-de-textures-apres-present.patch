@@ -1,0 +1,244 @@
+diff --git a/src/renderer_d3d11.cpp b/src/renderer_d3d11.cpp
+index 12e2570..4545448 100644
+--- a/src/renderer_d3d11.cpp
++++ b/src/renderer_d3d11.cpp
+@@ -15,6 +15,9 @@ namespace bgfx { namespace d3d11
+ 	static wchar_t s_viewNameW[BGFX_CONFIG_MAX_VIEWS][BGFX_CONFIG_MAX_VIEW_NAME];
+ 	static char    s_viewName [BGFX_CONFIG_MAX_VIEWS][BGFX_CONFIG_MAX_VIEW_NAME];
+ 
++	// Added by Cyber Pinball, 2026-12-07 (patched Cyber Pinball 22): issues the deferred texture copies (see cpDeferUpdate)
++	static void cpFlushPending(ID3D11DeviceContext* _ctx, bool _olderFramesOnly);
++
+ 	inline void setViewType(ViewId _view, const bx::StringView _str)
+ 	{
+ 		if (BX_ENABLED(BGFX_CONFIG_DEBUG_ANNOTATION | BGFX_CONFIG_PROFILER) )
+@@ -2545,6 +2548,13 @@ namespace bgfx { namespace d3d11
+ 					, getLostReason(hr)
+ 					, DXGI_ERROR_DEVICE_REMOVED == hr ? getLostReason(m_device->GetDeviceRemovedReason() ) : "no info"
+ 					);
++
++				// Added by Cyber Pinball, 2026-12-07 (patched Cyber Pinball 22): the deferred texture copies run after the
++				// presents, in the idle time of the GPU, instead of ahead of the next frame
++				if (!m_lost)
++				{
++					cpFlushPending(m_deviceCtx, false);
++				}
+ 			}
+ 		}
+ 
+@@ -5144,6 +5154,131 @@ namespace bgfx { namespace d3d11
+ 		return directAccessPtr;
+ 	}
+ 
++	// Added by Cyber Pinball, 2026-12-07 (patched Cyber Pinball 22): deferred copy of large texture updates.
++	// A large update (1 MiB or more) of a texture that already received one is written to a staging texture, and the GPU
++	// copy to the texture is issued after the presents of the frame (or, if the frame is not presented, before the draws
++	// of the next one). The new content is therefore visible one frame later. Without this, the copy of each frame of a
++	// video (8 MiB for 1920x1080) runs ahead of the draws of the frame and makes a 120 Hz playfield miss its refresh.
++	// The first update of a texture stays immediate, as it is usually drawn in the same frame (loading).
++	static TextureD3D11* s_cpPending[64];
++	static uint32_t      s_cpNumPending = 0;
++	static uint32_t      s_cpFrameCount = 0;
++
++	static void cpIssue(ID3D11DeviceContext* _ctx, TextureD3D11& _tex)
++	{
++		_ctx->CopySubresourceRegion(_tex.m_ptr, _tex.m_cpSubres, _tex.m_cpX, _tex.m_cpY, 0, _tex.m_cpStaging, 0, NULL);
++		_tex.m_cpPending = false;
++	}
++
++	static void cpRemove(TextureD3D11& _tex)
++	{
++		uint32_t kept = 0;
++		for (uint32_t ii = 0; ii < s_cpNumPending; ++ii)
++		{
++			if (s_cpPending[ii] != &_tex)
++			{
++				s_cpPending[kept++] = s_cpPending[ii];
++			}
++		}
++		s_cpNumPending = kept;
++		_tex.m_cpPending = false;
++	}
++
++	// Issues the copy still waiting for this texture, to keep the updates in order
++	static void cpFlushTexture(ID3D11DeviceContext* _ctx, TextureD3D11& _tex)
++	{
++		if (_tex.m_cpPending)
++		{
++			cpIssue(_ctx, _tex);
++			cpRemove(_tex);
++		}
++	}
++
++	static void cpFlushPending(ID3D11DeviceContext* _ctx, bool _olderFramesOnly)
++	{
++		if (0 == s_cpNumPending)
++		{
++			return;
++		}
++		uint32_t kept = 0;
++		for (uint32_t ii = 0; ii < s_cpNumPending; ++ii)
++		{
++			TextureD3D11* tex = s_cpPending[ii];
++			if (_olderFramesOnly && tex->m_cpFrame == s_cpFrameCount)
++			{
++				s_cpPending[kept++] = tex;
++			}
++			else
++			{
++				cpIssue(_ctx, *tex);
++			}
++		}
++		s_cpNumPending = kept;
++		_ctx->Flush();
++	}
++
++	static bool cpDeferUpdate(ID3D11DeviceContext* _ctx, TextureD3D11& _tex, uint32_t _subres, const D3D11_BOX& _box, const uint8_t* _data, uint32_t _srcPitch, uint32_t _rowBytes)
++	{
++		cpFlushTexture(_ctx, _tex);
++		if (0 == _tex.m_cpUpdates++
++		||  s_cpNumPending >= BX_COUNTOF(s_cpPending) )
++		{
++			return false;
++		}
++
++		const uint32_t width  = _box.right  - _box.left;
++		const uint32_t height = _box.bottom - _box.top;
++		D3D11_TEXTURE2D_DESC dstDesc;
++		_tex.m_texture2d->GetDesc(&dstDesc);
++		if (NULL != _tex.m_cpStaging)
++		{
++			D3D11_TEXTURE2D_DESC desc;
++			_tex.m_cpStaging->GetDesc(&desc);
++			if (desc.Width != width || desc.Height != height || desc.Format != dstDesc.Format)
++			{
++				DX_RELEASE(_tex.m_cpStaging, 0);
++			}
++		}
++		if (NULL == _tex.m_cpStaging)
++		{
++			D3D11_TEXTURE2D_DESC desc = {};
++			desc.Width            = width;
++			desc.Height           = height;
++			desc.MipLevels        = 1;
++			desc.ArraySize        = 1;
++			desc.Format           = dstDesc.Format;
++			desc.SampleDesc.Count = 1;
++			desc.Usage            = D3D11_USAGE_STAGING;
++			desc.CPUAccessFlags   = D3D11_CPU_ACCESS_WRITE;
++			if (FAILED(s_renderD3D11->m_device->CreateTexture2D(&desc, NULL, &_tex.m_cpStaging) ) )
++			{
++				_tex.m_cpStaging = NULL;
++				return false;
++			}
++		}
++
++		// The previous copy from the staging texture may still run on the GPU: then upload directly rather than wait
++		D3D11_MAPPED_SUBRESOURCE mapped;
++		if (FAILED(_ctx->Map(_tex.m_cpStaging, 0, D3D11_MAP_WRITE, D3D11_MAP_FLAG_DO_NOT_WAIT, &mapped) ) )
++		{
++			return false;
++		}
++		uint8_t* dst = (uint8_t*)mapped.pData;
++		for (uint32_t yy = 0; yy < height; ++yy)
++		{
++			bx::memCopy(dst + yy * mapped.RowPitch, _data + yy * _srcPitch, _rowBytes);
++		}
++		_ctx->Unmap(_tex.m_cpStaging, 0);
++
++		_tex.m_cpSubres  = _subres;
++		_tex.m_cpX       = _box.left;
++		_tex.m_cpY       = _box.top;
++		_tex.m_cpFrame   = s_cpFrameCount;
++		_tex.m_cpPending = true;
++		s_cpPending[s_cpNumPending++] = &_tex;
++		return true;
++	}
++
+ 	void TextureD3D11::destroy()
+ 	{
+ 		videoDecoderDestroy(m_videoDecoder);
+@@ -5151,6 +5286,11 @@ namespace bgfx { namespace d3d11
+ 
+ 		m_dar.destroy();
+ 
++		// Added by Cyber Pinball, 2026-12-07 (patched Cyber Pinball 22): drops the deferred copy of this texture
++		cpRemove(*this);
++		DX_RELEASE(m_cpStaging, 0);
++		m_cpUpdates = 0;
++
+ 		s_renderD3D11->m_srvUavLru.invalidateWithParent(getHandle().idx);
+ 		DX_RELEASE(m_rt, 0);
+ 		DX_RELEASE(m_srv, 0);
+@@ -5333,6 +5473,24 @@ namespace bgfx { namespace d3d11
+ 			}
+ 		}
+ 
++		// Added by Cyber Pinball, 2026-12-07 (patched Cyber Pinball 22): deferred copy of large updates (see cpDeferUpdate)
++		if (NULL == temp
++		&&  !depth
++		&&  TextureD3D11::Texture2D == m_type
++		&&  !bimg::isCompressed(bimg::TextureFormat::Enum(m_textureFormat) )
++		&&  0 == (m_flags & (BGFX_TEXTURE_RT_MASK | BGFX_SAMPLER_INTERNAL_SHARED) )
++		&&  slicePitch >= (1u << 20) )
++		{
++			if (cpDeferUpdate(deviceCtx, *this, subres, box, data, copyPitch, rectPitch) )
++			{
++				return;
++			}
++		}
++		else
++		{
++			cpFlushTexture(deviceCtx, *this);
++		}
++
+ 		deviceCtx->UpdateSubresource(
+ 			  m_ptr
+ 			, subres
+@@ -6153,6 +6311,11 @@ namespace bgfx { namespace d3d11
+ 			return;
+ 		}
+ 
++		// Added by Cyber Pinball, 2026-12-07 (patched Cyber Pinball 22): copies deferred by a frame that was not presented
++		// run before the draws of this one; the updates of this frame wait for its presents
++		cpFlushPending(m_deviceCtx, true);
++		++s_cpFrameCount;
++
+ 		updateNativeWindow();
+ 
+ 		if (updateResolution(_render->m_resolution) )
+diff --git a/src/renderer_d3d11.h b/src/renderer_d3d11.h
+index d5ac5af..d4e0158 100644
+--- a/src/renderer_d3d11.h
++++ b/src/renderer_d3d11.h
+@@ -281,6 +281,13 @@ namespace bgfx { namespace d3d11
+ 			, m_uav(NULL)
+ 			, m_videoDecoder(NULL)
+ 			, m_numMips(0)
++			, m_cpStaging(NULL)
++			, m_cpUpdates(0)
++			, m_cpFrame(0)
++			, m_cpSubres(0)
++			, m_cpX(0)
++			, m_cpY(0)
++			, m_cpPending(false)
+ 		{
+ 		}
+ 
+@@ -321,6 +328,16 @@ namespace bgfx { namespace d3d11
+ 		uint8_t  m_requestedFormat;
+ 		uint8_t  m_textureFormat;
+ 		uint8_t  m_numMips;
++
++		// Added by Cyber Pinball, 2026-12-07 (patched Cyber Pinball 22): deferred copy of large texture updates
++		// (see cpDeferUpdate in renderer_d3d11.cpp)
++		ID3D11Texture2D* m_cpStaging;
++		uint32_t m_cpUpdates;
++		uint32_t m_cpFrame;
++		uint32_t m_cpSubres;
++		uint32_t m_cpX;
++		uint32_t m_cpY;
++		bool     m_cpPending;
+ 	};
+ 
+ 	struct FrameBufferD3D11

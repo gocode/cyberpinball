@@ -294,7 +294,7 @@ test('série 11, bgfx : au moins trois tampons pour les fenêtres annexes, rien 
   // deux tampons, l'image d'une fenêtre annexe attendait que son écran plus lent libère le tampon affiché, et bloquait
   // toute la file de la carte graphique : 9 % d'images du playfield en retard, 1 % avec trois tampons.
   const dir = path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs-bgfx');
-  assert.deepEqual(fs.readdirSync(dir).sort(), ['01-fenetres-annexes-trois-tampons.patch']);
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['01-fenetres-annexes-trois-tampons.patch', '02-copies-de-textures-apres-present.patch']);
   const diff = fs.readFileSync(path.join(dir, '01-fenetres-annexes-trois-tampons.patch'), 'utf8');
   assert.doesNotMatch(diff, /\r/, 'fins de ligne LF, comme les sources de bgfx');
   assert.match(diff, /Modified by Cyber Pinball, \d{4}-\d{2}-\d{2} \(patched Cyber Pinball 11\)/, 'le code modifié dit qui l’a modifié, et quand');
@@ -424,6 +424,51 @@ test('série 21 : une action de VPX ouvre directement la page Point Of View, que
   assert.ok(added.includes('"settings/pov"s') && added.includes('"settings/vr"s'), 'la page du point de vue, celle de la VR dans le casque');
   assert.equal(sdlScancode(VPX_POV_DEFAULT_KEY), 115, 'SDL_SCANCODE_F24');
   assert.ok((corrige as unknown as { POV_PAGE_VPX_PATCH: number }).POV_PAGE_VPX_PATCH <= (corrige as unknown as { VPX_CORRIGE_PATCH: number }).VPX_CORRIGE_PATCH);
+});
+
+test('série 22 : la copie d’une image vidéo vers la carte graphique passe après les Present, sans image en arrière', () => {
+  // 07/12/2026, borne de test (playfield 4K à 120 Hz, backglass et DMD à 60 Hz) : sur Terrifier et ses vidéos PuP, la
+  // copie de chaque image vidéo (8 Mo en 1920x1080) passait avant les vues du playfield, qui manquait son rafraîchissement
+  // (99 à 109 images par seconde). bgfx reporte la copie des grosses mises à jour après les Present ; VPX attend l'image
+  // suivante pour les mipmaps, et PuP montre l'image précédente pendant le rendu où la nouvelle part vers la carte.
+  const root = path.join(REPO_ROOT, 'packages', 'vpx-corrige');
+  const bgfx = fs.readFileSync(path.join(root, 'correctifs-bgfx', '02-copies-de-textures-apres-present.patch'), 'utf8');
+  const vpx = fs.readFileSync(path.join(root, 'correctifs', '21-backglass-sans-blocage.patch'), 'utf8');
+  const lines = (diff: string, sign: '+' | '-') => diff.split('\n').filter((l) => l.startsWith(sign) && !l.startsWith(sign.repeat(3)));
+  for (const diff of [bgfx, vpx]) {
+    assert.doesNotMatch(diff, /\r/, 'fins de ligne LF, comme les sources');
+    assert.match(diff, /Added by Cyber Pinball, \d{4}-\d{2}-\d{2} \(patched Cyber Pinball 22\)/);
+  }
+  assert.deepEqual([...bgfx.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]), ['src/renderer_d3d11.cpp', 'src/renderer_d3d11.h']);
+  assert.deepEqual(lines(bgfx, '-'), [], 'rien de bgfx retiré');
+  const bAdded = lines(bgfx, '+').join('\n');
+  // Seulement les grosses mises à jour d'une texture 2D ordinaire déjà envoyée une fois : ni cible de rendu, ni texture
+  // partagée, ni format compressé, ni profondeur ; la première mise à jour (chargement) reste immédiate.
+  assert.match(bAdded, /TextureD3D11::Texture2D == m_type/);
+  assert.match(bAdded, /!bimg::isCompressed\(/);
+  assert.match(bAdded, /0 == \(m_flags & \(BGFX_TEXTURE_RT_MASK \| BGFX_SAMPLER_INTERNAL_SHARED\) \)/);
+  assert.match(bAdded, /slicePitch >= \(1u << 20\) \)/);
+  assert.match(bAdded, /if \(0 == _tex\.m_cpUpdates\+\+/);
+  // Copie après les Present, et au début de l'image suivante pour une image sans Present ; une mise à jour plus petite
+  // de la même texture passe d'abord la copie en attente (ordre gardé) ; une texture détruite oublie la sienne.
+  assert.match(bgfx, /getLostReason[^]*?\n\+\t+if \(!m_lost\)\n\+\t+\{\n\+\t+cpFlushPending\(m_deviceCtx, false\);/);
+  assert.match(bAdded, /cpFlushPending\(m_deviceCtx, true\);\n\+\t+\+\+s_cpFrameCount;/);
+  assert.match(bAdded, /else\n\+\t+\{\n\+\t+cpFlushTexture\(deviceCtx, \*this\);/);
+  assert.match(bAdded, /cpRemove\(\*this\);\n\+\t+DX_RELEASE\(m_cpStaging, 0\);/);
+  assert.match(bAdded, /D3D11_MAP_FLAG_DO_NOT_WAIT/, 'jamais d’attente du GPU : la copie directe reprend si la texture de passage est prise');
+
+  assert.deepEqual([...vpx.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]),
+    ['plugins/pup/PUPMediaPlayer.cpp', 'plugins/pup/PUPMediaPlayer.h', 'src/renderer/RenderDevice.cpp', 'src/renderer/RenderDevice.h', 'src/renderer/Sampler.cpp', 'src/renderer/Sampler.h']);
+  const vAdded = lines(vpx, '+').join('\n');
+  // VPX reporte les mipmaps exactement quand bgfx reporte la copie : Direct3D 11, même seuil.
+  assert.ok(vAdded.includes('bgfx::getRendererType() == bgfx::RendererType::Direct3D11 && bgfx::isValid(m_mipsTexture) && m_textureUpdate->size >= (1u << 20);'));
+  assert.ok(vAdded.includes('if (m_pendingMipMapGen && !IsMipMapGenDelayed())'));
+  assert.ok(vAdded.includes('GetCoreTexture(true); // Only generates the waiting mipmaps'), 'une texture mise à jour à chaque image a quand même ses mipmaps');
+  assert.ok(vAdded.includes('m_lastFrameIdx = frameIdx;'), 'chaque image soumise compte, présentée ou non');
+  // PuP : au rendu de son envoi, la nouvelle image est seulement dessinée invisible (VPX envoie une texture quand elle est
+  // dessinée) et l'image précédente reste ; la texture de maintien n'est libérée que quand la nouvelle vidéo s'affiche.
+  assert.match(vAdded, /drawTexture\(frame\.texture, alpha \* \(1\.f \/ 4096\.f\)\);\n\+\s+drawTexture\(previous, alpha\);/);
+  assert.ok(vAdded.includes('if (m_holdTexture && drawn == 1)'));
 });
 
 test('série 15 : plugins DMDUtil et PinMAME sans image, son DCS dans la mémoire, rapport de plantage qui nomme les modules', () => {

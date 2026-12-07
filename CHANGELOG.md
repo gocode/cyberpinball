@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.6
 
+### 0.2.6-essai.75 · 2026-12-07
+
+- Parties plus fluides sur les tables dont le PuP-Pack passe des vidéos sur le backglass ou le DMD, même quand ces écrans tournent moins vite que le playfield (par exemple 60 Hz à côté de 120 Hz) : le VPX corrigé (série 22) envoie chaque image de vidéo à la carte graphique après l'affichage du playfield, au lieu de la faire passer devant. Sur Terrifier, avec son PuP-Pack et un playfield 4K à 120 Hz, la partie passe d'environ 100 à près de 119 images par seconde, et les images en retard d'environ 20 % à 1 % en général. Les vidéos ont une image de décalage (8 ms), sans saut ni retour en arrière ; Back to the Future et Twilight Zone restent à 119 images par seconde. Rien à régler : tes écrans restent tous allumés.
+
 ### 0.2.6-essai.74 · 2026-12-07
 
 - Guide du jeu : sur Retour vers le futur, les rampes 1 et 6 sont enfin sur le plateau, y compris avec les versions de la table qui n'ont pas leurs déclencheurs (le trou Database de Terminator 2 Chrome Edition aussi).

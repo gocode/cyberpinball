@@ -169,8 +169,8 @@ export function installVpxCorrigeAtStartup(vpx: { exe: string; version: string }
   return r;
 }
 
-/** Série de correctifs livrée (« patched Cyber Pinball 21 ») : la même que VPX_BASE.patch de scripts/vpx-corrige.mjs. */
-export const VPX_CORRIGE_PATCH = 21;
+/** Série de correctifs livrée (« patched Cyber Pinball 22 ») : la même que VPX_BASE.patch de scripts/vpx-corrige.mjs. */
+export const VPX_CORRIGE_PATCH = 22;
 
 /** Série à partir de laquelle VPX ouvre directement la page « Point Of View » de son menu (action ShowPOV, correctif 20). */
 export const POV_PAGE_VPX_PATCH = 21;
