@@ -167,6 +167,13 @@ function buildGuideScreen(h, mode, focus) {
     panel.append(warn);
   }
   for (const n of [p.note].flat().filter(Boolean)) panel.append(gdEl('p', 'quiet', guideRich(n)));
+  // Les numéros cités dans le texte, nommés ici même : ils ne dépendent ni de la lisibilité des pastilles
+  // sur le plateau ni de la place des étiquettes (petit écran, vraie vue de la table).
+  if (h.cited?.length) {
+    const cited = gdEl('div', 'gd-cited');
+    for (const c of h.cited) cited.append(gdEl('span', '', `<span class="gd-chip">${c.n}</span>${guideRich(c.name)}`));
+    panel.append(cited);
+  }
   // Source du guide, une fois, sur sa première page : répétée, elle prenait la place du texte.
   if (h.index === 0) {
     const src = gdEl('div', 'gd-src');

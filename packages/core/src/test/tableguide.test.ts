@@ -150,3 +150,20 @@ test('chaque guide rédigé se tient : coups cités existants, tirs vers des cou
     }
   }
 });
+
+test('numéros cités dans le texte d’une page : chacun est nommé dans la vue, même sans étiquette sur le plateau', () => {
+  const guide: TableGuide = {
+    ...GUIDE,
+    pages: [
+      { title: 'Le but', all: true, shots: { 1: 'a', 4: 'd' }, note: ['Travailler les rampes [1] [4] : elles servent aux deux.'] },
+      { title: 'Deux', shots: { 4: 'x' }, steps: ['Viser [3] puis [4]', 'Encore [3] et [9]'], tips: [['Piège', 'Évitez [2].']] },
+      { title: 'Trois' },
+    ],
+  };
+  const views = guideViews(placeGuide(guide, PF)!, { french: false });
+  const names = Object.fromEntries(Object.entries(guide.shots).map(([n, s]) => [n, s.name]));
+  assert.deepEqual(views[0]!.cited, [{ n: '1', name: names['1']! }, { n: '4', name: names['4']! }]);
+  // [3] n'est pas précisé sur cette page, [9] n'existe pas : le premier est nommé, le second ignoré ; sans doublon, dans l'ordre cité.
+  assert.deepEqual(views[1]!.cited.map((c) => c.n), ['3', '4', '2']);
+  assert.deepEqual(views[2]!.cited, []);
+});

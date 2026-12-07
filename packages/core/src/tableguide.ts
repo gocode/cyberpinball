@@ -176,6 +176,8 @@ export interface GuideView {
   vue?: { url: string; video: boolean };
   schema?: PlacedGuide['schema'];
   shots: { n: string; name: string; x: number; y: number; lit: boolean; detail?: string; roles: GuideRole[] }[];
+  /** Les coups cités par leur [n] dans le texte de la page, avec leur nom : le rendu les légende, où que soit leur pastille. */
+  cited: { n: string; name: string }[];
   bats: PlacedGuide['bats'];
   paths: { d: string; end: [number, number]; angle: number; second: boolean; to: string }[];
 }
@@ -206,12 +208,26 @@ export function guideViews(placed: PlacedGuide, opts: { image?: string; vue?: Gu
     vue: opts.image ? opts.vue : undefined,
     schema: opts.image ? undefined : placed.schema,
     shots: Object.entries(placed.shots).map(([n, s]) => ({ n, name: s.name, x: s.x, y: s.y, lit: page.shots?.[n] !== undefined, detail: page.shots?.[n], roles: guideRoles(g, n) })),
+    cited: guideCited(page, placed),
     bats: placed.bats,
     paths: (page.paths ?? []).flatMap(([from, to, second]) => {
       const path = guidePath(placed, from, to);
       return path ? [{ ...path, second: second === 2, to: String(to) }] : [];
     }),
   }));
+}
+
+/** Les coups que le texte de la page cite par [n], dans l'ordre où il les cite, avec leur nom (ceux que le plateau connaît). */
+export function guideCited(page: GuidePage, placed: Pick<PlacedGuide, 'shots'>): { n: string; name: string }[] {
+  const texts = [page.title, page.intro, ...(page.steps ?? []), page.final, ...(page.tips ?? []).flat(), page.warn, ...[page.note].flat()];
+  const out: { n: string; name: string }[] = [];
+  for (const text of texts) {
+    for (const m of String(text ?? '').matchAll(/\[(\d+)\]/g)) {
+      const shot = placed.shots[m[1]!];
+      if (shot && !out.some((c) => c.n === m[1])) out.push({ n: m[1]!, name: shot.name });
+    }
+  }
+  return out;
 }
 
 /** Ce que fait un coup sur chaque page du guide qui le précise, dans l'ordre des pages. */

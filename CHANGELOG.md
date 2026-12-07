@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.6
 
+### 0.2.6-essai.68 · 2026-12-07
+
+- Guide du jeu : les numéros cités dans le texte d'une page (par exemple « les rampes ① ⑥ ») sont maintenant nommés dans une ligne sous le texte, où que soit leur pastille sur le plateau.
+
 ### 0.2.6-essai.67 · 2026-12-07
 
 - Fusion et publication plus rapides : le train ne passe plus la suite complète avant chaque préversion. Un lot passe une porte rapide (contrôles, compilation, tests rapides), proto/ecrans avance et la préversion part ; la suite lente complète passe ensuite, une seule fois pour tous les lots arrivés entre-temps.

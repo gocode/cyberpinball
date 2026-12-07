@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.6
 
+### 0.2.6-essai.68 · 2026-12-07
+
+- Game guide: the numbers quoted in a page's text (for example "the ramps 1 and 6") are now named in a line under the text, wherever their marker sits on the playfield.
+
 ### 0.2.6-essai.67 · 2026-12-07
 
 - Faster merging and publishing: the train no longer runs the full suite before every prerelease. A batch passes a quick gate (checks, build, fast tests), proto/ecrans advances and the prerelease ships; the full slow suite then runs afterwards, once for all the batches that arrived in the meantime.
