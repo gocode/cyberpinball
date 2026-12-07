@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.6
 
+### 0.2.6-essai.75 · 2026-12-07
+
+- Smoother games on tables whose PuP-Pack plays videos on the backglass or the DMD, even when those displays run slower than the playfield (for example 60 Hz beside 120 Hz): the patched VPX (patch set 22) sends each video frame to the GPU after the playfield is shown, instead of ahead of it. On Terrifier, with its PuP-Pack and a 4K 120 Hz playfield, the game goes from about 100 to nearly 119 frames per second, and late frames from about 20 % to usually 1 %. Videos lag by one frame (8 ms), with no jump or step back; Back to the Future and Twilight Zone stay at 119 frames per second. Nothing to set: all your displays stay on.
+
 ### 0.2.6-essai.74 · 2026-12-07
 
 - Game guide: on Back to the Future, ramps 1 and 6 are finally on the playfield, including with table versions that lack their triggers (same for the Database hole on Terminator 2 Chrome Edition).

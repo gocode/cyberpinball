@@ -1,0 +1,211 @@
+diff --git a/plugins/pup/PUPMediaPlayer.cpp b/plugins/pup/PUPMediaPlayer.cpp
+index 2535e11..f935735 100644
+--- a/plugins/pup/PUPMediaPlayer.cpp
++++ b/plugins/pup/PUPMediaPlayer.cpp
+@@ -482,17 +482,51 @@ void PUPMediaPlayer::RenderLastFrame(VPXRenderContext2D* const ctx, const SDL_Re
+          slot = i;
+    if (slot < 0)
+       return;
++   RenderSlot(ctx, slot, destRect, alpha); // Modified by Cyber Pinball, 2026-12-07 (patched Cyber Pinball 22)
++}
++
++// Added by Cyber Pinball, 2026-12-07 (patched Cyber Pinball 22): draws the image of a slot, uploading it first if needed.
++// A texture uploaded again reaches the GPU only after the presents of the frame (deferred copy of large texture updates,
++// in the BGFX renderer), so drawing it in this frame would show its old content, the image of 3 slots ago (a jump back).
++// In the frame of such an upload, the new image is only drawn invisible (VPX uploads a texture when it is drawn) and
++// the image uploaded at the previous render stays; the new image shows from the next render.
++// Returns 0 if there is nothing to draw, 1 if the image of the slot was drawn, 2 if the previous image was drawn instead.
++int PUPMediaPlayer::RenderSlot(VPXRenderContext2D* const ctx, int slot, const SDL_Rect& destRect, float alpha)
++{
++   const auto drawTexture = [ctx, &destRect](VPXTexture texture, float textureAlpha)
++   {
++      const VPXTextureInfo* texInfo = GetTextureInfo(texture);
++      ctx->DrawImage(ctx, texture, 1.f, 1.f, 1.f, textureAlpha, 0.f, 0.f, static_cast<float>(texInfo->width), static_cast<float>(texInfo->height), 0.f, 0.f, 0.f,
++         static_cast<float>(destRect.x), static_cast<float>(destRect.y), static_cast<float>(destRect.w), static_cast<float>(destRect.h));
++   };
+    FrameInfo& frame = m_frames[slot];
++   bool uploadedAgain = false;
+    if (!frame.uploaded)
+    {
++      uploadedAgain = frame.texture != nullptr;
+       frame.uploaded = true;
+       PupLiveUpload(&frame.texture, frame.frame->width, frame.frame->height, frame.frame->data[0]);
+    }
+    if (frame.texture == nullptr)
+-      return;
+-   const VPXTextureInfo* texInfo = GetTextureInfo(frame.texture);
+-   ctx->DrawImage(ctx, frame.texture, 1.f, 1.f, 1.f, alpha, 0.f, 0.f, static_cast<float>(texInfo->width), static_cast<float>(texInfo->height), 0.f, 0.f, 0.f,
+-      static_cast<float>(destRect.x), static_cast<float>(destRect.y), static_cast<float>(destRect.w), static_cast<float>(destRect.h));
++      return 0;
++   VPXTexture previous = nullptr;
++   if (uploadedAgain)
++   {
++      previous = m_holdTexture;
++      if (m_shownTexture != nullptr && m_shownSlot >= 0 && m_shownSlot < static_cast<int>(m_frames.size()) && m_shownSlot != slot && m_frames[m_shownSlot].texture == m_shownTexture)
++         previous = m_shownTexture;
++   }
++   // The slot becomes the previous image of the next render, whose GPU copy will be done by then
++   m_shownSlot = slot;
++   m_shownTexture = frame.texture;
++   if (previous != nullptr)
++   {
++      drawTexture(frame.texture, alpha * (1.f / 4096.f));
++      drawTexture(previous, alpha);
++      return 2;
++   }
++   drawTexture(frame.texture, alpha);
++   return 1;
+ }
+ 
+ void PUPMediaPlayer::Render(VPXRenderContext2D* const ctx, const SDL_Rect& destRect, float alpha)
+@@ -555,28 +589,20 @@ void PUPMediaPlayer::Render(VPXRenderContext2D* const ctx, const SDL_Rect& destR
+    }
+    FrameInfo& selectedFrame = m_frames[selectedFrameSlot];
+ 
+-   if (!selectedFrame.uploaded)
+-   {
+-      // UpdateTexture updates the texture in place, or transparently substitutes it by a fresh one
+-      // when it is still referenced by a pending GPU upload
+-      selectedFrame.uploaded = true;
+-      PupLiveUpload(&selectedFrame.texture, selectedFrame.frame->width, selectedFrame.frame->height, selectedFrame.frame->data[0]);
+-   }
+-   if (selectedFrame.texture == nullptr)
++   // Modified by Cyber Pinball, 2026-12-07 (patched Cyber Pinball 22): upload and draw through RenderSlot, the hold
++   // texture is released once the new video shows
++   const int drawn = RenderSlot(ctx, selectedFrameSlot, destRect, alpha);
++   if (drawn == 0)
+    {
+       RenderHold(ctx, destRect, alpha);
+       return;
+    }
+-   if (m_holdTexture)
++   if (m_holdTexture && drawn == 1)
+    {
+       DeleteTexture(m_holdTexture);
+       m_holdTexture = nullptr;
+    }
+ 
+-   const VPXTextureInfo* texInfo = GetTextureInfo(selectedFrame.texture);
+-   ctx->DrawImage(ctx, selectedFrame.texture, 1.f, 1.f, 1.f, alpha, 0.f, 0.f, static_cast<float>(texInfo->width), static_cast<float>(texInfo->height), 0.f, 0.f, 0.f,
+-      static_cast<float>(destRect.x), static_cast<float>(destRect.y), static_cast<float>(destRect.w), static_cast<float>(destRect.h));
+-
+    selectedFrame.age = 0;
+    m_position = selectedFrame.pts + m_videoPtsBase;
+ }
+diff --git a/plugins/pup/PUPMediaPlayer.h b/plugins/pup/PUPMediaPlayer.h
+index 40d5517..224be0f 100644
+--- a/plugins/pup/PUPMediaPlayer.h
++++ b/plugins/pup/PUPMediaPlayer.h
+@@ -40,6 +40,8 @@ private:
+    void ReleaseHoldTexture();
+    void RenderHold(VPXRenderContext2D* const ctx, const SDL_Rect& destRect, float alpha);
+    void RenderLastFrame(VPXRenderContext2D* const ctx, const SDL_Rect& destRect, float alpha);
++   // Added by Cyber Pinball, 2026-12-07 (patched Cyber Pinball 22): draws a frame slot, see PUPMediaPlayer.cpp
++   int RenderSlot(VPXRenderContext2D* const ctx, int slot, const SDL_Rect& destRect, float alpha);
+    void Run();
+    AVCodecContext* OpenStream(AVFormatContext* pInputFormatContext, int stream);
+    void HandleAudioFrame(AVFrame* pFrame, bool sync);
+@@ -99,6 +101,9 @@ private:
+       int age = 0;
+    };
+    vector<FrameInfo> m_frames;
++   // Added by Cyber Pinball, 2026-12-07 (patched Cyber Pinball 22): slot and texture drawn at the last render
++   int m_shownSlot = -1;
++   VPXTexture m_shownTexture = nullptr;
+    std::atomic<VPXTexture> m_holdTexture = nullptr;
+    std::atomic<uint64_t> m_endTicks = 0;
+    SwsContext* m_swsContext = nullptr;
+diff --git a/src/renderer/RenderDevice.cpp b/src/renderer/RenderDevice.cpp
+index d5479bb..a3b6e4c 100644
+--- a/src/renderer/RenderDevice.cpp
++++ b/src/renderer/RenderDevice.cpp
+@@ -2810,6 +2810,7 @@ void RenderDevice::SubmitAndFlipFrame(bool present)
+       }
+    }
+    const uint32_t frameIdx = bgfx::frame(present ? BGFX_FRAME_NONE : BGFX_FRAME_FLUSH);
++   m_lastFrameIdx = frameIdx; // Added by Cyber Pinball, 2026-12-07 (patched Cyber Pinball 22)
+    if (present)
+       m_lastPresentFrameIdx = frameIdx;
+ #if BX_PLATFORM_WINDOWS && !defined(__STANDALONE__)
+diff --git a/src/renderer/RenderDevice.h b/src/renderer/RenderDevice.h
+index 1b3b24b..ab1a084 100644
+--- a/src/renderer/RenderDevice.h
++++ b/src/renderer/RenderDevice.h
+@@ -284,6 +284,9 @@ public:
+ 
+    uint64_t m_lastGPUFrameLength = 0;
+ 
++   // Added by Cyber Pinball, 2026-12-07 (patched Cyber Pinball 22): last frame submitted to BGFX, presented or not (render thread)
++   uint32_t m_lastFrameIdx = 0;
++
+ #if BX_PLATFORM_WINDOWS
+    void OnInputSampled();
+    struct PresentMonProvider* m_presentMonProvider = nullptr;
+diff --git a/src/renderer/Sampler.cpp b/src/renderer/Sampler.cpp
+index 8d61a5e..84fed7c 100644
+--- a/src/renderer/Sampler.cpp
++++ b/src/renderer/Sampler.cpp
+@@ -182,6 +182,12 @@ Sampler::~Sampler()
+ 
+ #include "shaders/bgfx_mipmap.h"
+ 
++// Added by Cyber Pinball, 2026-12-07 (patched Cyber Pinball 22): see m_mipMapGenDelayed
++bool Sampler::IsMipMapGenDelayed() const
++{
++   return m_mipMapGenDelayed && m_mipMapGenFrame == m_rd->m_lastFrameIdx;
++}
++
+ bgfx::TextureHandle Sampler::GetCoreTexture(bool genMipmaps)
+ {
+ #ifdef ENABLE_BGFX
+@@ -218,6 +224,18 @@ bgfx::TextureHandle Sampler::GetCoreTexture(bool genMipmaps)
+       {
+          assert(m_isTextureUpdateLinear || (bgfx::getCaps()->formats[m_bgfx_format] & BGFX_CAPS_FORMAT_TEXTURE_2D_SRGB));
+          const std::lock_guard lock(m_textureUpdateMutex);
++         // Added by Cyber Pinball, 2026-12-07 (patched Cyber Pinball 22): a large update (1 MiB or more) of a texture already
++         // uploaded reaches the GPU after the presents of this frame (deferred copy of the BGFX renderer), so its mipmaps are
++         // generated from the next frame on. Mipmaps still waiting for an earlier update are generated first, from the content
++         // in use until then (otherwise a texture updated at each frame would never get them).
++         const bool deferredCopy = bgfx::getRendererType() == bgfx::RendererType::Direct3D11 && bgfx::isValid(m_mipsTexture) && m_textureUpdate->size >= (1u << 20);
++         if (deferredCopy && genMipmaps && m_pendingMipMapGen && !IsMipMapGenDelayed())
++         {
++            const bgfx::Memory* const update = m_textureUpdate;
++            m_textureUpdate = nullptr;
++            GetCoreTexture(true); // Only generates the waiting mipmaps, as there is no update
++            m_textureUpdate = update;
++         }
+          if (!bgfx::isValid(m_mipsTexture))
+          {
+             m_mipsTexture = bgfx::createTexture2D(m_width, m_height, true, 1, m_bgfx_format, m_isTextureUpdateLinear ? BGFX_TEXTURE_COMPUTE_WRITE : (BGFX_TEXTURE_SRGB | BGFX_TEXTURE_BLIT_DST));
+@@ -226,12 +244,14 @@ bgfx::TextureHandle Sampler::GetCoreTexture(bool genMipmaps)
+          bgfx::updateTexture2D(m_mipsTexture, 0, 0, 0, 0, m_width, m_height, m_textureUpdate);
+          m_textureUpdate = nullptr;
+          m_pendingMipMapGen = true;
++         m_mipMapGenDelayed = deferredCopy; // Added by Cyber Pinball, 2026-12-07 (patched Cyber Pinball 22)
++         m_mipMapGenFrame = m_rd->m_lastFrameIdx;
+       }
+ 
+       if (!genMipmaps)
+          return m_mipsTexture;
+ 
+-      if (m_pendingMipMapGen)
++      if (m_pendingMipMapGen && !IsMipMapGenDelayed()) // Modified by Cyber Pinball, 2026-12-07 (patched Cyber Pinball 22)
+       {
+          // Generate mipmaps using a simple compute shader
+          assert(bgfx::getCaps()->formats[m_bgfx_format] & BGFX_CAPS_FORMAT_TEXTURE_IMAGE_WRITE);
+diff --git a/src/renderer/Sampler.h b/src/renderer/Sampler.h
+index 855026e..558b0bb 100644
+--- a/src/renderer/Sampler.h
++++ b/src/renderer/Sampler.h
+@@ -79,6 +79,11 @@ private:
+    bgfx::TextureHandle m_nomipsTexture = BGFX_INVALID_HANDLE; // The texture without any mipmaps
+    bgfx::TextureHandle m_mipsTexture = BGFX_INVALID_HANDLE;
+    bool m_pendingMipMapGen = false;
++   // Added by Cyber Pinball, 2026-12-07 (patched Cyber Pinball 22): the content of the last update reaches the GPU after the
++   // presents of the frame m_mipMapGenFrame follows (deferred copy of large updates by the BGFX renderer): no mipmaps before
++   bool m_mipMapGenDelayed = false;
++   uint32_t m_mipMapGenFrame = 0;
++   bool IsMipMapGenDelayed() const;
+    std::mutex m_textureUpdateMutex;
+    bool m_isTextureUpdateLinear;
+    const bgfx::Memory* m_textureUpdate = nullptr;
