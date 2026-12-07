@@ -996,9 +996,14 @@ export interface DmdMenuFrame {
   preview: boolean;
 }
 
-/** Cadre à dessiner sur l'écran `index`, s'il porte le DMD. */
+/**
+ * Cadre à dessiner sur l'écran `index`, s'il porte le DMD. Quand la partie n'en montre aucun (`host.live`), seuls
+ * la page du DMD, avec son explication, et la question sur la place non enregistrée le dessinent : sur les autres
+ * pages, ce cadre et son aperçu passaient pour un défaut (signalement du 07/12/2026).
+ */
 export function dmdMenuFrame(host: DmdMenuHost, s: DmdMenuState, index: number): DmdMenuFrame | undefined {
   if (s.spot.screen !== index) return undefined;
+  if (host.live !== true && s.page !== 'dmd' && !s.leaving) return undefined;
   const r = zoneRect(s.spot.zone, host.screens[index]!.bounds);
   return {
     zone: s.spot.zone,

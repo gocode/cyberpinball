@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.6
 
+### 0.2.6-essai.69 · 2026-12-07
+
+- Réglages en partie : quand la partie n'affiche aucun DMD, son cadre et son aperçu ne se montrent plus que sur la page "DMD", avec leur explication.
+
 ### 0.2.6-essai.68 · 2026-12-07
 
 - Guide du jeu : les numéros cités dans le texte d'une page (par exemple « les rampes ① ⑥ ») sont maintenant nommés dans une ligne sous le texte, où que soit leur pastille sur le plateau.
