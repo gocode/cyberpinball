@@ -16,6 +16,7 @@ import {
   b2sCacheDir,
   findRuleSheet,
   guideFor,
+  guideUnplaced,
   guideViews,
   looksEnglish,
   mediaUrl,
@@ -35,6 +36,7 @@ import {
   type SheetRequest,
   sheetBlocks,
   type TableEntry,
+  type TableGuide,
   type VpsGame,
   type VpxPlayfield,
 } from '@cyberpinball/core';
@@ -85,6 +87,8 @@ interface Found {
   /** Guide du jeu rédigé, placé sur le plateau de cette table, et l'image du plateau. */
   guide?: PlacedGuide;
   guideImage?: string;
+  /** Guide du jeu qui ne se place pas sur cette table (un coup sans place, autre recréation) : lu en texte. */
+  guideText?: TableGuide;
   /** Fiche en français publiée (jeu sans guide livré, interface en français). */
   fiche?: FrenchSheet;
   /** Pas de fiche, et de quoi en demander une. */
@@ -193,12 +197,17 @@ export function createTableRules(ctx: TableRulesContext) {
       f.game = { state: 'found', game };
       const guide = guideFor(game.id);
       if (guide) {
+        let pf: VpxPlayfield | undefined;
         try {
-          const pf = ctx.playfield(table);
+          pf = ctx.playfield(table);
           f.guide = pf ? placeGuide(guide, pf) : undefined;
           if (f.guide) f.guideImage = ctx.playfieldImage(table);
         } catch {
           f.guide = undefined;
+        }
+        if (!f.guide) {
+          f.guideText = guide;
+          textOnly(table, guide, pf);
         }
       }
       // La fiche publiée sert aux jeux sans guide livré ; un jeu qui a son guide la consulte aussi, pour
@@ -211,6 +220,12 @@ export function createTableRules(ctx: TableRulesContext) {
           if (published.placed) {
             f.guide = published.placed;
             f.guideImage = ctx.playfieldImage(table);
+          } else if (published.guide && Object.keys(published.guide.shots).length) {
+            try {
+              textOnly(table, published.guide, ctx.playfield(table));
+            } catch {
+              // Plateau illisible : la fiche reste montrée en texte, sans la ligne du journal.
+            }
           }
         }
       }
@@ -233,6 +248,13 @@ export function createTableRules(ctx: TableRulesContext) {
       f.running = false;
       ctx.broadcast();
     }
+  }
+
+  /** Au journal : pourquoi les numéros de ce guide ne sont pas montrés sur le plateau de cette table. */
+  function textOnly(table: TableEntry, guide: TableGuide, pf: VpxPlayfield | undefined): void {
+    const missing = pf ? guideUnplaced(guide, pf) : [];
+    const why = !pf ? 'plateau illisible' : missing.length ? `sans place : ${missing.map((s) => `${s.n} ${s.name} (${s.el.join(', ')})`).join(' ; ')}` : 'autre recréation de la table'; // i18n-ignore : journal
+    console.log(`Guide du jeu « ${guide.id} » en texte seul sur ${path.basename(table.file)} : ${why}.`); // i18n-ignore : journal
   }
 
   /** Vignette de la vidéo, gardée dans le cache des médias (que le protocole cyber-media sert). */
@@ -292,7 +314,7 @@ export function createTableRules(ctx: TableRulesContext) {
     const guide: RuleSourceLine[] =
       f?.fiche?.status === 'found'
         ? [{ label: t('Fiche en français'), detail: f.fiche.reviewed ? t('rédigée pour Cyber Pinball, relue') : t('rédigée pour Cyber Pinball, pas relue'), state: 'found' }]
-        : f?.guide
+        : f?.guide || f?.guideText
           ? [{ label: t('Guide du jeu'), detail: t('rédigé pour Cyber Pinball'), state: 'found' }]
           : [];
     return [...guide, card, author, sheet, video];
@@ -307,12 +329,13 @@ export function createTableRules(ctx: TableRulesContext) {
     const shot = image && f?.guide ? ctx.playfieldView(table) : undefined;
     const vue = shot && { url: mediaUrl(shot.file), video: shot.video };
     const out: HelpPage[] = f?.guide && (french || !f.fiche) ? guideViews(f.guide, { image, vue, french: ctx.english() }) : [];
-    const request = french ? f?.request : undefined;
-    if (request) out.push({ kind: 'request', title: request.name, requested: !!ctx.requests?.requested(request.vps) });
     const text = (blocks: RuleBlock[], title: string, source: string, english: boolean, url?: string) => {
       const chunks = paginateRules(blocks).slice(0, MAX_TEXT_PAGES);
       chunks.forEach((chunk, i) => out.push({ kind: 'text', title, source, english, url, blocks: chunk, part: i + 1, parts: chunks.length }));
     };
+    if (f?.guideText) text(sheetBlocks(f.guideText), t('Guide du jeu'), f.guideText.source, false);
+    const request = french ? f?.request : undefined;
+    if (request) out.push({ kind: 'request', title: request.name, requested: !!ctx.requests?.requested(request.vps) });
     const fiche = french ? f?.fiche?.guide : undefined;
     if (fiche) text(sheetBlocks(fiche), t('Fiche en français'), fiche.source, false);
     out.push(...own.map((page) => ({ kind: 'media' as const, page, source: t('Carte de règles du jeu') })));
@@ -343,7 +366,7 @@ export function createTableRules(ctx: TableRulesContext) {
     const f = stateOf(table);
     const parts: string[] = [];
     if (f?.fiche?.status === 'found') parts.push(t('fiche en français'));
-    else if (f?.guide) parts.push(t('guide du jeu'));
+    else if (f?.guide || f?.guideText) parts.push(t('guide du jeu'));
     if (ownCards || f?.vpxCard) parts.push(t('carte'));
     if (f?.author.length) parts.push(t('texte de l’auteur'));
     if (f?.sheet.sheet) parts.push(siteLabel(f.sheet.sheet));
@@ -362,7 +385,7 @@ export function createTableRules(ctx: TableRulesContext) {
     const out: RulesCredit[] = [];
     const fiche = f?.fiche?.placed?.guide ?? f?.fiche?.guide;
     if (fiche) out.push({ kind: 'rules', label: t('Fiche en français'), text: 'Cyber Pinball', detail: fiche.source });
-    else if (f?.guide) out.push({ kind: 'rules', label: t('Guide du jeu'), text: 'Cyber Pinball', detail: t('rédigé pour la borne, d’après les règles de la machine') });
+    else if (f?.guide || f?.guideText) out.push({ kind: 'rules', label: t('Guide du jeu'), text: 'Cyber Pinball', detail: t('rédigé pour la borne, d’après les règles de la machine') });
     if (ownCards) out.push({ kind: 'rules', label: t('Carte des règles'), text: t('Rangée avec les médias de la table') });
     else if (f?.vpxCard) out.push({ kind: 'rules', label: t('Carte des règles'), text: t('L’auteur de la table'), detail: t('rangée dans la table') });
     if (f?.author.length) out.push({ kind: 'rules', label: t('Texte des règles'), text: t('L’auteur de la table'), detail: t('rangé dans la table') });

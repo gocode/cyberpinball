@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.6
 
+### 0.2.6-essai.74 · 2026-12-07
+
+- Game guide: on Back to the Future, ramps 1 and 6 are finally on the playfield, including with table versions that lack their triggers (same for the Database hole on Terminator 2 Chrome Edition).
+- A guide or French rule sheet never again shows a playfield missing a number it mentions: when a shot cannot be placed on your table, the guide is read as text, each number replaced by the shot's name.
+
 ### 0.2.6-essai.73 · 2026-12-07
 
 - Night mode: LEDs now stay dimmed or off during games. The in-game effects level could bring them back to their daytime brightness.

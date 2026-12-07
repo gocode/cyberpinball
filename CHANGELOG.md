@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.6
 
+### 0.2.6-essai.74 · 2026-12-07
+
+- Guide du jeu : sur Retour vers le futur, les rampes 1 et 6 sont enfin sur le plateau, y compris avec les versions de la table qui n'ont pas leurs déclencheurs (le trou Database de Terminator 2 Chrome Edition aussi).
+- Un guide ou une fiche en français ne montre plus jamais de plateau auquel il manque un numéro cité : si un coup ne peut pas être placé sur votre table, le guide se lit en texte, chaque numéro remplacé par le nom du coup.
+
 ### 0.2.6-essai.73 · 2026-12-07
 
 - Mode nuit : les LED restent baissées ou éteintes pendant les parties. Le niveau des effets en partie pouvait les remonter à leur luminosité de jour.

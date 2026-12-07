@@ -3,13 +3,20 @@
 // feuille de règles et la carte de chaque table, rangés dans guides/ et reconnus par
 // le jeu VPS de la table. Les coups sont désignés par le nom de leur élément dans le .vpx : leurs
 // positions viennent du .vpx du joueur (readVpxPlayfield), jamais d'une saisie à la main, sauf
-// `at` quand aucun élément ne marque le coup. Une autre recréation du même jeu (d'autres noms
-// d'éléments) n'a pas le guide : des pastilles mal placées seraient pires que pas de guide.
+// `at` quand aucun élément ne marque le coup (ou que la table du joueur n'a pas celui prévu).
+// Règle : un numéro que le texte cite est toujours sur le plateau. Un seul coup sans place, et le
+// guide se lit en texte, chaque numéro remplacé par le nom du coup (sheetBlocks) : sur Retour vers
+// le futur, une autre version de la table sans les deux déclencheurs de rampe affichait « [1] [6] »
+// sans rampe 1 ni 6 (07/12/2026). Une autre recréation du jeu (d'autres noms d'éléments) se lit en
+// texte aussi : des pastilles mal placées seraient pires que pas de plateau.
 
 import { GUIDES } from './guides';
 import type { VpxPlayfield } from './vpxinfo';
 
-/** Un coup : son nom, et l'élément (ou les éléments) qui marque son entrée, sinon sa position. */
+/**
+ * Un coup : son nom, et l'élément (ou les éléments) qui marque son entrée. `at` : sa position, pour un
+ * coup qu'aucun élément ne marque, ou en repli quand la table n'a aucun des éléments nommés.
+ */
 export interface GuideShot {
   name: string;
   el?: string | string[];
@@ -64,7 +71,7 @@ export interface PlacedGuide {
   guide: TableGuide;
   width: number;
   height: number;
-  /** Coups placés (ceux dont l'élément manque n'y sont pas). */
+  /** Tous les coups du guide, chacun à sa place. */
   shots: Record<string, { name: string; x: number; y: number }>;
   /** Flippers dessinés : [départ, bout]. */
   bats: [[number, number], [number, number]][];
@@ -79,34 +86,49 @@ export interface PlacedGuide {
 
 const mean = (pts: [number, number][]): [number, number] => [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length];
 
-/**
- * Place le guide sur le plateau de la table : chaque coup au centre de ses éléments, les flippers
- * principaux (les deux plus bas, de part et d'autre du milieu), le lanceur. Indéfini si moins des
- * trois quarts des coups désignés par un élément se trouvent dans la table : ce n'est pas la
- * recréation pour laquelle le guide a été écrit.
- */
-export function placeGuide(guide: TableGuide, pf: VpxPlayfield): PlacedGuide | undefined {
-  const width = pf.right - pf.left;
-  const height = pf.bottom - pf.top;
-  const local = (p: [number, number]): [number, number] => [p[0] - pf.left, p[1] - pf.top];
+/** Les éléments de la table rangés par nom, sans la casse. */
+function itemsByName(pf: VpxPlayfield): Map<string, VpxPlayfield['items']> {
   const byName = new Map<string, VpxPlayfield['items']>();
   for (const item of pf.items) {
     const key = item.name.toLowerCase();
     byName.set(key, [...(byName.get(key) ?? []), item]);
   }
+  return byName;
+}
+
+/** Où est un coup sur cette table, en coordonnées du .vpx : le milieu de ses éléments, sinon sa position de repli. */
+function shotPoint(s: GuideShot, byName: Map<string, VpxPlayfield['items']>): { point?: [number, number]; named: boolean; found: boolean } {
+  const names = [s.el ?? []].flat();
+  const pts = names.flatMap((name) => (byName.get(name.toLowerCase()) ?? []).map((i) => mean(i.pts)));
+  return { point: pts.length ? mean(pts) : s.at, named: names.length > 0, found: pts.length > 0 };
+}
+
+/** Les coups qui n'ont pas de place sur cette table (diagnostic : le guide s'y lit en texte). */
+export function guideUnplaced(guide: TableGuide, pf: VpxPlayfield): { n: string; name: string; el: string[] }[] {
+  const byName = itemsByName(pf);
+  return Object.entries(guide.shots).flatMap(([n, s]) => (shotPoint(s, byName).point ? [] : [{ n, name: s.name, el: [s.el ?? []].flat() }]));
+}
+
+/**
+ * Place le guide sur le plateau de la table : chaque coup au centre de ses éléments, les flippers
+ * principaux (les deux plus bas, de part et d'autre du milieu), le lanceur. Indéfini si un coup n'a
+ * pas de place (ni élément ni repli), ou si moins des trois quarts des coups désignés par un élément
+ * se trouvent dans la table : ce n'est pas la recréation pour laquelle le guide a été écrit.
+ */
+export function placeGuide(guide: TableGuide, pf: VpxPlayfield): PlacedGuide | undefined {
+  const width = pf.right - pf.left;
+  const height = pf.bottom - pf.top;
+  const local = (p: [number, number]): [number, number] => [p[0] - pf.left, p[1] - pf.top];
+  const byName = itemsByName(pf);
   const shots: PlacedGuide['shots'] = {};
   let named = 0;
   let found = 0;
   for (const [n, s] of Object.entries(guide.shots)) {
-    if (s.at) {
-      shots[n] = { name: s.name, x: s.at[0] - pf.left, y: s.at[1] - pf.top };
-      continue;
-    }
-    named++;
-    const pts = [s.el ?? []].flat().flatMap((name) => (byName.get(name.toLowerCase()) ?? []).map((i) => mean(i.pts)));
-    if (!pts.length) continue;
-    found++;
-    const [x, y] = local(mean(pts));
+    const at = shotPoint(s, byName);
+    if (!at.point) return undefined;
+    if (at.named) named++;
+    if (at.found) found++;
+    const [x, y] = local(at.point);
     shots[n] = { name: s.name, x, y };
   }
   if (named && found < named * 0.75) return undefined;
@@ -217,17 +239,15 @@ export function guideViews(placed: PlacedGuide, opts: { image?: string; vue?: Gu
   }));
 }
 
-/** Les coups que le texte de la page cite par [n], dans l'ordre où il les cite, avec leur nom (ceux que le plateau connaît). */
+/** Les numéros que les textes d'une page citent par [n], dans l'ordre, sans doublon. */
+export function guideRefs(page: GuidePage): string[] {
+  const texts = [page.title, page.intro, ...(page.steps ?? []), page.final, ...(page.tips ?? []).flat(), page.warn, ...[page.note].flat(), ...(page.phases ?? []), ...Object.values(page.shots ?? {})];
+  return [...new Set(texts.flatMap((text) => [...String(text ?? '').matchAll(/\[(\d+)\]/g)].map((m) => m[1]!)))];
+}
+
+/** Les coups que le texte de la page cite par [n], dans l'ordre où il les cite, avec leur nom. */
 export function guideCited(page: GuidePage, placed: Pick<PlacedGuide, 'shots'>): { n: string; name: string }[] {
-  const texts = [page.title, page.intro, ...(page.steps ?? []), page.final, ...(page.tips ?? []).flat(), page.warn, ...[page.note].flat()];
-  const out: { n: string; name: string }[] = [];
-  for (const text of texts) {
-    for (const m of String(text ?? '').matchAll(/\[(\d+)\]/g)) {
-      const shot = placed.shots[m[1]!];
-      if (shot && !out.some((c) => c.n === m[1])) out.push({ n: m[1]!, name: shot.name });
-    }
-  }
-  return out;
+  return guideRefs(page).flatMap((n) => (placed.shots[n] ? [{ n, name: placed.shots[n]!.name }] : []));
 }
 
 /** Ce que fait un coup sur chaque page du guide qui le précise, dans l'ordre des pages. */

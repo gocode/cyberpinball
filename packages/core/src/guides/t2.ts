@@ -9,7 +9,7 @@ export const guideT2: TableGuide = {
   source: 'D’après deux feuilles de règles en ligne (archive Funet, Pinball Primer) et le script de la table.',
   shots: {
     1: { name: 'Orbite gauche', el: 'sw53' },
-    2: { name: 'Trou Database', el: 'sw51' },
+    2: { name: 'Trou Database', el: 'sw51', at: [55, 960] },
     3: { name: 'Cibles blanches', el: ['sw71', 'sw72', 'sw73', 'sw74', 'sw75'] },
     4: { name: 'Rampe gauche', el: 'sw61' },
     5: { name: 'Skull', el: 'sw77' },

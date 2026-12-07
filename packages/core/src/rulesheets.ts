@@ -11,7 +11,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
-import type { GuideFrom, GuidePage, GuideShot, TableGuide } from './tableguide';
+import { guideRefs, type GuideFrom, type GuidePage, type GuideShot, type TableGuide } from './tableguide';
 import type { RuleBlock } from './tablerules';
 import type { VpxPlayfield } from './vpxinfo';
 import { fetchTextPatiently } from './patientfetch';
@@ -88,10 +88,11 @@ const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && Math.
 const pair = (v: unknown, a: (x: unknown) => boolean, b: (x: unknown) => boolean) => Array.isArray(v) && v.length === 2 && a(v[0]) && b(v[1]);
 const shotKey = (k: string) => /^[1-9]\d?$/.test(k);
 
+/** Un coup a un nom et de quoi se placer : un élément, une position, ou les deux (la position en repli). */
 function validShot(s: unknown): boolean {
   if (!obj(s) || !str(s.name, 40)) return false;
-  if (s.at !== undefined) return pair(s.at, num, num);
-  return s.el === undefined || str(s.el, 60) || (Array.isArray(s.el) && s.el.length <= 20 && s.el.every((e) => str(e, 60)));
+  const el = s.el === undefined || str(s.el, 60) || (Array.isArray(s.el) && s.el.length > 0 && s.el.length <= 20 && s.el.every((e) => str(e, 60)));
+  return el && (s.at === undefined || pair(s.at, num, num)) && (s.el !== undefined || s.at !== undefined);
 }
 
 function validPage(p: unknown, shots: Record<string, unknown>): boolean {
@@ -101,12 +102,15 @@ function validPage(p: unknown, shots: Record<string, unknown>): boolean {
   if (!list(p.paths, 8, (x) => Array.isArray(x) && x.length <= 3 && ['l', 'r', 'plunger'].includes(x[0] as GuideFrom) && known(x[1]) && (x[2] === undefined || x[2] === 2))) return false;
   if (!list(p.phases, 2, (x) => str(x, 30)) || !list(p.steps, 6, (x) => str(x, 300)) || !list(p.tips, 6, (x) => pair(x, (a) => str(a, 40), (b) => str(b, 300)))) return false;
   if (!(p.note === undefined || str(p.note, 300) || (Array.isArray(p.note) && p.note.length <= 3 && p.note.every((n) => str(n, 300))))) return false;
-  return opt(p.intro, 400) && opt(p.final, 300) && opt(p.warn, 300) && (p.all === undefined || typeof p.all === 'boolean');
+  if (!(opt(p.intro, 400) && opt(p.final, 300) && opt(p.warn, 300) && (p.all === undefined || typeof p.all === 'boolean'))) return false;
+  // Un numéro cité sans coup déclaré n'apparaîtrait jamais sur le plateau.
+  return guideRefs(p as unknown as GuidePage).every((n) => Object.hasOwn(shots, n));
 }
 
 /**
- * Vérifie une fiche : forme et longueurs, tirs vers des coups déclarés. Une fiche sans aucun coup
- * (table sans éléments plaçables) reste valable : elle se lit en texte.
+ * Vérifie une fiche : forme et longueurs, tirs et numéros cités vers des coups déclarés, chaque coup
+ * avec de quoi se placer. Une fiche sans aucun coup (table sans éléments plaçables) reste valable :
+ * elle se lit en texte.
  */
 export function parseSheet(json: unknown): PublishedSheet | undefined {
   if (!obj(json) || typeof json.reviewed !== 'boolean' || !obj(json.guide)) return undefined;
@@ -120,7 +124,7 @@ export function parseSheet(json: unknown): PublishedSheet | undefined {
   return { guide, reviewed: json.reviewed };
 }
 
-/** La fiche en texte seul, pour une table sur laquelle ses coups ne se placent pas : « [3] » devient le nom du coup. */
+/** La fiche ou le guide en texte seul, pour une table sur laquelle ses coups ne se placent pas : « [3] » devient le nom du coup. */
 export function sheetBlocks(guide: TableGuide): RuleBlock[] {
   const plain = (s: string) => s.replace(/\[(\d+)\]/g, (m, n: string) => (guide.shots[n] ? `(${guide.shots[n]!.name})` : '')).replace(/\*(.+?)\*/g, '$1');
   return guide.pages.map((p) => ({
