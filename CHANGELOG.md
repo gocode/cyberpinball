@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.2.6
 
+### 0.2.6-essai.67 · 2026-12-07
+
+- Fusion et publication plus rapides : le train ne passe plus la suite complète avant chaque préversion. Un lot passe une porte rapide (contrôles, compilation, tests rapides), proto/ecrans avance et la préversion part ; la suite lente complète passe ensuite, une seule fois pour tous les lots arrivés entre-temps.
+- Une suite lente rouge ne bloque plus les préversions : seule la version finale attend le vert. Une rouge de la porte rapide arrête toujours le train, comme avant.
+- La console d'administration (onglet Train) indique la suite lente due ou rouge, et la version finale refuse de partir tant qu'elle n'est pas verte.
+
 ### 0.2.6-essai.66 · 2026-12-07
 
 - Les tables jouées avec VPX 10.7 ou 10.6 ne dérangent plus une autre installation de Visual Pinball sur ton PC : Cyber Pinball n'emprunte les réglages son et écran communs de VPX 10 que le temps de la partie, puis les rend tels qu'il les a trouvés, même après un arrêt brutal (rattrapage au démarrage suivant).

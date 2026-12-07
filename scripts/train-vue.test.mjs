@@ -46,7 +46,7 @@ test('train en route : phase, lot, fin prévue, place tenue, file et prochain lo
   const i = instantane(dir, NOW);
   assert.equal(i.train.actif, true);
   assert.equal(i.train.phase, 'verification');
-  assert.match(i.train.libelle, /Suite complète/);
+  assert.match(i.train.libelle, /Porte rapide/);
   assert.deepEqual(i.train.lot, ['b/un', 'b/deux']);
   assert.equal(i.train.finPrevue, NOW + 10 * MIN);
   assert.equal(i.places[0].libre, false);
@@ -57,6 +57,8 @@ test('train en route : phase, lot, fin prévue, place tenue, file et prochain lo
   assert.equal(i.annonces[0].libelle, 'Contrôles et tests en cours');
   assert.equal(i.etat.etat, 'vert');
   assert.equal(i.etat.sha, 'deadbeef');
+  assert.equal(i.etat.bloque, true);
+  assert.equal(i.etat.lente, undefined);
   // Le prochain lot ne contient que ce qui n'est pas dans le lot en cours, et commence à sa fin prévue.
   assert.deepEqual(i.prochainLot.branches, ['b/trois']);
   assert.equal(i.prochainLot.debutPrevu, NOW + 10 * MIN);
@@ -101,4 +103,16 @@ test('le journal : seulement la fin d\'un gros fichier', (t) => {
   assert.equal(fin.length, 5);
   assert.equal(fin.at(-1), '[00:00:00] ligne 19999');
   assert.deepEqual(finDuJournal(path.join(dir, 'absent')), []);
+});
+
+test('suite lente due ou rouge : l\'instantané le dit, et la rouge de la suite lente ne bloque pas', (t) => {
+  const dir = dossier(t);
+  ecrire(dir, 'train-etat.json', { etat: 'rouge', sha: 'deadbeefcafe', echecs: ['x.test.mjs'], bloque: false, suspects: ['b/un'], date: iso(NOW - 30 * MIN) });
+  ecrire(dir, 'train-lente.json', { sha: 'deadbeefcafe', depuis: iso(NOW - 20 * MIN), lots: 2 });
+  const i = instantane(dir, NOW);
+  assert.equal(i.etat.etat, 'rouge');
+  assert.equal(i.etat.bloque, false);
+  assert.deepEqual(i.etat.suspects, ['b/un']);
+  assert.equal(i.etat.lente.lots, 2);
+  assert.match(texte(i), /due sur 2 lot/);
 });

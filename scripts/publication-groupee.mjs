@@ -1,5 +1,6 @@
-// Le train de fusion : il fusionne les branches vérifiées dans un candidat, passe la suite complète une
-// fois sur lui, avance proto/ecrans s'il est vert, puis publie la préversion d'essai. Il tourne détaché
+// Le train de fusion : il fusionne les branches vérifiées dans un candidat, passe la porte rapide une
+// fois sur lui, avance proto/ecrans s'il est vert, publie la préversion d'essai, puis passe la suite
+// lente complète (une fois pour plusieurs lots). Il tourne détaché
 // des sessions.
 //   npm run publication-groupee          (lancé d'office, détaché, par npm run fusionner)
 //   npm run publication-groupee -- --sans-publier   (fusions et suite, sans publication)
@@ -11,11 +12,17 @@
 //    « conflit » et sa session le lit. Pendant 2 minutes au plus, il attend d'abord les branches
 //    annoncées dans la file (scripts/coordination.mjs) dont la fusion est imminente, pour les emporter
 //    dans le même lot.
-// 2. Suite complète sur le candidat (scripts/avant-fusion.mjs --complete) : contrôles express puis tous
-//    les tests lents. proto/ecrans n'avance (avance rapide) QUE si elle est verte : il est toujours vert.
+// 2. Porte rapide sur le candidat (scripts/avant-fusion.mjs --complete, `lents: false`) : contrôles express
+//    et tests rapides, sans les tests lents. proto/ecrans n'avance (avance rapide) QUE si elle est verte, et
+//    la préversion part aussitôt. Les lots avancés sans suite lente creusent une dette (train-lente.json :
+//    commit, date, nombre de lots). La suite lente complète passe ensuite sur proto/ecrans, pendant l'envoi de
+//    la dernière préversion, une fois pour tous les lots (ou avant un lot de plus au plafond
+//    LOTS_SANS_LENTE_MAX) : verte, la dette est soldée et l'état est « vert » ; rouge (confirmée à part),
+//    l'état est « rouge » avec `bloque: false` : les préversions continuent, seule la version finale
+//    attend le vert (finaleBloquee, lu par publier.mjs). Une rouge de la porte arrête le train (`bloque`).
 //    Arbre déjà certifié : si le candidat a exactement l'arbre d'une branche vérifiée verte
 //    (certificats/, écrits par avant-fusion.mjs après tous les tests rapides), les tests rapides ne sont
-//    pas repassés : compilation, traductions, audit et tous les tests lents seulement.
+//    pas repassés : compilation, traductions et audit seulement.
 //    Rouge confirmé (fichier tombé aussi à part) : la branche fautive est cherchée sur les états
 //    successifs du lot, en ne rejouant que les fichiers en échec (dichotomie, scripts/avant-fusion.mjs
 //    recheckFailures). Elle est écartée : refus.json (branche, commit, fichiers, message), lu en tête de
@@ -58,7 +65,7 @@ import {
 } from './coordination.mjs';
 import { outilsWindowsEnTete } from './chemin-windows.mjs';
 import { versionOnlyDiff } from './compilation-faite.mjs';
-import { SANS_TESTS_RAPIDES } from './avant-fusion.mjs';
+import { PORTE, PORTE_CERTIFIEE, SANS_TESTS_RAPIDES } from './avant-fusion.mjs';
 import { shortReport } from './sortie-tests.mjs';
 import { githubToken } from './jeton-github.mjs';
 import { resoudreNotesSupprimees } from './conflit-notes.mjs';
@@ -78,6 +85,10 @@ export const LEADER = 'chef-publication.lock';
 const MERGE_QUEUE = 'a-fusionner.json';
 const MERGES = 'fusions.json';
 const STATE = 'train-etat.json';
+/** La suite lente due sur proto/ecrans : { sha, depuis, lots } (lots avancés depuis la dernière suite lente verte). */
+const LENTE = 'train-lente.json';
+/** Lots publiés d'affilée sans suite lente : au-delà, elle passe avant le lot suivant (la dette ne grossit pas sans fin). */
+export const LOTS_SANS_LENTE_MAX = 3;
 const REFUS = 'refus.json';
 export const JOURNAL = 'train.txt';
 export const CANDIDAT_BRANCHE = 'train/candidat';
@@ -376,6 +387,22 @@ function writeTrainState(dir, state) {
   writeJson(path.join(dir, STATE), { ...state, date: new Date().toISOString() });
 }
 
+/** La suite lente due sur proto/ecrans ({ sha, depuis, lots }), ou undefined si proto/ecrans a passé sa dernière suite lente. */
+export function readLente(dir = coordinationDir()) {
+  const l = readJson(path.join(dir, LENTE));
+  return l?.sha ? l : undefined;
+}
+
+/** Un lot de plus avancé sans suite lente : la dette se creuse (sa date reste celle du premier lot). */
+function noterLente(dir, sha) {
+  const avant = readLente(dir);
+  writeJson(path.join(dir, LENTE), { sha, depuis: avant?.depuis ?? new Date().toISOString(), lots: (avant?.lots ?? 0) + 1 });
+}
+
+function solderLente(dir) {
+  fs.rmSync(path.join(dir, LENTE), { force: true });
+}
+
 /**
  * La branche dont une vérification verte porte exactement sur l'arbre de `sha` : { branche, head, date },
  * ou undefined. Les certificats (avant-fusion.mjs) ne sont écrits qu'après tous les tests rapides,
@@ -435,7 +462,23 @@ export function trainStatus(dir = coordinationDir()) {
   if (s.etat !== 'rouge') return undefined;
   const suspects = s.suspects?.length ? ` Branche(s) ${s.suspectsCertains ? 'en cause' : 'possibles'} : ${s.suspects.join(', ')}.` : '';
   const avant = s.anterieur ? ' Elle était déjà rouge avant le dernier lot : aucune branche n\'est écartée pour cela.' : '';
+  // Rouge trouvée par la suite lente, passée après la publication : les préversions continuent, seule la version finale attend.
+  if (s.bloque === false) return `ATTENTION : la suite lente est rouge sur ${BASE} depuis ${hhmm(s.date)} (commit ${String(s.sha).slice(0, 8)}) : ${(s.echecs ?? []).join(', ')}.${suspects} Les préversions continuent ; la version finale attend le vert (une branche qui corrige, puis npm run fusionner). Détails : .git/coordination/train.txt.`;
   return `ATTENTION : la suite complète est rouge sur ${BASE} depuis ${hhmm(s.date)} (commit ${String(s.sha).slice(0, 8)}) : ${(s.echecs ?? []).join(', ')}.${avant}${suspects} Aucune préversion ne part avant une correction (une branche qui corrige, puis npm run fusionner). Détails : .git/coordination/train.txt.`;
+}
+
+/**
+ * Une version finale exige la suite lente verte sur proto/ecrans (les préversions partent avant elle). Rend la raison qui
+ * l'interdit, ou undefined : suite rouge, suite lente encore due, ou état jamais écrit par un train qui a passé la suite.
+ */
+export function finaleBloquee(dir = coordinationDir()) {
+  const s = readTrainState(dir);
+  if (!s.etat) return undefined; // aucun train n'a jamais tourné sur ce poste : rien à exiger
+  if (s.etat === 'rouge') return `la suite lente est rouge sur ${BASE} (${(s.echecs ?? []).join(', ') || 'échecs'}) : une branche doit la corriger (npm run fusionner) avant une version finale.`;
+  if (s.etat !== 'vert') return `la suite lente n'est pas verte sur ${BASE} (état : ${s.etat ?? 'inconnu'}).`;
+  const l = readLente(dir);
+  if (l) return `la suite lente n'a pas encore passé sur les derniers lots de ${BASE} (${l.lots} lot(s) depuis ${hhmm(l.depuis)}) : attends la fin du train (.git/coordination/train.txt).`;
+  return undefined;
 }
 
 // ---------------------------------------------------------------- lancement détaché
@@ -698,7 +741,7 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
       // (27/11/2026 : un conflit sur une note laissé 17 h sans lecteur). Un conflit qui revient est marqué sur la nouvelle base.
       for (const e of readMergeQueue(dir)) if (e.etat === 'conflit' && e.surBase !== base) markMerge(e.branche, { etat: 'en-file', fichiers: undefined, surBase: undefined }, dir);
       const entries = readMergeQueue(dir).filter((e) => e.etat === 'en-file');
-      if (!entries.length) return {};
+      if (!entries.length) return { vide: true };
       setState('publication', 'fusion', { envoi: envoi?.version });
       resetCandidate(main, cand, base);
       const { merged, conflicts } = mergeQueued(cand, entries, say);
@@ -711,13 +754,15 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
         return { arret: true };
       }
       const certified = certifiedBy(main, dir, candSha);
-      const chemin = certified ? { chemin: SANS_TESTS_RAPIDES } : undefined;
+      // La porte du lot : contrôles express et tests rapides, sans les tests lents (chaque branche a passé ceux qu'elle touche) ;
+      // le lot avance et part en préversion, la suite lente complète passe ensuite sur proto/ecrans (suiteLente).
+      const chemin = { chemin: certified ? PORTE_CERTIFIEE : PORTE };
       const expected = expectedSuiteMs(readDurations(dir), undefined, chemin);
       // Le lot et le candidat sont écrits pour la vue du train (scripts/train-vue.mjs, console d'administration).
       setState('publication', 'verification', { finPrevue: new Date(Date.now() + expected).toISOString(), envoi: envoi?.version, lot: noms, candidat: candSha.slice(0, 8) });
       if (certified) say(`Arbre déjà certifié vert par ${certified.branche} (${certified.head.slice(0, 8)}, tous les tests rapides passés) : tests rapides sautés.`);
-      say(`Candidat ${candSha.slice(0, 8)} (${noms.join(', ')} sur ${base.slice(0, 8)}) : suite complète${certified ? ' sans tests rapides' : ''}, fin prévue vers ${hhmm(Date.now() + expected)}${envoi ? `, pendant l'envoi de la ${envoi.version}` : ''}. ${BASE} n'avance qu'une fois elle verte.`);
-      const result = await verify({ cwd: cand, say, complete: true, train: true, testsRapides: !certified });
+      say(`Candidat ${candSha.slice(0, 8)} (${noms.join(', ')} sur ${base.slice(0, 8)}) : porte rapide${certified ? ' sans tests rapides' : ''} (sans les tests lents), fin prévue vers ${hhmm(Date.now() + expected)}${envoi ? `, pendant l'envoi de la ${envoi.version}` : ''}. ${BASE} n'avance qu'une fois elle verte ; la suite lente passe ensuite.`);
+      const result = await verify({ cwd: cand, say, complete: true, train: true, testsRapides: !certified, lents: false });
       if (result.ok) {
         const avance = await advance({ merged, base, candSha });
         if (avance.refaire) continue;
@@ -772,7 +817,8 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
         }
       }
       const etat = readTrainState(dir);
-      const anterieurs = etat.etat === 'vert' && etat.sha === base ? [] : await encore(0);
+      // Un proto/ecrans qui a lui-même passé la porte (ou une suite verte) n'a pas de test rapide en échec : rien à rechercher dessus.
+      const anterieurs = (etat.etat === 'vert' && etat.sha === base) || readLente(dir)?.sha === base ? [] : await encore(0);
       const restants = echecs.filter((f) => !anterieurs.includes(f));
       if (!restants.length) {
         // Rouge avant le lot, identiquement : le lot n'a rien cassé. Il avance, la suite reste rouge (correction à venir).
@@ -828,12 +874,15 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
       say(`${BASE} a bougé pendant la vérification (${base.slice(0, 8)} -> ${now.slice(0, 8)}) : le lot est refait sur le nouveau ${BASE}.`);
       return { refaire: true };
     }
-    writeTrainState(dir, rouge ? { etat: 'rouge', sha: candSha, echecs: rouge.echecs, suspects: [], anterieur: rouge.anterieur } : { etat: 'vert', sha: candSha });
+    // Rouge sur la porte elle-même (compilation, tests rapides déjà en échec sur proto/ecrans) : le train s'arrête, comme avant.
+    // Sinon le lot a passé la porte : la suite lente est due sur ce commit (suiteLente), l'état vert/rouge reste celui de la dernière.
     const r = gitRun(['merge', '--ff-only', candSha], main);
     if (r.status !== 0) {
       say(`Avance de ${BASE} impossible : ${`${r.stdout}${r.stderr}`.trim().slice(0, 300)}. Le lot est refait.`);
       return { refaire: true };
     }
+    if (rouge) writeTrainState(dir, { etat: 'rouge', sha: candSha, echecs: rouge.echecs, suspects: [], anterieur: rouge.anterieur, bloque: true });
+    else noterLente(dir, candSha);
     const log = readJson(path.join(dir, MERGES), []);
     writeJson(path.join(dir, MERGES), [...(Array.isArray(log) ? log : []), ...merged.map((m) => ({ branche: m.entry.branche, head: m.entry.head, avant: m.avant, apres: m.apres, date: new Date().toISOString() }))].slice(-100));
     for (const m of merged) {
@@ -842,6 +891,79 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
     }
     say(`${BASE} avancé sur le lot vert : ${merged.map((m) => m.entry.branche).join(', ')} (${git(['log', '-1', '--format=%h %s', 'HEAD'], main)}).`);
     idle();
+    return {};
+  };
+
+  /** Suspectes d'une suite rouge : les fusions depuis la dernière suite verte, sinon depuis la dernière préversion. */
+  const depuisDernierVert = (state) => {
+    const lastVersion = git(['log', '-1', '--format=%cI', '--extended-regexp', '--grep=^Version [0-9]', BASE], main);
+    return (state.etat === 'vert' ? state.date : state.dernierVert) ?? (lastVersion ? new Date(lastVersion).toISOString() : undefined);
+  };
+
+  /** La suite lente n'a pas pu conclure dans ce train (candidat non préparé, sortie illisible) : elle n'est pas retentée en boucle. */
+  let lenteAbandonnee = false;
+  /**
+   * La suite lente complète sur proto/ecrans, passée APRÈS la publication du lot (pendant son envoi) : la porte rapide l'a
+   * déjà laissé partir (CLAUDE.md : la rouge ne bloque pas les préversions, la version finale exige le vert). Elle tourne dans
+   * le candidat, jamais dans le dossier principal. Verte : état vert, dette soldée. Rouge confirmée (un fichier à la fois, sur le
+   * même commit : ce qui tombe seulement sous la charge est noté instable) : état rouge avec ses suspects, aucune branche
+   * écartée (elles sont déjà dans proto/ecrans), les préversions continuent. Rend { arret } si le train ne peut pas continuer.
+   */
+  const suiteLente = async () => {
+    const due = readLente(dir);
+    if (!due) return {};
+    const sha = git(['rev-parse', 'HEAD'], main);
+    resetCandidate(main, cand, sha);
+    if (!prepare(cand, say)) {
+      say('Suite lente reportée : le candidat n\'a pas pu être préparé (npm ci). Les préversions ne l\'attendent pas ; npm run publication-groupee la repasse.');
+      lenteAbandonnee = true;
+      return {};
+    }
+    const expected = expectedSuiteMs(readDurations(dir), undefined, { chemin: SANS_TESTS_RAPIDES });
+    setState('publication', 'lente', { finPrevue: new Date(Date.now() + expected).toISOString(), envoi: envoi?.version, lot: undefined, candidat: sha.slice(0, 8) });
+    say(`Suite lente complète sur ${BASE} (${sha.slice(0, 8)}, ${due.lots} lot(s) publiés depuis ${hhmm(due.depuis)}), fin prévue vers ${hhmm(Date.now() + expected)}${envoi ? `, pendant l'envoi de la ${envoi.version}` : ''}. Les préversions ne l'attendent pas.`);
+    let result;
+    for (let essai = 1; ; essai++) {
+      result = await verify({ cwd: cand, say, complete: true, train: true, testsRapides: false });
+      if (!result.illisible || essai >= ILLISIBLE_MAX) break;
+      say(`Sortie des tests illisible (essai ${essai}/${ILLISIBLE_MAX}) : la suite lente est refaite.`);
+      await pause(30_000);
+    }
+    if (result.illisible) {
+      say('Suite lente : sortie des tests toujours illisible, elle reste due (la version finale l\'attend).');
+      lenteAbandonnee = true;
+      return {};
+    }
+    if (result.ok) {
+      writeTrainState(dir, { etat: 'vert', sha });
+      solderLente(dir);
+      say(`Suite lente verte sur ${BASE} (${sha.slice(0, 8)}).`);
+      return {};
+    }
+    // Confirmation à part, un fichier à la fois, sur le même commit : ce qui passe seul est tombé sous la charge.
+    let echecs = [...new Set(result.failures.map(key))];
+    const reproduits = (await recheck({ cwd: cand, failures: echecs, say, concurrence: 1 })).map(key);
+    const instables = echecs.filter((f) => !reproduits.includes(f));
+    if (instables.length) {
+      try {
+        recordFlaky(instables, 'train', dir);
+      } catch {
+        // Registre illisible : la confirmation suffit.
+      }
+      echecs = echecs.filter((f) => reproduits.includes(f));
+      say(`${instables.join(', ')} : tombé pendant la suite lente, passé seul : instable (charge), non bloquant.`);
+    }
+    if (!echecs.length) {
+      writeTrainState(dir, { etat: 'vert', sha });
+      solderLente(dir);
+      say(`Suite lente verte sur ${BASE} (${sha.slice(0, 8)}), instables mis à part.`);
+      return {};
+    }
+    const since = depuisDernierVert(readTrainState(dir));
+    const { suspects, certain } = await suspectsFor(echecs, main, dir, since);
+    writeTrainState(dir, { etat: 'rouge', sha, echecs, suspects, suspectsCertains: certain, dernierVert: since, bloque: false });
+    solderLente(dir);
+    say(`\n${trainStatus(dir)}`);
     return {};
   };
 
@@ -888,7 +1010,12 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
     // lot suivant, vérifié pendant l'envoi, a déjà son propre résultat.
     const sha = lot.frozen ?? git(['rev-parse', 'HEAD'], main);
     const current = readTrainState(dir);
-    if (!current.sha || current.sha === lot.verified) writeTrainState(dir, { etat: 'vert', sha });
+    // La suite lente due sur le commit vérifié l'est maintenant sur son commit « Version … » (même arbre, un numéro de plus) ;
+    // le vert ne se reporte que sans suite lente due.
+    const due = readLente(dir);
+    if (due) {
+      if (due.sha === lot.verified) writeJson(path.join(dir, LENTE), { ...due, sha });
+    } else if (!current.sha || current.sha === lot.verified) writeTrainState(dir, { etat: 'vert', sha });
     solderReprise();
     if (lot.leger.length) writeJson(legerFile(dir), readJson(legerFile(dir), []).filter((b) => !lot.leger.includes(b)));
     say(`Préversion publiée (${git(['log', '-1', '--format=%s', sha], main)}).`);
@@ -939,6 +1066,10 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
       }
       let integration;
       try {
+        // La dette de suite lente ne grossit pas sans fin : après LOTS_SANS_LENTE_MAX lots, elle passe avant le lot suivant
+        // (le lot précédent est déjà parti en préversion, elle tourne pendant son envoi).
+        // Jamais avant la publication d'un lot déjà avancé : la préversion part d'abord.
+        if (!lenteAbandonnee && (readLente(dir)?.lots ?? 0) >= LOTS_SANS_LENTE_MAX && !(publier && pendingCommits(main) > 0)) await suiteLente();
         integration = await integrate();
       } catch (error) {
         say(`Train arrêté : ${error.message}. Les branches restent en file ; npm run publication-groupee le relance.`);
@@ -951,8 +1082,10 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
         return 1;
       }
       if (!publier) {
+        // Sans publication, rien ne passe avant la suite lente : elle se fait ici, puis le train s'arrête.
+        if (readLente(dir) && !lenteAbandonnee) await suiteLente();
         say('Fusions et suite faites ; publication non demandée (--sans-publier).');
-        return (await finishEnvoi()) ? 0 : 1;
+        return (await finishEnvoi()) && readTrainState(dir).etat !== 'rouge' ? 0 : 1;
       }
       // Pendant un envoi, la reprise notée peut être celle qu'il est en train de faire : elle ne compte pas.
       if (!envoi) await oublierRepriseFaite();
@@ -963,6 +1096,22 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
       const leger = readJson(legerFile(dir), []);
       const plan = publicationPlan({ pending, retry, leger: leger.length > 0 || (retry && previous.leger) });
       if (!plan) {
+        // Rien à publier : la suite lente due passe maintenant, pendant l'envoi en cours s'il y en a un (jamais un envoi
+        // déjà fini et resté ouvert : sa session attend sa fin avant de savoir que la préversion est en ligne).
+        if (readLente(dir) && !lenteAbandonnee) {
+          if (envoi?.fini) {
+            if (!(await finishEnvoi())) return 1;
+            continue;
+          }
+          try {
+            await suiteLente();
+          } catch (error) {
+            say(`Train arrêté : ${error.message}. npm run publication-groupee le relance.`);
+            await finishEnvoi();
+            return 1;
+          }
+          continue;
+        }
         if (envoi) {
           // Rien de neuf pour l'instant : la fin de l'envoi, puis un dernier regard sur la file.
           if (!(await finishEnvoi())) return 1;
@@ -971,29 +1120,31 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
         say(round === 1 ? 'Rien de neuf sur proto/ecrans depuis la dernière préversion : rien à publier.' : 'Plus rien de neuf : train terminé.');
         return 0;
       }
-      // 2. Suite complète sur proto/ecrans, une fois pour tout le lot (pendant l'envoi précédent).
+      // 2. Le commit à publier a passé la porte (un lot avancé par le train : la suite lente est due sur lui, après la
+      // publication) ou la suite lente (vert). Un commit venu d'ailleurs (direct sur proto/ecrans) passe la porte ici.
       const state = readTrainState(dir);
-      if (state.etat === 'vert' && state.sha === before) {
-        say('Suite complète déjà verte sur ce commit.');
+      const due = readLente(dir);
+      // Le commit « Version … » d'une publication interrompue a l'arbre vérifié de son parent : il est couvert comme lui.
+      const parent = /^Version [0-9]/.test(git(['log', '-1', '--format=%s', before], main)) ? git(['rev-parse', `${before}~1`], main) : before;
+      if ((state.etat === 'vert' && [before, parent].includes(state.sha)) || [before, parent].includes(due?.sha)) {
+        say(due && [before, parent].includes(due.sha) ? 'Porte déjà passée sur ce commit (la suite lente passe après la publication).' : 'Suite complète déjà verte sur ce commit.');
       } else {
         const certified = certifiedBy(main, dir, before);
-        const chemin = certified ? { chemin: SANS_TESTS_RAPIDES } : undefined;
+        const chemin = { chemin: certified ? PORTE_CERTIFIEE : PORTE };
         const expected = expectedSuiteMs(readDurations(dir), undefined, chemin);
         setState('publication', 'verification', { finPrevue: new Date(Date.now() + expected).toISOString(), envoi: envoi?.version });
         if (certified) say(`Arbre déjà certifié vert par ${certified.branche} (${certified.head.slice(0, 8)}, tous les tests rapides passés) : tests rapides sautés.`);
-        say(`Suite complète${certified ? ' sans tests rapides' : ''} sur ${BASE} (${before.slice(0, 8)}, ${pending} commit(s) à publier), fin prévue vers ${hhmm(Date.now() + expected)}${envoi ? `, pendant l'envoi de la ${envoi.version}` : ''}.`);
-        const result = await verify({ cwd: main, say, complete: true, train: true, testsRapides: !certified });
+        say(`Porte rapide${certified ? ' sans tests rapides' : ''} sur ${BASE} (${before.slice(0, 8)}, ${pending} commit(s) à publier), fin prévue vers ${hhmm(Date.now() + expected)}${envoi ? `, pendant l'envoi de la ${envoi.version}` : ''}.`);
+        const result = await verify({ cwd: main, say, complete: true, train: true, testsRapides: !certified, lents: false });
         if (!result.ok) {
-          // Suspectes : les fusions depuis la dernière suite verte, sinon depuis la dernière préversion.
-          const lastVersion = git(['log', '-1', '--format=%cI', '--extended-regexp', '--grep=^Version [0-9]', BASE], main);
-          const since = (state.etat === 'vert' ? state.date : state.dernierVert) ?? (lastVersion ? new Date(lastVersion).toISOString() : undefined);
+          const since = depuisDernierVert(state);
           const { suspects, certain } = await suspectsFor(result.failures, main, dir, since);
-          writeTrainState(dir, { etat: 'rouge', sha: before, echecs: result.failures, suspects, suspectsCertains: certain, dernierVert: since });
+          writeTrainState(dir, { etat: 'rouge', sha: before, echecs: result.failures, suspects, suspectsCertains: certain, dernierVert: since, bloque: true });
           say(`\n${trainStatus(dir)}`);
           await finishEnvoi();
           return 1;
         }
-        writeTrainState(dir, { etat: 'vert', sha: before });
+        noterLente(dir, before);
       }
       // 3. Publication, en série : l'envoi précédent d'abord. Sa fin change ce qu'il reste à faire (reprise soldée,
       // publication légère faite) : le plan est recalculé, jamais gardé d'avant elle.
@@ -1030,7 +1181,9 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
       }
       // 4. Envoi en parallèle : le dossier principal est rendu, le tour suivant commence.
       const envoiMs = Math.max(60_000, totalMs - libereMs);
-      envoi = { ...lot, ...run.freed, done: run.done, finPrevue: new Date(Date.now() + envoiMs).toISOString() };
+      envoi = { ...lot, ...run.freed, done: run.done, finPrevue: new Date(Date.now() + envoiMs).toISOString(), fini: false };
+      const ouvert = envoi;
+      run.done.then(() => { ouvert.fini = true; }, () => { ouvert.fini = true; });
       idle();
       say(`Dossier principal rendu : envoi de la ${envoi.version} sur GitHub (fin prévue vers ${hhmm(Date.now() + envoiMs)}) ; les branches en file sont fusionnées pendant ce temps.`);
     }

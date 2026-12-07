@@ -10,7 +10,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {
-  REPRISES_MAX, certifiedBy, decisionReprise, enqueueMerge, mergeQueued, publishGrouped, readMergeQueue, readRefus, refusBrief, refusStatus, releaseEnLigne, trainStatus, unverifiedProblem,
+  LOTS_SANS_LENTE_MAX, REPRISES_MAX, certifiedBy, decisionReprise, enqueueMerge, finaleBloquee, mergeQueued, publishGrouped, readLente, readMergeQueue, readRefus, readTrainState, refusBrief, refusStatus, releaseEnLigne, trainStatus, unverifiedProblem,
 } from './publication-groupee.mjs';
 import { mainBusy, readFlaky, readJson, writeJson } from './coordination.mjs';
 
@@ -55,7 +55,7 @@ const headOf = (cwd) => execFileSync('git', ['rev-parse', 'HEAD'], { cwd, encodi
  * Une reprise (sans --essai) renvoie le commit « Version … » en place et, comme publier.mjs, refuse une version déjà en ligne
  * (`enLigne`). `envoi(n)` : ce que l'envoi de la n-ième publication attend avant de finir. `illisible` : GitHub ne répond pas.
  */
-function trainBench({ verdict, envoi = async () => true, duringVerify = () => {}, prepare = () => true, illisible = false } = {}) {
+function trainBench({ verdict, envoi = async () => true, duringVerify = () => {}, prepare = () => true, illisible = false, lenteVerdict, lenteConfirmee = true } = {}) {
   const repo = makeRepo();
   const { main, git, commit } = repo;
   commit('CHANGELOG.md', '## 0.0.1-essai.1\n', 'Version 0.0.1-essai.1');
@@ -66,6 +66,7 @@ function trainBench({ verdict, envoi = async () => true, duringVerify = () => {}
   fs.mkdirSync(path.join(main, 'scripts'), { recursive: true });
   const events = [];
   const verifies = [];
+  const lentes = [];
   const rechecks = [];
   const publishes = [];
   const enLigne = new Set();
@@ -74,6 +75,14 @@ function trainBench({ verdict, envoi = async () => true, duringVerify = () => {}
   const rouge = (cwd) => fs.existsSync(path.join(cwd, 'cassee.txt')) && !fs.existsSync(path.join(cwd, 'repare.txt'));
   const verify = async (options) => {
     const sha = headOf(options.cwd);
+    // La suite lente (sans `lents: false`) passe après la publication : notée à part, jamais dans `verifies` (les portes).
+    if (options.lents !== false) {
+      lentes.push({ sha, cwd: options.cwd, testsRapides: options.testsRapides, mainHead: git('rev-parse', 'HEAD') });
+      events.push(`lente ${lentes.length}`);
+      const l = lenteVerdict ? lenteVerdict(lentes.length, options.cwd) : true;
+      if (l === true) return { ok: true, failures: [], flaky: [] };
+      return { ok: false, failures: ['lente.test.mjs'], flaky: [], details: [{ file: 'lente.test.mjs', details: [{ name: 'tient', error: 'attendu vert' }] }] };
+    }
     verifies.push({ sha, cwd: options.cwd, testsRapides: options.testsRapides, mainHead: git('rev-parse', 'HEAD') });
     events.push(`verification ${verifies.length}`);
     duringVerify(verifies.length);
@@ -84,6 +93,7 @@ function trainBench({ verdict, envoi = async () => true, duringVerify = () => {}
   };
   const recheck = async ({ cwd, failures, concurrence }) => {
     rechecks.push({ sha: headOf(cwd), failures, concurrence });
+    if (failures.includes('lente.test.mjs')) return lenteConfirmee ? ['lente.test.mjs'] : [];
     return rouge(cwd) ? ['rouge.test.mjs'] : [];
   };
   const publish = (_main, args, { validate }) => {
@@ -116,7 +126,7 @@ function trainBench({ verdict, envoi = async () => true, duringVerify = () => {}
   };
   const said = [];
   const runTrain = (options = {}) => publishGrouped({ cwd: main, say: (t) => said.push(t), write: () => {}, deps: { verify, recheck, publish, published, prepare, pause: async () => {} }, ...options });
-  return { ...repo, dir, events, verifies, rechecks, publishes, enLigne, said, runTrain };
+  return { ...repo, dir, events, verifies, lentes, rechecks, publishes, enLigne, said, runTrain };
 }
 
 const cleanup = (root) => fs.rmSync(root, { recursive: true, force: true });
@@ -157,8 +167,12 @@ test('train : lot vérifié dans le candidat, arbre déjà certifié sans tests 
     assert.deepEqual(publishes.map((p) => p.head), verifies.map((v) => v.sha));
     assert.ok(publishes.every((p) => !p.problem));
     // La deuxième branche fusionnée et vérifiée pendant l'envoi de la première préversion ; publications en série.
-    assert.deepEqual(events, ['verification 1', 'publication 1', 'verification 2', "fin de l'envoi 1", 'publication 2', "fin de l'envoi 2"]);
+    // La suite lente complète ne passe qu'une fois, après la dernière publication, pour les deux lots.
+    assert.deepEqual(events, ['verification 1', 'publication 1', 'verification 2', "fin de l'envoi 1", 'publication 2', "fin de l'envoi 2", 'lente 1']);
+    assert.equal(bench.lentes.length, 1);
+    assert.equal(bench.lentes[0].testsRapides, false, 'la suite lente passe sans refaire les tests rapides déjà passés par la porte');
     assert.match(git('log', '-1', '--format=%s'), /^Version 0\.0\.1-essai\.3$/);
+    assert.equal(readLente(dir), undefined, 'dette soldée');
     assert.deepEqual(readJson(path.join(dir, 'train-etat.json')).etat, 'vert');
     assert.deepEqual(readMergeQueue(dir), []);
   } finally {
@@ -562,5 +576,120 @@ test('train : avance rapide, sinon commit de fusion, dans le dossier donné ; un
     assert.ok(said.some((t) => /Conflit en fusionnant conflit : a\.txt/.test(t)));
   } finally {
     cleanup(root);
+  }
+});
+
+// tests de la suite lente après publication
+test('train : une suite lente rouge après la publication n\'arrête pas les préversions ; elle bloque seulement la version finale, jusqu\'au vert', async () => {
+  const bench = trainBench({ lenteVerdict: (n) => n > 1 });
+  const { root, main, branch, dir, publishes, lentes, runTrain } = bench;
+  try {
+    const a = branch('a', [['a1.txt', 'a\n']]);
+    enqueueMerge({ branche: 'a', head: a }, dir);
+    assert.equal(await runTrain(), 0, bench.said.join('\n'));
+    // La préversion est partie avant la suite lente, qui l'a trouvée rouge (confirmée à part).
+    assert.equal(publishes.length, 1);
+    assert.equal(lentes.length, 1);
+    assert.ok(bench.events.indexOf('publication 1') < bench.events.indexOf('lente 1'));
+    const etat = readTrainState(dir);
+    assert.equal(etat.etat, 'rouge');
+    assert.equal(etat.bloque, false);
+    assert.deepEqual(etat.echecs, ['lente.test.mjs']);
+    assert.equal(readLente(dir), undefined, 'la dette est soldée : la suite lente a passé, même rouge');
+    assert.match(trainStatus(dir), /Les préversions continuent/);
+    assert.match(finaleBloquee(dir), /rouge/);
+    // Un lot suivant part malgré le rouge ; la suite lente verte rend le vert et la version finale.
+    const b = branch('b', [['b1.txt', 'b\n']]);
+    enqueueMerge({ branche: 'b', head: b }, dir);
+    assert.equal(await runTrain(), 0, bench.said.join('\n'));
+    assert.equal(publishes.length, 2);
+    assert.equal(isAncestor(main, b), true);
+    assert.equal(readTrainState(dir).etat, 'vert');
+    assert.equal(finaleBloquee(dir), undefined);
+  } finally {
+    cleanup(root);
+  }
+});
+
+test('train : une rouge de la suite lente qui passe seule à la confirmation est un instable noté, pas un rouge', async () => {
+  const bench = trainBench({ lenteVerdict: () => false, lenteConfirmee: false });
+  const { root, branch, dir, publishes, runTrain } = bench;
+  try {
+    const a = branch('a', [['a1.txt', 'a\n']]);
+    enqueueMerge({ branche: 'a', head: a }, dir);
+    assert.equal(await runTrain(), 0, bench.said.join('\n'));
+    assert.equal(publishes.length, 1);
+    assert.equal(readTrainState(dir).etat, 'vert');
+    assert.equal(finaleBloquee(dir), undefined);
+    assert.ok(Object.keys(readFlaky(dir)).some((k) => /lente\.test\.mjs/.test(k)), 'l\'instable est noté');
+  } finally {
+    cleanup(root);
+  }
+});
+
+test('train : la suite lente est due sur plusieurs lots, passée une fois ; au plafond de lots sans elle, elle passe avant le suivant', async () => {
+  let bench;
+  const total = LOTS_SANS_LENTE_MAX + 1;
+  bench = trainBench({
+    envoi: async (n) => {
+      if (n >= total) return true;
+      // La branche suivante arrive pendant l'envoi : elle fait un lot à elle.
+      enqueueMerge({ branche: `b${n + 1}`, head: bench.heads[n] }, bench.dir);
+      for (let i = 0; i < 800; i++) {
+        if (isAncestor(bench.main, bench.heads[n]) && bench.verifies.length >= n + 1) return true;
+        await wait(25);
+      }
+      return false;
+    },
+  });
+  const { root, branch, dir, events, lentes, publishes, runTrain } = bench;
+  try {
+    bench.heads = [];
+    for (let i = 1; i <= total; i++) bench.heads.push(branch(`b${i}`, [[`f${i}.txt`, `${i}\n`]]));
+    enqueueMerge({ branche: 'b1', head: bench.heads[0] }, dir);
+    assert.equal(await runTrain(), 0, bench.said.join('\n'));
+    assert.equal(publishes.length, total);
+    // Une suite lente au plafond (avant le dernier lot), une dernière quand la file est vide : jamais une par lot.
+    assert.equal(lentes.length, 2, events.join(' | '));
+    assert.ok(events.indexOf('lente 1') < events.indexOf(`verification ${total}`), 'la suite lente passe avant le lot qui dépasserait le plafond');
+    assert.ok(events.indexOf('lente 1') > events.indexOf(`publication ${LOTS_SANS_LENTE_MAX}`), events.join(" | "));
+    assert.equal(events.at(-1), 'lente 2');
+    assert.equal(readLente(dir), undefined);
+    assert.equal(readTrainState(dir).etat, 'vert');
+  } finally {
+    cleanup(root);
+  }
+});
+
+test('train : --sans-publier passe aussi la suite lente ; une porte rouge arrête toujours le train (bloque)', async () => {
+  const bench = trainBench();
+  const { root, branch, dir, publishes, lentes, runTrain } = bench;
+  try {
+    const a = branch('a', [['a1.txt', 'a\n']]);
+    enqueueMerge({ branche: 'a', head: a }, dir);
+    assert.equal(await runTrain({ publier: false }), 0, bench.said.join('\n'));
+    assert.equal(publishes.length, 0);
+    assert.equal(lentes.length, 1);
+    assert.equal(readTrainState(dir).etat, 'vert');
+  } finally {
+    cleanup(root);
+  }
+});
+
+test('train : finaleBloquee exige la suite lente verte et soldée sur proto/ecrans', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-finale-'));
+  try {
+    assert.equal(finaleBloquee(dir), undefined, 'aucun train n\'a tourné : rien à exiger');
+    writeJson(path.join(dir, 'train-etat.json'), { etat: 'vert', sha: 'abcdef12' });
+    assert.equal(finaleBloquee(dir), undefined);
+    writeJson(path.join(dir, 'train-lente.json'), { sha: 'abcdef12', depuis: new Date().toISOString(), lots: 2 });
+    assert.match(finaleBloquee(dir), /pas encore passé sur les derniers lots/);
+    fs.rmSync(path.join(dir, 'train-lente.json'));
+    writeJson(path.join(dir, 'train-etat.json'), { etat: 'rouge', sha: 'abcdef12', echecs: ['x.test.mjs'], bloque: false });
+    assert.match(finaleBloquee(dir), /x\.test\.mjs/);
+    writeJson(path.join(dir, 'train-etat.json'), { etat: 'illisible' });
+    assert.match(finaleBloquee(dir), /pas verte/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
