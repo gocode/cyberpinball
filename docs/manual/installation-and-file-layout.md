@@ -146,7 +146,9 @@ The `powershell-propre.test.ts` test refuses the return of these signs in the sh
 An installed cabinet updates itself from System menu > Help and info > **"Cyber Pinball update"** (details: installed version, and available version once checked).
 Nothing is installed on its own: a quiet check runs right at start-up, then every 30 minutes while Cyber Pinball keeps running (every 5 minutes while it fails, for instance when the network is not ready yet as the cabinet boots), without downloading anything or showing anything if it fails; an error from a manual check does not stop it; an available version, or an update that did not go through (found on restart, until the entry is opened), puts a **red dot** on the menu's gear (⚙) and on the "Mise à jour de Cyber Pinball" (Cyber Pinball update) entry of the system menu (`attention` on system menu entries, carried by the gear as soon as one entry has it).
 Once opened, the entry shows straight away the release notes of every version missed since the cabinet's own (the feed's `history`), and "Mettre à jour maintenant" (Update now), selected by default: installing takes one button press.
-A result older than 10 minutes is checked again.
+**"Journal des versions"** (Version log), on the same screen, shows the notes of every version shipped with the application, readable without a network.
+Pre-release notes are grouped number by number with their date, in the log as in the missed versions.
+Every opening runs the search again, even after a recent result.
 Off-screen, tests only check their own test site (`CYBERPINBALL_MAJ_URL`), never GitHub.
 Code: [packages/core/src/update.ts](../../packages/core/src/update.ts) (feed, versions, download), [app/src/updates-menu.ts](../../app/src/updates-menu.ts) (screen).
 

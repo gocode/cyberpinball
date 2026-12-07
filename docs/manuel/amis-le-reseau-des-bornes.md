@@ -5,10 +5,10 @@
 Menu système > « Communauté » relie les bornes entre elles **sans serveur** : chacune trouve les autres et leur parle directement, par Internet ou sur le réseau local.
 Le partage est **activé par défaut** ; « Partage et réseau » le coupe.
 La Communauté du Menu système et le médaillon Communauté ouvrent le même écran à six onglets : Accueil, Messages, Joueurs, Groupes, Salons et Profil.
-À l'ouverture, les flippers changent d'onglet et l'affichent tout de suite ; Start entre dans le contenu, Exit revient aux onglets, puis à la roue.
+À l'ouverture, les flippers changent d'onglet et l'affichent tout de suite ; Valider entre dans le contenu, Retour revient aux onglets, puis à la roue.
 MagnaSave change aussi d'onglet ; chaque onglet reste cliquable sur toute sa surface, même pendant un rafraîchissement.
-Dans le contenu, les flippers parcourent les blocs et Start y entre ; les actions du bas sont des lignes ordinaires.
-L'Accueil récapitule les onglets : Start sur un résumé ouvre l'onglet à cet endroit, Exit y ramène.
+Dans le contenu, les flippers parcourent les blocs et Valider y entre ; les actions du bas sont des lignes ordinaires.
+L'Accueil récapitule les onglets : Valider sur un résumé ouvre l'onglet à cet endroit, Retour y ramène.
 Il montre le message qui attend avec trois réponses préparées, les amis en ligne et leur activité, le salon du pays en direct et les nouvelles à saluer ou féliciter.
 Joueurs réunit les anciens accès Mes amis et Joueurs en ligne : demandes reçues en tête, connectés d'abord, puis suggestions selon les tables et amis en commun, le pays et le niveau.
 « Tous les connectés » ouvre la liste complète ; tables partagées en médaillons (favorites d'abord) et amis en commun en pastilles aident à choisir un joueur.
@@ -20,11 +20,11 @@ Dans Joueurs et dans Réglages de la communauté :
 
 | Entrée | Ce qu'elle montre |
 | --- | --- |
-| Trouver un joueur | L'annuaire : « Chercher un nom… » (sans accents ni casse ; ou l'identifiant vu sur le profil d'un joueur, entier ou ses quatre premiers caractères), les bornes « Sur mon réseau local » et celles « Vus récemment ». Start sur un joueur ouvre son profil : « Envoyer une demande d'ami », ou « Annuler la demande », « Accepter », « Refuser », et « Bloquer … ». |
+| Trouver un joueur | L'annuaire : « Chercher un nom… » (sans accents ni casse ; ou l'identifiant vu sur le profil d'un joueur, entier ou ses quatre premiers caractères), les bornes « Sur mon réseau local » et celles « Vus récemment ». Valider sur un joueur ouvre son profil : « Envoyer une demande d'ami », ou « Annuler la demande », « Accepter », « Refuser », et « Bloquer … ». |
 | Demandes d'amis | Reçues (à valider, pastille rouge jusqu'à la roue dentée) et envoyées (« En attente : remise dès que sa borne sera en ligne »). |
-| Partage et réseau | Le réseau seul : partage activé ou non, réseau local, bibliothèque partagée ou non, débit des téléchargements, pare-feu de Windows, état en direct des tables Stern SAM, le rappel de ce que voient les autres, joueurs bloqués. Le pseudo, l'avatar, le pays, les réglages de ce que voient les autres et la suppression du compte sont dans Mon profil. La sélection s'ouvre sur « Retour » : un Start par mégarde ne coupe pas le partage. |
-| Masquer les notifications pendant les parties | Désactivé par défaut : la connexion d'un ami, une demande de rejoindre une partie, les nouvelles de la partie entre amis s'affichent aussi pendant les parties, avec leur son (voir « Partout, même en partie » dans [Notifications de l'écran des tables](notifications-de-l-ecran-des-tables.md#notifications-de-lécran-des-tables)). Start bascule ; activé, rien ne s'affiche ni ne sonne pendant une partie, tout attend le front-end. |
-| Jouer en local | Pour une borne qui ne joue qu'en local : un seul réglage retire toute la partie sociale, niveaux compris. Start ouvre un écran qui dit ce qui est retiré et ce qui reste, le curseur sur « Annuler » ; « Jouer en local » confirme. Activé, l'entrée dit « Jouer en local : activé » et reste seule dans la rubrique ; Start propose « Remettre la communauté », le curseur sur « Rester en local » (voir « Jouer en local » plus bas). |
+| Partage et réseau | Le réseau seul : partage activé ou non, réseau local, bibliothèque partagée ou non, débit des téléchargements, pare-feu de Windows, état en direct des tables Stern SAM, le rappel de ce que voient les autres, joueurs bloqués. Le pseudo, l'avatar, le pays, les réglages de ce que voient les autres et la suppression du compte sont dans Mon profil. La sélection s'ouvre sur « Retour » : un Valider par mégarde ne coupe pas le partage. |
+| Masquer les notifications pendant les parties | Désactivé par défaut : la connexion d'un ami, une demande de rejoindre une partie, les nouvelles de la partie entre amis s'affichent aussi pendant les parties, avec leur son (voir « Partout, même en partie » dans [Notifications de l'écran des tables](notifications-de-l-ecran-des-tables.md#notifications-de-lécran-des-tables)). Valider bascule ; activé, rien ne s'affiche ni ne sonne pendant une partie, tout attend le front-end. |
+| Jouer en local | Pour une borne qui ne joue qu'en local : un seul réglage retire toute la partie sociale, niveaux compris. Valider ouvre un écran qui dit ce qui est retiré et ce qui reste, le curseur sur « Annuler » ; « Jouer en local » confirme. Activé, l'entrée dit « Jouer en local : activé » et reste seule dans la rubrique ; Valider propose « Remettre la communauté », le curseur sur « Rester en local » (voir « Jouer en local » plus bas). |
 
 **Jouer en local.**
 Menu système > Communauté > « Réglages de la communauté » > « Jouer en local » coupe le partage et arrête le réseau des bornes.
@@ -52,7 +52,7 @@ Essais : [suppression-compte.test.ts](../../packages/core/src/test/suppression-c
 
 **Pseudo obligatoire au démarrage.**
 Juste après l'assistant d'écrans de l'installation, le front-end ouvre l'écran « Votre profil de joueur » : « Choisir mon pseudo… » (clavier à l'écran, champ vide plutôt que le nom donné d'office « Joueur A1B2 »), « Mettre un avatar… » (l'écran « Mon avatar », voir « Avatar des joueurs ») et « Continuer », qui reprend le démarrage là où il en était (installer VPX, ajouter une table, la roue).
-Le pseudo est obligatoire : tant qu'il n'est pas choisi, la ligne du pseudo affiche « à choisir », « Continuer » reste grisé, et « Continuer » comme Exit ne font que rappeler le pseudo, la sélection revenue sur « Choisir mon pseudo… ».
+Le pseudo est obligatoire : tant qu'il n'est pas choisi, la ligne du pseudo affiche « à choisir », « Continuer » reste grisé, et « Continuer » comme Retour ne font que rappeler le pseudo, la sélection revenue sur « Choisir mon pseudo… ».
 Le nom d'office retapé tel quel (« Joueur A1B2 », « Player A1B2 ») est refusé.
 L'avatar reste facultatif.
 « J'ai déjà un compte… », avant « Continuer », reprend un compte existant, et un compte trouvé dans la copie de secours de ce PC est proposé d'office (voir [Mon compte](mon-compte.md#mon-compte)).
@@ -150,16 +150,16 @@ L'écran rappelle de ne partager que ce qu'on a le droit de partager (captures d
 Les amis voient la liste des tables et, pour chacune, ses médias propres (ceux de `medias\` : logo, fronton, vidéos, règles, musique ; ni les médias communs de la borne ni l'image tirée du `.directb2s`).
 Profil d'un ami > « Voir sa bibliothèque » : « Sur votre borne » (même jeu : identifiant VPS, ROM, ou titre et année ; « 2 manquants ») et « Absentes de votre borne ».
 Une de ses tables : ses médias, « Déjà équipé » (votre table a déjà ce type de média, pas forcément le même fichier) ou « Manquant », puis « Récupérer les n médias manquants », « Récupérer les n médias » ou « Inviter … à jouer ».
-La réception montre sa progression et s'annule (Exit) ; chaque fichier arrive dans `<données>\amis\recus\` et n'en sort que s'il a la taille et l'empreinte SHA-256 annoncées et des premiers octets qui disent un média de son type (les contrôles de l'import).
+La réception montre sa progression et s'annule (Retour) ; chaque fichier arrive dans `<données>\amis\recus\` et n'en sort que s'il a la taille et l'empreinte SHA-256 annoncées et des premiers octets qui disent un média de son type (les contrôles de l'import).
 Il entre alors dans le brouillon de « Médias du jeu » de la table, avec sa provenance (« la borne de Bruno #A1B2 »), le curseur sur le premier média reçu (« Afficheur large reçu de Bruno : vérifiez-le, puis enregistrez. ») : on le voit, puis « Enregistrer » montre le plan avant d'écrire.
 **Toute une table d'un ami.**
 Une table qu'on n'a pas : « Récupérer toute la table » ; une table qu'on a déjà : « Choisir les parties de sa table ».
 L'écran des parties demande à la borne de l'ami la liste de ses fichiers, rangés par partie du jeu (« Parties du jeu ») : table (le `.vpx`, le contenu du DMD et les scripts complémentaires), fronton, ROM, PuP-Pack, couleurs du DMD, sons, musique, point de vue, réglages propres, médias du front-end ; chaque partie avec son nombre de fichiers et son poids, et la vôtre en face quand vous l'avez.
-L'écran s'ouvre dans la liste des parties, le curseur sur la première : chaque ligne dit en toutes lettres « Cochée » ou « Non cochée » (le titre compte « 3 cochées sur 4 »), et Start sur une partie la coche ou la décoche ; pour une table qu'on a déjà, cochée, la sienne remplace la vôtre, non cochée, vous gardez la vôtre.
-Les flippers descendent de la dernière partie à « Récupérer les n parties cochées », puis à « Retour » ; le bandeau d'aide le dit dans la liste (« Start ou Entrée : cocher ou décocher la partie », `listStart` : tout écran dont la liste se coche le déclare), et MagnaSave passe de la liste aux actions et revient.
+L'écran s'ouvre dans la liste des parties, le curseur sur la première : chaque ligne dit en toutes lettres « Cochée » ou « Non cochée » (le titre compte « 3 cochées sur 4 »), et Valider sur une partie la coche ou la décoche ; pour une table qu'on a déjà, cochée, la sienne remplace la tienne, non cochée, tu gardes la tienne.
+Les flippers descendent de la dernière partie à « Récupérer les n parties cochées », puis à « Retour » ; le bandeau d'aide le dit dans la liste (« Valider ou Entrée : cocher ou décocher la partie », `listStart` : tout écran dont la liste se coche le déclare), et MagnaSave passe de la liste aux actions et revient.
 D'office : toutes ses parties que vous n'avez pas, sauf celles sous droits, décochées avec leur mention : la ROM (« l'œuvre du fabricant : à ne prendre que si vous en avez le droit ») et le PuP-Pack (« vidéos et musiques souvent tirées du jeu : à ne prendre que si vous en avez le droit »).
-Une seule règle pour toute partie non cochée : sa ligne dit qu'elle est là et comment la cocher, « + Disponible : Start pour la cocher » (« … pour prendre la sienne à la place de la vôtre » quand vous l'avez), et pour la ROM et le PuP-Pack « ! Disponible, à cocher vous-même : Start, puis l'attestation de vos droits ».
-Start sur l'une d'elles ouvre sa mention légale (« La ROM : vos droits », « Le PuP-Pack : vos droits ») : ce qu'elle est et à qui elle appartient, sa provenance (« Ce contenu vient directement de la borne de … : Cyber Pinball ne le fournit pas et ne vérifie pas vos droits. Vous en êtes seul responsable. »), puis l'engagement à cocher, « J'atteste avoir le droit de détenir ce contenu (par exemple la machine d'origine ou une licence) et je m'engage à respecter le droit d'auteur et les conditions d'utilisation de ses ayants droit. » (« J'atteste et je m'engage », « À cocher » puis « Cochée »).
+Une seule règle pour toute partie non cochée : sa ligne dit qu'elle est là et comment la cocher, « + Disponible : Valider pour la cocher » (« … pour prendre la sienne à la place de la vôtre » quand tu l'as), et pour la ROM et le PuP-Pack « ! Disponible, à cocher toi-même : Valider, puis l'attestation de vos droits ».
+Valider sur l'une d'elles ouvre sa mention légale (« La ROM : vos droits », « Le PuP-Pack : vos droits ») : ce qu'elle est et à qui elle appartient, sa provenance (« Ce contenu vient directement de la borne de … : Cyber Pinball ne le fournit pas et ne vérifie pas vos droits. Vous en êtes seul responsable. »), puis l'engagement à cocher, « J'atteste avoir le droit de détenir ce contenu (par exemple la machine d'origine ou une licence) et je m'engage à respecter le droit d'auteur et les conditions d'utilisation de ses ayants droit. » (« J'atteste et je m'engage », « À cocher » puis « Cochée »).
 « Prendre la ROM » ou « Prendre le PuP-Pack » ne fait rien tant qu'il n'est pas coché ; cochée, le curseur passe dessus, puis l'écran des parties revient sur la ligne de la ROM, « Cochée », « ✓ Droits attestés ».
 Une partie demandée par une invitation n'est cochée d'office que si elle n'est pas sous droits.
 L'attestation vaut pour cette table le temps de l'écran ; elle suit le téléchargement (`attested`, `attestedAt` dans sa fiche de la file), et un fichier d'une partie sous droits non attestée n'y entre jamais (`attestedTableFiles`).
@@ -168,10 +168,10 @@ Les alias de la table (`pinmame\alias.txt`, la ROM chargée sous un autre nom) f
 Une table de l'ami qui demande une ROM que sa borne ne propose pas (version plus ancienne, ROM introuvable chez lui) le dit sous la liste, « ROM … : pas proposée par sa borne », avant toute réception.
 Sous la liste, « Récupérer les n parties cochées » (le poids ; refusé s'il ne reste pas la place, plus 1 Gio, sur le lecteur des données).
 **Une réception ne part qu'une fois** : elle porte une clé, la table et l'ami (`dedupe`), et tant qu'elle tourne, attend son ami, est en pause, ou est reçue sans être installée, rien ne la relance.
-Elle se voit là où on l'a lancée : dans la bibliothèque de l'ami, la ligne de la table porte son état (« Réception en cours », « En attente de Bruno », « Reçue · à installer »), sa barre et « 42 % · 120 Mo sur 300 Mo · fichier 3 sur 14 · Start : voir la réception » ; Start y mène.
+Elle se voit là où on l'a lancée : dans la bibliothèque de l'ami, la ligne de la table porte son état (« Réception en cours », « En attente de Bruno », « Reçue · à installer »), sa barre et « 42 % · 120 Mo sur 300 Mo · fichier 3 sur 14 · Valider : voir la réception » ; Valider y mène.
 Sur la fiche de la table, « Voir la réception de la table » (ou « Installer la table reçue ») remplace « Récupérer toute la table », le curseur dessus, avec la même barre en tête ; de même « Voir la réception des médias ».
 Le profil de l'ami l'ajoute à la ligne de sa bibliothèque (« 1 réception en cours »).
-L'écran de la réception dit « Lancée à 14:02 : rien d'autre à faire » : elle continue si on le quitte, et Start sur la table revient ici sans la relancer ; « Continuer en arrière-plan » ramène à la table, « Annuler la réception » efface ce qui est reçu.
+L'écran de la réception dit « Lancée à 14:02 : rien d'autre à faire » : elle continue si on le quitte, et Valider sur la table revient ici sans la relancer ; « Continuer en arrière-plan » ramène à la table, « Annuler la réception » efface ce qui est reçu.
 Reçue, l'écran dit « Reçue, pas encore installée » et propose d'abord **« Installer dans ma bibliothèque »** (le plan d'ajout de cette table) ; de même la fiche de la table et Téléchargements.
 Une table reçue dont le plan a été annulé reste « Reçue · à installer » tant que son dossier est là, et « Récupérer de nouveau » est un choix explicite de cet écran.
 Un rappel : une table contient un script que VPX exécute, à ne prendre que d'amis de confiance.
@@ -215,7 +215,7 @@ Il se lit, jamais deviné ([ballcount.ts](../../packages/core/src/ballcount.ts),
 Sans ROM : « Const BallsPerGame = 3 » hors des procédures du script (GOTG, The Goonies, The Matrix), ou le menu de service des tables de VPW (Game of Thrones : « BALL PER GAME », la valeur choisie dans `VPReg.stg`, sinon celle par défaut).
 Une table qui crée ses réglages en cours de route (2001) reste inconnue ([nombre-de-billes.test.ts](../../packages/core/src/test/nombre-de-billes.test.ts)).
 Sans la table, seul « Refuser » reste, avec « Trouver cette table dans le catalogue ».
-Celui qui invite lance la partie dès qu'un ami a accepté : « Départ commun » s'ouvre sur chaque borne, un grand chiffre de 5 à 1 au centre et les joueurs dessous (le curseur sur « Retour au front-end » : un Start pour se préparer ne quitte pas la partie, le départ reste prévu), puis la table se lance partout comme par Start.
+Celui qui invite lance la partie dès qu'un ami a accepté : « Départ commun » s'ouvre sur chaque borne, un grand chiffre de 5 à 1 au centre et les joueurs dessous (le curseur sur « Retour au front-end » : appuyer sur Valider en se préparant ne quitte pas la partie, le départ reste prévu), puis la table se lance partout comme par Valider.
 Chacun joue sa propre partie sur sa borne : rien n'est commandé à distance.
 Au retour, « Résultats » : les joueurs dont le score est entré au tableau d'honneur de la table, classés, leur score en avant (« Meilleur score connu ») ; les autres sans rang, « Score non disponible » (on ne classe pas un score inconnu) ; la durée de chacun ; « Autre nombre de billes : score hors classement » quand c'est le cas (ce score s'affiche sans rang).
 L'écran se complète à mesure que les autres reviennent (quinze minutes au plus après le premier).
@@ -278,7 +278,7 @@ Un DMD matériel seul (ZeDMD, PIN2DMD) ne peut pas être recouvert.
 Sans fronton ni topper, **un encart au bas du plateau**, dans le coin gauche pour le joueur, tourné avec le plateau : sur le tablier, sous la sortie des couloirs extérieurs, loin de l'écoulement et du couloir de lancement ; une ligne par joueur (nom, score, bille), au plus un dixième de la hauteur du plateau.
 **Au choix du joueur** : Menu système > Communauté > « Réglages de la communauté » > « Scores des amis pendant la partie » ([app/src/live-scores-menu.ts](../../app/src/live-scores-menu.ts), gardé dans `<données>\amis\scores-en-partie.json`) : Automatique (ce qui précède), Sur le fronton (en bas, par-dessus son image, son B2S ou son PuP-Pack), Sur le topper (au centre, de même), En bas du plateau, Sur le côté du plateau (au milieu du bord gauche du joueur).
 Chaque choix reste visible ; celui que la borne ne permet pas est grisé avec sa raison (pas d'écran de fronton, pas de topper).
-À part, « Scores sur le DMD : activés » (par défaut) ou « désactivés » (plus rien sur le DMD), Start pour basculer ; grisé avec sa raison sans écran du DMD, ou tant que le pare-feu de VPX n'est pas autorisé (le DMD ne se lit pas).
+À part, « Scores sur le DMD : activés » (par défaut) ou « désactivés » (plus rien sur le DMD), Valider pour basculer ; grisé avec sa raison sans écran du DMD, ou tant que le pare-feu de VPX n'est pas autorisé (le DMD ne se lit pas).
 Les réglages valent pour toutes les tables (le fichier prévoit un réglage par table, `tables`, pas encore proposé) ; une place qu'une table ne permet pas revient à l'automatique, et le journal dit pourquoi.
 Il se fait hors partie : pendant la partie, les boutons sont à VPX, et Cyber Pinball n'a pas de menu par-dessus.
 **Toujours devant** : les fenêtres de PuP, de B2S ou d'un DMD externe se remettent au premier plan permanent pendant la partie ; deux fois par seconde, la pile des fenêtres de Windows est relue, une fenêtre d'un autre processus passée devant la bande est notée au journal (« Bande de la partie entre amis recouverte par « … » (classe, processus) : remise devant », une fois ; « repasse sans cesse devant » si elle insiste), et la bande repasse devant (`overlayCoveredBy`), puis toutes les 40 ms tant que la fenêtre insiste (et 5 s après la dernière fois), sans jamais prendre le focus.
@@ -382,7 +382,7 @@ La scène s'abîme, le script ne trouve plus son élément, VPX se ferme.
 Désormais l'inspector ne lit que le DMD de PinMAME, dont l'image est déjà calculée par l'émulation (`inspectorDisplayReadable`) : une table sans PinMAME n'active plus l'inspector pour le DMD, et un DMD de FlexDMD ou d'UltraDMD trouvé dans l'arbre n'est jamais lu (le journal le dit ; la bande reste sur le fronton).
 Ni le relevé (ajouté à la fin du script, minuteur d'un élément de la table), ni les interrupteurs du PuP-Pack, ni la reconnaissance PupCapture (lecture de `FlexDMD.DmdPixels` dans le fil du script) ne dessinent la scène d'un autre fil.
 Pour toute table, un arrêt de VPX se lit maintenant dans la fin de son journal (`diagnoseVpxFailure`) : l'erreur du script (exécution ou compilation, ligne, colonne, message, la ligne en faute citée depuis le script de la table, l'élément FlexDMD introuvable juste avant) et le code de sortie de Windows nommé (0xC0000374, 0xC0000005…).
-L'écran d'échec dit cette raison (« Le script de la table s'est arrêté », « VPX s'est arrêté pendant la partie ») et, rien ne manquant, Start rejoue la table au lieu d'ouvrir « Ce qu'il manque pour jouer » ; en partie entre amis, Start ouvre la partie, que les autres continuent, et le score compte jusqu'à l'arrêt.
+L'écran d'échec dit cette raison (« Le script de la table s'est arrêté », « VPX s'est arrêté pendant la partie ») et, rien ne manquant, Valider rejoue la table au lieu d'ouvrir « Ce qu'il manque pour jouer » ; en partie entre amis, Valider ouvre la partie, que les autres continuent, et le score compte jusqu'à l'arrêt.
 Le journal de Cyber Pinball en garde une ligne : « VPX arrêté (fichier) : erreur du script ligne …, VPX fermé (0x…) ».
 Un joueur dont VPX s'arrête avant 20 s de jeu apparaît « VPX s'est arrêté pendant sa partie », distinct d'une partie jamais démarrée.
 
@@ -423,7 +423,7 @@ Le choix de la table tient compte des invités **avant** l'invitation (`packages
 - **« À vérifier »** : une borne qui ne dit pas ses versions est signalée, pas refusée ; la table reste choisissable, la vérification à l'acceptation tranche.
   Raisons : « Bibliothèque de Bruno inconnue (ancienne version de Cyber Pinball) », « … (il ne la partage pas) », « Bibliothèque de Bruno demandée à sa borne… », « … injoignable pour l'instant », « Version de Bruno en cours de vérification… » (une empreinte qui se calcule, chez lui ou ici).
 - **« Indisponibles »**, grisées, jamais cachées, avec qui bloque : « Autre version chez Bruno » (ou « Même table, autre script chez Bruno »), puis « Bruno n'a pas cette table ».
-  Start sur une autre version ouvre les parties de sa table dans sa bibliothèque partagée, la table cochée d'office (« Start : récupérer sa version chez Bruno ») ; sur une table absente, rien.
+  Valider sur une autre version ouvre les parties de sa table dans sa bibliothèque partagée, la table cochée d'office (« Valider : récupérer sa version chez Bruno ») ; sur une table absente, rien.
 - **Plusieurs invités** : une table est jouable si elle l'est chez tous ; la raison nomme chacun de ceux qui bloquent.
   On y arrive par « Changer de table » dans le salon (les invités reçoivent une nouvelle invitation, l'ancien salon est annulé et ils en sont prévenus) et par « Autre table, mêmes joueurs » aux résultats.
 - **Choisir l'ami d'une table** (« Jouer avec un ami », « Inviter un autre ami » dans le salon) suit la même règle : ceux qui ont la même version en tête, les autres grisés avec leur raison.
@@ -442,10 +442,10 @@ On écrit **entre amis seulement**, sans serveur : les messages passent directem
 **Le fil d'un ami.**
 Ses messages à gauche, les vôtres à droite, et au centre les évènements de l'amitié dessinés par la borne (un record, un badge).
 Le fil s'ouvre en bas, sur les derniers messages, le curseur sur le plus récent ; un groupe et un salon s'ouvrent de même (`app/src/chat-cursor.ts`).
-Les flippers choisissent un message, Start ouvre « Répondre », MagnaSave passe à l'ami précédent ou suivant, Exit sort du fil vers ses actions : « Écrire un message… », « Réponse rapide… », « Options de la conversation », « Voir son profil ».
+Les flippers choisissent un message, Valider ouvre « Répondre », MagnaSave passe à l'ami précédent ou suivant, Retour sort du fil vers ses actions : « Écrire un message… », « Réponse rapide… », « Options de la conversation », « Voir son profil ».
 
 **Répondre aux boutons.**
-« Répondre » propose sept réactions par emoji posées sur le message choisi (👍 J'aime, ❤️ J'adore, 🥰 Solidaire, 😆 Haha, 😮 Waouh, 😢 Triste, 😡 Grrr, les mêmes que dans les salons ; Start de nouveau sur la sienne la retire ; une réaction d'avant, Bravo ou TILT !, reste affichée), six phrases toutes prêtes, et « Écrire un message… » : le clavier à l'écran, ou le téléphone appairé, dont le texte s'écrit en direct dans le champ. 500 caractères au plus.
+« Répondre » propose sept réactions par emoji posées sur le message choisi (👍 J'aime, ❤️ J'adore, 🥰 Solidaire, 😆 Haha, 😮 Waouh, 😢 Triste, 😡 Grrr, les mêmes que dans les salons ; Valider de nouveau sur la sienne la retire ; une réaction d'avant, Bravo ou TILT !, reste affichée), six phrases toutes prêtes, et « Écrire un message… » : le clavier à l'écran, ou le téléphone appairé, dont le texte s'écrit en direct dans le champ. 500 caractères au plus.
 Au bureau, le vrai clavier écrit directement.
 
 **Citer un message.**
@@ -491,7 +491,7 @@ En mode invité, le menu système est fermé : pas de messagerie, et les notific
 Les réglages comptent aussi « Répondre depuis le téléphone pendant une partie » (activé par défaut).
 
 **Supprimer un message.**
-Start sur l'un de vos messages, puis « Supprimer ce message… » et la confirmation : il disparaît de votre fil, avec les réactions posées dessus, et chez l'ami dès que sa borne reçoit le retrait.
+Valider sur l'un de tes messages, puis « Supprimer ce message… » et la confirmation : il disparaît de ton fil, avec les réactions posées dessus, et chez l'ami dès que sa borne reçoit le retrait.
 Le retrait est un message signé (`del` : l'identifiant du message) qui part et attend comme un autre ; une borne ne retire que les messages de celui qui le signe.
 Une borne d'avant cette version ne l'accuse pas : il reste en attente, sans rien montrer, puis est abandonné.
 Essais : [suppression-messages.test.ts](../../packages/core/src/test/suppression-messages.test.ts).
@@ -514,18 +514,18 @@ Les messages sont gardés dans `<données>\amis\messagerie.json`.
 Le profil montre le grand avatar avec anneau du niveau et présence verte en ligne, le pays, le pseudo, l'activité actuelle et les chiffres des amis, records, badges, groupes et tables en commun.
 Les actions de relation sont en tête : Inviter à jouer, Écrire et Sa bibliothèque pour un ami ; Ajouter (+25 XP), Accepter, Refuser, Annuler la demande ou souhaiter la bienvenue selon le cas.
 Une action indisponible reste grisée avec sa raison (« Hors ligne », « Entre amis seulement »).
-Le curseur démarre dans les onglets : flippers pour afficher, Start pour entrer, Exit pour revenir ; MagnaSave change aussi d'onglet.
+Le curseur démarre dans les onglets : flippers pour afficher, Valider pour entrer, Retour pour revenir ; MagnaSave change aussi d'onglet.
 Toutes les informations restent accessibles aux flippers, même sans action associée.
 
 | Onglet | Contenu |
 | --- | --- |
 | Activité | Records, badges et parties avec leurs « J'aime », tables de la semaine, niveau et badges les plus rares. |
-| Records | Scores publiés, vos tables d'abord, avec l'écart à rattraper ; Start retrouve la table sur la roue même si seul le titre est partagé. |
+| Records | Scores publiés, tes tables d'abord, avec l'écart à rattraper ; Valider retrouve la table sur la roue même si seul le titre est partagé. |
 | Badges | Catalogue complet, obtenus et à obtenir, rareté et XP ; sur mon profil, progression et objectif restant. Les secrets gardent leur indice jusqu'à leur obtention. |
 | À propos | Pays, amitié, bibliothèque, identifiant, personnes invitées et groupes publics, puis Masquer son activité, Retirer de mes amis et Bloquer. |
 
 Mon profil présente le même écran que celui vu par les autres, avec Modifier mon profil, Confidentialité et Mon compte en tête.
-Start sur une de mes publications ouvre sa liste de « J'aime », même vide ; sur celle d'un autre joueur, il ajoute ou retire mon pouce.
+Valider sur une de mes publications ouvre sa liste de « J'aime », même vide ; sur celle d'un autre joueur, il ajoute ou retire mon pouce.
 Confidentialité > Ce que voient les autres règle la liste d'amis : publique par défaut, amis seulement ou privée ; cela détermine aussi les amis en commun visibles.
 Un groupe privé ne paraît jamais sur un profil.
 
@@ -567,11 +567,11 @@ Tests : [invitations.test.ts](../../packages/core/src/test/invitations.test.ts).
 ### Communauté et joueurs en ligne
 
 **Le médaillon Communauté.**
-Dans la roue, juste après le Juke-box et avant le médaillon Collections et les tables de chaque collection, un médaillon sur l'anneau chromé commun ouvre la communauté : son nom en vert, le nombre de joueurs en ligne et d'amis en ligne dessous.
+Dans la roue, parmi les médaillons qui précèdent les tables, un médaillon sur l'anneau chromé commun ouvre la communauté : son nom en vert, le nombre de joueurs en ligne et d'amis en ligne dessous.
 Partout (médaillon, affiche, Menu système, onglets de « Joueurs en ligne », téléphone), le nombre de joueurs en ligne, et celui de votre pays, ne s'affiche qu'au-delà de cinq, comme les présents d'un salon : un réseau presque vide, chiffré, découragerait ; les joueurs restent nommés, et vos amis en ligne se comptent toujours.
-Start ouvre l'Accueil à onglets, le même écran que Menu système > Communauté ; le retour rejoint la roue.
+Valider ouvre l'Accueil à onglets, le même écran que Menu système > Communauté ; le retour rejoint la roue.
 Les parties en direct (voir ci-dessous) et les classements, qui ouvrent sur deux portes, « Joueurs » et « Tables », sont dans l'Arène, son médaillon à côté de celui de la Communauté.
-« Joueurs » classe les joueurs par leurs XP, en onglets Amis, National et Mondial (Start ou MagnaSave passe de l'un à l'autre), de la semaine (les XP gagnés depuis lundi, à zéro chaque lundi) ou de tout temps (les flippers passent de l'une à l'autre).
+« Joueurs » classe les joueurs par leurs XP, en onglets Amis, National et Mondial (Valider ou MagnaSave passe de l'un à l'autre), de la semaine (les XP gagnés depuis lundi, à zéro chaque lundi) ou de tout temps (les flippers passent de l'une à l'autre).
 Il s'ouvre sur National · Cette semaine (Mondial sans pays choisi) : la semaine d'abord, où chacun a sa chance.
 Chaque ligne donne le rang, le drapeau, la pastille du joueur avec son niveau et sa présence, son pseudo et ses XP, l'autre période en petit (« 12 400 XP au total », « +850 cette semaine ») ; à égalité, le même rang.
 Il compte les joueurs dont la borne a reçu la carte publique, qui porte, signés, les XP de la semaine et son lundi (la carte d'une borne pas encore à jour ne se classe qu'en Tout temps), et vous, même profil public désactivé.
@@ -579,17 +579,17 @@ Votre ligne, « (vous) », reste toujours visible, à part au-delà des cinquant
 Un total impossible pour quiconque (au-delà de tout ce qui a pu se gagner depuis l'arrivée des niveaux, compte tenu des XP que rapportent les personnes invitées), ou une semaine au-delà de ce qu'une semaine permet, ne se classe pas : il est compté sous le tableau (« 1 joueur écarté (XP impossibles) »).
 Un total seulement inattendu pour l'ancienneté du joueur sur cette borne se classe, son niveau montré « ? ».
 Partage désactivé, la porte est grisée avec sa raison ; sans pays, National dit « Pays non choisi : Mon profil > Modifier mon profil > Mon pays » ; sans ami, Amis dit « Aucun ami pour l'instant ».
-Exit revient aux deux portes, dont la porte « Joueurs » résume votre place : « Vous : niveau 14 · 37ᵉ au monde cette semaine · 3ᵉ dans votre pays ».
-« Tables » montre toutes vos tables, les cinq dernières jouées d'abord (« Jouées récemment », avec « hier », « il y a 3 j »), puis toutes les autres de A à Z, en onglets Cette borne, Amis, National et Mondial, chacun comptant ses tables classées (« 3 sur 42 »), sur la période choisie (« Période » : Tout temps, Cette année, Cette semaine, Aujourd'hui ; Start passe à la suivante).
+Retour revient aux deux portes, dont la porte « Joueurs » résume ta place : « Vous : niveau 14 · 37ᵉ au monde cette semaine · 3ᵉ dans votre pays ».
+« Tables » montre toutes tes tables, les cinq dernières jouées d'abord (« Jouées récemment », avec « hier », « il y a 3 j »), puis toutes les autres de A à Z, en onglets Cette borne, Amis, National et Mondial, chacun comptant ses tables classées (« 3 sur 42 »), sur la période choisie (« Période » : Tout temps, Cette année, Cette semaine, Aujourd'hui ; Valider passe à la suivante).
 Il s'ouvre sur Mondial · Tout temps (Cette borne quand le partage est désactivé), le curseur sur la recherche.
 Une table classée dit le premier, son score, le nombre de joueurs (de parties, pour Cette borne) et votre place, avec « Premier » en vert quand vous menez ; une table sans classement reste dans la liste, grisée, avec sa raison (aucun score sur la période, empreinte en calcul, version illisible).
 « Rechercher une table », en tête de la liste, filtre par nom avec le clavier à l'écran ou celui du PC, sans accents ni majuscules : chaque mot tapé commence un mot du nom ou se trouve dans le nom écrit sans espaces (« comete » trouve « Comète »).
 Pendant une recherche, les tables se suivent de A à Z ; « Effacer la recherche » les ramène toutes.
-Start sur une table ouvre son tableau des scores à la même portée et à la même période, dont le « Retour » revient à la liste des tables.
-Dans un tableau des scores, comme dans « Joueurs », Start ou MagnaSave passe à la portée suivante, les flippers changent de période et Exit revient : une borne dont les MagnaSave valident et reviennent dans l'OS change ainsi de portée.
+Valider sur une table ouvre son tableau des scores à la même portée et à la même période, dont le « Retour » revient à la liste des tables.
+Dans un tableau des scores, comme dans « Joueurs », Valider ou MagnaSave passe à la portée suivante, les flippers changent de période et Retour revient : une borne dont les MagnaSave valident et reviennent dans l'OS change ainsi de portée.
 Le classement des joueurs est calculé par `playerBoard` dans `packages/core/src/playerranking.ts`, l'écran dans `app/src/rankings-menu.ts` ; tests : `packages/core/src/test/classement-joueurs.test.ts` et `packages/core/src/test/classements-global.test.ts`.
-Exit revient à la roue.
-Le médaillon se masque dans Menu système > Tables > Roue (« Communauté dans la roue ») ; il n'apparaît jamais en mode invité.
+Retour revient à la roue.
+Sa place et son affichage se règlent dans Menu système > Tables > Roue > « Médaillons de la roue » ; il n'apparaît jamais en mode invité.
 Choisi dans la roue, il montre son **affiche**, comme le Juke-box : derrière la roue (tout le plateau en borne, le cadre du plateau au bureau) et à la place du média du fronton.
 Les deux affiches donnent les chiffres (joueurs en ligne, ceux de votre pays, vos amis) et les amis en ligne (sinon les messages non lus) ; partage désactivé, elles disent comment l'activer.
 L'affiche du plateau montre le message en attente, les amis en ligne, le salon du pays, les groupes et demandes d'ami ; le niveau et les places sont sur l'affiche de l'Arène.
@@ -603,7 +603,7 @@ Chaque ligne porte la pastille du joueur, son drapeau devant son nom (le drapeau
 La **table en cours** n'est montrée qu'entre amis.
 MagnaSave passe d'un **filtre** à l'autre, en onglets au-dessus de la liste : Tous, Mon pays, Sur mon réseau local (le réseau local), Mêmes tables (les joueurs dont les scores classés portent sur des tables que vous avez, le plus de tables en commun d'abord).
 Un filtre qui ne peut rien montrer reste visible, grisé, sa raison à la place du nombre (« Réseau local coupé », « Pays non choisi »).
-Start sur un joueur, ami ou non, ouvre son profil (présence et bibliothèque d'un ami ; demande d'ami, « J'aime », blocage).
+Valider sur un joueur, ami ou non, ouvre son profil (présence et bibliothèque d'un ami ; demande d'ami, « J'aime », blocage).
 
 **Apparaître en ligne pour tous.**
 Activé par défaut.
@@ -640,7 +640,7 @@ Au téléphone, Communauté > Joueurs montre les parties ouvertes et « Ouvrir u
 **Rejoindre.**
 Communauté > Parties en direct : les parties ouvertes par les autres, la plus récente d'abord.
 Chaque ligne porte la pastille et le drapeau de l'hôte, la table, depuis quand elle est ouverte, combien de joueurs sont là, les places restantes, et ce que vous avez de la table : « Même version », sinon la ligne est grisée avec sa raison (« Autre version de cette table chez vous », « Vous n'avez pas cette table »).
-Start sur une partie jouable : la table est vérifiée sur votre borne, puis vous entrez dans le salon de l'hôte (« Connexion à la borne de Kiko… » le temps que les deux bornes se rejoignent).
+Valider sur une partie jouable : la table est vérifiée sur ta borne, puis tu entres dans le salon de l'hôte (« Connexion à la borne de Kiko… » le temps que les deux bornes se rejoignent).
 « Quitter la partie » libère votre place.
 Arrivé trop tard, l'écran le dit : « La partie de Kiko est complète », ou déjà partie.
 
@@ -678,24 +678,24 @@ Puis « Groupes publics », ceux que les autres bornes ont annoncés et dont vou
 Puis « Créer un groupe », « Invitations reçues » (grisée sans invitation) et « Retour ».
 
 **Rejoindre un groupe public.**
-Start sur un groupe public : son aperçu, avec les membres, leur présence et la table de la semaine (« déjà dans votre borne » ou non), jamais les messages.
+Valider sur un groupe public : son aperçu, avec les membres, leur présence et la table de la semaine (« déjà dans votre borne » ou non), jamais les messages.
 « Rejoindre » fait entrer dans le groupe : la discussion arrive dès qu'un membre est en ligne.
 Il est grisé, avec sa raison, quand le groupe compte 20 membres, ou quand son créateur vous en a retiré : il faut alors une invitation.
 
 **Créer un groupe.**
-Le nom (32 caractères au plus, au clavier à l'écran ou au téléphone), les amis à inviter (cases à cocher, en ligne d'abord ; 20 membres au plus, invitations comprises), puis l'accès : « Sur invitation seulement » (privé), Start le passe à « Ouvert à tous » (public), et inversement.
+Le nom (32 caractères au plus, au clavier à l'écran ou au téléphone), les amis à inviter (cases à cocher, en ligne d'abord ; 20 membres au plus, invitations comprises), puis l'accès : « Sur invitation seulement » (privé), Valider le passe à « Ouvert à tous » (public), et inversement.
 « Créer le groupe » envoie les invitations tout de suite ; il est grisé tant que le groupe n'a pas de nom.
 Seul un ami peut être invité, par n'importe quel membre.
 
 **Un groupe.**
-En tête, la table de la semaine : choisie par un membre (« Choisir la table de la semaine »), pour tous, jusqu'au dimanche 23:59 qui vient (au moins deux jours) ; Start la lance.
+En tête, la table de la semaine : choisie par un membre (« Choisir la table de la semaine »), pour tous, jusqu'au dimanche 23:59 qui vient (au moins deux jours) ; Valider la lance.
 Un membre qui ne l'a pas la voit grisée, « pas dans votre borne ».
 Puis la discussion, en bulles comme la messagerie (les vôtres à droite, l'auteur et l'heure dessous, les réactions en pastilles), et le classement du groupe : le meilleur score de chaque membre sur la table de la semaine depuis qu'elle est choisie, tiré des scores déjà relayés par les classements (un score publié par un membre compte de lui-même), « Record du groupe » sur le premier.
 Le groupe s'ouvre en bas, sur ses derniers messages ; sans message, sur la table de la semaine.
 Les actions : « Écrire au groupe » (phrases prêtes, ou clavier à l'écran et téléphone), « Choisir la table de la semaine », « Inviter des amis » (grisé quand tous vos amis sont membres ou invités, ou à 20 membres), « Membres », « Quitter le groupe ».
 
 **Messages.**
-Start sur un message : les sept réactions par emoji, les phrases, « Écrire un message… » ; sur le vôtre, « Supprimer ce message… » (pour tous, après confirmation) ; sur celui d'un autre, « Signaler ce message… ».
+Valider sur un message : les sept réactions par emoji, les phrases, « Écrire un message… » ; sur le tien, « Supprimer ce message… » (pour tous, après confirmation) ; sur celui d'un autre, « Signaler ce message… ».
 500 caractères au plus, une ligne toutes les 3 secondes et 20 en 10 minutes, comme dans les salons ; le filtre de mots des salons s'applique à l'affichage, et aux noms des groupes publics.
 Un message arrivé dans un groupe qui n'est pas à l'écran s'annonce par une notification (« Kiko · Les flippeurs du jeudi », le message dessous), partout, par-dessus VPX compris ; « Notifications du groupe » (dans Membres) la coupe pour ce groupe.
 On y cite un message comme entre amis (voir « Citer un message » dans « Messagerie »).
@@ -711,7 +711,7 @@ La mention est mise en évidence dans la bulle, plus fortement quand c'est vous.
 Chacun avec son avatar, son drapeau, « Créateur », et sa présence (en ligne, en partie, hors ligne).
 Les invitations en attente suivent, avec qui a invité.
 Puis l'accès du groupe (le créateur le change, les autres le lisent) et les notifications du groupe.
-Le créateur peut retirer un membre ou annuler une invitation (Start sur la ligne) ; chacun peut partir quand il veut.
+Le créateur peut retirer un membre ou annuler une invitation (Valider sur la ligne) ; chacun peut partir quand il veut.
 Un membre retiré ou parti ne voit plus le groupe ; ses messages restent, signés de son nom.
 
 **Invitation reçue.**
@@ -758,11 +758,11 @@ Les présents, avec pastille et drapeau, sont dans la colonne latérale (dessous
 Un salon quitté vous garde présent encore une minute (`ROOM_LINGER_MS`) : qui passe voit que quelqu'un vient d'y être, et l'écran « Écrire » ne vous fait pas disparaître le temps d'une ligne.
 Sous chaque ligne, ses réactions en pastilles (« 👍 3 », la vôtre cerclée de bleu).
 Le salon s'ouvre en bas, sur ses dernières lignes, le curseur sur la plus récente.
-Les flippers parcourent les lignes, Start ouvre les options de la ligne choisie : « Réagir », les sept réactions par emoji en tuiles (👍 J'aime, ❤️ J'adore, 🥰 Solidaire, 😆 Haha, 😮 Waouh, 😢 Triste, 😡 Grrr ; une par joueur et par ligne, une autre la remplace, Start sur la sienne la retire), répondre (votre ligne commence par `@pseudo`), voir son profil, envoyer une demande d'ami, ignorer ce joueur dans les salons (ses lignes disparaissent, il n'est pas prévenu), bloquer.
+Les flippers parcourent les lignes, Valider ouvre les options de la ligne choisie : « Réagir », les sept réactions par emoji en tuiles (👍 J'aime, ❤️ J'adore, 🥰 Solidaire, 😆 Haha, 😮 Waouh, 😢 Triste, 😡 Grrr ; une par joueur et par ligne, une autre la remplace, Valider sur la sienne la retire), répondre (ta ligne commence par `@pseudo`), voir son profil, envoyer une demande d'ami, ignorer ce joueur dans les salons (ses lignes disparaissent, il n'est pas prévenu), bloquer.
 « Signaler ce message » l'envoie aux modérateurs (voir « Modération des salons »).
 
 **Supprimer sa ligne.**
-Start sur l'une de vos lignes : « Supprimer ma ligne… », puis la confirmation.
+Valider sur l'une de tes lignes : « Supprimer ma ligne… », puis la confirmation.
 Elle disparaît du salon ici et chez les autres joueurs : un retrait signé par votre clé (`room-del` : l'identifiant de la ligne, le salon, la clé, l'heure) passe de borne en borne comme une ligne, et chaque borne le garde sept jours pour qu'un relais ne la ramène pas ; il est aussi joint à l'historique donné à qui entre dans le salon.
 Personne ne retire la ligne d'un autre (la modération la masque).
 
@@ -798,7 +798,7 @@ En mode invité, la communauté est fermée avec le menu système.
 Réglages de la communauté > Phrases préparées (ou « Gérer les phrases… » depuis « Écrire dans le salon ») : la liste dans l'ordre des badges, puis « Ajouter une phrase… », « Rétablir celles d'origine… » et « Retour ».
 Une phrase s'écrit au clavier à l'écran ou au téléphone, avec les règles d'une ligne du salon : une ligne, 300 caractères au plus ; vide, trop longue ou déjà dans la liste, elle est refusée et la raison s'affiche.
 Vingt phrases au plus : au-delà, « Ajouter » est grisé avec sa raison.
-Start sur une phrase : « Modifier… », « Monter », « Descendre » (le curseur reste sur le bouton), « Supprimer… » (après confirmation).
+Valider sur une phrase : « Modifier… », « Monter », « Descendre » (le curseur reste sur le bouton), « Supprimer… » (après confirmation).
 `{table}` dans une phrase devient la table choisie dans la roue ; sans table choisie, la phrase n'est pas proposée.
 Le téléphone reçoit la même liste.
 Les phrases d'origine (six, dont « Merci ! ») suivent la langue de la borne tant qu'on ne les modifie pas ; les phrases sont gardées dans `<données>\amis\salons.json` (`phrases`, absent : celles d'origine).
@@ -822,7 +822,7 @@ Le module est [rooms.ts](../../packages/core/src/rooms.ts), l'écran `app/src/ro
 ### Modération des salons
 
 **Signaler.**
-Sur une ligne d'un salon, Start puis « Signaler ce message » : on choisit la raison (insultes ou harcèlement, spam ou publicité, contenu choquant, informations personnelles, autre).
+Sur une ligne d'un salon, Valider puis « Signaler ce message » : on choisit la raison (insultes ou harcèlement, spam ou publicité, contenu choquant, informations personnelles, autre).
 Le signalement, signé par vous, joint la ligne telle que son auteur l'a signée (on ne peut pas en inventer une) et part chiffré pour chaque modérateur : lui seul peut le lire, et le joueur signalé ne sait pas qui l'a signalé.
 
 **Les modérateurs.**
@@ -865,7 +865,7 @@ Pour l'instant, c'est toujours une image à soi : une photo ou une image prise s
   Elle reste dans `<données>\avatars\recadrage\` avec son cadrage (`cadrage.json`) : « Recadrer mon avatar » y revient, même après un redémarrage ; sans image de travail, l'entrée reste visible, grisée, « Indisponible : choisissez d'abord une image ».
 - **Recadrage aux boutons.**
   L'image entière, le carré gardé par-dessus (l'extérieur assombri, un filet vert, le rond que verront les autres joueurs), et à droite l'aperçu en grand et à la taille des listes.
-  Les flippers choisissent un geste, Start l'applique, autant de fois qu'il faut, le curseur restant sur ce geste : « Valider ce cadrage », « Zoom avant », « Zoom arrière » (un cran : un quart), « Déplacer vers la gauche », « … la droite », « … le haut », « … le bas » (un pas : un dixième du côté du carré), « Recentrer », « Choisir une autre image », « Annuler ».
+  Les flippers choisissent un geste, Valider l'applique, autant de fois qu'il faut, le curseur restant sur ce geste : « Valider ce cadrage », « Zoom avant », « Zoom arrière » (un cran : un quart), « Déplacer vers la gauche », « … la droite », « … le haut », « … le bas » (un pas : un dixième du côté du carré), « Recentrer », « Choisir une autre image », « Annuler ».
   Le carré ne sort jamais de l'image ; au plus près, un dixième de son petit côté (« Zoom avant » grisé, « Au plus près ») ; au plus large, toute la hauteur ou la largeur (« Zoom arrière » grisé).
   Au départ, le plus grand carré, centré ; un portrait le prend un peu plus haut, où est le visage.
   À la souris : on glisse le cadre (il suit le pointeur, le geste part au lâcher), la molette zoome.
@@ -904,15 +904,15 @@ Une image animée (GIF) devient fixe.
 
 ### Arène, scores et défis
 
-Le médaillon Arène, entre Communauté et Collections, et Menu système > « Arène » ouvrent le même espace.
-Menu système > Tables > « Roue » permet de masquer le médaillon ; Jouer en local retire aussi l'Arène et les défis.
+Le médaillon Arène (par défaut entre Communauté et Collections) et Menu système > « Arène » ouvrent le même espace.
+Menu système > Tables > Roue > « Médaillons de la roue » permet de le déplacer ou de le masquer ; Jouer en local retire aussi l'Arène et les défis.
 Son affiche montre votre niveau et un tableau à points qui change toutes les six secondes selon ce qui attend : défi bientôt terminé, partie ouverte, place à reprendre, classement et records.
 L'Accueil met l'action pressante en tête, puis le classement mondial (trois premiers et votre place), les parties ouvertes et les XP possibles.
-Vos places dans le monde et votre pays ouvrent directement leur classement ; Exit revient à l'Arène.
-Les onglets suivent la navigation de la Communauté ; hors Accueil, les flippers parcourent directement les lignes et Start valide, sans entrer dans un bloc.
+Tes places dans le monde et ton pays ouvrent directement leur classement ; Retour revient à l'Arène.
+Les onglets suivent la navigation de la Communauté ; hors Accueil, les flippers parcourent directement les lignes et Valider choisit, sans entrer dans un bloc.
 Scores (trophée) montre les tables récentes, leur premier et vos places nationales et mondiales, puis toutes les tables avec recherche, portée et période, et le classement des joueurs.
 Du jour montre les tables les plus jouées au monde, dans votre pays ou entre amis, le record du jour, votre place et le joueur juste devant ; faute de parties aujourd'hui, la semaine s'affiche.
-Start lance votre version exacte ; une autre version reste grisée, avec « Récupérer cette version » chez un ami qui l'a.
+Valider lance ta version exacte ; une autre version reste grisée, avec « Récupérer cette version » chez un ami qui l'a.
 Les nombres de parties du jour et de la semaine sont partagés par version exacte avec la carte publique signée ; les valeurs invraisemblables sont marquées « ? ».
 Quand quelqu'un vous dépasse au classement du jour ou de tout temps sur une version jouée, une notification (une au plus par table et par jour) et l'Activité récente proposent « Reprendre ma place ».
 Cette place devient la carte prioritaire de l'Arène : rejouer, écrire entre amis ou défier.
@@ -936,7 +936,7 @@ Quand VPX se ferme, tu reviens directement sur la roue, sur la table que tu vien
 Après chaque partie dont le score est connu, même pour un premier score, une partie quittée en cours ou une partie sans record, le bilan s'ouvre : ton score, ton record, tes XP, ta place au classement et le prochain joueur à battre.
 Il s'affiche dans une fenêtre en plus de la roue, restée entière et visible, au lieu d'un écran plein : sur la borne, au-dessus de la roue ; au bureau, dans le cadre du plateau, à côté de la roue.
 Sur une table sans classement en ligne (table originale), la fenêtre montre le tableau des scores de la table, avec ta partie en évidence.
-Elle s'en va au premier geste : un flipper pour passer à la table suivante, Exit pour la fermer, Start pour rejouer tout de suite la même table ; une fois fermée, elle ne revient plus, même si tu reviens sur la table juste après.
+Elle s'en va au premier geste : un flipper pour passer à la table suivante, Retour pour la fermer, Valider pour rejouer tout de suite la même table ; une fois fermée, elle ne revient plus, même si tu reviens sur la table juste après.
 Défier un joueur reste possible depuis la carte de fin de partie du jeu, et les messages depuis la messagerie.
 
 **Scores relevés pendant la partie.**
@@ -948,14 +948,15 @@ Une partie quittée en cours (à la 2e bille, par exemple) garde son dernier sco
 Quand le score n'est lu qu'à la fermeture de VPX (la ROM n'écrit sa mémoire qu'à ce moment), quitter la table en cours de partie, seul à la table, ne fait plus passer pour un score final ce que la ROM avait à l'arrêt.
 Si la ROM dit que la partie n'était pas finie, le score reste sur ta borne, marqué « partie quittée » dans le tableau des scores de la table, sans être publié aux classements, compté dans un défi ni retenu comme record du niveau.
 Une partie qui va jusqu'au bout, ou dont le score entre au tableau d'honneur de la table, compte comme avant ; quand la carte de la ROM ne dit pas si la partie est finie (certaines machines), la partie compte aussi comme avant.
+Une mémoire de ROM jamais écrite (des milliards de milliards de points après un simple lancement) n'est pas lue comme un score : rien n'en est relevé, publié ni compté pour tes niveaux, et une valeur de ce genre déjà gardée disparaît de ton classement.
 
 **Défis, communauté et profil.**
 L'onglet Défis de l'Arène a son bouton « Lancer un défi » : il ouvre le choix de la table, puis du joueur ; sans partie jouée, il est grisé avec sa raison.
 Partage coupé : « Régler le partage » s'ouvre sur place depuis l'onglet Défis, la Communauté et mon profil.
 Sur les cartes des joueurs à découvrir, le pseudo n'est plus écrasé et son niveau ne passe plus sur les boutons ; « Voir le profil » puis « Ajouter en ami » ont leur propre rangée sous le texte, et le « +25 XP » des boutons reste lisible à la borne.
 Mon profil dit la vérité sur son état : « Partage désactivé », « Profil public désactivé » ou « Profil public en cours de préparation ».
-Sur le profil d'un joueur dont l'activité est masquée, l'en-tête le dit, l'onglet Badges n'affiche plus un faux « Aucun encore », et Start sur la carte la réaffiche d'un geste.
-Start sur la publication d'un autre joueur annonce « Tu aimes cette publication » ou « Tu n'aimes plus cette publication », et la note du titre dit ce que fait Start.
+Sur le profil d'un joueur dont l'activité est masquée, l'en-tête le dit, l'onglet Badges n'affiche plus un faux « Aucun encore », et Valider sur la carte la réaffiche d'un geste.
+Valider sur la publication d'un autre joueur annonce « Tu aimes cette publication » ou « Tu n'aimes plus cette publication », et la note du titre dit ce que fait Valider.
 Les tables du jour ouvertes depuis l'Arène proposent « Retour : Arène ».
 
 **Noms d'écrans.**

@@ -38,7 +38,7 @@ Pendant la copie, le front-end reste utilisable mais les parties attendent (« U
 **Restaurer en deux temps.**
 « Restaurer une sauvegarde » liste celles des lecteurs branchés et de la borne, celles de cette borne d'abord.
 Chaque borne a sa propre identité (`data\borne.json`) ; sur une installation neuve (sans modèle de borne), ses sauvegardes sont reconnues comme celles de cette borne.
-Le plan (`planRestore`) dit, partie par partie, les fichiers remplacés, remis ou identiques ; Start inclut ou exclut une partie sur-le-champ : les fichiers sont comparés une fois, à l'ouverture du plan (`surveyRestore`), puis recombinés à chaque choix (`planFromSurvey`).
+Le plan (`planRestore`) dit, partie par partie, les fichiers remplacés, remis ou identiques ; Valider inclut ou exclut une partie sur-le-champ : les fichiers sont comparés une fois, à l'ouverture du plan (`surveyRestore`), puis recombinés à chaque choix (`planFromSurvey`).
 Le focus de départ est sur la première, jamais sur « Restaurer la sélection ».
 Un fichier qu'une sauvegarde n'a pas (une table ajoutée depuis) reste où il est, et sans les tables, les réglages et scores d'une table absente ici sont ignorés.
 Les scores d'une table (NVRAM, `VPReg.stg`) reviennent à ceux de la sauvegarde, sans fusion.

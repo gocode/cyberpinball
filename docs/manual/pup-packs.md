@@ -173,6 +173,14 @@ The plugin finds a file named by a trigger or by `screens.pup` regardless of cas
 This is done on import, by the diagnosis ("Playlist du PuP-Pack lue dans le mauvais ordre", PuP-Pack playlist read in the wrong order) and before each game.
 As in PinUP Player, a table that redeclares a playlist from its script now changes its order and rest time (patched PuP plugin, "patched Cyber Pinball 8"): on *Stranger Things 4*, the announcements and sounds of one playlist used to be skipped for 30 seconds.
 
+**Which screen for a video.**
+A pack's screen position designates the cabinet's real screen, as in PinUP Player ("patched Cyber Pinball 18"): videos meant for the FullDMD (*Pulp Fiction*, *Back to the Future*, *Twilight Zone*) do not end up shifted on the backglass.
+A video meant for a screen your cabinet does not have shows nowhere.
+
+**Smoothness.**
+Backglass and DMD videos do not slow the playfield down, even on slower screens (60 Hz beside 120 Hz): their frames are sent to the graphics card after the playfield has been shown, so the videos run one frame late ("patched Cyber Pinball 22").
+There is nothing to set.
+
 **The diagnosis** ([doctor.ts](../../packages/core/src/doctor.ts)) checks, without launching VPX:
 
 | Finding | When | Fix |

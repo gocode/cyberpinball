@@ -108,8 +108,9 @@ Chaque autre fenêtre visible de VPX est classée (`classifyVpxWindow`, `package
   Le message reste au journal de la borne : « Message du script de la table validé par OK, la partie continue : « … » ».
   Si la boîte est encore là 3 s après, la partie s'arrête comme pour une erreur.
   Une question (Oui / Non, Annuler) et les boîtes de VPX lui-même (titre « Visual Pinball ») arrêtent toujours la partie ;
-- **aide de débogage de `core.vbs`** (« Click YES to Add a ball to the Trough… »), ouverte sur une table à ROM par un bouton lié à Extra Ball ou par la touche F12 : c'est une question Oui / Non / Annuler, que Cyber Pinball traitait comme une erreur fatale.
-  Elle est maintenant fermée par Annuler, sans effet sur la table, et une ligne du journal explique ce qui s'est passé.
+- **aide de débogage de `core.vbs`** (« Click YES to Add a ball to the Trough… »), que le bouton Extra Ball de VPX (touche B, même sans bouton sur la borne) ouvre sur une table à ROM : pendant une partie lancée par Cyber Pinball, elle ne s'ouvre pas.
+  Cyber Pinball corrige pour cela `core.vbs` (copie `.cyberpinball-avant` gardée, [vpmaddball.ts](../../packages/core/src/vpmaddball.ts)) ; le journal note les appuis, VPX lancé hors de Cyber Pinball ne change pas et une table qui se sert elle-même de cette touche la reçoit toujours.
+  Quand `core.vbs` ne peut pas être corrigé, la boîte est fermée par Annuler, sans effet sur la table ;
   Cyber Pinball ne répond jamais Oui ni Non à ta place, et les autres questions des tables restent fatales ;
 - **fenêtre de l'éditeur**, si une autre version de VPX en ouvrait une : l'éditeur (classe `VPinball`), l'éditeur de script (`CVFrame`), « Preparing Table » et le débogueur sont masqués (les fermer quitterait VPX ou poserait une question), l'audit de la table (boîte « Dialog » dont le texte commence par « Table audit: » ou « This table contains error(s) ») est fermé ; la partie continue, le jeu reprend le premier plan ;
 - **fenêtre inconnue** : laissée à l'écran.
@@ -125,6 +126,13 @@ VPX arrêté juste après le démarrage du PuP-Pack : l'écran d'échec le dit e
 Si VPX reste bloqué à la fermeture (écran figé, son de la bille en boucle) et ne se ferme pas dans les 10 secondes qui suivent la fin de la partie (3 secondes seulement quand son journal reste muet après « PUP Manager stop » : un PuP-Pack lourd comme *Back to the Future* qui se fige à l'arrêt), Cyber Pinball le ferme, relève la partie et te ramène à l'écran des tables, avec une note qui explique ce qui s'est passé : il n'y a pas à redémarrer la borne.
 Quand VPX s'est figé en arrêtant le PuP-Pack, cette note te propose de jouer la table sans son PuP-Pack.
 Quand VPX s'arrête sans laisser de rapport de plantage, le rapport joint l'événement de Windows qui nomme le module fautif (le plugin PuP, par exemple), et l'écran d'arrêt le cite.
+Un plantage de VPX dont le rapport n'a pas fini de s'écrire est annoncé comme un plantage, et non comme un blocage en quittant la table.
+
+**ROM qui ne démarre pas.**
+La fenêtre de jeu s'ouvre mais la machine reste inerte quand PinMAME ne peut pas démarrer la ROM.
+Cyber Pinball le lit dans le journal de VPX pendant la partie et l'affiche par-dessus le jeu : « La ROM « … » n'a pas démarré », avec les fichiers qui manquent dans son zip.
+Au retour, l'écran des tables dit quoi faire : remplacer le zip, dans `pinmame\roms` de la table, par un zip complet de cette révision exacte, puis relancer ([romstart.ts](../../packages/core/src/romstart.ts)).
+Pour une table qui propose plusieurs ROM (*Twilight Zone*, par exemple), Cyber Pinball prépare celle que la table choisit : la première partie ne s'arrête pas sur « FACTORY SETTINGS RESTORED ».
 
 **Rapport d'une partie échouée.**
 L'écran d'échec propose « Flipper : envoyer un rapport aux développeurs » (au téléphone, « Envoyer un rapport aux développeurs ») : le problème déjà rappelé, la fiche technique, la santé de la borne et les journaux joints, chiffrés et anonymisés comme le rapport de la [fiche technique](fiche-technique.md#fiche-technique).
@@ -180,6 +188,7 @@ Le `.vbs` de Cyber Pinball remplace `TablesDirectory` par le dossier de la table
 La table n'est pas modifiée.
 Le diagnostic le dit dans la fiche de la table (« DMD cherché hors du dossier de la table », action « Chercher le DMD dans le dossier de la table ») et le répare avant chaque partie.
 Tests : `dossier-ultradmd.test.ts`.
+**Contacts pressés au démarrage** : une table dont le script presse des contacts de la ROM dès le démarrage (*Stargate* : « SWITCH SHORT RETURN 5 » en boucle sur le DMD) attend la fin du démarrage de la ROM, sans que la table soit modifiée.
 **Scripts relus quand un correctif arrive.**
 Cyber Pinball garde ce qu'il a lu du script de chaque table (`<données>\cache\scripts.json`), et le diagnostic s'y fie sans relire le script.
 Chaque lecture note les correctifs de script que la version savait repérer (`COMPAT_FIXES`) : une lecture faite avant l'arrivée d'un correctif est refaite dans le `.vpx` lui-même, sans lancer VPX, dès que la santé de la borne, le diagnostic ou la préparation d'une partie la demande.
@@ -255,6 +264,36 @@ Une image du DMD rangée dans le fichier de la table dans un format que le DMD d
 
 **Navigateur intégré.**
 Une page qui ne charge pas (pas de réseau, adresse introuvable) ou une fermeture pendant un chargement ne font plus planter l'application : l'échec est seulement noté au journal.
+
+### Menu en cours de partie
+
+Les deux MagnaSave ensemble ouvrent « Réglages en partie » (dans le casque VR, c'est le menu de VPX qui s'ouvre).
+La liste principale annonce une mise à jour de la table quand il y en a une, mène aux sous-menus, et garde les gestes de la partie : « Règles du jeu », la vue 3D, « Cadrage de cette table », « Tous les réglages de VPX » et « Reprendre la partie ».
+
+- **« Réglages du DMD »** : écran, position, taille, format et enregistrement (voir [Position du DMD en partie](plugins-de-vpx-backglass-pup-et-dmd.md#position-du-dmd-en-partie)).
+  Quand la partie n'affiche aucun DMD, son cadre et son aperçu ne se montrent que sur cette page, avec leur explication.
+- **« Réglages du son »** : tous les volumes (voir [Volume du plateau, du backglass et de chaque sortie](son.md#volume-du-plateau-du-backglass-et-de-chaque-sortie-en-partie)).
+- **« Mode débogage »** : affiche, cache ou change l'écran des mesures sans quitter la partie (désactivé, compact, détaillé).
+
+Dans un sous-menu, « Retour » (ou Exit) revient à la liste principale, sur la ligne qui l'avait ouvert.
+Quand la liste ne tient pas à l'écran (playfield en paysage), elle défile : la ligne choisie reste visible et un filet sur le bord signale les lignes cachées en haut ou en bas.
+À côté d'un grand DMD posé sur le plateau, le menu se raccourcit au lieu de le cacher.
+« Cadrage de cette table » ouvre directement la page Point Of View de VPX (les réglages VR dans le casque) avec le VPX corrigé, série 21 au moins ; avec un autre VPX, son menu s'ouvre.
+
+### Règles du jeu en partie
+
+Les règles de la table se lisent sans la quitter, la partie en pause.
+
+- **Les ouvrir** : le bouton « Afficher les règles » de la borne, la ligne « Règles du jeu » du menu en partie, ou le bouton Crédit maintenu 1 seconde (l'appui ajoute un crédit à la table ; Start pressé en même temps l'annule).
+- **Choisir l'écran** : flipper gauche pour le plateau, flipper droit pour le backglass ; le choix est retenu (le backglass la première fois).
+- **Tourner les pages** : MagnaSave gauche et droit.
+- **Voir les tirs d'un guide** : le lanceur les regarde un à un, le tir choisi allumé sur le plateau et sa fiche à la place du texte, puis passe à la page suivante et revient à la première après la dernière.
+  Sur une borne sans MagnaSave, il tourne les pages.
+- **Reprendre** : Start, Exit ou le bouton des règles.
+
+Au clavier : flèches haut et bas pour l'écran, gauche et droite pour les pages, Entrée pour le tir suivant, Échap pour refermer.
+La télécommande au téléphone a la ligne « Tir suivant ».
+Dans le casque VR, le bouton « Afficher les règles » ouvre la page de règles de VPX.
 
 ### Réalité virtuelle
 

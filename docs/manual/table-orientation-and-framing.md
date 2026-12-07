@@ -4,8 +4,10 @@
 
 After the playfield is chosen, the wizard asks where the player stands: the flippers rotate the display until the text is upright, with the "Flippers · vous êtes ici" (Flippers · you are here) band on the player's side.
 It then asks for the diagonal, suggested from the EDID (the millimeter size from the detailed timing, otherwise the centimeters), and discarded if it does not match the image proportions, as happens with some TVs and with projectors.
+Some TVs, notably LG ones, report 160 × 90 cm whatever the model: that size counts as unknown, the wizard asks for the diagonal, and the sync removes from VPX the size written from it (`packages/core/src/screen-placeholder.ts`).
 All of this is stored in `cabinet.json` (`playfield.flipperEdge`, `playfield.manualSizeCm` only if the diagonal differs from the EDID; `packages/core/src/layout.ts`).
 These questions can be redone on their own through system menu > "Ma borne" (My cabinet) > "Configuration de la borne" (Cabinet setup) > "Écrans" (Screens) > "Orientation et taille du playfield" (Playfield orientation and size) (`--assistant --playfield`), and with "Écrans et rôles" (Screens and roles) when the playfield moves to another screen.
+If the playfield screen is not plugged in, the setting says so and offers to leave without changing anything.
 
 Keys written to `VPinballX.ini` (`vpxLayoutSettings`, read from `ViewSetup.cpp` and `player.cpp` in VPX 10.8.1):
 
@@ -16,6 +18,7 @@ Keys written to `VPinballX.ini` (`vpxLayoutSettings`, read from `ViewSetup.cpp` 
 | `[Player] CabinetAutofitMode` | in cabinet view, 1 ("Fit Table") or 2 ("Fit Screen"): the chosen mode is kept, any other value (absent, 0, `Manual`) becomes 1 | in game: the mode is free, manual is refused |
 
 With automatic framing, VPX recomputes the table's whole cabinet view and derives the rotation from the shape of the window: flippers on the right of a landscape image, at the bottom of a portrait image, with no setting to change it.
+The ball stays round whatever the framing: Cyber Pinball turns on VPX's "Unstretch Ball" setting (`[Player] BallAntiStretch`), unless you set it yourself, and turns it off in the VR headset.
 
 #### Direction of tables in play
 
@@ -54,6 +57,8 @@ With another cabinet frontend installed or running (PinUP Popper, PinballX, Pinb
 The saved edge applies to the orientation Windows had at the time of the wizard, stored with the screen (`lastSeen.rotation`).
 If it later changes outside the wizard (Settings > Display, driver, waking from sleep), the image rotates under the player: `currentFlipperEdge` (`packages/core/src/layout.ts`) rotates the saved edge by the difference between the two orientations, and this current edge is the one used for framing, for the sync's "à l'envers" (upside down) warning, for rotating Cyber Pinball's windows on the playfield (`playfieldRotation`) and for the edge suggested when the wizard is run again.
 If no orientation was recorded at save time, the saved edge is kept as is.
+A screen's size is read after rotation: on a playfield turned to portrait in Windows (90° or 270°), its windows cover the whole screen, VPX fits the right image and a Pinball FX table is not put back in landscape across the neighboring screens.
+A cabinet saved with width and height swapped is put right by itself (`desktopBounds`, `repairScreenGeometry`, `packages/core/src/displaygeometry.ts`).
 
 A model saved before this step gets no framing key until the wizard has been run again.
 
@@ -127,6 +132,8 @@ The "Point Of View" page therefore only offers what the framing reads again (acc
 - **Diagnosis**: "Cadrage manuel imposé par la table" (Manual framing forced by the table) when the table's `.ini` (often shipped with it, set up for its author's screen) contains `CabinetAutofitMode = 0`; the repair removes the key, and the old file goes to the trash.
   When that `.ini` also has its own cabinet view (`[TableOverride] ViewCabHOfs`, `ViewCabVOfs`, `ViewCabScale…`, `hasOwnCabinetView`), set in game or brought in, it is no longer a problem but information, "Framing set for this table" (`manualView`): VPX plays it as it was saved for it.
   Its fix, "Switch this table to automatic framing", writes `CabinetAutofitMode = 1` instead of removing the key: going back to automatic lasts from one game to the next.
+- **Diagnosis**: "Vue de borne démesurée" (Cabinet view out of range, `cabinetViewWide`, `packages/core/src/cabinet-fov.ts`) when a table played with manual framing, with no field of view in its `.ini`, has in its `.vpx` a cabinet view over 60° (a cabinet view has 15 to 50): VPX 10.8.1 draws it tiny in the middle of the screen.
+  It switches to the cabinet framing before the game ("Passer cette table au cadrage de la borne", Switch this table to the cabinet framing), and a table brought in from another installation does not take that framing from it.
 
 ### Framing of a table brought in
 
@@ -164,6 +171,7 @@ Two trial presets (beta), for a single table and never for the cabinet, are to b
 "Chercher un POV en ligne…" (Search for a POV online…) sits next to "Importer un POV…": same search as for the other game parts (tables database, VPUniverse, VPForums, Downloads, "Chercher sur le web…"), the chosen POV is stored with the table, and a source with nothing says so ("rien trouvé", nothing found).
 A table's path offers "Choisir le cadrage" (Choose the framing) and, when the VPS database knows one, a community POV.
 In game, the MagnaSave settings have a "Cadrage de cette table" (This table's framing) line, which opens the "Point of View" page of VPX's menu; the setting made there is kept in the history.
+Opening it directly needs the patched VPX (series 21 at least); with another VPX, its menu opens.
 
 #### Original framing of tables brought in
 
@@ -172,4 +180,5 @@ Cyber Pinball reads the settings of the VPX that played it (its `VPinballX.ini`,
 The VPX that played each Popper table is found through the folder and launch script of its emulator (10.7 or 10.8): without it, Popper's framing was kept for no table at all.
 This framing is offered in "Point de vue" under "Cadrage de l'installation d'origine" (Original installation's framing).
 Tables brought in before this version get their original framing back once, unless you chose one in Cyber Pinball; the earlier framing stays in the history and "Rétablir le cadrage précédent" puts it back.
+An original framing that was set aside is examined again when the cabinet view changes (screen rotated, switch to cabinet mode).
 VPX 10.8.0 also takes the table's supplied POV when partial view values masked it (a view already set keeps priority).

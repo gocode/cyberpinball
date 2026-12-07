@@ -10,6 +10,7 @@ Les champs déjà présents dans un `.info` existant ou apporté par l'archive s
   Elle est téléchargée au premier ajout de table depuis son adresse officielle (`https://raw.githubusercontent.com/VirtualPinballSpreadsheet/vps-db/main/db/vpsdb.json`) et gardée dans `<racine>\downloads\vpsdb.json`, comme les composants.
   Les tests utilisent un extrait de quelques jeux recopié à la main.
 - **Mise à jour** : au plus toutes les 12 heures, en arrière-plan, quand on ouvre « Ajouter une table » ; `lastUpdated.json` (quelques octets) dit si la base a changé.
+  Les [mises à jour des tables](ajouter-une-table-l-entonnoir-le-catalogue.md) la vérifient aussi en arrière-plan, dès qu'une table installée est reliée à un jeu VPS.
   Sans réseau, le cache sert tel quel ; sans cache ni réseau, les noms sont déduits des fichiers, comme avant.
   Une réponse invalide ne remplace jamais le cache.
   Sur une connexion lente, la lecture n'est abandonnée que si GitHub ne répond plus du tout pendant 20 s, jamais au bout d'une durée totale, et une coupure passagère est réessayée deux fois (voir « Mise à jour depuis la borne » dans [Installation et organisation des fichiers](installation-et-organisation-des-fichiers.md#installation-et-organisation-des-fichiers)).

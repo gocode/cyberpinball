@@ -3,7 +3,7 @@
 ## Cabinet health
 
 System menu > "Ma borne" (My cabinet) > "Santé et sauvegardes" (Health and backups) > "Santé de la borne" (Cabinet health) gathers on one page what other screens already know, to see at a glance what prevents playing or deserves a look.
-Each line has a state — **OK** (tick, green), **À vérifier** (To check: exclamation mark, amber), **Bloquant** (Blocking: cross, red), never colour alone — and opens, with Start or a click, the screen that repairs it; its "Retour" (Back) returns to the page.
+Each line has a state — **OK** (tick, green), **À vérifier** (To check: exclamation mark, amber), **Bloquant** (Blocking: cross, red), never colour alone — and opens, with Confirm or a click, the screen that repairs it; its "Retour" (Back) returns to the page.
 The summary at the top counts the lines in each state and says how old the check is.
 
 | Check | Where it comes from | States | What the line opens |
@@ -36,6 +36,8 @@ A low ROM volume set outside Cyber Pinball (another front-end, the coin door bef
 The check runs in the background and yields to the menu between two tables: it never starts VPX, downloads nothing, and takes a few seconds for 200 tables.
 The page opens at once on the last check, kept from one launch to the next in `<data>\cache\sante.json`, then runs it again ("Vérifié il y a 2 min · nouvelle vérification en cours…", Checked 2 min ago · new check under way…); the last summary stays on screen until the new one is ready.
 A check also runs 15 seconds after start-up, then every 30 minutes (never during a game), and "Vérifier maintenant" (Check now) starts one.
+Checking the tables runs apart from what receives the keys: the buttons respond smoothly in the first tens of seconds after launch.
+If something does delay them, the log says which task was running and, during the first minute, which code was keeping Cyber Pinball busy.
 
 **No window above VPX.**
 When a game starts, `closeTopmostWindows` ([frontend.ts](../../app/src/frontend.ts)) closes any Cyber Pinball window that is "always on top" (only "Récupérer" is): it would sit in front of the windows where the PUP plugin draws.
@@ -68,6 +70,7 @@ When a serial port does not answer like a ZeDMD, the message adds that the firmw
 
 **Fewer false warnings.**
 Small, almost empty volumes are no longer flagged as almost full, and the EDID refresh-rate margins no longer trigger advice to change the cable.
+A drive reader with no card or disc does not trigger the almost full disk alert.
 
 **Taskbar.**
 No more VPX frozen for a few seconds in the middle of a game when Windows keeps showing the taskbar again (Copilot, Start menu or a notification in the foreground): Cyber Pinball no longer hides it again in a burst, it leaves it a while, and the log says which program had the foreground.
@@ -76,6 +79,8 @@ These bursts also made the backglass leave full screen, as if the screens were b
 ### "Performances" tab
 
 The page has a "Performances" tab: the tables that stuttered at their last game, with the cause measured during the game (Windows' antivirus or another antivirus, named; the table's script; the decoding of a video; the graphics card driver; a slower screen), then the Defender exclusion, the power mode, the screens' refresh rate, the graphics card and the memory.
+With the flippers, going up the summary reaches the tabs ("Vue d'ensemble", Overview; "Performances") and going down reaches the actions.
+The tabs stay stuck at the top of the screen while the list scrolls, and show even when it is empty, as on the other tabbed screens ("Players online"…).
 Each line leads to its solution: for Defender, Cyber Pinball sets the exclusion itself; for another antivirus, it shows the steps and the VPX path to copy, only for the one the measure points to; for the power mode or a screen's refresh rate, it opens the right Windows page with the steps; for a table, it is its diagnosis.
 Defender is blamed from the game's measure (at least 3 stutters, more than half of them inside Defender's scan): "L'antivirus de Windows ralentit cette table" (Windows' antivirus slows this table), on the table's page and in Health.
 Cyber Pinball never asks Windows about the installed antiviruses.
@@ -83,6 +88,7 @@ Back on the wheel after an affected game (never during the game), it offers to e
 The exclusion is set with a single Windows authorisation, on VPX's full path, after saying what it changes: Defender no longer scans the tables' scripts.
 The next game confirms the exclusion works, or says it does not and offers to remove it; a change of VPX version replaces the old exclusion with one authorisation.
 "Retirer l'exclusion" (Remove the exclusion) is in Health, and the uninstaller removes it.
+As soon as VPX is installed, the overview and the "Performances" tab show the line "VPX n'est pas exclu de l'analyse de Defender" (VPX is not excluded from Defender scanning), which opens the screen to set or remove the exclusion, even without any slowed game; as long as nothing is measured, it is neutral, with no dot.
 With another antivirus, the page explains and sets nothing.
 At first launch, a sentence warns that some tables may stutter because of the antivirus and that Cyber Pinball will measure it; no exclusion is set at installation.
 The texts a table's script compiles during the game are also compiled only once in more cases (*Hellboy*, *Daredevil*: `ExecuteGlobal` of a variable, including in a Class, `Execute` of a text or a simple expression, `Eval` of a built element name), on the script's copy only; a game whose stutters come from the antivirus notes in the log the compilations that remain, with their form and line.

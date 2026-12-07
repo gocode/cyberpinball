@@ -38,7 +38,7 @@ At the end, "Éjecter la clé" (Eject the drive) asks Windows to eject it and sa
 **Restoring in two steps.**
 "Restaurer une sauvegarde" (Restore a backup) lists those on the plugged-in drives and on the cabinet, this cabinet's first.
 Each cabinet has its own identity (`data\borne.json`); on a fresh installation (no cabinet model), its backups are recognised as this cabinet's.
-The plan (`planRestore`) gives, part by part, the files replaced, put back or identical; Start includes or excludes a part at once: the files are compared once, when the plan opens (`surveyRestore`), then recombined on each choice (`planFromSurvey`).
+The plan (`planRestore`) gives, part by part, the files replaced, put back or identical; Confirm includes or excludes a part at once: the files are compared once, when the plan opens (`surveyRestore`), then recombined on each choice (`planFromSurvey`).
 The starting focus is on the first one, never on "Restaurer la sélection" (Restore the selection).
 A file the backup does not have (a table added since) stays where it is, and without the tables, the settings and scores of a table missing here are skipped.
 A table's scores (NVRAM, `VPReg.stg`) go back to those of the backup, without merging.

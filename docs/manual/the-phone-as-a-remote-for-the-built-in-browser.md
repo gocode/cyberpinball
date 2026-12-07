@@ -39,9 +39,11 @@ First milestone: the built-in browser only.
   It glides at each screen frame towards its new place (damped pursuit, 26 ms time constant): Wi-Fi delivers the gestures in bursts, and a small view moved at each gesture advanced in jerks (real test on 06/11/2026).
   It follows the finger with acceleration (`movePointer`: slowly, a swipe from one edge of the pad to the other crosses a third of the screen; quickly, the whole screen), computed on a smoothed speed of the latest gestures (`smoothSpeed`), and a ring leaves the tip on each click.
   Frames go out without waiting (`setNoDelay`).
+  On a cabinet without a mouse, the pointer moved from the phone stays visible, in the "Récupérer" window as in the Edge windows (YouTube sign-in, applications): Cyber Pinball draws its own when Windows does not show the cursor.
 - **Keyboard**: the `REMOTE_FOCUS_PROBE` probe, run in every frame of the page (or of the banner) after a click, a key, a page load and every 0.7 s, tells whether an input field has the keyboard focus, its kind (text, password, email, number, address…), its label and **its text, which the phone takes over** so it can be corrected (real test on 06/11/2026: a filled field arrived empty).
   **Never the text of a password**, nor of a field the site marks as secret (`autocomplete`: card `cc-…`, one-time code, password shown in clear), nor of a rich area (`contentEditable`), nor a text over 512 characters.
   The phone then opens its panel: the field's label, a field of the same type (hidden for a password, without autocorrect), Backspace, "Champ suivant" (Next field, Tab), Enter.
+  A password stays hidden behind dots, in the Edge windows too (the Jukebox's Google sign-in, Applications); the eye next to the field shows it while you check it.
   Field taken over: each change sends the whole text (`set` message), which the cabinet puts in place of the field's text (Ctrl+A, then the text), wherever it was corrected; the text is only sent back to the phone when the field changes (click, Tab, Enter, another field), never while typing in it.
   Field not taken over: what changes is sent as deletions then additions at the end (`textDiff`), the keyboard's corrections replace the last word.
   Nothing typed or taken over goes into the log; Cyber Pinball writes nothing into passwords or cookies: the user types, into the site's page.
@@ -61,8 +63,8 @@ First milestone: the built-in browser only.
   One finger moves the enlarged frame, a double tap or the round button goes back to the normal framing, and taps stay exact under the magnifier.
   The page zoom of Edge on the cabinet goes through two buttons, **A+** and **A−**, at the top left of the image, one step per press, on the playfield as on the backglass; it is remembered per site in Cyber Pinball's Edge profile.
 - **Mirror orientation**: no text in the mirror (no gesture help, no waiting message: just a pulsing dot before the first image).
-  The page locks to the direction of the window shown: landscape for the backglass (you turn the phone to read it), portrait for a portrait window; the lock is released when you go back to the touchpad, and taken again as soon as full screen is granted, including when you give it back from the ⋮ menu.
-  Where the browser refuses the lock (Android outside full screen, iPhone), the image is turned a quarter turn in the portrait page, and upright in the landscape page.
+  The page stays locked in portrait: a 16:9 backglass is turned a quarter turn and enlarged to fill as much room as possible, you turn the phone to read it and the page does not move; the lock is released when you go back to the touchpad, and taken again as soon as full screen is granted, including when you give it back from the ⋮ menu.
+  Where the browser refuses the lock (Android outside full screen, iPhone), the image is upright if the page goes landscape.
 - **Bars and screen**: the header fits on a single line, margins and gaps are reduced, the safe areas of the screen are respected on the left and right too; the touchpad gains about 50 pixels in height and the mirror about 115.
   A button in the header hides the bars to give the whole screen to the touchpad or the mirror, and a handle at the bottom of the screen brings them back.
   On a notched screen, in landscape, the page and the actions sheet keep away from the notch and the rounded corners.

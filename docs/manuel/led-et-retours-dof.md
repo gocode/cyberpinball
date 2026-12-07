@@ -105,7 +105,7 @@ L'essai des retours de la table se fait en partie.
 **Tester une bande** (« Tester cette bande », dans l'écran de configuration de chaque bande, sans lancer de table).
 Rouge, vert, bleu, blanc, chenillard (sens et longueur), début et fin de bande, ordre des couleurs, câblage de la matrice, luminosité, règle pour compter les LED, arc-en-ciel et « Tout éteindre ».
 « Si tu vois… » trouve l'ordre des couleurs (GRB, RGB…) d'après ce que tu vois, et l'applique.
-Teensy, Wemos D1 (port série) et Art-Net / WLED (réseau) sont pilotés directement ; DudesCab et Pinscape Pico se décrivent dans l'outil de leur carte et seul DOF les pilote.
+Teensy, Wemos D1 (port série) et Art-Net / WLED (réseau) sont pilotés directement ; DudesCab et Pinscape Pico se décrivent dans l'outil de leur carte : cet essai ne les pilote pas.
 Le port série des LED est rendu à DOF dès qu'une partie se prépare (toute table, tout jeu) : les LED s'éteignent, le port est fermé et ne se rouvre qu'au retour.
 Un port pris par un autre programme, absent, ou une carte qui ne répond pas donne un message qui dit quoi faire.
 
@@ -118,7 +118,11 @@ Chaque changement de table lance un balayage dans le sens du défilement, l'ouve
 À l'ouverture de Cyber Pinball, les bandes jouent leur propre animation, calée sur celle de l'écran : un faisceau vert part du bas du plateau, côté flippers, monte jusqu'au milieu, puis explose en une onde verte ; elles se fondent ensuite dans l'ambiance des menus.
 Les effets qui montent partent du bas, quel que soit le bout de la bande câblé en premier : le sens vient de la disposition déclarée de chaque bande.
 Les animations se taisent dès qu'une partie se prépare (le port est rendu à DOF) et reviennent après.
-Rien ne tourne sans bande décrite, avec les animations éteintes, ni sur une carte qui porte ses bandes ; 25 images par seconde au plus ; l'essai des bandes garde la main.
+Rien ne tourne sans bande décrite, avec les animations éteintes, ni sur une Pinscape Pico ; 25 images par seconde au plus ; l'essai des bandes garde la main.
+**DudesCab en mode MX** : ses LED adressables suivent aussi le front-end, lues sur la carte sans rien décrire ; l'USB est rendu à DOF avant la partie.
+La sortie DOF d'une bande ne sert qu'à écrire `Cabinet.xml` : les bandes d'un `Cabinet.xml` écrit à la main, toutes à la même sortie DOF faute de correspondance avec les toys, s'animent aussi.
+Quand des bandes sont décrites mais refusées, l'écran « Animations des LED » dit pourquoi, et le journal du front-end aussi : bandes non pilotables, animations coupées, ou ce qui est envoyé à la carte.
+Le rapport de la borne joint le `Cabinet.xml` de DOF.
 Réglages : allumer ou éteindre, style, luminosité maximale (de 0 à 100 % par pas de 10, 40 % au départ, jamais dépassée), vitesse, couleurs de la table ou couleur fixe, extinction après inactivité (30 minutes au départ) ; chaque choix se voit aussitôt sur les bandes.
 Les pourcentages suivent la luminosité perçue : 50 % paraît moitié moins fort que 100 %, 10 % est la quasi-extinction, et la couleur tient jusqu'en bas sans paliers ; un réglage déjà fait garde la même lumière (30 % devient 60 %).
 **Juke-box** : pendant la musique, les bandes suivent le son : les graves montent depuis le bas de la bande, les médiums éclairent le milieu, les aigus le haut, dans un dégradé aux couleurs de la pochette du morceau (arc-en-ciel à défaut, vert Cyber Pinball sans pochette).
@@ -174,6 +178,7 @@ Jamais bloquant.
 **DOF et DMD réel.**
 Une Wemos D1 ou un ESP32 passe par le même pont USB-série courant (CH340, CP210x) qu'un ZeDMD générique.
 Le port d'un contrôleur déclaré dans Cabinet.xml, ou un tel pont quand des LED adressables attendent encore leur contrôleur, n'est donc pas allumé d'office comme ZeDMD (voir [DMD réel](plugins-de-vpx-backglass-pup-et-dmd.md#plugins-de-vpx--backglass-pup-et-dmd)).
+Un `ZeDMD = 1` resté dans les réglages de VPX pour ce port est coupé aussi : sinon VPX chercherait un DMD sur la carte des LED, qui resteraient éteintes en partie.
 
 **Réglages de VPX** : l'onglet « Essentiels » a un groupe « Retours de la borne (DOF) » : `[Plugin.DOF] Enable` (gérée), et `[Controller] DOFContactors`, `DOFKnocker`, `DOFChimes`, `DOFBell`, `DOFGear`, `DOFShaker`, `DOFFlippers`, `DOFTargets`, `DOFDropTargets` : son de la table, DOF, ou les deux (défaut de VPX).
 Seuls les scripts qui utilisent `controller.vbs` les lisent.

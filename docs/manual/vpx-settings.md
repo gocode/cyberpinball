@@ -24,6 +24,21 @@ From the tables screen, R key (or System menu > My cabinet > VPX > "Réglages de
   In a sandbox (`CYBERPINBALL_HOME`), it is written to `<bac à sable>\sandbox\tables\` and never next to the real .vpx.
 - These settings are those of Cyber Pinball's VPX: a table played with another VPX of the PC starts with that other VPX's settings, which Cyber Pinball never touches (see [Other VPX versions](other-vpx-versions.md#other-vpx-versions)).
 
+### Machine settings (ROM)
+
+In "Settings for this table", the "Machine" tab sets up the machine itself, without going through its service menu.
+
+- **What it offers**: balls per game, tilt warnings, extra balls, replay, language, free play, then the settings specific to the game, with their value and factory value.
+  Coin, coil, ticket, identification, clock and volume settings and the champion boards are not there.
+- **Which tables**: Williams WPC and Stern SAM with a sufficiently documented ROM; otherwise the tab says why.
+  For less documented WPC machines, only a few common settings (balls, tilt warnings, extra balls), without factory value; replay and language too for Medieval Madness, Monster Bash, The Addams Family and Twilight Zone (tested ROM versions).
+- **When**: a setting takes effect at the next game.
+  A table whose ROM has no memory yet is set up after its first game.
+- **Going back**: the ROM file is never modified, the settings live in its memory (`<rom>.nv`).
+  Before your first change, Cyber Pinball copies it (`<rom>.nv.cyberpinball-origine`, never rewritten); "Back to original" and "Back to factory" put the settings back, your records stay.
+- **Balls per game**: a number other than 3 removes your scores from the live ranking of friends' games played with 3 balls.
+  On less documented WPC machines, games with a number of balls other than 3 are ranked separately.
+
 ### Quality presets (beta)
 
 System menu > My cabinet > VPX > "Presets" offers Auto, Performance, Balanced, Quality, Ultra and Custom; the active choice has a checkmark and contrasting badge.

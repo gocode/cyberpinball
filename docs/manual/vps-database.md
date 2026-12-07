@@ -10,6 +10,7 @@ Fields already present in an existing `.info`, or in one shipped with the archiv
   It is downloaded the first time a table is added, from its official address (`https://raw.githubusercontent.com/VirtualPinballSpreadsheet/vps-db/main/db/vpsdb.json`), and kept in `<racine>\downloads\vpsdb.json`, like the components.
   The tests use a hand-copied extract of a few games.
 - **Updates**: at most every 12 hours, in the background, when "Ajouter une table" (Add a table) is opened; `lastUpdated.json` (a few bytes) tells whether the database has changed.
+  [Table updates](adding-a-table-the-funnel-the-catalog-recuperer.md) also check it in the background, as soon as an installed table is linked to a VPS game.
   Without a network, the cache is used as is; with neither cache nor network, names are derived from the files, as before.
   An invalid response never replaces the cache.
   On a slow connection, the read is only given up when GitHub stays completely silent for 20 s, never after a total duration, and a passing drop is retried twice (see "Updating from the cabinet" in [Installation and file layout](installation-and-file-layout.md#installation-and-file-layout)).

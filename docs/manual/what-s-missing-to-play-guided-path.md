@@ -6,6 +6,8 @@ A table that will not start almost always has a cause Cyber Pinball already know
 The **"Ce qu'il manque pour jouer" (What's missing to play)** screen leads all the way to the game: each step says where it stands and offers the next move, one press of Start away (or one click).
 
 - **What it takes to play**: the `.vpx` file and, if its script asks for one, the ROM, when it is missing or unreadable for PinMAME (not linked, misplaced, scattered, old name without an alias).
+  When the script picks its own ROM (Twilight Zone: `tz_94ch`, `tz_94h`, `tz_92`), that one is needed, not another from its menu; without a certain choice, any of them will do.
+  Only code the script can actually run counts: an original table that copies the generic controller library without ever loading PinMAME asks for no ROM, and in doubt it asks for one (`packages/core/src/vbsreach.ts`).
   A ROM found through PinMAME's shared folder, or provided by an alias to a neighbouring revision, is enough.
   Nothing else holds "Jouer" (Play) back: DMD content, `.directb2s` backglass, PuP-Pack, media, DMD colours, alternative sounds, tidying the table are offered, never required.
   A single rule, in the core: [packages/core/src/playable.ts](../../packages/core/src/playable.ts) (`blocksPlay`, `playBlockers`, `requiredForPlay`).
@@ -33,6 +35,8 @@ The **"Ce qu'il manque pour jouer" (What's missing to play)** screen leads all t
   After a game, the diagnosis reports the DMD images VPX could not load, from its log: "Image du DMD absente" (DMD image missing) (the DMD shows only their texts; bring the DMD folder over in full), or "Image du DMD illisible" (DMD image unreadable) when the file is there but its format does not work (damaged image, or saved in another format than its extension says).
 - **Music and UltraDMD folder from an old Visual Pinball**: when a table plays without its music or without its UltraDMD folder, Cyber Pinball looks for them on its own in your old Visual Pinball ("Music" and "Tables" folders) and offers to copy them next to the table in one move, replacing nothing.
   If it does not find them, "Choisir le dossier…" (Choose the folder…) copies them from the place you point to; the text says exactly which name is expected and where it comes from.
+  Old installations are only searched for on the drives when music or a DMD folder is really missing.
+  The background music a script plays with its own player is checked like `PlayMusic` music, and VPX looks for it in a single `music` folder: the table's if there is one, otherwise its own.
 - **Missing ROM**: Cyber Pinball looks in the VPS database (cached, no network) for ROM files of that name, the table's own game first, then the other revisions of the same game (`romSources`).
   "Récupérer la ROM t2_l8" (Get the t2_l8 ROM) adds it to the waiting list, attached to the table, and opens its page in the "Récupérer" window: you sign in and download yourself there.
   Cyber Pinball never downloads on the user's behalf from a forum that needs an account (§ "Finding a table" above).
@@ -62,6 +66,8 @@ The **"Ce qu'il manque pour jouer" (What's missing to play)** screen leads all t
 | Script message with a single OK button ("UltraDMD userfiles directory … does not exist") | none (seen during the game) | none: the game stopped as if it were an error | outside the path: accepted with OK, the game goes on, the message stays in the cabinet log |
 | `core.vbs` debug help ("Click YES to Add a ball to the Trough…"), opened by a button bound to Extra Ball or by F12 | none (seen during the game) | none: the game stopped as for a fatal error | outside the path: closed with Cancel, no effect on the table; a log line explains it |
 | Missing ROM | `romMissing`, without a fix | "put the file in the import folder" | "ROM": its page in the VPS database, "Récupérer" window, awaited then received for the table, plan, back to the path |
+| ROM that PinMAME could not start in the last game (VPX stays open, silent table without a DMD) | `romStartFailed` (warning, "La ROM « … » n'a pas démarré" (The ROM "…" did not start), with the files missing from its zip); also said on return from the game | none: nothing explained the silent table | outside the path: replace the zip, in the table's `pinmame\roms`, with a complete zip of that exact revision (a derived version also needs the original game's zip), then launch again; the finding goes once the missing files have arrived |
+| Another game (namesake) kept in the same folder: backglass, media, PuP-Pack and statistics shared | `otherGameInFolder` (warning, "Un autre jeu dans le même dossier" (Another game in the same folder)) | none | outside the path: "Lui donner son dossier « … »" (Give it its own folder "…") (readable script) |
 | Neighbouring revision on the cabinet | `romAlias` (blocking) | write the alias | offered second, after the exact ROM |
 | Only another revision in the VPS database | none | nothing | "Récupérer t2_l6, révision voisine" (Get t2_l6, neighbouring revision), then the alias |
 | Old VPinMAME name | `romAliasHistoric` | write the alias, or "bond.zip is needed too" | the fix, or the real ROM to get |

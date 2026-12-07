@@ -27,7 +27,7 @@ The test rejects a declared call made outside its file, and any call that would 
 
 | Setting | When | What Cyber Pinball does for the other frontend |
 | --- | --- | --- |
-| Orientation of the playfield screen, for the session only, given back on exit | wizard, "Où sont les flippers ?" (Where are the flippers?) step, only if VPX cannot put the flippers on the player's side; given again at every startup | Another frontend installed or running: the first Start warns ("Retourner l'écran dans Windows ?" (Flip the screen in Windows?): its menu and tables would be upside down too). Start flips anyway, then asks for confirmation within 15 s as usual; Exit keeps the Windows orientation, tables upside down in Cyber Pinball. |
+| Orientation of the playfield screen, for the session only, given back on exit | wizard, "Où sont les flippers ?" (Where are the flippers?) step, only if VPX cannot put the flippers on the player's side; given again at every startup | Another frontend installed or running: the first Confirm warns ("Retourner l'écran dans Windows ?" (Flip the screen in Windows?): its menu and tables would be upside down too). Confirm flips anyway, then asks for confirmation within 15 s as usual; Back keeps the Windows orientation, tables upside down in Cyber Pinball. |
 | Taskbars | during a game | Only the ones Cyber Pinball hid come back (`taskbarsToRestore`): a taskbar already hidden by the other frontend stays hidden. The `barres-des-taches-masquees` marker keeps the HWND of each one. |
 | Ctrl+Shift+K shortcut | during a game | Released at the end of the game. |
 | Ctrl+Shift+D shortcut | in desktop mode | Released on return to the menu. |
@@ -38,9 +38,9 @@ The test rejects a declared call made outside its file, and any call that would 
 **Another frontend already running.**
 The two frontends would fight over the screens, the DMD display and the cabinet buttons.
 At startup, before covering any screen (`otherFrontendsGate`, called by `main.ts` before the screen guard), Cyber Pinball looks for the processes of the known frontends (`OTHER_FRONTENDS`: `PinUpMenu.exe` and `PinUpDisplay.exe` for PinUP Popper, `PinballX.exe`, `PinballY.exe`; `PinUpPlayer.exe`, the PuP-Pack player, is not one of them).
-If it finds one, only the main screen shows "PinUP Popper est ouvert" (PinUP Popper is running): Cyber Pinball starts on its own as soon as it is closed (checked every second); Start or "Continuer quand même" (Continue anyway) starts right away; Exit or "Quitter Cyber Pinball" (Quit Cyber Pinball) quits.
+If it finds one, only the main screen shows "PinUP Popper est ouvert" (PinUP Popper is running): Cyber Pinball starts on its own as soon as it is closed (checked every second); Confirm or "Continuer quand même" (Continue anyway) starts right away; Back or "Quitter Cyber Pinball" (Quit Cyber Pinball) quits.
 Nothing is closed or changed in the other frontend.
-Before each game, the menu checks again: a frontend opened in the meantime gives "PinUP Popper est ouvert" (Start: play anyway · Exit: back to the menu).
+Before each game, the menu checks again: a frontend opened in the meantime gives "PinUP Popper est ouvert" (Confirm: play anyway · Back: back to the menu).
 A frontend accepted once is no longer reported until Cyber Pinball closes, menu ↔ wizard relaunches included (`CYBERPINBALL_AUTRES_MENUS_ACCEPTES`, passed on to the new process).
 
 **Programs open during the game.**

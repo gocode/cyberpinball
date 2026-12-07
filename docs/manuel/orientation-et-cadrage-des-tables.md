@@ -4,8 +4,10 @@
 
 Après le choix du playfield, l'assistant demande où se tient le joueur : les flippers font tourner l'affichage jusqu'à ce que le texte soit à l'endroit, la bande « Flippers · vous êtes ici » de son côté.
 Il demande ensuite la diagonale, proposée d'après l'EDID (la taille au millimètre du timing détaillé, sinon les centimètres), et refusée si elle ne colle pas aux proportions de l'image : c'est le cas de certains téléviseurs et des projecteurs.
+Certains téléviseurs, des LG notamment, annoncent 160 × 90 cm quel que soit le modèle : cette taille compte comme inconnue, l'assistant demande la diagonale, et la synchronisation retire de VPX la taille écrite d'après elle (`packages/core/src/screen-placeholder.ts`).
 Le tout est rangé dans `cabinet.json` (`playfield.flipperEdge`, `playfield.manualSizeCm` seulement si la diagonale diffère de l'EDID ; `packages/core/src/layout.ts`).
 Ces questions se refont seules par menu système > « Ma borne » > « Configuration de la borne » > « Écrans » > « Orientation et taille du playfield » (`--assistant --playfield`), et avec « Écrans et rôles » quand le playfield change d'écran.
+Si l'écran du playfield n'est pas branché, le réglage le dit et propose de quitter sans rien changer.
 
 Clés écrites dans `VPinballX.ini` (`vpxLayoutSettings`, relevées dans `ViewSetup.cpp` et `player.cpp` de VPX 10.8.1) :
 
@@ -16,6 +18,7 @@ Clés écrites dans `VPinballX.ini` (`vpxLayoutSettings`, relevées dans `ViewSe
 | `[Player] CabinetAutofitMode` | en vue borne, 1 (« Ajuster la table ») ou 2 (« Remplir l'écran ») : le mode choisi est gardé, toute autre valeur (absente, 0, `Manual`) devient 1 | en partie : le mode est libre, le manuel est refusé |
 
 Avec le cadrage automatique, VPX recalcule toute la vue borne de la table et en déduit la rotation de la forme de la fenêtre : flippers à droite d'une image paysage, en bas d'une image portrait, sans réglage possible.
+La bille reste ronde quel que soit le cadrage : Cyber Pinball allume le réglage « Unstretch Ball » de VPX (`[Player] BallAntiStretch`), sauf si tu l'as réglé toi-même, et le coupe dans le casque VR.
 
 #### Sens des tables en partie
 
@@ -54,6 +57,8 @@ Avec un autre front-end de borne installé ou ouvert (PinUP Popper, PinballX, Pi
 Le bord enregistré vaut pour l'orientation que Windows avait au moment de l'assistant, gardée avec l'écran (`lastSeen.rotation`).
 Si elle change ensuite hors de l'assistant (Paramètres > Affichage, pilote, retour de veille), l'image tourne sous le joueur : `currentFlipperEdge` (`packages/core/src/layout.ts`) fait tourner le bord enregistré de l'écart entre les deux orientations, et c'est ce bord actuel qui sert au cadrage, à l'avertissement « à l'envers » de la synchronisation, à la rotation des fenêtres de Cyber Pinball sur le playfield (`playfieldRotation`) et au bord proposé quand on relance l'assistant.
 Sans orientation relevée à l'enregistrement, le bord enregistré est gardé tel quel.
+La taille d'un écran est lue après rotation : sur un playfield tourné en portrait dans Windows (90° ou 270°), ses fenêtres couvrent tout l'écran, VPX cadre la bonne image et une table Pinball FX n'est pas reposée en paysage à cheval sur les écrans voisins.
+Une borne enregistrée avec la largeur et la hauteur échangées est remise à l'endroit toute seule (`desktopBounds`, `repairScreenGeometry`, `packages/core/src/displaygeometry.ts`).
 
 Un modèle enregistré avant cette étape ne reçoit aucune clé de cadrage tant que l'assistant n'a pas été relancé.
 
@@ -127,6 +132,8 @@ La page « Point Of View » ne propose donc que ce que le cadrage relit (d'aprè
 - **Diagnostic** : « Cadrage manuel imposé par la table » quand le `.ini` de la table (souvent livré avec elle, réglé pour l'écran de son auteur) contient `CabinetAutofitMode = 0` ; la réparation retire la clé, l'ancien fichier part à la corbeille.
   Quand ce `.ini` a aussi sa propre vue de borne (`[TableOverride] ViewCabHOfs`, `ViewCabVOfs`, `ViewCabScale…`, `hasOwnCabinetView`), réglée en partie ou reprise, ce n'est plus un problème mais une information, « Cadrage réglé pour cette table » (`manualView`) : VPX la joue telle qu'elle a été enregistrée pour elle.
   Sa correction, « Passer cette table au cadrage automatique », écrit `CabinetAutofitMode = 1` au lieu de retirer la clé : le retour à l'automatique tient d'une partie à l'autre.
+- **Diagnostic** : « Vue de borne démesurée » (`cabinetViewWide`, `packages/core/src/cabinet-fov.ts`) quand une table jouée en cadrage manuel, sans champ de vision dans son `.ini`, a dans son `.vpx` une vue de borne de plus de 60° (une vue de borne en a 15 à 50) : VPX 10.8.1 la dessine toute petite au milieu de l'écran.
+  Elle passe au cadrage de la borne avant la partie (« Passer cette table au cadrage de la borne »), et une table reprise d'une autre installation n'en reprend pas ce cadrage.
 
 ### Cadrage d'une table reprise
 
@@ -164,6 +171,7 @@ Deux préréglages d'essai (bêta), pour une table seule et jamais pour la borne
 « Chercher un POV en ligne… » est à côté d'« Importer un POV… » : même recherche que pour les autres parties du jeu (base des tables, VPUniverse, VPForums, Téléchargements, « Chercher sur le web… »), le POV choisi est rangé avec la table, et une source qui n'a rien l'écrit (« rien trouvé »).
 Le parcours d'une table propose « Choisir le cadrage » et, quand la base VPS en connaît, un POV de la communauté.
 En partie, les réglages des MagnaSave ont une ligne « Cadrage de cette table », qui ouvre la page « Point of View » du menu de VPX ; le réglage fait là est gardé dans l'historique.
+Cette ouverture directe demande le VPX corrigé (série 21 au moins) ; avec un autre VPX, son menu s'ouvre.
 
 #### Cadrage d'origine des tables reprises
 
@@ -172,4 +180,5 @@ Cyber Pinball lit les réglages du VPX qui la jouait (son `VPinballX.ini`, ou le
 Le VPX qui jouait chaque table de Popper est retrouvé par le dossier et le script de lancement de son émulateur (10.7 ou 10.8) : sans lui, le cadrage de Popper n'était repris pour aucune table.
 Ce cadrage est proposé dans « Point de vue » sous « Cadrage de l'installation d'origine ».
 Les tables reprises avant cette version retrouvent une fois leur cadrage d'origine, sauf si tu en as choisi un dans Cyber Pinball ; le cadrage d'avant reste dans l'historique et « Rétablir le cadrage précédent » le remet.
+Un cadrage d'origine écarté est réexaminé quand la vue de la borne change (écran tourné, passage en mode borne).
 VPX 10.8.0 reprend aussi le POV fourni avec la table quand des valeurs de vue partielles le masquaient (une vue déjà réglée reste prioritaire).

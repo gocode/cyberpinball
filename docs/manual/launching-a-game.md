@@ -108,8 +108,9 @@ Every other visible VPX window is classified (`classifyVpxWindow`, `packages/cor
   The message stays in the cabinet log: "Message du script de la table validé par OK, la partie continue : « … »" (Message from the table's script accepted with OK, the game goes on).
   If the box is still there 3 s later, the game stops as for an error.
   A question (Yes / No, Cancel) and VPX's own boxes (titled "Visual Pinball") still stop the game;
-- **`core.vbs` debug help** ("Click YES to Add a ball to the Trough…"), opened on a ROM table by a button bound to Extra Ball or by the F12 key: it is a Yes / No / Cancel question that Cyber Pinball used to treat as a fatal error.
-  It is now closed with Cancel, with no effect on the table, and a log line explains what happened.
+- **`core.vbs` debug help** ("Click YES to Add a ball to the Trough…"), which VPX's Extra Ball button (the B key, even with no button on the cabinet) opens on a ROM table: during a game launched by Cyber Pinball, it does not open.
+  Cyber Pinball patches `core.vbs` for this (a `.cyberpinball-avant` copy is kept, [vpmaddball.ts](../../packages/core/src/vpmaddball.ts)); the log notes the presses, VPX launched outside Cyber Pinball does not change, and a table that uses this key itself still receives it.
+  When `core.vbs` cannot be patched, the box is closed with Cancel, with no effect on the table;
   Cyber Pinball never answers Yes or No for you, and the tables' other questions remain fatal;
 - **editor window**, if another version of VPX opened one: the editor (class `VPinball`), the script editor (`CVFrame`), "Preparing Table" and the debugger are hidden (closing them would quit VPX or ask a question), the table audit ("Dialog" box whose text starts with "Table audit:" or "This table contains error(s)") is closed; the game goes on, and the game window takes the foreground back;
 - **unknown window**: left on screen.
@@ -125,6 +126,13 @@ VPX stopped right after the PuP-Pack starts: the failure screen says so and offe
 If VPX stays stuck on closing (frozen screen, ball sound looping) and does not close within 10 seconds of the end of the game (only 3 seconds when its log stays silent after "PUP Manager stop": a heavy PuP-Pack like *Back to the Future* freezing on stop), Cyber Pinball closes it, picks up the game and takes you back to the tables screen, with a note explaining what happened: there is no need to restart the cabinet.
 When VPX froze while stopping the PuP-Pack, this note offers to play the table without its PuP-Pack.
 When VPX stops without leaving a crash report, the report attaches the Windows event that names the faulty module (the PuP plugin, for example), and the stop screen quotes it.
+A VPX crash whose report had not finished being written is announced as a crash, not as a hang on leaving the table.
+
+**ROM that does not start.**
+The game window opens but the machine stays dead when PinMAME cannot start the ROM.
+Cyber Pinball reads this in VPX's log during the game and shows it over the game: "The ROM … did not start", with the files missing from its zip.
+Back on the tables screen, it says what to do: replace the zip, in the table's `pinmame\roms`, with a complete zip of that exact revision, then launch again ([romstart.ts](../../packages/core/src/romstart.ts)).
+For a table that offers several ROMs (*Twilight Zone*, for example), Cyber Pinball prepares the one the table chooses: the first game does not stop on "FACTORY SETTINGS RESTORED".
 
 **Report of a failed game.**
 The failure screen offers "Flipper : envoyer un rapport aux développeurs" (Flipper: send a report to the developers) (on the phone, "Envoyer un rapport aux développeurs"): the problem already filled in, the tech sheet, the cabinet health and the logs attached, encrypted and anonymised like the [tech sheet](tech-sheet.md#tech-sheet) report.
@@ -180,6 +188,7 @@ Cyber Pinball's `.vbs` replaces `TablesDirectory` with the table's folder (`Cybe
 The table is not modified.
 The diagnosis says so on the table's page ("DMD cherché hors du dossier de la table" (DMD looked for outside the table's folder), action "Chercher le DMD dans le dossier de la table" (Look for the DMD in the table's folder)) and repairs it before every game.
 Tests: `dossier-ultradmd.test.ts`.
+**Switches pressed at startup**: a table whose script presses ROM switches at startup (*Stargate*: "SWITCH SHORT RETURN 5" looping on the DMD) waits for the ROM to finish booting, without modifying the table.
 **Scripts read again when a fix arrives.**
 Cyber Pinball keeps what it has read from each table's script (`<données>\cache\scripts.json`), and the diagnosis relies on it without reading the script again.
 Each reading notes the script fixes that the version knew how to spot (`COMPAT_FIXES`): a reading made before a fix arrived is redone in the `.vpx` itself, without launching VPX, as soon as the cabinet health, the diagnosis or the preparation of a game asks for it.
@@ -255,6 +264,36 @@ A DMD image stored in the table file in a format VPX's DMD cannot read (webp) is
 
 **Built-in browser.**
 A page that does not load (no network, address not found) or a close during a load no longer crashes the application: the failure is only noted in the log.
+
+### In-game menu
+
+Both MagnaSave buttons together open "In-game settings" (in the VR headset, VPX's menu opens instead).
+The main list announces a table update when there is one, leads to the submenus, and keeps the game's own actions: "Game rules", the 3D view, "Framing of this table", "All VPX settings" and "Resume the game".
+
+- **"DMD settings"**: screen, position, size, format and saving (see [DMD position during a game](vpx-plugins-backglass-pup-and-dmd.md#dmd-position-during-a-game)).
+  When the game shows no DMD, its frame and preview only appear on this page, with their explanation.
+- **"Sound settings"**: all the volumes (see [Table, backglass and per-output volume](sound.md#table-backglass-and-per-output-volume-in-game)).
+- **"Debug mode"**: shows, hides or changes the measurements screen without leaving the game (off, compact, detailed).
+
+In a submenu, "Back" (or Exit) returns to the main list, on the line that opened it.
+When the list does not fit on the screen (landscape playfield), it scrolls: the selected line stays visible and a rule on the edge marks the lines hidden above or below.
+Next to a large DMD on the playfield, the menu gets shorter instead of covering it.
+"Framing of this table" opens VPX's Point Of View page directly (the VR settings in the headset) with the patched VPX, series 21 at least; with another VPX, its menu opens.
+
+### Game rules during a game
+
+The table's rules can be read without leaving it, with the game paused.
+
+- **Opening them**: the cabinet's "Show rules" button, the "Game rules" line of the in-game menu, or the Credit button held for 1 second (the press adds a credit to the table; Start pressed at the same time cancels it).
+- **Choosing the screen**: left flipper for the playfield, right flipper for the backglass; the choice is remembered (the backglass the first time).
+- **Turning pages**: left and right MagnaSave.
+- **Looking at a guide's shots**: the plunger looks at them one by one, the chosen shot lit on the playfield and its card in place of the text, then moves to the next page and returns to the first after the last.
+  On a cabinet without MagnaSave, it turns the pages.
+- **Resuming**: Start, Exit or the rules button.
+
+On the keyboard: up and down arrows for the screen, left and right for the pages, Enter for the next shot, Esc to close.
+The phone remote has the "Next shot" line.
+In the VR headset, the "Show rules" button opens VPX's rules page.
 
 ### Virtual reality
 

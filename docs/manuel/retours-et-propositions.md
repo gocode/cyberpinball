@@ -9,7 +9,7 @@ Cinq portes peuvent y mener, sans jamais y obliger : cette entrée du menu syst�
 Les propositions de tous les joueurs, les plus demandées d'abord, avec des onglets par nature (Problème, Amélioration, Nouvelle fonction) et « Les miennes » (proposées ou votées depuis cette borne).
 Chaque ligne dit sa nature, son état dans sa pastille, son nombre de votes, le pseudo de son auteur (« par Ressort »), les doublons regroupés et la réponse de l'équipe.
 Chaque état a sa pastille, avec son icône et sa couleur, pour se distinguer d'un coup d'œil : « Nouvelle » (étincelle) et « À l'étude » (œil) en contour, tant que l'équipe ne s'est pas engagée ; « Prévue » (calendrier), « En développement » (roue dentée) et « Faite » (coche) en fond plein, dès qu'elle l'est ; « Pas retenue » (croix) en pointillés.
-Start ouvre une proposition : son texte, son auteur avec son drapeau et la date, son avancement, la réponse de l'équipe, puis « Ils la soutiennent (12) », les joueurs qui ont voté pour elle, chacun avec son drapeau, le plus récent d'abord ; « Voter pour cette proposition », ou « Retirer mon vote ».
+Valider ouvre une proposition : son texte, son auteur avec son drapeau et la date, son avancement, la réponse de l'équipe, puis « Ils la soutiennent (12) », les joueurs qui ont voté pour elle, chacun avec son drapeau, le plus récent d'abord ; « Voter pour cette proposition », ou « Retirer mon vote ».
 L'avancement porte la même pastille que la liste et dit ce que l'état veut dire : « Pas encore examinée par l'équipe », « L'équipe l'examine », « Retenue : elle arrivera dans une prochaine version », « L'équipe y travaille en ce moment », « Disponible dans Cyber Pinball », « L'équipe ne prévoit pas de la faire ».
 Votre pseudo s'ajoute aux soutiens quand vous votez ; les votes donnés avant l'arrivée des pseudos restent comptés, sans nom (« et 4 autres joueurs · Votes donnés sans pseudo, avant novembre 2026 »).
 Une proposition faite avant l'arrivée des pseudos reçoit celui de son auteur dès que sa borne est à jour, sans qu'il ait à voter de nouveau ; d'ici là, elle dit « Auteur non nommé ».
@@ -28,7 +28,7 @@ Dès le titre écrit, les propositions proches s'affichent (« Déjà proposé ?
 Elles sont comparées dans votre langue, traductions comprises : une idée écrite dans une autre langue est retrouvée aussi.
 « Joindre des fichiers… » ajoute des fichiers de ce PC (captures d'écran, journaux, réglages), choisis dans le [sélecteur de fichiers](telechargements-et-selecteur-de-fichiers.md#téléchargements-et-sélecteur-de-fichiers) de Cyber Pinball, aux flippers, à la souris ou au clavier ; « Envoyer un rapport aux développeurs » (écran d'échec, diagnostic d'une table) a le même bouton.
 Cinq fichiers et 1,2 Mo en tout au plus (« 340 Ko sur 1,2 Mo · privé, lu par l'équipe seule ») ; une capture d'écran trop lourde est réduite plutôt que refusée (« image réduite pour tenir »), et ce qui n'a pas pu être joint est dit sous la liste (trop lourd, dossier, illisible, au-delà de cinq).
-Les fichiers s'alignent sous « Fichiers joints · privés » ; Start sur l'un d'eux le retire.
+Les fichiers s'alignent sous « Fichiers joints · privés » ; Valider sur l'un d'eux le retire.
 Ils ne sont jamais publics : avec des fichiers joints, un rapport privé part toujours, même quand la proposition est publiée.
 « Envoyer à l'équipe seulement » vient d'abord et n'en fait qu'un message privé (« Privé : rien n'est publié ») ; « Publier en public », ensuite, la rend publique tout de suite, son auteur votant pour elle (cinq par jour et par borne au plus).
 Pour un problème signalé, c'est l'envoi privé qui est mis en avant ; pour une idée, la publication, pour que les autres joueurs votent.
@@ -36,8 +36,8 @@ Le titre et la description sont publics ; le rapport technique et les fichiers j
 
 **Nous suivre.**
 Menu système > Aide et infos > « Nous suivre » réunit, en une liste, les endroits où l'on retrouve Cyber Pinball : la page Facebook (francophone ou anglophone selon la langue de l'interface), les tutoriels vidéo sur YouTube, et GitHub, chacun avec ce qu'on y trouve.
-Tant qu'une ligne est choisie, son QR code est sous les actions, à viser au téléphone ; Start ouvre la page dans le navigateur intégré.
-En mode invité, sans navigateur, Start montre le QR code en grand.
+Tant qu'une ligne est choisie, son QR code est sous les actions, à viser au téléphone ; Valider ouvre la page dans le navigateur intégré.
+En mode invité, sans navigateur, Valider montre le QR code en grand.
 Une ligne discrète « Nous suivre » y mène aussi depuis Retours et propositions, après l'envoi d'un retour ou d'un rapport, et depuis le diagnostic d'une table ; son « Retour » ramène d'où l'on vient.
 Au téléphone, « Nous suivre » est dans le menu ⋮, et ses liens s'ouvrent directement sur le téléphone, sans QR code.
 L'assistant montre aussi le QR code des tutoriels vidéo sous la question « Quitter sans enregistrer ? » (voir [Assistant et menu de configuration](assistant-et-menu-de-configuration.md#assistant-et-menu-de-configuration)).
@@ -75,4 +75,4 @@ Chaque rapport écrit, envoyé aux développeurs ou plantage automatique ouvre u
 Notifications et messages en attente signalent les réponses ; durant les deux heures après le dernier message, relève chaque minute, sinon toutes les vingt minutes.
 Les rapports portent votre pseudo ; l'envoi anonyme reste possible et retenu, et l'équipe peut encore répondre.
 Tout reste chiffré entre borne et équipe.
-Un diagnostic sans problème s'ouvre sur la suite ou le retour : envoyer un rapport exige de parcourir l'action et décrire le souci, deux Start ne l'envoient pas par mégarde.
+Un diagnostic sans problème s'ouvre sur la suite ou le retour : envoyer un rapport exige de parcourir l'action et décrire le souci, deux Valider ne l'envoient pas par mégarde.

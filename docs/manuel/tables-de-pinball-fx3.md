@@ -71,6 +71,7 @@ Ce qui change d'un jeu à l'autre est décrit ici.
   Le DMD n'est plus centré au milieu de l'écran du FullDMD : quand la table a un média FullDMD avec un cadre (le même repérage que pour VPX), Cyber Pinball pose le DMD dans ce cadre.
   L'activation du mode borne et l'orientation restent à régler dans le jeu (ses réglages sont chiffrés).
 - **Orientation** : la rotation de l'image se règle dans le mode borne du jeu, Cyber Pinball ne l'écrit pas.
+  La valeur à saisir qu'il annonce tient compte d'un Windows tourné après la configuration de la borne.
   Pour que ce réglage vaille d'un front-end à l'autre, Pinball FX3 démarre sur l'écran du playfield tel que Windows l'oriente, comme avec un autre front-end : l'orientation de Windows revient juste avant le lancement, ne bouge plus pendant la partie, et celle que Cyber Pinball donne au playfield pour Visual Pinball reprend au retour à la roue (voir [Orientation et cadrage des tables](orientation-et-cadrage-des-tables.md#orientation-du-bureau-à-la-sortie)).
   Sur une borne où Cyber Pinball tourne cet écran pour Visual Pinball, une orientation saisie dans FX3 quand il démarrait sur celle de la session donne désormais une image à l'envers.
   Avant la prochaine partie de FX3, Cyber Pinball le dit une fois, « Pinball FX3 : orientation à changer », avec l'ancienne et la nouvelle valeur à saisir (« Dans Pinball FX3, mode borne : passez Orientation de 270° à 90°. ») ; Start ouvre le jeu pour la changer, Exit revient au front-end.

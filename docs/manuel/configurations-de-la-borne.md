@@ -14,6 +14,9 @@ Code : [packages/core/src/configurations.ts](../../packages/core/src/configurati
   La seule candidate complète est choisie d'office ; sinon un choix déjà fait pour ces mêmes écrans ; sinon la meilleure candidate si elle est seule à son score.
   Une configuration retrouvée en partie reste choisie avec un avertissement, et la synchronisation avertit pour le rôle de l'écran éteint (et bloque si c'est le playfield), comme avant.
   Chaque choix est expliqué : « « Second poste » reconnue : 3 écrans sur 3 retrouvés (2 par numéro de série, 1 par modèle et port) — score 260, devant « Borne » (score -110) ».
+- **Écran qui tarde** (démarrage avec Windows) : s'il manque un écran à la configuration, le front-end l'attend jusqu'à 30 s avant de s'ouvrir (journal : « Écran attendu », « Écran apparu après N s »).
+  Passé ce délai, « Écrans à revoir » (ou le choix de configuration) se lève seul quand l'écran arrive, et la roue revient.
+  Tant qu'un écran manque, rien n'est écrit dans `VPinballX.ini` et aucune configuration ne change.
 - **Ambiguïté ou aucune correspondance** : rien n'est écrit.
   Le front-end s'ouvre sur l'écran principal avec « Quelle configuration est branchée ? » : les configurations connues, de la plus proche à la plus lointaine avec leur score, « Nouvelle configuration » (assistant complet) et « Plus tard » (le front-end reste utilisable ; une partie redemande la configuration).
   Le choix est retenu pour ces écrans (10 jeux d'écrans mémorisés) et le front-end redémarre sur les bons écrans.

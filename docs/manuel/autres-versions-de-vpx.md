@@ -9,7 +9,9 @@ Deux cas ne passent plus par l'installation d'un autre PC (0.2.5) :
   Tes tables déjà installées avec un autre VPX 10.8.x repassent d'elles-mêmes sur celui de Cyber Pinball au démarrage, et ce VPX quitte la liste.
   Les tables écrites pour VPX 10.8.0 qui changent le numéro d'une bille marchent aussi avec le VPX de Cyber Pinball (série 13).
 - **VPX 10.7 et 10.6** : une table jouée avec un tel VPX d'une autre installation se joue avec une copie de cette série, installée et gérée par Cyber Pinball (dans le dossier des émulateurs), de même architecture (32 ou 64 bits) que l'ancien VPX : plus jamais le VPX d'une autre installation.
-  La copie est installée avec la table (« Jouée avec VPX 10.7.4 » dans le plan d'installation) ; ses scripts sont complétés avec ceux de l'ancienne installation, et son registre de VPX n'est complété que là où il manque une valeur, sans écraser tes réglages.
+  La copie est installée avec la table (« Jouée avec VPX 10.7.4 » dans le plan d'installation) ; ses scripts sont complétés avec ceux de l'ancienne installation.
+  Les réglages de son et d'écran de VPX 10, rangés dans un registre commun à tous les VPX 10 du PC, ne sont empruntés que le temps de la partie, puis rendus tels qu'ils étaient, même après un arrêt brutal (au démarrage suivant) : une autre installation de Visual Pinball n'est pas dérangée.
+  Si les bruits mécaniques de tes tables ont disparu dans un autre front-end depuis la version du 29 novembre, rechoisis une fois tes sorties son dans les préférences audio de ce VPX : ce qui y a été modifié ne peut pas être deviné.
   Les entrées 10.7 et 10.6 déjà ajoutées, et les tables qui les avaient choisies, passent une seule fois sur la copie gérée, avec les records et options de leur `VPReg.stg`.
   Le diagnostic dit quand VPinMAME ou B2S Server n'est pas inscrit dans Windows pour l'architecture de la copie.
   Le son de ces versions est recalé avant chaque partie (voir [Son](son.md#sortie-par-défaut-de-windows-pendant-une-partie)).
@@ -34,6 +36,7 @@ Ailleurs, l'entrée n'existe pas, même en lançant Cyber Pinball depuis ses sou
 
 **Le choix d'une table.**
 Dans la fiche, « Gérer la table… » a alors la ligne « Jouée avec VPX 10.8.1 de Cyber Pinball » (ou « Jouée avec VPX 10.8.0 »), après « Réglages de cette table » ; Start ouvre « VPX de cette table », le curseur sur le choix actuel.
+Le choix vaut pour cette version seule, même quand plusieurs versions de la table partagent le dossier.
 Le choix est écrit dans le `.info` de la table (`CyberPinball.vpx`), où il suit la table ; un choix dont le VPX n'est plus dans la liste ne compte plus.
 Le plan d'installation d'une table a la même ligne, et « Changer le VPX ».
 Une table reprise d'une autre installation garde le VPX qui la jouait : Cyber Pinball retrouve l'exécutable avec lequel cette installation la lançait (dans PinUP Popper, l'émulateur de la table et son exécutable de remplacement, `ALTEXE`), et le plan d'installation reprend ce VPX s'il est dans la liste (même fichier, sinon même version).

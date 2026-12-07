@@ -73,11 +73,21 @@ Page order:
 For a few games, a guide written for Cyber Pinball comes before everything else: a "Le but" (The goal) page, then one objective per page, and "Bonus et astuces" (Bonuses and tips).
 Each page shows the playfield seen from above (the flat image stored in the `.vpx`, otherwise a playfield drawn from its walls, ramps, bumpers, targets and holes), the numbered shots in place, the shots from the flippers or the plunger, and in the margins the label of each shot on the page; the text below says what to do and what it is worth.
 Shots are named after their element in the `.vpx`: their positions are read from the player's table (`readVpxPlayfield`).
-The guide is matched by the VPS game; another recreation of the same game, where fewer than three quarters of the named elements exist, does not get it (badly placed markers would be worse than nothing).
+The guide is matched by the VPS game.
+A number cited by the text is always on the playfield: a shot whose element is missing from your table takes its fallback position, and if a single shot is left without a position, the whole guide is read as text, each number replaced by the shot's name.
+The numbers cited in a page's text are named on a line under the text.
+Under the numbers, the playfield shows the table with its ramps, bumpers and figurines, taken from the "Plateau" (Playfield) video of its media and aligned on the drawing (a few seconds at first opening); without a video, or if it cannot be aligned, the flat drawing stays.
 The guide screen is drawn at a fixed size, portrait (1,080 × 1,860) or landscape (1,760 × 960) depending on the room, then scaled; it takes the whole booklet screen, the actions stay below.
 Ten guides: Back to the Future, Terminator 2, Game of Thrones, Guardians of the Galaxy, Star Trek, The Walking Dead, The Goonies, The Matrix, City Hunter, 2001 - A Space Odyssey; written by Claude from each table's script, rulesheet and card, to be reviewed (each guide's "À vérifier", in the research notes).
 Code: [packages/core/src/tableguide.ts](../../packages/core/src/tableguide.ts), guides in `packages/core/src/guides`, rendering in [app/renderer/guide.js](../../app/renderer/guide.js).
 Tests: [tableguide.test.ts](../../packages/core/src/test/tableguide.test.ts).
+
+**French sheets.**
+Published sheets download by themselves and come first in "Règles" (Rules), with the numbered shots on the playfield when the table allows it, otherwise as text; an unreviewed sheet says so, and the kept copy serves without a network.
+For any table without a published sheet, even with no rules text and even with a guide, "Prospectus et règles" (Flyer and rules) offers "Demander la fiche en français" (Request the French sheet), sent with Confirm; the English rules sheet found (The Pinball Primer included) goes with the request, for translation.
+The "Ce qui part" (What is sent) screen lists the game name and table version, the rules text stored in the table and the names and positions of the playfield elements, nothing about you; choose "Envoyer la demande" (Send the request) with the flippers, then Confirm.
+Afterwards the screen says you asked for it and that it will appear there once written.
+During a game, see [Game rules during a game](launching-a-game.md#game-rules-during-a-game).
 
 Each page states its source under the text: the table, or the site, its address, and "en anglais" (in English) when the interface is not in English.
 The sheets are written by communities and state no licence: Cyber Pinball ships none of them.
@@ -103,8 +113,9 @@ The lookup follows this order (`resolveMedia`, [packages/core/src/medias.ts](../
 | DMD | `(FullDMD)` on a FullDMD screen, `(DMD)` on a DMD only ([DMD screen](vpx-plugins-backglass-pup-and-dmd.md#dmd-screen-fulldmd-or-dmd-only); without an answer, from the proportions of its zone), otherwise the other one | `contain` on black; around a strip, black |
 | topper | `(Topper)` | `contain` on black |
 
+- **Drawn medallions**: on the wheel, a table without a wheel image (name or initial) and the add entry get a real medallion, with the same chrome ring as the Juke-box and Community medallions.
 - **Zones**: each role of a shared screen (backglass and DMD strip, DMD embedded in the playfield) has its own media in its zone.
-- **Playback** (`app/renderer/media.js`): videos loop, muted, except the playfield background video when the "Son des vidéos du menu" (Menu video sound) setting asks for it (see "Menu sound"); 280 ms crossfade on table change; the media of the two neighboring tables on each side are preloaded, and a video you just left is kept ready for a while (eight items at most, four of them videos); the playfield background is paused under an opaque overlay (help, details screen, message); all videos are paused when the window is hidden.
+- **Playback** (`app/renderer/media.js`): videos loop, muted, the sound of the playfield background video or of the backglass video only playing when the "Son des vidéos du front-end" (Front-end video sound) setting asks for it (see "Menu sound"); 280 ms crossfade on table change; the media of the two neighboring tables on each side are preloaded, and a video you just left is kept ready for a while (eight items at most, four of them videos); the playfield background is paused under an opaque overlay (help, details screen, message); all videos are paused when the window is hidden.
   Fast navigation stacks nothing up: a layer still waiting for its first frame is dropped.
 - **Default display** when there is no media or on a playback error: the components of `app/renderer/fallback.js` (task T3) as soon as `frontend.html` has loaded them (`window.CyberFallback`), otherwise a minimal display: title, manufacturer and year on black, shrunk until they fit their zone, and nothing on the playfield background.
   The drawn topper shows the brand and the **game's title** (two lines at most), not the manufacturer and year, which are already on the backglass and in the menu.
@@ -150,6 +161,7 @@ With a band wheel (Médaillons, Bandeau, Minimaliste, Arche), the game's backgla
 
 The cabinet screens (backglass, DMD or FullDMD display, topper, and the playfield background) only show a table's media while it is the subject.
 Outside the table menu, nothing of the last table on the wheel stays on screen or keeps playing: every screen switches to the **Cyber Pinball default display**, silently, and going back to the wheel gives the selected table its media and music back.
+A [Jukebox](juke-box.md) track that is playing keeps going; on the wheel, the front-end music and the sound of its videos then go silent.
 
 | Open screen | Cabinet screens | Sound |
 | --- | --- | --- |
@@ -175,17 +187,19 @@ The main process decides what to play at each moment (`menuSound`, [packages/cor
 
 | Moment | You hear | Setting (default) |
 | --- | --- | --- |
-| Navigation, the table's details screen, failed game | the selected game's music, `(Audio)` (otherwise the one taken from its ROM, then the cabinet's, `<racine>\media\(Audio).*`), looping | "Musique des jeux" (Game music): **on** by default, so the wheel is never silent after installation (turn it off for a silent cabinet in a living room); "Volume de la musique" (Music volume) (60%) |
-| Navigation, game with no music or music off | the sound of the playfield background video | "Son des vidéos du menu" (Menu video sound) (40%; 0%: muted) |
+| Navigation, the table's details screen, failed game | the selected game's music, `(Audio)` (otherwise the cabinet's, `<racine>\media\(Audio).*`), looping | "Musique des jeux" (Game music): **on** by default, so the wheel is never silent after installation (turn it off for a silent cabinet in a living room); "Volume de la musique" (Music volume) (60%) |
+| Navigation, game with no music file or music off | on the wheel, the sound of the backglass video; otherwise the music taken from the ROM (music on); otherwise the sound of the playfield background video | "Son des vidéos du front-end" (Front-end video sound) (40%; 0%: muted, and the ROM music plays) |
 | Loading | the launch sound, `(AudioLaunch)`, once; without it, the sound of the loading video | "Volume du lancement" (Launch volume) (80%) |
 | Play | nothing: everything fades out as soon as VPX's game window appears | — |
 | Attract mode | as during navigation, for the table being shown | "Son en attente" (Attract mode sound): **off** by default, or reduced (30% of the volume) |
 
-- **One sound at a time**: the game's music, otherwise the sound of the playfield video; never both.
+- **One sound at a time**, the first that exists: the game's (or cabinet's) music, the sound of the backglass video, the music taken from the ROM, and last the sound of the playfield video; never two.
   A screen that lets you listen to sounds (music suggestions, [Table sounds](#table-sounds)) silences the menu while it is open.
-  The backglass, display (DMD or FullDMD) and topper videos are **always muted**, on purpose: several videos with sound at once would be a cacophony, and it is also PinUP Popper's usual setting.
+- **Backglass video**: an MP4 with an audio track is heard on the wheel and in attract mode, when the backglass is shown (backglass screen, headset, or backglass displayed on a desktop), at the "Son des vidéos du front-end" volume.
+  The playfield window plays the track, in step with the picture, which stays muted on its own screen (`app/src/fronton-voice.ts`, test `fronton-voice.test.ts`).
+  The display (DMD or FullDMD) and topper videos are **always muted**, on purpose: several videos with sound at once would be a cacophony, and it is also PinUP Popper's usual setting.
   VPinMediaDB videos have no audio track anyway (`table.mp4` and `dmd.mp4` checked on the cabinet): a game's sound there is a separate file, its music (`audio`, about 650 games out of 1,150), stored as `(Audio)`.
-  A game with no music whose playfield video has no sound therefore stays **silent in the menu**, whatever "Son des vidéos du menu" (Menu video sound) says, even if its display is animated (the case of *Guardians of the Galaxy* on the reference cabinet: no `(Audio)`, no sound in `(Playfield)` or `(FullDMD)`, and no music on VPinMediaDB).
+  A game with no music whose backglass and playfield videos have no sound therefore stays **silent in the menu**, whatever "Son des vidéos du front-end" (Front-end video sound) says, even if its display is animated (the case of *Guardians of the Galaxy* on the reference cabinet: no `(Audio)`, no sound in `(Playfield)` or `(FullDMD)`, and no music on VPinMediaDB).
   To hear it: give it music (details screen > "Médias du jeu" (Game media) > "Musique du jeu" (Game music): "Sons de la table" (Table sounds) to take one from its PuP-Pack, see [Table sounds](#table-sounds), or a `medias\(Audio) <dossier>.mp3` file), or add cabinet music `<racine>\media\(Audio).mp3`, played for every game that has none; "Musique des jeux" (Game music) must be "jouée" (on).
   A ROM table with no music gets its ROM's music by itself ([ROM music](#rom-music)).
 - **Per-game volume**: each volume is multiplied by the game's relative volume (details screen > "Médias du jeu" (Game media) > "Volume de ce jeu" (This game's volume), `CyberPinball.medias.volume` in the `.info`), without exceeding the maximum.
@@ -394,9 +408,9 @@ Every setting of the tables wheel is on one screen, **Menu système > Tables > R
 They were mixed with sound and attract mode in System menu > Tables > "Son et mode attente" (Sound and attract mode), which keeps sound, attract mode, the DMD and media.
 Code: [app/src/wheel-settings.ts](../../app/src/wheel-settings.ts); everything is kept in `<data>\medias.json` and applies at once.
 
-- **"Présentation du menu"** (Menu layout; Start: the list): Medallions wheel (default), Banner, Minimal, Arch, or the list of titles (`menuLayout`).
+- **"Présentation du menu"** (Menu layout; Confirm: the list): Medallions wheel (default), Banner, Minimal, Arch, or the list of titles (`menuLayout`).
 - **"Ordre des tables"** (Table order), **"Table au démarrage"** (Table at startup) and **"Start sur la roue"** (Start on the wheel): see [below](#table-order-and-startup-table).
-- **"Logos animés"** (Animated logos; Start: toggle): **only the chosen table** (default) or **all** (`wheelMotion`, `selected` or `all`).
+- **"Logos animés"** (Animated logos; Confirm: toggle): **only the chosen table** (default) or **all** (`wheelMotion`, `selected` or `all`).
   An animated logo (animated APNG, GIF or WebP) only moves in the centre of the wheel; its neighbours show its first frame, still, and resume the animation when they reach the centre.
   With "all", each one moves as before.
   The first frame is taken once per logo (`CyberMedia.stillLogo`, [app/renderer/media.js](../../app/renderer/media.js), through `ImageDecoder`, whose header alone tells whether the file is animated: a still logo is only partly read) and laid over the animated logo (`attachStill`, [app/renderer/frontend.js](../../app/renderer/frontend.js), class `.wheel-still`); away from the centre, the stylesheet no longer draws the animated logo, so Chromium no longer animates it.
@@ -406,20 +420,20 @@ Code: [app/src/wheel-settings.ts](../../app/src/wheel-settings.ts); everything i
   A still frame that cannot be made says so in the console ("Logo animé : première image impossible"), and any Cyber Pinball page that has content refused by its security policy notes it in `<data>\logs\erreurs.txt` (`journalPolicyViolations`, [app/src/uncaught.ts](../../app/src/uncaught.ts)); the off-screen runs' layout guard then fails ("politique de sécurité de la page").
   Proof in a real off-screen Chromium, with the real page and animated APNGs: [roue-logos-chromium.test.ts](../../packages/core/src/test/roue-logos-chromium.test.ts).
 - **"Couleur de chaque table au menu"** (Colour of each table in the menu): see [Colour of each table in the menu](#colour-of-each-table-in-the-menu).
-- **"Juke-box dans la roue"** (Juke-box in the wheel; Start: toggle): the Juke-box medallion at the head of each collection (default), or hidden (`jukebox`).
-- **"Communauté dans la roue"** and **"Collections dans la roue"** (Community and Collections in the wheel; Start: toggle): the Community and Collections medallions, shown by default (`community`, `collectionsMedallion`).
+- **"Médaillons de la roue"** (Wheel medallions): the order of the wheel's medallions and which ones are hidden (by default Juke-box, Applications, Games, Community, Arena, Collections); Confirm takes a medallion, the flippers move it (below the last shown one, it is hidden), "Poser ici" (Put it here) drops it, Back cancels.
 
 The collections the wheel shows are chosen in **Menu système > Tables > Collections** (System menu > Tables > Collections).
+When another table has the same title, manufacturer and year, the wheel writes the version next to "manufacturer · year", in place of the author, to tell them apart (`namesakeVersion`).
 Tests: [roue-reglages.test.ts](../../packages/core/src/test/roue-reglages.test.ts).
 
 ### Juke-box settings
 
-Every setting of the Juke-box is on one screen, **Menu système > Juke-box > Réglages du Juke-box** (System menu > Juke-box > Juke-box settings), right after the Juke-box management, and also as the "Réglages du Juke-box" line at the top of that management, where Exit leads back (request of 13/11/2026: configuring the Juke-box, not managing its content).
+Every setting of the Juke-box is on one screen, **Menu système > Juke-box > Réglages du Juke-box** (System menu > Juke-box > Juke-box settings), right after the Juke-box management, and also as the "Réglages du Juke-box" line at the top of that management, where Back leads back (request of 13/11/2026: configuring the Juke-box, not managing its content).
 Code: [app/src/jukebox-settings.ts](../../app/src/jukebox-settings.ts), [packages/core/src/jukebox-audio.ts](../../packages/core/src/jukebox-audio.ts); everything is kept in `<data>\medias.json` (`jukeboxAudio`, `jukeboxVisualizer`, `jukebox`) and applies at once, even to the song playing.
 
-- **"Sorties du son"** (Sound outputs; Start: the list): the Windows outputs (virtual ones such as the headset's left out, like in the "Son" step), the cabinet's first.
+- **"Sorties du son"** (Sound outputs; Confirm: the list): the Windows outputs (virtual ones such as the headset's left out, like in the "Son" step), the cabinet's first.
   With no setting, the Juke-box plays on the menu output (the backglass one, see the "Son" step), sound untouched: that is the factory setting, on the same path as before (`setSinkId` alone).
-  Start on an output opens its screen:
+  Confirm on an output opens its screen:
   - **"Juke-box sur cette sortie"** (Juke-box on this output): yes or no.
     Adding an output keeps the one that was playing (sound is added, never moved); the last active output cannot be cut (greyed, with its reason).
   - **"Volume"**: 0 to 100 %, relative to the other outputs; the overall volume stays the cabinet's (Volume buttons).
@@ -427,8 +441,8 @@ Code: [app/src/jukebox-settings.ts](../../app/src/jukebox-settings.ts), [package
   - **"Retard"** (Delay): 0 to 200 ms, to line up an output that sounds earlier than the others.
   - **"Écouter cette sortie"** (Listen to this output): five seconds on this output alone, with its settings: two bass pulses, a chord, cymbals, then all together, synthesised on the spot (no file).
   - **"Revenir au réglage d'usine"** (Back to the factory setting) in the list empties `jukeboxAudio`.
-- **"Visualiseur du Juke-box"** (Juke-box visualiser; Start: next mode): Pochette, Multicolore, Classique (moved from "Médias, son et attente").
-- **"Juke-box dans la roue"** (Juke-box in the wheel): the same setting as in Tables > Roue.
+- **"Visualiseur du Juke-box"** (Juke-box visualiser; Confirm: next mode): Pochette, Multicolore, Classique (moved from "Médias, son et attente").
+- **"Juke-box dans la roue"** (Juke-box in the wheel; Confirm: show or hide): the Juke-box medallion, the same setting as in Tables > Wheel > "Médaillons de la roue" (Wheel medallions).
 
 **How the sound is split.**
 Electron sends an element to one output only, and each sound card has its own clock.
@@ -458,12 +472,12 @@ Tests: [jukebox-audio.test.ts](../../packages/core/src/test/jukebox-audio.test.t
 
 Three settings of **Menu système > Tables > Roue** (System menu > Tables > Wheel), kept in `<data>\medias.json` (fields `tableOrder` and `startTable`); code: [packages/core/src/tableorder.ts](../../packages/core/src/tableorder.ts), applied by `app/src/frontend.ts` each time the tables are read.
 
-- **"Ordre des tables"** (Table order; Start: the list of choices): how the medallions follow each other on the wheel, and the titles in the list.
+- **"Ordre des tables"** (Table order; Confirm: the list of choices): how the medallions follow each other on the wheel, and the titles in the list.
   **By title** by default (A to Z, as before), **last played first**, **most played first** (from `User.LastRun` and `User.StartCount` in the `.info`, which Cyber Pinball keeps up to date at each launch; a table never played goes to the end), **by year** or **by manufacturer** (then by year; unknown at the end), or **shuffled at every start**: a random order drawn when the cabinet starts, kept until the next start (a table added in the meantime takes a random place without moving the others).
   On a tie, the title decides.
   Changing the order keeps the selected table.
-- **"Table au démarrage"** (Table at startup; Start: next choice): **the first one** in the chosen order (by default, as before), **at random** (the cabinet doesn't always open on the same table), or **the last one played** (to pick up where you left off).
-- **"Start sur la roue"** (Start on the wheel; Start: next choice): **open the game page** (default, as before), or **play right away**: releasing Start launches the chosen table, without going through the game page.
+- **"Table au démarrage"** (Table at startup; Confirm: next choice): **the first one** in the chosen order (by default, as before), **at random** (the cabinet doesn't always open on the same table), or **the last one played** (to pick up where you left off).
+- **"Start sur la roue"** (Start on the wheel; Confirm: next choice): **open the game page** (default, as before), or **play right away**: releasing Start launches the chosen table, without going through the game page.
   The game page stays two gestures away: Start held for 0.7 s (`WHEEL_START_HOLD_MS`, `packages/core/src/tableorder.ts`; it opens without waiting for the release, and another button during the press cancels it) and F6 on a keyboard; the cabinet's MagnaSave buttons stay on changing the collection.
   The help line says "Start : jouer · Start tenu : fiche" (Start: play · Hold Start: game page), the controls reminder (H) "Jouer la table choisie" (Play the chosen table) and "Fiche de la table : Start maintenu, ou F6" (Game page: hold Start, or F6); a click on "Start : jouer" or on the table in the centre plays at once.
   Kept in `medias.json` (`wheelStart`).
@@ -480,6 +494,7 @@ Code: [packages/core/src/collections.ts](../../packages/core/src/collections.ts)
 - **The collections**, in this order: **"Toutes les tables"** (All tables); **"Favoris"** (Favourites); **"Récentes"** (Recent), the last 10 played, most recent first (from `User.LastRun`); **"Jamais jouées"** (Never played: neither `User.StartCount` nor `User.LastRun`); **"Avec mes amis en ligne"** (With my online friends), the tables at least one online friend has in the same version (what the friends network already knows of their libraries, like "Jouer avec un ami"); then, on a cabinet that mixes several programs, one per **game type** (**Visual Pinball X**, **Pinball FX** marked "bêta" (beta); group "Types de jeu" (Game types), `engine:vpx`, `engine:pinballfx`); then one per **manufacturer** (A to Z, "Bally" and "bally" are one) and one per **decade** ("Années 1990", the 1990s).
   Each keeps the chosen "Ordre des tables", except Recent.
 - **The marker**: "☆ FAVORIS │ 1 / 4", the collection shown and the place of the selected table in it, in place of the former counter.
+  The counter only counts tables; on a medallion, the position shows "–".
   On the Médaillons wheel, it sits in an inset drawn on top of the title cartouche, set back under the wheel: the lower arc passes in front of its top edge (background layer of `roues/medaillons.svg`, drawn from `docs/design-system/src/roues/medaillons.svg` by `roues.mjs`).
   Each other wheel draws its own too: under the Bandeau's blade and under the Minimaliste's line, which pass in front of its edge; under the Arche, a small plate between the medallions and the title.
   The counter no longer keeps its place under manufacturer · year: on a narrow desktop, the title no longer rises up to the marker; in the list layout, at the head of the rows.
@@ -487,13 +502,13 @@ Code: [packages/core/src/collections.ts](../../packages/core/src/collections.ts)
 - **Changing collection**: **left or right MagnaSave** on the wheel, previous or next collection, applied at once, looping; an empty collection is skipped.
   Only the marker changes: no list shows over the wheel any more (removed on 11/13/2026, the Collections medallion replaces it).
   With the mouse: a click on the marker goes to the next one.
-  To see all the collections: the **Collections medallion** (below) or **Menu système > Tables > Collections** (System menu > Tables > Collections), the same list with the flippers and Start.
-- **The Collections medallion** (11/13/2026): on the wheel, after the Juke-box and Community, the last of the leading medallions, right before the first table.
+  To see all the collections: the **Collections medallion** (below) or **Menu système > Tables > Collections** (System menu > Tables > Collections), the same list with the flippers and Confirm.
+- **The Collections medallion** (11/13/2026): on the wheel, by default the last of the leading medallions, right before the first table.
   Its name in green, below it the number of collections and the one the wheel shows.
-  Start (or a click at the center of the wheel, or a tap on the phone) opens the **list of collections**, the same as System menu > Tables > Collections, with the cursor on the collection shown: Start on a collection shows it on the wheel, on the table it remembers; Exit goes back to the medallion.
+  Confirm (or a click at the center of the wheel, or a tap on the phone) opens the **list of collections**, the same as System menu > Tables > Collections, with the cursor on the collection shown: Confirm on a collection shows it on the wheel, on the table it remembers; Back goes back to the medallion.
   It also holds "Nouvelle collection…" (New collection…), "Gérer mes collections…" (Manage my collections…) and "Boutons des collections" (Collection buttons).
   Selected on the wheel, it shows its **poster**, like Community: behind the wheel and on the backglass, the number of collections and tables, the collection shown, a few others, and "Start · Choisir une collection" (Choose a collection).
-  It can be hidden in System menu > Tables > Wheel ("Collections dans la roue", Collections on the wheel); it disappears when guest mode imposes a collection or closes the choice of collections.
+  It can be hidden in System menu > Tables > Wheel > "Médaillons de la roue" (Wheel medallions); it disappears when guest mode imposes a collection or closes the choice of collections.
 - **Collection buttons**: on the Collections screen, "Boutons des collections" (Collection buttons) waits for two presses, the previous collection then the next: any cabinet button (a Pinscape board's joystick included) or keyboard key, except the flippers, Start and Exit.
   They come before MagnaSave; "Remettre les MagnaSave" (Back to MagnaSave) forgets them.
   Kept in `<data>\collections.json` (field `keys`).
@@ -509,7 +524,7 @@ Code: [packages/core/src/collections.ts](../../packages/core/src/collections.ts)
   The active collection is kept from one start to the next (`<data>\collections.json`); "Table au démarrage" picks the table in it.
 - **Favourites**: "Ajouter aux favoris" (Add to favourites, or "Retirer des favoris") on a table's page; a filled white star sits before the title, on the wheel as on the page (never green; its place is kept outside favourites, the title doesn't move).
   It is the `User.Favorite` field of the `.info` (1 or 0), the one other frontends write: a table taken over from another installation keeps its favourite, even when the table here already has its statistics (`mergeFavorite`, tableimport.ts).
-- **Guest mode**: its screen (Menu système > Ma borne > Démarrage et accès > Mode invité) offers "Tables proposées" (Tables offered): all (MagnaSave stays free), or a non-empty collection (Start: next choice).
+- **Guest mode**: its screen (Menu système > Ma borne > Démarrage et accès > Mode invité) offers "Tables proposées" (Tables offered): all (MagnaSave stays free), or a non-empty collection (Confirm: next choice).
   Restricted, the locked menu only shows that one: the padlock replaces the marker's icon, the help no longer mentions MagnaSave, and a MagnaSave press only shows the "Verrouillé" hint (door `menu.collection-locked`).
   The choice is kept with guest mode (`<data>\mode-invite.json`, field `collection`); on unlocking, the previous collection comes back.
   Adding or removing a favourite is closed to guests (`sheet.favorite`).
@@ -614,6 +629,7 @@ It is never the DMD the ROM produces during a game: the table is not running in 
 - **DMD on the wheel, table by table**: the table's page > "Gérer la table…" (Manage the table…) > "DMD sur la roue" (DMD on the wheel).
   This setting is for the wheel only; the in-game DMD keeps its own (both MagnaSaves, [DMD position during a game](vpx-plugins-backglass-pup-and-dmd.md#dmd-position-during-a-game)), and neither ever touches the other.
   The settings screen is on the playfield; the DMD screen shows the table, its dots where set and a dashed frame with its caption (size and position in pixels), live.
+  During the adjustment, the table's FullDMD media shows around the dots as soon as the screen opens.
   - **Lines**: "DMD sur la roue" (shown or hidden: hidden, the dots are not drawn and the screen shows its media alone, the FullDMD media or nothing), "Position horizontale" (Horizontal position), "Position verticale" (Vertical position), "Largeur" (Width) and "Hauteur" (Height) (each on its own; the format is released), "Format" (4:1 first, then free, 3:1, 2:1…; when free, it gives the current proportions and a left flipper brings back 4:1), "Enregistrer pour cette table" (Save for this table), "Revenir à la place automatique" (Back to the automatic position), "Retour" (Back).
     A position line is greyed out, its reason given, while the DMD is hidden.
   - **Buttons**: Start opens a line; in an open line, the flippers move or resize by the pixel (held: faster, up to 64 pixels per step), the MagnaSaves move up and down, as do the keyboard arrows and + / −; Start confirms, Exit cancels the line.

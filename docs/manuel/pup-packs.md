@@ -173,6 +173,14 @@ Le plugin retrouve sans tenir compte de la casse un fichier nommé par un décle
 C'est fait à l'import, par le diagnostic (« Playlist du PuP-Pack lue dans le mauvais ordre ») et avant chaque partie.
 Comme dans PinUP Player, une table qui redéclare une playlist depuis son script en change maintenant l'ordre et le temps de repos (plugin PuP corrigé, « patched Cyber Pinball 8 ») : sur *Stranger Things 4*, les annonces et les sons d'une même playlist étaient sautés pendant 30 secondes.
 
+**Quel écran pour une vidéo.**
+La position d'écran d'un pack désigne le vrai écran de la borne, comme dans PinUP Player (« patched Cyber Pinball 18 ») : les vidéos prévues pour le FullDMD (*Pulp Fiction*, *Back to the Future*, *Twilight Zone*) ne se retrouvent pas décalées sur le fronton.
+Une vidéo destinée à un écran que ta borne n'a pas ne s'affiche nulle part.
+
+**Fluidité.**
+Les vidéos du fronton et du DMD ne retardent pas le playfield, même sur des écrans plus lents (60 Hz à côté de 120 Hz) : leurs images sont envoyées à la carte graphique après l'affichage du playfield, avec une image de retard sur elles (« patched Cyber Pinball 22 »).
+Rien n'est à régler.
+
 **Le diagnostic** ([doctor.ts](../../packages/core/src/doctor.ts)) vérifie, sans lancer VPX :
 
 | Constat | Quand | Correction |

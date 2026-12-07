@@ -39,9 +39,11 @@ Premier jalon : le navigateur intégré seul.
   Il y glisse à chaque image de l'écran vers sa nouvelle place (poursuite amortie, constante de 26 ms) : le Wi-Fi livre les gestes par paquets, et une petite vue déplacée à chaque geste avançait par à-coups (essai réel du 06/11/2026).
   Il suit le doigt avec une accélération (`movePointer` : lentement, un glissé d'un bord à l'autre du pavé traverse un tiers de l'écran ; vite, tout l'écran), calculée sur une vitesse lissée des derniers gestes (`smoothSpeed`), et un anneau part de la pointe à chaque clic.
   Les trames partent sans attendre (`setNoDelay`).
+  Sur une borne sans souris, le pointeur déplacé au téléphone reste visible, dans la fenêtre « Récupérer » comme dans les fenêtres d'Edge (connexion à YouTube, applications) : Cyber Pinball dessine le sien quand Windows ne montre pas le curseur.
 - **Clavier** : la sonde `REMOTE_FOCUS_PROBE`, lancée dans chaque cadre de la page (ou du bandeau) après un clic, une touche, un chargement et toutes les 0,7 s, dit si un champ de saisie a le clavier, sa nature (texte, mot de passe, e-mail, nombre, adresse…), son libellé et **son texte, que le téléphone reprend** pour qu'on le corrige (essai réel du 06/11/2026 : un champ rempli arrivait vide).
   **Jamais le texte d'un mot de passe**, ni d'un champ que le site marque comme secret (`autocomplete` : carte `cc-…`, code à usage unique, mot de passe affiché en clair), ni d'une zone riche (`contentEditable`), ni un texte de plus de 512 caractères.
   Le téléphone ouvre alors son panneau : le libellé du champ, un champ du même type (masqué pour un mot de passe, sans correction automatique), Effacer, « Champ suivant » (Tab), Entrée.
+  Un mot de passe reste masqué par des points, aussi dans les fenêtres d'Edge (connexion à Google du Juke-box, Applications) ; l'œil à côté du champ l'affiche en clair le temps de le vérifier.
   Champ repris : chaque changement envoie le texte entier (message `set`), que la borne met à la place de celui du champ (Ctrl+A, puis le texte), où qu'on l'ait corrigé ; le texte n'est renvoyé au téléphone que quand le champ change (clic, Tab, Entrée, autre champ), jamais pendant qu'on y tape.
   Champ non repris : ce qui change part en effacements puis ajouts à la suite (`textDiff`), les corrections du clavier remplacent le dernier mot.
   Rien de ce qui est tapé ou repris n'entre au journal ; Cyber Pinball n'écrit rien dans les mots de passe ni les cookies : c'est l'utilisateur qui tape, dans la page du site.
@@ -61,8 +63,8 @@ Premier jalon : le navigateur intégré seul.
   Un doigt déplace le cadre agrandi, un double appui ou le bouton rond ramène au cadrage normal, et les appuis restent exacts sous la loupe.
   Le zoom de la page d'Edge sur la borne passe par deux boutons **A+** et **A−** en haut à gauche de l'image, un pas par appui, sur le playfield comme sur le fronton ; il se retient par site dans le profil d'Edge de Cyber Pinball.
 - **Orientation du miroir** : aucun texte en miroir (ni aide des gestes, ni message d'attente : un simple point qui pulse avant la première image).
-  La page se verrouille dans le sens de la fenêtre montrée : paysage pour le fronton (on pivote le téléphone pour le lire), portrait pour une fenêtre en portrait ; le verrou est libéré au retour au pavé, et repris dès que le plein écran est accordé, y compris quand tu le rends depuis le menu ⋮.
-  Là où le navigateur refuse le verrou (Android hors plein écran, iPhone), l'image est tournée d'un quart de tour dans la page en portrait, et droite dans la page en paysage.
+  La page reste verrouillée en portrait : un fronton en 16:9 est tourné d'un quart de tour et agrandi au maximum de la place, tu pivotes le téléphone pour le lire et la page ne bouge pas ; le verrou est libéré au retour au pavé, et repris dès que le plein écran est accordé, y compris quand tu le rends depuis le menu ⋮.
+  Là où le navigateur refuse le verrou (Android hors plein écran, iPhone), l'image est droite si la page passe en paysage.
 - **Barres et écran** : l'en-tête tient sur une seule ligne, les marges et écarts sont réduits, les zones sûres de l'écran sont respectées à gauche et à droite aussi ; le pavé gagne environ 50 pixels de hauteur et le miroir environ 115.
   Un bouton dans l'en-tête masque les barres pour donner tout l'écran au pavé ou au miroir, et une poignée au bas de l'écran les ramène.
   Sur un écran à encoche, en paysage, la page et la feuille d'actions s'écartent de l'encoche et des coins arrondis.

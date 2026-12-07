@@ -9,7 +9,7 @@ Elle n'est rangée dans aucune rubrique, puisqu'elle parle de tout, pas que des 
 - **Ce qui y entre** : chaque évènement des notifications, dès son arrivée, qu'il se soit montré ou non (un ami qui se connecte ou lance une partie, son record, son badge, une demande d'ami reçue ou acceptée, une invitation et sa fin, un invité qui accepte, décline ou quitte, une partie entre amis finie ou annulée, un téléchargement fini ou bloqué) ; une version plus récente de Cyber Pinball trouvée en arrière-plan (une fois par version), la mise à jour faite ou manquée au démarrage ; les constats du démarrage qui nomment un écran (sauvegarde restaurée, configuration de la borne reconnue, écran du DMD à vérifier, pare-feu de Windows).
   La réponse immédiate à un geste (orientation rendue, veille simulée) n'y entre pas.
 - **L'écran** : groupé par jour (« Aujourd'hui », « Hier », puis la date), les plus récentes en haut.
-  Chaque ligne a l'icône de sa notification, ou la pastille du joueur dont elle parle, son texte entier, rien de raccourci, son heure, l'état de l'ami (« En ligne ») et, dessous, ce que fait Start (« ↩ Start : voir son profil », « répondre à l'invitation », « voir les résultats », « ouvrir les téléchargements », « voir la mise à jour »).
+  Chaque ligne a l'icône de sa notification, ou la pastille du joueur dont elle parle, son texte entier, rien de raccourci, son heure, l'état de l'ami (« En ligne ») et, dessous, ce que fait Valider (« ↩ Valider : voir son profil », « répondre à l'invitation », « voir les résultats », « ouvrir les téléchargements », « voir la mise à jour »).
   Une action qui ne vaut plus reste visible, la ligne grisée et sa raison à la place : « ✕ Invitation expirée », « Partie terminée », « Retiré de la liste des téléchargements », « N'est plus dans vos amis ».
   Un téléchargement bloqué a la croix rouge des états bloquants.
   « Retour » ramène à l'écran d'où l'on vient ; revenu d'une action, la ligne quittée est choisie.
@@ -17,7 +17,7 @@ Elle n'est rangée dans aucune rubrique, puisqu'elle parle de tout, pas que des 
 - **Messages, une ligne par conversation** : un message d'ami, un message de groupe, une mention dans un groupe ou dans un salon n'a jamais sa ligne à lui seul.
   Les messages d'une même conversation se regroupent sur une ligne du jour, qui dit combien et le dernier : « 3 messages de Nova » (« Tu montes sur Comet Chaser ce soir ? »), « 4 messages · Les Flippeurs du Nord » (« Bruno : Table de la semaine choisie »), « 1 mention · Les Flippeurs du Nord », « 2 mentions · Salon France ».
   Lire la discussion d'un groupe lit aussi ses mentions.
-  Start ouvre la conversation (« lire la conversation », « ouvrir la discussion du groupe », « ouvrir le salon ») ; la ligne dit ce qui y attend encore (« 3 en attente »), et se lit d'elle-même quand la conversation est lue là où elle se tient.
+  Valider ouvre la conversation (« lire la conversation », « ouvrir la discussion du groupe », « ouvrir le salon ») ; la ligne dit ce qui y attend encore (« 3 en attente »), et se lit d'elle-même quand la conversation est lue là où elle se tient.
   Une conversation lue ailleurs (dans Messages, le groupe, le salon ou depuis « Messages en attente ») lit aussi ses lignes ici, sans repasser par cet écran.
   Plus ami, groupe quitté, salon fermé : la ligne reste, grisée avec sa raison (« N'est plus dans vos amis », « Vous n'êtes plus dans ce groupe », « Salon fermé »).
   Un groupe ou un salon a son icône, pas la pastille du dernier auteur.

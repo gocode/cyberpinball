@@ -73,11 +73,21 @@ Ordre des pages :
 Pour quelques jeux, un guide rédigé pour Cyber Pinball passe avant tout le reste : une page « Le but », puis un objectif par page, et « Bonus et astuces ».
 Chaque page montre le plateau vu de dessus (l'image à plat rangée dans le `.vpx`, sinon un plateau dessiné d'après ses murs, rampes, bumpers, cibles et trous), les coups numérotés à leur place, les tirs depuis les flippers ou le lanceur, et dans les marges l'étiquette de chaque coup de la page ; le texte dessous dit quoi faire et ce que ça rapporte.
 Les coups sont désignés par le nom de leur élément dans le `.vpx` : leurs positions sont lues dans la table du joueur (`readVpxPlayfield`).
-Le guide est reconnu par le jeu VPS ; une autre recréation du même jeu, où moins des trois quarts des éléments désignés existent, ne l'a pas (des pastilles mal placées seraient pires que rien).
+Le guide est reconnu par le jeu VPS.
+Un numéro cité par le texte est toujours sur le plateau : un coup dont l'élément manque à ta table prend sa place de repli, et si un seul coup reste sans position, tout le guide se lit en texte, chaque numéro remplacé par le nom du coup.
+Les numéros cités dans le texte d'une page sont nommés sur une ligne sous le texte.
+Sous les numéros, le plateau montre la table avec ses rampes, bumpers et figurines, tirée de la vidéo « Plateau » de ses médias et calée sur le dessin (quelques secondes à la première ouverture) ; sans vidéo, ou si le calage échoue, le dessin à plat reste.
 L'écran du guide est dessiné à taille fixe, en hauteur (1 080 × 1 860) ou en largeur (1 760 × 960) selon la place, puis mis à l'échelle ; il prend tout l'écran du livret, les actions restent dessous.
 Dix guides : Back to the Future, Terminator 2, Game of Thrones, Guardians of the Galaxy, Star Trek, The Walking Dead, The Goonies, The Matrix, City Hunter, 2001 - A Space Odyssey ; rédigés par Claude d'après le script, la feuille de règles et la carte de chaque table, à relire (« À vérifier » de chaque guide, dans les notes de recherche).
 Code : [packages/core/src/tableguide.ts](../../packages/core/src/tableguide.ts), guides dans `packages/core/src/guides`, rendu [app/renderer/guide.js](../../app/renderer/guide.js).
 Tests : [tableguide.test.ts](../../packages/core/src/test/tableguide.test.ts).
+
+**Fiches en français.**
+Les fiches publiées se téléchargent seules et passent en tête des « Règles », avec les tirs numérotés sur le plateau quand la table le permet, sinon en texte ; une fiche non relue le dit, et la copie gardée sert sans réseau.
+Pour toute table sans fiche publiée, même sans texte de règles et même avec un guide, « Prospectus et règles » propose « Demander la fiche en français », envoyée avec Valider ; la feuille de règles en anglais trouvée (The Pinball Primer compris) part avec la demande, pour la traduction.
+L'écran « Ce qui part » liste le nom du jeu et la version de la table, le texte de règles rangé dans la table et les noms et positions des éléments du plateau, rien sur toi ; choisis « Envoyer la demande » avec les flippers, puis Valider.
+Ensuite : « Tu l'as demandée : elle apparaîtra ici une fois écrite. »
+Pendant la partie, voir [Règles du jeu en partie](lancement-d-une-partie.md#règles-du-jeu-en-partie).
 
 Chaque page dit sa source sous le texte : la table, ou le site, son adresse, et « en anglais » quand l'interface ne l'est pas.
 Les feuilles sont écrites par des communautés et ne déclarent aucune licence : Cyber Pinball n'en livre aucune.
@@ -103,8 +113,9 @@ La recherche suit cet ordre (`resolveMedia`, [packages/core/src/medias.ts](../..
 | DMD | `(FullDMD)` sur un écran FullDMD, `(DMD)` sur un DMD seul ([Écran du DMD](plugins-de-vpx-backglass-pup-et-dmd.md#écran-du-dmd--fulldmd-ou-dmd-seul) ; sans réponse, selon les proportions de sa zone), l'autre sinon | `contain` sur fond noir ; autour d'une bande, du noir |
 | topper | `(Topper)` | `contain` sur fond noir |
 
+- **Médaillons dessinés** : dans la roue, une table sans image de roue (nom ou initiale) et l'entrée d'ajout ont un vrai médaillon, au même anneau chromé que les médaillons Juke-box et Communauté.
 - **Zones** : chaque rôle d'un écran partagé (fronton et bande DMD, DMD incrusté dans le playfield) a son propre média dans sa zone.
-- **Lecture** (`app/renderer/media.js`) : vidéos en boucle, muettes, sauf celle du fond du playfield quand le réglage « Son des vidéos du front-end » le demande (voir « Son du front-end ») ; fondu enchaîné de 280 ms au changement de table ; médias des deux tables voisines de chaque côté préchargés, et une vidéo quittée gardée prête un moment (huit éléments au plus, dont quatre vidéos) ; fond du playfield en pause sous une superposition opaque (aide, fiche, message) ; toutes les vidéos en pause quand la fenêtre est cachée.
+- **Lecture** (`app/renderer/media.js`) : vidéos en boucle, muettes, le son de la vidéo du fond du playfield ou de celle du fronton ne jouant que quand le réglage « Son des vidéos du front-end » le demande (voir « Son du front-end ») ; fondu enchaîné de 280 ms au changement de table ; médias des deux tables voisines de chaque côté préchargés, et une vidéo quittée gardée prête un moment (huit éléments au plus, dont quatre vidéos) ; fond du playfield en pause sous une superposition opaque (aide, fiche, message) ; toutes les vidéos en pause quand la fenêtre est cachée.
   Une navigation rapide n'empile rien : une couche qui attend encore sa première image est abandonnée.
 - **Affichage par défaut** sans média ou sur erreur de lecture : les composants de `app/renderer/fallback.js` (tâche T3) dès qu'ils sont chargés par `frontend.html` (`window.CyberFallback`), sinon un affichage minimal : le titre, le fabricant et l'année sur fond noir, réduits jusqu'à tenir dans leur zone, et rien sur le fond du playfield.
   Le topper dessiné porte la marque et le **titre du jeu** (deux lignes au plus), pas le fabricant et l'année, déjà sur le fronton et dans le front-end.
@@ -149,6 +160,7 @@ Avec une roue à bandeau (Médaillons, Bandeau, Minimaliste, Arche), le fronton 
 
 Les écrans de la borne (fronton, afficheur DMD ou FullDMD, topper, et le fond du playfield) ne montrent les médias d'une table que quand on parle d'elle.
 Hors de l'écran des tables, rien de la dernière table de la roue ne reste à l'écran ni ne s'entend : chaque écran passe à l'**affichage par défaut de Cyber Pinball**, en silence, et le retour à la roue rend ses médias et sa musique à la table choisie.
+Un morceau du [Juke-box](juke-box.md) en cours continue de jouer ; à la roue, la musique du front-end et le son de ses vidéos se taisent alors.
 
 | Écran ouvert | Écrans de la borne | Son |
 | --- | --- | --- |
@@ -174,17 +186,19 @@ Le processus principal décide quoi jouer à chaque moment (`menuSound`, [packag
 
 | Moment | On entend | Réglage (défaut) |
 | --- | --- | --- |
-| Navigation, fiche de la table, partie échouée | la musique du jeu choisi, `(Audio)` (sinon celle tirée de sa ROM, puis celle de la borne, `<racine>\media\(Audio).*`), en boucle | « Musique des jeux » : **jouée** par défaut, pour que la roue ne soit jamais muette à l'installation (à couper pour une borne silencieuse dans une pièce de vie) ; « Volume de la musique » (60 %) |
-| Navigation, jeu sans musique ou musique coupée | le son de la vidéo du fond du playfield | « Son des vidéos du front-end » (40 % ; 0 % : muettes) |
+| Navigation, fiche de la table, partie échouée | la musique du jeu choisi, `(Audio)` (sinon celle de la borne, `<racine>\media\(Audio).*`), en boucle | « Musique des jeux » : **jouée** par défaut, pour que la roue ne soit jamais muette à l'installation (à couper pour une borne silencieuse dans une pièce de vie) ; « Volume de la musique » (60 %) |
+| Navigation, jeu sans fichier de musique ou musique coupée | sur la roue, le son de la vidéo du fronton ; sinon la musique tirée de la ROM (musique jouée) ; sinon le son de la vidéo du fond du playfield | « Son des vidéos du front-end » (40 % ; 0 % : muettes, et la musique de la ROM joue) |
 | Chargement | le son de lancement, `(AudioLaunch)`, une fois ; sans lui, le son de la vidéo de chargement | « Volume du lancement » (80 %) |
 | Partie | rien : tout se tait en fondu dès que la fenêtre de jeu de VPX apparaît | — |
 | Attente | comme en navigation, pour la table montrée | « Son en attente » : **coupé** par défaut, ou réduit (30 % du volume) |
 
-- **Un seul son à la fois** : la musique du jeu, sinon le son de la vidéo du plateau ; jamais les deux.
+- **Un seul son à la fois**, le premier qui existe : la musique du jeu (ou de la borne), le son de la vidéo du fronton, la musique tirée de la ROM, enfin le son de la vidéo du plateau ; jamais deux.
   Un écran qui fait écouter des sons (propositions de musique, [Sons de la table](#sons-de-la-table)) fait taire le front-end tant qu'il est ouvert.
-  Les vidéos du fronton, de l'afficheur (DMD ou FullDMD) et du topper sont **toujours muettes**, à dessein : plusieurs vidéos sonores en même temps feraient une cacophonie, et c'est aussi le réglage d'usage de PinUP Popper.
+- **Vidéo du fronton** : un MP4 qui a une piste audio s'entend sur la roue et en attente, quand le fronton est montré (écran de fronton, casque, ou fronton affiché au bureau), au volume « Son des vidéos du front-end ».
+  La fenêtre du playfield joue la piste, calée sur l'image, qui reste muette à son écran (`app/src/fronton-voice.ts`, test `fronton-voice.test.ts`).
+  Les vidéos de l'afficheur (DMD ou FullDMD) et du topper sont **toujours muettes**, à dessein : plusieurs vidéos sonores en même temps feraient une cacophonie, et c'est aussi le réglage d'usage de PinUP Popper.
   Les vidéos de VPinMediaDB n'ont d'ailleurs aucune piste son (`table.mp4` et `dmd.mp4` vérifiés sur la borne) : le son d'un jeu y est un fichier à part, sa musique (`audio`, environ 650 jeux sur 1 150), rangée en `(Audio)`.
-  Un jeu sans musique dont la vidéo du plateau n'a pas de son reste donc **silencieux dans le front-end**, quel que soit « Son des vidéos du front-end », même si son afficheur s'anime (cas de *Guardians of the Galaxy* sur la borne de référence : ni `(Audio)`, ni son dans `(Playfield)` ou `(FullDMD)`, et pas de musique sur VPinMediaDB).
+  Un jeu sans musique dont ni la vidéo du fronton ni celle du plateau n'ont de son reste donc **silencieux dans le front-end**, quel que soit « Son des vidéos du front-end », même si son afficheur s'anime (cas de *Guardians of the Galaxy* sur la borne de référence : ni `(Audio)`, ni son dans `(Playfield)` ou `(FullDMD)`, et pas de musique sur VPinMediaDB).
   Pour l'entendre : lui donner une musique (fiche > « Médias du jeu » > « Musique du jeu » : « Sons de la table » pour en prendre une dans son PuP-Pack, voir [Sons de la table](#sons-de-la-table), ou un fichier `medias\(Audio) <dossier>.mp3`), ou poser une musique de la borne `<racine>\media\(Audio).mp3`, jouée pour tous les jeux qui n'en ont pas ; « Musique des jeux » doit être « jouée ».
   Une table à ROM sans musique reçoit d'elle-même celle de sa ROM ([Musique de la ROM](#musique-de-la-rom)).
 - **Volume d'un jeu** : chaque volume est multiplié par le volume relatif du jeu (fiche > « Médias du jeu » > « Volume de ce jeu », `CyberPinball.medias.volume` du `.info`), sans dépasser le maximum.
@@ -394,9 +408,9 @@ Tous les réglages de la roue des tables sont sur un même écran, **Menu systè
 Ils étaient mêlés au son et au mode attente dans Menu système > Tables > « Son et mode attente », qui garde le son, l'attente, le DMD et les médias.
 Code : [app/src/wheel-settings.ts](../../app/src/wheel-settings.ts) ; tout est gardé dans `<données>\medias.json`, et s'applique aussitôt.
 
-- **« Présentation des tables »** (Start : la liste) : roue Médaillons (par défaut), Bandeau, Minimaliste, Arche, ou la liste des titres (`menuLayout`).
+- **« Présentation des tables »** (Valider : la liste) : roue Médaillons (par défaut), Bandeau, Minimaliste, Arche, ou la liste des titres (`menuLayout`).
 - **« Ordre des tables »**, **« Table au démarrage »** et **« Start sur la roue »** : voir [ci-dessous](#ordre-des-tables-et-table-au-démarrage).
-- **« Logos animés »** (Start : basculer) : **seulement la table choisie** (par défaut) ou **tous** (`wheelMotion`, `selected` ou `all`).
+- **« Logos animés »** (Valider : basculer) : **seulement la table choisie** (par défaut) ou **tous** (`wheelMotion`, `selected` ou `all`).
   Un logo animé (APNG, GIF ou WebP animé) ne s'anime qu'au centre de la roue ; ses voisins montrent sa première image, fixe, et reprennent l'animation en arrivant au centre.
   Au réglage « tous », chacun s'anime comme avant.
   La première image est tirée une fois par logo (`CyberMedia.stillLogo`, [app/renderer/media.js](../../app/renderer/media.js), par `ImageDecoder`, dont l'en-tête suffit à dire si le fichier est animé : un logo fixe n'est lu qu'en partie) et posée sur le logo animé (`attachStill`, [app/renderer/frontend.js](../../app/renderer/frontend.js), classe `.wheel-still`) ; hors du centre, la feuille de style ne dessine plus le logo animé, donc Chromium ne l'anime plus.
@@ -406,20 +420,20 @@ Code : [app/src/wheel-settings.ts](../../app/src/wheel-settings.ts) ; tout est g
   Une image fixe impossible le dit dans la console (« Logo animé : première image impossible »), et toute page de Cyber Pinball qui se voit refuser un contenu par sa politique de sécurité le note dans `<données>\logs\erreurs.txt` (`journalPolicyViolations`, [app/src/uncaught.ts](../../app/src/uncaught.ts)) ; le garde-fou des essais hors écran échoue alors (« politique de sécurité de la page »).
   Preuve dans un vrai Chromium hors écran, avec la vraie page et des APNG animées : [roue-logos-chromium.test.ts](../../packages/core/src/test/roue-logos-chromium.test.ts).
 - **« Couleur de chaque table dans le front-end »** : voir [Couleur de chaque table dans le front-end](#couleur-de-chaque-table-dans-le-front-end).
-- **« Juke-box dans la roue »** (Start : basculer) : le médaillon Juke-box en tête de chaque collection (par défaut), ou masqué (`jukebox`).
-- **« Communauté dans la roue »** et **« Collections dans la roue »** (Start : basculer) : les médaillons Communauté et Collections, affichés par défaut (`community`, `collectionsMedallion`).
+- **« Médaillons de la roue »** : l'ordre des médaillons de la roue et ceux qui sont masqués (par défaut Juke-box, Applications, Jeux, Communauté, Arène, Collections) ; Valider prend un médaillon, les flippers le déplacent (sous le dernier affiché, il est masqué), « Poser ici » le pose, Retour annule.
 
 Les collections que la roue montre se choisissent dans **Menu système > Tables > Collections**.
+Quand une autre table a le même titre, le même fabricant et la même année, la roue écrit la version à côté de « fabricant · année », à la place de l'auteur, pour les distinguer (`namesakeVersion`).
 Tests : [roue-reglages.test.ts](../../packages/core/src/test/roue-reglages.test.ts).
 
 ### Réglages du Juke-box
 
-Tous les réglages du Juke-box sont sur un même écran, **Menu système > Juke-box > Réglages du Juke-box**, juste après la gestion du Juke-box, et aussi en ligne « Réglages du Juke-box » en tête de cette gestion, où Exit ramène (demande du 13/11/2026 : la configuration du Juke-box, pas la gestion de son contenu).
+Tous les réglages du Juke-box sont sur un même écran, **Menu système > Juke-box > Réglages du Juke-box**, juste après la gestion du Juke-box, et aussi en ligne « Réglages du Juke-box » en tête de cette gestion, où Retour ramène (demande du 13/11/2026 : la configuration du Juke-box, pas la gestion de son contenu).
 Code : [app/src/jukebox-settings.ts](../../app/src/jukebox-settings.ts), [packages/core/src/jukebox-audio.ts](../../packages/core/src/jukebox-audio.ts) ; tout est gardé dans `<données>\medias.json` (`jukeboxAudio`, `jukeboxVisualizer`, `jukebox`) et s'applique aussitôt, même au morceau en cours.
 
-- **« Sorties du son »** (Start : la liste) : les sorties de Windows (sans les virtuelles, comme le casque, comme à l'étape « Son »), celle de la borne en tête.
+- **« Sorties du son »** (Valider : la liste) : les sorties de Windows (sans les virtuelles, comme le casque, comme à l'étape « Son »), celle de la borne en tête.
   Sans réglage, le Juke-box joue sur la sortie du front-end (celle du fronton, voir l'étape « Son »), son intact : c'est le réglage d'usine, par le même chemin qu'avant (`setSinkId` seul).
-  Start sur une sortie ouvre son écran :
+  Valider sur une sortie ouvre son écran :
   - **« Juke-box sur cette sortie »** : oui ou non.
     Ajouter une sortie garde celle qui jouait (on ajoute du son, on ne le déplace pas) ; la dernière sortie active ne se coupe pas (grisée, avec sa raison).
   - **« Volume »** : de 0 à 100 %, par rapport aux autres sorties ; le volume général reste celui de la borne (boutons de volume).
@@ -427,8 +441,8 @@ Code : [app/src/jukebox-settings.ts](../../app/src/jukebox-settings.ts), [packag
   - **« Retard »** : de 0 à 200 ms, pour caler une sortie qui sonne avant les autres.
   - **« Écouter cette sortie »** : cinq secondes sur elle seule, avec ses réglages : deux pulsations de basse, un accord, des cymbales, puis tout ensemble, synthétisés sur place (aucun fichier).
   - **« Revenir au réglage d'usine »**, dans la liste, vide `jukeboxAudio`.
-- **« Visualiseur du Juke-box »** (Start : mode suivant) : Pochette, Multicolore, Classique (venu de « Médias, son et attente »).
-- **« Juke-box dans la roue »** : le même réglage que dans Tables > Roue.
+- **« Visualiseur du Juke-box »** (Valider : mode suivant) : Pochette, Multicolore, Classique (venu de « Médias, son et attente »).
+- **« Juke-box dans la roue »** (Valider : afficher ou masquer) : le médaillon Juke-box, le même réglage que dans Tables > Roue > « Médaillons de la roue ».
 
 **Comment le son se partage.**
 Electron n'envoie un élément que sur une sortie, et chaque carte son a sa propre horloge.
@@ -458,12 +472,12 @@ Tests : [jukebox-audio.test.ts](../../packages/core/src/test/jukebox-audio.test.
 
 Trois réglages de **Menu système > Tables > Roue**, gardés dans `<données>\medias.json` (champs `tableOrder` et `startTable`) ; code : [packages/core/src/tableorder.ts](../../packages/core/src/tableorder.ts), appliqué par `app/src/frontend.ts` à chaque lecture des tables.
 
-- **« Ordre des tables »** (Start : la liste des choix) : comment les médaillons se suivent dans la roue, et les titres dans la liste.
+- **« Ordre des tables »** (Valider : la liste des choix) : comment les médaillons se suivent dans la roue, et les titres dans la liste.
   **Par titre** par défaut (de A à Z, comme avant), **dernières jouées d'abord**, **plus jouées d'abord** (d'après `User.LastRun` et `User.StartCount` du `.info`, que Cyber Pinball tient à jour à chaque lancement ; une table jamais jouée passe à la fin), **par année** ou **par fabricant** (puis par année ; inconnu à la fin), ou **mélangé à chaque démarrage** : un ordre tiré au hasard quand la borne démarre, gardé jusqu'au suivant (une table ajoutée en route prend sa place au hasard sans bousculer les autres).
   À égalité, le titre départage.
   Changer d'ordre garde la table choisie.
-- **« Table au démarrage »** (Start : choix suivant) : **la première** dans l'ordre choisi (par défaut, comme avant), **au hasard** (la borne ne s'ouvre pas toujours sur la même table), ou **la dernière jouée** (pour reprendre où l'on s'était arrêté).
-- **« Start sur la roue »** (Start : choix suivant) : **ouvrir la fiche** (par défaut, comme avant), ou **jouer directement** : Start relâché lance la table choisie, sans passer par la fiche.
+- **« Table au démarrage »** (Valider : choix suivant) : **la première** dans l'ordre choisi (par défaut, comme avant), **au hasard** (la borne ne s'ouvre pas toujours sur la même table), ou **la dernière jouée** (pour reprendre où l'on s'était arrêté).
+- **« Start sur la roue »** (Valider : choix suivant) : **ouvrir la fiche** (par défaut, comme avant), ou **jouer directement** : Start relâché lance la table choisie, sans passer par la fiche.
   La fiche reste à deux gestes : Start maintenu 0,7 s (`WHEEL_START_HOLD_MS`, `packages/core/src/tableorder.ts` ; elle s'ouvre sans attendre le relâchement, et un autre bouton pendant l'appui l'annule) et F6 d'un clavier ; les MagnaSave de la borne restent au changement de collection.
   La ligne d'aide dit « Start : jouer · Start tenu : fiche », l'aide-mémoire (H) « Jouer la table choisie » et « Fiche de la table : Start maintenu, ou F6 » ; un clic sur « Start : jouer » ou sur la table au centre joue aussitôt.
   Gardé dans `medias.json` (`wheelStart`).
@@ -480,6 +494,7 @@ Code : [packages/core/src/collections.ts](../../packages/core/src/collections.ts
 - **Les collections**, dans cet ordre : **Toutes les tables** ; **Favoris** ; **Récentes**, les 10 dernières jouées, la plus récente d'abord (d'après `User.LastRun`) ; **Jamais jouées** (ni `User.StartCount` ni `User.LastRun`) ; **Avec mes amis en ligne**, les tables qu'au moins un ami en ligne a dans la même version (ce que le réseau des amis sait déjà de leurs bibliothèques, comme « Jouer avec un ami ») ; puis, sur une borne qui mêle plusieurs logiciels, une par **type de jeu** (**Visual Pinball X**, **Pinball FX** avec la mention « bêta » ; groupe « Types de jeu », `engine:vpx`, `engine:pinballfx`) ; puis une par **fabricant** (de A à Z, « Bally » et « bally » ne font qu'un) et une par **décennie** (« Années 1990 »).
   Chacune garde l'« Ordre des tables » choisi, sauf Récentes.
 - **Le repère** : « ☆ FAVORIS │ 1 / 4 », la collection affichée et la place de la table choisie dedans, à la place de l'ancien compteur.
+  Le compteur ne compte que les tables ; sur un médaillon, la place s'affiche « – ».
   Sur la roue Médaillons, il est dans un encart dessiné sur le dessus du cartouche du titre, en retrait sous la roue : l'arc inférieur passe devant son bord haut (couche du fond de `roues/medaillons.svg`, tirée de `docs/design-system/src/roues/medaillons.svg` par `roues.mjs`).
   Chaque autre roue dessine aussi le sien : sous la lame du Bandeau et sous le filet du Minimaliste, qui passent devant son bord ; sous l'Arche, une petite plaque entre les médaillons et le titre.
   Le compteur ne garde plus sa place sous fabricant · année : au bureau étroit, le titre ne remonte plus jusqu'au repère ; en présentation liste, en tête des lignes.
@@ -487,13 +502,13 @@ Code : [packages/core/src/collections.ts](../../packages/core/src/collections.ts
 - **Changer de collection** : **MagnaSave gauche ou droit** sur la roue, collection précédente ou suivante, appliquée aussitôt, en boucle ; une collection vide est sautée.
   Seul le repère change : aucune liste ne paraît plus par-dessus la roue (retirée le 13/11/2026, le médaillon Collections la remplace).
   À la souris : un clic sur le repère passe à la suivante.
-  Pour voir toutes les collections : le **médaillon Collections** (ci-dessous) ou **Menu système > Tables > Collections**, la même liste aux flippers et à Start.
-- **Le médaillon Collections** (13/11/2026) : dans la roue, après le Juke-box et la Communauté, le dernier des médaillons de tête, juste avant la première table.
+  Pour voir toutes les collections : le **médaillon Collections** (ci-dessous) ou **Menu système > Tables > Collections**, la même liste aux flippers et à Valider.
+- **Le médaillon Collections** (13/11/2026) : dans la roue, par défaut le dernier des médaillons de tête, juste avant la première table.
   Son nom en vert, dessous le nombre de collections et celle que la roue montre.
-  Start (ou un clic au centre de la roue, ou une touche sur le téléphone) ouvre la **liste des collections**, la même que Menu système > Tables > Collections, le curseur sur la collection montrée : Start sur une collection l'affiche sur la roue, sur la table qu'elle retient ; Exit revient au médaillon.
+  Valider (ou un clic au centre de la roue, ou une touche sur le téléphone) ouvre la **liste des collections**, la même que Menu système > Tables > Collections, le curseur sur la collection montrée : Valider sur une collection l'affiche sur la roue, sur la table qu'elle retient ; Retour revient au médaillon.
   On y trouve aussi « Nouvelle collection… », « Gérer mes collections… » et « Boutons des collections ».
   Choisi dans la roue, il montre son **affiche**, comme la Communauté : derrière la roue et au fronton, le nombre de collections et de tables, la collection montrée, quelques autres, et « Start · Choisir une collection ».
-  Il se masque dans Menu système > Tables > Roue (« Collections dans la roue ») ; il disparaît quand le mode invité impose une collection ou ferme le choix des collections.
+  Il se masque dans Menu système > Tables > Roue > « Médaillons de la roue » ; il disparaît quand le mode invité impose une collection ou ferme le choix des collections.
 - **Boutons des collections** : sur l'écran Collections, « Boutons des collections » attend deux appuis, la collection précédente puis la suivante : n'importe quel bouton de la borne (joystick d'une carte Pinscape compris) ou touche du clavier, sauf les flippers, Start et Exit.
   Ils passent avant les MagnaSave ; « Remettre les MagnaSave » les oublie.
   Gardés dans `<données>\collections.json` (champ `keys`).
@@ -509,7 +524,7 @@ Code : [packages/core/src/collections.ts](../../packages/core/src/collections.ts
   La collection active est gardée d'un démarrage à l'autre (`<données>\collections.json`) ; « Table au démarrage » y choisit la table.
 - **Les favoris** : « Ajouter aux favoris » (ou « Retirer des favoris ») sur la fiche d'une table ; une étoile blanche pleine se pose devant le titre, sur la roue comme sur la fiche (jamais en vert ; sa place est gardée hors des favoris, le titre ne bouge pas).
   C'est le champ `User.Favorite` du `.info` (1 ou 0), celui qu'écrivent d'autres frontends : une table reprise d'une autre installation garde son favori, même quand la table d'ici a déjà ses statistiques (`mergeFavorite`, tableimport.ts).
-- **Mode invité** : son écran (Menu système > Ma borne > Démarrage et accès > Mode invité) propose « Tables proposées » : toutes (les MagnaSave restent libres), ou une collection non vide (Start : choix suivant).
+- **Mode invité** : son écran (Menu système > Ma borne > Démarrage et accès > Mode invité) propose « Tables proposées » : toutes (les MagnaSave restent libres), ou une collection non vide (Valider : choix suivant).
   Limité, le front-end verrouillé ne montre qu'elle : le cadenas remplace l'icône du repère, l'aide ne parle plus des MagnaSave, et un MagnaSave ne fait que l'indice « Verrouillé » (porte `menu.collection-locked`).
   Le choix est gardé avec le mode invité (`<données>\mode-invite.json`, champ `collection`) ; au déverrouillage, la collection d'avant revient.
   Ajouter ou retirer un favori est fermé à l'invité (`sheet.favorite`).
@@ -614,6 +629,7 @@ Ce n'est jamais le DMD que la ROM produit en partie : la table ne tourne pas dan
 - **DMD sur la roue, table par table** : fiche de la table > « Gérer la table… » > « DMD sur la roue ».
   Ce réglage ne vaut que pour la roue ; le DMD en partie garde le sien (les deux MagnaSave, [Position du DMD en partie](plugins-de-vpx-backglass-pup-et-dmd.md#position-du-dmd-en-partie)), et l'un ne touche jamais l'autre.
   L'écran de réglage est sur le plateau ; l'écran du DMD montre la table, ses points à la place réglée et un cadre pointillé avec sa légende (taille et position en pixels), en direct.
+  Pendant le réglage, le média FullDMD de la table se voit autour des points dès l'ouverture.
   - **Lignes** : « DMD sur la roue » (affiché ou masqué : masqué, les points ne se dessinent pas et l'écran montre son média seul, le média FullDMD ou rien), « Position horizontale », « Position verticale », « Largeur » et « Hauteur » (chacune seule ; le format se libère), « Format » (4:1 d'abord, puis libre, 3:1, 2:1… ; libre, il dit les proportions du moment et un flipper à gauche rend le 4:1), « Enregistrer pour cette table », « Revenir à la place automatique », « Retour ».
     Une ligne de place se grise, sa raison dite, quand le DMD est masqué.
   - **Boutons** : Start ouvre une ligne ; dans une ligne ouverte, les flippers déplacent ou redimensionnent au pixel (maintenus : plus vite, jusqu'à 64 pixels par pas), les MagnaSave montent et descendent, les flèches et + / − du clavier aussi ; Start valide, Exit annule la ligne.

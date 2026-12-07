@@ -107,7 +107,7 @@ Les rivets et les étoiles brillent à la couleur de la rareté.
   Ses personnes invitées viennent ensuite (« A fait découvrir Cyber Pinball à 3 joueurs », avec leurs avatars).
   Sur son propre profil, la ligne rappelle le barème : « +100 XP par personne invitée, +25 XP à chacun de ses paliers ; badge Ambassadeur dès la première ».
   Tant qu'on n'a invité personne, la section dit « Faites découvrir Cyber Pinball à vos amis », avec ce même barème ; le profil d'un autre joueur n'a pas de section sans personne invitée.
-  Ses **groupes publics** suivent, tels que cette borne les connaît par l'annuaire des groupes (`playerPublicGroups`, [packages/core/src/groups.ts](../../packages/core/src/groups.ts)) : nom, nombre de membres, table de la semaine ; Start ouvre le groupe, ou sa page de l'annuaire avec « Rejoindre ».
+  Ses **groupes publics** suivent, tels que cette borne les connaît par l'annuaire des groupes (`playerPublicGroups`, [packages/core/src/groups.ts](../../packages/core/src/groups.ts)) : nom, nombre de membres, table de la semaine ; Valider ouvre le groupe, ou sa page de l'annuaire avec « Rejoindre ».
   Un groupe privé n'y paraît jamais, ni même leur nombre.
 - **Tableaux de scores** en réseau : une colonne « niveau » entre le nom et le score, une pastille à la couleur du palier, « ? » en pointillés pour un niveau invraisemblable.
 

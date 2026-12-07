@@ -94,6 +94,7 @@ Une partie entre amis, chacun chez soi ? Cyber Pinball relie directement vos bor
 - **Les bruits de la machine.** Un clac de solénoïde quand vous changez de table, une pièce au Start, le knocker quand un record tombe, et la musique de chaque jeu sur la roue.
 - **Ni écran blanc, ni bureau.** Du démarrage à la fin d'une partie, retour au front-end compris, tous les écrans restent couverts. Ctrl+Maj+D les libère quand vous voulez retrouver Windows.
 - **Aussi sur un PC de bureau.** Le playfield s'affiche dans un cadre 9:16 avec la roue et le jeu à côté, et le fronton passe sur un second écran si vous en avez un.
+- **Des jeux aussi (en bêta).** Une entrée « Jeux » dans la roue ouvre Diapason, le jeu de rythme de Cyber Pinball, un catalogue de jeux gratuits et les jeux déjà installés sur le PC, joués avec les boutons de la borne.
 
 <p align="center"><img src="docs/images/fr/live-dmd.webp?v=7a6e43e169" width="760" alt="Le DMD du front-end, dessiné par Cyber Pinball, qui fait défiler le titre du jeu, PRESS START, le meilleur score et l'heure."></p>
 
@@ -145,7 +146,9 @@ Une partie entre amis, chacun chez soi ? Cyber Pinball relie directement vos bor
 - **« Ce qu'il manque pour jouer ».** Un parcours pas à pas : d'une ROM ou d'un fronton manquant jusqu'à la bonne page de téléchargement, puis l'installation de ce que vous avez récupéré, et enfin « Jouer ». Seules la table et sa ROM sont indispensables ; le reste est proposé en bonus.
 - **Chaque fichier trouve sa place.** Cyber Pinball reconnaît un fichier téléchargé à son contenu (table, fronton, ROM, PuP-Pack, couleurs du DMD, sons, musique…) et le range dans la bonne partie du jeu, même si vous attendiez autre chose. Depuis les « Parties du jeu » d'une table, vous pouvez ajouter, remplacer, réaffecter ou retirer chacune d'elles.
 - **Les règles trouvées toutes seules.** Le prospectus et les règles forment un livret qu'on feuillette aux flippers : la carte et le texte rangés dans la table par son auteur, une feuille de règles publique pour plus de 800 machines, une vidéo d'explication à ouvrir sur le téléphone.
+- **Les règles et les réglages à portée de bouton (en bêta).** Les règles s'affichent en pleine partie, mise en pause le temps de la lecture ; les réglages de la ROM (billes, tilt, extra balls, langue) se changent depuis la fiche des tables prises en charge, sans menu de service.
 - **Un diagnostic des tables.** « Diagnostiquer et réparer » explique simplement pourquoi une table ne fonctionne pas et répare ce qui peut l'être : une ROM dans le mauvais dossier, un PuP-Pack que le script de la table laisse éteint ou auquel il manque des fichiers, un fronton sur le mauvais écran.
+- **Des tables à jour (en bêta).** Une pastille signale les tables dont une nouvelle version est sortie chez VPS ; rien n'est téléchargé d'office.
 - **Une seule bibliothèque de ROM.** Chaque ROM n'est stockée qu'une fois, puis liée physiquement dans chaque table qui en a besoin.
 - **Des PuP-Packs qui fonctionnent.** L'option du pack est choisie en fonction de vos écrans, le pack est vérifié avant chaque partie, et ses défauts connus (images enregistrées sous un nom de vidéo, noms de fichiers accentués, vidéos déclenchées par le DMD) sont corrigés, quel que soit le pack.
 - **Des téléchargements qui reprennent** le lendemain si la connexion coupe, et qui vous ramènent d'un geste à l'écran d'où vous étiez parti. Cyber Pinball ne télécharge jamais de tables ni de ROM de lui-même : c'est vous qui choisissez, sur les sites de leurs auteurs.

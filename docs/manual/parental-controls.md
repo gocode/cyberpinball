@@ -4,7 +4,7 @@
 
 Optional, off by default: System menu > My cabinet > Contrôle parental (Parental controls).
 There you choose a four-digit PIN, then protect whole collections or tables one by one.
-- **Entering the code**: on the cabinet, the flippers scroll the digit from 0 to 9, Start confirms a digit, Exit cancels.
+- **Entering the code**: on the cabinet, the flippers scroll the digit from 0 to 9, Confirm accepts a digit, Back cancels.
   After five mistakes, you must wait a minute between tries, even after a restart.
   The code is never stored in clear (scrypt hash with a random salt).
 - **What is protected**: a protected collection covers all its tables, also in All, Favourites, Recent or another collection.

@@ -68,10 +68,10 @@ export interface NewsItem {
 /** Les nouveautés, la plus récente d'abord. */
 export const NEWS: readonly NewsItem[] = [
   {
-    // Règles de la table pendant la partie (06/12/2026). Date à poser au jour de la version finale.
+    // Règles de la table pendant la partie (06/12/2026).
     id: 'regles-en-partie',
     beta: true,
-    date: '2026-12-06',
+    date: '2026-12-07',
     version: '0.2.6',
     get title() { return t('Les règles en pleine partie'); },
     get detail() { return t('Un bouton met la partie en pause et affiche les règles de la table, sur le backglass ou le plateau.'); },
@@ -87,10 +87,10 @@ export const NEWS: readonly NewsItem[] = [
   },
   {
     // Réglages de la ROM (06/12/2026) : « Reprendre tes tables sans les dupliquer » (0.2.1) sort de la
-    // liste pour la garder à 24. Date à poser au jour de la version finale.
+    // liste pour la garder à 24.
     id: 'reglages-rom',
     beta: true,
-    date: '2026-12-06',
+    date: '2026-12-07',
     version: '0.2.6',
     get title() { return t('Les réglages de la machine, table par table'); },
     get detail() { return t('Billes, tilt, extra balls, langue : les réglages de la ROM se changent depuis la fiche, sans menu de service.'); },
@@ -105,10 +105,10 @@ export const NEWS: readonly NewsItem[] = [
   },
   {
     // Mises à jour des tables (05/12/2026) : « Autres versions de VPX » (0.2.0) sort de la liste pour
-    // la garder à 24. Date à poser au jour de la version finale.
+    // la garder à 24.
     id: 'mises-a-jour-tables',
     beta: true,
-    date: '2026-12-05',
+    date: '2026-12-07',
     version: '0.2.6',
     get title() { return t('Tes tables à jour'); },
     get detail() { return t('Une pastille signale les tables dont une nouvelle version est sortie chez VPS, sans rien télécharger.'); },
@@ -124,10 +124,10 @@ export const NEWS: readonly NewsItem[] = [
   },
   {
     // Colorisation du DMD (05/12/2026) : « La Communauté dans ton téléphone » (0.2.0) sort de la liste
-    // pour la garder à 24. Date à poser au jour de la version finale.
+    // pour la garder à 24.
     id: 'colorisation-dmd',
     beta: true,
-    date: '2026-12-05',
+    date: '2026-12-07',
     version: '0.2.6',
     get title() { return t('Ton DMD en couleurs'); },
     get detail() { return t('Des tables passent en couleurs : la colorisation Serum ou PIN2DMD se cherche depuis leur fiche.'); },
@@ -141,11 +141,10 @@ export const NEWS: readonly NewsItem[] = [
     reach: { kind: 'sheet', part: 'colors' },
   },
   {
-    // Jeux (04/12/2026) : « Ton compte te suit » (0.2.0) sort de la liste pour la garder à 24. Date à
-    // poser au jour de la version finale.
+    // Jeux (04/12/2026) : « Ton compte te suit » (0.2.0) sort de la liste pour la garder à 24.
     id: 'jeux',
     beta: true,
-    date: '2026-12-04',
+    date: '2026-12-07',
     version: '0.2.6',
     get title() { return t('Des jeux sur la borne'); },
     get detail() { return t('Une entrée Jeux dans la roue : des jeux gratuits et les tiens, joués avec les boutons de la borne.'); },

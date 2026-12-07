@@ -29,7 +29,8 @@ What the phone drives follows what the cabinet shows (`RemoteMode`): the site pa
   In full screen, the first Back leaves full screen, the next one steps back through the screens (`telephone-retour.js`; test: `telephone-retour.test.ts`).
 - **The top bar's ⋮ menu**: the keyboard when the cabinet is waiting for input, "Retours et propositions" (Feedback and ideas, opened at the cabinet), "Nous suivre" (Follow us), sending a file, the Home screen, full screen on Android, then "Déconnecter ce téléphone" (Disconnect this phone).
   "Follow us" is a list of links there (the Facebook page in the cabinet's language, the video tutorials on YouTube, GitHub) that the phone opens itself, with no QR code: you are already on the phone (see "Follow us" in [Feedback and ideas](feedback-and-ideas.md#feedback-and-ideas)).
-- **Typing**: when the menu opens its on-screen keyboard (title search, player name, configuration name, Art-Net node address, LED count…), the phone opens its keyboard panel **with the cabinet's text** (never a password: the menu asks for none); what is typed replaces that text (`library.ts`, `remoteSet`), a number keeps its digits.
+- **Typing**: when the menu opens its on-screen keyboard (title search, player name, configuration name, Art-Net node address, LED count…), the phone opens its keyboard panel **with the cabinet's text**; what is typed replaces that text (`library.ts`, `remoteSet`), a number keeps its digits.
+  A password (the Cyber Pinball account one) is hidden behind dots; an eye next to the field shows it while you check it.
   "Valider" (Confirm) is Enter, "Annuler" (Cancel) is Exit.
   If the text changes at the cabinet meanwhile, the phone takes it over.
   Nothing typed goes into the log.

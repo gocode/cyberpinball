@@ -38,17 +38,19 @@ Tests load a dependency file by its package name (`require('hyperdht/testnet.js'
 Before compiling, `npm run build` also removes, through [scripts/sorties-orphelines.mjs](../../scripts/sorties-orphelines.mjs), the `dist\` files whose source was deleted or renamed: `tsc -b` never deletes them, and `npm test` still ran a removed test left in `dist\test\` (`--verifier` lists them without removing anything).
 
 The keys are those of the cabinet buttons, recorded at the first step of the wizard ("Boutons" (Buttons), see below).
-Until that step has been done, they are the ones cabinet encoders send by default:
+Until that step has been done, they are the ones cabinet encoders send by default.
+With no table at all, the front-end arrives on the wheel with its medallions and an "Ajouter une table" (Add a table) entry in place of the tables: Confirm opens adding.
+The default keys:
 
 | Button | Default key | Setup wizard | Table menu |
 | --- | --- | --- | --- |
 | Left / right flipper | Left / right Shift | Change screen; sound: backglass / playfield | Choose a table |
-| Start | 1 | Confirm; sound: both | The table's game page; or the game, setting "Start sur la roue : jouer directement" (Start on the wheel: play right away; the game page on a held Start, or F6 on a keyboard) |
-| Exit | Esc | Skip a role, start over; sound: no role; buttons: skip an optional button | Menu: back, VPX settings, buttons, quit |
-| (keyboard) | arrows, Enter, Esc | Like the flippers, Start, Exit | Like the flippers, Start, Exit |
+| Confirm (Start by default) | 1 | Confirm; sound: both | The table's game page; or the game, setting "Valider sur la roue" (Confirm on the wheel) on "jouer directement" (play right away; the game page on a held Confirm, or F6 on a keyboard) |
+| Back (Exit by default) | Esc | Skip a role, start over; sound: no role; buttons: skip an optional button | Menu: back, VPX settings, buttons, quit |
+| (keyboard) | arrows, Enter, Esc | Like the flippers, Confirm, Back | Like the flippers, Confirm, Back |
 | (keyboard) | Tab | Button: refused (reserved) | System menu, from anywhere in the menu; then Tab / Shift+Tab to move through it |
 | (mouse) | ⚙ top right | | System menu |
-| (mouse) | "‹" and the name of the screen it leads to, above the title | | Like Exit, in every submenu, on the game page and in the VPX settings |
+| (mouse) | "‹" and the name of the screen it leads to, above the title | | Like Back, in every submenu, on the game page and in the VPX settings |
 | (keyboard) | H | | Show the controls |
 | (keyboard) | R | | VPX settings |
 | (keyboard) | Backspace | Previous step | |
@@ -66,12 +68,12 @@ The keys shown are read where the shortcut is defined: this cabinet's interface 
 A joystick button is not shown (its name does not fit in a key).
 Art direction model: `LigneMenu`, `.cp-shortcut`.
 
-**Back at the top of the screen**: every menu screen (system menu, game page, diagnosis, adding, catalog, media, configurations…) has, above its title, a button that does what Exit does; with the mouse, no need to go down to the bottom of the list to find "Retour" (Back).
+**Back at the top of the screen**: every menu screen (system menu, game page, diagnosis, adding, catalog, media, configurations…) has, above its title, a button that does what the Back button does; with the mouse, no need to go down to the bottom of the list to find "Retour" (Back).
 It **names the screen it leads to**: "‹ Neon Abyss" (the game page), "‹ Gérer la table" (Manage the table), "‹ Téléchargements" (Downloads), "‹ Menu des tables" (Table menu: the wheel, or the list of titles).
 The destination is read from the trail of screens gone through (`BackTrail`, [packages/core/src/backtrail.ts](../../packages/core/src/backtrail.ts)): each screen shown is added to it, and coming back to one of them, through its back button or through an action that reopens it (save, cancel), cuts what follows.
-A back that lands somewhere other than where its button said is learnt for the next time and written to the log ("Retour de « … » : le bouton annonçait « … », arrivé sur « … »"), so that the screen declares its destination; Exit, a click on the button, Start or a click on the back action all check it.
+A back that lands somewhere other than where its button said is learnt for the next time and written to the log ("Retour de « … » : le bouton annonçait « … », arrivé sur « … »"), so that the screen declares its destination; the Back button, a click on the on-screen button, Confirm or a click on the back action all check it.
 A back action that says something other than going back ("Annuler" (Cancel), "Retour sans enregistrer" (Back without saving)) keeps its label; At the bottom of the list, a plain "Retour" (Back) also names its destination ("Retour : Menu système" (Back: System menu)), and "Retour à la fiche" (Back to game page) that actually leads to "Gérer la table" becomes "Retour : Gérer la table" (Back: Manage the table).
-In the list of a two-zone screen, where Exit moves to the actions instead of going back, the button shows **"Exit : actions"** (the circled key) and a click does the same.
+In the list of a two-zone screen, where Back moves to the actions instead of going back, the button shows **"Retour · actions"** (Back · actions) (the circled key) and a click does the same.
 It does not appear when the back action is the only one on the screen (a message and its "Continuer" (Continue)).
 Every screen described by `Built` (`app/src/library.ts`) gets it from its `back` field, which is mandatory: a new screen cannot forget it (`backLabel`, renderer action `back`, `.lib-back` in `app/renderer/library.*`).
 The on-screen keyboard covers it without removing it, so that the page does not jump.
@@ -79,3 +81,4 @@ The VPX settings have their own under the brand: "‹ Retour aux sections" (Back
 Tests: [retour-nomme.test.ts](../../packages/core/src/test/retour-nomme.test.ts).
 
 During a game, the keys are those written in VPX's `[Input]` section (shown again on the loading screen on a desktop, and in the reminder, H key): by default Shift for the flippers, Enter for the plunger, 5 for a credit, 1 for Start, Esc to quit (VPX 10.8.1 quits as soon as it is pressed), P to pause (pressing it again resumes the game), and both MagnaSave buttons together (without them, Credit and Start) for the in-game settings: the DMD position, then VPX's menu, where the other screens are placed ("DMD position during a game", "Adjusting the display during a game").
+When the flippers are joystick buttons but a MagnaSave is still a keyboard key, both gestures are accepted and the screen announces Credit and Start.

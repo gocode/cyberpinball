@@ -3,6 +3,7 @@
 ## Game parts
 
 A game is made of **parts**: the table (`.vpx`), the backglass (`.directb2s`), the ROM, the PuP-Pack, the DMD colours (Serum, VNI), the remastered sounds, the music, the point of view (`.pov`), its own settings (`.ini` named like the table), the topper and the menu media.
+The colours line is called "Colorisation du DMD" (DMD colorization): its screen lists the accepted formats (Serum, PIN2DMD `.pal` and `.vni`, or `.pac`), the search recognises `.pac` files too, and each proposal from the table database shows its format, Serum or Pin2DMD.
 The same parts are used everywhere: the waiting list (`NeedKind`, `PART_KINDS` in `packages/core/src/acquisition.ts`), the page of an installed table (`GAME_PARTS`, `installedParts` in `packages/core/src/gameparts.ts`) and Downloads.
 
 - **On reception**: each file goes to the part its content says, added to the game if needed, several parts at once for a complete archive; a file of another nature never blocks installing what is ready (see [Adding a table](adding-a-table-the-funnel-the-catalog-recuperer.md#adding-a-table-the-funnel-the-catalog-récupérer-waiting-list)).

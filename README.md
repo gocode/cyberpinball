@@ -94,6 +94,7 @@ Your cabinet is no longer an island. Cyber Pinball links cabinets directly to ea
 - **Sounds of the machine.** A solenoid click when changing table, a coin on Start, the knocker when a high score falls; and each game's music on the wheel.
 - **Never a white flash, never the desktop.** From start-up to the end of a game and back, every screen stays covered; Ctrl+Shift+D frees all of them when you want Windows back.
 - **On a desk PC too.** The playfield in a 9:16 frame, the wheel and the game beside it, the backglass on a second monitor if you have one.
+- **Other games too (beta).** A "Games" entry on the wheel opens Diapason, Cyber Pinball's rhythm game, a catalogue of free games and the games already installed on the PC, all played with the cabinet buttons.
 
 <p align="center"><img src="docs/images/en/live-dmd.webp?v=7a6e43e169" width="760" alt="The menu's live DMD drawn by Cyber Pinball: the game title, PRESS START, the top high score and the clock, in turn."></p>
 
@@ -145,7 +146,9 @@ Your cabinet is no longer an island. Cyber Pinball links cabinets directly to ea
 - **"What's missing to play".** A step-by-step path, from a missing ROM or backglass to the right download page, then the install of what you fetched, ending on "Play". Only the table and its ROM are required; the rest is offered as extras.
 - **Every file goes where it belongs.** A file you download is recognised by its content (table, backglass, ROM, PuP-Pack, DMD colours, sounds, music…) and filed into that part of the game, even when something else was expected. A table's "Game parts" lets you add, replace, reassign or remove each part.
 - **Rules found on their own.** The flyer and the rules make one booklet you leaf through with the flippers: the card and text the author stored in the table, a public rule sheet for more than 800 machines, an explanation video to open on your phone.
+- **Rules and machine settings a button away (beta).** The rules open in the middle of a game, paused while you read; the ROM settings (balls, tilt, extra balls, language) are changed from the game page of supported tables, without the service menu.
 - **Table diagnosis.** "Diagnose and fix" explains in plain words why a table fails, and repairs what it can: a ROM in the wrong folder, a PuP-Pack its script keeps switched off or that is missing files, a backglass on the wrong screen.
+- **Tables kept up to date (beta).** A badge flags the tables that have a new version on VPS; nothing is downloaded on its own.
 - **A shared ROM library.** Each ROM stored once, hard-linked into every table that uses it.
 - **PuP-Packs that just work.** The pack option is chosen from your screens, the pack is checked before each game, and known pack problems (images under a video name, accented file names, videos triggered by the DMD) are fixed for every pack.
 - **Downloads that resume** the next day if the connection drops, and bring you back in one move to the screen you started from. Cyber Pinball never downloads tables or ROMs on your behalf: you choose, from their authors' sites.

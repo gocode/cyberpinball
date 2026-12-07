@@ -4,7 +4,7 @@
 
 Facultatif, désactivé au départ : Menu système > Ma borne > Contrôle parental.
 Tu y choisis un code PIN à quatre chiffres, puis tu protèges des collections entières ou des tables une par une.
-- **Saisie du code** : sur la borne, les flippers font défiler le chiffre de 0 à 9, Start valide un chiffre, Exit annule.
+- **Saisie du code** : sur la borne, les flippers font défiler le chiffre de 0 à 9, Valider confirme un chiffre, Retour annule.
   Après cinq erreurs, il faut attendre une minute entre les essais, même après un redémarrage.
   Le code n'est jamais stocké en clair (empreinte scrypt avec un sel aléatoire).
 - **Ce qui est protégé** : une collection protégée couvre toutes ses tables, aussi dans Toutes, Favoris, Récentes ou une autre collection.

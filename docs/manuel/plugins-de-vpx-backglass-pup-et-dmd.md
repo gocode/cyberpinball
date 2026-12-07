@@ -23,7 +23,7 @@ Clés écrites (`vpxSettingsFor` et `vpxPluginDefaults` dans `packages/core/src/
 | `[Plugin.B2S] ScoreViewDMDOverlay`, `ScoreViewDMDAutoPos` | 1 et 1 si le rôle DMD existe et n'est pas un DMD seul. Le FullDMD d'un .directb2s passe devant ScoreView : sans incrustation, on ne verrait que son cadre. La position du DMD est cherchée dans l'image | non, proposées si la clé est vide |
 | `[Plugin.DMDUtil] Enable`, et `ZeDMD`, `PIN2DMD` ou `Pixelcade` | 1 pour le DMD réel reconnu ou réglé sur « oui », 0 pour un modèle réglé sur « non » ; rien sans DMD réel ni choix | oui |
 | `[Plugin.DMDUtil] ZeDMDWiFiEnabled`, `ZeDMDWiFiAddr` | le ZeDMD en wifi de « DMD réel » : 1 et son adresse, ou 0 une fois coupé ; rien tant qu'il n'a jamais été réglé | oui |
-| `[Plugin.DMDUtil] DMDServer`, `DMDServerAddr`, `DMDServerPort` | 1, `127.0.0.1` et `6789` quand le serveur du DMD tient l'afficheur (« Image du front-end », ou un PIN2DMD allumé), avec `ZeDMD`, `PIN2DMD`, `Pixelcade` et `ZeDMDWiFiEnabled` à 0 (le serveur seul ouvre le matériel) ; 0 sinon, et VPX ouvre le DMD lui-même ; rien tant que l'image du front-end n'a jamais été réglée et qu'aucun PIN2DMD n'est allumé | oui |
+| `[Plugin.DMDUtil] DMDServer`, `DMDServerAddr`, `DMDServerPort` | 1, `127.0.0.1` et `6789` quand le serveur du DMD tient l'afficheur (« Image du front-end », ou un PIN2DMD ou un PinDMD3 allumé), avec `ZeDMD`, `PIN2DMD`, `Pixelcade` et `ZeDMDWiFiEnabled` à 0 (le serveur seul ouvre le matériel) ; 0 sinon, et VPX ouvre le DMD lui-même ; rien tant que l'image du front-end n'a jamais été réglée et qu'aucun PIN2DMD ni PinDMD3 n'est allumé | oui |
 | `[Plugin.PinMAME] PinMAMEPath` | `<racine>\pinmame`, s'il contient `roms` | non, proposée si la clé est vide |
 | `[Plugin.PinMAME] Cheat` | 1 si le plugin PinMAME est activé. Sans lui, une ROM WPC (Williams et Bally, 1990-1999) refait son test de mémoire, « TESTING… », avant chaque partie ; activé, PinMAME saute ce contrôle (`wpc.c`, `MACHINE_INIT`). Règles et scores inchangés. Réglage « Démarrage rapide des ROM » de l'onglet « Essentiels » | non, proposée si la clé est vide |
 | `[Plugin.Serum] SerumPath`, `[Plugin.VNI] VniPath` | `<racine>\pinmame\altcolor`, s'il contient un `<rom>\<rom>.cRZ` ou `.cROMc` (Serum), `.pal` ou `.vni` (VNI) | non, proposées si la clé est vide |
@@ -41,6 +41,7 @@ Identifiants reconnus (`HARDWARE_DMD_IDS`) :
 | ZeDMD | `303A:1001` (ESP32-S3), `1A86:55D3` (CH343) ; `1A86:7523` (CH340) et `10C4:EA60` (CP210x), convertisseurs courants signalés « à confirmer » | filtre de détection automatique de libzedmd (`ZeDMDComm.cpp`) |
 | PIN2DMD | `0314:E457` | libdmdutil (`PIN2DMD.cpp`) |
 | Pixelcade | `1B4F:0008` (carte IOIO-OTG) | firmware IOIO ; libdmdutil la reconnaît à sa réponse « IOIO » |
+| PinDMD v3 | aucun identifiant connu : jamais reconnu seul (voir « PinDMD v3 : piloté par le serveur du DMD », plus bas) | firmware « rev-vpin-… » lu sur le port série |
 
 DMDUtil cherche lui-même le port : Cyber Pinball n'écrit ni `ZeDMDDevice` ni `PixelcadeDevice`.
 Débranché, le DMD garde ses clés telles quelles.
@@ -59,6 +60,7 @@ La prise en charge reste en bêta tant que des bornes équipées ne l'ont pas co
   Sauf quand ce pont USB-série courant est sans doute autre chose, une Wemos D1 ou un ESP32 de LED adressables par exemple (`zedmdDoubt`) : il n'a pas répondu comme un ZeDMD à la dernière partie (« handshake response error » dans `vpinball.log`), le Cabinet.xml de DOF le donne à un contrôleur, ou des LED adressables du configtool attendent encore leur contrôleur (voir [LED et retours (DOF)](led-et-retours-dof.md#led-et-retours-dof)).
   Il n'est alors pas allumé d'office : l'écran le montre pour ce qu'il est (« COM3 : pont USB-série, pas un ZeDMD », « ZeDMD pas allumé d'office ») et dit pourquoi dans les points à vérifier.
   Un port qui a répondu comme un ZeDMD à la dernière partie reste allumé, et « ZeDMD : oui » passe outre.
+  Quand ce port est celui de tes LED, un `ZeDMD = 1` resté dans `VPinballX.ini` est coupé aussi : DMDUtil ne va pas chercher un DMD sur la carte des LED, ce qui les laisserait éteintes en partie.
 - **ZeDMD en wifi** : invisible pour l'USB.
   Start demande son nom ou son adresse IP (`zedmd-wifi.local` sans réglage, nom de libzedmd) ; vide, le wifi est coupé et l'adresse gardée. libdmdutil l'ouvre même sans `ZeDMD = 1` (`DMD::FindDisplays`).
 - **Pilotes**, lus sans rien ouvrir : le service du pilote (`Service` du registre) et le code du Gestionnaire de périphériques (`CM_Get_DevNode_Status`).
@@ -95,11 +97,11 @@ Le front-end et VPX lui envoient leurs images tour à tour (`app/src/dmd-server.
   Le serveur appelle les classes C++ de la DLL, et une autre version de libdmdutil peut changer leur disposition en mémoire sans changer ses fonctions : seule l'empreinte le dit sûrement.
   La DLL reconnue est ensuite chargée à la demande depuis le dossier passé par `-d`, et toutes ses fonctions sont liées avant de chercher un DMD : une DLL absente arrête le serveur avec le code 3, une fonction manquante avec le code 4, sans fenêtre d'erreur de Windows.
   `--verifier` fait ces contrôles seuls et donne l'empreinte (`node scripts/dmdserver.mjs --verifier --vpx <dossier de VPX>`).
-- **Lancement** : au démarrage du front-end, après un choix de « DMD réel » et au retour d'une partie, avec « Image du front-end : oui » et au moins un DMD allumé (reconnu, réglé sur « oui », ou ZeDMD en wifi) ; et toujours pour un PIN2DMD allumé, même sans l'image du front-end.
+- **Lancement** : au démarrage du front-end, après un choix de « DMD réel » et au retour d'une partie, avec « Image du front-end : oui » et au moins un DMD allumé (reconnu, réglé sur « oui », ou ZeDMD en wifi) ; et toujours pour un PIN2DMD ou un PinDMD3 allumé, même sans l'image du front-end.
   `dmdserver.ini` (dossier des données) reprend les choix par modèle : Serum et PuP restent éteints (`AltColor = 0`, `PUPCapture = 0`), car VPX envoie ses images déjà colorées.
   `-w` : le serveur attend le DMD plutôt que de s'arrêter, mais 20 secondes au plus (`FIND_TIMEOUT_MS`).
   Sans afficheur trouvé dans ce délai, il est arrêté et ne se relance pas de lui-même : VPX ouvre alors le DMD lui-même, et ne doit pas le trouver pris par un serveur qui cherche encore.
-  L'écran « DMD réel » et la Santé le disent (« Le serveur du DMD ne trouve pas l'afficheur (aucune réponse en 20 s) »), avec la cause trouvée par la sonde du PIN2DMD, sinon le conseil d'envoyer un rapport ; VPX reprend le DMD lui-même pendant les parties, sauf un PIN2DMD, qui reste noir.
+  L'écran « DMD réel » et la Santé le disent (« Le serveur du DMD ne trouve pas l'afficheur (aucune réponse en 20 s) »), avec la cause trouvée par la sonde du PIN2DMD, sinon le conseil d'envoyer un rapport ; VPX reprend le DMD lui-même pendant les parties, sauf un PIN2DMD ou un PinDMD3, qui reste noir.
   Avant une partie que VPX pilote lui-même (`DMDServer = 0`), le serveur est toujours arrêté et sa fin attendue (`handDmdToVpx`) : le système rend la carte à sa sortie.
   S'il s'arrête (DMD débranché, plantage), il est relancé 2 s plus tard.
   Après un code 3 ou 4, il ne l'est plus : la raison est affichée dans « DMD réel » et dans la santé de la borne.
@@ -129,6 +131,13 @@ Sans serveur (programme absent, autre version de VPX, aucun afficheur trouvé en
 Une ouverture qui échoue relâche tout, et le serveur réessaie une seconde plus tard.
 Le journal du front-end dit pourquoi, avec le code de libusb, sur une ligne « dmdserver : PIN2DMD : … », écrite de nouveau seulement quand la cause change : aucune carte 0314:E457 vue, ouverture refusée, interface 0 déjà prise ou refusée, nom de carte inconnu (avec le nom lu) ou illisible.
 Une carte ouverte y est notée avec son nom, sa taille et l'ordre des couleurs lu, puis la première image envoyée.
+
+**PinDMD v3 : piloté par le serveur du DMD (bêta).**
+Le PinDMD v3 est le quatrième afficheur pris en charge ; le module DMD de VPX 10.8.1 ne le connaît pas, le serveur du DMD le pilote donc lui-même, en partie et dans le front-end ([packages/dmdserver/src/pindmd3.h](../../packages/dmdserver/src/pindmd3.h)).
+Il n'a pas d'identifiant USB connu et n'est jamais reconnu seul : dans « DMD réel », mets « PinDMD3 » sur « oui ».
+Le serveur cherche alors sur les ports série la carte dont le firmware répond, un essai toutes les 10 s, et son journal dit pourquoi aucun ne répond.
+Ferme d'abord Popper et dmdext : un seul programme à la fois tient le port.
+Cette prise en charge n'a pas été essayée sur un vrai PinDMD v3 (seul le format des images est vérifié) : si tu en as un, essaie et dis-le-nous.
 
 ### Plusieurs rôles sur un écran : zones
 
@@ -174,6 +183,7 @@ Ce que montre l'écran, FullDMD ou DMD seul, se dit une fois pour toutes ([Écra
   Lignes : la zone (n'importe quel rôle), son écran (« Aucun écran » pour un rôle annexe), le format conservé (Libre, 16:9, 16:10, 4:3, 5:4, 21:9, 4:1, 9:16, 3:4), le plein écran (avec un format verrouillé : la plus grande zone à ce format, centrée), la position horizontale et verticale, la largeur, la hauteur, la taille précise, la position précise, le placement au-dessus, en dessous, à gauche ou à droite d'un autre rôle du même écran (réduit, format gardé, s'il manque de la place), l'alignement sur un bord ou au centre, l'aimantation et « Annuler les changements ».
   Position et taille sont libres au pixel près sur tout l'écran ; une zone n'en sort jamais et garde au moins 16 px de côté.
   Ouverte depuis le front-end, l'étape commence sur la ligne « Zone » ; dans l'assistant, sur « Terminer ».
+  Quand un écran configuré n'est pas branché, l'éditeur le nomme et dit quoi faire (le rebrancher ou en choisir un autre) ; sa zone enregistrée est gardée.
   Le panneau se range en haut ou en bas, à l'opposé de la zone choisie quand elle est sur son écran.
   - **Aux boutons** : flippers pour choisir une ligne, Start pour l'ouvrir, flippers pour régler au pixel près (aperçu immédiat ; maintenus, ils accélèrent jusqu'à 64 px par cran), Start pour valider, Exit pour annuler.
   - **Au clavier** : flèches pour déplacer la zone (ligne fermée) ou régler dans les deux sens ; chiffres puis Entrée pour la taille précise (la largeur seule quand un format est verrouillé) et pour la position précise (X, puis Y).
@@ -249,7 +259,9 @@ Code : [fulldmdframe.ts](../../packages/core/src/fulldmdframe.ts), [fulldmdtable
   Sinon rien ne change : la fenêtre du DMD garde toute sa zone.
 - **Pendant la partie** : la fenêtre du front-end sur l'écran du DMD garde l'habillage (`momentScreen`, `dressed`), figé, ou animé si « Médias pendant la partie » est sur « animés » ; sur « éteints » aussi, puisqu'il fait partie de l'afficheur.
   Le DMD du jeu s'inscrit dans le cadre, la fenêtre de VPX par-dessus.
-- **Réglage fin** : en partie, les deux MagnaSave > « Position du DMD » (ci-dessous), ou menu de VPX > « Display Settings » > « ScoreView Display » : position et taille au pixel près, puis « Save as Table Override ».
+- **Score déjà sur le FullDMD** : quand le `.directb2s` d'une table à ROM affiche lui-même le score et les messages sur son image FullDMD (*Back to the Future*, par exemple), le DMD de VPX ne les redessine pas par-dessus ([b2sdmd.ts](../../packages/core/src/b2sdmd.ts)).
+  Cyber Pinball coupe « DMD dans le cadre du FullDMD » avant la partie, dans le `.ini` de cette table seulement ; si tu le remets sur « Oui » pour elle, ton choix est gardé.
+- **Réglage fin** : en partie, les deux MagnaSave > « Réglages du DMD » (ci-dessous), ou menu de VPX > « Display Settings » > « ScoreView Display » : position et taille au pixel près, puis « Save as Table Override ».
   Une place qui n'est plus celle que Cyber Pinball a écrite est celle de l'utilisateur : elle n'est plus jamais touchée.
   Le diagnostic la montre (« Écrans placés pour cette table ») ; « Revenir à la disposition générale » la retire, et le cadre trouvé revient à la partie suivante.
 - **Détection** : le diagnostic signale « Le DMD cacherait l'habillage FullDMD » (`fullDmdHidden`, avertissement) quand la place du DMD réglée pour la table recouvre au moins la moitié de l'habillage (`dressCoverage` ; `ScoreViewFullScreen = 1`, par exemple) ; la correction pose le DMD dans le cadre.
@@ -297,7 +309,8 @@ Deux cas sont réglés avant la partie, sans modifier la table.
 ### Position du DMD en partie
 
 Déplacer le DMD en partie restait compliqué, le menu de VPX mêlant ses nombreux réglages (dont celui du FullDMD) sans dire à quoi ils servent.
-Pendant une partie, les deux MagnaSave ensemble (sans eux, Crédit et Start ; Ctrl gauche et Ctrl droit au clavier) ouvrent désormais les **réglages en partie** de Cyber Pinball, « Position du DMD » en tête, avant tout le reste.
+Pendant une partie, les deux MagnaSave ensemble (sans eux, Crédit et Start ; Ctrl gauche et Ctrl droit au clavier) ouvrent les **réglages en partie** de Cyber Pinball ; la position du DMD est dans leur sous-menu « Réglages du DMD » (voir [Menu en cours de partie](lancement-d-une-partie.md#menu-en-cours-de-partie)).
+Quand les flippers sont des boutons du joystick mais qu'un MagnaSave est resté une touche du clavier, les deux gestes sont acceptés et l'écran annonce Crédit et Start.
 Code : [dmdplace.ts](../../packages/core/src/dmdplace.ts) (places, `.ini` de la table, menu), [app/src/in-game-menu.ts](../../app/src/in-game-menu.ts) (combinaison, fenêtres, fenêtre de VPX), page [app/renderer/in-game-menu.html](../../app/renderer/in-game-menu.html).
 
 - **Ce qui bouge** : le DMD, c'est-à-dire la fenêtre « Visual Pinball Score View » de VPX 10.8.1 ([ScoreView]), où le plugin ScoreView dessine les points de la ROM, de FlexDMD ou d'UltraDMD.
@@ -307,7 +320,7 @@ Code : [dmdplace.ts](../../packages/core/src/dmdplace.ts) (places, `.ini` de la 
   À la sortie, VPX reprend le premier plan, et la partie.
 - **La combinaison** est lue par Cyber Pinball, VPX au premier plan : touches du clavier par `GetAsyncKeyState` (`keysDown`, codes de `windowsVk`), boutons du joystick par le sondage de SDL (`watchJoystickButtons`, `SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS`).
   Elle n'est plus écrite dans `[Input] Mapping.InGameUI` (`inGameMenuSetting` ne garde que F12, et retire la combinaison écrite avant) : VPX n'ouvre plus son menu par-dessus.
-- **Le menu** (sur l'écran du plateau, dans sa zone, tourné vers le joueur ; du côté opposé au DMD quand il est sur le même écran) : « Écran » (chaque écran de la configuration, nommé par ses rôles), « Position horizontale », « Position verticale », « Largeur » et « Hauteur » (chacune seule, au pixel, autour du centre ; le format se libère), « Format » (4:1 d'abord, puis libre, 3:1, 2:1, 16:9… ; libre, il dit les proportions du moment, « Libre · 4,4:1 », et un flipper à gauche rend le 4:1, la largeur gardée), « DMD » (affiché ou masqué), « Enregistrer pour cette table », « Revenir à la position générale », puis « Tous les réglages de VPX » et « Reprendre la partie ».
+- **Le menu** (sur l'écran du plateau, dans sa zone, tourné vers le joueur ; du côté opposé au DMD quand il est sur le même écran) : son sous-menu « Réglages du DMD » propose « Écran » (chaque écran de la configuration, nommé par ses rôles), « Position horizontale », « Position verticale », « Largeur » et « Hauteur » (chacune seule, au pixel, autour du centre ; le format se libère), « Format » (4:1 d'abord, puis libre, 3:1, 2:1, 16:9… ; libre, il dit les proportions du moment, « Libre · 4,4:1 », et un flipper à gauche rend le 4:1, la largeur gardée), « DMD » (affiché ou masqué), « Enregistrer pour cette table », « Revenir à la position générale » et « Retour » ; « Tous les réglages de VPX » et « Reprendre la partie » sont dans la liste principale.
   Une ligne indisponible reste là, grisée, sa raison dite quand on la choisit (DMD masqué, table sans position à elle, un seul écran, aucune touche n'ouvre le menu de VPX).
 - **Sans bandes noires** ([packages/core/src/scoreviewlayouts.ts](../../packages/core/src/scoreviewlayouts.ts)) : le plugin ScoreView de VPX 10.8.1 pose le DMD dans sa fenêtre d'après une mise en page (`.scv`) : celle dont les proportions sont les plus proches de la fenêtre, en « Contain », seule valeur de `Fit` qu'il accepte (`ScoreView::Parse`, `Select`, `Render`).
   Les siennes sont au format du DMD : une fenêtre en 4,5:1 ou en 3:1 gardait des bandes noires.
@@ -333,7 +346,7 @@ Code : [dmdplace.ts](../../packages/core/src/dmdplace.ts) (places, `.ini` de la 
 | Flippers | changer de ligne ; dans une ligne ouverte, moins et plus (maintenus : plus vite) |
 | MagnaSave gauche, droit | changer de ligne ; dans une ligne de position, monter et descendre |
 | Start | ouvrir la ligne, puis la valider |
-| Exit | annuler la ligne ouverte ; sinon reprendre la partie |
+| Exit | annuler la ligne ouverte ; sinon, dans un sous-menu, revenir à la liste principale ; dans la liste principale, reprendre la partie |
 | Clavier | flèches : déplacer le DMD dans les deux sens (sur « Largeur » ou « Hauteur » ouverte : ← → la largeur, ↑ ↓ la hauteur) ; + et − : les deux ensemble, proportions gardées ; Entrée, Échap |
 | Souris | tirer le cadre du DMD (jusque sur un autre écran, `planDrag`) ; tirer un coin pour le redimensionner ; Alt : sans aimantation |
 
@@ -345,12 +358,14 @@ Code : [dmdplace.ts](../../packages/core/src/dmdplace.ts) (places, `.ini` de la 
   Jamais pendant la partie : VPX pourrait réécrire ce `.ini` en quittant.
   Les clés écrites sont retenues (`written`) ; une table qui n'a plus de place (ou dont l'écran est absent) les perd, sauf celles changées depuis dans le menu de VPX.
 - **Sur un FullDMD** : l'image FullDMD reste autour, seuls les points du DMD sont posés à la place choisie.
+  Elle reste affichée pendant le réglage : tu places le DMD d'après elle.
   `Priority.B2S = 0` : le plugin B2S ne dessine plus l'image FullDMD du `.directb2s` dans la petite fenêtre ; le fond de partie de Cyber Pinball montre le média FullDMD derrière.
   Une place réglée ainsi passe avant l'habillage FullDMD (`dressUpdate` la garde, « place réglée en partie ») ; le diagnostic ne la signale ni comme « Écrans placés pour cette table » ni comme « Le DMD cacherait l'habillage FullDMD » (`DoctorContext.dmdPlaced`).
 - **DMD masqué** : jamais `ScoreViewOutput = 0`, qui empêche VPX d'ouvrir la fenêtre : « DMD : affiché » ne montrait alors rien jusqu'au redémarrage de la table (13 novembre 2026).
   La fenêtre est écrite à sa place, et Cyber Pinball, qui la guette dès le lancement de VPX, la range hors de tout écran à sa taille avant son premier affichage (`watchHiddenDmd`, `dmdParkedRect`) : à sa taille, car le plugin ScoreView choisit sa mise en page sur la fenêtre à son premier rendu (le plugin « CyberPinballDmd » la lui fait rechoisir à chaque changement de taille, pas à un simple déplacement) ; dans le menu, masquer la range de même, à sa taille, et l'afficher la ramène aussitôt à sa place.
   Jamais `ShowWindow(SW_HIDE)` : VPX 10.8.1 remontre à chaque image une fenêtre annexe cachée (`Renderer::RenderAncillaryWindow`, « if (!IsVisible()) Show() »).
   Un `.ini` écrit avant (`Output = 0`) est réécrit à la partie suivante.
+- **Au bord de l'écran** : quand le DMD touche un bord de l'écran, les coins que tu tires à la souris restent entiers à l'écran, comme la taille affichée d'un petit DMD posé dans un coin.
 - **Le cadre du DMD** est dessiné à la place de l'écran dans la page de sa fenêtre (`screenBox`), pas en fractions de la fenêtre : si Windows pose ou taille la fenêtre d'un écran autrement que demandé, elle est reposée à sa place une fois montrée et le journal le dit (`keepOverlayOnScreen`), et le cadre reste juste (13 novembre 2026 : sur l'écran du DMD, il n'atteignait pas le bas, alors que la place enregistrée le touchait).
 - **Sans fenêtre du DMD dans la partie** (DMD éteint ou incrusté dans le plateau) : le menu le dit ; le cadre se remplit d'un aperçu en points de DMD (`DmdMenuFrame.preview`) ; la place choisie se règle et s'enregistre, et se voit à la partie suivante.
 - **Fenêtre du DMD encore vide** (`vpxDmdWindowState`) : VPX 10.8.1 ne montre une fenêtre annexe qu'à la première image qu'un plugin y dessine (`Renderer.cpp`, « if (rendered) … Show() ») ; une fenêtre du DMD posée sur un écran mais invisible veut donc dire que la table n'envoie aucun DMD (option réglée pour le mode bureau, voir [DMD réglé pour le mode bureau](#dmd-réglé-pour-le-mode-bureau), ou table sans DMD).
@@ -447,3 +462,12 @@ Ce que chaque série du VPX 10.8.1 corrigé règle pour le joueur :
 - **Série 13** : les tables écrites pour VPX 10.8.0 qui changent le numéro d'une bille marchent de nouveau (*AC/DC LUCI Premium VR* s'arrêtait au démarrage, chaque bille remplissant l'écran d'erreurs « ColBall »).
 - **Série 15** : VPX ne plante plus quand tu mets PinMAME en pause avec F1 ou quand un écran DMD apparaît en cours de partie (plugin DMDUtil), ni dans le son des tables DCS (*Attack from Mars*, *Revenge from Mars*, *Tales of the Arabian Nights*, *Monster Bash*).
   Le diagnostic reconnaît ces deux plantages : l'écran dit leur cause, que ta table n'y est pour rien, et quelle série les règle ; le rapport de plantage nomme le module de chaque adresse, et le module noté par Windows est joint même à côté d'un `crash.txt`.
+- **Série 16** : les fondus de tes toys durent le temps prévu par la table, et non le double.
+  Les avertissements et les erreurs de la bibliothèque DOF arrivent dans le journal de VPX, donc dans tes rapports.
+- **Série 18** : la position d'écran d'un PuP-Pack désigne le vrai écran, comme dans PinUP Player : les vidéos prévues pour le FullDMD (*Pulp Fiction*, *Back to the Future*, *Twilight Zone*) ne se retrouvent pas décalées sur le fronton.
+  Une vidéo destinée à un écran que ta borne n'a pas ne s'affiche nulle part.
+- **Série 19** : sur les cartes qui n'envoient que la position du lanceur, un relâchement franc lance la bille avec la force du tirage, sans accompagner la tige (voir [Lanceur analogique et accéléromètre](lanceur-analogique-et-accelerometre.md)).
+- **Série 20** : les tables WPC95 dont le script lit les sorties 37 à 40 de la ROM les reçoivent : sur *Medieval Madness*, le pont-levis s'abaisse sur le plateau et le château peut être détruit.
+- **Série 21** : action `ShowPOV` (`[Input] Mapping.ShowPOV`), qui ouvre directement la page Point Of View (les réglages VR dans le casque).
+- **Série 22** : parties plus fluides avec les vidéos d'un PuP-Pack sur le fronton ou le DMD, surtout avec un écran 60 Hz à côté d'un playfield à 120 Hz : chaque image de vidéo est envoyée à la carte graphique après l'affichage du playfield.
+  Les vidéos ont une image de retard (environ 8 ms), sans saut ; rien n'est à régler et tous les écrans restent allumés.
