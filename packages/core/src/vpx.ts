@@ -268,6 +268,15 @@ export const VPX_KEEP_TOP_FRAMING: readonly VpxSetting[] = [
   { section: 'Player', key: 'CabinetAutofitMaxStretch', value: '0.15' },
 ];
 
+/**
+ * La bille ronde à l'écran, quel que soit le cadrage (07/12/2026, ticket GitHub 10) : « Unstretch Ball » de VPX,
+ * éteint par défaut. Sans lui, mesuré sur de vrais rendus, la perspective de la vue borne allonge la bille jusqu'à
+ * 1,4 fois sa largeur en haut du plateau, et « Plein cadre, table élargie » l'écrase d'environ 20 % près des
+ * flippers ; avec lui, elle est ronde au pixel près dans les trois cadrages. Valeur proposée (écrite seulement
+ * quand la clé est vide) : un choix du joueur est gardé. Éteint dans le casque (vr.ts, vrRealBall).
+ */
+export const VPX_ROUND_BALL: VpxSetting = { section: 'Player', key: 'BallAntiStretch', value: '1' };
+
 /** Framing keys owned by Cyber Pinball: they follow from the playfield. */
 export const VPX_LAYOUT_KEYS = ['BGSet', 'ScreenWidth', 'ScreenHeight'];
 
