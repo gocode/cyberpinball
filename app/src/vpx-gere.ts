@@ -1,5 +1,6 @@
 // VPX classique géré par Cyber Pinball (vpx-gere.ts du cœur) : installation de la copie, registre de VPX 10.7 et
-// 10.6 complété sans écraser, inscription COM de VPinMAME et de B2S Server, migration des anciennes entrées.
+// 10.6 (emprunté le temps d'une partie, registre-emprunt.ts), inscription COM de VPinMAME et de B2S Server, migration
+// des anciennes entrées.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -41,6 +42,8 @@ export const VP10_PLAYER_KEY = 'HKCU\\Software\\Visual Pinball\\VP10\\Player';
 export interface RegistryPort {
   read(key: string): RegistryValues;
   write(key: string, name: string, value: number): void;
+  /** Retire une valeur (la rendre absente, comme avant l'emprunt). */
+  delete(key: string, name: string): void;
 }
 
 /** reg.exe : la lecture rend les valeurs REG_DWORD en nombres, les autres en texte. */
@@ -59,6 +62,10 @@ export const windowsRegistry: RegistryPort = {
   write(key, name, value) {
     const r = spawnSync('reg', ['add', key, '/v', name, '/t', 'REG_DWORD', '/d', String(value), '/f'], { encoding: 'utf8', windowsHide: true });
     if (r.status !== 0) throw new Error(r.stderr.trim() || `registry write failed: code ${r.status}`);
+  },
+  delete(key, name) {
+    const r = spawnSync('reg', ['delete', key, '/v', name, '/f'], { encoding: 'utf8', windowsHide: true });
+    if (r.status !== 0) throw new Error(r.stderr.trim() || `registry delete failed: code ${r.status}`);
   },
 };
 
@@ -85,7 +92,6 @@ export interface ManagedHost {
   playfield(): { index: number; width: number; height: number } | undefined;
   /** Nombre d'écrans branchés. */
   displayCount(): number;
-  registry?: RegistryPort;
   /** La file des téléchargements : l'archive d'une copie y est suivie. */
   downloads?: () => DownloadManager | undefined;
 }
@@ -126,9 +132,12 @@ export function managedEntryFor(root: string, exe: string, exeVersion: string | 
   return m ? managedEntry(root, m) : undefined;
 }
 
-/** Complète le registre de VPX 10 pour la copie : les valeurs absentes seulement, d'après l'écran de jeu de Cyber Pinball. */
-export function completeVp10Registry(host: ManagedHost, label: string): number {
-  const reg = host.registry ?? windowsRegistry;
+/**
+ * Complète le registre de VPX 10 pour la copie : les valeurs absentes seulement, d'après l'écran de jeu de Cyber Pinball.
+ * `reg` est le port de l'emprunt d'une partie (openRegistryLoan) : jamais le registre directement, il est commun à
+ * tous les VPX 10 du PC et doit être rendu à la fin.
+ */
+export function completeVp10Registry(host: ManagedHost, label: string, reg: RegistryPort): number {
   const field = host.playfield();
   if (!field) return 0;
   const plan = vp10PlayerPlan(reg.read(VP10_PLAYER_KEY), { Display: field.index, FullScreen: 1, Width: field.width, Height: field.height }, host.displayCount());
@@ -195,7 +204,8 @@ export async function prepareManaged(host: ManagedHost, m: ManagedVpx, originExe
   const origins = origin && !known.some((o) => o.toLowerCase() === origin.toLowerCase()) ? [...known, origin] : known;
   const entry: OtherVpx = { ...managedEntry(host.root, m), ...(origins.length ? { origins } : {}) };
   completeFromOrigins(entry, host.log);
-  completeVp10Registry(host, m.version);
+  // Le registre de VPX 10 n'est plus complété ici : il est commun à tous les VPX 10 du PC, il s'emprunte le temps
+  // d'une partie (registre-emprunt.ts, completeVp10Registry avec le port de l'emprunt).
   registerManaged(host, entry);
   return entry;
 }

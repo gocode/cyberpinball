@@ -274,6 +274,8 @@ export const WINDOWS_CHANGES: WindowsChange[] = [
   { call: 'Register-ScheduledTask', files: ['packages/core/src/firewall.ts'] },
   // La même tâche : ses arguments (firewall.ts), cherchée et lancée par l’application quand une règle manque, retirée à la désinstallation.
   { call: 'schtasks', files: ['packages/core/src/firewall.ts', 'app/src/firewall-rule.ts', 'scripts/installeur/cyberpinball.nsi'] },
+  // Registre de VPX 10.6 et 10.7 (HKCU\Software\Visual Pinball\VP10\Player), commun à tous les VPX 10 du PC, dont celui d'une autre installation (décembre 2026 : bruits mécaniques perdus chez PinUP Popper). Seulement pour une partie avec la copie gérée : écran de jeu et sorties du son empruntés, valeur d'origine notée dans un témoin avant d'écrire, rendus à la fin de la partie ou au démarrage suivant, jamais une valeur changée entre-temps (registre-emprunt.ts ; registre-emprunt.test.ts interdit toute autre écriture).
+  { call: 'openRegistryLoan', files: ['app/src/frontend.ts'] },
 ];
 
 /**

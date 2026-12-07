@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.6
 
+### 0.2.6-essai.66 · 2026-12-07
+
+- Tables played with VPX 10.7 or 10.6 no longer disturb another Visual Pinball installation on your PC: Cyber Pinball only borrows the shared VPX 10 sound and display settings for the length of the game, then gives them back as it found them, even after a crash (caught up at the next start).
+- If the mechanical sounds of your tables in another front-end disappeared since the November 29 version, pick your sound outputs once again in that VPX's audio preferences: what was already changed cannot be guessed.
+
 ### 0.2.6-essai.65 · 2026-12-06
 
 - Cabinet launched at Windows startup: a screen that shows up after Cyber Pinball no longer leaves "Screens to review" on display. At startup the screens get up to 30 s to appear (log: "Écran attendu", "Écran apparu après N s"); if the screen arrives later, the block clears by itself and the menu comes back, with nothing written to VPinballX.ini and no configuration changed while the screen is missing.
