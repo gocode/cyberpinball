@@ -3,7 +3,7 @@
 ## Santé de la borne
 
 Menu système > « Ma borne » > « Santé et sauvegardes » > « Santé de la borne » réunit sur une page ce que d'autres écrans savent déjà, pour voir d'un coup d'œil ce qui empêche de jouer ou mérite un détour.
-Chaque ligne a un état — **OK** (coche, vert), **À vérifier** (point d'exclamation, ambre), **Bloquant** (croix, rouge), jamais la couleur seule — et ouvre, à Start ou au clic, l'écran qui répare ; son « Retour » ramène à la page.
+Chaque ligne a un état — **OK** (coche, vert), **À vérifier** (point d'exclamation, ambre), **Bloquant** (croix, rouge), jamais la couleur seule — et ouvre, à Valider ou au clic, l'écran qui répare ; son « Retour » ramène à la page.
 Le bilan en tête compte les lignes de chaque état et dit quand le relevé date.
 
 | Contrôle | D'où il vient | États | Ce que la ligne ouvre |
@@ -36,6 +36,8 @@ Un volume de la ROM bas réglé hors de Cyber Pinball (un autre front-end, la po
 Le relevé tourne en tâche de fond et cède la main dans le front-end entre deux tables : il ne lance jamais VPX, ne télécharge rien, et prend quelques secondes pour 200 tables.
 La page s'ouvre aussitôt sur le dernier relevé, gardé d'un lancement à l'autre dans `<données>\cache\sante.json`, puis le refait (« Vérifié il y a 2 min · nouvelle vérification en cours… ») ; le dernier bilan reste affiché tant que le nouveau n'est pas prêt.
 Un relevé a aussi lieu 15 secondes après le démarrage, puis toutes les 30 minutes (jamais pendant une partie), et « Vérifier maintenant » le relance.
+La vérification des tables se fait à part de ce qui reçoit les touches : les boutons répondent sans à-coups dans les premières dizaines de secondes après le lancement.
+Si un blocage les retarde quand même, le journal dit quelle tâche tournait et, pendant la première minute, quel code occupait Cyber Pinball.
 
 **Aucune fenêtre au-dessus de VPX.**
 Au lancement d'une partie, `closeTopmostWindows` ([frontend.ts](../../app/src/frontend.ts)) ferme toute fenêtre de Cyber Pinball « toujours au premier plan » (seule « Récupérer » l'est) : elle passerait devant les fenêtres où le plugin PUP dessine.
@@ -68,6 +70,7 @@ Quand un port série ne répond pas comme un ZeDMD, le message ajoute que le fir
 
 **Moins de faux avertissements.**
 Les petits volumes presque vides ne sont plus signalés comme presque pleins, et les marges de fréquence de l'EDID ne déclenchent plus un conseil de changement de câble.
+Un lecteur sans carte ni disque ne déclenche pas l'alerte de disque presque plein.
 
 **Barre des tâches.**
 Plus de VPX figé quelques secondes en pleine partie quand Windows réaffiche sans cesse la barre des tâches (Copilot, menu Démarrer ou notification au premier plan) : Cyber Pinball ne la remasque plus en rafale, il la laisse un moment, et le journal dit quel programme avait le premier plan.
@@ -76,6 +79,8 @@ Ces rafales faisaient aussi sortir le fronton du plein écran, comme si les écr
 ### Onglet « Performances »
 
 La page a un onglet « Performances » : les tables qui ont ramé à leur dernière partie, avec la cause mesurée pendant la partie (l'antivirus de Windows ou un autre antivirus, cité par son nom ; le script de la table ; le décodage d'une vidéo ; le pilote de la carte graphique ; un écran plus lent), puis l'exclusion Defender, le mode d'alimentation, la fréquence des écrans, la carte graphique et la mémoire.
+Aux flippers, remonter le bilan mène aux onglets (« Vue d'ensemble », « Performances ») et descendre mène aux actions.
+Les onglets restent accrochés en haut de l'écran pendant que la liste défile, et s'affichent même quand elle est vide, comme sur les autres écrans à onglets (« Joueurs en ligne »…).
 Chaque ligne mène à sa solution : pour Defender, Cyber Pinball pose l'exclusion lui-même ; pour un autre antivirus, il affiche la marche à suivre et le chemin de VPX à copier, seulement pour celui que la mesure désigne ; pour le mode d'alimentation ou la fréquence d'un écran, il ouvre la bonne page de Windows avec les étapes ; pour une table, c'est son diagnostic.
 Defender est mis en cause d'après la mesure de la partie (au moins 3 à-coups, plus de la moitié dans l'analyse de Defender) : « L'antivirus de Windows ralentit cette table », sur la fiche de la table et dans Santé.
 Cyber Pinball n'interroge jamais Windows sur les antivirus installés.
@@ -83,6 +88,7 @@ Au retour sur la roue après une partie touchée (jamais pendant la partie), il 
 L'exclusion se pose en une seule autorisation de Windows, sur le chemin complet de VPX, après avoir dit ce qu'elle change : Defender n'analyse plus les scripts des tables.
 La partie suivante confirme que l'exclusion marche, ou le dit et propose de la retirer ; un changement de version de VPX remplace l'ancienne exclusion en une autorisation.
 « Retirer l'exclusion » est dans Santé, et le désinstalleur la retire.
+Dès que VPX est installé, la vue d'ensemble et l'onglet « Performances » montrent la ligne « VPX n'est pas exclu de l'analyse de Defender », qui ouvre l'écran pour poser ou retirer l'exclusion, même sans partie ralentie ; tant que rien n'est mesuré, elle est neutre, sans pastille.
 Avec un autre antivirus, la fiche explique sans rien poser.
 Au premier lancement, une phrase prévient que certaines tables peuvent ramer à cause de l'antivirus et que Cyber Pinball le mesurera ; aucune exclusion n'est posée à l'installation.
 Les textes que le script d'une table compile pendant la partie sont aussi compilés une seule fois dans plus de cas (*Hellboy*, *Daredevil* : `ExecuteGlobal` d'une variable, y compris dans une Class, `Execute` d'un texte ou d'une expression simple, `Eval` d'un nom d'élément bâti), sur la copie du script seulement ; une partie dont les à-coups viennent de l'antivirus note au journal les compilations qui restent, avec leur forme et leur ligne.

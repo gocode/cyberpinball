@@ -16,6 +16,8 @@ It follows the game buttons in the full wizard, and can be skipped ("Passer cett
   The test reads the position at every poll of the controller (every 10 ms, no longer every 30 ms): a plunger released as soon as it is pulled, which only stayed a few milliseconds at full pull, is now seen (pulled fully, the gauge used to show 34 to 60%).
   Lines: sensor (detect again), direction, dead zone (0 to 30 %, with the flippers), speed, accelerometer ("Oui, axes X et Y" (Yes, axes X and Y), or "Axes X et Y · " (Axes X and Y · ) followed by the board's name when it is not the plunger's; Start turns it on or off); then "Enregistrer" (Save) ("Continuer" (Continue) in the full wizard) or "Pas de lanceur analogique" (No analog plunger).
   Everything also works with the mouse.
+- **In game**: a clean release launches the ball with the force of the pull, without having to follow the rod, even on a board that only sends the position (Cyber Pinball's VPX, series 19).
+  VPX's log notes every release ("Plunger release: pulled to N% of travel"); a board that also sends the speed, button launch and the auto-plunger do not change.
 - **No analog plunger**: this choice only removes the plunger; the accelerometer that is set stays, and VPX still reads nudging (`NudgeSensorCount` at 1): a cabinet with a button plunger can have its accelerometer on a KL25Z.
   Without an analog plunger, the accelerometer is chosen at the "Nudge et tilt" step (see [Tilt](tilt.md#tilt)).
   The same accelerometer also nudges Future Pinball tables, which don't read it: Cyber Pinball taps the game's nudge keys for it (see [Future Pinball tables](future-pinball-tables.md)).

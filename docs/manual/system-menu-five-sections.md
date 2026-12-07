@@ -4,13 +4,13 @@
 
 ## System menu: nine sections
 
-The system menu (Exit, Tab or ⚙ from the tables screen) has nine sections, in order of use: Tables, Ma borne (My cabinet), Téléchargements (Downloads), Activité récente (Recent activity), Communauté (Community), Arena, Juke-box, Aide et infos (Help and info), Quitter ou éteindre (Quit or shut down), then "Retour aux tables" (Back to tables).
+The system menu (Back, Tab or ⚙ from the tables screen) has nine sections, in order of use: Tables, Ma borne (My cabinet), Téléchargements (Downloads), Activité récente (Recent activity), Communauté (Community), Arena, Juke-box, Aide et infos (Help and info), Quitter ou éteindre (Quit or shut down), then "Retour aux tables" (Back to tables).
 Downloads, Recent activity and Juke-box open their screen directly; the other six open on their entries.
 Apart from the nine-section root, no menu screen has more than eight lines, "Retour" (Back) not included: the list reads at a glance.
 Each entry has a single place, and the root has no shortcut that duplicates a section.
 A section's line says what it holds, never the state or the BETA badge of one of its entries: they are read once inside, on the entry they concern.
 The menu opens with the cursor on the last line chosen at its root, even after a restart (kept in `<data>\menu-systeme.json`); someone who mostly opens it to shut down finds the cursor on "Quitter ou éteindre" (Quit or shut down).
-Each section opens on its entries; Exit (or "Retour", Back) goes up one level, with the selection on the section being left.
+Each section opens on its entries; Back (the button or the "Retour" line) goes up one level, with the selection on the section being left.
 A screen opened from an entry returns, through its "Retour", to the section it came from, with the selection on that entry; the gear always reopens the sections.
 
 **The gear.**
@@ -34,9 +34,10 @@ Test: [entete-homogene.test.ts](../../packages/core/src/test/entete-homogene.tes
 My cabinet receives what would change if Cyber Pinball were installed on another cabinet: the hardware, the screens, VPX, Windows, the cabinet's language.
 "Migration" (in Tables) gathers what is only used once, when coming from another front-end: "Reprendre les médias" (Import media, from PinUP Popper or PinballX) and "Regrouper les ROM" (Gather ROMs) in the library.
 A section with nothing left on this cabinet (local play, missing entries) is not shown.
+Tables > Wheel > "Médaillons de la roue" (Wheel medallions) sets the order of the wheel medallions and which ones are hidden.
 
 **Menu système > Tables > « Toutes les tables »** (System menu > Tables > All tables): the list of every table on the cabinet, by title (manufacturer · year · version, and "Jouée 12 fois", Played 12 times, or "Jamais jouée", Never played).
-Start on a table opens **its page, the same as from the wheel** (Play, Play with a friend, Edit information, Game media, Game parts, Table files, settings, diagnosis, removal…); its "Retour à la liste des tables" (Back to the table list, or Exit) goes back to the list, on that table, and every screen opened from the page comes back to it as usual.
+Confirm on a table opens **its page, the same as from the wheel** (Play, Play with a friend, Edit information, Game media, Game parts, Table files, settings, diagnosis, removal…); its "Retour à la liste des tables" (Back to the table list, or the Back button) goes back to the list, on that table, and every screen opened from the page comes back to it as usual.
 "Jouer" (Play) launches the game, then goes back to the table menu, the wheel on that table.
 A table removed from the list goes back to it.
 Code: `openAllTables` and `sheetReturn` in `app/src/library.ts`.

@@ -23,7 +23,7 @@ Keys written (`vpxSettingsFor` and `vpxPluginDefaults` in `packages/core/src/vpx
 | `[Plugin.B2S] ScoreViewDMDOverlay`, `ScoreViewDMDAutoPos` | 1 and 1 if the DMD role exists and is not a DMD only. The FullDMD of a .directb2s goes in front of ScoreView: without the overlay, only its frame would be visible. The DMD's position is searched for in the image | no, offered if the key is empty |
 | `[Plugin.DMDUtil] Enable`, and `ZeDMD`, `PIN2DMD` or `Pixelcade` | 1 for the recognized real DMD or one set to "oui" (yes), 0 for a model set to "non" (no); nothing without a real DMD or a choice | yes |
 | `[Plugin.DMDUtil] ZeDMDWiFiEnabled`, `ZeDMDWiFiAddr` | the ZeDMD over Wi-Fi of "DMD réel" (Real DMD): 1 and its address, or 0 once turned off; nothing as long as it has never been set | yes |
-| `[Plugin.DMDUtil] DMDServer`, `DMDServerAddr`, `DMDServerPort` | 1, `127.0.0.1` and `6789` when the DMD server holds the display ("Image du menu" (Menu image), or a PIN2DMD that is on), with `ZeDMD`, `PIN2DMD`, `Pixelcade` and `ZeDMDWiFiEnabled` at 0 (only the server opens the hardware); 0 otherwise, and VPX opens the DMD itself; nothing as long as the menu image has never been set and no PIN2DMD is on | yes |
+| `[Plugin.DMDUtil] DMDServer`, `DMDServerAddr`, `DMDServerPort` | 1, `127.0.0.1` and `6789` when the DMD server holds the display ("Image du menu" (Menu image), or a PIN2DMD or PinDMD3 that is on), with `ZeDMD`, `PIN2DMD`, `Pixelcade` and `ZeDMDWiFiEnabled` at 0 (only the server opens the hardware); 0 otherwise, and VPX opens the DMD itself; nothing as long as the menu image has never been set and no PIN2DMD or PinDMD3 is on | yes |
 | `[Plugin.PinMAME] PinMAMEPath` | `<racine>\pinmame`, if it contains `roms` | no, offered if the key is empty |
 | `[Plugin.PinMAME] Cheat` | 1 if the PinMAME plugin is enabled. Without it, a WPC ROM (Williams and Bally, 1990-1999) runs its memory test, “TESTING…”, before every game; when on, PinMAME skips that check (`wpc.c`, `MACHINE_INIT`). Rules and scores unchanged. Setting « Démarrage rapide des ROM » (Fast ROM startup) in the « Essentiels » (Essentials) tab | no, offered if the key is empty |
 | `[Plugin.Serum] SerumPath`, `[Plugin.VNI] VniPath` | `<racine>\pinmame\altcolor`, if it contains a `<rom>\<rom>.cRZ` or `.cROMc` (Serum), `.pal` or `.vni` (VNI) | no, offered if the key is empty |
@@ -41,6 +41,7 @@ Recognized identifiers (`HARDWARE_DMD_IDS`):
 | ZeDMD | `303A:1001` (ESP32-S3), `1A86:55D3` (CH343); `1A86:7523` (CH340) and `10C4:EA60` (CP210x), common converters flagged "à confirmer" (to be confirmed) | libzedmd's automatic detection filter (`ZeDMDComm.cpp`) |
 | PIN2DMD | `0314:E457` | libdmdutil (`PIN2DMD.cpp`) |
 | Pixelcade | `1B4F:0008` (IOIO-OTG board) | IOIO firmware; libdmdutil recognizes it by its "IOIO" reply |
+| PinDMD v3 | no known identifier: never recognized on its own (see "PinDMD v3: driven by the DMD server", below) | "rev-vpin-…" firmware read on the serial port |
 
 DMDUtil finds the port itself: Cyber Pinball writes neither `ZeDMDDevice` nor `PixelcadeDevice`.
 When the DMD is unplugged, its keys are kept as they are.
@@ -59,6 +60,7 @@ Support stays in beta until equipped cabinets have confirmed it: the "BÊTA" (BE
   Except when this common USB-serial bridge is probably something else, the Wemos D1 or ESP32 of addressable LEDs for instance (`zedmdDoubt`): it did not answer like a ZeDMD in the last game ("handshake response error" in `vpinball.log`), the DOF Cabinet.xml gives it to a controller, or configtool addressable LEDs are still waiting for their controller (see [LED and feedback (DOF)](led-and-feedback-dof.md#led-and-feedback-dof)).
   It is then not turned on by default: the screen shows it for what it is ("COM3 : pont USB-série, pas un ZeDMD", COM3: USB-serial bridge, not a ZeDMD; "ZeDMD pas allumé d'office", ZeDMD not turned on by default) and says why in the points to check.
   A port that answered like a ZeDMD in the last game stays on, and "ZeDMD : oui" (ZeDMD: yes) overrides it.
+  When this port is the one of your LEDs, a `ZeDMD = 1` left in `VPinballX.ini` is turned off too: DMDUtil does not go looking for a DMD on the LED board, which would leave the LEDs dark during games.
 - **ZeDMD over Wi-Fi**: invisible to USB.
   Start asks for its name or IP address (`zedmd-wifi.local` without any setting, libzedmd's name); empty, Wi-Fi is turned off and the address kept. libdmdutil opens it even without `ZeDMD = 1` (`DMD::FindDisplays`).
 - **Drivers**, read without opening anything: the driver service (registry `Service`) and the Device Manager code (`CM_Get_DevNode_Status`).
@@ -95,11 +97,11 @@ The menu and VPX send it their frames in turn (`app/src/dmd-server.ts`, protocol
   The server calls the DLL's C++ classes, and another libdmdutil version can change their memory layout without changing its functions: only the fingerprint tells reliably.
   The recognised DLL is then loaded on demand from the folder passed with `-d`, and all its functions are bound before looking for a DMD: a missing DLL stops the server with code 3, a missing function with code 4, without any Windows error window.
   `--verifier` runs these checks alone and gives the fingerprint (`node scripts/dmdserver.mjs --verifier --vpx <VPX folder>`).
-- **Start**: when the menu starts, after a "DMD réel" choice and when returning from a game, with "Menu image: yes" and at least one DMD on (recognized, set to "oui" (yes), or ZeDMD over Wi-Fi); and always for a PIN2DMD that is on, even without the menu image.
+- **Start**: when the menu starts, after a "DMD réel" choice and when returning from a game, with "Menu image: yes" and at least one DMD on (recognized, set to "oui" (yes), or ZeDMD over Wi-Fi); and always for a PIN2DMD or PinDMD3 that is on, even without the menu image.
   `dmdserver.ini` (data folder) takes the per-model choices: Serum and PuP stay off (`AltColor = 0`, `PUPCapture = 0`), because VPX sends frames that are already coloured.
   `-w`: the server waits for the DMD instead of stopping, but 20 seconds at most (`FIND_TIMEOUT_MS`).
   With no display found within that time, it is stopped and does not restart on its own: VPX then opens the DMD itself, and must not find it taken by a server that is still searching.
-  The "DMD réel" (Real DMD) screen and the Health say so ("Le serveur du DMD ne trouve pas l'afficheur (aucune réponse en 20 s)", The DMD server cannot find the display (no answer within 20 s)), with the cause found by the PIN2DMD probe, otherwise the advice to send a report; VPX takes the DMD back itself during games, except a PIN2DMD, which stays dark.
+  The "DMD réel" (Real DMD) screen and the Health say so ("Le serveur du DMD ne trouve pas l'afficheur (aucune réponse en 20 s)", The DMD server cannot find the display (no answer within 20 s)), with the cause found by the PIN2DMD probe, otherwise the advice to send a report; VPX takes the DMD back itself during games, except a PIN2DMD or a PinDMD3, which stays dark.
   Before a game that VPX drives itself (`DMDServer = 0`), the server is always stopped and its exit awaited (`handDmdToVpx`): the system releases the board when it exits.
   If it stops (DMD unplugged, crash), it is restarted 2 s later.
   After code 3 or 4 it is not: the reason is shown in "DMD réel" and in cabinet health.
@@ -129,6 +131,13 @@ Without the server (program missing, another VPX version, no display found withi
 An opening that fails releases everything, and the server tries again a second later.
 The menu log says why, with the libusb code, on a "dmdserver : PIN2DMD : …" line, written again only when the cause changes: no 0314:E457 board seen, opening refused, interface 0 already taken or refused, unknown board name (with the name read) or unreadable name.
 An opened board is logged there with its name, its size and the colour order read, then the first frame sent.
+
+**PinDMD v3: driven by the DMD server (beta).**
+The PinDMD v3 is the fourth supported display; VPX 10.8.1's DMD module does not know it, so the DMD server drives it itself, in games and in the front-end ([packages/dmdserver/src/pindmd3.h](../../packages/dmdserver/src/pindmd3.h)).
+It has no known USB identifier and is never recognized on its own: in "DMD réel" (Real DMD), set "PinDMD3" to "oui" (yes).
+The server then looks on the serial ports for the board whose firmware answers, one attempt every 10 s, and its log says why none does.
+Close Popper and dmdext first: only one program at a time holds the port.
+This support has not been tried on a real PinDMD v3 (only the frame format is verified): if you have one, try it and tell us.
 
 ### Several roles on one screen: zones
 
@@ -174,6 +183,7 @@ What the screen shows, FullDMD or DMD only, is said once and for all ([DMD scree
   Rows: the zone (any role), its screen ("Aucun écran" (No screen) for a secondary role), the kept aspect ratio ("Libre" (Free), 16:9, 16:10, 4:3, 5:4, 21:9, 4:1, 9:16, 3:4), full screen (with a locked ratio: the largest zone at that ratio, centered), horizontal and vertical position, width, height, exact size, exact position, placement above, below, left or right of another role on the same screen (shrunk, ratio kept, if there is not enough room), alignment to an edge or to the center, snapping, and "Annuler les changements" (Undo changes).
   Position and size are free to the pixel across the whole screen; a zone never leaves the screen and stays at least 16 px on each side.
   Opened from the menu, the step starts on the "Zone" row; in the wizard, on "Terminer".
+  When a configured screen is not plugged in, the editor names it and says what to do (plug it back or choose another one); its saved zone is kept.
   The panel docks at the top or the bottom, opposite the selected zone when that zone is on its screen.
   - **With the buttons**: flippers to choose a row, Start to open it, flippers to adjust to the pixel (immediate preview; held down, they speed up to 64 px per step), Start to confirm, Exit to cancel.
   - **With the keyboard**: arrows to move the zone (row closed) or to adjust in both directions; digits then Enter for the exact size (width only when a ratio is locked) and for the exact position (X, then Y).
@@ -249,7 +259,9 @@ Code: [fulldmdframe.ts](../../packages/core/src/fulldmdframe.ts), [fulldmdtable.
   Otherwise nothing changes: the DMD window keeps its whole zone.
 - **During the game**: the menu window on the DMD screen keeps the artwork (`momentScreen`, `dressed`), still, or animated if "Media during the game" is set to "animated"; also when set to "off", since it is part of the display.
   The game's DMD sits in the frame, VPX's window on top.
-- **Fine tuning**: in game, both MagnaSaves > "Position du DMD" (DMD position, below), or VPX menu > "Display Settings" > "ScoreView Display": position and size to the pixel, then "Save as Table Override".
+- **Score already on the FullDMD**: when the `.directb2s` of a ROM table shows the score and messages on its FullDMD image itself (*Back to the Future*, for example), VPX's DMD does not draw them again on top ([b2sdmd.ts](../../packages/core/src/b2sdmd.ts)).
+  Cyber Pinball turns off "DMD dans le cadre du FullDMD" (ScoreView DMD overlay) before the game, in that table's `.ini` only; if you set it back to "Oui" (Yes) for the table, your choice is kept.
+- **Fine tuning**: in game, both MagnaSaves > "Réglages du DMD" (DMD settings, below), or VPX menu > "Display Settings" > "ScoreView Display": position and size to the pixel, then "Save as Table Override".
   A placement that is no longer the one Cyber Pinball wrote is the user's: it is never touched again.
   The diagnosis shows it ("Écrans placés pour cette table", Screens placed for this table); "Revenir à la disposition générale" (Back to the general layout) removes it, and the frame found comes back at the next game.
 - **Detection**: the diagnosis reports "Le DMD cacherait l'habillage FullDMD" (The DMD would hide the FullDMD artwork, `fullDmdHidden`, warning) when the DMD placement set for the table covers at least half of the artwork (`dressCoverage`; `ScoreViewFullScreen = 1`, for instance); the fix puts the DMD in the frame.
@@ -297,7 +309,8 @@ Two cases are handled before the game, without modifying the table.
 ### DMD position during a game
 
 Moving the DMD during a game was still complicated, VPX's menu mixing its many settings (the FullDMD's among them) without saying what they are for.
-During a game, both MagnaSave buttons together (without them, Credit and Start; left Ctrl and right Ctrl on a keyboard) now open Cyber Pinball's **in-game settings**, "Position du DMD" (DMD position) first, before anything else.
+During a game, both MagnaSave buttons together (without them, Credit and Start; left Ctrl and right Ctrl on a keyboard) open Cyber Pinball's **in-game settings**; the DMD position is in their "Réglages du DMD" (DMD settings) submenu (see [In-game menu](launching-a-game.md#in-game-menu)).
+When the flippers are joystick buttons but a MagnaSave is still a keyboard key, both gestures are accepted and the screen announces Credit and Start.
 Code: [dmdplace.ts](../../packages/core/src/dmdplace.ts) (positions, table `.ini`, menu), [app/src/in-game-menu.ts](../../app/src/in-game-menu.ts) (combination, windows, VPX's window), page [app/renderer/in-game-menu.html](../../app/renderer/in-game-menu.html).
 
 - **What moves**: the DMD, that is VPX 10.8.1's "Visual Pinball Score View" window ([ScoreView]), where the ScoreView plugin draws the dots of the ROM, FlexDMD or UltraDMD.
@@ -307,7 +320,7 @@ Code: [dmdplace.ts](../../packages/core/src/dmdplace.ts) (positions, table `.ini
   On leaving, VPX takes the foreground back, and the game resumes.
 - **The combination** is read by Cyber Pinball while VPX is in the foreground: keyboard keys through `GetAsyncKeyState` (`keysDown`, codes from `windowsVk`), joystick buttons through SDL polling (`watchJoystickButtons`, `SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS`).
   It is no longer written to `[Input] Mapping.InGameUI` (`inGameMenuSetting` keeps F12 only, and removes the combination written before): VPX no longer opens its menu on top.
-- **The menu** (on the playfield screen, in its zone, facing the player; on the side away from the DMD when it is on the same screen): "Écran" (Screen: each screen of the configuration, named after its roles), "Position horizontale", "Position verticale", "Largeur" (Width) and "Hauteur" (Height) (each on its own, to the pixel, around the centre; the format is released), "Format" (4:1 first, then free, 3:1, 2:1, 16:9…; when free, it gives the current proportions, "Libre · 4,4:1", and a left flipper brings back 4:1, width kept), "DMD" (shown or hidden), "Enregistrer pour cette table" (Save for this table), "Revenir à la position générale" (Back to the general position), then "Tous les réglages de VPX" (All VPX settings) and "Reprendre la partie" (Resume the game).
+- **The menu** (on the playfield screen, in its zone, facing the player; on the side away from the DMD when it is on the same screen): its "Réglages du DMD" (DMD settings) submenu offers "Écran" (Screen: each screen of the configuration, named after its roles), "Position horizontale", "Position verticale", "Largeur" (Width) and "Hauteur" (Height) (each on its own, to the pixel, around the centre; the format is released), "Format" (4:1 first, then free, 3:1, 2:1, 16:9…; when free, it gives the current proportions, "Libre · 4,4:1", and a left flipper brings back 4:1, width kept), "DMD" (shown or hidden), "Enregistrer pour cette table" (Save for this table), "Revenir à la position générale" (Back to the general position) and "Retour" (Back); "Tous les réglages de VPX" (All VPX settings) and "Reprendre la partie" (Resume the game) are in the main list.
   An unavailable line stays there, greyed out, its reason given when you select it (DMD hidden, table without a position of its own, only one screen, no key opens VPX's menu).
 - **No black bars** ([packages/core/src/scoreviewlayouts.ts](../../packages/core/src/scoreviewlayouts.ts)): VPX 10.8.1's ScoreView plugin places the DMD in its window according to a layout (`.scv`): the one whose proportions are closest to the window, as "Contain", the only `Fit` value it accepts (`ScoreView::Parse`, `Select`, `Render`).
   Its own layouts are in the DMD's format: a 4.5:1 or 3:1 window kept black bars.
@@ -333,7 +346,7 @@ Code: [dmdplace.ts](../../packages/core/src/dmdplace.ts) (positions, table `.ini
 | Flippers | change line; in an open line, less and more (held: faster) |
 | Left, right MagnaSave | change line; in a position line, move up and down |
 | Start | open the line, then confirm it |
-| Exit | cancel the open line; otherwise resume the game |
+| Exit | cancel the open line; otherwise, in a submenu, go back to the main list; in the main list, resume the game |
 | Keyboard | arrows: move the DMD both ways (on an open "Largeur" or "Hauteur" line: ← → the width, ↑ ↓ the height); + and −: both together, proportions kept; Enter, Esc |
 | Mouse | drag the DMD frame (even onto another screen, `planDrag`); drag a corner to resize it; Alt: no snapping |
 
@@ -345,12 +358,14 @@ Code: [dmdplace.ts](../../packages/core/src/dmdplace.ts) (positions, table `.ini
   Never during the game: VPX could rewrite that `.ini` when it quits.
   The keys written are remembered (`written`); a table that no longer has a position (or whose screen is missing) loses them, except those changed since in VPX's menu.
 - **On a FullDMD**: the FullDMD picture stays around it, only the DMD's dots are placed where chosen.
+  It stays on screen during the adjustment: you place the DMD against it.
   `Priority.B2S = 0`: the B2S plugin no longer draws the `.directb2s` FullDMD picture in the small window; Cyber Pinball's in-game background shows the FullDMD media behind.
   A position set this way comes before the FullDMD artwork (`dressUpdate` keeps it, "place set in game"); the diagnosis reports it neither as "Écrans placés pour cette table" (Screens placed for this table) nor as "Le DMD cacherait l'habillage FullDMD" (The DMD would hide the FullDMD artwork) (`DoctorContext.dmdPlaced`).
 - **DMD hidden**: never `ScoreViewOutput = 0`, which stops VPX from opening the window: "DMD : affiché" (shown) then showed nothing until the table was restarted (13 November 2026).
   The window is written at its position, and Cyber Pinball, which watches for it from VPX's launch, moves it off every screen at its size before it is first shown (`watchHiddenDmd`, `dmdParkedRect`): at its size, because the ScoreView plugin picks its layout from the window at its first render (the "CyberPinballDmd" plugin makes it pick again at each change of size, not at a mere move); in the menu, hiding moves it away the same way, at its size, and showing it brings it straight back to its position.
   Never `ShowWindow(SW_HIDE)`: VPX 10.8.1 shows a hidden ancillary window again at every frame (`Renderer::RenderAncillaryWindow`, "if (!IsVisible()) Show()").
   An `.ini` written before (`Output = 0`) is rewritten at the next game.
+- **At the edge of the screen**: when the DMD touches an edge of the screen, the corners you drag with the mouse stay whole on screen, as does the size shown for a small DMD placed in a corner.
 - **The DMD frame** is drawn where the screen is in its window's page (`screenBox`), not in fractions of the window: if Windows places or sizes a screen's window differently from what was asked, it is put back in place once shown and the log says so (`keepOverlayOnScreen`), and the frame stays right (13 November 2026: on the DMD screen it did not reach the bottom, while the saved position touched it).
 - **No DMD window in the game** (DMD off or embedded in the playfield): the menu says so; the frame fills with a preview in DMD dots (`DmdMenuFrame.preview`); the chosen position is adjusted and saved, and shows in the next game.
 - **DMD window still empty** (`vpxDmdWindowState`): VPX 10.8.1 only shows an ancillary window once a plugin draws its first frame there (`Renderer.cpp`, "if (rendered) … Show()"); a DMD window placed on a screen but invisible therefore means the table sends no DMD (option set for desktop mode, see [DMD set for desktop mode](#dmd-set-for-desktop-mode), or a table without a DMD).
@@ -447,3 +462,12 @@ What each series of the patched VPX 10.8.1 fixes for the player:
 - **Series 13**: tables written for VPX 10.8.0 that change a ball's number work again (*AC/DC LUCI Premium VR* stopped at startup, every ball filling the screen with "ColBall" errors).
 - **Series 15**: VPX no longer crashes when you pause PinMAME with F1 or when a DMD screen appears during a game (DMDUtil plugin), nor in the sound of DCS tables (*Attack from Mars*, *Revenge from Mars*, *Tales of the Arabian Nights*, *Monster Bash*).
   The diagnosis recognises both crashes: the screen says their cause, that your table is not at fault, and which series fixes them; the crash report names the module of each address, and the module noted by Windows is attached even beside a `crash.txt`.
+- **Series 16**: your toys' fades last as long as the table intends, not twice as long.
+  The DOF library's warnings and errors reach VPX's log, and so your reports.
+- **Series 18**: a PuP-Pack's screen position designates the real screen, as in PinUP Player: videos meant for the FullDMD (*Pulp Fiction*, *Back to the Future*, *Twilight Zone*) do not end up shifted on the backglass.
+  A video meant for a screen your cabinet does not have shows nowhere.
+- **Series 19**: on boards that only send the plunger position, a clean release launches the ball with the force of the pull, without following the rod (see [Analog plunger and accelerometer](analog-plunger-and-accelerometer.md)).
+- **Series 20**: WPC95 tables whose script reads ROM outputs 37 to 40 receive them: on *Medieval Madness*, the drawbridge lowers on the playfield and the castle can be destroyed.
+- **Series 21**: `ShowPOV` action (`[Input] Mapping.ShowPOV`), which opens the Point Of View page directly (the VR settings in the headset).
+- **Series 22**: smoother games with a PuP-Pack's videos on the backglass or DMD, especially with a 60 Hz screen beside a 120 Hz playfield: each video frame is sent to the graphics card after the playfield has been shown.
+  Videos run one frame late (about 8 ms), without skips; there is nothing to set and every screen stays on.

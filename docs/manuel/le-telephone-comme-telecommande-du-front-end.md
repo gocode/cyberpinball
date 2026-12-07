@@ -29,7 +29,8 @@ Ce que pilote le téléphone suit ce que la borne montre (`RemoteMode`) : la pag
   En plein écran, le premier Retour en fait sortir, le suivant remonte les écrans (`telephone-retour.js` ; test : `telephone-retour.test.ts`).
 - **Le menu ⋮ de la barre du haut** : le clavier quand la borne attend une saisie, « Retours et propositions » (ouvert à la borne), « Nous suivre », l'envoi d'un fichier, l'écran d'accueil, le plein écran sur Android, puis « Déconnecter ce téléphone ».
   « Nous suivre » y est une liste de liens (la page Facebook dans la langue de la borne, les tutoriels vidéo sur YouTube, GitHub) que le téléphone ouvre lui-même, sans QR code : on est déjà sur le téléphone (voir « Nous suivre » dans [Retours et propositions](retours-et-propositions.md#retours-et-propositions)).
-- **Saisie** : quand le front-end ouvre son clavier à l'écran (recherche d'un titre, nom du joueur, nom d'une configuration, adresse d'un nœud Art-Net, nombre de LED…), le téléphone ouvre son panneau de clavier **avec le texte de la borne** (ce n'est jamais un mot de passe : le front-end n'en demande pas) ; ce qu'on tape remplace ce texte (`library.ts`, `remoteSet`), un nombre garde ses chiffres.
+- **Saisie** : quand le front-end ouvre son clavier à l'écran (recherche d'un titre, nom du joueur, nom d'une configuration, adresse d'un nœud Art-Net, nombre de LED…), le téléphone ouvre son panneau de clavier **avec le texte de la borne** ; ce qu'on tape remplace ce texte (`library.ts`, `remoteSet`), un nombre garde ses chiffres.
+  Un mot de passe (celui du compte Cyber Pinball) est masqué par des points ; un œil à côté du champ l'affiche en clair le temps de le vérifier.
   « Valider » est Entrée, « Annuler » est Exit.
   Si le texte change à la borne pendant ce temps, le téléphone le reprend.
   Rien de ce qui est tapé n'entre au journal.

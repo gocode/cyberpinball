@@ -18,6 +18,7 @@ Browsing on the phone therefore also moves the selection at the cabinet.
 - **Mini player**: as soon as a track plays, above the tabs, everywhere: the cover, the title, "En lecture · 02 / 24" (Playing), Pause and Next, the time bar.
   Tapped, it opens the **player**: the large cover, title and artist, the time (drag to move through the track, like a held flipper), Previous, Play / Pause, Next, Shuffle, Repeat (playlist, track, none).
   During a YouTube ad, Next and seeking are greyed out.
+  Pause, Next, Previous and seeking control the track without changing the cabinet screen; **Quit** stops the music (see [Jukebox](juke-box.md)).
 - **Previous / next**: added to the player for the phone (`skip`): next, like the end of the track (shuffle draws the next one), without repeating the same one; previous, the playable track before it in the playlist.
 - **What goes to the phone**: what the player shows, the whole list of the open level (`remoteView`, the player view without the cabinet's eight-line window): titles, artists, durations, reasons, modes.
   The covers under a token (`/images/<token>`), **reduced by the cabinet** (160 px for a thumbnail, 120 px for a mosaic tile, 480 px for the large cover, as JPEG; Electron, `nativeImage`): the phone's network stays light, never a path.

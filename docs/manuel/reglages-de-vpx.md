@@ -24,6 +24,21 @@
   En bac à sable (`CYBERPINBALL_HOME`), il est écrit dans `<bac à sable>\sandbox\tables\` et jamais à côté du vrai .vpx.
 - Ces réglages sont ceux du VPX de Cyber Pinball : une table jouée avec un autre VPX du PC part avec les réglages de cet autre VPX, que Cyber Pinball ne touche jamais (voir [Autres versions de VPX](autres-versions-de-vpx.md#autres-versions-de-vpx)).
 
+### Réglages de la machine (ROM)
+
+Dans « Réglages de cette table », l'onglet « Machine » règle la machine elle-même, sans passer par son menu de service.
+
+- **Ce qu'il propose** : billes par partie, avertissements avant tilt, extra balls, replay, langue, jeu gratuit, puis les réglages propres au jeu, avec leur valeur et leur valeur d'usine.
+  Les réglages de monnayeur, de bobines, de billetterie, d'identification, d'horloge, de volume et les tableaux de champions n'y sont pas.
+- **Quelles tables** : Williams WPC et Stern SAM dont la ROM est assez documentée ; sinon l'onglet dit pourquoi.
+  Pour les WPC moins documentées, quelques réglages courants seulement (billes, avertissements avant tilt, extra balls), sans valeur d'usine ; le replay et la langue en plus pour Medieval Madness, Monster Bash, The Addams Family et Twilight Zone (versions de ROM essayées).
+- **Quand** : un réglage prend effet à la partie suivante.
+  Une table dont la ROM n'a pas encore de mémoire se règle après sa première partie.
+- **Revenir en arrière** : le fichier de la ROM n'est jamais modifié, les réglages vivent dans sa mémoire (`<rom>.nv`).
+  Avant ta première modification, Cyber Pinball la copie (`<rom>.nv.cyberpinball-origine`, jamais réécrite) ; « Revenir à l'origine » et « Revenir à l'usine » reposent les réglages, tes records restent.
+- **Billes par partie** : un nombre différent de 3 retire tes scores du classement en direct des parties entre amis jouées à 3 billes.
+  Pour les WPC moins documentées, les parties à un autre nombre de billes que 3 sont classées à part.
+
 ### Pré-réglages de qualité (bêta)
 
 Menu système > Ma borne > VPX > « Pré-réglages » propose Auto, Performance, Équilibré, Qualité, Ultra et Personnalisé ; le choix actif porte une coche et un badge contrasté.

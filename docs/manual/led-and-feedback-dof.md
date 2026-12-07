@@ -105,7 +105,7 @@ Testing the table's feedback happens in a game.
 **Testing a strip** ("Test this strip", in each strip's configuration screen, without launching a table).
 Red, green, blue, white, chaser (direction and length), start and end of the strip, colour order, matrix wiring, brightness, a ruler to count the LEDs, rainbow and "Turn everything off".
 "If you see…" finds the colour order (GRB, RGB…) from what you see, and applies it.
-Teensy, Wemos D1 (serial port) and Art-Net / WLED (network) are driven directly; DudesCab and Pinscape Pico are described in their board's own tool and only DOF drives them.
+Teensy, Wemos D1 (serial port) and Art-Net / WLED (network) are driven directly; DudesCab and Pinscape Pico are described in their board's own tool: this test does not drive them.
 The LED serial port is handed back to DOF as soon as a game is being prepared (any table, any game): the LEDs go out, the port is closed and only reopens afterwards.
 A port held by another program, a missing port, or a board that does not answer gives a message saying what to do.
 
@@ -118,7 +118,11 @@ Each change of table launches a sweep in the scrolling direction, opening a game
 When Cyber Pinball opens, the strips play their own animation, in step with the screen's: a green beam leaves the bottom of the playfield, on the flipper side, rises to the middle, then bursts into a green wave; they then melt into the menu mood.
 Effects that rise start from the bottom, whichever end of the strip is wired first: the direction comes from each strip's declared layout.
 Animations go quiet as soon as a game is being prepared (the port is handed back to DOF) and come back afterwards.
-Nothing runs without a described strip, with animations off, or on a board that carries its own strips; at most 25 frames per second; the strip test keeps priority.
+Nothing runs without a described strip, with animations off, or on a Pinscape Pico; at most 25 frames per second; the strip test keeps priority.
+**DudesCab in MX mode**: its addressable LEDs follow the front-end too, read from the board without describing anything; USB is handed back to DOF before the game.
+A strip's DOF output is only used to write `Cabinet.xml`: the strips of a hand-written `Cabinet.xml`, all on the same DOF output for lack of a toy mapping, animate too.
+When strips are described but refused, the "Animations des LED" (LED animations) screen says why, and so does the front-end log: strips that cannot be driven, animations off, or what is sent to the board.
+The cabinet report includes DOF's `Cabinet.xml`.
 Settings: on or off, style, maximum brightness (0 to 100% in steps of 10, 40% by default, never exceeded), speed, table colours or fixed colour, switch off after inactivity (30 minutes by default); each choice shows on the strips straight away.
 Percentages follow perceived brightness: 50% looks half as strong as 100%, 10% is near-off, and the colour holds all the way down without steps; a setting you already made keeps the same light (30% becomes 60%).
 **Juke-box**: while music plays, the strips follow the sound: bass rises from the bottom of the strip, mids light the middle, treble the top, in a gradient in the colours of the track's cover (rainbow otherwise, Cyber Pinball green with no cover).
@@ -174,6 +178,7 @@ Never blocking.
 **DOF and real DMD.**
 A Wemos D1 or an ESP32 goes through the same common USB-serial bridge (CH340, CP210x) as a generic ZeDMD.
 The port of a controller declared in Cabinet.xml, or such a bridge while addressable LEDs are still waiting for their controller, is therefore not turned on as a ZeDMD by default (see [Real DMD](vpx-plugins-backglass-pup-and-dmd.md#vpx-plugins-backglass-pup-and-dmd)).
+A `ZeDMD = 1` left in VPX's settings for that port is turned off too: otherwise VPX would look for a DMD on the LED board, and the LEDs would stay dark during games.
 
 **VPX settings**: the “Essentiels” (Essentials) tab has a “Retours de la borne (DOF)” (Cabinet feedback) group: `[Plugin.DOF] Enable` (managed), and `[Controller] DOFContactors`, `DOFKnocker`, `DOFChimes`, `DOFBell`, `DOFGear`, `DOFShaker`, `DOFFlippers`, `DOFTargets`, `DOFDropTargets`: table sound, DOF, or both (VPX default).
 Only scripts that use `controller.vbs` read them.

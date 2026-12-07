@@ -14,6 +14,9 @@ Code: [packages/core/src/configurations.ts](../../packages/core/src/configuratio
   The only complete candidate is picked automatically; otherwise a choice already made for these same screens; otherwise the best candidate if it is alone with its score.
   A partly found configuration stays selected with a warning, and the sync warns about the role of the screen that is off (and blocks if it is the playfield), as before.
   Every choice is explained: "« Second poste » reconnue : 3 écrans sur 3 retrouvés (2 par numéro de série, 1 par modèle et port) — score 260, devant « Borne » (score -110)" ("Second poste" recognized: 3 of 3 screens found (2 by serial number, 1 by model and port), score 260, ahead of "Borne" (score -110)).
+- **A late screen** (starting with Windows): if a screen of the configuration is missing, the front-end waits for it up to 30 s before opening (log: "Écran attendu", Screen awaited; "Écran apparu après N s", Screen appeared after N s).
+  After that delay, "Écrans à revoir" (Screens to check), or the configuration choice, clears by itself when the screen arrives, and the wheel comes back.
+  While a screen is missing, nothing is written to `VPinballX.ini` and no configuration changes.
 - **Ambiguity or no match**: nothing is written.
   The menu opens on the main screen with "Quelle configuration est branchée ?" (Which configuration is connected?): the known configurations, from closest to farthest with their score, "Nouvelle configuration" (New configuration) (full wizard) and "Plus tard" (Later) (the menu stays usable; a game asks for the configuration again).
   The choice is remembered for these screens (10 screen sets remembered) and the menu restarts on the right screens.

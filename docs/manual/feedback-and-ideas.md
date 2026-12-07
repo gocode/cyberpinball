@@ -9,7 +9,7 @@ Five doors can lead there, never forcing you: this system menu entry; the failur
 Every player's ideas, most requested first, with tabs by kind (Problem, Improvement, New feature) and "Mine" (suggested or voted from this cabinet).
 Each line shows its kind, its status in its badge, its vote count, its author's nickname ("by Ressort"), merged duplicates and the team reply.
 Each status has its own badge, with its icon and colour, to be told apart at a glance: "New" (sparkle) and "Under review" (eye) outlined, until the team commits to it; "Planned" (calendar), "In development" (gear) and "Done" (check mark) filled, once it does; "Not planned" (cross) dashed.
-Start opens an idea: its text, its author with their flag and the date, its progress, the team reply, then "Supporters (12)", the players who voted for it, each with their flag, the most recent first; "Vote for this idea", or "Remove my vote".
+Confirm opens an idea: its text, its author with their flag and the date, its progress, the team reply, then "Supporters (12)", the players who voted for it, each with their flag, the most recent first; "Vote for this idea", or "Remove my vote".
 The progress line carries the same badge as the list and says what the status means: "Not reviewed by the team yet", "The team is looking into it", "Accepted: it will come in a future version", "The team is working on it now", "Available in Cyber Pinball", "The team does not plan to do it".
 Your nickname joins the supporters when you vote; votes given before nicknames arrived stay counted, without a name ("and 4 other players · Votes given without a nickname, before November 2026").
 An idea suggested before nicknames arrived gets its author's nickname as soon as their cabinet is up to date, without them having to vote again; until then, it says "Author not named".
@@ -28,7 +28,7 @@ As soon as the title is written, similar ideas show up ("Already suggested? Vote
 They are compared in your language, translations included: an idea written in another language is found too.
 "Attach files…" adds files from this PC (screenshots, logs, settings), chosen in Cyber Pinball's [file picker](downloads-and-file-picker.md#downloads-and-file-picker), with the flippers, the mouse or the keyboard; "Send a report to the developers" (failure screen, a table's diagnosis) has the same button.
 Five files and 1.2 MB in all at most ("340 KB of 1.2 MB · private, read by the team only"); a screenshot that is too large is shrunk rather than refused ("image shrunk to fit"), and what could not be attached is said under the list (too large, a folder, unreadable, beyond five).
-The files are listed under "Attached files · private"; Start on one of them removes it.
+The files are listed under "Attached files · private"; Confirm on one of them removes it.
 They are never public: with attached files, a private report is always sent, even when the idea is published.
 "Send to the team only" comes first and only makes a private message ("Private: nothing is published"); "Publish publicly", next, makes it public right away, its author voting for it (five a day per cabinet at most).
 For a reported problem, the private sending is highlighted; for an idea, publishing, so that other players can vote.
@@ -36,8 +36,8 @@ The title and description are public; the technical report and the attached file
 
 **Follow us.**
 System menu > Help and info > "Follow us" gathers, in one list, the places where Cyber Pinball can be found: the Facebook page (French-speaking or English-speaking depending on the interface language), the video tutorials on YouTube, and GitHub, each with what you find there.
-While a line is chosen, its QR code is under the actions, to aim the phone at; Start opens the page in the built-in browser.
-In guest mode, with no browser, Start shows the QR code large.
+While a line is chosen, its QR code is under the actions, to aim the phone at; Confirm opens the page in the built-in browser.
+In guest mode, with no browser, Confirm shows the QR code large.
 A discreet "Nous suivre" (Follow us) line also leads there from Feedback and ideas, after sending feedback or a report, and from a table's diagnosis; its "Retour" (Back) goes back to where you came from.
 On the phone, "Follow us" is in the ⋮ menu, and its links open straight on the phone, with no QR code.
 The wizard also shows the QR code of the video tutorials under the "Quitter sans enregistrer ?" (Quit without saving?) question (see [Setup wizard and configuration menu](setup-wizard-and-configuration-menu.md#setup-wizard-and-configuration-menu)).
@@ -75,4 +75,4 @@ Every written report, developer report or automatic crash report opens a convers
 Notifications and pending messages announce replies; checks run every minute for two hours after the last message, otherwise every twenty minutes.
 Reports include your nickname; anonymous sending remains available and remembered, and the team can still reply.
 Everything stays encrypted between cabinet and team.
-A diagnostic without problems opens on the next step or return: sending a report requires navigating to the action and describing the issue, so two accidental Start presses cannot send it.
+A diagnostic without problems opens on the next step or return: sending a report requires navigating to the action and describing the issue, so two accidental Confirm presses cannot send it.

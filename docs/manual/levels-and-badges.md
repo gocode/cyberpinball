@@ -107,7 +107,7 @@ Rivets and stars glow in the rarity colour.
   Their invited players come next ("A fait découvrir Cyber Pinball à 3 joueurs", Introduced 3 players to Cyber Pinball, with their avatars).
   On your own profile, the row recalls the scale: "+100 XP per invited player, +25 XP for each of their tiers; Ambassador badge from the first one".
   As long as you have invited no one, the section says "Introduce your friends to Cyber Pinball", with the same scale; another player's profile has no section without invited players.
-  Their **public groups** follow, as this cabinet knows them from the group directory (`playerPublicGroups`, [packages/core/src/groups.ts](../../packages/core/src/groups.ts)): name, number of members, table of the week; Start opens the group, or its directory page with "Join".
+  Their **public groups** follow, as this cabinet knows them from the group directory (`playerPublicGroups`, [packages/core/src/groups.ts](../../packages/core/src/groups.ts)): name, number of members, table of the week; Confirm opens the group, or its directory page with "Join".
   A private group never shows there, not even their number.
 - **Network score tables**: a "level" column between the name and the score, a pill in the tier colour, a dashed "?" for an implausible level.
 

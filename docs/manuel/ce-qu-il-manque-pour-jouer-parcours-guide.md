@@ -6,6 +6,8 @@ Une table qui ne se lance pas a presque toujours une cause que Cyber Pinball con
 L'écran **« Ce qu'il manque pour jouer »** accompagne jusqu'à la partie : chaque étape dit où elle en est et propose le geste suivant, en un appui sur Start (ou un clic).
 
 - **Ce qui est obligatoire pour jouer** : le fichier `.vpx` et, si son script en demande une, la ROM, absente ou illisible pour PinMAME (pas liée, mal rangée, éparpillée, ancien nom sans alias).
+  Quand le script choisit lui-même sa ROM (Twilight Zone : `tz_94ch`, `tz_94h`, `tz_92`), c'est celle-là qu'il faut, pas une autre de son menu ; sans choix certain, n'importe laquelle convient.
+  Seul compte le code que le script peut exécuter : une table originale qui recopie la bibliothèque générique du contrôleur sans jamais charger PinMAME ne demande aucune ROM, et dans le doute elle en demande une (`packages/core/src/vbsreach.ts`).
   Une ROM trouvée par le dossier commun de PinMAME, ou fournie par un alias vers une révision voisine, suffit.
   Rien d'autre ne retient « Jouer » : contenu du DMD, fronton `.directb2s`, PuP-Pack, médias, couleurs du DMD, sons alternatifs, rangement de la table sont proposés, jamais exigés.
   Une seule règle, dans le cœur : [packages/core/src/playable.ts](../../packages/core/src/playable.ts) (`blocksPlay`, `playBlockers`, `requiredForPlay`).
@@ -33,6 +35,8 @@ L'écran **« Ce qu'il manque pour jouer »** accompagne jusqu'à la partie : ch
   Après une partie, le diagnostic signale les images du DMD que VPX n'a pas pu charger, d'après son journal : « Image du DMD absente » (le DMD n'en montre que les textes ; reprendre le dossier du DMD en entier), ou « Image du DMD illisible » quand le fichier est là mais que son format ne passe pas (image abîmée, ou enregistrée sous un autre format que son extension).
 - **Musique et dossier UltraDMD d'un ancien Visual Pinball** : quand une table joue sans sa musique ou sans son dossier UltraDMD, Cyber Pinball les cherche tout seul dans ton ancien Visual Pinball (dossiers « Music » et « Tables ») et propose de les copier chez la table d'un geste, sans rien remplacer.
   S'il ne les trouve pas, « Choisir le dossier… » les copie depuis l'endroit que tu désignes ; le texte dit précisément le nom attendu et d'où il vient.
+  Les anciennes installations ne sont cherchées sur les disques que si une musique ou un dossier du DMD manque vraiment.
+  La musique de fond qu'un script joue avec son propre lecteur est vérifiée comme celle de `PlayMusic`, et VPX ne la cherche que dans un seul dossier `music` : celui de la table s'il existe, sinon le sien.
 - **ROM absente** : Cyber Pinball cherche dans la base VPS (en cache, sans réseau) les fichiers ROM de ce nom, celui du jeu de la table d'abord, puis les autres révisions du même jeu (`romSources`).
   « Récupérer la ROM t2_l8 » l'ajoute à la liste d'attente, rattachée à la table, et ouvre sa fiche dans la fenêtre « Récupérer » : on s'y connecte et on télécharge soi-même.
   Cyber Pinball ne télécharge jamais à la place de l'utilisateur sur un forum à compte (§ « Trouver une table » ci-dessus).
@@ -62,6 +66,8 @@ L'écran **« Ce qu'il manque pour jouer »** accompagne jusqu'à la partie : ch
 | Message du script à un seul bouton OK (« UltraDMD userfiles directory … does not exist ») | aucun (vu pendant la partie) | aucun : la partie s'arrêtait comme pour une erreur | hors du parcours : validé par OK, la partie continue, le message reste au journal de la borne |
 | Aide de débogage de `core.vbs` (« Click YES to Add a ball to the Trough… »), ouverte par un bouton lié à Extra Ball ou par F12 | aucun (vu pendant la partie) | aucun : la partie s'arrêtait comme pour une erreur fatale | hors du parcours : fermée par Annuler, sans effet sur la table ; une ligne du journal l'explique |
 | ROM absente | `romMissing`, sans correction | « mettez le fichier dans le dossier d'import » | « ROM » : sa fiche dans la base VPS, fenêtre « Récupérer », attendue puis reçue pour la table, plan, retour au parcours |
+| ROM que PinMAME n'a pas pu démarrer à la dernière partie (VPX reste ouvert, table muette sans DMD) | `romStartFailed` (avertissement, « La ROM « … » n'a pas démarré », avec les fichiers qui manquent dans son zip) ; dit aussi au retour de la partie | aucun : rien n'expliquait la table muette | hors du parcours : remplacer le zip, dans `pinmame\roms` de la table, par un zip complet de cette révision exacte (une version dérivée demande aussi le zip du jeu d'origine), puis relancer ; le constat disparaît quand les fichiers manquants sont arrivés |
+| Un autre jeu (homonyme) rangé dans le même dossier : fronton, médias, PuP-Pack et statistiques partagés | `otherGameInFolder` (avertissement, « Un autre jeu dans le même dossier ») | aucun | hors du parcours : « Lui donner son dossier « … » » (script lisible) |
 | Révision voisine sur la borne | `romAlias` (bloquant) | écrire l'alias | proposée en second, après la ROM exacte |
 | Seule une autre révision dans la base VPS | aucun | rien | « Récupérer t2_l6, révision voisine », puis l'alias |
 | Ancien nom de VPinMAME | `romAliasHistoric` | écrire l'alias, ou « il faut aussi bond.zip » | la correction, ou la ROM réelle à récupérer |

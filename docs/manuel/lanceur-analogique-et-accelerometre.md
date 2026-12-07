@@ -16,6 +16,8 @@ Elle suit les boutons du jeu dans l'assistant complet, et peut se passer (« Pas
   L'essai relève la position à chaque sondage de la manette (toutes les 10 ms, et non plus 30 ms) : un lâcher aussitôt tiré, qui ne tenait que quelques millisecondes à plein recul, est vu (tiré à fond, la jauge indiquait 34 à 60 % avant).
   Lignes : capteur (refaire la détection), sens, zone morte (de 0 à 30 %, aux flippers), vitesse, accéléromètre (« Oui, axes X et Y », ou « Axes X et Y · » suivi du nom de la carte quand elle n'est pas celle du lanceur ; Start l'allume ou l'éteint) ; puis « Enregistrer » (« Continuer » dans l'assistant complet) ou « Pas de lanceur analogique ».
   Tout se fait aussi à la souris.
+- **En partie** : un relâchement franc lance la bille avec la force du tirage, sans devoir accompagner la tige, même sur une carte qui n'envoie que la position (VPX de Cyber Pinball, série 19).
+  Le journal de VPX note chaque relâchement (« Plunger release: pulled to N% of travel ») ; une carte qui envoie aussi la vitesse, le lancement au bouton et le lanceur automatique ne changent pas.
 - **Pas de lanceur analogique** : ce choix ne retire que le lanceur ; l'accéléromètre réglé reste, et VPX lit toujours les secousses (`NudgeSensorCount` à 1) : une borne au lanceur à bouton peut avoir son accéléromètre sur un KL25Z.
   Sans lanceur analogique, l'accéléromètre se choisit à l'étape « Nudge et tilt » (voir [Tilt](tilt.md#tilt)).
   Le même accéléromètre secoue aussi les tables de Future Pinball, qui ne le lit pas : Cyber Pinball lui frappe ses touches de secousse (voir [Tables de Future Pinball](tables-de-future-pinball.md)).

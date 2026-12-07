@@ -18,6 +18,7 @@ Parcourir au téléphone déplace donc aussi la sélection à la borne.
 - **Mini-lecteur** : dès qu'un morceau joue, au-dessus des onglets, partout : la pochette, le titre, « En lecture · 02 / 24 », Pause et Suivant, la barre du temps.
   Touché, il ouvre le **lecteur** : la grande pochette, le titre et l'artiste, le temps (on fait glisser pour avancer, comme le flipper tenu), Précédent, Lecture / Pause, Suivant, Lecture aléatoire, Répétition (playlist, morceau, aucune).
   Pendant une publicité YouTube, Suivant et l'avance sont grisés.
+  Pause, Suivant, Précédent et l'avance commandent le morceau sans changer l'écran de la borne ; **Quitter** arrête la musique (voir [Juke-box](juke-box.md)).
 - **Précédent / suivant** : ajoutés au lecteur pour le téléphone (`skip`) : suivant, comme la fin du morceau (l'aléatoire tire le suivant), sans répéter le même ; précédent, le morceau lisible d'avant dans la playlist.
 - **Ce qui part au téléphone** : ce qu'affiche le lecteur, toute la liste du niveau ouvert (`remoteView`, la vue du lecteur sans la fenêtre de huit lignes de la borne) : titres, artistes, durées, raisons, modes.
   Les pochettes sous jeton (`/images/<jeton>`), **réduites par la borne** (160 px pour une miniature, 120 px pour une case de mosaïque, 480 px pour la grande pochette, en JPEG ; Electron, `nativeImage`) : le réseau du téléphone reste léger, jamais un chemin.

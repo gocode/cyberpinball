@@ -3,6 +3,7 @@
 ## Parties d'un jeu
 
 Un jeu est fait de **parties** : la table (`.vpx`), le fronton (`.directb2s`), la ROM, le PuP-Pack, les couleurs du DMD (Serum, VNI), les sons remasterisés, la musique, le point de vue (`.pov`), les réglages propres (`.ini` nommé comme la table), le topper et les médias du front-end.
+La ligne des couleurs s'appelle « Colorisation du DMD » : son écran dit les formats acceptés (Serum, PIN2DMD `.pal` et `.vni`, ou `.pac`), la recherche reconnaît aussi les `.pac`, et chaque proposition de la base des tables indique son format, Serum ou Pin2DMD.
 Les mêmes parties servent partout : la liste d'attente (`NeedKind`, `PART_KINDS` dans `packages/core/src/acquisition.ts`), la fiche d'une table installée (`GAME_PARTS`, `installedParts` dans `packages/core/src/gameparts.ts`) et Téléchargements.
 
 - **À la réception** : chaque fichier va dans la partie que dit son contenu, ajoutée au jeu s'il le faut, plusieurs parties d'un coup pour une archive complète ; un fichier d'une autre nature ne bloque jamais l'installation de ce qui est prêt (voir [Ajouter une table](ajouter-une-table-l-entonnoir-le-catalogue.md#ajouter-une-table--lentonnoir-le-catalogue--récupérer--liste-dattente)).

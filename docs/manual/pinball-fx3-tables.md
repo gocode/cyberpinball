@@ -71,6 +71,7 @@ What differs from one game to the other is described here.
   The DMD is no longer centred in the middle of the FullDMD screen: when the table has a FullDMD media with a frame (the same detection as for VPX), Cyber Pinball puts the DMD in that frame.
   Turning cabinet mode on and the orientation are still set in the game (its settings are encrypted).
 - **Orientation**: the image rotation is set in the game's cabinet mode, Cyber Pinball doesn't write it.
+  The value to enter that it announces takes into account a Windows rotated after the cabinet was configured.
   So that this setting holds from one front-end to another, Pinball FX3 starts on the playfield screen as Windows orients it, as with another front-end: the Windows orientation comes back just before the launch, no longer moves during the game, and the one Cyber Pinball gives the playfield for Visual Pinball comes back on returning to the wheel (see [Table orientation and framing](table-orientation-and-framing.md#desktop-orientation-on-exit)).
   On a cabinet where Cyber Pinball rotates that screen for Visual Pinball, an orientation entered in FX3 when it started on the session's one now gives an upside-down image.
   Before the next FX3 game, Cyber Pinball says so once, "Pinball FX3: orientation to change", with the old and the new value to enter ("In Pinball FX3, cabinet mode: change Orientation from 270° to 90°."); Start opens the game to change it, Exit goes back to the front-end.

@@ -3,7 +3,7 @@
 ## Éteindre, mettre en veille, redémarrer la borne
 
 Dans la rubrique Quitter ou éteindre du menu système, la dernière de la racine, après « Bureau Windows », « Quitter Cyber Pinball » et « Redémarrer Cyber Pinball » (toutes les sorties ensemble, de la plus légère à la plus lourde) : « Mettre en veille », « Redémarrer la borne », « Éteindre la borne ».
-Chacune ouvre un écran de confirmation qui dit ce qui va se passer ; Start confirme (l'action est choisie d'office, en vert comme tout choix courant : le passage par la confirmation suffit à la prudence), Exit ou « Annuler » ramène à la rubrique, la sélection sur l'entrée.
+Chacune ouvre un écran de confirmation qui dit ce qui va se passer ; Valider confirme (l'action est choisie d'office, en vert comme tout choix courant : le passage par la confirmation suffit à la prudence), Retour ou « Annuler » ramène à la rubrique, la sélection sur l'entrée.
 Le module est [app/src/power.ts](../../app/src/power.ts) ; la méthode, la simulation et l'action programmée sont dans [packages/core/src/power.ts](../../packages/core/src/power.ts), l'appel de la veille dans [packages/win-displays/src/power.ts](../../packages/win-displays/src/power.ts).
 
 - **Redémarrer Cyber Pinball** : ferme et rouvre le logiciel seul, le PC reste allumé (après une ROM ou un réglage changé hors du front-end, un écran ou une manette rebranchés, un front-end qui ne répond plus bien).
@@ -13,7 +13,7 @@ Le module est [app/src/power.ts](../../app/src/power.ts) ; la méthode, la simul
 - **Éteindre, redémarrer** : chaque écran passe au noir uni, le playfield ne portant que « Extinction de la borne… » (ni marque, ni média, ni roue dentée), puis le front-end enregistre ses réglages (état des médias du front-end), rend les barres des tâches qu'une partie aurait masquées, puis lance `shutdown.exe /s /t 0` (`/r` pour redémarrer).
   Ses fenêtres et ses voiles restent en place jusqu'à ce que Windows ferme l'application, son propre écran d'arrêt déjà affiché : aucun écran ne montre le bureau entre les deux.
   Arrêt complet : le démarrage rapide de Windows n'intervient qu'avec `/hybrid`, la borne repart donc à froid, ses périphériques USB (Pinscape, encodeurs) réénumérés.
-  Sans `/f` (que `/t 0` n'implique pas) : une application ouverte peut enregistrer, ou retenir Windows ; au bout d'une minute sans arrêt, le front-end le dit (« La borne ne s'est pas éteinte ») et Exit le ramène.
+  Sans `/f` (que `/t 0` n'implique pas) : une application ouverte peut enregistrer, ou retenir Windows ; au bout d'une minute sans arrêt, le front-end le dit (« La borne ne s'est pas éteinte ») et Retour le ramène.
 - **Mettre en veille** : même écran noir (« Mise en veille… »), réglages enregistrés, puis veille S3 par `SetSuspendState(FALSE, FALSE, FALSE)` de `powrprof.dll`, appelée directement par koffi, sur un fil à part.
   Cyber Pinball reste ouvert : au réveil, l'écran des tables revient tel quel.
   Jamais `rundll32 powrprof.dll,SetSuspendState 0,1,0` : rundll32 passe ses propres arguments (fenêtre, instance, ligne de commande), le premier, « hiberner », reçoit une poignée de fenêtre non nulle, et le PC hiberne dès que la veille prolongée est active, ce qui est le cas par défaut sous Windows 11 et sur la borne (`powercfg /a` : veille S3 et veille prolongée).

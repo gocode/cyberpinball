@@ -5,10 +5,10 @@
 System menu > "Communauté" (Community) links cabinets together **with no server**: each finds the others and talks to them directly, over the Internet or on the local network.
 Sharing is **on by default**; "Partage et réseau" (Sharing and network) turns it off.
 The system menu's Community and the Community medallion open the same six-tab screen: Home, Messages, Players, Groups, Rooms and Profile.
-At opening, flippers immediately show another tab; Start enters its content, Exit returns to the tabs, then to the wheel.
+At opening, flippers immediately show another tab; Confirm enters its content, Back returns to the tabs, then to the wheel.
 MagnaSave also changes tabs; the whole surface of each tab remains clickable, including during refreshes.
-Inside content, flippers move between blocks and Start enters them; bottom actions are ordinary rows.
-Home summarises the tabs: Start on a summary opens its tab at that location, and Exit returns there.
+Inside content, flippers move between blocks and Confirm enters them; bottom actions are ordinary rows.
+Home summarises the tabs: Confirm on a summary opens its tab at that location, and Back returns there.
 It shows a waiting message with three prepared replies, online friends and their activity, the live country room and news to welcome or congratulate.
 Players combines the former My friends and Players online entries: received requests lead, online players come first, then suggestions based on shared tables and friends, country and level.
 All online players opens the complete list; shared tables appear as medallions (favourites first) and mutual friends as avatars.
@@ -20,11 +20,11 @@ In Players and in Community settings:
 
 | Entry | What it shows |
 | --- | --- |
-| Trouver un joueur (Find a player) | The directory: "Chercher un nom…" (Search for a name, ignoring accents and case; or the ID shown on a player's profile, whole or its first four characters), cabinets "Sur mon réseau local" (On my local network) and "Vus récemment" (Seen recently). Start on a player opens their profile: "Envoyer une demande d'ami" (Send a friend request), or cancel, accept, decline, and "Bloquer …" (Block …). |
+| Trouver un joueur (Find a player) | The directory: "Chercher un nom…" (Search for a name, ignoring accents and case; or the ID shown on a player's profile, whole or its first four characters), cabinets "Sur mon réseau local" (On my local network) and "Vus récemment" (Seen recently). Confirm on a player opens their profile: "Envoyer une demande d'ami" (Send a friend request), or cancel, accept, decline, and "Bloquer …" (Block …). |
 | Demandes d'amis (Friend requests) | Received (to answer, red dot up to the gear) and sent ("En attente : remise dès que sa borne sera en ligne", Waiting: delivered as soon as their cabinet is online). |
-| Partage et réseau (Sharing and network) | The network only: sharing on or off, local network, library shared or not, download speed, Windows Firewall, live state of Stern SAM tables, the reminder of what others see, blocked players. The nickname, the avatar, the country, the settings of what others see and deleting the account are in My profile. The selection opens on "Retour" (Back): a stray Start does not turn sharing off. |
-| Masquer les notifications pendant les parties (Hide notifications during games) | Off by default: a friend coming online, a request to join a game, the news of a game with friends also show during games, with their sound (see "Everywhere, even in a game" in [Tables menu notifications](tables-menu-notifications.md#tables-menu-notifications)). Start toggles; on, nothing shows or rings during a game, everything waits for the menu. |
-| Jouer en local (Local play) | For a cabinet that only plays locally: a single setting removes the whole social side, levels included. Start opens a screen saying what is removed and what stays, the cursor on "Annuler" (Cancel); "Jouer en local" confirms. Once on, the entry says "Jouer en local : activé" (Local play: on) and is the only one left in the section; Start offers "Remettre la communauté" (Bring the community back), the cursor on "Rester en local" (Stay local) (see "Local play" below). |
+| Partage et réseau (Sharing and network) | The network only: sharing on or off, local network, library shared or not, download speed, Windows Firewall, live state of Stern SAM tables, the reminder of what others see, blocked players. The nickname, the avatar, the country, the settings of what others see and deleting the account are in My profile. The selection opens on "Retour" (Back): a stray Confirm does not turn sharing off. |
+| Masquer les notifications pendant les parties (Hide notifications during games) | Off by default: a friend coming online, a request to join a game, the news of a game with friends also show during games, with their sound (see "Everywhere, even in a game" in [Tables menu notifications](tables-menu-notifications.md#tables-menu-notifications)). Confirm toggles; on, nothing shows or rings during a game, everything waits for the menu. |
+| Jouer en local (Local play) | For a cabinet that only plays locally: a single setting removes the whole social side, levels included. Confirm opens a screen saying what is removed and what stays, the cursor on "Annuler" (Cancel); "Jouer en local" confirms. Once on, the entry says "Jouer en local : activé" (Local play: on) and is the only one left in the section; Confirm offers "Remettre la communauté" (Bring the community back), the cursor on "Rester en local" (Stay local) (see "Local play" below). |
 
 **Local play.**
 System menu > Community > "Réglages de la communauté" (Community settings) > "Jouer en local" (Local play) turns sharing off and stops the cabinet network.
@@ -52,7 +52,7 @@ Tests: [suppression-compte.test.ts](../../packages/core/src/test/suppression-com
 
 **Mandatory nickname at start.**
 Right after the installation's screen wizard, the front-end opens the "Votre profil de joueur" (Your player profile) screen: "Choisir mon pseudo…" (Choose my nickname…) (on-screen keyboard, an empty field rather than the default name "Joueur A1B2"), "Mettre un avatar…" (Add an avatar…) (the "Mon avatar" screen, see "Player avatars") and "Continuer" (Continue), which resumes the start where it was (install VPX, add a table, the wheel).
-The nickname is mandatory: as long as it is not chosen, the nickname line reads "to be chosen", "Continuer" stays greyed out, and both "Continuer" and Exit only remind the player of the nickname, with the selection back on "Choisir mon pseudo…".
+The nickname is mandatory: as long as it is not chosen, the nickname line reads "to be chosen", "Continuer" stays greyed out, and both "Continuer" and Back only remind the player of the nickname, with the selection back on "Choisir mon pseudo…".
 The default name typed again as is ("Joueur A1B2", "Player A1B2") is refused.
 The avatar stays optional.
 "J'ai déjà un compte…" (I already have an account…), before "Continuer", takes back an existing account, and an account found in this PC's backup copy is offered automatically (see [My account](my-account.md#my-account)).
@@ -150,16 +150,16 @@ The screen reminds you to only share what you have the right to share (captures 
 Friends see the list of tables and, for each, its own media (those in `medias\`: logo, backglass, videos, rules, music; neither the cabinet shared media nor the image taken from the `.directb2s`).
 A friend's profile > "Voir sa bibliothèque" (See their library): "Sur votre borne" (On your cabinet: same game by VPS id, ROM, or title and year; "2 manquants", 2 missing) and "Absentes de votre borne" (Not on your cabinet).
 One of their tables: its media, "Déjà équipé" (Already has one: your table already has this type of media, not necessarily the same file) or "Manquant" (Missing), then "Récupérer les n médias manquants" (Get the n missing media), "Récupérer les n médias" (Get the n media) or "Inviter … à jouer" (Invite … to play).
-The transfer shows its progress and can be cancelled (Exit); each file arrives in `<data>\amis\recus\` and only leaves it if it has the announced size and SHA-256 fingerprint and first bytes that say media of its type (the import's checks).
+The transfer shows its progress and can be cancelled (Back); each file arrives in `<data>\amis\recus\` and only leaves it if it has the announced size and SHA-256 fingerprint and first bytes that say media of its type (the import's checks).
 It then enters the table's "Médias du jeu" (Game media) draft, with its origin ("la borne de Bruno #A1B2", Bruno's cabinet), the cursor on the first media item received ("Afficheur large reçu de Bruno : vérifiez-le, puis enregistrez.", Wide display received from Bruno: check it, then save): you see it, then "Enregistrer" (Save) shows the plan before writing.
 **A friend's whole table.**
 A table you do not have: "Récupérer toute la table" (Get the whole table); a table you already have: "Choisir les parties de sa table" (Choose parts of their table).
 The parts screen asks the friend's cabinet for the list of its files, sorted by game part ("Parties du jeu"): table (the `.vpx`, the DMD content and the extra scripts), backglass, ROM, PuP-Pack, DMD colours, sounds, music, point of view, own settings, menu media; each part with its number of files and its weight, and yours opposite when you have it.
-The screen opens in the list of parts, the cursor on the first one: each line says in plain words "Cochée" (Ticked) or "Non cochée" (Unticked) (the title counts "3 cochées sur 4", 3 ticked of 4), and Start on a part ticks or unticks it; for a table you already have, ticked, theirs replaces yours, unticked, you keep yours.
-The flippers go down from the last part to "Récupérer les n parties cochées" (Get the n ticked parts), then to "Retour" (Back); the help strip says so in the list ("Start ou Entrée : cocher ou décocher la partie", Start or Enter: tick or untick the part; `listStart`: any screen whose list is ticked declares it), and MagnaSave goes from the list to the actions and back.
+The screen opens in the list of parts, the cursor on the first one: each line says in plain words "Cochée" (Ticked) or "Non cochée" (Unticked) (the title counts "3 cochées sur 4", 3 ticked of 4), and Confirm on a part ticks or unticks it; for a table you already have, ticked, theirs replaces yours, unticked, you keep yours.
+The flippers go down from the last part to "Récupérer les n parties cochées" (Get the n ticked parts), then to "Retour" (Back); the help strip says so in the list ("Valider ou Entrée : cocher ou décocher la partie", Confirm or Enter: tick or untick the part; `listStart`: any screen whose list is ticked declares it), and MagnaSave goes from the list to the actions and back.
 By default: all their parts you do not have, except those under rights, unticked with their note: the ROM ("l'œuvre du fabricant : à ne prendre que si vous en avez le droit", the manufacturer's work: only take it if you have the right to) and the PuP-Pack ("vidéos et musiques souvent tirées du jeu : à ne prendre que si vous en avez le droit", videos and music often taken from the game: only take it if you have the right to).
-One rule for every unticked part: its line says it is there and how to tick it, "+ Disponible : Start pour la cocher" (Available: Start to tick it; "… pour prendre la sienne à la place de la vôtre", to take theirs instead of yours, when you have it), and for the ROM and the PuP-Pack, with a "!" sign, "Disponible, à cocher vous-même : Start, puis l'attestation de vos droits" (Available, tick it yourself: Start, then the declaration of your rights).
-Start on one of them opens its legal notice ("La ROM : vos droits", The ROM: your rights; "Le PuP-Pack : vos droits", The PuP-Pack: your rights): what it is and who owns it, where it comes from ("Ce contenu vient directement de la borne de … : Cyber Pinball ne le fournit pas et ne vérifie pas vos droits. Vous en êtes seul responsable.", This content comes straight from …'s cabinet: Cyber Pinball does not provide it and does not check your rights. You alone are responsible for it.), then the pledge to tick, "J'atteste avoir le droit de détenir ce contenu (par exemple la machine d'origine ou une licence) et je m'engage à respecter le droit d'auteur et les conditions d'utilisation de ses ayants droit." (I certify that I have the right to hold this content, for example the original machine or a licence, and I agree to respect the copyright and the terms of use of its rights holders; "J'atteste et je m'engage", I certify and agree, "À cocher", To tick, then "Cochée", Ticked).
+One rule for every unticked part: its line says it is there and how to tick it, "+ Disponible : Valider pour la cocher" (Available: Confirm to tick it; "… pour prendre la sienne à la place de la vôtre", to take theirs instead of yours, when you have it), and for the ROM and the PuP-Pack, with a "!" sign, "Disponible, à cocher toi-même : Valider, puis l'attestation de vos droits" (Available, tick it yourself: Confirm, then the declaration of your rights).
+Confirm on one of them opens its legal notice ("La ROM : vos droits", The ROM: your rights; "Le PuP-Pack : vos droits", The PuP-Pack: your rights): what it is and who owns it, where it comes from ("Ce contenu vient directement de la borne de … : Cyber Pinball ne le fournit pas et ne vérifie pas vos droits. Vous en êtes seul responsable.", This content comes straight from …'s cabinet: Cyber Pinball does not provide it and does not check your rights. You alone are responsible for it.), then the pledge to tick, "J'atteste avoir le droit de détenir ce contenu (par exemple la machine d'origine ou une licence) et je m'engage à respecter le droit d'auteur et les conditions d'utilisation de ses ayants droit." (I certify that I have the right to hold this content, for example the original machine or a licence, and I agree to respect the copyright and the terms of use of its rights holders; "J'atteste et je m'engage", I certify and agree, "À cocher", To tick, then "Cochée", Ticked).
 "Prendre la ROM" (Take the ROM) or "Prendre le PuP-Pack" (Take the PuP-Pack) does nothing until it is ticked; once ticked, the cursor moves onto it, then the parts screen comes back on the ROM's line, "Cochée", "✓ Droits attestés" (Rights attested).
 A part asked for by an invitation is ticked by default only if it is not under rights.
 The attestation holds for this table while the screen is open; it follows the download (`attested`, `attestedAt` in its queue record), and a file of a rights part that was not attested never enters it (`attestedTableFiles`).
@@ -168,10 +168,10 @@ The table's aliases (`pinmame\alias.txt`, the ROM loaded under another name) are
 A friend's table that asks for a ROM their cabinet does not offer (older version, ROM not found on their side) says so under the list, "ROM …: not offered by their cabinet", before anything is received.
 Below the list, "Récupérer les n parties cochées" (Get the n ticked parts: the weight; refused if there is not enough room, plus 1 GiB, on the data drive).
 **A transfer starts only once**: it carries a key, the table and the friend (`dedupe`), and while it runs, waits for its friend, is paused, or is received but not installed, nothing starts it again.
-It shows where it was started: in the friend's library, the table's line carries its state ("Réception en cours", Transfer in progress; "En attente de Bruno", Waiting for Bruno; "Reçue · à installer", Received · to install), its bar and "42 % · 120 Mo sur 300 Mo · fichier 3 sur 14 · Start : voir la réception" (Start: see the transfer); Start leads to it.
+It shows where it was started: in the friend's library, the table's line carries its state ("Réception en cours", Transfer in progress; "En attente de Bruno", Waiting for Bruno; "Reçue · à installer", Received · to install), its bar and "42 % · 120 Mo sur 300 Mo · fichier 3 sur 14 · Valider : voir la réception" (Confirm: see the transfer); Confirm leads to it.
 On the table's page, "Voir la réception de la table" (See the table transfer, or "Installer la table reçue", Install the received table) replaces "Récupérer toute la table", the cursor on it, with the same bar at the top; likewise "Voir la réception des médias" (See the media transfer).
 The friend's profile adds it to the line of their library ("1 réception en cours", 1 transfer in progress).
-The transfer screen says "Lancée à 14:02 : rien d'autre à faire" (Started at 14:02: nothing else to do): it carries on if you leave it, and Start on the table comes back here without starting it again; "Continuer en arrière-plan" goes back to the table, "Annuler la réception" (Cancel the transfer) deletes what was received.
+The transfer screen says "Lancée à 14:02 : rien d'autre à faire" (Started at 14:02: nothing else to do): it carries on if you leave it, and Confirm on the table comes back here without starting it again; "Continuer en arrière-plan" goes back to the table, "Annuler la réception" (Cancel the transfer) deletes what was received.
 Once received, the screen says "Reçue, pas encore installée" (Received, not installed yet) and offers first **"Installer dans ma bibliothèque"** (Install in my library: this table's add plan); likewise the table's page and Downloads.
 A received table whose plan was cancelled stays "Reçue · à installer" while its folder is there, and "Récupérer de nouveau" (Get it again) is an explicit choice on that screen.
 A reminder: a table contains a script that VPX runs, to be taken only from friends you trust.
@@ -215,7 +215,7 @@ It is read, never guessed ([ballcount.ts](../../packages/core/src/ballcount.ts),
 Without a ROM: "Const BallsPerGame = 3" outside the script's procedures (GOTG, The Goonies, The Matrix), or the service menu of VPW tables (Game of Thrones: "BALL PER GAME", the value chosen in `VPReg.stg`, otherwise the default).
 A table that creates its settings on the fly (2001) stays unknown ([nombre-de-billes.test.ts](../../packages/core/src/test/nombre-de-billes.test.ts)).
 Without the table, only "Refuser" (Decline) remains, with "Trouver cette table dans le catalogue".
-The host starts the game as soon as a friend has accepted: "Départ commun" (Shared start) opens on every cabinet, a large number from 5 to 1 in the centre and the players below (the cursor on "Retour au menu", Back to menu: a Start pressed to get ready does not leave the game, the start is still on), then the table starts everywhere as if by Start.
+The host starts the game as soon as a friend has accepted: "Départ commun" (Shared start) opens on every cabinet, a large number from 5 to 1 in the centre and the players below (the cursor on "Retour au menu", Back to menu: pressing Confirm while getting ready does not leave the game, the start is still on), then the table starts everywhere as if by Confirm.
 Each plays their own game on their cabinet: nothing is controlled remotely.
 Back in the menu, "Résultats" (Results): the players whose score entered the table's high score table, ranked, their score shown large ("Meilleur score connu", Best known score); the others without a rank, "Score non disponible" (Score not available: an unknown score is not ranked); each player's play time; "Autre nombre de billes : score hors classement" (Another number of balls: score not ranked) when that is the case (that score is shown without a rank).
 The screen fills in as the others come back (fifteen minutes at most after the first).
@@ -278,7 +278,7 @@ A hardware DMD alone (ZeDMD, PIN2DMD) cannot be covered.
 With neither backglass nor topper, **an inset at the bottom of the playfield**, in the player's left corner, turned with the playfield: on the apron, below the outlane exits, away from the drain and the shooter lane; one line per player (name, score, ball), a tenth of the playfield height at most.
 **The player's choice**: System menu > Community > "Réglages de la communauté" (Community settings) > "Scores des amis pendant la partie" (Friends’ scores during the game) ([app/src/live-scores-menu.ts](../../app/src/live-scores-menu.ts), kept in `<data>\amis\scores-en-partie.json`): Automatic (the above), On the backglass (at the bottom, over its image, its B2S or its PuP-Pack), On the topper (in the middle, likewise), At the bottom of the playfield, On the side of the playfield (in the middle of the player's left edge).
 Every choice stays visible; one the cabinet does not allow is greyed with its reason (no backglass screen, no topper).
-Separately, "Scores sur le DMD : activés" (Scores on the DMD: on, the default) or "désactivés" (off: nothing on the DMD any more), Start to switch; greyed with its reason without a DMD screen, or while the VPX firewall rule is not allowed (the DMD cannot be read).
+Separately, "Scores sur le DMD : activés" (Scores on the DMD: on, the default) or "désactivés" (off: nothing on the DMD any more), Confirm to switch; greyed with its reason without a DMD screen, or while the VPX firewall rule is not allowed (the DMD cannot be read).
 The settings apply to every table (the file allows a per-table setting, `tables`, not offered yet); a place a table does not allow falls back to automatic, and the log says why.
 It is set outside the game: during the game, the buttons belong to VPX, and Cyber Pinball has no menu on top.
 **Always in front**: PuP, B2S or external DMD windows put themselves back on top during the game; twice a second, the Windows window stack is read again, a window of another process that came in front of the strip is logged ("Bande de la partie entre amis recouverte par "…" (class, process) : remise devant", once; "repasse sans cesse devant" if it insists), and the strip comes back in front (`overlayCoveredBy`), then every 40 ms while the window insists (and 5 s after the last time), never taking the focus.
@@ -382,7 +382,7 @@ The scene gets damaged, the script no longer finds its element, VPX closes.
 The inspector now only reads PinMAME's DMD, whose frame is already computed by the emulation (`inspectorDisplayReadable`): a table without PinMAME no longer turns the inspector on for the DMD, and a FlexDMD or UltraDMD display found in the tree is never read (the log says so; the board stays on the backglass).
 Neither live tracking (added at the end of the script, timer of a table element), nor the PuP-Pack switches, nor the PupCapture recognition (reading `FlexDMD.DmdPixels` in the script's thread) draw the scene from another thread.
 For any table, a VPX stop is now read in the end of its log (`diagnoseVpxFailure`): the script error (runtime or compile, line, column, message, the faulty line quoted from the table's script, the FlexDMD element not found just before) and the Windows exit code named (0xC0000374, 0xC0000005…).
-The failure screen gives that reason ("The table's script stopped", "VPX stopped during the game") and, nothing being missing, Start plays the table again instead of opening "What's missing to play"; in a game with friends, Start opens the game, which the others carry on, and the score counts up to the stop.
+The failure screen gives that reason ("The table's script stopped", "VPX stopped during the game") and, nothing being missing, Confirm plays the table again instead of opening "What's missing to play"; in a game with friends, Confirm opens the game, which the others carry on, and the score counts up to the stop.
 Cyber Pinball's log keeps one line of it: « VPX arrêté (file) : erreur du script ligne …, VPX fermé (0x…) ».
 A player whose VPX stops before 20 s of play shows as "VPX stopped during their game", distinct from a game that never started.
 
@@ -423,7 +423,7 @@ The table choice takes the guests into account **before** the invitation (`packa
 - **"À vérifier" (To be checked)**: a cabinet that does not tell its versions is flagged, not refused; the table can still be chosen, the check at acceptance decides.
   Reasons: "Bibliothèque de Bruno inconnue (ancienne version de Cyber Pinball)" (Bruno's library unknown, older version of Cyber Pinball), "… (il ne la partage pas)" (not shared), "Bibliothèque de Bruno demandée à sa borne…" (requested from their cabinet), "… injoignable pour l'instant" (unreachable for now), "Version de Bruno en cours de vérification…" (a fingerprint being computed, at their end or here).
 - **"Indisponibles" (Unavailable)**, greyed out, never hidden, with who blocks: "Autre version chez Bruno" (Other version at Bruno's, or "Même table, autre script chez Bruno", same table, other script), then "Bruno n'a pas cette table" (Bruno does not have this table).
-  Start on another version opens the parts of their table in their shared library, the table ticked by default ("Start : récupérer sa version chez Bruno", Start: get Bruno's version); on a missing table, nothing.
+  Confirm on another version opens the parts of their table in their shared library, the table ticked by default ("Valider : récupérer sa version chez Bruno", Confirm: get Bruno's version); on a missing table, nothing.
 - **Several guests**: a table is playable if it is for all of them; the reason names each of those who block.
   You get there through "Changer de table" (Change table) in the room (the guests get a new invitation, the old room is cancelled and they are told) and through "Autre table, mêmes joueurs" (Another table, same players) on the results.
 - **Choosing the friend for a table** ("Jouer avec un ami", "Inviter un autre ami" in the room) follows the same rule: those who have the same version first, the others greyed out with their reason.
@@ -442,10 +442,10 @@ You write **between friends only**, without a server: messages go straight from 
 **A friend's conversation.**
 Their messages on the left, yours on the right, and in the middle the events of the friendship drawn by the cabinet (a high score, a badge).
 The conversation opens at the bottom, on the latest messages, the cursor on the most recent; a group and a room open the same way (`app/src/chat-cursor.ts`).
-The flippers choose a message, Start opens "Répondre" (Reply), MagnaSave goes to the previous or next friend, Exit leaves the conversation for its actions: "Écrire un message…" (Write a message…), "Réponse rapide…" (Quick reply…), "Options de la conversation" (Conversation options), "Voir son profil" (See their profile).
+The flippers choose a message, Confirm opens "Répondre" (Reply), MagnaSave goes to the previous or next friend, Back leaves the conversation for its actions: "Écrire un message…" (Write a message…), "Réponse rapide…" (Quick reply…), "Options de la conversation" (Conversation options), "Voir son profil" (See their profile).
 
 **Replying with the buttons.**
-"Répondre" offers seven emoji reactions placed on the chosen message (👍 Like, ❤️ Love, 🥰 Care, 😆 Haha, 😮 Wow, 😢 Sad, 😡 Angry, the same as in the rooms; Start again on yours removes it; an older reaction, Bravo or TILT!, still shows), six ready-made sentences, and "Écrire un message…": the on-screen keyboard, or the paired phone, whose text appears in the field as you type. 500 characters at most.
+"Répondre" offers seven emoji reactions placed on the chosen message (👍 Like, ❤️ Love, 🥰 Care, 😆 Haha, 😮 Wow, 😢 Sad, 😡 Angry, the same as in the rooms; Confirm again on yours removes it; an older reaction, Bravo or TILT!, still shows), six ready-made sentences, and "Écrire un message…": the on-screen keyboard, or the paired phone, whose text appears in the field as you type. 500 characters at most.
 On a desktop, the real keyboard types directly.
 
 **Quoting a message.**
@@ -491,7 +491,7 @@ In guest mode the system menu is closed: no messaging, and message notifications
 The settings also include "Répondre depuis le téléphone pendant une partie" (Reply from the phone during a game, on by default).
 
 **Deleting a message.**
-Start on one of your messages, then "Supprimer ce message…" (Delete this message…) and the confirmation: it disappears from your thread, with the reactions on it, and from your friend's as soon as their cabinet receives the deletion.
+Confirm on one of your messages, then "Supprimer ce message…" (Delete this message…) and the confirmation: it disappears from your thread, with the reactions on it, and from your friend's as soon as their cabinet receives the deletion.
 The deletion is a signed message (`del`: the message ID) that is sent and waits like any other; a cabinet only removes messages from whoever signs it.
 A cabinet older than this version does not acknowledge it: it stays pending, showing nothing, then is dropped.
 Tests: [suppression-messages.test.ts](../../packages/core/src/test/suppression-messages.test.ts).
@@ -514,18 +514,18 @@ Messages are kept in `<data>\amis\messagerie.json`.
 The profile shows a large avatar with level ring and green online presence, country, nickname, current activity and counts for friends, records, badges, groups and shared tables.
 Relationship actions lead: Invite to play, Write and Their library for a friend; Add (+25 XP), Accept, Decline, Cancel request or welcome a newcomer as appropriate.
 Unavailable actions stay greyed out with a reason (Offline, Friends only).
-Focus starts on the tabs: flippers to show a tab, Start to enter, Exit to return; MagnaSave also changes tabs.
+Focus starts on the tabs: flippers to show a tab, Confirm to enter, Back to return; MagnaSave also changes tabs.
 Every piece of information is reachable with flippers, including rows without an action.
 
 | Tab | Contents |
 | --- | --- |
 | Activity | Records, badges and games with likes, tables of the week, level and rarest badges. |
-| Records | Published scores, your tables first, with the gap to catch up; Start finds the table on the wheel even when only its title is shared. |
+| Records | Published scores, your tables first, with the gap to catch up; Confirm finds the table on the wheel even when only its title is shared. |
 | Badges | Complete catalogue, earned and unearned, rarity and XP; on my profile, progress and remaining target. Secrets retain their hint until earned. |
 | About | Country, friendship, library, ID, invited players and public groups, then Hide activity, Remove friend and Block. |
 
 My profile is the same screen others see, with Edit my profile, Privacy and My account at the top.
-Start on one of my posts opens its likes list, even empty; on someone else's post it adds or removes my like.
+Confirm on one of my posts opens its likes list, even empty; on someone else's post it adds or removes my like.
 Privacy > What others see controls the friends list: public by default, friends only or private; this also controls visible mutual friends.
 A private group never appears on a profile.
 
@@ -567,11 +567,11 @@ Tests: [invitations.test.ts](../../packages/core/src/test/invitations.test.ts).
 ### Community and players online
 
 **The Community medallion.**
-On the wheel, right after the Juke-box and before the Collections medallion and the tables of each collection, a medallion on the shared chrome ring opens the community: its name in green, the number of players online and friends online below.
+On the wheel, among the medallions that come before the tables, a medallion on the shared chrome ring opens the community: its name in green, the number of players online and friends online below.
 Everywhere (medallion, poster, System menu, "Joueurs en ligne" (Players online) tabs, phone), the number of players online, and that of your country, only shows above five, like the people present in a room: a nearly empty network, in figures, would put people off; players stay named, and your online friends are always counted.
-Start opens the **home screen**, the same screen as System menu > Community, its "Retour" (Back) returning to the wheel: at the top, the number of players online and what others see, then "Mon profil" (My profile), "Joueurs en ligne" (Players online), "Mes amis" (My friends, with the badge of received requests), "Messages" (messaging between friends), "Groupes et salons" (Groups and rooms, see "Groups" and "Rooms by country" below) and "Réglages de la communauté" (Community settings).
+Confirm opens the **home screen**, the same screen as System menu > Community, its "Retour" (Back) returning to the wheel: at the top, the number of players online and what others see, then "Mon profil" (My profile), "Joueurs en ligne" (Players online), "Mes amis" (My friends, with the badge of received requests), "Messages" (messaging between friends), "Groupes et salons" (Groups and rooms, see "Groups" and "Rooms by country" below) and "Réglages de la communauté" (Community settings).
 Live games (see below) and the leaderboards, which open on two doors, "Joueurs" (Players) and "Tables", are in the Arena, its medallion next to the Community one.
-"Joueurs" (Players) ranks players by their XP, in Friends, National and Worldwide tabs (Start or MagnaSave goes from one to the next), for the week (XP earned since Monday, back to zero every Monday) or of all time (the flippers switch between them).
+"Joueurs" (Players) ranks players by their XP, in Friends, National and Worldwide tabs (Confirm or MagnaSave goes from one to the next), for the week (XP earned since Monday, back to zero every Monday) or of all time (the flippers switch between them).
 It opens on National · This week (Worldwide without a chosen country): the week first, where everyone has a chance.
 Each line gives the rank, the flag, the player's avatar with their level and presence, their nickname and their XP, the other period in small print ("12 400 XP au total" (12,400 XP in total), "+850 cette semaine" (+850 this week)); tied players share the same rank.
 It counts the players whose public card the cabinet has received, which carries, signed, the week's XP and its Monday (the card of a cabinet not yet up to date is only ranked in All time), and you, even with your public profile turned off.
@@ -579,17 +579,17 @@ Your line, "(vous)" (you), always stays visible, set apart beyond the first fift
 A total impossible for anyone (beyond everything that could be earned since levels arrived, allowing for the XP brought by invited people), or a week beyond what a week allows, is not ranked: it is counted under the board ("1 joueur écarté (XP impossibles)" (1 player set aside, impossible XP)).
 A total that is only unexpected for how long the player has been known to this cabinet is ranked, their level shown as "?".
 With sharing off, the door is greyed with its reason; without a country, National says "Pays non choisi : Mon profil > Modifier mon profil > Mon pays" (Country not chosen: My profile > Edit my profile > My country); without friends, Friends says "Aucun ami pour l'instant" (No friend yet).
-Exit returns to the two doors, where the "Joueurs" (Players) door sums up your place: "Vous : niveau 14 · 37ᵉ au monde cette semaine · 3ᵉ dans votre pays" (You: level 14 · 37th worldwide this week · 3rd in your country).
-"Tables" shows all your tables, the five most recently played first ("Jouées récemment" (Played recently), with "hier" (yesterday), "il y a 3 j" (3 d ago)), then all the others from A to Z, in This cabinet, Friends, National and Worldwide tabs, each counting its ranked tables ("3 sur 42", 3 of 42), over the chosen period ("Période": All time, This year, This week, Today; Start goes to the next).
+Back returns to the two doors, where the "Joueurs" (Players) door sums up your place: "Vous : niveau 14 · 37ᵉ au monde cette semaine · 3ᵉ dans votre pays" (You: level 14 · 37th worldwide this week · 3rd in your country).
+"Tables" shows all your tables, the five most recently played first ("Jouées récemment" (Played recently), with "hier" (yesterday), "il y a 3 j" (3 d ago)), then all the others from A to Z, in This cabinet, Friends, National and Worldwide tabs, each counting its ranked tables ("3 sur 42", 3 of 42), over the chosen period ("Période": All time, This year, This week, Today; Confirm goes to the next).
 It opens on Worldwide · All time (This cabinet when sharing is off), the cursor on the search.
 A ranked table tells the leader, their score, the number of players (of games, for This cabinet) and your place, with "Premier" (First) in green when you lead; a table without a ranking stays in the list, greyed, with its reason (no score over the period, fingerprint being computed, unreadable version).
 "Rechercher une table" (Search for a table), at the top of the list, filters by name with the on-screen keyboard or the PC's, without accents or capitals: each word typed starts a word of the name or is found in the name written without spaces ("comete" finds "Comète").
 During a search, the tables follow from A to Z; "Effacer la recherche" (Clear the search) brings them all back.
-Start on a table opens its leaderboard at the same scope and period, whose "Back" returns to the list of tables.
-In a scoreboard, as in "Joueurs" (Players), Start or MagnaSave goes to the next scope, the flippers change the period and Exit goes back: a cabinet whose MagnaSave buttons confirm and go back in the OS can thus change scope.
+Confirm on a table opens its leaderboard at the same scope and period, whose "Back" returns to the list of tables.
+In a scoreboard, as in "Joueurs" (Players), Confirm or MagnaSave goes to the next scope, the flippers change the period and Back goes back: a cabinet whose MagnaSave buttons confirm and go back in the OS can thus change scope.
 The player ranking is computed by `playerBoard` in `packages/core/src/playerranking.ts`, the screen in `app/src/rankings-menu.ts`; tests: `packages/core/src/test/classement-joueurs.test.ts` and `packages/core/src/test/classements-global.test.ts`.
-Exit goes back to the wheel.
-The medallion can be hidden in System menu > Tables > Wheel ("Communauté dans la roue", Community on the wheel); it never shows in guest mode.
+Back goes back to the wheel.
+Its place and whether it shows are set in System menu > Tables > Wheel > "Médaillons de la roue" (Wheel medallions); it never shows in guest mode.
 Chosen on the wheel, it shows its **poster**, like the Juke-box: behind the wheel (the whole playfield on a cabinet, the playfield frame on a desktop) and in place of the backglass media.
 Both posters give the figures (players online, those from your country, your friends) and the friends online (otherwise unread messages); with sharing turned off, they say how to turn it on.
 The playfield poster shows a waiting message, online friends, the country room, groups and friend requests; level and standings belong to Arena's poster.
@@ -603,7 +603,7 @@ Each line carries the player's badge, their flag before their name (the Cyber Pi
 The **current table** is only shown between friends.
 MagnaSave goes from one **filter** to the next, as tabs above the list: Tous (All), Mon pays (My country), Sur mon réseau local (On my local network), Mêmes tables (Same tables: players whose ranked scores are on tables you have, the most tables in common first).
 A filter that cannot show anything stays visible, greyed out, its reason in place of the number ("Réseau local coupé", Local network off; "Pays non choisi", No country chosen).
-Start on a player, friend or not, opens their profile (a friend's presence and library; friend request, likes, blocking).
+Confirm on a player, friend or not, opens their profile (a friend's presence and library; friend request, likes, blocking).
 
 **Appear online to everyone.**
 On by default.
@@ -640,7 +640,7 @@ On the phone, Community > Players shows the open games and "Ouvrir une partie en
 **Joining.**
 Community > Parties en direct: the games opened by others, most recent first.
 Each line shows the host's badge and flag, the table, how long it has been open, how many players are there, the seats left, and what you have of the table: "Same version", otherwise the line is greyed out with its reason ("You have another version of this table", "You don't have this table").
-Start on a playable game: the table is checked on your cabinet, then you enter the host's room ("Connecting to Kiko's cabinet…" while the two cabinets reach each other).
+Confirm on a playable game: the table is checked on your cabinet, then you enter the host's room ("Connecting to Kiko's cabinet…" while the two cabinets reach each other).
 "Quitter la partie" (Leave the game) frees your seat.
 Arriving too late, the screen says so: "Kiko's game is full", or already started.
 
@@ -678,24 +678,24 @@ Then "Groupes publics" (Public groups), those the other cabinets have announced 
 Then "Créer un groupe" (Create a group), "Invitations reçues" (Invitations received, greyed out without an invitation) and "Retour" (Back).
 
 **Joining a public group.**
-Start on a public group: its preview, with the members, their presence and the table of the week ("déjà dans votre borne", already on your cabinet, or not), never the messages.
+Confirm on a public group: its preview, with the members, their presence and the table of the week ("déjà dans votre borne", already on your cabinet, or not), never the messages.
 "Rejoindre" (Join) brings you into the group: the chat arrives as soon as a member is online.
 It is greyed out, with its reason, when the group has 20 members, or when its creator removed you from it: you then need an invitation.
 
 **Create a group.**
-The name (32 characters at most, with the on-screen keyboard or the phone), the friends to invite (tick boxes, online first; 20 members at most, invitations included), then the access: "Sur invitation seulement" (By invitation only, private), Start switches it to "Ouvert à tous" (Open to all, public), and back.
+The name (32 characters at most, with the on-screen keyboard or the phone), the friends to invite (tick boxes, online first; 20 members at most, invitations included), then the access: "Sur invitation seulement" (By invitation only, private), Confirm switches it to "Ouvert à tous" (Open to all, public), and back.
 "Créer le groupe" (Create the group) sends the invitations right away; it stays greyed out while the group has no name.
 Only a friend can be invited, by any member.
 
 **A group.**
-At the top, the table of the week: chosen by a member ("Choisir la table de la semaine", Choose the table of the week), for everyone, until the coming Sunday 23:59 (at least two days away); Start launches it.
+At the top, the table of the week: chosen by a member ("Choisir la table de la semaine", Choose the table of the week), for everyone, until the coming Sunday 23:59 (at least two days away); Confirm launches it.
 A member who does not have it sees it greyed out, "pas dans votre borne" (not on your cabinet).
 Then the chat, in bubbles like messaging (yours on the right, the author and time below, reactions as chips), and the group leaderboard: each member's best score on the table of the week since it was chosen, taken from the scores the leaderboards already relay (a score a member publishes counts by itself), "Record du groupe" (Group record) on the first.
 The group opens at the bottom, on its latest messages; with no message yet, on the table of the week.
 The actions: "Écrire au groupe" (Write to the group: ready-made phrases, or the on-screen keyboard and the phone), "Choisir la table de la semaine", "Inviter des amis" (Invite friends, greyed out when all your friends are members or invited, or at 20 members), "Membres" (Members), "Quitter le groupe" (Leave the group).
 
 **Messages.**
-Start on a message: the seven emoji reactions, the phrases, "Écrire un message…" (Write a message…); on yours, "Supprimer ce message…" (Delete this message…, for everyone, after confirmation); on someone else's, "Signaler ce message…" (Report this message…).
+Confirm on a message: the seven emoji reactions, the phrases, "Écrire un message…" (Write a message…); on yours, "Supprimer ce message…" (Delete this message…, for everyone, after confirmation); on someone else's, "Signaler ce message…" (Report this message…).
 500 characters at most, one line every 3 seconds and 20 in 10 minutes, as in the rooms; the rooms' word filter applies on display, and to the names of public groups.
 A message that arrives in a group that is not on screen is announced by a notification ("Kiko · Les flippeurs du jeudi", the message below), everywhere, over VPX included; "Notifications du groupe" (Group notifications, in Members) turns it off for that group.
 You quote a message there as between friends (see "Quoting a message" in "Messaging").
@@ -711,7 +711,7 @@ The mention is highlighted in the bubble, more strongly when it is you.
 Each with their avatar, their flag, "Créateur" (Creator), and their presence (online, in a game, offline).
 Pending invitations follow, with who invited.
 Then the group's access (the creator changes it, the others read it) and the group notifications.
-The creator can remove a member or cancel an invitation (Start on the line); everyone can leave whenever they like.
+The creator can remove a member or cancel an invitation (Confirm on the line); everyone can leave whenever they like.
 A member who was removed or left no longer sees the group; their messages stay, signed with their name.
 
 **Invitation received.**
@@ -758,11 +758,11 @@ Those present, with badge and flag, are in the side column (below on a cabinet);
 A room you leave keeps you present for one more minute (`ROOM_LINGER_MS`): whoever comes by sees that someone was just there, and the "Écrire" (Write) screen does not make you vanish while you type a line.
 Under each line, its reactions as chips ("👍 3", yours circled in blue).
 The room opens at the bottom, on its latest lines, the cursor on the most recent.
-The flippers browse the lines, Start opens the options of the chosen line: "Réagir" (React), the seven emoji reactions as tiles (👍 Like, ❤️ Love, 🥰 Care, 😆 Haha, 😮 Wow, 😢 Sad, 😡 Angry; one per player and per line, another one replaces it, Start on yours removes it), reply (your line starts with `@name`), see their profile, send a friend request, ignore this player in the rooms (their lines disappear, they are not told), block.
+The flippers browse the lines, Confirm opens the options of the chosen line: "Réagir" (React), the seven emoji reactions as tiles (👍 Like, ❤️ Love, 🥰 Care, 😆 Haha, 😮 Wow, 😢 Sad, 😡 Angry; one per player and per line, another one replaces it, Confirm on yours removes it), reply (your line starts with `@name`), see their profile, send a friend request, ignore this player in the rooms (their lines disappear, they are not told), block.
 "Signaler ce message" (Report this message) sends it to the moderators (see "Room moderation").
 
 **Deleting your line.**
-Start on one of your lines: "Supprimer ma ligne…" (Delete my line…), then the confirmation.
+Confirm on one of your lines: "Supprimer ma ligne…" (Delete my line…), then the confirmation.
 It disappears from the room here and for the other players: a deletion signed by your key (`room-del`: the line ID, the room, the key, the time) travels from cabinet to cabinet like a line, and every cabinet keeps it seven days so a relay cannot bring the line back; it is also attached to the history given to whoever enters the room.
 No one can remove someone else's line (moderation hides it).
 
@@ -798,7 +798,7 @@ In guest mode, the community is closed along with the system menu.
 Community settings > Phrases préparées (Ready-made phrases), or "Gérer les phrases…" from "Écrire dans le salon": the list in the order of the badges, then "Ajouter une phrase…" (Add a phrase…), "Rétablir celles d'origine…" (Restore the original ones…) and "Retour".
 A phrase is typed on the on-screen keyboard or on the phone, with the rules of a room line: one line, 300 characters at most; empty, too long or already in the list, it is refused and the reason is shown.
 Twenty phrases at most: beyond that, "Add" is greyed out with its reason.
-Start on a phrase: "Modifier…" (Edit…), "Monter" (Move up), "Descendre" (Move down) (the cursor stays on the button), "Supprimer…" (Delete…, after confirmation).
+Confirm on a phrase: "Modifier…" (Edit…), "Monter" (Move up), "Descendre" (Move down) (the cursor stays on the button), "Supprimer…" (Delete…, after confirmation).
 `{table}` in a phrase becomes the table chosen on the wheel; with no table chosen, the phrase is not offered.
 The phone gets the same list.
 The original phrases (six, "Thanks!" included) follow the cabinet language as long as they are not edited; the phrases are kept in `<data>\amis\salons.json` (`phrases`, absent: the original ones).
@@ -822,7 +822,7 @@ The module is [rooms.ts](../../packages/core/src/rooms.ts), the screen `app/src/
 ### Room moderation
 
 **Reporting.**
-On a room line, Start then "Signaler ce message" (Report this message): you choose the reason (insults or harassment, spam or advertising, shocking content, personal information, other).
+On a room line, Confirm then "Signaler ce message" (Report this message): you choose the reason (insults or harassment, spam or advertising, shocking content, personal information, other).
 The report, signed by you, attaches the line as its author signed it (one cannot be invented) and is sent encrypted for each moderator: only they can read it, and the reported player does not know who reported them.
 
 **The moderators.**
@@ -865,7 +865,7 @@ For now it is always a picture of one's own: a photo or a picture taken from the
   It stays in `<data>\avatars\recadrage\` with its framing (`cadrage.json`): "Recadrer mon avatar" (Crop my avatar) goes back to it, even after a restart; without a working picture, the entry stays visible, greyed out, "Indisponible : choisissez d'abord une image" (Unavailable: choose a picture first).
 - **Cropping with the buttons.**
   The whole picture, the kept square on top (the outside darkened, a green line, the circle the other players will see), and on the right the preview, large and at list size.
-  The flippers choose a move, Start applies it, as many times as needed, the cursor staying on that move: "Valider ce cadrage" (Use this framing), "Zoom avant" (Zoom in), "Zoom arrière" (Zoom out) (one step: a quarter), "Déplacer vers la gauche" (Move left), "… la droite" (right), "… le haut" (up), "… le bas" (down) (one step: a tenth of the square's side), "Recentrer" (Recenter), "Choisir une autre image" (Choose another picture), "Annuler" (Cancel).
+  The flippers choose a move, Confirm applies it, as many times as needed, the cursor staying on that move: "Valider ce cadrage" (Use this framing), "Zoom avant" (Zoom in), "Zoom arrière" (Zoom out) (one step: a quarter), "Déplacer vers la gauche" (Move left), "… la droite" (right), "… le haut" (up), "… le bas" (down) (one step: a tenth of the square's side), "Recentrer" (Recenter), "Choisir une autre image" (Choose another picture), "Annuler" (Cancel).
   The square never leaves the picture; at its closest, a tenth of its short side ("Zoom avant" greyed out, "Au plus près", As close as it gets); at its widest, the whole height or width ("Zoom arrière" greyed out).
   At the start, the largest square, centred; a portrait takes it a little higher, where the face is.
   With the mouse: drag the frame (it follows the pointer, the move is sent on release), the wheel zooms.
@@ -904,15 +904,15 @@ An animated picture (GIF) becomes still.
 
 ### Arena, scores and challenges
 
-The Arena medallion, between Community and Collections, and System menu > "Arena" open the same space.
-System menu > Tables > "Wheel" can hide the medallion; Local play also removes Arena and challenges.
+The Arena medallion (between Community and Collections by default) and System menu > "Arena" open the same space.
+System menu > Tables > Wheel > "Médaillons de la roue" (Wheel medallions) can move or hide it; Local play also removes Arena and challenges.
 Its poster shows your level and a dot scoreboard changing every six seconds according to what awaits: an expiring challenge, an open game, a lost place, standings and records.
 Home leads with the urgent action, then world player standings (top three and your place), open games and possible XP.
-Your world and country positions open their standings directly; Exit returns to Arena.
-Tabs navigate like Community; outside Home, flippers move directly between rows and Start validates without entering a block.
+Your world and country positions open their standings directly; Back returns to Arena.
+Tabs navigate like Community; outside Home, flippers move directly between rows and Confirm selects without entering a block.
 Scores (trophy) shows recent tables, their leader and your country and world positions, then all tables with search, scope and period, and player standings.
 Today's tab shows the most played tables worldwide, in your country or among friends, the daily record, your place and the player ahead; when today is quiet it shows the week.
-Start launches your exact version; another version stays greyed out with Get this version from a friend who owns it.
+Confirm launches your exact version; another version stays greyed out with Get this version from a friend who owns it.
 Daily and weekly game counts are shared per exact version with the signed public card; implausible values show a question mark.
 When someone passes you in daily or all-time standings on a version played, a notification (at most once per table per day) and Recent activity offer Take my place back.
 That place becomes Arena's priority card: replay, message a friend or challenge.
@@ -936,7 +936,7 @@ When VPX closes, you come straight back to the wheel, on the table you have just
 After every game whose score is known, even a first score, a game quit part-way or a game with no record, the summary opens: your score, your record, your XP, your place in the ranking and the next player to beat.
 It appears in an extra window, the wheel staying whole and visible, instead of a full screen: on the cabinet, above the wheel; on the desktop, in the playfield frame, next to the wheel.
 On a table without an online leaderboard (original table), the window shows the table's scoreboard, with your game highlighted.
-It goes away at the first gesture: a flipper to move to the next table, Exit to close it, Start to replay the same table at once; once closed, it does not come back, even if you return to the table right after.
+It goes away at the first gesture: a flipper to move to the next table, Back to close it, Confirm to replay the same table at once; once closed, it does not come back, even if you return to the table right after.
 Challenging a player remains possible from the game's end-of-game card, and messages from the inbox.
 
 **Scores read during the game.**
@@ -948,14 +948,15 @@ A game quit part-way (at the 2nd ball, say) keeps its last score and counts like
 When the score is only read when VPX closes (the ROM only writes its memory then), quitting the table part-way, alone at the table, no longer passes for a final score what the ROM held at the stop.
 If the ROM says the game was not over, the score stays on your cabinet, marked "partie quittée" (game quit) in the table's scoreboard, without being published to the leaderboards, counted in a challenge or kept as the level's record.
 A game that goes to the end, or whose score enters the table's honour roll, counts as before; when the ROM's map does not say whether the game is over (some machines), the game also counts as before.
+ROM memory that was never written (billions of billions of points after merely starting a table) is not read as a score: nothing from it is recorded, published or counted towards your levels, and such a value already kept disappears from your ranking.
 
 **Challenges, community and profile.**
 The Challenges tab of the Arena has its "Lancer un défi" (Launch a challenge) button: it opens the choice of the table, then of the player; with no game played, it is greyed out with its reason.
 Sharing off: "Régler le partage" (Set up sharing) opens in place from the Challenges tab, the Community and my profile.
 On the cards of players to discover, the nickname is no longer squashed and its level no longer sits over the buttons; "Voir le profil" (View the profile) then "Ajouter en ami" (Add as a friend) have their own row under the text, and the "+25 XP" of the buttons stays readable at the cabinet.
 My profile tells the truth about its state: "Partage désactivé" (Sharing off), "Profil public désactivé" (Public profile off) or "Profil public en cours de préparation" (Public profile being prepared).
-On the profile of a player whose activity is hidden, the header says so, the Badges tab no longer shows a false "Aucun encore" (None yet), and Start on the card shows it again in one gesture.
-Start on another player's post announces "Tu aimes cette publication" (You like this post) or "Tu n'aimes plus cette publication" (You no longer like this post), and the title's note says what Start does.
+On the profile of a player whose activity is hidden, the header says so, the Badges tab no longer shows a false "Aucun encore" (None yet), and Confirm on the card shows it again in one gesture.
+Confirm on another player's post announces "Tu aimes cette publication" (You like this post) or "Tu n'aimes plus cette publication" (You no longer like this post), and the title's note says what Confirm does.
 The tables of the day opened from the Arena offer "Retour : Arène" (Back: Arena).
 
 **Screen names.**

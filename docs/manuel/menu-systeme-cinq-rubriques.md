@@ -4,13 +4,13 @@
 
 ## Menu système : neuf rubriques
 
-Le menu système (Exit, Tab ou ⚙ depuis l'écran des tables) tient en neuf rubriques, dans l'ordre de l'usage : Tables, Ma borne, Téléchargements, Activité récente, Communauté, Arène, Juke-box, Aide et infos, Quitter ou éteindre, puis « Retour aux tables ».
+Le menu système (Retour, Tab ou ⚙ depuis l'écran des tables) tient en neuf rubriques, dans l'ordre de l'usage : Tables, Ma borne, Téléchargements, Activité récente, Communauté, Arène, Juke-box, Aide et infos, Quitter ou éteindre, puis « Retour aux tables ».
 Téléchargements, Activité récente et Juke-box ouvrent directement leur écran ; les six autres s'ouvrent sur leurs entrées.
 Hors racine à neuf rubriques, aucun écran du menu n'a plus de huit lignes, « Retour » non compris : la liste se lit d'un coup d'œil.
 Chaque entrée n'a qu'une place, et la racine n'a pas de raccourci qui double une rubrique.
 La ligne d'une rubrique dit ce qu'elle contient, jamais l'état ni le badge BÊTA d'une de ses entrées : ils se lisent en entrant, sur l'entrée qu'ils concernent.
 Le menu s'ouvre le curseur sur la dernière ligne choisie à sa racine, même après un redémarrage (gardée dans `<données>\menu-systeme.json`) ; celui qui l'ouvre surtout pour éteindre retrouve son curseur sur « Quitter ou éteindre ».
-Chaque rubrique s'ouvre sur ses entrées ; Exit (ou « Retour ») remonte d'un cran, la sélection sur la rubrique qu'on quitte.
+Chaque rubrique s'ouvre sur ses entrées ; Retour (le bouton ou la ligne « Retour ») remonte d'un cran, la sélection sur la rubrique qu'on quitte.
 Un écran ouvert depuis une entrée revient, par son « Retour », à la rubrique d'où l'on venait, la sélection sur cette entrée ; la roue dentée rouvre toujours les rubriques.
 
 **La roue dentée.**
@@ -34,9 +34,10 @@ Test : [entete-homogene.test.ts](../../packages/core/src/test/entete-homogene.te
 Ma borne reçoit ce qui changerait si l'on installait Cyber Pinball sur une autre borne : le matériel, les écrans, VPX, Windows, la langue de la borne.
 « Migration » (dans Tables) regroupe ce qui ne sert qu'une fois, en venant d'un autre front-end : « Reprendre les médias » (de PinUP Popper ou PinballX) et « Regrouper les ROM » dans la bibliothèque.
 Une rubrique dont il ne reste rien sur cette borne (jeu local, entrées absentes) n'est pas montrée.
+Tables > Roue > « Médaillons de la roue » choisit l'ordre des médaillons de la roue et ceux qui sont masqués.
 
 **Menu système > Tables > « Toutes les tables »** : la liste de toutes les tables de la borne, par titre (fabricant · année · version, et « Jouée 12 fois » ou « Jamais jouée »).
-Start sur une table ouvre **sa fiche, la même que depuis la roue** (Jouer, Jouer avec un ami, Modifier les informations, Médias du jeu, Parties du jeu, Fichiers de la table, réglages, diagnostic, suppression…) ; son « Retour à la liste des tables » (ou Exit) ramène à la liste, sur cette table, et tout écran ouvert depuis la fiche y revient comme d'habitude.
+Valider sur une table ouvre **sa fiche, la même que depuis la roue** (Jouer, Jouer avec un ami, Modifier les informations, Médias du jeu, Parties du jeu, Fichiers de la table, réglages, diagnostic, suppression…) ; son « Retour à la liste des tables » (ou le bouton Retour) ramène à la liste, sur cette table, et tout écran ouvert depuis la fiche y revient comme d'habitude.
 « Jouer » lance la partie, puis revient à l'écran des tables, la roue sur cette table.
 Une table supprimée depuis la liste y ramène.
 Code : `openAllTables` et `sheetReturn` dans `app/src/library.ts`.

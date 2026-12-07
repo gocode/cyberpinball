@@ -27,7 +27,7 @@ Pinball, « Journal des versions »).
 ### 0.2.6-essai.74 · 2026-12-07
 
 - Guide du jeu : sur Retour vers le futur, les rampes 1 et 6 sont enfin sur le plateau, y compris avec les versions de la table qui n'ont pas leurs déclencheurs (le trou Database de Terminator 2 Chrome Edition aussi).
-- Un guide ou une fiche en français ne montre plus jamais de plateau auquel il manque un numéro cité : si un coup ne peut pas être placé sur votre table, le guide se lit en texte, chaque numéro remplacé par le nom du coup.
+- Un guide ou une fiche en français ne montre plus jamais de plateau auquel il manque un numéro cité : si un coup ne peut pas être placé sur ta table, le guide se lit en texte, chaque numéro remplacé par le nom du coup.
 
 ### 0.2.6-essai.73 · 2026-12-07
 
@@ -52,9 +52,6 @@ Pinball, « Journal des versions »).
 
 ### 0.2.6-essai.67 · 2026-12-07
 
-- Fusion et publication plus rapides : le train ne passe plus la suite complète avant chaque préversion. Un lot passe une porte rapide (contrôles, compilation, tests rapides), proto/ecrans avance et la préversion part ; la suite lente complète passe ensuite, une seule fois pour tous les lots arrivés entre-temps.
-- Une suite lente rouge ne bloque plus les préversions : seule la version finale attend le vert. Une rouge de la porte rapide arrête toujours le train, comme avant.
-- La console d'administration (onglet Train) indique la suite lente due ou rouge, et la version finale refuse de partir tant qu'elle n'est pas verte.
 
 ### 0.2.6-essai.66 · 2026-12-07
 
@@ -65,7 +62,6 @@ Pinball, « Journal des versions »).
 
 - Borne lancée au démarrage de Windows : un écran qui se présente après Cyber Pinball ne laisse plus « Écrans à revoir » à l'écran. Au démarrage, les écrans ont jusqu'à 30 s pour se présenter (journal : « Écran attendu », « Écran apparu après N s ») ; si l'écran arrive plus tard, le blocage se lève seul et le menu revient, sans rien écrire dans le VPinballX.ini ni changer la configuration tant que l'écran manque.
 - La demande de fiche en français est maintenant offerte pour toute table sans fiche publiée, même sans texte de règles, et aussi pour une table qui a déjà son guide (Retour vers le futur) : la feuille anglaise trouvée, Pinball Primer comprise, accompagne la demande pour être traduite.
-- Console d'administration, onglet Train : chaque branche s'affiche d'abord par le titre de sa session, le nom de la branche restant dessous en petit.
 
 ### 0.2.6-essai.64 · 2026-12-06
 
@@ -74,12 +70,10 @@ Pinball, « Journal des versions »).
 
 ### 0.2.6-essai.63 · 2026-12-06
 
-- Fusion : un test qui tombe pendant la suite d'un lot mais passe seul sur le lot entier (charge de la machine) n'écarte plus aucune branche : il est noté instable, le lot est publié sans être refait.
 
 ### 0.2.6-essai.62 · 2026-12-06
 
 - Sur une borne dont les deux MagnaSave sont Valider et Retour, les aides n'annoncent plus ni MagnaSave ni F6 (inutile sur un pincab) : les bandeaux des écrans (onglets, liste, réglages) ne gardent que les flippers, Valider et Retour, et les repères "Revenir à la liste" et "Faire défiler le texte" parlent des flippers.
-- Console d'administration : un onglet "Train" montre en direct la fusion et la publication (train en cours et son lot, places de vérification, file des branches, branches écartées ou en conflit, planning avec heures prévues, journal), relu toutes les 2 secondes. `node scripts/train-vue.mjs` donne le même état dans un terminal.
 
 ### 0.2.6-essai.61 · 2026-12-06
 
@@ -291,7 +285,6 @@ Pinball, « Journal des versions »).
 
 ### 0.2.6-essai.27 · 2026-12-04
 
-- Publication des préversions : après un envoi interrompu puis relancé, la préversion mise en ligne n'est plus relancée une seconde fois, et la publication n'est plus signalée en échec à tort.
 - Télécommande : le mot de passe tapé au téléphone reste masqué aussi dans les fenêtres d'Edge (connexion à Google du Juke-box, Applications), avec l'œil pour l'afficher.
 
 ### 0.2.6-essai.26 · 2026-12-04

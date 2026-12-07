@@ -50,9 +50,6 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ### 0.2.6-essai.67 · 2026-12-07
 
-- Faster merging and publishing: the train no longer runs the full suite before every prerelease. A batch passes a quick gate (checks, build, fast tests), proto/ecrans advances and the prerelease ships; the full slow suite then runs afterwards, once for all the batches that arrived in the meantime.
-- A red slow suite no longer blocks prereleases: only the final version waits for green. A red quick gate still stops the train, as before.
-- The administration console (Train tab) shows when the slow suite is due or red, and the final version refuses to ship until it is green.
 
 ### 0.2.6-essai.66 · 2026-12-07
 
@@ -63,7 +60,6 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 - Cabinet launched at Windows startup: a screen that shows up after Cyber Pinball no longer leaves "Screens to review" on display. At startup the screens get up to 30 s to appear (log: "Écran attendu", "Écran apparu après N s"); if the screen arrives later, the block clears by itself and the menu comes back, with nothing written to VPinballX.ini and no configuration changed while the screen is missing.
 - The request for a French rules sheet is now offered for every table without a published sheet, even with no rules text, and also for a table that already has its built-in guide (Back to the Future): the English sheet found, Pinball Primer included, goes with the request to be translated.
-- Administration console, Train tab: each branch is shown first by its session's title, with the branch name kept below in small type.
 
 ### 0.2.6-essai.64 · 2026-12-06
 
@@ -72,12 +68,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ### 0.2.6-essai.63 · 2026-12-06
 
-- Merging: a test that fails during a batch's suite but passes alone on the whole batch (machine load) no longer sets any branch aside: it is recorded as flaky and the batch is published without being redone.
 
 ### 0.2.6-essai.62 · 2026-12-06
 
 - On a cabinet whose two MagnaSave buttons are Confirm and Back, help texts no longer mention MagnaSave or F6 (useless on a pincab): screen banners (tabs, list, settings) keep only the flippers, Confirm and Back, and the "Back to the list" and "Scroll the text" markers speak of the flippers.
-- Administration console: a "Train" tab shows merging and publishing live (current train and its batch, check slots, branch queue, set-aside or conflicting branches, planning with expected times, log), refreshed every 2 seconds. `node scripts/train-vue.mjs` prints the same state in a terminal.
 
 ### 0.2.6-essai.61 · 2026-12-06
 
@@ -289,7 +283,6 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ### 0.2.6-essai.27 · 2026-12-04
 
-- Prerelease publishing: after an interrupted upload is resumed, the prerelease now online is no longer resumed a second time, and the publication is no longer wrongly reported as failed.
 - Remote: a password typed on the phone now stays hidden in Edge windows too (Juke-box Google sign-in, Applications), with the eye to reveal it.
 
 ### 0.2.6-essai.26 · 2026-12-04
