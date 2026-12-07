@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.6
 
+### 0.2.6-essai.73 · 2026-12-07
+
+- Night mode: LEDs now stay dimmed or off during games. The in-game effects level could bring them back to their daytime brightness.
+
 ### 0.2.6-essai.72 · 2026-12-07
 
 - The ball no longer turns oval on screen, whatever the table framing: Cyber Pinball turns on the VPX "Unstretch Ball" setting, unless you have set it yourself, and turns it off in the VR headset.
