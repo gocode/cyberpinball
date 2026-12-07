@@ -10,6 +10,7 @@ import {
   dmdMenuDirty,
   dmdMenuFrame,
   dmdMenuKey,
+  dmdMenuKeyNames,
   dmdMenuPanel,
   dmdParkedRect,
   dmdPlaceOf,
@@ -146,9 +147,26 @@ test('cadre du DMD : un aperçu quand VPX n’a pas de fenêtre pour le DMD dans
   const s = startDmdMenu({ screen: 0, zone: band, hidden: false });
   assert.equal(dmdMenuFrame(host(), s, 0)?.preview, false, 'le vrai DMD est sous le cadre');
   const none = host({ live: 'pas de fenêtre' });
+  s.page = 'dmd';
   assert.equal(dmdMenuFrame(none, s, 0)?.preview, true);
   s.spot.hidden = true;
   assert.equal(dmdMenuFrame(none, s, 0)?.preview, false, 'masqué : pas d’aperçu');
+});
+
+test('cadre du DMD : sans DMD dans la partie, jamais dessiné hors de sa page, où il est expliqué', () => {
+  const s = startDmdMenu({ screen: 0, zone: band, hidden: false });
+  const none = host({ live: 'pas de fenêtre' });
+  for (const page of ['main', 'sound', 'debug', 'dmd'] as const) {
+    s.page = page;
+    const explained = dmdMenuPanel(none, s, dmdMenuKeyNames(none.keys)).live !== undefined;
+    assert.equal(Boolean(dmdMenuFrame(none, s, 0)), explained, `${page} : le cadre et son explication vont ensemble`);
+    assert.equal(explained, page === 'dmd', page);
+    assert.ok(dmdMenuFrame(host(), s, 0), `${page} : le vrai DMD garde son cadre`);
+  }
+  // Quitter sans avoir enregistré : la question porte sur la place, qui doit se voir.
+  s.page = 'main';
+  s.leaving = { to: 'resume', choice: 0 };
+  assert.ok(dmdMenuFrame(none, s, 0), 'la place en question est montrée');
 });
 
 test('.ini de la table : la place écrite, puis retirée sans toucher à ce que VPX a changé', () => {

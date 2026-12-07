@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.6
 
+### 0.2.6-essai.69 · 2026-12-07
+
+- In-game settings: when the game shows no DMD, its frame and preview now only appear on the "DMD" page, along with their explanation.
+
 ### 0.2.6-essai.68 · 2026-12-07
 
 - Game guide: the numbers quoted in a page's text (for example "the ramps 1 and 6") are now named in a line under the text, wherever their marker sits on the playfield.
