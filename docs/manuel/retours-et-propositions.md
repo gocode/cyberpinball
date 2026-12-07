@@ -7,19 +7,25 @@ Cinq portes peuvent y mener, sans jamais y obliger : cette entrée du menu syst�
 
 **Le tableau.**
 Les propositions de tous les joueurs, les plus demandées d'abord, avec des onglets par nature (Problème, Amélioration, Nouvelle fonction) et « Les miennes » (proposées ou votées depuis cette borne).
-Chaque ligne dit sa nature, son état dans sa pastille, son nombre de votes, le pseudo de son auteur (« par Ressort »), les doublons regroupés et la réponse de l'équipe.
+Chaque ligne dit sa nature, son état dans sa pastille, son nombre de votes, le pseudo de son auteur (« par Ressort »), les doublons regroupés et le nombre de réponses (« 3 réponses »).
 Chaque état a sa pastille, avec son icône et sa couleur, pour se distinguer d'un coup d'œil : « Nouvelle » (étincelle) et « À l'étude » (œil) en contour, tant que l'équipe ne s'est pas engagée ; « Prévue » (calendrier), « En développement » (roue dentée) et « Faite » (coche) en fond plein, dès qu'elle l'est ; « Pas retenue » (croix) en pointillés.
-Valider ouvre une proposition : son texte, son auteur avec son drapeau et la date, son avancement, la réponse de l'équipe, puis « Ils la soutiennent (12) », les joueurs qui ont voté pour elle, chacun avec son drapeau, le plus récent d'abord ; « Voter pour cette proposition », ou « Retirer mon vote ».
+Valider ouvre une proposition : son texte, son auteur avec son drapeau et la date, son avancement, son fil de réponses, puis « Ils la soutiennent (12) », les joueurs qui ont voté pour elle, chacun avec son drapeau, le plus récent d'abord ; « Voter pour cette proposition », ou « Retirer mon vote », et « Répondre ».
 L'avancement porte la même pastille que la liste et dit ce que l'état veut dire : « Pas encore examinée par l'équipe », « L'équipe l'examine », « Retenue : elle arrivera dans une prochaine version », « L'équipe y travaille en ce moment », « Disponible dans Cyber Pinball », « L'équipe ne prévoit pas de la faire ».
 Votre pseudo s'ajoute aux soutiens quand vous votez ; les votes donnés avant l'arrivée des pseudos restent comptés, sans nom (« et 4 autres joueurs · Votes donnés sans pseudo, avant novembre 2026 »).
 Une proposition faite avant l'arrivée des pseudos reçoit celui de son auteur dès que sa borne est à jour, sans qu'il ait à voter de nouveau ; d'ici là, elle dit « Auteur non nommé ».
 Une voix par borne : le vote est signé par la clé du joueur de la borne (celle du réseau des amis), qui ne sert qu'à compter une voix et n'est jamais rendue par le service.
 Les textes publics, traduits compris, passent par le filtre de mots des salons.
 
+**Le fil de réponses.**
+Sous chaque proposition, la section « Réponses » réunit ce que l'équipe et les joueurs y écrivent à la suite, du plus ancien au plus récent, chaque message avec son auteur (« L'équipe », « Toi » ou un pseudo avec son drapeau) et sa date.
+« Répondre » (« Visible de tous, avec ton pseudo ») ouvre le clavier : ton message (1 000 caractères au plus) est publié dès que tu le valides, sans nom, adresse ni numéro de téléphone à y mettre.
+S'il ne part pas, le texte est gardé et « Répondre » permet de réessayer ; une borne peut écrire trente réponses par jour au plus.
+L'équipe peut corriger ses messages, masquer ou retirer un message.
+
 **Dans votre langue.**
-Chaque proposition se lit dans la langue de la borne : le service traduit d'office le titre, la description et la réponse de l'équipe dans toutes les langues de Cyber Pinball, dès la publication, et reprend chaque heure ce qui manque, propositions publiées avant la traduction comprises.
+Chaque proposition se lit dans la langue de la borne : le service traduit d'office le titre, la description et les messages du fil dans toutes les langues de Cyber Pinball, dès la publication, et reprend chaque heure ce qui manque, propositions publiées avant la traduction comprises.
 Tant qu'elle n'est pas traduite, une proposition s'affiche telle qu'écrite.
-Une mention discrète signale un texte traduit : « traduit du français » en fin de ligne dans la liste ; sur la fiche, « Traduit de l'anglais » sous la description (« Traduction automatique · « Voir l'original » pour le texte de l'auteur ») et sous la réponse de l'équipe.
+Une mention discrète signale un texte traduit : « traduit du français » en fin de ligne dans la liste ; sur la fiche, « Traduit de l'anglais » sous la description (« Traduction automatique · « Voir l'original » pour le texte de l'auteur ») et sous chaque message traduit du fil.
 « Voir l'original » montre la proposition telle que l'auteur l'a écrite (« Texte original, tel que l'auteur l'a écrit ») ; « Voir la traduction » y revient, et le choix tient jusqu'au redémarrage.
 
 **Le formulaire.**
@@ -56,11 +62,11 @@ Avec l'accord, chaque plantage de VPX, et ceux de Cyber Pinball (exception non r
 Un plantage dont le rapport automatique est parti a sous l'erreur un encart 👌 « L'équipe a été prévenue » ; le flipper n'y ajoute plus que vos détails et vos fichiers joints (« Ajouter des détails pour les développeurs » ; « Envoyer mes fichiers » quand il n'y a que des fichiers), le rapport technique ne repartant pas.
 
 **Le service.**
-Le Worker du projet, à `t.cyberpinball.com` (le même que l'adresse stable du téléphone), sur une base Cloudflare D1 (`packages/service-telephone/worker.mjs`, `schema.sql`) : `GET /api/propositions`, `POST /api/propositions`, `POST /api/votes` (corps signés, datés, jamais rejoués), `POST /api/rapports` (une boîte `CPR1` de 1,9 Mo au plus) ; la gestion (`/api/admin/…`) exige la signature de la clé « retours ».
+Le Worker du projet, à `t.cyberpinball.com` (le même que l'adresse stable du téléphone), sur une base Cloudflare D1 (`packages/service-telephone/worker.mjs`, `schema.sql`) : `GET /api/propositions`, `POST /api/propositions`, `POST /api/votes` (corps signés, datés, jamais rejoués), `GET` et `POST /api/commentaires` (le fil de réponses), `POST /api/rapports` (une boîte `CPR1` de 1,9 Mo au plus) ; la gestion (`/api/admin/…`) exige la signature de la clé « retours ».
 Le même service tient `/api/soutiens` (les soutiens d'une proposition), `/api/noms` (le pseudo signé de chaque borne, qui nomme ses propositions et ses votes), `/api/nouveautes` (les réactions aux [Nouveautés](nouveautes.md#nouveautés)) et `/api/oubli` (l'effacement d'un compte supprimé).
 Il traduit les propositions avec Workers AI (modèle m2m100), à la publication puis chaque heure ; un échec de traduction ne bloque jamais la publication et se retente plus tard.
 Mise en ligne : `node scripts/service-telephone.mjs d1` (une fois), puis `deployer`.
-L'équipe change l'état des propositions, y répond, masque ou regroupe les doublons (les voix du doublon passent à la cible, sans double voix) et lit les rapports avec la clé « retours », gardée hors du dépôt.
+L'équipe change l'état des propositions, écrit dans leur fil, masque ou regroupe les doublons (les voix du doublon passent à la cible, sans double voix) et lit les rapports avec la clé « retours », gardée hors du dépôt.
 
 Code : [packages/core/src/feedback.ts](../../packages/core/src/feedback.ts) (protocole, scellement, doublons, accord) ; [app/src/feedback-service.ts](../../app/src/feedback-service.ts) (le service vu de la borne, la file d'attente) ; [app/src/feedback-menu.ts](../../app/src/feedback-menu.ts) (les écrans).
 [feedback.test.ts](../../packages/core/src/test/feedback.test.ts) et [retours-service.test.ts](../../packages/core/src/test/retours-service.test.ts) fixent le scellement, la signature, les doublons, l'accord, et que la borne et le service parlent le même protocole ; [retours-traduction.test.ts](../../packages/core/src/test/retours-traduction.test.ts) les traductions, [feedback-etats.test.ts](../../packages/core/src/test/feedback-etats.test.ts) les pastilles d'état, [rapport-pieces-jointes.test.ts](../../packages/core/src/test/rapport-pieces-jointes.test.ts) les fichiers joints.

@@ -7,19 +7,25 @@ Five doors can lead there, never forcing you: this system menu entry; the failur
 
 **The board.**
 Every player's ideas, most requested first, with tabs by kind (Problem, Improvement, New feature) and "Mine" (suggested or voted from this cabinet).
-Each line shows its kind, its status in its badge, its vote count, its author's nickname ("by Ressort"), merged duplicates and the team reply.
+Each line shows its kind, its status in its badge, its vote count, its author's nickname ("by Ressort"), merged duplicates and the number of replies ("3 replies").
 Each status has its own badge, with its icon and colour, to be told apart at a glance: "New" (sparkle) and "Under review" (eye) outlined, until the team commits to it; "Planned" (calendar), "In development" (gear) and "Done" (check mark) filled, once it does; "Not planned" (cross) dashed.
-Confirm opens an idea: its text, its author with their flag and the date, its progress, the team reply, then "Supporters (12)", the players who voted for it, each with their flag, the most recent first; "Vote for this idea", or "Remove my vote".
+Confirm opens an idea: its text, its author with their flag and the date, its progress, its reply thread, then "Supporters (12)", the players who voted for it, each with their flag, the most recent first; "Vote for this idea", or "Remove my vote", and "Reply".
 The progress line carries the same badge as the list and says what the status means: "Not reviewed by the team yet", "The team is looking into it", "Accepted: it will come in a future version", "The team is working on it now", "Available in Cyber Pinball", "The team does not plan to do it".
 Your nickname joins the supporters when you vote; votes given before nicknames arrived stay counted, without a name ("and 4 other players · Votes given without a nickname, before November 2026").
 An idea suggested before nicknames arrived gets its author's nickname as soon as their cabinet is up to date, without them having to vote again; until then, it says "Author not named".
 One vote per cabinet: the vote is signed by the cabinet's player key (the friends network one), which only counts a vote and is never returned by the service.
 Public texts, translations included, go through the rooms word filter.
 
+**The reply thread.**
+Under each idea, the "Replies" section gathers what the team and players write there one after the other, oldest first, each message with its author ("The team", "You" or a nickname with its flag) and its date.
+"Reply" ("Visible to everyone, with your nickname") opens the keyboard: your message (1,000 characters at most) is published as soon as you confirm it, and should hold no name, address or phone number.
+If it is not sent, the text is kept and "Reply" lets you try again; a cabinet can write thirty replies a day at most.
+The team can correct its messages, and hide or remove any message.
+
 **In your language.**
-Every idea reads in the cabinet's language: the service automatically translates the title, the description and the team reply into all of Cyber Pinball's languages as soon as the idea is published, and every hour picks up what is missing, ideas published before translation included.
+Every idea reads in the cabinet's language: the service automatically translates the title, the description and the thread messages into all of Cyber Pinball's languages as soon as the idea is published, and every hour picks up what is missing, ideas published before translation included.
 Until it is translated, an idea shows as written.
-A small note marks translated text: "translated from French" at the end of the line in the list; on the idea's page, "Translated from English" under the description ("Automatic translation · "See the original" for the author's text") and under the team reply.
+A small note marks translated text: "translated from French" at the end of the line in the list; on the idea's page, "Translated from English" under the description ("Automatic translation · "See the original" for the author's text") and under each translated message of the thread.
 "See the original" shows the idea as the author wrote it ("Original text, as the author wrote it"); "See the translation" goes back, and the choice holds until the next restart.
 
 **The form.**
@@ -56,11 +62,11 @@ With consent, every VPX crash, and those of Cyber Pinball (uncaught exception, n
 A crash whose automatic report has been sent has a 👌 box under the error, "L'équipe a été prévenue" (The team has been told); the flipper then only adds your details and attached files ("Ajouter des détails pour les développeurs" (Add details for the developers); "Send my files" when there are only files), the technical report not going again.
 
 **The service.**
-The project Worker at `t.cyberpinball.com` (the same as the phone's stable address), on a Cloudflare D1 database (`packages/service-telephone/worker.mjs`, `schema.sql`): `GET /api/propositions`, `POST /api/propositions`, `POST /api/votes` (signed, dated bodies, never replayed), `POST /api/rapports` (a `CPR1` box of 1.9 MB at most); management (`/api/admin/…`) requires the "retours" key signature.
+The project Worker at `t.cyberpinball.com` (the same as the phone's stable address), on a Cloudflare D1 database (`packages/service-telephone/worker.mjs`, `schema.sql`): `GET /api/propositions`, `POST /api/propositions`, `POST /api/votes` (signed, dated bodies, never replayed), `GET` and `POST /api/commentaires` (the reply thread), `POST /api/rapports` (a `CPR1` box of 1.9 MB at most); management (`/api/admin/…`) requires the "retours" key signature.
 The same service holds `/api/soutiens` (an idea's supporters), `/api/noms` (each cabinet's signed nickname, which names its ideas and votes), `/api/nouveautes` (reactions to [What's new](whats-new.md#whats-new)) and `/api/oubli` (erasing a deleted account).
 It translates the ideas with Workers AI (m2m100 model), at publication then every hour; a failed translation never blocks publication and is tried again later.
 Going live: `node scripts/service-telephone.mjs d1` (once), then `deployer`.
-The team changes the status of ideas, replies, hides or merges duplicates (the duplicate's votes go to the target, never twice) and reads the reports with the "retours" key, kept outside the repository.
+The team changes the status of ideas, writes in their thread, hides or merges duplicates (the duplicate's votes go to the target, never twice) and reads the reports with the "retours" key, kept outside the repository.
 
 Code: [packages/core/src/feedback.ts](../../packages/core/src/feedback.ts) (protocol, sealing, duplicates, consent); [app/src/feedback-service.ts](../../app/src/feedback-service.ts) (the service seen from the cabinet, the queue); [app/src/feedback-menu.ts](../../app/src/feedback-menu.ts) (the screens).
 [feedback.test.ts](../../packages/core/src/test/feedback.test.ts) and [retours-service.test.ts](../../packages/core/src/test/retours-service.test.ts) pin the sealing, the signature, duplicates, consent, and that the cabinet and the service speak the same protocol; [retours-traduction.test.ts](../../packages/core/src/test/retours-traduction.test.ts) the translations, [feedback-etats.test.ts](../../packages/core/src/test/feedback-etats.test.ts) the status badges, [rapport-pieces-jointes.test.ts](../../packages/core/src/test/rapport-pieces-jointes.test.ts) the attached files.
