@@ -89,6 +89,9 @@ export function slowTestsFor(all, { complete, changed = [] }) {
 
 /** Chemin d'une suite du train dont l'arbre est déjà certifié vert par une branche (scripts/publication-groupee.mjs). */
 export const SANS_TESTS_RAPIDES = 'sans-tests-rapides';
+/** Chemins de la porte du train (sans les tests lents) : avec les tests rapides, ou sans (arbre déjà certifié). */
+export const PORTE = 'porte';
+export const PORTE_CERTIFIEE = 'porte-certifiee';
 
 /**
  * La vérification. Rend { ok, flaky: [...], failures: [...], problems?: [...] }.
@@ -96,13 +99,14 @@ export const SANS_TESTS_RAPIDES = 'sans-tests-rapides';
  * `train` : lancée par le train sur proto/ecrans : ni annonce dans la file, ni certificat.
  * `testsRapides: false` : contrôles express sans les tests rapides (compilation, traductions, audit
  * gardés), pour un arbre qu'une branche a déjà passé aux contrôles express complets (le train).
+ * `lents: false` : la porte du train, sans aucun test lent : le lot part, la suite lente passe ensuite sur proto/ecrans.
  */
-export async function runAvantFusion({ cwd = REPO, say = console.log, complete = false, train = false, testsRapides = true } = {}) {
+export async function runAvantFusion({ cwd = REPO, say = console.log, complete = false, train = false, testsRapides = true, lents = true } = {}) {
   const dir = coordinationDir(cwd);
   const branche = currentBranch(cwd);
   const durations = complete ? 'durees.json' : 'durees-branche.json';
   // Durées rangées par chemin : une suite sans tests rapides dure moitié moins (estimation à part).
-  const chemin = testsRapides ? undefined : { chemin: SANS_TESTS_RAPIDES };
+  const chemin = !lents ? { chemin: testsRapides ? PORTE : PORTE_CERTIFIEE } : testsRapides ? undefined : { chemin: SANS_TESTS_RAPIDES };
   const expected = expectedSuiteMs(readDurations(dir, durations), complete ? undefined : DUREE_BRANCHE_DEFAUT_MS, chemin);
   const note = (entry) => {
     if (!train) announce({ branche, ...entry }, dir);
@@ -113,7 +117,7 @@ export async function runAvantFusion({ cwd = REPO, say = console.log, complete =
   const tmp = path.join(cwd, 'tmp');
   fs.mkdirSync(tmp, { recursive: true });
 
-  say(complete ? `Suite complète de ${branche}${testsRapides ? '' : ' sans tests rapides (compilation, traductions, audit, puis tous les tests lents)'}.` : `Vérification de la branche ${branche} : contrôles express, puis les tests lents qu'elle touche.`);
+  say(!lents ? `Porte du lot ${branche} : contrôles express${testsRapides ? ' et tests rapides' : ' (arbre déjà certifié, sans tests rapides)'}, sans les tests lents (ils passent après la publication).` : complete ? `Suite complète de ${branche}${testsRapides ? '' : ' sans tests rapides (compilation, traductions, audit, puis tous les tests lents)'}.` : `Vérification de la branche ${branche} : contrôles express, puis les tests lents qu'elle touche.`);
   // Au plus SUITES_SIMULTANEES vérifications à la fois sur la machine, contrôles express compris :
   // trois ou quatre suites menées ensemble mettaient le processeur à 100 % (21/11/2026).
   const release = await prendrePlace({ dir, branche, expected, train, say, note, pause: 10_000 });
@@ -132,6 +136,11 @@ export async function runAvantFusion({ cwd = REPO, say = console.log, complete =
       // Fichiers en échec nommés (tests rapides), sinon l'étape : le train en cherche la branche en cause.
       const illisible = controles.problems.every((p) => p.illisible);
       return { ok: false, failures: controles.problems.flatMap((p) => (p.fichiers?.length ? p.fichiers : [p.etape])), flaky: [], problems: controles.problems, illisible };
+    }
+    if (!lents) {
+      recordDuration(Date.now() - started, dir, durations, chemin);
+      say(`\nPorte du lot : vert (${Math.round((Date.now() - started) / 60_000)} min).`);
+      return { ok: true, failures: [], flaky: [], head: verifie?.head, certifie: false };
     }
     const chosen = slowTestsFor(collectTests(cwd), { complete, changed: complete ? [] : changedFiles(cwd, BASE) });
     let t = {};

@@ -11,8 +11,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BASE, alive, coordinationDir, expectedPublicationMs, expectedSuiteMs, lockHolder, readDurations, readFlaky, readJson, readQueue } from './coordination.mjs';
-import { LEADER, readMergeQueue, readRefus, readTrainState } from './publication-groupee.mjs';
-import { SUITES_SIMULTANEES, suiteSlots } from './avant-fusion.mjs';
+import { LEADER, readLente, readMergeQueue, readRefus, readTrainState } from './publication-groupee.mjs';
+import { PORTE, SUITES_SIMULTANEES, suiteSlots } from './avant-fusion.mjs';
 
 /** Taille lue en fin de train.txt : le journal pèse plus d'un Mo, seul le bout récent intéresse. */
 const JOURNAL_OCTETS = 48 * 1024;
@@ -20,10 +20,11 @@ const JOURNAL_OCTETS = 48 * 1024;
 export const PHASES = {
   attente: 'Au repos',
   fusion: 'Fusion des branches dans le candidat',
-  verification: 'Suite complète sur le candidat',
+  verification: 'Porte rapide du lot (contrôles et tests rapides)',
   recherche: 'Recherche de la branche fautive',
-  avance: `Avance de ${BASE} sur le lot vert`,
+  avance: `Avance de ${BASE} sur le lot`,
   fabrication: 'Fabrication de la préversion',
+  lente: `Suite lente complète sur ${BASE} (après la publication)`,
 };
 
 /** Étape annoncée par une branche (fusionner.mjs, avant-fusion.mjs). */
@@ -70,7 +71,8 @@ export function instantane(dir = coordinationDir(), now = Date.now()) {
   const chef = readJson(path.join(dir, LEADER));
   const chefVivant = Boolean(chef && alive(chef.pid));
   const durees = readDurations(dir);
-  const suite = expectedSuiteMs(durees);
+  // Un lot attend la porte rapide (sans les tests lents) ; la suite lente passe après sa publication.
+  const suite = expectedSuiteMs(durees, undefined, { chemin: PORTE });
   const publication = expectedPublicationMs(durees);
   const etat = readTrainState(dir);
   const file = readMergeQueue(dir);
@@ -122,7 +124,7 @@ export function instantane(dir = coordinationDir(), now = Date.now()) {
   return {
     maj: now,
     base: BASE,
-    etat: { etat: etat.etat ?? 'inconnu', sha: String(etat.sha ?? '').slice(0, 8), echecs: etat.echecs ?? [], depuis: ms(etat.date), anterieur: Boolean(etat.anterieur) },
+    etat: { etat: etat.etat ?? 'inconnu', sha: String(etat.sha ?? '').slice(0, 8), echecs: etat.echecs ?? [], depuis: ms(etat.date), anterieur: Boolean(etat.anterieur), bloque: etat.bloque !== false, suspects: etat.suspects ?? [], lente: readLente(dir) ? { lots: readLente(dir).lots, depuis: ms(readLente(dir).depuis) } : undefined },
     train,
     places,
     annonces,
@@ -141,7 +143,7 @@ const hhmm = (v) => (v ? new Date(v).toLocaleTimeString('fr-FR', { hour: '2-digi
 /** L'instantané en texte, pour la ligne de commande. */
 export function texte(i) {
   const l = [];
-  l.push(`${i.base} : suite ${i.etat.etat}${i.etat.echecs.length ? ` (${i.etat.echecs.join(', ')})` : ''}`);
+  l.push(`${i.base} : suite lente ${i.etat.etat}${i.etat.echecs.length ? ` (${i.etat.echecs.join(', ')})` : ''}${i.etat.lente ? `, due sur ${i.etat.lente.lots} lot(s)` : ''}`);
   l.push(`Train : ${i.train.libelle}${i.train.lot.length ? ` — lot ${i.train.lot.join(', ')}` : ''}${i.train.finPrevue ? ` — fin prévue ${hhmm(i.train.finPrevue)}` : ''}${i.train.envoi ? ` — envoi ${i.train.envoi}` : ''}`);
   for (const p of i.places) l.push(`  place ${p.numero} : ${p.libre ? 'libre' : `${p.branche} (fin prévue ${hhmm(p.finPrevue)})`}`);
   for (const a of i.annonces) l.push(`  ${a.branche} : ${a.libelle}${a.finPrevue ? ` (fin prévue ${hhmm(a.finPrevue)})` : ''}`);

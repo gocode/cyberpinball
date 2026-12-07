@@ -80,17 +80,17 @@ test('verifier : la suite rapide et test:electron se partagent tous les tests, l
   assert.match(read('controles.mjs'), /traductions\.mjs/, 'les traductions aussi');
   assert.match(read('avant-fusion.mjs'), /runControles\(/, 'avant-fusion commence par les contrôles express');
   assert.match(read('fusionner.mjs'), /runControles\(|runAvantFusion\(/, 'fusionner vérifie avant de fusionner');
-  // Train de fusion (23/11/2026) : la suite lente complète une fois par préversion, sur proto/ecrans,
-  // avant la publication ; jamais une préversion sans elle.
+  // Train de fusion (23/11/2026, porte rapide le 07/12/2026) : la porte rapide avant la publication, la suite lente
+  // complète sur proto/ecrans après elle (une fois pour plusieurs lots) ; la version finale exige la suite lente verte.
   const train = read('publication-groupee.mjs');
   // Arbre déjà certifié (25/11/2026) : sans tests rapides, mais toujours compilation et tests lents.
   // Le comportement est fixé dans scripts/train.test.mjs (jamais de publication d'un commit non vérifié).
   assert.match(train, /deps\.verify \?\? \(async \(options\) => \(await import\('\.\/avant-fusion\.mjs'\)\)\.runAvantFusion\(options\)\)/, 'la vérification du train est runAvantFusion');
-  assert.match(train, /await verify\(\{ cwd: main, say, complete: true, train: true, testsRapides: !certified \}\)[\s\S]*publish\(main, args/, 'la suite complète avant la publication');
+  assert.match(train, /await verify\(\{ cwd: main, say, complete: true, train: true, testsRapides: !certified, lents: false \}\)[\s\S]*publish\(main, args/, 'la porte rapide avant la publication');
   assert.match(train, /if \(!result\.ok\) \{[\s\S]*return 1;/, 'suite rouge : pas de préversion');
   // 26/11/2026 : proto/ecrans n'avance que sur un lot vert, vérifié dans le candidat, jamais l'inverse.
-  assert.match(train, /await verify\(\{ cwd: cand, say, complete: true, train: true, testsRapides: !certified \}\)[\s\S]*if \(result\.ok\) \{[\s\S]*await advance\(/, 'la suite complète sur le candidat avant d\'avancer proto/ecrans');
-  assert.match(train, /const advance = async[\s\S]*writeTrainState[\s\S]*gitRun\(\['merge', '--ff-only', candSha\], main\)/, 'proto/ecrans n\'avance qu\'en avance rapide sur le candidat vert');
+  assert.match(train, /await verify\(\{ cwd: cand, say, complete: true, train: true, testsRapides: !certified, lents: false \}\)[\s\S]*if \(result\.ok\) \{[\s\S]*await advance\(/, 'la porte rapide sur le candidat avant d\'avancer proto/ecrans');
+  assert.match(train, /const advance = async[\s\S]*gitRun\(\['merge', '--ff-only', candSha\], main\)[\s\S]*writeTrainState/, 'proto/ecrans n\'avance qu\'en avance rapide sur le candidat vert');
   assert.doesNotMatch(train, /gitRun\(\['merge', '--no-ff'[^\n]*\], main\)/, 'aucune fusion directe dans le dossier principal');
 });
 

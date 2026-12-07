@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.6
 
+### 0.2.6-essai.67 · 2026-12-07
+
+- Faster merging and publishing: the train no longer runs the full suite before every prerelease. A batch passes a quick gate (checks, build, fast tests), proto/ecrans advances and the prerelease ships; the full slow suite then runs afterwards, once for all the batches that arrived in the meantime.
+- A red slow suite no longer blocks prereleases: only the final version waits for green. A red quick gate still stops the train, as before.
+- The administration console (Train tab) shows when the slow suite is due or red, and the final version refuses to ship until it is green.
+
 ### 0.2.6-essai.66 · 2026-12-07
 
 - Tables played with VPX 10.7 or 10.6 no longer disturb another Visual Pinball installation on your PC: Cyber Pinball only borrows the shared VPX 10 sound and display settings for the length of the game, then gives them back as it found them, even after a crash (caught up at the next start).

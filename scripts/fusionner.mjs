@@ -152,7 +152,7 @@ export async function confier({ dir, main, branche, head, say, publier = true, w
     if (!entry && isAncestor(head, BASE, main)) {
       if (!fusionneeA) {
         fusionneeA = Date.now();
-        say(`Fusionnée dans ${BASE} (${git(['log', '-1', '--format=%h %s', BASE], main)}), après une suite complète verte sur le lot.`);
+        say(`Fusionnée dans ${BASE} (${git(['log', '-1', '--format=%h %s', BASE], main)}), après la porte rapide du lot (contrôles express et tests rapides) ; la suite lente complète passe ensuite sur ${BASE}, sans retarder la préversion.`);
         if (!publier) {
           say('Le train a fini (--sans-publier). Rien d\'autre à faire ici.');
           return 0;
@@ -160,7 +160,10 @@ export async function confier({ dir, main, branche, head, say, publier = true, w
         say('J\'attends la fin de la publication de la préversion pour te dire si elle est en ligne (journal : .git/coordination/train.txt).');
       }
       // Le suivi va jusqu'au bout : fusionnée ne suffit pas, la branche n'est utile que publiée (27/11/2026).
-      if (trainHolder(dir) && Date.now() - started < suivi) {
+      // La suite lente passe après la publication : ni l'envoi fini, ni elle, ne retiennent la session (un envoi encore ouvert, si).
+      const chef = trainHolder(dir);
+      const lenteSeule = chef?.phase === 'lente' && !chef.envoi;
+      if (chef && !lenteSeule && Date.now() - started < suivi) {
         await sleep(pas);
         continue;
       }
@@ -169,7 +172,7 @@ export async function confier({ dir, main, branche, head, say, publier = true, w
         say(`La publication de la préversion a ÉCHOUÉ après la fusion de ${branche} (la branche, elle, est bien dans ${BASE}). Lance npm run publication-groupee depuis le dossier principal ; journal : .git/coordination/train.txt.`);
         return 1;
       }
-      say(trainHolder(dir) ? `Le train tourne encore après ${Math.round(suivi / 60_000)} min : la branche est fusionnée, je n'attends pas plus (journal : .git/coordination/train.txt).` : 'Le train a fini : la préversion contenant cette branche est publiée. Rien d\'autre à faire ici.');
+      say(chef && !lenteSeule ? `Le train tourne encore après ${Math.round(suivi / 60_000)} min : la branche est fusionnée, je n'attends pas plus (journal : .git/coordination/train.txt).` : `${lenteSeule ? 'La préversion contenant cette branche est publiée ; la suite lente complète passe maintenant sur ' + BASE + ' (si elle tombe, le train le dit en tête de chaque npm run fusionner).' : 'Le train a fini : la préversion contenant cette branche est publiée.'} Rien d'autre à faire ici.`);
       return 0;
     }
     if (!entry) {

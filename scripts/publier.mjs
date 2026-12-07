@@ -204,6 +204,12 @@ const prerelease = version.includes('-');
 if (!prerelease && !local && (rapid || argv.includes('--leger'))) {
   fail(`${version} est une version finale ; elle doit porter ses deux installeurs (${DIRECT_DOWNLOADS.join(', ')}), que donnent les liens de téléchargement direct des README. Publiez-la sans --rapide ni --leger, ou en préversion (--essai).`);
 }
+// Les préversions partent avant la suite lente (le train la passe après) : une version finale exige qu'elle soit verte.
+if (!prerelease && !local) {
+  const { finaleBloquee } = await import('./publication-groupee.mjs');
+  const raison = finaleBloquee();
+  if (raison) fail(`${version} est une version finale : ${raison}`);
+}
 if (argv.includes('--prive')) {
   if (!privateRepo || !/^[\w.-]+\/[\w.-]+$/.test(privateRepo)) fail(`--prive : dépôt du canal d'essai inconnu. Passez --depot <proprietaire/nom>, ou écrivez-le dans ${update.privateChannelFile()} ({ "depot": "proprietaire/nom", "jeton": "…" }).`);
   if (!prerelease) fail(`${version} est une version finale : un essai privé est une préversion (--essai).`);
