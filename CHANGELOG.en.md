@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.6
 
+### 0.2.6-essai.70 · 2026-12-07
+
+- When several versions of a table share a folder, "Edit information" now changes only the chosen version: each can have its own title.
+- On the wheel, two tables with the same name show their version next to the manufacturer and year.
+
 ### 0.2.6-essai.69 · 2026-12-07
 
 - In-game settings: when the game shows no DMD, its frame and preview now only appear on the "DMD" page, along with their explanation.

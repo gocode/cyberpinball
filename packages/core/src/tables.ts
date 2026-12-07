@@ -160,8 +160,9 @@ function describeTable(tablesDir: string, folder: string, fileName: string): Tab
   // y compris les tables ajoutées avant que le catalogue ne le connaisse.
   if (known?.vps && !info.Info?.VPSId) info.Info = { ...info.Info, VPSId: known.vps };
   const zen = isZenEmulator(emulator);
+  const own = ownIdentity(info, file);
   return {
-    id: path.relative(tablesDir, file).split(path.sep).join('/'),
+    id:path.relative(tablesDir, file).split(path.sep).join('/'),
     emulator,
     ...(numeric?.game === 'pinballfx' && numeric.table !== undefined ? { pinballFxTable: numeric.table } : {}),
     ...(numeric?.game === 'pinballfxmidnight' && numeric.table !== undefined ? { pinballFxMidnightTable: numeric.table } : {}),
@@ -170,9 +171,9 @@ function describeTable(tablesDir: string, folder: string, fileName: string): Tab
     folder,
     // Le dossier porte le nom lisible (c'est Cyber Pinball qui le crée à l'import).
     // Table de Pinball FX : le catalogue de Zen passe avant le nom du dossier.
-    title: info.Info?.Title ?? known?.title ?? fromFolder?.title ?? fromFile.title,
-    manufacturer: info.Info?.Manufacturer ?? known?.manufacturer ?? fromFolder?.manufacturer ?? fromFile.manufacturer,
-    year: info.Info?.Year ?? (known ? known.year : (fromFolder?.year ?? fromFile.year)),
+    title: own.Title ?? info.Info?.Title ?? known?.title ?? fromFolder?.title ?? fromFile.title,
+    manufacturer: own.Manufacturer ?? info.Info?.Manufacturer ?? known?.manufacturer ?? fromFolder?.manufacturer ?? fromFile.manufacturer,
+    year: own.Year ?? info.Info?.Year ?? (known ? known.year : (fromFolder?.year ?? fromFile.year)),
     version: zen ? undefined : fromFile.rest ?? (fromFolder && fromFile.title !== fromFolder.title ? base.replace(/^\d{6,}_/, '') : fromFolder?.rest),
     infoFile,
     info,
@@ -234,6 +235,68 @@ export function updateInfo(file: string, fields: InfoFields): TableInfoFile {
   info.Info = next as TableInfoFile['Info'];
   writeFileAtomic(file, JSON.stringify(info, null, 2) + '\n');
   return info;
+}
+
+// Plusieurs versions d'un dossier partagent un .info : le titre, le fabricant et l'année que le joueur
+// donne à l'une vont dans CyberPinball.identityByTable (nom du fichier en minuscules), comme son VPX
+// (autres-vpx.ts). « Info » reste commun, lu aussi par les autres frontends.
+
+const identityKey = (tableFile: string) => path.basename(tableFile).toLowerCase();
+
+/** Ce que le joueur a donné à cette version seule ; vide : elle suit « Info ». */
+export function ownIdentity(info: TableInfoFile, tableFile: string): InfoFields {
+  const byTable = (info.CyberPinball as { identityByTable?: Record<string, InfoFields> } | undefined)?.identityByTable;
+  return byTable?.[identityKey(tableFile)] ?? {};
+}
+
+/** D'autres tables du dossier lisent-elles ce .info ? (describeTable : le leur d'abord, sinon celui du dossier.) */
+export function infoSharedWithVersions(tableFile: string, infoFile: string): boolean {
+  const folder = path.dirname(tableFile);
+  const shared = path.resolve(infoFile).toLowerCase();
+  const byFolder = path.join(folder, `${path.basename(folder)}.info`);
+  let names: string[] = [];
+  try {
+    names = fs.readdirSync(folder);
+  } catch {
+    return false;
+  }
+  return names.some((name) => {
+    if (!tableFileEmulator(name) || identityKey(name) === identityKey(tableFile)) return false;
+    const byFile = path.join(folder, `${name.replace(TABLE_FILE, '')}.info`);
+    return path.resolve(fs.existsSync(byFile) ? byFile : byFolder).toLowerCase() === shared;
+  });
+}
+
+/** Enregistre titre, fabricant et année d'une table : pour elle seule quand son .info sert à d'autres versions. */
+export function saveTableIdentity(tableFile: string, infoFile: string, fields: InfoFields): void {
+  const shared = infoSharedWithVersions(tableFile, infoFile);
+  const info = shared ? readInfo(infoFile) : updateInfo(infoFile, fields);
+  const own: Record<string, unknown> = { ...(info.CyberPinball as Record<string, unknown> | undefined) };
+  const byTable: Record<string, InfoFields> = { ...(own.identityByTable as Record<string, InfoFields> | undefined) };
+  const mine: InfoFields = {};
+  if (shared) {
+    if (fields.Title?.trim()) mine.Title = fields.Title.trim();
+    if (fields.Manufacturer?.trim()) mine.Manufacturer = fields.Manufacturer.trim();
+    if (fields.Year !== undefined && Number.isFinite(fields.Year)) mine.Year = fields.Year;
+  } else if (!byTable[identityKey(tableFile)]) return;
+  if (Object.keys(mine).length) byTable[identityKey(tableFile)] = mine;
+  else delete byTable[identityKey(tableFile)];
+  if (Object.keys(byTable).length) own.identityByTable = byTable;
+  else delete own.identityByTable;
+  if (Object.keys(own).length) info.CyberPinball = own;
+  else delete info.CyberPinball;
+  writeFileAtomic(infoFile, JSON.stringify(info, null, 2) + '\n');
+}
+
+/**
+ * La version à écrire à côté du fabricant et de l'année : seulement quand une autre table porte les mêmes
+ * titre, fabricant et année, pour que le joueur sache laquelle il choisit.
+ */
+export function namesakeVersion(entry: TableEntry, all: readonly TableEntry[]): string | undefined {
+  if (!entry.version) return undefined;
+  const label = (t: TableEntry) => `${t.title}|${t.manufacturer ?? ''}|${t.year ?? ''}`.toLowerCase();
+  const mine = label(entry);
+  return all.some((other) => other.file !== entry.file && label(other) === mine) ? entry.version : undefined;
 }
 
 /**

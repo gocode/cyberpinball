@@ -150,6 +150,7 @@ import {
   readInfo,
   isFavorite,
   TABLE_ENGINES,
+  namesakeVersion,
   setFavorite,
   infoFileFor,
   placeMissingMedia,
@@ -8991,12 +8992,14 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
   // `credit` : la table choisie dans la roue, « Data East · 1990 · par TastyWasps » (l'auteur principal de la recréation).
   const describe = (entry: TableEntry, credit = false) => {
     if (!mediaTableAllowed(entry)) return { title: '🔒 ' + t('Table verrouillée'), favorite: false, plays: 0 };
-    const lead = credit ? library.credits.lead(entry) : undefined;
+    // Deux tables du même nom : la version prend la place de l'auteur, pour savoir laquelle on choisit.
+    const version = namesakeVersion(entry, tables);
+    const lead = credit && !version ? library.credits.lead(entry) : undefined;
     return {
       title: entry.title,
       manufacturer: entry.manufacturer,
       year: entry.year,
-      subtitle: [entry.manufacturer, entry.year, lead ? t('par {name}', { name: lead }) : undefined].filter(Boolean).join(' · '),
+      subtitle: [entry.manufacturer, entry.year, version, lead ? t('par {name}', { name: lead }) : undefined].filter(Boolean).join(' · '),
       // Le logiciel qui la joue : la puce devant fabricant · année, dans la plaque du titre (17/11/2026).
       engine: TABLE_ENGINES[entry.emulator].short,
       version: entry.version,

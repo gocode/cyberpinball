@@ -10,7 +10,7 @@ import { expectedPackNames } from './puppack';
 import { PUP_FOLDER } from './pupdisabled';
 import { ROM_ORIGIN_SUFFIX } from './romadjust';
 import { nameKey } from './tablefiles';
-import { parseTableName, readInfo, type TableInfoFile } from './tables';
+import { ownIdentity, parseTableName, readInfo, type TableInfoFile } from './tables';
 
 export interface GameIdentity {
   manufacturer?: string;
@@ -216,8 +216,11 @@ export function planOwnFolder(vpx: string, tablesDir: string, facts?: ScriptFact
   }
   // A version of the same game keeps what is known of it (VPS game, authors), not the statistics.
   const shared: TableInfoFile = readInfo(path.join(folder, `${folderName}.info`));
-  if (!otherGame && shared.Info && !moved.some((f) => f.toLowerCase() === `${base.toLowerCase()}.info`)) {
-    ops.push({ op: 'write', path: path.join(target, `${name}.info`), content: `${JSON.stringify({ Info: shared.Info }, null, 2)}\n` });
+  // The title the player gave to this version alone goes with it, even for another game.
+  const given = ownIdentity(shared, vpx);
+  const known = { ...(otherGame ? {} : shared.Info), ...given };
+  if (Object.keys(known).length && !moved.some((f) => f.toLowerCase() === `${base.toLowerCase()}.info`)) {
+    ops.push({ op: 'write', path: path.join(target, `${name}.info`), content: `${JSON.stringify({ Info: known }, null, 2)}\n` });
   }
   return { folder: target, otherGame, ops };
 }
