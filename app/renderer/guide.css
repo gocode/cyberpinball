@@ -462,6 +462,21 @@
   line-height: 1;
 }
 
+/* Repères cités dans le texte de la page, chacun avec son nom. */
+.gd-cited {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  font-size: 25px;
+  line-height: 1.2;
+}
+
+.gd-cited > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .gd-em {
   color: var(--signal);
   font-weight: 600;
