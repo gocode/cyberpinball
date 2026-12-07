@@ -26,11 +26,42 @@ CREATE INDEX IF NOT EXISTS propositions_author ON propositions (author, at);
 -- Doublons fusionnés dans une proposition.
 CREATE INDEX IF NOT EXISTS propositions_merged ON propositions (merged_into);
 
+-- Le fil de réponses d'une proposition (commentaires.mjs, 07/12/2026) : `author` est la clé publique
+-- de la borne qui a écrit, ou 'admin' pour l'équipe. `lang` : langue notée à l'envoi. `hidden` :
+-- masqué par l'administrateur.
+CREATE TABLE IF NOT EXISTS commentaires (
+  id TEXT PRIMARY KEY,
+  proposition TEXT NOT NULL,
+  author TEXT NOT NULL,
+  text TEXT NOT NULL,
+  lang TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  hidden INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS commentaires_proposition ON commentaires (proposition, at);
+-- Quota de messages par borne sur 24 heures.
+CREATE INDEX IF NOT EXISTS commentaires_author ON commentaires (author, at);
+-- L'ancienne réponse unique de l'équipe (propositions.reply, vidée depuis) devient le premier message du fil.
+INSERT OR IGNORE INTO commentaires (id, proposition, author, text, lang, at)
+  SELECT id, id, 'admin', reply, lang, updated FROM propositions WHERE reply IS NOT NULL;
+UPDATE propositions SET reply = NULL WHERE reply IS NOT NULL;
+
+-- Traductions des messages du fil : mêmes règles que « traductions » ci-dessous.
+CREATE TABLE IF NOT EXISTS traductions_commentaires (
+  commentaire TEXT NOT NULL,
+  lang TEXT NOT NULL,
+  source TEXT NOT NULL,
+  text TEXT,
+  ok INTEGER NOT NULL DEFAULT 0,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (commentaire, lang)
+);
+
 -- Traductions automatiques des propositions (Workers AI, 19/11/2026) : une ligne par proposition et
--- par langue de l'interface autre que l'originale (ou autre que celle de la réponse de l'équipe).
--- `source` : empreinte de l'original traduit (titre, description, réponse) ; une proposition modifiée
--- a une autre empreinte, sa traduction est refaite. `ok` = 0 : traduction en cours ou échouée à la
--- date `at`, retentée plus tard ; les champs restent alors vides.
+-- par langue de l'interface autre que l'originale. `source` : empreinte de l'original traduit (titre,
+-- description) ; une proposition modifiée a une autre empreinte, sa traduction est refaite. `ok` = 0 :
+-- traduction en cours ou échouée à la date `at`, retentée plus tard ; les champs restent alors vides.
+-- La colonne `reply` ne sert plus.
 CREATE TABLE IF NOT EXISTS traductions (
   proposition TEXT NOT NULL,
   lang TEXT NOT NULL,

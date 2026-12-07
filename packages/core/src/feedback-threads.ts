@@ -281,10 +281,12 @@ export function noteProposalReplies(store: ThreadStore, proposals: readonly Prop
   for (const p of proposals) {
     if (!p.mine || !p.reply) continue;
     const stamp = replyStamp(p.reply);
+    const lineId = `reponse-publique:${p.id}:${stamp}`;
     let thread = next.threads.find((x) => x.origin === 'proposal' && x.proposal === p.id);
-    if (thread?.seenReply === stamp) continue;
+    // Déjà lue : une réponse retirée du fil public fait revenir la précédente, à ne pas réannoncer.
+    if (thread && (thread.seenReply === stamp || thread.lines.some((l) => l.id === lineId))) continue;
     if (!thread) thread = newThread('proposal', p.title, now, { proposal: p.id }).thread;
-    const line: ThreadLine = { id: `reponse-publique:${p.id}:${stamp}`, from: 'team', text: p.reply, at: p.updated || now };
+    const line: ThreadLine = { id: lineId, from: 'team', text: p.reply, at: p.updated || now };
     const updated: FeedbackThread = { ...thread, seenReply: stamp, lines: [...thread.lines, line], unread: thread.unread + 1, updated: Math.max(thread.updated, now) };
     next = addThread(next, updated);
     added.push({ thread: updated, line });

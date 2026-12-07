@@ -16,7 +16,8 @@
 //      validation préalable) ; POST /api/votes donne ou retire une voix. Chaque écriture est signée par
 //      la clé Ed25519 de la borne (protocole v1, RETOURS_PREFIX), datée à dix minutes près, jamais
 //      rejouée. Le service garde la clé publique de l'auteur et des votants, pour compter une voix par
-//      borne et limiter les propositions par jour, mais ne la rend jamais dans une réponse. Le pseudo
+//      borne et limiter les propositions par jour, mais ne la rend jamais dans une réponse. Sous chaque
+//      proposition, un fil de réponses (commentaires.mjs) : GET et POST /api/commentaires. Le pseudo
 //      et le pays du joueur (champ signé `who`, 18/11/2026) accompagnent une proposition ou un vote :
 //      la liste nomme l'auteur, GET /api/soutiens?id=… nomme ceux qui la soutiennent. POST /api/noms
 //      (une fois par jour) met à jour le pseudo d'une borne qui a déjà proposé ou voté : ses propositions
@@ -25,7 +26,7 @@
 //      le service ne peut pas lire (seul l'administrateur a la clé) ; il ne garde que la boîte et sa
 //      date, sans auteur, et seulement les plus récentes.
 //    L'administrateur (requêtes /api/admin/…, signées par ADMIN_PUBLIC_KEY) masque, change le statut,
-//    répond, fusionne les doublons, et relève les rapports.
+//    répond dans le fil, fusionne les doublons, et relève les rapports.
 //    Dialogue sur un rapport (21/11/2026, packages/core/src/feedback-threads.ts) : chaque rapport porte,
 //    scellé, l'identifiant d'un fil et une clé publique de réponse. L'administrateur dépose sa réponse,
 //    scellée pour cette clé (POST /api/admin/fils/<fil>) ; la borne relève ses fils (POST /api/fils,
@@ -53,6 +54,10 @@
 // ADMIN_PUBLIC_KEY (variable, facultative) : clé publique d'administration en hexadécimal, qui
 // remplace la constante du même nom. Elle ne se règle que par le déploiement (wrangler.toml ou
 // tableau de bord Cloudflare) : les essais s'en servent pour signer avec une clé de test.
+
+import { COMMENT_COLUMNS, commentThread } from './commentaires.mjs';
+
+export { COMMENTS_LIST_MAX, COMMENTS_PER_DAY } from './commentaires.mjs';
 
 export const ID = /^[A-Za-z0-9_-]{22}$/;
 /** Texte signé : ce préfixe, puis la déclaration. Le même que RELAY_SIGNED_PREFIX (remote-relay.ts). */
@@ -353,7 +358,8 @@ async function limited(request, env) {
   return !success;
 }
 
-const SELECT_PROPOSITIONS = `SELECT p.id, p.kind, p.title, p.text, p.lang, p.status, p.at, p.updated, p.reply, p.hidden, p.merged_into,
+const SELECT_PROPOSITIONS = `SELECT p.id, p.kind, p.title, p.text, p.lang, p.status, p.at, p.updated, p.hidden, p.merged_into,
+  ${COMMENT_COLUMNS},
   (SELECT COUNT(*) FROM votes v WHERE v.proposition = p.id) AS n_votes,
   (SELECT COUNT(*) FROM propositions m WHERE m.merged_into = p.id) AS n_merged,
   (SELECT n.name FROM noms_retours n WHERE n.pk = p.author) AS author_name,
@@ -366,8 +372,8 @@ FROM propositions p`;
 //
 // Chaque proposition se lit dans toutes les langues de l'interface (LANGS, la même liste que
 // LANGUAGES de packages/core/src/i18n.ts, fixé par un essai). Le titre et la description sont
-// traduits vers chaque langue autre que celle de l'auteur, la réponse de l'équipe vers chaque langue
-// autre que la sienne (devinée, sinon celle de la proposition). Une fois, sur le service : à la
+// traduits vers chaque langue autre que celle de l'auteur, chaque message du fil vers chaque langue
+// autre que la sienne (devinée, sinon celle notée à l'envoi). Une fois, sur le service : à la
 // publication, puis à la demande (la liste lue, une version manque ou n'est plus à jour) et chaque
 // heure (cron) : les propositions d'avant cette fonction et les langues ajoutées plus tard se
 // comblent d'elles-mêmes. Une traduction en échec (quota du jour, service indisponible) laisse la
@@ -382,7 +388,7 @@ export const TRANSLATE_CALLS_CRON = 120;
 /** Au-delà de ce nombre de lignes, une description est traduite d'un bloc. */
 const TRANSLATE_LINES_MAX = 30;
 
-/** Mots outils propres à chaque langue : de quoi deviner la langue d'une réponse de l'équipe. */
+/** Mots outils propres à chaque langue : de quoi deviner la langue d'un message. */
 const LANG_WORDS = {
   fr: new Set('le la les des une est et pour pas dans que qui sur avec nous vous merci cette sera bien aussi mais plus ce du au aux'.split(' ')),
   en: new Set('the is and for not in that which with we you thanks thank this will be also but more it of to are has have'.split(' ')),
@@ -404,29 +410,20 @@ export function guessLang(text) {
   return bestScore >= 2 && !tie ? best : undefined;
 }
 
-/** Langue de la réponse de l'équipe : devinée, sinon celle de la proposition. */
-const replyLangOf = (row) => (row.reply ? (guessLang(row.reply) ?? row.lang) : row.lang);
+/** Empreinte d'un texte traduit. */
+const hashOf = async (text) => (await sha256hex(encoder.encode(text))).slice(0, 32);
 
-/** Ce qu'une langue doit recevoir d'une proposition : titre et description, réponse ; rien pour l'originale. */
-function neededFor(row, lang) {
-  const main = lang !== row.lang;
-  const answer = Boolean(row.reply) && lang !== replyLangOf(row);
-  return main || answer ? { main, answer } : undefined;
-}
+/** Empreinte de l'original d'une proposition : change dès que le titre ou la description change. */
+const sourceOf = (row) => hashOf(`${row.title}\0${row.text}\0`);
 
-/** Empreinte de l'original traduit : change dès que le titre, la description ou la réponse change. */
-async function sourceOf(row) {
-  return (await sha256hex(encoder.encode(`${row.title}\0${row.text}\0${row.reply ?? ''}`))).slice(0, 32);
-}
-
-/** Traductions à jour d'une liste de propositions : Map id → { lang → { title?, text?, reply? } }, et les manquantes. */
+/** Traductions à jour d'une liste de propositions : Map id → { lang → { title, text? } }, et les manquantes. */
 async function translationsOf(db, rows, now) {
   const ids = rows.map((r) => r.id);
   const stored = new Map();
   // Par paquets : une requête D1 admet un nombre borné de paramètres.
   for (let i = 0; i < ids.length; i += 90) {
     const part = ids.slice(i, i + 90);
-    const { results } = await db.prepare(`SELECT proposition, lang, source, title, text, reply, ok, at FROM traductions WHERE proposition IN (${part.map((_, j) => `?${j + 1}`).join(', ')})`).bind(...part).all();
+    const { results } = await db.prepare(`SELECT proposition, lang, source, title, text, ok, at FROM traductions WHERE proposition IN (${part.map((_, j) => `?${j + 1}`).join(', ')})`).bind(...part).all();
     for (const t of results) stored.set(`${t.proposition}\n${t.lang}`, t);
   }
   const ready = new Map();
@@ -434,18 +431,13 @@ async function translationsOf(db, rows, now) {
   for (const row of rows) {
     const source = await sourceOf(row);
     for (const lang of LANGS) {
-      const need = neededFor(row, lang);
-      if (!need) continue;
+      if (lang === row.lang) continue;
       const t = stored.get(`${row.id}\n${lang}`);
       if (t && t.source === source && t.ok) {
-        const out = {};
-        if (need.main) {
-          out.title = t.title;
-          if (row.text) out.text = t.text ?? '';
-        }
-        if (need.answer && t.reply) out.reply = t.reply;
-        if (Object.keys(out).length) (ready.get(row.id) ?? ready.set(row.id, {}).get(row.id))[lang] = out;
-      } else if (!t || t.source !== source || now - t.at >= TRANSLATE_RETRY_MS) missing.push({ row, lang, source, need });
+        const out = { title: t.title };
+        if (row.text) out.text = t.text ?? '';
+        (ready.get(row.id) ?? ready.set(row.id, {}).get(row.id))[lang] = out;
+      } else if (!t || t.source !== source || now - t.at >= TRANSLATE_RETRY_MS) missing.push({ row, lang, source });
     }
   }
   return { ready, missing };
@@ -494,33 +486,26 @@ export async function fillTranslations(env, now, { ids, calls = TRANSLATE_CALLS_
   const db = env.RETOURS;
   if (!db || !env.AI?.run) return { done: 0, failed: 0 };
   const where = ids?.length ? `p.id IN (${ids.map((_, i) => `?${i + 1}`).join(', ')})` : 'p.hidden = 0 AND p.merged_into IS NULL';
-  const { results } = await db.prepare(`SELECT p.id, p.title, p.text, p.lang, p.reply FROM propositions p WHERE ${where} ORDER BY p.at DESC LIMIT ${LIST_MAX}`).bind(...(ids ?? [])).all();
+  const { results } = await db.prepare(`SELECT p.id, p.title, p.text, p.lang FROM propositions p WHERE ${where} ORDER BY p.at DESC LIMIT ${LIST_MAX}`).bind(...(ids ?? [])).all();
   const { missing } = await translationsOf(db, results, now);
   let budget = calls;
   let done = 0;
   for (const job of missing) {
-    // Appels de cette version : le titre, chaque ligne non vide de la description, de la réponse.
-    const linesOf = (s) => (s ? Math.min(s.split('\n').filter((l) => l.trim()).length, TRANSLATE_LINES_MAX + 1) : 0);
-    const cost = (job.need.main ? 1 + linesOf(job.row.text) : 0) + (job.need.answer ? linesOf(job.row.reply) : 0);
-    if (cost > budget) break;
-    const claim = 'INSERT INTO traductions (proposition, lang, source, ok, at) VALUES (?1, ?2, ?3, 0, ?4) ON CONFLICT (proposition, lang) DO UPDATE SET source = excluded.source, title = NULL, text = NULL, reply = NULL, ok = 0, at = excluded.at';
+    // Appels de cette version : le titre, chaque ligne non vide de la description.
+    const lines = job.row.text ? Math.min(job.row.text.split('\n').filter((l) => l.trim()).length, TRANSLATE_LINES_MAX + 1) : 0;
+    if (1 + lines > budget) break;
+    const claim = 'INSERT INTO traductions (proposition, lang, source, ok, at) VALUES (?1, ?2, ?3, 0, ?4) ON CONFLICT (proposition, lang) DO UPDATE SET source = excluded.source, title = NULL, text = NULL, ok = 0, at = excluded.at';
     await db.prepare(claim).bind(job.row.id, job.lang, job.source, now).run();
     try {
       const spend = (n) => (budget -= n);
-      let title = null;
-      let text = null;
-      let answer = null;
-      if (job.need.main) {
-        spend(1);
-        title = fitTitle(await translateText(env, job.row.title, job.row.lang, job.lang));
-        if (!title) throw new Error('titre traduit trop court');
-        text = job.row.text ? fitText(await translateLines(env, job.row.text, job.row.lang, job.lang, spend), TEXT_MAX) : '';
-      }
-      if (job.need.answer) answer = fitText(await translateLines(env, job.row.reply, replyLangOf(job.row), job.lang, spend), REPLY_MAX) || null;
+      spend(1);
+      const title = fitTitle(await translateText(env, job.row.title, job.row.lang, job.lang));
+      if (!title) throw new Error('titre traduit trop court');
+      const text = job.row.text ? fitText(await translateLines(env, job.row.text, job.row.lang, job.lang, spend), TEXT_MAX) : '';
       // Seulement si l'original n'a pas changé pendant la traduction.
       await db
-        .prepare('UPDATE traductions SET title = ?4, text = ?5, reply = ?6, ok = 1, at = ?7 WHERE proposition = ?1 AND lang = ?2 AND source = ?3')
-        .bind(job.row.id, job.lang, job.source, title, text, answer, now)
+        .prepare('UPDATE traductions SET title = ?4, text = ?5, ok = 1, at = ?6 WHERE proposition = ?1 AND lang = ?2 AND source = ?3')
+        .bind(job.row.id, job.lang, job.source, title, text, now)
         .run();
       done++;
     } catch {
@@ -528,7 +513,8 @@ export async function fillTranslations(env, now, { ids, calls = TRANSLATE_CALLS_
       return { done, failed: 1 };
     }
   }
-  return { done, failed: 0 };
+  const comments = await thread.fill(env, now, { ids, budget });
+  return { done: done + comments.done, failed: comments.failed };
 }
 
 /** Lance une tâche après la réponse (ctx.waitUntil) ; sans contexte d'exécution (essais), l'attend. */
@@ -541,11 +527,13 @@ async function inBackground(ctx, task) {
 /** Une proposition telle que rendue : le pseudo de l'auteur s'il est connu, jamais sa clé ni celles des votants. */
 function present(row, { admin = false, pk, translations } = {}) {
   const out = { id: row.id, kind: row.kind, title: row.title, text: row.text, lang: row.lang, votes: row.n_votes, status: row.status, at: row.at, updated: row.updated };
-  if (row.reply !== null && row.reply !== undefined) {
+  // `reply` : le dernier message visible de l'équipe (ce que lisent les bornes d'avant le fil).
+  if (row.reply) {
     out.reply = row.reply;
-    const replyLang = replyLangOf(row);
+    const replyLang = thread.langOf({ text: row.reply, lang: row.reply_hint });
     if (replyLang !== row.lang) out.reply_lang = replyLang;
   }
+  if (row.n_comments) out.comments = row.n_comments;
   if (translations && Object.keys(translations).length) out.translations = translations;
   out.merged = row.n_merged;
   if (row.author_name) out.author = row.author_country ? { name: row.author_name, country: row.author_country } : { name: row.author_name };
@@ -556,18 +544,32 @@ function present(row, { admin = false, pk, translations } = {}) {
   if (admin) {
     out.hidden = !!row.hidden;
     out.merged_into = row.merged_into ?? null;
+    // Le dernier message du fil vient d'un joueur : il attend peut-être une réponse.
+    if (row.is_waiting) out.waiting = true;
   }
   return out;
+}
+
+/** Des propositions telles que rendues, avec leurs traductions à jour ; `missing` : ce qui reste à traduire. */
+async function presentAll(db, rows, now, options) {
+  const { ready, missing } = await translationsOf(db, rows, now);
+  const answers = await thread.translationsOf(db, rows.filter((r) => r.reply).map((r) => ({ id: r.reply_id, text: r.reply, lang: r.reply_hint })), now);
+  const propositions = rows.map((r) => {
+    const translations = { ...ready.get(r.id) };
+    for (const [lang, text] of Object.entries(answers.ready.get(r.reply_id) ?? {})) translations[lang] = { ...translations[lang], reply: text };
+    return present(r, { ...options, translations });
+  });
+  return { propositions, missing: missing.length + answers.missing.length };
 }
 
 async function listPropositions(env, url, now, ctx) {
   const asked = url.searchParams.get('pk');
   const pk = asked && HEX64.test(asked) ? asked : undefined;
   const { results } = await env.RETOURS.prepare(`${SELECT_PROPOSITIONS} WHERE p.hidden = 0 AND p.merged_into IS NULL ORDER BY n_votes DESC, p.at DESC LIMIT ?2`).bind(pk ?? '', LIST_MAX).all();
-  const { ready, missing } = await translationsOf(env.RETOURS, results, now);
-  const answer = reply(200, { propositions: results.map((r) => present(r, { pk, translations: ready.get(r.id) })) });
+  const { propositions, missing } = await presentAll(env.RETOURS, results, now, { pk });
+  const answer = reply(200, { propositions });
   // Une version manque ou n'est plus à jour : comblée après la réponse, lue à la prochaine liste.
-  if (missing.length && env.AI) await inBackground(ctx, fillTranslations(env, now));
+  if (missing && env.AI) await inBackground(ctx, fillTranslations(env, now));
   return answer;
 }
 
@@ -660,8 +662,8 @@ async function listSupporters(env, url) {
 }
 
 /**
- * Le pseudo signé d'une borne qui a déjà proposé ou voté (op « name ») : retenu pour nommer ses
- * propositions et ses votes passés. Une borne inconnue du tableau n'est pas inscrite (204, rien gardé).
+ * Le pseudo signé d'une borne qui a déjà proposé, voté ou répondu (op « name ») : retenu pour nommer
+ * ses propositions, ses votes et ses messages passés. Une borne inconnue du tableau n'est pas inscrite (204, rien gardé).
  */
 async function rename(request, env, now) {
   if (await limited(request, env)) return reply(429, { erreur: 'trop' });
@@ -672,7 +674,7 @@ async function rename(request, env, now) {
   if (!who) return reply(400, { erreur: 'forme' });
   const db = env.RETOURS;
   if (await seen(db, pk, t)) return reply(409, { erreur: 'rejeu' });
-  const known = await db.prepare('SELECT EXISTS (SELECT 1 FROM votes WHERE voter = ?1) OR EXISTS (SELECT 1 FROM propositions WHERE author = ?1) AS k').bind(pk).first('k');
+  const known = await db.prepare('SELECT EXISTS (SELECT 1 FROM votes WHERE voter = ?1) OR EXISTS (SELECT 1 FROM propositions WHERE author = ?1) OR EXISTS (SELECT 1 FROM commentaires WHERE author = ?1) AS k').bind(pk).first('k');
   if (!known) return new Response(null, { status: 204, headers: API_HEADERS });
   const refused = await writeOnce(db, pk, t, [...markSeen(db, pk, t, now), noteWho(db, pk, who, t)]);
   return refused ?? reply(200, { nom: who.name });
@@ -680,7 +682,7 @@ async function rename(request, env, now) {
 
 /**
  * Compte supprimé par son joueur (RGPD, droit à l'effacement) : ses propositions (et les votes qu'elles
- * avaient) et ses votes partent. Une proposition d'un autre fusionnée dans l'une des siennes redevient
+ * avaient), ses votes et ses messages partent. Une proposition d'un autre fusionnée dans l'une des siennes redevient
  * visible seule. Signée par la clé effacée, comme un vote.
  */
 async function forget(request, env, now) {
@@ -694,6 +696,7 @@ async function forget(request, env, now) {
   const refused = await writeOnce(db, pk, t, [
     ...markSeen(db, pk, t, now),
     db.prepare('UPDATE propositions SET merged_into = NULL WHERE merged_into IN (SELECT id FROM propositions WHERE author = ?1)').bind(pk),
+    ...thread.forgotten(db, pk),
     db.prepare('DELETE FROM votes WHERE proposition IN (SELECT id FROM propositions WHERE author = ?1)').bind(pk),
     db.prepare('DELETE FROM traductions WHERE proposition IN (SELECT id FROM propositions WHERE author = ?1)').bind(pk),
     db.prepare('DELETE FROM propositions WHERE author = ?1').bind(pk),
@@ -967,11 +970,8 @@ async function adminEdit(env, id, raw, date, now, ctx) {
     if (text === undefined) return reply(400, { erreur: 'forme' });
     set('text', text);
   }
-  if (body.reply !== undefined) {
-    const answer = cleanText(body.reply, REPLY_MAX);
-    if (answer === undefined) return reply(400, { erreur: 'forme' });
-    set('reply', answer === '' ? null : answer);
-  }
+  // La réponse unique n'existe plus : l'équipe écrit dans le fil (propositions/<id>/commentaires).
+  if (body.reply !== undefined) return reply(400, { erreur: 'forme' });
   const statements = [];
   if (body.mergeInto !== undefined) {
     const target = typeof body.mergeInto === 'string' && PID.test(body.mergeInto) ? await db.prepare('SELECT id, merged_into FROM propositions WHERE id = ?1').bind(body.mergeInto).first() : null;
@@ -981,6 +981,7 @@ async function adminEdit(env, id, raw, date, now, ctx) {
       // Les voix passent à la cible, sans double voix ; les propositions déjà fusionnées dans la source la suivent.
       db.prepare('INSERT OR IGNORE INTO votes (proposition, voter, at) SELECT ?1, voter, at FROM votes WHERE proposition = ?2').bind(target.id, id),
       db.prepare('DELETE FROM votes WHERE proposition = ?1').bind(id),
+      ...thread.merged(db, id, target.id),
       db.prepare('UPDATE propositions SET merged_into = ?1, updated = ?2 WHERE merged_into = ?3').bind(target.id, now, id),
       db.prepare('UPDATE propositions SET merged_into = ?1 WHERE id = ?2').bind(target.id, id),
       db.prepare('UPDATE propositions SET updated = ?1 WHERE id = ?2').bind(now, target.id),
@@ -990,11 +991,10 @@ async function adminEdit(env, id, raw, date, now, ctx) {
   statements.push(db.prepare(`UPDATE propositions SET ${sets.join(', ')} WHERE id = ?1`).bind(id, ...values));
   const refused = await writeOnce(db, 'admin', date, [...markSeen(db, 'admin', date, now), ...statements]);
   if (refused) return refused;
-  // Titre, description ou réponse changés : leurs traductions sont refaites après la réponse.
-  if (env.AI && (body.title !== undefined || body.text !== undefined || body.reply !== undefined)) await inBackground(ctx, fillTranslations(env, now, { ids: [id] }));
+  // Titre ou description changés : leurs traductions sont refaites après la réponse.
+  if (env.AI && (body.title !== undefined || body.text !== undefined)) await inBackground(ctx, fillTranslations(env, now, { ids: [id] }));
   const after = await db.prepare(`${SELECT_PROPOSITIONS} WHERE p.id = ?2`).bind('', id).first();
-  const { ready } = await translationsOf(db, [after], now);
-  return reply(200, present(after, { admin: true, translations: ready.get(id) }));
+  return reply(200, (await presentAll(db, [after], now, { admin: true })).propositions[0]);
 }
 
 async function admin(request, env, url, now, ctx) {
@@ -1011,9 +1011,10 @@ async function admin(request, env, url, now, ctx) {
   if (route === 'propositions') {
     if (request.method !== 'GET') return reply(405, { erreur: 'méthode' });
     const { results } = await db.prepare(`${SELECT_PROPOSITIONS} ORDER BY n_votes DESC, p.at DESC`).bind('').all();
-    const { ready } = await translationsOf(db, results, now);
-    return reply(200, { propositions: results.map((r) => present(r, { admin: true, translations: ready.get(r.id) })) });
+    return reply(200, { propositions: (await presentAll(db, results, now, { admin: true })).propositions });
   }
+  const talk = await thread.admin(env, request.method, route, raw, date, now, ctx);
+  if (talk) return talk;
   const backers = /^propositions\/([A-Za-z0-9_-]{10})\/soutiens$/.exec(route);
   if (backers) return request.method === 'GET' ? supporters(db, backers[1], { admin: true }) : reply(405, { erreur: 'méthode' });
   const edit = /^propositions\/([A-Za-z0-9_-]{10})$/.exec(route);
@@ -1180,10 +1181,16 @@ async function coffre(request, env, url, now) {
   }
 }
 
-/** Les routes des retours (/api/propositions, /api/soutiens, /api/votes, /api/rapports, /api/admin/…) ; undefined pour les autres. */
+/** Le fil de réponses des propositions (commentaires.mjs), avec les outils de ce fichier. */
+const thread = commentThread({
+  reply, limited, signedRequest, seen, markSeen, writeOnce, cleanText, cleanWho, noteWho, newId, resolveVisible, inBackground, fillTranslations,
+  guessLang, translateLines, fitText, hashOf, LANGS, REPLY_MAX, TRANSLATE_RETRY_MS, PID, HEX64, DAY_MS,
+});
+
+/** Les routes des retours (/api/propositions, /api/commentaires, /api/soutiens, /api/votes, /api/rapports, /api/admin/…) ; undefined pour les autres. */
 async function retours(request, env, url, now, ctx) {
   const path = url.pathname;
-  const known = path === '/api/propositions' || path === '/api/soutiens' || path === '/api/noms' || path === '/api/votes' || path === '/api/oubli' || path === '/api/rapports' || path === '/api/fils' || path === '/api/nouveautes' || path === '/api/fiches' || path.startsWith('/api/admin/');
+  const known = path === '/api/propositions' || path === '/api/soutiens' || path === '/api/commentaires' || path === '/api/noms' || path === '/api/votes' || path === '/api/oubli' || path === '/api/rapports' || path === '/api/fils' || path === '/api/nouveautes' || path === '/api/fiches' || path.startsWith('/api/admin/');
   if (!known) return undefined;
   if (!env.RETOURS) return reply(503, { erreur: 'indisponible' });
   try {
@@ -1191,6 +1198,10 @@ async function retours(request, env, url, now, ctx) {
     if (path === '/api/nouveautes') {
       if (request.method === 'GET') return await listNewsReactions(env, url);
       return request.method === 'POST' ? await reactNews(request, env, now) : reply(405, { erreur: 'méthode' });
+    }
+    if (path === '/api/commentaires') {
+      if (request.method === 'GET') return await thread.list(env, url, now, ctx);
+      return request.method === 'POST' ? await thread.post(request, env, now, ctx) : reply(405, { erreur: 'méthode' });
     }
     if (path === '/api/soutiens') return request.method === 'GET' ? await listSupporters(env, url) : reply(405, { erreur: 'méthode' });
     if (path === '/api/propositions') {

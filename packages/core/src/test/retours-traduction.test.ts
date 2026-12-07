@@ -110,7 +110,16 @@ async function service(options: { ai?: boolean } = {}) {
     assert.equal(r.status, 200);
   };
   const cron = () => w.default.scheduled({}, env, ctx, state.clock).then(settle);
-  return { w, d1, ai, env, state, settle, call, propose, list, edit, cron };
+  /** Un message de l'équipe dans le fil d'une proposition. */
+  const answer = async (id: string, text: string) => {
+    const body = JSON.stringify({ text });
+    const date = String(state.clock + ++state.seq);
+    const hash = crypto.createHash('sha256').update(body).digest('hex');
+    const target = `/api/admin/propositions/${id}/commentaires`;
+    const r = await call('POST', target, body, { 'X-Retours-Date': date, 'X-Retours-Signature': admin.sign(`${w.ADMIN_PREFIX}POST\n${target}\n${date}\n${hash}`) });
+    assert.equal(r.status, 200);
+  };
+  return { w, d1, ai, env, state, settle, call, propose, list, edit, answer, cron };
 }
 
 test('traduction : le service traduit vers les langues de l’interface, la même liste que la borne', async () => {
@@ -231,13 +240,14 @@ test('traduction : un titre modifié par l’équipe est retraduit, la réponse 
   let [p] = (await s.list()).propositions;
   assert.equal(p?.translations?.en?.title, '[en] Trier la roue par fabricant', 'l’ancienne traduction n’est plus rendue');
   // Réponse en français à une proposition française : traduite en anglais.
-  await s.edit(id, { reply: 'Merci, c’est prévu pour la prochaine version et nous vous tiendrons au courant.' });
+  await s.answer(id, 'Merci, c’est prévu pour la prochaine version et nous vous tiendrons au courant.');
   await s.settle();
   [p] = (await s.list()).propositions;
   assert.equal(p?.reply_lang, undefined);
   assert.equal(p?.translations?.en?.reply, '[en] Merci, c’est prévu pour la prochaine version et nous vous tiendrons au courant.');
   // Réponse en anglais à une proposition française : traduite en français, pas en anglais.
-  await s.edit(id, { reply: 'Thanks, this is planned for the next version and we will keep you posted.' });
+  s.state.clock += 1000;
+  await s.answer(id, 'Thanks, this is planned for the next version and we will keep you posted.');
   await s.settle();
   [p] = (await s.list()).propositions;
   assert.equal(p?.reply_lang, 'en');
