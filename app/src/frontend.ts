@@ -1835,6 +1835,8 @@ const dofSetupNow = () => {
   if (!dofSetupMemo || Date.now() - dofSetupMemo.at > 5000) dofSetupMemo = { at: Date.now(), setup: readDof(loc) };
   return dofSetupMemo.setup;
 };
+/** Écrit dans la config DOF du joueur, même quand le mode nuit a posé sa variante (modenuit.ts). */
+const dayDof = <T>(work: () => T): T => (nightMode ? nightMode.withDayDof(work) : work());
 /** Configuration de la borne relue au plus toutes les 5 s (la tirette du lanceur se lit 60 fois par seconde). */
 let cabinetMemo: { at: number; cabinet: ReturnType<typeof loadCabinet> } | undefined;
 const loadCabinetMemo = () => {
@@ -5243,6 +5245,10 @@ nightMode = createNightMode({
   journalFile: path.join(loc.dataDir, 'modenuit.json'),
   outputs: () => volumeOutputIds(loadCabinet(loc.dataDir)?.audio),
   dofSetup: () => readDof(loc),
+  dofChanged: () => {
+    dofSetupMemo = undefined;
+    savedLedsMemo = undefined;
+  },
   ledMaster: (level) => ledService.setMaster(level),
   changed: () => broadcast(),
   save: (next) => saveMediaSettings({ ...mediaSettings, nightMode: next }),
@@ -7681,28 +7687,32 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   const hasRom = hasRomOf(table);
   const ledGame = simulated === undefined && !displayMode && !otherVpx && !vrGame;
   const ledAbout = () => ({ script: tableScriptText(table), ...(tints?.current()?.color ? { color: tints.current()!.color } : {}), ...(tints?.current()?.leds?.length ? { colors: tints.current()!.leds! } : {}) });
-  // Bandes restées en sommeil (partie en remplacement interrompue) : rendues avant toute lecture de Cabinet.xml.
-  if (simulated === undefined) dofReplace.afterGame();
   // Le fichier d'écoute de toute partie aux LED, table à ROM comprise : si PinMAME n'y démarre pas, la partie
   // passe aux effets sans ROM sur ce fichier (led-rom.ts).
   const ledTap = ledGame ? openTap(install.exe) : undefined;
-  // Avant que libdof ne lise Cabinet.xml (ROM, relais, casque compris) : le plafond des effets en partie sur ses bandes.
-  if (simulated === undefined && capDofLeds(readDof(loc)?.cabinet, loc.dataDir, (line) => console.log(line))) dofSetupMemo = undefined;
-  // « Effets LED de Cyber Pinball » choisi pour la table (dof-remplacement.ts) : bandes et contrôleur en sommeil
-  // dans Cabinet.xml, le moteur sans DOF les prend pour la partie, ROM ou pas ; les autres toys restent à DOF.
-  const replaced = ledGame ? dofReplace.beforeGame(table, Boolean(ledTap)) : false;
-  if (replaced) dofSetupMemo = undefined;
-  const dofMode: DofTapMode | undefined = replaced ? { kind: 'generique' } : ledGame ? tapMode(dofTapDeps, { hasRom, b2sName: b2sNameOf(table), noDofCalls: !hasRom && tableCallsNoDof(table) }) : undefined;
-  // Au journal, le mode LED de chaque partie (25/11/2026 : une table à ROM jouée en effets sans ROM, sans trace).
-  if (replaced) console.log(`LED de la partie : effets de Cyber Pinball à la place du DOF de la table (${hasRom ? `ROM ${romsOf(table).join(', ') || 'au nom inconnu'}` : 'sans ROM'}).`); // i18n-ignore : journal
-  else if (ledGame && hasRom) console.log(`LED de la partie : DOF de VPX (ROM ${romsOf(table).join(', ') || 'au nom inconnu'}).`); // i18n-ignore : journal
-  else if (ledGame && !dofMode) console.log('LED de la partie : aucun effet (table sans ROM ; effets sans ROM coupés, ou pas de bandes décrites).'); // i18n-ignore : journal
-  // Avant que libdof ne lise sa config : le repli complète celle d'une table originale qui suit peu ses événements.
-  if (dofMode?.kind === 'relais' && ledTap) refreshRomFallback(table, dofMode.rom);
+  // Tout ce que la partie écrit dans la config DOF, avant que libdof ne la lise.
+  const { replaced, dofMode } = dayDof(() => {
+    // Bandes restées en sommeil (partie en remplacement interrompue) : rendues avant toute lecture de Cabinet.xml.
+    if (simulated === undefined) dofReplace.afterGame();
+    // Avant que libdof ne lise Cabinet.xml (ROM, relais, casque compris) : le plafond des effets en partie sur ses bandes.
+    if (simulated === undefined && capDofLeds(readDof(loc)?.cabinet, loc.dataDir, (line) => console.log(line))) dofSetupMemo = undefined;
+    // « Effets LED de Cyber Pinball » choisi pour la table (dof-remplacement.ts) : bandes et contrôleur en sommeil
+    // dans Cabinet.xml, le moteur sans DOF les prend pour la partie, ROM ou pas ; les autres toys restent à DOF.
+    const replaced = ledGame ? dofReplace.beforeGame(table, Boolean(ledTap)) : false;
+    if (replaced) dofSetupMemo = undefined;
+    const dofMode: DofTapMode | undefined = replaced ? { kind: 'generique' } : ledGame ? tapMode(dofTapDeps, { hasRom, b2sName: b2sNameOf(table), noDofCalls: !hasRom && tableCallsNoDof(table) }) : undefined;
+    // Au journal, le mode LED de chaque partie (25/11/2026 : une table à ROM jouée en effets sans ROM, sans trace).
+    if (replaced) console.log(`LED de la partie : effets de Cyber Pinball à la place du DOF de la table (${hasRom ? `ROM ${romsOf(table).join(', ') || 'au nom inconnu'}` : 'sans ROM'}).`); // i18n-ignore : journal
+    else if (ledGame && hasRom) console.log(`LED de la partie : DOF de VPX (ROM ${romsOf(table).join(', ') || 'au nom inconnu'}).`); // i18n-ignore : journal
+    else if (ledGame && !dofMode) console.log('LED de la partie : aucun effet (table sans ROM ; effets sans ROM coupés, ou pas de bandes décrites).'); // i18n-ignore : journal
+    // Le repli complète la config d'une table originale qui suit peu ses événements, puis celle d'une table à ROM.
+    if (dofMode?.kind === 'relais' && ledTap) refreshRomFallback(table, dofMode.rom);
+    if (!replaced && simulated === undefined && !displayMode && !otherVpx && romsOf(table).length) refreshRomFallback(table);
+    return { replaced, dofMode };
+  });
   // Remplacement : le port a pu être rendu à DOF au chargement (broadcast) : le moteur le reprend.
   let dofTap = dofMode && ledTap ? startTap(dofTapDeps, install.exe, dofMode, played.file, ledAbout(), { tap: ledTap, ...(replaced ? { takeBack: true } : {}) }) : undefined;
   gameLeds = simulated === undefined ? (dofTap ?? 'dof') : undefined;
-  if (!replaced && simulated === undefined && !displayMode && !otherVpx && romsOf(table).length) refreshRomFallback(table);
   const dofTapEnv = ledTap ? { env: ledTap.env } : {};
   // vpinball.log dit si PinMAME a vraiment démarré : une table crue à ROM qui ne le lance pas passe aux effets
   // sans ROM, une table crue sans ROM qui le lance rend le port à DOF ; le constat est gardé pour la table.
@@ -7719,7 +7729,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
           if (!pinmame) {
             const mode = tapMode(dofTapDeps, { hasRom: false, b2sName: b2sNameOf(table), noDofCalls: tableCallsNoDof(table) });
             console.log(`LED de la partie : PinMAME n'a pas démarré (vpinball.log), table retenue sans ROM pour les LED : ${mode ? (mode.kind === 'relais' ? 'relais vers libdof' : 'effets sans ROM') : 'aucun effet (effets sans ROM coupés, ou pas de bandes décrites)'}.`); // i18n-ignore : journal
-            if (mode?.kind === 'relais') refreshRomFallback(table, mode.rom);
+            if (mode?.kind === 'relais') dayDof(() => refreshRomFallback(table, mode.rom));
             dofTap = mode ? startTap(dofTapDeps, install.exe, mode, played.file, ledAbout(), { tap: ledTap, takeBack: true }) : undefined;
             gameLeds = dofTap ?? 'dof';
           } else {
@@ -7895,7 +7905,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   pinmameWatch?.stop();
   if (dofTap) dofTap.stop();
   else if (ledTap) fs.rmSync(ledTap.file, { force: true });
-  dofReplace.afterGame();
+  dayDof(() => dofReplace.afterGame());
   gameLeds = undefined;
   vrFront.vrGameStop = undefined;
   // Une partie réussie efface les pièces d'un échec précédent, qui ne partent plus dans un rapport (launch-evidence.ts).

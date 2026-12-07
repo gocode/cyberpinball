@@ -34,6 +34,8 @@ export interface NightModeHost {
   outputs(): string[];
   /** Config DOF que libdof lira ; undefined sans VPX. */
   dofSetup(): DofSetup | undefined;
+  /** La config DOF désignée vient de changer (variante posée ou retirée) : tout relevé gardé en mémoire est périmé. */
+  dofChanged(): void;
   /** Luminosité des LED hors partie, 0 à 1. */
   ledMaster(level: number): void;
   /** L'état du mode a changé : les écrans se redessinent (voile). */
@@ -53,6 +55,12 @@ export interface NightMode {
   toggle(): boolean;
   /** Partie en préparation ou en cours (vrai) / terminée (faux), à chaque diffusion ; seuls les changements comptent. */
   game(active: boolean): void;
+  /**
+   * Ce qu'un lancement écrit dans la config DOF (plafond des LED, bandes en sommeil, repli) va dans
+   * celle du joueur : la variante de la nuit est retirée le temps de `work`, puis refaite à partir
+   * d'elle. Écrit sur la variante, le plafond des LED annulait la baisse de la nuit.
+   */
+  withDayDof<T>(work: () => T): T;
   /** Pourquoi les toys et les LED ne suivent pas en partie (config DOF écrite à la main), s'il y a lieu. */
   dofRefusal(): string | undefined;
   /** Au démarrage : remet ce qu'un plantage a laissé. */
@@ -126,6 +134,7 @@ export function createNightMode(host: NightModeHost): NightMode {
         host.log('Mode nuit : config DOF écrite à la main, laissée telle quelle.'); // i18n-ignore : journal
       } else if (plan.kind === 'apply') {
         applyNightDof(host.journalFile, plan);
+        host.dofChanged();
         host.log('Mode nuit : variante du Cabinet.xml posée pour la partie (toys et LED).'); // i18n-ignore : journal
       }
     } catch (error) {
@@ -135,7 +144,9 @@ export function createNightMode(host: NightModeHost): NightMode {
 
   function restoreDof(): void {
     try {
-      if (restoreNightDof(host.journalFile)) host.log('Mode nuit : config DOF remise.'); // i18n-ignore : journal
+      if (!restoreNightDof(host.journalFile)) return;
+      host.dofChanged();
+      host.log('Mode nuit : config DOF remise.'); // i18n-ignore : journal
     } catch (error) {
       host.log(`Mode nuit : config DOF non remise (${(error as Error).message}) : nouvel essai au prochain démarrage.`); // i18n-ignore : journal
     }
@@ -188,6 +199,15 @@ export function createNightMode(host: NightModeHost): NightMode {
       inGame = active;
       if (active && applied !== undefined) applyDof(host.settings());
       else if (!active) restoreDof();
+    },
+    withDayDof(work) {
+      if (!readNightJournal(host.journalFile)?.dof) return work(); // aucune variante posée
+      restoreDof();
+      try {
+        return work();
+      } finally {
+        applyDof(host.settings());
+      }
     },
     dofRefusal() {
       // Calculé à la demande (l'écran des réglages la montre avant toute partie) ; vide si rien à refuser.
