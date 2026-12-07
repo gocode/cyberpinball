@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.6
 
+### 0.2.6-essai.72 · 2026-12-07
+
+- La bille ne s'ovalise plus à l'écran, quel que soit le cadrage des tables : Cyber Pinball allume le réglage "Unstretch Ball" de VPX, sauf si tu l'as réglé toi-même, et le coupe dans le casque VR.
+
 ### 0.2.6-essai.70 · 2026-12-07
 
 - Quand plusieurs versions d'une table sont dans le même dossier, "Modifier les informations" ne change plus que la version choisie : chacune peut avoir son titre.

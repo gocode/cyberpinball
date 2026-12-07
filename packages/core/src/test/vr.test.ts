@@ -182,6 +182,11 @@ test("l'aperçu de la VR est une fenêtre de jeu de VPX, jamais une fenêtre inc
   assert.ok((VPX_GAME_TITLES as readonly string[]).includes(VR_PREVIEW_TITLE));
 });
 
+test('dans le casque, la bille reste une vraie sphère : « Unstretch Ball » de la borne éteint', () => {
+  for (const on of ['1', 'true']) assert.equal(IniDocument.parse(planVrIni(`[Player]\nBallAntiStretch = ${on}\n`, undefined, { addBackglass: true }).text).get('Player', 'BallAntiStretch'), '0', on);
+  assert.ok(!planVrIni('[Player]\nBallAntiStretch = 0\n', undefined, { addBackglass: true }).changes.some((c) => c.key === 'BallAntiStretch'));
+});
+
 test('SMAA refusé par VPX en stéréo (Indiana Jones, 14 novembre 2026) : jamais dans une partie dans le casque', () => {
   assert.equal(VR_REFUSED_FXAA, '6');
   assert.equal(VR_STEREO_FXAA, '3');

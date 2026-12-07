@@ -4,11 +4,12 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { toPhysicalScreen } from '../fingerprint';
+import { framingStyles, type FramingStyle } from '../framing-styles';
 import { IniDocument } from '../ini';
 import { rotatedDisplay } from '../layout';
 import { writeWithBackup } from '../store';
 import { keepManualEdits, planVpxSync } from '../sync';
-import { DEFAULT_VPX_PROFILE, vpxDisplayId, vpxSettingsFor } from '../vpx';
+import { DEFAULT_VPX_PROFILE, vpxDisplayId, vpxSettingsFor, type VpxProfile } from '../vpx';
 import { VPX_ESSENTIALS } from '../vpx-essentials';
 import { devPcDisplays, emptyCabinet } from './fixtures';
 
@@ -176,6 +177,21 @@ test('VPX corrigé : « Ajuster la table » garde le haut de la table, valeurs p
   // Fonction en phase de test : badge « BÊTA » dans l'écran des réglages (demande du 21/11/2026).
   const essentials = VPX_ESSENTIALS.flatMap((g) => g.settings);
   for (const key of ['CabinetAutofitKeepTop', 'CabinetAutofitMaxStretch']) assert.equal(essentials.find((e) => e.key === key)?.beta, true, key);
+});
+
+test('la bille reste ronde dans tous les cadrages préconfigurés, un choix du joueur gardé', () => {
+  // Ticket GitHub 10 (07/12/2026) : bille ovale. « Unstretch Ball » est proposé quel que soit le cadrage.
+  const patched = { ...DEFAULT_VPX_PROFILE, keepTopFraming: true };
+  const read = (ini: string, framing?: FramingStyle, flipperEdge?: 'right' | 'bottom', profile: VpxProfile = patched) => {
+    const cabinet = { ...cabinetForDevPc(), ...(framing && { framing }), ...(flipperEdge && { playfield: { flipperEdge } }) };
+    return IniDocument.parse(planVpxSync(cabinet, devPcDisplays(), ini, profile).nextIni!).get('Player', 'BallAntiStretch');
+  };
+  for (const framing of [undefined, ...framingStyles(true)]) assert.equal(read('[Player]\nBallAntiStretch = \n', framing, 'right'), '1', framing ?? 'par défaut');
+  // VPX officiel, vue bureau, orientation pas encore indiquée : le réglage est natif de VPX, proposé aussi.
+  assert.equal(read('', undefined, 'right', DEFAULT_VPX_PROFILE), '1');
+  assert.equal(read('', undefined, 'bottom'), '1');
+  assert.equal(read(''), '1');
+  assert.equal(read('[Player]\nBallAntiStretch = 0\n', 'entiere', 'right'), '0', 'choix du joueur gardé');
 });
 
 test('joueur à gauche : VPX tournerait la table à l’envers, on le signale', () => {

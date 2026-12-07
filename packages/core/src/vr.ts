@@ -35,7 +35,7 @@ import * as path from 'node:path';
 import { codeOfScancode, keyboardKeys, mappingKey } from './buttons';
 import { t } from './i18n';
 import { IniDocument } from './ini';
-import { applyVpxSettings, type VpxChange, type VpxSetting } from './vpx';
+import { applyVpxSettings, iniBool, type VpxChange, type VpxSetting } from './vpx';
 
 /** Réglage du joueur : « Désactivée » ou « Dans le casque quand il est prêt ». */
 export type VrMode = 'off' | 'auto';
@@ -243,6 +243,14 @@ export function vrStereoFxaa(doc: IniDocument): VpxSetting[] {
   return doc.get('Player', 'FXAA')?.trim() === VR_REFUSED_FXAA ? [{ section: 'Player', key: 'FXAA', value: VR_STEREO_FXAA }] : [];
 }
 
+/**
+ * Dans le casque, la bille reste une vraie sphère : « Unstretch Ball » (VPX_ROUND_BALL), qui la déforme pour qu'elle
+ * paraisse ronde sur un écran plat, est éteint (VPX 10.8.1 l'applique aussi en VR, ball.cpp).
+ */
+export function vrRealBall(doc: IniDocument): VpxSetting[] {
+  return iniBool(doc.get('Player', 'BallAntiStretch')) ? [{ section: 'Player', key: 'BallAntiStretch', value: '0' }] : [];
+}
+
 /** L'INI propre à une table impose-t-il ce que VPX refuse en stéréo ? Il prime sur celui de la partie (VPX le lit après). */
 export function tableIniRefusedInStereo(text: string): string[] {
   return IniDocument.parse(text).get('Player', 'FXAA')?.trim() === VR_REFUSED_FXAA ? ['FXAA=6 (Quality SMAA)'] : [];
@@ -262,6 +270,7 @@ export function planVrIni(base: string, previous: string | undefined, opts: { ad
     VR_VIEW_MODE,
     // Rien de ce que VPX refuse en stéréo (SMAA) n'atteint une partie dans le casque.
     ...vrStereoFxaa(doc),
+    ...vrRealBall(doc),
     // Recopie sur le playfield : la vue d'un œil, en paysage (option « Recopie sur le playfield »), ou rien.
     ...(opts.mirror ? [{ section: 'Player', key: 'VRPreview', value: '1' }, ...vrPreviewSettings(doc)] : [...vrPreviewSettings(doc).filter((x) => x.key === 'PreviewDisplay'), ...VR_NO_MIRROR]),
     // Les sorties des fenêtres annexes restent celles de la borne (ANCILLARY_OUTPUTS).
