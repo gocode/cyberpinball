@@ -171,7 +171,8 @@ import { repairMojibake,
   sizeOf,
   trashDirFor,
   unusedRoms,
-  updateInfo,
+  saveTableIdentity,
+  infoSharedWithVersions,
   vpsLabel,
   NEED_LABELS,
   mediaDbNotice,
@@ -3709,7 +3710,9 @@ export function createLibrary(host: LibraryHost) {
     return {
       heading: t('Modifier les informations'),
       subheading: table.title,
-      lead: t('Enregistrées dans « {file} », partagé avec les autres frontends ; les autres informations du fichier sont conservées.', { file: path.basename(infoFile) }),
+      lead: kept('fiche-info-partage', () => infoSharedWithVersions(table.file, infoFile))
+        ? t('Enregistrées pour cette version seulement : les autres versions du dossier gardent les leurs.')
+        : t('Enregistrées dans « {file} », partagé avec les autres frontends ; les autres informations du fichier sont conservées.', { file: path.basename(infoFile) }),
       sections: [],
       actions: [
         { label: t('Titre'), detail: f.Title || '—', run: () => openEditor(s, 'Title') },
@@ -3719,7 +3722,7 @@ export function createLibrary(host: LibraryHost) {
           label: t('Enregistrer'),
           tone: 'ok',
           run: () => {
-            updateInfo(infoFile, { Title: f.Title, Manufacturer: f.Manufacturer, Year: f.Year });
+            saveTableIdentity(table.file, infoFile, { Title: f.Title, Manufacturer: f.Manufacturer, Year: f.Year });
             reloadTables(table.file);
             const updated = find(table.file);
             if (updated) openSheet(updated, t('Informations enregistrées.'));

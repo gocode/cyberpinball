@@ -91,6 +91,7 @@ export const messages: Record<string, string> = {
   'Quitter sans enregistrer': 'Quit without saving',
   'erreur inconnue': 'unknown error',
   'Enregistrées dans « {file} », partagé avec les autres frontends ; les autres informations du fichier sont conservées.': 'Saved in “{file}”, shared with other frontends; the file’s other info is kept.',
+  'Enregistrées pour cette version seulement : les autres versions du dossier gardent les leurs.': 'Saved for this version only: the other versions in the folder keep theirs.',
   Titre: 'Title',
   Fabricant: 'Manufacturer',
   Année: 'Year',

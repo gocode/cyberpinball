@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.6
 
+### 0.2.6-essai.70 · 2026-12-07
+
+- Quand plusieurs versions d'une table sont dans le même dossier, "Modifier les informations" ne change plus que la version choisie : chacune peut avoir son titre.
+- Sur la roue, deux tables du même nom affichent leur version à côté du fabricant et de l'année.
+
 ### 0.2.6-essai.69 · 2026-12-07
 
 - Réglages en partie : quand la partie n'affiche aucun DMD, son cadre et son aperçu ne se montrent plus que sur la page "DMD", avec leur explication.
