@@ -82,8 +82,10 @@ export interface Proposal {
   status: ProposalStatus;
   at: number;
   updated: number;
-  /** Réponse publique de l'équipe. */
+  /** Dernière réponse publique de l'équipe (le fil entier : feedback-comments.ts). */
   reply?: string;
+  /** Messages du fil de réponses, équipe et joueurs. */
+  comments?: number;
   /** Langue de la réponse, quand ce n'est pas celle de la proposition. */
   replyLang?: Language;
   /** Versions traduites par le service, par langue de l'interface (absentes tant qu'il ne les a pas faites). */
@@ -162,9 +164,11 @@ export type FeedbackOp =
   | { op: 'propose'; kind: ProposalKind; title: string; text: string; lang: string; who?: FeedbackPerson }
   /** `who` : seulement quand on vote (on = true) ; le service l'ignore pour un vote retiré. */
   | { op: 'vote'; id: string; on: boolean; who?: FeedbackPerson }
+  /** Mon message dans le fil de réponses d'une proposition. */
+  | { op: 'comment'; id: string; text: string; lang: string; who?: FeedbackPerson }
   /** Ma réaction à une nouveauté du front-end (news.ts) ; null la retire. */
   | { op: 'news-react'; item: string; kind: Reaction | null }
-  /** Compte supprimé (forget.ts, RGPD) : le service efface ses propositions, ses votes et ses réactions. */
+  /** Compte supprimé (forget.ts, RGPD) : le service efface ses propositions, ses votes, ses messages et ses réactions. */
   | { op: 'forget' }
   /** Mon pseudo, pour nommer mes propositions et mes votes passés (une fois par jour, si j'en ai). */
   | { op: 'name'; who: FeedbackPerson };
@@ -228,6 +232,7 @@ export function parseProposal(raw: unknown): Proposal | undefined {
     updated: num(r.updated ?? r.at),
     ...(reply ? { reply } : {}),
     ...(replyLang ? { replyLang } : {}),
+    ...(num(r.comments) ? { comments: num(r.comments) } : {}),
     ...(translations ? { translations } : {}),
     merged: num(r.merged),
     ...(author ? { author } : {}),

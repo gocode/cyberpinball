@@ -26,6 +26,8 @@ test('un fichier hors des emplacements publics et des dossiers internes est refu
   // Manuel découpé (une rubrique par fichier) et nouveautés en attente : publics, sans sous-dossier.
   for (const f of ['docs/manuel/son.md', 'docs/manual/sound.md', 'changements/ma-branche.md']) assert.equal(isPublic(f), true, f);
   for (const f of ['docs/manuel/notes/brouillon.md', 'changements/x/y.md', 'changements/notes.txt']) assert.equal(isPublic(f), false, f);
+  // Nommées d'après leur branche, elles ne sont pas des notes de travail échangées avec les outils.
+  assert.deepEqual(unplacedFiles(['changements/reponses-propositions.md', 'changements/brief-ecran.md', 'changements/critique-roue.md', 'changements/consigne-son.md']), []);
 });
 
 test('un fichier publié ne cite aucun document interne, quel que soit le séparateur', () => {

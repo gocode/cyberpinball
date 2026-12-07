@@ -96,6 +96,8 @@ test('fils : une réponse publique sur ma proposition ouvre un fil, une fois ; c
   assert.equal(r.added.length, 0);
   assert.equal(threadsUnread(r.store), 0);
   r = noteProposalReplies(r.store, [proposal({ mine: true, reply: 'Arrivé dans la 0.3 !' })], NOW + 2);
+  // La dernière réponse retirée, la précédente redevient `reply` : déjà lue, rien à annoncer.
+  assert.equal(noteProposalReplies(r.store, [proposal({ mine: true, reply: 'Prévu pour la 0.3' })], NOW + 3).added.length, 0);
   assert.equal(r.added.length, 1);
   assert.equal(r.store.threads.length, 1);
   assert.equal(r.store.threads[0]!.fil, fil.fil);

@@ -355,6 +355,7 @@ export * from './credits';
 export * from './follow';
 export * from './feedback';
 export * from './feedback-threads';
+export * from './feedback-comments';
 export * from './textedit';
 export * from './forget';
 export * from './autres-vpx';

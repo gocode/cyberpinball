@@ -15,6 +15,8 @@ export function fakeFeedbackService(over?: Partial<FeedbackService>): FeedbackSe
       propose: async () => ({ ok: false, why: 'offline' }),
       vote: async () => ({ ok: false, why: 'offline' }),
       supporters: () => ({ state: 'offline' }),
+      comments: () => ({ state: 'offline' }),
+      comment: async () => ({ ok: false, why: 'offline' }),
       forgetMe: async () => ({ ok: false, why: 'offline' }),
       news: {
         of: () => ({ counts: {} }),

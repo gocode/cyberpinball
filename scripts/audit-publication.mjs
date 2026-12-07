@@ -68,9 +68,15 @@ export function isPublic(file) {
 /** Notes de travail échangées avec les outils d'aide : leur place est dans interne/. */
 const WORK_NOTE = /(^|\/)(critique|brief|r[eé]ponse|consigne)[^/]*\.md$/i;
 
+/**
+ * Nouveautés en attente : le nom du fichier est celui de la branche, qui peut commencer par l'un
+ * de ces mots. Leur contenu est tenu au format des notes de version (traductions.mjs).
+ */
+const RELEASE_NOTE = /^changements\/[^/]+\.md$/;
+
 /** Fichiers suivis qui ne sont ni dans un emplacement public ni dans un dossier interne. */
 export function unplacedFiles(tracked) {
-  return tracked.filter((f) => !isPrivate(f) && (!isPublic(f) || WORK_NOTE.test(f)));
+  return tracked.filter((f) => !isPrivate(f) && (!isPublic(f) || (WORK_NOTE.test(f) && !RELEASE_NOTE.test(f))));
 }
 
 /**

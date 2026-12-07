@@ -48,6 +48,7 @@ import {
   type ProposalView,
   type ReportEnvelope,
 } from '@cyberpinball/core';
+import { createProposalReplies } from './feedback-replies';
 import type { FeedbackService } from './feedback-service';
 import type { PickRequest } from './file-picker';
 import type { Action, Built, Row } from './library';
@@ -208,6 +209,8 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
   };
   /** Les propositions telles que le joueur les lit : la liste, et les doublons comparés dans sa langue. */
   const viewed = () => ctx.service.list().map(view);
+  /** Le fil de réponses d'une fiche (feedback-replies.ts). */
+  const replies = createProposalReplies({ service: ctx.service, prompt: (...args) => ctx.prompt(...args), language: myLanguage, changed });
   /** « traduit du français », en fin de ligne de la liste. */
   const translatedNote = (p: ProposalView) => {
     if (!p.translatedFrom) return '';
@@ -327,7 +330,7 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
       ...(action !== undefined ? { action, pick: true } : {}),
       icon: PROPOSAL_KIND_VIEW[p.kind].icon,
       text: maskWords(p.title),
-      detail: [PROPOSAL_KIND_VIEW[p.kind].label, p.author ? t('par {name}', { name: p.author.name }) : '', p.merged ? tn(p.merged, '{n} doublon regroupé', '{n} doublons regroupés') : '', p.reply ? t('réponse de l’équipe') : '', translatedNote(p)].filter(Boolean).join(' · '),
+      detail: [PROPOSAL_KIND_VIEW[p.kind].label, p.author ? t('par {name}', { name: p.author.name }) : '', p.merged ? tn(p.merged, '{n} doublon regroupé', '{n} doublons regroupés') : '', p.comments ? tn(p.comments, '{n} réponse', '{n} réponses') : p.reply ? t('réponse de l’équipe') : '', translatedNote(p)].filter(Boolean).join(' · '),
       aside: tn(p.votes, '{n} vote', '{n} votes'),
       // L'état dans sa pastille, en tête du détail (« Nouvelle » comprise) ; le vote dans un badge.
       // La couleur de la ligne reste au choix courant.
@@ -377,13 +380,16 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
             ? { label: t('Voter pour cette proposition'), detail: t('Une voix par borne · ton pseudo s’affiche parmi ses soutiens'), icon: 'check', tone: 'ok', key: 'feedback:vote', run: () => void ctx.service.vote(p.id, true).then(self) }
             : { label: t('Voter pour cette proposition'), detail: t('Indisponible : la borne n’a pas encore sa clé de joueur'), icon: 'check', tone: 'quiet', key: 'feedback:vote', run: self },
       );
+      const reply = replies.action(p, self);
+      if (reply) actions.push(reply);
       // Traduite par le service : l'original à un appui (et retour à la traduction).
       const asWritten = originals.has(p.id);
       const translated = proposalIn(found!, myLanguage());
-      if (translated.translatedFrom || translated.replyTranslatedFrom)
+      const from = translated.translatedFrom ?? translated.replyTranslatedFrom ?? replies.translatedFrom(p.id);
+      if (from)
         actions.push({
           label: asWritten ? t('Voir la traduction') : t('Voir l’original'),
-          detail: asWritten ? LANGUAGE_NAMES[myLanguage()] : LANGUAGE_NAMES[translated.translatedFrom ?? translated.replyTranslatedFrom!],
+          detail: asWritten ? LANGUAGE_NAMES[myLanguage()] : LANGUAGE_NAMES[from],
           icon: 'language',
           key: 'feedback:original',
           run: () => {
@@ -412,9 +418,7 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
         subheading: [PROPOSAL_KIND_VIEW[p.kind].label, p.author ? t('par {name}', { name: p.author.name }) : '', tn(p.votes, '{n} vote', '{n} votes')].filter(Boolean).join(' · '),
         sections: [
           { rows },
-          ...(p.reply
-            ? [{ title: t('Réponse de l’équipe'), rows: [{ icon: 'message' as const, text: maskWords(p.reply), tone: 'info' as const }, ...(p.replyTranslatedFrom ? [{ icon: 'language' as const, text: TRANSLATED_FROM[p.replyTranslatedFrom](), tone: 'quiet' as const }] : [])] }]
-            : []),
+          replies.section(p, asWritten),
           supportersSection(p),
         ],
         actions,

@@ -18,6 +18,7 @@ import {
   noteReport,
   parseNewsReaction,
   parseNewsReactions,
+  parseComments,
   parseFeedbackPerson,
   parseProposals,
   parseSupporters,
@@ -38,6 +39,7 @@ import {
   type FeedbackOp,
   type PlayerKey,
   type Proposal,
+  type ProposalComment,
   type ProposalKind,
   type ReportEnvelope,
 } from '@cyberpinball/core';
@@ -179,32 +181,59 @@ export function createFeedbackService(opts: FeedbackServiceOptions) {
     if (!r.ok) nameSent = undefined;
   }
 
-  // ---------- Soutiens d'une proposition (sa fiche) ----------
+  // ---------- La fiche d'une proposition : ses soutiens et son fil de réponses ----------
 
-  /** Soutiens relus au plus toutes les minutes ; `state` : où en est la dernière lecture. */
-  const backers = new Map<string, { at: number; value?: ProposalSupporters; state: 'loading' | 'ok' | 'offline' }>();
-  const BACKERS_TTL_MS = 60_000;
+  const supporters = reader((id) => `/api/soutiens?id=${encodeURIComponent(id)}`, parseSupporters, 'soutiens'); // i18n-ignore : journal
+  const comments = reader(
+    (id) => {
+      const pk = opts.key()?.publicKey;
+      return `/api/commentaires?id=${encodeURIComponent(id)}${pk ? `&pk=${pk}` : ''}`;
+    },
+    parseComments,
+    'réponses', // i18n-ignore : journal
+  );
 
-  /** Ceux qui soutiennent cette proposition, tels que lus (et relus en fond s'ils datent) ; `changed()` à l'arrivée. */
-  function supporters(id: string): { value?: ProposalSupporters; state: 'loading' | 'ok' | 'offline' } {
-    const known = backers.get(id);
-    if (!known || (known.state !== 'loading' && Date.now() - known.at > BACKERS_TTL_MS)) void loadSupporters(id);
-    return backers.get(id)!;
+  /**
+   * Une lecture par proposition, relue au plus toutes les minutes : `of` rend ce qui est lu (et relit en
+   * fond ce qui date), `state` dit où en est la dernière lecture ; `changed()` à l'arrivée.
+   */
+  function reader<T>(route: (id: string) => string, parse: (json: unknown) => T | undefined, what: string) {
+    const cache = new Map<string, { at: number; value?: T; state: 'loading' | 'ok' | 'offline' }>();
+    async function load(id: string): Promise<void> {
+      const before = cache.get(id);
+      const kept = before?.value !== undefined ? { value: before.value } : {};
+      cache.set(id, { at: Date.now(), ...kept, state: 'loading' });
+      try {
+        const r = await call('GET', route(id));
+        const value = r.status === 200 ? parse(r.json) : undefined;
+        if (value === undefined) throw new Error(`HTTP ${r.status}`);
+        cache.set(id, { at: Date.now(), value, state: 'ok' });
+      } catch (error) {
+        cache.set(id, { at: Date.now(), ...kept, state: 'offline' });
+        opts.log(`Retours : ${what} injoignables (${(error as Error).message}).`); // i18n-ignore : journal
+      }
+      opts.changed();
+    }
+    return {
+      of(id: string): { value?: T; state: 'loading' | 'ok' | 'offline' } {
+        const known = cache.get(id);
+        if (!known || (known.state !== 'loading' && Date.now() - known.at > 60_000)) void load(id);
+        return cache.get(id)!;
+      },
+      load,
+      forget: (id: string) => void cache.delete(id),
+      clear: () => cache.clear(),
+    };
   }
 
-  async function loadSupporters(id: string): Promise<void> {
-    const before = backers.get(id);
-    backers.set(id, { at: Date.now(), ...(before?.value ? { value: before.value } : {}), state: 'loading' });
-    try {
-      const r = await call('GET', `/api/soutiens?id=${encodeURIComponent(id)}`);
-      const value = r.status === 200 ? parseSupporters(r.json) : undefined;
-      if (!value) throw new Error(`HTTP ${r.status}`);
-      backers.set(id, { at: Date.now(), value, state: 'ok' });
-    } catch (error) {
-      backers.set(id, { at: Date.now(), ...(before?.value ? { value: before.value } : {}), state: 'offline' });
-      opts.log(`Retours : soutiens injoignables (${(error as Error).message}).`); // i18n-ignore : journal
+  /** Mon message dans le fil d'une proposition, publié tout de suite. */
+  async function comment(id: string, text: string, lang: string): Promise<Outcome> {
+    const r = await signed('/api/commentaires', { op: 'comment', id, text, lang, ...me() });
+    if (r.ok) {
+      opts.log('Retours : réponse publiée.'); // i18n-ignore : journal
+      await Promise.all([comments.load(id), refresh()]);
     }
-    opts.changed();
+    return r;
   }
 
   async function propose(kind: ProposalKind, title: string, text: string, lang: string): Promise<Outcome> {
@@ -227,14 +256,14 @@ export function createFeedbackService(opts: FeedbackServiceOptions) {
       const votes = (r.json as { votes?: number } | undefined)?.votes;
       if (typeof votes === 'number') list = list.map((p) => (p.id === id ? { ...p, votes } : p));
       // Mon nom entre (ou sort) de ses soutiens : relus à la prochaine vue de sa fiche.
-      backers.delete(id);
+      supporters.forget(id);
     }
     opts.changed();
     return r;
   }
 
   /**
-   * Compte supprimé : le service efface les propositions de cette clé, ses votes et ses réactions. À
+   * Compte supprimé : le service efface les propositions de cette clé, ses votes, ses messages et ses réactions. À
    * appeler avant d'effacer la clé (elle signe la demande). Hors ligne : `offline`, rien n'est effacé là-bas.
    */
   async function forgetMe(): Promise<Outcome> {
@@ -242,6 +271,7 @@ export function createFeedbackService(opts: FeedbackServiceOptions) {
     if (r.ok) {
       list = list.filter((p) => !p.mine).map((p) => (p.voted ? { ...p, voted: false, votes: Math.max(0, p.votes - 1) } : p));
       news = Object.fromEntries(Object.entries(news).map(([item, n]) => [item, n.mine ? withMyNewsReaction(n, null) : n]));
+      comments.clear();
       opts.changed();
     }
     return r;
@@ -400,7 +430,9 @@ export function createFeedbackService(opts: FeedbackServiceOptions) {
     canWrite: () => Boolean(opts.key()),
     propose,
     vote,
-    supporters,
+    supporters: supporters.of,
+    comments: comments.of,
+    comment,
     forgetMe,
     /** Réactions aux Nouveautés : les totaux d'une nouveauté, l'état du service, relire, réagir. */
     news: {
@@ -450,6 +482,21 @@ function simulatedStore(seedFile: string, dataDir: string) {
     const who = parseFeedbackPerson(raw);
     if (who) names.set(pk, who);
   };
+  // Le fil de réponses de chaque proposition ; `key` : la clé de la borne qui a écrit, ici même.
+  type Said = ProposalComment & { key?: string };
+  const talks = new Map<string, Said[]>();
+  try {
+    // Graine : `fil` (les messages, comme les rend le service) ; sans lui, `reply` en est le premier.
+    const seed = JSON.parse(fs.readFileSync(seedFile, 'utf8')) as { propositions?: { id?: string; fil?: unknown[] }[] };
+    for (const row of rows) {
+      const fil = seed.propositions?.find((r) => r.id === row.id)?.fil;
+      const parsed = parseComments({ commentaires: (fil ?? []).map((m, i) => ({ id: `${row.id}-${i}`, at: row.at + i + 1, ...(m as object) })) }) ?? [];
+      if (!parsed.length && row.reply) parsed.push({ id: row.id, at: row.updated, team: true, text: row.reply, lang: parseComments({ commentaires: [{ id: row.id, text: row.reply, lang: row.replyLang ?? row.lang }] })![0]!.lang });
+      if (parsed.length) talks.set(row.id, parsed);
+    }
+  } catch {
+    // Pas de graine : des fils vides.
+  }
   const sent = path.join(dataDir, 'retours', 'envoyes');
   // Réactions aux Nouveautés : quelques joueurs inventés en ont déjà posé (graine du fichier, champ
   // « nouveautes » : { <id>: { <réaction>: nombre } }), puis celles de cette borne.
@@ -504,9 +551,28 @@ function simulatedStore(seedFile: string, dataDir: string) {
       if (method === 'GET' && route.startsWith('/api/propositions')) {
         const view = rows.map(({ voters, authorKey, author: _seed, ...p }) => {
           const author = authorKey ? names.get(authorKey) : undefined;
-          return { ...p, votes: voters.size, ...(author ? { author } : {}), ...(pk ? { voted: voters.has(pk), mine: authorKey === pk } : {}) };
+          const fil = talks.get(p.id) ?? [];
+          const last = fil.filter((m) => m.team).at(-1);
+          return { ...p, votes: voters.size, comments: fil.length, ...(last ? { reply: last.text } : {}), ...(author ? { author } : {}), ...(pk ? { voted: voters.has(pk), mine: authorKey === pk } : {}) };
         });
         return { status: 200, json: { propositions: view } };
+      }
+      if (method === 'GET' && route.startsWith('/api/commentaires')) {
+        const asked = new URLSearchParams(route.split('?')[1] ?? '');
+        const id = asked.get('id') ?? '';
+        if (!rows.some((r) => r.id === id)) return { status: 404 };
+        const commentaires = (talks.get(id) ?? []).map(({ key, ...m }) => ({ ...m, ...(key && names.get(key) ? { author: names.get(key) } : {}), mine: Boolean(key) && key === asked.get('pk') }));
+        return { status: 200, json: { id, commentaires } };
+      }
+      if (method === 'POST' && route === '/api/commentaires' && typeof body === 'string') {
+        const b = JSON.parse((JSON.parse(body) as { b: string }).b) as { id: string; text: string; lang: string; pk: string; t: number; who?: unknown };
+        const row = rows.find((r) => r.id === b.id);
+        if (!row) return { status: 404 };
+        noteWho(b.pk, b.who);
+        const id = crypto.randomBytes(8).toString('base64url').slice(0, 10);
+        (talks.get(row.id) ?? talks.set(row.id, []).get(row.id)!).push({ id, at: b.t, text: b.text, lang: b.lang === 'en' ? 'en' : 'fr', key: b.pk });
+        row.updated = b.t;
+        return { status: 201, json: { id, proposition: row.id } };
       }
       if (method === 'GET' && route.startsWith('/api/soutiens')) {
         const id = new URLSearchParams(route.split('?')[1] ?? '').get('id');
@@ -546,6 +612,8 @@ function simulatedStore(seedFile: string, dataDir: string) {
         const mine = rows.filter((r) => r.authorKey === b.pk);
         rows = rows.filter((r) => r.authorKey !== b.pk);
         for (const r of rows) r.voters.delete(b.pk);
+        for (const r of mine) talks.delete(r.id);
+        for (const [id, fil] of talks) talks.set(id, fil.filter((m) => m.key !== b.pk));
         names.delete(b.pk);
         for (const who of reactions.values()) who.delete(b.pk);
         return { status: 200, json: { propositions: mine.length } };

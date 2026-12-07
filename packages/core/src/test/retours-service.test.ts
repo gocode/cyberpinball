@@ -401,7 +401,9 @@ test("retours : l'administrateur change le statut, répond, masque, corrige, et 
   const author = keys();
   const id = (await s.propose(author, { title: 'Bille perdue au démarrage' })).json.id as string;
   s.state.clock += 5000;
-  let r = await s.edit(id, { status: 'planned', reply: '  Merci, prévu pour la 0.2.\r\nÀ suivre.  ' });
+  const said = await s.adminCall('POST', `/api/admin/propositions/${id}/commentaires`, JSON.stringify({ text: '  Merci, prévu pour la 0.2.\r\nÀ suivre.  ' }));
+  assert.equal(said.status, 200);
+  let r = await s.edit(id, { status: 'planned' });
   assert.equal(r.status, 200);
   assert.equal(r.json.status, 'planned');
   assert.equal(r.json.reply, 'Merci, prévu pour la 0.2.\nÀ suivre.');
@@ -411,14 +413,11 @@ test("retours : l'administrateur change le statut, répond, masque, corrige, et 
   let pub = (await s.list()).propositions[0];
   assert.equal(pub?.status, 'planned');
   assert.equal(pub?.reply, 'Merci, prévu pour la 0.2.\nÀ suivre.');
-  // Réponse vide : retirée.
-  r = await s.edit(id, { reply: '' });
-  assert.ok(!('reply' in r.json));
   // Corrections du titre, du texte, du genre.
   r = await s.edit(id, { title: '  Bille   perdue ', text: 'Détail', kind: 'improvement' });
   assert.deepEqual([r.json.title, r.json.text, r.json.kind], ['Bille perdue', 'Détail', 'improvement']);
-  // Refus : statut, genre, masquage, titre ou réponse invalides.
-  for (const bad of [{ status: 'fini' }, { kind: 'autre' }, { hidden: 'oui' }, { title: 'ab' }, { reply: 'x'.repeat(1001) }, { text: 'a\u0000b' }]) assert.equal((await s.edit(id, bad)).status, 400, JSON.stringify(bad));
+  // Refus : statut, genre, masquage ou titre invalides ; la réponse unique n'existe plus (le fil, retours-commentaires.test.ts).
+  for (const bad of [{ status: 'fini' }, { kind: 'autre' }, { hidden: 'oui' }, { title: 'ab' }, { reply: 'Merci' }, { text: 'a\u0000b' }]) assert.equal((await s.edit(id, bad)).status, 400, JSON.stringify(bad));
   assert.equal((await s.adminCall('POST', `/api/admin/propositions/${id}`, 'pas du json')).status, 400);
   assert.equal((await s.edit('AAAAAAAAAA', { status: 'done' })).status, 404);
   // Masquer : hors de la liste publique ; démasquer : de retour.
