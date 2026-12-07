@@ -68,6 +68,7 @@ export * from './doctor';
 export * from './legacy-assets';
 export * from './musique-reprise';
 export * from './vp10-son';
+export * from './registre-emprunt';
 export * from './playable';
 export * from './tableimport';
 export * from './tableversions';

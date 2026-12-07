@@ -6,7 +6,7 @@ import { createParentalMedia } from './parental-media';
 import { ParentalControl, b2sCacheDir, romAudioDir } from '@cyberpinball/core';
 import * as path from 'node:path';
 import { app, BrowserWindow, contentTracing, globalShortcut, ipcMain, net,powerMonitor, screen as electronScreen, session, shell, webContents, type Input, type Rectangle, type WebContents } from 'electron';
-import { completeFromOrigins, createManagedPort, migrateToManagedVpx, type ManagedHost } from './vpx-gere';
+import { completeFromOrigins, completeVp10Registry, createManagedPort, migrateToManagedVpx, type ManagedHost } from './vpx-gere';
 import {
   repairMojibake,
   romStartFailure,
@@ -448,6 +448,7 @@ import { loadPlugins } from './plugins';
 import { restoreLeftoverGameAudio, routeGameAudio } from './game-audio-route';
 import { musicAfterGame, musicBeforeGame, type MusicGame } from './musique-reprise';
 import { alignVp10Sound } from './vp10-son';
+import { openRegistryLoan, restoreLeftoverVp10Registry } from './registre-emprunt';
 import { directSoundDevices } from '@cyberpinball/win-displays';
 import { audioTraceSummary, hresultText, menuAudioCheck, menuAudioMustFollowDefault, menuStreamsLine, VPX_DEFAULT_AUDIO_ORDER, waitMenuOutputFree, watchMenuAudio, type AudioTraceEvent, type MenuStreamsReport } from '@cyberpinball/core';
 import { audioSnapshot, probeSharedOutput } from '@cyberpinball/win-displays';
@@ -5649,6 +5650,8 @@ export function startFrontend(): void {
   nightMode?.recover();
   // Partie de Pinball FX ou de Future Pinball arrêtée en route : la sortie par défaut de Windows d'avant est rendue.
   if (process.platform === 'win32' && !simulatedDisplays()) restoreLeftoverGameAudio(loc.dataDir, (line) => console.log(line));
+  // Partie avec la copie gérée de VPX 10 arrêtée en route : son registre (commun à tous les VPX 10 du PC) est rendu.
+  if (process.platform === 'win32' && !simulatedDisplays()) restoreLeftoverVp10Registry(loc.dataDir, (line) => console.log(line));
   nightMode?.refresh();
   // Les boutons de volume règlent le son de toute la borne (Windows), sur les sorties de l'étape « Son ».
   cabinetVolume = startCabinetVolume({
@@ -7334,9 +7337,6 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   if (otherVpx) console.log(`Partie (${table.id}) avec un autre VPX : ${otherVpxLabel(otherVpx)}, ${otherVpx.exe}, ses propres réglages.`); // i18n-ignore : journal
   // Copie gérée : scripts et musiques de l'installation d'origine complétés (une musique absente = « BASS cannot load »).
   if (otherVpx?.managed && simulated === undefined) completeFromOrigins(otherVpx, (line) => console.log(line));
-  // Copie gérée : ses sorties du son sont des numéros DirectSound, que Windows décale (29/11/2026, Halloween : la
-  // musique sortait de l'écran du DMD). Recalés sur l'étape « Son » avant chaque partie.
-  if (otherVpx?.managed && simulated === undefined && process.platform === 'win32') alignVp10Sound({ label: otherVpxLabel(otherVpx), audio: loadCabinet(loc.dataDir)?.audio, outputs: audioOutputs() ?? [], devices: directSoundDevices(), log: (line) => console.log(line) });
   // Un autre VPX lance PinUP Player (objet COM, processus à part) que la fermeture de VPX laisse ouvert, son PuP-Pack
   // en boucle sur les écrans : ses processus absents au lancement sont fermés à la fin, par leur numéro.
   const otherPupPids = (): number[] => PINUP_PLAYER_PROCESSES.flatMap((exe) => processIdsByName(exe));
@@ -7753,6 +7753,15 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     : () => undefined;
   // Volume du PuP-Pack et de la ROM réglables pendant la partie (in-game-menu.ts) : VPX hérite du nom du fichier de réglage.
   if (simulated === undefined) prepareSoundDirect({ table: played, dataDir: loc.dataDir }, (line) => console.log(line));
+  // Copie gérée de VPX 10.7 ou 10.6 : son registre est celui de tous les VPX 10 du PC, dont celui de l'autre
+  // installation (décembre 2026 : bruits mécaniques perdus chez PinUP Popper). Écran de jeu et sorties du son (numéros
+  // DirectSound que Windows décale, 29/11/2026, Halloween) sont donc empruntés le temps de la partie et rendus à sa fin.
+  const vp10Loan = otherVpx?.managed && simulated === undefined && !simulatedDisplays() && process.platform === 'win32' ? openRegistryLoan({ dataDir: loc.dataDir, label: otherVpxLabel(otherVpx), log: (line) => console.log(line) }) : undefined;
+  if (vp10Loan && otherVpx) {
+    const managedHost = managedVpxHost();
+    if (managedHost) completeVp10Registry(managedHost, otherVpx.id, vp10Loan.port);
+    alignVp10Sound({ label: otherVpxLabel(otherVpx), audio: loadCabinet(loc.dataDir)?.audio, outputs: audioOutputs() ?? [], devices: directSoundDevices(), log: (line) => console.log(line), registry: vp10Loan.port });
+  }
   const game =
     simulated !== undefined
       ? simulateVpx({ onPlaying, onForeground, onWindows, ...(simulatedLoadMs ? { loadMs: simulatedLoadMs } : {}), ...(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE ? { crashCode: Number(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE) } : {}) })
@@ -7865,6 +7874,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   endCard.close();
   if (!routesVpxAudio) giveBackVpxAudio();
   romLive?.stop();
+  vp10Loan?.giveBack(); // VPX parti : le registre de VPX 10 est rendu (un arrêt brutal avant ici est rattrapé au démarrage suivant)
   // VPX parti : un contrôleur 32 bits (VPinSPA des tables Stern Spike) vit encore dans son DllHost, qui
   // continuerait l'émulation et le son, et figerait la partie suivante (com-surrogates.ts).
   if (simulated === undefined) logGameComSurrogates('after');

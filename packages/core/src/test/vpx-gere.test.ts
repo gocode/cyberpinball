@@ -213,8 +213,6 @@ function migrationSetup() {
   const infoFile = write(path.join(folder, 'Guns N Roses.info'), JSON.stringify({ CyberPinball: { vpx: 'vpx-10.7.3-1082' } }));
   fs.mkdirSync(dataDir, { recursive: true });
   writeOtherVpx(dataDir, [{ id: 'vpx-10.7.3-1082', exe: originExe, version: '10.7.3.1082' }]);
-  const registry: Record<string, RegistryValues> = { 'HKCU\\Software\\Visual Pinball\\VP10\\Player': { Width: 1024 } };
-  const writes: string[] = [];
   const lines: string[] = [];
   const host = {
     root,
@@ -223,16 +221,9 @@ function migrationSetup() {
     log: (line: string) => lines.push(line),
     playfield: () => ({ index: 1, width: 1080, height: 1920 }),
     displayCount: () => 2,
-    registry: {
-      read: (key: string) => ({ ...registry[key] }),
-      write: (key: string, name: string, v: number) => {
-        (registry[key] ??= {})[name] = v;
-        writes.push(name);
-      },
-    },
   };
   const tables = [{ file, infoFile, info: JSON.parse(fs.readFileSync(infoFile, 'utf8')) as { [key: string]: unknown } }];
-  return { dir, root, dataDir, host, tables, infoFile, originExe, registry, writes, lines };
+  return { dir, root, dataDir, host, tables, infoFile, originExe, lines };
 }
 
 test('migration : l’entrée d’une autre installation passe sur la copie gérée, ses tables, son VPReg.stg et ses scripts avec elle', async () => {
@@ -250,9 +241,8 @@ test('migration : l’entrée d’une autre installation passe sur la copie gér
   const copy = path.dirname(list[0]!.exe);
   assert.deepEqual(readVpRegStorages(path.join(copy, 'User', 'VPReg.stg'))!.map((x) => x.name), ['gnr_300']);
   assert.ok(fs.existsSync(path.join(copy, 'scripts', 'rare.vbs')));
-  // Le registre : seules les valeurs absentes écrites, Width du joueur gardé.
-  assert.deepEqual(s.writes.sort(), ['Display', 'FullScreen', 'Height']);
-  assert.equal(s.registry['HKCU\\Software\\Visual Pinball\\VP10\\Player']!.Width, 1024);
+  // Le registre de VPX 10 (commun à toutes les installations du PC) n'est pas touché par la migration : l'hôte n'a
+  // plus de port vers lui, ses valeurs manquantes sont empruntées le temps d'une partie puis rendues (registre-emprunt.test.ts).
   // L'état note la migration.
   assert.deepEqual(readManagedMigration(s.dataDir).done, { 'vpx-10.7.3-1082': 'vpx-10.7.4-x64' });
   assert.ok(fs.existsSync(path.join(s.dataDir, MANAGED_MIGRATION_FILE)));
@@ -262,12 +252,10 @@ test('migration : l’entrée d’une autre installation passe sur la copie gér
 test('migration : une seule fois, même si l’entrée d’origine revient dans la liste', async () => {
   const s = migrationSetup();
   assert.equal(await gere.migrateToManagedVpx(s.host, s.tables), 1);
-  const writesAfterFirst = s.writes.length;
   // Le joueur ajoute de nouveau le VPX de l'autre installation : il reste tel quel, aucune table n'y est reprise.
   const list = readOtherVpx(s.dataDir);
   writeOtherVpx(s.dataDir, [...list, { id: 'vpx-10.7.3-1082', exe: s.originExe, version: '10.7.3.1082' }]);
   assert.equal(await gere.migrateToManagedVpx(s.host, s.tables), 0);
   assert.equal(readOtherVpx(s.dataDir).filter((v) => v.id === 'vpx-10.7.3-1082').length, 1);
-  assert.equal(s.writes.length, writesAfterFirst, 'le registre n’est pas réécrit');
   fs.rmSync(s.dir, { recursive: true });
 });

@@ -6,7 +6,8 @@
 //   L'architecture se lit dans l'en-tête PE (VPinMAME et B2S Server sont inscrits par architecture, ce que
 //   l'installation d'origine a préparé).
 // - Une entrée de la liste (autres-vpx.json) porte `managed: true` ; le choix d'une table reste dans son .info.
-// - Le registre de la copie (HKCU\Software\Visual Pinball\VP10) est complété, jamais écrasé (vp10PlayerPlan).
+// - Le registre de la copie (HKCU\Software\Visual Pinball\VP10) est celui de tous les VPX 10 du PC : il est complété
+//   (vp10PlayerPlan) le temps d'une partie seulement, puis rendu comme il était (registre-emprunt.ts).
 // - Le dossier scripts de la copie reçoit les .vbs de l'installation d'origine qui manquent ou sont plus récents.
 // - Une migration, une seule fois par entrée, passe les anciennes entrées pointant vers une autre installation sur
 //   la copie gérée (fichier d'état migration-vpx-gere.json).
@@ -110,7 +111,8 @@ export interface Vp10PlayerPlan {
 /**
  * Ce qu'il faut écrire sous HKCU\Software\Visual Pinball\VP10\Player : seulement les valeurs absentes (`wanted`, d'après
  * les écrans de Cyber Pinball). La seule valeur déjà là qui se corrige est l'écran de jeu (Display) quand il n'existe
- * plus (`displayCount` écrans branchés). Jamais de réécriture avant une partie ni de restauration après.
+ * plus (`displayCount` écrans branchés). Ces valeurs sont empruntées avec les sorties du son (vp10-son.ts) : rendues à
+ * la fin de la partie, jamais laissées chez un autre VPX 10 du PC.
  */
 export function vp10PlayerPlan(existing: RegistryValues, wanted: Record<string, number>, displayCount: number): Vp10PlayerPlan {
   const plan: Vp10PlayerPlan = { add: {}, fix: [] };

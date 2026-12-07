@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.6
 
+### 0.2.6-essai.66 · 2026-12-07
+
+- Les tables jouées avec VPX 10.7 ou 10.6 ne dérangent plus une autre installation de Visual Pinball sur ton PC : Cyber Pinball n'emprunte les réglages son et écran communs de VPX 10 que le temps de la partie, puis les rend tels qu'il les a trouvés, même après un arrêt brutal (rattrapage au démarrage suivant).
+- Si les bruits mécaniques de tes tables d'un autre front-end avaient disparu depuis la version du 29 novembre, rechoisis une fois tes sorties son dans les préférences audio de ce VPX : ce qui a déjà été modifié ne peut pas être deviné.
+
 ### 0.2.6-essai.65 · 2026-12-06
 
 - Borne lancée au démarrage de Windows : un écran qui se présente après Cyber Pinball ne laisse plus « Écrans à revoir » à l'écran. Au démarrage, les écrans ont jusqu'à 30 s pour se présenter (journal : « Écran attendu », « Écran apparu après N s ») ; si l'écran arrive plus tard, le blocage se lève seul et le menu revient, sans rien écrire dans le VPinballX.ini ni changer la configuration tant que l'écran manque.

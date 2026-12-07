@@ -81,7 +81,7 @@ const SYNC_CALLS: Record<string, { count: number; why: string }> = {
   'nvidia-3dvision.ts': { count: 1, why: 'écran Lunettes 3D ouvert ou « Vérifier à nouveau » (readDriver), jamais au lancement' },
   'offscreen.ts': { count: 1, why: 'essais hors écran : relais arrêté après délai, processus sans fenêtre' },
   'origin-framing.ts': { count: 1, why: 'cadrage d’origine d’une table, au lancement d’une partie' },
-  'vpx-gere.ts': { count: 3, why: 'reg.exe (lecture et complément du registre de VPX, inscriptions COM), à l’installation d’une copie, à l’ajout d’une table ou au diagnostic ; jamais au démarrage une fois la migration faite' },
+  'vpx-gere.ts': { count: 4, why: 'reg.exe (lecture, écriture et retrait dans le registre de VPX, inscriptions COM), à l’installation d’une copie, à l’ajout d’une table, au diagnostic, à l’emprunt du registre pendant une partie et à sa restitution ; au démarrage seulement après l’ouverture, et seulement si un témoin d’emprunt est resté (registre-emprunt.ts)' },
   'start-relaunch-process.ts': { count: 1, why: 'veilleur de la relance par Start, et 15 s après l’ouverture du front-end' },
 };
 
