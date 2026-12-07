@@ -97,6 +97,14 @@ test('fiches : une fiche mal formée est refusée, une fiche sans coup se lit en
   assert.ok(parseSheet(SHEET));
   assert.equal(parseSheet({ ...SHEET, reviewed: 'oui' }), undefined);
   assert.equal(parseSheet({ reviewed: true, guide: { ...SHEET.guide, pages: [{ title: 'x', paths: [['l', 9]] }] } }), undefined);
+  // Un numéro cité sans coup déclaré, ou un coup sans élément ni position : il manquerait au plateau.
+  for (const page of [{ title: 'x', steps: ['Vise [9].'] }, { title: 'x', tips: [['Piège', 'Évite [9].']] }, { title: 'x [9]' }]) {
+    assert.equal(parseSheet({ reviewed: true, guide: { ...SHEET.guide, pages: [page] } }), undefined);
+  }
+  for (const shot of [{ name: 'Rampe' }, { name: 'Rampe', el: [] }, { name: 'Rampe', el: 7, at: [1, 2] }]) {
+    assert.equal(parseSheet({ ...SHEET, guide: { ...SHEET.guide, shots: { ...SHEET.guide.shots, 1: shot } } }), undefined);
+  }
+  assert.ok(parseSheet({ ...SHEET, guide: { ...SHEET.guide, shots: { ...SHEET.guide.shots, 1: { name: 'Rampe', el: 'sw1', at: [1, 2] } } } }));
   const blocks = sheetBlocks(parseSheet(SHEET)!.guide);
   assert.deepEqual(blocks[0]!.lines, ['Vise la rampe (Rampe).', '• Rampe : Jackpot']);
 });
@@ -206,4 +214,44 @@ test('fiches : sur toute borne, Valider demande la fiche, Retour revient ; même
   assert.match(src('app/src/library.ts'), /sheetAskKey\(input\.code/);
   assert.doesNotMatch(src('app/renderer/rule-request.js'), /t\('[^']*MagnaSave/);
   assert.doesNotMatch(src('app/src/library.ts'), /t\('[^'\n]*MagnaSave[^'\n]*demander la fiche/);
+});
+
+test('guide livré que la table ne peut pas placer : le livret le montre en texte, chaque numéro remplacé par son nom', async () => {
+  const dir = tmp();
+  const log = console.log;
+  const lines: string[] = [];
+  console.log = (line: string) => void lines.push(String(line));
+  try {
+    const { createTableRules } = require(path.join(REPO_ROOT, 'app', 'dist', 'table-rules.js')) as {
+      createTableRules(ctx: Record<string, unknown>): { ensure(t: unknown, ownCards: boolean): void; searching(t: unknown): boolean; pages(t: unknown, own: unknown[], keys: unknown[]): { kind: string; blocks?: { lines: string[] }[] }[] };
+    };
+    const file = path.join(dir, 'Retour.vpx');
+    fs.writeFileSync(file, 'x');
+    const rules = createTableRules({
+      dataDir: dir,
+      english: () => false,
+      // Retour vers le futur sur une table qui n'a aucun des éléments du guide.
+      game: async () => ({ id: '43ma3WQK', name: 'Back to the Future' }),
+      vpxCard: () => undefined,
+      vpxRules: () => undefined,
+      playfield: () => FIELD,
+      playfieldImage: () => undefined,
+      playfieldView: () => undefined,
+      ownMedia: () => {},
+      broadcast: () => {},
+      fetch: offline,
+    });
+    const table = { file };
+    rules.ensure(table, true);
+    for (let i = 0; i < 500 && (i < 3 || rules.searching(table)); i++) await new Promise((ok) => setTimeout(ok, 40));
+    const pages = rules.pages(table, [], []);
+    assert.ok(!pages.some((p) => p.kind === 'guide'), 'pas de plateau');
+    const text = pages.filter((p) => p.kind === 'text').flatMap((p) => p.blocks!.flatMap((b) => b.lines)).join('\n');
+    assert.match(text, /\(Rampe gauche\)/);
+    assert.doesNotMatch(text, /\[\d+\]/);
+    assert.ok(lines.some((l) => l.includes('Retour.vpx') && l.includes('sw29')), 'le journal dit quel élément manque');
+  } finally {
+    console.log = log;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { GUIDES } from '../guides';
-import { guideFocusOrder, guideFor, guidePath, guideViews, placeGuide, type TableGuide } from '../tableguide';
+import { guideFocusOrder, guideFor, guidePath, guideRefs, guideUnplaced, guideViews, placeGuide, type TableGuide } from '../tableguide';
 import { readVpxPlayfield, type VpxPlayfield } from '../vpxinfo';
 import { biff, cfb, u32 } from './fixtures';
 
@@ -115,15 +115,54 @@ test('tir par tir : les coups précisés d’une page, dans l’ordre où on les
   assert.deepEqual(views[0]!.shots.find((s) => s.n === '2')!.roles, [{ page: 0, title: 'Le but', detail: 'b' }]);
 });
 
-test('autre recréation du jeu (moins des trois quarts des éléments) : pas de guide', () => {
+test('autre recréation du jeu (moins des trois quarts des éléments) : pas de plateau, même avec des replis', () => {
   const other: VpxPlayfield = { ...PF, items: PF.items.filter((i) => i.name !== 'Scoop' && i.name !== 'Ramp1') };
   assert.equal(placeGuide(GUIDE, other), undefined);
-  // Un seul élément manquant sur quatre coups dont trois désignés : 2 sur 3, refusé ; 3 sur 4 accepté.
-  const most = { ...GUIDE, shots: { ...GUIDE.shots, 5: { name: 'Spinner', el: 'Absent' } } };
-  assert.equal(placeGuide(most, PF)?.found, 3);
+  const backed = { ...GUIDE, shots: { ...GUIDE.shots, 1: { name: 'Trou', el: 'Scoop', at: [500, 600] as [number, number] }, 3: { name: 'Rampe', el: 'ramp1', at: [800, 700] as [number, number] } } };
+  assert.equal(placeGuide(backed, other), undefined);
   assert.equal(guideFor('abc', [GUIDE])?.id, 'essai');
   assert.equal(guideFor('zzz', [GUIDE]), undefined);
   assert.equal(guideFor(undefined, [GUIDE]), undefined);
+});
+
+test('un coup sans place : jamais de plateau avec un numéro manquant ; sa position de repli le remet', () => {
+  // Quatre éléments sur cinq (plus des trois quarts) : le plateau passait, sans le coup 5.
+  const more: TableGuide = { ...GUIDE, shots: { ...GUIDE.shots, 5: { name: 'Spinner', el: 'Absent' }, 6: { name: 'Trou bis', el: 'Scoop' }, 7: { name: 'Cible', el: 'T1' } } };
+  assert.equal(placeGuide(more, PF), undefined);
+  assert.deepEqual(guideUnplaced(more, PF), [{ n: '5', name: 'Spinner', el: ['Absent'] }]);
+  const backed: TableGuide = { ...more, shots: { ...more.shots, 5: { name: 'Spinner', el: 'Absent', at: [600, 400] } } };
+  const placed = placeGuide(backed, PF)!;
+  assert.deepEqual(placed.shots['5'], { name: 'Spinner', x: 600, y: 400 });
+  assert.deepEqual([placed.named, placed.found], [6, 5]);
+  // L’élément présent l’emporte sur la position de repli.
+  const both: TableGuide = { ...GUIDE, shots: { ...GUIDE.shots, 1: { name: 'Trou', el: 'Scoop', at: [10, 10] } } };
+  assert.deepEqual(placeGuide(both, PF)!.shots['1'], { name: 'Trou', x: 500, y: 600 });
+});
+
+test('Retour vers le futur sans les déclencheurs de rampe (autres versions de la table) : les rampes 1 et 6 sont sur le plateau', () => {
+  const guide = GUIDES.find((g) => g.id === 'bttf')!;
+  const ramps = ['ramptrigger001', 'ramptrigger01'];
+  const names = Object.values(guide.shots).flatMap((s) => [s.el ?? []].flat()).filter((n) => !ramps.includes(n));
+  const pf: VpxPlayfield = { left: 0, top: 0, right: 952, bottom: 1974, items: names.map((name, i) => ({ type: 'target', name, pts: [[100 + i * 10, 500]] })) };
+  const placed = placeGuide(guide, pf)!;
+  assert.deepEqual([placed.shots['1'], placed.shots['6']].map((s) => [s?.x, s?.y]), [[172, 705], [803, 713]]);
+});
+
+test('chaque guide livré, à qui il manque n’importe quel élément : tous ses numéros sur le plateau, ou pas de plateau', () => {
+  for (const g of GUIDES) {
+    const names = [...new Set(Object.values(g.shots).flatMap((s) => [s.el ?? []].flat()))];
+    const items: VpxPlayfield['items'] = names.map((name, i) => ({ type: 'target', name, pts: [[100 + i * 10, 500]] }));
+    for (const gone of [undefined, ...names]) {
+      const placed = placeGuide(g, { left: 0, top: 0, right: 952, bottom: 2162, items: items.filter((i) => i.name !== gone) });
+      if (!gone) assert.ok(placed, `${g.id} : complet, placé`);
+      if (!placed) continue;
+      for (const view of guideViews(placed, { french: false })) {
+        const drawn = new Set(view.shots.map((s) => s.n));
+        const shown = [...guideRefs(view.page), ...Object.keys(view.page.shots ?? {}), ...(view.page.paths ?? []).map((p) => String(p[1]))];
+        for (const n of shown) assert.ok(drawn.has(n), `${g.id} sans ${gone} « ${view.title} » : le coup ${n} manque au plateau`);
+      }
+    }
+  }
 });
 
 test('chaque guide rédigé se tient : coups cités existants, tirs vers des coups, jeux VPS uniques', () => {
@@ -144,7 +183,7 @@ test('chaque guide rédigé se tient : coups cités existants, tirs vers des cou
         assert.ok(shots.has(String(to)), `${g.id} « ${p.title} » : tir vers le coup ${to} inconnu`);
       }
       const text = [p.intro, ...(p.steps ?? []), p.final, p.warn, ...[p.note ?? []].flat(), ...(p.tips ?? []).flat()].filter(Boolean).join(' ');
-      for (const m of text.matchAll(/\[(\d+)\]/g)) assert.ok(shots.has(m[1]!), `${g.id} « ${p.title} » : pastille [${m[1]}] sans coup`);
+      for (const n of guideRefs(p)) assert.ok(shots.has(n), `${g.id} « ${p.title} » : pastille [${n}] sans coup`);
       // Ni guillemet droit ni apostrophe droite dans le texte affiché.
       assert.doesNotMatch(text, /'/, `${g.id} « ${p.title} » : apostrophe droite`);
     }
