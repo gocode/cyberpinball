@@ -10,7 +10,7 @@ import { componentPaths, layoutOf, t, tLater, type DownloadManager } from '@cybe
 import { findComponent, installComponent, type Component } from '@cyberpinball/installer';
 import { checkVpxRuntimeNeeds } from './install-vpx';
 import type { Action, Built, ProvidedSystemItem } from './library';
-import { importOwnSettings, readTrialChoice, trialVpxEntries, writeTrialChoice } from './vpx-essai';
+import { importOwnSettings, readTrialChoice, trialIniDir, trialVpxEntries, writeTrialChoice } from './vpx-essai';
 
 export interface VpxTrialMenuHost {
   library: {
@@ -27,7 +27,7 @@ export interface VpxTrialMenuHost {
   relaunch(): void;
   /** Le gestionnaire de téléchargements, où l'archive de la préversion apparaît. */
   downloads?(): DownloadManager | undefined;
-  /** Le VPinballX.ini du VPX de Cyber Pinball, source de « Reprendre les réglages ». */
+  /** Le VPinballX.ini du VPX de Cyber Pinball, dont la préversion peut reprendre les réglages. */
   baseIni?(): string;
 }
 
@@ -49,13 +49,13 @@ export function createVpxTrialMenu(host: VpxTrialMenuHost): { item: ProvidedSyst
     return root ? fs.existsSync(componentPaths(root, entry.installDir, entry.version).version) : false;
   };
 
-  function switchTo(version: string | undefined): void {
+  function switchTo(version: string | undefined, note?: string): void {
     if (readTrialChoice(host.dataDir()) === version) return host.library.openSystem();
     writeTrialChoice(host.dataDir(), version);
     console.log(`VPX d'essai : ${version ? `parties lancées avec VPX ${version}` : 'retour au VPX de Cyber Pinball'}, redémarrage.`); // i18n-ignore : journal
     host.library.openNotice(
       version ? t('Mode d’essai : {vpx}', { vpx: trialVpxLabel(version) }) : t('Retour à {vpx}', { vpx: ownLabel(ownVersion()) }),
-      [t('Cyber Pinball redémarre pour lancer les parties avec cette version.')],
+      [...(note ? [note] : []), t('Cyber Pinball redémarre pour lancer les parties avec cette version.')],
       () => host.relaunch(),
     );
   }
@@ -87,20 +87,26 @@ export function createVpxTrialMenu(host: VpxTrialMenuHost): { item: ProvidedSyst
     console.log(`VPX d'essai : VPX ${entry.version} installé.`); // i18n-ignore : journal
   }
 
-  function importSettings(entry: Component): void {
+  /**
+   * Choix de la préversion. La première fois, elle part d'une copie des réglages du VPX de Cyber Pinball ;
+   * ensuite elle a les siens, et la question de les reprendre se pose ici, et seulement ici.
+   */
+  function choose(entry: Component): void {
     const base = host.baseIni?.();
-    if (!base) return;
-    const root = host.root();
+    if (!base || readTrialChoice(host.dataDir()) === entry.version) return switchTo(entry.version);
     const number = ownVersion()?.split('-')[0] ?? '';
+    if (!fs.existsSync(trialIniDir(base, entry.version))) return switchTo(entry.version, t('Elle part d’une copie de tes réglages de la {number}. Ce que tu régleras avec elle ne changera rien à la {number}.', { number }));
+    const root = host.root();
     host.library.openCustom((): Built => ({
-      heading: t('Reprendre les réglages de la {number} ?', { number }),
-      icon: 'import',
-      lead: t('Les réglages de VPX et de table faits avec {vpx} sont remplacés par ceux de la {number}. Les scores ne changent pas, et la {number} n’est pas touchée.', { vpx: trialVpxLabel(entry.version), number }),
+      heading: t('Quels réglages pour la bêta ?'),
+      icon: 'flask',
+      lead: t('La bêta a ses réglages de VPX et de table, séparés de ceux de la {number}. Quel que soit ton choix, la {number} n’est pas touchée et aucun score ne change.', { number }),
       sections: [],
       actions: [
-        { label: t('Retour'), icon: 'back', run: () => open() },
+        { label: t('Garder ceux de la bêta'), detail: t('Rien ne change. Ce que tu as réglé depuis avec la {number} ne sera pas dans la bêta.', { number }), icon: 'check', run: () => switchTo(entry.version) },
         {
-          label: t('Remplacer les réglages d’essai'),
+          label: t('Reprendre ceux de la {number}', { number }),
+          detail: t('Recopie tes réglages actuels de VPX et de table. Ceux que tu as faits avec la bêta sont remplacés, sans retour possible ici.'),
           icon: 'import',
           run: () =>
             void host.library.task(t('Reprise des réglages…'), () => {
@@ -110,15 +116,10 @@ export function createVpxTrialMenu(host: VpxTrialMenuHost): { item: ProvidedSyst
               } catch (error) {
                 return host.library.openNotice(t('Réglages non repris'), [(error as Error).message], () => open());
               }
-              // En mode d'essai, le redémarrage repose les écrans et les boutons dans les .ini neufs.
-              const active = readTrialChoice(host.dataDir()) === entry.version;
-              host.library.openNotice(
-                t('Réglages repris'),
-                [active ? t('Cyber Pinball redémarre pour lancer les parties avec cette version.') : t('Ils serviront à la prochaine partie avec cette version.')],
-                () => (active ? host.relaunch() : open()),
-              );
+              switchTo(entry.version);
             }),
         },
+        { label: t('Retour'), icon: 'back', run: () => open() },
       ],
       back: () => open(),
     }));
@@ -145,25 +146,17 @@ export function createVpxTrialMenu(host: VpxTrialMenuHost): { item: ProvidedSyst
           tone: current ? 'ok' : undefined,
           run: () =>
             ready
-              ? switchTo(entry.version)
+              ? choose(entry)
               : void host.library.task(t('Installation de {vpx}…', { vpx: trialVpxLabel(entry.version) }), async () => {
                   try {
                     await install(entry);
                   } catch (error) {
                     return host.library.openNotice(t('{vpx} non installé', { vpx: trialVpxLabel(entry.version) }), [(error as Error).message], () => open());
                   }
-                  if (installed(entry)) switchTo(entry.version);
+                  if (installed(entry)) choose(entry);
                 }),
         };
       }),
-      ...entries.filter(installed).map(
-        (entry): Action => ({
-          label: t('Reprendre les réglages de la {number}', { number: ownVersion()?.split('-')[0] ?? '' }),
-          detail: t('Recopie les réglages de VPX et de table vers la bêta'),
-          icon: 'import',
-          run: () => importSettings(entry),
-        }),
-      ),
       { label: t('Retour'), icon: 'back', run: () => host.library.openSystem() },
     ];
     return {

@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.11 · 2026-12-08
+
+- Trial VPX (beta): copying your settings is now offered when you pick the beta, instead of a separate button. The first time, it starts from a copy without asking.
+
 ### 0.2.7-essai.10 · 2026-12-08
 
 - Trial VPX (beta): in System menu > My cabinet > VPX, you can now try the official VPX 10.9.0 beta, if you want to. Cyber Pinball's VPX remains the default and you can go back to it at any time.

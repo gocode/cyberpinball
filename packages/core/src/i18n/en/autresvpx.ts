@@ -100,15 +100,14 @@ export const messages: Record<string, string> = {
     'Scores made with it are not published. You can go back to Cyber Pinball’s VPX at any time, right here.',
   'Elle a ses propres réglages et scores locaux ; tables, médias et ROM restent partagés. Dis-nous ce que tu constates.':
     'It has its own settings and local scores; tables, media and ROMs are shared. Tell us what you notice.',
-  'Reprendre les réglages de la {number}': 'Copy the {number} settings',
-  'Recopie les réglages de VPX et de table vers la bêta': 'Copies VPX and table settings to the beta',
-  'Reprendre les réglages de la {number} ?': 'Copy the {number} settings?',
-  'Les réglages de VPX et de table faits avec {vpx} sont remplacés par ceux de la {number}. Les scores ne changent pas, et la {number} n’est pas touchée.':
-    'VPX and table settings made with {vpx} are replaced with those of {number}. Scores do not change, and {number} is left untouched.',
-  'Remplacer les réglages d’essai': 'Replace trial settings',
+  'Elle part d’une copie de tes réglages de la {number}. Ce que tu régleras avec elle ne changera rien à la {number}.': 'It starts from a copy of your {number} settings. What you set with it changes nothing in {number}.',
+  'Quels réglages pour la bêta ?': 'Which settings for the beta?',
+  'La bêta a ses réglages de VPX et de table, séparés de ceux de la {number}. Quel que soit ton choix, la {number} n’est pas touchée et aucun score ne change.': 'The beta has its own VPX and table settings, separate from {number}. Whatever you choose, {number} is left untouched and no score changes.',
+  'Garder ceux de la bêta': 'Keep the beta settings',
+  'Rien ne change. Ce que tu as réglé depuis avec la {number} ne sera pas dans la bêta.': 'Nothing changes. What you have set since with {number} will not be in the beta.',
+  'Reprendre ceux de la {number}': 'Copy the {number} settings',
+  'Recopie tes réglages actuels de VPX et de table. Ceux que tu as faits avec la bêta sont remplacés, sans retour possible ici.': 'Copies your current VPX and table settings. Those you made with the beta are replaced, with no way back from here.',
   'Reprise des réglages…': 'Copying settings…',
   'Réglages non repris': 'Settings not copied',
-  'Réglages repris': 'Settings copied',
-  'Ils serviront à la prochaine partie avec cette version.': 'They will be used by the next game with this version.',
   'Parties lancées avec {vpx}': 'Games launched with {vpx}',
 };
