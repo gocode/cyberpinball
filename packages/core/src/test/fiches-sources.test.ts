@@ -156,13 +156,17 @@ test('fiches, cartes : VPUniverse seulement par le navigateur, images en cache',
     const html = `<img src="https://vpuniverse.com/uploads/monthly_2026_01/card.thumb.png"><a href="${img}">x</a><img src="https://vpuniverse.com/uploads/profile/photo.png">`;
     assert.deepEqual(c.cardImagesOfPage(html), [img], 'ni vignette ni avatar');
     const nav = fakePage({ [page]: html, [img]: Buffer.from('PNGDATA') });
-    const r = await c.find(game, { dir: w.dir, fetchPage: nav.fn, gapMs: 0 });
+    const r = await c.find(game, { dir: w.dir, fetchPage: nav.fn, gapMs: 0, litFichiers: true });
     contract(r);
     assert.equal(r.images.length, 1);
     assert.ok(fs.existsSync(r.images[0]));
     assert.match(r.text, /jamais recopier/);
 
-    const again = await c.find(game, { dir: w.dir, offline: true });
+    // `atelier` comme le passe interne/fiches.mjs ; une rédaction qui ne lit pas les images n'a pas de texte.
+    const again = await c.find(game, { atelier: w.dir, offline: true });
+    contract(again);
+    assert.equal(again.text, undefined);
+    assert.match(again.manque[0], /ne lit pas encore les images/);
     assert.deepEqual(again.images, r.images, 'déjà dans l’atelier');
 
     const none = await c.find({ id: 'cards002', name: 'Other', ruleFiles: [] }, { dir: w.dir, offline: true });
@@ -194,10 +198,15 @@ test('fiches, manuels : le manuel d’utilisation d’IPDB, jamais les schémas'
       'https://www.ipdb.org/files/42/Sample_Game_Rules.pdf': Buffer.from('%PDF-1.4 rules'),
       'https://www.ipdb.org/files/42/Sample_Operations_Manual.pdf': Buffer.from('<html>not a pdf'),
     });
-    const r = await m.find(game, { dir: w.dir, fetchPage: nav.fn, gapMs: 0 });
+    const r = await m.find(game, { dir: w.dir, fetchPage: nav.fn, gapMs: 0, litFichiers: true });
     contract(r);
     assert.equal(r.pdfs.length, 1, 'ce qui n’est pas un PDF est écarté');
     assert.match(r.origine[0], /fiche n° 42/);
+
+    const unread = await m.find(game, { atelier: w.dir, offline: true });
+    contract(unread);
+    assert.match(unread.manque[0], /ne lit pas encore les PDF/);
+    assert.deepEqual(unread.pdfs, r.pdfs);
   } finally {
     w.done();
   }
@@ -227,8 +236,20 @@ test('fiches, primer : aucune requête sans l’accord écrit, faits seulement a
   }
 });
 
+test('fiches, sources : index.mjs charge chaque .mjs sans tiret bas, donc chacun est une source', { skip }, async () => {
+  // index.mjs importe tout *.mjs du dossier sauf index.mjs et ceux en `_` : un outil (mesure, aide)
+  // sans tiret bas serait exécuté à chaque production.
+  for (const file of fs.readdirSync(DIR).filter((f) => f.endsWith('.mjs') && f !== 'index.mjs' && !f.startsWith('_'))) {
+    const src = fs.readFileSync(path.join(DIR, file), 'utf8');
+    assert.match(src, /^export async function find\(/m, `${file} : une source exporte find, sinon son nom commence par _`);
+    const mod = await load(file.replace(/\.mjs$/, ''));
+    assert.equal(typeof mod.nom, 'string', `${file} : nom`);
+    assert.ok(Number.isFinite(mod.ordre), `${file} : ordre`);
+  }
+});
+
 test('fiches, sources : un défi Cloudflare n’est ni du contenu ni mis en cache', { skip }, async () => {
-  const commun = await load('commun');
+  const commun = await load('_commun');
   const w = atelier();
   try {
     const cache = path.join(w.dir, 'page.html');
