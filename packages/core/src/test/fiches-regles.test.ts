@@ -19,7 +19,8 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { REPO_ROOT } from './i18n-scan';
 import { memoryD1, SERVICE_DIR } from './fausse-d1';
-import { buildSheetRequest, findPublishedSheet, parseSheet, scrubRuleText, sheetBlocks, sheetAskKey, sheetCacheDir, type SheetRequest } from '../rulesheets';
+import { buildSheetRequest, findPublishedSheet, findSheetFor, parseSheet, scrubRuleText, sheetBlocks, sheetAskKey, sheetCacheDir, sheetLanguages, sheetPath, sheetRevision, type SheetRequest } from '../rulesheets';
+import { setLanguage } from '../i18n';
 import { DEFAULT_BUTTONS, interfaceKeys, zoneSwitchKeys } from '../buttons';
 import type { VpxPlayfield } from '../vpxinfo';
 import type { VpsGame } from '../vps';
@@ -28,8 +29,8 @@ import type { PlacedGuide, TableGuide } from '../tableguide';
 const NOW = Date.UTC(2026, 11, 5, 12);
 
 // Types décrits ici : importer app/src depuis core compilerait l'appli deux fois.
-const { frenchSheet, sheetRequestFor, createSheetRequests } = require(path.join(REPO_ROOT, 'app', 'dist', 'rules-sheets.js')) as {
-  frenchSheet(dataDir: string, vps: string, playfield: () => VpxPlayfield | undefined, get?: typeof fetch): Promise<{ status: string; placed?: PlacedGuide; guide?: TableGuide }>;
+const { publishedSheet, sheetRequestFor, createSheetRequests } = require(path.join(REPO_ROOT, 'app', 'dist', 'rules-sheets.js')) as {
+  publishedSheet(dataDir: string, vps: string, wanted: 'fr' | 'en', playfield: () => VpxPlayfield | undefined, get?: typeof fetch): Promise<{ status: string; lang?: string; placed?: PlacedGuide; guide?: TableGuide }>;
   sheetRequestFor(input: { game: VpsGame; rules?: string; playfield: () => VpxPlayfield | undefined }): SheetRequest | undefined;
   createSheetRequests(opts: { dataDir: string; origin?: string; simulated?: boolean; fetch?: typeof fetch }): { requested(vps: string): boolean; send(r: SheetRequest): Promise<string> };
 };
@@ -112,15 +113,60 @@ test('fiches : une fiche mal formée est refusée, une fiche sans coup se lit en
 test('fiches : la fiche publiée est gardée, sert sans réseau, et dit « pas relue »', async () => {
   const dir = tmp();
   assert.equal((await findPublishedSheet(dir, 'abc123XY', { fetch: offline })).status, 'offline');
-  const first = await frenchSheet(dir, 'abc123XY', () => FIELD, published());
+  const first = await publishedSheet(dir, 'abc123XY', 'fr', () => FIELD, published());
   assert.equal(first.status, 'found');
   assert.equal(first.placed?.guide.sub, 'Atelier · 1990 · pas relue');
   assert.deepEqual([first.placed?.shots['2']?.x, first.placed?.shots['2']?.y], [500, 500]);
   fs.utimesSync(path.join(sheetCacheDir(dir), 'index.json'), 0, 0);
-  const again = await frenchSheet(dir, 'abc123XY', () => undefined, offline);
+  const again = await publishedSheet(dir, 'abc123XY', 'fr', () => undefined, offline);
   assert.equal(again.status, 'found');
   assert.equal(again.guide?.id, 'table-inventee', 'sans plateau : la fiche en texte');
   assert.equal((await findPublishedSheet(dir, 'zzzz9999', { fetch: offline })).status, 'none');
+});
+
+test('fiches : dépôt par langue, le français au chemin que lisent les bornes d’avant', () => {
+  assert.equal(sheetPath('fr', 'abc123XY'), 'fiches/abc123XY.json');
+  assert.equal(sheetPath('en', 'abc123XY'), 'fiches/en/abc123XY.json');
+  // Index ancien (rev seul) : du français seulement.
+  const old = { fiches: { abc123XY: { rev: 3 } } };
+  assert.equal(sheetRevision(old, 'abc123XY', 'fr'), 3);
+  assert.equal(sheetRevision(old, 'abc123XY', 'en'), 0);
+  // Index multilingue : `rev` reste celle du français, que lit une borne ancienne.
+  const multi = { fiches: { abc123XY: { rev: 2, langues: { fr: 2, en: 5 } }, onlyEn01: { langues: { en: 1 } } } };
+  assert.deepEqual(sheetLanguages(multi, 'abc123XY'), ['fr', 'en']);
+  assert.deepEqual(sheetLanguages(multi, 'onlyEn01'), ['en']);
+  assert.equal(sheetRevision(multi, 'onlyEn01', 'fr'), 0, 'sans rev : une borne ancienne n’y voit aucune fiche');
+  assert.equal(sheetRevision(multi, 'inconnu1', 'fr'), 0);
+});
+
+test('fiches : la borne prend la langue de l’interface, sinon une autre en disant laquelle', async () => {
+  const EN = { ...SHEET, reviewed: true, guide: { ...SHEET.guide, title: 'Made-up table', sub: 'Workshop · 1990' } };
+  const repo = (fiches: Record<string, unknown>): typeof fetch =>
+    (async (url: string) => {
+      if (url.endsWith('/index.json')) return answer(200, { fiches });
+      return answer(200, url.includes('/fiches/en/') ? EN : SHEET);
+    }) as typeof fetch;
+  const both = repo({ abc123XY: { rev: 1, langues: { fr: 1, en: 1 } } });
+  assert.equal((await findSheetFor(tmp(), 'abc123XY', 'en', { fetch: both })).status, 'found');
+  const en = await findSheetFor(tmp(), 'abc123XY', 'en', { fetch: both });
+  assert.equal(en.status === 'found' && en.lang, 'en');
+  const frOnly = repo({ abc123XY: { rev: 1 } });
+  const fallback = await findSheetFor(tmp(), 'abc123XY', 'en', { fetch: frOnly });
+  assert.equal(fallback.status === 'found' && fallback.lang, 'fr', 'pas d’anglais : le français');
+  assert.equal((await findSheetFor(tmp(), 'abc123XY', 'en', { fetch: repo({}) })).status, 'none');
+  assert.equal((await findSheetFor(tmp(), 'abc123XY', 'en', { fetch: offline })).status, 'offline');
+
+  // Côté borne : la langue trouvée est dite sous le titre quand ce n'est pas celle de l'interface.
+  setLanguage('en');
+  try {
+    const shown = await publishedSheet(tmp(), 'abc123XY', 'en', () => undefined, frOnly);
+    assert.equal(shown.lang, 'fr');
+    assert.equal(shown.guide?.sub, 'Atelier · 1990 · in French · not reviewed');
+    const own = await publishedSheet(tmp(), 'abc123XY', 'en', () => undefined, both);
+    assert.equal(own.guide?.sub, 'Workshop · 1990', 'sa langue, relue : rien à dire');
+  } finally {
+    setLanguage('fr');
+  }
 });
 
 test('fiches : l’envoi retient le jeu demandé, un refus ne retient rien', async () => {

@@ -96,7 +96,7 @@ export interface LibraryHost {
   reportNames?(): string[];
   /** Le service des retours (feedback-service.ts) : propositions, votes, rapports privés. */
   feedbackService?: FeedbackService;
-  /** Demandes de fiches de règles en français (rules-sheets.ts). */
+  /** Demandes de fiches de règles (rules-sheets.ts). */
   sheetRequests?: SheetRequests;
   /** Les fils avec l'équipe (team-threads.ts) : chaque rapport en ouvre un, l'équipe y répond. */
   teamThreads?: TeamThreads;

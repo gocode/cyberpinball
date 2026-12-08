@@ -1,16 +1,18 @@
-// Fiches de règles en français côté borne (core/rulesheets.ts) : la fiche publiée d'un jeu, placée sur
-// le plateau de la table quand c'est possible ; quand il n'y en a pas, de quoi la demander, et la mémoire
-// de ce qui a déjà été demandé. Montré par le livret des règles (table-rules.ts).
+// Fiches de règles côté borne (core/rulesheets.ts) : la fiche publiée d'un jeu dans la langue de
+// l'interface (sinon une autre, sa langue dite), placée sur le plateau de la table quand c'est possible ;
+// quand il n'y en a aucune, de quoi la demander, et la mémoire de ce qui a déjà été demandé. Montré par
+// le livret des règles (table-rules.ts).
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
   buildSheetRequest,
-  findPublishedSheet,
+  findSheetFor,
   placeGuide,
   RELAY_ORIGIN,
   t,
   writeFileAtomic,
+  type Language,
   type PlacedGuide,
   type SheetRequest,
   type TableGuide,
@@ -18,22 +20,34 @@ import {
   type VpxPlayfield,
 } from '@cyberpinball/core';
 
-export interface FrenchSheet {
+export interface PublishedRuleSheet {
   /** `offline` : ni réseau ni copie gardée, on ne sait pas. */
   status: 'found' | 'none' | 'offline';
   reviewed?: boolean;
+  /** Langue de la fiche trouvée : celle de l'interface, sinon une autre. */
+  lang?: Language;
   /** Placée sur le plateau : le guide numéroté. */
   placed?: PlacedGuide;
   /** Sinon, en texte seul. */
   guide?: TableGuide;
 }
 
-/** La fiche publiée du jeu ; « pas relue » est écrit sous son titre, sur chacune de ses pages. */
-export async function frenchSheet(dataDir: string, vps: string, playfield: () => VpxPlayfield | undefined, get?: typeof fetch): Promise<FrenchSheet> {
-  const found = await findPublishedSheet(dataDir, vps, { fetch: get });
+/** Le nom d'une langue, dit dans la langue de l'interface ; une langue ajoutée à core/i18n.ts l'exige ici. */
+const LANGUAGE_LABELS: Record<Language, () => string> = { fr: () => t('en français'), en: () => t('en anglais') };
+export function languageLabel(lang: Language): string {
+  return LANGUAGE_LABELS[lang]();
+}
+
+/**
+ * La fiche publiée du jeu dans la langue de l'interface, sinon dans une autre : sa langue est alors
+ * écrite sous son titre, comme « pas relue » tant qu'elle ne l'est pas, sur chacune de ses pages.
+ */
+export async function publishedSheet(dataDir: string, vps: string, wanted: Language, playfield: () => VpxPlayfield | undefined, get?: typeof fetch): Promise<PublishedRuleSheet> {
+  const found = await findSheetFor(dataDir, vps, wanted, { fetch: get });
   if (found.status !== 'found') return { status: found.status };
   const { reviewed } = found.sheet;
-  const guide = reviewed ? found.sheet.guide : { ...found.sheet.guide, sub: t('{sub} · pas relue', { sub: found.sheet.guide.sub }) };
+  const marks = [...(found.lang === wanted ? [] : [languageLabel(found.lang)]), ...(reviewed ? [] : [t('pas relue')])];
+  const guide = marks.length ? { ...found.sheet.guide, sub: [found.sheet.guide.sub, ...marks].join(' · ') } : found.sheet.guide;
   let placed: PlacedGuide | undefined;
   if (Object.keys(guide.shots).length) {
     try {
@@ -43,11 +57,11 @@ export async function frenchSheet(dataDir: string, vps: string, playfield: () =>
       placed = undefined;
     }
   }
-  return { status: 'found', reviewed, ...(placed ? { placed } : { guide }) };
+  return { status: 'found', reviewed, lang: found.lang, ...(placed ? { placed } : { guide }) };
 }
 
 /**
- * La demande que la borne peut faire pour ce jeu, pour toute table sans fiche en français (6/12/2026) :
+ * La demande que la borne peut faire pour ce jeu, pour toute table sans fiche publiée (6/12/2026) :
  * le texte de règles de la table et celui de la feuille trouvée (même courts ou absents) l'accompagnent ;
  * rien n'est inventé côté borne.
  */
