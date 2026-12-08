@@ -16,6 +16,7 @@
 import { createHash } from 'node:crypto';
 import * as path from 'node:path';
 import {
+  formatTime,
   ACTIVITY_FILE,
   ACTIVITY_KEEP_UNREAD,
   ACTIVITY_MAX,
@@ -152,7 +153,7 @@ export interface RemoteActivity {
 const activityRef = (id: string) => createHash('sha256').update(id).digest('hex').slice(0, 16);
 
 const locale = () => (language() === 'en' ? 'en-GB' : 'fr-FR');
-const time = (at: number) => new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+const time = (at: number) => formatTime(at);
 
 /** « Aujourd'hui », « Hier », puis « Mercredi 4 novembre 2026 ». */
 function dayTitle(at: number, now: number): string {

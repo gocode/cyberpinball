@@ -25,7 +25,7 @@ import {
   PROPOSAL_TITLE_MIN,
   cleanProposalText,
   cleanProposalTitle,
-  formatDateTime,
+  formatDate,
   isLanguage,
   LANGUAGE_NAMES,
   loadFeedbackState,
@@ -403,7 +403,7 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
       if (p.text) rows.push({ icon: 'edit', text: maskWords(p.text) });
       if (p.translatedFrom) rows.push({ icon: 'language', text: TRANSLATED_FROM[p.translatedFrom](), detail: t('Traduction automatique · « Voir l’original » pour le texte de l’auteur'), tone: 'quiet' });
       else if (asWritten && translated.translatedFrom) rows.push({ icon: 'language', text: t('Texte original, tel que l’auteur l’a écrit'), tone: 'quiet' });
-      const when = formatDateTime(p.at, { dateStyle: 'medium' });
+      const when = formatDate(p.at, { dateStyle: 'medium' });
       // L'auteur, nommé s'il a signé son pseudo (propositions d'avant le 18/11/2026 : sans nom).
       rows.push(
         p.author

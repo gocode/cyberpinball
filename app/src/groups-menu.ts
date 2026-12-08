@@ -16,6 +16,7 @@
 // Sans electron à l'exécution : les tests du cœur chargent ce module avec des services d'essai.
 
 import {
+  formatTime,
   avatarView,
   chatPhrases,
   countReactions,
@@ -126,7 +127,7 @@ export function createGroupsMenu(host: GroupsMenuHost): GroupsMenu {
   const avatar = (key: string, name: string) => avatarView(key, name, net.avatarFile(key));
   const flag = (country: string | undefined) => playerFlag(country, locale());
   const isFriend = (key: string) => net.state().friends.some((f) => f.key === key);
-  const time = (iso: string) => new Date(iso).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+  const time = (iso: string) => formatTime(iso);
   const oneLine = (text: string) => text.replace(/\s*\n\s*/g, ' ');
   const shownText = (text: string) => (net.rooms().filter ? maskWords(text) : text);
   let flash: Row | undefined;

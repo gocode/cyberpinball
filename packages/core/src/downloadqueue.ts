@@ -21,7 +21,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
 import { formatSize } from './fileops';
-import { formatDateTime, formatNumber, readStoredText, say, t, tLater, tn, type StoredText } from './i18n';
+import { formatDateTime, formatNumber, formatTime, readStoredText, say, t, tLater, tn, type StoredText } from './i18n';
 import { partSize } from './resumable';
 import { readJsonFile } from './store';
 
@@ -449,8 +449,7 @@ export function returnLabel(back: DownloadReturn, world: Pick<ReturnWorld, 'tabl
 export function downloadClock(iso: string, now = new Date()): string {
   const at = new Date(iso);
   const sameDay = at.toDateString() === now.toDateString();
-  // formatDateTime : toLocaleDateString ajouterait toujours la date.
-  return formatDateTime(at, sameDay ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return sameDay ? formatTime(at) : formatDateTime(at, { day: 'numeric', month: 'short' });
 }
 
 /** Mot de l'état, pour son badge : jamais la couleur seule. */

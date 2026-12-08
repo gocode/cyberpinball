@@ -9,11 +9,13 @@ import {
   LANGUAGE_ENV,
   earlyTranslations,
   language,
+  loadTimeFormatSetting,
   locale,
   messagesOf,
   resolveLanguage,
   saveLanguageSetting,
   setLanguage,
+  setTimeFormat,
   type Language,
 } from '@cyberpinball/core';
 import { locations } from './paths';
@@ -30,6 +32,8 @@ function systemLocales(): string[] {
 }
 
 setLanguage(resolveLanguage({ env: process.env, dataDir: locations().dataDir, system: systemLocales() }));
+// Format de l'heure (12 h, 24 h ou selon la langue) : appliqué sur-le-champ quand il change (time-format-menu.ts).
+setTimeFormat(loadTimeFormatSetting(locations().dataDir));
 const early = earlyTranslations();
 if (early.length) console.warn(`Langue : ${early.length} texte(s) traduit(s) avant le choix de la langue, restés en français : ${early.slice(0, 5).join(' · ')}`);
 

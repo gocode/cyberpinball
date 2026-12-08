@@ -11,6 +11,7 @@
 
 import { createHash } from 'node:crypto';
 import {
+  formatTime,
   avatarView,
   boardKey,
   INSTANT_MAX_PLAYERS,
@@ -295,7 +296,7 @@ export function createInstantMenu(host: InstantMenuHost): InstantMenu {
 
   /** « Changer » demandé au téléphone (ms) : la liste des tables part pendant PHONE_TABLES_MS. */
   let tablesAt = 0;
-  const time = (iso: string) => new Date(iso).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+  const time = (iso: string) => formatTime(iso);
   const face = (key: string, name: string) => avatarView(key, name, host.net.avatarFile(key));
 
   /** Mes amis en ligne qui ne sont pas dans ma partie, si j'en suis l'hôte et qu'il reste une place ; sinon pourquoi personne. */

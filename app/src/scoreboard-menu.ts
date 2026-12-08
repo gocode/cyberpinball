@@ -5,7 +5,7 @@
 //
 // Sans electron à l'exécution : les tests du cœur chargent ce module avec un tableau d'essai.
 
-import { countryName, flagSrc, NO_COUNTRY_FLAG, formatNumber, language, RANKING_SCOPES, SCORE_PERIODS, t, tn, type AvatarView, type BoardLine, type RankingScope, type ScorePeriod } from '@cyberpinball/core';
+import { formatTime, countryName, flagSrc, NO_COUNTRY_FLAG, formatNumber, language, RANKING_SCOPES, SCORE_PERIODS, t, tn, type AvatarView, type BoardLine, type RankingScope, type ScorePeriod } from '@cyberpinball/core';
 import type { PlayerStatus, RankingView, RankingViewLine } from './table-rankings';
 import type { TableBoard } from './table-scores';
 
@@ -90,7 +90,7 @@ export function periodLabel(period: ScorePeriod): string {
 export function whenLabel(line: Pick<BoardLine, 'at' | 'table'>, now = new Date()): string {
   if (!line.at) return t('Record de la table');
   const at = new Date(line.at);
-  const time = at.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+  const time = formatTime(at);
   if (at.toDateString() === now.toDateString()) return t('Aujourd’hui, {time}', { time });
   if (at.getFullYear() === now.getFullYear()) return t('{day}, {time}', { day: at.toLocaleDateString(locale(), { day: 'numeric', month: 'short' }), time });
   return at.toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });

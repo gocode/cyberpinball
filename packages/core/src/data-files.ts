@@ -150,6 +150,7 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('mode-invite.json', SETTINGS),
   machine('controle-parental.json', SETTINGS),
   machine('language.json', SETTINGS),
+  machine('format-heure.json', SETTINGS),
   machine('menu-systeme.json', SETTINGS),
   machine('astuce-reglages-partie.json', SETTINGS),
 

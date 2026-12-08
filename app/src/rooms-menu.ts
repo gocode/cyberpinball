@@ -10,6 +10,7 @@
 // Sans electron à l'exécution : les tests du cœur chargent ce module avec un réseau d'essai.
 
 import {
+  formatTime,
   activeRooms,
   GROUP_REPORT_ROOM,
   avatarView,
@@ -159,7 +160,7 @@ export function createRoomsMenu(host: RoomsMenuHost): RoomsMenu {
     return c ? t('Salon {country}', { country: countryName(c, locale()) }) : t('Salon Monde');
   };
   const hueOf = (key: string, name: string) => avatarView(key, name).hue;
-  const time = (iso: string) => new Date(iso).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+  const time = (iso: string) => formatTime(iso);
   const ignored = (key: string) => net.rooms().ignored.includes(key) || me().blocked.includes(key);
   const visible = (l: RoomLine) => !ignored(l.key);
   const shownText = (text: string) => (net.rooms().filter ? maskWords(text) : text);

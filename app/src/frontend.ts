@@ -482,6 +482,7 @@ import { screenPaceLine } from './screen-pace';
 import { createJukeboxSettings } from './jukebox-settings';
 import { createIntroMenu } from './intro-menu';
 import { createLanguageMenu } from './language-menu';
+import { createTimeFormatMenu } from './time-format-menu';
 import { createTermsMenu } from './terms-menu';
 import { createBackupsMenu } from './backups-menu';
 import { ejectDrive } from './drive-eject';
@@ -3114,12 +3115,14 @@ const configurations = createConfigurationsMenu({
   loc,
   displays: () => observedDisplays(),
   // Son « Retour » ramène au sous-menu « Configuration de la borne », d'où l'on vient.
-  library: { ...library, openSystem: () => openCabinetSetup(4) },
+  library: { ...library, openSystem: () => openCabinetSetup(cabinetSetupAt('layers')) },
   relaunch: (newConfiguration) => (newConfiguration ? relaunchWizard(undefined, true) : relaunchMenu()),
 });
 // Langue de l'interface : dans Ma borne > Configuration de la borne (cabinetSetupItems, 20/11/2026) ; le
 // choix relance le menu, comme un changement de configuration. Son « Retour » ramène à la configuration.
-const languageItem = createLanguageMenu({ library: { ...library, openSystem: () => openCabinetSetup(3) }, relaunch: () => relaunchMenu() });
+const languageItem = createLanguageMenu({ library: { ...library, openSystem: () => openCabinetSetup(cabinetSetupAt('language')) }, relaunch: () => relaunchMenu() });
+// Format de l'heure (12 h, 24 h ou selon la langue), juste après la langue ; il vaut sans relance.
+const timeFormatItem = createTimeFormatMenu({ dataDir: loc.dataDir, library: { ...library, openSystem: () => openCabinetSetup(cabinetSetupAt('clock')) } });
 // Le menu système (Retour) donne aussi accès aux réglages de VPX et à la configuration de la borne ;
 // l'arbre des rubriques (systemmenu.ts, core) dit où va chaque entrée.
 // Les démonstrations désignent les entrées par leur libellé (data-label), pas par leur rang.
@@ -3200,19 +3203,29 @@ function cabinetSetupItems(): SystemItem[] {
     { label: t('Boutons'), detail: t('Boutons du jeu et de l’interface, lanceur analogique, tilt, essai et noms des boutons, touches par défaut'), icon: 'button', attention: buttonsPart.some((i) => i.attention), run: () => openCabinetPart('buttons') },
     { label: t('Écrans'), detail: t('Écrans, playfield, disposition, écran du DMD'), icon: 'screens', attention: screensPart.some((i) => i.attention), run: () => openCabinetPart('screens') },
     wizardStepItem('son'),
-    { label: t('Mode nuit'), detail: nightModeMenu.summary(), icon: 'moon', run: () => nightModeMenu.open(() => openCabinetSetup()) },
+    { label: t('Mode nuit'), detail: nightModeMenu.summary(), icon: 'moon', run: () => nightModeMenu.open(() => openCabinetSetup(cabinetSetupAt('moon'))) },
     { label: languageItem.label ?? t('Langue / Language'), detail: languageItem.detail, icon: 'language', run: () => languageItem.run() },
+    // Copiée : ses accesseurs (le format choisi, l'heure qu'il est) sont lus une fois, ici.
+    { ...timeFormatItem },
     // Copiée : ses accesseurs (la configuration active, lue sur le disque) sont lus une fois, ici.
     { ...configurations.systemItem },
     { label: t('Assistant complet'), detail: t('Toutes les étapes à la suite : boutons, écrans, playfield, disposition, son'), icon: 'wizard', run: () => relaunchWizard() },
   ];
 }
 
+/**
+ * Rang d'une entrée de la Configuration de la borne, d'après son icône : le « Retour » d'un de ses
+ * écrans y ramène la sélection. Jamais un rang écrit en dur : il glisse dès qu'une entrée s'ajoute.
+ */
+function cabinetSetupAt(icon: SystemItem['icon']): number {
+  return Math.max(0, cabinetSetupItems().findIndex((i) => i.icon === icon));
+}
+
 /** Boutons ou Écrans de la Configuration de la borne ; « Retour » ramène à la configuration, sur ce groupe. */
 function openCabinetPart(part: 'buttons' | 'screens'): void {
   // Lu à l'ouverture de l'écran (relevés, écrans, VPX) et gardé pour les touches qui suivent (library.kept).
   const items = () => library.kept(`cabinet:${part}`, () => (part === 'buttons' ? buttonSetupItems() : screenSetupItems()));
-  const up = () => openCabinetSetup(part === 'buttons' ? 0 : 1);
+  const up = () => openCabinetSetup(cabinetSetupAt(part === 'buttons' ? 'button' : 'screens'));
   library.openCustom(
     () => ({
       heading: part === 'buttons' ? t('Boutons') : t('Écrans'),

@@ -8,6 +8,16 @@ export const messages: Record<string, string> = {
   'Français ou anglais, pour tous les écrans': 'French or English, for every screen',
   Retour: 'Back',
 
+  // Format de l’heure (time-format-menu.ts)
+  'Format de l’heure': 'Time format',
+  'Format de l’heure : {name}': 'Time format: {name}',
+  '12 h ou 24 h, pour toutes les heures affichées · {time}': '12-hour or 24-hour, for every time shown · {time}',
+  'Pour toutes les heures affichées : messages, parties, sauvegardes, horaire de la borne, horloge du DMD.': 'For every time shown: messages, games, backups, cabinet schedule, DMD clock.',
+  '12 h': '12-hour',
+  '24 h': '24-hour',
+  'Selon la langue de l’interface · {time}': 'Follows the interface language · {time}',
+  'Exemple : {time}': 'Example: {time}',
+
   // Demandes d’autorisation de Windows, prévenues avant (uac-confirm.ts)
   'Plus tard, au bureau': 'Later, at the desk',
   'Continuer : Windows demande l’autorisation': 'Continue: Windows asks for permission',

@@ -13,6 +13,7 @@
 // Sans electron à l'exécution : les tests du cœur chargent ce module avec un réseau d'essai.
 
 import {
+  formatTime,
   avatarView,
   badgeDefinition,
   badgeLabel,
@@ -121,7 +122,7 @@ export function createChatMenu(host: ChatMenuHost): ChatMenu {
 
   // ---------- Dates ----------
 
-  const time = (iso: string) => new Date(iso).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+  const time = (iso: string) => formatTime(iso);
   const dayOf = (iso: string) => new Date(iso).toDateString();
   function dayLabel(iso: string): string {
     const d = new Date(iso);

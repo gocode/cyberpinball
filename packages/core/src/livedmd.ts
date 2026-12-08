@@ -21,6 +21,7 @@ import { frameWindow, type FrameRecord, type FrameRect } from './fulldmdframe';
 import { dmdScore, type TableRecords } from './highscores';
 import { CINEMA_TIMELINE } from './cinema';
 import type { WheelDetail } from './dmdscenes';
+import { uses12Hour } from './i18n';
 
 export const DMD_WIDTH = 128;
 export const DMD_HEIGHT = 32;
@@ -237,7 +238,8 @@ export function clockPage(now: () => Date = () => new Date()): DmdPage {
     animated: true,
     dots() {
       const d = now();
-      const hh = String(d.getHours()).padStart(2, '0');
+      // Format de l'heure : « 6:42 » sur 12 heures (sans am/pm, trop large pour le DMD), « 18:42 » sinon.
+      const hh = uses12Hour() ? String(d.getHours() % 12 || 12) : String(d.getHours()).padStart(2, '0');
       const mm = String(d.getMinutes()).padStart(2, '0');
       const dots = blankDots();
       const text = `${hh}:${mm}`;

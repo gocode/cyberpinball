@@ -21,6 +21,7 @@ import {
   cabinetIdentity,
   canUndoLastRestore,
   estimateBackup,
+  formatDate,
   formatDateTime,
   formatRemaining,
   formatSize,
@@ -261,10 +262,10 @@ export function createBackupsMenu(host: BackupsMenuHost) {
   // ---------- Dates et tailles ----------
 
   function when(iso: string): string {
-    const text = formatDateTime(iso, { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const text = formatDateTime(iso, { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
     return text.charAt(0).toUpperCase() + text.slice(1);
   }
-  const shortWhen = (iso: string) => formatDateTime(iso, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const shortWhen = (iso: string) => formatDateTime(iso, { day: '2-digit', month: '2-digit' });
 
   function levelIcon(l: BackupLevel) {
     return l === 'settings' ? ('drive' as const) : l === 'tables' ? ('tables' as const) : ('layers' as const);
@@ -352,7 +353,7 @@ export function createBackupsMenu(host: BackupsMenuHost) {
   /** « dimanche » : nom du jour (0 : dimanche), dans la langue de l'interface. */
   function dayName(day: number): string {
     // Le 1er novembre 2026 est un dimanche.
-    return formatDateTime(new Date(2026, 10, 1 + day, 12).toISOString(), { weekday: 'long' });
+    return formatDate(new Date(2026, 10, 1 + day, 12).toISOString(), { weekday: 'long' });
   }
 
   /** « Le dimanche à 4 h », « Chaque jour à 4 h » : l'heure fixe choisie. */
