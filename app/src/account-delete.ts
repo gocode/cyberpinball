@@ -13,25 +13,16 @@
 // réglages, et les sauvegardes déjà faites, que le joueur efface lui-même s'il le veut (il en est prévenu).
 
 import * as fs from 'node:fs';
-import * as path from 'node:path';
-import { chatFile, profilesFile, rankingsFile, roomsFile, socialFile } from '@cyberpinball/core';
+import { dataPaths } from '@cyberpinball/core';
 
-/** Les fichiers et dossiers du compte, sous le dossier des données. */
+/**
+ * Les fichiers et dossiers du compte, sous le dossier des données, marqués « erased » au registre
+ * (packages/core/src/data-files.ts) : l'identité (clé, nom, pays, amis, annuaire), les images
+ * d'avatar, les conversations, salons, cartes et « J'aime », parties et records entre amis, et les
+ * classements reçus, qui portent ses scores et se reremplissent au retour sur le réseau.
+ */
 export function accountPaths(dataDir: string): string[] {
-  return [
-    // L'identité : la clé, le nom, le pays, l'avatar choisi, les amis, l'annuaire.
-    socialFile(dataDir),
-    // Images d'avatar : le sien, et celles des autres gardées pour lui.
-    path.join(dataDir, 'avatars'),
-    // Ses conversations, ses salons, les cartes et « J'aime », les parties et records entre amis.
-    chatFile(dataDir),
-    roomsFile(dataDir),
-    profilesFile(dataDir),
-    path.join(dataDir, 'amis', 'records.json'),
-    path.join(dataDir, 'amis', 'parties.json'),
-    // Les classements reçus portent ses scores : ils se reremplissent au retour sur le réseau.
-    rankingsFile(dataDir),
-  ];
+  return dataPaths(dataDir, (e) => e.erased === true);
 }
 
 /** Efface les fichiers du compte ; rend ceux qui n'ont pas pu l'être (verrouillés par Windows). */

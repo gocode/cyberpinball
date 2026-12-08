@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.4 · 2026-12-08
+
+- Mon compte : ton niveau et ton XP font bien partie de la copie de secours et du coffre, et les retrouvent quand tu reprends ton compte. Un niveau laissé de côté par une ancienne reprise est récupéré au démarrage.
+- Sauvegardes : les images d'avatar, annoncées mais jamais copiées, le sont désormais.
+
 ### 0.2.7-essai.2 · 2026-12-08
 
 - Fiches de règles dans ta langue : la fiche s'affiche dans la langue de l'interface quand elle existe, sinon dans une autre langue, qui est alors indiquée sous le titre (par exemple "en anglais"). Une fiche pas encore relue le dit aussi sous le titre.

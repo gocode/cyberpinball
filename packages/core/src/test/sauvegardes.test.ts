@@ -156,6 +156,17 @@ test('chaque niveau contient le précédent, et le plus léger ne parcourt pas l
   assert.ok(!all.some((r) => r.startsWith('app/') || r.startsWith('trash/') || r.includes('/cache/')));
 });
 
+test('les avatars sont bien copiés, pas seulement classés', async () => {
+  // Le parcours n'entrait pas dans data/avatars : l'avatar n'était dans aucune sauvegarde.
+  const root = fakeRoot();
+  const avatar = `data/avatars/${'a'.repeat(64)}.png`;
+  write(root, avatar, 'image');
+  write(root, 'data/avatars/recadrage/x.png', 'brouillon');
+  const found = (await scanRoot(root, LEVEL_PARTS.settings)).map((e) => e.rel);
+  assert.ok(found.includes(avatar));
+  assert.ok(!found.includes('data/avatars/recadrage/x.png'));
+});
+
 test('une jonction n’est jamais suivie', async (t) => {
   const root = fakeRoot();
   const target = path.join(root, 'emulators', 'vpx', '10.8.1');

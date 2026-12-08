@@ -2,8 +2,8 @@
 // de Cyber Pinball et le reprendre ailleurs (« Mon compte > Protéger et transférer »).
 //
 // Le compte tient dans quelques fichiers du dossier des données : social.json (la clé du joueur, son
-// pseudo, son pays, ses amis, ses badges), niveau.json (XP et niveau), compte.json (ce qui le protège)
-// et l'image de son avatar. Un « paquet de compte » les rassemble en un seul JSON :
+// pseudo, son pays, ses amis, ses badges), amis\niveau.json (XP et niveau), compte.json (ce qui le
+// protège) et l'image de son avatar (au registre, data-files.ts : « inBundle »). Un « paquet de compte » les rassemble en un seul JSON :
 // - la copie de secours, écrite d'office dans %APPDATA%\CyberPinball\comptes (hors de la racine :
 //   une désinstallation, une racine effacée ou une réinstallation ailleurs la laissent), proposée
 //   par une installation neuve au premier lancement (profile-welcome.ts) ;
@@ -15,7 +15,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
 import { avatarPath, isAvatarFileName } from './avatar';
-import { LEVELS_FILE, levelOf, parseLevels } from './levels';
+import { adoptOrphanLevels, LEVELS_FILE, levelOf, levelsDir, parseLevels } from './levels';
 import { parseSocialState, playerSeed, SOCIAL_FILE, socialFile } from './social';
 
 export const ACCOUNT_FILE = 'compte.json';
@@ -107,6 +107,22 @@ function readJson(file: string): unknown {
   }
 }
 
+/** La clé publique du compte de ce dossier de données ; undefined sans social.json lisible. */
+export function accountKey(dataDir: string): string | undefined {
+  return parseSocialState(readJson(socialFile(dataDir)))?.key.publicKey;
+}
+
+/** Le niveau à emporter : amis\niveau.json, ou le fichier orphelin s'il est plus riche. */
+function bundleLevel(dataDir: string): unknown {
+  const current = readJson(path.join(levelsDir(dataDir), LEVELS_FILE));
+  const orphan = readJson(path.join(dataDir, LEVELS_FILE));
+  const richer = parseLevels(orphan);
+  if (!richer) return current;
+  if (current === undefined) return orphan;
+  const xp = parseLevels(current)?.xp;
+  return xp !== undefined && richer.xp > xp ? orphan : current;
+}
+
 /**
  * Le paquet du compte de ce dossier de données ; undefined sans social.json lisible. `lean` : sans
  * l'annuaire (le coffre reste petit ; l'annuaire se reremplit au retour sur le réseau).
@@ -118,7 +134,7 @@ export function readAccountBundle(dataDir: string, opts: { lean?: boolean; now?:
   const social = { ...(raw as Record<string, unknown>) };
   if (opts.lean) delete social.directory;
   const bundle: AccountBundle = { v: 1, at: (opts.now ?? new Date()).toISOString(), social };
-  const level = readJson(path.join(dataDir, LEVELS_FILE));
+  const level = bundleLevel(dataDir);
   if (level !== undefined) bundle.level = level;
   const protection = readJson(path.join(dataDir, ACCOUNT_FILE));
   if (protection !== undefined) bundle.protection = parseProtection(protection);
@@ -165,19 +181,45 @@ export function accountSummary(bundle: AccountBundle): AccountSummary | undefine
 }
 
 /**
- * Pose le paquet dans le dossier des données : social.json, niveau.json, compte.json et l'avatar.
- * Le reste du compte d'avant (conversations, salons…) est à effacer avant par l'appelant
- * (account-delete.ts, eraseAccountFiles) : il appartient à une autre clé.
+ * Le niveau du paquet. Même compte (ou compte d'avant inconnu) : jamais d'XP perdue, un paquet sans
+ * niveau (copies faites avant la 0.2.7, reprise par les seuls mots) laisse celui de la borne.
+ * Autre compte : le sien, ou aucun ; celui d'avant reste dans sa copie de secours.
  */
-export function writeAccountBundle(dataDir: string, bundle: AccountBundle): void {
+function writeBundleLevel(dataDir: string, level: unknown, sameAccount: boolean): void {
+  if (sameAccount) adoptOrphanLevels(dataDir);
+  else fs.rmSync(path.join(dataDir, LEVELS_FILE), { force: true });
+  const dir = levelsDir(dataDir);
+  const file = path.join(dir, LEVELS_FILE);
+  if (sameAccount && fs.existsSync(file)) {
+    const current = parseLevels(readJson(file));
+    const incoming = parseLevels(level);
+    // Illisible ou d'une version plus récente : pas touché (loadLevels en décide).
+    if (!current || !incoming || current.xp >= incoming.xp) return;
+  }
+  if (level === undefined) {
+    if (!sameAccount) fs.rmSync(file, { force: true });
+    return;
+  }
+  fs.mkdirSync(dir, { recursive: true });
+  writeFileAtomic(file, `${JSON.stringify(level, null, 2)}\n`);
+}
+
+/**
+ * Pose le paquet dans le dossier des données : social.json, amis\niveau.json, compte.json et
+ * l'avatar. Le reste du compte d'avant (conversations, salons…) est à effacer avant par l'appelant
+ * (account-delete.ts, eraseAccountFiles) : il appartient à une autre clé. `previousKey` : la clé du
+ * compte d'avant, que l'appelant relève avant d'effacer ses fichiers.
+ */
+export function writeAccountBundle(dataDir: string, bundle: AccountBundle, opts: { previousKey?: string } = {}): void {
+  const before = opts.previousKey ?? accountKey(dataDir);
+  const sameAccount = before === undefined || before === parseSocialState(bundle.social)?.key.publicKey;
   fs.mkdirSync(dataDir, { recursive: true });
   if (bundle.avatar) {
     const file = avatarPath(dataDir, bundle.avatar.name);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     writeFileAtomic(file, Buffer.from(bundle.avatar.data, 'base64'));
   }
-  if (bundle.level !== undefined) writeFileAtomic(path.join(dataDir, LEVELS_FILE), `${JSON.stringify(bundle.level, null, 2)}\n`);
-  else fs.rmSync(path.join(dataDir, LEVELS_FILE), { force: true });
+  writeBundleLevel(dataDir, bundle.level, sameAccount);
   saveProtection(dataDir, bundle.protection ?? emptyProtection());
   // La clé en dernier : une coupure au milieu laisse l'ancien compte entier, jamais un mélange.
   writeFileAtomic(path.join(dataDir, SOCIAL_FILE), `${JSON.stringify(bundle.social, null, 2)}\n`);
@@ -199,6 +241,7 @@ export function bundleHash(bundle: AccountBundle): string {
  * (essais, CYBERPINBALL_HOME), dans le dossier des données : un essai ne touche jamais les vraies.
  */
 export function accountCopiesDir(loc: { legacyDataDir: string; dataDir: string; sandbox: boolean }): string {
+  // registre-donnees : ignoré — copies de secours, hors de la racine (secours/ en bac à sable)
   return loc.sandbox ? path.join(loc.dataDir, 'secours', ACCOUNT_COPIES_DIR) : path.join(loc.legacyDataDir, ACCOUNT_COPIES_DIR);
 }
 

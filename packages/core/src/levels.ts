@@ -31,6 +31,8 @@ import type { PresenceTable } from './social';
 
 export const LEVELS_VERSION = 1;
 export const LEVELS_FILE = 'niveau.json';
+/** Le dossier du niveau, sous le dossier des données. */
+export const levelsDir = (dataDir: string): string => path.join(dataDir, 'amis');
 
 /** XP de jeu au plus par jour : parties, progrès, tableau d'honneur, parties en direct. */
 export const DAILY_PLAY_CAP = 600;
@@ -827,6 +829,40 @@ export function loadLevels(dir: string, now = new Date()): { state: LevelState; 
 export function saveLevels(dir: string, state: LevelState): void {
   fs.mkdirSync(dir, { recursive: true });
   writeFileAtomic(path.join(dir, LEVELS_FILE), `${JSON.stringify(state, null, 2)}\n`);
+}
+
+/** Le niveau lisible d'un fichier, avec son texte ; undefined : absent, abîmé ou plus récent. */
+function readLevelFile(file: string): { text: string; state: LevelState } | undefined {
+  try {
+    const text = fs.readFileSync(file, 'utf8');
+    const state = parseLevels(JSON.parse(text));
+    return state ? { text, state } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Jusqu'à la version 0.2.6, reprendre un compte écrivait le niveau dans <données>\niveau.json, que le
+ * jeu ne lit pas. Ce fichier resté là est repris dans amis\ sans jamais perdre d'XP : le plus riche
+ * des deux est gardé. Illisible, ou face à un niveau d'une version plus récente : rien n'est touché.
+ */
+export function adoptOrphanLevels(dataDir: string): 'adopted' | 'discarded' | undefined {
+  const orphanFile = path.join(dataDir, LEVELS_FILE);
+  const orphan = readLevelFile(orphanFile);
+  if (!orphan) return undefined;
+  const dir = levelsDir(dataDir);
+  const file = path.join(dir, LEVELS_FILE);
+  const present = fs.existsSync(file);
+  const current = present ? readLevelFile(file) : undefined;
+  if (present && !current) return undefined;
+  const adopt = !current || orphan.state.xp > current.state.xp;
+  if (adopt) {
+    fs.mkdirSync(dir, { recursive: true });
+    writeFileAtomic(file, orphan.text);
+  }
+  fs.rmSync(orphanFile, { force: true });
+  return adopt ? 'adopted' : 'discarded';
 }
 
 // ---------------------------------------------------------------------------

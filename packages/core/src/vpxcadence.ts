@@ -421,6 +421,7 @@ export function recordGameCadence(logsDir: string, file: string, c: VpxCadence, 
   for (const g of [...rest].sort((a, b) => b.at.localeCompare(a.at))) if (kept.size < CADENCE_TABLES - 1) kept.add(g.file.toLowerCase());
   const games = [...mine, ...rest.filter((g) => kept.has(g.file.toLowerCase()))];
   fs.mkdirSync(logsDir, { recursive: true });
+  // registre-donnees : ignoré — dans logs/, déclaré
   writeFileAtomic(path.join(logsDir, CADENCE_FILE), JSON.stringify({ version: 1, games } satisfies CadenceLog, null, 1) + '\n');
   return entry;
 }

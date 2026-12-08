@@ -331,6 +331,7 @@ export function readSongInfos(dir: string): SongInfos | undefined {
 
 export function writeSongInfos(dir: string, infos: SongInfos): void {
   fs.mkdirSync(dir, { recursive: true });
+  // registre-donnees : ignoré — dossier d'un morceau, sous juke-box/ déclaré
   writeFileAtomic(path.join(dir, SONG_INFOS_FILE), `${JSON.stringify(infos, null, 2)}\n`);
 }
 
