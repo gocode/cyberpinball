@@ -433,7 +433,7 @@ test('registre : chemins uniques, dossiers marqués, rien d’effacé ni d’emp
   assert.deepEqual(paths.filter((p, i) => paths.indexOf(p) !== i), []);
   for (const e of DATA_ENTRIES) {
     if (e.strict) assert.ok(e.path.endsWith('/'), e.path);
-    if (e.erased || e.inBundle) assert.equal(e.scope, 'profil', e.path);
+    if (e.erased || e.erasedOnDelete || e.inBundle) assert.equal(e.scope, 'profil', e.path);
   }
   assert.equal(dataEntryOf('amis/niveau.json')?.scope, 'profil');
   assert.equal(dataEntryOf('amis/pas-declare.json'), undefined);

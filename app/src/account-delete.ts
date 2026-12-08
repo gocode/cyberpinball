@@ -20,15 +20,17 @@ import { dataPaths } from '@cyberpinball/core';
  * (packages/core/src/data-files.ts) : l'identité (clé, nom, pays, amis, annuaire), les images
  * d'avatar, les conversations, salons, cartes et « J'aime », parties et records entre amis, et les
  * classements reçus, qui portent ses scores et se reremplissent au retour sur le réseau.
+ * `deleting` : à la suppression, le niveau aussi (« erasedOnDelete ») ; avant la reprise d'un compte,
+ * il reste en place pour writeAccountBundle.
  */
-export function accountPaths(dataDir: string): string[] {
-  return dataPaths(dataDir, (e) => e.erased === true);
+export function accountPaths(dataDir: string, deleting = false): string[] {
+  return dataPaths(dataDir, (e) => e.erased === true || (deleting && e.erasedOnDelete === true));
 }
 
 /** Efface les fichiers du compte ; rend ceux qui n'ont pas pu l'être (verrouillés par Windows). */
-export function eraseAccountFiles(dataDir: string): string[] {
+export function eraseAccountFiles(dataDir: string, deleting = false): string[] {
   const failed: string[] = [];
-  for (const p of accountPaths(dataDir)) {
+  for (const p of accountPaths(dataDir, deleting)) {
     try {
       fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
     } catch {
@@ -59,6 +61,6 @@ export interface AccountDeleteReport {
 export async function deleteAccount(steps: AccountDeleteSteps, feedback: boolean): Promise<AccountDeleteReport> {
   const { reached } = await steps.forgetNetwork();
   steps.stopChat();
-  const failed = eraseAccountFiles(steps.dataDir);
+  const failed = eraseAccountFiles(steps.dataDir, true);
   return { feedback, reached, failed };
 }

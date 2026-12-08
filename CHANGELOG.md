@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.7 · 2026-12-08
+
+- Mon compte : "Supprimer mon compte" efface aussi ton niveau et ton XP, que le compte neuf reprenait jusqu'ici.
+
 ### 0.2.7-essai.5 · 2026-12-08
 
 - Préparation interne des profils de joueurs : rien de visible, rien ne change.
