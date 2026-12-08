@@ -2,6 +2,7 @@
 // entrées du Menu système, les écrans décrits (Built, Row, Section, Action) et l'état interne des
 // écrans (Screen, Editor). Sortis de library.ts tels quels ; library.ts les réexporte.
 
+import type { PlayerServices } from './profiles';
 import type { SheetRequests } from './rules-sheets';
 import type { PhoneRemote, RemoteBar } from './phone-remote';
 import type { ManagedVpxPort } from './vpx-gere';
@@ -74,6 +75,8 @@ import type { LedService } from './led-live';
 import type { LedAnimations } from './led-animations';
 
 export interface LibraryHost {
+  /** Le joueur actif (profiles.ts) ; absent : le seul profil de la borne, dans dataDir. */
+  player?: PlayerServices;
   /** Pilote des LED hors partie (led-live.ts) : l'essai des bandes de « LED et retours (DOF) ». */
   leds?: LedService;
   /** Animations des LED hors partie (led-animations.ts) : l'écran de réglage de « LED et retours (DOF) ». */

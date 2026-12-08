@@ -128,6 +128,7 @@ export function createFeedbackService(opts: FeedbackServiceOptions) {
   let contributions: Contributions = loadContributions(opts.dataDir);
 
   function noteContributions(r: { contributions: Contributions; shipped: readonly Proposal[] }): void {
+    if (closed) return;
     const before = JSON.stringify(contributions);
     contributions = r.contributions;
     if (JSON.stringify(contributions) === before) return;
@@ -392,13 +393,18 @@ export function createFeedbackService(opts: FeedbackServiceOptions) {
     });
   }
 
-  let flushing = false;
-  async function flush(): Promise<void> {
-    if (flushing) return;
-    flushing = true;
+  let closed = false;
+  const timers: NodeJS.Timeout[] = [];
+  let flushing: Promise<void> | undefined;
+  function flush(): Promise<void> {
+    if (flushing) return Promise.resolve();
+    return (flushing = sendQueued().finally(() => (flushing = undefined)));
+  }
+  async function sendQueued(): Promise<void> {
     try {
       trimQueue();
       for (const f of queued()) {
+        if (closed) break;
         const file = path.join(queueDir, f);
         // lecture entière : retour mis en attente par Cyber Pinball, borné à l'envoi
         if (!(await post(fs.readFileSync(file)))) break;
@@ -406,19 +412,24 @@ export function createFeedbackService(opts: FeedbackServiceOptions) {
       }
     } catch {
       // Dossier illisible : on réessaiera.
-    } finally {
-      flushing = false;
     }
   }
 
   function watch(): void {
-    setTimeout(() => void flush(), 40_000).unref?.();
-    setInterval(() => void flush(), 30 * 60_000).unref?.();
+    timers.push(setTimeout(() => void flush(), 40_000), setInterval(() => void flush(), 30 * 60_000));
     // Mes propositions passées « fait » s'annoncent sans ouvrir « Retours et propositions » : la liste
     // est relue peu après le démarrage, puis deux fois par jour, seulement si j'en ai publié.
     const mineCheck = () => (contributions.proposals.length && Date.now() - loadedAt > 3600_000 ? void refresh() : undefined);
-    setTimeout(mineCheck, 90_000).unref?.();
-    setInterval(mineCheck, 12 * 3600_000).unref?.();
+    timers.push(setTimeout(mineCheck, 90_000), setInterval(mineCheck, 12 * 3600_000));
+    for (const timer of timers) timer.unref?.();
+  }
+
+  /** Le joueur change : plus de relève, l'envoi en cours fini, plus rien d'écrit ensuite. */
+  async function dispose(): Promise<void> {
+    closed = true;
+    for (const timer of timers) clearInterval(timer);
+    timers.length = 0;
+    await flushing;
   }
 
   return {
@@ -447,6 +458,7 @@ export function createFeedbackService(opts: FeedbackServiceOptions) {
     queuedCount: () => queued().length,
     flush,
     watch,
+    dispose,
     /** Mes contributions (badges) : envois comptés, et propositions passées « fait ». */
     contributions: () => ({ count: contributionsCount(contributions), shipped: contributions.shipped.length }),
   };

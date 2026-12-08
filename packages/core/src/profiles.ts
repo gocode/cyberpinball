@@ -1,0 +1,147 @@
+// Profils des joueurs d'une borne : qui existe, et où sont les fichiers de chacun.
+//
+// Sans profils.json, la borne a un seul profil, le principal (type « maître ») : ses fichiers sont là
+// où ils ont toujours été, à la racine du dossier des données, et rien n'est écrit tant qu'aucun
+// second profil n'est créé. Un profil ajouté vit sous <données>\profils\<id>\, avec la même
+// arborescence. Ce qui est à la borne (data-files.ts, portée « machine ») ne bouge jamais.
+//
+// Tant que l'interrupteur CYBERPINBALL_PROFILS n'est pas mis, il n'y a que le profil principal.
+
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { writeFileAtomic } from './atomicwrite';
+import { dataEntryOf, MENU_MEDIA_SCOPES } from './data-files';
+import { loadMenuMediaSettings, menuMediaSettingsFile, normalizeMenuMediaSettings, saveMenuMediaSettings, type MenuMediaSettings } from './mediaview';
+
+export const PROFILE_TYPES = ['maitre', 'adulte', 'enfant', 'invite'] as const;
+export type ProfileType = (typeof PROFILE_TYPES)[number];
+
+/** Un joueur de la borne. Les noms des champs sont ceux de profils.json. */
+export interface PlayerProfile {
+  id: string;
+  nom: string;
+  type: ProfileType;
+  avatar?: string;
+  initiales?: string;
+  creeLe: string;
+}
+
+export const MAIN_PROFILE_ID = 'principal';
+export const PROFILES_FILE = 'profils.json';
+export const PROFILES_DIR = 'profils';
+export const PROFILES_ENV = 'CYBERPINBALL_PROFILS';
+
+/** L'interrupteur caché : éteint, un seul profil et aucun changement possible. */
+export function profilesEnabled(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
+  return env[PROFILES_ENV] === '1';
+}
+
+const BOM = new RegExp(`^${String.fromCharCode(0xfeff)}`);
+
+const mainProfile = (): PlayerProfile => ({ id: MAIN_PROFILE_ID, nom: '', type: 'maitre', creeLe: '' });
+
+/** Un identifiant sert de nom de dossier : minuscules, chiffres et tirets seulement. */
+export function isProfileId(id: unknown): id is string {
+  return typeof id === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(id);
+}
+
+function profileOf(raw: unknown): PlayerProfile | undefined {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  if (!isProfileId(r.id)) return undefined;
+  const main = r.id === MAIN_PROFILE_ID;
+  // Un seul maître, le principal : un type inconnu donne un adulte, jamais un second maître.
+  const type = main ? 'maitre' : (PROFILE_TYPES.find((t) => t === r.type && t !== 'maitre') ?? 'adulte');
+  return {
+    id: r.id,
+    nom: typeof r.nom === 'string' ? r.nom : '',
+    type,
+    ...(typeof r.avatar === 'string' ? { avatar: r.avatar } : {}),
+    ...(typeof r.initiales === 'string' ? { initiales: r.initiales } : {}),
+    creeLe: typeof r.creeLe === 'string' ? r.creeLe : '',
+  };
+}
+
+const profilesListFile = (dataDir: string) => path.join(dataDir, PROFILES_FILE);
+
+/** Les profils de la borne, le principal en tête. Fichier absent ou illisible : lui seul. */
+export function loadPlayerProfiles(dataDir: string): PlayerProfile[] {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(fs.readFileSync(profilesListFile(dataDir), 'utf8').replace(BOM, ''));
+  } catch {
+    return [mainProfile()];
+  }
+  const list = (raw as { profils?: unknown } | null)?.profils;
+  const seen = new Map<string, PlayerProfile>();
+  for (const one of Array.isArray(list) ? list : []) {
+    const profile = profileOf(one);
+    if (profile && !seen.has(profile.id)) seen.set(profile.id, profile);
+  }
+  const main = seen.get(MAIN_PROFILE_ID) ?? mainProfile();
+  seen.delete(MAIN_PROFILE_ID);
+  return [main, ...seen.values()];
+}
+
+/** N'écrit rien tant qu'il n'y a que le profil principal et qu'aucun fichier n'existe. */
+export function savePlayerProfiles(dataDir: string, profiles: readonly PlayerProfile[]): void {
+  const file = profilesListFile(dataDir);
+  if (profiles.every((p) => p.id === MAIN_PROFILE_ID) && !fs.existsSync(file)) return;
+  fs.mkdirSync(dataDir, { recursive: true });
+  writeFileAtomic(file, JSON.stringify({ version: 1, profils: profiles }, null, 2) + '\n');
+}
+
+/** Le dossier des fichiers d'un profil : le dossier des données pour le principal. */
+export function profileDir(dataDir: string, id: string): string {
+  if (id === MAIN_PROFILE_ID) return dataDir;
+  if (!isProfileId(id)) throw new Error(`Identifiant de profil refusé : ${id}`); // i18n-ignore : erreur de programme
+  return path.join(dataDir, PROFILES_DIR, id);
+}
+
+/**
+ * Le chemin d'un fichier déclaré au registre, selon sa portée et le profil. Un fichier mixte rend
+ * celui du profil (loadProfileMediaSettings et saveProfileMediaSettings séparent les clés).
+ */
+export function profileFile(dataDir: string, id: string, rel: string): string {
+  const entry = dataEntryOf(rel);
+  if (!entry) throw new Error(`Fichier absent du registre des données : ${rel}`); // i18n-ignore : erreur de programme
+  const base = entry.scope === 'machine' ? dataDir : profileDir(dataDir, id);
+  // registre-donnees : ignoré — chemin vérifié au registre juste au-dessus
+  return path.join(base, ...rel.replace(/\\/g, '/').split('/').filter(Boolean));
+}
+
+type Raw = Record<string, unknown>;
+
+function readRaw(dir: string): Raw {
+  try {
+    const raw = JSON.parse(fs.readFileSync(menuMediaSettingsFile(dir), 'utf8').replace(BOM, '')) as unknown;
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+const keep = (raw: object, scope: 'machine' | 'profil'): Raw =>
+  Object.fromEntries(Object.entries(raw).filter(([key]) => MENU_MEDIA_SCOPES[key as keyof MenuMediaSettings] === scope));
+
+/**
+ * Les réglages de medias.json vus par un profil : ceux de la borne, et par-dessus les clés « profil »
+ * du fichier du joueur. Un profil qui n'a encore rien réglé a donc l'apparence de la borne.
+ */
+export function loadProfileMediaSettings(dataDir: string, playerDir: string): MenuMediaSettings {
+  if (playerDir === dataDir) return loadMenuMediaSettings(dataDir);
+  return normalizeMenuMediaSettings({ ...readRaw(dataDir), ...keep(readRaw(playerDir), 'profil') });
+}
+
+/**
+ * Le profil principal écrit tout dans medias.json, comme avant. Un autre profil range les clés
+ * « machine » dans le fichier de la borne, sans toucher à celles du principal, et les siennes chez lui.
+ */
+export function saveProfileMediaSettings(dataDir: string, playerDir: string, settings: MenuMediaSettings): void {
+  if (playerDir === dataDir) return saveMenuMediaSettings(dataDir, settings);
+  const borne = readRaw(dataDir);
+  const merged = normalizeMenuMediaSettings({ ...borne, ...keep(settings, 'machine') });
+  // Rien de machine n'a changé : le fichier de la borne reste tel quel.
+  if (JSON.stringify(merged) !== JSON.stringify(normalizeMenuMediaSettings(borne))) saveMenuMediaSettings(dataDir, merged);
+  fs.mkdirSync(playerDir, { recursive: true });
+  writeFileAtomic(menuMediaSettingsFile(playerDir), JSON.stringify(keep(settings, 'profil'), null, 2) + '\n');
+}

@@ -377,7 +377,7 @@ test('en partie : la ligne dans le coin du joueur, sous l’invitation sans la t
 
 test('branchements : la ligne par-dessus VPX hors de la bande, le menu système, le clic, le tintement, les résultats au retour', () => {
   const main = frontendSource();
-  const notices = main.slice(main.indexOf('const menuNotices = createMenuNotices({'), main.indexOf('function openArrivedInvite'));
+  const notices = main.slice(main.indexOf("const menuNotices = player.service('menu-notices', () => createMenuNotices({"), main.indexOf('function openArrivedInvite'));
   assert.match(notices, /live: \{[\s\S]*onScreen: \(\) => friendsMenu\.live\.onScreen\(\)/);
   // Une seule règle (noticezone.ts) : où, le compteur, quelles notifications ; masquées pendant les parties.
   assert.match(notices, /zone: \(\) => currentZone\(\)/);

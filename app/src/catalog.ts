@@ -329,16 +329,19 @@ export function createCatalog(ctx: CatalogContext) {
   const { host } = ctx;
   const filter: CatalogFilter & { page: number } = { ...DEFAULT_FILTER, page: 0 };
   /** Les derniers filtres et tri choisis sont repris à la première ouverture (data\catalogue-filtres.json). */
-  let choiceLoaded = false;
+  let choiceFrom: string | undefined;
   function loadChoice(): void {
-    if (choiceLoaded) return;
-    choiceLoaded = true;
-    Object.assign(filter, loadCatalogChoice(dataDir()));
+    const from = playerDir();
+    if (choiceFrom === from) return;
+    // Le joueur a changé : rien de ses filtres ne reste.
+    if (choiceFrom !== undefined) for (const key of Object.keys(filter)) delete (filter as unknown as Record<string, unknown>)[key];
+    choiceFrom = from;
+    Object.assign(filter, DEFAULT_FILTER, { page: 0 }, loadCatalogChoice(from));
   }
   function saveChoice(): void {
     const choice = Object.fromEntries(FILTERS.map((f) => [f.key, valueOf(f.key)])) as CatalogChoice;
     try {
-      saveCatalogChoice(dataDir(), choice);
+      saveCatalogChoice(playerDir(), choice);
     } catch {
       // Disque en lecture seule : le choix vaut pour cette fois.
     }
@@ -363,6 +366,7 @@ export function createCatalog(ctx: CatalogContext) {
   let quick: { gameId: string; versionId: string; items: string[] } | undefined;
 
   const dataDir = () => host.dataDir;
+  const playerDir = () => host.player?.dir() ?? host.dataDir;
   const waitList = () => (list ??= loadWaitList(dataDir()));
   const save = () => saveWaitList(dataDir(), waitList());
   const acquisitionDir = () => path.join(ctx.layout()!.downloads, 'acquisition');

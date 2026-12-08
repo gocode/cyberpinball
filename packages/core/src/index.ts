@@ -303,6 +303,7 @@ export * from './invitations';
 export * from './playerranking';
 export * from './dailytables';
 export * from './data-files';
+export * from './profiles';
 export * from './overtakes';
 export * from './challenges';
 export * from './livepresence';

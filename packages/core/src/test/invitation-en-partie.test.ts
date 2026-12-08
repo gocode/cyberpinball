@@ -134,7 +134,7 @@ test('service : une invitation reçue pendant une partie est gardée et annoncé
 
 test('branchements : carillon à chaque invitation, carte pendant la partie, fermée à la fin, invitation ouverte au retour', () => {
   const main = frontendSource();
-  const live = main.slice(main.indexOf('const liveGames = createLiveGames({'), main.indexOf('const friendsMenu = createFriendsMenu({'));
+  const live = main.slice(main.indexOf("const liveGames = player.service('live-games', () => createLiveGames({"), main.indexOf('const friendsMenu = createFriendsMenu({'));
   assert.doesNotMatch(live, /busy:/, 'plus de réponse « occupé » pendant la partie');
   assert.match(live, /onInvite: \(invite\) => \{[\s\S]{0,400}?playUiSound\('invite'\);\s+if \(playing\) gameNotices\.show\(invite\);\s+else if \(!openArrivedInvite\(invite\.id\)\)/);
   // Hors partie, elle s'ouvre d'elle-même sur la roue, dans le menu système et sur l'aide (library.interrupt rend l'écran d'avant).

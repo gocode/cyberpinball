@@ -2229,6 +2229,14 @@ export function createSocialNet(opts: SocialNetOptions): SocialNet {
       profilesTimer = undefined;
       saveOrWarn(profilesFile(opts.dataDir), () => saveProfiles(opts.dataDir, profiles));
     }
+    // Ni classement ni carte en attente après l'arrêt : rien ne s'écrit plus, rien ne part plus.
+    if (rankingsTimer) {
+      clearTimeout(rankingsTimer);
+      rankingsTimer = undefined;
+      saveOrWarn(rankingsPath, () => saveRankings(rankingsPath, rankings));
+    }
+    if (cardTimer) clearTimeout(cardTimer);
+    cardTimer = undefined;
     changed();
   }
 

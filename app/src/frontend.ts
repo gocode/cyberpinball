@@ -190,7 +190,8 @@ import {
   watchMediaChanges,
   type MediaWatch,
   isServedMedia,
-  loadMenuMediaSettings,
+  loadProfileMediaSettings,
+
   mediaPathFromUrl,
   DMD_TABLE_COLOR,
   effectiveDmdColor,
@@ -210,7 +211,8 @@ import {
   confusableRoles,
   vpxWindowMoves,
   VPX_ANCILLARY_WINDOWS,
-  saveMenuMediaSettings,
+  saveProfileMediaSettings,
+
   tableMediaVolume,
   newRecords,
   uiSoundCue,
@@ -487,7 +489,7 @@ import { freezeWrites } from './write-freeze';
 import { listDrives } from './file-picker';
 import { createUpdatesMenu } from './updates-menu';
 import { createGuestMenu } from './guest-menu';
-import { collectionsPoster, createCollectionsItem, createCollectionsMenu, tableCollectionsAction } from './collections-menu';
+import { collectionsPoster, createCollectionsItem, createCollectionsMenu, tableCollectionsAction, type CollectionsMenu } from './collections-menu';
 import { FlipperCombo, LaunchReservation, SurpriseGesture, SurpriseSession, guestUnlockSlots } from '@cyberpinball/core';
 import { createSurpriseCatalog } from './table-surprise';
 import { createDofReplace } from './dof-remplacement';
@@ -508,7 +510,7 @@ import { createInstantMenu } from './instant-menu';
 import { createRoomsMenu } from './rooms-menu';
 import { createRankingsMenu, type RemoteAllTables } from './rankings-menu';
 import { createDailyTables } from './daily-tables';
-import { createPlaceTaken } from './place-taken';
+import { createPlaceTaken, type PlaceTakenService } from './place-taken';
 import { createGameReturn } from './game-return';
 import { tableIndexOf } from './table-index';
 import { createChallengeService } from './challenge-service';
@@ -542,6 +544,7 @@ import { watchSoloScores, type SoloScoreWatch } from './solo-score-watch';
 import { scriptDmdWatch, simulatedDmdWatch, watchVpxDmd, type DmdWatch } from './dmd-watch';
 import { readLiveScoresSettings, writeLiveScoresSettings } from './live-scores-setting';
 import { readQuietInGame, writeQuietInGame } from './quiet-in-game-setting';
+import { createPlayerServices, playerCopiesDir } from './profiles';
 import { centerWhenStarted, probeVr, readVrAudio, rememberVrSettings, restoreVrTableIni, writeIniSettings,  } from './vr';
 import { HEADSET_TRIAL_DIR, HeadsetMenu, readCabinetPlace } from './casque';
 import { DMD_PLUGIN, installVpxPlugin, PAC_PLUGIN } from './vpx-plugins';
@@ -567,7 +570,7 @@ import { createLevelTracker, type GameReport } from './level-tracker';
 import { createLevelMenu } from './level-menu';
 import { createSocialNet } from './social-net';
 import { createMenuNotices } from './menu-notices';
-import { createActivityMenu, type MessageKind } from './activity-menu';
+import { createActivityMenu, type ActivityMenu, type MessageKind } from './activity-menu';
 import { createTeamThreads } from './team-threads';
 import { headsetWanted, language as uiLanguage, loadFeedbackState as loadFeedbackStateFile, type FeedbackPerson as FeedbackSigner } from '@cyberpinball/core';
 import { createInboxMenu, type InboxLink, type InboxThread } from './inbox-menu';
@@ -948,7 +951,22 @@ let romFirstBoot: RomFirstBoot | undefined;
 let headsetMedias: MenuMedias | undefined;
 /** Guet des dossiers des tables et des médias : tout changement se voit aussitôt sur chaque écran. */
 let mediaWatch: MediaWatch | undefined;
-let mediaSettings: MenuMediaSettings = loadMenuMediaSettings(loc.dataDir);
+// Le joueur actif (profiles.ts) : ses services se reconstruisent quand il change. Sans l'interrupteur
+// des profils, il n'y a que le principal et chaque service est l'instance elle-même.
+const player = createPlayerServices({
+  dataDir: loc.dataDir,
+  phase: () => state.phase,
+  busy: () => Boolean(liveGames.current() || applicationsMenu.running()),
+  leaving: () => {
+    if (state.phase === 'library') library.leave();
+  },
+  entered: () => enterPlayer(),
+  log: (line) => console.log(line),
+});
+let mediaSettings!: MenuMediaSettings;
+player.value('media-settings', () => {
+  mediaSettings = loadProfileMediaSettings(loc.dataDir, player.dir());
+});
 /** Mode nuit (modenuit.ts), créé plus bas, après l'horaire ; déclaré ici car des fermetures plus haut le lisent. */
 let nightMode: NightMode | undefined;
 const mediaErrorLog = mediaErrorsFile(path.join(loc.dataDir, 'logs'));
@@ -1441,8 +1459,8 @@ const parentalMedia = createParentalMedia({
 const rememberParentalMedia = parentalMedia.remember;
 const parentalMediaAllowed = parentalMedia.mayRead;
 
-const collections = createCollectionsMenu({
-  dataDir: loc.dataDir,
+const collections: CollectionsMenu = player.service('collections', () => createCollectionsMenu({
+  dataDir: player.dir(),
   tables: () => tables,
   selected: () => tables[state.index],
   select: (table) => {
@@ -1463,7 +1481,7 @@ const collections = createCollectionsMenu({
   },
   startIndex: (list) => startIndex(list, mediaSettings.startTable),
   redraw: () => broadcast(),
-});
+}));
 
 const launchReservation = new LaunchReservation();
 function surpriseContext(): string | undefined {
@@ -1493,12 +1511,12 @@ function surprisePlayable(table: TableEntry): boolean {
   if (table.emulator === 'pinballfx3') return table.pinballFx3Table !== undefined && Boolean(detectPinballFx3(loc.dataDir));
   return false;
 }
-const surpriseCatalog = createSurpriseCatalog({
-  dataDir: loc.dataDir, guest: () => guest.active, playable: surprisePlayable,
+const surpriseCatalog = player.service('surprise-catalog', () => createSurpriseCatalog({
+  dataDir: player.dir(), guest: () => guest.active, playable: surprisePlayable,
   collections: () => collections.list().map((c) => ({ id: c.id, tables: c.tables.map((table) => table.id) })),
   wheel: (table) => medias?.wheel(table),
   changed: () => { surprise.cancel(); broadcast(); },
-});
+}));
 const surprise = new SurpriseSession({
   gate: launchReservation, context: surpriseContext,
   candidates: async () => { const from = collections.exact(); return surpriseCatalog.candidates(from?.tables ?? [], from?.id); },
@@ -1728,8 +1746,8 @@ const phoneRemote = createPhoneRemote({
 });
 // Retours des joueurs (feedback-service.ts) : propositions publiques, votes, rapports privés chiffrés.
 // La clé du joueur (réseau des amis) signe les propositions et les votes : une voix par borne.
-const feedbackService = createFeedbackService({
-  dataDir: loc.dataDir,
+const feedbackService = player.service('feedback', () => createFeedbackService({
+  dataDir: player.dir(),
   key: () => socialNet.state().key,
   // Mon pseudo et mon pays, signés avec mes propositions et mes votes : le tableau me nomme.
   who: () => {
@@ -1746,7 +1764,7 @@ const feedbackService = createFeedbackService({
     levelTracker.socialChanged();
     if (shipped.length) menuNotices.push(shipped.map((p) => ({ kind: 'idea-shipped' as const, key: `idea|${p.id}`, at: Date.now(), subject: p.title })));
   },
-});
+}), { dispose: (s) => s.dispose() });
 /** Mon pseudo et mon pays : signés avec mes propositions, joints à mes rapports sauf anonymat. */
 function feedbackWho(): FeedbackSigner {
   const country = socialNet.country();
@@ -1754,14 +1772,14 @@ function feedbackWho(): FeedbackSigner {
 }
 // Dialogue avec l'équipe (team-threads.ts, 21/11/2026) : chaque rapport ouvre un fil où l'équipe peut
 // répondre ; une réponse s'annonce partout (notification, pastille des messages en attente).
-const teamThreads = createTeamThreads({
-  dataDir: loc.dataDir,
+const teamThreads = player.service('team-threads', () => createTeamThreads({
+  dataDir: player.dir(),
   service: feedbackService,
   version: app.getVersion(),
   language: () => uiLanguage(),
   // Le réglage et le numéro de borne relus du fichier des retours, que le menu des retours tient à jour.
-  borne: () => loadFeedbackStateFile(loc.dataDir).borne,
-  anonymous: () => loadFeedbackStateFile(loc.dataDir).anonymous,
+  borne: () => loadFeedbackStateFile(player.dir()).borne,
+  anonymous: () => loadFeedbackStateFile(player.dir()).anonymous,
   who: () => feedbackWho(),
   changed: () => {
     library.teamThreadsMenu?.changed();
@@ -1770,7 +1788,7 @@ const teamThreads = createTeamThreads({
   // Les réponses publiques sur mes propositions y entrent aussi, à chaque relève (team-threads.ts, noteProposals).
   arrived: (added) => menuNotices.push(added.map((a) => ({ kind: 'team-reply' as const, key: a.line.id, at: Date.now(), subject: a.thread.title, extra: a.line.text.replace(/\s*\n\s*/g, ' ') }))),
   log: (line) => console.log(line),
-});
+}), { dispose: (s) => s.dispose() });
 // Volume de la ROM (rom-volume.ts) : lu sur la fiche, réglé dans « Réglages de cette table », posé avant
 // la partie. Déclaré avant la bibliothèque, qui le lit ; les ROM d'après le script déjà lu de la table.
 const romVolumes = createRomVolumes({ dataDir: loc.dataDir, romsOf: (table) => cachedScript(table.file, loc.dataDir)?.roms ?? [], sharedPinmame: () => (loc.root ? path.join(loc.root, 'pinmame') : undefined), log: (line) => console.log(line) });
@@ -1984,6 +2002,7 @@ function managedVpxHost(): ManagedHost | undefined {
 const managedVpxPort = createManagedPort(managedVpxHost);
 
 const library = createLibrary({
+  player,
   ownMedia: (table, file) => rememberParentalMedia(table, file),
   leds: ledService,
   ledAnimations,
@@ -2169,7 +2188,7 @@ const rhythmGame = createRhythmGame({
   streamUrl: (file) => streamUrl(file),
   output: () => heardMenuOutput(),
   cacheDir: () => loc.root ?? loc.dataDir,
-  dataDir: () => loc.dataDir,
+  dataDir: () => player.dir(),
   preload: path.join(__dirname, 'rythme-preload.js'),
   page: path.join(__dirname, '..', 'renderer', 'rythme.html'),
   log: (line) => console.log(line),
@@ -3318,6 +3337,31 @@ function openCabinetSetup(at?: number): void {
     // La sélection va d'office sur l'entrée qui attend l'utilisateur (pastille rouge), sinon sur celle d'où l'on revient.
   }), at ?? Math.max(0, cabinetSetupItems().findIndex((i) => i.attention)));
 }
+/** Le réseau du joueur actif, puis ce qui l'attend. */
+function startPlayerNetwork(): Promise<void> {
+  return socialNet.start().then(() => {
+    levelTracker.start();
+    // Les défis : mes notes redites à chaque bonjour, les nouvelles et les échéances (challenge-service.ts).
+    challengeService.start();
+  });
+}
+/** Après un changement de profil : reverrouiller, ranger la roue à sa façon, relancer ce qui tourne en fond. */
+async function enterPlayer(): Promise<void> {
+  if (parental.sync(guest.active, collections.context())) closeProtectedLibrary();
+  const current = tables[state.index];
+  tables = sortTables(tables, mediaSettings.tableOrder, shuffleKeys);
+  state = { ...state, index: Math.max(0, current ? tables.indexOf(current) : 0) }; // garde le médaillon : la même table, rangée pour ce joueur
+  attract.reschedule();
+  hours.update();
+  nightMode?.refresh();
+  syncModerationItem();
+  feedbackService.watch();
+  teamThreads.watch();
+  dailyTables.start();
+  accountService.start();
+  await startPlayerNetwork();
+  broadcast();
+}
 /** Enregistre les réglages des médias et les applique (état renvoyé aux fenêtres). */
 function saveMediaSettings(next: MenuMediaSettings): void {
   const reorder = next.tableOrder !== mediaSettings.tableOrder;
@@ -3331,7 +3375,7 @@ function saveMediaSettings(next: MenuMediaSettings): void {
   attract.reschedule();
   hours.update();
   try {
-    saveMenuMediaSettings(loc.dataDir, mediaSettings);
+    saveProfileMediaSettings(loc.dataDir, player.dir(), mediaSettings);
   } catch (error) {
     console.log(`Médias : réglage non enregistré (${(error as Error).message}).`);
   }
@@ -3479,6 +3523,7 @@ const updates = createUpdatesMenu({
 library.provideSystemItem('updates', updates.systemItem);
 // Sauvegardes : sur une clé USB ou un disque, à la demande ou chaque semaine (réglages et scores) ;
 // la restauration prépare ses fichiers puis relance le menu, qui les pose au démarrage (restore-on-start.ts).
+// registre-donnees : ignoré — la sauvegarde est celle de la borne (les profils ajoutés : à faire)
 const backups = createBackupsMenu({
   library,
   broadcast: () => broadcast(),
@@ -3488,7 +3533,7 @@ const backups = createBackupsMenu({
   version: app.getVersion(),
   cabinetName: () => {
     try {
-      return loadSocial(loc.dataDir).name || undefined;
+      return loadSocial(player.dir()).name || undefined;
     } catch {
       return undefined;
     }
@@ -3616,7 +3661,7 @@ library.provideSystemItem('guest-mode', createGuestMenu({
 
 // Démonstration : un ami hors ligne écrit avant le démarrage, des bornes fictives après.
 const socialDemo = socialMode === 'simulated' && simulatedPlayersWanted(process.env);
-if (socialDemo) seedSimulatedFriends(loc.dataDir);
+if (socialDemo) seedSimulatedFriends(player.dir());
 let stopSimulatedPlayers: (() => Promise<void>) | undefined;
 let socialRedraw: NodeJS.Timeout | undefined;
 /** Un ami qui arrive, une demande reçue, un transfert qui avance : l'écran se redessine, au plus quatre fois par seconde. */
@@ -3639,12 +3684,12 @@ function socialChanged(): void {
   }, 250);
 }
 // Démonstration de la modération (réseau simulé seulement) : la charte d'essai où cette borne est modératrice.
-const socialCharter = socialDemo ? demoCharter(loc.dataDir) : undefined;
+const socialCharter = socialDemo ? demoCharter(player.dir()) : undefined;
 // Empreinte de cette machine pour les personnes invitées (invitations-service.ts) : lue avant le réseau, qui la demande.
 const machineTagOf = createMachineTag((line) => console.log(line));
-const socialNet = createSocialNet({
+const socialNet = player.service('social-net', () => createSocialNet({
   ...(socialCharter ? { charter: socialCharter } : {}),
-  dataDir: loc.dataDir,
+  dataDir: player.dir(),
   // Une ligne écrite au salon : la présence du jour compte pour le niveau.
   onOwnLine: () => levelTracker.roomMessage(),
   mode: socialMode,
@@ -3672,7 +3717,7 @@ const socialNet = createSocialNet({
       return { kind: 'player-like' as const, key: `${l.from}|${l.event}`, at: Date.now(), who: l.name, player: l.from, ...(e ? { subject: eventLater(e) } : {}) };
     }));
   },
-});
+}), { dispose: (s) => s.stop() });
 // Plantages de Cyber Pinball (uncaught.ts) : rapport automatique avec l’accord donné au premier plantage
 // de VPX (la question n’est jamais posée pour eux : une exception ne montre rien à l’écran). Les rapports
 // restés en attente repartent peu après le démarrage, puis toutes les 30 minutes.
@@ -3684,9 +3729,9 @@ teamThreads.watch();
 /** Le DMD annonce un message arrivé au menu pendant ce temps (« MESSAGE DE NOVA »), puis reprend son affichage. */
 const DMD_MESSAGE_MS = 4000;
 let dmdMessage: { text: string; until: number } | undefined;
-const chatService = createChatService({
+const chatService = player.service('chat', () => createChatService({
   net: socialNet,
-  dataDir: loc.dataDir,
+  dataDir: player.dir(),
   onChange: () => socialChanged(),
   // Un message arrivé : la notification (au menu, dans le menu système, et par-dessus VPX en partie).
   onArrive: (key, lines) => {
@@ -3700,12 +3745,12 @@ const chatService = createChatService({
     menuNotices.push(lines.map((l) => ({ kind: 'friend-message' as const, key: l.id, at: Date.now(), who, player: key, extra: (l.text ?? '').replace(/\s*\n\s*/g, ' ') })));
   },
   log: (line) => console.log(line),
-});
+}), { dispose: (s) => s.stop() });
 // Groupes (Communauté > Groupes) : les bornes des membres s'échangent leurs lignes ;
 // un message ou une invitation passe par les notifications (menu-notices.ts).
-const groupService = createGroupService({
+const groupService = player.service('groups', () => createGroupService({
   net: socialNet,
-  dataDir: loc.dataDir,
+  dataDir: player.dir(),
   onChange: () => socialChanged(),
   onOwnLine: () => levelTracker.roomMessage(),
   onArrive: (view, lines) => {
@@ -3723,7 +3768,7 @@ const groupService = createGroupService({
     menuNotices.push([{ kind: 'group-invite' as const, key: `${view.id}|${invitation.arrived}`, at: Date.now(), who, player: invitation.from, subject: view.name }]);
   },
   log: (line) => console.log(line),
-});
+}), { dispose: (s) => s.stop() });
 
 /**
  * La file des téléchargements a changé. Un écran de la gestion des tables (le gestionnaire, une
@@ -3766,9 +3811,9 @@ function tableInventory(table: TableEntry) {
   const facts = script && !('error' in script) ? { usesPinmame: script.usesPinmame, roms: script.roms, dmdFolder: script.dmdFolder } : undefined;
   return tableContents(table.file, { ownFolder: !samePath(table.folder, layoutOf(loc.root).tables), romLibrary: layoutOf(loc.root).roms, script: facts });
 }
-const friendContent = createFriendContent({
+const friendContent = player.service('friend-content', () => createFriendContent({
   net: socialNet,
-  dataDir: loc.dataDir,
+  dataDir: player.dir(),
   tables: () => browseTables(true),
   root: () => loc.root,
   romsOf,
@@ -3779,7 +3824,7 @@ const friendContent = createFriendContent({
   // La version stricte de mes tables, donnée aux amis avant qu'ils invitent : celle de mes invitations.
   versionOf: (table) => liveGames.versionOf(table),
   log: (line) => console.log(line),
-});
+}), { dispose: (s) => s.stop() });
 // Gestionnaire de téléchargements : un ami est une source ; il reprend dès que l'ami est relié.
 library.downloads.setTransport('friend', friendTransport(friendContent, socialNet));
 library.downloads.friends({
@@ -3793,7 +3838,10 @@ library.downloads.friends({
  * « Masquer les notifications pendant les parties » (Menu système > Communauté, quiet-in-game-setting.ts) :
  * désactivé par défaut ; activé, rien ne s'affiche ni ne sonne pendant une partie.
  */
-let quietInGame = readQuietInGame(loc.dataDir);
+let quietInGame!: boolean;
+player.value('quiet-in-game', () => {
+  quietInGame = readQuietInGame(player.dir());
+});
 /**
  * Activité récente (Menu système > Activité récente, activity-menu.ts) : chaque notification en
  * entier, affichée ou retenue, gardée d'un démarrage à l'autre ; ce que Valider y fait passe par les
@@ -3801,8 +3849,8 @@ let quietInGame = readQuietInGame(loc.dataDir);
  */
 /** L'écran des défis (challenges-menu.ts), créé plus bas : Activité récente le lit ici. */
 let challengeScreens: { gone(id: string): string | undefined; open(id: string, back: () => void): void } | undefined;
-const activityMenu = createActivityMenu({
-  dataDir: loc.dataDir,
+const activityMenu: ActivityMenu = player.service('activity', () => createActivityMenu({
+  dataDir: player.dir(),
   library: {
     openCustom: (build, at) => library.openCustom(build, at),
     openSystem: () => library.openSystem(),
@@ -3842,14 +3890,14 @@ const activityMenu = createActivityMenu({
     if (!closing && state.phase !== 'playing' && state.phase !== 'loading') broadcast();
   },
   log: (line) => console.log(line),
-});
+}));
 library.provideSystemItem('activity', activityMenu.item);
 /**
  * Nouveautés (Menu système > Aide et infos > Nouveautés, news-menu.ts) : les grandes nouveautés, choisies à la main,
  * en chronologie ; « Essayer » mène à chaque fonction, son « Retour » ramenant à la nouveauté.
  */
-const newsMenu = createNewsMenu({
-  dataDir: loc.dataDir,
+const newsMenu = player.service('news', () => createNewsMenu({
+  dataDir: player.dir(),
   library: { openCustom: (build, at) => library.openCustom(build, at), openSystem: () => library.openSystem() },
   reach: (target, back) => newsReach(target, back),
   // Les sept réactions sur chaque nouveauté, comptées par le service des retours (une par borne).
@@ -3864,7 +3912,7 @@ const newsMenu = createNewsMenu({
     if (!closing && state.phase !== 'playing' && state.phase !== 'loading') broadcast();
   },
   log: (line) => console.log(line),
-});
+}));
 library.provideSystemItem('news', newsMenu.item);
 
 // Aide et infos > Rechercher, et une lettre tapée dans le Menu système (system-search-menu.ts).
@@ -3926,7 +3974,7 @@ function newsReach(target: NewsReach, back: () => void): { run?: () => void; gon
     }
   }
 }
-const menuNotices = createMenuNotices({
+const menuNotices = player.service('menu-notices', () => createMenuNotices({
   social: socialNet,
   jobs: () => library.downloads.manager.jobs(),
   reason: (j) => downloadReasonLater(j),
@@ -3953,7 +4001,7 @@ const menuNotices = createMenuNotices({
   // Créé plus bas : la file ne le lit qu'à l'affichage, une fois tout en place.
   rooms: { onScreen: (room) => roomsMenu.inRoom() === room, unread: (id) => roomsMenu.lineUnread(id) },
   log: (line) => console.log(line),
-});
+}), { dispose: (s) => s.stop() });
 /**
  * Une invitation qui arrive s'ouvre d'elle-même : sur la roue, comme avant ; dans le menu système
  * (chacun de ses sous-écrans) et sur l'aide des commandes, par-dessus, « Répondre plus tard » ou
@@ -3990,23 +4038,24 @@ function openArrivedInvite(id: string): boolean {
 // Billes par partie (ROM, script, menu de service) : une partie en direct ne classe pas 5 billes contre 3.
 const ballCounts = createBallCounts({ dataDir: loc.dataDir, romsOf, pinmameDirs: () => (loc.root ? [path.join(loc.root, 'pinmame')] : []) });
 // Tableau des scores de chaque table : les scores de chaque partie, datés (table-scores.ts).
-const tableScores = createTableScores({
+const tableScores = player.service('table-scores', () => createTableScores({
   dataDir: loc.dataDir,
+  playerDir: player.dir(),
   romsOf,
   pinmameDirs: () => (loc.root ? [path.join(loc.root, 'pinmame')] : []),
   // Scores relevés : l'écran ouvert (fiche, Classements) relit ce qu'il montre (library.ts, kept).
   changed: () => (library.isActive() ? library.changed() : broadcast()),
   log: (line) => console.log(line),
-});
+}));
 // Classements des amis, du pays et du monde au tableau des scores : la version exacte de chaque table, calculée une fois.
-const tableRankings = createTableRankings({
+const tableRankings = player.service('table-rankings', () => createTableRankings({
   net: socialNet,
   versionOf: (table) => liveGames.versionOf(table),
   ballsOf: async (table) => (await ballCounts.ranked(table))?.balls,
   // Le niveau de ma ligne : mes XP d'aujourd'hui (le suivi du niveau, créé plus bas, n'est lu qu'à l'affichage).
   myXp: () => levelTracker.state().xp,
   changed: () => (library.isActive() ? library.changed() : broadcast()),
-});
+}));
 // Une partie entre amis se joue sur un double de la table : sa mémoire de ROM, ses records et ses
 // réglages habituels ne sont jamais ouverts en écriture (table-double.ts). Ceux d'une partie
 // interrompue par un plantage partent au démarrage.
@@ -4023,9 +4072,9 @@ const tableDoubles = createTableDoubles({
 tableDoubles.sweep();
 // Un arrêt brutal pendant une partie seul : le VPinballX.ini et memmaps remis comme avant (solo-inspector-setup.ts).
 restoreSoloInspector(loc.dataDir, (line) => console.log(line));
-const liveGames = createLiveGames({
+const liveGames = player.service('live-games', () => createLiveGames({
   net: socialNet,
-  dataDir: loc.dataDir,
+  dataDir: player.dir(),
   appVersion: app.getVersion(),
   tables: () => browseTables(true),
   romsOf,
@@ -4076,12 +4125,12 @@ const liveGames = createLiveGames({
   // Une partie en ligne finie : ses XP au niveau du joueur.
   onFinished: (entry) => levelTracker.liveFinished(entry),
   log: (line) => console.log(line),
-});
+}), { dispose: (s) => s.stop() });
 // Niveau du joueur (level-tracker.ts, décidé le 17/11/2026) : XP des parties, des parties en ligne,
 // du salon et des amis ; badges ; classements de la semaine ; le moment montré au retour d'une partie.
 // Rien ne compte en mode invité ni pendant un essai sans opérateur.
-const levelTracker = createLevelTracker({
-  dataDir: loc.dataDir,
+const levelTracker = player.service('level', () => createLevelTracker({
+  dataDir: player.dir(),
   net: socialNet,
   tables: () => browseTables(true),
   history: () => liveGames.history(),
@@ -4090,35 +4139,35 @@ const levelTracker = createLevelTracker({
   active: () => !guest.active && !process.env.CYBERPINBALL_AUTOPILOT,
   changed: () => socialChanged(),
   log: (line) => console.log(line),
-});
+}), { dispose: (s) => s.stop() });
 // Tables du jour (daily-tables.ts, engagement du 21/11/2026) : mes parties par version de table, jointes
 // à ma carte publique ; les tables du jour, le record du jour et l'objectif d'une table (écran des
 // Classements, fiche, chargement ; l'Arène s'en sert aussi).
-const dailyTables = createDailyTables({
-  dataDir: loc.dataDir,
+const dailyTables = player.service('daily-tables', () => createDailyTables({
+  dataDir: player.dir(),
   net: socialNet,
   myXp: () => levelTracker.state().xp,
   tables: () => browseTables(true),
   versionOf: (table) => tableRankings.version(table),
   myBest: (table) => myTableBest(table),
   log: (line) => console.log(line),
-});
+}), { dispose: (s) => s.stop() });
 dailyTables.start();
 // Place prise (place-taken.ts, 21/11/2026) : un joueur passe devant moi sur une version que j'ai jouée ;
 // la notification, sa ligne d'Activité, et l'action du moment de l'Arène. Rien en jeu local ni en invité.
-const placeTaken = createPlaceTaken({
+const placeTaken: PlaceTakenService = player.service('place-taken', () => createPlaceTaken({
   daily: dailyTables,
   push: (events) => menuNotices.push(events),
   journal: () => activityMenu.entries(),
   closed: () => socialClosed(),
   play: (table) => playFromNotice(table),
   log: (line) => console.log(line),
-});
+}));
 
 // Défis asynchrones (challenge-service.ts, 22/11/2026) : mes défis, leurs notes signées par le réseau des
 // bornes, les notifications, les XP du vainqueur. Rien en jeu local ni en mode invité.
-const challengeService = createChallengeService({
-  dataDir: loc.dataDir,
+const challengeService = player.service('challenges', () => createChallengeService({
+  dataDir: player.dir(),
   net: socialNet,
   refused: (key) => socialNet.state().blocked.includes(key) || sanctionOf(socialNet.moderation().acts, key, new Date())?.kind === 'ban',
   won: (table) => levelTracker.challengeWon(table),
@@ -4126,7 +4175,7 @@ const challengeService = createChallengeService({
   closed: () => socialClosed(),
   changed: () => (library.isActive() ? library.changed() : broadcast()),
   log: (line) => console.log(line),
-});
+}), { dispose: (s) => s.stop() });
 
 /** Mon meilleur score relevé par Cyber Pinball sur une version exacte : publié aux classements, ou sur une de mes tables de cette version. */
 function myVersionBest(v: { board: string; balls?: number }): number | undefined {
@@ -4229,7 +4278,7 @@ const gameNotices = createGameNotices({
   place: playfieldPlace,
   boardScreens: liveBoardScreens,
   dmdColor: () => menuDmdColor(),
-  scoresSettings: () => readLiveScoresSettings(loc.dataDir, playing?.id),
+  scoresSettings: () => readLiveScoresSettings(player.dir(), playing?.id),
   dmdVerdict: () => dmdWatch?.verdict(),
   dmdUnreadable: () => (dmdWatch ? dmdWatch.unreadable() : 'inspector de VPX non activé pour cette partie (pare-feu de VPX non autorisé ?)'), // i18n-ignore : journal
   // Hors écran, la pile des fenêtres est celle du vrai bureau : rien à y chercher.
@@ -4281,12 +4330,12 @@ const debug = createDebug({
 });
 createDebugMenu({ debug, library });
 // Mon avatar (avatar-menu.ts) : une image à soi, recadrée aux boutons, que les amis voient partout.
-const avatarMenu = createAvatarMenu({
+const avatarMenu = player.service('avatar', () => createAvatarMenu({
   library,
   net: socialNet,
   convert: () => (converter ??= createConverter()),
   allowPreview,
-  dataDir: loc.dataDir,
+  dataDir: player.dir(),
   browse: (url, received) => {
     library.catalog.acquirer.show({
       url,
@@ -4296,7 +4345,7 @@ const avatarMenu = createAvatarMenu({
       status: t('Clic droit sur une image : « Télécharger cette image ». Elle revient à « Mon avatar » pour le recadrage. Fermer (Échap) garde la page.'),
       search: { query: t('avatar flipper'), engine: 'images' },
       claim: {
-        dir: path.join(avatarsDir(loc.dataDir), 'recadrage', 'recu'),
+        dir: path.join(avatarsDir(player.dir()), 'recadrage', 'recu'),
         title: t('Mon avatar'),
         done: (r) => {
           if ('error' in r) return;
@@ -4308,7 +4357,7 @@ const avatarMenu = createAvatarMenu({
     });
     return undefined;
   },
-});
+}));
 library.provideSystemItem('avatar', {
   get detail() {
     return avatarMenu.detail();
@@ -4322,14 +4371,14 @@ const invitationsService = createInvitationsService({ library, net: socialNet, p
 // récupération, coffre chiffré et mot de passe, reprise d'un compte. Jamais le vrai service pendant un
 // essai (hors écran, réseau simulé ou coupé) : le coffre y est indisponible, la copie de secours reste
 // dans le bac à sable (accountCopiesDir).
-const accountService = createAccountService({
-  dataDir: loc.dataDir,
-  copiesDir: accountCopiesDir(loc),
+const accountService = player.service('account', () => createAccountService({
+  dataDir: player.dir(),
+  copiesDir: playerCopiesDir(accountCopiesDir(loc), player.profile().id),
   key: () => socialNet.state().key,
   ...(OFFSCREEN || process.env.CYBERPINBALL_RESEAU === 'simule' || socialMode === 'off' ? {} : { transport: httpTransport(process.env.CYBERPINBALL_RELAIS ?? RELAY_ORIGIN) }),
   changed: () => socialChanged(),
   log: (line) => console.log(line),
-});
+}), { dispose: (s) => s.stop() });
 /** Le menu « Mon compte », créé plus bas (il a besoin du menu Amis) : l'écran de bienvenue le lit ici. */
 let accountEntry: { openCopy(copy: AccountCopy, back: () => void): void; openRestore(back: () => void): void } | undefined;
 const profileWelcome = createProfileWelcome({
@@ -4383,7 +4432,7 @@ const friendsMenu = createFriendsMenu({
   account: {
     forgetFeedback: () => feedbackService.forgetMe(),
     erase: async (feedback) => {
-      const report = await deleteAccount({ forgetNetwork: () => socialNet.forgetMe(), stopChat: () => chatService.stop(), dataDir: loc.dataDir }, feedback);
+      const report = await deleteAccount({ forgetNetwork: () => socialNet.forgetMe(), stopChat: () => chatService.stop(), dataDir: player.dir() }, feedback);
       // Comme après une restauration : plus rien ne réécrit le compte effacé (état encore en mémoire) jusqu'au redémarrage.
       freezeWrites([loc.root ?? loc.dataDir, loc.dataDir], [path.join(loc.dataDir, 'logs')]);
       return report;
@@ -4632,9 +4681,9 @@ const accountMenu = createAccountMenu({
     accountService.stop();
     await socialNet.stop();
     chatService.stop();
-    const previousKey = accountKey(loc.dataDir);
-    eraseAccountFiles(loc.dataDir);
-    writeAccountBundle(loc.dataDir, bundle, { previousKey });
+    const previousKey = accountKey(player.dir());
+    eraseAccountFiles(player.dir());
+    writeAccountBundle(player.dir(), bundle, { previousKey });
     freezeWrites([loc.root ?? loc.dataDir, loc.dataDir], [path.join(loc.dataDir, 'logs')]);
     console.log('Mon compte : compte repris, redémarrage'); // i18n-ignore : journal
     relaunchMenu();
@@ -4839,8 +4888,8 @@ const arenaMenu = createArenaMenu({
 // ouverts dans Edge sur un écran de la borne. Sur le playfield, Windows tourne l'écran le temps de
 // l'application (display-orientation.ts, orientationForApp) pour que le site s'affiche à l'endroit ; les
 // voiles et les fenêtres du menu suivent le changement d'écrans (screen-guard.ts, followMenuScreens).
-const applicationsMenu = createApplicationsMenu({
-  dataDir: loc.dataDir,
+const applicationsMenu = player.service('applications', () => createApplicationsMenu({
+  dataDir: player.dir(),
   library,
   keys: () => KEYS,
   zoneKeys: () => zoneSwitchKeys({ buttons, navigation }),
@@ -4881,7 +4930,7 @@ const applicationsMenu = createApplicationsMenu({
   iconSide: (file) => storedIconSide(loc.dataDir, file),
   edgeDownloadUrl: EDGE_DOWNLOAD_URL,
   log: (line) => console.log(line),
-});
+}), { dispose: (s) => s.close() });
 // Jeux (jeux-menu.ts, 04/12/2026) : son médaillon dans la roue, la grille des jeux autres que
 // des flippers ; le jeu prend un écran de la borne, les boutons lui sont envoyés, Exit tenu le ferme.
 const gamesMenu = createGamesMenu({
@@ -5026,7 +5075,7 @@ library.provideSystemItem('quiet-in-game', {
   },
   run: () => {
     quietInGame = !quietInGame;
-    writeQuietInGame(loc.dataDir, quietInGame);
+    writeQuietInGame(player.dir(), quietInGame);
     console.log(`Notifications pendant les parties : ${quietInGame ? 'masquées' : 'affichées'}.`); // i18n-ignore : journal
     library.openSystem();
   },
@@ -5168,8 +5217,8 @@ library.provideSystemItem(
   'live-scores',
   createLiveScoresMenu({
     library,
-    get: () => library.kept('scores-en-partie', () => readLiveScoresSettings(loc.dataDir)),
-    set: (settings) => writeLiveScoresSettings(loc.dataDir, settings),
+    get: () => library.kept('scores-en-partie', () => readLiveScoresSettings(player.dir())),
+    set: (settings) => writeLiveScoresSettings(player.dir(), settings),
     cabinet: () => ({
       backglass: Boolean(menuAssignments.backglass),
       topper: Boolean(menuAssignments.topper),
@@ -5726,7 +5775,7 @@ export function startFrontend(): void {
     log: (line) => console.log(line),
   });
   // Les avatars des joueurs (avatar.ts) et les miniatures de la roue se lisent aussi par le protocole des médias.
-  serveMedias(() => [...medias!.allowedDirs(tables), avatarsDir(loc.dataDir), wheelThumbs!.dir, applicationsIconDir(loc.dataDir), gamesImageDir(loc.dataDir)], parentalMediaAllowed);
+  serveMedias(() => [...medias!.allowedDirs(tables), avatarsDir(player.dir()), wheelThumbs!.dir, applicationsIconDir(loc.dataDir), gamesImageDir(loc.dataDir)], parentalMediaAllowed);
   // Morceaux du Juke-box lus hors du processus principal (jukebox-media-server.ts).
   startJukeboxMedia({ log: (line) => console.log(line) });
   app.on('will-quit', () => {
@@ -5910,16 +5959,13 @@ export function startFrontend(): void {
     })().finally(done).catch((error: unknown) => console.warn(`Relevés du démarrage interrompus : ${String(error)}`)); // i18n-ignore : journal
   }, 60_000);
   // Réseau des bornes : présence aux amis, annuaire ; un échec s'affiche dans « Partage et réseau ».
-  void socialNet.start().then(async () => {
-    levelTracker.start();
-    // Les défis : mes notes redites à chaque bonjour, les nouvelles et les échéances (challenge-service.ts).
-    challengeService.start();
+  void startPlayerNetwork().then(async () => {
     // Les règles du pare-feu, à chaque démarrage et après une mise à jour : lues, écrites au
     // journal, reposées d'elles-mêmes par la tâche de réparation si l'une manque (firewall-guard.ts).
     // Ce qui reste à reposer reste visible : « Partage et réseau », la présence des amis ; et juste
     // après une mise à jour, l'écran « Pare-feu de Windows », jamais au milieu d'une partie.
     if (socialMode !== 'off') void checkFirewallAtStart().catch(() => undefined);
-    if (socialDemo) stopSimulatedPlayers = await startSimulatedPlayers(socialNet, loc.dataDir, () => tables, (line) => console.log(line));
+    if (socialDemo) stopSimulatedPlayers = await startSimulatedPlayers(socialNet, player.dir(), () => tables, (line) => console.log(line));
   });
   for (const f of selection?.findings ?? []) console.log(`Configuration de la borne : ${f.message}`);
   // Bande DMD seule sur un écran large, jamais tranchée : l'utilisateur dit une fois ce qu'est l'écran.
@@ -7482,7 +7528,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // L'inspector de VPX lui est proposé si la règle du pare-feu qui ferme VPX au réseau est posée (lue pendant le chargement).
   const inspector = await inspectorReady;
   // Il sert aussi à lire le DMD quand « Scores sur le DMD » est activé (pour cette table).
-  const readDmd = readLiveScoresSettings(loc.dataDir, table.id).dmd;
+  const readDmd = readLiveScoresSettings(player.dir(), table.id).dmd;
   const doubled = hooks.double && !displayMode ? tableDoubles.start(table, hooks.double, hooks.settings, hooks.board, inspector && { ...inspector, dmd: readDmd }) : undefined;
   if (doubled && !doubled.ok) {
     console.log(`Partie entre amis (${table.id}) : pas de double, partie non lancée (${doubled.reason}).`);
