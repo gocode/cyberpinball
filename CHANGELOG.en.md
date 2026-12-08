@@ -11,6 +11,8 @@ Inside a section, each test version has its own `### <version>-essai.<n> · <day
 first, added when it is published. The cabinet shows them one by one (Cyber Pinball update,
 "Version history").
 
+## 0.2.7
+
 ## 0.2.6
 
 ### 0.2.6-essai.76 · 2026-12-07
