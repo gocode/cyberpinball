@@ -67,6 +67,8 @@ export interface LevelTrackerHost {
   groups?(): { count: number; wins: number };
   /** Mes avis, retours et propositions (feedback-service.ts) : envois comptés, propositions passées « fait ». */
   contributions?(): { count: number; shipped: number };
+  /** Faux pour un profil ajouté : il démarre au niveau 1, sans les parties de la borne ni moment de départ. */
+  fromHistory?: boolean;
   /** Faux en mode invité ou pendant un essai sans opérateur : rien ne compte. */
   active(): boolean;
   /** Le niveau a changé : l'écran se redessine. */
@@ -305,7 +307,8 @@ export function createLevelTracker(host: LevelTrackerHost): LevelTracker {
     if (!state.started) {
       // Niveau de départ : l'historique relevé, sans plafond ; les amis et « J'aime » d'avant comptés sans XP.
       const f = facts();
-      let next = startLevels(state, startXp(f, f), at);
+      const inherited = host.fromHistory !== false;
+      let next = startLevels(state, inherited ? startXp(f, f) : 0, at);
       next = friendsGains(next, s.friends.map((x) => x.key), at, true).state;
       next = receivedGains(next, host.net.receivedIds(), at, true).state;
       // Les personnes invitées d'avant les niveaux n'existent pas (les deux arrivent ensemble) : versées comme les autres.
@@ -316,7 +319,7 @@ export function createLevelTracker(host: LevelTrackerHost): LevelTracker {
       if (badges.length) state = badgeGains(state, badges.map((id) => ({ id, xp: badgeXp(id) })), at).state;
       // Le moment du départ : niveau atteint et badges déjà mérités, en cascade (pas pendant un essai
       // sans opérateur, sauf demandé : startMomentShown). Le niveau et les badges comptent de même.
-      if (startMomentShown()) state = { ...state, pending: { badges, from: 0, to: state.xp, at: at.toISOString(), start: true } };
+      if (inherited && startMomentShown()) state = { ...state, pending: { badges, from: 0, to: state.xp, at: at.toISOString(), start: true } };
       // startLevels et badgeGains l'ont déjà mis en attente : il se retire, sinon il s'afficherait quand même.
       else delete state.pending;
       publishLevel();

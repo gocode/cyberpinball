@@ -304,6 +304,8 @@ export * from './playerranking';
 export * from './dailytables';
 export * from './data-files';
 export * from './profiles';
+export * from './profile-admin';
+export * from './profile-stats';
 export * from './overtakes';
 export * from './challenges';
 export * from './livepresence';

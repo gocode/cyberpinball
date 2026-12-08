@@ -58,6 +58,8 @@ export interface PlayedScore {
   /** Joueurs de la partie, quand ils étaient plusieurs. */
   of?: number;
   how: PlayedSource;
+  /** Profil de la borne qui jouait (profiles.ts) ; absent : le principal. */
+  profile?: string;
 }
 
 export interface ScoreJournal {
@@ -213,6 +215,7 @@ function parsePlayed(raw: unknown): PlayedScore | undefined {
     ...(small(r.player) ? { player: r.player as number } : {}),
     ...(small(r.of) ? { of: r.of as number } : {}),
     how: r.how as PlayedSource,
+    ...(typeof r.profile === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(r.profile) ? { profile: r.profile } : {}),
   };
 }
 

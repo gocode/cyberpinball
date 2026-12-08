@@ -11,7 +11,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { loadPlayerProfiles, MAIN_PROFILE_ID, profileDir, profilesEnabled, type PlayerProfile } from '@cyberpinball/core';
+import { loadPlayerProfiles, loadProfilesChoice, MAIN_PROFILE_ID, profileDir, profilesEnabled, saveProfilesChoice, type PlayerProfile } from '@cyberpinball/core';
 
 export interface ProfileContext {
   profile(): PlayerProfile;
@@ -42,6 +42,10 @@ export interface PlayerHost {
 }
 
 export interface PlayerServices extends ProfileContext {
+  /** L'interrupteur CYBERPINBALL_PROFILS est mis. */
+  enabled: boolean;
+  /** La fiche du profil actif relue (nom, avatar… changés). */
+  refresh(): void;
   service<T extends object>(name: string, build: () => T, hooks?: ServiceHooks<T>): T;
   /** Un état lu une fois chez le joueur (réglages d'apparence…) : relu à chaque changement, à son rang. */
   value(name: string, load: () => void): void;
@@ -112,8 +116,10 @@ interface Slot {
 export function createPlayerServices(host: PlayerHost): PlayerServices {
   const enabled = profilesEnabled(host.env ?? process.env);
   const log = host.log ?? (() => {});
-  // Au démarrage, toujours le profil principal : le choix du joueur viendra avec son écran.
-  let active: PlayerProfile = loadPlayerProfiles(host.dataDir)[0]!;
+  // Au démarrage, le dernier profil choisi ; interrupteur éteint, toujours le principal.
+  const startId = enabled ? loadProfilesChoice(host.dataDir).dernier : MAIN_PROFILE_ID;
+  let active: PlayerProfile = loadPlayerProfiles(host.dataDir).find((p) => p.id === startId) ?? loadPlayerProfiles(host.dataDir)[0]!;
+  if (active.id !== MAIN_PROFILE_ID) fs.mkdirSync(profileDir(host.dataDir, active.id), { recursive: true });
   let switching = false;
   const slots: Slot[] = [];
 
@@ -124,6 +130,10 @@ export function createPlayerServices(host: PlayerHost): PlayerServices {
   };
 
   const context: PlayerServices = {
+    enabled,
+    refresh() {
+      active = loadPlayerProfiles(host.dataDir).find((p) => p.id === active.id) ?? active;
+    },
     profile: () => active,
     dir: () => profileDir(host.dataDir, active.id),
     service<T extends object>(name: string, build: () => T, hooks: ServiceHooks<T> = {}): T {
@@ -165,6 +175,11 @@ export function createPlayerServices(host: PlayerHost): PlayerServices {
         active = next;
         if (next.id !== MAIN_PROFILE_ID) fs.mkdirSync(profileDir(host.dataDir, next.id), { recursive: true });
         for (const slot of slots) slot.build();
+        try {
+          saveProfilesChoice(host.dataDir, { dernier: next.id });
+        } catch (error) {
+          log(`Profils : dernier choix non enregistré : ${(error as Error).message}`); // i18n-ignore : journal
+        }
         await host.entered?.(next);
         log(`Profils : profil « ${next.id} » actif.`); // i18n-ignore : journal
         return { ok: true };

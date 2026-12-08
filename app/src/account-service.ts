@@ -113,7 +113,8 @@ export interface AccountService {
   openWithWords(words: readonly string[]): Promise<OpenResult>;
   openWithPassword(login: string, password: string): Promise<OpenResult>;
   start(): void;
-  stop(): void;
+  /** Arrête les minuteries ; résolu quand l'envoi du coffre en cours est fini. */
+  stop(): Promise<void>;
 }
 
 export function createAccountService(opts: AccountServiceOptions): AccountService {
@@ -201,12 +202,14 @@ export function createAccountService(opts: AccountServiceOptions): AccountServic
     async setPassword(password, login) {
       const id = vaultLogin(login);
       if (!id) return { ok: false, why: 'refused' };
+      // La clé de ce compte, gardée : le profil peut changer pendant l'envoi du coffre.
+      const key = opts.key();
       // Le coffre d'abord : le service n'accepte un mot de passe que pour un coffre qui existe.
       update((p) => ({ ...p, ...(p.vault === false ? { vault: undefined } : {}) }));
       const sent = await syncVault(true);
       if (sent !== 'sent') return { ok: false, why: 'offline' };
-      const setup = passwordSetup(password, vaultDataKey(playerSeed(opts.key())));
-      const r = await call('POST', '/api/coffre/mdp', JSON.stringify(signVault(opts.key(), { op: 'coffre-mdp', login: id, ...setup }, stamp())));
+      const setup = passwordSetup(password, vaultDataKey(playerSeed(key)));
+      const r = await call('POST', '/api/coffre/mdp', JSON.stringify(signVault(key, { op: 'coffre-mdp', login: id, ...setup }, stamp())));
       if (r?.status === 204) {
         update((p) => ({ ...p, password: { name: login, at: now().toISOString() } }));
         log('mot de passe créé'); // i18n-ignore : journal
@@ -281,6 +284,10 @@ export function createAccountService(opts: AccountServiceOptions): AccountServic
       for (const t of timers) clearInterval(t);
       timers = [];
       backupNow();
+      return Promise.resolve(sending).then(
+        () => {},
+        () => {},
+      );
     },
   };
 }

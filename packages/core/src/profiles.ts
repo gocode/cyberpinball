@@ -23,7 +23,22 @@ export interface PlayerProfile {
   type: ProfileType;
   avatar?: string;
   initiales?: string;
+  /** PIN facultatif d'un adulte (profile-admin.ts) ; jamais montré aux écrans. */
+  pin?: ProfilePin;
   creeLe: string;
+}
+
+export interface ProfilePin {
+  sel: string;
+  hache: string;
+}
+
+/** Les choix de la borne sur ses profils, gardés avec leur liste. */
+export interface ProfilesChoice {
+  /** Le dernier profil choisi : celui du démarrage suivant. */
+  dernier: string;
+  /** Après le mode attente, redemander « Qui joue ? » au lieu de garder le dernier joueur. */
+  redemander: boolean;
 }
 
 export const MAIN_PROFILE_ID = 'principal';
@@ -45,6 +60,11 @@ export function isProfileId(id: unknown): id is string {
   return typeof id === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(id);
 }
 
+function isPin(v: unknown): v is ProfilePin {
+  const p = v as Partial<ProfilePin> | null | undefined;
+  return typeof p?.sel === 'string' && /^[0-9a-f]{32}$/.test(p.sel) && typeof p.hache === 'string' && /^[0-9a-f]{64}$/.test(p.hache);
+}
+
 function profileOf(raw: unknown): PlayerProfile | undefined {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   if (!isProfileId(r.id)) return undefined;
@@ -57,21 +77,44 @@ function profileOf(raw: unknown): PlayerProfile | undefined {
     type,
     ...(typeof r.avatar === 'string' ? { avatar: r.avatar } : {}),
     ...(typeof r.initiales === 'string' ? { initiales: r.initiales } : {}),
+    ...(type !== 'enfant' && isPin(r.pin) ? { pin: { sel: r.pin.sel, hache: r.pin.hache } } : {}),
     creeLe: typeof r.creeLe === 'string' ? r.creeLe : '',
   };
 }
 
 const profilesListFile = (dataDir: string) => path.join(dataDir, PROFILES_FILE);
 
+function readProfilesFile(dataDir: string): Record<string, unknown> {
+  try {
+    const raw = JSON.parse(fs.readFileSync(profilesListFile(dataDir), 'utf8').replace(BOM, '')) as unknown;
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeProfilesFile(dataDir: string, profiles: readonly PlayerProfile[], choice: ProfilesChoice): void {
+  fs.mkdirSync(dataDir, { recursive: true });
+  writeFileAtomic(profilesListFile(dataDir), JSON.stringify({ version: 1, ...choice, profils: profiles }, null, 2) + '\n');
+}
+
+/** Le dernier profil choisi (le principal s'il n'existe plus) et l'option du mode attente. */
+export function loadProfilesChoice(dataDir: string): ProfilesChoice {
+  const raw = readProfilesFile(dataDir);
+  const known = loadPlayerProfiles(dataDir).some((p) => p.id === raw.dernier);
+  return { dernier: known ? (raw.dernier as string) : MAIN_PROFILE_ID, redemander: raw.redemander === true };
+}
+
+export function saveProfilesChoice(dataDir: string, patch: Partial<ProfilesChoice>): void {
+  const next = { ...loadProfilesChoice(dataDir), ...patch };
+  // Rien à retenir tant qu'aucun fichier n'existe et que rien ne s'écarte du départ.
+  if (!fs.existsSync(profilesListFile(dataDir)) && next.dernier === MAIN_PROFILE_ID && !next.redemander) return;
+  writeProfilesFile(dataDir, loadPlayerProfiles(dataDir), next);
+}
+
 /** Les profils de la borne, le principal en tête. Fichier absent ou illisible : lui seul. */
 export function loadPlayerProfiles(dataDir: string): PlayerProfile[] {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(fs.readFileSync(profilesListFile(dataDir), 'utf8').replace(BOM, ''));
-  } catch {
-    return [mainProfile()];
-  }
-  const list = (raw as { profils?: unknown } | null)?.profils;
+  const list = readProfilesFile(dataDir).profils;
   const seen = new Map<string, PlayerProfile>();
   for (const one of Array.isArray(list) ? list : []) {
     const profile = profileOf(one);
@@ -82,12 +125,13 @@ export function loadPlayerProfiles(dataDir: string): PlayerProfile[] {
   return [main, ...seen.values()];
 }
 
-/** N'écrit rien tant qu'il n'y a que le profil principal et qu'aucun fichier n'existe. */
+/** N'écrit rien tant qu'il n'y a que le profil principal, tel quel, et qu'aucun fichier n'existe. */
 export function savePlayerProfiles(dataDir: string, profiles: readonly PlayerProfile[]): void {
-  const file = profilesListFile(dataDir);
-  if (profiles.every((p) => p.id === MAIN_PROFILE_ID) && !fs.existsSync(file)) return;
-  fs.mkdirSync(dataDir, { recursive: true });
-  writeFileAtomic(file, JSON.stringify({ version: 1, profils: profiles }, null, 2) + '\n');
+  const untouched = (p: PlayerProfile) => p.id === MAIN_PROFILE_ID && !p.nom && !p.avatar && !p.initiales && !p.pin;
+  if (profiles.every(untouched) && !fs.existsSync(profilesListFile(dataDir))) return;
+  const raw = readProfilesFile(dataDir);
+  const dernier = profiles.some((p) => p.id === raw.dernier) ? (raw.dernier as string) : MAIN_PROFILE_ID;
+  writeProfilesFile(dataDir, profiles, { dernier, redemander: raw.redemander === true });
 }
 
 /** Le dossier des fichiers d'un profil : le dossier des données pour le principal. */

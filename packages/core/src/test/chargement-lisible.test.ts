@@ -44,7 +44,7 @@ test('chargement lisible : Retour (une fois le cartouche affiché) et Ctrl+Maj+K
   assert.match(main, /if \(launch\?\.stopped\) \{\s+endLaunch\(\);/);
   assert.match(main, /if \(launch\.stopped\) game\.stop\(\);/);
   const play = main.slice(main.indexOf('async function play('));
-  assert.ok(play.indexOf('if (stoppedLoading) {') < play.indexOf('recordPlay(table, startedAt, result.seconds)'), 'un lancement arrêté sort avant de compter la partie');
+  assert.ok(play.indexOf('if (stoppedLoading) {') < play.indexOf('recordPlayerPlay(statsDir(), table, startedAt, result.seconds)'), 'un lancement arrêté sort avant de compter la partie');
   // Le cartouche dit l'arrêt avec le raccourci de la borne.
   assert.match(main, /t\('\{keys\} ou Retour : arrêter', \{ keys: shortcutLabel\(SHORTCUTS\.forceStop\) \}\)/);
   // En borne, rien sur le média de chargement, même quand la table tarde (demande du mainteneur,

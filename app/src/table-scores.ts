@@ -50,6 +50,8 @@ export interface TableScoresOptions {
   dataDir: string;
   /** Le dossier du joueur (journal des scores) quand il n'est pas dataDir. */
   playerDir?: string;
+  /** Le profil qui joue, quand la borne a des profils : ses scores le disent. */
+  profile?: string;
   /** ROM que joue le script de la table (cachedScript). */
   romsOf(table: TableEntry): readonly string[];
   /** Dossiers PinMAME communs (avec nvram\), après celui de la table. */
@@ -266,6 +268,7 @@ export function createTableScores(opts: TableScoresOptions): TableScores {
       if (refused.length) log(`Tableau des scores (${table.id}) : écarté, pas un score : ${refused.map((p) => p.score).join(', ')} (${refused[0]!.how}).`); // i18n-ignore : journal
       played = played.filter((p) => isScore(p.score));
       if (!played.length) return [];
+      if (opts.profile) played = played.map((p) => ({ ...p, profile: opts.profile }));
       if (addPlayed(load(), table.id, played, now())) save();
       log(`Tableau des scores (${table.id}) : ${played.map((p) => `${p.score}${p.initials ? ` ${p.initials}` : ''}`).join(', ')} (${played[0]!.how}).`); // i18n-ignore : journal
       return played;

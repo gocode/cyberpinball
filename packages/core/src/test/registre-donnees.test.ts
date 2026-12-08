@@ -342,6 +342,7 @@ const NOT_REBUILT: Record<string, string> = {
   createDebug: 'réglages de débogage de la borne',
   createMediaSearch: 'ne lit que des réglages de la borne',
   createPlayerServices: 'le registre des services lui-même',
+  createProfilesBridge: 'à la borne : la liste des profils, relue à chaque usage',
 };
 
 /** Dans frontend.ts et library.ts, une fabrique du joueur se construit dans « player.service » ou « ofPlayer ». */
