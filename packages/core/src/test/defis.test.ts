@@ -397,7 +397,7 @@ test('écrans : « Défi de Nina » à jouer ; autre version grisée ou à récu
 
 test('frontend : le service des défis lit le jeu local, et une partie seule sur sa version exacte le nourrit', () => {
   const front = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
-  assert.match(front, /const challengeService = createChallengeService\(\{[\s\S]*?closed: \(\) => socialClosed\(\),/);
+  assert.match(front, /const challengeService = player\.service\('challenges', \(\) => createChallengeService\(\{[\s\S]*?closed: \(\) => socialClosed\(\),/);
   assert.match(front, /await noteChallengeScores\(table, kept, Boolean\(double && live\?\.multi\)\);/);
   assert.match(front, /async function noteChallengeScores[\s\S]*?if \(guest\.active \|\| multi \|\| !solo\.length \|\| vpxInstall\(loc\)\?\.trial\) return;/);
 });

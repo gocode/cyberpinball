@@ -30,6 +30,7 @@ export function fakeFeedbackService(over?: Partial<FeedbackService>): FeedbackSe
       queuedCount: () => 0,
       flush: async () => undefined,
       watch: noop,
+      dispose: async () => undefined,
       contributions: () => ({ count: 0, shipped: 0 }),
     },
     over,

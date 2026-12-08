@@ -48,6 +48,8 @@ import {
 
 export interface TableScoresOptions {
   dataDir: string;
+  /** Le dossier du joueur (journal des scores) quand il n'est pas dataDir. */
+  playerDir?: string;
   /** ROM que joue le script de la table (cachedScript). */
   romsOf(table: TableEntry): readonly string[];
   /** Dossiers PinMAME communs (avec nvram\), après celui de la table. */
@@ -119,7 +121,7 @@ export interface TableScores {
 
 export function createTableScores(opts: TableScoresOptions): TableScores {
   const cacheDir = path.join(opts.dataDir, 'cache', 'cartes-memoire');
-  const file = scoreJournalFile(opts.dataDir);
+  const file = scoreJournalFile(opts.playerDir ?? opts.dataDir);
   const now = () => opts.now?.() ?? new Date();
   const log = (line: string) => opts.log?.(line);
   let journal: ScoreJournal | undefined;

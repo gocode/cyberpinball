@@ -151,7 +151,7 @@ function analyse(files: Source[]) {
 
   const declared = new Set(DATA_ENTRIES.map((e) => e.path.replace(/\/$/, '').split('/').pop()!.toLowerCase()));
 
-  return function problems(source: Source): string[] {
+  function problems(source: Source): string[] {
     const out: string[] = [];
     const report = (node: ts.Node, what: string): void => {
       const line = source.tree.getLineAndCharacterOfPosition(node.getStart()).line;
@@ -188,13 +188,219 @@ function analyse(files: Source[]) {
     };
     visit(source.tree);
     return out;
-  };
+  }
+  return Object.assign(problems, { under });
 }
 
-test('tout fichier construit sur le dossier des données est au registre', () => {
-  const files = [path.join(REPO_ROOT, 'app', 'src'), path.join(REPO_ROOT, 'packages', 'core', 'src')]
+// ---------- Plusieurs profils : un fichier du joueur ne se bâtit plus sur le dossier de la borne ----------
+
+/** Les résolveurs de profil : eux reçoivent le dossier de la borne et choisissent. */
+const RESOLVERS = new Set(['profileDir', 'profileFile', 'loadProfileMediaSettings', 'saveProfileMediaSettings', 'loadPlayerProfiles', 'savePlayerProfiles', 'createPlayerServices']);
+const HOW_PLAYER = 'Ce fichier est au joueur : passe « player.dir() » (profiles.ts), ou « playerDir » à côté de « dataDir » pour une fabrique qui lit aussi la borne. S’il s’agit vraiment du profil principal ou d’un fichier de la borne : « // registre-donnees : ignoré — <raison> ».';
+
+interface Marked {
+  source: Source;
+  fn: ts.FunctionLikeDeclaration;
+  /** Le fichier du joueur qui fait de cette fonction une fonction « de profil ». */
+  why?: string;
+}
+
+/** Les fonctions de premier niveau qui, elles-mêmes ou par ce qu'elles appellent, bâtissent un chemin du joueur sur un dataDir reçu. */
+function playerFunctions(files: Source[]) {
+  const { under } = analyse(files);
+  const all = new Map<string, Marked>();
+  const local = new Map<Source, Map<string, Marked>>();
+  const imported = new Map<Source, Map<string, Marked>>();
+  const byName = new Map(files.map((f) => [f.name, f]));
+  for (const source of files) {
+    const own = new Map<string, Marked>();
+    for (const statement of source.tree.statements) {
+      if (ts.isFunctionDeclaration(statement) && statement.name) own.set(statement.name.text, { source, fn: statement });
+      if (ts.isVariableStatement(statement))
+        for (const d of statement.declarationList.declarations)
+          if (ts.isIdentifier(d.name) && d.initializer && (ts.isArrowFunction(d.initializer) || ts.isFunctionExpression(d.initializer))) own.set(d.name.text, { source, fn: d.initializer });
+    }
+    local.set(source, own);
+    for (const [name, marked] of own) all.set(`${source.name}#${name}`, marked);
+  }
+  const core = new Map<string, Marked>();
+  for (const source of files) if (source.name.startsWith('packages/core/src/')) for (const [name, marked] of local.get(source)!) core.set(name, marked);
+  for (const source of files) {
+    const names = new Map<string, Marked>();
+    for (const statement of source.tree.statements) {
+      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+      const from = statement.moduleSpecifier.text;
+      const bindings = statement.importClause?.namedBindings;
+      if (!bindings || !ts.isNamedImports(bindings)) continue;
+      const there = from.startsWith('.') ? byName.get(path.posix.join(path.posix.dirname(source.name), `${from}.ts`)) : undefined;
+      for (const e of bindings.elements) {
+        const original = (e.propertyName ?? e.name).text;
+        const found = there ? local.get(there)!.get(original) : source.name.startsWith('app/') && from === '@cyberpinball/core' ? core.get(original) : undefined;
+        // Réexporté du cœur par un autre fichier du cœur : retrouvé par son nom.
+        const target = found ?? (source.name.startsWith('packages/core/') && from.startsWith('.') ? core.get(original) : undefined);
+        if (target) names.set(e.name.text, target);
+      }
+    }
+    imported.set(source, names);
+  }
+  const resolve = (source: Source, name: string) => local.get(source)!.get(name) ?? imported.get(source)!.get(name);
+
+  const scopeOf = (source: Source, node: ts.CallExpression): string | undefined => {
+    const segments = under(source, node);
+    const known: string[] = [];
+    for (const s of segments ?? []) {
+      if (s === undefined || s === '..') break;
+      known.push(...s.split(/[\\/]/).filter((p) => p && p !== '.'));
+    }
+    const rel = known.join('/');
+    const entry = rel ? dataEntryOf(rel) : undefined;
+    return entry && entry.scope !== 'machine' ? rel : undefined;
+  };
+
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const [key, marked] of all) {
+      if (marked.why || RESOLVERS.has(key.split('#')[1]!)) continue;
+      const visit = (node: ts.Node): void => {
+        if (marked.why) return;
+        if (isJoin(node)) marked.why = scopeOf(marked.source, node);
+        else if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+          const called = resolve(marked.source, node.expression.text);
+          if (called?.why && node.arguments.some((a) => /datadir/i.test(a.getText()))) marked.why = called.why;
+        }
+        if (marked.why) changed = true;
+        else ts.forEachChild(node, visit);
+      };
+      visit(marked.fn);
+    }
+  }
+  return { resolve, scopeOf };
+}
+
+/**
+ * Le dossier de la borne : « loc.dataDir », « host.dataDir » là où l'hôte est celui de la bibliothèque
+ * (ailleurs, « host » ou « opts » est celui d'une fabrique, qui reçoit déjà le dossier du joueur), ou un
+ * nom ou une fonction du fichier qui ne rend que cela.
+ */
+function isCabinetDir(source: Source, node: ts.Node, depth = 0): boolean {
+  if (depth > 4) return false;
+  if (ts.isPropertyAccessExpression(node)) return node.getText() === 'loc.dataDir' || (node.getText() === 'host.dataDir' && source.tree.text.includes('LibraryHost'));
+  if (ts.isNonNullExpression(node) || ts.isParenthesizedExpression(node)) return isCabinetDir(source, node.expression, depth + 1);
+  if (ts.isArrowFunction(node)) return !ts.isBlock(node.body) && isCabinetDir(source, node.body, depth + 1);
+  if (ts.isIdentifier(node)) {
+    const found = lookup(source, node.text, node);
+    return Boolean(found && isCabinetDir(source, found.initializer!, depth + 1));
+  }
+  if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && !node.arguments.length) {
+    const fn = source.functions.get(node.expression.text);
+    return Boolean(fn && ts.isArrowFunction(fn) && isCabinetDir(source, fn, depth + 1));
+  }
+  return false;
+}
+
+/** Les appels qui donnent le dossier de la borne à du code qui lit ou écrit un fichier du joueur. */
+function cabinetLeaks(files: Source[], wanted: (source: Source) => boolean): string[] {
+  const { resolve, scopeOf } = playerFunctions(files);
+  const out: string[] = [];
+  for (const source of files.filter(wanted)) {
+    const report = (node: ts.Node, what: string): void => {
+      const line = source.tree.getLineAndCharacterOfPosition(node.getStart()).line;
+      if (MARK.test(source.lines[line] ?? '') || MARK.test(source.lines[line - 1] ?? '')) return;
+      out.push(`${source.name}:${line + 1} : ${what}`);
+    };
+    const visit = (node: ts.Node): void => {
+      if (isJoin(node) && node.arguments[0] && isCabinetDir(source, node.arguments[0])) {
+        const rel = scopeOf(source, node);
+        if (rel) report(node, `« ${rel} » bâti sur le dossier de la borne`);
+      }
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+        const called = resolve(source, node.expression.text);
+        if (called?.why) {
+          const leaks = node.arguments.some((a) => {
+            if (!ts.isObjectLiteralExpression(a)) return isCabinetDir(source, a);
+            const named = a.properties.map((p) => p.name?.getText() ?? '');
+            if (named.includes('playerDir') || named.includes('player')) return false;
+            return a.properties.some((p) => ts.isPropertyAssignment(p) && /datadir/i.test(p.name.getText()) && isCabinetDir(source, p.initializer));
+          });
+          if (leaks) report(node, `${node.expression.text} reçoit le dossier de la borne (${called.why})`);
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source.tree);
+  }
+  return out;
+}
+
+/** Fabriques du joueur qu'on ne reconstruit pas : elles relisent le dossier à chaque usage, ou restent à la borne. */
+const NOT_REBUILT: Record<string, string> = {
+  createLibrary: 'reconstruit lui-même ses services du joueur (ofPlayer)',
+  createCatalog: 'relit les filtres quand le dossier du joueur change',
+  createRhythmGame: 'reçoit « dataDir » en fonction, relu à chaque partie',
+  createBackupsMenu: 'sauvegarde la borne',
+  createDebug: 'réglages de débogage de la borne',
+  createMediaSearch: 'ne lit que des réglages de la borne',
+  createPlayerServices: 'le registre des services lui-même',
+};
+
+/** Dans frontend.ts et library.ts, une fabrique du joueur se construit dans « player.service » ou « ofPlayer ». */
+function builtOnce(files: Source[], wanted: (source: Source) => boolean): string[] {
+  const { resolve } = playerFunctions(files);
+  const out: string[] = [];
+  for (const source of files.filter(wanted)) {
+    const visit = (node: ts.Node, rebuilt: boolean): void => {
+      let inside = rebuilt;
+      if (ts.isCallExpression(node)) {
+        const callee = node.expression.getText();
+        if (callee === 'ofPlayer' || callee === 'player.service') inside = true;
+        if (!inside && ts.isIdentifier(node.expression) && /^create[A-Z]/.test(callee) && !(callee in NOT_REBUILT) && resolve(source, callee)?.why)
+          out.push(`${source.name}:${source.tree.getLineAndCharacterOfPosition(node.getStart()).line + 1} : ${callee} n’est pas reconstruit au changement de profil`);
+      }
+      ts.forEachChild(node, (child) => visit(child, inside));
+    };
+    visit(source.tree, false);
+  }
+  return out;
+}
+
+const repository = () =>
+  [path.join(REPO_ROOT, 'app', 'src'), path.join(REPO_ROOT, 'packages', 'core', 'src')]
     .flatMap((dir) => sources(dir))
     .map((file) => parse(path.relative(REPO_ROOT, file).split(path.sep).join('/'), fs.readFileSync(file, 'utf8')));
+
+test('aucun fichier du joueur ne se bâtit sur le dossier de la borne', () => {
+  const found = cabinetLeaks(repository(), (s) => s.name.startsWith('app/src/'));
+  assert.deepEqual(found, [], `\n${found.join('\n')}\n\n${HOW_PLAYER}\n`);
+});
+
+test('chaque service du joueur est reconstruit au changement de profil', () => {
+  const found = builtOnce(repository(), (s) => s.name === 'app/src/frontend.ts' || s.name === 'app/src/library.ts');
+  assert.deepEqual(found, [], `\n${found.join('\n')}\n\nConstruis-le par « player.service » (frontend.ts) ou « ofPlayer » (library.ts) : app/src/profiles.ts.\n`);
+});
+
+test('la garde des profils voit une fuite et un service construit une fois', () => {
+  const store = parse('app/src/magasin.ts', ["export const noteFile = (dataDir: string) => path.join(dataDir, 'amis', 'records.json');", 'export function createNotes(opts: { dataDir: string }) { return noteFile(opts.dataDir); }'].join('\n'));
+  const user = parse(
+    'app/src/usage.ts',
+    [
+      "import { createNotes, noteFile as file } from './magasin';  // hôte : LibraryHost",
+      'createNotes({ dataDir: loc.dataDir });',
+      'file(host.dataDir);',
+      'const here = () => host.dataDir;',
+      'file(here());',
+      'createNotes({ dataDir: loc.dataDir, playerDir: player.dir() });',
+      "player.service('notes', () => createNotes({ dataDir: player.dir() }));",
+      'file(player.dir());',
+    ].join('\n'),
+  );
+  const lines = (found: string[]) => found.map((p) => Number(p.split(':')[1]!.trim()));
+  assert.deepEqual(lines(cabinetLeaks([store, user], (s) => s === user)), [2, 3, 5]);
+  assert.deepEqual(lines(builtOnce([store, user], (s) => s === user)), [2, 6]);
+});
+
+test('tout fichier construit sur le dossier des données est au registre', () => {
+  const files = repository();
   assert.ok(files.length > 200, 'les sources sont bien lues');
   const found = files.flatMap(analyse(files));
   assert.deepEqual(found, [], `\n${found.join('\n')}\n\n${HOW}\n`);

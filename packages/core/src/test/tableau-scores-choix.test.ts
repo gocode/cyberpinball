@@ -69,7 +69,7 @@ test('tableau des scores : un champ inconnu retombe sur le défaut, l’autre es
 test('tableau des scores : la fiche lit le choix gardé, le téléphone part du même défaut', () => {
   const library = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'library.ts'), 'utf8');
   assert.doesNotMatch(library, /kind: 'scores', file: table\.file, period: 'all', scope: 'cabinet'/, 'plus de portée écrite en dur à l’ouverture');
-  assert.match(library, /openingScoresChoice\(readScoresChoice\(host\.dataDir\)/);
+  assert.match(library, /openingScoresChoice\(readScoresChoice\(playerDir\(\)\)/);
   // Chaque changement d'onglet (clic, flippers, MagnaSave) est gardé.
   assert.equal((library.match(/keepScoresChoice\(/g) ?? []).length, 4, 'déclaration, clic, MagnaSave, flippers');
 

@@ -451,6 +451,9 @@ function keyLabel(key: string): string {
 }
 
 export function createLibrary(host: LibraryHost) {
+  const playerDir = () => host.player?.dir() ?? host.dataDir;
+  /** Un service du joueur : reconstruit quand le profil change (profiles.ts). */
+  const ofPlayer = <T extends object>(name: string, build: () => T): T => host.player?.service(name, build) ?? build();
   let screen: Screen | undefined;
   let cursor = 0;
   /** Ce que la dernière vue montrait sous le curseur : il le suit si la liste change (focus.ts). */
@@ -1557,9 +1560,10 @@ export function createLibrary(host: LibraryHost) {
     return { ok: true, session, ...(where?.label ? { screen: where.label } : {}), ...(where?.notice ? { notice: where.notice } : {}) };
   }
   // Juke-box (socle, sans écran) : ses morceaux arrivent par la file, sans notification à chaque playlist.
-  const jukebox = createJukeboxLibrary({
+  const jukebox = ofPlayer('jukebox', () => createJukeboxLibrary({
     root: () => host.root,
     dataDir: host.dataDir,
+    playerDir: playerDir(),
     ytdlp: catalogUi.ytdlp,
     downloads,
     node: process.execPath,
@@ -1572,7 +1576,7 @@ export function createLibrary(host: LibraryHost) {
       host.broadcast();
     },
     log: (line) => console.log(line),
-  });
+  }));
   // Menu système > Juke-box : la gestion des playlists et leur import (jukebox-menu.ts).
   const jukeboxMenu = createJukeboxMenu({
     jukebox,
@@ -1774,7 +1778,7 @@ export function createLibrary(host: LibraryHost) {
             data: host.dataDir,
             errors: recentErrors(host.dataDir),
             language: language() === 'fr' ? t('Français') : t('Anglais'),
-            borne: borneCode(loadFeedbackState(host.dataDir).borne),
+            borne: borneCode(loadFeedbackState(playerDir()).borne),
             ...host.techApp?.(),
           };
         },
@@ -1803,9 +1807,9 @@ export function createLibrary(host: LibraryHost) {
 
   // Retours et propositions (Menu système > Aide et infos) : le formulaire des retours et le tableau des propositions.
   const feedback: FeedbackMenu | undefined = host.feedbackService
-    ? createFeedbackMenu({
-        dataDir: host.dataDir,
-        service: host.feedbackService,
+    ? ofPlayer('feedback-menu', () => createFeedbackMenu({
+        dataDir: playerDir(),
+        service: host.feedbackService!,
         version: app.getVersion(),
         language: () => language(),
         openCustom: (build, at) => openCustom(build, at),
@@ -1825,7 +1829,7 @@ export function createLibrary(host: LibraryHost) {
         ...(host.teamThreads ? { threads: host.teamThreads, threadsEntry: (back: () => void): Action => teamThreadsMenu!.entry(back) } : {}),
         ...(host.feedbackWho ? { who: () => host.feedbackWho!() } : {}),
         log: (line) => console.log(line),
-      })
+      }))
     : undefined;
   // Mes échanges avec l'équipe (team-threads-menu.ts) : les fils des rapports, et leurs réponses.
   const teamThreadsMenu: TeamThreadsMenu | undefined =
@@ -3166,7 +3170,7 @@ export function createLibrary(host: LibraryHost) {
       icon: 'trophy',
       door: 'sheet.scores',
       run: () => {
-        const choice = openingScoresChoice(readScoresChoice(host.dataDir), () => host.rankings?.(table, 'world', 'week'));
+        const choice = openingScoresChoice(readScoresChoice(playerDir()), () => host.rankings?.(table, 'world', 'week'));
         // En jeu local, seulement les scores de cette borne.
         go({ kind: 'scores', file: table.file, ...choice, ...(localPlay() ? { scope: 'cabinet' as const } : {}) }, SCORES_BACK);
       },
@@ -3175,7 +3179,7 @@ export function createLibrary(host: LibraryHost) {
 
   /** Un onglet changé au tableau des scores : gardé pour la prochaine ouverture, sur toutes les tables. */
   function keepScoresChoice(s: Pick<ScoresScreen, 'scope' | 'period'>): void {
-    writeScoresChoice(host.dataDir, { scope: s.scope, period: s.period });
+    writeScoresChoice(playerDir(), { scope: s.scope, period: s.period });
   }
 
   /**

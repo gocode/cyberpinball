@@ -134,6 +134,11 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('plugins-reglages/'),
   machine('parcours.json', SETTINGS),
 
+  // ----- Borne : la liste des profils ; chacun des ajoutés a son dossier (profiles.ts) -----
+  machine('profils.json'),
+  // Même arborescence que le dossier des données, pour les seuls fichiers « profil » du joueur.
+  profile('profils/'),
+
   // ----- Borne : accès, textes, mémoire des écrans -----
   machine('telephones.json', SETTINGS),
   machine('conditions.json', SETTINGS),

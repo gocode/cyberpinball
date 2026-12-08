@@ -50,7 +50,7 @@ test('fiche technique : le numéro en dernière ligne du bloc Cyber Pinball, en 
   assert.equal(last.state, 'quiet');
   // Le relevé de la fiche le prend dans l'état des retours, celui des rapports envoyés.
   const library = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'library.ts'), 'utf8');
-  assert.match(library, /borne: borneCode\(loadFeedbackState\(host\.dataDir\)\.borne\)/);
+  assert.match(library, /borne: borneCode\(loadFeedbackState\(playerDir\(\)\)\.borne\)/);
   // La gestion des retours (démonstration interne) le cherche, quand elle est là.
   const gestion = path.join(REPO_ROOT, 'interne', 'gestion-retours', 'main.cjs');
   if (fs.existsSync(gestion)) assert.match(fs.readFileSync(gestion, 'utf8'), /borneCode: core\.borneCode\(envelope\.borne\)/);

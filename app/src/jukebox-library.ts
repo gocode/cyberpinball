@@ -87,6 +87,8 @@ export interface JukeboxLibraryOptions {
   /** Racine de Cyber Pinball ; undefined avant l'installation. */
   root(): string | undefined;
   dataDir: string;
+  /** Le dossier du joueur (ses playlists) quand il n'est pas dataDir ; miniatures et pochettes restent à la borne. */
+  playerDir?: string;
   ytdlp: Pick<YtDlp, 'grab' | 'run'>;
   /** La file des téléchargements. */
   downloads?: { add(spec: NonNullable<ReturnType<typeof jukeboxDownloadSpec>>): DownloadJob; jobs(): readonly DownloadJob[]; cancel(id: string): void };
@@ -133,13 +135,13 @@ export function createJukeboxLibrary(opts: JukeboxLibraryOptions) {
   let store: JukeboxStore | undefined;
   let library: Map<string, LibrarySong> | undefined;
 
-  const current = (): JukeboxStore => (store ??= loadJukebox(opts.dataDir, normalizeSkins));
+  const current = (): JukeboxStore => (store ??= loadJukebox(opts.playerDir ?? opts.dataDir, normalizeSkins));
 
   /** Change l'index et l'écrit ; un échec d'écriture est noté au journal (l'état en mémoire reste juste). */
   function commit(next: JukeboxStore): JukeboxStore {
     store = next;
     try {
-      saveJukebox(opts.dataDir, next);
+      saveJukebox(opts.playerDir ?? opts.dataDir, next);
     } catch (error) {
       log(`Juke-box : index pas écrit (${(error as Error).message}).`); // i18n-ignore : journal
     }

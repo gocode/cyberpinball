@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.5 · 2026-12-08
+
+- Préparation interne des profils de joueurs : rien de visible, rien ne change.
+
 ### 0.2.7-essai.4 · 2026-12-08
 
 - Mon compte : ton niveau et ton XP font bien partie de la copie de secours et du coffre, et les retrouvent quand tu reprends ton compte. Un niveau laissé de côté par une ancienne reprise est récupéré au démarrage.

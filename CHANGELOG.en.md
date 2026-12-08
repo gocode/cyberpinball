@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.5 · 2026-12-08
+
+- Internal groundwork for player profiles: nothing visible, nothing changes.
+
 ### 0.2.7-essai.4 · 2026-12-08
 
 - My account: your level and XP are now really part of the rescue copy and the vault, and come back when you restore your account. A level left aside by an earlier restore is recovered at startup.

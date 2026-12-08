@@ -73,8 +73,11 @@ export function createTeamThreads(opts: TeamThreadsOptions) {
   let polling: Promise<void> | undefined;
   let polledAt = 0;
 
+  let closed = false;
+  const timers: NodeJS.Timeout[] = [];
+
   function set(next: ThreadStore): void {
-    if (next === store) return;
+    if (closed || next === store) return;
     store = next;
     try {
       saveThreads(opts.dataDir, store);
@@ -161,7 +164,7 @@ export function createTeamThreads(opts: TeamThreadsOptions) {
         const asked = threadsToPoll(store, now());
         if (!asked.length) return;
         const boxes = await opts.service.replies(asked);
-        if (!boxes?.length) return;
+        if (closed || !boxes?.length) return;
         const r = mergeTeamReplies(store, boxes);
         set(r.store);
         if (r.added.length) {
@@ -176,8 +179,15 @@ export function createTeamThreads(opts: TeamThreadsOptions) {
   }
 
   function watch(): void {
-    setTimeout(() => void poll(), FIRST_POLL_MS).unref?.();
-    setInterval(() => void tick(), TICK_MS).unref?.();
+    timers.push(setTimeout(() => void poll(), FIRST_POLL_MS), setInterval(() => void tick(), TICK_MS));
+    for (const timer of timers) timer.unref?.();
+  }
+
+  /** Le joueur change : plus de relève, et rien de celle en cours n'est écrit ni annoncé. */
+  function dispose(): void {
+    closed = true;
+    for (const timer of timers) clearInterval(timer);
+    timers.length = 0;
   }
 
   /** Relève si la cadence du moment est échue (conversation en cours : chaque minute). */
@@ -195,6 +205,7 @@ export function createTeamThreads(opts: TeamThreadsOptions) {
     pollIfOld: () => (now() - polledAt > POLL_AGAIN_MS ? poll() : Promise.resolve()),
     noteProposals,
     watch,
+    dispose,
     read(fil: string): void {
       set(markTeamThreadRead(store, fil));
     },

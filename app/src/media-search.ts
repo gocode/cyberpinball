@@ -238,6 +238,7 @@ export function createMediaSearch(ctx: MediaSearchContext) {
   }
 
   function quality(): MediaDbQualityChoice {
+    // registre-donnees : ignoré — « downloadQuality » est un réglage de la borne
     return mediaDbQuality(loadMenuMediaSettings(host.dataDir).downloadQuality, loadCabinet(host.dataDir));
   }
 
