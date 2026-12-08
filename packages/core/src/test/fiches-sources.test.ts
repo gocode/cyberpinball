@@ -151,7 +151,8 @@ test('fiches, cartes : VPUniverse seulement par le navigateur, images en cache',
     const game = { id: 'cards001', name: 'Sample', manufacturer: 'Bally', year: 1977, ruleFiles: [{ urls: [{ url: page }] }] };
     const sans = await c.find(game, { dir: w.dir, gapMs: 0 });
     contract(sans);
-    assert.match(sans.manque[0], /navigateur de la console/);
+    assert.match(sans.manque[0], /seulement par un navigateur ; la déposer dans cartes\/cards001/);
+    assert.equal(sans.navigateur, true);
 
     const html = `<img src="https://vpuniverse.com/uploads/monthly_2026_01/card.thumb.png"><a href="${img}">x</a><img src="https://vpuniverse.com/uploads/profile/photo.png">`;
     assert.deepEqual(c.cardImagesOfPage(html), [img], 'ni vignette ni avatar');
@@ -191,7 +192,8 @@ test('fiches, manuels : le manuel d’utilisation d’IPDB, jamais les schémas'
     const game = { id: 'manual01', name: 'Sample', ipdbUrl: 'https://www.ipdb.org/machine.cgi?id=42' };
     const sans = await m.find(game, { dir: w.dir, gapMs: 0 });
     contract(sans);
-    assert.match(sans.manque[0], /IPDB n° 42 joignable seulement par le navigateur/);
+    assert.match(sans.manque[0], /IPDB n° 42 joignable seulement par un navigateur ; le PDF déposé dans manuels\/manual01/);
+    assert.equal(sans.navigateur, true);
 
     const nav = fakePage({
       'https://www.ipdb.org/machine.cgi?id=42': html,
@@ -260,6 +262,62 @@ test('fiches, sources : un défi Cloudflare n’est ni du contenu ni mis en cach
     assert.ok(!fs.existsSync(cache));
     assert.equal(commun.sameGame({ name: 'Space Shuttle', manufacturer: 'Williams', year: 1984 }, { name: 'Space Shuttle', manufacturer: 'Zaccaria', year: 1984 }), false);
     assert.equal(commun.sameGame({ name: 'The Addams Family', manufacturer: 'Bally', year: 1992 }, { name: 'Addams Family', manufacturer: 'Bally Midway', year: 1992 }), true);
+  } finally {
+    w.done();
+  }
+});
+
+test('fiches, production : une matière hors d’atteinte met la table en attente, pas « Impossible »', { skip }, async () => {
+  const idx = await load('index');
+  const game = { id: 'wait0001', name: 'Sample' };
+  const loin = { nom: 'Cartes', find: async () => ({ manque: ['cartes : 1 carte sur VPUniverse, joignable seulement par un navigateur'], navigateur: true }) };
+  const rien = { nom: 'Script', find: async () => ({ manque: ['script : rien'] }) };
+  const m = await idx.materialFor(game, {}, [rien, loin]);
+  assert.equal(m.text, undefined);
+  assert.deepEqual(m.attente, ['cartes : 1 carte sur VPUniverse, joignable seulement par un navigateur']);
+  assert.equal((await idx.materialFor(game, {}, [rien])).attente, undefined, 'sans source en attente : sans matière');
+
+  const carte = path.join(os.tmpdir(), 'carte.png');
+  const lue = { nom: 'Cartes', find: async () => ({ text: `Cartes : lire ${carte}. `.padEnd(220, '.'), origine: ['carte'], images: [carte] }) };
+  assert.deepEqual((await idx.materialFor(game, {}, [lue])).fichiers, [carte], 'les fichiers à lire suivent la matière');
+
+  const A = require(path.join(REPO_ROOT, 'interne', 'fiches', 'atelier.cjs'));
+  const w = atelier();
+  try {
+    const work = A.atelier(w.dir);
+    work.write('attente', 'wait0001', A.enAttente(m.attente));
+    const e = A.tableState(work, { vps: 'wait0001', name: 'Sample' }, {});
+    assert.equal(e.code, 'a-ecrire');
+    assert.match(e.raison, /En attente/);
+    assert.match(e.detail, /joignable seulement par un navigateur/);
+    assert.ok(e.actions.some((a: { libelle: string; actif: boolean }) => a.libelle === 'Réessayer maintenant' && a.actif));
+    const mark = work.read('attente', 'wait0001');
+    assert.equal(A.attenteLevee(mark), false, 'pas d’accès : la production la passe');
+    assert.equal(A.attenteLevee(mark, { navigateur: true }), true, 'l’accès arrive : elle repart');
+    assert.equal(A.attenteLevee(mark, { now: Date.now() + 8 * 86_400_000 }), true, 'revérifiée chaque semaine');
+    assert.equal(A.attenteLevee(undefined), true);
+  } finally {
+    w.done();
+  }
+});
+
+test('fiches, rédaction : les cartes et manuels se lisent avec Read seul, sous un nom court', { skip }, async () => {
+  const r = await import(pathToFileURL(path.join(REPO_ROOT, 'interne', 'fiches', 'redaction.mjs')).href);
+  const w = atelier();
+  try {
+    const card = path.join(w.dir, 'cartes', 'abc', 'vpu-1.PNG');
+    fs.mkdirSync(path.dirname(card), { recursive: true });
+    fs.writeFileSync(card, 'PNG');
+    const absent = path.join(w.dir, 'absent.pdf');
+    const got = r.fichiersDe({ text: `Cartes :\n- ${card}\n- ${absent}`, fichiers: [card, absent] });
+    assert.deepEqual(got.fichiers, [[card, 'fichier-1.png']], 'un fichier disparu n’est pas proposé');
+    assert.ok(!got.text.includes(w.dir), 'aucun chemin du poste dans la consigne');
+    assert.match(got.text, /- fichier-1\.png/);
+
+    const sans = r.argsAppel({ model: 'sonnet', system: 's' });
+    assert.deepEqual(sans.slice(sans.indexOf('--tools'), sans.indexOf('--tools') + 2), ['--tools', '']);
+    const avec = r.argsAppel({ model: 'sonnet', system: 's', lecture: true });
+    assert.deepEqual(avec.slice(avec.indexOf('--tools'), avec.indexOf('--tools') + 4), ['--tools', 'Read', '--allowedTools', 'Read']);
   } finally {
     w.done();
   }
