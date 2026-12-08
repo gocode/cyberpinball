@@ -29,6 +29,7 @@ import { renameWithRetryAsync, writeFileAtomic } from './atomicwrite';
 import { isAvatarFileName } from './avatar';
 import { chatFile } from './chat';
 import { nearestDataEntry } from './data-files';
+import { isProfileId, PROFILES_DIR } from './profiles';
 import { movePath, safeName, samePath, trashDirFor } from './fileops';
 import { t } from './i18n';
 import { SOCIAL_FILE } from './social';
@@ -127,6 +128,13 @@ export function partOf(rel: string): BackupPart | undefined {
       return 'cabinet';
     case 'data': {
       const sub = parts[1]?.toLowerCase() ?? '';
+      // profils\<id>\… : les fichiers d'un joueur ajouté, classés comme ceux du principal (profiles.ts).
+      if (sub === PROFILES_DIR) {
+        if (parts.length < 4 || !isProfileId(parts[2])) return undefined;
+        const inner = parts.slice(3).join('/');
+        const scope = nearestDataEntry(inner)?.entry.scope;
+        return scope && scope !== 'machine' && parts[3]!.toLowerCase() !== PROFILES_DIR ? partOf(`data/${inner}`) : undefined;
+      }
       // La partie de chaque fichier est dite au registre (data-files.ts).
       if (parts.length > 2) {
         // Avatars (avatar.ts) : le sien, que rien d'autre ne garde, et ceux des amis ; jamais le dossier de recadrage.
@@ -253,6 +261,7 @@ function dirMayHold(rel: string, parts: ReadonlySet<BackupPart>, depth: number):
   const [top] = segs;
   if (top === 'data') {
     if (depth !== 2) return true;
+    if (segs[1] === PROFILES_DIR) return true;
     // Les dossiers que le registre met dans une partie (amis, avatars, enregistrements).
     const part = nearestDataEntry(segs[1] ?? '')?.entry.backup;
     return part !== undefined && parts.has(part);

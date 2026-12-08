@@ -3,7 +3,7 @@
 // par un autre programme) n'arrête pas les autres : le bilan la nomme et elle reste cochée.
 
 import * as path from 'node:path';
-import { applyOps, fileErrorText, formatSize, isFileLocked, isZenEmulator, removalPlan, removalTargets, sizeOf, t, TABLE_ENGINES, tn, trashDirFor, type Removal, type TableEntry } from '@cyberpinball/core';
+import { applyOps, fileErrorText, formatSize, isFileLocked, isZenEmulator, removalPlan, removalTargets, sizeOf, t, TABLE_ENGINES, tn, trashDirFor, type Removal, type TableEntry, readInfo } from '@cyberpinball/core';
 import type { Action, Built, Row } from './library';
 
 export interface TableCleanupHost {
@@ -56,7 +56,8 @@ export function createTableCleanup(host: TableCleanupHost) {
     return size;
   };
   const playsLabel = (table: TableEntry) => {
-    const plays = table.info.User?.StartCount ?? 0;
+    // Les parties de la borne, au disque : en mémoire, ce sont celles du joueur actif.
+    const plays = readInfo(table.infoFile).User?.StartCount ?? 0;
     return plays ? tn(plays, 'Jouée {n} fois', 'Jouée {n} fois') : t('Jamais jouée');
   };
   const chosen = () => host.tables().filter((table) => checked.has(table.file));

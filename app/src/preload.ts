@@ -32,6 +32,8 @@ contextBridge.exposeInMainWorld('cyber', {
     });
   },
   ready: () => ipcRenderer.send('ready'),
+  // Les profils de la borne (profiles-bridge.ts) : « profiles:<nom> » ; l'état est aussi dans `profiles`.
+  profiles: (name: string, ...args: unknown[]) => ipcRenderer.invoke(`profiles:${name}`, ...args),
   // DMD du menu vivant (live-dmd.ts) : chaque image changée de l'afficheur, ou le média de la table.
   onDmd: (callback: (shot: unknown) => void) => {
     ipcRenderer.on('dmd', (_event, shot) => callback(shot));

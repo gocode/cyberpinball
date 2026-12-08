@@ -140,8 +140,9 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('parcours.json', SETTINGS),
 
   // ----- Borne : la liste des profils ; chacun des ajoutés a son dossier (profiles.ts) -----
-  machine('profils.json'),
+  machine('profils.json', SETTINGS),
   // Même arborescence que le dossier des données, pour les seuls fichiers « profil » du joueur.
+  // Sauvegardé fichier par fichier, selon l'entrée de chacun (backup.ts).
   profile('profils/'),
 
   // ----- Borne : accès, textes, mémoire des écrans -----
@@ -204,6 +205,10 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
 
   // ----- Joueur : jeu, roue, contributions -----
   profile('scores.json', { backup: 'scores' }),
+  // Favoris, parties et temps de jeu d'un profil ajouté (profile-stats.ts) ; le principal les a dans les .info.
+  profile('stats-tables.json', { backup: 'scores' }),
+  // Image choisie pour la tuile d'un profil (profile-admin.ts).
+  profile('portraits/', SETTINGS),
   profile('tableau-des-scores.json', SETTINGS),
   profile('activite.json', SETTINGS),
   profile('collections.json', SETTINGS),

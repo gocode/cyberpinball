@@ -151,7 +151,6 @@ import {
   isFavorite,
   TABLE_ENGINES,
   namesakeVersion,
-  setFavorite,
   infoFileFor,
   placeMissingMedia,
   PINBALLFX3_BACKGLASS_PAGE,
@@ -161,7 +160,11 @@ import {
   windowsVk,
   readTextIfExists,
   IniDocument,
-  recordPlay,
+  recordPlayerPlay,
+  rereadTable,
+  setPlayerFavorite,
+  withPlayerStats,
+  MAIN_PROFILE_ID,
   ROLES,
   saveCabinet,
   scanTables,
@@ -546,6 +549,7 @@ import { scriptDmdWatch, simulatedDmdWatch, watchVpxDmd, type DmdWatch } from '.
 import { readLiveScoresSettings, writeLiveScoresSettings } from './live-scores-setting';
 import { readQuietInGame, writeQuietInGame } from './quiet-in-game-setting';
 import { createPlayerServices, playerCopiesDir } from './profiles';
+import { createProfilesBridge, stopPlayback } from './profiles-bridge';
 import { centerWhenStarted, probeVr, readVrAudio, rememberVrSettings, restoreVrTableIni, writeIniSettings,  } from './vr';
 import { HEADSET_TRIAL_DIR, HeadsetMenu, readCabinetPlace } from './casque';
 import { DMD_PLUGIN, installVpxPlugin, PAC_PLUGIN } from './vpx-plugins';
@@ -958,12 +962,21 @@ const player = createPlayerServices({
   dataDir: loc.dataDir,
   phase: () => state.phase,
   busy: () => Boolean(liveGames.current() || applicationsMenu.running()),
-  leaving: () => {
-    if (state.phase === 'library') library.leave();
-  },
+  leaving: () =>
+    stopPlayback({
+      attract: () => stopAttract(),
+      library: () => {
+        if (state.phase === 'library') library.leave();
+      },
+      jukebox: jukeboxPlayer,
+    }),
   entered: () => enterPlayer(),
   log: (line) => console.log(line),
 });
+// Les écrans des profils (profiles-bridge.ts) : leur état et leurs IPC.
+const profilesBridge = createProfilesBridge({ dataDir: loc.dataDir, trashRoot: () => (loc.root ? layoutOf(loc.root).trash : path.join(loc.dataDir, 'trash')), player, changed: () => broadcast() });
+/** Les stats de jeu du joueur actif ; undefined : le principal, qui garde les .info (profile-stats.ts). */
+const statsDir = (): string | undefined => (player.profile().id === MAIN_PROFILE_ID ? undefined : player.dir());
 let mediaSettings!: MenuMediaSettings;
 player.value('media-settings', () => {
   mediaSettings = loadProfileMediaSettings(loc.dataDir, player.dir());
@@ -1358,10 +1371,16 @@ function showAttractTable(): void {
 
 /** Premier bouton en attente : retour au menu tel qu'il était, le bouton n'a pas d'autre effet. */
 function leaveAttract(): boolean {
+  if (attractIndex !== undefined) profilesBridge.attractLeft();
   attractIndex = undefined;
   attractRecent = [];
   broadcast();
   return true;
+}
+
+/** Au changement de joueur : le mode attente s'arrête, son délai repart. */
+function stopAttract(): void {
+  if (attract.activity()) leaveAttract();
 }
 
 /** Table montrée en mode attente, s'il est en cours. */
@@ -2063,7 +2082,7 @@ const library = createLibrary({
   dofReplace: (table, refresh) => dofReplace.tableAction(table, refresh),
   favorite: (table, on) => {
     if (!loc.root) return;
-    setFavorite(infoFileFor(table, layoutOf(loc.root).tables), on);
+    setPlayerFavorite(statsDir(), table, layoutOf(loc.root).tables, on);
     console.log(`Favoris : ${table.id} ${on ? 'ajoutée' : 'retirée'}.`); // i18n-ignore : journal
     reloadTables(table.file);
   },
@@ -3361,9 +3380,10 @@ function startPlayerNetwork(): Promise<void> {
 /** Après un changement de profil : reverrouiller, ranger la roue à sa façon, relancer ce qui tourne en fond. */
 async function enterPlayer(): Promise<void> {
   if (parental.sync(guest.active, collections.context())) closeProtectedLibrary();
-  const current = tables[state.index];
-  tables = sortTables(tables, mediaSettings.tableOrder, shuffleKeys);
-  state = { ...state, index: Math.max(0, current ? tables.indexOf(current) : 0) }; // garde le médaillon : la même table, rangée pour ce joueur
+  // La roue de ce joueur : ses favoris et ses parties, son ordre, sa table et sa collection de départ.
+  reloadTables();
+  state = { ...backToWheel(state), medallion: undefined, index: startIndex(tables, mediaSettings.startTable) };
+  collections.start();
   attract.reschedule();
   hours.update();
   nightMode?.refresh();
@@ -3705,7 +3725,8 @@ const socialNet = player.service('social-net', () => createSocialNet({
   dataDir: player.dir(),
   // Une ligne écrite au salon : la présence du jour compte pour le niveau.
   onOwnLine: () => levelTracker.roomMessage(),
-  mode: socialMode,
+  // Un profil ajouté n'a pas encore de compte en ligne : hors ligne.
+  mode: player.profile().id === MAIN_PROFILE_ID ? socialMode : 'off',
   log: (line) => console.log(line),
   onChange: socialChanged,
   // Un compte supprimé par son joueur (forget.ts) : ses conversations partent aussi.
@@ -4054,6 +4075,7 @@ const ballCounts = createBallCounts({ dataDir: loc.dataDir, romsOf, pinmameDirs:
 const tableScores = player.service('table-scores', () => createTableScores({
   dataDir: loc.dataDir,
   playerDir: player.dir(),
+  profile: player.enabled ? player.profile().id : undefined,
   romsOf,
   pinmameDirs: () => (loc.root ? [path.join(loc.root, 'pinmame')] : []),
   // Scores relevés : l'écran ouvert (fiche, Classements) relit ce qu'il montre (library.ts, kept).
@@ -4152,6 +4174,8 @@ const levelTracker = player.service('level', () => createLevelTracker({
   active: () => !guest.active && !process.env.CYBERPINBALL_AUTOPILOT,
   changed: () => socialChanged(),
   log: (line) => console.log(line),
+  // Seul le principal part avec les parties passées de la borne ; un profil ajouté, au niveau 1.
+  fromHistory: player.profile().id === MAIN_PROFILE_ID,
 }), { dispose: (s) => s.stop() });
 // Tables du jour (daily-tables.ts, engagement du 21/11/2026) : mes parties par version de table, jointes
 // à ma carte publique ; les tables du jour, le record du jour et l'objectif d'une table (écran des
@@ -4388,7 +4412,7 @@ const accountService = player.service('account', () => createAccountService({
   dataDir: player.dir(),
   copiesDir: playerCopiesDir(accountCopiesDir(loc), player.profile().id),
   key: () => socialNet.state().key,
-  ...(OFFSCREEN || process.env.CYBERPINBALL_RESEAU === 'simule' || socialMode === 'off' ? {} : { transport: httpTransport(process.env.CYBERPINBALL_RELAIS ?? RELAY_ORIGIN) }),
+  ...(OFFSCREEN || process.env.CYBERPINBALL_RESEAU === 'simule' || socialMode === 'off' || player.profile().id !== MAIN_PROFILE_ID ? {} : { transport: httpTransport(process.env.CYBERPINBALL_RELAIS ?? RELAY_ORIGIN) }),
   changed: () => socialChanged(),
   log: (line) => console.log(line),
 }), { dispose: (s) => s.stop() });
@@ -5540,6 +5564,7 @@ export function startFrontend(): void {
     // Fenêtre (re)chargée : elle n'a pas encore l'image du DMD vivant.
     liveDmd.resend();
   });
+  for (const [channel, run] of Object.entries(profilesBridge.channels)) ipcMain.handle(channel, (event, ...args) => (isHeadsetView(event.sender) || (guest.active && channel !== 'profiles:state') ? undefined : run(...args)));
   ipcMain.on('media-error', (event, error: MediaErrorReport) => !isHeadsetView(event.sender) && recordMediaError(error));
   // Fluidité de l'écran des tables relevée par le plateau (cadence-ecran.js) : une ligne au journal.
   // Son du menu (menu-audio.js) : la sortie où ses flux viennent d'être posés ; une ligne au journal par changement.
@@ -5788,7 +5813,7 @@ export function startFrontend(): void {
     log: (line) => console.log(line),
   });
   // Les avatars des joueurs (avatar.ts) et les miniatures de la roue se lisent aussi par le protocole des médias.
-  serveMedias(() => [...medias!.allowedDirs(tables), avatarsDir(player.dir()), wheelThumbs!.dir, applicationsIconDir(loc.dataDir), gamesImageDir(loc.dataDir)], parentalMediaAllowed);
+  serveMedias(() => [...medias!.allowedDirs(tables), avatarsDir(player.dir()), wheelThumbs!.dir, applicationsIconDir(loc.dataDir), gamesImageDir(loc.dataDir), ...profilesBridge.mediaDirs()], parentalMediaAllowed);
   // Morceaux du Juke-box lus hors du processus principal (jukebox-media-server.ts).
   startJukeboxMedia({ log: (line) => console.log(line) });
   app.on('will-quit', () => {
@@ -6106,7 +6131,7 @@ export function startFrontend(): void {
 
 /** Les tables du disque, dans l'ordre choisi pour le menu. */
 function scanOrdered(): TableEntry[] {
-  return loc.root ? sortTables(scanTables(layoutOf(loc.root).tables), mediaSettings.tableOrder, shuffleKeys) : [];
+  return loc.root ? sortTables(withPlayerStats(scanTables(layoutOf(loc.root).tables), statsDir()), mediaSettings.tableOrder, shuffleKeys) : [];
 }
 
 /** Relit les tables après un ajout, une réparation ou une suppression, en gardant la sélection. */
@@ -6860,7 +6885,7 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
     fx3 && !firstRunSeen && !autoStopAfterMs
       ? takePinballFx3OrientationNotice(
           loc.dataDir,
-          !firstRun && tables.some((x) => x.emulator === 'pinballfx3' && (x.info.User?.StartCount ?? 0) > 0),
+          !firstRun && tables.some((x) => x.emulator === 'pinballfx3' && (readInfo(x.infoFile).User?.StartCount ?? 0) > 0),
           fx3Edge ? pinballFx3OrientationChange(fx3Edge, fx3Cabinet?.playfield?.windowsRotation, playfieldOrigin()) : undefined,
         )
       : undefined;
@@ -7250,14 +7275,14 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   }
   if (result.ok) {
     if (!autoStopAfterMs) {
-      recordPlay(table, startedAt, result.seconds);
+      recordPlayerPlay(statsDir(), table, startedAt, result.seconds);
       try {
         if (result.seconds >= 60) socialNet.publish({ kind: 'played', table: presenceTable(table), seconds: Math.round(result.seconds) });
       } catch (error) {
         console.log(`Partie (${table.id}) : nouvelles pour les amis pas envoyées (${(error as Error).message}) ; la partie compte quand même.`); // i18n-ignore : journal
       }
     }
-    tables = tables.map((t) => (t.id === table.id ? { ...t, info: readInfo(t.infoFile) } : t));
+    tables = tables.map((t) => (t.id === table.id ? rereadTable(t, statsDir()) : t));
     // Le niveau : la partie (Pinball FX et FX3 ne donnent pas leurs scores), puis les badges qu'elle vaut.
     if (!autoStopAfterMs) {
       try {
@@ -8081,7 +8106,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   for (const s of entered) console.log(`Record (${table.id}) : ${s.score}${s.initials ? ` (${s.initials})` : ''}, place ${s.rank}.`);
   if (result.ok) {
     // Les parties du test automatique ne comptent pas dans les statistiques.
-    if (!autoStopAfterMs) recordPlay(table, startedAt, result.seconds);
+    if (!autoStopAfterMs) recordPlayerPlay(statsDir(), table, startedAt, result.seconds);
     // Tables du jour : une partie d'au moins une minute, sur sa version exacte ; ni en invité, ni avec le VPX d'essai.
     if (!autoStopAfterMs && !guest.active && result.seconds >= 60 && !vpxInstall(loc)?.trial) void notePlayedVersion(table);
     // Le niveau (level-tracker.ts) : la partie, ses scores s'ils sont relevés, ses records, son mode.
@@ -8116,7 +8141,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
           challengeFromEndCard(table);
         });
     } else challengeFromEndCard(table);
-    tables = tables.map((t) => (t.id === table.id ? { ...t, info: readInfo(t.infoFile) } : t));
+    tables = tables.map((t) => (t.id === table.id ? rereadTable(t, statsDir()) : t));
     // Pour les amis : les records entrés au tableau, la partie, puis les badges qu'ils valent.
     // Une erreur ici (écriture refusée de social.json, essai réel du 01/11/2026) ne perd jamais la
     // partie : son résultat, celui d'une partie entre amis compris, est rendu quand même.
@@ -9161,6 +9186,8 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
     // Lancement en cinéma : la part de cette fenêtre (le plateau d'où part le logo, le fronton où il se pose).
     cinema: state.phase === 'loading' ? cinemaFor(role) : undefined,
     parentalPin: role === 'playfield' ? parentalMenu.view() : undefined,
+    // Les profils de la borne ; absent sans l'interrupteur.
+    ...(player.enabled ? { profiles: profilesBridge.view() } : {}),
     surprise: role === 'playfield' ? surprise.view() : undefined,
     // Chargement : la vidéo Loading du jeu (ou son repli), plein écran en borne, dans le cadre du plateau au bureau.
     loading: state.phase === 'loading' && role === 'playfield' && m && table ? m.typeMedia(playing ?? table, 'playfield', 'Loading') : undefined,
