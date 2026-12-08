@@ -461,6 +461,7 @@ export class HeadsetMenu {
     const dir = this.opts.keyDir;
     if (!dir) return;
     fs.mkdirSync(dir, { recursive: true });
+    // registre-donnees : ignoré — dossier reçu en keyDir : data/vr, déclaré
     fs.writeFileSync(path.join(dir, COMPANION_KEY_FILE), JSON.stringify({ generation, pourquoi: why }, null, 2) + '\n');
     this.opts.log(`Casque : compagnon sous la clé ${companionKeyFolder(generation)} (${why}) : une clé que le runtime n’a jamais recentrée, la même pièce que VPX.`); // i18n-ignore : journal
   }

@@ -16,7 +16,7 @@ import { pathToFileURL } from 'node:url';
 import { accountSummary, copyToOffer, listAccountCopies, parseAccountBundle, readAccountBundle, saveAccountCopy, saveProtection, writeAccountBundle, type AccountBundle, type AccountProtection } from '../account';
 import { avatarPath } from '../avatar';
 import { partOf } from '../backup';
-import { LEVELS_FILE, emptyLevels } from '../levels';
+import { adoptOrphanLevels, LEVELS_FILE, emptyLevels, levelsDir, loadLevels, saveLevels } from '../levels';
 import { normalizeRecoveryWord, parseRecoveryText, playerKeyFromSeed, RECOVERY_CHECK_COUNT, recoveryCheckChoices, recoveryWords, seedFromWords, suggestRecoveryWords } from '../recovery';
 import { RECOVERY_WORDS } from '../recoverywords';
 import { createPlayerKey, type PlayerKey } from '../sharing';
@@ -109,7 +109,7 @@ function account(dir: string, name = 'Kiko', extra: Partial<SocialState> = {}): 
   saveSocial(dir, s);
   fs.mkdirSync(path.dirname(avatarPath(dir, avatar)), { recursive: true });
   fs.writeFileSync(avatarPath(dir, avatar), Buffer.from('image'));
-  fs.writeFileSync(path.join(dir, LEVELS_FILE), JSON.stringify({ ...emptyLevels(), xp: 3450 }));
+  saveLevels(levelsDir(dir), { ...emptyLevels(), xp: 3450 });
   saveProtection(dir, { v: 1, codeNotedAt: T0.toISOString() });
   return s;
 }
@@ -127,6 +127,59 @@ test('le paquet reprend clé, pseudo, niveau, protection et avatar, et se pose a
   writeAccountBundle(b, parseAccountBundle(JSON.parse(JSON.stringify(bundle)))!);
   assert.deepEqual(readAccountBundle(b, { now: T0 }), bundle);
   assert.equal(fs.readFileSync(avatarPath(b, s.avatar!), 'utf8'), 'image');
+  // Le niveau arrive là où le suivi de niveau le lit, et nulle part ailleurs.
+  assert.equal(loadLevels(levelsDir(b)).state.xp, 3450);
+  assert.equal(fs.existsSync(path.join(b, LEVELS_FILE)), false);
+});
+
+const xpOf = (dir: string) => loadLevels(levelsDir(dir)).state.xp;
+const orphan = (dir: string, xp: number) => fs.writeFileSync(path.join(dir, LEVELS_FILE), JSON.stringify({ ...emptyLevels(), xp }));
+
+test('reprendre son propre compte ne fait jamais perdre d’XP ; celui d’un autre ne reçoit pas le niveau d’avant', () => {
+  const a = tmp('cp-niveau-a-');
+  account(a);
+  const bundle = readAccountBundle(a, { now: T0 })!;
+  const { level: _none, ...without } = bundle;
+  // Copie sans niveau, ou plus pauvre que la borne : le niveau reste.
+  writeAccountBundle(a, without);
+  assert.equal(xpOf(a), 3450);
+  saveLevels(levelsDir(a), { ...emptyLevels(), xp: 5000 });
+  writeAccountBundle(a, bundle);
+  assert.equal(xpOf(a), 5000);
+  // Un autre compte : son niveau, ou aucun.
+  const b = tmp('cp-niveau-b-');
+  const other = account(b, 'Autre');
+  orphan(b, 9000);
+  writeAccountBundle(b, bundle, { previousKey: other.key.publicKey });
+  assert.equal(xpOf(b), 3450);
+  assert.equal(fs.existsSync(path.join(b, LEVELS_FILE)), false);
+  writeAccountBundle(b, without, { previousKey: other.key.publicKey });
+  assert.equal(xpOf(b), 0);
+});
+
+test('le niveau resté à l’ancien emplacement est repris dans amis, le plus riche gardé', () => {
+  const dir = tmp('cp-niveau-orphelin-');
+  const old = path.join(dir, LEVELS_FILE);
+  orphan(dir, 800);
+  assert.equal(readAccountBundle(dir), undefined);
+  assert.equal(adoptOrphanLevels(dir), 'adopted');
+  assert.equal(xpOf(dir), 800);
+  assert.equal(fs.existsSync(old), false);
+  orphan(dir, 200);
+  assert.equal(adoptOrphanLevels(dir), 'discarded');
+  assert.equal(xpOf(dir), 800);
+  orphan(dir, 4000);
+  saveSocial(dir, newSocialState(T0));
+  assert.equal((readAccountBundle(dir)!.level as { xp: number }).xp, 4000, 'le paquet emporte le plus riche');
+  assert.equal(adoptOrphanLevels(dir), 'adopted');
+  assert.equal(xpOf(dir), 4000);
+  // Un niveau d'une version plus récente, ou un orphelin illisible : rien n'est touché.
+  fs.writeFileSync(path.join(levelsDir(dir), LEVELS_FILE), '{"v":99}');
+  orphan(dir, 9000);
+  assert.equal(adoptOrphanLevels(dir), undefined);
+  assert.equal(fs.existsSync(old), true);
+  fs.writeFileSync(old, 'abîmé');
+  assert.equal(adoptOrphanLevels(dir), undefined);
 });
 
 test('le paquet léger laisse l’annuaire, qui se reremplit seul', () => {
@@ -161,7 +214,7 @@ test('tout ce qui fait le compte entre dans une sauvegarde « Réglages et score
   const { accountPaths } = (await import(pathToFileURL(path.join(REPO_ROOT, 'app', 'dist', 'account-delete.js')).href)) as { accountPaths(dataDir: string): string[] };
   const root = path.join(os.tmpdir(), 'racine');
   const data = path.join(root, 'data');
-  const rels = [...accountPaths(data), path.join(data, LEVELS_FILE), path.join(data, 'compte.json')].map((p) => path.relative(root, p).split(path.sep).join('/'));
+  const rels = [...accountPaths(data), path.join(levelsDir(data), LEVELS_FILE), path.join(data, 'compte.json')].map((p) => path.relative(root, p).split(path.sep).join('/'));
   for (const rel of rels) {
     // Un dossier (les avatars) : un fichier nommé comme ceux qu'il garde.
     const probe = rel.endsWith('avatars') ? `${rel}/${'c'.repeat(64)}.png` : rel;

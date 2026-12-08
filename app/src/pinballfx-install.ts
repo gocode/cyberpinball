@@ -65,6 +65,7 @@ export function detectPinballFx(): PinballFxInstall | undefined {
   const epic = epicDataDir();
   return findPinballFx({
     ...(steam ? { steamDir: steam } : {}),
+    // registre-donnees : ignoré — dossier de données du lanceur Epic, pas le nôtre
     ...(epic ? { epicManifestsDir: path.join(epic, 'Data', 'Manifests') } : {}),
   });
 }

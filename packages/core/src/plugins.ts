@@ -86,6 +86,7 @@ export function signPlugin(dir: string, info: Omit<PluginManifest, 'files' | 'ap
   if (problem) throw new Error(`plugin: ${problem}`);
   const text = JSON.stringify(manifest, null, 2);
   const signature = sign(null, Buffer.from(text, 'utf8'), createPrivateKey(privateKeyPem)).toString('base64');
+  // registre-donnees : ignoré — dossier d'une extension à signer
   fs.writeFileSync(path.join(dir, PLUGIN_FILE), JSON.stringify({ format: 1, manifest: text, signature }, null, 2) + '\n', 'utf8');
   return manifest;
 }

@@ -370,6 +370,7 @@ import {
   accountCopiesDir,
   RELAY_ORIGIN,
   writeAccountBundle,
+  accountKey,
   type AccountCopy,
   applyPinballFxRotation,
   applyPinballFxCabinet,
@@ -4631,8 +4632,9 @@ const accountMenu = createAccountMenu({
     accountService.stop();
     await socialNet.stop();
     chatService.stop();
+    const previousKey = accountKey(loc.dataDir);
     eraseAccountFiles(loc.dataDir);
-    writeAccountBundle(loc.dataDir, bundle);
+    writeAccountBundle(loc.dataDir, bundle, { previousKey });
     freezeWrites([loc.root ?? loc.dataDir, loc.dataDir], [path.join(loc.dataDir, 'logs')]);
     console.log('Mon compte : compte repris, redémarrage'); // i18n-ignore : journal
     relaunchMenu();

@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.4 · 2026-12-08
+
+- My account: your level and XP are now really part of the rescue copy and the vault, and come back when you restore your account. A level left aside by an earlier restore is recovered at startup.
+- Backups: avatar pictures, listed but never actually copied, are now included.
+
 ### 0.2.7-essai.2 · 2026-12-08
 
 - Rule sheets in your language: the sheet shows in the interface language when it exists, otherwise in another language, which is then shown under the title (for example "in French"). A sheet not reviewed yet also says so under the title.

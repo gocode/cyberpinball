@@ -28,6 +28,7 @@ import { Transform } from 'node:stream';
 import { renameWithRetryAsync, writeFileAtomic } from './atomicwrite';
 import { isAvatarFileName } from './avatar';
 import { chatFile } from './chat';
+import { nearestDataEntry } from './data-files';
 import { movePath, safeName, samePath, trashDirFor } from './fileops';
 import { t } from './i18n';
 import { SOCIAL_FILE } from './social';
@@ -126,21 +127,17 @@ export function partOf(rel: string): BackupPart | undefined {
       return 'cabinet';
     case 'data': {
       const sub = parts[1]?.toLowerCase() ?? '';
+      // La partie de chaque fichier est dite au registre (data-files.ts).
       if (parts.length > 2) {
-        // Amis : records, historique, réglages ; ce qu'un ami a envoyé (recus, tables) se redemande.
-        if (sub === 'amis') return ['recus', 'tables'].includes(parts[2]?.toLowerCase() ?? '') ? undefined : 'friends';
         // Avatars (avatar.ts) : le sien, que rien d'autre ne garde, et ceux des amis ; jamais le dossier de recadrage.
-        if (sub === 'avatars') return parts.length === 3 && isAvatarFileName(parts[2]) ? 'friends' : undefined;
-        if (sub === 'enregistrements') return 'vpx';
-        // cache, logs, backups (anciens VPinballX.ini), staging, sauvegardes, restauration, adblock (listes retéléchargées)…
-        return undefined;
+        if (sub === 'avatars' && (parts.length !== 3 || !isAvatarFileName(parts[2]))) return undefined;
+        return nearestDataEntry(parts.slice(1).join('/'))?.entry.backup;
       }
-      if (sub === 'social.json') return 'friends';
-      // Tableau des scores daté de chaque table (scoreboard.ts) : avec les records des tables.
-      if (sub === 'scores.json') return 'scores';
-      if (/^cabinet.*\.json$/.test(sub) || sub === 'vpx-owned.json' || sub === 'borne.json') return 'cabinet';
-      // Propres à ce PC : téléchargements en cours, mise à jour en attente, orientation d'origine de ses écrans.
-      if (sub.startsWith('sauvegardes') || sub.startsWith('restauration') || ['telechargements.json', 'mise-a-jour.json', 'orientation-ecrans.json'].includes(sub)) return undefined;
+      const declared = nearestDataEntry(sub);
+      if (declared?.exact) return declared.entry.backup;
+      // Non déclaré (fichier mis de côté, ou d'une version plus récente) : un .json reste un réglage.
+      if (/^cabinet.*\.json$/.test(sub)) return 'cabinet';
+      if (sub.startsWith('sauvegardes') || sub.startsWith('restauration')) return undefined;
       return sub.endsWith('.json') ? 'settings' : undefined;
     }
     case 'tables': {
@@ -246,6 +243,7 @@ export async function scanRoot(root: string, wanted: Iterable<BackupPart>, dataD
  */
 export function rootPath(root: string, dataDir: string, rel: string): string {
   const parts = rel.split('/');
+  // registre-donnees : ignoré — chemin de sauvegarde relu, déjà trié par partOf
   return parts[0] === 'data' ? path.join(dataDir, ...parts.slice(1)) : path.join(root, ...parts);
 }
 
@@ -255,8 +253,9 @@ function dirMayHold(rel: string, parts: ReadonlySet<BackupPart>, depth: number):
   const [top] = segs;
   if (top === 'data') {
     if (depth !== 2) return true;
-    const sub = segs[1];
-    return (sub === 'amis' && parts.has('friends')) || (sub === 'enregistrements' && parts.has('vpx'));
+    // Les dossiers que le registre met dans une partie (amis, avatars, enregistrements).
+    const part = nearestDataEntry(segs[1] ?? '')?.entry.backup;
+    return part !== undefined && parts.has(part);
   }
   if (top === 'tables' || top === 'pinmame') {
     if (parts.has('tables')) return !(top === 'tables' && segs[2] === 'cache' && depth === 3);

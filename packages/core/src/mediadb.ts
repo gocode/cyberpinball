@@ -246,6 +246,7 @@ export async function refreshMediaDb(downloadsDir: string, opts: MediaDbRefreshO
     const text = response.text;
     if (!parseMediaDbIndex(JSON.parse(text), source)) throw new Error(t('l’index téléchargé n’a pas le format attendu'));
     fs.mkdirSync(downloadsDir, { recursive: true });
+    // registre-donnees : ignoré — index dans <racine>/downloads, hors des données
     writeFileAtomic(file, text);
     writeJsonAtomic(path.join(downloadsDir, META_FILE), {
       etag: response.headers.get('etag') ?? undefined,

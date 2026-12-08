@@ -7,7 +7,6 @@
 //
 // Sans electron à l'exécution : les tests chargent ce module avec un réseau d'essai.
 
-import * as path from 'node:path';
 import {
   badgeDefinition,
   badgeGains,
@@ -26,6 +25,8 @@ import {
   tierOf,
   TIER_IDS,
   liveGains,
+  adoptOrphanLevels,
+  levelsDir,
   loadLevels,
   longestDay,
   noteStanding,
@@ -134,7 +135,12 @@ export function startMomentShown(env: NodeJS.ProcessEnv = process.env): boolean 
 
 export function createLevelTracker(host: LevelTrackerHost): LevelTracker {
   const now = () => host.now?.() ?? new Date();
-  const dir = path.join(host.dataDir, 'amis');
+  const dir = levelsDir(host.dataDir);
+  try {
+    if (adoptOrphanLevels(host.dataDir) === 'adopted') host.log('Niveau : repris du fichier laissé par une reprise de compte.'); // i18n-ignore : journal
+  } catch (e) {
+    host.log(`Niveau : reprise de l'ancien fichier impossible (${(e as Error).message}).`); // i18n-ignore : journal
+  }
   const loaded = loadLevels(dir, now());
   if (loaded.setAside) host.log(`Niveau : fichier illisible, mis de côté (${loaded.setAside}) ; niveau recalculé sur l'historique.`); // i18n-ignore : journal
   const frozen = loaded.newer === true;

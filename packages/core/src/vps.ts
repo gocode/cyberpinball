@@ -346,6 +346,7 @@ export async function refreshVpsDb(downloadsDir: string, opts: VpsRefreshOptions
       throw new Error(t('la base téléchargée n’a pas le format attendu'));
     }
     fs.mkdirSync(downloadsDir, { recursive: true });
+    // registre-donnees : ignoré — base VPS dans <racine>/downloads, hors des données
     writeFileAtomic(file, text);
     writeMeta(downloadsDir, { lastUpdated, downloadedAt: now.toISOString(), checkedAt: now.toISOString() });
     return { status: 'updated' };
@@ -365,6 +366,7 @@ function readMeta(downloadsDir: string): Meta {
 
 function writeMeta(downloadsDir: string, meta: Meta): void {
   fs.mkdirSync(downloadsDir, { recursive: true });
+  // registre-donnees : ignoré — base VPS dans <racine>/downloads, hors des données
   writeFileAtomic(path.join(downloadsDir, META_FILE), JSON.stringify(meta, null, 2) + '\n');
 }
 
