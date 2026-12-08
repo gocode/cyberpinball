@@ -1,9 +1,8 @@
 // Mode d'essai de VPX (app/src/vpx-essai.ts, vpx-essai-menu.ts) : basculer sur la même installation entre le VPX de
 // Cyber Pinball et une préversion décrite dans le manifeste (« trial »), réglages de VPX à part, jonction « current »
-// intacte, réservé aux postes de développement et au canal d'essai privé, scores gardés sur la borne.
+// intacte, ouvert à tous en option, mémoires des ROM et réglages de table à part, scores gardés sur la borne.
 
 import assert from 'node:assert/strict';
-import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -11,6 +10,7 @@ import { test } from 'node:test';
 import { REPO_ROOT } from './i18n-scan';
 import { SYSTEM_GROUPS, systemPathOf } from '../systemmenu';
 import { componentPaths } from '../locations';
+import { findTableIni, setTableIniProfile } from '../vpx-settings';
 
 interface Entry {
   id: string;
@@ -22,17 +22,17 @@ interface Entry {
 }
 const essai = require(path.join(REPO_ROOT, 'app', 'dist', 'vpx-essai.js')) as {
   trialVpxEntries(manifest?: Entry[]): Entry[];
-  trialVpxAllowed(devKey: { nom: string } | undefined): boolean;
   readTrialChoice(dataDir: string): string | undefined;
   writeTrialChoice(dataDir: string, version: string | undefined): void;
   trialIniDir(baseIni: string, version: string): string;
   seedTrialIni(baseIni: string, version: string): string;
-  trialVpxInUse(root: string, dataDir: string, opts: { allowed: boolean; manifest?: Entry[] }): { version: string; dir: string; trial: boolean } | undefined;
+  trialProfileName(version: string): string;
+  importOwnSettings(baseIni: string, version: string, tablesDir: string | undefined): number;
+  trialVpxInUse(root: string, dataDir: string, opts?: { manifest?: Entry[] }): { version: string; dir: string; trial: boolean } | undefined;
 };
 const installer = require(path.join(REPO_ROOT, 'packages', 'installer', 'dist', 'index.js')) as {
   findComponent(id: string): Entry;
   loadManifest(): Entry[];
-  findLocalArchive(component: Entry, dirs: string[]): Promise<string | undefined>;
 };
 
 const tmp = (prefix: string) => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -45,19 +45,17 @@ test('le manifeste : la version d’essai existe, findComponent garde le VPX de 
   assert.equal(installer.loadManifest().find((c) => c.id === 'vpx')!.trial, undefined, 'le VPX de Cyber Pinball reste en tête du manifeste');
 });
 
-test('permis seulement avec la clé développeur de la machine, jamais par le seul lancement depuis les sources', () => {
-  assert.equal(essai.trialVpxAllowed({ nom: 'PinCab' }), true);
-  assert.equal(essai.trialVpxAllowed(undefined), false);
-  const paths = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'paths.ts'), 'utf8');
-  assert.match(paths, /return trialVpxAllowed\(devKeyHere\(\)\);/);
-  assert.doesNotMatch(fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'vpx-essai.ts'), 'utf8'), /loadPrivateChannel|installed/, 'ni le canal d’essai, ni le lancement depuis les sources');
+test('ouvert à tous mais jamais par défaut : sans choix du joueur, le VPX de Cyber Pinball', () => {
+  assert.equal(essai.trialVpxInUse(tmp('cp-essai-racine-'), tmp('cp-essai-data-')), undefined);
+  const src = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'vpx-essai.ts'), 'utf8');
+  assert.doesNotMatch(src, /loadPrivateChannel|devKey/, 'ni canal d’essai ni clé développeur');
 });
 
 test('le choix : écrit, relu, retiré', () => {
   const data = tmp('cp-essai-');
   assert.equal(essai.readTrialChoice(data), undefined);
-  essai.writeTrialChoice(data, '10.9.0-6948');
-  assert.equal(essai.readTrialChoice(data), '10.9.0-6948');
+  essai.writeTrialChoice(data, '10.9.0-7267');
+  assert.equal(essai.readTrialChoice(data), '10.9.0-7267');
   essai.writeTrialChoice(data, undefined);
   assert.equal(essai.readTrialChoice(data), undefined);
   fs.writeFileSync(path.join(data, 'vpx-essai.json'), '{ cassé');
@@ -70,48 +68,51 @@ test('réglages de VPX à part : copiés au premier passage, jamais écrasés en
   fs.writeFileSync(base, '[Player]\r\nBGSet = 1\r\n');
   fs.writeFileSync(path.join(config, 'Salon.ini'), '[Player]\r\nBGSet = 2\r\n');
   fs.writeFileSync(path.join(config, 'notes.txt'), 'pas un ini');
-  const dir = essai.seedTrialIni(base, '10.9.0-6948');
+  const dir = essai.seedTrialIni(base, '10.9.0-7267');
   assert.equal(dir, path.join(config, 'vpx-10.9'));
   assert.deepEqual(fs.readdirSync(dir).sort(), ['Salon.ini', 'VPinballX.ini']);
   fs.writeFileSync(path.join(dir, 'VPinballX.ini'), '[Player]\r\nBGSet = 0\r\n');
   fs.writeFileSync(base, '[Player]\r\nBGSet = 1\r\nAutre = 1\r\n');
-  essai.seedTrialIni(base, '10.9.0-6948');
-  assert.equal(fs.readFileSync(path.join(dir, 'VPinballX.ini'), 'utf8'), '[Player]\r\nBGSet = 0\r\n', 'la version d’essai garde ses réglages');
+  essai.seedTrialIni(base, '10.9.0-7267');
+  const kept = fs.readFileSync(path.join(dir, 'VPinballX.ini'), 'utf8');
+  assert.match(kept, /^\[Player\]\r\nBGSet = 0\r\n/, 'la version d’essai garde ses réglages');
+  assert.doesNotMatch(kept, /Autre/);
   assert.equal(fs.readFileSync(base, 'utf8'), '[Player]\r\nBGSet = 1\r\nAutre = 1\r\n', 'et ne touche jamais à ceux de l’autre version');
 });
 
-test('version d’essai utilisée seulement si choisie, permise, décrite et installée', () => {
+test('version d’essai utilisée seulement si choisie, décrite et installée', () => {
   const root = tmp('cp-essai-racine-');
   const data = tmp('cp-essai-data-');
   const entry: Entry = { id: 'vpx', version: '10.9.0-1', trial: true, installDir: 'emulators/vpx', sha256: '', size: 0 };
   const manifest = [{ ...entry, version: '10.8.1-1', trial: undefined }, entry];
-  const use = (allowed = true) => essai.trialVpxInUse(root, data, { allowed, manifest });
+  const use = () => essai.trialVpxInUse(root, data, { manifest });
   assert.equal(use(), undefined, 'aucun choix');
   essai.writeTrialChoice(data, '10.9.0-1');
   assert.equal(use(), undefined, 'pas encore installée');
   const dir = componentPaths(root, 'emulators/vpx', '10.9.0-1').version;
   fs.mkdirSync(dir, { recursive: true });
   assert.deepEqual(use(), { version: '10.9.0-1', entry, dir, trial: true });
-  assert.equal(use(false), undefined, 'poste d’un joueur : le fichier de choix est ignoré');
   essai.writeTrialChoice(data, '10.9.0-2');
   assert.equal(use(), undefined, 'version que le manifeste ne décrit plus');
 });
 
-test('archive de la version d’essai retrouvée à sa taille et à son empreinte, quel que soit son nom', async () => {
-  const dir = tmp('cp-essai-dl-');
-  const content = Buffer.from('archive de VPX');
-  fs.writeFileSync(path.join(dir, 'autre.zip'), Buffer.from('autre chose !'));
-  fs.writeFileSync(path.join(dir, 'VPinballX (1).zip'), content);
-  const entry: Entry = { id: 'vpx', version: '10.9.0-1', trial: true, installDir: 'emulators/vpx', size: content.length, sha256: crypto.createHash('sha256').update(content).digest('hex') };
-  assert.equal(await installer.findLocalArchive(entry, [path.join(dir, 'absent'), dir]), path.join(dir, 'VPinballX (1).zip'));
-  assert.equal(await installer.findLocalArchive({ ...entry, sha256: '0'.repeat(64) }, [dir]), undefined);
+test('la version d’essai se télécharge directement, empreinte vérifiée, sans passer par un compte', () => {
+  for (const e of essai.trialVpxEntries()) {
+    assert.match((e as Entry & { url: string }).url, /^https:\/\/github\.com\/vpinball\/vpinball\/releases\/download\//, 'une release publique, jamais un artefact de la CI');
+    assert.notEqual((e as Entry & { distribution: string }).distribution, 'manual');
+    assert.match(e.sha256, /^[0-9a-f]{64}$/);
+    assert.ok(e.size > 0);
+  }
 });
 
-test('menu système : « VPX d’essai » dans Borne, fourni seulement quand le mode est permis', () => {
+test('menu système : « VPX d’essai (bêta) » dans Borne, proposé à tous avec son avertissement', () => {
   assert.ok(Object.values(SYSTEM_GROUPS).some((g) => (g.entries as readonly string[]).includes('vpx-trial')));
   assert.ok(systemPathOf('vpx-trial'));
   const frontend = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
-  assert.match(frontend, /if \(trialVpxAllowedHere\(\)\) \{\s*library\.provideSystemItem\('vpx-trial'/);
+  assert.match(frontend, /^library\.provideSystemItem\('vpx-trial'/m);
+  const menu = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'vpx-essai-menu.ts'), 'utf8');
+  assert.match(menu, /préversion de VPX/);
+  assert.match(menu, /ne sont pas publiés/);
 });
 
 test('scores faits avec le VPX d’essai : jamais publiés dans les classements', () => {
@@ -123,4 +124,98 @@ test('scores faits avec le VPX d’essai : jamais publiés dans les classements'
 test('la jonction « current » n’est jamais repointée vers la version d’essai', () => {
   const src = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'vpx-essai-menu.ts'), 'utf8');
   for (const m of src.matchAll(/installComponent\(([^;]*)\);/g)) assert.match(m[1]!, /activate: false/);
+});
+
+const memoire = require(path.join(REPO_ROOT, 'app', 'dist', 'vpx-essai-memoire.js')) as {
+  trialMemoryStore(dataDir: string, version: string): string;
+  lendTrialMemory(store: string, pinmameDirs: string[]): void;
+  returnTrialMemory(store: string): number;
+  recoverTrialMemory(dataDir: string, log: (line: string) => void): void;
+};
+const write = (file: string, text: string) => {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+};
+const read = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : undefined);
+
+test('mémoire des ROM : chaque version garde la sienne, partie après partie', () => {
+  const data = tmp('cp-essai-mem-');
+  const pinmame = path.join(tmp('cp-essai-table-'), 'pinmame');
+  const nv = path.join(pinmame, 'nvram', 'rom_a.nv');
+  const neuf = path.join(pinmame, 'cfg', 'rom_a.cfg');
+  write(nv, 'officiel 1');
+  const store = memoire.trialMemoryStore(data, '10.9.0-7267');
+  memoire.lendTrialMemory(store, [pinmame, pinmame]);
+  assert.equal(read(nv), 'officiel 1', 'premier essai : on part de la mémoire en place');
+  write(nv, 'essai 1');
+  write(neuf, 'essai cfg');
+  assert.equal(memoire.returnTrialMemory(store), 2);
+  assert.equal(read(nv), 'officiel 1');
+  assert.equal(read(neuf), undefined, 'un fichier créé par l’essai ne reste pas');
+  write(nv, 'officiel 2');
+  memoire.lendTrialMemory(store, [pinmame]);
+  assert.equal(read(nv), 'essai 1');
+  assert.equal(read(neuf), 'essai cfg');
+  memoire.returnTrialMemory(store);
+  assert.equal(read(nv), 'officiel 2');
+  assert.equal(memoire.returnTrialMemory(store), 0, 'sans prêt en cours, rien');
+});
+
+test('mémoire des ROM : après une coupure en partie, la reprise rend l’habituelle sans rien perdre', () => {
+  const data = tmp('cp-essai-mem-');
+  const pinmame = path.join(tmp('cp-essai-table-'), 'pinmame');
+  const nv = path.join(pinmame, 'nvram', 'rom_a.nv');
+  write(nv, 'officiel');
+  const store = memoire.trialMemoryStore(data, '10.9.0-7267');
+  memoire.lendTrialMemory(store, [pinmame]);
+  write(nv, 'essai coupé');
+  const lines: string[] = [];
+  memoire.recoverTrialMemory(data, (l) => lines.push(l));
+  assert.equal(read(nv), 'officiel');
+  assert.equal(lines.length, 1);
+  memoire.lendTrialMemory(store, [pinmame]);
+  assert.equal(read(nv), 'essai coupé');
+  memoire.returnTrialMemory(store);
+});
+
+test('réglages de table : l’essai a son fichier, le fichier habituel ne bouge pas', () => {
+  const folder = tmp('cp-essai-table-');
+  const table = path.join(folder, 'Table 1.2.vpx');
+  const own = path.join(folder, 'Table 1.2.ini');
+  write(own, '[Player]\r\nBGSet = 1\r\n');
+  try {
+    setTableIniProfile(essai.trialProfileName('10.9.0-7267'));
+    const found = findTableIni(table);
+    assert.equal(found.path, path.join(folder, 'Table 1.2.vpx109.ini'));
+    assert.equal(read(found.path), read(own), 'créé d’après l’habituel : VPX n’écrit alors plus dans celui-ci');
+    write(found.path, 'essai');
+    assert.equal(findTableIni(table).path, found.path);
+    assert.equal(read(found.path), 'essai', 'jamais écrasé ensuite');
+    assert.equal(findTableIni(path.join(folder, 'Autre.vpx')).path, path.join(folder, 'Autre.vpx109.ini'));
+  } finally {
+    setTableIniProfile('');
+  }
+  assert.equal(findTableIni(table).path, own);
+});
+
+test('reprendre les réglages : VPinballX.ini et .ini de table recopiés, l’ancien état gardé', () => {
+  const config = tmp('cp-essai-config-');
+  const base = path.join(config, 'VPinballX.ini');
+  write(base, '[Player]\r\nBGSet = 1\r\n');
+  const dir = essai.seedTrialIni(base, '10.9.0-7267');
+  const trial = path.join(dir, 'VPinballX.ini');
+  assert.match(read(trial)!, /ProfileName = .vpx109/);
+  assert.doesNotMatch(read(base)!, /ProfileName/, 'le VPX de Cyber Pinball n’a pas de profil');
+  write(trial, '[Player]\r\nBGSet = 2\r\n');
+  const tables = tmp('cp-essai-tables-');
+  const own = path.join(tables, 'T', 'T.ini');
+  const beta = path.join(tables, 'T', 'T.vpx109.ini');
+  write(own, 'habituel');
+  write(beta, 'essai');
+  assert.equal(essai.importOwnSettings(base, '10.9.0-7267', tables), 1);
+  assert.match(read(trial)!, /BGSet = 1/);
+  assert.match(read(trial)!, /ProfileName = .vpx109/);
+  assert.equal(read(beta), undefined);
+  assert.equal(read(`${beta}.avant-import`), 'essai');
+  assert.equal(read(own), 'habituel');
 });

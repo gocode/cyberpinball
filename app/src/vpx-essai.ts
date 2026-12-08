@@ -3,18 +3,20 @@
 //
 // - Chaque version vit dans son dossier (emulators\vpx\<version>) ; la jonction « current » reste
 //   sur le VPX de Cyber Pinball : le pare-feu, l'installeur et un retour arrière n'en dépendent pas.
-// - Le choix tient dans <données>\vpx-essai.json ({ "version": "10.9.0-6948" }) : présent, les
+// - Le choix tient dans <données>\vpx-essai.json ({ "version": "10.9.0-7267" }) : présent, les
 //   parties lancent la version d'essai ; absent, le VPX de Cyber Pinball. Changer de mode
 //   redémarre Cyber Pinball : tout ce qui lit la version au démarrage la relit.
 // - La version d'essai a ses propres VPinballX.ini (dossier vpx-<majeure.mineure> à côté du
 //   VPinballX.ini habituel), créés d'après ceux du VPX de Cyber Pinball au premier passage : elle
-//   ne réécrit jamais ceux de l'autre version. Les tables, médias, ROM et réglages du front-end
-//   restent partagés.
-// - Réservé à qui maintient Cyber Pinball : seulement sur une machine qui a sa clé développeur signée
-//   (devkey.ts, cle-developpeur.ts). Ailleurs, même lancé depuis les sources, le fichier de choix est ignoré.
+//   ne réécrit jamais ceux de l'autre version. Ses réglages de table vivent dans Table.vpx109.ini
+//   (profil de VPX 10.9), la mémoire des ROM est prêtée le temps de chaque partie (vpx-essai-memoire.ts),
+//   et elle range les scores des tables sans ROM dans user\VPReg.ini, que la 10.8.1 ignore.
+//   Les tables, médias, ROM et réglages du front-end restent partagés.
+// - Ouvert à tout joueur, en bêta, sur son choix seulement : le VPX de Cyber Pinball reste celui par
+//   défaut, et les scores faits avec la version d'essai ne sont jamais publiés (frontend.ts).
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { componentPaths, readJsonFile, renameWithRetry, writeFileAtomic, type Locations } from '@cyberpinball/core';
+import { componentPaths, IniDocument, readJsonFile, renameWithRetry, writeFileAtomic, type Locations } from '@cyberpinball/core';
 import { activeComponent, loadManifest, type Component } from '@cyberpinball/installer';
 
 export const TRIAL_CHOICE_FILE = 'vpx-essai.json';
@@ -22,14 +24,6 @@ export const TRIAL_CHOICE_FILE = 'vpx-essai.json';
 /** Les versions d'essai de VPX que le manifeste décrit. */
 export function trialVpxEntries(manifest: Component[] = loadManifest()): Component[] {
   return manifest.filter((c) => c.id === 'vpx' && c.trial === true);
-}
-
-/**
- * Le mode d'essai est-il permis sur ce poste ? Seulement avec une clé développeur valable pour cette
- * machine (signée par la clé de publication) ; jamais chez un joueur, même lancé depuis les sources.
- */
-export function trialVpxAllowed(devKey: { nom: string } | undefined): boolean {
-  return devKey !== undefined;
 }
 
 /** La version d'essai choisie dans le fichier de choix, ou undefined (mode habituel). */
@@ -68,7 +62,30 @@ export function trialIniDir(baseIni: string, version: string): string {
  */
 export function seedTrialIni(baseIni: string, version: string): string {
   const dir = trialIniDir(baseIni, version);
-  if (fs.existsSync(dir)) return dir;
+  if (!fs.existsSync(dir)) copyIniFiles(baseIni, dir);
+  writeTrialProfile(dir, version);
+  return dir;
+}
+
+/** « .vpx109 » : suffixe des .ini de table de la version d'essai (Table.vpx109.ini). */
+export function trialProfileName(version: string): string {
+  return `.vpx${version.split(/[.-]/).slice(0, 2).join('')}`;
+}
+
+/** Pose le profil de table dans chaque .ini d'essai, y compris ceux créés après le premier passage. */
+function writeTrialProfile(dir: string, version: string): void {
+  const profile = trialProfileName(version);
+  for (const name of fs.readdirSync(dir)) {
+    if (!/\.ini$/i.test(name)) continue;
+    const file = path.join(dir, name);
+    const doc = IniDocument.parse(fs.readFileSync(file, 'utf8'));
+    if (doc.get('Global', 'ProfileName') === profile) continue;
+    doc.set('Global', 'ProfileName', profile);
+    writeFileAtomic(file, doc.toString());
+  }
+}
+
+function copyIniFiles(baseIni: string, dir: string): void {
   const staging = `${dir}.creation`;
   fs.rmSync(staging, { recursive: true, force: true });
   fs.mkdirSync(staging, { recursive: true });
@@ -81,7 +98,33 @@ export function seedTrialIni(baseIni: string, version: string): string {
     }
   }
   renameWithRetry(staging, dir);
-  return dir;
+}
+
+/** Les .ini de table d'un profil, à toute profondeur utile sous le dossier des tables. */
+function profileTableInis(folder: string, suffix: string, depth = 3): string[] {
+  if (!fs.existsSync(folder)) return [];
+  return fs.readdirSync(folder, { withFileTypes: true }).flatMap((e) => {
+    const full = path.join(folder, e.name);
+    if (e.isDirectory()) return depth > 0 ? profileTableInis(full, suffix, depth - 1) : [];
+    return e.name.toLowerCase().endsWith(suffix) ? [full] : [];
+  });
+}
+
+/**
+ * « Reprendre les réglages » : la version d'essai repart de ceux du VPX de Cyber Pinball. Les
+ * VPinballX.ini d'essai sont recopiés, ses .ini de table mis de côté (ils seront recréés d'après les
+ * habituels à leur prochain usage). L'ancien état reste en « .avant-import ». Rien n'est touché côté
+ * VPX de Cyber Pinball, ni la mémoire des ROM. Renvoie le nombre de tables concernées.
+ */
+export function importOwnSettings(baseIni: string, version: string, tablesDir: string | undefined): number {
+  const dir = trialIniDir(baseIni, version);
+  const aside = `${dir}.avant-import`;
+  fs.rmSync(aside, { recursive: true, force: true });
+  if (fs.existsSync(dir)) renameWithRetry(dir, aside);
+  seedTrialIni(baseIni, version);
+  const inis = tablesDir ? profileTableInis(tablesDir, `${trialProfileName(version)}.ini`) : [];
+  for (const file of inis) renameWithRetry(file, `${file}.avant-import`);
+  return inis.length;
 }
 
 export interface VpxInUse {
@@ -94,11 +137,10 @@ export interface VpxInUse {
 }
 
 /**
- * La version d'essai à utiliser, si le mode est choisi, permis, décrit par le manifeste et installé.
+ * La version d'essai à utiliser, si le mode est choisi, décrit par le manifeste et installé.
  * Sinon undefined : on reste sur le VPX de Cyber Pinball.
  */
-export function trialVpxInUse(root: string, dataDir: string, opts: { allowed: boolean; manifest?: Component[] }): VpxInUse | undefined {
-  if (!opts.allowed) return undefined;
+export function trialVpxInUse(root: string, dataDir: string, opts: { manifest?: Component[] } = {}): VpxInUse | undefined {
   const version = readTrialChoice(dataDir);
   if (!version) return undefined;
   const entry = trialVpxEntries(opts.manifest).find((c) => c.version === version);
@@ -109,7 +151,7 @@ export function trialVpxInUse(root: string, dataDir: string, opts: { allowed: bo
 }
 
 /** La version de VPX que les parties lancent : celle d'essai si elle s'applique, sinon la version active. */
-export function vpxInUse(loc: Locations, opts: { allowed: boolean; manifest?: Component[] }): VpxInUse | undefined {
+export function vpxInUse(loc: Locations, opts: { manifest?: Component[] } = {}): VpxInUse | undefined {
   if (!loc.root) return undefined;
   const trial = trialVpxInUse(loc.root, loc.dataDir, opts);
   if (trial) return trial;

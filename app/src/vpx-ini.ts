@@ -5,9 +5,12 @@
 // comme les écrans. Chaque configuration de borne a son VPinballX.ini : celle qui
 // correspond aux écrans branchés est reconnue avant chaque synchronisation.
 
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
   cabinetJoystickHids,
+  mirrorRenamedVpxActions,
+  writeFileAtomic,
   configIniPath,
   FRONT_REAR_VPX_PATCH,
   findGlobalDmdFolders,
@@ -32,6 +35,7 @@ import { dmdServerForVpx } from './dmd-server';
 import { dmdHolderNames, withPin2dmdProbe } from './pin2dmd-probe';
 import { backupDir, locations, vpxInstall } from './paths';
 import { vpxCorrigeInPlace } from './vpx-corrige';
+import { vpxInUse } from './vpx-essai';
 
 export type VpxIniSync = VpxSyncWrite;
 
@@ -51,7 +55,7 @@ export function syncVpxIni(
   const root = loc.root;
   const scoreview = scoreViewLayouts(loc, dataDir);
   const folders = { ...(root ? findGlobalDmdFolders(root) : {}), ...(scoreview && { scoreview }) };
-  return writeVpxSync(
+  const result = writeVpxSync(
     dataDir,
     iniPath,
     cabinet,
@@ -60,6 +64,16 @@ export function syncVpxIni(
     { overwriteManual, audio, frontRearSound: vpxFrontRearSound(loc), usb: usbDevices(), dmdServer: dmdServerForVpx(), dmdHolders: dmdHolderNames(), vpxLog: readVpxLogTail(vpxLogPath(loc)), folders, dof: readDof(loc), hidNames: cabinetJoystickHids(cabinet), only },
     backupDir(dataDir),
   );
+  mirrorTrialActions(loc, iniPath);
+  return result;
+}
+
+/** VPX d'essai 10.9.0 : les actions qu'il a renommées reçoivent les mêmes boutons sous leur nouveau nom. */
+function mirrorTrialActions(loc: Locations, iniPath: string): void {
+  const used = vpxInUse(loc);
+  if (!used?.trial || !used.version.startsWith('10.9.') || !fs.existsSync(iniPath)) return;
+  const text = mirrorRenamedVpxActions(fs.readFileSync(iniPath, 'utf8'));
+  if (text !== undefined) writeFileAtomic(iniPath, text);
 }
 
 /**

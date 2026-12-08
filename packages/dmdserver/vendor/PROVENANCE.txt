@@ -20,9 +20,10 @@ Une autre version de VPX demande sa ligne dans src/empreintes.h : l'empreinte qu
 « node scripts/dmdserver.mjs --verifier --vpx <VPX> » (code 6 tant qu'elle manque) et le commit de libdmdutil
 qu'elle épingle (LIBDMDUTIL_SHA de platforms/config.sh de VPX). Le serveur n'accepte que les DLL du commit de ces
 en-têtes (kVendorLibdmdutil, 3485e2e) : pour un autre commit, recopier ces en-têtes à ce commit, refaire
-dmdutil64.def, changer kVendorLibdmdutil, puis relancer cette même commande. VPX 10.9.0 (28919b5df, mode d'essai)
-épingle libdmdutil 6b8f711, dont Config.h, DMD.h et DMDServer.h diffèrent de 3485e2e : sa ligne attend son
-empreinte, et sa DLL reste refusée tant que le serveur n'est pas construit aussi sur ces en-têtes-là.
+dmdutil64.def, changer kVendorLibdmdutil, puis relancer cette même commande. VPX 10.9.0-7267 (bêta de « VPX
+d’essai ») épingle libdmdutil 6b8f711, dont Config.h, DMD.h et DMDServer.h diffèrent de 3485e2e : son empreinte
+est relevée dans src/empreintes.h, mais sa DLL reste refusée tant que le serveur n’est pas construit aussi sur
+ces en-têtes-là.
 packages/core/src/test/dmdserver.test.ts échoue tant que la version de VPX de packages/installer/components.json
 n'a pas sa ligne avec son empreinte dans src/empreintes.h.
 

@@ -55,7 +55,7 @@ int main(int argc, char** argv)
       int a = 0, b = 0;
       // 10.8.1 par le nom : exactement la table d'origine.
       VERIFIE(commandeVpx(VersionVpx::V10_8_1, id, a) == commandeVpx1081(id, b) && a == b);
-      // 10.9.0 (28919b5df) : les mêmes numéros jusqu'à Custom4 ; VRLeft et VRRight (45, 46) existaient déjà sous
+      // 10.9.0 (6a54969e2) : les mêmes numéros jusqu'à Custom4 ; VRLeft et VRRight (45, 46) existaient déjà sous
       // d'autres noms ; MouseLeft et MouseRight (56, 57) ajoutées à la fin, inconnues (jamais avalées).
       VERIFIE(commandeVpx(VersionVpx::V10_9_0, id, a) == (id <= 55 ? commandeVpx1081(id, b) : Commande::Inconnue) && (id > 55 || a == b));
       // Version inconnue : rien n'est reconnu, donc rien n'est avalé.

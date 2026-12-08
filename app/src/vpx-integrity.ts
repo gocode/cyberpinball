@@ -42,7 +42,7 @@ function fileVersion(file: string): string | undefined {
 export function vpxFilesStatus(loc: Locations): VpxFilesStatus | undefined {
   if (!loc.root) return undefined;
   const active = vpxCurrent(loc);
-  // Une version d'essai n'a pas d'archive téléchargeable à vérifier ni à remettre (distribution manuelle).
+  // Distribution manuelle : pas d'archive téléchargeable à vérifier ni à remettre.
   if (!active?.entry || active.entry.distribution === 'manual') return undefined;
   const dir = componentPaths(loc.root, active.entry.installDir, active.version).version;
   // L'exécutable du VPX corrigé, posé par Cyber Pinball avant chaque partie (vpx-corrige.ts), n'est pas une modification.

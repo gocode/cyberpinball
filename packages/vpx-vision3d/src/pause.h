@@ -140,7 +140,7 @@ enum class VersionVpx
 {
    Inconnue,
    V10_8_1, // révision 5436 (af26b2d93), celle que Cyber Pinball installe
-   V10_9_0, // commit 28919b5df (10.9.0-6948), mode d'essai
+   V10_9_0, // commit 6a54969e2 (10.9.0-7267), mode d'essai
 };
 
 /** La version de VPX d'après le numéro de fichier de son exécutable (VS_FIXEDFILEINFO : majeure, mineure, correctif). */
@@ -157,7 +157,8 @@ inline VersionVpx versionVpx(int majeure, int mineure, int correctif)
  * Les actions de VPX par numéro interne : le nom de réglage de chacune (« Mapping.<nom> » de l'INI), dans l'ordre de
  * InputManager::CreateInputActions (VPX pour Windows, avec ENABLE_XR). 10.8.1 : 45 et 46 (vers la gauche, vers la
  * droite) portent par erreur les noms de 43 et 44 ; 10.9.0 les nomme VRLeft et VRRight, au même rang, et ajoute
- * MouseLeft et MouseRight à la fin. Chaque table de version se ramène à celle de 10.8.1 (commandeVpx1081) par le nom.
+ * MouseLeft et MouseRight à la fin ; elle renomme aussi les quatre actions de son menu (nomActionEn1081). Chaque table
+ * de version se ramène à celle de 10.8.1 (commandeVpx1081) par le nom.
  */
 inline constexpr const char* ACTIONS_VPX_1081[] = {
    "LeftFlipper", "RightFlipper", "LeftStagedFlipper", "RightStagedFlipper", "LeftMagna", "RightMagna", "UIUp", "UIDown", "UILeft", "UIRight", // 0-9
@@ -168,7 +169,7 @@ inline constexpr const char* ACTIONS_VPX_1081[] = {
    "Debugger", "ToggleStereo", "Custom1", "Custom2", "Custom3", "Custom4",                                                                // 50-55
 };
 inline constexpr const char* ACTIONS_VPX_1090[] = {
-   "LeftFlipper", "RightFlipper", "LeftStagedFlipper", "RightStagedFlipper", "LeftMagna", "RightMagna", "UIUp", "UIDown", "UILeft", "UIRight", // 0-9
+   "LeftFlipper", "RightFlipper", "LeftStagedFlipper", "RightStagedFlipper", "LeftMagna", "RightMagna", "UIPrev", "UINext", "UIDecrease", "UIIncrease", // 0-9
    "LaunchBall", "LeftNudge", "RightNudge", "CenterNudge", "Tilt", "Credit1", "Credit2", "Credit3", "Credit4", "Start",                    // 10-19
    "ExtraBall", "Lockbar", "Pause", "PerfOverlay", "ExitGame", "InGameUI", "VolumeDown", "VolumeUp", "ShowRules", "SlamTilt",              // 20-29
    "CoinDoor", "Reset", "Service1", "Service2", "Service3", "Service4", "Service5", "Service6", "Service7", "Service8",                   // 30-39
@@ -198,6 +199,17 @@ inline int numeroActionVpx(VersionVpx v, const char* nom)
    return -1;
 }
 
+/** Le nom qu'avait en 10.8.1 une action renommée depuis (menu de VPX 10.9.0) ; sinon le nom tel quel. */
+inline const char* nomActionEn1081(const char* nom)
+{
+   const std::string n = nom;
+   if (n == "UIPrev") return "UIUp";
+   if (n == "UINext") return "UIDown";
+   if (n == "UIDecrease") return "UILeft";
+   if (n == "UIIncrease") return "UIRight";
+   return nom;
+}
+
 /**
  * Une action de cette version de VPX par son numéro interne : son nom, puis la règle de 10.8.1 (commandeVpx1081)
  * pour ce nom (son premier numéro en 10.8.1). Version inconnue, numéro hors table, nom absent de 10.8.1 : Inconnue,
@@ -210,7 +222,7 @@ inline Commande commandeVpx(VersionVpx v, int id, int& lieeA)
    const char* const* noms = actionsVpx(v, n);
    if (!noms || id < 0 || id >= n)
       return Commande::Inconnue;
-   const int en1081 = numeroActionVpx(VersionVpx::V10_8_1, noms[id]);
+   const int en1081 = numeroActionVpx(VersionVpx::V10_8_1, nomActionEn1081(noms[id]));
    if (en1081 < 0)
       return Commande::Inconnue;
    return commandeVpx1081(en1081, lieeA);

@@ -15,6 +15,13 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.10 · 2026-12-08
+
+- VPX d'essai (bêta) : dans Menu système > Ma borne > VPX, tu peux maintenant essayer la bêta officielle de VPX 10.9.0, si tu le veux. Le VPX de Cyber Pinball reste celui par défaut et tu y reviens quand tu veux.
+- La bêta se télécharge directement depuis Cyber Pinball (environ 120 Mo), avec ses réglages de VPX à part ; les scores faits avec elle ne sont pas publiés. Dis-nous ce que tu constates.
+- La bêta garde ses propres réglages de table et ses propres scores locaux : revenir au VPX de Cyber Pinball les retrouve comme avant. Un bouton recopie tes réglages vers la bêta.
+- Avec la bêta, l'image du menu n'est pas encore disponible sur un DMD réel ; VPX continue de le piloter en partie.
+
 ### 0.2.7-essai.9 · 2026-12-08
 
 - Préparation interne des profils de joueurs : rien ne change pour l'instant.

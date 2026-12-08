@@ -269,17 +269,14 @@ test('serveur du DMD : en-têtes de vendor/ du libdmdutil que dit empreintes.h ;
   assert.deepEqual([...DMDSERVER_VPX_VERSIONS], accepted);
 });
 
-// Les versions de VPX dont la ligne attend encore son empreinte (VPX 10.9.0-6948, mode d'essai : zip pas encore
-// téléchargé) : test sauté tant qu'elle manque ; il exige ensuite que le serveur accepte cette DLL.
+// Les autres versions de VPX (la bêta de « VPX d’essai ») : leur empreinte est relevée ; d’un autre libdmdutil
+// que les en-têtes du serveur, leur DLL est refusée (code 6) et le joueur n’est pas dit servi.
 for (const row of knownDmdUtil().rows.filter((r) => r.vpx !== vpxComponent().version)) {
-  test(
-    `serveur du DMD : empreinte de VPX ${row.vpx}`,
-    { skip: !row.sha256 && `TODO : empreinte du dmdutil64.dll de VPX ${row.vpx} à relever (packages/dmdserver/src/empreintes.h)` },
-    () => {
-      const { vendor } = knownDmdUtil();
-      assert.equal(row.libdmdutil, vendor, `VPX ${row.vpx} : libdmdutil ${row.libdmdutil} ; le serveur, construit sur ${vendor}, refuserait sa DLL (second jeu d'en-têtes à faire)`);
-    },
-  );
+  test(`serveur du DMD : empreinte de VPX ${row.vpx}`, () => {
+    const { vendor } = knownDmdUtil();
+    assert.match(row.sha256, /^[0-9a-f]{64}$/, `VPX ${row.vpx} : empreinte à relever`);
+    assert.equal(DMDSERVER_VPX_VERSIONS.includes(row.vpx.split('-')[0]!), row.libdmdutil === vendor, `VPX ${row.vpx} : dite servie seulement si son libdmdutil est celui du serveur`);
+  });
 }
 
 // Le vrai serveur sur le vrai dmdutil64.dll de VPX, avec une carte simulée (--pin2dmd-essai) : une image

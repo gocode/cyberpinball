@@ -5,6 +5,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { renameWithRetry } from './atomicwrite';
 import { IniDocument } from './ini';
 import { VPX_AUDIO_OWNED_KEYS } from './audio';
 import { PUP_DMD_OWNED_KEYS } from './pupdmd';
@@ -333,6 +334,29 @@ export function choiceStep(def: VpxSettingDef, current?: number): number {
  * (L'option -TableIni de la ligne de commande passe avant tout, Cyber Pinball ne s'en sert pas.)
  */
 export function findTableIni(tableFile: string): { path: string; exists: boolean } {
+  const own = findDefaultTableIni(tableFile);
+  if (!tableIniProfile) return own;
+  // Avec un profil, VPX 10.9 lit et réécrit encore le fichier commun tant que celui du profil manque
+  // (PinTable::GetCompanionFileName) : le fichier du profil est donc créé d'après lui, avant tout usage.
+  const file = tableFile.replace(/\.[^.\\/]+$/, '') + tableIniProfile + '.ini';
+  if (fs.existsSync(file)) return { path: file, exists: true };
+  if (!own.exists) return { path: file, exists: false };
+  fs.copyFileSync(own.path, `${file}.creation`);
+  renameWithRetry(`${file}.creation`, file);
+  return { path: file, exists: true };
+}
+
+let tableIniProfile = '';
+
+/**
+ * Profil des .ini de table de la version d'essai de VPX ([Global] ProfileName, « .vpx109 ») : les
+ * réglages de table vivent alors dans <table><profil>.ini. Vide : le .ini habituel.
+ */
+export function setTableIniProfile(profile: string): void {
+  tableIniProfile = profile;
+}
+
+function findDefaultTableIni(tableFile: string): { path: string; exists: boolean } {
   const byTable = tableFile.replace(/\.[^.\\/]+$/, '') + '.ini';
   if (fs.existsSync(byTable)) return { path: byTable, exists: true };
   const folder = path.dirname(tableFile);

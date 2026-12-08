@@ -40,7 +40,7 @@ export type VpxPluginSet = '10.8.1' | '10.9.0';
 export const VPX_PLUGIN_SETS: readonly VpxPluginSet[] = ['10.8.1', '10.9.0'];
 
 /**
- * Le jeu de DLL pour une version de VPX (« 10.9.0-6948 », « 10.9.0.6948 », « 10.9 ») : 10.9.x, le jeu 10.9.0 ;
+ * Le jeu de DLL pour une version de VPX (« 10.9.0-7267 », « 10.9.0.7267 », « 10.9 ») : 10.9.x, le jeu 10.9.0 ;
  * toute autre (10.8.x, inconnue, absente), le jeu 10.8.1.
  */
 export function vpxPluginSet(vpxVersion: string | undefined): VpxPluginSet {
@@ -55,7 +55,7 @@ export function vpxPluginSetDir(set: VpxPluginSet): string {
 
 /**
  * La version d'un VPX d'après le dossier où Cyber Pinball l'installe (emulators\vpx\<version>-<révision>, ex.
- * « 10.9.0-6948 ») ; undefined pour un autre nom (dossier d'avant les versions côte à côte : le VPX 10.8.1).
+ * « 10.9.0-7267 ») ; undefined pour un autre nom (dossier d'avant les versions côte à côte : le VPX 10.8.1).
  */
 export function vpxVersionOfDir(vpxDir: string): string | undefined {
   return /^(\d+\.\d+\.\d+)-\d+$/.exec(path.basename(vpxDir))?.[1];

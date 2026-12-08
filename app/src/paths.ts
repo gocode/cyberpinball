@@ -1,25 +1,22 @@
 import * as path from 'node:path';
 import {
+  configIniPath,
+  loadCabinet,
   DEFAULT_VPX_PROFILE,
   readRootPointer,
   resolveLocations,
+  setTableIniProfile,
   withVpxIniFolder,
   writeRootPointer,
   type Locations,
   type VpxProfile,
 } from '@cyberpinball/core';
 import { componentStatus, loadManifest } from '@cyberpinball/installer';
-import { devKeyHere } from './cle-developpeur';
-import { seedTrialIni, trialVpxAllowed, vpxInUse, type VpxInUse } from './vpx-essai';
-
-/** Mode d'essai de VPX permis ici : clé développeur signée et valable pour cette machine (cle-developpeur.ts). */
-export function trialVpxAllowedHere(): boolean {
-  return trialVpxAllowed(devKeyHere());
-}
+import { seedTrialIni, trialProfileName, vpxInUse, type VpxInUse } from './vpx-essai';
 
 /** La version de VPX que les parties lancent : la version d'essai choisie, sinon la version active. */
 export function vpxCurrent(loc: Locations): VpxInUse | undefined {
-  return vpxInUse(loc, { allowed: trialVpxAllowedHere() });
+  return vpxInUse(loc);
 }
 
 /**
@@ -52,7 +49,15 @@ export function locations(): Locations {
     writeRootPointer(loc.pointerFile, self);
   }
   const used = vpxCurrent(loc);
+  setTableIniProfile(used?.trial ? trialProfileName(used.version) : '');
   return used?.trial ? withVpxIniFolder(loc, (baseIni) => seedTrialIni(baseIni, used.version)) : loc;
+}
+
+/** Le VPinballX.ini du VPX de Cyber Pinball, même en mode d'essai. */
+export function ownVpxIni(): string {
+  const self = installedRoot();
+  const own = resolveLocations({ ...process.env, CYBERPINBALL_ROOT: process.env.CYBERPINBALL_ROOT ?? self });
+  return configIniPath(own.vpxIni, loadCabinet(own.dataDir));
 }
 
 /** Racine d'une installation : le dossier qui contient app\CyberPinball.exe. */

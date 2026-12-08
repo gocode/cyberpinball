@@ -70,6 +70,7 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('reglages-windows.json', SETTINGS),
   machine('autres-vpx.json', SETTINGS),
   machine('vpx-essai.json', SETTINGS),
+  machine('vpx-essai-memoire/'),
   machine('future-pinball.json', SETTINGS),
   machine('pinball-fx3.json', SETTINGS),
   machine('pinballfx3-orientation-prevenu'),

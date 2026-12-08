@@ -1,18 +1,16 @@
-// Menu système > Ma borne > VPX > VPX d’essai (vpx-essai.ts) : basculer entre le VPX de Cyber Pinball et une préversion de
-// VPX décrite dans le manifeste, sur la même installation. Fournie seulement quand le mode est permis (clé
-// développeur signée de la machine, cle-developpeur.ts) : ailleurs, l'entrée n'existe pas.
+// Menu système > Ma borne > VPX > « VPX d’essai (bêta) » (vpx-essai.ts) : basculer entre le VPX de Cyber Pinball et une préversion de
+// VPX décrite dans le manifeste, sur la même installation. Ouvert à tout joueur, en bêta, avec son avertissement.
 //
-// La préversion vient d'un artefact de la CI de VPX, que GitHub ne laisse télécharger qu'à un compte connecté :
-// l'archive est cherchée dans les Téléchargements et dans downloads\ de la racine, reconnue à sa taille et à son
-// empreinte (manifeste), installée à côté sans toucher à « current ». Changer de mode redémarre Cyber Pinball.
+// La préversion est une release publique de VPX : téléchargée dans downloads\ (suivie dans les téléchargements,
+// empreinte du manifeste vérifiée), installée à côté sans toucher à « current ». Changer de mode redémarre Cyber Pinball.
 
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
-import { componentPaths, layoutOf, t } from '@cyberpinball/core';
-import { findComponent, findLocalArchive, installComponent, type Component } from '@cyberpinball/installer';
+import { componentPaths, layoutOf, t, tLater, type DownloadManager } from '@cyberpinball/core';
+import { findComponent, installComponent, type Component } from '@cyberpinball/installer';
+import { checkVpxRuntimeNeeds } from './install-vpx';
 import type { Action, Built, ProvidedSystemItem } from './library';
-import { readTrialChoice, trialVpxEntries, writeTrialChoice } from './vpx-essai';
+import { importOwnSettings, readTrialChoice, trialVpxEntries, writeTrialChoice } from './vpx-essai';
 
 export interface VpxTrialMenuHost {
   library: {
@@ -27,14 +25,16 @@ export interface VpxTrialMenuHost {
   ownVersion?(): string | undefined;
   /** Redémarre Cyber Pinball : la version de VPX est relue au démarrage. */
   relaunch(): void;
-  /** Dossiers où chercher l'archive (Téléchargements, downloads\ de la racine) ; tests : un dossier temporaire. */
-  archiveDirs?(): string[];
+  /** Le gestionnaire de téléchargements, où l'archive de la préversion apparaît. */
+  downloads?(): DownloadManager | undefined;
+  /** Le VPinballX.ini du VPX de Cyber Pinball, source de « Reprendre les réglages ». */
+  baseIni?(): string;
 }
 
-/** « VPX 10.9.0 (essai 6948) » */
+/** « VPX 10.9.0 (bêta 7267) » */
 export function trialVpxLabel(version: string): string {
   const [number = version, build] = version.split('-');
-  return build ? t('VPX {number} (essai {build})', { number, build }) : t('VPX {number} (essai)', { number });
+  return build ? t('VPX {number} (bêta {build})', { number, build }) : t('VPX {number} (bêta)', { number });
 }
 
 /** « VPX 10.8.1 de Cyber Pinball » */
@@ -48,7 +48,6 @@ export function createVpxTrialMenu(host: VpxTrialMenuHost): { item: ProvidedSyst
     const root = host.root();
     return root ? fs.existsSync(componentPaths(root, entry.installDir, entry.version).version) : false;
   };
-  const archiveDirs = () => host.archiveDirs?.() ?? [path.join(os.homedir(), 'Downloads'), ...(host.root() ? [layoutOf(host.root()!).downloads] : [])];
 
   function switchTo(version: string | undefined): void {
     if (readTrialChoice(host.dataDir()) === version) return host.library.openSystem();
@@ -63,16 +62,66 @@ export function createVpxTrialMenu(host: VpxTrialMenuHost): { item: ProvidedSyst
 
   async function install(entry: Component): Promise<void> {
     const root = host.root();
-    if (!root) return host.library.openNotice(t('VPX d’essai'), [t('Pas de racine Cyber Pinball : rien à installer.')], () => open());
-    const archive = await findLocalArchive(entry, archiveDirs());
-    if (!archive) {
-      return host.library.openNotice(t('Archive de {vpx} introuvable', { vpx: trialVpxLabel(entry.version) }), [
-        t('Télécharge-la depuis GitHub, connecté à un compte : {url}', { url: entry.homepage }),
-        t('Puis pose-la dans les Téléchargements, sans la décompresser ({size} Mo).', { size: Math.round(entry.size / 1e6) }),
-      ], () => open());
+    if (!root) return host.library.openNotice(t('VPX d’essai (bêta)'), [t('Pas de racine Cyber Pinball : rien à installer.')], () => open());
+    // Essai sans opérateur : jamais de vrai téléchargement (même règle que installVpx).
+    if (process.env.CYBERPINBALL_AUTOPILOT && process.env.CYBERPINBALL_TELECHARGER_VPX !== '1') throw new Error(t('Essai sans opérateur : pas de téléchargement de VPX'));
+    const archive = path.join(layoutOf(root).downloads, path.basename(new URL(entry.url).pathname));
+    const job = host.downloads?.()?.track({
+      id: `vpx-${entry.version}`,
+      kind: 'component',
+      title: tLater('Visual Pinball X {version}', { version: entry.version }),
+      source: { kind: 'http', label: 'github.com' },
+      files: [{ ref: entry.url, name: path.basename(archive), bytes: entry.size, dest: archive, part: `${archive}.part` }],
+      back: { screen: 'downloads' },
+      resumable: true,
+    });
+    let installed;
+    try {
+      installed = await installComponent(root, entry, (received, total) => job?.progress(received, total), { activate: false });
+    } catch (error) {
+      job?.fail(fs.existsSync(`${archive}.part`) ? 'network' : 'http', (error as Error).message);
+      throw error;
     }
-    await installComponent(root, entry, undefined, { archive, activate: false });
-    console.log(`VPX d'essai : VPX ${entry.version} installé depuis ${archive}.`); // i18n-ignore : journal
+    job?.done([{ index: 0, file: archive }]);
+    if (!installed.alreadyInstalled) checkVpxRuntimeNeeds(installed.dir, entry.vcRuntime);
+    console.log(`VPX d'essai : VPX ${entry.version} installé.`); // i18n-ignore : journal
+  }
+
+  function importSettings(entry: Component): void {
+    const base = host.baseIni?.();
+    if (!base) return;
+    const root = host.root();
+    const number = ownVersion()?.split('-')[0] ?? '';
+    host.library.openCustom((): Built => ({
+      heading: t('Reprendre les réglages de la {number} ?', { number }),
+      icon: 'import',
+      lead: t('Les réglages de VPX et de table faits avec {vpx} sont remplacés par ceux de la {number}. Les scores ne changent pas, et la {number} n’est pas touchée.', { vpx: trialVpxLabel(entry.version), number }),
+      sections: [],
+      actions: [
+        { label: t('Retour'), icon: 'back', run: () => open() },
+        {
+          label: t('Remplacer les réglages d’essai'),
+          icon: 'import',
+          run: () =>
+            void host.library.task(t('Reprise des réglages…'), () => {
+              try {
+                const tables = importOwnSettings(base, entry.version, root ? layoutOf(root).tables : undefined);
+                console.log(`VPX d'essai : réglages repris du VPX de Cyber Pinball (${tables} table(s) avaient les leurs).`); // i18n-ignore : journal
+              } catch (error) {
+                return host.library.openNotice(t('Réglages non repris'), [(error as Error).message], () => open());
+              }
+              // En mode d'essai, le redémarrage repose les écrans et les boutons dans les .ini neufs.
+              const active = readTrialChoice(host.dataDir()) === entry.version;
+              host.library.openNotice(
+                t('Réglages repris'),
+                [active ? t('Cyber Pinball redémarre pour lancer les parties avec cette version.') : t('Ils serviront à la prochaine partie avec cette version.')],
+                () => (active ? host.relaunch() : open()),
+              );
+            }),
+        },
+      ],
+      back: () => open(),
+    }));
   }
 
   function build(): Built {
@@ -91,8 +140,8 @@ export function createVpxTrialMenu(host: VpxTrialMenuHost): { item: ProvidedSyst
         const current = chosen === entry.version;
         return {
           label: trialVpxLabel(entry.version),
-          detail: current ? t('Réglages de VPX à part · choix actuel') : ready ? t('Installé à côté · réglages de VPX à part') : t('À installer depuis son archive (Téléchargements)'),
-          icon: ready ? 'layers' : 'import',
+          detail: current ? t('Réglages de VPX à part · choix actuel') : ready ? t('Installé à côté · réglages de VPX à part') : t('À télécharger ({size} Mo)', { size: Math.round(entry.size / 1e6) }),
+          icon: ready ? 'flask' : 'download',
           tone: current ? 'ok' : undefined,
           run: () =>
             ready
@@ -107,14 +156,23 @@ export function createVpxTrialMenu(host: VpxTrialMenuHost): { item: ProvidedSyst
                 }),
         };
       }),
+      ...entries.filter(installed).map(
+        (entry): Action => ({
+          label: t('Reprendre les réglages de la {number}', { number: ownVersion()?.split('-')[0] ?? '' }),
+          detail: t('Recopie les réglages de VPX et de table vers la bêta'),
+          icon: 'import',
+          run: () => importSettings(entry),
+        }),
+      ),
       { label: t('Retour'), icon: 'back', run: () => host.library.openSystem() },
     ];
     return {
-      heading: t('VPX d’essai'),
+      heading: t('VPX d’essai (bêta)'),
       icon: 'flask',
       lead: [
-        t('La préversion suivante de VPX, sur cette installation, pour l’essayer avant qu’elle ne devienne celle de Cyber Pinball.'),
-        t('Elle a ses propres réglages de VPX ; tables, médias et ROM restent partagés. Les scores faits avec elle restent sur la borne.'),
+        t('Attention, préversion de VPX : certaines tables ou fonctions de Cyber Pinball peuvent mal marcher avec elle.'),
+        t('Les scores faits avec elle ne sont pas publiés. Tu reviens quand tu veux au VPX de Cyber Pinball, ici même.'),
+        t('Elle a ses propres réglages et scores locaux ; tables, médias et ROM restent partagés. Dis-nous ce que tu constates.'),
       ].join(' '),
       sections: [],
       actions,

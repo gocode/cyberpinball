@@ -1,7 +1,7 @@
 En-têtes de l'API des plugins de Visual Pinball X (GPLv3+), copiés sans modification depuis
-https://github.com/vpinball/vpinball, commit 28919b5dfa0b1543338264fa89f9e8abe70ed6ec (branche master,
-version 10.9.0, construction 10.9.0-6948), dossier plugins/plugins/ :
-MsgPlugin.h, VPXPlugin.h, ControllerPlugin.h, LoggingPlugin.h.
+https://github.com/vpinball/vpinball, commit 6a54969e2caa7b9ed00dc98f13fbff16e02e8214 (préversion v10.9.0-7267-6a54969e2,
+version 10.9.0, construction 10.9.0-7267), dossier plugins/plugins/ :
+MsgPlugin.h, VPXPlugin.h, ControllerPlugin.h, LoggingPlugin.h, MediaPlugin.h (qu’inclut VPXPlugin.h).
 C'est la version de VPX du mode d'essai de Cyber Pinball. Ce jeu d'en-têtes donne les DLL de
 build\vision3d\Release\vpx-10.9.0, copiées dans les VPX 10.9.x (app/src/vpx-plugins.ts, vpxPluginSet).
 
