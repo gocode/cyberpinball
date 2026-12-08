@@ -34,6 +34,11 @@ export interface DataEntry {
   /** Effacé par « Supprimer mon compte » et avant la reprise d'un autre compte (account-delete.ts). */
   erased?: true;
   /**
+   * Effacé par « Supprimer mon compte » seulement : la reprise d'un compte en décide elle-même
+   * (writeAccountBundle garde le niveau du même compte).
+   */
+  erasedOnDelete?: true;
+  /**
    * Dossier dont chaque fichier se déclare à part (amis\, retours\) : sa portée ne suffit pas à
    * dire ce qu'on y pose. Les autres dossiers couvrent tout leur contenu.
    */
@@ -174,7 +179,7 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
 
   // ----- Joueur : amis\ -----
   profile('amis/', { ...FRIENDS, strict: true }),
-  profile('amis/niveau.json', { ...FRIENDS, inBundle: true }),
+  profile('amis/niveau.json', { ...FRIENDS, inBundle: true, erasedOnDelete: true }),
   profile('amis/messagerie.json', { ...FRIENDS, erased: true }),
   profile('amis/salons.json', { ...FRIENDS, erased: true }),
   profile('amis/profils.json', { ...FRIENDS, erased: true }),
@@ -194,7 +199,7 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   profile('amis/tables/'),
   // Ancien emplacement du niveau, écrit par la reprise d'un compte jusqu'à la version 0.2.6 :
   // repris dans amis\ au démarrage (levels.ts, adoptOrphanLevels).
-  profile('niveau.json', SETTINGS),
+  profile('niveau.json', { ...SETTINGS, erasedOnDelete: true }),
 
   // ----- Joueur : jeu, roue, contributions -----
   profile('scores.json', { backup: 'scores' }),

@@ -223,6 +223,22 @@ test('tout ce qui fait le compte entre dans une sauvegarde « Réglages et score
   }
 });
 
+test('supprimer son compte efface le niveau ; reprendre un compte le laisse à la reprise', async () => {
+  const { deleteAccount, eraseAccountFiles } = (await import(pathToFileURL(path.join(REPO_ROOT, 'app', 'dist', 'account-delete.js')).href)) as {
+    deleteAccount(steps: { forgetNetwork(): Promise<{ reached: number }>; stopChat(): void; dataDir: string }, feedback: boolean): Promise<unknown>;
+    eraseAccountFiles(dataDir: string): string[];
+  };
+  const dir = tmp('cp-niveau-suppression-');
+  account(dir);
+  orphan(dir, 900);
+  eraseAccountFiles(dir);
+  assert.equal(xpOf(dir), 3450);
+  await deleteAccount({ forgetNetwork: async () => ({ reached: 0 }), stopChat: () => {}, dataDir: dir }, true);
+  // Ni le niveau, ni le fichier orphelin qui le ferait revenir au démarrage.
+  assert.equal(fs.existsSync(path.join(levelsDir(dir), LEVELS_FILE)), false);
+  assert.equal(fs.existsSync(path.join(dir, LEVELS_FILE)), false);
+});
+
 // ---------------------------------------------------------------------------
 // Coffre
 

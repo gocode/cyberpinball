@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.7 · 2026-12-08
+
+- My account: "Delete my account" now also erases your level and XP, which the new account used to inherit.
+
 ### 0.2.7-essai.5 · 2026-12-08
 
 - Internal groundwork for player profiles: nothing visible, nothing changes.
