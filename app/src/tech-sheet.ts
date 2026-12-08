@@ -18,6 +18,7 @@ import {
   blockTitle,
   buildReport,
   formatDateTime,
+  formatTime,
   formatSize,
   healthLines,
   journalSince,
@@ -345,7 +346,7 @@ export function createTechSheet(ctx: TechSheetContext) {
     const sent = ctx.offerPhone({ name: r.name, data: r.zip, summary: r.summary, mailto: reportMailto(r.summary, r.name) });
     if (!sent || !phone) return void openReport();
     console.log(`Fiche technique : rapport donné au téléphone (${formatSize(r.zip.length)}).`); // i18n-ignore : journal
-    done(t('Rapport disponible sur le téléphone'), 'phone', t('{phone} · {when}', { phone, when: formatDateTime(Date.now(), { timeStyle: 'short' }) }), [
+    done(t('Rapport disponible sur le téléphone'), 'phone', t('{phone} · {when}', { phone, when: formatTime(Date.now()) }), [
       { icon: 'check', text: t('{name} · {size}', { name: r.name, size: formatSize(r.zip.length) }), detail: t('Sur le téléphone : touche « Télécharger le rapport »'), tone: 'ok', badges: [t('Prêt à télécharger')] },
       { icon: 'message', text: t('Ensuite, depuis le téléphone'), detail: t('« Préparer un e-mail » ouvre sa messagerie avec le résumé ; joins-y le fichier téléchargé. « Copier le résumé » pour un forum ou WhatsApp.'), tone: 'info' },
     ]);

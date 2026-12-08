@@ -7,6 +7,7 @@
 // Sans electron à l'exécution : les tests du cœur chargent ce module avec un historique d'essai.
 
 import {
+  formatTime,
   formatNumber,
   historyOffLabel,
   historyPlayersCount,
@@ -45,7 +46,7 @@ const day = (iso: string) => {
   const text = new Date(iso).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
-const time = (iso: string) => new Date(iso).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+const time = (iso: string) => formatTime(iso);
 
 export function createGameHistoryMenu(host: GameHistoryMenuHost): GameHistoryMenu {
   const who = (game: HistoryGame, p: HistoryPlayer) => (p.key === game.me ? t('{name} (toi)', { name: p.name }) : p.name);

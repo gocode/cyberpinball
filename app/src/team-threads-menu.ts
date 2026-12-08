@@ -6,7 +6,7 @@
 //
 // Sans electron à l'exécution : les tests chargent ce module avec des fils d'essai.
 
-import { formatDateTime, t, tn, type FeedbackThread, type IconName, type ThreadOrigin } from '@cyberpinball/core';
+import { formatDate, formatDateTime, formatTime, t, tn, type FeedbackThread, type IconName, type ThreadOrigin } from '@cyberpinball/core';
 import type { Action, Built, Row } from './library';
 import type { TeamThreads } from './team-threads';
 
@@ -46,7 +46,7 @@ export function createTeamThreadsMenu(host: TeamThreadsMenuHost) {
 
   const when = (at: number): string => {
     const sameDay = new Date(now()).toDateString() === new Date(at).toDateString();
-    return sameDay ? formatDateTime(at, { timeStyle: 'short' }) : formatDateTime(at, { dateStyle: 'medium', timeStyle: 'short' });
+    return sameDay ? formatTime(at) : formatDateTime(at, { dateStyle: 'medium', timeStyle: 'short' });
   };
 
   const preview = (x: FeedbackThread): string => {
@@ -125,10 +125,10 @@ export function createTeamThreadsMenu(host: TeamThreadsMenuHost) {
         const d = new Date(line.at).toDateString();
         if (d !== day) {
           day = d;
-          rows.push({ text: formatDateTime(line.at, { dateStyle: 'full' }), bubble: 'day' });
+          rows.push({ text: formatDate(line.at, { dateStyle: 'full' }), bubble: 'day' });
         }
         const who = line.from === 'team' ? t('Équipe Cyber Pinball') : t('Toi');
-        const time = formatDateTime(line.at, { timeStyle: 'short' });
+        const time = formatTime(line.at);
         rows.push({ text: line.text, detail: line.queued ? t('{who} · {time} · part à la prochaine connexion', { who, time }) : `${who} · ${time}`, bubble: line.from === 'team' ? 'in' : line.queued ? 'pending' : 'out' });
       }
       if (!x.lines.length) rows.push({ text: t('Pas encore de message dans cet échange'), bubble: 'day' });

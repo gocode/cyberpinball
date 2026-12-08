@@ -11,7 +11,7 @@
 //
 // Sans electron à l'exécution : les tests du cœur chargent ce module avec des conversations d'essai.
 
-import { language, t, tn, type AvatarView, type IconName } from '@cyberpinball/core';
+import { formatTime, language, t, tn, type AvatarView, type IconName } from '@cyberpinball/core';
 import type { Action, Built, Row, Section } from './library';
 import type { MessageKind } from './activity-menu';
 
@@ -80,7 +80,7 @@ export function createInboxMenu(host: InboxMenuHost): InboxMenu {
     const locale = language() === 'en' ? 'en-GB' : 'fr-FR';
     const d = new Date(at);
     const sameDay = new Date(now()).toDateString() === d.toDateString();
-    return sameDay ? d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString(locale, { day: 'numeric', month: 'short' });
+    return sameDay ? formatTime(d) : d.toLocaleDateString(locale, { day: 'numeric', month: 'short' });
   };
 
   function title(kind: MessageKind, unread: number): string {

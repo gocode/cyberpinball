@@ -122,13 +122,19 @@ const DATE_FIELDS = ['weekday', 'year', 'month', 'day', 'dateStyle', 'timeStyle'
 const ANY_FIELDS = [...DATE_FIELDS, 'dayPeriod', 'hour', 'minute', 'second', 'fractionalSecondDigits'] as const;
 
 /** Une date (toLocaleDateString, `date` ; toLocaleString, `any`), options complétées comme les leurs. */
-function formatDateValue(value: Date | number | string, kind: 'date' | 'any', options: Intl.DateTimeFormatOptions): string {
+function formatDateValue(value: Date | number | string, kind: 'date' | 'any', options: Intl.DateTimeFormatOptions, trimHour = false): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return String(date);
   const fields = kind === 'date' ? DATE_FIELDS : ANY_FIELDS;
   const given = fields.some((f) => (options as Record<string, unknown>)[f] !== undefined);
   const full: Intl.DateTimeFormatOptions = given ? options : { ...options, year: 'numeric', month: 'numeric', day: 'numeric', ...(kind === 'any' ? { hour: 'numeric', minute: 'numeric', second: 'numeric' } : {}) };
-  return formatter(`d|${kind}|${locale()}|${JSON.stringify(full)}`, () => new Intl.DateTimeFormat(locale(), full)).format(date as never);
+  const f = formatter(`d|${kind}|${locale()}|${JSON.stringify(full)}`, () => new Intl.DateTimeFormat(locale(), full));
+  if (!trimHour) return f.format(date as never);
+  // Sur 12 heures, « 2:05 pm » plutôt que « 02:05 pm » : timeStyle garde le zéro de la langue (en-GB).
+  return f
+    .formatToParts(date)
+    .map((p) => (p.type === 'hour' ? p.value.replace(/^0(?=\d)/, '') : p.value))
+    .join('');
 }
 
 /** Liste dite à la façon de la langue : « a, b et c », « a, b and c » (`or` : « ou », « or »). */
@@ -141,9 +147,77 @@ export function formatDate(value: Date | number | string, options: Intl.DateTime
   return formatDateValue(value, 'date', options);
 }
 
-/** Date et heure (« 24 octobre 2026 à 14:05 », « 24 October 2026 at 14:05 »). */
-export function formatDateTime(value: Date | number | string, options: Intl.DateTimeFormatOptions = { dateStyle: 'long', timeStyle: 'short' }): string {
-  return formatDateValue(value, 'any', options);
+// ---------------------------------------------------------------------------
+// Format de l'heure (Configuration de la borne > Format de l'heure) : automatique (selon la langue
+// de l'interface), 12 h ou 24 h. Toute heure affichée passe par formatTime ou formatDateTime, qui
+// posent hourCycle d'après ce réglage ; heure-garde.test.ts refuse une heure formatée ailleurs.
+
+export type TimeFormat = 'auto' | '12' | '24';
+export const TIME_FORMATS: readonly TimeFormat[] = ['auto', '12', '24'];
+export const TIME_FORMAT_FILE = 'format-heure.json';
+
+let timeFormatChoice: TimeFormat = 'auto';
+
+export function isTimeFormat(value: unknown): value is TimeFormat {
+  return value === 'auto' || value === '12' || value === '24';
+}
+
+/** Fixe le format de l'heure du processus (au démarrage, puis à chaque choix dans le menu). */
+export function setTimeFormat(format: TimeFormat): void {
+  timeFormatChoice = format;
+}
+
+export function timeFormat(): TimeFormat {
+  return timeFormatChoice;
+}
+
+/** L'heure s'affiche sur 12 heures (avec am/pm) : choisi, ou l'usage de la langue en automatique. */
+export function uses12Hour(): boolean {
+  if (timeFormatChoice !== 'auto') return timeFormatChoice === '12';
+  const cycle = formatter(`h|${locale()}`, () => new Intl.DateTimeFormat(locale(), { hour: 'numeric' })).resolvedOptions().hourCycle;
+  return cycle === 'h11' || cycle === 'h12';
+}
+
+/** Options d'une date avec heure, sans les champs de l'heure : ceux-là, le formateur les pose. */
+export type DateTimeOptions = Omit<Intl.DateTimeFormatOptions, 'hour' | 'minute' | 'second' | 'hour12' | 'hourCycle' | 'dayPeriod'>;
+
+/** Ajoute l'heure (heures et minutes) et son cycle, selon le réglage. */
+function withTime(options: DateTimeOptions): Intl.DateTimeFormatOptions {
+  const cycle: Intl.DateTimeFormatOptions = timeFormatChoice === '12' ? { hourCycle: 'h12' } : timeFormatChoice === '24' ? { hourCycle: 'h23' } : {};
+  if (options.dateStyle || options.timeStyle) return { timeStyle: 'short', ...options, ...cycle };
+  return { ...options, hour: '2-digit', minute: '2-digit', ...cycle };
+}
+
+/** Heure seule (« 14:05 », « 2:05 pm »). */
+export function formatTime(value: Date | number | string): string {
+  return formatDateValue(value, 'any', withTime({}), uses12Hour());
+}
+
+/**
+ * Date et heure (« 24 octobre 2026 à 14:05 », « 24 October 2026 at 2:05 pm ») : les options disent
+ * la date, l'heure s'y ajoute toujours (timeStyle « short » avec dateStyle, heures et minutes sinon).
+ */
+export function formatDateTime(value: Date | number | string, options: DateTimeOptions = { dateStyle: 'long', timeStyle: 'short' }): string {
+  return formatDateValue(value, 'any', withTime(options), uses12Hour());
+}
+
+export function timeFormatFile(dataDir: string): string {
+  return path.join(dataDir, TIME_FORMAT_FILE);
+}
+
+/** Format de l'heure enregistré, « auto » s'il n'a jamais été choisi. */
+export function loadTimeFormatSetting(dataDir: string): TimeFormat {
+  try {
+    const value = (JSON.parse(fs.readFileSync(timeFormatFile(dataDir), 'utf8').replace(/^﻿/, '')) as { format?: unknown }).format;
+    return isTimeFormat(value) ? value : 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+export function saveTimeFormatSetting(dataDir: string, format: TimeFormat): void {
+  fs.mkdirSync(dataDir, { recursive: true });
+  writeFileAtomic(timeFormatFile(dataDir), JSON.stringify({ format }, null, 2) + '\n');
 }
 
 /** Langue par défaut : celle de Windows si c'est le français, l'anglais sinon. */

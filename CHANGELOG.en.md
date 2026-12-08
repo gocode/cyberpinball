@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.8 · 2026-12-08
+
+- New "Time format" setting (System menu > My cabinet > Cabinet setup, right after the language): pick 12-hour time (2:05 pm), 24-hour time (14:05), or automatic, following the interface language. It applies right away to every time shown: messages, games, rooms, groups, leaderboards, backups, downloads, cabinet schedule and the DMD clock.
+- Coming back from a Cabinet setup screen (Night mode, Language, Cabinet configurations), the selection lands on the right line again.
+
 ### 0.2.7-essai.7 · 2026-12-08
 
 - My account: "Delete my account" now also erases your level and XP, which the new account used to inherit.

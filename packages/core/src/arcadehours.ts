@@ -11,7 +11,7 @@
 // - l'arrêt passe par le module d'alimentation (power.ts) : même écran noir, réglages
 //   enregistrés avant d'agir, et jamais rien de réel pendant un essai (arcadehours.test.ts).
 
-import { t } from './i18n';
+import { formatTime, t, uses12Hour } from './i18n';
 import type { PowerAction, PowerClock, PowerControl, PowerOutcome, ScheduledPower } from './power';
 
 /** Arrêts possibles à heure fixe : le redémarrage n'a pas de sens la nuit. */
@@ -69,11 +69,12 @@ export function normalizeArcadeHours(raw: unknown): ArcadeHoursSettings {
   };
 }
 
-/** « 2 h », « 23 h », « 6 h 30 ». */
+/** « 2 h », « 23 h », « 6 h 30 » ; sur 12 heures (Format de l'heure), « 11:00 pm ». */
 export function hourLabel(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  return m ? t('{hour} h {minutes}', { hour: h, minutes: String(m).padStart(2, '0') }) : t('{hour} h', { hour: h });
+  if (uses12Hour()) return formatTime(new Date(2000, 0, 1, h, m));
+  return m ?t('{hour} h {minutes}', { hour: h, minutes: String(m).padStart(2, '0') }) : t('{hour} h', { hour: h });
 }
 
 /** Minute du jour (heure locale) d'un instant. */

@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.8 · 2026-12-08
+
+- Nouveau réglage « Format de l’heure » (Menu système > Ma borne > Configuration de la borne, juste après la langue) : tu choisis l’heure sur 12 h (2:05 pm), sur 24 h (14:05) ou en automatique, selon la langue de l’interface. Il vaut tout de suite pour toutes les heures affichées : messages, parties, salons, groupes, classements, sauvegardes, téléchargements, horaire de la borne et horloge du DMD.
+- En revenant d’un écran de la Configuration de la borne (Mode nuit, Langue, Configurations de la borne), la sélection retombe sur la bonne ligne.
+
 ### 0.2.7-essai.7 · 2026-12-08
 
 - Mon compte : "Supprimer mon compte" efface aussi ton niveau et ton XP, que le compte neuf reprenait jusqu'ici.
