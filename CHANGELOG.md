@@ -13,6 +13,8 @@ Dans une section, chaque version d'essai a son titre `### <version>-essai.<n> ·
 récente d'abord, posé par la publication. La borne les montre une par une (Mise à jour de Cyber
 Pinball, « Journal des versions »).
 
+## 0.2.7
+
 ## 0.2.6
 
 ### 0.2.6-essai.76 · 2026-12-07
