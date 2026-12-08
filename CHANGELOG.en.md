@@ -13,6 +13,13 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.10 · 2026-12-08
+
+- Trial VPX (beta): in System menu > My cabinet > VPX, you can now try the official VPX 10.9.0 beta, if you want to. Cyber Pinball's VPX remains the default and you can go back to it at any time.
+- The beta downloads straight from Cyber Pinball (about 120 MB), with its own VPX settings; scores made with it are not published. Tell us what you notice.
+- The beta keeps its own table settings and local scores: going back to Cyber Pinball's VPX finds them as before. A button copies your settings to the beta.
+- With the beta, the menu picture is not yet available on a real DMD; VPX still drives it during games.
+
 ### 0.2.7-essai.9 · 2026-12-08
 
 - Internal groundwork for player profiles: nothing changes for now.

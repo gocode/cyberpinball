@@ -78,29 +78,37 @@ export const messages: Record<string, string> = {
   'Elle a été enregistrée par VPX {table}, plus récent.': 'It was saved with VPX {table}, a newer version.',
   'La jouer avec {vpx}': 'Play it with {vpx}',
   'Table enregistrée par VPX {table}, que ce VPX ne sait pas ouvrir : le script n’a pas pu être lu.': 'Table saved with VPX {table}, which this VPX cannot open: the script could not be read.',
-  // Menu système > Ma borne > VPX > VPX d’essai (vpx-essai-menu.ts)
-  'VPX d’essai': 'Trial VPX',
-  'VPX {number} (essai {build})': 'VPX {number} (trial {build})',
-  'VPX {number} (essai)': 'VPX {number} (trial)',
+  // Menu système > Ma borne > VPX > « VPX d’essai (bêta) » (vpx-essai-menu.ts)
+  'VPX d’essai (bêta)': 'Trial VPX (beta)',
+  'VPX {number} (bêta {build})': 'VPX {number} (beta {build})',
+  'VPX {number} (bêta)': 'VPX {number} (beta)',
   'VPX {number} de Cyber Pinball': 'Cyber Pinball’s VPX {number}',
   'Mode d’essai : {vpx}': 'Trial mode: {vpx}',
   'Retour à {vpx}': 'Back to {vpx}',
   'Cyber Pinball redémarre pour lancer les parties avec cette version.': 'Cyber Pinball restarts to launch games with this version.',
   'Pas de racine Cyber Pinball : rien à installer.': 'No Cyber Pinball root folder: nothing to install.',
-  'Archive de {vpx} introuvable': '{vpx} archive not found',
-  'Télécharge-la depuis GitHub, connecté à un compte : {url}': 'Download it from GitHub, signed in to an account: {url}',
-  'Puis pose-la dans les Téléchargements, sans la décompresser ({size} Mo).': 'Then put it in Downloads, without unzipping it ({size} MB).',
   'Toutes les fonctions de Cyber Pinball, réglages habituels': 'All Cyber Pinball features, usual settings',
   'Toutes les fonctions de Cyber Pinball · choix actuel': 'All Cyber Pinball features · current choice',
   'Réglages de VPX à part · choix actuel': 'Separate VPX settings · current choice',
   'Installé à côté · réglages de VPX à part': 'Installed alongside · separate VPX settings',
-  'À installer depuis son archive (Téléchargements)': 'To install from its archive (Downloads)',
+  'À télécharger ({size} Mo)': 'To download ({size} MB)',
   'Installation de {vpx}…': 'Installing {vpx}…',
   '{vpx} non installé': '{vpx} not installed',
-  'La préversion suivante de VPX, sur cette installation, pour l’essayer avant qu’elle ne devienne celle de Cyber Pinball.':
-    'The next VPX pre-release, on this installation, to try it before it becomes Cyber Pinball’s.',
-  'Elle a ses propres réglages de VPX ; tables, médias et ROM restent partagés. Les scores faits avec elle restent sur la borne.':
-    'It has its own VPX settings; tables, media and ROMs stay shared. Scores made with it stay on the cabinet.',
+  'Attention, préversion de VPX : certaines tables ou fonctions de Cyber Pinball peuvent mal marcher avec elle.':
+    'Warning, VPX pre-release: some tables or Cyber Pinball features may not work well with it.',
+  'Les scores faits avec elle ne sont pas publiés. Tu reviens quand tu veux au VPX de Cyber Pinball, ici même.':
+    'Scores made with it are not published. You can go back to Cyber Pinball’s VPX at any time, right here.',
+  'Elle a ses propres réglages et scores locaux ; tables, médias et ROM restent partagés. Dis-nous ce que tu constates.':
+    'It has its own settings and local scores; tables, media and ROMs are shared. Tell us what you notice.',
+  'Reprendre les réglages de la {number}': 'Copy the {number} settings',
+  'Recopie les réglages de VPX et de table vers la bêta': 'Copies VPX and table settings to the beta',
+  'Reprendre les réglages de la {number} ?': 'Copy the {number} settings?',
+  'Les réglages de VPX et de table faits avec {vpx} sont remplacés par ceux de la {number}. Les scores ne changent pas, et la {number} n’est pas touchée.':
+    'VPX and table settings made with {vpx} are replaced with those of {number}. Scores do not change, and {number} is left untouched.',
+  'Remplacer les réglages d’essai': 'Replace trial settings',
+  'Reprise des réglages…': 'Copying settings…',
+  'Réglages non repris': 'Settings not copied',
+  'Réglages repris': 'Settings copied',
+  'Ils serviront à la prochaine partie avec cette version.': 'They will be used by the next game with this version.',
   'Parties lancées avec {vpx}': 'Games launched with {vpx}',
-  'Empreinte SHA-256 incorrecte pour {name} : attendu {expected}, obtenu {actual}.': 'Wrong SHA-256 checksum for {name}: expected {expected}, got {actual}.',
 };

@@ -47,7 +47,7 @@ function setup(exeOnly = false): { root: string; app: string; vpx: string } {
 test('posé sur la 5436 une fois, jamais sur un autre VPX', () => {
   const { root, app, vpx } = setup();
   try {
-    assert.equal(corrige.installVpxCorrige(vpx, '10.9.0-6948', app), 'other-version');
+    assert.equal(corrige.installVpxCorrige(vpx, '10.9.0-7267', app), 'other-version');
     assert.equal(corrige.installVpxCorrige(vpx, undefined, app), 'other-version');
     assert.equal(fs.statSync(path.join(vpx, 'VPinballX_BGFX64.exe')).size, 40, 'un autre VPX garde son exécutable');
     assert.equal(corrige.installVpxCorrige(vpx, corrige.VPX_CORRIGE_VERSION, app), 'installed');
@@ -100,7 +100,7 @@ test('fiche technique : « patched Cyber Pinball N » quand tout le corrigé est
     assert.equal(inPlace(vpx, corrige.VPX_CORRIGE_VERSION, app), undefined, 'officiel en place');
     corrige.installVpxCorrige(vpx, corrige.VPX_CORRIGE_VERSION, app);
     assert.equal(inPlace(vpx, corrige.VPX_CORRIGE_VERSION, app), patch);
-    assert.equal(inPlace(vpx, '10.9.0-6948', app), undefined);
+    assert.equal(inPlace(vpx, '10.9.0-7267', app), undefined);
     fs.writeFileSync(path.join(vpx, PUP), Buffer.alloc(20, 5));
     assert.equal(inPlace(vpx, corrige.VPX_CORRIGE_VERSION, app), undefined, 'plugin PuP officiel remis : la série n’est pas en place');
   } finally {
@@ -140,7 +140,7 @@ test('vérification des fichiers de VPX : le corrigé est admis, un autre exécu
     const accepted = corrige.vpxCorrigeSizes(app, corrige.VPX_CORRIGE_VERSION);
     assert.deepEqual(installer.checkComponentFiles(vpx, component, accepted)!.changed, []);
     assert.equal(installer.checkComponentFiles(vpx, component)!.changed.length, 2, 'sans lui, les tailles diffèrent');
-    assert.deepEqual(corrige.vpxCorrigeSizes(app, '10.9.0-6948'), {}, 'rien d’admis pour une autre version');
+    assert.deepEqual(corrige.vpxCorrigeSizes(app, '10.9.0-7267'), {}, 'rien d’admis pour une autre version');
     fs.writeFileSync(path.join(vpx, 'VPinballX_BGFX64.exe'), Buffer.alloc(33, 3));
     assert.equal(installer.checkComponentFiles(vpx, component, accepted)!.changed.length, 1, 'un exécutable étranger reste vu');
   } finally {
@@ -693,7 +693,7 @@ test('correctif 02 : « Fit Table » garde le haut de la table, réglages connus
   const schema = (v: string) => JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'packages', 'installer', 'vpx-settings', `${v}.json`), 'utf8')) as { settings: { section: string; key: string }[] };
   const has = (v: string, key: string) => schema(v).settings.some((s) => s.section === 'Player' && s.key === key);
   assert.ok(has('10.8.1-5436', 'CabinetAutofitKeepTop') && has('10.8.1-5436', 'CabinetAutofitMaxStretch'));
-  assert.ok(!has('10.9.0-6948', 'CabinetAutofitKeepTop'));
+  assert.ok(!has('10.9.0-7267', 'CabinetAutofitKeepTop'));
   const own = require(path.join(REPO_ROOT, 'packages', 'installer', 'dist', 'vpx-own-plugins.js')) as { patchedSettingsSource(dir: string): string };
   assert.match(own.patchedSettingsSource(path.join(REPO_ROOT, 'packages')), /^PropBool\(Player, CabinetAutofitKeepTop/m, 'le schéma lit les réglages dans les correctifs eux-mêmes');
 });

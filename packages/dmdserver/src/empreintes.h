@@ -39,10 +39,9 @@ constexpr const char* kVendorLibdmdutil = "3485e2e";
 constexpr KnownDmdUtil kKnownDmdUtil[] = {
     // libdmdutil 3485e2e : DMDUTIL_ENABLE_PIN2DMD jamais défini par son CMakeLists.txt, aucun appel à libusb.
     {"6cbed170fd4671a33d716a02b50528659b0c9456af67157d11e19da2386a8569", "VPX 10.8.1-5436", "3485e2e", false},
-    // TODO VPX 10.9.0-6948 (mode d'essai) : empreinte à relever sur le dmdutil64.dll de son zip, pas encore
-    // téléchargé. Elle ne suffira pas : VPX 10.9.0 (28919b5df) épingle libdmdutil 6b8f711, dont Config, DMD et
-    // DMDServer n'ont plus la disposition de 3485e2e (réglages PinDMD3 et DMDExtStream, fils des clients) ; ce
-    // serveur, construit sur 3485e2e, la refusera tant qu'il n'aura pas un second jeu d'en-têtes. pin2dmd : à
-    // relever dans le binaire (libdmdutil f924569 a corrigé DMDUTIL_ENABLE_PIN2DMD en amont).
-    {"", "VPX 10.9.0-6948", "6b8f711", false},
+    // VPX 10.9.0-7267 (bêta, « VPX d’essai ») : libdmdutil 6b8f711, dont Config, DMD et DMDServer n’ont plus la
+    // disposition de 3485e2e (réglages PinDMD3 et DMDExtStream, fils des clients). Connue mais refusée (code 6)
+    // tant que le serveur n’a pas un second jeu d’en-têtes : VPX pilote alors le DMD en partie lui-même, sans
+    // image du menu. Elle sait piloter un PIN2DMD (appels à libusb, chaîne « PIN2DMD XL » dans le binaire).
+    {"a6718c20a5f348349b50db20082a82860728e546c2b9e3e6e3250d7f2e51213c", "VPX 10.9.0-7267", "6b8f711", true},
 };

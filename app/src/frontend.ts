@@ -160,6 +160,7 @@ import {
   windowsVk,
   readTextIfExists,
   IniDocument,
+  findTableIni,
   recordPlayerPlay,
   rereadTable,
   setPlayerFavorite,
@@ -446,7 +447,8 @@ import { fetchSiteLook, storedIconSide } from './applications-icons';
 import { createGamesMenu } from './jeux-menu';
 import { windowsGameSystem } from './jeux-lancement';
 import { desktopShortcuts, programIcon } from './jeux-bureau';
-import { locations, trialVpxAllowedHere, vpxInstall, vpxProfile } from './paths';
+import { locations, ownVpxIni, vpxInstall, vpxProfile } from './paths';
+import { lendTrialMemory, recoverTrialMemory, trialMemoryStore } from './vpx-essai-memoire';
 import { createVpxTrialMenu } from './vpx-essai-menu';
 import { createVpxPresetsMenu, prepareQuality, qualityAfterGame, qualityMachine, qualitySummary } from './qualite-vpx';
 import { createFramingMenu } from './cadrage-menu';
@@ -898,6 +900,8 @@ export interface State {
 }
 
 const loc = locations();
+// Partie avec la version d'essai de VPX interrompue (coupure) : la mémoire des ROM habituelle revient.
+recoverTrialMemory(loc.dataDir, (line) => console.log(line));
 const { profile } = vpxProfile(loc);
 let tables: TableEntry[] = [];
 // Ordre mélangé : tiré au démarrage, gardé jusqu'au prochain (tableorder.ts).
@@ -3520,9 +3524,7 @@ library.provideSystemItem(
   }).item,
 );
 // VPX d'essai (vpx-essai.ts) : seulement avec la clé développeur de cette machine, sinon l'entrée n'existe pas.
-if (trialVpxAllowedHere()) {
-  library.provideSystemItem('vpx-trial', createVpxTrialMenu({ library, root: () => loc.root, dataDir: () => loc.dataDir, relaunch: () => relaunchMenu() }).item);
-}
+library.provideSystemItem('vpx-trial', createVpxTrialMenu({ library, root: () => loc.root, dataDir: () => loc.dataDir, relaunch: () => relaunchMenu(), downloads: () => library.downloads.manager, baseIni: ownVpxIni }).item);
 // Conditions d'utilisation : à accepter au démarrage tant que la version en cours ne l'est pas, à relire ici.
 const termsMenu = createTermsMenu({ library, dataDir: loc.dataDir, quit: () => void quit() });
 library.provideSystemItem('terms', termsMenu.systemItem);
@@ -7859,6 +7861,19 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     if (managedHost) completeVp10Registry(managedHost, otherVpx.id, vp10Loan.port);
     alignVp10Sound({ label: otherVpxLabel(otherVpx), audio: loadCabinet(loc.dataDir)?.audio, outputs: audioOutputs() ?? [], devices: directSoundDevices(), log: (line) => console.log(line), registry: vp10Loan.port });
   }
+  // Version d'essai de VPX : son .ini de table à part, et la mémoire des ROM prêtée le temps de la partie.
+  recoverTrialMemory(loc.dataDir, (line) => console.log(line));
+  let trialStore: string | undefined;
+  if (install.trial && !otherVpx && simulated === undefined) {
+    try {
+      findTableIni(played.file);
+      const configured = IniDocument.parse(readTextIfExists(activeVpxIni(loc))).get('Plugin.PinMAME', 'PinMAMEPath');
+      trialStore = trialMemoryStore(loc.dataDir, install.version);
+      lendTrialMemory(trialStore, [path.join(path.dirname(played.file), 'pinmame'), ...(loc.root ? [path.join(loc.root, 'pinmame')] : []), ...(configured ? [configured] : [])]);
+    } catch (error) {
+      console.warn(`VPX d'essai : mémoire des ROM ou réglages de table pas mis à part (${(error as Error).message}).`); // i18n-ignore : journal
+    }
+  }
   const game =
     simulated !== undefined
       ? simulateVpx({ onPlaying, onForeground, onWindows, ...(simulatedLoadMs ? { loadMs: simulatedLoadMs } : {}), ...(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE ? { crashCode: Number(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE) } : {}) })
@@ -7987,6 +8002,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // VPX parti : le dernier score connu est gardé ; le VPinballX.ini et memmaps reviennent comme avant.
   const trackedGames = soloWatch?.stop();
   soloSetup?.restore();
+  // La mémoire des ROM du VPX de Cyber Pinball revient avant que les scores ne soient relus.
+  if (trialStore) recoverTrialMemory(loc.dataDir, (line) => console.log(line));
   stopOtherExit?.();
   pinmameWatch?.stop();
   if (dofTap) dofTap.stop();

@@ -480,8 +480,9 @@ export interface VpxCalibrationActions {
 
 /**
  * Par version de VPX : les mêmes que la table du plugin « CyberPinball » (pause.h, ACTIONS_VPX_1081 et
- * ACTIONS_VPX_1090, vérifié par vision3d-versions.test.ts). 10.9.0 (28919b5df) garde les rangs de 10.8.1 (révision
- * 5436) : VRLeft et VRRight y existaient déjà (sous les noms VRFront et VRBack), MouseLeft et MouseRight viennent après.
+ * ACTIONS_VPX_1090, vérifié par vision3d-versions.test.ts). 10.9.0 (6a54969e2) garde les rangs de 10.8.1 (révision
+ * 5436) : VRLeft et VRRight y existaient déjà (sous les noms VRFront et VRBack), MouseLeft et MouseRight viennent
+ * après, et les quatre actions du menu de VPX changent de nom (VPX_1090_RENAMED_ACTIONS).
  */
 const VPX_CALIBRATION_ACTIONS: Readonly<Record<string, VpxCalibrationActions>> = {
   '10.8.1': { Custom1: 52, Custom2: 53 },
@@ -489,13 +490,32 @@ const VPX_CALIBRATION_ACTIONS: Readonly<Record<string, VpxCalibrationActions>> =
 };
 
 /**
- * Les numéros de Custom1 et Custom2 dans cette version de VPX (« 10.8.1-5436 », « 10.9.0.6948 »…), ceux que le
+ * Les numéros de Custom1 et Custom2 dans cette version de VPX (« 10.8.1-5436 », « 10.9.0.7267 »…), ceux que le
  * journal du plugin donne (« action-vue id=… ») ; undefined pour une version dont le plugin ne connaît pas les
  * actions (il y reste passif). Sans version : VPX 10.8.1, celui que Cyber Pinball installe.
  */
 export function vpxCalibrationActions(vpxVersion = '10.8.1'): VpxCalibrationActions | undefined {
   const m = /^\s*v?(\d+\.\d+\.\d+)/i.exec(vpxVersion);
   return m ? VPX_CALIBRATION_ACTIONS[m[1]!] : undefined;
+}
+
+/** Actions que VPX 10.9.0 a renommées : nom de 10.8.1, celui que Cyber Pinball écrit, vers le nom de 10.9.0. */
+export const VPX_1090_RENAMED_ACTIONS: Readonly<Record<string, string>> = { UIUp: 'UIPrev', UIDown: 'UINext', UILeft: 'UIDecrease', UIRight: 'UIIncrease' };
+
+/**
+ * Pour le VPinballX.ini d'un VPX 10.9.0 : recopie « Mapping.<ancien nom> » sous le nom que cette version lit.
+ * undefined : rien à changer.
+ */
+export function mirrorRenamedVpxActions(text: string): string | undefined {
+  const doc = IniDocument.parse(text);
+  let changed = false;
+  for (const [from, to] of Object.entries(VPX_1090_RENAMED_ACTIONS)) {
+    const value = doc.get('Input', `Mapping.${from}`);
+    if (value === undefined || doc.get('Input', `Mapping.${to}`) === value) continue;
+    doc.set('Input', `Mapping.${to}`, value);
+    changed = true;
+  }
+  return changed ? doc.toString() : undefined;
 }
 
 /** Une entrée « OpenXR;<rang>[;o|x;<seuil>] » comme VPX l'écrit (InputAction::GetMappingString). */

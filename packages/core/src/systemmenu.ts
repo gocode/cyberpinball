@@ -405,9 +405,8 @@ export const SYSTEM_ITEMS: Readonly<Record<SystemItemId, SystemEntry>> = {
   'vpx-settings': { icon: 'sliders', get label() { return t('Réglages de VPX'); } },
   // Un VPX déjà installé sur le PC (10.7…), pour les tables qui le choisissent (autres-vpx.ts).
   'other-vpx': { icon: 'layers', get label() { return t('Autres versions de VPX'); } },
-  // Mode d'essai de VPX (app/src/vpx-essai.ts) : la préversion suivante de VPX sur la même installation. Seulement
-  // avec la clé développeur signée de la machine (devkey.ts) : absente ailleurs (entrée non fournie).
-  'vpx-trial': { icon: 'flask', get label() { return t('VPX d’essai'); } },
+  // Mode d'essai de VPX (app/src/vpx-essai.ts) : la préversion suivante de VPX sur la même installation, en bêta.
+  'vpx-trial': { icon: 'flask', get label() { return t('VPX d’essai (bêta)'); } },
   // Jouer dans un casque (vr.ts) : désactivée, ou dans le casque quand il est prêt.
   // L'activation, en tête de la rubrique Réalité virtuelle et vision 3D (qui porte l'icône du casque) ; son état et
   // son badge BÊTA se lisent ici, pas sur la ligne de la rubrique.

@@ -61,7 +61,7 @@ const RENDERER_WINDOWS: Record<string, AncillaryWindow[]> = {
   B2SLegacyDMD: ['ScoreView'], // idem
   PUP: ['Backglass', 'ScoreView', 'Topper'], // plugins/pup/PUPManager.cpp, PUPManager::OnGetRenderer
   ScoreView: ['ScoreView'], // plugins/scoreview/ScoreViewPlugin.cpp, OnGetRenderer
-  Nixie: ['ScoreView'], // 10.9.0 : ScoreView renommé, plugins/nixie (commit 28919b5df)
+  Nixie: ['ScoreView'], // 10.9.0 : ScoreView renommé, plugins/nixie (commit 6a54969e2)
 };
 
 /** Moteurs de rendu propres à certaines versions : depuis (since) ou jusqu'avant (before) une version. */

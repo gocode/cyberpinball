@@ -1,5 +1,5 @@
 // Nos plugins VPX (packages/vpx-vision3d : Vision3D, CyberPinball, CyberPinballDmd) pour chaque API de plugins de VPX :
-// 10.8.1 (révision 5436, installé par Cyber Pinball) et 10.9.0 (28919b5df, mode d'essai). Même source, un jeu
+// 10.8.1 (révision 5436, installé par Cyber Pinball) et 10.9.0 (6a54969e2, mode d'essai). Même source, un jeu
 // d'en-têtes et un jeu de DLL par version (CMakeLists.txt, compat/vpx-compat.h), chaque VPX recevant le sien
 // (app/src/vpx-plugins.ts, vpxPluginSet).
 
@@ -8,7 +8,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { defaultControllerSetting, vpxCalibrationActions, vpxMappingsFor } from '../manettes';
+import { defaultControllerSetting, mirrorRenamedVpxActions, VPX_1090_RENAMED_ACTIONS, vpxCalibrationActions, vpxMappingsFor } from '../manettes';
 import { REPO_ROOT } from './i18n-scan';
 
 const PLUGINS = path.join(REPO_ROOT, 'packages', 'vpx-vision3d');
@@ -51,8 +51,8 @@ test('plugins VPX : un jeu d’en-têtes par version, chacun construit (10.8.1 e
     const api = major * 10000 + minor * 100 + patch; // CYBERPINBALL_VPX_API : 100801, 100900
     assert.match(cmake, new RegExp(`plugins_vpx_pour\\("${v.replace(/\./g, '\\.')}" ${api}\\)`), `CMakeLists.txt : jeu ${v} jamais construit`);
   }
-  // 10.9.0 : pris au commit 28919b5df (jamais « master », qui bouge).
-  assert.match(read('vendor', 'vpx-10.9.0', 'PROVENANCE.txt'), /commit 28919b5dfa0b1543338264fa89f9e8abe70ed6ec/);
+  // 10.9.0 : pris au commit 6a54969e2 (jamais « master », qui bouge).
+  assert.match(read('vendor', 'vpx-10.9.0', 'PROVENANCE.txt'), /commit 6a54969e2caa7b9ed00dc98f13fbff16e02e8214/);
   // Les en-têtes eux-mêmes disent leur version : FOLDER (réglages) et le champ version de l'API n'existent qu'en 10.9.0.
   assert.ok(!defines('10.8.1').has('MSGPI_SETTING_TYPE_FOLDER') && defines('10.9.0').has('MSGPI_SETTING_TYPE_FOLDER'));
   assert.doesNotMatch(read('vendor', 'vpx-10.8.1', 'VPXPlugin.h'), /int version;/);
@@ -97,7 +97,7 @@ test('pause dans le casque : table des actions de chaque version, et les mêmes 
     return [...body.replace(/\/\/[^\n]*/g, '').matchAll(/"(\w+)"/g)].map((m) => m[1]!);
   };
   const tables = { '10.8.1': table('ACTIONS_VPX_1081'), '10.9.0': table('ACTIONS_VPX_1090') };
-  // InputManager::CreateInputActions : 56 actions en 10.8.1 (5436), 58 en 10.9.0 (28919b5df).
+  // InputManager::CreateInputActions : 56 actions en 10.8.1 (5436), 58 en 10.9.0 (6a54969e2).
   assert.equal(tables['10.8.1'].length, 56);
   assert.equal(tables['10.9.0'].length, 58);
   assert.deepEqual(tables['10.9.0'].slice(56), ['MouseLeft', 'MouseRight']);
@@ -107,12 +107,16 @@ test('pause dans le casque : table des actions de chaque version, et les mêmes 
     assert.equal(names.indexOf('Custom1'), ids.Custom1, `Custom1 en ${v}`);
     assert.equal(names.indexOf('Custom2'), ids.Custom2, `Custom2 en ${v}`);
     // Chaque action que Cyber Pinball lie dans l'INI (« Mapping.<nom> ») existe dans cette version.
-    for (const key of Object.keys(vpxMappingsFor(defaultControllerSetting('touch')))) assert.ok(names.includes(key), `Mapping.${key} : pas une action de VPX ${v}`);
+    // 10.9.0 a renommé les actions de son menu : la recopie (mirrorRenamedVpxActions) les écrit sous leur nouveau nom.
+    for (const key of Object.keys(vpxMappingsFor(defaultControllerSetting('touch')))) {
+      const name = v === '10.9.0' ? (VPX_1090_RENAMED_ACTIONS[key] ?? key) : key;
+      assert.ok(names.includes(name), `Mapping.${name} : pas une action de VPX ${v}`);
+    }
   }
   // Même règle que la table d'origine (commandeVpx1081), par le nom : Pause, ExitGame, InGameUI aux mêmes rangs.
   for (const name of ['Pause', 'ExitGame', 'InGameUI', 'Credit1', 'Start']) assert.equal(tables['10.9.0'].indexOf(name), tables['10.8.1'].indexOf(name), name);
   // Les formes de version qu'emploie Cyber Pinball ; une version sans table : undefined (plugin passif).
-  assert.deepEqual(vpxCalibrationActions('10.9.0-6948'), { Custom1: 52, Custom2: 53 });
+  assert.deepEqual(vpxCalibrationActions('10.9.0-7267'), { Custom1: 52, Custom2: 53 });
   assert.deepEqual(vpxCalibrationActions('10.8.1.5436'), { Custom1: 52, Custom2: 53 });
   assert.deepEqual(vpxCalibrationActions(), { Custom1: 52, Custom2: 53 });
   assert.equal(vpxCalibrationActions('10.9.1'), undefined);
@@ -141,11 +145,11 @@ test('copie des plugins : le jeu de DLL de la version de VPX visée', () => {
     PAUSE_PLUGIN: Spec;
   };
   assert.deepEqual([...VPX_PLUGIN_SETS], headerSets());
-  for (const v of ['10.9.0-6948', '10.9.0.6948', '10.9', '10.9.3', ' 10.9.0', 'v10.9.0']) assert.equal(vpxPluginSet(v), '10.9.0', v);
+  for (const v of ['10.9.0-7267', '10.9.0.7267', '10.9', '10.9.3', ' 10.9.0', 'v10.9.0']) assert.equal(vpxPluginSet(v), '10.9.0', v);
   for (const v of ['10.8.1-5436', '10.8.1.5436', '10.8.0', '10.10.0', '10.90', '11.9.0', '', 'courant', undefined]) assert.equal(vpxPluginSet(v), '10.8.1', String(v));
   assert.equal(vpxPluginSetDir('10.8.1'), '');
   assert.equal(vpxPluginSetDir('10.9.0'), 'vpx-10.9.0');
-  assert.equal(vpxVersionOfDir('D:\\CyberPinball\\emulators\\vpx\\10.9.0-6948'), '10.9.0');
+  assert.equal(vpxVersionOfDir('D:\\CyberPinball\\emulators\\vpx\\10.9.0-7267'), '10.9.0');
   assert.equal(vpxVersionOfDir('D:\\CyberPinball\\emulators\\vpx\\10.8.1-5436'), '10.8.1');
   assert.equal(vpxVersionOfDir('D:\\CyberPinball\\emulators\\vpx\\current'), undefined);
 
@@ -163,7 +167,7 @@ test('copie des plugins : le jeu de DLL de la version de VPX visée', () => {
     assert.equal(vpxPluginFiles(PAUSE_PLUGIN, app, '10.9.0')?.cfg, path.join(natif, 'plugin.cfg'));
     const installed = (vpxDir: string) => fs.readFileSync(path.join(vpxDir, 'plugins', PAUSE_PLUGIN.folder, PAUSE_PLUGIN.dll), 'utf8');
     // La version par le nom du dossier de VPX, ou donnée.
-    const vpx109 = path.join(root, 'vpx', '10.9.0-6948');
+    const vpx109 = path.join(root, 'vpx', '10.9.0-7267');
     assert.equal(installVpxPlugin(PAUSE_PLUGIN, vpx109, app), 'installed');
     assert.equal(installed(vpx109), 'dll 10.9.0');
     assert.equal(installVpxPlugin(PAUSE_PLUGIN, vpx109, app), 'up-to-date');
@@ -171,14 +175,14 @@ test('copie des plugins : le jeu de DLL de la version de VPX visée', () => {
     assert.equal(installVpxPlugin(PAUSE_PLUGIN, vpx1081, app), 'installed');
     assert.equal(installed(vpx1081), 'dll 10.8.1');
     const other = path.join(root, 'vpx', 'current');
-    assert.equal(installVpxPlugin(PAUSE_PLUGIN, other, app, '10.9.0.6948'), 'installed');
+    assert.equal(installVpxPlugin(PAUSE_PLUGIN, other, app, '10.9.0.7267'), 'installed');
     assert.equal(installed(other), 'dll 10.9.0');
     // Passé à l'autre version : l'autre DLL remplace la première.
     assert.equal(installVpxPlugin(PAUSE_PLUGIN, other, app, '10.8.1'), 'installed');
     assert.equal(installed(other), 'dll 10.8.1');
     // Jeu absent : jamais la DLL d'une autre API à sa place.
     fs.rmSync(path.join(natif, 'vpx-10.9.0'), { recursive: true });
-    const vpx109bis = path.join(root, 'vpx2', '10.9.0-6948');
+    const vpx109bis = path.join(root, 'vpx2', '10.9.0-7267');
     assert.equal(installVpxPlugin(PAUSE_PLUGIN, vpx109bis, app), 'missing');
     assert.ok(!fs.existsSync(path.join(vpx109bis, 'plugins')));
   } finally {
@@ -200,4 +204,13 @@ test('DLL construites : chaque jeu parle à sa version de VPX (noms des messages
     assert.ok(old.includes('OnGameStart\0') && !old.includes('OnGameStart:1'), `${d} (10.8.1)`);
     assert.ok(neu.includes('OnGameStart:1\0'), `${d} (10.9.0)`);
   }
+});
+
+test('VPX 10.9.0 : les boutons des actions renommées sont recopiés sous leur nouveau nom', () => {
+  const ini = ['[Input]', 'Mapping.UIUp = Key;225', 'Mapping.UIRight = Key;228', ''].join('\r\n');
+  const mirrored = mirrorRenamedVpxActions(ini)!;
+  assert.match(mirrored, /Mapping\.UIPrev\s*=\s*Key;225/);
+  assert.match(mirrored, /Mapping\.UIIncrease\s*=\s*Key;228/);
+  assert.doesNotMatch(mirrored, /Mapping\.UINext/);
+  assert.equal(mirrorRenamedVpxActions(mirrored), undefined);
 });
