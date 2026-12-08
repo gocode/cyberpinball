@@ -45,6 +45,7 @@ const PHYSICAL: Record<string, string[]> = {
     'Relance par Start : oui',
     'Relance par Start : non',
     'Borne dédiée, lancement au démarrage, relance par Start, mode invité',
+    'Borne dédiée, lancement au démarrage, relance par Start', // avec les profils locaux : le mode invité est passé dans « Profils et contrôle parental »
     'Start doit être un bouton de joystick (Pinscape, encodeur en mode manette) : relève-le dans l’étape « Boutons »',
     'Appui long ({seconds} s) sur Start : rouvre Cyber Pinball fermé, ou le front-end depuis le bureau Windows',
     'Désactivée : Start ne rouvre pas Cyber Pinball depuis Windows',

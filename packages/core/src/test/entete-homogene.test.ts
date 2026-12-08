@@ -78,7 +78,7 @@ test('en-tête : chaque pastille du coin se clique depuis la roue comme depuis u
   const acts = main.slice(main.indexOf("ipcMain.on('action'"), main.indexOf("action.type === 'level-seen'"));
   // Chaque action posée par le coin d'état (frontend.js, niveau.js) passe par la même porte.
   const renderer = read('app', 'renderer', 'frontend.js') + read('app', 'renderer', 'niveau.js');
-  const cornerActs = ['downloads', 'friends', 'level', 'badges'];
+  const cornerActs = ['downloads', 'friends', 'level', 'badges', 'who'];
   for (const type of cornerActs) {
     assert.match(renderer, new RegExp(`JSON\\.stringify\\(\\{ type: '${type}' \\}\\)`), `le coin pose l'action ${type}`);
     const at = acts.indexOf(`action.type === '${type}'`);

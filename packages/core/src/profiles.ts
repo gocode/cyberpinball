@@ -25,7 +25,15 @@ export interface PlayerProfile {
   initiales?: string;
   /** PIN facultatif d'un adulte (profile-admin.ts) ; jamais montré aux écrans. */
   pin?: ProfilePin;
+  /** Les PIN faux à la suite, gardés d'un démarrage à l'autre (profile-admin.ts). */
+  essais?: PinTries;
   creeLe: string;
+}
+
+export interface PinTries {
+  echecs: number;
+  /** Instant (Date.now) avant lequel aucun essai n'est vérifié ; 0 : tout de suite. */
+  jusqua: number;
 }
 
 export interface ProfilePin {
@@ -65,6 +73,12 @@ function isPin(v: unknown): v is ProfilePin {
   return typeof p?.sel === 'string' && /^[0-9a-f]{32}$/.test(p.sel) && typeof p.hache === 'string' && /^[0-9a-f]{64}$/.test(p.hache);
 }
 
+function triesOf(v: unknown): PinTries | undefined {
+  const r = v as Partial<PinTries> | null | undefined;
+  if (!Number.isInteger(r?.echecs) || !(r!.echecs! > 0) || !Number.isFinite(r!.jusqua)) return undefined;
+  return { echecs: r!.echecs!, jusqua: r!.jusqua! };
+}
+
 function profileOf(raw: unknown): PlayerProfile | undefined {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   if (!isProfileId(r.id)) return undefined;
@@ -78,6 +92,7 @@ function profileOf(raw: unknown): PlayerProfile | undefined {
     ...(typeof r.avatar === 'string' ? { avatar: r.avatar } : {}),
     ...(typeof r.initiales === 'string' ? { initiales: r.initiales } : {}),
     ...(type !== 'enfant' && isPin(r.pin) ? { pin: { sel: r.pin.sel, hache: r.pin.hache } } : {}),
+    ...(triesOf(r.essais) ? { essais: triesOf(r.essais) } : {}),
     creeLe: typeof r.creeLe === 'string' ? r.creeLe : '',
   };
 }

@@ -38,6 +38,7 @@ import {
   zoomCrop,
   type AvatarCrop,
   type AvatarImage,
+  type AvatarView,
   type IconName,
 } from '@cyberpinball/core';
 import type { PickRequest } from './file-picker';
@@ -72,6 +73,11 @@ export interface AvatarMenuHost {
    */
   browse(url: string, received: (file: string) => void): string | undefined;
   dataDir: string;
+  /**
+   * L'avatar d'un profil de la borne (profile-admin-menu.ts) : rien n'y parle d'amis, et une couleur
+   * avec son initiale remplace l'image.
+   */
+  local?: { view(): AvatarView; nextColour(): void };
 }
 
 export interface AvatarMenu {
@@ -101,7 +107,7 @@ export function createAvatarMenu(host: AvatarMenuHost): AvatarMenu {
   let work: Work | undefined;
 
   const me = () => host.net.state();
-  const myView = () => avatarView(me().key.publicKey, me().name, host.net.avatarFile(me().key.publicKey));
+  const myView = () => host.local?.view() ?? avatarView(me().key.publicKey, me().name, host.net.avatarFile(me().key.publicKey));
 
   // ---------- Image de travail ----------
 
@@ -172,7 +178,9 @@ export function createAvatarMenu(host: AvatarMenuHost): AvatarMenu {
     const saved = savedWork();
     const rows: Row[] = [];
     if (flash) rows.push(flash);
-    rows.push(
+    const local = host.local;
+    if (local) rows.push({ text: has ? t('Son image') : t('Sa couleur et son initiale'), detail: t('Sur « Qui joue ? » et dans les scores de la borne'), tone: 'info' });
+    else rows.push(
       has
         ? { text: t('Ton avatar : une image à toi'), detail: t('Tes amis la voient à côté de ton nom'), tone: 'ok', badges: [t('Choisi')] }
         : { text: t('Pas encore d’avatar : tes initiales'), detail: t('Choisis une photo ou une image : tous les joueurs la verront à côté de ton nom'), tone: 'info' },
@@ -185,10 +193,11 @@ export function createAvatarMenu(host: AvatarMenuHost): AvatarMenu {
         ? { label: t('Recadrer mon avatar'), detail: t('Reprend la dernière image choisie et son cadrage'), icon: 'crop', run: () => openCrop(0) }
         : { label: t('Recadrer mon avatar'), detail: t('Indisponible : choisis d’abord une image'), icon: 'crop', tone: 'quiet', run: () => undefined },
     ];
-    if (has) actions.push({ label: t('Retirer mon avatar'), detail: t('Les autres joueurs voient de nouveau tes initiales'), icon: 'trash', run: () => confirmRemove() });
+    if (local) actions.push({ label: t('Une couleur et son initiale'), detail: t('Valider : la couleur suivante'), icon: 'palette', key: 'colour', run: () => (local.nextColour(), openMain()) });
+    else if (has) actions.push({ label: t('Retirer mon avatar'), detail: t('Les autres joueurs voient de nouveau tes initiales'), icon: 'trash', run: () => confirmRemove() });
     actions.push({ label: t('Retour'), icon: 'back', run: () => back() });
     return {
-      heading: t('Mon avatar'),
+      heading: local ? t('Avatar') : t('Mon avatar'),
       icon: 'avatar',
       avatar: myView(),
       subheading: me().name,
@@ -273,7 +282,7 @@ export function createAvatarMenu(host: AvatarMenuHost): AvatarMenu {
       const at = actions.length;
       actions.push({ label, icon, ...opts, run: () => run(at) });
     };
-    add(t('Valider ce cadrage'), 'check', () => void save(), { tone: 'ok', detail: t('Enregistré, et envoyé à tes amis reliés') });
+    add(t('Valider ce cadrage'), 'check', () => void save(), { tone: 'ok', detail: host.local ? t('Enregistré sur la borne') : t('Enregistré, et envoyé à tes amis reliés') });
     add(t('Zoom avant'), 'zoom-in', (at) => (limits.closest ? undefined : gesture(at, (x) => zoomCrop(x.crop, 1, x.width, x.height))), limits.closest ? { tone: 'quiet', detail: t('Au plus près') } : {});
     add(t('Zoom arrière'), 'zoom-out', (at) => (limits.widest ? undefined : gesture(at, (x) => zoomCrop(x.crop, -1, x.width, x.height))), limits.widest ? { tone: 'quiet', detail: t('Toute l’image est dans le cadre') } : {});
     add(t('Déplacer vers la gauche'), 'move-left', (at) => gesture(at, (x) => moveCrop(x.crop, -1, 0, x.width, x.height)));
@@ -293,7 +302,7 @@ export function createAvatarMenu(host: AvatarMenuHost): AvatarMenu {
         width: w.width,
         height: w.height,
         box: cropBox(w.crop, w.width, w.height),
-        caption: t('Ce que verront tes amis'),
+        caption: host.local ? t('L’avatar du profil') : t('Ce que verront tes amis'),
         input: (g) => {
           const x = savedWork();
           if (!x) return;
@@ -324,7 +333,9 @@ export function createAvatarMenu(host: AvatarMenuHost): AvatarMenu {
         }
         if (!image) throw new Error(t('image trop lourde même réduite'));
         host.net.setAvatar(image);
-        flash = { text: t('Avatar enregistré : les autres joueurs le reçoivent'), detail: t('Ceux qui ne sont pas en ligne le recevront à leur prochaine connexion'), tone: 'ok' };
+        flash = host.local
+          ? { text: t('Avatar enregistré.'), tone: 'ok' }
+          : { text: t('Avatar enregistré : les autres joueurs le reçoivent'), detail: t('Ceux qui ne sont pas en ligne le recevront à leur prochaine connexion'), tone: 'ok' };
       } catch (error) {
         flash = { text: t('Avatar pas enregistré : {error}', { error: (error as Error).message }), tone: 'error' };
       }

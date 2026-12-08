@@ -1,0 +1,225 @@
+// « Qui joue ? » : le choix du joueur, aux flippers ou à la souris (app/renderer/profils.js le dessine).
+// À montrer au démarrage à plusieurs profils et au retour du mode attente (`ask` du pont des profils),
+// ou à la demande (« Changer de joueur », la carte du joueur). Il se cache tant qu'un autre écran est
+// ouvert par-dessus l'écran des tables, et revient à sa fermeture. Interrupteur éteint : rien.
+
+import { checkProfilePin, MAIN_PROFILE_ID, t, type AvatarView } from '@cyberpinball/core';
+import type { PinEntry, PinKeys } from './pin-entry';
+import type { ProfileCard, ProfilesBridge, SwitchAnswer } from './profiles-bridge';
+
+export interface ProfilePickerHost {
+  dataDir: string;
+  bridge: ProfilesBridge;
+  pin: PinEntry;
+  keys(): PinKeys;
+  changed(): void;
+  /** Autre chose que l'écran des tables est montré : « Qui joue ? » attend. */
+  covered(): boolean;
+  guest(): boolean;
+  startGuest(): void;
+  /** Le focus change de tuile : son son. */
+  moved(): void;
+  /** Menu système > « Quitter ou éteindre ». */
+  quitMenu(): void;
+  /** L'écran de création d'un profil. */
+  addProfile(): void;
+}
+
+export interface PickerTile {
+  kind: 'profile' | 'guest' | 'add';
+  key: string;
+  name: string;
+  sub: string;
+  avatar?: AvatarView;
+  lock?: boolean;
+}
+
+export interface PickerView {
+  title: string;
+  /** Le mot du titre écrit en vert. */
+  accent: string;
+  tiles: PickerTile[];
+  index: number;
+  note: string;
+  status?: string;
+  hints: [string, string?][];
+}
+
+export const profileName = (card: ProfileCard): string => card.nom || t('Joueur');
+
+export function profileTypeLabel(card: Pick<ProfileCard, 'type'>): string {
+  if (card.type === 'maitre') return t('Maître');
+  return card.type === 'enfant' ? t('Enfant') : t('Adulte');
+}
+
+export function createProfilePicker(host: ProfilePickerHost) {
+  /** Ouvert à la demande : Retour le referme sans rien changer. */
+  let manual = false;
+  let index = 0;
+  /** Le curseur est posé à chaque nouvelle apparition. */
+  let placed = false;
+  let status: string | undefined;
+
+  const profiles = () => host.bridge.view();
+  const call = <T>(name: string, ...args: unknown[]): T => host.bridge.channels[`profiles:${name}`]!(...args) as T;
+
+  const wanted = () => {
+    const view = profiles();
+    return Boolean(view && !host.guest() && (manual || view.ask));
+  };
+
+  function tiles(): PickerTile[] {
+    const view = profiles()!;
+    const master = view.list.find((p) => p.id === MAIN_PROFILE_ID);
+    return [
+      ...view.list.map((p): PickerTile => ({ kind: 'profile', key: p.id, name: profileName(p), sub: profileTypeLabel(p), avatar: p.avatar, lock: p.hasPin })),
+      { kind: 'guest', key: 'invite', name: t('Invité'), sub: t('Rien n’est gardé') },
+      { kind: 'add', key: 'ajouter', name: t('Ajouter'), sub: master?.hasPin ? t('PIN du maître') : t('Un nouveau profil'), lock: master?.hasPin },
+    ];
+  }
+
+  /** Visible maintenant ; pose le curseur sur le dernier joueur à chaque apparition. */
+  function shown(): boolean {
+    if (!wanted()) {
+      placed = false;
+      return false;
+    }
+    if (host.covered()) return false;
+    if (!placed) {
+      placed = true;
+      status = undefined;
+      const view = profiles()!;
+      index = Math.max(0, view.list.findIndex((p) => p.id === view.active));
+    }
+    return true;
+  }
+
+  function done(): void {
+    manual = false;
+    placed = false;
+    status = undefined;
+  }
+
+  function refusal(answer: SwitchAnswer): string | undefined {
+    if (answer.ok) return undefined;
+    if (answer.reason === 'pin') return t('PIN incorrect.');
+    if (answer.reason === 'wait') return t('Trop d’essais. Réessaie dans une minute.');
+    return t('Impossible de changer de joueur maintenant.');
+  }
+
+  async function switchTo(id: string, pin?: string): Promise<string | undefined> {
+    const answer = await call<Promise<SwitchAnswer>>('switch', id, pin);
+    if (answer.ok) done();
+    return refusal(answer);
+  }
+
+  function choose(tile: PickerTile): void {
+    status = undefined;
+    const view = profiles()!;
+    if (tile.kind === 'guest') {
+      call('keep');
+      done();
+      host.startGuest();
+      return;
+    }
+    if (tile.kind === 'add') {
+      const master = view.list.find((p) => p.id === MAIN_PROFILE_ID);
+      if (!master?.hasPin) return host.addProfile();
+      host.pin.ask({
+        title: t('PIN du maître'),
+        help: t('Le PIN du maître est demandé pour ajouter un profil.'),
+        avatar: master.avatar,
+        cancelLabel: t('« Qui joue ? »'),
+        submit: async (pin) => {
+          const checked = await checkProfilePin(host.dataDir, MAIN_PROFILE_ID, pin);
+          if (checked === 'ok') host.addProfile();
+          return checked === 'ok' ? undefined : refusal({ ok: false, reason: checked === 'wait' ? 'wait' : 'pin' });
+        },
+      });
+      return;
+    }
+    const card = view.list.find((p) => p.id === tile.key)!;
+    if (card.hasPin) {
+      host.pin.ask({
+        title: t('PIN de {name}', { name: profileName(card) }),
+        help: card.id === MAIN_PROFILE_ID ? t('Le profil maître est protégé par son PIN.') : t('{name} a choisi un PIN pour son profil. Oublié ? Le PIN du maître l’ouvre aussi.', { name: profileName(card) }),
+        avatar: card.avatar,
+        cancelLabel: t('« Qui joue ? »'),
+        submit: (pin) => switchTo(card.id, pin),
+      });
+      return;
+    }
+    if (card.id === view.active) {
+      call('keep');
+      done();
+      return;
+    }
+    void switchTo(card.id).then((error) => {
+      status = error;
+      host.changed();
+    });
+  }
+
+  function view(): PickerView | undefined {
+    if (!shown()) return undefined;
+    const all = tiles();
+    index = Math.min(index, all.length - 1);
+    const tile = all[index]!;
+    const active = profiles()!.active;
+    return {
+      title: t('Qui joue ?'),
+      accent: t('joue'),
+      tiles: all,
+      index,
+      note:
+        tile.kind === 'profile' && tile.key === active
+          ? t('{name} est le dernier à avoir joué. Tes scores, ta roue et tes amis te suivent.', { name: tile.name })
+          : t('Tes scores, ta roue et tes amis te suivent.'),
+      ...(status ? { status } : {}),
+      hints: [
+        [t('Flippers : choisir')],
+        [tile.kind === 'profile' ? t('Valider : jouer avec {name}', { name: tile.name }) : t('Valider : choisir'), host.keys().confirm[0]],
+        [manual && !profiles()!.ask ? t('Retour : annuler') : t('Retour : éteindre ou quitter'), host.keys().exit[0]],
+      ],
+    };
+  }
+
+  return {
+    view,
+    /** « Changer de joueur ». */
+    open(): void {
+      if (!profiles() || host.guest()) return;
+      manual = true;
+      placed = false;
+      host.changed();
+    },
+    /** Une touche pendant que « Qui joue ? » est montré ; false : il ne l'est pas. */
+    key(code: string, repeated: boolean): boolean {
+      if (!shown()) return false;
+      const keys = host.keys();
+      const step = keys.previous.includes(code) ? -1 : keys.next.includes(code) ? 1 : 0;
+      if (step) {
+        const n = tiles().length;
+        index = (index + step + n) % n;
+        status = undefined;
+        host.moved();
+      } else if (!repeated && keys.confirm.includes(code)) choose(tiles()[index]!);
+      else if (!repeated && keys.exit.includes(code)) {
+        // Sans réponse à « Qui joue ? », le dernier joueur ne passe pas : on ne peut qu'éteindre ou quitter.
+        if (manual && !profiles()!.ask) done();
+        else host.quitMenu();
+      }
+      host.changed();
+      return true;
+    },
+    /** Clic sur une tuile. */
+    pick(at: unknown): void {
+      if (!shown() || host.pin.active) return;
+      const tile = typeof at === 'number' ? tiles()[at] : undefined;
+      if (!tile) return;
+      index = at as number;
+      choose(tile);
+      host.changed();
+    },
+  };
+}

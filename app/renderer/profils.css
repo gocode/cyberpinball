@@ -1,0 +1,224 @@
+/*
+ * « Qui joue ? » (profils.js), d'après la maquette validée. Le focus est celui d'une table dans la roue :
+ * lueur verte, aura à la teinte du joueur, anneau, étincelle et lueur qui traverse (frontend.css).
+ * --who-d : le diamètre d'un médaillon ; --w : l'unité de la roue, dont le médaillon central a 225.
+ * Pas de px fixes (plancher-textes.test.ts) : 1 cqmin = 10,8 px sur un petit côté de 1080.
+ */
+#who[hidden] { display: none; }
+
+#who {
+  --who-d: 20.4cqmin;
+  --w: calc(var(--who-d) / 225);
+  --rim-box: 123.59;
+  z-index: 1150;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5cqmin;
+  box-sizing: border-box;
+  padding: 6cqmin 3cqmin 12cqmin;
+  /* La couleur de fond dit au contrôle de mise en page que la roue, dessous, ne se voit pas. */
+  background: radial-gradient(120% 80% at 50% 30%, #0d2528 0%, #061214 55%, #030a0b 100%) #030a0b;
+  color: var(--text, #f4fffd);
+  text-align: center;
+}
+
+.who-title {
+  margin: 0;
+  font-size: 6cqmin;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.who-title em { font-style: normal; color: var(--signal); }
+
+/* Les halos débordent des tuiles : la liste ne coupe rien. */
+.who-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5cqmin 3cqmin;
+  max-width: 84cqmin;
+}
+
+@container (orientation: landscape) {
+  #who .who-list { max-width: 96cqw; }
+}
+
+.who-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 25cqmin;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.who-disc {
+  position: relative;
+  width: var(--who-d);
+  height: var(--who-d);
+  margin-bottom: 2.4cqmin;
+}
+
+.who-face {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  opacity: 0.72;
+}
+
+.who-face .who-avatar {
+  width: 100%;
+  height: 100%;
+  font-size: 9cqmin;
+}
+
+.who-guest .who-face,
+.who-add .who-face {
+  box-sizing: border-box;
+  background: #102427;
+  border: 0.3cqmin solid #33575a;
+  color: #c4dfd9;
+}
+
+.who-face .who-guest { width: 45%; height: 45%; stroke-width: 1.5; }
+.who-plus { font-size: 9cqmin; line-height: 1; }
+
+.who-lock {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 22;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 5.4cqmin;
+  height: 5.4cqmin;
+  border-radius: 50%;
+  background: #102427;
+  border: 0.2cqmin solid #527776;
+}
+
+.who-lock svg { width: 55%; height: 55%; stroke-width: 2; }
+
+.who-name {
+  font-size: 3.4cqmin;
+  font-weight: 700;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.who-sub { margin-top: 0.4cqmin; font-size: 2.8cqmin; color: #9fc0bb; }
+
+/* Le focus d'une table dans la roue, à la taille du médaillon. */
+.who-tile.who-focus .who-face {
+  opacity: 1;
+  filter: var(--halo-dos);
+}
+
+.who-tile.who-focus .who-name { color: var(--signal); }
+
+.who-tile.who-focus .who-aura {
+  display: block;
+  position: absolute;
+  left: calc(50% - 260 * var(--w));
+  top: calc(50% - 260 * var(--w));
+  width: calc(520 * var(--w));
+  height: calc(520 * var(--w));
+  z-index: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in oklab, var(--teinte) 34%, transparent) 0%, color-mix(in oklab, var(--teinte) 12%, transparent) 30%, transparent 62%);
+  pointer-events: none;
+}
+
+.who-tile.who-focus .who-rim,
+.who-tile.who-focus .who-orbit {
+  display: block;
+  position: absolute;
+  z-index: 19;
+  pointer-events: none;
+}
+
+.who-tile.who-focus .who-rim {
+  left: calc(50% - var(--rim-box) * var(--w));
+  top: calc(50% - var(--rim-box) * var(--w));
+  width: calc(var(--rim-box) * 2 * var(--w));
+  height: calc(var(--rim-box) * 2 * var(--w));
+}
+
+.who-tile.who-focus .who-orbit {
+  left: calc(50% - 113.7 * var(--w));
+  top: calc(50% - 113.7 * var(--w));
+  width: calc(227.4 * var(--w));
+  height: calc(227.4 * var(--w));
+}
+
+.who-tile.who-focus .who-glint {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 21;
+  border-radius: 50%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.who-tile.who-focus .who-glint::before {
+  content: '';
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: -70%;
+  width: 60%;
+  transform: rotate(20deg);
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0));
+  animation: wheel-glint 1200ms cubic-bezier(0.45, 0, 0.55, 1) 200ms forwards;
+}
+
+.who-tile.who-focus .who-glint::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0) 70%);
+  opacity: 0;
+  animation: wheel-bloom 1200ms ease-out 200ms forwards;
+}
+
+.who-note {
+  max-width: 82cqmin;
+  min-height: 2.8em;
+  margin: 0;
+  font-size: 2.8cqmin;
+  line-height: 1.4;
+  color: #c4dfd9;
+}
+
+.who-note.who-error { color: #ffe285; }
+.who-note { text-wrap: balance; }
+#who .who-foot * { font-size: 2.4cqmin; }
+
+.who-foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 3cqmin;
+  display: flex;
+  justify-content: center;
+}
+
+/* Le PIN d'un profil : son avatar et une ligne d'aide, sur l'écran de saisie du contrôle parental. */
+
+/* « La famille » au tableau des scores : le type du profil sous le nom. */

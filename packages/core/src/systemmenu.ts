@@ -18,6 +18,7 @@
 // systemmenu.test.ts contre cet arbre.
 
 import { t } from './i18n';
+import { profilesEnabled } from './profiles';
 import type { IconName } from './icons';
 
 /** Lignes d'un écran du Menu système, « Retour » non compris : au-delà, on ne voit plus la liste d'un coup d'œil. */
@@ -88,6 +89,7 @@ export const SYSTEM_ITEM_IDS = [
   'dmd-color',
   'hardware-dmd',
   'dof',
+  'switch-player',
   'desktop',
   'explorer',
   'dedicated',
@@ -240,8 +242,13 @@ export const SYSTEM_GROUPS: Readonly<Record<SystemGroupId, SystemGroup>> = {
     id: 'demarrage',
     icon: 'auto',
     get label() { return t('Démarrage et accès'); },
-    get detail() { return t('Borne dédiée, lancement au démarrage, relance par Start, mode invité'); },
-    entries: ['dedicated', 'startup', 'start-relaunch', 'guest-mode'],
+    get detail() {
+      return profilesEnabled() ? t('Borne dédiée, lancement au démarrage, relance par Start') : t('Borne dédiée, lancement au démarrage, relance par Start, mode invité');
+    },
+    // Avec les profils, « Mode invité » vit dans « Profils et contrôle parental » (profile-admin-menu.ts).
+    get entries(): SystemItemId[] {
+      return profilesEnabled() ? ['dedicated', 'startup', 'start-relaunch'] : ['dedicated', 'startup', 'start-relaunch', 'guest-mode'];
+    },
   },
   sante: {
     id: 'sante',
@@ -338,7 +345,7 @@ export const SYSTEM_GROUPS: Readonly<Record<SystemGroupId, SystemGroup>> = {
     icon: 'exit',
     get label() { return t('Quitter ou éteindre'); },
     get detail() { return t('Bureau Windows, quitter ou redémarrer Cyber Pinball, veille, redémarrer ou éteindre la borne'); },
-    entries: ['desktop', 'explorer', 'quit', 'relaunch', 'sleep', 'restart', 'shutdown'],
+    entries: ['switch-player', 'desktop', 'explorer', 'quit', 'relaunch', 'sleep', 'restart', 'shutdown'],
   },
 };
 
@@ -432,6 +439,7 @@ export const SYSTEM_ITEMS: Readonly<Record<SystemItemId, SystemEntry>> = {
   'dmd-color': { icon: 'palette', get label() { return t('Couleur du DMD'); } },
   'hardware-dmd': { icon: 'usb', get label() { return t('DMD réel'); } },
   dof: { icon: 'bulb', get label() { return t('LED et retours (DOF)'); } },
+  'switch-player': { icon: 'account', get label() { return t('Changer de joueur'); } },
   desktop: { icon: 'desktop', get label() { return t('Bureau Windows'); } },
   // Seulement quand Cyber Pinball est le shell de Windows (borne dédiée) : à la place de « Bureau Windows ».
   explorer: { icon: 'folder', get label() { return t('Ouvrir l’Explorateur Windows'); } },

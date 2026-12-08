@@ -694,7 +694,7 @@ const SCRIPT = /* i18n-ignore : script de page, du code ; ses constats vont au r
       const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
       for (let n = walker.nextNode(); n; n = walker.nextNode()) {
         const host = n.parentElement;
-        if (!n.textContent.trim() || seen.has(host) || host.closest('.flag, .avatar, [data-picture]')) continue;
+        if (!n.textContent.trim() || seen.has(host) || host.closest('.flag, .avatar, [data-picture], [data-second-line]')) continue;
         seen.add(host);
         // Une ligne de tableau tient sur une ligne : un texte qui passe dessous la grandit, et
         // drapeau et pastille, centrés, ne sont plus en face du nom.

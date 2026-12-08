@@ -25,6 +25,7 @@ import {
   setProfileAvatar,
   setProfileInitials,
   setProfilePin,
+  setProfileType,
   type AvatarView,
   type NewProfile,
   type PlayerProfile,
@@ -105,6 +106,15 @@ function mainIdentity(dataDir: string): { name: string; file?: string } {
   } catch {
     return { name: '' };
   }
+}
+
+function familyLines(dataDir: string, table: string, period: ScorePeriod): FamilyLine[] {
+  return familyScores(dataDir, table, period).map(({ profile, ...line }) => ({ profile: profileCard(dataDir, profile), ...line }));
+}
+
+/** « La famille » du tableau des scores (scoreboard-menu.ts). */
+export function familyBoard(dataDir: string, active: () => string) {
+  return { scores: (table: { id: string }, period: ScorePeriod) => familyLines(dataDir, table.id, period), active };
 }
 
 export function profileCard(dataDir: string, profile: PlayerProfile): ProfileCard {
@@ -193,6 +203,7 @@ export function createProfilesBridge(host: ProfilesBridgeHost): ProfilesBridge {
       const avatar = avatarChoice(value);
       return avatar ? answer(setProfileAvatar(dataDir, text(id), avatar)) : { ok: false, reason: 'avatar' };
     },
+    'profiles:type': (id, type) => answer(setProfileType(dataDir, text(id), text(type))),
     'profiles:pin': async (id, pin) => answer(await setProfilePin(dataDir, text(id), pinOf(pin))),
     'profiles:delete': (id) => {
       // Le joueur en place change d'abord de profil.
@@ -212,7 +223,7 @@ export function createProfilesBridge(host: ProfilesBridgeHost): ProfilesBridge {
     },
     'profiles:family': (table, period): FamilyLine[] => {
       const wanted = (['all', 'year', 'week', 'today'] as const).find((p) => p === period) ?? ('all' as ScorePeriod);
-      return familyScores(dataDir, text(table), wanted).map(({ profile, ...line }) => ({ profile: profileCard(dataDir, profile), ...line }));
+      return familyLines(dataDir, text(table), wanted);
     },
   };
 

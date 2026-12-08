@@ -115,7 +115,8 @@
     const card = el('button', `player-card${p.guest ? ' player-card-guest' : ''}`);
     card.type = 'button';
     card.title = p.title;
-    if (!p.guest) card.dataset.act = JSON.stringify({ type: 'level' });
+    // Profils locaux : la carte mène à « Qui joue ? ».
+    if (!p.guest) card.dataset.act = p.who ? JSON.stringify({ type: 'who' }) : JSON.stringify({ type: 'level' });
     card.append(avatarNode(p.avatar, 'player-card-avatar'));
     const who = el('span', 'player-card-who');
     who.append(el('span', 'player-card-name', p.name));

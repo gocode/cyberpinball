@@ -5,7 +5,9 @@
 //
 // Sans electron à l'exécution : les tests du cœur chargent ce module avec un tableau d'essai.
 
-import { formatTime, countryName, flagSrc, NO_COUNTRY_FLAG, formatNumber, language, RANKING_SCOPES, SCORE_PERIODS, t, tn, type AvatarView, type BoardLine, type RankingScope, type ScorePeriod } from '@cyberpinball/core';
+import { formatTime, countryName, flagSrc, NO_COUNTRY_FLAG, formatNumber, language, profilesEnabled, RANKING_SCOPES, SCORE_PERIODS, t, tn, type AvatarView, type BoardLine, type RankingScope, type ScorePeriod, type TableEntry } from '@cyberpinball/core';
+import type { FamilyLine } from './profiles-bridge';
+import { profileName, profileTypeLabel } from './profile-picker';
 import type { PlayerStatus, RankingView, RankingViewLine } from './table-rankings';
 import type { TableBoard } from './table-scores';
 
@@ -48,6 +50,8 @@ export interface ScoreboardLineView {
   name: string;
   /** Pas d'initiales : le nom est un repli (« — », « Joueur 2 »), plus discret. */
   anonymous?: boolean;
+  /** « La famille » : le type du profil, sous le nom. */
+  sub?: string;
   score: string;
   when: string;
   /** La première place. */
@@ -134,6 +138,43 @@ export function scoreboardView(boards: (period: ScorePeriod) => TableBoard, peri
   return { scopes: scopeTabs('cabinet'), tabs, lines: [], empty, ...(note ? { note } : {}) };
 }
 
+/** D'où « La famille » tire ses lignes (profiles-bridge.ts, familyBoard). */
+export interface FamilyBoard {
+  scores(table: TableEntry, period: ScorePeriod): FamilyLine[];
+  /** Le profil qui joue. */
+  active(): string;
+}
+
+/**
+ * « La famille » (profils locaux) à la place de « Cette borne » : le meilleur score de chaque joueur de
+ * la borne, avec son avatar ; `family` donne celui de chaque période.
+ */
+export function familyScoreboardView(family: (period: ScorePeriod) => FamilyLine[], active: string, period: ScorePeriod, now = new Date()): ScoreboardView {
+  const tabs = SCORE_PERIODS.map((p, i) => ({ period: p, label: periodLabel(p), count: tn(family(p).length, '{n} joueur', '{n} joueurs'), current: p === period, action: RANKING_SCOPES.length + i }));
+  const lines = family(period).map(({ profile, rank, score, at }): ScoreboardLineView => ({
+    rank: String(rank),
+    name: profile.id === active ? t('{name} (toi)', { name: profileName(profile) }) : profileName(profile),
+    sub: profileTypeLabel(profile),
+    avatar: profile.avatar,
+    score: formatNumber(score),
+    when: whenLabel({ at }, now),
+    ...(rank === 1 ? { first: true } : {}),
+    ...(profile.id === active ? { mine: true } : {}),
+  }));
+  const base = { scopes: scopeTabs('cabinet'), tabs, lines };
+  if (lines.length) return base;
+  const empty =
+    period === 'all'
+      ? { title: t('Aucun score pour l’instant'), detail: t('Chaque joueur de la borne s’inscrit ici avec son meilleur score.') }
+      : { title: t('Aucun score {period}', { period: periodLabel(period).toLowerCase() }), detail: t('Les parties jouées {period} s’inscrivent ici.', { period: periodLabel(period).toLowerCase() }) };
+  return { ...base, empty };
+}
+
+/** Le libellé d'un onglet de portée du tableau d'une table : « La famille » avec les profils locaux. */
+export function scopeTabLabel(scope: RankingScope): string {
+  return scope === 'cabinet' && profilesEnabled() ? t('La famille') : scopeLabel(scope);
+}
+
 /** Libellé d'une portée. */
 export function scopeLabel(scope: RankingScope): string {
   switch (scope) {
@@ -153,7 +194,7 @@ export function scopeLabel(scope: RankingScope): string {
  * des périodes ensuite. L'ordre des choix suit l'ordre de lecture, de haut en bas (13/11/2026).
  */
 export function scopeTabs(scope: RankingScope): NonNullable<ScoreboardView['scopes']> {
-  return RANKING_SCOPES.map((s, i) => ({ scope: s, label: scopeLabel(s), current: s === scope, action: i }));
+  return RANKING_SCOPES.map((s, i) => ({ scope: s, label: scopeTabLabel(s), current: s === scope, action: i }));
 }
 
 /** Le pays d'une ligne : code, nom et drapeau. */
