@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.2 · 2026-12-08
+
+- Rule sheets in your language: the sheet shows in the interface language when it exists, otherwise in another language, which is then shown under the title (for example "in French"). A sheet not reviewed yet also says so under the title.
+- When a table has no sheet in your language yet, the button now reads "Request the sheet in your language".
+
 ## 0.2.6
 
 ### 0.2.6-essai.76 · 2026-12-07

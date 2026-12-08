@@ -1197,6 +1197,7 @@ export function createLibrary(host: LibraryHost) {
   const tableRules = createTableRules({
     dataDir: host.dataDir,
     english: () => language() === 'en',
+    language: () => language(),
     game: async (table) => {
       const dir = layout()?.downloads;
       if (dir && !vpsLoaded) {
@@ -3365,7 +3366,7 @@ export function createLibrary(host: LibraryHost) {
   /** Dernière page du livret (celle des commandes) : Valider revient ensuite à la fiche. */
   const bookletEnd = (s: PagesScreen, counts: number[]) => s.type === SHEET_PAGE_TYPES.at(-1) && s.index >= counts.at(-1)! - 1;
 
-  /** La demande de fiche en français proposée sur la page montrée, s'il y en a une. */
+  /** La demande de fiche proposée sur la page montrée, s'il y en a une. */
   function askedSheet(s: PagesScreen, table: TableEntry) {
     return s.type === 'GameHelp' && helpPages(table)[s.index]?.kind === 'request' ? tableRules.request(table) : undefined;
   }
@@ -3385,7 +3386,7 @@ export function createLibrary(host: LibraryHost) {
     };
     openCustom(
       () => ({
-        heading: t('Demander la fiche en français'),
+        heading: t('Demander la fiche dans ta langue'),
         subheading: request.name,
         lead: t('Pour l’envoyer : choisis « Envoyer la demande » aux flippers, puis Valider.'),
         sections: [
@@ -3435,7 +3436,7 @@ export function createLibrary(host: LibraryHost) {
       sections: [],
       // Lire, page par page : ouvert à l'invité comme la fiche.
       actions: [
-        ...(asked ? [{ label: t('Demander la fiche en français'), key: 'sheet:request', sends: true as const, run: () => openSheetRequest(s, table, asked) }] : []),
+        ...(asked ? [{ label: t('Demander la fiche dans ta langue'), key: 'sheet:request', sends: true as const, run: () => openSheetRequest(s, table, asked) }] : []),
         { label: t('‹ Page précédente'), door: 'sheet.read' as const, run: () => turn(-1) },
         { label: t('Page suivante ›'), door: 'sheet.read' as const, run: () => turn(1) },
         ...SHEET_PAGE_TYPES.filter((type) => type !== s.type).map((type) => ({ label: mediaTypeInfo(type).label, door: 'sheet.read' as const, run: () => jump(type) })),
@@ -6717,7 +6718,7 @@ export function createLibrary(host: LibraryHost) {
       pages: screen.kind === 'pages' ? pagesView(screen) : undefined,
       hint: zoneGestureText(screen.kind === 'pages'
         ? built.actions.some((a) => a.key === 'sheet:request')
-          ? t('Valider : demander la fiche en français · Flippers : tourner les pages · Retour : à la fiche')
+          ? t('Valider : demander la fiche dans ta langue · Flippers : tourner les pages · Retour : à la fiche')
           : built.actions.length > 1
           ? t('Flippers : page précédente ou suivante · Valider : page suivante · Retour : à la fiche')
           : t('Valider ou Retour : à la fiche')

@@ -1,11 +1,11 @@
-// Page des règles d'une table sans fiche en français (table-rules.ts) : la proposer. Valider ou le bouton à la
+// Page des règles d'une table sans fiche publiée (table-rules.ts) : la proposer. Valider ou le bouton à la
 // souris ouvre « Ce qui part », d'où elle s'envoie ; les flippers tournent les pages.
 function renderRuleRequest(h) {
   const box = libEl('article', 'rule-text rule-request');
   const head = libEl('header', 'rule-head');
-  head.append(libEl('h2', '', t('Fiche en français')));
+  head.append(libEl('h2', '', t('Fiche de règles')));
   const body = libEl('div', 'rule-request-body');
-  body.append(libEl('p', 'rule-request-lead', t('Pas encore de fiche en français pour {title}.', { title: h.title })));
+  body.append(libEl('p', 'rule-request-lead', t('Pas encore de fiche dans ta langue pour {title}.', { title: h.title })));
   if (h.requested) {
     body.append(libEl('p', '', t('Tu l’as demandée : elle apparaîtra ici une fois écrite.')));
   } else {

@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.2 · 2026-12-08
+
+- Fiches de règles dans ta langue : la fiche s'affiche dans la langue de l'interface quand elle existe, sinon dans une autre langue, qui est alors indiquée sous le titre (par exemple "en anglais"). Une fiche pas encore relue le dit aussi sous le titre.
+- Quand une table n'a pas encore de fiche dans ta langue, le bouton devient "Demander la fiche dans ta langue".
+
 ## 0.2.6
 
 ### 0.2.6-essai.76 · 2026-12-07

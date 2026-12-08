@@ -1,5 +1,5 @@
-// Fiches de règles en français : ce qu'une borne envoie pour en demander une, et les fiches publiées
-// qu'elle télécharge ensuite.
+// Fiches de règles, une par langue de l'interface : ce qu'une borne envoie pour en demander une, et les
+// fiches publiées qu'elle télécharge ensuite.
 // - Demande (service t.cyberpinball.com, POST /api/fiches) : le jeu (identifiant et nom VPS, version de
 //   la table), le texte de règles rangé dans le .vpx et le nom et la position des éléments du plateau.
 //   Aucune clé, aucun pseudo, aucun chemin, aucune image ; adresses de courriel et adresses web
@@ -11,6 +11,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
+import { LANGUAGES, type Language } from './i18n';
 import { guideRefs, type GuideFrom, type GuidePage, type GuideShot, type TableGuide } from './tableguide';
 import type { RuleBlock } from './tablerules';
 import type { VpxPlayfield } from './vpxinfo';
@@ -178,52 +179,92 @@ function keep(file: string, json: unknown): void {
   }
 }
 
-/** Révision de la fiche d'un jeu dans l'index, 0 : pas de fiche. */
-function revisionOf(index: unknown, vps: string): number {
-  const entry = obj(index) && obj(index.fiches) ? index.fiches[vps] : undefined;
-  return obj(entry) && Number.isSafeInteger(entry.rev) ? (entry.rev as number) : 0;
+/**
+ * Disposition du dépôt des fiches, une par langue. Le français garde `fiches/<vps>.json` et la révision
+ * `rev` de l'index, que lisent les bornes d'avant le multilingue (0.2.6) ; chaque langue a sa révision
+ * dans `langues` et ses fichiers sous `fiches/<langue>/`. Une borne ancienne ne voit donc que le français.
+ *   index.json : { "fiches": { "<vps>": { "rev": 2, "langues": { "fr": 2, "en": 1 } } } }
+ */
+export function sheetPath(lang: Language, vps: string): string {
+  return lang === 'fr' ? `fiches/${vps}.json` : `fiches/${lang}/${vps}.json`;
 }
 
-/**
- * La fiche publiée d'un jeu, s'il y en a une. `offline` : ni réseau ni cache, on ne sait pas.
- * Sans réseau, la copie gardée sert.
- */
-export async function findPublishedSheet(dataDir: string, vps: string, opts: SheetFetchOptions = {}): Promise<{ status: 'found'; sheet: PublishedSheet } | { status: 'none' | 'offline' }> {
-  if (!VPS_ID.test(vps)) return { status: 'none' };
-  const get = opts.fetch ?? fetch;
-  const base = opts.base ?? SHEETS_URL;
-  const now = opts.now ?? Date.now;
+/** Révision de la fiche d'un jeu dans une langue, 0 : pas de fiche dans cette langue. */
+export function sheetRevision(index: unknown, vps: string, lang: Language): number {
+  const entry = obj(index) && obj(index.fiches) ? index.fiches[vps] : undefined;
+  if (!obj(entry)) return 0;
+  const own = obj(entry.langues) ? entry.langues[lang] : undefined;
+  if (Number.isSafeInteger(own)) return own as number;
+  return lang === 'fr' && Number.isSafeInteger(entry.rev) ? (entry.rev as number) : 0;
+}
+
+/** Les langues dans lesquelles un jeu a sa fiche. */
+export function sheetLanguages(index: unknown, vps: string): Language[] {
+  return LANGUAGES.filter((lang) => sheetRevision(index, vps, lang) > 0);
+}
+
+/** L'index des fiches, relu au plus toutes les six heures ; `reached` : le dépôt a répondu (ou n'a pas été interrogé). */
+async function sheetIndex(dataDir: string, opts: SheetFetchOptions): Promise<{ index: unknown; reached: boolean }> {
   const indexFile = path.join(sheetCacheDir(dataDir), 'index.json');
-  const sheetFile = path.join(sheetCacheDir(dataDir), `${vps}.json`);
   const known = readCache(indexFile);
-  let index = known?.json;
-  let reached = true;
-  if (!known || now() - known.at > INDEX_FRESH_MS) {
-    try {
-      index = (await getJson(`${base}/index.json`, get)) ?? { fiches: {} };
-      keep(indexFile, index);
-    } catch {
-      reached = false;
-    }
+  if (known && (opts.now ?? Date.now)() - known.at <= INDEX_FRESH_MS) return { index: known.json, reached: true };
+  try {
+    const index = (await getJson(`${opts.base ?? SHEETS_URL}/index.json`, opts.fetch ?? fetch)) ?? { fiches: {} };
+    keep(indexFile, index);
+    return { index, reached: true };
+  } catch {
+    return { index: known?.json, reached: false };
   }
+}
+
+type SheetFound = { status: 'found'; sheet: PublishedSheet; lang: Language } | { status: 'none' | 'offline' };
+
+async function sheetIn(dataDir: string, vps: string, lang: Language, at: { index: unknown; reached: boolean }, opts: SheetFetchOptions): Promise<SheetFound> {
+  // Le français garde le chemin d'avant : la copie déjà gardée par une borne mise à jour sert encore.
+  const sheetFile = path.join(sheetCacheDir(dataDir), lang === 'fr' ? `${vps}.json` : path.join(lang, `${vps}.json`));
   const cached = readCache(sheetFile)?.json;
   const held = obj(cached) ? parseSheet(cached) : undefined;
-  const rev = revisionOf(index, vps);
-  if (!rev) return index === undefined ? { status: 'offline' } : { status: 'none' };
-  if (held && (cached as Record<string, unknown>).rev === rev) return { status: 'found', sheet: held };
-  if (reached) {
+  const rev = sheetRevision(at.index, vps, lang);
+  if (!rev) return at.index === undefined ? { status: 'offline' } : { status: 'none' };
+  if (held && (cached as Record<string, unknown>).rev === rev) return { status: 'found', sheet: held, lang };
+  if (at.reached) {
     try {
-      const json = await getJson(`${base}/fiches/${vps}.json`, get);
+      const json = await getJson(`${opts.base ?? SHEETS_URL}/${sheetPath(lang, vps)}`, opts.fetch ?? fetch);
       const sheet = parseSheet(json);
       if (sheet) {
         keep(sheetFile, { ...(json as object), rev });
-        return { status: 'found', sheet };
+        return { status: 'found', sheet, lang };
       }
     } catch {
       // La copie gardée, ci-dessous.
     }
   }
-  return held ? { status: 'found', sheet: held } : { status: 'offline' };
+  return held ? { status: 'found', sheet: held, lang } : { status: 'offline' };
+}
+
+/**
+ * La fiche publiée d'un jeu dans une langue (le français par défaut), s'il y en a une. `offline` : ni
+ * réseau ni cache, on ne sait pas. Sans réseau, la copie gardée sert.
+ */
+export async function findPublishedSheet(dataDir: string, vps: string, opts: SheetFetchOptions & { lang?: Language } = {}): Promise<SheetFound> {
+  if (!VPS_ID.test(vps)) return { status: 'none' };
+  return sheetIn(dataDir, vps, opts.lang ?? 'fr', await sheetIndex(dataDir, opts), opts);
+}
+
+/**
+ * La fiche d'un jeu dans la langue voulue, sinon dans une autre (dans l'ordre de LANGUAGES) : `lang` dit
+ * laquelle. L'index n'est lu qu'une fois.
+ */
+export async function findSheetFor(dataDir: string, vps: string, wanted: Language, opts: SheetFetchOptions = {}): Promise<SheetFound> {
+  if (!VPS_ID.test(vps)) return { status: 'none' };
+  const at = await sheetIndex(dataDir, opts);
+  let offline = false;
+  for (const lang of [wanted, ...LANGUAGES.filter((l) => l !== wanted)]) {
+    const found = await sheetIn(dataDir, vps, lang, at, opts);
+    if (found.status === 'found') return found;
+    offline ||= found.status === 'offline';
+  }
+  return { status: offline ? 'offline' : 'none' };
 }
 
 /**
