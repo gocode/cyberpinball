@@ -59,6 +59,7 @@ body {
 #stop,
 #game-return,
 #parental-pin,
+#who,
 #level-moment {
   position: fixed;
   left: calc(var(--pf-x, 0) * 100vw);
@@ -108,6 +109,9 @@ html[data-rotation='270'] #game-return,
 html[data-rotation='90'] #level-moment,
 html[data-rotation='180'] #level-moment,
 html[data-rotation='270'] #level-moment,
+html[data-rotation='90'] #who,
+html[data-rotation='180'] #who,
+html[data-rotation='270'] #who,
 html[data-rotation='90'] #parental-pin,
 html[data-rotation='180'] #parental-pin,
 html[data-rotation='270'] #parental-pin {
@@ -1118,7 +1122,9 @@ html.menu-desktop .menu.menu-band .menu-nav {
  * une lueur douce le traverse (.wheel-glint), tous deux à la taille du médaillon (--rim-r).
  * À chaque appui, une onde court le long de l'arc des médaillons (.wheel-pulse).
  */
-.wheel-stage {
+/* .who-stage : « Qui joue ? » (profils.css) reprend le focus de la roue. */
+.wheel-stage,
+.who-stage {
   --halo-dos:
     drop-shadow(0 0 calc(4 * var(--w)) rgba(139, 226, 58, 0.95))
     drop-shadow(0 0 calc(16 * var(--w)) rgba(139, 226, 58, 0.55))

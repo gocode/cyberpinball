@@ -10,7 +10,7 @@ import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
 import { readAvatarImage } from './avatar';
 import { movePath, trashDirFor } from './fileops';
-import { loadPlayerProfiles, loadProfilesChoice, MAIN_PROFILE_ID, profileDir, savePlayerProfiles, saveProfilesChoice, type PlayerProfile, type ProfilePin } from './profiles';
+import { loadPlayerProfiles, loadProfilesChoice, MAIN_PROFILE_ID, profileDir, savePlayerProfiles, saveProfilesChoice, type PinTries, type PlayerProfile, type ProfilePin } from './profiles';
 
 export const PROFILE_NAME_MAX = 20;
 
@@ -147,13 +147,25 @@ export function setProfileAvatar(dataDir: string, id: string, choice: ProfileAva
   });
 }
 
+/** Adulte ou Enfant ; un Enfant perd son PIN. Le principal reste le maître. */
+export function setProfileType(dataDir: string, id: string, type: string): ProfileEdit {
+  return change(dataDir, id, (profile) => {
+    if (profile.id === MAIN_PROFILE_ID) return refused('main');
+    if (type !== 'adulte' && type !== 'enfant') return refused('type');
+    if (type === 'adulte') return { ok: true, profile: { ...profile, type } };
+    const { pin: _pin, essais: _tries, ...rest } = profile;
+    return { ok: true, profile: { ...rest, type } };
+  });
+}
+
 /** Pose, change ou retire (`pin` absent) le PIN d'un adulte ; jamais pour un enfant. */
 export async function setProfilePin(dataDir: string, id: string, pin: string | undefined): Promise<ProfileEdit> {
   if (pin !== undefined && !PIN.test(pin)) return refused('pin');
   const record = pin === undefined ? undefined : await pinRecord(pin);
   return change(dataDir, id, (profile) => {
     if (profile.type === 'enfant' && record) return refused('pin-child');
-    const { pin: _old, ...rest } = profile;
+    // Un PIN posé, changé ou retiré repart sans essais faux.
+    const { pin: _old, essais: _tries, ...rest } = profile;
     return { ok: true, profile: { ...rest, ...(record ? { pin: record } : {}) } };
   });
 }
@@ -165,27 +177,46 @@ export type ProfilePinResult = 'ok' | 'incorrect' | 'wait';
 
 const PIN_TRIES = 5;
 export const PIN_WAIT_MS = 60_000;
-const attempts = new Map<string, { failures: number; until: number }>();
+const checking = new Set<string>();
 
-/** Le PIN de ce profil, ou celui du maître. Après cinq erreurs, une minute d'attente à chaque essai. */
+/** Garde les essais faux dans la fiche du profil ; `undefined` les oublie. */
+function keepTries(dataDir: string, id: string, essais: PinTries | undefined): void {
+  change(dataDir, id, (profile) => {
+    const { essais: _old, ...rest } = profile;
+    return { ok: true, profile: { ...rest, ...(essais ? { essais } : {}) } };
+  });
+}
+
+/**
+ * Le PIN de ce profil, ou celui du maître. Après cinq erreurs, une minute d'attente à chaque essai,
+ * jusqu'à un PIN juste : le compte survit au redémarrage, comme celui du contrôle parental.
+ */
 export async function checkProfilePin(dataDir: string, id: string, pin: string | undefined, now: () => number = Date.now): Promise<ProfilePinResult> {
   const all = loadPlayerProfiles(dataDir);
   const wanted = all.find((p) => p.id === id);
   if (!wanted?.pin) return 'ok';
   const key = `${path.resolve(dataDir)}|${id}`;
-  const seen = attempts.get(key) ?? { failures: 0, until: 0 };
-  if (now() < seen.until) return 'wait';
-  if (pin !== undefined && PIN.test(pin)) {
-    for (const record of [wanted.pin, all[0]!.pin]) {
-      if (record && timingSafeEqual(await derive(pin, record.sel), Buffer.from(record.hache, 'hex'))) {
-        attempts.delete(key);
-        return 'ok';
+  const seen = wanted.essais ?? { echecs: 0, jusqua: 0 };
+  // Un essai à la fois : des demandes simultanées ne passent pas devant le compte.
+  if (now() < seen.jusqua || checking.has(key)) return 'wait';
+  checking.add(key);
+  try {
+    // Sans PIN : la demande de l'écran, pas un essai.
+    if (pin === undefined) return 'incorrect';
+    if (PIN.test(pin)) {
+      for (const record of [wanted.pin, all[0]!.pin]) {
+        if (record && timingSafeEqual(await derive(pin, record.sel), Buffer.from(record.hache, 'hex'))) {
+          if (wanted.essais) keepTries(dataDir, id, undefined);
+          return 'ok';
+        }
       }
     }
+    const echecs = Math.min(seen.echecs + 1, PIN_TRIES);
+    keepTries(dataDir, id, { echecs, jusqua: echecs >= PIN_TRIES ? now() + PIN_WAIT_MS : 0 });
+    return 'incorrect';
+  } finally {
+    checking.delete(key);
   }
-  const failures = seen.failures + 1;
-  attempts.set(key, { failures, until: failures >= PIN_TRIES ? now() + PIN_WAIT_MS : 0 });
-  return 'incorrect';
 }
 
 // ---------------------------------------------------------------------------

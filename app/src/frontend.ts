@@ -551,7 +551,8 @@ import { scriptDmdWatch, simulatedDmdWatch, watchVpxDmd, type DmdWatch } from '.
 import { readLiveScoresSettings, writeLiveScoresSettings } from './live-scores-setting';
 import { readQuietInGame, writeQuietInGame } from './quiet-in-game-setting';
 import { createPlayerServices, playerCopiesDir } from './profiles';
-import { createProfilesBridge, stopPlayback } from './profiles-bridge';
+import { createProfilesBridge, familyBoard, stopPlayback } from './profiles-bridge';
+import { createProfileScreens } from './profile-screens';
 import { centerWhenStarted, probeVr, readVrAudio, rememberVrSettings, restoreVrTableIni, writeIniSettings,  } from './vr';
 import { HEADSET_TRIAL_DIR, HeadsetMenu, readCabinetPlace } from './casque';
 import { DMD_PLUGIN, installVpxPlugin, PAC_PLUGIN } from './vpx-plugins';
@@ -981,6 +982,9 @@ const player = createPlayerServices({
 const profilesBridge = createProfilesBridge({ dataDir: loc.dataDir, trashRoot: () => (loc.root ? layoutOf(loc.root).trash : path.join(loc.dataDir, 'trash')), player, changed: () => broadcast() });
 /** Les stats de jeu du joueur actif ; undefined : le principal, qui garde les .info (profile-stats.ts). */
 const statsDir = (): string | undefined => (player.profile().id === MAIN_PROFILE_ID ? undefined : player.dir());
+/** « La famille » au tableau des scores, avec les profils locaux seulement. */
+// registre-donnees : ignoré — lit tous les profils depuis la borne, jamais un fichier du seul joueur actif.
+const familyScoreboard = player.enabled ? familyBoard(loc.dataDir, () => player.profile().id) : undefined;
 let mediaSettings!: MenuMediaSettings;
 player.value('media-settings', () => {
   mediaSettings = loadProfileMediaSettings(loc.dataDir, player.dir());
@@ -1509,7 +1513,7 @@ const collections: CollectionsMenu = player.service('collections', () => createC
 
 const launchReservation = new LaunchReservation();
 function surpriseContext(): string | undefined {
-  if (!tables.length || parentalMenu.active || state.phase !== 'menu' || state.help || closing || desktop.active || attract.active || levelMomentAt || vrFront.controllerWizard || vrFront.calibration) return undefined;
+  if (!tables.length || parentalMenu.active || state.phase !== 'menu' || state.help || closing || desktop.active || attract.active || levelMomentAt || vrFront.controllerWizard || vrFront.calibration || profileScreens.view()) return undefined;
   const collection = collections.exact();
   return JSON.stringify([guest.active, guest.collection, collection?.id, collection?.tables.map((table) => table.id) ?? []]);
 }
@@ -2075,6 +2079,7 @@ const library = createLibrary({
   // La fiche côté joueurs (table-social.ts) : « Sur cette table », l'objectif, « Jouer ensemble… » ; fermée en invité et en jeu local.
   ...(socialNetMode(process.env) === 'off' ? {} : { tableSocial: (table: TableEntry, back: () => void) => (socialClosed() ? undefined : tableSocial.sheet(table, back)) }),
   scores: (table, period) => tableScores.board(table, period),
+  family: familyScoreboard,
   rankings: (table, scope, period) => tableRankings.view(table, scope, period),
   hideScore: (id) => socialNet.hideScore(id),
   hidePlayer: (key) => socialNet.hidePlayer(key),
@@ -2572,7 +2577,7 @@ const parentalMenu = createParentalMenu({
     broadcast();
   },
   ownerMenu: (build) => library.openCustom(build),
-  back: () => library.openSystemEntry('borne'),
+  back: () => profileScreens.parentalBack(),
   groups: () => collections.inventory(),
   tables: () => tables,
   pickGroup: (id) => collections.choose(id, () => library.leave()),
@@ -2585,6 +2590,33 @@ setInterval(() => {
   else if (parentalMenu.active) broadcast();
 }, 1000).unref();
 library.provideSystemItem('parental', { label: t('Contrôle parental'), run: () => parentalMenu.open() });
+/** Depuis quand le moment d'un badge ou d'un niveau est à l'écran (handleKey) ; undefined : rien. */
+let levelMomentAt: number | undefined;
+// registre-donnees : ignoré — la borne : « Qui joue ? » et la gestion visent le dossier du profil choisi (profileDir).
+const profileScreens = createProfileScreens({
+  dataDir: loc.dataDir,
+  enabled: player.enabled,
+  bridge: profilesBridge,
+  library,
+  avatar: {
+    convert: () => (converter ??= createConverter()),
+    allowPreview: (file) => allowPreview(file),
+    browse: (url, received) => browseForAvatar(url, received),
+  },
+  keys: () => {
+    const keys = navigationKeys({ buttons });
+    return { previous: [...keys.previous, ...KEYS.previous], next: [...keys.next, ...KEYS.next], confirm: [...keys.confirm, ...KEYS.confirm], exit: [...keys.exit, ...KEYS.exit] };
+  },
+  changed: () => {
+    cancelWheelPress();
+    broadcast();
+  },
+  covered: () => closing || parentalMenu.active || state.phase !== 'menu' || Boolean(state.help) || desktop.active || attract.active || Boolean(levelMomentAt) || Boolean(vrFront.controllerWizard || vrFront.calibration),
+  guest,
+  parental: () => parentalMenu.open(),
+  moved: () => playUiSound('profile'),
+});
+profileScreens.install();
 
 let phoneUploadShown = 0;
 let phoneRedraw = false;
@@ -2603,6 +2635,7 @@ phoneRemote.setMenu({
     tables: () => (guest.active && collections.locked() ? collections.shelf(false).tables.filter((table) => !parental.tableProtected(table.id)) : browseTables(true)),
     current: () => { const table = playing ?? tables[state.index]; return table && !parental.tableProtected(table.id) ? table : undefined; },
     scores: (table, period) => tableScores.board(table, period),
+    family: familyScoreboard,
     rankings: (table, scope, period) => tableRankings.view(table, scope, period),
     closed: () => (guest.allows('sheet.scores') ? undefined : t('Fermés en mode invité.')),
     images: phoneRemote.images,
@@ -4375,7 +4408,10 @@ const avatarMenu = player.service('avatar', () => createAvatarMenu({
   convert: () => (converter ??= createConverter()),
   allowPreview,
   dataDir: player.dir(),
-  browse: (url, received) => {
+  browse: (url, received) => browseForAvatar(url, received),
+}));
+/** Le navigateur intégré sur une recherche d'images : l'image téléchargée revient à `received`. */
+function browseForAvatar(url: string, received: (file: string) => void): string | undefined {
     library.catalog.acquirer.show({
       url,
       game: t('Mon avatar'),
@@ -4395,8 +4431,7 @@ const avatarMenu = player.service('avatar', () => createAvatarMenu({
       },
     });
     return undefined;
-  },
-}));
+}
 library.provideSystemItem('avatar', {
   get detail() {
     return avatarMenu.detail();
@@ -5566,7 +5601,7 @@ export function startFrontend(): void {
     // Fenêtre (re)chargée : elle n'a pas encore l'image du DMD vivant.
     liveDmd.resend();
   });
-  for (const [channel, run] of Object.entries(profilesBridge.channels)) ipcMain.handle(channel, (event, ...args) => (isHeadsetView(event.sender) || (guest.active && channel !== 'profiles:state') ? undefined : run(...args)));
+  for (const [channel, run] of Object.entries({ ...profilesBridge.channels, ...profileScreens.channels })) ipcMain.handle(channel, (event, ...args) => (isHeadsetView(event.sender) || (guest.active && channel !== 'profiles:state') ? undefined : run(...args)));
   ipcMain.on('media-error', (event, error: MediaErrorReport) => !isHeadsetView(event.sender) && recordMediaError(error));
   // Fluidité de l'écran des tables relevée par le plateau (cadence-ecran.js) : une ligne au journal.
   // Son du menu (menu-audio.js) : la sortie où ses flux viennent d'être posés ; une ligne au journal par changement.
@@ -5634,6 +5669,8 @@ export function startFrontend(): void {
     else if (action.type === 'friend-requests') openFromCorner((back) => friendsMenu.openRequests(back));
     // Carte du joueur (coin d'état) : Mon niveau ; pastille des badges : Mes badges.
     else if (action.type === 'level') openFromCorner((back) => levelMenu.open(back));
+    // Depuis un écran plein, on le quitte d'abord : « Qui joue ? » ne se montre que sur la roue.
+    else if (action.type === 'who') openFromCorner(() => { library.leave(); profileScreens.open(); });
     else if (action.type === 'badges') openFromCorner((back) => levelMenu.openBadges(back));
     // Le moment d'un badge ou d'un niveau, vu : il ne revient plus.
     else if (action.type === 'level-seen') levelTracker.seen();
@@ -6435,7 +6472,8 @@ function unlockListening(): boolean {
  */
 function handleKeyUp(input: Input, fromPhone = false): void {
   if (!fromPhone) parentalMenu.release(input.code);
-  if (parentalMenu.active) return;
+  if (!fromPhone) profileScreens.release(input.code);
+  if (parentalMenu.active || profileScreens.pinActive) return;
   if (!fromPhone) {
     cabinetVolume?.windowInput(input);
     guest.input(input.code, false, unlockListening());
@@ -6466,6 +6504,7 @@ function handleKey(input: Input, fromPhone = false): boolean {
     if (!fromPhone && !input.control && !input.alt && !input.meta) parentalMenu.input(input.code, Boolean(input.isAutoRepeat));
     return true;
   }
+  if (profileScreens.pinKey(input.code, Boolean(input.isAutoRepeat), fromPhone || Boolean(input.control || input.alt || input.meta))) return true;
   if (fromPhone && parentalRemoteBlocked()) return true;
   if (!fromPhone && !input.isAutoRepeat) parental.touch();
   if (!fromPhone && !input.isAutoRepeat) surpriseGesture.input(input.code, true);
@@ -6523,6 +6562,8 @@ function handleKey(input: Input, fromPhone = false): boolean {
   if (attract.activity() || noticed) return leaveAttract();
   // Ouverture : n'importe quel bouton affiche la roue (pendant la lecture aussi), sans autre effet.
   if (state.phase === 'intro') return leaveIntro();
+  // « Qui joue ? » montré : les touches sont à lui.
+  if (profileScreens.key(input.code, Boolean(input.isAutoRepeat))) return true;
 
   // Un téléphone a lu le QR de l'écran affiché (télécommande, clavier à l'écran) : Valider et Retour
   // sont à lui, jamais à l'écran derrière. Valider l'accepte, Retour le refuse.
@@ -9202,7 +9243,8 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
     intro: state.phase === 'intro' ? introFor(role) : undefined,
     // Lancement en cinéma : la part de cette fenêtre (le plateau d'où part le logo, le fronton où il se pose).
     cinema: state.phase === 'loading' ? cinemaFor(role) : undefined,
-    parentalPin: role === 'playfield' ? parentalMenu.view() : undefined,
+    parentalPin: role === 'playfield' ? (parentalMenu.view() ?? profileScreens.pinView()) : undefined,
+    ...(player.enabled && role === 'playfield' ? { who: profileScreens.view() } : {}),
     // Les profils de la borne ; absent sans l'interrupteur.
     ...(player.enabled ? { profiles: profilesBridge.view() } : {}),
     surprise: role === 'playfield' ? surprise.view() : undefined,
@@ -9385,8 +9427,6 @@ function cinemaFor(role: RoleId): CinemaView | undefined {
   return cinema.view({ depart: role === 'playfield', arrivee: roles.includes('backglass') });
 }
 
-/** Depuis quand le moment d'un badge ou d'un niveau est à l'écran (handleKey) ; undefined : rien. */
-let levelMomentAt: number | undefined;
 let levelMomentKey: string | undefined;
 
 /** Le moment d'un badge ou d'un niveau est à l'écran (levelMomentView), sans effet de bord : soundView le lit aussi. */
@@ -9476,8 +9516,13 @@ interface PlayerCardView {
   gain?: { text: string; from: number };
   guest?: true;
   title: string;
+  /** Profils locaux : la carte mène à « Qui joue ? ». */
+  who?: true;
 }
 function playerCard(): PlayerCardView {
+  return profileScreens.card(ownPlayerCard());
+}
+function ownPlayerCard(): PlayerCardView {
   const s = socialNet.state();
   if (guest.active) return { name: t('Invité'), avatar: { initials: '?', hue: 170 }, label: t('Parties sans XP'), guest: true, title: t('Mode invité : les parties ne comptent pas pour le niveau') };
   const v = levelTracker.view();

@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.12 · 2026-12-08
+
+- Internal groundwork for the player profile screens ("Who's playing?", PIN, management, family scores): nothing changes for now.
+
 ### 0.2.7-essai.11 · 2026-12-08
 
 - Trial VPX (beta): copying your settings is now offered when you pick the beta, instead of a separate button. The first time, it starts from a copy without asking.

@@ -2243,6 +2243,7 @@ function renderGameReturn(view) {
 
 window.cyber.onState((s) => {
   if (role === 'playfield') window.CyberParentalPin?.(s.parentalPin);
+  if (role === 'playfield') window.CyberWho?.(s.who);
   lastState = s;
   // Avant tout média : cet état fait-il partie d'une rafale d'appuis dans la roue ?
   const burst = wheelBurst(s);

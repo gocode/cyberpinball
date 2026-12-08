@@ -44,3 +44,14 @@
 /* Pas de px fixes (plancher-textes.test.ts) ; 2.8cqmin tient compte de la réduction de la page à l'écran (garde-fou de mise en page : 20 px vus). */
 .parental-pin-status { font-size: 2.8cqmin; min-height: 1.3em; margin: 1.25rem 0 .5rem; color: #ffe285; }
 .parental-pin-hint { font-size: 2.8cqmin; margin: .75rem 0 0; color: #c4dfd9; }
+
+/* Le PIN d'un profil (pin-entry.ts) : son avatar, son aide, et la taille de ses maquettes. */
+.parental-pin-avatar { width: 18.5cqmin; height: 18.5cqmin; margin: 0 auto 2cqmin; font-size: 8cqmin; }
+.parental-pin-help { margin: 2cqmin 0 0; font-size: 2.8cqmin; line-height: 1.4; color: #c4dfd9; }
+/* Les plafonds en rem de parental-pin.css réduisent le panneau à une colonne étroite sur un plateau 4K. */
+.parental-pin-panel.parental-pin-profile { width: 80cqmin; padding: 5cqmin; border-radius: 2cqmin; }
+.parental-pin-profile .parental-pin-title { margin: 0 0 3cqmin; font-size: 5cqmin; }
+.parental-pin-profile .parental-pin-digits { max-width: 56cqmin; gap: 1.8cqmin; }
+.parental-pin-profile .parental-pin-digit { height: 13cqmin; font-size: 7.4cqmin; border-radius: 1.2cqmin; }
+.parental-pin-profile .parental-pin-status { margin: 2.4cqmin 0 1cqmin; }
+.parental-pin-profile .parental-pin-help, .parental-pin-profile .parental-pin-hint { text-wrap: balance; }

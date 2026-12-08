@@ -7,7 +7,7 @@ import type { SheetRequests } from './rules-sheets';
 import type { PhoneRemote, RemoteBar } from './phone-remote';
 import type { ManagedVpxPort } from './vpx-gere';
 import { type RemoteWording } from './phone-remote-menu';
-import { type ScoreboardView } from './scoreboard-menu';
+import { type FamilyBoard, type ScoreboardView } from './scoreboard-menu';
 import type { HubView } from './hub-screen';
 import type { AppsView } from './applications-menu';
 import type { GamesView } from './jeux-menu';
@@ -141,6 +141,8 @@ export interface LibraryHost {
   tableSocial?(table: TableEntry, back: () => void): SheetSocial | undefined;
   /** « Tableau des scores » (table-scores.ts) : le tableau d'une période. */
   scores?(table: TableEntry, period: ScorePeriod): TableBoard;
+  /** « La famille » : les meilleurs scores des profils locaux et le profil qui joue ; absent sans les profils. */
+  family?: FamilyBoard;
   /** Classements en réseau d'une table (table-rankings.ts) : amis, pays, monde. */
   rankings?(table: TableEntry, scope: Exclude<RankingScope, 'cabinet'>, period: ScorePeriod): RankingView;
   /** Masquer sur cette borne un score des classements, ou tous ceux d'un joueur (social-net.ts). */
@@ -346,6 +348,7 @@ export type UiAction =
   | { type: 'challenge'; id?: string }
   /** Carte du joueur du coin d'état : Mon niveau (level-menu.ts) ; pastille des badges : Mes badges. */
   | { type: 'level' }
+  | { type: 'who' }
   | { type: 'badges' }
   /** Le moment d'un badge ou d'un niveau a été vu (level-tracker.ts). */
   | { type: 'level-seen' }

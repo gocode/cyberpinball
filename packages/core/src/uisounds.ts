@@ -14,7 +14,7 @@ import type { MenuMediaSettings } from './mediaview';
 import type { MenuMoment } from './menumoments';
 import { playVolume } from './menumoments';
 
-export const UI_SOUND_IDS = ['solenoid', 'coin', 'knocker', 'coil', 'invite', 'news', 'friend', 'intro', 'badge', 'badge-rare', 'level-up'] as const;
+export const UI_SOUND_IDS = ['solenoid', 'coin', 'knocker', 'coil', 'invite', 'news', 'friend', 'intro', 'badge', 'badge-rare', 'level-up', 'profile'] as const;
 export type UiSoundId = (typeof UI_SOUND_IDS)[number];
 
 export interface UiSoundSpec {
@@ -169,6 +169,16 @@ export const UI_SOUNDS: Readonly<Record<UiSoundId, UiSoundSpec>> = {
     source: SYNTH_SOURCE,
     license: OWN_LICENSE,
     moment: true,
+  },
+  profile: {
+    get label() {
+      return t('Glissement d’un joueur à l’autre');
+    },
+    get when() {
+      return t('Changement de joueur sur « Qui joue ? »');
+    },
+    source: SYNTH_SOURCE,
+    license: OWN_LICENSE,
   },
 };
 

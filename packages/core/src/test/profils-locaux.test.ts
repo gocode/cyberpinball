@@ -130,8 +130,23 @@ test('PIN : le sien ou celui du principal ; cinq erreurs font attendre', async (
   const now = () => time;
   for (let i = 0; i < 5; i++) assert.equal(await checkProfilePin(dataDir, id, '0000', now), 'incorrect');
   assert.equal(await checkProfilePin(dataDir, id, '2468', now), 'wait');
+  // Gardé dans le fichier : un redémarrage ne rend pas cinq nouveaux essais.
+  const kept = () => loadPlayerProfiles(dataDir).find((p) => p.id === id)!.essais;
+  assert.deepEqual(kept(), { echecs: 5, jusqua: time + PIN_WAIT_MS });
+  const restarted = require.resolve('../profile-admin');
+  delete require.cache[restarted];
+  const again = require(restarted) as typeof import('../profile-admin');
+  assert.equal(await again.checkProfilePin(dataDir, id, '2468', now), 'wait');
   time += PIN_WAIT_MS;
-  assert.equal(await checkProfilePin(dataDir, id, '2468', now), 'ok');
+  // Après cinq erreurs, la suivante fait attendre de nouveau.
+  assert.equal(await again.checkProfilePin(dataDir, id, '0000', now), 'incorrect');
+  assert.equal(await again.checkProfilePin(dataDir, id, '2468', now), 'wait');
+  time += PIN_WAIT_MS;
+  assert.equal(await again.checkProfilePin(dataDir, id, '2468', now), 'ok');
+  assert.equal(kept(), undefined);
+  // La seule demande du PIN par l'écran ne compte pas comme un essai.
+  assert.equal(await checkProfilePin(dataDir, id, undefined, now), 'incorrect');
+  assert.equal(kept(), undefined);
 });
 
 test('supprimer : à la corbeille, jamais le principal, rien des autres ne bouge', async () => {

@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.12 · 2026-12-08
+
+- Préparation interne des écrans des profils de joueurs ("Qui joue ?", PIN, gestion, scores de la famille) : rien ne change pour l'instant.
+
 ### 0.2.7-essai.11 · 2026-12-08
 
 - VPX d'essai (bêta) : la reprise de tes réglages se propose au moment où tu choisis la bêta, et plus par un bouton à part. La première fois, elle part d'une copie sans rien demander.

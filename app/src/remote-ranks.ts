@@ -14,7 +14,7 @@
 
 import * as path from 'node:path';
 import { isAvatarFileName, mediaPathFromUrl, REMOTE_ENTRIES_MAX, RANKING_SCOPES, t, type AvatarView, type RankingScope, type ScorePeriod, type TableEntry } from '@cyberpinball/core';
-import { rankingScoreboardView, scoreboardView, type ScoreboardLineView, type ScoreboardView } from './scoreboard-menu';
+import { familyScoreboardView, rankingScoreboardView, scoreboardView, type FamilyBoard, type ScoreboardLineView, type ScoreboardView } from './scoreboard-menu';
 import type { RemoteImages } from './remote-images';
 import type { RemoteAllTables } from './rankings-menu';
 import type { PlayerStatus, RankingView } from './table-rankings';
@@ -27,6 +27,8 @@ export interface RemoteRanksHost {
   current(): TableEntry | undefined;
   scores(table: TableEntry, period: ScorePeriod): TableBoard;
   rankings(table: TableEntry, scope: Exclude<RankingScope, 'cabinet'>, period: ScorePeriod): RankingView;
+  /** « La famille » (profils locaux), comme sur la borne. */
+  family?: FamilyBoard;
   /** Pourquoi la borne ne montre pas les classements (porte du mode invité fermée) ; undefined : ouverts. */
   closed?(): string | undefined;
   /**
@@ -156,7 +158,9 @@ export function createRemoteRanks(host: RemoteRanksHost): RemoteRanks {
         if (!seen.has(k)) seen.set(k, host.rankings(table, s, p));
         return seen.get(k)!;
       };
-      const shown = scope === 'cabinet' ? scoreboardView((p) => host.scores(table, p), period, now) : rankingScoreboardView((p) => view(scope, p), scope, period, now);
+      const family = host.family;
+      const cabinet = () => (family ? familyScoreboardView((p) => family.scores(table, p), family.active(), period, now) : scoreboardView((p) => host.scores(table, p), period, now));
+      const shown = scope === 'cabinet' ? cabinet() : rankingScoreboardView((p) => view(scope, p), scope, period, now);
       const board: RanksBoard = {
         table: { title: table.title, ...(tableDetail(table) ? { detail: tableDetail(table) } : {}) },
         scopes: (shown.scopes ?? []).map(({ scope: s, label, current }) => {

@@ -103,7 +103,9 @@ const vpx = process.platform === 'win32' ? installedVpx() : undefined;
 
 test('fichiers du VPX installé : seul le runtime Visual C++ manque à Windows, et le manifeste en note la bonne version', { skip: vpx ? false : 'aucun VPX de la version du manifeste sur ce poste' }, () => {
   const { dir, entry } = vpx!;
-  const names = (fs.readdirSync(dir, { recursive: true }) as string[]).filter((f) => /\.(dll|exe)$/i.test(f));
+  // Nos plugins (plugins\cyberpinball-*) ne viennent pas de l'archive de VPX : le Visual C++ 2013 que demande
+  // pin2color est signalé par la santé de la borne (dmdColorsPacRuntime).
+  const names = (fs.readdirSync(dir, { recursive: true }) as string[]).filter((f) => /\.(dll|exe)$/i.test(f) && !/^plugins[\\/]cyberpinball-/i.test(f));
   function* files(): Generator<PeFile> {
     for (const name of names) yield { path: name, buf: fs.readFileSync(path.join(dir, name)) };
   }

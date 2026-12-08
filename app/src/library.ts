@@ -8,7 +8,7 @@
 import { versionChoiceScreen, versionPlanRow } from './version-choice';
 import type { MenuEntries, MenuField } from './phone-remote';
 import { createPhoneRemoteMenu, remoteBlock } from './phone-remote-menu';
-import { periodLabel, rankingScoreboardView, scopeLabel, scoreboardView, scoresSummary } from './scoreboard-menu';
+import { familyScoreboardView, periodLabel, rankingScoreboardView, scopeTabLabel, scoreboardView, scoresSummary } from './scoreboard-menu';
 import { openingScoresChoice, readScoresChoice, writeScoresChoice } from './scores-choice';
 import type { RankingView } from './table-rankings';
 import * as fs from 'node:fs';
@@ -3202,7 +3202,12 @@ export function createLibrary(host: LibraryHost) {
     const network = scope !== 'cabinet';
     const view = (period: ScorePeriod): RankingView =>
       host.rankings ? host.rankings(table, scope as Exclude<RankingScope, 'cabinet'>, period) : { lines: [], players: 0, unavailable: t('Réseau des bornes absent') };
-    const scoreboard = network ? rankingScoreboardView(view, scope as Exclude<RankingScope, 'cabinet'>, s.period) : scoreboardView((period) => kept(`scores:${period}`, () => host.scores!(table, period)), s.period);
+    const family = host.family;
+    const scoreboard = network
+      ? rankingScoreboardView(view, scope as Exclude<RankingScope, 'cabinet'>, s.period)
+      : family
+        ? familyScoreboardView((period) => kept(`family:${period}`, () => family.scores(table, period)), family.active(), s.period)
+        : scoreboardView((period) => kept(`scores:${period}`, () => host.scores!(table, period)), s.period);
     const lines = network ? view(s.period).lines.filter((l) => !l.mine) : [];
     return {
       heading: t('Tableau des scores'),
@@ -3213,7 +3218,7 @@ export function createLibrary(host: LibraryHost) {
       // Les onglets d'abord (rendus dans le tableau), dans l'ordre de lecture : les portées au-dessus,
       // puis les périodes ; puis le retour, seul dans la colonne des actions.
       actions: [
-        ...RANKING_SCOPES.filter(() => !local).map((sc) => ({ label: t('Onglet {period}', { period: scopeLabel(sc) }), key: `scope-${sc}`, door: 'sheet.scores' as const, run: () => show({ scope: sc }) })),
+        ...RANKING_SCOPES.filter(() => !local).map((sc) => ({ label: t('Onglet {period}', { period: scopeTabLabel(sc) }), key: `scope-${sc}`, door: 'sheet.scores' as const, run: () => show({ scope: sc }) })),
         ...SCORE_PERIODS.map((period) => ({ label: t('Onglet {period}', { period: periodLabel(period) }), key: `period-${period}`, door: 'sheet.scores' as const, run: () => show({ period }) })),
         { label: s.back ? t('Retour aux classements') : t('Retour à la fiche'), icon: 'back' as const, key: 'back', door: 'sheet.back' as const, run: back },
         // Masquer un score aberrant : sur cette borne seulement ; fermé à l'invité (porte de « Gérer la table »).

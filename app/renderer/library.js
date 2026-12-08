@@ -1004,6 +1004,12 @@ function renderScoreboard(b) {
       if (avatars) li.append(l.avatar ? scoreboardFace(l) : libEl('span', 'scoreboard-face none'));
       const name = libEl('span', `scoreboard-name${l.anonymous ? ' anonymous' : ''}`);
       name.append(libEl('span', 'scoreboard-name-text', l.name));
+      // « La famille » : le type du profil, sur une seconde ligne voulue (layout-check.ts ne l'aligne pas au rang).
+      if (l.sub) {
+        const sub = libEl('span', 'scoreboard-name-sub', l.sub);
+        sub.dataset.secondLine = '';
+        name.append(sub);
+      }
       li.append(name);
       // Pastille du niveau à la couleur du palier ; « ? » en pointillés : invraisemblable pour son ancienneté.
       if (levels) {

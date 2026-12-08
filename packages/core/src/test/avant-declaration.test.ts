@@ -25,6 +25,8 @@ import { fakeMenuTarget } from './doublures';
  * une partie), jamais pendant l'initialisation.
  */
 const REVIEWED = new Set([
+  // Profils locaux (08/12/2026) : lu au « Retour » du contrôle parental, un geste après l'initialisation.
+  'profileScreens',
   // Table surprise : les constructeurs ne lisent aucun rappel. Ces fermetures ne servent qu'au
   // geste et à la session après démarrage ; le banc du vrai menu et les tests de constructeur le vérifient.
   'surprise',

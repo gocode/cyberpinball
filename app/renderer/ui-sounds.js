@@ -302,6 +302,16 @@
       swell(ac, wet, at + 0.05, 0.6, 0.05);
       return 4;
     },
+    // « Qui joue ? », le focus passe à un autre joueur : une note de verre qui glisse d'une quinte
+    // vers le haut, son ombre légèrement désaccordée qui la fait onduler, et un souffle aigu très
+    // bas. Doux (aucune attaque sèche), plus clair que le solénoïde de la roue. 0,3 s.
+    profile(ac, out, t) {
+      tone(ac, out, t, { from: 587.3, to: 880, glide: 0.11, peak: 0.16, attack: 0.012, decay: 0.24 });
+      tone(ac, out, t, { from: 592, to: 886.5, glide: 0.11, peak: 0.08, attack: 0.02, decay: 0.22 });
+      tone(ac, out, t + 0.035, { type: 'triangle', from: 1760, peak: 0.04, attack: 0.015, decay: 0.2 });
+      hiss(ac, out, t, { filter: 'highpass', freq: 6500, peak: 0.035, attack: 0.04, decay: 0.12 });
+      return 0.3;
+    },
   };
 
   // ---------- Outils des musiques des badges ----------
