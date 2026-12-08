@@ -113,6 +113,9 @@ test('menu système : « VPX d’essai (bêta) » dans Borne, proposé à tous a
   const menu = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'vpx-essai-menu.ts'), 'utf8');
   assert.match(menu, /préversion de VPX/);
   assert.match(menu, /ne sont pas publiés/);
+  // La reprise des réglages se propose au choix de la bêta, jamais comme une entrée à part.
+  assert.match(menu, /function choose\(entry: Component\)[\s\S]*importOwnSettings\(/);
+  assert.doesNotMatch(menu, /entries\.filter\(installed\)/);
 });
 
 test('scores faits avec le VPX d’essai : jamais publiés dans les classements', () => {
