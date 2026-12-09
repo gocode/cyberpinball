@@ -100,7 +100,8 @@ test('axes lus par le SDL de VPX : un lanceur tiré puis lâché est détecté s
     const axis = detectedAxis(detection)!;
     assert.deepEqual({ device: axis.device, axis: axis.axis, reversed: axis.reversed, released: axis.released }, { device: device.id, axis: 2, reversed: false, released: true });
     // Le nom que SDL donne au joystick est bien celui qu'il a reçu : reconnu comme Pinscape.
-    assert.equal(proposedAnalog(axis).plunger!.speedAxis, 5);
+    assert.match(proposedAnalog(axis).plunger!.name!, /^mjrnet Pinscape Controller/);
+    assert.equal(proposedAnalog(axis).plunger!.speedAxis, undefined, 'la vitesse n’est jamais proposée d’office');
   } finally {
     reader.close();
   }

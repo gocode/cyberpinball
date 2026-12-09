@@ -29,6 +29,7 @@ import { IniDocument } from './ini';
 import type { CabinetAnalog, CabinetButtons, PlungerSensor, NudgeSensor } from './model';
 import type { VpxSetting } from './vpx';
 import { isSensorKey, joystickButton } from './buttons';
+import { hasKnownLayout, isMotionBoard } from './board-layout';
 
 const INPUT = 'Input';
 
@@ -52,9 +53,24 @@ export const MAX_DEAD_ZONE = 0.3;
  * l'échelle 1, VPX ne voit que la moitié de chaque secousse et ignore tout ce qui reste sous
  * 0,2 g, c'est-à-dire presque toutes les secousses d'un joueur (octobre 2026, vraie borne : la
  * bille bougeait à peine et le balancier simulé ne tiltait jamais). À l'échelle 2, 1 g mesuré
- * vaut 1 g dans VPX. Réglé à l'étape « Tilt », essai à l'appui.
+ * vaut 1 g dans VPX.
+ *
+ * Mais la pleine échelle dépend de la carte (un Pinscape en 1G, une DudesCab ou un accéléromètre en
+ * ±2 g, ±4 g…) et un joueur ne frappe pas comme un autre : « start » n'est que le point de départ
+ * avant mesure ; la force vient du test des coups de l'étape « Nudge et tilt » (nudge-setup.ts), qui
+ * la règle sur un coup mesuré. Le maximum laisse la place à une carte à large échelle.
  */
-export const NUDGE_GAIN = { min: 0.5, max: 6, step: 0.25, default: 1, pinscape: 2 } as const;
+export const NUDGE_GAIN = { min: 0.5, max: 16, step: 0.25, default: 1, start: 2 } as const;
+
+/** Pas du réglage aux flippers : fin pour les petites forces, plus large au-delà (de 0,25 à 1). */
+export function nudgeGainStep(gain: number): number {
+  return gain < 4 ? NUDGE_GAIN.step : gain < 8 ? 0.5 : 1;
+}
+
+/** Force changée d'un cran (+1 ou -1), bornée. */
+export function stepNudgeGain(gain: number, delta: number): number {
+  return clampNudgeGain(gain + delta * nudgeGainStep(delta < 0 ? gain - NUDGE_GAIN.step : gain));
+}
 
 /** Force bornée à ce que l'étape propose, arrondie au pas. */
 export function clampNudgeGain(value: number): number {
@@ -84,25 +100,33 @@ export function isPinscape(name: string | undefined): boolean {
   return Boolean(name?.startsWith('mjrnet Pinscape Controller'));
 }
 
+/** Rang d'une carte pour porter l'accéléromètre : disposition connue (Pinscape, DudesCab), puis autre carte à six axes, puis le reste. */
+function boardRank(r: AxisReading): number {
+  return hasKnownLayout({ device: r.device, name: r.name, axes: r.values.length }) ? 0 : isMotionBoard({ device: r.device, name: r.name, axes: r.values.length }) ? 1 : 2;
+}
+
 /**
- * Joysticks qui peuvent porter l'accéléromètre (deux axes au moins), les Pinscape d'abord.
+ * Joysticks qui peuvent porter l'accéléromètre (deux axes au moins), les cartes de borne d'abord.
  * L'accéléromètre ne dépend jamais du lanceur : une borne peut avoir un lanceur à bouton, ou son
  * lanceur sur une autre carte (encodeur de boutons), et l'accéléromètre sur un KL25Z.
  */
 export function nudgeCandidates(readings: AxisReading[]): AxisReading[] {
   const usable = readings.filter((r) => r.values.length > PINSCAPE_AXES.nudgeY);
-  return [...usable.filter((r) => isPinscape(r.name)), ...usable.filter((r) => !isPinscape(r.name))];
+  return [0, 1, 2].flatMap((rank) => usable.filter((r) => boardRank(r) === rank));
 }
 
-/** Accéléromètre sur les axes X et Y de ce joystick, à la force d'un Pinscape en « 1G ». */
+/**
+ * Accéléromètre sur les axes X et Y de ce joystick, à la force de départ : le test des coups de
+ * l'étape « Nudge et tilt » (nudge-setup.ts) la règle ensuite sur la carte, ses axes et leurs sens.
+ */
 export function nudgeOn(reading: { device: string; name?: string }): NudgeSensor {
-  return { device: reading.device, ...(reading.name && { name: reading.name }), x: PINSCAPE_AXES.nudgeX, y: PINSCAPE_AXES.nudgeY, gain: NUDGE_GAIN.pinscape };
+  return { device: reading.device, ...(reading.name && { name: reading.name }), x: PINSCAPE_AXES.nudgeX, y: PINSCAPE_AXES.nudgeY, gain: NUDGE_GAIN.start };
 }
 
-/** Accéléromètre proposé d'office : celui du premier Pinscape lu, quel que soit le lanceur ; aucun sinon. */
+/** Accéléromètre proposé d'office : celui de la première carte de borne lue (Pinscape, DudesCab, autre carte à six axes), quel que soit le lanceur ; aucun sinon. */
 export function proposedNudge(readings: AxisReading[]): NudgeSensor | undefined {
-  const pinscape = nudgeCandidates(readings).find((r) => isPinscape(r.name));
-  return pinscape && nudgeOn(pinscape);
+  const board = nudgeCandidates(readings).find((r) => boardRank(r) < 2);
+  return board && nudgeOn(board);
 }
 
 /** Force du nudge pour l'écran : « ×2,00 ». */
@@ -166,7 +190,7 @@ export function vpxAnalogSettings(analog: CabinetAnalog): VpxSetting[] {
   put('PlungerSensorCount', plunger ? '1' : '0');
   if (plunger) {
     put('Mapping.Plunger0.Position', sensorMapping(plunger.device, plunger.axis, 'P', plunger.deadZone, plunger.reversed ? -1 : 1));
-    put('Mapping.Plunger0.Velocity', plunger.speedAxis === undefined ? '' : sensorMapping(plunger.device, plunger.speedAxis, 'V', 0, plunger.reversed ? -PINSCAPE_PLUNGER_SPEED_SCALE : PINSCAPE_PLUNGER_SPEED_SCALE));
+    put('Mapping.Plunger0.Velocity', plunger.speedAxis === undefined ? '' : sensorMapping(plunger.device, plunger.speedAxis, 'V', 0, (plunger.speedReversed ?? plunger.reversed) ? -PINSCAPE_PLUNGER_SPEED_SCALE : PINSCAPE_PLUNGER_SPEED_SCALE));
   }
   const nudge = analog.nudge;
   put('NudgeSensorCount', nudge ? '1' : '0');
@@ -226,7 +250,7 @@ export function analogFromIni(ini: string): CabinetAnalog {
         axis: position.axis,
         reversed: position.scale < 0,
         deadZone: Math.min(MAX_DEAD_ZONE, Math.max(0, position.deadZone)),
-        ...(speed && speed.type === 'V' && speed.device === position.device && { speedAxis: speed.axis }),
+        ...(speed && speed.type === 'V' && speed.device === position.device && { speedAxis: speed.axis, ...(speed.scale < 0 !== position.scale < 0 && { speedReversed: speed.scale < 0 }) }),
       };
     }
   }
@@ -422,17 +446,22 @@ export function liveAxis(detection: PlungerDetection): { device: string; name: s
 
 /**
  * Lanceur proposé après détection : son axe et son sens ; une zone morte juste au-dessus du
- * bruit mesuré au repos (VPX tient le lanceur pour immobile sous 0,01) ; sur un Pinscape à six
- * axes dont le lanceur est sur Z, la vitesse mesurée par la carte (RZ) ; l'accéléromètre du
- * même Pinscape (X et Y) pour les tremblements.
+ * bruit mesuré au repos (VPX tient le lanceur pour immobile sous 0,01) ; sur une carte de borne
+ * (Pinscape, DudesCab, tout joystick à six axes qui n'est pas une manette), l'accéléromètre en X
+ * et Y pour les tremblements.
+ *
+ * Jamais la vitesse de la carte (RZ) : la disposition par défaut de VPX ne la lit pas
+ * (SDLInputHandler.h), et un firmware ancien y envoie une vitesse trop faible qui ramollit chaque
+ * tir (rapport d'un joueur, décembre 2026). Elle ne se propose que si un tir mesuré en direct
+ * montre qu'elle est cohérente (plunger-speed.ts).
  */
 export function proposedAnalog(axis: DetectedAxis): CabinetAnalog {
   const deadZone = axis.noise > 0.01 ? Math.min(0.1, Math.ceil((axis.noise + 0.01) * 100) / 100) : 0;
-  const pinscape = isPinscape(axis.name) && axis.axes >= 6 && axis.axis === PINSCAPE_AXES.plunger;
-  const plunger: PlungerSensor = { device: axis.device, name: axis.name, axis: axis.axis, reversed: axis.reversed, deadZone, ...(pinscape && { speedAxis: PINSCAPE_AXES.plungerSpeed }) };
+  const plunger: PlungerSensor = { device: axis.device, name: axis.name, axis: axis.axis, reversed: axis.reversed, deadZone };
+  const board = isMotionBoard({ device: axis.device, name: axis.name, axes: axis.axes });
   const nudge: NudgeSensor | undefined =
-    isPinscape(axis.name) && axis.axis !== PINSCAPE_AXES.nudgeX && axis.axis !== PINSCAPE_AXES.nudgeY
-      ? { device: axis.device, name: axis.name, x: PINSCAPE_AXES.nudgeX, y: PINSCAPE_AXES.nudgeY, gain: NUDGE_GAIN.pinscape }
+    board && axis.axis !== PINSCAPE_AXES.nudgeX && axis.axis !== PINSCAPE_AXES.nudgeY
+      ? { device: axis.device, name: axis.name, x: PINSCAPE_AXES.nudgeX, y: PINSCAPE_AXES.nudgeY, gain: NUDGE_GAIN.start }
       : undefined;
   return { plunger, ...(nudge && { nudge }) };
 }

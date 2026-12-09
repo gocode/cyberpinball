@@ -29,6 +29,7 @@ import { buttonKeys, keyLabel } from './buttons';
 import { formatNumber, t } from './i18n';
 import { IniDocument } from './ini';
 import type { Cabinet, CabinetButtons, CabinetTilt, TiltMode } from './model';
+import { ballView, startBall, stepBall, type BallState } from './nudge-ball';
 import { gainLabel, MAX_DEAD_ZONE, NUDGE_GAIN, nudgeFloor, parseSensorMapping, type ParsedSensor } from './plunger';
 import { iniBool, type VpxSetting } from './vpx';
 
@@ -179,8 +180,8 @@ export interface TiltFinding {
  *   allumé : deux balanciers, un même coup compte deux fois ;
  * - balancier simulé, mais rien pour le faire bouger (ni accéléromètre ni bouton de nudge) ;
  * - balancier simulé choisi, éteint dans VPinballX.ini (gardé à la main) ;
- * - accéléromètre lu à l'échelle 1 ou moins (celle de VPX) : VPX ignore presque toutes les
- *   secousses d'un Pinscape (plunger.ts, NUDGE_GAIN).
+ * - accéléromètre lu à une force jamais réglée sur un coup réel, et faible : VPX ignore presque
+ *   toutes les secousses d'une carte réglée en « 1G » (plunger.ts, NUDGE_GAIN ; nudge-setup.ts).
  */
 export function tiltFindings(cabinet: Pick<Cabinet, 'buttons' | 'analog' | 'tilt'>, ini: string): TiltFinding[] {
   const findings: TiltFinding[] = [];
@@ -206,10 +207,10 @@ export function tiltFindings(cabinet: Pick<Cabinet, 'buttons' | 'analog' | 'tilt
     if (!plumb.simulated) findings.push({ severity: 'warning', message: t('Tilt : balancier simulé choisi, mais éteint dans VPinballX.ini ([Player] SimulatedPlumb = 0) : la borne ne tiltera pas aux nudges.') });
   }
   const nudge = cabinet.analog?.nudge;
-  if (nudge && (nudge.gain ?? NUDGE_GAIN.default) < NUDGE_GAIN.pinscape) {
+  if (nudge && !nudge.tested && (nudge.gain ?? NUDGE_GAIN.default) < NUDGE_GAIN.start) {
     findings.push({
       severity: 'warning',
-      message: t('Nudge : accéléromètre lu à la force {gain} ; un Pinscape réglé en « 1G » n’y donne presque aucun nudge (VPX ignore tout ce qui reste sous {floor} % de l’échelle). Règle la force du nudge à l’essai ({where}).', {
+      message: t('Nudge : accéléromètre lu à la force {gain}, jamais réglée sur un de tes coups ; une carte réglée en « 1G » n’y donne presque aucun nudge (VPX ignore tout ce qui reste sous {floor} % de l’échelle). Fais le test des coups ({where}).', {
         gain: gainLabel(nudge.gain ?? NUDGE_GAIN.default),
         floor: Math.round(nudgeFloor(nudge.gain ?? NUDGE_GAIN.default) * 100),
         where,
@@ -300,6 +301,8 @@ export interface PlumbSimulation {
   peak: number;
   /** Plus forte accélération de la caisse vue, en g, depuis le dernier contact. */
   peakAccel: number;
+  /** Bille posée sur le plateau, secouée par la même caisse (nudge-ball.ts). */
+  ball: BallState;
 }
 
 export function startPlumb(options: PlumbOptions): PlumbSimulation {
@@ -322,6 +325,7 @@ export function startPlumb(options: PlumbOptions): PlumbSimulation {
     tilts: 0,
     peak: 0,
     peakAccel: 0,
+    ball: startBall(),
   };
 }
 
@@ -473,6 +477,7 @@ export function stepPlumb(s: PlumbSimulation, raw: { x: number; y: number } | un
     const cab: V2 = s.deactivation > 0 ? [s.cabX.a, s.cabY.a] : [0, 0];
     s.peakAccel = Math.max(s.peakAccel, Math.hypot(cab[0], cab[1]) / G);
     stepPendulum(s, cab);
+    stepBall(s.ball, cab);
   }
 }
 
@@ -487,12 +492,14 @@ export interface PlumbView {
   peak: number;
   /** Plus forte accélération de la caisse depuis le dernier contact, en g. */
   accel: number;
+  /** Bille posée sur le plateau, vue de dessus, la zone montrée ayant pour rayon 1 ; y vers le joueur, comme le balancier. */
+  ball: { x: number; y: number };
 }
 
 export function plumbView(s: PlumbSimulation): PlumbView {
   const radius = POLE * Math.sin((s.options.threshold * Math.PI) / 180);
   const r = (v: number) => Math.round(v * 1000) / 1000;
-  return { x: r(s.pos[0] / radius), y: r(s.pos[1] / radius), tilted: s.tiltHigh, tilts: s.tilts, peak: r(s.peak), accel: r(s.peakAccel) };
+  return { x: r(s.pos[0] / radius), y: r(s.pos[1] / radius), tilted: s.tiltHigh, tilts: s.tilts, peak: r(s.peak), accel: r(s.peakAccel), ball: ballView(s.ball) };
 }
 
 /** Options de la simulation d'après VPinballX.ini : amortissement, force et mise en forme des axes de l'accéléromètre. */

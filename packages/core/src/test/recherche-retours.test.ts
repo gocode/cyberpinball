@@ -37,6 +37,25 @@ test('gestion des retours : la recherche trouve texte, titre, pseudo et table de
   assert.ok(r.correspond('lumiere nuit', r.champsProposition(p)));
 });
 
+// Demande du 09/12/2026 : la recherche ignorait le contenu des échanges. Un rapport est trouvé par un mot
+// de n'importe quel message de son fil (autre message du joueur, réponse de l'équipe), jamais d'un autre fil.
+test('gestion des retours : la recherche trouve un rapport par les messages de son échange', { skip: !present && 'démonstration interne absente' }, () => {
+  const r = require(path.join(DIR, 'recherche.js'));
+  const fil = 'DemoFil0000000000000a1';
+  const rapport = { kind: 'report', fil, text: 'Le nudge ne fait rien' };
+  const enveloppes = [rapport, { kind: 'message', fil, text: 'Toujours rien avec la DudesCab' }, { kind: 'message', fil: 'AutreFil00000000000000', text: 'Pinscape' }, undefined];
+  const champs = (equipe: string[]) => r.champsRapport(rapport, r.champsEchange(fil, enveloppes, equipe));
+  assert.ok(r.correspond('dudescab', champs([])), 'autre message du joueur dans le fil');
+  assert.ok(r.correspond('force nudge', champs(['Monte la force du nudge à 4'])), 'réponse de l’équipe');
+  assert.ok(!r.correspond('pinscape', champs([])), 'jamais un message d’un autre fil');
+  assert.deepEqual(r.champsEchange(undefined, enveloppes, ['x']), [], 'sans fil, pas d’échange');
+
+  const app = fs.readFileSync(path.join(DIR, 'app.js'), 'utf8');
+  assert.match(app, /recherche\.champsEchange\(env\.fil,/, 'la liste des rapports cherche dans l’échange');
+  assert.match(fs.readFileSync(path.join(DIR, 'preload.cjs'), 'utf8'), /reponsesEquipe: ask\('reponses-equipe'\)/);
+  assert.match(fs.readFileSync(path.join(DIR, 'main.cjs'), 'utf8'), /handle\('reponses-equipe'/);
+});
+
 test('gestion des retours : la page charge la recherche et les deux listes s’en servent', { skip: !present && 'démonstration interne absente' }, () => {
   const html = fs.readFileSync(path.join(DIR, 'index.html'), 'utf8');
   assert.ok(html.indexOf('src="recherche.js"') >= 0 && html.indexOf('src="recherche.js"') < html.indexOf('src="app.js"'));

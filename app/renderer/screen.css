@@ -443,7 +443,7 @@ body {
 #screen.plunger .buttons-list {
   grid-template-columns: minmax(0, 1fr);
   width: min(94%, 110vmin);
-  font-size: 2.6vmin;
+  font-size: 2.3vmin;
 }
 
 /* Son : les réponses en une colonne, les flippers passent de l'une à l'autre, Start valide celle qui est cerclée. */
@@ -673,21 +673,67 @@ body {
 }
 
 /*
- * Étape « Tilt » : le balancier vu de dessus dans l'anneau du contact. Le point suit le
+ * Étape « Nudge et tilt » : deux témoins côte à côte, qui reçoivent la même secousse de la caisse.
+ * À gauche, la force du nudge : une bille posée dans sa zone, qui bouge d'autant que le coup passe.
+ * À droite, le seuil du tilt : le balancier vu de dessus dans l'anneau du contact. Le point suit le
  * balancier simulé ; l'anneau s'allume à chaque contact, simulé ou réel, « TILT » dessous.
  */
 .plumb {
   display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 9vmin;
+  margin: 0.4vmin 0;
+}
+
+.plumb-cell {
+  display: flex;
   flex-direction: column;
   align-items: center;
   gap: 0.8vmin;
-  margin: 1vmin 0;
+  max-width: 50vmin;
+  text-align: center;
+}
+
+.plumb-title {
+  min-height: 2.8vmin;
+  font-size: 2vmin;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+
+/* Zone de la bille : même taille que l'anneau, mais carrée, pour ne pas la confondre avec lui. */
+.plumb-field {
+  position: relative;
+  width: 12vmin;
+  height: 12vmin;
+  border: 0.3vmin solid var(--ink-faint);
+  border-radius: 1.6vmin;
+  background: var(--tile);
+}
+
+.plumb-ball {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 3vmin;
+  height: 3vmin;
+  margin: -1.5vmin 0 0 -1.5vmin;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, var(--ink), var(--ink-muted) 60%, var(--ink-faint));
+  box-shadow: 0 0.4vmin 1vmin var(--signal-haze);
+}
+
+.plumb-field.missing {
+  opacity: 0.4;
 }
 
 .plumb-ring {
   position: relative;
-  width: 16vmin;
-  height: 16vmin;
+  width: 12vmin;
+  height: 12vmin;
   border: 0.4vmin solid var(--accent);
   border-radius: 50%;
   background: radial-gradient(circle, var(--tile) 0 60%, var(--signal-wash) 100%);

@@ -164,15 +164,17 @@ test('force des secousses : échelle des axes de l’accéléromètre, reprise d
   assert.deepEqual(fromVpx('1.000000', '1.000000'), { device: PINSCAPE, x: 0, y: 1 });
   assert.deepEqual(fromVpx('2.500000', '-2.500000'), { device: PINSCAPE, x: 0, y: 1, gain: 2.5, invertY: true });
   // Bornes et pas du réglage ; seuil de VPX : 1 m/s² d'intention, une valeur de 1 vaut g/2.
-  assert.equal(clampNudgeGain(9), 6);
+  assert.equal(clampNudgeGain(99), 16);
   assert.equal(clampNudgeGain(1.1), 1);
   assert.equal(Math.round(nudgeFloor(1) * 100), 20);
   assert.equal(Math.round(nudgeFloor(2) * 100), 10);
   assert.equal(Math.round(nudgeFloor(2, 2) * 100), 5);
   // Accéléromètre à la force de VPX : la vraie borne d'octobre 2026, signalée ; à ×2, plus rien.
   const weak = tiltFindings(cabinetWith({ analog: { nudge: { device: PINSCAPE, x: 0, y: 1 } } }), VPX_FIRST_RUN);
-  assert.match(weak.map((f) => `${f.severity}: ${f.message}`).join('\n'), /^warning: Nudge : accéléromètre lu à la force ×1,00 ; .* sous 20 % de l’échelle/m);
+  assert.match(weak.map((f) => `${f.severity}: ${f.message}`).join('\n'), /^warning: Nudge : accéléromètre lu à la force ×1,00, jamais réglée sur un de tes coups ; .* sous 20 % de l’échelle/m);
   assert.deepEqual(tiltFindings(cabinetWith({ analog: NUDGE }), VPX_FIRST_RUN), []);
+  // Réglé sur les coups du joueur (nudge.tested) : même à ×1, rien à signaler.
+  assert.deepEqual(tiltFindings(cabinetWith({ analog: { nudge: { device: PINSCAPE, x: 0, y: 1, tested: true } } }), VPX_FIRST_RUN), []);
   // Étape « Tilt » : elle reprend en main l'échelle des axes, pas leur choix ni le lanceur.
   const tilt = wizardStepInfo('tilt');
   for (const id of ['Input.Mapping.Nudge0.X', 'Input.Mapping.Nudge0.Y', 'Player.PlumbThresholdAngle']) assert.ok(tilt.owns(id), id);
@@ -253,7 +255,7 @@ const NUDGE_THEN_REST = (x: number, y = 0): [number, number, number][] => [
 ];
 
 test('balancier simulé : immobile au repos, une secousse sous le seuil de VPX ne compte pas', () => {
-  assert.deepEqual(shake(1, [[0, 0, 2000]]), { x: 0, y: 0, tilted: false, tilts: 0, peak: 0, accel: 0 });
+  assert.deepEqual(shake(1, [[0, 0, 2000]]), { x: 0, y: 0, ball: { x: 0, y: 0 }, tilted: false, tilts: 0, peak: 0, accel: 0 });
   // 0,1 de l'axe : 0,49 m/s², sous le 1 m/s² où VPX voit une intention de secousse.
   assert.equal(shake(1, NUDGE_THEN_REST(0.1)).peak, 0);
   // Vers l'arrière (axe Y positif) : VPX ne garde que les poussées vers l'avant.

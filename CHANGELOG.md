@@ -15,6 +15,16 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.13 · 2026-12-09
+
+- Lanceur : la vitesse du lancer n'est plus branchée d'office sur l'axe RZ de la carte. Avec un firmware ancien, elle donnait un tir mou. Elle n'est proposée que si un tir mesuré donne une vitesse cohérente avec la course du lanceur ; sinon l'étape l'explique, et la position du lanceur suffit.
+- Lanceur : la jauge du dernier tir montre la force que VPX utilise vraiment (la vitesse de la carte quand elle est branchée, sinon celle qui se déduit de la position).
+- Nudge : l'étape « Nudge et tilt » fait faire trois coups à la caisse (côté gauche, côté droit, de face) et en déduit le sens des axes, avec l'inversion et l'échange des axes quand la carte est tournée. Seul un coup de face vers l'avant est retenu par VPX 10.8.1.
+- Nudge : la force se règle sur tes propres coups, nettement au-dessus du plancher de VPX, au lieu d'un gain fixe calibré pour une seule carte.
+- Nudge : une bille simulée avec le même calcul que VPX roule à côté du pendule, pour voir tout de suite l'effet de ton réglage.
+- Nudge : les textes distinguent la force du nudge (ce que fait la caisse) et le seuil du tilt (quand la partie s'arrête).
+- Cartes : la DudesCab et toute carte à six axes sont reconnues comme cartes d'accéléromètre et de lanceur, sans liste de modèles à jour.
+
 ### 0.2.7-essai.12 · 2026-12-08
 
 - Préparation interne des écrans des profils de joueurs ("Qui joue ?", PIN, gestion, scores de la famille) : rien ne change pour l'instant.

@@ -180,10 +180,12 @@ test('détection : l’axe tiré puis relâché, son sens, et ce que l’étape 
   assert.ok(Math.abs(axis.pull - 0.95) < 1e-9);
   assert.ok(Math.abs(axis.noise - 0.02) < 1e-9);
   const proposed = proposedAnalog(axis);
-  // Bruit de 2 % au repos : 3 % de zone morte ; Pinscape à six axes, lanceur sur Z : vitesse sur RZ.
+  // Bruit de 2 % au repos : 3 % de zone morte. Jamais d'axe de vitesse d'office : un firmware ancien
+  // y met une vitesse molle, le tir devient faible ; l'étape ne le propose qu'après un tir mesuré (plunger-speed).
+  assert.equal(proposed.plunger!.speedAxis, undefined);
   assert.deepEqual(proposed, {
-    plunger: { device: PINSCAPE, name: PINSCAPE_NAME, axis: 2, reversed: false, deadZone: 0.03, speedAxis: 5 },
-    // Force des secousses d'un Pinscape en « 1G » : 1 g mesuré vaut 1 g dans VPX (NUDGE_GAIN).
+    plunger: { device: PINSCAPE, name: PINSCAPE_NAME, axis: 2, reversed: false, deadZone: 0.03 },
+    // Force des secousses de départ, que le test des coups règle ensuite sur les coups du joueur (NUDGE_GAIN).
     nudge: { device: PINSCAPE, name: PINSCAPE_NAME, x: 0, y: 1, gain: 2 },
   });
 });

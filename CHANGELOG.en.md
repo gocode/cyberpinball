@@ -13,6 +13,16 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.13 · 2026-12-09
+
+- Plunger: the plunger speed is no longer mapped by default to the board's RZ axis. With an old firmware it gave a weak launch. It is only offered when a measured shot gives a speed consistent with the plunger travel; otherwise the step explains why, and the plunger position is enough.
+- Plunger: the last-shot gauge shows the force VPX really uses (the board's speed when it is mapped, otherwise the one derived from the position).
+- Nudge: the "Nudge and tilt" step has you hit the cabinet three times (left side, right side, from the front) and works out the axis directions from them, including inversion and swapped axes when the board is rotated. VPX 10.8.1 only keeps a forward hit from the front.
+- Nudge: the strength is tuned on your own hits, clearly above VPX's floor, instead of a fixed gain calibrated for a single board.
+- Nudge: a ball simulated with the same calculation as VPX rolls next to the pendulum, so you see the effect of your setting right away.
+- Nudge: the texts tell the nudge strength (what the cabinet does) apart from the tilt threshold (when the game stops).
+- Boards: the DudesCab and any six-axis board are recognised as accelerometer and plunger boards, without a list of models to keep up to date.
+
 ### 0.2.7-essai.12 · 2026-12-08
 
 - Internal groundwork for the player profile screens ("Who's playing?", PIN, management, family scores): nothing changes for now.
