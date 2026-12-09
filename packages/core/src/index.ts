@@ -114,6 +114,7 @@ export * from './vpx-plugin-settings';
 export * from './pup-check';
 export * from './pup-layout';
 export * from './puppack';
+export * from './pupplayer-screens';
 export { emptyPlayedPlaylists, missingPackFiles } from './pupfiles';
 export * from './pupdisabled';
 export * from './pupcapture';

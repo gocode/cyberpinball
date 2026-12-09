@@ -393,6 +393,7 @@ import { bringToFront, foregroundWindow, keysDown, listWindows, moveWindow, prob
 import { applyFuturePinballScreens, describeFuturePinballScreenChanges } from './futurepinball-screens';
 import { logFuturePinballLaunch, logFuturePinballLibraries, logFuturePinballView } from './futurepinball-diagnostics';
 import { tuneGameProcess } from './fluidite-partie';
+import { watchPupVpxPlacement } from './pup-vpx-placement';
 import { closePupStartedDuringGame, detectFuturePinball, futurePinballBamMenu, futurePinballButtonKeys, futurePinballNudgeKeys, futurePinballPlan, placeDmdMirror, placeFuturePinballWindow, placePupWindows, placeVirtualDmd, startDmdMirror } from './futurepinball-play';
 import { bridgeNudgeKeys } from './nudge-keys';
 import { observedDisplays, simulatedDisplays } from './displays';
@@ -7993,6 +7994,12 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
       console.warn(`VPX d'essai : mémoire des ROM ou réglages de table pas mis à part (${(error as Error).message}).`); // i18n-ignore : journal
     }
   }
+  // PinUP Player lancé par le script de la table (un VPX sans le plugin) : ses fenêtres reportées sur l'écran de leur
+  // rôle quand son PinUpPlayer.ini, hérité de PinUP Popper, les place sur un autre (PinCab, 09/12/2026, pup-vpx-placement.ts).
+  const stopPupPlacement =
+    simulated === undefined && !vrGame && !simulatedDisplays() && process.platform === 'win32'
+      ? watchPupVpxPlacement({ label: `VPX (${table.id})`, tableFolder: table.folder, roleRect: (role) => roleRects.find((r) => r.role === role)?.rect, log: (line) => console.log(line) })
+      : undefined;
   const game =
     simulated !== undefined
       ? simulateVpx({ onPlaying, onForeground, onWindows, ...(simulatedLoadMs ? { loadMs: simulatedLoadMs } : {}), ...(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE ? { crashCode: Number(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE) } : {}) })
@@ -8106,6 +8113,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   if (!routesVpxAudio) giveBackVpxAudio();
   romLive?.stop();
   vp10Loan?.giveBack(); // VPX parti : le registre de VPX 10 est rendu (un arrêt brutal avant ici est rattrapé au démarrage suivant)
+  stopPupPlacement?.();
   // VPX parti : un contrôleur 32 bits (VPinSPA des tables Stern Spike) vit encore dans son DllHost, qui
   // continuerait l'émulation et le son, et figerait la partie suivante (com-surrogates.ts).
   if (simulated === undefined) logGameComSurrogates('after');
