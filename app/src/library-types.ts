@@ -17,6 +17,7 @@ import type { RomVolumeView } from './rom-volume';
 import type { SheetSocial } from './table-social';
 import { BrowserWindow, type Input, type Rectangle } from 'electron';
 import {
+  type CaptureShelf,
   type SystemGroupId,
   type TableContents,
   type TablePupPack,
@@ -106,6 +107,8 @@ export interface LibraryHost {
   teamThreads?: TeamThreads;
   /** Le pseudo et le pays du joueur (écrans d'envoi des rapports). */
   feedbackWho?(): FeedbackPerson | undefined;
+  /** Captures prises au téléphone (report-captures.ts), jointes d'elles-mêmes au prochain rapport. */
+  reportCaptures?: Pick<CaptureShelf, 'take' | 'onChange'>;
   /** Lecteurs de la borne (clés USB pour le rapport). */
   listDrives?(): Promise<DriveInfo[]>;
   ejectDrive?(drive: DriveInfo): Promise<boolean>;

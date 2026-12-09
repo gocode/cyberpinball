@@ -1844,6 +1844,7 @@ export function createLibrary(host: LibraryHost) {
         follow: (back) => follow.action(back),
         ...(host.teamThreads ? { threads: host.teamThreads, threadsEntry: (back: () => void): Action => teamThreadsMenu!.entry(back) } : {}),
         ...(host.feedbackWho ? { who: () => host.feedbackWho!() } : {}),
+        ...(host.reportCaptures ? { captures: host.reportCaptures } : {}),
         log: (line) => console.log(line),
       }))
     : undefined;
@@ -7418,6 +7419,15 @@ export function createLibrary(host: LibraryHost) {
     remoteEntries,
     remoteMenus,
     openSystemEntry,
+    /**
+     * « Signaler un problème » ouvert depuis le téléphone (captures pour un rapport) : par l'entrée
+     * Retours et propositions, puis son formulaire ; faux si le menu système ne s'ouvre pas.
+     */
+    openProblemReport(): boolean {
+      if (!feedback || !openSystemEntry('feedback')) return false;
+      feedback.openForm({ attach: true }, () => feedback.open());
+      return true;
+    },
     systemPlace,
     showOpening,
     reopenSystem,

@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.27 · 2026-12-10
+
+- Téléphone : nouvelle entrée « Captures pour un rapport » dans le menu ⋮. D'un appui, la borne capture tous ses écrans (playfield, fronton, DMD, topper), au menu comme en partie ; tu peux aussi joindre une photo prise au téléphone. Les vignettes s'affichent au téléphone, chacune se retire par ✕, et les captures sont jointes d'elles-mêmes au prochain rapport « Signaler un problème » (gardées 2 heures en mémoire).
+
 ### 0.2.7-essai.26 · 2026-12-09
 
 - Fond FullDMD animé en partie : une table qui n'envoie aucun DMD (sans ROM ni FlexDMD, comme Dark Princess) laissait la bande du DMD vide, une grille de points éteints. Après quelques secondes sans image de VPX, la bande montre le DMD de Cyber Pinball (titre, records) ; elle revient au DMD de VPX dès que la table en dessine un.

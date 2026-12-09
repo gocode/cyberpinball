@@ -210,6 +210,10 @@ const SCRIPT = /* i18n-ignore : script de page, du code ; ses constats vont au r
     for (let j = i + 1; j < boxes.length; j++) {
       const b = boxes[j];
       if (a.el === b.el || a.el.contains(b.el) || b.el.contains(a.el)) continue;
+      // L'un derrière une fenêtre modale (rendu inerte, sous son voile), l'autre dans la fenêtre : ce qui
+      // dépasse sous un panneau flottant est l'arrière-plan, pas un chevauchement (les onglets du bas
+      // sous une haute feuille d'actions du téléphone, 09/12/2026).
+      if (!a.el.closest('[inert]') !== !b.el.closest('[inert]')) continue;
       const va = seen[i], vb = seen[j];
       const w = Math.min(va.right, vb.right) - Math.max(va.left, vb.left);
       const h = Math.min(va.bottom, vb.bottom) - Math.max(va.top, vb.top);

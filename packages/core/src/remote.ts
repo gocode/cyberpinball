@@ -422,8 +422,16 @@ export type PhoneMessage =
   /** Au menu : un bouton de la borne appuyé ou relâché. */
   | { t: 'btn'; s: number; b: RemoteButton; down: boolean }
   /** Envoi d'un fichier : son nom (nettoyé à la borne) et sa taille ; puis les morceaux en HTTP. */
-  | { t: 'up'; s: number; name: string; size: number }
+  /** Envoi d'un fichier ; `to: 'shot'` : une photo pour un rapport (report-captures.ts), pas le dossier d'import. */
+  | { t: 'up'; s: number; name: string; size: number; to?: 'shot' }
   | { t: 'up-cancel'; s: number }
+  /**
+   * Captures pour un rapport (report-captures.ts) : « shots » capture tous les écrans de la borne,
+   * « shots-drop » en retire une (`id`) ou toutes, « shots-report » ouvre « Signaler un problème » à la borne.
+   */
+  | { t: 'shots'; s: number }
+  | { t: 'shots-drop'; s: number; id?: string }
+  | { t: 'shots-report'; s: number }
   /**
    * Au menu : l'entrée `i` de l'écran envoyé sous la version `v` (message « entries », remote-menus.ts).
    * Deux nombres, jamais un libellé ni un chemin : la borne retrouve l'entrée, et l'ignore si l'écran a changé.
@@ -601,9 +609,17 @@ export function parsePhoneMessage(raw: unknown): PhoneMessage | undefined {
       return REMOTE_BUTTONS.includes(m.b as RemoteButton) && typeof m.down === 'boolean' ? { t: 'btn', s, b: m.b as RemoteButton, down: m.down } : undefined;
     case 'up':
       // La taille est lue telle quelle : trop grande, la borne répond pourquoi (plutôt que couper la liaison).
-      return typeof m.name === 'string' && m.name.length <= 1024 && typeof m.size === 'number' && Number.isSafeInteger(m.size) && m.size >= 0 ? { t: 'up', s, name: m.name, size: m.size } : undefined;
+      if (m.to !== undefined && m.to !== 'shot') return undefined;
+      return typeof m.name === 'string' && m.name.length <= 1024 && typeof m.size === 'number' && Number.isSafeInteger(m.size) && m.size >= 0 ? { t: 'up', s, name: m.name, size: m.size, ...(m.to === 'shot' ? { to: 'shot' as const } : {}) } : undefined;
     case 'up-cancel':
       return { t: 'up-cancel', s };
+    case 'shots':
+      return { t: 'shots', s };
+    case 'shots-drop':
+      if (m.id === undefined) return { t: 'shots-drop', s };
+      return typeof m.id === 'string' && /^[a-z0-9-]{1,40}$/.test(m.id) ? { t: 'shots-drop', s, id: m.id } : undefined;
+    case 'shots-report':
+      return { t: 'shots-report', s };
     case 'pick':
       return typeof m.v === 'number' && Number.isSafeInteger(m.v) && m.v >= 0 && typeof m.i === 'number' && Number.isInteger(m.i) && m.i >= 0 && m.i < REMOTE_ENTRIES_MAX ? { t: 'pick', s, v: m.v, i: m.i } : undefined;
     case 'focus':

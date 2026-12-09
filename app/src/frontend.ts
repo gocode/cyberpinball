@@ -616,6 +616,7 @@ import { readDof } from './dof-files';
 import { type CabinetLeds } from '@cyberpinball/core';
 import { createPhoneRelay } from './phone-relay';
 import { createPhoneRemote, phoneRemoteMode, type MenuEntries, type MenuEntry, type RemoteCommunity, type RemoteJukebox } from './phone-remote';
+import { createReportCaptures } from './report-captures';
 
 /**
  * Touches du menu : celles des boutons de l'interface (étape « Boutons de l'interface »
@@ -1877,7 +1878,16 @@ let phoneUpload: { name: string; received: number; size: number } | undefined;
 const keptPhones = createKeptPhones(loc.dataDir, { log: (line) => console.log(line) });
 // L'adresse stable par Internet (phone-relay.ts) : seulement sur le vrai réseau local, jamais pendant un essai.
 const phoneRelay = phoneRemoteMode(process.env) === 'lan' ? createPhoneRelay({ kept: keptPhones, ...(process.env.CYBERPINBALL_RELAIS ? { origin: process.env.CYBERPINBALL_RELAIS } : {}), log: (line) => console.log(line) }) : undefined;
+// Captures pour un rapport, prises depuis le téléphone (report-captures.ts) : les écrans de la borne, ou une photo.
+const reportCaptures = createReportCaptures({
+  displays: () => menuAssignments,
+  windows: () => windows,
+  dataDir: loc.dataDir,
+  report: () => remoteOpen('feedback', () => library.openProblemReport()),
+  log: (line) => console.log(line),
+});
 const phoneRemote = createPhoneRemote({
+  captures: reportCaptures,
   kept: keptPhones,
   ...(phoneRelay ? { relay: phoneRelay } : {}),
   // Le nom de la borne sur le réseau local (« cyberpinball.local »), par le répondeur de Cyber Pinball.
@@ -2153,6 +2163,7 @@ const library = createLibrary({
   leds: ledService,
   ledAnimations,
   feedbackService,
+  reportCaptures: reportCaptures.shelf,
   sheetRequests: createSheetRequests({
     dataDir: loc.dataDir,
     ...(process.env.CYBERPINBALL_RELAIS ? { origin: process.env.CYBERPINBALL_RELAIS } : {}),
@@ -3241,7 +3252,8 @@ function inGameEntries(): MenuEntries {
  * du menu système (fermé à l'invité), le menu des tables, ou les réglages en partie. Un identifiant
  * inconnu, un menu fermé, une partie en cours (hors réglages en partie) : rien.
  */
-function remoteOpen(id: string): void {
+/** `then` : ce qui s'ouvre ensuite dans l'entrée ouverte (« Signaler un problème » pour Retours et propositions). */
+function remoteOpen(id: string, then?: () => boolean): void {
   const target = remoteMenuTarget(id);
   if (!target) return void console.log('Télécommande : menu inconnu demandé, ignoré.'); // i18n-ignore : journal
   if (parentalRemoteBlocked() || ('id' in target && target.id === 'parental')) return;
@@ -3262,7 +3274,7 @@ function remoteOpen(id: string): void {
   // Le menu système : fermé à l'invité ; le téléphone ne déverrouille rien (et la borne ne montre pas de cadenas pour lui).
   if (!rights.allows('menu.system')) return void console.log('Télécommande : menu système fermé en mode invité, rien d’ouvert.'); // i18n-ignore : journal
   state = { ...state, help: false };
-  if (!library.openSystemEntry(target.id)) console.log(`Télécommande : « ${id} » non fourni sur cette borne, rien d’ouvert.`); // i18n-ignore : journal
+  if (!(then ? then() : library.openSystemEntry(target.id))) console.log(`Télécommande : « ${id} » non fourni sur cette borne, rien d’ouvert.`); // i18n-ignore : journal
   broadcast();
 }
 

@@ -4783,6 +4783,102 @@ body:not([data-mode='browser'])[data-view='profile'] .profile {
   margin-bottom: 4px;
 }
 
+/* ---------- Captures pour un rapport (telephone-captures.js) ---------- */
+
+/* Les vignettes, deux par ligne, chacune avec sa légende et son ✕. */
+.shots-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.shot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface-sunken);
+}
+
+.shot-img {
+  display: block;
+  width: 100%;
+  height: 110px;
+  object-fit: contain;
+  border-radius: 8px;
+  background: #000;
+}
+
+/* La légende et son ✕ sur une ligne : le texte s'arrête avant le bouton, jamais dessous. */
+.shot figcaption {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  margin: -6px -6px -6px 2px;
+}
+
+.shot-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Le ✕ : 44 px de cible au doigt, discret au repos. */
+.shot-drop {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: var(--ink-muted);
+}
+
+.shot-drop .icon {
+  font-size: 18px;
+}
+
+/* La capture demandée, pas encore arrivée : le cadre attend. */
+.shot.waiting {
+  align-items: center;
+  justify-content: center;
+  min-height: 142px;
+  color: var(--ink-muted);
+}
+
+.shot.waiting .icon {
+  font-size: 32px;
+  animation: shot-wait 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes shot-wait {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shot.waiting .icon {
+    animation: none;
+  }
+}
+
 /* ---------- Groupes et parties en direct (telephone-groupes.js, lot 4) ---------- */
 
 /* Une page plein écran de la Communauté (Groupes publics, Votre partie) : comme un profil. */

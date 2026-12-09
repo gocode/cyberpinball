@@ -47,12 +47,13 @@ import {
   type ProposalKind,
   type ProposalView,
   type ReportEnvelope,
+  type CaptureShelf,
 } from '@cyberpinball/core';
 import { createProposalReplies } from './feedback-replies';
 import type { FeedbackService } from './feedback-service';
 import type { PickRequest } from './file-picker';
 import type { Action, Built, Row } from './library';
-import { addAttachments, ATTACHMENTS_BYTES_MAX, ATTACHMENTS_COUNT_MAX, attachmentsSize, isImageName, refusalText, reportFile, type Attachment, type ShrinkImage } from './report-attachments';
+import { addAttachments, addReadyAttachments, ATTACHMENTS_BYTES_MAX, ATTACHMENTS_COUNT_MAX, attachmentsSize, isImageName, refusalText, reportFile, type Attachment, type ShrinkImage } from './report-attachments';
 
 /** Ce que le formulaire sait déjà en venant d'un plantage ou de la fiche technique. */
 export interface FeedbackContext {
@@ -148,6 +149,8 @@ export interface FeedbackMenuContext {
   threadsEntry?(back: () => void): Action;
   /** Le pseudo du joueur, dit sur les écrans d'envoi (« Avec votre pseudo Pilote »). */
   who?(): FeedbackPerson | undefined;
+  /** Les captures prises au téléphone (report-captures.ts) : jointes d'elles-mêmes au rapport ouvert. */
+  captures?: Pick<CaptureShelf, 'take' | 'onChange'>;
   log(line: string): void;
 }
 
@@ -163,12 +166,15 @@ interface Draft {
   files: Attachment[];
   /** Ce qui n'a pas pu être joint, dit sous la liste jusqu'au prochain choix. */
   notice?: Row;
+  accepts?: () => boolean;
 }
 
 /** Les pièces jointes d'un écran (formulaire, rapport aux développeurs). */
 interface AttachBox {
   files: Attachment[];
   notice?: Row;
+  /** Les captures du téléphone y entrent-elles encore (faux une fois le rapport parti) ? */
+  accepts?: () => boolean;
 }
 
 export function createFeedbackMenu(ctx: FeedbackMenuContext) {
@@ -188,6 +194,12 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
   function changed(): void {
     if (current && ctx.showing(current)) ctx.openCustom(current);
   }
+
+  /** Les pièces jointes du dernier formulaire ouvert : les captures du téléphone y arrivent tant qu'il est montré. */
+  let openBox: AttachBox | undefined;
+  ctx.captures?.onChange(() => {
+    if (openBox && current && ctx.showing(current) && absorbCaptures(openBox)) changed();
+  });
 
   function show(build: () => Built, at?: number): void {
     current = build;
@@ -466,6 +478,20 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
     return { title: t('Fichiers joints · privés'), rows };
   }
 
+  /**
+   * Les captures prises au téléphone (report-captures.ts) rejoignent les fichiers joints de ce rapport,
+   * autant qu'il en tient ; vrai si l'une l'a fait.
+   */
+  function absorbCaptures(box: AttachBox): boolean {
+    if (!ctx.captures || (box.accepts && !box.accepts())) return false;
+    const got = ctx.captures.take(ATTACHMENTS_COUNT_MAX - box.files.length, ATTACHMENTS_BYTES_MAX - attachmentsSize(box.files));
+    if (!got.length) return false;
+    box.files = addReadyAttachments(box.files, got);
+    box.notice = undefined;
+    ctx.log(`Retours : ${got.length} capture(s) du téléphone jointe(s) au rapport.`); // i18n-ignore : journal
+    return true;
+  }
+
   async function pickAttachments(box: AttachBox, reopen: () => void): Promise<void> {
     const paths = await ctx.pick!({
       title: t('Joindre des fichiers au rapport'),
@@ -490,6 +516,9 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
   function openForm(draft: Draft, back: () => void): void {
     void ctx.service.refreshIfOld();
     const self = () => openForm(draft, back);
+    draft.accepts = () => !draft.sending;
+    openBox = draft;
+    absorbCaptures(draft);
     show(() => {
       const kindRows: Row[] = [];
       const actions: Action[] = [];
@@ -765,6 +794,9 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
         back,
       };
     };
+    box.accepts = () => !sending && !result;
+    openBox = box;
+    absorbCaptures(box);
     show(build);
   }
 

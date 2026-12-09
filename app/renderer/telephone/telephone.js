@@ -1399,6 +1399,13 @@ function handle(m) {
     case 'up-done':
       doneUpload(m.name);
       break;
+    // Captures pour un rapport (telephone-captures.js) : la liste de la borne, ou l'échec d'une capture.
+    case 'shots':
+      shotsMessage(m);
+      break;
+    case 'shots-no':
+      shotsFailed(m.text);
+      break;
     case 'up-no':
       failUpload(typeof m.text === 'string' ? m.text : t('La borne a refusé ce fichier.'));
       break;
@@ -1891,11 +1898,12 @@ function uploadPct() {
   return upload?.size ? Math.floor((upload.sent / upload.size) * 100) : 0;
 }
 
-function startUpload(file) {
+/** `to` : 'shot' pour une photo d'un rapport (telephone-captures.js), gardée par la borne avec ses captures. */
+function startUpload(file, to) {
   if (!file || (upload && (upload.phase === 'asking' || upload.phase === 'sending'))) return;
-  upload = { name: file.name, size: file.size, sent: 0, phase: 'asking', file };
+  upload = { name: file.name, size: file.size, sent: 0, phase: 'asking', file, ...(to === 'shot' ? { shot: true } : {}) };
   showUpload();
-  if (!send({ t: 'up', name: file.name, size: file.size })) failUpload(t('La liaison avec la borne a été coupée. Sélectionne à nouveau le fichier pour réessayer.'), t('Envoi interrompu'));
+  if (!send({ t: 'up', name: file.name, size: file.size, ...(to === 'shot' ? { to } : {}) })) failUpload(t('La liaison avec la borne a été coupée. Sélectionne à nouveau le fichier pour réessayer.'), t('Envoi interrompu'));
 }
 
 function uploadReady(m) {
@@ -2008,6 +2016,13 @@ function failUpload(text, title) {
 
 function doneUpload(name) {
   if (!upload) return;
+  // Une photo pour un rapport : la feuille des captures la montre (la liste de la borne la suit de près).
+  if (upload.shot) {
+    upload = undefined;
+    showUpload();
+    if (navigator.vibrate) navigator.vibrate([20, 60, 20]);
+    return openShots();
+  }
   upload.phase = 'done';
   upload.sent = upload.size;
   if (typeof name === 'string' && name) upload.name = name;
@@ -2056,6 +2071,8 @@ $('top-more').addEventListener('click', () => {
     ...(mode === 'menu' && fieldShown ? [{ id: 'keys', label: t('Clavier : taper dans le champ ouvert à la borne'), run: () => openKeys(fieldShown, false, sameField(openedField, fieldShown)) }] : []),
     // Retours et propositions : le formulaire des retours, ouvert à la borne (on écrit au clavier du téléphone).
     ...(mode === 'menu' ? [{ id: 'feedback', label: t('Retours et propositions'), run: () => send({ t: 'open', id: 'feedback' }) }] : []),
+    // Captures pour un rapport (telephone-captures.js) : les écrans de la borne ou une photo, dans tous les modes.
+    shotsMenuItem(),
     // Nous suivre : Facebook, YouTube, GitHub, ouverts sur le téléphone même (la liste vient de la borne).
     ...(followLinks().length ? [{ id: 'follow', label: t('Nous suivre'), run: () => openFollow($('top-more')) }] : []),
     ...(mode === 'menu' || sending ? [{ id: 'send', label: sending && upload.phase === 'sending' ? t('Envoi {pct} %', { pct: uploadPct() }) : t('Envoyer un fichier à la borne'), run: () => $('nav-send').click() }] : []),

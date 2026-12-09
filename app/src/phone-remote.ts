@@ -132,6 +132,7 @@ import {
   type RankingScope,
   type ScorePeriod,
   type WebSocketLink,
+  readWholeFile,
 } from '@cyberpinball/core';
 import { settleWithin, typeChars } from './page-input';
 import { pointerWindow } from './remote-pointer';
@@ -589,6 +590,30 @@ export interface PhoneRemoteOptions {
    * raison pour laquelle il ne se règle pas (`none`).
    */
   volume?(command: RemoteVolumeCommand, percent?: number): RemoteVolumeState;
+  /** Captures pour un rapport (report-captures.ts) : les écrans de la borne ou une photo, pris au téléphone. */
+  captures?: PhoneCaptures;
+}
+
+/** Ce que la télécommande demande aux captures pour un rapport (report-captures.ts). */
+export interface PhoneCaptures {
+  /** Capture tous les écrans de la borne ; le texte d'un échec, sinon undefined. */
+  screens(): Promise<string | undefined>;
+  /** Une photo reçue du téléphone ; le texte d'un refus, sinon undefined. */
+  photo(data: Buffer): string | undefined;
+  /** Dossier où une photo arrive, effacée aussitôt lue. */
+  photoDir(): string;
+  drop(id?: string): void;
+  /** Ouvre « Signaler un problème » à la borne. */
+  report(): void;
+  /** Ce que montre la feuille des captures au téléphone (vignettes en base64). */
+  view(): RemoteCapturesView;
+  onChange(listener: () => void): void;
+}
+
+export interface RemoteCapturesView {
+  items: { id: string; label: string; kind: 'screen' | 'photo'; size: number; w: number; h: number; d: string }[];
+  /** Combien sont parties dans le formulaire de rapport ouvert à la borne. */
+  joined: number;
 }
 
 /**
@@ -614,6 +639,7 @@ export const PHONE_FILES: Readonly<Record<string, string>> = {
   '/telephone-plein-ecran.js': 'telephone/telephone-plein-ecran.js',
   '/telephone-immersif.js': 'telephone/telephone-immersif.js',
   '/telephone-volume.js': 'telephone/telephone-volume.js',
+  '/telephone-captures.js': 'telephone/telephone-captures.js',
   // La pastille d'un joueur, dessinée comme à la borne (vue Scores).
   '/avatar.js': 'avatar.js',
   // Les badges officiels (CyberLevels.badgeSvg), dessinés au téléphone comme à la borne (profil d'un joueur).
@@ -705,7 +731,12 @@ interface Upload {
   index: number;
   last: number;
   busy: boolean;
+  /** Une photo pour un rapport (report-captures.ts), pas un fichier pour le dossier d'import. */
+  shot?: boolean;
 }
+
+/** Une photo pour un rapport arrive déjà réduite par le téléphone : au-delà, ce n'en est pas une. */
+export const REMOTE_PHOTO_MAX = 20 * 1024 * 1024;
 
 /** Un rapport donné au téléphone se télécharge pendant 10 minutes. */
 export const REPORT_MS = 10 * 60_000;
@@ -1179,6 +1210,25 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
     link.ws.send(sealRemote(link.key, link.outbound, { ...message, s: ++link.seqOut }));
   }
 
+  /** Les captures pour un rapport (vignettes), envoyées quand elles changent, dans tous les modes. */
+  let shotsSent = '';
+  function pushShots(force = false): void {
+    const c = opts.captures;
+    if (!c || !active || pairing?.session() !== 'paired') return;
+    let v: RemoteCapturesView;
+    try {
+      v = c.view();
+    } catch (error) {
+      journalIncident('Télécommande : captures illisibles pour le téléphone', error); // i18n-ignore : journal
+      return;
+    }
+    const key = `${v.items.map((i) => i.id).join(',')}|${v.joined}`;
+    if (!force && key === shotsSent) return;
+    shotsSent = key;
+    sendTo(active, { t: 'shots', items: v.items, joined: v.joined });
+  }
+  opts.captures?.onChange(() => pushShots());
+
   function endLink(link: Link, why: 'refused' | 'ended' | 'closed' | 'idle' | 'quit' | 'replaced' | 'forgotten'): void {
     if (upload?.link === link) void abortUpload(undefined);
     sendTo(link, { t: 'end', why });
@@ -1241,6 +1291,7 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
       sendTo(active, { t: 'mode', mode: m });
       force = true;
     }
+    pushShots(force);
     showPointer(m === 'browser');
     if (m === 'browser') {
       pushPage(force);
@@ -2053,6 +2104,22 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
       sendTo(link, 'none' in state ? { t: 'volume', none: state.none } : { t: 'volume', percent: state.percent, muted: state.muted, ...(state.note ? { note: state.note } : {}) });
       return;
     }
+    // Captures pour un rapport : dans tous les modes (menu, partie, navigateur) ; la liste repart d'elle-même (pushShots).
+    if (message.t === 'shots') {
+      const c = opts.captures;
+      if (!c) return sendTo(link, { t: 'shots-no', text: t('Captures indisponibles sur cette borne.') });
+      void c.screens().then(
+        (text) => void (text && active === link && sendTo(link, { t: 'shots-no', text })),
+        (error: unknown) => journalIncident('Télécommande : capture des écrans impossible', error), // i18n-ignore : journal
+      );
+      return;
+    }
+    if (message.t === 'shots-drop') return opts.captures?.drop(message.id);
+    // « Signaler un problème » à la borne : au menu seulement (la borne vérifie aussi le mode invité).
+    if (message.t === 'shots-report') {
+      if (mode() === 'menu') opts.captures?.report();
+      return;
+    }
     // Juke-box : une commande du lecteur, vérifiée par la borne ; ce qui change part aussitôt.
     if (message.t === 'jb') {
       if (mode() === 'browser') return;
@@ -2144,10 +2211,14 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
     };
     if (!menu) return no(t('Envoi indisponible : ouvre le front-end de la borne.'));
     if (upload) return no(t('Un envoi est déjà en cours.'));
-    const where = menu.uploadDir();
+    // Une photo pour un rapport : dans un dossier de passage, jamais dans le dossier d'import (ni son droit, ni son bandeau).
+    const shot = m.to === 'shot';
+    if (shot && !opts.captures) return no(t('Photos pour un rapport indisponibles sur cette borne.'));
+    const where = shot ? { dir: opts.captures!.photoDir() } : menu.uploadDir();
     if ('refused' in where) return no(where.refused);
     if (m.size < 1) return no(t('Fichier vide : rien à envoyer.'));
-    if (m.size > REMOTE_UPLOAD_MAX) return no(t('Fichier trop volumineux. Maximum : {max}.', { max: formatSize(REMOTE_UPLOAD_MAX) }));
+    const max = shot ? REMOTE_PHOTO_MAX : REMOTE_UPLOAD_MAX;
+    if (m.size > max) return no(t('Fichier trop volumineux. Maximum : {max}.', { max: formatSize(max) }));
     const name = cleanUploadName(m.name);
     if (!name) return no(t('Nom de fichier illisible : renomme-le sur le téléphone.'));
     const dir = path.resolve(where.dir);
@@ -2162,17 +2233,33 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
       file = await fs.promises.open(part, 'wx');
     } catch (error) {
       log(`Télécommande : envoi impossible dans ${dir} (${(error as Error).message}).`); // i18n-ignore : journal
-      return no(t('Le dossier d’import de la borne est inaccessible.'));
+      return no(shot ? t('La borne ne peut pas recevoir la photo : son dossier de données est inaccessible.') : t('Le dossier d’import de la borne est inaccessible.'));
     }
     if (active !== link || upload) {
       await file.close().catch(() => undefined);
       fs.rmSync(part, { force: true });
       return;
     }
-    upload = { id, link, dir, name, part, file, size: m.size, received: 0, index: 0, last: Date.now(), busy: false };
-    log(`Télécommande : réception d'un fichier du téléphone (${formatSize(m.size)}).`); // i18n-ignore : journal
+    upload = { id, link, dir, name, part, file, size: m.size, received: 0, index: 0, last: Date.now(), busy: false, ...(shot ? { shot } : {}) };
+    log(`Télécommande : réception d'un${shot ? 'e photo pour un rapport' : ' fichier'} du téléphone (${formatSize(m.size)}).`); // i18n-ignore : journal
     sendTo(link, { t: 'up-ready', id, chunk: REMOTE_CHUNK });
-    menu.uploading({ name, received: 0, size: m.size });
+    if (!shot) menu.uploading({ name, received: 0, size: m.size });
+  }
+
+  /** Une photo pour un rapport, toute reçue : lue, effacée, puis réduite et gardée avec les captures. */
+  async function finishShot(u: Upload): Promise<void> {
+    let text: string | undefined;
+    try {
+      await u.file.close();
+      // Bornée comme l'envoi qu'elle a accepté (REMOTE_PHOTO_MAX).
+      text = opts.captures!.photo(readWholeFile(u.part, REMOTE_PHOTO_MAX));
+    } catch (error) {
+      log(`Télécommande : photo reçue, mais illisible (${(error as Error).message}).`); // i18n-ignore : journal
+      text = t('La borne n’a pas pu lire cette photo.');
+    }
+    fs.rmSync(u.part, { force: true });
+    if (active !== u.link) return;
+    sendTo(u.link, text ? { t: 'up-no', text } : { t: 'up-done', name: u.name, shot: true });
   }
 
   /** Abandon : le fichier partiel est effacé ; `text` part au téléphone s'il est encore là. */
@@ -2246,7 +2333,7 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
     u.last = Date.now();
     lastActivity = u.last;
     if (u.received < u.size) {
-      menu?.uploading({ name: u.name, received: u.received, size: u.size });
+      if (!u.shot) menu?.uploading({ name: u.name, received: u.received, size: u.size });
       return reply(res, 204);
     }
     await finishUpload(u);
@@ -2256,6 +2343,7 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
   /** Tout est reçu : le fichier prend son nom dans le dossier d'import (un autre s'il est pris). */
   async function finishUpload(u: Upload): Promise<void> {
     upload = undefined;
+    if (u.shot) return finishShot(u);
     menu?.uploading(undefined);
     try {
       await u.file.close();
