@@ -14,6 +14,7 @@ import { romAudioDir } from './romaudio';
 import { DEFAULT_ARCADE_HOURS, normalizeArcadeHours, type ArcadeHoursSettings } from './arcadehours';
 import { DEFAULT_NIGHT_MODE, normalizeNightMode, type NightModeSettings } from './modenuit';
 import { DEFAULT_DMD_COLOR, normalizeDmdColor } from './dmdcolor';
+import { DEFAULT_FULLDMD_BACKDROP, isFullDmdBackdropMode, type FullDmdBackdropMode } from './fulldmdbackdrop';
 import { t } from './i18n';
 import { DEFAULT_INTRO_SETTINGS, normalizeIntroSettings, type IntroSettings } from './intro';
 import { DEFAULT_JUKEBOX_VISUALIZER, isVisualizerMode, type JukeboxVisualizerMode } from './jukebox-visualizer';
@@ -610,6 +611,11 @@ export interface MenuMediaSettings {
    */
   dmdColor: string;
   /**
+   * Fond FullDMD de Cyber Pinball (fulldmdbackdrop.ts) : animé dans les couleurs de la table autour
+   * de la bande des points ; pour les tables sans média FullDMD (défaut), toutes, ou aucune.
+   */
+  fullDmdBackdrop: FullDmdBackdropMode;
+  /**
    * Couleur de chaque table au menu (tabletint.ts) : la lueur du bandeau de la roue, le halo des
    * cadres et le fond des replis prennent la teinte de ses médias (oui par défaut) ; la sélection
    * reste au vert signal.
@@ -703,6 +709,7 @@ export const DEFAULT_MENU_MEDIA_SETTINGS: MenuMediaSettings = {
   downloadQuality: 'auto',
   dmd: 'live',
   dmdColor: DEFAULT_DMD_COLOR,
+  fullDmdBackdrop: DEFAULT_FULLDMD_BACKDROP,
   tableColor: true,
   wheelMotion: 'selected',
   jukebox: true,
@@ -754,6 +761,7 @@ export function normalizeMenuMediaSettings(raw: unknown): MenuMediaSettings {
     downloadQuality: MEDIADB_QUALITY_SETTINGS.includes(r.downloadQuality as MediaDbQualitySetting) ? (r.downloadQuality as MediaDbQualitySetting) : d.downloadQuality,
     dmd: MENU_DMD_MODES.includes(r.dmd as MenuDmdMode) ? (r.dmd as MenuDmdMode) : d.dmd,
     dmdColor: normalizeDmdColor(r.dmdColor),
+    fullDmdBackdrop: isFullDmdBackdropMode(r.fullDmdBackdrop) ? r.fullDmdBackdrop : d.fullDmdBackdrop,
     tableColor: typeof r.tableColor === 'boolean' ? r.tableColor : d.tableColor,
     wheelMotion: WHEEL_MOTIONS.includes(r.wheelMotion as WheelMotion) ? (r.wheelMotion as WheelMotion) : d.wheelMotion,
     jukebox: typeof r.jukebox === 'boolean' ? r.jukebox : d.jukebox,

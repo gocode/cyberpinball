@@ -2761,6 +2761,11 @@ html.annex .zone {
   position: absolute;
 }
 
+/* Fond FullDMD généré (fond-fulldmd.js, fond-fulldmd.css) : son canevas dessine aussi les points. */
+.live-dmd.fond .live-dmd-dots {
+  visibility: hidden;
+}
+
 /* Juke-box en FullDMD (la bande 4:1 sur du noir, de la place dessous) : le reflet atténué des points, pour la profondeur. */
 .live-dmd.jukebox.room-below:not(.framed) .live-dmd-dots {
   -webkit-box-reflect: below 0.6vh linear-gradient(rgba(0, 0, 0, 0.32), transparent 55%);

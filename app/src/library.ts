@@ -7360,6 +7360,8 @@ export function createLibrary(host: LibraryHost) {
     provideSystemItem,
     withdrawSystemItem,
     provideAddFromFriend,
+    /** Thèmes VPS d'une table (base déjà téléchargée, sans réseau) : le monde du fond FullDMD (fond-fulldmd.ts). */
+    vpsThemes: (table: TableEntry): readonly string[] => vpsGameOf(table)?.theme ?? [],
     /** Santé de la borne : premier relevé peu après le démarrage, puis toutes les 30 minutes, sauf pendant `quiet` (une partie). */
     watchHealth: (quiet?: () => boolean) => {
       health.watch(quiet);

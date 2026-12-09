@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.21 · 2026-12-09
+
+- FullDMD background: on a FullDMD screen, a table without a FullDMD video or image gets an animated background in its colours, around the dots of the menu DMD, instead of black. The scenery follows the table's theme: space, storm, abyss, speed, stage, lights, western, sorcery, or circuit for the others. The table's logo and name appear in the largest margin, the scenery grows out of the dots on each new table and the ball shoots off at launch. The DMD dots stay still and readable. System menu > My cabinet > DMD and LEDs > "FullDMD background": tables without FullDMD media (default), all tables (the background also replaces your FullDMD media), or none. Your FullDMD media is never replaced unless you choose so.
+
 ### 0.2.7-essai.19 · 2026-12-09
 
 - PuP-Packs played by your own VPX (which starts PinUP Player): when PinUP's screen settings, inherited from PinUP Popper, no longer match your screen layout (the PuP-Pack backglass shown on the DMD and vice versa), Cyber Pinball moves its windows to the right screen during the game, keeping their relative position. If those settings are already consistent, nothing moves, and no PinUP file is changed.
