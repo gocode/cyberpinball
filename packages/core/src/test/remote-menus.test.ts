@@ -176,14 +176,14 @@ test('accès direct : mêmes portes que la borne, rien ne se déverrouille du t�
   const page = read('app', 'renderer', 'telephone', 'telephone.js');
   // Le menu système, fermé à l'invité : ni son arbre ni ses entrées.
   assert.match(library, /function remoteMenus\(\): RemoteMenus \{\s*if \(!host\.guest\.allows\('menu\.system'\)\) return \{ nodes: \[\], locked:/);
-  assert.match(library, /function openSystemEntry\(id: SystemEntryId\): boolean \{\s*if \(!host\.guest\.allows\('menu\.system'\) \|\| busy\) return false;/);
+  assert.match(library, /function openSystemEntry\(id: SystemEntryId\): boolean \{\s*if \(!host\.guest\.allows\('menu\.system'\) \|\| busy[^\n]*\) return false;/);
   assert.match(frontend, /function remoteOpen\(id: string\): void \{\s*const target = remoteMenuTarget\(id\);\s*if \(!target\)/);
   assert.match(frontend, /if \(!guest\.allows\('menu\.system'\)\) return void console\.log/);
   // Les entrées d'un écran : celles que la borne montre (déjà filtrées par les portes), par le chemin d'un clic.
   assert.match(library, /pick: \(\) => handleAction\(\{ type: 'activate', index, id: ids\[index\] \}, true\)/);
   assert.match(library, /const built = build\(\);\s*const icon = built\.icon/);
   // La roue : les portes de la roue (choisir, puis la fiche ou Jouer par wheelConfirm).
-  assert.match(frontend, /function remotePickTable\([\s\S]*?wheelConfirm\(tables\[index\]!, !wheelPlays\(\)\)[\s\S]*?if \(!guest\.knock\('menu\.choose'\)\) return;/);
+  assert.match(frontend, /function remotePickTable\([\s\S]*?wheelConfirm\(tables\[index\]!, !wheelPlays\(\)\)[\s\S]*?if \(!rights\.peut\('menu\.choose'\)\) return;/);
   // Les réglages en partie : la porte game.settings, comme les deux MagnaSave.
   assert.match(frontend, /inGameMenu\.openable\(\) === true/);
   assert.match(read('app', 'src', 'in-game-menu.ts'), /if \(!opts\.allowed\(\)\) return t\('Fermés en mode invité\.'\);/);

@@ -45,6 +45,7 @@ import {
   type RomLibraryScan,
   type ScriptFacts,
   type SheetPageType,
+  type SystemEntryId,
   type TableEntry,
   type VpsDb,
   type GuestDoor,
@@ -241,7 +242,13 @@ export interface LibraryHost {
   /** Espace d'un lecteur (essais : lecteurs simulés) ; sans lui, celui du vrai lecteur. */
   diskSpace?(dir: string): { free: number; total: number } | undefined;
   /** Mode invité : seules la fiche, ses pages et les actions à porte ouverte passent (guestmode.ts). */
-  guest: Pick<GuestMode, 'active' | 'allows' | 'knock'>;
+  guest: Pick<GuestMode, 'active' | 'allows'>;
+  /** Passer par une porte (profile-rights.ts) : vrai s'il peut ; l'invité et l'enfant voient l'indice « Verrouillé ». */
+  peut(door: GuestDoor | undefined): boolean;
+  /** Une entrée du Menu système règle la borne : l'Adulte donne le PIN du maître (profile-rights.ts). Sans elle, toutes sont ouvertes. */
+  entryAccess?(id: SystemEntryId): 'open' | 'master' | 'closed';
+  /** Demande le PIN du maître ; la fonction rendue est appelée quand il est juste. */
+  askMaster?(then: () => void): void;
   /**
    * « Jouer en local » (localplay.ts) : vrai, le Menu système perd la partie sociale (LOCAL_PLAY_HIDDEN),
    * la fiche « Jouer avec un ami » et « Partie en direct », le tableau des scores ses classements en ligne.

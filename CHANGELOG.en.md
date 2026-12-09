@@ -13,6 +13,15 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.15 · 2026-12-09
+
+- Profiles (hidden switch, for testing): every profile now has a role. The Master, who is unique, holds the PIN; Adults play and set up their own experience; Children play with the guest mode limits. Your existing profiles carry over untouched: the main one becomes Master, the others Adults.
+- The cabinet settings (screens, controls, VPX, startup, adding tables) and profile management only open to the Master, or to an Adult who enters the master PIN. The PIN you give only lasts until the player changes.
+- The master PIN is the parental control PIN: one PIN to remember, with the same limited attempts.
+- Guest mode becomes a Guest profile: its limits are exactly today's.
+- The parental control PIN is now shown at the right size on a 4K playfield, instead of a narrow column.
+- The scoreboard shows "The family" faster (the profile list is no longer re-read for each table).
+
 ### 0.2.7-essai.14 · 2026-12-09
 
 - The cabinet report now also includes the settings of the last table played and the volumes Cyber Pinball keeps for it: a sound issue (a table too loud, a setting with no effect) can be understood without asking you for more files.

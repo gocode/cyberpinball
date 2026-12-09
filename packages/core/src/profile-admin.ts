@@ -187,13 +187,22 @@ function keepTries(dataDir: string, id: string, essais: PinTries | undefined): v
   });
 }
 
+/** Le PIN du maître : celui du contrôle parental (parental.ts), qui compte lui-même ses essais et son blocage. */
+export interface MasterPin {
+  /** Le maître a choisi un PIN. */
+  has(): boolean;
+  check(pin: string): Promise<ProfilePinResult>;
+}
+
 /**
- * Le PIN de ce profil, ou celui du maître. Après cinq erreurs, une minute d'attente à chaque essai,
- * jusqu'à un PIN juste : le compte survit au redémarrage, comme celui du contrôle parental.
+ * Le PIN de ce profil, ou celui du maître ; le profil du maître n'a que le sien. Après cinq erreurs, une
+ * minute d'attente à chaque essai, jusqu'à un PIN juste : le compte survit au redémarrage, comme celui
+ * du contrôle parental.
  */
-export async function checkProfilePin(dataDir: string, id: string, pin: string | undefined, now: () => number = Date.now): Promise<ProfilePinResult> {
+export async function checkProfilePin(dataDir: string, id: string, pin: string | undefined, now: () => number = Date.now, master?: MasterPin): Promise<ProfilePinResult> {
   const all = loadPlayerProfiles(dataDir);
   const wanted = all.find((p) => p.id === id);
+  if (id === MAIN_PROFILE_ID) return !master?.has() || !wanted ? 'ok' : pin === undefined ? 'incorrect' : master.check(pin);
   if (!wanted?.pin) return 'ok';
   const key = `${path.resolve(dataDir)}|${id}`;
   const seen = wanted.essais ?? { echecs: 0, jusqua: 0 };
@@ -204,11 +213,12 @@ export async function checkProfilePin(dataDir: string, id: string, pin: string |
     // Sans PIN : la demande de l'écran, pas un essai.
     if (pin === undefined) return 'incorrect';
     if (PIN.test(pin)) {
-      for (const record of [wanted.pin, all[0]!.pin]) {
-        if (record && timingSafeEqual(await derive(pin, record.sel), Buffer.from(record.hache, 'hex'))) {
-          if (wanted.essais) keepTries(dataDir, id, undefined);
-          return 'ok';
-        }
+      const own = timingSafeEqual(await derive(pin, wanted.pin.sel), Buffer.from(wanted.pin.hache, 'hex'));
+      const viaMaster = own || !master?.has() ? undefined : await master.check(pin);
+      if (viaMaster === 'wait') return 'wait';
+      if (own || viaMaster === 'ok') {
+        if (wanted.essais) keepTries(dataDir, id, undefined);
+        return 'ok';
       }
     }
     const echecs = Math.min(seen.echecs + 1, PIN_TRIES);

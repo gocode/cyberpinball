@@ -3,7 +3,7 @@
 // Interrupteur éteint (pont sans vue) : rien ne s'affiche, aucune touche n'est prise, aucun menu ne change.
 
 import { t, type AvatarView } from '@cyberpinball/core';
-import { createPinEntry, type PinKeys } from './pin-entry';
+import { createPinEntry, type PinKeys, type PinRequest } from './pin-entry';
 import { createProfileAdminMenu, type ProfileAdminHost } from './profile-admin-menu';
 import { createProfilePicker, profileName } from './profile-picker';
 import type { ProfilesBridge } from './profiles-bridge';
@@ -21,6 +21,8 @@ export interface ProfileScreensHost {
   guest: { readonly active: boolean; set(on: boolean): void; remindExit(): void };
   parental(): void;
   moved(): void;
+  /** Gérer les profils : tout de suite pour le maître, après son PIN pour un adulte, jamais pour les autres. */
+  manage(then: () => void): void;
 }
 
 export function createProfileScreens(host: ProfileScreensHost) {
@@ -49,14 +51,14 @@ export function createProfileScreens(host: ProfileScreensHost) {
     },
     moved: host.moved,
     quitMenu: () => library.openSystemGroupFrom('quitter', () => library.leave()),
-    addProfile: () => admin.create(() => library.leave()),
+    addProfile: () => host.manage(() => admin.create(() => library.leave())),
   });
 
   return {
     /** Menu système : les entrées des profils, interrupteur allumé seulement. */
     install(): void {
       if (!host.enabled) return;
-      library.provideSystemItem('parental', { label: t('Profils et contrôle parental'), run: () => admin.open() });
+      library.provideSystemItem('parental', { label: t('Profils et contrôle parental'), run: () => host.manage(() => admin.open()) });
       library.provideSystemItem('switch-player', {
         get detail() {
           return t('Retour à « Qui joue ? »');
@@ -76,6 +78,8 @@ export function createProfileScreens(host: ProfileScreensHost) {
     /** « Qui joue ? » à montrer maintenant. */
     view: () => picker.view(),
     pinView: () => pin.view(),
+    /** Demande un PIN à l'écran (celui du maître, par exemple). */
+    askPin: (request: PinRequest) => pin.ask(request),
     get pinActive() {
       return pin.active;
     },

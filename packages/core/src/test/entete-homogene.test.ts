@@ -86,10 +86,10 @@ test('en-tête : chaque pastille du coin se clique depuis la roue comme depuis u
     const branch = acts.slice(at, acts.indexOf('else if', at));
     assert.match(branch, /openFromCorner\(/, `${type} passe par openFromCorner`);
   }
-  assert.doesNotMatch(acts, /state\.phase === 'menu' && guest\.knock/, 'plus aucune pastille réservée à la roue');
+  assert.doesNotMatch(acts, /state\.phase === 'menu' && rights\.peut/, 'plus aucune pastille réservée à la roue');
   const open = main.slice(main.indexOf('function openFromCorner('), main.indexOf('function openArrivedInvite('));
   assert.match(open, /if \(state\.phase === 'menu'\) \{[\s\S]*open\(\(\) => library\.leave\(\)\);/, 'depuis la roue : Retour y ramène');
-  assert.match(open, /state\.phase === 'library' && guest\.knock\('menu\.system'\)\) library\.interrupt\(open\)/, 'depuis un écran plein : par-dessus, Retour le rend');
+  assert.match(open, /state\.phase === 'library' && rights\.peut\('menu\.system'\)\) library\.interrupt\(open\)/, 'depuis un écran plein : par-dessus, Retour le rend');
   // L'écran rendu retrouve aussi son propre « Retour » (rubrique, entrée, écran d'où il venait).
   const library = read('app', 'src', 'library.ts');
   const interrupt = library.slice(library.indexOf('interrupt: (open'), library.indexOf('browserOpen:'));

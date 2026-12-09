@@ -553,6 +553,7 @@ import { readQuietInGame, writeQuietInGame } from './quiet-in-game-setting';
 import { createPlayerServices, playerCopiesDir } from './profiles';
 import { createProfilesBridge, familyBoard, stopPlayback } from './profiles-bridge';
 import { createProfileScreens } from './profile-screens';
+import { createRights } from './profile-rights';
 import { centerWhenStarted, probeVr, readVrAudio, rememberVrSettings, restoreVrTableIni, writeIniSettings,  } from './vr';
 import { HEADSET_TRIAL_DIR, HeadsetMenu, readCabinetPlace } from './casque';
 import { DMD_PLUGIN, installVpxPlugin, PAC_PLUGIN } from './vpx-plugins';
@@ -783,8 +784,8 @@ function wheelConfirm(table: TableEntry | undefined, sheet: boolean): void {
   }
   cancelWheelPress();
   if (sheet) {
-    if (guest.knock('menu.sheet')) library.openSheet(table);
-  } else if (guest.knock('sheet.play')) {
+    if (rights.peut('menu.sheet')) library.openSheet(table);
+  } else if (rights.peut('sheet.play')) {
     void play(table, process.env.CYBERPINBALL_AUTOPILOT ? Number(process.env.CYBERPINBALL_PARTIE_MS) || 10_000 : undefined);
   }
 }
@@ -979,7 +980,23 @@ const player = createPlayerServices({
   log: (line) => console.log(line),
 });
 // Les écrans des profils (profiles-bridge.ts) : leur état et leurs IPC.
-const profilesBridge = createProfilesBridge({ dataDir: loc.dataDir, trashRoot: () => (loc.root ? layoutOf(loc.root).trash : path.join(loc.dataDir, 'trash')), player, changed: () => broadcast() });
+const profilesBridge = createProfilesBridge({
+  dataDir: loc.dataDir,
+  trashRoot: () => (loc.root ? layoutOf(loc.root).trash : path.join(loc.dataDir, 'trash')),
+  player,
+  changed: () => broadcast(),
+  // Le PIN du maître est celui du contrôle parental ; gérer les profils est réservé au maître et à qui l'a donné.
+  rights: {
+    master: {
+      has: () => parental.hasPin,
+      check: async (pin) => {
+        const result = await parental.confirm(pin);
+        return result === 'ok' ? 'ok' : result === 'wait' || result === 'busy' ? 'wait' : 'incorrect';
+      },
+    },
+    mayManage: () => rights.mayManage(),
+  },
+});
 /** Les stats de jeu du joueur actif ; undefined : le principal, qui garde les .info (profile-stats.ts). */
 const statsDir = (): string | undefined => (player.profile().id === MAIN_PROFILE_ID ? undefined : player.dir());
 /** « La famille » au tableau des scores, avec les profils locaux seulement. */
@@ -1434,6 +1451,8 @@ const guest = new GuestMode({
   buttons: () => buttons,
   onChange: parentalGuestChanged,
   onUnlock: () => console.log('Mode invité : déverrouillé par la combinaison des boutons.'),
+  // Un profil Enfant joue avec les limites du mode invité (profile-rights.ts).
+  profileRestricted: () => player.enabled && ['enfant', 'invite'].includes(player.profile().type),
 });
 /** Cyber Pinball se ferme lui-même (quitter, relance, arrêt de Windows) : le mode invité laisse fermer ses fenêtres. */
 let closing = false;
@@ -1445,6 +1464,20 @@ let closing = false;
 const parental = new ParentalControl({ dataDir: loc.dataDir, groups: protectedGroupInventory });
 
 function protectedGroupInventory() { return collections.parentalInventory(); }
+
+/** Les droits du joueur actif : `rights.peut(porte)` décide ce que le rôle du profil laisse faire (profile-rights.ts). */
+const rights = createRights({
+  guest,
+  type: () => (player.enabled ? player.profile().type : 'maitre'),
+  master: {
+    has: () => parental.hasPin,
+    granted: () => parental.settingsGranted,
+    unlock: (pin) => parental.unlock({ kind: 'settings' }, pin),
+    lock: () => parental.lock(),
+  },
+  ask: (request) => profileScreens.askPin(request),
+  masterAvatar: () => profilesBridge.view()?.list.find((p) => p.id === MAIN_PROFILE_ID)?.avatar,
+});
 
 function parentalGuestChanged(): void {
   if (parental.sync(guest.active, collections.context())) closeProtectedLibrary();
@@ -1727,10 +1760,10 @@ function logCollectionKeys(): void {
 /** MagnaSave ou clic sur le repère : la collection voisine (ou celle cliquée dans la liste). Mode invité restreint : le cadenas. */
 function changeCollection(how: { step: -1 | 1 } | { id: string }): void {
   if (collections.locked()) {
-    guest.knock('menu.collection-locked');
+    rights.peut('menu.collection-locked');
     return;
   }
-  if (!guest.knock('menu.collections')) return;
+  if (!rights.peut('menu.collections')) return;
   const changed = 'id' in how ? collections.choose(how.id) : collections.step(how.step);
   if (changed) playUiSound('solenoid');
 }
@@ -2150,6 +2183,9 @@ const library = createLibrary({
   defender: { command: (id, back) => defenderMenu?.command(id, back), facts: () => defenderMenu?.facts(), openStatus: (back) => defenderMenu?.openStatus(back) },
   setup: () => void relaunchWizard(),
   guest,
+  peut: (door) => rights.peut(door),
+  entryAccess: (id) => rights.entry(id),
+  askMaster: (then) => rights.askMaster(then),
   displays: () => observedDisplays(),
   // Fiche technique : connexion et fréquences des vrais écrans ; aucune avec des écrans simulés (essais).
   displayLinks: () => (simulatedDisplays() ? [] : probeDisplayLinks()),
@@ -2259,7 +2295,7 @@ const jukeboxPlayer = createJukeboxPlayer({
   ...(process.env.CYBERPINBALL_JUKEBOX_EN_LIGNE ? { fakeOnline: process.env.CYBERPINBALL_JUKEBOX_EN_LIGNE } : {}),
   // « Gestion du Juke-box » : sa gestion (étape 4, library.jukeboxMenu) sur la playlist montrée ; sans elle, le menu système.
   manage: (playlist) => {
-    if (!guest.knock('menu.system')) return;
+    if (!rights.peut('menu.system')) return;
     setTimeout(() => diagnosePlayfield('Gestion du Juke-box'), 600); // i18n-ignore : journal
     const menu = jukeboxMenu();
     if (menu) menu.open(playlist);
@@ -2376,7 +2412,7 @@ function onAddTable(): boolean {
 
 /** Valider sur l'entrée « Ajouter une table » (empty-wheel.ts) : l'ajout de table, par la porte du mode invité. */
 function openAddFromWheel(): void {
-  if (!guest.knock('wheel.add-table')) return;
+  if (!rights.peut('wheel.add-table')) return;
   cancelWheelPress();
   library.openAdd();
   broadcast();
@@ -2425,7 +2461,7 @@ function collectionsCard() {
  * Collections) ; Valider sur l'une l'affiche sur la roue, sur sa table ; Retour revient au médaillon.
  */
 function openCollectionsMedallion(): void {
-  if (!guest.knock('menu.collections')) return;
+  if (!rights.peut('menu.collections')) return;
   cancelWheelPress();
   collectionsItem.openFromWheel(
     () => library.leave(),
@@ -2449,7 +2485,7 @@ function communityCard() {
 
 /** Valider sur le médaillon Communauté : l'accueil (Joueurs en ligne, Messages, Salon, Classements) ; Retour revient à la roue. */
 function openCommunity(): void {
-  if (!guest.knock('menu.system')) return;
+  if (!rights.peut('menu.system')) return;
   cancelWheelPress();
   communityMenu.openHome(() => library.leave());
   broadcast();
@@ -2463,7 +2499,7 @@ function arenaCard() {
 
 /** Valider sur le médaillon Arène : son écran à onglets (arena-menu.ts) ; Retour revient à la roue. */
 function openArena(): void {
-  if (!guest.knock('menu.system')) return;
+  if (!rights.peut('menu.system')) return;
   cancelWheelPress();
   arenaMenu.openHome(() => library.leave());
   broadcast();
@@ -2509,7 +2545,7 @@ function openJukebox(playlist?: string): void {
   // Aucune playlist : Valider ouvre la gestion, où l'on en crée ou en importe une (sinon, l'invitation du lecteur).
   const menu = jukeboxMenu();
   if (menu && !library.jukebox.store().playlists.length && state.phase !== 'library') {
-    if (!guest.knock('menu.system')) return;
+    if (!rights.peut('menu.system')) return;
     cancelWheelPress();
     menu.open();
     broadcast();
@@ -2614,6 +2650,7 @@ const profileScreens = createProfileScreens({
   covered: () => closing || parentalMenu.active || state.phase !== 'menu' || Boolean(state.help) || desktop.active || attract.active || Boolean(levelMomentAt) || Boolean(vrFront.controllerWizard || vrFront.calibration),
   guest,
   parental: () => parentalMenu.open(),
+  manage: (then) => rights.manage(then),
   moved: () => playUiSound('profile'),
 });
 profileScreens.install();
@@ -2679,7 +2716,7 @@ phoneRemote.setMenu({
   setText: (value) => state.phase === 'library' && library.remoteSet(value),
   enter: () => state.phase === 'library' && library.remoteEnter(),
   uploadDir: () =>
-    !guest.knock('phone.files')
+    !rights.peut('phone.files')
       ? { refused: t('Indisponible en mode invité.') }
       : loc.root
         ? { dir: layoutOf(loc.root).import }
@@ -2728,14 +2765,14 @@ function remoteJukeboxAct(op: RemoteJukeboxOp, key?: string, fraction?: number):
   if (!remoteWakes() || state.phase === 'loading' || state.phase === 'playing' || !jukeboxShown()) return;
   if (op === 'open') {
     if (state.phase === 'jukebox') return;
-    if (state.phase === 'menu' && !guest.knock('menu.choose')) return;
+    if (state.phase === 'menu' && !rights.peut('menu.choose')) return;
     return openJukebox();
   }
   // La gestion : déjà ouverte, rien ; lecteur fermé, elle s'ouvre comme depuis le menu système.
   if (op === 'manage' && state.phase === 'library') return;
   if (op === 'manage' && !jukeboxPlayer.active()) {
     const menu = jukeboxMenu();
-    if (!menu || !guest.knock('menu.system')) return;
+    if (!menu || !rights.peut('menu.system')) return;
     cancelWheelPress();
     menu.open();
     return void broadcast();
@@ -2927,7 +2964,7 @@ function wheelEntries(media = false): MenuEntries {
 function remotePickAddTable(): void {
   if (!remoteWakes() || state.phase !== 'menu' || tables.length) return;
   if (onAddTable()) return openAddFromWheel();
-  if (!guest.knock('menu.choose')) return;
+  if (!rights.peut('menu.choose')) return;
   state = { ...state, medallion: undefined };
   playUiSound('solenoid');
   broadcast();
@@ -2953,7 +2990,7 @@ function remotePickTable(file: string): void {
     wheelConfirm(tables[index]!, !wheelPlays());
     return void broadcast();
   }
-  if (!guest.knock('menu.choose')) return;
+  if (!rights.peut('menu.choose')) return;
   const shelf = collections.shelf();
   const at = shelf.tables.findIndex((x) => x.file === file);
   if (at < 0) return;
@@ -2967,7 +3004,7 @@ function remotePickTable(file: string): void {
 function remotePickJukebox(): void {
   if (!remoteWakes() || state.phase !== 'menu' || !jukeboxShown()) return;
   if (onJukebox()) return void openJukebox();
-  if (!guest.knock('menu.choose')) return;
+  if (!rights.peut('menu.choose')) return;
   state = { ...state, medallion: 'jukebox' };
   playUiSound('solenoid');
   broadcast();
@@ -3052,7 +3089,7 @@ function remoteRoomAct(room: string, line: string, act: string, reason: string |
 function remotePickCommunity(): void {
   if (!remoteWakes() || state.phase !== 'menu' || !communityShown()) return;
   if (onCommunity()) return void openCommunity();
-  if (!guest.knock('menu.choose')) return;
+  if (!rights.peut('menu.choose')) return;
   state = { ...state, medallion: 'community' };
   playUiSound('solenoid');
   broadcast();
@@ -3062,7 +3099,7 @@ function remotePickCommunity(): void {
 function remotePickApplications(): void {
   if (!remoteWakes() || state.phase !== 'menu' || !applicationsShown()) return;
   if (onApplications()) return void openApplications();
-  if (!guest.knock('menu.choose')) return;
+  if (!rights.peut('menu.choose')) return;
   state = { ...state, medallion: 'applications' };
   playUiSound('solenoid');
   broadcast();
@@ -3072,7 +3109,7 @@ function remotePickApplications(): void {
 function remotePickGames(): void {
   if (!remoteWakes() || state.phase !== 'menu' || !gamesShown()) return;
   if (onGames()) return void openGames();
-  if (!guest.knock('menu.choose')) return;
+  if (!rights.peut('menu.choose')) return;
   state = { ...state, medallion: 'games' };
   playUiSound('solenoid');
   broadcast();
@@ -3082,7 +3119,7 @@ function remotePickGames(): void {
 function remotePickArena(): void {
   if (!remoteWakes() || state.phase !== 'menu' || !arenaShown()) return;
   if (onArena()) return void openArena();
-  if (!guest.knock('menu.choose')) return;
+  if (!rights.peut('menu.choose')) return;
   state = { ...state, medallion: 'arena' };
   playUiSound('solenoid');
   broadcast();
@@ -3092,7 +3129,7 @@ function remotePickArena(): void {
 function remotePickCollections(): void {
   if (!remoteWakes() || state.phase !== 'menu' || !collectionsShown()) return;
   if (onCollections()) return void openCollectionsMedallion();
-  if (!guest.knock('menu.choose')) return;
+  if (!rights.peut('menu.choose')) return;
   state = { ...state, medallion: 'collections' };
   playUiSound('solenoid');
   broadcast();
@@ -3416,6 +3453,8 @@ function startPlayerNetwork(): Promise<void> {
 }
 /** Après un changement de profil : reverrouiller, ranger la roue à sa façon, relancer ce qui tourne en fond. */
 async function enterPlayer(): Promise<void> {
+  // Le PIN du maître donné à un adulte ne vaut que pour lui.
+  rights.relock();
   if (parental.sync(guest.active, collections.context())) closeProtectedLibrary();
   // La roue de ce joueur : ses favoris et ses parties, son ordre, sa table et sa collection de départ.
   reloadTables();
@@ -4087,10 +4126,10 @@ const menuNotices = player.service('menu-notices', () => createMenuNotices({
  */
 function openFromCorner(open: (back: () => void) => void): void {
   if (state.phase === 'menu') {
-    if (!guest.knock('menu.system')) return;
+    if (!rights.peut('menu.system')) return;
     if (state.help) state = { ...state, help: false };
     open(() => library.leave());
-  } else if (state.phase === 'library' && guest.knock('menu.system')) library.interrupt(open);
+  } else if (state.phase === 'library' && rights.peut('menu.system')) library.interrupt(open);
 }
 
 function openArrivedInvite(id: string): boolean {
@@ -5661,7 +5700,7 @@ export function startFrontend(): void {
     if (action.type === 'key' && state.phase === 'menu' && !state.help && wheelPlays() && KEYS.confirm.includes(action.code) && tables[state.index] && !onMedallion()) wheelConfirm(tables[state.index]!, false), broadcast();
     else if (action.type === 'key') handleKey({ type: 'keyDown', code: action.code, key: '' } as Input, true);
     // Roue dentée (ou cadenas, en mode invité).
-    else if (action.type === 'config') guest.knock('menu.system') && openConfig();
+    else if (action.type === 'config') rights.peut('menu.system') && openConfig();
     // Pastille des téléchargements.
     else if (action.type === 'downloads') openFromCorner((back) => library.downloads.open(undefined, back));
     // Pastille des amis en ligne, notification d'un ami ou d'une demande : l'écran qu'elle annonce.
@@ -5676,25 +5715,25 @@ export function startFrontend(): void {
     else if (action.type === 'level-seen') levelTracker.seen();
     // « J'aime » sur mon activité : Mon profil public, qui dit qui a aimé.
     else if (action.type === 'my-profile') {
-      if ((state.phase === 'menu' || state.phase === 'library') && guest.knock('menu.system')) profileMenu.openMine(state.phase === 'menu' ? () => library.leave() : undefined);
+      if ((state.phase === 'menu' || state.phase === 'library') && rights.peut('menu.system')) profileMenu.openMine(state.phase === 'menu' ? () => library.leave() : undefined);
     }
     // Message d'un ami : son fil (celui du dernier message non lu), sinon la liste des conversations.
     else if (action.type === 'moderation') {
-      if ((state.phase === 'menu' || state.phase === 'library') && guest.knock('menu.system')) roomsMenu.openModeration(state.phase === 'menu' ? () => library.leave() : () => library.openSystem());
+      if ((state.phase === 'menu' || state.phase === 'library') && rights.peut('menu.system')) roomsMenu.openModeration(state.phase === 'menu' ? () => library.leave() : () => library.openSystem());
     }
     else if (action.type === 'rooms') {
-      if ((state.phase === 'menu' || state.phase === 'library') && guest.knock('menu.system')) roomsMenu.openMention(state.phase === 'menu' ? () => library.leave() : () => library.openSystem());
+      if ((state.phase === 'menu' || state.phase === 'library') && rights.peut('menu.system')) roomsMenu.openMention(state.phase === 'menu' ? () => library.leave() : () => library.openSystem());
     }
     else if (action.type === 'groups') {
-      if ((state.phase === 'menu' || state.phase === 'library') && guest.knock('menu.system')) groupsMenu.openNews(state.phase === 'menu' ? () => library.leave() : () => library.openSystem());
+      if ((state.phase === 'menu' || state.phase === 'library') && rights.peut('menu.system')) groupsMenu.openNews(state.phase === 'menu' ? () => library.leave() : () => library.openSystem());
     }
     // Pastille des messages en attente : l'écran qui les réunit.
     else if (action.type === 'inbox') {
-      if ((state.phase === 'menu' || state.phase === 'library') && guest.knock('menu.system')) inboxMenu.open(state.phase === 'menu' ? () => library.leave() : () => library.openSystem());
+      if ((state.phase === 'menu' || state.phase === 'library') && rights.peut('menu.system')) inboxMenu.open(state.phase === 'menu' ? () => library.leave() : () => library.openSystem());
     }
     // Réponse de l'équipe : l'échange qui l'attend (le plus récent non lu), sinon la liste des échanges.
     else if (action.type === 'team-threads') {
-      if ((state.phase === 'menu' || state.phase === 'library') && guest.knock('menu.system') && library.teamThreadsMenu) {
+      if ((state.phase === 'menu' || state.phase === 'library') && rights.peut('menu.system') && library.teamThreadsMenu) {
         const back = state.phase === 'menu' ? () => library.leave() : () => library.openSystem();
         const waiting = teamThreads.visible().find((x) => x.unread);
         if (waiting) library.teamThreadsMenu.openThread(waiting.fil, back);
@@ -5702,15 +5741,15 @@ export function startFrontend(): void {
       }
     }
     else if (action.type === 'messages') {
-      if ((state.phase === 'menu' || state.phase === 'library') && guest.knock('menu.system')) chatMenu.openUnread(state.phase === 'menu' ? () => library.leave() : undefined);
+      if ((state.phase === 'menu' || state.phase === 'library') && rights.peut('menu.system')) chatMenu.openUnread(state.phase === 'menu' ? () => library.leave() : undefined);
     }
     // Nouvelle de la partie entre amis (au menu des tables ou dans le menu système) : l'écran de la partie.
     else if (action.type === 'live-game') {
-      if ((state.phase === 'menu' || state.phase === 'library') && guest.knock('menu.system')) friendsMenu.live.open(() => library.leave());
+      if ((state.phase === 'menu' || state.phase === 'library') && rights.peut('menu.system')) friendsMenu.live.open(() => library.leave());
     }
     // Place prise : « Reprendre ma place », la table lancée ; absente de la borne, Activité récente dit pourquoi.
     else if (action.type === 'place-taken') {
-      if ((state.phase === 'menu' || state.phase === 'library') && guest.knock('menu.system')) {
+      if ((state.phase === 'menu' || state.phase === 'library') && rights.peut('menu.system')) {
         const run = action.key ? placeTaken.reach(action.key).run : undefined;
         if (run) run();
         else activityMenu.open(state.phase === 'menu' ? () => library.leave() : undefined);
@@ -5718,7 +5757,7 @@ export function startFrontend(): void {
     }
     // Un défi : son écran (challenges-menu.ts) ; sans défi nommé, Activité récente.
     else if (action.type === 'challenge') {
-      if ((state.phase === 'menu' || state.phase === 'library') && guest.knock('menu.system')) {
+      if ((state.phase === 'menu' || state.phase === 'library') && rights.peut('menu.system')) {
         const back = state.phase === 'menu' ? () => library.leave() : () => library.openSystem();
         if (typeof action.id === 'string' && challengeService.get(action.id)) challengesMenu.openChallenge(action.id, back);
         else activityMenu.open(state.phase === 'menu' ? () => library.leave() : undefined);
@@ -5726,7 +5765,7 @@ export function startFrontend(): void {
     }
     // Résumé « 4 nouveautés » : Activité récente, qui dit chacune en entier ; Retour ramène où l'on était.
     else if (action.type === 'activity') {
-      if ((state.phase === 'menu' || state.phase === 'library') && guest.knock('menu.system')) activityMenu.open(state.phase === 'menu' ? () => library.leave() : undefined);
+      if ((state.phase === 'menu' || state.phase === 'library') && rights.peut('menu.system')) activityMenu.open(state.phase === 'menu' ? () => library.leave() : undefined);
     }
     else if (action.type === 'collections' && state.phase === 'menu' && tables.length) {
       changeCollection(typeof action.id === 'string' ? { id: action.id } : { step: action.step === -1 ? -1 : 1 });
@@ -5745,7 +5784,7 @@ export function startFrontend(): void {
       if (action.offset === 0 && onCollections()) return void openCollectionsMedallion();
       if (action.offset === 0 && onAddTable()) return openAddFromWheel();
       if (action.offset === 0) tables.length && wheelConfirm(tables[state.index]!, !wheelPlays());
-      else if (guest.knock('menu.choose')) moveSelection(action.offset);
+      else if (rights.peut('menu.choose')) moveSelection(action.offset);
       broadcast();
     } else library.handleAction(action);
   });
@@ -6386,7 +6425,7 @@ function openWindows(assignments: Partial<Record<RoleId, ObservedDisplay>>, zone
     }
     win.on('close', (event) => {
       if (role.id === 'playfield') surpriseGesture.reset();
-      if (!closing && !guest.knock('window.close')) event.preventDefault();
+      if (!closing && !rights.peut('window.close')) event.preventDefault();
     });
     win.on('query-session-end', () => (closing = true));
     // Fermée depuis Windows (bouton de la barre des tâches, Alt+F4) : tout Cyber Pinball se ferme
@@ -6536,7 +6575,7 @@ function handleKey(input: Input, fromPhone = false): boolean {
     if (surpriseCancelKey(input.code)) { surprise.cancel(); launchReservation.cancelPending(); }
     return true;
   }
-  if (input.control && input.code === 'KeyQ') return guest.knock('shortcut.quit') ? quit() : true;
+  if (input.control && input.code === 'KeyQ') return rights.peut('shortcut.quit') ? quit() : true;
   // Extinction, veille ou redémarrage en cours : plus rien ne se choisit.
   if (state.phase === 'message' && state.message?.action === 'power') return true;
   // Calage de la borne aux manettes : Valider garde, Retour annule, rien d'autre.
@@ -6553,9 +6592,9 @@ function handleKey(input: Input, fromPhone = false): boolean {
   }
   // Raccourci du mode bureau, de n'importe quel écran du menu (sauf pendant une partie) ; une fenêtre rouverte au bureau le reçoit aussi : retour.
   // Une touche tenue n'y revient pas : D encore enfoncé au retour du bureau (raccourci global) ne repartait pas aussitôt au bureau.
-  if (matchesShortcut(input, SHORTCUTS.desktop)) return input.isAutoRepeat ? true : desktop.active ? (restoreFromDesktop(), true) : guest.knock('shortcut.desktop') ? showDesktop() : true;
+  if (matchesShortcut(input, SHORTCUTS.desktop)) return input.isAutoRepeat ? true : desktop.active ? (restoreFromDesktop(), true) : rights.peut('shortcut.desktop') ? showDesktop() : true;
   // Bouton « Bureau Windows » de la borne (Boutons de l'interface, facultatif) : de même, d'un appui, de n'importe quel écran du menu.
-  if (is(KEYS.desktop)) return input.isAutoRepeat ? true : desktop.active ? (restoreFromDesktop(), true) : guest.knock('shortcut.desktop') ? showDesktop() : true;
+  if (is(KEYS.desktop)) return input.isAutoRepeat ? true : desktop.active ? (restoreFromDesktop(), true) : rights.peut('shortcut.desktop') ? showDesktop() : true;
   // N'importe quel bouton en mode attente y met fin, sans autre effet ; sinon il remet le compte à zéro.
   // Le préavis d'arrêt de l'horaire aussi : la borne reste allumée tant qu'on joue.
   const noticed = hours.activity();
@@ -6581,7 +6620,7 @@ function handleKey(input: Input, fromPhone = false): boolean {
   }
 
   // Tab : menu et configuration, quels que soient les boutons relevés (dans le menu, Tab s'y déplace).
-  if (input.code === CONFIG_KEY && ['menu', 'message', 'confirmQuit'].includes(state.phase)) return guest.knock('menu.system') ? openConfig() : true;
+  if (input.code === CONFIG_KEY && ['menu', 'message', 'confirmQuit'].includes(state.phase)) return rights.peut('menu.system') ? openConfig() : true;
 
   // Choix des boutons des collections : l'appui est pris par l'écran qui l'attend.
   if (captureCollectionKey(input)) return true;
@@ -6589,7 +6628,7 @@ function handleKey(input: Input, fromPhone = false): boolean {
     case 'loading':
       // Ctrl+Maj+K arrête le lancement ; Retour aussi, une fois que le chargement tarde et le dit.
       if (matchesShortcut(input, SHORTCUTS.forceStop) || (launch?.slow && is(KEYS.exit))) {
-        if (guest.knock('game.force-stop')) stopLaunch();
+        if (rights.peut('game.force-stop')) stopLaunch();
       }
       return true;
     case 'playing':
@@ -6613,8 +6652,8 @@ function handleKey(input: Input, fromPhone = false): boolean {
         return true;
       }
       // Mode invité, action du message fermée : Valider ne la fait pas ; Retour ferme le message sans rien changer.
-      if (state.message?.action && !guest.allows(MESSAGE_DOORS[state.message.action])) {
-        if (is(KEYS.confirm)) guest.knock(MESSAGE_DOORS[state.message.action]);
+      if (state.message?.action && !rights.allows(MESSAGE_DOORS[state.message.action])) {
+        if (is(KEYS.confirm)) rights.peut(MESSAGE_DOORS[state.message.action]);
         else state = backToWheel(state);
         break;
       }
@@ -6684,7 +6723,7 @@ function handleKey(input: Input, fromPhone = false): boolean {
       state = backToWheel(state);
       break;
     case 'confirmQuit':
-      if (is(KEYS.confirm)) return guest.knock('shortcut.quit') ? quit() : true;
+      if (is(KEYS.confirm)) return rights.peut('shortcut.quit') ? quit() : true;
       state = { ...state, phase: 'menu' };
       break;
     case 'menu':
@@ -6697,10 +6736,10 @@ function handleKey(input: Input, fromPhone = false): boolean {
       if ((button === 'previous' || button === 'next') && input.isAutoRepeat && surpriseGesture.pair) return true;
       // Bouton tenu : la roue tourne au plus de 10 tables par seconde ; une répétition écartée ne renvoie rien.
       if ((button === 'previous' || button === 'next') && !wheelRepeat.take(Boolean(input.isAutoRepeat))) return true;
-      if (button === 'help') guest.knock('menu.commands') && (state = { ...state, help: !state.help });
+      if (button === 'help') rights.peut('menu.commands') && (state = { ...state, help: !state.help });
       else if (state.help && button === 'exit') state = { ...state, help: false };
-      else if (button === 'previous') guest.knock('menu.choose') && moveSelection(-1);
-      else if (button === 'next') guest.knock('menu.choose') && moveSelection(1);
+      else if (button === 'previous') rights.peut('menu.choose') && moveSelection(-1);
+      else if (button === 'next') rights.peut('menu.choose') && moveSelection(1);
       else if (button === 'confirm' && onJukebox()) {
         // Médaillon Juke-box : Valider ouvre le lecteur (rien ne démarre seul).
         if (!input.isAutoRepeat) openJukebox();
@@ -6732,8 +6771,8 @@ function handleKey(input: Input, fromPhone = false): boolean {
         // « Jouer directement » : l'appui attend son relâchement (partie) ou sa durée (fiche) ; la répétition d'une touche tenue n'y change rien.
         if (!wheelPlays()) wheelConfirm(tables[state.index]!, true);
         else if (!input.isAutoRepeat) pressWheelStart(input.code);
-      } else if (button === 'settings') !onMedallion() && !onAddTable() && guest.knock('menu.vpx-settings') && openVpxSettings();
-      else if (button === 'exit') guest.knock('menu.system') && library.openSystem();
+      } else if (button === 'settings') !onMedallion() && !onAddTable() && rights.peut('menu.vpx-settings') && openVpxSettings();
+      else if (button === 'exit') rights.peut('menu.system') && library.openSystem();
       else if (button === 'collection-previous') changeCollection({ step: -1 });
       else if (button === 'collection-next') changeCollection({ step: 1 });
       // « Jouer directement » : F6 d'un clavier ouvre aussi la fiche (les MagnaSave de la borne changent de collection).
@@ -7268,7 +7307,7 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
     launchStep('launched');
     if (launch.stopped) game.stop();
   }
-  if (simulated === undefined) globalShortcut.register(accelerator(SHORTCUTS.forceStop), () => guest.knock('game.force-stop') && game.stop());
+  if (simulated === undefined) globalShortcut.register(accelerator(SHORTCUTS.forceStop), () => rights.peut('game.force-stop') && game.stop());
   const result = await game.done;
   // Le menu retrouve sa sortie avant que l'ancienne sortie par défaut soit rendue (menuAudioReturns).
   if (routesGameAudio) void menuAudioReturns(gameAudioLabel, giveBackGameAudio);
@@ -7959,7 +7998,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // paraît dès la première vue, même quand l'attente ne dure qu'un instant (borne lente à créer ses fenêtres).
   if (hooks.gate) gameNotices.prepareWait(liveGames.waitView({ manual: liveManual }));
   // Une partie simulée ne prend aucun raccourci global au poste.
-  if (simulated === undefined) globalShortcut.register(accelerator(SHORTCUTS.forceStop), () => guest.knock('game.force-stop') && game.stop());
+  if (simulated === undefined) globalShortcut.register(accelerator(SHORTCUTS.forceStop), () => rights.peut('game.force-stop') && game.stop());
   // VPX attend le casque (consigne « Mettez le casque ») : il a le premier plan mais ne lit encore aucun bouton ;
   // Exit de la borne (touche ou bouton du joystick), lu ici quelle que soit la fenêtre au premier plan, arrête
   // la partie et ramène à la roue (essai.30 : le joueur restait bloqué sur cet écran).
@@ -7974,7 +8013,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // réglage des manettes (essai du 10 novembre 2026 : partie bloquée, sortie avalée). Cyber Pinball ferme VPX.
   const vrEscape = vrGame !== undefined && simulated === undefined && globalShortcut.register(accelerator(SHORTCUTS.vrExit), () => {
     console.log('Partie dans le casque : Échap au clavier, Cyber Pinball ferme VPX.'); // i18n-ignore : journal
-    if (guest.knock('game.force-stop')) game.stop();
+    if (rights.peut('game.force-stop')) game.stop();
   });
   // Partie entre amis : l'état de jeu que le relevé du double écrit (livestate.ts), deux fois par seconde ;
   // score et bille partent aux autres ; la partie finie (initiales saisies), VPX se ferme seul.
@@ -9272,7 +9311,7 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
     // Fronton du jeu choisi (image Backglass), en fond du menu au bureau, à côté du plateau.
     backglass: role === 'playfield' && m && table && !shown && !onMedallion() ? m.typeMedia(table, 'backglass', 'Backglass') : undefined,
     // Mode invité : un message dont l'action est fermée n'en propose pas (son pied dit « Revenir au menu »).
-    message: state.message?.action && !guest.allows(MESSAGE_DOORS[state.message.action]) ? { ...state.message, action: undefined } : state.message,
+    message: state.message?.action && !rights.allows(MESSAGE_DOORS[state.message.action]) ? { ...state.message, action: undefined } : state.message,
     banner: state.banner,
     // Mode invité : cadenas, indice « Verrouillé », anneau du déverrouillage (dessinés par le playfield).
     guest: guest.view(),

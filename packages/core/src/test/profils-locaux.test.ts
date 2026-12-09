@@ -119,13 +119,17 @@ test('créer : les refus, le PIN jamais pour un enfant, ni PIN en clair', async 
   assert.equal(setProfileInitials(dataDir, id, 'zed').ok, true);
 });
 
-test('PIN : le sien ou celui du principal ; cinq erreurs font attendre', async () => {
+test('PIN : le sien ou celui du maître (le contrôle parental) ; cinq erreurs font attendre', async () => {
   const dataDir = temp('pin');
   const id = await added(dataDir, 'Camille', { pin: '2468' });
-  assert.ok((await setProfilePin(dataDir, MAIN_PROFILE_ID, '9753')).ok);
-  assert.equal(await checkProfilePin(dataDir, id, '2468'), 'ok');
-  assert.equal(await checkProfilePin(dataDir, id, '9753'), 'ok');
-  assert.equal(await checkProfilePin(dataDir, MAIN_PROFILE_ID, '2468'), 'incorrect');
+  // Le PIN du maître n'est plus dans profils.json : celui du contrôle parental, prêté par l'hôte.
+  const master = { has: () => true, check: async (pin: string) => (pin === '9753' ? ('ok' as const) : ('incorrect' as const)) };
+  assert.equal(await checkProfilePin(dataDir, id, '2468', Date.now, master), 'ok');
+  assert.equal(await checkProfilePin(dataDir, id, '9753', Date.now, master), 'ok');
+  assert.equal(await checkProfilePin(dataDir, MAIN_PROFILE_ID, '2468', Date.now, master), 'incorrect');
+  assert.equal(await checkProfilePin(dataDir, MAIN_PROFILE_ID, '9753', Date.now, master), 'ok');
+  // Sans PIN du maître, le principal s'ouvre tout seul.
+  assert.equal(await checkProfilePin(dataDir, MAIN_PROFILE_ID, undefined), 'ok');
   let time = 1000;
   const now = () => time;
   for (let i = 0; i < 5; i++) assert.equal(await checkProfilePin(dataDir, id, '0000', now), 'incorrect');

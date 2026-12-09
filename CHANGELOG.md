@@ -15,6 +15,15 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.15 · 2026-12-09
+
+- Profils (interrupteur caché, pour les essais) : chaque profil a un rôle. Le Maître, unique, détient le PIN ; les Adultes jouent et règlent leur propre expérience ; les Enfants jouent avec les limites du mode invité. Tes profils existants sont repris sans rien faire : le principal devient Maître, les autres Adultes.
+- Les réglages de la borne (écrans, commandes, VPX, démarrage, ajout de tables) et la gestion des profils ne s'ouvrent qu'au Maître, ou à un Adulte qui donne le PIN du maître. Le PIN donné ne vaut que jusqu'au changement de joueur.
+- Le PIN du maître est celui du contrôle parental : un seul PIN à retenir, avec les mêmes essais limités.
+- Le mode invité devient un profil Invité : ses limites sont exactement celles d'aujourd'hui.
+- Le PIN du contrôle parental s'affiche à la bonne taille sur un plateau 4K, au lieu d'une colonne étroite.
+- Le tableau des scores affiche « La famille » plus vite (la liste des profils n'est plus relue à chaque table).
+
 ### 0.2.7-essai.14 · 2026-12-09
 
 - Le rapport de la borne joint aussi le réglage de la dernière table jouée et les volumes que Cyber Pinball garde pour elle : un souci de son (table trop forte, réglage sans effet) se comprend sans te demander d'autres fichiers.
