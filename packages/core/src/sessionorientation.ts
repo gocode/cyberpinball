@@ -25,8 +25,8 @@ import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
 import { fingerprintOf } from './fingerprint';
 import { readStoredText, say, tLater, type LaterText, type StoredText } from './i18n';
-import { edgeAfterRotation, rotatedDisplay, rotationDelta } from './layout';
-import type { Cabinet, ObservedDisplay, Rotation } from './model';
+import { currentFlipperEdge, edgeAfterRotation, rotatedDisplay, rotationDelta } from './layout';
+import type { Cabinet, FlipperEdge, ObservedDisplay, Rotation } from './model';
 import { vpxOrientationFix } from './vpx';
 
 /**
@@ -459,6 +459,26 @@ export function legacyOrientation(cabinet: Cabinet | undefined, display: Observe
   const fix = vpxOrientationFix(rotatedDisplay(configured, back), edgeAfterRotation(cabinet.playfield.flipperEdge, back));
   if (fix?.rotation !== playing) return undefined;
   return { playing, origin, desktopTurned: display.rotation === playing };
+}
+
+/**
+ * Orientation de jeu que l'assistant enregistre pour l'écran du playfield (playfield.windowsRotation).
+ * `display` : l'écran tel qu'il est dans l'assistant, `origin` : l'orientation de Windows notée par la
+ * session (SessionOrientation.origin), `edge` : le bord des flippers choisi, `previous` : le modèle
+ * enregistré avant l'assistant.
+ * - L'écran n'est pas dans l'orientation d'origine : la rotation de jeu est celle de l'écran.
+ * - Sinon, Windows a déjà l'orientation de jeu et la session n'a rien tourné : l'orientation notée
+ *   dans `previous` (réponse à la proposition de réparation, answerLegacy) est gardée, tant que c'est
+ *   le même écran, dans cette même orientation, avec le même bord des flippers dans l'image.
+ * undefined sinon.
+ */
+export function playfieldWindowsRotation(input: { display: ObservedDisplay; origin: Rotation | undefined; edge: FlipperEdge; previous?: Cabinet }): Rotation | undefined {
+  const { display, origin, edge, previous } = input;
+  if (origin !== undefined && display.rotation !== origin) return display.rotation;
+  const noted = previous?.playfield?.windowsRotation;
+  if (!previous || noted === undefined || noted !== display.rotation) return undefined;
+  if (previous.roles.playfield !== fingerprintOf(display).key) return undefined;
+  return currentFlipperEdge(previous, display) === edge ? noted : undefined;
 }
 
 // Écrans simulés (CYBERPINBALL_DISPLAYS, essais sans opérateur)

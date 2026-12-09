@@ -28,6 +28,11 @@ export interface MenuDmdPlace {
   zone?: ScreenZone;
   /** Points masqués : l'écran du DMD montre son fond seul (média FullDMD, ou noir). */
   hidden?: boolean;
+  /**
+   * Points affichés à la place automatique alors que l'automatique les masque (média FullDMD sans
+   * emplacement de DMD : menuDmdAutoHidden) : le joueur les a voulus quand même.
+   */
+  shown?: boolean;
   /** Date du réglage. */
   at: string;
 }
@@ -63,8 +68,13 @@ export function readMenuDmdPlaces(dataDir: string): MenuDmdPlacesFile {
       for (const [table, place] of Object.entries(tables ?? {})) {
         if (!place || typeof place !== 'object') continue;
         const zone = isMenuDmdZone(place.zone) ? place.zone : undefined;
-        if (!zone && place.hidden !== true) continue;
-        (places[config] ??= {})[table] = { ...(zone && { zone }), ...(place.hidden === true && { hidden: true }), at: typeof place.at === 'string' ? place.at : '' };
+        if (!zone && place.hidden !== true && place.shown !== true) continue;
+        (places[config] ??= {})[table] = {
+          ...(zone && { zone }),
+          ...(place.hidden === true && { hidden: true }),
+          ...(place.shown === true && place.hidden !== true && { shown: true }),
+          at: typeof place.at === 'string' ? place.at : '',
+        };
       }
     }
     return { version: 1, places };
@@ -100,9 +110,25 @@ export interface MenuDmdSpot {
   hidden: boolean;
 }
 
-/** Ce que la roue montre pour une table : son réglage, sinon la place automatique (liveDmdArea), affichée. */
-export function menuDmdSpot(auto: ScreenZone, place: MenuDmdPlace | undefined): MenuDmdSpot & { own: boolean } {
-  return { zone: place?.zone ?? auto, hidden: place?.hidden === true, own: Boolean(place) };
+/**
+ * Ce que la roue montre pour une table : son réglage, sinon la place automatique (liveDmdArea),
+ * affichée, ou masquée si `autoHidden` (menuDmdAutoHidden) tant que le joueur n'a ni déplacé ni
+ * demandé les points.
+ */
+export function menuDmdSpot(auto: ScreenZone, place: MenuDmdPlace | undefined, autoHidden = false): MenuDmdSpot & { own: boolean } {
+  const hidden = place?.hidden === true || (autoHidden && !place?.zone && place?.shown !== true);
+  return { zone: place?.zone ?? auto, hidden, own: Boolean(place) };
+}
+
+/**
+ * Les points se masquent-ils d'eux-mêmes sur la roue ? Oui quand l'écran montre un média FullDMD
+ * sans emplacement prévu pour un DMD (aucun cadre trouvé, ou pas encore cherché) : une illustration
+ * pleine page, comme Alice in Wonderland (09/12/2026), se voit seule, sans bande posée dessus.
+ * Avec un cadre, les points vont dedans ; sans média FullDMD, ils ont l'écran pour eux. Le joueur
+ * peut toujours les afficher ou les placer (« DMD sur la roue »).
+ */
+export function menuDmdAutoHidden(auto: { framed: boolean; media: boolean }): boolean {
+  return auto.media && !auto.framed;
 }
 
 const sameZone = (a: ScreenZone, b: ScreenZone) => (['x', 'y', 'width', 'height'] as const).every((k) => Math.abs(a[k] - b[k]) < 1e-6);
@@ -110,12 +136,16 @@ const sameZone = (a: ScreenZone, b: ScreenZone) => (['x', 'y', 'width', 'height'
 /**
  * Réglage à enregistrer pour ce que montre l'écran de réglage : la place n'est gardée que si elle
  * n'est plus l'automatique (un autre média, un cadre trouvé plus tard la suivent encore) ;
- * undefined : rien à garder, la table revient à l'automatique.
+ * undefined : rien à garder, la table revient à l'automatique. `autoHidden` : l'automatique masque
+ * les points (menuDmdAutoHidden) ; masqués à leur place, rien à garder, affichés, c'est à garder.
  */
-export function menuDmdPlaceFor(spot: MenuDmdSpot, auto: ScreenZone, at: string): MenuDmdPlace | undefined {
+export function menuDmdPlaceFor(spot: MenuDmdSpot, auto: ScreenZone, at: string, autoHidden = false): MenuDmdPlace | undefined {
   const moved = !sameZone(spot.zone, auto);
-  if (!moved && !spot.hidden) return undefined;
-  return { ...(moved && { zone: { ...spot.zone } }), ...(spot.hidden && { hidden: true }), at };
+  if (!moved) {
+    if (spot.hidden === autoHidden) return undefined;
+    return spot.hidden ? { hidden: true, at } : { shown: true, at };
+  }
+  return { zone: { ...spot.zone }, ...(spot.hidden && { hidden: true }), at };
 }
 
 /**
@@ -166,6 +196,8 @@ export interface MenuDmdEditorHost {
   ownPlace: boolean;
   /** Le réglage ne se voit pas sur la roue maintenant : pourquoi (DMD du menu « classique »…). */
   unseen?: string;
+  /** L'automatique masque les points : média FullDMD sans emplacement de DMD (menuDmdAutoHidden). */
+  autoHidden?: boolean;
 }
 
 export interface MenuDmdEditor {
@@ -200,9 +232,9 @@ export function markMenuDmdSaved(s: MenuDmdEditor, notice: string): void {
   s.notice = notice;
 }
 
-/** Après « Revenir à la place automatique » : la place automatique, affichée. */
+/** Après « Revenir à la place automatique » : la place automatique, affichée (masquée si l'automatique la masque). */
 export function markMenuDmdAuto(host: MenuDmdEditorHost, s: MenuDmdEditor): void {
-  s.spot = { zone: { ...host.auto }, hidden: false };
+  s.spot = { zone: { ...host.auto }, hidden: Boolean(host.autoHidden) };
   s.saved = copy(s.spot);
   s.item = undefined;
   s.mode = undefined;

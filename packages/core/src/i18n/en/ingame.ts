@@ -118,6 +118,10 @@ export const messages: Record<string, string> = {
   'Place automatique, affiché · le DMD en partie se règle à part': 'Automatic position, shown · the in-game DMD is set separately',
   'Masqué pour cette table': 'Hidden for this table',
   'Place réglée pour cette table': 'Position set for this table',
+  'Place automatique, masqué : le média FullDMD n’a pas d’emplacement pour un DMD': 'Automatic position, hidden: the FullDMD media has no spot for a DMD',
+  'Affiché pour cette table, à la place automatique': 'Shown for this table, at the automatic position',
+  'Masqué : le média FullDMD de la table n’a pas d’emplacement pour un DMD, il se voit seul. Affiche-le pour le placer toi-même.':
+    'Hidden: the table’s FullDMD media has no spot for a DMD, so it shows on its own. Show it to place it yourself.',
   '« DMD du front-end » est réglé sur « classique » : la roue montre le média DMD de la table, sans points (Menu système > Tables > « Son et mode attente »).':
     '“Menu DMD” is set to “classic”: the wheel shows the table’s DMD media, without dots (System menu > Tables > “Sound and attract mode”).',
   // packages/core/src/dmdplace.ts, app/src/in-game-menu.ts : sous-menus DMD, Son et Débogage
@@ -161,4 +165,6 @@ export const messages: Record<string, string> = {
   'Volume de la table : réglé en direct. Il multiplie les autres volumes sans les modifier.': 'Table volume: adjusted live. It multiplies the other volumes without changing them.',
   'Volume de la table enregistré : VPX ne joue pas encore, il s’applique dès qu’il joue ou à la prochaine partie.': 'Table volume saved: VPX is not playing yet, it applies as soon as it does or in the next game.',
   'Volume de la table : le réglage n’a pas pu être enregistré ({raison}).': 'Table volume: the setting could not be saved ({raison}).',
+  'Aucune fenêtre « Virtual DMD » de dmdext dans cette partie (DMD dessiné par la table elle-même, ou dmdext absent) : ce VPX n’a pas d’autre DMD à déplacer ; la place choisie s’enregistre et servira dès que dmdext en ouvrira un.': 'No dmdext "Virtual DMD" window in this game (DMD drawn by the table itself, or dmdext missing): this VPX has no other DMD to move; the chosen place is saved and will be used as soon as dmdext opens one.',
+  'Cette partie se joue avec un VPX classique (10.6 ou 10.7) : ses réglages et son cadrage ne s’ouvrent pas d’ici, seule la position du DMD de dmdext se règle.': 'This game is played with a classic VPX (10.6 or 10.7): its settings and framing cannot be opened from here, only the position of the dmdext DMD can be set.',
 };

@@ -489,6 +489,47 @@ export interface PupLoader {
   pack: string;
   /** Table object ("Table1"): the pack is started at the beginning of its Sub <table>_Init; absent, at the end of the script. */
   table?: string;
+  /**
+   * The script already starts a pack, under a name that nothing bears ("pup-pack_name", the template's example
+   * name): that name, as the script writes it, is replaced by `pack` (repointPupName). No Sub is added, the
+   * script's own object starts the pack, where and when it meant to.
+   */
+  replaces?: string;
+}
+
+/**
+ * Name of a PuP-Pack that is not one: the example of the script template, left as is by the author
+ * ("pup-pack_name", "your pack", "PackName"). No folder will ever bear it.
+ */
+export function isPlaceholderPackName(name: string): boolean {
+  return /^(?:pup[-_ ]?pack[-_ ]?name|(?:your|my)[-_ ]?pup[-_ ]?pack(?:[-_ ]?name)?|pack[-_ ]?name|name[-_ ]?of[-_ ]?(?:the[-_ ]?)?pup[-_ ]?pack)$/i.test(name.trim());
+}
+
+/**
+ * The script with the pack name `from` replaced by `to`: the string literal of the assignment that gives it
+ * ("cPuPPack = "pup-pack_name"", alone on its line, Const or Dim allowed) and the one passed straight to
+ * B2SInit or Init. Comments and every other use of the same text are left as they are. undefined if nothing
+ * matches (the script changed): the .vbs is then no longer ours to write.
+ */
+export function repointPupName(script: string, from: string, to: string): string | undefined {
+  const quoted = `"${to.replace(/"/g, '""')}"`;
+  const old = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const assign = new RegExp(`^(\\s*(?:(?:public|private|dim|const)\\s+)?(?:\\w+\\.)?\\w+\\s*=\\s*)"${old}"(?=\\s*(?:'|:|$))`, 'i');
+  const call = new RegExp(`(\\.(?:B2SInit|Init)\\b[ \\t]*\\(?[ \\t]*[^,\\r\\n]*?,[ \\t]*)"${old}"`, 'gi');
+  const parts = script.split(/(\r?\n)/);
+  let changed = 0;
+  for (let i = 0; i < parts.length; i += 2) {
+    const line = parts[i]!;
+    const at = commentStart(line);
+    const code = at < 0 ? line : line.slice(0, at);
+    const rest = at < 0 ? '' : line.slice(at);
+    const next = code.replace(assign, (_m, head: string) => `${head}${quoted}`).replace(call, (_m, head: string) => `${head}${quoted}`);
+    if (next !== code) {
+      changed++;
+      parts[i] = next + rest;
+    }
+  }
+  return changed ? parts.join('') : undefined;
 }
 
 const LOADER_SUB = 'CyberPinball_PuPStart';
@@ -503,6 +544,7 @@ const LOADER_SUB = 'CyberPinball_PuPStart';
  * cleared: an "If Err Then MsgBox" further down in <table>_Init would not see it.
  */
 export function addPupLoader(script: string, loader: PupLoader): string {
+  if (loader.replaces !== undefined) return repointPupName(script, loader.replaces, loader.pack) ?? script;
   const eol = /\r\n/.test(script) ? '\r\n' : '\n';
   const parts = script.split(/(\r?\n)/);
   let called = false;

@@ -12,6 +12,7 @@ import {
   answerMenuDmdLeave,
   chooseMenuDmdFormat,
   markMenuDmdAuto,
+  menuDmdAutoHidden,
   menuDmdBlocked,
   menuDmdDirty,
   menuDmdFormats,
@@ -58,6 +59,27 @@ test('un média FullDMD se voit toujours autour des points, cadre trouvé ou non
   assert.equal(menuDmdShowsMedia({ framed: false, media: true }), true, 'média sans cadre : il se voit, le noir reste sous les points');
   assert.equal(menuDmdShowsMedia({ framed: true, media: true }), true, 'cadre trouvé sur le média');
   assert.equal(menuDmdShowsMedia({ framed: false, media: false }), false, 'sans média FullDMD, rien à montrer : la bande sur du noir');
+});
+
+test('média FullDMD sans emplacement de DMD : points masqués d’eux-mêmes sur la roue, sauf choix du joueur', () => {
+  assert.equal(menuDmdAutoHidden({ framed: false, media: true }), true, 'Alice in Wonderland : illustration seule');
+  assert.equal(menuDmdAutoHidden({ framed: true, media: true }), false, 'cadre trouvé : les points y vont');
+  assert.equal(menuDmdAutoHidden({ framed: false, media: false }), false, 'sans média FullDMD : la bande a l’écran pour elle');
+  assert.equal(menuDmdSpot(AUTO, undefined, true).hidden, true, 'sans réglage : masqué');
+  const zone = { x: 0.1, y: 0.6, width: 0.8, height: 0.2, aspect: 4 };
+  assert.equal(menuDmdSpot(AUTO, { zone, at: '' }, true).hidden, false, 'placé par le joueur : affiché');
+  assert.equal(menuDmdSpot(AUTO, { shown: true, at: '' }, true).hidden, false, 'demandé par le joueur : affiché');
+  assert.equal(menuDmdSpot(AUTO, { zone, hidden: true, at: '' }, true).hidden, true, 'masqué par le joueur : masqué');
+  // Ce qui s'enregistre quand l'automatique masque : masqué à sa place, rien ; affiché, c'est à garder.
+  assert.equal(menuDmdPlaceFor({ zone: { ...AUTO }, hidden: true }, AUTO, 'd', true), undefined);
+  assert.deepEqual(menuDmdPlaceFor({ zone: { ...AUTO }, hidden: false }, AUTO, 'd', true), { shown: true, at: 'd' });
+  const dir = tmp();
+  saveMenuDmdPlaces(dir, withMenuDmdPlace({ version: 1, places: {} }, 'borne', 'ALICE', { shown: true, at: 'd' }));
+  assert.deepEqual(menuDmdPlaceOf(readMenuDmdPlaces(dir), 'borne', 'ALICE'), { shown: true, at: 'd' }, 'relu tel quel');
+  // « Revenir à la place automatique » : masqué, comme l'automatique.
+  const s = startMenuDmdEditor({ zone: { ...AUTO }, hidden: false });
+  markMenuDmdAuto({ ...host(true), autoHidden: true }, s);
+  assert.equal(s.spot.hidden, true);
 });
 
 test('ce qui s’enregistre : rien pour l’automatique, la place seulement si elle a bougé', () => {

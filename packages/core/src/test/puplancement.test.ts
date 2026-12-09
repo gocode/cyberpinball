@@ -18,7 +18,7 @@ import { test } from 'node:test';
 import { copyTree } from '../copytree';
 import { diagnose, repairPupForPlay, scriptFacts, type DoctorContext, type ScriptFacts } from '../doctor';
 import { PUP_HEALTH_FINDINGS } from '../health';
-import { addPupLoader, captureTriggers, expectedPackNames, pupLoaderNeeded, type PupCabinet } from '../puppack';
+import { addPupLoader, captureTriggers, expectedPackNames, isPlaceholderPackName, pupLoaderNeeded, type PupCabinet } from '../puppack';
 import { readScriptPatch } from '../scriptpatch';
 import { scanTables } from '../tables';
 import { readVpxScript, readVpxTableName } from '../vpxinfo';
@@ -93,8 +93,8 @@ function gameOfThrones(tablesDir: string, script = GOT, pack = PACK): string {
  * posé à côté, sinon celui de la table), sinon la ROM d'un jeu PinMAME ; le pack est chargé si
  * pupvideos\<nom>\screens.pup existe. undefined : aucun pack chargé.
  */
-function loadedPack(folder: string): string | undefined {
-  const vpx = fs.readdirSync(folder).find((f) => f.toLowerCase().endsWith('.vpx'))!;
+function loadedPack(folder: string, vpxName?: string): string | undefined {
+  const vpx = vpxName ?? fs.readdirSync(folder).find((f) => f.toLowerCase().endsWith('.vpx'))!;
   const vbs = path.join(folder, vpx.replace(/\.vpx$/i, '.vbs'));
   const played = fs.existsSync(vbs) ? fs.readFileSync(vbs, 'latin1') : readVpxScript(path.join(folder, vpx))!;
   const facts = scriptFacts(played);
@@ -247,4 +247,223 @@ test('invariant : chaque forme de table voit son pack chargé après les répara
     repairPupForPlay(scanTables(tablesDir)[0]!, ctx, { trashDir: `${tablesDir}-corbeille` });
     assert.ok(loadedPack(folder), `${shape.name} : aucun pack chargé (${fs.readdirSync(path.join(folder, 'pupvideos')).join(', ')})`);
   }
+});
+
+// ---------- Nom de pack que rien ne porte : le pack du dossier qui a toutes les playlists est chargé (09/12/2026) ----------
+// Stranger Things - SE 2.0 (TC Deez) : le script appelle d'abord PuPlayer.B2SInit "", cPuPPack avec le nom d'exemple du modèle
+// ("pup-pack_name"), puis Init pBackglass,"STLE" ; le dossier a pupvideos\STRANGERTHINGS4, le pack de l'autre table. Le plugin
+// PUP ne charge que le nom du premier appel (PUPManager::SetGameDir) : la table se jouait sans son pack, avec la VPX
+// 10.8.1 comme avec la 10.7.4. Invariants : le pack qui couvre toutes les playlists jouées est chargé par le .vbs de
+// Cyber Pinball seul ; aucun dossier de pack n'est déplacé, renommé ni vidé ; le .vpx n'est jamais écrit ; rien ne change
+// pour une table dont le pack demandé existe, ni quand la couverture est partielle ou ambiguë, ni quand le pack est coupé.
+
+const ST_SCRIPT = [
+  'Option Explicit',
+  'Dim usePUP: Dim cPuPPack: Dim PuPlayer',
+  'usePUP = True',
+  'cPuPPack = "pup-pack_name"    \' name of the PuP-Pack / PuPVideos folder for this table',
+  'Sub PuPStart(cPuPPack)',
+  '  If usePUP = True Then',
+  '    Set PuPlayer = CreateObject("PinUpPlayer.PinDisplay")',
+  '    PuPlayer.B2SInit "",cPuPPack \'start the Pup-Pack',
+  '  End If',
+  'End Sub',
+  'PuPStart(cPuPPack)',
+  'Sub Table1_Init()',
+  '  PuPlayer.Init pBackglass,"STLE"',
+  '  PuPlayer.Init pMusic,"STLE"',
+  '  PuPlayer.playlistadd pMusic,"audioclear", 1 , 0',
+  '  PuPlayer.playlistplayex pBackglass,"videoattract","",100,1',
+  '  PuPlayer.playlistplayex pMusic,"audioclear","clear.mp3",100,1',
+  'End Sub',
+  '',
+].join('\r\n');
+
+/** Script de l'autre table du dossier : il nomme bien le pack. */
+const ST_OTHER = ST_SCRIPT.replace('cPuPPack = "pup-pack_name"', 'cPuPPack = "STRANGERTHINGS4"');
+const ST_VPX = 'Stranger Things - SE 2.0 TC Deez.vpx';
+const ST_OTHER_VPX = 'Stranger Things 4 LPE.vpx';
+
+/** Un pack dont `playlists` ont chacune un fichier (screens.pup à la racine, comme le veut le plugin). */
+function stPack(folder: string, name: string, playlists: string[]): string {
+  const root = path.join(folder, 'pupvideos', name);
+  fs.mkdirSync(root, { recursive: true });
+  fs.writeFileSync(path.join(root, 'screens.pup'), SCREENS);
+  for (const p of playlists) {
+    fs.mkdirSync(path.join(root, p), { recursive: true });
+    fs.writeFileSync(path.join(root, p, 'a.mp4'), 'mp4');
+  }
+  return root;
+}
+
+/** Table et pack comme sur la borne : le dossier d'exemple est là, vide ; l'autre table nomme STRANGERTHINGS4. */
+function stranger(tablesDir: string, script = ST_SCRIPT, packs: Record<string, string[]> = { STRANGERTHINGS4: ['VideoAttract', 'AudioClear', 'Autre'] }): string {
+  const folder = path.join(tablesDir, 'Stranger Things - Stranger Edition (Original 2018)');
+  fs.mkdirSync(path.join(folder, 'pupvideos', 'pup-pack_name'), { recursive: true });
+  for (const [name, playlists] of Object.entries(packs)) stPack(folder, name, playlists);
+  fs.writeFileSync(path.join(folder, ST_VPX), vpxWithScript(script));
+  fs.writeFileSync(path.join(folder, ST_OTHER_VPX), vpxWithScript(ST_OTHER));
+  return folder;
+}
+
+const stEntry = (tablesDir: string) => scanTables(tablesDir).find((e) => e.file.endsWith(ST_VPX))!;
+const stCtx = (tablesDir: string, script = ST_SCRIPT): DoctorContext => ({ tablesDir, script: scriptFacts(script), cabinet: CABINET, otherPackNames: ['STRANGERTHINGS4'] });
+
+/** Tous les fichiers d'un dossier, avec leur taille : « rien n'a bougé » se compare. */
+function tree(dir: string): string[] {
+  const out: string[] = [];
+  const walk = (d: string) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) {
+        out.push(`${path.relative(dir, p)}\\`);
+        walk(p);
+      } else out.push(`${path.relative(dir, p)} ${fs.statSync(p).size}`);
+    }
+  };
+  walk(dir);
+  return out.sort();
+}
+
+test('nom d’exemple : le premier appel est reconnu, le pack complet du dossier est chargé par le .vbs', () => {
+  const facts = scriptFacts(ST_SCRIPT);
+  assert.deepEqual(facts.pup?.packNames, ['pup-pack_name', 'STLE']);
+  assert.equal(isPlaceholderPackName('pup-pack_name'), true);
+  assert.equal(isPlaceholderPackName('STRANGERTHINGS4'), false);
+  const tablesDir = tempTables();
+  const folder = stranger(tablesDir);
+  const packs = path.join(folder, 'pupvideos');
+  const before = tree(packs);
+  const vpx = fs.readFileSync(path.join(folder, ST_VPX));
+  const other = fs.readFileSync(path.join(folder, ST_OTHER_VPX));
+  assert.equal(loadedPack(folder), undefined);
+  const found = diagnose(stEntry(tablesDir), stCtx(tablesDir)).find((f) => f.code === 'pupMissing');
+  assert.match(found!.title, /vide/);
+  assert.match(found!.detail, /nom d’exemple/);
+  assert.match(found!.fix!.label, /STRANGERTHINGS4.*pup-pack_name/);
+  const done = repairPupForPlay(stEntry(tablesDir), stCtx(tablesDir), { trashDir: `${tablesDir}-corbeille` });
+  assert.equal(done[0]?.code, 'pupMissing');
+  // Le plugin charge maintenant le pack, par le .vbs ; le script de la table est le même, octet pour octet.
+  assert.equal(loadedPack(folder), 'STRANGERTHINGS4');
+  const vbsFile = path.join(folder, ST_VPX.replace(/\.vpx$/, '.vbs'));
+  const vbs = fs.readFileSync(vbsFile, 'latin1');
+  assert.deepEqual(readScriptPatch(vbs)?.loader, { pack: 'STRANGERTHINGS4', replaces: 'pup-pack_name' });
+  assert.match(vbs, /cPuPPack = "STRANGERTHINGS4"/);
+  assert.match(vbs, /Init pBackglass,"STLE"/);
+  assert.ok(!/CyberPinball_PuPStart/.test(vbs));
+  // Rien n'est déplacé, renommé, vidé ni écrit : packs, .vpx des deux tables (l'autre garde son pack).
+  assert.deepEqual(tree(packs), before);
+  assert.deepEqual(fs.readFileSync(path.join(folder, ST_VPX)), vpx);
+  assert.deepEqual(fs.readFileSync(path.join(folder, ST_OTHER_VPX)), other);
+  assert.equal(fs.existsSync(path.join(folder, ST_OTHER_VPX.replace(/\.vpx$/, '.vbs'))), false);
+  assert.equal(loadedPack(folder, ST_OTHER_VPX), 'STRANGERTHINGS4');
+  // Plus rien à réparer : le .vbs est reconnu comme le nôtre, le constat a disparu.
+  const after = diagnose(stEntry(tablesDir), stCtx(tablesDir));
+  assert.ok(!after.some((f) => ['pupMissing', 'pupNotLoaded', 'scriptOverride', 'scriptPatchStale'].includes(f.code)), after.map((f) => f.code).join(', '));
+  assert.deepEqual(repairPupForPlay(stEntry(tablesDir), stCtx(tablesDir), { trashDir: `${tablesDir}-corbeille` }), []);
+});
+
+test('nom d’exemple : réversible, et refait quand le script de la table change', () => {
+  const tablesDir = tempTables();
+  const folder = stranger(tablesDir);
+  repairPupForPlay(stEntry(tablesDir), stCtx(tablesDir), { trashDir: `${tablesDir}-corbeille` });
+  const vbsFile = path.join(folder, ST_VPX.replace(/\.vpx$/, '.vbs'));
+  // Réversible : sans le .vbs, la table retrouve exactement son état d'avant (le pack n'est plus chargé, rien d'autre n'a changé).
+  const kept = fs.readFileSync(vbsFile);
+  fs.rmSync(vbsFile);
+  assert.equal(loadedPack(folder), undefined);
+  fs.writeFileSync(vbsFile, kept);
+  // Table mise à jour (même nom d'exemple) : le .vbs est refait avec la redirection.
+  const updated = ST_SCRIPT.replace('Option Explicit', "' 2.1\r\nOption Explicit");
+  fs.writeFileSync(path.join(folder, ST_VPX), vpxWithScript(updated));
+  const stale = diagnose(stEntry(tablesDir), stCtx(tablesDir, updated)).find((f) => f.code === 'scriptPatchStale');
+  assert.ok(stale?.fix);
+  const op = stale.fix.ops[0]!;
+  assert.match(op.op === 'write' ? op.content : '', /cPuPPack = "STRANGERTHINGS4"/);
+  repairPupForPlay(stEntry(tablesDir), stCtx(tablesDir, updated), { trashDir: `${tablesDir}-corbeille` });
+  assert.equal(loadedPack(folder), 'STRANGERTHINGS4');
+  // Le nouveau script nomme le vrai pack : le .vbs n'a plus lieu d'être.
+  const named = ST_SCRIPT.replace('cPuPPack = "pup-pack_name"', 'cPuPPack = "STRANGERTHINGS4"');
+  fs.writeFileSync(path.join(folder, ST_VPX), vpxWithScript(named));
+  const gone = diagnose(stEntry(tablesDir), stCtx(tablesDir, named)).find((f) => f.code === 'scriptPatchStale');
+  assert.equal(gone?.fix?.ops[0]?.op, 'trash');
+});
+
+test('nom d’exemple : un pack demandé qui existe et a des fichiers ne change rien', () => {
+  const tablesDir = tempTables();
+  const folder = stranger(tablesDir, ST_OTHER);
+  const before = tree(folder);
+  const ctx = stCtx(tablesDir, ST_OTHER);
+  assert.equal(diagnose(stEntry(tablesDir), ctx).find((f) => f.code === 'pupMissing'), undefined);
+  assert.deepEqual(repairPupForPlay(stEntry(tablesDir), ctx, { trashDir: `${tablesDir}-corbeille` }).map((f) => f.code), []);
+  assert.deepEqual(tree(folder), before);
+  assert.equal(loadedPack(folder), 'STRANGERTHINGS4');
+});
+
+test('nom d’exemple : couverture partielle ou plusieurs packs complets, constat sans réparation, liste des packs', () => {
+  // Un seul pack, qui n'a pas toutes les playlists jouées.
+  let tablesDir = tempTables();
+  let folder = stranger(tablesDir, ST_SCRIPT, { STRANGERTHINGS4: ['VideoAttract'] });
+  let found = diagnose(stEntry(tablesDir), stCtx(tablesDir)).find((f) => f.code === 'pupMissing');
+  assert.equal(found?.fix, undefined);
+  assert.match(found!.detail, /1 des 2 playlists/);
+  assert.deepEqual(repairPupForPlay(stEntry(tablesDir), stCtx(tablesDir), { trashDir: `${tablesDir}-corbeille` }), []);
+  assert.equal(fs.existsSync(path.join(folder, ST_VPX.replace(/\.vpx$/, '.vbs'))), false);
+  // Un pack dont les playlists sont des dossiers vides ne compte pas.
+  fs.rmSync(path.join(folder, 'pupvideos', 'STRANGERTHINGS4', 'AudioClear'), { recursive: true, force: true });
+  fs.mkdirSync(path.join(folder, 'pupvideos', 'STRANGERTHINGS4', 'AudioClear'));
+  assert.equal(diagnose(stEntry(tablesDir), stCtx(tablesDir)).find((f) => f.code === 'pupMissing')?.fix, undefined);
+  // Deux packs complets : aucun choix à la place du joueur.
+  tablesDir = tempTables();
+  folder = stranger(tablesDir, ST_SCRIPT, { STRANGERTHINGS4: ['VideoAttract', 'AudioClear'], 'ST copie': ['VideoAttract', 'AudioClear'] });
+  found = diagnose(stEntry(tablesDir), { ...stCtx(tablesDir), otherPackNames: ['STRANGERTHINGS4', 'ST copie'] }).find((f) => f.code === 'pupMissing');
+  assert.equal(found?.fix, undefined);
+  assert.match(found!.detail, /STRANGERTHINGS4/);
+  assert.match(found!.detail, /ST copie/);
+  assert.deepEqual(repairPupForPlay(stEntry(tablesDir), { ...stCtx(tablesDir), otherPackNames: ['STRANGERTHINGS4', 'ST copie'] }, { trashDir: `${tablesDir}-corbeille` }), []);
+  assert.equal(loadedPack(folder), undefined);
+});
+
+test('nom d’exemple : un pack coupé par le script ou désactivé par le joueur n’est pas rallumé, un .vbs d’ailleurs n’est pas récrit', () => {
+  // usePUP = False voulu par le script : rien à charger.
+  const off = ST_SCRIPT.replace('usePUP = True', 'usePUP = False');
+  let tablesDir = tempTables();
+  let folder = stranger(tablesDir, off);
+  assert.equal(diagnose(stEntry(tablesDir), stCtx(tablesDir, off)).find((f) => f.code === 'pupMissing')?.fix, undefined);
+  repairPupForPlay(stEntry(tablesDir), stCtx(tablesDir, off), { trashDir: `${tablesDir}-corbeille` });
+  assert.equal(fs.existsSync(path.join(folder, ST_VPX.replace(/\.vpx$/, '.vbs'))), false);
+  // Pack désactivé dans « Parties du jeu » : le dossier est à côté, hors de pupvideos.
+  tablesDir = tempTables();
+  folder = stranger(tablesDir);
+  fs.mkdirSync(path.join(folder, 'pupvideos (off)'));
+  fs.renameSync(path.join(folder, 'pupvideos', 'STRANGERTHINGS4'), path.join(folder, 'pupvideos (off)', 'STRANGERTHINGS4'));
+  repairPupForPlay(stEntry(tablesDir), stCtx(tablesDir), { trashDir: `${tablesDir}-corbeille` });
+  assert.equal(fs.existsSync(path.join(folder, ST_VPX.replace(/\.vpx$/, '.vbs'))), false);
+  // Un .vbs de l'auteur : le constat existe, mais Cyber Pinball ne l'écrit pas.
+  tablesDir = tempTables();
+  folder = stranger(tablesDir);
+  const mine = path.join(folder, ST_VPX.replace(/\.vpx$/, '.vbs'));
+  fs.writeFileSync(mine, ST_SCRIPT + "' à moi\r\n", 'latin1');
+  assert.equal(diagnose(stEntry(tablesDir), stCtx(tablesDir)).find((f) => f.code === 'pupMissing')?.fix, undefined);
+  assert.equal(fs.readFileSync(mine, 'latin1'), ST_SCRIPT + "' à moi\r\n");
+});
+
+test('nom d’exemple : le pack que le script demande arrive, la redirection est retirée', () => {
+  const tablesDir = tempTables();
+  const folder = stranger(tablesDir);
+  repairPupForPlay(stEntry(tablesDir), stCtx(tablesDir), { trashDir: `${tablesDir}-corbeille` });
+  assert.equal(loadedPack(folder), 'STRANGERTHINGS4');
+  // Le joueur range le vrai pack sous le nom d'exemple : le plugin le charge, et le .vbs de Cyber Pinball s'efface.
+  stPack(folder, 'pup-pack_name', ['VideoAttract', 'AudioClear']);
+  const found = diagnose(stEntry(tablesDir), stCtx(tablesDir)).find((f) => f.code === 'pupMissing');
+  assert.equal(found?.fix?.ops[0]?.op, 'trash');
+  repairPupForPlay(stEntry(tablesDir), stCtx(tablesDir), { trashDir: `${tablesDir}-corbeille` });
+  assert.equal(fs.existsSync(path.join(folder, ST_VPX.replace(/\.vpx$/, '.vbs'))), false);
+  assert.equal(loadedPack(folder), 'pup-pack_name');
+});
+
+test('parties en VPX 10.7 ou 10.6 : l’application ne prépare les packs que pour le VPX de Cyber Pinball', () => {
+  // PinUP Player de l'autre installation joue alors le pack : preparePupPack n'est appelé que sans « otherVpx ».
+  const source = fs.readFileSync(path.resolve(__dirname, '../../../../app/src/frontend.ts'), 'utf8');
+  assert.match(source, /if \(!otherVpx\) preparePupPack\(table\);/);
 });

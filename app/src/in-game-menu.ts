@@ -95,6 +95,7 @@ import { joystickButtonsHeld, onJoystickInput, watchJoystickButtons } from './jo
 import { keepOverlayOnScreen } from './cover-display';
 import { keepDrawnUnder } from './draw-under';
 import { createWindow, OFFSCREEN, windowRect } from './offscreen';
+import { VIRTUAL_DMD_TITLE } from './virtual-dmd-placement';
 import { startOutputVolumes, type OutputVolumeSession } from './output-volumes';
 import { startBackglassVolume, startPlayfieldVolume, type PlayfieldVolumeSession } from './playfield-volume';
 import { startGainVolume, startRelativeVolumes, type GainSession, type RelativeSession } from './table-mix';
@@ -105,6 +106,8 @@ export { prepareSoundDirect } from './table-mix';
 /** Titres des fenêtres de VPX 10.8.1 (Window.cpp). */
 const PLAYER_TITLE = 'Visual Pinball Player';
 const SCORE_VIEW_TITLE = 'Visual Pinball Score View';
+/** VPX classique (10.6, 10.7) : pas de ScoreView ; le DMD est la fenêtre de dmdext (virtual-dmd-placement.ts). */
+const CLASSIC_DMD_TITLE = VIRTUAL_DMD_TITLE;
 /** Sondage de la combinaison pendant la partie. */
 const COMBO_POLL_MS = 25;
 /** VPX reprend le premier plan avant qu'on lui appuie la touche de son menu. */
@@ -136,6 +139,11 @@ export interface InGameContext {
   vr?: boolean;
   /** Table Stern Spike (VPinSPA.Controller) : son DMD n'est pas celui de VPX, il prend sa place à la partie suivante (prepareSpaDmdPlace). */
   spa?: boolean;
+  /**
+   * Copie gérée de VPX classique (10.6, 10.7) : son DMD est la fenêtre « Virtual DMD » de dmdext, que le menu déplace en direct ;
+   * son et règles du menu, Vision 3D et menu de VPX n'y sont pas (ils écrivent les réglages du VPX de Cyber Pinball).
+   */
+  classic?: boolean;
   /** VPX corrigé de série 21 ou plus : une touche (vpxPovKeys) ouvre directement sa page Point Of View. */
   povPage?: boolean;
   dataDir: string;
@@ -404,7 +412,7 @@ export function createInGameMenu(opts: {
     const own = dmdPlaceOf(places, g.cabinet.id, g.table.id);
     const general = generalSpot(g.cabinet, screens);
     // Table VPinSPA : le ScoreView de VPX est rangé (spaExtraDmdWindows), le menu ne le ramène pas.
-    const vpx = g.spa ? undefined : vpxWindow(SCORE_VIEW_TITLE);
+    const vpx = g.spa ? undefined : vpxWindow(g.classic ? CLASSIC_DMD_TITLE : SCORE_VIEW_TITLE);
     const desktop = g.displays.map((d) => d.bounds);
     // Fenêtre du DMD rangée hors des écrans (ou encore d'un pixel) : le DMD est masqué. Invisible sur
     // un écran, elle attend sa première image : la table n'envoie pas de DMD, il n'est pas masqué.
@@ -440,9 +448,12 @@ export function createInGameMenu(opts: {
         ? vpxState === 'empty'
           ? t('VPX n’a encore rien dessiné dans la fenêtre du DMD : la table ne lui envoie aucun DMD (réglage de la table pour le mode bureau, ou table sans DMD). La place choisie s’enregistre et servira dès que la table en enverra un.')
           : true
-        : t('VPX n’a pas ouvert de fenêtre pour le DMD dans cette partie (DMD éteint ou incrusté dans le plateau) : la place choisie se verra à la prochaine partie.'),
+        : g.classic
+          ? t('Aucune fenêtre « Virtual DMD » de dmdext dans cette partie (DMD dessiné par la table elle-même, ou dmdext absent) : ce VPX n’a pas d’autre DMD à déplacer ; la place choisie s’enregistre et servira dès que dmdext en ouvrira un.')
+          : t('VPX n’a pas ouvert de fenêtre pour le DMD dans cette partie (DMD éteint ou incrusté dans le plateau) : la place choisie se verra à la prochaine partie.'),
       ...(povKey(g) && { framingDirect: true }),
-      ...(!vpxKey && { vpxMenuBlocked: t('Aucune touche du clavier n’ouvre le menu de VPX : un bouton de la borne a pris F12.') }),
+      ...(g.classic && { vpxMenuBlocked: t('Cette partie se joue avec un VPX classique (10.6 ou 10.7) : ses réglages et son cadrage ne s’ouvrent pas d’ici, seule la position du DMD de dmdext se règle.') }),
+      ...(!g.classic && !vpxKey && { vpxMenuBlocked: t('Aucune touche du clavier n’ouvre le menu de VPX : un bouton de la borne a pris F12.') }),
       ...(outputs?.table && { tableVolume: outputs.table.volume, tableVolumeNote: outputs.table.note }),
       ...(relative && { playfieldVolume: relative.volume('playfield'), playfieldVolumeNote: relative.note('playfield') }),
       ...(relative && { backglassVolume: relative.volume('backglass'), backglassVolumeNote: relative.note('backglass') }),
@@ -865,12 +876,12 @@ export function createInGameMenu(opts: {
       rom?.end();
       game = next;
       const volumeHost = { log: opts.log, setSession: (pid: number, id: string, level: number) => (OFFSCREEN ? 0 : setProcessSessionVolume(pid, id, level)) };
-      volume = next.vr ? undefined : startPlayfieldVolume(next, volumeHost);
-      music = next.vr ? undefined : startBackglassVolume(next, volumeHost);
+      volume = next.vr || next.classic ? undefined : startPlayfieldVolume(next, volumeHost);
+      music = next.vr || next.classic ? undefined : startBackglassVolume(next, volumeHost);
       relative = volume && music ? startRelativeVolumes(next, { playfield: volume, backglass: music }, opts.log) : undefined;
-      pup = next.vr ? undefined : startGainVolume('pup', next, opts.log);
-      rom = next.vr ? undefined : startGainVolume('rom', next, opts.log);
-      outputs = next.vr ? undefined : startOutputVolumes(next, {
+      pup = next.vr || next.classic ? undefined : startGainVolume('pup', next, opts.log);
+      rom = next.vr || next.classic ? undefined : startGainVolume('rom', next, opts.log);
+      outputs = next.vr || next.classic ? undefined : startOutputVolumes(next, {
         log: opts.log,
         readChannels: (pid, id) => (OFFSCREEN ? undefined : readProcessChannelVolumes(pid, id)),
         setChannels: (pid, id, levels) => (OFFSCREEN ? 0 : setProcessChannelVolumes(pid, id, levels)),

@@ -47,6 +47,8 @@ export interface MenuDmdAuto {
   size: { width: number; height: number };
   /** La place automatique est le cadre dessiné sur le média FullDMD (sinon la bande 4:1 centrée). */
   framed: boolean;
+  /** Sur la roue, l'automatique masque les points : média FullDMD sans emplacement de DMD (menuDmdAutoHidden). */
+  autoHidden: boolean;
 }
 
 export interface MenuDmdHost {
@@ -71,7 +73,7 @@ export interface MenuDmd {
    * Ce que la roue montre pour cette table : le réglage en cours s'il est ouvert sur elle et que la
    * gestion des tables est à l'écran (`live`), sinon l'enregistré.
    */
-  spot(table: TableEntry, auto: ScreenZone, live: boolean): MenuDmdSpot & { own: boolean; editing?: string };
+  spot(table: TableEntry, auto: Pick<MenuDmdAuto, 'zone' | 'autoHidden'>, live: boolean): MenuDmdSpot & { own: boolean; editing?: string };
   /** Détail de l'entrée de la fiche : « place automatique », « réglé pour cette table · masqué »… */
   detail(table: TableEntry): string;
   /** Ouvre l'écran de réglage ; `back` : l'écran d'où on l'a ouvert (sinon la fiche). */
@@ -104,17 +106,17 @@ export function createMenuDmd(host: MenuDmdHost): MenuDmd {
     const auto = host.auto(table);
     if (!auto) return undefined;
     const unseen = host.unseen();
-    return { size: auto.size, auto: auto.zone, ownPlace: Boolean(placeOf(table)), ...(unseen && { unseen }) };
+    return { size: auto.size, auto: auto.zone, ownPlace: Boolean(placeOf(table)), ...(unseen && { unseen }), ...(auto.autoHidden && { autoHidden: true }) };
   }
 
   function save(table: TableEntry, eh: MenuDmdEditorHost, editor: MenuDmdEditor): void {
     const configuration = host.configuration();
     if (!configuration) return;
-    const place = menuDmdPlaceFor(editor.spot, eh.auto, new Date().toISOString());
+    const place = menuDmdPlaceFor(editor.spot, eh.auto, new Date().toISOString(), Boolean(eh.autoHidden));
     file = withMenuDmdPlace(places(), configuration, table.id, place);
     saveMenuDmdPlaces(host.dataDir, file);
     markMenuDmdSaved(editor, place ? t('Enregistré pour cette table : la roue le montre dès maintenant.') : t('Rien à garder : c’est la place automatique, la table la suit.'));
-    host.log(`DMD sur la roue (${table.id}) : ${place ? (place.hidden ? 'masqué' : 'place réglée') : 'place automatique'}.`); // i18n-ignore : journal
+    host.log(`DMD sur la roue (${table.id}) : ${place ? (place.hidden ? 'masqué' : place.shown ? 'affiché à la place automatique' : 'place réglée') : 'place automatique'}.`); // i18n-ignore : journal
   }
 
   function clear(table: TableEntry, eh: MenuDmdEditorHost, editor: MenuDmdEditor): void {
@@ -166,7 +168,9 @@ export function createMenuDmd(host: MenuDmdHost): MenuDmd {
           ? t('Ce réglage ne vaut que pour la roue ; le DMD en partie se règle pendant la partie ({combo}).', { combo: open.combo })
           : host.auto(table)?.framed
             ? t('Dans le cadre de DMD dessiné sur le média FullDMD de la table.')
-            : t('Bande 4:1 centrée sur l’écran du DMD.'),
+            : eh.autoHidden
+              ? t('Masqué : le média FullDMD de la table n’a pas d’emplacement pour un DMD, il se voit seul. Affiche-le pour le placer toi-même.')
+              : t('Bande 4:1 centrée sur l’écran du DMD.'),
         tone: 'info',
       },
     ];
@@ -255,18 +259,23 @@ export function createMenuDmd(host: MenuDmdHost): MenuDmd {
         const eh = editorHost(table);
         return { ...open.editor.spot, own: Boolean(placeOf(table)), ...(eh && { editing: menuDmdFrameLabel(eh, open.editor) }) };
       }
-      return menuDmdSpot(auto, placeOf(table));
+      return menuDmdSpot(auto.zone, placeOf(table), auto.autoHidden);
     },
     detail(table) {
       const place = placeOf(table);
-      if (!place) return t('Place automatique, affiché · le DMD en partie se règle à part');
+      if (!place) {
+        return host.auto(table)?.autoHidden
+          ? t('Place automatique, masqué : le média FullDMD n’a pas d’emplacement pour un DMD')
+          : t('Place automatique, affiché · le DMD en partie se règle à part');
+      }
       if (place.hidden) return t('Masqué pour cette table');
+      if (place.shown) return t('Affiché pour cette table, à la place automatique');
       return t('Place réglée pour cette table');
     },
     open(table, back) {
       file = undefined;
       const auto = host.auto(table);
-      const spot = menuDmdSpot(auto?.zone ?? { x: 0, y: 0, width: 1, height: 1 }, placeOf(table));
+      const spot = menuDmdSpot(auto?.zone ?? { x: 0, y: 0, width: 1, height: 1 }, placeOf(table), Boolean(auto?.autoHidden));
       // La combinaison des réglages en partie est lue ici, pas à chaque reconstruction de l'écran.
       open = { table, editor: startMenuDmdEditor(spot), combo: inGameMenuPhrase(loadCabinet(host.dataDir)?.buttons), ...(back && { back }) };
       host.library.openCustom(() => build(table), 0, table.file);

@@ -34,7 +34,10 @@ import {
   type ButtonsSource,
   type ZenGameKey,
 } from '@cyberpinball/core';
-import { bringToFront, foregroundWindow, keysDown, listWindows, setKeyDown, type WindowInfo } from '@cyberpinball/win-displays';
+import { bringToFront, foregroundWindow, keysDown, listWindows, processName, setKeyDown, type WindowInfo } from '@cyberpinball/win-displays';
+
+/** Diagnostic (03/12/2026) : au plus ce nombre de fenêtres au premier plan décrites par partie. */
+export const FOREGROUND_REPORT_MAX = 10;
 
 /** Contrôle de la fenêtre qui a le clavier pendant une partie de Zen : rapide, sans charge. */
 export const FOCUS_CHECK_MS = 500;
@@ -67,6 +70,20 @@ export interface ZenKeysSystem {
    * Rend la fenêtre qui l'avait (pour le journal), undefined si rien n'était à corriger.
    */
   focusTable?(pid: number): string | undefined;
+  /**
+   * Diagnostic seul : la fenêtre qui a le premier plan, même invisible. `handle` la distingue (lecture
+   * légère) ; `describe` la décrit pour le journal (plus lourd, appelé seulement pour une fenêtre nouvelle).
+   * Ne prend aucun focus, ne touche aucune fenêtre.
+   */
+  foregroundReport?(): { handle: bigint; describe(): string } | undefined;
+}
+
+/** La fenêtre au premier plan décrite pour le journal : classe, titre, processus, rectangle, état. */
+function describeForeground(w: WindowInfo): string {
+  const r = w.rect;
+  const own = w.pid === process.pid ? ', fenêtre de Cyber Pinball' : ''; // i18n-ignore : journal
+  const state = `${w.visible ? 'visible' : 'invisible'}, ${w.minimized ? 'réduite' : 'non réduite'}`; // i18n-ignore : journal
+  return `« ${w.title || '(sans titre)'} » (${w.className}, processus ${w.pid} ${processName(w.pid) ?? '?'}${own}, ${r.width} × ${r.height} en ${r.x}, ${r.y}, ${state})`; // i18n-ignore : journal
 }
 
 const realSystem: ZenKeysSystem = {
@@ -79,6 +96,11 @@ const realSystem: ZenKeysSystem = {
     bringToFront(table);
     const r = front.rect;
     return `« ${front.title} » (${front.className}, ${r.width} × ${r.height} en ${r.x}, ${r.y}) au lieu de « ${table.title} » (${table.rect.width} × ${table.rect.height})`; // i18n-ignore : journal
+  },
+  foregroundReport: () => {
+    const front = foregroundWindow();
+    if (!front) return undefined;
+    return { handle: front.handle, describe: () => describeForeground(front) };
   },
   key: (vk, down) => void setKeyDown(vk, down),
   // Chargé à l'usage : les essais du pont, sans Electron, passent leur propre système.
@@ -143,12 +165,36 @@ export function bridgeZenKeys(
     if (!was) return;
     if (refocused++ === 0) console.log(`${label} : le clavier allait à une autre fenêtre du jeu, ${was} ; la table reprend le premier plan.`); // i18n-ignore : journal
   };
+  /**
+   * Diagnostic : un appui retenu, la fenêtre qui avait le premier plan est décrite au journal (une ligne
+   * quand elle change, FOREGROUND_REPORT_MAX par partie). Lue après la décision, hors du chemin de l'appui.
+   */
+  let reported = 0;
+  let lastFront: bigint | undefined;
+  let reading = false;
+  const reportForeground = () => {
+    if (other || !system.foregroundReport || reported >= FOREGROUND_REPORT_MAX || reading) return;
+    reading = true;
+    setImmediate(() => {
+      reading = false;
+      try {
+        const front = system.foregroundReport?.();
+        if (!front || front.handle === lastFront || reported >= FOREGROUND_REPORT_MAX) return;
+        lastFront = front.handle;
+        reported++;
+        console.log(`${label} : appui gardé, premier plan à ${front.describe()} (${reported}/${FOREGROUND_REPORT_MAX}).`); // i18n-ignore : journal
+      } catch {
+        // Diagnostic seul : jamais d'effet sur le pont.
+      }
+    });
+  };
   /** Appui (`down`) ou relâchement du bouton `code` : un appui ne part que vers le jeu ; un relâchement suit toujours l'appui qu'il termine. */
   const button = (code: string, down: boolean) => {
     if (down) {
       const pid = gamePid();
       if (pid === undefined || system.foregroundPid() !== pid) {
         held++;
+        if (pid !== undefined) reportForeground();
         return;
       }
       keepTableFocused();

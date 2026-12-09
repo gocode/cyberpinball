@@ -18,7 +18,7 @@ import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import { addCaptureWatch, captureBlock, type PupCapture } from './pupcapture';
 import { applyCompatFixes, COMPAT_VERSION, compatFixesApplicable, compatFixesFound, type CompatFix } from './scriptcompat';
-import { addPupLoader, enablePupSwitch, pupLoaderNeeded, pupScriptFacts, pupSwitchesToEnable, usesPinmameCode, type PupLoader, type PupSwitch } from './puppack';
+import { addPupLoader, enablePupSwitch, pupLoaderNeeded, pupScriptFacts, pupSwitchesToEnable, repointPupName, usesPinmameCode, type PupLoader, type PupSwitch } from './puppack';
 import { scriptCode } from './vbscript';
 import { addFlexPrewarm, flexDmdVariable, type FlexPrewarm } from './flexprewarm';
 
@@ -66,7 +66,9 @@ export function buildScriptPatch(original: string, switches: PupSwitch[], loader
     text = text === undefined ? undefined : enablePupSwitch(text, sw);
   }
   if (text === undefined) return undefined;
-  if (loader) text = addPupLoader(text, loader);
+  // A pack name replaced in the script (loader.replaces): undefined when the name is no longer there.
+  if (loader) text = loader.replaces !== undefined ? repointPupName(text, loader.replaces, loader.pack) : addPupLoader(text, loader);
+  if (text === undefined) return undefined;
   if (capture) text = addCaptureWatch(text, capture.settings.timer, capture.lines);
   if (text !== undefined && compat.length) text = applyCompatFixes(text, compat);
   if (text !== undefined && prewarm) text = addFlexPrewarm(text, prewarm);
@@ -127,7 +129,9 @@ export function scriptPatchState(vbs: string, embedded: string | undefined): Scr
   // le lancement du pack, tant que le nouveau script ne le fait pas lui-même.
   const code = scriptCode(embedded);
   const switches = pupSwitchesToEnable(code, patch.switches.some((s) => s.kind === 'dmd'));
-  const loader = patch.loader && pupLoaderNeeded({ usesPinmame: usesPinmameCode(code), roms: [], pup: pupScriptFacts(code) }) ? patch.loader : undefined;
+  const newFacts = { usesPinmame: usesPinmameCode(code), roms: [], pup: pupScriptFacts(code) };
+  // A pack started by a Sub of ours stays while the new script does not start one; a replaced name, while the new script still has it first.
+  const loader = patch.loader && (patch.loader.replaces !== undefined ? newFacts.pup?.packNames[0]?.toLowerCase() === patch.loader.replaces.toLowerCase() : pupLoaderNeeded(newFacts)) ? patch.loader : undefined;
   // La reconnaissance est gardée si le nouveau script a encore son minuteur ; sinon le médecin
   // la refera, ou dira pourquoi il ne le peut plus (pupCaptureUnseen).
   const capture = ownCapture(vbs, patch);
