@@ -3,8 +3,69 @@
 // de Borne > DMD, dans medias.json (MenuMediaSettings.fullDmdBackdrop). Règle d'or : le média
 // FullDMD d'une table (vidéo ou image du joueur) n'est jamais remplacé sans qu'il l'ait choisi.
 
+import type { DofEventClass, DofEventKind } from './dof-evenements-script';
 import { t } from './i18n';
 import { hexToRgb, hueDistance, oklchToHex, rgbToOklch } from './tabletint';
+
+/** Réactions du fond (fond-fulldmd.js, event) : chaque élément de la table, et les moments de la partie. */
+export type BackdropEventKind =
+  | 'flipper'
+  | 'sling'
+  | 'bumper'
+  | 'spinner'
+  | 'ramp'
+  | 'target'
+  | 'kicker'
+  | 'launch'
+  | 'award'
+  | 'flasher'
+  | 'jackpot'
+  | 'multiball'
+  | 'drain'
+  | 'gi'
+  | 'tilt'
+  | 'game-start';
+
+/** Un évènement pour le fond : sa réaction, et de quel côté de la table il vient (-1 gauche, 0 centre, 1 droite). */
+export interface BackdropEvent {
+  kind: BackdropEventKind;
+  side: -1 | 0 | 1;
+}
+
+/** Ce qui réagit à l'allumage de l'évènement DOF (le coup, l'impulsion) ; un rollover touche comme une cible, une bille servie part du kicker. */
+const ON_EVENTS: Partial<Record<DofEventKind, BackdropEventKind>> = {
+  flipper: 'flipper',
+  sling: 'sling',
+  bumper: 'bumper',
+  target: 'target',
+  rollover: 'target',
+  spinner: 'spinner',
+  ramp: 'ramp',
+  kicker: 'kicker',
+  'ball-start': 'kicker',
+  flasher: 'flasher',
+  award: 'award',
+  jackpot: 'jackpot',
+  multiball: 'multiball',
+  tilt: 'tilt',
+  drain: 'drain',
+  'game-start': 'game-start',
+};
+
+/**
+ * Réaction du fond FullDMD à un évènement de la partie (dof-evenements-jeu.ts : appel DOF du script,
+ * bobine de la ROM, son, bouton de la borne). on : allumé, sinon éteint. undefined : le fond ne bouge pas
+ * (fin de partie, mécanismes, évènement sans rôle, ou extinction d'un coup déjà montré).
+ * Lanceur : la bille part à l'allumage, ou à l'extinction d'un lanceur tenu (bille posée puis envoyée).
+ * Éclairage général : le fond baisse quand il s'éteint.
+ */
+export function backdropEventFor(c: DofEventClass, on: boolean): BackdropEvent | undefined {
+  const side = c.side === 'left' ? -1 : c.side === 'right' ? 1 : 0;
+  if (c.kind === 'launch') return on !== Boolean(c.held) ? { kind: 'launch', side } : undefined;
+  if (c.kind === 'gi') return on ? undefined : { kind: 'gi', side };
+  const kind = on ? ON_EVENTS[c.kind] : undefined;
+  return kind ? { kind, side } : undefined;
+}
 
 /**
  * Quand le dessiner : seulement pour une table sans média FullDMD (défaut), toujours (le média

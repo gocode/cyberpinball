@@ -23,6 +23,8 @@ import { t } from './i18n';
 import { IniDocument } from './ini';
 import type { MediaSource, MediaType } from './medias';
 import type { DmdKind, Rect } from './model';
+import { centeredDmdBand } from './dmdscreen';
+import { fullDmdBackdropShown, type FullDmdBackdropMode } from './fulldmdbackdrop';
 import { decodePng, type RgbaImage } from './png';
 import type { TableInfoFile } from './tables';
 import type { ZonePlacement } from './zones';
@@ -332,11 +334,18 @@ export interface FullDmdInput {
   b2sFullDmd: boolean;
   /** Un PuP-Pack dessine dans la fenêtre du DMD pendant la partie (écran 5 ou 1, Priority.PUP ≠ 0). */
   pupInDmdWindow: boolean;
+  /**
+   * Réglage « Fond du FullDMD » (Ma borne > DMD et LED) : quand le fond de Cyber Pinball se montre
+   * pour cette table (fullDmdBackdropShown), le DMD de VPX se pose dans sa bande 4:1 centrée, et le
+   * fond s'anime autour pendant la partie. undefined : jamais (Zen, FX3, relevés du médecin).
+   */
+  backdrop?: FullDmdBackdropMode;
 }
 
 export type FullDmdReason = 'notFullDmd' | 'embedded' | 'noMedia' | 'notAnalysed' | 'noFrame' | 'noDmd' | 'b2s' | 'pup';
 
-export type FullDmdPlan = { dressed: true; window: Rect; frame: FrameRect } | { dressed: false; reason: FullDmdReason };
+/** backdrop : la fenêtre du DMD est dans la bande du fond de Cyber Pinball, pas dans le cadre d'un média. */
+export type FullDmdPlan = { dressed: true; window: Rect; frame: FrameRect; backdrop?: true } | { dressed: false; reason: FullDmdReason };
 
 /**
  * Habillage FullDMD de cette table en partie : la fenêtre du DMD posée dans le cadre du média
@@ -351,6 +360,15 @@ export function fullDmdPlan(input: FullDmdInput): FullDmdPlan {
   const no = (reason: FullDmdReason): FullDmdPlan => ({ dressed: false, reason });
   if (input.dmdKind !== 'fulldmd' || !input.zone || !input.placement) return no('notFullDmd');
   if (input.placement === 'embedded') return no('embedded');
+  // Fond de Cyber Pinball : seulement là où le joueur le veut (jamais à la place de son média sans son choix).
+  const ownMedia = Boolean(input.media && input.media.type === 'FullDMD' && input.media.source !== 'b2s' && input.media.source !== 'fallback');
+  if (input.backdrop && fullDmdBackdropShown(input.backdrop, { fullDmd: true, media: ownMedia })) {
+    if (input.b2sFullDmd) return no('b2s');
+    if (input.pupInDmdWindow) return no('pup');
+    if (input.drawsDmd === false) return no('noDmd');
+    const { aspect: _aspect, ...band } = centeredDmdBand(input.zone);
+    return { dressed: true, backdrop: true, window: frameWindow(input.zone, input.zone, band), frame: band };
+  }
   if (!input.media || input.media.type !== 'FullDMD' || input.media.source === 'b2s' || input.media.source === 'fallback') return no('noMedia');
   if (input.b2sFullDmd) return no('b2s');
   if (input.pupInDmdWindow) return no('pup');

@@ -15,6 +15,13 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.23 · 2026-12-09
+
+- FullDMD : le fond généré par Cyber Pinball reste pendant la partie. Le DMD de VPX se pose dans sa bande de points, au milieu de l'écran, à la place d'un fond noir.
+- FullDMD : en partie, le fond réagit à la table : flippers, slingshots, bumpers, cibles, spinners, rampes, kickers, lancement de la bille, extra-bille, flashers, jackpot, multiball, perte de bille, éclairage général et tilt, chacun de son côté de la table.
+- FullDMD : ton propre média FullDMD n'est jamais remplacé en partie sans ton choix ; le réglage "Fond du FullDMD" (Menu système > Ma borne > DMD et LED) décide, comme dans le menu.
+- La bille ne se reflète plus elle-même : sur une borne en recadrage automatique, le bas de la bille montrait parfois un reflet marqué coupé net à l'horizontale, partout sur la table (X-Files par exemple). Ce reflet était la bille elle-même, lue dans l'image précédente là où elle cache le playfield. Le VPX corrigé (série 23) efface ce reflet en fondu sur la silhouette de la bille ; le reste du reflet du playfield dans la bille, et le reflet de la bille sur le playfield, ne changent pas. Rien à régler.
+
 ### 0.2.7-essai.22 · 2026-12-09
 
 - Profil Enfant (essai, multiprofil) : les rubriques et médaillons fermés restent visibles, grisés, avec un cadenas ; en valider un explique pourquoi et ce qui reste ouvert, avec "Ouvrir avec le PIN du maître".

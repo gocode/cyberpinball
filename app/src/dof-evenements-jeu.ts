@@ -324,6 +324,132 @@ const BUTTON_EVENTS: Readonly<Record<DofButton, DofEventClass>> = {
   start: { kind: 'game-start', side: 'center' },
 };
 
+/** D'où vient un évènement de la partie : appel DOF du script, bobine de la ROM, son de la table, bouton ou tirette de la borne. */
+export type TapSource = 'dof' | 'pinmame' | 'son' | 'bouton';
+
+export interface TapEvents {
+  /** Lit ce qui est arrivé depuis le dernier tour et le donne à emit (à appeler toutes les 15 à 30 ms). */
+  pull(now: number): void;
+  stop(): void;
+  /** Rôle des numéros DOF du script (classifyDofScript) ; undefined : script inconnu ou illisible. */
+  classes: Map<number, DofEventClass> | undefined;
+  /** Rôle des bobines de la ROM (classifyRomSolenoids). */
+  solenoids: Map<number, DofEventClass>;
+}
+
+/**
+ * Les évènements d'une partie, lus sur le fichier d'écoute (openTap) : toutes les sources, toujours, sans doublon
+ * (createEventMerger). Chaque appel DOF prend le rôle que lui donne le script (classifyDofScript), chaque bobine
+ * de la ROM celui de son SolCallback (classifyRomSolenoids), chaque son celui de son nom ; boutons de la borne
+ * (flippers, lanceur au relâché, Start) et tirette du lanceur analogique en plus. Partagé par les LED du profil
+ * générique et le fond FullDMD (fond-fulldmd-partie.ts), qui lisent chacun le fichier de leur côté.
+ */
+export function watchTapEvents(
+  tap: Pick<DofTapFile, 'file'>,
+  script: string | undefined,
+  how: { fromEnd: boolean; watchButtons?: DofTapDeps['watchButtons']; plungerPull?: DofTapDeps['plungerPull'] },
+  emit: (c: DofEventClass, on: boolean, source: TapSource) => void,
+): TapEvents {
+  let classes: Map<number, DofEventClass> | undefined;
+  try {
+    classes = script ? classifyDofScript(script) : undefined;
+  } catch {
+    classes = undefined;
+  }
+  // Bobines de la ROM (table à ROM jouée avec les effets de Cyber Pinball) : leur rôle, lu dans les SolCallback du script.
+  let solenoids: Map<number, DofEventClass> = new Map();
+  try {
+    solenoids = script ? classifyRomSolenoids(script) : new Map();
+  } catch {
+    solenoids = new Map();
+  }
+  // Appel DOF, bobine et son qui disent la même chose au même instant : un seul effet.
+  const fresh = createEventMerger();
+  const stopButtons = how.watchButtons?.((button, down) => {
+    // Lanceur : la bille part quand le bouton est relâché.
+    if (button === 'plunger') return void (down ? undefined : emit(BUTTON_EVENTS.plunger, true, 'bouton'));
+    emit(BUTTON_EVENTS[button], down, 'bouton');
+  });
+  const launched = createLaunchDetector();
+  // Les deux fichiers de la partie : appels DOF et sons (controller.vbs), bobines de PinMAME (core.vbs).
+  const readers = [tap.file, tap.file + PINMAME_TAP_SUFFIX].map((name) => {
+    // Repli en cours de partie : ce que le relais a déjà reçu n'est pas rejoué d'un coup.
+    let offset = 0;
+    if (how.fromEnd) {
+      try {
+        offset = fs.statSync(name).size;
+      } catch {
+        offset = 0;
+      }
+    }
+    let rest = '';
+    /** Les lignes complètes arrivées depuis le dernier tour. */
+    return (parse: (chunk: string) => string) => {
+      try {
+        const size = fs.statSync(name).size;
+        if (size <= offset) return;
+        const fd = fs.openSync(name, 'r');
+        const buf = Buffer.alloc(size - offset);
+        fs.readSync(fd, buf, 0, buf.length, offset);
+        fs.closeSync(fd);
+        offset = size;
+        rest = parse(rest + buf.toString('latin1'));
+      } catch {
+        // Fichier pas encore là ou en cours d'écriture : au prochain tour.
+      }
+    };
+  });
+  let stopped = false;
+  return {
+    classes,
+    solenoids,
+    pull(now) {
+      if (stopped) return;
+      const pull = how.plungerPull?.();
+      if (pull !== undefined && launched(pull, now)) emit(BUTTON_EVENTS.plunger, true, 'bouton');
+      // Toutes les sources, toujours (27/11/2026, Apollo 13 : avec un seul appel DOF, pour les flippers, les sons
+      // étaient ignorés, et les bobines de la ROM n'étaient pas écoutées : 121 événements sur 126 étaient des flippers).
+      // D'abord les appels DOF et les bobines, puis les sons, qui ne font que compléter.
+      let sounds: ReturnType<typeof parseTapChunk>['sounds'] = [];
+      readers[0]!((chunk) => {
+        const parsed = parseTapChunk(chunk);
+        for (const ev of parsed.events) {
+          const c = dofEventClass(classes, ev.number);
+          const on = ev.state >= 1;
+          if (on && !fresh(c.kind, 'dof', ev.at)) continue;
+          emit(c, on, 'dof');
+        }
+        sounds = parsed.sounds;
+        return parsed.rest;
+      });
+      readers[1]!((chunk) => {
+        const parsed = parsePinmameChunk(chunk);
+        for (const s of parsed.solenoids) {
+          const c = solenoids.get(s.number);
+          // Bobine sans callback dans le script : rien ne bouge sur la table. Flippers : les boutons de la borne les montrent.
+          if (!c || c.kind === 'flipper') continue;
+          const on = s.state >= 1;
+          // Seuls les flashers durent ; une autre bobine qui retombe ne dit rien de plus.
+          if (!on && !c.held) continue;
+          if (on && !fresh(c.kind, 'pinmame', s.at)) continue;
+          emit(c, on, 'pinmame');
+        }
+        return parsed.rest;
+      });
+      for (const s of sounds) {
+        const c = dofSoundClass(s.sound, s.effect);
+        if (!c || !fresh(c.kind, 'son', s.at)) continue;
+        emit(c, true, 'son');
+      }
+    },
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      stopButtons?.();
+    },
+  };
+}
+
 export interface StartTapOptions {
   /** Fichier d'écoute déjà ouvert (openTap), dont le nom est déjà parti dans l'environnement de VPX. */
   tap?: DofTapFile;
@@ -387,33 +513,18 @@ function startGenericGame(deps: DofTapDeps, tap: DofTapFile, about: DofTapTable,
   const gain = gameLedGain(deps.dataDir);
   const palette = dofScenePalette(about.color, about.colors);
   const scene = createDofScene(palette, gain);
-  let classes: Map<number, DofEventClass> | undefined;
-  try {
-    classes = about.script ? classifyDofScript(about.script) : undefined;
-  } catch {
-    classes = undefined;
-  }
-  // Bobines de la ROM (table à ROM jouée avec les effets de Cyber Pinball) : leur rôle, lu dans les SolCallback du script.
-  let solenoids: Map<number, DofEventClass> = new Map();
-  try {
-    solenoids = about.script ? classifyRomSolenoids(about.script) : new Map();
-  } catch {
-    solenoids = new Map();
-  }
   const strips = leds.strips.map((s) => ({ name: s.name, width: s.width, height: s.height, arrangement: s.arrangement }));
   // Bilan de la partie, au journal à l'arrêt : de quoi voir après coup si les bandes sont restées allumées
   // et quels événements sont arrivés (retour d'essai du 25/11/2026 : « reste tout le temps allumé »).
   const seen = new Map<string, number>();
   // Événements par source, au bilan : de quoi voir après coup quelle écoute est restée muette.
-  const sources = { dof: 0, pinmame: 0, sons: 0 };
+  const sources = { dof: 0, pinmame: 0, son: 0 };
   let frames = 0;
   let litFrames = 0;
   const play = (c: DofEventClass, on: boolean) => {
     if (on) seen.set(c.kind, (seen.get(c.kind) ?? 0) + 1);
     return on ? scene.trigger(c.kind, c.side, Date.now()) : scene.release(c.kind, c.side, Date.now());
   };
-  // Appel DOF, bobine et son qui disent la même chose au même instant : un seul effet.
-  const fresh = createEventMerger();
   // Animation de départ : la partie qui s'ouvre montre ses bandes tout de suite, sans attendre un bouton ni
   // un événement du script (une table sans DOF restait noire jusqu'à Start). Pas au repli en cours de partie.
   if (!how.fromEnd) {
@@ -421,82 +532,15 @@ function startGenericGame(deps: DofTapDeps, tap: DofTapFile, about: DofTapTable,
       if (ok && !stopped) scene.trigger('game-start', 'center', Date.now());
     });
   }
-  const stopButtons = deps.watchButtons?.((button, down) => {
-    // Lanceur : la bille part quand le bouton est relâché.
-    if (button === 'plunger') return void (down ? undefined : play(BUTTON_EVENTS.plunger, true));
-    play(BUTTON_EVENTS[button], down);
+  const events = watchTapEvents(tap, about.script, { fromEnd: how.fromEnd, watchButtons: deps.watchButtons, plungerPull: deps.plungerPull }, (c, on, source) => {
+    if (on && source !== 'bouton') sources[source]++;
+    play(c, on);
   });
-  const launched = createLaunchDetector();
-  // Les deux fichiers de la partie : appels DOF et sons (controller.vbs), bobines de PinMAME (core.vbs).
-  const readers = [file, file + PINMAME_TAP_SUFFIX].map((name) => {
-    // Repli en cours de partie : ce que le relais a déjà reçu n'est pas rejoué d'un coup.
-    let offset = 0;
-    if (how.fromEnd) {
-      try {
-        offset = fs.statSync(name).size;
-      } catch {
-        offset = 0;
-      }
-    }
-    let rest = '';
-    /** Les lignes complètes arrivées depuis le dernier tour. */
-    return (parse: (chunk: string) => string) => {
-      try {
-        const size = fs.statSync(name).size;
-        if (size <= offset) return;
-        const fd = fs.openSync(name, 'r');
-        const buf = Buffer.alloc(size - offset);
-        fs.readSync(fd, buf, 0, buf.length, offset);
-        fs.closeSync(fd);
-        offset = size;
-        rest = parse(rest + buf.toString('latin1'));
-      } catch {
-        // Fichier pas encore là ou en cours d'écriture : au prochain tour.
-      }
-    };
-  });
+  const { classes, solenoids } = events;
   let lastFrame = 0;
   const poll = setInterval(() => {
     const now = Date.now();
-    const pull = deps.plungerPull?.();
-    if (pull !== undefined && launched(pull, now)) play(BUTTON_EVENTS.plunger, true);
-    // Toutes les sources, toujours (27/11/2026, Apollo 13 : avec un seul appel DOF, pour les flippers, les sons
-    // étaient ignorés, et les bobines de la ROM n'étaient pas écoutées : 121 événements sur 126 étaient des flippers).
-    // D'abord les appels DOF et les bobines, puis les sons, qui ne font que compléter.
-    let sounds: ReturnType<typeof parseTapChunk>['sounds'] = [];
-    readers[0]!((chunk) => {
-      const parsed = parseTapChunk(chunk);
-      for (const ev of parsed.events) {
-        const c = dofEventClass(classes, ev.number);
-        const on = ev.state >= 1;
-        if (on && !fresh(c.kind, 'dof', ev.at)) continue;
-        if (on) sources.dof++;
-        play(c, on);
-      }
-      sounds = parsed.sounds;
-      return parsed.rest;
-    });
-    readers[1]!((chunk) => {
-      const parsed = parsePinmameChunk(chunk);
-      for (const s of parsed.solenoids) {
-        const c = solenoids.get(s.number);
-        // Bobine sans callback dans le script : rien ne bouge sur la table. Flippers : les boutons de la borne les montrent.
-        if (!c || c.kind === 'flipper') continue;
-        const on = s.state >= 1;
-        // Seuls les flashers durent ; une autre bobine qui retombe ne dit rien de plus.
-        if (!on && !c.held) continue;
-        if (on && !fresh(c.kind, 'pinmame', s.at)) continue;
-        if (on) sources.pinmame++;
-        play(c, on);
-      }
-      return parsed.rest;
-    });
-    for (const s of sounds) {
-      const c = dofSoundClass(s.sound, s.effect);
-      if (!c || !fresh(c.kind, 'son', s.at)) continue;
-      sources.sons++;
-      play(c, true);
-    }
+    events.pull(now);
     // Une image par 1/30 s au plus (le pilote n'en envoie pas plus).
     if (now - lastFrame >= 33) {
       lastFrame = now;
@@ -521,10 +565,10 @@ function startGenericGame(deps: DofTapDeps, tap: DofTapFile, about: DofTapTable,
       if (stopped) return;
       stopped = true;
       clearInterval(poll);
-      deps.log(`${ledGameSummary(seen, frames, litFrames)} Sources : ${sources.dof} appel(s) DOF, ${sources.pinmame} bobine(s) PinMAME, ${sources.sons} son(s).`); // i18n-ignore : journal
+      deps.log(`${ledGameSummary(seen, frames, litFrames)} Sources : ${sources.dof} appel(s) DOF, ${sources.pinmame} bobine(s) PinMAME, ${sources.son} son(s).`); // i18n-ignore : journal
       // Table à ROM dont aucune bobine n'est arrivée : écoute de core.vbs absente ou contournée (core.vbs propre à la table).
       if (solenoids.size && !sources.pinmame && frames > 300) deps.log('Effets LED sans DOF : aucune bobine PinMAME reçue alors que le script en déclare : core.vbs non retouché, ou propre à la table.'); // i18n-ignore : journal
-      stopButtons?.();
+      events.stop();
       deps.service.blackout();
       void deps.service.stop();
       dropTapFiles(file);

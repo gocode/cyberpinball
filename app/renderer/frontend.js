@@ -1640,7 +1640,8 @@ function syncLiveDmd(spec, s) {
   liveDmd.edit.firstChild.textContent = spec.editing ?? '';
   liveDmd.holder.hidden = dmdDotsHidden();
   syncBackdrop(spec, s);
-  if (lastDmdShot) showDmdShot(lastDmdShot);
+  // En partie, la dernière image du front-end ne revient pas dans la bande (VPX y pose son DMD).
+  if (lastDmdShot && !s?.game) showDmdShot(lastDmdShot);
   else dmdZone.layer.setActive(dmdMediaActive());
 }
 
@@ -1654,6 +1655,10 @@ function showDmdShot(shot) {
 }
 
 window.cyber.onDmd?.(showDmdShot);
+// Partie avec le DMD de VPX dans la bande du fond : la table fait réagir le fond (fond-fulldmd-partie.ts).
+window.cyber.onBackdropEvent?.((ev) => {
+  if (ev && typeof ev.kind === 'string') liveDmd?.backdrop?.event(ev.kind, ev.side);
+});
 
 // ---------- Lancement en cinéma (cinema.ts, frontend.css) ----------
 
@@ -1956,11 +1961,13 @@ function renderGame(s) {
   };
   if (background) show(background, 'playfield');
   for (const z of zones) show(z.layer, z.role);
+  // Fond de Cyber Pinball autour du DMD de VPX (s.game.liveDmd) : le média dessous ne joue pas.
+  if (dmdZone && game.liveDmd) dmdZone.layer.setActive(dmdMediaActive());
   menuBackglass?.setActive(false);
   // Éteints : du noir et le titre en discret, sans les zones par-dessus. Un FullDMD habillé
-  // (le DMD de VPX dans le cadre de son média) garde son habillage : il fait partie de l'afficheur.
+  // (le DMD de VPX dans le cadre de son média, ou dans la bande du fond) garde son habillage : il fait partie de l'afficheur.
   const parts = [...(background ? ['playfield'] : []), ...zones.map((z) => z.role)];
-  const off = parts.every((part) => (game.play?.[part] ?? (game.mode === 'off' ? 'off' : 'still')) === 'off');
+  const off = !game.liveDmd && parts.every((part) => (game.play?.[part] ?? (game.mode === 'off' ? 'off' : 'still')) === 'off');
   zoneLayer.classList.toggle('off', off);
   if (s.vrWear) {
     zoneLayer.classList.add('off');
@@ -2315,7 +2322,8 @@ window.cyber.onState((s) => {
   // sans teinte, la sarcelle de la marque revient.
   if (s.tint) document.documentElement.style.setProperty('--table-tint', s.tint);
   else document.documentElement.style.removeProperty('--table-tint');
-  syncLiveDmd(s.game ? undefined : s.liveDmd, s);
+  // En partie, seul le fond de Cyber Pinball reste (s.game.liveDmd : le DMD de VPX dans sa bande).
+  syncLiveDmd(s.game ? s.game.liveDmd : s.liveDmd, s);
   // Juke-box en FullDMD : le reflet des points sous la bande, sur le noir (frontend.css).
   liveDmd?.holder.classList.toggle('jukebox', s.phase === 'jukebox');
   // Lancement en cinéma : posé au Start, effacé quand VPX paraît (avant le fond de partie).

@@ -26,6 +26,7 @@ import {
   VIDEO_FRAME_TIMES,
   type Cabinet,
   type FrameRecord,
+  type FullDmdBackdropMode,
   type ScriptFacts,
   type TableDressing,
   type TableEntry,
@@ -76,6 +77,8 @@ export interface DressContext {
   cabinet: Cabinet | undefined;
   facts: ScriptFacts | undefined;
   converter?: Pick<Converter, 'mediaFrames'>;
+  /** Réglage « Fond du FullDMD » : seule la partie de VPX le passe (le DMD dans la bande du fond). */
+  backdrop?: FullDmdBackdropMode;
 }
 
 /** Habillage de la table, médias analysés au besoin (pour la partie et le médecin). */
@@ -90,6 +93,7 @@ export async function analyseDressing(entry: TableEntry, ctx: DressContext): Pro
     facts: ctx.facts,
     b2sFullDmd: await b2sFullDmd(entry, ctx.dataDir),
     frameOf: () => frame,
+    backdrop: ctx.backdrop,
   });
 }
 
@@ -124,6 +128,7 @@ async function placeDressing(entry: TableEntry, ctx: DressContext & { trashDir: 
     if (plan.dressed) {
       const w = plan.window;
       if (state === 'kept') console.log(`Habillage FullDMD (${entry.id}) : place du DMD réglée en partie, gardée.`);
+      else if (plan.backdrop) console.log(`Habillage FullDMD (${entry.id}) : DMD ${state === 'placed' ? 'posé' : 'déjà'} dans la bande du fond de Cyber Pinball (${w.width} × ${w.height} en ${w.x}, ${w.y}).`);
       else console.log(`Habillage FullDMD (${entry.id}) : DMD ${state === 'placed' ? 'posé' : 'déjà'} dans le cadre (${w.width} × ${w.height} en ${w.x}, ${w.y}).`);
     } else {
       if (state === 'restored') console.log(`Habillage FullDMD (${entry.id}) : place du DMD rendue à la disposition générale.`);

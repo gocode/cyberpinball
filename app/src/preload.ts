@@ -38,6 +38,10 @@ contextBridge.exposeInMainWorld('cyber', {
   onDmd: (callback: (shot: unknown) => void) => {
     ipcRenderer.on('dmd', (_event, shot) => callback(shot));
   },
+  // Fond FullDMD en partie (fond-fulldmd-partie.ts) : chaque évènement de la table, sa réaction et son côté.
+  onBackdropEvent: (callback: (event: unknown) => void) => {
+    ipcRenderer.on('fond-event', (_event, ev) => callback(ev));
+  },
   // Souris : clics et fichiers glissés sur la fenêtre (gestion des tables).
   act: (action: unknown) => ipcRenderer.send('action', action),
   pathOf: (file: File) => webUtils.getPathForFile(file),
