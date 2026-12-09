@@ -287,6 +287,7 @@ import {
   menuDmdShowsMedia,
   menuDmdAutoHidden,
   fullDmdBackdropShown,
+  isTableFullDmdMedia,
   readHostSettings,
   loadedRoms,
   tableRomsDir,
@@ -9913,7 +9914,8 @@ function autoDmdPlace(table: TableEntry | undefined): { zone: ReturnType<typeof 
   if (!rect && !dmdWindow()) return undefined;
   const size = rect ? { width: rect.width, height: rect.height } : { width: 16, height: 9 };
   const view = table && medias ? medias.roleMedia(table, 'dmd') : undefined;
-  const fullDmd = menuDmdKind === 'fulldmd' && (view?.found ?? view?.type) === 'FullDMD';
+  // FullDMD de la table d'après la forme du fichier, pas son libellé (« (DMD) » en 16:9 : Agentic).
+  const fullDmd = menuDmdKind === 'fulldmd' && Boolean(view && isTableFullDmdMedia({ ...view, foundType: view.found ?? view.type }));
   const record = fullDmd && view?.url ? knownDmdFrame(view.url) : undefined;
   const framed = Boolean(record?.frame);
   const media = fullDmd && Boolean(view?.url);

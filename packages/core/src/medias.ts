@@ -635,6 +635,12 @@ export interface ResolvedMedia {
   rotation: Rotation;
   /** Dimensions de la première page, quand elles ont été mesurées (médias orientables, ou `measure`). */
   dimensions?: MediaDimensions;
+  /**
+   * Afficheur d'après la forme du fichier, pour DMD et FullDMD quand il a pu être mesuré (DMD à
+   * partir de 8:3, sinon FullDMD) : un « (DMD) » en 16:9 est un FullDMD, quel que soit son libellé
+   * (Agentic, 09/12/2026). Le libellé (foundType) reste celui des noms de fichiers.
+   */
+  shape?: 'DMD' | 'FullDMD';
   /** Fichiers qui portaient le bon nom mais dans un format que le menu ne lit pas (flv, avi…). */
   skipped: string[];
 }
@@ -823,6 +829,10 @@ function finish(
   if (info.orientable || options.measure) {
     result.dimensions = options.dimensions ? options.dimensions.get(file) : readMediaDimensions(file);
   }
+  if (dmdPartner(info.type)) {
+    const d = result.dimensions ?? (options.dimensions ? options.dimensions.get(file) : readMediaDimensions(file));
+    if (d?.width && d.height) result.shape = dmdTypeForRatio(Math.max(d.width / d.height, d.height / d.width));
+  }
   if (info.orientable) {
     const edge = options.flipperEdge ?? options.cabinet?.playfield?.flipperEdge ?? 'bottom';
     const memory = options.memory ?? mediaMemory(table.info);
@@ -842,6 +852,17 @@ export function resolveRoleMedia(table: TableEntry, root: string, role: RoleId, 
   const type = roleMediaType(role, options.cabinet);
   if (role !== 'dmd') return resolveMedia(table, root, type, options);
   return resolveMedia(table, root, type, { ...options, fitAspect: dmdScreenAspect(options.cabinet, type) });
+}
+
+/**
+ * Le média montré sur l'écran du DMD est-il un FullDMD de la table ? Sa forme d'abord (shape), son
+ * libellé à défaut ; jamais l'image du .directb2s ni l'affichage par défaut. Seule règle pour le
+ * fond de Cyber Pinball (jamais à la place de ce média), la recherche de son cadre de DMD au menu
+ * et l'habillage en partie : un FullDMD rangé en « (DMD) » comptait pour rien (Agentic, 09/12/2026).
+ */
+export function isTableFullDmdMedia(m: { file?: string; url?: string; foundType?: MediaType; shape?: 'DMD' | 'FullDMD'; source: MediaSource }): boolean {
+  if (!(m.file ?? m.url) || m.source === 'b2s' || m.source === 'fallback') return false;
+  return (m.shape ?? m.foundType) === 'FullDMD';
 }
 
 /** Proportions de l'écran du DMD : sa zone dans le modèle de la borne, sinon celles de son type (4:1 ou 16:9). */

@@ -171,6 +171,8 @@ export interface MediaView {
   /** Type demandé ; `found` : celui du fichier (FullDMD à la place de DMD…). */
   type: MediaType;
   found?: MediaType;
+  /** DMD ou FullDMD d'après la forme du fichier (ResolvedMedia.shape). */
+  shape?: 'DMD' | 'FullDMD';
   source: MediaSource;
   /** Absent : affichage par défaut. */
   url?: string;
@@ -211,6 +213,7 @@ export function toMediaView(table: TableEntry, role: RoleId, resolved: ResolvedM
     role,
     type: resolved.type,
     found: resolved.foundType,
+    ...(resolved.shape && { shape: resolved.shape }),
     source: resolved.source,
     fit: resolved.fit ?? (role === 'playfield' ? 'cover' : 'contain'),
     rotation: resolved.rotation,
