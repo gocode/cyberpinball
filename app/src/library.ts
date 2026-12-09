@@ -53,6 +53,9 @@ import { repairMojibake,
   type TablePupPack,
   findTableIni,
   readTextIfExists,
+  OUTPUT_VOLUMES_FILE,
+  RELATIVE_VOLUMES_FILE,
+  tableSoundAttachments,
   applyOps,
   importSpaceProblems,
   type ImportSpace,
@@ -378,7 +381,7 @@ import { collectTechFacts, loadTechFacts, recentErrors, saveTechFacts } from './
 import { createTechSheet } from './tech-sheet';
 import { createFeedbackMenu, doctorReport, type FeedbackMenu } from './feedback-menu';
 import { createTeamThreadsMenu, type TeamThreadsMenu } from './team-threads-menu';
-import { launchAttachments } from './launch-evidence';
+import { lastPlayedTable, launchAttachments } from './launch-evidence';
 import { createPending } from './pending-action';
 import { isShown, primaryRect, refuseOffscreen } from './offscreen';
 import { installationHints } from './installation-hints';
@@ -1867,6 +1870,13 @@ export function createLibrary(host: LibraryHost) {
     for (const a of launchAttachments(logText.slice(-1_500_000))) out.push({ name: a.name, text: a.text, about: abouts[a.kind] });
     const ini = readTextIfExists(activeVpxIni(locations()));
     if (ini) out.push({ name: 'VPinballX.ini', text: ini, about: t('les réglages de VPX') }); // i18n-ignore : nom de fichier
+    // Le .ini de la dernière table jouée et ses volumes : ils l'emportent sur VPinballX.ini (sound-report.ts).
+    const played = lastPlayedTable();
+    if (played) {
+      const relativeVolumes = readTextIfExists(path.join(host.dataDir, RELATIVE_VOLUMES_FILE)) || undefined;
+      const outputVolumes = readTextIfExists(path.join(host.dataDir, OUTPUT_VOLUMES_FILE)) || undefined;
+      out.push(...tableSoundAttachments({ id: played.id, title: played.title, tableIni: played.iniFile ? readTextIfExists(played.iniFile) : undefined, relativeVolumes, outputVolumes }));
+    }
     // Le Cabinet.xml, même illisible ou ignoré par libdof : sans lui, des LED muettes ne se comprennent pas.
     const dof = readDofQuiet();
     const dir = dofDirOf();

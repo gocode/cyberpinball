@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.14 · 2026-12-09
+
+- The cabinet report now also includes the settings of the last table played and the volumes Cyber Pinball keeps for it: a sound issue (a table too loud, a setting with no effect) can be understood without asking you for more files.
+
 ### 0.2.7-essai.13 · 2026-12-09
 
 - Plunger: the plunger speed is no longer mapped by default to the board's RZ axis. With an old firmware it gave a weak launch. It is only offered when a measured shot gives a speed consistent with the plunger travel; otherwise the step explains why, and the plunger position is enough.

@@ -7,6 +7,8 @@ export const messages: Record<string, string> = {
   "Anglais": "English",
   "le journal de VPX, dernière partie": "the VPX log, last game",
   "les réglages de VPX": "the VPX settings",
+  "les réglages de VPX propres à la dernière table jouée ({title}), dont ses volumes": "the VPX settings of the last table played ({title}), including its volumes",
+  "les volumes gardés par Cyber Pinball pour la dernière table jouée ({title})": "the volumes Cyber Pinball keeps for the last table played ({title})",
   "les écrans et les boutons de la borne": "the cabinet screens and buttons",
   "la description des toys et des LED (DOF)": "the description of the toys and LEDs (DOF)",
   "! À vérifier": "! To check",
