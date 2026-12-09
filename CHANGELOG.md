@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.19 · 2026-12-09
+
+- PuP-Packs joués par ton propre VPX (qui lance PinUP Player) : quand le réglage des écrans de PinUP, hérité de PinUP Popper, ne correspond plus à la disposition de tes écrans (fronton du PuP-Pack affiché sur le DMD et l'inverse), Cyber Pinball reporte ses fenêtres sur le bon écran pendant la partie, à la même place relative. Si ce réglage est déjà cohérent, rien ne bouge, et aucun fichier de PinUP n'est modifié.
+
 ### 0.2.7-essai.18 · 2026-12-09
 
 - Connexion aux sites (VPUniverse, VPForums…) : la fenêtre de connexion ne reste plus noire sur certaines bornes. Elle est maintenant toujours dessinée, même quand Windows la croit cachée par une autre fenêtre.

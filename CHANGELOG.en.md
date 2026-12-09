@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.19 · 2026-12-09
+
+- PuP-Packs played by your own VPX (which starts PinUP Player): when PinUP's screen settings, inherited from PinUP Popper, no longer match your screen layout (the PuP-Pack backglass shown on the DMD and vice versa), Cyber Pinball moves its windows to the right screen during the game, keeping their relative position. If those settings are already consistent, nothing moves, and no PinUP file is changed.
+
 ### 0.2.7-essai.18 · 2026-12-09
 
 - Site sign-in (VPUniverse, VPForums…): the sign-in window no longer stays black on some cabinets. It is now always drawn, even when Windows thinks another window hides it.
