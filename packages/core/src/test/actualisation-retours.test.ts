@@ -144,7 +144,10 @@ test('gestion des retours : les réponses de l\'équipe vivent dans le dossier p
   const main = fs.readFileSync(path.join(DIR, 'main.cjs'), 'utf8');
   // Le 29/11/2026, une fenêtre lancée depuis un worktree puis depuis le dossier principal a fait « disparaître »
   // les réponses envoyées : chaque copie avait son tmp/retours. Le dossier des données se déduit du worktree.
-  assert.match(main, /\\\.claude\[\\\\\/\]worktrees/, 'le dossier principal est retrouvé depuis un worktree');
-  assert.match(main, /path\.join\(demo \? root : depot, 'tmp', 'retours'\)/, 'données réelles dans le dossier principal, démonstration à part');
+  // Depuis le 09/12/2026, ce calcul est partagé avec la ligne de commande (fil.cjs, essayé par fil-retours.test.ts).
+  const fil = fs.readFileSync(path.join(DIR, 'fil.cjs'), 'utf8');
+  assert.match(fil, /\\\.claude\[\\\\\/\]worktrees/, 'le dossier principal est retrouvé depuis un worktree');
+  assert.match(fil, /path\.join\(demo \? root : depot, 'tmp', 'retours'\)/, 'données réelles dans le dossier principal, démonstration à part');
+  assert.match(main, /const reportsDir = filLib\.dossierRetours\(root, demo\)/, 'la fenêtre s’en sert');
   assert.doesNotMatch(main, /const reportsDir = path\.join\(root,/, 'plus de dossier lié à la copie qui lance la fenêtre');
 });

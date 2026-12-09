@@ -485,7 +485,7 @@ export function createGameParts(ctx: GamePartsContext) {
     // Toujours : chercher soi-même sur le web, puis le reste.
     actions.push(ctx.catalog.webAction('parts.part', { query: partWebQuery(titleOf(table), part), target: target(table, kind) }, after));
     for (const site of MEDIA_SITES) {
-      if (p?.sites[site.id]?.state === 'login' && ctx.sites) actions.push({ label: t('Se connecter à {site}…', { site: site.name }), detail: t('Le site réserve sa recherche aux membres ; ton mot de passe reste au site'), run: () => ctx.sites!.signIn(site.id) });
+      if (p?.sites[site.id]?.state === 'login' && ctx.sites) actions.push({ label: t('Se connecter à {site}…', { site: site.name }), detail: t('Le site réserve sa recherche aux membres ; ton mot de passe reste au site'), run: () => void ctx.sites!.signIn(site.id) });
     }
     if (kind) actions.push({ label: t('Tous les fichiers téléchargés…'), detail: t('Ceux qui ne conviennent pas compris'), run: () => openCandidates(table, kind, from) });
     if (ctx.pick) actions.push({ label: t('Chercher un fichier ou un dossier…'), detail: PART_FOLDERS.has(part) ? t('Un fichier, ou tout un dossier (« Prendre ce dossier entier ») : Téléchargements, clé USB, disques, une autre installation') : t('Téléchargements de Cyber Pinball, clé USB, disques ; un dossier aussi'), run: () => void pickFile(table, part, from) });

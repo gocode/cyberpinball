@@ -1023,11 +1023,17 @@ export function createProposals(ctx: ProposalsContext) {
 
 
   function signIn(table: TableEntry, type: MediaType, site: MediaSiteId): void {
-    ctx.sites!.signIn(site);
+    const screen = ctx.sites!.signIn(site);
     const st = state!;
     // La connexion se relit à la prochaine ouverture des propositions.
     st.sites = {};
-    st.notice = { text: t('Connexion à {site} ouverte : ferme la fenêtre une fois connecté, puis reviens aux propositions.', { site: mediaSite(site).name }), tone: 'info' };
+    const name = mediaSite(site).name;
+    st.notice = {
+      text: screen
+        ? t('Connexion à {site} ouverte sur l’écran « {screen} » : ferme la fenêtre une fois connecté, puis reviens aux propositions.', { site: name, screen })
+        : t('Connexion à {site} ouverte : ferme la fenêtre une fois connecté, puis reviens aux propositions.', { site: name }),
+      tone: 'info',
+    };
     ctx.show(() => build(type), ctx.cursor());
     void table;
   }

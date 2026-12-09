@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.18 · 2026-12-09
+
+- Site sign-in (VPUniverse, VPForums…): the sign-in window no longer stays black on some cabinets. It is now always drawn, even when Windows thinks another window hides it.
+- The front-end tells which screen the sign-in window opened on (for example the backglass when the playfield is rotated).
+- The rhythm game also keeps being drawn in that case.
+
 ### 0.2.7-essai.17 · 2026-12-09
 
 - Profiles (trial, behind the hidden switch): a Child profile has its own restrictions, set by the master in "Profiles and parental controls" > "Restrictions": allowed tables (one by one or by collection), network (none, friends only or full), the Jukebox, YouTube in the Jukebox, applications and the PIN timeout.

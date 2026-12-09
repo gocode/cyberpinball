@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.18 · 2026-12-09
+
+- Connexion aux sites (VPUniverse, VPForums…) : la fenêtre de connexion ne reste plus noire sur certaines bornes. Elle est maintenant toujours dessinée, même quand Windows la croit cachée par une autre fenêtre.
+- Le front-end dit sur quel écran la fenêtre de connexion s'est ouverte (par exemple le fronton quand le playfield est tourné).
+- Le jeu de rythme reste aussi dessiné dans ce cas.
+
 ### 0.2.7-essai.17 · 2026-12-09
 
 - Profils (essai, réservé à l'interrupteur caché) : un profil Enfant a ses restrictions, choisies par le maître dans "Profils et contrôle parental" > "Restrictions" : les tables permises (une à une ou par collection), le réseau (aucun, amis seulement ou complet), le Juke-box, YouTube dans le Juke-box, les applications et le délai du PIN.
