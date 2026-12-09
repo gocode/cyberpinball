@@ -119,12 +119,14 @@ export function menuDmdPlaceFor(spot: MenuDmdSpot, auto: ScreenZone, at: string)
 }
 
 /**
- * Le média FullDMD se voit-il autour des points, ou sont-ils posés sur du noir ? Il se voit avec un
- * cadre de DMD trouvé, une place déplacée, et pendant tout le réglage : les points se placent
- * d'après le fond, jamais sur du noir.
+ * Le média FullDMD se voit-il autour des points, ou sont-ils posés sur du noir ? Dès que la table
+ * en a un, il se voit toujours : cadre de DMD trouvé ou non, place automatique ou réglée, sur la
+ * roue comme au chargement. Le noir reste celui de l'afficheur, sous les points seulement
+ * (.cp-fb-dotmatrix). Un média choisi par le joueur n'est jamais caché par un aplat noir : une
+ * illustration pleine page sans cadre (Alice in Wonderland, 09/12/2026) disparaissait entière.
  */
-export function menuDmdShowsMedia(auto: { zone: ScreenZone; framed: boolean; media: boolean }, spot: { zone: ScreenZone; editing?: string }): boolean {
-  return auto.framed || (auto.media && (spot.editing !== undefined || !sameZone(spot.zone, auto.zone)));
+export function menuDmdShowsMedia(auto: { framed: boolean; media: boolean }): boolean {
+  return auto.framed || auto.media;
 }
 
 // ---------------------------------------------------------------------------

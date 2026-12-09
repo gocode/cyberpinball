@@ -9780,7 +9780,7 @@ function autoDmdPlace(table: TableEntry | undefined): { zone: ReturnType<typeof 
 /**
  * Place des points dans la zone du DMD de cette fenêtre : le réglage de la table pour la roue
  * (menu-dmd.ts : place réglée, ou masqué), sinon la place automatique. framed : le média de la
- * zone se voit autour des points (cadre trouvé, ou place réglée sur un média FullDMD). hidden : les
+ * zone se voit autour des points (tout média FullDMD, avec ou sans cadre : menuDmdShowsMedia). hidden : les
  * points ne se dessinent pas, la zone montre son média seul. editing : réglage en cours, un cadre
  * et sa légende autour des points. undefined : DMD classique, ou la fenêtre n'a pas le DMD.
  */
@@ -9797,13 +9797,13 @@ function liveDmdView(role: RoleId): { area: ReturnType<typeof liveDmdArea>; fram
   if (!table && menuDmdKind === 'fulldmd' && state.phase !== 'loading') return undefined;
   const auto = autoDmdPlace(table)!;
   // Chargement : l'animation du lancement se montre toujours, à la place automatique.
-  if (!table || state.phase === 'loading') return { area: auto.zone, framed: auto.framed };
+  if (!table || state.phase === 'loading') return { area: auto.zone, framed: menuDmdShowsMedia(auto) };
   const spot = menuDmd.spot(table, auto.zone, state.phase === 'library');
   const { aspect: _aspect, ...area } = spot.zone;
   return {
     area,
-    // Média FullDMD autour des points : cadre trouvé, place déplacée, ou réglage en cours.
-    framed: menuDmdShowsMedia(auto, spot),
+    // Média FullDMD autour des points dès qu'il existe, cadre trouvé ou non : jamais d'aplat noir dessus.
+    framed: menuDmdShowsMedia(auto),
     ...(spot.hidden && { hidden: true }),
     ...(spot.editing && { editing: spot.editing }),
   };
