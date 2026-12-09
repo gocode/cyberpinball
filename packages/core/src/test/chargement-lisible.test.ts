@@ -39,7 +39,7 @@ test('chargement lisible : des étapes observées, jamais de pourcentage ni de p
 
 test('chargement lisible : Retour (une fois le cartouche affiché) et Ctrl+Maj+K arrêtent, par la porte de l’arrêt forcé ; rien n’est compté', () => {
   const main = frontendSource();
-  assert.match(main, /case 'loading':\s+\/\/[^\n]*\n\s+if \(matchesShortcut\(input, SHORTCUTS\.forceStop\) \|\| \(launch\?\.slow && is\(KEYS\.exit\)\)\) \{\s+if \(guest\.knock\('game\.force-stop'\)\) stopLaunch\(\);/);
+  assert.match(main, /case 'loading':\s+\/\/[^\n]*\n\s+if \(matchesShortcut\(input, SHORTCUTS\.forceStop\) \|\| \(launch\?\.slow && is\(KEYS\.exit\)\)\) \{\s+if \(rights\.peut\('game\.force-stop'\)\) stopLaunch\(\);/);
   // Arrêté avant le lancement de VPX : il ne l'est pas ; après : il se ferme ; dans les deux cas, la roue, sans statistiques.
   assert.match(main, /if \(launch\?\.stopped\) \{\s+endLaunch\(\);/);
   assert.match(main, /if \(launch\.stopped\) game\.stop\(\);/);

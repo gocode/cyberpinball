@@ -815,7 +815,7 @@ export function createLibrary(host: LibraryHost) {
 
   function go(next: Screen, at = 0): void {
     // Mode invité : un écran fermé ne s'ouvre pas, le cadenas le dit.
-    if (!host.guest.knock(GUEST_SCREENS[next.kind])) return;
+    if (!host.peut(GUEST_SCREENS[next.kind])) return;
     const table = tableOf(next);
     if (table && host.tableAllowed?.(table) === false) return;
     if (screen?.kind === 'custom' && anchor?.screen === screen && anchor.id !== undefined) lastFocus.set((screen as Extract<Screen, { kind: 'custom' }>).build, anchor.id);
@@ -903,7 +903,7 @@ export function createLibrary(host: LibraryHost) {
    * médaillon) : le même écran que dans le menu, dont le « Retour » ramène à `back`.
    */
   function openSystemGroupFrom(group: SystemGroupId, back: () => void): void {
-    if (!host.guest.knock('menu.system')) return back();
+    if (!host.peut('menu.system')) return back();
     systemReturn = undefined;
     systemExit = { group, back };
     openSystemGroup(group);
@@ -919,9 +919,20 @@ export function createLibrary(host: LibraryHost) {
     const item = systemItems.get(id);
     // Retirée en jeu local : un raccourci venu d'ailleurs (pastille, téléphone) ne la rouvre pas.
     if (!item || hiddenInLocalPlay(id, localPlay())) return back();
+    if (!systemEntryOpen(id, () => runSystemItem(id, back))) return;
     section = SYSTEM_ITEMS[id].icon;
     systemReturn = back;
     runAction(item.run, back);
+  }
+
+  /**
+   * Une entrée qui règle la borne s'ouvre au maître ; un Adulte donne d'abord le PIN du maître, puis `retry`
+   * rouvre l'entrée. Vrai : elle s'ouvre maintenant.
+   */
+  function systemEntryOpen(id: SystemEntryId, retry: () => void): boolean {
+    const access = host.entryAccess?.(id) ?? 'open';
+    if (access === 'master') host.askMaster?.(retry);
+    return access === 'open';
   }
 
   /** Une rubrique ou une entrée que le Menu système montre sur cette borne (fournie, pas retirée par le jeu local). */
@@ -1030,7 +1041,8 @@ export function createLibrary(host: LibraryHost) {
   /** Entrée du menu système : une rubrique s'ouvre ; une entrée fournie fait ce qu'elle fait. */
   function runSystemEntry(id: SystemEntryId): void {
     // Mode invité : aucune entrée du menu système, par quelque chemin qu'on y arrive (clic, autopilote).
-    if (!host.guest.knock('menu.system')) return;
+    if (!host.peut('menu.system')) return;
+    if (!systemEntryOpen(id, () => runSystemEntry(id))) return;
     systemChosen = id;
     if (systemGroup === undefined) {
       // Choisie à la racine : le menu s'y rouvrira, et la rubrique ramène à la racine (pas au médaillon).
@@ -6564,7 +6576,7 @@ export function createLibrary(host: LibraryHost) {
     }
     if (busy) return;
     if (action.type === 'drop') {
-      if (!action.paths.length || !host.guest.knock('files.drop')) return;
+      if (!action.paths.length || !host.peut('files.drop')) return;
       userGesture();
       // Sur l'écran des médias d'un jeu, un fichier déposé est un média de ce jeu.
       const onScreen = screen ? build().drop : undefined;
@@ -7084,6 +7096,8 @@ export function createLibrary(host: LibraryHost) {
     const group = place.group && isSystemGroup(place.group as SystemEntryId) ? (place.group as SystemGroupId) : undefined;
     if (place.group && !group) return false;
     const chosen = place.chosen && systemEntries(group).includes(place.chosen as SystemEntryId) ? (place.chosen as SystemEntryId) : undefined;
+    // Une rubrique qui règle la borne ne se rouvre pas d'elle-même : le PIN du maître est redemandé.
+    if ([group, chosen].some((id) => id && (host.entryAccess?.(id) ?? 'open') !== 'open')) return false;
     systemReturn = undefined;
     systemChosen = chosen;
     openSystemGroup(group, chosen);
@@ -7096,7 +7110,7 @@ export function createLibrary(host: LibraryHost) {
    * l'application ne fournit pas sur cette borne.
    */
   function openSystemEntry(id: SystemEntryId): boolean {
-    if (!host.guest.allows('menu.system') || busy) return false;
+    if (!host.guest.allows('menu.system') || busy || (host.entryAccess?.(id) ?? 'open') !== 'open') return false;
     systemReturn = undefined;
     if (isSystemGroup(id)) {
       openSystemGroup(id);
@@ -7501,7 +7515,7 @@ export function createLibrary(host: LibraryHost) {
        * l'écran des tables quand on en vient, sinon au menu système.
        */
       open: (focus?: string, back?: () => void) => {
-        if (!host.guest.knock('menu.system')) return;
+        if (!host.peut('menu.system')) return;
         const from = screen;
         systemChosen = 'downloads';
         systemReturn = back ?? (from ? undefined : () => leave());

@@ -27,6 +27,7 @@ import {
   setProfilePin,
   setProfileType,
   type AvatarView,
+  type MasterPin,
   type NewProfile,
   type PlayerProfile,
   type ProfileAvatarChoice,
@@ -74,6 +75,8 @@ export interface ProfilesBridgeHost {
   player: PlayerServices;
   /** L'état des fenêtres est à rediffuser. */
   changed(): void;
+  /** Le PIN du maître et le droit de gérer les profils (profile-rights.ts) ; absent : tout est permis. */
+  rights?: { master: MasterPin; mayManage(): boolean };
 }
 
 export interface ProfilesBridge {
@@ -108,8 +111,15 @@ function mainIdentity(dataDir: string): { name: string; file?: string } {
   }
 }
 
+/** La liste des profils, relue au plus une fois par seconde : le tableau des scores en demande une par table. */
+let readProfiles: { dataDir: string; at: number; list: PlayerProfile[] } | undefined;
+function profilesNow(dataDir: string): PlayerProfile[] {
+  if (!readProfiles || readProfiles.dataDir !== dataDir || Date.now() - readProfiles.at > 1000) readProfiles = { dataDir, at: Date.now(), list: loadPlayerProfiles(dataDir) };
+  return readProfiles.list;
+}
+
 function familyLines(dataDir: string, table: string, period: ScorePeriod): FamilyLine[] {
-  return familyScores(dataDir, table, period).map(({ profile, ...line }) => ({ profile: profileCard(dataDir, profile), ...line }));
+  return familyScores(dataDir, table, period, new Date(), profilesNow(dataDir)).map(({ profile, ...line }) => ({ profile: profileCard(dataDir, profile), ...line }));
 }
 
 /** « La famille » du tableau des scores (scoreboard-menu.ts). */
@@ -117,7 +127,7 @@ export function familyBoard(dataDir: string, active: () => string) {
   return { scores: (table: { id: string }, period: ScorePeriod) => familyLines(dataDir, table.id, period), active };
 }
 
-export function profileCard(dataDir: string, profile: PlayerProfile): ProfileCard {
+export function profileCard(dataDir: string, profile: PlayerProfile, masterHasPin?: boolean): ProfileCard {
   const online = profile.id === MAIN_PROFILE_ID ? mainIdentity(dataDir) : undefined;
   const nom = profile.nom || online?.name || '';
   const hue = profileHue(profile.avatar);
@@ -127,7 +137,8 @@ export function profileCard(dataDir: string, profile: PlayerProfile): ProfileCar
     nom,
     type: profile.type,
     ...(profile.initiales ? { initiales: profile.initiales } : {}),
-    hasPin: Boolean(profile.pin),
+    // Le PIN du maître est celui du contrôle parental, pas un champ du profil.
+    hasPin: profile.id === MAIN_PROFILE_ID && masterHasPin !== undefined ? masterHasPin : Boolean(profile.pin),
     avatar: { ...(file ? { src: mediaUrl(file) } : {}), initials: avatarInitials(nom), hue: hue ?? avatarHue(profile.id) },
   };
 }
@@ -150,7 +161,7 @@ export function createProfilesBridge(host: ProfilesBridgeHost): ProfilesBridge {
   // La liste, relue au plus une fois par seconde : l'état part très souvent.
   let cards: { at: number; list: ProfileCard[] } | undefined;
   const list = (): ProfileCard[] => {
-    if (!cards || Date.now() - cards.at > 1000) cards = { at: Date.now(), list: loadPlayerProfiles(dataDir).map((p) => profileCard(dataDir, p)) };
+    if (!cards || Date.now() - cards.at > 1000) cards = { at: Date.now(), list: profilesNow(dataDir).map((p) => profileCard(dataDir, p, host.rights?.master.has())) };
     return cards.list;
   };
 
@@ -168,21 +179,15 @@ export function createProfilesBridge(host: ProfilesBridgeHost): ProfilesBridge {
     if (!result.ok) return result;
     player.refresh();
     cards = undefined;
+    readProfiles = undefined;
     host.changed();
     return { ok: true, id: result.profile.id };
   };
 
-  const channels: ProfilesBridge['channels'] = {
-    'profiles:state': () => view(),
-    'profiles:switch': async (id, pin): Promise<SwitchAnswer> => {
-      const checked = await checkProfilePin(dataDir, text(id), pinOf(pin));
-      if (checked !== 'ok') return { ok: false, reason: checked === 'wait' ? 'wait' : 'pin' };
-      const result = await player.switchProfile(text(id));
-      // Après le changement : le départ a pu quitter le mode attente et reposer la question.
-      if (result.ok) ask = false;
-      host.changed();
-      return result;
-    },
+  /** Les écritures ne passent que si le joueur peut gérer les profils (maître, ou adulte qui a donné le PIN du maître). */
+  const gated = (run: (...args: unknown[]) => unknown) => (...args: unknown[]): unknown => (host.rights && !host.rights.mayManage() ? { ok: false, reason: 'rights' } : run(...args));
+
+  const writes: ProfilesBridge['channels'] = {
     'profiles:create': async (input) => {
       const raw = (input ?? {}) as { nom?: unknown; type?: unknown; initiales?: unknown; pin?: unknown; avatar?: unknown };
       const avatar = avatarChoice(raw.avatar);
@@ -214,6 +219,20 @@ export function createProfilesBridge(host: ProfilesBridgeHost): ProfilesBridge {
       saveProfilesChoice(dataDir, { redemander: on === true });
       host.changed();
       return { ok: true };
+    },
+  };
+
+  const channels: ProfilesBridge['channels'] = {
+    ...Object.fromEntries(Object.entries(writes).map(([name, run]) => [name, gated(run)])),
+    'profiles:state': () => view(),
+    'profiles:switch': async (id, pin): Promise<SwitchAnswer> => {
+      const checked = await checkProfilePin(dataDir, text(id), pinOf(pin), Date.now, host.rights?.master);
+      if (checked !== 'ok') return { ok: false, reason: checked === 'wait' ? 'wait' : 'pin' };
+      const result = await player.switchProfile(text(id));
+      // Après le changement : le départ a pu quitter le mode attente et reposer la question.
+      if (result.ok) ask = false;
+      host.changed();
+      return result;
     },
     // « Qui joue ? » refermé sans changer de joueur.
     'profiles:keep': () => {

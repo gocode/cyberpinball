@@ -33,7 +33,8 @@ export function fakeLibraryHost(over: Partial<LibraryHost> & Pick<LibraryHost, '
       windows: () => new Map(),
       broadcast: noop,
       // Mode invité inactif : toute porte est ouverte.
-      guest: { active: false, allows: () => true, knock: () => true },
+      guest: { active: false, allows: () => true },
+      peut: () => true,
     },
     over,
   );

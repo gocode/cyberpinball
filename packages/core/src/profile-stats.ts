@@ -98,8 +98,7 @@ export interface FamilyScore {
  * Pour une table, le meilleur score de chaque profil de la borne. Un score sans profil est au
  * principal ; les joueurs 2 à 4 d'une partie ne sont encore à personne.
  */
-export function familyScores(dataDir: string, table: string, period: ScorePeriod = 'all', now = new Date()): FamilyScore[] {
-  const profiles = loadPlayerProfiles(dataDir);
+export function familyScores(dataDir: string, table: string, period: ScorePeriod = 'all', now = new Date(), profiles: readonly PlayerProfile[] = loadPlayerProfiles(dataDir)): FamilyScore[] {
   const best = new Map<string, PlayedScore>();
   for (const { id } of profiles) {
     for (const played of loadScoreJournal(scoreJournalFile(profileDir(dataDir, id)), now).journal.tables[table] ?? []) {

@@ -37,6 +37,6 @@ test('écran des tables : le plafond s’applique à précédent et suivant, ava
   const src = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
   const at = src.indexOf("case 'menu':");
   assert.ok(at > 0);
-  const block = src.slice(at, src.indexOf("button === 'previous') guest.knock", at));
+  const block = src.slice(at, src.indexOf("button === 'previous') rights.peut", at));
   assert.match(block, /\(button === 'previous' \|\| button === 'next'\) && !wheelRepeat\.take\(Boolean\(input\.isAutoRepeat\)\)\) return true;/, 'répétition écartée : retour avant broadcast()');
 });

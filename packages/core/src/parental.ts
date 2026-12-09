@@ -168,6 +168,9 @@ export class ParentalControl {
     return scope?.kind === 'collection' && this.memberOf(scope.id, target);
   }
 
+  /** Le PIN du maître a été donné pour les réglages (il tient jusqu'au reverrouillage ou à l'inactivité). */
+  get settingsGranted(): boolean { return this.currentScope()?.kind === 'settings'; }
+
   get canConfigure(): boolean {
     return !this.damaged && !this.context.guest && (!this.hasPin || this.currentScope()?.kind === 'settings');
   }
@@ -202,6 +205,21 @@ export class ParentalControl {
         collection: scope.kind === 'collection' ? scope.id : this.context.collection,
       };
       return 'ok';
+    } catch {
+      return 'storage';
+    } finally { this.checking = false; }
+  }
+
+  /** Vérifie le PIN du maître sans rien ouvrir : mêmes essais comptés, même blocage après cinq erreurs. */
+  async confirm(pin: string): Promise<PinResult> {
+    const credential = this.saved.credential;
+    if (this.damaged || this.context.guest || !credential) return 'locked';
+    if (this.waitingSeconds) return 'wait';
+    if (this.checking) return 'busy';
+    if (!PIN.test(pin)) return 'incorrect';
+    this.checking = true;
+    try {
+      return await this.verify(pin, credential);
     } catch {
       return 'storage';
     } finally { this.checking = false; }

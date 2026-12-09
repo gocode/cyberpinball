@@ -178,6 +178,8 @@ export interface GuestModeOptions {
   dataDir: string;
   /** Boutons de la borne en vigueur : la combinaison suit leurs touches. */
   buttons(): CabinetButtons | undefined;
+  /** Le profil actif a les limites de l'invité (Enfant, profil Invité) : tout se passe comme en mode invité, sans l'avoir activé. */
+  profileRestricted?(): boolean;
   /** L'affichage a changé (indice, anneau, verrou) : à redessiner. */
   onChange(): void;
   /** Combinaison tenue jusqu'au bout : le mode invité vient de s'arrêter. */
@@ -207,7 +209,13 @@ export class GuestMode {
     this.only = this.on ? loadGuestCollection(options.dataDir) : undefined;
   }
 
+  /** Les limites de l'invité s'appliquent : le mode invité est activé, ou le profil actif est restreint (profile-rights.ts). */
   get active(): boolean {
+    return this.on || Boolean(this.options.profileRestricted?.());
+  }
+
+  /** Le mode invité lui-même est activé (son profil Invité intégré joue), à la différence d'un profil restreint. */
+  get engaged(): boolean {
     return this.on;
   }
 
@@ -241,7 +249,7 @@ export class GuestMode {
 
   /** La porte laisse passer : hors mode invité toujours, en mode invité seulement si elle est ouverte. */
   allows(door: GuestDoor | undefined): boolean {
-    return !this.on || (door !== undefined && GUEST_DOORS[door]);
+    return !this.active || (door !== undefined && GUEST_DOORS[door]);
   }
 
   /**
@@ -309,7 +317,7 @@ export class GuestMode {
   }
 
   view(): GuestView | undefined {
-    if (!this.on) return this.unlockedUntil > this.now() ? { active: false } : undefined;
+    if (!this.active) return this.unlockedUntil > this.now() ? { active: false } : undefined;
     return {
       active: true,
       ...(this.hintUntil > this.now() && {

@@ -3,7 +3,7 @@
 // ou à la demande (« Changer de joueur », la carte du joueur). Il se cache tant qu'un autre écran est
 // ouvert par-dessus l'écran des tables, et revient à sa fermeture. Interrupteur éteint : rien.
 
-import { checkProfilePin, MAIN_PROFILE_ID, t, type AvatarView } from '@cyberpinball/core';
+import { MAIN_PROFILE_ID, t, type AvatarView } from '@cyberpinball/core';
 import type { PinEntry, PinKeys } from './pin-entry';
 import type { ProfileCard, ProfilesBridge, SwitchAnswer } from './profiles-bridge';
 
@@ -21,7 +21,7 @@ export interface ProfilePickerHost {
   moved(): void;
   /** Menu système > « Quitter ou éteindre ». */
   quitMenu(): void;
-  /** L'écran de création d'un profil. */
+  /** L'écran de création d'un profil : réservé au maître, ou à un adulte qui donne le PIN du maître (profile-rights.ts). */
   addProfile(): void;
 }
 
@@ -122,22 +122,7 @@ export function createProfilePicker(host: ProfilePickerHost) {
       host.startGuest();
       return;
     }
-    if (tile.kind === 'add') {
-      const master = view.list.find((p) => p.id === MAIN_PROFILE_ID);
-      if (!master?.hasPin) return host.addProfile();
-      host.pin.ask({
-        title: t('PIN du maître'),
-        help: t('Le PIN du maître est demandé pour ajouter un profil.'),
-        avatar: master.avatar,
-        cancelLabel: t('« Qui joue ? »'),
-        submit: async (pin) => {
-          const checked = await checkProfilePin(host.dataDir, MAIN_PROFILE_ID, pin);
-          if (checked === 'ok') host.addProfile();
-          return checked === 'ok' ? undefined : refusal({ ok: false, reason: checked === 'wait' ? 'wait' : 'pin' });
-        },
-      });
-      return;
-    }
+    if (tile.kind === 'add') return host.addProfile();
     const card = view.list.find((p) => p.id === tile.key)!;
     if (card.hasPin) {
       host.pin.ask({

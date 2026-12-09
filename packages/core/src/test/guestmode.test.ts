@@ -71,18 +71,18 @@ test('mode invité : chaque action de la fiche déclare sa porte, et une action 
   // Seuls la fiche, ses pages et son tableau des scores s'ouvrent ; tout autre écran passe par une porte fermée.
   const screens = /const GUEST_SCREENS: [^=]+= \{([^}]*)\};/.exec(types)?.[1];
   assert.equal(screens?.trim(), "sheet: 'menu.sheet', pages: 'sheet.read', scores: 'sheet.scores', pinballFxModes: 'sheet.play'");
-  assert.match(library, /if \(!host\.guest\.knock\(GUEST_SCREENS\[next\.kind\]\)\) return;/);
-  assert.match(library, /!host\.guest\.knock\('files\.drop'\)/);
+  assert.match(library, /if \(!host\.peut\(GUEST_SCREENS\[next\.kind\]\)\) return;/);
+  assert.match(library, /!host\.peut\('files\.drop'\)/);
   // Une entrée du menu système ne se lance pas, même atteinte sans passer par son écran (autopilote).
   const run = library.slice(library.indexOf('function runSystemEntry('), library.indexOf('function systemUp('));
-  assert.match(run, /if \(!host\.guest\.knock\('menu\.system'\)\) return;/);
+  assert.match(run, /if \(!host\.peut\('menu\.system'\)\) return;/);
 });
 
 test('mode invité : chaque message du menu dit la porte de son action', () => {
   const frontend = read('frontend.ts');
   assert.match(frontend, /const MESSAGE_DOORS: Record<NonNullable<Message\['action'\]>, GuestDoor> = \{/);
   // Start passe par la porte du message, Exit le ferme sans rien faire d'autre.
-  assert.match(frontend, /state\.message\?\.action && !guest\.allows\(MESSAGE_DOORS\[state\.message\.action\]\)/);
+  assert.match(frontend, /state\.message\?\.action && !rights\.allows\(MESSAGE_DOORS\[state\.message\.action\]\)/);
 });
 
 /**
@@ -91,7 +91,7 @@ test('mode invité : chaque message du menu dit la porte de son action', () => {
  * passe par une porte, soit elle n'est atteignable que derrière une porte fermée.
  */
 const INPUT_SOURCES: Record<string, { count: number; why: string }> = {
-  'frontend.ts': { count: 14, why: 'les canaux « profiles:… » (profiles-bridge.ts) n’existent qu’avec l’interrupteur CYBERPINBALL_PROFILS, et tout sauf la lecture de l’état est ignoré en mode invité ; le menu : handleKey, handleKeyUp, le canal « action » et les raccourcis globaux (dont Échap pendant une partie dans le casque, et l’arrêt d’une partie de Pinball FX) passent par GuestMode (knock) ; le canal « jukebox » ne porte que des mesures de la fenêtre du clip (temps, fin, niveaux du son, place du clip), aucun geste ; le canal « screen-pace » ne porte que le relevé de fluidité de l’écran des tables (cadence-ecran.js), écrit au journal, aucun geste ; le canal « menu-audio-sink » ne porte que la sortie où le rendu vient de poser le son du menu (menu-audio.js), écrite au journal, aucun geste ; la fenêtre de Root Access (le jeu caché) ne prend les boutons du joystick que pour les retirer à la roue, sans rien en faire : le jeu ne change aucun réglage et ne lance rien, permis à l’invité' },
+  'frontend.ts': { count: 14, why: 'les canaux « profiles:… » (profiles-bridge.ts) n’existent qu’avec l’interrupteur CYBERPINBALL_PROFILS, et tout sauf la lecture de l’état est ignoré en mode invité ; le menu : handleKey, handleKeyUp, le canal « action » et les raccourcis globaux (dont Échap pendant une partie dans le casque, et l’arrêt d’une partie de Pinball FX) passent par les droits du joueur (rights.peut, qui passe par GuestMode pour l’invité et l’enfant) ; le canal « jukebox » ne porte que des mesures de la fenêtre du clip (temps, fin, niveaux du son, place du clip), aucun geste ; le canal « screen-pace » ne porte que le relevé de fluidité de l’écran des tables (cadence-ecran.js), écrit au journal, aucun geste ; le canal « menu-audio-sink » ne porte que la sortie où le rendu vient de poser le son du menu (menu-audio.js), écrite au journal, aucun geste ; la fenêtre de Root Access (le jeu caché) ne prend les boutons du joystick que pour les retirer à la roue, sans rien en faire : le jeu ne change aucun réglage et ne lance rien, permis à l’invité' },
   'debogage.ts': { count: 2, why: 'canaux « debug-pace » et « debug-media » : cadence et temps de chargement comptés par les fenêtres du front-end (debogage-cadence.js), bornés et relus, aucun geste ; sans effet tant que le mode débogage est éteint' },
   'key-input.ts': { count: 2, why: 'touches des fenêtres inscrites par onKeyInput (menu, assistant), remises à leur traitement ; la page demande seulement si un appui a été traité' },
   'frontend-gate.ts': { count: 2, why: 'au démarrage, un autre menu de borne ouvert : attendre ou continuer, rien n’est modifié' },
@@ -122,7 +122,7 @@ test('mode invité : toute source d’entrées de app/src est revue (une nouvell
   assert.deepEqual(
     found,
     expected,
-    'Nouvelle source d’entrées dans app/src : la faire passer par une porte du mode invité (GUEST_DOORS, guest.knock) ou vérifier qu’elle n’est atteignable que derrière une porte fermée, puis l’inscrire dans INPUT_SOURCES.',
+    'Nouvelle source d’entrées dans app/src : la faire passer par une porte du mode invité (GUEST_DOORS, rights.peut) ou vérifier qu’elle n’est atteignable que derrière une porte fermée, puis l’inscrire dans INPUT_SOURCES.',
   );
 });
 
@@ -135,7 +135,7 @@ test('mode invité : le téléphone (télécommande) passe par les mêmes portes
   assert.match(frontend, /function handleKeyUp\(input: Input, fromPhone = false\): void \{[\s\S]{0,200}?if \(!fromPhone\) \{\s*cabinetVolume\?\.windowInput\(input\);\s*guest\.input\(input\.code, false/);
   // L'envoi d'un fichier : derrière la porte phone.files, fermée à l'invité.
   assert.equal(GUEST_DOORS['phone.files'], false);
-  assert.match(frontend, /uploadDir: \(\) =>\s*!guest\.knock\('phone\.files'\)/);
+  assert.match(frontend, /uploadDir: \(\) =>\s*!rights\.peut\('phone\.files'\)/);
   // L'écran de la télécommande est une entrée du menu système, fermé à l'invité (menu.system).
   assert.ok(SYSTEM_GROUPS.borne.entries.includes('phone-remote'));
 });

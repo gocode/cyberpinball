@@ -6,7 +6,7 @@
 // ne se modifie qu'avec son PIN ou celui du maître, sauf par lui-même ; quand le maître a un PIN, les
 // autres le donnent pour ajouter, supprimer ou toucher à un profil qui n'est pas le leur.
 
-import { avatarHue, checkProfilePin, MAIN_PROFILE_ID, profileDir, suggestedInitials, t, PROFILE_NAME_MAX, type AvatarImage, type ProfileRefusal } from '@cyberpinball/core';
+import { avatarHue, MAIN_PROFILE_ID, profileDir, suggestedInitials, t, PROFILE_NAME_MAX, type AvatarImage, type ProfileRefusal } from '@cyberpinball/core';
 import { createAvatarMenu, type AvatarMenuHost } from './avatar-menu';
 import type { Action, Built, Row } from './library';
 import type { PinEntry } from './pin-entry';
@@ -77,30 +77,6 @@ export function createProfileAdminMenu(host: ProfileAdminHost) {
     then();
   }
 
-  const wrong = (checked: 'incorrect' | 'wait') => (checked === 'wait' ? t('Trop d’essais. Réessaie dans une minute.') : t('PIN incorrect.'));
-
-  /** Demande le PIN qui protège `target` (ou le droit d'ajouter), puis `then`. */
-  function guard(target: string | undefined, then: () => void): void {
-    const active = state().active;
-    const master = card(MAIN_PROFILE_ID)!;
-    if (active === MAIN_PROFILE_ID || (target !== undefined && target === active)) return then();
-    const wanted = master.hasPin ? master : target !== undefined && card(target)?.hasPin ? card(target)! : undefined;
-    if (!wanted) return then();
-    // Un profil qui a son PIN accepte le sien ou celui du maître.
-    const asked = target !== undefined && card(target)?.hasPin ? card(target)! : wanted;
-    host.pin.ask({
-      title: asked.id === MAIN_PROFILE_ID ? t('PIN du maître') : t('PIN de {name}', { name: profileName(asked) }),
-      avatar: asked.avatar,
-      cancelLabel: t('annuler'),
-      submit: async (pin) => {
-        const checked = await checkProfilePin(host.dataDir, asked.id, pin);
-        if (checked !== 'ok') return wrong(checked);
-        then();
-        return undefined;
-      },
-    });
-  }
-
   /** Un nouveau PIN, saisi deux fois. */
   function newPin(title: string, done: (pin: string) => void): void {
     host.pin.ask({
@@ -134,7 +110,7 @@ export function createProfileAdminMenu(host: ProfileAdminHost) {
     const actions: Action[] = view.list.map((p) => ({
       label: profileName(p),
       key: `profil-${p.id}`,
-      run: () => guard(p.id, () => openEdit(p.id)),
+      run: () => openEdit(p.id),
     }));
     const profiles: Row[] = view.list.map((p, i) => ({
       text: profileName(p),
@@ -145,7 +121,7 @@ export function createProfileAdminMenu(host: ProfileAdminHost) {
       pick: true,
     }));
     actions.push(
-      { label: t('Ajouter un profil'), detail: t('Reprend l’apparence de la borne, démarre au niveau 1'), icon: 'plus', run: () => guard(undefined, () => openCreate(() => openHome())) },
+      { label: t('Ajouter un profil'), detail: t('Reprend l’apparence de la borne, démarre au niveau 1'), icon: 'plus', run: () => openCreate(() => openHome()) },
       { label: t('Mode invité'), detail: t('Jouer sans rien garder'), icon: 'guest', run: () => host.guest() },
       {
         label: t('Après le mode attente'),
@@ -154,14 +130,7 @@ export function createProfileAdminMenu(host: ProfileAdminHost) {
         key: 'ask-after-attract',
         run: () => void call('ask-after-attract', !view.askAfterAttract).then(() => openHome()),
       },
-      {
-        label: t('PIN du maître'),
-        detail: master.hasPin ? t('Choisi ; il ouvre aussi chaque profil') : t('Aucun : ouvre tout profil, une fois choisi'),
-        icon: 'unlock',
-        key: 'master-pin',
-        run: () => guard(undefined, () => pinScreen(MAIN_PROFILE_ID, () => openHome())),
-      },
-      { label: t('Contrôle parental'), detail: t('Tables et fonctions réservées, PIN parental'), icon: 'lock', run: () => host.parental() },
+      { label: t('PIN du maître et contrôle parental'), detail: master.hasPin ? t('PIN choisi ; tables et fonctions réservées') : t('Aucun PIN : à choisir pour protéger la borne'), icon: 'lock', key: 'master-pin', run: () => host.parental() },
       { label: t('Retour'), icon: 'back', run: () => host.library.openSystemEntry('borne') },
     );
     return {
@@ -229,14 +198,16 @@ export function createProfileAdminMenu(host: ProfileAdminHost) {
       main
         ? { label: t('Type'), detail: t('Maître : le profil principal le reste'), icon: 'account', tone: 'quiet', run: () => undefined }
         : { label: t('Type'), detail: profileTypeLabel(p), icon: 'account', run: () => void apply('type', [id, p.type === 'enfant' ? 'adulte' : 'enfant'], p.type === 'enfant' ? t('Profil Adulte.') : t('Profil Enfant : sans PIN.'), here) },
-      p.type === 'enfant'
+      main
+        ? { label: t('PIN'), detail: p.hasPin ? t('Le PIN du maître : choisi') : t('Le PIN du maître : à choisir'), icon: 'lock', run: () => host.parental() }
+        : p.type === 'enfant'
         ? { label: t('PIN'), detail: t('Indisponible : jamais pour un profil Enfant'), icon: 'lock', tone: 'quiet', run: () => undefined }
         : { label: t('PIN'), detail: p.hasPin ? t('Choisi') : t('Facultatif'), icon: 'lock', run: () => pinScreen(id, here) },
       main
         ? { label: t('Supprimer ce profil'), detail: t('Indisponible : le profil principal ne se supprime pas'), icon: 'trash', tone: 'quiet', run: () => undefined }
         : active
           ? { label: t('Supprimer ce profil'), detail: t('Indisponible : c’est le profil qui joue'), icon: 'trash', tone: 'quiet', run: () => undefined }
-          : { label: t('Supprimer ce profil'), detail: t('Ses scores restent dans les tables, sous ses initiales'), icon: 'trash', run: () => guard(undefined, () => confirmDelete(id)) },
+          : { label: t('Supprimer ce profil'), detail: t('Ses scores restent dans les tables, sous ses initiales'), icon: 'trash', run: () => confirmDelete(id) },
       { label: t('Retour'), icon: 'back', run: exit },
     ];
     return {
