@@ -174,6 +174,42 @@ test('volume de la borne au téléphone : barre touchée et glissée, clavier, M
   }
 });
 
+test('captures pour un rapport au téléphone : écrans de la borne, photo, retrait, rapport, échec, en partie, de bout en bout', { skip: (electron ? false : 'Electron sous Windows requis') || withoutInternal(), timeout: 200_000 }, () => {
+  // interne/demos/demo-telephone-captures.cjs : la vraie page du téléphone hors écran, la vraie
+  // capture de la borne (report-captures.ts) sur des fenêtres hors écran, jamais le vrai bureau.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-telephone-captures-'));
+  try {
+    const env: NodeJS.ProcessEnv = { ...process.env, CYBERPINBALL_HORS_ECRAN: '1', CYBERPINBALL_RESEAU: 'simule', CP_TELECOMMANDE_OUT: dir, CP_TELECOMMANDE_CAPTURES: '0', CYBERPINBALL_LANGUE: 'fr' };
+    delete env.ELECTRON_RUN_AS_NODE;
+    delete env.CYBERPINBALL_A_L_ECRAN;
+    const run = runElectron(electron!, [path.join(DEMOS, 'demo-telephone-captures.cjs'), `--user-data-dir=${path.join(dir, 'chromium')}`], { dir, env, timeout: 180_000, cwd: REPO_ROOT });
+    const result = fs.existsSync(path.join(dir, 'resultat.txt')) ? fs.readFileSync(path.join(dir, 'resultat.txt'), 'utf8') : `${run.stdout}\n${run.stderr}`;
+    assert.equal(run.status, 0, result);
+    assert.doesNotMatch(result, /ÉCHEC/, result);
+    for (const step of [
+      'le menu ⋮ propose « Captures pour un rapport »',
+      'un appui capture playfield, fronton, DMD et topper',
+      'les quatre vignettes sont dessinées',
+      'chaque capture tient dans sa part des pièces jointes',
+      'la photo arrive redessinée au téléphone, 1920 pixels au plus',
+      'rien ne reste sur le disque de la borne une fois la photo lue',
+      '✕ retire une capture',
+      'capturer à nouveau remplace la série, sans doublon',
+      'le formulaire de la borne reçoit les quatre captures',
+      'la feuille dit qu’elles sont jointes au rapport ouvert',
+      'une capture impossible est dite au téléphone',
+      'en partie : capturer les écrans',
+      'petit Android (320 × 568) : les vignettes tiennent dans la largeur',
+      '« Tout retirer » vide la réserve',
+      'console du téléphone sans erreur',
+      'garde-fou de mise en page',
+    ])
+      assert.match(result, new RegExp(`OK +${step.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`), step);
+  } finally {
+    removeTempDir(dir);
+  }
+});
+
 test('accès direct aux menus depuis le téléphone : l’écran de la borne à toucher, tous les menus, la roue, le mode invité, une partie, de bout en bout', { skip: (electron ? false : 'Electron sous Windows requis') || withoutInternal(), timeout: 290_000 }, () => {
   // interne/demos/demo-telephone-menus.cjs : la vraie gestion des tables hors écran, la vraie page du
   // téléphone ; la vue Écran (entrées touchées, repère qui suit les flippers), la vue Menus (une

@@ -333,6 +333,7 @@ export * from './gamerecording';
 export * from './gamenotice';
 export * from './dmdscore';
 export * from './remote';
+export * from './report-captures';
 export * from './remote-name';
 export * from './remote-mirror';
 export * from './remote-kept';

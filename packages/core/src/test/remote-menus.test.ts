@@ -177,7 +177,8 @@ test('accès direct : mêmes portes que la borne, rien ne se déverrouille du t�
   // Le menu système, fermé à l'invité : ni son arbre ni ses entrées.
   assert.match(library, /function remoteMenus\(\): RemoteMenus \{\s*if \(!host\.allows\('menu\.system'\)\) return \{ nodes: \[\], locked:/);
   assert.match(library, /function openSystemEntry\(id: SystemEntryId\): boolean \{\s*if \(!host\.allows\('menu\.system'\) \|\| busy[^\n]*\) return false;/);
-  assert.match(frontend, /function remoteOpen\(id: string\): void \{\s*const target = remoteMenuTarget\(id\);\s*if \(!target\)/);
+  // `then` (captures pour un rapport : « Signaler un problème ») passe par les mêmes portes que le menu ouvert.
+  assert.match(frontend, /function remoteOpen\(id: string, then\?: \(\) => boolean\): void \{\s*const target = remoteMenuTarget\(id\);\s*if \(!target\)/);
   assert.match(frontend, /if \(!rights\.allows\('menu\.system'\)\) return void console\.log/);
   // Les entrées d'un écran : celles que la borne montre (déjà filtrées par les portes), par le chemin d'un clic.
   assert.match(library, /pick: \(\) => handleAction\(\{ type: 'activate', index, id: ids\[index\] \}, true\)/);

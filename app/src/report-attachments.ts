@@ -64,6 +64,16 @@ function uniqueName(name: string, list: readonly Attachment[]): string {
 }
 
 /**
+ * Ajoute des images déjà prêtes et réduites (captures prises au téléphone, report-captures.ts), sous
+ * des noms libres ; l'appelant a vérifié qu'elles tiennent.
+ */
+export function addReadyAttachments(list: readonly Attachment[], items: readonly { name: string; data: Uint8Array }[]): Attachment[] {
+  const out = [...list];
+  for (const item of items) out.push({ name: uniqueName(item.name, out), data: Buffer.from(item.data) });
+  return out;
+}
+
+/**
  * Ajoute ces fichiers aux pièces jointes, dans les limites ; ce qui ne passe pas est rendu dans
  * `refused` (trop de fichiers, trop lourd, illisible, un dossier), le reste est gardé.
  */

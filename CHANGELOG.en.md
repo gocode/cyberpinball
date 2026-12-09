@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.27 · 2026-12-10
+
+- Phone: new "Captures for a report" entry in the ⋮ menu. With one tap, the cabinet captures all its screens (playfield, backglass, DMD, topper), in the menu or during a game; you can also add a photo taken with the phone. Thumbnails show on the phone, each one can be removed with ✕, and the captures are attached on their own to your next "Report a problem" (kept in memory for 2 hours).
+
 ### 0.2.7-essai.26 · 2026-12-09
 
 - Animated FullDMD background in game: a table that sends no DMD (no ROM nor FlexDMD, like Dark Princess) left the DMD band empty, a grid of unlit dots. After a few seconds without a VPX image, the band shows the Cyber Pinball DMD (title, high scores); it returns to the VPX DMD as soon as the table draws one.

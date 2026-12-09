@@ -148,6 +148,8 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
 
   // ----- Borne : accès, textes, mémoire des écrans -----
   machine('telephones.json', SETTINGS),
+  // Passage d'une photo envoyée du téléphone pour un rapport (report-captures.ts) : lue puis effacée aussitôt.
+  machine('photos-rapport/'),
   machine('conditions.json', SETTINGS),
   machine('mode-invite.json', SETTINGS),
   machine('controle-parental.json', SETTINGS),
