@@ -33,6 +33,9 @@ export interface ChildHost {
 
 export type ChildPolicy = ReturnType<typeof createChildPolicy>;
 
+/** Les médaillons de la roue que le réglage du maître peut fermer, et la fonction qui les ferme. */
+const LEAD_FEATURE: Readonly<Record<string, ChildFeature | undefined>> = { jukebox: 'jukebox', applications: 'edge', community: 'friends' };
+
 export function createChildPolicy(host: ChildHost) {
   let settings = normalizeChildSettings(undefined);
   /** Le PIN du maître a ouvert ce qui est fermé, jusqu'au changement de joueur ou à l'inactivité. */
@@ -87,6 +90,25 @@ export function createChildPolicy(host: ChildHost) {
       if (!child()) return false;
       expire();
       return childFeatureOpen(settings, feature, Boolean(opened));
+    },
+    /**
+     * Cette fonction est fermée à qui joue : l'Invité (mode invité) la ferme toujours ; un Enfant, selon le
+     * réglage du maître (« Réseau », Juke-box, applications) ; le PIN donné « pour cette fois » l'ouvre.
+     */
+    shut(feature: ChildFeature): boolean {
+      return host.guestActive() && !(child() && self.feature(feature));
+    },
+    /** Niveau et XP des parties : locaux, donc ouverts à un Enfant quel que soit son réseau ; fermés à l'Invité. */
+    levelsShut(): boolean {
+      return host.guestActive() && !child();
+    },
+    /**
+     * Un médaillon de la roue que le réglage ferme à l'Enfant (`enabled` : la borne le met dans la roue) :
+     * la fonction qui le ferme. Il reste dans la roue, grisé, avec un cadenas ; Valider dit pourquoi.
+     */
+    leadShut(lead: string, enabled: boolean): ChildFeature | undefined {
+      const feature = LEAD_FEATURE[lead];
+      return feature && enabled && child() && !self.feature(feature) ? feature : undefined;
     },
     /** Pourquoi c'est fermé, et ce qui reste ouvert (écran de refus). */
     refusal(feature: ChildFeature | 'system'): { reason: string; open: string[]; canAsk: boolean } {

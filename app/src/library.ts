@@ -1613,7 +1613,8 @@ export function createLibrary(host: LibraryHost) {
       const simulated = Number(process.env.CYBERPINBALL_DISQUE_LIBRE);
       const free = Number.isFinite(simulated) && process.env.CYBERPINBALL_DISQUE_LIBRE ? simulated : jukebox.usage().free;
       // yt-dlp installé : lu à l'ouverture de l'écran du Juke-box, gardé pour les touches qui suivent.
-      return { installed: Boolean(host.root), online: jukeboxOnline(), ytdlp: kept('yt-dlp', () => catalogUi.ytdlp.installed()), ...(free !== undefined ? { free } : {}) };
+      const closed = host.youtubeClosed?.();
+      return { installed: Boolean(host.root), ...(closed ? { closed } : {}), online: jukeboxOnline(), ytdlp: kept('yt-dlp', () => catalogUi.ytdlp.installed()), ...(free !== undefined ? { free } : {}) };
     },
     task: (message, work) => task(message, work),
     phone: () => host.phoneRemote?.connected() === 'menu',

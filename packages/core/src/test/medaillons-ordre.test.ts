@@ -162,6 +162,6 @@ test('écran : tout masqué reste lisible, et un médaillon retiré pour un mome
 
 test('front-end : la roue et le téléphone suivent l’ordre choisi', () => {
   const front = frontendSource();
-  assert.match(front, /return mediaSettings\.medallionOrder\.filter\(\(m\) => shown\[m\]\(\)\);/);
+  assert.match(front, /return mediaSettings\.medallionOrder\.filter\(\(m\) => shown\[m\]\(\) \|\| leadShutFeature\(m\)\);/);
   assert.match(front, /for \(const medallion of leads\) items\.push\(medallionItems\[medallion\]\(\)\);/);
 });

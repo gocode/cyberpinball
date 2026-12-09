@@ -15,6 +15,13 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.22 · 2026-12-09
+
+- Profil Enfant (essai, multiprofil) : les rubriques et médaillons fermés restent visibles, grisés, avec un cadenas ; en valider un explique pourquoi et ce qui reste ouvert, avec "Ouvrir avec le PIN du maître".
+- Profil Enfant : le réglage "Réseau" est respecté (amis seulement, ou complet) ; "aucun" coupe tout. Le Juke-box, YouTube et Edge ouvrent le même écran d'explication.
+- Profil Enfant : le contrôle parental peut masquer des tables par profil, et la carte du joueur montre le nom et l'avatar du profil au lieu d'"Invité".
+- Mode invité : le cadenas du coin n'empiète plus sur la carte du joueur.
+
 ### 0.2.7-essai.21 · 2026-12-09
 
 - Fond du FullDMD : sur un écran FullDMD, une table sans vidéo ni image FullDMD reçoit un fond animé dans ses couleurs, autour des points du DMD du front-end, au lieu du noir. Le décor suit le thème de la table : espace, tempête, abysses, vitesse, scène, lumières, western, sortilège, ou circuit pour les autres. Le logo et le nom de la table s'affichent dans la plus grande marge, le décor naît des points à chaque nouvelle table et la bille part au lancement. Les points du DMD restent immobiles et lisibles. Menu système > Ma borne > DMD et LED > "Fond du FullDMD" : tables sans média FullDMD (par défaut), toutes les tables (le fond remplace aussi ton média FullDMD), ou aucun. Ton média FullDMD n'est jamais remplacé sans ce choix.

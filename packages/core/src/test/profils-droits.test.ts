@@ -180,3 +180,22 @@ test('droits : le pont des profils refuse les écritures sans droit de gestion',
     assert.equal(bridge.view()?.list.length, 2);
   }
 });
+
+test('droits (3c) : le Menu système reste ouvert à un Adulte, « Ma borne » lui demande le PIN du maître', async () => {
+  const adult = rightsFor('adulte');
+  // La porte du Menu système n'est jamais fermée à un Adulte (ni avec, ni sans le PIN du maître).
+  assert.equal(adult.rights.peut('menu.system'), true);
+  assert.equal(adult.rights.allows('menu.system'), true);
+  assert.ok(!MACHINE_DOORS.includes('menu.system'));
+  // « Ma borne » demande le PIN du maître ; une fois donné, elle s'ouvre.
+  assert.equal(entryAccess('adulte', 'borne', { masterGranted: false }), 'master');
+  let opened = 0;
+  adult.rights.askMaster(() => opened++);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(adult.asked, ['PIN du maître']);
+  assert.equal(opened, 1);
+  assert.equal(adult.rights.peut('menu.system'), true);
+  // L'Enfant et l'Invité, eux, restent hors du Menu système.
+  assert.equal(rightsFor('enfant').rights.peut('menu.system'), false);
+  assert.equal(rightsFor('invite', { invited: true }).rights.peut('menu.system'), false);
+});

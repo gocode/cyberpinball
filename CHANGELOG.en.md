@@ -13,6 +13,13 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.22 · 2026-12-09
+
+- Child profile (trial, multi-profile): closed sections and medallions stay visible, greyed out, with a padlock; opening one explains why and what stays open, with "Open with the master PIN".
+- Child profile: the "Network" setting is respected (friends only, or full); "none" cuts everything. The Jukebox, YouTube and Edge open the same explanation screen.
+- Child profile: parental control can hide tables per profile, and the player card shows the profile's name and avatar instead of "Guest".
+- Guest mode: the corner padlock no longer overlaps the player card.
+
 ### 0.2.7-essai.21 · 2026-12-09
 
 - FullDMD background: on a FullDMD screen, a table without a FullDMD video or image gets an animated background in its colours, around the dots of the menu DMD, instead of black. The scenery follows the table's theme: space, storm, abyss, speed, stage, lights, western, sorcery, or circuit for the others. The table's logo and name appear in the largest margin, the scenery grows out of the dots on each new table and the ball shoots off at launch. The DMD dots stay still and readable. System menu > My cabinet > DMD and LEDs > "FullDMD background": tables without FullDMD media (default), all tables (the background also replaces your FullDMD media), or none. Your FullDMD media is never replaced unless you choose so.
