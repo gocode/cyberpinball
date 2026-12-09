@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.25 · 2026-12-09
+
+- FullDMD: a FullDMD image or video filed under the "DMD" label (Agentic, for example) is now recognised by its shape. It is no longer replaced by Cyber Pinball's animated background, on the wheel or in game, and its DMD spot is found again: the dots sit in it in the menu, and the table's DMD is placed in it during play.
+
 ### 0.2.7-essai.24 · 2026-12-09
 
 - The dmdext DMD ("Virtual DMD" window) now opens on the cabinet's DMD screen with any VPX, including managed copies of VPX 10.6 and 10.7: the position inherited from DmdDevice.ini (the old PinUP Popper screen layout) sent it to the backglass. Only the window moves, during the game: no file or registry entry is changed, a DMD already on the DMD screen stays put, and the table's FullDMD frame is respected.

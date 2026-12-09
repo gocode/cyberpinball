@@ -11,7 +11,7 @@ import type { FileOp } from './fileops';
 import { t } from './i18n';
 import type { FullDmdBackdropMode } from './fulldmdbackdrop';
 import { IniDocument } from './ini';
-import { resolveRoleMedia, type ResolvedMedia } from './medias';
+import { isTableFullDmdMedia, resolveRoleMedia, type ResolvedMedia } from './medias';
 import type { Cabinet, DmdKind, Rect } from './model';
 import { pupVideosDir } from './pupdisabled';
 import { packDrawsDmd } from './puppack';
@@ -126,7 +126,7 @@ export function dressingMedia(entry: TableEntry, screen: DressScreen, root: stri
   return screen.dmdKind === 'fulldmd' ? dressableFile(resolveRoleMedia(entry, root, 'dmd', { cabinet })) : undefined;
 }
 
-const dressableFile = (r: ResolvedMedia) => (r.file && r.foundType === 'FullDMD' && r.source !== 'b2s' && r.source !== 'fallback' ? r.file : undefined);
+const dressableFile = (r: ResolvedMedia) => (isTableFullDmdMedia(r) ? r.file : undefined);
 
 export function tableDressing(entry: TableEntry, opts: DressOptions): TableDressing {
   const resolved = opts.screen.dmdKind === 'fulldmd' ? resolveRoleMedia(entry, opts.root, 'dmd', { cabinet: opts.cabinet }) : undefined;
@@ -135,7 +135,8 @@ export function tableDressing(entry: TableEntry, opts: DressOptions): TableDress
     dmdKind: opts.screen.dmdKind,
     placement: opts.screen.placement,
     zone: opts.screen.zone,
-    media: resolved?.file ? { file: resolved.file, type: resolved.foundType, source: resolved.source } : undefined,
+    // Le type d'après la forme du fichier : un FullDMD rangé en « (DMD) » est un FullDMD (isTableFullDmdMedia).
+    media: resolved?.file ? { file: resolved.file, type: resolved.shape ?? resolved.foundType, source: resolved.source } : undefined,
     frame: media ? opts.frameOf(media) : undefined,
     drawsDmd: opts.facts ? Boolean(opts.facts.drawsDmd) : undefined,
     b2sFullDmd: opts.b2sFullDmd,

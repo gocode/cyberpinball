@@ -7,6 +7,7 @@ import {
   MEDIA_TYPES,
   MediaDimensionCache,
   dmdAspectGap,
+  isTableFullDmdMedia,
   dmdMediaType,
   dmdTypeForRatio,
   mediaFileName,
@@ -447,6 +448,29 @@ test('afficheur : des deux, celui qui remplit le mieux l’écran du DMD, quel q
     assert.equal(resolveMedia(f.t2, f.root, 'DMD').foundType, 'DMD', `cas ${i}, type DMD`);
     fs.rmSync(f.root, { recursive: true });
   }
+});
+
+test('afficheur : un FullDMD de la table se reconnaît à sa forme, pas à son libellé', () => {
+  // Agentic (09/12/2026) : son image FullDMD, cadre de DMD compris, rangée en « (DMD) » 16:9 ; le
+  // front-end la prenait pour « pas de média FullDMD » et posait le fond animé dessus, roue et partie.
+  const wide = cabinet({ width: 1920, height: 1080 });
+  const f = fixture();
+  f.put(`(DMD) ${T2}.png`, png(1920, 1080));
+  const r = resolveRoleMedia(f.t2, f.root, 'dmd', { cabinet: wide });
+  assert.deepEqual([r.foundType, r.shape], ['DMD', 'FullDMD'], 'le libellé reste celui du nom de fichier');
+  assert.equal(isTableFullDmdMedia(r), true);
+  assert.equal(resolveRoleMedia(f.t2, f.root, 'dmd', { cabinet: wide, dimensions: new MediaDimensionCache(undefined) }).shape, 'FullDMD', 'avec le cache');
+  // Un vrai DMD 4:1 montré sur l'écran FullDMD n'en est pas un, même rangé en « (FullDMD) ».
+  fs.rmSync(path.join(f.medias, `(DMD) ${T2}.png`));
+  f.put(`(FullDMD) ${T2}.png`, png(1024, 256));
+  assert.equal(isTableFullDmdMedia(resolveRoleMedia(f.t2, f.root, 'dmd', { cabinet: wide })), false);
+  // Illisible : le libellé décide, comme avant.
+  f.put(`(FullDMD) ${T2}.png`, Buffer.from('rien'));
+  assert.equal(isTableFullDmdMedia(resolveRoleMedia(f.t2, f.root, 'dmd', { cabinet: wide })), true);
+  // Jamais l'image du .directb2s ni l'affichage par défaut.
+  assert.equal(isTableFullDmdMedia({ file: 'x.png', foundType: 'FullDMD', shape: 'FullDMD', source: 'b2s' }), false);
+  assert.equal(isTableFullDmdMedia({ foundType: 'FullDMD', source: 'fallback' }), false);
+  fs.rmSync(f.root, { recursive: true });
 });
 
 test('afficheur : jamais un fichier plus loin des proportions de l’écran que l’autre (invariant)', () => {

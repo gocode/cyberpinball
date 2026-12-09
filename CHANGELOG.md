@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.25 · 2026-12-09
+
+- FullDMD : une image ou une vidéo FullDMD rangée sous le libellé « DMD » (Agentic, par exemple) est maintenant reconnue à sa forme. Elle n'est plus remplacée par le fond animé de Cyber Pinball, ni sur la roue ni en partie, et son emplacement de DMD est de nouveau trouvé : les points s'y posent au menu, et le DMD de la table s'y place en partie.
+
 ### 0.2.7-essai.24 · 2026-12-09
 
 - Le DMD de dmdext (fenêtre « Virtual DMD ») s'ouvre sur l'écran DMD de la borne avec tout VPX, y compris les copies gérées de VPX 10.6 et 10.7 : la place héritée de DmdDevice.ini (ancienne disposition des écrans de PinUP Popper) l'envoyait sur le fronton. Seule la fenêtre bouge, pendant la partie : aucun fichier ni registre n'est modifié, un DMD déjà sur l'écran DMD ne bouge pas, et le cadre FullDMD de la table est respecté.
