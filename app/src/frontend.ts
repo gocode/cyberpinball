@@ -286,6 +286,8 @@ import {
   liveDmdArea,
   menuDmdShowsMedia,
   menuDmdAutoHidden,
+  createVpxDmdSilence,
+  vpxDmdWindowState,
   fullDmdBackdropShown,
   isTableFullDmdMedia,
   readHostSettings,
@@ -8007,6 +8009,25 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
           log: (line) => console.log(line),
         })
       : undefined;
+  // Table qui n'envoie aucun DMD (sans ROM ni FlexDMD : Dark Princess) : la fenêtre du DMD de VPX reste vide,
+  // la bande du fond reprend le DMD de Cyber Pinball (liveDmdOn) plutôt qu'une grille de points éteints.
+  const vpxDmdSilence = createVpxDmdSilence();
+  const vpxDmdWatch =
+    backdropGame && simulated === undefined
+      ? setInterval(() => {
+          let w: WindowInfo | undefined;
+          try {
+            w = listWindows((x) => x.pid === game.pid && x.title === 'Visual Pinball Score View')[0];
+          } catch {
+            w = undefined;
+          }
+          const vpxState = vpxDmdWindowState(observedDisplays().map((d) => d.bounds), w);
+          if (!vpxDmdSilence.tick(vpxState, Date.now())) return;
+          vpxDmdSilent = vpxDmdSilence.silent();
+          console.log(`Fond FullDMD de la partie (${table.id}) : ${vpxDmdSilent ? `DMD de VPX ${vpxState === 'none' ? 'sans fenêtre' : 'vide'} (la table n'envoie pas de DMD), la bande montre le DMD de Cyber Pinball` : 'la table dessine son DMD, la bande lui revient'}.`); // i18n-ignore : journal
+          broadcast();
+        }, 1000)
+      : undefined;
   const dofTapEnv = ledTap ? { env: ledTap.env } : {};
   // vpinball.log dit si PinMAME a vraiment démarré : une table crue à ROM qui ne le lance pas passe aux effets
   // sans ROM, une table crue sans ROM qui le lance rend le port à DOF ; le constat est gardé pour la table.
@@ -8233,6 +8254,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   stopOtherExit?.();
   pinmameWatch?.stop();
   backdropGame?.stop();
+  if (vpxDmdWatch) clearInterval(vpxDmdWatch);
+  vpxDmdSilent = false;
   if (dofTap) dofTap.stop();
   else if (ledTap) fs.rmSync(ledTap.file, { force: true });
   dayDof(() => dofReplace.afterGame());
@@ -8741,6 +8764,8 @@ function showRecording(outcome: RecordingOutcome): void {
 let playing: TableEntry | undefined;
 /** Habillage FullDMD de la partie en cours (fulldmd.ts) : l'écran du DMD le garde autour du DMD de VPX. */
 let dressing: TableDressing | undefined;
+/** La fenêtre du DMD de VPX reste vide pendant la partie : la bande du fond montre le DMD de Cyber Pinball (liveDmdOn). */
+let vpxDmdSilent = false;
 /** Fenêtres annexes de VPX vues réduites pendant cette partie (signalées une fois chacune, minimizedVpxWindows). */
 let minimizedSeen = new Set<string>();
 /** Le DMD de VPX a déjà été vu sur l'habillage pendant cette partie (signalé une fois). */
@@ -9817,7 +9842,8 @@ function soundView() {
 // DMD « classique » (une LED ne joue pas de vidéo) ; la fenêtre de l'écran du DMD, seulement en vivant.
 const liveDmd = new LiveDmd({
   send: (shot) => {
-    if (menuDmdServer().showsMenu()) menuDmdServer().send(shot.dots, menuDmdColor(), shot.rgb);
+    // En partie (table sans DMD, vpxDmdSilent), le DMD réel reste à VPX : seule la bande du fond reçoit les points.
+    if (menuDmdServer().showsMenu() && state.phase !== 'playing') menuDmdServer().send(shot.dots, menuDmdColor(), shot.rgb);
     if (!liveDmdOn()) return;
     const win = dmdWindow();
     if (win && !win.isDestroyed()) win.webContents.send('dmd', shot);
@@ -9856,7 +9882,9 @@ function dmdWindow(): BrowserWindow | undefined {
 
 /** Le DMD vivant se montre : réglé ainsi, un écran du DMD, ni partie ni mode bureau. */
 function liveDmdOn(): boolean {
-  return (mediaSettings.dmd === 'live' || jukeboxDmd() || rootAccess.isOpen()) && Boolean(dmdWindow()) && state.phase !== 'playing' && state.phase !== 'intro' && !desktop.active;
+  // En partie, seulement si la table n'envoie aucun DMD dans la bande du fond (vpxDmdSilent).
+  const playing = state.phase === 'playing' && !(vpxDmdSilent && dressing?.plan.dressed && dressing.plan.backdrop);
+  return (mediaSettings.dmd === 'live' || jukeboxDmd() || rootAccess.isOpen() || vpxDmdSilent) && Boolean(dmdWindow()) && !playing && state.phase !== 'intro' && !desktop.active;
 }
 
 /** Le DMD est au Juke-box : son médaillon choisi dans la roue, ou le lecteur ouvert (points même en DMD classique). */
@@ -9942,8 +9970,13 @@ function liveDmdView(role: RoleId): { area: ReturnType<typeof liveDmdArea>; fram
   // pas une bande 4:1 entre deux aplats noirs (revue du directeur artistique, 27/10/2026).
   if (!table && menuDmdKind === 'fulldmd' && state.phase !== 'loading') return undefined;
   const auto = autoDmdPlace(table)!;
-  // Chargement : l'animation du lancement se montre toujours, à la place automatique.
-  if (!table || state.phase === 'loading') return { area: auto.zone, framed: menuDmdShowsMedia(auto), ...backdropFor(table, auto, false) };
+  if (!table) return { area: auto.zone, framed: menuDmdShowsMedia(auto), ...backdropFor(table, auto, false) };
+  // Chargement : l'animation du lancement se montre toujours, même DMD masqué sur la roue, mais à la place
+  // réglée pour la table sur la roue (Agentic : elle partait à la place automatique, PinCab 09/12/2026).
+  if (state.phase === 'loading') {
+    const { aspect: _aspect, ...area } = menuDmd.spot(table, auto, false).zone;
+    return { area, framed: menuDmdShowsMedia(auto), ...backdropFor(table, auto, false) };
+  }
   // Sur la roue, un média FullDMD sans emplacement de DMD se voit seul (auto.autoHidden), sauf réglage de la table.
   const spot = menuDmd.spot(table, auto, state.phase === 'library');
   const { aspect: _aspect, ...area } = spot.zone;

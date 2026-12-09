@@ -168,6 +168,35 @@ export function vpxDmdWindowState(displays: readonly Rect[], vpx: { rect: Rect; 
   return vpx.visible ? 'shown' : 'empty';
 }
 
+/** Délai avant de tenir le DMD de VPX pour muet : le chargement de la table ouvre sa fenêtre vide. */
+export const VPX_DMD_SILENT_MS = 12_000;
+
+/**
+ * DMD de VPX muet pendant la partie : sa fenêtre manque ou reste vide (`none`, `empty`) depuis
+ * `after` ms. La table n'envoie aucun DMD (table sans ROM ni FlexDMD : Dark Princess, PinCab
+ * 09/12/2026) : la bande du fond de Cyber Pinball, réservée au DMD de VPX, restait une grille de
+ * points éteints. Muet, elle reprend le DMD de Cyber Pinball. `parked` (masqué par le joueur) et
+ * `shown` ne sont jamais muets. `tick` dit si l'état a changé.
+ */
+export function createVpxDmdSilence(after = VPX_DMD_SILENT_MS): { tick(state: ReturnType<typeof vpxDmdWindowState>, now: number): boolean; silent(): boolean } {
+  let since: number | undefined;
+  let silent = false;
+  return {
+    tick(state, now) {
+      const was = silent;
+      if (state === 'none' || state === 'empty') {
+        since ??= now;
+        silent = now - since >= after;
+      } else {
+        since = undefined;
+        silent = false;
+      }
+      return silent !== was;
+    },
+    silent: () => silent,
+  };
+}
+
 export interface DmdIniUpdate {
   /** Nouveau contenu du .ini ; undefined : rien à écrire ; '' : le fichier n'a plus rien. */
   content?: string;

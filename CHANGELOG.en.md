@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.26 · 2026-12-09
+
+- Animated FullDMD background in game: a table that sends no DMD (no ROM nor FlexDMD, like Dark Princess) left the DMD band empty, a grid of unlit dots. After a few seconds without a VPX image, the band shows the Cyber Pinball DMD (title, high scores); it returns to the VPX DMD as soon as the table draws one.
+- Loading a table: the DMD sits where you placed it on the wheel for that table, instead of going back to the automatic spot.
+
 ### 0.2.7-essai.25 · 2026-12-09
 
 - FullDMD: a FullDMD image or video filed under the "DMD" label (Agentic, for example) is now recognised by its shape. It is no longer replaced by Cyber Pinball's animated background, on the wheel or in game, and its DMD spot is found again: the dots sit in it in the menu, and the table's DMD is placed in it during play.
