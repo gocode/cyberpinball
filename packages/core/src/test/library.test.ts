@@ -345,11 +345,10 @@ test('import : un sous-dossier inconnu du paquet garde sa place à côté de la 
     'Data/sprites/logo.png',
     'Extras/police.fnt',
     'Goonies (VPW 2021).vpx',
-    'carte.png',
     'lisez-moi.txt',
   ]);
-  // Hors du dossier de la table dans le paquet : rangé à la racine, et dit.
-  assert.ok(table!.warnings.some((w) => w.includes('carte.png') && w.includes('Ailleurs')));
+  // Hors du dossier de la table dans le paquet : jamais versé à plat à la racine (pup-patch.test.ts), et dit.
+  assert.ok(table!.warnings.some((w) => w.includes('Ailleurs') && w.includes('pas importés')));
   fs.rmSync(root, { recursive: true });
 });
 

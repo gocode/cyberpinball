@@ -55,6 +55,7 @@ import {
   enablePupSwitch,
   expectedPackNames,
   findPackRoot,
+  isPlaceholderPackName,
   isVisible,
   packDrawsDmd,
   packScreens,
@@ -87,6 +88,7 @@ import {
   isJunkName,
 } from './puppack';
 import { pupLayout } from './pup-layout';
+import { NOT_A_PLAYLIST, pupScriptCalls } from './pup-medias-absents';
 import { addCaptureWatch, backgroundTriggers, captureBlock, captureSettings, captureWatchLines, readCaptures, sameCapture, type CaptureBlocker } from './pupcapture';
 import { buildScriptPatch, ownCapture, readScriptPatch, scriptPatchState, type ScriptPatchState } from './scriptpatch';
 import { applyCompatFixes, compatFixesApplicable, compatFixesApplied, compatFixesForStop, compatFixesFound, compatFixesFromLog, vpmInitCallCount, vrRoomFlags, type CompatFix } from './scriptcompat';
@@ -2175,6 +2177,70 @@ function pupSwitchFinding(entry: TableEntry, pack: string, offs: PupSwitch[], ov
 }
 
 /**
+ * Packs of the folder that have every playlist the script plays (PuPlayer.playlistplay / playlistplayex, a literal
+ * folder name): the one to load in place of a name that nothing bears. A playlist counts when its folder is
+ * in the pack and holds a file. `best`: the richest incomplete pack, to say how far it goes. Without a
+ * readable script, or without a playlist played, nothing is known: no candidate.
+ */
+function pupRepointCandidates(entry: TableEntry, packs: string[], pupvideos: string, nested: Set<string>): { full: string[]; best?: { pack: string; found: number }; played: number } | undefined {
+  const source = readVpxScript(entry.file);
+  if (source === undefined) return undefined;
+  const played = [...new Set(pupScriptCalls(source).filter((c) => c.kind === 'play' && !NOT_A_PLAYLIST.test(c.folder)).map((c) => c.folder.trim().toLowerCase()))];
+  if (!played.length) return undefined;
+  const full: string[] = [];
+  let best: { pack: string; found: number } | undefined;
+  for (const pack of packs) {
+    if (nested.has(pack)) continue;
+    const dir = path.join(pupvideos, pack);
+    const root = findPackRoot(dir) ?? dir;
+    const folders = listDirs(root);
+    const found = played.filter((name) => {
+      const real = folders.find((d) => d.toLowerCase() === name);
+      return real !== undefined && packHasFiles(path.join(root, real));
+    }).length;
+    if (found === played.length) full.push(pack);
+    else if (found > 0 && (!best || found > best.found)) best = { pack, found };
+  }
+  return { full, ...(best ? { best } : {}), played: played.length };
+}
+
+/**
+ * The script's pack name pointed at `pack` in Cyber Pinball's .vbs (PupLoader.replaces). Only a .vbs
+ * of ours, or none yet: a .vbs from elsewhere, or to rebuild, is not written over. Without the table
+ * script (protected), or with a name that is no longer in it, there is nothing to offer.
+ */
+function pupRepointFix(entry: TableEntry, override: Override | undefined, wanted: string, pack: string): Finding['fix'] {
+  if (override && override.state.kind !== 'ours') return undefined;
+  const embedded = readVpxScript(entry.file);
+  if (embedded === undefined) return undefined;
+  const own = ownParts(override);
+  const loader: PupLoader = { pack, replaces: wanted };
+  const content = buildScriptPatch(embedded, own.switches, loader, own.capture, own.compat, own.prewarm) ?? buildScriptPatch(embedded, own.switches, loader, undefined, own.compat, own.prewarm);
+  if (content === undefined) return undefined;
+  const target = override?.file ?? path.join(entry.folder, `${path.basename(entry.file).replace(/\.vpx$/i, '')}.vbs`);
+  return { label: t('Charger « {pack} » à la place de « {name} » (dans {file})', { pack, name: wanted, file: path.basename(target) }), ops: [{ op: 'write', path: target, content, encoding: 'latin1' }] };
+}
+
+/**
+ * Our .vbs still points the script's pack name at another pack, but the pack the script asks for is in
+ * the folder now: rebuilt without the redirection (to the recycle bin if it held nothing else).
+ */
+function pupRepointObsoleteFinding(entry: TableEntry, pack: string, override: Override): Finding {
+  const file = path.basename(override.file);
+  const embedded = readVpxScript(entry.file);
+  const own = ownParts(override);
+  const content = embedded !== undefined ? buildScriptPatch(embedded, own.switches, undefined, own.capture, own.compat, own.prewarm) ?? buildScriptPatch(embedded, own.switches, undefined, undefined, own.compat, own.prewarm) : undefined;
+  const keeps = own.switches.length > 0 || own.compat.length > 0 || own.prewarm !== undefined || own.capture !== undefined;
+  return {
+    code: 'pupMissing',
+    severity: 'warning',
+    title: t('PuP-Pack redirigé, alors que celui du script est là'),
+    detail: t('{file} charge pupvideos\\{pack} à la place du pack que le script demande, mais ce dernier est maintenant dans le dossier : Cyber Pinball refait {file} avant la partie, sans la redirection.', { file, pack }),
+    fix: content !== undefined && keeps ? { label: t('Refaire {file} sans la redirection', { file }), ops: [{ op: 'write', path: override.file, content, encoding: 'latin1' }] } : { label: t('Mettre {file} à la corbeille', { file }), ops: [{ op: 'trash', path: override.file }] },
+  };
+}
+
+/**
  * The pack that neither the script nor the ROM launch, launched by Cyber Pinball's .vbs: the table
  * script copied, plus the launch at the start of <table>_Init (addPupLoader). A .vbs from
  * elsewhere gets the launch in this very file. `previous`: name under which our .vbs launches the
@@ -2282,7 +2348,7 @@ function pupCaptureFinding(entry: TableEntry, pack: string, root: string, overri
   const code = scriptCode(source);
   // The triggers go to the object that launched the pack: the one of Cyber Pinball's .vbs (already there,
   // or set with the recognition), otherwise the one the script creates.
-  const ours = loaderNeeded || own.loader !== undefined || /\bsub\s+CyberPinball_PuPStart\b/i.test(code);
+  const ours = loaderNeeded || (own.loader !== undefined && own.loader.replaces === undefined) || /\bsub\s+CyberPinball_PuPStart\b/i.test(code);
   const settings = captureSettings(code, pack, root, ours ? 'CyberPinball_PuP' : undefined);
   if ('blocker' in settings) return unseen(settings.blocker);
   if (settings.src === 'spa') params.dmd = 'VPinSPA';
@@ -2297,7 +2363,7 @@ function pupCaptureFinding(entry: TableEntry, pack: string, root: string, overri
   else {
     const table = readVpxTableName(entry.file);
     // The launch follows the pack recognised: an old launch keeps its place but takes today's name.
-    const loader = own.loader || loaderNeeded ? (table ? { pack, table } : { pack }) : undefined;
+    const loader = own.loader?.replaces !== undefined ? own.loader : own.loader || loaderNeeded ? (table ? { pack, table } : { pack }) : undefined;
     content = buildScriptPatch(source, own.switches, loader, block, own.compat, own.prewarm);
   }
   if (!content) return unseen('timer');
@@ -2414,7 +2480,11 @@ function checkPup(entry: TableEntry, context: DoctorContext, override?: Override
   const expected = expectedPackNames(facts);
   if (loader && !expected.length && othersKnown && packs.length === 1) expected.push(packs[0]!);
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-  const matching = packs.filter((p) => expected.some((e) => same(e, p)));
+  const named = packs.filter((p) => expected.some((e) => same(e, p)));
+  // Our .vbs may have pointed the name the script gives at another pack of the folder (pupRepointFix): that pack is the one played.
+  const repoint = override?.state.kind === 'ours' ? override.state.patch.loader : undefined;
+  const repointed = repoint?.replaces !== undefined && expected.some((e) => same(e, repoint.replaces!)) ? packs.find((p) => same(p, repoint.pack)) : undefined;
+  const matching = named.length ? named : repointed ? [repointed] : [];
   // A pack expected by another version in the folder is neither orphaned nor to be renamed.
   const others = packs.filter((p) => !matching.includes(p) && !(ctx.otherPackNames ?? []).some((n) => same(n, p)));
   const pupvideos = pupDir ?? path.join(folder, PUP_FOLDER);
@@ -2443,10 +2513,18 @@ function checkPup(entry: TableEntry, context: DoctorContext, override?: Override
     });
   }
 
+  // The pack the script asks for is there now: the redirection written by Cyber Pinball is no longer wanted.
+  if (repoint?.replaces !== undefined && named.length) findings.push(pupRepointObsoleteFinding(entry, repoint.pack, override!));
+
   // Pack not found: nothing bears the name the plugin looks for.
   if (facts && expected.length && !matching.length) {
     const wanted = expected[0]!;
     const candidate = othersKnown && others.length === 1 ? others[0] : undefined;
+    // No pack under the requested name and no orphan to rename: a pack of the folder that has every playlist the script
+    // plays is loaded in its place, by the .vbs (never by moving it: another table may name it).
+    const redirect = !candidate && facts.pup?.packNames[0] !== undefined && same(facts.pup.packNames[0], wanted) && !facts.pup.disabledBy ? pupRepointCandidates(entry, packs, pupvideos, nested) : undefined;
+    const redirectTo = redirect?.full.length === 1 ? redirect.full[0] : undefined;
+    const redirectFix = redirectTo ? pupRepointFix(entry, override, wanted, redirectTo) : undefined;
     // The option recorded for the pack follows it under its new name.
     const memory = candidate ? pupMemory(entry.info, candidate) : undefined;
     const keep: FileOp[] = candidate && memory && fs.existsSync(entry.infoFile) ? [{ op: 'write', path: entry.infoFile, content: JSON.stringify(renamePupMemory(entry.info, candidate, wanted), null, 2) + '\n' }] : [];
@@ -2461,19 +2539,29 @@ function checkPup(entry: TableEntry, context: DoctorContext, override?: Override
           ? t('Le script ne lance pas ce pack : il est fait pour PinUP Player, qui le cherchait sous le nom du jeu pour B2S Server, pupvideos\\{name}. Cyber Pinball le lance sous ce nom.', { name: wanted })
           : t('Le plugin PUP cherche {paths} à côté de la table.', { paths: formatList(expected.map((e) => `pupvideos\\${e}`), 'or') }),
         ...(emptyWanted.length ? [t('pupvideos\\{name} existe mais ne contient aucun fichier : le pack n’y a jamais été copié, ou il a été vidé.', { name: emptyWanted[0]! })] : []),
+        isPlaceholderPackName(wanted) ? t('« {name} » est le nom d’exemple du modèle de script, laissé tel quel par l’auteur : aucun dossier ne le porte jamais.', { name: wanted }) : '',
         candidate
           ? t('« {name} » ne sera pas chargé sous ce nom.', { name: candidate })
           : packs.length
             ? t('Présents : {list}.', { list: packs.join(', ') })
             : t('Ajoute le pack avec « Ajouter une table » : il sera rangé et nommé comme il faut.'),
-        t('La table se joue sans ses vidéos.'),
-      ].join(' '),
-      fix: candidate
+        ...(redirectFix
+          ? [t('« {name} » a toutes les playlists que le script joue ({n}) : Cyber Pinball le charge à la place, dans le .vbs de la table, sans rien déplacer ni renommer.', { name: redirectTo!, n: redirect!.played })]
+          : redirect?.full.length
+            ? [t('Plusieurs packs ont toutes les playlists que le script joue : {list}. Cyber Pinball ne choisit pas à ta place.', { list: redirect.full.map(quote).join(', ') })]
+            : redirect?.best
+              ? [t('« {name} » n’a que {found} des {n} playlists que le script joue : pas assez pour le charger d’office.', { name: redirect.best.pack, found: redirect.best.found, n: redirect.played })]
+              : []),
+        redirectFix ? '' : t('La table se joue sans ses vidéos.'),
+      ]
+        .filter(Boolean)
+        .join(' '),
+      fix: redirectFix ?? (candidate
         ? {
             label: t('Renommer « {from} » en « {to} »', { from: candidate, to: wanted }),
             ops: [...emptyWanted.map((p): FileOp => ({ op: 'trash', path: path.join(pupvideos, p) })), { op: 'move', from: path.join(pupvideos, candidate), to: path.join(pupvideos, wanted) }, ...keep],
           }
-        : undefined,
+        : undefined),
     });
   } else if (loader && !expected.length && othersKnown && others.length) {
     // Safeguard: a pack present that nobody will ever name to the plugin does not go by silently

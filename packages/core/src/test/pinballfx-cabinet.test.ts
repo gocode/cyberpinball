@@ -299,6 +299,55 @@ test('pont, mode borne : la table reprend le clavier avant l’appui et au contr
   assert.equal(focused, false, 'Future Pinball garde sa fenêtre');
 });
 
+test('pont, diagnostic du premier plan : mêmes touches avec et sans, une ligne par fenêtre nouvelle, dix au plus', async (t) => {
+  const zen = require(path.join(REPO_ROOT, 'app', 'dist', 'zen-keys.js')) as ZenKeysModule & { FOREGROUND_REPORT_MAX: number };
+  const logs: string[] = [];
+  t.mock.method(console, 'log', (line: string) => logs.push(line));
+  const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+  const buttons = { buttons: { leftFlipper: JOY(1), rightFlipper: JOY(2), start: 'Digit1', exit: 'Escape', credit: 'Digit5', plunger: 'Enter' } };
+  // Scénario : appuis retenus devant diverses fenêtres, puis jeu au premier plan, puis encore retenus.
+  const front: number[] = [7, 7, 8, 7, 42, 42, 9, 9];
+  const play = async (report: boolean) => {
+    const sent: string[] = [];
+    let listener: ((code: string, down: boolean) => void) | undefined;
+    let step = 0;
+    let reads = 0;
+    const system: Parameters<ZenKeysModule['bridgeZenKeys']>[2] & { foregroundReport?: () => { handle: bigint; describe(): string } | undefined } = {
+      foregroundPid: () => front[step],
+      key: (vk, down) => sent.push(`touche ${vk} ${down}`),
+      watch: (l) => ((listener = l), () => undefined),
+      ...(report ? { foregroundReport: () => (reads++, { handle: BigInt(front[step]!), describe: () => `fenêtre ${front[step]}` }) } : {}),
+    };
+    const stop = zen.bridgeZenKeys(buttons, () => 42, system, 'pinballfx');
+    for (step = 0; step < front.length; step++) {
+      listener!(JOY(1), true);
+      listener!(JOY(1), false);
+      await settle();
+    }
+    stop();
+    return { sent, reads };
+  };
+  const without = await play(false);
+  logs.length = 0;
+  const withReport = await play(true);
+  assert.deepEqual(withReport.sent, without.sent, 'mêmes touches envoyées');
+  const reportLines = logs.filter((l) => l.includes('appui gardé'));
+  assert.equal(reportLines.length, 4, 'fenêtres 7, 8, 7 (changée), 9 : une ligne à chaque changement, aucune pour la même');
+  assert.match(logs.at(-1)!, /^Jeu de Zen : 2 appui\(s\) de bouton envoyé\(s\) au jeu, 6 gardé\(s\) \(jeu pas au premier plan\)\.$/, 'résumé inchangé');
+
+  // Limite : jamais plus de FOREGROUND_REPORT_MAX lignes par partie.
+  logs.length = 0;
+  let listener: ((code: string, down: boolean) => void) | undefined;
+  let n = 0;
+  const stop = zen.bridgeZenKeys(buttons, () => 42, { foregroundPid: () => 1, key: () => undefined, watch: (l) => ((listener = l), () => undefined), foregroundReport: () => ({ handle: BigInt(++n), describe: () => 'x' }) } as Parameters<ZenKeysModule['bridgeZenKeys']>[2], 'pinballfx');
+  for (let i = 0; i < 50; i++) {
+    listener!(JOY(1), true);
+    await settle();
+  }
+  stop();
+  assert.equal(logs.filter((l) => l.includes('appui gardé')).length, zen.FOREGROUND_REPORT_MAX);
+});
+
 test('pont, borne au clavier dans FX3 : Maj lue par sondage, flèche envoyée en plus, jamais Maj ni en double', () => {
   const zen = require(path.join(REPO_ROOT, 'app', 'dist', 'zen-keys.js')) as ZenKeysModule;
   const held = new Set<number>();

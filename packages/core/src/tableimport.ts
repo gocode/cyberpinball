@@ -51,6 +51,7 @@ import { compatFixesApplicable, compatFixesFound } from './scriptcompat';
 import { scriptCode } from './vbscript';
 import { readVpxScript } from './vpxinfo';
 import { disabledPacks, PUP_DISABLED_FOLDER, PUP_FOLDER } from './pupdisabled';
+import { installedPacks, patchedPack, type InstalledPack } from './puppatch';
 import { distinctGames, folderVersions, identityOfName, identityOfNames, inheritedParts, namedLike, versionFolderName, type GameIdentity } from './tableversions';
 
 export interface ImportSource {
@@ -355,6 +356,8 @@ interface Item {
   unpacked: boolean;
   /** .vpx this element belongs to (ImportSource.owner). */
   owner?: string;
+  /** Patch of a pack installed in the chosen table (puppatch.ts): merged into it, tree included. */
+  patchOf?: { name: string; home: string };
 }
 
 interface RomItem {
@@ -401,7 +404,9 @@ export function planImport(sources: ImportSource[], opts: PlanOptions): ImportPl
     wanted: uniqueNames([...[...(opts.scripts?.values() ?? [])].flatMap((f) => f.roms), ...(opts.existing ?? []).flatMap((k) => k.roms)]),
     known: knownRoms(opts.vps),
   };
-  sources.forEach((src, pkg) => collect(src, pkg, items, ignored, dmdFolders, hints));
+  // Packs of the chosen table: a folder of the import that completes one is merged into it.
+  const packs = opts.target ? installedPacks(opts.target) : [];
+  sources.forEach((src, pkg) => collect(src, pkg, items, ignored, dmdFolders, hints, packs));
 
   const packages = sources.map((src) => ({ name: src.label ?? path.basename(src.path), isPack: src.unpacked || isDir(src.path) }));
   let games = groupGames(items.filter((i) => i.kind === 'table'), items, packages, opts);
@@ -613,7 +618,7 @@ export function applyRomImport(rom: RomImport, ctx: ImportContext): void {
   }
 }
 
-function collect(src: ImportSource, pkg: number, items: Item[], ignored: string[], dmdFolders: string[], hints: RomHints): void {
+function collect(src: ImportSource, pkg: number, items: Item[], ignored: string[], dmdFolders: string[], hints: RomHints, packs: InstalledPack[] = []): void {
   const label = src.label ?? path.basename(src.path);
   const unpacked = Boolean(src.unpacked);
   const owner = { ...(src.owner ? { owner: src.owner } : {}), ...(src.link && src.mode === 'copy' ? { link: true } : {}) };
@@ -632,6 +637,8 @@ function collect(src: ImportSource, pkg: number, items: Item[], ignored: string[
   };
   const pushRom = (p: string, parents: string[], source: string, rom: RomItem) =>
     items.push({ path: p, isDir: true, kind: 'rom', parents, pkg, source, mode: src.mode, unpacked, ...owner, rom });
+  const pushPatch = (p: string, parents: string[], source: string, pack: InstalledPack) =>
+    items.push({ path: p, isDir: true, kind: 'pup', parents, pkg, source, mode: src.mode, unpacked, ...owner, patchOf: { name: pack.name, home: pack.home } });
   // Folders above a selection ("…\POPMedia\Visual Pinball X\Wheel"): they say how to read the media.
   const above = src.unpacked ? [] : path.resolve(src.path).split(/[\\/]+/).filter(Boolean).slice(0, -1);
   if (!isDir(src.path)) {
@@ -642,8 +649,14 @@ function collect(src: ImportSource, pkg: number, items: Item[], ignored: string[
     push(src.path, false, media ? 'media' : classifyFile(name), [], label, media);
     return;
   }
+  // The whole import completes a pack of the chosen table: named like it, or with its subfolders.
+  const patch = patchedPack(src.path, packs, { name: src.unpacked ? label.replace(/\.(zip|7z|rar)$/i, '') : path.basename(src.path), byLayout: true });
+  if (patch) {
+    pushPatch(src.path, [], label, patch);
+    return;
+  }
   const isDmdFolder = (name: string) => dmdFolders.some((d) => d.toLowerCase() === name.toLowerCase());
-  const start = src.unpacked || isDmdFolder(path.basename(src.path)) ? undefined : mediaFolder(path.basename(src.path), above);
+  const start =src.unpacked || isDmdFolder(path.basename(src.path)) ? undefined : mediaFolder(path.basename(src.path), above);
   // The folder above counts: "PUPVideos\TheMatrix", "VPinMAME\altsound\t2_l8" chosen alone.
   const own = src.unpacked || start ? undefined : classifyDir(path.basename(src.path), src.path, above.slice(-1), dmdFolders);
   const context = src.unpacked ? [] : [...above, path.basename(src.path)];
@@ -671,6 +684,11 @@ function collect(src: ImportSource, pkg: number, items: Item[], ignored: string[
       const source = [label, ...parents, dirent.name].join(' › ');
       if (excluded(p)) continue;
       if (dirent.isDirectory()) {
+        const patch = folder ? undefined : patchedPack(p, packs);
+        if (patch) {
+          pushPatch(p, parents, source, patch);
+          continue;
+        }
         const inner = folder
           ? mediaSubFolder(folder, dirent.name)
           : isDmdFolder(dirent.name)
@@ -1000,16 +1018,20 @@ function buildTablePlan(game: Game, opts: PlanOptions, linkedRoms: string[] = []
   };
   // A file without a known place keeps its position relative to the .vpx of its package:
   // a subfolder that the script loads (images, sounds, DMD) is not emptied into the root.
-  const keepPlace = (item: Item, name: string): string => {
+  // Without a .vpx to place it, a file from a subfolder stays where it is: emptied flat into the table,
+  // the 257 videos of a PuP-Pack patch lost their tree (and the ones of the same name, their place).
+  const keepPlace = (item: Item, name: string): string | undefined => {
     const home = game.vpx
       .filter((v) => v.pkg === item.pkg && v.parents.length <= item.parents.length && v.parents.every((p, i) => p.toLowerCase() === item.parents[i]!.toLowerCase()))
       .sort((a, b) => b.parents.length - a.parents.length)[0];
     if (home) return path.join(...item.parents.slice(home.parents.length), name);
     if (item.parents.length) {
-      warnings.push(t('« {name} » était dans « {folder} » : il est rangé à la racine de la table. Si la table ne le trouve pas, range-le à la main.', { name, folder: item.parents.join('\\') }));
+      unplaced.push(item.parents.join('\\'));
+      return undefined;
     }
     return name;
   };
+  const unplaced: string[] = [];
 
   // The .info is named like the folder: it applies to all the versions.
   const infoFile = path.join(game.folder, `${game.folderName}.info`);
@@ -1062,7 +1084,14 @@ function buildTablePlan(game: Game, opts: PlanOptions, linkedRoms: string[] = []
         break;
       }
       case 'pup':
-        planPack(item, game, opts, info, add);
+        if (item.patchOf) {
+          // Patch: merged into the installed pack, its files replace those of the same name (to the recycle bin).
+          const step = add(item, path.join(item.patchOf.home, item.patchOf.name));
+          if (step) {
+            step.replaces = true;
+            warnings.push(t('{source} complète le PuP-Pack « {pack} » : ses fichiers y remplacent ceux du même nom, dossiers compris.', { source: item.source, pack: item.patchOf.name }));
+          }
+        } else planPack(item, game, opts, info, add);
         break;
       case 'altsound':
         add(item, path.join('altsound', name));
@@ -1109,13 +1138,21 @@ function buildTablePlan(game: Game, opts: PlanOptions, linkedRoms: string[] = []
       case 'user':
         add(item, 'user');
         break;
-      case 'dmdFolder':
+      case 'dmdFolder': {
         // The script loads a precise name: a folder named otherwise ("GooniesDMD") takes this name.
-        add(item, item.isDir && game.dmdFolders.length === 1 ? game.dmdFolders[0]! : keepPlace(item, name));
+        const target = item.isDir && game.dmdFolders.length === 1 ? game.dmdFolders[0]! : keepPlace(item, name);
+        if (target) add(item, target);
         break;
-      default:
-        add(item, keepPlace(item, name));
+      }
+      default: {
+        const target = keepPlace(item, name);
+        if (target) add(item, target);
+      }
     }
+  }
+  // One line per folder left out, not one per file.
+  for (const [folder, count] of countBy(unplaced)) {
+    warnings.push(t('{count} fichier(s) de « {folder} » sans place connue dans la table : ils ne sont pas importés, plutôt que versés à plat dans son dossier.', { count, folder }));
   }
 
   // Media: one per type (all the pages of the flyer and of the rules), the old one of the same type to the recycle bin.
@@ -1474,4 +1511,10 @@ function listSafe(dir: string): string[] {
   } catch {
     return [];
   }
+}
+
+function countBy(values: string[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
+  return counts;
 }

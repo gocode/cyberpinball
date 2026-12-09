@@ -114,6 +114,15 @@ function eachProcess(visit: (pid: number, name: string) => void): void {
   }
 }
 
+/** Nom de l'exécutable d'un processus (« GameBar.exe »), undefined s'il n'existe plus. */
+export function processName(pid: number): string | undefined {
+  let found: string | undefined;
+  eachProcess((p, name) => {
+    if (p === pid) found = name;
+  });
+  return found;
+}
+
 /** Noms des exécutables en cours (« PinUpMenu.exe »), une fois chacun. */
 export function runningProcessNames(): string[] {
   const names = new Set<string>();

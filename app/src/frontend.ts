@@ -285,6 +285,8 @@ import {
   frameCacheFile,
   liveDmdArea,
   menuDmdShowsMedia,
+  menuDmdAutoHidden,
+  fullDmdBackdropShown,
   readHostSettings,
   loadedRoms,
   tableRomsDir,
@@ -395,6 +397,7 @@ import { applyFuturePinballScreens, describeFuturePinballScreenChanges } from '.
 import { logFuturePinballLaunch, logFuturePinballLibraries, logFuturePinballView } from './futurepinball-diagnostics';
 import { tuneGameProcess } from './fluidite-partie';
 import { watchPupVpxPlacement } from './pup-vpx-placement';
+import { watchVirtualDmdPlacement } from './virtual-dmd-placement';
 import { closePupStartedDuringGame, detectFuturePinball, futurePinballBamMenu, futurePinballButtonKeys, futurePinballNudgeKeys, futurePinballPlan, placeDmdMirror, placeFuturePinballWindow, placePupWindows, placeVirtualDmd, startDmdMirror } from './futurepinball-play';
 import { bridgeNudgeKeys } from './nudge-keys';
 import { observedDisplays, simulatedDisplays } from './displays';
@@ -7821,7 +7824,9 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     }
     if (vision3dSource && configuration) headTracker.start(vision3dSource, configuration.id, vision3dMenu.setting());
     // Les deux MagnaSave ouvrent désormais les réglages en partie (position du DMD, puis menu de VPX ; en VR, celui de VPX dans le casque).
-    if (configuration) inGameMenu.arm({ pid: game.pid, table, cabinet: configuration, displays: observedDisplays(), place: playfieldPlace(), configurationIni: vrGame?.ini ?? recordIni?.ini ?? activeVpxIni(loc), dataDir: loc.dataDir, vr: playedVr, ...(cachedScript(table.file, loc.dataDir)?.spa && { spa: true }), ...(!playedVr && { rules: () => library.gameRules(table) }), ...(povDirect && { povPage: true }), ...(vision3dSource && {
+    // VPX classique (copie gérée de 10.6 ou 10.7) : seule la position du DMD de dmdext se règle ; ni son, ni règles, ni Vision 3D, ni menu de VPX (in-game-menu.ts, classic).
+    const menuCabinet = configuration ?? (otherVpx && simulated === undefined ? loadCabinet(loc.dataDir) : undefined);
+    if (menuCabinet) inGameMenu.arm({ pid: game.pid, table, cabinet: menuCabinet, ...(otherVpx && { classic: true }), displays: observedDisplays(), place: playfieldPlace(), configurationIni: vrGame?.ini ?? recordIni?.ini ?? activeVpxIni(loc), dataDir: loc.dataDir, vr: playedVr, ...(cachedScript(table.file, loc.dataDir)?.spa && { spa: true }), ...(!playedVr && !otherVpx && { rules: () => library.gameRules(table) }), ...(povDirect && { povPage: true }), ...(vision3dSource && {
         vision3d: {
           state: () => headTracker.state,
           recenter: () => headTracker.recenter(),
@@ -7833,7 +7838,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
         },
       }) });
     // Les premières parties sur les écrans : la ligne qui dit comment ouvrir ces réglages (ni en VR, ni en mode invité : menu fermé).
-    if (configuration && !playedVr && rights.allows('game.settings')) inGameHint.start(buttonKeys(configuration.buttons));
+    if (menuCabinet && !playedVr && rights.allows('game.settings')) inGameHint.start(buttonKeys(menuCabinet.buttons));
     // Partie entre amis : l'arrêt automatique (essais) se compte depuis « partez ».
     if (autoStopAfterMs && !hooks.gate) setTimeout(() => game.stop(), autoStopAfterMs);
   };
@@ -8086,6 +8091,12 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     simulated === undefined && !vrGame && !simulatedDisplays() && process.platform === 'win32'
       ? watchPupVpxPlacement({ label: `VPX (${table.id})`, tableFolder: table.folder, roleRect: (role) => roleRects.find((r) => r.role === role)?.rect, log: (line) => console.log(line) })
       : undefined;
+  // DMD virtuel de dmdext (DmdDevice.ini hérité d'une autre installation : la place d'une ancienne disposition des
+  // écrans, PinCab 09/12/2026) posé sur l'écran DMD ; aucun fichier modifié (virtual-dmd-placement.ts).
+  const stopVirtualDmd =
+    simulated === undefined && !vrGame && !simulatedDisplays() && process.platform === 'win32'
+      ? watchVirtualDmdPlacement({ label: `VPX (${table.id})`, table, cabinet: loadCabinet(loc.dataDir), dataDir: loc.dataDir, displays: observedDisplays, dmdScreen: () => roleRects.find((r) => r.role === 'dmd')?.rect, classic: Boolean(otherVpx), ...(cachedScript(table.file, loc.dataDir)?.spa && { spa: true }), paused: () => inGameMenu.isOpen(), log: (line) => console.log(line) })
+      : undefined;
   const game =
     simulated !== undefined
       ? simulateVpx({ onPlaying, onForeground, onWindows, ...(simulatedLoadMs ? { loadMs: simulatedLoadMs } : {}), ...(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE ? { crashCode: Number(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE) } : {}) })
@@ -8200,6 +8211,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   romLive?.stop();
   vp10Loan?.giveBack(); // VPX parti : le registre de VPX 10 est rendu (un arrêt brutal avant ici est rattrapé au démarrage suivant)
   stopPupPlacement?.();
+  stopVirtualDmd?.();
   // VPX parti : un contrôleur 32 bits (VPinSPA des tables Stern Spike) vit encore dans son DllHost, qui
   // continuerait l'émulation et le son, et figerait la partie suivante (com-surrogates.ts).
   if (simulated === undefined) logGameComSurrogates('after');
@@ -9892,9 +9904,11 @@ function knownDmdFrame(url: string): FrameRecord | undefined {
 
 /**
  * Place automatique des points pour une table (liveDmdArea) : dans le cadre du média FullDMD
- * (framed : le média se voit autour), sinon la bande 4:1 centrée. undefined : pas d'écran du DMD.
+ * (framed : le média se voit autour), sinon la bande 4:1 centrée. autoHidden : sur la roue, les
+ * points se masquent d'eux-mêmes, le média FullDMD n'ayant pas d'emplacement de DMD (menuDmdAutoHidden),
+ * sauf si le fond de Cyber Pinball le remplace. undefined : pas d'écran du DMD.
  */
-function autoDmdPlace(table: TableEntry | undefined): { zone: ReturnType<typeof liveDmdArea>; size: { width: number; height: number }; framed: boolean; media: boolean } | undefined {
+function autoDmdPlace(table: TableEntry | undefined): { zone: ReturnType<typeof liveDmdArea>; size: { width: number; height: number }; framed: boolean; media: boolean; autoHidden: boolean } | undefined {
   const rect = roleRects.find((r) => r.role === 'dmd')?.rect;
   if (!rect && !dmdWindow()) return undefined;
   const size = rect ? { width: rect.width, height: rect.height } : { width: 16, height: 9 };
@@ -9902,7 +9916,9 @@ function autoDmdPlace(table: TableEntry | undefined): { zone: ReturnType<typeof 
   const fullDmd = menuDmdKind === 'fulldmd' && (view?.found ?? view?.type) === 'FullDMD';
   const record = fullDmd && view?.url ? knownDmdFrame(view.url) : undefined;
   const framed = Boolean(record?.frame);
-  return { zone: liveDmdArea(framed ? record : undefined, size), size, framed, media: fullDmd && Boolean(view?.url) };
+  const media = fullDmd && Boolean(view?.url);
+  const autoHidden = menuDmdAutoHidden({ framed, media }) && !fullDmdBackdropShown(mediaSettings.fullDmdBackdrop, { fullDmd: true, media: true });
+  return { zone: liveDmdArea(framed ? record : undefined, size), size, framed, media, autoHidden };
 }
 
 /**
@@ -9926,7 +9942,8 @@ function liveDmdView(role: RoleId): { area: ReturnType<typeof liveDmdArea>; fram
   const auto = autoDmdPlace(table)!;
   // Chargement : l'animation du lancement se montre toujours, à la place automatique.
   if (!table || state.phase === 'loading') return { area: auto.zone, framed: menuDmdShowsMedia(auto), ...backdropFor(table, auto, false) };
-  const spot = menuDmd.spot(table, auto.zone, state.phase === 'library');
+  // Sur la roue, un média FullDMD sans emplacement de DMD se voit seul (auto.autoHidden), sauf réglage de la table.
+  const spot = menuDmd.spot(table, auto, state.phase === 'library');
   const { aspect: _aspect, ...area } = spot.zone;
   return {
     area,

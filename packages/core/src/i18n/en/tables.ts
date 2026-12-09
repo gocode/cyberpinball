@@ -255,6 +255,19 @@ export const messages: Record<string, string> = {
     'Neither the script nor a ROM starts a PuP-Pack, and nothing says which of these folders to start: {list}. The table plays without its videos; keep a single pack in pupvideos.',
   'PuP-Pack jamais lancé': 'PuP-Pack never started',
   'PuP-Pack lancé sous un autre nom': 'PuP-Pack started under another name',
+  '« {name} » est le nom d’exemple du modèle de script, laissé tel quel par l’auteur : aucun dossier ne le porte jamais.':
+    '“{name}” is the example name of the script template, left as is by the author: no folder ever bears it.',
+  '« {name} » a toutes les playlists que le script joue ({n}) : Cyber Pinball le charge à la place, dans le .vbs de la table, sans rien déplacer ni renommer.':
+    '“{name}” has every playlist the script plays ({n}): Cyber Pinball loads it instead, in the table’s .vbs, without moving or renaming anything.',
+  'Plusieurs packs ont toutes les playlists que le script joue : {list}. Cyber Pinball ne choisit pas à ta place.':
+    'Several packs have every playlist the script plays: {list}. Cyber Pinball does not choose for you.',
+  '« {name} » n’a que {found} des {n} playlists que le script joue : pas assez pour le charger d’office.':
+    '“{name}” only has {found} of the {n} playlists the script plays: not enough to load it automatically.',
+  'Charger « {pack} » à la place de « {name} » (dans {file})': 'Load “{pack}” instead of “{name}” (in {file})',
+  'PuP-Pack redirigé, alors que celui du script est là': 'PuP-Pack redirected, but the script’s own pack is there',
+  '{file} charge pupvideos\\{pack} à la place du pack que le script demande, mais ce dernier est maintenant dans le dossier : Cyber Pinball refait {file} avant la partie, sans la redirection.':
+    '{file} loads pupvideos\\{pack} instead of the pack the script asks for, but that one is now in the folder: Cyber Pinball rewrites {file} before the game, without the redirection.',
+  'Refaire {file} sans la redirection': 'Rewrite {file} without the redirection',
   '{file} lance pupvideos\\{previous}, mais le pack de cette table est pupvideos\\{pack}, le nom que son script donne au jeu pour B2S Server : Cyber Pinball refait {file} avant la partie.':
     '{file} starts pupvideos\\{previous}, but this table’s pack is pupvideos\\{pack}, the name its script gives the game for B2S Server: Cyber Pinball rewrites {file} before the game.',
   'PuP-Pack fait pour une autre version de la table': 'PuP-Pack made for another version of the table',
@@ -487,7 +500,8 @@ export const messages: Record<string, string> = {
   'Je ne sais pas à quelle table il appartient : il reste où il est.': 'I can’t tell which table it belongs to: it stays where it is.',
   'bibliothèque': 'library',
   '{source} : un autre fichier va déjà à « {target} », celui-ci reste où il est.': '{source}: another file already goes to “{target}”, this one stays where it is.',
-  '« {name} » était dans « {folder} » : il est rangé à la racine de la table. Si la table ne le trouve pas, range-le à la main.': '“{name}” was in “{folder}”: it’s filed at the root of the table folder. If the table can’t find it, move it by hand.',
+  '{count} fichier(s) de « {folder} » sans place connue dans la table : ils ne sont pas importés, plutôt que versés à plat dans son dossier.': '{count} file(s) from “{folder}” have no known place in the table: they aren’t imported rather than being dumped flat into its folder.',
+  '{source} complète le PuP-Pack « {pack} » : ses fichiers y remplacent ceux du même nom, dossiers compris.': '{source} completes the PuP-Pack “{pack}”: its files replace the ones with the same name, folders included.',
   'Backglass supplémentaire « {name} » : VPX ne l\'affichera pas, il est rangé quand même.': 'Extra backglass “{name}”: VPX won’t show it, but it’s filed anyway.',
   '« {name} » remplace le script de la table : garde-le seulement si l\'auteur le demande.': '“{name}” overrides the table script: keep it only if the author says so.',
   '{source} : {reason}': '{source}: {reason}',

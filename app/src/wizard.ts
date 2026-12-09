@@ -117,6 +117,7 @@ import {
   vpxSound3D,
   diagonalInches,
   currentFlipperEdge,
+  playfieldWindowsRotation,
   EDGE_LABELS,
   edgeAfterRotation,
   frontendNames,
@@ -4041,7 +4042,7 @@ function playfieldLayout(): NonNullable<Cabinet['playfield']> {
   const fromEdid = edidDiagonal(playfield);
   const manualSizeCm = playfield && wizard.diagonal !== fromEdid ? sizeFromDiagonal(wizard.diagonal, playfield) : undefined;
   const origin = playfield && orientation.origin(fingerprintOf(playfield).key);
-  const windowsRotation = playfield && origin !== undefined && playfield.rotation !== origin ? playfield.rotation : undefined;
+  const windowsRotation = playfield && playfieldWindowsRotation({ display: playfield, origin, edge: wizard.flipperEdge, previous });
   return { flipperEdge: wizard.flipperEdge, ...(manualSizeCm && { manualSizeCm }), ...(windowsRotation !== undefined && { windowsRotation }) };
 }
 

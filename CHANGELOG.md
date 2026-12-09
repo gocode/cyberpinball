@@ -15,6 +15,17 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.24 · 2026-12-09
+
+- Le DMD de dmdext (fenêtre « Virtual DMD ») s'ouvre sur l'écran DMD de la borne avec tout VPX, y compris les copies gérées de VPX 10.6 et 10.7 : la place héritée de DmdDevice.ini (ancienne disposition des écrans de PinUP Popper) l'envoyait sur le fronton. Seule la fenêtre bouge, pendant la partie : aucun fichier ni registre n'est modifié, un DMD déjà sur l'écran DMD ne bouge pas, et le cadre FullDMD de la table est respecté.
+- Avec un VPX classique (10.6, 10.7), les deux MagnaSave ouvrent maintenant les réglages en partie : la position du DMD de dmdext se règle en direct et s'enregistre pour la table (elle l'emporte ensuite sur le placement automatique). Le son, les règles, la Vision 3D et le menu de VPX n'y sont pas, et le menu le dit.
+- DMD sur la roue : quand le média FullDMD d'une table n'a pas d'emplacement prévu pour un DMD (une illustration pleine page, par exemple), les points du DMD ne s'affichent plus dessus : le média se voit seul. Les tables dont le média a un cadre de DMD gardent les points dedans. Pour les afficher quand même, ou les placer toi-même : fiche de la table > « Gérer la table… » > « DMD sur la roue ».
+- Le message "Bureau Windows tourné par Cyber Pinball" ne revient plus après un passage dans l'assistant : l'orientation de jeu que tu as choisie en répondant est conservée, et l'orientation de Windows (donc celle de Pinball FX3) ne change plus.
+- Un patch de PuP-Pack (traduction, vidéos refaites) déposé sur une table s'installe enfin dans son pack : le dossier qui porte le nom du pack, ou qui en a les sous-dossiers, se fond dans `pupvideos\<pack>` avec son arborescence, et les vidéos remplacées vont à la corbeille. Avant, ses vidéos partaient à plat à la racine de la table et le pack restait dans sa langue d'origine.
+- Un fichier rangé dans un sous-dossier, sans table ni place connue pour lui, n'est plus jamais versé à plat dans le dossier d'une table : il n'est pas importé, et le plan le dit en une ligne par dossier.
+- PuP-Pack demandé sous un nom que rien ne porte (le nom d'exemple d'un modèle de script, "pup-pack_name", laissé par l'auteur) : si un pack du dossier a toutes les playlists que le script joue, Cyber Pinball le charge d'office à la place, par le .vbs qu'il écrit à côté de la table (Stranger Things - SE 2.0). Aucun dossier de pack n'est déplacé ni renommé : l'autre table du dossier garde son pack. Plusieurs packs complets ou un seul partiel : constat avec la liste, sans choix à la place du joueur. Un pack coupé (usePUP = False) ou désactivé n'est pas rallumé.
+- Rapport de partie des jeux de Zen : quand tes boutons ne vont pas au jeu, le journal dit quelle fenêtre les a pris.
+
 ### 0.2.7-essai.23 · 2026-12-09
 
 - FullDMD : le fond généré par Cyber Pinball reste pendant la partie. Le DMD de VPX se pose dans sa bande de points, au milieu de l'écran, à la place d'un fond noir.
