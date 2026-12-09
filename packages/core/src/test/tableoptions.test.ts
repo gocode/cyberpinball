@@ -14,7 +14,7 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import { diagnose, repairPupForPlay, scriptFacts } from '../doctor';
 import { applyOps } from '../fileops';
-import { vpxDmdWindowState } from '../dmdplace';
+import { createVpxDmdSilence, vpxDmdWindowState } from '../dmdplace';
 import type { PupCabinet } from '../puppack';
 import { cabinetDmdIni, cabinetDmdOptions, tableOptionKey, tableOptions, TABLE_OPTION_SECTION } from '../tableoptions';
 import { scanTables } from '../tables';
@@ -159,4 +159,24 @@ test('fenêtre du DMD de VPX : vide (jamais dessinée) n’est pas masquée', ()
   // Rangée hors des écrans par Cyber Pinball : masquée, visible ou non.
   assert.equal(vpxDmdWindowState(screens, { rect: { x: -20000, y: 0, width: 1920, height: 1080 }, visible: true }), 'parked');
   assert.equal(vpxDmdWindowState(screens, { rect: { x: -20000, y: 0, width: 1920, height: 1080 }, visible: false }), 'parked');
+});
+
+test('DMD de VPX muet : fenêtre absente ou vide assez longtemps, jamais masqué ni affiché', () => {
+  const s = createVpxDmdSilence(10_000);
+  // Chargement : la fenêtre s'ouvre vide, puis la table dessine (table à ROM) : jamais muet.
+  assert.equal(s.tick('none', 0), false);
+  assert.equal(s.tick('empty', 9_000), false);
+  assert.equal(s.tick('shown', 9_500), false);
+  assert.equal(s.silent(), false);
+  // Table sans DMD (Dark Princess) : vide depuis 10 s, la bande reprend le DMD de Cyber Pinball.
+  assert.equal(s.tick('empty', 20_000), false);
+  assert.equal(s.tick('empty', 30_000), true);
+  assert.equal(s.silent(), true);
+  // La table se met à dessiner : la bande revient au DMD de VPX.
+  assert.equal(s.tick('shown', 31_000), true);
+  assert.equal(s.silent(), false);
+  // Masqué par le joueur : son choix, pas un DMD muet.
+  assert.equal(s.tick('parked', 50_000), false);
+  assert.equal(s.tick('parked', 90_000), false);
+  assert.equal(s.silent(), false);
 });

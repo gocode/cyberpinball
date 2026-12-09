@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.26 · 2026-12-09
+
+- Fond FullDMD animé en partie : une table qui n'envoie aucun DMD (sans ROM ni FlexDMD, comme Dark Princess) laissait la bande du DMD vide, une grille de points éteints. Après quelques secondes sans image de VPX, la bande montre le DMD de Cyber Pinball (titre, records) ; elle revient au DMD de VPX dès que la table en dessine un.
+- Chargement d'une table : le DMD se place là où tu l'as réglé sur la roue pour cette table, au lieu de revenir à la place automatique.
+
 ### 0.2.7-essai.25 · 2026-12-09
 
 - FullDMD : une image ou une vidéo FullDMD rangée sous le libellé « DMD » (Agentic, par exemple) est maintenant reconnue à sa forme. Elle n'est plus remplacée par le fond animé de Cyber Pinball, ni sur la roue ni en partie, et son emplacement de DMD est de nouveau trouvé : les points s'y posent au menu, et le DMD de la table s'y place en partie.
