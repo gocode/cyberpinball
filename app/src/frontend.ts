@@ -1447,6 +1447,50 @@ function tableShut(id: string): boolean {
   return parental.tableProtected(id) || !childPolicy.tableAllowed(id);
 }
 
+/** Le cadenas du coin pour un Enfant : le même, sans le mot « Invité » ni « mode invité » (le joueur a son nom et sa carte). */
+function childGuestView(view: ReturnType<typeof guest.view>): (NonNullable<ReturnType<typeof guest.view>> & { child?: true }) | undefined {
+  if (!view || !view.active || !childPolicy.child()) return view;
+  return { ...view, child: true, ...(view.hint === t('Verrouillé · mode invité') ? { hint: t('Verrouillé') } : {}) };
+}
+
+/** Niveau et XP : locaux, ouverts à un Enfant ; fermés à l'Invité (profile-child.ts). */
+function levelsShut(): boolean {
+  return childPolicy.levelsShut();
+}
+
+/** La fonction qui ferme ce médaillon à l'Enfant (Juke-box, Applications, Communauté), s'il est dans la roue. */
+function leadShutFeature(lead: Medallion): import('@cyberpinball/core').ChildFeature | undefined {
+  const enabled = lead === 'jukebox' ? mediaSettings.jukebox : lead === 'applications' ? mediaSettings.applications : lead === 'community' ? mediaSettings.community && !localPlay() : false;
+  return childPolicy.leadShut(lead, enabled);
+}
+
+/** La place du médaillon fermé n'est pas celle de l'ouvert : la roue le redessine, grisé. */
+const leadKey = (key: string, lead: Medallion): string => (leadShutFeature(lead) ? `${key}:shut` : key);
+const leadLock = (lead: Medallion): { locked?: true } => (leadShutFeature(lead) ? { locked: true } : {});
+
+/** Le médaillon choisi dans la roue est fermé à l'Enfant. */
+function shutLead(): Medallion | undefined {
+  const lead = state.medallion;
+  return lead && !attractTable() && !rootAccess.isOpen() && leadShutFeature(lead) ? lead : undefined;
+}
+
+/** Valider sur un médaillon fermé : l'écran de refus (la raison, ce qui reste ouvert, « Ouvrir avec le PIN du maître »). */
+function openShutLead(): void {
+  const lead = shutLead();
+  const feature = lead && leadShutFeature(lead);
+  if (!feature) return;
+  cancelWheelPress();
+  childMenu.openFeatureRefusal(feature, () => library.leave());
+  broadcast();
+}
+
+/** Ce que dit la carte de la roue sur un médaillon fermé. */
+function shutCard() {
+  const lead = shutLead();
+  const title = lead === 'jukebox' ? t('Juke-box') : lead === 'applications' ? t('Applications') : t('Communauté');
+  return { title, subtitle: t('Fermé pour toi · Valider dit pourquoi'), shut: true, favorite: false, plays: 0 };
+}
+
 function guestTableAllowed(table: TableEntry): boolean {
   if (!childPolicy.tableAllowed(table.id)) return false;
   return !guest.collection || Boolean(collections.exact()?.tables.some((entry) => entry.id === table.id));
@@ -1565,8 +1609,9 @@ const collections: CollectionsMenu = player.service('collections', () => createC
   guestCollection: () => guest.collection,
   parental: {
     allowed: (id) => parental.collectionAllowed(id),
-    hidden: () => parental.settings.hidden,
-    tableVisible: (table) => childPolicy.tableAllowed(table.id) && (!parental.settings.hidden || parental.tableAllowed(table.id)),
+    // Masquage par profil : un Enfant suit sa liste blanche (tables fermées absentes), les autres le réglage de la borne.
+    hidden: () => childPolicy.child() || parental.settings.hidden,
+    tableVisible: (table) => (childPolicy.child() ? childPolicy.tableAllowed(table.id) : !parental.settings.hidden || parental.tableAllowed(table.id)),
     mayEdit: (id) => !parental.enabled || !parental.collectionConfigured(id) || parental.canConfigure,
     restoredMembers: (id) => id.startsWith('mine:') && parental.collectionProtected(id) ? tables.filter((table) => parental.memberOf(id, table.id)) : undefined,
     request: requestParentalCollection,
@@ -2217,6 +2262,7 @@ const library = createLibrary({
   guest,
   peut: (door) => rights.peut(door),
   allows: (door) => rights.allows(door),
+  youtubeClosed: () => (childPolicy.child() && !childPolicy.feature('youtube') ? t('YouTube est fermé pour ce profil') : undefined),
   entryAccess: (id) => rights.entry(id),
   askMaster: (then) => rights.askMaster(then),
   displays: () => observedDisplays(),
@@ -2465,11 +2511,12 @@ function wheelLeads(): Medallion[] {
     arena: arenaShown,
     collections: collectionsShown,
   };
-  return mediaSettings.medallionOrder.filter((m) => shown[m]());
+  // Un médaillon que le réglage du maître ferme à un Enfant reste dans la roue, grisé, avec un cadenas.
+  return mediaSettings.medallionOrder.filter((m) => shown[m]() || leadShutFeature(m));
 }
 
 function selectedMedallion(): Medallion | undefined {
-  return onJukebox() ? 'jukebox' : onApplications() ? 'applications' : onGames() ? 'games' : onCommunity() ? 'community' : onArena() ? 'arena' : onCollections() ? 'collections' : undefined;
+  return onJukebox() ? 'jukebox' : onApplications() ? 'applications' : onGames() ? 'games' : onCommunity() ? 'community' : onArena() ? 'arena' : onCollections() ? 'collections' : shutLead();
 }
 
 /**
@@ -2547,7 +2594,7 @@ function applicationsCard() {
 
 /** Valider sur le médaillon Applications : la grille (applications-menu.ts) ; Retour revient à la roue. */
 function openApplications(): void {
-  if (guest.active) return;
+  if (childPolicy.shut('edge')) return;
   cancelWheelPress();
   applicationsMenu.open(() => library.leave());
   broadcast();
@@ -2737,7 +2784,7 @@ phoneRemote.setMenu({
   typing: (key, on, room) => {
     if (on && !phoneMayWrite()) return;
     if (key === undefined) {
-      if (guest.active || !socialNet.state().enabled) return;
+      if (childPolicy.shut('rooms') || !socialNet.state().enabled) return;
       const r = roomsMenu.remote(room);
       socialNet.roomTyping(r.room, on && !r.blocked);
     } else if (key.startsWith('g:')) groupService.typing(key.slice(2), on);
@@ -2848,7 +2895,7 @@ function remoteJukeboxAct(op: RemoteJukeboxOp, key?: string, fraction?: number):
 
 /** Le téléphone peut-il écrire : jamais en mode invité ; pendant une partie, seulement si « Messagerie au téléphone pendant la partie » le permet. */
 function phoneMayWrite(): boolean {
-  if (guest.active || parentalRemoteBlocked()) return false;
+  if (childPolicy.shut('friends') || parentalRemoteBlocked()) return false;
   const playing = state.phase === 'loading' || state.phase === 'playing';
   return !playing || chatService.state().phoneInGame;
 }
@@ -3048,7 +3095,7 @@ function remotePickJukebox(): void {
 /** Les joueurs en ligne qui ne sont pas mes amis, pour « Joueurs » au téléphone : jamais la table, leur pays en clair. */
 /** La Communauté au téléphone : conversations, fil ouvert, Joueurs et profil ouvert ; jamais en mode invité. */
 function remoteCommunity(open: string | undefined, profile: string | undefined, room: string | undefined, page: RemotePage | undefined): RemoteCommunity {
-  if (guest.active) return { closed: t('Fermée en mode invité.'), unread: 0, rows: [] };
+  if (childPolicy.shut('friends')) return { closed: t('Fermée en mode invité.'), unread: 0, rows: [] };
   if (localPlay()) return { closed: t('Retirée : la borne joue en local (Menu système › Communauté › Réglages de la communauté › Jouer en local).'), unread: 0, rows: [] };
   // Mes groupes en tête des conversations ; leur fil s'ouvre par « g:<id> ».
   const groups = groupsMenu.remote(open);
@@ -3066,7 +3113,7 @@ function remoteLevel(page: RemotePage | undefined) {
 
 /** Une ligne de l'Activité récente touchée au téléphone (activity-menu.ts), ou tout effacer ; jamais en mode invité. */
 function remoteActivityAct(act: 'open' | 'clear', ref: string | undefined): void {
-  if (guest.active) return;
+  if (childPolicy.shut('friends')) return;
   if (act === 'clear') return activityMenu.remoteClear();
   // Un écran à la borne : pas pendant une partie.
   if (ref && !remoteBusy()) activityMenu.remoteOpen(ref, () => library.leave());
@@ -3109,14 +3156,14 @@ function remoteRoom(room: string | undefined) {
 
 /** Une ligne écrite au téléphone dans ce salon ; jamais en mode invité. */
 function remoteRoomSend(text: string, room: string | undefined): void {
-  if (guest.active || !socialNet.state().enabled) return;
+  if (childPolicy.shut('rooms') || !socialNet.state().enabled) return;
   const r = roomsMenu.remote(room);
   if (!r.blocked) roomsMenu.write(r.room, text);
 }
 
 /** Un geste fait au téléphone sur une ligne d'un salon (rooms-menu.ts, remoteAct) ; jamais en mode invité. */
 function remoteRoomAct(room: string, line: string, act: string, reason: string | undefined): void {
-  if (guest.active || !socialNet.state().enabled) return;
+  if (childPolicy.shut('rooms') || !socialNet.state().enabled) return;
   roomsMenu.remoteAct(room, line, act, reason);
 }
 
@@ -3894,7 +3941,7 @@ const chatService = player.service('chat', () => createChatService({
   onArrive: (key, lines) => {
     const who = socialNet.state().friends.find((f) => f.key === key)?.name ?? key.slice(0, 8);
     // Au menu (jamais en partie : le DMD est au jeu), le DMD l'annonce quelques secondes.
-    if (state.phase !== 'playing' && state.phase !== 'loading' && !guest.active) {
+    if (state.phase !== 'playing' && state.phase !== 'loading' && !childPolicy.shut('friends')) {
       dmdMessage = { text: t('Message de {name}', { name: who }), until: Date.now() + DMD_MESSAGE_MS };
       broadcast();
       setTimeout(() => !closing && broadcast(), DMD_MESSAGE_MS + 100);
@@ -3911,16 +3958,16 @@ const groupService = player.service('groups', () => createGroupService({
   onChange: () => socialChanged(),
   onOwnLine: () => levelTracker.roomMessage(),
   onArrive: (view, lines) => {
-    if (guest.active || groupsMenu.shown() === view.id) return;
+    if (childPolicy.shut('rooms') || groupsMenu.shown() === view.id) return;
     menuNotices.push(lines.map((l) => ({ kind: 'group-message' as const, key: l.id, at: Date.now(), who: l.name, player: l.by, thread: view.id, subject: view.name, extra: (l.body.k === 'msg' ? l.body.text : '').replace(/\s*\n\s*/g, ' ') })));
   },
   // Un membre me mentionne (citations.ts) : sa notification à elle, même groupe en sourdine.
   onMention: (view, lines) => {
-    if (guest.active || groupsMenu.shown() === view.id) return;
+    if (childPolicy.shut('rooms') || groupsMenu.shown() === view.id) return;
     menuNotices.push(lines.map((l) => ({ kind: 'group-mention' as const, key: l.id, at: Date.now(), who: l.name, player: l.by, thread: view.id, subject: view.name, extra: (l.body.k === 'msg' ? l.body.text : '').replace(/\s*\n\s*/g, ' ') })));
   },
   onInvite: (invitation, view) => {
-    if (guest.active) return;
+    if (childPolicy.shut('rooms')) return;
     const who = socialNet.state().friends.find((f) => f.key === invitation.from)?.name ?? invitation.from.slice(0, 8);
     menuNotices.push([{ kind: 'group-invite' as const, key: `${view.id}|${invitation.arrived}`, at: Date.now(), who, player: invitation.from, subject: view.name }]);
   },
@@ -4063,7 +4110,7 @@ const newsMenu = player.service('news', () => createNewsMenu({
     net: () => feedbackService.news.net(),
     refresh: () => feedbackService.news.refreshIfOld(),
     react: (item, kind) => feedbackService.news.react(item, kind),
-    closed: () => (guest.active ? t('Réagir est fermé en mode invité') : undefined),
+    closed: () => (childPolicy.shut('friends') ? t('Réagir est fermé en mode invité') : undefined),
   },
   changed: () => {
     if (!closing && state.phase !== 'playing' && state.phase !== 'loading') broadcast();
@@ -4182,7 +4229,7 @@ function openFromCorner(open: (back: () => void) => void): void {
 }
 
 function openArrivedInvite(id: string): boolean {
-  if (closing || guest.active || desktop.active) return false;
+  if (closing || childPolicy.shut('rooms') || desktop.active) return false;
   if (state.phase === 'menu' && !attract.active) {
     if (state.help) state = { ...state, help: false };
     friendsMenu.live.openInvite(id, () => library.leave());
@@ -4294,7 +4341,7 @@ const levelTracker = player.service('level', () => createLevelTracker({
   history: () => liveGames.history(),
   groups: () => ({ count: groupService.groups().length, wins: 0 }),
   contributions: () => feedbackService.contributions(),
-  active: () => !guest.active && !process.env.CYBERPINBALL_AUTOPILOT,
+  active: () => !levelsShut() && !process.env.CYBERPINBALL_AUTOPILOT,
   changed: () => socialChanged(),
   log: (line) => console.log(line),
   // Seul le principal part avec les parties passées de la borne ; un profil ajouté, au niveau 1.
@@ -4718,7 +4765,7 @@ socialNet.onReports((reports) => {
 socialNet.onRoomLines((lines) => {
   const s = socialNet.rooms();
   const name = socialNet.state().name;
-  if (guest.active) return;
+  if (childPolicy.shut('rooms')) return;
   const playingNow = state.phase === 'playing' || state.phase === 'loading';
   if (playingNow && !s.mentionsInGame) return;
   const hits = lines.filter((l) => !s.ignored.includes(l.key) && mentions(l.text, name) && roomsMenu.shown() !== l.room);
@@ -5154,7 +5201,7 @@ const oneLine = (text: string) => text.replace(/\s*\n\s*/g, ' ');
  * rapides de la communauté. Ouvert par la pastille des messages du coin d'état.
  */
 function inboxThreads(): InboxThread[] {
-  if (guest.active) return [];
+  if (childPolicy.shut('friends')) return [];
   const s = socialNet.state();
   const me = s.key.publicKey;
   const out: InboxThread[] = [];
@@ -5831,6 +5878,7 @@ export function startFrontend(): void {
       if (action.offset === 0 && onCommunity()) return void openCommunity();
       if (action.offset === 0 && onArena()) return void openArena();
       if (action.offset === 0 && onCollections()) return void openCollectionsMedallion();
+      if (action.offset === 0 && shutLead()) return void openShutLead();
       if (action.offset === 0 && onAddTable()) return openAddFromWheel();
       if (action.offset === 0) tables.length && wheelConfirm(tables[state.index]!, !wheelPlays());
       else if (rights.peut('menu.choose')) moveSelection(action.offset);
@@ -6812,6 +6860,10 @@ function handleKey(input: Input, fromPhone = false): boolean {
       } else if (button === 'confirm' && onCollections()) {
         // Médaillon Collections : Valider ouvre la liste des collections.
         if (!input.isAutoRepeat) openCollectionsMedallion();
+        return true;
+      } else if (button === 'confirm' && shutLead()) {
+        // Médaillon fermé à l'Enfant : l'écran de refus (la raison, ce qui reste ouvert, le PIN du maître).
+        if (!input.isAutoRepeat) openShutLead();
         return true;
       } else if (button === 'confirm' && onAddTable()) {
         if (!input.isAutoRepeat) openAddFromWheel();
@@ -9285,13 +9337,13 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
   const neighbors = ring.places.map((p) =>
     'medallion' in p
       ? p.medallion === 'jukebox'
-        ? { offset: p.offset, key: JUKEBOX_WHEEL_KEY, title: t('Juke-box'), jukebox: true }
+        ? { offset: p.offset, key: leadKey(JUKEBOX_WHEEL_KEY, 'jukebox'), title: t('Juke-box'), jukebox: true, ...leadLock('jukebox') }
         : p.medallion === 'applications'
-          ? { offset: p.offset, key: APPLICATIONS_WHEEL_KEY, title: t('Applications'), applications: true }
+          ? { offset: p.offset, key: leadKey(APPLICATIONS_WHEEL_KEY, 'applications'), title: t('Applications'), applications: true, ...leadLock('applications') }
         : p.medallion === 'games'
           ? { offset: p.offset, key: GAMES_WHEEL_KEY, title: t('Jeux'), games: true }
           : p.medallion === 'community'
-          ? { offset: p.offset, key: COMMUNITY_WHEEL_KEY, title: t('Communauté'), community: true }
+          ? { offset: p.offset, key: leadKey(COMMUNITY_WHEEL_KEY, 'community'), title: t('Communauté'), community: true, ...leadLock('community') }
           : p.medallion === 'arena'
             ? { offset: p.offset, key: ARENA_WHEEL_KEY, title: t('Arène'), arena: true }
             : { offset: p.offset, key: COLLECTIONS_WHEEL_KEY, title: t('Collections'), collectionsMedallion: true }
@@ -9318,7 +9370,7 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
     help: state.help,
     count: counter.count,
     position: counter.position,
-    table: !shown && onJukebox() ? jukeboxCard() : !shown && onApplications() ? applicationsCard() : !shown && onGames() ? gamesCard() : !shown && onCommunity() ? communityCard() : !shown && onArena() ? arenaCard() : !shown && onCollections() ? collectionsCard() : table ? describe(table, !shown) : !shown && !tables.length ? addTableCard() : undefined,
+    table: !shown && onJukebox() ? jukeboxCard() : !shown && onApplications() ? applicationsCard() : !shown && onGames() ? gamesCard() : !shown && onCommunity() ? communityCard() : !shown && onArena() ? arenaCard() : !shown && onCollections() ? collectionsCard() : !shown && shutLead() ? shutCard() : table ? describe(table, !shown) : !shown && !tables.length ? addTableCard() : undefined,
     neighbors,
     // Repère de la collection active, partout où le menu des tables est dessiné (sous une fiche aussi :
     // sa zone ne bouge jamais). La liste des collections ne paraît plus par-dessus la roue : le médaillon Collections l'ouvre.
@@ -9368,7 +9420,7 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
     message: state.message?.action && !rights.allows(MESSAGE_DOORS[state.message.action]) ? { ...state.message, action: undefined } : state.message,
     banner: state.banner,
     // Mode invité : cadenas, indice « Verrouillé », anneau du déverrouillage (dessinés par le playfield).
-    guest: guest.view(),
+    guest: childGuestView(guest.view()),
     /** Pastille rouge sur la roue dentée : une entrée du menu système attend l'utilisateur. */
     attention: library.attention(),
     /** Pastille des téléchargements, à gauche de la roue dentée (menu des tables). */
@@ -9531,12 +9583,12 @@ let levelMomentKey: string | undefined;
 /** Le moment d'un badge ou d'un niveau est à l'écran (levelMomentView), sans effet de bord : soundView le lit aussi. */
 // Le moment attend le bilan de la partie (game-return.ts), se montre, puis la carte du bilan.
 function levelMomentShowing(): boolean {
-  return !!levelTracker.pending() && !localPlay() && state.phase === 'menu' && !attract.active && !guest.active && !gameReturn.holding();
+  return !!levelTracker.pending() && !localPlay() && state.phase === 'menu' && !attract.active && !levelsShut() && !gameReturn.holding();
 }
 
 /** La roue seule à l'écran : là où le bilan d'une partie se pose (game-return.ts). */
 function gameReturnPlace(): boolean {
-  return state.phase === 'menu' && !playing && !attract.active && !guest.active && !localPlay() && !library.isActive() && !desktop.active;
+  return state.phase === 'menu' && !playing && !attract.active && !levelsShut() && !localPlay() && !library.isActive() && !desktop.active;
 }
 
 /** La carte du bilan est à l'écran tant que la table le permet ; le moment des badges passe avant elle. */
@@ -9623,7 +9675,7 @@ function playerCard(): PlayerCardView {
 }
 function ownPlayerCard(): PlayerCardView {
   const s = socialNet.state();
-  if (guest.active) return { name: t('Invité'), avatar: { initials: '?', hue: 170 }, label: t('Parties sans XP'), guest: true, title: t('Mode invité : les parties ne comptent pas pour le niveau') };
+  if (guest.active && !childPolicy.child()) return { name: t('Invité'), avatar: { initials: '?', hue: 170 }, label: t('Parties sans XP'), guest: true, title: t('Mode invité : les parties ne comptent pas pour le niveau') };
   const v = levelTracker.view();
   const from = v.gain ? levelOf(v.gain.from) : undefined;
   return {

@@ -495,6 +495,9 @@ export const messages: Record<string, string> = {
   // packages/core/src/guestmode.ts, app/src/guest-menu.ts, app/renderer/frontend.js : mode invité
   'Mode invité': 'Guest mode',
   'Verrouillé · mode invité': 'Locked · guest mode',
+  'Verrouillé': 'Locked',
+  'Fermé pour toi · Valider dit pourquoi': 'Closed for you · Select to see why',
+  'YouTube est fermé pour ce profil': 'YouTube is closed for this profile',
   'Pour sortir : flippers + MagnaSave tenus {n} seconde': 'To exit: hold flippers + MagnaSave for {n} second',
   'Pour sortir : flippers + MagnaSave tenus {n} secondes': 'To exit: hold flippers + MagnaSave for {n} seconds',
   'Invité': 'Guest',

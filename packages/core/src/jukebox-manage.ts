@@ -204,6 +204,8 @@ export interface JukeboxAbility {
   ytdlp: boolean;
   /** Espace libre du disque de la bibliothèque ; undefined : inconnu. */
   free?: number;
+  /** YouTube fermé à ce profil (Enfant) : la raison affichée ; undefined : ouvert. */
+  closed?: string;
 }
 
 /** Marge laissée sur le disque après un téléchargement : en dessous, il est refusé. */
@@ -211,6 +213,7 @@ export const JUKEBOX_DISK_MARGIN = 2 * 1024 ** 3;
 
 /** Pourquoi YouTube n'est pas joignable (analyser, importer, resynchroniser) ; undefined : il l'est. */
 export function youtubeBlocker(a: JukeboxAbility): string | undefined {
+  if (a.closed) return a.closed;
   if (!a.installed) return t('Cyber Pinball n’est pas installé');
   if (!a.online) return a.ytdlp ? t('Hors ligne : YouTube injoignable') : t('Hors ligne : yt-dlp n’est pas installé et ne peut pas être téléchargé');
   return undefined;

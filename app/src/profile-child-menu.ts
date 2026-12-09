@@ -153,5 +153,11 @@ export function createChildMenu(host: ChildMenuHost) {
     });
   }
 
-  return { openRestrictions, openRefusal };
+  /** La rubrique fermée de la roue (Juke-box, Applications, Communauté) : même écran, titre de la rubrique. */
+  function openFeatureRefusal(feature: ChildFeature, back: () => void): void {
+    const title = feature === 'jukebox' ? t('Juke-box') : feature === 'edge' ? t('Applications') : feature === 'youtube' ? t('YouTube') : t('Communauté');
+    openRefusal(feature, title, back);
+  }
+
+  return { openRestrictions, openRefusal, openFeatureRefusal };
 }

@@ -11,6 +11,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import type { TableEntry } from '..';
+import { youtubeBlocker } from '../jukebox-manage';
 import { CHILD_FILE, childFeatureOpen, childTableAllowed, loadChildSettings, normalizeChildSettings, saveChildSettings } from '../profile-child';
 import { dataEntryOf } from '../data-files';
 import { REPO_ROOT } from './i18n-scan';
@@ -23,6 +24,10 @@ type Policy = {
   tableAllowed(id: string): boolean;
   feature(feature: 'friends' | 'rooms' | 'jukebox' | 'youtube' | 'edge'): boolean;
   save(id: string, settings: ReturnType<typeof normalizeChildSettings>): void;
+  shut(feature: 'friends' | 'rooms' | 'jukebox' | 'youtube' | 'edge'): boolean;
+  levelsShut(): boolean;
+  leadShut(lead: string, enabled: boolean): string | undefined;
+  refusal(feature: 'friends' | 'rooms' | 'jukebox' | 'youtube' | 'edge' | 'system'): { reason: string; open: string[]; canAsk: boolean };
 };
 const { createChildPolicy } = require(path.join(REPO_ROOT, 'app', 'dist', 'profile-child.js')) as { createChildPolicy(host: object): Policy };
 const { createParentalMedia } = require(path.join(REPO_ROOT, 'app', 'dist', 'parental-media.js')) as {
@@ -165,4 +170,58 @@ test('fichier : déclaré au registre en portée profil, écrit par profil, abî
   fs.writeFileSync(path.join(dir, 'profils', 'tom', CHILD_FILE), '{ pas du json');
   const closed = loadChildSettings(dir, 'tom');
   assert.deepEqual([closed.tables, closed.collections, closed.network, closed.jukebox, closed.edge], [[], [], 'none', false, false]);
+});
+
+// Phase 3c : les trous de la 3b.
+
+test('3c · réseau : une porte par valeur du réglage — aucun coupe tout, amis ouvre les amis, complet ouvre aussi les salons', () => {
+  const { policy } = policyFor('enfant');
+  policy.save('tom', normalizeChildSettings({ network: 'none' }));
+  assert.deepEqual([policy.shut('friends'), policy.shut('rooms')], [true, true]);
+  policy.save('tom', normalizeChildSettings({ network: 'friends' }));
+  assert.deepEqual([policy.shut('friends'), policy.shut('rooms')], [false, true]);
+  policy.save('tom', normalizeChildSettings({ network: 'full' }));
+  assert.deepEqual([policy.shut('friends'), policy.shut('rooms')], [false, false]);
+  // L’Invité (mode invité) a toujours tout fermé ; un Adulte rien.
+  assert.deepEqual([policyFor('invite', { guest: true }).policy.shut('friends'), policyFor('adulte').policy.shut('rooms')], [true, false]);
+});
+
+test('3c · niveaux et XP : ouverts à un Enfant quel que soit son réseau, fermés à l’Invité', () => {
+  const { policy } = policyFor('enfant');
+  policy.save('tom', normalizeChildSettings({ network: 'none' }));
+  assert.equal(policy.levelsShut(), false);
+  assert.equal(policyFor('invite', { guest: true }).policy.levelsShut(), true);
+});
+
+test('3c · médaillons : fermés, ils restent dans la roue (grisés) ; ouverts ou hors de la roue, rien', () => {
+  const { policy } = policyFor('enfant');
+  policy.save('tom', normalizeChildSettings({ network: 'none', jukebox: false, edge: false }));
+  assert.equal(policy.leadShut('jukebox', true), 'jukebox');
+  assert.equal(policy.leadShut('applications', true), 'edge');
+  assert.equal(policy.leadShut('community', true), 'friends');
+  assert.equal(policy.leadShut('jukebox', false), undefined, 'un médaillon que la borne ne montre pas n’est pas grisé');
+  policy.save('tom', normalizeChildSettings({ network: 'friends', jukebox: true, edge: true }));
+  assert.deepEqual(['jukebox', 'applications', 'community'].map((m) => policy.leadShut(m, true)), [undefined, undefined, undefined]);
+  assert.equal(policyFor('adulte').policy.leadShut('jukebox', true), undefined);
+});
+
+test('3c · refus : une raison et ce qui reste ouvert pour chaque fonction ; le Menu système ne s’ouvre pas au PIN', () => {
+  const { policy } = policyFor('enfant');
+  policy.save('tom', normalizeChildSettings({ network: 'none', jukebox: false, edge: false }));
+  for (const feature of ['friends', 'rooms', 'jukebox', 'youtube', 'edge'] as const) {
+    const r = policy.refusal(feature);
+    assert.ok(r.reason.length > 0 && r.canAsk, feature);
+  }
+  assert.equal(policy.refusal('system').canAsk, false);
+});
+
+test('3c · YouTube du Juke-box : fermé à l’Enfant, la raison passe avant l’état du réseau', () => {
+  const online = { installed: true, online: true, ytdlp: true };
+  assert.equal(youtubeBlocker(online), undefined);
+  assert.equal(youtubeBlocker({ ...online, closed: 'YouTube est fermé pour ce profil' }), 'YouTube est fermé pour ce profil');
+  const { policy } = policyFor('enfant');
+  policy.save('tom', normalizeChildSettings({ jukebox: true, youtube: false }));
+  assert.equal(policy.feature('youtube'), false);
+  policy.save('tom', normalizeChildSettings({ jukebox: true, youtube: true }));
+  assert.equal(policy.feature('youtube'), true);
 });

@@ -245,6 +245,8 @@ export interface LibraryHost {
   guest: Pick<GuestMode, 'active' | 'allows'>;
   /** Passer par une porte (profile-rights.ts) : vrai s'il peut ; l'invité et l'enfant voient l'indice « Verrouillé ». */
   peut(door: GuestDoor | undefined): boolean;
+  /** YouTube fermé au profil Enfant : la raison affichée dans le Juke-box ; undefined : ouvert (profile-child.ts). */
+  youtubeClosed?(): string | undefined;
   /** La porte laisse passer le profil actif, sans indice « Verrouillé » (profile-rights.ts). */
   allows(door: GuestDoor | undefined): boolean;
   /** Une entrée du Menu système règle la borne : l'Adulte donne le PIN du maître (profile-rights.ts). Sans elle, toutes sont ouvertes. */

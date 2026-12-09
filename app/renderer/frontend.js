@@ -259,6 +259,10 @@ function fillWheelItem(item, n) {
   item.wheel = n.wheel;
   item.title = n.title;
   const { node, tilt } = item;
+  // Rubrique fermée à un profil Enfant (profils, 3c) : grisée, cadenas en coin ; Valider donne la raison.
+  node.classList.toggle('wheel-shut', Boolean(n.locked));
+  item.hit.querySelector(':scope > .wheel-shut-lock')?.remove();
+  if (n.locked) item.hit.append(cyberIcon('lock', 'wheel-shut-lock'));
   // Entrée « Ajouter une table » (borne sans aucune table, empty-wheel.ts) : son médaillon, sur le
   // gabarit commun, à la taille des autres médaillons dessinés.
   if (n.addTable) {
@@ -767,7 +771,7 @@ function menuPanel(s) {
   else if (newTitle) titleArrive(v);
   if (wheelView && !wheelView.onLanded) wheelView.onLanded = () => titleOnLanding();
   v.node.classList.toggle('jukebox-chosen', Boolean(s.table.jukebox));
-  v.node.classList.toggle('community-chosen', Boolean(s.table.community || s.table.arena || s.table.applications || s.table.games || s.table.collectionsMedallion));
+  v.node.classList.toggle('community-chosen', Boolean(s.table.community || s.table.arena || s.table.applications || s.table.games || s.table.collectionsMedallion || s.table.shut));
   // Médaillon Juke-box, Communauté, Arène, Applications, Jeux ou Collections choisi au bureau : son affiche dans le cadre du fronton du menu.
   const deskFront = style && document.documentElement.classList.contains('menu-desktop');
   const front =
@@ -1167,7 +1171,8 @@ function guestLock(g) {
   // Un clic frappe à la porte du menu système : le processus principal répond par l'indice.
   if (g.active) box.dataset.act = JSON.stringify({ type: 'config' });
   const label = g.hint ?? (g.unlocking ? t('Déverrouillage…') : g.active ? t('Invité') : t('Mode invité désactivé'));
-  box.append(el('span', g.hint || !g.active ? 'guest-lock-pill' : 'guest-lock-label', label));
+  // Un Enfant a sa carte et ses pastilles à gauche du cadenas : le mot n'y a pas de place (il les recouvrait), seul le cadenas reste.
+  if (!(g.child && g.active)) box.append(el('span', g.hint || !g.active ? 'guest-lock-pill' : 'guest-lock-label', label));
   const glyph = el('span', 'guest-lock-glyph');
   glyph.append(cyberIcon(g.active ? 'lock' : 'unlock', 'guest-lock-icon'));
   if (g.unlocking) {

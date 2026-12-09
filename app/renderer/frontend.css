@@ -4470,3 +4470,7 @@ html.jukebox-phase #root:has(> .banner) > .status-corner {
   z-index: 6;
   background: #000;
 }
+
+/* Rubrique de la roue fermée à un profil Enfant : grisée, cadenas en coin (profils, 3c). */
+.wheel-item.wheel-shut { filter: grayscale(1) brightness(0.7); }
+.wheel-item.wheel-shut .wheel-shut-lock { position: absolute; right: 0; bottom: 0; width: 26%; height: 26%; box-sizing: border-box; padding: 5%; z-index: 3; border-radius: 50%; background: rgba(8, 10, 16, 0.85); color: #f1f3f8; filter: none; }
