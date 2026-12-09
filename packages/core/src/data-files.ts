@@ -179,6 +179,7 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   // Le dossier entier s'efface ; seul l'avatar du joueur entre dans le paquet.
   profile('avatars/', { ...FRIENDS, inBundle: true, erased: true }),
   profile('classements.json', { ...SETTINGS, erased: true }),
+  profile('restrictions-enfant.json', SETTINGS),
 
   // ----- Joueur : amis\ -----
   profile('amis/', { ...FRIENDS, strict: true }),

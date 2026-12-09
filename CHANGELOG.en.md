@@ -13,6 +13,13 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.17 · 2026-12-09
+
+- Profiles (trial, behind the hidden switch): a Child profile has its own restrictions, set by the master in "Profiles and parental controls" > "Restrictions": allowed tables (one by one or by collection), network (none, friends only or full), the Jukebox, YouTube in the Jukebox, applications and the PIN timeout.
+- A table outside the allowed list appears nowhere for the Child: not in the wheel, not in search, not in pictures and videos.
+- When the Child opens a closed section, the screen says why, what stays open, and offers "Open with the master's PIN" for this time only; everything closes again when the player changes or after inactivity. The System menu always stays closed, a Child never has a PIN and publishes no score online.
+- Guest mode keeps exactly its previous limits; profile rights now all go through the same checking door.
+
 ### 0.2.7-essai.16 · 2026-12-09
 
 - Front-end DMD: the table's FullDMD media now always shows around the dots, even when it has no drawn DMD frame (a full-page artwork, for example). It used to be entirely hidden behind a black panel on the wheel and while loading; the black now stays under the dots only.

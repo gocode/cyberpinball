@@ -30,6 +30,9 @@ const REVIEWED = new Set([
   // Profils : droits (09/12/2026) : lus dans des fermetures (PIN du maître, gestion), appelées après l'initialisation.
   'parental',
   'rights',
+  // Profils Enfant (09/12/2026) : lus dans des fermetures (refus d'une porte, listes de tables), appelées après l'initialisation.
+  'childMenu',
+  'collections',
   // Table surprise : les constructeurs ne lisent aucun rappel. Ces fermetures ne servent qu'au
   // geste et à la session après démarrage ; le banc du vrai menu et les tests de constructeur le vérifient.
   'surprise',

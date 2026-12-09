@@ -23,6 +23,8 @@ export interface ProfileScreensHost {
   moved(): void;
   /** Gérer les profils : tout de suite pour le maître, après son PIN pour un adulte, jamais pour les autres. */
   manage(then: () => void): void;
+  /** « Restrictions » d'un profil Enfant (profile-child-menu.ts). */
+  restrictions(profileId: string, name: string, back: () => void): void;
 }
 
 export function createProfileScreens(host: ProfileScreensHost) {
@@ -36,6 +38,7 @@ export function createProfileScreens(host: ProfileScreensHost) {
     avatar: host.avatar,
     parental: host.parental,
     guest: () => library.runSystemItem('guest-mode', () => admin.open()),
+    restrictions: host.restrictions,
   });
   const picker = createProfilePicker({
     dataDir: host.dataDir,
