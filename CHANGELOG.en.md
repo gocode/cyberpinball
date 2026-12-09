@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.16 · 2026-12-09
+
+- Front-end DMD: the table's FullDMD media now always shows around the dots, even when it has no drawn DMD frame (a full-page artwork, for example). It used to be entirely hidden behind a black panel on the wheel and while loading; the black now stays under the dots only.
+
 ### 0.2.7-essai.15 · 2026-12-09
 
 - Profiles (hidden switch, for testing): every profile now has a role. The Master, who is unique, holds the PIN; Adults play and set up their own experience; Children play with the guest mode limits. Your existing profiles carry over untouched: the main one becomes Master, the others Adults.

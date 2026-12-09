@@ -53,13 +53,11 @@ test('réglage enregistré : sa place, masqué ou non ; masqué seul garde la pl
   assert.deepEqual(menuDmdSpot(AUTO, { hidden: true, at: '' }), { zone: AUTO, hidden: true, own: true });
 });
 
-test('pendant le réglage, le média FullDMD se voit autour des points, jamais du noir', () => {
-  const auto = { zone: AUTO, framed: false, media: true };
-  assert.equal(menuDmdShowsMedia(auto, { zone: { ...AUTO } }), false, 'sur la roue, la bande automatique reste sur du noir');
-  assert.equal(menuDmdShowsMedia(auto, { zone: { ...AUTO }, editing: 'DMD · 4:1' }), true, 'dès l’ouverture du réglage');
-  assert.equal(menuDmdShowsMedia(auto, { zone: { ...AUTO, y: AUTO.y + 0.1 } }), true, 'place déplacée');
-  assert.equal(menuDmdShowsMedia({ ...auto, media: false }, { zone: { ...AUTO }, editing: 'DMD · 4:1' }), false, 'sans média FullDMD, rien à montrer');
-  assert.equal(menuDmdShowsMedia({ ...auto, framed: true }, { zone: { ...AUTO } }), true, 'cadre trouvé sur le média');
+test('un média FullDMD se voit toujours autour des points, cadre trouvé ou non : jamais d’aplat noir dessus', () => {
+  // Alice in Wonderland (09/12/2026) : illustration pleine page sans cadre de DMD, cachée entière par le noir.
+  assert.equal(menuDmdShowsMedia({ framed: false, media: true }), true, 'média sans cadre : il se voit, le noir reste sous les points');
+  assert.equal(menuDmdShowsMedia({ framed: true, media: true }), true, 'cadre trouvé sur le média');
+  assert.equal(menuDmdShowsMedia({ framed: false, media: false }), false, 'sans média FullDMD, rien à montrer : la bande sur du noir');
 });
 
 test('ce qui s’enregistre : rien pour l’automatique, la place seulement si elle a bougé', () => {

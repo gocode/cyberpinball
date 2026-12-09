@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.16 · 2026-12-09
+
+- DMD du front-end : le média FullDMD de la table reste toujours visible autour des points, même quand il n'a pas de cadre de DMD dessiné (une illustration pleine page, par exemple). Avant, un aplat noir le cachait entièrement sur la roue et pendant le chargement ; le noir ne reste plus que sous les points.
+
 ### 0.2.7-essai.15 · 2026-12-09
 
 - Profils (interrupteur caché, pour les essais) : chaque profil a un rôle. Le Maître, unique, détient le PIN ; les Adultes jouent et règlent leur propre expérience ; les Enfants jouent avec les limites du mode invité. Tes profils existants sont repris sans rien faire : le principal devient Maître, les autres Adultes.
