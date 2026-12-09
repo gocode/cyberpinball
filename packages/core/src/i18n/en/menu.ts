@@ -546,6 +546,17 @@ export const messages: Record<string, string> = {
   'Couleur du DMD : {color}': 'DMD colour: {color}',
   'Les points de l’afficheur que Cyber Pinball dessine : DMD du front-end, DMD d’un jeu sans média ; pas celui de VPX en partie (Valider : choisir)': 'The dots of the display Cyber Pinball draws: menu DMD, DMD of a game without media; not VPX’s during play (Confirm: choose)',
   'Couleur du DMD': 'DMD colour',
+  // packages/core/src/fulldmdbackdrop.ts et app/src/fond-fulldmd.ts : fond FullDMD de Cyber Pinball
+  'Fond du FullDMD': 'FullDMD background',
+  'Fond du FullDMD : {mode}': 'FullDMD background: {mode}',
+  'tables sans média FullDMD': 'tables without FullDMD media',
+  'toutes les tables': 'all tables',
+  'Une table sans vidéo ni image FullDMD reçoit un fond animé dans ses couleurs, autour des points (Valider : toutes les tables)':
+    'A table without a FullDMD video or image gets an animated background in its colours, around the dots (Confirm: all tables)',
+  'Le fond animé remplace aussi la vidéo ou l’image FullDMD des tables qui en ont une (Valider : aucun)':
+    'The animated background also replaces the FullDMD video or image of tables that have one (Confirm: none)',
+  'Autour des points : le média FullDMD de la table, sinon du noir (Valider : tables sans média FullDMD)':
+    'Around the dots: the table’s FullDMD media, otherwise black (Confirm: tables without FullDMD media)',
   'Couleur des points du DMD du front-end et des DMD que Cyber Pinball dessine pour un jeu sans média. Le DMD de VPX, en partie, garde la couleur de la table.':
     'Colour of the dots of the menu DMD and of the DMDs Cyber Pinball draws for a game without media. VPX’s DMD, during play, keeps the table’s colour.',
   'Couleur libre : {hex}': 'Custom colour: {hex}',

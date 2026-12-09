@@ -1,0 +1,150 @@
+/* Fond FullDMD généré (fond-fulldmd.js) : le canevas sous tout, les points dessinés par lui,
+   l'en-tête (logo, nom, fabricant) dans la plus grande marge. Jamais d'aplat clair. */
+
+.fond-fulldmd {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.fond-fulldmd[hidden],
+.fond-fulldmd-tete[hidden] {
+  display: none;
+}
+
+.fond-fulldmd-tete {
+  --fond-c0: #19c3b3;
+  --fond-c1: #8be23a;
+  position: absolute;
+  left: 0;
+  right: 0;
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5cqh;
+  padding: 0 6%;
+  box-sizing: border-box;
+  pointer-events: none;
+  animation: fond-fulldmd-entree 1.4s ease-out both;
+}
+
+.fond-fulldmd-logo {
+  position: relative;
+  flex: none;
+  height: 62cqh;
+  max-width: 40%;
+}
+
+.fond-fulldmd-logo.absent {
+  display: none;
+}
+
+.fond-fulldmd-logo img {
+  display: block;
+  height: 100%;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 0 2.2cqh color-mix(in srgb, var(--fond-c0) 75%, transparent)) drop-shadow(0 0.6cqh 1.2cqh #000);
+}
+
+/* Reflet qui passe sur le logo, découpé à sa forme. */
+.fond-fulldmd-logo-eclat {
+  position: absolute;
+  inset: 0;
+  -webkit-mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  background: linear-gradient(105deg, transparent 38%, rgb(255 255 255 / 0.55) 50%, transparent 62%) no-repeat;
+  background-size: 300% 100%;
+  mix-blend-mode: screen;
+  animation: fond-fulldmd-eclat 8s ease-in-out infinite;
+}
+
+.fond-fulldmd-mots {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3cqh;
+  text-align: center;
+}
+
+.fond-fulldmd-titre {
+  position: relative;
+  max-width: 100%;
+  font-family: var(--font-ui);
+  font-weight: 700;
+  font-size: 19cqh;
+  line-height: 1.05;
+  letter-spacing: 0.34em;
+  /* L'interlettrage suit aussi la dernière lettre : autant à gauche, pour rester centré. */
+  padding-left: 0.34em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--fond-c1) 55%, #fff);
+  text-shadow: 0 0 3cqh color-mix(in srgb, var(--fond-c0) 80%, transparent), 0 0.5cqh 1.2cqh #000;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fond-fulldmd-titre-eclat {
+  position: absolute;
+  inset: 0;
+  padding-left: inherit;
+  color: transparent;
+  text-shadow: none;
+  background: linear-gradient(105deg, transparent 40%, rgb(255 255 255 / 0.85) 50%, transparent 60%) no-repeat;
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: fond-fulldmd-eclat 8s ease-in-out 0.4s infinite;
+}
+
+.fond-fulldmd-fabricant {
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: 8.5cqh;
+  letter-spacing: 0.28em;
+  padding-left: 0.28em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--fond-c0) 45%, #c9d3d1);
+  text-shadow: 0 0.4cqh 1cqh #000;
+  white-space: nowrap;
+}
+
+.fond-fulldmd-fabricant[hidden] {
+  display: none;
+}
+
+@keyframes fond-fulldmd-eclat {
+  0%,
+  70% {
+    background-position: 130% 0;
+  }
+  100% {
+    background-position: -30% 0;
+  }
+}
+
+@keyframes fond-fulldmd-entree {
+  from {
+    opacity: 0;
+    transform: translateY(1.5cqh);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fond-fulldmd-tete,
+  .fond-fulldmd-logo-eclat,
+  .fond-fulldmd-titre-eclat {
+    animation: none;
+  }
+}

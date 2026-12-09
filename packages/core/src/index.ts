@@ -214,6 +214,7 @@ export * from './scoreboard';
 export * from './rankings';
 export * from './dmdfont';
 export * from './dmdcolor';
+export * from './fulldmdbackdrop';
 export * from './livedmd';
 export * from './dmdscenes';
 export * from './mediasearch';

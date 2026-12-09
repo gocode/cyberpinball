@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.21 · 2026-12-09
+
+- Fond du FullDMD : sur un écran FullDMD, une table sans vidéo ni image FullDMD reçoit un fond animé dans ses couleurs, autour des points du DMD du front-end, au lieu du noir. Le décor suit le thème de la table : espace, tempête, abysses, vitesse, scène, lumières, western, sortilège, ou circuit pour les autres. Le logo et le nom de la table s'affichent dans la plus grande marge, le décor naît des points à chaque nouvelle table et la bille part au lancement. Les points du DMD restent immobiles et lisibles. Menu système > Ma borne > DMD et LED > "Fond du FullDMD" : tables sans média FullDMD (par défaut), toutes les tables (le fond remplace aussi ton média FullDMD), ou aucun. Ton média FullDMD n'est jamais remplacé sans ce choix.
+
 ### 0.2.7-essai.19 · 2026-12-09
 
 - PuP-Packs joués par ton propre VPX (qui lance PinUP Player) : quand le réglage des écrans de PinUP, hérité de PinUP Popper, ne correspond plus à la disposition de tes écrans (fronton du PuP-Pack affiché sur le DMD et l'inverse), Cyber Pinball reporte ses fenêtres sur le bon écran pendant la partie, à la même place relative. Si ce réglage est déjà cohérent, rien ne bouge, et aucun fichier de PinUP n'est modifié.

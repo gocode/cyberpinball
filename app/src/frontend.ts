@@ -480,6 +480,7 @@ import { createAvatarMenu } from './avatar-menu';
 import { createProfileWelcome } from './profile-welcome';
 import { createInvitationsService, createMachineTag } from './invitations-service';
 import { createMenuSettings } from './menu-settings';
+import { createFullDmdBackdrop, type FullDmdBackdropView } from './fond-fulldmd';
 import { createWheelSettings } from './wheel-settings';
 import { WheelRepeat } from './wheel-repeat';
 import { addTableCard, addTableFooter, addTableNeighbor, backToWheel, wheelSlots } from './empty-wheel';
@@ -3572,6 +3573,20 @@ library.provideSystemItem('menu-media', menuSettings.item);
 // Borne > DMD : le DMD du menu et sa couleur, avec l'écran du DMD et le DMD réel (tous les réglages du DMD ensemble).
 library.provideSystemItem('menu-dmd', menuSettings.menuDmd);
 library.provideSystemItem('dmd-color', menuSettings.dmdColor);
+/** Couleur de chaque table au menu (table-tint.ts), créée avec les médias du menu (déclarée avant le fond du FullDMD, qui la lit). */
+let tints: TableTints | undefined;
+// Fond animé du FullDMD autour des points, aux couleurs et dans le monde de la table (fond-fulldmd.ts).
+const fullDmdBackdrop = createFullDmdBackdrop({
+  settings: () => mediaSettings,
+  save: (next) => saveMediaSettings(next),
+  openSystem: () => library.openSystem(),
+  tint: () => tints?.current(),
+  themes: (file) => {
+    const table = tables.find((t) => t.file === file);
+    return table ? library.vpsThemes(table) : [];
+  },
+});
+library.provideSystemItem('fulldmd-backdrop', fullDmdBackdrop.item);
 // Roue des tables (Tables > Roue) : présentation, ordre, Valider, logos animés, couleur, Juke-box ; dans medias.json aussi.
 library.provideSystemItem(
   'wheel',
@@ -8647,8 +8662,6 @@ let minimizedSeen = new Set<string>();
 let dressCoveredSeen = false;
 /** Convertisseur hors écran : images des vidéos FullDMD, pour y chercher le cadre du DMD. */
 let converter: ReturnType<typeof createConverter> | undefined;
-/** Couleur de chaque table au menu (table-tint.ts), créée avec les médias du menu. */
-let tints: TableTints | undefined;
 /** Miniatures des logos de la roue (wheel-thumbs.ts). */
 let wheelThumbs: WheelThumbs | undefined;
 /** Collection dont les logos ont été confiés à la tâche de fond des miniatures. */
@@ -9825,7 +9838,7 @@ function autoDmdPlace(table: TableEntry | undefined): { zone: ReturnType<typeof 
  * points ne se dessinent pas, la zone montre son média seul. editing : réglage en cours, un cadre
  * et sa légende autour des points. undefined : DMD classique, ou la fenêtre n'a pas le DMD.
  */
-function liveDmdView(role: RoleId): { area: ReturnType<typeof liveDmdArea>; framed: boolean; hidden?: boolean; editing?: string } | undefined {
+function liveDmdView(role: RoleId): { area: ReturnType<typeof liveDmdArea>; framed: boolean; hidden?: boolean; editing?: string; backdrop?: FullDmdBackdropView } | undefined {
   if (!liveDmdOn() || !(windowRoles.get(role) ?? [role]).includes('dmd')) return undefined;
   // Juke-box : la bande 4:1 à sa place automatique, sur du noir (le spectre, JUKE-BOX) ; l'Arène de même (son tableau des records).
   if (jukeboxDmd() || arenaDmd() || rootAccess.isOpen()) {
@@ -9838,7 +9851,7 @@ function liveDmdView(role: RoleId): { area: ReturnType<typeof liveDmdArea>; fram
   if (!table && menuDmdKind === 'fulldmd' && state.phase !== 'loading') return undefined;
   const auto = autoDmdPlace(table)!;
   // Chargement : l'animation du lancement se montre toujours, à la place automatique.
-  if (!table || state.phase === 'loading') return { area: auto.zone, framed: menuDmdShowsMedia(auto) };
+  if (!table || state.phase === 'loading') return { area: auto.zone, framed: menuDmdShowsMedia(auto), ...backdropFor(table, auto, false) };
   const spot = menuDmd.spot(table, auto.zone, state.phase === 'library');
   const { aspect: _aspect, ...area } = spot.zone;
   return {
@@ -9847,7 +9860,18 @@ function liveDmdView(role: RoleId): { area: ReturnType<typeof liveDmdArea>; fram
     framed: menuDmdShowsMedia(auto),
     ...(spot.hidden && { hidden: true }),
     ...(spot.editing && { editing: spot.editing }),
+    ...(!spot.hidden && backdropFor(table, auto, Boolean(spot.editing))),
   };
+}
+
+/** Fond animé du FullDMD autour des points (fond-fulldmd.ts) : jamais sur le média FullDMD d'une table sans le choix du joueur. */
+function backdropFor(table: TableEntry | undefined, auto: NonNullable<ReturnType<typeof autoDmdPlace>>, editing: boolean) {
+  if (!table) return undefined;
+  const backdrop = fullDmdBackdrop.view(
+    { fullDmd: menuDmdKind === 'fulldmd', media: auto.media, editing },
+    { file: table.file, title: table.title, manufacturer: table.manufacturer, year: table.year, wheel: medias?.wheel(table), locked: !mediaTableAllowed(table) },
+  );
+  return backdrop && { backdrop };
 }
 
 /** Programme du DMD vivant d'après l'état du menu : la table montrée, le chargement, la partie. */
@@ -9923,7 +9947,7 @@ function followTint(): void {
 
 /** La couleur de la table sert-elle quelque part (ambiance, points du DMD, LED) ? Sinon rien n'est mesuré. */
 function tintUsed(): boolean {
-  return mediaSettings.tableColor || mediaSettings.dmdColor === DMD_TABLE_COLOR;
+  return mediaSettings.tableColor || mediaSettings.dmdColor === DMD_TABLE_COLOR || (menuDmdKind === 'fulldmd' && fullDmdBackdrop.used());
 }
 
 /** Ce que la teinte d'une table lit : ses médias dans l'ordre fronton, plateau, roue ; l'écran du DMD ; les visuels des LED. */
@@ -9945,7 +9969,7 @@ let tintsWarmedFor = '';
 function warmTints(): void {
   if (!tints) return;
   const used = tintUsed() && medias && !OFFSCREEN;
-  const key = used ? `${tables.length}|${tables[0]?.file ?? ''}|${mediaSettings.tableColor}|${mediaSettings.dmdColor === DMD_TABLE_COLOR}` : '';
+  const key = used ? `${tables.length}|${tables[0]?.file ?? ''}|${mediaSettings.tableColor}|${mediaSettings.dmdColor === DMD_TABLE_COLOR}|${fullDmdBackdrop.used()}` : '';
   if (key === tintsWarmedFor) return;
   tintsWarmedFor = key;
   if (!used) return tints.warm(undefined);

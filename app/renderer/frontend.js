@@ -1574,6 +1574,7 @@ let liveDmd;
 let lastDmdShot;
 
 function dropLiveDmd() {
+  liveDmd?.backdrop?.destroy();
   liveDmd?.matrix.destroy();
   liveDmd?.holder.remove();
   liveDmd?.edit.remove();
@@ -1587,10 +1588,25 @@ function dmdDotsHidden() {
 
 /** La vidéo de la zone ne joue que si elle se voit : pas sous l'afficheur posé sur du noir. */
 function dmdMediaActive() {
+  if (liveDmd?.backdrop?.active() && !liveDmd.holder.hidden) return false;
   return !liveDmd || liveDmd.framed || liveDmd.holder.hidden;
 }
 
-function syncLiveDmd(spec) {
+/**
+ * Fond FullDMD généré (fond-fulldmd.js) : quand le processus principal en donne un (spec.backdrop,
+ * app/src/fond-fulldmd.ts), il remplace le noir sous les points, et dessine les points lui-même.
+ * Pas pendant le Juke-box : son reflet des points garde le noir.
+ */
+function syncBackdrop(spec, s) {
+  const view = !spec.hidden && s?.phase !== 'jukebox' ? spec.backdrop : undefined;
+  if (view && !liveDmd.backdrop && !liveDmd.backdropFailed) {
+    liveDmd.backdrop = window.CyberFullDmdBackdrop?.create(liveDmd.holder);
+    liveDmd.backdropFailed = !liveDmd.backdrop;
+  }
+  liveDmd.backdrop?.update(view, spec.area, s?.dmdColor, s?.phase);
+}
+
+function syncLiveDmd(spec, s) {
   if (!dmdZone || !spec || typeof window.CyberFallback?.dotMatrix !== 'function') return dropLiveDmd();
   if (!liveDmd) {
     const holder = el('div', 'live-dmd');
@@ -1618,6 +1634,7 @@ function syncLiveDmd(spec) {
   liveDmd.edit.classList.toggle('dessous', a.y < 0.15);
   liveDmd.edit.firstChild.textContent = spec.editing ?? '';
   liveDmd.holder.hidden = dmdDotsHidden();
+  syncBackdrop(spec, s);
   if (lastDmdShot) showDmdShot(lastDmdShot);
   else dmdZone.layer.setActive(dmdMediaActive());
 }
@@ -1627,6 +1644,7 @@ function showDmdShot(shot) {
   if (!liveDmd) return;
   liveDmd.holder.hidden = dmdDotsHidden();
   if (shot.dots) liveDmd.matrix.show(shot.dots, shot.rgb);
+  if (shot.dots) liveDmd.backdrop?.dots(shot.dots, shot.rgb);
   dmdZone.layer.setActive(dmdMediaActive());
 }
 
@@ -2292,7 +2310,7 @@ window.cyber.onState((s) => {
   // sans teinte, la sarcelle de la marque revient.
   if (s.tint) document.documentElement.style.setProperty('--table-tint', s.tint);
   else document.documentElement.style.removeProperty('--table-tint');
-  syncLiveDmd(s.game ? undefined : s.liveDmd);
+  syncLiveDmd(s.game ? undefined : s.liveDmd, s);
   // Juke-box en FullDMD : le reflet des points sous la bande, sur le noir (frontend.css).
   liveDmd?.holder.classList.toggle('jukebox', s.phase === 'jukebox');
   // Lancement en cinéma : posé au Start, effacé quand VPX paraît (avant le fond de partie).
