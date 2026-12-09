@@ -404,7 +404,7 @@ import { installVpx, vpxArchivePresent } from './install-vpx';
 import { describeVcRuntime, ensureVcRuntime, vcRuntimeReady } from './vc-runtime';
 import { armRecording, type RecordingOutcome, type RecordingRun, type RecordingScreen } from './game-recording';
 import { launchVpx, simulateVpx, vpxPrefDir, type LaunchResult } from './launcher';
-import { lastLaunchLogPath, rememberLaunch } from './launch-evidence';
+import { lastLaunchLogPath, rememberLaunch, rememberPlayedTable } from './launch-evidence';
 import { restoreVpxFiles, vpxChangedFiles, vpxFilesStatus } from './vpx-integrity';
 import { placePinballFxBackglass, placePinballFxHomeBackglass } from './pinballfx-backglass';
 import { makeBackglass, needsMadeBackglass } from './made-backglass';
@@ -7901,6 +7901,12 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     const managedHost = managedVpxHost();
     if (managedHost) completeVp10Registry(managedHost, otherVpx.id, vp10Loan.port);
     alignVp10Sound({ label: otherVpxLabel(otherVpx), audio: loadCabinet(loc.dataDir)?.audio, outputs: audioOutputs() ?? [], devices: directSoundDevices(), log: (line) => console.log(line), registry: vp10Loan.port });
+  }
+  // Le rapport de la borne joindra le .ini et les volumes de cette table (sound-report.ts).
+  try {
+    rememberPlayedTable({ id: played.id, title: played.title, iniFile: findTableIni(played.file).path });
+  } catch {
+    rememberPlayedTable({ id: played.id, title: played.title });
   }
   // Version d'essai de VPX : son .ini de table à part, et la mémoire des ROM prêtée le temps de la partie.
   recoverTrialMemory(loc.dataDir, (line) => console.log(line));

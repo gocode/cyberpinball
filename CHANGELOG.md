@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.14 · 2026-12-09
+
+- Le rapport de la borne joint aussi le réglage de la dernière table jouée et les volumes que Cyber Pinball garde pour elle : un souci de son (table trop forte, réglage sans effet) se comprend sans te demander d'autres fichiers.
+
 ### 0.2.7-essai.13 · 2026-12-09
 
 - Lanceur : la vitesse du lancer n'est plus branchée d'office sur l'axe RZ de la carte. Avec un firmware ancien, elle donnait un tir mou. Elle n'est proposée que si un tir mesuré donne une vitesse cohérente avec la course du lanceur ; sinon l'étape l'explique, et la position du lanceur suffit.

@@ -57,6 +57,24 @@ export function lastFailedLaunch(): LaunchEvidence | undefined {
   return last;
 }
 
+/** La dernière table lancée : son identifiant, son nom et le .ini de table où Cyber Pinball écrit ses volumes. */
+export interface PlayedTable {
+  id: string;
+  title: string;
+  iniFile?: string;
+}
+
+let played: PlayedTable | undefined;
+
+/** Au lancement de chaque partie, réussie ou non : le rapport joint ensuite le son de cette table (sound-report.ts). */
+export function rememberPlayedTable(table: PlayedTable): void {
+  played = { ...table };
+}
+
+export function lastPlayedTable(): PlayedTable | undefined {
+  return played;
+}
+
 /** evenement-windows.txt : le module fautif et ce qui l'identifie ; du chemin, les trois derniers dossiers seulement (jamais le profil Windows). */
 export function faultText(fault: WindowsFault): string {
   const parts = fault.modulePath?.split(/[\\/]/).filter(Boolean) ?? [];
