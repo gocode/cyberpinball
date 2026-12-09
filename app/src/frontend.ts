@@ -128,6 +128,7 @@ import {
   ownedId,
   pinballFxCommand,
   pinballFxMidnightCommand,
+  isPinballFxMidnightId,
   isPinballFxMidnightMode,
   zenEntryKey,
   type PinballFxGameMode,
@@ -1536,6 +1537,7 @@ function surprisePlayable(table: TableEntry): boolean {
   }
   // Pinball FX dans toutes ses boutiques (Steam, Epic…) et FX3 : la détection du Start.
   if (table.emulator === 'pinballfx') return table.pinballFxTable !== undefined && Boolean(detectPinballFx());
+  if (table.emulator === 'pinballfxmidnight') return isPinballFxMidnightId(table.pinballFxMidnightTable) && Boolean(detectPinballFxMidnight());
   if (table.emulator === 'pinballfx3') return table.pinballFx3Table !== undefined && Boolean(detectPinballFx3(loc.dataDir));
   return false;
 }
@@ -1556,7 +1558,16 @@ const surprise = new SurpriseSession({
   released: () => surpriseGesture.released,
   launch: async (id, reservation) => {
     const table = collections.exact()?.tables.find((entry) => entry.id === id);
-    if (table) await play(table, process.env.CYBERPINBALL_AUTOPILOT ? Number(process.env.CYBERPINBALL_PARTIE_MS) || 10_000 : undefined, undefined, {}, reservation);
+    if (!table) return;
+    let fxGameMode: PinballFxGameMode | undefined;
+    if (table.emulator === 'pinballfx' || table.emulator === 'pinballfxmidnight') {
+      const context = surpriseContext();
+      if (!context) return;
+      fxGameMode = await library.chooseSurprisePlayers(table);
+      if (!fxGameMode || surpriseContext() !== context ||
+        !launchReservation.owns(reservation) || !surpriseCatalog.eligible(table, collections.exact()?.id)) return;
+    }
+    await play(table, process.env.CYBERPINBALL_AUTOPILOT ? Number(process.env.CYBERPINBALL_PARTIE_MS) || 10_000 : undefined, undefined, { fxGameMode }, reservation);
   },
   changed: () => broadcast(),
   empty: () => {

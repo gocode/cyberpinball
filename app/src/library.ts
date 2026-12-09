@@ -816,7 +816,10 @@ export function createLibrary(host: LibraryHost) {
     const table = tableOf(next);
     if (table && host.tableAllowed?.(table) === false) return;
     if (screen?.kind === 'custom' && anchor?.screen === screen && anchor.id !== undefined) lastFocus.set((screen as Extract<Screen, { kind: 'custom' }>).build, anchor.id);
-    if (screen !== next) endPromptInput(screen);
+    if (screen !== next) {
+      endPromptInput(screen);
+      if (screen?.kind === 'pinballFxModes') screen.onClose?.();
+    }
     screen = next;
     cursor = at;
     host.enter();
@@ -827,6 +830,7 @@ export function createLibrary(host: LibraryHost) {
     // Le menu se ferme : un message laissé ne revient pas à sa prochaine ouverture (gesture-flash.ts).
     userGesture();
     endPromptInput(screen);
+    if (screen?.kind === 'pinballFxModes') screen.onClose?.();
     screen = undefined;
     lastFocus = new WeakMap();
     section = undefined;
@@ -1091,6 +1095,21 @@ export function createLibrary(host: LibraryHost) {
       reads.fresh = true;
     }
     go(next, at ?? Math.max(0, back));
+  }
+
+  /** Le tirage attend le choix ou la fermeture du sélecteur. */
+  function chooseSurprisePlayers(table: TableEntry): Promise<PinballFxGameMode | undefined> {
+    return new Promise((resolve) => {
+      const shown = openPinballFxModes(table, (mode) => {
+        resolve(mode);
+        leave();
+      }, (build) => {
+        const next: Screen = { kind: 'pinballFxModes', build, file: table.file, onClose: () => resolve(undefined) };
+        go(next);
+        if (screen !== next) resolve(undefined);
+      }, () => leave(), true);
+      if (!shown) resolve(undefined);
+    });
   }
 
   /** Saisie d'un nom avec le clavier à l'écran (ou un vrai clavier). */
@@ -7349,6 +7368,7 @@ export function createLibrary(host: LibraryHost) {
     openSystemGroupFrom,
     decorateSystemGroup,
     openCustom,
+    chooseSurprisePlayers,
     /** L'écran affiché est-il celui que construit `build` ? Une fonction tierce (Jeux) ne revient que sur le sien. */
     showing: (build: () => Built) => screen?.kind === 'custom' && screen.build === build,
     /**

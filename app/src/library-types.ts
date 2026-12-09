@@ -863,7 +863,7 @@ export type Screen =
   | { kind: 'notice'; heading: string; lines: string[]; then: () => void; table?: string }
   /** Écran décrit hors de la gestion des tables (configurations de la borne), recalculé à chaque affichage. */
   | { kind: 'custom'; build: () => Built; table?: string }
-  | { kind: 'pinballFxModes'; build: () => Built; file: string }
+  | { kind: 'pinballFxModes'; build: () => Built; file: string; onClose?: () => void }
   /** Saisie d'un texte au clavier à l'écran ; `done` reçoit undefined à l'annulation. */
   | { kind: 'prompt'; heading: string; lead?: string; editor: Editor; done: (value: string | undefined) => void; table?: string; onInput?: (active: boolean) => void; live?: PromptLive };
 
