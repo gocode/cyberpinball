@@ -51,7 +51,7 @@ test('accéléromètre proposé : le premier Pinscape lu, quelle que soit la car
     nudgeCandidates([encoder(), pinscape()]).map((r) => r.device),
     [PINSCAPE, ENCODER],
   );
-  assert.deepEqual(proposedNudge([encoder(), pinscape()]), { device: PINSCAPE, name: 'mjrnet Pinscape Controller', x: 0, y: 1, gain: NUDGE_GAIN.pinscape });
+  assert.deepEqual(proposedNudge([encoder(), pinscape()]), { device: PINSCAPE, name: 'mjrnet Pinscape Controller', x: 0, y: 1, gain: NUDGE_GAIN.start });
   // Sans Pinscape, rien d'office ; un joystick à un seul axe ne peut pas porter d'accéléromètre.
   assert.equal(proposedNudge([encoder()]), undefined);
   assert.deepEqual(nudgeCandidates([{ device: 'SDLJoy_x_1', name: 'Pédale', values: [0] }]), []);
@@ -64,10 +64,10 @@ test('étape « Tilt », lanceur à bouton : le KL25Z est proposé, le balancier
   assert.equal(sensorOf(step), undefined);
   m.tiltTick(step, [encoder(), pinscape()], 0);
   assert.equal(sensorOf(step), PINSCAPE);
-  assert.equal(step.gain, NUDGE_GAIN.pinscape);
+  assert.equal(step.gain, NUDGE_GAIN.start);
   assert.ok(m.rows(step).includes('sensor'));
   assert.ok(m.rows(step).includes('gain'));
-  assert.deepEqual(m.analogWithGain(step, {}), { nudge: { device: PINSCAPE, name: 'mjrnet Pinscape Controller', x: 0, y: 1, gain: NUDGE_GAIN.pinscape } });
+  assert.deepEqual(m.analogWithGain(step, {}), { nudge: { device: PINSCAPE, name: 'mjrnet Pinscape Controller', x: 0, y: 1, gain: NUDGE_GAIN.start } });
 });
 
 test('étape « Tilt » : la ligne « Accéléromètre » passe d’une carte à l’autre, puis à « Aucun », qui tient', () => {
@@ -155,7 +155,7 @@ test('étape « Tilt » : le point bouge dans tous les modes, le contact dépend
   const keys = { previous: 'a', next: 'b', confirm: 'c', exit: 'd' };
   const withBob = { ...DEFAULT_BUTTONS, tilt: 'KeyT' };
   for (const [buttons, mode] of [[withBob, 'bob'], [withBob, 'simulated'], [DEFAULT_BUTTONS, 'none']] as const) {
-    const step = m.startTiltStep({ mode, threshold: 1 } as CabinetTilt, '', buttons, { nudge: { device: PINSCAPE, x: 0, y: 1, gain: NUDGE_GAIN.pinscape } });
+    const step = m.startTiltStep({ mode, threshold: 1 } as CabinetTilt, '', buttons, { nudge: { device: PINSCAPE, x: 0, y: 1, gain: NUDGE_GAIN.start } });
     m.tiltTick(step, [pinscape(0, 0)], 0);
     for (let t = 20; t <= 200; t += 20) m.tiltTick(step, [pinscape(0.3, 0)], t);
     const view = m.tiltView(step, 'Enregistrer', keys, 200);

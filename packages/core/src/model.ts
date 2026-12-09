@@ -317,6 +317,11 @@ export interface PlungerSensor {
   deadZone: number;
   /** Axis of the speed measured by the board (RZ of a Pinscape in "X/Y/Z + RX/RY/RZ": 5). */
   speedAxis?: number;
+  /**
+   * The speed axis gives its value positive for a forward shot: its VPX scale is negative (VPX reads a
+   * forward hit as a negative speed). Absent: same sense as the position axis.
+   */
+  speedReversed?: boolean;
 }
 
 /**
@@ -346,6 +351,11 @@ export interface NudgeSensor {
   /** Axis inverted in VPX's menu (negative scale), kept as is. */
   invertX?: boolean;
   invertY?: boolean;
+  /**
+   * The guided test of the "Nudge et tilt" step has run: the axes, their senses and the strength come
+   * from taps measured on this cabinet (nudge-setup.ts), not from a guess.
+   */
+  tested?: boolean;
 }
 
 /**

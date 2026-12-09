@@ -176,14 +176,27 @@ function renderGauge(state) {
   text('gauge-label', g.label);
 }
 
-// Étape « Tilt » : le balancier vu de dessus, dans l'anneau du contact (rayon 1), comme
-// l'affiche VPX en partie (PlumbOverlay) ; l'anneau s'allume à chaque contact, « TILT » dessous.
-// Le balancier de la borne n'a pas de position à montrer : l'anneau s'allume seulement.
+// Étape « Nudge et tilt » : la bille posée dans sa zone (force du nudge), et le balancier vu de dessus,
+// dans l'anneau du contact (rayon 1), comme l'affiche VPX en partie (PlumbOverlay) ; l'anneau s'allume à
+// chaque contact, « TILT » dessous. Le balancier de la borne n'a pas de position à montrer : l'anneau
+// s'allume seulement.
 function renderPlumb(state) {
   const p = state.phase === 'tilt' ? state.plumb : undefined;
   const box = $('plumb');
   box.hidden = !p;
   if (!p) return;
+  const ballCell = $('plumb-ball-cell');
+  ballCell.hidden = !p.ball;
+  if (p.ball) {
+    // Zone de rayon 1 : la bille ne sort pas de ses bords (elle fait un cinquième de la zone).
+    const ball = $('plumb-ball');
+    ball.style.left = `${50 + p.ball.x * 40}%`;
+    ball.style.top = `${50 + p.ball.y * 40}%`;
+    $('plumb-field').classList.toggle('missing', Boolean(p.missing));
+    text('plumb-ball-title', p.ballTitle ?? '');
+    text('plumb-ball-caption', p.ballCaption ?? '');
+  }
+  text('plumb-title', p.ringTitle ?? '');
   const ring = $('plumb-ring');
   ring.classList.toggle('contact', Boolean(p.contact));
   ring.classList.toggle('missing', Boolean(p.missing));

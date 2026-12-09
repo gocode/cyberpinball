@@ -681,15 +681,12 @@ export const messages: Record<string, string> = {
   'Axe {axis} · {device}': 'Axis {axis} · {device}',
   'Inversé': 'Reversed',
   'Normal': 'Normal',
-  'Non, calculée par VPX': 'No, computed by VPX',
   'Oui, axe {axis}': 'Yes, axis {axis}',
   'Oui, axes {x} et {y}': 'Yes, axes {x} and {y}',
   'Valider : refaire la détection (tirer et lâcher le lanceur).': 'Confirm: detect again (pull and release the plunger).',
   'La jauge doit monter quand on tire le lanceur.': 'The gauge must rise when the plunger is pulled.',
   'Juste assez pour que la jauge reste à 0 quand le lanceur est au repos.': 'Just enough for the gauge to stay at 0 when the plunger is at rest.',
   'Part de la course ignorée au repos, contre le bruit du capteur.': 'Share of the travel ignored at rest, against sensor noise.',
-  'Pinscape réglé en « X/Y/Z + RX/RY/RZ » : la carte mesure la vitesse du lanceur, plus juste que VPX.': 'Pinscape set to “X/Y/Z + RX/RY/RZ”: the board measures the plunger speed, more accurately than VPX.',
-  'L’accéléromètre de la carte détecte les nudges : la bille bouge quand tu tapes sur la borne.': 'The board’s accelerometer picks up nudges: the ball moves when you tap the cabinet.',
   'VPX ne lira aucun lanceur analogique : le bouton Lanceur seul.': 'VPX will read no analog plunger: the Launch button only.',
   'Garder le réglage actuel': 'Keep the current setting',
   'Pas de lanceur analogique': 'No analog plunger',
@@ -748,19 +745,11 @@ export const messages: Record<string, string> = {
   'Nudge et tilt': 'Nudge and tilt',
   'Nudge et tilt enregistrés': 'Nudge and tilt saved',
   'Seuil du tilt (balancier simulé)': 'Tilt threshold (simulated tilt bob)',
-  'Tape sur la borne : le point doit bouger. Il ne bouge pas ? Augmente la force du nudge.': 'Tap the cabinet: the dot should move. It does not? Increase the nudge strength.',
   'Fais toucher l’anneau au balancier de la borne pour l’essayer, puis enregistre.': 'Make the cabinet tilt bob touch its ring to try it, then save.',
   'Choisis le tilt, puis enregistre.': 'Choose the tilt, then save.',
-  'Tape sur la borne : si la bille bouge comme tu veux, enregistre. Sinon change la force du nudge.': 'Tap the cabinet: if the ball moves the way you want, save. If not, change the nudge strength.',
   '{mode} · {key}': '{mode} · {key}',
-  'Le vrai balancier de ta borne (le pendule) fait tilter ; le balancier simulé par le logiciel est éteint, sinon un même coup compterait deux fois. Le point à l’écran suit tes secousses, mais seul le balancier de la borne allume l’anneau.':
-    'The real tilt bob of your cabinet (the pendulum) tilts the game; the bob simulated by the software is off, otherwise a single bump would count twice. The dot on screen follows your shakes, but only the cabinet bob lights the ring.',
   'Le logiciel simule un balancier d’après tes secousses ; le vrai balancier de la borne compte aussi : un même coup peut compter deux fois.':
     'The software simulates a tilt bob from your shakes; the real cabinet bob counts too: a single bump can count twice.',
-  'Pour une borne sans vrai balancier : le logiciel en simule un d’après tes secousses (l’accéléromètre) et les boutons de nudge. Si le point bouge trop peu, change la force du nudge.':
-    'For a cabinet without a real tilt bob: the software simulates one from your shakes (the accelerometer) and the nudge buttons. If the dot barely moves, change the nudge strength.',
-  'Ni vrai balancier ni balancier simulé : la borne ne tilte pas (la touche T reste celle du tilt). Le point à l’écran montre quand même tes secousses.':
-    'Neither a real tilt bob nor a simulated one: the cabinet does not tilt (the T key is still the tilt key). The dot on screen still shows your shakes.',
   'Plus petit : tilt plus facile. VPX va de {min} à {max}, {def} par défaut.': 'Smaller: easier tilt. VPX goes from {min} to {max}, {def} by default.',
   'Angle auquel le balancier simulé touche son anneau : plus petit, tilt plus facile.': 'Angle at which the simulated tilt bob touches its ring: smaller, easier tilt.',
   '{mode}, contact à {angle}': '{mode}, contact at {angle}',
@@ -781,12 +770,8 @@ export const messages: Record<string, string> = {
   'Accéléromètre introuvable : est-il branché ?': 'Accelerometer not found: is it plugged in?',
   // Force du nudge (plunger.ts NUDGE_GAIN, tilt-step.ts)
   'Force du nudge': 'Nudge strength',
-  'Plus grand : la bille bouge même pour un petit coup sur la borne. À {pinscape}, 1 g mesuré par un Pinscape (réglé en « 1G ») vaut 1 g dans VPX.':
-    'Larger: the ball moves even for a light tap on the cabinet. At {pinscape}, 1 g measured by a Pinscape (set to “1G”) is 1 g in VPX.',
   'Axes {x} et {y} de {device} : nudge lu {pct} %, VPX l’ignore sous {floor} %': 'Axes {x} and {y} of {device}: {pct}% nudge read, VPX ignores it under {floor}%',
   'Accéléromètre : axes {x} et {y} de {device}, force du nudge {gain}': 'Accelerometer: axes {x} and {y} of {device}, nudge strength {gain}',
-  'Nudge : accéléromètre lu à la force {gain} ; un Pinscape réglé en « 1G » n’y donne presque aucun nudge (VPX ignore tout ce qui reste sous {floor} % de l’échelle). Règle la force du nudge à l’essai ({where}).':
-    'Nudging: accelerometer read at strength {gain}; a Pinscape set to “1G” gives almost no nudge there (VPX ignores anything under {floor}% of the scale). Set the nudge strength by testing ({where}).',
   'Tape sur la borne et règle la force du nudge ; balancier de tilt de la borne ou simulé par VPX': 'Tap the cabinet and set the nudge strength; tilt bob of the cabinet or simulated by VPX',
   'Toute touche maintenue {n} s': 'Any key held {n} s',
   'Échap maintenue {n} s': 'Esc held {n} s',
@@ -908,4 +893,58 @@ export const messages: Record<string, string> = {
   '{name} ({key})': '{name} ({key})',
   'Les quatre boutons essentiels': 'The four essential buttons',
   'Les autres boutons': 'The other buttons',
+  'Tire et lâche le lanceur : si la carte mesure une vitesse proche de celle que VPX calcule d’après la position, tu pourras l’utiliser.':
+    'Pull and release the plunger: if the board measures a speed close to the one VPX computes from the position, you will be able to use it.',
+  'La carte mesure une vitesse cohérente (force {speed} % pour une position à {position} %) : valide pour l’utiliser.':
+    'The board measures a consistent speed (strength {speed}% for a position at {position}%): confirm to use it.',
+  'Tire le lanceur plus loin pour juger la vitesse de la carte (au moins {n} % de la course).': 'Pull the plunger further to judge the board’s speed (at least {n}% of the travel).',
+  'La carte n’envoie aucune vitesse pendant le tir (firmware sans vitesse ?) : le tir serait mou. Coupe cette ligne : VPX la calcule d’après la position.':
+    'The board sends no speed during the shot (firmware without speed?): the shot would be weak. Turn this line off: VPX computes it from the position.',
+  'La carte n’envoie aucune vitesse pendant le tir (firmware sans vitesse ?) : VPX la calcule d’après la position.':
+    'The board sends no speed during the shot (firmware without speed?): VPX computes it from the position.',
+  'La vitesse de la carte donne {speed} % pour une position à {position} % : le tir ne ressemble pas à ce que fait le lanceur. Coupe cette ligne : VPX la calcule d’après la position.':
+    'The board’s speed gives {speed}% for a position at {position}%: the shot does not match what the plunger does. Turn this line off: VPX computes it from the position.',
+  'La vitesse de la carte ne colle pas à la position ({speed} % contre {position} %) : VPX la calcule d’après la position.':
+    'The board’s speed does not match the position ({speed}% against {position}%): VPX computes it from the position.',
+  'Non, calculée par VPX d’après la position': 'No, computed by VPX from the position',
+  'La carte mesure elle-même la vitesse du lanceur, mais seulement si son firmware sait le faire : vérifie-le d’abord par un tir.':
+    'The board measures the plunger speed itself, but only if its firmware can: check it with a shot first.',
+  'L’accéléromètre de la carte détecte les nudges. Le sens des axes et la force se règlent par le test des coups, à l’étape « Nudge et tilt ».':
+    'The board’s accelerometer picks up nudges. The axis directions and the strength are set by the taps test, at the “Nudge and tilt” step.',
+  'Dernier tir : force {n} % (vitesse mesurée par la carte)': 'Last shot: strength {n}% (speed measured by the board)',
+  'côté et avant échangés': 'side and front swapped',
+  'sens du côté inversé': 'side direction reversed',
+  'sens de l’avant inversé': 'front direction reversed',
+  'sens des axes déjà corrects': 'axis directions already correct',
+  'Test 1 sur 3 : tape sur le côté gauche de la caisse, un coup franc.': 'Test 1 of 3: tap the left side of the cabinet, one firm knock.',
+  'Test 2 sur 3 : maintenant sur le côté droit.': 'Test 2 of 3: now the right side.',
+  'Test 3 sur 3 : maintenant de face, sur le devant de la caisse, côté joueur.': 'Test 3 of 3: now from the front, on the player’s side of the cabinet.',
+  'Coup trop doux pour être mesuré : recommence, plus franc.': 'Knock too soft to be measured: try again, firmer.',
+  'Coup en diagonale : tape bien droit, sur le côté ou de face.': 'Diagonal knock: tap straight, on the side or from the front.',
+  'C’est le même côté que le coup d’avant : tape sur le côté opposé.': 'That is the same side as the previous knock: tap the opposite side.',
+  'C’est un coup de côté : tape de face, sur le devant de la caisse.': 'That is a side knock: tap from the front, on the front of the cabinet.',
+  'Test des coups': 'Taps test',
+  'Fait': 'Done',
+  'En cours : {n} sur 3': 'In progress: {n} of 3',
+  'Fait · refaire': 'Done · redo',
+  'Le vrai balancier de ta borne (le pendule) fait tilter ; le balancier simulé par le logiciel est éteint, sinon un même coup compterait deux fois. La bille suit tes secousses, mais seul le balancier de la borne allume l’anneau.':
+    'The real tilt bob of your cabinet (the pendulum) tilts the game; the bob simulated by the software is off, otherwise a single bump would count twice. The ball follows your shakes, but only the cabinet bob lights the ring.',
+  'Pour une borne sans vrai balancier : le logiciel en simule un d’après tes secousses (l’accéléromètre) et les boutons de nudge. Si la bille bouge trop peu, refais le test des coups ou change la force du nudge.':
+    'For a cabinet without a real tilt bob: the software simulates one from your shakes (the accelerometer) and the nudge buttons. If the ball barely moves, redo the taps test or change the nudge strength.',
+  'Ni vrai balancier ni balancier simulé : la borne ne tilte pas (la touche T reste celle du tilt). La bille à l’écran montre quand même tes secousses.':
+    'Neither a real tilt bob nor a simulated one: the cabinet does not tilt (the T key is still the tilt key). The ball on screen still shows your shakes.',
+  'Tape à gauche, à droite, puis de face : l’assistant en déduit le sens des axes de la carte et règle la force du nudge sur tes coups. Valider : refaire le test.':
+    'Tap left, right, then from the front: the wizard works out the board’s axis directions and sets the nudge strength from your knocks. Confirm: redo the test.',
+  'Plus grand : la bille bouge davantage pour le même coup. C’est la force du nudge, pas le seuil du tilt : le test des coups la règle d’après tes coups, ici tu l’affines.':
+    'Larger: the ball moves more for the same knock. This is the nudge strength, not the tilt threshold: the taps test sets it from your knocks, here you fine-tune it.',
+  'Test fait : {what}. Tape encore sur la borne pour voir la bille bouger, puis enregistre.': 'Test done: {what}. Tap the cabinet again to see the ball move, then save.',
+  'Tape sur la borne : la bille montre la force de ton nudge, l’anneau le seuil du tilt.': 'Tap the cabinet: the ball shows the strength of your nudge, the ring the tilt threshold.',
+  'Les trois coups ne donnent pas un côté et un avant clairs : recommence, bien droit, à gauche, à droite puis de face.':
+    'The three knocks do not give a clear side and front: start again, straight, left, right, then from the front.',
+  'Même à la force maximale, tes coups restent faibles pour VPX : tape plus franchement et refais le test.':
+    'Even at maximum strength your knocks stay weak for VPX: tap more firmly and redo the test.',
+  'Seuil du tilt : le pendule': 'Tilt threshold: the pendulum',
+  'Force du nudge : la bille': 'Nudge strength: the ball',
+  'Nudge : accéléromètre lu à la force {gain}, jamais réglée sur un de tes coups ; une carte réglée en « 1G » n’y donne presque aucun nudge (VPX ignore tout ce qui reste sous {floor} % de l’échelle). Fais le test des coups ({where}).':
+    'Nudging: accelerometer read at strength {gain}, never set from one of your knocks; a board set to “1G” gives almost no nudge there (VPX ignores anything under {floor}% of the scale). Do the taps test ({where}).',
 };

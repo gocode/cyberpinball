@@ -803,6 +803,16 @@ async function runAutopilot(codes: string[], captureDir: string | undefined): Pr
       const [axis, value] = code.slice(3).split(':').map(Number) as [number, number];
       if (!moveVirtualAxis(axis, value)) console.error(`Autopilote : ${code} sans joystick lisible (${JSON.stringify(joystickStatus())})`); // i18n-ignore : console de l'autopilote
     }
+    // « Coup0:0.3 » : une impulsion de l'axe 0 à 0,3 pendant 40 ms, puis retour à 0 : un coup sur la caisse lu par l'accéléromètre.
+    else if (/^Coup\d+:-?[\d.]+$/.test(code)) {
+      const [axis, value] = code.slice(4).split(':').map(Number) as [number, number];
+      if (!moveVirtualAxis(axis, value)) console.error(`Autopilote : ${code} sans joystick lisible (${JSON.stringify(joystickStatus())})`); // i18n-ignore : console de l'autopilote
+      // Tenue jusqu'à ce que le sondage des joysticks l'ait lue (le processus peut être occupé), puis encore 40 ms
+      // pour que le relevé de l'étape (10 ms) la voie : un coup bref mais jamais perdu.
+      for (let waited = 0; waited < 3000 && !joystickAxes().some((r) => Math.abs((r.values[axis] ?? 0) - value) < 0.02); waited += 10) await delay(10);
+      await delay(40);
+      moveVirtualAxis(axis, 0);
+    }
     // « Pinscape9 » : bouton 9 du Pinscape virtuel des axes (un balancier câblé sur la carte de l'accéléromètre).
     else if (/^Pinscape\d+$/.test(code)) {
       if (!(await pressVirtualPinscapeButton(Number(code.slice(8))))) console.error(`Autopilote : ${code} sans joystick lisible (${JSON.stringify(joystickStatus())})`); // i18n-ignore : console de l'autopilote
