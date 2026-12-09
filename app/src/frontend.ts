@@ -255,6 +255,7 @@ import {
   liveDressCoverage,
   DRESS_COVERED,
   type TableDressing,
+  type FrameRect,
   type TableEntry,
   type PresenceTable,
   type VcRuntimeStatus,
@@ -481,6 +482,7 @@ import { createProfileWelcome } from './profile-welcome';
 import { createInvitationsService, createMachineTag } from './invitations-service';
 import { createMenuSettings } from './menu-settings';
 import { createFullDmdBackdrop, type FullDmdBackdropView } from './fond-fulldmd';
+import { startBackdropGame } from './fond-fulldmd-partie';
 import { createWheelSettings } from './wheel-settings';
 import { WheelRepeat } from './wheel-repeat';
 import { addTableCard, addTableFooter, addTableNeighbor, backToWheel, wheelSlots } from './empty-wheel';
@@ -7702,7 +7704,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // Le mode débogage se retire lui-même (sa fenêtre est recréée à la mesure suivante, par-dessus la partie, sans bruit au journal).
   debug.releaseWindow();
   closeTopmostWindows();
-  // Habillage FullDMD : le DMD de VPX posé dans le cadre du média FullDMD, que le fond de partie montre autour.
+  // Habillage FullDMD : le DMD de VPX posé dans le cadre du média FullDMD, que le fond de partie montre autour,
+  // ou dans la bande du fond de Cyber Pinball, animé par les évènements de la table (fond-fulldmd-partie.ts).
   dressing = loc.root && !otherVpx
     ? await prepareDressing(table, {
         root: loc.root,
@@ -7710,6 +7713,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
         cabinet: loadCabinet(loc.dataDir),
         facts: cachedScript(table.file, loc.dataDir),
         converter: (converter ??= createConverter()),
+        backdrop: mediaSettings.fullDmdBackdrop,
         trashDir: trashDirFor(layoutOf(loc.root).trash, `Avant la partie ${path.basename(table.folder)}`), // i18n-ignore : nom de dossier
       })
     : undefined;
@@ -7982,6 +7986,21 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // Remplacement : le port a pu être rendu à DOF au chargement (broadcast) : le moteur le reprend.
   let dofTap = dofMode && ledTap ? startTap(dofTapDeps, install.exe, dofMode, played.file, ledAbout(), { tap: ledTap, ...(replaced ? { takeBack: true } : {}) }) : undefined;
   gameLeds = simulated === undefined ? (dofTap ?? 'dof') : undefined;
+  // DMD de VPX dans la bande du fond de Cyber Pinball : le fond réagit aux évènements de la table (fond-fulldmd-partie.ts).
+  const backdropGame =
+    ledTap && dressing?.plan.dressed && dressing.plan.backdrop
+      ? startBackdropGame({
+          tap: ledTap,
+          script: tableScriptText(table),
+          watchButtons: dofTapDeps.watchButtons,
+          plungerPull: dofTapDeps.plungerPull,
+          send: (event) => {
+            const win = dmdWindow();
+            if (win && !win.isDestroyed()) win.webContents.send('fond-event', event);
+          },
+          log: (line) => console.log(line),
+        })
+      : undefined;
   const dofTapEnv = ledTap ? { env: ledTap.env } : {};
   // vpinball.log dit si PinMAME a vraiment démarré : une table crue à ROM qui ne le lance pas passe aux effets
   // sans ROM, une table crue sans ROM qui le lance rend le port à DOF ; le constat est gardé pour la table.
@@ -8200,6 +8219,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   if (trialStore) recoverTrialMemory(loc.dataDir, (line) => console.log(line));
   stopOtherExit?.();
   pinmameWatch?.stop();
+  backdropGame?.stop();
   if (dofTap) dofTap.stop();
   else if (ledTap) fs.rmSync(ledTap.file, { force: true });
   dayDof(() => dofReplace.afterGame());
@@ -9451,6 +9471,8 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
             mode: mediaSettings.game,
             medias: mediasOf(playing),
             play: Object.fromEntries(roles.map((r) => [r, momentScreen('game', r, { game: mediaSettings.game, occupied: occupied.has(r), dressed: r === 'dmd' && dressing?.plan.dressed }).play])),
+            // Fond de Cyber Pinball autour du DMD de VPX, animé par la table (fond-fulldmd-partie.ts).
+            liveDmd: gameLiveDmd(role, playing),
           }
         : undefined,
     // Le son du menu ne sort que d'une fenêtre : celle du playfield.
@@ -9919,11 +9941,21 @@ function liveDmdView(role: RoleId): { area: ReturnType<typeof liveDmdArea>; fram
 /** Fond animé du FullDMD autour des points (fond-fulldmd.ts) : jamais sur le média FullDMD d'une table sans le choix du joueur. */
 function backdropFor(table: TableEntry | undefined, auto: NonNullable<ReturnType<typeof autoDmdPlace>>, editing: boolean) {
   if (!table) return undefined;
-  const backdrop = fullDmdBackdrop.view(
-    { fullDmd: menuDmdKind === 'fulldmd', media: auto.media, editing },
-    { file: table.file, title: table.title, manufacturer: table.manufacturer, year: table.year, wheel: medias?.wheel(table), locked: !mediaTableAllowed(table) },
-  );
+  const backdrop = fullDmdBackdrop.view({ fullDmd: menuDmdKind === 'fulldmd', media: auto.media, editing }, backdropTable(table));
   return backdrop && { backdrop };
+}
+
+const backdropTable = (table: TableEntry) => ({ file: table.file, title: table.title, manufacturer: table.manufacturer, year: table.year, wheel: medias?.wheel(table), locked: !mediaTableAllowed(table) });
+
+/**
+ * Partie de VPX dans la bande du fond (plan d'habillage backdrop, décidé avant la partie d'après le
+ * réglage « Fond du FullDMD ») : le fond s'anime autour du DMD de VPX, posé dans la bande 4:1.
+ */
+function gameLiveDmd(role: RoleId, table: TableEntry): { area: FrameRect; framed: false; backdrop: FullDmdBackdropView } | undefined {
+  const plan = dressing?.plan;
+  if (!plan?.dressed || !plan.backdrop || !(windowRoles.get(role) ?? [role]).includes('dmd')) return undefined;
+  const backdrop = fullDmdBackdrop.view({ fullDmd: true, media: false }, backdropTable(table));
+  return backdrop && { area: plan.frame, framed: false, backdrop };
 }
 
 /** Programme du DMD vivant d'après l'état du menu : la table montrée, le chargement, la partie. */

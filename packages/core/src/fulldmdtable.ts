@@ -9,6 +9,7 @@ import { dmdKindOf, dmdScreen } from './dmdscreen';
 import type { Finding } from './doctor';
 import type { FileOp } from './fileops';
 import { t } from './i18n';
+import type { FullDmdBackdropMode } from './fulldmdbackdrop';
 import { IniDocument } from './ini';
 import { resolveRoleMedia, type ResolvedMedia } from './medias';
 import type { Cabinet, DmdKind, Rect } from './model';
@@ -96,6 +97,8 @@ export interface DressOptions {
   b2sFullDmd: boolean;
   /** Cadre déjà cherché dans un média (cache, ou PNG lu sur place). */
   frameOf: (media: string) => FrameRecord | undefined;
+  /** Réglage « Fond du FullDMD » pour la partie (FullDmdInput.backdrop) ; undefined : jamais. */
+  backdrop?: FullDmdBackdropMode;
 }
 
 /** Habillage d'une table : la décision, et la fenêtre du DMD que son .ini donne aujourd'hui. */
@@ -137,6 +140,7 @@ export function tableDressing(entry: TableEntry, opts: DressOptions): TableDress
     drawsDmd: opts.facts ? Boolean(opts.facts.drawsDmd) : undefined,
     b2sFullDmd: opts.b2sFullDmd,
     pupInDmdWindow: pupInDmdWindow(entry, opts.facts),
+    backdrop: opts.backdrop,
   });
   const ini = findTableIni(entry.file);
   const current = tableDmdWindow(IniDocument.parse(ini.exists ? fs.readFileSync(ini.path, 'utf8') : ''));

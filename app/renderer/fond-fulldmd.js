@@ -21,6 +21,8 @@
   const CODES = { flipper: 1, sling: 2, bumper: 3, spinner: 4, ramp: 5, target: 6, kicker: 7, launch: 8, award: 9, flasher: 10 };
   /** Plus grande largeur rendue : au-delà, le canevas est agrandi par l'écran (les points restent nets à 12 px). */
   const MAX_WIDTH = 1600;
+  /** Pendant la partie : une image toutes les 32 ms au plus. */
+  const GAME_FRAME_MS = 32;
   /** Le temps des shaders repart de zéro au-delà (précision des sinus rapides). */
   const TIME_WRAP = 2400;
   /** Nuances des points : la courbe de l'afficheur de fallback.js (LEVELS_16). */
@@ -783,6 +785,8 @@ vec3 hit(vec2 p, vec2 s, float age, float big, float seed){
     let dmd = [1, 0.42, 0.1];
     let phase;
     let frame = 0;
+    /** Heure du dernier dessin : en partie, 30 images par seconde au plus (VPX garde la carte graphique). */
+    let drawnAt = 0;
     let lost = false;
     let failed = false;
 
@@ -839,6 +843,9 @@ vec3 hit(vec2 p, vec2 s, float age, float big, float seed){
       frame = 0;
       if (!view || lost || failed) return;
       frame = requestAnimationFrame(draw);
+      const now = performance.now();
+      if (phase === 'playing' && now - drawnAt < GAME_FRAME_MS) return;
+      drawnAt = now;
       const cw = canvas.clientWidth;
       const ch = canvas.clientHeight;
       if (!cw || !ch) return;
@@ -918,6 +925,12 @@ vec3 hit(vec2 p, vec2 s, float age, float big, float seed){
         // Nouvelle table : le monde naît de la bande ; lancement : la bille part.
         if (next && next.key !== view?.key) event('wake');
         if (nextPhase === 'loading' && phase !== 'loading' && next) event('launch');
+        // Partie : le DMD de VPX se pose dans la bande ; l'image du front-end n'y reste pas.
+        if (nextPhase === 'playing' && phase !== 'playing') {
+          lum.fill(0);
+          hasRgb = false;
+          if (!lost) upload();
+        }
         phase = nextPhase;
         view = next;
         const on = Boolean(view) && !lost && !failed;

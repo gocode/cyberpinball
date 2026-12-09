@@ -65,7 +65,7 @@ function patchSet(dir) {
  * dépendent). `patch` : numéro de la série de correctifs, nommée en anglais partout où elle se voit (« patched Cyber
  * Pinball 1 ») : version produit de l'exécutable, journal de VPX, release des sources, fiche technique.
  */
-export const VPX_BASE = { commit: 'af26b2d9392b4c9ec3e3edff4bbd69562085a44c', revision: '5436', patch: 22 };
+export const VPX_BASE = { commit: 'af26b2d9392b4c9ec3e3edff4bbd69562085a44c', revision: '5436', patch: 23 };
 VPX_BASE.sha = `af26b2d93-patched-cyberpinball-${VPX_BASE.patch}`;
 
 const work = process.env.CYBERPINBALL_VPX_BUILD ?? path.join(process.env.LOCALAPPDATA ?? os.tmpdir(), 'cpvpx');
@@ -447,6 +447,81 @@ function copy(from, to) {
  * dépendances (ext) restent communs, sous le verrou de construction.
  */
 export const vpxCorrigeSrcDir = () => path.join(work, `src-${VPX_BASE.patch}`);
+
+/** Les sources de shaders BGFX (chemins relatifs à src/shaders/bgfx) que des correctifs modifient. */
+export function patchedShaderSources(patchTexts) {
+  const touched = new Set();
+  for (const text of patchTexts) for (const m of text.matchAll(/^\+\+\+ b\/src\/shaders\/bgfx\/(\S+)/gm)) touched.add(m[1]);
+  return [...touched].sort();
+}
+
+/**
+ * Les groupes de shaders.ps1 (drapeaux $gen_<groupe>, un en-tête src/shaders/bgfx_<groupe>.h chacun) à recompiler
+ * pour des sources modifiées : ceux qui compilent un des fichiers, et tous si un fichier inclus (.sh, .hlsl,
+ * varying.def.sc) a changé. Un fichier qu'aucun groupe ne compile est une erreur : son changement n'aurait aucun effet.
+ */
+export function shaderGroupsToRebuild(script, touched) {
+  const groups = new Map();
+  let current = null;
+  for (const line of script.split(/\r?\n/)) {
+    const flag = line.match(/^\$gen_(\w+)\s*=/);
+    if (flag) groups.set(flag[1], new Set());
+    const open = line.match(/^\s*if\s*\(\$gen_(\w+)\)/);
+    if (open) current = open[1];
+    for (const m of line.matchAll(/Process-Shader\s+"([^"]+)"/g)) if (current) groups.get(current)?.add(m[1]);
+  }
+  if (touched.some((f) => !/\.(sc|fs)$/.test(f) || f === 'varying.def.sc')) return [...groups.keys()];
+  const chosen = [...groups].filter(([, files]) => touched.some((f) => files.has(f))).map(([name]) => name);
+  const orphan = touched.filter((f) => ![...groups.values()].some((files) => files.has(f)));
+  if (orphan.length) throw new Error(`shaders : ${orphan.join(', ')} n’est compilé par aucun groupe de shaders.ps1`);
+  return chosen;
+}
+
+/** Le dossier x64 du SDK Windows le plus récent qui a le compilateur DXC et son signataire (dxil.dll). */
+function windowsSdkDxc() {
+  const kits = path.join(process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)', 'Windows Kits', '10', 'bin');
+  const versions = fs.existsSync(kits) ? fs.readdirSync(kits).filter((v) => /^\d+(\.\d+)+$/.test(v)) : [];
+  versions.sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).reverse();
+  for (const v of versions) {
+    const dir = path.join(kits, v, 'x64');
+    if (['dxcompiler.dll', 'dxil.dll'].every((dll) => fs.existsSync(path.join(dir, dll)))) return dir;
+  }
+  throw new Error(`shaders : compilateur DXC (dxcompiler.dll et dxil.dll) introuvable dans ${kits} : installer le SDK Windows des Build Tools 2022`);
+}
+
+/**
+ * Les shaders BGFX de VPX sont livrés compilés (src/shaders/bgfx_<groupe>.h, produits par shaders.ps1 et le shaderc.exe
+ * des sources) : un correctif qui touche un shader n'a d'effet qu'une fois son en-tête recompilé. Seuls les groupes
+ * touchés le sont, par le script officiel (même shaderc, mêmes options) ; les autres en-têtes restent ceux de la 5436.
+ */
+function rebuildShaders(src, patchFiles) {
+  const touched = patchedShaderSources(patchFiles.map((p) => fs.readFileSync(p, 'utf8')));
+  if (!touched.length) return;
+  const dir = path.join(src, 'src', 'shaders', 'bgfx');
+  const script = fs.readFileSync(path.join(dir, 'shaders.ps1'), 'utf8');
+  const groups = shaderGroupsToRebuild(script, touched);
+  const only = script.replace(/^\$gen_(\w+)(\s*)=\s*\$(true|false)/gm, (_, name, sp) => `$gen_${name}${sp}= $${groups.includes(name) ? 'true' : 'false'}`);
+  const runner = path.join(dir, 'cyberpinball-shaders.ps1');
+  fs.writeFileSync(runner, only);
+  // La cible Direct3D 12 (DXIL) demande le compilateur DXC, que les sources de VPX ne fournissent pas : celui du SDK
+  // Windows (installé avec les Build Tools), dxil.dll compris pour signer le code. Les autres cibles en sont
+  // indépendantes (reproduites à l'octet près : voir LISEZMOI).
+  const dxc = windowsSdkDxc();
+  for (const dll of ['dxcompiler.dll', 'dxil.dll']) fs.copyFileSync(path.join(dxc, dll), path.join(dir, dll));
+  const before = new Map(groups.map((g) => [g, path.join(src, 'src', 'shaders', `bgfx_${g}.h`)]));
+  for (const header of before.values()) fs.rmSync(header, { force: true });
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', runner], { cwd: dir, encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 });
+  for (const leftover of [runner, path.join(dir, 'dxcompiler.dll'), path.join(dir, 'dxil.dll')]) fs.rmSync(leftover, { force: true });
+  const output = `${r.stdout ?? ''}${r.stderr ?? ''}`;
+  // shaders.ps1 ne regarde pas le code de sortie de shaderc : une erreur de compilation se lit dans sa sortie.
+  const failure = output.split(/\r?\n/).find((l) => /error|failed|cannot find|impossible|introuvable/i.test(l));
+  if (r.status !== 0 || failure) throw new Error(`shaders (${groups.join(', ')}) : ${failure ?? `code ${r.status}`}`);
+  for (const [group, header] of before) {
+    const text = fs.existsSync(header) ? fs.readFileSync(header, 'utf8') : '';
+    if (!text.includes('BGFX_EMBEDDED_SHADER(')) throw new Error(`shaders : bgfx_${group}.h vide après la compilation`);
+  }
+  if (!quietOutput) console.log(`VPX corrigé : shaders recompilés (${groups.join(', ')}) pour ${touched.join(', ')}`);
+}
 const vpxBuildDir = () => path.join(work, `vpx-build-${VPX_BASE.patch}`);
 
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -560,6 +635,7 @@ function buildLocked(cmake, clean, dofOnly) {
     fs.renameSync(extracted, src);
     fs.rmSync(scratch, { recursive: true, force: true });
     for (const p of patches) run('git', ['apply', '--whitespace=nowarn', path.join(VPX_CORRIGE_SOURCE, 'correctifs', p)], src, `correctif ${p}`);
+    rebuildShaders(src, patches.map((p) => path.join(VPX_CORRIGE_SOURCE, 'correctifs', p)));
     const version = path.join(src, 'src', 'core', 'git_version.h');
     replaceIn(version, '9999', VPX_BASE.revision);
     replaceIn(version, '"unknown"', `"${VPX_BASE.sha}"`);

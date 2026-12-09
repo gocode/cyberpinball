@@ -13,6 +13,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { sdlScancode, techBlocks, VPX_POV_DEFAULT_KEY, type TechFacts } from '../index';
 import { REPO_ROOT } from './i18n-scan';
 
@@ -469,6 +470,44 @@ test('série 22 : la copie d’une image vidéo vers la carte graphique passe ap
   // dessinée) et l'image précédente reste ; la texture de maintien n'est libérée que quand la nouvelle vidéo s'affiche.
   assert.match(vAdded, /drawTexture\(frame\.texture, alpha \* \(1\.f \/ 4096\.f\)\);\n\+\s+drawTexture\(previous, alpha\);/);
   assert.ok(vAdded.includes('if (m_holdTexture && drawn == 1)'));
+});
+
+test('série 23 : la bille ne se reflète plus elle-même, et la recette recompile tout shader qu’un correctif touche', async () => {
+  // 09/12/2026, borne en recadrage automatique (X-Files, partout sur la table) : le reflet du playfield dans le bas de
+  // la bille est lu dans l'image précédente, où la bille cache le playfield sous elle ; la bille y voyait sa propre
+  // image, coupée net au bord de sa silhouette. Le shader efface ce reflet en fondu là où le point lu tombe dans la
+  // silhouette de la bille. Les shaders de VPX sont livrés compilés : sans recompilation, le correctif n'aurait aucun effet.
+  const root = path.join(REPO_ROOT, 'packages', 'vpx-corrige');
+  const diff = fs.readFileSync(path.join(root, 'correctifs', '22-reflet-de-bille-sans-elle-meme.patch'), 'utf8');
+  assert.doesNotMatch(diff, /\r/, 'fins de ligne LF, comme les sources');
+  assert.match(diff, /Added by Cyber Pinball, \d{4}-\d{2}-\d{2} \(patched Cyber Pinball 23\)/);
+  assert.deepEqual([...diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]), ['src/shaders/bgfx/fs_ball.sc']);
+  const added = diff.split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\n');
+  assert.ok(added.includes('uniform mat4 orientation;'), 'la position de la bille, la même que pour le vertex shader');
+  // Silhouette : centre et trois demi-axes de la bille (anti-étirement compris), projetés comme le point lu.
+  for (const axis of ['vec4(0., 0., 0., 1.)', 'vec4(1., 0., 0., 0.)', 'vec4(0., 1., 0., 0.)', 'vec4(0., 0., 1., 0.)']) assert.ok(added.includes(`mul(orientation, ${axis})`));
+  assert.match(added, /const float notSelf = smoothstep\(1\.0, 1\.5625, q\);/, 'un fondu au bord de la silhouette, jamais une coupe nette');
+  assert.ok(added.includes('smoothstep(0.0, 0.15, NdotR) * invTableRes_reflection.z * notSelf);'), 'seul le reflet du playfield dans la bille change');
+
+  const recipe = (await import(pathToFileURL(path.join(REPO_ROOT, 'scripts', 'vpx-corrige.mjs')).href)) as {
+    patchedShaderSources(texts: string[]): string[];
+    shaderGroupsToRebuild(script: string, touched: string[]): string[];
+  };
+  // Tout correctif livré qui touche un shader est vu par la recette.
+  const patches = fs.readdirSync(path.join(root, 'correctifs')).filter((f) => f.endsWith('.patch')).map((f) => fs.readFileSync(path.join(root, 'correctifs', f), 'utf8'));
+  assert.deepEqual(recipe.patchedShaderSources(patches), ['fs_ball.sc']);
+  // shaders.ps1 de VPX : un drapeau $gen_<groupe> par en-tête, ses Process-Shader dans le bloc « if ($gen_<groupe>) ».
+  const script = [
+    '$gen_ball = $true', '$gen_basic = $true', '', 'function Process-Shader {', '   Param($Source, $OutputFile)', '}',
+    'if ($gen_basic)', '{', '    Process-Shader "vs_basic.sc" "basic.h" "vs_basic_" "vertex"', '}',
+    'if ($gen_ball)', '{', '\t\tProcess-Shader "fs_ball.sc" "ball.h" ("fs_ball_" + $v) "fragment" @($stereo[$k], $v)', '}',
+  ].join('\r\n');
+  assert.deepEqual(recipe.shaderGroupsToRebuild(script, ['fs_ball.sc']), ['ball'], 'seul l’en-tête du shader touché change');
+  assert.deepEqual(recipe.shaderGroupsToRebuild(script, ['common.sh']).sort(), ['ball', 'basic'], 'un fichier inclus recompile tout');
+  assert.throws(() => recipe.shaderGroupsToRebuild(script, ['fs_inconnu.sc']), /aucun groupe/, 'un shader jamais compilé serait un correctif sans effet');
+  const recette = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'vpx-corrige.mjs'), 'utf8');
+  assert.match(recette, /src, `correctif \$\{p\}`\);\r?\n\s+rebuildShaders\(src, patches\.map/, 'recompilés juste après les correctifs, avant le repère des sources');
+  assert.match(recette, /if \(r\.status !== 0 \|\| failure\) throw/, 'une erreur de shaderc arrête la construction');
 });
 
 test('série 15 : plugins DMDUtil et PinMAME sans image, son DCS dans la mémoire, rapport de plantage qui nomme les modules', () => {
