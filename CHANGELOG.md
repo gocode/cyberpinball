@@ -15,6 +15,13 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.17 · 2026-12-09
+
+- Profils (essai, réservé à l'interrupteur caché) : un profil Enfant a ses restrictions, choisies par le maître dans "Profils et contrôle parental" > "Restrictions" : les tables permises (une à une ou par collection), le réseau (aucun, amis seulement ou complet), le Juke-box, YouTube dans le Juke-box, les applications et le délai du PIN.
+- Une table hors de la liste permise n'apparaît nulle part pour l'Enfant : ni dans la roue, ni dans la recherche, ni dans les images et vidéos.
+- Quand l'Enfant ouvre une rubrique fermée, l'écran dit pourquoi, ce qui reste ouvert, et propose "Ouvrir avec le PIN du maître" pour cette fois seulement ; tout se referme au changement de joueur ou après l'inactivité. Le Menu système reste toujours fermé, un Enfant n'a jamais de PIN et ne publie aucun score en ligne.
+- Le mode invité garde exactement ses limites d'avant ; les droits du profil passent désormais tous par la même porte de contrôle.
+
 ### 0.2.7-essai.16 · 2026-12-09
 
 - DMD du front-end : le média FullDMD de la table reste toujours visible autour des points, même quand il n'a pas de cadre de DMD dessiné (une illustration pleine page, par exemple). Avant, un aplat noir le cachait entièrement sur la roue et pendant le chargement ; le noir ne reste plus que sous les points.

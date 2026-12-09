@@ -35,6 +35,8 @@ export function fakeLibraryHost(over: Partial<LibraryHost> & Pick<LibraryHost, '
       // Mode invité inactif : toute porte est ouverte.
       guest: { active: false, allows: () => true },
       peut: () => true,
+      // Sans porte donnée, les portes suivent le mode invité fourni (comme avant que l'écran des tables passe par les droits).
+      allows: (door) => over.guest?.allows(door) ?? true,
     },
     over,
   );

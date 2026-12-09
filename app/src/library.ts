@@ -815,7 +815,7 @@ export function createLibrary(host: LibraryHost) {
 
   function go(next: Screen, at = 0): void {
     // Mode invité : un écran fermé ne s'ouvre pas, le cadenas le dit.
-    if (!host.peut(GUEST_SCREENS[next.kind])) return;
+    if (!(next.kind === 'custom' && building(next.build).guestOpen) && !host.peut(GUEST_SCREENS[next.kind])) return;
     const table = tableOf(next);
     if (table && host.tableAllowed?.(table) === false) return;
     if (screen?.kind === 'custom' && anchor?.screen === screen && anchor.id !== undefined) lastFocus.set((screen as Extract<Screen, { kind: 'custom' }>).build, anchor.id);
@@ -1324,7 +1324,7 @@ export function createLibrary(host: LibraryHost) {
     // La page d'une ligne des crédits, dans le navigateur intégré ; fermé à l'invité (on peut s'y
     // connecter, y télécharger) : il garde la page du QR code.
     browse: ({ url, site, game, role, authors }) => {
-      if (!host.guest.allows('sheet.credits-web')) return false;
+      if (!host.allows('sheet.credits-web')) return false;
       catalogUi.acquirer.show({
         url,
         game,
@@ -1342,7 +1342,7 @@ export function createLibrary(host: LibraryHost) {
   const follow = createFollowMenu({
     library: { openCustom: (build, at) => openCustom(build, at), openSystem: () => openSystem() },
     browse: (link) => {
-      if (!host.guest.allows('sheet.credits-web')) return false;
+      if (!host.allows('sheet.credits-web')) return false;
       catalogUi.acquirer.show({
         url: link.url,
         game: 'Cyber Pinball', // i18n-ignore : nom du logiciel
@@ -2719,7 +2719,8 @@ export function createLibrary(host: LibraryHost) {
       built = building(diskWatch ? watchedBuild : buildScreen);
       warnSlowBuild(built, performance.now() - started);
     }
-    return host.guest.active ? { ...built, actions: built.actions.filter((a) => host.guest.allows(a.door)) } : built;
+    // Filtre propre au mode invité et à l'Enfant (les rôles Maître et Adulte gardent toutes leurs actions) : seules les portes ouvertes restent.
+    return host.guest.active && !built.guestOpen ? { ...built, actions: built.actions.filter((a) => host.allows(a.door)) } : built;
   }
 
   /**
@@ -2829,7 +2830,8 @@ export function createLibrary(host: LibraryHost) {
 
   /** Les actions montrées : en mode invité, sans celles dont la porte est fermée. */
   function shownActions(built: Built): Action[] {
-    return host.guest.active ? built.actions.filter((a) => host.guest.allows(a.door)) : built.actions;
+    // Filtre propre au mode invité et à l'Enfant (les rôles Maître et Adulte gardent toutes leurs actions) : seules les portes ouvertes restent.
+    return host.guest.active && !built.guestOpen ? built.actions.filter((a) => host.allows(a.door)) : built.actions;
   }
 
   function buildScreen(): Built {
@@ -6142,7 +6144,7 @@ export function createLibrary(host: LibraryHost) {
     }
     if (screen.kind === 'pages') return pagesKey(screen, input);
     // Une lettre tapée sur un vrai clavier, dans le Menu système : la recherche s'ouvre avec elle.
-    if (screen.kind === 'system' && typeToSearch && host.guest.allows('menu.system')) {
+    if (screen.kind === 'system' && typeToSearch && host.allows('menu.system')) {
       const char = typedChar(input);
       if (char) {
         userGesture();
@@ -7056,7 +7058,7 @@ export function createLibrary(host: LibraryHost) {
    * borne, leur détail et leur indisponibilité. Fermé à l'invité, comme le menu système.
    */
   function remoteMenus(): RemoteMenus {
-    if (!host.guest.allows('menu.system')) return { nodes: [], locked: t('Mode invité : seul l’écran des tables est ouvert. Le menu système se déverrouille à la borne.') };
+    if (!host.allows('menu.system')) return { nodes: [], locked: t('Mode invité : seul l’écran des tables est ouvert. Le menu système se déverrouille à la borne.') };
     const local = localPlay();
     return {
       nodes: remoteMenuTree((id) => {
@@ -7092,7 +7094,7 @@ export function createLibrary(host: LibraryHost) {
    * cette version (ou fermée à l'invité) : rien, le menu reste sur la roue.
    */
   function reopenSystem(place: { group?: string; chosen?: string }): boolean {
-    if (!host.guest.allows('menu.system') || busy) return false;
+    if (!host.allows('menu.system') || busy) return false;
     const group = place.group && isSystemGroup(place.group as SystemEntryId) ? (place.group as SystemGroupId) : undefined;
     if (place.group && !group) return false;
     const chosen = place.chosen && systemEntries(group).includes(place.chosen as SystemEntryId) ? (place.chosen as SystemEntryId) : undefined;
@@ -7110,7 +7112,7 @@ export function createLibrary(host: LibraryHost) {
    * l'application ne fournit pas sur cette borne.
    */
   function openSystemEntry(id: SystemEntryId): boolean {
-    if (!host.guest.allows('menu.system') || busy || (host.entryAccess?.(id) ?? 'open') !== 'open') return false;
+    if (!host.allows('menu.system') || busy || (host.entryAccess?.(id) ?? 'open') !== 'open') return false;
     systemReturn = undefined;
     if (isSystemGroup(id)) {
       openSystemGroup(id);

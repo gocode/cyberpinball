@@ -29,6 +29,8 @@ export interface ProfileAdminHost {
   parental(): void;
   /** L'entrée « Mode invité » (guest-menu.ts). */
   guest(): void;
+  /** Les restrictions d'un profil Enfant (profile-child-menu.ts). */
+  restrictions(profileId: string, name: string, back: () => void): void;
 }
 
 interface Draft {
@@ -198,6 +200,7 @@ export function createProfileAdminMenu(host: ProfileAdminHost) {
       main
         ? { label: t('Type'), detail: t('Maître : le profil principal le reste'), icon: 'account', tone: 'quiet', run: () => undefined }
         : { label: t('Type'), detail: profileTypeLabel(p), icon: 'account', run: () => void apply('type', [id, p.type === 'enfant' ? 'adulte' : 'enfant'], p.type === 'enfant' ? t('Profil Adulte.') : t('Profil Enfant : sans PIN.'), here) },
+      ...(p.type === 'enfant' && !main ? [{ label: t('Restrictions'), detail: t('Tables permises, réseau, Juke-box, applications'), icon: 'lock' as const, run: () => host.restrictions(id, profileName(p), here) }] : []),
       main
         ? { label: t('PIN'), detail: p.hasPin ? t('Le PIN du maître : choisi') : t('Le PIN du maître : à choisir'), icon: 'lock', run: () => host.parental() }
         : p.type === 'enfant'

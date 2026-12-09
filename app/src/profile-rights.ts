@@ -38,6 +38,8 @@ export interface RightsHost {
     lock(): void;
   };
   ask(request: PinRequest): void;
+  /** Un Enfant a frappé une porte fermée : de quoi lui dire pourquoi (profile-child-menu.ts). */
+  refuse?(door: Right): void;
   /** L'avatar du maître, montré à la saisie du PIN. */
   masterAvatar(): AvatarView | undefined;
 }
@@ -89,7 +91,11 @@ export function createRights(host: RightsHost): Rights {
     allows: (door) => roleAllows(role(), door, state()),
     peut(door) {
       // L'invité et l'enfant : la porte du mode invité, avec son indice « Verrouillé ».
-      if (GUEST_LIKE_ROLES.includes(role())) return host.guest.knock(door);
+      if (GUEST_LIKE_ROLES.includes(role())) {
+        const open = host.guest.knock(door);
+        if (!open && role() === 'enfant' && door) host.refuse?.(door);
+        return open;
+      }
       return roleAllows(role(), door, state());
     },
     entry: (id) => entryAccess(role(), id, state()),

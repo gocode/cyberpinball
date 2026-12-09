@@ -245,6 +245,8 @@ export interface LibraryHost {
   guest: Pick<GuestMode, 'active' | 'allows'>;
   /** Passer par une porte (profile-rights.ts) : vrai s'il peut ; l'invité et l'enfant voient l'indice « Verrouillé ». */
   peut(door: GuestDoor | undefined): boolean;
+  /** La porte laisse passer le profil actif, sans indice « Verrouillé » (profile-rights.ts). */
+  allows(door: GuestDoor | undefined): boolean;
   /** Une entrée du Menu système règle la borne : l'Adulte donne le PIN du maître (profile-rights.ts). Sans elle, toutes sont ouvertes. */
   entryAccess?(id: SystemEntryId): 'open' | 'master' | 'closed';
   /** Demande le PIN du maître ; la fonction rendue est appelée quand il est juste. */
@@ -571,6 +573,8 @@ export type SheetAction = Action & { door: GuestDoor };
 /** Écran décrit : titre, sections, actions (flippers pour choisir, Start pour valider) et retour (Exit). */
 export interface Built {
   heading: string;
+  /** Écran qui s'ouvre aussi à l'invité et à l'Enfant, avec toutes ses actions : le refus qui explique pourquoi une porte est fermée. */
+  guestOpen?: boolean;
   /**
    * Sa place dans le retour nommé, quand un écran déjà traversé porte le même titre et n'est pas lui :
    * sans elle, y arriver passe pour un retour à cet autre écran, et les boutons annoncent faux.

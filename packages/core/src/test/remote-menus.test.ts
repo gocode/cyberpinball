@@ -175,10 +175,10 @@ test('accès direct : mêmes portes que la borne, rien ne se déverrouille du t�
   const remote = read('app', 'src', 'phone-remote.ts');
   const page = read('app', 'renderer', 'telephone', 'telephone.js');
   // Le menu système, fermé à l'invité : ni son arbre ni ses entrées.
-  assert.match(library, /function remoteMenus\(\): RemoteMenus \{\s*if \(!host\.guest\.allows\('menu\.system'\)\) return \{ nodes: \[\], locked:/);
-  assert.match(library, /function openSystemEntry\(id: SystemEntryId\): boolean \{\s*if \(!host\.guest\.allows\('menu\.system'\) \|\| busy[^\n]*\) return false;/);
+  assert.match(library, /function remoteMenus\(\): RemoteMenus \{\s*if \(!host\.allows\('menu\.system'\)\) return \{ nodes: \[\], locked:/);
+  assert.match(library, /function openSystemEntry\(id: SystemEntryId\): boolean \{\s*if \(!host\.allows\('menu\.system'\) \|\| busy[^\n]*\) return false;/);
   assert.match(frontend, /function remoteOpen\(id: string\): void \{\s*const target = remoteMenuTarget\(id\);\s*if \(!target\)/);
-  assert.match(frontend, /if \(!guest\.allows\('menu\.system'\)\) return void console\.log/);
+  assert.match(frontend, /if \(!rights\.allows\('menu\.system'\)\) return void console\.log/);
   // Les entrées d'un écran : celles que la borne montre (déjà filtrées par les portes), par le chemin d'un clic.
   assert.match(library, /pick: \(\) => handleAction\(\{ type: 'activate', index, id: ids\[index\] \}, true\)/);
   assert.match(library, /const built = build\(\);\s*const icon = built\.icon/);

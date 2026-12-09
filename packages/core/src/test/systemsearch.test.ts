@@ -141,7 +141,7 @@ test('recherche : l’application branche la recherche (Aide et infos, lettre ta
   assert.match(menu, /\{ live \}/);
   const library = fs.readFileSync(path.join(REPO, 'app', 'src', 'library.ts'), 'utf8');
   // Une lettre tapée ouvre la recherche dans le Menu système, jamais une touche relevée comme bouton de la borne.
-  assert.match(library, /if \(screen\.kind === 'system' && typeToSearch && host\.guest\.allows\('menu\.system'\)\)/);
+  assert.match(library, /if \(screen\.kind === 'system' && typeToSearch && host\.allows\('menu\.system'\)\)/);
   assert.match(library, /if \(buttons\.includes\(input\.code\) \|\| input\.code === CONFIG_KEY/);
   const frontend = fs.readFileSync(path.join(REPO, 'app', 'src', 'frontend.ts'), 'utf8');
   assert.match(frontend, /createSystemSearch\(\{ library \}\);/);

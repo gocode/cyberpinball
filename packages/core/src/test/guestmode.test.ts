@@ -67,11 +67,11 @@ test('mode invité : chaque action de la fiche déclare sa porte, et une action 
   assert.match(library, /function pagesAction\([^)]*\): SheetAction \{/);
   assert.match(library, /function pupAction\([^)]*\): SheetAction\[\] \{/);
   // Le filtre : en mode invité, seules les actions à porte ouverte (une action sans porte ne passe pas).
-  assert.match(library, /host\.guest\.active \? \{ \.\.\.built, actions: built\.actions\.filter\(\(a\) => host\.guest\.allows\(a\.door\)\) \}/);
+  assert.match(library, /host\.guest\.active && !built\.guestOpen \? \{ \.\.\.built, actions: built\.actions\.filter\(\(a\) => host\.allows\(a\.door\)\) \}/);
   // Seuls la fiche, ses pages et son tableau des scores s'ouvrent ; tout autre écran passe par une porte fermée.
   const screens = /const GUEST_SCREENS: [^=]+= \{([^}]*)\};/.exec(types)?.[1];
   assert.equal(screens?.trim(), "sheet: 'menu.sheet', pages: 'sheet.read', scores: 'sheet.scores', pinballFxModes: 'sheet.play'");
-  assert.match(library, /if \(!host\.peut\(GUEST_SCREENS\[next\.kind\]\)\) return;/);
+  assert.match(library, /!host\.peut\(GUEST_SCREENS\[next\.kind\]\)\) return;/);
   assert.match(library, /!host\.peut\('files\.drop'\)/);
   // Une entrée du menu système ne se lance pas, même atteinte sans passer par son écran (autopilote).
   const run = library.slice(library.indexOf('function runSystemEntry('), library.indexOf('function systemUp('));

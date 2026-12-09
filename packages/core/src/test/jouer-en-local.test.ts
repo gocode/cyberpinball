@@ -91,7 +91,7 @@ test('jouer en local : chaque surface sociale du front-end le lit', () => {
   const front = frontendSource();
   const library = librarySource();
   // Médaillon Communauté (roue et téléphone), carte du joueur et badges, pastille des messages, carte d'un ami au fronton.
-  assert.match(front, /function communityShown\(\): boolean \{\s*return mediaSettings\.community && !guest\.active && !localPlay\(\);/);
+  assert.match(front, /function communityShown\(\): boolean \{\s*return mediaSettings\.community && childPolicy\.feature\('friends'\) && !localPlay\(\);/);
   assert.match(front, /const player = [^;]*!localPlay\(\) \? playerCard\(\)/);
   assert.match(front, /const inbox = socialClosed\(\) \? undefined/);
   assert.match(front, /friendCard: [^,]*!socialClosed\(\)/);
