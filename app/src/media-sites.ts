@@ -164,10 +164,13 @@ export function createMediaSites(ctx: MediaSitesContext) {
     return siteState(source, await ctx.acquirer.siteCookies(source.domain));
   }
 
-  /** Fenêtre de connexion du site ; `then` quand elle se ferme n'est pas suivi : l'état se relit à la visite suivante. */
-  function signIn(site: MediaSiteId): void {
+  /**
+   * Fenêtre de connexion du site ; `then` quand elle se ferme n'est pas suivi : l'état se relit à la
+   * visite suivante. Rend le nom de l'écran où elle s'ouvre, que le menu annonce.
+   */
+  function signIn(site: MediaSiteId): string | undefined {
     const source = sourceSite(site)!;
-    ctx.acquirer.show({
+    return ctx.acquirer.show({
       url: source.login,
       game: t('Compte {site}', { site: mediaSite(site).name }),
       expected: t('Connecte-toi, coche « Se souvenir de moi », puis Fermer (Échap)'),

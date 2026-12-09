@@ -89,9 +89,9 @@ import {
 } from '@cyberpinball/core';
 import { setCursorPosition } from '@cyberpinball/win-displays';
 import type { AdBlocker } from './ad-blocker';
-import { coverDisplay, fillBelow } from './cover-display';
+import { coverDisplay, coverReport, fillBelow, recoverExact } from './cover-display';
 import { onJoystickInput, watchJoystickButtons } from './joystick-input';
-import { createWindow, OFFSCREEN, primaryRect } from './offscreen';
+import { createWindow, isShown, OFFSCREEN, primaryRect } from './offscreen';
 import type { PhoneRemote } from './phone-remote';
 import { hostForLog, journalIncident, logsOwnCrashes } from './uncaught';
 import { loadQuietly } from './load-quietly';
@@ -115,6 +115,8 @@ export const ACQUIRE_PARTITION = 'persist:acquisition';
  * Chaque refus est noté une fois par site dans erreurs.txt. Essai : packages/core/src/test/saisie-robuste.test.ts.
  */
 const NO_WEBAUTHN = 'WebAuth';
+/** Délai avant de relever la place de la fenêtre : le temps qu'elle passe en plein écran. */
+const PLACEMENT_CHECK_MS = 1500;
 const PAGE_PERMISSIONS: ReadonlySet<string> = new Set(['fullscreen', 'clipboard-sanitized-write', 'speaker-selection', 'storage-access', 'top-level-storage-access', 'mediaKeySystem']);
 /** Une page qui retombe avant ce délai n'est plus rechargée d'office : le bandeau dit quoi faire. */
 const CRASH_AGAIN_MS = 15_000;
@@ -226,7 +228,7 @@ export interface AcquireEvents {
    * principal de Windows. Relu à chaque nouvelle fenêtre : un changement de réglage vaut
    * dès l'ouverture suivante.
    */
-  screen?(): { bounds: Rectangle; notice?: string } | undefined;
+  screen?(): { bounds: Rectangle; notice?: string; label?: string } | undefined;
   /** Touches qui ferment la fenêtre comme Échap : Retour de la borne (touche ou bouton de joystick). */
   exitKeys?(): string[];
   /**
@@ -290,6 +292,8 @@ export interface AcquireOpen {
   warn?: boolean;
   /** Ligne du bandeau sur l'écran retenu, tant que la fenêtre est ouverte (écran choisi pas branché, playfield tourné). */
   screenNote?: string;
+  /** Nom de l'écran couvert (Fronton, Playfield…), que le menu annonce à l'ouverture ; undefined : l'écran principal de Windows. */
+  screenLabel?: string;
   /** Échelle du bandeau (petit côté de l'écran couvert / 1 080) ; écran étroit : boutons sous le reste. */
   scale?: { unit: number; narrow: boolean };
   /** Change la hauteur du bandeau (la page du site suit en dessous). */
@@ -1068,8 +1072,10 @@ export function createAcquirer(events: AcquireEvents) {
    * Ouvre (ou réutilise) la fenêtre sur la page demandée. Pour la même page de départ
    * que la fenêtre ouverte, ou que la dernière fermée, elle reprend là où l'utilisateur
    * en était, avec son historique (Précédent), sans repartir de la page de départ.
+   * Rend le nom de l'écran où elle est (Fronton, Playfield…), pour que le menu le dise : sur une
+   * borne, elle s'ouvre souvent sur un autre écran que celui que le joueur regarde.
    */
-  function show(request: AcquireRequest): void {
+  function show(request: AcquireRequest): string | undefined {
     registerIpc();
     const s = acquireSession();
     // Listes du bloqueur de publicités datées de plus d'un jour : reçues de nouveau, en arrière-plan.
@@ -1098,7 +1104,7 @@ export function createAcquirer(events: AcquireEvents) {
       open.win.show();
       open.win.focus();
       bringPointer(open.win.getBounds());
-      return;
+      return open.screenLabel;
     }
     const restore = !isGoogleSignIn(request.url) && kept?.url === request.url && kept.entries.length ? kept : undefined;
     kept = undefined;
@@ -1108,14 +1114,18 @@ export function createAcquirer(events: AcquireEvents) {
       frame: false,
       autoHideMenuBar: true,
       backgroundColor: '#030807',
-      webPreferences: { preload: path.join(__dirname, 'acquire-preload.js'), contextIsolation: true, sandbox: true },
+      // Toujours dessinée, bandeau et page (backgroundThrottling) : l'occlusion native de Chromium croit
+      // parfois la fenêtre recouverte (fenêtre d'un autre logiciel au-dessus, calque qu'elle prend pour
+      // opaque) et cesse de la peindre. Sur la borne d'un joueur (09/12/2026), le fronton restait noir,
+      // seul le pointeur y paraissait, alors que la fenêtre avait le focus et sa page dans Alt+Tab.
+      webPreferences: { preload: path.join(__dirname, 'acquire-preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false },
     });
     win.setMenuBarVisibility(false);
     win.on('page-title-updated', (e) => e.preventDefault());
     // Au-dessus des fenêtres plein écran du menu, sur l'écran qu'elle couvre.
     win.setAlwaysOnTop(true, 'screen-saver');
     const view = new WebContentsView({
-      webPreferences: { session: s, contextIsolation: true, sandbox: true, nodeIntegration: false, offscreen: OFFSCREEN, disableBlinkFeatures: NO_WEBAUTHN },
+      webPreferences: { session: s, contextIsolation: true, sandbox: true, nodeIntegration: false, offscreen: OFFSCREEN, backgroundThrottling: false, disableBlinkFeatures: NO_WEBAUTHN },
     });
     win.contentView.addChildView(view);
     open = restore
@@ -1328,6 +1338,7 @@ export function createAcquirer(events: AcquireEvents) {
     const place = events.screen?.();
     const bounds = place?.bounds ?? primaryRect();
     if (place?.notice) open.screenNote = place.notice;
+    open.screenLabel = place?.label;
     open.scale = { unit: Math.min(bounds.width, bounds.height) / BAR_REFERENCE, narrow: bounds.width / bounds.height < WIDE_RATIO };
     coverDisplay(win, bounds);
     open.setBar = fillBelow(win, view, barHeight(0));
@@ -1338,6 +1349,27 @@ export function createAcquirer(events: AcquireEvents) {
     win.show();
     win.focus();
     bringPointer(bounds);
+    checkPlacement(win, view, place?.label);
+    return place?.label;
+  }
+
+  /**
+   * Une ligne du journal une fois la fenêtre installée : l'écran voulu, la place qu'elle a vraiment,
+   * et si sa page se dessine. Une fenêtre qui ne couvre pas exactement son écran s'y recale
+   * (recoverExact), comme le playfield du Juke-box (bornes à plusieurs mises à l'échelle). Sans cette
+   * ligne, le rapport d'un joueur dont le fronton restait noir ne disait rien de la fenêtre (09/12/2026).
+   */
+  function checkPlacement(win: BrowserWindow, view: WebContentsView, label: string | undefined): void {
+    if (OFFSCREEN) return;
+    setTimeout(() => {
+      if (win.isDestroyed() || view.webContents.isDestroyed()) return;
+      const report = recoverExact(win) ?? coverReport(win).text;
+      const line = (state: string) => console.log(`Navigateur intégré : fenêtre sur ${label ?? 'l’écran principal'}, ${report} ; ${state}.`); // i18n-ignore : journal
+      view.webContents
+        .executeJavaScript('document.visibilityState')
+        .then((state: unknown) => line(`page ${String(state)}${isShown(win) ? '' : ', fenêtre cachée'}${win.isMinimized() ? ', réduite' : ''}`)) // i18n-ignore : journal
+        .catch(() => line('page illisible')); // i18n-ignore : journal
+    }, PLACEMENT_CHECK_MS);
   }
 
   /**

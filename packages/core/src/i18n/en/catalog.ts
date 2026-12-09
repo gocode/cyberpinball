@@ -209,6 +209,8 @@ export const messages: Record<string, string> = {
   'Connecte-toi, coche « Se souvenir de moi », puis Fermer (Échap)': 'Sign in, check “Remember me”, then Close (Esc)',
   '{site} · ton propre compte': '{site} · your own account',
   'Connexion à {site} ouverte : ferme la fenêtre une fois connecté, l’état se met à jour.': '{site} sign-in opened: close the window once signed in, the status updates.',
+  'Connexion à {site} ouverte sur l’écran « {screen} » : ferme la fenêtre une fois connecté, l’état se met à jour.':
+    '{site} sign-in opened on the “{screen}” screen: close the window once signed in, the status updates.',
   'Comptes des sites': 'Site accounts',
   // packages/core/src/adblock.ts
   'Bloquer les publicités : non': 'Block ads: off',

@@ -378,6 +378,8 @@ export const messages: Record<string, string> = {
   ', ': ', ',
   'Connexion à {site} ouverte : ferme la fenêtre une fois connecté, puis reviens aux propositions.':
     'Sign-in to {site} opened: close the window once signed in, then come back to the suggestions.',
+  'Connexion à {site} ouverte sur l’écran « {screen} » : ferme la fenêtre une fois connecté, puis reviens aux propositions.':
+    'Sign-in to {site} opened on the “{screen}” screen: close the window once signed in, then come back to the suggestions.',
   'Retiré de la file : {title}.': 'Removed from the queue: {title}.',
   'Page de la fiche ouverte : télécharges-y le fichier, il reviendra ici.': 'Entry page opened: download the file there, it will come back here.',
   'Ajouté à la file : {site} impose environ {n} s d’attente avant chaque fichier. Continue ailleurs si tu veux : la carte dira quand c’est reçu.':

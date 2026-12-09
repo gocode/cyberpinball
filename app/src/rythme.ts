@@ -344,7 +344,8 @@ export function createRhythmGame(host: RhythmHost) {
       hasShadow: false,
       backgroundColor: '#030807',
       ...bornes,
-      webPreferences: { preload: host.preload, contextIsolation: true, sandbox: true, autoplayPolicy: 'no-user-gesture-required' },
+      // Toujours dessinée, même si Chromium la croit recouverte (premier-plan-dessine.test.ts).
+      webPreferences: { preload: host.preload, contextIsolation: true, sandbox: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' },
     });
     win.setAlwaysOnTop(true, 'screen-saver');
     if (role === 'piste') keepInFront(win);

@@ -2645,13 +2645,19 @@ export function createCatalog(ctx: CatalogContext) {
             tone: 'ok' as const,
             run: () => {
               windowItem = undefined;
-              acquirer.show({
+              const screen = acquirer.show({
                 url: site.login,
                 game: t('Compte {site}', { site: site.label }),
                 expected: t('Connecte-toi, coche « Se souvenir de moi », puis Fermer (Échap)'),
                 host: t('{site} · ton propre compte', { site: site.label }),
               });
-              notice = { text: t('Connexion à {site} ouverte : ferme la fenêtre une fois connecté, l’état se met à jour.', { site: site.label }), tone: 'info' };
+              // L'écran est nommé : sur une borne, la fenêtre s'ouvre souvent ailleurs que sous les yeux du joueur.
+              notice = {
+                text: screen
+                  ? t('Connexion à {site} ouverte sur l’écran « {screen} » : ferme la fenêtre une fois connecté, l’état se met à jour.', { site: site.label, screen })
+                  : t('Connexion à {site} ouverte : ferme la fenêtre une fois connecté, l’état se met à jour.', { site: site.label }),
+                tone: 'info',
+              };
               openAccounts(ctx.cursor());
             },
           },
