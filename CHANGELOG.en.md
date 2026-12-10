@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.33 · 2026-12-10
+
+- Games: six Feraswheel games join the catalogue, playable with the cabinet buttons: VP Precision Driving, VP Fallin Ballin, VP Stack Tower, VP Bakers Drop, VP Flappy Bird and Shifting Lanes. They are free; Cyber Pinball does not host them: it downloads them from the author's itch.io page (no account needed), checks their checksum, and shows the author's name and page link on each card.
+
 ### 0.2.7-essai.32 · 2026-12-10
 
 - In-game rules: the first page of the game guide no longer stays blank on tables that have a playfield video (Back to the Future, for example).

@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.33 · 2026-12-10
+
+- Jeux : six jeux de Feraswheel entrent au catalogue, jouables aux boutons de la borne : VP Precision Driving, VP Fallin Ballin, VP Stack Tower, VP Bakers Drop, VP Flappy Bird et Shifting Lanes. Ils sont gratuits ; Cyber Pinball ne les héberge pas : il les télécharge depuis la page de leur auteur sur itch.io (sans compte), vérifie leur empreinte, et affiche son nom et le lien de sa page sur chaque fiche.
+
 ### 0.2.7-essai.32 · 2026-12-10
 
 - Règles en partie : la première page du guide du jeu ne reste plus vierge sur les tables qui ont une vidéo du plateau (Retour vers le futur, par exemple).

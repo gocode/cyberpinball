@@ -39,10 +39,10 @@ const REPO = path.resolve(__dirname, '..', '..', '..', '..');
 const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cyberpinball-feraswheel-'));
 const FERASWHEEL = GAME_CATALOG.filter((g) => g.itch);
 
-test('catalogue Feraswheel : cinq jeux de feraswheel.itch.io, taille et empreinte figées, jaquette présente', () => {
+test('catalogue Feraswheel : six jeux de feraswheel.itch.io, taille et empreinte figées, jaquette présente', () => {
   assert.deepEqual(
     FERASWHEEL.map((g) => g.id),
-    ['vp-precision-driving', 'vp-fallin-ballin', 'vp-stack-tower', 'vp-bakers-drop', 'shifting-lanes'],
+    ['vp-precision-driving', 'vp-fallin-ballin', 'vp-stack-tower', 'vp-bakers-drop', 'shifting-lanes', 'vp-flappy-bird'],
   );
   assert.equal(new Set(GAME_CATALOG.map((g) => g.id)).size, GAME_CATALOG.length);
   for (const g of FERASWHEEL) {
