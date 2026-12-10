@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.32 · 2026-12-10
+
+- Règles en partie : la première page du guide du jeu ne reste plus vierge sur les tables qui ont une vidéo du plateau (Retour vers le futur, par exemple).
+
 ### 0.2.7-essai.31 · 2026-12-10
 
 - Profils : le PIN du profil principal ne se crée, ne se change et ne se retire que depuis le profil principal. Un profil Adulte entre toujours dans les réglages ordinaires (avec le rappel "non protégée" tant qu'aucun PIN n'existe), mais la section du PIN lui dit de passer sur le profil principal pour le choisir.
