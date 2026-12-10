@@ -68,6 +68,25 @@ export interface NewsItem {
 /** Les nouveautés, la plus récente d'abord. */
 export const NEWS: readonly NewsItem[] = [
   {
+    // Archives tout-en-un, écran « Contenu de l'archive » (10/12/2026) : « Le Menu système, plus court »
+    // (0.2.2) sort de la liste pour la garder à 24.
+    id: 'archives-completes',
+    beta: true,
+    date: '2026-12-10',
+    version: '0.2.7',
+    get title() { return t('Une archive complète, rangée pour toi'); },
+    get detail() { return t('Une archive complète s’installe d’un coup : chaque élément a déjà sa place, et tu peux la changer.'); },
+    get more() {
+      return [
+        t('Table, PuP-Pack et ses variantes d’écrans, backglasses, musique, UltraDMD, images : chaque élément s’affiche avec son aperçu et l’endroit où il ira.'),
+        t('Choisis une ligne pour changer sa destination ou l’ignorer, puis « Valider ». Le bon backglass et les images en vrac sont rangés d’après ta borne, leur nom et leur forme.'),
+        t('Un PuP-Pack mal rangé par une installation précédente est remis à sa place par le diagnostic, sans rien perdre.'),
+      ];
+    },
+    get where() { return t('Menu système › Tables › Ajouter une table'); },
+    reach: { kind: 'system', id: 'add-table' },
+  },
+  {
     // Émulateurs, MAME d'abord (10/12/2026) : « Le son de la borne se règle presque seul » (0.2.2) sort de la liste
     // pour la garder à 24.
     id: 'emulateurs',
@@ -472,24 +491,6 @@ export const NEWS: readonly NewsItem[] = [
     },
     get where() { return t('Menu système › Aide et infos › Retours et propositions › Mes échanges avec l’équipe'); },
     reach: { kind: 'system', id: 'feedback' },
-  },
-  {
-    // Refonte du Menu système (0.2.2-essai), retenue pour les Nouveautés de la 0.2.2 (20/11/2026) ;
-    // la ligne « Amis, de borne à borne » (0.1.4) sort de la liste pour la garder à 24.
-    id: 'menu-systeme',
-    date: '2026-11-20',
-    version: '0.2.2',
-    get title() { return t('Le Menu système, plus court'); },
-    // La racine énumérée ici suit SYSTEM_ROOT_ENTRIES (news.test.ts) : l'Arène y est entrée le 21/11/2026.
-    get detail() { return t('Huit lignes au plus par écran, neuf à l’ouverture, rangées dans l’ordre où l’on s’en sert.'); },
-    get more() {
-      return [
-        t('Neuf rubriques dans l’ordre de l’usage : Tables, Ma borne, Téléchargements, Activité récente, Communauté, Arène, Juke-box, Aide et infos, Quitter ou éteindre. Les autres écrans n’ont pas plus de huit lignes.'),
-        t('Ma borne réunit ce qui dépend de la borne : écrans, boutons, son, VPX, DMD et LED, VR. La Communauté est celle de la roue, et le Menu système rouvre la dernière rubrique choisie.'),
-      ];
-    },
-    get where() { return t('Menu système'); },
-    reach: { kind: 'system', id: 'borne' },
   },
 ];
 

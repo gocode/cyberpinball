@@ -2,6 +2,16 @@
 // app/src/news-menu.ts). Clé : le texte français. Les noms déjà traduits ailleurs (Nouveautés,
 // Parties en direct, Groupes privés, Retours et propositions…) ne sont pas répétés ici.
 export const messages: Record<string, string> = {
+  // Archives tout-en-un (10/12/2026)
+  'Une archive complète, rangée pour toi': 'A complete archive, sorted for you',
+  'Une archive complète s’installe d’un coup : chaque élément a déjà sa place, et tu peux la changer.': 'A complete archive installs in one go: every item already has its place, and you can change it.',
+  'Table, PuP-Pack et ses variantes d’écrans, backglasses, musique, UltraDMD, images : chaque élément s’affiche avec son aperçu et l’endroit où il ira.':
+    'Table, PuP-Pack and its screen variants, backglasses, music, UltraDMD, images: every item shows with its preview and where it will go.',
+  'Choisis une ligne pour changer sa destination ou l’ignorer, puis « Valider ». Le bon backglass et les images en vrac sont rangés d’après ta borne, leur nom et leur forme.':
+    'Pick a line to change where it goes or skip it, then “Confirm”. The right backglass and loose images are placed from your cabinet, their name and their shape.',
+  'Un PuP-Pack mal rangé par une installation précédente est remis à sa place par le diagnostic, sans rien perdre.':
+    'A PuP-Pack misplaced by an earlier install is put back where it belongs by the diagnosis, without losing anything.',
+  'Menu système › Tables › Ajouter une table': 'System menu › Tables › Add a table',
   // Émulateurs, MAME d'abord (10/12/2026)
   'Les jeux d’arcade sur la borne': 'Arcade games on the cabinet',
   'Ajoute MAME depuis Jeux : tes jeux d’arcade se jouent avec les boutons de la borne.': 'Add MAME from Games: your arcade games play with the cabinet buttons.',
@@ -81,12 +91,6 @@ export const messages: Record<string, string> = {
   'Tes rapports partent avec ton pseudo, ou anonymement si tu le choisis : l’équipe peut te répondre dans les deux cas. Tout reste chiffré entre la borne et l’équipe.':
     'Your reports go with your nickname, or anonymously if you choose: the team can reply either way. Everything stays encrypted between the cabinet and the team.',
   'Menu système › Aide et infos › Retours et propositions › Mes échanges avec l’équipe': 'System menu › Help and info › Feedback and ideas › My conversations with the team',
-  'Le Menu système, plus court': 'A shorter System menu',
-  'Huit lignes au plus par écran, neuf à l’ouverture, rangées dans l’ordre où l’on s’en sert.': 'Eight lines at most per screen, nine when it opens, in the order you use them.',
-  'Neuf rubriques dans l’ordre de l’usage : Tables, Ma borne, Téléchargements, Activité récente, Communauté, Arène, Juke-box, Aide et infos, Quitter ou éteindre. Les autres écrans n’ont pas plus de huit lignes.':
-    'Nine sections in the order you use them: Tables, My cabinet, Downloads, Recent activity, Community, Arena, Jukebox, Help and info, Quit or shut down. The other screens have no more than eight lines.',
-  'Ma borne réunit ce qui dépend de la borne : écrans, boutons, son, VPX, DMD et LED, VR. La Communauté est celle de la roue, et le Menu système rouvre la dernière rubrique choisie.':
-    'My cabinet gathers what depends on the cabinet: screens, buttons, sound, VPX, DMD and LEDs, VR. Community is the same as on the wheel, and the System menu reopens the last section you chose.',
   // Règles en pleine partie (06/12/2026)
   'Les règles en pleine partie': 'Table rules mid-game',
   'Un bouton met la partie en pause et affiche les règles de la table, sur le backglass ou le plateau.': 'One button pauses the game and shows the table rules, on the backglass or the playfield.',
