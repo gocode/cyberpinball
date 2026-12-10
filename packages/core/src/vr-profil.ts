@@ -163,8 +163,10 @@ export function pauseVrSettings(iniText: string, labels: { pause: string; resume
 /**
  * Le script de la table montre son fronton en VR en capturant les fenêtres de PuP
  * (« VR_PupBackglass », VideoCapWidth/VideoCapHeight/VideoCapUpdate) : le lecteur de PuP de PinUp
- * Popper le permettait, celui intégré à VPX 10.8 non, et ce fronton reste vide (essai du 10 novembre
- * 2026, The Matrix : on voyait à travers).
+ * Popper le permettait, celui intégré à VPX 10.8 non, et ce fronton restait vide (essai du 10 novembre
+ * 2026, The Matrix : on voyait à travers). Depuis la série 24 du VPX corrigé (PUP_FLASHER_CAPTURE_VPX_PATCH
+ * de app/src/vpx-corrige.ts), le flasher recopie l'écran du plugin PuP quand le pack de la table est joué ;
+ * sans pack, ou avec un autre VPX, il reste vide : vrNeedsVpxBackglass garde le fronton de VPX en secours.
  */
 export function tableUsesPupCapture(script: string | undefined): boolean {
   return /\.VideoCap(Width|Height|Update)\b/i.test(script ?? '');
@@ -172,7 +174,8 @@ export function tableUsesPupCapture(script: string | undefined): boolean {
 
 /**
  * Fronton posé par VPX dans la scène VR ([PlayerVR] AddBackglass) : sans pièce VR de la table, ou
- * une pièce VR sans flasher du fronton dont le fronton passe par la capture de PuP (il serait vide).
+ * une pièce VR sans flasher du fronton dont le fronton passe par la capture de PuP (il serait vide sans
+ * pack PuP ou sans VPX corrigé 24 ; avec eux, il est rempli et le fronton de VPX reste un secours).
  */
 export function vrNeedsVpxBackglass(t: { room: boolean; backglassDisplays: number | undefined; pupCapture: boolean }): boolean {
   return !t.room || (!t.backglassDisplays && t.pupCapture);

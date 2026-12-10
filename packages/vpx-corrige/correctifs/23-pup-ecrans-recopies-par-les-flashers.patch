@@ -1,0 +1,547 @@
+diff --git a/plugins/plugins/VPXPlugin.h b/plugins/plugins/VPXPlugin.h
+index f274e98..d59403b 100644
+--- a/plugins/plugins/VPXPlugin.h
++++ b/plugins/plugins/VPXPlugin.h
+@@ -159,6 +159,23 @@ typedef struct GetAncillaryRendererMsg
+    AncillaryRendererDef* entries; // Pointer to an array of maxEntryCount entries to be filled
+ } GetAncillaryRendererMsg;
+ 
++// Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24): window capture by a plugin (Flasher.VideoCapUpdate).
++// A flasher capturing a window title for which no desktop window exists (for example "PUPSCREEN18" when the PinUp
++// Player screens are drawn by the PUP plugin inside VPX) asks the plugins if one of them draws this window.
++// The message is first broadcasted without render context to ask whether a plugin provides the window (it may then
++// prepare it, for example keep playing videos on a screen that is not displayed), then at render time with a 2D render
++// context to draw it. The plugin which provides the window sets 'provided' to 1.
++#define VPXPI_MSG_RENDER_CAPTURE        "RenderCapture"
++
++typedef struct RenderCaptureMsg
++{
++   // Request
++   const char* title;            // Requested window title, UTF-8
++   VPXRenderContext2D* context;  // Render context, or null to only ask if the window is provided
++   // Response
++   int provided;                 // Set to 1 by the plugin that provides (and, with a context, has drawn) the window
++} RenderCaptureMsg;
++
+ 
+ // Helper defines
+ 
+diff --git a/plugins/pup/PUPManager.cpp b/plugins/pup/PUPManager.cpp
+index 3321c97..8422876 100644
+--- a/plugins/pup/PUPManager.cpp
++++ b/plugins/pup/PUPManager.cpp
+@@ -62,6 +62,7 @@ PUPManager::PUPManager(const MsgPluginAPI* msgApi, uint32_t endpointId, const st
+    , m_getVpxApiId(m_msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_GET_API))
+    , m_getAuxRendererId(m_msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_GET_AUX_RENDERER))
+    , m_onAuxRendererChgId(m_msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_AUX_RENDERER_CHG))
++   , m_renderCaptureId(m_msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_RENDER_CAPTURE)) // Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24)
+    , m_getAudioSrcId(m_msgApi->GetMsgID(CTLPI_NAMESPACE, CTLPI_AUDIO_GET_SRC_MSG))
+    , m_onAudioSrcChangedId(m_msgApi->GetMsgID(CTLPI_NAMESPACE, CTLPI_AUDIO_ON_SRC_CHG_MSG))
+    , m_audioSrcDef({ .id = { endpointId, 0 }, .overrideId = { 0, 0 }, .name = "PinUp Player", .desc = "PinUp Player audio stream", .target = CTLPI_AUDIO_TARGET_BACKGLASS })
+@@ -87,6 +88,8 @@ PUPManager::PUPManager(const MsgPluginAPI* msgApi, uint32_t endpointId, const st
+    m_msgApi->SubscribeMsg(m_endpointId, m_getAuxRendererId, OnGetRenderer, this);
+    m_msgApi->BroadcastMsg(m_endpointId, m_onAuxRendererChgId, nullptr);
+ 
++   m_msgApi->SubscribeMsg(m_endpointId, m_renderCaptureId, OnRenderCapture, this); // Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24)
++
+    m_msgApi->BroadcastMsg(m_endpointId, m_getVpxApiId, &m_vpxApi);
+ }
+ 
+@@ -104,6 +107,10 @@ PUPManager::~PUPManager()
+    m_msgApi->ReleaseMsgID(m_getAuxRendererId);
+    m_msgApi->ReleaseMsgID(m_onAuxRendererChgId);
+ 
++   // Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24)
++   m_msgApi->UnsubscribeMsg(m_renderCaptureId, OnRenderCapture, this);
++   m_msgApi->ReleaseMsgID(m_renderCaptureId);
++
+    m_msgApi->ReleaseMsgID(m_getVpxApiId);
+ 
+    m_msgApi->FlushPendingCallbacks(m_endpointId);
+@@ -378,6 +385,7 @@ void PUPManager::Unload()
+    m_labelShadowType = 0;
+    m_labelShadowColor = 0x808080;
+    m_screenMap.clear();
++   m_capturedScreens.clear(); // Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24)
+ 
+ 
+    m_dmd = nullptr;
+@@ -1387,6 +1395,46 @@ void PUPManager::OnGetRenderer(const unsigned int eventId, void* context, void*
+    }
+ }
+ 
++// Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24): a flasher of the table copies the window "PUPSCREEN<n>"
++// (Flasher.VideoCapUpdate). PinUp Player shows each screen in such a window, the plugin draws its screens inside VPX instead:
++// claim the title, then draw screen n in the capture context when VPX gives one. The screen is drawn whatever its mode,
++// since these screens are usually 'Off' in screens.pup (only the flasher shows them), and is created if the pack has none.
++void PUPManager::OnRenderCapture(const unsigned int eventId, void* context, void* msgData)
++{
++   auto me = static_cast<PUPManager*>(context);
++   auto msg = static_cast<RenderCaptureMsg*>(msgData);
++   if (msg->provided || msg->title == nullptr || !me->IsRunning())
++      return;
++   constexpr std::string_view prefix = "PUPSCREEN";
++   const std::string_view title(msg->title);
++   if (title.size() <= prefix.size() || title.size() > prefix.size() + 3 || !StrCompareNoCase(string(title.substr(0, prefix.size())), string(prefix)))
++      return;
++   int screenNum = 0;
++   for (const char c : title.substr(prefix.size()))
++   {
++      if (c < '0' || c > '9')
++         return;
++      screenNum = screenNum * 10 + (c - '0');
++   }
++   msg->provided = 1;
++   if (!me->IsCaptured(screenNum))
++   {
++      me->m_capturedScreens.insert(screenNum);
++      if (me->GetScreen(screenNum) == nullptr)
++         me->AddScreen(screenNum);
++   }
++   if (msg->context == nullptr || !LibAV::LibAV::GetInstance().isLoaded)
++      return;
++   const std::shared_ptr<PUPScreen> screen = me->GetScreen(screenNum);
++   if (screen == nullptr)
++      return;
++   msg->context->srcWidth = msg->context->outWidth;
++   msg->context->srcHeight = msg->context->outHeight;
++   screen->RenderCapture(msg->context);
++   if (me->m_vpxApi)
++      screen->SetGameTime(me->m_vpxApi->GetGameTime());
++}
++
+ void PUPManager::OnGetAudioSrc(const unsigned int eventId, void* context, void* msgData)
+ {
+    auto me = static_cast<PUPManager*>(context);
+diff --git a/plugins/pup/PUPManager.h b/plugins/pup/PUPManager.h
+index 94d1b93..4552122 100644
+--- a/plugins/pup/PUPManager.h
++++ b/plugins/pup/PUPManager.h
+@@ -162,6 +162,15 @@ private:
+    static int Render(VPXRenderContext2D* const renderCtx, void* context);
+    static void OnGetRenderer(const unsigned int eventId, void* context, void* msgData);
+ 
++   // Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24): the screens drawn by the plugin can be captured by
++   // the flashers of the table (Flasher.VideoCapUpdate "PUPSCREEN<n>"), like the PinUp Player windows, see RenderCaptureMsg
++   const unsigned int m_renderCaptureId;
++   ankerl::unordered_dense::set<int> m_capturedScreens; // Screens requested by a flasher, kept playing even if 'Off'
++   static void OnRenderCapture(const unsigned int eventId, void* context, void* msgData);
++public:
++   bool IsCaptured(int screenNum) const { return m_capturedScreens.find(screenNum) != m_capturedScreens.end(); }
++private:
++
+    const unsigned int m_getAudioSrcId;
+    const unsigned int m_onAudioSrcChangedId;
+    const AudioSrcId m_audioSrcDef;
+diff --git a/plugins/pup/PUPScreen.cpp b/plugins/pup/PUPScreen.cpp
+index 465e5d1..1b9cfb4 100644
+--- a/plugins/pup/PUPScreen.cpp
++++ b/plugins/pup/PUPScreen.cpp
+@@ -773,7 +773,7 @@ void PUPScreen::Play(PUPPlaylist* pPlaylist, const std::filesystem::path& szPlay
+          OnMediaStart({});
+          break;
+       }
+-      if (m_mode == Mode::Off)
++      if (m_mode == Mode::Off && !m_pManager->IsCaptured(m_screenNum)) // Modified by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24): an Off screen copied by a flasher still plays
+          return;
+       if (m_pMediaPlayerManager->Play(pPlaylist, szPlayFile, ResolveVolume(volume, pPlaylist), priority, action, length))
+          m_staticImage.Clear();
+@@ -963,6 +963,35 @@ void PUPScreen::Render(VPXRenderContext2D* const ctx, int pass) {
+    }
+ }
+ 
++// Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24): draws the screen over the whole context, for a flasher of
++// the table copying it (see PUPManager::OnRenderCapture), as PinUp Player shows it in its own window: whatever its mode or
++// custom position, without the screens drawn over it in a backglass.
++void PUPScreen::RenderCapture(VPXRenderContext2D* const ctx)
++{
++   assert(std::this_thread::get_id() == m_apiThread);
++   if (m_hidden)
++      return;
++   const SDL_Rect rect { 0, 0, static_cast<int>(ctx->srcWidth), static_cast<int>(ctx->srcHeight) };
++   if (!m_windowHidden)
++   {
++      m_background.Render(ctx, rect, m_screenAlpha);
++      m_pMediaPlayerManager->Render(ctx, rect, m_screenAlpha);
++      if (!m_pMediaPlayerManager->IsMainPlaying() && !m_pMediaPlayerManager->IsBackgroundPlaying())
++         m_staticImage.Render(ctx, rect, m_screenAlpha);
++      for (const auto& pChild : m_children)
++         if (pChild->GetHost() == this && pChild->m_mode != Mode::MusicOnly)
++            pChild->m_pMediaPlayerManager->Render(ctx, rect, pChild->m_screenAlpha);
++   }
++   if (!m_hudVisible || (m_windowHidden && m_labelsInVideo))
++      return;
++   for (PUPLabel* pLabel : m_labels)
++      if (!pLabel->IsAnimating())
++         pLabel->Render(ctx, rect, m_pagenum, m_screenAlpha * m_overlayAlpha);
++   for (PUPLabel* pLabel : m_labels)
++      if (pLabel->IsAnimating())
++         pLabel->Render(ctx, rect, m_pagenum, m_screenAlpha * m_overlayAlpha);
++}
++
+ string PUPScreen::ToString(bool full) const
+ {
+    if (full) {
+diff --git a/plugins/pup/PUPScreen.h b/plugins/pup/PUPScreen.h
+index 0df1283..60e1473 100644
+--- a/plugins/pup/PUPScreen.h
++++ b/plugins/pup/PUPScreen.h
+@@ -166,6 +166,7 @@ public:
+    bool IsMainPlaying() const;
+ 
+    void Render(VPXRenderContext2D* const ctx, int pass);
++   void RenderCapture(VPXRenderContext2D* const ctx); // Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24)
+ 
+    static const string& ToString(Mode mode);
+ 
+diff --git a/src/core/player.cpp b/src/core/player.cpp
+index 3181abe..d44f5ae 100644
+--- a/src/core/player.cpp
++++ b/src/core/player.cpp
+@@ -783,6 +783,7 @@ Player::Player(PinTable *const table, const PlayMode playMode)
+    m_onAuxRendererChgId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_AUX_RENDERER_CHG);
+    msgApi->SubscribeMsg(m_pluginAPI.GetVPXEndPointId(), m_onAuxRendererChgId, OnAuxRendererChanged, this);
+    OnAuxRendererChanged(m_onAuxRendererChgId, this, nullptr);
++   m_renderCaptureId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_RENDER_CAPTURE); // Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24)
+ 
+    // Signal plugins before performing static prerendering. The only thing not fully initialized is the physics (is this ok ?)
+    m_pluginAPI.OnGameStart();
+@@ -896,6 +897,9 @@ Player::~Player()
+    msgApi->UnsubscribeMsg(m_onAuxRendererChgId, OnAuxRendererChanged, this);
+    msgApi->ReleaseMsgID(m_getAuxRendererId);
+    msgApi->ReleaseMsgID(m_onAuxRendererChgId);
++   // Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24)
++   msgApi->ReleaseMsgID(m_renderCaptureId);
++   m_renderCaptureId = 0;
+ 
+    m_pluginManager.UnloadPlugins();
+ 
+@@ -2363,6 +2367,16 @@ void Player::FinishFrame()
+    #endif
+ }
+ 
++// Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24): window capture by a plugin, see RenderCaptureMsg
++bool Player::BroadcastRenderCapture(const char* title, VPXRenderContext2D* context)
++{
++   if (m_renderCaptureId == 0)
++      return false;
++   RenderCaptureMsg msg { title, context, 0 };
++   m_pluginManager.GetMsgAPI().BroadcastMsg(m_pluginAPI.GetVPXEndPointId(), m_renderCaptureId, &msg);
++   return msg.provided != 0;
++}
++
+ void Player::OnAuxRendererChanged(const unsigned int msgId, void* userData, void* msgData)
+ {
+    Player * const me = static_cast<Player *>(userData);
+diff --git a/src/core/player.h b/src/core/player.h
+index 6e9755a..537ed52 100644
+--- a/src/core/player.h
++++ b/src/core/player.h
+@@ -204,6 +204,10 @@ public:
+    float GetCabinetAutoFitPos() const { return m_cabinetAutoFitPos; }
+    void SetCabinetAutoFitPos(float pos);
+ 
++   // Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24): asks the plugins to provide, or draw, a window
++   // captured by a flasher (Flasher.VideoCapUpdate), see RenderCaptureMsg. Returns true if a plugin provides it.
++   bool BroadcastRenderCapture(const char* title, VPXRenderContext2D* context);
++
+ private:
+    void PrepareFrame();
+    void SubmitFrame();
+@@ -211,6 +215,7 @@ private:
+ 
+    static void OnAuxRendererChanged(const unsigned int msgId, void *userData, void *msgData);
+    unsigned int m_getAuxRendererId = 0, m_onAuxRendererChgId = 0;
++   unsigned int m_renderCaptureId = 0; // Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24), see BroadcastRenderCapture
+    // Live (unsaved) renderer priorities, seeded from settings when renderers are collected
+    std::map<string, int, std::less<>> m_ancillaryWndRendererPriorities[VPXWindowId::VPXWINDOW_Topper + 1];
+ 
+diff --git a/src/parts/flasher.cpp b/src/parts/flasher.cpp
+index 05ada3e..7d9eeab 100644
+--- a/src/parts/flasher.cpp
++++ b/src/parts/flasher.cpp
+@@ -898,6 +898,30 @@ void Flasher::ResetVideoCap()
+       m_renderer->m_renderDevice->m_texMan.UnloadTexture(m_videoCapTex.get());
+       m_videoCapTex = nullptr;
+    }
++   // Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24): also stop a capture drawn by a plugin. Its render
++   // target may be used by the frame being prepared: it is kept, and released with the other render resources.
++   m_isPluginCap = false;
++   m_pluginCapPending = false;
++   m_pluginCapTitle.clear();
++}
++
++// Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24): no desktop window has the requested title, ask the
++// plugins if one of them draws this window (for example "PUPSCREEN18" when the PinUp Player screens are drawn by the
++// PUP plugin inside VPX, without any window). The image is then drawn by the plugin at the next render of the flasher,
++// in an offscreen render target of VideoCapWidth x VideoCapHeight, once per VideoCapUpdate call like a window capture.
++HRESULT Flasher::UpdatePluginCapture(const wstring& title)
++{
++   const string utf8Title = MakeString(title, CP_UTF8);
++   if (!m_isPluginCap || utf8Title != m_pluginCapTitle)
++   {
++      ResetVideoCap();
++      if (g_pplayer == nullptr || !g_pplayer->BroadcastRenderCapture(utf8Title.c_str(), nullptr))
++         return S_FALSE;
++      m_isPluginCap = true;
++      m_pluginCapTitle = utf8Title;
++   }
++   m_pluginCapPending = true;
++   return S_OK;
+ }
+ 
+ // if PASSED a blank title then we treat this as STOP capture and free resources.
+@@ -916,7 +940,7 @@ STDMETHODIMP Flasher::put_VideoCapUpdate(BSTR cWinTitle)
+     if (m_isVideoCap == false) {  // VideoCap has not started because no sourcewin found
+         m_videoCapHwnd = ::FindWindowW(nullptr, cWinTitle);
+         if (m_videoCapHwnd == nullptr)
+-            return S_FALSE;
++            return UpdatePluginCapture(wstring(cWinTitle)); // Modified by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24): a desktop window always comes first
+ 
+         // source videocap found.  lets start!
+         GetClientRect(m_videoCapHwnd, &m_videoSourceRect);
+@@ -1128,6 +1152,9 @@ void Flasher::RenderRelease()
+ {
+    assert(m_renderer != nullptr);
+    ResetVideoCap();
++   // Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24): render target of a capture drawn by a plugin
++   delete m_pluginCapRT;
++   m_pluginCapRT = nullptr;
+    m_centerClean = false;
+    m_meshBuffer = nullptr;
+    m_meshEdgeBuffer = nullptr;
+@@ -1209,6 +1236,26 @@ void Flasher::Render(const unsigned int renderMask)
+       m_meshBuffer->m_vb->Unlock();
+    }
+ 
++   // Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24): draw the image of a window provided by a plugin
++   // (see UpdatePluginCapture) in its offscreen render target, once per VideoCapUpdate call
++   if (!isUIPass && m_isPluginCap && m_d.m_renderMode == FlasherData::FLASHER)
++   {
++      if (m_pluginCapRT == nullptr || m_pluginCapRT->GetWidth() != m_videoCapWidth || m_pluginCapRT->GetHeight() != m_videoCapHeight)
++      {
++         delete m_pluginCapRT;
++         m_pluginCapRT = new RenderTarget(m_renderer->m_renderDevice, SurfaceType::RT_DEFAULT, "PluginCapture"s, m_videoCapWidth, m_videoCapHeight, colorFormat::RGBA16F, false, 1,
++            "Failed to create window capture render target");
++         m_pluginCapPending = true;
++      }
++      if (m_pluginCapPending)
++      {
++         m_pluginCapPending = false;
++         m_renderer->RenderPluginCapture(m_pluginCapRT, m_pluginCapTitle.c_str());
++      }
++      m_renderer->m_renderDevice->AddRenderTargetDependency(m_pluginCapRT);
++   }
++   const bool isVideoCap = m_isVideoCap || (m_isPluginCap && m_pluginCapRT != nullptr);
++
+    const Vertex3Ds pos(0.5f * (m_minx + m_maxx), 0.5f * (m_miny + m_maxy), m_d.m_height);
+ 
+    if (m_desktopBackdrop)
+@@ -1253,18 +1300,21 @@ void Flasher::Render(const unsigned int renderMask)
+          m_renderer->m_renderDevice->m_flasherShader->SetTechnique(SHADER_TECHNIQUE_basic_noLight);
+ 
+          float flasherMode;
+-         if ((pinA || m_isVideoCap) && !pinB)
++         // Modified by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24): isVideoCap also covers a capture drawn by a plugin
++         if ((pinA || isVideoCap) && !pinB)
+          {
+             flasherMode = 0.f;
+-            if (m_isVideoCap)
++            if (m_isPluginCap && m_pluginCapRT)
++               m_renderer->m_renderDevice->m_flasherShader->SetTexture(SHADER_tex_flasher_A, m_pluginCapRT->GetColorSampler());
++            else if (m_isVideoCap)
+                m_renderer->m_renderDevice->m_flasherShader->SetTexture(SHADER_tex_flasher_A, m_videoCapTex.get());
+             else
+                m_renderer->m_renderDevice->m_flasherShader->SetTexture(SHADER_tex_flasher_A, pinA);
+ 
+             if (!m_d.m_addBlend)
+-               flasherData.x = !m_isVideoCap ? pinA->m_alphaTestValue : 0.f;
++               flasherData.x = !isVideoCap ? pinA->m_alphaTestValue : 0.f;
+          }
+-         else if (!(pinA || m_isVideoCap) && pinB)
++         else if (!(pinA || isVideoCap) && pinB)
+          {
+             flasherMode = 0.f;
+             m_renderer->m_renderDevice->m_flasherShader->SetTexture(SHADER_tex_flasher_A, pinB);
+@@ -1272,10 +1322,12 @@ void Flasher::Render(const unsigned int renderMask)
+             if (!m_d.m_addBlend)
+                flasherData.x = pinB->m_alphaTestValue;
+          }
+-         else if ((pinA || m_isVideoCap) && pinB)
++         else if ((pinA || isVideoCap) && pinB)
+          {
+             flasherMode = 1.f;
+-            if (m_isVideoCap)
++            if (m_isPluginCap && m_pluginCapRT)
++               m_renderer->m_renderDevice->m_flasherShader->SetTexture(SHADER_tex_flasher_A, m_pluginCapRT->GetColorSampler());
++            else if (m_isVideoCap)
+                m_renderer->m_renderDevice->m_flasherShader->SetTexture(SHADER_tex_flasher_A, m_videoCapTex.get());
+             else
+                m_renderer->m_renderDevice->m_flasherShader->SetTexture(SHADER_tex_flasher_A, pinA);
+@@ -1283,7 +1335,7 @@ void Flasher::Render(const unsigned int renderMask)
+ 
+             if (!m_d.m_addBlend)
+             {
+-               flasherData.x = !m_isVideoCap ? pinA->m_alphaTestValue : 0.f;
++               flasherData.x = !isVideoCap ? pinA->m_alphaTestValue : 0.f;
+                flasherData.y = pinB->m_alphaTestValue;
+             }
+          }
+diff --git a/src/parts/flasher.h b/src/parts/flasher.h
+index 7dc564c..2585366 100644
+--- a/src/parts/flasher.h
++++ b/src/parts/flasher.h
+@@ -200,6 +200,14 @@ private:
+    HWND m_videoCapHwnd = nullptr;
+    std::shared_ptr<BaseTexture> m_videoCapTex = nullptr;
+ 
++   // Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24): capture of a window drawn by a plugin instead of
++   // a desktop window (for example the PinUp Player screens drawn by the PUP plugin), see put_VideoCapUpdate
++   HRESULT UpdatePluginCapture(const wstring& title);
++   bool m_isPluginCap = false; // The captured window is drawn by a plugin in m_pluginCapRT
++   bool m_pluginCapPending = false; // VideoCapUpdate was called since the last capture: draw a new image
++   string m_pluginCapTitle; // UTF-8 title of the captured window
++   RenderTarget* m_pluginCapRT = nullptr;
++
+    int2 m_dmdSize = int2(0,0);
+ 
+    std::shared_ptr<BaseTexture> m_renderFrame = nullptr;
+diff --git a/src/renderer/Renderer.cpp b/src/renderer/Renderer.cpp
+index edda855..b640d52 100644
+--- a/src/renderer/Renderer.cpp
++++ b/src/renderer/Renderer.cpp
+@@ -368,6 +368,7 @@ Renderer::~Renderer()
+    delete m_pOffscreenVRRight;
+    for (int window = 0; window <= VPXWindowId::VPXWINDOW_Topper; window++)
+       m_ancillaryWndHdrRT[window] = nullptr;
++   m_pluginCaptureState = nullptr; // Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24)
+    #if defined(ENABLE_DX9) || defined(__OPENGLES__) || defined(__APPLE__) || (defined(__ANDROID__) && defined(ENABLE_XR))
+    m_envRadianceTexture.reset();
+    #else
+@@ -3270,6 +3271,38 @@ RenderTarget* Renderer::SetupAncillaryRenderTarget(
+ 
+    RenderDevice* const rd = m_renderDevice;
+ 
++   SetupAncillaryProjection(outputRT, outputX, outputY, outputW, outputH); // Modified by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24): shared with RenderPluginCapture
++
++   // Performing linear rendering + tonemapping is overkill when used for LDR rendering (Pup pack, B2S,...)
++   // TODO we should allow plugins to decide if they want linear colorspace + tonemapping or simple sRGB composition
++   isOutputLinear = output.GetMode() == VPX::RenderOutput::OM_EMBEDDED;
++
++   if (output.GetMode() == VPX::RenderOutput::OM_WINDOW)
++   {
++      if (isOutputLinear)
++      {
++         assert(false); // This is disabled for the time being
++         if (m_ancillaryWndHdrRT[window] == nullptr)
++            m_ancillaryWndHdrRT[window] = std::unique_ptr<RenderTarget>(new RenderTarget(rd, SurfaceType::RT_DEFAULT, hdrRTName, outputW, outputH, colorFormat::RGBA16F, false, 1, "Fatal Error: unable to create ancillary window back buffer"));
++         rd->SetRenderTarget(renderPassName, m_ancillaryWndHdrRT[window].get(), false, true);
++      }
++      else
++      {
++         rd->SetRenderTarget(renderPassName, outputRT, false, true);
++      }
++   }
++   else if (output.GetMode() == VPX::RenderOutput::OM_EMBEDDED)
++   {
++      rd->SetRenderTarget(renderPassName, outputRT, true, true);
++   }
++   return rd->GetCurrentRenderTarget();
++}
++
++// Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24): projection of the ancillary 2D rendering on the area
++// (outputX, outputY, outputW, outputH) of outputRT, moved out of SetupAncillaryRenderTarget to be shared with RenderPluginCapture.
++void Renderer::SetupAncillaryProjection(const RenderTarget* outputRT, int outputX, int outputY, int outputW, int outputH)
++{
++   RenderDevice* const rd = m_renderDevice;
+    Matrix3D matWorldViewProj[2];
+    matWorldViewProj[0] = Matrix3D::MatrixIdentity();
+    matWorldViewProj[0]._11 = 2.f * static_cast<float>(outputW) / static_cast<float>(outputRT->GetWidth());
+@@ -3305,30 +3338,41 @@ RenderTarget* Renderer::SetupAncillaryRenderTarget(
+    rd->m_basicShader->SetFloat(SHADER_alphaTestValue, -1.0f);
+    rd->m_basicShader->SetTechnique(SHADER_TECHNIQUE_bg_decal_with_texture);
+    rd->m_DMDShader->SetFloat(SHADER_alphaTestValue, -1.0f);
++}
+ 
+-   // Performing linear rendering + tonemapping is overkill when used for LDR rendering (Pup pack, B2S,...)
+-   // TODO we should allow plugins to decide if they want linear colorspace + tonemapping or simple sRGB composition
+-   isOutputLinear = output.GetMode() == VPX::RenderOutput::OM_EMBEDDED;
++// Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24): draws a window provided by a plugin (see RenderCaptureMsg)
++// in captureRT, for Flasher.VideoCapUpdate. This is called while rendering the flasher: the capture gets its own render
++// pass, then rendering continues on the previous render target, with its render and shader states restored.
++void Renderer::RenderPluginCapture(RenderTarget* captureRT, const char* title)
++{
++   RenderDevice* const rd = m_renderDevice;
++   if (m_pluginCaptureState == nullptr)
++      m_pluginCaptureState = std::make_unique<RenderDeviceState>(rd);
++   rd->CopyRenderAndShaderStates(true, *m_pluginCaptureState);
++   RenderPass* const previousPass = rd->GetCurrentPass();
++
++   const int width = captureRT->GetWidth();
++   const int height = captureRT->GetHeight();
++   SetupAncillaryProjection(captureRT, 0, 0, width, height);
++   rd->SetRenderTarget("Plugin Capture"s, captureRT, false, true);
++   rd->ResetRenderState();
++   rd->Clear(clearType::TARGET, 0x00000000);
++   VPXRenderContext2D& context = GetAncillaryRenderContext(VPXWindowId::VPXWINDOW_Playfield, static_cast<float>(width), static_cast<float>(height), true, true, 0.f);
++   g_pplayer->BroadcastRenderCapture(title, &context);
+ 
+-   if (output.GetMode() == VPX::RenderOutput::OM_WINDOW)
+-   {
+-      if (isOutputLinear)
+-      {
+-         assert(false); // This is disabled for the time being
+-         if (m_ancillaryWndHdrRT[window] == nullptr)
+-            m_ancillaryWndHdrRT[window] = std::unique_ptr<RenderTarget>(new RenderTarget(rd, SurfaceType::RT_DEFAULT, hdrRTName, outputW, outputH, colorFormat::RGBA16F, false, 1, "Fatal Error: unable to create ancillary window back buffer"));
+-         rd->SetRenderTarget(renderPassName, m_ancillaryWndHdrRT[window].get(), false, true);
+-      }
+-      else
+-      {
+-         rd->SetRenderTarget(renderPassName, outputRT, false, true);
+-      }
+-   }
+-   else if (output.GetMode() == VPX::RenderOutput::OM_EMBEDDED)
++   // The flasher uses the alpha of the captured image while a window capture is opaque: plugins draw with alpha blending
++   // over the transparent clear, so write an opaque alpha over the whole image, after the plugin draws (lowest depth)
++   rd->ResetRenderState();
++   rd->SetRenderState(RenderState::ZENABLE, RenderState::RS_FALSE);
++   rd->SetRenderState(RenderState::COLORWRITEENABLE, static_cast<RenderState::RenderStateValue>(0x00000008u)); // Alpha only
++   DrawEmbeddedQuad(captureRT, 0, 0, width, height, 0.f, 0.f, 0.f);
++
++   if (previousPass != nullptr)
+    {
+-      rd->SetRenderTarget(renderPassName, outputRT, true, true);
++      rd->SetRenderTarget(previousPass->m_name, previousPass->m_rt);
++      previousPass->m_name += '-';
+    }
+-   return rd->GetCurrentRenderTarget();
++   rd->CopyRenderAndShaderStates(false, *m_pluginCaptureState);
+ }
+ 
+ // Pages of the in game UI adjusting the displays, indexed by VPXWindowId
+diff --git a/src/renderer/Renderer.h b/src/renderer/Renderer.h
+index 39e25eb..cbf0d9a 100644
+--- a/src/renderer/Renderer.h
++++ b/src/renderer/Renderer.h
+@@ -206,7 +206,13 @@ public:
+    VPXRenderContext2D& GetAncillaryRenderContext(
+       VPXWindowId window, float width, float height, bool is2D, bool isOutputLinear, float depthbias, const Matrix3D& displayTransform = Matrix3D::MatrixIdentity());
+ 
++   // Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24): draws a window provided by a plugin (RenderCaptureMsg)
++   // in an offscreen render target, for Flasher.VideoCapUpdate. Render and shader states are preserved.
++   void RenderPluginCapture(RenderTarget* captureRT, const char* title);
++
+ private:
++   std::unique_ptr<RenderDeviceState> m_pluginCaptureState; // Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24), see RenderPluginCapture
++
+    void SetSpaceReference(PartGroupData::SpaceReference spaceReference, bool force);
+    void RenderItem(IEditable* const renderable, bool isNoBackdrop);
+    void RenderStaticPrepass();
+@@ -241,6 +247,7 @@ private:
+       const float brightness, const float alpha, const float dispPadL, const float dispPadT, const float dispPadR, const float dispPadB, const float srcX, const float srcY, const float srcW,
+       const float srcH);
+    RenderTarget* SetupAncillaryRenderTarget(VPXWindowId window, const VPX::RenderOutput& output, RenderTarget* embedRT, int& outputX, int& outputY, int& outputW, int& outputH, bool& isOutputLinear);
++   void SetupAncillaryProjection(const RenderTarget* outputRT, int outputX, int outputY, int outputW, int outputH); // Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24)
+    void ClearEmbeddedAncillaryWindow(VPXWindowId window, const VPX::RenderOutput& output, RenderTarget* embedRT);
+    void DrawEmbeddedQuad(RenderTarget* outputRT, int x, int y, int w, int h, float r, float g, float b);
+    void RenderAncillaryWindow(VPXWindowId window, const VPX::RenderOutput& output, RenderTarget* embedRT, const vector<AncillaryRendererDef>& ancillaryWndRenderers);

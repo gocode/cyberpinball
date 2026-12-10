@@ -160,9 +160,10 @@ export function prepareVrGame(opts: { dataDir: string; baseIni: string; qualityI
   const previous = readTextIfExists(vrIniFile(opts.dataDir)) || undefined;
   const script = readVpxScript(opts.tableFile);
   const room = tableHasVrRoom(script);
-  // Une pièce VR dont le fronton passe par la capture de PuP, sans flasher du fronton, le laisserait
+  // Une pièce VR dont le fronton passe par la capture de PuP, sans flasher du fronton, le laissait
   // vide (essai du 10 novembre 2026, The Matrix : on voyait à travers) : VPX pose alors le sien, que
-  // PuP, B2S ou le fond du plugin de la pause remplissent.
+  // PuP, B2S ou le fond du plugin de la pause remplissent. Le VPX corrigé 24 remplit cette capture quand
+  // le pack PuP est joué ; le fronton de VPX reste posé en secours (table sans pack, autre VPX).
   const backglassDisplays = readVpxBackglassDisplays(opts.tableFile);
   const addBackglass = vrNeedsVpxBackglass({ room, backglassDisplays, pupCapture: tableUsesPupCapture(script) });
   const base = readTextIfExists(opts.baseIni);

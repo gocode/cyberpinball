@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.29 · 2026-12-10
+
+- Apron animations and other flashers that copy a PuP screen (like in Big Trouble or Back to the Future) now show during your game: before, they stayed white with the VPX PuP plugin. It also works for screens the pack keeps off, and without PinUP Player.
+
 ### 0.2.7-essai.28 · 2026-12-10
 
 - Profiles: an Adult profile can open the System menu (Tab, Escape) and the wheel medallions that are not tables (Community, Jukebox, Games, Applications, Arena, Collections) again. They were refused to every profile except the master, with no message. A Child and the Guest keep their closed doors.
