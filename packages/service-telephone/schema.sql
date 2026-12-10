@@ -240,3 +240,12 @@ CREATE TABLE IF NOT EXISTS stats_direct_tables (
   m INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (h, nom)
 );
+-- stats_direct_noms : rubriques (sc), menus (mn) et fonctions (fn) du direct, par heure : le jour en cours apparaît dans toutes
+-- les cartes sans attendre le lot du lendemain. Sans identifiant. Purge à 3 jours ; seul le jour UTC en cours est lu.
+CREATE TABLE IF NOT EXISTS stats_direct_noms (
+  h INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  nom TEXT NOT NULL,
+  n INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (h, kind, nom)
+);

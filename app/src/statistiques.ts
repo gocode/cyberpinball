@@ -56,6 +56,9 @@ export const USAGE_FILE = 'statistiques.json';
 /** Les écritures groupées : un geste n'écrit pas le disque à chaque fois. */
 const SAVE_DELAY_MS = 5_000;
 
+/** Un démarrage qui suit une relance interne de moins de ce délai n'est pas compté. */
+export const USAGE_RELAUNCH_MS = 2 * 60_000;
+
 export type SendResult = 'envoye' | 'rien' | 'refuse' | 'hors-ligne';
 
 export interface UsageStatsOptions {
@@ -85,6 +88,8 @@ interface State {
   /** Version vue au dernier lancement : un changement compte une mise à jour. */
   version: string;
   log: UsageLog;
+  /** Heure de la dernière relance interne de l'OS (langue, assistant…) : le lancement qui suit n'est pas une connexion de plus. */
+  relaunchAt: number;
 }
 
 export function createUsageStats(opts: UsageStatsOptions) {
@@ -119,7 +124,7 @@ export function createUsageStats(opts: UsageStatsOptions) {
     const l = readUsageLog(raw.log, day);
     // Le fichier naît ici : l'installation est neuve si l'assistant n'a pas encore tourné.
     if (!existed) l.fresh = opts.fresh;
-    return { announced: raw.announced === true, version: typeof raw.version === 'string' ? raw.version : '', log: l };
+    return { announced: raw.announced === true, version: typeof raw.version === 'string' ? raw.version : '', log: l, relaunchAt: typeof raw.relaunchAt === 'number' ? raw.relaunchAt : 0 };
   }
 
   function save(): void {
@@ -243,13 +248,21 @@ export function createUsageStats(opts: UsageStatsOptions) {
       if (started) return;
       started = true;
       const day = today();
-      noteUsageLaunch(state.log, day, opts.version);
+      // Une relance que l'OS s'est faite lui-même (langue, assistant, retour du bureau) n'est pas un lancement du joueur.
+      const internal = state.relaunchAt > 0 && now() - state.relaunchAt >= 0 && now() - state.relaunchAt < USAGE_RELAUNCH_MS;
+      state.relaunchAt = 0;
+      if (!internal) noteUsageLaunch(state.log, day, opts.version);
       if (state.version && state.version !== opts.version) noteUsageUpdate(state.log, day);
       state.version = opts.version;
       pruneUsageLog(state.log, day);
       save();
       schedule(USAGE_FIRST_SEND_MS);
       scheduleLive(USAGE_LIVE_FIRST_MS);
+    },
+    /** L'OS va se relancer lui-même : le prochain démarrage (dans la minute) ne compte pas comme un lancement. */
+    noteRelaunch(): void {
+      state.relaunchAt = now();
+      save();
     },
     announced: (): boolean => state.announced,
     markAnnounced(): void {

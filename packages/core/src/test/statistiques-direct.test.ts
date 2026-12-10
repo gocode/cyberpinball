@@ -24,7 +24,10 @@ import {
   markUsageLiveSent,
   newUsageLog,
   noteUsageGame,
+  noteUsageFunction,
   noteUsageLaunch,
+  noteUsageMenu,
+  noteUsageScreen,
   readUsageLog,
   setUsageOption,
   type UsageHardware,
@@ -127,6 +130,7 @@ interface Stats {
   sendLive(): Promise<string>;
   setOption(name: 'tables', value: boolean): void;
   flush(): void;
+  noteRelaunch(): void;
   snapshot(): UsageLog;
 }
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -224,9 +228,8 @@ function service() {
     if (country) Object.defineProperty(request, 'cf', { value: { country } });
     return w.default.fetch(request, env, {}, now);
   };
-  const board = async (now: number, sign = true) => {
+  const board = async (now: number, sign = true, target = '/api/admin/statistiques/maintenant') => {
     const w = await loadWorker();
-    const target = '/api/admin/statistiques/maintenant';
     const date = String(now);
     const hash = crypto.createHash('sha256').update('').digest('hex');
     const sig = crypto.sign(null, Buffer.from(`${w.ADMIN_PREFIX}GET\n${target}\n${date}\n${hash}`, 'utf8'), privateKey).toString('base64');
@@ -352,6 +355,8 @@ test('frontend.ts ne laisse envoyer que l’appli empaquetée (ou un relais expl
   const src = fs.readFileSync(path.join(REPO_ROOT, 'app/src/frontend.ts'), 'utf8');
   assert.match(src, /app\.isPackaged \|\| Boolean\(process\.env\.CYBERPINBALL_RELAIS\)/);
   assert.match(src, /network: usageNetwork/);
+  assert.match(src, /onRelaunch\(\(\) => usage\.noteRelaunch\(\)\)/, 'toute relance interne passe par screen-guard : le lancement qui suit n’est pas compté');
+  assert.match(fs.readFileSync(path.join(REPO_ROOT, 'app/src/screen-guard.ts'), 'utf8'), /relaunchHook\?\.\(\)[\s\S]*relaunchThroughShellLauncher\(args\)/, 'le compteur est prévenu avant le relais Shell Launcher');
 });
 
 test('une partie de moins de 30 s n’est pas une partie jouée : ni partie, ni joueur, ni table ; un plantage reste compté', () => {
@@ -367,4 +372,122 @@ test('une partie de moins de 30 s n’est pas une partie jouée : ni partie, ni 
   const b = buildUsageLive(log, { today: DAY, version: VERSION });
   assert.equal(b.ev.g, 1);
   assert.equal(b.ev.pl, 1);
+});
+
+test('le jour en cours remonte dans toutes les cartes : tables, rubriques, menus, fonctions ; jamais deux fois avec un lot du même jour', async () => {
+  const log = playedLog();
+  noteUsageScreen(log, DAY, 'roue');
+  noteUsageScreen(log, DAY, 'roue');
+  noteUsageMenu(log, DAY, 'vr');
+  noteUsageFunction(log, DAY, 'jukebox');
+  const live = buildUsageLive(log, { today: DAY, version: VERSION });
+  assert.deepEqual(live.ev.sc, { roue: 2 });
+  assert.deepEqual(live.ev.mn, { vr: 1 });
+  assert.deepEqual(live.ev.fn, ['jukebox', 'vr'], 'le menu vr compte aussi la fonction vr');
+  assert.ok(checkUsageLive(live).ok);
+  markUsageLiveSent(log, live, DAY);
+  const beat = buildUsageLive(log, { today: DAY, version: VERSION });
+  assert.equal(beat.ev.sc, undefined, 'rien de neuf : rien ne repart');
+  assert.equal(beat.ev.fn, undefined);
+  noteUsageScreen(log, DAY, 'roue');
+  assert.deepEqual(buildUsageLive(log, { today: DAY, version: VERSION }).ev.sc, { roue: 1 }, 'seulement la différence');
+  const off = playedLog();
+  noteUsageFunction(off, DAY, 'jukebox');
+  setUsageOption(off, 'fonctions', false);
+  assert.equal(buildUsageLive(off, { today: DAY, version: VERSION }).ev.fn, undefined, 'option fonctions coupée : aucune fonction ne part');
+  for (const raw of [{ v: 2, ev: { sc: { inconnue: 1 } } }, { v: 2, ev: { mn: { 'x/y': 1 } } }, { v: 2, ev: { fn: ['inconnue'] } }, { v: 2, ev: { fn: ['jukebox', 'jukebox'] } }]) assert.equal(checkUsageLive(raw).ok, false, JSON.stringify(raw));
+
+  const s = service();
+  assert.equal((await s.beat(live, 'FR', NOW)).status, 204);
+  // Un lot du jour en cours (une borne à l'est du fuseau) : ignoré pour les listes, le direct fait foi.
+  await s.env.RETOURS.prepare("INSERT INTO stats_lots (day, nw, wk, s, g, pl, sc, mn, tb) VALUES ('2026-12-10', 0, 1, 1, 9, 1, '{\"roue\":50}', '{}', '{\"Table du lot\":[9,90]}')").bind().run();
+  const r = await s.board(NOW, true, '/api/admin/statistiques?from=2026-12-01&to=2026-12-10');
+  assert.equal(r.status, 200);
+  const d = (await r.json()) as { totaux: { parties: number }; tables: { nom: string; parties: number }[]; rubriques: { nom: string; ouvertures: number }[]; menus: { nom: string }[]; fonctions: { nom: string; installations: number }[]; coherence: string[]; jours: { d: string; minutes: number | null }[] };
+  // Invariant : des parties ce jour et l'option tables active => le classement des tables n'est pas vide.
+  assert.ok(d.totaux.parties > 0);
+  assert.equal(d.tables[0]!.nom, TABLE);
+  assert.equal(d.tables[0]!.parties, 2);
+  assert.ok(!d.tables.some((x) => x.nom === 'Table du lot'));
+  assert.deepEqual(d.rubriques, [{ nom: 'roue', ouvertures: 2 }]);
+  assert.deepEqual(d.menus.map((m) => m.nom), ['vr']);
+  assert.deepEqual(d.fonctions.map((x) => x.nom).sort(), ['jukebox', 'vr']);
+  assert.equal(d.jours.find((j) => j.d === DAY)!.minutes, 12, 'les minutes du jour en cours viennent des tables du direct');
+  assert.deepEqual(d.coherence, []);
+  // Aucune colonne d'identifiant.
+  const noms = await s.rows('SELECT * FROM stats_direct_noms');
+  assert.deepEqual(Object.keys(noms[0]!).sort(), ['h', 'kind', 'n', 'nom']);
+});
+
+test('une borne allumée de 23 h 50 à 0 h 10 UTC est active les deux jours, sans être relancée', async () => {
+  const t = borne();
+  const s = service();
+  try {
+    t.clock.now = Date.UTC(2026, 11, 9, 23, 50);
+    t.stats.start();
+    assert.equal(await t.stats.sendLive(), 'envoye');
+    t.clock.now = Date.UTC(2026, 11, 10, 0, 10);
+    t.stats.game({ table: TABLE, seconds: 300, crashed: false }, 'profil-exemple');
+    assert.equal(await t.stats.sendLive(), 'envoye');
+    const bodies = t.calls.map((c) => JSON.parse(c.body) as UsageLive);
+    assert.equal(bodies[0]!.ev.j, 1);
+    assert.equal(bodies[1]!.ev.j, 1, 'le premier envoi du nouveau jour UTC marque l’installation active, même sans relance');
+    t.clock.now += 5 * MIN;
+    assert.equal(await t.stats.sendLive(), 'envoye');
+    assert.equal((JSON.parse(t.calls[2]!.body) as UsageLive).ev.j, undefined, 'un seul j par jour UTC');
+    for (const [i, at] of [Date.UTC(2026, 11, 9, 23, 50), Date.UTC(2026, 11, 10, 0, 10)].entries()) assert.equal((await s.beat(bodies[i]!, 'FR', at)).status, 204);
+    const r = await s.board(Date.UTC(2026, 11, 10, 1, 0), true, '/api/admin/statistiques?from=2026-12-09&to=2026-12-10');
+    const d = (await r.json()) as { jours: { d: string; installations: number }[]; coherence: string[] };
+    assert.deepEqual(d.jours.map((j) => j.installations), [1, 1]);
+    assert.deepEqual(d.coherence, []);
+  } finally {
+    fs.rmSync(t.dir, { recursive: true, force: true });
+  }
+});
+
+test('une relance interne de l’OS (langue, assistant, retour du bureau) n’est pas un lancement de plus ; un vrai démarrage tardif l’est', () => {
+  const t = borne();
+  try {
+    t.stats.start();
+    assert.equal(t.stats.snapshot().days[DAY]!.s, 1);
+    t.stats.noteRelaunch();
+    t.stats.flush();
+    const again = () =>
+      createUsageStats({ file: path.join(t.dir, 'statistiques.json'), version: VERSION, fresh: false, hardware: () => ({ scr: 1, mode: 'bureau', vr: false, lang: 'fr' }), origin: 'https://exemple.test', fetch: (() => Promise.reject(new Error('x'))) as unknown as typeof fetch, now: () => t.clock.now, timers: false });
+    t.clock.now += 10_000;
+    const second = again();
+    second.start();
+    assert.equal(second.snapshot().days[DAY]!.s, 1, 'la relance interne ne compte pas');
+    t.clock.now += 3_600_000;
+    const third = again();
+    third.start();
+    assert.equal(third.snapshot().days[DAY]!.s, 2, 'un démarrage sans relance interne devant lui compte');
+    t.clock.now += 10_000;
+    third.noteRelaunch();
+    t.clock.now += 5 * MIN;
+    const fourth = again();
+    fourth.start();
+    assert.equal(fourth.snapshot().days[DAY]!.s, 3, 'une relance annoncée mais restée sans suite plus de deux minutes ne masque pas un vrai lancement');
+  } finally {
+    fs.rmSync(t.dir, { recursive: true, force: true });
+  }
+});
+
+test('le direct de la console avertit : pic de connectés au-dessus des installations actives, parties dans une version sans installation active', async () => {
+  const s = service();
+  const at = Date.UTC(2026, 11, 10, 10, 0);
+  // Une borne en essai.40 (ancien protocole) : bat et joue sans jamais être marquée active ; une borne essai.42 marquée active.
+  assert.equal((await s.beat(liveOf({ v: '0.2.7-essai.40', g: 4, pl: 0 }), 'FR', at)).status, 204);
+  assert.equal((await s.beat(liveOf({ v: '0.2.7-essai.42', j: 1, s: 1 }), 'FR', at + MIN)).status, 204);
+  const r = await s.board(at + 2 * MIN);
+  const d = (await r.json()) as { pic: number; connectes: number; incoherences: string[] };
+  assert.equal(d.connectes, 2);
+  assert.equal(d.pic, 2);
+  assert.ok(d.incoherences.some((x) => /Pic de 2 connectés/.test(x)), JSON.stringify(d.incoherences));
+  assert.ok(d.incoherences.some((x) => /parties en 0\.2\.7-essai\.40 mais aucune installation active/.test(x)), JSON.stringify(d.incoherences));
+  // Une journée cohérente ne lève rien.
+  const ok = service();
+  assert.equal((await ok.beat(liveOf({ v: VERSION, j: 1, s: 1, g: 1, pl: 1 }), 'FR', at)).status, 204);
+  const good = (await (await ok.board(at + MIN)).json()) as { incoherences: string[] };
+  assert.deepEqual(good.incoherences, []);
 });

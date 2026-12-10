@@ -477,7 +477,7 @@ import { coverDisplay, coverReport, hideCovered, minimizeCovered, recoverExact }
 import { DesktopMode } from './desktop-mode';
 import { answerLegacy, legacyDesktopTurned, orientationAfterGame, orientationForDesktop, orientationForApp, orientationForGame, orientationFromDesktop, playfieldOrigin, takeOrientationProblems } from './display-orientation';
 import { acceptFrontends, otherFrontendsOnThisPc, unacceptedFrontends } from './frontend-gate';
-import { hideTaskbars, isVeil, nameScreen, onScreensSettled, recoverScreens, relaunchCovered, restoreTaskbars, setDesktopMode, setScreensBusy, settleScreens, takeCoverIncidents } from './screen-guard';
+import { onRelaunch, hideTaskbars, isVeil, nameScreen, onScreensSettled, recoverScreens, relaunchCovered, restoreTaskbars, setDesktopMode, setScreensBusy, settleScreens, takeCoverIncidents } from './screen-guard';
 import { followScreens, watchGameWindows } from './game-screens';
 import { buttonsBackup, describeReset, describeRestore, resetButtons, resetCheck, resetConsequences, restoreButtons } from './buttons-reset';
 import { forcedRotation, menuRotation, openSettings, romVolumeControl } from './settings';
@@ -2190,6 +2190,7 @@ const usage = createUsageStats({
   log: (line) => console.log(line),
 });
 usage.start();
+onRelaunch(() => usage.noteRelaunch());
 const library = createLibrary({
   player,
   usage,

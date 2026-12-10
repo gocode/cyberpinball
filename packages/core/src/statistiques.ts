@@ -162,6 +162,10 @@ export interface UsageLiveSent {
   g: number;
   pl: number;
   tb: Record<string, [number, number]>;
+  /** Rubriques et menus ouverts, et fonctions déjà déclarées aujourd'hui. */
+  sc: Record<string, number>;
+  mn: Record<string, number>;
+  fn: string[];
 }
 
 export interface UsageLog {
@@ -243,7 +247,7 @@ export function usageWeekOf(day: string): string {
 }
 
 export function emptyUsageLive(day: string, n = false, jd = ''): UsageLiveSent {
-  return { day, jd, n, s: 0, g: 0, pl: 0, tb: {} };
+  return { day, jd, n, s: 0, g: 0, pl: 0, tb: {}, sc: {}, mn: {}, fn: [] };
 }
 
 export function newUsageLog(day: string, fresh = false): UsageLog {
@@ -312,6 +316,9 @@ export function readUsageLog(raw: unknown, day: string): UsageLog {
       const name = usageTableName(k);
       if (name && Array.isArray(v)) log.live.tb[name] = [count(v[0], USAGE_LIMITS.games), count(v[1], USAGE_LIMITS.minutes)];
     }
+    for (const [k, n] of Object.entries(record(lv.sc))) if ((USAGE_SCREENS as readonly string[]).includes(k)) log.live.sc[k] = count(n, USAGE_LIMITS.counter);
+    for (const [k, n] of Object.entries(record(lv.mn))) if (USAGE_MENUS.includes(k)) log.live.mn[k] = count(n, USAGE_LIMITS.counter);
+    if (Array.isArray(lv.fn)) log.live.fn = lv.fn.filter((f): f is string => typeof f === 'string' && (USAGE_FUNCTIONS as readonly string[]).includes(f));
   }
   return log;
 }
@@ -520,6 +527,10 @@ export interface UsageLiveEvent {
   pl?: number;
   /** Option « tables » : parties et minutes par table, en différence. */
   tb?: Record<string, [number, number]>;
+  /** Socle : rubriques et menus ouverts (différence) ; option « fonctions » : fonctions utilisées pour la première fois aujourd'hui. */
+  sc?: Record<string, number>;
+  mn?: Record<string, number>;
+  fn?: string[];
 }
 export interface UsageLive {
   v: number;
@@ -559,18 +570,31 @@ export function buildUsageLive(log: UsageLog, ctx: { today: string; utc?: string
     }
     if (Object.keys(tb).length) ev.tb = tb;
   }
+  for (const field of ['sc', 'mn'] as const) {
+    const diff: Record<string, number> = {};
+    for (const [name, n] of Object.entries(d[field])) if (n > (sent[field][name] ?? 0)) diff[name] = n - (sent[field][name] ?? 0);
+    if (Object.keys(diff).length) ev[field] = diff;
+  }
+  if (log.options.fonctions) {
+    const fn = d.fn.filter((f) => !sent.fn.includes(f)).sort();
+    if (fn.length) ev.fn = fn;
+  }
   return { v: USAGE_FORMAT, ev };
 }
 
 /** Le service a reçu cet envoi : ce qu'il portait ne repart plus. */
 export function markUsageLiveSent(log: UsageLog, live: UsageLive, today: string, utc = today): void {
-  const sent = { ...liveSentOf(log, today), tb: { ...liveSentOf(log, today).tb } };
+  const before = liveSentOf(log, today);
+  const sent: UsageLiveSent = { ...before, tb: { ...before.tb }, sc: { ...before.sc }, mn: { ...before.mn }, fn: [...before.fn] };
   if (live.ev.j) sent.jd = utc;
   if (live.ev.n) sent.n = true;
   sent.s += live.ev.s ?? 0;
   sent.g += live.ev.g ?? 0;
   sent.pl += live.ev.pl ?? 0;
   for (const [name, [g, m]] of Object.entries(live.ev.tb ?? {})) sent.tb[name] = [(sent.tb[name]?.[0] ?? 0) + g, (sent.tb[name]?.[1] ?? 0) + m];
+  for (const [name, n] of Object.entries(live.ev.sc ?? {})) sent.sc[name] = (sent.sc[name] ?? 0) + n;
+  for (const [name, n] of Object.entries(live.ev.mn ?? {})) sent.mn[name] = (sent.mn[name] ?? 0) + n;
+  for (const f of live.ev.fn ?? []) if (!sent.fn.includes(f)) sent.fn.push(f);
   log.live = sent;
 }
 
@@ -582,7 +606,7 @@ export function checkUsageLive(raw: unknown): { ok: true; live: UsageLive } | { 
   const int = (v: unknown, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max;
   if (!isObj(raw) || !only(raw, ['v', 'ev']) || raw.v !== USAGE_FORMAT || !isObj(raw.ev)) return bad('forme');
   const ev = raw.ev;
-  if (!only(ev, ['v', 'j', 'n', 's', 'g', 'pl', 'tb'])) return bad('forme');
+  if (!only(ev, ['v', 'j', 'n', 's', 'g', 'pl', 'tb', 'sc', 'mn', 'fn'])) return bad('forme');
   if (ev.v !== undefined && (typeof ev.v !== 'string' || !USAGE_VERSION.test(ev.v))) return bad('version');
   if ((ev.j !== undefined && ev.j !== 1) || (ev.n !== undefined && ev.n !== 1) || (ev.n && !ev.j)) return bad('drapeau');
   if ((ev.s !== undefined && !int(ev.s, USAGE_LIMITS.sessions)) || (ev.g !== undefined && !int(ev.g, USAGE_LIMITS.games)) || (ev.pl !== undefined && !int(ev.pl, USAGE_LIMITS.players))) return bad('compteur');
@@ -592,6 +616,12 @@ export function checkUsageLive(raw: unknown): { ok: true; live: UsageLive } | { 
       if (usageTableName(name) !== name || !Array.isArray(row) || row.length !== 2 || !int(row[0], USAGE_LIMITS.games) || !int(row[1], USAGE_LIMITS.minutes)) return bad('tables');
     }
   }
+  for (const [field, list] of [['sc', USAGE_SCREENS as readonly string[]], ['mn', USAGE_MENUS]] as const) {
+    if (ev[field] === undefined) continue;
+    if (!isObj(ev[field])) return bad(field);
+    for (const [k, n] of Object.entries(ev[field] as Record<string, unknown>)) if (!list.includes(k) || !int(n, USAGE_LIMITS.counter)) return bad(field);
+  }
+  if (ev.fn !== undefined && (!Array.isArray(ev.fn) || ev.fn.length > USAGE_FUNCTIONS.length || new Set(ev.fn).size !== ev.fn.length || ev.fn.some((f) => typeof f !== 'string' || !(USAGE_FUNCTIONS as readonly string[]).includes(f)))) return bad('fonctions');
   return { ok: true, live: raw as unknown as UsageLive };
 }
 

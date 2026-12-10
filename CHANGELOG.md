@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.44 · 2026-12-11
+
+- Statistiques d'usage : les rubriques, les menus et les fonctions utilisées partent aussi avec le direct. Le jour en cours apparaît donc dans toutes les cartes de la console (tables, rubriques, menus, fonctions, minutes de jeu), sans attendre le lot du lendemain. Toujours sans identifiant, et les options "Tables jouées" et "Fonctions utilisées" restent coupables.
+- Console d'administration : un bandeau dit qui envoie des statistiques (combien d'installations, sur quelles versions) et rappelle que les versions sans statistiques sont invisibles ; les cartes vides expliquent pourquoi (option coupée, pas encore de données).
+- Statistiques d'usage : une relance que l'OS se fait lui-même (changement de langue, assistant, retour du bureau) n'est plus comptée comme un lancement de plus. La console parle partout de "Lancements" (la courbe qui s'appelait "Connexions" comptait déjà les lancements) et avertit quand le pic de connectés dépasse les installations actives, ou qu'une version a des parties sans installation active.
+
 ### 0.2.7-essai.43 · 2026-12-10
 
 - Nudge et tilt : si l'accéléromètre de ta carte est sur les axes RX/RY au lieu de X/Y (c'est le cas de certains Pinscape), le test des coups le trouve tout seul : tape à gauche, à droite puis de face, et l'assistant règle les bons axes, leur sens et la force. Plus besoin de corriger `Mapping.Nudge0` à la main dans VPinballX.ini. L'axe du lanceur n'est jamais pris, et l'écran te dit sur quels axes l'accéléromètre a été trouvé.
