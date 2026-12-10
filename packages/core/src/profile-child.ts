@@ -2,7 +2,7 @@
 //
 // Le contrôle parental (parental.ts) protège des tables par un PIN, pour toute la borne. Ici, c'est
 // par profil et à l'envers : une liste blanche. Une table qui n'y est pas est absente de la roue, de la
-// recherche et des médias ; seul le PIN du maître l'ouvre, « pour cette fois » (jusqu'au changement de
+// recherche et des médias ; seul le PIN du profil principal l'ouvre, « pour cette fois » (jusqu'au changement de
 // joueur). Un Enfant n'a jamais de PIN à lui, ne publie aucun score en ligne et n'ouvre jamais le Menu
 // système. Le mode invité garde ses limites d'avant (réseau, juke-box et applications fermés).
 //
@@ -28,7 +28,7 @@ export interface ChildSettings {
   tables: string[];
   /** Collections permises : toutes leurs tables, y compris celles qui s'y ajoutent plus tard. */
   collections: string[];
-  /** Après tant de minutes sans rien toucher, le PIN du maître donné « pour cette fois » ne vaut plus. */
+  /** Après tant de minutes sans rien toucher, le PIN du profil principal donné « pour cette fois » ne vaut plus. */
   idleMinutes: number;
   network: ChildNetwork;
   jukebox: boolean;
@@ -92,7 +92,7 @@ export function childTableAllowed(settings: ChildSettings, tableId: string, grou
   return groups.some((group) => settings.collections.includes(lower(group.id)) && group.tables.some((entry) => parentalTableKey(entry.id) === key));
 }
 
-/** Ce que le réglage laisse ouvrir ; `once` : le PIN du maître a été donné pour cette fois. */
+/** Ce que le réglage laisse ouvrir ; `once` : le PIN du profil principal a été donné pour cette fois. */
 export function childFeatureOpen(settings: ChildSettings, feature: ChildFeature, once: boolean): boolean {
   if (once) return true;
   switch (feature) {

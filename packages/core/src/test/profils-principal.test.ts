@@ -1,0 +1,193 @@
+// Profil principal (ex « maître ») : trois invariants du multiprofil.
+// - le PIN du profil principal ne se crée, ne se change et ne se retire que depuis le profil principal : jamais
+//   par un Adulte, ni avec ni sans PIN ; le rôle principal ne se donne ni ne se retire ;
+// - les textes visibles disent « profil principal » (les identifiants internes gardent `maitre`) ;
+// - tant que le joueur n'a pas choisi son profil, aucune table n'est montrée ni lisible sur aucun écran.
+
+import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { test } from 'node:test';
+import { createProfile, setProfilePin, setProfileType } from '../profile-admin';
+import { mayChooseMasterPin } from '../profile-rights';
+import { loadPlayerProfiles, MAIN_PROFILE_ID, PROFILE_TYPES, PROFILES_FILE, type ProfileType } from '../profiles';
+import { REPO_ROOT } from './i18n-scan';
+
+const temp = (name: string) => fs.mkdtempSync(path.join(os.tmpdir(), `cp-${name}-`));
+const source = (file: string) => fs.readFileSync(path.join(REPO_ROOT, file), 'utf8');
+
+interface Built {
+  heading: string;
+  lead?: string;
+  actions: { label: string; run(): void }[];
+}
+
+/** L'écran « Paramètres du contrôle parental » d'un joueur de ce rôle, avec ou sans PIN choisi (le PIN est saisi au besoin). */
+async function settingsScreen(role: ProfileType, hasPin: boolean): Promise<Built> {
+  const { createParentalMenu } = require(path.join(REPO_ROOT, 'app/dist/parental-menu.js')) as {
+    createParentalMenu(host: unknown): { active: boolean; open(): void; input(code: string, repeated: boolean): void; release(code: string): void };
+  };
+  let screen: (() => Built) | undefined;
+  const policy = {
+    damaged: false,
+    enabled: true,
+    hasPin,
+    canConfigure: true,
+    waitingSeconds: 0,
+    settings: { enabled: true, hidden: false, idleMinutes: 5, tables: [], collections: [] },
+    configure() {},
+    lock() {},
+    unlock: async () => 'ok',
+  };
+  const menu = createParentalMenu({
+    policy,
+    keys: () => ({ previous: [], next: [], confirm: ['ok'], exit: [] }),
+    guest: () => false,
+    allowed: () => true,
+    mayChoosePin: () => mayChooseMasterPin(role),
+    changed() {},
+    ownerMenu: (build: () => Built) => { screen = build; },
+    back() {},
+    groups: () => [],
+    tables: () => [],
+    pickGroup() {},
+    pickTable() {},
+  });
+  menu.open();
+  screen!().actions.find((a) => a.label === 'Paramètres du contrôle parental')!.run();
+  for (let digit = 0; digit < 4 && menu.active; digit++) { menu.input('ok', false); menu.release('ok'); }
+  for (let n = 0; n < 30 && menu.active; n++) await new Promise<void>((done) => setTimeout(done, 10));
+  return screen!();
+}
+
+test('PIN du profil principal : seul le profil principal le crée', async () => {
+  for (const role of PROFILE_TYPES) assert.equal(mayChooseMasterPin(role), role === 'maitre', role);
+  // Sans PIN : le principal peut le créer ; l'Adulte n'a que l'explication, et aucune action de PIN.
+  const main = await settingsScreen('maitre', false);
+  assert.ok(main.actions.some((a) => a.label === 'Créer un code PIN'));
+  assert.equal(main.lead, undefined);
+  const adult = await settingsScreen('adulte', false);
+  assert.ok(!adult.actions.some((a) => /PIN/.test(a.label)), 'aucune action de PIN pour un Adulte sans PIN');
+  assert.match(adult.lead ?? '', /profil principal/);
+});
+
+test('PIN du profil principal : un PIN existant ne se change pas depuis un Adulte', async () => {
+  // Le PIN est celui du contrôle parental : l'Adulte qui le connaît règle la borne, mais ne le change pas
+  // (changé par lui, le principal serait enfermé dehors).
+  const main = await settingsScreen('maitre', true);
+  assert.ok(main.actions.some((a) => a.label === 'Modifier le code PIN'));
+  const adult = await settingsScreen('adulte', true);
+  assert.ok(!adult.actions.some((a) => /code PIN/.test(a.label)), 'ni créer ni modifier');
+  assert.ok(adult.actions.some((a) => a.label === 'Tables protégées'), 'les autres réglages restent ouverts');
+});
+
+test('profil principal : son rôle ne se donne ni ne se retire, avec ou sans PIN', async () => {
+  const dataDir = temp('principal');
+  const made = await createProfile(dataDir, { nom: 'Camille', type: 'adulte' });
+  assert.ok(made.ok);
+  const id = made.profile.id;
+  // Personne ne devient « maître » par le pont des profils : seul « adulte » et « enfant » passent.
+  for (const wanted of ['maitre', 'principal', 'invite', '']) {
+    const result = setProfileType(dataDir, id, wanted);
+    assert.equal(result.ok, false, wanted);
+  }
+  // Le principal garde son rôle, et un Adulte ne le retire à personne.
+  assert.equal(setProfileType(dataDir, MAIN_PROFILE_ID, 'adulte').ok, false);
+  assert.equal(setProfileType(dataDir, MAIN_PROFILE_ID, 'enfant').ok, false);
+  // Un profils.json trafiqué n'ajoute pas de second principal.
+  const file = path.join(dataDir, PROFILES_FILE);
+  const list = JSON.parse(fs.readFileSync(file, 'utf8')) as { profils: { id: string; type: string }[] };
+  list.profils.find((p) => p.id === id)!.type = 'maitre';
+  fs.writeFileSync(file, JSON.stringify(list));
+  assert.equal(loadPlayerProfiles(dataDir).filter((p) => p.type === 'maitre').length, 1);
+  assert.equal(loadPlayerProfiles(dataDir).find((p) => p.id === id)?.type, 'adulte');
+  // Le PIN du principal (celui du contrôle parental) ne passe pas par le canal des PIN de profil.
+  assert.equal((await setProfilePin(dataDir, MAIN_PROFILE_ID, '1234')).ok, false);
+  assert.equal((await setProfilePin(dataDir, MAIN_PROFILE_ID, undefined)).ok, false);
+});
+
+test('« maître » devient « principal » dans les textes visibles, pas dans les identifiants', () => {
+  const frontend = [
+    'app/src/profile-picker.ts', 'app/src/profile-rights.ts', 'app/src/profile-admin-menu.ts', 'app/src/profile-child-menu.ts',
+    'app/src/frontend.ts', 'packages/core/src/profile-child.ts', 'packages/core/src/i18n/en/localprofiles.ts',
+  ];
+  for (const file of frontend) {
+    const text = source(file);
+    // Un texte visible : une chaîne entre apostrophes passée à t() ou clé de traduction.
+    const visible = text.split(/\r?\n/).filter((line) => /^\s*(?:'|.*\bt\(')/.test(line) && !/^\s*(\/\/|\*|\/\*)/.test(line));
+    for (const line of visible) assert.doesNotMatch(line, /PIN du maître|Le maître|profil maître|'Maître'/, `${file} : ${line.trim()}`);
+  }
+  // L'identifiant des données ne bouge pas : les fichiers des bornes restent lisibles.
+  assert.deepEqual([...PROFILE_TYPES], ['maitre', 'adulte', 'enfant', 'invite']);
+  assert.match(source('packages/core/src/i18n/en/localprofiles.ts'), /'Principal': 'Main'/);
+});
+
+test('avant le choix du profil : aucune table lisible, aucun écran n’en montre', () => {
+  const { createParentalMedia } = require(path.join(REPO_ROOT, 'app/dist/parental-media.js')) as {
+    createParentalMedia(ctx: unknown): { remember(table: unknown, file: string): void; mayRead(file: string, remote?: boolean): boolean };
+  };
+  const folder = path.join(temp('media'), 'Ocean');
+  const table = { id: 'Ocean/Ocean.vpx', file: path.join(folder, 'Ocean.vpx'), folder, title: 'Ocean' } as never;
+  let choosing = true;
+  const media = createParentalMedia({
+    enabled: () => choosing,
+    damaged: () => false,
+    tables: () => [table],
+    allowed: () => !choosing,
+    sharedDirs: () => [path.join(folder, 'cache')],
+  });
+  const wheel = path.join(folder, 'medias', '(Wheel) Ocean.png');
+  const cached = path.join(folder, 'cache', 'ocean.png');
+  media.remember(table, cached);
+  assert.equal(media.mayRead(wheel), false, 'le logo de la table');
+  assert.equal(media.mayRead(cached), false, 'le cache des images de la table');
+  assert.equal(media.mayRead(wheel, true), false, 'et au téléphone');
+  choosing = false;
+  assert.equal(media.mayRead(wheel), true);
+  assert.equal(media.mayRead(cached), true);
+});
+
+test('le choix du profil : « Qui joue ? » en attente, même recouvert, ou « Changer de joueur » ouvert', () => {
+  const { createProfilePicker } = require(path.join(REPO_ROOT, 'app/dist/profile-picker.js')) as {
+    createProfilePicker(host: unknown): { pending(): boolean; open(): void };
+  };
+  const state = { ask: true, guest: false, covered: true };
+  const picker = createProfilePicker({
+    bridge: { view: () => ({ active: 'principal', list: [], ask: state.ask, askAfterAttract: false }), channels: {} },
+    guest: () => state.guest,
+    covered: () => state.covered,
+    keys: () => ({ previous: [], next: [], confirm: [], exit: [] }),
+    changed() {},
+    moved() {},
+    quitMenu() {},
+    askPin() {},
+  });
+  assert.equal(picker.pending(), true, 'demandé au démarrage, même si un autre écran le recouvre');
+  state.ask = false;
+  assert.equal(picker.pending(), false, 'profil choisi');
+  picker.open();
+  assert.equal(picker.pending(), true, '« Changer de joueur »');
+  state.guest = true;
+  assert.equal(picker.pending(), false, 'le mode invité n’attend aucun choix');
+});
+
+test('frontend.ts : tout ce qui montre une table passe par le garde « avant le choix du profil »', () => {
+  const text = source('app/src/frontend.ts');
+  const body = (start: string, length = 900) => {
+    const at = text.indexOf(start);
+    assert.ok(at > 0, start);
+    return text.slice(at, at + length);
+  };
+  assert.match(body('function attractTable()', 200), /profileChoosing\(\)/, 'le mode attente');
+  assert.match(body('function screensSubject()', 300), /profileChoosing\(\)/, 'la table montrée par les écrans, la musique, le DMD');
+  assert.match(body('function mediaTableAllowed(', 200), /profileChoosing\(\)/, 'titres, logos et voisines');
+  assert.match(body('function browseTables(', 200), /profileChoosing\(\)\) return \[\]/, 'la liste des tables, dont celle du téléphone (browseTables(true))');
+  assert.match(body('function tableShut(', 300), /profileChoosing\(\)/, 'médias et actions du téléphone (tables fermées)');
+  assert.match(text, /tables: \(\) => \(profileChoosing\(\) \? \[\]/, 'la liste de la télécommande');
+  assert.match(body('const parentalMedia = createParentalMedia(', 400), /profileChoosing\(\)/, 'le verrou des médias servis');
+  const view = body('function viewFor(', 1200);
+  assert.match(view, /const choosing = profileChoosing\(\)/);
+  assert.match(text, /table: choosing \? undefined/, 'la carte de la table');
+  assert.match(text, /profileChoosing = \(\) => player\.enabled && profileScreens\.choosing\(\)/);
+});

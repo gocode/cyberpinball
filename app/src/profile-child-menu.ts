@@ -1,5 +1,5 @@
 // Les écrans du profil Enfant : « Restrictions de … » (choisies par le maître, depuis « Modifier un
-// profil ») et le refus vu par l'enfant, avec « Ouvrir avec le PIN du maître » pour cette fois.
+// profil ») et le refus vu par l'enfant, avec « Ouvrir avec le PIN du profil principal » pour cette fois.
 
 import { parentalTableKey, PARENTAL_TIMEOUTS, t, tn, type ChildFeature, type ChildNetwork, type ChildSettings } from '@cyberpinball/core';
 import type { Action, Built } from './library';
@@ -11,7 +11,7 @@ export interface ChildMenuHost {
   /** Les collections de la borne, avec le nombre de leurs tables. */
   groups(): readonly { id: string; label: string; count: number }[];
   tables(): readonly { id: string; title: string }[];
-  /** Le PIN du maître, demandé à qui joue ; `then` quand il est juste. */
+  /** Le PIN du profil principal, demandé à qui joue ; `then` quand il est juste. */
   askMaster(then: () => void): void;
   changed(): void;
 }
@@ -118,7 +118,7 @@ export function createChildMenu(host: ChildMenuHost) {
 
   // ---------- Refus (l'enfant) ----------
 
-  /** Une fonction fermée : la raison, ce qui reste ouvert, le PIN du maître pour cette fois. */
+  /** Une fonction fermée : la raison, ce qui reste ouvert, le PIN du profil principal pour cette fois. */
   function openRefusal(feature: ChildFeature | 'system', title: string, back: () => void): void {
     host.library.openCustom(() => {
       const { reason, open, canAsk } = policy.refusal(feature);
@@ -126,7 +126,7 @@ export function createChildMenu(host: ChildMenuHost) {
         ...(canAsk
           ? [
               {
-                label: t('Ouvrir avec le PIN du maître'),
+                label: t('Ouvrir avec le PIN du profil principal'),
                 detail: t('Pour cette fois ; se referme au changement de joueur'),
                 icon: 'unlock' as const,
                 run: () =>

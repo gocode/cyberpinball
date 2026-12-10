@@ -168,7 +168,7 @@ export class ParentalControl {
     return scope?.kind === 'collection' && this.memberOf(scope.id, target);
   }
 
-  /** Le PIN du maître a été donné pour les réglages (il tient jusqu'au reverrouillage ou à l'inactivité). */
+  /** Le PIN du profil principal a été donné pour les réglages (il tient jusqu'au reverrouillage ou à l'inactivité). */
   get settingsGranted(): boolean { return this.currentScope()?.kind === 'settings'; }
 
   get canConfigure(): boolean {
@@ -210,7 +210,7 @@ export class ParentalControl {
     } finally { this.checking = false; }
   }
 
-  /** Vérifie le PIN du maître sans rien ouvrir : mêmes essais comptés, même blocage après cinq erreurs. */
+  /** Vérifie le PIN du profil principal sans rien ouvrir : mêmes essais comptés, même blocage après cinq erreurs. */
   async confirm(pin: string): Promise<PinResult> {
     const credential = this.saved.credential;
     if (this.damaged || this.context.guest || !credential) return 'locked';

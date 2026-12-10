@@ -75,7 +75,7 @@ export interface ProfilesBridgeHost {
   player: PlayerServices;
   /** L'état des fenêtres est à rediffuser. */
   changed(): void;
-  /** Le PIN du maître et le droit de gérer les profils (profile-rights.ts) ; absent : tout est permis. */
+  /** Le PIN du profil principal et le droit de gérer les profils (profile-rights.ts) ; absent : tout est permis. */
   rights?: { master: MasterPin; mayManage(): boolean };
 }
 
@@ -137,7 +137,7 @@ export function profileCard(dataDir: string, profile: PlayerProfile, masterHasPi
     nom,
     type: profile.type,
     ...(profile.initiales ? { initiales: profile.initiales } : {}),
-    // Le PIN du maître est celui du contrôle parental, pas un champ du profil.
+    // Le PIN du profil principal est celui du contrôle parental, pas un champ du profil.
     hasPin: profile.id === MAIN_PROFILE_ID && masterHasPin !== undefined ? masterHasPin : Boolean(profile.pin),
     avatar: { ...(file ? { src: mediaUrl(file) } : {}), initials: avatarInitials(nom), hue: hue ?? avatarHue(profile.id) },
   };
@@ -184,7 +184,7 @@ export function createProfilesBridge(host: ProfilesBridgeHost): ProfilesBridge {
     return { ok: true, id: result.profile.id };
   };
 
-  /** Les écritures ne passent que si le joueur peut gérer les profils (maître, ou adulte qui a donné le PIN du maître). */
+  /** Les écritures ne passent que si le joueur peut gérer les profils (maître, ou adulte qui a donné le PIN du profil principal). */
   const gated = (run: (...args: unknown[]) => unknown) => (...args: unknown[]): unknown => (host.rights && !host.rights.mayManage() ? { ok: false, reason: 'rights' } : run(...args));
 
   const writes: ProfilesBridge['channels'] = {

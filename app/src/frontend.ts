@@ -1000,7 +1000,7 @@ const profilesBridge = createProfilesBridge({
   trashRoot: () => (loc.root ? layoutOf(loc.root).trash : path.join(loc.dataDir, 'trash')),
   player,
   changed: () => broadcast(),
-  // Le PIN du maître est celui du contrôle parental ; gérer les profils est réservé au maître et à qui l'a donné.
+  // Le PIN du profil principal est celui du contrôle parental ; gérer les profils est réservé au maître et à qui l'a donné.
   rights: {
     master: {
       has: () => parental.hasPin,
@@ -1424,8 +1424,16 @@ function stopAttract(): void {
 }
 
 /** Table montrée en mode attente, s'il est en cours. */
+/**
+ * Le joueur n'a pas encore choisi son profil (« Qui joue ? ») : aucune table n'est montrée ni entendue sur aucun écran
+ * (une table d'horreur ou de nudité pourrait être sensible), seul l'affichage par défaut de Cyber Pinball paraît. Posé
+ * une fois les écrans des profils construits ; avant, rien n'est en attente.
+ */
+let profileChoosing = (): boolean => false;
+
 function attractTable(): TableEntry | undefined {
-  const table = attract.active && attractIndex !== undefined ? tables[attractIndex] : undefined;
+  if (profileChoosing()) return undefined;
+  const table =attract.active && attractIndex !== undefined ? tables[attractIndex] : undefined;
   return table && guestTableAllowed(table) && !tableShut(table.id) ? table : undefined;
 }
 
@@ -1439,8 +1447,8 @@ let vpxSettingsOpen: { about?: TableEntry } | undefined;
  */
 function screensSubject(): TableEntry | undefined {
   // Root Access ouvert : aucune table n'est montrée ni entendue (ni PuP-Pack, ni vidéo) ; le jeu a son affichage.
-  if (rootAccess.isOpen()) return undefined;
-  const find = (file: string | undefined) => (file ? tables.find((t) => samePath(t.file, file)) : undefined);
+  if (rootAccess.isOpen() || profileChoosing()) return undefined;
+  const find =(file: string | undefined) => (file ? tables.find((t) => samePath(t.file, file)) : undefined);
   const selected = onMedallion() ? undefined : tables[state.index];
   const subject = screensTable({
     phase: state.phase,
@@ -1455,7 +1463,8 @@ function screensSubject(): TableEntry | undefined {
 
 /** Table fermée à qui joue : protégée par le contrôle parental, ou hors de la liste blanche du profil Enfant. */
 function tableShut(id: string): boolean {
-  return parental.tableProtected(id) || !childPolicy.tableAllowed(id);
+  // Avant le choix du profil, aucune table n'est visible, ni sur les écrans ni depuis le téléphone.
+  return profileChoosing() || parental.tableProtected(id) || !childPolicy.tableAllowed(id);
 }
 
 /** Le cadenas du coin pour un Enfant : le même, sans le mot « Invité » ni « mode invité » (le joueur a son nom et sa carte). */
@@ -1485,7 +1494,7 @@ function shutLead(): Medallion | undefined {
   return lead && !attractTable() && !rootAccess.isOpen() && leadShutFeature(lead) ? lead : undefined;
 }
 
-/** Valider sur un médaillon fermé : l'écran de refus (la raison, ce qui reste ouvert, « Ouvrir avec le PIN du maître »). */
+/** Valider sur un médaillon fermé : l'écran de refus (la raison, ce qui reste ouvert, « Ouvrir avec le PIN du profil principal »). */
 function openShutLead(): void {
   const lead = shutLead();
   const feature = lead && leadShutFeature(lead);
@@ -1555,7 +1564,7 @@ const childPolicy = createChildPolicy({
   player,
   groups: protectedGroupInventory,
   guestActive: () => guest.active,
-  masterName: () => profilesBridge.view()?.list.find((p) => p.id === MAIN_PROFILE_ID)?.nom || t('Le maître'),
+  masterName: () => profilesBridge.view()?.list.find((p) => p.id === MAIN_PROFILE_ID)?.nom || t('Le profil principal'),
 });
 const childMenu = createChildMenu({
   policy: childPolicy,
@@ -1576,6 +1585,7 @@ function requestParentalCollection(id: string, next: () => void): void {
 }
 
 function browseTables(remote = false): TableEntry[] {
+  if (profileChoosing()) return [];
   if (!parental.enabled && !childPolicy.child()) return tables;
   return tables.filter((table) => childPolicy.tableAllowed(table.id) && (remote ? !parental.tableProtected(table.id) : parental.tableAllowed(table.id)));
 }
@@ -1590,6 +1600,7 @@ function closeProtectedLibrary(): void {
 }
 
 function mediaTableAllowed(table: TableEntry): boolean {
+  if (profileChoosing()) return false;
   return (state.phase === 'playing' && table.id === playing?.id) || (parental.tableAllowed(table.id) && guestTableAllowed(table));
 }
 
@@ -1599,7 +1610,7 @@ function parentalSharedDirs(): (string | undefined)[] {
 
 const parentalMedia = createParentalMedia({
   // Un Enfant : le verrou des médias sert même sans contrôle parental (jamais l'image d'une table hors liste blanche).
-  enabled: () => parental.enabled || childPolicy.child(),
+  enabled: () => parental.enabled || childPolicy.child() || profileChoosing(),
   damaged: () => parental.damaged,
   tables: () => tables,
   allowed: (table, remote) => (remote ? !tableShut(table.id) : mediaTableAllowed(table)),
@@ -2712,6 +2723,7 @@ const parentalMenu = createParentalMenu({
   },
   guest: () => guest.active,
   allowed: () => !closing && (state.phase === 'library' || state.phase === 'menu') && !surprise.busy,
+  mayChoosePin: () => rights.mayChooseMasterPin(),
   changed: () => {
     cancelWheelPress();
     if (parentalMenu.active) attract.activity();
@@ -2761,6 +2773,7 @@ const profileScreens = createProfileScreens({
   moved: () => playUiSound('profile'),
 });
 profileScreens.install();
+profileChoosing = () => player.enabled && profileScreens.choosing();
 
 let phoneUploadShown = 0;
 let phoneRedraw = false;
@@ -2776,7 +2789,7 @@ phoneRemote.setMenu({
   // Classements au téléphone (remote-ranks.ts) : le tableau des scores de la borne, en lecture seule ;
   // la table choisie sur la roue ou lancée d'abord ; en mode invité, la porte et la collection de la borne.
   ranks: createRemoteRanks({
-    tables: () => (guest.active && collections.locked() ? collections.shelf(false).tables.filter((table) => !tableShut(table.id)) : browseTables(true)),
+    tables: () => (profileChoosing() ? [] : guest.active && collections.locked() ? collections.shelf(false).tables.filter((table) => !tableShut(table.id)) : browseTables(true)),
     current: () => { const table = playing ?? tables[state.index]; return table && !tableShut(table.id) ? table : undefined; },
     scores: (table, period) => tableScores.board(table, period),
     family: familyScoreboard,
@@ -3561,7 +3574,7 @@ function startPlayerNetwork(): Promise<void> {
 }
 /** Après un changement de profil : reverrouiller, ranger la roue à sa façon, relancer ce qui tourne en fond. */
 async function enterPlayer(): Promise<void> {
-  // Le PIN du maître donné à un adulte ne vaut que pour lui.
+  // Le PIN du profil principal donné à un adulte ne vaut que pour lui.
   rights.relock();
   if (parental.sync(guest.active, collections.context())) closeProtectedLibrary();
   // La roue de ce joueur : ses favoris et ses parties, son ordre, sa table et sa collection de départ.
@@ -6916,7 +6929,7 @@ function handleKey(input: Input, fromPhone = false): boolean {
         if (!input.isAutoRepeat) openCollectionsMedallion();
         return true;
       } else if (button === 'confirm' && shutLead()) {
-        // Médaillon fermé à l'Enfant : l'écran de refus (la raison, ce qui reste ouvert, le PIN du maître).
+        // Médaillon fermé à l'Enfant : l'écran de refus (la raison, ce qui reste ouvert, le PIN du profil principal).
         if (!input.isAutoRepeat) openShutLead();
         return true;
       } else if (button === 'confirm' && onAddTable()) {
@@ -9412,6 +9425,8 @@ function rootAccessCard() {
 }
 
 function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
+  // Avant le choix du profil, aucune table : ni l'attente, ni la sélection, ni les voisines (verrouillées).
+  const choosing = profileChoosing();
   // En mode attente, chaque écran montre la table tirée au hasard ; la sélection ne bouge pas.
   const shown = attractTable();
   // La roue, la liste et le compteur : les tables de la collection active (sa place ramène la sélection dedans).
@@ -9419,7 +9434,7 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
   const list = shelf.tables;
   const at = shelf.index;
   const shelfSelection = tables[state.index];
-  const table = shown ?? (shelfSelection && shelf.tables.includes(shelfSelection) && guestTableAllowed(shelfSelection) ? shelfSelection : undefined);
+  const table = choosing ? undefined : shown ?? (shelfSelection &&shelf.tables.includes(shelfSelection) && guestTableAllowed(shelfSelection) ? shelfSelection : undefined);
   // Le logo n'est cherché que pour la liste, dessinée par le playfield.
   const wheel = (t: TableEntry) => (role === 'playfield' ? m?.wheel(t) : undefined);
   // `credit` : la table choisie dans la roue, « Data East · 1990 · par TastyWasps » (l'auteur principal de la recréation).
@@ -9498,11 +9513,12 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
     help: state.help,
     count: counter.count,
     position: counter.position,
-    table: !shown && onJukebox() ? jukeboxCard() : !shown && onApplications() ? applicationsCard() : !shown && onGames() ? gamesCard() : !shown && onCommunity() ? communityCard() : !shown && onArena() ? arenaCard() : !shown && onCollections() ? collectionsCard() : !shown && shutLead() ? shutCard() : table ? describe(table, !shown) : !shown && !tables.length ? addTableCard() : undefined,
+    // Avant le choix du profil : aucune carte, aucune table (ni titre ni logo), voir profileChoosing.
+    table: choosing ? undefined : !shown && onJukebox() ? jukeboxCard() : !shown && onApplications() ? applicationsCard() : !shown && onGames() ? gamesCard() : !shown && onCommunity() ? communityCard() : !shown && onArena() ? arenaCard() : !shown && onCollections() ? collectionsCard() : !shown && shutLead() ? shutCard() : table ? describe(table, !shown) : !shown && !tables.length ? addTableCard() : undefined,
     neighbors,
     // Repère de la collection active, partout où le menu des tables est dessiné (sous une fiche aussi :
     // sa zone ne bouge jamais). La liste des collections ne paraît plus par-dessus la roue : le médaillon Collections l'ouvre.
-    ...(role === 'playfield' && tables.length ? collections.view() : {}),
+    ...(role === 'playfield' && tables.length && !choosing ? collections.view() : {}),
     menuLayout: mediaSettings.menuLayout,
     // Logos animés de la roue : seul celui de la table choisie s'anime (« selected »), ou tous.
     wheelMotion: mediaSettings.wheelMotion,

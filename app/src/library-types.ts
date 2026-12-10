@@ -252,11 +252,11 @@ export interface LibraryHost {
   youtubeClosed?(): string | undefined;
   /** La porte laisse passer le profil actif, sans indice « Verrouillé » (profile-rights.ts). */
   allows(door: GuestDoor | undefined): boolean;
-  /** Une entrée du Menu système règle la borne : l'Adulte donne le PIN du maître (profile-rights.ts). Sans elle, toutes sont ouvertes. */
+  /** Une entrée du Menu système règle la borne : l'Adulte donne le PIN du profil principal (profile-rights.ts). Sans elle, toutes sont ouvertes. */
   entryAccess?(id: SystemEntryId): 'open' | 'master' | 'closed';
-  /** Demande le PIN du maître ; la fonction rendue est appelée quand il est juste. */
+  /** Demande le PIN du profil principal ; la fonction rendue est appelée quand il est juste. */
   askMaster?(then: () => void): void;
-  /** Une entrée du Menu système vient de s'ouvrir : de quoi rappeler à un Adulte qu'aucun PIN du maître ne protège la borne. */
+  /** Une entrée du Menu système vient de s'ouvrir : de quoi rappeler à un Adulte qu'aucun PIN du profil principal ne protège la borne. */
   entryOpened?(id: SystemEntryId): void;
   /**
    * « Jouer en local » (localplay.ts) : vrai, le Menu système perd la partie sociale (LOCAL_PLAY_HIDDEN),

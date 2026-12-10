@@ -163,6 +163,8 @@ export async function setProfilePin(dataDir: string, id: string, pin: string | u
   if (pin !== undefined && !PIN.test(pin)) return refused('pin');
   const record = pin === undefined ? undefined : await pinRecord(pin);
   return change(dataDir, id, (profile) => {
+    // Le PIN du principal est celui du contrôle parental (parental.ts), choisi depuis le principal seul : jamais par ce canal.
+    if (profile.id === MAIN_PROFILE_ID) return refused('main');
     if (profile.type === 'enfant' && record) return refused('pin-child');
     // Un PIN posé, changé ou retiré repart sans essais faux.
     const { pin: _old, essais: _tries, ...rest } = profile;
@@ -187,7 +189,7 @@ function keepTries(dataDir: string, id: string, essais: PinTries | undefined): v
   });
 }
 
-/** Le PIN du maître : celui du contrôle parental (parental.ts), qui compte lui-même ses essais et son blocage. */
+/** Le PIN du profil principal : celui du contrôle parental (parental.ts), qui compte lui-même ses essais et son blocage. */
 export interface MasterPin {
   /** Le maître a choisi un PIN. */
   has(): boolean;

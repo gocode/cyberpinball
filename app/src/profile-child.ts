@@ -1,5 +1,5 @@
 // Les restrictions du profil Enfant en cours (packages/core/src/profile-child.ts décide) : ce que le
-// maître a réglé pour lui, relu à chaque changement de joueur, et le PIN du maître donné « pour cette
+// maître a réglé pour lui, relu à chaque changement de joueur, et le PIN du profil principal donné « pour cette
 // fois ». Sans Electron : se teste tel quel.
 //
 // Un Invité (mode invité) a les limites d'un Enfant sans liste blanche : toutes les tables, comme le
@@ -38,7 +38,7 @@ const LEAD_FEATURE: Readonly<Record<string, ChildFeature | undefined>> = { jukeb
 
 export function createChildPolicy(host: ChildHost) {
   let settings = normalizeChildSettings(undefined);
-  /** Le PIN du maître a ouvert ce qui est fermé, jusqu'au changement de joueur ou à l'inactivité. */
+  /** Le PIN du profil principal a ouvert ce qui est fermé, jusqu'au changement de joueur ou à l'inactivité. */
   let opened: { touched: number } | undefined;
   const now = () => host.now?.() ?? Date.now();
 
@@ -58,12 +58,12 @@ export function createChildPolicy(host: ChildHost) {
   const self = {
     child,
     settings: (): ChildSettings => settings,
-    /** Le PIN du maître est donné pour cette fois. */
+    /** Le PIN du profil principal est donné pour cette fois. */
     opened(): boolean {
       expire();
       return Boolean(opened);
     },
-    /** « Ouvrir avec le PIN du maître » : jusqu'au changement de joueur. */
+    /** « Ouvrir avec le PIN du profil principal » : jusqu'au changement de joueur. */
     openOnce(): void {
       opened = { touched: now() };
     },

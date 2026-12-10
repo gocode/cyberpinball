@@ -80,6 +80,8 @@ export function createProfileScreens(host: ProfileScreensHost) {
     open: () => picker.open(),
     /** « Qui joue ? » à montrer maintenant. */
     view: () => picker.view(),
+    /** Le joueur n'a pas encore choisi son profil : les écrans ne montrent aucune table. */
+    choosing: () => picker.pending(),
     pinView: () => pin.view(),
     /** Demande un PIN à l'écran (celui du maître, par exemple). */
     askPin: (request: PinRequest) => pin.ask(request),

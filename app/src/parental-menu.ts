@@ -21,6 +21,8 @@ interface Host {
   keys(): LocalKeys;
   guest(): boolean;
   allowed(): boolean;
+  /** Créer ou changer le PIN : réservé au profil principal (profile-rights.ts). */
+  mayChoosePin(): boolean;
   changed(): void;
   ownerMenu(build: () => Built): void;
   back(): void;
@@ -154,12 +156,13 @@ export function createParentalMenu(host: Host) {
       policy.configure({ ...policy.settings, ...delta });
       redraw();
     };
+    const mayChoosePin = host.mayChoosePin();
     if (!policy.hasPin) {
-      actions.push({ label: t('Créer un code PIN'), run: () => setPin(() => ownerScreen(settings)) });
+      if (mayChoosePin) actions.push({ label: t('Créer un code PIN'), run: () => setPin(() => ownerScreen(settings)) });
     } else {
       actions.push(
         { label: enabled ? t('Désactiver la protection') : t('Activer la protection'), run: () => change({ enabled: !policy.enabled }) },
-        { label: t('Modifier le code PIN'), run: () => setPin(() => ownerScreen(settings)) },
+        ...(mayChoosePin ? [{ label: t('Modifier le code PIN'), run: () => setPin(() => ownerScreen(settings)) }] : []),
         { label: t('Collections protégées'), run: () => settingsList('collections', false) },
         { label: t('Tables protégées'), run: () => settingsList('tables', false) },
         { label: t('Inactivité : {minutes} min', { minutes: idleMinutes }), run: () => {
@@ -170,7 +173,8 @@ export function createParentalMenu(host: Host) {
       );
     }
     actions.push({ label: t('Retour'), run: closeOwner });
-    return { heading: t('Contrôle parental'), sections: [], actions, back: closeOwner };
+    const lead = mayChoosePin ? undefined : t('Seul le profil principal choisit et change le PIN. Passe sur ce profil pour le faire.');
+    return { heading: t('Contrôle parental'), ...(lead ? { lead } : {}), sections: [], actions, back: closeOwner };
   }
 
   function home(): Built {
