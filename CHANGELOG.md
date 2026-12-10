@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.28 · 2026-12-10
+
+- Profils : un profil Adulte peut de nouveau ouvrir le Menu système (Tab, Échap) et les médaillons de la roue qui ne sont pas des tables (Communauté, Juke-box, Jeux, Applications, Arène, Collections). Ils étaient refusés à tout profil autre que le maître, sans message. Un Enfant et l'Invité gardent leurs portes fermées.
+
 ### 0.2.7-essai.27 · 2026-12-10
 
 - Téléphone : nouvelle entrée « Captures pour un rapport » dans le menu ⋮. D'un appui, la borne capture tous ses écrans (playfield, fronton, DMD, topper), au menu comme en partie ; tu peux aussi joindre une photo prise au téléphone. Les vignettes s'affichent au téléphone, chacune se retire par ✕, et les captures sont jointes d'elles-mêmes au prochain rapport « Signaler un problème » (gardées 2 heures en mémoire).

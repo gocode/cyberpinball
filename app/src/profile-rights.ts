@@ -96,7 +96,10 @@ export function createRights(host: RightsHost): Rights {
         if (!open && role() === 'enfant' && door) host.refuse?.(door);
         return open;
       }
-      return roleAllows(role(), door, state());
+      const open = roleAllows(role(), door, state());
+      // Détecter ce genre de refus : un Adulte n'a de porte fermée que celles de la borne, sans le PIN du maître.
+      if (!open && role() === 'adulte') console.log(`Profils : porte fermée à l'Adulte (${door ?? 'sans nom'}).`); // i18n-ignore : journal
+      return open;
     },
     entry: (id) => entryAccess(role(), id, state()),
     askMaster,

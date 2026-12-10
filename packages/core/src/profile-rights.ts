@@ -56,7 +56,10 @@ export interface RightsState {
 export function roleAllows(role: ProfileType, door: Right | undefined, state: RightsState): boolean {
   if (GUEST_LIKE_ROLES.includes(role)) return door !== undefined && GUEST_DOORS[door];
   if (role === 'maitre') return true;
-  return door === undefined ? false : !MACHINE_DOORS.includes(door) || state.masterGranted;
+  // Sans nom de porte (un écran ou une action qui n'en déclare pas : Communauté, Menu système, grilles…), seuls l'Invité et
+  // l'Enfant sont refusés (« fermée par défaut ») ; un Adulte passe, puisqu'il ne lui manque que les portes de la borne.
+  // Refusé ici, un Adulte neuf n'ouvrait aucun médaillon hors table ni le Menu système (essai du 10/12/2026).
+  return door === undefined || !MACHINE_DOORS.includes(door) || state.masterGranted;
 }
 
 export type EntryAccess = 'open' | 'master' | 'closed';
