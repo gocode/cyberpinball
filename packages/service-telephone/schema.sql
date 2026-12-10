@@ -178,3 +178,31 @@ CREATE TABLE IF NOT EXISTS coffres_essais (
   at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS coffres_essais_login ON coffres_essais (login, at);
+
+-- Statistiques d'usage anonymes (packages/service-telephone/statistiques.mjs, 10/12/2026). Une ligne par lot :
+-- un jour d'une installation, SANS identifiant d'installation (rien ne relie deux lignes à une même borne),
+-- ni adresse IP, ni nom de profil. Socle : jour, pays, lancements, parties, profils actifs, rubriques, menus,
+-- semaine d'installation (co) d'une installation neuve (nw : son premier lot), wk : premier lot de la semaine
+-- de cette installation. Options (NULL quand le joueur les a coupées) : version/mises à jour/plantages,
+-- tables, matériel (un lot par semaine), fonctions (nouvelles de la semaine). Purge au-delà de 13 mois (cron horaire).
+CREATE TABLE IF NOT EXISTS stats_lots (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  day TEXT NOT NULL,
+  country TEXT,
+  nw INTEGER NOT NULL DEFAULT 0,
+  co TEXT,
+  wk INTEGER NOT NULL DEFAULT 0,
+  s INTEGER NOT NULL,
+  g INTEGER NOT NULL,
+  pl INTEGER NOT NULL,
+  sc TEXT NOT NULL,
+  mn TEXT NOT NULL,
+  ver TEXT,
+  u INTEGER,
+  c INTEGER,
+  tb TEXT,
+  hw TEXT,
+  fn TEXT
+);
+CREATE INDEX IF NOT EXISTS stats_lots_day ON stats_lots (day);
+CREATE INDEX IF NOT EXISTS stats_lots_co ON stats_lots (co);

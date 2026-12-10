@@ -56,6 +56,7 @@
 // tableau de bord Cloudflare) : les essais s'en servent pour signer avec une clé de test.
 
 import { COMMENT_COLUMNS, commentThread } from './commentaires.mjs';
+import { checkBatch, countryOf, dashboard, purgeStats, recordBatch, STATS_BODY_MAX } from './statistiques.mjs';
 
 export { COMMENTS_LIST_MAX, COMMENTS_PER_DAY } from './commentaires.mjs';
 
@@ -1008,6 +1009,11 @@ async function admin(request, env, url, now, ctx) {
   // Une écriture d'administration ne se rejoue pas plus que celle d'une borne.
   if (request.method !== 'GET' && (await seen(db, 'admin', date))) return reply(409, { erreur: 'rejeu' });
   const route = url.pathname.slice('/api/admin/'.length);
+  if (route === 'statistiques') {
+    if (request.method !== 'GET') return reply(405, { erreur: 'méthode' });
+    const board = await dashboard(db, url, now);
+    return board ? reply(200, board) : reply(400, { erreur: 'forme' });
+  }
   if (route === 'propositions') {
     if (request.method !== 'GET') return reply(405, { erreur: 'méthode' });
     const { results } = await db.prepare(`${SELECT_PROPOSITIONS} ORDER BY n_votes DESC, p.at DESC`).bind('').all();
@@ -1187,14 +1193,37 @@ const thread = commentThread({
   guessLang, translateLines, fitText, hashOf, LANGS, REPLY_MAX, TRANSLATE_RETRY_MS, PID, HEX64, DAY_MS,
 });
 
+/** POST /api/statistiques : le lot d'une borne (statistiques.mjs). Sans signature : aucune clé, aucun identifiant ; limité par adresse. */
+async function receiveStats(request, env, now) {
+  if (request.method !== 'POST') return reply(405, { erreur: 'méthode' });
+  if (env.LIMITE) {
+    const { success } = await env.LIMITE.limit({ key: `stats:${request.headers.get('CF-Connecting-IP') ?? 'inconnue'}` });
+    if (!success) return reply(429, { erreur: 'trop' });
+  }
+  if (Number(request.headers.get('Content-Length') ?? 0) > STATS_BODY_MAX) return reply(413, { erreur: 'taille' });
+  const text = await request.text();
+  if (text.length > STATS_BODY_MAX) return reply(413, { erreur: 'taille' });
+  let raw;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return reply(400, { erreur: 'forme' });
+  }
+  const checked = checkBatch(raw, now);
+  if (!checked.ok) return reply(400, { erreur: 'forme', raison: checked.why });
+  await recordBatch(env.RETOURS, checked.batch, countryOf(request));
+  return reply(204);
+}
+
 /** Les routes des retours (/api/propositions, /api/commentaires, /api/soutiens, /api/votes, /api/rapports, /api/admin/…) ; undefined pour les autres. */
 async function retours(request, env, url, now, ctx) {
   const path = url.pathname;
-  const known = path === '/api/propositions' || path === '/api/soutiens' || path === '/api/commentaires' || path === '/api/noms' || path === '/api/votes' || path === '/api/oubli' || path === '/api/rapports' || path === '/api/fils' || path === '/api/nouveautes' || path === '/api/fiches' || path.startsWith('/api/admin/');
+  const known = path === '/api/propositions' || path === '/api/soutiens' || path === '/api/commentaires' || path === '/api/noms' || path === '/api/votes' || path === '/api/oubli' || path === '/api/rapports' || path === '/api/fils' || path === '/api/nouveautes' || path === '/api/fiches' || path === '/api/statistiques' || path.startsWith('/api/admin/');
   if (!known) return undefined;
   if (!env.RETOURS) return reply(503, { erreur: 'indisponible' });
   try {
     if (path.startsWith('/api/admin/')) return await admin(request, env, url, now, ctx);
+    if (path === '/api/statistiques') return await receiveStats(request, env, now);
     if (path === '/api/nouveautes') {
       if (request.method === 'GET') return await listNewsReactions(env, url);
       return request.method === 'POST' ? await reactNews(request, env, now) : reply(405, { erreur: 'méthode' });
@@ -1324,5 +1353,7 @@ export default {
   /** Chaque heure (wrangler.toml, [triggers]) : les traductions manquantes ou échouées, sans attendre qu'une borne lise la liste. */
   async scheduled(_event, env, ctx, now = Date.now()) {
     await inBackground(ctx, fillTranslations(env, now, { calls: TRANSLATE_CALLS_CRON }));
+    // Statistiques d'usage : les lignes de plus de 13 mois s'effacent.
+    if (env.RETOURS) await inBackground(ctx, purgeStats(env.RETOURS, now));
   },
 };
