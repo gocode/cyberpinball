@@ -206,3 +206,33 @@ CREATE TABLE IF NOT EXISTS stats_lots (
 );
 CREATE INDEX IF NOT EXISTS stats_lots_day ON stats_lots (day);
 CREATE INDEX IF NOT EXISTS stats_lots_co ON stats_lots (co);
+
+-- Le direct : « connectés maintenant » et « depuis minuit ». Toujours sans identifiant ni aucune ligne par borne.
+-- stats_presence : le nombre de battements reçus pendant une minute, par pays et par version (une borne bat
+-- toutes les 3 minutes : les battements des 3 dernières minutes sont les bornes en ligne). Purge à 1 jour.
+CREATE TABLE IF NOT EXISTS stats_presence (
+  m INTEGER NOT NULL,
+  country TEXT NOT NULL,
+  ver TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  PRIMARY KEY (m, country, ver)
+);
+-- stats_direct : les différences envoyées par les bornes, additionnées par heure (UTC) et par pays : premier envoi
+-- du jour de chaque installation (j), installations neuves (n), lancements, parties, profils nouveaux. Purge à 3 jours.
+CREATE TABLE IF NOT EXISTS stats_direct (
+  h INTEGER NOT NULL,
+  country TEXT NOT NULL,
+  j INTEGER NOT NULL DEFAULT 0,
+  n INTEGER NOT NULL DEFAULT 0,
+  s INTEGER NOT NULL DEFAULT 0,
+  g INTEGER NOT NULL DEFAULT 0,
+  pl INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (h, country)
+);
+CREATE TABLE IF NOT EXISTS stats_direct_tables (
+  h INTEGER NOT NULL,
+  nom TEXT NOT NULL,
+  g INTEGER NOT NULL DEFAULT 0,
+  m INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (h, nom)
+);

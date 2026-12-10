@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.39 · 2026-12-10
+
+- Statistiques d'usage : les chiffres de base partent maintenant peu après le lancement, puis toutes les 3 minutes tant que Cyber Pinball tourne, au lieu d'un lot par jour. Ils servent à voir en direct combien de bornes sont connectées, de quels pays, et ce qui s'est passé depuis minuit. Toujours sans identifiant : un simple signal "une borne est en ligne" que le service additionne par minute et par pays, sans rien garder qui relie deux signaux à une même borne. L'option "Tables jouées et durées" reste coupable : coupée, aucune table ne part.
+- Console d'administration : un bandeau "En ce moment" en tête de l'onglet Statistiques (connectés maintenant et par pays, installations actives, nouvelles installations, reviennent, lancements, parties, joueurs et tables les plus jouées depuis minuit), relu tout seul toutes les 45 secondes quand l'onglet est visible.
+
 ### 0.2.7-essai.38 · 2026-12-10
 
 - Jeux de Feraswheel : le jeu active lui-même les écrans de la borne (playfield, fronton, DMD). Cyber Pinball ne lui impose plus d'écran ni de rotation et ne déplace plus sa fenêtre ; il reçoit la taille du playfield. Leur fiche indique "Le jeu choisit ses écrans" et le réglage "Écran du jeu" n'y figure plus.

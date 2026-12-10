@@ -133,9 +133,13 @@ export async function recordBatch(db, batch, country) {
   );
 }
 
-/** Efface ce qui a plus de 13 mois. */
+/** Efface ce qui a plus de 13 mois, et le direct (battements, différences) au-delà de 3 jours. */
 export async function purgeStats(db, now) {
   await db.prepare('DELETE FROM stats_lots WHERE day < ?1').bind(dayOf(now - STATS_KEPT_DAYS * DAY_MS)).run();
+  await db.prepare('DELETE FROM stats_presence WHERE m < ?1').bind(Math.floor((now - DAY_MS) / 60_000)).run();
+  const h = Math.floor((now - 3 * DAY_MS) / 3_600_000);
+  await db.prepare('DELETE FROM stats_direct WHERE h < ?1').bind(h).run();
+  await db.prepare('DELETE FROM stats_direct_tables WHERE h < ?1').bind(h).run();
 }
 
 // ─── Tableau de bord ────────────────────────────────────────────────────────────────────────────
@@ -295,4 +299,106 @@ export async function dashboard(db, url, now) {
   const lots = (await db.prepare(`SELECT ${LOT_COLUMNS} FROM stats_lots WHERE day >= ?1 AND day <= ?2`).bind(from, to).all()).results;
   const cohorts = (await db.prepare('SELECT day, co, nw, wk FROM stats_lots WHERE co IS NOT NULL AND co >= ?1 AND co <= ?2 AND wk = 1').bind(weekOf(from), to).all()).results;
   return computeDashboard({ lots, cohorts, from, to, today });
+}
+
+// ─── Le direct : connectés maintenant, et ce qui s'est passé depuis minuit ─────────────────────────
+//
+// Sans identifiant. Un battement (une borne tourne) n'est jamais rangé : il ajoute 1 au compte de sa minute, par
+// pays et par version (une ligne par minute, pays et version, pas une par battement). Les différences que porte
+// l'envoi (parties, tables…) s'additionnent par heure et par pays. Chaque borne bat toutes les 3 minutes : en
+// ligne = battements des 3 dernières minutes. Tout cela est purgé en quelques jours (purgeStats).
+
+export const STATS_LIVE_BODY_MAX = 4096;
+/** Cadence des battements des bornes (3 min : USAGE_LIVE_EVERY_MS) = fenêtre du « en ligne » : une borne y compte une fois. */
+export const STATS_LIVE_WINDOW_MIN = 3;
+/** Quota gratuit de D1 : écritures de lignes par jour (remis à zéro à minuit UTC). */
+export const STATS_D1_WRITES_PER_DAY = 100_000;
+const HOUR_MS = 3_600_000;
+const MINUTE_MS = 60_000;
+
+/** Vérifie un envoi du direct ; rend { ok: true, live } ou { ok: false, why }. */
+export function checkLive(raw) {
+  const bad = (why) => ({ ok: false, why });
+  if (!isObj(raw) || !only(raw, ['v', 'ev']) || raw.v !== STATS_FORMAT || !isObj(raw.ev)) return bad('forme');
+  const ev = raw.ev;
+  if (!only(ev, ['v', 'j', 'n', 's', 'g', 'pl', 'tb'])) return bad('forme');
+  if (ev.v !== undefined && (typeof ev.v !== 'string' || !VERSION.test(ev.v))) return bad('version');
+  if ((ev.j !== undefined && ev.j !== 1) || (ev.n !== undefined && ev.n !== 1)) return bad('drapeau');
+  if ((ev.s !== undefined && !int(ev.s, STATS_LIMITS.sessions)) || (ev.g !== undefined && !int(ev.g, STATS_LIMITS.games)) || (ev.pl !== undefined && !int(ev.pl, STATS_LIMITS.players))) return bad('compteur');
+  if (ev.tb !== undefined) {
+    if (!isObj(ev.tb) || Object.keys(ev.tb).length > STATS_LIMITS.tables) return bad('tables');
+    for (const [name, row] of Object.entries(ev.tb)) {
+      if (!tableNameOk(name) || !Array.isArray(row) || row.length !== 2 || !int(row[0], STATS_LIMITS.games) || !int(row[1], STATS_LIMITS.minutes)) return bad('tables');
+    }
+  }
+  return { ok: true, live: raw };
+}
+
+/** Range un envoi du direct : un battement dans sa minute, et les différences dans leur heure. */
+export async function recordLive(db, live, country, now) {
+  const ev = live.ev;
+  const c = country ?? 'XX';
+  const h = Math.floor(now / HOUR_MS);
+  const statements = [
+    db.prepare('INSERT INTO stats_presence (m, country, ver, n) VALUES (?1, ?2, ?3, 1) ON CONFLICT (m, country, ver) DO UPDATE SET n = n + 1').bind(Math.floor(now / MINUTE_MS), c, ev.v ?? ''),
+  ];
+  if (ev.j || ev.n || ev.s || ev.g || ev.pl) {
+    statements.push(
+      db
+        .prepare('INSERT INTO stats_direct (h, country, j, n, s, g, pl) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT (h, country) DO UPDATE SET j = j + ?3, n = n + ?4, s = s + ?5, g = g + ?6, pl = pl + ?7')
+        .bind(h, c, ev.j ? 1 : 0, ev.n ? 1 : 0, ev.s ?? 0, ev.g ?? 0, ev.pl ?? 0),
+    );
+  }
+  for (const [name, [g, m]] of Object.entries(ev.tb ?? {})) {
+    statements.push(db.prepare('INSERT INTO stats_direct_tables (h, nom, g, m) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (h, nom) DO UPDATE SET g = g + ?3, m = m + ?4').bind(h, name, g, m));
+  }
+  await db.batch(statements);
+}
+
+/** GET /api/admin/statistiques/maintenant?depuis=<ms> : en ligne et, depuis `depuis` (minuit du lecteur), ce qui s'est passé. */
+export async function liveBoard(db, url, now) {
+  const asked = Number(url.searchParams.get('depuis'));
+  const earliest = now - 48 * HOUR_MS;
+  const since = Number.isFinite(asked) && asked > 0 ? Math.min(now, Math.max(earliest, asked)) : Math.floor(now / DAY_MS) * DAY_MS;
+  const h = Math.floor(since / HOUR_MS);
+  const minute = Math.floor(now / MINUTE_MS);
+  const presence = (await db.prepare('SELECT country, ver, n FROM stats_presence WHERE m > ?1 AND m <= ?2').bind(minute - STATS_LIVE_WINDOW_MIN, minute).all()).results;
+  const direct = (await db.prepare('SELECT country, j, n, s, g, pl FROM stats_direct WHERE h >= ?1').bind(h).all()).results;
+  const tables = (await db.prepare('SELECT nom, SUM(g) AS g, SUM(m) AS m FROM stats_direct_tables WHERE h >= ?1 GROUP BY nom ORDER BY SUM(g) DESC, SUM(m) DESC, nom LIMIT 10').bind(h).all()).results;
+  // Écritures D1 du jour (UTC) : un battement en écrit au plus deux (ligne et index) : estimation par le haut.
+  const beatsToday = (await db.prepare('SELECT COALESCE(SUM(n), 0) AS n FROM stats_presence WHERE m >= ?1').bind(Math.floor(now / DAY_MS) * 1440).first('n')) ?? 0;
+  const writes = beatsToday * 2;
+  const online = {};
+  const versions = {};
+  let connected = 0;
+  for (const r of presence) {
+    connected += r.n;
+    addTo(online, r.country, r.n);
+    if (r.ver) addTo(versions, r.ver, r.n);
+  }
+  const day = { lancements: 0, installations: 0, nouvelles: 0, parties: 0, joueurs: 0 };
+  const byCountry = {};
+  for (const r of direct) {
+    day.lancements += r.s;
+    day.installations += r.j;
+    day.nouvelles += r.n;
+    day.parties += r.g;
+    day.joueurs += r.pl;
+    if (r.j) addTo(byCountry, r.country, r.j);
+  }
+  return {
+    maintenant: now,
+    fenetre: STATS_LIVE_WINDOW_MIN,
+    depuis: h * HOUR_MS,
+    quota: { ecritures: writes, limite: STATS_D1_WRITES_PER_DAY, part: writes / STATS_D1_WRITES_PER_DAY },
+    connectes: connected,
+    pays: top(online, 30).map(([pays, n]) => ({ pays, n })),
+    versions: top(versions, 10).map(([version, n]) => ({ version, n })),
+    jour: {
+      ...day,
+      revenantes: Math.max(0, day.installations - day.nouvelles),
+      pays: top(byCountry, 30).map(([pays, n]) => ({ pays, n })),
+      tables: tables.map((t) => ({ nom: t.nom, parties: t.g, minutes: t.m })),
+    },
+  };
 }

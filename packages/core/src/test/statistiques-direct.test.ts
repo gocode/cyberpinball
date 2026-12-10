@@ -1,0 +1,309 @@
+// Statistiques d'usage, le direct : « connectés maintenant » et « depuis minuit » (cœur, borne, service).
+//
+// Invariants fixés ici :
+// - l'envoi du direct ne porte que des différences et des drapeaux de première fois : jamais deux fois la même
+//   partie, jamais deux « premier envoi du jour », une installation neuve annoncée une seule fois ;
+// - aucun identifiant dans un envoi du direct, ni rien de personnel ; un champ hors liste est refusé ;
+// - option « tables » coupée : aucune table ne part ; le battement (socle) part quand même ;
+// - le service range un battement dans le compte de sa minute (une ligne par minute, pays et version, jamais une
+//   par battement) ; « en ligne » = battements des 5 dernières minutes ; les différences s'additionnent par heure ;
+// - la lecture du direct exige la signature d'administration, et ce qui est trop vieux est purgé.
+// Rien ne sort sur le vrai réseau : la borne parle à un faux fetch, le service à une fausse D1.
+
+import assert from 'node:assert/strict';
+import * as crypto from 'node:crypto';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import {
+  buildUsageLive,
+  USAGE_LIVE_EVERY_MS,
+  checkUsageLive,
+  markUsageLiveSent,
+  newUsageLog,
+  noteUsageGame,
+  noteUsageLaunch,
+  readUsageLog,
+  setUsageOption,
+  type UsageHardware,
+  type UsageLive,
+  type UsageLog,
+} from '../statistiques';
+import { memoryD1, SERVICE_DIR } from './fausse-d1';
+import { REPO_ROOT } from './i18n-scan';
+
+const DAY = '2026-12-10';
+const NOW = Date.UTC(2026, 11, 10, 12, 30);
+const MIN = 60_000;
+const HOUR = 3_600_000;
+const VERSION = '0.2.7-essai.36';
+const TABLE = 'Table d’essai (Exemple 1990)';
+
+function playedLog(fresh = true): UsageLog {
+  const log = newUsageLog(DAY, fresh);
+  noteUsageLaunch(log, DAY, VERSION);
+  noteUsageGame(log, DAY, { table: TABLE, seconds: 600, crashed: false, player: 'aaaaaaaa' });
+  noteUsageGame(log, DAY, { table: TABLE, seconds: 120, crashed: true, player: 'bbbbbbbb' });
+  return log;
+}
+
+test('le premier envoi du jour porte les drapeaux et les compteurs ; le suivant seulement ce qui est neuf', () => {
+  const log = playedLog();
+  const first = buildUsageLive(log, { today: DAY, version: VERSION });
+  assert.deepEqual(first.ev, { v: VERSION, j: 1, n: 1, s: 1, g: 2, pl: 2, tb: { [TABLE]: [2, 12] } });
+  assert.ok(checkUsageLive(first).ok);
+  markUsageLiveSent(log, first, DAY);
+  const beat = buildUsageLive(log, { today: DAY, version: VERSION });
+  assert.deepEqual(beat.ev, { v: VERSION }, 'rien de neuf : un battement seul');
+  noteUsageGame(log, DAY, { table: TABLE, seconds: 300, crashed: false, player: 'aaaaaaaa' });
+  noteUsageGame(log, DAY, { table: 'Autre table d’essai', seconds: 60, crashed: false, player: 'cccccccc' });
+  const next = buildUsageLive(log, { today: DAY, version: VERSION });
+  assert.deepEqual(next.ev, { v: VERSION, g: 2, pl: 1, tb: { [TABLE]: [1, 5], 'Autre table d’essai': [1, 1] } });
+});
+
+test('un envoi non rangé repart avec la même différence, un envoi rangé jamais deux fois', () => {
+  const log = playedLog(false);
+  const a = buildUsageLive(log, { today: DAY, version: VERSION });
+  const again = buildUsageLive(log, { today: DAY, version: VERSION });
+  assert.deepEqual(again, a, 'pas de service : la différence est refaite à l’identique');
+  markUsageLiveSent(log, a, DAY);
+  assert.equal(buildUsageLive(log, { today: DAY, version: VERSION }).ev.j, undefined);
+  assert.equal(a.ev.n, undefined, 'une borne qui existait déjà n’est pas une installation neuve');
+});
+
+test('une installation neuve n’est annoncée qu’une fois, et seulement le jour de sa naissance', () => {
+  const log = playedLog();
+  const a = buildUsageLive(log, { today: DAY, version: VERSION });
+  markUsageLiveSent(log, a, DAY);
+  const tomorrow = '2026-12-11';
+  noteUsageLaunch(log, tomorrow, VERSION);
+  const b = buildUsageLive(log, { today: tomorrow, version: VERSION });
+  assert.equal(b.ev.n, undefined);
+  assert.equal(b.ev.j, 1, 'nouveau jour : premier envoi du jour');
+  assert.equal(b.ev.g, undefined, 'les parties d’hier ne repartent pas');
+  const old = newUsageLog('2026-11-01', true);
+  noteUsageLaunch(old, DAY, VERSION);
+  assert.equal(buildUsageLive(old, { today: DAY, version: VERSION }).ev.n, undefined, 'née il y a des semaines : pas neuve aujourd’hui');
+});
+
+test('option tables coupée : aucune table ne part, le battement part quand même ; le fichier relu garde ce qui est parti', () => {
+  const log = playedLog();
+  setUsageOption(log, 'tables', false);
+  const live = buildUsageLive(log, { today: DAY, version: VERSION });
+  assert.equal(live.ev.tb, undefined);
+  assert.equal(live.ev.g, 2, 'le socle (parties) part toujours');
+  markUsageLiveSent(log, live, DAY);
+  const reread = readUsageLog(JSON.parse(JSON.stringify(log)), DAY);
+  assert.deepEqual(reread.live, log.live);
+  assert.equal(buildUsageLive(reread, { today: DAY, version: VERSION }).ev.j, undefined, 'relu : pas de second premier envoi');
+});
+
+test('aucun identifiant dans un envoi du direct, et tout champ hors liste est refusé', () => {
+  const a = JSON.stringify(buildUsageLive(playedLog(), { today: DAY, version: VERSION }));
+  const b = JSON.stringify(buildUsageLive(playedLog(), { today: DAY, version: VERSION }));
+  assert.equal(a, b, 'deux installations qui ont fait la même chose envoient exactement la même chose : rien ne les distingue');
+  assert.ok(!/aaaaaaaa|bbbbbbbb|salt|profil/i.test(a));
+  const ok = buildUsageLive(playedLog(), { today: DAY, version: VERSION });
+  const bad: unknown[] = [
+    { ...ok, id: 'x' },
+    { ...ok, ev: { ...ok.ev, id: 'abc' } },
+    { ...ok, ev: { ...ok.ev, j: 2 } },
+    { ...ok, ev: { ...ok.ev, g: -1 } },
+    { ...ok, ev: { ...ok.ev, tb: { '../../hors/table': [1, 1] } } },
+    { ...ok, ev: { ...ok.ev, v: 'abc' } },
+    { v: 1, ev: {} },
+    null,
+  ];
+  for (const raw of bad) assert.equal(checkUsageLive(raw).ok, false, JSON.stringify(raw));
+});
+
+// ─── La borne ───────────────────────────────────────────────────────────────────────────────────
+
+interface Stats {
+  start(): void;
+  game(game: { table: string; seconds: number; crashed: boolean }, profileId: string): void;
+  sendLive(): Promise<string>;
+  setOption(name: 'tables', value: boolean): void;
+  snapshot(): UsageLog;
+}
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { createUsageStats } = require(path.join(REPO_ROOT, 'app', 'dist', 'statistiques.js')) as {
+  createUsageStats(o: { file: string; version: string; fresh: boolean; hardware: () => UsageHardware; origin: string; fetch: typeof fetch; now: () => number; timers: boolean }): Stats;
+};
+
+function borne() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-direct-'));
+  const calls: { url: string; body: string }[] = [];
+  const fake = { reach: true, status: 204 };
+  const fetchFake = (async (url: string, init?: { body?: string }) => {
+    if (!fake.reach) throw new TypeError('fetch failed');
+    calls.push({ url, body: String(init?.body ?? '') });
+    return { ok: fake.status < 300, status: fake.status };
+  }) as unknown as typeof fetch;
+  const clock = { now: NOW };
+  const stats = createUsageStats({ file: path.join(dir, 'statistiques.json'), version: VERSION, fresh: true, hardware: () => ({ scr: 1, mode: 'bureau', vr: false, lang: 'fr' }), origin: 'https://exemple.test', fetch: fetchFake, now: () => clock.now, timers: false });
+  return { stats, calls, fake, clock, dir };
+}
+
+test('la borne envoie le direct à /api/presence, en différences, sans rien rejouer', async () => {
+  const t = borne();
+  try {
+    t.stats.start();
+    t.stats.game({ table: TABLE, seconds: 300, crashed: false }, 'profil-secret-exemple');
+    assert.equal(await t.stats.sendLive(), 'envoye');
+    assert.equal(t.calls[0]!.url, 'https://exemple.test/api/presence');
+    const first = JSON.parse(t.calls[0]!.body) as UsageLive;
+    assert.ok(checkUsageLive(first).ok);
+    assert.equal(first.ev.j, 1);
+    assert.equal(first.ev.n, 1);
+    assert.equal(first.ev.g, 1);
+    assert.ok(!t.calls[0]!.body.includes('profil-secret-exemple'));
+    t.clock.now += 5 * MIN;
+    assert.equal(await t.stats.sendLive(), 'envoye');
+    assert.deepEqual((JSON.parse(t.calls[1]!.body) as UsageLive).ev, { v: VERSION }, 'le battement suivant ne répète rien');
+  } finally {
+    fs.rmSync(t.dir, { recursive: true, force: true });
+  }
+});
+
+test('service injoignable ou envoi refusé : aucune exception, et la différence repart au prochain battement', async () => {
+  const t = borne();
+  try {
+    t.stats.start();
+    t.stats.game({ table: TABLE, seconds: 60, crashed: false }, 'p');
+    t.fake.reach = false;
+    assert.equal(await t.stats.sendLive(), 'hors-ligne');
+    t.fake.reach = true;
+    t.fake.status = 400;
+    assert.equal(await t.stats.sendLive(), 'refuse');
+    t.fake.status = 204;
+    assert.equal(await t.stats.sendLive(), 'envoye');
+    const sent = JSON.parse(t.calls.at(-1)!.body) as UsageLive;
+    assert.equal(sent.ev.g, 1);
+    assert.equal(sent.ev.j, 1);
+  } finally {
+    fs.rmSync(t.dir, { recursive: true, force: true });
+  }
+});
+
+test('option tables coupée : le battement part sans table', async () => {
+  const t = borne();
+  try {
+    t.stats.start();
+    t.stats.setOption('tables', false);
+    t.stats.game({ table: TABLE, seconds: 60, crashed: false }, 'p');
+    await t.stats.sendLive();
+    const sent = JSON.parse(t.calls[0]!.body) as UsageLive;
+    assert.equal(sent.ev.tb, undefined);
+    assert.equal(sent.ev.g, 1);
+    assert.ok(!t.calls[0]!.body.includes('Table d'));
+  } finally {
+    fs.rmSync(t.dir, { recursive: true, force: true });
+  }
+});
+
+// ─── Le service ─────────────────────────────────────────────────────────────────────────────────
+
+interface WorkerModule {
+  default: { fetch(request: Request, env: unknown, ctx: unknown, now?: number): Promise<Response>; scheduled(event: unknown, env: unknown, ctx: unknown, now?: number): Promise<void> };
+  ADMIN_PREFIX: string;
+}
+const loadWorker = () => import(pathToFileURL(path.join(SERVICE_DIR, 'worker.mjs')).href) as Promise<WorkerModule>;
+
+function service() {
+  const d1 = memoryD1();
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+  const pk = Buffer.from(publicKey.export({ format: 'jwk' }).x as string, 'base64url').toString('hex');
+  const env = { RETOURS: d1, ADMIN_PUBLIC_KEY: pk };
+  const beat = async (live: unknown, country: string | undefined, now: number) => {
+    const w = await loadWorker();
+    const request = new Request('https://t.cyberpinball.com/api/presence', { method: 'POST', headers: { 'CF-Connecting-IP': '203.0.113.77' }, body: typeof live === 'string' ? live : JSON.stringify(live) });
+    if (country) Object.defineProperty(request, 'cf', { value: { country } });
+    return w.default.fetch(request, env, {}, now);
+  };
+  const board = async (now: number, depuis?: number, sign = true) => {
+    const w = await loadWorker();
+    const target = `/api/admin/statistiques/maintenant${depuis === undefined ? '' : `?depuis=${depuis}`}`;
+    const date = String(now);
+    const hash = crypto.createHash('sha256').update('').digest('hex');
+    const sig = crypto.sign(null, Buffer.from(`${w.ADMIN_PREFIX}GET\n${target}\n${date}\n${hash}`, 'utf8'), privateKey).toString('base64');
+    const request = new Request(new URL(target, 'https://t.cyberpinball.com'), { headers: sign ? { 'X-Retours-Date': date, 'X-Retours-Signature': sig } : {} });
+    return w.default.fetch(request, env, {}, now);
+  };
+  const rows = (sql: string) => d1.prepare(sql).bind().all().then((r: { results: Record<string, unknown>[] }) => r.results);
+  return { beat, board, rows, env };
+}
+
+const liveOf = (ev: UsageLive['ev']): UsageLive => ({ v: 2, ev });
+
+test('le service compte les connectés des dernières minutes (fenêtre = cadence des bornes), par pays, sans une ligne par battement', async () => {
+  const s = service();
+  const at = (m: number) => NOW - m * MIN;
+  for (let i = 0; i < 3; i += 1) assert.equal((await s.beat(liveOf({ v: VERSION }), 'FR', at(1))).status, 204);
+  assert.equal((await s.beat(liveOf({ v: VERSION }), 'US', at(2))).status, 204);
+  assert.equal((await s.beat(liveOf({ v: '0.2.7-essai.35' }), 'FR', at(2))).status, 204);
+  assert.equal((await s.beat(liveOf({ v: VERSION }), 'FR', at(9))).status, 204, 'trop ancien : plus en ligne');
+  assert.equal((await s.beat(liveOf({}), undefined, at(0))).status, 204);
+  const lignes = await s.rows('SELECT * FROM stats_presence');
+  assert.ok(lignes.length <= 6, 'agrégé par minute, pays et version');
+  assert.deepEqual(Object.keys(lignes[0]!).sort(), ['country', 'm', 'n', 'ver'], 'aucune colonne d’identifiant');
+  const r = await s.board(NOW);
+  assert.equal(r.status, 200);
+  const d = (await r.json()) as { connectes: number; fenetre: number; pays: { pays: string; n: number }[]; versions: { version: string; n: number }[] };
+  assert.equal(d.connectes, 6);
+  assert.equal(d.fenetre, USAGE_LIVE_EVERY_MS / MIN, 'la fenêtre du service est la cadence des bornes');
+  assert.deepEqual(d.pays.find((p) => p.pays === 'FR'), { pays: 'FR', n: 4 });
+  assert.deepEqual(d.pays.find((p) => p.pays === 'US'), { pays: 'US', n: 1 });
+  assert.deepEqual(d.pays.find((p) => p.pays === 'XX'), { pays: 'XX', n: 1 }, 'pays inconnu : regroupé, jamais déduit d’une adresse');
+  assert.equal(d.versions.find((v) => v.version === VERSION)?.n, 4);
+});
+
+test('les différences s’additionnent depuis minuit : installations, nouvelles, reviennent, parties, tables', async () => {
+  const s = service();
+  const log = playedLog();
+  await s.beat(buildUsageLive(log, { today: DAY, version: VERSION }), 'FR', NOW - 3 * HOUR);
+  const other = newUsageLog('2026-06-01');
+  noteUsageLaunch(other, DAY, VERSION);
+  noteUsageGame(other, DAY, { table: TABLE, seconds: 300, crashed: false, player: 'dddddddd' });
+  await s.beat(buildUsageLive(other, { today: DAY, version: VERSION }), 'US', NOW - HOUR);
+  await s.beat(buildUsageLive(other, { today: DAY, version: VERSION }), 'US', NOW - 2 * HOUR); // le même jour, relu : ses drapeaux comptent encore (un autre envoi du même jour s'additionne)
+  const r = await s.board(NOW, NOW - 4 * HOUR);
+  const d = (await r.json()) as { connectes: number; jour: { lancements: number; installations: number; nouvelles: number; revenantes: number; parties: number; joueurs: number; pays: { pays: string; n: number }[]; tables: { nom: string; parties: number; minutes: number }[] } };
+  assert.equal(d.jour.nouvelles, 1);
+  assert.equal(d.jour.installations, 3);
+  assert.equal(d.jour.revenantes, 2);
+  assert.equal(d.jour.parties, 4);
+  assert.equal(d.jour.tables[0]!.nom, TABLE);
+  assert.equal(d.jour.tables[0]!.parties, 4);
+  const avant = (await (await s.board(NOW, NOW - 90 * MIN)).json()) as typeof d;
+  assert.equal(avant.jour.parties, 1, 'seulement ce qui est arrivé depuis l’heure demandée');
+  const direct = await s.rows('SELECT * FROM stats_direct');
+  assert.deepEqual(Object.keys(direct[0]!).sort(), ['country', 'g', 'h', 'j', 'n', 'pl', 's'], 'aucune colonne d’identifiant');
+});
+
+test('le quota d’écritures D1 est estimé d’après les battements du jour', async () => {
+  const s = service();
+  for (let i = 0; i < 3; i += 1) await s.beat(liveOf({ v: VERSION }), 'FR', NOW - i * MIN);
+  const d = (await (await s.board(NOW)).json()) as { quota: { ecritures: number; limite: number; part: number } };
+  assert.equal(d.quota.limite, 100_000);
+  assert.equal(d.quota.ecritures, 6, 'deux écritures comptées par battement (ligne et index) : une estimation par le haut');
+  assert.ok(d.quota.part > 0 && d.quota.part < 0.01);
+});
+
+test('un envoi invalide est refusé et n’écrit rien ; la lecture exige la signature ; le trop ancien est purgé', async () => {
+  const s = service();
+  for (const raw of ['pas du json', { v: 2, ev: { id: 'abc' } }, { v: 3, ev: {} }, { v: 2, ev: { tb: { 'https://exemple.test/x': [1, 1] } } }, 'x'.repeat(5000)]) {
+    assert.equal((await s.beat(raw, 'FR', NOW)).status, typeof raw === 'string' && raw.length > 4096 ? 413 : 400, JSON.stringify(raw).slice(0, 40));
+  }
+  assert.equal((await s.rows('SELECT * FROM stats_presence')).length + (await s.rows('SELECT * FROM stats_direct')).length, 0);
+  assert.equal((await s.board(NOW, undefined, false)).status, 403);
+  await s.beat(liveOf({ v: VERSION, j: 1, g: 1, tb: { [TABLE]: [1, 1] } }), 'FR', NOW - 4 * 24 * HOUR);
+  await s.beat(liveOf({ v: VERSION, j: 1, g: 1, tb: { [TABLE]: [1, 1] } }), 'FR', NOW - 10 * MIN);
+  const w = await loadWorker();
+  await w.default.scheduled({}, s.env, {}, NOW);
+  assert.equal((await s.rows('SELECT * FROM stats_presence')).length, 1, 'un battement de moins d’un jour reste');
+  assert.equal((await s.rows('SELECT * FROM stats_direct')).length, 1);
+  assert.equal((await s.rows('SELECT * FROM stats_direct_tables')).length, 1);
+});
