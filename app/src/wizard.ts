@@ -10,6 +10,7 @@
 // rend la main au menu sans rien écrire. Le bouton en haut à droite de chaque
 // écran dit le geste qui marche à ce moment-là.
 
+import { markFreshInstall } from './statistiques-menu';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { app, BrowserWindow, ipcMain, screen, session, type Input } from 'electron';
@@ -537,6 +538,7 @@ export function startWizard(): void {
   audio = loadAudioOutputs();
   reperer('sorties audio'); // i18n-ignore : journal
   previous = loadCabinet(loc.dataDir);
+  if (!previous) markFreshInstall(loc.dataDir); // la borne naît ici : ses statistiques anonymes aussi (annoncées au résumé)
   reperer('modèle de borne'); // i18n-ignore : journal
   // Sans modèle enregistré, il n'y a rien à garder : l'assistant complet.
   only = previous ? STEP_ARGUMENT : undefined;
@@ -4626,7 +4628,7 @@ function viewForPhase(index: number) {
         }),
       ]
     : [];
-  const summary = only ? stepSummary(rolesLines, playfieldLines) : [...rolesLines, ...playfieldLines, ...audioSummary(), ...buttonsSummary(), ...(wizard.analog ? analogLines(wizard.analog) : []), ...(wizard.tilt ? tiltLines(wizard.tilt, wizard.buttons) : [])];
+  const summary = only ? stepSummary(rolesLines, playfieldLines) : [...rolesLines, ...playfieldLines, ...audioSummary(), ...buttonsSummary(), ...(wizard.analog ? analogLines(wizard.analog) : []), ...(wizard.tilt ? tiltLines(wizard.tilt, wizard.buttons) : []), t('Statistiques d’usage anonymes, sans identifiant : lancements, parties, rubriques, écrans et version (toujours) ; tables, mises à jour et plantages, matériel et fonctions (en option, à couper dans le Menu système, Ma borne, Santé et sauvegardes)')];
 
   if (wizard.phase === 'summary') {
     const owned = plan!.changes;

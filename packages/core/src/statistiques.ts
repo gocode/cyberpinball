@@ -1,0 +1,504 @@
+// Statistiques d'usage anonymes (10/12/2026) : ce que Cyber Pinball compte sur la borne et envoie au
+// service du projet (t.cyberpinball.com, packages/service-telephone/statistiques.mjs).
+//
+// Deux étages (décision du 10/12/2026) :
+// - le SOCLE, toujours envoyé, annoncé mais pas désactivable : la date, un compteur de lancements, de
+//   parties et de profils actifs, les rubriques et menus ouverts (listes fermées), la semaine
+//   d'installation d'une installation neuve. Aucune donnée personnelle, même pseudonyme : aucun
+//   identifiant d'installation ne part, nulle part. Un lot par jour et par installation, jamais deux,
+//   dédoublonné ici ; le service ne peut donc suivre aucune borne : les installations par jour sont le
+//   nombre de lots du jour, les actifs de la semaine ceux qui portent l'indicateur `wk` (le premier lot
+//   de leur semaine), la rétention les actifs d'une cohorte rapportés à ses installations neuves ;
+// - les OPTIONS, actives par défaut, coupables une à une : les tables jouées et leur durée ; la partie
+//   technique (version, mises à jour, plantages) ; le matériel ; les fonctions utilisées. Même règle :
+//   aucun identifiant, et ce qui se compte « une fois par semaine » (matériel, fonctions) est
+//   dédoublonné ici, pas chez le service.
+// Seul le nom des tables jouées est libre (nettoyé, borné). Jamais de nom de profil, de chemin, de
+// nom de PC, d'adresse IP : le pays est déduit par le service de la requête, qui ne garde pas l'adresse.
+//
+// Un jour n'est envoyé qu'une fois fini (jamais le jour même) : il part au lancement suivant. Hors
+// ligne, les jours restent dans le fichier local, plafonnés.
+
+import * as crypto from 'node:crypto';
+import { SYSTEM_GROUP_IDS, SYSTEM_ITEM_IDS } from './systemmenu';
+
+/** Version du format du lot. */
+export const USAGE_FORMAT = 2;
+/** Route du service qui reçoit les lots (POST). */
+export const USAGE_ROUTE = '/api/statistiques';
+/** Jours non envoyés gardés au plus dans le fichier local : au-delà, les plus anciens sont oubliés. */
+export const USAGE_DAYS_KEPT = 45;
+/** Lots (jours) d'un même envoi, au plus. */
+export const USAGE_BATCH_DAYS = 14;
+/** Au plus une réponse du service attendue ce temps (borne sans Internet : jamais bloquant). */
+export const USAGE_TIMEOUT_MS = 10_000;
+/** Un envoi au démarrage (après ce délai), puis à cet intervalle tant que la borne reste allumée. */
+export const USAGE_FIRST_SEND_MS = 90_000;
+export const USAGE_SEND_EVERY_MS = 6 * 3_600_000;
+/** Après un refus ou un échec : nouvel essai de plus en plus espacé. */
+export const USAGE_RETRY_MS = [10 * 60_000, 60 * 60_000, 6 * 3_600_000];
+
+/** Rubriques du front-end comptées (ouvertures d'écrans). */
+export const USAGE_SCREENS = ['roue', 'jukebox', 'menu-systeme', 'fiche', 'scores', 'pages', 'gestion', 'ajout', 'roms', 'modes-pinballfx'] as const;
+export type UsageScreen = (typeof USAGE_SCREENS)[number];
+
+/** Menus nommés comptés : les rubriques et entrées du Menu système (systemmenu.ts). */
+export const USAGE_MENUS: readonly string[] = [...SYSTEM_GROUP_IDS, ...SYSTEM_ITEM_IDS, 'systeme-racine'];
+
+/** Fonctions dont on compte l'usage (au moins une fois par semaine). */
+export const USAGE_FUNCTIONS = [
+  'jukebox', 'amis', 'groupes', 'arene', 'vr', 'vision3d', 'puppack', 'telephone', 'dof', 'dmd-reel',
+  'invite', 'controle-parental', 'sauvegardes', 'mises-a-jour-tables', 'medias', 'nouveautes', 'retours', 'recherche',
+] as const;
+export type UsageFunction = (typeof USAGE_FUNCTIONS)[number];
+
+/** Les entrées du Menu système qui montrent qu'une fonction sert. */
+export const USAGE_FUNCTION_OF_MENU: Readonly<Record<string, UsageFunction>> = {
+  'online-players': 'amis', messages: 'amis', amis: 'amis',
+  'groupes-salons': 'groupes', groups: 'groupes', arene: 'arene',
+  vr: 'vr', 'vr-calibrate': 'vr', 'vr-controllers': 'vr', 'vr-mirror': 'vr', 'vr-audio': 'vr',
+  vision3d: 'vision3d', anaglyph: 'vision3d',
+  'phone-remote': 'telephone', dof: 'dof', 'hardware-dmd': 'dmd-reel',
+  'guest-mode': 'invite', parental: 'controle-parental',
+  backups: 'sauvegardes', 'table-updates': 'mises-a-jour-tables', 'missing-media': 'medias', news: 'nouveautes', feedback: 'retours', search: 'recherche',
+};
+
+/** Nom d'une rubrique d'après l'écran de la médiathèque ouvert (`Screen.kind`, library-types.ts) ; undefined : pas comptée. */
+export function usageScreenOfKind(kind: string): UsageScreen | undefined {
+  switch (kind) {
+    case 'system':
+    case 'custom':
+      return 'menu-systeme';
+    case 'sheet':
+    case 'pupOptions':
+      return 'fiche';
+    case 'scores':
+      return 'scores';
+    case 'pages':
+      return 'pages';
+    case 'edit':
+    case 'remove':
+    case 'doctor':
+      return 'gestion';
+    case 'addSource':
+    case 'addChoice':
+    case 'addPlan':
+    case 'addPupChoice':
+    case 'addVersionChoice':
+      return 'ajout';
+    case 'roms':
+    case 'romMigrate':
+      return 'roms';
+    case 'pinballFxModes':
+      return 'modes-pinballfx';
+    default:
+      return undefined;
+  }
+}
+
+/** Plafonds du lot (le service les applique aussi). */
+export const USAGE_LIMITS = {
+  tables: 25,
+  tableName: 60,
+  minutes: 1440,
+  games: 2000,
+  sessions: 500,
+  counter: 100_000,
+  updates: 20,
+  players: 50,
+  gpu: 60,
+} as const;
+
+/** Les options : chacune coupe un groupe de données un peu plus personnelles. Le socle n'en a pas. */
+export const USAGE_OPTION_NAMES = ['tables', 'technique', 'materiel', 'fonctions'] as const;
+export type UsageOptionName = (typeof USAGE_OPTION_NAMES)[number];
+export type UsageOptions = Record<UsageOptionName, boolean>;
+export const allUsageOptions = (): UsageOptions => ({ tables: true, technique: true, materiel: true, fonctions: true });
+
+export interface UsageTable {
+  /** Parties lancées. */
+  g: number;
+  /** Minutes jouées. */
+  m: number;
+}
+
+/** Ce que la borne a compté un jour (hors fichier local : `players` n'en sort jamais, seul son nombre part). */
+export interface UsageDay {
+  /** Socle : connexions, lancements de l'OS. */
+  s: number;
+  /** Socle : parties lancées. */
+  g: number;
+  /** Socle : profils ayant joué (distincts), reconnus par une empreinte locale ; seul leur nombre est envoyé. */
+  players: string[];
+  /** Socle : ouvertures de rubriques. */
+  sc: Record<string, number>;
+  /** Socle : ouvertures de menus nommés. */
+  mn: Record<string, number>;
+  /** Option « tables » : tables jouées. */
+  tb: Record<string, UsageTable>;
+  /** Socle : la version du jour (sans identifiant, elle ne dit rien d'une personne). */
+  ver: string;
+  /** Option « technique » : mises à jour faites, parties terminées par un plantage de VPX. */
+  u: number;
+  c: number;
+  /** Option « fonctions » : fonctions utilisées. */
+  fn: string[];
+}
+
+export interface UsageLog {
+  v: number;
+  /** Sel local des empreintes de profils : ne quitte jamais la borne, n'est dans aucun lot. */
+  salt: string;
+  /** Premier jour compté (AAAA-MM-JJ). */
+  since: string;
+  /** Installation neuve : le fichier est né pendant l'assistant du premier lancement, pas sur une borne qui existait déjà. */
+  fresh: boolean;
+  options: UsageOptions;
+  days: Record<string, UsageDay>;
+  /** Jours déjà envoyés (dédoublonnage local : un jour ne part qu'une fois). */
+  sent: string[];
+  /** Par semaine (lundi) : un lot est déjà parti, et les fonctions déjà déclarées. */
+  weeks: Record<string, { fn: string[] }>;
+}
+
+/** Configuration de la borne : option « matériel », envoyée au plus une fois par semaine. */
+export interface UsageHardware {
+  /** Écrans branchés. */
+  scr: number;
+  mode: 'borne' | 'bureau';
+  vr: boolean;
+  /** Nom de la carte graphique (modèle). */
+  gpu?: string;
+  /** Version de Windows : 10.0.<build>. */
+  win?: string;
+  lang: 'fr' | 'en';
+}
+
+/** Les options d'un lot : seulement celles que la borne a activées. */
+export interface UsageLotOptions {
+  tb?: Record<string, [number, number]>;
+  tech?: { u: number; c: number };
+  hw?: UsageHardware;
+  fn?: string[];
+}
+
+/** Un lot : un jour d'une installation, sans rien qui l'identifie. */
+export interface UsageLot {
+  d: string;
+  /** Première apparition d'une installation neuve. */
+  nw: boolean;
+  /** Semaine (lundi) d'installation d'une installation neuve. */
+  co?: string;
+  /** Premier lot de cette semaine pour cette installation (les actifs de la semaine). */
+  wk: boolean;
+  s: number;
+  g: number;
+  pl: number;
+  sc: Record<string, number>;
+  mn: Record<string, number>;
+  /** Socle : la version de Cyber Pinball ce jour-là. */
+  v?: string;
+  op?: UsageLotOptions;
+}
+
+/** Ce que le service reçoit, et rien d'autre. */
+export interface UsageBatch {
+  v: number;
+  lots: UsageLot[];
+}
+
+export const USAGE_DAY = /^\d{4}-\d{2}-\d{2}$/;
+export const USAGE_VERSION = /^\d{1,3}\.\d{1,3}\.\d{1,3}(-[a-z]{1,12}\.\d{1,4})?$/;
+const WINDOWS_VERSION = /^\d{1,2}\.\d{1,2}\.\d{4,6}$/;
+
+export function emptyUsageDay(): UsageDay {
+  return { s: 0, g: 0, players: [], sc: {}, mn: {}, tb: {}, ver: '', u: 0, c: 0, fn: [] };
+}
+
+/** Lundi de la semaine d'un jour (AAAA-MM-JJ). */
+export function usageWeekOf(day: string): string {
+  const d = new Date(`${day}T12:00:00Z`);
+  const back = (d.getUTCDay() + 6) % 7;
+  return new Date(d.getTime() - back * 86_400_000).toISOString().slice(0, 10);
+}
+
+export function newUsageLog(day: string, fresh = false): UsageLog {
+  return { v: USAGE_FORMAT, salt: crypto.randomBytes(16).toString('hex'), since: day, fresh, options: allUsageOptions(), days: {}, sent: [], weeks: {} };
+}
+
+/** Jour local de la borne, AAAA-MM-JJ. */
+export function usageDayOf(ms: number): string {
+  const d = new Date(ms);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+const count = (n: unknown, max: number): number => (typeof n === 'number' && Number.isFinite(n) ? Math.min(max, Math.max(0, Math.trunc(n))) : 0);
+
+/** Nom de table envoyable : une ligne, sans chemin ni adresse, borné ; undefined si rien n'en reste. */
+export function usageTableName(name: unknown): string | undefined {
+  if (typeof name !== 'string') return undefined;
+  const clean = name.normalize('NFC').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!clean || clean.length > USAGE_LIMITS.tableName || /[\\/:@<>|"]/.test(clean) || /https?|www\./i.test(clean)) return undefined;
+  return clean;
+}
+
+const record = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+
+/** Relit un fichier local : ce qui n'est pas du bon format est écarté, jamais cru. */
+export function readUsageLog(raw: unknown, day: string): UsageLog {
+  const o = record(raw);
+  const log = newUsageLog(typeof o.since === 'string' && USAGE_DAY.test(o.since) ? o.since : day, o.fresh === true);
+  if (typeof o.salt === 'string' && /^[0-9a-f]{32}$/.test(o.salt)) log.salt = o.salt;
+  const opts = record(o.options);
+  for (const name of USAGE_OPTION_NAMES) log.options[name] = opts[name] !== false;
+  for (const [d, v] of Object.entries(record(o.days))) {
+    if (!USAGE_DAY.test(d) || !v || typeof v !== 'object') continue;
+    const r = record(v);
+    const out = emptyUsageDay();
+    out.s = count(r.s, USAGE_LIMITS.sessions);
+    out.g = count(r.g, USAGE_LIMITS.games);
+    out.c = count(r.c, USAGE_LIMITS.games);
+    out.u = count(r.u, USAGE_LIMITS.updates);
+    out.ver = typeof r.ver === 'string' && USAGE_VERSION.test(r.ver) ? r.ver : '';
+    out.players = Array.isArray(r.players) ? r.players.filter((p): p is string => typeof p === 'string' && /^[0-9a-f]{8}$/.test(p)).slice(0, USAGE_LIMITS.players) : [];
+    for (const [k, n] of Object.entries(record(r.sc))) if ((USAGE_SCREENS as readonly string[]).includes(k)) out.sc[k] = count(n, USAGE_LIMITS.counter);
+    for (const [k, n] of Object.entries(record(r.mn))) if (USAGE_MENUS.includes(k)) out.mn[k] = count(n, USAGE_LIMITS.counter);
+    for (const [k, n] of Object.entries(record(r.tb))) {
+      const name = usageTableName(k);
+      const e = record(n);
+      if (name) out.tb[name] = { g: count(e.g, USAGE_LIMITS.games), m: count(e.m, USAGE_LIMITS.minutes) };
+    }
+    out.fn = Array.isArray(r.fn) ? r.fn.filter((f): f is string => typeof f === 'string' && (USAGE_FUNCTIONS as readonly string[]).includes(f)) : [];
+    log.days[d] = out;
+  }
+  if (Array.isArray(o.sent)) log.sent = o.sent.filter((d): d is string => typeof d === 'string' && USAGE_DAY.test(d)).slice(-400);
+  for (const [w, v] of Object.entries(record(o.weeks))) {
+    if (!USAGE_DAY.test(w)) continue;
+    const fn = record(v).fn;
+    log.weeks[w] = { fn: Array.isArray(fn) ? fn.filter((f): f is string => typeof f === 'string' && (USAGE_FUNCTIONS as readonly string[]).includes(f)) : [] };
+  }
+  return log;
+}
+
+function dayOf(log: UsageLog, day: string): UsageDay {
+  return (log.days[day] ??= emptyUsageDay());
+}
+
+const bump = (map: Record<string, number>, key: string, by = 1) => {
+  map[key] = Math.min(USAGE_LIMITS.counter, (map[key] ?? 0) + by);
+};
+
+/** Une connexion : l'OS vient de se lancer (la version du jour est celle-ci : socle). */
+export function noteUsageLaunch(log: UsageLog, day: string, version = ''): void {
+  const d = dayOf(log, day);
+  d.s = Math.min(USAGE_LIMITS.sessions, d.s + 1);
+  if (USAGE_VERSION.test(version)) d.ver = version;
+}
+
+/** Mise à jour de Cyber Pinball faite (la version change d'un lancement au suivant). Option « technique ». */
+export function noteUsageUpdate(log: UsageLog, day: string): void {
+  if (!log.options.technique) return;
+  const d = dayOf(log, day);
+  d.u = Math.min(USAGE_LIMITS.updates, d.u + 1);
+}
+
+export function noteUsageScreen(log: UsageLog, day: string, screen: UsageScreen): void {
+  bump(dayOf(log, day).sc, screen);
+}
+
+/** Entrée du Menu système ouverte ; la fonction qu'elle prouve est notée avec. Rend faux si le nom n'est pas dans la liste. */
+export function noteUsageMenu(log: UsageLog, day: string, menu: string): boolean {
+  if (!USAGE_MENUS.includes(menu)) return false;
+  bump(dayOf(log, day).mn, menu);
+  const fn = USAGE_FUNCTION_OF_MENU[menu];
+  if (fn) noteUsageFunction(log, day, fn);
+  return true;
+}
+
+/** Une fonction utilisée. Option « fonctions ». */
+export function noteUsageFunction(log: UsageLog, day: string, fn: UsageFunction): void {
+  if (!log.options.fonctions) return;
+  const d = dayOf(log, day);
+  if ((USAGE_FUNCTIONS as readonly string[]).includes(fn) && !d.fn.includes(fn)) d.fn.push(fn);
+}
+
+export interface UsageGame {
+  /** Nom de la table, tel que la roue l'affiche. */
+  table: string;
+  /** Durée de la partie en secondes. */
+  seconds: number;
+  /** VPX s'est arrêté sur un plantage. */
+  crashed: boolean;
+  /** Empreinte du profil qui joue, pour compter les profils actifs (jamais envoyée). */
+  player?: string;
+  vr?: boolean;
+  puppack?: boolean;
+}
+
+/** Une partie finie. Le nom de la table est nettoyé ; au-delà de 25 tables par jour, les moins jouées sont écartées. */
+export function noteUsageGame(log: UsageLog, day: string, game: UsageGame): void {
+  const d = dayOf(log, day);
+  const minutes = Math.min(USAGE_LIMITS.minutes, Math.round(Math.max(0, game.seconds) / 60));
+  d.g = Math.min(USAGE_LIMITS.games, d.g + 1);
+  if (game.player && !d.players.includes(game.player) && d.players.length < USAGE_LIMITS.players) d.players.push(game.player);
+  if (log.options.technique && game.crashed) d.c = Math.min(USAGE_LIMITS.games, d.c + 1);
+  const name = log.options.tables ? usageTableName(game.table) : undefined;
+  if (name) {
+    const row = (d.tb[name] ??= { g: 0, m: 0 });
+    row.g = Math.min(USAGE_LIMITS.games, row.g + 1);
+    row.m = Math.min(USAGE_LIMITS.minutes, row.m + minutes);
+    const names = Object.keys(d.tb);
+    if (names.length > USAGE_LIMITS.tables) {
+      const worst = names.sort((a, b) => d.tb[a]!.g - d.tb[b]!.g || d.tb[a]!.m - d.tb[b]!.m)[0]!;
+      delete d.tb[worst];
+    }
+  }
+  if (game.vr) noteUsageFunction(log, day, 'vr');
+  if (game.puppack) noteUsageFunction(log, day, 'puppack');
+}
+
+/** Empreinte d'un profil pour compter les profils actifs du jour : salée localement, courte, jamais envoyée. */
+export function usagePlayerMark(log: UsageLog, profileId: string): string {
+  return crypto.createHash('sha256').update(`${log.salt}\n${profileId}`).digest('hex').slice(0, 8);
+}
+
+/** Coupe ou rétablit une option : ce qu'elle avait déjà compté localement est effacé quand on la coupe. */
+export function setUsageOption(log: UsageLog, name: UsageOptionName, on: boolean): void {
+  log.options[name] = on;
+  if (on) return;
+  for (const d of Object.values(log.days)) {
+    if (name === 'tables') d.tb = {};
+    if (name === 'technique') {
+      d.u = 0;
+      d.c = 0;
+    }
+    if (name === 'fonctions') d.fn = [];
+  }
+  if (name === 'fonctions') for (const w of Object.values(log.weeks)) w.fn = [];
+}
+
+/** Jours à envoyer : ceux qui sont finis (avant `today`), pas déjà partis, où la borne a servi. */
+export function pendingUsageDays(log: UsageLog, today: string): string[] {
+  return Object.keys(log.days)
+    .sort()
+    .filter((d) => d < today && !log.sent.includes(d) && (log.days[d]!.s > 0 || log.days[d]!.g > 0));
+}
+
+function cleanHardware(hw: UsageHardware): UsageHardware {
+  return {
+    scr: Math.min(8, Math.max(1, Math.trunc(hw.scr) || 1)),
+    mode: hw.mode === 'borne' ? 'borne' : 'bureau',
+    vr: Boolean(hw.vr),
+    ...(hw.gpu && hw.gpu.trim() ? { gpu: hw.gpu.replace(/[^\p{L}\p{N} ._()+-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, USAGE_LIMITS.gpu) } : {}),
+    ...(hw.win && WINDOWS_VERSION.test(hw.win) ? { win: hw.win } : {}),
+    lang: hw.lang === 'en' ? 'en' : 'fr',
+  };
+}
+
+/** Le lot d'un jour (le dédoublonnage hebdomadaire se fait ici, d'après ce qui est déjà parti). */
+function lotOf(log: UsageLog, date: string, d: UsageDay, weeksSeen: Map<string, Set<string>>, hardware: () => UsageHardware): UsageLot {
+  const week = usageWeekOf(date);
+  const first = !log.weeks[week] && !weeksSeen.has(week);
+  const sentFns = new Set([...(log.weeks[week]?.fn ?? []), ...(weeksSeen.get(week) ?? [])]);
+  const lot: UsageLot = {
+    d: date,
+    nw: log.fresh && date === log.since,
+    ...(log.fresh ? { co: usageWeekOf(log.since) } : {}),
+    wk: first,
+    s: d.s,
+    g: d.g,
+    pl: d.players.length,
+    sc: { ...d.sc },
+    mn: { ...d.mn },
+    ...(USAGE_VERSION.test(d.ver) ? { v: d.ver } : {}),
+  };
+  const op: UsageLotOptions = {};
+  if (log.options.tables) {
+    const tb: Record<string, [number, number]> = {};
+    for (const [name, row] of Object.entries(d.tb)) tb[name] = [row.g, row.m];
+    op.tb = tb;
+  }
+  if (log.options.technique) op.tech = { u: d.u, c: d.c };
+  if (log.options.materiel && first) op.hw = cleanHardware(hardware());
+  if (log.options.fonctions) op.fn = d.fn.filter((f) => !sentFns.has(f)).sort();
+  if (Object.keys(op).length) lot.op = op;
+  weeksSeen.set(week, new Set([...sentFns, ...(op.fn ?? [])]));
+  return lot;
+}
+
+/** L'envoi : un lot par jour fini non encore parti, ou undefined s'il n'y a rien de neuf. */
+export function buildUsageBatch(log: UsageLog, ctx: { today: string; hardware: () => UsageHardware }): UsageBatch | undefined {
+  const pending = pendingUsageDays(log, ctx.today).slice(0, USAGE_BATCH_DAYS);
+  if (!pending.length) return undefined;
+  const weeksSeen = new Map<string, Set<string>>();
+  return { v: USAGE_FORMAT, lots: pending.map((date) => lotOf(log, date, log.days[date]!, weeksSeen, ctx.hardware)) };
+}
+
+/** Le service a rangé ces lots : leurs jours ne repartent plus, et la semaine garde ce qui a été déclaré. */
+export function markUsageSent(log: UsageLog, batch: UsageBatch): void {
+  for (const lot of batch.lots) {
+    if (!log.sent.includes(lot.d)) log.sent.push(lot.d);
+    const week = (log.weeks[usageWeekOf(lot.d)] ??= { fn: [] });
+    for (const f of lot.op?.fn ?? []) if (!week.fn.includes(f)) week.fn.push(f);
+  }
+  log.sent.sort();
+}
+
+/** Retire ce qui est trop vieux : jours envoyés, semaines anciennes, et plafond des jours non envoyés. */
+export function pruneUsageLog(log: UsageLog, today: string): void {
+  for (const d of Object.keys(log.days)) if (log.sent.includes(d) && d < today) delete log.days[d];
+  const all = Object.keys(log.days).sort();
+  for (const d of all.slice(0, Math.max(0, all.length - USAGE_DAYS_KEPT))) delete log.days[d];
+  const oldest = usageDayOf(new Date(`${today}T12:00:00`).getTime() - 120 * 86_400_000);
+  log.sent = log.sent.filter((d) => d >= oldest);
+  for (const w of Object.keys(log.weeks)) if (w < oldest) delete log.weeks[w];
+}
+
+/** Vérifie qu'un lot ne contient que ce qui est permis : le service fait la même vérification. */
+export function checkUsageBatch(raw: unknown): { ok: true; batch: UsageBatch } | { ok: false; why: string } {
+  const bad = (why: string) => ({ ok: false as const, why });
+  const only = (o: Record<string, unknown>, keys: string[]) => Object.keys(o).every((k) => keys.includes(k));
+  const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+  const int = (v: unknown, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max;
+  if (!isObj(raw) || !only(raw, ['v', 'lots']) || raw.v !== USAGE_FORMAT) return bad('forme');
+  if (!Array.isArray(raw.lots) || !raw.lots.length || raw.lots.length > USAGE_BATCH_DAYS) return bad('lots');
+  const seen = new Set<string>();
+  for (const lot of raw.lots) {
+    if (!isObj(lot) || !only(lot, ['d', 'nw', 'co', 'wk', 's', 'g', 'pl', 'sc', 'mn', 'v', 'op'])) return bad('lot');
+    if (lot.v !== undefined && (typeof lot.v !== 'string' || !USAGE_VERSION.test(lot.v))) return bad('version');
+    if (typeof lot.d !== 'string' || !USAGE_DAY.test(lot.d) || seen.has(lot.d)) return bad('lot');
+    seen.add(lot.d);
+    if (typeof lot.nw !== 'boolean' || typeof lot.wk !== 'boolean') return bad('lot');
+    if (lot.co !== undefined && (typeof lot.co !== 'string' || !USAGE_DAY.test(lot.co) || usageWeekOf(lot.co) !== lot.co)) return bad('cohorte');
+    if (lot.nw && lot.co === undefined) return bad('cohorte');
+    if (!int(lot.s, USAGE_LIMITS.sessions) || !int(lot.g, USAGE_LIMITS.games) || !int(lot.pl, USAGE_LIMITS.players)) return bad('compteur');
+    for (const [field, list] of [['sc', USAGE_SCREENS as readonly string[]], ['mn', USAGE_MENUS]] as const) {
+      const map = lot[field];
+      if (!isObj(map)) return bad(field);
+      for (const [k, n] of Object.entries(map)) if (!list.includes(k) || !int(n, USAGE_LIMITS.counter)) return bad(field);
+    }
+    if (lot.op === undefined) continue;
+    const op = lot.op;
+    if (!isObj(op) || !only(op, ['tb', 'tech', 'hw', 'fn'])) return bad('options');
+    if (op.tb !== undefined) {
+      if (!isObj(op.tb) || Object.keys(op.tb).length > USAGE_LIMITS.tables) return bad('tables');
+      for (const [name, row] of Object.entries(op.tb)) {
+        if (usageTableName(name) !== name || !Array.isArray(row) || row.length !== 2 || !int(row[0], USAGE_LIMITS.games) || !int(row[1], USAGE_LIMITS.minutes)) return bad('tables');
+      }
+    }
+    if (op.tech !== undefined) {
+      const t = op.tech;
+      if (!isObj(t) || !only(t, ['u', 'c']) || !int(t.u, USAGE_LIMITS.updates) || !int(t.c, USAGE_LIMITS.games)) return bad('technique');
+    }
+    if (op.hw !== undefined) {
+      const hw = op.hw;
+      if (!isObj(hw) || !only(hw, ['scr', 'mode', 'vr', 'gpu', 'win', 'lang'])) return bad('matériel'); // i18n-ignore : motif de refus interne
+      if (!int(hw.scr, 8) || (hw.mode !== 'borne' && hw.mode !== 'bureau') || typeof hw.vr !== 'boolean' || (hw.lang !== 'fr' && hw.lang !== 'en')) return bad('matériel'); // i18n-ignore : motif de refus interne
+      if (hw.gpu !== undefined && (typeof hw.gpu !== 'string' || hw.gpu.length > USAGE_LIMITS.gpu || !/^[\p{L}\p{N} ._()+-]*$/u.test(hw.gpu))) return bad('matériel'); // i18n-ignore : motif de refus interne
+      if (hw.win !== undefined && (typeof hw.win !== 'string' || !WINDOWS_VERSION.test(hw.win))) return bad('matériel'); // i18n-ignore : motif de refus interne
+    }
+    if (op.fn !== undefined && (!Array.isArray(op.fn) || op.fn.length > USAGE_FUNCTIONS.length || new Set(op.fn).size !== op.fn.length || op.fn.some((f) => typeof f !== 'string' || !(USAGE_FUNCTIONS as readonly string[]).includes(f)))) return bad('fonctions');
+  }
+  return { ok: true, batch: raw as unknown as UsageBatch };
+}

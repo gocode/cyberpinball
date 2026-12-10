@@ -68,6 +68,7 @@ export const SYSTEM_ITEM_IDS = [
   'health',
   'tech-sheet',
   'debug-mode',
+  'usage-stats',
   'cabinet',
   'parental',
   'vpx-presets',
@@ -256,7 +257,7 @@ export const SYSTEM_GROUPS: Readonly<Record<SystemGroupId, SystemGroup>> = {
     icon: 'pulse',
     get label() { return t('Santé et sauvegardes'); },
     get detail() { return t('Santé de la borne, fiche technique, mode débogage, sauvegardes'); },
-    entries: ['health', 'tech-sheet', 'debug-mode', 'backups'],
+    entries: ['health', 'tech-sheet', 'debug-mode', 'usage-stats', 'backups'],
   },
   // Communauté : sa porte du Menu système, toujours là même médaillon masqué (community-menu.ts y ajoute le
   // nombre de joueurs en ligne et ce que voient les autres) ; depuis le 21/11/2026, le médaillon ouvre l'écran
@@ -403,6 +404,8 @@ export const SYSTEM_ITEMS: Readonly<Record<SystemItemId, SystemEntry>> = {
   'tech-sheet': { icon: 'report', get label() { return t('Fiche technique'); } },
   // Mesures de tous les écrans en direct, par-dessus l'un d'eux (debogage-menu.ts) : pour voir d'où vient un ralentissement.
   'debug-mode': { icon: 'gauge', get label() { return t('Mode débogage'); } },
+  // Statistiques d'usage anonymes (statistiques.ts, app/src/statistiques-menu.ts) : ce qui est compté, couper ou remettre l'envoi.
+  'usage-stats': { icon: 'spectrum', get label() { return t('Statistiques d’usage'); } },
   // Boutons, écrans, son, langue de la borne, configurations, assistant (frontend.ts, cabinetSetupItems).
   cabinet: { icon: 'toolbox', get label() { return t('Configuration de la borne'); } },
   parental: { icon: 'lock', get label() { return t('Contrôle parental'); } },

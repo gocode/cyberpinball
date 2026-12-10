@@ -395,3 +395,4 @@ export * from './table-surprise';
 export * from './root-access';
 export * from './root-access-dmd';
 export * from './root-access-led';
+export * from './statistiques';

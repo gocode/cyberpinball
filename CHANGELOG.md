@@ -15,6 +15,14 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.35 · 2026-12-10
+
+- Statistiques d'usage anonymes : Cyber Pinball compte désormais, sans te nommer et sans aucun identifiant (ni numéro d'installation, ni nom de profil, ni nom de PC, ni chemin), comment les bornes servent, pour savoir quoi améliorer. Toujours envoyé et non désactivable : un envoi par jour au plus, avec la date, le nombre de lancements, le nombre de parties, le nombre de profils actifs ce jour-là, les rubriques et menus ouverts (comptés), la version de Cyber Pinball et, pour une installation neuve, la semaine d'installation. Le pays est déduit par le service ; ton adresse IP n'est pas gardée.
+- Quatre options, actives par défaut, que tu peux couper une à une : les tables jouées et leur durée, les mises à jour et les plantages de VPX, le matériel (nombre d'écrans, borne ou bureau, casque, carte graphique, version de Windows) et les fonctions utilisées. Une option coupée n'est plus comptée ni envoyée, et ce qu'elle avait déjà compté est effacé.
+- Où les couper : Menu système, Ma borne, Santé et sauvegardes, Statistiques d'usage. Les bornes qui existaient déjà voient une annonce une seule fois à l'écran ; une nouvelle installation la lit dans le résumé de l'assistant.
+- Sans connexion, ou si le service refuse l'envoi, rien n'est affiché : les jours attendent dans un petit fichier local (45 jours au plus) et partent plus tard.
+- Console d'administration : un onglet "Statistiques" avec les courbes par jour, les pays, la rétention par semaine d'installation, les rubriques, menus et tables les plus ouverts, et le choix de la période.
+
 ### 0.2.7-essai.34 · 2026-12-10
 
 - Archives "tout-en-un" des créateurs (table, PuP-Pack, plusieurs backglasses, musique, dossier UltraDMD, options d'écrans livrés ensemble) : le PuP-Pack est enfin installé à la bonne place. Avant, toute l'archive pouvait finir dans le dossier du pack, et la table retombait sur UltraDMD sans PuP.

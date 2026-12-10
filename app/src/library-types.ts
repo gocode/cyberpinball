@@ -79,6 +79,8 @@ import type { LedService } from './led-live';
 import type { LedAnimations } from './led-animations';
 
 export interface LibraryHost {
+  /** Statistiques d'usage (statistiques.ts) : les rubriques et menus ouverts sont comptés, anonymement. */
+  usage?: { screen(kind: string): void; menu(id: string): void };
   /** Le joueur actif (profiles.ts) ; absent : le seul profil de la borne, dans dataDir. */
   player?: PlayerServices;
   /** Pilote des LED hors partie (led-live.ts) : l'essai des bandes de « LED et retours (DOF) ». */

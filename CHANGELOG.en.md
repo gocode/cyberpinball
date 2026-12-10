@@ -13,6 +13,14 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.35 · 2026-12-10
+
+- Anonymous usage statistics: Cyber Pinball now counts, without naming you and without any identifier (no installation number, profile name, PC name or path), how cabinets are used, to know what to improve. Always sent and cannot be turned off: at most one upload a day, with the date, the number of launches, the number of games, the number of profiles active that day, the sections and menus opened (counted), the Cyber Pinball version and, for a new installation, its installation week. The country is worked out by the service; your IP address is not kept.
+- Four options, on by default, that you can turn off one by one: tables played and how long, updates and VPX crashes, the hardware (number of screens, cabinet or desktop, headset, graphics card, Windows version) and the features used. An option that is turned off is no longer counted or sent, and what it had already counted is erased.
+- Where to turn them off: System Menu, My cabinet, Health and backups, Usage statistics. Cabinets that already existed see a notice once on screen; a new installation reads it in the wizard summary.
+- Without a connection, or if the service refuses the upload, nothing is shown: the days wait in a small local file (45 days at most) and are sent later.
+- Admin console: a "Statistics" tab with curves per day, countries, retention by installation week, the most opened sections, menus and tables, and a period picker.
+
 ### 0.2.7-essai.34 · 2026-12-10
 
 - Creators' "all-in-one" archives (table, PuP-Pack, several backglasses, music, UltraDMD folder, screen options shipped together): the PuP-Pack is now installed in the right place. Before, the whole archive could end up in the pack's folder, and the table fell back to UltraDMD without PuP.

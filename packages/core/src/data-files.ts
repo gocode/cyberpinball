@@ -67,6 +67,8 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('positions-dmd.json', SETTINGS),
   machine('dmd-roue.json', SETTINGS),
   machine('dmdserver.ini'),
+  // Statistiques d'usage anonymes (statistiques.ts) : le journal des jours à envoyer, propre à la borne, jamais sauvegardé.
+  machine('statistiques.json'),
   machine('reglages-windows.json', SETTINGS),
   machine('autres-vpx.json', SETTINGS),
   machine('vpx-essai.json', SETTINGS),

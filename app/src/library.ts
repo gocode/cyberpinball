@@ -822,6 +822,7 @@ export function createLibrary(host: LibraryHost) {
     if (screen?.kind === 'custom' && anchor?.screen === screen && anchor.id !== undefined) lastFocus.set((screen as Extract<Screen, { kind: 'custom' }>).build, anchor.id);
     if (screen !== next) endPromptInput(screen);
     screen = next;
+    host.usage?.screen(next.kind);
     cursor = at;
     host.enter();
     host.broadcast();
@@ -1045,6 +1046,7 @@ export function createLibrary(host: LibraryHost) {
     // Mode invité : aucune entrée du menu système, par quelque chemin qu'on y arrive (clic, autopilote).
     if (!host.peut('menu.system')) return;
     if (!systemEntryOpen(id, () => runSystemEntry(id))) return;
+    host.usage?.menu(id);
     systemChosen = id;
     if (systemGroup === undefined) {
       // Choisie à la racine : le menu s'y rouvrira, et la rubrique ramène à la racine (pas au médaillon).

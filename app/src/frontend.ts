@@ -580,6 +580,9 @@ import { readAnaglyph } from './anaglyph';
 import { nvidia3dVisionFacts, refreshNvidiaDriver, stereoFor } from './nvidia-3dvision';
 import { createDebug } from './debogage';
 import { createDebugMenu } from './debogage-menu';
+import { createUsageStats } from './statistiques';
+import { loadTechFacts } from './tech-facts';
+import { createUsageMenu, usageHardware } from './statistiques-menu';
 import { noteGameCadence, vpxLogSize } from './game-cadence';
 import { watchRomStart } from './rom-live';
 import { createDefenderExclusion } from './defender-exclusion';
@@ -2173,8 +2176,20 @@ function managedVpxHost(): ManagedHost | undefined {
 }
 const managedVpxPort = createManagedPort(managedVpxHost);
 
+// Statistiques d'usage anonymes (statistiques.ts) : actives par défaut, annoncées, coupables ; jamais pendant un essai hors écran.
+const usage = createUsageStats({
+  file: path.join(loc.dataDir, 'statistiques.json'),
+  version: app.getVersion(),
+  fresh: false,
+  hardware: () => usageHardware({ cabinet: () => loadCabinet(loc.dataDir), vr: () => vrFront.vrMode === 'auto', gpu: () => loadTechFacts(loc.dataDir)?.pc?.gpus?.[0]?.name }),
+  ...(process.env.CYBERPINBALL_RELAIS ? { origin: process.env.CYBERPINBALL_RELAIS } : {}),
+  timers: !OFFSCREEN && process.env.CYBERPINBALL_RESEAU !== 'simule',
+  log: (line) => console.log(line),
+});
+usage.start();
 const library = createLibrary({
   player,
+  usage,
   ownMedia: (table, file) => rememberParentalMedia(table, file),
   leds: ledService,
   ledAnimations,
@@ -4577,6 +4592,17 @@ const debug = createDebug({
   log: (line) => console.log(line),
 });
 createDebugMenu({ debug, library });
+const usageMenu = createUsageMenu({
+  library,
+  stats: usage,
+  showNotice: (title, lines) => {
+    if (state.phase !== 'menu') return false;
+    state = { ...state, phase: 'message', help: false, message: { title, lines } };
+    broadcast();
+    return true;
+  },
+});
+usageMenu.announceOnce();
 // Mon avatar (avatar-menu.ts) : une image à soi, recadrée aux boutons, que les amis voient partout.
 const avatarMenu = player.service('avatar', () => createAvatarMenu({
   library,
@@ -6053,6 +6079,8 @@ export function startFrontend(): void {
   // Morceaux du Juke-box lus hors du processus principal (jukebox-media-server.ts).
   startJukeboxMedia({ log: (line) => console.log(line) });
   app.on('will-quit', () => {
+    usageMenu.dispose();
+    usage.flush();
     stopJukeboxMedia();
     applicationsMenu.close();
     gamesMenu.dispose();
@@ -8345,6 +8373,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   vrFront.vrGameStop = undefined;
   // Une partie réussie efface les pièces d'un échec précédent, qui ne partent plus dans un rapport (launch-evidence.ts).
   if (result.ok) rememberLaunch(result, table.title);
+  if (!autoStopAfterMs) usage.game({ table: table.title, seconds: result.seconds, crashed: result.failure === 'crash', vr: playedVr }, player.profile().id);
   const room = vrFront.endGameRoom({ ...result, stopAsked: gameStopAsked });
   // Ce que VPX a changé dans la copie de l'INI de la table pendant la partie, reporté dans l'INI de la table.
   if (vrGame?.tableIni) {
@@ -10227,6 +10256,7 @@ function broadcast(): void {
   if (!surpriseContext()) surpriseGesture.reset();
   // Retour d'une partie, de quelque jeu que ce soit : une recherche de mise à jour, pour que la
   // pastille soit là quand on revient à la roue (updates-menu.ts, au plus une toutes les 5 min).
+  if (broadcastPhase !== state.phase) usage.view(state.phase);
   if (broadcastPhase === 'playing' && state.phase !== 'playing') updates.checkSoon();
   broadcastPhase = state.phase;
   // Partie en préparation ou en cours, de quelque jeu que ce soit : les LED sont à DOF, le port est rendu.
