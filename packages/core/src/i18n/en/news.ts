@@ -2,6 +2,14 @@
 // app/src/news-menu.ts). Clé : le texte français. Les noms déjà traduits ailleurs (Nouveautés,
 // Parties en direct, Groupes privés, Retours et propositions…) ne sont pas répétés ici.
 export const messages: Record<string, string> = {
+  // Jeux de Feraswheel (10/12/2026)
+  'Six jeux de Feraswheel à la roue': 'Six Feraswheel games on the wheel',
+  'Des jeux gratuits d’itch.io, pensés pour une borne : ils se jouent avec ses boutons.': 'Free itch.io games made for a cabinet: they play with its buttons.',
+  'VP Precision Driving, VP Fallin Ballin, VP Stack Tower, VP Bakers Drop, VP Flappy Bird et Shifting Lanes. Cyber Pinball ne les héberge pas : il les télécharge chez leur auteur, sans compte, et vérifie le fichier.':
+    'VP Precision Driving, VP Fallin Ballin, VP Stack Tower, VP Bakers Drop, VP Flappy Bird and Shifting Lanes. Cyber Pinball does not host them: it downloads them from their author, no account needed, and checks the file.',
+  'Touches et écran sont réglés pour toi. « Avant de jouer » te prévient que Windows peut afficher son écran de protection au premier lancement, et ce qu’il faut y choisir.':
+    'Keys and screen are set for you. “Before you play” warns you that Windows may show its protection screen on first launch, and what to choose there.',
+  'Sur la roue : le médaillon Jeux › Ajouter un jeu': 'On the wheel: the Games medallion › Add a game',
   // Archives tout-en-un (10/12/2026)
   'Une archive complète, rangée pour toi': 'A complete archive, sorted for you',
   'Une archive complète s’installe d’un coup : chaque élément a déjà sa place, et tu peux la changer.': 'A complete archive installs in one go: every item already has its place, and you can change it.',
@@ -84,13 +92,6 @@ export const messages: Record<string, string> = {
   'Ou choisis toi-même : Performance, Équilibré, Qualité ou Ultra. Un réglage changé à la main dans Réglages de VPX passe en Personnalisé : Cyber Pinball n’y touche plus.':
     'Or choose yourself: Performance, Balanced, Quality or Ultra. A setting changed by hand in VPX settings switches to Custom: Cyber Pinball leaves it alone.',
   'Menu système › Ma borne › VPX › Pré-réglages': 'System menu › My cabinet › VPX › Presets',
-  'Un échange avec l’équipe': 'A conversation with the team',
-  'Envoie un rapport : l’équipe te répond sur la borne, et tu peux lui répondre.': 'Send a report: the team replies on your cabinet, and you can reply back.',
-  'Chaque rapport, plantage automatique compris, ouvre un échange. La réponse de l’équipe arrive avec une notification, dans tes messages en attente.':
-    'Every report, automatic crash reports included, opens a conversation. The team’s reply comes with a notification, in your waiting messages.',
-  'Tes rapports partent avec ton pseudo, ou anonymement si tu le choisis : l’équipe peut te répondre dans les deux cas. Tout reste chiffré entre la borne et l’équipe.':
-    'Your reports go with your nickname, or anonymously if you choose: the team can reply either way. Everything stays encrypted between the cabinet and the team.',
-  'Menu système › Aide et infos › Retours et propositions › Mes échanges avec l’équipe': 'System menu › Help and info › Feedback and ideas › My conversations with the team',
   // Règles en pleine partie (06/12/2026)
   'Les règles en pleine partie': 'Table rules mid-game',
   'Un bouton met la partie en pause et affiche les règles de la table, sur le backglass ou le plateau.': 'One button pauses the game and shows the table rules, on the backglass or the playfield.',

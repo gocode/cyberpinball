@@ -68,6 +68,23 @@ export interface NewsItem {
 /** Les nouveautés, la plus récente d'abord. */
 export const NEWS: readonly NewsItem[] = [
   {
+    // Jeux de Feraswheel (10/12/2026) : « Un échange avec l'équipe » (0.2.3) sort de la liste pour la garder à 24.
+    id: 'feraswheel',
+    date: '2026-12-10',
+    version: '0.2.7',
+    get title() { return t('Six jeux de Feraswheel à la roue'); },
+    get detail() { return t('Des jeux gratuits d’itch.io, pensés pour une borne : ils se jouent avec ses boutons.'); },
+    get more() {
+      return [
+        t('VP Precision Driving, VP Fallin Ballin, VP Stack Tower, VP Bakers Drop, VP Flappy Bird et Shifting Lanes. Cyber Pinball ne les héberge pas : il les télécharge chez leur auteur, sans compte, et vérifie le fichier.'),
+        t('Touches et écran sont réglés pour toi. « Avant de jouer » te prévient que Windows peut afficher son écran de protection au premier lancement, et ce qu’il faut y choisir.'),
+        t('Exit maintenu quitte le jeu et ramène la roue.'),
+      ];
+    },
+    get where() { return t('Sur la roue : le médaillon Jeux › Ajouter un jeu'); },
+    reach: { kind: 'games' },
+  },
+  {
     // Archives tout-en-un, écran « Contenu de l'archive » (10/12/2026) : « Le Menu système, plus court »
     // (0.2.2) sort de la liste pour la garder à 24.
     id: 'archives-completes',
@@ -474,23 +491,6 @@ export const NEWS: readonly NewsItem[] = [
     // Les classements sont passés dans l'Arène (21/11/2026) : son onglet « Du jour ».
     get where() { return t('Arène › Du jour'); },
     reach: { kind: 'community', door: 'daily' },
-  },
-  {
-    // Dialogue avec l'équipe sur un rapport (21/11/2026) ; « Sauvegardes » (0.1.7) sort de la liste
-    // pour la garder à 24. Date à poser au jour de la version finale (publier.mjs le rappelle).
-    id: 'echanges-equipe',
-    date: '2026-11-22',
-    version: '0.2.3',
-    get title() { return t('Un échange avec l’équipe'); },
-    get detail() { return t('Envoie un rapport : l’équipe te répond sur la borne, et tu peux lui répondre.'); },
-    get more() {
-      return [
-        t('Chaque rapport, plantage automatique compris, ouvre un échange. La réponse de l’équipe arrive avec une notification, dans tes messages en attente.'),
-        t('Tes rapports partent avec ton pseudo, ou anonymement si tu le choisis : l’équipe peut te répondre dans les deux cas. Tout reste chiffré entre la borne et l’équipe.'),
-      ];
-    },
-    get where() { return t('Menu système › Aide et infos › Retours et propositions › Mes échanges avec l’équipe'); },
-    reach: { kind: 'system', id: 'feedback' },
   },
 ];
 
