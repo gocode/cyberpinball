@@ -12,6 +12,7 @@ import { commentStart, scriptCode, statements } from './vbscript';
 import { dmdKindForRatio, dmdKindOf } from './dmdscreen';
 import { pupDrawnDisplays, pupLayout, type PupWindow } from './pup-layout';
 import { roleZone, zoneRatio } from './zones';
+import { isPupFolderName } from './pupdisabled';
 
 export const PUP_FILES = ['screens.pup', 'playlists.pup', 'triggers.pup'] as const;
 
@@ -967,16 +968,46 @@ export function isJunkName(name: string): boolean {
 
 const OPTIONS_DIR = /option/i;
 
-/** Folder that contains screens.pup, playlists.pup or triggers.pup, or options that contain them. */
+/** Readme, preview or link that a creator puts next to a pack or a variant. */
+const DOC_FILE = /\.(txt|pdf|md|rtf|url|html?|jpe?g|png|gif)$/i;
+
+/**
+ * Folder that contains screens.pup, playlists.pup or triggers.pup, or options that contain them.
+ * Never the archive of a table: a folder that holds a .vpx or a pupvideos\ (Dark Princess,
+ * "Pack 2D": Tables\DarkPrincess.vpx, Tables\pupvideos\darkprincess_e312, Options\2-ecrans\screens.pup)
+ * is what the creator ships around the pack, and the pack is further down.
+ */
 export function isPackRoot(dir: string): boolean {
   const entries = readDirents(dir);
+  if (entries.some((d) => (d.isFile() && d.name.toLowerCase().endsWith('.vpx')) || (d.isDirectory() && isPupFolderName(d.name)))) return false;
   if (entries.some((d) => d.isFile() && (PUP_FILES as readonly string[]).includes(d.name.toLowerCase()))) return true;
-  return optionFolders(dir).length > 0;
+  const options = optionFolders(dir);
+  if (!options.length) return false;
+  // Options alone, each a lone screens.pup ("Options\2-ecrans"): display variants shipped
+  // next to the table, not a pack; they have no media.
+  const others = entries.filter((d) => d.isDirectory() && !isJunkName(d.name) && !OPTIONS_DIR.test(d.name));
+  if (!others.length && options.every((o) => isDisplayVariant(path.join(dir, o)))) return false;
+  // A table one level down: the archive of a table, whose options sit next to its pack.
+  return !others.some((d) => readDirents(path.join(dir, d.name)).some((f) => f.isFile() && f.name.toLowerCase().endsWith('.vpx')));
+}
+
+/**
+ * Display variant: a folder that holds a screens.pup and nothing else of a pack (no media,
+ * no playlists.pup nor triggers.pup), maybe with a readme or a preview. Its subfolders, if
+ * any, are display variants too ("2screnn\original": the way back to the original screens).
+ */
+export function isDisplayVariant(dir: string, depth = 2): boolean {
+  const entries = readDirents(dir).filter((d) => !isJunkName(d.name));
+  const files = entries.filter((d) => d.isFile());
+  if (!files.some((d) => d.name.toLowerCase() === 'screens.pup')) return false;
+  if (files.some((d) => d.name.toLowerCase() !== 'screens.pup' && !DOC_FILE.test(d.name))) return false;
+  return entries.filter((d) => d.isDirectory()).every((d) => depth > 0 && isDisplayVariant(path.join(dir, d.name), depth - 1));
 }
 
 /**
  * True root of the pack under `dir`: `dir` itself, or by going down the
- * nesting ("rom\rom", extra archive folder that contains only the pack).
+ * nesting ("rom\rom", extra archive folder that contains only the pack). Never inside a
+ * table's folder or archive: packInTableArchive.
  */
 export function findPackRoot(dir: string, depth = 3): string | undefined {
   if (isPackRoot(dir)) return dir;
@@ -984,10 +1015,46 @@ export function findPackRoot(dir: string, depth = 3): string | undefined {
   const entries = readDirents(dir).filter((d) => !isJunkName(d.name));
   const dirs = entries.filter((d) => d.isDirectory());
   // A readme or an image next to the pack's folder does not prevent going down.
-  const files = entries.filter((d) => d.isFile() && !/\.(txt|pdf|md|rtf|url|html?|jpe?g|png|gif)$/i.test(d.name));
+  const files = entries.filter((d) => d.isFile() && !DOC_FILE.test(d.name));
   const same = dirs.find((d) => d.name.toLowerCase() === path.basename(dir).toLowerCase());
   const next = same ?? (dirs.length === 1 && files.length === 0 ? dirs[0] : undefined);
-  return next ? findPackRoot(path.join(dir, next.name), depth - 1) : undefined;
+  // A lone screens.pup further down is a display variant ("Options\2-ecrans"), not a pack;
+  // except in a folder doubled by the archive ("mb_106b\mb_106b").
+  if (!next || (!same && isDisplayVariant(path.join(dir, next.name)))) return undefined;
+  return findPackRoot(path.join(dir, next.name), depth - 1);
+}
+
+/**
+ * Folder that holds a table (.vpx) itself or `depth` levels down: the archive of a table
+ * ("Pack 2D\Tables\DarkPrincess.vpx"), never a PuP-Pack even when it ships one.
+ */
+export function holdsTable(dir: string, depth = 2): boolean {
+  const entries = readDirents(dir);
+  if (entries.some((d) => d.isFile() && d.name.toLowerCase().endsWith('.vpx'))) return true;
+  return depth > 0 && entries.some((d) => d.isDirectory() && !isJunkName(d.name) && !isPupFolderName(d.name) && holdsTable(path.join(dir, d.name), depth - 1));
+}
+
+/**
+ * Pack inside the pupvideos\ of a table's archive: `dir\pupvideos` or `dir\<sub>\pupvideos`.
+ * The one named like `dir` first, otherwise the only pack there. The doctor finds it this way
+ * when the whole archive was copied into pupvideos\<pack> (Dark Princess, "Pack 2D").
+ */
+export function packInTableArchive(dir: string): string | undefined {
+  const candidates: string[] = [];
+  for (const d of readDirents(dir).filter((e) => e.isDirectory() && !isJunkName(e.name))) {
+    if (isPupFolderName(d.name)) candidates.push(path.join(dir, d.name));
+    else {
+      const sub = readDirents(path.join(dir, d.name)).find((s) => s.isDirectory() && isPupFolderName(s.name));
+      if (sub) candidates.push(path.join(dir, d.name, sub.name));
+    }
+  }
+  const packs = candidates.flatMap((pv) =>
+    readDirents(pv)
+      .filter((d) => d.isDirectory() && !isJunkName(d.name) && isPackRoot(path.join(pv, d.name)))
+      .map((d) => path.join(pv, d.name)),
+  );
+  const named = packs.find((p) => path.basename(p).toLowerCase() === path.basename(dir).toLowerCase());
+  return named ?? (packs.length === 1 ? packs[0] : undefined);
 }
 
 /**
@@ -1008,6 +1075,25 @@ function optionFolders(root: string): string[] {
       if (sub.isDirectory() && hasPupFile(path.join(root, d.name, sub.name))) found.push(path.join(d.name, sub.name));
     }
   }
+  return found;
+}
+
+/**
+ * Subfolders of a pack (two levels at most) that hold a lone screens.pup, outside options
+ * folders and backups, relative to the root, parents before their children.
+ */
+function displayVariantFolders(root: string): string[] {
+  const found: string[] = [];
+  const visit = (rel: string, depth: number) => {
+    for (const d of readDirents(path.join(root, rel))) {
+      if (!d.isDirectory() || isJunkName(d.name) || isBackupName(d.name) || (!rel && OPTIONS_DIR.test(d.name))) continue;
+      const child = rel ? path.join(rel, d.name) : d.name;
+      if (!isDisplayVariant(path.join(root, child))) continue;
+      found.push(child);
+      if (depth > 1) visit(child, depth - 1);
+    }
+  };
+  visit('', 2);
   return found;
 }
 
@@ -1145,6 +1231,15 @@ export function analysePack(root: string): PupPackInfo {
     if (variants.some((v) => v.label.toLowerCase() === path.basename(folder).toLowerCase())) continue;
     const copies = listFiles(path.join(root, folder)).map((rel) => ({ from: path.join(folder, rel), to: rel }));
     const variant = { label: path.basename(folder), folder, copies, deletes: [] };
+    variants.push({ ...variant, traits: traitsOf(root, variant) });
+  }
+  // Display variants outside any options folder: a subfolder with a lone screens.pup
+  // (Dark Princess: "2screnn\screens.pup" for two screens, "2screnn\original" to go back).
+  const known = [...variants];
+  for (const folder of displayVariantFolders(root)) {
+    if (known.some((v) => v.folder?.toLowerCase() === folder.toLowerCase() || v.copies.some((c) => inside(c.from, folder)))) continue;
+    const screens = readDirents(path.join(root, folder)).find((d) => d.isFile() && d.name.toLowerCase() === 'screens.pup')!;
+    const variant = { label: folder.split(path.sep).join('/'), folder, copies: [{ from: path.join(folder, screens.name), to: 'screens.pup' }], deletes: [] };
     variants.push({ ...variant, traits: traitsOf(root, variant) });
   }
   return {

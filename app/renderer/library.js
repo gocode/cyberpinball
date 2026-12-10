@@ -1567,7 +1567,20 @@ function rowCheck(state, rank) {
 /** Vignette carrée d'une ligne : l'image (protocole des médias), sinon l'icône nommée, sur un fond sombre. */
 function rowThumb(thumb, icon = 'music') {
   const box = libEl('span', 'lib-thumb');
-  if (/^cyber-media:/.test(thumb)) {
+  // Une vidéo (Contenu de l'archive) : sa première image, muette et immobile.
+  if (/^cyber-media:/.test(thumb) && /\.(mp4|m4v|webm|mov|avi|f4v|flv|mkv)$/i.test(decodeURIComponent(thumb.split('?')[0]))) {
+    const video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'metadata';
+    video.disablePictureInPicture = true;
+    video.src = `${thumb}#t=0.1`;
+    video.addEventListener('error', () => {
+      box.classList.add('placeholder');
+      video.replaceWith(cyberIcon(icon, 'lib-thumb-icon'));
+    });
+    box.append(video);
+  } else if (/^cyber-media:/.test(thumb)) {
     const img = document.createElement('img');
     img.src = thumb;
     img.alt = '';

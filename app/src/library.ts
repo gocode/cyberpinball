@@ -6,6 +6,7 @@
 // revenir), au clavier ou à la souris (clics envoyés par le rendu).
 
 import { versionChoiceScreen, versionPlanRow } from './version-choice';
+import { createArchiveContent } from './archive-contenu';
 import type { MenuEntries, MenuField } from './phone-remote';
 import { createPhoneRemoteMenu, remoteBlock } from './phone-remote-menu';
 import { familyScoreboardView, periodLabel, rankingScoreboardView, scopeTabLabel, scoreboardView, scoresSummary } from './scoreboard-menu';
@@ -5414,6 +5415,14 @@ export function createLibrary(host: LibraryHost) {
         await replan(s);
       }
       await planMedias(s);
+      // L'archive d'un créateur (plusieurs éléments) : son contenu d'abord, chaque élément à sa
+      // place, puis les questions et le plan (archive-contenu.ts).
+      if (s.archive?.length) {
+        archiveOf(s).prepare();
+        screen = archiveScreen(s);
+        cursor = 0;
+        return;
+      }
       // Jeu incertain ou option de PuP-Pack à trancher : on demande d'abord.
       const first = pendingChoices(s)[0];
       if (first) {
@@ -5530,6 +5539,7 @@ export function createLibrary(host: LibraryHost) {
         vpsGame: s.acquisition?.gameId,
         target: s.target,
         companions: s.companions,
+        ...(s.assignments ? { assignments: s.assignments } : {}),
       },
       sizes: s.sizes ?? new Map(),
       linkScan: s.linkScan ?? new Map(),
@@ -5544,6 +5554,8 @@ export function createLibrary(host: LibraryHost) {
     s.space = result.space;
     s.sizes = result.sizes;
     s.linkScan = result.linkScan;
+    s.archive = result.archive;
+    if (result.assignments) s.assignments = result.assignments;
     planVpx.learn(result.vpx);
     // Ce que l'écran du plan dit du VPX, lu ici une fois : il se construit sans toucher au disque.
     s.ownVpx = host.vpxVersion?.();
@@ -5603,6 +5615,30 @@ export function createLibrary(host: LibraryHost) {
 
   /** Rend la main au processus principal, le temps que les touches en attente passent. */
   const breathe = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+  /** Écran « Contenu de l'archive » de chaque ajout (archive-contenu.ts) : le même d'un choix à l'autre. */
+  const archiveContents = new WeakMap<AddPlan, ReturnType<typeof createArchiveContent>>();
+  function archiveOf(s: AddPlan): ReturnType<typeof createArchiveContent> {
+    let content = archiveContents.get(s);
+    if (!content) {
+      content = createArchiveContent({
+        lines: () => s.archive ?? [],
+        show: (build, at) => openCustom(build, at),
+        choose: (line, dest, then) => {
+          s.assignments = new Map(s.assignments ?? []).set(pathKey(line.path), dest);
+          updatePlan(s, then);
+        },
+        validate: () => nextChoice(s),
+        back: () => go(s, planCursor(s)),
+      });
+      archiveContents.set(s, content);
+    }
+    return content;
+  }
+
+  function archiveScreen(s: AddPlan): Screen {
+    return { kind: 'custom', build: archiveOf(s).build };
+  }
 
   /** La question suivante du plan, sinon le plan lui-même. */
   function nextChoice(s: AddPlan): void {
@@ -5784,6 +5820,11 @@ export function createLibrary(host: LibraryHost) {
     const space = plan && importSpaceSection(s.space, importLinksRows(s.links));
     if (space) sections.push(space);
     if (s.companions?.length) sections.push(companionSection(s.companions));
+    // L'archive d'un créateur : son contenu se revoit et se change d'ici (archive-contenu.ts).
+    if (s.archive?.length) {
+      sections.push({ rows: [{ text: t('Contenu de l’archive'), detail: t('La place de chaque élément, à revoir ou à changer'), icon: 'folder', action: 2 + choiceActions.length }] });
+      choiceActions.push({ label: t('Revoir le contenu de l’archive'), run: () => archiveOf(s).open() });
+    }
     if (plan && !s.vps && plan.tables.some((t) => t.steps.some((st) => st.kind === 'table'))) {
       sections.push({ rows: [{ text: t('Base VPS indisponible : noms déduits des fichiers'), detail: vpsProblem ? t('Téléchargement impossible ({problem}). Elle sera téléchargée au prochain ajout.', { problem: vpsProblem }) : undefined, tone: 'quiet' }] });
     }

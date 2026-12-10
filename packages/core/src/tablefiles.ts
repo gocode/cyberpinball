@@ -6,7 +6,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { t } from './i18n';
 import { isPupFolderName, PUP_FOLDER } from './pupdisabled';
-import { findPackRoot, isJunkName } from './puppack';
+import { findPackRoot, holdsTable, isJunkName } from './puppack';
 import { romContent } from './romzip';
 import { readScriptPatchFile } from './scriptpatch';
 
@@ -250,8 +250,9 @@ export function classifyDir(name: string, dir: string, parents: string[] = [], d
   const files = listSafe(dir).map((f) => f.toLowerCase());
   // Dossier FlexDMD sans extension (« TheGooniesDMD ») : images et polices bitmap.
   if (lower.endsWith('dmd') && files.some((f) => DMD_ASSET_EXT.has(path.extname(f)))) return 'dmdFolder';
-  // PuP-Pack : .pup à la racine, options seules, ou pack imbriqué (« rom\rom »).
-  if (findPackRoot(dir, 2)) return 'pup';
+  // PuP-Pack : .pup à la racine, options seules, ou pack imbriqué (« rom\rom »). Jamais le
+  // dossier d'une table (« Pack 2D\Tables\x.vpx ») : son pack est plus bas, dans pupvideos\.
+  if (!holdsTable(dir) && findPackRoot(dir, 2)) return 'pup';
   if (files.some((f) => ['altsound.csv', 'g-sound.csv'].includes(f))) return 'altsound';
   return undefined;
 }

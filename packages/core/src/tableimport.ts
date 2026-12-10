@@ -9,6 +9,7 @@ import { writeFileAtomic } from './atomicwrite';
 import { bestMatch, pupMemory, setPupMemory, tableFolderName, type ScriptFacts } from './doctor';
 import { applyOps, isInside, moveToTrash, pathKey, pruneEmptyDirs, samePath, sameVolume, type FileOp, type OpContext } from './fileops';
 import { t } from './i18n';
+import { kindOfDest, type ArchiveDest, type ArchiveElement } from './archivecontent';
 import {
   arrangeMedias,
   mediaFolder,
@@ -23,10 +24,16 @@ import {
 import { mediaTypeInfo, type MediaType } from './medias';
 import {
   analysePack,
+  cabinetFullDmd,
   chooseVariant,
+  pupDmdRoot,
+  pupWindows,
   expectedPackNames,
   findPackRoot,
+  holdsTable,
+  isDisplayVariant,
   isPackRoot,
+  traitsOf,
   type BatReport,
   describeSwitches,
   packDrawsDmd,
@@ -138,6 +145,11 @@ export interface PlanOptions {
    * for a ROM not found, kept in the .info so that the game page says where it was looked for.
    */
   companions?: CompanionReport[];
+  /**
+   * Destination chosen for an element of an archive (screen "Contenu de l'archive",
+   * archivecontent.ts), per path (pathKey): it replaces what the files say about it.
+   */
+  assignments?: Map<string, ArchiveDest>;
 }
 
 /** A version of a ROM: the library's one or an imported ROM. */
@@ -319,6 +331,8 @@ export interface TablePlan {
   scripts: ScriptPatchPlan[];
   /** Alias lines to add to pinmame\alias.txt: the ROM taken over under the name VPinMAME gave it. */
   romAliases?: AliasLine[];
+  /** Elements of the import set aside on purpose (second backglass of the same table): left where they are. */
+  skipped?: { from: string; source: string; reason: string }[];
 }
 
 /** Cyber Pinball .vbs, next to an installed .vpx: the table's script, PuP-Pack turned on. */
@@ -335,6 +349,8 @@ export interface ImportPlan {
   ignored: string[];
   /** ROMs stored in the library and linked into the tables (empty without a library). */
   roms: RomImport[];
+  /** Every element found in the sources, as recognised (or as assigned): the archive's content. */
+  elements?: ArchiveElement[];
 }
 
 interface Item {
@@ -358,6 +374,15 @@ interface Item {
   owner?: string;
   /** Patch of a pack installed in the chosen table (puppatch.ts): merged into it, tree included. */
   patchOf?: { name: string; home: string };
+  /**
+   * Display variant shipped next to the pack (a lone screens.pup, "Options\2-ecrans"): stored
+   * in the game's pack, in Options\<name>, and offered with its other variants.
+   */
+  variant?: boolean;
+  /** Table set aside in the "Contenu de l'archive" screen (identical to the installed one): its parts still go to its game. */
+  keepOut?: boolean;
+  /** Destination chosen by the user: among two backglasses of a table, this one. */
+  assigned?: boolean;
 }
 
 interface RomItem {
@@ -406,7 +431,8 @@ export function planImport(sources: ImportSource[], opts: PlanOptions): ImportPl
   };
   // Packs of the chosen table: a folder of the import that completes one is merged into it.
   const packs = opts.target ? installedPacks(opts.target) : [];
-  sources.forEach((src, pkg) => collect(src, pkg, items, ignored, dmdFolders, hints, packs));
+  const elements: ArchiveElement[] = [];
+  sources.forEach((src, pkg) => collect(src, pkg, items, ignored, dmdFolders, hints, packs, { assignments: opts.assignments, elements }));
 
   const packages = sources.map((src) => ({ name: src.label ?? path.basename(src.path), isPack: src.unpacked || isDir(src.path) }));
   let games = groupGames(items.filter((i) => i.kind === 'table'), items, packages, opts);
@@ -443,7 +469,7 @@ export function planImport(sources: ImportSource[], opts: PlanOptions): ImportPl
   const linkedByFolder = new Map<string, string[]>();
   for (const r of roms) for (const folder of new Set(r.links.map((l) => pathKey(l.folder)))) linkedByFolder.set(folder, [...(linkedByFolder.get(folder) ?? []), r.key]);
   const linked = (g: Game) => linkedByFolder.get(pathKey(g.folder)) ?? [];
-  return { tables: planned.map((g) => buildTablePlan(g, opts, linked(g))), leftovers, ignored, roms };
+  return { tables: planned.map((g) => buildTablePlan(g, opts, linked(g))), leftovers, ignored, roms, elements };
 }
 
 /**
@@ -618,27 +644,54 @@ export function applyRomImport(rom: RomImport, ctx: ImportContext): void {
   }
 }
 
-function collect(src: ImportSource, pkg: number, items: Item[], ignored: string[], dmdFolders: string[], hints: RomHints, packs: InstalledPack[] = []): void {
+function collect(
+  src: ImportSource,
+  pkg: number,
+  items: Item[],
+  ignored: string[],
+  dmdFolders: string[],
+  hints: RomHints,
+  packs: InstalledPack[] = [],
+  content: { assignments?: Map<string, ArchiveDest>; elements?: ArchiveElement[] } = {},
+): void {
   const label = src.label ?? path.basename(src.path);
   const unpacked = Boolean(src.unpacked);
+  // An archive, or a folder the user brought (a download already unpacked, a folder dropped): its
+  // elements are shown one by one. Not the parts found in an installation taken over.
+  const bundle = unpacked || (isDir(src.path) && !src.owner && !src.link);
   const owner = { ...(src.owner ? { owner: src.owner } : {}), ...(src.link && src.mode === 'copy' ? { link: true } : {}) };
   const excluded = (p: string) => src.exclude?.some((x) => samePath(x, p) || isInside(p, x)) ?? false;
+  const assigned = (p: string) => content.assignments?.get(pathKey(p));
   const push = (p: string, dir: boolean, kind: FileKind, parents: string[], source: string, media?: RecognizedMedia) => {
     if (excluded(p)) return;
+    // Destination chosen in the "Contenu de l'archive" screen: it replaces what the name says.
+    const dest = assigned(p);
+    const forced = dest ? kindOfDest(dest, p, dir, kind) : undefined;
+    if (forced) {
+      kind = forced.kind;
+      media = forced.media;
+    }
     // Archive that is not a PinMAME ROM: never stored as a ROM. In a "roms" folder
     // (Spike 2 image of VPinSPA, VPinMame\roms\spagb100.zip), it keeps its place; elsewhere, it is
     // the archive the table comes from, or a spare backglass already unpacked next to it: left alone.
-    if (kind === 'rom' && !dir && !isRomZip(p)) kind = parents.some((d) => d.toLowerCase() === 'roms') ? 'other' : 'ignored';
+    if (kind === 'rom' && !dir && !forced && !isRomZip(p)) kind = parents.some((d) => d.toLowerCase() === 'roms') ? 'other' : 'ignored';
+    content.elements?.push({ path: p, isDir: dir, kind, source, pkg, unpacked: bundle, ...(media ? { media: media.type } : {}), ...(dest ? { assigned: dest } : {}) });
     if (kind === 'ignored') ignored.push(source);
     else {
       const rom = kind === 'rom' && !dir ? describeRomZip(p, hints) : undefined;
-      items.push({ path: p, isDir: dir, kind, parents, pkg, source, mode: src.mode, unpacked, ...owner, ...(media ? { media } : {}), ...(rom ? { rom } : {}) });
+      const variant = kind === 'pup' && dir && parents.length > 0 && isDisplayVariant(p);
+      const keepOut = forced?.keepOut;
+      items.push({ path: p, isDir: dir, kind, parents, pkg, source, mode: src.mode, unpacked, ...owner, ...(media ? { media } : {}), ...(rom ? { rom } : {}), ...(variant ? { variant } : {}), ...(keepOut ? { keepOut } : {}), ...(dest ? { assigned: true } : {}) });
     }
   };
-  const pushRom = (p: string, parents: string[], source: string, rom: RomItem) =>
+  const pushRom = (p: string, parents: string[], source: string, rom: RomItem) => {
+    content.elements?.push({ path: p, isDir: true, kind: 'rom', source, pkg, unpacked: bundle });
     items.push({ path: p, isDir: true, kind: 'rom', parents, pkg, source, mode: src.mode, unpacked, ...owner, rom });
-  const pushPatch = (p: string, parents: string[], source: string, pack: InstalledPack) =>
+  };
+  const pushPatch = (p: string, parents: string[], source: string, pack: InstalledPack) => {
+    content.elements?.push({ path: p, isDir: true, kind: 'pup', source, pkg, unpacked: bundle });
     items.push({ path: p, isDir: true, kind: 'pup', parents, pkg, source, mode: src.mode, unpacked, ...owner, patchOf: { name: pack.name, home: pack.home } });
+  };
   // Folders above a selection ("…\POPMedia\Visual Pinball X\Wheel"): they say how to read the media.
   const above = src.unpacked ? [] : path.resolve(src.path).split(/[\\/]+/).filter(Boolean).slice(0, -1);
   if (!isDir(src.path)) {
@@ -665,7 +718,9 @@ function collect(src: ImportSource, pkg: number, items: Item[], ignored: string[
     return;
   }
   // Archive that directly contains the pack (screens.pup at its root): it gives the pack its name.
-  if (src.unpacked && isPackRoot(src.path) && !fs.readdirSync(src.path).some((f) => f.toLowerCase().endsWith('.vpx'))) {
+  // Never an archive that ships a table, even two levels down: it is read file by file.
+  if (src.unpacked && isPackRoot(src.path) && !holdsTable(src.path)) {
+    content.elements?.push({ path: src.path, isDir: true, kind: 'pup', source: label, pkg, unpacked: bundle });
     items.push({ path: src.path, isDir: true, kind: 'pup', parents: [], pkg, source: label, mode: src.mode, unpacked, ...owner, name: label.replace(/\.(zip|7z|rar)$/i, '') });
     return;
   }
@@ -683,6 +738,11 @@ function collect(src: ImportSource, pkg: number, items: Item[], ignored: string[
       const p = path.join(dir, dirent.name);
       const source = [label, ...parents, dirent.name].join(' › ');
       if (excluded(p)) continue;
+      if (dirent.isDirectory() && assigned(p)) {
+        // Folder given a destination in the "Contenu de l'archive" screen: taken whole.
+        push(p, true, 'other', parents, source);
+        continue;
+      }
       if (dirent.isDirectory()) {
         const patch = folder ? undefined : patchedPack(p, packs);
         if (patch) {
@@ -780,7 +840,8 @@ function knownIdentity(known: KnownTable): GameIdentity {
  * PuP-Pack, sounds, settings, favourite), unless the player says it replaces one.
  */
 function askVersion(game: Game, opts: PlanOptions): void {
-  if (!game.vpx.length || game.isNew) return;
+  // A table set aside (identical to the installed one): its parts complete the installed game.
+  if (!game.vpx.length || game.isNew || game.vpx.every((v) => v.keepOut)) return;
   const installed = folderVersions(game.folder);
   const incoming = game.vpx.map((v) => path.basename(v.path).toLowerCase());
   // The same file name again: a refresh of that version.
@@ -1037,13 +1098,33 @@ function buildTablePlan(game: Game, opts: PlanOptions, linkedRoms: string[] = []
   const infoFile = path.join(game.folder, `${game.folderName}.info`);
   const info: TableInfoFile = readInfo(infoFile);
 
-  for (const item of game.vpx) add(item, path.basename(item.path));
+  const skipped: NonNullable<TablePlan['skipped']> = [];
+  for (const item of game.vpx) {
+    if (item.keepOut) skipped.push({ from: item.path, source: item.source, reason: t('mis de côté dans le contenu de l’archive') });
+    else add(item, path.basename(item.path));
+  }
 
   // Backglass: the one named like a table stays as is; the best of the
   // others takes the folder's name, shared between all the versions of the table.
+  // Display variants shipped next to the pack ("Options\2-ecrans"): stored in it and offered with its own.
+  const shipped = game.others.filter((i) => i.kind === 'pup' && i.variant);
+  const packItem = game.others.find((i) => i.kind === 'pup' && !i.variant && !i.patchOf);
+
   const b2s = game.others.filter((i) => i.kind === 'backglass');
   const named = b2s.filter((i) => vpxBases.includes(path.basename(i.path, path.extname(i.path)).toLowerCase()));
-  for (const item of named) add(item, path.basename(item.path));
+  // Two backglasses for the same .vpx (the main one next to it, a "decorative" one without scores):
+  // one only, the decorative one when the pack shows the scores on the cabinet's FullDMD.
+  for (const group of groupBy(named, (i) => path.basename(i.path).toLowerCase())) {
+    const home = (i: Item) => game.vpx.some((v) => v.pkg === i.pkg && samePath(path.dirname(v.path), path.dirname(i.path)));
+    const main = group.find(home) ?? group.find((i) => !DECORATIVE_B2S.test([...i.parents, path.basename(i.path)].join(' '))) ?? group[0]!;
+    const decorative = group.find((i) => i !== main && DECORATIVE_B2S.test([...i.parents, path.basename(i.path)].join(' ')));
+    const picked = group.find((i) => i.assigned);
+    const kept = picked ?? (group.length > 1 && decorative && scoresOnFullDmd(packItem, shipped, opts.cabinet) ? decorative : main);
+    add(kept, path.basename(kept.path));
+    for (const other of group.filter((i) => i !== kept)) {
+      skipped.push({ from: other.path, source: other.source, reason: kept === decorative ? t('backglass sans scores choisi : le PuP-Pack les affiche sur le FullDMD') : t('un autre backglass de cette table est choisi') });
+    }
+  }
   const rest = b2s.filter((i) => !named.includes(i));
   if (rest.length) {
     const bestName = bestMatch(
@@ -1084,6 +1165,15 @@ function buildTablePlan(game: Game, opts: PlanOptions, linkedRoms: string[] = []
         break;
       }
       case 'pup':
+        if (item.variant && packItem) break; // Stored with its pack (planPack).
+        if (item.variant) {
+          // Display variant without a pack in the import: into the pack already installed, never in its place.
+          const installed = installedPackOf(game);
+          if (installed) {
+            if (add(item, path.join(PUP_FOLDER, installed, 'Options', name))) warnings.push(t('{source} : variante d’écrans rangée avec le PuP-Pack « {pack} », dans Options.', { source: item.source, pack: installed }));
+            break;
+          }
+        }
         if (item.patchOf) {
           // Patch: merged into the installed pack, its files replace those of the same name (to the recycle bin).
           const step = add(item, path.join(item.patchOf.home, item.patchOf.name));
@@ -1091,7 +1181,7 @@ function buildTablePlan(game: Game, opts: PlanOptions, linkedRoms: string[] = []
             step.replaces = true;
             warnings.push(t('{source} complète le PuP-Pack « {pack} » : ses fichiers y remplacent ceux du même nom, dossiers compris.', { source: item.source, pack: item.patchOf.name }));
           }
-        } else planPack(item, game, opts, info, add);
+        } else planPack(item, game, opts, info, add, item === packItem ? shipped : []);
         break;
       case 'altsound':
         add(item, path.join('altsound', name));
@@ -1159,7 +1249,7 @@ function buildTablePlan(game: Game, opts: PlanOptions, linkedRoms: string[] = []
   if (incomingMedias.length) {
     const vpxNames = [...new Set([...game.vpx.map((v) => path.basename(v.path, path.extname(v.path))), ...listSafe(game.folder).filter((f) => /\.vpx$/i.test(f)).map((f) => f.slice(0, -4))])];
     const dest = { dir: path.join(game.folder, 'medias'), name: game.folderName, names: [game.folderName, ...vpxNames] };
-    const { planned, skipped } = arrangeMedias(dest, incomingMedias);
+    const { planned, skipped: mediaSkipped } = arrangeMedias(dest, incomingMedias);
     for (const m of planned) {
       const item = game.others.find((i) => i.path === m.from)!;
       const step = add(item, path.join('medias', m.target));
@@ -1167,7 +1257,7 @@ function buildTablePlan(game: Game, opts: PlanOptions, linkedRoms: string[] = []
       step.media = { type: m.type, page: m.page, frontend: m.frontend, trash: m.trash };
       step.replaces = m.replaces;
     }
-    for (const s of skipped) warnings.push(t('{source} : {reason}', { source: s.source, reason: s.reason }));
+    for (const s of mediaSkipped) warnings.push(t('{source} : {reason}', { source: s.source, reason: s.reason }));
   }
 
   for (const src of infoSources) {
@@ -1248,6 +1338,7 @@ function buildTablePlan(game: Game, opts: PlanOptions, linkedRoms: string[] = []
     ...(game.version ? { version: game.version } : {}),
     ...(replaced ? { replaced } : {}),
     ...(romAliases.length ? { romAliases } : {}),
+    ...(skipped.length ? { skipped } : {}),
   };
 }
 
@@ -1372,6 +1463,9 @@ export interface ImportContext extends OpContext {
 export function applyImport(plan: TablePlan, ctx: ImportContext): void {
   fs.mkdirSync(plan.folder, { recursive: true });
   const ops: FileOp[] = [];
+  // The option of a pack is applied once everything is in place: a display variant shipped
+  // next to the pack (Options\2-ecrans) only arrives in it after the pack itself.
+  const packs: FileOp[] = [];
   for (const s of plan.steps) {
     // A pack is replaced as a whole: never a mix of old and new files.
     if (s.pack?.replaces && fs.existsSync(s.pack.replaces)) ops.push({ op: 'trash', path: s.pack.replaces });
@@ -1382,9 +1476,9 @@ export function applyImport(plan: TablePlan, ctx: ImportContext): void {
       continue;
     }
     ops.push(transferOp(s.mode, s.from, s.to, s.link));
-    if (s.pack) ops.push(...packOps(s.to, s.pack));
+    if (s.pack) packs.push(...packOps(s.to, s.pack));
   }
-  applyOps(ops, ctx);
+  applyOps([...ops, ...packs], ctx);
   if (plan.replaced) {
     const { vpx, renames, trash } = plan.replaced;
     applyOps([...renames.map((r): FileOp => ({ op: 'move', ...r })), ...[...trash, vpx].filter((p) => fs.existsSync(p)).map((p): FileOp => ({ op: 'trash', path: p }))], ctx);
@@ -1441,7 +1535,7 @@ function packOrigin(item: Item): string {
  * then the ROM), nesting flattened, useless files removed, option chosen
  * by default from the cabinet or taken over from the previous installation.
  */
-function planPack(item: Item, game: Game, opts: PlanOptions, info: TableInfoFile, add: AddStep): void {
+function planPack(item: Item, game: Game, opts: PlanOptions, info: TableInfoFile, add: AddStep, outer: Item[] = []): void {
   const root = findPackRoot(item.path) ?? item.path;
   const origin = packOrigin(item);
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -1455,6 +1549,14 @@ function planPack(item: Item, game: Game, opts: PlanOptions, info: TableInfoFile
   const step = add(item, path.join(home, name), root);
   if (!step) return;
   const analysis = analysePack(root);
+  // Display variants shipped next to the pack: in its Options folder, offered like its own
+  // options (installed, optionFolders finds them there).
+  const offered = outerVariants(root, analysis.variants, outer);
+  for (const v of outer) {
+    if (!add(v, path.join(home, name, 'Options', path.basename(v.path)))) continue;
+    const variant = offered.get(v);
+    if (variant) analysis.variants.push(variant);
+  }
   const key = step.to.toLowerCase();
   const picked = opts.pupChoices?.get(key);
   const remembered = existing ? pupMemory(info, name)?.option : undefined;
@@ -1485,6 +1587,48 @@ function planPack(item: Item, game: Game, opts: PlanOptions, info: TableInfoFile
   };
 }
 
+/**
+ * Variants offered for the display variants shipped next to a pack, once stored in its
+ * Options\<name>. One that repeats a variant of the pack (same screens.pup, same name) is
+ * stored without being offered twice.
+ */
+function outerVariants(root: string, own: PupVariant[], outer: Item[]): Map<Item, PupVariant> {
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const screensOf = (file: string) => readTextSafe(file).replace(/\s+/g, ' ').trim();
+  const seen = own.flatMap((v) => v.copies.filter((c) => same(c.to, 'screens.pup')).map((c) => screensOf(path.join(root, c.from))));
+  const labels = own.map((v) => v.label);
+  const offered = new Map<Item, PupVariant>();
+  for (const v of outer) {
+    const base = path.basename(v.path);
+    const screens = listSafe(v.path).find((f) => same(f, 'screens.pup')) ?? 'screens.pup';
+    const content = screensOf(path.join(v.path, screens));
+    if (seen.includes(content) || labels.some((l) => same(l, base))) continue;
+    seen.push(content);
+    labels.push(base);
+    const folder = path.join('Options', base);
+    const variant = { label: base, folder, copies: [{ from: path.join(folder, screens), to: 'screens.pup' }], deletes: [] };
+    offered.set(v, { ...variant, traits: traitsOf(v.path, { ...variant, copies: [{ from: screens, to: 'screens.pup' }] }) });
+  }
+  return offered;
+}
+
+/**
+ * The game's pack, with the option the cabinet calls for, shows the scores on a FullDMD that
+ * the cabinet has: the creator's "decorative" backglass (without scores) is then the right one.
+ */
+function scoresOnFullDmd(pack: Item | undefined, outer: Item[], cabinet: PupCabinet | undefined): boolean {
+  if (!pack || !cabinet || !cabinetFullDmd(cabinet)) return false;
+  const root = findPackRoot(pack.path) ?? pack.path;
+  const analysis = analysePack(root);
+  const variants = [...analysis.variants, ...outerVariants(root, analysis.variants, outer).values()];
+  const chosen = chooseVariant(variants, cabinet).chosen;
+  if (chosen) return Boolean(chosen.traits.windows?.dmd && chosen.traits.fullDmd);
+  return pupWindows(analysis.screens).dmd && pupDmdRoot(analysis.screens) === 5;
+}
+
+/** A backglass the creator ships as an alternative without scores ("Backglass-decoratif"). */
+const DECORATIVE_B2S = /d[ée]cor|deco\b|no[ -]?(score|dmd)|sans[ -]?(score|dmd)|without[ -]?(score|dmd)/i;
+
 /** Folders of a track under "music" ("music\Akira"): kept, the script names them. */
 function musicParents(parents: string[]): string[] {
   const at = parents.findIndex((p) => p.toLowerCase() === 'music');
@@ -1505,12 +1649,33 @@ function isDir(p: string): boolean {
   }
 }
 
+function readTextSafe(file: string): string {
+  try {
+    return fs.readFileSync(file, 'latin1');
+  } catch {
+    return '';
+  }
+}
+
+/** Pack already installed in the table's pupvideos: the one the script expects, otherwise the only one. */
+function installedPackOf(game: Game): string | undefined {
+  const installed = listSafe(path.join(game.folder, PUP_FOLDER)).filter((f) => isDir(path.join(game.folder, PUP_FOLDER, f)));
+  return game.pupNames.map((n) => installed.find((f) => f.toLowerCase() === n.toLowerCase())).find((f) => f !== undefined) ?? (installed.length === 1 ? installed[0] : undefined);
+}
+
 function listSafe(dir: string): string[] {
   try {
     return fs.readdirSync(dir);
   } catch {
     return [];
   }
+}
+
+/** Groups in order of first appearance. */
+function groupBy<T>(values: T[], key: (v: T) => string): T[][] {
+  const groups = new Map<string, T[]>();
+  for (const v of values) groups.set(key(v), [...(groups.get(key(v)) ?? []), v]);
+  return [...groups.values()];
 }
 
 function countBy(values: string[]): Map<string, number> {

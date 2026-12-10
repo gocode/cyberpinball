@@ -13,6 +13,15 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.34 · 2026-12-10
+
+- Creators' "all-in-one" archives (table, PuP-Pack, several backglasses, music, UltraDMD folder, screen options shipped together): the PuP-Pack is now installed in the right place. Before, the whole archive could end up in the pack's folder, and the table fell back to UltraDMD without PuP.
+- New "Archive content" screen: as soon as an archive holds several elements (from Downloads, "Game parts" or the catalog), you see each element with its preview and the place chosen for it. Start changes the place (PuP-Pack, backglass, wheel, DMD, FullDMD, topper, playfield, music, alternative sounds, colors, ROM, POV, UltraDMD or FlexDMD folder, or Skip), then "Confirm" installs everything at once.
+- Several backglasses in one archive: the decorative one is taken when the PuP-Pack shows the scores on a FullDMD your cabinet has, otherwise the main one; you can change that choice.
+- Loose images without a telling name: their shape says where they go (square or cut out: wheel, about 4:1: DMD, 4:3 or 16:9: backglass). A table identical to the one already installed is proposed as "Skip".
+- Screen options shipped apart (a folder with only a screens.pup) become options of the PuP-Pack, chosen for your cabinet.
+- The diagnosis repairs PuP-Packs already installed the wrong way: it moves the pack up to its place after taking back what was missing next to the table (backglass, music, UltraDMD folder), without overwriting anything.
+
 ### 0.2.7-essai.33 · 2026-12-10
 
 - Games: six Feraswheel games join the catalogue, playable with the cabinet buttons: VP Precision Driving, VP Fallin Ballin, VP Stack Tower, VP Bakers Drop, VP Flappy Bird and Shifting Lanes. They are free; Cyber Pinball does not host them: it downloads them from the author's itch.io page (no account needed), checks their checksum, and shows the author's name and page link on each card.

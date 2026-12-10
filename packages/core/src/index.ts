@@ -71,6 +71,7 @@ export * from './vp10-son';
 export * from './registre-emprunt';
 export * from './playable';
 export * from './tableimport';
+export * from './archivecontent';
 export * from './tableversions';
 export * from './installation';
 export * from './vpx-settings';
