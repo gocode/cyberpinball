@@ -139,6 +139,7 @@ export async function purgeStats(db, now) {
   await db.prepare('DELETE FROM stats_presence WHERE m < ?1').bind(Math.floor((now - DAY_MS) / 60_000)).run();
   await db.prepare('DELETE FROM stats_jour WHERE d < ?1').bind(dayOf(now - STATS_KEPT_DAYS * DAY_MS)).run();
   await db.prepare('DELETE FROM stats_direct_tables WHERE h < ?1').bind(Math.floor((now - 3 * DAY_MS) / 3_600_000)).run();
+  await db.prepare('DELETE FROM stats_direct_noms WHERE h < ?1').bind(Math.floor((now - 3 * DAY_MS) / 3_600_000)).run();
 }
 
 // ─── Tableau de bord ────────────────────────────────────────────────────────────────────────────
@@ -164,7 +165,7 @@ export const RETENTION_WEEKS = 13;
  * qu'au détail (minutes, plantages, rubriques, tables, matériel, fonctions, rétention). cohorts : lots des cohortes dont la semaine est dans la période
  * (de la semaine de from jusqu'à aujourd'hui), pour la rétention.
  */
-export function computeDashboard({ lots, cohorts, jours = [], from, to, today }) {
+export function computeDashboard({ lots, cohorts, jours = [], live = { tables: [], noms: [] }, from, to, today }) {
   const series = {};
   const days = [];
   for (let d = from; d <= to; d = plusDays(d, 1)) {
@@ -179,6 +180,7 @@ export function computeDashboard({ lots, cohorts, jours = [], from, to, today })
   const fns = {};
   const versions = {};
   const dayVersions = {};
+  const dayGames = {};
   const hardware = { ecrans: {}, mode: {}, vr: {}, gpu: {}, windows: {}, langue: {} };
   const coverage = { lots: 0, tables: 0, technique: 0, materiel: 0, fonctions: 0 };
   const total = { minutes: null, plantages: null, miseAJour: null };
@@ -195,15 +197,17 @@ export function computeDashboard({ lots, cohorts, jours = [], from, to, today })
     country.parties += r.g;
     if (r.ver) {
       addTo((dayVersions[r.d] ??= {}), r.ver, r.j);
+      addTo((dayGames[r.d] ??= {}), r.ver, r.g);
       const v = (versions[r.ver] ??= { version: r.ver, installations: 0, parties: 0, plantages: null });
       v.installations += r.j;
       v.parties += r.g;
     }
   }
   const add = (key, n) => (total[key] = (total[key] ?? 0) + n);
+  // Le jour UTC en cours vient du direct (live), les jours finis des lots : un détail n'est jamais compté deux fois.
   for (const r of lots) {
     const row = series[r.day];
-    if (!row) continue;
+    if (!row || r.day === today) continue;
     coverage.lots += 1;
     if (r.wk) addTo(weeks, weekOf(r.day));
     for (const [k, n] of Object.entries(parse(r.sc, {}))) addTo(screens, k, n);
@@ -243,6 +247,20 @@ export function computeDashboard({ lots, cohorts, jours = [], from, to, today })
       for (const f of parse(r.fn, [])) addTo(fns, f);
     }
   }
+  if (series[today]) {
+    let minutes = 0;
+    for (const t of live.tables) {
+      const row = (tables[t.nom] ??= { nom: t.nom, parties: 0, minutes: 0 });
+      row.parties += t.g;
+      row.minutes += t.m;
+      minutes += t.m;
+    }
+    if (live.tables.length) {
+      series[today].minutes = (series[today].minutes ?? 0) + minutes;
+      add('minutes', minutes);
+    }
+    for (const r of live.noms) addTo(r.kind === 'sc' ? screens : r.kind === 'mn' ? menus : fns, r.nom, r.n);
+  }
   // Rétention : par semaine d'installation, les actifs de la semaine c + k rapportés aux installations neuves de c.
   const byCohort = {};
   for (const r of cohorts) {
@@ -278,7 +296,7 @@ export function computeDashboard({ lots, cohorts, jours = [], from, to, today })
     versionsJours: days.map((d) => ({ d, n: dayVersions[d] ?? {} })),
     materiel: Object.fromEntries(Object.entries(hardware).map(([k, m]) => [k, top(m, 12).map(([valeur, installations]) => ({ valeur, installations }))])),
     couverture: coverage,
-    coherence: coherence({ days: days.map((d) => series[d]), countries: Object.values(countries), versions: dayVersions }),
+    coherence: coherence({ days: days.map((d) => series[d]), countries: Object.values(countries), versions: dayVersions, games: dayGames }),
     totaux: {
       installationsParJour: days.length ? Math.round((10 * sum('installations')) / days.length) / 10 : 0,
       nouvelles: sum('nouvelles'),
@@ -305,7 +323,14 @@ export async function dashboard(db, url, now) {
   const lots = (await db.prepare(`SELECT ${LOT_COLUMNS} FROM stats_lots WHERE day >= ?1 AND day <= ?2`).bind(from, to).all()).results;
   const jours = (await db.prepare('SELECT d, country, ver, j, n, s, g, pl FROM stats_jour WHERE d >= ?1 AND d <= ?2').bind(from, to).all()).results;
   const cohorts = (await db.prepare('SELECT day, co, nw, wk FROM stats_lots WHERE co IS NOT NULL AND co >= ?1 AND co <= ?2 AND wk = 1').bind(weekOf(from), to).all()).results;
-  return computeDashboard({ lots, cohorts, jours, from, to, today });
+  const dayHour = Math.floor(dayMs(today) / 3_600_000);
+  const live = to >= today
+    ? {
+        tables: (await db.prepare('SELECT nom, SUM(g) AS g, SUM(m) AS m FROM stats_direct_tables WHERE h >= ?1 GROUP BY nom').bind(dayHour).all()).results,
+        noms: (await db.prepare('SELECT kind, nom, SUM(n) AS n FROM stats_direct_noms WHERE h >= ?1 GROUP BY kind, nom').bind(dayHour).all()).results,
+      }
+    : { tables: [], noms: [] };
+  return computeDashboard({ lots, cohorts, jours, live, from, to, today });
 }
 
 // ─── Le direct : connectés maintenant, et ce qui s'est passé depuis minuit ─────────────────────────
@@ -328,7 +353,7 @@ export function checkLive(raw) {
   const bad = (why) => ({ ok: false, why });
   if (!isObj(raw) || !only(raw, ['v', 'ev']) || raw.v !== STATS_FORMAT || !isObj(raw.ev)) return bad('forme');
   const ev = raw.ev;
-  if (!only(ev, ['v', 'j', 'n', 's', 'g', 'pl', 'tb'])) return bad('forme');
+  if (!only(ev, ['v', 'j', 'n', 's', 'g', 'pl', 'tb', 'sc', 'mn', 'fn'])) return bad('forme');
   if (ev.v !== undefined && (typeof ev.v !== 'string' || !VERSION.test(ev.v))) return bad('version');
   if ((ev.j !== undefined && ev.j !== 1) || (ev.n !== undefined && ev.n !== 1)) return bad('drapeau');
   if (ev.n && !ev.j) return bad('drapeau'); // une installation neuve est d'abord une installation active : jamais plus de nouvelles que d'actives
@@ -339,6 +364,12 @@ export function checkLive(raw) {
       if (!tableNameOk(name) || !Array.isArray(row) || row.length !== 2 || !int(row[0], STATS_LIMITS.games) || !int(row[1], STATS_LIMITS.minutes)) return bad('tables');
     }
   }
+  for (const [field, list] of [['sc', STATS_SCREENS], ['mn', STATS_MENUS]]) {
+    if (ev[field] === undefined) continue;
+    if (!isObj(ev[field])) return bad(field);
+    for (const [k, n] of Object.entries(ev[field])) if (!list.includes(k) || !int(n, STATS_LIMITS.counter)) return bad(field);
+  }
+  if (ev.fn !== undefined && (!Array.isArray(ev.fn) || ev.fn.length > STATS_FUNCTIONS.length || new Set(ev.fn).size !== ev.fn.length || ev.fn.some((f) => !STATS_FUNCTIONS.includes(f)))) return bad('fonctions');
   return { ok: true, live: raw };
 }
 
@@ -361,6 +392,10 @@ export async function recordLive(db, live, country, now) {
   for (const [name, [g, m]] of Object.entries(ev.tb ?? {})) {
     statements.push(db.prepare('INSERT INTO stats_direct_tables (h, nom, g, m) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (h, nom) DO UPDATE SET g = g + ?3, m = m + ?4').bind(h, name, g, m));
   }
+  for (const [kind, map] of [['sc', ev.sc], ['mn', ev.mn]]) {
+    for (const [nom, n] of Object.entries(map ?? {})) statements.push(db.prepare('INSERT INTO stats_direct_noms (h, kind, nom, n) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (h, kind, nom) DO UPDATE SET n = n + ?4').bind(h, kind, nom, n));
+  }
+  for (const nom of ev.fn ?? []) statements.push(db.prepare("INSERT INTO stats_direct_noms (h, kind, nom, n) VALUES (?1, 'fn', ?2, 1) ON CONFLICT (h, kind, nom) DO UPDATE SET n = n + 1").bind(h, nom));
   await db.batch(statements);
 }
 
@@ -385,7 +420,13 @@ export async function liveBoard(db, url, now) {
   }
   const day = { lancements: 0, installations: 0, nouvelles: 0, parties: 0, joueurs: 0 };
   const byCountry = {};
+  const activeVer = {};
+  const gamesVer = {};
   for (const r of direct) {
+    if (r.ver) {
+      addTo(activeVer, r.ver, r.j);
+      addTo(gamesVer, r.ver, r.g);
+    }
     day.lancements += r.s;
     day.installations += r.j;
     day.nouvelles += r.n;
@@ -393,8 +434,17 @@ export async function liveBoard(db, url, now) {
     day.joueurs += r.pl;
     if (r.j) addTo(byCountry, r.country, r.j);
   }
+  // Pic de connectés de la journée : la plus forte somme de battements sur une fenêtre glissante (celle de « connectés maintenant »).
+  const perMinute = (await db.prepare('SELECT m, SUM(n) AS n FROM stats_presence WHERE m >= ?1 GROUP BY m ORDER BY m').bind(Math.floor(dayMs(today) / MINUTE_MS)).all()).results;
+  let peak = 0;
+  for (const r of perMinute) peak = Math.max(peak, perMinute.reduce((n, x) => (x.m > r.m - STATS_LIVE_WINDOW_MIN && x.m <= r.m ? n + x.n : n), 0));
+  const anomalies = [];
+  if (peak > day.installations) anomalies.push(`Pic de ${peak} connectés dans la journée, pour ${day.installations} installation${day.installations > 1 ? 's' : ''} active${day.installations > 1 ? 's' : ''} comptée${day.installations > 1 ? 's' : ''} : une borne bat sans avoir été comptée (version sans le premier envoi du jour, ou envoi perdu).`);
+  for (const [ver, g] of Object.entries(gamesVer)) if (g > 0 && !(activeVer[ver] > 0)) anomalies.push(`${g} partie${g > 1 ? 's' : ''} en ${ver} mais aucune installation active comptée pour cette version.`);
   return {
     maintenant: now,
+    pic: peak,
+    incoherences: anomalies,
     fenetre: STATS_LIVE_WINDOW_MIN,
     jourUtc: today,
     quota: { ecritures: writes, limite: STATS_D1_WRITES_PER_DAY, part: writes / STATS_D1_WRITES_PER_DAY },
@@ -415,7 +465,7 @@ export async function liveBoard(db, url, now) {
  * une seule source (stats_jour), donc une violation veut dire une donnée fausse ou un défaut du Worker, à regarder.
  * days : une ligne par jour ; countries : le total par pays ; versions : jour -> version -> installations actives.
  */
-export function coherence({ days, countries, versions }) {
+export function coherence({ days, countries, versions, games: gamesByVersion = {} }) {
   const out = [];
   for (const d of days) {
     const jl = jourLong(d.d);
@@ -423,7 +473,8 @@ export function coherence({ days, countries, versions }) {
     if (d.parties > 0 && d.joueurs === 0) out.push(`${jl} : ${d.parties} parties mais aucun joueur.`);
     if (d.joueurs > 0 && d.parties === 0) out.push(`${jl} : ${d.joueurs} joueurs mais aucune partie.`);
     if (d.parties > 0 && d.installations === 0) out.push(`${jl} : ${d.parties} parties mais aucune installation active.`);
-    if (d.connexions > 0 && d.installations === 0) out.push(`${jl} : ${d.connexions} connexions mais aucune installation active.`);
+    if (d.connexions > 0 && d.installations === 0) out.push(`${jl} : ${d.connexions} lancements mais aucune installation active.`);
+    for (const [ver, g] of Object.entries(gamesByVersion[d.d] ?? {})) if (g > 0 && !(versions[d.d]?.[ver] > 0)) out.push(`${jl} : ${g} parties en ${ver} mais aucune installation active comptée pour cette version.`);
     const parVersion = Object.values(versions[d.d] ?? {}).reduce((a, b) => a + b, 0);
     if (parVersion !== d.installations) out.push(`${jl} : ${parVersion} installations actives par version, ${d.installations} au total.`);
   }

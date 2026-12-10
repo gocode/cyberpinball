@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.44 · 2026-12-11
+
+- Usage statistics: screens, menus and functions used are now sent with the live signal too. The current day therefore shows in every card of the console (tables, screens, menus, functions, play minutes) without waiting for the next day batch. Still no identifier, and the "Tables played" and "Functions used" options can still be turned off.
+- Admin console: a banner says who sends statistics (how many installations, on which versions) and reminds that versions without statistics are invisible; empty cards explain why (option turned off, no data yet).
+- Usage statistics: a restart the OS performs on itself (language change, wizard, return from the desktop) is no longer counted as one more launch. The console says "Launches" everywhere (the curve once called "Connections" already counted launches) and warns when the peak of connected cabinets exceeds the active installations, or when a version has games but no active installation.
+
 ### 0.2.7-essai.43 · 2026-12-10
 
 - Nudge and tilt: if your board's accelerometer is on the RX/RY axes instead of X/Y (some Pinscape setups), the taps test now finds it by itself: tap left, right, then front, and the wizard sets the right axes, their direction and the strength. No more editing `Mapping.Nudge0` by hand in VPinballX.ini. The plunger axis is never picked, and the screen tells you which axes the accelerometer was found on.

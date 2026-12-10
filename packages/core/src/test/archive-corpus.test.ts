@@ -10,7 +10,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { archiveLines, archiveReport, type ArchiveDest, type ArchiveLine } from '../archivecontent';
+import { archiveLines, archivePackages, archiveReport, withProposals, type ArchiveDest, type ArchiveLine } from '../archivecontent';
 import { scriptFacts } from '../doctor';
 import { pathKey } from '../fileops';
 import type { PupCabinet } from '../puppack';
@@ -264,6 +264,60 @@ test('deux PuP-Packs pour une table : le plus complet gagne, l’autre dit pourq
   assert.deepEqual([forced[alt], forced[full]], ['pup', 'ignore']);
   everyChoiceApplies(c);
   fs.rmSync(c.root, { recursive: true });
+});
+
+/** Le Pack 2D de Dark Princess, tel que le créateur le livre (le Pack VR : archives-corpus-reel.ts). */
+function darkPrincess2D(dir: string): void {
+  build(dir, {
+    'Tables/DarkPrincess.vpx': 'vpx 2D',
+    'Tables/DarkPrincess.directb2s': 'b2s',
+    'Backglass-decoratif/DarkPrincess.directb2s': 'b2s décoratif',
+    'Options/2-ecrans/screens.pup': undefined,
+    'Tables/music/theme.mp3': 'mp3',
+    'Tables/pupvideos/darkprincess_e312/screens.pup': undefined,
+    'Tables/pupvideos/darkprincess_e312/playlists.pup': 'playlists',
+    'Tables/pupvideos/darkprincess_e312/triggers.pup': 'triggers',
+    'Tables/pupvideos/darkprincess_e312/scenes/attract.mp4': 'mp4',
+  });
+}
+
+// Le 10/12/2026, sur une borne d'essai, l'écran « Contenu de l'archive » a semblé perdu pour une table déjà installée :
+// le fichier reçu était un .vpx seul de la même page. Toute archive à plusieurs éléments ouvre
+// l'écran, que la table existe déjà ou non, par chaque entrée (téléchargement ou glisser-déposer :
+// rien ; Parties du jeu, Téléchargements « ajouter à la table », réception : la table visée ;
+// catalogue : son jeu VPS) ; son .vpx y est une ligne, jamais un remplacement direct.
+test('Pack 2D et Pack VR reçus pour une table installée : l’écran du contenu, par chaque entrée', () => {
+  for (const [label, fill] of [
+    ['DarkPrincess - Pack 2D.zip', darkPrincess2D],
+    [DARK_PRINCESS_VR.label, (dir: string) => unpack(DARK_PRINCESS_VR, dir)],
+  ] as const) {
+    const first = setup(label, fill, { pack: 'darkprincess_e312', cabinet: CABINET_2 });
+    const installed = first.plan().tables[0]!;
+    applyImport(installed, { trashDir: path.join(first.root, 'trash'), cleanupRoots: [path.join(first.root, 'staging')] });
+    const existing = [{ folder: installed.folder, title: 'Dark Princess', roms: [], pupNames: ['darkprincess_e312'], vpsId: 'Ezm1deQ6' }];
+    const entries: Record<string, Partial<PlanOptions>> = {
+      'téléchargement, glisser-déposer': {},
+      'Parties du jeu, Téléchargements, réception': { target: installed.folder },
+      catalogue: { target: installed.folder, vpsGame: 'Ezm1deQ6' },
+      'catalogue sans table visée': { vpsGame: 'Ezm1deQ6' },
+    };
+    for (const [entry, opts] of Object.entries(entries)) {
+      const again = setup(label, fill, { pack: 'darkprincess_e312', cabinet: CABINET_2, existing, ...opts });
+      const plan = again.plan();
+      assert.equal(archivePackages(plan).length, 1, `${label}, ${entry} : pas d'écran du contenu`);
+      const auto = withProposals(plan, undefined, (assignments) => again.plan(assignments));
+      const vpx = auto.lines?.find((l) => /\.vpx$/i.test(l.name));
+      assert.ok(vpx, `${label}, ${entry} : le .vpx n'est pas une ligne de l'écran`);
+      assert.ok(vpx.choices.includes('table') && vpx.choices.includes('ignore'), `${label}, ${entry} : ${vpx.choices.join(', ')}`);
+      assert.ok((auto.lines?.length ?? 0) >= 3, `${label}, ${entry} : ${auto.lines?.length} ligne(s)`);
+      fs.rmSync(again.root, { recursive: true });
+    }
+    fs.rmSync(first.root, { recursive: true });
+  }
+  // Un .vpx seul (le cas du 10/12/2026) : rien à trier, pas d'écran.
+  const lone = setup('DarkPrincess - VR-v2.1.vpx', (dir) => build(dir, { 'DarkPrincess - VR-v2.1.vpx': 'vpx' }));
+  assert.deepEqual(archivePackages(planImport([{ path: path.join(lone.staging, 'DarkPrincess - VR-v2.1.vpx'), mode: 'copy' }], { tablesDir: path.join(lone.root, 'tables') })), []);
+  fs.rmSync(lone.root, { recursive: true });
 });
 
 test('relevé pour le journal : choix contraires et éléments sans place', () => {

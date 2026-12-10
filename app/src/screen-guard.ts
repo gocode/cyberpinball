@@ -662,8 +662,19 @@ function formatTitles(titles: string[]): string {
  * bureau entre les deux : le nouveau processus ouvre ses voiles puis ses fenêtres
  * par-dessus celles de l'ancien, qui ne se ferme qu'ensuite.
  */
+let relaunchHook: (() => void) | undefined;
+/** Appelé juste avant toute relance interne (langue, assistant, retour du bureau…) : les statistiques n'y comptent pas un lancement. */
+export function onRelaunch(hook: () => void): void {
+  relaunchHook = hook;
+}
+
 export function relaunchCovered(args: string[]): void {
   if (relaunching) return;
+  try {
+    relaunchHook?.();
+  } catch {
+    /* un compteur ne bloque jamais une relance */
+  }
   // Borne dédiée : le processus que surveille Shell Launcher ne passe pas le relais à un autre
   // (hors surveillance) ; il se ferme et Shell Launcher le relance avec ces arguments.
   if (relaunchThroughShellLauncher(args)) return;
