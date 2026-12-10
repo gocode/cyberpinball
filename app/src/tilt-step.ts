@@ -45,6 +45,8 @@ import {
   proposedTilt,
   setPlumbShape,
   setPlumbThreshold,
+  NUDGE_PAIRS,
+  nudgeTestProgress,
   startNudgeTest,
   startPlumb,
   stepNudgeGain,
@@ -143,7 +145,7 @@ export function startTiltStep(saved: CabinetTilt | undefined, ini: string, butto
     bobContacts: 0,
   };
   applyGain(step);
-  if (step.nudge && !step.nudge.tested) step.test = startNudgeTest();
+  if (step.nudge && !step.nudge.tested) step.test = newTest(step.nudge);
   return step;
 }
 
@@ -175,7 +177,7 @@ function setSensor(step: TiltStep, nudge: CabinetAnalog['nudge']): void {
   if (nudge) applyGain(step);
   else setPlumbShape(step.sim, undefined, undefined);
   // Une carte jamais testée : le test des coups démarre seul (axes, sens et force se règlent sur ses coups).
-  step.test = nudge && !nudge.tested ? startNudgeTest() : undefined;
+  step.test = nudge && !nudge.tested ? newTest(nudge) : undefined;
   delete step.outcome;
   delete step.retry;
   if (step.editing === 'gain' && !nudge) step.editing = undefined;
@@ -279,7 +281,7 @@ function choose(step: TiltStep, choice: TiltRow | TiltAction): TiltOutcome {
     case 'test':
       // En cours : valider l'arrête ; sinon il recommence (de nouveaux coups, une nouvelle mesure).
       if (step.test) delete step.test;
-      else if (step.nudge) step.test = startNudgeTest();
+      else if (step.nudge) step.test = newTest(step.nudge);
       delete step.retry;
       return 'stay';
   }
@@ -296,6 +298,11 @@ function setThreshold(step: TiltStep, value: number): void {
 }
 
 /** Accéléromètre tel qu'on le lit maintenant ; undefined s'il n'est pas réglé ou pas branché. */
+/** Test des coups neuf : la paire réglée, et les autres paires d'axes de la carte (RX/RY) surveillées en même temps. */
+function newTest(sensor: { x: number; y: number }): NudgeTest {
+  return startNudgeTest(NUDGE_PAIRS.filter(([x, y]) => x !== sensor.x || y !== sensor.y));
+}
+
 function nudgeAxes(step: TiltStep): { x: number; y: number } | undefined {
   const n = step.nudge;
   const values = n && step.readings.find((r) => r.device === n.device)?.values;
@@ -311,16 +318,18 @@ function nudgeAxes(step: TiltStep): { x: number; y: number } | undefined {
 function runTest(step: TiltStep, axes: { x: number; y: number } | undefined, now: number): void {
   const n = step.nudge;
   if (!step.test || !n) return;
-  step.test = feedNudgeTest(step.test, axes, now);
-  if (step.test.step !== 'done') return;
+  step.test = feedNudgeTest(step.test, axes, now, step.readings.find((r) => r.device === n.device)?.values);
+  if (nudgeTestProgress(step.test).step !== 'done') return;
   const result = nudgeTestResult(step.test, step.strength);
   if (!result) {
     // Trois coups qui ne dessinent pas un côté et un avant : on recommence, sans rien changer.
-    step.test = startNudgeTest();
+    step.test = newTest(n);
     step.retry = true;
     return;
   }
   const o = result.orientation;
+  // Les coups ont bougé d'autres axes que ceux réglés (RX/RY) : l'accéléromètre est là.
+  if (result.pair) [n.x, n.y] = result.pair;
   [n.x, n.y] = o.swap ? [n.y, n.x] : [n.x, n.y];
   if (o.invertX) n.invertX = true;
   else delete n.invertX;
@@ -334,15 +343,21 @@ function runTest(step: TiltStep, axes: { x: number; y: number } | undefined, now
   delete step.retry;
 }
 
+/** Nom des axes d'une paire : « X/Y », « RX/RY »… */
+function pairName(pair: [number, number]): string {
+  const names = ['X', 'Y', 'Z', 'RX', 'RY', 'RZ'];
+  return pair.map((i) => names[i] ?? String(i + 1)).join('/');
+}
+
 /** Ce que le test fait changer, pour l'écran : « côté et avant échangés », « sens du côté inversé »… */
-function orientationText(o: NudgeOrientation): string {
-  const parts = [...(o.swap ? [t('côté et avant échangés')] : []), ...(o.invertX ? [t('sens du côté inversé')] : []), ...(o.invertY ? [t('sens de l’avant inversé')] : [])];
+function orientationText(o: NudgeOrientation, pair?: [number, number]): string {
+  const parts = [...(pair ? [t('accéléromètre trouvé sur les axes {axes}, que les coups ont fait bouger à la place de ceux réglés', { axes: pairName(pair) })] : []), ...(o.swap ? [t('côté et avant échangés')] : []), ...(o.invertX ? [t('sens du côté inversé')] : []), ...(o.invertY ? [t('sens de l’avant inversé')] : [])];
   return parts.length ? parts.join(', ') : t('sens des axes déjà corrects');
 }
 
 /** Coup attendu et défaut du précédent, pour la consigne. */
 function testPrompt(test: NudgeTest): string {
-  switch (test.step) {
+  switch (nudgeTestProgress(test).step) {
     case 'left':
       return t('Test 1 sur 3 : tape sur le côté gauche de la caisse, un coup franc.');
     case 'right':
@@ -362,7 +377,7 @@ const PROBLEM_TEXT: Record<TapProblem, () => string> = {
 /** Lecture des axes : la simulation avance du temps écoulé. Vrai si l'écran change. */
 export function tiltTick(step: TiltStep, readings: AxisReading[], now: number): boolean {
   // L'écran change avec le balancier, la bille, la plus forte secousse lue (au pour cent près) ou le test.
-  const shown = () => JSON.stringify([plumb(step, now), Math.round(rawPeak(step) * 100), step.test?.step, step.test?.problem, step.retry, Boolean(step.outcome), step.nudge?.tested]);
+  const shown = () => JSON.stringify([plumb(step, now), Math.round(rawPeak(step) * 100), step.test && nudgeTestProgress(step.test), step.retry, Boolean(step.outcome), step.nudge?.tested]);
   const before = shown();
   step.readings = readings;
   // Pas d'accéléromètre réglé, ni éteint à la main : celui du premier Pinscape lu, même sans lanceur analogique.
@@ -445,7 +460,7 @@ function rowValue(step: TiltStep, row: TiltRow): string {
       return step.editing === 'gain' ? `◀ ${gain} ▶` : gain;
     }
     case 'test':
-      if (step.test) return step.test.step === 'done' ? t('Fait') : t('En cours : {n} sur 3', { n: ['left', 'right', 'front'].indexOf(step.test.step) + 1 });
+      if (step.test) return nudgeTestProgress(step.test).step === 'done' ? t('Fait') : t('En cours : {n} sur 3', { n: ['left', 'right', 'front'].indexOf(nudgeTestProgress(step.test).step) + 1 });
       return step.nudge?.tested ? t('Fait · refaire') : t('À faire');
     case 'sensor': {
       const n = step.nudge;
@@ -529,14 +544,14 @@ export function tiltView(step: TiltStep, saveLabel: string, keys: TiltViewKeys, 
       ? testPrompt(step.test)
       : step.nudge
         ? step.outcome
-          ? t('Test fait : {what}. Tape encore sur la borne pour voir la bille bouger, puis enregistre.', { what: orientationText(step.outcome.orientation) })
+          ? t('Test fait : {what}. Tape encore sur la borne pour voir la bille bouger, puis enregistre.', { what: orientationText(step.outcome.orientation, step.outcome.pair) })
           : t('Tape sur la borne : la bille montre la force de ton nudge, l’anneau le seuil du tilt.')
         : step.tilt.mode === 'bob'
         ? t('Fais toucher l’anneau au balancier de la borne pour l’essayer, puis enregistre.')
         : t('Choisis le tilt, puis enregistre.'),
     details: rowHelp(step, selected),
-    notice: step.test?.problem
-      ? PROBLEM_TEXT[step.test.problem]()
+    notice: step.test && nudgeTestProgress(step.test).problem
+      ? PROBLEM_TEXT[nudgeTestProgress(step.test).problem!]()
       : step.retry
         ? t('Les trois coups ne donnent pas un côté et un avant clairs : recommence, bien droit, à gauche, à droite puis de face.')
         : step.outcome?.gain.weak

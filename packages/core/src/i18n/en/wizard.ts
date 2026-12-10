@@ -912,6 +912,8 @@ export const messages: Record<string, string> = {
   'L’accéléromètre de la carte détecte les nudges. Le sens des axes et la force se règlent par le test des coups, à l’étape « Nudge et tilt ».':
     'The board’s accelerometer picks up nudges. The axis directions and the strength are set by the taps test, at the “Nudge and tilt” step.',
   'Dernier tir : force {n} % (vitesse mesurée par la carte)': 'Last shot: strength {n}% (speed measured by the board)',
+  'accéléromètre trouvé sur les axes {axes}, que les coups ont fait bouger à la place de ceux réglés':
+    'accelerometer found on axes {axes}, which moved during the taps instead of the configured ones',
   'côté et avant échangés': 'side and front swapped',
   'sens du côté inversé': 'side direction reversed',
   'sens de l’avant inversé': 'front direction reversed',

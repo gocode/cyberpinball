@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.43 · 2026-12-10
+
+- Nudge et tilt : si l'accéléromètre de ta carte est sur les axes RX/RY au lieu de X/Y (c'est le cas de certains Pinscape), le test des coups le trouve tout seul : tape à gauche, à droite puis de face, et l'assistant règle les bons axes, leur sens et la force. Plus besoin de corriger `Mapping.Nudge0` à la main dans VPinballX.ini. L'axe du lanceur n'est jamais pris, et l'écran te dit sur quels axes l'accéléromètre a été trouvé.
+
 ### 0.2.7-essai.42 · 2026-12-10
 
 - Statistiques d'usage : une partie de moins de 30 secondes n'est plus comptée comme jouée (ni partie, ni joueur, ni table), pour ne plus gonfler les chiffres avec des lancements ratés.

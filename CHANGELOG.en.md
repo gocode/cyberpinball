@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.43 · 2026-12-10
+
+- Nudge and tilt: if your board's accelerometer is on the RX/RY axes instead of X/Y (some Pinscape setups), the taps test now finds it by itself: tap left, right, then front, and the wizard sets the right axes, their direction and the strength. No more editing `Mapping.Nudge0` by hand in VPinballX.ini. The plunger axis is never picked, and the screen tells you which axes the accelerometer was found on.
+
 ### 0.2.7-essai.42 · 2026-12-10
 
 - Usage statistics: a game shorter than 30 seconds is no longer counted as played (no game, player or table), so failed launches stop inflating the figures.

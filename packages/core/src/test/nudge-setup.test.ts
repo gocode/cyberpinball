@@ -7,6 +7,7 @@ import {
   feedNudgeTest,
   feedTapWatch,
   NUDGE_TARGET,
+  nudgeTestProgress,
   nudgeTestResult,
   orientationFromTaps,
   startNudgeTest,
@@ -154,4 +155,56 @@ test('force : réglée pour que le coup moyen soit nettement au-dessus du planch
   // La force de la secousse (Strength de VPX) entre dans le calcul.
   assert.ok(calibrateGain([0.1, 0.1, 0.1], 2).gain < calibrateGain([0.1, 0.1, 0.1], 1).gain);
   assert.equal(Math.round(nudgeFloor(2) * 100), 10);
+});
+
+/** Les trois coups lus sur une carte à six axes : la paire réglée (axes 0 et 1) et toutes les valeurs. */
+function playBoard(alts: readonly (readonly [number, number])[], motion: (peak: [number, number]) => number[], peaks: [number, number][], plunger = 0): NudgeTest {
+  let test = startNudgeTest(alts);
+  let t = 0;
+  const frames = [0, 0, 0.5, 1, 0.3, 0, 0];
+  for (const peak of peaks) {
+    for (const k of [...frames, ...Array(60).fill(0)] as number[]) {
+      const values = motion([peak[0] * k, peak[1] * k]);
+      values[2] = plunger;
+      test = feedNudgeTest(test, { x: values[0]!, y: values[1]! }, t, values);
+      t += 10;
+    }
+  }
+  return test;
+}
+
+test('test des coups : un accéléromètre sur RX/RY est trouvé quand X/Y ne bouge pas', () => {
+  const rxry = ([x, y]: [number, number]) => [0, 0, 0, x, y, 0];
+  const done = playBoard([[3, 4]], rxry, [[0.3, 0], [-0.3, 0], [0, -0.4]]);
+  assert.equal(nudgeTestProgress(done).step, 'done');
+  const result = nudgeTestResult(done)!;
+  assert.deepEqual(result.pair, [3, 4]);
+  assert.deepEqual(result.orientation, { swap: false, invertX: false, invertY: false });
+});
+
+test('test des coups : RX/RY tournés (côté sur RY) sont trouvés, échange compris', () => {
+  const rxry = ([x, y]: [number, number]) => [0, 0, 0, x, y, 0];
+  const done = playBoard([[3, 4]], rxry, [[0, 0.3], [0, -0.3], [-0.4, 0]]);
+  const result = nudgeTestResult(done)!;
+  assert.deepEqual(result.pair, [3, 4]);
+  assert.equal(result.orientation.swap, true);
+});
+
+test('test des coups : le lanceur (axe Z) qui bouge n’est jamais pris pour l’accéléromètre', () => {
+  // Seul l’axe 2 bouge, très fort : aucune paire (0/1, 3/4) ne le lit.
+  let test = startNudgeTest([[3, 4]]);
+  for (let i = 0; i < 400; i++) {
+    const z = Math.sin(i / 3) * 0.8;
+    test = feedNudgeTest(test, { x: 0, y: 0 }, i * 10, [0, 0, z, 0, 0, z]);
+  }
+  assert.equal(nudgeTestProgress(test).step, 'left');
+  assert.equal(nudgeTestResult(test), undefined);
+});
+
+test('test des coups : l’accéléromètre sur X/Y ne change pas, même avec RX/RY immobiles', () => {
+  const xy = ([x, y]: [number, number]) => [x, y, 0, 0, 0, 0];
+  const done = playBoard([[3, 4]], xy, [[0.3, 0], [-0.3, 0], [0, -0.4]]);
+  const result = nudgeTestResult(done)!;
+  assert.equal(result.pair, undefined);
+  assert.deepEqual(result.orientation, { swap: false, invertX: false, invertY: false });
 });
