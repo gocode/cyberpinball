@@ -24,6 +24,8 @@ import {
   type WaitItem,
   type DownloadJob,
   type CompanionReport,
+  type ArchiveDest,
+  type ArchiveLine,
   type ImportLinks,
   type SourceFiles,
   type ImportSpace,
@@ -828,6 +830,12 @@ export type Screen =
       pupChoices: Map<string, string>;
       /** Un autre .vpx d'un jeu installé, par table (VersionQuestion.key) : à part, ou à la place d'un autre. */
       versionChoices: Map<string, VersionChoice>;
+      /**
+       * Contenu de l'archive (archive-contenu.ts) : destination de chaque élément, par chemin
+       * (pathKey), choisie à l'écran ou proposée d'office ; `archive`, les lignes du dernier plan.
+       */
+      assignments?: Map<string, ArchiveDest>;
+      archive?: ArchiveLine[];
       /** Écrans de la borne, pour l'option des PuP-Packs. */
       cabinet?: PupCabinet;
       /** Version gardée par ROM (RomImport.key) : empreinte du contenu choisi. */

@@ -55,6 +55,7 @@ import {
   enablePupSwitch,
   expectedPackNames,
   findPackRoot,
+  packInTableArchive,
   isPlaceholderPackName,
   isVisible,
   packDrawsDmd,
@@ -119,6 +120,7 @@ import { otherVpxFor, otherVpxLabel, tableTooNew, vpxSharedInfo, tooNewAdvice, t
 import { describeRenames, describeTrims, emptyPlayedPlaylists, missingPackFiles, packCoverage, packFileFixes, packMostlyMissing, type PackFileFixes } from './pupfiles';
 import { activePacks, disabledPacks, isPupFolderName, packsOfTable, PUP_DISABLED_FOLDER, PUP_FOLDER, pupVideosDir } from './pupdisabled';
 import { ratioLabel } from './zones';
+import { rescueAroundPack } from './packrescue';
 import { tableHasVrRoom } from './vr';
 import { isFactoryRomVolume, isLowRomVolume, romVolumeText, type RomVolumeStatus } from './romvolume';
 
@@ -2493,22 +2495,25 @@ function checkPup(entry: TableEntry, context: DoctorContext, override?: Override
   const nested = new Set<string>();
   for (const pack of packs) {
     const dir = path.join(pupvideos, pack);
-    const root = findPackRoot(dir);
+    // The archive of a table copied whole into pupvideos\<pack>: its pack is in its own pupvideos\.
+    const root = findPackRoot(dir) ?? packInTableArchive(dir);
     if (!root || samePathCI(root, dir)) continue;
     nested.add(pack);
     const tmp = `${dir}.cyberpinball-${process.pid}`;
+    // The archive of a table copied whole: its backglass, music, DMD folder and display variants
+    // are taken back before the rest goes to the recycle bin.
+    const rescue = rescueAroundPack(dir, root, folder, tmp);
+    const where = path.relative(pupvideos, root);
     findings.push({
       code: 'pupNested',
       severity: 'warning',
       title: t('PuP-Pack rangé un dossier trop bas'),
-      detail: t('Le plugin PUP lit screens.pup à la racine de pupvideos\\{pack} ; le pack est dans « {where} ».', { pack, where: path.relative(pupvideos, root) }),
+      detail: rescue.rescued.length
+        ? t('Le plugin PUP lit screens.pup à la racine de pupvideos\\{pack} ; le pack est dans « {where} ». Repris avant de jeter le reste : {list}.', { pack, where, list: formatList(rescue.rescued) })
+        : t('Le plugin PUP lit screens.pup à la racine de pupvideos\\{pack} ; le pack est dans « {where} ».', { pack, where }),
       fix: {
         label: t('Remonter le pack dans pupvideos\\{pack}', { pack }),
-        ops: [
-          { op: 'move', from: root, to: tmp },
-          { op: 'trash', path: dir },
-          { op: 'move', from: tmp, to: dir },
-        ],
+        ops: [{ op: 'move', from: root, to: tmp }, ...rescue.ops, { op: 'trash', path: dir }, { op: 'move', from: tmp, to: dir }],
       },
     });
   }

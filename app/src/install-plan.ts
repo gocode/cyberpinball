@@ -17,6 +17,9 @@ import {
   installationCompanions,
   planImport,
   readVpxFileVersion,
+  withProposals,
+  type ArchiveDest,
+  type ArchiveLine,
   type CompanionReport,
   type ImportLinks,
   type ImportPlan,
@@ -62,6 +65,10 @@ export interface InstallPlanResult extends PlanCaches {
   links?: ImportLinks;
   space: ImportSpace;
   vpx: PlanVpxFacts;
+  /** Contenu de l'archive (archive-contenu.ts) : une ligne par élément, si une archive en a plusieurs. */
+  archive?: ArchiveLine[];
+  /** Destinations des éléments, choisies et proposées d'office. */
+  assignments?: Map<string, ArchiveDest>;
 }
 
 /** La place demandée par un plan déjà fait, revue avant de copier. */
@@ -83,7 +90,11 @@ export function computeInstallPlan(request: InstallPlanRequest): InstallPlanResu
     sources = found.sources;
     companions = found.reports;
   }
-  const plan = planImport(sources, { ...options, companions });
+  // Archive d'un créateur (table, PuP-Pack, frontons, musique…) : l'écran « Contenu de l'archive »
+  // (archive-contenu.ts) montre chaque élément ; ce qu'il propose de lui-même (table identique à
+  // celle installée : ignorée ; image en vrac : d'après son nom ou sa forme) est déjà dans le plan.
+  const proposals = withProposals(planImport(sources, { ...options, companions }), options.assignments, (assignments) => planImport(sources, { ...options, companions, assignments }));
+  const plan = proposals.plan;
   const links = importLinks(plan, linkScan);
   const space = importSpace(plan, { sizes, scan: linkScan });
   const formats = new Map(request.known.formats);
@@ -97,7 +108,7 @@ export function computeInstallPlan(request: InstallPlanRequest): InstallPlanResu
     const checked = checkOtherVpx(exe, undefined);
     versions.set(exe.toLowerCase(), checked.ok ? checked.version : undefined);
   }
-  return { sources, companions, plan, links, space, sizes, linkScan, vpx: { formats, versions } };
+  return { sources, companions, plan, links, space, sizes, linkScan, vpx: { formats, versions }, ...(proposals.lines ? { archive: proposals.lines } : {}), ...(proposals.assignments ? { assignments: proposals.assignments } : {}) };
 }
 
 export function runPlanJob(job: PlanJob): PlanJobResult {

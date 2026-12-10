@@ -15,6 +15,15 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.34 · 2026-12-10
+
+- Archives "tout-en-un" des créateurs (table, PuP-Pack, plusieurs backglasses, musique, dossier UltraDMD, options d'écrans livrés ensemble) : le PuP-Pack est enfin installé à la bonne place. Avant, toute l'archive pouvait finir dans le dossier du pack, et la table retombait sur UltraDMD sans PuP.
+- Nouvel écran "Contenu de l'archive" : dès qu'une archive contient plusieurs éléments (depuis Téléchargements, "Parties du jeu" ou le catalogue), tu vois chaque élément avec son aperçu et la place choisie pour lui. Start change la place (PuP-Pack, fronton, wheel, DMD, FullDMD, topper, plateau, musique, sons alternatifs, couleurs, ROM, POV, dossier UltraDMD ou FlexDMD, ou Ignorer), puis "Valider" installe tout d'un coup.
+- Plusieurs backglasses dans une archive : le décoratif est pris quand le PuP-Pack affiche les scores sur un FullDMD que ta borne a, sinon le principal ; tu peux changer ce choix.
+- Images en vrac sans nom parlant : leur forme dit où elles vont (carrée ou détourée : wheel, environ 4:1 : DMD, 4:3 ou 16:9 : fronton). Une table identique à celle déjà installée est proposée en "Ignorer".
+- Les options d'écrans livrées à part (un dossier avec seulement un screens.pup) deviennent des options du PuP-Pack, choisies selon ta borne.
+- Le diagnostic répare les PuP-Packs déjà installés de travers : il remonte le pack à sa place après avoir repris ce qui manquait à côté de la table (backglass, musique, dossier UltraDMD), sans rien écraser.
+
 ### 0.2.7-essai.33 · 2026-12-10
 
 - Jeux : six jeux de Feraswheel entrent au catalogue, jouables aux boutons de la borne : VP Precision Driving, VP Fallin Ballin, VP Stack Tower, VP Bakers Drop, VP Flappy Bird et Shifting Lanes. Ils sont gratuits ; Cyber Pinball ne les héberge pas : il les télécharge depuis la page de leur auteur sur itch.io (sans compte), vérifie leur empreinte, et affiche son nom et le lien de sa page sur chaque fiche.
