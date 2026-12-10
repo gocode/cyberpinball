@@ -155,8 +155,8 @@ export interface UsageDay {
  */
 export interface UsageLiveSent {
   day: string;
-  /** Premier envoi du jour parti : l'installation est comptée active aujourd'hui. */
-  j: boolean;
+  /** Jour UTC du dernier premier envoi parti : l'installation est comptée active ce jour UTC (celui où le service range l'envoi), une seule fois. */
+  jd: string;
   n: boolean;
   s: number;
   g: number;
@@ -242,8 +242,8 @@ export function usageWeekOf(day: string): string {
   return new Date(d.getTime() - back * 86_400_000).toISOString().slice(0, 10);
 }
 
-export function emptyUsageLive(day: string, n = false): UsageLiveSent {
-  return { day, j: false, n, s: 0, g: 0, pl: 0, tb: {} };
+export function emptyUsageLive(day: string, n = false, jd = ''): UsageLiveSent {
+  return { day, jd, n, s: 0, g: 0, pl: 0, tb: {} };
 }
 
 export function newUsageLog(day: string, fresh = false): UsageLog {
@@ -303,9 +303,8 @@ export function readUsageLog(raw: unknown, day: string): UsageLog {
     log.weeks[w] = { fn: Array.isArray(fn) ? fn.filter((f): f is string => typeof f === 'string' && (USAGE_FUNCTIONS as readonly string[]).includes(f)) : [] };
   }
   const lv = record(o.live);
-  log.live = emptyUsageLive(typeof lv.day === 'string' && USAGE_DAY.test(lv.day) ? lv.day : day, lv.n === true);
+  log.live = emptyUsageLive(typeof lv.day === 'string' && USAGE_DAY.test(lv.day) ? lv.day : day, lv.n === true, typeof lv.jd === 'string' && USAGE_DAY.test(lv.jd) ? lv.jd : '');
   if (log.live.day === (typeof lv.day === 'string' ? lv.day : '')) {
-    log.live.j = lv.j === true;
     log.live.s = count(lv.s, USAGE_LIMITS.sessions);
     log.live.g = count(lv.g, USAGE_LIMITS.games);
     log.live.pl = count(lv.pl, USAGE_LIMITS.players);
@@ -521,17 +520,22 @@ export interface UsageLive {
 
 /** Ce que le direct a déjà envoyé aujourd'hui (à zéro si le jour a changé). */
 function liveSentOf(log: UsageLog, today: string): UsageLiveSent {
-  return log.live.day === today ? log.live : emptyUsageLive(today, log.live.n);
+  return log.live.day === today ? log.live : emptyUsageLive(today, log.live.n, log.live.jd);
 }
 
 /** L'envoi du direct : la différence entre ce que la borne a compté aujourd'hui et ce qui est déjà parti. */
-export function buildUsageLive(log: UsageLog, ctx: { today: string; version: string }): UsageLive {
+/**
+ * `today` est le jour local de la borne (les compteurs du jour) ; `utc` le jour UTC, celui où le service range l'envoi : le premier
+ * envoi du jour (j) suit le jour UTC, sans quoi une installation pourrait compter deux fois dans un même jour UTC.
+ */
+export function buildUsageLive(log: UsageLog, ctx: { today: string; utc?: string; version: string }): UsageLive {
   const sent = liveSentOf(log, ctx.today);
   const d = log.days[ctx.today] ?? emptyUsageDay();
   const ev: UsageLiveEvent = {};
   if (USAGE_VERSION.test(ctx.version)) ev.v = ctx.version;
-  if (!sent.j) ev.j = 1;
-  if (log.fresh && !sent.n && log.since === ctx.today) ev.n = 1;
+  if (sent.jd !== (ctx.utc ?? ctx.today)) ev.j = 1;
+  // Installation neuve : annoncée une fois, avec son premier envoi (jamais plus de nouvelles que d'actives), le jour de sa naissance ou le suivant.
+  if (ev.j && log.fresh && !sent.n && Math.abs(Date.parse(`${log.since}T00:00:00Z`) - Date.parse(`${ctx.today}T00:00:00Z`)) <= 86_400_000) ev.n = 1;
   const s = Math.max(0, d.s - sent.s);
   const g = Math.max(0, d.g - sent.g);
   const pl = Math.max(0, d.players.length - sent.pl);
@@ -551,9 +555,9 @@ export function buildUsageLive(log: UsageLog, ctx: { today: string; version: str
 }
 
 /** Le service a reçu cet envoi : ce qu'il portait ne repart plus. */
-export function markUsageLiveSent(log: UsageLog, live: UsageLive, today: string): void {
+export function markUsageLiveSent(log: UsageLog, live: UsageLive, today: string, utc = today): void {
   const sent = { ...liveSentOf(log, today), tb: { ...liveSentOf(log, today).tb } };
-  if (live.ev.j) sent.j = true;
+  if (live.ev.j) sent.jd = utc;
   if (live.ev.n) sent.n = true;
   sent.s += live.ev.s ?? 0;
   sent.g += live.ev.g ?? 0;
@@ -572,7 +576,7 @@ export function checkUsageLive(raw: unknown): { ok: true; live: UsageLive } | { 
   const ev = raw.ev;
   if (!only(ev, ['v', 'j', 'n', 's', 'g', 'pl', 'tb'])) return bad('forme');
   if (ev.v !== undefined && (typeof ev.v !== 'string' || !USAGE_VERSION.test(ev.v))) return bad('version');
-  if ((ev.j !== undefined && ev.j !== 1) || (ev.n !== undefined && ev.n !== 1)) return bad('drapeau');
+  if ((ev.j !== undefined && ev.j !== 1) || (ev.n !== undefined && ev.n !== 1) || (ev.n && !ev.j)) return bad('drapeau');
   if ((ev.s !== undefined && !int(ev.s, USAGE_LIMITS.sessions)) || (ev.g !== undefined && !int(ev.g, USAGE_LIMITS.games)) || (ev.pl !== undefined && !int(ev.pl, USAGE_LIMITS.players))) return bad('compteur');
   if (ev.tb !== undefined) {
     if (!isObj(ev.tb) || Object.keys(ev.tb).length > USAGE_LIMITS.tables) return bad('tables');

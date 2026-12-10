@@ -217,17 +217,21 @@ CREATE TABLE IF NOT EXISTS stats_presence (
   n INTEGER NOT NULL,
   PRIMARY KEY (m, country, ver)
 );
--- stats_direct : les différences envoyées par les bornes, additionnées par heure (UTC) et par pays : premier envoi
--- du jour de chaque installation (j), installations neuves (n), lancements, parties, profils nouveaux. Purge à 3 jours.
-CREATE TABLE IF NOT EXISTS stats_direct (
-  h INTEGER NOT NULL,
+-- stats_jour : la source UNIQUE des connexions, installations actives, nouvelles, parties, joueurs, pays et versions
+-- par jour. Les différences envoyées par les bornes s'additionnent par jour UTC, pays et version : premier envoi du jour
+-- de chaque installation (j), installations neuves (n), lancements (s), parties (g), profils nouveaux (pl). Aucun
+-- identifiant, une ligne par jour, pays et version. Purge à 13 mois, comme les lots. (L'ancienne stats_direct, par heure,
+-- n'est plus lue ni écrite.)
+CREATE TABLE IF NOT EXISTS stats_jour (
+  d TEXT NOT NULL,
   country TEXT NOT NULL,
+  ver TEXT NOT NULL,
   j INTEGER NOT NULL DEFAULT 0,
   n INTEGER NOT NULL DEFAULT 0,
   s INTEGER NOT NULL DEFAULT 0,
   g INTEGER NOT NULL DEFAULT 0,
   pl INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (h, country)
+  PRIMARY KEY (d, country, ver)
 );
 CREATE TABLE IF NOT EXISTS stats_direct_tables (
   h INTEGER NOT NULL,
