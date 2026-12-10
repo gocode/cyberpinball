@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.41 · 2026-12-10
+
+- Console d'administration, statistiques : une seule source par chiffre. Les courbes et le bandeau "En ce moment" lisent les mêmes compteurs agrégés par jour (jour UTC, gardés 13 mois), donc plus de double compte ni de courbes qui se contredisent ; un avertissement s'affiche si deux cartes se contredisent. Les courbes deviennent des barres par jour, les graduations sont entières, les versions sont empilées (même sur un seul jour), les noms trop longs ont une bulle au survol.
+- Statistiques d'usage : seule l'appli installée (ou lancée avec un relais explicite) envoie des signaux ; une borne lancée depuis les sources ou en essai n'envoie plus rien.
+
 ### 0.2.7-essai.40 · 2026-12-10
 
 - Archives de créateurs : chaque élément est reconnu à son contenu, où qu'il soit rangé. Un dossier qui n'est pas lui-même un élément est ouvert, jamais pris d'un bloc : dans un "Pack VR", "Options" donne la variante deux écrans du PuP-Pack et le backglass décoratif rangé dedans, et le vrai PuP-Pack, dans "Tables/pupvideos", est installé.

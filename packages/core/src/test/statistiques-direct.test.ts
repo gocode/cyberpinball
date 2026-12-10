@@ -126,14 +126,15 @@ interface Stats {
   game(game: { table: string; seconds: number; crashed: boolean }, profileId: string): void;
   sendLive(): Promise<string>;
   setOption(name: 'tables', value: boolean): void;
+  flush(): void;
   snapshot(): UsageLog;
 }
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { createUsageStats } = require(path.join(REPO_ROOT, 'app', 'dist', 'statistiques.js')) as {
-  createUsageStats(o: { file: string; version: string; fresh: boolean; hardware: () => UsageHardware; origin: string; fetch: typeof fetch; now: () => number; timers: boolean }): Stats;
+  createUsageStats(o: { file: string; version: string; fresh: boolean; hardware: () => UsageHardware; origin: string; fetch: typeof fetch; now: () => number; timers: boolean; network?: boolean }): Stats;
 };
 
-function borne() {
+function borne(options: { network?: boolean } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-direct-'));
   const calls: { url: string; body: string }[] = [];
   const fake = { reach: true, status: 204 };
@@ -143,7 +144,7 @@ function borne() {
     return { ok: fake.status < 300, status: fake.status };
   }) as unknown as typeof fetch;
   const clock = { now: NOW };
-  const stats = createUsageStats({ file: path.join(dir, 'statistiques.json'), version: VERSION, fresh: true, hardware: () => ({ scr: 1, mode: 'bureau', vr: false, lang: 'fr' }), origin: 'https://exemple.test', fetch: fetchFake, now: () => clock.now, timers: false });
+  const stats = createUsageStats({ file: path.join(dir, 'statistiques.json'), version: VERSION, fresh: true, hardware: () => ({ scr: 1, mode: 'bureau', vr: false, lang: 'fr' }), origin: 'https://exemple.test', fetch: fetchFake, now: () => clock.now, timers: false, ...options });
   return { stats, calls, fake, clock, dir };
 }
 
@@ -223,9 +224,9 @@ function service() {
     if (country) Object.defineProperty(request, 'cf', { value: { country } });
     return w.default.fetch(request, env, {}, now);
   };
-  const board = async (now: number, depuis?: number, sign = true) => {
+  const board = async (now: number, sign = true) => {
     const w = await loadWorker();
-    const target = `/api/admin/statistiques/maintenant${depuis === undefined ? '' : `?depuis=${depuis}`}`;
+    const target = '/api/admin/statistiques/maintenant';
     const date = String(now);
     const hash = crypto.createHash('sha256').update('').digest('hex');
     const sig = crypto.sign(null, Buffer.from(`${w.ADMIN_PREFIX}GET\n${target}\n${date}\n${hash}`, 'utf8'), privateKey).toString('base64');
@@ -260,7 +261,7 @@ test('le service compte les connectés des dernières minutes (fenêtre = cadenc
   assert.equal(d.versions.find((v) => v.version === VERSION)?.n, 4);
 });
 
-test('les différences s’additionnent depuis minuit : installations, nouvelles, reviennent, parties, tables', async () => {
+test('les différences s’additionnent sur le jour UTC : installations, nouvelles, reviennent, parties, tables', async () => {
   const s = service();
   const log = playedLog();
   await s.beat(buildUsageLive(log, { today: DAY, version: VERSION }), 'FR', NOW - 3 * HOUR);
@@ -269,7 +270,7 @@ test('les différences s’additionnent depuis minuit : installations, nouvelles
   noteUsageGame(other, DAY, { table: TABLE, seconds: 300, crashed: false, player: 'dddddddd' });
   await s.beat(buildUsageLive(other, { today: DAY, version: VERSION }), 'US', NOW - HOUR);
   await s.beat(buildUsageLive(other, { today: DAY, version: VERSION }), 'US', NOW - 2 * HOUR); // le même jour, relu : ses drapeaux comptent encore (un autre envoi du même jour s'additionne)
-  const r = await s.board(NOW, NOW - 4 * HOUR);
+  const r = await s.board(NOW);
   const d = (await r.json()) as { connectes: number; jour: { lancements: number; installations: number; nouvelles: number; revenantes: number; parties: number; joueurs: number; pays: { pays: string; n: number }[]; tables: { nom: string; parties: number; minutes: number }[] } };
   assert.equal(d.jour.nouvelles, 1);
   assert.equal(d.jour.installations, 3);
@@ -277,10 +278,19 @@ test('les différences s’additionnent depuis minuit : installations, nouvelles
   assert.equal(d.jour.parties, 4);
   assert.equal(d.jour.tables[0]!.nom, TABLE);
   assert.equal(d.jour.tables[0]!.parties, 4);
-  const avant = (await (await s.board(NOW, NOW - 90 * MIN)).json()) as typeof d;
-  assert.equal(avant.jour.parties, 1, 'seulement ce qui est arrivé depuis l’heure demandée');
-  const direct = await s.rows('SELECT * FROM stats_direct');
-  assert.deepEqual(Object.keys(direct[0]!).sort(), ['country', 'g', 'h', 'j', 'n', 'pl', 's'], 'aucune colonne d’identifiant');
+  // Une seule source : les chiffres du bandeau sont les lignes du jour de stats_jour, celles que les courbes lisent.
+  const jours = await s.rows('SELECT * FROM stats_jour');
+  assert.deepEqual(Object.keys(jours[0]!).sort(), ['country', 'd', 'g', 'j', 'n', 'pl', 's', 'ver'], 'aucune colonne d’identifiant');
+  assert.ok(jours.every((j) => j.d === DAY), 'rangé par jour UTC');
+  const somme = (k: string) => jours.reduce((n, j) => n + Number(j[k]), 0);
+  assert.equal(somme('j'), d.jour.installations);
+  assert.equal(somme('n'), d.jour.nouvelles);
+  assert.equal(somme('g'), d.jour.parties);
+  assert.equal(somme('pl'), d.jour.joueurs);
+  assert.equal(somme('s'), d.jour.lancements);
+  assert.equal(d.jour.pays.reduce((n, p) => n + p.n, 0), d.jour.installations, 'somme par pays = total');
+  const ancien = await s.rows('SELECT * FROM stats_jour WHERE d < \'2026-12-10\'');
+  assert.equal(ancien.length, 0);
 });
 
 test('le quota d’écritures D1 est estimé d’après les battements du jour', async () => {
@@ -297,13 +307,49 @@ test('un envoi invalide est refusé et n’écrit rien ; la lecture exige la sig
   for (const raw of ['pas du json', { v: 2, ev: { id: 'abc' } }, { v: 3, ev: {} }, { v: 2, ev: { tb: { 'https://exemple.test/x': [1, 1] } } }, 'x'.repeat(5000)]) {
     assert.equal((await s.beat(raw, 'FR', NOW)).status, typeof raw === 'string' && raw.length > 4096 ? 413 : 400, JSON.stringify(raw).slice(0, 40));
   }
-  assert.equal((await s.rows('SELECT * FROM stats_presence')).length + (await s.rows('SELECT * FROM stats_direct')).length, 0);
-  assert.equal((await s.board(NOW, undefined, false)).status, 403);
+  assert.equal((await s.rows('SELECT * FROM stats_presence')).length + (await s.rows('SELECT * FROM stats_jour')).length, 0);
+  assert.equal((await s.board(NOW, false)).status, 403);
   await s.beat(liveOf({ v: VERSION, j: 1, g: 1, tb: { [TABLE]: [1, 1] } }), 'FR', NOW - 4 * 24 * HOUR);
   await s.beat(liveOf({ v: VERSION, j: 1, g: 1, tb: { [TABLE]: [1, 1] } }), 'FR', NOW - 10 * MIN);
   const w = await loadWorker();
   await w.default.scheduled({}, s.env, {}, NOW);
   assert.equal((await s.rows('SELECT * FROM stats_presence')).length, 1, 'un battement de moins d’un jour reste');
-  assert.equal((await s.rows('SELECT * FROM stats_direct')).length, 1);
+  assert.equal((await s.rows('SELECT * FROM stats_jour')).length, 2, 'les compteurs par jour se gardent 13 mois, pas un jour');
   assert.equal((await s.rows('SELECT * FROM stats_direct_tables')).length, 1);
+  await s.beat(liveOf({ v: VERSION, j: 1 }), 'FR', NOW - 420 * 24 * HOUR);
+  await w.default.scheduled({}, s.env, {}, NOW);
+  assert.equal((await s.rows('SELECT * FROM stats_jour')).length, 2, 'au-delà de 13 mois : purgé');
+});
+
+test('la règle du jour : le premier envoi se compte par jour UTC, deux jours locaux dans un même jour UTC ne comptent qu’une installation', () => {
+  const log = newUsageLog(DAY, false);
+  noteUsageLaunch(log, DAY, VERSION);
+  // Le jour local de la borne est « 2026-12-10 » ; il est 23 h UTC la veille pour une borne à l'est : le jour UTC est 2026-12-09.
+  const a = buildUsageLive(log, { today: DAY, utc: '2026-12-09', version: VERSION });
+  assert.equal(a.ev.j, 1);
+  markUsageLiveSent(log, a, DAY, '2026-12-09');
+  const encore = '2026-12-11';
+  noteUsageLaunch(log, encore, VERSION);
+  assert.equal(buildUsageLive(log, { today: encore, utc: '2026-12-09', version: VERSION }).ev.j, undefined, 'même jour UTC : déjà comptée');
+  assert.equal(buildUsageLive(log, { today: encore, utc: '2026-12-10', version: VERSION }).ev.j, 1, 'nouveau jour UTC : comptée de nouveau');
+  assert.equal(checkUsageLive({ v: 2, ev: { n: 1 } }).ok, false, 'une installation neuve sans « active » est incohérente');
+});
+
+test('la borne n’envoie rien hors d’une appli installée : réseau coupé, ni envoi, ni battement, ni lot', async () => {
+  const t = borne({ network: false });
+  try {
+    t.stats.start();
+    t.stats.game({ table: TABLE, seconds: 60, crashed: false }, 'p');
+    assert.equal(await t.stats.sendLive(), 'hors-ligne');
+    t.stats.flush();
+    assert.equal(t.calls.length, 0, 'aucun appel réseau');
+  } finally {
+    fs.rmSync(t.dir, { recursive: true, force: true });
+  }
+});
+
+test('frontend.ts ne laisse envoyer que l’appli empaquetée (ou un relais explicite)', () => {
+  const src = fs.readFileSync(path.join(REPO_ROOT, 'app/src/frontend.ts'), 'utf8');
+  assert.match(src, /app\.isPackaged \|\| Boolean\(process\.env\.CYBERPINBALL_RELAIS\)/);
+  assert.match(src, /network: usageNetwork/);
 });

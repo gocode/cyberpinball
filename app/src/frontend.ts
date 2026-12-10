@@ -2176,7 +2176,9 @@ function managedVpxHost(): ManagedHost | undefined {
 }
 const managedVpxPort = createManagedPort(managedVpxHost);
 
-// Statistiques d'usage anonymes (statistiques.ts) : actives par défaut, annoncées, coupables ; jamais pendant un essai hors écran.
+// Statistiques d'usage anonymes (statistiques.ts) : actives par défaut, annoncées, coupables. Elles ne partent que d'une appli
+// installée (empaquetée) ou d'un essai qui donne son propre relais : jamais d'un essai, d'une démonstration ni des sources.
+const usageNetwork = app.isPackaged || Boolean(process.env.CYBERPINBALL_RELAIS);
 const usage = createUsageStats({
   file: path.join(loc.dataDir, 'statistiques.json'),
   version: app.getVersion(),
@@ -2184,6 +2186,7 @@ const usage = createUsageStats({
   hardware: () => usageHardware({ cabinet: () => loadCabinet(loc.dataDir), vr: () => vrFront.vrMode === 'auto', gpu: () => loadTechFacts(loc.dataDir)?.pc?.gpus?.[0]?.name }),
   ...(process.env.CYBERPINBALL_RELAIS ? { origin: process.env.CYBERPINBALL_RELAIS } : {}),
   timers: !OFFSCREEN && process.env.CYBERPINBALL_RESEAU !== 'simule',
+  network: usageNetwork,
   log: (line) => console.log(line),
 });
 usage.start();

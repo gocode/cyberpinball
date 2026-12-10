@@ -71,6 +71,12 @@ export interface UsageStatsOptions {
   now?: () => number;
   /** Faux pendant les essais : aucun minuteur, aucun envoi tout seul. */
   timers?: boolean;
+  /**
+   * Faux : AUCUN envoi, même demandé (send, sendLive, sortie de l'appli). Seule une appli installée (empaquetée), ou un essai qui
+   * donne son propre relais (CYBERPINBALL_RELAIS), parle au vrai service : les essais, les démonstrations et l'appli lancée depuis
+   * les sources ne polluent jamais les statistiques. Vrai par défaut pour le module seul (ses essais passent un faux fetch).
+   */
+  network?: boolean;
   log?: (line: string) => void;
 }
 
@@ -83,10 +89,11 @@ interface State {
 
 export function createUsageStats(opts: UsageStatsOptions) {
   const origin = (opts.origin ?? RELAY_ORIGIN).replace(/\/+$/, '');
-  const doFetch = opts.fetch ?? fetch;
+  const network = opts.network ?? true;
+  const doFetch: typeof fetch = network ? (opts.fetch ?? fetch) : () => Promise.reject(new TypeError('réseau coupé : essai ou appli non installée')); // i18n-ignore : erreur interne, jamais affichée
   const now = opts.now ?? Date.now;
   const log = opts.log ?? (() => undefined);
-  const timers = opts.timers ?? true;
+  const timers = (opts.timers ?? true) && network;
   const today = () => usageDayOf(now());
 
   let state: State = load();
@@ -156,8 +163,9 @@ export function createUsageStats(opts: UsageStatsOptions) {
     if (liveBusy) return 'rien';
     liveBusy = true;
     const day = today();
+    const utc = new Date(now()).toISOString().slice(0, 10);
     try {
-      const live = buildUsageLive(state.log, { today: day, version: opts.version });
+      const live = buildUsageLive(state.log, { today: day, utc, version: opts.version });
       const ctl = new AbortController();
       const timeout = setTimeout(() => ctl.abort(), USAGE_TIMEOUT_MS);
       let ok = false;
@@ -172,7 +180,7 @@ export function createUsageStats(opts: UsageStatsOptions) {
         clearTimeout(timeout);
       }
       if (ok) {
-        markUsageLiveSent(state.log, live, day);
+        markUsageLiveSent(state.log, live, day, utc);
         touch();
         return 'envoye';
       }

@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.41 · 2026-12-10
+
+- Admin console, statistics: one source per figure. The charts and the "Right now" band read the same per-day counters (UTC day, kept 13 months), so no more double counting or charts that contradict each other; a warning appears when two cards contradict each other. Lines become per-day bars, axis ticks are whole numbers, versions are stacked (even for a single day), and long names have a hover tooltip.
+- Usage statistics: only the installed app (or one started with an explicit relay) sends signals; a cabinet started from the sources or in a test no longer sends anything.
+
 ### 0.2.7-essai.40 · 2026-12-10
 
 - Creator archives: each item is recognised from its content, wherever it is stored. A folder that isn't an item itself is opened, never taken as a block: in a "VR Pack", "Options" gives the PuP-Pack's two-screen variant and the decorative backglass stored inside it, and the real PuP-Pack, in "Tables/pupvideos", is installed.

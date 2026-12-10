@@ -42,13 +42,15 @@ interface StatsModule {
   STATS_FUNCTIONS: string[];
   STATS_LIMITS: Record<string, number>;
   checkBatch(raw: unknown, now: number): { ok: boolean; why?: string };
-  computeDashboard(input: { lots: unknown[]; cohorts: unknown[]; from: string; to: string; today: string }): {
+  computeDashboard(input: { lots: unknown[]; cohorts: unknown[]; jours?: unknown[]; from: string; to: string; today: string }): {
     retention: { cohorte: string; nouvelles: number; semaines: (number | null)[] }[];
-    jours: { d: string; installations: number; nouvelles: number }[];
+    jours: { d: string; installations: number; nouvelles: number; parties: number; joueurs: number }[];
     semaines: { w: string; actifs: number }[];
     couverture: Record<string, number>;
     totaux: Record<string, number | null>;
+    coherence: string[];
   };
+  coherence(input: { days: { d: string; installations: number; nouvelles: number; parties: number; joueurs: number; connexions: number }[]; countries: { installations: number; parties: number }[]; versions: Record<string, Record<string, number>> }): string[];
 }
 interface WorkerModule {
   default: { fetch(request: Request, env: unknown, ctx: unknown, now?: number): Promise<Response>; scheduled(event: unknown, env: unknown, ctx: unknown, now?: number): Promise<void> };
@@ -197,6 +199,8 @@ test('un pays inconnu n’est pas rangé', async () => {
 test('le tableau de bord exige la signature d’administration', async () => {
   const s = service();
   await post(s, sampleBatch());
+  // Les compteurs viennent du direct (stats_jour) : une installation active, nouvelle, deux joueurs, deux parties.
+  await s.d1.prepare("INSERT INTO stats_jour (d, country, ver, j, n, s, g, pl) VALUES ('2026-12-09', 'FR', '0.2.7-essai.32', 1, 1, 1, 2, 2)").bind().run();
   assert.equal((await s.adminGet('/api/admin/statistiques', false)).status, 403);
   const forged = await s.call('GET', '/api/admin/statistiques', undefined, { 'X-Retours-Date': String(NOW), 'X-Retours-Signature': Buffer.alloc(64, 1).toString('base64') });
   assert.equal(forged.status, 403);
@@ -209,7 +213,9 @@ test('le tableau de bord exige la signature d’administration', async () => {
     fonctions: { nom: string }[];
     materiel: { gpu: { valeur: string }[] };
     couverture: Record<string, number>;
+    coherence: string[];
   };
+  assert.deepEqual(board.coherence, [], 'des chiffres cohérents ne lèvent aucun avertissement');
   assert.equal(board.totaux.parties, 2);
   assert.equal(board.totaux.plantages, 1);
   assert.equal(board.totaux.nouvelles, 1);
@@ -266,7 +272,8 @@ test('la rétention se calcule par semaine de cohorte : actifs de la semaine sur
     lot('2026-11-16', { co }),
     lot('2026-12-07', { nw: true, co: '2026-12-07' }),
   ];
-  const board = stats.computeDashboard({ lots: cohorts, cohorts, from: '2026-11-01', to: '2026-12-10', today: '2026-12-10' });
+  const jours = [{ d: '2026-11-04', country: 'FR', ver: '', j: 2, n: 1, s: 2, g: 2, pl: 2 }];
+  const board = stats.computeDashboard({ lots: cohorts, cohorts, jours, from: '2026-11-01', to: '2026-12-10', today: '2026-12-10' });
   const c = board.retention.find((r) => r.cohorte === co)!;
   assert.equal(c.nouvelles, 3);
   assert.equal(c.semaines[0], 1);
@@ -276,7 +283,7 @@ test('la rétention se calcule par semaine de cohorte : actifs de la semaine sur
   const recent = board.retention.find((r) => r.cohorte === '2026-12-07')!;
   assert.equal(recent.semaines[0], null);
   assert.equal(recent.semaines[1], null);
-  // Installations du jour = lots du jour ; nouvelles = lots « nw ».
+  // Installations du jour et nouvelles : une seule source, le direct agrégé par jour (stats_jour), pas les lots.
   const nov4 = board.jours.find((d) => d.d === '2026-11-04')!;
   assert.equal(nov4.installations, 2);
   assert.equal(nov4.nouvelles, 1);
@@ -293,6 +300,11 @@ test('la répartition des versions vient du socle : comptée même sans l’opti
   const board = (stats.computeDashboard as unknown as (a: unknown) => { versions: { version: string; installations: number; plantages: number | null }[]; versionsJours: unknown[]; couverture: { technique: number } })({
     lots: [lot('2026-11-02', '0.2.6'), lot('2026-11-02', '0.2.6'), lot('2026-11-02', '0.2.7-essai.1', { u: 1, c: 2 }), lot('2026-11-03', '0.2.7-essai.1'), lot('2026-11-03', null)],
     cohorts: [],
+    jours: [
+      { d: '2026-11-02', country: 'FR', ver: '0.2.6', j: 2, n: 0, s: 2, g: 8, pl: 2 },
+      { d: '2026-11-02', country: 'FR', ver: '0.2.7-essai.1', j: 1, n: 0, s: 1, g: 4, pl: 1 },
+      { d: '2026-11-03', country: 'FR', ver: '0.2.7-essai.1', j: 1, n: 0, s: 1, g: 4, pl: 1 },
+    ],
     from: '2026-11-02',
     to: '2026-11-03',
     today: '2026-11-04',
@@ -308,4 +320,33 @@ test('la répartition des versions vient du socle : comptée même sans l’opti
     { d: '2026-11-03', n: { '0.2.7-essai.1': 1 } },
   ]);
   assert.equal(board.couverture.technique, 1, 'la couverture de la technique ne compte que les lots qui l’ont envoyée');
+});
+
+test('la cohérence : des chiffres justes ne disent rien, des chiffres contradictoires sont signalés', async () => {
+  const stats = await loadStats();
+  const jours = [
+    { d: '2026-12-08', country: 'FR', ver: '0.2.7-essai.1', j: 3, n: 1, s: 4, g: 9, pl: 3 },
+    { d: '2026-12-08', country: 'US', ver: '0.2.6', j: 2, n: 0, s: 2, g: 4, pl: 2 },
+    { d: '2026-12-09', country: 'FR', ver: '0.2.7-essai.1', j: 5, n: 2, s: 6, g: 10, pl: 4 },
+  ];
+  const board = stats.computeDashboard({ lots: [], cohorts: [], jours, from: '2026-12-08', to: '2026-12-09', today: '2026-12-10' });
+  assert.deepEqual(board.coherence, []);
+  const [a, b] = board.jours;
+  assert.equal(a!.installations, 5, 'deux pays, deux versions : additionnés une seule fois');
+  assert.equal(b!.installations, 5);
+  // Invariants : nouvelles <= actives, parties et joueurs vont ensemble, somme par pays = total.
+  for (const j of board.jours as { installations: number; nouvelles: number; parties: number; joueurs: number }[]) {
+    assert.ok(j.nouvelles <= j.installations);
+    assert.equal(j.parties > 0, j.joueurs > 0);
+  }
+  const days = (x: object) => [{ d: '2026-12-09', installations: 2, nouvelles: 1, parties: 4, joueurs: 2, connexions: 2, ...x }];
+  const countries = [{ installations: 2, parties: 4 }];
+  const bad = (x: object, c = countries, v: Record<string, Record<string, number>> = { '2026-12-09': { a: 2 } }) => stats.coherence({ days: days(x), countries: c, versions: v });
+  assert.deepEqual(bad({}), []);
+  assert.equal(bad({ nouvelles: 3 }).length, 1, 'plus de nouvelles que d’actives');
+  assert.ok(bad({ joueurs: 0 }).length >= 1, 'des parties sans joueur');
+  assert.ok(bad({ parties: 0 }).length >= 1, 'des joueurs sans partie');
+  assert.ok(bad({ installations: 0, nouvelles: 0 }).length >= 1, 'des parties sans installation active');
+  assert.ok(bad({}, [{ installations: 3, parties: 4 }]).length >= 1, 'somme par pays différente du total');
+  assert.ok(bad({}, countries, { '2026-12-09': { a: 1 } }).length >= 1, 'somme par version différente des installations');
 });
