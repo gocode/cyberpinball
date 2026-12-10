@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.37 · 2026-12-10
+
+- Nouveautés : une ligne présente les six jeux de Feraswheel ajoutés à la roue, avec son aperçu et un bouton "Essayer" qui ouvre Jeux. "Un échange avec l'équipe" sort de la liste pour la garder à 24.
+
 ### 0.2.7-essai.35 · 2026-12-10
 
 - Statistiques d'usage anonymes : Cyber Pinball compte désormais, sans te nommer et sans aucun identifiant (ni numéro d'installation, ni nom de profil, ni nom de PC, ni chemin), comment les bornes servent, pour savoir quoi améliorer. Toujours envoyé et non désactivable : un envoi par jour au plus, avec la date, le nombre de lancements, le nombre de parties, le nombre de profils actifs ce jour-là, les rubriques et menus ouverts (comptés), la version de Cyber Pinball et, pour une installation neuve, la semaine d'installation. Le pays est déduit par le service ; ton adresse IP n'est pas gardée.

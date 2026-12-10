@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.37 · 2026-12-10
+
+- What's new: a line presents the six Feraswheel games added to the wheel, with its preview and a "Try it" button that opens Games. "A conversation with the team" leaves the list to keep it at 24.
+
 ### 0.2.7-essai.35 · 2026-12-10
 
 - Anonymous usage statistics: Cyber Pinball now counts, without naming you and without any identifier (no installation number, profile name, PC name or path), how cabinets are used, to know what to improve. Always sent and cannot be turned off: at most one upload a day, with the date, the number of launches, the number of games, the number of profiles active that day, the sections and menus opened (counted), the Cyber Pinball version and, for a new installation, its installation week. The country is worked out by the service; your IP address is not kept.
