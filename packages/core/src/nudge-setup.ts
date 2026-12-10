@@ -182,21 +182,39 @@ export function calibrateGain(magnitudes: number[], strength = 1): GainChoice {
 // ---------------------------------------------------------------------------
 // Le test, pas à pas
 
-export interface NudgeTest {
-  /** Le coup attendu ; « done » une fois les trois reçus. */
+/** Le suivi d'une paire d'axes : où en sont ses coups. */
+interface PairTest {
   step: TapStep | 'done';
   watch: TapWatch;
   taps: Partial<Record<TapStep, Tap>>;
-  /** Défaut du dernier coup refusé (le pas ne change pas). */
   problem?: TapProblem;
 }
 
-export function startNudgeTest(): NudgeTest {
-  return { step: 'left', watch: startTapWatch(), taps: {} };
+/** Une autre paire d'axes de la carte que celle réglée (RX/RY quand l'accéléromètre est réglé sur X/Y), suivie en même temps. */
+export interface AltPair extends PairTest {
+  /** Indices des axes de la carte : le côté d'abord, puis l'avant. */
+  pair: [number, number];
 }
 
-/** Une lecture des axes de la carte (valeurs brutes de -1 à 1, sans inversion ni échange). */
-export function feedNudgeTest(test: NudgeTest, raw: { x: number; y: number } | undefined, now: number): NudgeTest {
+/** Paires d'axes essayées en plus de celle réglée : X/Y (0, 1) et RX/RY (3, 4). Jamais le lanceur (axe 2) ni sa vitesse (axe 5). */
+export const NUDGE_PAIRS: readonly (readonly [number, number])[] = [
+  [0, 1],
+  [3, 4],
+];
+
+export interface NudgeTest extends PairTest {
+  /** La paire réglée est suivie par les champs ci-dessus ; ceux-ci sont les autres, lues en même temps. */
+  alts: AltPair[];
+}
+
+const rank = (s: TapStep | 'done') => (s === 'done' ? TAP_STEPS.length : TAP_STEPS.indexOf(s));
+
+/** Test neuf ; `alts` : les indices des autres paires d'axes à surveiller (voir NUDGE_PAIRS). */
+export function startNudgeTest(alts: readonly (readonly [number, number])[] = []): NudgeTest {
+  return { step: 'left', watch: startTapWatch(), taps: {}, alts: alts.map((pair) => ({ pair: [pair[0], pair[1]], step: 'left', watch: startTapWatch(), taps: {} })) };
+}
+
+function feedPair<T extends PairTest>(test: T, raw: { x: number; y: number } | undefined, now: number): T {
   if (test.step === 'done') return test;
   const watch = feedTapWatch(test.watch, raw, now);
   if (watch.count === test.watch.count || !watch.last) return { ...test, watch };
@@ -205,19 +223,52 @@ export function feedNudgeTest(test: NudgeTest, raw: { x: number; y: number } | u
   if (problem) return { ...test, watch, problem };
   const taps = { ...test.taps, [step]: watch.last };
   const next = TAP_STEPS[TAP_STEPS.indexOf(step) + 1];
-  return { step: next ?? 'done', watch, taps };
+  const { problem: _gone, ...rest } = test;
+  return { ...rest, step: next ?? 'done', watch, taps } as T;
+}
+
+/**
+ * Une lecture des axes de la carte (valeurs brutes de -1 à 1, sans inversion ni échange) : `raw` pour la
+ * paire réglée, `all` (tous les axes de la carte) pour les autres paires.
+ */
+export function feedNudgeTest(test: NudgeTest, raw: { x: number; y: number } | undefined, now: number, all?: readonly number[]): NudgeTest {
+  const main = feedPair(test, raw, now);
+  const alts = test.alts.map((alt) => {
+    const x = all?.[alt.pair[0]];
+    const y = all?.[alt.pair[1]];
+    return feedPair(alt, x === undefined || y === undefined ? undefined : { x, y }, now);
+  });
+  return { ...main, alts };
+}
+
+/** Paire qui a fini la première (la réglée en cas d'égalité) : undefined tant qu'aucune n'a fini. */
+function finished(test: NudgeTest): { pair?: [number, number]; taps: Partial<Record<TapStep, Tap>> } | undefined {
+  if (test.step === 'done') return { taps: test.taps };
+  const alt = test.alts.find((a) => a.step === 'done');
+  return alt && { pair: alt.pair, taps: alt.taps };
+}
+
+/** Avancement à montrer au joueur : le pas et le défaut de la paire la plus avancée (la réglée en cas d'égalité). */
+export function nudgeTestProgress(test: NudgeTest): { step: TapStep | 'done'; problem?: TapProblem } {
+  let lead: PairTest = test;
+  for (const alt of test.alts) if (rank(alt.step) > rank(lead.step)) lead = alt;
+  return { step: lead.step, ...(lead.problem && { problem: lead.problem }) };
 }
 
 export interface NudgeTestResult {
+  /** Axes de la carte (côté, avant) trouvés en bougeant à la place de ceux réglés : l'accéléromètre est ailleurs (RX/RY). Absent : la paire réglée a bougé. */
+  pair?: [number, number];
   orientation: NudgeOrientation;
   gain: GainChoice;
 }
 
 /** Résultat du test fini ; undefined si les trois coups ne donnent pas un côté et un avant (le test se refait). */
 export function nudgeTestResult(test: NudgeTest, strength = 1): NudgeTestResult | undefined {
-  const { left, right, front } = test.taps;
+  const done = finished(test);
+  if (!done) return undefined;
+  const { left, right, front } = done.taps;
   if (!left || !right || !front) return undefined;
   const orientation = orientationFromTaps({ left, right, front });
   if (!orientation) return undefined;
-  return { orientation, gain: calibrateGain([left, right, front].map((t) => t.magnitude), strength) };
+  return { ...(done.pair && { pair: done.pair }), orientation, gain: calibrateGain([left, right, front].map((t) => t.magnitude), strength) };
 }
