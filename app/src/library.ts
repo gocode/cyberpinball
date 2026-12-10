@@ -61,6 +61,8 @@ import { repairMojibake,
   importSpaceProblems,
   type ImportSpace,
   pathKey,
+  archiveReport,
+  type ArchiveDest,
   addZenTable,
   isZenEmulator,
   isFuturePinballTable,
@@ -5620,6 +5622,8 @@ export function createLibrary(host: LibraryHost) {
 
   /** Écran « Contenu de l'archive » de chaque ajout (archive-contenu.ts) : le même d'un choix à l'autre. */
   const archiveContents = new WeakMap<AddPlan, ReturnType<typeof createArchiveContent>>();
+  /** Les lignes que le joueur a lui-même tranchées, par ajout : clé de chemin → ce que l'écran proposait. */
+  const archiveChosen = new WeakMap<AddPlan, Map<string, ArchiveDest>>();
   function archiveOf(s: AddPlan): ReturnType<typeof createArchiveContent> {
     let content = archiveContents.get(s);
     if (!content) {
@@ -5628,9 +5632,18 @@ export function createLibrary(host: LibraryHost) {
         show: (build, at) => openCustom(build, at),
         choose: (line, dest, then) => {
           s.assignments = new Map(s.assignments ?? []).set(pathKey(line.path), dest);
+          const proposed = archiveChosen.get(s) ?? new Map<string, ArchiveDest>();
+          if (!proposed.has(pathKey(line.path))) proposed.set(pathKey(line.path), line.dest);
+          archiveChosen.set(s, proposed);
           updatePlan(s, then);
         },
-        validate: () => nextChoice(s),
+        validate: () => {
+          // Ce qui n'a pas de place et les choix du joueur contraires à la détection : au journal,
+          // pour enrichir le corpus des rangements de créateurs.
+          const label = s.prepared?.sources.map((src) => src.label).join(', ') ?? '';
+          for (const line of archiveReport(label, s.archive ?? [], archiveChosen.get(s))) console.log(line);
+          return nextChoice(s);
+        },
         back: () => go(s, planCursor(s)),
       });
       archiveContents.set(s, content);
