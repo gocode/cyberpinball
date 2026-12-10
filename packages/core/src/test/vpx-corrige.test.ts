@@ -510,6 +510,42 @@ test('série 23 : la bille ne se reflète plus elle-même, et la recette recompi
   assert.match(recette, /if \(r\.status !== 0 \|\| failure\) throw/, 'une erreur de shaderc arrête la construction');
 });
 
+test('série 24 : un flasher recopie un écran du plugin PuP (VideoCapUpdate "PUPSCREEN<n>"), par le bus de messages', () => {
+  // 08/12/2026 : les animations de l'apron (Big Trouble : pupflasher6 et 7 sur PUPSCREEN18 et 19 ; Back to the Future :
+  // PUPSCREEN2 et 0) restaient blanches. VPX copiait la fenêtre « PUPSCREEN<n> » de PinUP Player (FindWindowW,
+  // StretchBlt), que le plugin PuP de VPX, qui dessine ses écrans dans VPX, n'ouvre jamais.
+  const dir = path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs');
+  const name = '23-pup-ecrans-recopies-par-les-flashers.patch';
+  const diff = fs.readFileSync(path.join(dir, name), 'utf8');
+  assert.doesNotMatch(diff, /\r/, 'fins de ligne LF, comme les sources');
+  assert.match(diff, /(Added|Modified) by Cyber Pinball, \d{4}-\d{2}-\d{2} \(patched Cyber Pinball 24\)/);
+  const sorted = fs.readdirSync(dir).filter((f) => f.endsWith('.patch')).sort();
+  assert.equal(sorted.at(-1), name, 'appliqué après tous les autres');
+  assert.deepEqual([...diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]), [
+    'plugins/plugins/VPXPlugin.h', 'plugins/pup/PUPManager.cpp', 'plugins/pup/PUPManager.h', 'plugins/pup/PUPScreen.cpp', 'plugins/pup/PUPScreen.h',
+    'src/core/player.cpp', 'src/core/player.h', 'src/parts/flasher.cpp', 'src/parts/flasher.h', 'src/renderer/Renderer.cpp', 'src/renderer/Renderer.h',
+  ]);
+  const added = diff.split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\n');
+  // Le lien passe par le bus de messages des plugins, jamais par un appel direct d'un module à l'autre.
+  assert.match(added, /#define VPXPI_MSG_RENDER_CAPTURE\s+"RenderCapture"/);
+  assert.ok(added.includes('m_renderCaptureId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_RENDER_CAPTURE);'));
+  assert.ok(added.includes('m_msgApi->SubscribeMsg(m_endpointId, m_renderCaptureId, OnRenderCapture, this);'));
+  assert.ok(added.includes('m_msgApi->UnsubscribeMsg(m_renderCaptureId, OnRenderCapture, this);'), 'désabonné à la destruction du plugin');
+  // La fenêtre de PinUP Player d'abord : le plugin seulement quand aucune fenêtre ne porte ce titre.
+  assert.match(diff, /m_videoCapHwnd = ::FindWindowW\(nullptr, cWinTitle\);\n\s+if \(m_videoCapHwnd == nullptr\)\n-\s+return S_FALSE;\n\+\s+return UpdatePluginCapture\(wstring\(cWinTitle\)\);/);
+  // Le plugin reconnaît PUPSCREEN<n> et dessine l'écran même 'Off' dans screens.pup, ou absent du pack.
+  assert.ok(added.includes('constexpr std::string_view prefix = "PUPSCREEN";'));
+  assert.ok(added.includes('me->AddScreen(screenNum);'), 'écran absent du pack : créé');
+  assert.ok(added.includes('if (m_mode == Mode::Off && !m_pManager->IsCaptured(m_screenNum))'), 'écran Off recopié : ses vidéos jouent');
+  assert.ok(added.includes('void PUPScreen::RenderCapture(VPXRenderContext2D* const ctx)'));
+  // Image opaque (le flasher multiplie par l'alpha de sa texture), dans sa propre passe, états de rendu remis ensuite.
+  assert.ok(added.includes('static_cast<RenderState::RenderStateValue>(0x00000008u)); // Alpha only'));
+  assert.ok(added.includes('rd->CopyRenderAndShaderStates(true, *m_pluginCaptureState);'));
+  assert.ok(added.includes('rd->CopyRenderAndShaderStates(false, *m_pluginCaptureState);'));
+  assert.ok(added.includes('m_renderer->m_renderDevice->AddRenderTargetDependency(m_pluginCapRT);'), 'la passe de capture précède le rendu du flasher');
+  assert.ok((corrige as unknown as { PUP_FLASHER_CAPTURE_VPX_PATCH: number }).PUP_FLASHER_CAPTURE_VPX_PATCH <= (corrige as unknown as { VPX_CORRIGE_PATCH: number }).VPX_CORRIGE_PATCH);
+});
+
 test('série 15 : plugins DMDUtil et PinMAME sans image, son DCS dans la mémoire, rapport de plantage qui nomme les modules', () => {
   // 29 et 30/11/2026 : 0xC0000005 à plugin-dmdutil64.dll+0x48A0 (image DMD absente : F1, écran apparu en cours de
   // partie) et à pinmame64.dll+0x1FE9E8 (accélération du son DCS qui lisait hors mémoire). Le crash.txt de la 5436

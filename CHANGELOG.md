@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.29 · 2026-12-10
+
+- Les animations de l'apron et des autres flashers qui recopient un écran PuP (comme dans Big Trouble ou Back to the Future) s'affichent maintenant pendant ta partie : avant, elles restaient blanches avec le plugin PuP de VPX. Ça marche aussi pour les écrans que le pack laisse éteints, et sans PinUP Player.
+
 ### 0.2.7-essai.28 · 2026-12-10
 
 - Profils : un profil Adulte peut de nouveau ouvrir le Menu système (Tab, Échap) et les médaillons de la roue qui ne sont pas des tables (Communauté, Juke-box, Jeux, Applications, Arène, Collections). Ils étaient refusés à tout profil autre que le maître, sans message. Un Enfant et l'Invité gardent leurs portes fermées.
