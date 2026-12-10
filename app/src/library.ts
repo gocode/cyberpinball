@@ -926,7 +926,7 @@ export function createLibrary(host: LibraryHost) {
   }
 
   /**
-   * Une entrée qui règle la borne s'ouvre au maître ; un Adulte donne d'abord le PIN du maître, puis `retry`
+   * Une entrée qui règle la borne s'ouvre au maître ; un Adulte donne d'abord le PIN du profil principal, puis `retry`
    * rouvre l'entrée. Vrai : elle s'ouvre maintenant.
    */
   function systemEntryOpen(id: SystemEntryId, retry: () => void): boolean {
@@ -7110,7 +7110,7 @@ export function createLibrary(host: LibraryHost) {
     const group = place.group && isSystemGroup(place.group as SystemEntryId) ? (place.group as SystemGroupId) : undefined;
     if (place.group && !group) return false;
     const chosen = place.chosen && systemEntries(group).includes(place.chosen as SystemEntryId) ? (place.chosen as SystemEntryId) : undefined;
-    // Une rubrique qui règle la borne ne se rouvre pas d'elle-même : le PIN du maître est redemandé.
+    // Une rubrique qui règle la borne ne se rouvre pas d'elle-même : le PIN du profil principal est redemandé.
     if ([group, chosen].some((id) => id && (host.entryAccess?.(id) ?? 'open') !== 'open')) return false;
     systemReturn = undefined;
     systemChosen = chosen;

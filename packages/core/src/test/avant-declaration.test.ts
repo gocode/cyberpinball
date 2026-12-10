@@ -27,7 +27,7 @@ import { fakeMenuTarget } from './doublures';
 const REVIEWED = new Set([
   // Profils locaux (08/12/2026) : lu au « Retour » du contrôle parental, un geste après l'initialisation.
   'profileScreens',
-  // Profils : droits (09/12/2026) : lus dans des fermetures (PIN du maître, gestion), appelées après l'initialisation.
+  // Profils : droits (09/12/2026) : lus dans des fermetures (PIN du profil principal, gestion), appelées après l'initialisation.
   'parental',
   'rights',
   // Profils Enfant (09/12/2026) : lus dans des fermetures (refus d'une porte, listes de tables), appelées après l'initialisation.

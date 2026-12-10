@@ -1,8 +1,8 @@
 // Droits des profils (phase 3a) : le rôle du profil actif décide de chaque porte (`rights.peut`).
 // Invariants fixés ici :
 // - l'Invité a exactement les portes du mode invité (GUEST_DOORS), l'Enfant les mêmes pour l'instant ;
-// - un Adulte ne touche pas aux réglages de la borne ni à la gestion des profils sans le PIN du maître ;
-// - le PIN du maître donné à un Adulte ne vaut que jusqu'au changement de joueur ;
+// - un Adulte ne touche pas aux réglages de la borne ni à la gestion des profils sans le PIN du profil principal ;
+// - le PIN du profil principal donné à un Adulte ne vaut que jusqu'au changement de joueur ;
 // - le pont des profils refuse toute écriture sans droit de gestion.
 
 import assert from 'node:assert/strict';
@@ -33,7 +33,7 @@ const { createRights } = require(path.join(REPO_ROOT, 'app', 'dist', 'profile-ri
 const DOORS = Object.keys(GUEST_DOORS) as GuestDoor[];
 const sandbox = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cp-droits-'));
 
-/** Les droits d'un joueur de ce type ; le PIN du maître est « 1234 ». */
+/** Les droits d'un joueur de ce type ; le PIN du profil principal est « 1234 ». */
 function rightsFor(type: ProfileType, options: { invited?: boolean; pin?: boolean } = {}) {
   const current = { type };
   const grant = { on: false };
@@ -89,7 +89,7 @@ test('droits : un Adulte ouvre le Menu système et la Communauté (écrans sans 
   assert.equal(child.rights.peut('menu.system'), false);
   assert.equal(child.rights.peut(undefined), false);
   assert.equal(child.rights.allows(undefined), false);
-  // Les portes de la borne restent fermées à l'Adulte sans le PIN du maître.
+  // Les portes de la borne restent fermées à l'Adulte sans le PIN du profil principal.
   assert.equal(adult.rights.peut('menu.vpx-settings'), false);
 });
 
@@ -113,7 +113,7 @@ test('droits : l’Invité a exactement les portes du mode invité, l’Enfant l
   for (const door of DOORS) assert.equal(master.rights.peut(door), true, door);
 });
 
-test('droits : un Adulte ne règle pas la borne sans le PIN du maître, le Maître si', () => {
+test('droits : un Adulte ne règle pas la borne sans le PIN du profil principal, le Maître si', () => {
   const none = { masterGranted: false, masterPin: true };
   for (const door of DOORS) {
     assert.equal(roleAllows('maitre', door, none), true, door);
@@ -137,7 +137,7 @@ test('droits : un Adulte ne règle pas la borne sans le PIN du maître, le Maît
   assert.equal(mayManageProfiles('enfant', { masterGranted: true, masterPin: true }), false);
 });
 
-test('droits : sans PIN du maître la borne n’est pas verrouillée ; avec un PIN l’Adulte le donne ; l’Enfant reste refusé dans les deux cas', () => {
+test('droits : sans PIN du profil principal la borne n’est pas verrouillée ; avec un PIN l’Adulte le donne ; l’Enfant reste refusé dans les deux cas', () => {
   const unset = { masterGranted: false, masterPin: false };
   const set = { masterGranted: false, masterPin: true };
   // Aucun PIN : un Adulte règle la borne et gère les profils (sinon il se heurterait à une demande sans réponse possible).
@@ -179,7 +179,7 @@ test('droits : sans PIN, l’Adulte entre dans la gestion des profils avec un ra
   assert.equal(guarded.rights.entry('borne'), 'master');
   guarded.rights.manage(() => ran++);
   await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(guarded.asked, ['PIN du maître']);
+  assert.deepEqual(guarded.asked, ['PIN du profil principal']);
   assert.equal(ran, 2);
   guarded.rights.remind('borne');
   assert.deepEqual(guarded.notices, []);
@@ -201,14 +201,14 @@ test('droits : sans PIN, l’Adulte entre dans la gestion des profils avec un ra
   assert.deepEqual(owner.notices, []);
 });
 
-test('droits : le PIN du maître ouvre la gestion à un Adulte, puis le changement de joueur la referme', async () => {
+test('droits : le PIN du profil principal ouvre la gestion à un Adulte, puis le changement de joueur la referme', async () => {
   const adult = rightsFor('adulte');
   assert.equal(adult.rights.peut('menu.vpx-settings'), false);
   assert.equal(adult.rights.mayManage(), false);
   let opened = 0;
   adult.rights.manage(() => opened++);
   await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(adult.asked, ['PIN du maître']);
+  assert.deepEqual(adult.asked, ['PIN du profil principal']);
   assert.equal(opened, 1);
   assert.equal(adult.rights.peut('menu.vpx-settings'), true);
   assert.equal(adult.rights.mayManage(), true);
@@ -230,7 +230,7 @@ test('droits : le PIN du maître ouvre la gestion à un Adulte, puis le changeme
   child.rights.manage(() => seen++);
   assert.equal(seen, 1);
   assert.equal(child.asked.length, 0);
-  // Sans PIN du maître choisi, rien ne verrouille la borne : l'Adulte entre, sans saisie (décision du 10/12/2026).
+  // Sans PIN du profil principal choisi, rien ne verrouille la borne : l'Adulte entre, sans saisie (décision du 10/12/2026).
   const open = rightsFor('adulte', { pin: false });
   let done = 0;
   open.rights.manage(() => done++);
@@ -239,7 +239,7 @@ test('droits : le PIN du maître ouvre la gestion à un Adulte, puis le changeme
   assert.equal(open.asked.length, 0);
 });
 
-test('droits : le branchement de frontend.ts relâche le PIN du maître au changement de joueur', () => {
+test('droits : le branchement de frontend.ts relâche le PIN du profil principal au changement de joueur', () => {
   const frontend = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
   assert.match(frontend, /async function enterPlayer\(\): Promise<void> \{\s*(?:\/\/[^\n]*\n\s*)?rights\.relock\(\);/);
   assert.match(frontend, /profileRestricted: \(\) => player\.enabled/);
@@ -272,18 +272,18 @@ test('droits : le pont des profils refuse les écritures sans droit de gestion',
   }
 });
 
-test('droits (3c) : le Menu système reste ouvert à un Adulte, « Ma borne » lui demande le PIN du maître', async () => {
+test('droits (3c) : le Menu système reste ouvert à un Adulte, « Ma borne » lui demande le PIN du profil principal', async () => {
   const adult = rightsFor('adulte');
-  // La porte du Menu système n'est jamais fermée à un Adulte (ni avec, ni sans le PIN du maître).
+  // La porte du Menu système n'est jamais fermée à un Adulte (ni avec, ni sans le PIN du profil principal).
   assert.equal(adult.rights.peut('menu.system'), true);
   assert.equal(adult.rights.allows('menu.system'), true);
   assert.ok(!MACHINE_DOORS.includes('menu.system'));
-  // « Ma borne » demande le PIN du maître ; une fois donné, elle s'ouvre.
+  // « Ma borne » demande le PIN du profil principal ; une fois donné, elle s'ouvre.
   assert.equal(entryAccess('adulte', 'borne', { masterGranted: false, masterPin: true }), 'master');
   let opened = 0;
   adult.rights.askMaster(() => opened++);
   await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(adult.asked, ['PIN du maître']);
+  assert.deepEqual(adult.asked, ['PIN du profil principal']);
   assert.equal(opened, 1);
   assert.equal(adult.rights.peut('menu.system'), true);
   // L'Enfant et l'Invité, eux, restent hors du Menu système.

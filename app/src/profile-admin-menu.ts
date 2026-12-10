@@ -1,5 +1,5 @@
 // « Profils et contrôle parental », dans « Ma borne » : les joueurs de la borne (créer, modifier,
-// supprimer), le mode invité, ce qui se passe après le mode attente, le PIN du maître et le contrôle
+// supprimer), le mode invité, ce qui se passe après le mode attente, le PIN du profil principal et le contrôle
 // parental. Les écritures passent par les canaux du pont des profils (profiles-bridge.ts).
 //
 // Qui peut toucher à quoi, sans restriction d'accès à l'entrée (phase 3 : les rôles) : un profil à PIN
@@ -132,7 +132,7 @@ export function createProfileAdminMenu(host: ProfileAdminHost) {
         key: 'ask-after-attract',
         run: () => void call('ask-after-attract', !view.askAfterAttract).then(() => openHome()),
       },
-      { label: t('PIN du maître et contrôle parental'), detail: master.hasPin ? t('PIN choisi ; tables et fonctions réservées') : t('Aucun PIN : à choisir pour protéger la borne'), icon: 'lock', key: 'master-pin', run: () => host.parental() },
+      { label: t('PIN du profil principal et contrôle parental'), detail: master.hasPin ? t('PIN choisi ; tables et fonctions réservées') : t('Aucun PIN : à choisir pour protéger la borne'), icon: 'lock', key: 'master-pin', run: () => host.parental() },
       { label: t('Retour'), icon: 'back', run: () => host.library.openSystemEntry('borne') },
     );
     return {
@@ -151,10 +151,10 @@ export function createProfileAdminMenu(host: ProfileAdminHost) {
     const p = card(id);
     if (!p) return back();
     const choose = () =>
-      newPin(id === MAIN_PROFILE_ID ? t('Nouveau PIN du maître') : t('Nouveau PIN de {name}', { name: profileName(p) }), (pin) => void apply('pin', [id, pin], t('PIN enregistré.'), back));
+      newPin(id === MAIN_PROFILE_ID ? t('Nouveau PIN du profil principal') : t('Nouveau PIN de {name}', { name: profileName(p) }), (pin) => void apply('pin', [id, pin], t('PIN enregistré.'), back));
     if (!p.hasPin) return choose();
     host.library.openCustom(() => ({
-      heading: id === MAIN_PROFILE_ID ? t('PIN du maître') : t('PIN de {name}', { name: profileName(p) }),
+      heading: id === MAIN_PROFILE_ID ? t('PIN du profil principal') : t('PIN de {name}', { name: profileName(p) }),
       icon: 'lock',
       avatar: p.avatar,
       sections: [{ rows: [{ text: t('Un PIN protège ce profil.'), tone: 'info' }] }],
@@ -198,11 +198,11 @@ export function createProfileAdminMenu(host: ProfileAdminHost) {
           host.library.openPrompt(t('Initiales'), t('Trois lettres'), p.initiales ?? '', (value) => (value === undefined ? here() : void apply('initials', [id, value], t('Initiales enregistrées.'), here)), t('Écrites dans les tables qui les demandent')),
       },
       main
-        ? { label: t('Type'), detail: t('Maître : le profil principal le reste'), icon: 'account', tone: 'quiet', run: () => undefined }
+        ? { label: t('Type'), detail: t('Principal : ce profil le reste'), icon: 'account', tone: 'quiet', run: () => undefined }
         : { label: t('Type'), detail: profileTypeLabel(p), icon: 'account', run: () => void apply('type', [id, p.type === 'enfant' ? 'adulte' : 'enfant'], p.type === 'enfant' ? t('Profil Adulte.') : t('Profil Enfant : sans PIN.'), here) },
       ...(p.type === 'enfant' && !main ? [{ label: t('Restrictions'), detail: t('Tables permises, réseau, Juke-box, applications'), icon: 'lock' as const, run: () => host.restrictions(id, profileName(p), here) }] : []),
       main
-        ? { label: t('PIN'), detail: p.hasPin ? t('Le PIN du maître : choisi') : t('Le PIN du maître : à choisir'), icon: 'lock', run: () => host.parental() }
+        ? { label: t('PIN'), detail: p.hasPin ? t('Le PIN du profil principal : choisi') : t('Le PIN du profil principal : à choisir'), icon: 'lock', run: () => host.parental() }
         : p.type === 'enfant'
         ? { label: t('PIN'), detail: t('Indisponible : jamais pour un profil Enfant'), icon: 'lock', tone: 'quiet', run: () => undefined }
         : { label: t('PIN'), detail: p.hasPin ? t('Choisi') : t('Facultatif'), icon: 'lock', run: () => pinScreen(id, here) },

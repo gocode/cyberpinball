@@ -1,7 +1,7 @@
 // Restrictions d'un profil Enfant (phase 3b). Invariants fixés ici :
 // - une table hors de la liste blanche n'apparaît nulle part : ni roue, ni recherche, ni médias ;
 // - le réseau réglé sur « aucun » ferme les amis et la messagerie ; « amis seulement » ouvre les amis, pas les salons ;
-// - le PIN du maître donné « pour cette fois » se referme au changement de joueur (et à l'inactivité) ;
+// - le PIN du profil principal donné « pour cette fois » se referme au changement de joueur (et à l'inactivité) ;
 // - l'Invité garde les limites du mode invité, tables comprises ; sans l'interrupteur, rien d'un Enfant n'existe ;
 // - le fichier des restrictions est déclaré au registre, de portée « profil », et un fichier abîmé ferme tout.
 
@@ -131,7 +131,7 @@ test('juke-box, YouTube et applications : le réglage du maître, YouTube seulem
   assert.equal(childFeatureOpen(normalizeChildSettings({ jukebox: true, youtube: true }), 'youtube', false), true);
 });
 
-test('le PIN du maître « pour cette fois » se referme au changement de joueur', () => {
+test('le PIN du profil principal « pour cette fois » se referme au changement de joueur', () => {
   const { policy, switchTo } = policyFor('enfant');
   policy.save('tom', normalizeChildSettings({ collections: ['enfants'], network: 'none' }));
   assert.equal(policy.tableAllowed('old/old.vpx'), false);

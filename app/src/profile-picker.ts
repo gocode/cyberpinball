@@ -21,7 +21,7 @@ export interface ProfilePickerHost {
   moved(): void;
   /** Menu système > « Quitter ou éteindre ». */
   quitMenu(): void;
-  /** L'écran de création d'un profil : réservé au maître, ou à un adulte qui donne le PIN du maître (profile-rights.ts). */
+  /** L'écran de création d'un profil : réservé au maître, ou à un adulte qui donne le PIN du profil principal (profile-rights.ts). */
   addProfile(): void;
 }
 
@@ -48,7 +48,7 @@ export interface PickerView {
 export const profileName = (card: ProfileCard): string => card.nom || t('Joueur');
 
 export function profileTypeLabel(card: Pick<ProfileCard, 'type'>): string {
-  if (card.type === 'maitre') return t('Maître');
+  if (card.type === 'maitre') return t('Principal');
   return card.type === 'enfant' ? t('Enfant') : t('Adulte');
 }
 
@@ -74,7 +74,7 @@ export function createProfilePicker(host: ProfilePickerHost) {
     return [
       ...view.list.map((p): PickerTile => ({ kind: 'profile', key: p.id, name: profileName(p), sub: profileTypeLabel(p), avatar: p.avatar, lock: p.hasPin })),
       { kind: 'guest', key: 'invite', name: t('Invité'), sub: t('Rien n’est gardé') },
-      { kind: 'add', key: 'ajouter', name: t('Ajouter'), sub: master?.hasPin ? t('PIN du maître') : t('Un nouveau profil'), lock: master?.hasPin },
+      { kind: 'add', key: 'ajouter', name: t('Ajouter'), sub: master?.hasPin ? t('PIN du profil principal') : t('Un nouveau profil'), lock: master?.hasPin },
     ];
   }
 
@@ -127,7 +127,7 @@ export function createProfilePicker(host: ProfilePickerHost) {
     if (card.hasPin) {
       host.pin.ask({
         title: t('PIN de {name}', { name: profileName(card) }),
-        help: card.id === MAIN_PROFILE_ID ? t('Le profil maître est protégé par son PIN.') : t('{name} a choisi un PIN pour son profil. Oublié ? Le PIN du maître l’ouvre aussi.', { name: profileName(card) }),
+        help: card.id === MAIN_PROFILE_ID ? t('Le profil principal est protégé par son PIN.') : t('{name} a choisi un PIN pour son profil. Oublié ? Le PIN du profil principal l’ouvre aussi.', { name: profileName(card) }),
         avatar: card.avatar,
         cancelLabel: t('« Qui joue ? »'),
         submit: (pin) => switchTo(card.id, pin),
@@ -171,6 +171,11 @@ export function createProfilePicker(host: ProfilePickerHost) {
 
   return {
     view,
+    /**
+     * Le choix du joueur est à faire (« Qui joue ? » demandé, ou « Changer de joueur » ouvert), même si un autre écran
+     * le recouvre pour l'instant : tant qu'il dure, aucune table n'est montrée nulle part (frontend.ts, profileChoosing).
+     */
+    pending: wanted,
     /** « Changer de joueur ». */
     open(): void {
       if (!profiles() || host.guest()) return;

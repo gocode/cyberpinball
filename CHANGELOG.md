@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.31 · 2026-12-10
+
+- Profils : le PIN du profil principal ne se crée, ne se change et ne se retire que depuis le profil principal. Un profil Adulte entre toujours dans les réglages ordinaires (avec le rappel "non protégée" tant qu'aucun PIN n'existe), mais la section du PIN lui dit de passer sur le profil principal pour le choisir.
+- Profils : "Maître" devient "Principal" partout à l'écran ("PIN du profil principal", rôle "Principal").
+- Profils : tant que tu n'as pas choisi ton profil ("Qui joue ?" ou "Changer de joueur"), aucun écran ne montre de table (plateau, fond, DMD, topper) : tu vois seulement le logo Cyber Pinball. Rien de ta bibliothèque n'est lu avant ton choix.
+
 ### 0.2.7-essai.30 · 2026-12-10
 
 - PinUP Player resté ouvert sans rien pour s'en servir (après une partie lancée hors de Cyber Pinball, par exemple) est fermé avant chaque partie : l'avis « Ouvert pendant la partie : PinUP Player » ne revient plus à chaque table jusqu'au redémarrage. Il reste ouvert, et l'avis le dit, quand PinUP Popper, un VPX ou Future Pinball s'en sert.

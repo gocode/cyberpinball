@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.31 · 2026-12-10
+
+- Profiles: the main profile's PIN can only be created, changed or removed from the main profile itself. An Adult profile still opens the ordinary settings (with the "not protected" reminder while no PIN exists), but the PIN section tells them to switch to the main profile to choose it.
+- Profiles: "Master" becomes "Main" everywhere on screen ("Main profile PIN", "Main" role).
+- Profiles: until you have picked your profile ("Who's playing?" or "Switch player"), no screen shows a table (playfield, backglass, DMD, topper): you only see the Cyber Pinball logo. Nothing from your library is read before you choose.
+
 ### 0.2.7-essai.30 · 2026-12-10
 
 - PinUP Player left open with nothing using it (after a game started outside Cyber Pinball, for example) is closed before each game: the "Open during the game: PinUP Player" notice no longer comes back on every table until a restart. It stays open, and the notice says so, when PinUP Popper, a VPX or Future Pinball is using it.

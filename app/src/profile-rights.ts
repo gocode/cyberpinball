@@ -1,9 +1,9 @@
 // Les droits du joueur actif (packages/core/src/profile-rights.ts décide) : `peut(droit)` remplace
-// `guest.knock(porte)`, et le PIN du maître se demande ici.
+// `guest.knock(porte)`, et le PIN du profil principal se demande ici.
 //
 // Le profil Invité est le mode invité (guestmode.ts) : quand il joue, c'est le rôle « invité », dont les
 // droits sont exactement ses portes. L'Enfant a pour l'instant les mêmes (GuestMode.profileRestricted).
-// Le PIN du maître est celui du contrôle parental : donné, il ouvre les réglages de la borne et la
+// Le PIN du profil principal est celui du contrôle parental : donné, il ouvre les réglages de la borne et la
 // gestion des profils à un Adulte jusqu'au changement de joueur (`relock`) ou à l'inactivité. Tant qu'aucun PIN
 // n'existe, la borne n'est pas verrouillée : l'Adulte entre sans PIN, avec un rappel (`remind`).
 // Sans Electron : se teste tel quel.
@@ -12,6 +12,7 @@ import {
   entryAccess,
   GUEST_LIKE_ROLES,
   isMachineEntry,
+  mayChooseMasterPin,
   mayManageProfiles,
   roleAllows,
   t,
@@ -30,10 +31,10 @@ export interface RightsHost {
   guest: { readonly engaged: boolean; knock(door: Right | undefined): boolean };
   /** Le type du profil actif ; « maître » quand les profils sont éteints. */
   type(): ProfileType;
-  /** Le PIN du maître, celui du contrôle parental. */
+  /** Le PIN du profil principal, celui du contrôle parental. */
   master: {
     has(): boolean;
-    /** Le PIN du maître est tenu (donné, pas expiré). */
+    /** Le PIN du profil principal est tenu (donné, pas expiré). */
     granted(): boolean;
     unlock(pin: string): Promise<PinResult>;
     /** Reverrouille : le PIN donné ne vaut plus. */
@@ -55,17 +56,19 @@ export interface Rights {
   peut(door: Right | undefined): boolean;
   /** La porte laisse passer, sans indice : pour dessiner, ou décider avant de proposer. */
   allows(door: Right | undefined): boolean;
-  /** L'entrée du Menu système : ouverte, avec le PIN du maître, ou fermée. */
+  /** L'entrée du Menu système : ouverte, avec le PIN du profil principal, ou fermée. */
   entry(id: SystemEntryId): EntryAccess;
-  /** Demande le PIN du maître ; `then` quand il est juste. */
+  /** Demande le PIN du profil principal ; `then` quand il est juste. */
   askMaster(then: () => void): void;
-  /** Gérer les profils : `then` tout de suite (maître, ou PIN déjà donné) ou après le PIN du maître. */
+  /** Gérer les profils : `then` tout de suite (maître, ou PIN déjà donné) ou après le PIN du profil principal. */
   manage(then: () => void): void;
   /** Le joueur actif peut créer, modifier et supprimer des profils maintenant. */
   mayManage(): boolean;
-  /** Un Adulte entre dans les réglages de la borne sans PIN du maître (aucun n'est choisi) : le rappel « non protégée ». */
+  /** Le joueur actif peut créer ou changer le PIN du profil principal : seulement le profil principal lui-même. */
+  mayChooseMasterPin(): boolean;
+  /** Un Adulte entre dans les réglages de la borne sans PIN du profil principal (aucun n'est choisi) : le rappel « non protégée ». */
   remind(id?: SystemEntryId): void;
-  /** Changement de joueur : le PIN du maître donné ne vaut plus. */
+  /** Changement de joueur : le PIN du profil principal donné ne vaut plus. */
   relock(): void;
 }
 
@@ -76,20 +79,20 @@ export function createRights(host: RightsHost): Rights {
   /** Rappel pour un Adulte qui règle la borne alors que le maître n'a choisi aucun PIN (`id` : l'entrée ouverte, s'il y en a une). */
   function remind(id?: SystemEntryId): void {
     if (role() !== 'adulte' || host.master.has() || (id && !isMachineEntry(id))) return;
-    host.notice?.(t('Aucun PIN du maître : la borne n’est pas protégée.'));
+    host.notice?.(t('Aucun PIN du profil principal : la borne n’est pas protégée.'));
   }
 
-  /** Le PIN du maître, demandé à qui joue ; `then` quand il est juste. */
+  /** Le PIN du profil principal, demandé à qui joue ; `then` quand il est juste. */
   function askMaster(then: () => void): void {
     const wrong = (result: PinResult): string => (result === 'wait' || result === 'busy' ? t('Trop d’essais. Réessaie dans une minute.') : t('PIN incorrect.'));
     const avatar = host.masterAvatar();
     host.ask({
-      title: t('PIN du maître'),
-      help: host.master.has() ? t('Le PIN du maître est demandé pour régler la borne et gérer les profils.') : t('Le maître doit d’abord choisir un PIN (Ma borne > Profils et contrôle parental).'),
+      title: t('PIN du profil principal'),
+      help: host.master.has() ? t('Le PIN du profil principal est demandé pour régler la borne et gérer les profils.') : t('Le profil principal doit d’abord choisir un PIN (Ma borne > Profils et contrôle parental).'),
       ...(avatar ? { avatar } : {}),
       cancelLabel: t('annuler'),
       submit: async (pin) => {
-        if (!host.master.has()) return t('Aucun PIN du maître pour l’instant.');
+        if (!host.master.has()) return t('Aucun PIN du profil principal pour l’instant.');
         const result = await host.master.unlock(pin);
         if (result !== 'ok') return wrong(result);
         then();
@@ -109,13 +112,14 @@ export function createRights(host: RightsHost): Rights {
         return open;
       }
       const open = roleAllows(role(), door, state());
-      // Détecter ce genre de refus : un Adulte n'a de porte fermée que celles de la borne, sans le PIN du maître.
+      // Détecter ce genre de refus : un Adulte n'a de porte fermée que celles de la borne, sans le PIN du profil principal.
       if (!open && role() === 'adulte') console.log(`Profils : porte fermée à l'Adulte (${door ?? 'sans nom'}).`); // i18n-ignore : journal
       return open;
     },
     entry: (id) => entryAccess(role(), id, state()),
     askMaster,
     mayManage: () => mayManageProfiles(role(), state()),
+    mayChooseMasterPin: () => mayChooseMasterPin(role()),
     manage(then) {
       if (mayManageProfiles(role(), state())) {
         remind();
