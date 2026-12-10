@@ -507,7 +507,51 @@ export const GAME_CATALOG: readonly CatalogGame[] = [
     get what() {
       return t('Esquiver la circulation en changeant de voie, et passer les vitesses au bon moment');
     },
-  },];
+  },
+  {
+    id: 'vp-flappy-bird',
+    name: 'VP Flappy Bird',
+    author: 'Feraswheel', // i18n-ignore : nom de l'auteur
+    get license() {
+      return t('Gratuit chez l’auteur (itch.io), droits réservés');
+    },
+    version: '1.1',
+    page: 'feraswheel.itch.io/vpflappybird',
+    url: 'https://feraswheel.itch.io/vpflappybird',
+    itch: { upload: 10109975 },
+    size: 25765975,
+    sha256: '290952f95d52cf40a41959e0d9b4070587fbac9bb95840813ad0b89ffd7445ba',
+    folder: 'Flappy Bird',
+    exe: 'Flappy Bird.exe',
+    nest: true,
+    unity: { company: 'Feraswheel Games', product: 'Flappy Bird' },
+    args: FERASWHEEL_ARGS,
+    profile: 'plateforme',
+    controls: {
+      validate: 'Enter',
+      actions: [{ key: 'Space', button: 'plunger' }, { key: 'KeyZ', button: 'leftMagna' }], // Launch et Extra Ball
+      get moves() {
+        return [
+          { key: 'ArrowLeft', label: t('Battre des ailes') },
+          { key: 'ArrowRight', label: t('Battre des ailes') },
+          { key: 'Space', label: t('Lancer la partie') },
+          { key: 'KeyZ', label: t('Bille bonus') },
+          { key: 'Enter', label: t('Lancer la partie') },
+          { key: 'Escape', label: t('Retour, pause') },
+        ];
+      },
+    },
+    image: 'jeux-images/vp-flappy-bird.webp',
+    art: 'plateforme',
+    colors: ['#6ec6e8', '#1d4a5c'],
+    get firstRun() {
+      return FERASWHEEL_FIRST_RUN();
+    },
+    get what() {
+      return t('Passer entre les tuyaux sans les toucher, en battant des ailes au bon moment');
+    },
+  },
+];
 
 /** Jeux sortis du catalogue : l'installation faite par Cyber Pinball est retirée (removeRetiredGames). X-Moto : injouable aux boutons (05/12/2026). */
 export const RETIRED_GAMES: readonly string[] = ['x-moto'];

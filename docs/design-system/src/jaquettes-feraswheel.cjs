@@ -12,7 +12,7 @@ const { app, BrowserWindow } = require('electron');
 const OUT = path.resolve(__dirname, '..', '..', '..', 'app', 'renderer', 'jeux-images');
 const WIDTH = 968;
 const HEIGHT = 484;
-const IDS = ['vp-precision-driving', 'vp-fallin-ballin', 'vp-stack-tower', 'vp-bakers-drop', 'shifting-lanes'];
+const IDS = ['vp-precision-driving', 'vp-fallin-ballin', 'vp-stack-tower', 'vp-bakers-drop', 'shifting-lanes', 'vp-flappy-bird'];
 
 const dataUrl = (file) => `data:image/png;base64,${fs.readFileSync(file).toString('base64')}`;
 

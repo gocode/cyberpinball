@@ -208,6 +208,8 @@ export const messages: Record<string, string> = {
   'Changées': 'Changed',
   'Conseillées': 'Suggested',
   'Gratuit chez l’auteur (itch.io), droits réservés': 'Free from the author (itch.io), all rights reserved',
+  'Battre des ailes': 'Flap',
+  'Passer entre les tuyaux sans les toucher, en battant des ailes au bon moment': 'Fly between the pipes without touching them, flapping at the right moment',
   'Bille bonus': 'Extra ball',
   'Si Windows affiche un écran bleu « SmartScreen » au premier lancement, ce programme n’est pas encore connu de lui : choisis « Informations complémentaires », puis « Exécuter quand même ». Sur une borne à plusieurs écrans, le jeu ouvre une fenêtre sur chacun.': 'If Windows shows “Windows protected your PC” on first launch, it doesn’t know this program yet: choose “More info”, then “Run anyway”. On a cabinet with several screens, the game opens a window on each one.',
   'Adresse de jeu itch.io non reconnue.': 'itch.io game address not recognised.',
