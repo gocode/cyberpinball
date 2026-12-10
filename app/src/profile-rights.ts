@@ -4,12 +4,14 @@
 // Le profil Invité est le mode invité (guestmode.ts) : quand il joue, c'est le rôle « invité », dont les
 // droits sont exactement ses portes. L'Enfant a pour l'instant les mêmes (GuestMode.profileRestricted).
 // Le PIN du maître est celui du contrôle parental : donné, il ouvre les réglages de la borne et la
-// gestion des profils à un Adulte jusqu'au changement de joueur (`relock`) ou à l'inactivité.
+// gestion des profils à un Adulte jusqu'au changement de joueur (`relock`) ou à l'inactivité. Tant qu'aucun PIN
+// n'existe, la borne n'est pas verrouillée : l'Adulte entre sans PIN, avec un rappel (`remind`).
 // Sans Electron : se teste tel quel.
 
 import {
   entryAccess,
   GUEST_LIKE_ROLES,
+  isMachineEntry,
   mayManageProfiles,
   roleAllows,
   t,
@@ -42,6 +44,8 @@ export interface RightsHost {
   refuse?(door: Right): void;
   /** L'avatar du maître, montré à la saisie du PIN. */
   masterAvatar(): AvatarView | undefined;
+  /** Un rappel discret (bandeau) : la borne n'est pas protégée. */
+  notice?(text: string): void;
 }
 
 export interface Rights {
@@ -59,13 +63,21 @@ export interface Rights {
   manage(then: () => void): void;
   /** Le joueur actif peut créer, modifier et supprimer des profils maintenant. */
   mayManage(): boolean;
+  /** Un Adulte entre dans les réglages de la borne sans PIN du maître (aucun n'est choisi) : le rappel « non protégée ». */
+  remind(id?: SystemEntryId): void;
   /** Changement de joueur : le PIN du maître donné ne vaut plus. */
   relock(): void;
 }
 
 export function createRights(host: RightsHost): Rights {
   const role = (): ProfileType => (host.guest.engaged ? 'invite' : host.type());
-  const state = (): RightsState => ({ masterGranted: host.master.granted() });
+  const state = (): RightsState => ({ masterGranted: host.master.granted(), masterPin: host.master.has() });
+
+  /** Rappel pour un Adulte qui règle la borne alors que le maître n'a choisi aucun PIN (`id` : l'entrée ouverte, s'il y en a une). */
+  function remind(id?: SystemEntryId): void {
+    if (role() !== 'adulte' || host.master.has() || (id && !isMachineEntry(id))) return;
+    host.notice?.(t('Aucun PIN du maître : la borne n’est pas protégée.'));
+  }
 
   /** Le PIN du maître, demandé à qui joue ; `then` quand il est juste. */
   function askMaster(then: () => void): void {
@@ -105,9 +117,13 @@ export function createRights(host: RightsHost): Rights {
     askMaster,
     mayManage: () => mayManageProfiles(role(), state()),
     manage(then) {
-      if (mayManageProfiles(role(), state())) return then();
+      if (mayManageProfiles(role(), state())) {
+        remind();
+        return then();
+      }
       if (role() === 'adulte') askMaster(then);
     },
+    remind,
     relock: () => host.master.lock(),
   };
   return self;

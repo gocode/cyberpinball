@@ -2,6 +2,15 @@
 // app/src/news-menu.ts). Clé : le texte français. Les noms déjà traduits ailleurs (Nouveautés,
 // Parties en direct, Groupes privés, Retours et propositions…) ne sont pas répétés ici.
 export const messages: Record<string, string> = {
+  // Émulateurs, MAME d'abord (10/12/2026)
+  'Les jeux d’arcade sur la borne': 'Arcade games on the cabinet',
+  'Ajoute MAME depuis Jeux : tes jeux d’arcade se jouent avec les boutons de la borne.': 'Add MAME from Games: your arcade games play with the cabinet buttons.',
+  '« Ajouter un émulateur » installe MAME depuis sa source officielle, vérifié, ou reprend celui que ton poste a déjà. Tes jeux viennent d’un dossier à toi ou du navigateur intégré : Cyber Pinball n’en fournit aucun.':
+    '“Add an emulator” installs MAME from its official source, verified, or reuses the one your PC already has. Your games come from a folder of yours or the built-in browser: Cyber Pinball provides none.',
+  'L’orientation du jeu choisit l’écran : vertical sur le playfield, horizontal au fronton. Les boutons de la borne sont les touches du jeu ; un jeu qui veut un joystick l’affiche et reste lançable.':
+    'The game’s orientation picks the screen: vertical on the playfield, horizontal on the backglass. The cabinet buttons are the game’s keys; a game that wants a joystick says so and can still be launched.',
+  'Exit maintenu quitte le jeu et ramène la roue.': 'Holding Exit quits the game and brings the wheel back.',
+  'Sur la roue : le médaillon Jeux › Ajouter un émulateur': 'On the wheel: the Games medallion › Add an emulator',
   // Jeux (04/12/2026)
   'Des jeux sur la borne': 'Games on the cabinet',
   'Une entrée Jeux dans la roue : des jeux gratuits et les tiens, joués avec les boutons de la borne.': 'A Games entry on the wheel: free games and your own, played with the cabinet buttons.',
@@ -78,14 +87,6 @@ export const messages: Record<string, string> = {
     'Nine sections in the order you use them: Tables, My cabinet, Downloads, Recent activity, Community, Arena, Jukebox, Help and info, Quit or shut down. The other screens have no more than eight lines.',
   'Ma borne réunit ce qui dépend de la borne : écrans, boutons, son, VPX, DMD et LED, VR. La Communauté est celle de la roue, et le Menu système rouvre la dernière rubrique choisie.':
     'My cabinet gathers what depends on the cabinet: screens, buttons, sound, VPX, DMD and LEDs, VR. Community is the same as on the wheel, and the System menu reopens the last section you chose.',
-  'Le son de la borne se règle presque seul': 'Cabinet sound almost sets itself up',
-  'Cyber Pinball regarde ce qui est branché, propose la configuration du son et la vérifie avec toi.':
-    'Cyber Pinball looks at what is plugged in, suggests the sound setup and checks it with you.',
-  'L’étape « Son de la borne » lit les prises de la carte son et les haut-parleurs de tes écrans, puis propose quelques configurations, la plus probable en tête, avec un schéma de la borne.':
-    'The “Cabinet sound” step reads the sound card’s jacks and your screens’ speakers, then suggests a few setups, the most likely first, with a drawing of the cabinet.',
-  'Essayer une configuration la vérifie paire par paire. Carte en stéréo dans Windows : le panneau Son s’ouvre et l’assistant attend le 5.1 ou le 7.1. Sinon, « Régler pas à pas » reste là.':
-    'Trying a setup checks it pair by pair. Card in stereo in Windows: the Sound panel opens and the wizard waits for 5.1 or 7.1. Otherwise, “Step by step” is still there.',
-  'Menu système › Ma borne › Configuration de la borne › Son de la borne': 'System menu › My cabinet › Cabinet setup › Cabinet sound',
   // Règles en pleine partie (06/12/2026)
   'Les règles en pleine partie': 'Table rules mid-game',
   'Un bouton met la partie en pause et affiche les règles de la table, sur le backglass ou le plateau.': 'One button pauses the game and shows the table rules, on the backglass or the playfield.',

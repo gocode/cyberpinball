@@ -221,6 +221,21 @@ test('menu en partie : « Mise à jour disponible » en tête et mise en avant, 
   assert.equal(seen.attention, undefined, 'vue : plus de pastille');
 });
 
+test('menu en partie : « Capturer les écrans pour un rapport » dans la partie, après les règles, le menu reste ouvert', () => {
+  const h = host({ rules: 'ou Start long', capture: '2 en attente' });
+  const s = startDmdMenu({ screen: 0, zone: band, hidden: false });
+  const partie = dmdMenuPanel(h, s, (c) => c[0]!).sections.find((x) => x.title === 'Partie')!;
+  const labels = partie.items.map((i) => i.label);
+  assert.equal(labels.indexOf('Capturer les écrans pour un rapport'), labels.indexOf('Règles du jeu') + 1, 'juste après les règles');
+  assert.equal(partie.items.find((i) => i.label === 'Capturer les écrans pour un rapport')!.value, '2 en attente', 'ce qui attend déjà le rapport');
+  // Start : la capture est demandée, le menu ne se ferme pas (il se masque le temps de la prise, in-game-menu.ts).
+  s.item = itemOf(h, 'Capturer les écrans pour un rapport');
+  assert.deepEqual(press(h, s, 'Digit1'), { capture: true });
+  assert.ok(!s.leaving, 'le menu reste ouvert');
+  // Sans captures possibles (hôte sans la ligne) : aucune ligne.
+  assert.equal(dmdMenuPanel(host(), s, (c) => c[0]!).sections.flatMap((x) => x.items).some((i) => i.label === 'Capturer les écrans pour un rapport'), false);
+});
+
 test('menu en partie : sous-menus DMD, Son et Débogage, chacun sa page, « Retour » (ou Exit) revient sur sa ligne', () => {
   const h = host({ debug: { mode: 'compact', screen: 'automatique' }, playfieldVolume: 100 });
   const s = startDmdMenu({ screen: 0, zone: band, hidden: false });

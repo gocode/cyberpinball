@@ -25,6 +25,7 @@ import {
   foregroundWindow,
   hideWindow,
   isHung,
+  listWindows,
   pressDialogButton,
   processIdsByName,
   visibleWindowsOf,
@@ -33,10 +34,14 @@ import {
   type WindowInfo,
 } from '@cyberpinball/win-displays';
 
+import { findPlayerWindow, newRelatedPids, playerWindowTimeoutHints } from './vpx-player-window';
+
 const PLAYER_TITLE = 'Visual Pinball Player';
 /** En VR, la fenêtre de jeu est celle de l'aperçu (vr.ts) : la partie est dans le casque. */
 const GAME_TITLES = [PLAYER_TITLE, VR_PREVIEW_TITLE];
 const POLL_MS = 250;
+/** Écart entre deux relevés des processus du même exécutable, tant que la fenêtre de jeu manque. */
+const RELATED_POLL_MS = 1000;
 /** Partie dans le casque : temps de jeu avant de surveiller une fenêtre de VPX figée, puis durée du figement avant de le fermer. */
 const HUNG_GRACE_MS = 20_000;
 // Windows ne déclare une fenêtre figée (IsHungAppWindow) qu'après 5 s sans lire ses messages :
@@ -166,6 +171,10 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
   const addBallLog = path.join(os.tmpdir(), `cyberpinball-addball-${process.pid}-${t0}.log`);
   const coreVbs = findCoreVbs(opts.table, opts.exe, opts.vpxPrefDir);
   const unguarded = coreVbs && !installAddBallGuard(coreVbs) ? coreVbs : undefined;
+  // Processus de ce même exécutable (et PinUP Player) déjà là avant le lancement : jamais pris pour la partie.
+  const exeName = path.basename(opts.exe);
+  const exeBefore = new Set(processIdsByName(exeName));
+  const pinupBefore = PINUP_PLAYER_PROCESSES.flatMap((exe) => processIdsByName(exe));
   const child = spawn(opts.exe, args, {
     cwd: path.dirname(opts.exe),
     windowsHide: false,
@@ -198,6 +207,7 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
   /** Processus annexes qui peuvent prendre le premier plan (relus toutes les 2 s), et combien de fois il a été repris. */
   let helperPids = new Set<number>();
   let helperPidsAt = 0;
+  let relatedAt = 0;
   let focusTaken = 0;
 
   const stop = () => {
@@ -288,6 +298,18 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
       }
       if (!player) {
         player = windows.find((w) => GAME_TITLES.includes(w.title));
+        if (!player && Date.now() - relatedAt >= RELATED_POLL_MS) {
+          // Fenêtre de jeu chez un autre processus VPX né depuis le lancement (VPX qui se relance) : c'est la partie.
+          relatedAt = Date.now();
+          const related = newRelatedPids(processIdsByName(exeName), exeBefore, child.pid ?? -1);
+          if (related.size) {
+            const adopted = findPlayerWindow(listWindows((w) => w.visible && related.has(w.pid)), { childPid: child.pid ?? -1, relatedPids: related, titles: GAME_TITLES });
+            if (adopted) {
+              player = adopted.window;
+              notices.push(t("La fenêtre de jeu appartient à un autre processus VPX ({pid}) que celui lancé ({child}) : c'est elle qui est suivie.", { pid: adopted.window.pid, child: child.pid ?? 0 }));
+            }
+          }
+        }
         if (player) {
           playingSince = Date.now();
           if (foregroundWindow()?.pid !== child.pid) bringToFront(player);
@@ -296,6 +318,12 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
         } else if (Date.now() - t0 > timeoutMs && !failure) {
           failure = 'timeout';
           message = t("La fenêtre de jeu n'est pas apparue après {n} s.", { n: Math.round(timeoutMs / 1000) });
+          // Ce qui a été vu à la place : le journal dit la cause probable au lieu du seul délai.
+          const hints = playerWindowTimeoutHints({
+            foreign: listWindows((w) => w.visible && w.pid !== child.pid && GAME_TITLES.includes(w.title)),
+            pinupBefore,
+          });
+          if (hints.length) message += ` (${hints.join(' ; ')})`;
           child.kill();
         }
       }

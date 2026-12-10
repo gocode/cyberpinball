@@ -369,4 +369,9 @@ export const messages: Record<string, string> = {
   "Capture les écrans de la borne (playfield, fronton, DMD, topper) ou prends une photo : elles seront jointes d’elles-mêmes au prochain rapport.": 'Capture the cabinet screens (playfield, backglass, DMD, topper) or take a photo: they will be attached to your next report on their own.',
   'Retirer {name}': 'Remove {name}',
   'Cette image ne se lit pas sur ce téléphone : prends-en une autre.': "This image can't be read on this phone: pick another one.",
+  // Le rapport commencé à la borne (feedback-menu.ts) : les captures le rejoignent.
+  'Reprendre ton rapport': 'Resume your report',
+  '{n} capture en attente, gardée 2 heures : elle rejoindra ton rapport en cours.': '{n} capture waiting, kept for 2 hours: it will join the report you started.',
+  '{n} captures en attente, gardées 2 heures : elles rejoindront ton rapport en cours.': '{n} captures waiting, kept for 2 hours: they will join the report you started.',
+  'Capture les écrans de la borne (playfield, fronton, DMD, topper) ou prends une photo : elles rejoindront ton rapport en cours.': 'Capture the cabinet screens (playfield, backglass, DMD, topper) or take a photo: they will join the report you started.',
 };

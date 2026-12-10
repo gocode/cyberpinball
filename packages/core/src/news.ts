@@ -68,6 +68,25 @@ export interface NewsItem {
 /** Les nouveautés, la plus récente d'abord. */
 export const NEWS: readonly NewsItem[] = [
   {
+    // Émulateurs, MAME d'abord (10/12/2026) : « Le son de la borne se règle presque seul » (0.2.2) sort de la liste
+    // pour la garder à 24.
+    id: 'emulateurs',
+    beta: true,
+    date: '2026-12-10',
+    version: '0.2.7',
+    get title() { return t('Les jeux d’arcade sur la borne'); },
+    get detail() { return t('Ajoute MAME depuis Jeux : tes jeux d’arcade se jouent avec les boutons de la borne.'); },
+    get more() {
+      return [
+        t('« Ajouter un émulateur » installe MAME depuis sa source officielle, vérifié, ou reprend celui que ton poste a déjà. Tes jeux viennent d’un dossier à toi ou du navigateur intégré : Cyber Pinball n’en fournit aucun.'),
+        t('L’orientation du jeu choisit l’écran : vertical sur le playfield, horizontal au fronton. Les boutons de la borne sont les touches du jeu ; un jeu qui veut un joystick l’affiche et reste lançable.'),
+        t('Exit maintenu quitte le jeu et ramène la roue.'),
+      ];
+    },
+    get where() { return t('Sur la roue : le médaillon Jeux › Ajouter un émulateur'); },
+    reach: { kind: 'games' },
+  },
+  {
     // Règles de la table pendant la partie (06/12/2026).
     id: 'regles-en-partie',
     beta: true,
@@ -471,22 +490,6 @@ export const NEWS: readonly NewsItem[] = [
     },
     get where() { return t('Menu système'); },
     reach: { kind: 'system', id: 'borne' },
-  },
-  {
-    // Rapport du 20/11/2026 (SSF introuvable) : la borne propose sa configuration du son.
-    id: 'son-propose',
-    date: '2026-11-20',
-    version: '0.2.2',
-    get title() { return t('Le son de la borne se règle presque seul'); },
-    get detail() { return t('Cyber Pinball regarde ce qui est branché, propose la configuration du son et la vérifie avec toi.'); },
-    get more() {
-      return [
-        t('L’étape « Son de la borne » lit les prises de la carte son et les haut-parleurs de tes écrans, puis propose quelques configurations, la plus probable en tête, avec un schéma de la borne.'),
-        t('Essayer une configuration la vérifie paire par paire. Carte en stéréo dans Windows : le panneau Son s’ouvre et l’assistant attend le 5.1 ou le 7.1. Sinon, « Régler pas à pas » reste là.'),
-      ];
-    },
-    get where() { return t('Menu système › Ma borne › Configuration de la borne › Son de la borne'); },
-    reach: { kind: 'system', id: 'cabinet' },
   },
 ];
 

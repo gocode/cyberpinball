@@ -307,6 +307,12 @@ export interface DmdMenuHost {
   playfieldVolumeNote?: string;
   /** Les règles du jeu se lisent en partie (ingamerules.ts) : le geste direct, montré sur la ligne. Absent : ligne cachée. */
   rules?: string;
+  /**
+   * Captures pour un rapport (report-captures.ts) : la ligne « Capturer les écrans pour un rapport », qui capture
+   * chaque écran de la borne tel qu'il est, le menu masqué. Sa valeur : ce qui attend déjà (« 3 en attente »), ou
+   * vide. Absent : ligne cachée.
+   */
+  capture?: string;
   /** Volume de la musique et des voix (MusicVolume : musique et voix), même mécanique que le volume du plateau. Absent : ligne cachée. */
   backglassVolume?: number;
   /** Comment le volume du backglass prend effet. */
@@ -336,7 +342,7 @@ type OutItemId = (typeof OUT_IDS)[number];
 const outIndex = (id: DmdItemId): number => OUT_IDS.indexOf(id as OutItemId);
 
 /** Lignes du menu, dans l'ordre. */
-export type DmdItemId = 'goDmd' | 'goSound' | 'goDebug' | 'back' | 'debugMode' | 'debugScreen' | 'screen' | 'moveX' | 'moveY' | 'width' | 'height' | 'format' | 'shown' | 'save' | 'general' | 'recenter3d' | 'intensity3d' | 'tableVolume' | 'volume' | 'musicVolume' | 'romGain' | 'pupVolume' | OutItemId | 'rules' | 'framing' | 'vpx' | 'resume' | 'update';
+export type DmdItemId = 'goDmd' | 'goSound' | 'goDebug' | 'back' | 'debugMode' | 'debugScreen' | 'screen' | 'moveX' | 'moveY' | 'width' | 'height' | 'format' | 'shown' | 'save' | 'general' | 'recenter3d' | 'intensity3d' | 'tableVolume' | 'volume' | 'musicVolume' | 'romGain' | 'pupVolume' | OutItemId | 'rules' | 'capture' | 'framing' | 'vpx' | 'resume' | 'update';
 
 const ITEMS: readonly { id: DmdItemId; label: () => string }[] = [
   // Page principale : trois sous-menus (DMD, Son, Débogage) puis les lignes de la partie. Les lignes de chaque sous-menu
@@ -363,6 +369,8 @@ const ITEMS: readonly { id: DmdItemId; label: () => string }[] = [
   ...OUT_IDS.map((id) => ({ id, label: () => t('Sortie') })),
   // Les règles de la table, par-dessus la partie en pause (ingamerules.ts) : sur la page principale, avant le cadrage.
   { id: 'rules', label: () => t('Règles du jeu') },
+  // Les écrans tels qu'ils sont, pour un rapport : le menu masqué le temps de la capture, puis rouvert.
+  { id: 'capture', label: () => t('Capturer les écrans pour un rapport') },
   { id: 'debugMode', label: () => t('Affichage') },
   { id: 'debugScreen', label: () => t('Écran des mesures') },
   { id: 'back', label: () => t('Retour') },
@@ -377,7 +385,7 @@ const ITEMS: readonly { id: DmdItemId; label: () => string }[] = [
 ];
 
 /** Ligne montrée dans cette partie : « Recentrer la vue 3D » seulement quand la Vision 3D est activée. */
-const shown = (host: DmdMenuHost, id: DmdItemId): boolean => (id === 'goSound' ? SOUND_ITEMS.some((i) => shown(host, i)) : id === 'goDebug' || id === 'debugMode' || id === 'debugScreen' ? host.debug !== undefined : id === 'update' ? host.update !== undefined : outIndex(id) >= 0 ? host.outputVolumes?.[outIndex(id)] !== undefined : id === 'volume' ? host.playfieldVolume !== undefined : id === 'musicVolume' ? host.backglassVolume !== undefined : id === 'tableVolume' ? host.tableVolume !== undefined : id === 'romGain' ? host.romGain !== undefined : id === 'pupVolume' ? host.pupVolume !== undefined : id === 'rules' ? host.rules !== undefined : (id !== 'recenter3d' && id !== 'intensity3d') || host.vision3d !== undefined);
+const shown = (host: DmdMenuHost, id: DmdItemId): boolean => (id === 'goSound' ? SOUND_ITEMS.some((i) => shown(host, i)) : id === 'goDebug' || id === 'debugMode' || id === 'debugScreen' ? host.debug !== undefined : id === 'update' ? host.update !== undefined : outIndex(id) >= 0 ? host.outputVolumes?.[outIndex(id)] !== undefined : id === 'volume' ? host.playfieldVolume !== undefined : id === 'musicVolume' ? host.backglassVolume !== undefined : id === 'tableVolume' ? host.tableVolume !== undefined : id === 'romGain' ? host.romGain !== undefined : id === 'pupVolume' ? host.pupVolume !== undefined : id === 'rules' ? host.rules !== undefined : id === 'capture' ? host.capture !== undefined : (id !== 'recenter3d' && id !== 'intensity3d') || host.vision3d !== undefined);
 
 
 /** Lignes qui règlent la place du DMD (le reste : enregistrer, quitter). */
@@ -389,7 +397,7 @@ export type DmdMenuPage = 'main' | 'dmd' | 'sound' | 'debug';
 const DMD_ITEMS: readonly DmdItemId[] = [...PLACE_ITEMS, 'save', 'general'];
 const SOUND_ITEMS: readonly DmdItemId[] = ['tableVolume', 'volume', 'musicVolume', 'romGain', 'pupVolume', ...OUT_IDS];
 const DEBUG_ITEMS: readonly DmdItemId[] = ['debugMode', 'debugScreen'];
-const MAIN_ITEMS: readonly DmdItemId[] = ['goDmd', 'goSound', 'goDebug', 'recenter3d', 'intensity3d', 'rules', 'framing', 'vpx', 'resume', 'update'];
+const MAIN_ITEMS: readonly DmdItemId[] = ['goDmd', 'goSound', 'goDebug', 'recenter3d', 'intensity3d', 'rules', 'capture', 'framing', 'vpx', 'resume', 'update'];
 const PAGE_ITEMS: Record<DmdMenuPage, readonly DmdItemId[]> = { main: MAIN_ITEMS, dmd: DMD_ITEMS, sound: SOUND_ITEMS, debug: DEBUG_ITEMS };
 /** Ligne de la page principale qui ouvre chaque sous-menu. */
 const PAGE_ENTRY: Record<Exclude<DmdMenuPage, 'main'>, DmdItemId> = { dmd: 'goDmd', sound: 'goSound', debug: 'goDebug' };
@@ -452,6 +460,8 @@ export type DmdMenuOutcome =
   | { outputVolume: { index: number; volume: number } }
   /** « Mise à jour disponible » choisie : son écran s'ouvrira à la fin de la partie ; le menu reste ouvert. */
   | { update: true }
+  /** Capturer les écrans pour un rapport : le menu masqué le temps de la capture, puis rouvert avec son résultat. */
+  | { capture: true }
   /** Mode débogage : passer au réglage suivant (`mode` : désactivé, compact, détaillé ; `screen` : l'écran des mesures) ; le menu reste ouvert. */
   | { debug: 'mode' | 'screen' };
 
@@ -564,6 +574,8 @@ function valueOf(host: DmdMenuHost, s: DmdMenuState, id: DmdItemId): string {
       return host.vision3dIntensity ?? '';
     case 'rules':
       return host.rules ?? '';
+    case 'capture':
+      return host.capture ?? '';
     case 'goDmd':
       return s.spot.hidden ? t('masqué') : t('affiché');
     case 'goDebug':
@@ -677,6 +689,8 @@ function open(host: DmdMenuHost, s: DmdMenuState): DmdMenuOutcome {
       return leave(s, 'vpx');
     case 'rules':
       return leave(s, 'rules');
+    case 'capture':
+      return { capture: true };
     case 'resume':
       return leave(s, 'resume');
     case 'update':
@@ -992,7 +1006,7 @@ export function dmdMenuPanel(host: DmdMenuHost, s: DmdMenuState, keyLabel: (code
           : [
               ...(shown(host, 'update') ? [{ title: t('Table'), items: some(['update']) }] : []),
               { title: t('Réglages'), items: some(['goDmd', 'goSound', 'goDebug']) },
-              { title: t('Partie'), items: some(['recenter3d', 'intensity3d', 'rules', 'framing', 'vpx', 'resume']) },
+              { title: t('Partie'), items: some(['recenter3d', 'intensity3d', 'rules', 'capture', 'framing', 'vpx', 'resume']) },
             ];
   return {
     title: s.page === 'main' ? t('Réglages en partie') : t('Réglages en partie · {page}', { page: { dmd: t('DMD'), sound: t('Son'), debug: t('Débogage') }[s.page] }),

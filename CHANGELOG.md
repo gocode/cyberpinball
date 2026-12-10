@@ -15,6 +15,26 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.30 · 2026-12-10
+
+- PinUP Player resté ouvert sans rien pour s'en servir (après une partie lancée hors de Cyber Pinball, par exemple) est fermé avant chaque partie : l'avis « Ouvert pendant la partie : PinUP Player » ne revient plus à chaque table jusqu'au redémarrage. Il reste ouvert, et l'avis le dit, quand PinUP Popper, un VPX ou Future Pinball s'en sert.
+- Sur une table FullDMD dont le PuP-Pack a un vrai FullDMD de jeu (comme Stranger Things 4 LPE : vidéo plein cadre et progression des aventures), ce FullDMD occupe maintenant tout l'écran : l'habillage de Cyber Pinball ne l'enferme plus dans une petite bande par-dessus le média FullDMD de la table. Le cas est détecté même quand le pack laisse son écran 5 éteint, dès que le script de la table le déclare, et le diagnostic dit pourquoi la table n'est pas habillée. La place du DMD que l'habillage avait déjà écrite est rendue ; celle que tu as réglée toi-même est gardée.
+- Un VPX dont la fenêtre de jeu existe ne reste plus derrière l'écran de chargement : si "Visual Pinball Player" appartient à un autre processus VPX né depuis le lancement (VPX qui se relance), Cyber Pinball la suit au lieu d'attendre 90 s.
+- Quand la fenêtre de jeu n'apparaît pas, l'échec dit ce qui a été vu à la place : une fenêtre de jeu chez un autre processus, ou un PinUP Player déjà ouvert avant la partie (jamais fermé par Cyber Pinball).
+- Profils : tant que le maître n'a choisi aucun PIN, la borne n'est plus verrouillée : un profil Adulte entre dans les réglages de la borne et la gestion des profils sans rien demander, avec un rappel "Aucun PIN du maître : la borne n'est pas protégée". Avant, la demande de PIN refusait toute saisie et renvoyait vers le maître : une impasse. Dès qu'un PIN existe, l'Adulte doit le donner comme avant. L'Enfant et l'Invité restent refusés.
+- Jeux : un second bouton "Ajouter un émulateur" ouvre un catalogue d'émulateurs. MAME y est installé depuis sa source officielle (GitHub de mamedev), vérifié par son empreinte, dans le dossier de données et sans droits d'administrateur ; si ton poste a déjà un MAME (Popper, LaunchBox…), tu peux le reprendre.
+- Les jeux d'arcade viennent d'un dossier à toi (reconnus par MAME : nom, année, fabricant, orientation, commandes) ou du navigateur intégré, comme les tables ; la page des jeux libres de mamedev.org est proposée, et tu peux ouvrir l'adresse que tu veux. Cyber Pinball ne fournit aucun jeu.
+- L'orientation du jeu choisit l'écran (vertical : playfield ; horizontal : fronton), réglable jeu par jeu. Les boutons de la borne (flippers, MagnaSave, Start, Lancer, Crédit, Exit) deviennent les touches du jeu ; un jeu qui exige un joystick l'indique ("Joystick requis") et reste lançable. Exit maintenu quitte MAME et ramène la roue.
+- L'image de chaque jeu est un cliché pris par MAME lui-même, sinon un dessin du modèle. Une nouveauté "Les jeux d'arcade sur la borne" l'annonce dans Nouveautés.
+- Jeux : cinq jeux de Feraswheel entrent au catalogue, jouables aux boutons de la borne : VP Precision Driving, VP Fallin Ballin, VP Stack Tower, VP Bakers Drop et Shifting Lanes. Ils sont gratuits ; Cyber Pinball ne les héberge pas : il les télécharge depuis la page de leur auteur sur itch.io (sans compte), vérifie leur empreinte, et affiche son nom et le lien de sa page sur chaque fiche.
+- Jeux : les réglages de ces jeux sont posés avant chaque lancement (touches des flippers, MagnaSave et Start, écran choisi par Cyber Pinball, crédits) : plus d'écran de réglage au premier lancement. Exit maintenu une seconde les ferme. "Avant de jouer" te prévient que Windows peut afficher son écran de protection au premier lancement et ce qu'il faut y choisir.
+- Jeux : si itch.io change sa page de téléchargement, tu obtiens un message clair au lieu d'un plantage, et rien n'est installé.
+- « Signaler un problème » explique comment joindre des captures des écrans : depuis le menu en partie, ou depuis le téléphone (« Connecter un téléphone » s'il n'y en a pas).
+- Un rapport ou une idée quitté sans être envoyé reste gardé deux heures : « Reprendre ton rapport » ou « Reprendre ton idée » dans Retours et propositions, avec « Effacer ce brouillon ».
+- Le menu en partie propose « Capturer les écrans pour un rapport » : playfield, fronton, DMD et topper, joints au prochain rapport, sans téléphone.
+- En sortant d'une table où des écrans ont été capturés, un rappel propose de reprendre le rapport ou de le faire plus tard ; le rapport indique la table où les captures ont été prises.
+- Au téléphone, les captures disent qu'elles rejoindront le rapport en cours, et le bouton devient « Reprendre ton rapport ».
+
 ### 0.2.7-essai.29 · 2026-12-10
 
 - Les animations de l'apron et des autres flashers qui recopient un écran PuP (comme dans Big Trouble ou Back to the Future) s'affichent maintenant pendant ta partie : avant, elles restaient blanches avec le plugin PuP de VPX. Ça marche aussi pour les écrans que le pack laisse éteints, et sans PinUP Player.

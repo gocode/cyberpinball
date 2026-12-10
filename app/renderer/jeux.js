@@ -97,15 +97,17 @@
       node.append(art(tile, 422, 212), line);
       box.append(node);
     });
-    if (v.add) {
+    // Deux cases d'ajout au plus (un jeu, un émulateur) : chacune à son rang, après les tuiles de la page.
+    [[v.add, v.tiles.length, 'plus'], [v.add2, v.tiles.length + (v.add ? 1 : 0), 'chip']].forEach(([add, rank, glyph]) => {
+      if (!add) return;
       const slot = el('div', 'jx-add');
-      const row = act(el('div', `jx-add-row${v.current === v.tiles.length ? ' jx-focus' : ''}`), v.add.action);
+      const row = act(el('div', `jx-add-row${v.current === rank ? ' jx-focus' : ''}`), add.action);
       const copy = el('div', 'jx-add-copy');
-      copy.append(el('b', '', v.add.label), el('span', '', v.add.detail));
-      row.append(icon('plus', 'jx-add-icon'), copy);
+      copy.append(el('b', '', add.label), el('span', '', add.detail));
+      row.append(icon(glyph, 'jx-add-icon'), copy);
       slot.append(row);
       box.append(slot);
-    }
+    });
     return box;
   }
 

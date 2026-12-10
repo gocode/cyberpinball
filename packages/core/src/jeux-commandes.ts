@@ -94,6 +94,34 @@ export const PROFILE_CONTROLS: Readonly<Record<GameProfile, GameControls>> = {
   aucun: { validate: '', actions: [] },
 };
 
+/**
+ * Un jeu d'arcade d'un émulateur (MAME, 10/12/2026) : les touches par défaut de l'émulateur. Valider
+ * (Start) est « 1 joueur », les flippers sont gauche et droite, les MagnaSave le crédit et le tir ; Exit
+ * bref met en pause. Un jeu qui veut aussi haut et bas demande un joystick (il se branche, MAME le lit).
+ */
+export const ARCADE_CONTROLS: GameControls = {
+  validate: 'Digit1',
+  pause: 'KeyP',
+  actions: [
+    { key: 'Digit5', button: 'leftMagna' },
+    { key: 'ControlLeft', button: 'plunger' },
+    { key: 'AltLeft', button: 'rightMagna' },
+    { key: 'Space', button: 'start' },
+  ],
+  get moves(): readonly GameMove[] {
+    return [
+      { key: 'ArrowLeft', label: t('Gauche') },
+      { key: 'ArrowRight', label: t('Droite') },
+      { key: 'Digit1', label: t('1 joueur') },
+      { key: 'Digit5', label: t('Crédit') },
+      { key: 'ControlLeft', label: t('Tir, bouton 1') },
+      { key: 'AltLeft', label: t('Bouton 2') },
+      { key: 'Space', label: t('Bouton 3') },
+      { key: 'KeyP', label: t('Pause') },
+    ];
+  },
+};
+
 export interface GameLayout {
   /** Touche envoyée par bouton de jeu de la borne. */
   keys: GameKeys;

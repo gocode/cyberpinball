@@ -13,6 +13,26 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.30 · 2026-12-10
+
+- PinUP Player left open with nothing using it (after a game started outside Cyber Pinball, for example) is closed before each game: the "Open during the game: PinUP Player" notice no longer comes back on every table until a restart. It stays open, and the notice says so, when PinUP Popper, a VPX or Future Pinball is using it.
+- On a FullDMD table whose PuP-Pack has a real in-game FullDMD (like Stranger Things 4 LPE: full-frame video and adventure progress), that FullDMD now takes the whole screen: Cyber Pinball's dressing no longer squeezes it into a small band over the table's FullDMD media. The case is detected even when the pack keeps its screen 5 off, as long as the table's script declares it, and the diagnosis says why the table is not dressed. The DMD place the dressing had already written is given back; the one you set yourself is kept.
+- A VPX whose game window exists no longer stays behind the loading screen: if "Visual Pinball Player" belongs to another VPX process started since the launch (a VPX that relaunches itself), Cyber Pinball follows it instead of waiting 90 s.
+- When the game window does not appear, the failure says what was seen instead: a game window in another process, or a PinUP Player already open before the game (never closed by Cyber Pinball).
+- Profiles: as long as the master has not chosen a PIN, the cabinet is no longer locked: an Adult profile enters the cabinet settings and the profile management without being asked for anything, with a reminder "No master PIN: the cabinet is not protected". Before, the PIN prompt rejected any entry and sent the player back to the master: a dead end. As soon as a PIN exists, the Adult has to give it as before. Children and Guests are still refused.
+- Games: a second "Add an emulator" button opens an emulator catalogue. MAME is installed there from its official source (mamedev on GitHub), checked against its fingerprint, in the data folder and without administrator rights; if your PC already has a MAME (Popper, LaunchBox…), you can reuse it.
+- Arcade games come from a folder of yours (recognised by MAME: name, year, maker, orientation, controls) or from the built-in browser, like tables; the mamedev.org free games page is suggested, and you can open any address. Cyber Pinball provides no game.
+- The game's orientation picks the screen (vertical: playfield; horizontal: backglass), adjustable per game. The cabinet buttons (flippers, MagnaSave, Start, Launch, Credit, Exit) become the game's keys; a game that requires a joystick says so ("Joystick required") and can still be launched. Holding Exit quits MAME and brings the wheel back.
+- Each game's picture is a snapshot taken by MAME itself, otherwise a drawing of the model. A news item "Arcade games on the cabinet" announces it in What's new.
+- Games: five Feraswheel games join the catalogue, playable with the cabinet buttons: VP Precision Driving, VP Fallin Ballin, VP Stack Tower, VP Bakers Drop and Shifting Lanes. They are free; Cyber Pinball does not host them: it downloads them from the author's itch.io page (no account needed), checks their checksum, and shows the author's name and page link on each card.
+- Games: these games' settings are written before every launch (flipper, MagnaSave and Start keys, the screen chosen by Cyber Pinball, credits), so there is no setup screen on first launch. Holding Exit for one second closes them. "Before you play" warns you that Windows may show its protection screen on first launch and what to choose there.
+- Games: if itch.io changes its download page, you get a clear message instead of a crash, and nothing is installed.
+- "Report a problem" explains how to attach screen captures: from the in-game menu, or from the phone ("Connect a phone" when none is connected).
+- A report or an idea left without being sent is kept for two hours: "Resume your report" or "Resume your idea" in Feedback and ideas, with "Clear this draft".
+- The in-game menu offers "Capture the screens for a report": playfield, backglass, DMD and topper, attached to the next report, no phone needed.
+- When leaving a table where screens were captured, a reminder offers to resume the report or do it later; the report tells which table the captures were taken on.
+- On the phone, captures say they will join the report in progress, and the button becomes "Resume your report".
+
 ### 0.2.7-essai.29 · 2026-12-10
 
 - Apron animations and other flashers that copy a PuP screen (like in Big Trouble or Back to the Future) now show during your game: before, they stayed white with the VPX PuP plugin. It also works for screens the pack keeps off, and without PinUP Player.

@@ -26,6 +26,23 @@ export interface GameLibrary {
 
 // Les deux jeux de Kenta Cho sont bâtis sur SDL 1.2, qui lit toute manette et son capteur de secousses sans
 // qu'on puisse la lui cacher. sdl12-compat (SDL 1.2 rejouée par SDL2, licence zlib) obéit aux réglages de SDL2.
+// Jeux de Feraswheel (jeux-feraswheel.ts) : Unity, fenêtre sans bordure à la taille de l'écran voulu.
+const FERASWHEEL_ARGS: readonly string[] = ['-popupwindow', '-screen-fullscreen', '0', '-screen-width', '{width}', '-screen-height', '{height}'];
+
+// Touches de leur Controls.txt (FERASWHEEL_KEYS dans jeux-feraswheel.ts, un test les garde d'accord).
+// Les jeux qui lisent aussi Launch et les MagnaSave (lâcher, changer de vitesse).
+const FERASWHEEL_CONTROLS = {
+  validate: 'Enter',
+  actions: [
+    { key: 'Space', button: 'plunger' },
+    { key: 'ArrowDown', button: 'leftMagna' },
+    { key: 'ArrowUp', button: 'rightMagna' },
+  ],
+} satisfies Omit<GameControls, 'moves'>;
+
+const FERASWHEEL_FIRST_RUN = (): string =>
+  t('Si Windows affiche un écran bleu « SmartScreen » au premier lancement, ce programme n’est pas encore connu de lui : choisis « Informations complémentaires », puis « Exécuter quand même ». Sur une borne à plusieurs écrans, le jeu ouvre une fenêtre sur chacun.');
+
 const MODERN_SDL: readonly GameLibrary[] = [
   {
     url: 'https://github.com/libsdl-org/sdl12-compat/releases/download/release-1.2.78/sdl12-compat-1.2.78-win32-x86.zip',
@@ -74,6 +91,14 @@ export interface CatalogGame {
   ratio?: number;
   /** Bibliothèques posées dans le dossier du jeu, à la place des siennes. */
   libraries?: readonly GameLibrary[];
+  /** Fichier d'une page itch.io : l'adresse `url` n'est pas celle d'un fichier, une adresse signée est demandée au téléchargement (jeux-feraswheel.ts). */
+  itch?: { upload: number };
+  /** Le dossier du jeu garde sa place sous Jeux/<id>/<dossier> : le jeu écrit à côté de lui (Controls.txt, scores), ce que d'autres jeux se partageraient. */
+  nest?: boolean;
+  /** Jeu Unity de Feraswheel : société et produit (app.info), qui nomment sa clé de registre ; ses réglages sont posés avant chaque lancement. */
+  unity?: { company: string; product: string };
+  /** Dit dans « Avant de jouer » : ce qui surprend au premier lancement (avertissement Windows, écrans). */
+  readonly firstRun?: string;
   readonly what: string;
 }
 
@@ -268,7 +293,221 @@ export const GAME_CATALOG: readonly CatalogGame[] = [
       return t('Tir à grande vitesse dans un tunnel');
     },
   },
-];
+  {
+    id: 'vp-precision-driving',
+    name: 'VP Precision Driving',
+    author: 'Feraswheel', // i18n-ignore : nom de l'auteur
+    get license() {
+      return t('Gratuit chez l’auteur (itch.io), droits réservés');
+    },
+    version: '1.0',
+    page: 'feraswheel.itch.io/vpprecisiondriving',
+    url: 'https://feraswheel.itch.io/vpprecisiondriving',
+    itch: { upload: 10309071 },
+    size: 24068350,
+    sha256: '63b86107944c7f8ee7bc27b4897d86a57e7d6af5f480e1d0023412685230d2dc',
+    folder: 'VP Precision Driving',
+    exe: 'VP Precision Driving.exe',
+    nest: true,
+    unity: { company: 'Feraswheel Games', product: 'VP Precision Driving' },
+    args: FERASWHEEL_ARGS,
+    profile: 'course',
+    controls: {
+      validate: 'Enter',
+      actions: [{ key: 'Space', button: 'plunger' }, { key: 'KeyZ', button: 'leftMagna' }], // Launch et Extra Ball
+      get moves() {
+        return [
+          { key: 'ArrowLeft', label: t('Tourner à gauche') },
+          { key: 'ArrowRight', label: t('Tourner à droite') },
+          { key: 'Space', label: t('Lancer la partie') },
+          { key: 'KeyZ', label: t('Bille bonus') },
+          { key: 'Enter', label: t('Lancer la partie') },
+          { key: 'Escape', label: t('Retour, pause') },
+        ];
+      },
+    },
+    image: 'jeux-images/vp-precision-driving.webp',
+    art: 'course',
+    colors: ['#6fbf4a', '#10300a'],
+    get firstRun() {
+      return FERASWHEEL_FIRST_RUN();
+    },
+    get what() {
+      return t('Une voiture que les flippers font tourner, sans toucher l’herbe ni les autres voitures');
+    },
+  },
+  {
+    id: 'vp-fallin-ballin',
+    name: 'VP Fallin Ballin',
+    author: 'Feraswheel', // i18n-ignore : nom de l'auteur
+    get license() {
+      return t('Gratuit chez l’auteur (itch.io), droits réservés');
+    },
+    version: '1.0',
+    page: 'feraswheel.itch.io/vpfallinballin',
+    url: 'https://feraswheel.itch.io/vpfallinballin',
+    itch: { upload: 10283372 },
+    size: 22550675,
+    sha256: '753d3f0e53c9303a00cdb41606b150b704defdff8af4d5ee6b218ee607ed301d',
+    folder: 'VP Fallin Ballin',
+    exe: 'VP Fallin Ballin.exe',
+    nest: true,
+    unity: { company: 'DefaultCompany', product: 'VP Fallin Ballin' },
+    args: FERASWHEEL_ARGS,
+    profile: 'plateforme',
+    controls: {
+      validate: 'Enter',
+      actions: [{ key: 'Space', button: 'plunger' }, { key: 'KeyZ', button: 'leftMagna' }], // Launch et Extra Ball
+      get moves() {
+        return [
+          { key: 'ArrowLeft', label: t('Panier à gauche, grille précédente') },
+          { key: 'ArrowRight', label: t('Panier à droite, grille suivante') },
+          { key: 'Space', label: t('Lancer la partie') },
+          { key: 'KeyZ', label: t('Bille bonus') },
+          { key: 'Enter', label: t('Lancer la partie') },
+          { key: 'Escape', label: t('Retour, pause') },
+        ];
+      },
+    },
+    image: 'jeux-images/vp-fallin-ballin.webp',
+    art: 'plateforme',
+    colors: ['#5aa7e6', '#0b2540'],
+    get firstRun() {
+      return FERASWHEEL_FIRST_RUN();
+    },
+    get what() {
+      return t('Attraper un maximum de balles avec le panier, choisi parmi trois grilles');
+    },
+  },
+  {
+    id: 'vp-stack-tower',
+    name: 'VP Stack Tower',
+    author: 'Feraswheel', // i18n-ignore : nom de l'auteur
+    get license() {
+      return t('Gratuit chez l’auteur (itch.io), droits réservés');
+    },
+    version: '1.0',
+    page: 'feraswheel.itch.io/vpstacktower',
+    url: 'https://feraswheel.itch.io/vpstacktower',
+    itch: { upload: 10237415 },
+    size: 21582957,
+    sha256: 'dc49ef4abe23470be222cc5a604ee3f13da2bf913f2247ebeed637323eea46ef',
+    folder: 'VP Stack Tower',
+    exe: 'VP Stack Tower.exe',
+    nest: true,
+    unity: { company: 'Feraswheel Games', product: 'VP Stack Tower' },
+    args: FERASWHEEL_ARGS,
+    profile: 'plateforme',
+    controls: {
+      validate: 'Enter',
+      actions: [{ key: 'Space', button: 'plunger' }, { key: 'KeyZ', button: 'leftMagna' }], // Launch et Extra Ball
+      get moves() {
+        return [
+          { key: 'ArrowLeft', label: t('Poser le bloc') },
+          { key: 'ArrowRight', label: t('Poser le bloc') },
+          { key: 'Space', label: t('Lancer la partie') },
+          { key: 'KeyZ', label: t('Bille bonus') },
+          { key: 'Enter', label: t('Lancer la partie') },
+          { key: 'Escape', label: t('Retour, pause') },
+        ];
+      },
+    },
+    image: 'jeux-images/vp-stack-tower.webp',
+    art: 'blocs',
+    colors: ['#c6d93a', '#33380a'],
+    get firstRun() {
+      return FERASWHEEL_FIRST_RUN();
+    },
+    get what() {
+      return t('Empiler des blocs le plus haut possible, en se recouvrant au mieux');
+    },
+  },
+  {
+    id: 'vp-bakers-drop',
+    name: 'VP Bakers Drop',
+    author: 'Feraswheel', // i18n-ignore : nom de l'auteur
+    get license() {
+      return t('Gratuit chez l’auteur (itch.io), droits réservés');
+    },
+    version: '1.2',
+    page: 'feraswheel.itch.io/vpbakersdrop',
+    url: 'https://feraswheel.itch.io/vpbakersdrop',
+    itch: { upload: 10212336 },
+    size: 25375933,
+    sha256: 'c9ecfada127fe8ec8d40276008deb2ec66b63165f9e3a568c8657b5b620d8931',
+    folder: 'VP Bakers Drop',
+    exe: 'VP Bakers Drop.exe',
+    nest: true,
+    unity: { company: 'DefaultCompany', product: 'VP Bakers Drop' },
+    args: FERASWHEEL_ARGS,
+    profile: 'plateforme',
+    controls: {
+      ...FERASWHEEL_CONTROLS,
+      get moves() {
+        return [
+          { key: 'ArrowLeft', label: t('Déplacer à gauche') },
+          { key: 'ArrowRight', label: t('Déplacer à droite') },
+          { key: 'Space', label: t('Lâcher') },
+          { key: 'ArrowUp', label: t('Lâcher') },
+          { key: 'ArrowDown', label: t('Lâcher') },
+          { key: 'Enter', label: t('Lancer la partie') },
+          { key: 'Escape', label: t('Retour, pause') },
+        ];
+      },
+    },
+    image: 'jeux-images/vp-bakers-drop.webp',
+    art: 'blocs',
+    colors: ['#e89a5c', '#40200a'],
+    get firstRun() {
+      return FERASWHEEL_FIRST_RUN();
+    },
+    get what() {
+      return t('Lâcher des pâtisseries et réunir deux identiques pour passer à la suivante');
+    },
+  },
+  {
+    id: 'shifting-lanes',
+    name: 'Shifting Lanes',
+    author: 'Feraswheel', // i18n-ignore : nom de l'auteur
+    get license() {
+      return t('Gratuit chez l’auteur (itch.io), droits réservés');
+    },
+    version: '1.0',
+    page: 'feraswheel.itch.io/vpshiftinglanes',
+    url: 'https://feraswheel.itch.io/vpshiftinglanes',
+    itch: { upload: 10135935 },
+    size: 88391858,
+    sha256: '07c48fce32c13ed368512f9b1c3ae364a393a2480db1b808ed9a2bce7fc8ff97',
+    folder: 'Shifting Lanes',
+    exe: 'Shifting Lanes.exe',
+    nest: true,
+    unity: { company: 'Feraswheel Games', product: 'Shifting Lanes' },
+    args: FERASWHEEL_ARGS,
+    profile: 'course',
+    controls: {
+      ...FERASWHEEL_CONTROLS,
+      get moves() {
+        return [
+          { key: 'ArrowLeft', label: t('Voie de gauche') },
+          { key: 'ArrowRight', label: t('Voie de droite') },
+          { key: 'Space', label: t('Changer de vitesse') },
+          { key: 'ArrowUp', label: t('Changer de vitesse') },
+          { key: 'ArrowDown', label: t('Changer de vitesse') },
+          { key: 'Enter', label: t('Lancer la partie') },
+          { key: 'Escape', label: t('Retour, pause') },
+        ];
+      },
+    },
+    image: 'jeux-images/shifting-lanes.webp',
+    art: 'course',
+    colors: ['#f0663c', '#3a1006'],
+    get firstRun() {
+      return FERASWHEEL_FIRST_RUN();
+    },
+    get what() {
+      return t('Esquiver la circulation en changeant de voie, et passer les vitesses au bon moment');
+    },
+  },];
 
 /** Jeux sortis du catalogue : l'installation faite par Cyber Pinball est retirée (removeRetiredGames). X-Moto : injouable aux boutons (05/12/2026). */
 export const RETIRED_GAMES: readonly string[] = ['x-moto'];

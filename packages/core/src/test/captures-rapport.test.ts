@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CAPTURE_BYTES_MAX, CAPTURE_JPEG_STEPS, CAPTURES_COUNT_MAX, captureFileName, createCaptureShelf, fitJpeg, fitSize, type NewCapture } from '../report-captures';
 import { parsePhoneMessage } from '../remote';
+import { createDraftKeeper } from '../report-draft';
 
 /** Pièces jointes d'un rapport (report-attachments.ts) : 5 fichiers, 1,2 Mo. */
 const ATTACH_COUNT = 5;
@@ -142,4 +143,56 @@ test('captures : ce que le téléphone peut demander', () => {
   assert.deepEqual(parsePhoneMessage({ t: 'up', s: 7, name: 'photo.jpg', size: 1200, to: 'shot' }), { t: 'up', s: 7, name: 'photo.jpg', size: 1200, to: 'shot' });
   // Une destination inconnue : refusée, plutôt qu'un fichier rangé au mauvais endroit.
   assert.equal(parsePhoneMessage({ t: 'up', s: 7, name: 'table.zip', size: 12, to: 'ailleurs' }), undefined);
+});
+
+test('captures : la table jouée reste sur la capture, et touch prévient sans rien changer', () => {
+  const shelf = createCaptureShelf();
+  let changes = 0;
+  shelf.onChange(() => changes++);
+  shelf.put([{ ...capture('screen', 'Playfield'), table: 'Glass Lagoon' }]);
+  assert.equal(shelf.list()[0]!.table, 'Glass Lagoon');
+  shelf.touch();
+  assert.equal(changes, 2);
+  assert.equal(shelf.list().length, 1);
+  assert.equal(shelf.take(5, 1e9)[0]!.table, 'Glass Lagoon', 'le rapport la reçoit');
+});
+
+interface Form {
+  title: string;
+  files: number;
+}
+
+test('brouillon : gardé tant qu’il est commencé et pas trop ancien, puis oublié', () => {
+  let clock = 1_000_000;
+  const keeper = createDraftKeeper<Form>({ started: (f) => Boolean(f.title || f.files), now: () => clock, keepMs: 1000 });
+  const form: Form = { title: '', files: 0 };
+  keeper.keep(form);
+  assert.equal(keeper.get(), undefined, 'vierge : rien à reprendre');
+  assert.equal(keeper.until(), undefined);
+  form.title = 'Le DMD reste noir';
+  assert.equal(keeper.get(), form, 'commencé après coup : à reprendre');
+  assert.equal(keeper.until(), 1_001_000);
+  clock += 800;
+  keeper.keep(form);
+  assert.equal(keeper.until(), 1_001_800, 'rouvert : le délai repart');
+  clock += 999;
+  assert.equal(keeper.get(), form);
+  clock += 1;
+  assert.equal(keeper.get(), undefined, 'trop ancien : oublié');
+  keeper.keep(form);
+  assert.equal(keeper.get(), form);
+  keeper.clear();
+  assert.equal(keeper.get(), undefined, 'envoyé ou effacé');
+});
+
+test('brouillon : un formulaire vierge ne remplace pas un brouillon commencé, un autre commencé si', () => {
+  const keeper = createDraftKeeper<Form>({ started: (f) => Boolean(f.title || f.files) });
+  const report: Form = { title: 'Le DMD reste noir', files: 2 };
+  keeper.keep(report);
+  const blank: Form = { title: '', files: 0 };
+  keeper.keep(blank);
+  assert.equal(keeper.get(), report, 'ouvrir une idée vierge ne perd pas le rapport');
+  blank.title = 'Trier par fabricant';
+  keeper.keep(blank);
+  assert.equal(keeper.get(), blank, 'commencée à son tour : elle le remplace');
 });

@@ -167,4 +167,8 @@ export const messages: Record<string, string> = {
   'Volume de la table : le réglage n’a pas pu être enregistré ({raison}).': 'Table volume: the setting could not be saved ({raison}).',
   'Aucune fenêtre « Virtual DMD » de dmdext dans cette partie (DMD dessiné par la table elle-même, ou dmdext absent) : ce VPX n’a pas d’autre DMD à déplacer ; la place choisie s’enregistre et servira dès que dmdext en ouvrira un.': 'No dmdext "Virtual DMD" window in this game (DMD drawn by the table itself, or dmdext missing): this VPX has no other DMD to move; the chosen place is saved and will be used as soon as dmdext opens one.',
   'Cette partie se joue avec un VPX classique (10.6 ou 10.7) : ses réglages et son cadrage ne s’ouvrent pas d’ici, seule la position du DMD de dmdext se règle.': 'This game is played with a classic VPX (10.6 or 10.7): its settings and framing cannot be opened from here, only the position of the dmdext DMD can be set.',
+  // Captures pour un rapport, depuis le menu en partie (10/12/2026)
+  'Capturer les écrans pour un rapport': 'Capture the screens for a report',
+  'Écrans capturés : {n} capture attend ton rapport, gardée 2 heures. Elle s’y joindra d’elle-même ; un rappel t’attend en sortant de la partie.': 'Screens captured: {n} capture is waiting for your report, kept for 2 hours. It will join it on its own; a reminder awaits you when you leave the game.',
+  'Écrans capturés : {n} captures attendent ton rapport, gardées 2 heures. Elles s’y joindront d’elles-mêmes ; un rappel t’attend en sortant de la partie.': 'Screens captured: {n} captures are waiting for your report, kept for 2 hours. They will join it on their own; a reminder awaits you when you leave the game.',
 };

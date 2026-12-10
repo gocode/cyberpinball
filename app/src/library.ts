@@ -932,6 +932,7 @@ export function createLibrary(host: LibraryHost) {
   function systemEntryOpen(id: SystemEntryId, retry: () => void): boolean {
     const access = host.entryAccess?.(id) ?? 'open';
     if (access === 'master') host.askMaster?.(retry);
+    else if (access === 'open') host.entryOpened?.(id);
     return access === 'open';
   }
 
@@ -1844,7 +1845,16 @@ export function createLibrary(host: LibraryHost) {
         follow: (back) => follow.action(back),
         ...(host.teamThreads ? { threads: host.teamThreads, threadsEntry: (back: () => void): Action => teamThreadsMenu!.entry(back) } : {}),
         ...(host.feedbackWho ? { who: () => host.feedbackWho!() } : {}),
-        ...(host.reportCaptures ? { captures: host.reportCaptures } : {}),
+        ...(host.reportCaptures
+          ? {
+              captures: host.reportCaptures,
+              captureHelp: {
+                phone: () => host.phoneRemote?.connected() === 'menu',
+                inGameGesture: () => inGameMenuPhrase(loadCabinet(host.dataDir)?.buttons),
+                connectPhone: (back: () => void) => runSystemItem('phone-remote', back),
+              },
+            }
+          : {}),
         log: (line) => console.log(line),
       }))
     : undefined;
@@ -7158,7 +7168,7 @@ export function createLibrary(host: LibraryHost) {
    * les suivants en répétition du clavier, qui accélèrent un réglage).
    * Le garde-fou de mise en page inspecte chaque écran, pas seulement le playfield.
    */
-  async function autopilot(steps: string[], captureDir: string | undefined, pressKey: (input: Input) => void, phase: () => string): Promise<void> {
+  async function autopilot(steps: string[], captureDir: string | undefined, pressKey: (input: Input) => void, phase: () => string, extra?: (step: string) => Promise<boolean>): Promise<void> {
     const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
     const playfield = host.windows().get('playfield');
     if (!playfield) return host.quit();
@@ -7191,7 +7201,8 @@ export function createLibrary(host: LibraryHost) {
       }
     };
     for (const [i, step] of ['depart', ...steps].entries()) {
-      if (i > 0) {
+      // Une étape que l'hôte joue lui-même (frontend.ts : « captures-ecrans », la capture du menu en partie).
+      if (i > 0 && !(await extra?.(step))) {
         if (step.startsWith('type:')) for (const ch of step.slice(5)) key(ch === ' ' ? 'Space' : `Key${ch.toUpperCase()}`, ch);
         else if (step === 'drag') await dragEvent(playfield, 'dragover');
         // Retour au menu des tables d'un coup, d'où qu'on soit dans la gestion des tables (une liste à deux zones demande deux Retour).
@@ -7421,13 +7432,21 @@ export function createLibrary(host: LibraryHost) {
     openSystemEntry,
     /**
      * « Signaler un problème » ouvert depuis le téléphone (captures pour un rapport) : par l'entrée
-     * Retours et propositions, puis son formulaire ; faux si le menu système ne s'ouvre pas.
+     * Retours et propositions, puis son formulaire (le rapport commencé, s'il y en a un) ; faux si le
+     * menu système ne s'ouvre pas.
      */
     openProblemReport(): boolean {
       if (!feedback || !openSystemEntry('feedback')) return false;
-      feedback.openForm({ attach: true }, () => feedback.open());
+      feedback.openReport(() => feedback.open());
       return true;
     },
+    /** Un rapport commencé attend à la borne : le téléphone dit « ton rapport en cours ». */
+    reportDraft: () => feedback?.hasReportDraft() ?? false,
+    /**
+     * Au retour d'une partie où des écrans ont été capturés : le rappel de les joindre au rapport, une
+     * fois (feedback-menu.ts, afterGame) ; faux s'il n'y a rien à rappeler.
+     */
+    capturesAfterGame: (back: () => void): boolean => feedback?.afterGame(back) ?? false,
     systemPlace,
     showOpening,
     reopenSystem,

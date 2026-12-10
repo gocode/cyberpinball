@@ -14,6 +14,7 @@ import { DEFAULT_BUTTONS } from '../buttons';
 import { GUEST_DOORS, GuestMode, type GuestDoor } from '../guestmode';
 import { entryAccess, isMachineEntry, MACHINE_DOORS, mayManageProfiles, roleAllows } from '../profile-rights';
 import { PROFILES_ENV, type ProfileType } from '../profiles';
+import type { SystemEntryId } from '../systemmenu';
 import { REPO_ROOT } from './i18n-scan';
 
 interface Rights {
@@ -23,6 +24,8 @@ interface Rights {
   askMaster(then: () => void): void;
   manage(then: () => void): void;
   mayManage(): boolean;
+  entry(id: SystemEntryId): "open" | "master" | "closed";
+  remind(id?: SystemEntryId): void;
   relock(): void;
 }
 const { createRights } = require(path.join(REPO_ROOT, 'app', 'dist', 'profile-rights.js')) as { createRights(host: object): Rights };
@@ -35,6 +38,7 @@ function rightsFor(type: ProfileType, options: { invited?: boolean; pin?: boolea
   const current = { type };
   const grant = { on: false };
   const asked: string[] = [];
+  const notices: string[] = [];
   const guest = new GuestMode({
     dataDir: sandbox(),
     buttons: () => DEFAULT_BUTTONS,
@@ -63,14 +67,15 @@ function rightsFor(type: ProfileType, options: { invited?: boolean; pin?: boolea
       void request.submit('1234');
     },
     masterAvatar: () => undefined,
+    notice: (said: string) => notices.push(said),
   });
-  return { rights, current, grant, asked, guest };
+  return { rights, current, grant, asked, notices, guest };
 }
 
 test('droits : sans nom de porte, un Adulte passe (Communauté, Menu système), l’Invité et l’Enfant non', () => {
-  assert.equal(roleAllows('maitre', undefined, { masterGranted: false }), true);
-  assert.equal(roleAllows('adulte', undefined, { masterGranted: false }), true);
-  for (const role of ['invite', 'enfant'] as const) assert.equal(roleAllows(role, undefined, { masterGranted: true }), false, role);
+  assert.equal(roleAllows('maitre', undefined, { masterGranted: false, masterPin: true }), true);
+  assert.equal(roleAllows('adulte', undefined, { masterGranted: false, masterPin: true }), true);
+  for (const role of ['invite', 'enfant'] as const) assert.equal(roleAllows(role, undefined, { masterGranted: true, masterPin: true }), false, role);
 });
 
 test('droits : un Adulte ouvre le Menu système et la Communauté (écrans sans porte nommée), un Enfant reste refusé', () => {
@@ -90,8 +95,8 @@ test('droits : un Adulte ouvre le Menu système et la Communauté (écrans sans 
 
 test('droits : l’Invité a exactement les portes du mode invité, l’Enfant les mêmes', () => {
   for (const role of ['invite', 'enfant'] as const) {
-    for (const door of DOORS) assert.equal(roleAllows(role, door, { masterGranted: true }), GUEST_DOORS[door], `${role} ${door}`);
-    assert.equal(roleAllows(role, undefined, { masterGranted: true }), false);
+    for (const door of DOORS) assert.equal(roleAllows(role, door, { masterGranted: true, masterPin: true }), GUEST_DOORS[door], `${role} ${door}`);
+    assert.equal(roleAllows(role, undefined, { masterGranted: true, masterPin: true }), false);
   }
   // Le mode invité activé : les portes de l'invité, jamais celles du profil dessous.
   const invited = rightsFor('maitre', { invited: true });
@@ -109,27 +114,91 @@ test('droits : l’Invité a exactement les portes du mode invité, l’Enfant l
 });
 
 test('droits : un Adulte ne règle pas la borne sans le PIN du maître, le Maître si', () => {
-  const none = { masterGranted: false };
+  const none = { masterGranted: false, masterPin: true };
   for (const door of DOORS) {
     assert.equal(roleAllows('maitre', door, none), true, door);
     assert.equal(roleAllows('adulte', door, none), !MACHINE_DOORS.includes(door), door);
-    assert.equal(roleAllows('adulte', door, { masterGranted: true }), true, door);
+    assert.equal(roleAllows('adulte', door, { masterGranted: true, masterPin: true }), true, door);
   }
   assert.ok(MACHINE_DOORS.length > 0 && MACHINE_DOORS.every((d) => DOORS.includes(d)));
   // Le Menu système : « Ma borne » et l'ajout de tables sont à réglage ; la roue, les amis, l'aide non.
   assert.equal(entryAccess('adulte', 'borne', none), 'master');
   assert.equal(entryAccess('adulte', 'parental', none), 'master');
   assert.equal(entryAccess('adulte', 'tables', none), 'open');
-  assert.equal(entryAccess('adulte', 'borne', { masterGranted: true }), 'open');
+  assert.equal(entryAccess('adulte', 'borne', { masterGranted: true, masterPin: true }), 'open');
   assert.equal(entryAccess('maitre', 'borne', none), 'open');
   assert.equal(entryAccess('enfant', 'tables', none), 'closed');
-  assert.equal(entryAccess('invite', 'borne', { masterGranted: true }), 'closed');
+  assert.equal(entryAccess('invite', 'borne', { masterGranted: true, masterPin: true }), 'closed');
   assert.ok(isMachineEntry('borne') && !isMachineEntry('amis'));
   // La gestion des profils : le Maître, ou un Adulte qui a donné le PIN.
   assert.equal(mayManageProfiles('maitre', none), true);
   assert.equal(mayManageProfiles('adulte', none), false);
-  assert.equal(mayManageProfiles('adulte', { masterGranted: true }), true);
-  assert.equal(mayManageProfiles('enfant', { masterGranted: true }), false);
+  assert.equal(mayManageProfiles('adulte', { masterGranted: true, masterPin: true }), true);
+  assert.equal(mayManageProfiles('enfant', { masterGranted: true, masterPin: true }), false);
+});
+
+test('droits : sans PIN du maître la borne n’est pas verrouillée ; avec un PIN l’Adulte le donne ; l’Enfant reste refusé dans les deux cas', () => {
+  const unset = { masterGranted: false, masterPin: false };
+  const set = { masterGranted: false, masterPin: true };
+  // Aucun PIN : un Adulte règle la borne et gère les profils (sinon il se heurterait à une demande sans réponse possible).
+  for (const door of DOORS) assert.equal(roleAllows('adulte', door, unset), true, door);
+  for (const id of ['borne', 'parental', 'add-table'] as const) assert.equal(entryAccess('adulte', id, unset), 'open', id);
+  assert.equal(mayManageProfiles('adulte', unset), true);
+  // Un PIN existe : le comportement d'avant, l'Adulte le donne pour les portes de la borne.
+  for (const door of MACHINE_DOORS) assert.equal(roleAllows('adulte', door, set), false, door);
+  assert.equal(entryAccess('adulte', 'borne', set), 'master');
+  assert.equal(mayManageProfiles('adulte', set), false);
+  // L'Enfant et l'Invité : refusés avec ou sans PIN, comme avant.
+  for (const role of ['enfant', 'invite'] as const) {
+    for (const state of [unset, set]) {
+      for (const door of DOORS) assert.equal(roleAllows(role, door, state), GUEST_DOORS[door], `${role} ${door}`);
+      assert.equal(roleAllows(role, undefined, state), false, role);
+      assert.equal(entryAccess(role, 'borne', state), 'closed', role);
+      assert.equal(mayManageProfiles(role, state), false, role);
+    }
+  }
+  assert.equal(mayManageProfiles('maitre', unset), true);
+});
+
+test('droits : sans PIN, l’Adulte entre dans la gestion des profils avec un rappel ; avec un PIN il le donne ; l’Enfant reste refusé', async () => {
+  // Sans PIN : ouvert tout de suite, sans saisie, et le rappel dit que la borne n'est pas protégée.
+  const adult = rightsFor('adulte', { pin: false });
+  assert.equal(adult.rights.entry('borne'), 'open');
+  assert.equal(adult.rights.mayManage(), true);
+  let ran = 0;
+  adult.rights.manage(() => ran++);
+  assert.equal(ran, 1);
+  assert.deepEqual(adult.asked, []);
+  assert.equal(adult.notices.length, 1);
+  adult.rights.remind('amis'); // hors de la borne : pas de rappel
+  assert.equal(adult.notices.length, 1);
+  adult.rights.remind('borne');
+  assert.equal(adult.notices.length, 2);
+  // Avec un PIN : il est demandé, et aucun rappel (la borne est protégée).
+  const guarded = rightsFor('adulte', { pin: true });
+  assert.equal(guarded.rights.entry('borne'), 'master');
+  guarded.rights.manage(() => ran++);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(guarded.asked, ['PIN du maître']);
+  assert.equal(ran, 2);
+  guarded.rights.remind('borne');
+  assert.deepEqual(guarded.notices, []);
+  // L'Enfant : fermé et sans rappel, avec ou sans PIN.
+  for (const pin of [false, true]) {
+    const child = rightsFor('enfant', { pin });
+    assert.equal(child.rights.entry('borne'), 'closed');
+    assert.equal(child.rights.mayManage(), false);
+    child.rights.manage(() => ran++);
+    child.rights.remind('borne');
+    assert.deepEqual(child.asked, []);
+    assert.deepEqual(child.notices, []);
+  }
+  assert.equal(ran, 2);
+  // Le Maître n'a pas besoin du rappel.
+  const owner = rightsFor('maitre', { pin: false });
+  owner.rights.manage(() => ran++);
+  assert.equal(ran, 3);
+  assert.deepEqual(owner.notices, []);
 });
 
 test('droits : le PIN du maître ouvre la gestion à un Adulte, puis le changement de joueur la referme', async () => {
@@ -161,12 +230,13 @@ test('droits : le PIN du maître ouvre la gestion à un Adulte, puis le changeme
   child.rights.manage(() => seen++);
   assert.equal(seen, 1);
   assert.equal(child.asked.length, 0);
-  // Sans PIN du maître choisi, l'Adulte reste dehors.
+  // Sans PIN du maître choisi, rien ne verrouille la borne : l'Adulte entre, sans saisie (décision du 10/12/2026).
   const open = rightsFor('adulte', { pin: false });
   let done = 0;
   open.rights.manage(() => done++);
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(done, 0);
+  assert.equal(done, 1);
+  assert.equal(open.asked.length, 0);
 });
 
 test('droits : le branchement de frontend.ts relâche le PIN du maître au changement de joueur', () => {
@@ -209,7 +279,7 @@ test('droits (3c) : le Menu système reste ouvert à un Adulte, « Ma borne » l
   assert.equal(adult.rights.allows('menu.system'), true);
   assert.ok(!MACHINE_DOORS.includes('menu.system'));
   // « Ma borne » demande le PIN du maître ; une fois donné, elle s'ouvre.
-  assert.equal(entryAccess('adulte', 'borne', { masterGranted: false }), 'master');
+  assert.equal(entryAccess('adulte', 'borne', { masterGranted: false, masterPin: true }), 'master');
   let opened = 0;
   adult.rights.askMaster(() => opened++);
   await new Promise((resolve) => setImmediate(resolve));

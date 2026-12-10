@@ -9,6 +9,7 @@
 // test refuse tout autre appel qui en modifierait un.
 
 import * as fs from 'node:fs';
+import { FUTURE_PINBALL_EXE } from './futurepinball';
 import { formatList } from './i18n';
 import { knownInstallations } from './mediaimport';
 
@@ -63,6 +64,23 @@ const CLASSIC_GAME_PROGRAMS = ['PinUP Player', 'dmdext', 'B2S Server'];
 export function programsDuringGame(processNames: string[], classic = false): string[] {
   const open = new Set(processNames.map((n) => n.toLowerCase()));
   return GAME_INTRUDERS.filter((p) => !(classic && CLASSIC_GAME_PROGRAMS.includes(p.name)) && p.processes.some((x) => open.has(x.toLowerCase()))).map((p) => p.name);
+}
+
+/** Ce qui peut se servir de PinUP Player : un menu de borne (PinUP Popper), Future Pinball, un VPX (VPX_PROCESS). */
+const PINUP_PLAYER_USERS = [...OTHER_FRONTENDS.flatMap((f) => f.processes), FUTURE_PINBALL_EXE];
+const VPX_PROCESS = /^vpinball.*\.exe$/i;
+
+/**
+ * PinUP Player resté ouvert sans rien pour s'en servir, à fermer avant la partie : ses exécutables ouverts. Aucun quand
+ * un menu de borne, Future Pinball ou un VPX tourne (il peut être à eux : l'avis « Ouvert pendant la partie » reste).
+ * 10/12/2026 : PinUpDisplay.exe, laissé par une partie lancée hors de Cyber Pinball, faisait dire « Ouvert pendant la
+ * partie : PinUP Player » à chaque table jusqu'au redémarrage, Agentic comprise, qui ne s'en sert pas ; la fin d'une
+ * partie ne ferme que ce qu'elle a lancé (closePupStartedDuringGame).
+ */
+export function orphanPinupPlayer(processNames: string[]): string[] {
+  const open = new Set(processNames.map((n) => n.toLowerCase()));
+  if (processNames.some((n) => VPX_PROCESS.test(n)) || PINUP_PLAYER_USERS.some((p) => open.has(p.toLowerCase()))) return [];
+  return PINUP_PLAYER_PROCESSES.filter((p) => open.has(p.toLowerCase()));
 }
 
 /** Menus ouverts, d'après les noms des processus en cours. */

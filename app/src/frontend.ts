@@ -263,6 +263,7 @@ import {
   type MediaType,
   formatList,
   programsDuringGame,
+  orphanPinupPlayer,
   frontendNames,
   t,
   tLater,
@@ -453,6 +454,7 @@ import { createAppsBrowser, watchAppButtons } from './applications-browser';
 import { createLoadingStripFactory } from './page-loading';
 import { fetchSiteLook, storedIconSide } from './applications-icons';
 import { createGamesMenu } from './jeux-menu';
+import type { EmulatorBrowse } from './emulateurs-menu';
 import { windowsGameSystem } from './jeux-lancement';
 import { desktopShortcuts, programIcon } from './jeux-bureau';
 import { locations, ownVpxIni, vpxInstall, vpxProfile } from './paths';
@@ -1540,6 +1542,7 @@ const rights = createRights({
   },
   ask: (request) => profileScreens.askPin(request),
   masterAvatar: () => profilesBridge.view()?.list.find((p) => p.id === MAIN_PROFILE_ID)?.avatar,
+  notice: (text) => showBanner(text),
   // Un Enfant frappe une porte fermée : le Menu système dit pourquoi, au lieu d'un simple cadenas.
   refuse: (door) => {
     if (door === 'menu.system' && state.phase === 'menu') childMenu.openRefusal('system', t('Menu système'), () => library.leave());
@@ -1884,6 +1887,8 @@ const reportCaptures = createReportCaptures({
   windows: () => windows,
   dataDir: loc.dataDir,
   report: () => remoteOpen('feedback', () => library.openProblemReport()),
+  table: () => (state.phase === 'playing' ? playing?.title : undefined),
+  draft: () => library.reportDraft(),
   log: (line) => console.log(line),
 });
 const phoneRemote = createPhoneRemote({
@@ -2284,6 +2289,7 @@ const library = createLibrary({
   youtubeClosed: () => (childPolicy.child() && !childPolicy.feature('youtube') ? t('YouTube est fermé pour ce profil') : undefined),
   entryAccess: (id) => rights.entry(id),
   askMaster: (then) => rights.askMaster(then),
+  entryOpened: (id) => rights.remind(id),
   displays: () => observedDisplays(),
   // Fiche technique : connexion et fréquences des vrais écrans ; aucune avec des écrans simulés (essais).
   displayLinks: () => (simulatedDisplays() ? [] : probeDisplayLinks()),
@@ -4499,6 +4505,8 @@ const inGameMenu = createInGameMenu({
   },
   updateAfterGame: (table) => (updateAfterGame = table.id),
   debug: () => debug,
+  // Captures pour un rapport, sans téléphone : elles attendent le rapport, rappelé en sortant de la partie.
+  capture: { screens: () => reportCaptures.screens(), pending: () => reportCaptures.shelf.list().length },
 });
 // Invitation reçue pendant la partie : carte discrète dans le coin du plateau (game-notice.ts).
 const gameNotices = createGameNotices({
@@ -4565,6 +4573,25 @@ const avatarMenu = player.service('avatar', () => createAvatarMenu({
   dataDir: player.dir(),
   browse: (url, received) => browseForAvatar(url, received),
 }));
+/** Le navigateur intégré sur un site de jeux d'un émulateur : ce qu'on y télécharge est rangé dans le dossier des jeux de l'émulateur. */
+function browseForEmulatorGames(request: EmulatorBrowse): void {
+  library.catalog.acquirer.show({
+    url: request.url,
+    game: request.game,
+    expected: request.expected,
+    host: request.host,
+    status: request.status,
+    claim: {
+      dir: request.dir,
+      title: request.title,
+      done: (r) => {
+        if ('error' in r) return;
+        request.received(r.file, r.filename);
+      },
+    },
+  });
+}
+
 /** Le navigateur intégré sur une recherche d'images : l'image téléchargée revient à `received`. */
 function browseForAvatar(url: string, received: (file: string) => void): string | undefined {
     library.catalog.acquirer.show({
@@ -5195,6 +5222,7 @@ const gamesMenu = createGamesMenu({
   // Diapason, le jeu de rythme livré : il ouvre ses propres fenêtres et dit quand il se ferme.
   builtin: (module) => (module === 'rythme' ? { open: (closed) => rhythmGame.open(closed), close: () => rhythmGame.close() } : undefined),
   downloads: library.downloads.manager,
+  emulators: { browse: browseForEmulatorGames },
   log: (line) => console.log(line),
 });
 library.downloads.opener('jeux', () => openGames());
@@ -6316,7 +6344,13 @@ export function startFrontend(): void {
   if (autopilot && !stress) {
     // Une étape qui lève (capture, page détruite) arrête l'essai, dit pourquoi et ferme l'application :
     // sans cela, l'application restait ouverte et la démonstration attendait sans fin.
-    const replay = library.autopilot(autopilot.split(','), process.env.CYBERPINBALL_CAPTURE, (input) => (input.type === 'keyUp' ? handleKeyUp(input) : handleKey(input)), () => state.phase);
+    const replay = library.autopilot(autopilot.split(','), process.env.CYBERPINBALL_CAPTURE, (input) => (input.type === 'keyUp' ? handleKeyUp(input) : handleKey(input)), () => state.phase, async (step) => {
+      // « Capturer les écrans pour un rapport » du menu en partie, sans le menu (démonstration des retours, parcours « captures »).
+      if (step !== 'captures-ecrans') return false;
+      const failed = await reportCaptures.screens();
+      console.log(`Autopilote : captures des écrans ${failed ?? 'faites'}.`); // i18n-ignore : journal des essais
+      return true;
+    });
     replay.catch((error: Error) => {
       console.log(`Autopilote : arrêt sur erreur (${error.stack ?? error.message}).`); // i18n-ignore : journal des essais
       quit();
@@ -7530,6 +7564,26 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
  * sur le cadrage ; la partie ne compte pas dans les statistiques et, à la fin, l'écran qui
  * l'a demandée (la fiche) reprend la main.
  */
+/** Ferme PinUP Player resté ouvert sans rien pour s'en servir (orphanPinupPlayer), écrit au journal ; ne lève jamais. */
+function closeOrphanPinupPlayer(tableId: string): void {
+  try {
+    const closed: number[] = [];
+    for (const exe of orphanPinupPlayer(runningProcessNames())) {
+      for (const pid of processIdsByName(exe)) {
+        try {
+          process.kill(pid);
+          closed.push(pid);
+        } catch {
+          // Déjà parti, ou refusé : l'avis « Ouvert pendant la partie » le dira.
+        }
+      }
+    }
+    if (closed.length) console.log(`Partie (${tableId}) : PinUP Player resté ouvert sans menu ni VPX, fermé avant la partie (${closed.join(', ')}).`); // i18n-ignore : journal
+  } catch (error) {
+    console.log(`Partie (${tableId}) : PinUP Player resté ouvert, vérification impossible (${(error as Error).message}).`); // i18n-ignore : journal
+  }
+}
+
 async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display', hooks: { onPlaying?(): void; record?: RecordingSettings; double?: string; settings?: HostSetting[]; board?: GroupRecord[]; onProgress?(p: LiveProgress): void; gate?: LiveStartGate; fxGameMode?: PinballFxGameMode } = {}, reserved?: symbol, firstRunSeen = false): Promise<PlayReport | undefined> {
   if (parentalMenu.active || surprise.busy || state.phase === 'loading' || state.phase === 'playing') return undefined;
   if (!parental.tableAllowed(table.id) || !guestTableAllowed(table) || (reserved && tableShut(table.id))) return undefined;
@@ -7608,6 +7662,9 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     broadcast();
     return undefined;
   }
+
+  // PinUP Player resté ouvert sans rien pour s'en servir (orphanPinupPlayer) : fermé avant toute partie, par son numéro.
+  if (simulated === undefined) closeOrphanPinupPlayer(table.id);
 
   // Table de Pinball FX : sa propre partie, sans rien de ce qui est propre à VPX (pinballfx.ts).
   // Table de Future Pinball : la même partie, sa commande à lui (futurepinball-play.ts).
@@ -8471,7 +8528,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // Defender a ralenti cette partie : la proposition d'exclure VPX de son analyse, au retour seulement (defender.ts).
   // « Mise à jour disponible » choisie dans le menu en partie : l'écran de mise à jour de la table, au retour.
   else if (state.phase === 'menu' && updateAfterGame === table.id && library.tableUpdate(table)) library.openTableUpdate(table, () => library.leave());
-  else if (state.phase === 'menu' && !guest.active) defenderMenu?.offerAfterGame(() => library.leave());
+  // Des écrans capturés pendant la partie (menu en partie, téléphone) : le rappel de finir le rapport, une fois.
+  else if (state.phase === 'menu' && !library.capturesAfterGame(() => library.leave()) && !guest.active) defenderMenu?.offerAfterGame(() => library.leave());
   updateAfterGame = undefined;
   return { result, focusReturned, entered, ...(live ? { live } : {}) };
   } catch (error) {

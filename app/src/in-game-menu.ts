@@ -67,6 +67,7 @@ import {
   saveDmdPlaces,
   startDmdMenu,
   t,
+  tn,
   vpxMenuKeys,
   vpxPovKeys,
   windowsVk,
@@ -117,6 +118,11 @@ const PARK_POLL_MS = 40;
 const PARK_GIVE_UP_MS = 120_000;
 /** Table VPinSPA : les DMD en trop, guettés toute la partie. */
 const SPA_PARK_POLL_MS = 250;
+/** Capture des écrans pour un rapport : le menu transparent ce temps-là avant la prise. */
+const CAPTURE_HIDE_MS = 300;
+
+/** Valeur de la ligne « Capturer les écrans pour un rapport » : ce qui attend déjà le rapport. */
+const captureLine = (n: number): string => (n ? tn(n, '{n} en attente', '{n} en attente') : '');
 
 /** La partie en cours, telle que le menu en a besoin. */
 export interface InGameContext {
@@ -295,6 +301,11 @@ export function createInGameMenu(opts: {
   updateAfterGame?: (table: TableEntry) => void;
   /** Mode débogage (debogage.ts) : le sous-menu « Mode débogage » du menu. Absent : sous-menu caché. */
   debug?: () => { settings(): DebugSettings; update(change: Partial<DebugSettings>): void };
+  /**
+   * Captures pour un rapport (report-captures.ts) : la ligne « Capturer les écrans pour un rapport ».
+   * `screens` capture chaque écran (undefined, ou ce qui a empêché) ; `pending` : combien attendent.
+   */
+  capture?: { screens(): Promise<string | undefined>; pending(): number };
 }): InGameMenu {
   let game: InGameContext | undefined;
   let comboTimer: NodeJS.Timeout | undefined;
@@ -464,6 +475,7 @@ export function createInGameMenu(opts: {
       ...(g.rules && { rules: t('ou {gesture}', { gesture: rulesShortcutPhrase(g.cabinet.buttons, rulesButton !== undefined) }) }),
       ...(update && { update: { text: update.text, ...(update.queued && { queued: true }), ...(update.seen && { seen: true }) } }),
       ...(opts.debug && { debug: debugLines(opts.debug().settings()) }),
+      ...(opts.capture && { capture: captureLine(opts.capture.pending()) }),
     };
     const playfield = screens.findIndex((s) => s.fingerprint === g.cabinet.roles.playfield);
     const panel = Math.max(0, playfield);
@@ -646,8 +658,43 @@ export function createInGameMenu(opts: {
     } else if (typeof out === 'object' && 'update' in out) {
       opts.updateAfterGame?.(game.table);
       opts.log(`Réglages en partie (${game.table.id}) : écran de mise à jour demandé pour la fin de la partie.`); // i18n-ignore : journal
+    } else if (typeof out === 'object' && 'capture' in out) {
+      void captureScreens();
+      return;
     }
     applyLive(menu.state.spot);
+    render();
+  }
+
+  /** Une capture en cours : un second appui attend la première. */
+  let capturing = false;
+  /**
+   * « Capturer les écrans pour un rapport » : le menu se rend transparent le temps de la capture (la
+   * partie en pause, telle qu'elle est), puis revient avec ce qui attend le rapport. Sans hide() : le
+   * panneau garde le focus et VPX reste en pause.
+   */
+  async function captureScreens(): Promise<void> {
+    if (!menu || !game || !opts.capture || capturing) return;
+    capturing = true;
+    const table = game.table.id;
+    const shown = menu.windows.filter((sw) => sw.loaded && !sw.win.isDestroyed());
+    for (const sw of shown) sw.win.setOpacity(0);
+    // Le temps que le compositeur de Windows retire le menu de l'image.
+    await new Promise((resolve) => setTimeout(resolve, CAPTURE_HIDE_MS));
+    let error: string | undefined;
+    try {
+      error = await opts.capture.screens();
+    } catch (e) {
+      opts.log(`Réglages en partie (${table}) : capture des écrans impossible (${(e as Error).message}).`); // i18n-ignore : journal
+      error = t('La borne n’a pas pu capturer ses écrans.');
+    }
+    for (const sw of shown) if (!sw.win.isDestroyed()) sw.win.setOpacity(1);
+    capturing = false;
+    if (!menu) return;
+    const n = opts.capture.pending();
+    menu.host.capture = captureLine(n);
+    menu.state.notice = error ?? tn(n, 'Écrans capturés : {n} capture attend ton rapport, gardée 2 heures. Elle s’y joindra d’elle-même ; un rappel t’attend en sortant de la partie.', 'Écrans capturés : {n} captures attendent ton rapport, gardées 2 heures. Elles s’y joindront d’elles-mêmes ; un rappel t’attend en sortant de la partie.');
+    opts.log(`Réglages en partie (${table}) : ${error ? `capture des écrans refusée (${error})` : `écrans capturés pour un rapport, ${n} en attente`}.`); // i18n-ignore : journal
     render();
   }
 
