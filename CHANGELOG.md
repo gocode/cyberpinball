@@ -15,6 +15,13 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.40 · 2026-12-10
+
+- Archives de créateurs : chaque élément est reconnu à son contenu, où qu'il soit rangé. Un dossier qui n'est pas lui-même un élément est ouvert, jamais pris d'un bloc : dans un "Pack VR", "Options" donne la variante deux écrans du PuP-Pack et le backglass décoratif rangé dedans, et le vrai PuP-Pack, dans "Tables/pupvideos", est installé.
+- Deux PuP-Packs pour une même table : le plus complet est gardé, l'autre est mis de côté avec la raison.
+- "Contenu de l'archive" : la destination que tu choisis s'applique toujours. Sinon, la ligne dit pourquoi et quoi choisir à la place, au lieu de revenir en silence sur "Ignorer".
+- Ce qui reste sans place connue et les choix contraires à la proposition sont notés au journal, pour apprendre les rangements de chaque créateur.
+
 ### 0.2.7-essai.39 · 2026-12-10
 
 - Statistiques d'usage : les chiffres de base partent maintenant peu après le lancement, puis toutes les 3 minutes tant que Cyber Pinball tourne, au lieu d'un lot par jour. Ils servent à voir en direct combien de bornes sont connectées, de quels pays, et ce qui s'est passé depuis minuit. Toujours sans identifiant : un simple signal "une borne est en ligne" que le service additionne par minute et par pays, sans rien garder qui relie deux signaux à une même borne. L'option "Tables jouées et durées" reste coupable : coupée, aucune table ne part.

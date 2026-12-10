@@ -990,6 +990,9 @@ export const messages: Record<string, string> = {
   'pas une partie de la table : laissé de côté': 'not part of the table: set aside',
   'sans place connue : laissé où il est': 'no known place: left where it is',
   'variante d’écrans, rangée dans Options du PuP-Pack': 'screen variant, stored in the PuP-Pack Options',
+  'un autre PuP-Pack est choisi pour cette table': 'another PuP-Pack is chosen for this table',
+  'un PuP-Pack plus complet est choisi pour cette table': 'a more complete PuP-Pack is chosen for this table',
+  '« {dest} » ne s’applique pas à cet élément : choisis une autre destination': '“{dest}” doesn’t apply to this item: choose another destination',
   'identique à la table installée': 'identical to the installed table',
   'Contenu de l’archive': 'Archive content',
   'Chaque élément a déjà sa place. Choisis une ligne pour la changer, puis « Valider ». {kept} sur {n} seront installés.':

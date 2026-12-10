@@ -1001,7 +1001,54 @@ export function isDisplayVariant(dir: string, depth = 2): boolean {
   const files = entries.filter((d) => d.isFile());
   if (!files.some((d) => d.name.toLowerCase() === 'screens.pup')) return false;
   if (files.some((d) => d.name.toLowerCase() !== 'screens.pup' && !DOC_FILE.test(d.name))) return false;
-  return entries.filter((d) => d.isDirectory()).every((d) => depth > 0 && isDisplayVariant(path.join(dir, d.name), depth - 1));
+  return entries.filter((d) => d.isDirectory()).every((d) => (depth > 0 && isDisplayVariant(path.join(dir, d.name), depth - 1)) || isForeignFolder(path.join(dir, d.name)));
+}
+
+/** Parts of a table (backglass, table, script, settings, ROM, colours): never a pack's content. */
+const TABLE_PART_FILE = /\.(directb2s|vpx|vbs|ini|pov|zip|nv|crz|cromc|vni|pal|pac)$/i;
+
+/**
+ * Folder a creator puts inside a display variant that belongs to the table, not to the pack
+ * ("Options\2-ecrans\Backglass-decoratif\DarkPrincess.directb2s", Dark Princess "Pack VR"): parts
+ * of a table, no .pup and no media. Never copied with the variant; read as elements of their own.
+ */
+function isForeignFolder(dir: string, depth = 2): boolean {
+  let part = false;
+  for (const d of readDirents(dir)) {
+    if (isJunkName(d.name)) continue;
+    if (d.isDirectory()) {
+      if (depth === 0 || !isForeignFolder(path.join(dir, d.name), depth - 1)) return false;
+      part = true;
+    } else if (TABLE_PART_FILE.test(d.name)) part = true;
+    else if (!DOC_FILE.test(d.name) || /\.pup$/i.test(d.name)) return false;
+  }
+  return part;
+}
+
+/** Subfolders of a display variant that belong to the table (isForeignFolder): read on their own. */
+export function variantForeignFolders(dir: string): string[] {
+  return readDirents(dir)
+    .filter((d) => d.isDirectory() && !isJunkName(d.name) && !isDisplayVariant(path.join(dir, d.name), 1) && isForeignFolder(path.join(dir, d.name)))
+    .map((d) => d.name);
+}
+
+/**
+ * Weight of a pack, to choose between two packs offered for one table: the files a pack
+ * plays (playlists.pup, triggers.pup, screens.pup) and the media it holds.
+ */
+export function packWeight(dir: string): number {
+  const root = findPackRoot(dir) ?? dir;
+  const top = readDirents(root).filter((d) => d.isFile()).map((d) => d.name.toLowerCase());
+  let media = 0;
+  try {
+    for (const d of fs.readdirSync(root, { recursive: true, withFileTypes: true })) {
+      if (d.isFile() && /\.(mp4|m4v|webm|avi|mkv|png|jpe?g|gif|apng|webp|mp3|ogg|wav)$/i.test(d.name)) media++;
+      if (media >= 2000) break;
+    }
+  } catch {
+    // Unreadable: no media counted.
+  }
+  return (top.includes('playlists.pup') ? 40 : 0) + (top.includes('triggers.pup') ? 20 : 0) + (top.includes('screens.pup') ? 10 : 0) + Math.min(media, 200) / 10;
 }
 
 /**

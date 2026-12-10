@@ -13,6 +13,13 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.40 · 2026-12-10
+
+- Creator archives: each item is recognised from its content, wherever it is stored. A folder that isn't an item itself is opened, never taken as a block: in a "VR Pack", "Options" gives the PuP-Pack's two-screen variant and the decorative backglass stored inside it, and the real PuP-Pack, in "Tables/pupvideos", is installed.
+- Two PuP-Packs for the same table: the more complete one is kept, the other is set aside with the reason.
+- "Archive content": the destination you choose always applies. Otherwise the line says why and what to choose instead, rather than silently going back to "Skip".
+- What has no known place and choices that differ from the proposal are written to the log, to learn each creator's layouts.
+
 ### 0.2.7-essai.39 · 2026-12-10
 
 - Usage statistics: the basic figures are now sent shortly after launch, then every 3 minutes while Cyber Pinball runs, instead of one batch a day. They show live how many cabinets are connected, from which countries, and what has happened since midnight. Still no identifier: a plain "a cabinet is online" signal that the service adds up per minute and per country, keeping nothing that links two signals to the same cabinet. The "Tables played and durations" option can still be turned off: when off, no table is sent.

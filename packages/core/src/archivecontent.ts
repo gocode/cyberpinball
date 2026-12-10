@@ -77,6 +77,10 @@ export interface ArchiveLine {
   identical?: boolean;
   /** The destination was chosen by the user. */
   assigned: boolean;
+  /** The destination chosen (by the user, or proposed by the screen). */
+  assignedTo?: ArchiveDest;
+  /** Recognised, but the plan has no place for it: noted in the log (archiveReport). */
+  unplaced?: boolean;
 }
 
 const MEDIA_DEST: Partial<Record<ArchiveDest, MediaType>> = { wheel: 'Wheel', dmd: 'DMD', fulldmd: 'FullDMD', topper: 'Topper', playfield: 'Playfield' };
@@ -247,22 +251,34 @@ export function archiveLines(plan: ImportPlan, pkgs?: number[]): ArchiveLine[] {
     let dest = recognised;
     let reason: string | undefined;
     const set = skipped.find((s) => samePath(s.from, e.path));
-    const placed = steps.find(({ step }) => samePath(step.from, e.path) || isInside(step.from, e.path));
+    // The step of the element itself, otherwise one of its parts (a display variant stored file by file).
+    const inside = steps.filter(({ step }) => isInside(step.from, e.path));
+    const placed = steps.find(({ step }) => samePath(step.from, e.path)) ?? inside.find(({ step }) => step.kind === e.kind) ?? inside[0];
     const table = set?.table ?? placed?.table;
+    let unplaced = false;
     if (set) {
       dest = 'ignore';
       reason = set.reason;
     } else if (e.kind === 'ignored') reason = e.assigned ? undefined : t('pas une partie de la table : laissé de côté');
     else if (!placed && e.kind !== 'info' && !(e.kind === 'rom' && plan.roms.length)) {
-      // Nowhere: the plan says why in its leftovers, otherwise it had no known place.
+      // Nowhere: the plan says why (its leftovers, a warning about this element); otherwise a
+      // choice of the player that does not apply, or an element with no known place.
       dest = 'ignore';
-      reason = plan.leftovers.find((l) => l.source === e.source)?.reason ?? t('sans place connue : laissé où il est');
-    } else if (e.kind === 'pup' && placed && /[\\/]Options[\\/][^\\/]+$/.test(placed.step.target) && !placed.step.pack) {
+      const warning = plan.tables.flatMap((tp) => tp.warnings).find((w) => w.startsWith(`${e.source} : `));
+      reason = plan.leftovers.find((l) => l.source === e.source)?.reason ?? warning?.slice(e.source.length + 3);
+      if (!reason && e.assigned) reason = t('« {dest} » ne s’applique pas à cet élément : choisis une autre destination', { dest: destLabel(e.assigned) });
+      if (!reason) {
+        reason = t('sans place connue : laissé où il est');
+        unplaced = true;
+      }
+    } else if (e.kind === 'pup' && placed && /[\\/]Options[\\/]/.test(placed.step.target) && !placed.step.pack) {
       reason = t('variante d’écrans, rangée dans Options du PuP-Pack');
     }
     const identical = e.kind === 'table' && !e.isDir ? sameAsInstalled(e.path, table) : undefined;
     if (identical && set) reason = t('identique à la table installée');
-    const size = measure(e.path, e.isDir);
+    // An element read inside another (the backglass a creator put in a display variant) counts on its own line only.
+    const nested = e.isDir ? new Set(elements.filter((o) => o !== e && isInside(o.path, e.path) && !samePath(o.path, e.path)).map((o) => pathKey(o.path))) : undefined;
+    const size = measure(e.path, e.isDir, nested);
     return {
       path: e.path,
       isDir: e.isDir,
@@ -278,8 +294,28 @@ export function archiveLines(plan: ImportPlan, pkgs?: number[]): ArchiveLine[] {
       bytes: size.bytes,
       ...(identical ? { identical } : {}),
       assigned: Boolean(e.assigned),
+      ...(e.assigned ? { assignedTo: e.assigned } : {}),
+      ...(unplaced ? { unplaced } : {}),
     };
   });
+}
+
+/**
+ * Lines for the log (and so the reports): the elements left without a known place, and the
+ * player's choices that differ from what the screen proposed (`proposed`: path key → the
+ * destination shown before the player's first choice), applied or not. Each new layout of a
+ * creator comes back this way, to enrich the corpus.
+ */
+export function archiveReport(label: string, lines: ArchiveLine[], proposed: ReadonlyMap<string, ArchiveDest> = new Map()): string[] {
+  const out: string[] = [];
+  for (const l of lines) {
+    if (l.unplaced) out.push(`Contenu de l'archive « ${label} » : « ${l.name} » sans place connue (${l.isDir ? `dossier, ${l.files} fichier(s)` : 'fichier'}).`); // i18n-ignore : journal
+    const before = proposed.get(pathKey(l.path));
+    if (!before || !l.assignedTo || l.assignedTo === before) continue;
+    const outcome = l.dest === l.assignedTo ? 'appliqué' : `non appliqué : ${l.reason ?? 'sans raison'}`; // i18n-ignore : journal
+    out.push(`Contenu de l'archive « ${label} » : « ${l.name} » proposé ${before}, le joueur choisit ${l.assignedTo} (${outcome}).`); // i18n-ignore : journal
+  }
+  return out;
 }
 
 /**
@@ -395,8 +431,8 @@ function previewOf(file: string, isDir: boolean): { preview: ArchiveLine['previe
   return video ? { preview: { kind: 'video', file: video } } : undefined;
 }
 
-/** Files and bytes of an element (counted up to 20 000 files). */
-function measure(file: string, isDir: boolean): { files: number; bytes: number } {
+/** Files and bytes of an element (counted up to 20 000 files), without the elements nested in it (`skip`: path keys). */
+function measure(file: string, isDir: boolean, skip?: ReadonlySet<string>): { files: number; bytes: number } {
   if (!isDir) return { files: 1, bytes: fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0 };
   let files = 0;
   let bytes = 0;
@@ -405,6 +441,7 @@ function measure(file: string, isDir: boolean): { files: number; bytes: number }
     const dir = stack.pop()!;
     for (const d of listEntries(dir)) {
       const p = path.join(dir, d.name);
+      if (skip?.size && skip.has(pathKey(p))) continue;
       if (d.isDirectory()) stack.push(p);
       else if (d.isFile()) {
         files++;

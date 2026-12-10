@@ -32,6 +32,9 @@ import {
   findPackRoot,
   holdsTable,
   isDisplayVariant,
+  isJunkName,
+  packWeight,
+  variantForeignFolders,
   isPackRoot,
   traitsOf,
   type BatReport,
@@ -741,6 +744,7 @@ function collect(
       if (dirent.isDirectory() && assigned(p)) {
         // Folder given a destination in the "Contenu de l'archive" screen: taken whole.
         push(p, true, 'other', parents, source);
+        if (assigned(p) === 'pup' && isDisplayVariant(p)) for (const sub of variantForeignFolders(p)) walk(path.join(p, sub), [...parents, dirent.name, sub]);
         continue;
       }
       if (dirent.isDirectory()) {
@@ -761,8 +765,12 @@ function collect(
         const kind = classifyDir(dirent.name, p, parents, dmdFolders);
         // Folder of chips ("t2_l8", "roms\t2_l8"): a ROM, never scattered in the table.
         const rom = kind ? undefined : romFolder(p, [dirent.name], hints, (parents.at(-1) ?? '').toLowerCase() === 'roms');
-        if (kind) push(p, true, kind, parents, source);
-        else if (rom) pushRom(p, parents, source, rom);
+        if (kind) {
+          push(p, true, kind, parents, source);
+          // A display variant holds only its .pup: what the creator put in it for the table (a
+          // backglass) is read on its own ("Options\2-ecrans\Backglass-decoratif").
+          if (kind === 'pup' && isDisplayVariant(p)) for (const sub of variantForeignFolders(p)) walk(path.join(p, sub), [...parents, dirent.name, sub]);
+        } else if (rom) pushRom(p, parents, source, rom);
         else walk(p, [...parents, dirent.name]);
       } else {
         const media = recognizeMedia(dirent.name, folder);
@@ -1108,7 +1116,11 @@ function buildTablePlan(game: Game, opts: PlanOptions, linkedRoms: string[] = []
   // others takes the folder's name, shared between all the versions of the table.
   // Display variants shipped next to the pack ("Options\2-ecrans"): stored in it and offered with its own.
   const shipped = game.others.filter((i) => i.kind === 'pup' && i.variant);
-  const packItem = game.others.find((i) => i.kind === 'pup' && !i.variant && !i.patchOf);
+  // One pack per name: the player's choice, otherwise the one named as the script asks, then the
+  // most complete (what it plays, its media). The others going to the same place are set aside, with why.
+  const packs = game.others.filter((i) => i.kind === 'pup' && !i.variant && !i.patchOf);
+  const packItem = packs.find((i) => i.assigned) ?? bestPack(packs, game);
+  const packRivals = new Set(packItem ? packs.filter((i) => i !== packItem && samePackName(i, packItem, game)) : []);
 
   const b2s = game.others.filter((i) => i.kind === 'backglass');
   const named = b2s.filter((i) => vpxBases.includes(path.basename(i.path, path.extname(i.path)).toLowerCase()));
@@ -1166,11 +1178,15 @@ function buildTablePlan(game: Game, opts: PlanOptions, linkedRoms: string[] = []
       }
       case 'pup':
         if (item.variant && packItem) break; // Stored with its pack (planPack).
+        if (packRivals.has(item)) {
+          skipped.push({ from: item.path, source: item.source, reason: packItem!.assigned ? t('un autre PuP-Pack est choisi pour cette table') : t('un PuP-Pack plus complet est choisi pour cette table') });
+          break;
+        }
         if (item.variant) {
           // Display variant without a pack in the import: into the pack already installed, never in its place.
           const installed = installedPackOf(game);
           if (installed) {
-            if (add(item, path.join(PUP_FOLDER, installed, 'Options', name))) warnings.push(t('{source} : variante d’écrans rangée avec le PuP-Pack « {pack} », dans Options.', { source: item.source, pack: installed }));
+            if (addVariant(add, item, path.join(PUP_FOLDER, installed, 'Options', name))) warnings.push(t('{source} : variante d’écrans rangée avec le PuP-Pack « {pack} », dans Options.', { source: item.source, pack: installed }));
             break;
           }
         }
@@ -1524,6 +1540,43 @@ function packOps(dir: string, pack: PackPlan): FileOp[] {
 
 type AddStep = (item: Item, target: string, from?: string) => ImportStep | undefined;
 
+/** Folder name a pack takes in pupvideos: the one the script asks for, otherwise its own (planPack). */
+function packName(item: Item, game: Game): string {
+  const origin = packOrigin(item);
+  return game.pupNames.find((n) => n.toLowerCase() === origin.toLowerCase()) ?? game.pupNames[0] ?? origin;
+}
+
+function samePackName(a: Item, b: Item, game: Game): boolean {
+  return packName(a, game).toLowerCase() === packName(b, game).toLowerCase();
+}
+
+/**
+ * Pack of the game among several (a creator's archive, a pack and its light version): the one
+ * named as the script asks, then the heaviest (packWeight), then the first found.
+ */
+function bestPack(packs: Item[], game: Game): Item | undefined {
+  if (packs.length < 2) return packs[0];
+  const named = (i: Item) => game.pupNames.some((n) => n.toLowerCase() === packOrigin(i).toLowerCase());
+  const score = (i: Item) => (named(i) ? 1000 : 0) + packWeight(i.path);
+  return packs.reduce((best, i) => (score(i) > score(best) ? i : best));
+}
+
+/**
+ * Stores a display variant in `target`: the folder whole, or, when the creator put parts of the
+ * table in it (a backglass: variantForeignFolders), everything but those, read on their own.
+ */
+function addVariant(add: AddStep, v: Item, target: string): ImportStep | undefined {
+  const foreign = variantForeignFolders(v.path).map((n) => n.toLowerCase());
+  if (!foreign.length) return add(v, target);
+  let first: ImportStep | undefined;
+  for (const d of fs.readdirSync(v.path, { withFileTypes: true })) {
+    if (foreign.includes(d.name.toLowerCase()) || isJunkName(d.name)) continue;
+    const step = add({ ...v, path: path.join(v.path, d.name), isDir: d.isDirectory() }, path.join(target, d.name));
+    first ??= step;
+  }
+  return first;
+}
+
 /** Original name of a pack: the one of its real root, or of the archive that contained only it. */
 function packOrigin(item: Item): string {
   const root = findPackRoot(item.path) ?? item.path;
@@ -1553,7 +1606,7 @@ function planPack(item: Item, game: Game, opts: PlanOptions, info: TableInfoFile
   // options (installed, optionFolders finds them there).
   const offered = outerVariants(root, analysis.variants, outer);
   for (const v of outer) {
-    if (!add(v, path.join(home, name, 'Options', path.basename(v.path)))) continue;
+    if (!addVariant(add, v, path.join(home, name, 'Options', path.basename(v.path)))) continue;
     const variant = offered.get(v);
     if (variant) analysis.variants.push(variant);
   }
