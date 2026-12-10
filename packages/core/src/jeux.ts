@@ -1,8 +1,8 @@
 // Rubrique Jeux (04/12/2026, d'après les maquettes validées) : des jeux autres que des flippers lancés
 // depuis la borne. Trois sources : le catalogue (jeux-catalogue.ts, téléchargés chez leur auteur puis
 // vérifiés, jeux-installation.ts), les jeux déjà installés que le joueur ajoute, et les jeux intégrés au
-// logiciel (BUILTIN_GAMES), toujours à la liste, ouverts par le front-end. Prévu, pas encore fait : un
-// émulateur avec sa ROM ; ses entrées sont lues et gardées, sans être lancées.
+// logiciel (BUILTIN_GAMES), toujours à la liste, ouverts par le front-end. Une quatrième, les jeux d'un
+// émulateur (MAME d'abord, app/src/emulateurs.ts) : l'entrée garde la ROM et ce que l'émulateur en sait (info).
 //
 // La liste est écrite dans jeux.json (dossier des données), dans l'ordre montré. Les programmes ajoutés
 // par le joueur restent à leur place : jamais copiés, jamais effacés.
@@ -10,7 +10,7 @@
 import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
 import { catalogGame, type CatalogGame } from './jeux-catalogue';
-import { GAME_BUTTONS, GAME_PROFILES, gameLayout, PROFILE_CONTROLS, type GameKeys, type GameLayout, type GameMove, type GameProfile } from './jeux-commandes';
+import { ARCADE_CONTROLS, GAME_BUTTONS, GAME_PROFILES, gameLayout, PROFILE_CONTROLS, type GameKeys, type GameLayout, type GameMove, type GameProfile } from './jeux-commandes';
 import type { ButtonsSource } from './buttons';
 import { gameInstallDir, gameSavesDir } from './jeux-installation';
 import { readKeptJson } from './store';
@@ -44,11 +44,38 @@ export interface GameEntry {
   version?: string;
   /** 'integre' : lequel (BUILTIN_GAMES) ; un nom inconnu, d'une version plus récente, est gardé. */
   module?: string;
-  /** 'emulateur' : émulateur et ROM (prévus). */
+  /** 'emulateur' : l'émulateur (EMULATORS) et le nom court du jeu chez lui (« gridlee »). */
   emulator?: string;
   rom?: string;
+  /** 'emulateur' : ce que l'émulateur a dit du jeu, relevé à l'ajout. */
+  info?: EmulatedInfo;
   added: string;
   lastPlayed?: string;
+}
+
+/** Ce qu'un émulateur dit d'un jeu (MAME : listxml). */
+export interface EmulatedInfo {
+  /** Titre complet chez l'émulateur. */
+  title?: string;
+  year?: string;
+  maker?: string;
+  /** Écran vertical : le jeu va au playfield en portrait. */
+  vertical: boolean;
+  /** Le jeu veut plus que gauche, droite et des boutons : un joystick, une manette, une souris… */
+  joystick: boolean;
+  players?: number;
+}
+
+function parseInfo(raw: unknown): EmulatedInfo | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const r = raw as Record<string, unknown>;
+  const info: EmulatedInfo = { vertical: r.vertical === true, joystick: r.joystick === true };
+  for (const field of ['title', 'year', 'maker'] as const) {
+    const value = text(r[field]);
+    if (value) info[field] = value.slice(0, 120);
+  }
+  if (typeof r.players === 'number' && r.players >= 1 && r.players <= 8) info.players = Math.floor(r.players);
+  return info;
 }
 
 export interface GamesStore {
@@ -68,6 +95,11 @@ export interface BuiltinGameDef {
 }
 
 export const BUILTIN_GAMES: readonly BuiltinGameDef[] = [{ id: 'diapason', module: 'rythme', name: 'Diapason', image: 'jeux-images/diapason.webp' }]; // i18n-ignore : nom du jeu
+
+/** Un jeu d'émulateur : son entrée ne se lance pas par gameLaunch, mais par app/src/emulateurs.ts. */
+export function isEmulated(entry: Pick<GameEntry, 'kind'>): boolean {
+  return entry.kind === 'emulateur';
+}
 
 /** Entrée d'un jeu intégré que cette version connaît. */
 export function isBuiltinGame(entry: Pick<GameEntry, 'kind' | 'module'>): boolean {
@@ -109,6 +141,8 @@ export function parseGameEntry(raw: unknown): GameEntry | undefined {
     const value = text(r[field]);
     if (value) entry[field] = value;
   }
+  const info = parseInfo(r.info);
+  if (info && kind === 'emulateur') entry.info = info;
   if (r.keys && typeof r.keys === 'object') {
     const keys = Object.fromEntries(Object.entries(r.keys as Record<string, unknown>).filter(([b, k]) => (GAME_BUTTONS as readonly string[]).includes(b) && typeof k === 'string'));
     if (Object.keys(keys).length) entry.keys = keys as Partial<GameKeys>;
@@ -229,12 +263,14 @@ export function moveGameEntry(store: GamesStore, id: string, delta: number): Gam
  */
 export function gameLayoutOf(entry: Pick<GameEntry, 'id' | 'kind' | 'profile' | 'keys'>, source?: ButtonsSource): GameLayout {
   const known = entry.kind === 'catalogue' ? catalogGame(entry.id) : undefined;
-  const layout = gameLayout(source, known && known.profile === entry.profile ? known.controls : PROFILE_CONTROLS[entry.profile]);
+  const controls = entry.kind === 'emulateur' ? ARCADE_CONTROLS : known && known.profile === entry.profile ? known.controls : PROFILE_CONTROLS[entry.profile];
+  const layout = gameLayout(source, controls);
   return { ...layout, keys: { ...layout.keys, ...entry.keys } };
 }
 
 /** Les actions nommées d'un jeu du catalogue réglé sur son modèle ; vide : ses touches se lisent telles quelles. */
 export function gameMoves(entry: Pick<GameEntry, 'id' | 'kind' | 'profile'>): readonly GameMove[] {
+  if (entry.kind === 'emulateur') return ARCADE_CONTROLS.moves ?? [];
   const known = entry.kind === 'catalogue' ? catalogGame(entry.id) : undefined;
   return known && known.profile === entry.profile ? (known.controls.moves ?? []) : [];
 }
@@ -281,7 +317,8 @@ export function gameLaunch(entry: GameEntry, gamesDir: string, screen: Pick<Scre
   if (entry.kind !== 'catalogue') return undefined;
   const known = catalogGame(entry.id);
   if (!known) return undefined;
-  const cwd = gameInstallDir(gamesDir, known.id);
+  const installDir = gameInstallDir(gamesDir, known.id);
+  const cwd = known.nest ? path.join(installDir, known.folder) : installDir;
   const saves = gameSavesDir(gamesDir, known.id);
   let usesSaves = false;
   const fill = (value: string) =>

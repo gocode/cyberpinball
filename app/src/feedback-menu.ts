@@ -16,6 +16,8 @@
 import {
   crashDue,
   crashSignature,
+  createDraftKeeper,
+  formatTime,
   maskWords,
   noteCrashSent,
   PROPOSAL_KIND_VIEW,
@@ -150,7 +152,12 @@ export interface FeedbackMenuContext {
   /** Le pseudo du joueur, dit sur les écrans d'envoi (« Avec votre pseudo Pilote »). */
   who?(): FeedbackPerson | undefined;
   /** Les captures prises au téléphone (report-captures.ts) : jointes d'elles-mêmes au rapport ouvert. */
-  captures?: Pick<CaptureShelf, 'take' | 'onChange'>;
+  captures?: Pick<CaptureShelf, 'take' | 'onChange' | 'list' | 'touch'>;
+  /**
+   * Comment capturer les écrans pour ce rapport, dit dans ses fichiers joints : le téléphone connecté
+   * ou non, le geste du menu en partie, et la connexion d'un téléphone (Retour revenant au formulaire).
+   */
+  captureHelp?: { phone(): boolean; inGameGesture(): string; connectPhone(back: () => void): void };
   log(line: string): void;
 }
 
@@ -167,7 +174,11 @@ interface Draft {
   /** Ce qui n'a pas pu être joint, dit sous la liste jusqu'au prochain choix. */
   notice?: Row;
   accepts?: () => boolean;
+  capturedOn?: string;
 }
+
+/** Commencé : un titre, des fichiers joints, ou une description écrite (pas seulement celle reçue). */
+const draftStarted = (d: Draft): boolean => Boolean(d.title.trim() || d.files.length || (d.text.trim() && d.text !== (d.context.text ?? '')));
 
 /** Les pièces jointes d'un écran (formulaire, rapport aux développeurs). */
 interface AttachBox {
@@ -175,6 +186,8 @@ interface AttachBox {
   notice?: Row;
   /** Les captures du téléphone y entrent-elles encore (faux une fois le rapport parti) ? */
   accepts?: () => boolean;
+  /** La table jouée quand les captures jointes ont été prises (dite dans le formulaire et le rapport). */
+  capturedOn?: string;
 }
 
 export function createFeedbackMenu(ctx: FeedbackMenuContext) {
@@ -200,6 +213,65 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
   ctx.captures?.onChange(() => {
     if (openBox && current && ctx.showing(current) && absorbCaptures(openBox)) changed();
   });
+
+  // ---------- Le rapport commencé, gardé le temps d'aller capturer le problème en partie ----------
+
+  /** Le formulaire quitté sans envoi : repris d'« Reprendre ton rapport » (core/report-draft.ts). */
+  const drafts = createDraftKeeper<Draft>({ started: draftStarted });
+  const reportDraft = () => {
+    const d = drafts.get();
+    return d && d.kind !== 'feature' ? d : undefined;
+  };
+  /** Le téléphone dit « ton rapport en cours » : prévenu quand un rapport commence ou part. */
+  let draftShown = false;
+  const draftMoved = () => {
+    const now = Boolean(reportDraft());
+    if (now === draftShown) return;
+    draftShown = now;
+    ctx.captures?.touch();
+  };
+  const emptyReport = (): Draft => ({ kind: 'bug', title: '', text: '', attach: true, context: {}, files: [] });
+  /** « Signaler un problème » : le rapport commencé s'il y en a un, sinon un nouveau. */
+  function openReport(back: () => void): void {
+    openForm(reportDraft() ?? emptyReport(), back);
+  }
+  /** Ce qui reprend un brouillon, dit sous son action : son titre et ses fichiers joints. */
+  const draftDetail = (d: Draft) =>
+    [d.title ? `« ${d.title} »` : t('Commencé, sans titre'), ...(d.files.length ? [tn(d.files.length, '{n} fichier joint', '{n} fichiers joints')] : []), t('gardé jusqu’à {time}', { time: formatTime(drafts.until() ?? Date.now()) })].join(' · ');
+
+  /** Les captures prises en partie déjà rappelées au retour au menu : une seule fois chacune. */
+  const reminded = new Set<string>();
+  /**
+   * Au retour d'une partie où des captures ont été prises (menu en partie ou téléphone) : les rappelle
+   * une fois, avec « Reprendre ton rapport » ou « Écrire le rapport ». Faux s'il n'y a rien à rappeler.
+   */
+  function afterGame(back: () => void): boolean {
+    const all = ctx.captures?.list() ?? [];
+    if (!all.some((c) => c.table && !reminded.has(c.id))) return false;
+    for (const c of all) reminded.add(c.id);
+    const kept = reportDraft();
+    const table = all.find((c) => c.table)?.table;
+    console.log(`Retours : rappel de ${all.length} capture(s) au retour de la partie${kept ? ', rapport commencé' : ''}.`); // i18n-ignore : journal
+    show(() => ({
+      heading: t('Captures pour ton rapport'),
+      icon: 'image',
+      subheading: t('Retours et propositions'),
+      sections: [
+        {
+          rows: [
+            { icon: 'image', text: tn(all.length, '{n} capture en attente', '{n} captures en attente'), detail: table ? t('Prises sur {table} · gardées 2 heures, puis oubliées', { table }) : t('Gardées 2 heures, puis oubliées'), tone: 'info' },
+            ...(kept ? [{ icon: 'alert' as const, text: kept.title ? `« ${kept.title} »` : t('Ton rapport commencé, sans titre'), detail: t('Elles le rejoindront dès que tu le reprends') }] : []),
+          ],
+        },
+      ],
+      actions: [
+        { label: kept ? t('Reprendre ton rapport') : t('Écrire le rapport'), detail: kept ? draftDetail(kept) : t('Elles y seront jointes d’elles-mêmes'), icon: 'alert', tone: 'ok', key: 'captures:report', run: () => openReport(back) },
+        { label: t('Plus tard'), detail: t('Elles t’attendent dans Retours et propositions › Signaler un problème'), icon: 'clock', key: 'captures:later', run: back },
+      ],
+      back,
+    }));
+    return true;
+  }
 
   function show(build: () => Built, at?: number): void {
     current = build;
@@ -283,8 +355,12 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
         actions.push({ label: tabLabel(id), key: `feedback-tab:${id}`, run: () => ((tab = id), self()) });
         return { label: tabLabel(id), count: String(n), current: tab === id, action: actions.length - 1 };
       });
-      actions.push({ label: t('Proposer une idée'), detail: t('Amélioration ou nouvelle fonction · publique, les autres joueurs votent'), icon: 'plus', tone: 'ok', key: 'feedback:idea', run: () => openForm({ kind: 'feature', title: '', text: '', attach: false, context: {}, files: [] }, self) });
-      actions.push({ label: t('Signaler un problème'), detail: t('Ce qui ne marche pas · rapport technique joint, lu par l’équipe seule'), icon: 'alert', key: 'feedback:bug', run: () => openForm({ kind: 'bug', title: '', text: '', attach: true, context: {}, files: [] }, self) });
+      // Un brouillon gardé prend la place de l'entrée de sa nature : « Reprendre ton idée / ton rapport ».
+      const kept = drafts.get();
+      if (kept?.kind === 'feature') actions.push({ label: t('Reprendre ton idée'), detail: draftDetail(kept), icon: 'plus', tone: 'ok', key: 'feedback:idea', run: () => openForm(kept, self) });
+      else actions.push({ label: t('Proposer une idée'), detail: t('Amélioration ou nouvelle fonction · publique, les autres joueurs votent'), icon: 'plus', tone: 'ok', key: 'feedback:idea', run: () => openForm({ kind: 'feature', title: '', text: '', attach: false, context: {}, files: [] }, self) });
+      if (kept && kept.kind !== 'feature') actions.push({ label: t('Reprendre ton rapport'), detail: draftDetail(kept), icon: 'alert', tone: 'ok', key: 'feedback:bug', run: () => openForm(kept, self) });
+      else actions.push({ label: t('Signaler un problème'), detail: t('Ce qui ne marche pas · rapport technique joint, lu par l’équipe seule'), icon: 'alert', key: 'feedback:bug', run: () => openForm(emptyReport(), self) });
       if (ctx.threadsEntry) actions.push(ctx.threadsEntry(self));
       actions.push({
         label: t('Rapports de plantage automatiques'),
@@ -445,7 +521,20 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
    * « Joindre des fichiers… » (le sélecteur de fichiers de Cyber Pinball, aux flippers) et la liste
    * des fichiers joints, chacun retiré par Start. Ajoute ses actions à `actions` ; rend la section.
    */
-  function attachmentsUi(box: AttachBox, reopen: () => void, actions: Action[]): Built['sections'][number] | undefined {
+  function attachmentsUi(box: AttachBox, reopen: () => void, actions: Action[], help = false): Built['sections'][number] | undefined {
+    // Comment capturer les écrans pour ce rapport : en partie, au téléphone ; il attend qu'on revienne.
+    const helpRows: Row[] = [];
+    if (help && ctx.captureHelp) {
+      const how = ctx.captureHelp;
+      helpRows.push({ icon: 'image', text: t('Capturer les écrans en pleine partie'), detail: t('{gesture} ouvre le menu en partie : « Capturer les écrans pour un rapport ». Ce rapport t’attend 2 heures, les captures le rejoignent d’elles-mêmes', { gesture: how.inGameGesture() }), tone: 'info' });
+      if (how.phone()) helpRows.push({ icon: 'phone', text: t('Ou depuis ton téléphone'), detail: t('Ouvre le menu ⋮ › Captures pour un rapport, au front-end ou en partie : les écrans de la borne, ou une photo'), tone: 'info' });
+      else {
+        actions.push({ label: t('Connecter un téléphone'), key: 'attach:phone', run: () => how.connectPhone(reopen) });
+        helpRows.push({ action: actions.length - 1, pick: true, icon: 'phone', text: t('Connecter un téléphone'), detail: t('Pour capturer les écrans ou prendre une photo depuis le téléphone, même en pleine partie') });
+      }
+    }
+    const top: Row[] = box.notice ? [box.notice] : [];
+    if (box.capturedOn && box.files.length) top.push({ icon: 'image', text: t('Captures prises sur {table}', { table: box.capturedOn }), detail: t('Rappelé dans le rapport'), tone: 'info' });
     if (ctx.pick) {
       const full = box.files.length >= ATTACHMENTS_COUNT_MAX;
       const size = attachmentsSize(box.files);
@@ -462,9 +551,9 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
         run: () => (full ? reopen() : void pickAttachments(box, reopen)),
       });
     }
-    if (!box.files.length && !box.notice) return undefined;
-    // Ce qui n'a pas été joint d'abord : sous les fichiers, une liste qui défile le cacherait.
-    const rows: Row[] = box.notice ? [box.notice] : [];
+    if (!box.files.length && !top.length && !helpRows.length) return undefined;
+    // Ce qui n'a pas été joint d'abord : sous les fichiers, une liste qui défile le cacherait. L'aide, après eux.
+    const rows: Row[] = top;
     for (const f of box.files) {
       actions.push({ label: t('Retirer {file}', { file: f.name }), key: `attach:remove:${f.name}`, run: () => ((box.files = box.files.filter((x) => x !== f)), (box.notice = undefined), reopen()) });
       rows.push({
@@ -475,6 +564,7 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
         detail: [formatSize(f.data.length), ...(f.shrunk ? [t('image réduite pour tenir')] : []), t('Valider : retirer')].join(' · '),
       });
     }
+    rows.push(...helpRows);
     return { title: t('Fichiers joints · privés'), rows };
   }
 
@@ -488,7 +578,8 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
     if (!got.length) return false;
     box.files = addReadyAttachments(box.files, got);
     box.notice = undefined;
-    ctx.log(`Retours : ${got.length} capture(s) du téléphone jointe(s) au rapport.`); // i18n-ignore : journal
+    box.capturedOn = got.find((c) => c.table)?.table ?? box.capturedOn;
+    ctx.log(`Retours : ${got.length} capture(s) jointe(s) au rapport.`); // i18n-ignore : journal
     return true;
   }
 
@@ -519,6 +610,8 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
     draft.accepts = () => !draft.sending;
     openBox = draft;
     absorbCaptures(draft);
+    drafts.keep(draft);
+    draftMoved();
     show(() => {
       const kindRows: Row[] = [];
       const actions: Action[] = [];
@@ -565,7 +658,7 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
       });
       if (draft.attach && ctx.openReportContents) actions.push({ label: t('Voir le contenu du rapport'), icon: 'eye', key: 'feedback:contents', run: () => ctx.openReportContents!(self) });
       if (ctx.threads) actions.push(signatureAction(self));
-      const filesSection = attachmentsUi(draft, self, actions);
+      const filesSection = attachmentsUi(draft, self, actions, true);
       const ready = Boolean(title) && !draft.sending;
       const why = draft.sending ? t('Envoi en cours…') : !title ? t('Indisponible : écris d’abord un titre ({min} caractères au moins)', { min: PROPOSAL_TITLE_MIN }) : !ctx.service.canWrite() ? t('Indisponible : la borne n’a pas encore sa clé de joueur') : undefined;
       // Le privé d'abord : un problème signalé reste entre le joueur et l'équipe ; publier est un choix
@@ -591,7 +684,21 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
         sends: 'confirmation',
         run: () => (publicReady ? void send(draft, true, back) : self()),
       });
-      actions.push({ label: t('Retour'), icon: 'back', run: back });
+      const started = draftStarted(draft);
+      if (started && !draft.sending)
+        actions.push({
+          label: t('Effacer ce brouillon'),
+          detail: t('Titre, description et fichiers joints remis à vide'),
+          icon: 'trash',
+          key: 'feedback:clear',
+          run: () => {
+            Object.assign(draft, { title: '', text: draft.context.text ?? '', files: [], notice: undefined, capturedOn: undefined });
+            drafts.clear();
+            self();
+          },
+        });
+      // Quitter n'efface rien : le rapport commencé attend qu'on revienne avec ses captures.
+      actions.push({ label: t('Retour'), icon: 'back', ...(started && !draft.sending ? { detail: draft.kind === 'feature' ? t('Ton idée reste gardée jusqu’à {time} : « Reprendre ton idée »', { time: formatTime(drafts.until() ?? Date.now()) }) : t('Ton rapport reste gardé jusqu’à {time} : « Reprendre ton rapport »', { time: formatTime(drafts.until() ?? Date.now()) }) } : {}), run: back });
       const sections: Built['sections'] = [];
       if (draft.context.about) sections.push({ rows: [{ icon: 'alert', text: draft.context.about, detail: t('Rappelé dans le rapport'), tone: 'warning' }] });
       sections.push({ title: t('Nature'), options: true, rows: kindRows });
@@ -611,14 +718,16 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
   }
 
   function envelope(draft: Draft, proposal?: string): ReportEnvelope {
-    const text = [draft.title, draft.text].filter(Boolean).join('\n\n');
+    const captured = draft.capturedOn && draft.files.length ? `[captures prises sur ${draft.capturedOn}]` : ''; // i18n-ignore : lu par l'équipe
+    const text = [draft.title, draft.text, captured].filter(Boolean).join('\n\n');
+    const table = draft.context.table ?? (draft.files.length ? draft.capturedOn : undefined);
     return {
       v: 1,
       kind: 'report',
       ...(draft.context.signature ? { signature: draft.context.signature } : {}),
       ...(text ? { text } : {}),
       ...(proposal ? { proposal } : {}),
-      ...(draft.context.table ? { table: draft.context.table } : {}),
+      ...(table ? { table } : {}),
       version: ctx.version,
       lang: ctx.language(),
       borne: state.borne,
@@ -646,6 +755,11 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
       report = await ctx.service.sendReport(stamped(env, draft.title || draft.context.about || draft.text.split('\n')[0] || PROPOSAL_KIND_VIEW[draft.kind].label), file);
     }
     draft.sending = false;
+    // Parti (ou en file) : plus rien à reprendre. Non envoyé, le brouillon reste.
+    if (report === 'sent' || report === 'queued' || published === 'ok') {
+      if (drafts.get() === draft) drafts.clear();
+      draftMoved();
+    }
     openSent(draft, published, report, id, back);
   }
 
@@ -841,6 +955,12 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
     open,
     /** Le formulaire directement (plantage, fiche technique, téléphone) ; `kind` : la nature proposée. */
     openForm: (context: FeedbackContext, back: () => void, kind: ProposalKind = 'bug') => openForm({ kind, title: '', text: context.text ?? '', attach: context.attach ?? kind === 'bug', context, files: [] }, back),
+    /** « Signaler un problème » (téléphone, rappel d'après-partie) : le rapport commencé, ou un nouveau. */
+    openReport,
+    /** Un rapport commencé attend d'être repris (le téléphone dit « ton rapport en cours »). */
+    hasReportDraft: () => Boolean(reportDraft()),
+    /** Au retour d'une partie : rappelle une fois les captures prises pendant ; faux s'il n'y en a pas. */
+    afterGame,
     crashed,
     askConsent,
     /** « Envoyer un rapport aux développeurs » : écran d'une partie échouée, Diagnostic d'une table. */

@@ -9,7 +9,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { displayKeys } from '../buttons';
-import { programsDuringGame } from '../coexistence';
+import { orphanPinupPlayer, programsDuringGame } from '../coexistence';
+import { REPO_ROOT } from './i18n-scan';
 import { NOTICE_RULES, noticeText } from '../notices';
 import { slowTableFinding } from '../slowtable';
 import { cadenceJournal, parseVpxCadence, recordGameCadence, tableCadence } from '../vpxcadence';
@@ -22,6 +23,33 @@ test('programmes relevés : menus, lecteur de PuP, dmdext, serveur B2S ; Cyber P
   // Le lecteur seul (resté ouvert après une table PinEvent de Future Pinball) : PinUP Player, jamais PinUP Popper.
   assert.deepEqual(programsDuringGame(['PinUpDisplay.exe']), ['PinUP Player']);
   assert.deepEqual(programsDuringGame(['explorer.exe', 'CyberPinball.exe', 'VPinballX_BGFX64.exe']), []);
+});
+
+test('PinUP Player resté ouvert sans rien pour s’en servir : fermé avant la partie, l’avis reste pour un vrai intrus', () => {
+  // 10/12/2026 : PinUpDisplay.exe seul depuis le matin ; « Ouvert pendant la partie : PinUP Player » à chaque table.
+  assert.deepEqual(orphanPinupPlayer(['explorer.exe', 'CyberPinball.exe', 'PinUpDisplay.exe']), ['PinUpDisplay.exe']);
+  assert.deepEqual(orphanPinupPlayer(['PINUPPLAYER.EXE', 'PinUpDisplay.exe']), ['PinUpPlayer.exe', 'PinUpDisplay.exe']);
+  // Fermé, il n'est plus signalé : l'avis ne parle plus que de ce qui reste ouvert.
+  assert.deepEqual(programsDuringGame(['CyberPinball.exe', 'dmdext.exe']), ['dmdext']);
+  // À quelqu'un d'autre, il reste ouvert, et l'avis le dit : menu de borne, VPX ou Future Pinball lancé à part.
+  for (const owner of ['PinUpMenu.exe', 'PinballX.exe', 'PinballY.exe', 'VPinballX64.exe', 'VPinballX_GL64.exe', 'Future Pinball.exe']) {
+    assert.deepEqual(orphanPinupPlayer([owner, 'PinUpDisplay.exe', 'PinUpPlayer.exe']), [], owner);
+  }
+  assert.deepEqual(programsDuringGame(['PinUpMenu.exe', 'PinUpDisplay.exe']), ['PinUP Popper', 'PinUP Player']);
+  assert.deepEqual(orphanPinupPlayer(['CyberPinball.exe']), []);
+});
+
+test('PinUP Player orphelin fermé avant toute partie : VPX, autre VPX, Future Pinball, Pinball FX', () => {
+  const front = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
+  const play = front.slice(front.indexOf('async function play('));
+  const close = play.indexOf('closeOrphanPinupPlayer(table.id)');
+  assert.ok(close > 0, 'play() ferme PinUP Player orphelin');
+  // Avant la bascule vers Pinball FX et Future Pinball, avant le relevé de PinUP Player d'un autre VPX et l'avis.
+  for (const later of ['return await playPinballFx(', 'const otherPupBefore', 'programsDuringGame(runningProcessNames()']) {
+    assert.ok(close < play.indexOf(later), later);
+  }
+  // Par son numéro, jamais par son nom (FORBIDDEN_WINDOWS_CALLS).
+  assert.match(front, /for \(const pid of processIdsByName\(exe\)\)[\s\S]{0,80}process\.kill\(pid\)/);
 });
 
 test('cadence : les programmes ouverts écrits au journal et gardés avec la partie, repris dans le constat', () => {

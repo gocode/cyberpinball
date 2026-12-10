@@ -67,6 +67,8 @@ export interface Capture {
   thumb: Uint8Array;
   width: number;
   height: number;
+  /** La table jouée quand elle a été prise (titre) : rappelée dans le rapport et au retour au menu. */
+  table?: string;
   at: number;
 }
 
@@ -88,6 +90,8 @@ export interface CaptureShelf {
   joined(): number;
   /** Appelé à chaque changement (ajout, retrait, prise, expiration constatée). */
   onChange(listener: () => void): () => void;
+  /** Prévient les écouteurs sans rien changer : le rapport commencé à la borne a changé, le téléphone le dit. */
+  touch(): void;
 }
 
 export function createCaptureShelf(opts: { now?: () => number; keepMs?: number; max?: number } = {}): CaptureShelf {
@@ -158,6 +162,7 @@ export function createCaptureShelf(opts: { now?: () => number; keepMs?: number; 
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    touch: emit,
   };
 }
 

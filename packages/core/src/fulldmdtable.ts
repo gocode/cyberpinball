@@ -14,7 +14,7 @@ import { IniDocument } from './ini';
 import { isTableFullDmdMedia, resolveRoleMedia, type ResolvedMedia } from './medias';
 import type { Cabinet, DmdKind, Rect } from './model';
 import { pupVideosDir } from './pupdisabled';
-import { packDrawsDmd } from './puppack';
+import { packDrawsDmd, pupScriptDeclaresDmd } from './puppack';
 import { readInfo, type TableEntry } from './tables';
 import { findTableIni } from './vpx-settings';
 import { isFullZone, roleZone, zoneRect, type ZonePlacement } from './zones';
@@ -72,6 +72,26 @@ export function pupInDmdWindow(entry: TableEntry, facts: ScriptFacts | undefined
     try {
       if (!fs.statSync(dir).isDirectory()) return false;
       return packDrawsDmd(dir);
+    } catch {
+      return false;
+    }
+  });
+}
+
+/**
+ * Le script de la table déclare l'écran du DMD du PuP-Pack (PuPlayer.Init 5 ou 1) et la table a un pack :
+ * le plugin le dessine dans la fenêtre du DMD même si le screens.pup de l'option l'éteint. Mêmes
+ * exceptions que pupInDmdWindow : pack non lancé, ou fenêtre retirée au PuP par le .ini.
+ */
+export function pupScriptInDmdWindow(entry: TableEntry, facts: ScriptFacts | undefined): boolean {
+  if (!facts || !facts.pup || facts.pup.disabledBy || !pupScriptDeclaresDmd(facts.pup)) return false;
+  const ini = findTableIni(entry.file);
+  if (ini.exists && IniDocument.parse(fs.readFileSync(ini.path, 'utf8')).get('ScoreView', 'Priority.PUP')?.trim() === '0') return false;
+  const pupvideos = pupVideosDir(entry.folder);
+  if (!pupvideos) return false;
+  return listSafe(pupvideos).some((pack) => {
+    try {
+      return fs.statSync(path.join(pupvideos, pack)).isDirectory();
     } catch {
       return false;
     }
@@ -141,6 +161,7 @@ export function tableDressing(entry: TableEntry, opts: DressOptions): TableDress
     drawsDmd: opts.facts ? Boolean(opts.facts.drawsDmd) : undefined,
     b2sFullDmd: opts.b2sFullDmd,
     pupInDmdWindow: pupInDmdWindow(entry, opts.facts),
+    pupScriptDmd: pupScriptInDmdWindow(entry, opts.facts),
     backdrop: opts.backdrop,
   });
   const ini = findTableIni(entry.file);

@@ -17,7 +17,8 @@ import * as path from 'node:path';
 import { renameWithRetry, writeFileAtomic } from './atomicwrite';
 import { copyTree } from './copytree';
 import { t } from './i18n';
-import { RETIRED_GAMES, type CatalogGame } from './jeux-catalogue';
+import { GAME_CATALOG, RETIRED_GAMES, type CatalogGame } from './jeux-catalogue';
+import { itchSignedUrl, forgetFeraswheelGame, type RegistryDeps } from './jeux-feraswheel';
 import { fetchResumable, ResumableError } from './resumable';
 import { readZipEntries } from './romzip';
 import { windowsTar } from './update';
@@ -78,15 +79,20 @@ export function readGameManifest(gamesDir: string, id: string): GameManifest | u
   }
 }
 
+/** Le programme du jeu, relatif à son dossier d'installation (sous son dossier d'origine pour un jeu imbriqué). */
+export function gameProgram(game: Pick<CatalogGame, 'folder' | 'exe' | 'nest'>): string {
+  return game.nest ? `${game.folder}/${game.exe}` : game.exe;
+}
+
 /** Posé sur la borne, mais d’une version ou de bibliothèques qui ne sont plus celles du catalogue. */
 export function isGameOutdated(gamesDir: string, game: CatalogGame): boolean {
-  return !isGameInstalled(gamesDir, game) && Boolean(readGameManifest(gamesDir, game.id)) && fs.existsSync(path.join(gameInstallDir(gamesDir, game.id), game.exe));
+  return !isGameInstalled(gamesDir, game) && Boolean(readGameManifest(gamesDir, game.id)) && fs.existsSync(path.join(gameInstallDir(gamesDir, game.id), gameProgram(game)));
 }
 
 /** Le jeu est-il en place, dans la version du catalogue, avec son programme et ses bibliothèques ? */
 export function isGameInstalled(gamesDir: string, game: CatalogGame): boolean {
   const manifest = readGameManifest(gamesDir, game.id);
-  if (manifest?.version !== game.version || !fs.existsSync(path.join(gameInstallDir(gamesDir, game.id), game.exe))) return false;
+  if (manifest?.version !== game.version || !fs.existsSync(path.join(gameInstallDir(gamesDir, game.id), gameProgram(game)))) return false;
   return (game.libraries ?? []).every((lib) => Array.isArray(manifest.libraries) && manifest.libraries.includes(lib.sha256));
 }
 
@@ -268,7 +274,17 @@ export async function installCatalogGame(game: CatalogGame, gamesDir: string, op
   };
   try {
     report('telechargement', 0);
-    await receive(game, part, 0);
+    // itch.io : l'adresse signée ne vaut qu'une minute, elle est demandée juste avant le fichier.
+    let url = game.url;
+    if (game.itch) {
+      try {
+        url = await itchSignedUrl({ page: game.page, upload: game.itch.upload }, { ...(opts.fetch ? { fetch: opts.fetch } : {}), ...(opts.signal ? { signal: opts.signal } : {}) });
+      } catch (error) {
+        if (opts.signal?.aborted) throw cancelled();
+        throw new GameInstallError((error as Error).message, 'reseau');
+      }
+    }
+    await receive({ ...game, url }, part, 0);
     // Les bibliothèques, petites, sont reprises entières à chaque essai.
     const parts = path.join(staging, 'bibliotheques');
     fs.rmSync(staging, REMOVE);
@@ -298,13 +314,20 @@ export async function installCatalogGame(game: CatalogGame, gamesDir: string, op
     const exe = path.join(unpacked, game.exe);
     if (!fs.existsSync(exe)) throw new GameInstallError(t('L’archive reçue ne peut pas être ouverte.'), 'archive');
     if (needsAdmin(exe)) throw new GameInstallError(t('Ce jeu demande les droits d’administrateur.'), 'admin');
-    const manifest: GameManifest = { id: game.id, version: game.version, sha256: game.sha256, installedAt: (opts.now?.() ?? new Date()).toISOString(), files: manifestFiles(unpacked), ...(libraries.length ? { libraries: libraries.map((lib) => lib.sha256) } : {}) };
-    writeFileAtomic(path.join(unpacked, GAME_MANIFEST), `${JSON.stringify(manifest)}\n`);
+    // Jeu imbriqué : le dossier du jeu garde son nom sous un dossier à lui, qui reçoit ce que le jeu écrit à côté.
+    let root = unpacked;
+    if (game.nest) {
+      root = path.join(staging, 'enveloppe');
+      fs.mkdirSync(root, { recursive: true });
+      renameWithRetry(unpacked, path.join(root, game.folder));
+    }
+    const manifest: GameManifest = { id: game.id, version: game.version, sha256: game.sha256, installedAt: (opts.now?.() ?? new Date()).toISOString(), files: manifestFiles(root), ...(libraries.length ? { libraries: libraries.map((lib) => lib.sha256) } : {}) };
+    writeFileAtomic(path.join(root, GAME_MANIFEST), `${JSON.stringify(manifest)}\n`);
 
     const target = gameInstallDir(gamesDir, game.id);
     keepOwnFiles(gamesDir, game.id);
     fs.rmSync(target, REMOVE);
-    renameWithRetry(unpacked, target);
+    renameWithRetry(root, target);
     restoreOwnFiles(gamesDir, game.id);
     return target;
   } catch (error) {
@@ -331,10 +354,12 @@ export function removeRetiredGames(gamesDir: string): string[] {
 }
 
 /** Retire un jeu installé ; ce qu'il a écrit dans son dossier reste dans Jeux/sauvegardes. */
-export function uninstallCatalogGame(gamesDir: string, id: string): { kept: number } {
+export function uninstallCatalogGame(gamesDir: string, id: string, registry?: RegistryDeps): { kept: number } {
   const kept = keepOwnFiles(gamesDir, id);
   fs.rmSync(gameInstallDir(gamesDir, id), REMOVE);
   dropGameDownload(gamesDir, id);
+  const known = GAME_CATALOG.find((g) => g.id === id);
+  if (known?.unity) forgetFeraswheelGame({ id, unity: known.unity }, registry);
   return { kept };
 }
 

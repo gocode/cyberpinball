@@ -613,6 +613,9 @@ export const messages: Record<string, string> = {
   '{dir} est protégé en écriture ; VPX et les tables ont besoin d\'écrire à côté d\'eux (scores, réglages).': '{dir} is write-protected; VPX and tables need to write next to themselves (scores, settings).',
   // app/src/launcher.ts
   'La fenêtre de jeu n\'est pas apparue après {n} s.': 'The game window didn’t appear after {n} s.',
+  'fenêtre « {title} » vue chez un autre processus ({pids})': 'window “{title}” seen in another process ({pids})',
+  'PinUP Player déjà ouvert avant la partie ({pids})': 'PinUP Player already open before the game ({pids})',
+  'La fenêtre de jeu appartient à un autre processus VPX ({pid}) que celui lancé ({child}) : c\'est elle qui est suivie.': 'The game window belongs to another VPX process ({pid}) than the one launched ({child}): that is the one being followed.',
   'VPX s\'est arrêté brutalement (rapport : {file}).': 'VPX crashed (report: {file}).',
   'VPX s’est arrêté brutalement, avant d’avoir fini d’écrire son rapport (vidage : {file}).': 'VPX crashed before it finished writing its report (dump: {file}).',
   'VPX s\'est terminé avec le code {code}.': 'VPX exited with code {code}.',
@@ -787,6 +790,7 @@ export const messages: Record<string, string> = {
   'Renommer {n} fichiers pour rétablir l’ordre': 'Rename {n} files to restore the order',
   // packages/core/src/fulldmdframe.ts, fulldmdtable.ts, app/src/fulldmd-cli.ts (habillage FullDMD)
   'l’écran du DMD n’est pas un FullDMD': 'the DMD screen is not a FullDMD',
+  'le script déclare l’écran FullDMD du PuP-Pack : son FullDMD de jeu prend tout l’écran': 'the script declares the PuP-Pack FullDMD screen: its in-game FullDMD takes the whole screen',
   'DMD incrusté dans le playfield': 'DMD embedded in the playfield',
   'pas de média FullDMD pour cette table': 'no FullDMD media for this table',
   'média FullDMD pas encore analysé': 'FullDMD media not analysed yet',

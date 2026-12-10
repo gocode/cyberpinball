@@ -59,7 +59,7 @@ const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cyberpinball-jeux-'));
 test('catalogue : chaque jeu pris chez son auteur, taille et empreinte figées, licence dite', () => {
   assert.equal(new Set(GAME_CATALOG.map((g) => g.id)).size, GAME_CATALOG.length);
   for (const game of GAME_CATALOG) {
-    assert.match(game.url, /^https:\/\/(github\.com\/[^/]+\/[^/]+\/releases\/download\/|abagames\.sakura\.ne\.jp\/)/, game.id);
+    assert.match(game.url, /^https:\/\/(github\.com\/[^/]+\/[^/]+\/releases\/download\/|abagames\.sakura\.ne\.jp\/|[a-z0-9-]+\.itch\.io\/)/, game.id);
     assert.ok(!/cyberpinball/i.test(game.url), `${game.id} : rien n’est hébergé par Cyber Pinball`);
     assert.ok(game.url.includes(game.page.replace(/^github\.com\//, '').split('/')[0]!), game.id);
     assert.match(game.sha256, /^[0-9a-f]{64}$/, game.id);

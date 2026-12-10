@@ -49,6 +49,7 @@ const SOURCES: Record<string, { count: number; how: string }> = {
 /** Appels à un téléchargement dans l'application, par fichier, et comment ils entrent dans la file. */
 const CALLERS: Record<string, { count: number; how: string }> = {
   'app/src/download-sources.ts': { count: 2, how: 'transports de la file : ami (fetchFile) et adresse directe (fetchResumable)' },
+  'app/src/emulateurs.ts': { count: 1, how: 'archive de l’émulateur (MAME), chez son auteur : host.downloads.track (écran : emulateurs-menu.ts)' },
   'app/src/friend-content.ts': { count: 2, how: 'fetchFile lui-même (sa déclaration et sa définition)' },
   'app/src/futurepinball-install.ts': { count: 2, how: 'installateur de Future Pinball et BAM, chez l’auteur de BAM, avec l’accord du joueur (manager.track), et innoextract, l’outil qui en extrait les fichiers (manager.track aussi)' },
   'app/src/install-vpx.ts': { count: 1, how: 'archive de VPX : manager.track' },
@@ -128,9 +129,11 @@ test('chaque appel de l’application à un téléchargement est suivi dans la f
     'Un appel nouveau à un téléchargement : le suivre dans la file (manager.track, ou un transport), puis l’inscrire dans CALLERS.',
   );
   for (const file of Object.keys(CALLERS)) {
-    if (file === 'app/src/friend-content.ts' || file === 'app/src/ytdlp-tool.ts') continue;
+    // emulateurs.ts télécharge ; le suivi est posé par l'écran qui l'appelle (emulateurs-menu.ts, vérifié plus bas).
+    if (file === 'app/src/friend-content.ts' || file === 'app/src/ytdlp-tool.ts' || file === 'app/src/emulateurs.ts') continue;
     assert.match(fs.readFileSync(path.join(REPO_ROOT, file), 'utf8'), TRACKED, `${file} : son téléchargement entre dans la file`);
   }
+  assert.match(fs.readFileSync(path.join(REPO_ROOT, 'app/src/emulateurs-menu.ts'), 'utf8'), /downloads\?\.track\(/, 'emulateurs-menu.ts : l’archive de l’émulateur entre dans la file');
   // Chaque plan de VPinMediaDB a son suivi.
   const media = strip(fs.readFileSync(path.join(REPO_ROOT, 'app/src/media-download.ts'), 'utf8'));
   assert.equal((media.match(/installMediaDb\(/g) ?? []).length, (media.match(/= trackInstall\(/g) ?? []).length, 'media-download.ts : un trackInstall par installMediaDb');

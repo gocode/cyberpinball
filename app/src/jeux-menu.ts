@@ -36,6 +36,7 @@ import {
   gameButtonOf,
   gameFrame,
   GameInstallError,
+  gameInstallDir,
   gameKeyLabel,
   gameKeysOf,
   gameLaunch,
@@ -54,6 +55,7 @@ import {
   moveGameEntry,
   navigationButtons,
   needsAdmin,
+  prepareFeraswheelGame,
   removeGameEntry,
   removeRetiredGames,
   saveGames,
@@ -83,6 +85,8 @@ import { appExitHint, APP_EXIT_HINT_MS } from './exit-hint';
 import type { PickRequest } from './file-picker';
 import { startGame, watchGameButtons, type GameEnd, type GameEndReason, type GameSession, type GameStartOptions, type GameSystem } from './jeux-lancement';
 import type { Built } from './library-types';
+import { emulatorDef } from './emulateurs';
+import { createEmulatorScreens, type EmulatorServices } from './emulateurs-menu';
 
 /** L'écran du front-end s'assombrit après ce temps sans geste pendant un jeu. */
 export const GAME_DIM_MS = 30_000;
@@ -127,6 +131,8 @@ export interface GamesView {
   fronton: boolean;
   tiles: GameTileView[];
   add?: { label: string; detail: string; action: number };
+  /** La seconde case d'ajout (un émulateur), après la première. */
+  add2?: { label: string; detail: string; action: number };
   /** Rang choisi sur la page : une tuile, ou tiles.length pour la case d'ajout. */
   current: number;
   pager?: { count: number; at: number };
@@ -194,6 +200,8 @@ export interface GamesMenuHost {
   imageUrl(file: string): string;
   /** Le téléchargement d'un jeu entre dans le gestionnaire de téléchargements. */
   downloads?: Pick<DownloadManager, 'track'>;
+  /** Ce que les émulateurs prennent au front-end (le navigateur intégré, pour les jeux) et que les essais remplacent. */
+  emulators?: EmulatorServices;
   log?(line: string): void;
   now?(): Date;
   /** Essais. */
@@ -265,6 +273,19 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
   const log = (line: string) => host.log?.(line);
   const gamesDir = () => gamesFolder(host.root(), host.dataDir);
   let store: GamesStore = loadGames(host.dataDir);
+  const emulators = createEmulatorScreens({
+    dataDir: host.dataDir,
+    root: () => host.root(),
+    library: host.library,
+    shortcuts: () => host.shortcuts(),
+    ...(host.downloads ? { downloads: host.downloads } : {}),
+    games: () => store,
+    apply: (next) => save(next),
+    home: (id) => (id ? showEntry(id) : showGrid()),
+    ...(host.emulators ? { services: host.emulators } : {}),
+    log,
+    now,
+  });
   let at = 0;
   let catalogAt = 0;
   let back: () => void = () => undefined;
@@ -283,12 +304,13 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
   let confirmDown: ReturnType<typeof setTimeout> | undefined;
 
   /** Ce qui est sur le disque, lu à l'ouverture d'un écran et après un changement : un écran ne lit pas le disque en se construisant. */
-  const onDisk = { catalog: new Set<string>(), outdated: new Set<string>(), own: new Set<string>() };
+  const onDisk = { catalog: new Set<string>(), outdated: new Set<string>(), own: new Set<string>(), emulated: new Set<string>() };
   function look(): void {
     const dir = gamesDir();
     onDisk.catalog = new Set(GAME_CATALOG.filter((g) => isGameInstalled(dir, g)).map((g) => g.id));
     onDisk.outdated = new Set(GAME_CATALOG.filter((g) => isGameOutdated(dir, g)).map((g) => g.id));
     onDisk.own = new Set(store.games.filter((g) => g.kind === 'ajoute' && g.exe && fs.existsSync(g.exe)).map((g) => g.id));
+    onDisk.emulated = new Set(store.games.filter((g) => g.kind === 'emulateur' && emulators.ready(g)).map((g) => g.id));
   }
 
   /** Les jeux sortis du catalogue : ce que Cyber Pinball en avait installé est retiré (la liste les oublie seule). */
@@ -310,7 +332,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
     look();
   };
 
-  const installed = (entry: GameEntry): boolean => (entry.kind === 'catalogue' ? onDisk.catalog.has(entry.id) : entry.kind === 'ajoute' ? onDisk.own.has(entry.id) : isBuiltinGame(entry));
+  const installed = (entry: GameEntry): boolean => (entry.kind === 'catalogue' ? onDisk.catalog.has(entry.id) : entry.kind === 'ajoute' ? onDisk.own.has(entry.id) : entry.kind === 'emulateur' ? onDisk.emulated.has(entry.id) : isBuiltinGame(entry));
   const outdated = (entry: GameEntry): boolean => entry.kind === 'catalogue' && onDisk.outdated.has(entry.id);
 
   /** Un MagnaSave dont aucun autre geste ne se sert : sur certaines bornes ils sont Valider et Retour. */
@@ -341,7 +363,11 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
     const download = downloads.get(entry.id);
     if (download) return { line: t('Téléchargement {percent} %', { percent: percentOf(download.progress) }), lineIcon: 'download' };
     if (entry.kind === 'integre') return { line: t('Intégré'), lineIcon: 'pinball-app' };
-    if (entry.kind === 'emulateur') return { line: t('Émulateur'), lineIcon: 'chip' };
+    if (entry.kind === 'emulateur') {
+      if (!installed(entry)) return { line: t('Introuvable'), lineIcon: 'alert', tone: 'bad' };
+      if (entry.info?.joystick) return { line: t('Joystick requis'), lineIcon: 'gamepad' };
+      return { line: [t('Arcade'), entry.info?.year].filter(Boolean).join(' · '), lineIcon: screenIcon(entry.screen) };
+    }
     if (outdated(entry)) return { line: t('À mettre à jour'), lineIcon: 'download' };
     if (!installed(entry)) return entry.kind === 'catalogue' ? { line: t('À retélécharger'), lineIcon: 'alert', tone: 'bad' } : { line: t('Introuvable'), lineIcon: 'alert', tone: 'bad' };
     if (entry.kind === 'ajoute') return { line: t('Ajouté par toi'), lineIcon: screenIcon(entry.screen) };
@@ -405,12 +431,13 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
   const k = (key: string, text: string) => ({ key, text });
 
   /** La page du rang `current` : ses tuiles, la case d'ajout si elle y tombe. */
-  function paged(v: GamesView, tiles: GameTileView[], add: NonNullable<GamesView['add']>, current: number): void {
-    const total = tiles.length + 1;
+  function paged(v: GamesView, tiles: GameTileView[], add: NonNullable<GamesView['add']>, current: number, add2?: NonNullable<GamesView['add2']>): void {
+    const total = tiles.length + (add2 ? 2 : 1);
     const page = Math.floor(current / GAMES_PER_PAGE);
     const first = page * GAMES_PER_PAGE;
     v.tiles = tiles.slice(first, first + GAMES_PER_PAGE);
     if (tiles.length >= first && tiles.length < first + GAMES_PER_PAGE) v.add = add;
+    if (add2 && tiles.length + 1 >= first && tiles.length + 1 < first + GAMES_PER_PAGE) v.add2 = add2;
     v.current = current - first;
     const pages = Math.ceil(total / GAMES_PER_PAGE);
     if (pages > 1) v.pager = { count: pages, at: page };
@@ -426,9 +453,28 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
   /** Les gestes de la grille sur un jeu choisi ; `play` : ce que fait Valider. */
   const entryCommands = (play: string) => [k(t('Flippers'), t('Choisir')), k(t('Valider'), play), k(t('Valider maintenu 1 s'), t('Réglages')), k(t('Retour'), t('Retour à la roue'))];
 
+  type Facts = NonNullable<GamesView['fiche']>['facts'];
+
+  /** Ce que l'émulateur dit d'un jeu d'arcade, pour sa fiche. */
+  function arcadeFacts(entry: GameEntry): Facts {
+    const info = entry.info;
+    const made = [info?.maker, info?.year].filter(Boolean).join(' · ');
+    return [
+      { icon: 'chip', label: t('Émulateur'), value: emulatorDef(entry.emulator)?.name ?? entry.emulator ?? '' },
+      ...(made ? [{ icon: 'account' as const, label: t('Fabricant'), value: made }] : []),
+      { icon: screenIcon(entry.screen), label: t('Écran'), value: info?.vertical ? t('{screen}, jeu vertical', { screen: screenChoice(entry.screen) }) : screenChoice(entry.screen) },
+      ...(info?.joystick ? [{ icon: 'gamepad' as const, label: t('Commandes'), value: t('Joystick requis') }] : []),
+    ];
+  }
+
+  function arcadeWhat(entry: GameEntry): string {
+    if (!installed(entry)) return emulators.missing(entry);
+    return entry.info?.joystick ? t('Ce jeu d’arcade demande un joystick. Il se lance quand même : sans lui, certains gestes manqueront.') : t('Jeu d’arcade : crédit, un joueur et les boutons se jouent depuis la borne.');
+  }
+
   function gridView(): GamesView {
     const list = store.games;
-    const current = Math.min(at, list.length);
+    const current = Math.min(at, list.length + 1);
     const entry = list[current];
     const v = base('grid', t('Jeux'));
     paged(
@@ -436,6 +482,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
       list.map((g, i) => ({ ...face(g), ...tileLine(g), action: i })),
       { label: t('Ajouter un jeu'), detail: t('Catalogue ou jeu installé'), action: list.length },
       current,
+      { label: t('Ajouter un émulateur'), detail: t('MAME, pour les jeux d’arcade'), action: list.length + 1 },
     );
     v.count = list.length === 1 ? t('1 jeu sur la borne') : t('{n} jeux sur la borne', { n: list.length });
     if (list.every(isBuiltinGame)) v.note = t('Aucun autre jeu pour l’instant : prends-en un au catalogue ou ajoute un jeu installé.');
@@ -455,7 +502,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
       v.dmd = { label: t('Jeux'), name: entry.name, hint: t('Valider : jouer') };
     } else if (entry) {
       const known = entry.kind === 'catalogue' ? catalogGame(entry.id) : undefined;
-      const facts: NonNullable<GamesView['fiche']>['facts'] = known
+      const facts: NonNullable<GamesView['fiche']>['facts'] = entry.kind === 'emulateur' ? arcadeFacts(entry) : known
         ? [
             { icon: 'account', label: t('Auteur'), value: known.author },
             { icon: 'rules', label: t('Licence'), value: known.license },
@@ -469,7 +516,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
       const rows = buttonRows(entry);
       v.fiche = {
         ...face(entry),
-        what: known ? known.what : entry.kind !== 'ajoute' ? t('Ce jeu arrive avec une prochaine version.') : installed(entry) ? t('Jeu installé sur la borne.') : t('Programme introuvable : le jeu a été déplacé ou désinstallé.'),
+        what: known ? known.what : entry.kind === 'emulateur' ? arcadeWhat(entry) : entry.kind !== 'ajoute' ? t('Ce jeu arrive avec une prochaine version.') : installed(entry) ? t('Jeu installé sur la borne.') : t('Programme introuvable : le jeu a été déplacé ou désinstallé.'),
         facts,
         buttonsTitle: t('Dans le jeu'),
         buttons: rows.length ? rows : [{ key: t('Manette'), text: t('Le jeu lit la manette lui-même.') }],
@@ -477,6 +524,10 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
       };
       v.commands = entryCommands(installed(entry) || entry.kind !== 'catalogue' ? t('Jouer à {name}', { name: entry.name }) : outdated(entry) ? t('Mettre à jour') : t('Télécharger à nouveau'));
       v.dmd = { label: t('Jeux'), name: entry.name, hint: t('Valider : jouer') };
+    } else if (current === list.length + 1) {
+      v.addCard = { label: t('Ajouter un émulateur'), detail: t('Un émulateur fait tourner les jeux d’une autre époque : MAME pour l’arcade. Il s’installe depuis sa source officielle.') };
+      v.commands = [k(t('Flippers'), t('Choisir')), k(t('Valider'), t('Ajouter un émulateur')), k(t('Retour'), t('Retour à la roue'))];
+      v.dmd = { label: t('Jeux'), name: t('Émulateur'), hint: t('Valider : ajouter') };
     } else {
       v.addCard = { label: t('Ajouter un jeu'), detail: t('Prends un jeu gratuit au catalogue, ou ajoute un jeu déjà installé sur la borne.') };
       v.commands = [k(t('Flippers'), t('Choisir')), k(t('Valider'), t('Ajouter un jeu')), k(t('Retour'), t('Retour à la roue'))];
@@ -672,15 +723,17 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
 
   function activate(index: number): void {
     dropConfirm();
-    at = Math.min(index, store.games.length);
+    at = Math.min(index, store.games.length + 1);
     const entry = store.games[at];
     if (entry) launch(entry, showGrid);
+    else if (at > store.games.length) emulators.openCatalog(showGrid);
     else openCatalog();
   }
 
   function settingsOfCurrent(held = false): void {
-    const entry = store.games[Math.min(at, store.games.length)];
+    const entry = store.games[Math.min(at, store.games.length + 1)];
     if (entry) openSettings(entry.id, held);
+    else if (at > store.games.length) emulators.openCatalog(showGrid);
     else openCatalog();
   }
 
@@ -695,6 +748,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
       actions: [
         ...list.map((g, i) => ({ label: t('Jouer à {name}', { name: g.name }), key: `jeu:${g.id}`, run: () => activate(i) })),
         { label: t('Ajouter un jeu'), icon: 'plus' as const, key: 'add', run: () => activate(list.length) },
+        { label: t('Ajouter un émulateur'), icon: 'chip' as const, key: 'add-emulator', run: () => activate(list.length + 1) },
         { label: t('Retour à la roue'), icon: 'back' as const, key: 'back', run: () => back() },
       ],
       keysUp: true,
@@ -702,8 +756,8 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
         if (confirmKey(input, () => activate(at), () => settingsOfCurrent(true))) return true;
         if (input.type !== 'keyDown') return false;
         const keys = host.keys();
-        if (keys.previous.includes(input.code)) return ((at = move(at, store.games.length + 1, -1)), true);
-        if (keys.next.includes(input.code)) return ((at = move(at, store.games.length + 1, 1)), true);
+        if (keys.previous.includes(input.code)) return ((at = move(at, store.games.length + 2, -1)), true);
+        if (keys.next.includes(input.code)) return ((at = move(at, store.games.length + 2, 1)), true);
         if (host.zoneKeys().includes(input.code)) return (settingsOfCurrent(), true);
         return false;
       },
@@ -1073,7 +1127,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
   /** Valider sur un jeu : ses boutons d'abord, quand c'est le front-end qui les lui envoie. */
   function launch(entry: GameEntry, from: () => void): void {
     dropConfirm();
-    const program = (entry.kind === 'catalogue' || entry.kind === 'ajoute') && entry.profile !== 'aucun';
+    const program = entry.kind === 'emulateur' || ((entry.kind === 'catalogue' || entry.kind === 'ajoute') && entry.profile !== 'aucun');
     if (running || inside || !program || !installed(entry)) return play(entry);
     openReady(entry.id, from);
   }
@@ -1087,6 +1141,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
         heading: entry.name,
         subheading: t('Avant de jouer'),
         icon: 'gamepad',
+        ...(entry.kind === 'catalogue' && catalogGame(entry.id)?.firstRun ? { lead: catalogGame(entry.id)?.firstRun } : {}),
         // 'spec' : les actions dans une colonne commune, au même bord d'une ligne à l'autre.
         sections: [{ kind: 'spec', rows: buttonFacts(entry) }],
         variant: 'facts',
@@ -1201,7 +1256,8 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
     }
     const builtin = entry.kind === 'integre' ? host.builtin?.(entry.module ?? '') : undefined;
     if (builtin) return playBuiltin(entry, builtin, after, home);
-    if (entry.kind === 'integre' || entry.kind === 'emulateur') return host.library.openNotice(entry.name, [t('Ce jeu arrive avec une prochaine version.')], home);
+    if (entry.kind === 'integre') return host.library.openNotice(entry.name, [t('Ce jeu arrive avec une prochaine version.')], home);
+    if (entry.kind === 'emulateur' && !emulators.ready(entry)) return host.library.openNotice(entry.name, [emulators.missing(entry)], home);
     const known = entry.kind === 'catalogue' ? catalogGame(entry.id) : undefined;
     if (known && !isGameInstalled(gamesDir(), known)) return download(known);
     let turned: { rect: ScreenRect; leave(): unknown } | undefined;
@@ -1219,11 +1275,13 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
     // Un jeu qui ne sait pas remplir un autre format garde le sien, centré entre deux bandes noires.
     const frame = gameFrame(entry, rect);
     const banded = frame.width < rect.width || frame.height < rect.height;
-    const program = gameLaunch(entry, gamesDir(), frame);
+    const program = entry.kind === 'emulateur' ? emulators.launch(entry) : gameLaunch(entry, gamesDir(), frame);
     if (!program) {
       turned?.leave();
       return showDialog(launchDialog(entry, 'absent', undefined, after, home));
     }
+    // Jeux de Feraswheel : leurs boutons et leur écran sont posés avant chaque lancement (jeux-feraswheel.ts).
+    if (known?.unity) for (const problem of prepareFeraswheelGame({ id: known.id, unity: known.unity }, gameInstallDir(gamesDir(), known.id))) log(`Jeux : réglage de ${entry.name} impossible : ${problem}`); // i18n-ignore : journal
     const session = startGame(program, frame, { system: host.system, log, ...(host.timing ? { timing: host.timing } : {}) });
     const failed = (end: GameEnd) => showDialog(launchDialog(entry, end.reason, end.reason === 'echec' ? end.detail : undefined, after, home));
     // Refus immédiat (programme absent, élévation) : rien ne tourne. Ni partie, ni boutons repris, ni
@@ -1442,6 +1500,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
       const show = () => host.library.openCustom(build);
       const set = (patch: Parameters<typeof updateGameEntry>[2]) => (save(updateGameEntry(store, id, patch)), show());
       const own = entry.kind === 'ajoute';
+      const listed = own || entry.kind === 'emulateur';
       const place = store.games.length > 1 ? [{ label: t('Place dans la liste'), detail: t('Valider, puis Flippers pour déplacer'), icon: 'sort' as const, key: 'place', run: () => openMove(id, show) }] : [];
       const leave = { label: t('Retour aux jeux'), icon: 'back' as const, key: 'back', run: showGrid };
       const frame = { heading: entry.name, subheading: t('Réglages'), icon: 'gear' as const, sections: [], keysUp: true, keys, back: showGrid };
@@ -1483,8 +1542,8 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
               ]
             : []),
           ...place,
-          own
-            ? { label: t('Retirer de la liste'), detail: t('Le programme reste sur la borne'), icon: 'trash' as const, tone: 'error' as const, key: 'remove', run: () => confirmRemove(entry, show) }
+          listed
+            ? { label: t('Retirer de la liste'), detail: entry.kind === 'emulateur' ? t('Le fichier du jeu reste dans son dossier') : t('Le programme reste sur la borne'), icon: 'trash' as const, tone: 'error' as const, key: 'remove', run: () => confirmRemove(entry, show) }
             : { label: t('Désinstaller'), detail: t('Tes sauvegardes restent sur la borne'), icon: 'trash' as const, tone: 'error' as const, key: 'remove', run: () => confirmRemove(entry, show) },
           leave,
         ],
@@ -1494,11 +1553,11 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
   }
 
   function confirmRemove(entry: GameEntry, from: () => void): void {
-    const own = entry.kind === 'ajoute';
+    const own = entry.kind === 'ajoute' || entry.kind === 'emulateur';
     host.library.openCustom(() => ({
       heading: own ? t('Retirer {name} ?', { name: entry.name }) : t('Désinstaller {name} ?', { name: entry.name }),
       icon: 'trash',
-      lead: own ? t('Il quitte la liste. Le programme reste sur la borne.') : t('Le jeu est effacé du disque. Tes sauvegardes restent sur la borne.'),
+      lead: own ? (entry.kind === 'emulateur' ? t('Il quitte la liste. Le fichier du jeu reste dans son dossier.') : t('Il quitte la liste. Le programme reste sur la borne.')) : t('Le jeu est effacé du disque. Tes sauvegardes restent sur la borne.'),
       sections: [],
       actions: [
         { label: t('Annuler'), icon: 'back', key: 'back', run: from },
@@ -1672,6 +1731,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
       store = loadGames(host.dataDir);
       at = 0;
       dialog = undefined;
+      emulators.photographAll();
       if (running) host.library.openCustom(running.session.closing ? closingBuilt : runningBuilt);
       else if (inside) host.library.openCustom(insideBuilt);
       else showGrid();
@@ -1695,6 +1755,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
       this.close();
       dropConfirm();
       for (const d of downloads.values()) d.abort.abort('stop');
+      emulators.dispose();
     },
   };
 }

@@ -95,6 +95,7 @@ export const localprofiles: Readonly<Record<string, string>> = {
   'Le PIN du maître est demandé pour régler la borne et gérer les profils.': 'The master PIN is needed to adjust the cabinet and manage profiles.',
   'Le maître doit d’abord choisir un PIN (Ma borne > Profils et contrôle parental).': 'The master must choose a PIN first (My cabinet > Profiles and parental control).',
   'Aucun PIN du maître pour l’instant.': 'No master PIN yet.',
+  'Aucun PIN du maître : la borne n’est pas protégée.': 'No master PIN: the cabinet is not protected.',
   'PIN du maître et contrôle parental': 'Master PIN and parental control',
   'PIN choisi ; tables et fonctions réservées': 'PIN set; tables and features reserved',
   'Aucun PIN : à choisir pour protéger la borne': 'No PIN: choose one to protect the cabinet',

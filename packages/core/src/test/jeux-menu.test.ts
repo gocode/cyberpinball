@@ -514,7 +514,8 @@ test('grille et catalogue : chaque jeu livré ou du catalogue montre son image',
   assert.equal(s.top().games.tiles[0].image, 'jeux-images/diapason.webp');
   s.run('add');
   const images = s.top().games.tiles.map((t: { image?: string }) => t.image).filter(Boolean);
-  assert.deepEqual(images, GAME_CATALOG.map((g) => g.image));
+  // Une page de la grille : 8 jeux (GAMES_PER_PAGE), les suivants sont sur les pages d’après.
+  assert.deepEqual(images, GAME_CATALOG.slice(0, 8).map((g) => g.image));
 });
 
 test('ouvrir Jeux retire ce qui avait été installé d’un jeu sorti du catalogue', () => {

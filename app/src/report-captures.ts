@@ -42,8 +42,12 @@ export interface ReportCapturesHost {
   windows(): ReadonlyMap<RoleId, BrowserWindow>;
   /** Dossier de passage d'une photo reçue du téléphone. */
   dataDir: string;
-  /** Ouvre « Signaler un problème » à la borne. */
+  /** Ouvre « Signaler un problème » à la borne (le rapport commencé, s'il y en a un). */
   report(): void;
+  /** La table en cours de partie (titre), notée sur les captures prises pendant qu'on la joue. */
+  table?(): string | undefined;
+  /** Un rapport commencé attend à la borne (feedback-menu.ts) : le téléphone dit « ton rapport en cours ». */
+  draft?(): boolean;
   log(line: string): void;
 }
 
@@ -141,10 +145,14 @@ export function createReportCaptures(host: ReportCapturesHost): ReportCaptures {
       return t('La borne n’a pas pu capturer ses écrans.');
     }
     const at = new Date();
-    const items = shots.map((s) => encodeCapture(s.image, 'screen', s.label, captureFileName('screen', s.part, at))).filter((c): c is NewCapture => Boolean(c));
+    const table = host.table?.();
+    const items = shots
+      .map((s) => encodeCapture(s.image, 'screen', s.label, captureFileName('screen', s.part, at)))
+      .filter((c): c is NewCapture => Boolean(c))
+      .map((c) => (table ? { ...c, table } : c));
     if (!items.length) return t('La borne n’a pas pu capturer ses écrans.');
     shelf.put(items);
-    host.log(`Captures : ${items.length} écran(s) capturé(s) depuis le téléphone en ${Date.now() - started} ms.`); // i18n-ignore : journal
+    host.log(`Captures : ${items.length} écran(s) capturé(s) en ${Date.now() - started} ms.`); // i18n-ignore : journal
     return undefined;
   }
 
@@ -158,7 +166,8 @@ export function createReportCaptures(host: ReportCapturesHost): ReportCaptures {
       const image = nativeImage.createFromBuffer(data);
       const item = encodeCapture(image, 'photo', t('Photo'), captureFileName('photo', '', new Date()));
       if (!item) return t('La borne n’a pas pu lire cette photo.');
-      shelf.put([item]);
+      const table = host.table?.();
+      shelf.put([table ? { ...item, table } : item]);
       host.log(`Captures : photo reçue du téléphone (${image.getSize().width} × ${image.getSize().height}).`); // i18n-ignore : journal
       return undefined;
     },
@@ -170,6 +179,7 @@ export function createReportCaptures(host: ReportCapturesHost): ReportCaptures {
       return {
         items: shelf.list().map((c) => ({ id: c.id, label: c.label, kind: c.kind, size: c.data.length, w: c.width, h: c.height, d: Buffer.from(c.thumb).toString('base64') })),
         joined: shelf.joined(),
+        ...(host.draft?.() ? { draft: true as const } : {}),
       };
     },
     onChange: (listener) => void shelf.onChange(listener),

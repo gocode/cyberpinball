@@ -335,6 +335,12 @@ export interface FullDmdInput {
   /** Un PuP-Pack dessine dans la fenêtre du DMD pendant la partie (écran 5 ou 1, Priority.PUP ≠ 0). */
   pupInDmdWindow: boolean;
   /**
+   * Le script de la table déclare lui-même l'écran du DMD du PuP-Pack (PuPlayer.Init 5 ou 1) : le plugin le
+   * dessine dans la fenêtre du DMD même si le screens.pup de l'option le laisse éteint. C'est le FullDMD
+   * de jeu : il l'emporte sur le média de décoration.
+   */
+  pupScriptDmd?: boolean;
+  /**
    * Réglage « Fond du FullDMD » (Ma borne > DMD et LED) : quand le fond de Cyber Pinball se montre
    * pour cette table (fullDmdBackdropShown), le DMD de VPX se pose dans sa bande 4:1 centrée, et le
    * fond s'anime autour pendant la partie. undefined : jamais (Zen, FX3, relevés du médecin).
@@ -342,7 +348,7 @@ export interface FullDmdInput {
   backdrop?: FullDmdBackdropMode;
 }
 
-export type FullDmdReason = 'notFullDmd' | 'embedded' | 'noMedia' | 'notAnalysed' | 'noFrame' | 'noDmd' | 'b2s' | 'pup';
+export type FullDmdReason = 'notFullDmd' | 'embedded' | 'noMedia' | 'notAnalysed' | 'noFrame' | 'noDmd' | 'b2s' | 'pup' | 'pupScript';
 
 /** backdrop : la fenêtre du DMD est dans la bande du fond de Cyber Pinball, pas dans le cadre d'un média. */
 export type FullDmdPlan = { dressed: true; window: Rect; frame: FrameRect; backdrop?: true } | { dressed: false; reason: FullDmdReason };
@@ -365,6 +371,7 @@ export function fullDmdPlan(input: FullDmdInput): FullDmdPlan {
   if (input.backdrop && fullDmdBackdropShown(input.backdrop, { fullDmd: true, media: ownMedia })) {
     if (input.b2sFullDmd) return no('b2s');
     if (input.pupInDmdWindow) return no('pup');
+    if (input.pupScriptDmd) return no('pupScript');
     if (input.drawsDmd === false) return no('noDmd');
     const { aspect: _aspect, ...band } = centeredDmdBand(input.zone);
     return { dressed: true, backdrop: true, window: frameWindow(input.zone, input.zone, band), frame: band };
@@ -372,6 +379,7 @@ export function fullDmdPlan(input: FullDmdInput): FullDmdPlan {
   if (!ownMedia) return no('noMedia');
   if (input.b2sFullDmd) return no('b2s');
   if (input.pupInDmdWindow) return no('pup');
+  if (input.pupScriptDmd) return no('pupScript');
   if (input.drawsDmd === false) return no('noDmd');
   if (!input.frame) return no('notAnalysed');
   if (!input.frame.frame) return no('noFrame');
@@ -415,6 +423,8 @@ export function fullDmdReasonLabel(reason: FullDmdReason): string {
       return t('le .directb2s montre déjà son FullDMD');
     case 'pup':
       return t('le PuP-Pack occupe la fenêtre du DMD');
+    case 'pupScript':
+      return t('le script déclare l’écran FullDMD du PuP-Pack : son FullDMD de jeu prend tout l’écran');
   }
 }
 

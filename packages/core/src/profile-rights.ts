@@ -3,7 +3,8 @@
 // - Maître : tout. Il détient le PIN (celui du contrôle parental, parental.ts).
 // - Adulte : tout, sauf les réglages de la borne (écrans, commandes, VPX, démarrage…) et la gestion des
 //   profils, qui demandent le PIN du maître ; donné, il vaut jusqu'au changement de joueur ou jusqu'à
-//   l'inactivité (idleMinutes du contrôle parental).
+//   l'inactivité (idleMinutes du contrôle parental). Tant que le maître n'a choisi aucun PIN, la borne n'est
+//   pas verrouillée (comme le contrôle parental, parental.ts) : l'Adulte y entre sans rien demander.
 // - Invité : exactement le mode invité (guestmode.ts, GUEST_DOORS) ; son profil est celui du mode invité.
 // - Enfant : pour l'instant les mêmes limites que l'Invité ; ses restrictions fines viennent ensuite.
 //
@@ -50,6 +51,13 @@ export function isMachineEntry(id: SystemEntryId): boolean {
 export interface RightsState {
   /** Le PIN du maître a été donné (ou le profil actif est le maître) : valable jusqu'au reverrouillage. */
   masterGranted: boolean;
+  /** Le maître a choisi un PIN. Sans PIN, rien ne verrouille la borne : un Adulte règle la borne et gère les profils. */
+  masterPin: boolean;
+}
+
+/** Un Adulte passe les portes de la borne : le PIN du maître est donné, ou il n'y en a aucun. */
+function machineOpen(state: RightsState): boolean {
+  return state.masterGranted || !state.masterPin;
 }
 
 /** Ce rôle passe-t-il cette porte ? Sans effet de bord : l'indice « Verrouillé » est l'affaire de l'appelant. */
@@ -59,7 +67,7 @@ export function roleAllows(role: ProfileType, door: Right | undefined, state: Ri
   // Sans nom de porte (un écran ou une action qui n'en déclare pas : Communauté, Menu système, grilles…), seuls l'Invité et
   // l'Enfant sont refusés (« fermée par défaut ») ; un Adulte passe, puisqu'il ne lui manque que les portes de la borne.
   // Refusé ici, un Adulte neuf n'ouvrait aucun médaillon hors table ni le Menu système (essai du 10/12/2026).
-  return door === undefined || !MACHINE_DOORS.includes(door) || state.masterGranted;
+  return door === undefined || !MACHINE_DOORS.includes(door) || machineOpen(state);
 }
 
 export type EntryAccess = 'open' | 'master' | 'closed';
@@ -71,10 +79,10 @@ export type EntryAccess = 'open' | 'master' | 'closed';
 export function entryAccess(role: ProfileType, id: SystemEntryId, state: RightsState): EntryAccess {
   if (GUEST_LIKE_ROLES.includes(role)) return 'closed';
   if (role === 'maitre' || !isMachineEntry(id)) return 'open';
-  return state.masterGranted ? 'open' : 'master';
+  return machineOpen(state) ? 'open' : 'master';
 }
 
-/** Qui peut créer, modifier et supprimer des profils, et changer leur type : le Maître, ou un Adulte avec le PIN du maître. */
+/** Qui peut créer, modifier et supprimer des profils, et changer leur type : le Maître, ou un Adulte avec le PIN du maître (ou sans PIN choisi). */
 export function mayManageProfiles(role: ProfileType, state: RightsState): boolean {
-  return role === 'maitre' || (role === 'adulte' && state.masterGranted);
+  return role === 'maitre' || (role === 'adulte' && machineOpen(state));
 }

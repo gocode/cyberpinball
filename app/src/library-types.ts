@@ -108,7 +108,7 @@ export interface LibraryHost {
   /** Le pseudo et le pays du joueur (écrans d'envoi des rapports). */
   feedbackWho?(): FeedbackPerson | undefined;
   /** Captures prises au téléphone (report-captures.ts), jointes d'elles-mêmes au prochain rapport. */
-  reportCaptures?: Pick<CaptureShelf, 'take' | 'onChange'>;
+  reportCaptures?: Pick<CaptureShelf, 'take' | 'onChange' | 'list' | 'touch'>;
   /** Lecteurs de la borne (clés USB pour le rapport). */
   listDrives?(): Promise<DriveInfo[]>;
   ejectDrive?(drive: DriveInfo): Promise<boolean>;
@@ -256,6 +256,8 @@ export interface LibraryHost {
   entryAccess?(id: SystemEntryId): 'open' | 'master' | 'closed';
   /** Demande le PIN du maître ; la fonction rendue est appelée quand il est juste. */
   askMaster?(then: () => void): void;
+  /** Une entrée du Menu système vient de s'ouvrir : de quoi rappeler à un Adulte qu'aucun PIN du maître ne protège la borne. */
+  entryOpened?(id: SystemEntryId): void;
   /**
    * « Jouer en local » (localplay.ts) : vrai, le Menu système perd la partie sociale (LOCAL_PLAY_HIDDEN),
    * la fiche « Jouer avec un ami » et « Partie en direct », le tableau des scores ses classements en ligne.

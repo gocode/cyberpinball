@@ -132,6 +132,8 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('jeux.json', SETTINGS),
   machine('jeux-images/'),
   machine('Jeux/'),
+  machine('emulateurs.json', SETTINGS),
+  machine('emulators/'),
   machine('applications-icones/'),
   machine('Musique/'),
   machine('Rythme/'),

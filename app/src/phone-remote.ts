@@ -614,6 +614,8 @@ export interface RemoteCapturesView {
   items: { id: string; label: string; kind: 'screen' | 'photo'; size: number; w: number; h: number; d: string }[];
   /** Combien sont parties dans le formulaire de rapport ouvert à la borne. */
   joined: number;
+  /** Un rapport commencé attend à la borne : les captures le rejoindront (« Reprendre ton rapport »). */
+  draft?: true;
 }
 
 /**
@@ -1222,10 +1224,10 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
       journalIncident('Télécommande : captures illisibles pour le téléphone', error); // i18n-ignore : journal
       return;
     }
-    const key = `${v.items.map((i) => i.id).join(',')}|${v.joined}`;
+    const key = `${v.items.map((i) => i.id).join(',')}|${v.joined}|${v.draft ? 1 : 0}`;
     if (!force && key === shotsSent) return;
     shotsSent = key;
-    sendTo(active, { t: 'shots', items: v.items, joined: v.joined });
+    sendTo(active, { t: 'shots', items: v.items, joined: v.joined, ...(v.draft ? { draft: true } : {}) });
   }
   opts.captures?.onChange(() => pushShots());
 

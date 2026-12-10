@@ -46,6 +46,14 @@ export interface PupScriptFacts {
    * pack expects from a DMD image (PuPCapture) may come from there.
    */
   dmdTriggers?: boolean;
+  /**
+   * Screens that the script itself declares to the plugin (PuPlayer.Init <screen>, "Pack"), when every
+   * value of the screen number is known (literal, or constant such as `Const pBackglass = 5`). The plugin
+   * then replaces the line of screens.pup by a screen in Show mode with no CustomPos (PUPManager::AddScreen,
+   * "Replacing previously defined PUP screen"): a pack whose screens.pup leaves screen 5 off still draws its
+   * FullDMD there (Stranger Things 4 LPE, 10/12/2026).
+   */
+  initScreens?: number[];
 }
 
 /** Script switch that decides whether the PuP-Pack is started. */
@@ -83,6 +91,8 @@ export function pupScriptFacts(code: string): PupScriptFacts | undefined {
   const facts: PupScriptFacts = { packNames, playlistAdd: /\.playlistadd\b/i.test(code) };
   if (/\.(LabelNew|LabelInit)\b/i.test(code)) facts.labels = true;
   if (/\.B2SData\s*\(?\s*"D/i.test(code)) facts.dmdTriggers = true;
+  const initScreens = scriptInitScreens(code, objects);
+  if (initScreens.length) facts.initScreens = initScreens;
   const disabledBy = pupScriptSwitch(code);
   if (disabledBy) facts.disabledBy = disabledBy;
   const dmdDisabledBy = pupDmdSwitch(code);
@@ -377,6 +387,31 @@ export function enablePupSwitch(script: string, sw: PupSwitch): string | undefin
   if (!re.test(code)) return undefined;
   parts[index] = code.replace(re, (_, sep: string, head: string) => `${sep}${head}${sw.enable}`) + (at < 0 ? '' : line.slice(at));
   return parts.join('');
+}
+
+/** Screen numbers of the `Init` calls (first argument): literals, or a variable whose every assignment is a number. */
+function scriptInitScreens(code: string, objects: Set<string>): number[] {
+  const screens = new Set<number>();
+  for (const m of code.matchAll(/\b(\w+)\.Init\b[ \t]*\(?[ \t]*([^,\r\n()]+?)[ \t]*,/gi)) {
+    if (!objects.has(m[1]!.toLowerCase())) continue;
+    const token = m[2]!.trim();
+    if (/^\d+$/.test(token)) {
+      screens.add(Number(token));
+      continue;
+    }
+    if (!/^\w+$/.test(token)) continue;
+    const values = [...code.matchAll(new RegExp(`^[ \\t]*(?:(?:Public|Private|Dim)[ \\t]+)?(?:Const[ \\t]+)?${token}[ \\t]*=[ \\t]*([^\\r\\n']*)`, 'gim'))].map((v) => v[1]!.trim());
+    if (values.length && values.every((v) => /^\d+$/.test(v))) for (const v of values) screens.add(Number(v));
+  }
+  return [...screens].sort((a, b) => a - b);
+}
+
+/**
+ * The script declares the DMD screen of the pack (5 FullDMD, or 1 DMD) itself: the plugin then draws it
+ * in the DMD window, whatever the screens.pup of the option says (Show, no CustomPos).
+ */
+export function pupScriptDeclaresDmd(facts: PupScriptFacts | undefined): boolean {
+  return Boolean(facts?.initScreens?.some((n) => n === 1 || n === 5));
 }
 
 /** Literal, or values given to the variable (Const cPuPPack = "...", pGameName = "..."). */

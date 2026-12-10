@@ -35,6 +35,7 @@ const PHYSICAL: Record<string, string[]> = {
     'Start et Lanceur',
     'Exit, appui bref',
     'Exit maintenu 1 s',
+    'Exit maintenu quitte le jeu et ramène la roue.',
     'Exit maintenu 1 s pour revenir ici',
     'Exit maintenu : abandonner · Exit : pause',
     'En jeu, tes boutons de navigation parcourent ses menus et reviennent en arrière ; Exit maintenu 1 s le ferme.',

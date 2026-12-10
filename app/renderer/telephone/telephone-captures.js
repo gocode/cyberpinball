@@ -18,8 +18,8 @@ const SHOT_PHOTO_SIDE = 1920;
 /** Une capture des écrans sans réponse au-delà : la feuille cesse de l'attendre. */
 const SHOTS_WAIT_MS = 20000;
 
-/** Dernier état reçu de la borne : { items: [{ id, label, kind, size, w, h, d }], joined }. */
-let shots = { items: [], joined: 0 };
+/** Dernier état reçu de la borne : { items: [{ id, label, kind, size, w, h, d }], joined, draft }. */
+let shots = { items: [], joined: 0, draft: false };
 /** Une capture des écrans demandée, pas encore arrivée. */
 let shotsWaiting = false;
 let shotsWaitTimer;
@@ -37,7 +37,7 @@ function shotsMenuItem() {
 }
 
 function shotsMessage(m) {
-  shots = { items: Array.isArray(m.items) ? m.items.filter((i) => i && typeof i.id === 'string' && typeof i.d === 'string') : [], joined: Number(m.joined) || 0 };
+  shots = { items: Array.isArray(m.items) ? m.items.filter((i) => i && typeof i.id === 'string' && typeof i.d === 'string') : [], joined: Number(m.joined) || 0, draft: m.draft === true };
   if (shotsWaiting && shots.items.some((i) => i.kind === 'screen')) shotsStopWaiting();
   if (shotsShown) openShots(true);
 }
@@ -70,17 +70,21 @@ function openShots(again) {
   const items = [
     { id: 'shots-screens', label: shotsWaiting ? t('Capture en cours…') : n && shots.items.some((i) => i.kind === 'screen') ? t('Capturer à nouveau les écrans') : t('Capturer les écrans de la borne'), current: !n, run: () => (shotsWaiting ? openShots(true) : captureScreens()) },
     { id: 'shots-photo', label: t('Photo pour le rapport'), run: () => shotEl('shot-input').click() },
-    // Le formulaire s'ouvre à la borne ; on y écrit au clavier du téléphone. Au menu seulement.
-    ...(mode === 'menu' ? [{ id: 'shots-report', label: t('Signaler un problème'), current: n > 0, run: () => send({ t: 'shots-report' }) }] : []),
+    // Le formulaire s'ouvre à la borne (le rapport commencé, s'il y en a un) ; on y écrit au clavier du téléphone. Au menu seulement.
+    ...(mode === 'menu' ? [{ id: 'shots-report', label: shots.draft ? t('Reprendre ton rapport') : t('Signaler un problème'), current: n > 0, run: () => send({ t: 'shots-report' }) }] : []),
     ...(n ? [{ id: 'shots-drop', label: n > 1 ? t('Tout retirer') : t('Retirer la capture'), danger: true, run: () => send({ t: 'shots-drop' }) }] : []),
   ];
   const text = [
     shotsNote,
     n
-      ? tn(n, '{n} capture en attente, gardée 2 heures : elle sera jointe d’elle-même au prochain rapport.', '{n} captures en attente, gardées 2 heures : elles seront jointes d’elles-mêmes au prochain rapport.')
+      ? shots.draft
+        ? tn(n, '{n} capture en attente, gardée 2 heures : elle rejoindra ton rapport en cours.', '{n} captures en attente, gardées 2 heures : elles rejoindront ton rapport en cours.')
+        : tn(n, '{n} capture en attente, gardée 2 heures : elle sera jointe d’elle-même au prochain rapport.', '{n} captures en attente, gardées 2 heures : elles seront jointes d’elles-mêmes au prochain rapport.')
       : shots.joined
         ? tn(shots.joined, '{n} capture jointe au rapport ouvert à la borne.', '{n} captures jointes au rapport ouvert à la borne.')
-        : t('Capture les écrans de la borne (playfield, fronton, DMD, topper) ou prends une photo : elles seront jointes d’elles-mêmes au prochain rapport.'),
+        : shots.draft
+          ? t('Capture les écrans de la borne (playfield, fronton, DMD, topper) ou prends une photo : elles rejoindront ton rapport en cours.')
+          : t('Capture les écrans de la borne (playfield, fronton, DMD, topper) ou prends une photo : elles seront jointes d’elles-mêmes au prochain rapport.'),
   ]
     .filter(Boolean)
     .join('\n');
