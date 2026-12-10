@@ -18,6 +18,8 @@ export const messages: Record<string, string> = {
   'Le jeu de rythme de Cyber Pinball : les notes descendent sur le playfield, au son d’un morceau.': 'The Cyber Pinball rhythm game: notes come down the playfield to the sound of a song.',
   'Un morceau livré, et ceux du Juke-box': 'One song included, plus those in the Jukebox',
   'Playfield, fronton et DMD': 'Playfield, backglass and DMD',
+  'Tous les écrans': 'All screens',
+  'Le jeu choisit ses écrans': 'The game picks its screens',
   'Flippers et MagnaSave': 'Flippers and MagnaSave',
   'Frapper les notes': 'Hit the notes',
   'Start et Lanceur': 'Start and Plunger',

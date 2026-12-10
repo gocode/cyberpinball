@@ -286,3 +286,10 @@ test('jeu imbriqué : Controls.txt et les scores écrits à côté du dossier du
   forgetFeraswheelGame({ id: game.id, unity: game.unity! }, { setInt: () => undefined, deleteKey: () => { throw new Error('absente'); } });
   fs.rmSync(root, { recursive: true, force: true });
 });
+
+test('jeux Unity de Feraswheel : ils activent leurs écrans eux-mêmes, Cyber Pinball ne les déplace pas', () => {
+  const unity = GAME_CATALOG.filter((g) => g.unity);
+  assert.ok(unity.length >= 6);
+  for (const g of unity) assert.equal(g.ownScreens, true, g.id);
+  assert.ok(GAME_CATALOG.filter((g) => !g.unity).every((g) => !g.ownScreens));
+});

@@ -97,6 +97,8 @@ export interface CatalogGame {
   nest?: boolean;
   /** Jeu Unity de Feraswheel : société et produit (app.info), qui nomment sa clé de registre ; ses réglages sont posés avant chaque lancement. */
   unity?: { company: string; product: string };
+  /** Le jeu active lui-même les écrans de la borne (playfield, fronton, DMD) : Cyber Pinball ne lui impose ni écran, ni orientation, et ne déplace aucune de ses fenêtres. */
+  ownScreens?: boolean;
   /** Dit dans « Avant de jouer » : ce qui surprend au premier lancement (avertissement Windows, écrans). */
   readonly firstRun?: string;
   readonly what: string;
@@ -310,6 +312,7 @@ export const GAME_CATALOG: readonly CatalogGame[] = [
     exe: 'VP Precision Driving.exe',
     nest: true,
     unity: { company: 'Feraswheel Games', product: 'VP Precision Driving' },
+    ownScreens: true,
     args: FERASWHEEL_ARGS,
     profile: 'course',
     controls: {
@@ -353,6 +356,7 @@ export const GAME_CATALOG: readonly CatalogGame[] = [
     exe: 'VP Fallin Ballin.exe',
     nest: true,
     unity: { company: 'DefaultCompany', product: 'VP Fallin Ballin' },
+    ownScreens: true,
     args: FERASWHEEL_ARGS,
     profile: 'plateforme',
     controls: {
@@ -396,6 +400,7 @@ export const GAME_CATALOG: readonly CatalogGame[] = [
     exe: 'VP Stack Tower.exe',
     nest: true,
     unity: { company: 'Feraswheel Games', product: 'VP Stack Tower' },
+    ownScreens: true,
     args: FERASWHEEL_ARGS,
     profile: 'plateforme',
     controls: {
@@ -439,6 +444,7 @@ export const GAME_CATALOG: readonly CatalogGame[] = [
     exe: 'VP Bakers Drop.exe',
     nest: true,
     unity: { company: 'DefaultCompany', product: 'VP Bakers Drop' },
+    ownScreens: true,
     args: FERASWHEEL_ARGS,
     profile: 'plateforme',
     controls: {
@@ -482,6 +488,7 @@ export const GAME_CATALOG: readonly CatalogGame[] = [
     exe: 'Shifting Lanes.exe',
     nest: true,
     unity: { company: 'Feraswheel Games', product: 'Shifting Lanes' },
+    ownScreens: true,
     args: FERASWHEEL_ARGS,
     profile: 'course',
     controls: {
@@ -525,6 +532,7 @@ export const GAME_CATALOG: readonly CatalogGame[] = [
     exe: 'Flappy Bird.exe',
     nest: true,
     unity: { company: 'Feraswheel Games', product: 'Flappy Bird' },
+    ownScreens: true,
     args: FERASWHEEL_ARGS,
     profile: 'plateforme',
     controls: {
