@@ -64,7 +64,7 @@ test('la route porte la période et le service accepte la signature de ce chemin
 });
 
 test('les données de démonstration ont la forme que la page lit', { skip }, () => {
-  const simule = require(path.join(REPO_ROOT, 'interne', 'demos', 'statistiques-simule.cjs')) as (from: string, to: string, now: number) => Record<string, any>;
+  const simule = (require(path.join(REPO_ROOT, 'interne', 'demos', 'statistiques-simule.cjs')) as { periode: (from: string, to: string, now: number) => Record<string, any> }).periode;
   const d = simule('2026-11-11', '2026-12-10', NOW);
   for (const k of ['periode', 'jours', 'semaines', 'pays', 'retention', 'rubriques', 'menus', 'tables', 'fonctions', 'versions', 'materiel', 'couverture', 'totaux']) assert.ok(k in d, k);
   assert.equal(d.jours.length, 30);

@@ -36,6 +36,10 @@ export const USAGE_TIMEOUT_MS = 10_000;
 export const USAGE_FIRST_SEND_MS = 90_000;
 export const USAGE_SEND_EVERY_MS = 6 * 3_600_000;
 /** Après un refus ou un échec : nouvel essai de plus en plus espacé. */
+/** Le direct (une écriture D1 par battement : cadence à baisser si le quota gratuit approche) : un petit envoi au lancement puis un battement régulier, qui porte aussi ce qui s'est passé depuis le précédent. */
+export const USAGE_LIVE_ROUTE = '/api/presence';
+export const USAGE_LIVE_FIRST_MS = 15_000;
+export const USAGE_LIVE_EVERY_MS = 3 * 60_000;
 export const USAGE_RETRY_MS = [10 * 60_000, 60 * 60_000, 6 * 3_600_000];
 
 /** Rubriques du front-end comptées (ouvertures d'écrans). */
@@ -145,6 +149,21 @@ export interface UsageDay {
   fn: string[];
 }
 
+/**
+ * Ce que le direct a déjà envoyé pour le jour local en cours (les envois ne portent que la différence).
+ * `n` ne se remet jamais à zéro : une installation neuve n'est annoncée qu'une fois.
+ */
+export interface UsageLiveSent {
+  day: string;
+  /** Premier envoi du jour parti : l'installation est comptée active aujourd'hui. */
+  j: boolean;
+  n: boolean;
+  s: number;
+  g: number;
+  pl: number;
+  tb: Record<string, [number, number]>;
+}
+
 export interface UsageLog {
   v: number;
   /** Sel local des empreintes de profils : ne quitte jamais la borne, n'est dans aucun lot. */
@@ -159,6 +178,7 @@ export interface UsageLog {
   sent: string[];
   /** Par semaine (lundi) : un lot est déjà parti, et les fonctions déjà déclarées. */
   weeks: Record<string, { fn: string[] }>;
+  live: UsageLiveSent;
 }
 
 /** Configuration de la borne : option « matériel », envoyée au plus une fois par semaine. */
@@ -222,8 +242,12 @@ export function usageWeekOf(day: string): string {
   return new Date(d.getTime() - back * 86_400_000).toISOString().slice(0, 10);
 }
 
+export function emptyUsageLive(day: string, n = false): UsageLiveSent {
+  return { day, j: false, n, s: 0, g: 0, pl: 0, tb: {} };
+}
+
 export function newUsageLog(day: string, fresh = false): UsageLog {
-  return { v: USAGE_FORMAT, salt: crypto.randomBytes(16).toString('hex'), since: day, fresh, options: allUsageOptions(), days: {}, sent: [], weeks: {} };
+  return { v: USAGE_FORMAT, salt: crypto.randomBytes(16).toString('hex'), since: day, fresh, options: allUsageOptions(), days: {}, sent: [], weeks: {}, live: emptyUsageLive(day) };
 }
 
 /** Jour local de la borne, AAAA-MM-JJ. */
@@ -277,6 +301,18 @@ export function readUsageLog(raw: unknown, day: string): UsageLog {
     if (!USAGE_DAY.test(w)) continue;
     const fn = record(v).fn;
     log.weeks[w] = { fn: Array.isArray(fn) ? fn.filter((f): f is string => typeof f === 'string' && (USAGE_FUNCTIONS as readonly string[]).includes(f)) : [] };
+  }
+  const lv = record(o.live);
+  log.live = emptyUsageLive(typeof lv.day === 'string' && USAGE_DAY.test(lv.day) ? lv.day : day, lv.n === true);
+  if (log.live.day === (typeof lv.day === 'string' ? lv.day : '')) {
+    log.live.j = lv.j === true;
+    log.live.s = count(lv.s, USAGE_LIMITS.sessions);
+    log.live.g = count(lv.g, USAGE_LIMITS.games);
+    log.live.pl = count(lv.pl, USAGE_LIMITS.players);
+    for (const [k, v] of Object.entries(record(lv.tb))) {
+      const name = usageTableName(k);
+      if (name && Array.isArray(v)) log.live.tb[name] = [count(v[0], USAGE_LIMITS.games), count(v[1], USAGE_LIMITS.minutes)];
+    }
   }
   return log;
 }
@@ -368,7 +404,10 @@ export function setUsageOption(log: UsageLog, name: UsageOptionName, on: boolean
   log.options[name] = on;
   if (on) return;
   for (const d of Object.values(log.days)) {
-    if (name === 'tables') d.tb = {};
+    if (name === 'tables') {
+      d.tb = {};
+      log.live.tb = {};
+    }
     if (name === 'technique') {
       d.u = 0;
       d.c = 0;
@@ -453,6 +492,95 @@ export function pruneUsageLog(log: UsageLog, today: string): void {
   const oldest = usageDayOf(new Date(`${today}T12:00:00`).getTime() - 120 * 86_400_000);
   log.sent = log.sent.filter((d) => d >= oldest);
   for (const w of Object.keys(log.weeks)) if (w < oldest) delete log.weeks[w];
+}
+
+// ─── Le direct ──────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Un envoi du direct. Aucun identifiant : seulement des différences depuis l'envoi précédent et des drapeaux
+ * de première fois (jour, installation neuve). Même un envoi sans rien de neuf part : c'est le battement qui
+ * dit « une borne tourne » (le service ne garde que son compte par minute et par pays).
+ */
+export interface UsageLiveEvent {
+  v?: string;
+  /** Premier envoi du jour local : l'installation est active aujourd'hui. */
+  j?: 1;
+  /** Installation neuve, annoncée une seule fois. */
+  n?: 1;
+  /** Lancements de l'OS, parties finies, profils distincts nouveaux. */
+  s?: number;
+  g?: number;
+  pl?: number;
+  /** Option « tables » : parties et minutes par table, en différence. */
+  tb?: Record<string, [number, number]>;
+}
+export interface UsageLive {
+  v: number;
+  ev: UsageLiveEvent;
+}
+
+/** Ce que le direct a déjà envoyé aujourd'hui (à zéro si le jour a changé). */
+function liveSentOf(log: UsageLog, today: string): UsageLiveSent {
+  return log.live.day === today ? log.live : emptyUsageLive(today, log.live.n);
+}
+
+/** L'envoi du direct : la différence entre ce que la borne a compté aujourd'hui et ce qui est déjà parti. */
+export function buildUsageLive(log: UsageLog, ctx: { today: string; version: string }): UsageLive {
+  const sent = liveSentOf(log, ctx.today);
+  const d = log.days[ctx.today] ?? emptyUsageDay();
+  const ev: UsageLiveEvent = {};
+  if (USAGE_VERSION.test(ctx.version)) ev.v = ctx.version;
+  if (!sent.j) ev.j = 1;
+  if (log.fresh && !sent.n && log.since === ctx.today) ev.n = 1;
+  const s = Math.max(0, d.s - sent.s);
+  const g = Math.max(0, d.g - sent.g);
+  const pl = Math.max(0, d.players.length - sent.pl);
+  if (s) ev.s = s;
+  if (g) ev.g = g;
+  if (pl) ev.pl = pl;
+  if (log.options.tables) {
+    const tb: Record<string, [number, number]> = {};
+    for (const [name, row] of Object.entries(d.tb)) {
+      const dg = Math.max(0, row.g - (sent.tb[name]?.[0] ?? 0));
+      const dm = Math.max(0, row.m - (sent.tb[name]?.[1] ?? 0));
+      if (dg || dm) tb[name] = [dg, dm];
+    }
+    if (Object.keys(tb).length) ev.tb = tb;
+  }
+  return { v: USAGE_FORMAT, ev };
+}
+
+/** Le service a reçu cet envoi : ce qu'il portait ne repart plus. */
+export function markUsageLiveSent(log: UsageLog, live: UsageLive, today: string): void {
+  const sent = { ...liveSentOf(log, today), tb: { ...liveSentOf(log, today).tb } };
+  if (live.ev.j) sent.j = true;
+  if (live.ev.n) sent.n = true;
+  sent.s += live.ev.s ?? 0;
+  sent.g += live.ev.g ?? 0;
+  sent.pl += live.ev.pl ?? 0;
+  for (const [name, [g, m]] of Object.entries(live.ev.tb ?? {})) sent.tb[name] = [(sent.tb[name]?.[0] ?? 0) + g, (sent.tb[name]?.[1] ?? 0) + m];
+  log.live = sent;
+}
+
+/** Vérifie qu'un envoi du direct ne contient que ce qui est permis : le service fait la même vérification. */
+export function checkUsageLive(raw: unknown): { ok: true; live: UsageLive } | { ok: false; why: string } {
+  const bad = (why: string) => ({ ok: false as const, why });
+  const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+  const only = (o: Record<string, unknown>, keys: string[]) => Object.keys(o).every((k) => keys.includes(k));
+  const int = (v: unknown, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max;
+  if (!isObj(raw) || !only(raw, ['v', 'ev']) || raw.v !== USAGE_FORMAT || !isObj(raw.ev)) return bad('forme');
+  const ev = raw.ev;
+  if (!only(ev, ['v', 'j', 'n', 's', 'g', 'pl', 'tb'])) return bad('forme');
+  if (ev.v !== undefined && (typeof ev.v !== 'string' || !USAGE_VERSION.test(ev.v))) return bad('version');
+  if ((ev.j !== undefined && ev.j !== 1) || (ev.n !== undefined && ev.n !== 1)) return bad('drapeau');
+  if ((ev.s !== undefined && !int(ev.s, USAGE_LIMITS.sessions)) || (ev.g !== undefined && !int(ev.g, USAGE_LIMITS.games)) || (ev.pl !== undefined && !int(ev.pl, USAGE_LIMITS.players))) return bad('compteur');
+  if (ev.tb !== undefined) {
+    if (!isObj(ev.tb) || Object.keys(ev.tb).length > USAGE_LIMITS.tables) return bad('tables');
+    for (const [name, row] of Object.entries(ev.tb)) {
+      if (usageTableName(name) !== name || !Array.isArray(row) || row.length !== 2 || !int(row[0], USAGE_LIMITS.games) || !int(row[1], USAGE_LIMITS.minutes)) return bad('tables');
+    }
+  }
+  return { ok: true, live: raw as unknown as UsageLive };
 }
 
 /** Vérifie qu'un lot ne contient que ce qui est permis : le service fait la même vérification. */

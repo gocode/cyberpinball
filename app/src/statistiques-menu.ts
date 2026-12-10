@@ -16,7 +16,7 @@ import { USAGE_FILE, type UsageStats } from './statistiques';
  */
 export function usageSummaryLines(): string[] {
   return [
-    t('Cyber Pinball compte, sans te nommer et sans numéro qui te suive, comment les bornes servent. Toujours : le jour, le nombre de lancements et de parties, le nombre de profils actifs, les rubriques et écrans ouverts, la version de Cyber Pinball et, la première fois, "nouvelle installation". Le pays est déduit par le service ; ton adresse IP n’est pas gardée. Cette part ne se coupe pas.'),
+    t('Cyber Pinball compte, sans te nommer et sans numéro qui te suive, comment les bornes servent. Toujours : le jour, le nombre de lancements et de parties, le nombre de profils actifs, les rubriques et écrans ouverts, la version de Cyber Pinball et, la première fois, "nouvelle installation". Ces chiffres partent peu après le lancement puis toutes les 3 minutes tant que Cyber Pinball tourne : un simple signal "une borne est en ligne" compte les bornes connectées, sans numéro qui les distingue. Le pays est déduit par le service ; ton adresse IP n’est pas gardée. Cette part ne se coupe pas.'),
     t('En option, active par défaut : les tables jouées et leur durée, les mises à jour et les plantages de VPX, le matériel (écrans, borne ou bureau, casque, carte graphique, Windows) et les fonctions utilisées. Tu peux couper chacune dans le Menu système, Ma borne, Santé et sauvegardes, Statistiques d’usage : coupée, elle n’est plus comptée ni envoyée.'),
     t('Rien de personnel ne part dans aucun cas : ni ton nom, ni celui d’un profil, ni un chemin, ni le nom du PC.'),
   ];

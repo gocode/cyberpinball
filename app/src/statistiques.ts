@@ -15,6 +15,8 @@
 import fs from 'node:fs';
 import {
   buildUsageBatch,
+  buildUsageLive,
+  markUsageLiveSent,
   markUsageSent,
   newUsageLog,
   setUsageOption,
@@ -31,6 +33,9 @@ import {
   usagePlayerMark,
   usageScreenOfKind,
   USAGE_FIRST_SEND_MS,
+  USAGE_LIVE_EVERY_MS,
+  USAGE_LIVE_FIRST_MS,
+  USAGE_LIVE_ROUTE,
   USAGE_RETRY_MS,
   USAGE_ROUTE,
   USAGE_SEND_EVERY_MS,
@@ -88,6 +93,8 @@ export function createUsageStats(opts: UsageStatsOptions) {
   let dirty = false;
   let saveTimer: NodeJS.Timeout | undefined;
   let sendTimer: NodeJS.Timeout | undefined;
+  let liveTimer: NodeJS.Timeout | undefined;
+  let liveBusy = false;
   let failures = 0;
   let busy = false;
   let started = false;
@@ -131,6 +138,49 @@ export function createUsageStats(opts: UsageStatsOptions) {
     if (sendTimer) clearTimeout(sendTimer);
     sendTimer = setTimeout(() => void send(), ms);
     sendTimer.unref?.();
+  }
+
+  function scheduleLive(ms: number): void {
+    if (!timers) return;
+    if (liveTimer) clearTimeout(liveTimer);
+    liveTimer = setTimeout(() => void sendLive(), ms);
+    liveTimer.unref?.();
+  }
+
+  /**
+   * Le direct : un petit envoi au lancement puis toutes les 5 minutes, qui dit « une borne tourne » et porte ce
+   * qui s'est passé depuis le précédent (parties, tables, premier envoi du jour, installation neuve). Aucun
+   * identifiant. Jamais d'exception ; un échec n'est pas rejoué plus tôt : l'envoi suivant reprend la différence.
+   */
+  async function sendLive(): Promise<SendResult> {
+    if (liveBusy) return 'rien';
+    liveBusy = true;
+    const day = today();
+    try {
+      const live = buildUsageLive(state.log, { today: day, version: opts.version });
+      const ctl = new AbortController();
+      const timeout = setTimeout(() => ctl.abort(), USAGE_TIMEOUT_MS);
+      let ok = false;
+      let reached = false;
+      try {
+        const response = await doFetch(`${origin}${USAGE_LIVE_ROUTE}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(live), signal: ctl.signal });
+        reached = true;
+        ok = response.ok;
+      } catch {
+        reached = false;
+      } finally {
+        clearTimeout(timeout);
+      }
+      if (ok) {
+        markUsageLiveSent(state.log, live, day);
+        touch();
+        return 'envoye';
+      }
+      return reached ? 'refuse' : 'hors-ligne';
+    } finally {
+      liveBusy = false;
+      scheduleLive(USAGE_LIVE_EVERY_MS);
+    }
   }
 
   /** Envoie les jours en attente. Jamais d'exception ; le résultat sert aux essais et au Menu système. */
@@ -191,6 +241,7 @@ export function createUsageStats(opts: UsageStatsOptions) {
       pruneUsageLog(state.log, day);
       save();
       schedule(USAGE_FIRST_SEND_MS);
+      scheduleLive(USAGE_LIVE_FIRST_MS);
     },
     announced: (): boolean => state.announced,
     markAnnounced(): void {
@@ -233,10 +284,14 @@ export function createUsageStats(opts: UsageStatsOptions) {
       touch();
     },
     send,
-    /** À la sortie de l'appli : l'état en attente est écrit. */
+    sendLive,
+    /** À la sortie de l'appli : l'état en attente est écrit, et le direct part une dernière fois (au mieux : l'appli se ferme). */
     flush(): void {
       if (sendTimer) clearTimeout(sendTimer);
       sendTimer = undefined;
+      if (liveTimer) clearTimeout(liveTimer);
+      liveTimer = undefined;
+      if (timers) void sendLive();
       if (dirty) save();
     },
     /** Pour les essais : le compte en cours. */
