@@ -67,6 +67,27 @@ function rightsFor(type: ProfileType, options: { invited?: boolean; pin?: boolea
   return { rights, current, grant, asked, guest };
 }
 
+test('droits : sans nom de porte, un Adulte passe (Communauté, Menu système), l’Invité et l’Enfant non', () => {
+  assert.equal(roleAllows('maitre', undefined, { masterGranted: false }), true);
+  assert.equal(roleAllows('adulte', undefined, { masterGranted: false }), true);
+  for (const role of ['invite', 'enfant'] as const) assert.equal(roleAllows(role, undefined, { masterGranted: true }), false, role);
+});
+
+test('droits : un Adulte ouvre le Menu système et la Communauté (écrans sans porte nommée), un Enfant reste refusé', () => {
+  // Ouvrir un écran passe par peut(porte) ; Communauté, grilles et Menu système n'en déclarent pas (undefined) :
+  // un Adulte neuf n'ouvrait aucun médaillon hors table ni le Menu système (essai du 10/12/2026).
+  const adult = rightsFor('adulte');
+  assert.equal(adult.rights.peut('menu.system'), true);
+  assert.equal(adult.rights.peut(undefined), true);
+  assert.equal(adult.rights.allows(undefined), true);
+  const child = rightsFor('enfant');
+  assert.equal(child.rights.peut('menu.system'), false);
+  assert.equal(child.rights.peut(undefined), false);
+  assert.equal(child.rights.allows(undefined), false);
+  // Les portes de la borne restent fermées à l'Adulte sans le PIN du maître.
+  assert.equal(adult.rights.peut('menu.vpx-settings'), false);
+});
+
 test('droits : l’Invité a exactement les portes du mode invité, l’Enfant les mêmes', () => {
   for (const role of ['invite', 'enfant'] as const) {
     for (const door of DOORS) assert.equal(roleAllows(role, door, { masterGranted: true }), GUEST_DOORS[door], `${role} ${door}`);

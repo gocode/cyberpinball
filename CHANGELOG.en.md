@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.28 · 2026-12-10
+
+- Profiles: an Adult profile can open the System menu (Tab, Escape) and the wheel medallions that are not tables (Community, Jukebox, Games, Applications, Arena, Collections) again. They were refused to every profile except the master, with no message. A Child and the Guest keep their closed doors.
+
 ### 0.2.7-essai.27 · 2026-12-10
 
 - Phone: new "Captures for a report" entry in the ⋮ menu. With one tap, the cabinet captures all its screens (playfield, backglass, DMD, topper), in the menu or during a game; you can also add a photo taken with the phone. Thumbnails show on the phone, each one can be removed with ✕, and the captures are attached on their own to your next "Report a problem" (kept in memory for 2 hours).
