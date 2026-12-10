@@ -353,3 +353,18 @@ test('frontend.ts ne laisse envoyer que l’appli empaquetée (ou un relais expl
   assert.match(src, /app\.isPackaged \|\| Boolean\(process\.env\.CYBERPINBALL_RELAIS\)/);
   assert.match(src, /network: usageNetwork/);
 });
+
+test('une partie de moins de 30 s n’est pas une partie jouée : ni partie, ni joueur, ni table ; un plantage reste compté', () => {
+  const log = newUsageLog(DAY, true);
+  noteUsageLaunch(log, DAY, VERSION);
+  noteUsageGame(log, DAY, { table: TABLE, seconds: 5, crashed: false, player: 'aaaaaaaa' });
+  noteUsageGame(log, DAY, { table: TABLE, seconds: 29, crashed: false, player: 'bbbbbbbb' });
+  const a = buildUsageLive(log, { today: DAY, version: VERSION });
+  assert.equal(a.ev.g, undefined);
+  assert.equal(a.ev.pl, undefined);
+  assert.equal(a.ev.tb, undefined);
+  noteUsageGame(log, DAY, { table: TABLE, seconds: 30, crashed: false, player: 'cccccccc' });
+  const b = buildUsageLive(log, { today: DAY, version: VERSION });
+  assert.equal(b.ev.g, 1);
+  assert.equal(b.ev.pl, 1);
+});

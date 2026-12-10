@@ -371,9 +371,17 @@ export interface UsageGame {
   puppack?: boolean;
 }
 
+/** Une partie de moins de 30 s n'est pas une partie jouée (lancement raté, essai, démonstration) : ni partie, ni joueur, ni table. */
+export const USAGE_MIN_GAME_SECONDS = 30;
+
 /** Une partie finie. Le nom de la table est nettoyé ; au-delà de 25 tables par jour, les moins jouées sont écartées. */
 export function noteUsageGame(log: UsageLog, day: string, game: UsageGame): void {
   const d = dayOf(log, day);
+  if (game.seconds < USAGE_MIN_GAME_SECONDS) {
+    // Un plantage au lancement reste un plantage : seul lui est compté.
+    if (log.options.technique && game.crashed) d.c = Math.min(USAGE_LIMITS.games, d.c + 1);
+    return;
+  }
   const minutes = Math.min(USAGE_LIMITS.minutes, Math.round(Math.max(0, game.seconds) / 60));
   d.g = Math.min(USAGE_LIMITS.games, d.g + 1);
   if (game.player && !d.players.includes(game.player) && d.players.length < USAGE_LIMITS.players) d.players.push(game.player);

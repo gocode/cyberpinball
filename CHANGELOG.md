@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.42 · 2026-12-10
+
+- Statistiques d'usage : une partie de moins de 30 secondes n'est plus comptée comme jouée (ni partie, ni joueur, ni table), pour ne plus gonfler les chiffres avec des lancements ratés.
+
 ### 0.2.7-essai.41 · 2026-12-10
 
 - Console d'administration, statistiques : une seule source par chiffre. Les courbes et le bandeau "En ce moment" lisent les mêmes compteurs agrégés par jour (jour UTC, gardés 13 mois), donc plus de double compte ni de courbes qui se contredisent ; un avertissement s'affiche si deux cartes se contredisent. Les courbes deviennent des barres par jour, les graduations sont entières, les versions sont empilées (même sur un seul jour), les noms trop longs ont une bulle au survol.

@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.42 · 2026-12-10
+
+- Usage statistics: a game shorter than 30 seconds is no longer counted as played (no game, player or table), so failed launches stop inflating the figures.
+
 ### 0.2.7-essai.41 · 2026-12-10
 
 - Admin console, statistics: one source per figure. The charts and the "Right now" band read the same per-day counters (UTC day, kept 13 months), so no more double counting or charts that contradict each other; a warning appears when two cards contradict each other. Lines become per-day bars, axis ticks are whole numbers, versions are stacked (even for a single day), and long names have a hover tooltip.
