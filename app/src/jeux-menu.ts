@@ -248,6 +248,8 @@ interface Running {
   stop(): void;
   rect: ScreenRect;
   playfield: boolean;
+  /** Le jeu active lui-même les écrans de la borne. */
+  own: boolean;
   hintUntil: number;
   /** Le jeu ne remplit pas son écran (format gardé), et sa fenêtre y est posée. */
   banded: boolean;
@@ -354,6 +356,8 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
   const catalogFace = (game: CatalogGame): GameFace => ({ id: game.id, name: game.name, art: game.art, colors: game.colors, image: game.image });
 
   const screenName = (screen: GameScreen) => (screen === 'playfield' ? t('Playfield') : t('Fronton'));
+  /** Un jeu qui active lui-même les écrans de la borne (jeux de Feraswheel). */
+  const ownScreens = (entry: GameEntry): boolean => entry.kind === 'catalogue' && Boolean(catalogGame(entry.id)?.ownScreens);
   const screenChoice = (screen: GameScreen) => (screen === 'playfield' ? t('Playfield en portrait') : t('Fronton'));
   const screenIcon = (screen: GameScreen): IconName => (screen === 'playfield' ? 'playfield' : 'monitor');
 
@@ -371,6 +375,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
     if (outdated(entry)) return { line: t('À mettre à jour'), lineIcon: 'download' };
     if (!installed(entry)) return entry.kind === 'catalogue' ? { line: t('À retélécharger'), lineIcon: 'alert', tone: 'bad' } : { line: t('Introuvable'), lineIcon: 'alert', tone: 'bad' };
     if (entry.kind === 'ajoute') return { line: t('Ajouté par toi'), lineIcon: screenIcon(entry.screen) };
+    if (ownScreens(entry)) return { line: t('Tous les écrans'), lineIcon: 'screens' };
     return { line: screenName(entry.screen), lineIcon: screenIcon(entry.screen) };
   }
 
@@ -512,7 +517,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
         : entry.exe
           ? [{ icon: 'folder', label: t('Programme'), value: path.basename(entry.exe) }]
           : [];
-      facts.push({ icon: screenIcon(entry.screen), label: t('Écran'), value: screenChoice(entry.screen) });
+      facts.push(ownScreens(entry) ? { icon: 'screens', label: t('Écrans'), value: t('Le jeu choisit ses écrans') } : { icon: screenIcon(entry.screen), label: t('Écran'), value: screenChoice(entry.screen) });
       const rows = buttonRows(entry);
       v.fiche = {
         ...face(entry),
@@ -651,7 +656,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
     v.open = {
       ...face(r.entry),
       label: t('En jeu'),
-      where: r.playfield ? t('Sur le playfield') : t('Sur le fronton'),
+      where: r.own ? t('Sur les écrans de la borne') : r.playfield ? t('Sur le playfield') : t('Sur le fronton'),
       buttonsTitle: t('Boutons de la borne'),
       buttons: rows,
       quit: { key: t('Exit maintenu 1 s'), text: t('Quitter {name}', { name: r.entry.name }), small: t('Le jeu se ferme, la roue revient.') },
@@ -1261,9 +1266,11 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
     const known = entry.kind === 'catalogue' ? catalogGame(entry.id) : undefined;
     if (known && !isGameInstalled(gamesDir(), known)) return download(known);
     let turned: { rect: ScreenRect; leave(): unknown } | undefined;
-    let rect = host.screen(entry.screen);
-    let playfield = entry.screen === 'playfield' && Boolean(rect);
-    if (playfield) {
+    // Un jeu qui active lui-même les écrans de la borne reçoit la taille du playfield : ni écran choisi, ni rotation, ni fenêtre déplacée.
+    const own = ownScreens(entry);
+    let rect = own ? host.screen('playfield') ?? host.screen('backglass') : host.screen(entry.screen);
+    let playfield = own ? Boolean(host.screen('playfield')) : entry.screen === 'playfield' && Boolean(rect);
+    if (playfield && !own) {
       turned = host.portrait();
       if (turned) rect = turned.rect;
     }
@@ -1282,7 +1289,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
     }
     // Jeux de Feraswheel : leurs boutons et leur écran sont posés avant chaque lancement (jeux-feraswheel.ts).
     if (known?.unity) for (const problem of prepareFeraswheelGame({ id: known.id, unity: known.unity }, gameInstallDir(gamesDir(), known.id))) log(`Jeux : réglage de ${entry.name} impossible : ${problem}`); // i18n-ignore : journal
-    const session = startGame(program, frame, { system: host.system, log, ...(host.timing ? { timing: host.timing } : {}) });
+    const session = startGame(program, frame, { system: host.system, log, ...(own ? { keepWindows: true } : {}), ...(host.timing ? { timing: host.timing } : {}) });
     const failed = (end: GameEnd) => showDialog(launchDialog(entry, end.reason, end.reason === 'echec' ? end.detail : undefined, after, home));
     // Refus immédiat (programme absent, élévation) : rien ne tourne. Ni partie, ni boutons repris, ni
     // indication de sortie (l'écran se redessine avant que la fin soit connue) : seul le message suit.
@@ -1317,7 +1324,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
       activity: wake,
       log,
     });
-    const r: Running = { entry, session, stop, rect: frame, playfield, hintUntil: Date.now() + APP_EXIT_HINT_MS, banded, placed: false };
+    const r: Running = { entry, session, stop, rect: frame, playfield, own, hintUntil: Date.now() + APP_EXIT_HINT_MS, banded, placed: false };
     running = r;
     if (store.games.some((g) => g.id === entry.id)) save(updateGameEntry(store, entry.id, { lastPlayed: now().toISOString() }));
     setTimeout(() => host.library.changed(), APP_EXIT_HINT_MS + 100).unref?.();
@@ -1509,7 +1516,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
       return {
         ...frame,
         actions: [
-          { label: t('Écran du jeu'), activeChoice: screenChoice(entry.screen), detail: t('Valider : {choice}', { choice: screenChoice(otherScreen(entry.screen)) }), icon: 'screens', key: 'screen', run: () => set({ screen: otherScreen(entry.screen) }) },
+          ...(ownScreens(entry) ? [] : [{ label: t('Écran du jeu'), activeChoice: screenChoice(entry.screen), detail: t('Valider : {choice}', { choice: screenChoice(otherScreen(entry.screen)) }), icon: 'screens' as const, key: 'screen', run: () => set({ screen: otherScreen(entry.screen) }) }]),
           { label: t('Commandes'), activeChoice: !gameMoves(entry).length ? gameProfileLabel(entry.profile) : entry.keys && Object.keys(entry.keys).length ? t('Changées') : t('Conseillées'), detail: t('Les boutons de la borne dans ce jeu'), icon: 'button', key: 'keys', run: () => openButtons(id, show) },
           { label: t('Manette de la borne'), activeChoice: entry.hideJoystick ? t('Cachée au jeu') : t('Laissée au jeu'), detail: t('Le capteur de secousses ne doit pas diriger le jeu'), icon: 'gamepad', key: 'joystick', run: () => set({ hideJoystick: !entry.hideJoystick }) },
           ...(own

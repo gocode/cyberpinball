@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.38 · 2026-12-10
+
+- Feraswheel games: the game activates the cabinet screens itself (playfield, backglass, DMD). Cyber Pinball no longer forces a screen or a rotation and no longer moves its window; it gets the playfield size. Their page says "The game picks its screens" and the "Game screen" setting is gone.
+
 ### 0.2.7-essai.37 · 2026-12-10
 
 - What's new: a line presents the six Feraswheel games added to the wheel, with its preview and a "Try it" button that opens Games. "A conversation with the team" leaves the list to keep it at 24.

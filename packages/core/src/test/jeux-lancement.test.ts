@@ -73,6 +73,16 @@ test('lancement : la fenêtre du jeu posée sur l’écran voulu, mise devant un
   assert.ok(!f.calls.includes('kill 4242'), 'fermé poliment : aucun arrêt forcé');
 });
 
+test('jeu qui gère ses écrans : sa fenêtre n’est jamais déplacée, seulement mise devant', async () => {
+  const f = fakeSystem({ obeys: 'close' });
+  const session = startGame(launch(exeFile()), AT, { system: f.system, keepWindows: true, timing: FAST });
+  assert.equal(await session.shown, true);
+  await wait(60);
+  assert.deepEqual(f.calls, ['start', 'front']);
+  session.quit();
+  assert.deepEqual(await session.done, { reason: 'quitte' });
+});
+
 test('retour au front-end : un jeu sourd à la fermeture est arrêté par son PID, et la partie finit toujours', async () => {
   const deaf = fakeSystem({ obeys: 'kill' });
   const a = startGame(launch(exeFile()), AT, { system: deaf.system, timing: FAST });

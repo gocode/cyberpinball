@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.38 · 2026-12-10
+
+- Jeux de Feraswheel : le jeu active lui-même les écrans de la borne (playfield, fronton, DMD). Cyber Pinball ne lui impose plus d'écran ni de rotation et ne déplace plus sa fenêtre ; il reçoit la taille du playfield. Leur fiche indique "Le jeu choisit ses écrans" et le réglage "Écran du jeu" n'y figure plus.
+
 ### 0.2.7-essai.37 · 2026-12-10
 
 - Nouveautés : une ligne présente les six jeux de Feraswheel ajoutés à la roue, avec son aperçu et un bouton "Essayer" qui ouvre Jeux. "Un échange avec l'équipe" sort de la liste pour la garder à 24.

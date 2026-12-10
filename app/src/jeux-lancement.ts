@@ -306,6 +306,8 @@ export interface GameSession {
 export interface GameStartOptions {
   system: GameSystem;
   log?: (line: string) => void;
+  /** Le jeu gère lui-même ses écrans : ses fenêtres restent où il les met (il est seulement passé au premier plan). */
+  keepWindows?: boolean;
   /** Essais : délais raccourcis. */
   timing?: Partial<{ findMs: number; findEveryMs: number; replaceAtMs: readonly number[]; closeGraceMs: number; killGraceMs: number; quickExitMs: number }>;
 }
@@ -390,7 +392,7 @@ export function startGame(launch: GameLaunch, at: ScreenRect, opts: GameStartOpt
     window = found;
     const r = found.rect;
     const off = Math.abs(r.x - at.x) > 2 || Math.abs(r.y - at.y) > 2 || Math.abs(r.width - at.width) > 2 || Math.abs(r.height - at.height) > 2;
-    if (off || found.framed) system.place(found, at);
+    if (!opts.keepWindows && (off || found.framed)) system.place(found, at);
     if (fresh) system.front(found);
     return true;
   };
