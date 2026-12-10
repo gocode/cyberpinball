@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.32 · 2026-12-10
+
+- In-game rules: the first page of the game guide no longer stays blank on tables that have a playfield video (Back to the Future, for example).
+
 ### 0.2.7-essai.31 · 2026-12-10
 
 - Profiles: the main profile's PIN can only be created, changed or removed from the main profile itself. An Adult profile still opens the ordinary settings (with the "not protected" reminder while no PIN exists), but the PIN section tells them to switch to the main profile to choose it.
