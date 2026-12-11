@@ -43,6 +43,8 @@ import type { Action, Built, ProvidedSystemItem, Row } from './library';
 
 /** Le badge des fonctions en essai, comme celui du menu (menuBadgeLabel, library.ts). */
 const beta = () => t('BÊTA');
+/** Le badge d'une fonction annoncée, pas encore ouverte à tous (le Catalogue des créateurs). */
+const preOpening = () => t('PRÉ-OUVERTURE');
 
 export interface NewsMenuHost {
   dataDir: string;
@@ -137,7 +139,7 @@ export function createNewsMenu(host: NewsMenuHost): NewsMenu {
           last: i === items.length - 1,
           ...(preview ? { preview } : {}),
           ...(unread ? { unread: true } : {}),
-          badges: [...(unread ? [{ text: t('Nouveau'), kind: 'new' as const }] : []), ...(n.beta ? [{ text: beta(), kind: 'beta' as const }] : [])],
+          badges: [...(unread ? [{ text: t('Nouveau'), kind: 'new' as const }] : []), ...(n.beta ? [{ text: beta(), kind: 'beta' as const }] : []), ...(n.preOpening ? [{ text: preOpening(), kind: 'opening' as const }] : [])],
           start: n.more.length > 1 ? t('voir en grand et lire la suite') : t('voir en grand'),
           ...(reactions ? { reactions } : {}),
         },
@@ -238,7 +240,7 @@ export function createNewsMenu(host: NewsMenuHost): NewsMenu {
     return {
       heading: n.title,
       icon: 'sparkle',
-      subheading: [t('{date} · version {version}', { date: newsLongDate(n.date), version: n.version }), ...(n.beta ? [beta()] : [])].join(' · '),
+      subheading: [t('{date} · version {version}', { date: newsLongDate(n.date), version: n.version }), ...(n.beta ? [beta()] : []), ...(n.preOpening ? [preOpening()] : [])].join(' · '),
       sections: tiles.section ? [tiles.section] : [],
       newsPage: { ...(preview ? { preview } : {}), lines: [...n.more], where: t('Où : {where}', { where: n.where }), ...(tiles.note ? { note: tiles.note } : {}) },
       actions,

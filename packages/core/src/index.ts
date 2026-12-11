@@ -270,6 +270,7 @@ export * from './vpxclr';
 export * from './vbscript';
 export * from './fulldmdframe';
 export * from './fulldmdtable';
+export * from './pupdmdfront';
 export * from './tabletint';
 export * from './dedicated';
 export * from './windowssettings';

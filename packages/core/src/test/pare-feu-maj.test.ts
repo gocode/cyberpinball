@@ -21,6 +21,7 @@ import { test } from 'node:test';
 import { REPO_ROOT } from './i18n-scan';
 import { createDownloadManager } from '../downloadmanager';
 import {
+  FIREWALL_COPIES_FILE,
   FIREWALL_REPAIR_DIR,
   FIREWALL_REPAIR_FILE,
   FIREWALL_REPAIR_TASK,
@@ -28,6 +29,7 @@ import {
   VPX_FIREWALL_RULE,
   appFirewallState,
   firewallBlocksNetwork,
+  firewallCommandLine,
   firewallProblems,
   firewallReadScript,
   firewallRepairScript,
@@ -68,11 +70,12 @@ interface Rule {
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { createFirewallRule } = require(path.join(APP_DIST, 'firewall-rule.js')) as { createFirewallRule(o: object): Rule };
-const { guardFirewall } = require(path.join(APP_DIST, 'firewall-guard.js')) as {
+const { guardFirewall, firewallScreenAtStart } = require(path.join(APP_DIST, 'firewall-guard.js')) as {
+  firewallScreenAtStart(report: { problems: { rule: string; reason: string }[] }, update: boolean): 'update' | 'start' | undefined;
   guardFirewall(rule: Rule, o: { update?: { from: string; to: string }; log: (l: string) => void }): Promise<{ app: string; vpx?: string; task?: boolean; repaired?: boolean; problems: { rule: string; reason: string }[] }>;
 };
 const { createFriendsMenu } = require(path.join(APP_DIST, 'friends-menu.js')) as {
-  createFriendsMenu(host: object): { items: Record<string, { run(): void }>; openFirewall(back?: () => void): void };
+  createFriendsMenu(host: object): { items: Record<string, { run(): void }>; openFirewall(back?: () => void, why?: 'update' | 'start'): void };
 };
 const { createSocialNet } = require(path.join(APP_DIST, 'social-net.js')) as { createSocialNet(o: object): { status(): object } & Record<string, unknown> };
 const { createFriendContent } = require(path.join(APP_DIST, 'friend-content.js')) as { createFriendContent(o: object): object };
@@ -130,9 +133,12 @@ const scriptOf = (args: readonly string[]) => fs.readFileSync(args[args.indexOf(
 
 test('la pose retire toute règle d’entrée sur l’exécutable, et la tâche de réparation ne lance qu’un script figé et protégé', () => {
   const repair = firewallRepairScript({ exe: EXE, vpxDir: 'D:\\CyberPinball\\emulators\\vpx' });
-  assert.match(repair, /Where-Object \{ \$_\.Program -ieq \$exe \} \| Get-NetFirewallRule \| Where-Object \{ \$_\.Direction -eq 'Inbound' \} \| Remove-NetFirewallRule/, 'les règles de l’invite de Windows, quel que soit leur nom');
+  assert.match(repair, /Where-Object \{ \$_\.Program -ieq \$c\.exe \} \| Get-NetFirewallRule \| Where-Object \{ \$_\.Direction -eq 'Inbound' \} \| Remove-NetFirewallRule/, 'les règles de l’invite de Windows, quel que soit leur nom');
   assert.ok(repair.indexOf('Remove-NetFirewallRule') < repair.indexOf('New-NetFirewallRule'), 'retirées avant la pose');
-  assert.match(repair, new RegExp(`New-NetFirewallRule -DisplayName '${FIREWALL_RULE}' -Direction Inbound -Action Allow -Program \\$exe -Profile Any -Enabled True`));
+  assert.match(repair, new RegExp(`New-NetFirewallRule -DisplayName '${FIREWALL_RULE}' -Direction Inbound -Action Allow -Program \\$c\\.exe -Profile Any -Enabled True`));
+  // 11/12/2026 : jamais toutes les règles à notre nom d'un coup (celle d'une autre copie en faisait partie).
+  assert.doesNotMatch(repair, new RegExp(`Get-NetFirewallRule -DisplayName '${FIREWALL_RULE}'[^|\\n]*\\| Remove-NetFirewallRule`));
+  assert.match(repair, new RegExp(`\\$liste = Join-Path \\$env:ProgramData '${FIREWALL_REPAIR_DIR}\\\\${FIREWALL_COPIES_FILE.replace('.', '\\.')}'`), 'la liste des copies, lue dans le dossier protégé');
   assert.match(repair, new RegExp(`New-NetFirewallRule -DisplayName '${VPX_FIREWALL_RULE}' -Direction Inbound -Action Block -Program \\$f\\.FullName -Profile Any`), 'chaque version de VPX et la jonction current');
   assert.match(firewallRepairScript({ exe: "D:\\L'arcade\\app\\CyberPinball.exe" }), /\$exe = 'D:\\L''arcade\\app\\CyberPinball\.exe'/, 'apostrophe doublée');
   assert.match(firewallRepairScript({ exe: 'D:\\L’arcade\\app\\CyberPinball.exe' }), /\$exe = 'D:\\L’’arcade/, 'l’apostrophe typographique aussi : PowerShell la lit comme une apostrophe');
@@ -155,6 +161,7 @@ test('la pose retire toute règle d’entrée sur l’exécutable, et la tâche 
   // l'utilisateur changerait ce que la tâche lance avec les droits d'administrateur.
   const protect = setup.indexOf('Set-Acl -LiteralPath $dir -AclObject $acl');
   assert.ok(protect > 0 && protect < setup.indexOf('WriteAllText') && setup.indexOf('WriteAllText') < setup.indexOf('Register-ScheduledTask'));
+  assert.ok(protect < setup.indexOf('WriteAllLines($l'), 'la liste des copies aussi, écrite dans le dossier protégé');
   assert.match(setup, /\$acl\.SetOwner\(\(New-Object Security\.Principal\.SecurityIdentifier 'S-1-5-32-544'\)\)/, 'propriétaire : Administrateurs');
   assert.match(setup, /\$acl\.SetAccessRuleProtection\(\$true, \$false\)/, 'héritage coupé');
   assert.match(setup, /SecurityIdentifier 'S-1-5-32-545'\), 'ReadAndExecute'/, 'les utilisateurs en lecture seule');
@@ -174,6 +181,94 @@ test('les scripts PowerShell sont syntaxiquement valides (analysés, jamais exé
     const r = spawnSync(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', check], { encoding: 'utf8', windowsHide: true });
     assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
   }
+});
+
+/**
+ * Le pare-feu simulé par des fonctions du même nom que ses cmdlets (une fonction l'emporte sur un
+ * cmdlet) : le script de réparation joué pour de vrai par PowerShell, sans rien toucher du poste.
+ * Ses variables ont des noms que le script n'emploie pas : lancé par -File, il tourne dans la portée
+ * globale, et PowerShell ignore la casse ($r du script = $global:R).
+ */
+const FAKE_FIREWALL = String.raw`
+function Get-NetFirewallRule { [CmdletBinding()] param([string]$DisplayName, [Parameter(ValueFromPipeline = $true)]$InputObject) begin { $n = 0 } process { if ($InputObject) { $n++; $InputObject } } end { if (-not $n -and $DisplayName) { @($global:FauxPareFeu | Where-Object { $_.DisplayName -eq $DisplayName }) } } }
+function Get-NetFirewallApplicationFilter { [CmdletBinding()] param([Parameter(ValueFromPipeline = $true)]$InputObject) begin { $n = 0 } process { if ($InputObject) { $n++; $InputObject } } end { if (-not $n) { @($global:FauxPareFeu) } } }
+function Remove-NetFirewallRule { [CmdletBinding()] param([Parameter(ValueFromPipeline = $true)]$InputObject) process { if ($InputObject) { $id = $InputObject.Id; $global:FauxPareFeu = @($global:FauxPareFeu | Where-Object { $_.Id -ne $id }) } } }
+function New-NetFirewallRule { [CmdletBinding()] param($DisplayName, $Direction, $Action, $Program, $Profile, $Enabled) $global:FauxNumero++; $r = [pscustomobject]@{ Id = $global:FauxNumero; DisplayName = $DisplayName; Direction = $Direction; Action = $Action; Program = $Program }; $global:FauxPareFeu += $r; $r }
+`;
+
+test('deux copies de Cyber Pinball sur un poste : chacune garde sa règle, celle d’une copie effacée part (script joué)', { skip: process.platform !== 'win32' }, () => {
+  // 11/12/2026 : une copie d'essai lancée à côté de la version installée, sans règle à elle ; l'autoriser
+  // retirait celle de l'autre (toutes les règles « Cyber Pinball » supprimées par leur nom), et Windows
+  // redemandait l'accès au réseau à chaque démarrage de l'une ou de l'autre.
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-pare-feu-copies-'));
+  const file = (...p: string[]) => {
+    const f = path.join(root, ...p);
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, '');
+    return f;
+  };
+  const installed = file('installee', 'app', 'CyberPinball.exe');
+  const installedVpx = path.join(root, 'installee', 'emulators', 'vpx');
+  const installedVpxExe = file('installee', 'emulators', 'vpx', '10.8.1', 'VPinballX64.exe');
+  const trial = file('essai', 'electron.exe');
+  const trialVpx = path.join(root, 'essai', 'emulators', 'vpx');
+  const trialVpxExe = file('essai', 'emulators', 'vpx', '10.8.1', 'VPinballX64.exe');
+  const erased = path.join(root, 'effacee', 'app', 'CyberPinball.exe');
+  const programData = path.join(root, 'ProgramData');
+  const list = path.join(programData, FIREWALL_REPAIR_DIR, FIREWALL_COPIES_FILE);
+  fs.mkdirSync(path.dirname(list), { recursive: true });
+  fs.writeFileSync(list, `\ufeff${installed}\t${installedVpx}\r\n${erased}\t\r\n`);
+  const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
+  const start = [
+    [FIREWALL_RULE, 'Allow', installed],
+    [FIREWALL_RULE, 'Allow', erased],
+    ['Electron', 'Block', trial], // l'invite de Windows restée sans réponse
+    [VPX_FIREWALL_RULE, 'Block', installedVpxExe],
+    [VPX_FIREWALL_RULE, 'Block', path.join(root, 'effacee', 'emulators', 'vpx', '10.7.3', 'VPinballX64.exe')],
+    ['Autre programme', 'Allow', path.join(root, 'autre.exe')],
+  ];
+  let rules = start.map(([n, a, p], i) => `[pscustomobject]@{ Id = ${i + 1}; DisplayName = ${q(n!)}; Direction = 'Inbound'; Action = ${q(a!)}; Program = ${q(p!)} }`).join(', ');
+  let plays = 0; // chaque passage numérote ses règles au-delà des précédentes
+  const play = (body: string): { DisplayName: string; Action: string; Program: string }[] => {
+    const script = path.join(root, `essai-${Date.now()}.ps1`);
+    const out = `ConvertTo-Json -Compress -InputObject @($global:FauxPareFeu | Select-Object Id, DisplayName, Action, Program)`;
+    fs.writeFileSync(script, `\ufeff$ErrorActionPreference = 'Stop'\r\n${FAKE_FIREWALL}\r\n$global:FauxNumero = ${(plays += 1) * 1000}\r\n$global:FauxPareFeu = @(${rules})\r\n${body.replace(/\r?\n/g, '\r\n')}\r\n${out}\r\n`);
+    const r = spawnSync(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'RemoteSigned', '-File', script], { encoding: 'utf8', windowsHide: true, env: { ...process.env, ProgramData: programData } });
+    assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
+    const after = JSON.parse(r.stdout.trim()) as { Id: number; DisplayName: string; Action: string; Program: string }[];
+    rules = after.map((x) => `[pscustomobject]@{ Id = ${x.Id}; DisplayName = ${q(x.DisplayName)}; Direction = 'Inbound'; Action = ${q(x.Action)}; Program = ${q(x.Program)} }`).join(', ');
+    return after;
+  };
+  const named = (rs: { DisplayName: string; Program: string }[], name: string) => rs.filter((x) => x.DisplayName === name).map((x) => x.Program).sort();
+  // La copie d'essai autorise : la pose (sa réparation, puis sa place dans la liste des copies).
+  const setup = firewallSetupScript({ exe: trial, vpxDir: trialVpx });
+  const listLines = setup.slice(setup.indexOf('$l = Join-Path $dir'), setup.indexOf('\n', setup.indexOf('WriteAllLines($l')));
+  let after = play(`${firewallRepairScript({ exe: trial, vpxDir: trialVpx })}\n$dir = ${q(path.dirname(list))}\n$exe = ${q(trial)}\n$vpx = ${q(trialVpx)}\n${listLines}`);
+  assert.deepEqual(named(after, FIREWALL_RULE), [installed, trial].sort(), 'la version installée garde sa règle ; celle de la copie effacée part');
+  assert.equal(after.filter((x) => x.Program === trial).length, 1, 'l’invite restée sans réponse retirée, une seule règle pour la copie');
+  assert.deepEqual(named(after, VPX_FIREWALL_RULE), [installedVpxExe, trialVpxExe].sort(), 'VPX fermé pour chaque copie ; la règle d’un VPX effacé part');
+  assert.deepEqual(named(after, 'Autre programme'), [path.join(root, 'autre.exe')], 'les règles d’un autre programme ne sont jamais touchées');
+  assert.deepEqual(fs.readFileSync(list, 'utf8').replace(/^\ufeff/, '').trim().split(/\r?\n/), [`${installed}\t${installedVpx}`, `${trial}\t${trialVpx}`], 'la copie effacée sort de la liste, la nouvelle y entre');
+  // La version installée relancée, sa tâche jouée : la copie d'essai garde sa règle.
+  after = play(firewallRepairScript({ exe: installed, vpxDir: installedVpx }));
+  assert.deepEqual(named(after, FIREWALL_RULE), [installed, trial].sort());
+  assert.deepEqual(named(after, VPX_FIREWALL_RULE), [installedVpxExe, trialVpxExe].sort());
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('l’écran « Pare-feu de Windows » s’ouvre de lui-même quand la règle de Cyber Pinball manque, pas pour VPX seul', () => {
+  const app = { rule: 'app', reason: 'x' };
+  const vpx = { rule: 'vpx', reason: 'y' };
+  assert.equal(firewallScreenAtStart({ problems: [] }, true), undefined, 'tout en ordre');
+  assert.equal(firewallScreenAtStart({ problems: [vpx] }, true), 'update');
+  assert.equal(firewallScreenAtStart({ problems: [app, vpx] }, false), 'start', 'à chaque démarrage tant que la règle manque');
+  assert.equal(firewallScreenAtStart({ problems: [vpx] }, false), undefined, 'VPX seul : le bandeau suffit');
+});
+
+test('l’installeur ne retire que la règle de son exécutable, jamais celle d’une autre copie', () => {
+  assert.doesNotMatch(firewallCommandLine({ app: EXE }), new RegExp(`delete rule name="${FIREWALL_RULE}"`));
+  const nsi = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'installeur', 'cyberpinball.nsi'), 'utf8');
+  for (const m of nsi.matchAll(new RegExp(`delete rule name="${FIREWALL_RULE}"([^']*)`, 'g'))) assert.match(m[1]!, /^ program="/, `retrait par nom seul : ${m[0]}`);
 });
 
 /**
@@ -311,9 +406,12 @@ test('sans tâche de réparation : la raison reste visible, la présence dit « 
   assert.equal(rows().find((r) => r.text === 'Pare-feu de Windows : Cyber Pinball bloqué')!.tone, 'error');
   assert.equal(rows().find((r) => r.text === 'Réparation automatique du pare-feu : pas encore autorisée')!.tone, 'warning');
   // L'écran ouvert d'office après la mise à jour : la raison de chaque règle, l'autorisation sélectionnée d'office.
+  menu.openFirewall(undefined, 'start');
+  assert.match(last().build().lead!, /^Aucune règle du pare-feu de Windows ne couvre cette copie de Cyber Pinball/, 'hors mise à jour : pourquoi Windows redemande à chaque démarrage');
   menu.openFirewall();
   assert.equal(last().at, 0);
   const screen = last().build();
+  assert.match(screen.lead!, /^Vérifié après la mise à jour/);
   assert.equal(screen.heading, 'Pare-feu de Windows');
   assert.equal(screen.actions[0]!.label, 'Autoriser dans le pare-feu de Windows');
   assert.deepEqual(screen.sections.flatMap((s) => s.rows).filter((r) => r.badges?.includes('À reposer')).map((r) => r.text), ['Réseau des bornes', 'État en direct des tables Stern SAM']);
@@ -364,7 +462,8 @@ test('l’application vérifie les règles à chaque démarrage et juste après 
   const check = front.slice(front.indexOf('async function checkFirewallAtStart'), front.indexOf('function showBanner'));
   assert.match(check, /const update = updates\.justInstalled\(\);/, 'la mise à jour constatée au démarrage');
   assert.match(check, /guardFirewall\(socialFirewall, /);
-  assert.match(check, /if \(update && state\.phase === 'menu' && !guest\.active && !closing\) friendsMenu\.openFirewall\(/, 'l’écran seulement au menu des tables');
+  assert.match(check, /const screen = firewallScreenAtStart\(report, Boolean\(update\)\);/, 'après une mise à jour, ou la règle de Cyber Pinball manquante');
+  assert.match(check, /if \(screen && state\.phase === 'menu' && !guest\.active && !closing\) friendsMenu\.openFirewall\(\(\) => library\.leave\(\), screen\)/, 'l’écran seulement au menu des tables');
   assert.match(check, /showBanner\(/, 'sinon, un constat en haut du menu');
   const updates = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'updates-menu.ts'), 'utf8');
   assert.match(updates, /if \(outcome\.kind === 'installed'\) installed = \{ from: outcome\.from, to: outcome\.to \};/, 'mise à jour complète ou légère : le même constat au démarrage');

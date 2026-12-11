@@ -9,8 +9,8 @@
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { repairMojibake, applyVpxSettings, decodeQoi, encodePng, IniDocument, linkOrCopy, paintOutside, PINMAME_FAST_BOOT, VPX_PLAY_SETTINGS, vpxAutofitMode, writeFileAtomic, type VpxSetting } from '@cyberpinball/core';
-import { startOnHiddenDesktop } from '@cyberpinball/win-displays';
+import { repairMojibake, applyVpxSettings, TABLE_SPAWNED_PROCESSES, decodeQoi, encodePng, IniDocument, linkOrCopy, paintOutside, PINMAME_FAST_BOOT, VPX_PLAY_SETTINGS, vpxAutofitMode, writeFileAtomic, type VpxSetting } from '@cyberpinball/core';
+import { processIdsByName, startOnHiddenDesktop, type HiddenRun } from '@cyberpinball/win-displays';
 
 export interface FramingPreviewRequest {
   /** Le .vpx de la table. */
@@ -36,17 +36,56 @@ const RENDER_TIMEOUT_MS = 150_000;
 /** Plugins coupés pendant un aperçu : toys, vrai DMD, plugins de Cyber Pinball (et PUP, repris si le script l'exige). */
 const QUIET_PLUGINS = ['DOF', 'DMDUtil', 'CyberPinball', 'CyberPinballDmd', 'CyberPinballPac', 'PUP'];
 
+/** Erreur d'une demande annulée (écran quitté, partie lancée) : jamais dite au joueur comme un aperçu impossible. */
+export class PreviewCancelled extends Error {
+  constructor() {
+    super('aperçu annulé'); // i18n-ignore : erreur technique
+  }
+}
+
+export function isPreviewCancelled(error: unknown): boolean {
+  return error instanceof PreviewCancelled;
+}
+
 export interface FramingPreviews {
   /** L'image déjà rendue pour cette demande, s'il y en a une. */
   cached(req: FramingPreviewRequest): string | undefined;
-  /** L'image (PNG) de cette demande, rendue si besoin ; les demandes passent l'une après l'autre. */
-  render(req: FramingPreviewRequest): Promise<string>;
+  /** L'image (PNG) de cette demande, rendue si besoin ; les demandes passent l'une après l'autre. `owner` : l'écran qui la demande. */
+  render(req: FramingPreviewRequest, owner?: string): Promise<string>;
+  /** L'écran `owner` n'attend plus rien : ses demandes encore en file sont annulées (celle en cours finit, gardée en cache). */
+  cancel(owner: string): void;
+  /** Plus aucun aperçu : toute la file est annulée et le rendu en cours arrêté (VPX et ce qu'il a lancé fermés) ; rendu une fois cela fait. */
+  cancelAll(): Promise<void>;
+}
+
+interface Job {
+  req: FramingPreviewRequest;
+  exe: string;
+  out: string;
+  key: string;
+  owners: Set<string>;
+  /** Une demande sans écran nommé : seule cancelAll() l'annule. */
+  anonymous: boolean;
+  cancelled: boolean;
+  /** Réveille l'attente de la boucle de rendu (annulation). */
+  wake?: () => void;
+  promise: Promise<string>;
+  resolve(file: string): void;
+  reject(error: unknown): void;
 }
 
 export function createFramingPreviews(deps: {
   dataDir: string;
   vpxExe(): string | undefined;
   log?(line: string): void;
+  /** Lance VPX sur le bureau caché (essais : un faux lanceur). */
+  launch?(command: string, directory: string, log: string): Pick<HiddenRun, 'wait' | 'finish'>;
+  /** Numéros des processus que les tables lancent hors de VPX (TABLE_SPAWNED_PROCESSES), en cours maintenant. */
+  spawnedPids?(): number[];
+  /** Ferme un processus par son numéro. */
+  kill?(pid: number): void;
+  /** Cadence de l'attente de la fin de VPX (essais). */
+  pollMs?: number;
   /**
    * Rend une image lisible par les fenêtres (cyber-media://, media-protocol.ts allowPreview) : le cache des aperçus
    * n'est pas un dossier de médias. Appelé sur chaque image donnée (0.2.4-essai.12 : cartes vides sur la borne,
@@ -55,8 +94,14 @@ export function createFramingPreviews(deps: {
   allow?(file: string): void;
 }): FramingPreviews {
   const cacheDir = path.join(deps.dataDir, 'cache', 'cadrage');
-  let queue: Promise<unknown> = Promise.resolve();
-  const running = new Map<string, Promise<string>>();
+  const pending: Job[] = [];
+  let current: Job | undefined;
+  let pumping = false;
+  const running = new Map<string, Job>();
+  const launch = deps.launch ?? ((command, directory, log) => startOnHiddenDesktop(command, directory, log));
+  const spawnedPids = deps.spawnedPids ?? (() => TABLE_SPAWNED_PROCESSES.flatMap((exe) => processIdsByName(exe)));
+  const kill = deps.kill ?? ((pid: number) => process.kill(pid));
+  const pollMs = deps.pollMs ?? 500;
 
   const keyOf = previewKey;
 
@@ -69,7 +114,7 @@ export function createFramingPreviews(deps: {
     return file;
   }
 
-  function render(req: FramingPreviewRequest): Promise<string> {
+  function render(req: FramingPreviewRequest, owner?: string): Promise<string> {
     const exe = deps.vpxExe();
     if (!exe) return Promise.reject(new Error('VPX absent')); // i18n-ignore : erreur technique, dite par l'écran
     const key = keyOf(req, exe);
@@ -79,21 +124,80 @@ export function createFramingPreviews(deps: {
       return Promise.resolve(out);
     }
     const known = running.get(key);
-    if (known) return known;
-    const job = queue.then(() => renderNow(req, exe, out, key)).then((file) => {
-      deps.allow?.(file);
-      return file;
+    if (known) {
+      if (owner) known.owners.add(owner);
+      else known.anonymous = true;
+      return known.promise;
+    }
+    const job = { req, exe, out, key, owners: new Set(owner ? [owner] : []), anonymous: !owner, cancelled: false } as Job;
+    job.promise = new Promise<string>((resolve, reject) => {
+      job.resolve = resolve;
+      job.reject = reject;
     });
-    queue = job.catch(() => undefined);
+    job.promise.catch(() => undefined);
     running.set(key, job);
-    void job.finally(() => running.delete(key)).catch(() => undefined);
-    return job;
+    pending.push(job);
+    void pump();
+    return job.promise;
   }
 
-  async function renderNow(req: FramingPreviewRequest, exe: string, out: string, key: string): Promise<string> {
+  /** La file : une partie de VPX à la fois. */
+  async function pump(): Promise<void> {
+    if (pumping) return;
+    pumping = true;
+    try {
+      for (let job = pending.shift(); job; job = pending.shift()) {
+        current = job;
+        try {
+          const file = await renderNow(job);
+          deps.allow?.(file);
+          job.resolve(file);
+        } catch (error) {
+          job.reject(error);
+        } finally {
+          running.delete(job.key);
+          current = undefined;
+        }
+      }
+    } finally {
+      pumping = false;
+    }
+  }
+
+  function drop(job: Job): void {
+    const at = pending.indexOf(job);
+    if (at >= 0) pending.splice(at, 1);
+    running.delete(job.key);
+    job.cancelled = true;
+    job.reject(new PreviewCancelled());
+  }
+
+  function cancel(owner: string): void {
+    for (const job of [...pending]) {
+      job.owners.delete(owner);
+      if (!job.owners.size && !job.anonymous) drop(job);
+    }
+  }
+
+  async function cancelAll(): Promise<void> {
+    for (const job of [...pending]) drop(job);
+    const job = current;
+    if (!job) return;
+    job.cancelled = true;
+    job.wake?.();
+    await job.promise.catch(() => undefined);
+  }
+
+  async function renderNow(job: Job): Promise<string> {
+    const { req, exe, out, key } = job;
     if (fs.existsSync(out)) return out;
-    const first = await attempt(req, exe, key, false);
-    const image = first.image ?? (first.needsPup ? (await attempt(req, exe, key, true)).image : undefined);
+    const first = await attempt(job, false);
+    if (job.cancelled) throw new PreviewCancelled();
+    const image = first.image ?? (first.needsPup ? (await attempt(job, true)).image : undefined);
+    if (job.cancelled) {
+      if (image) fs.rmSync(image, { force: true });
+      throw new PreviewCancelled();
+    }
     if (!image) throw new Error(first.error ?? 'aucune image'); // i18n-ignore : erreur technique, dite par l'écran
     fs.mkdirSync(cacheDir, { recursive: true });
     try {
@@ -108,7 +212,8 @@ export function createFramingPreviews(deps: {
     return out;
   }
 
-  async function attempt(req: FramingPreviewRequest, exe: string, key: string, pup: boolean): Promise<{ image?: string; needsPup?: boolean; error?: string }> {
+  async function attempt(job: Job, pup: boolean): Promise<{ image?: string; needsPup?: boolean; error?: string }> {
+    const { req, exe, key } = job;
     const work = path.join(cacheDir, 'travail', key);
     fs.rmSync(work, { recursive: true, force: true });
     const tableDir = path.join(work, 'table');
@@ -137,14 +242,43 @@ export function createFramingPreviews(deps: {
       const log = path.join(work, 'sortie.txt');
       const quote = (s: string) => `"${s}"`;
       const command = [exe, '-PrefPath', prefs, '-Ini', ini, '-CaptureAttract', '1', '1', played, 'noloop'].map((s) => (/^-|^\d+$|^noloop$/.test(s) ? s : quote(s))).join(' ');
-      const run = startOnHiddenDesktop(command, path.dirname(exe), log);
+      // Ce qui tournait déjà (PinUP Player du joueur…) n'est jamais touché : seul ce qui apparaît pendant l'essai l'est.
+      const before = new Set(safePids());
+      const closedPids = new Set<number>();
+      const closeSpawned = () => {
+        for (const pid of safePids()) {
+          if (before.has(pid) || closedPids.has(pid)) continue;
+          closedPids.add(pid);
+          try {
+            kill(pid);
+            deps.log?.(`Aperçu du cadrage : programme lancé par la table hors de VPX (PinUP Player, dmdext…), fermé par son numéro (${pid}).`); // i18n-ignore : journal
+          } catch {
+            // Déjà parti, ou refusé.
+          }
+        }
+      };
+      const run = launch(command, path.dirname(exe), log);
       const started = Date.now();
-      while (!run.wait(0)) {
-        if (Date.now() - started > RENDER_TIMEOUT_MS) break;
-        await new Promise((r) => setTimeout(r, 500));
+      try {
+        while (!job.cancelled && !run.wait(0)) {
+          if (Date.now() - started > RENDER_TIMEOUT_MS) break;
+          closeSpawned();
+          await new Promise<void>((resolve) => {
+            const timer = setTimeout(resolve, pollMs);
+            job.wake = () => {
+              clearTimeout(timer);
+              resolve();
+            };
+          });
+          job.wake = undefined;
+        }
+      } finally {
+        // finish() ferme l'objet tâche : VPX et ce qu'il a lancé s'arrêtent avec lui, même au délai ou à l'annulation.
+        // Mais pas ce qu'un objet COM a fait lancer par Windows (DCOM) : relevé et fermé ici, par numéro.
+        run.finish();
+        closeSpawned();
       }
-      // finish() ferme l'objet tâche : VPX et ce qu'il a lancé s'arrêtent avec lui, même au délai.
-      run.finish();
+      if (job.cancelled) return { error: 'annulé' }; // i18n-ignore : erreur technique
       const capture = path.join(tableDir, 'Capture');
       const image = fs.existsSync(capture) ? fs.readdirSync(capture).find((f) => /^Playfield_\d+.*\.qoi$/i.test(f)) : undefined;
       if (image) {
@@ -162,7 +296,16 @@ export function createFramingPreviews(deps: {
     }
   }
 
-  return { cached, render };
+  /** Les processus de TABLE_SPAWNED_PROCESSES en cours ; la liste des processus illisible vaut « aucun ». */
+  function safePids(): number[] {
+    try {
+      return spawnedPids();
+    } catch {
+      return [];
+    }
+  }
+
+  return { cached, render, cancel, cancelAll };
 }
 
 /** Nom de l'image en cache : la table et son état, le VPX, le cadrage effectif (empreinte), la taille. */

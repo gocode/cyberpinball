@@ -130,7 +130,9 @@ export function readVpxFirewallShow(output: string, status: number | null, progr
  */
 export function firewallCommandLine(rules: { app?: string; vpx?: readonly string[] }): string {
   const parts: string[] = [];
-  if (rules.app) parts.push(`netsh ${netshCommandLine(firewallDeleteArgs())} >nul 2>&1`, `netsh ${netshCommandLine(firewallDeleteProgramArgs(rules.app))} >nul 2>&1`, `netsh ${netshCommandLine(firewallAddArgs(rules.app))}`);
+  // Seulement les règles de cet exécutable : celle d'une autre copie de Cyber Pinball sur le même poste
+  // reste en place (11/12/2026 : la retirer faisait revenir l'invite de Windows à chaque démarrage de l'autre).
+  if (rules.app) parts.push(`netsh ${netshCommandLine(firewallDeleteProgramArgs(rules.app))} >nul 2>&1`, `netsh ${netshCommandLine(firewallAddArgs(rules.app))}`);
   if (rules.vpx?.length) parts.push(`netsh ${netshCommandLine(vpxFirewallDeleteArgs())} >nul 2>&1`, ...rules.vpx.map((p) => `netsh ${netshCommandLine(vpxFirewallAddArgs(p))}`));
   return parts.join(' & ');
 }
@@ -171,6 +173,16 @@ export const FIREWALL_REPAIR_TASK = 'Cyber Pinball pare-feu';
 export const FIREWALL_REPAIR_DIR = 'CyberPinball';
 /** Le script de la tâche de réparation, dans FIREWALL_REPAIR_DIR. */
 export const FIREWALL_REPAIR_FILE = 'reparer-pare-feu.ps1';
+
+/**
+ * Les copies de Cyber Pinball autorisées sur ce poste (11/12/2026), à côté du script : une ligne par
+ * copie, son exécutable puis, après une tabulation, son dossier des versions de VPX. Écrite sous
+ * l'autorisation de Windows, dans le dossier protégé : l'utilisateur ne peut pas y ajouter un
+ * programme que la tâche autoriserait avec ses droits d'administrateur. Une copie installée et une
+ * copie d'essai (ou un dossier déplacé) gardent ainsi chacune sa règle : poser l'une ne retire plus
+ * l'autre, et la réparation les repose toutes.
+ */
+export const FIREWALL_COPIES_FILE = 'programmes.txt';
 
 /** Chemin du script de la tâche de réparation (sa présence dit que la tâche est du modèle actuel). */
 export function firewallRepairScriptPath(programData = process.env.ProgramData ?? 'C:\\ProgramData'): string {
@@ -288,21 +300,34 @@ export function firewallLogLine(moment: string, app: FirewallState | undefined, 
 }
 
 /**
- * Le script de pose (PowerShell, élevé) : toute règle d'entrée sur l'exécutable retirée (dont celles
- * de l'invite de Windows), celle de Cyber Pinball posée pour tous les réseaux ; puis, si VPX est là,
- * l'entrée bloquée pour chacun de ses exécutables, dans chaque dossier de version et par la jonction
- * current : une nouvelle version de VPX se ferme à la prochaine réparation, sans rien redemander.
+ * Le script de pose (PowerShell, élevé), pour chaque copie autorisée (FIREWALL_COPIES_FILE, plus
+ * celle qui pose) dont l'exécutable existe encore : toute règle d'entrée sur l'exécutable retirée
+ * (dont celles de l'invite de Windows), celle de Cyber Pinball posée pour tous les réseaux ; puis,
+ * si VPX est là, l'entrée bloquée pour chacun de ses exécutables, dans chaque dossier de version et
+ * par la jonction current : une nouvelle version de VPX se ferme à la prochaine réparation, sans
+ * rien redemander. Une règle à notre nom qui vise un programme disparu (dossier déplacé, copie
+ * effacée) est retirée ; celle d'une autre copie encore là n'est jamais touchée.
  */
 export function firewallRepairScript(o: { exe: string; vpxDir?: string }): string {
   return [
     `$exe = ${psQuote(o.exe)}`,
     `$vpx = ${psQuote(o.vpxDir ?? '')}`,
-    `Get-NetFirewallRule -DisplayName ${psQuote(FIREWALL_RULE)} -ErrorAction SilentlyContinue | Remove-NetFirewallRule`,
-    "Get-NetFirewallApplicationFilter | Where-Object { $_.Program -ieq $exe } | Get-NetFirewallRule | Where-Object { $_.Direction -eq 'Inbound' } | Remove-NetFirewallRule",
-    `New-NetFirewallRule -DisplayName ${psQuote(FIREWALL_RULE)} -Direction Inbound -Action Allow -Program $exe -Profile Any -Enabled True | Out-Null`,
-    'if ($vpx -and (Test-Path -LiteralPath $vpx)) {',
-    `  Get-NetFirewallRule -DisplayName ${psQuote(VPX_FIREWALL_RULE)} -ErrorAction SilentlyContinue | Remove-NetFirewallRule`,
-    "  foreach ($d in Get-ChildItem -LiteralPath $vpx -Directory -ErrorAction SilentlyContinue) { foreach ($f in Get-ChildItem -LiteralPath $d.FullName -Filter 'VPinballX*.exe' -File -ErrorAction SilentlyContinue) {",
+    `$liste = Join-Path $env:ProgramData ${psQuote(`${FIREWALL_REPAIR_DIR}\\${FIREWALL_COPIES_FILE}`)}`,
+    '$copies = @([pscustomobject]@{ exe = $exe; vpx = $vpx })',
+    'if (Test-Path -LiteralPath $liste) { foreach ($l in Get-Content -LiteralPath $liste -Encoding UTF8) { $c = $l -split [char]9; if ($c[0] -and ($c[0] -ine $exe)) { $copies += [pscustomobject]@{ exe = $c[0]; vpx = [string]$c[1] } } } }',
+    '$copies = @($copies | Where-Object { Test-Path -LiteralPath $_.exe })',
+    '$filtres = @(Get-NetFirewallApplicationFilter)',
+    '$gone = { param($p) -not $p -or -not (Test-Path -LiteralPath $p) }',
+    `foreach ($r in @(Get-NetFirewallRule -DisplayName ${psQuote(FIREWALL_RULE)} -ErrorAction SilentlyContinue)) { if (& $gone ($r | Get-NetFirewallApplicationFilter).Program) { $r | Remove-NetFirewallRule } }`,
+    'foreach ($c in $copies) {',
+    "  $filtres | Where-Object { $_.Program -ieq $c.exe } | Get-NetFirewallRule | Where-Object { $_.Direction -eq 'Inbound' } | Remove-NetFirewallRule",
+    `  New-NetFirewallRule -DisplayName ${psQuote(FIREWALL_RULE)} -Direction Inbound -Action Allow -Program $c.exe -Profile Any -Enabled True | Out-Null`,
+    '}',
+    "$dossiers = @($copies | ForEach-Object { $_.vpx } | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | ForEach-Object { $_.TrimEnd('\\') } | Sort-Object -Unique)",
+    "$sous = { param($p) foreach ($d in $dossiers) { if ($p -and $p.StartsWith($d + '\\', [StringComparison]::OrdinalIgnoreCase)) { return $true } }; $false }", // i18n-ignore : script PowerShell
+    `foreach ($r in @(Get-NetFirewallRule -DisplayName ${psQuote(VPX_FIREWALL_RULE)} -ErrorAction SilentlyContinue)) { $p = ($r | Get-NetFirewallApplicationFilter).Program; if ((& $gone $p) -or (& $sous $p)) { $r | Remove-NetFirewallRule } }`, // i18n-ignore : script PowerShell
+    'foreach ($v in $dossiers) {',
+    "  foreach ($d in Get-ChildItem -LiteralPath $v -Directory -ErrorAction SilentlyContinue) { foreach ($f in Get-ChildItem -LiteralPath $d.FullName -Filter 'VPinballX*.exe' -File -ErrorAction SilentlyContinue) {",
     `    New-NetFirewallRule -DisplayName ${psQuote(VPX_FIREWALL_RULE)} -Direction Inbound -Action Block -Program $f.FullName -Profile Any -Enabled True | Out-Null`,
     '  } }',
     '}',
@@ -334,6 +359,11 @@ export function firewallSetupScript(o: { exe: string; vpxDir?: string }): string
     rule('S-1-5-32-544', 'FullControl'),
     rule('S-1-5-32-545', 'ReadAndExecute'),
     'Set-Acl -LiteralPath $dir -AclObject $acl',
+    // Cette copie ajoutée à la liste des copies autorisées ; celles qui n'existent plus en sortent.
+    `$l = Join-Path $dir ${psQuote(FIREWALL_COPIES_FILE)}`,
+    '$garde = @(); if (Test-Path -LiteralPath $l) { $garde = @(Get-Content -LiteralPath $l -Encoding UTF8 | Where-Object { $c = $_ -split [char]9; $c[0] -and ($c[0] -ine $exe) -and (Test-Path -LiteralPath $c[0]) }) }',
+    'Remove-Item -LiteralPath $l -Force -ErrorAction SilentlyContinue',
+    '[IO.File]::WriteAllLines($l, [string[]]($garde + @($exe + [char]9 + $vpx)), (New-Object Text.UTF8Encoding $true))',
     `$f = Join-Path $dir ${psQuote(FIREWALL_REPAIR_FILE)}`,
     'Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue',
     `[IO.File]::WriteAllText($f, ${psQuote(repair.replace(/\r?\n/g, '\r\n'))}, (New-Object Text.UTF8Encoding $true))`,

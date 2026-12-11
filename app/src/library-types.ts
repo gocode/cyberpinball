@@ -504,7 +504,7 @@ export interface Row {
     last: boolean;
     preview?: string;
     unread?: boolean;
-    badges: { text: string; kind: 'new' | 'beta' }[];
+    badges: { text: string; kind: 'new' | 'beta' | 'opening' }[];
     start?: string;
     /** Le résumé des réactions des joueurs : les trois emojis les plus choisis, le total, et si j'ai réagi (`label` le dit en toutes lettres). */
     reactions?: { emojis: string[]; total: number; mine: boolean; label: string };

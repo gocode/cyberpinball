@@ -39,6 +39,8 @@ export type NewsReach =
   | { kind: 'midnight' }
   /** La roue, et un tirage de la table surprise tout de suite. */
   | { kind: 'surprise' }
+  /** L'écran d'attente du Catalogue des créateurs, avant son ouverture (app/src/catalogue-attente.ts). */
+  | { kind: 'catalogue' }
   | { kind: 'sheet'; part: 'credits' | 'scores' | 'rules' | 'pov' | 'colors' | 'machine' };
 
 export interface NewsItem {
@@ -57,6 +59,8 @@ export interface NewsItem {
   readonly reach: NewsReach;
   /** Fonction encore en essai : badge « BÊTA ». */
   readonly beta?: boolean;
+  /** Fonction annoncée, pas encore ouverte à tous : badge « PRÉ-OUVERTURE » ; « Essayer » mène à son écran d'attente. */
+  readonly preOpening?: boolean;
   /**
    * Chaque nouveauté a son aperçu (app/renderer/nouveautes/<id>-fr.webp et -en.webp, faits par la
    * démonstration interne des aperçus) : un écran de la fonction ou, à défaut, une illustration.
@@ -67,6 +71,25 @@ export interface NewsItem {
 
 /** Les nouveautés, la plus récente d'abord. */
 export const NEWS: readonly NewsItem[] = [
+  {
+    // Le Catalogue des créateurs, annoncé en pré-ouverture (10/12/2026) : « Les tables du jour » (0.2.3)
+    // sort de la liste pour la garder à 24.
+    id: 'catalogue-createurs',
+    preOpening: true,
+    date: '2026-12-10',
+    version: '0.2.7',
+    get title() { return t('Le Catalogue des créateurs'); },
+    get detail() { return t('Les créateurs y publieront eux-mêmes leurs tables, PuP-Packs et médias, prêts à installer en un geste.'); },
+    get more() {
+      return [
+        t('Les premiers créateurs s’installent en ce moment. Chaque création arrive avec le nom de son auteur et ses aperçus ; chaque fichier est vérifié avant d’être installé.'),
+        t('Une table déjà sur ta borne pourra recevoir le fronton ou le PuP-Pack de son auteur, sur la bonne version.'),
+        t('Le Catalogue n’est pas encore ouvert : demande à être prévenu le jour de l’ouverture. Tu es créateur ? Demande ton accès.'),
+      ];
+    },
+    get where() { return t('Nouveautés › Le Catalogue des créateurs'); },
+    reach: { kind: 'catalogue' },
+  },
   {
     // Jeux de Feraswheel (10/12/2026) : « Un échange avec l'équipe » (0.2.3) sort de la liste pour la garder à 24.
     id: 'feraswheel',
@@ -473,24 +496,6 @@ export const NEWS: readonly NewsItem[] = [
     },
     get where() { return t('Roue › Arène'); },
     reach: { kind: 'arena' },
-  },
-  {
-    // Tables du jour et objectif à battre (engagement, 21/11/2026) ; « Vos tables d'une autre
-    // installation » (0.1.7) sort de la liste pour la garder à 24. Date à poser au jour de la version finale.
-    id: 'tables-du-jour',
-    date: '2026-11-22',
-    version: '0.2.3',
-    get title() { return t('Les tables du jour'); },
-    get detail() { return t('Les tables les plus jouées aujourd’hui, le record du jour et le joueur juste devant toi.'); },
-    get more() {
-      return [
-        t('Dans le monde, ton pays ou entre amis : chaque table montre son record du jour, ta place et ce qu’il te manque. Valider lance la table.'),
-        t('La fiche d’une table dit qui battre, qui y joue en ce moment, et regroupe les parties à plusieurs dans « Jouer ensemble… ». Sans vidéo de chargement, l’objectif s’affiche aussi au lancement.'),
-      ];
-    },
-    // Les classements sont passés dans l'Arène (21/11/2026) : son onglet « Du jour ».
-    get where() { return t('Arène › Du jour'); },
-    reach: { kind: 'community', door: 'daily' },
   },
 ];
 

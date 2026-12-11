@@ -15,6 +15,14 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.51 · 2026-12-11
+
+- Les aperçus du cadrage s'arrêtent quand tu quittes l'écran ou lances une partie, et ne laissent plus PinUP Player ouvert (musiques en fond, avis "Ouvert pendant la partie").
+- PuP-Pack prévu pour le FullDMD (écran 5 de `screens.pup` : Aerosmith option « FullDMD and Original B2S », Elvira) : il s'affiche de nouveau dans la zone DMD de la borne. La réparation du diagnostic « garder le DMD de la table devant le PuP-Pack » écrivait `Priority.PUP = 0` dans le `.ini` de la table et éteignait le pack ; elle ne s'applique plus quand la borne a un FullDMD et que le pack dessine sur l'écran 5, ni quand le DMD de jeu de la table est masqué (alphanumérique, score sur le .directb2s). Une ligne déjà posée par cette réparation est retirée seule, avant la partie ; une ligne écrite par le joueur n'est jamais touchée. Un DMD masqué n'est plus rangé hors écran quand un pack y dessine.
+- PuP-Pack FullDMD (issue 22, suite) : vérifié dans le plugin PUP corrigé, un écran 5 éteint (`Off`) dont des enfants sont posés sur `"5,x,y,w,h"` est quand même dessiné dans la zone DMD (le mode du parent n'y compte pas), et le diagnostic ne demande ni `Priority.B2S = 0` ni `Priority.ScoreView = 0` : sans la ligne `Priority.PUP = 0`, le pack (100) passe devant le .directb2s (50) et la petite vue du score (10). Tests ajoutés pour fixer ces deux invariants ; aucun changement de comportement.
+- Pare-feu de Windows : si Windows te demande l'accès au réseau à chaque démarrage (aucune règle pour cette copie de Cyber Pinball), l'écran "Pare-feu de Windows" s'ouvre de lui-même et propose l'autorisation, une seule fois ; ensuite, Cyber Pinball garde sa règle.
+- Deux copies de Cyber Pinball sur le même PC (dossier déplacé, copie d'essai) gardent chacune leur règle du pare-feu : autoriser l'une ne retire plus celle de l'autre, et la réparation automatique les repose toutes.
+
 ### 0.2.7-essai.50 · 2026-12-11
 
 - Statistiques d'usage : l'annonce unique attend que la roue soit au repos (phase "menu" et aucune entrée depuis 8 s) au lieu de s'afficher 20 s après le départ par-dessus une navigation ou une combinaison de flips. Les profils d'essai partent avec l'annonce déjà vue, ce qui répare `root-access-menu` et `parental-electron` (phase "message" au lieu de "menu" depuis les statistiques anonymes).

@@ -446,6 +446,16 @@ const TRAPS: Trap[] = [
     },
     script: scriptFacts(PUP_SCRIPT),
   },
+  // Borne FullDMD, pack sur l'écran 5 (Aerosmith option 6, Elvira) : la ligne Priority.PUP = 0 d'une ancienne
+  // réparation éteint le pack, elle est retirée (pupdmdfront.ts) ; sur ce cas, pupHidesDmd ne se pose plus.
+  {
+    code: 'pupDmdFrontUndo',
+    arm: (folder) => {
+      healthyPack(folder);
+    },
+    script: scriptFacts(PUP_SCRIPT),
+    ctx: () => ({ cabinet: { ...CABINET, dmdRatio: 16 / 9, fullDmd: true, aspects: { playfield: 16 / 9, backglass: 16 / 9, dmd: 16 / 9 } } }),
+  },
   // PuP-DMD posé dans le fronton (City Hunter) : la fenêtre du DMD de la borne resterait vide.
   {
     code: 'pupDmdInBackglass',

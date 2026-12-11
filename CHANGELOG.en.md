@@ -13,6 +13,14 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.51 · 2026-12-11
+
+- Framing previews now stop when you leave the screen or start a game, and no longer leave PinUP Player open (background music, "Open during the game" notice).
+- PuP-Pack made for the FullDMD (screen 5 of `screens.pup`: Aerosmith option "FullDMD and Original B2S", Elvira): it shows in the cabinet's DMD zone again. The diagnosis repair "keep the table's DMD in front of the PuP-Pack" wrote `Priority.PUP = 0` in the table's `.ini` and switched the pack off; it no longer applies when the cabinet has a FullDMD and the pack draws on screen 5, nor when the table's in-game DMD is hidden (alphanumeric, score on the .directb2s). A line this repair already wrote is removed on its own before the game; a line the player wrote is never touched. A hidden DMD is no longer parked off-screen when a pack draws in it.
+- FullDMD PuP-Pack (issue 22, follow-up): checked in the patched PUP plugin, an `Off` screen 5 with children positioned on `"5,x,y,w,h"` is still drawn in the DMD zone (the parent's mode does not count), and the diagnosis does not need `Priority.B2S = 0` or `Priority.ScoreView = 0`: without the `Priority.PUP = 0` line, the pack (100) comes before the .directb2s (50) and the small score view (10). Tests added to pin both invariants; no behaviour change.
+- Windows Firewall: if Windows asks for network access at every startup (no rule for this copy of Cyber Pinball), the "Windows Firewall" screen now opens on its own and offers to allow it, once; after that, Cyber Pinball keeps its rule.
+- Two copies of Cyber Pinball on the same PC (moved folder, trial copy) now each keep their own firewall rule: allowing one no longer removes the other's, and the automatic repair sets them all again.
+
 ### 0.2.7-essai.50 · 2026-12-11
 
 - Usage statistics: the one-time announcement now waits for the wheel to be at rest ("menu" phase and no input for 8 s) instead of appearing 20 s after start-up over a navigation or a flip combination. Test profiles start with the announcement already seen, which fixes `root-access-menu` and `parental-electron` (phase "message" instead of "menu" since the anonymous statistics).

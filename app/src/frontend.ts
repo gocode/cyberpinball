@@ -271,6 +271,7 @@ import {
   type StoredText,
   type OtherFrontend,
   pupCabinet,
+  pupInDmdWindow,
   repairPupForPlay,
   repairScriptAfterStop,
   trashDirFor,
@@ -394,6 +395,7 @@ import {
   formatDateTime,
   findMadeMedia,
   pinballFxBackglassFile,
+  dmdHiddenFor,
   type PinballFxInstall,
 } from '@cyberpinball/core';
 import { bringToFront, foregroundWindow, keysDown, listWindows, moveWindow, probeDisplayLinks, processIdsByName, runningProcessNames, setWindowBounds, stripWindowFrame, visibleWindowsOf, type WindowInfo } from '@cyberpinball/win-displays';
@@ -537,7 +539,7 @@ import { createDailyTablesMenu } from './daily-tables-menu';
 import { createTableSocial } from './table-social';
 import { loadingObjective, type LoadingObjectiveView } from './loading-objective';
 import { createFirewallRule } from './firewall-rule';
-import { guardFirewall } from './firewall-guard';
+import { firewallScreenAtStart, guardFirewall } from './firewall-guard';
 import { createMdnsResponder } from './mdns-responder';
 import { createFriendContent } from './friend-content';
 import { friendTransport } from './download-sources';
@@ -602,6 +604,7 @@ import { headsetWanted, language as uiLanguage, loadFeedbackState as loadFeedbac
 import { createInboxMenu, type InboxLink, type InboxThread } from './inbox-menu';
 import { createLocalPlayItem } from './local-play';
 import { createNewsMenu } from './news-menu';
+import { createCatalogueWait } from './catalogue-attente';
 import { createSystemSearch } from './system-search-menu';
 import { demoCharter, seedSimulatedFriends, simulatedPlayersWanted, startSimulatedPlayers } from './social-demo';
 import { createDedicatedMenu } from './dedicated-menu';
@@ -4179,6 +4182,15 @@ const newsMenu = player.service('news', () => createNewsMenu({
 }));
 library.provideSystemItem('news', newsMenu.item);
 
+// Le Catalogue des créateurs avant son ouverture : l'écran d'attente, mené par sa nouveauté.
+const catalogueWait = player.service('catalogue-wait', () => createCatalogueWait({
+  dataDir: player.dir(),
+  library: { openCustom: (build, at) => library.openCustom(build, at) },
+  writeToTeam: () => library.hasSystemItem('feedback'),
+  openTeam: (back) => library.runSystemItem('feedback', back),
+  log: (line) => console.log(line),
+}));
+
 // Aide et infos > Rechercher, et une lettre tapée dans le Menu système (system-search-menu.ts).
 createSystemSearch({ library });
 
@@ -4216,6 +4228,9 @@ function newsReach(target: NewsReach, back: () => void): { run?: () => void; gon
     // Table surprise : retour à la roue et tirage aussitôt, comme les deux flippers tenus.
     case 'surprise':
       return { run: () => { library.leave(); void surprise.start(); } };
+    // Le Catalogue des créateurs, pas encore ouvert : son écran d'attente (catalogue-attente.ts).
+    case 'catalogue':
+      return { run: () => catalogueWait.open(back) };
     case 'sheet': {
       const table = tables[state.index];
       if (table && (!parental.tableAllowed(table.id) || !guestTableAllowed(table))) return { gone: t('Table verrouillée') };
@@ -7019,6 +7034,11 @@ async function shrinkTableDmdVideos(table: TableEntry): Promise<void> {
   }
 }
 
+/** Le script lu, ou rien s'il est inconnu ou en erreur (pupInDmdWindow le suppose alors lancé). */
+function pupFacts(script: ReturnType<typeof cachedScript>): Parameters<typeof pupInDmdWindow>[1] {
+  return script && !('error' in script) ? script : undefined;
+}
+
 function preparePupPack(table: TableEntry): void {
   if (!loc.root) return;
   const layout = layoutOf(loc.root);
@@ -7026,7 +7046,7 @@ function preparePupPack(table: TableEntry): void {
     const done = repairPupForPlay(
       table,
       // Le journal de la partie précédente : un appel refusé par un plugin (fronton B2S) y réclame un correctif du script.
-      { tablesDir: layout.tables, script: cachedScript(table.file, loc.dataDir), cabinet: pupCabinet(loadCabinet(loc.dataDir)), orientation: currentPlayfieldOrientation(), vpxLog: readVpxLogTail(vpxLogPath(loc)) },
+      { tablesDir: layout.tables, script: cachedScript(table.file, loc.dataDir), cabinet: pupCabinet(loadCabinet(loc.dataDir)), orientation: currentPlayfieldOrientation(), dmdHidden: dmdHiddenFor(loc.dataDir, loadCabinet(loc.dataDir)?.id, table.id), vpxLog: readVpxLogTail(vpxLogPath(loc)) },
       { trashDir: trashDirFor(layout.trash, `Avant la partie ${path.basename(table.folder)}`) }, // i18n-ignore : nom de dossier
     );
     for (const f of done) console.log(`PuP-Pack (${table.id}) : ${f.title} → ${f.fix!.label}`);
@@ -7711,6 +7731,10 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     return undefined;
   }
 
+  // Les aperçus du cadrage n'ont plus de raison d'être : file vidée, rendu en cours arrêté (VPX d'aperçu et ce qu'il a
+  // lancé fermés), avant de chercher un PinUP Player resté ouvert (11/12/2026 : un aperçu jouait un pack pendant la partie).
+  await framingHost.previews.cancelAll().catch(() => undefined);
+
   // PinUP Player resté ouvert sans rien pour s'en servir (orphanPinupPlayer) : fermé avant toute partie, par son numéro.
   if (simulated === undefined) closeOrphanPinupPlayer(table.id);
 
@@ -8255,7 +8279,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   };
   // DMD masqué pour cette table : sa fenêtre rangée hors des écrans avant même de paraître (in-game-menu.ts).
   // Table VPinSPA : un seul DMD, celui du contrôleur ; ScoreView et DMD virtuel de dmdext rangés.
-  if (configuration && simulated === undefined) inGameMenu.watchHiddenDmd({ pid: game.pid, table, cabinet: configuration, displays: observedDisplays(), dataDir: loc.dataDir, ...(cachedScript(table.file, loc.dataDir)?.spa && { spa: true }) });
+  if (configuration && simulated === undefined) inGameMenu.watchHiddenDmd({ pid: game.pid, table, cabinet: configuration, displays: observedDisplays(), dataDir: loc.dataDir, ...(cachedScript(table.file, loc.dataDir)?.spa && { spa: true }), ...(pupInDmdWindow(table, pupFacts(cachedScript(table.file, loc.dataDir))) && { pupInDmdWindow: true }) });
   // VPX en priorité au-dessus de la normale : la cadence tient sur une machine chargée (fluidite-partie.ts).
   if (simulated === undefined) tuneGameProcess(game.pid, (line) => console.log(line));
   if (launch) {
@@ -9409,13 +9433,17 @@ function resumeMenuPlace(resume: MenuResume | undefined, screensFirst: boolean):
   broadcast();
 }
 
-/** Les règles du pare-feu au démarrage (firewall-guard.ts) ; après une mise à jour, l'écran qui demande de les reposer. */
+/**
+ * Les règles du pare-feu au démarrage (firewall-guard.ts) ; après une mise à jour, ou quand la règle
+ * de Cyber Pinball manque, l'écran qui demande de les reposer (firewallScreenAtStart).
+ */
 async function checkFirewallAtStart(): Promise<void> {
   const update = updates.justInstalled();
   const report = await guardFirewall(socialFirewall, { ...(update ? { update } : {}), log: (line) => console.log(line) });
   // En jeu local, rien à demander : le réseau des bornes est arrêté et « Partage et réseau » retiré.
   if (socialFirewall.simulated || !report.problems.length || localPlay()) return;
-  if (update && state.phase === 'menu' && !guest.active && !closing) friendsMenu.openFirewall(() => library.leave());
+  const screen = firewallScreenAtStart(report, Boolean(update));
+  if (screen && state.phase === 'menu' && !guest.active && !closing) friendsMenu.openFirewall(() => library.leave(), screen);
   else showBanner(tLater('Pare-feu de Windows : {reason}. Menu système > Communauté > Réglages de la communauté > Partage et réseau.', { reason: report.problems[0]!.reason }), 'sharing');
 }
 
