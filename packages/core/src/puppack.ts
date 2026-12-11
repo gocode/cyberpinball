@@ -24,6 +24,11 @@ export interface PupScriptFacts {
    * automatic loading by the ROM is skipped if the script has already started PuP).
    */
   packNames: string[];
+  /**
+   * A call to B2SInit or Init gets an empty name (`cPuPPack = ""`, then `B2SInit "", cPuPPack`): the
+   * author left the name to fill in, like "pup-pack_name". Absent if every name in force is filled.
+   */
+  emptyName?: boolean;
   /** The script declares its playlists itself (old packs, without .pup). */
   playlistAdd: boolean;
   /**
@@ -71,25 +76,39 @@ export interface PupSwitch {
   kind?: 'dmd';
 }
 
+/** Call that gives the pack name: [1] object, [2] B2SInit or Init, [3] second argument (literal or variable). */
+const PUP_NAME_CALL = /\b(\w+)\.(B2SInit|Init)\b[ \t]*\(?[ \t]*[^,\r\n]*?,[ \t]*("[^"\r\n]*"|[A-Za-z_]\w*)/gi;
+
+/** Names of the objects that hold a PinUpPlayer.PinDisplay (PuPlayer, or the one the script creates). */
+function pupObjects(code: string): Set<string> {
+  const objects = new Set(['puplayer']);
+  for (const m of code.matchAll(/\bSet\s+(\w+)\s*=\s*CreateObject\s*\(\s*"PinUpPlayer\.PinDisplay"\s*\)/gi)) objects.add(m[1]!.toLowerCase());
+  return objects;
+}
+
 /**
  * PuP calls of a script whose comments are already removed; undefined if
  * the table does not use PuP.
  */
 export function pupScriptFacts(code: string): PupScriptFacts | undefined {
-  const objects = new Set(['puplayer']);
-  for (const m of code.matchAll(/\bSet\s+(\w+)\s*=\s*CreateObject\s*\(\s*"PinUpPlayer\.PinDisplay"\s*\)/gi)) objects.add(m[1]!.toLowerCase());
+  const objects = pupObjects(code);
   const uses = /PinUpPlayer\.PinDisplay/i.test(code);
   const b2s: string[] = [];
   const init: string[] = [];
-  for (const m of code.matchAll(/\b(\w+)\.(B2SInit|Init)\b[ \t]*\(?[ \t]*[^,\r\n]*?,[ \t]*("[^"\r\n]*"|[A-Za-z_]\w*)/gi)) {
+  let emptyName = false;
+  for (const m of code.matchAll(PUP_NAME_CALL)) {
     if (!objects.has(m[1]!.toLowerCase())) continue;
     const list = m[2]!.toLowerCase() === 'b2sinit' ? b2s : init;
-    for (const name of resolveValue(code, m[3]!, m.index ?? 0)) if (!list.some((n) => n.toLowerCase() === name.toLowerCase())) list.push(name);
+    const names = resolveValue(code, m[3]!, m.index ?? 0);
+    // The name in force at the call is empty: the author left it to fill in.
+    if (names[0] === '') emptyName = true;
+    for (const name of names) if (!list.some((n) => n.toLowerCase() === name.toLowerCase())) list.push(name);
   }
   if (!uses && !b2s.length && !init.length) return undefined;
   const packNames: string[] = [];
   for (const name of [...b2s, ...init]) if (name && !packNames.some((n) => n.toLowerCase() === name.toLowerCase())) packNames.push(name);
   const facts: PupScriptFacts = { packNames, playlistAdd: /\.playlistadd\b/i.test(code) };
+  if (emptyName) facts.emptyName = true;
   if (/\.(LabelNew|LabelInit)\b/i.test(code)) facts.labels = true;
   if (/\.B2SData\s*\(?\s*"D/i.test(code)) facts.dmdTriggers = true;
   const initScreens = scriptInitScreens(code, objects);
@@ -557,6 +576,7 @@ export function isPlaceholderPackName(name: string): boolean {
  * matches (the script changed): the .vbs is then no longer ours to write.
  */
 export function repointPupName(script: string, from: string, to: string): string | undefined {
+  if (from === '') return fillEmptyPupName(script, to);
   const quoted = `"${to.replace(/"/g, '""')}"`;
   const old = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const assign = new RegExp(`^(\\s*(?:(?:public|private|dim|const)\\s+)?(?:\\w+\\.)?\\w+\\s*=\\s*)"${old}"(?=\\s*(?:'|:|$))`, 'i');
@@ -575,6 +595,50 @@ export function repointPupName(script: string, from: string, to: string): string
     }
   }
   return changed ? parts.join('') : undefined;
+}
+
+/**
+ * The empty name of the script (`cPuPPack = ""`, then `PuPlayer.B2SInit "", cPuPPack`) filled with `to`.
+ * Only what the call reads changes: the assignment in force at that moment, or the literal passed as the
+ * second argument. The first argument (`""` too) and every other `x = ""` stay as they are. undefined if no
+ * call has an empty name in force, or if the assignment in force is not a plain one (a comparison, a
+ * computed value): the .vbs is then no longer ours to write.
+ */
+function fillEmptyPupName(script: string, to: string): string | undefined {
+  const code = scriptCode(script);
+  const objects = pupObjects(code);
+  const quoted = `"${to.replace(/"/g, '""')}"`;
+  // Offsets in `code` (the comments only cut the end of a line: columns are those of the script).
+  const targets = new Set<number>();
+  for (const m of code.matchAll(PUP_NAME_CALL)) {
+    if (!objects.has(m[1]!.toLowerCase())) continue;
+    const token = m[3]!;
+    const at = m.index ?? 0;
+    if (token.startsWith('"')) {
+      if (token.slice(1, -1).trim() === '') targets.add(at + m[0].length - token.length);
+      continue;
+    }
+    const all = [...code.matchAll(new RegExp(`\\b${token}\\s*=\\s*("[^"\\r\\n]*")`, 'gi'))].filter((v) => (v.index ?? 0) < at);
+    const inForce = all.at(-1);
+    if (!inForce || inForce[1]!.slice(1, -1).trim() !== '') continue;
+    const varAt = inForce.index ?? 0;
+    const start = varAt + inForce[0].length - inForce[1]!.length;
+    const before = code.slice(code.lastIndexOf('\n', varAt) + 1, varAt);
+    const after = code.slice(start + inForce[1]!.length).split('\n')[0]!;
+    // An assignment, not a test ("If x = "" Then"): the statement starts at the variable and ends after the literal.
+    if (!/(?:^|:|\bthen|\belse|\b(?:public|private|dim|const))\s*$/i.test(before) || !/^\s*(?::|$)/.test(after)) return undefined;
+    targets.add(start);
+  }
+  if (!targets.size) return undefined;
+  const parts = script.split(/(\r?\n)/);
+  for (const start of [...targets].sort((a, b) => b - a)) {
+    const line = code.slice(0, start).split('\n').length - 1;
+    const col = start - (code.lastIndexOf('\n', start - 1) + 1);
+    const text = parts[line * 2];
+    if (text === undefined || text.slice(col, col + 2) !== '""') return undefined;
+    parts[line * 2] = `${text.slice(0, col)}${quoted}${text.slice(col + 2)}`;
+  }
+  return parts.join('');
 }
 
 const LOADER_SUB = 'CyberPinball_PuPStart';

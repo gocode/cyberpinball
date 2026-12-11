@@ -131,7 +131,9 @@ export function scriptPatchState(vbs: string, embedded: string | undefined): Scr
   const switches = pupSwitchesToEnable(code, patch.switches.some((s) => s.kind === 'dmd'));
   const newFacts = { usesPinmame: usesPinmameCode(code), roms: [], pup: pupScriptFacts(code) };
   // A pack started by a Sub of ours stays while the new script does not start one; a replaced name, while the new script still has it first.
-  const loader = patch.loader && (patch.loader.replaces !== undefined ? newFacts.pup?.packNames[0]?.toLowerCase() === patch.loader.replaces.toLowerCase() : pupLoaderNeeded(newFacts)) ? patch.loader : undefined;
+  // An empty name (replaces ""), while the new script still leaves one empty.
+  const stillReplaced = (replaces: string) => (replaces === '' ? newFacts.pup?.emptyName === true : newFacts.pup?.packNames[0]?.toLowerCase() === replaces.toLowerCase());
+  const loader = patch.loader && (patch.loader.replaces !== undefined ? stillReplaced(patch.loader.replaces) : pupLoaderNeeded(newFacts)) ? patch.loader : undefined;
   // La reconnaissance est gardée si le nouveau script a encore son minuteur ; sinon le médecin
   // la refera, ou dira pourquoi il ne le peut plus (pupCaptureUnseen).
   const capture = ownCapture(vbs, patch);

@@ -12,7 +12,11 @@ export interface ParentalSettings {
 }
 
 export type ParentalScope = { kind: 'table' | 'collection'; id: string } | { kind: 'settings' };
-export type PinResult = 'ok' | 'incorrect' | 'wait' | 'busy' | 'locked' | 'storage';
+/**
+ * `guest` : PIN juste, mais donné depuis un profil Enfant ou Invité (ou le mode invité), où il n'ouvre rien ;
+ * `locked` : contrôle parental illisible, sans PIN, ou reverrouillé (changement de joueur) pendant la vérification.
+ */
+export type PinResult = 'ok' | 'incorrect' | 'wait' | 'busy' | 'locked' | 'storage' | 'guest';
 type Credential = { salt: string; hash: string };
 type Saved = ParentalSettings & { version: 1; credential?: Credential; failures: number; blockedUntil: number };
 type Group = { id: string; tables: readonly { id: string }[] };
@@ -175,10 +179,17 @@ export class ParentalControl {
     return !this.damaged && !this.context.guest && (!this.hasPin || this.currentScope()?.kind === 'settings');
   }
 
+  /** Pourquoi le PIN du profil principal ne peut pas être vérifié du tout ; undefined : il peut l'être. */
+  get unavailable(): 'damaged' | 'no-pin' | undefined {
+    return this.damaged ? 'damaged' : !this.saved.credential ? 'no-pin' : undefined;
+  }
+
+  /**
+   * Compare le PIN, compte l'erreur ou remet le compte à zéro : la même chose quel que soit le joueur qui le donne
+   * (un Enfant qui rend la borne au principal donne le même PIN juste que lui). Ce qu'il ouvre se décide après.
+   */
   private async verify(pin: string, credential: Credential): Promise<PinResult> {
-    const generation = this.epoch;
     const actual = await derive(pin, credential.salt);
-    if (this.epoch !== generation || this.context.guest) return 'locked';
     if (timingSafeEqual(actual, Buffer.from(credential.hash, 'hex'))) {
       if (this.saved.failures || this.saved.blockedUntil) this.save({ ...this.saved, failures: 0, blockedUntil: 0 });
       return 'ok';
@@ -192,14 +203,18 @@ export class ParentalControl {
 
   async unlock(scope: ParentalScope, pin: string): Promise<PinResult> {
     const credential = this.saved.credential;
-    if (this.damaged || this.context.guest || !credential) return 'locked';
+    if (this.damaged || !credential) return 'locked';
     if (this.waitingSeconds) return 'wait';
     if (this.checking) return 'busy';
     if (!PIN.test(pin)) return 'incorrect';
+    const generation = this.epoch;
     this.checking = true;
     try {
       const result = await this.verify(pin, credential);
       if (result !== 'ok') return result;
+      // Juste, mais rien à ouvrir : un Enfant ou un Invité joue (currentScope l'ignorerait), ou le joueur a changé entre-temps.
+      if (this.context.guest) return 'guest';
+      if (generation !== this.epoch) return 'locked';
       this.grant = {
         scope, touched: this.now(),
         collection: scope.kind === 'collection' ? scope.id : this.context.collection,
@@ -210,10 +225,13 @@ export class ParentalControl {
     } finally { this.checking = false; }
   }
 
-  /** Vérifie le PIN du profil principal sans rien ouvrir : mêmes essais comptés, même blocage après cinq erreurs. */
+  /**
+   * Vérifie le PIN du profil principal sans rien ouvrir : mêmes essais comptés, même blocage après cinq erreurs.
+   * Quel que soit le joueur actif : depuis un Enfant ou un Invité, « Qui joue ? » rend la borne au principal avec son PIN.
+   */
   async confirm(pin: string): Promise<PinResult> {
     const credential = this.saved.credential;
-    if (this.damaged || this.context.guest || !credential) return 'locked';
+    if (this.damaged || !credential) return 'locked';
     if (this.waitingSeconds) return 'wait';
     if (this.checking) return 'busy';
     if (!PIN.test(pin)) return 'incorrect';

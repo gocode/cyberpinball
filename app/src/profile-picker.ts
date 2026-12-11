@@ -3,7 +3,7 @@
 // ou à la demande (« Changer de joueur », la carte du joueur). Il se cache tant qu'un autre écran est
 // ouvert par-dessus l'écran des tables, et revient à sa fermeture. Interrupteur éteint : rien.
 
-import { MAIN_PROFILE_ID, t, type AvatarView } from '@cyberpinball/core';
+import { MAIN_PROFILE_ID, pinRefusalText, t, type AvatarView } from '@cyberpinball/core';
 import type { PinEntry, PinKeys } from './pin-entry';
 import type { ProfileCard, ProfilesBridge, SwitchAnswer } from './profiles-bridge';
 
@@ -17,6 +17,8 @@ export interface ProfilePickerHost {
   covered(): boolean;
   guest(): boolean;
   startGuest(): void;
+  /** Un profil est choisi pendant le mode invité : le mode invité prend fin (sans combinaison ; le PIN du profil, lui, reste demandé). */
+  endGuest(): void;
   /** Le focus change de tuile : son son. */
   moved(): void;
   /** Menu système > « Quitter ou éteindre ». */
@@ -65,7 +67,8 @@ export function createProfilePicker(host: ProfilePickerHost) {
 
   const wanted = () => {
     const view = profiles();
-    return Boolean(view && !host.guest() && (manual || view.ask));
+    // Même en mode invité, « Changer de joueur » reste ouvert : l'Invité n'est jamais bloqué (retour d'essai, 11/12/2026).
+    return Boolean(view && (manual || (!host.guest() && view.ask)));
   };
 
   function tiles(): PickerTile[] {
@@ -94,16 +97,24 @@ export function createProfilePicker(host: ProfilePickerHost) {
     return true;
   }
 
-  function done(): void {
+  function done(keepGuest = false): void {
+    if (!keepGuest && host.guest()) host.endGuest();
     manual = false;
     placed = false;
     status = undefined;
+    // Le choix est fait : le réseau du joueur peut démarrer (frontend.ts, playerNetwork_).
+    host.changed();
   }
 
+  /** Toujours la raison : celle du PIN (pin-refusal.ts, la même qu'au Menu système), ou ce qui tient le changement. */
   function refusal(answer: SwitchAnswer): string | undefined {
     if (answer.ok) return undefined;
-    if (answer.reason === 'pin') return t('PIN incorrect.');
-    if (answer.reason === 'wait') return t('Trop d’essais. Réessaie dans une minute.');
+    if (answer.reason === 'pin') return pinRefusalText(answer.pin, answer.seconds);
+    const why = 'why' in answer ? answer.why : undefined;
+    if (why === 'switching') return t('Un changement de joueur est déjà en cours : réessaie dans un instant.');
+    if (why === 'phase') return t('Le changement de joueur se fait depuis l’écran des tables : reviens-y, puis réessaie.');
+    if (why === 'host') return t('Impossible de changer de joueur pendant une partie entre amis ou une application ouverte.');
+    if (answer.reason === 'unknown') return t('Ce profil n’existe plus.');
     return t('Impossible de changer de joueur maintenant.');
   }
 
@@ -118,8 +129,8 @@ export function createProfilePicker(host: ProfilePickerHost) {
     const view = profiles()!;
     if (tile.kind === 'guest') {
       call('keep');
-      done();
-      host.startGuest();
+      done(true);
+      if (!host.guest()) host.startGuest();
       return;
     }
     if (tile.kind === 'add') return host.addProfile();
@@ -178,7 +189,7 @@ export function createProfilePicker(host: ProfilePickerHost) {
     pending: wanted,
     /** « Changer de joueur ». */
     open(): void {
-      if (!profiles() || host.guest()) return;
+      if (!profiles()) return;
       manual = true;
       placed = false;
       host.changed();

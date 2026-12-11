@@ -247,6 +247,17 @@ export function accountCopiesDir(loc: { legacyDataDir: string; dataDir: string; 
 
 const copyName = (key: string) => `compte-${createHash('sha256').update(key).digest('hex').slice(0, 16)}.json`; // i18n-ignore : nom de fichier
 
+/** Efface la copie de secours d'un compte (sa clé publique) ; rend ce que Windows n'a pas laissé effacer. */
+export function eraseAccountCopy(dir: string, publicKey: string): string[] {
+  const file = path.join(dir, copyName(publicKey));
+  try {
+    fs.rmSync(file, { force: true, maxRetries: 3, retryDelay: 200 });
+    return [];
+  } catch {
+    return [file];
+  }
+}
+
 /** Écrit la copie de secours du paquet (une par compte) ; rend false si elle était déjà à jour. */
 export function saveAccountCopy(dir: string, bundle: AccountBundle): boolean {
   const summary = accountSummary(bundle);

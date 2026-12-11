@@ -16,12 +16,14 @@
 //   fusions.json     : fusions faites par le train, pour désigner les suspectes d'une suite rouge
 //   train-etat.json  : dernier résultat de la suite complète sur proto/ecrans (vert ou rouge)
 //   train.txt        : journal du train (il tourne détaché des sessions)
+//   reparation.json  : la réparation automatique d'un rouge (train à l'arrêt), scripts/reparation.mjs
+//   reparation-manuelle.json : une réparation menée à la main ; le train n'en lance pas d'autre
 //
 // Pourquoi (relevé du 21/11/2026, 30 sessions, 3 jours) : 69 suites complètes, 58 en échec, souvent
 // parce que trois sessions la lançaient en même temps (5 à 17 min la suite, délais dépassés) ; et
 // 63 préversions, une par fusion, chacune déplaçant proto/ecrans sous les sessions en cours.
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -145,6 +147,33 @@ export function markTrainWaiting(dir, on) {
 }
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Lance `node <argv…>` détaché de la session, sans fenêtre, et rend son numéro de processus (train, superviseur de
+ * réparation). Sous Windows, par WMI (Win32_Process.Create) : le processus naît hors de l'arbre et du job de la
+ * session, et survit à sa fin ; la console de node est cachée (ShowWindow 0). L'environnement de la session lui est
+ * transmis, sans les variables de npm run.
+ */
+export function detacher(argv, { cwd, dir = coordinationDir(cwd), tag = 'lancement' } = {}) {
+  if (process.platform === 'win32') {
+    const spec = path.join(dir, `${tag}-${process.pid}-${Date.now()}.json`);
+    const env = Object.entries(process.env).filter(([k, v]) => v !== undefined && !/^npm_/i.test(k) && !/^=/.test(k)).map(([k, v]) => `${k}=${v}`);
+    writeJson(spec, { commandLine: [process.execPath, ...argv].map((a) => `"${a}"`).join(' '), cwd, env });
+    const ps = [
+      `$s = Get-Content -LiteralPath '${spec.replace(/'/g, "''")}' -Raw -Encoding UTF8 | ConvertFrom-Json`,
+      `$si = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0; EnvironmentVariables = [string[]]$s.env }`,
+      `$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $s.commandLine; CurrentDirectory = $s.cwd; ProcessStartupInformation = $si }`,
+      `"$($r.ReturnValue) $($r.ProcessId)"`,
+    ].join('; ');
+    const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', windowsHide: true });
+    fs.rmSync(spec, { force: true });
+    const [code, pid] = (r.stdout ?? '').trim().split(/\s+/).map(Number);
+    if (code === 0 && pid) return pid;
+  }
+  const child = spawn(process.execPath, argv, { cwd, detached: true, stdio: 'ignore', windowsHide: true });
+  child.unref();
+  return child.pid;
+}
 
 // ---------------------------------------------------------------- file des branches en route
 

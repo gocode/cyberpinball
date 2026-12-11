@@ -410,6 +410,8 @@ export type SocialMessage =
   | { t: 'decline' }
   | { t: 'unfriend' }
   | { t: 'presence'; presence: Presence }
+  /** Cette borne arrête son réseau (changement de profil, fermeture) : hors ligne tout de suite, sans la tolérance d'absence. */
+  | { t: 'bye' }
   /** Mes amis (leurs clés), pour nos amis en commun : envoyé à mes seuls amis ; vide, je les cache. */
   | { t: 'friends-of'; keys: string[] }
   | { t: 'events'; events: SocialEvent[] }
@@ -500,6 +502,7 @@ export function parseSocialMessage(raw: unknown, now = new Date()): SocialMessag
     case 'accept':
     case 'decline':
     case 'unfriend':
+    case 'bye':
       return { t: m.t };
     case 'presence': {
       const presence = parsePresence(m.presence);

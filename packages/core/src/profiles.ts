@@ -28,7 +28,17 @@ export interface PlayerProfile {
   /** Les PIN faux à la suite, gardés d'un démarrage à l'autre (profile-admin.ts). */
   essais?: PinTries;
   creeLe: string;
+  /** Date à laquelle le profil a reçu sa propre identité en ligne (profile-online.ts) ; absent : jamais mis en ligne. Le principal est en ligne d'office. */
+  enLigne?: string;
+  /** Mis hors ligne après coup : le réseau est coupé, mais la clé, les amis et le niveau sont gardés pour le remettre en ligne (profile-online.ts). */
+  horsLigne?: true;
+  /** Ce que le profil principal a réglé pour ce profil (profile-rights.ts, profilePermits) ; absent : les défauts de son type. */
+  autorise?: Partial<Record<ProfilePermission, boolean>>;
 }
+
+/** Ce qu'un profil créé peut faire de lui-même : se mettre en ligne ou hors ligne, changer son nom et son portrait, choisir son PIN. */
+export const PROFILE_PERMISSIONS = ['enLigne', 'identite', 'pin'] as const;
+export type ProfilePermission = (typeof PROFILE_PERMISSIONS)[number];
 
 export interface PinTries {
   echecs: number;
@@ -47,6 +57,8 @@ export interface ProfilesChoice {
   dernier: string;
   /** Après le mode attente, redemander « Qui joue ? » au lieu de garder le dernier joueur. */
   redemander: boolean;
+  /** Les autres profils (sans le principal) peuvent créer un profil, toujours de type Enfant. Non par défaut. */
+  creationLibre: boolean;
 }
 
 export const MAIN_PROFILE_ID = 'principal';
@@ -79,6 +91,14 @@ function triesOf(v: unknown): PinTries | undefined {
   return { echecs: r!.echecs!, jusqua: r!.jusqua! };
 }
 
+/** Les autorisations lues : seulement les booléens connus ; aucune : absent (les défauts du type). */
+function permitsOf(raw: unknown): PlayerProfile['autorise'] {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const out: Partial<Record<ProfilePermission, boolean>> = {};
+  for (const key of PROFILE_PERMISSIONS) if (typeof (raw as Record<string, unknown>)[key] === 'boolean') out[key] = (raw as Record<string, boolean>)[key];
+  return Object.keys(out).length ? out : undefined;
+}
+
 function profileOf(raw: unknown): PlayerProfile | undefined {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   if (!isProfileId(r.id)) return undefined;
@@ -94,6 +114,8 @@ function profileOf(raw: unknown): PlayerProfile | undefined {
     ...(type !== 'enfant' && isPin(r.pin) ? { pin: { sel: r.pin.sel, hache: r.pin.hache } } : {}),
     ...(triesOf(r.essais) ? { essais: triesOf(r.essais) } : {}),
     creeLe: typeof r.creeLe === 'string' ? r.creeLe : '',
+    ...(!main && permitsOf(r.autorise) ? { autorise: permitsOf(r.autorise) } : {}),
+    ...(!main && typeof r.enLigne === 'string' && r.enLigne ? { enLigne: r.enLigne, ...(r.horsLigne === true ? { horsLigne: true as const } : {}) } : {}),
   };
 }
 
@@ -117,13 +139,13 @@ function writeProfilesFile(dataDir: string, profiles: readonly PlayerProfile[], 
 export function loadProfilesChoice(dataDir: string): ProfilesChoice {
   const raw = readProfilesFile(dataDir);
   const known = loadPlayerProfiles(dataDir).some((p) => p.id === raw.dernier);
-  return { dernier: known ? (raw.dernier as string) : MAIN_PROFILE_ID, redemander: raw.redemander === true };
+  return { dernier: known ? (raw.dernier as string) : MAIN_PROFILE_ID, redemander: raw.redemander === true, creationLibre: raw.creationLibre === true };
 }
 
 export function saveProfilesChoice(dataDir: string, patch: Partial<ProfilesChoice>): void {
   const next = { ...loadProfilesChoice(dataDir), ...patch };
   // Rien à retenir tant qu'aucun fichier n'existe et que rien ne s'écarte du départ.
-  if (!fs.existsSync(profilesListFile(dataDir)) && next.dernier === MAIN_PROFILE_ID && !next.redemander) return;
+  if (!fs.existsSync(profilesListFile(dataDir)) && next.dernier === MAIN_PROFILE_ID && !next.redemander && !next.creationLibre) return;
   writeProfilesFile(dataDir, loadPlayerProfiles(dataDir), next);
 }
 
@@ -146,7 +168,7 @@ export function savePlayerProfiles(dataDir: string, profiles: readonly PlayerPro
   if (profiles.every(untouched) && !fs.existsSync(profilesListFile(dataDir))) return;
   const raw = readProfilesFile(dataDir);
   const dernier = profiles.some((p) => p.id === raw.dernier) ? (raw.dernier as string) : MAIN_PROFILE_ID;
-  writeProfilesFile(dataDir, profiles, { dernier, redemander: raw.redemander === true });
+  writeProfilesFile(dataDir, profiles, { dernier, redemander: raw.redemander === true, creationLibre: raw.creationLibre === true });
 }
 
 /** Le dossier des fichiers d'un profil : le dossier des données pour le principal. */

@@ -75,6 +75,8 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('vpx-essai-memoire/'),
   machine('future-pinball.json', SETTINGS),
   machine('pinball-fx3.json', SETTINGS),
+  machine('pinball-fx.json', SETTINGS),
+  machine('pinball-fx-midnight.json', SETTINGS),
   machine('pinballfx3-orientation-prevenu'),
   machine('pinballfx3-frontons/'),
   machine('pinballfx3-fronton-partie/'),
@@ -181,7 +183,7 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
 
   // ----- Joueur : identité et compte -----
   profile('social.json', { ...FRIENDS, inBundle: true, erased: true }),
-  profile('compte.json', { ...SETTINGS, inBundle: true }),
+  profile('compte.json', { ...SETTINGS, inBundle: true, erased: true }),
   // Le dossier entier s'efface ; seul l'avatar du joueur entre dans le paquet.
   profile('avatars/', { ...FRIENDS, inBundle: true, erased: true }),
   profile('classements.json', { ...SETTINGS, erased: true }),
@@ -195,12 +197,13 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   profile('amis/profils.json', { ...FRIENDS, erased: true }),
   profile('amis/records.json', { ...FRIENDS, erased: true }),
   profile('amis/parties.json', { ...FRIENDS, erased: true }),
-  profile('amis/groupes.json', FRIENDS),
-  profile('amis/invitations.json', FRIENDS),
+  // Mes salons, les personnes que j'ai invitées, mes défis et mes parties du jour portent ma clé : ils partent avec le compte.
+  profile('amis/groupes.json', { ...FRIENDS, erased: true }),
+  profile('amis/invitations.json', { ...FRIENDS, erased: true }),
   profile('amis/moderation.json', FRIENDS),
   profile('amis/oublis.json', FRIENDS),
-  profile('amis/defis.json', FRIENDS),
-  profile('amis/parties-du-jour.json', FRIENDS),
+  profile('amis/defis.json', { ...FRIENDS, erased: true }),
+  profile('amis/parties-du-jour.json', { ...FRIENDS, erased: true }),
   profile('amis/empreintes.json', FRIENDS),
   profile('amis/scores-en-partie.json', FRIENDS),
   profile('amis/notifications-en-partie.json', FRIENDS),

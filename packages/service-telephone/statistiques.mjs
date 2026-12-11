@@ -34,10 +34,10 @@ export const STATS_FUNCTIONS = [
 ];
 export const STATS_MENUS = [
   'tables', 'medias-roms', 'migration', 'borne', 'vpx', 'dmd', 'realite-virtuelle', 'demarrage', 'sante',
-  'amis', 'arene', 'progression', 'mon-profil', 'modifier-profil', 'confidentialite', 'compte',
+  'amis', 'arene', 'progression', 'mon-profil', 'switch-profile', 'profils-borne', 'modifier-profil', 'confidentialite', 'compte',
   'groupes-salons', 'reglages-communaute', 'aide', 'quitter', 'all-tables', 'collections', 'wheel',
   'add-table', 'table-updates', 'downloads', 'roms', 'missing-media', 'menu-media', 'jukebox', 'account',
-  'player-name', 'country', 'account-privacy', 'account-delete', 'my-level', 'online-players', 'instant',
+  'player-name', 'profil-pin', 'profil-en-ligne', 'country', 'account-privacy', 'account-delete', 'my-level', 'online-players', 'instant',
   'groups', 'rooms', 'rankings', 'community-settings', 'moderation', 'messages', 'public-profile', 'avatar',
   'game-history', 'badges', 'sharing', 'live-scores', 'activity', 'quiet-in-game', 'local-play', 'health',
   'tech-sheet', 'debug-mode', 'usage-stats', 'cabinet', 'parental', 'vpx-presets', 'vpx-framing',

@@ -234,9 +234,13 @@ test('supprimer son compte efface le niveau ; reprendre un compte le laisse à l
   eraseAccountFiles(dir);
   assert.equal(xpOf(dir), 3450);
   await deleteAccount({ forgetNetwork: async () => ({ reached: 0 }), stopChat: () => {}, dataDir: dir }, true);
-  // Ni le niveau, ni le fichier orphelin qui le ferait revenir au démarrage.
-  assert.equal(fs.existsSync(path.join(levelsDir(dir), LEVELS_FILE)), false);
+  // Ni l'ancien niveau, ni le fichier orphelin qui le ferait revenir au démarrage : un niveau neuf, déjà
+  // démarré à zéro (sans quoi il se recalculerait sur les parties passées de la borne).
   assert.equal(fs.existsSync(path.join(dir, LEVELS_FILE)), false);
+  const fresh = loadLevels(levelsDir(dir)).state;
+  assert.equal(fresh.xp, 0);
+  assert.ok(fresh.started, 'niveau démarré : pas de niveau de départ tiré de l’historique');
+  assert.equal(fresh.pending, undefined);
 });
 
 // ---------------------------------------------------------------------------

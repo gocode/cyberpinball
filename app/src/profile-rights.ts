@@ -12,8 +12,14 @@ import {
   entryAccess,
   GUEST_LIKE_ROLES,
   isMachineEntry,
+  MAIN_PROFILE_ID,
   mayChooseMasterPin,
+  pinLogLine,
+  pinRefusalText,
+  profilePinDetail,
   mayManageProfiles,
+  profileCreateMode,
+  type CreateMode,
   roleAllows,
   t,
   type AvatarView,
@@ -39,12 +45,18 @@ export interface RightsHost {
     unlock(pin: string): Promise<PinResult>;
     /** Reverrouille : le PIN donné ne vaut plus. */
     lock(): void;
+    /** Ce qui reste de l'attente après cinq erreurs, en secondes. */
+    waitingSeconds?(): number;
+    /** Pourquoi le PIN ne peut pas être vérifié du tout : pour le journal. */
+    unavailable?(): string | undefined;
   };
   ask(request: PinRequest): void;
   /** Un Enfant a frappé une porte fermée : de quoi lui dire pourquoi (profile-child-menu.ts). */
   refuse?(door: Right): void;
   /** L'avatar du maître, montré à la saisie du PIN. */
   masterAvatar(): AvatarView | undefined;
+  /** Le principal a autorisé les autres profils à créer un profil (Enfant) : le réglage « Création de profils par les autres ». */
+  othersMayCreate?(): boolean;
   /** Un rappel discret (bandeau) : la borne n'est pas protégée. */
   notice?(text: string): void;
 }
@@ -64,6 +76,10 @@ export interface Rights {
   manage(then: () => void): void;
   /** Le joueur actif peut créer, modifier et supprimer des profils maintenant. */
   mayManage(): boolean;
+  /** Ce que le joueur actif peut créer maintenant : tout, un profil Enfant, ou rien (profileCreateMode). */
+  createMode(): CreateMode;
+  /** Ajouter un profil : `then` tout de suite avec ce qui est permis, ou après le PIN du profil principal (alors tout). */
+  create(then: (mode: CreateMode) => void): void;
   /** Le joueur actif peut créer ou changer le PIN du profil principal : seulement le profil principal lui-même. */
   mayChooseMasterPin(): boolean;
   /** Un Adulte entre dans les réglages de la borne sans PIN du profil principal (aucun n'est choisi) : le rappel « non protégée ». */
@@ -84,17 +100,19 @@ export function createRights(host: RightsHost): Rights {
 
   /** Le PIN du profil principal, demandé à qui joue ; `then` quand il est juste. */
   function askMaster(then: () => void): void {
-    const wrong = (result: PinResult): string => (result === 'wait' || result === 'busy' ? t('Trop d’essais. Réessaie dans une minute.') : t('PIN incorrect.'));
     const avatar = host.masterAvatar();
     host.ask({
       title: t('PIN du profil principal'),
-      help: host.master.has() ? t('Le PIN du profil principal est demandé pour régler la borne et gérer les profils.') : t('Le profil principal doit d’abord choisir un PIN (Ma borne > Profils et contrôle parental).'),
+      help: host.master.has() ? t('Le PIN du profil principal est demandé pour régler la borne et gérer les profils.') : t('Le profil principal doit d’abord choisir un PIN (Ma borne > Contrôle parental).'),
       ...(avatar ? { avatar } : {}),
       cancelLabel: t('annuler'),
       submit: async (pin) => {
         if (!host.master.has()) return t('Aucun PIN du profil principal pour l’instant.');
         const result = await host.master.unlock(pin);
-        if (result !== 'ok') return wrong(result);
+        const seconds = result === 'wait' ? (host.master.waitingSeconds?.() ?? 0) : 0;
+        // Même journal et même texte qu'à « Qui joue ? » (pin-refusal.ts) : jamais un refus ramené à « PIN incorrect ».
+        console.log(pinLogLine(`Menu système (rôle ${role()})`, MAIN_PROFILE_ID, result, profilePinDetail(result, seconds, host.master))); // i18n-ignore : journal
+        if (result !== 'ok') return pinRefusalText(result, seconds);
         then();
         return undefined;
       },
@@ -119,6 +137,13 @@ export function createRights(host: RightsHost): Rights {
     entry: (id) => entryAccess(role(), id, state()),
     askMaster,
     mayManage: () => mayManageProfiles(role(), state()),
+    createMode: () => profileCreateMode(role(), state(), host.othersMayCreate?.() === true),
+    create(then) {
+      const mode = profileCreateMode(role(), state(), host.othersMayCreate?.() === true);
+      if (mode !== 'none') return then(mode);
+      // Le PIN du profil principal vaut sa présence : une fois juste, tout est permis.
+      askMaster(() => then('any'));
+    },
     mayChooseMasterPin: () => mayChooseMasterPin(role()),
     manage(then) {
       if (mayManageProfiles(role(), state())) {

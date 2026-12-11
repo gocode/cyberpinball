@@ -62,6 +62,7 @@ import {
   tierLabel,
   type AvatarView,
   profileWelcomeDue,
+  playerNetwork,
   powerSimulated,
   powerTexts,
   powerUnavailable,
@@ -128,7 +129,8 @@ import {
   playfieldOrientation,
   FRAMING_STYLE_KEYS,
   ownedId,
-  pinballFxCommand,
+  pinballFxLaunchCommand,
+  pinballFxDirectFailureHint,
   pinballFxMidnightCommand,
   isPinballFxMidnightMode,
   zenEntryKey,
@@ -168,6 +170,7 @@ import {
   setPlayerFavorite,
   withPlayerStats,
   MAIN_PROFILE_ID,
+  loadProfilesChoice,
   ROLES,
   saveCabinet,
   scanTables,
@@ -404,6 +407,7 @@ import { bringToFront, foregroundWindow, keysDown, listWindows, moveWindow, prob
 import { applyFuturePinballScreens, describeFuturePinballScreenChanges } from './futurepinball-screens';
 import { logFuturePinballLaunch, logFuturePinballLibraries, logFuturePinballView } from './futurepinball-diagnostics';
 import { tuneGameProcess } from './fluidite-partie';
+import { startDofLinx } from './doflinx-run';
 import { watchPupVpxPlacement } from './pup-vpx-placement';
 import { watchVirtualDmdPlacement } from './virtual-dmd-placement';
 import { closePupStartedDuringGame, detectFuturePinball, futurePinballBamMenu, futurePinballButtonKeys, futurePinballNudgeKeys, futurePinballPlan, placeDmdMirror, placeFuturePinballWindow, placePupWindows, placeVirtualDmd, startDmdMirror } from './futurepinball-play';
@@ -602,6 +606,7 @@ import { createLiveGames, type LiveProgress, type LiveStartGate } from './live-g
 import { createLevelTracker, type GameReport } from './level-tracker';
 import { createLevelMenu } from './level-menu';
 import { createSocialNet } from './social-net';
+import { createPlayerNetwork, type PlayerNetwork } from './player-network';
 import { createMenuNotices } from './menu-notices';
 import { createActivityMenu, type ActivityMenu, type MessageKind } from './activity-menu';
 import { createTeamThreads } from './team-threads';
@@ -653,6 +658,12 @@ let tilt: CabinetTilt | undefined;
 let navigation: NavigationButtons | undefined;
 let KEYS = menuKeysFor(undefined);
 
+/** Pied du menu : Retour ouvre le menu système ; en mode invité (profils allumés), « Qui joue ? », jamais rien. */
+function exitFooter(): [string, string][] {
+  if (rights.allows('menu.system')) return [[t('Retour : Menu système'), KEYS.exit[0]!]];
+  return profileScreens.available() ? [[t('Retour : changer de joueur'), KEYS.exit[0]!]] : [];
+}
+
 /** Aide-mémoire « Dans le menu », avec les touches de cette borne. */
 function menuKeys(): [string, string][] {
   // Boutons de l'interface : par défaut les flippers, Start et Exit du jeu.
@@ -695,7 +706,7 @@ function menuFooter(): [string, string?][] {
       [t('Flippers : choisir')],
       ...(!collections.locked() && (magna.previous.length || magna.next.length) ? [[t('MagnaSave : collections')] as [string]] : []),
       [library.jukebox.store().playlists.length ? t('Valider : ouvrir') : t('Valider : importer'), KEYS.confirm[0]],
-      ...(rights.allows('menu.system') ? [[t('Retour : Menu système'), KEYS.exit[0]] as [string, string]] : []),
+      ...exitFooter(),
     ];
   // Les autres médaillons : Valider ouvre leur écran. onMedallion() les compte tous, un nouveau n'a rien à ajouter ici.
   if (onMedallion())
@@ -703,7 +714,7 @@ function menuFooter(): [string, string?][] {
       [t('Flippers : choisir')],
       ...(!collections.locked() && (magna.previous.length || magna.next.length) ? [[t('MagnaSave : collections')] as [string]] : []),
       [t('Valider : ouvrir'), KEYS.confirm[0]],
-      ...(rights.allows('menu.system') ? [[t('Retour : Menu système'), KEYS.exit[0]] as [string, string]] : []),
+      ...exitFooter(),
     ];
   if (onAddTable()) return addTableFooter({ confirm: rights.allows('wheel.add-table') ? KEYS.confirm[0] : undefined, exit: rights.allows('menu.system') ? KEYS.exit[0] : undefined });
   return [
@@ -718,7 +729,7 @@ function menuFooter(): [string, string?][] {
         ] as [string, string?][])
       : ([[t('Valider : fiche'), KEYS.confirm[0]]] as [string, string?][])),
     // Mode invité : Retour n'ouvre pas le menu système.
-    ...(rights.allows('menu.system') ? [[t('Retour : Menu système'), KEYS.exit[0]] as [string, string]] : []),
+    ...exitFooter(),
   ];
 }
 
@@ -1002,26 +1013,30 @@ const player = createPlayerServices({
       },
       jukebox: jukeboxPlayer,
     }),
-  entered: () => enterPlayer(),
+  entered: (next, before) => enterPlayer(next.id !== before.id),
   log: (line) => console.log(line),
 });
 // Les écrans des profils (profiles-bridge.ts) : leur état et leurs IPC.
 const profilesBridge = createProfilesBridge({
   dataDir: loc.dataDir,
   trashRoot: () => (loc.root ? layoutOf(loc.root).trash : path.join(loc.dataDir, 'trash')),
+  copies: (id) => playerCopiesDir(accountCopiesDir(loc), id),
   player,
   changed: () => broadcast(),
   // Le PIN du profil principal est celui du contrôle parental ; gérer les profils est réservé au maître et à qui l'a donné.
   rights: {
     master: {
       has: () => parental.hasPin,
-      check: async (pin) => {
-        const result = await parental.confirm(pin);
-        return result === 'ok' ? 'ok' : result === 'wait' || result === 'busy' ? 'wait' : 'incorrect';
-      },
+      // Le résultat tel quel : chaque refus garde sa raison jusqu'à l'écran (pin-refusal.ts).
+      check: (pin) => parental.confirm(pin),
+      waitingSeconds: () => parental.waitingSeconds,
+      unavailable: () => parental.unavailable,
     },
     mayManage: () => rights.mayManage(),
+    role: () => rights.role(),
+    createMode: () => rights.createMode(),
   },
+  network: { rename: (name) => void socialNet.rename(name), setAvatar: (image) => socialNet.setAvatar(image) },
 });
 /** Les stats de jeu du joueur actif ; undefined : le principal, qui garde les .info (profile-stats.ts). */
 const statsDir = (): string | undefined => (player.profile().id === MAIN_PROFILE_ID ? undefined : player.dir());
@@ -1559,9 +1574,12 @@ const rights = createRights({
     granted: () => parental.settingsGranted,
     unlock: (pin) => parental.unlock({ kind: 'settings' }, pin),
     lock: () => parental.lock(),
+    waitingSeconds: () => parental.waitingSeconds,
+    unavailable: () => parental.unavailable,
   },
   ask: (request) => profileScreens.askPin(request),
   masterAvatar: () => profilesBridge.view()?.list.find((p) => p.id === MAIN_PROFILE_ID)?.avatar,
+  othersMayCreate: () => loadProfilesChoice(loc.dataDir).creationLibre,
   notice: (text) => showBanner(text),
   // Un Enfant frappe une porte fermée : le Menu système dit pourquoi, au lieu d'un simple cadenas.
   refuse: (door) => {
@@ -1583,6 +1601,7 @@ const childMenu = createChildMenu({
   groups: () => collections.inventory().map((c) => ({ id: c.id, label: c.label, count: c.tables.length })),
   tables: () => tables.map((table) => ({ id: table.id, title: table.title })),
   askMaster: (then) => rights.askMaster(then),
+  switchPlayer: () => openPlayerSwitch(),
   changed: () => { collections.start(); broadcast(); },
 });
 
@@ -1679,7 +1698,7 @@ function surprisePlayable(table: TableEntry): boolean {
     return Boolean(engine && !futurePinballPlan(table, { install: engine }).why);
   }
   // Pinball FX dans toutes ses boutiques (Steam, Epic…) et FX3 : la détection du Start.
-  if (table.emulator === 'pinballfx') return table.pinballFxTable !== undefined && Boolean(detectPinballFx());
+  if (table.emulator === 'pinballfx') return table.pinballFxTable !== undefined && Boolean(detectPinballFx(loc.dataDir));
   if (table.emulator === 'pinballfx3') return table.pinballFx3Table !== undefined && Boolean(detectPinballFx3(loc.dataDir));
   return false;
 }
@@ -2806,6 +2825,8 @@ const profileScreens = createProfileScreens({
   guest,
   parental: () => parentalMenu.open(),
   manage: (then) => rights.manage(then),
+  create: (then) => rights.create(then),
+  isMain: () => rights.role() === 'maitre',
   restrictions: (id, name, back) => childMenu.openRestrictions(id, name, back),
   moved: () => playUiSound('profile'),
 });
@@ -3601,6 +3622,10 @@ function openCabinetSetup(at?: number): void {
     // La sélection va d'office sur l'entrée qui attend l'utilisateur (pastille rouge), sinon sur celle d'où l'on revient.
   }), at ?? Math.max(0, cabinetSetupItems().findIndex((i) => i.attention)));
 }
+/** Le joueur actif a le droit d'être sur le réseau : en ligne, et pas un Enfant réglé sur « aucun ». Lu à chaque construction des services. */
+function playerOnline(): boolean {
+  return playerNetwork(loc.dataDir, player.profile()) !== 'off';
+}
 /** Le réseau du joueur actif, puis ce qui l'attend. */
 function startPlayerNetwork(): Promise<void> {
   return socialNet.start().then(() => {
@@ -3609,10 +3634,19 @@ function startPlayerNetwork(): Promise<void> {
     challengeService.start();
   });
 }
+/**
+ * Le réseau n'est annoncé que pour le joueur qui a choisi : jamais pendant « Qui joue ? », une seule identité à la fois
+ * (player-network.ts). Remis d'accord à chaque redessin (broadcast), au démarrage et après un changement de profil.
+ */
+let playerNet: PlayerNetwork | undefined;
+function playerNetwork_(): PlayerNetwork {
+  return (playerNet ??= createPlayerNetwork({ choosing: () => profileChoosing(), start: startPlayerNetwork, stop: () => socialNet.stop() }));
+}
 /** Après un changement de profil : reverrouiller, ranger la roue à sa façon, relancer ce qui tourne en fond. */
-async function enterPlayer(): Promise<void> {
-  // Le PIN du profil principal donné à un adulte ne vaut que pour lui.
-  rights.relock();
+async function enterPlayer(changed = true): Promise<void> {
+  // Le PIN du profil principal donné à un adulte ne vaut que pour lui : il se reverrouille au changement de joueur, pas quand
+  // le même profil est refait (mis en ligne : l'écran de gestion où il vient de le donner doit rester ouvert).
+  if (changed) rights.relock();
   if (parental.sync(guest.active, collections.context())) closeProtectedLibrary();
   // La roue de ce joueur : ses favoris et ses parties, son ordre, sa table et sa collection de départ.
   reloadTables();
@@ -3626,7 +3660,9 @@ async function enterPlayer(): Promise<void> {
   teamThreads.watch();
   dailyTables.start();
   accountService.start();
-  await startPlayerNetwork();
+  // Les services viennent d'être refaits : l'ancien réseau est arrêté ; le nouveau ne démarre que le choix fait.
+  playerNetwork_().renewed();
+  await playerNetwork_().sync();
   broadcast();
 }
 /** Enregistre les réglages des médias et les applique (état renvoyé aux fenêtres). */
@@ -3971,8 +4007,8 @@ const socialNet = player.service('social-net', () => createSocialNet({
   dataDir: player.dir(),
   // Une ligne écrite au salon : la présence du jour compte pour le niveau.
   onOwnLine: () => levelTracker.roomMessage(),
-  // Un profil ajouté n'a pas encore de compte en ligne : hors ligne.
-  mode: player.profile().id === MAIN_PROFILE_ID ? socialMode : 'off',
+  // Un profil hors ligne, ou un Enfant réglé sur « Réseau : aucun », ne se connecte à rien (profile-online.ts).
+  mode: playerOnline() ? socialMode : 'off',
   log: (line) => console.log(line),
   onChange: socialChanged,
   // Un compte supprimé par son joueur (forget.ts) : ses conversations partent aussi.
@@ -4308,6 +4344,14 @@ const menuNotices = player.service('menu-notices', () => createMenuNotices({
  * était (library.interrupt, comme une invitation). Rien sur un message ou une confirmation, qui
  * attendent leur réponse, ni pendant une opération longue ou une saisie.
  */
+/** « Qui joue ? » : ouvert à tout joueur, Invité et Enfant compris, sans PIN ni menu système (retour d'essai, 11/12/2026). */
+function openPlayerSwitch(): void {
+  if (state.phase === 'library') library.leave();
+  if (state.phase !== 'menu') return;
+  if (state.help) state = { ...state, help: false };
+  profileScreens.open();
+}
+
 function openFromCorner(open: (back: () => void) => void): void {
   if (state.phase === 'menu') {
     if (!rights.peut('menu.system')) return;
@@ -4688,12 +4732,12 @@ function browseForAvatar(url: string, received: (file: string) => void): string 
     });
     return undefined;
 }
-library.provideSystemItem('avatar', {
+library.provideSystemItem('avatar', profileScreens.mine('avatar', {
   get detail() {
     return avatarMenu.detail();
   },
   run: () => avatarMenu.open(() => library.openSystem()),
-});
+}));
 // Démarrage du menu : pseudo obligatoire tant qu'il n'est pas choisi, avatar proposé (profile-welcome.ts).
 // « Qui vous a fait découvrir Cyber Pinball ? » (invitations-service.ts) : à l'accueil du profil et dans « Mon profil public ».
 const invitationsService = createInvitationsService({ library, net: socialNet, played: () => levelTracker.played() });
@@ -4705,7 +4749,7 @@ const accountService = player.service('account', () => createAccountService({
   dataDir: player.dir(),
   copiesDir: playerCopiesDir(accountCopiesDir(loc), player.profile().id),
   key: () => socialNet.state().key,
-  ...(OFFSCREEN || process.env.CYBERPINBALL_RESEAU === 'simule' || socialMode === 'off' || player.profile().id !== MAIN_PROFILE_ID ? {} : { transport: httpTransport(process.env.CYBERPINBALL_RELAIS ?? RELAY_ORIGIN) }),
+  ...(OFFSCREEN || process.env.CYBERPINBALL_RESEAU === 'simule' || socialMode === 'off' || !playerOnline() ? {} : { transport: httpTransport(process.env.CYBERPINBALL_RELAIS ?? RELAY_ORIGIN) }),
   changed: () => socialChanged(),
   log: (line) => console.log(line),
 }), { dispose: (s) => s.stop() });
@@ -4771,7 +4815,17 @@ const friendsMenu = createFriendsMenu({
   account: {
     forgetFeedback: () => feedbackService.forgetMe(),
     erase: async (feedback) => {
-      const report = await deleteAccount({ forgetNetwork: () => socialNet.forgetMe(), stopChat: () => chatService.stop(), dataDir: player.dir() }, feedback);
+      const id = player.profile().id;
+      const report = await deleteAccount(
+        {
+          forgetNetwork: () => socialNet.forgetMe(),
+          stopChat: () => chatService.stop(),
+          dataDir: player.dir(),
+          // Les copies de secours de ce compte partent avec lui : un profil ajouté n'a que les siennes, dans son dossier.
+          copies: { dir: playerCopiesDir(accountCopiesDir(loc), id), key: socialNet.state().key.publicKey, all: id !== MAIN_PROFILE_ID },
+        },
+        feedback,
+      );
       // Comme après une restauration : plus rien ne réécrit le compte effacé (état encore en mémoire) jusqu'au redémarrage.
       freezeWrites([loc.root ?? loc.dataDir, loc.dataDir], [path.join(loc.dataDir, 'logs')]);
       return report;
@@ -5029,7 +5083,7 @@ const accountMenu = createAccountMenu({
   },
 });
 library.provideSystemItem('account', accountMenu.items.account);
-library.provideSystemItem('player-name', accountMenu.items['player-name']);
+library.provideSystemItem('player-name', profileScreens.mine('name', accountMenu.items['player-name']));
 library.provideSystemItem('country', accountMenu.items.country);
 library.provideSystemItem('account-privacy', accountMenu.items['account-privacy']);
 library.provideSystemItem('account-delete', accountMenu.items['account-delete']);
@@ -5867,7 +5921,7 @@ export function startFrontend(): void {
     // Fenêtre (re)chargée : elle n'a pas encore l'image du DMD vivant.
     liveDmd.resend();
   });
-  for (const [channel, run] of Object.entries({ ...profilesBridge.channels, ...profileScreens.channels })) ipcMain.handle(channel, (event, ...args) => (isHeadsetView(event.sender) || (guest.active && channel !== 'profiles:state') ? undefined : run(...args)));
+  for (const [channel, run] of Object.entries({ ...profilesBridge.channels, ...profileScreens.channels })) ipcMain.handle(channel, (event, ...args) => (isHeadsetView(event.sender) || (guest.active && channel !== 'profiles:state' && channel !== 'profiles:pick') ? undefined : run(...args)));
   ipcMain.on('media-error', (event, error: MediaErrorReport) => !isHeadsetView(event.sender) && recordMediaError(error));
   // Fluidité de l'écran des tables relevée par le plateau (cadence-ecran.js) : une ligne au journal.
   // Son du menu (menu-audio.js) : la sortie où ses flux viennent d'être posés ; une ligne au journal par changement.
@@ -5927,7 +5981,7 @@ export function startFrontend(): void {
     if (action.type === 'key' && state.phase === 'menu' && !state.help && wheelPlays() && KEYS.confirm.includes(action.code) && tables[state.index] && !onMedallion()) wheelConfirm(tables[state.index]!, false), broadcast();
     else if (action.type === 'key') handleKey({ type: 'keyDown', code: action.code, key: '' } as Input, true);
     // Roue dentée (ou cadenas, en mode invité).
-    else if (action.type === 'config') rights.peut('menu.system') && openConfig();
+    else if (action.type === 'config') profileScreens.openFromGuest() || (rights.peut('menu.system') && openConfig());
     // Pastille des téléchargements.
     else if (action.type === 'downloads') openFromCorner((back) => library.downloads.open(undefined, back));
     // Pastille des amis en ligne, notification d'un ami ou d'une demande : l'écran qu'elle annonce.
@@ -5936,7 +5990,7 @@ export function startFrontend(): void {
     // Carte du joueur (coin d'état) : Mon niveau ; pastille des badges : Mes badges.
     else if (action.type === 'level') openFromCorner((back) => levelMenu.open(back));
     // Depuis un écran plein, on le quitte d'abord : « Qui joue ? » ne se montre que sur la roue.
-    else if (action.type === 'who') openFromCorner(() => { library.leave(); profileScreens.open(); });
+    else if (action.type === 'who') openPlayerSwitch();
     else if (action.type === 'badges') openFromCorner((back) => levelMenu.openBadges(back));
     // Le moment d'un badge ou d'un niveau, vu : il ne revient plus.
     else if (action.type === 'level-seen') levelTracker.seen();
@@ -6305,7 +6359,7 @@ export function startFrontend(): void {
     })().finally(done).catch((error: unknown) => console.warn(`Relevés du démarrage interrompus : ${String(error)}`)); // i18n-ignore : journal
   }, 60_000);
   // Réseau des bornes : présence aux amis, annuaire ; un échec s'affiche dans « Partage et réseau ».
-  void startPlayerNetwork().then(async () => {
+  void playerNetwork_().sync().then(async () => {
     // Les règles du pare-feu, à chaque démarrage et après une mise à jour : lues, écrites au
     // journal, reposées d'elles-mêmes par la tâche de réparation si l'une manque (firewall-guard.ts).
     // Ce qui reste à reposer reste visible : « Partage et réseau », la présence des amis ; et juste
@@ -6856,7 +6910,7 @@ function handleKey(input: Input, fromPhone = false): boolean {
   }
 
   // Tab : menu et configuration, quels que soient les boutons relevés (dans le menu, Tab s'y déplace).
-  if (input.code === CONFIG_KEY && ['menu', 'message', 'confirmQuit'].includes(state.phase)) return rights.peut('menu.system') ? openConfig() : true;
+  if (input.code === CONFIG_KEY && ['menu', 'message', 'confirmQuit'].includes(state.phase)) return profileScreens.openFromGuest() || (rights.peut('menu.system') ? openConfig() : true);
 
   // Choix des boutons des collections : l'appui est pris par l'écran qui l'attend.
   if (captureCollectionKey(input)) return true;
@@ -7012,7 +7066,7 @@ function handleKey(input: Input, fromPhone = false): boolean {
         if (!wheelPlays()) wheelConfirm(tables[state.index]!, true);
         else if (!input.isAutoRepeat) pressWheelStart(input.code);
       } else if (button === 'settings') !onMedallion() && !onAddTable() && rights.peut('menu.vpx-settings') && openVpxSettings();
-      else if (button === 'exit') rights.peut('menu.system') && library.openSystem();
+      else if (button === 'exit') profileScreens.openFromGuest() || (rights.peut('menu.system') && library.openSystem());
       else if (button === 'collection-previous') changeCollection({ step: -1 });
       else if (button === 'collection-next') changeCollection({ step: 1 });
       // « Jouer directement » : F6 d'un clavier ouvre aussi la fiche (les MagnaSave de la borne changent de collection).
@@ -7180,8 +7234,9 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   const zenKey = (fp ? undefined : table.emulator) as ZenGameKey | undefined;
   const zenName = fp ? fp.name : ZEN_GAMES[zenKey!].name;
   const launchGame = fp ? fp.launchGame : ZEN_LAUNCH_GAMES[zenKey!];
-  const fx = simulated === undefined && zenKey === 'pinballfx' ? detectPinballFx() : undefined;
-  const midnight = simulated === undefined && zenKey === 'pinballfxmidnight' ? detectPinballFxMidnight() : undefined;
+  // Pinball FX, Midnight et FX3 : le dossier du jeu choisi à la main passe avant leurs boutiques (pinballfx-folder.ts, pinballfx3-folder.ts).
+  const fx = simulated === undefined && zenKey === 'pinballfx' ? detectPinballFx(loc.dataDir) : undefined;
+  const midnight = simulated === undefined && zenKey === 'pinballfxmidnight' ? detectPinballFxMidnight(loc.dataDir) : undefined;
   // FX3 : le dossier du jeu choisi à la main passe avant Steam (pinballfx3-folder.ts).
   const fx3 = simulated === undefined && zenKey === 'pinballfx3' ? detectPinballFx3(loc.dataDir) : undefined;
   const tableKey = zenEntryKey(table);
@@ -7198,7 +7253,9 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
           : simulated === undefined && !fx && !fx3 && !midnight
             ? zenKey === 'pinballfx3'
               ? t('{game} est introuvable sur ce PC. Menu système > Tables > Ajouter une table > « Tables de {game} » : l’installer avec Steam, ou choisir le dossier du jeu.', { game: zenName })
-              : t('{game} n’est pas installé sur ce PC. Menu système > Tables > Ajouter une table > « Installer {game} ».', { game: zenName })
+              : zenKey === 'pinballfx'
+              ? t('{game} est introuvable sur ce PC. Menu système > Tables > Ajouter une table > « Tables de {game} » : l’installer avec Steam ou Epic, ou choisir le dossier du jeu.', { game: zenName })
+              : t('{game} est introuvable sur ce PC. Menu système > Tables > Ajouter une table > « Tables de {game} » : l’installer avec Steam, ou choisir le dossier du jeu.', { game: zenName })
             : undefined;
   if (why) {
     state = { ...state, phase: 'message', help: false, message: { title: t('Partie impossible'), lines: [why, t('Valider ou Retour : revenir au front-end.')] } };
@@ -7422,7 +7479,7 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   const command: { file: string; args: string[]; cwd?: string; bam?: true } | undefined = fp
     ? fp.command
     : fx && table.pinballFxTable !== undefined
-      ? pinballFxCommand(fx, table.pinballFxTable, fxGameMode)
+      ? pinballFxLaunchCommand(fx, table.pinballFxTable, fxGameMode)
       : midnight && table.pinballFxMidnightTable !== undefined && midnightMode
         ? pinballFxMidnightCommand(midnight, table.pinballFxMidnightTable, midnightMode)
         : fx3 && table.pinballFx3Table !== undefined
@@ -7536,10 +7593,12 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
           }, 1000);
         })()
       : undefined;
+  // DOFLinx, s'il est installé et ne tourne pas : lancé avant la partie, fermé après (doflinx-run.ts).
+  const dofLinx = simulated === undefined && command && zenKey ? startDofLinx(zenKey, (fx ?? midnight ?? fx3)?.gameDir, zenName) : undefined;
   const game =
     simulated !== undefined || !command
       ? simulateVpx({ onPlaying, onForeground })
-      : launchPinballFx({ command, game: fx3?.store === 'folder' ? { ...launchGame, direct: true } : launchGame, exitHeld: vrFront.exitHeldNow, onExitPressed: showZenExitHint, onPlaying, onForeground, ...(onWindow ? { onWindow } : {}) });
+      : launchPinballFx({ command, game: fx3?.store === 'folder' || fx?.store === 'folder' || midnight?.store === 'folder' ? { ...launchGame, direct: true } : launchGame, exitHeld: vrFront.exitHeldNow, onExitPressed: showZenExitHint, onPlaying, onForeground, ...(onWindow ? { onWindow } : {}) });
   // Pinscape et encodeurs en mode manette : leurs boutons rendus au jeu de Zen comme des touches (zen-keys.ts).
   // Future Pinball ne lit que le clavier, lui aussi : ses touches viennent de ses préférences (futurepinball-play.ts).
   const stopZenKeys =
@@ -7559,6 +7618,7 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   }
   if (simulated === undefined) globalShortcut.register(accelerator(SHORTCUTS.forceStop), () => rights.peut('game.force-stop') && game.stop());
   const result = await game.done;
+  void dofLinx?.stop();
   // Le menu retrouve sa sortie avant que l'ancienne sortie par défaut soit rendue (menuAudioReturns).
   if (routesGameAudio) void menuAudioReturns(gameAudioLabel, giveBackGameAudio);
   else giveBackGameAudio();
@@ -7642,6 +7702,10 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
             ? fp.failureHint
             : fx3?.store === 'folder'
             ? pinballFx3DirectFailureHint(fx3.gameDir)
+            : fx?.store === 'folder'
+            ? pinballFxDirectFailureHint(fx.gameDir)
+            : midnight?.store === 'folder'
+            ? pinballFxDirectFailureHint(midnight.gameDir, zenName)
             : zenKey === 'pinballfx3' || zenKey === 'pinballfxmidnight'
             ? t('Vérifie que Steam est connecté, que la table est sur ce compte Steam et que le mode borne est activé dans {game}.', { game: zenName })
             : t('Vérifie que la table est achetée dans Pinball FX et que Steam (ou Epic) est connecté.'),
@@ -10315,6 +10379,7 @@ function ledContext() {
 }
 
 function broadcast(): void {
+  if (player.enabled) void playerNetwork_().sync().catch((error: unknown) => console.warn(`Réseau du joueur : ${String(error)}`)); // i18n-ignore : journal
   surprise.refresh();
   if (!surpriseContext()) surpriseGesture.reset();
   // Retour d'une partie, de quelque jeu que ce soit : une recherche de mise à jour, pour que la

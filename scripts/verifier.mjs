@@ -14,7 +14,8 @@
 //
 // Un fichier de test est « lent » s'il lance Electron, Chromium ou un autre processus, lui-même ou
 // par un module d'aide du dossier des tests qu'il importe (clavier-reel-outils, electron-run…). Un
-// test de scripts/ ne compte que par son propre texte : il importe le script testé, qui lance git ou tsc.
+// test de scripts/ ne compte que par son propre texte (il importe le script testé, qui lance git ou tsc), ou par le
+// banc partagé `…-banc.mjs` qu'il importe.
 // Garde-fou : scripts/verifier.test.mjs.
 
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -28,8 +29,11 @@ const TEST_DIR = path.join(repo, 'packages', 'core', 'dist', 'test');
 const SRC_TEST_DIR = path.join(repo, 'packages', 'core', 'src', 'test');
 const SCRIPTS = path.join(repo, 'scripts');
 
-/** Ce qui fait d'un module de test un test lent : lancer Electron, Chromium ou un autre processus. */
-export const SLOW = /runElectron|require\.resolve\(['"]electron['"]|require\(['"]electron['"]\)|\bspawnSync\b|\bspawn\(|\bexecFileSync\b|\bexecSync\b|\bexecFile\(|\bfork\(/;
+/**
+ * Ce qui fait d'un module de test un test lent : lancer Electron, Chromium ou un autre processus, ou importer un banc
+ * partagé (`./…-banc.mjs`, par exemple scripts/train-banc.mjs), qui les lance pour lui.
+ */
+export const SLOW = /from\s+['"]\.\/[\w-]+-banc\.mjs['"]|runElectron|require\.resolve\(['"]electron['"]|require\(['"]electron['"]\)|\bspawnSync\b|\bspawn\(|\bexecFileSync\b|\bexecSync\b|\bexecFile\(|\bfork\(/;
 
 /** Modules locaux (même dossier) importés par un module compilé ou un script. */
 export function localImports(text) {

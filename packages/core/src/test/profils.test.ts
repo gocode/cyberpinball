@@ -139,10 +139,11 @@ test('changement : refus en partie, ordre d’arrêt et de reconstruction, abonn
   first.onThing((t) => heard.push(t));
   first.onThing((t) => dropped.push(t))();
   const who = first.who;
-  assert.deepEqual(await player.switchProfile('banc'), { ok: false, reason: 'busy' });
+  // Chaque refus dit ce qui tient le changement (« Qui joue ? » le montre, le journal le garde).
+  assert.deepEqual(await player.switchProfile('banc'), { ok: false, reason: 'busy', why: 'phase' });
   phase = 'library';
   busy = true;
-  assert.deepEqual(await player.switchProfile('banc'), { ok: false, reason: 'busy' });
+  assert.deepEqual(await player.switchProfile('banc'), { ok: false, reason: 'busy', why: 'host' });
   busy = false;
   assert.deepEqual(await player.switchProfile('personne'), { ok: false, reason: 'unknown' });
   trace.length = 0;

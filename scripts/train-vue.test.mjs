@@ -57,7 +57,8 @@ test('train en route : phase, lot, fin prévue, place tenue, file et prochain lo
   assert.equal(i.annonces[0].libelle, 'Contrôles et tests en cours');
   assert.equal(i.etat.etat, 'vert');
   assert.equal(i.etat.sha, 'deadbeef');
-  assert.equal(i.etat.bloque, true);
+  assert.equal(i.etat.bloque, false, 'vert : le train n\'est pas à l\'arrêt');
+  assert.equal(i.etat.arret, undefined);
   assert.equal(i.etat.lente, undefined);
   // Le prochain lot ne contient que ce qui n'est pas dans le lot en cours, et commence à sa fin prévue.
   assert.deepEqual(i.prochainLot.branches, ['b/trois']);

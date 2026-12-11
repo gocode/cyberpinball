@@ -11,7 +11,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { loadPlayerProfiles, loadProfilesChoice, MAIN_PROFILE_ID, profileDir, profilesEnabled, saveProfilesChoice, type PlayerProfile } from '@cyberpinball/core';
+import { loadPlayerProfiles, loadProfilesChoice, MAIN_PROFILE_ID, profileDir, profilesEnabled, repairProfileIdentities, saveProfilesChoice, type PlayerProfile } from '@cyberpinball/core';
 
 export interface ProfileContext {
   profile(): PlayerProfile;
@@ -25,7 +25,9 @@ export interface ServiceHooks<T> {
 }
 
 export type SwitchRefusal = 'disabled' | 'unknown' | 'busy';
-export type SwitchResult = { ok: true } | { ok: false; reason: SwitchRefusal };
+/** Ce qui tient le changement de joueur occupé : un changement déjà en cours, un autre écran que le front-end, une partie entre amis ou une application. */
+export type SwitchBusy = 'switching' | 'phase' | 'host';
+export type SwitchResult = { ok: true } | { ok: false; reason: SwitchRefusal; why?: SwitchBusy };
 
 export interface PlayerHost {
   dataDir: string;
@@ -35,8 +37,11 @@ export interface PlayerHost {
   busy?(): boolean;
   /** Avant l'arrêt : fermer ce qui montre les données du joueur. */
   leaving?(): void;
-  /** Après la reconstruction : reverrouiller, relancer le réseau, redessiner. */
-  entered?(profile: PlayerProfile): void | Promise<void>;
+  /**
+   * Après la reconstruction : relancer le réseau, redessiner, et reverrouiller si le joueur a changé (`before` : celui d'avant ;
+   * le même profil relu, mis en ligne par exemple, garde ce que son joueur vient de débloquer).
+   */
+  entered?(profile: PlayerProfile, before: PlayerProfile): void | Promise<void>;
   log?(line: string): void;
   env?: Readonly<Record<string, string | undefined>>;
 }
@@ -50,6 +55,14 @@ export interface PlayerServices extends ProfileContext {
   /** Un état lu une fois chez le joueur (réglages d'apparence…) : relu à chaque changement, à son rang. */
   value(name: string, load: () => void): void;
   switchProfile(id: string): Promise<SwitchResult>;
+  /**
+   * Refait les services du profil actif, relu de profils.json, comme un changement de profil vers
+   * lui-même : le réseau s'arrête puis repart (le profil vient d'être mis en ligne). `change` s'exécute
+   * entre l'arrêt et la reconstruction : plus rien ne tourne alors, et rien ne réécrit les fichiers qu'il change.
+   */
+  reload(change?: () => void): Promise<SwitchResult>;
+  /** Ce qui interdit de changer de joueur ou de refaire ses services maintenant ; undefined : possible. */
+  busy(): SwitchRefusal | undefined;
 }
 
 /** Les copies de secours du compte, hors du dossier des données : un sous-dossier par profil ajouté. */
@@ -122,11 +135,20 @@ export function createPlayerServices(host: PlayerHost): PlayerServices {
   if (active.id !== MAIN_PROFILE_ID) fs.mkdirSync(profileDir(host.dataDir, active.id), { recursive: true });
   let switching = false;
   const slots: Slot[] = [];
+  // Un profil déjà mis en ligne sous « Joueur A1B2 » ou sans avatar reprend son nom et son portrait, avant que le réseau ne le lise.
+  if (enabled) for (const id of repairProfileIdentities(host.dataDir)) log(`Profils : identité en ligne de « ${id} » remise au nom du profil.`); // i18n-ignore : journal
 
+  const busyWhy = (): SwitchBusy | undefined =>
+    switching ? 'switching' : !['menu', 'library'].includes(host.phase()) ? 'phase' : host.busy?.() ? 'host' : undefined;
   const refusal = (): SwitchRefusal | undefined => {
     if (!enabled) return 'disabled';
-    if (switching || !['menu', 'library'].includes(host.phase()) || host.busy?.()) return 'busy';
-    return undefined;
+    return busyWhy() ? 'busy' : undefined;
+  };
+  /** Le refus d'un changement demandé, écrit au journal avec sa cause : un PIN juste suivi d'un refus se reconnaît. */
+  const refused = (id: string, reason: SwitchRefusal): SwitchResult => {
+    const why = reason === 'busy' ? busyWhy() : undefined;
+    log(`Profils : changement vers « ${id} » refusé (${reason}${why ? `, ${why}${why === 'phase' ? ` « ${host.phase()} »` : ''}` : ''}).`); // i18n-ignore : journal
+    return { ok: false, reason, ...(why ? { why } : {}) };
   };
 
   const context: PlayerServices = {
@@ -158,35 +180,50 @@ export function createPlayerServices(host: PlayerHost): PlayerServices {
     },
     async switchProfile(id) {
       const reason = refusal();
-      if (reason) return { ok: false, reason };
+      if (reason) return refused(id, reason);
       const next = loadPlayerProfiles(host.dataDir).find((p) => p.id === id);
-      if (!next) return { ok: false, reason: 'unknown' };
+      if (!next) return refused(id, 'unknown');
       if (next.id === active.id) return { ok: true };
-      switching = true;
-      try {
-        host.leaving?.();
-        for (const slot of [...slots].reverse()) {
-          try {
-            await slot.dispose();
-          } catch (error) {
-            log(`Profils : arrêt de « ${slot.name} » en échec : ${(error as Error).message}`); // i18n-ignore : journal
-          }
-        }
-        active = next;
-        if (next.id !== MAIN_PROFILE_ID) fs.mkdirSync(profileDir(host.dataDir, next.id), { recursive: true });
-        for (const slot of slots) slot.build();
-        try {
-          saveProfilesChoice(host.dataDir, { dernier: next.id });
-        } catch (error) {
-          log(`Profils : dernier choix non enregistré : ${(error as Error).message}`); // i18n-ignore : journal
-        }
-        await host.entered?.(next);
-        log(`Profils : profil « ${next.id} » actif.`); // i18n-ignore : journal
-        return { ok: true };
-      } finally {
-        switching = false;
-      }
+      return enter(next);
     },
+    async reload(change) {
+      const reason = refusal();
+      if (reason) return { ok: false, reason };
+      return enter(active, change);
+    },
+    busy: refusal,
   };
+
+  /** Arrête les services du profil actif, passe à `next` (le même, relu, pour reload) et les reconstruit. */
+  async function enter(target: PlayerProfile, change?: () => void): Promise<SwitchResult> {
+    switching = true;
+    const before = active;
+    try {
+      host.leaving?.();
+      for (const slot of [...slots].reverse()) {
+        try {
+          await slot.dispose();
+        } catch (error) {
+          log(`Profils : arrêt de « ${slot.name} » en échec : ${(error as Error).message}`); // i18n-ignore : journal
+        }
+      }
+      change?.();
+      if (enabled) repairProfileIdentities(host.dataDir);
+      const next = change ? (loadPlayerProfiles(host.dataDir).find((p) => p.id === target.id) ?? target) : target;
+      active = next;
+      if (next.id !== MAIN_PROFILE_ID) fs.mkdirSync(profileDir(host.dataDir, next.id), { recursive: true });
+      for (const slot of slots) slot.build();
+      try {
+        saveProfilesChoice(host.dataDir, { dernier: next.id });
+      } catch (error) {
+        log(`Profils : dernier choix non enregistré : ${(error as Error).message}`); // i18n-ignore : journal
+      }
+      await host.entered?.(next, before);
+      log(`Profils : profil « ${next.id} » actif.`); // i18n-ignore : journal
+      return { ok: true };
+    } finally {
+      switching = false;
+    }
+  }
   return context;
 }

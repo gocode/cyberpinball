@@ -402,7 +402,7 @@ test('présence : balise qui ne passe que dans un sens, les deux bornes converge
   }
 });
 
-test('présence : borne arrêtée, hors ligne après la tolérance, vue à l’arrêt ; redémarrée, les deux reconvergent', async () => {
+test('présence : borne arrêtée, hors ligne tout de suite par son adieu, vue à l’arrêt ; redémarrée, les deux reconvergent', async () => {
   const bus = new Set<unknown>();
   const p = friendsPair({ beacons: () => net.memoryBeacons(bus), graceMs: 1_000, searchMs: 300 });
   let b2: Net | undefined;
@@ -411,16 +411,12 @@ test('présence : borne arrêtée, hors ligne après la tolérance, vue à l’a
     await until('en ligne des deux côtés', () => linkedBoth(p), 15_000, pairState(p));
     const stoppedAt = Date.now();
     await p.b.stop();
-    assert.equal(p.a.online(p.keyB), true, 'pendant la tolérance, encore en ligne');
-    assert.equal(p.a.listSync(), 'updating');
-    await until('hors ligne', () => !p.a.online(p.keyB), 3_000);
-    const offlineAt = Date.now();
+    // Arrêt annoncé (changement de profil, fermeture) : le message d'adieu la dit hors ligne tout de suite, sans la
+    // tolérance de 1 s réservée aux liaisons tombées sans prévenir (retour d'essai du 10/12/2026 : deux profils en ligne).
+    await until('hors ligne dès l’adieu', () => !p.a.online(p.keyB), 900);
     const lastSeen = Date.parse(p.a.state().friends[0]!.lastSeen!);
-    // « Vu » : à la chute de la liaison, pas à la fin de la tolérance.
-    assert.ok(lastSeen >= stoppedAt - 50 && lastSeen <= stoppedAt + 500, `vu ${lastSeen - stoppedAt} ms après l’arrêt`);
-    assert.ok(offlineAt - lastSeen >= 900, 'hors ligne seulement passé la tolérance');
+    assert.ok(lastSeen >= stoppedAt - 50 && lastSeen <= Date.now() + 50, `vu ${lastSeen - stoppedAt} ms après l’arrêt`);
     assert.equal(p.a.listSync(), 'settled');
-    assert.ok(p.logs[0]!.some((l) => /Bruno hors ligne \(dernière liaison fermée il y a \d+ s\)/.test(l)));
     // Bruno redémarre : chacun revoit l'autre.
     b2 = p.reopen(1);
     await b2.start();

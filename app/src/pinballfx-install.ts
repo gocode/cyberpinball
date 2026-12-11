@@ -1,21 +1,27 @@
 // Où est installé Pinball FX sur ce PC : Steam (dossier lu dans le registre de
 // l'utilisateur, sinon celui de la machine), puis Epic (manifestes de son lanceur).
 // Rien n'est mémorisé : un jeu installé ou désinstallé depuis est vu au prochain appel. Seule
-// exception : le dossier de Pinball FX3 choisi à la main (pinballfx3-folder.ts), vérifié à chaque appel.
+// exception : le dossier du jeu choisi à la main, pour Pinball FX3 (pinballfx3-folder.ts), Pinball FX et
+// Pinball FX Midnight (pinballfx-folder.ts), vérifié à chaque appel.
 // Pas installé : Steam (ou le lanceur d'Epic) est ouvert sur son installation ; Cyber Pinball ne
 // télécharge ni le jeu ni ses tables (jeu commercial, lié au compte du joueur).
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
+  chosenPinballFx,
   chosenPinballFx3,
   findPinballFx,
+  pickPinballFxInstall,
+  type PinballFxChosen,
   findSteamPinballFx3,
   pickPinballFx3Install,
   type PinballFx3Chosen,
   pinballFx3Getter,
   pinballFxGetter,
   pinballFxMidnightSetup,
+  PINBALLFX_MIDNIGHT_GAME,
+  type PinballFxMidnightInstall,
   steamPinballFx3Downloading,
   steamPinballFxDownloading,
   type PinballFx3Install,
@@ -60,7 +66,8 @@ function epicDataDir(): string | undefined {
   return path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'Epic', 'EpicGamesLauncher');
 }
 
-export function detectPinballFx(): PinballFxInstall | undefined {
+/** Pinball FX installé par Steam ou Epic, sans le dossier choisi à la main. */
+function foundPinballFx(): PinballFxInstall | undefined {
   const steam = steamDir();
   const epic = epicDataDir();
   return findPinballFx({
@@ -70,6 +77,14 @@ export function detectPinballFx(): PinballFxInstall | undefined {
   });
 }
 
+/**
+ * Pinball FX sur ce PC : le dossier du jeu choisi à la main (dossier des données `dataDir`), s'il
+ * convient, sinon le jeu installé par Steam ou Epic (pinballfx-folder.ts).
+ */
+export function detectPinballFx(dataDir?: string): PinballFxInstall | undefined {
+  return pickPinballFxInstall(foundPinballFx(), dataDir ? chosenPinballFx(dataDir) : undefined);
+}
+
 /** Pinball FX sur ce PC : installé, en cours de téléchargement, ou comment l'obtenir. */
 export interface PinballFxSetup {
   install?: PinballFxInstall;
@@ -77,15 +92,22 @@ export interface PinballFxSetup {
   downloading: boolean;
   /** Pas installé : la boutique à ouvrir ; aucune (ni Steam ni Epic) : undefined. */
   getter?: PinballFxGetter;
+  /** Le dossier du jeu choisi à la main, s'il y en a un, et ce qu'il vaut. */
+  chosen?: PinballFxChosen;
+  /** Le jeu installé par Steam ou Epic, s'il y en a un, que le dossier choisi soit pris ou non. */
+  found?: { store: 'steam' | 'epic'; gameDir: string };
 }
 
-export function pinballFxSetup(): PinballFxSetup {
-  const install = detectPinballFx();
-  if (install) return { install, downloading: false };
+export function pinballFxSetup(dataDir?: string): PinballFxSetup {
+  const found = foundPinballFx();
+  const chosen = dataDir ? chosenPinballFx(dataDir) : undefined;
+  const extra = { ...(chosen ? { chosen } : {}), ...(found && found.store !== 'folder' ? { found: { store: found.store, gameDir: found.gameDir } } : {}) };
+  const install = pickPinballFxInstall(found, chosen);
+  if (install) return { install, downloading: false, ...extra };
   const steam = steamDir();
   const epic = epicDataDir();
   const getter = pinballFxGetter({ ...(steam ? { steamDir: steam } : {}), epic: !!epic && fs.existsSync(epic) });
-  return { downloading: !!steam && steamPinballFxDownloading(steam), ...(getter ? { getter } : {}) };
+  return { downloading: !!steam && steamPinballFxDownloading(steam), ...(getter ? { getter } : {}), ...extra };
 }
 
 /**
@@ -119,15 +141,32 @@ export interface ZenSetup {
   chosen?: PinballFx3Chosen;
   /** Pinball FX3 : le dossier du jeu installé par Steam, s'il y en a un. */
   steamDir?: string;
+  /** Pinball FX et Midnight : le dossier du jeu choisi à la main, s'il y en a un, et ce qu'il vaut. */
+  fxChosen?: PinballFxChosen;
+  /** Pinball FX et Midnight : le jeu installé par sa boutique, que le dossier choisi soit pris ou non. */
+  fxFound?: { store: 'steam' | 'epic'; gameDir: string };
+}
+
+/** Midnight sur ce PC : le dossier choisi à la main s'il convient, sinon le jeu de Steam. */
+export function pinballFxMidnightSetupWith(dataDir?: string): ZenSetup & { install?: PinballFxMidnightInstall } {
+  const steam = pinballFxMidnightSetup(steamDir());
+  const chosen = dataDir ? chosenPinballFx(dataDir, PINBALLFX_MIDNIGHT_GAME) : undefined;
+  const extra = { ...(chosen ? { fxChosen: chosen } : {}), ...(steam.install ? { fxFound: { store: 'steam' as const, gameDir: steam.install.gameDir } } : {}) };
+  const install = pickPinballFxInstall(steam.install, chosen);
+  if (install) return { install, downloading: false, ...extra };
+  return { downloading: steam.downloading, ...(steam.getter ? { getter: steam.getter } : {}), ...extra };
 }
 
 export function zenSetup(game: ZenGameKey, dataDir?: string): ZenSetup {
-  if (game === 'pinballfxmidnight') return pinballFxMidnightSetup(steamDir());
-  return game === 'pinballfx' ? pinballFxSetup() : pinballFx3Setup(dataDir);
+  if (game === 'pinballfxmidnight') return pinballFxMidnightSetupWith(dataDir);
+  if (game === 'pinballfx3') return pinballFx3Setup(dataDir);
+  const { chosen, found, ...rest } = pinballFxSetup(dataDir);
+  return { ...rest, ...(chosen ? { fxChosen: chosen } : {}), ...(found ? { fxFound: found } : {}) };
 }
 
-export function detectPinballFxMidnight() {
-  return pinballFxMidnightSetup(steamDir()).install;
+/** Pinball FX Midnight sur ce PC : le dossier choisi à la main (dossier des données `dataDir`), sinon Steam. */
+export function detectPinballFxMidnight(dataDir?: string): PinballFxMidnightInstall | undefined {
+  return pinballFxMidnightSetupWith(dataDir).install;
 }
 
 /** Fenêtre de la boutique : Steam (sa fenêtre « Installer », sa connexion) ou le lanceur d'Epic. */

@@ -13,6 +13,8 @@ export interface ChildMenuHost {
   tables(): readonly { id: string; title: string }[];
   /** Le PIN du profil principal, demandé à qui joue ; `then` quand il est juste. */
   askMaster(then: () => void): void;
+  /** « Qui joue ? », sans PIN : un chemin vers le choix du joueur reste toujours ouvert. */
+  switchPlayer?(): void;
   changed(): void;
 }
 
@@ -138,6 +140,7 @@ export function createChildMenu(host: ChildMenuHost) {
               },
             ]
           : []),
+        ...(host.switchPlayer ? [{ label: t('Changer de joueur'), detail: t('Choisir un autre profil, sans PIN du profil principal'), icon: 'account' as const, run: () => host.switchPlayer!() }] : []),
         { label: t('Retour à la roue'), icon: 'back', run: back },
       ];
       return {

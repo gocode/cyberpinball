@@ -18,8 +18,11 @@
 //    commit, date, nombre de lots). La suite lente complète passe ensuite sur proto/ecrans, pendant l'envoi de
 //    la dernière préversion, une fois pour tous les lots (ou avant un lot de plus au plafond
 //    LOTS_SANS_LENTE_MAX) : verte, la dette est soldée et l'état est « vert » ; rouge (confirmée à part),
-//    l'état est « rouge » avec `bloque: false` : les préversions continuent, seule la version finale
-//    attend le vert (finaleBloquee, lu par publier.mjs). Une rouge de la porte arrête le train (`bloque`).
+//    l'état est « rouge ». Tout rouge confirmé sur proto/ecrans (porte ou suite lente) ARRÊTE le train :
+//    plus aucune fusion ni préversion, sauf la branche de réparation, que le train lance lui-même
+//    (scripts/reparation.mjs : session Claude en arrière-plan, une seule à la fois). Elle fusionnée, la
+//    suite lente repasse aussitôt ; verte, l'arrêt est levé et la file reprend dans l'ordre. Avant le
+//    11/12/2026, une suite lente rouge laissait partir les préversions (`bloque: false`) et le rouge restait.
 //    Arbre déjà certifié : si le candidat a exactement l'arbre d'une branche vérifiée verte
 //    (certificats/, écrits par avant-fusion.mjs après tous les tests rapides), les tests rapides ne sont
 //    pas repassés : compilation, traductions et audit seulement.
@@ -60,7 +63,7 @@ import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
-  BASE, IMMINENT_MS, coordinationDir, expectedPublicationMs, expectedSuiteMs, git, imminent, lockHolder, mainBusy, mainDir, readDurations, readJson, readQueue,
+  BASE, IMMINENT_MS, coordinationDir, detacher, expectedPublicationMs, expectedSuiteMs, git, imminent, lockHolder, mainBusy, mainDir, readDurations, readJson, readQueue,
   readFlaky, recordFlaky, recordPublication, sleep, tryLock, writeJson,
 } from './coordination.mjs';
 import { outilsWindowsEnTete } from './chemin-windows.mjs';
@@ -69,6 +72,7 @@ import { PORTE, PORTE_CERTIFIEE, SANS_TESTS_RAPIDES } from './avant-fusion.mjs';
 import { shortReport } from './sortie-tests.mjs';
 import { githubToken } from './jeton-github.mjs';
 import { resoudreNotesSupprimees } from './conflit-notes.mjs';
+import { arretStatus, arretTrain, marquerFusionnees, reagirAuRouge, surVert } from './reparation.mjs';
 
 export const ATTENTE_MAX_MS = 2 * 60_000;
 export const RETARD_MAX_MS = 60_000;
@@ -467,10 +471,14 @@ export function trainStatus(dir = coordinationDir()) {
   const s = readTrainState(dir);
   if (s.etat === 'illisible') return `ATTENTION : le train n'a pas pu lire la sortie des tests (${ILLISIBLE_MAX} essais, depuis ${hhmm(s.date)}) : rien n'est écarté ni fusionné, les branches restent en file. npm run publication-groupee relance le train ; détails : .git/coordination/train.txt.`;
   if (s.etat !== 'rouge') return undefined;
+  // Train à l'arrêt (rouge confirmé, réparation en cours ou abandonnée) : scripts/reparation.mjs le dit, heure de reprise comprise.
+  const arret = arretStatus(dir);
+  if (arret) return arret;
   const suspects = s.instableConnu ? ` Instable connu (déjà tombé puis passé seul à de nombreuses reprises), probablement sans lien avec les branches du lot${s.suspects?.length ? ` (${s.suspects.join(', ')})` : ''} : aucune n'est écartée pour cela.` : s.suspects?.length ? ` Branche(s) ${s.suspectsCertains ? 'en cause' : 'possibles'} : ${s.suspects.join(', ')}.` : '';
   const avant = s.anterieur ? ' Elle était déjà rouge avant le dernier lot : aucune branche n\'est écartée pour cela.' : '';
-  // Rouge trouvée par la suite lente, passée après la publication : les préversions continuent, seule la version finale attend.
-  if (s.bloque === false) return `ATTENTION : la suite lente est rouge sur ${BASE} depuis ${hhmm(s.date)} (commit ${String(s.sha).slice(0, 8)}) : ${(s.echecs ?? []).join(', ')}.${suspects} Les préversions continuent ; la version finale attend le vert (une branche qui corrige, puis npm run fusionner). Détails : .git/coordination/train.txt.`;
+  // Arrêt levé à la main par le mainteneur (npm run reparation -- --lever), ou rouge d'avant l'arrêt automatique : les préversions
+  // continuent, seule la version finale attend le vert.
+  if (s.bloque === false || s.arretLeve) return `ATTENTION : la suite ${s.origine === 'porte' ? 'rapide' : 'lente'} est rouge sur ${BASE} depuis ${hhmm(s.date)} (commit ${String(s.sha).slice(0, 8)}) : ${(s.echecs ?? []).join(', ')}.${suspects}${s.arretLeve ? ' Arrêt du train levé à la main :' : ''} Les préversions continuent ; la version finale attend le vert (une branche qui corrige, puis npm run fusionner). Détails : .git/coordination/train.txt.`;
   return `ATTENTION : la suite complète est rouge sur ${BASE} depuis ${hhmm(s.date)} (commit ${String(s.sha).slice(0, 8)}) : ${(s.echecs ?? []).join(', ')}.${avant}${suspects} Aucune préversion ne part avant une correction (une branche qui corrige, puis npm run fusionner). Détails : .git/coordination/train.txt.`;
 }
 
@@ -501,25 +509,7 @@ export function launchTrain(main, { args = [], dir = coordinationDir(main) } = {
   // la file des fusions (première fusion du train lui-même), celui de la branche.
   const fromMain = path.join(main, 'scripts', 'publication-groupee.mjs');
   const script = /mergeQueued/.test(readText(fromMain)) ? fromMain : fileURLToPath(import.meta.url);
-  const argv = [script, '--train', ...args];
-  if (process.platform === 'win32') {
-    const spec = path.join(dir, `train-lancement-${process.pid}.json`);
-    const env = Object.entries(process.env).filter(([k, v]) => v !== undefined && !/^npm_/i.test(k) && !/^=/.test(k)).map(([k, v]) => `${k}=${v}`);
-    writeJson(spec, { commandLine: [process.execPath, ...argv].map((a) => `"${a}"`).join(' '), cwd: main, env });
-    const ps = [
-      `$s = Get-Content -LiteralPath '${spec.replace(/'/g, "''")}' -Raw -Encoding UTF8 | ConvertFrom-Json`,
-      `$si = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0; EnvironmentVariables = [string[]]$s.env }`,
-      `$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $s.commandLine; CurrentDirectory = $s.cwd; ProcessStartupInformation = $si }`,
-      `"$($r.ReturnValue) $($r.ProcessId)"`,
-    ].join('; ');
-    const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', windowsHide: true });
-    fs.rmSync(spec, { force: true });
-    const [code, pid] = (r.stdout ?? '').trim().split(/\s+/).map(Number);
-    if (code === 0 && pid) return pid;
-  }
-  const child = spawn(process.execPath, argv, { cwd: main, detached: true, stdio: 'ignore', windowsHide: true });
-  child.unref();
-  return child.pid;
+  return detacher([script, '--train', ...args], { cwd: main, dir, tag: 'train-lancement' });
 }
 
 /** Le train en cours : { pid, etat, phase, finPrevue… }, ou undefined. */
@@ -689,6 +679,15 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
   let envoi;
   const idle = () => (envoi ? setState('attente', 'attente', { envoi: envoi.version, finPrevue: envoi.finPrevue, lot: undefined, candidat: undefined }) : setState('attente', 'attente', { envoi: undefined, lot: undefined, candidat: undefined }));
   const key = (f) => path.basename(String(f));
+  /** proto/ecrans rouge et le train à l'arrêt : la réparation est lancée (une seule à la fois) ou conclue (scripts/reparation.mjs). */
+  const surRouge = async () => {
+    try {
+      await reagirAuRouge({ main, dir, say, ...(deps.lancerSuperviseur ? { lancer: deps.lancerSuperviseur } : {}), ...(deps.notifier ? { notifier: deps.notifier } : {}) });
+    } catch (error) {
+      say(`Réparation automatique non lancée : ${error.message}. npm run reparation -- --relancer la relance.`);
+    }
+  };
+  const surVertOpts = deps.notifier ? { say, notifier: deps.notifier } : { say };
 
   /**
    * Le lot en file : fusionné dans le candidat (un worktree à part), suite complète passée sur lui ; proto/ecrans n'avance
@@ -705,6 +704,8 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
    */
   const refusesCeTour = new Set();
   const reprendre = async () => {
+    // Train à l'arrêt : seules les branches de réparation passent, rien n'est repris.
+    if (arretTrain(dir)) return;
     for (const r of readRefus(dir)) {
       // Écartée par ce train même : la recherche vient de la rejouer sur les états du lot ; la reprise attend le prochain train.
       if (refusesCeTour.has(r.branche)) continue;
@@ -747,7 +748,14 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
       // Un conflit que sa session n'a pas lu (elle a fini) est retenté dès que proto/ecrans a bougé : il a pu disparaître
       // (27/11/2026 : un conflit sur une note laissé 17 h sans lecteur). Un conflit qui revient est marqué sur la nouvelle base.
       for (const e of readMergeQueue(dir)) if (e.etat === 'conflit' && e.surBase !== base) markMerge(e.branche, { etat: 'en-file', fichiers: undefined, surBase: undefined }, dir);
-      const entries = readMergeQueue(dir).filter((e) => e.etat === 'en-file');
+      let entries = readMergeQueue(dir).filter((e) => e.etat === 'en-file');
+      // Train à l'arrêt (rouge confirmé sur proto/ecrans) : la branche de réparation passe seule, les autres restent en file.
+      const arret = arretTrain(dir);
+      if (arret) {
+        const retenues = entries.filter((e) => !arret.permises.includes(e.branche)).map((e) => e.branche);
+        entries = entries.filter((e) => arret.permises.includes(e.branche));
+        if (entries.length && retenues.length) say(`Train à l'arrêt : seule la réparation (${entries.map((e) => e.branche).join(', ')}) passe ; ${retenues.join(', ')} attend(ent) en file.`);
+      }
       if (!entries.length) return { vide: true };
       setState('publication', 'fusion', { envoi: envoi?.version });
       resetCandidate(main, cand, base);
@@ -888,8 +896,10 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
       say(`Avance de ${BASE} impossible : ${`${r.stdout}${r.stderr}`.trim().slice(0, 300)}. Le lot est refait.`);
       return { refaire: true };
     }
-    if (rouge) writeTrainState(dir, { etat: 'rouge', sha: candSha, echecs: rouge.echecs, suspects: [], anterieur: rouge.anterieur, bloque: true });
+    if (rouge) writeTrainState(dir, { etat: 'rouge', sha: candSha, echecs: rouge.echecs, suspects: [], anterieur: rouge.anterieur, bloque: true, origine: 'porte' });
     else noterLente(dir, candSha);
+    // La réparation (automatique ou manuelle) est dans ce lot : le train repassera la suite lente pour lever l'arrêt.
+    marquerFusionnees(dir, merged.map((m) => m.entry.branche), candSha);
     const log = readJson(path.join(dir, MERGES), []);
     writeJson(path.join(dir, MERGES), [...(Array.isArray(log) ? log : []), ...merged.map((m) => ({ branche: m.entry.branche, head: m.entry.head, avant: m.avant, apres: m.apres, date: new Date().toISOString() }))].slice(-100));
     for (const m of merged) {
@@ -911,10 +921,10 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
   let lenteAbandonnee = false;
   /**
    * La suite lente complète sur proto/ecrans, passée APRÈS la publication du lot (pendant son envoi) : la porte rapide l'a
-   * déjà laissé partir (CLAUDE.md : la rouge ne bloque pas les préversions, la version finale exige le vert). Elle tourne dans
-   * le candidat, jamais dans le dossier principal. Verte : état vert, dette soldée. Rouge confirmée (un fichier à la fois, sur le
-   * même commit : ce qui tombe seulement sous la charge est noté instable) : état rouge avec ses suspects, aucune branche
-   * écartée (elles sont déjà dans proto/ecrans), les préversions continuent. Rend { arret } si le train ne peut pas continuer.
+   * déjà laissé partir. Elle tourne dans le candidat, jamais dans le dossier principal. Verte : état vert, dette soldée,
+   * réparation close (surVert). Rouge confirmée (un fichier à la fois, sur le même commit : ce qui tombe seulement sous la
+   * charge est noté instable) : état rouge avec ses suspects, aucune branche écartée (elles sont déjà dans proto/ecrans), et le
+   * train S'ARRÊTE (arreter, puis la réparation automatique). Rend { arret } si le train ne peut pas continuer.
    */
   const suiteLente = async () => {
     const due = readLente(dir);
@@ -945,6 +955,7 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
       writeTrainState(dir, { etat: 'vert', sha });
       solderLente(dir);
       say(`Suite lente verte sur ${BASE} (${sha.slice(0, 8)}).`);
+      surVert(dir, surVertOpts);
       return {};
     }
     // Confirmation à part, un fichier à la fois, sur le même commit : ce qui passe seul est tombé sous la charge.
@@ -964,14 +975,39 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
       writeTrainState(dir, { etat: 'vert', sha });
       solderLente(dir);
       say(`Suite lente verte sur ${BASE} (${sha.slice(0, 8)}), instables mis à part.`);
+      surVert(dir, surVertOpts);
       return {};
     }
     const since = depuisDernierVert(readTrainState(dir));
     const { suspects, certain, instableConnu } = await suspectsFor(echecs, main, dir, since);
-    writeTrainState(dir, { etat: 'rouge', sha, echecs, suspects, suspectsCertains: certain, ...(instableConnu ? { instableConnu } : {}), dernierVert: since, bloque: false });
+    writeTrainState(dir, { etat: 'rouge', sha, echecs, suspects, suspectsCertains: certain, ...(instableConnu ? { instableConnu } : {}), dernierVert: since, bloque: true, origine: 'lente' });
     solderLente(dir);
+    say(`Suite lente ROUGE sur ${BASE} (${sha.slice(0, 8)}), confirmée à part : ${echecs.join(', ')}. Le train s'arrête.`);
+    return { rouge: true };
+  };
+
+  /**
+   * Le train est-il à l'arrêt (rouge confirmé sur proto/ecrans) ? Si la réparation vient d'être fusionnée, la suite lente
+   * repasse aussitôt sur le nouveau sommet : verte, l'arrêt est levé (rend 'reprise' : la file reprend dans l'ordre). Sinon la
+   * réparation est lancée ou conclue (surRouge), l'état est dit, l'envoi en cours fini, et rend true : le train s'arrête.
+   * Rend false sans arrêt (ou arrêt levé à la main pour ce rouge).
+   */
+  const arreter = async () => {
+    const a = arretTrain(dir);
+    if (!a) return false;
+    if (a.reparationFusionnee && readLente(dir) && !lenteAbandonnee) {
+      say(`Réparation fusionnée : la suite lente repasse sur ${BASE} pour lever l'arrêt.`);
+      await suiteLente();
+      if (!arretTrain(dir)) {
+        say('Arrêt levé : le train reprend la file dans l\'ordre.');
+        return 'reprise';
+      }
+    }
+    await surRouge();
+    if (!arretTrain(dir)) return false;
     say(`\n${trainStatus(dir)}`);
-    return {};
+    await finishEnvoi();
+    return true;
   };
 
   /** Plus rien à reprendre : la note de reprise et la marque d'échec (lue par npm run fusionner) sont effacées. */
@@ -1022,7 +1058,7 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
     const due = readLente(dir);
     if (due) {
       if (due.sha === lot.verified) writeJson(path.join(dir, LENTE), { ...due, sha });
-    } else if (!current.sha || current.sha === lot.verified) writeTrainState(dir, { etat: 'vert', sha });
+    } else if (current.etat !== 'rouge' && (!current.sha || current.sha === lot.verified)) writeTrainState(dir, { etat: 'vert', sha });
     solderReprise();
     if (lot.leger.length) writeJson(legerFile(dir), readJson(legerFile(dir), []).filter((b) => !lot.leger.includes(b)));
     say(`Préversion publiée (${git(['log', '-1', '--format=%s', sha], main)}).`);
@@ -1076,21 +1112,31 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
         // La dette de suite lente ne grossit pas sans fin : après LOTS_SANS_LENTE_MAX lots, elle passe avant le lot suivant
         // (le lot précédent est déjà parti en préversion, elle tourne pendant son envoi).
         // Jamais avant la publication d'un lot déjà avancé : la préversion part d'abord.
-        if (!lenteAbandonnee && (readLente(dir)?.lots ?? 0) >= LOTS_SANS_LENTE_MAX && !(publier && pendingCommits(main) > 0)) await suiteLente();
+        if (!lenteAbandonnee && !arretTrain(dir) && (readLente(dir)?.lots ?? 0) >= LOTS_SANS_LENTE_MAX && !(publier && pendingCommits(main) > 0)) await suiteLente();
         integration = await integrate();
       } catch (error) {
         say(`Train arrêté : ${error.message}. Les branches restent en file ; npm run publication-groupee le relance.`);
         await finishEnvoi();
         return 1;
       }
-      if (integration.arret || integration.rouge) {
-        if (integration.rouge) say(`\n${trainStatus(dir)}`);
+      if (integration.arret) {
+        await finishEnvoi();
+        return 1;
+      }
+      // Rouge confirmé sur proto/ecrans (déjà présent sans le lot, suite lente) : arrêt, réparation, ou reprise après elle.
+      try {
+        const arret = await arreter();
+        if (arret === 'reprise') continue;
+        if (arret) return 1;
+      } catch (error) {
+        say(`Train arrêté : ${error.message}. npm run publication-groupee le relance.`);
         await finishEnvoi();
         return 1;
       }
       if (!publier) {
         // Sans publication, rien ne passe avant la suite lente : elle se fait ici, puis le train s'arrête.
         if (readLente(dir) && !lenteAbandonnee) await suiteLente();
+        if (arretTrain(dir)) await surRouge();
         say('Fusions et suite faites ; publication non demandée (--sans-publier).');
         return (await finishEnvoi()) && readTrainState(dir).etat !== 'rouge' ? 0 : 1;
       }
@@ -1112,6 +1158,8 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
           }
           try {
             await suiteLente();
+            // Rouge : le train s'arrête ici et lance la réparation (pas de nouveau tour).
+            if ((await arreter()) === true) return 1;
           } catch (error) {
             say(`Train arrêté : ${error.message}. npm run publication-groupee le relance.`);
             await finishEnvoi();
@@ -1146,7 +1194,8 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
         if (!result.ok) {
           const since = depuisDernierVert(state);
           const { suspects, certain, instableConnu } = await suspectsFor(result.failures, main, dir, since);
-          writeTrainState(dir, { etat: 'rouge', sha: before, echecs: result.failures, suspects, suspectsCertains: certain, ...(instableConnu ? { instableConnu } : {}), dernierVert: since, bloque: true });
+          writeTrainState(dir, { etat: 'rouge', sha: before, echecs: result.failures, suspects, suspectsCertains: certain, ...(instableConnu ? { instableConnu } : {}), dernierVert: since, bloque: true, origine: 'porte' });
+          await surRouge();
           say(`\n${trainStatus(dir)}`);
           await finishEnvoi();
           return 1;

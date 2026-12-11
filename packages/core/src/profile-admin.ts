@@ -10,7 +10,8 @@ import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
 import { readAvatarImage } from './avatar';
 import { movePath, trashDirFor } from './fileops';
-import { loadPlayerProfiles, loadProfilesChoice, MAIN_PROFILE_ID, profileDir, savePlayerProfiles, saveProfilesChoice, type PinTries, type PlayerProfile, type ProfilePin } from './profiles';
+import type { PinResult } from './parental';
+import { loadPlayerProfiles, loadProfilesChoice, MAIN_PROFILE_ID, PROFILE_PERMISSIONS, profileDir, savePlayerProfiles, saveProfilesChoice, type PinTries, type PlayerProfile, type ProfilePin } from './profiles';
 
 export const PROFILE_NAME_MAX = 20;
 
@@ -152,9 +153,20 @@ export function setProfileType(dataDir: string, id: string, type: string): Profi
   return change(dataDir, id, (profile) => {
     if (profile.id === MAIN_PROFILE_ID) return refused('main');
     if (type !== 'adulte' && type !== 'enfant') return refused('type');
-    if (type === 'adulte') return { ok: true, profile: { ...profile, type } };
-    const { pin: _pin, essais: _tries, ...rest } = profile;
+    // Un autre type, d'autres défauts : les autorisations réglées pour l'ancien type ne suivent pas.
+    const { autorise: _permits, ...same } = profile;
+    if (type === 'adulte') return { ok: true, profile: { ...same, type } };
+    const { pin: _pin, essais: _tries, ...rest } = same;
     return { ok: true, profile: { ...rest, type } };
+  });
+}
+
+/** Règle une autorisation d'un profil créé (profile-rights.ts) : le profil principal seul, pour un autre profil. */
+export function setProfilePermit(dataDir: string, id: string, key: string, value: boolean): ProfileEdit {
+  return change(dataDir, id, (profile) => {
+    if (profile.id === MAIN_PROFILE_ID) return refused('main');
+    if (!(PROFILE_PERMISSIONS as readonly string[]).includes(key) || typeof value !== 'boolean') return refused('type');
+    return { ok: true, profile: { ...profile, autorise: { ...profile.autorise, [key]: value } } };
   });
 }
 
@@ -175,7 +187,8 @@ export async function setProfilePin(dataDir: string, id: string, pin: string | u
 // ---------------------------------------------------------------------------
 // Vérifier un PIN
 
-export type ProfilePinResult = 'ok' | 'incorrect' | 'wait';
+/** Le résultat d'un PIN de profil : celui du contrôle parental (parental.ts), pour que chaque refus dise sa vraie raison. */
+export type ProfilePinResult = PinResult;
 
 const PIN_TRIES = 5;
 export const PIN_WAIT_MS = 60_000;
@@ -193,7 +206,25 @@ function keepTries(dataDir: string, id: string, essais: PinTries | undefined): v
 export interface MasterPin {
   /** Le maître a choisi un PIN. */
   has(): boolean;
+  /** Le résultat tel que le contrôle parental le donne : jamais un refus ramené à « PIN incorrect ». */
   check(pin: string): Promise<ProfilePinResult>;
+  /** Ce qui reste de l'attente après cinq erreurs, en secondes. */
+  waitingSeconds?(): number;
+  /** Pourquoi le PIN ne peut pas être vérifié du tout (fichier abîmé, aucun PIN) : pour le journal. */
+  unavailable?(): string | undefined;
+}
+
+/** Ce qui explique un refus, pour le journal : secondes d'attente, raison du verrou. Jamais le PIN. */
+export function profilePinDetail(result: PinResult, waitSeconds: number, master?: Pick<MasterPin, 'unavailable'>): string | undefined {
+  if (result === 'wait') return `${waitSeconds} s d'attente`; // i18n-ignore : journal
+  if (result === 'locked') return master?.unavailable?.() ?? 'reverrouillé pendant la vérification'; // i18n-ignore : journal
+  return undefined;
+}
+
+/** Ce qui reste à attendre avant d'essayer ce PIN, en secondes : celui du profil et, au besoin, celui du maître. */
+export function profilePinWaitSeconds(dataDir: string, id: string, now: () => number = Date.now, master?: MasterPin): number {
+  const own = id === MAIN_PROFILE_ID ? 0 : (loadPlayerProfiles(dataDir).find((p) => p.id === id)?.essais?.jusqua ?? 0) - now();
+  return Math.max(0, Math.ceil(own / 1000), master?.waitingSeconds?.() ?? 0);
 }
 
 /**
@@ -209,7 +240,8 @@ export async function checkProfilePin(dataDir: string, id: string, pin: string |
   const key = `${path.resolve(dataDir)}|${id}`;
   const seen = wanted.essais ?? { echecs: 0, jusqua: 0 };
   // Un essai à la fois : des demandes simultanées ne passent pas devant le compte.
-  if (now() < seen.jusqua || checking.has(key)) return 'wait';
+  if (now() < seen.jusqua) return 'wait';
+  if (checking.has(key)) return 'busy';
   checking.add(key);
   try {
     // Sans PIN : la demande de l'écran, pas un essai.
@@ -217,7 +249,8 @@ export async function checkProfilePin(dataDir: string, id: string, pin: string |
     if (PIN.test(pin)) {
       const own = timingSafeEqual(await derive(pin, wanted.pin.sel), Buffer.from(wanted.pin.hache, 'hex'));
       const viaMaster = own || !master?.has() ? undefined : await master.check(pin);
-      if (viaMaster === 'wait') return 'wait';
+      // Le PIN du maître n'a pas pu être comparé (attente, vérification en cours) : pas une erreur de ce profil.
+      if (viaMaster === 'wait' || viaMaster === 'busy') return viaMaster;
       if (own || viaMaster === 'ok') {
         if (wanted.essais) keepTries(dataDir, id, undefined);
         return 'ok';

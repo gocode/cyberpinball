@@ -15,6 +15,19 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.55 · 2026-12-11
+
+- Fronton B2S noir sur les tables qui recréent le serveur (Wizard of Oz, Original 2018) : quand VPX écrit « multiple B2S server are created » dans son journal, le diagnostic fait jouer à VPX une copie du script où chaque `Set Controller = CreateObject("B2S.Server")` rend le serveur déjà créé par controller.vbs, au lieu d'en ouvrir un second. La table n'est pas modifiée.
+- Appels au fronton B2S par le nom d'une lampe (`Controller.B2SSetData "L1_0", 0`) : la procédure de conversion de Cyber Pinball passait ce nom par référence, et le plugin B2S de VPX, qui ne reconnaît un texte que reçu par valeur, le prenait pour un entier et refusait l'appel (« Type mismatch » à chaque lampe). Le nom passe maintenant par valeur.
+- Pinball FX et Pinball FX Midnight : tu peux choisir toi-même le dossier du jeu (Menu système > Tables > Ajouter une table > Tables de Pinball FX ou de Pinball FX Midnight > Choisir le dossier du jeu…), comme pour Pinball FX3. Le dossier est vérifié et, s'il ne convient pas, la raison est dite ; il passe avant Steam, et les parties se lancent alors par l'exécutable du jeu, sans Steam. Aucune copie n'est refusée : seul le dossier que Steam a installé lui-même reste lancé par Steam. "Oublier ce dossier" revient au jeu de Steam ou d'Epic.
+- DOFLinx avec Pinball FX, Pinball FX Midnight et Pinball FX3 : s'il est installé (C:\DOFLinx) et ne tourne pas déjà, Cyber Pinball le lance avant la partie et le ferme après. L'écran des tables du jeu dit ce qui manque à sa configuration pour Pinball FX et Midnight (la ligne du jeu dans DOFLinx.INI, DOFLinxTrigger.dll à côté du jeu), sans rien modifier. Pour Pinball FX3, DOFLinx ne documente pas ses réglages : ils ne sont pas vérifiés.
+- Compte : "Supprimer mon compte" efface aussi les copies de secours de ce compte, et le compte neuf commence au niveau 0, sans niveau de départ calculé d'après les parties déjà jouées sur la borne.
+- Mode invité : dans le coin du haut, la pastille "Verrouillé" se pose sous le cadenas et ne recouvre plus le titre ; le mot "Invité" n'y est plus écrit deux fois.
+- PuP-Pack jamais chargé quand le script de la table lance son pack avec un nom vide (`cPuPPack = ""`, puis `B2SInit "", cPuPPack`, comme The Big Lebowski Pinball) : le diagnostic reconnaît ce nom laissé à remplir. S'il n'y a qu'un seul pack utilisable à côté de la table, Cyber Pinball le nomme d'office dans le .vbs de la table avant la partie, sans toucher aux autres `x = ""` du script ni aux réparations déjà posées (interrupteur `usePUP`) ; s'il y en a plusieurs, un constat les liste sans choisir ; sans pack, aucune alerte.
+- Console d'administration, statistiques : l'affichage ne dépend plus d'un relancement de la console. Trois lectures indépendantes (le direct du réseau, le bloc "En ce moment", les courbes de la période) ont chacune leur délai maximal, leur reprise après échec (2 s, 5 s, 15 s puis 30 s) et leur état visible ; rien ne bloque plus à "Lecture…", rien n'est lu fenêtre masquée, et tout est relu dès le retour de la fenêtre ou de la veille.
+- Console d'administration, statistiques : l'heure affichée est celle des chiffres réellement reçus, avec "Périmés depuis …" quand la lecture échoue, la cadence réelle de chaque bloc, et chaque carte se dessine à part (une carte en défaut est signalée sans masquer les autres). "Actualiser" n'est jamais grisé et relit tout.
+- Console d'administration, statistiques : "En ligne", "en partie" et les pays se lisent directement dans l'observatrice du réseau de la console, en temps réel, sans passer par le service ni la base.
+
 ### 0.2.7-essai.54 · 2026-12-11
 
 - Essais hors écran plus fiables : le relais vers le bureau caché ne charge plus toute l'application avant de se relancer, et la sortie n'attend plus l'arrêt gracieux de Chromium (aucun changement pour les joueurs).

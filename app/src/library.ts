@@ -82,6 +82,8 @@ import { repairMojibake,
   PINBALLFX_TABLES,
   PINBALLFX3_CABINET_HELP_URL,
   pinballFx3GameIn,
+  pinballFxGameIn,
+  PINBALLFX_MIDNIGHT_GAME,
   withZenVps,
   zenLocalImages,
   zenLocalImageType,
@@ -371,6 +373,8 @@ import { createTableCleanup } from './table-cleanup';
 import { createFuturePinballUi } from './futurepinball-ui';
 import { openPathForUser } from './open-path';
 import { createPinballFx3FolderUi } from './pinballfx3-folder-ui';
+import { createPinballFxFolderUi } from './pinballfx-folder-ui';
+import { dofLinxRows } from './doflinx-run';
 import { createPinballFxBackglassUi } from './pinballfx-backglass-ui';
 import { fetchBackglassCatalog } from './pinballfx3-backglass';
 import { detectFuturePinball } from './futurepinball-play';
@@ -712,6 +716,23 @@ export function createLibrary(host: LibraryHost) {
     broadcast: () => host.broadcast(),
     downloads: () => downloads,
   });
+  // Pinball FX depuis un dossier du jeu choisi à la main (11/12/2026) : pinballfx-folder-ui.ts, branché dans buildZen.
+  const pinballFxFolder = createPinballFxFolderUi({
+    dataDir: () => host.dataDir,
+    setup: () => zenSetup('pinballfx', host.dataDir),
+    pickFolder: async () => (await pickPaths({ title: t('Dossier de {game}', { game: 'Pinball FX' }), icon: 'folder', purpose: tLater('Dossier de Pinball FX'), mode: 'folder', start: 'desktop' }))?.[0],
+    reopen: (stay) => openZen('pinballfx', undefined, stay ? cursor : undefined),
+  });
+  // Pinball FX Midnight depuis un dossier du jeu choisi à la main (11/12/2026) : le même écran, branché dans buildZen.
+  const midnightFolder = createPinballFxFolderUi(
+    {
+      dataDir: () => host.dataDir,
+      setup: () => zenSetup('pinballfxmidnight', host.dataDir),
+      pickFolder: async () => (await pickPaths({ title: t('Dossier de {game}', { game: PINBALLFX_MIDNIGHT_GAME.name }), icon: 'folder', purpose: tLater('Dossier de Pinball FX Midnight'), mode: 'folder', start: 'desktop' }))?.[0],
+      reopen: (stay) => openZen('pinballfxmidnight', undefined, stay ? cursor : undefined),
+    },
+    { game: PINBALLFX_MIDNIGHT_GAME, key: 'midnight' },
+  );
   // Frontons des tables de Pinball FX (29/11/2026) : pack de LaunchBox et frontons fabriqués, branchés dans buildZen.
   const pinballFxBackglass = createPinballFxBackglassUi({
     dataDir: () => host.dataDir,
@@ -3024,7 +3045,7 @@ export function createLibrary(host: LibraryHost) {
         ? { text: t('Table'), detail: zenTableFacts({ game: table.emulator, key: zenKey }), tone: 'ok' }
         : { text: t('Table'), detail: table.emulator === 'pinballfx3' ? t('Fiche illisible : nom de table absent') : t('Fiche illisible : numéro de table absent'), tone: 'error' },
       fxInstall
-        ? { text: zenName, detail: fxInstall.store === 'steam' ? t('Installé par Steam') : t('Installé par Epic'), tone: 'ok', badges: [menuBadgeLabel('beta')] }
+        ? { text: zenName, detail: fxInstall.store === 'steam' ? t('Installé par Steam') : fxInstall.store === 'folder' ? t('Dossier choisi à la main : {dir}', { dir: fxInstall.gameDir ?? '' }) : t('Installé par Epic'), tone: 'ok', badges: [menuBadgeLabel('beta')] }
         : { text: zenName, detail: t('Pas installé sur ce PC'), tone: 'error', badges: [menuBadgeLabel('beta')] },
       // Pinball FX3 : ce qu'il faut savoir pour que la table s'ouvre directement, sans le menu du jeu.
       ...(table.emulator === 'pinballfx3'
@@ -4413,23 +4434,18 @@ export function createLibrary(host: LibraryHost) {
               : t('Steam absent de ce PC : choisir le dossier du jeu, ou installer Steam puis {game}', { game: name }),
           run: () => openZen(game),
         };
-      const getter = setup.getter;
-      if (!getter)
-        return {
-          ...base,
-          detail: game === 'pinballfx' ? t('Ni Steam ni Epic sur ce PC : installe l’un des deux, puis {game}', { game: name }) : t('Steam absent de ce PC : installe-le, puis {game}', { game: name }),
-          tone: 'quiet',
-          run: () => undefined,
-        };
-      const store = getter.store === 'steam' ? 'Steam' : 'Epic';
+      // Pinball FX et Midnight introuvables : leur écran aussi, qui propose la boutique et le choix du
+      // dossier du jeu (pinballfx-folder-ui.ts ; Midnight depuis le 11/12/2026, il n'ouvrait que Steam).
       return {
-        label: t('Installer {game}', { game: name }),
-        icon,
-        badge: 'beta',
+        ...base,
         detail: ui.storeOpened
-          ? t('Ouvert dans {store} : installe-le là-bas, ses tables apparaissent ici ensuite', { store })
-          : t('Ouvre {store} sur son installation ; tu y achètes le jeu et ses tables', { store }),
-        run: () => openZenStore(game, getter),
+          ? t('Ouvert dans {store} : installe-le là-bas, ses tables apparaissent ici ensuite', { store: setup.getter?.store === 'epic' ? 'Epic' : 'Steam' })
+          : setup.getter
+            ? t('Introuvable sur ce PC : l’installer avec {store}, ou choisir le dossier du jeu', { store: setup.getter.store === 'epic' ? 'Epic' : 'Steam' })
+            : game === 'pinballfx'
+              ? t('Ni Steam ni Epic sur ce PC : choisir le dossier du jeu, ou installer l’un des deux puis {game}', { game: name })
+              : t('Steam absent de ce PC : choisir le dossier du jeu, ou installer Steam puis {game}', { game: name }),
+        run: () => openZen(game),
       };
     }
     return {
@@ -4511,6 +4527,8 @@ export function createLibrary(host: LibraryHost) {
       pinballFxThumbs.delete(url);
       pinballFxAsked.delete(url);
     }
+    // Pinball FX : où est le jeu, relu à chaque ouverture (dossier choisi, oublié ou débranché depuis).
+    if (game === 'pinballfx') ui.now = zenSetup(game, host.dataDir);
     // FX3 : les fichiers du jeu relus à chaque ouverture (une mise à jour peut en ajouter).
     if (game === 'pinballfx3') {
       const tablesDir = (ui.now = zenSetup(game, host.dataDir)).install?.tablesDir;
@@ -5294,6 +5312,21 @@ export function createLibrary(host: LibraryHost) {
       });
     }
     if (fx3Setup) actions.push(...pinballFx3Folder.actions(fx3Setup));
+    // Pinball FX et Midnight : l'installer par leur boutique s'il manque, et le dossier du jeu choisi à la main (pinballfx-folder-ui.ts).
+    const fxSetup = game === 'pinballfx' || midnight ? zenNow(game) : undefined;
+    const fxFolder = midnight ? midnightFolder : pinballFxFolder;
+    if (fxSetup && !fxSetup.install && !fxSetup.downloading && fxSetup.getter) {
+      const getter = fxSetup.getter;
+      const store = getter.store === 'epic' ? 'Epic' : 'Steam';
+      actions.push({
+        label: t('Installer {game}', { game: name }),
+        detail: ui.storeOpened ? t('Ouvert dans {store} : installe-le là-bas, ses tables apparaissent ici ensuite', { store }) : t('Ouvre {store} sur son installation ; tu y achètes le jeu et ses tables', { store }),
+        icon: 'download',
+        key: `${game}:install`,
+        run: () => openZenStore(game, getter),
+      });
+    }
+    if (fxSetup) actions.push(...fxFolder.actions(fxSetup));
     if (game === 'pinballfx' && present.size) actions.push(...pinballFxBackglass.actions());
     actions.push({ label: t('Retour'), icon: 'back', key: 'back', run: back });
     const inMenu = present.size;
@@ -5309,9 +5342,15 @@ export function createLibrary(host: LibraryHost) {
       heading: t('Tables de {game}', { game: name }),
       icon: 'table-add',
       subheading: [t('Bêta : {game} est en phase de test dans Cyber Pinball', { game: name }), inMenu ? tn(inMenu, '{n} table dans le front-end', '{n} tables dans le front-end') : undefined].filter(Boolean).join(' · '),
-      lead: ui.flash ?? (midnight ? undefined : pinballFx3Folder.notice()) ?? lead,
+      lead: ui.flash ?? (fxSetup ? fxFolder.notice() : pinballFx3Folder.notice()) ?? lead,
       sections: [
         ...(fx3Setup ? [{ title: name, rows: pinballFx3Folder.rows(fx3Setup) }] : []),
+        ...(fxSetup ? [{ title: name, rows: fxFolder.rows(fxSetup) }] : []),
+        // DOFLinx (doflinx-run.ts) : seulement s'il est installé, avec ce qui manque pour ce jeu.
+        ...(() => {
+          const dof = dofLinxRows(game, (fxSetup ?? fx3Setup)?.install?.gameDir);
+          return dof.length ? [{ title: 'DOFLinx', rows: dof }] : []; // i18n-ignore : nom du programme
+        })(),
         {
           title: tn(rows.length, '{n} table', '{n} tables'),
           rows: rows.length
@@ -5396,6 +5435,15 @@ export function createLibrary(host: LibraryHost) {
       if (!paths.length) return pinballFx3Folder.use(fx3.install, { via: 'import' });
       // Avec d'autres fichiers : le dossier est gardé aussi, le plan d'ajout s'ouvre pour le reste.
       pinballFx3Folder.use(fx3.install, { via: 'import', show: false });
+    }
+    // Pareil pour Pinball FX et Midnight (pinballfx-folder-ui.ts) : gardé s'il convient, sinon son écran
+    // dit pourquoi (copie incomplète) ; leurs centaines de fichiers .pak ne sont pas des tables à ranger.
+    for (const [game, ui] of [[undefined, pinballFxFolder], [PINBALLFX_MIDNIGHT_GAME, midnightFolder]] as const) {
+      const found = pinballFxGameIn(paths, game);
+      if (!found) continue;
+      paths = paths.filter((p) => !found.used.includes(p));
+      if (!paths.length) return ui.use(found.check, { via: 'import' });
+      ui.use(found.check, { via: 'import', show: false });
     }
     const s: AddPlan = { kind: 'addPlan', mode, scripts: new Map(), existing: [], vpsChoices: new Map(), pupChoices: new Map(), versionChoices: new Map(), romChoices: new Map(), cabinet: pupCabinet(loadCabinet(host.dataDir)), acquisition, journey, fromHub, target, back, vpxChoices: new Map(), ...(vpxHints?.size ? { vpxHints } : {}), ...(afterAdd ? { afterAdd } : {}) };
     go(s);

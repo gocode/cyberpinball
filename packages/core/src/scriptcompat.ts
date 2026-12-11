@@ -17,7 +17,7 @@ import { addTableDofTap, dofCallLines, DOF_TAP_TABLE_SUB, ownDofSubs } from './d
 import { commentStart, scriptCode, statements } from './vbscript';
 
 /** Correctifs connus, nommés dans la dernière ligne du .vbs de Cyber Pinball. */
-export type CompatFix = 'vpmInitOnce' | 'vrRoomOnScreens' | 'executeGlobalOnce' | 'timerTextOnce' | 'executeOnce' | 'tablesDirectoryDmd' | 'b2sArgs' | 'dofTapOwnSub' | 'startupSwitchTimer';
+export type CompatFix = 'vpmInitOnce' | 'vrRoomOnScreens' | 'executeGlobalOnce' | 'timerTextOnce' | 'executeOnce' | 'tablesDirectoryDmd' | 'b2sArgs' | 'b2sSingleServer' | 'dofTapOwnSub' | 'startupSwitchTimer';
 
 /**
  * Version du texte que les correctifs écrivent, notée dans la dernière ligne du .vbs (compatVersion ; absente = 1). À
@@ -1086,7 +1086,10 @@ const b2sArgs: CompatRule = {
     for (const { method, n } of used.values()) {
       const ints = B2S_INT_ONLY[method.toLowerCase()]![n]!;
       const params = Array.from({ length: n }, (_, k) => `a${k}`);
-      const values = params.map((p, k) => (ints.includes(k) ? `${B2S_CALL}_Int(${p})` : p));
+      // Une place qui n'est pas « int » (nom d'une lampe) passe entre parenthèses, donc par valeur : un paramètre de Sub est
+      // transmis par référence (VT_BYREF | VT_VARIANT), et l'aiguillage du plugin entre (int, int) et (string, int)
+      // (DynamicScript.cpp, Invoke) ne reconnaît un texte que reçu par valeur : sinon il prend (int, int) et refuse le nom.
+      const values = params.map((p, k) => (ints.includes(k) ? `${B2S_CALL}_Int(${p})` : `(${p})`));
       lines.push(
         `Sub ${B2S_CALL}_${method}_${n}(aServer, ${params.join(', ')})`,
         // Le fronton refuse encore (texte qui n'est pas un nombre) : le script continue, comme avec le B2S Server d'origine.
@@ -1098,6 +1101,77 @@ const b2sArgs: CompatRule = {
     return out + lines.join(eol) + eol;
   },
   stop: /Failed to convert a parameter in call to B2S_Server\.|Type incompatible: '[\w.]*\.B2S\w+'|Type mismatch: '[\w.]*\.B2S\w+'/i,
+};
+
+// ---------- Un second serveur B2S créé par le script ----------
+//
+// controller.vbs crée déjà le serveur B2S (« Controller »). Certaines tables d'origine en créent un second :
+// « If B2SOverride = True And B2SOn = False Then Set Controller = CreateObject("B2S.Server") » (Wizard of Oz, Original 2018,
+// signalé par brentgl le 11/12/2026), puis « Controller.B2SName = … : Controller.Run() ». Le plugin B2S de VPX écrit
+// « Invalid script: multiple B2S server are created. » (plugins/b2s/B2SPlugin.cpp, CreateObject) : il crée quand même
+// l'objet, mais il y a deux serveurs, dont un seul reçoit les appels du fronton. Avec le B2S Server d'origine, les deux
+// se partageaient le même fronton. Le .vbs de Cyber Pinball fait passer chaque création par une fonction qui rend le
+// serveur déjà tenu par la variable (ou le dernier créé par elle) et n'en crée un que s'il n'y en a pas. Appliqué seulement
+// aux tables dont VPX a écrit ce message (compatFixesFromLog) : rien ne change pour les autres.
+
+const B2S_SERVER_FN = 'CyberPinball_B2S_Server';
+const B2S_CREATE = /\bSet\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s*=\s*CreateObject\s*\(\s*"B2S\.Server"\s*\)/gi;
+
+/** Les créations d'un serveur B2S d'une ligne (hors chaînes et commentaire). */
+function b2sCreations(line: string): RegExpMatchArray[] {
+  const at = commentStart(line);
+  const code = at < 0 ? line : line.slice(0, at);
+  return [...code.matchAll(B2S_CREATE)].filter((m) => (code.slice(0, m.index!).match(/"/g)?.length ?? 0) % 2 === 0);
+}
+
+const b2sSingleServer: CompatRule = {
+  id: 'b2sSingleServer',
+  // Que le journal de VPX le réclame : une seule création est normale, c'est la seconde qui pose problème.
+  found: () => false,
+  applicable: (code) => code.split('\n').some((l) => b2sCreations(l).length > 0),
+  applied: (text) => new RegExp(`^\\s*function\\s+${B2S_SERVER_FN}\\b`, 'im').test(text),
+  apply(text) {
+    const eol = /\r\n/.test(text) ? '\r\n' : '\n';
+    const parts = text.split(/(\r?\n)/);
+    let changed = false;
+    for (let i = 0; i < parts.length; i += 2) {
+      const line = parts[i]!;
+      const found = b2sCreations(line);
+      if (!found.length) continue;
+      let edited = line;
+      for (const m of [...found].reverse()) {
+        edited = edited.slice(0, m.index!) + `Set ${m[1]} = ${B2S_SERVER_FN}(${m[1]})` + edited.slice(m.index! + m[0].length);
+      }
+      parts[i] = edited;
+      changed = true;
+    }
+    if (!changed) return undefined;
+    let out = parts.join('');
+    if (out && !/\r?\n$/.test(out)) out += eol;
+    const lines = [
+      `Dim ${B2S_SERVER_FN}_Last`,
+      `Function ${B2S_SERVER_FN}(aCurrent)`,
+      // Un serveur B2S répond à B2SServerVersion ; Nothing, Empty ou un autre contrôleur (VPinMAME) non.
+      `  Dim v`,
+      `  On Error Resume Next`,
+      `  If IsObject(aCurrent) Then`,
+      `    v = aCurrent.B2SServerVersion`,
+      `    If Err.Number = 0 Then Set ${B2S_SERVER_FN} = aCurrent : Exit Function`,
+      `    Err.Clear`,
+      `  End If`,
+      `  If IsObject(${B2S_SERVER_FN}_Last) Then`,
+      `    v = ${B2S_SERVER_FN}_Last.B2SServerVersion`,
+      `    If Err.Number = 0 Then Set ${B2S_SERVER_FN} = ${B2S_SERVER_FN}_Last : Exit Function`,
+      `    Err.Clear`,
+      `  End If`,
+      `  On Error Goto 0`,
+      `  Set ${B2S_SERVER_FN}_Last = CreateObject("B2S.Server")`,
+      `  Set ${B2S_SERVER_FN} = ${B2S_SERVER_FN}_Last`,
+      `End Function`,
+    ];
+    return out + lines.join(eol) + eol;
+  },
+  stop: /multiple B2S server are created/i,
 };
 
 // ---------- Sub DOF propre au script ----------
@@ -1194,7 +1268,7 @@ const startupSwitchTimer: CompatRule = {
   stop: /(?!)/,
 };
 
-const RULES: readonly CompatRule[] = [vpmInitOnce, vrRoomOnScreens, executeGlobalOnce, timerTextOnce, executeOnce, tablesDirectoryDmd, b2sArgs, dofTapOwnSub, startupSwitchTimer];
+const RULES: readonly CompatRule[] = [vpmInitOnce, vrRoomOnScreens, executeGlobalOnce, timerTextOnce, executeOnce, tablesDirectoryDmd, b2sArgs, b2sSingleServer, dofTapOwnSub, startupSwitchTimer];
 
 /** Correctifs que réclament les lignes du journal de VPX d'une partie de la table (erreurs du script, refus d'un plugin). */
 export function compatFixesFromLog(lines: readonly string[], code?: string): CompatFix[] {

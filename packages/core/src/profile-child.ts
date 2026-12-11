@@ -1,4 +1,4 @@
-// Les restrictions d'un profil Enfant, choisies par le maître (Ma borne > Profils et contrôle parental).
+// Les restrictions d'un profil Enfant, choisies par le maître (Communauté > Profils de la borne).
 //
 // Le contrôle parental (parental.ts) protège des tables par un PIN, pour toute la borne. Ici, c'est
 // par profil et à l'envers : une liste blanche. Une table qui n'y est pas est absente de la roue, de la
