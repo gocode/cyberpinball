@@ -226,6 +226,8 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   profile('table-surprise.json', SETTINGS),
   profile('catalogue-filtres.json', SETTINGS),
   profile('nouveautes.json', SETTINGS),
+  // Le souhait d'être prévenu à l'ouverture du Catalogue des créateurs (app/src/catalogue-attente.ts).
+  profile('catalogue.json', SETTINGS),
   profile('retours.json', SETTINGS),
   profile('retours-fils.json', SETTINGS),
   profile('retours/', { strict: true }),

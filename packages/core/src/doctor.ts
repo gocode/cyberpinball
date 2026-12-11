@@ -9,6 +9,7 @@ import { applyOps, formatSize, isInside, safeName, sameVolume, sizeOf, type File
 import { findMangledDirs } from './copytree';
 import { formatDate, formatDateTime, formatList, t, tn } from './i18n';
 import { IniDocument } from './ini';
+import { dmdFrontSkip, withoutOwnPriorityPup, type DmdFrontSkip } from './pupdmdfront';
 import { flexAssets, musicNotFound, mutedAudioSettings } from './vpxgamelog';
 import { dmdFolderNames, findLegacyFolder, legacyBaseDirs, legacyCopyOps } from './legacy-assets';
 import { missingMusic, planMusic } from './musique-reprise';
@@ -177,6 +178,7 @@ export const FINDING_CODES = [
   'pupDisabledByScript',
   'pupNotDriven',
   'pupHidesDmd',
+  'pupDmdFrontUndo',
   'pupDmdInBackglass',
   'pupDmdBackToBackglass',
   'pupPlaylistOrder',
@@ -367,6 +369,11 @@ export interface DoctorContext {
    */
   dmdPlaced?: boolean;
   /**
+   * The table's game DMD is hidden (place saved with "hidden", dmdplace.ts; alphanumeric tables whose score is on
+   * the .directb2s): no table DMD to keep in front of the PuP-Pack (pupdmdfront.ts).
+   */
+  dmdHidden?: boolean;
+  /**
    * DOF configuration of the cabinet (readDofSetup, dof.ts): does the table's ROM have its
    * effects in it? Absent, or without any ini (cabinet without DOF), the DOF rules stay silent.
    */
@@ -389,6 +396,11 @@ export interface PupMemory {
   origin?: string;
   /** The option was chosen in the game page ("PuP-Pack"): the table diagnosis no longer offers to change it. */
   chosen?: 'user';
+  /**
+   * Cyber Pinball a écrit [ScoreView] Priority.PUP = 0 dans le .ini de la table (pupHidesDmd) : seule une ligne
+   * posée par lui est retirée quand elle n'a plus lieu d'être (pupDmdFrontUndo), jamais celle du joueur.
+   */
+  dmdFront?: 'priorityPup';
   /**
    * PuP-DMD brought back from the backglass into the DMD window (pupDmdInBackglass): the screen
    * and its original CustomPos, restored if the cabinet no longer has a DMD screen
@@ -1419,8 +1431,8 @@ function tableWindowsFinding(tableFile: string, dress: Rect | undefined, dmdElse
  * to the DMD for that table alone; the pack keeps the backglass and the topper. A value already written
  * for the table (VPX menu in game) is respected.
  */
-function pupHidesDmdFinding(tableFile: string, pack: string): Finding | undefined {
-  const ini = findTableIni(tableFile);
+function pupHidesDmdFinding(entry: TableEntry, pack: string, memory: PupMemory | undefined): Finding | undefined {
+  const ini = findTableIni(entry.file);
   const doc = IniDocument.parse(ini.exists ? fs.readFileSync(ini.path, 'utf8') : '');
   if (doc.get('ScoreView', 'Priority.PUP') !== undefined) return undefined;
   doc.set('ScoreView', 'Priority.PUP', '0');
@@ -1429,8 +1441,45 @@ function pupHidesDmdFinding(tableFile: string, pack: string): Finding | undefine
     code: 'pupHidesDmd',
     severity: 'warning',
     title: t('Le PuP-Pack cacherait le DMD de la table'),
-    detail: t('pupvideos\\{pack} occupe la fenêtre du DMD, où le plugin PUP ne dessine jamais le DMD de la table : son score n’apparaîtrait pas. Pour cette table, le DMD passera devant le pack ({file}) ; le pack garde le fronton et le topper.', params),
-    fix: { label: t('Garder le DMD de la table devant le PuP-Pack'), ops: [{ op: 'write', path: ini.path, content: doc.toString() }] },
+    detail: t('pupvideos\\{pack} occupe la fenêtre du DMD, où le plugin PUP ne dessine jamais le DMD de la table : son score n’apparaîtrait pas. Pour cette table, le DMD passera devant le pack ({file}) ; le pack garde le fronton et le topper. Pour que le pack reste devant, retire la ligne « Priority.PUP = 0 » de {file}.', params),
+    fix: {
+      label: t('Garder le DMD de la table devant le PuP-Pack'),
+      ops: [
+        { op: 'write', path: ini.path, content: doc.toString() },
+        // La trace : seule une ligne posée par Cyber Pinball sera retirée plus tard (pupDmdFrontUndo).
+        ...(fs.existsSync(entry.infoFile) ? [{ op: 'write' as const, path: entry.infoFile, content: withPupMemory(entry.info, pack, { ...memory, dmdFront: 'priorityPup' }) }] : []),
+      ],
+    },
+  };
+}
+
+/**
+ * Le DMD de la table n'a plus à passer devant le pack (pupdmdfront.ts : FullDMD et pack sur l'écran 5, ou DMD
+ * de jeu masqué) : la ligne [ScoreView] Priority.PUP = 0 que pupHidesDmd avait posée éteint le pack, elle est
+ * retirée. Une ligne du joueur n'est jamais touchée (trace dans le .info, sinon signature de nos propres clés).
+ */
+function pupDmdFrontUndoFinding(entry: TableEntry, pack: string, memory: PupMemory | undefined, skip: DmdFrontSkip): Finding | undefined {
+  const ini = findTableIni(entry.file);
+  if (!ini.exists) return undefined;
+  const next = withoutOwnPriorityPup(fs.readFileSync(ini.path, 'utf8'), memory?.dmdFront === 'priorityPup');
+  if (next === undefined) return undefined;
+  const { dmdFront: _traced, ...rest } = memory ?? {};
+  const file = path.basename(ini.path);
+  return {
+    code: 'pupDmdFrontUndo',
+    severity: 'warning',
+    title: t('Le PuP-Pack est éteint dans la fenêtre du DMD'),
+    detail:
+      skip === 'dmd-hidden'
+        ? t('{file} retire le DMD de la table au pack pupvideos\\{pack} ([ScoreView] Priority.PUP = 0), alors que le DMD de jeu de cette table est masqué : il n’y a rien à garder devant, et le pack, qui dessine dans la fenêtre du DMD, resterait éteint. La ligne est retirée.', { file, pack })
+        : t('{file} retire le DMD de la table au pack pupvideos\\{pack} ([ScoreView] Priority.PUP = 0), alors que ce pack dessine son écran DMD (5) pour un FullDMD, comme l’auteur l’a prévu : il resterait éteint. La ligne est retirée.', { file, pack }),
+    fix: {
+      label: t('Rendre la fenêtre du DMD au PuP-Pack'),
+      ops: [
+        next.trim() ? { op: 'write', path: ini.path, content: next } : { op: 'trash', path: ini.path },
+        ...(fs.existsSync(entry.infoFile) ? [{ op: 'write' as const, path: entry.infoFile, content: withPupMemory(entry.info, pack, rest) }] : []),
+      ],
+    },
   };
 }
 
@@ -2007,7 +2056,7 @@ export function repairScriptAfterStop(entry: TableEntry, ctx: DoctorContext, ops
  * 25 October 2026: game played without the .vbs that switches the pack on), and a table that the core.vbs
  * stops does not start (Back to the Future, 30 October 2026: vpmInit called twice).
  */
-export const PUP_PLAY_REPAIRS: readonly Finding['code'][] = ['backglassEmpty', 'scriptCoreCompat', 'flexImagesLate', 'cabinetViewWide', 'importedView', 'povView', 'dmdDesktopOption','pupPackDisabledScript', 'pupNested', 'pupMissing', 'scriptPatchStale', 'pupDisabledByScript', 'pupNotLoaded', 'pupCaptureUnseen', 'pupOptionNotApplied', 'pupOptionUnsuited', 'pupOptionMismatch', 'pupNoScreens', 'pupHidesDmd', 'pupDmdInBackglass', 'pupDmdBackToBackglass', 'pupPlaylistOrder', 'pupFileNames', 'dmdColorsMisnamed', 'altsoundCrash'];
+export const PUP_PLAY_REPAIRS: readonly Finding['code'][] = ['backglassEmpty', 'scriptCoreCompat', 'flexImagesLate', 'cabinetViewWide', 'importedView', 'povView', 'dmdDesktopOption','pupPackDisabledScript', 'pupNested', 'pupMissing', 'scriptPatchStale', 'pupDisabledByScript', 'pupNotLoaded', 'pupCaptureUnseen', 'pupOptionNotApplied', 'pupOptionUnsuited', 'pupOptionMismatch', 'pupNoScreens', 'pupHidesDmd', 'pupDmdFrontUndo', 'pupDmdInBackglass', 'pupDmdBackToBackglass', 'pupPlaylistOrder', 'pupFileNames', 'dmdColorsMisnamed', 'altsoundCrash'];
 
 /**
  * Repairable findings of PUP_PLAY_REPAIRS for this table. Without a known script (outdated
@@ -2739,8 +2788,11 @@ function checkPup(entry: TableEntry, context: DoctorContext, override?: Override
     }
 
     // Pack in the DMD window of a table that draws its own DMD: the score would disappear.
-    if (!nested.has(pack) && !off && facts?.drawsDmd && !facts.pup?.labels && ctx.cabinet?.dmd && info.screens.length && pupWindows(info.screens).dmd) {
-      const finding = pupHidesDmdFinding(entry.file, pack);
+    // Not when there is nothing to keep in front (pupdmdfront.ts): a pack drawn on screen 5 for a FullDMD, or a game
+    // DMD hidden for the table. A line Priority.PUP = 0 that the repair had written there is removed (brentgl, #22).
+    if (!nested.has(pack) && !off && ctx.cabinet?.dmd && info.screens.length && pupWindows(info.screens).dmd) {
+      const skip = dmdFrontSkip({ cabinet: ctx.cabinet, screens: info.screens, dmdHidden: ctx.dmdHidden });
+      const finding = skip ? pupDmdFrontUndoFinding(entry, pack, memory, skip) : facts?.drawsDmd && !facts.pup?.labels ? pupHidesDmdFinding(entry, pack, memory) : undefined;
       if (finding) findings.push(finding);
     }
 

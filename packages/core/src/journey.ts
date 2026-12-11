@@ -474,7 +474,7 @@ function backglassStep(input: JourneyInput): JourneyStep | undefined {
   return extraStep(input, 'backglass', 'b2s', title, t('Facultatif : sans lui, le front-end garde son image sur l’écran du fronton pendant la partie.'), (s) => t('Récupérer le fronton : {label}', { label: versionLabel(s.file) }));
 }
 
-const PUP_FIXES: readonly Finding['code'][] = ['pupMissing', 'pupNotLoaded', 'pupNested', 'pupDisabledByScript', 'pupOptionNotApplied', 'pupOptionUnsuited', 'pupNoScreens', 'pupHidesDmd', 'pupDmdInBackglass', 'pupDmdBackToBackglass', 'pupPlaylistOrder', 'pupFileNames'];
+const PUP_FIXES: readonly Finding['code'][] = ['pupMissing', 'pupNotLoaded', 'pupNested', 'pupDisabledByScript', 'pupOptionNotApplied', 'pupOptionUnsuited', 'pupNoScreens', 'pupHidesDmd', 'pupDmdFrontUndo', 'pupDmdInBackglass', 'pupDmdBackToBackglass', 'pupPlaylistOrder', 'pupFileNames'];
 
 function pupStep(input: JourneyInput): JourneyStep | undefined {
   const script = input.script && !('error' in input.script) ? input.script : undefined;

@@ -22,7 +22,7 @@ import {
   type PlayfieldOrientation,
   type TableEntry,
 } from '@cyberpinball/core';
-import type { FramingPreviewRequest, FramingPreviews } from './framing-preview';
+import { isPreviewCancelled, type FramingPreviewRequest, type FramingPreviews } from './framing-preview';
 import type { Action, Built, ProvidedSystemItem } from './library';
 import type { MediaCard, MediaThumb } from './library-medias';
 
@@ -93,7 +93,10 @@ export function createFramingMenu(host: FramingMenuHost): { item: ProvidedSystem
 
   function build(): Built {
     const orientation = host.orientation();
-    const back = () => host.library.openSystem();
+    const back = () => {
+      host.previews.cancel('cadrage-menu');
+      host.library.openSystem();
+    };
     const retour: Action = { label: t('Retour'), icon: 'back', run: back };
     const heading = t('Cadrage des tables');
     if (!orientation || !isVpxCabinetView(IniDocument.parse(orientation.globalIni).get('Player', 'BGSet'))) {
@@ -163,8 +166,9 @@ export function createFramingMenu(host: FramingMenuHost): { item: ProvidedSystem
       if (host.previews.cached(request)) continue;
       failures.delete(style);
       host.previews
-        .render(request)
+        .render(request, 'cadrage-menu')
         .catch((error: Error) => {
+          if (isPreviewCancelled(error)) return; // écran quitté : rien à dire
           failures.set(style, t('Aperçu impossible : la table n’a pas démarré.'));
           host.log?.(`Cadrage des tables : aperçu « ${style} » de ${path.basename(table.file)} impossible (${error.message}).`); // i18n-ignore : journal
         })

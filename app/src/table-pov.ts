@@ -57,6 +57,7 @@ import {
   type TablePovState,
 } from '@cyberpinball/core';
 import { playerRotation, previewRequest, previewThumb, type FramingSupport } from './cadrage-menu';
+import { isPreviewCancelled } from './framing-preview';
 import type { PickRequest } from './file-picker';
 import { onGesture } from './gesture-flash';
 import type { Action, Built, Row, Tone } from './library';
@@ -401,6 +402,9 @@ export function createTablePov(ctx: TablePovContext) {
     };
   }
 
+  /** L'écran est ouvert : quitté, il ne demande plus d'aperçu (lookForOrigin, rendu plus tard). */
+  let screenOpen = false;
+
   /** Les images qui manquent, rendues l'une après l'autre ; l'écran se redessine à chacune. */
   function renderMissing(table: TableEntry, s: TablePovState): void {
     const orientation = ctx.orientation();
@@ -412,8 +416,9 @@ export function createTablePov(ctx: TablePovContext) {
       const key = `${table.file}|${o.key}`;
       failures.delete(key);
       support.previews
-        .render(request)
+        .render(request, 'table-pov')
         .catch((error: Error) => {
+          if (isPreviewCancelled(error)) return; // écran quitté : rien à dire
           failures.set(key, t('Aperçu impossible : la table n’a pas démarré.'));
           support.log?.(`Point de vue : aperçu « ${o.key} » de ${path.basename(table.file)} impossible (${error.message}).`); // i18n-ignore : journal
         })
@@ -432,7 +437,7 @@ export function createTablePov(ctx: TablePovContext) {
         if (!found) return;
         origins.set(key, found);
         const fresh = ctx.fresh(table);
-        renderMissing(fresh, state(fresh));
+        if (screenOpen) renderMissing(fresh, state(fresh)); // écran quitté entre-temps : plus d'aperçu à demander
         ctx.framing?.()?.refresh();
       } catch {
         // Installations illisibles : rien à proposer.
@@ -442,6 +447,9 @@ export function createTablePov(ctx: TablePovContext) {
 
   function back(table: TableEntry): void {
     flash = undefined;
+    screenOpen = false;
+    // Les aperçus encore en file n'ont plus de raison d'être : seul celui en cours finit.
+    ctx.framing?.()?.previews.cancel('table-pov');
     const target = returnTo;
     returnTo = undefined;
     if (target) target();
@@ -449,6 +457,7 @@ export function createTablePov(ctx: TablePovContext) {
   }
 
   function open(table: TableEntry, at?: number): void {
+    screenOpen = true;
     const s = state(table);
     const cursor = at ?? Math.max(0, options(table, s).findIndex((o) => o.current));
     ctx.show(() => build(ctx.fresh(table), state(ctx.fresh(table))), cursor);

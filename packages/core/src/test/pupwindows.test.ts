@@ -156,7 +156,8 @@ test('pack dans la fenêtre du DMD d’une table qui dessine son DMD : le DMD re
   fs.writeFileSync(path.join(folder, '2001 - A Space Odyssey (Original 2025).info'), JSON.stringify({ CyberPinball: { pup: { HAL9000: { option: ON_BACKGLASS, chosen: 'user' } } } }));
   const entry = () => scanTables(tablesDir)[0]!;
   const trashDir = `${tablesDir}-corbeille`;
-  const ctx = { tablesDir, cabinet: PC, script: scriptFacts(ultra) };
+  // Borne à vrai DMD 4:1 : sur un FullDMD, un pack posé sur l'écran 5 garde la fenêtre (pupdmdfront.test.ts).
+  const ctx = { tablesDir, cabinet: { ...PC, dmdRatio: 4, fullDmd: false }, script: scriptFacts(ultra) };
   assert.equal(scriptFacts(ultra).drawsDmd, true);
   assert.deepEqual(repairPupForPlay(entry(), ctx, { trashDir }).map((f) => f.code), ['pupHidesDmd']);
   // Le .ini de la table garde ses réglages et gagne la priorité.

@@ -117,6 +117,7 @@ import { repairMojibake,
   mediaUrl,
   readInfo,
   readDmdPlaces,
+  dmdHiddenFor,
   setTableSource,
   withMenuFacts,
   setPartSources,
@@ -2476,6 +2477,7 @@ export function createLibrary(host: LibraryHost) {
       orientation: host.playfieldOrientation?.(),
       vpxDir: exe ? path.dirname(exe) : undefined,
       dmdPlaced: Boolean(cabinet && dmdPlaceOf(readDmdPlaces(host.dataDir), cabinet.id, table.id)),
+      dmdHidden: dmdHiddenFor(host.dataDir, cabinet?.id, table.id),
       dof: readDofQuiet(),
       romVolume: host.romVolume?.(table),
       vpx: { own: host.vpxVersion?.(), others: otherVpxMenu.list(), comMissing: host.managedVpx?.missingCom },
@@ -2692,7 +2694,7 @@ export function createLibrary(host: LibraryHost) {
     const borne = pupCabinet(loadCabinet(host.dataDir));
     for (const one of [table, ...host.tables().filter((o) => samePath(o.folder, table.folder) && !samePath(o.file, table.file))]) {
       try {
-        repairPupForPlay(one, { tablesDir: tablesDir(), script: cachedScript(one.file, host.dataDir), cabinet: borne, otherPackNames: otherPackNames(one) }, { trashDir });
+        repairPupForPlay(one, { tablesDir: tablesDir(), script: cachedScript(one.file, host.dataDir), cabinet: borne, otherPackNames: otherPackNames(one), dmdHidden: dmdHiddenFor(host.dataDir, loadCabinet(host.dataDir)?.id, one.id) }, { trashDir });
       } catch (error) {
         console.log(`PuP-Pack (${one.id}) : script non remis d'accord (${(error as Error).message}).`); // i18n-ignore : journal
       }
@@ -6174,7 +6176,7 @@ export function createLibrary(host: LibraryHost) {
           rememberOriginCatchUp(host.dataDir, [{ file: table.file, record: { at: new Date().toISOString(), result: 'none', detail: 'à l’ajout' } }]); // i18n-ignore : journal
         }
         try {
-          repairPupForPlay(table, { tablesDir: layout()!.tables, script: cachedScript(file, host.dataDir), cabinet: borne, orientation: host.playfieldOrientation?.() }, { trashDir });
+          repairPupForPlay(table, { tablesDir: layout()!.tables, script: cachedScript(file, host.dataDir), cabinet: borne, orientation: host.playfieldOrientation?.(), dmdHidden: dmdHiddenFor(host.dataDir, loadCabinet(host.dataDir)?.id, table.id) }, { trashDir });
         } catch (error) {
           console.log(`PuP-Pack (${table.id}) : réparation à l'installation impossible (${(error as Error).message}).`); // i18n-ignore : journal
         }

@@ -34,7 +34,9 @@ test('l’installeur pose la même règle, jamais en mise à jour, en silence ni
   const section = nsi.slice(nsi.indexOf('Section "$(L_NOM_PAREFEU)" SEC_PAREFEU'), nsi.indexOf('Function RegleParefeuPresente'));
   assert.ok(section.length > 100, 'section du pare-feu');
   // Même nom et mêmes réglages que firewall.ts.
-  assert.match(section, new RegExp(`delete rule name="${FIREWALL_RULE}"`));
+  // Seules les règles de cet exécutable partent : celle d'une autre copie de Cyber Pinball reste (pare-feu-maj.test.ts).
+  assert.match(section, /delete rule name="all" dir=in program="\$Racine\\app\\\$\{EXE\}"/);
+  assert.doesNotMatch(section, new RegExp(`delete rule name="${FIREWALL_RULE}" >nul`));
   const add = /add rule ([^']*)'/.exec(section)?.[1] ?? '';
   for (const arg of firewallAddArgs('X').slice(4).filter((a) => !a.startsWith('program='))) assert.ok(add.includes(arg.replace(/^([^=]+)=(.*)$/, (_m, k: string, v: string) => (k === 'name' ? `${k}="${v}"` : `${k}=${v}`))), `l'installeur passe ${arg}`);
   assert.match(add, /program="\$Racine\\app\\\$\{EXE\}"/);

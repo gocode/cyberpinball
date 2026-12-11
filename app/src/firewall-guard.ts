@@ -20,6 +20,21 @@ export interface FirewallGuardReport {
   problems: FirewallProblem[];
 }
 
+/** Pourquoi l'écran « Pare-feu de Windows » s'ouvre de lui-même : il le dit dans son introduction. */
+export type FirewallScreenReason = 'update' | 'start';
+
+/**
+ * L'écran « Pare-feu de Windows » s'ouvre-t-il au démarrage, et pour quelle raison ? Après une mise
+ * à jour, dès qu'une règle reste à reposer. Sinon, seulement si la règle de Cyber Pinball elle-même
+ * manque encore après la réparation (11/12/2026 : une copie sans règle, Windows redemandait l'accès
+ * au réseau à chaque démarrage et seul un bandeau le signalait) ; VPX seul garde le bandeau.
+ */
+export function firewallScreenAtStart(report: Pick<FirewallGuardReport, 'problems'>, update: boolean): FirewallScreenReason | undefined {
+  if (!report.problems.length) return undefined;
+  if (update) return 'update';
+  return report.problems.some((p) => p.rule === 'app') ? 'start' : undefined;
+}
+
 /** `update` : la version d'avant, quand ce démarrage suit une mise à jour. */
 export async function guardFirewall(rule: FirewallRule, opts: { update?: { from: string; to: string }; log: (line: string) => void }): Promise<FirewallGuardReport> {
   const moment = opts.update ? `après la mise à jour ${opts.update.from} → ${opts.update.to}` : 'démarrage'; // i18n-ignore : journal

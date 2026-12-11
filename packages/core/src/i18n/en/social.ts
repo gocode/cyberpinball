@@ -174,6 +174,7 @@ export const messages: Record<string, string> = {
   'Règles du pare-feu en place': 'Firewall rules in place',
   'Cyber Pinball ouvert aux autres bornes, VPX fermé au réseau': 'Cyber Pinball open to other cabinets, VPX closed to the network',
   'Vérifié après la mise à jour : une règle du pare-feu de Windows est à reposer. Windows demande son autorisation une seule fois ; ensuite, Cyber Pinball la repose de lui-même à chaque démarrage.': 'Checked after the update: a Windows Firewall rule must be set again. Windows asks for its permission once; after that, Cyber Pinball sets it again on its own at every startup.',
+  'Aucune règle du pare-feu de Windows ne couvre cette copie de Cyber Pinball : Windows te demande l’accès au réseau à chaque démarrage. Autorise-la ici une seule fois ; ensuite, Cyber Pinball repose sa règle de lui-même.': 'No Windows Firewall rule covers this copy of Cyber Pinball, so Windows asks for network access at every startup. Allow it here once; after that, Cyber Pinball sets its rule again on its own.',
   'Pare-feu de Windows : {reason}. Menu système > Communauté > Réglages de la communauté > Partage et réseau.': 'Windows Firewall: {reason}. System menu > Community > Community settings > Sharing and network.',
   'Indisponible : VPX n’est pas encore installé': 'Unavailable: VPX is not installed yet',
   'Partage activé': 'Sharing on',

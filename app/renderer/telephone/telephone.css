@@ -1776,6 +1776,11 @@ body:not([data-mode='browser'])[data-view='thread'] .thread {
   color: var(--void);
 }
 
+.tl-badge.opening {
+  background: var(--warning);
+  color: var(--void);
+}
+
 .tl-detail {
   font-size: 15px;
   line-height: 20px;

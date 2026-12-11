@@ -53,6 +53,7 @@ import {
 } from '@cyberpinball/core';
 import type { AvatarMenu } from './avatar-menu';
 import type { FirewallRule } from './firewall-rule';
+import type { FirewallScreenReason } from './firewall-guard';
 import type { FriendContent } from './friend-content';
 import { createFriendLibraryMenu, type FriendDownloads } from './friend-library-menu';
 import { createGameHistoryMenu } from './game-history-menu';
@@ -119,8 +120,11 @@ export interface FriendsMenuHost {
 export interface FriendsMenu {
   /** Partie en direct : invitations, salon, départ et résultats (le menu les ouvre de lui-même). */
   live: LiveMenu;
-  /** L'écran « Pare-feu de Windows » : ce qui manque, pourquoi, et l'autorisation (ouvert après une mise à jour). */
-  openFirewall(back?: () => void): void;
+  /**
+   * L'écran « Pare-feu de Windows » : ce qui manque, pourquoi, et l'autorisation. Ouvert au démarrage
+   * qui suit une mise à jour, ou à tout démarrage où la règle de Cyber Pinball manque (firewallScreenAtStart).
+   */
+  openFirewall(back?: () => void, why?: FirewallScreenReason): void;
   /** « Ajouter une table > Depuis un ami… » : les amis, puis la bibliothèque de celui qu'on choisit, ses tables absentes d'abord. */
   addFromFriend: { detail(): string; open(back: () => void): void };
   /** Le profil d'un ami, son « Retour » vers `back` (Activité récente) ; sans lui, Mes amis. */
@@ -897,14 +901,15 @@ export function createFriendsMenu(host: FriendsMenuHost): FriendsMenu {
     after();
   }
 
-  // ---------- Pare-feu de Windows (après une mise à jour) ----------
+  // ---------- Pare-feu de Windows (après une mise à jour, ou règle manquante) ----------
 
   /**
-   * Ouvert d'office au démarrage qui suit une mise à jour, quand une règle reste à reposer et que la
-   * réparation automatique n'a pas pu le faire : ce qui manque, pourquoi, et l'autorisation de
+   * Ouvert d'office au démarrage qui suit une mise à jour, ou à tout démarrage où la règle de Cyber
+   * Pinball manque (firewallScreenAtStart), quand la réparation automatique n'a pas pu la reposer :
+   * ce qui manque, pourquoi, et l'autorisation de
    * Windows, sélectionnée d'office. Une fois tout en ordre, l'écran le dit et ne propose plus que Retour.
    */
-  function openFirewall(up: () => void = back): void {
+  function openFirewall(up: () => void = back, why: FirewallScreenReason = 'update'): void {
     const build = (): Built => {
       const problems = firewallProblems(host.firewall.state(), host.firewall.vpxState());
       const rows: Row[] = problems.length
@@ -916,7 +921,10 @@ export function createFriendsMenu(host: FriendsMenuHost): FriendsMenu {
       return {
         heading: t('Pare-feu de Windows'),
         icon: 'lock',
-        lead: t('Vérifié après la mise à jour : une règle du pare-feu de Windows est à reposer. Windows demande son autorisation une seule fois ; ensuite, Cyber Pinball la repose de lui-même à chaque démarrage.'),
+        lead:
+          why === 'start'
+            ? t('Aucune règle du pare-feu de Windows ne couvre cette copie de Cyber Pinball : Windows te demande l’accès au réseau à chaque démarrage. Autorise-la ici une seule fois ; ensuite, Cyber Pinball repose sa règle de lui-même.')
+            : t('Vérifié après la mise à jour : une règle du pare-feu de Windows est à reposer. Windows demande son autorisation une seule fois ; ensuite, Cyber Pinball la repose de lui-même à chaque démarrage.'),
         sections: [...flashSections(), { rows: repair ? [...rows, repair] : rows }],
         actions,
         back: up,

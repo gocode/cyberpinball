@@ -383,7 +383,8 @@ Section "Uninstall"
     ${WordFind} "$2" "$INSTDIR\${EXE}" "E#" $3
     ${If} $1 == "0"
     ${AndIfNot} ${Errors}
-      StrCpy $4 'netsh advfirewall firewall delete rule name="Cyber Pinball"'
+      ; Seulement la règle de cet exécutable : celle d'une autre copie de Cyber Pinball reste.
+      StrCpy $4 'netsh advfirewall firewall delete rule name="Cyber Pinball" program="$INSTDIR\${EXE}"'
     ${EndIf}
     nsExec::ExecToStack '"$SYSDIR\netsh.exe" advfirewall firewall show rule name="Cyber Pinball VPX" verbose'
     Pop $1
@@ -835,7 +836,7 @@ Section "$(L_NOM_PAREFEU)" SEC_PAREFEU
     Return
   ${EndIf}
   DetailPrint "$(L_PAREFEU_DEMANDE)"
-  ExecShellWait "runas" "$SYSDIR\cmd.exe" '/d /c netsh advfirewall firewall delete rule name="Cyber Pinball" >nul 2>&1 & netsh advfirewall firewall delete rule name="all" dir=in program="$Racine\app\${EXE}" >nul 2>&1 & netsh advfirewall firewall add rule name="Cyber Pinball" dir=in action=allow program="$Racine\app\${EXE}" enable=yes profile=any & netsh advfirewall firewall delete rule name="Cyber Pinball VPX" >nul 2>&1 & netsh advfirewall firewall add rule name="Cyber Pinball VPX" dir=in action=block program="$Racine\${VPX_PAREFEU_REEL}" enable=yes profile=any & netsh advfirewall firewall add rule name="Cyber Pinball VPX" dir=in action=block program="$Racine\${VPX_PAREFEU_JONCTION}" enable=yes profile=any' SW_HIDE
+  ExecShellWait "runas" "$SYSDIR\cmd.exe" '/d /c netsh advfirewall firewall delete rule name="all" dir=in program="$Racine\app\${EXE}" >nul 2>&1 & netsh advfirewall firewall add rule name="Cyber Pinball" dir=in action=allow program="$Racine\app\${EXE}" enable=yes profile=any & netsh advfirewall firewall delete rule name="Cyber Pinball VPX" >nul 2>&1 & netsh advfirewall firewall add rule name="Cyber Pinball VPX" dir=in action=block program="$Racine\${VPX_PAREFEU_REEL}" enable=yes profile=any & netsh advfirewall firewall add rule name="Cyber Pinball VPX" dir=in action=block program="$Racine\${VPX_PAREFEU_JONCTION}" enable=yes profile=any' SW_HIDE
   Call RegleParefeuPresente
   WriteINIStr "$Racine\app\installation.ini" "installation" "pare_feu" "$0"
   ${If} $0 == "1"

@@ -77,7 +77,7 @@ export interface RemoteTimeline {
   first?: boolean;
   last?: boolean;
   unread?: boolean;
-  badges?: { text: string; kind: 'new' | 'beta' }[];
+  badges?: { text: string; kind: 'new' | 'beta' | 'opening' }[];
   reacts?: { faces: string; total: number; mine?: boolean; label: string };
   image?: string;
 }

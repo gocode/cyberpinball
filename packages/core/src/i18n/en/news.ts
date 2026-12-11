@@ -2,6 +2,45 @@
 // app/src/news-menu.ts). Clé : le texte français. Les noms déjà traduits ailleurs (Nouveautés,
 // Parties en direct, Groupes privés, Retours et propositions…) ne sont pas répétés ici.
 export const messages: Record<string, string> = {
+  // Le Catalogue des créateurs, en pré-ouverture (10/12/2026)
+  'PRÉ-OUVERTURE': 'OPENING SOON',
+  'Le Catalogue des créateurs': 'The Creators’ Catalog',
+  'Les premiers créateurs s’installent en ce moment. Chaque création arrive avec le nom de son auteur et ses aperçus ; chaque fichier est vérifié avant d’être installé.':
+    'The first creators are settling in right now. Each creation comes with its author’s name and previews; every file is checked before it is installed.',
+  'Les créateurs y publieront eux-mêmes leurs tables, PuP-Packs et médias, prêts à installer en un geste.': 'Creators will publish their own tables, PuP-Packs and media there, ready to install in one step.',
+  // Accueil de l'écran d'attente (catalogue-attente.ts) : la ligne de la nouveauté et sa suite.
+  'Les créateurs y publieront eux-mêmes leurs tables, PuP-Packs et médias, prêts à installer en un geste. Les premiers s’installent en ce moment.':
+    'Creators will publish their own tables, PuP-Packs and media there, ready to install in one step. The first ones are settling in right now.',
+  'Une table déjà sur ta borne pourra recevoir le fronton ou le PuP-Pack de son auteur, sur la bonne version.': 'A table already on your cabinet will be able to get its author’s backglass or PuP-Pack, for the right version.',
+  'Le Catalogue n’est pas encore ouvert : demande à être prévenu le jour de l’ouverture. Tu es créateur ? Demande ton accès.': 'The Catalog isn’t open yet: ask to be told on opening day. Are you a creator? Ask for access.',
+  'Nouveautés › Le Catalogue des créateurs': 'What’s new › The Creators’ Catalog',
+  // Écran d'attente du Catalogue (app/src/catalogue-attente.ts)
+  'Tu seras prévenu à l’ouverture': 'You’ll be told when it opens',
+  'Une notification sur la borne le jour où le Catalogue ouvre · Valider pour ne plus être prévenu': 'A notification on the cabinet the day the Catalog opens · Confirm to stop it',
+  'Me prévenir à l’ouverture': 'Tell me when it opens',
+  'Une notification sur la borne le jour où le Catalogue ouvre': 'A notification on the cabinet the day the Catalog opens',
+  'Tu es créateur ? Demande ton accès': 'Are you a creator? Ask for access',
+  'Tables, PuP-Packs, médias : les premiers créateurs s’installent sur invitation': 'Tables, PuP-Packs, media: the first creators are settling in by invitation',
+  'Bientôt : en pré-ouverture': 'Coming soon: opening soon to everyone',
+  'Ce qui arrive': 'What’s coming',
+  'Les créations, publiées par leurs auteurs': 'Creations, published by their authors',
+  'Leur nom, leurs aperçus, et chaque fichier vérifié avant d’être installé': 'Their name, their previews, and every file checked before it is installed',
+  'Une partie pour une table que tu as déjà': 'A part for a table you already have',
+  'Le fronton ou le PuP-Pack de l’auteur, sur la bonne version de ta table': 'The author’s backglass or PuP-Pack, for the right version of your table',
+  'Réagir et remercier les créateurs': 'React and thank the creators',
+  'Réactions, commentaires, et leur lien de soutien quand ils en ont un': 'Reactions, comments, and their support link when they have one',
+  'Écrire à l’équipe': 'Write to the team',
+  'Retours et propositions : dis ce que tu crées et où le trouver': 'Feedback and ideas: say what you create and where to find it',
+  'Retours et propositions est indisponible sur cette borne': 'Feedback and ideas is unavailable on this cabinet',
+  'Tu es créateur ?': 'Are you a creator?',
+  'Le Catalogue des créateurs · pré-ouverture': 'The Creators’ Catalog · opening soon',
+  'Avant l’ouverture, quelques créateurs y publient leurs créations, sur invitation. Écris-nous ce que tu crées : on te répond avec ta clé d’accès.':
+    'Before it opens, a few creators publish their work there by invitation. Write to us about what you create: we’ll reply with your access key.',
+  'Ce que tu garderas': 'What stays yours',
+  'Tes fichiers restent chez toi': 'Your files stay with you',
+  'Le Catalogue garde leur adresse et de quoi vérifier qu’ils n’ont pas changé': 'The Catalog keeps their address and what it needs to check they haven’t changed',
+  'Tu choisis ce qui s’installe': 'You choose what gets installed',
+  'Partie par partie : téléchargement automatique, ou depuis ta page': 'Part by part: automatic download, or from your page',
   // Jeux de Feraswheel (10/12/2026)
   'Six jeux de Feraswheel à la roue': 'Six Feraswheel games on the wheel',
   'Des jeux gratuits d’itch.io, pensés pour une borne : ils se jouent avec ses boutons.': 'Free itch.io games made for a cabinet: they play with its buttons.',
@@ -133,14 +172,7 @@ export const messages: Record<string, string> = {
   'Calibre tes lunettes aux boutons de la borne, un œil fermé à chaque fois : moins d’images fantômes, des couleurs plus justes.':
     'Calibrate your glasses with the cabinet buttons, one eye closed each time: less ghosting, truer colours.',
   'Menu système › Ma borne › Réalité virtuelle et vision 3D › Lunettes 3D': 'System menu › My cabinet › Virtual reality and 3D vision › 3D glasses',
-
   'Les tables du jour': 'Tables of the day',
-  'Les tables les plus jouées aujourd’hui, le record du jour et le joueur juste devant toi.': 'The most played tables today, the record of the day and the player just ahead of you.',
-  'Dans le monde, ton pays ou entre amis : chaque table montre son record du jour, ta place et ce qu’il te manque. Valider lance la table.': 'Worldwide, in your country or among friends: each table shows its record of the day, your place and what you are missing. Confirm launches the table.',
-  'La fiche d’une table dit qui battre, qui y joue en ce moment, et regroupe les parties à plusieurs dans « Jouer ensemble… ». Sans vidéo de chargement, l’objectif s’affiche aussi au lancement.':
-    'A table’s page says who to beat and who is playing it right now, and groups multiplayer games under “Play together…”. Without a loading video, the goal also shows at launch.',
-  'Arène › Du jour': 'Arena › Daily',
-
 
   // app/src/news-menu.ts : l'écran
   'Les grandes nouveautés de Cyber Pinball, une ligne chacune': 'The big new things in Cyber Pinball, one line each',

@@ -195,7 +195,11 @@ test('nouveautés, écran : la date une fois par jour, « Nouveau » sur ce qui 
 
 test('nouveautés, écran : une nouveauté agrandie, « Essayer » qui mène à sa fonction ou dit pourquoi pas', () => {
   setLanguage('fr');
-  const { menu, did, shown } = newsScreen(tmp(), (r) => (r.kind === 'community' ? { gone: 'Indisponible : partage désactivé (Partage et réseau)' } : { run: () => undefined }));
+  // La porte fermée : celle de la première nouveauté qui ne mène pas au Menu système, quelle qu'elle soit
+  // (la liste change à chaque version : le test ne doit pas dépendre d'une sorte de nouveauté en particulier).
+  const c = NEWS.findIndex((n) => n.reach.kind !== 'system');
+  const closedReach = JSON.stringify(NEWS[c]!.reach);
+  const { menu, did, shown } = newsScreen(tmp(), (r) => (JSON.stringify(r) === closedReach ? { gone: 'Indisponible : partage désactivé (Partage et réseau)' } : { run: () => undefined }));
   menu.open();
   const i = NEWS.findIndex((n) => n.reach.kind === 'system');
   shown().actions[i]!.run();
@@ -208,7 +212,6 @@ test('nouveautés, écran : une nouveauté agrandie, « Essayer » qui mène à 
   assert.equal(did.at(-1), `essayer ${JSON.stringify(NEWS[i]!.reach)}`);
   assert.equal(shown().heading, NEWS[i]!.title, '« Retour » de la fonction : la nouveauté');
   // Une porte fermée : « Essayer » grisé, sa raison dessous, et rien ne s'ouvre.
-  const c = NEWS.findIndex((n) => n.reach.kind === 'community');
   menu.open();
   shown().actions[c]!.run();
   const closed = shown();

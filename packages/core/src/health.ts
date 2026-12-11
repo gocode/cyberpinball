@@ -319,6 +319,7 @@ export const PUP_HEALTH_FINDINGS = [
   'pupOptionUnsuited',
   'pupNoScreens',
   'pupHidesDmd',
+  'pupDmdFrontUndo',
   'pupDmdInBackglass',
   'pupDmdBackToBackglass',
   'pupFileNames',

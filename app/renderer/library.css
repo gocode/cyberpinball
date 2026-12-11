@@ -5674,6 +5674,12 @@ body.mouse .lib-row.news-item.pick:not(.selected):hover .news-block {
   color: var(--void);
 }
 
+/* Une fonction annoncée, pas encore ouverte à tous (le Catalogue des créateurs) : même badge, en ambre. */
+.news-badge.opening {
+  background: var(--warning);
+  color: var(--void);
+}
+
 /* Les réactions en bref, à la ligne sous l'aperçu et le texte, au début du bloc comme sous un message ;
    bordées de bleu quand j'ai réagi (comme ma tuile). */
 .news-reacts {

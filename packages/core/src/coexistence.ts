@@ -58,6 +58,14 @@ export const GAME_INTRUDERS: { name: string; processes: string[] }[] = [
 const CLASSIC_GAME_PROGRAMS = ['PinUP Player', 'dmdext', 'B2S Server'];
 
 /**
+ * Les programmes qu'une table lance elle-même hors de VPX, par objet COM (CreateObject), donc hors de l'objet tâche d'un
+ * rendu sur le bureau caché : le lecteur des PuP-Packs, dmdext, le serveur B2S. Un aperçu du cadrage ferme, par leur
+ * numéro, ceux apparus pendant son essai (framing-preview.ts) : 11/12/2026, PinUP Player lancé par DCOM par un aperçu
+ * jouait le pack pendant la partie suivante.
+ */
+export const TABLE_SPAWNED_PROCESSES: string[] = CLASSIC_GAME_PROGRAMS.flatMap((name) => GAME_INTRUDERS.find((p) => p.name === name)?.processes ?? []);
+
+/**
  * Les programmes de GAME_INTRUDERS ouverts, d'après les noms des processus en cours (noms affichés, sans doublon).
  * `classic` : la partie se joue avec un autre VPX, qui lance lui-même ceux de CLASSIC_GAME_PROGRAMS.
  */

@@ -194,6 +194,8 @@ export interface HiddenDmdLaunch {
   dataDir: string;
   /** Table Stern Spike (VPinSPA) : son DMD est la fenêtre du contrôleur, les autres DMD sont rangés (spaExtraDmdWindows). */
   spa?: boolean;
+  /** Un PuP-Pack dessine dans la fenêtre du DMD pendant la partie (pupInDmdWindow) : elle reste à sa place. */
+  pupInDmdWindow?: boolean;
 }
 
 /** Le menu ouvert, vu du téléphone. */
@@ -859,6 +861,8 @@ export function createInGameMenu(opts: {
     if (g.spa) return parkSpaExtraDmds(g.pid, g.table.id, g.displays.map((d) => d.bounds));
     const place = dmdPlaceOf(readDmdPlaces(g.dataDir), g.cabinet.id, g.table.id);
     if (!place?.hidden || !menuScreens(g.cabinet, g.displays).some((s) => s.fingerprint === place.screen)) return;
+    // Le pack dessine dans cette fenêtre (écran 5 ou 1) : la ranger hors des écrans l'éteindrait (brentgl, #22).
+    if (g.pupInDmdWindow) return void opts.log(`Position du DMD (${g.table.id}) : masqué, mais un PuP-Pack dessine dans la fenêtre du DMD : elle reste à sa place.`); // i18n-ignore : journal
     const started = Date.now();
     const desktop = g.displays.map((d) => d.bounds);
     const pid = g.pid;
