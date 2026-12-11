@@ -39,6 +39,7 @@ import {
   vpxFirewallState,
   type FirewallRuleInfo,
 } from '../firewall';
+import { appFirewallDetail, firewallStateText } from '../firewall-profile';
 import { newSocialState } from '../social';
 import { frontendSource } from './frontend-source';
 import { fakeFriendDownloads, fakeLiveGames, fakeMenuLibrary } from './doublures';
@@ -128,6 +129,39 @@ test('lecture par programme : une règle bloquante de l’invite de Windows n’
   assert.match(firewallProblems('blocked', undefined)[0]!.reason, /invite « Autoriser l’accès » est restée sans réponse/);
 });
 
+test('profil du réseau actif : l’autorisation du réseau en cours suffit, « partiel » veut dire « autorisé ailleurs »', () => {
+  const read = (rules: FirewallRuleInfo[], activeProfile?: number) => ({ rules, vpxRules: 0, ...(activeProfile ? { activeProfile } : {}) });
+  // Issue 20 : les règles de l'invite de Windows sur le seul profil Public, réseau public.
+  assert.equal(appFirewallState(read(queryUser(4, false), 4), EXE), 'allowed', 'public autorisé, réseau public');
+  assert.equal(appFirewallState(read(queryUser(4, false), 2), EXE), 'partial', 'public autorisé, réseau privé : ailleurs seulement');
+  assert.equal(appFirewallState(read(queryUser(2, false), 2), EXE), 'allowed', 'privé autorisé, réseau privé : le domaine n’est pas exigé');
+  assert.equal(appFirewallState(read([], 2), EXE), 'missing');
+  // Une règle bloquante ne compte que sur les profils qu'elle couvre.
+  assert.equal(appFirewallState(read([...queryUser(4, true), ...queryUser(2, false)], 2), EXE), 'allowed', 'blocage sur public, réseau privé autorisé');
+  assert.equal(appFirewallState(read([...queryUser(4, true), ...queryUser(2, false)], 4), EXE), 'blocked', 'blocage sur le réseau actif');
+  assert.equal(appFirewallState(read([rule({ program: EXE, profiles: 7, allow: false, block: true }), rule({ program: EXE })], 4), EXE), 'blocked', 'le blocage l’emporte sur l’autorisation du même profil');
+  // Profil illisible : privé et public exigés, pas le domaine ; un blocage compte partout.
+  assert.equal(appFirewallState(read(queryUser(6, false)), EXE), 'allowed', 'privé + public, sans domaine');
+  assert.equal(appFirewallState(read(queryUser(4, false)), EXE), 'partial');
+  assert.equal(appFirewallState(read([...queryUser(1, true), ...queryUser(6, false)]), EXE), 'blocked');
+  // Le profil lu par PowerShell : NetworkCategory 0 public, 1 privé, 2 domaine ; illisible (null) : rien.
+  const json = (net: unknown) => JSON.stringify({ rules: [], vpx: 0, net });
+  assert.deepEqual([0, 1, 2].map((n) => readFirewallRules(json(n), 0)!.activeProfile), [4, 2, 1]);
+  assert.equal(readFirewallRules(json(null), 0)!.activeProfile, undefined);
+  // Le script lit le profil de la carte qui porte l'adresse du QR, sans rien changer.
+  const script = firewallReadScript([EXE], '192.168.1.20');
+  assert.match(script, /Get-NetIPAddress -IPAddress '192\.168\.1\.20'/);
+  assert.match(script, /Get-NetConnectionProfile -InterfaceIndex/);
+  assert.match(script, /net = \$n/);
+  assert.doesNotMatch(script, /Remove-|New-|Set-|netsh/);
+  assert.doesNotMatch(firewallReadScript([EXE]), /Get-NetIPAddress/, 'sans adresse : pas de profil à chercher');
+  // La phrase dit l'état réel et le profil.
+  const d = appFirewallDetail(read(queryUser(4, false), 2), EXE);
+  assert.match(firewallStateText(d), /autorisé que sur le réseau public, ton réseau est privé/);
+  assert.equal(firewallStateText(appFirewallDetail(read(queryUser(4, false), 4), EXE)), '');
+  assert.match(firewallStateText(appFirewallDetail(read(queryUser(4, true), 4), EXE)), /bloque Cyber Pinball sur ton réseau \(public\)/);
+});
+
 /** Le script d'un `-File` (lu pendant que la commande tourne : retiré ensuite). */
 const scriptOf = (args: readonly string[]) => fs.readFileSync(args[args.indexOf('-File') + 1]!, 'utf8');
 
@@ -175,7 +209,7 @@ test('la pose retire toute règle d’entrée sur l’exécutable, et la tâche 
 });
 
 test('les scripts PowerShell sont syntaxiquement valides (analysés, jamais exécutés)', { skip: process.platform !== 'win32' }, () => {
-  const scripts = [firewallReadScript([EXE, VPX_REAL]), firewallSetupScript({ exe: EXE, vpxDir: 'D:\\CyberPinball\\emulators\\vpx' })];
+  const scripts = [firewallReadScript([EXE, VPX_REAL]), firewallReadScript([EXE, VPX_REAL], '192.168.1.20'), firewallSetupScript({ exe: EXE, vpxDir: 'D:\\CyberPinball\\emulators\\vpx' })];
   for (const script of scripts) {
     const check = `$e = $null; [void][System.Management.Automation.Language.Parser]::ParseInput([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('${Buffer.from(script, 'utf16le').toString('base64')}')), [ref]$null, [ref]$e); if ($e.Count) { $e | ForEach-Object { $_.Message }; exit 1 }`;
     const r = spawnSync(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', check], { encoding: 'utf8', windowsHide: true });
@@ -276,8 +310,8 @@ test('l’installeur ne retire que la règle de son exécutable, jamais celle d�
  * Aucune commande ne part vers le vrai système ; toute commande qui modifierait le pare-feu sans
  * élévation fait échouer le test.
  */
-function fakeMachine(start: { rules: FirewallRuleInfo[]; task: boolean; cancel?: boolean; oldTask?: boolean }) {
-  const machine = { rules: [...start.rules], task: start.task || Boolean(start.oldTask), commands: [] as string[], elevations: 0 };
+function fakeMachine(start: { net?: number; rules: FirewallRuleInfo[]; task: boolean; cancel?: boolean; oldTask?: boolean }) {
+  const machine = { net: start.net, rules: [...start.rules], task: start.task || Boolean(start.oldTask), commands: [] as string[], elevations: 0 };
   // Le script de la tâche dans ProgramData (ici un dossier d'essai) : là pour une tâche du modèle
   // actuel, absent pour une tâche d'avant le 19/11/2026 (script encodé dans ses arguments).
   const repairScript = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cp-pare-feu-programdata-')), FIREWALL_REPAIR_FILE);
@@ -296,7 +330,7 @@ function fakeMachine(start: { rules: FirewallRuleInfo[]; task: boolean; cancel?:
       assert.match(script.slice(1), /^\$t = @\(/, 'seule la lecture passe sans élévation');
       const wanted = [...script.matchAll(/'([^']+\.exe)'/gi)].map((m) => m[1]!.toLowerCase());
       const rules = machine.rules.filter((r) => wanted.includes(r.program.toLowerCase()));
-      return { status: 0, stdout: JSON.stringify({ rules: rules.map((r) => ({ p: r.program, n: r.name, d: r.inbound ? 1 : 2, a: r.block ? 4 : 2, e: r.enabled ? 1 : 2, f: r.profiles === 7 ? 0 : r.profiles })), vpx: machine.rules.filter((r) => r.name === VPX_FIREWALL_RULE).length }), stderr: '' };
+      return { status: 0, stdout: JSON.stringify({ rules: rules.map((r) => ({ p: r.program, n: r.name, d: r.inbound ? 1 : 2, a: r.block ? 4 : 2, e: r.enabled ? 1 : 2, f: r.profiles === 7 ? 0 : r.profiles })), vpx: machine.rules.filter((r) => r.name === VPX_FIREWALL_RULE).length, net: machine.net ?? null }), stderr: '' };
     }
     if (base === 'powershell.exe' && args.includes('-Command')) {
       // L'élévation : Start-Process -Verb RunAs sur le script de pose écrit à côté.
@@ -472,4 +506,47 @@ test('l’application vérifie les règles à chaque démarrage et juste après 
   assert.match(nsi, /netsh advfirewall firewall delete rule name="all" dir=in program="\$Racine\\app\\\$\{EXE\}" >nul 2>&1 & netsh advfirewall firewall add rule name="Cyber Pinball"/);
   const uninstall = nsi.slice(nsi.indexOf('Section "Uninstall"'), nsi.indexOf('SectionEnd', nsi.indexOf('Section "Uninstall"')));
   assert.match(uninstall, new RegExp(`schtasks /delete /tn "${FIREWALL_REPAIR_TASK}" /f & rmdir /s /q "%ProgramData%\\\\${FIREWALL_REPAIR_DIR}"`), 'la tâche et son script');
+});
+
+test('règles de l’invite sur le seul profil Public : autorisé sur un réseau public, partiel (et dit) sur un réseau privé, relu sans relance', async () => {
+  const ruleOn = (net: number) => {
+    const { machine, run, repairScript } = fakeMachine({ rules: queryUser(4, false), task: false, net });
+    const asked: string[] = [];
+    const wrapped = async (file: string, args: string[]) => {
+      const r = await run(file, args);
+      if (args.includes('-File')) asked.push(fs.readFileSync(args[args.indexOf('-File') + 1]!, 'utf8'));
+      return r;
+    };
+    const firewall = createFirewallRule({ exe: EXE, simulated: false, lan: () => '192.168.68.54', run: wrapped, wait: async () => undefined, repairScript }) as Rule & { detail(): object | undefined };
+    return { machine, firewall, asked };
+  };
+  const pub = ruleOn(0);
+  assert.equal(await pub.firewall.check(), 'allowed', 'réseau public, règle sur Public');
+  assert.match(pub.asked[0]!, /Get-NetIPAddress -IPAddress '192\.168\.68\.54'/, 'le profil est lu pour la carte du QR');
+  const priv = ruleOn(1);
+  assert.equal(await priv.firewall.check(), 'partial', 'réseau privé, règle sur Public seulement');
+  assert.match(firewallStateText(priv.firewall.detail() as never), /autorisé que sur le réseau public, ton réseau est privé/);
+  // Une règle posée à la main dans Windows : l'état change à la relecture, sans nouvelle instance.
+  priv.machine.rules = [...priv.machine.rules, ...queryUser(2, false)];
+  assert.equal(await priv.firewall.check(), 'allowed');
+});
+
+test('« Autoriser » : l’état de VPX et celui de l’application sont jugés à part, la vraie cause est dite', async () => {
+  const { machine, run, repairScript } = fakeMachine({ rules: queryUser(4, true), task: false });
+  // VPX est ailleurs que là où la règle est posée : sa règle ne sera jamais « closed ».
+  const firewall = createFirewallRule({ exe: EXE, simulated: false, vpx: () => [VPX_REAL, 'D:\\Autre\\VPinballX.exe'], run, wait: async () => undefined, repairScript }) as Rule;
+  const r = (await firewall.allow()) as { error?: string };
+  assert.equal(machine.elevations, 1);
+  assert.equal(firewall.state(), 'allowed', 'l’application est bien autorisée');
+  assert.match(r.error ?? '', /Cyber Pinball est autorisé, mais la règle qui ferme VPX/, 'la cause : VPX, pas l’application');
+  // Application encore bloquée après l'autorisation (règle de groupe, par exemple) : la raison réelle.
+  const stuck = fakeMachine({ rules: queryUser(4, true), task: false });
+  const wrapped = async (file: string, args: string[]) => {
+    const out = await stuck.run(file, args);
+    if (args.includes('-Command')) stuck.machine.rules = queryUser(4, true);
+    return out;
+  };
+  const f2 = createFirewallRule({ exe: EXE, simulated: false, lan: () => '192.168.68.54', run: wrapped, wait: async () => undefined, repairScript: stuck.repairScript }) as Rule;
+  const r2 = (await f2.allow()) as { error?: string };
+  assert.match(r2.error ?? '', /bloque Cyber Pinball/, 'la raison réelle du refus');
 });

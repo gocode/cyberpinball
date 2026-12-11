@@ -94,6 +94,7 @@ import { NOT_A_PLAYLIST, pupScriptCalls } from './pup-medias-absents';
 import { addCaptureWatch, backgroundTriggers, captureBlock, captureSettings, captureWatchLines, readCaptures, sameCapture, type CaptureBlocker } from './pupcapture';
 import { buildScriptPatch, ownCapture, readScriptPatch, scriptPatchState, type ScriptPatchState } from './scriptpatch';
 import { applyCompatFixes, compatFixesApplicable, compatFixesApplied, compatFixesForStop, compatFixesFound, compatFixesFromLog, vpmInitCallCount, vrRoomFlags, type CompatFix } from './scriptcompat';
+import { romAncestors } from './romfamily';
 import { aliasComment, aliasFor, historicAlias, IMPORTED_ALIAS_COMMENT, loadedRoms, neighbourRom, neighbourWarning, readTableAliases, romFamilyOf, tableAliasFile, withAlias, withoutAlias } from './romalias';
 import { colorProblems, tablePac } from './dmdcolors';
 import { altsoundCrash, altsoundOffPath, altsoundPackOf } from './altsoundpack';
@@ -159,6 +160,7 @@ export const FINDING_CODES = [
   'romAlias',
   'romAliasHistoric',
   'romAliasObsolete',
+  'romCloneParent',
   'romStartFailed',
   'dmdFolderMissing',
   'dmdVideosHeavy',
@@ -3981,11 +3983,37 @@ function checkRomFiles(folder: string, roms: string[], library: string | undefin
     });
   }
 
+  /**
+   * A clone (xsandosa, tz_94h…) holds only the chips that differ from its parent: PinMAME looks for the rest in the
+   * parent's zip, and the parent's own, in the same folder. Without them it does not start (brentgl, 10/12/2026).
+   */
+  const cloneParents = (loaded: string): Finding[] => {
+    const lacking = romAncestors(loaded).filter((p) => !here(p));
+    if (!lacking.length) return [];
+    const ops = lacking.flatMap(linkOp);
+    const list = formatList(lacking);
+    return [
+      {
+        code: 'romCloneParent',
+        severity: ops.length ? 'error' : 'warning',
+        rom: loaded,
+        title: t('ROM clone « {rom} » sans sa parente « {parent} »', { rom: loaded, parent: lacking[0]! }),
+        detail: [
+          t('{rom} est un clone : son zip ne contient que les puces qui le distinguent de {list}, que PinMAME cherche dans pinmame\\roms. Sans elle, la table ne démarre pas.', { rom: loaded, list }),
+          ops.length ? '' : t('Elle n’est pas dans la bibliothèque : ajoute-la (dossier d’import, puis « Ajouter une table »). Si tu as déjà fondu ses fichiers dans {rom}.zip, ignore cet avis.', { rom: loaded }),
+        ]
+          .filter(Boolean)
+          .join(' '),
+        fix: ops.length ? { label: t('Lier {list} de la bibliothèque dans pinmame\\roms', { list }), ops } : undefined,
+      },
+    ];
+  };
+
   const found = roms.map(here).find(Boolean);
   if (found) {
     const nested = checkRomNested(folder, path.join(romsDir, found), library);
     if (nested) return [...findings, nested];
-    return [...findings, ...(library ? checkRomCopy(path.join(romsDir, found), library) : [])];
+    return [...findings, ...cloneParents(found.replace(/\.zip$/i, '')), ...(library ? checkRomCopy(path.join(romsDir, found), library) : [])];
   }
   const rom = roms[0]!;
 
@@ -4036,7 +4064,7 @@ function checkRomFiles(folder: string, roms: string[], library: string | undefin
           }),
         });
       }
-      return findings;
+      return [...findings, ...cloneParents(alias.rom)];
     }
     const ops = linkOp(alias.rom);
     findings.push(

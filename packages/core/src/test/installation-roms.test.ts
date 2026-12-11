@@ -74,9 +74,9 @@ test('ROM : tous les dossiers du rompath de VPinMAME sont lus, pas seulement le 
   const first = path.join(s.root, 'Roms A');
   const second = path.join(s.root, 'Roms B');
   fs.mkdirSync(first, { recursive: true });
-  const zip = romZip(path.join(second, 'mm_109c.zip'));
+  const zip = romZip(path.join(second, 'mm_10.zip'));
   for (const roms of [`${first};${second}`, [first, second]]) {
-    const { reports } = companions(s, [vpx], () => pinmame('mm_109c'), { roms });
+    const { reports } = companions(s, [vpx], () => pinmame('mm_10'), { roms });
     assert.deepEqual(rom(reports[0]!), [zip], String(roms));
     assert.deepEqual(reports[0]!.missing, []);
   }
@@ -91,7 +91,7 @@ test('ROM : tous les dossiers du rompath de VPinMAME sont lus, pas seulement le 
   assert.deepEqual(hints.roms, [first, path.join(s.vpm, 'roms'), second]);
   assert.equal(hints.pinmame, s.vpm);
   assert.equal(hints.nvram, path.join(s.vpm, 'nvram'));
-  const { reports } = companions(s, [vpx], () => pinmame('mm_109c'), hints);
+  const { reports } = companions(s, [vpx], () => pinmame('mm_10'), hints);
   assert.deepEqual(rom(reports[0]!), [zip]);
   // Valeur par défaut d'une clé, quelle que soit la langue de Windows.
   assert.equal(registryDefaultValue('\r\nHKEY_CLASSES_ROOT\\VPinMAME.Controller\\CLSID\r\n    (par défaut)    REG_SZ    {F389C8B7-144F-4C63-A2E3-246D168F9D39}\r\n'), '{F389C8B7-144F-4C63-A2E3-246D168F9D39}');
@@ -234,4 +234,91 @@ test('ROM introuvable : le plan dit où elle a été cherchée, la fiche de la t
   assert.equal((p2.tables[0]!.info.CyberPinball as { RomSearch?: unknown } | undefined)?.RomSearch, undefined);
   applyImport(p2.tables[0]!, { trashDir: path.join(s.root, 'trash2'), cleanupRoots: [] });
   assert.equal((readInfo(p2.tables[0]!.infoFile).CyberPinball as { RomSearch?: unknown } | undefined)?.RomSearch, undefined);
+});
+
+test('ROM : deux tables qui partagent la ROM d’un alias (Predator, WaynesWorld) gardent chacune leur alias', () => {
+  const s = setup();
+  const a = write(path.join(s.tables, 'Predator (Original 2020).vpx'));
+  const b = write(path.join(s.tables, 'Predator VR (Original 2021).vpx'));
+  write(path.join(s.vpm, 'VPMAlias.txt'), 'Predator,blakpyra\r\nWaynesWorld,radcl_l1c\r\n');
+  romZip(path.join(s.vpm, 'roms', 'blakpyra.zip'));
+  const scripts = new Map([
+    [a.toLowerCase(), pinmame('Predator')],
+    [b.toLowerCase(), pinmame('Predator')],
+  ]);
+  const { sources, reports } = companions(s, [a, b], (v) => scripts.get(v.toLowerCase()));
+  const p = plan(s, sources, reports, scripts);
+  assert.equal(p.tables.length, 2);
+  for (const tp of p.tables) {
+    assert.deepEqual(tp.romAliases, [{ alias: 'Predator', rom: 'blakpyra' }], tp.title);
+    assert.ok(p.roms.some((r) => r.name === 'blakpyra.zip' && r.links.some((l) => l.folder === tp.folder)), `ROM liée dans ${tp.title}`);
+  }
+});
+
+test('ROM : un clone arrive avec sa parente (xsandosa + xsandos), partagée par deux tables (hook_501, hook_401)', () => {
+  const s = setup();
+  const xs = write(path.join(s.tables, 'X\'s & O\'s (Bally 1984).vpx'));
+  const h1 = write(path.join(s.tables, 'Hook (Data East 1992).vpx'));
+  const h2 = write(path.join(s.tables, 'Hook Mod (Data East 1992).vpx'));
+  const zips = ['xsandosa', 'xsandos', 'hook_501', 'hook_401', 'hook_408'].map((n) => romZip(path.join(s.vpm, 'roms', `${n}.zip`), `${n}.bin`));
+  assert.equal(zips.length, 5);
+  const scripts = new Map([
+    [xs.toLowerCase(), pinmame('xsandosa')],
+    [h1.toLowerCase(), pinmame('hook_501')],
+    [h2.toLowerCase(), pinmame('hook_401')],
+  ]);
+  const { sources, reports } = companions(s, [xs, h1, h2], (v) => scripts.get(v.toLowerCase()));
+  assert.deepEqual(reports.flatMap((r) => r.missing), []);
+  const p = plan(s, sources, reports, scripts);
+  assert.deepEqual(p.roms.map((r) => r.name).sort(), ['hook_401.zip', 'hook_408.zip', 'hook_501.zip', 'xsandos.zip', 'xsandosa.zip']);
+  const folderOf = (title: string) => p.tables.find((tp) => tp.title.startsWith(title) || tp.folder.includes(title))?.folder ?? assert.fail(title + ' : ' + p.tables.map((tp) => tp.title + ' | ' + tp.folder).join(' ; '));
+  const linkedIn = (folder: string) => p.roms.filter((r) => r.links.some((l) => l.folder === folder)).map((r) => r.name).sort();
+  assert.deepEqual(linkedIn(folderOf('X')), ['xsandos.zip', 'xsandosa.zip']);
+  assert.deepEqual(linkedIn(folderOf('Hook (')), ['hook_408.zip', 'hook_501.zip']);
+  assert.deepEqual(linkedIn(folderOf('Hook Mod')), ['hook_401.zip', 'hook_408.zip'], 'la parente est liée dans chaque table qui la demande');
+  for (const tp of p.tables) assert.ok(!tp.warnings.some((w) => w.includes('clone')), tp.warnings.join('\n'));
+});
+
+test('ROM : clone dont la parente est introuvable, le plan et le rapport le disent', () => {
+  const s = setup();
+  const xs = write(path.join(s.tables, 'X\'s & O\'s (Bally 1984).vpx'));
+  romZip(path.join(s.vpm, 'roms', 'xsandosa.zip'), 'xsandosa.bin');
+  const scripts = new Map([[xs.toLowerCase(), pinmame('xsandosa')]]);
+  const { sources, reports } = companions(s, [xs], (v) => scripts.get(v.toLowerCase()));
+  assert.ok(reports[0]!.missing.some((m) => m.includes('xsandos')), reports[0]!.missing.join('\n'));
+  const p = plan(s, sources, reports, scripts);
+  assert.ok(p.tables[0]!.warnings.some((w) => w.includes('xsandosa') && w.includes('xsandos') && w.includes('clone')), p.tables[0]!.warnings.join('\n'));
+});
+
+test('ROM : alias d’une installation dont la ROM n’arrive pas, ou zip refusé comme ROM : écarté avec sa raison', () => {
+  const s = setup();
+  const pred = write(path.join(s.tables, 'Predator (Original 2020).vpx'));
+  write(path.join(s.vpm, 'VPMAlias.txt'), 'Predator,blakpyra\r\n');
+  romZip(path.join(s.vpm, 'roms', 'blakpyra.zip'), 'blakpyra.bin');
+  const scripts = new Map([[pred.toLowerCase(), pinmame('Predator')]]);
+  const { sources, reports } = companions(s, [pred], (v) => scripts.get(v.toLowerCase()));
+  // La ROM de l’alias disparaît du plan : l’alias n’est pas écrit, et le plan dit pourquoi.
+  const without = sources.filter((src) => !/blakpyra/i.test(src.path));
+  const p = plan(s, without, reports, scripts);
+  assert.equal(p.tables[0]!.romAliases, undefined);
+  assert.ok(p.tables[0]!.warnings.some((w) => w.includes('Predator') && w.includes('blakpyra')), p.tables[0]!.warnings.join('\n'));
+
+  // Space Riders : un zip qui porte le nom d’une ROM mais contient un fichier qui n’est pas une puce n’est pas pris pour une ROM ; il est écarté avec sa raison.
+  const em = write(path.join(s.tables, 'Space Riders (Atari 1978).vpx'));
+  const odd = write(path.join(s.vpm, 'roms', 'spcrider.zip'), buildZip([{ from: write(path.join(s.root, 'x', 'spcrider.bin')), name: 'spcrider.bin' }, { from: write(path.join(s.root, 'x', 'spcrider.cfg')), name: 'spcrider.cfg' }]));
+  const facts = new Map([[em.toLowerCase(), pinmame('spcrider')]]);
+  const withOdd = companions(s, [em], (v) => facts.get(v.toLowerCase()));
+  assert.ok(withOdd.sources.some((src) => src.path === odd), 'le zip est repris comme partie de la table');
+  const q = plan(s, withOdd.sources, withOdd.reports, facts);
+  assert.ok(q.leftovers.some((l) => l.reason.includes('spcrider.cfg')), JSON.stringify(q.leftovers));
+});
+
+test('ROM : table EM sans LoadVPM ni contrôleur PinMAME, aucune ROM n’est prise et rien n’est signalé à tort', () => {
+  const s = setup();
+  const em = write(path.join(s.tables, 'Space Riders (Atari 1978).vpx'));
+  romZip(path.join(s.vpm, 'roms', 'spcrider.zip'), 'spcrider.bin');
+  const facts: CompanionFacts = { usesPinmame: false, roms: [] };
+  const { reports } = companions(s, [em], () => facts);
+  assert.deepEqual(reports.flatMap((r) => rom(r)), []);
+  assert.deepEqual(reports.flatMap((r) => r.missing), []);
 });

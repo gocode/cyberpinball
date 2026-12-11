@@ -74,6 +74,7 @@ L'écran **« Ce qu'il manque pour jouer »** accompagne jusqu'à la partie : ch
 | ROM dans la bibliothèque, pas liée | `romNotLinked` | la lier | la même correction |
 | ROM ailleurs dans le dossier de la table | `romMisplaced` | la ranger | la même correction |
 | Alias devenu inutile | `romAliasObsolete` | retirer la ligne | « Conseillé » |
+| ROM clone sans sa parente | `romCloneParent` | lier la parente de la bibliothèque | la même correction |
 | Dossier du DMD absent | `dmdFolderMissing` (avertissement) | ranger les fichiers en vrac, sinon « ajoutez-le » ; il était bloquant | « Contenu du DMD », pour aller plus loin : la correction, ou la table d'origine à récupérer (« J'ai l'archive de la table ») ; « Jouer » tout de suite |
 | Dossier du DMD rangé ailleurs : à la racine du dossier des tables, chez une autre version de la table, ou dans le dossier d'une autre table qui ne le charge pas | `dmdFolderMissing` (avertissement, « Dossier « … » rangé ailleurs ») | aucun : il était copié, même depuis une table qui ne le chargeait pas | « Contenu du DMD », pour aller plus loin : « Ranger « … » dans le dossier de la table » (déplacé), ou « Copier « … » dans le dossier de la table » depuis une autre version qui le charge |
 | Images du DMD absentes ou illisibles à la dernière partie | `dmdImagesMissing` (avertissement, « Image du DMD absente », « Image du DMD illisible ») | aucun : le DMD ne montrait que ses textes, sans explication | hors du parcours : le diagnostic dit quelles images, et qu'il faut reprendre le dossier du DMD en entier |

@@ -22,7 +22,10 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {
-  appFirewallState,
+  appFirewallDetail,
+  firewallStateText,
+  t,
+  type FirewallDetail,
   firewallReadScript,
   firewallRepairScriptPath,
   firewallSetupScript,
@@ -60,10 +63,13 @@ export interface FirewallRule {
   simulated: boolean;
   /** Dernier état lu de la règle de Cyber Pinball (undefined : pas encore lu). */
   state(): FirewallState | undefined;
+  /** Ce qui explique le dernier état lu : profil du réseau actif, profils autorisés ou bloqués (undefined : pas lu, ou simulé). */
+  detail(): FirewallDetail | undefined;
   /** Dernier état lu de la règle de VPX (undefined : pas encore lu, ou VPX pas installé). */
   vpxState(): VpxFirewallState | undefined;
   /** La tâche de réparation est-elle enregistrée (undefined : pas encore lu) ? */
   taskState(): boolean | undefined;
+  /** Le script de la tâche vise-t-il cet exécutable (undefined : pas de tâche, ou script d'un autre modèle) ? Sinon, la lancer ne le réparerait pas. */
   /** Relit les deux règles et la tâche de réparation. */
   check(): Promise<FirewallState>;
   /** Relit la règle de VPX pour sa version active ; undefined si VPX n'est pas installé. */
@@ -131,9 +137,11 @@ function vpxDirOf(programs: readonly string[] | undefined): string | undefined {
 /**
  * `vpx` : les programmes que la règle de VPX doit viser maintenant (vpxFirewallPrograms), undefined
  * sans VPX. `run` : les commandes (tests) ; `wait` : la pause entre deux relectures après la réparation.
+ * `lan` : l'adresse de la borne sur le réseau local, dont la carte donne le profil du réseau actif.
  */
-export function createFirewallRule(opts: { exe: string; simulated: boolean; vpx?: () => string[] | undefined; log?: (line: string) => void; run?: Run; wait?: (ms: number) => Promise<void>; repairScript?: string }): FirewallRule {
+export function createFirewallRule(opts: { exe: string; simulated: boolean; lan?: () => string | undefined; vpx?: () => string[] | undefined; log?: (line: string) => void; run?: Run; wait?: (ms: number) => Promise<void>; repairScript?: string }): FirewallRule {
   let last: FirewallState | undefined;
+  let lastDetail: FirewallDetail | undefined;
   let lastVpx: VpxFirewallState | undefined;
   let lastTask: boolean | undefined;
   if (opts.simulated) {
@@ -153,6 +161,7 @@ export function createFirewallRule(opts: { exe: string; simulated: boolean; vpx?
     return {
       simulated: true,
       state: () => last,
+      detail: () => undefined,
       vpxState: () => lastVpx,
       taskState: () => lastTask,
       async check() {
@@ -182,7 +191,10 @@ export function createFirewallRule(opts: { exe: string; simulated: boolean; vpx?
   // Une tâche de l'ancien modèle (script encodé dans ses arguments, avant le 19/11/2026) n'a pas son
   // fichier dans ProgramData : absente, jamais lancée ; la prochaine autorisation la remplace.
   const scriptPath = opts.repairScript ?? firewallRepairScriptPath();
-  const checkTask = async () => (lastTask = (await run(SCHTASKS, repairTaskQueryArgs())).status === 0 && fs.existsSync(scriptPath));
+  const checkTask = async () => {
+    lastTask = (await run(SCHTASKS, repairTaskQueryArgs())).status === 0 && fs.existsSync(scriptPath);
+    return lastTask;
+  };
   let reads = 0;
   /** Un script en fichier lisible (powershell.ts), retiré après usage. */
   const runScript = async (name: string, script: string, ms?: number) => {
@@ -194,24 +206,29 @@ export function createFirewallRule(opts: { exe: string; simulated: boolean; vpx?
       fs.rmSync(file, { force: true });
     }
   };
-  const good = () => last === 'allowed' && (lastVpx === undefined || lastVpx === 'closed');
+  const appGood = () => last === 'allowed';
+  const vpxGood = () => lastVpx === undefined || lastVpx === 'closed';
+  const good = () => appGood() && vpxGood();
   return {
     simulated: false,
     state: () => last,
+    detail: () => lastDetail,
     vpxState: () => lastVpx,
     taskState: () => lastTask,
     async check() {
       const vpx = opts.vpx?.();
-      const ps = await runScript('pare-feu-lecture', firewallReadScript([opts.exe, ...(vpx ?? [])]));
+      const ps = await runScript('pare-feu-lecture', firewallReadScript([opts.exe, ...(vpx ?? [])], opts.lan?.()));
       const read = readFirewallRules(ps.stdout, ps.status);
       await checkTask();
       if (read) {
         lastVpx = vpx?.length ? vpxFirewallState(read, vpx) : undefined;
-        return (last = appFirewallState(read, opts.exe));
+        lastDetail = appFirewallDetail(read, opts.exe);
+        return (last = lastDetail.state);
       }
       // PowerShell muet : netsh, par nom (sans voir les règles bloquantes de l'invite de Windows).
       const r = await run(NETSH, firewallShowArgs());
       await this.checkVpx();
+      lastDetail = undefined;
       return (last = readFirewallShow(r.stdout, r.status, opts.exe));
     },
     async checkVpx() {
@@ -235,6 +252,11 @@ export function createFirewallRule(opts: { exe: string; simulated: boolean; vpx?
         await this.check();
         if (good()) return { ok: true };
         if (r.status === CANCELLED) return { cancelled: true };
+        // L'application et VPX se jugent à part : dire laquelle des deux manque, pas seulement « erreur ».
+        const code = r.stderr.trim() || `PowerShell : code ${r.status}`; // i18n-ignore : message de Windows, sinon code de sortie
+        if (appGood()) return { error: t('Cyber Pinball est autorisé, mais la règle qui ferme VPX au réseau n’est pas en place ({code})', { code }) };
+        const why = firewallStateText(lastDetail);
+        if (why) return { error: `${why}${r.stderr.trim() ? ` (${r.stderr.trim()})` : ''}` };
         return { error: r.stderr.trim() || `PowerShell : code ${r.status}` }; // i18n-ignore : message de Windows, sinon code de sortie
       } finally {
         fs.rmSync(script, { force: true });

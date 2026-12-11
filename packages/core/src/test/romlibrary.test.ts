@@ -236,10 +236,11 @@ test('import : ROM différente de celle de la bibliothèque, la plus récente ga
 test('import : une ROM déjà dans la bibliothèque est liée dans la nouvelle table, une ROM orpheline y est rangée', () => {
   const s = sandbox();
   write(path.join(s.layout.roms, 'afm_113b.zip'), 'ROM afm');
+  write(path.join(s.layout.roms, 'afm_113.zip'), 'ROM afm parente'); // afm_113b est un clone d'afm_113
   const vpx = write(path.join(s.layout.import, 'Attack from Mars (Bally 1995).vpx'), 'vpx');
   const scripts = new Map([[vpx.toLowerCase(), { usesPinmame: true, roms: ['afm_113b'] }]]);
   const plan = planImport([{ path: vpx, mode: 'copy' }], { tablesDir: s.layout.tables, scripts, romLibrary: s.layout.roms });
-  assert.deepEqual(plan.roms.map((r) => [r.name, r.versions.length, r.links.map((l) => l.state)]), [['afm_113b.zip', 1, ['new']]]);
+  assert.deepEqual(plan.roms.map((r) => [r.name, r.versions.length, r.links.map((l) => l.state)]), [['afm_113.zip', 1, ['new']], ['afm_113b.zip', 1, ['new']]]);
   assert.deepEqual(plan.tables[0]!.warnings, []);
 
   // Sans table qui l'attende, la ROM entre quand même dans la bibliothèque.

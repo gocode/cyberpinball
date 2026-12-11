@@ -13,6 +13,14 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.52 · 2026-12-11
+
+- ROM import: a clone ROM (xsandosa, tz_94h, jd_l1, hook_501...) now comes with its parent, and the parent's own parent, taken from VPinMAME or the library and linked into every table that needs them. Without them PinMAME refused to start the table. When the parent cannot be found, the import and the takeover say so.
+- Diagnosis: new finding "clone ROM without its parent", fixed by linking the parent from the library (it used to say "ROM OK").
+- Installation takeover: a VPMAlias.txt alias (Predator, WaynesWorld...) is no longer lost when another table already shared the ROM, and every alias or ROM archive set aside is explained in the import plan.
+- Windows Firewall: the allow rule is now judged on the network actually in use. When Windows itself creates its "Allow access" rule on a single profile (Public most of the time), Cyber Pinball no longer calls it "partial" if that is the profile of your active network; the domain profile is no longer required on a PC outside a domain, and a block rule only counts on the profiles it covers. The phone remote then starts without any further setup.
+- The phone remote re-reads the firewall on every listen attempt (a rule added by hand in Windows is seen without restarting Cyber Pinball), states the real state and profile ("only allowed on the public network, your network is private") and offers "Allow in Windows Firewall" from its own screen, then retries at once. When allowing fails, the message names the real cause: the application or VPX, judged separately.
+
 ### 0.2.7-essai.51 · 2026-12-11
 
 - Framing previews now stop when you leave the screen or start a game, and no longer leave PinUP Player open (background music, "Open during the game" notice).

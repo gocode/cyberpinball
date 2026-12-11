@@ -555,8 +555,10 @@ export interface PhoneRemoteOptions {
   mayReadImage?(file: string): boolean;
   allowControl?(): boolean;
   mode(): PhoneRemoteMode;
-  /** État de la règle du pare-feu de Cyber Pinball (relu s'il n'est pas encore connu). */
+  /** État de la règle du pare-feu de Cyber Pinball : relu à chaque essai d'écoute tant qu'il n'est pas « allowed » (une règle ajoutée à la main se voit sans relance). */
   firewall?(): Promise<FirewallState | undefined>;
+  /** La phrase qui dit l'état réel et le profil du réseau (« autorisé seulement sur le réseau public, ton réseau est privé »). */
+  firewallWhy?(): string | undefined;
   /** Cyber Pinball tourne-t-il depuis ses sources (electron.exe) : la règle vise CyberPinball.exe. */
   fromSources?: boolean;
   log?(line: string): void;
@@ -766,6 +768,8 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
   let server: http.Server | undefined;
   let address: { host: string; port: number } | undefined;
   let unavailable: string | undefined;
+  /** L'indisponibilité vient d'une règle du pare-feu à poser : l'écran de la télécommande propose « Autoriser ». */
+  let firewallFix = false;
   /** La liaison du téléphone accepté (ou qui attend), une seule. */
   let active: Link | undefined;
   const sockets = new Set<import('node:stream').Duplex>();
@@ -2417,10 +2421,15 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
     }
     if (mode === 'lan') {
       const state = await opts.firewall?.();
+      firewallFix = false;
       if (state !== 'allowed') {
+        const why = opts.fromSources ? undefined : opts.firewallWhy?.();
+        firewallFix = !opts.fromSources && state !== undefined && state !== 'unknown';
         unavailable = opts.fromSources
           ? t('Indisponible : lancé depuis les sources, que le pare-feu de Windows n’autorise pas')
-          : t('Indisponible : pare-feu de Windows à autoriser (« Partage et réseau »)');
+          : why
+            ? t('Indisponible : {why}', { why })
+            : t('Indisponible : pare-feu de Windows à autoriser (« Partage et réseau »)');
         log(`Télécommande : pas d'écoute, la règle du pare-feu de Cyber Pinball est « ${state ?? 'inconnue'} ».`); // i18n-ignore : journal
         return;
       }
@@ -2795,6 +2804,13 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
       settle();
     },
     pending: () => pairing?.session() === 'pending',
+    /** L'écoute est refusée par le pare-feu de Windows : l'écran de la télécommande propose de l'autoriser. */
+    firewallToAllow: () => firewallFix && !server,
+    /** Nouvel essai d'écoute tout de suite (règle du pare-feu posée depuis l'écran de la télécommande). */
+    retryListen(): void {
+      if (!pairing || server || closed || opts.mode() === 'off') return;
+      attemptListen(wakeRun);
+    },
     /** Le nom de la borne sur le réseau (Santé, écran de la télécommande) ; undefined avant l'annonce. */
     nameFacts: (): RemoteNameFacts | undefined => opts.names?.facts(),
     /**

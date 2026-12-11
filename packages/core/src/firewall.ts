@@ -14,6 +14,7 @@
 import * as path from 'node:path';
 import { t } from './i18n';
 import { POWERSHELL_POLICY } from './powershell';
+import { appFirewallDetail, networkProfileBit, networkProfileScript } from './firewall-profile';
 
 /** Nom de la règle, le même partout : l'installeur, l'application et la désinstallation. */
 export const FIREWALL_RULE = 'Cyber Pinball';
@@ -42,9 +43,9 @@ export function firewallDeleteProgramArgs(exe: string): string[] {
 }
 
 /**
- * allowed : autorisé en entrée sur tous les réseaux ; blocked : une règle bloque Cyber Pinball (celle
+ * allowed : autorisé en entrée sur le réseau actif (tous, si son profil est illisible) ; blocked : une règle bloque Cyber Pinball (celle
  * que Windows pose quand son invite « Autoriser l'accès » reste sans réponse) ; partial : autorisé
- * sur certains réseaux seulement (privé ou public) ; other-program : la règle vise un autre dossier.
+ * sur d'autres réseaux que l'actif seulement (privé ou public) ; other-program : la règle vise un autre dossier.
  */
 export type FirewallState = 'allowed' | 'missing' | 'blocked' | 'partial' | 'other-program' | 'unknown';
 
@@ -205,6 +206,8 @@ export interface FirewallRead {
   rules: FirewallRuleInfo[];
   /** Règles nommées « Cyber Pinball VPX », quel que soit leur programme (other-version plutôt que missing). */
   vpxRules: number;
+  /** Profil du réseau actif (domaine 1, privé 2, public 4) ; undefined s'il est illisible (firewall-profile.ts). */
+  activeProfile?: number;
 }
 
 /** Chaîne PowerShell entre apostrophes. PowerShell prend aussi ‘ ’ ‚ ‛ pour des apostrophes : doublées comme elles. */
@@ -213,12 +216,13 @@ export function psQuote(value: string): string {
 }
 
 /** Script PowerShell (sans élévation) : les règles qui visent ces programmes, en JSON, valeurs numériques de NetSecurity. */
-export function firewallReadScript(programs: readonly string[]): string {
+export function firewallReadScript(programs: readonly string[], lanAddress?: string): string {
   return [
     `$t = @(${programs.map(psQuote).join(', ')})`,
     '$r = foreach ($f in (Get-NetFirewallApplicationFilter -PolicyStore ActiveStore -ErrorAction Stop)) { if ($t -contains $f.Program) { foreach ($x in ($f | Get-NetFirewallRule)) { [pscustomobject]@{ p = $f.Program; n = $x.DisplayName; d = [int]$x.Direction; a = [int]$x.Action; e = [int]$x.Enabled; f = [int]$x.Profile } } } }',
     `$v = @(Get-NetFirewallRule -DisplayName ${psQuote(VPX_FIREWALL_RULE)} -ErrorAction SilentlyContinue).Count`,
-    'ConvertTo-Json -Compress -Depth 3 -InputObject @{ rules = @($r); vpx = $v }',
+    ...networkProfileScript(lanAddress),
+    'ConvertTo-Json -Compress -Depth 3 -InputObject @{ rules = @($r); vpx = $v; net = $n }',
   ].join('\n');
 }
 
@@ -229,14 +233,15 @@ export function firewallReadScript(programs: readonly string[]): string {
 export function readFirewallRules(output: string, status: number | null): FirewallRead | undefined {
   if (status !== 0) return undefined;
   try {
-    const data = JSON.parse(output.trim()) as { rules?: unknown; vpx?: unknown };
+    const data = JSON.parse(output.trim()) as { rules?: unknown; vpx?: unknown; net?: unknown };
     const list: unknown[] = Array.isArray(data.rules) ? data.rules : data.rules ? [data.rules] : [];
     const rules = list.flatMap((item): FirewallRuleInfo[] => {
       const r = item as { p?: unknown; n?: unknown; d?: unknown; a?: unknown; e?: unknown; f?: unknown } | null;
       if (typeof r?.p !== 'string') return [];
       return [{ program: r.p, name: String(r.n ?? ''), inbound: r.d === 1, allow: r.a === 2, block: r.a === 4, enabled: r.e === 1, profiles: r.f === 0 ? 7 : Number(r.f) & 7 }];
     });
-    return { rules, vpxRules: typeof data.vpx === 'number' ? data.vpx : 0 };
+    const activeProfile = networkProfileBit(data.net);
+    return { rules, vpxRules: typeof data.vpx === 'number' ? data.vpx : 0, ...(activeProfile ? { activeProfile } : {}) };
   } catch {
     return undefined;
   }
@@ -244,13 +249,12 @@ export function readFirewallRules(output: string, status: number | null): Firewa
 
 const sameProgram = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-/** L'état de Cyber Pinball d'après ses règles d'entrée : une règle bloquante l'emporte, l'autorisation doit couvrir tous les réseaux. */
+/**
+ * L'état de Cyber Pinball d'après ses règles d'entrée, jugé sur le profil du réseau actif : une règle
+ * bloquante qui le couvre l'emporte, une autorisation qui le couvre suffit (firewall-profile.ts).
+ */
 export function appFirewallState(read: FirewallRead, exe: string): FirewallState {
-  const mine = read.rules.filter((r) => r.inbound && r.enabled && sameProgram(r.program, exe));
-  if (mine.some((r) => r.block)) return 'blocked';
-  const allowed = mine.filter((r) => r.allow).reduce((p, r) => p | r.profiles, 0);
-  if (allowed === 7) return 'allowed';
-  return allowed ? 'partial' : 'missing';
+  return appFirewallDetail(read, exe).state;
 }
 
 /** L'état de VPX : chacun de ses programmes bloqué en entrée sur tous les réseaux. */

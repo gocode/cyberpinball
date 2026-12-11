@@ -344,7 +344,7 @@ function tidyStep(input: JourneyInput): JourneyStep | undefined {
   };
 }
 
-const ROM_FIXED_HERE: readonly Finding['code'][] = ['romNotLinked', 'romMisplaced', 'romScattered', 'romNested', 'romAliasHistoric', 'romAliasObsolete'];
+const ROM_FIXED_HERE: readonly Finding['code'][] = ['romNotLinked', 'romMisplaced', 'romScattered', 'romNested', 'romAliasHistoric', 'romAliasObsolete', 'romCloneParent'];
 
 function romStep(input: JourneyInput): JourneyStep | undefined {
   const script = input.script;
@@ -356,7 +356,9 @@ function romStep(input: JourneyInput): JourneyStep | undefined {
   if (!script.roms.length) return step('unchecked', t('La table utilise PinMAME, mais le nom de sa ROM n’apparaît pas clairement dans son script.'), { required: false });
 
   const found = input.findings.filter((f) => f.code.startsWith('rom') && f.code !== 'romCopy' && f.code !== 'romUnknown');
-  const main = found.find((f) => f.severity === 'error') ?? found.find((f) => f.severity === 'warning') ?? found[0];
+  // A clone whose parent cannot be linked is a notice: it does not hide the neighbouring revision the alias loads.
+  const notice = (f: Finding) => f.code === 'romCloneParent' && !f.fix && found.some((o) => o.code === 'romAlias');
+  const main = found.find((f) => f.severity === 'error') ?? found.find((f) => f.severity === 'warning' && !notice(f)) ?? found.find((f) => !notice(f)) ?? found[0];
   const rom = main?.rom ?? script.roms[0]!;
   const title = t('ROM {rom}', { rom });
   if (!main) return step('done', t('Présente : la table la trouve.'), { title: t('ROM {rom}', { rom: formatList(script.roms, 'or') }) });

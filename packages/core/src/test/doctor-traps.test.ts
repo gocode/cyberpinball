@@ -135,6 +135,8 @@ function healthyTable(tablesDir: string): string {
   write(path.join(folder, `${TABLE}.vpx`), 'vpx');
   write(path.join(folder, `${TABLE}.directb2s`), 'b2s');
   write(path.join(folder, 'pinmame', 'roms', 'afm_113b.zip'), 'rom');
+  // afm_113b est un clone d'afm_113 : sa parente est là aussi, sinon PinMAME ne démarre pas.
+  write(path.join(folder, 'pinmame', 'roms', 'afm_113.zip'), 'rom parente');
   write(path.join(folder, `${TABLE}.info`), '{}');
   return folder;
 }
@@ -264,6 +266,15 @@ const TRAPS: Trap[] = [
   },
   // Copie identique au lieu d'un lien.
   { code: 'romCopy', arm: (folder) => write(path.join(libraryOf(folder), 'afm_113b.zip'), 'rom'), ctx: (folder) => ({ romLibrary: libraryOf(folder) }) },
+  // Clone sans sa parente (afm_113b est un clone d'afm_113) : la parente est dans la bibliothèque, il manque le lien.
+  {
+    code: 'romCloneParent',
+    arm: (folder) => {
+      fs.rmSync(path.join(folder, 'pinmame', 'roms', 'afm_113.zip'));
+      write(path.join(libraryOf(folder), 'afm_113.zip'), 'rom parente');
+    },
+    ctx: (folder) => ({ romLibrary: libraryOf(folder) }),
+  },
   // Alias de ROM (romalias.ts) : révision voisine dans la bibliothèque, ancien nom de VPinMAME, alias devenu inutile.
   {
     code: 'romAlias',
@@ -323,8 +334,8 @@ const TRAPS: Trap[] = [
     code: 'pupPoorer',
     arm: (folder) => {
       healthyPack(folder);
-      write(path.join(folder, 'pupvideos', 'afm_113b2s', 'screens.pup'), SCREENS);
-      write(path.join(folder, 'pupvideos', 'afm_113b2s', 'Backglass', 'intro.mp4'), 'x'.repeat(1_000_000));
+      write(path.join(folder, 'pupvideos', 'afm_1132s', 'screens.pup'), SCREENS);
+      write(path.join(folder, 'pupvideos', 'afm_1132s', 'Backglass', 'intro.mp4'), 'x'.repeat(1_000_000));
     },
     script: scriptFacts(PUP_SCRIPT),
   },
@@ -876,6 +887,8 @@ test('corrections de la bibliothèque de ROM : lien posé, copie remplacée, le 
     applyOps(finding.fix.ops, { trashDir });
     assert.ok(sameFile(path.join(libraryOf(folder), 'afm_113b.zip'), path.join(folder, 'pinmame', 'roms', 'afm_113b.zip')), code);
     assert.ok(!fs.existsSync(trashDir), `${code} : une copie identique ne va pas à la corbeille`);
+    // La parente du clone (afm_113b) est là : seul le lien de la ROM était en cause.
+    write(path.join(folder, 'pinmame', 'roms', 'afm_113.zip'), 'rom parente');
     assert.deepEqual(diagnose(scanTables(tablesDir)[0]!, ctx()), []);
     fs.rmSync(tablesDir, { recursive: true });
   }
@@ -891,6 +904,8 @@ test('alias de ROM : révision voisine acceptée, rappelée, puis retirée quand
   assert.equal(first.severity, 'error');
   assert.match(first.detail, /NVRAM/);
   applyOps(first.fix!.ops, { trashDir });
+  // (afm_11 est un clone d'afm_113, dont la parente est posée dans la table.)
+  write(path.join(folder, 'pinmame', 'roms', 'afm_113.zip'), 'rom parente');
   // La révision voisine est liée, l'alias écrit : reste un rappel.
   assert.ok(sameFile(path.join(libraryOf(folder), 'afm_11.zip'), path.join(folder, 'pinmame', 'roms', 'afm_11.zip')));
   assert.match(fs.readFileSync(path.join(folder, 'pinmame', 'alias.txt'), 'utf8'), /^afm_113b,afm_11\r$/m);

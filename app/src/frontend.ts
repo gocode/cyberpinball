@@ -5,6 +5,8 @@ import { createParentalMenu } from './parental-menu';
 import { createParentalMedia } from './parental-media';
 import { ParentalControl, b2sCacheDir, romAudioDir } from '@cyberpinball/core';
 import * as path from 'node:path';
+import { networkInterfaces } from 'node:os';
+import { firewallStateText, pickLanAddress } from '@cyberpinball/core';
 import { app, BrowserWindow, contentTracing, globalShortcut, ipcMain, net,powerMonitor, screen as electronScreen, session, shell, webContents, type Input, type Rectangle, type WebContents } from 'electron';
 import { completeFromOrigins, completeVp10Registry, createManagedPort, migrateToManagedVpx, type ManagedHost } from './vpx-gere';
 import {
@@ -1888,7 +1890,7 @@ const socialMode = socialNetMode(process.env);
 // entre amis, pour sa version active). Déclarée avant la télécommande, qui la lit dès son réveil : un
 // téléphone gardé la réveille au démarrage (0.1.9-essai.66 : lue avant d'exister, `undefined` dans
 // l'application assemblée, et la télécommande restait « Indisponible »). avant-declaration.test.ts.
-const socialFirewall = createFirewallRule({ exe: process.execPath, simulated: socialMode !== 'public', vpx: () => vpxFirewallTargets(vpxInstall(loc)?.exe), log: (line) => console.log(line) });
+const socialFirewall = createFirewallRule({ exe: process.execPath, simulated: socialMode !== 'public', lan: () => pickLanAddress(networkInterfaces()), vpx: () => vpxFirewallTargets(vpxInstall(loc)?.exe), log: (line) => console.log(line) });
 // L'exclusion de VPX de l'analyse de Defender (defender.ts) : posée avec l'autorisation de Windows, notée dans les journaux ;
 // ses écrans (defender-menu.ts) sont créés avec les autres menus, plus loin.
 const defenderExclusion = createDefenderExclusion({ logsDir: path.join(loc.dataDir, 'logs'), simulated: socialMode !== 'public', programs: () => vpxFirewallTargets(vpxInstall(loc)?.exe), log: (line) => console.log(line) });
@@ -1915,7 +1917,9 @@ const phoneRemote = createPhoneRemote({
   // Le nom de la borne sur le réseau local (« cyberpinball.local »), par le répondeur de Cyber Pinball.
   names: createMdnsResponder({ log: (line) => console.log(line), preferred: () => keptPhones.localName(), remember: (name) => keptPhones.noteLocalName(name) }),
   mode: () => phoneRemoteMode(process.env),
-  firewall: async () => socialFirewall.state() ?? (await socialFirewall.check()),
+  // Relu à chaque essai tant que ce n'est pas « allowed » : une règle ajoutée à la main dans Windows se voit sans relance (issue 20).
+  firewall: async () => (socialFirewall.state() === 'allowed' ? 'allowed' : await socialFirewall.check()),
+  firewallWhy: () => firewallStateText(socialFirewall.detail()),
   fromSources: !app.isPackaged,
   // Le volume de la borne au téléphone : le même réglage que ses boutons de volume (cabinet-volume.ts).
   volume: (command, percent) => cabinetVolume?.remote(command, percent) ?? { none: t('Le son de la borne ne se règle pas d’ici : aucune sortie audio trouvée.') },
@@ -2309,6 +2313,7 @@ const library = createLibrary({
   audioOutput: () => heardMenuOutput(),
   phoneRemote,
   phoneUpload: () => phoneUpload,
+  openFirewall: (back) => friendsMenu.openFirewall(back),
   openBrowserScreen: (back) => configurations.openBrowserScreen(undefined, back),
   openPage: (page, after) => applicationsMenu.openPage({ id: `page:${page.url}`, name: page.name, url: page.url, screen: 'backglass', color: '#0b3a35', added: new Date().toISOString() }, after),
   broadcast: () => broadcast(),

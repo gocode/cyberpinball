@@ -15,6 +15,14 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.52 · 2026-12-11
+
+- Import des ROM : une ROM clone (xsandosa, tz_94h, jd_l1, hook_501…) arrive désormais avec sa parente, et la parente de sa parente, tirées de VPinMAME ou de la bibliothèque et liées dans chaque table qui en a besoin. Sans elles, PinMAME refusait de démarrer la table. Si la parente est introuvable, l'import et la reprise le disent.
+- Diagnostic : nouveau constat « ROM clone sans sa parente », réparé en liant la parente de la bibliothèque (avant, il disait « ROM OK »).
+- Reprise d'une installation : un alias de VPMAlias.txt (Predator, WaynesWorld…) n'est plus perdu quand une autre table partageait déjà la ROM, et chaque alias ou archive de ROM écartés sont expliqués dans le plan d'import.
+- Pare-feu de Windows : l'autorisation se juge sur le réseau réellement utilisé. Quand Windows pose lui-même sa règle « Autoriser l'accès » sur un seul profil (Public le plus souvent), Cyber Pinball ne la juge plus « partielle » si c'est le profil de ton réseau actif ; le domaine n'est plus exigé sur un PC hors domaine, et une règle bloquante ne compte que sur les profils qu'elle couvre. La télécommande du téléphone démarre alors sans autre réglage.
+- La télécommande relit le pare-feu à chaque essai d'écoute (une règle ajoutée à la main dans Windows se voit sans relancer Cyber Pinball), dit l'état réel et le profil (« autorisé que sur le réseau public, ton réseau est privé ») et propose « Autoriser dans le pare-feu de Windows » depuis son écran, puis réessaie aussitôt. Quand l'autorisation échoue, le message nomme la vraie cause : l'application ou VPX, jugés séparément.
+
 ### 0.2.7-essai.51 · 2026-12-11
 
 - Les aperçus du cadrage s'arrêtent quand tu quittes l'écran ou lances une partie, et ne laissent plus PinUP Player ouvert (musiques en fond, avis "Ouvert pendant la partie").
