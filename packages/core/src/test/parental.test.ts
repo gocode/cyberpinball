@@ -79,7 +79,10 @@ test('parental : limitation persistante, demandes simultanées et échec fermé'
   assert.equal(f.again().tableAllowed(ocean), false, 'autorisation hors du fichier');
   fresh.sync(true, family.id);
   assert.equal(fresh.tableAllowed(ocean), false);
-  assert.equal(await fresh.unlock(scope, demoPin), 'locked');
+  // Un Enfant ou un Invité joue : le PIN juste est reconnu (dit « juste, mais… »), il n'ouvre rien ; et confirm l'accepte.
+  assert.equal(await fresh.unlock(scope, demoPin), 'guest');
+  assert.equal(fresh.tableAllowed(ocean), false);
+  assert.equal(await fresh.confirm(demoPin), 'ok');
   fs.writeFileSync(path.join(f.root, PARENTAL_FILE), '{');
   const damaged = f.again();
   assert.equal(damaged.damaged, true);
@@ -118,7 +121,7 @@ test('parental : appartenance globale, variantes de dossier, changement de colle
   assert.equal(policy.tableAllowed(space), false);
   const revoked = policy.unlock(scope, demoPin);
   policy.sync(true, family.id);
-  assert.equal(await revoked, 'locked');
+  assert.equal(await revoked, 'guest');
   assert.equal(policy.tableAllowed(space), false);
 });
 

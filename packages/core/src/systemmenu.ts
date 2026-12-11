@@ -71,6 +71,12 @@ export const SYSTEM_ITEM_IDS = [
   'usage-stats',
   'cabinet',
   'parental',
+  // Les profils de la borne (créer, modifier, mettre en ligne, changer de profil), dans Communauté près de « Mon profil » (profile-admin-menu.ts).
+  'profils-borne',
+  'switch-profile',
+  // « Mon profil » : ce que le profil qui joue règle lui-même, selon ce que le principal lui a autorisé (profile-screens.ts).
+  'profil-pin',
+  'profil-en-ligne',
   'vpx-presets',
   'vpx-framing',
   'vpx-settings',
@@ -268,7 +274,7 @@ export const SYSTEM_GROUPS: Readonly<Record<SystemGroupId, SystemGroup>> = {
     icon: 'friends',
     get label() { return t('Communauté'); },
     get detail() { return t('Mon profil, joueurs et amis, messages, groupes et salons, réglages'); },
-    entries: ['mon-profil', 'online-players', 'messages', 'groupes-salons', 'reglages-communaute'],
+    entries: ['switch-profile', 'mon-profil', 'profils-borne', 'online-players', 'messages', 'groupes-salons', 'reglages-communaute'],
   },
   // Arène (21/11/2026, arena-menu.ts) : jouer contre les autres. Son médaillon ouvre l'écran à onglets ;
   // ici, la porte de ses écrans complets.
@@ -300,7 +306,7 @@ export const SYSTEM_GROUPS: Readonly<Record<SystemGroupId, SystemGroup>> = {
     icon: 'edit',
     get label() { return t('Modifier mon profil'); },
     get detail() { return t('Pseudo, avatar, pays'); },
-    entries: ['player-name', 'avatar', 'country'],
+    entries: ['player-name', 'avatar', 'country', 'profil-pin', 'profil-en-ligne'],
   },
   confidentialite: {
     id: 'confidentialite',
@@ -409,6 +415,10 @@ export const SYSTEM_ITEMS: Readonly<Record<SystemItemId, SystemEntry>> = {
   // Boutons, écrans, son, langue de la borne, configurations, assistant (frontend.ts, cabinetSetupItems).
   cabinet: { icon: 'toolbox', get label() { return t('Configuration de la borne'); } },
   parental: { icon: 'lock', get label() { return t('Contrôle parental'); } },
+  'profil-pin': { icon: 'lock', get label() { return t('Mon code PIN'); } },
+  'profil-en-ligne': { icon: 'account', get label() { return t('En ligne ou hors ligne'); } },
+  'switch-profile': { icon: 'refresh', get label() { return t('Changer de profil'); } },
+  'profils-borne': { icon: 'account', get label() { return t('Profils de la borne'); } },
   // Qualité de l'image et fluidité en un choix (app/src/qualite-vpx.ts) : Auto, Performance, Équilibré, Qualité, Ultra.
   'vpx-presets': { icon: 'gauge', get label() { return t('Pré-réglages'); } },
   // Le cadrage de toutes les tables en vue borne, choisi sur une image de sa table (app/src/cadrage-menu.ts).

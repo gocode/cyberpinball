@@ -254,7 +254,7 @@ test('pont des écrans : état sans PIN, changement, « Qui joue ? »', async ()
   assert.equal(view.list.find((c) => c.id === id)!.hasPin, true);
   assert.ok(!JSON.stringify(view).includes('hache'));
 
-  assert.deepEqual(await bridge.channels['profiles:switch']!(id), { ok: false, reason: 'pin' });
+  assert.deepEqual(await bridge.channels['profiles:switch']!(id), { ok: false, reason: 'pin', pin: 'incorrect', seconds: 0 });
   assert.deepEqual(await bridge.channels['profiles:switch']!(id, '2468'), { ok: true });
   assert.equal(bridge.view()!.active, id);
   assert.equal(bridge.view()!.ask, false);
@@ -281,6 +281,9 @@ test('le branchement du front-end : stats, niveau, réseau et scores suivent le 
   assert.doesNotMatch(frontend, /\b(recordPlay|setFavorite)\(/);
   assert.doesNotMatch(frontend, /info: readInfo\(/);
   assert.match(frontend, /fromHistory: player\.profile\(\)\.id === MAIN_PROFILE_ID/);
-  assert.match(frontend, /mode: player\.profile\(\)\.id === MAIN_PROFILE_ID \? socialMode : 'off'/);
+  // Le réseau et le coffre suivent une seule règle (profile-online.ts) : hors ligne ou Enfant « aucun » = rien.
+  assert.match(frontend, /mode: playerOnline\(\) \? socialMode : 'off'/);
+  assert.match(frontend, /socialMode === 'off' \|\| !playerOnline\(\) \? \{\} : \{ transport:/);
+  assert.match(frontend, /return playerNetwork\(loc\.dataDir, player\.profile\(\)\) !== 'off'/);
   assert.match(frontend, /profile: player\.enabled \? player\.profile\(\)\.id : undefined/);
 });

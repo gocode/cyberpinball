@@ -68,7 +68,8 @@ test('PIN du profil principal : seul le profil principal le crée', async () => 
   assert.ok(main.actions.some((a) => a.label === 'Créer un code PIN'));
   assert.equal(main.lead, undefined);
   const adult = await settingsScreen('adulte', false);
-  assert.ok(!adult.actions.some((a) => /PIN/.test(a.label)), 'aucune action de PIN pour un Adulte sans PIN');
+  // Grisées (« Réservé au profil principal ») plutôt que cachées : aucune action de PIN qui s'exécute pour un Adulte.
+  assert.ok(adult.actions.filter((a) => /PIN/.test(a.label)).every((a) => (a as { tone?: string }).tone === 'quiet'), 'aucune action de PIN pour un Adulte sans PIN');
   assert.match(adult.lead ?? '', /profil principal/);
 });
 
@@ -78,7 +79,7 @@ test('PIN du profil principal : un PIN existant ne se change pas depuis un Adult
   const main = await settingsScreen('maitre', true);
   assert.ok(main.actions.some((a) => a.label === 'Modifier le code PIN'));
   const adult = await settingsScreen('adulte', true);
-  assert.ok(!adult.actions.some((a) => /code PIN/.test(a.label)), 'ni créer ni modifier');
+  assert.ok(adult.actions.filter((a) => /code PIN/.test(a.label)).every((a) => (a as { tone?: string }).tone === 'quiet'), 'ni créer ni modifier');
   assert.ok(adult.actions.some((a) => a.label === 'Tables protégées'), 'les autres réglages restent ouverts');
 });
 
@@ -169,7 +170,8 @@ test('le choix du profil : « Qui joue ? » en attente, même recouvert, ou « C
   picker.open();
   assert.equal(picker.pending(), true, '« Changer de joueur »');
   state.guest = true;
-  assert.equal(picker.pending(), false, 'le mode invité n’attend aucun choix');
+  // Le mode invité n'attend aucun choix de lui-même, mais « Changer de joueur » ouvert à la main le reste (jamais bloqué, 11/12/2026).
+  assert.equal(picker.pending(), true, 'le choix ouvert à la main reste affiché en mode invité');
 });
 
 test('frontend.ts : tout ce qui montre une table passe par le garde « avant le choix du profil »', () => {

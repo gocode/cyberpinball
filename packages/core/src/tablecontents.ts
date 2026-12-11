@@ -33,6 +33,7 @@ const COMPAT_FIX_LABELS: Record<CompatFix, () => string> = {
   executeOnce: () => t('commandes exécutées sans analyse de l’antivirus'),
   tablesDirectoryDmd: () => t('dossier du DMD cherché dans celui de la table'),
   b2sArgs: () => t('appels au fronton B2S convertis en nombres'),
+  b2sSingleServer: () => t('un seul serveur B2S pour le fronton'),
   dofTapOwnSub: () => t('événements DOF du script transmis aux effets LED'),
   startupSwitchTimer: () => t('contacts de la ROM pressés après son démarrage'),
 };

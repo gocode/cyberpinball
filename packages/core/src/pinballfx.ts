@@ -392,13 +392,14 @@ export function pinballFxTableId(entryId: string): number | undefined {
 // Installation : Steam ou Epic
 // ---------------------------------------------------------------------------
 
-export type PinballFxStore = 'steam' | 'epic';
+/** 'folder' : dossier du jeu choisi à la main (pinballfx-folder.ts), lancé par son exécutable. */
+export type PinballFxStore = 'steam' | 'epic' | 'folder';
 
 export interface PinballFxInstall {
   store: PinballFxStore;
   /** Dossier du jeu (…\steamapps\common\Pinball FX). */
   gameDir: string;
-  /** steam.exe pour Steam ; exécutable du jeu pour Epic. */
+  /** steam.exe pour Steam ; exécutable du jeu pour Epic et le dossier choisi. */
   launcher: string;
   /** Dossier du mode borne : images de fronton et Settings.ini. */
   cabinetDir: string;

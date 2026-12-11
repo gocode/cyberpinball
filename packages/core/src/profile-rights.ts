@@ -11,7 +11,7 @@
 // Pur, sans Electron : tout ce qui décide est ici, les écrans (app/src/profile-rights.ts) ne font que demander.
 
 import { GUEST_DOORS, type GuestDoor } from './guestmode';
-import type { ProfileType } from './profiles';
+import type { ProfilePermission, ProfileType } from './profiles';
 import { isSystemGroup, SYSTEM_GROUPS, type SystemEntryId } from './systemmenu';
 
 /** Un droit est une porte de l'interface (guestmode.ts), comme avant : `peut(droit)` remplace `knock(porte)`. */
@@ -32,7 +32,7 @@ export const MACHINE_DOORS: readonly Right[] = [
   'message.orientation',
 ];
 
-/** Rubriques et entrées du Menu système qui règlent la borne : tout « Ma borne » (gestion des profils comprise) et l'ajout de tables. */
+/** Rubriques et entrées du Menu système qui règlent la borne : tout « Ma borne » (le contrôle parental compris ; la gestion des profils, dans Communauté, passe par `manage`) et l'ajout de tables. */
 const MACHINE_ROOTS: readonly SystemEntryId[] = ['borne', 'add-table', 'media-import', 'rom-migration'];
 
 const machineEntries = new Set<SystemEntryId>();
@@ -94,4 +94,54 @@ export function mayChooseMasterPin(role: ProfileType): boolean {
 /** Qui peut créer, modifier et supprimer des profils, et changer leur type : le Maître, ou un Adulte avec le PIN du profil principal (ou sans PIN choisi). */
 export function mayManageProfiles(role: ProfileType, state: RightsState): boolean {
   return role === 'maitre' || (role === 'adulte' && machineOpen(state));
+}
+
+/** Les écritures sur les profils (profiles-bridge.ts) : chacune est une porte du processus principal, jamais seulement de l'écran. */
+export type ProfileWrite = 'create' | 'creation' | 'delete' | 'type' | 'online' | 'offline' | 'ask-after-attract' | 'rename' | 'initials' | 'avatar' | 'pin' | 'permit';
+
+/**
+ * Ce que le joueur actif peut créer : tout (le principal, ou le PIN du profil principal donné), un profil Enfant seulement
+ * (le principal a autorisé la création par les autres : jamais un Adulte, que seul le principal accorde), ou rien. Sans
+ * le principal, une personne, un enfant par exemple, ne peut donc jamais se créer un profil aux accès d'adulte (retour d'essai du 11/12/2026).
+ */
+export type CreateMode = 'any' | 'child' | 'none';
+
+export function profileCreateMode(role: ProfileType, state: RightsState, othersMayCreate: boolean): CreateMode {
+  if (role === 'maitre' || (state.masterPin && state.masterGranted)) return 'any';
+  return othersMayCreate ? 'child' : 'none';
+}
+
+/** Ce que chaque profil créé peut faire de lui-même, si le profil principal l'autorise (ProfilePermission). */
+export type ProfilePermits = Record<ProfilePermission, boolean>;
+
+/** L'écriture sur soi qui demande chaque autorisation : mise en ligne ou hors ligne, nom et portrait (pseudo et avatar en ligne), PIN. */
+export const PERMISSION_OF: Partial<Record<ProfileWrite, ProfilePermission>> = {
+  online: 'enLigne',
+  offline: 'enLigne',
+  rename: 'identite',
+  initials: 'identite',
+  avatar: 'identite',
+  pin: 'pin',
+};
+
+/**
+ * Les autorisations d'un profil : celles que le principal a réglées, sinon les défauts de son type (choix provisoires,
+ * à corriger) : un Adulte a les trois ; un Enfant aucune, la mise en ligne surtout ; le principal a tout.
+ */
+export function profilePermits(profile: { type: ProfileType; autorise?: Partial<Record<ProfilePermission, boolean>> }): ProfilePermits {
+  const base = profile.type === 'adulte' || profile.type === 'maitre';
+  return { enLigne: profile.autorise?.enLigne ?? base, identite: profile.autorise?.identite ?? base, pin: profile.autorise?.pin ?? base };
+}
+
+/**
+ * Qui écrit quoi : créer, supprimer, changer le rôle, régler les autorisations, mettre en ligne un autre, régler la borne :
+ * le profil principal seul (retour d'essai du 10/12/2026). Un autre profil n'écrit que sur le sien, et seulement ce que le
+ * principal lui a autorisé (`permits`, ceux du profil qui joue) ; l'Invité n'écrit rien. `actingId` : le profil qui joue ;
+ * `targetId` : celui visé. Ne remplace pas `mayManageProfiles` (l'entrée de la gestion) : s'y ajoute.
+ */
+export function mayWriteProfile(role: ProfileType, write: ProfileWrite, actingId: string, targetId: string | undefined, permits?: ProfilePermits): boolean {
+  if (role === 'maitre') return true;
+  const needed = PERMISSION_OF[write];
+  if (role === 'invite' || !needed || !permits) return false;
+  return targetId !== undefined && targetId === actingId && permits[needed];
 }

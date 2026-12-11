@@ -1,4 +1,4 @@
-import { PARENTAL_TIMEOUTS, parentalTableKey, t, type ParentalControl, type ParentalScope, type ParentalSettings, type PinResult, type TableEntry } from '@cyberpinball/core';
+import { PARENTAL_TIMEOUTS, parentalTableKey, pinRefusalText, t, type ParentalControl, type ParentalScope, type ParentalSettings, type PinResult, type TableEntry } from '@cyberpinball/core';
 import type { Built, Action, Row } from './library-types';
 
 export interface PinView {
@@ -56,6 +56,7 @@ export function createParentalMenu(host: Host) {
       case 'busy': return t('Vérification en cours…');
       case 'storage': return t('Impossible d’enregistrer le contrôle parental.');
       case 'locked': return t('Le contrôle parental est verrouillé.');
+      case 'guest': return pinRefusalText('guest');
       default: return '';
     }
   }
@@ -158,11 +159,11 @@ export function createParentalMenu(host: Host) {
     };
     const mayChoosePin = host.mayChoosePin();
     if (!policy.hasPin) {
-      if (mayChoosePin) actions.push({ label: t('Créer un code PIN'), run: () => setPin(() => ownerScreen(settings)) });
+      actions.push(mayChoosePin ? { label: t('Créer un code PIN'), run: () => setPin(() => ownerScreen(settings)) } : { label: t('Créer un code PIN'), detail: t('Réservé au profil principal'), tone: 'quiet', run: () => undefined });
     } else {
       actions.push(
         { label: enabled ? t('Désactiver la protection') : t('Activer la protection'), run: () => change({ enabled: !policy.enabled }) },
-        ...(mayChoosePin ? [{ label: t('Modifier le code PIN'), run: () => setPin(() => ownerScreen(settings)) }] : []),
+        mayChoosePin ? { label: t('Modifier le code PIN'), run: () => setPin(() => ownerScreen(settings)) } : { label: t('Modifier le code PIN'), detail: t('Réservé au profil principal'), tone: 'quiet', run: () => undefined },
         { label: t('Collections protégées'), run: () => settingsList('collections', false) },
         { label: t('Tables protégées'), run: () => settingsList('tables', false) },
         { label: t('Inactivité : {minutes} min', { minutes: idleMinutes }), run: () => {

@@ -31,6 +31,8 @@ test('la console branche l’onglet Statistiques (page, pont, scène)', { skip }
   assert.match(html, /src="statistiques\.js"/);
   assert.match(html, /src="statistiques-direct\.js"/);
   assert.ok(html.indexOf('statistiques-direct.js') < html.indexOf('"statistiques.js"'), 'le bloc direct se charge avant la page, qui s’en sert');
+  assert.match(html, /src="statistiques-chargeur\.js"/);
+  assert.ok(html.indexOf('statistiques-chargeur.js') < html.indexOf('statistiques-direct.js'), 'le chargeur (lectures, reprises, états) se charge avant ce qui s’en sert');
   assert.match(read('interne', 'gestion-retours', 'preload.cjs'), /statistiques: ask\('statistiques'\)/);
   const app = read('interne', 'gestion-retours', 'app.js');
   assert.match(app, /'statistiques'\];/, 'la scène figure dans la liste des captures');
@@ -41,11 +43,47 @@ test('la console branche l’onglet Statistiques (page, pont, scène)', { skip }
 });
 
 test('le code de l’onglet ne construit pas de HTML et n’écrit aucun style en ligne', { skip }, () => {
-  for (const fichier of ['statistiques.js', 'statistiques-direct.js']) {
+  for (const fichier of ['statistiques.js', 'statistiques-direct.js', 'statistiques-chargeur.js']) {
     const js = read('interne', 'gestion-retours', fichier);
     for (const bad of [/innerHTML/, /outerHTML/, /insertAdjacentHTML/, /document\.write/, /setAttribute\(\s*['"]style['"]/, /\bstyle\s*:\s*['"`]/, /cssText/]) assert.doesNotMatch(js, bad, `${fichier} ${bad}`);
   }
   assert.doesNotMatch(read('interne', 'gestion-retours', 'statistiques.css'), /@import|url\(\s*['"]?https?:/);
+});
+
+test('la page lit par trois sources indépendantes : jamais de verrou à la main, Actualiser toujours actif, direct sans base', { skip }, () => {
+  const page = read('interne', 'gestion-retours', 'statistiques.js');
+  const direct = read('interne', 'gestion-retours', 'statistiques-direct.js');
+  // Cause 1 : un drapeau « en cours » posé à la main restait vrai après un plantage et bloquait toute relecture.
+  for (const vieux of [/ST\.enCours/, /ST\.directEnCours/, /directAppel/, /disabled:\s*ST\./]) {
+    assert.doesNotMatch(page + direct, vieux, `plus de verrou à la main (${vieux})`);
+  }
+  // Les trois sources, chacune avec son délai maximal, et seulement quand l'écran est actif.
+  for (const nom of ['periode', 'jour', 'reseau']) assert.match(page, new RegExp(`${nom}: chargeurStatistiques\\.creerSource\\(`));
+  assert.equal((page.match(/delaiMs:/g) ?? []).length, 3, 'chaque source a un délai maximal');
+  assert.match(page, /actif: ecranActif/);
+  assert.match(page, /document\.visibilityState === 'visible'/);
+  // Cause : fenêtre masquée ou veille → relire au retour.
+  for (const ev of ['visibilitychange', 'focus', 'online']) assert.match(page, new RegExp(`'${ev}'`));
+  // Actualiser relit tout, de force ; la lecture de la scène aussi.
+  assert.match(page, /function actualiser\(\)[\s\S]{0,200}lire\(\{ force: true \}\)/);
+  assert.match(page, /window\.chargerStatistiques = actualiser/);
+  // Une carte qui plante ne bloque pas les suivantes.
+  assert.match(page, /function sure\(/);
+  assert.ok((page.match(/(sure|ajouter)\('/g) ?? []).length >= 20, 'chaque carte est dessinée à part');
+  // Le direct (en ligne, en partie, pays) vient de l'observatrice en mémoire, pas du service.
+  assert.match(page, /window\.retours\.reseauEtat\(\)/);
+  assert.match(direct, /function vivant\(/);
+  assert.match(direct, /SRC\.reseau\.etat\(\)/);
+  assert.match(direct, /source: 'observatrice'/);
+  // L'heure affichée est celle des données reçues.
+  assert.match(page, /e\.recu/);
+  assert.doesNotMatch(page + direct, /toutes les \$\{DIRECT_TOUTES_MS/, 'plus de cadence annoncée en dur');
+});
+
+test('l’observatrice du réseau donne en mémoire le direct complet (en ligne, en partie, pays)', { skip }, () => {
+  const obs = read('interne', 'gestion-retours', 'reseau-observateur.cjs');
+  assert.match(obs, /pays: k\.pays/);
+  assert.match(obs, /maj: Date\.now\(\)/);
 });
 
 test('la route porte la période et le service accepte la signature de ce chemin avec sa requête', { skip }, async () => {

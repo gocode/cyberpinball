@@ -84,7 +84,9 @@ test('en-tête : chaque pastille du coin se clique depuis la roue comme depuis u
     const at = acts.indexOf(`action.type === '${type}'`);
     assert.ok(at >= 0, `action ${type} reçue`);
     const branch = acts.slice(at, acts.indexOf('else if', at));
-    assert.match(branch, /openFromCorner\(/, `${type} passe par openFromCorner`);
+    // « Qui joue ? » est l'exception voulue : il reste ouvert à tout rôle, Invité compris, sans la porte du Menu système (11/12/2026).
+    if (type === 'who') assert.match(branch, /openPlayerSwitch\(\)/, 'who : le chemin vers « Qui joue ? » ne dépend d\'aucune porte');
+    else assert.match(branch, /openFromCorner\(/, `${type} passe par openFromCorner`);
   }
   assert.doesNotMatch(acts, /state\.phase === 'menu' && rights\.peut/, 'plus aucune pastille réservée à la roue');
   const open = main.slice(main.indexOf('function openFromCorner('), main.indexOf('function openArrivedInvite('));

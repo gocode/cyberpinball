@@ -2497,7 +2497,22 @@ body.mouse .guest-lock {
   color: var(--meta);
 }
 
+/*
+ * Rien ne se chevauche dans le coin du haut : la carte du joueur dit déjà « Invité » (le mot du cadenas s'efface
+ * quand elle est là), et la pastille d'une porte fermée se pose SOUS le cadenas, jamais sur les pastilles ni le titre.
+ */
+html:has([data-player-card]) .guest-lock-label {
+  display: none;
+}
+
 .guest-lock-pill {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: 0.8cqmin;
+  max-width: 44cqmin;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 2.2cqmin;
   letter-spacing: 0.04em;
   color: var(--ink);

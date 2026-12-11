@@ -22,7 +22,6 @@ export const messages: Record<string, string> = {
   'Valider ajoute une table ou ouvre sa fiche. Choisis une table que tu possèdes sur Steam et règle les écrans dans le mode borne du jeu.': 'Confirm adds a table or opens its game page. Choose a table you own on Steam and set up your screens in the game’s cabinet mode.',
   'Le cadrage d’une table de {game} se règle dans le jeu (mode borne).': 'A {game} table’s framing is set in the game (cabinet mode).',
   'La fiche de cette table ne dit pas quelle table de {game} ouvrir.': 'This table’s entry doesn’t say which {game} table to open.',
-  '{game} n’est pas installé sur ce PC. Menu système > Tables > Ajouter une table > « Installer {game} ».': '{game} isn’t installed on this PC. System menu > Tables > Add a table > "Install {game}".',
   'Partie impossible': 'Can’t play',
   '{game} n’a pas ouvert la table': '{game} didn’t open the table',
   'Vérifie que la table est achetée dans Pinball FX et que Steam (ou Epic) est connecté.': 'Check that the table is owned in Pinball FX and that Steam (or Epic) is signed in.',
@@ -51,7 +50,6 @@ export const messages: Record<string, string> = {
   // app/src/library.ts : écran « Tables de Pinball FX »
   'Tables de {game}': '{game} tables',
   'Téléchargement en cours dans Steam : la liste des tables s’ouvre une fois le jeu installé': 'Downloading in Steam: the table list opens once the game is installed',
-  'Ni Steam ni Epic sur ce PC : installe l’un des deux, puis {game}': 'Neither Steam nor Epic on this PC: install one of them, then {game}',
   'Installer {game}': 'Install {game}',
   'Bêta : {game} est en phase de test dans Cyber Pinball': 'Beta: {game} is being tested in Cyber Pinball',
   'Ouvert dans {store} : installe-le là-bas, ses tables apparaissent ici ensuite': 'Opened in {store}: install it there, its tables then show up here',
@@ -140,7 +138,6 @@ export const messages: Record<string, string> = {
   'À activer une fois dans {game} : icône de borne à côté du profil. Sans lui, ou sans la table sur ce compte Steam, le jeu s’ouvre sur son écran d’accueil.': 'Turn it on once in {game}: cabinet icon next to the profile. Without it, or without the table on this Steam account, the game opens on its home screen.',
   'Mode classique': 'Classic mode',
   'Règles de la machine, sans les améliorations de Zen': 'The machine’s rules, without Zen’s upgrades',
-  'Steam absent de ce PC : installe-le, puis {game}': 'No Steam on this PC: install it, then {game}',
   'Pinball FX3, fichier « {name} »': 'Pinball FX3, file “{name}”',
   'Lancée dans son mode classique : les règles de la machine, sans les améliorations de Zen.': 'Started in its classic mode: the machine’s rules, without Zen’s upgrades.',
   'Valider : ajouter au front-end une table que tu possèdes dans {game}. Le jeu installe toutes ses tables, même celles que tu n’as pas achetées : Cyber Pinball ne peut pas savoir lesquelles sont à toi. Mode borne : à activer une fois dans le jeu (icône de borne à côté du profil), sans code à demander à Zen ; aide de Zen : {url}.': 'Confirm: add to the menu a table you own in {game}. The game installs all its tables, even the ones you haven’t bought: Cyber Pinball can’t tell which ones are yours. Cabinet mode: turn it on once in the game (cabinet icon next to the profile), no code to ask Zen for; Zen’s help: {url}.',

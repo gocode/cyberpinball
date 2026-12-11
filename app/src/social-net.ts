@@ -351,6 +351,9 @@ export interface Beacon {
   port: number;
 }
 
+/** Délai laissé au message d'adieu pour partir avant la fermeture des liaisons. */
+const BYE_FLUSH_MS = 150;
+
 /** Balise du réseau local : la vraie (multidiffusion UDP), ou une simulée pour les essais. */
 export interface LanBeacons {
   start(onBeacon: (beacon: Beacon, host: string) => void): Promise<void>;
@@ -1910,6 +1913,15 @@ export function createSocialNet(opts: SocialNetOptions): SocialNet {
         apply(key, receiveReply(state, { ...(peerProfile(state, key) ?? peer.profile), ...(lan ? { lan: true } : {}) }, message.t as Reply, now()));
         return;
       }
+      case 'bye':
+        // Départ annoncé : hors ligne tout de suite, vu à l'instant, sans attendre la tolérance de la liaison tombée.
+        if (!book.online(key)) return;
+        book.forget(key);
+        peer.presence = undefined;
+        if (relationOf(state, key) === 'friend') commitQuietly(friendSeen(state, key, now()));
+        scheduleGrace();
+        changed();
+        return;
       case 'presence':
         if (relationOf(state, key) !== 'friend') return;
         peer.presence = message.presence;
@@ -2204,8 +2216,27 @@ export function createSocialNet(opts: SocialNetOptions): SocialNet {
     return starting;
   }
 
+  /** Adieu aux bornes jointes (Internet et réseau local) : elles me disent hors ligne tout de suite, la liaison ne tombe qu'après. */
+  async function sayGoodbye(): Promise<void> {
+    let sent = false;
+    for (const peer of peers.values()) {
+      for (const link of peer.links) {
+        if (!link.greeted || link.stream.destroyed || link.stream.destroying) continue;
+        try {
+          link.send({ t: 'bye' });
+          sent = true;
+        } catch {
+          // liaison déjà tombée : rien à dire
+        }
+      }
+    }
+    // Le temps que le message parte avant que les liaisons ne soient détruites.
+    if (sent) await new Promise<void>((resolve) => setTimeout(resolve, BYE_FLUSH_MS));
+  }
+
   async function stop(): Promise<void> {
     await starting;
+    await sayGoodbye();
     // Après le démarrage en cours : son échec a pu programmer un nouvel essai.
     if (retryTimer) clearTimeout(retryTimer);
     retryTimer = undefined;

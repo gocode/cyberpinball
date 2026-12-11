@@ -21,10 +21,11 @@
   border-radius: 2.96cqmin;
   text-align: left;
 }
-body.mouse .player-card:not(.player-card-guest) {
+body.mouse .player-card:not(.player-card-guest), body.mouse .player-card.player-card-who-link {
   cursor: pointer;
 }
-body.mouse .player-card:not(.player-card-guest):hover {
+body.mouse .player-card:not(.player-card-guest):hover,
+body.mouse .player-card.player-card-who-link:hover {
   border-color: var(--signal);
   box-shadow: 0 0 0 0.18cqmin var(--signal);
 }
@@ -37,6 +38,18 @@ body.mouse .player-card:not(.player-card-guest):hover {
   display: grid;
   gap: 0.35cqmin;
   min-width: 0;
+}
+/* La carte cède de la largeur avant de recouvrir ce qui est à sa gauche (titre de l'écran) : nom et mot du niveau s'abrègent. */
+.player-card {
+  flex: 0 1 auto;
+  min-width: 5.93cqmin;
+  overflow: hidden;
+}
+.player-card-level b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .player-card-name {
   font-size: 2.1cqmin;

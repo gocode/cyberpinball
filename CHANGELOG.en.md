@@ -13,6 +13,19 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.55 · 2026-12-11
+
+- Black B2S backglass on tables that create the server again (Wizard of Oz, Original 2018): when VPX writes "multiple B2S server are created" in its log, the diagnosis has VPX play a copy of the script where each `Set Controller = CreateObject("B2S.Server")` returns the server controller.vbs already created, instead of opening a second one. The table itself is not modified.
+- B2S backglass calls by lamp name (`Controller.B2SSetData "L1_0", 0`): Cyber Pinball's conversion procedure passed the name by reference, and VPX's B2S plugin, which only recognises a text received by value, took it for an integer and refused the call ("Type mismatch" on every lamp). The name is now passed by value.
+- Pinball FX and Pinball FX Midnight: you can pick the game folder yourself (System menu > Tables > Add a table > Pinball FX or Pinball FX Midnight tables > Choose the game folder…), as with Pinball FX3. The folder is checked and, if it doesn't fit, you're told why; it takes priority over Steam, and games then start through the game's executable, without Steam. No copy is refused: only the folder Steam installed itself is still started through Steam. "Forget this folder" goes back to the Steam or Epic game.
+- DOFLinx with Pinball FX, Pinball FX Midnight and Pinball FX3: if it's installed (C:\DOFLinx) and not already running, Cyber Pinball starts it before the game and closes it afterwards. The game's tables screen tells you what its setup is missing for Pinball FX and Midnight (the game's line in DOFLinx.INI, DOFLinxTrigger.dll next to the game), without changing anything. For Pinball FX3, DOFLinx doesn't document its settings: they aren't checked.
+- Account: "Delete my account" also erases the backup copies of that account, and the new account starts at level 0, with no starting level worked out from the games already played on the cabinet.
+- Guest mode: in the top corner, the "Locked" pill now sits under the padlock and no longer covers the title; the word "Guest" is no longer written twice.
+- PuP-Pack never loaded when the table script starts its pack with an empty name (`cPuPPack = ""`, then `B2SInit "", cPuPPack`, as in The Big Lebowski Pinball): the diagnosis now recognises this name left to fill in. With a single usable pack next to the table, Cyber Pinball names it in the table's .vbs before the game, without touching the script's other `x = ""` or the repairs already in place (the `usePUP` switch); with several, a finding lists them without choosing; with none, no alert.
+- Admin console, statistics: the display no longer depends on relaunching the console. Three independent reads (the live network, the "Right now" block, the period charts) each have their own timeout, their own retry after a failure (2 s, 5 s, 15 s then 30 s) and a visible state; nothing stays stuck on "Reading...", nothing is read while the window is hidden, and everything is re-read as soon as the window or the computer wakes up.
+- Admin console, statistics: the time shown is that of the figures actually received, with "Stale for ..." when reads fail, the real cadence of each block, and each card is drawn on its own (a faulty card is flagged without hiding the others). "Refresh" is never greyed out and re-reads everything.
+- Admin console, statistics: "online", "in game" and the countries are read straight from the console's network observer, in real time, without going through the service or the database.
+
 ### 0.2.7-essai.54 · 2026-12-11
 
 - More reliable unattended tests: the hidden-desktop relay no longer loads the whole application before relaunching, and exit no longer waits for Chromium's graceful shutdown (no change for players).

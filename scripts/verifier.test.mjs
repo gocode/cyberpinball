@@ -30,6 +30,18 @@ test('verifier : un test est lent par lui-même ou par une aide du dossier des t
   assert.deepEqual(localImports('require("./x"); import y from "./y.mjs"; require("../z")'), ['x', 'y']);
 });
 
+test('verifier : un test de scripts/ qui importe un banc partagé est lent, même s’il ne lance rien lui-même', () => {
+  const banc = "import { trainBench } from './train" + "-banc.mjs';";
+  const modules = { 'x.test': banc, 'y.test': "import { analyse } from './banc-casque.mjs';" };
+  assert.deepEqual([...slowFiles(['x.test.mjs', 'y.test.mjs'], (name) => modules[name], { follow: false })], ['x.test.mjs']);
+  // Sur les vrais fichiers : un test du train classé rapide passerait dans les contrôles express, où il dépasserait les délais.
+  const dir = path.join(repo, 'scripts');
+  const bancs = fs.readdirSync(dir).filter((f) => f.endsWith('.test.mjs') && /^import .* from '\.\/train-banc\.mjs';/m.test(fs.readFileSync(path.join(dir, f), 'utf8')));
+  assert.ok(bancs.length >= 7, 'les tests du train sont répartis en plusieurs fichiers');
+  const lents = slowFiles(bancs, (name) => fs.readFileSync(path.join(dir, `${name}.mjs`), 'utf8'), { follow: false });
+  assert.deepEqual([...lents].sort(), [...bancs].sort());
+});
+
 test('verifier : les tests d’un fichier changé sont ceux qui l’importent, le citent ou portent son nom', () => {
   const sources = {
     'vbs.test.js': "import { cachedScript } from '../../../../app/src/vbs';",

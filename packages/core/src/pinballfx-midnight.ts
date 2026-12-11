@@ -25,8 +25,9 @@ export const PINBALLFX_MIDNIGHT_TABLES: ReadonlyMap<number, string> = new Map([
   [176, "Duke Nukem's Big Shot Pinball"],
 ]);
 
+/** 'folder' : dossier du jeu choisi à la main (pinballfx-folder.ts), lancé par son exécutable. */
 export interface PinballFxMidnightInstall {
-  store: 'steam';
+  store: 'steam' | 'folder';
   launcher: string;
   gameDir: string;
 }
@@ -44,7 +45,8 @@ export function isPinballFxMidnightId(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
-export function pinballFxMidnightSetup(steamDir?: string): { install?: PinballFxMidnightInstall; downloading: boolean; getter?: PinballFxGetter } {
+/** Midnight installé par Steam, sans le dossier choisi à la main. */
+export function pinballFxMidnightSetup(steamDir?: string): { install?: PinballFxMidnightInstall & { store: 'steam' }; downloading: boolean; getter?: PinballFxGetter } {
   if (!steamDir) return { downloading: false };
   const launcher = path.join(steamDir, 'steam.exe');
   if (!fs.existsSync(launcher)) return { downloading: false };
@@ -58,8 +60,14 @@ export function pinballFxMidnightSetup(steamDir?: string): { install?: PinballFx
   };
 }
 
-export function pinballFxMidnightCommand(install: PinballFxMidnightInstall, table: number, mode: PinballFxMidnightMode = 'Classic'): { file: string; args: string[] } {
+/**
+ * Commande d'une partie : par Steam (steam.exe -applaunch), ou par l'exécutable du dossier choisi,
+ * les mêmes « -Table <numéro> -GameMode <mode> », lancé dans le dossier du jeu.
+ */
+export function pinballFxMidnightCommand(install: PinballFxMidnightInstall, table: number, mode: PinballFxMidnightMode = 'Classic'): { file: string; args: string[]; cwd?: string } {
   if (!isPinballFxMidnightId(table)) throw new RangeError('Invalid Pinball FX Midnight table ID');
   if (!isPinballFxMidnightMode(mode)) throw new RangeError('Invalid Pinball FX Midnight game mode');
-  return { file: install.launcher, args: ['-applaunch', PINBALLFX_MIDNIGHT_APP_ID, '-Table', String(table), '-GameMode', mode] };
+  const args = ['-Table', String(table), '-GameMode', mode];
+  if (install.store === 'folder') return { file: install.launcher, args, cwd: install.gameDir };
+  return { file: install.launcher, args: ['-applaunch', PINBALLFX_MIDNIGHT_APP_ID, ...args] };
 }

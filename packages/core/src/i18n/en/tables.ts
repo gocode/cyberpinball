@@ -48,6 +48,14 @@ export const messages: Record<string, string> = {
   'La table n’est pas modifiée : VPX joue {file}, une copie de son script où un nombre écrit en texte est converti, et où un appel encore refusé n’arrête plus le script.':
     'The table is not modified: VPX plays {file}, a copy of its script where a number written as text is converted, and where a call still refused no longer stops the script.',
   'Adapter les appels au fronton B2S (dans {file})': 'Adapt the calls to the B2S backglass (in {file})',
+  'Script qui crée un second serveur B2S': 'Script that creates a second B2S server',
+  'Le script de la table crée un serveur B2S alors que controller.vbs en a déjà créé un (« multiple B2S server are created » dans le journal de VPX) : le fronton reste noir, les appels n’atteignent pas le bon serveur.':
+    'The table’s script creates a B2S server although controller.vbs already created one ("multiple B2S server are created" in VPX’s log): the backglass stays black, the calls do not reach the right server.',
+  'Corrigé dans {file}, le script que VPX joue à la place de celui de la table : le serveur déjà créé est réutilisé.':
+    'Fixed in {file}, the script VPX plays instead of the table’s: the server already created is reused.',
+  'La table n’est pas modifiée : VPX joue {file}, une copie de son script où le serveur déjà créé est réutilisé.':
+    'The table is not modified: VPX plays {file}, a copy of its script where the server already created is reused.',
+  'Garder un seul serveur B2S (dans {file})': 'Keep a single B2S server (in {file})',
   'Événements DOF du script pour les effets LED': 'Script DOF events for the LED effects',
   'Le script de la table a sa propre procédure DOF au lieu de celle de controller.vbs : sans retouche, ses événements DOF n’arrivent pas aux effets LED de Cyber Pinball.':
     'The table script has its own DOF procedure instead of controller.vbs’s: without a change, its DOF events do not reach Cyber Pinball’s LED effects.',
@@ -272,6 +280,16 @@ export const messages: Record<string, string> = {
   '« {name} » n’a que {found} des {n} playlists que le script joue : pas assez pour le charger d’office.':
     '“{name}” only has {found} of the {n} playlists the script plays: not enough to load it automatically.',
   'Charger « {pack} » à la place de « {name} » (dans {file})': 'Load “{pack}” instead of “{name}” (in {file})',
+  'Charger « {pack} » comme PuP-Pack de la table (dans {file})': 'Load “{pack}” as the table’s PuP-Pack (in {file})',
+  'PuP-Pack sans nom dans le script': 'PuP-Pack without a name in the script',
+  'Le script lance le PuP-Pack avec un nom vide (B2SInit "", cPuPPack avec cPuPPack = ""), laissé à remplir par l’auteur : le plugin PUP ne charge alors aucun pack.':
+    'The script starts the PuP-Pack with an empty name (B2SInit "", cPuPPack with cPuPPack = ""), left for the author to fill in: the PUP plugin then loads no pack.',
+  '« {name} » est le seul pack à côté de la table : Cyber Pinball le charge, dans le .vbs de la table, sans rien déplacer ni renommer.':
+    '“{name}” is the only pack next to the table: Cyber Pinball loads it, in the table’s .vbs, without moving or renaming anything.',
+  '« {name} » est le seul pack à côté de la table, mais Cyber Pinball ne peut pas écrire le nom dans le .vbs : mets-le dans le script (cPuPPack).':
+    '“{name}” is the only pack next to the table, but Cyber Pinball cannot write the name in the .vbs: put it in the script (cPuPPack).',
+  'Plusieurs packs sont là : {list}. Cyber Pinball ne choisit pas à ta place ; garde un seul pack dans pupvideos.':
+    'Several packs are here: {list}. Cyber Pinball does not choose for you; keep a single pack in pupvideos.',
   'PuP-Pack redirigé, alors que celui du script est là': 'PuP-Pack redirected, but the script’s own pack is there',
   '{file} charge pupvideos\\{pack} à la place du pack que le script demande, mais ce dernier est maintenant dans le dossier : Cyber Pinball refait {file} avant la partie, sans la redirection.':
     '{file} loads pupvideos\\{pack} instead of the pack the script asks for, but that one is now in the folder: Cyber Pinball rewrites {file} before the game, without the redirection.',

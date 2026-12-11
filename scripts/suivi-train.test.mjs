@@ -176,3 +176,65 @@ test('suivi : la commande attend en file puis rend le vrai résultat (conflit lu
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('suivi : train à l\'arrêt, la commande reste en file sans échouer ni relancer le train, dit pourquoi et quand il reprend ; réparation abandonnée : rend la main (11/12/2026)', async () => {
+  const { root, main, git, commit } = makeRepo();
+  try {
+    commit('a.txt', '1\n', 'départ');
+    const dir = path.join(main, '.git', 'coordination');
+    fs.mkdirSync(dir, { recursive: true });
+    const queue = path.join(dir, 'a-fusionner.json');
+    const lock = path.join(dir, 'chef-publication.lock');
+    const head = git('rev-parse', 'HEAD');
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const now = Date.now();
+    const rouge = { etat: 'rouge', sha: head, echecs: ['lente.test.mjs'], bloque: true, origine: 'lente', date: new Date(now).toISOString() };
+    const rep = { mode: 'auto', etat: 'en-cours', id: 'reparation-abcdef12', branche: 'claude/reparation-abcdef12', echecs: ['lente.test.mjs'], pid: process.pid, debut: new Date(now).toISOString(), limite: new Date(now + 2 * 3600_000).toISOString() };
+    writeJson(path.join(dir, 'train-etat.json'), rouge);
+    writeJson(path.join(dir, 'reparation.json'), rep);
+    // Aucun train ne tourne (pas de verrou) : hors arrêt, la commande le lancerait ; à l'arrêt, jamais.
+    enqueueMerge({ branche: 'x', head: 'f'.repeat(40) }, dir);
+    let said = [];
+    // Le temps d'arrêt (400 ms) ne compte pas dans le suivi (300 ms) : après la reprise, la commande attend encore.
+    let fin = confier({ dir, main, branche: 'x', head: 'f'.repeat(40), say: (t) => said.push(t), pas: 20, wait: 0, suivi: 300 });
+    await wait(400);
+    assert.equal(said.length, 1, said.join('\n'));
+    assert.match(said[0], /En file, mais le train est à l'arrêt/);
+    assert.match(said[0], /ARRÊT DU TRAIN : la suite lente complète est rouge/);
+    assert.match(said[0], /Réparation automatique en cours \(claude\/reparation-abcdef12/);
+    assert.match(said[0], /reprise estimée vers \d\d:\d\d/);
+    assert.equal(fs.existsSync(lock), false, 'le train n\'est pas relancé');
+    assert.equal(readMergeQueue(dir)[0].etat, 'en-file');
+    // Le vert revient : la branche repart (le train tourne : verrou), fusionnée puis publiée.
+    writeJson(lock, { pid: process.pid, since: new Date().toISOString(), branche: 'train', etat: 'publication', phase: 'verification', finPrevue: new Date(Date.now() + 60_000).toISOString() });
+    writeJson(path.join(dir, 'train-etat.json'), { etat: 'vert', sha: head, date: new Date().toISOString() });
+    await wait(100);
+    assert.ok(said.some((t) => /Arrêt du train levé : la branche repart/.test(t)), said.join('\n'));
+    assert.equal(said.some((t) => /j'arrête d'attendre/.test(t)), false, said.join('\n'));
+    writeJson(queue, []);
+    fs.rmSync(lock, { force: true });
+    // Le commit (inventé) n'est pas dans proto/ecrans : la commande le dit ; seule compte ici la sortie de l'attente.
+    assert.equal(await fin, 1);
+    assert.match(said.at(-1), /plus dans la file/);
+
+    // Réparation abandonnée : la commande le dit et rend la main (code 0), la branche reste en file.
+    writeJson(path.join(dir, 'train-etat.json'), rouge);
+    writeJson(path.join(dir, 'reparation.json'), { ...rep, etat: 'echec', raison: 'délai de 2 h dépassé' });
+    enqueueMerge({ branche: 'x', head: 'f'.repeat(40) }, dir);
+    said = [];
+    assert.equal(await confier({ dir, main, branche: 'x', head: 'f'.repeat(40), say: (t) => said.push(t), pas: 20 }), 0);
+    assert.match(said.join('\n'), /a ÉCHOUÉ \(délai de 2 h dépassé\)/);
+    assert.match(said.join('\n'), /le train la fusionnera seul à la levée de l'arrêt/);
+    assert.equal(readMergeQueue(dir)[0].etat, 'en-file');
+
+    // Arrêt trop long : au plafond, la commande rend la main (code 0), sans relancer le train.
+    writeJson(path.join(dir, 'reparation.json'), rep);
+    said = [];
+    fin = confier({ dir, main, branche: 'x', head: 'f'.repeat(40), say: (t) => said.push(t), pas: 20, arretMax: 100 });
+    assert.equal(await fin, 0);
+    assert.match(said.at(-1), /je rends la main/);
+    assert.equal(fs.existsSync(lock), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

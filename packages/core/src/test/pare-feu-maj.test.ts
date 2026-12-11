@@ -497,7 +497,7 @@ test('l’application vérifie les règles à chaque démarrage et juste après 
   assert.match(check, /const update = updates\.justInstalled\(\);/, 'la mise à jour constatée au démarrage');
   assert.match(check, /guardFirewall\(socialFirewall, /);
   assert.match(check, /const screen = firewallScreenAtStart\(report, Boolean\(update\)\);/, 'après une mise à jour, ou la règle de Cyber Pinball manquante');
-  assert.match(check, /if \(screen && state\.phase === 'menu' && !guest\.active && !closing\) friendsMenu\.openFirewall\(\(\) => library\.leave\(\), screen\)/, 'l’écran seulement au menu des tables');
+  assert.match(check, /if \(screen && announcementsAllowed\(\) && attract\.idleFor\(\) >= ANNOUNCE_QUIET_MS && state\.phase === 'menu' && !guest\.active && !closing\) friendsMenu\.openFirewall\(\(\) => library\.leave\(\), screen\)/, 'l’écran seulement sur l’écran des tables, roue au repos, par la porte des annonces (annonces.ts)');
   assert.match(check, /showBanner\(/, 'sinon, un constat en haut du menu');
   const updates = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'updates-menu.ts'), 'utf8');
   assert.match(updates, /if \(outcome\.kind === 'installed'\) installed = \{ from: outcome\.from, to: outcome\.to \};/, 'mise à jour complète ou légère : le même constat au démarrage');

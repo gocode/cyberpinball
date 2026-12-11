@@ -1866,6 +1866,23 @@ function coreCompatFinding(entry: TableEntry, ctx: DoctorContext, override: Over
       fix: content ? { label: t('Adapter les appels au fronton B2S (dans {file})', { file }), ops: [{ op: 'write', path: target, content, encoding: 'latin1' }] } : undefined,
     };
   }
+  // Second B2S server created by the script (scriptcompat.ts, b2sSingleServer), alone or with the b2sArgs conversion.
+  if (shown.includes('b2sSingleServer') && shown.every((f) => f === 'b2sArgs' || f === 'b2sSingleServer')) {
+    return {
+      code: 'scriptCoreCompat',
+      severity: 'warning',
+      title: t('Script qui crée un second serveur B2S'),
+      detail: [
+        t('Le script de la table crée un serveur B2S alors que controller.vbs en a déjà créé un (« multiple B2S server are created » dans le journal de VPX) : le fronton reste noir, les appels n’atteignent pas le bon serveur.'),
+        !content
+          ? t('Le script de la table est protégé : Cyber Pinball ne peut pas le corriger.')
+          : foreign
+            ? t('Corrigé dans {file}, le script que VPX joue à la place de celui de la table : le serveur déjà créé est réutilisé.', { file })
+            : t('La table n’est pas modifiée : VPX joue {file}, une copie de son script où le serveur déjà créé est réutilisé.', { file }),
+      ].join(' '),
+      fix: content ? { label: t('Garder un seul serveur B2S (dans {file})', { file }), ops: [{ op: 'write', path: target, content, encoding: 'latin1' }] } : undefined,
+    };
+  }
   // DMD folder looked for in TablesDirectory, which is not the table's folder (scriptcompat.ts).
   if (shown.every((f) => f === 'tablesDirectoryDmd')) {
     const folder = facts?.dmdFolder ?? 'UltraDMD';
@@ -2324,7 +2341,8 @@ function pupRepointFix(entry: TableEntry, override: Override | undefined, wanted
   const content = buildScriptPatch(embedded, own.switches, loader, own.capture, own.compat, own.prewarm) ?? buildScriptPatch(embedded, own.switches, loader, undefined, own.compat, own.prewarm);
   if (content === undefined) return undefined;
   const target = override?.file ?? path.join(entry.folder, `${path.basename(entry.file).replace(/\.vpx$/i, '')}.vbs`);
-  return { label: t('Charger « {pack} » à la place de « {name} » (dans {file})', { pack, name: wanted, file: path.basename(target) }), ops: [{ op: 'write', path: target, content, encoding: 'latin1' }] };
+  const label = wanted === '' ? t('Charger « {pack} » comme PuP-Pack de la table (dans {file})', { pack, file: path.basename(target) }) : t('Charger « {pack} » à la place de « {name} » (dans {file})', { pack, name: wanted, file: path.basename(target) });
+  return { label, ops: [{ op: 'write', path: target, content, encoding: 'latin1' }] };
 }
 
 /**
@@ -2589,7 +2607,9 @@ function checkPup(entry: TableEntry, context: DoctorContext, override?: Override
   const named = packs.filter((p) => expected.some((e) => same(e, p)));
   // Our .vbs may have pointed the name the script gives at another pack of the folder (pupRepointFix): that pack is the one played.
   const repoint = override?.state.kind === 'ours' ? override.state.patch.loader : undefined;
-  const repointed = repoint?.replaces !== undefined && expected.some((e) => same(e, repoint.replaces!)) ? packs.find((p) => same(p, repoint.pack)) : undefined;
+  // A name left empty by the script (cPuPPack = ""): nothing to look for, the pack of the folder is to be named (pupEmptyName).
+  const emptyUnset = facts?.pup?.emptyName === true && !expected.length;
+  const repointed = repoint?.replaces !== undefined && (repoint.replaces === '' ? emptyUnset : expected.some((e) => same(e, repoint.replaces!))) ? packs.find((p) => same(p, repoint.pack)) : undefined;
   const matching = named.length ? named : repointed ? [repointed] : [];
   // A pack expected by another version in the folder is neither orphaned nor to be renamed.
   const others = packs.filter((p) => !matching.includes(p) && !(ctx.otherPackNames ?? []).some((n) => same(n, p)));
@@ -2623,7 +2643,7 @@ function checkPup(entry: TableEntry, context: DoctorContext, override?: Override
   }
 
   // The pack the script asks for is there now: the redirection written by Cyber Pinball is no longer wanted.
-  if (repoint?.replaces !== undefined && named.length) findings.push(pupRepointObsoleteFinding(entry, repoint.pack, override!));
+  if (repoint?.replaces !== undefined && named.length && (repoint.replaces !== '' || !facts?.pup?.emptyName)) findings.push(pupRepointObsoleteFinding(entry, repoint.pack, override!));
 
   // Pack not found: nothing bears the name the plugin looks for.
   if (facts && expected.length && !matching.length) {
@@ -2672,6 +2692,31 @@ function checkPup(entry: TableEntry, context: DoctorContext, override?: Override
           }
         : undefined),
     });
+  } else if (emptyUnset && !matching.length) {
+    // The script starts a pack under an empty name: nothing will ever be loaded. A single usable pack next to the table
+    // is the one (named in Cyber Pinball's .vbs); several: listed, never chosen. No pack: the author may have left
+    // the template without one, no alert.
+    const usable = othersKnown ? others.filter((p) => !nested.has(p)) : [];
+    const fix = usable.length === 1 ? pupRepointFix(entry, override, '', usable[0]!) : undefined;
+    if (usable.length) {
+      findings.push({
+        code: 'pupMissing',
+        severity: 'warning',
+        title: t('PuP-Pack sans nom dans le script'),
+        detail: [
+          t('Le script lance le PuP-Pack avec un nom vide (B2SInit "", cPuPPack avec cPuPPack = ""), laissé à remplir par l’auteur : le plugin PUP ne charge alors aucun pack.'),
+          fix
+            ? t('« {name} » est le seul pack à côté de la table : Cyber Pinball le charge, dans le .vbs de la table, sans rien déplacer ni renommer.', { name: usable[0]! })
+            : usable.length === 1
+              ? t('« {name} » est le seul pack à côté de la table, mais Cyber Pinball ne peut pas écrire le nom dans le .vbs : mets-le dans le script (cPuPPack).', { name: usable[0]! })
+              : t('Plusieurs packs sont là : {list}. Cyber Pinball ne choisit pas à ta place ; garde un seul pack dans pupvideos.', { list: usable.map(quote).join(', ') }),
+          fix ? '' : t('La table se joue sans ses vidéos.'),
+        ]
+          .filter(Boolean)
+          .join(' '),
+        fix,
+      });
+    }
   } else if (loader && !expected.length && othersKnown && others.length) {
     // Safeguard: a pack present that nobody will ever name to the plugin does not go by silently
     // (Game of Thrones LE, 28 October 2026: no finding, no video).

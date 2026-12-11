@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { BASE, alive, coordinationDir, expectedPublicationMs, expectedSuiteMs, lockHolder, readDurations, readFlaky, readJson, readQueue } from './coordination.mjs';
 import { LEADER, readLente, readMergeQueue, readRefus, readTrainState } from './publication-groupee.mjs';
 import { PORTE, SUITES_SIMULTANEES, suiteSlots } from './avant-fusion.mjs';
+import { arretStatus, arretTrain, readReparation } from './reparation.mjs';
 
 /** Taille lue en fin de train.txt : le journal pèse plus d'un Mo, seul le bout récent intéresse. */
 const JOURNAL_OCTETS = 48 * 1024;
@@ -124,7 +125,7 @@ export function instantane(dir = coordinationDir(), now = Date.now()) {
   return {
     maj: now,
     base: BASE,
-    etat: { etat: etat.etat ?? 'inconnu', sha: String(etat.sha ?? '').slice(0, 8), echecs: etat.echecs ?? [], depuis: ms(etat.date), anterieur: Boolean(etat.anterieur), bloque: etat.bloque !== false, suspects: etat.suspects ?? [], lente: readLente(dir) ? { lots: readLente(dir).lots, depuis: ms(readLente(dir).depuis) } : undefined },
+    etat: { etat: etat.etat ?? 'inconnu', sha: String(etat.sha ?? '').slice(0, 8), echecs: etat.echecs ?? [], depuis: ms(etat.date), anterieur: Boolean(etat.anterieur), bloque: Boolean(arretTrain(dir)), arret: arretStatus(dir), reparation: readReparation(dir), suspects: etat.suspects ?? [], lente: readLente(dir) ? { lots: readLente(dir).lots, depuis: ms(readLente(dir).depuis) } : undefined },
     train,
     places,
     annonces,
@@ -144,6 +145,7 @@ const hhmm = (v) => (v ? new Date(v).toLocaleTimeString('fr-FR', { hour: '2-digi
 export function texte(i) {
   const l = [];
   l.push(`${i.base} : suite lente ${i.etat.etat}${i.etat.echecs.length ? ` (${i.etat.echecs.join(', ')})` : ''}${i.etat.lente ? `, due sur ${i.etat.lente.lots} lot(s)` : ''}`);
+  if (i.etat.arret) l.push(i.etat.arret);
   l.push(`Train : ${i.train.libelle}${i.train.lot.length ? ` — lot ${i.train.lot.join(', ')}` : ''}${i.train.finPrevue ? ` — fin prévue ${hhmm(i.train.finPrevue)}` : ''}${i.train.envoi ? ` — envoi ${i.train.envoi}` : ''}`);
   for (const p of i.places) l.push(`  place ${p.numero} : ${p.libre ? 'libre' : `${p.branche} (fin prévue ${hhmm(p.finPrevue)})`}`);
   for (const a of i.annonces) l.push(`  ${a.branche} : ${a.libelle}${a.finPrevue ? ` (fin prévue ${hhmm(a.finPrevue)})` : ''}`);

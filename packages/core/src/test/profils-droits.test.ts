@@ -27,6 +27,8 @@ interface Rights {
   entry(id: SystemEntryId): "open" | "master" | "closed";
   remind(id?: SystemEntryId): void;
   relock(): void;
+  createMode(): 'any' | 'child' | 'none';
+  create(then: (mode: 'any' | 'child' | 'none') => void): void;
 }
 const { createRights } = require(path.join(REPO_ROOT, 'app', 'dist', 'profile-rights.js')) as { createRights(host: object): Rights };
 
@@ -34,7 +36,7 @@ const DOORS = Object.keys(GUEST_DOORS) as GuestDoor[];
 const sandbox = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cp-droits-'));
 
 /** Les droits d'un joueur de ce type ; le PIN du profil principal est « 1234 ». */
-function rightsFor(type: ProfileType, options: { invited?: boolean; pin?: boolean } = {}) {
+function rightsFor(type: ProfileType, options: { invited?: boolean; pin?: boolean; othersCreate?: boolean } = {}) {
   const current = { type };
   const grant = { on: false };
   const asked: string[] = [];
@@ -67,6 +69,7 @@ function rightsFor(type: ProfileType, options: { invited?: boolean; pin?: boolea
       void request.submit('1234');
     },
     masterAvatar: () => undefined,
+    othersMayCreate: () => options.othersCreate === true,
     notice: (said: string) => notices.push(said),
   });
   return { rights, current, grant, asked, notices, guest };
@@ -241,7 +244,7 @@ test('droits : le PIN du profil principal ouvre la gestion à un Adulte, puis le
 
 test('droits : le branchement de frontend.ts relâche le PIN du profil principal au changement de joueur', () => {
   const frontend = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
-  assert.match(frontend, /async function enterPlayer\(\): Promise<void> \{\s*(?:\/\/[^\n]*\n\s*)?rights\.relock\(\);/);
+  assert.match(frontend, /async function enterPlayer\(changed = true\): Promise<void> \{\s*(?:\/\/[^\n]*\n\s*)*if \(changed\) rights\.relock\(\);/);
   assert.match(frontend, /profileRestricted: \(\) => player\.enabled/);
   // Plus aucune porte demandée directement au mode invité : tout passe par les droits.
   assert.equal(frontend.includes('guest.knock('), false);
@@ -259,7 +262,7 @@ test('droits : le pont des profils refuse les écritures sans droit de gestion',
       trashRoot: () => path.join(dataDir, 'trash'),
       player,
       changed: () => undefined,
-      rights: { master: { has: () => false, check: async () => 'incorrect' }, mayManage: () => allowed },
+      rights: { master: { has: () => false, check: async () => 'incorrect' }, mayManage: () => allowed, role: () => 'maitre', createMode: () => 'any' },
     });
     const create = bridge.channels['profiles:create']!;
     assert.deepEqual(await create({ nom: 'Camille', type: 'adulte' }), { ok: false, reason: 'rights' });
@@ -289,4 +292,34 @@ test('droits (3c) : le Menu système reste ouvert à un Adulte, « Ma borne » l
   // L'Enfant et l'Invité, eux, restent hors du Menu système.
   assert.equal(rightsFor('enfant').rights.peut('menu.system'), false);
   assert.equal(rightsFor('invite', { invited: true }).rights.peut('menu.system'), false);
+});
+
+// Retour d'essai du 11/12/2026 : sans le principal, un enfant ne se crée pas un profil d'adulte. Ajouter un profil demande le PIN du
+// profil principal (réglage Non, le défaut) ; sinon (Oui) tout le monde crée, mais seulement un Enfant.
+test('droits : créer un profil sans le principal ; PIN du principal par défaut, Enfant seulement si le réglage le permet', async () => {
+  for (const [type, invited] of [['maitre', false], ['adulte', false], ['enfant', false], ['adulte', true]] as const) {
+    const label = invited ? 'invité' : type;
+    // Non (défaut) : le PIN du principal est demandé ; juste, il vaut la présence du principal (tout).
+    const off = rightsFor(type, { invited });
+    const modes: string[] = [];
+    off.rights.create((mode) => modes.push(mode));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    if (type === 'maitre') {
+      assert.deepEqual(modes, ['any'], label);
+      assert.deepEqual(off.asked, [], label);
+    } else {
+      assert.equal(off.rights.createMode(), 'any', `${label} : le PIN donné vaut le principal`);
+      assert.deepEqual(off.asked, ['PIN du profil principal'], `${label} : le PIN du principal est demandé`);
+      assert.deepEqual(modes, ['any'], `${label} : le PIN juste ouvre tout`);
+    }
+    // Sans PIN donné (rien ne se débloque seul) : aucune création.
+    const closed = rightsFor(type, { invited });
+    assert.equal(closed.rights.createMode(), type === 'maitre' ? 'any' : 'none', `${label} : sans le principal`);
+    // Oui : sans PIN, un Enfant seulement.
+    const on = rightsFor(type, { invited, othersCreate: true });
+    const got: string[] = [];
+    on.rights.create((mode) => got.push(mode));
+    assert.deepEqual(on.asked, [], `${label} : pas de PIN à donner`);
+    assert.deepEqual(got, [type === 'maitre' ? 'any' : 'child'], label);
+  }
 });

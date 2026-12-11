@@ -19,6 +19,10 @@
 //    erreur, publication en échec (code 1). Lancée en arrière-plan, elle réveille la session à sa fin :
 //    plus aucun blocage ne reste ignoré. Une note changements/*.md supprimée par une publication et retouchée
 //    par la branche est résolue seule (scripts/conflit-notes.mjs).
+// 6. Train à l'ARRÊT (rouge confirmé sur proto/ecrans, scripts/reparation.mjs) : la branche reste en file, la
+//    commande ne lance pas le train et dit pourquoi il attend et vers quelle heure il reprendra ; ce temps ne
+//    compte pas dans les 2 h (ARRET_MAX_MS au plus). Réparation abandonnée : elle le dit et rend 0, la branche
+//    repartira seule à la levée de l'arrêt. Seule la branche de réparation passe pendant l'arrêt.
 //
 // Pourquoi (23/11/2026) : chaque session passait la suite lente complète (11 à 22 min à plusieurs),
 // attendait la fabrication pour fusionner, puis la publication : 25 à 40 min pour une petite
@@ -36,6 +40,7 @@ import { collectTests } from './verifier.mjs';
 import { runAvantFusion } from './avant-fusion.mjs';
 import { resoudreNotesSupprimees } from './conflit-notes.mjs';
 import { bloqueesStatus, dropMerge, enqueueMerge, launchTrain, readMergeQueue, readTrainState, refusBrief, refusStatus, readRefus, requestLeger, trainHolder, trainStatus } from './publication-groupee.mjs';
+import { arretStatus, arretTrain, repriseEstimee } from './reparation.mjs';
 
 const iso = (ms) => new Date(ms).toISOString();
 const hhmm = (d) => new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -43,6 +48,8 @@ const hhmm = (d) => new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', m
 const ATTENTE_FUSION_MS = 3 * 60_000;
 /** Durée maximale du suivi (file, fusion, publication) : au-delà, le processus rend la main en le disant. */
 const SUIVI_MAX_MS = 120 * 60_000;
+/** Attente plafonnée, arrêt du train compris : au-delà, la session rend la main (la branche reste en file). */
+export const ARRET_MAX_MS = 4 * 3600_000;
 
 const isAncestor = (sha, ref, cwd) => spawnSync('git', ['merge-base', '--is-ancestor', sha, ref], { cwd, windowsHide: true }).status === 0;
 
@@ -123,7 +130,7 @@ async function verifier({ cwd, dir, branche, say }) {
  * La branche est en file : le train est lancé s'il ne tourne pas, puis la session attend la fusion,
  * tant que le train est libre et au plus ATTENTE_FUSION_MS. Rend le code de sortie.
  */
-export async function confier({ dir, main, branche, head, say, publier = true, wait = ATTENTE_FUSION_MS, suivi = SUIVI_MAX_MS, pas = 3000 }) {
+export async function confier({ dir, main, branche, head, say, publier = true, wait = ATTENTE_FUSION_MS, suivi = SUIVI_MAX_MS, pas = 3000, arretMax = ARRET_MAX_MS }) {
   const started = Date.now();
   let launches = 0;
   let lastLaunch = 0;
@@ -131,6 +138,11 @@ export async function confier({ dir, main, branche, head, say, publier = true, w
   let toldQueue = false;
   let lastNews = started;
   let fusionneeA = 0;
+  // Le temps passé train à l'arrêt ne compte pas dans `wait` ni dans `suivi` (seulement dans `arretMax`).
+  let arretDepuis = 0;
+  let arretTotal = 0;
+  let arretDit = 0;
+  const ecoule = () => Date.now() - started - arretTotal - (arretDepuis ? Date.now() - arretDepuis : 0);
   for (;;) {
     const entry = readMergeQueue(dir).find((e) => e.branche === branche);
     if (entry?.etat === 'conflit') {
@@ -153,6 +165,11 @@ export async function confier({ dir, main, branche, head, say, publier = true, w
       if (!fusionneeA) {
         fusionneeA = Date.now();
         say(`Fusionnée dans ${BASE} (${git(['log', '-1', '--format=%h %s', BASE], main)}), après la porte rapide du lot (contrôles express et tests rapides) ; la suite lente complète passe ensuite sur ${BASE}, sans retarder la préversion.`);
+        // La réparation d'un train à l'arrêt : la suite lente repasse avant toute préversion, le train conclut seul.
+        if (arretTrain(dir)) {
+          say(`Fusionnée pendant l'arrêt du train : la suite lente repasse sur ${BASE} pour le lever ; verte, le train reprend la file et publie. Suivi : npm run reparation, journal .git/coordination/train.txt.`);
+          return 0;
+        }
         if (!publier) {
           say('Le train a fini (--sans-publier). Rien d\'autre à faire ici.');
           return 0;
@@ -163,7 +180,7 @@ export async function confier({ dir, main, branche, head, say, publier = true, w
       // La suite lente passe après la publication : ni l'envoi fini, ni elle, ne retiennent la session (un envoi encore ouvert, si).
       const chef = trainHolder(dir);
       const lenteSeule = chef?.phase === 'lente' && !chef.envoi;
-      if (chef && !lenteSeule && Date.now() - started < suivi) {
+      if (chef && !lenteSeule && ecoule() < suivi) {
         await sleep(pas);
         continue;
       }
@@ -172,12 +189,37 @@ export async function confier({ dir, main, branche, head, say, publier = true, w
         say(`La publication de la préversion a ÉCHOUÉ après la fusion de ${branche} (la branche, elle, est bien dans ${BASE}). Lance npm run publication-groupee depuis le dossier principal ; journal : .git/coordination/train.txt.`);
         return 1;
       }
-      say(chef && !lenteSeule ? `Le train tourne encore après ${Math.round(suivi / 60_000)} min : la branche est fusionnée, je n'attends pas plus (journal : .git/coordination/train.txt).` : `${lenteSeule ? 'La préversion contenant cette branche est publiée ; la suite lente complète passe maintenant sur ' + BASE + ' (si elle tombe, le train le dit en tête de chaque npm run fusionner).' : 'Le train a fini : la préversion contenant cette branche est publiée.'} Rien d'autre à faire ici.`);
+      say(chef && !lenteSeule ? `Le train tourne encore après ${Math.round(suivi / 60_000)} min : la branche est fusionnée, je n'attends pas plus (journal : .git/coordination/train.txt).` : `${lenteSeule ? 'La préversion contenant cette branche est publiée ; la suite lente complète passe maintenant sur ' + BASE + ' (si elle tombe, le train s\'arrête, lance la réparation et le dit en tête de chaque npm run fusionner).' : 'Le train a fini : la préversion contenant cette branche est publiée.'} Rien d'autre à faire ici.`);
       return 0;
     }
     if (!entry) {
       say(`La branche n'est plus dans la file du train mais ${head.slice(0, 8)} n'est pas dans ${BASE} : relance npm run fusionner.`);
       return 1;
+    }
+    // Train à l'arrêt : la branche reste en file, le train n'est pas relancé pour elle (seule la réparation passe).
+    const arret = arretTrain(dir);
+    if (arret && !arret.permises.includes(branche)) {
+      const now = Date.now();
+      arretDepuis ||= now;
+      if (arret.reparation?.etat === 'echec' && !arret.manuelle) {
+        say(`${arretStatus(dir)}\nLa branche reste en file à ${head.slice(0, 8)} : le train la fusionnera seul à la levée de l'arrêt. Je n'attends pas ici la décision du mainteneur.`);
+        return 0;
+      }
+      if (!arretDit) say(`En file, mais le train est à l'arrêt. ${arretStatus(dir)} J'attends ici sans rien relancer ; la branche partira seule à la reprise.`);
+      else if (now - arretDit > 10 * 60_000) say(`Toujours à l'arrêt (reprise estimée vers ${hhmm(repriseEstimee(dir, now))}).`);
+      if (!arretDit || now - arretDit > 10 * 60_000) arretDit = now;
+      if (now - started > arretMax) {
+        say(`J'attends depuis ${Math.round(arretMax / 3600_000)} h, train toujours à l'arrêt : je rends la main. La branche reste en file et partira seule à la reprise (npm run reparation).`);
+        return 0;
+      }
+      await sleep(pas);
+      continue;
+    }
+    if (arretDepuis) {
+      arretTotal += Date.now() - arretDepuis;
+      arretDepuis = 0;
+      arretDit = 0;
+      say('Arrêt du train levé : la branche repart.');
     }
     const holder = trainHolder(dir);
     if (!holder) {
@@ -196,7 +238,7 @@ export async function confier({ dir, main, branche, head, say, publier = true, w
       // Publication groupée d'avant le train (sans file des fusions) : sa fin, puis le train.
       if (!toldOld) say(`Une publication groupée d'avant le train tourne (processus ${holder.pid}) : j'attends sa fin pour lancer le train.`);
       toldOld = true;
-    } else if (['verification', 'recherche', 'fabrication'].includes(holder.phase) || Date.now() - started > wait) {
+    } else if (['verification', 'recherche', 'fabrication'].includes(holder.phase) || ecoule() > wait) {
       const fin = holder.finPrevue ? `, fin prévue vers ${hhmm(holder.finPrevue)}` : '';
       const phase = { verification: 'suite complète du lot en cours', recherche: 'recherche de la branche qui fait tomber le lot', fabrication: 'fabrication de la préversion' }[holder.phase] ?? holder.phase ?? '?';
       // Le processus reste là jusqu'au vrai résultat (fusionnée et publiée, conflit, refus, erreur) : lancé en arrière-plan,
@@ -208,7 +250,7 @@ export async function confier({ dir, main, branche, head, say, publier = true, w
         lastNews = Date.now();
         say(`Toujours en file (${phase}${fin}).`);
       }
-      if (Date.now() - started > suivi) {
+      if (ecoule() > suivi) {
         say(`En file depuis ${Math.round(suivi / 60_000)} min : j'arrête d'attendre. Le train garde la branche ; vérifie .git/coordination/train.txt, ou relance npm run fusionner.`);
         return 0;
       }
