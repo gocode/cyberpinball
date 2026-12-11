@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.45 · 2026-12-11
+
+- Les listes de lecture de PinUP Popper deviennent des collections : en reprenant des tables depuis Popper, « Créer aussi les collections de ses listes » (oui par défaut) crée, après l'installation, une collection par liste dont une table est reprise, sous le même nom, avec les tables de la liste déjà dans la borne dans l'ordre de Popper ; une collection du même nom est complétée, jamais écrasée.
+- Pour les tables déjà dans la borne : Menu système > Tables > Collections > « Reprendre les listes de Popper… » relit les listes de l'installation de Popper trouvée sur le PC (ou d'un dossier choisi), crée les collections d'un coup ou liste par liste, et dit les tables de chaque liste introuvables dans la borne.
+
 ### 0.2.7-essai.44 · 2026-12-11
 
 - Statistiques d'usage : les rubriques, les menus et les fonctions utilisées partent aussi avec le direct. Le jour en cours apparaît donc dans toutes les cartes de la console (tables, rubriques, menus, fonctions, minutes de jeu), sans attendre le lot du lendemain. Toujours sans identifiant, et les options "Tables jouées" et "Fonctions utilisées" restent coupables.

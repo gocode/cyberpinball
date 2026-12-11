@@ -35,7 +35,11 @@ export interface InstallationImportHost {
   task(message: string, work: () => Promise<void> | void): Promise<void>;
   /** Plan d'ajout de ces .vpx (copiés) ; « Annuler » y revient par `back`. */
   /** `vpxHints` : l'exécutable de VPX qui jouait chaque .vpx dans l'installation (chemin en minuscules). */
-  install(paths: string[], back: () => void, vpxHints?: Map<string, string>): void;
+  install(paths: string[], back: () => void, vpxHints?: Map<string, string>, afterAdd?: () => Row[]): void;
+  /** Les collections personnelles existent-elles (pas de collections : rien à proposer) ? */
+  canCollect(): boolean;
+  /** Après l'installation : une collection par liste de lecture de Popper dont une table vient d'être reprise (popper-collections-menu.ts). */
+  collect(layout: InstallationLayout, vpx: string[]): Row[];
   /** « Chercher sur le web… » de l'écran (ADD_SCREENS), `after` : le redessine. */
   web(after: () => void): Action;
   /** Retour à « Ajouter une table ». */
@@ -49,6 +53,8 @@ interface Listing {
   checked: Set<string>;
   /** Toutes les tables du disque, et pas seulement celles que le menu d'origine joue (listes de lecture). */
   all: boolean;
+  /** Après l'installation, créer (ou compléter) une collection par liste de lecture de Popper dont une table est reprise. */
+  collections: boolean;
 }
 
 export function createInstallationImport(host: InstallationImportHost) {
@@ -99,7 +105,7 @@ export function createInstallationImport(host: InstallationImportHost) {
     void host.task(t('Lecture de l’installation…'), () => {
       if (!listing || listing.layout.tables !== layout.tables) {
         const medias = indexInstallationMedias(layout);
-        listing = { layout, tables: listInstallationTables(layout, medias), checked: new Set(), all: false };
+        listing = { layout, tables: listInstallationTables(layout, medias), checked: new Set(), all: false, collections: true };
       }
       host.openCustom(() => buildTables(listing!), at);
     });
@@ -150,6 +156,9 @@ export function createInstallationImport(host: InstallationImportHost) {
       });
     }
     const chosen = l.tables.filter((tb) => l.checked.has(tb.vpx));
+    // Popper : les listes des tables cochées deviennent des collections, sous le même nom, à l'installation.
+    const popperNames = (l.layout.popperLists ?? []).map((p) => p.name).filter((name) => chosen.some((tb) => tb.playlists.includes(name)));
+    const collect = host.canCollect() && l.collections && popperNames.length > 0;
     actions.push({
       label: chosen.length ? tn(chosen.length, 'Reprendre la table cochée', 'Reprendre les {n} tables cochées') : t('Aucune table cochée'),
       detail: chosen.length ? t('Avec son dossier, son PuP-Pack, sa ROM, ses couleurs, ses sons, sa musique et ses médias : le plan d’ajout montre tout avant d’installer') : t('Valider sur une table la coche ou la décoche'),
@@ -163,9 +172,20 @@ export function createInstallationImport(host: InstallationImportHost) {
           // Le VPX qui jouait chaque table (Popper : son émulateur et son ALTEXE) : le plan d'installation le reprend
           // s'il est dans Autres versions de VPX (autres-vpx.ts).
           new Map(chosen.flatMap((c) => (c.vpxExe ? [[c.vpx.toLowerCase(), c.vpxExe] as const] : []))),
+          collect ? () => host.collect(l.layout, chosen.map((c) => c.vpx)) : undefined,
         );
       },
     });
+    if (host.canCollect() && popperNames.length) {
+      actions.push({
+        label: l.collections ? t('Créer aussi les collections de ses listes : oui') : t('Créer aussi les collections de ses listes : non'),
+        detail: l.collections
+          ? t('Après l’installation : {lists}, sous le même nom, dans l’ordre de la liste ; une collection du même nom est complétée, jamais écrasée', { lists: formatList(popperNames.map((name) => `« ${name} »`)) })
+          : t('Valider pour que les listes de Popper des tables cochées deviennent des collections'),
+        icon: 'list',
+        run: () => ((l.collections = !l.collections), redraw()),
+      });
+    }
     if (chosen.length) actions.push({ label: t('Tout décocher'), icon: 'broom', run: () => (l.checked.clear(), redraw()) });
     // Une liste de lecture du menu d'origine se coche d'un coup.
     const lists = new Map<string, InstallationTable[]>();
@@ -255,7 +275,7 @@ export function createInstallationImport(host: InstallationImportHost) {
     void host.task(t('Lecture de l’installation…'), () => {
       const tables = listInstallationTables(layout, indexInstallationMedias(layout));
       const chosen = tables.filter((tb) => vpx.some((v) => path.resolve(v).toLowerCase() === path.resolve(tb.vpx).toLowerCase()));
-      listing = { layout, tables, checked: new Set(chosen.map((c) => c.vpx)), all: chosen.some((c) => c.active === false) };
+      listing = { layout, tables, checked: new Set(chosen.map((c) => c.vpx)), all: chosen.some((c) => c.active === false), collections: true };
       host.openCustom(() => buildTables(listing!));
     });
   }

@@ -79,6 +79,17 @@ export interface InstallationLayout {
    * does not have as a zip. The old names it knew by default (vpmalias.ts) are added to them.
    */
   romAliases?: AliasLine[];
+  /**
+   * The visible Popper playlists with their Visual Pinball tables, in the order of the list (popper-collections.ts
+   * turns them into personal collections). Absent: no Popper database, or no playlist.
+   */
+  popperLists?: PopperList[];
+}
+
+/** A visible playlist of PinUP Popper: its name, and its Visual Pinball tables in its order. */
+export interface PopperList {
+  name: string;
+  games: CatalogEntry[];
 }
 
 /** A table seen by a menu (Popper, PinballX, PinballY). */
@@ -87,6 +98,8 @@ export interface CatalogEntry {
   file?: string;
   /** Name of the .vpx without extension (PinballX and PinballY give it alone). */
   stem: string;
+  /** GameID in Popper's database (its playlists refer to it). */
+  gameId?: number;
   /** Names under which the menu stores its media (Popper's GameName, PinballX's description). */
   names: string[];
   rom?: string;
@@ -303,6 +316,7 @@ function locate(dir: string, exclude: string[], hints: InstallationHints): Insta
     catalog,
     ...(vpxExes.length ? { vpxExes } : {}),
     ...(romAliases.length ? { romAliases } : {}),
+    ...(popper?.lists.length ? { popperLists: popper.lists } : {}),
   };
 }
 
@@ -1033,6 +1047,8 @@ interface PopperFacts {
   games: CatalogEntry[];
   /** The executable each Visual Pinball emulator launches (its folder EmuLaunchDir, its launch script). */
   vpxExes: string[];
+  /** Visible playlists, their Visual Pinball tables in list order. */
+  lists: PopperList[];
 }
 
 /**
@@ -1088,7 +1104,7 @@ export function readPopper(file: string): PopperFacts | undefined {
     const emulatorOf = (e: (typeof emus)[number] | undefined) => (e?.launchDir?.trim() || e?.emulatorDir?.trim() || undefined);
     const exeOf = (e: (typeof emus)[number] | undefined, alt: string | null | undefined) => popperGameExe(emulatorOf(e), alt, popperScriptExe(e?.script));
     const vp = emus.filter((e) => /vpx/i.test(e.ext ?? '') || /visual\s*pinball|vpinball/i.test(e.name ?? ''));
-    if (!vp.length) return { tableDirs: [], mediaDirs: [], romDirs: [], games: [], vpxExes: [] };
+    if (!vp.length) return { tableDirs: [], mediaDirs: [], romDirs: [], games: [], vpxExes: [], lists: [] };
     const ids = vp.map((e) => e.id);
     const rows = db
       .prepare(`select GameID as id, EMUID as emu, GameName as name, GameFileName as file, ${col(gameCols, 'ROM')} as rom, ${col(gameCols, 'ALTEXE')} as alt from Games where EMUID in (${ids.map(() => '?').join(',')})`)
@@ -1104,6 +1120,7 @@ export function readPopper(file: string): PopperFacts | undefined {
       const vpxExe = exeOf(emu, r.alt);
       games.push({
         ...(file ? { file } : {}),
+        gameId: r.id,
         stem: path.basename(r.file, path.extname(r.file)),
         names: r.name?.trim() ? [r.name.trim()] : [],
         ...(r.rom?.trim() ? { rom: r.rom.trim() } : {}),
@@ -1114,7 +1131,9 @@ export function readPopper(file: string): PopperFacts | undefined {
     const dirs = (key: 'games' | 'media' | 'roms') => unique(vp.map((e) => e[key]?.trim()).filter((d): d is string => Boolean(d) && path.isAbsolute(d!)));
     // The executables named by an ALTEXE count too: a table played in 10.8.0 under the usual emulator.
     const vpxExes = unique([...vp.map((e) => exeOf(e, undefined)), ...games.map((g) => g.vpxExe)]);
-    return { tableDirs: dirs('games'), mediaDirs: dirs('media'), romDirs: dirs('roms'), games, vpxExes };
+    const byId = new Map(games.map((g) => [g.gameId, g]));
+    const outLists: PopperList[] = (lists ?? []).map((l) => ({ name: l.name, games: [...l.games].flatMap((id) => byId.get(id) ?? []) })).filter((l) => l.games.length);
+    return { tableDirs: dirs('games'), mediaDirs: dirs('media'), romDirs: dirs('roms'), games, vpxExes, lists: outLists };
   } catch {
     return undefined;
   } finally {
@@ -1158,7 +1177,10 @@ function popperPlaylists(db: DatabaseSync): { name: string; games: Set<number> }
           continue;
         }
       } else {
-        ids = (db.prepare('select GameID as id from PlayListDetails where PlayListID = ? and (Visible is null or Visible <> 0)').all(l.id) as { id: number }[]).map((r) => r.id);
+        // The order of the list: its order column when Popper's version has one, otherwise the order of entry.
+        const detailCols = (db.prepare('pragma table_info(PlayListDetails)').all() as { name: string }[]).map((c) => c.name);
+        const order = ['DisplayOrder', 'GameOrder', 'SortOrder', 'Position', 'UniqueID'].find((c) => detailCols.some((d) => d.toLowerCase() === c.toLowerCase()));
+        ids = (db.prepare(`select GameID as id from PlayListDetails where PlayListID = ? and (Visible is null or Visible <> 0) order by ${order ?? 'rowid'}`).all(l.id) as { id: number }[]).map((r) => r.id);
       }
       if (ids.length) out.push({ name, games: new Set(ids) });
     }

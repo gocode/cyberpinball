@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.45 · 2026-12-11
+
+- PinUP Popper playlists become collections: when taking tables from Popper, "Créer aussi les collections de ses listes" (on by default) creates, after the install, one collection per playlist that has a table taken, under the same name, with the playlist's tables already in the cabinet in Popper's order; a collection with the same name is completed, never overwritten.
+- For tables already in the cabinet: System menu > Tables > Collections > "Reprendre les listes de Popper…" reads the playlists of the Popper installation found on the PC (or of a chosen folder), creates the collections all at once or playlist by playlist, and names the tables of each playlist that are not in the cabinet.
+
 ### 0.2.7-essai.44 · 2026-12-11
 
 - Usage statistics: screens, menus and functions used are now sent with the live signal too. The current day therefore shows in every card of the console (tables, screens, menus, functions, play minutes) without waiting for the next day batch. Still no identifier, and the "Tables played" and "Functions used" options can still be turned off.

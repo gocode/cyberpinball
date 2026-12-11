@@ -363,6 +363,7 @@ import { analyseDressing } from './fulldmd';
 import { createMediaSites, jobKey } from './media-sites';
 import { createMediaImport } from './media-import';
 import { createInstallationImport } from './installation-import';
+import { createPopperCollections } from './popper-collections-menu';
 import { createTableCleanup } from './table-cleanup';
 import { createFuturePinballUi } from './futurepinball-ui';
 import { openPathForUser } from './open-path';
@@ -647,6 +648,16 @@ export function createLibrary(host: LibraryHost) {
     holders: (file) => holdersOf(file),
     back: () => openAllTables(),
   });
+  // Les listes de lecture de Popper reprises comme collections (popper-collections-menu.ts).
+  const popperCollections = createPopperCollections({
+    root: () => host.root,
+    tables: () => host.tables(),
+    collections: () => host.popperCollections,
+    pickFolder: async () => (await pickPaths({ title: t('Dossier de PinUP Popper'), icon: 'folder', purpose: tLater('Reprise des listes de lecture de Popper'), mode: 'folder', start: 'desktop' }))?.[0],
+    openCustom: (build, at) => openCustom(build, at),
+    cursor: () => cursor,
+    task: (message, work) => task(message, work),
+  });
   const installationImport = createInstallationImport({
     root: () => host.root,
     tables: () => host.tables(),
@@ -654,7 +665,9 @@ export function createLibrary(host: LibraryHost) {
     openCustom: (build, at) => openCustom(build, at),
     cursor: () => cursor,
     task: (message, work) => task(message, work),
-    install: (paths, back, vpxHints) => startImport(paths, 'copy', undefined, undefined, true, undefined, back, vpxHints),
+    canCollect: () => Boolean(host.popperCollections),
+    collect: (layout, vpx) => popperCollections.afterImport(layout, vpx),
+    install: (paths, back, vpxHints, afterAdd) => startImport(paths, 'copy', undefined, undefined, true, undefined, back, vpxHints, afterAdd),
     web: (after) => catalogUi.webAction('add.installation', { query: partWebQuery('table', 'table'), received: (file) => startImport([file], 'copy', undefined, undefined, true) }, after),
     back: () => openAdd(),
   });
@@ -5345,7 +5358,7 @@ export function createLibrary(host: LibraryHost) {
    * fichiers reçus du catalogue. `journey` : ajout fait depuis le parcours d'une table, on y
    * revient après l'installation ; `fromHub` : « Annuler » revient à l'entonnoir.
    */
-  function startImport(paths: string[], mode: 'move' | 'copy', acquisition?: AddPlan['acquisition'], journey?: string, fromHub = false, target?: string, back?: () => void, vpxHints?: Map<string, string>): void {
+  function startImport(paths: string[], mode: 'move' | 'copy', acquisition?: AddPlan['acquisition'], journey?: string, fromHub = false, target?: string, back?: () => void, vpxHints?: Map<string, string>, afterAdd?: () => Row[]): void {
     if (!layout()) return openAdd();
     // Tables de Future Pinball (.fpt) choisies ou glissées : leur propre ajout (futurepinball-ui.ts), le
     // plan d'ajout ne range que des tables VPX. Seules : l'écran de Future Pinball dit ce qui est fait.
@@ -5367,7 +5380,7 @@ export function createLibrary(host: LibraryHost) {
       // Avec d'autres fichiers : le dossier est gardé aussi, le plan d'ajout s'ouvre pour le reste.
       pinballFx3Folder.use(fx3.install, { via: 'import', show: false });
     }
-    const s: AddPlan = { kind: 'addPlan', mode, scripts: new Map(), existing: [], vpsChoices: new Map(), pupChoices: new Map(), versionChoices: new Map(), romChoices: new Map(), cabinet: pupCabinet(loadCabinet(host.dataDir)), acquisition, journey, fromHub, target, back, vpxChoices: new Map(), ...(vpxHints?.size ? { vpxHints } : {}) };
+    const s: AddPlan = { kind: 'addPlan', mode, scripts: new Map(), existing: [], vpsChoices: new Map(), pupChoices: new Map(), versionChoices: new Map(), romChoices: new Map(), cabinet: pupCabinet(loadCabinet(host.dataDir)), acquisition, journey, fromHub, target, back, vpxChoices: new Map(), ...(vpxHints?.size ? { vpxHints } : {}), ...(afterAdd ? { afterAdd } : {}) };
     go(s);
     void task(t('Analyse des fichiers…'), async () => {
       s.prepared = await prepareImport(paths, mode, path.join(host.dataDir, 'staging'));
@@ -6153,6 +6166,8 @@ export function createLibrary(host: LibraryHost) {
         const fromVps = await fillVpsImages(checked);
         if (fromVps) added.push({ text: tn(fromVps, '{n} image de la base VPS rangée', '{n} images de la base VPS rangées'), detail: t('Fronton ou plateau que VPinMediaDB n’a pas pour cette table'), tone: 'ok' });
       }
+      // Tables reprises de Popper : la collection de chacune de ses listes, créée ou complétée (popper-collections-menu.ts).
+      if (s.afterAdd) added.push(...s.afterAdd());
       // Depuis le parcours d'une table : on y revient, il revérifie la table.
       if (s.journey && find(s.journey)) return journeyUi.open(s.journey, { text: t('Installé. La table est revérifiée.'), tone: 'ok' });
       const [first, ...rest] = checked;
@@ -7446,6 +7461,8 @@ export function createLibrary(host: LibraryHost) {
     openSystemGroupFrom,
     decorateSystemGroup,
     openCustom,
+    /** « Reprendre les listes de Popper » (Collections) : ses listes de lecture en collections ; `back` y ramène. */
+    openPopperCollections: (back: () => void) => popperCollections.open(back),
     /** L'écran affiché est-il celui que construit `build` ? Une fonction tierce (Jeux) ne revient que sur le sien. */
     showing: (build: () => Built) => screen?.kind === 'custom' && screen.build === build,
     /**

@@ -2251,6 +2251,8 @@ const library = createLibrary({
   menuDmd: { detail: (table) => menuDmd.detail(table), open: (table, back) => menuDmd.open(table, back) },
   // « Ajouter à une collection… » sur la fiche (library, créée plus bas, n'est lue qu'à l'appel).
   tableCollections: (table, back) => tableCollectionsAction({ collections, library, redraw: () => broadcast() })(table, back),
+  // Les listes de lecture de Popper en collections (popper-collections-menu.ts).
+  popperCollections: { mine: () => collections.mine(), apply: (plans) => collections.importPopper(plans) },
   tableSurprise: (table, refresh) => surpriseCatalog.tableAction(table, refresh),
   dofReplace: (table, refresh) => dofReplace.tableAction(table, refresh),
   favorite: (table, on) => {

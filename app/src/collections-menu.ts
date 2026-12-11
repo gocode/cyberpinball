@@ -6,6 +6,7 @@
 // la liste, le compteur et le mode attente ne montrent que celles de la collection active.
 
 import {
+  applyPopperCollections,
   buildCollections,
   findCollection,
   loadCollections,
@@ -16,6 +17,8 @@ import {
   type Collection,
   type CollectionsSettings,
   type MyCollection,
+  type PopperCollectionPlan,
+  type PopperCollectionResult,
   addMyCollection,
   renameMyCollection,
   removeMyCollection,
@@ -68,7 +71,14 @@ export function collectionsPoster(collections: Pick<CollectionsMenu, 'list' | 'c
  */
 export function createCollectionsItem(host: {
   collections: CollectionsMenu;
-  library: { openCustom(build: () => Built, at?: number): void; openSystem(): void; leave(): void; openPrompt(heading: string, label: string, value: string, done: (value: string | undefined) => void, lead?: string): void };
+  library: {
+    openCustom(build: () => Built, at?: number): void;
+    openSystem(): void;
+    leave(): void;
+    openPrompt(heading: string, label: string, value: string, done: (value: string | undefined) => void, lead?: string): void;
+    /** « Reprendre les listes de Popper » (popper-collections-menu.ts) ; `back` y ramène. */
+    openPopperCollections?(back: () => void): void;
+  };
   /** Les boutons qui changent de collection, en clair (« MagnaSave gauche / droit », « Bouton 9 / 10 du joystick »), ou undefined : aucun. */
   keysLabel(): string | undefined;
   /** Choisir les boutons des collections : l'écran qui attend les deux appuis ; `back` y ramène. */
@@ -133,6 +143,10 @@ export function createCollectionsItem(host: {
           reopen();
         }),
     });
+    // Pour qui vient de PinUP Popper : ses listes de lecture deviennent des collections (sans les refaire à la main).
+    if (lib.openPopperCollections && !host.collections.locked()) {
+      actions.push({ label: t('Reprendre les listes de Popper…'), detail: t('Une collection par liste de lecture de PinUP Popper, avec les tables déjà dans la borne'), icon: 'import', run: () => lib.openPopperCollections!(() => lib.openCustom(build)) });
+    }
     if (host.collections.mine().length) actions.push({ label: t('Gérer mes collections…'), detail: t('Renommer, supprimer'), icon: 'edit', run: () => openManage(reopen) });
     if (surprise) actions.push({ label: t('Exclure du tirage…'), detail: t('Table surprise : les collections dont les tables ne sortent pas dans Toutes les tables'), icon: 'shuffle', run: () => openSurprise(reopen) });
     const keys = host.keysLabel();
@@ -387,6 +401,8 @@ export interface CollectionsMenu {
   renameMine(id: string, name: string): void;
   removeMine(id: string): void;
   setTable(id: string, table: TableEntry, on: boolean): void;
+  /** Les listes de lecture de Popper : une collection créée, ou complétée si elle existe (jamais écrasée) ; celles que le mode enfant protège sont laissées. */
+  importPopper(plans: PopperCollectionPlan[]): PopperCollectionResult[];
   /** Boutons choisis pour changer de collection ; undefined : les MagnaSave. */
   keys(): { previous?: string; next?: string } | undefined;
   setKeys(keys: { previous: string; next: string } | undefined): void;
@@ -557,6 +573,12 @@ export function createCollectionsMenu(host: CollectionsHost): CollectionsMenu {
     renameMine: (id, name) => save(renameMyCollection(settings, id, name), `${id} renommée`), // i18n-ignore : journal
     removeMine: (id) => { if (host.parental?.mayEdit(id) !== false) save(removeMyCollection(settings, id), `${id} supprimée`); }, // i18n-ignore : journal
     setTable: (id, table, on) => { if (host.parental?.mayEdit(id) !== false) save(setTableInMyCollection(settings, id, table.id, on), `${table.id} ${on ? 'ajoutée à' : 'retirée de'} ${id}`); }, // i18n-ignore : journal
+    importPopper(plans) {
+      const allowed = plans.filter((p) => !p.existing || host.parental?.mayEdit(p.existing.id) !== false);
+      const done = applyPopperCollections(settings, allowed);
+      if (done.results.length) save(done.settings, `listes de Popper reprises : ${done.results.map((r) => r.id).join(', ')}`); // i18n-ignore : journal
+      return done.results;
+    },
     keys: () => settings.keys,
     setKeys(keys) {
       const { keys: _old, ...rest } = settings;
