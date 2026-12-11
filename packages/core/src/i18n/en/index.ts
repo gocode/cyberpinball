@@ -69,6 +69,7 @@ import { messages as moderation } from './moderation';
 import { messages as jukeboxsettings } from './jukeboxsettings';
 import { messages as instant } from './instant';
 import { messages as groups } from './groups';
+import { messages as creatorcatalog } from './creatorcatalog';
 import { messages as news } from './news';
 import { messages as romvolume } from './romvolume';
 import { messages as romadjust } from './romadjust';
@@ -98,6 +99,6 @@ import { messages as emulateurs } from './emulateurs';
 import { messages as tableupdates } from './tableupdates';
 
 /** Chaque partie du catalogue, par nom de fichier (pour le test des doublons). */
-export const EN_PARTS: Readonly<Record<string, Catalog>> = { common, wizard, library, catalog, media, downloads, tables, settings, menu, journey, waitlist, files, webmedia, health, dof, ledtest, ledanimations, hardwaredmd, dedicated, power, hours, modenuit, parts, sharing, social, friends, downloadmanager, notices, recording, history, intro, ingame, cartefinpartie, backups, installation, avatar, activity, remote, collections, scores, jukebox, jukeboxplayer, jukeboxmanage, youtubeaccount, jukeboxdesign, chat, techsheet, terms, credits, community, rooms, moderation, jukeboxsettings, feedback, pinballfx, futurepinball, pinballfx3folder, pinballfxfolder, instant, groups, news, levels, invitations, romvolume, romadjust, autresvpx, account, localplay, follow, systemmenu, teamthreads, dailytables, arena, communityhub, overtakes, anaglyph, qualitevpx, challenges, profile, debogage, systemsearch, tableSurprise, applications, boutonsnoms, jeux, emulateurs, parental, defender, ffmpeg, performances, rythme, tableupdates, localprofiles, statistiques };
+export const EN_PARTS: Readonly<Record<string, Catalog>> = { common, wizard, library, catalog, media, downloads, tables, settings, menu, journey, waitlist, files, webmedia, health, dof, ledtest, ledanimations, hardwaredmd, dedicated, power, hours, modenuit, parts, sharing, social, friends, downloadmanager, notices, recording, history, intro, ingame, cartefinpartie, backups, installation, avatar, activity, remote, collections, scores, jukebox, jukeboxplayer, jukeboxmanage, youtubeaccount, jukeboxdesign, chat, techsheet, terms, credits, community, rooms, moderation, jukeboxsettings, feedback, pinballfx, futurepinball, pinballfx3folder, pinballfxfolder, instant, groups, news, creatorcatalog, levels, invitations, romvolume, romadjust, autresvpx, account, localplay, follow, systemmenu, teamthreads, dailytables, arena, communityhub, overtakes, anaglyph, qualitevpx, challenges, profile, debogage, systemsearch, tableSurprise, applications, boutonsnoms, jeux, emulateurs, parental, defender, ffmpeg, performances, rythme, tableupdates, localprofiles, statistiques };
 
 export const EN_MESSAGES: Catalog = Object.assign({}, ...Object.values(EN_PARTS));

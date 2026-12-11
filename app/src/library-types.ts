@@ -3,6 +3,7 @@
 // écrans (Screen, Editor). Sortis de library.ts tels quels ; library.ts les réexporte.
 
 import type { PlayerServices } from './profiles';
+import type { CodeEditor } from './code-editor';
 import type { SheetRequests } from './rules-sheets';
 import type { PhoneRemote, RemoteBar } from './phone-remote';
 import type { ManagedVpxPort } from './vpx-gere';
@@ -780,6 +781,8 @@ export interface PromptOptions {
   secret?: boolean;
   /** Résultats montrés sous le texte, recalculés à chaque lettre (recherche du Menu système). */
   live?: PromptLive;
+  /** Clé d'invitation du Catalogue : son clavier, son format et sa longueur (code-editor.ts). */
+  code?: boolean;
 }
 
 /** Une ligne de résultat sous le texte d'une saisie : son nom, et où elle se trouve. */
@@ -809,7 +812,8 @@ export type Editor =
   /** `at` : point d'insertion (textedit.ts, absent : à la fin) ; `emoji` : panneau des emojis ouvert. */
   | ({ kind: 'text'; field?: Field; label: string; value: string; at?: number; emoji?: boolean; cursor: number; shift: boolean; typed: boolean; secret?: boolean } & TextPrefix)
   | { kind: 'choice'; field: Field; label: string; choices: string[]; cursor: number }
-  | { kind: 'number'; field: Field; label: string; value: number; typed: string; cursor: number };
+  | { kind: 'number'; field: Field; label: string; value: number; typed: string; cursor: number }
+  | CodeEditor;
 
 export type Screen =
   /** Menu système : une rubrique, ou ses rubriques (racine). */

@@ -1,0 +1,339 @@
+// L'avant-première du Catalogue vue de la borne : la saisie de la clé (app/src/code-editor.ts), puis les
+// parcours d'un créateur invité, des écrans (creator-catalog-menu.ts) et du client (creator-catalog.ts)
+// jusqu'au vrai service (worker.mjs) sur une fausse D1, jamais le vrai réseau.
+
+import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { test, type TestContext } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { CATALOG_ALPHABET, CATALOG_PREVIEW_CHANNEL, createInvitation, createInviteKey, inviteKeyText, RECOVERY_CODES, signPreviewIndex, type CatalogAccess, type CatalogIndex, type PasskeyRegistration } from '../creator-catalog';
+import { signFeedbackAdmin } from '../feedback';
+import { createPlayerKey, type PlayerKey } from '../sharing';
+import { fakePasskey } from './fausse-cle-acces';
+import { memoryD1, SERVICE_DIR } from './fausse-d1';
+import { REPO_ROOT } from './i18n-scan';
+
+const dist = (name: string) => require(path.join(REPO_ROOT, 'app', 'dist', name));
+
+// ---------- La saisie ----------
+
+interface Code { value: string; cursor: number; missing?: boolean }
+const editor = dist('code-editor.js') as {
+  CODE_KEYS: string[];
+  newCodeEditor(label: string, value?: string): Code;
+  codeInsert(e: Code, text: string): void;
+  codeSet(e: Code, text: string): void;
+  codePress(e: Code, index: number): 'ok' | 'cancel' | undefined;
+  codeComplete(e: Code): boolean;
+  isCodeSign(char: string | undefined): boolean;
+  viewCodeEditor(e: Code, label: (k: string) => string): { value: string; after: string; warning: string; keys: string[] };
+};
+const signsOf = (key: string) => key.replace(/^CPCAT/, '').replace(/-/g, '');
+
+test('clavier de la clé : ses 32 signes, sans O, 0, I ni 1, et trois commandes', () => {
+  assert.deepEqual(editor.CODE_KEYS.slice(0, -3), [...CATALOG_ALPHABET]);
+  for (const ambiguous of 'O0I1') assert.ok(!editor.CODE_KEYS.includes(ambiguous), ambiguous);
+});
+
+test('touche après touche : la clé se complète, le curseur va sur OK, rien ne dépasse', () => {
+  const signs = signsOf(createInviteKey());
+  const e = editor.newCodeEditor('Ta clé');
+  for (const s of signs) {
+    assert.ok(!editor.codeComplete(e));
+    assert.equal(editor.codePress(e, editor.CODE_KEYS.indexOf(s)), undefined);
+  }
+  assert.equal(e.value, signs);
+  assert.equal(editor.CODE_KEYS[e.cursor], 'OK');
+  editor.codeInsert(e, 'A');
+  assert.equal(e.value, signs);
+  assert.equal(editor.codePress(e, editor.CODE_KEYS.indexOf('OK')), 'ok');
+  assert.equal(editor.codePress(e, editor.CODE_KEYS.indexOf('Annuler')), 'cancel');
+});
+
+test('collée seule, avec son message ou par morceaux, la clé est reconnue ; un autre texte est laissé', () => {
+  const key = createInviteKey();
+  const e = editor.newCodeEditor('Ta clé');
+  editor.codeInsert(e, `Bonjour, voici ta clé : ${key}\r\nÀ bientôt`);
+  assert.equal(e.value, signsOf(key));
+  editor.codeSet(e, '');
+  editor.codeInsert(e, 'Un long message sans rapport avec la moindre invitation');
+  assert.equal(e.value, '');
+  editor.codeInsert(e, signsOf(key).slice(0, 8).toLowerCase());
+  editor.codeInsert(e, `-${signsOf(key).slice(8)}`);
+  assert.equal(e.value, signsOf(key));
+});
+
+test('les places restantes se voient, et une clé incomplète dit ce qu’il manque', () => {
+  const e = editor.newCodeEditor('Ta clé');
+  const full = inviteKeyText(signsOf(createInviteKey())).length;
+  for (const n of [0, 1, 4, 5, 15, 16]) {
+    editor.codeSet(e, 'ABCDEFGHJKLMNPQR'.slice(0, n));
+    const v = editor.viewCodeEditor(e, (k) => k);
+    assert.equal((v.value + v.after).length, full, `${n} signes : ${v.value}${v.after}`);
+  }
+  editor.codeSet(e, 'ABCD');
+  e.missing = true;
+  assert.match(editor.viewCodeEditor(e, (k) => k).warning, /12/);
+});
+
+// ---------- Les parcours ----------
+
+type Result = { ok: true; codes?: string[] } | { ok: false; why: string };
+interface Catalog {
+  access(): CatalogAccess | undefined;
+  index(): CatalogIndex | undefined;
+  activate(typed: string): Promise<Result>;
+  refresh(): Promise<Result>;
+  createAccount(nom: string, passkey: (r: { defi: string }) => Promise<PasskeyRegistration | undefined>): Promise<Result>;
+  resumeAccount(): Promise<Result>;
+  pending(): 'send' | 'codes' | undefined;
+  pendingCodes(): string[] | undefined;
+  codesKept(): void;
+}
+const client = dist('creator-catalog.js') as { CREATOR_CATALOG_FILE: string; createCreatorCatalog(o: object): Catalog };
+const menus = dist('creator-catalog-menu.js') as { createCreatorCatalogMenu(h: object): { askKey(back: () => void): void; openHome(back: () => void): void; invited(): boolean } };
+const ORIGIN = 'https://essai.example.com';
+
+async function world(t: TestContext) {
+  const worker = ((await import(pathToFileURL(path.join(SERVICE_DIR, 'worker.mjs')).href)) as { default: { fetch(r: Request, env: unknown, ctx: unknown, now?: number): Promise<Response> } }).default;
+  const admin = createPlayerKey();
+  const env = { ADRESSES: {}, ASSETS: {}, ADMIN_PUBLIC_KEY: admin.publicKey, RETOURS: memoryD1() };
+  const net = { down: false, loseAnswer: '', sent: [] as string[] };
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    assert.ok(url.startsWith(ORIGIN), `appel hors de l'essai : ${url}`);
+    if (net.down) throw new Error('réseau coupé');
+    net.sent.push(String(init.body));
+    const r = await worker.fetch(new Request(url.replace(ORIGIN, 'https://t.cyberpinball.com'), init), env, {}, Date.now());
+    if (net.loseAnswer && url.endsWith(net.loseAnswer)) throw new Error('réponse perdue');
+    return r;
+  });
+  let at = Date.now();
+  const manage = async (route: string, body: object) => {
+    const text = JSON.stringify(body);
+    const full = `/api/admin/catalogue/${route}`;
+    const r = await worker.fetch(new Request(`https://t.cyberpinball.com${full}`, { method: 'POST', body: text, headers: signFeedbackAdmin(admin.privateKey, 'POST', full, text, ++at) }), env, {}, Date.now());
+    assert.ok(r.ok, `${route} : HTTP ${r.status}`);
+  };
+  const invite = async (nom: string, o: { days?: number; pc?: number } = {}) => {
+    const made = createInvitation(admin.privateKey, { nom, ...o }, Date.now());
+    await manage('invitations', { ...made.doc, profil: 'essai' });
+    return { key: made.key, id: made.invitation.id };
+  };
+  const pc = (key: PlayerKey = createPlayerKey(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cat-invite-'))) => {
+    const who = { key };
+    const open = () => client.createCreatorCatalog({ dataDir: dir, key: () => who.key, origin: ORIGIN, signKey: admin.publicKey, log: () => undefined });
+    return { dir, who, open, catalog: open(), file: path.join(dir, client.CREATOR_CATALOG_FILE) };
+  };
+  return { admin, net, manage, invite, pc };
+}
+const passkey = async (r: { defi: string }) => fakePasskey(r.defi);
+
+test('activer : ce PC est ouvert, il le reste après un redémarrage, et la clé ne part ni ne se garde', async (t) => {
+  const w = await world(t);
+  const { key } = await w.invite('Atelier Comète');
+  const pc = w.pc();
+  assert.equal(pc.catalog.access(), undefined);
+  assert.deepEqual(await pc.catalog.activate(key), { ok: true });
+  assert.equal(pc.open().access()?.invitation.nom, 'Atelier Comète');
+  const seen = `${w.net.sent.join('\n')}\n${fs.readFileSync(pc.file, 'utf8')}`;
+  assert.ok(!seen.includes(key) && !seen.includes(signsOf(key)));
+});
+
+test('refus en clair : clé inconnue, limite de PC, service injoignable ; rien n’est gardé', async (t) => {
+  const w = await world(t);
+  const { key } = await w.invite('Atelier Comète', { pc: 1 });
+  const pc = w.pc();
+  assert.deepEqual(await pc.catalog.activate('ABCD'), { ok: false, why: 'key' });
+  assert.deepEqual(await pc.catalog.activate(createInviteKey()), { ok: false, why: 'key' });
+  w.net.down = true;
+  assert.deepEqual(await pc.catalog.activate(key), { ok: false, why: 'offline' });
+  w.net.down = false;
+  assert.deepEqual(await w.pc().catalog.activate(key), { ok: true });
+  assert.deepEqual(await pc.catalog.activate(key), { ok: false, why: 'pcs' });
+  assert.ok(!fs.existsSync(pc.file));
+});
+
+test('révoquée : le PC se referme au prochain passage ; sans réseau, il reste ouvert', async (t) => {
+  const w = await world(t);
+  const { key, id } = await w.invite('Atelier Comète');
+  const pc = w.pc();
+  await pc.catalog.activate(key);
+  await w.manage(`invitations/${id}`, { revoquer: true });
+  w.net.down = true;
+  assert.deepEqual(await pc.catalog.refresh(), { ok: false, why: 'offline' });
+  assert.ok(pc.catalog.access());
+  w.net.down = false;
+  assert.deepEqual(await pc.catalog.refresh(), { ok: false, why: 'revoked' });
+  assert.equal(pc.catalog.access(), undefined);
+  assert.ok(!fs.existsSync(pc.file));
+});
+
+test('le sommaire : réservé aux invités, gardé, jamais repris plus ancien ni retouché', async (t) => {
+  const w = await world(t);
+  const { key } = await w.invite('Atelier Comète');
+  const pc = w.pc();
+  await pc.catalog.activate(key);
+  assert.equal(pc.catalog.index(), undefined);
+  const list = (numero: number) => signPreviewIndex(w.admin.privateKey, { canal: CATALOG_PREVIEW_CHANNEL, numero, createurs: [{ id: 'c1', nom: 'Atelier Comète' }], oeuvres: [] } as never);
+  await w.manage('index', list(5));
+  await pc.catalog.refresh();
+  assert.equal(pc.catalog.index()?.numero, 5);
+  await pc.catalog.refresh();
+  assert.equal(pc.open().index()?.numero, 5);
+  const saved = JSON.parse(fs.readFileSync(pc.file, 'utf8'));
+  saved.index.b = saved.index.b.replace('Comète', 'Pirate');
+  saved.index.s = saved.index.s.split('').reverse().join('');
+  fs.writeFileSync(pc.file, JSON.stringify(saved));
+  assert.equal(pc.open().index(), undefined);
+});
+
+test('un autre joueur repris sur ce PC n’hérite pas de l’invitation', async (t) => {
+  const w = await world(t);
+  const { key } = await w.invite('Atelier Comète');
+  const pc = w.pc();
+  await pc.catalog.activate(key);
+  pc.who.key = createPlayerKey();
+  assert.equal(pc.catalog.access(), undefined);
+});
+
+test('compte : créé avec ses codes ; renoncer ne crée rien ; un nom pris est dit', async (t) => {
+  const w = await world(t);
+  const pc = w.pc();
+  await pc.catalog.activate((await w.invite('Atelier Comète')).key);
+  assert.deepEqual(await pc.catalog.createAccount('Comète', async () => undefined), { ok: false, why: 'cancelled' });
+  assert.equal(pc.catalog.access()?.compte, undefined);
+  const made = await pc.catalog.createAccount('Comète', passkey);
+  assert.ok(made.ok && made.codes?.length === RECOVERY_CODES);
+  for (const code of made.codes) assert.ok(!w.net.sent.join('').includes(code));
+  assert.equal(pc.open().access()?.compte?.nom, 'Comète');
+  const other = w.pc();
+  await other.catalog.activate((await w.invite('Autre')).key);
+  assert.deepEqual(await other.catalog.createAccount('comète', passkey), { ok: false, why: 'name' });
+});
+
+// ---------- Les écrans ----------
+
+interface Screen { heading: string; sections: { rows: { text: string }[] }[]; actions: { label: string; icon?: string; run(): void }[] }
+
+function screens(catalog: Catalog, key: 'ok' | 'refus' = 'ok') {
+  const log: string[] = [];
+  let build: () => Screen = () => assert.fail('aucun écran');
+  let prompt: { value: string; code?: boolean; done(v: string | undefined): void } | undefined;
+  const saved: string[] = [];
+  const menu = menus.createCreatorCatalogMenu({
+    library: {
+      openCustom: (b: () => Screen) => { build = b; log.push(b().heading); },
+      openPrompt: (_h: string, _l: string, value: string, done: (v: string | undefined) => void, _lead: string, o?: { code?: boolean }) => { prompt = { value, done, ...o }; },
+    },
+    catalog,
+    passkey: async (r: { defi: string }) => (key === 'ok' ? fakePasskey(r.defi) : undefined),
+    redraw: () => undefined,
+    copy: () => undefined,
+    saveCodes: (text: string) => { saved.push(text); return 'codes.txt'; },
+  });
+  const until = async (heading: string) => {
+    for (let i = 0; i < 500 && build().heading !== heading; i++) await new Promise((r) => setTimeout(r, 5));
+    assert.equal(build().heading, heading);
+    const icons = build().actions.map((a) => a.icon).filter(Boolean);
+    assert.equal(new Set(icons).size, icons.length, `icônes en double : ${heading}`);
+  };
+  const choose = (label: string) => {
+    const a = build().actions.find((x) => x.label === label);
+    assert.ok(a, `${label} absent de ${build().heading}`);
+    a.run();
+  };
+  const texts = () => build().sections.flatMap((s) => s.rows.map((r) => r.text));
+  return { menu, until, choose, texts, saved, prompt: () => prompt! };
+}
+
+test('parcours complet : la clé, le compte, les codes montrés une fois, puis l’accueil du créateur', async (t) => {
+  const w = await world(t);
+  const s = screens(w.pc().catalog);
+  s.menu.askKey(() => undefined);
+  assert.equal(s.prompt().code, true);
+  s.prompt().done(createInviteKey());
+  await s.until('Clé refusée');
+  s.choose('Saisir ma clé à nouveau…');
+  s.prompt().done((await w.invite('Atelier Comète')).key);
+  await s.until('Bienvenue dans le Catalogue, Atelier Comète');
+  assert.ok(s.menu.invited());
+  s.choose('Créer mon compte de créateur…');
+  assert.equal(s.prompt().value, 'Atelier Comète');
+  s.prompt().done('Comète');
+  await s.until('Avant de créer ton compte');
+  s.choose('J’accepte : créer ma clé d’accès');
+  await s.until('Garde tes codes de récupération');
+  const codes = s.texts();
+  assert.equal(codes.length, RECOVERY_CODES);
+  s.choose('Enregistrer dans Documents');
+  for (const code of codes) assert.ok(s.saved[0]!.includes(code));
+  s.choose('Je les ai gardés');
+  await s.until('Bienvenue dans le Catalogue, Comète');
+  for (const code of codes) assert.ok(!s.texts().includes(code));
+  s.choose('Ce que je peux publier');
+  await s.until('Ce que je peux publier');
+});
+
+test('Windows ne confirme pas : pas de compte, et l’accueil le dit', async (t) => {
+  const w = await world(t);
+  const pc = w.pc();
+  await pc.catalog.activate((await w.invite('Atelier Comète')).key);
+  const s = screens(pc.catalog, 'refus');
+  s.menu.openHome(() => undefined);
+  s.choose('Créer mon compte de créateur…');
+  s.prompt().done('Comète');
+  s.choose('J’accepte : créer ma clé d’accès');
+  await s.until('Bienvenue dans le Catalogue, Atelier Comète');
+  assert.ok(s.texts().includes('Compte pas créé : Windows n’a pas confirmé'));
+});
+
+test('réponse perdue, puis redémarrage : la même demande repart, et ses codes sont les bons', async (t) => {
+  const w = await world(t);
+  const pc = w.pc();
+  await pc.catalog.activate((await w.invite('Atelier Comète')).key);
+  w.net.loseAnswer = '/api/catalogue/compte';
+  assert.deepEqual(await pc.catalog.createAccount('Comète', passkey), { ok: false, why: 'offline' });
+  w.net.loseAnswer = '';
+  const again = pc.open();
+  assert.equal(again.pending(), 'send');
+  const sent = JSON.stringify(again.pendingCodes());
+  const made = await again.resumeAccount();
+  assert.ok(made.ok && made.codes?.length === RECOVERY_CODES);
+  assert.equal(JSON.stringify(made.codes), sent);
+  assert.equal(again.access()?.compte?.nom, 'Comète');
+  // Arrêt avant d'avoir noté les codes : ils reviennent, jusqu'à ce que le joueur dise les avoir.
+  const later = pc.open();
+  assert.equal(later.pending(), 'codes');
+  const s = screens(later);
+  s.menu.openHome(() => undefined);
+  await s.until('Garde tes codes de récupération');
+  assert.deepEqual(s.texts(), made.codes);
+  s.choose('Je les ai gardés');
+  assert.equal(pc.open().pending(), undefined);
+  for (const code of made.codes) assert.ok(!fs.readFileSync(pc.file, 'utf8').includes(code));
+});
+
+test('deux PC à la fois : celui qui perd n’affiche jamais des codes inconnus du service', async (t) => {
+  const w = await world(t);
+  const { key } = await w.invite('Atelier Comète');
+  const [a, b] = [w.pc(), w.pc()];
+  await a.catalog.activate(key);
+  await b.catalog.activate(key);
+  const lost = await b.catalog.createAccount('Comète', async (r) => {
+    assert.ok((await a.catalog.createAccount('Comète', passkey)).ok);
+    return passkey(r);
+  });
+  assert.deepEqual(lost, { ok: false, why: 'account' });
+  assert.equal(b.catalog.pending(), undefined);
+});
+
+test('le 1 de Start n’est pas un signe de clé, et une clé collée mène à OK', () => {
+  assert.ok(!editor.isCodeSign('1') && !editor.isCodeSign('0') && !editor.isCodeSign(undefined));
+  assert.ok(editor.isCodeSign('a') && editor.isCodeSign('7'));
+  const e = editor.newCodeEditor('Ta clé');
+  editor.codeInsert(e, createInviteKey());
+  assert.equal(editor.CODE_KEYS[e.cursor], 'OK');
+  assert.ok(!(e as { typed?: boolean }).typed);
+});

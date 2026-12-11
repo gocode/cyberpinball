@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.58 · 2026-12-12
+
+- Creators' Catalog, early access: an invited creator enters their invitation key from "The Creators' Catalog" (What's new › Try it), with the on-screen keyboard, by pasting it or from their phone.
+- Invited creators see the Catalog before it opens and create their creator account with Windows Hello (face, fingerprint or PIN), with no password; ten recovery codes are given to them once.
+
 ### 0.2.7-essai.56 · 2026-12-11
 
 - Built-in browser ("Get"): when it opens, the log now records what Chromium actually painted (banner and page, separately), whether the compositor is running, and what Windows shows at that spot on the screen, with a verdict. A screen that stays black can now be diagnosed without asking the player anything.

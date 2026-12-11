@@ -331,7 +331,8 @@ test('pendant la partie, aucune fenêtre de Cyber Pinball ne reste au-dessus des
   // pointer-fallback.ts : la flèche dessinée quand Windows ne montre pas le curseur, fermée par
   // closeTopmostWindows, ce qui arrête aussi son suivi. rythme.ts : Diapason, le jeu de rythme, posé
   // sur les écrans du menu ; closeTopmostWindows ferme ses fenêtres, et le jeu avec (son playfield fermé).
-  assert.deepEqual(topmost, ['acquire-window.ts', 'game-notice.ts', 'game-recording.ts', 'in-game-menu.ts', 'pointer-fallback.ts', 'remote-pointer.ts', 'root-access.ts', 'rythme.ts'],'toute fenêtre au premier plan doit être fermée par closeTopmostWindows avant la partie');
+  // creator-passkey.ts : la demande de clé d'accès d'un créateur, ouverte au menu ; fermée, elle vaut un renoncement.
+  assert.deepEqual(topmost, ['acquire-window.ts', 'creator-passkey.ts', 'game-notice.ts', 'game-recording.ts', 'in-game-menu.ts', 'pointer-fallback.ts', 'remote-pointer.ts', 'root-access.ts', 'rythme.ts'],'toute fenêtre au premier plan doit être fermée par closeTopmostWindows avant la partie');
   // Seule exception : le témoin de l'enregistrement d'une partie, voulu au-dessus de VPX. Il ne couvre
   // qu'un coin du plateau (420 × 72 pour 1080 px), naît après closeTopmostWindows, ignore la souris,
   // n'apparaît pas dans la capture, et disparaît à la fin de l'enregistrement.

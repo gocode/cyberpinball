@@ -54,6 +54,8 @@ test('chaque module qui crée une fenêtre la fait couvrir son écran par coverD
     // Diapason (le jeu de rythme) : une fenêtre par rôle (playfield, fronton, DMD), posée sur sa zone
     // comme Root Access, reposée à sa place si elle en est amputée.
     'rythme.ts': [/\.\.\.bornes,/, /keepOverlayOnScreen\(win, bornes\)/],
+    // La demande de clé d'accès : petite fenêtre au centre du plateau, sous la boîte de Windows Hello, le temps de répondre.
+    'creator-passkey.ts': [/const width = 520;\s+const height = 220;/, /fromPartition\(`cle-acces-/],
   };
   for (const s of creators) {
     if (notScreens[s.file]) for (const re of notScreens[s.file]!) assert.match(s.text, re, `${s.file} : fenêtre qui n'est pas un écran`);
