@@ -30,6 +30,7 @@ import { nameKey } from './tablefiles';
 import { distinctGames, identityOfName, identityOfNames, type GameIdentity } from './tableversions';
 import type { ImportSource } from './tableimport';
 import { parseTableName } from './tables';
+import { declaredFromMenu, menuFacts } from './table-declared';
 import { extractVpReg, readVpRegStorages, vpRegStorageNames } from './vpreg';
 import { readVpxScript } from './vpxinfo';
 
@@ -115,6 +116,10 @@ export interface CatalogEntry {
    * its ALTEXE, autres-vpx.ts); absent: the menu says nothing about it.
    */
   vpxExe?: string;
+  /** The version the menu recorded (Popper: GAMEVER), the one the player keeps, not the one written inside the .vpx. */
+  version?: string;
+  /** The VPS game the menu links the table to (Popper / VPin Studio: WEBGameID or CUSTOM3), to be checked against the VPS database. */
+  vpsId?: string;
 }
 
 /**
@@ -419,6 +424,9 @@ export interface InstallationTable {
    * when it is in system menu > My cabinet > "VPX" > "Autres versions de VPX" (Other VPX versions).
    */
   vpxExe?: string;
+  /** What the original menu recorded: the version (GAMEVER) and the VPS game (WEBGameID, CUSTOM3); see CatalogEntry. */
+  version?: string;
+  vpsId?: string;
 }
 
 /**
@@ -455,6 +463,7 @@ function tablesOf(layout: InstallationLayout, medias: Map<string, IncomingMedia[
         playlists,
         ...(knowsActivity ? { active: entries.some((e) => e.active) } : {}),
         ...(vpxExe ? { vpxExe } : {}),
+        ...menuFacts(entries),
       };
     })
     .sort((a, b) => a.title.localeCompare(b.title, 'fr', { sensitivity: 'base' }) || a.vpx.localeCompare(b.vpx));
@@ -1057,7 +1066,7 @@ interface PopperFacts {
  * every column the query reads against this list, so a name that no real database has cannot come back.
  */
 export const POPPER_EMULATOR_COLUMNS = ['EMUID', 'EmuName', 'DirGames', 'DirMedia', 'DirRoms', 'GamesExt', 'EmuLaunchDir', 'LaunchScript'] as const;
-export const POPPER_GAME_COLUMNS = ['GameID', 'EMUID', 'GameName', 'GameFileName', 'ROM', 'ALTEXE'] as const;
+export const POPPER_GAME_COLUMNS = ['GameID', 'EMUID', 'GameName', 'GameFileName', 'ROM', 'ALTEXE', 'GAMEVER', 'WEBGameID', 'CUSTOM3'] as const;
 
 /**
  * The executable a Popper launch script starts when the table has no ALTEXE: its `SET VPXEXE=…` (Popper's stock
@@ -1107,8 +1116,8 @@ export function readPopper(file: string): PopperFacts | undefined {
     if (!vp.length) return { tableDirs: [], mediaDirs: [], romDirs: [], games: [], vpxExes: [], lists: [] };
     const ids = vp.map((e) => e.id);
     const rows = db
-      .prepare(`select GameID as id, EMUID as emu, GameName as name, GameFileName as file, ${col(gameCols, 'ROM')} as rom, ${col(gameCols, 'ALTEXE')} as alt from Games where EMUID in (${ids.map(() => '?').join(',')})`)
-      .all(...ids) as { id: number; emu: number; name: string | null; file: string | null; rom: string | null; alt: string | null }[];
+      .prepare(`select GameID as id, EMUID as emu, GameName as name, GameFileName as file, ${col(gameCols, 'ROM')} as rom, ${col(gameCols, 'ALTEXE')} as alt, ${col(gameCols, 'GAMEVER')} as ver, ${col(gameCols, 'WEBGameID')} as web, ${col(gameCols, 'CUSTOM3')} as custom3 from Games where EMUID in (${ids.map(() => '?').join(',')})`)
+      .all(...ids) as { id: number; emu: number; name: string | null; file: string | null; rom: string | null; alt: string | null; ver: unknown; web: unknown; custom3: unknown }[];
     const lists = popperPlaylists(db);
     const games: CatalogEntry[] = [];
     for (const r of rows) {
@@ -1126,6 +1135,7 @@ export function readPopper(file: string): PopperFacts | undefined {
         ...(r.rom?.trim() ? { rom: r.rom.trim() } : {}),
         ...(playlists ? { playlists, active: playlists.length > 0 } : {}),
         ...(vpxExe ? { vpxExe } : {}),
+        ...declaredFromMenu(r.ver, [r.web, r.custom3]),
       });
     }
     const dirs = (key: 'games' | 'media' | 'roms') => unique(vp.map((e) => e[key]?.trim()).filter((d): d is string => Boolean(d) && path.isAbsolute(d!)));

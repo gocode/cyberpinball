@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.46 · 2026-12-11
+
+- Table updates: after an import from PinUP Popper or VPin Studio, the version your menu had recorded (GAMEVER) is now taken over and wins over the one written inside the .vpx, which authors forget to change: no more floods of false updates. The VPS game recorded by the menu (WEBGameID or CUSTOM3) also links the table to the VPS database.
+- New "I have this version" entry (table sheet and update screen) and "Mark all as up to date" (in the "Table updates" list, with a confirmation): the table leaves the list until a newer VPS version comes out.
+
 ### 0.2.7-essai.45 · 2026-12-11
 
 - PinUP Popper playlists become collections: when taking tables from Popper, "Créer aussi les collections de ses listes" (on by default) creates, after the install, one collection per playlist that has a table taken, under the same name, with the playlist's tables already in the cabinet in Popper's order; a collection with the same name is completed, never overwritten.

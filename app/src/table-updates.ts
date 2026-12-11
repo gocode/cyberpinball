@@ -18,7 +18,10 @@ import * as fs from 'node:fs';
 import {
   SYSTEM_ITEMS,
   formatDay,
+  declaredKey,
+  declaredVersionOf,
   identifyVpsFile,
+  markUpToDate,
   pendingTableUpdate,
   tableUpdateSeen,
   readTableUpdateStore,
@@ -32,6 +35,7 @@ import {
   vpxVersions,
   writeTableUpdateStore,
   type TableEntry,
+  type TableInfoFile,
   type TableUpdate,
   type TableUpdateRecord,
   type TableUpdateStore,
@@ -58,6 +62,8 @@ export interface TableUpdatesOptions {
   refresh: (force?: boolean) => Promise<VpsRefresh>;
   changed: () => void;
   log: (line: string) => void;
+  /** Réécrit le .info de la table (celui de son dossier, partagé par ses versions) ; renvoie le nouveau contenu, déjà posé sur `table.info`. */
+  saveInfo: (table: TableEntry, change: (info: TableInfoFile) => TableInfoFile) => TableInfoFile;
 }
 
 export interface TableUpdatesScreens {
@@ -101,11 +107,15 @@ export function createTableUpdates(opts: TableUpdatesOptions) {
   /** Ce que la table dit d'elle-même, lu une seule fois par fichier. */
   function identify(table: TableEntry, game: VpsGame, size: number, mtime: number): TableUpdateRecord {
     const source = tableSourceOf(table.info);
-    if (source && source.vpsGameId === game.id) return { size, mtime, gameId: game.id, match: { kind: 'found', fileId: source.vpsFileId, by: 'source' }, ...(source.version ? { version: source.version } : {}) };
+    // La version que le joueur ou son menu déclare (Popper : GAMEVER) passe avant celle du .vpx, que les auteurs oublient de changer.
+    const declared = declaredVersionOf(table.info);
+    const mark = { declared: declaredKey(declared) };
+    if (source && source.vpsGameId === game.id) return { size, mtime, gameId: game.id, match: { kind: 'found', fileId: source.vpsFileId, by: 'source' }, ...(source.version ? { version: source.version } : {}), ...mark };
     const info = readVpxTableInfo(table.file);
+    const version = declared?.version ?? info?.version;
     const authors = table.info.Info?.Authors?.length ? table.info.Info.Authors : info?.author ? [info.author] : [];
-    const match = identifyVpsFile(game, { title: table.info.Info?.Title ?? table.title, fileName: table.file, authors, version: info?.version });
-    return { size, mtime, gameId: game.id, match, ...(info?.version ? { version: info.version } : {}) };
+    const match = identifyVpsFile(game, { title: table.info.Info?.Title ?? table.title, fileName: table.file, authors, version });
+    return { size, mtime, gameId: game.id, match, ...(version ? { version } : {}), ...mark };
   }
 
   /** La mise à jour en attente d'une table, d'après ce qui est gardé. */
@@ -113,7 +123,7 @@ export function createTableUpdates(opts: TableUpdatesOptions) {
     pending.delete(key);
     unsure.delete(key);
     if (!record) return;
-    const update = pendingTableUpdate(db, record, tableSourceOf(table.info));
+    const update = pendingTableUpdate(db, record, tableSourceOf(table.info), declaredVersionOf(table.info));
     if (update) pending.set(key, { table, update, fresh: !tableUpdateSeen(record, update) });
     else if (record.match.kind === 'unsure') {
       const game = games.get(record.gameId);
@@ -150,7 +160,7 @@ export function createTableUpdates(opts: TableUpdatesOptions) {
           continue;
         }
         let record = s.tables[key];
-        if (!record || record.size !== stat.size || record.mtime !== stat.mtimeMs || record.gameId !== gameId) {
+        if (!record || record.size !== stat.size || record.mtime !== stat.mtimeMs || record.gameId !== gameId || (record.declared ?? '') !== declaredKey(declaredVersionOf(table.info))) {
           record = identify(table, game, stat.size, stat.mtimeMs);
           s.tables[key] = record;
           dirty = true;
@@ -278,6 +288,44 @@ export function createTableUpdates(opts: TableUpdatesOptions) {
     opts.changed();
   }
 
+  /**
+   * « J'ai cette version » (issue 19) : ces tables sont à jour de la version VPS qu'elles attendent. La version est
+   * gardée dans leur .info (table-declared.ts) : elles sortent de la liste jusqu'à une version VPS plus récente, et
+   * seule leur pastille s'éteint avec `markSeen`, qui ne dit rien de ce qui est installé. Le nombre marqué est rendu.
+   */
+  function markCurrent(list: readonly PendingUpdate[]): number {
+    const db = opts.cached();
+    if (!db || !list.length) return 0;
+    const games = new Map(db.games.map((g) => [g.id, g] as const));
+    const s = load();
+    let n = 0;
+    for (const p of [...list]) {
+      const key = keyOf(p.table);
+      try {
+        opts.saveInfo(p.table, (info) => markUpToDate(info, p.update.latest));
+      } catch (e) {
+        opts.log(`Mises à jour des tables : ${p.table.title} non marquée à jour (${(e as Error).message}).`); // i18n-ignore : journal
+        continue;
+      }
+      const declared = declaredVersionOf(p.table.info);
+      const record = s.tables[key];
+      if (record) {
+        record.declared = declaredKey(declared);
+        if (declared?.version) record.version = declared.version;
+        delete record.seen;
+        delete record.ignored;
+      }
+      compute(db, games, p.table, record, key);
+      n++;
+    }
+    if (n) {
+      save();
+      opts.log(`Mises à jour des tables : ${n} table(s) marquée(s) à jour par le joueur.`); // i18n-ignore : journal
+      opts.changed();
+    }
+    return n;
+  }
+
   function choose(table: TableEntry, fileId: string | undefined): void {
     edit(table, (r) => {
       r.match = fileId ? { kind: 'found', fileId, by: 'player' } : { kind: 'none', by: 'player' };
@@ -341,6 +389,15 @@ export function createTableUpdates(opts: TableUpdatesOptions) {
           ],
         });
       }
+      if (list.length) {
+        actions.push({
+          label: t('Tout marquer à jour'),
+          detail: tn(list.length, 'Tu as déjà la dernière version de cette table : elle sort de la liste jusqu’à une version plus récente', 'Tu as déjà la dernière version de ces {n} tables : elles sortent de la liste jusqu’à une version plus récente'),
+          icon: 'check',
+          key: 'mark-all',
+          run: () => ui.show(() => buildConfirmAll(list.length)),
+        });
+      }
       actions.push({
         label: checking ? t('Vérification en cours…') : t('Vérifier maintenant'),
         detail: lastProblem ? t('Dernier essai : {reason}', { reason: lastProblem }) : t('Une petite requête : la base n’est téléchargée que si elle a changé'),
@@ -357,6 +414,31 @@ export function createTableUpdates(opts: TableUpdatesOptions) {
         sections,
         actions,
         back: ui.home,
+      };
+    }
+
+    /** Demande une fois avant de marquer toute la liste : la liste ne dit pas ce qui est vraiment installé. */
+    function buildConfirmAll(count: number): Built {
+      return {
+        heading: t('Tout marquer à jour'),
+        place: item.label,
+        icon: item.icon,
+        subheading: tn(count, '{n} table', '{n} tables'),
+        lead: t('Cyber Pinball ne peut pas vérifier ce qui est installé : il compare à la version que tu dis avoir. Marque tout seulement si tu as déjà les dernières versions. Une version plus récente chez VPS remettra la table dans la liste.'),
+        sections: [],
+        actions: [
+          {
+            label: tn(count, 'Oui, marquer cette table à jour', 'Oui, marquer ces {n} tables à jour'),
+            icon: 'check',
+            key: 'confirm-mark-all',
+            run: () => {
+              markCurrent(sorted(pending.values()));
+              openList();
+            },
+          },
+          { label: t('Annuler'), icon: 'back', key: 'cancel', run: () => openList() },
+        ],
+        back: () => openList(),
       };
     }
 
@@ -383,6 +465,16 @@ export function createTableUpdates(opts: TableUpdatesOptions) {
         rows.push({ label: t('Chez VPS'), text: versionLabel(latest), detail: latest.updatedAt ? t('Mise à jour le {date}', { date: formatDay(latest.updatedAt) }) : undefined, badges: [t('Nouvelle version')], ...(fresh && { unread: true }) });
         rows.push({ label: t('Pourquoi'), text: update.reason });
         actions.push({ label: t('Récupérer la nouvelle version'), detail: t('Ce qu’il faut pour cette version : rien n’est téléchargé sans toi'), icon: 'download', key: 'get', run: () => ui.openNeeds(update.game.id, latest.id) });
+        actions.push({
+          label: t('J’ai cette version'),
+          detail: t('Ta table est déjà à jour (la version écrite dans le fichier n’a pas été changée par son auteur) : elle sort de la liste jusqu’à une version plus récente'),
+          icon: 'check',
+          key: 'have',
+          run: () => {
+            markCurrent([{ table, update, fresh: false }]);
+            back();
+          },
+        });
       }
       if (record && record.match.kind === 'found' && record.match.by !== 'source') {
         actions.push({ label: t('Ce n’est pas ma version'), detail: t('Choisir parmi les versions de ce jeu chez VPS'), icon: 'list', key: 'choose', run: () => openChoose(table, () => openFor(table, back)) });
@@ -457,6 +549,11 @@ export function createTableUpdates(opts: TableUpdatesOptions) {
     forTable,
     isNew,
     choose,
+    /** « J'ai cette version » pour une table : à jour jusqu'à une version VPS plus récente. */
+    markTableCurrent: (table: TableEntry) => {
+      const p = pending.get(keyOf(table));
+      return p ? markCurrent([p]) : 0;
+    },
     screens,
     /** Pastille rouge (engrenage, Tables, l'entrée) : une mise à jour que le joueur n'a pas encore vue. */
     attention: () => [...pending.values()].some((p) => p.fresh),

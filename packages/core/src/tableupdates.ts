@@ -134,6 +134,8 @@ export interface TableUpdateRecord {
   match: VersionMatch;
   /** Version écrite dans le .vpx. */
   version?: string;
+  /** Version déclarée (table-declared.ts) quand le fichier a été lu : si elle change, la table est reconnue de nouveau. */
+  declared?: string;
   /**
    * Dernière version de VPS que le joueur a vue (versionKey) : la liste ou l'écran de la table ouverts, la
    * pastille s'éteint, même sans rien installer (06/12/2026) ; une version plus récente la rallume.
@@ -177,9 +179,9 @@ export function versionKey(file: VpsTableFile): string {
  * Mise à jour en attente pour une table : sa provenance, sinon la version reconnue. Elle reste dans la
  * liste tant qu'elle n'est pas installée, vue ou non (tableUpdateSeen décide de la pastille).
  */
-export function pendingTableUpdate(db: VpsDb, record: TableUpdateRecord | undefined, source: TableSource | undefined): TableUpdate | undefined {
-  if (source) return tableUpdate(db, { source });
-  if (record?.match.kind === 'found') return tableUpdate(db, { vpsGameId: record.gameId, tableFileId: record.match.fileId, version: record.version });
+export function pendingTableUpdate(db: VpsDb, record: TableUpdateRecord | undefined, source: TableSource | undefined, declared?: { version?: string; updatedAt?: number }): TableUpdate | undefined {
+  if (source) return tableUpdate(db, { source, declared });
+  if (record?.match.kind === 'found') return tableUpdate(db, { vpsGameId: record.gameId, tableFileId: record.match.fileId, version: record.version, declared });
   return undefined;
 }
 

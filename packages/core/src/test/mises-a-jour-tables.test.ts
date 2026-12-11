@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
+import { declaredVersionOf, markUpToDate, setDeclaredVersion, withMenuFacts } from '../table-declared';
 import { identifyVpsFile, pendingTableUpdate, readTableUpdateStore, tableUpdateKey, tableUpdateSeen, versionKey, writeTableUpdateStore, type TableUpdateRecord } from '../tableupdates';
 import { createVpsDb, loadVpsDb, type VpsGame } from '../vps';
 
@@ -101,4 +102,56 @@ test('mises à jour des tables : sur la vraie base, un auteur partagé ne suffit
     }
   }
   assert.deepEqual(wrong.slice(0, 20), []);
+});
+
+// Issue 19 : après un import de Popper, 113 tables sur 117 étaient annoncées à tort, la version écrite dans le .vpx
+// n'étant pas celle que l'auteur publie (Sorcerer : le .vpx dit 4.0.1, c'est la 4.0.4).
+const SORCERER: VpsGame = {
+  id: 'BunvWvh9',
+  name: 'Sorcerer',
+  tableFiles: [{ id: 'sorc', authors: ['Auteur'], version: '4.0.4', tableFormat: 'VPX', updatedAt: day('2026-06-01') }],
+} as VpsGame;
+const FOUND: TableUpdateRecord['match'] = { kind: 'found', fileId: 'sorc', by: 'score' };
+const sorcerer = (declared?: string) => ({ size: 1, mtime: 1, gameId: 'BunvWvh9', match: FOUND, version: declared ?? '4.0.1' }) as TableUpdateRecord;
+
+test('mises à jour des tables : la version déclarée (Popper, joueur) passe avant celle écrite dans le .vpx', () => {
+  const db = createVpsDb([SORCERER]);
+  // Sans rien déclarer : le .vpx dit 4.0.1, une mise à jour est annoncée (le défaut de l'issue 19).
+  assert.equal(pendingTableUpdate(db, sorcerer(), undefined)?.latest.version, '4.0.4');
+  // Popper avait noté 4.0.4 : rien à mettre à jour, quoi que dise le .vpx.
+  const info = withMenuFacts({}, { version: '4.0.4' }, new Date('2026-12-09'));
+  const declared = declaredVersionOf(info);
+  assert.equal(declared?.version, '4.0.4');
+  assert.equal(pendingTableUpdate(db, sorcerer(), undefined, declared), undefined);
+  // VPS publie une 4.0.5 : la version déclarée est plus ancienne, la mise à jour revient.
+  const newer = createVpsDb([{ ...SORCERER, tableFiles: [{ ...SORCERER.tableFiles![0]!, version: '4.0.5', updatedAt: day('2026-12-10') }] } as VpsGame]);
+  assert.equal(pendingTableUpdate(newer, sorcerer(), undefined, declared)?.latest.version, '4.0.5');
+  // Une version déclarée illisible n'est pas gardée : on revient à la comparaison d'avant.
+  assert.equal(declaredVersionOf(setDeclaredVersion({}, { version: 'ma version perso', at: '2026-12-09T00:00:00Z', by: 'popper' })), undefined);
+});
+
+test('mises à jour des tables : « J’ai cette version » sort la table de la liste jusqu’à une version VPS plus récente', () => {
+  const db = createVpsDb([SORCERER]);
+  const before = pendingTableUpdate(db, sorcerer(), undefined)!;
+  const info = markUpToDate({}, before.latest, new Date('2026-12-10'));
+  const declared = declaredVersionOf(info);
+  assert.equal(declared?.by, 'player');
+  assert.equal(pendingTableUpdate(db, sorcerer(), undefined, declared), undefined, 'à jour');
+  // Version sans numéro comparable chez VPS : la date de mise à jour du fichier décide.
+  const undated = createVpsDb([{ ...SORCERER, tableFiles: [{ id: 'sorc', authors: ['A'], tableFormat: 'VPX', updatedAt: day('2026-06-01') }] } as VpsGame]);
+  const marked = declaredVersionOf(markUpToDate({}, undated.games[0]!.tableFiles![0]!, new Date('2026-12-10')));
+  assert.equal(pendingTableUpdate(undated, sorcerer(), undefined, marked), undefined);
+  const later = createVpsDb([{ ...SORCERER, tableFiles: [{ id: 'sorc', authors: ['A'], tableFormat: 'VPX', updatedAt: day('2026-12-11') }] } as VpsGame]);
+  assert.ok(pendingTableUpdate(later, sorcerer(), undefined, marked), 'fichier VPS mis à jour depuis : la table revient');
+});
+
+test('mises à jour des tables : une installation plus récente depuis VPS l’emporte sur la version déclarée avant elle', () => {
+  const source = { origin: 'VPS' as const, vpsGameId: 'BunvWvh9', vpsFileId: 'sorc', version: '4.0.4', installedAt: '2026-12-10T00:00:00Z' };
+  const old = setDeclaredVersion({ CyberPinball: { source } }, { version: '9.9.9', at: '2026-12-01T00:00:00Z', by: 'player' });
+  assert.equal(declaredVersionOf(old), undefined, 'déclarée avant l’installation : ignorée');
+  const recent = setDeclaredVersion({ CyberPinball: { source } }, { version: '4.0.4', at: '2026-12-11T00:00:00Z', by: 'player' });
+  assert.equal(declaredVersionOf(recent)?.version, '4.0.4');
+  // Le jeu VPS noté par le menu n'écrase jamais celui du .info.
+  assert.equal(withMenuFacts({ Info: { VPSId: 'autre' } }, { vpsId: 'BunvWvh9' }).Info?.VPSId, 'autre');
+  assert.equal(withMenuFacts({}, { vpsId: 'BunvWvh9' }).Info?.VPSId, 'BunvWvh9');
 });
