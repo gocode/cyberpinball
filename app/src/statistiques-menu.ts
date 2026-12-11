@@ -105,6 +105,9 @@ export function createUsageMenu(ctx: {
      */
     announceOnce(): void {
       if (stats.announced()) return;
+      // Essai sans opérateur (autopilote) : pas d'annonce minutée. Elle tombait 20 s après le départ, au milieu d'une
+      // suite de touches sur une machine lente, et la phase "message" faisait perdre la combinaison (Root Access).
+      if (process.env.CYBERPINBALL_AUTOPILOT && process.env.CYBERPINBALL_ANNONCES !== '1') return;
       let tries = 0;
       const attempt = () => {
         tries += 1;

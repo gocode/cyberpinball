@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.49 · 2026-12-11
+
+- Fiabilité des essais : en essai sans opérateur (autopilote), l'annonce minutée des statistiques d'usage ne s'affiche plus ; sur une machine lente, elle tombait en pleine suite de touches et faisait échouer le test de Root Access. Le jeu réel ne change pas.
+- Fiabilité de la publication : un test déjà connu comme instable n'est plus désigné comme la faute d'une branche ; le rapport dit "instable connu, probablement sans lien".
+
 ### 0.2.7-essai.48 · 2026-12-11
 
 - Console d'administration, statistiques : la console rejoint le réseau des bornes en observatrice muette (sans profil, sans rien publier ni relayer). Elle compte les joueurs en ligne, en partie et leurs pays pour toutes les versions, pas seulement les préversions qui envoient des statistiques. Elle ne garde que des comptes par pays : jamais un pseudo ni une clé, et un joueur invisible n'est pas compté. Toutes les 5 minutes, console ouverte, un relevé part vers le service. Un moment où la console est fermée reste un trou (zone grisée, jour sans barre), jamais un zéro.
