@@ -236,7 +236,10 @@ test('la purge efface les lignes de plus de 13 mois', async () => {
   const w = await loadWorker();
   await s.d1.prepare("INSERT INTO stats_lots (day, nw, wk, s, g, pl, sc, mn) VALUES ('2025-01-02', 0, 1, 1, 0, 0, '{}', '{}')").bind().run();
   await post(s, sampleBatch());
-  await w.default.scheduled({}, { RETOURS: s.d1 }, { waitUntil: (p: Promise<unknown>) => p }, NOW);
+  // Le service garde la tâche de fond en vie (waitUntil) : le test l'attend, comme le ferait Cloudflare.
+  const background: Promise<unknown>[] = [];
+  await w.default.scheduled({}, { RETOURS: s.d1 }, { waitUntil: (p: Promise<unknown>) => background.push(p) }, NOW);
+  await Promise.all(background);
   const left = await s.rows('SELECT day FROM stats_lots');
   assert.deepEqual(left.map((r) => r.day), ['2026-12-09']);
 });

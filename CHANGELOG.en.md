@@ -13,6 +13,13 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.48 · 2026-12-11
+
+- Admin console, statistics: the console now joins the cabinet network as a silent observer (no profile, nothing published or relayed). It counts players online, in a game and their countries for every version, not only the prereleases that send statistics. It keeps counts per country only: never a nickname or a key, and an invisible player is not counted. Every 5 minutes, while the console is open, a reading is sent to the service. A time when the console was closed stays a gap (greyed zone, day without a bar), never a zero.
+- Admin console, statistics: choose the period for every card: today, yesterday, a day of your choice, 7 days, 30 days or 13 months. Retention and weeks only appear from seven days.
+- Admin console, statistics: the live detail is kept as per-day aggregates (no identifier at all, 25 months) and per-hour aggregates (90 days), with evolution curves: players online through the day or the days, highest of each day, countries of the network.
+- Admin console, statistics: the "Right now" block is rebuilt as cards: players online and in a game, the day's peak with its curve, countries as bars with flags, versions as a stacked bar, and a small D1 writes gauge in a technical corner.
+
 ### 0.2.7-essai.47 · 2026-12-11
 
 - Settings > DMD: new "Unlit dot colour" line, written for all seven DMD styles at once. VPX uses a grey (404040) that draws a light grid on colour DMDs; 141414 makes it disappear.

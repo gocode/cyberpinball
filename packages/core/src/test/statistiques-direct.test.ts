@@ -7,7 +7,8 @@
 // - option « tables » coupée : aucune table ne part ; le battement (socle) part quand même ;
 // - le service range un battement dans le compte de sa minute (une ligne par minute, pays et version, jamais une
 //   par battement) ; « en ligne » = battements des 5 dernières minutes ; les différences s'additionnent par heure ;
-// - la lecture du direct exige la signature d'administration, et ce qui est trop vieux est purgé.
+// - la lecture du direct exige la signature d'administration, et ce qui est trop vieux est purgé (le détail horaire
+//   au bout de 90 jours, après agrégation par jour : voir statistiques-reseau.test.ts).
 // Rien ne sort sur le vrai réseau : la borne parle à un faux fetch, le service à une fausse D1.
 
 import assert from 'node:assert/strict';
@@ -318,7 +319,8 @@ test('un envoi invalide est refusé et n’écrit rien ; la lecture exige la sig
   await w.default.scheduled({}, s.env, {}, NOW);
   assert.equal((await s.rows('SELECT * FROM stats_presence')).length, 1, 'un battement de moins d’un jour reste');
   assert.equal((await s.rows('SELECT * FROM stats_jour')).length, 2, 'les compteurs par jour se gardent 13 mois, pas un jour');
-  assert.equal((await s.rows('SELECT * FROM stats_direct_tables')).length, 1);
+  assert.equal((await s.rows('SELECT * FROM stats_direct_tables')).length, 2, 'le détail horaire se garde 90 jours (et le jour fini est agrégé)');
+  assert.equal((await s.rows('SELECT * FROM stats_tables_jour')).length, 1, 'le jour de 4 jours est agrégé par jour avant toute purge');
   await s.beat(liveOf({ v: VERSION, j: 1 }), 'FR', NOW - 420 * 24 * HOUR);
   await w.default.scheduled({}, s.env, {}, NOW);
   assert.equal((await s.rows('SELECT * FROM stats_jour')).length, 2, 'au-delà de 13 mois : purgé');

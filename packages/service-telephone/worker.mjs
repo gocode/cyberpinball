@@ -56,7 +56,7 @@
 // tableau de bord Cloudflare) : les essais s'en servent pour signer avec une clé de test.
 
 import { COMMENT_COLUMNS, commentThread } from './commentaires.mjs';
-import { checkBatch, checkLive, countryOf, dashboard, liveBoard, purgeStats, recordBatch, recordLive, STATS_BODY_MAX, STATS_LIVE_BODY_MAX } from './statistiques.mjs';
+import { aggregateStats, checkBatch, checkLive, checkReleve, countryOf, dashboard, liveBoard, purgeStats, recordBatch, recordLive, releveStatements, RESEAU_BODY_MAX, STATS_BODY_MAX, STATS_LIVE_BODY_MAX } from './statistiques.mjs';
 
 export { COMMENTS_LIST_MAX, COMMENTS_PER_DAY } from './commentaires.mjs';
 
@@ -1013,6 +1013,21 @@ async function admin(request, env, url, now, ctx) {
     if (request.method !== 'GET') return reply(405, { erreur: 'méthode' });
     return reply(200, await liveBoard(db, url, now));
   }
+  if (route === 'reseau') {
+    // Le relevé du réseau des bornes que la console d'administration, ouverte, envoie toutes les 5 minutes : des comptes par pays.
+    if (request.method !== 'POST') return reply(405, { erreur: 'méthode' });
+    if (raw.byteLength > RESEAU_BODY_MAX) return reply(413, { erreur: 'taille' });
+    let body;
+    try {
+      body = JSON.parse(new TextDecoder().decode(raw));
+    } catch {
+      return reply(400, { erreur: 'forme' });
+    }
+    const checked = checkReleve(body);
+    if (!checked.ok) return reply(400, { erreur: checked.why });
+    const refusedReleve = await writeOnce(db, 'admin', date, [...markSeen(db, 'admin', date, now), ...releveStatements(db, checked.releve, now)]);
+    return refusedReleve ?? reply(200, { ok: true });
+  }
   if (route === 'statistiques') {
     if (request.method !== 'GET') return reply(405, { erreur: 'méthode' });
     const board = await dashboard(db, url, now);
@@ -1380,7 +1395,18 @@ export default {
   /** Chaque heure (wrangler.toml, [triggers]) : les traductions manquantes ou échouées, sans attendre qu'une borne lise la liste. */
   async scheduled(_event, env, ctx, now = Date.now()) {
     await inBackground(ctx, fillTranslations(env, now, { calls: TRANSLATE_CALLS_CRON }));
-    // Statistiques d'usage : les lignes de plus de 13 mois s'effacent.
-    if (env.RETOURS) await inBackground(ctx, purgeStats(env.RETOURS, now));
+    // Statistiques d'usage : le détail des heures et des jours finis est agrégé par jour, PUIS les lignes périmées s'effacent.
+    if (env.RETOURS) {
+      await inBackground(
+        ctx,
+        (async () => {
+          try {
+            await aggregateStats(env.RETOURS, now);
+          } finally {
+            await purgeStats(env.RETOURS, now);
+          }
+        })(),
+      );
+    }
   },
 };
