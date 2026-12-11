@@ -49,7 +49,14 @@ interface Options {
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { createUsageStats } = require(path.join(REPO_ROOT, 'app', 'dist', 'statistiques.js')) as { createUsageStats(o: Options): Stats };
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { markFreshInstall } = require(path.join(REPO_ROOT, 'app', 'dist', 'statistiques-menu.js')) as { markFreshInstall(dir: string, now?: number): void };
+const { markFreshInstall, createAnnouncer, ANNOUNCE_QUIET_MS } = require(path.join(REPO_ROOT, 'app', 'dist', 'statistiques-menu.js')) as {
+  markFreshInstall(dir: string, now?: number): void;
+  ANNOUNCE_QUIET_MS: number;
+  createAnnouncer(o: {
+    announced: () => boolean; markAnnounced: () => void; showNotice: (title: string, lines: string[]) => boolean; idleFor: () => number;
+    title: () => string; lines: () => string[]; schedule: (fn: () => void, ms: number) => unknown; cancel: (h: unknown) => void;
+  }): { start(): void; stop(): void };
+};
 
 const HARDWARE: UsageHardware = { scr: 3, mode: 'borne', vr: false, gpu: 'Carte Exemple 3000', win: '10.0.26100', lang: 'fr' };
 /** Mercredi 9 décembre 2026, midi (semaine du lundi 7 décembre). */
@@ -310,4 +317,35 @@ test('les rubriques, menus et fonctions hors liste ne sont pas comptés', () => 
 
 test('les menus liés à une fonction sont des menus connus', () => {
   for (const id of Object.keys(USAGE_FUNCTION_OF_MENU)) assert.ok(USAGE_MENUS.includes(id), id);
+});
+
+test('l’annonce attend que la roue soit au repos, s’affiche une fois, puis ne revient plus', () => {
+  let announced = false, idle = 0, onWheel = false;
+  const shown: string[] = [];
+  const queue: (() => void)[] = [];
+  const a = createAnnouncer({
+    announced: () => announced,
+    markAnnounced: () => { announced = true; },
+    showNotice: (title) => { if (!onWheel) return false; shown.push(title); return true; },
+    idleFor: () => idle,
+    title: () => 'Annonce',
+    lines: () => ['ligne'],
+    schedule: (fn) => { queue.push(fn); return queue.length; },
+    cancel: () => { queue.length = 0; },
+  });
+  const tick = () => queue.shift()?.();
+  a.start();
+  idle = 100; onWheel = true; // quelqu'un navigue : jamais par-dessus une action en cours
+  tick();
+  assert.equal(shown.length, 0, 'pas d’annonce pendant une entrée');
+  idle = ANNOUNCE_QUIET_MS; onWheel = false; // au repos mais pas sur la roue
+  tick();
+  assert.equal(shown.length, 0, 'pas d’annonce hors de la roue');
+  onWheel = true;
+  tick();
+  assert.deepEqual(shown, ['Annonce'], 'au repos sur la roue : une annonce');
+  assert.equal(announced, true);
+  assert.equal(queue.length, 0, 'plus aucun essai');
+  a.start();
+  assert.equal(queue.length, 0, 'vue une fois, elle ne revient pas au lancement suivant');
 });

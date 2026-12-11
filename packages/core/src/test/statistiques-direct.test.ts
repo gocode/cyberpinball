@@ -42,7 +42,7 @@ const DAY = '2026-12-10';
 const NOW = Date.UTC(2026, 11, 10, 12, 30);
 const MIN = 60_000;
 const HOUR = 3_600_000;
-const VERSION = '0.2.7-essai.36';
+const VERSION = '0.2.7-essai.42';
 const TABLE = 'Table d’essai (Exemple 1990)';
 
 function playedLog(fresh = true): UsageLog {
@@ -248,7 +248,7 @@ test('le service compte les connectés des dernières minutes (fenêtre = cadenc
   const at = (m: number) => NOW - m * MIN;
   for (let i = 0; i < 3; i += 1) assert.equal((await s.beat(liveOf({ v: VERSION }), 'FR', at(1))).status, 204);
   assert.equal((await s.beat(liveOf({ v: VERSION }), 'US', at(2))).status, 204);
-  assert.equal((await s.beat(liveOf({ v: '0.2.7-essai.35' }), 'FR', at(2))).status, 204);
+  assert.equal((await s.beat(liveOf({ v: '0.2.7-essai.41' }), 'FR', at(2))).status, 204);
   assert.equal((await s.beat(liveOf({ v: VERSION }), 'FR', at(9))).status, 204, 'trop ancien : plus en ligne');
   assert.equal((await s.beat(liveOf({}), undefined, at(0))).status, 204);
   const lignes = await s.rows('SELECT * FROM stats_presence');

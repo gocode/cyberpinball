@@ -58,6 +58,8 @@ export function cabinetIn(home: string, buttons?: CabinetButtons): void {
   if (buttons) cabinet.buttons = buttons;
   fs.mkdirSync(path.join(home, 'sandbox'), { recursive: true });
   saveCabinet(home, cabinet);
+  // Profil d'essai où l'annonce des statistiques d'usage est déjà vue : elle ne passe pas la roue en phase "message" au milieu d'un scénario.
+  fs.writeFileSync(path.join(home, 'statistiques.json'), JSON.stringify({ announced: true }));
 }
 
 /** L'assistant sans opérateur dans un bac à sable : sa sortie (traces de l'autopilote comprises). */

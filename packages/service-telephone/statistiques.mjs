@@ -52,6 +52,26 @@ export const STATS_LIMITS = { tables: 25, tableName: 60, minutes: 1440, games: 2
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const VERSION = /^\d{1,3}\.\d{1,3}\.\d{1,3}(-[a-z]{1,12}\.\d{1,4})?$/;
+/**
+ * Première version qui contient chaque envoi : une version plus ancienne ne peut pas l'avoir envoyé ni l'avoir mesuré, c'est
+ * une valeur forgée ou fausse, refusée. Les lots par jour existent depuis la 0.2.7-essai.35, le direct (battements) depuis la
+ * 0.2.7-essai.39. À mettre à jour si un nouvel envoi est ajouté.
+ */
+export const STATS_FIRST_LOT_VERSION = '0.2.7-essai.35';
+export const STATS_FIRST_LIVE_VERSION = '0.2.7-essai.39';
+/** Une version à comparer : [majeure, mineure, correctif, essai] ; une finale passe après toutes ses préversions. */
+const versionKey = (v) => {
+  const m = /^(\d+)\.(\d+)\.(\d+)(?:-[a-z]+\.(\d+))?$/.exec(v);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? Infinity : Number(m[4])] : null;
+};
+/** Vrai si la version est plus ancienne que la première qui contient l'envoi. */
+export function versionBefore(v, first) {
+  const a = versionKey(v);
+  const b = versionKey(first);
+  if (!a || !b) return true;
+  for (let i = 0; i < 4; i += 1) if (a[i] !== b[i]) return a[i] < b[i];
+  return false;
+}
 const WINDOWS = /^\d{1,2}\.\d{1,2}\.\d{4,6}$/;
 const GPU = /^[\p{L}\p{N} ._()+-]*$/u;
 
@@ -82,7 +102,8 @@ export function checkBatch(raw, now) {
   const newest = dayOf(now + STATS_FUTURE_DAYS * DAY_MS);
   for (const lot of raw.lots) {
     if (!isObj(lot) || !only(lot, ['d', 'nw', 'co', 'wk', 's', 'g', 'pl', 'sc', 'mn', 'v', 'op'])) return bad('lot');
-    if (lot.v !== undefined && (typeof lot.v !== 'string' || !VERSION.test(lot.v))) return bad('version');
+    // lot.v : la version du JOUR MESURÉ (la dernière lancée ce jour-là), pas forcément celle qui envoie : un jour fini part le lendemain ou plus tard, après une mise à jour.
+    if (lot.v !== undefined && (typeof lot.v !== 'string' || !VERSION.test(lot.v) || versionBefore(lot.v, STATS_FIRST_LOT_VERSION))) return bad('version');
     if (typeof lot.d !== 'string' || !DAY.test(lot.d) || Number.isNaN(dayMs(lot.d)) || seen.has(lot.d) || lot.d < oldest || lot.d > newest) return bad('lot');
     seen.add(lot.d);
     if (typeof lot.nw !== 'boolean' || typeof lot.wk !== 'boolean') return bad('lot');
@@ -398,7 +419,7 @@ export function checkLive(raw) {
   if (!isObj(raw) || !only(raw, ['v', 'ev']) || raw.v !== STATS_FORMAT || !isObj(raw.ev)) return bad('forme');
   const ev = raw.ev;
   if (!only(ev, ['v', 'j', 'n', 's', 'g', 'pl', 'tb', 'sc', 'mn', 'fn'])) return bad('forme');
-  if (ev.v !== undefined && (typeof ev.v !== 'string' || !VERSION.test(ev.v))) return bad('version');
+  if (ev.v !== undefined && (typeof ev.v !== 'string' || !VERSION.test(ev.v) || versionBefore(ev.v, STATS_FIRST_LIVE_VERSION))) return bad('version');
   if ((ev.j !== undefined && ev.j !== 1) || (ev.n !== undefined && ev.n !== 1)) return bad('drapeau');
   if (ev.n && !ev.j) return bad('drapeau'); // une installation neuve est d'abord une installation active : jamais plus de nouvelles que d'actives
   if ((ev.s !== undefined && !int(ev.s, STATS_LIMITS.sessions)) || (ev.g !== undefined && !int(ev.g, STATS_LIMITS.games)) || (ev.pl !== undefined && !int(ev.pl, STATS_LIMITS.players))) return bad('compteur');

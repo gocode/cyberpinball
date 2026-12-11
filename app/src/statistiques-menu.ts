@@ -53,6 +53,8 @@ export function createUsageMenu(ctx: {
   stats: UsageStats;
   /** Montre l'annonce à la place du menu ; rend faux si le front-end n'est pas sur la roue. */
   showNotice: (title: string, lines: string[]) => boolean;
+  /** Millisecondes sans aucune entrée (AttractMode.idleFor). */
+  idleFor: () => number;
 }) {
   const { library, stats } = ctx;
 
@@ -97,31 +99,60 @@ export function createUsageMenu(ctx: {
     );
   }
 
-  let announceTimer: NodeJS.Timeout | undefined;
+  const announcer = createAnnouncer({
+    announced: () => stats.announced(),
+    markAnnounced: () => stats.markAnnounced(),
+    showNotice: ctx.showNotice,
+    idleFor: ctx.idleFor,
+    title: () => t('Statistiques d’usage anonymes'),
+    lines: usageSummaryLines,
+  });
   return {
     /**
      * Une borne qui existait avant cette fonction n'a pas vu l'assistant : l'annonce se fait une fois, à l'écran,
-     * dès que la roue est là. Un joueur qui a déjà coupé n'en a pas besoin.
+     * dès que la roue est là et au repos. Un joueur qui a déjà coupé n'en a pas besoin.
      */
-    announceOnce(): void {
-      if (stats.announced()) return;
-      // Essai sans opérateur (autopilote) : pas d'annonce minutée. Elle tombait 20 s après le départ, au milieu d'une
-      // suite de touches sur une machine lente, et la phase "message" faisait perdre la combinaison (Root Access).
-      if (process.env.CYBERPINBALL_AUTOPILOT && process.env.CYBERPINBALL_ANNONCES !== '1') return;
+    announceOnce: () => announcer.start(),
+    dispose: () => announcer.stop(),
+  };
+}
+
+/** Temps sans aucune entrée avant que l'annonce ose s'afficher : jamais par-dessus une navigation ou une combinaison de flips. */
+export const ANNOUNCE_QUIET_MS = 8_000;
+
+/**
+ * L'annonce unique : elle attend 20 s après le départ puis que la roue soit au repos (showNotice refuse hors de la
+ * roue, idleFor dit depuis combien de temps personne n'a touché à rien), et réessaie toutes les 15 s, 40 fois au plus.
+ */
+export function createAnnouncer(ctx: {
+  announced: () => boolean;
+  markAnnounced: () => void;
+  showNotice: (title: string, lines: string[]) => boolean;
+  idleFor: () => number;
+  title: () => string;
+  lines: () => string[];
+  /** Pour les tests : planificateur et délais. */
+  schedule?: (fn: () => void, ms: number) => unknown;
+  cancel?: (handle: unknown) => void;
+  firstDelayMs?: number;
+  retryMs?: number;
+}) {
+  const schedule = ctx.schedule ?? ((fn, ms) => { const h = setTimeout(fn, ms); h.unref?.(); return h; });
+  const cancel = ctx.cancel ?? ((h) => clearTimeout(h as NodeJS.Timeout));
+  let handle: unknown;
+  return {
+    start(): void {
+      if (ctx.announced()) return;
       let tries = 0;
       const attempt = () => {
         tries += 1;
-        if (ctx.showNotice(t('Statistiques d’usage anonymes'), usageSummaryLines())) return void stats.markAnnounced();
-        if (tries < 40) {
-          announceTimer = setTimeout(attempt, 15_000);
-          announceTimer.unref?.();
-        }
+        if (ctx.idleFor() >= ANNOUNCE_QUIET_MS && ctx.showNotice(ctx.title(), ctx.lines())) return void ctx.markAnnounced();
+        if (tries < 40) handle = schedule(attempt, ctx.retryMs ?? 15_000);
       };
-      announceTimer = setTimeout(attempt, 20_000);
-      announceTimer.unref?.();
+      handle = schedule(attempt, ctx.firstDelayMs ?? 20_000);
     },
-    dispose(): void {
-      if (announceTimer) clearTimeout(announceTimer);
+    stop(): void {
+      if (handle !== undefined) cancel(handle);
     },
   };
 }

@@ -15,6 +15,14 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.50 · 2026-12-11
+
+- Statistiques d'usage : l'annonce unique attend que la roue soit au repos (phase "menu" et aucune entrée depuis 8 s) au lieu de s'afficher 20 s après le départ par-dessus une navigation ou une combinaison de flips. Les profils d'essai partent avec l'annonce déjà vue, ce qui répare `root-access-menu` et `parental-electron` (phase "message" au lieu de "menu" depuis les statistiques anonymes).
+- Import : le nom du PuP-Pack lu dans le script est celui en vigueur à l'appel de B2SInit (la dernière affectation de la variable avant l'appel), plus le premier du script. Iron Maiden (VPW) charge IM_LOTB et Blood Machines "bloodmach", et non plus "pup-pack_name" ni "BloodMachines".
+- Import : un nom d'exemple du modèle de script ("pup-pack_name") ne sert plus jamais de dossier de destination, et un dossier de PuP-Pack sans aucun fichier n'est ni copié ni créé : l'import avertit et choisit le dossier qui a des fichiers parmi ceux que le script nomme.
+- Diagnostic : les dossiers vides de pupvideos laissés par un import précédent sont signalés, avec une réparation qui les met à la corbeille (les packs pleins ne sont pas touchés).
+- Console d'administration, statistiques : le service refuse un envoi qui porte une version d'avant les statistiques (lots par jour avant la 0.2.7-essai.35, direct avant la 0.2.7-essai.39), et la console précise que la version d'un lot est celle du jour mesuré, pas celle de la borne qui l'envoie : un jour fini part le lendemain, parfois après une mise à jour.
+
 ### 0.2.7-essai.49 · 2026-12-11
 
 - Fiabilité des essais : en essai sans opérateur (autopilote), l'annonce minutée des statistiques d'usage ne s'affiche plus ; sur une machine lente, elle tombait en pleine suite de touches et faisait échouer le test de Root Access. Le jeu réel ne change pas.

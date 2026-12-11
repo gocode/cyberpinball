@@ -4601,6 +4601,7 @@ createDebugMenu({ debug, library });
 const usageMenu = createUsageMenu({
   library,
   stats: usage,
+  idleFor: () => attract.idleFor(),
   showNotice: (title, lines) => {
     if (state.phase !== 'menu') return false;
     state = { ...state, phase: 'message', help: false, message: { title, lines } };

@@ -46,6 +46,7 @@ import {
   type PupVariant,
   type VariantChoice,
 } from './puppack';
+import { dirHasFiles, packFolderNames } from './pupnom';
 import { listRoms, romFile, romHash, romKey, sameRomFile, tableRomsDir } from './romlibrary';
 import { colorImportTarget } from './dmdcolors';
 import { buildZip, isRomZip, listRelative, readZipEntries, recognizeRomName, romContent, zipContentHash, type RomHints, type RomZipMember } from './romzip';
@@ -865,7 +866,7 @@ function askVersion(game: Game, opts: PlanOptions): void {
   const facts = game.vpx.map((v) => opts.scripts?.get(v.path.toLowerCase()));
   game.roms = [...new Set(facts.flatMap((f) => f?.roms ?? []))];
   game.dmdFolders = facts.map((f) => f?.dmdFolder).filter((d): d is string => Boolean(d));
-  game.pupNames = uniqueNames(facts.flatMap((f) => expectedPackNames(f)));
+  game.pupNames = uniqueNames(facts.flatMap((f) => packFolderNames(expectedPackNames(f))));
   game.pupOff = undefined;
 }
 
@@ -894,7 +895,7 @@ function describeGame(vpx: Item[], items: Item[], packages: { name: string; isPa
   const fromFiles = { title: best.title, manufacturer, year, folderName: tableFolderName(best.title, manufacturer, year) };
   const roms = [...new Set(vpx.flatMap((v) => opts.scripts?.get(v.path.toLowerCase())?.roms ?? []))];
   const dmdFolders = vpx.map((v) => opts.scripts?.get(v.path.toLowerCase())?.dmdFolder).filter((d): d is string => Boolean(d));
-  const pupNames = uniqueNames(vpx.flatMap((v) => expectedPackNames(opts.scripts?.get(v.path.toLowerCase()))));
+  const pupNames = uniqueNames(vpx.flatMap((v) => packFolderNames(expectedPackNames(opts.scripts?.get(v.path.toLowerCase())))));
   const vps = opts.vps ? describeVps(vpx, items, packages, roms, fromFiles, opts) : undefined;
   // The VPS game kept gives the name; otherwise, the one deduced from the files.
   const game = vps?.chosen?.game;
@@ -1182,6 +1183,12 @@ function buildTablePlan(game: Game, opts: PlanOptions, linkedRoms: string[] = []
           skipped.push({ from: item.path, source: item.source, reason: packItem!.assigned ? t('un autre PuP-Pack est choisi pour cette table') : t('un PuP-Pack plus complet est choisi pour cette table') });
           break;
         }
+        if (!item.variant && !item.patchOf && !dirHasFiles(item.path)) {
+          // An empty folder is not a pack: no pupvideos\<name> is created for it.
+          skipped.push({ from: item.path, source: item.source, reason: t('dossier de PuP-Pack sans aucun fichier') });
+          warnings.push(t('{source} : le dossier de PuP-Pack « {pack} » ne contient aucun fichier, il n’est pas copié.', { source: item.source, pack: path.basename(item.path) }));
+          break;
+        }
         if (item.variant) {
           // Display variant without a pack in the import: into the pack already installed, never in its place.
           const installed = installedPackOf(game);
@@ -1452,7 +1459,7 @@ function planScriptPatches(game: Game, steps: ImportStep[], opts: PlanOptions, w
   };
   for (const step of steps.filter((s) => s.kind === 'table')) {
     const facts = opts.scripts?.get(step.from.toLowerCase());
-    consider(step.from, step.to, expectedPackNames(facts), Boolean(facts?.pup?.disabledBy), packs);
+    consider(step.from, step.to, packFolderNames(expectedPackNames(facts)), Boolean(facts?.pup?.disabledBy), packs);
   }
   // Table already installed: only if the pack arrives with this import.
   for (const vpx of game.pupOff ?? []) {
@@ -1557,7 +1564,8 @@ function samePackName(a: Item, b: Item, game: Game): boolean {
 function bestPack(packs: Item[], game: Game): Item | undefined {
   if (packs.length < 2) return packs[0];
   const named = (i: Item) => game.pupNames.some((n) => n.toLowerCase() === packOrigin(i).toLowerCase());
-  const score = (i: Item) => (named(i) ? 1000 : 0) + packWeight(i.path);
+  // A folder without any file never wins over one that has some, even under the name the script gives.
+  const score = (i: Item) => (dirHasFiles(i.path) ? (named(i) ? 1000 : 0) + packWeight(i.path) : -1);
   return packs.reduce((best, i) => (score(i) > score(best) ? i : best));
 }
 
