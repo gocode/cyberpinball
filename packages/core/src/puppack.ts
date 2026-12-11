@@ -84,7 +84,7 @@ export function pupScriptFacts(code: string): PupScriptFacts | undefined {
   for (const m of code.matchAll(/\b(\w+)\.(B2SInit|Init)\b[ \t]*\(?[ \t]*[^,\r\n]*?,[ \t]*("[^"\r\n]*"|[A-Za-z_]\w*)/gi)) {
     if (!objects.has(m[1]!.toLowerCase())) continue;
     const list = m[2]!.toLowerCase() === 'b2sinit' ? b2s : init;
-    for (const name of resolveValue(code, m[3]!)) if (!list.some((n) => n.toLowerCase() === name.toLowerCase())) list.push(name);
+    for (const name of resolveValue(code, m[3]!, m.index ?? 0)) if (!list.some((n) => n.toLowerCase() === name.toLowerCase())) list.push(name);
   }
   if (!uses && !b2s.length && !init.length) return undefined;
   const packNames: string[] = [];
@@ -415,10 +415,19 @@ export function pupScriptDeclaresDmd(facts: PupScriptFacts | undefined): boolean
   return Boolean(facts?.initScreens?.some((n) => n === 1 || n === 5));
 }
 
-/** Literal, or values given to the variable (Const cPuPPack = "...", pGameName = "..."). */
-function resolveValue(code: string, token: string): string[] {
+/**
+ * Literal, or values given to the variable (Const cPuPPack = "...", pGameName = "..."). `at`: offset of
+ * the call that reads the variable. VBScript reads the value in force at that moment, the last
+ * assignment before the call: it comes first, the others (before, then after it) stay as fallbacks.
+ * *Iron Maiden* (VPW), 10/12/2026: pGameName = "pup-pack_name" then "IM_LOTB"; *Blood Machines*:
+ * "BloodMachines" then "bloodmach": the first name was taken, an empty folder created under it.
+ */
+function resolveValue(code: string, token: string, at = Infinity): string[] {
   if (token.startsWith('"')) return [token.slice(1, -1).trim()];
-  return [...code.matchAll(new RegExp(`\\b${token}\\s*=\\s*"([^"\\r\\n]*)"`, 'gi'))].map((v) => v[1]!.trim());
+  const all = [...code.matchAll(new RegExp(`\\b${token}\\s*=\\s*"([^"\\r\\n]*)"`, 'gi'))].map((v) => ({ at: v.index ?? 0, name: v[1]!.trim() }));
+  const before = all.filter((v) => v.at < at);
+  const inForce = before.at(-1);
+  return [...(inForce ? [inForce] : []), ...all.filter((v) => v !== inForce)].map((v) => v.name);
 }
 
 /**

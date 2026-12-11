@@ -197,7 +197,7 @@ CREATE TABLE IF NOT EXISTS stats_lots (
   pl INTEGER NOT NULL,
   sc TEXT NOT NULL,
   mn TEXT NOT NULL,
-  ver TEXT,
+  ver TEXT, -- la version du JOUR MESURÉ (la dernière lancée ce jour-là), pas celle qui envoie : un jour fini part le lendemain ou plus tard, parfois après une mise à jour
   u INTEGER,
   c INTEGER,
   tb TEXT,

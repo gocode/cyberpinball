@@ -2616,6 +2616,20 @@ function checkPup(entry: TableEntry, context: DoctorContext, override?: Override
     }
   }
 
+  // Empty folder left in pupvideos (the plugin creates pupvideos\<rom>, an import of before 0.2.7 created the first
+  // name of the script, or the template's "pup-pack_name"): useless, and said when it is not the pack asked for
+  // (that one is reported as "empty" above). Nothing is lost by throwing it away.
+  const reported = new Set(findings.filter((f) => f.code === 'pupMissing').flatMap((f) => emptyPacks.filter((p) => f.detail.includes(`pupvideos\\${p} `))));
+  for (const empty of emptyPacks.filter((p) => !reported.has(p))) {
+    findings.push({
+      code: 'pupOrphan',
+      severity: 'info',
+      title: t('PuP-Pack vide : pupvideos\\{pack}', { pack: empty }),
+      detail: t('pupvideos\\{pack} ne contient aucun fichier : ce dossier vide ne sert à rien (le plugin PUP de VPX en crée un au nom de la ROM, ou un import l’a laissé).', { pack: empty }),
+      fix: { label: t('Mettre le dossier vide pupvideos\\{pack} à la corbeille', { pack: empty }), ops: [{ op: 'trash', path: path.join(pupvideos, empty) }] },
+    });
+  }
+
   // Script that never launches the pack ("usePUP = False"): properly stored, it will not be displayed.
   // What counts is the script VPX plays: the .vbs set next to the table if there is one, otherwise the
   // table's, read again in the .vpx (a cached reading may date from before we knew how to see

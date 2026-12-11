@@ -13,6 +13,14 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.50 · 2026-12-11
+
+- Usage statistics: the one-time announcement now waits for the wheel to be at rest ("menu" phase and no input for 8 s) instead of appearing 20 s after start-up over a navigation or a flip combination. Test profiles start with the announcement already seen, which fixes `root-access-menu` and `parental-electron` (phase "message" instead of "menu" since the anonymous statistics).
+- Import: the PuP-Pack name read from the script is now the one in force at the B2SInit call (the variable's last assignment before the call), no longer the script's first. Iron Maiden (VPW) loads IM_LOTB and Blood Machines "bloodmach", not "pup-pack_name" or "BloodMachines".
+- Import: a script-template example name ("pup-pack_name") is never used as a destination folder again, and a PuP-Pack folder with no file is neither copied nor created: the import warns and picks the folder that has files among those the script names.
+- Diagnostics: empty pupvideos folders left by an earlier import are reported, with a fix that moves them to the recycle bin (full packs are left alone).
+- Admin console, statistics: the service now refuses a submission carrying a version older than the statistics themselves (daily batches before 0.2.7-essai.35, live heartbeats before 0.2.7-essai.39), and the console states that a batch's version is that of the measured day, not of the cabinet sending it: a finished day is sent the next day, sometimes after an update.
+
 ### 0.2.7-essai.49 · 2026-12-11
 
 - Test reliability: in unattended test runs (autopilot), the timed usage-statistics announcement no longer appears; on a slow machine it landed in the middle of a key sequence and failed the Root Access test. The real game is unchanged.

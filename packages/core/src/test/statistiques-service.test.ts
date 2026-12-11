@@ -42,6 +42,10 @@ interface StatsModule {
   STATS_FUNCTIONS: string[];
   STATS_LIMITS: Record<string, number>;
   checkBatch(raw: unknown, now: number): { ok: boolean; why?: string };
+  checkLive(raw: unknown): { ok: boolean; why?: string };
+  versionBefore(v: string, first: string): boolean;
+  STATS_FIRST_LOT_VERSION: string;
+  STATS_FIRST_LIVE_VERSION: string;
   computeDashboard(input: { lots: unknown[]; cohorts: unknown[]; jours?: unknown[]; from: string; to: string; today: string }): {
     retention: { cohorte: string; nouvelles: number; semaines: (number | null)[] }[];
     jours: { d: string; installations: number; nouvelles: number; parties: number; joueurs: number }[];
@@ -87,7 +91,7 @@ function service(options: { limit?: (key: string) => boolean } = {}) {
 function sampleBatch(fresh = true): UsageBatch {
   const day = '2026-12-09';
   const log = newUsageLog(day, fresh);
-  noteUsageLaunch(log, day, '0.2.7-essai.32');
+  noteUsageLaunch(log, day, '0.2.7-essai.36');
   noteUsageScreen(log, day, 'roue');
   noteUsageFunction(log, day, 'jukebox');
   noteUsageMenu(log, day, 'vr');
@@ -295,6 +299,33 @@ test('la rétention se calcule par semaine de cohorte : actifs de la semaine sur
   assert.equal(board.totaux.plantages, null);
   assert.equal(board.couverture.tables, 0);
   assert.equal(DAY, 86_400_000);
+});
+
+test('la version d’un lot : celle du jour mesuré, envoyée plus tard par une version plus récente ; jamais une version d’avant l’envoi', async () => {
+  const stats = await loadStats();
+  // Un lot du 9/12 mesuré en essai.35, envoyé le 11/12 après deux mises à jour : la version du lot reste celle du jour mesuré.
+  const log = newUsageLog('2026-12-09', false);
+  noteUsageLaunch(log, '2026-12-09', '0.2.7-essai.35');
+  noteUsageLaunch(log, '2026-12-11', '0.2.7-essai.44');
+  const batch = buildUsageBatch(log, { today: '2026-12-11', hardware: () => ({ scr: 1, mode: 'bureau', vr: false, lang: 'fr' }) });
+  assert.equal(batch?.lots[0]?.v, '0.2.7-essai.35', 'la version du lot est celle du jour mesuré, pas de l’appli qui envoie');
+  assert.equal(stats.checkBatch(batch, NOW + DAY).ok, true, 'ce lot est valable : essai.35 est la première version qui envoie des lots');
+  // L’ordre des versions : finale après ses préversions, majeures et mineures comparées en nombres.
+  assert.equal(stats.versionBefore('0.2.7-essai.9', '0.2.7-essai.35'), true);
+  assert.equal(stats.versionBefore('0.2.7-essai.35', '0.2.7-essai.35'), false);
+  assert.equal(stats.versionBefore('0.2.7', '0.2.7-essai.35'), false, 'la finale vient après ses préversions');
+  assert.equal(stats.versionBefore('0.2.6', '0.2.7-essai.35'), true, 'une finale plus ancienne ne contient pas les statistiques');
+  assert.equal(stats.versionBefore('0.10.0', '0.2.7-essai.35'), false, 'comparée en nombres, pas en texte');
+  assert.equal(stats.versionBefore('1.0.0-essai.1', '0.2.7-essai.35'), false);
+  // Refus d’une version d’avant les envois : un lot (avant essai.35) et un battement (avant essai.39).
+  for (const v of ['0.2.7-essai.34', '0.2.6', '0.1.0']) {
+    const old = JSON.parse(JSON.stringify(batch)) as UsageBatch;
+    old.lots[0]!.v = v;
+    assert.deepEqual(stats.checkBatch(old, NOW + DAY), { ok: false, why: 'version' }, `un lot en ${v} ne peut pas exister`);
+  }
+  assert.equal(stats.checkLive({ v: 2, ev: { v: '0.2.7-essai.39', j: 1 } }).ok, true);
+  assert.deepEqual(stats.checkLive({ v: 2, ev: { v: '0.2.7-essai.38', j: 1 } }), { ok: false, why: 'version' }, 'le direct n’existe qu’à partir d’essai.39');
+  assert.equal(stats.checkLive({ v: 2, ev: { j: 1 } }).ok, true, 'sans version : accepté, comme avant');
 });
 
 test('la répartition des versions vient du socle : comptée même sans l’option technique, jour par jour, finales et préversions séparées', async () => {
