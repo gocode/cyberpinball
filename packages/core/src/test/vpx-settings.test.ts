@@ -198,3 +198,23 @@ test('réglages visuels d’une table : réservés à la partie, pas les mesures
   assert.ok(!live('ScoreView', 'Priority.PUP'), 'qui dessine, pas où');
   assert.ok(!live('Plugin.PUP', 'MainVol'));
 });
+
+test('couleur des points éteints du DMD : une entrée Essentiels qui écrit les sept profils, tous déclarés par VPX', () => {
+  const entry = VPX_ESSENTIALS.flatMap((g) => g.settings).find((e) => e.key === 'Profile2UnlitDotColor');
+  assert.ok(entry, 'entrée présente sur la page DMD');
+  assert.deepEqual(
+    [entry.key, ...(entry.also ?? [])].sort(),
+    [1, 2, 3, 4, 5, 6, 7].map((n) => `Profile${n}UnlitDotColor`),
+  );
+  type Entry = { section: string; key: string; color?: boolean; default?: unknown };
+  for (const file of ['10.8.1-5436.json', '10.9.0-7267.json']) {
+    const raw = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'installer', 'vpx-settings', file), 'utf8')) as unknown;
+    const list: Entry[] = Array.isArray(raw) ? (raw as Entry[]) : ((raw as { settings?: Entry[] }).settings ?? []);
+    for (const key of [entry.key, ...(entry.also ?? [])]) {
+      const def: Entry | undefined = list.find((d) => d.section === entry.section && d.key === key);
+      assert.ok(def, `${key} déclaré par VPX (${file})`);
+      assert.equal(def.color, true, `${key} est une couleur`);
+      assert.equal(def.default, 0x404040, 'défaut de VPX : gris');
+    }
+  }
+});

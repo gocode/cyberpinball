@@ -9,6 +9,8 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import { b2sCacheDir, b2sImages, romScoreOnDmd, scanB2s } from '../b2simage';
 import { b2sOverlayUpdate, prepareB2sOverlay } from '../b2sdmd';
+import { backglassShowsScore, dmdAutoHide, dmdRepeatsBackglassScore } from '../b2sfondscore';
+import type { DmdPlacesFile } from '../dmdplace';
 import { scriptFacts } from '../doctor';
 import { IniDocument } from '../ini';
 import { encodePng } from '../png';
@@ -143,4 +145,73 @@ test('rien ne change sans ROM, sans score sur le FullDMD ou sans script lu', asy
 test('décision sur le .ini : une valeur 0 écrite par le joueur n’est pas retirée', () => {
   assert.deepEqual(b2sOverlayUpdate('[Plugin.B2S]\r\nScoreViewDMDOverlay = 0\r\n', false, false), {});
   assert.deepEqual(b2sOverlayUpdate('', false, true), { ours: false });
+});
+
+// ---------------------------------------------------------------------------
+// Score sur le FOND du .directb2s (brentgl, issue 21, 10/12/2026) : le DMD est masqué par défaut.
+
+const fondScore = (digits: number, over: Record<string, string> = {}, id = 1) => score({ Parent: 'Backglass', ReelType: 'ImportedLED', Digits: String(digits), ...over }, id);
+const SPOT = { screen: 'écran-dmd', zone: { x: 0.1, y: 0.2, width: 0.5, height: 0.2 } };
+const NO_PLACES: DmdPlacesFile = { version: 1, places: {} };
+const decide = (over: Partial<Parameters<typeof dmdAutoHide>[0]> = {}) =>
+  dmdAutoHide({ repeats: true, places: NO_PLACES, info: {}, configuration: 'borne', table: 'sorcerer', spot: SPOT, now: '2026-12-11T10:00:00.000Z', ...over });
+
+test('fond qui montre le score : assez de chiffres visibles sur Backglass, segments ou rouleaux EM', () => {
+  const s = (parent: string, reelType: string, digits: number, visible = true) => ({ parent, reelType, digits, visible });
+  assert.equal(backglassShowsScore([s('Backglass', 'ImportedLED', 28)]), true, 'quatre joueurs à 7 chiffres');
+  assert.equal(backglassShowsScore([s('Backglass', 'ImportedReelEM', 5), s('Backglass', 'ImportedReelEM', 5), s('Backglass', 'ImportedReelEM', 5)]), true, 'rouleaux EM');
+  assert.equal(backglassShowsScore([s('backglass', 'Dream7LED', 12)]), true, 'casse du parent indifférente');
+  assert.equal(backglassShowsScore([s('Backglass', 'ImportedLED', 2), s('Backglass', 'ImportedLED', 1)]), false, 'crédits et billes');
+  assert.equal(backglassShowsScore([s('Backglass', 'ImportedLED', 28, false)]), false, 'afficheurs cachés');
+  assert.equal(backglassShowsScore([s('DMD', 'Dream7LED14', 16)]), false, 'posés sur le DMD : cas de b2sdmd.ts');
+});
+
+test('le DMD répète le score du fond seulement sans FullDMD dans le .directb2s', async () => {
+  const withDmd = setup({ scores: [fondScore(28)] });
+  const a = await b2sImages(withDmd.b2s, b2sCacheDir(path.join(withDmd.root, 'data')));
+  assert.equal(a.backglassScore, true);
+  assert.equal(dmdRepeatsBackglassScore(a), false, 'une image DMD : le DMD porte autre chose que le score');
+  const bare = setup({ scores: [fondScore(28)] });
+  fs.writeFileSync(bare.b2s, fs.readFileSync(bare.b2s, 'utf8').replace(/<DMDImage [^>]*\/>/, ''));
+  const b = await b2sImages(bare.b2s, b2sCacheDir(path.join(bare.root, 'data')));
+  assert.equal(b.dmd, undefined);
+  assert.equal(dmdRepeatsBackglassScore(b), true);
+  const none = setup({ scores: [fondScore(3)] });
+  fs.writeFileSync(none.b2s, fs.readFileSync(none.b2s, 'utf8').replace(/<DMDImage [^>]*\/>/, ''));
+  assert.equal(dmdRepeatsBackglassScore(await b2sImages(none.b2s, b2sCacheDir(path.join(none.root, 'data')))), false);
+});
+
+test('invariant : DMD masqué une fois par défaut, jamais par-dessus un choix du joueur', () => {
+  const first = decide();
+  assert.equal(first.state, 'hidden');
+  const place = first.places!.places.borne!.sorcerer!;
+  assert.deepEqual([place.hidden, place.screen, place.zone], [true, 'écran-dmd', SPOT.zone]);
+  assert.deepEqual((first.info!.CyberPinball as { b2sDmdHide: unknown }).b2sDmdHide, { borne: '2026-12-11T10:00:00.000Z' });
+
+  // Une place enregistrée (affichée par le joueur, ou réglée) n'est jamais remplacée.
+  const shown = { ...place, hidden: undefined, at: 'plus tard' };
+  const mine: DmdPlacesFile = { version: 1, places: { borne: { sorcerer: shown } } };
+  assert.deepEqual(decide({ places: mine }), {});
+  // Le joueur a réaffiché le DMD puis est revenu à la place générale : ce choix est gardé, pas refait.
+  assert.deepEqual(decide({ info: first.info! }), {});
+  // Autre configuration de borne : décision à part.
+  assert.equal(decide({ info: first.info!, configuration: 'salon' }).state, 'hidden');
+  // Configuration sans DMD : rien.
+  assert.deepEqual(decide({ spot: undefined }), {});
+  // Le fond ne montre pas le score : rien.
+  assert.deepEqual(decide({ repeats: false }), {});
+});
+
+test('notre masquage est défait si le fond ne montre plus le score, jamais celui du joueur', () => {
+  const first = decide();
+  const back = decide({ repeats: false, places: first.places!, info: first.info! });
+  assert.equal(back.state, 'restored');
+  assert.deepEqual(back.places!.places, {});
+  assert.equal(back.info!.CyberPinball, undefined);
+  // Le joueur a refait la place (autre date) : elle reste, seule la mémoire est oubliée.
+  const edited: DmdPlacesFile = { version: 1, places: { borne: { sorcerer: { ...first.places!.places.borne!.sorcerer!, at: 'refaite' } } } };
+  const kept = decide({ repeats: false, places: edited, info: first.info! });
+  assert.equal(kept.places, undefined);
+  assert.equal(kept.state, undefined);
+  assert.equal(kept.info!.CyberPinball, undefined);
 });

@@ -31,6 +31,7 @@ import {
   type TableDressing,
   type TableEntry,
 } from '@cyberpinball/core';
+import { hideDmdOnScoreBackglass } from './dmd-masque-fond';
 import type { Converter } from './media-convert';
 
 /**
@@ -106,6 +107,13 @@ export async function analyseDressing(entry: TableEntry, ctx: DressContext): Pro
 export async function prepareDressing(entry: TableEntry, ctx: DressContext & { trashDir: string }): Promise<TableDressing | undefined> {
   const dressing = await placeDressing(entry, ctx);
   await cutDoubleScore(entry, ctx);
+  // Score déjà dessiné sur le fond du .directb2s : DMD masqué par défaut (dmd-masque-fond.ts).
+  try {
+    const line = await hideDmdOnScoreBackglass(entry, ctx);
+    if (line) console.log(line);
+  } catch (error) {
+    console.log(`DMD en double (${entry.id}) : masquage par défaut impossible (${(error as Error).message}).`); // i18n-ignore : journal
+  }
   return dressing;
 }
 

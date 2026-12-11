@@ -390,6 +390,9 @@ export const messages: Record<string, string> = {
   'Lueur entre les points, comme la lumière qui se diffuse sur la vitre.': 'Glow between the dots, like light spreading on the glass.',
   'Couleur des points allumés': 'Dot tint',
   'Couleur au format RRVVBB, à saisir au clavier.': 'Color as RRGGBB, typed on the keyboard.',
+  'Couleur des points éteints': 'Unlit dot colour',
+  'Couleur au format RRVVBB, à saisir au clavier, pour tous les styles de DMD. VPX met un gris (404040) qui dessine une grille claire sur les DMD en couleur : 141414, presque noir, la fait disparaître.':
+    'Colour as RRGGBB, typed on the keyboard, for every DMD style. VPX uses a grey (404040) that draws a light grid on colour DMDs: 141414, almost black, makes it disappear.',
   'Backglass, PuP et DMD réel': 'Backglass, PuP and real DMD',
   'Grille du backglass': 'Backglass grill',
   'La grille est la bande du bas d’un .directb2s, sous l’illustration. Masquée, l’illustration remplit tout l’écran du backglass.':

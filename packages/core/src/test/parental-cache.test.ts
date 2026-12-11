@@ -48,7 +48,7 @@ test('cache : une image n’est lue que rattachée à une table autorisée', () 
 test('cache : tout module qui sort une image d’une table la rattache à elle', () => {
   const src = path.join(REPO_ROOT, 'app', 'src');
   // frontend.ts déclare les dossiers communs ; fulldmd.ts regarde seulement si le .directb2s a un DMD.
-  const sansAffichage = new Set(['frontend.ts', 'fulldmd.ts']);
+  const sansAffichage = new Set(['frontend.ts', 'fulldmd.ts', 'dmd-masque-fond.ts']); // dmd-masque-fond.ts lit seulement les afficheurs du .directb2s
   const oublis = fs
     .readdirSync(src)
     .filter((name) => name.endsWith('.ts') && !sansAffichage.has(name))

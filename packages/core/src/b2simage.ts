@@ -17,6 +17,7 @@ import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { renameWithRetryAsync, writeFileAtomicAsync } from './atomicwrite';
+import { backglassShowsScore } from './b2sfondscore';
 import { decodePng, drawOver, encodePng, resizeRgba } from './png';
 
 /** Éléments de <Images> qui nous servent, dans l'ordre de préférence pour le fronton. */
@@ -43,6 +44,8 @@ export interface B2sImages {
   dmd?: B2sImage;
   /** L'image FullDMD affiche elle-même les afficheurs à segments de la ROM (romScoreOnDmd). */
   dmdScore?: boolean;
+  /** Le fond affiche lui-même le score (b2sfondscore.ts : segments ou rouleaux posés sur « Backglass »). */
+  backglassScore?: boolean;
   /** Ce qui a empêché une extraction (fichier illisible, image tronquée…), en français. */
   problems?: string[];
 }
@@ -53,7 +56,7 @@ export function b2sCacheDir(dataDir: string): string {
 }
 
 /** Change quand la façon d'extraire change : les entrées plus anciennes sont refaites. */
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 3;
 const MANIFEST_SUFFIX = '.b2s.json';
 const TEMP_MARK = '.tmp-';
 const CHUNK = 1024 * 1024;
@@ -66,6 +69,7 @@ interface Manifest {
   backglass?: Omit<B2sImage, 'file'> & { file: string };
   dmd?: Omit<B2sImage, 'file'> & { file: string };
   dmdScore?: boolean;
+  backglassScore?: boolean;
   problems?: string[];
 }
 
@@ -155,6 +159,7 @@ async function loadOrExtract(file: string, cacheDir: string): Promise<B2sImages>
     const found = await scanB2s(file);
     problems.push(...found.problems);
     if (romScoreOnDmd(found.scores)) result.dmdScore = true;
+    if (backglassShowsScore(found.scores)) result.backglassScore = true;
     const backglass = B2S_BACKGLASS_ELEMENTS.map((name) => found.values.get(name)).filter((v) => v !== undefined);
     for (const range of backglass) {
       const image = await extract(file, range, path.join(cacheDir, `${stamp}.backglass`), problems);
@@ -186,6 +191,7 @@ async function loadOrExtract(file: string, cacheDir: string): Promise<B2sImages>
         ...(result.backglass ? { backglass: { ...result.backglass, file: path.basename(result.backglass.file) } } : {}),
         ...(result.dmd ? { dmd: { ...result.dmd, file: path.basename(result.dmd.file) } } : {}),
         ...(result.dmdScore ? { dmdScore: true } : {}),
+        ...(result.backglassScore ? { backglassScore: true } : {}),
         ...(result.problems ? { problems: result.problems } : {}),
       };
       await writeFileAtomicAsync(manifestFile, JSON.stringify(manifest, null, 2));
@@ -211,6 +217,7 @@ function fromManifest(m: Manifest, cacheDir: string): B2sImages {
   if (m.backglass) result.backglass = { ...m.backglass, file: path.join(cacheDir, m.backglass.file) };
   if (m.dmd) result.dmd = { ...m.dmd, file: path.join(cacheDir, m.dmd.file) };
   if (m.dmdScore) result.dmdScore = true;
+  if (m.backglassScore) result.backglassScore = true;
   if (m.problems?.length) result.problems = [...m.problems];
   return result;
 }
