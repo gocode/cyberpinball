@@ -10,6 +10,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { mp4VideoTrack } from '../mp4track';
+import { dmdVideosRepairLabel, heavyDmdVideosFinding, isShrinkableDmdVideo, needsFfmpegDmdVideo } from '../dmdvideos';
 import { webmFile } from '../webmfile';
 
 const repo = path.join(__dirname, '..', '..', '..', '..');
@@ -98,7 +99,7 @@ test('réduction avant la partie : remplacée à sa place, original à la corbei
   assert.deepEqual(done, ['intro.mp4']);
   assert.deepEqual(calls, ['intro.mp4'], 'ni la wmv (Chromium ne la lit pas), ni celle déjà à la taille du DMD');
   assert.equal(fs.readFileSync(path.join(dir, 'intro.mp4')).readUInt32BE(0), 0x1a45dfa3, 'un WebM, sous le même nom');
-  assert.ok(fs.existsSync(path.join(dir, 'ancienne.wmv')));
+  assert.ok(fs.existsSync(path.join(dir, 'ancienne.wmv')), 'sans ffmpeg, la wmv reste');
   assert.ok(fs.readdirSync(trash, { recursive: true }).some((f) => String(f).endsWith('intro.mp4')), 'original à la corbeille');
   assert.ok(!fs.readdirSync(dir).some((f) => f.includes('cyberpinball-reduite')), 'aucun fichier de travail laissé');
   assert.match(lines[0]!, /intro\.mp4 ramenée de 1920 × 480 à 128 × 32/);
@@ -124,4 +125,46 @@ test('réduction qui échoue : l’original reste en place, rien à la corbeille
 test('lancement : la réduction passe avant chaque partie, après la remise en ordre du PuP-Pack', () => {
   const front = fs.readFileSync(path.join(repo, 'app', 'src', 'frontend.ts'), 'utf8');
   assert.match(front, /if \(!otherVpx\) preparePupPack\(table\);\r?\n[^\n]*\r?\n\s*if \(!otherVpx\) await shrinkTableDmdVideos\(table\);/);
+});
+
+test('invariant : une extension vidéo n’est « réparable » que si une voie existe (Chromium, ou ffmpeg une fois installé)', () => {
+  const chromium = ['mp4', 'm4v', 'mov', 'webm'];
+  const ffmpeg = ['avi', 'wmv', 'mkv', 'f4v', 'flv', 'mpg', 'mpeg'];
+  for (const ext of chromium) {
+    assert.equal(isShrinkableDmdVideo(`a.${ext}`), true, ext);
+    assert.equal(needsFfmpegDmdVideo(`a.${ext}`), false, ext);
+  }
+  for (const ext of ffmpeg) {
+    assert.equal(isShrinkableDmdVideo(`a.${ext}`), false, `${ext} sans ffmpeg`);
+    assert.equal(isShrinkableDmdVideo(`a.${ext}`, true), true, `${ext} avec ffmpeg`);
+    assert.equal(needsFfmpegDmdVideo(`A.${ext.toUpperCase()}`), true, ext);
+  }
+  assert.equal(chromium.length + ffmpeg.length, 11, 'les 11 extensions que le médecin repère (dmdvideos.ts)');
+});
+
+test('constat : le bouton de réparation n’apparaît que s’il y a une vidéo que seul ffmpeg lit, avec le poids du téléchargement', () => {
+  const { table } = dmdFolder();
+  const finding = heavyDmdVideosFinding(table, 'Hellboy.UltraDMD')!;
+  assert.equal(finding.command?.id, 'dmdVideosRepair');
+  assert.match(finding.command!.label, /^Réparer ces vidéos \(télécharge ffmpeg, environ \d+(,\d)? Mo\)$/);
+  assert.equal(dmdVideosRepairLabel(true), 'Réparer ces vidéos');
+  fs.rmSync(path.join(table, 'Hellboy.UltraDMD', 'ancienne.wmv'));
+  assert.equal(heavyDmdVideosFinding(table, 'Hellboy.UltraDMD')!.command, undefined, 'que du mp4 : Chromium suffit, rien à télécharger');
+  fs.rmSync(table, { recursive: true, force: true });
+});
+
+test('réduction avec ffmpeg installé : la wmv passe par lui, sous son nom, original à la corbeille ; sans lui rien n’est lancé', async () => {
+  const { shrinkDmdVideos } = require(path.join(repo, 'app', 'dist', 'dmd-video-shrink.js'));
+  const { table, dir, trash } = dmdFolder();
+  const chromiumCalls: string[] = [];
+  const ffmpegCalls: string[] = [];
+  const done = await shrinkDmdVideos({ tableFolder: table, dmdFolder: 'Hellboy.UltraDMD', converter: fakeConverter(chromiumCalls), ffmpeg: fakeConverter(ffmpegCalls), trashDir: trash, log: () => {} });
+  assert.deepEqual(done.sort(), ['ancienne.wmv', 'intro.mp4']);
+  assert.deepEqual(chromiumCalls, ['intro.mp4'], 'Chromium garde ce qu’il lit');
+  assert.deepEqual(ffmpegCalls, ['ancienne.wmv'], 'ffmpeg prend le reste');
+  assert.equal(fs.readFileSync(path.join(dir, 'ancienne.wmv')).readUInt32BE(0), 0x1a45dfa3, 'un WebM sous le nom wmv');
+  assert.ok(fs.readdirSync(trash, { recursive: true }).some((f) => String(f).endsWith('ancienne.wmv')), 'original à la corbeille');
+  assert.deepEqual(await shrinkDmdVideos({ tableFolder: table, dmdFolder: 'Hellboy.UltraDMD', converter: fakeConverter([]), ffmpeg: fakeConverter(ffmpegCalls), trashDir: trash, log: () => {} }), [], 'jamais refaite');
+  fs.rmSync(table, { recursive: true, force: true });
+  fs.rmSync(trash, { recursive: true, force: true });
 });

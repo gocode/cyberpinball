@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { language, newUsageLog, SYSTEM_ITEMS, t, usageDayOf, writeFileAtomic, type Cabinet, type UsageHardware, type UsageOptionName } from '@cyberpinball/core';
 import type { createLibrary } from './library';
+import { createAnnouncer } from './annonces';
 import { USAGE_FILE, type UsageStats } from './statistiques';
 
 /**
@@ -117,42 +118,5 @@ export function createUsageMenu(ctx: {
   };
 }
 
-/** Temps sans aucune entrée avant que l'annonce ose s'afficher : jamais par-dessus une navigation ou une combinaison de flips. */
-export const ANNOUNCE_QUIET_MS = 8_000;
-
-/**
- * L'annonce unique : elle attend 20 s après le départ puis que la roue soit au repos (showNotice refuse hors de la
- * roue, idleFor dit depuis combien de temps personne n'a touché à rien), et réessaie toutes les 15 s, 40 fois au plus.
- */
-export function createAnnouncer(ctx: {
-  announced: () => boolean;
-  markAnnounced: () => void;
-  showNotice: (title: string, lines: string[]) => boolean;
-  idleFor: () => number;
-  title: () => string;
-  lines: () => string[];
-  /** Pour les tests : planificateur et délais. */
-  schedule?: (fn: () => void, ms: number) => unknown;
-  cancel?: (handle: unknown) => void;
-  firstDelayMs?: number;
-  retryMs?: number;
-}) {
-  const schedule = ctx.schedule ?? ((fn, ms) => { const h = setTimeout(fn, ms); h.unref?.(); return h; });
-  const cancel = ctx.cancel ?? ((h) => clearTimeout(h as NodeJS.Timeout));
-  let handle: unknown;
-  return {
-    start(): void {
-      if (ctx.announced()) return;
-      let tries = 0;
-      const attempt = () => {
-        tries += 1;
-        if (ctx.idleFor() >= ANNOUNCE_QUIET_MS && ctx.showNotice(ctx.title(), ctx.lines())) return void ctx.markAnnounced();
-        if (tries < 40) handle = schedule(attempt, ctx.retryMs ?? 15_000);
-      };
-      handle = schedule(attempt, ctx.firstDelayMs ?? 20_000);
-    },
-    stop(): void {
-      if (handle !== undefined) cancel(handle);
-    },
-  };
-}
+// L'annonceur vit dans annonces.ts (la porte unique des annonces différées) ; réexporté pour les tests.
+export { ANNOUNCE_QUIET_MS, createAnnouncer } from './annonces';

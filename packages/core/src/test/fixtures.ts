@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { Cabinet, EdidInfo, ObservedDisplay, Rect } from '../model';
-import type { RgbaImage } from '../png';
+import { encodePng, type RgbaImage } from '../png';
 
 /** Construit un EDID de base valide (128 octets) avec les champs utiles aux tests. */
 export function makeEdid(opts: {
@@ -446,4 +446,33 @@ export function framedFullDmd(opts: { width?: number; height?: number; dotted?: 
     }
   }
   return { image: { width, height, data }, inner };
+}
+
+/**
+ * Pack à la manière de The Addams Family (taf_l7, option 1) : l'écran 13 « Backglass Videos » (fenêtre
+ * au milieu du fronton) est listé avant l'écran 15 « Underlays » (plein écran, image par défaut Underlays\logo.png).
+ * `image` : 'opaque' (un vrai fond, à remonter) ou 'transparent' (un overlay percé d'une grande fenêtre,
+ * à laisser devant). Écrit à la racine du pack et dans la copie de chaque option de `options`.
+ */
+export function layeredPack(root: string, image: 'opaque' | 'transparent', options: string[] = []): string {
+  const screens = [
+    'ScreenNum,ScreenDes,PlayList,PlayFile,Loopit,Active,Priority,CustomPos',
+    '0,Topper,,,0,off,,',
+    '13,Backglass Videos,BGVideos,,0,ForceBack,,"2,21.56,11.33,55.12,73.44"',
+    '15,Underlays,Underlays,logo.png,0,ForceBack,,"2,0,0,100,100"',
+    '',
+  ].join('\r\n');
+  const size = 40;
+  const data = Buffer.alloc(size * size * 4, 255);
+  // Overlay : la fenêtre du milieu (64 % de l'image) est transparente.
+  if (image === 'transparent') for (let y = 8; y < 32; y++) for (let x = 8; x < 32; x++) data[(y * size + x) * 4 + 3] = 0;
+  fs.mkdirSync(path.join(root, 'Underlays'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'BGVideos'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'Underlays', 'logo.png'), encodePng({ width: size, height: size, data }));
+  fs.writeFileSync(path.join(root, 'screens.pup'), screens, 'latin1');
+  for (const option of options) {
+    fs.mkdirSync(path.join(root, 'PuP-Pack_Options', option), { recursive: true });
+    fs.writeFileSync(path.join(root, 'PuP-Pack_Options', option, 'screens.pup'), screens, 'latin1');
+  }
+  return screens;
 }

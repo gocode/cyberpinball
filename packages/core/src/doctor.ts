@@ -90,6 +90,7 @@ import {
   isJunkName,
 } from './puppack';
 import { pupLayout } from './pup-layout';
+import { layerImage, pupLayerOrder, type LayerMove } from './pup-layer-order';
 import { NOT_A_PLAYLIST, pupScriptCalls } from './pup-medias-absents';
 import { addCaptureWatch, backgroundTriggers, captureBlock, captureSettings, captureWatchLines, readCaptures, sameCapture, type CaptureBlocker } from './pupcapture';
 import { buildScriptPatch, ownCapture, readScriptPatch, scriptPatchState, type ScriptPatchState } from './scriptpatch';
@@ -183,6 +184,7 @@ export const FINDING_CODES = [
   'pupDmdFrontUndo',
   'pupDmdInBackglass',
   'pupDmdBackToBackglass',
+  'pupLayerOrder',
   'pupPlaylistOrder',
   'pupFileNames',
   'pupFilesMissing',
@@ -259,7 +261,7 @@ export interface Finding {
    * A command for the system, run with Windows' consent (UAC) by the front-end, not a file operation: the
    * antivirus finding's "Exclure VPX de l'analyse de Defender" (defender.ts).
    */
-  command?: { id: 'defenderExclude' | 'defenderRemove'; label: string };
+  command?: { id: 'defenderExclude' | 'defenderRemove' | 'dmdVideosRepair'; label: string };
 }
 
 /** What we learnt from the table script. */
@@ -1562,6 +1564,57 @@ function pupDmdPlaceFinding(
 }
 
 /**
+ * Full-size underlay listed after the screens of the videos (The Addams Family, Stargate): the PUP
+ * plugin draws the screens of a level in the order of screens.pup, so the underlay hides the clips,
+ * where PinUP Player kept it behind (pup-layer-order.ts). The line of a safe underlay (opaque default
+ * image) moves above the first screen it covers, in screens.pup and in the copy of each option; any
+ * other late full-size layer (overlay with transparent windows, image not readable) is left in place.
+ */
+function pupLayerOrderFinding(pack: string, info: PupPackInfo): Finding | undefined {
+  const file = info.pupFiles.find((f) => f.toLowerCase() === 'screens.pup');
+  if (!file) return undefined;
+  const rewrites: FileOp[] = [];
+  const moves: LayerMove[] = [];
+  const doubts: LayerMove[] = [];
+  const seen = new Set<string>();
+  const visit = (target: string) => {
+    const key = path.resolve(target).toLowerCase();
+    if (seen.has(key) || !fs.existsSync(target)) return;
+    seen.add(key);
+    let text: string;
+    try {
+      text = fs.readFileSync(target, 'latin1');
+    } catch {
+      return;
+    }
+    const found = pupLayerOrder(text, (screen) => layerImage(info.root, screen));
+    for (const m of found.moves) if (!moves.some((o) => o.screen === m.screen)) moves.push(m);
+    for (const m of found.doubts) if (!doubts.some((o) => o.screen === m.screen)) doubts.push(m);
+    if (found.moves.length) rewrites.push({ op: 'write', path: target, content: found.text, encoding: 'latin1' });
+  };
+  visit(path.join(info.root, file));
+  for (const variant of info.variants) for (const copy of variant.copies) if (path.basename(copy.to).toLowerCase() === 'screens.pup') visit(path.join(info.root, copy.from));
+  const list = (items: LayerMove[]) => formatList(items.map((m) => t('{screen} « {name} » sur {over} « {overName} »', { screen: m.screen, name: m.description, over: m.over, overName: m.overDescription })));
+  if (rewrites.length) {
+    return {
+      code: 'pupLayerOrder',
+      severity: 'warning',
+      title: t('Fond du PuP-Pack devant ses vidéos'),
+      detail: t('Le plugin PUP dessine les écrans dans l’ordre de screens.pup, PinUP Player gardait les fonds derrière : dans pupvideos\\{pack}, un fond plein écran listé après les vidéos les cache ({list}). Sa ligne remonte au-dessus ; ses images ne bougent pas.', { pack, list: list(moves) }),
+      fix: { label: t('Remonter le fond derrière les vidéos'), ops: rewrites },
+    };
+  }
+  if (!doubts.length) return undefined;
+  return {
+    code: 'pupLayerOrder',
+    severity: 'info',
+    note: true,
+    title: t('Couche plein écran du PuP-Pack après ses vidéos'),
+    detail: t('Dans pupvideos\\{pack}, un écran plein écran est listé après les vidéos qu’il peut cacher ({list}), mais on ne peut pas dire si son image est un fond ou un overlay percé de fenêtres : rien n’est changé. Si les vidéos restent invisibles, remonte sa ligne au-dessus de la leur dans screens.pup.', { pack, list: list(doubts) }),
+  };
+}
+
+/**
  * Backglass without any image (b2sWithoutBackglass): VPX's B2S plugin would crash at the
  * first frame of the game. Moved to the recycle bin before each game and as soon as it is installed
  * (PUP_PLAY_REPAIRS): the table is then played without a B2S backglass, as if it had none.
@@ -2803,6 +2856,11 @@ function checkPup(entry: TableEntry, context: DoctorContext, override?: Override
     if (!nested.has(pack) && !off) {
       const finding = pupDmdPlaceFinding(entry, pack, info, memory, ctx.cabinet, facts);
       if (finding) findings.push(finding);
+      // Same file as the finding above: a second pass once that one is applied.
+      else {
+        const order = pupLayerOrderFinding(pack, info);
+        if (order) findings.push(order);
+      }
     }
 
     // Option not applied: variants, and a root without .pup files or with .pup files of no variant.

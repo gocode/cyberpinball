@@ -3873,10 +3873,14 @@ export function createLibrary(host: LibraryHost) {
       } else if (f.fix) {
         row.action = actions.length;
         actions.push({ label: f.fix.label, detail: t('Réparer'), tone: f.severity, run: () => repair(s, [f]) });
-      } else if (f.command && host.defender) {
+      } else if (f.command?.id === 'dmdVideosRepair' && host.dmdVideos) {
+        // Vidéos du DMD que seul ffmpeg lit : confirmation, téléchargement unique, réparation (dmd-videos-repair.ts), puis retour à la fiche.
+        const videos = host.dmdVideos;
+        row.action = actions.push({ label: videos.label(), tone: f.severity, icon: 'download', run: () => videos.open(table.file, () => openDoctor(table.file, s.queue, s.afterImport, s.added, s.back)) }) - 1;
+      } else if (f.command && f.command.id !== 'dmdVideosRepair' && host.defender) {
         // Commande système avec l'autorisation de Windows (Defender : defender-menu.ts), puis retour à la fiche.
         const command = f.command;
-        row.action = actions.push({ label: command.label, tone: f.severity, icon: 'lock', run: () => host.defender!.command(command.id, () => openDoctor(table.file, s.queue, s.afterImport, s.added, s.back)) }) - 1;
+        row.action = actions.push({ label: command.label, tone: f.severity, icon: 'lock', run: () => host.defender!.command(command.id as 'defenderExclude' | 'defenderRemove', () => openDoctor(table.file, s.queue, s.afterImport, s.added, s.back)) }) - 1;
       }
       // Rien trouvé sur le PC : la joueuse désigne elle-même le dossier (musique, UltraDMD de l'ancien Visual Pinball).
       if (f.pick) {

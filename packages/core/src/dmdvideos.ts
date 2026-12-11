@@ -13,6 +13,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { Finding } from './doctor';
 import { formatSize } from './fileops';
+import { FFMPEG_SIZE_HINT } from './ffmpeg';
 import { formatList, t, tn } from './i18n';
 import { readMediaDimensions } from './medias';
 
@@ -61,12 +62,27 @@ export function heavyDmdVideos(dmdDir: string): HeavyDmdVideo[] {
   return heavy.sort((a, b) => (b.width ?? 0) * (b.height ?? 0) - (a.width ?? 0) * (a.height ?? 0) || b.size - a.size);
 }
 
+/** Vidéos que Chromium lit : Cyber Pinball les ramène à la taille du DMD seul (dmd-video-shrink.ts, dans l'application). */
+const CHROMIUM_VIDEO = /\.(mp4|m4v|mov|webm)$/i;
+/** Vidéos que seul ffmpeg lit (téléchargé à la demande du joueur, ffmpeg.ts). */
+const FFMPEG_VIDEO = /\.(avi|wmv|mkv|f4v|flv|mpg|mpeg)$/i;
+
 /**
- * Vidéo que Chromium lit, donc que Cyber Pinball sait ramener à la taille du DMD avant la partie (dmd-video-shrink.ts,
- * dans l'application) ; wmv, avi ou flv restent tels quels.
+ * Cyber Pinball sait-il ramener cette vidéo à la taille du DMD ? Mp4, mov et webm : toujours (Chromium). Wmv, avi, mkv,
+ * flv et mpg : seulement quand ffmpeg est là (`ffmpeg`) ; sans lui, le constat propose de le télécharger.
  */
-export function isShrinkableDmdVideo(file: string): boolean {
-  return /\.(mp4|m4v|mov|webm)$/i.test(file);
+export function isShrinkableDmdVideo(file: string, ffmpeg = false): boolean {
+  return CHROMIUM_VIDEO.test(file) || (ffmpeg && FFMPEG_VIDEO.test(file));
+}
+
+/** Cette vidéo se répare, mais seulement avec ffmpeg. */
+export function needsFfmpegDmdVideo(file: string): boolean {
+  return FFMPEG_VIDEO.test(file);
+}
+
+/** Texte du bouton du constat quand ffmpeg n'est pas encore là (le poids est celui de son archive). */
+export function dmdVideosRepairLabel(ffmpegReady: boolean): string {
+  return ffmpegReady ? t('Réparer ces vidéos') : t('Réparer ces vidéos (télécharge ffmpeg, environ {size})', { size: formatSize(FFMPEG_SIZE_HINT) });
 }
 
 /** Le constat : la partie se figera à chaque scène qui montre l'une de ces vidéos. */
@@ -84,9 +100,11 @@ export function heavyDmdVideosFinding(tableFolder: string, dmdFolder: string): F
     detail: [
       tn(heavy.length, '{n} vidéo de {folder} dépasse de loin la taille du DMD ({example}).', '{n} vidéos de {folder} dépassent de loin la taille du DMD ({example} ; {names}…).', { n: heavy.length, folder: dmdFolder, example, names }),
       t('Le plugin FlexDMD de VPX 10.8.1 décode chaque vidéo en entier, d’un coup, à chaque scène qui la montre : la partie se fige une à plusieurs secondes, flippers compris, et VPX prend de la mémoire à chaque fois.'),
-      heavy.every((v) => isShrinkableDmdVideo(v.file))
+      heavy.every((v) => !needsFfmpegDmdVideo(v.file))
         ? t('Le DMD n’a que 128 × 32 points : Cyber Pinball les ramène à cette taille avant la prochaine partie, où elles s’afficheront pareil, sans arrêt ; les originaux vont à sa corbeille.')
-        : t('Le DMD n’a que 128 × 32 points : Cyber Pinball ramène à cette taille, avant la prochaine partie, celles qu’il sait lire (mp4, mov, webm) ; les autres (wmv, avi) restent telles quelles : remplace-les par des mp4 à la taille du DMD.'),
+        : t('Le DMD n’a que 128 × 32 points : Cyber Pinball ramène à cette taille celles qu’il sait lire (mp4, mov, webm) avant la prochaine partie. Pour les autres (wmv, avi, mkv, flv, mpg), il télécharge une fois ffmpeg (environ {size}, sur ton accord) ; les originaux vont à sa corbeille.', { size: formatSize(FFMPEG_SIZE_HINT) }),
     ].join(' '),
+    // Le bouton n'est proposé que s'il y a ce que seul ffmpeg répare ; la confirmation vient avec lui (ffmpeg-repair.ts).
+    ...(heavy.some((v) => needsFfmpegDmdVideo(v.file)) ? { command: { id: 'dmdVideosRepair' as const, label: dmdVideosRepairLabel(false) } } : {}),
   };
 }

@@ -322,6 +322,7 @@ export const PUP_HEALTH_FINDINGS = [
   'pupDmdFrontUndo',
   'pupDmdInBackglass',
   'pupDmdBackToBackglass',
+  'pupLayerOrder',
   'pupFileNames',
   'pupCaptureUnseen',
   'pupLog',
