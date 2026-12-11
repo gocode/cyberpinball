@@ -9,10 +9,14 @@
 // menu : le script tourne à part, jusqu'à TECH_PROBE_MS. Une partie qui échoue reste absente.
 // Le script passe par un fichier .ps1 lisible, jamais encodé, et ne liste pas les antivirus du
 // poste : les deux ensemble ont fait prendre Cyber Pinball pour un cheval de Troie (powershell.ts).
+// Les surcouches et logiciels de capture (RivaTuner, NVIDIA, Discord, Steam, OBS…) se reconnaissent à leurs
+// processus et aux bibliothèques qu'ils ont chargées dans les processus de Cyber Pinball (leurs seuls modules
+// sont lus) ; un antivirus ne se voit que par la bibliothèque qu'il y a injectée (paint-probe.ts, 11/12/2026).
 // Hors Windows ou dans les essais (CYBERPINBALL_FICHE : un fichier JSON de TechFacts), rien n'est lu
 // du système.
 
 import { execFile } from 'node:child_process';
+import { app, screen } from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
@@ -21,6 +25,8 @@ import {
   journalErrors,
   language,
   matchScreens,
+  overlayModulePattern,
+  overlayProcessPattern,
   parseTechProbe,
   powershellExe,
   powershellFileArgs,
@@ -34,6 +40,7 @@ import {
   type TechDisplay,
   type TechFacts,
 } from '@cyberpinball/core';
+import { desktopDisplays } from './offscreen';
 
 /** Le script ne dure jamais plus de 45 s (modules Storage et NetAdapter compris). */
 export const TECH_PROBE_MS = 45_000;
@@ -43,10 +50,16 @@ export const TECH_PROBE_MS = 45_000;
  * propre try. Les dates sont écrites en ISO ; la sortie passe en UTF-8. Rien n'est modifié : ni registre
  * écrit, ni powercfg (coexistence.ts, FORBIDDEN_WINDOWS_CALLS).
  */
-export const TECH_PROBE_SCRIPT = String.raw`# i18n-ignore : script PowerShell
+export function techProbeScript(own: { pids?: number[]; appDir?: string; exe?: string } = {}): string {
+  const quote = (v: string) => v.replace(/'/g, "''");
+  const pids = (own.pids ?? []).filter((n) => Number.isInteger(n) && n > 0).join(',');
+  return String.raw`# i18n-ignore : script PowerShell
 $ErrorActionPreference = 'SilentlyContinue'
 $ProgressPreference = 'SilentlyContinue'
 $r = @{}
+$cpPids = @(${pids})
+$appDir = '${quote(own.appDir ?? '')}'
+$exeName = '${quote(own.exe ?? 'CyberPinball.exe')}'
 function D($v) { if ($v -is [datetime]) { $v.ToString('o') } else { $null } }
 try { $r.cpu = @(Get-CimInstance Win32_Processor | ForEach-Object { @{ name = $_.Name; cores = $_.NumberOfCores; threads = $_.NumberOfLogicalProcessors; mhz = $_.MaxClockSpeed } }) } catch {}
 try {
@@ -95,17 +108,54 @@ $r.gameMode = (Get-ItemProperty 'HKCU:\Software\Microsoft\GameBar').AutoGameMode
 $r.hags = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers').HwSchMode
 $r.toast = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications').ToastEnabled
 try { $r.culture = (Get-Culture).Name } catch {}
+# Ce qui change la présentation des fenêtres plein écran (lecture seule du registre).
+try {
+  $u = Get-ItemProperty 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
+  $r.dxGlobal = [string]$u.DirectXUserGlobalSettings
+  $r.gpuPref = @($u.PSObject.Properties | Where-Object { $_.Name -like "*$exeName" } | ForEach-Object { [string]$_.Value })
+} catch {}
+try {
+  $r.compat = @(foreach ($hive in 'HKCU:', 'HKLM:') {
+    $l = Get-ItemProperty "$hive\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers"
+    $l.PSObject.Properties | Where-Object { $_.Name -like "*$exeName" } | ForEach-Object { [string]$_.Value }
+  })
+} catch {}
+try { $r.exploit = $null -ne (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\$exeName").MitigationOptions } catch {}
+# Surcouches et logiciels de capture : leurs processus, et les bibliothèques qu'ils ont chargées dans les
+# processus de Cyber Pinball (les siens seulement ; aucun antivirus n'est interrogé, powershell.ts).
+try {
+  $names = @{}
+  Get-Process | ForEach-Object { $names[$_.ProcessName] = 1 }
+  $r.procs = @($names.Keys | Where-Object { $_ -match '^(${overlayProcessPattern()})$' })
+} catch {}
+try {
+  $win = $env:SystemRoot
+  $mods = @{}
+  foreach ($id in $cpPids) {
+    try {
+      foreach ($m in (Get-Process -Id $id).Modules) {
+        $f = [string]$m.FileName; $n = [string]$m.ModuleName
+        if ($n -match '^(${overlayModulePattern()})') { $mods[$n] = 1 }
+        elseif ($f -and -not $f.StartsWith($win, [StringComparison]::OrdinalIgnoreCase) -and -not ($appDir -and $f.StartsWith($appDir, [StringComparison]::OrdinalIgnoreCase))) { $mods[$n] = 1 }
+      }
+    } catch {}
+  }
+  $r.modules = @($mods.Keys | Select-Object -First 60)
+} catch {}
 try { $r.keyboard = @((Get-WinUserLanguageList)[0].InputMethodTips)[0] } catch {}
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $r | ConvertTo-Json -Depth 5 -Compress
 `;
+}
+
+export const TECH_PROBE_SCRIPT = techProbeScript();
 
 /** Lance le script ; sa sortie JSON brute, ou undefined (PowerShell absent, délai dépassé, sortie illisible). */
-export function runTechProbe(): Promise<unknown> {
+export function runTechProbe(own: { pids?: number[]; appDir?: string; exe?: string } = {}): Promise<unknown> {
   if (process.platform !== 'win32') return Promise.resolve(undefined);
   let file: string;
   try {
-    file = writeTempPowershellScript(`releve-${process.pid}`, TECH_PROBE_SCRIPT);
+    file = writeTempPowershellScript(`releve-${process.pid}`, techProbeScript(own));
   } catch {
     return Promise.resolve(undefined);
   }
@@ -141,7 +191,7 @@ export interface DisplayLinkFacts {
  * Écrans de la fiche : ceux que Windows voit, avec leur rôle dans la configuration retenue
  * (par l'empreinte, comme la santé), leur lien et leurs fréquences.
  */
-export function techDisplays(observed: ObservedDisplay[], links: DisplayLinkFacts[], cabinet: Cabinet | undefined): TechDisplay[] {
+export function techDisplays(observed: ObservedDisplay[], links: DisplayLinkFacts[], cabinet: Cabinet | undefined, hdr?: TechCollectContext['hdr']): TechDisplay[] {
   const roleOf = new Map<ObservedDisplay, RoleId>();
   if (cabinet) {
     const { matched } = matchScreens(cabinet.screens, observed);
@@ -167,6 +217,7 @@ export function techDisplays(observed: ObservedDisplay[], links: DisplayLinkFact
       ...(link?.edidMaxHz && { edidMaxHz: link.edidMaxHz }),
       ...(link?.connection && { connection: link.connection }),
       ...(d.scale && { scale: d.scale }),
+      ...(hdr?.(d.bounds) && { hdr: true }),
       rotation: d.rotation,
       primary: d.primary,
     };
@@ -259,19 +310,21 @@ export interface TechCollectContext {
   app(): TechFacts['app'];
   /** Relevé de Windows (runTechProbe) ; remplaçable dans les essais. */
   probe?(): Promise<unknown>;
+  /** Haute dynamique d'un écran (espace colorimétrique que Chromium lui voit), d'après ses bornes en pixels de Windows. */
+  hdr?(bounds: { x: number; y: number; width: number; height: number }): boolean | undefined;
 }
 
 /** Le relevé complet de la fiche ; un relevé simulé (CYBERPINBALL_FICHE) le remplace dans les essais. */
 export async function collectTechFacts(ctx: TechCollectContext): Promise<TechFacts> {
   const simulated = simulatedTechFacts();
   if (simulated) return { ...simulated, at: new Date().toISOString() };
-  const probed = parseTechProbe((await (ctx.probe ?? runTechProbe)()) ?? {});
+  const probed = parseTechProbe((await (ctx.probe ?? (() => runTechProbe(ownProcesses())))()) ?? {});
   const vc = ctx.vcRuntime();
   const windows = { ...probed.windows, ...(vc && { vcRuntime: vc }) };
   let displays: TechDisplay[] | undefined;
   try {
     const observed = ctx.displays?.();
-    if (observed) displays = techDisplays(observed, safe(() => ctx.links?.()) ?? [], ctx.cabinet());
+    if (observed) displays = techDisplays(observed, safe(() => ctx.links?.()) ?? [], ctx.cabinet(), ctx.hdr ?? hdrOfDisplay);
   } catch (error) {
     console.warn(`Fiche technique : écrans non relevés (${(error as Error).message}).`); // i18n-ignore : journal
   }
@@ -299,8 +352,39 @@ export async function collectTechFacts(ctx: TechCollectContext): Promise<TechFac
     ...(ctx.configuration() && { configuration: ctx.configuration() }),
     controllers,
     software,
-    app: ctx.app(),
+    app: appWithEngine(ctx.app()),
   };
+}
+
+function appWithEngine(app: TechFacts['app']): TechFacts['app'] {
+  return app && { ...app, engine: { electron: process.versions.electron ?? '', chromium: process.versions.chrome ?? '' } };
+}
+
+/** Espaces colorimétriques d'un écran en haute dynamique (PQ, HLG, scRGB, BT.2020) dans la description que Chromium en donne. */
+export const HDR_COLOR_SPACE = /pq|hlg|scrgb|linear-?hdr|smpte2084|bt2020/i;
+
+/** Haute dynamique de l'écran qui a ces bornes (pixels de Windows) ; undefined si Chromium ne le dit pas. */
+export function hdrOfDisplay(bounds: { x: number; y: number; width: number; height: number }): boolean | undefined {
+  try {
+    const hit = desktopDisplays().find((d) => {
+      const p = screen.dipToScreenRect(null, d.bounds);
+      return Math.abs(p.x - bounds.x) <= 1 && Math.abs(p.y - bounds.y) <= 1 && Math.abs(p.width - bounds.width) <= 1 && Math.abs(p.height - bounds.height) <= 1;
+    });
+    return hit?.colorSpace ? HDR_COLOR_SPACE.test(hit.colorSpace) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Processus de Cyber Pinball (principal, GPU, rendu…) : ceux dont le relevé lit les bibliothèques chargées. */
+function ownProcesses(): { pids: number[]; appDir: string; exe: string } {
+  let pids: number[] = [];
+  try {
+    pids = app.getAppMetrics().map((m) => m.pid);
+  } catch {
+    pids = [process.pid];
+  }
+  return { pids, appDir: path.dirname(process.execPath), exe: path.basename(process.execPath) };
 }
 
 function safe<T>(read: () => T): T | undefined {

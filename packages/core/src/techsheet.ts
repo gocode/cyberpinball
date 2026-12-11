@@ -14,6 +14,7 @@ import type { HealthLine, HealthState, HealthTarget } from './health';
 import { formatDate, formatDateTime, formatNumber, language, t, tn, type Language } from './i18n';
 import type { IconName } from './icons';
 import type { RoleId, Rotation } from './model';
+import { recognizeOverlays } from './paint-probe';
 import { zipBuffers } from './romzip';
 
 // ---------- Relevé ----------
@@ -40,6 +41,8 @@ export interface TechDisplay {
   connection?: Connection;
   /** Échelle de Windows (1 = 100 %). */
   scale?: number;
+  /** Haute dynamique (HDR) actif sur cet écran, d'après l'espace colorimétrique que Chromium lui voit. */
+  hdr?: boolean;
   rotation: Rotation;
   primary: boolean;
 }
@@ -68,6 +71,18 @@ export interface TechFacts {
     power?: { scheme: PowerScheme; name?: string; sleepMinutes?: number; screenMinutes?: number };
     gameMode?: boolean;
     gpuScheduling?: boolean;
+    /** « Optimisations pour les jeux fenêtrés » de Windows 11 (réglage global des graphismes) : absent s'il n'a jamais été réglé. */
+    windowedGames?: boolean;
+    /** Préférence de carte graphique propre à l'exécutable de Cyber Pinball, réglée dans Windows. */
+    gpuPreference?: 'default' | 'power-saving' | 'high-performance';
+    /** Mode de compatibilité de Windows posé sur l'exécutable (propriétés du fichier, « Compatibilité »). */
+    compatFlags?: string;
+    /** Protection contre les exploits de Windows réglée pour l'exécutable (Image File Execution Options). */
+    exploitProtection?: boolean;
+    /** Logiciels qui dessinent par-dessus l'image ou s'accrochent aux processus (surcouches, capture, antivirus injecté). */
+    overlays?: string[];
+    /** Autres bibliothèques venues d'ailleurs que Windows et Cyber Pinball, chargées dans ses processus (noms de fichiers). */
+    otherModules?: string[];
     notifications?: boolean;
     locale?: string;
     keyboard?: string;
@@ -110,6 +125,8 @@ export interface TechFacts {
     /** Erreurs du journal depuis 24 heures. */
     errors: number;
     language: string;
+    /** Moteur d'affichage embarqué : le Chromium d'Electron qui dessine toutes les fenêtres. */
+    engine?: { electron: string; chromium: string };
     /** Numéro de la borne pour l'équipe (borneCode) : il retrouve ses rapports, sans rien dire du joueur. */
     borne?: string;
   };
@@ -225,6 +242,20 @@ export function parseTechProbe(raw: unknown): { pc: NonNullable<TechFacts['pc']>
   if (r.gameMode !== undefined) windows.gameMode = num(r.gameMode) !== 0;
   if (num(r.hags) !== undefined) windows.gpuScheduling = num(r.hags) === 2;
   if (r.toast !== undefined) windows.notifications = num(r.toast) !== 0;
+  // Réglages graphiques de Windows qui changent la façon dont une fenêtre plein écran est présentée.
+  const dx = str(r.dxGlobal);
+  if (dx && /SwapEffectUpgradeEnable=[01]/.test(dx)) windows.windowedGames = /SwapEffectUpgradeEnable=1/.test(dx);
+  const pref = list(r.gpuPref).map(str).join(';');
+  const gp = /GpuPreference=(\d)/.exec(pref)?.[1];
+  if (gp !== undefined) windows.gpuPreference = gp === '2' ? 'high-performance' : gp === '1' ? 'power-saving' : 'default';
+  const compat = list(r.compat).map(str).filter(Boolean).join(' ').trim();
+  if (compat) windows.compatFlags = compat.slice(0, 160);
+  if (r.exploit === true) windows.exploitProtection = true;
+  const recognized = recognizeOverlays(list(r.procs).map(str).filter((s): s is string => Boolean(s)), list(r.modules).map(str).filter((s): s is string => Boolean(s)));
+  if (Array.isArray(r.procs) || Array.isArray(r.modules)) {
+    windows.overlays = recognized.overlays;
+    if (recognized.others.length) windows.otherModules = recognized.others;
+  }
   // Les antivirus du poste ne sont plus relevés (19/11/2026) : un programme qui les liste se fait
   // prendre pour un logiciel malveillant (powershell.ts).
   if (str(r.culture)) windows.locale = str(r.culture);
@@ -463,6 +494,18 @@ function windowsBlock(f: TechFacts): TechBlock {
   }
   if (w.gameMode !== undefined) rows.push({ label: t('Mode Jeu'), value: w.gameMode ? t('Activé') : t('Désactivé') });
   if (w.gpuScheduling !== undefined) rows.push({ label: t('Accélération GPU'), value: w.gpuScheduling ? t('Planification matérielle activée') : t('Planification matérielle désactivée') });
+  if (w.windowedGames !== undefined) rows.push({ label: t('Jeux fenêtrés'), value: w.windowedGames ? t('Optimisations activées') : t('Optimisations désactivées'), detail: t('Réglage de Windows 11 sur la présentation des fenêtres plein écran') });
+  if (w.gpuPreference) rows.push({ label: t('Carte graphique de Cyber Pinball'), value: w.gpuPreference === 'high-performance' ? t('Hautes performances') : w.gpuPreference === 'power-saving' ? t('Économie d’énergie') : t('Choix de Windows'), detail: t('Réglée dans Windows pour cet exécutable') });
+  if (w.compatFlags) {
+    rows.push({ label: t('Compatibilité'), value: w.compatFlags, detail: t('Mode posé sur l’exécutable dans Windows'), state: 'check' });
+    notes.push({ state: 'check', title: t('Mode de compatibilité sur Cyber Pinball'), detail: t('Un mode de compatibilité (ou la désactivation des optimisations du plein écran) change la façon dont Windows présente ses fenêtres : il peut les rendre noires.') });
+  }
+  if (w.exploitProtection) rows.push({ label: t('Protection contre les exploits'), value: t('Réglée pour Cyber Pinball'), detail: t('Windows protège cet exécutable par un réglage propre'), state: 'check' });
+  if (w.overlays?.length) {
+    rows.push({ label: t('Surcouches et capture'), value: w.overlays.join(', '), detail: t('Logiciels qui dessinent par-dessus l’image ou s’accrochent aux fenêtres'), state: 'check' });
+    notes.push({ state: 'check', title: t('Un logiciel s’accroche à l’image des fenêtres'), detail: t('{names} : ces logiciels peuvent noircir ou masquer une fenêtre de Cyber Pinball. Ferme-les ou exclus Cyber Pinball de leur surveillance s’ils sont en cause.', { names: w.overlays.join(', ') }) });
+  } else if (w.overlays) rows.push({ label: t('Surcouches et capture'), value: t('Aucune reconnue') });
+  if (w.otherModules?.length) rows.push({ label: t('Bibliothèques d’ailleurs'), value: tn(w.otherModules.length, '{n} chargée dans Cyber Pinball', '{n} chargées dans Cyber Pinball'), detail: w.otherModules.slice(0, 8).join(', '), state: 'quiet' });
   if (w.notifications !== undefined) rows.push({ label: t('Notifications'), value: w.notifications ? t('Activées') : t('Désactivées') });
   if (w.vcRuntime) rows.push(w.vcRuntime.ok ? { label: t('Visual C++'), value: t('Présent') } : { label: t('Visual C++'), value: t('À installer'), detail: w.vcRuntime.detail, state: 'blocking' });
   if (w.locale || w.keyboard) rows.push({ label: t('Langue'), value: w.locale ?? NOT_READ(), detail: w.keyboard ? t('Clavier {layout}', { layout: w.keyboard }) : undefined });
@@ -492,6 +535,7 @@ function displaysBlock(f: TechFacts): TechBlock {
               : t('jusqu’à {max} annoncés, sans effet sur la bille', { max: hz(gap.max) })),
         d.scale ? t('échelle {n} %', { n: Math.round(d.scale * 100) }) : undefined,
         d.rotation ? t('tourné de {n}°', { n: d.rotation }) : undefined,
+        d.hdr && t('HDR actif'),
         d.primary && t('écran principal'),
       ]) || undefined,
       state: gap && impact !== 'none' ? 'check' : 'ok',
@@ -593,6 +637,7 @@ function appBlock(f: TechFacts): TechBlock {
   const rows: TechRow[] = [];
   if (a) {
     rows.push({ label: t('Version'), value: a.version, detail: a.prerelease === undefined ? undefined : a.prerelease ? t('Préversions reçues') : t('Versions finales seulement') });
+    if (a.engine) rows.push({ label: t('Moteur d’affichage'), value: `Chromium ${a.engine.chromium}`, detail: `Electron ${a.engine.electron}` }); // i18n-ignore : noms de versions
     rows.push({ label: t('Mode'), value: a.mode === 'cabinet' ? t('Borne, plein écran') : t('Bureau, en fenêtre'), detail: a.dedicated === undefined ? undefined : a.dedicated ? t('Borne dédiée') : t('Borne dédiée : non') });
     rows.push({ label: t('Données'), value: a.data, detail: a.lastBackup ? t('Dernière sauvegarde : {date}', { date: day(a.lastBackup)! }) : undefined });
     rows.push({ label: t('Tables'), value: tn(a.tables, '{n} table', '{n} tables'), detail: a.ready !== undefined ? tn(a.ready, '{n} prête', '{n} prêtes') : undefined });

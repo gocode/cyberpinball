@@ -90,6 +90,7 @@ import {
 import { setCursorPosition } from '@cyberpinball/win-displays';
 import type { AdBlocker } from './ad-blocker';
 import { coverDisplay, coverReport, fillBelow, recoverExact } from './cover-display';
+import { watchPaint } from './paint-check';
 import { onJoystickInput, watchJoystickButtons } from './joystick-input';
 import { createWindow, isShown, OFFSCREEN, primaryRect } from './offscreen';
 import type { PhoneRemote } from './phone-remote';
@@ -1350,6 +1351,8 @@ export function createAcquirer(events: AcquireEvents) {
     win.focus();
     bringPointer(bounds);
     checkPlacement(win, view, place?.label);
+    // Ce que Chromium peint (bandeau, page), si le compositeur tourne, ce que Windows montre : le journal le dit (paint-check.ts).
+    watchPaint(win, contents, place?.label ?? 'l’écran principal'); // i18n-ignore : journal
     return place?.label;
   }
 
