@@ -186,7 +186,12 @@ export function runElectron(electron: string, args: string[], opts: { dir: strin
   // Electron qui n'a pas pu démarrer (binaire absent d'un worktree neuf, chemin faux) : dit tel quel,
   // pas « null !== 0 » plus loin.
   if (run.error && !/ETIMEDOUT/.test(String(run.error))) assert.fail(`Electron n’a pas pu être lancé (${electron}) : ${run.error.message}`);
-  const timedOut = run.error ? `Electron sans réponse après ${Math.round(opts.timeout / 1000)} s, tué.\n` : '';
+  // Où le temps est passé (11/12/2026 : 80 s épuisées alors que l'application avait fini en 1 s) : la fin déclarée par l'application
+  // (« Sortie : processus terminé ») et celle vue par le relais du bureau caché, sinon c'est un démarrage trop long.
+  const ended = /Sortie : processus terminé/.test(result.stdout + result.stderr);
+  const relayLine = /Hors écran : processus caché fini[^\n]*/.exec(result.stdout)?.[0];
+  const where = !run.error ? '' : relayLine ? `Le relais a vu la fin : ${relayLine}\n` : ended ? 'L’application avait fini (« Sortie : processus terminé ») mais Electron n’a pas rendu la main.\n' : 'L’application n’avait pas fini de démarrer ou de jouer son scénario (voir « bloqué » et « phase » plus haut).\n';
+  const timedOut = run.error ? `Electron sans réponse après ${Math.round(opts.timeout / 1000)} s, tué.\n${where}` : '';
   // Un processus de Chromium (GPU, réseau, utilitaire) encore là après le délai de grâce : machine
   // saturée, il est tué et noté. Le principal ou un processus de l'application (relais du bureau
   // caché…) encore vivant est un vrai défaut : l'essai échoue en le nommant.

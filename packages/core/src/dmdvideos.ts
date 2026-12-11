@@ -15,9 +15,12 @@ import type { Finding } from './doctor';
 import { formatSize } from './fileops';
 import { FFMPEG_SIZE_HINT } from './ffmpeg';
 import { formatList, t, tn } from './i18n';
+import { isChromiumReadableDmdVideo } from './dmdvideorepair';
 import { readMediaDimensions } from './medias';
 
-const VIDEO = /\.(mp4|m4v|mov|avi|wmv|webm|mkv|f4v|flv|mpg|mpeg)$/i;
+/** Extensions que le diagnostic regarde (le test d'invariant de reduction-videos-dmd.test.ts les passe toutes). */
+export const DMD_VIDEO_EXTENSIONS = ['mp4', 'm4v', 'mov', 'avi', 'wmv', 'webm', 'mkv', 'f4v', 'flv', 'mpg', 'mpeg'] as const;
+const VIDEO = new RegExp(`\\.(${DMD_VIDEO_EXTENSIONS.join('|')})$`, 'i');
 /** Au-delà de quatre fois le plus grand DMD (256 × 64) : décodée en entier, elle fige la partie. */
 export const DMD_VIDEO_MAX_PIXELS = 4 * 256 * 64;
 /** Taille de définition illisible (wmv, avi…) : jugée à son poids. */
@@ -62,22 +65,19 @@ export function heavyDmdVideos(dmdDir: string): HeavyDmdVideo[] {
   return heavy.sort((a, b) => (b.width ?? 0) * (b.height ?? 0) - (a.width ?? 0) * (a.height ?? 0) || b.size - a.size);
 }
 
-/** Vidéos que Chromium lit : Cyber Pinball les ramène à la taille du DMD seul (dmd-video-shrink.ts, dans l'application). */
-const CHROMIUM_VIDEO = /\.(mp4|m4v|mov|webm)$/i;
-/** Vidéos que seul ffmpeg lit (téléchargé à la demande du joueur, ffmpeg.ts). */
-const FFMPEG_VIDEO = /\.(avi|wmv|mkv|f4v|flv|mpg|mpeg)$/i;
-
 /**
- * Cyber Pinball sait-il ramener cette vidéo à la taille du DMD ? Mp4, mov et webm : toujours (Chromium). Wmv, avi, mkv,
- * flv et mpg : seulement quand ffmpeg est là (`ffmpeg`) ; sans lui, le constat propose de le télécharger.
+ * Cyber Pinball sait-il ramener cette vidéo à la taille du DMD ? Seul le H.264 d'un mp4, m4v ou mov : Chromium le lit
+ * (dmdvideorepair.ts, jugé sur le contenu, pas sur l'extension). Tout le reste (wmv, avi, mkv, flv, mpg, mais aussi un
+ * webm ou un mp4 d'un autre codec) : seulement quand ffmpeg est là (`ffmpeg`) ; sans lui, le constat propose de le
+ * télécharger. Issue 18 : un webm était annoncé réparé puis refusé par le démuxeur.
  */
 export function isShrinkableDmdVideo(file: string, ffmpeg = false): boolean {
-  return CHROMIUM_VIDEO.test(file) || (ffmpeg && FFMPEG_VIDEO.test(file));
+  return isChromiumReadableDmdVideo(file) || (ffmpeg && VIDEO.test(file));
 }
 
 /** Cette vidéo se répare, mais seulement avec ffmpeg. */
 export function needsFfmpegDmdVideo(file: string): boolean {
-  return FFMPEG_VIDEO.test(file);
+  return !isChromiumReadableDmdVideo(file);
 }
 
 /** Texte du bouton du constat quand ffmpeg n'est pas encore là (le poids est celui de son archive). */
@@ -102,7 +102,7 @@ export function heavyDmdVideosFinding(tableFolder: string, dmdFolder: string): F
       t('Le plugin FlexDMD de VPX 10.8.1 décode chaque vidéo en entier, d’un coup, à chaque scène qui la montre : la partie se fige une à plusieurs secondes, flippers compris, et VPX prend de la mémoire à chaque fois.'),
       heavy.every((v) => !needsFfmpegDmdVideo(v.file))
         ? t('Le DMD n’a que 128 × 32 points : Cyber Pinball les ramène à cette taille avant la prochaine partie, où elles s’afficheront pareil, sans arrêt ; les originaux vont à sa corbeille.')
-        : t('Le DMD n’a que 128 × 32 points : Cyber Pinball ramène à cette taille celles qu’il sait lire (mp4, mov, webm) avant la prochaine partie. Pour les autres (wmv, avi, mkv, flv, mpg), il télécharge une fois ffmpeg (environ {size}, sur ton accord) ; les originaux vont à sa corbeille.', { size: formatSize(FFMPEG_SIZE_HINT) }),
+        : t('Le DMD n’a que 128 × 32 points : Cyber Pinball ramène à cette taille celles en H.264 (mp4, mov) avant la prochaine partie. Pour les autres (wmv, avi, mkv, flv, mpg, webm, autres codecs), il télécharge une fois ffmpeg (environ {size}, sur ton accord) ; les originaux vont à sa corbeille.', { size: formatSize(FFMPEG_SIZE_HINT) }),
     ].join(' '),
     // Le bouton n'est proposé que s'il y a ce que seul ffmpeg répare ; la confirmation vient avec lui (ffmpeg-repair.ts).
     ...(heavy.some((v) => needsFfmpegDmdVideo(v.file)) ? { command: { id: 'dmdVideosRepair' as const, label: dmdVideosRepairLabel(false) } } : {}),

@@ -4,8 +4,8 @@ export const messages: Record<string, string> = {
   // Constat
   'Réparer ces vidéos': 'Repair these videos',
   'Réparer ces vidéos (télécharge ffmpeg, environ {size})': 'Repair these videos (downloads ffmpeg, about {size})',
-  'Le DMD n’a que 128 × 32 points : Cyber Pinball ramène à cette taille celles qu’il sait lire (mp4, mov, webm) avant la prochaine partie. Pour les autres (wmv, avi, mkv, flv, mpg), il télécharge une fois ffmpeg (environ {size}, sur ton accord) ; les originaux vont à sa corbeille.':
-    'The DMD has only 128 × 32 dots: Cyber Pinball shrinks the ones it can read (mp4, mov, webm) to that size before the next game. For the others (wmv, avi, mkv, flv, mpg), it downloads ffmpeg once (about {size}, with your consent); the originals go to its trash.',
+  'Le DMD n’a que 128 × 32 points : Cyber Pinball ramène à cette taille celles en H.264 (mp4, mov) avant la prochaine partie. Pour les autres (wmv, avi, mkv, flv, mpg, webm, autres codecs), il télécharge une fois ffmpeg (environ {size}, sur ton accord) ; les originaux vont à sa corbeille.':
+    'The DMD has only 128 × 32 dots: Cyber Pinball shrinks the H.264 ones (mp4, mov) to that size before the next game. For the others (wmv, avi, mkv, flv, mpg, webm, other codecs), it downloads ffmpeg once (about {size}, with your consent); the originals go to its trash.',
   // Outil
   'extraction de ffmpeg impossible : {error}': 'could not extract ffmpeg: {error}',
   'version de ffmpeg illisible sur GitHub': 'unreadable ffmpeg version on GitHub',

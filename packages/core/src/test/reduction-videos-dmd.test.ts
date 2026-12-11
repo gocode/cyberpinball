@@ -122,24 +122,65 @@ test('réduction qui échoue : l’original reste en place, rien à la corbeille
   fs.rmSync(table, { recursive: true, force: true });
 });
 
+test('invariant (issue 18) : toute extension que le diagnostic signale est réduite pour de bon (Chromium, ou ffmpeg une fois installé), ou le constat propose de le télécharger', async () => {
+  const { DMD_VIDEO_EXTENSIONS } = require('../index') as typeof import('../index');
+  const { shrinkDmdVideos } = require(path.join(repo, 'app', 'dist', 'dmd-video-shrink.js'));
+  const hevc = Buffer.from(tinyMp4(1920, 480).file);
+  hevc.write('hvc1', hevc.lastIndexOf('avc1') /* l'entrée de stsd, pas la marque de ftyp */, 'latin1');
+  const bigWebm = Buffer.from(webmFile({ width: 1920, height: 1080, frames: [{ data: new Uint8Array([1]), key: true, timestampUs: 0 }], durationMs: 1000 }));
+  const contents: Record<string, Buffer> = { h264: tinyMp4(1920, 480).file, hevc, webm: bigWebm, opaque: Buffer.alloc(4 * 1024 * 1024) };
+  for (const ext of DMD_VIDEO_EXTENSIONS) {
+    for (const [kind, data] of Object.entries(contents)) {
+      const table = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-invariant-'));
+      const dir = path.join(table, 'Jeu.UltraDMD');
+      fs.mkdirSync(dir, { recursive: true });
+      const file = path.join(dir, `v.${ext}`);
+      fs.writeFileSync(file, data);
+      const finding = heavyDmdVideosFinding(table, 'Jeu.UltraDMD');
+      assert.ok(finding, `${kind}.${ext} : signalée`);
+      const shrinkable = isShrinkableDmdVideo(file); // avant la réduction : elle remplace le fichier par un WebM
+      // Seul le H.264 d'un MP4, MOV ou M4V est lu par Chromium ; le constat ne promet cette réduction directe que dans ce cas.
+      assert.equal(shrinkable, kind === 'h264' && /^(mp4|m4v|mov)$/.test(ext), `${kind}.${ext}`);
+      assert.equal(needsFfmpegDmdVideo(file), !shrinkable, `${kind}.${ext}`);
+      assert.equal(isShrinkableDmdVideo(file, true), true, `${kind}.${ext} avec ffmpeg`);
+      assert.equal(finding!.command?.id, shrinkable ? undefined : 'dmdVideosRepair', `${kind}.${ext} : bouton seulement s'il faut ffmpeg`);
+      const calls: string[] = [];
+      const ffmpegCalls: string[] = [];
+      const done: string[] = await shrinkDmdVideos({ tableFolder: table, dmdFolder: 'Jeu.UltraDMD', converter: fakeConverter(calls), trashDir: `${table}-c`, log: () => {} });
+      if (shrinkable) {
+        assert.deepEqual(done, [`v.${ext}`]);
+        assert.match(finding!.detail, /les ramène à cette taille/);
+      } else {
+        assert.deepEqual(done, [], `${kind}.${ext} : sans ffmpeg, rien de promis ni de fait`);
+        assert.deepEqual(calls, []);
+        assert.match(finding!.detail, /télécharge une fois ffmpeg/);
+        assert.doesNotMatch(finding!.detail, /les ramène à cette taille avant/);
+        // Une fois ffmpeg installé : la vidéo que Chromium ne lit pas passe par lui.
+        const withFfmpeg: string[] = await shrinkDmdVideos({ tableFolder: table, dmdFolder: 'Jeu.UltraDMD', converter: fakeConverter(calls), ffmpeg: fakeConverter(ffmpegCalls), trashDir: `${table}-c`, log: () => {} });
+        assert.deepEqual(withFfmpeg, [`v.${ext}`], `${kind}.${ext} : réduite avec ffmpeg`);
+        assert.deepEqual(ffmpegCalls, [`v.${ext}`]);
+        assert.deepEqual(calls, [], 'Chromium n\'est pas appelé pour ce qu\'il ne lit pas');
+      }
+      fs.rmSync(table, { recursive: true, force: true });
+      fs.rmSync(`${table}-c`, { recursive: true, force: true });
+    }
+  }
+});
+
 test('lancement : la réduction passe avant chaque partie, après la remise en ordre du PuP-Pack', () => {
   const front = fs.readFileSync(path.join(repo, 'app', 'src', 'frontend.ts'), 'utf8');
   assert.match(front, /if \(!otherVpx\) preparePupPack\(table\);\r?\n[^\n]*\r?\n\s*if \(!otherVpx\) await shrinkTableDmdVideos\(table\);/);
 });
 
-test('invariant : une extension vidéo n’est « réparable » que si une voie existe (Chromium, ou ffmpeg une fois installé)', () => {
-  const chromium = ['mp4', 'm4v', 'mov', 'webm'];
-  const ffmpeg = ['avi', 'wmv', 'mkv', 'f4v', 'flv', 'mpg', 'mpeg'];
-  for (const ext of chromium) {
-    assert.equal(isShrinkableDmdVideo(`a.${ext}`), true, ext);
-    assert.equal(needsFfmpegDmdVideo(`a.${ext}`), false, ext);
+test('invariant : avec ffmpeg, toute extension vidéo que le diagnostic repère est réparable ; sans lui, seul le H.264 des MP4 l\'est', () => {
+  const { DMD_VIDEO_EXTENSIONS } = require('../index') as typeof import('../index');
+  assert.equal(DMD_VIDEO_EXTENSIONS.length, 11, 'les 11 extensions que le diagnostic repère (dmdvideos.ts)');
+  for (const ext of DMD_VIDEO_EXTENSIONS) {
+    assert.equal(isShrinkableDmdVideo(`absente.${ext}`), false, `${ext} sans ffmpeg et sans contenu lisible`);
+    assert.equal(isShrinkableDmdVideo(`absente.${ext}`, true), true, `${ext} avec ffmpeg`);
+    assert.equal(needsFfmpegDmdVideo(`ABSENTE.${ext.toUpperCase()}`), true, ext);
   }
-  for (const ext of ffmpeg) {
-    assert.equal(isShrinkableDmdVideo(`a.${ext}`), false, `${ext} sans ffmpeg`);
-    assert.equal(isShrinkableDmdVideo(`a.${ext}`, true), true, `${ext} avec ffmpeg`);
-    assert.equal(needsFfmpegDmdVideo(`A.${ext.toUpperCase()}`), true, ext);
-  }
-  assert.equal(chromium.length + ffmpeg.length, 11, 'les 11 extensions que le médecin repère (dmdvideos.ts)');
+  assert.equal(isShrinkableDmdVideo('notes.txt', true), false);
 });
 
 test('constat : le bouton de réparation n’apparaît que s’il y a une vidéo que seul ffmpeg lit, avec le poids du téléchargement', () => {

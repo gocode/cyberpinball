@@ -40,6 +40,7 @@ const HANDLE_FLAG_INHERIT = 0x1;
 
 interface Api {
   GetCurrentThreadId: NativeFn;
+  GetCurrentProcess: NativeFn;
   GetThreadDesktop: NativeFn;
   GetUserObjectInformationW: NativeFn;
   CreateDesktopW: NativeFn;
@@ -88,6 +89,7 @@ function loadApi(): Api {
   koffi.struct('CP_PROCESS_INFORMATION', { hProcess: 'void *', hThread: 'void *', dwProcessId: 'uint32_t', dwThreadId: 'uint32_t' });
   api = {
     GetCurrentThreadId: kernel32.func('uint32_t __stdcall GetCurrentThreadId()'),
+    GetCurrentProcess: kernel32.func('void * __stdcall GetCurrentProcess()'),
     GetThreadDesktop: user32.func('void * __stdcall GetThreadDesktop(uint32_t thread)'),
     GetUserObjectInformationW: user32.func('bool __stdcall GetUserObjectInformationW(void *obj, int index, void *info, uint32_t length, _Out_ uint32_t *needed)'),
     CreateDesktopW: user32.func('void * __stdcall CreateDesktopW(str16 name, void *device, void *mode, uint32_t flags, uint32_t access, void *sa)'),
@@ -108,6 +110,17 @@ function loadApi(): Api {
     SetHandleInformation: kernel32.func('bool __stdcall SetHandleInformation(void *handle, uint32_t mask, uint32_t flags)'),
   };
   return api;
+}
+
+/**
+ * Termine ce processus tout de suite avec ce code (TerminateProcess), sans l'arrêt gracieux de Chromium.
+ * Hors écran seulement : ses processus enfants et leur arbre sont repris par le job du relais
+ * (startOnHiddenDesktop). Sous charge, l'arrêt gracieux de Chromium attendait ses enfants un à un :
+ * jusqu'à 30 s après « Sortie : processus terminé », alors que l'essai n'en avait que 80 (11/12/2026).
+ */
+export function terminateCurrentProcess(code: number): void {
+  const w = loadApi();
+  w.TerminateProcess(w.GetCurrentProcess(), code);
 }
 
 /** Nom du bureau de ce processus (« Default » : celui de l'utilisateur). */

@@ -42,7 +42,7 @@ test('main.ts : le chronomètre des appels bloquants est posé en tête, arrêt�
   const main = read('main.ts');
   // Les trois gardes d'écriture d'abord (elles ne lancent aucun programme), puis le chronomètre.
   const imports = [...main.matchAll(/^import [^\n]*?'([^']+)';$/gm)].map((m) => m[1]);
-  assert.deepEqual(imports.slice(0, 4), ['./sandbox-guard', './sandbox-profile', './hardlink-guard', './startup-blocking'], 'avant les modules qui agissent dès leur chargement');
+  assert.deepEqual(imports.slice(0, 5), ['./sandbox-profile', './relais-hors-ecran', './sandbox-guard', './hardlink-guard', './startup-blocking'], 'avant les modules qui agissent dès leur chargement');
   assert.match(main, /app\.once\('browser-window-created', \(\) => stopStartupBlockingWatch\(\)\)/);
 });
 
@@ -79,7 +79,6 @@ const SYNC_CALLS: Record<string, { count: number; why: string }> = {
   'installation-hints.ts': { count: 1, why: 'recherche d’une autre installation de tables, à la demande' },
   'maj-legere.ts': { count: 2, why: 'script de mise à jour légère, processus à part sans fenêtre' },
   'nvidia-3dvision.ts': { count: 1, why: 'écran Lunettes 3D ouvert ou « Vérifier à nouveau » (readDriver), jamais au lancement' },
-  'offscreen.ts': { count: 1, why: 'essais hors écran : relais arrêté après délai, processus sans fenêtre' },
   'origin-framing.ts': { count: 1, why: 'cadrage d’origine d’une table, au lancement d’une partie' },
   'vpx-gere.ts': { count: 4, why: 'reg.exe (lecture, écriture et retrait dans le registre de VPX, inscriptions COM), à l’installation d’une copie, à l’ajout d’une table, au diagnostic, à l’emprunt du registre pendant une partie et à sa restitution ; au démarrage seulement après l’ouverture, et seulement si un témoin d’emprunt est resté (registre-emprunt.ts)' },
   'start-relaunch-process.ts': { count: 1, why: 'veilleur de la relance par Start, et 15 s après l’ouverture du front-end' },

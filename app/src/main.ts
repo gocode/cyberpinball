@@ -2,16 +2,18 @@
 // configurée) ou --assistant : assistant (--boutons, --son… : une seule de ses étapes).
 // --reglages : écran de réglages de VPX seul. Sinon : menu des tables.
 
-// En premier : refuse toute écriture hors du bac à sable pendant un essai sans opérateur.
-import './sandbox-guard';
-// Puis, en bac à sable, un profil de Chromium à lui : deux essais en même temps ne se gênent plus.
+// Premier : en bac à sable, un profil de Chromium à lui (deux essais en même temps ne se gênent plus), sans rien charger de l'application.
 import './sandbox-profile';
+// Aussitôt : le relais des essais sans opérateur vers le bureau caché, avant de charger le reste (relais-hors-ecran.ts).
+import './relais-hors-ecran';
+// Ensuite : refuse toute écriture hors du bac à sable pendant un essai sans opérateur.
+import './sandbox-guard';
 // Puis la garde des liens physiques : aucune écriture sur place dans un fichier partagé avec une autre installation.
 import './hardlink-guard';
 // Puis le chronomètre des appels bloquants (spawnSync…) jusqu'à la première fenêtre, noté au journal (startup-blocking.ts).
 import { stopStartupBlockingWatch } from './startup-blocking';
 // Puis, avant le démarrage d'Electron : le mode hors écran des essais sans opérateur.
-import { OFFSCREEN, relaunchOnHiddenDesktop } from './offscreen';
+import { OFFSCREEN } from './offscreen';
 // Puis une restauration préparée (Sauvegardes) : ses fichiers posés avant que quoi que ce soit ne les lise.
 import './restore-on-start';
 // Puis l'orientation des écrans pendant la session : sa sortie (will-quit) passe avant celle de la
@@ -43,6 +45,7 @@ import { profileStartup } from './stall-profile';
 import { journalIncidents, journalNativeCrashes, journalPolicyViolations, journalProcessesGone, journalUncaught, reviveCrashedWindows } from './uncaught';
 import { startWizard } from './wizard';
 import { stereoOffAtStart } from './nvidia-3dvision';
+import { terminateCurrentProcess } from '@cyberpinball/win-displays/dist/desktop';
 
 // Aucun menu d'application : les raccourcis du menu par défaut d'Electron faisaient tomber la borne (app-menu.ts).
 noApplicationMenu();
@@ -76,11 +79,10 @@ const wantsSettings = process.argv.includes('--reglages');
 const wantsWizard = !wantsSettings && (process.argv.includes('--assistant') || wizardStepOf(process.argv) !== undefined || !loadCabinet(loc.dataDir));
 
 // Shell du compte (« Borne dédiée » sans Shell Launcher) : ce processus n'est que le surveillant
-// qui lance et relance Cyber Pinball. Sinon, un essai sans opérateur lancé sur le bureau de
-// l'utilisateur se refait sur le bureau caché.
+// qui lance et relance Cyber Pinball.
 // Veilleur de la relance par Start (start-relaunch.ts) : aucune fenêtre, il lance Cyber Pinball
 // fermé sur un appui long du bouton Start.
-if (!superviseCabinet(loc.dataDir) && !runRelaunchWatcher() && !relaunchOnHiddenDesktop()) {
+if (!superviseCabinet(loc.dataDir) && !runRelaunchWatcher()) {
   // Lancé par le surveillant de la borne dédiée : le pouls qui lui dit que ce processus vit.
   beatPulse();
   // Fermer le menu ou l'assistant depuis Windows ferme toute l'application ; une relève n'en est pas une fermeture.
@@ -122,6 +124,14 @@ if (!superviseCabinet(loc.dataDir) && !runRelaunchWatcher() && !relaunchOnHidden
       startFrontend();
     }
     gate.close();
+    // Hors écran (sur le bureau caché, sous le job du relais) : à la sortie, pas d'attente de l'arrêt d'Electron ni de Chromium (desktop.ts).
+    // Posé en dernier, après les autres écouteurs de 'exit' : ils ont déjà écrit leur journal.
+    if (OFFSCREEN && process.platform === 'win32') {
+      process.on('exit', (code) => terminateCurrentProcess(code));
+      // Fermeture normale : l'arrêt d'Electron entre will-quit et 'exit' (fils, processus de Chromium) a duré 20 à 70 s sous
+      // charge, sans rien noter (11/12/2026). Ici, 'exit' est émis tout de suite : les écouteurs écrivent leur journal, le dernier tue le processus.
+      app.once('will-quit', () => process.emit('exit', 0));
+    }
   });
   app.on('window-all-closed', () => app.quit());
 }

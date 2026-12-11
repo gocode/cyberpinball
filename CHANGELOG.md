@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.54 · 2026-12-11
+
+- Essais hors écran plus fiables : le relais vers le bureau caché ne charge plus toute l'application avant de se relancer, et la sortie n'attend plus l'arrêt gracieux de Chromium (aucun changement pour les joueurs).
+- Vidéos du DMD : le diagnostic n'annonce plus qu'une vidéo sera réduite que si Cyber Pinball sait vraiment la lire (H.264 dans un mp4, m4v ou mov, jugé sur le contenu du fichier et non sur son extension). Les wmv, avi, webm, mkv et les mp4 d'un autre codec sont dits « restent telles quelles », avec la marche à suivre : les réencoder à 128 × 32 en gardant le même nom, la même extension et la même durée.
+
 ### 0.2.7-essai.53 · 2026-12-11
 
 - Annonces différées : toute annonce ou tout écran qui s'ouvre seul après un délai (statistiques d'usage, écran du pare-feu après une mise à jour) passe par une seule porte, qui l'attend au repos de la roue (8 s sans entrée), jamais en pleine saisie ; en essai sans opérateur (autopilote) elle est coupée, sauf demandée. Une garde-test refuse tout contournement. Le jeu réel ne change pas.
