@@ -384,6 +384,7 @@ export * from './vr-ecrans';
 export * from './credits';
 export * from './follow';
 export * from './feedback';
+export * from './creator-catalog';
 export * from './feedback-threads';
 export * from './feedback-comments';
 export * from './textedit';

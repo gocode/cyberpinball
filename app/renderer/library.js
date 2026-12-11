@@ -1703,7 +1703,7 @@ function renderEditor(e) {
     value.append(libEl('span', 'caret'));
     if (e.after) value.append(document.createTextNode(e.after));
     panel.append(value);
-    if (e.warning !== undefined) panel.append(libEl('div', 'editor-warning', e.warning));
+    if (e.warning !== undefined) panel.append(libEl('div', `editor-warning${e.hint ? ' editor-hint' : ''}`, e.warning));
   }
   // Résultats à chaque lettre (recherche du Menu système) : entre le texte et les touches, jamais dessus.
   if (e.live) panel.append(renderLiveResults(e.live));

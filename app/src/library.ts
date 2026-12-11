@@ -7,6 +7,7 @@
 
 import { versionChoiceScreen, versionPlanRow } from './version-choice';
 import { createArchiveContent } from './archive-contenu';
+import { CODE_KEYS, codeComplete, codeErase, codeInsert, codePress, codeSet, isCodeSign, newCodeEditor, viewCodeEditor } from './code-editor';
 import type { MenuEntries, MenuField } from './phone-remote';
 import { createPhoneRemoteMenu, remoteBlock } from './phone-remote-menu';
 import { familyScoreboardView, periodLabel, rankingScoreboardView, scopeTabLabel, scoreboardView, scoresSummary } from './scoreboard-menu';
@@ -218,6 +219,7 @@ import { repairMojibake,
   formatNumber,
   companionLabel,
   type CompanionReport,
+  inviteKeyText,
   language,
   activeConfiguration,
   loadCabinetSet,
@@ -1155,7 +1157,7 @@ export function createLibrary(host: LibraryHost) {
   function openPrompt(heading: string, label: string, value: string, done: (value: string | undefined) => void, lead?: string, options?: PromptOptions): void {
     const prefix = options?.prefixes?.length ? { prefixes: options.prefixes, prefixAt: Math.min(options.prefix ?? 0, options.prefixes.length - 1) } : {};
     // Un texte donné à l'ouverture (la lettre tapée qui a ouvert la recherche) : on continue à la suite.
-    const next: Screen = { kind: 'prompt', heading, lead, editor: { kind: 'text', label, value, cursor: 0, shift: false, typed: Boolean(options?.live && value), ...prefix, ...(options?.secret ? { secret: true } : {}) }, done, table: tableOf(screen), ...(options?.onInput ? { onInput: options.onInput } : {}), ...(options?.live ? { live: options.live } : {}) };
+    const next: Screen = { kind: 'prompt', heading, lead, editor: options?.code ? newCodeEditor(label, value) : { kind: 'text', label, value, cursor: 0, shift: false, typed: Boolean(options?.live && value), ...prefix, ...(options?.secret ? { secret: true } : {}) }, done, table: tableOf(screen), ...(options?.onInput ? { onInput: options.onInput } : {}), ...(options?.live ? { live: options.live } : {}) };
     promptSeen.set(next, value);
     go(next);
   }
@@ -3847,8 +3849,13 @@ export function createLibrary(host: LibraryHost) {
 
   function closeEditor(s: EditorScreen, save: boolean): void {
     const e = s.editor;
+    if (save && e?.kind === 'code' && !codeComplete(e)) {
+      e.missing = true;
+      host.broadcast();
+      return;
+    }
     if (s.kind === 'prompt') {
-      const value = e?.kind === 'text' ? prefixedText(shownPrefix(e), e.value) : '';
+      const value = e?.kind === 'text' ? prefixedText(shownPrefix(e), e.value) : e?.kind === 'code' ? e.value : '';
       endPromptInput(s);
       // Validée : le texte, même vide ; annulée : undefined (promptAnswer, textedit.ts).
       s.done(promptAnswer(save, value));
@@ -6537,6 +6544,14 @@ export function createLibrary(host: LibraryHost) {
     const typing = e.kind !== 'choice' && char !== undefined && (!button || ('typed' in e && Boolean(e.typed)) || Boolean(input.shift));
     if (is(KEYS.exit)) return closeEditor(s, false);
     // Ctrl+V : le texte du presse-papiers (un lien de playlist YouTube…), sur une seule ligne.
+    if (e.kind === 'code' && input.control && input.code === 'KeyV') {
+      void Promise.resolve(clipboard.readText()).then((text) => {
+        if (screen !== s || s.editor !== e) return;
+        codeInsert(e, text);
+        host.broadcast();
+      });
+      return;
+    }
     if (e.kind === 'text' && input.control && input.code === 'KeyV') {
       void Promise.resolve(clipboard.readText()).then((text) => {
         const pasted = text.replace(/\s+/g, ' ').trim();
@@ -6569,6 +6584,16 @@ export function createLibrary(host: LibraryHost) {
       // Flippers : toujours la touche précédente ou suivante, même après un texte tapé (flipperMovesKey).
       else if ((is(KEYS.previous) || is(KEYS.next)) && flipperMovesKey(e.typed, input)) moveKeyCursor(e, is(KEYS.previous) ? -1 : 1);
       else if (is(KEYS.confirm)) pressKey(s, e.cursor);
+    } else if (e.kind === 'code') {
+      if (typing && !input.control && isCodeSign(char)) {
+        codeInsert(e, char);
+        e.typed = true;
+      } else if (input.code === 'Backspace') codeErase(e);
+      // Start de la borne sur Entrée : il choisit la touche à l'écran, sauf pour qui tape au clavier.
+      else if (input.code === KEYS.confirm[0] && !e.typed) pressKey(s, e.cursor);
+      else if (input.code === 'Enter' || input.code === 'NumpadEnter') closeEditor(s, true);
+      else if ((is(KEYS.previous) || is(KEYS.next)) && flipperMovesKey(e.typed, input)) e.cursor = (e.cursor + (is(KEYS.previous) ? CODE_KEYS.length - 1 : 1)) % CODE_KEYS.length;
+      else if (is(KEYS.confirm)) pressKey(s, e.cursor);
     } else if (e.kind === 'choice') {
       if (is(KEYS.previous)) e.cursor = (e.cursor - 1 + e.choices.length) % e.choices.length;
       else if (is(KEYS.next)) e.cursor = (e.cursor + 1) % e.choices.length;
@@ -6600,6 +6625,10 @@ export function createLibrary(host: LibraryHost) {
   function pressKey(s: EditorScreen, index: number): void {
     const e = s.editor!;
     if (e.kind === 'choice') return chooseManufacturer(s as Extract<Screen, { kind: 'edit' }>, e.choices[index]!);
+    if (e.kind === 'code') {
+      const then = codePress(e, index);
+      return then ? closeEditor(s, then === 'ok') : undefined;
+    }
     if (e.kind === 'number') {
       e.cursor = index;
       const key = NUMPAD[index]!;
@@ -6691,7 +6720,8 @@ export function createLibrary(host: LibraryHost) {
     const e = s.editor!;
     const clean = cleanInserted(text);
     if (!clean) return;
-    if (e.kind === 'text') {
+    if (e.kind === 'code') codeInsert(e, clean);
+    else if (e.kind === 'text') {
       insertAtCaret(e, clean);
       e.typed = true;
       e.armed = false;
@@ -7064,6 +7094,7 @@ export function createLibrary(host: LibraryHost) {
   }
 
   function viewEditor(e: Editor) {
+    if (e.kind === 'code') return viewCodeEditor(e, keyLabel);
     if (e.kind === 'choice') return { kind: e.kind, label: e.label, keys: e.choices, cursor: e.cursor, value: undefined as string | undefined };
     if (e.kind === 'number') return { kind: e.kind, label: e.label, keys: NUMPAD.map(keyLabel), cursor: e.cursor, value: String(e.value) };
     const upper = e.prefixes ? e.shift : atWordStart(e) !== e.shift;
@@ -7104,6 +7135,7 @@ export function createLibrary(host: LibraryHost) {
     let id = editorIds.get(e);
     if (id === undefined) editorIds.set(e, (id = ++editorCount));
     // Un champ secret (mot de passe du compte) : masqué au téléphone comme il l'est à la borne.
+    if (e.kind === 'code') return { id, kind: 'text', label: e.label, value: e.value && inviteKeyText(e.value) };
     const kind = e.kind === 'text' && e.secret ? 'password' : e.kind;
     return { id, kind, label: e.label, value: e.kind === 'text' ? (shownPrefix(e) ?? '') + e.value : e.typed || String(e.value) };
   }
@@ -7112,7 +7144,8 @@ export function createLibrary(host: LibraryHost) {
   function remoteSet(value: string): void {
     if (!screen || (screen.kind !== 'edit' && screen.kind !== 'prompt') || !screen.editor) return;
     const e = screen.editor;
-    if (e.kind === 'text') {
+    if (e.kind === 'code') codeSet(e, value);
+    else if (e.kind === 'text') {
       // Champ à préfixe : le téléphone montre le préfixe ; ce qui revient est pris sans lui.
       const prefix = shownPrefix(e);
       e.value = prefix && value.startsWith(prefix) ? value.slice(prefix.length) : value;

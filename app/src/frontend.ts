@@ -7,7 +7,7 @@ import { ParentalControl, b2sCacheDir, romAudioDir } from '@cyberpinball/core';
 import * as path from 'node:path';
 import { networkInterfaces } from 'node:os';
 import { firewallStateText, pickLanAddress } from '@cyberpinball/core';
-import { app, BrowserWindow, contentTracing, globalShortcut, ipcMain, net,powerMonitor, screen as electronScreen, session, shell, webContents, type Input, type Rectangle, type WebContents } from 'electron';
+import { app, BrowserWindow, clipboard, contentTracing, globalShortcut, ipcMain, net,powerMonitor, safeStorage, screen as electronScreen, session, shell, webContents, type Input, type Rectangle, type WebContents } from 'electron';
 import { completeFromOrigins, completeVp10Registry, createManagedPort, migrateToManagedVpx, type ManagedHost } from './vpx-gere';
 import {
   repairMojibake,
@@ -615,6 +615,9 @@ import { createInboxMenu, type InboxLink, type InboxThread } from './inbox-menu'
 import { createLocalPlayItem } from './local-play';
 import { createNewsMenu } from './news-menu';
 import { createCatalogueWait } from './catalogue-attente';
+import { createCreatorCatalog } from './creator-catalog';
+import { createCreatorCatalogMenu } from './creator-catalog-menu';
+import { createPasskey } from './creator-passkey';
 import { createSystemSearch } from './system-search-menu';
 import { demoCharter, seedSimulatedFriends, simulatedPlayersWanted, startSimulatedPlayers } from './social-demo';
 import { createDedicatedMenu } from './dedicated-menu';
@@ -4231,12 +4234,54 @@ const newsMenu = player.service('news', () => createNewsMenu({
 }));
 library.provideSystemItem('news', newsMenu.item);
 
+// L'avant-première du Catalogue, pour les créateurs invités (creator-catalog.ts et creator-catalog-menu.ts).
+// Hors écran ou réseau simulé, jamais le vrai service : un essai donne le sien, avec sa clé de signature,
+// par CYBERPINBALL_CATALOGUE_ESSAI (fichier { origin, signPublic }), lu hors écran seulement.
+const catalogTrial = OFFSCREEN && process.env.CYBERPINBALL_CATALOGUE_ESSAI ? (JSON.parse(fs.readFileSync(process.env.CYBERPINBALL_CATALOGUE_ESSAI, 'utf8')) as { origin: string; signPublic: string }) : undefined;
+const creatorCatalog = player.service('creator-catalog', () => createCreatorCatalog({
+  dataDir: player.dir(),
+  key: () => socialNet.state().key,
+  ...(catalogTrial ? { origin: catalogTrial.origin, signKey: catalogTrial.signPublic } : OFFSCREEN || process.env.CYBERPINBALL_RESEAU === 'simule' ? {} : { origin: process.env.CYBERPINBALL_RELAIS ?? RELAY_ORIGIN }),
+  ...(safeStorage.isEncryptionAvailable() ? { seal: { hide: (text: string) => safeStorage.encryptString(text).toString('base64'), show: (sealed: string) => safeStorage.decryptString(Buffer.from(sealed, 'base64')) } } : {}),
+  log: (line) => console.log(line),
+}));
+const creatorCatalogMenu = createCreatorCatalogMenu({
+  library,
+  catalog: creatorCatalog,
+  passkey: (request) => createPasskey(request, {
+    center: () => {
+      const place = playfieldPlace();
+      const r = place ? windowRect(place.zone) : primaryRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    },
+    closed: () => void takeForeground(),
+    log: (line) => console.log(line),
+  }),
+  redraw: () => broadcast(),
+  copy: (text) => void clipboard.writeText(text),
+  saveCodes: (text, nom) => {
+    // Un essai hors écran n'écrit pas dans les Documents du poste.
+    const base = path.join(OFFSCREEN ? player.dir() : app.getPath('documents'), `${t('Cyber Pinball - codes de récupération du compte de créateur')} ${nom.replace(/[^\p{L}\p{N} _-]/gu, '_')}`.trim());
+    // Jamais par-dessus un fichier existant : ce serait perdre les codes d'un autre compte.
+    for (let n = 1; ; n++) {
+      const file = `${base}${n > 1 ? ` (${n})` : ''}.txt`;
+      try {
+        fs.writeFileSync(file, `\uFEFF${text}\r\n`, { encoding: 'utf8', flag: 'wx' });
+        return file;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || n > 99) throw error;
+      }
+    }
+  },
+});
+
 // Le Catalogue des créateurs avant son ouverture : l'écran d'attente, mené par sa nouveauté.
 const catalogueWait = player.service('catalogue-wait', () => createCatalogueWait({
   dataDir: player.dir(),
   library: { openCustom: (build, at) => library.openCustom(build, at) },
   writeToTeam: () => library.hasSystemItem('feedback'),
   openTeam: (back) => library.runSystemItem('feedback', back),
+  preview: creatorCatalogMenu,
   log: (line) => console.log(line),
 }));
 

@@ -1082,6 +1082,10 @@ body.mouse .lib-row.pick:not(.selected):hover {
   color: var(--warning);
 }
 
+.lib-editor .editor-warning.editor-hint {
+  color: var(--ink-muted);
+}
+
 .lib-editor .caret {
   display: inline-block;
   width: 0.5cqmin;
@@ -1196,6 +1200,16 @@ body.mouse .lib-row.pick:not(.selected):hover {
 .editor-choice .key {
   padding: 1.6cqmin 1cqmin;
   text-align: left;
+}
+
+/* Clé d'invitation du Catalogue (code-editor.ts) : ses 32 signes en rangées égales, puis les commandes. */
+.editor-code .keys-grid {
+  grid-template-columns: repeat(8, 1fr);
+}
+
+.editor-code .value {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
 }
 
 .key.on {

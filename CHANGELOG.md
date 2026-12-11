@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.58 · 2026-12-12
+
+- Catalogue des créateurs, avant-première : un créateur invité saisit sa clé d'invitation depuis « Le Catalogue des créateurs » (Nouveautés › Essayer), au clavier à l'écran, en la collant ou depuis son téléphone.
+- L'invité voit le Catalogue avant son ouverture et crée son compte de créateur avec Windows Hello (visage, empreinte ou code PIN), sans mot de passe ; dix codes de récupération lui sont donnés une seule fois.
+
 ### 0.2.7-essai.56 · 2026-12-11
 
 - Navigateur intégré (« Récupérer ») : à l'ouverture, le journal note maintenant ce que Chromium a réellement peint (bandeau et page, séparément), si le compositeur tourne, et ce que Windows montre à cet endroit de l'écran, avec un verdict. Un écran resté noir se diagnostique ainsi sans rien demander au joueur.

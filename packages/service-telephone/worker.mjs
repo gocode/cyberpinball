@@ -55,6 +55,7 @@
 // remplace la constante du même nom. Elle ne se règle que par le déploiement (wrangler.toml ou
 // tableau de bord Cloudflare) : les essais s'en servent pour signer avec une clé de test.
 
+import { creatorCatalogue } from './catalogue.mjs';
 import { COMMENT_COLUMNS, commentThread } from './commentaires.mjs';
 import { aggregateStats, checkBatch, checkLive, checkReleve, countryOf, dashboard, liveBoard, purgeStats, recordBatch, recordLive, releveStatements, RESEAU_BODY_MAX, STATS_BODY_MAX, STATS_LIVE_BODY_MAX } from './statistiques.mjs';
 
@@ -698,6 +699,7 @@ async function forget(request, env, now) {
     ...markSeen(db, pk, t, now),
     db.prepare('UPDATE propositions SET merged_into = NULL WHERE merged_into IN (SELECT id FROM propositions WHERE author = ?1)').bind(pk),
     ...thread.forgotten(db, pk),
+    ...catalogue.forgotten(db, pk),
     db.prepare('DELETE FROM votes WHERE proposition IN (SELECT id FROM propositions WHERE author = ?1)').bind(pk),
     db.prepare('DELETE FROM traductions WHERE proposition IN (SELECT id FROM propositions WHERE author = ?1)').bind(pk),
     db.prepare('DELETE FROM propositions WHERE author = ?1').bind(pk),
@@ -915,11 +917,14 @@ async function adminReply(env, fil, raw, date, now) {
   return refused ?? reply(201, { id, at: now });
 }
 
+/** La clé publique de l'administration : celle du projet, ou celle des essais. */
+const adminKey = (env) => (typeof env.ADMIN_PUBLIC_KEY === 'string' && env.ADMIN_PUBLIC_KEY ? env.ADMIN_PUBLIC_KEY.toLowerCase() : ADMIN_PUBLIC_KEY);
+
 /** Vérifie la signature d'administration (en-têtes X-Retours-Date et X-Retours-Signature) ; rend la raison d'un refus. */
 export async function verifyAdmin(request, env, raw, now) {
   const date = request.headers.get('X-Retours-Date') ?? '';
   const sig = fromB64(request.headers.get('X-Retours-Signature') ?? '', 64);
-  const keyHex = typeof env.ADMIN_PUBLIC_KEY === 'string' && env.ADMIN_PUBLIC_KEY ? env.ADMIN_PUBLIC_KEY.toLowerCase() : ADMIN_PUBLIC_KEY;
+  const keyHex = adminKey(env);
   if (!/^\d{1,16}$/.test(date) || !sig || !HEX64.test(keyHex)) return 'signature';
   const url = new URL(request.url);
   const head = `${ADMIN_PREFIX}${request.method}\n${url.pathname}${url.search}\n${date}\n`;
@@ -1038,6 +1043,8 @@ async function admin(request, env, url, now, ctx) {
     const { results } = await db.prepare(`${SELECT_PROPOSITIONS} ORDER BY n_votes DESC, p.at DESC`).bind('').all();
     return reply(200, { propositions: (await presentAll(db, results, now, { admin: true })).propositions });
   }
+  const creators = await catalogue.admin(env, request.method, route, raw, date, now);
+  if (creators) return creators;
   const talk = await thread.admin(env, request.method, route, raw, date, now, ctx);
   if (talk) return talk;
   const backers = /^propositions\/([A-Za-z0-9_-]{10})\/soutiens$/.exec(route);
@@ -1212,6 +1219,9 @@ const thread = commentThread({
   guessLang, translateLines, fitText, hashOf, LANGS, REPLY_MAX, TRANSLATE_RETRY_MS, PID, HEX64, DAY_MS,
 });
 
+/** Le Catalogue des créateurs (catalogue.mjs) : invitations, comptes, index d'avant-première. */
+const catalogue = creatorCatalogue({ reply, limited, signedRequest, seen, markSeen, writeOnce, fromB64, fromB64u, toB64u, fromHex, ed25519, newId, adminKey, HEX64, LANGS });
+
 /** POST /api/statistiques : le lot d'une borne (statistiques.mjs). Sans signature : aucune clé, aucun identifiant ; limité par adresse. */
 async function receiveStats(request, env, now) {
   if (request.method !== 'POST') return reply(405, { erreur: 'méthode' });
@@ -1259,11 +1269,12 @@ async function receiveLive(request, env, now) {
 /** Les routes des retours (/api/propositions, /api/commentaires, /api/soutiens, /api/votes, /api/rapports, /api/admin/…) ; undefined pour les autres. */
 async function retours(request, env, url, now, ctx) {
   const path = url.pathname;
-  const known = path === '/api/propositions' || path === '/api/soutiens' || path === '/api/commentaires' || path === '/api/noms' || path === '/api/votes' || path === '/api/oubli' || path === '/api/rapports' || path === '/api/fils' || path === '/api/nouveautes' || path === '/api/fiches' || path === '/api/statistiques' || path === '/api/presence' || path.startsWith('/api/admin/');
+  const known = path === '/api/propositions' || path === '/api/soutiens' || path === '/api/commentaires' || path === '/api/noms' || path === '/api/votes' || path === '/api/oubli' || path === '/api/rapports' || path === '/api/fils' || path === '/api/nouveautes' || path === '/api/fiches' || path === '/api/statistiques' || path === '/api/presence' || path.startsWith('/api/catalogue/') || path.startsWith('/api/admin/');
   if (!known) return undefined;
   if (!env.RETOURS) return reply(503, { erreur: 'indisponible' });
   try {
     if (path.startsWith('/api/admin/')) return await admin(request, env, url, now, ctx);
+    if (path.startsWith('/api/catalogue/')) return await catalogue.routes(request, env, url, now);
     if (path === '/api/statistiques') return await receiveStats(request, env, now);
     if (path === '/api/presence') return await receiveLive(request, env, now);
     if (path === '/api/nouveautes') {

@@ -1,0 +1,257 @@
+// L'avant-première du Catalogue des créateurs vue de la borne (phase 0) :
+// ouvrir ce PC avec une clé d'invitation, lire le sommaire signé réservé aux invités, créer
+// son compte de créateur. Tout ce qui vient du service et qui compte (l'invitation, le sommaire) est
+// signé par l'équipe et revérifié à chaque lecture, depuis le fichier comme depuis le réseau.
+// La clé saisie ne quitte pas la borne : seule son empreinte part, et elle n'est pas gardée.
+//
+// <données>\catalogue-avant-premiere.json ; « catalogue.json », lui, garde le souhait d'être prévenu.
+
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import {
+  CREATOR_TERMS_VERSION,
+  createRecoveryCodes,
+  fetchTextPatiently,
+  FEEDBACK_KEYS,
+  inviteKeyDigest,
+  language,
+  normalizeInviteKey,
+  parseCatalogAccess,
+  readPreviewIndex,
+  recoveryCodeDigest,
+  signCatalog,
+  writeFileAtomic,
+  type CatalogAccess,
+  type CatalogIndex,
+  type CatalogOp,
+  type PasskeyRegistration,
+  type PlayerKey,
+  type SignedBody,
+} from '@cyberpinball/core';
+
+export const CREATOR_CATALOG_FILE = 'catalogue-avant-premiere.json';
+/** Sans un octet pendant ce délai, la demande s'arrête ; une lecture lente mais vivante va au bout. */
+const IDLE_MS = 15_000;
+
+export type CatalogRefusal =
+  /** Service injoignable, ou pas encore à jour. */
+  | 'offline'
+  /** Clé mal formée ou inconnue. */
+  | 'key'
+  | 'revoked'
+  | 'expired'
+  /** Déjà ouverte sur autant de PC qu'elle le permet. */
+  | 'pcs'
+  /** Nom de créateur déjà pris. */
+  | 'name'
+  /** Un compte existe déjà pour cette invitation ou ce joueur. */
+  | 'account'
+  /** Clé d'accès refusée par le service. */
+  | 'passkey'
+  | 'refused';
+
+export type CatalogResult<T = object> = ({ ok: true } & T) | { ok: false; why: CatalogRefusal };
+
+/** Ce que la clé d'accès doit signer : le défi du service, et le site auquel elle restera liée. */
+export interface PasskeyRequest {
+  defi: string;
+  domaine: string;
+  nom: string;
+}
+
+export interface CreatorCatalogOptions {
+  dataDir: string;
+  key(): PlayerKey | undefined;
+  /** Le service ; undefined : réseau simulé ou coupé, tout répond « injoignable ». */
+  origin?: string;
+  /** Clé publique de l'équipe ; une autre seulement pour les essais. */
+  signKey?: string;
+  /** Chiffre et relit les codes gardés en attendant que le joueur les note (safeStorage de Windows). */
+  seal?: { hide(text: string): string; show(sealed: string): string };
+  log(line: string): void;
+}
+
+interface Saved {
+  v: 1;
+  /** Clé publique du joueur pour qui ce PC est ouvert : un autre compte repris ici n'en hérite pas. */
+  pk: string;
+  access: { invitation: { pc: number; doc: SignedBody }; compte?: CatalogAccess['compte'] };
+  index?: SignedBody;
+  /**
+   * Compte demandé, codes pas encore notés par le joueur. Écrit avant l'envoi : ni une réponse perdue ni un
+   * arrêt ne fait perdre les codes. La même demande se renvoie telle quelle jusqu'à une réponse (le service la
+   * reconnaît à sa clé d'accès et à ses codes) ; `created` : il a répondu oui.
+   */
+  pending?: { nom: string; cred: PasskeyRegistration; codes: string; created?: boolean };
+}
+
+const REASONS: Record<string, CatalogRefusal> = { cle: 'key', revoquee: 'revoked', expiree: 'expired', pc: 'pcs', nom: 'name', compte: 'account', 'cle-acces': 'passkey' };
+
+export function createCreatorCatalog(opts: CreatorCatalogOptions) {
+  const file = path.join(opts.dataDir, CREATOR_CATALOG_FILE);
+  const signKey = opts.signKey ?? FEEDBACK_KEYS.sign;
+  let saved: Saved | undefined = load();
+  let lastT = 0;
+
+  function load(): Saved | undefined {
+    try {
+      const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as Saved;
+      return raw?.v === 1 && typeof raw.pk === 'string' && raw.access ? raw : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  function keep(next: Saved | undefined): void {
+    saved = next;
+    try {
+      if (next) writeFileAtomic(file, `${JSON.stringify(next, null, 2)}\n`);
+      else fs.rmSync(file, { force: true });
+    } catch (error) {
+      opts.log(`Catalogue : avant-première non enregistrée (${(error as Error).message}).`); // i18n-ignore : journal
+    }
+  }
+
+  /** L'invitation de ce PC, sa signature revérifiée ; undefined : pas invité. */
+  function access(): CatalogAccess | undefined {
+    return saved && saved.pk === opts.key()?.publicKey ? parseCatalogAccess(saved.access, signKey) : undefined;
+  }
+
+  function index(): CatalogIndex | undefined {
+    return access() && saved?.index ? readPreviewIndex(saved.index, signKey) : undefined;
+  }
+
+  async function call(route: string, op: CatalogOp): Promise<{ status: number; json: Record<string, unknown> } | undefined> {
+    const key = opts.key();
+    if (!key || !opts.origin) return undefined;
+    lastT = Math.max(Date.now(), lastT + 1);
+    try {
+      // Un seul essai : la signature ne sert qu'une fois (anti-rejeu).
+      const res = await fetchTextPatiently(`${opts.origin.replace(/\/+$/, '')}/api/catalogue/${route}`, {
+        attempts: 1,
+        idleMs: IDLE_MS,
+        init: { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(signCatalog(key, op, lastT)) },
+      });
+      let json: unknown;
+      try {
+        json = JSON.parse(res.text);
+      } catch {
+        json = {};
+      }
+      return { status: res.status, json: json && typeof json === 'object' ? (json as Record<string, unknown>) : {} };
+    } catch (error) {
+      opts.log(`Catalogue : service injoignable (${(error as Error).message}).`); // i18n-ignore : journal
+      return undefined;
+    }
+  }
+
+  function refusal(r: { status: number; json: Record<string, unknown> } | undefined): { ok: false; why: CatalogRefusal } {
+    const word = typeof r?.json.erreur === 'string' ? r.json.erreur : '';
+    const why = !r || r.status >= 500 || r.status === 429 || (r.status === 404 && word !== 'cle') ? 'offline' : (REASONS[word] ?? 'refused');
+    if (r) opts.log(`Catalogue : refusé par le service (HTTP ${r.status} ${word}).`); // i18n-ignore : journal
+    return { ok: false, why };
+  }
+
+  /** Garde une réponse du service ; faux si l'invitation n'est pas signée par l'équipe. */
+  function accept(json: Record<string, unknown>): boolean {
+    const got = parseCatalogAccess(json, signKey);
+    const pk = opts.key()?.publicKey;
+    if (!got || !pk) return false;
+    const known = index();
+    const fresh = readPreviewIndex(json.index, signKey);
+    // Un sommaire plus ancien que celui de la borne est laissé : il ferait réapparaître ce qui a été retiré.
+    const doc = fresh && fresh.numero >= (known?.numero ?? 0) ? (json.index as SignedBody) : known ? saved?.index : undefined;
+    keep({ v: 1, pk, access: { invitation: { pc: got.pc, doc: got.doc }, ...(got.compte ? { compte: got.compte } : {}) }, ...(doc ? { index: { b: doc.b, s: doc.s } } : {}), ...(saved?.pk === pk && saved.pending ? { pending: saved.pending } : {}) });
+    return true;
+  }
+
+  /** Ouvre ce PC avec la clé saisie, puis lit le sommaire. */
+  async function activate(typed: string): Promise<CatalogResult> {
+    const key = normalizeInviteKey(typed);
+    if (!key) return { ok: false, why: 'key' };
+    const r = await call('invitation', { op: 'cat-activer', cle: inviteKeyDigest(key) });
+    if (r?.status !== 200) return refusal(r);
+    if (!accept(r.json)) return { ok: false, why: 'refused' };
+    await refresh();
+    return { ok: true };
+  }
+
+  /**
+   * Relit l'invitation et le sommaire. Une invitation révoquée, ou inconnue du service, referme ce PC ;
+   * sans réseau, la borne garde ce qu'elle a déjà.
+   */
+  async function refresh(): Promise<CatalogResult> {
+    if (!access()) return { ok: false, why: 'key' };
+    const r = await call('avant-premiere', { op: 'cat-etat', n: index()?.numero ?? 0 });
+    if (r?.status === 200) return accept(r.json) ? { ok: true } : { ok: false, why: 'refused' };
+    const no = refusal(r);
+    if ((r?.status === 410 && no.why === 'revoked') || (r?.status === 403 && r.json.erreur === 'invitation')) {
+      keep(undefined);
+      return { ok: false, why: 'revoked' };
+    }
+    return no;
+  }
+
+  /**
+   * Crée le compte de créateur : le défi du service, la clé d'accès (`passkey` : Windows Hello ; undefined
+   * si le joueur renonce), puis l'envoi. Rend les codes de récupération, gardés jusqu'à codesKept().
+   */
+  async function createAccount(nom: string, passkey: (request: PasskeyRequest) => Promise<PasskeyRegistration | undefined>): Promise<CatalogResult<{ codes: string[] }> | { ok: false; why: 'cancelled' }> {
+    const asked = await call('compte/defi', { op: 'cat-defi' });
+    if (asked?.status !== 200 || typeof asked.json.defi !== 'string' || typeof asked.json.domaine !== 'string') return refusal(asked);
+    const cred = await passkey({ defi: asked.json.defi, domaine: asked.json.domaine, nom });
+    if (!cred) return { ok: false, why: 'cancelled' };
+    if (!saved) return { ok: false, why: 'revoked' };
+    const codes = createRecoveryCodes();
+    keep({ ...saved, pending: { nom, cred, codes: (opts.seal?.hide ?? String)(codes.join(' ')) } });
+    return resumeAccount();
+  }
+
+  /** Les codes d'un compte créé, tant que le joueur n'a pas dit les avoir gardés. */
+  function pendingCodes(): string[] | undefined {
+    const pending = access() && saved?.pending;
+    if (!pending) return undefined;
+    try {
+      return (opts.seal?.show ?? String)(pending.codes).split(' ');
+    } catch (error) {
+      opts.log(`Catalogue : codes illisibles (${(error as Error).message}).`); // i18n-ignore : journal
+      return undefined;
+    }
+  }
+
+  /** Où en est la création du compte : envoi à reprendre, ou codes à montrer. */
+  function pending(): 'send' | 'codes' | undefined {
+    if (!access() || !saved?.pending) return undefined;
+    return saved.pending.created ? (pendingCodes() ? 'codes' : undefined) : 'send';
+  }
+
+  /** Envoie, ou renvoie, la demande en attente. Sans réponse claire du service, elle reste à reprendre. */
+  async function resumeAccount(): Promise<CatalogResult<{ codes: string[] }>> {
+    const asked = saved?.pending;
+    const codes = pendingCodes();
+    if (!asked || !codes) {
+      if (saved) keep({ ...saved, pending: undefined });
+      return { ok: false, why: 'refused' };
+    }
+    const send = () => call('compte', { op: 'cat-compte', nom: asked.nom, lang: language(), cred: asked.cred, codes: codes.map(recoveryCodeDigest), conditions: CREATOR_TERMS_VERSION });
+    const unclear = (r: Awaited<ReturnType<typeof send>>) => !r || r.status >= 500 || r.status === 429;
+    let r = await send();
+    if (unclear(r)) r = await send();
+    if (r?.status === 201) {
+      if (saved) keep({ ...saved, pending: { ...asked, created: true } });
+      if (!accept(r.json)) await refresh();
+      return { ok: true, codes };
+    }
+    if (!unclear(r) && saved) keep({ ...saved, pending: undefined });
+    return refusal(r);
+  }
+
+  /** Le joueur a gardé ses codes : la borne les oublie. */
+  function codesKept(): void {
+    if (saved) keep({ ...saved, pending: undefined });
+  }
+
+  return { access, index, activate, refresh, createAccount, resumeAccount, pending, pendingCodes, codesKept };
+}
+
+export type CreatorCatalog = ReturnType<typeof createCreatorCatalog>;
