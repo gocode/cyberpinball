@@ -263,6 +263,7 @@ export * from './parental';
 export * from './pin-refusal';
 export * from './health';
 export * from './techsheet';
+export * from './paint-probe';
 export * from './update';
 export * from './changelog';
 export * from './updaterelay';

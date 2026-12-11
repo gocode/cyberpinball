@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.56 · 2026-12-11
+
+- Built-in browser ("Get"): when it opens, the log now records what Chromium actually painted (banner and page, separately), whether the compositor is running, and what Windows shows at that spot on the screen, with a verdict. A screen that stays black can now be diagnosed without asking the player anything.
+- The log also records once the display engine (Electron and Chromium versions, active switches, screens) and the graphics acceleration status.
+- Tech sheet and report: recognized overlay and capture software (RivaTuner, NVIDIA, Discord, Steam, OBS…), antivirus or overlay libraries hooked into Cyber Pinball, HDR per screen, windowed-game optimizations, graphics card chosen for Cyber Pinball, compatibility settings, exploit protection, display engine. Windows is still not queried for the antivirus list.
+
 ### 0.2.7-essai.55 · 2026-12-11
 
 - Black B2S backglass on tables that create the server again (Wizard of Oz, Original 2018): when VPX writes "multiple B2S server are created" in its log, the diagnosis has VPX play a copy of the script where each `Set Controller = CreateObject("B2S.Server")` returns the server controller.vbs already created, instead of opening a second one. The table itself is not modified.

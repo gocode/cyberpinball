@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.56 · 2026-12-11
+
+- Navigateur intégré (« Récupérer ») : à l'ouverture, le journal note maintenant ce que Chromium a réellement peint (bandeau et page, séparément), si le compositeur tourne, et ce que Windows montre à cet endroit de l'écran, avec un verdict. Un écran resté noir se diagnostique ainsi sans rien demander au joueur.
+- Le journal relève aussi, une fois, le moteur d'affichage (versions d'Electron et de Chromium, commutateurs actifs, écrans) et l'état de l'accélération graphique.
+- Fiche technique et rapport : surcouches et logiciels de capture reconnus (RivaTuner, NVIDIA, Discord, Steam, OBS…), bibliothèques d'un antivirus ou d'une surcouche accrochées à Cyber Pinball, HDR par écran, optimisations pour les jeux fenêtrés, carte graphique choisie pour Cyber Pinball, réglages de compatibilité, protection contre les exploits, moteur d'affichage. Windows n'est toujours pas interrogé sur la liste des antivirus.
+
 ### 0.2.7-essai.55 · 2026-12-11
 
 - Fronton B2S noir sur les tables qui recréent le serveur (Wizard of Oz, Original 2018) : quand VPX écrit « multiple B2S server are created » dans son journal, le diagnostic fait jouer à VPX une copie du script où chaque `Set Controller = CreateObject("B2S.Server")` rend le serveur déjà créé par controller.vbs, au lieu d'en ouvrir un second. La table n'est pas modifiée.
