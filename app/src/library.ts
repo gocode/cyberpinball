@@ -118,6 +118,7 @@ import { repairMojibake,
   readInfo,
   readDmdPlaces,
   setTableSource,
+  withMenuFacts,
   setPartSources,
   partSourcesFrom,
   classifyFile,
@@ -363,6 +364,7 @@ import { analyseDressing } from './fulldmd';
 import { createMediaSites, jobKey } from './media-sites';
 import { createMediaImport } from './media-import';
 import { createInstallationImport } from './installation-import';
+import { menuFactsFor } from './menu-versions';
 import { createPopperCollections } from './popper-collections-menu';
 import { createTableCleanup } from './table-cleanup';
 import { createFuturePinballUi } from './futurepinball-ui';
@@ -1505,6 +1507,13 @@ export function createLibrary(host: LibraryHost) {
     refresh: (force) => refreshVps(force),
     changed: () => host.broadcast(),
     log: (line) => console.log(line),
+    saveInfo: (table, change) => {
+      const file = infoFileFor(table, tablesDir());
+      const next = change(readInfo(file));
+      applyOps([{ op: 'write', path: file, content: JSON.stringify(next, null, 2) + '\n' }], { trashDir: trashDirFor(layout()!.trash, 'Remplacé à l’import') }); // i18n-ignore : nom de dossier
+      table.info = next;
+      return next;
+    },
   });
   const tableUpdatesUi = tableUpdates.screens({
     show: (build, at) => openCustom(build, at),
@@ -3127,7 +3136,8 @@ export function createLibrary(host: LibraryHost) {
       ...((): SheetAction[] => {
         const update = guest ? undefined : tableUpdates.forTable(table);
         return update
-          ? [{ label: t('Mise à jour disponible'), detail: t('{version} : {reason}', { version: vpsVersionLabel(update.latest), reason: update.reason }), tone: 'info', ...(tableUpdates.isNew(table) && { attention: true }), icon: 'upgrade', door: 'sheet.manage', run: () => tableUpdatesUi.openFor(table, () => openSheet(table)) }]
+          ? [{ label: t('Mise à jour disponible'), detail: t('{version} : {reason}', { version: vpsVersionLabel(update.latest), reason: update.reason }), tone: 'info', ...(tableUpdates.isNew(table) && { attention: true }), icon: 'upgrade', door: 'sheet.manage', run: () => tableUpdatesUi.openFor(table, () => openSheet(table)) },
+            { label: t('J’ai cette version'), detail: t('Ta table est déjà à jour : elle sort de la liste des mises à jour jusqu’à une version plus récente'), icon: 'check', door: 'sheet.manage', run: () => (tableUpdates.markTableCurrent(table), openSheet(table)) }]
           : [];
       })(),
       // « Jouer ensemble… » regroupe ami et partie en direct (table-social.ts) ; sans lui, les deux entrées d'avant.
@@ -6110,6 +6120,24 @@ export function createLibrary(host: LibraryHost) {
       }
       void cleanupImportStaging(prepared.staging, path.join(host.dataDir, 'staging'));
       reloadTables(checked[0]);
+      // La version et le jeu VPS que le menu d'origine notait (Popper : GAMEVER, WEBGameID, CUSTOM3, issue 19) : la version
+      // déclarée passe avant celle du .vpx, que les auteurs oublient de changer ; le jeu VPS n'est repris que s'il existe dans la base.
+      let wroteFacts = false;
+      for (const pt of plan.tables) {
+        for (const step of pt.steps.filter((st) => st.kind === 'table' && /\.vpx$/i.test(st.to))) {
+          const facts = menuFactsFor(step.from);
+          const entry = facts && find(step.to);
+          if (!facts || !entry) continue;
+          const known = facts.vpsId && vpsCached()?.games.some((g) => g.id === facts.vpsId);
+          const infoFile = infoFileFor(entry, tablesDir());
+          const before = readInfo(infoFile);
+          const next = withMenuFacts(before, { version: facts.version, vpsId: known ? facts.vpsId : undefined });
+          if (next === before) continue;
+          applyOps([{ op: 'write', path: infoFile, content: JSON.stringify(next, null, 2) + '\n' }], { trashDir });
+          wroteFacts = true;
+        }
+      }
+      if (wroteFacts) reloadTables(checked[0]);
       // Les réparations des PuP-Packs que le menu fait avant chaque partie (PUP_PLAY_REPAIRS), faites
       // dès l'installation : pack renommé et lancé, option, images nommées comme des vidéos…
       const borne = pupCabinet(loadCabinet(host.dataDir));

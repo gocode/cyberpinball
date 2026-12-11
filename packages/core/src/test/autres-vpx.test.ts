@@ -322,6 +322,32 @@ test('PinUP Popper d’origine : deux émulateurs dans le même dossier, chacun 
   assert.equal(exeOf('Sur le disque seulement'), path.join(vpx, 'VPinballX64.exe'));
 });
 
+test('import depuis Popper : la version (GAMEVER) et le jeu VPS (WEBGameID, CUSTOM3) sont lus, seulement s’ils sont valables', () => {
+  const root = tmp();
+  const vp = path.join(root, 'vPinball');
+  const vpx = path.join(vp, 'VisualPinball');
+  const tables = path.join(vpx, 'Tables');
+  write(path.join(vpx, 'VPinballX64.exe'), fakeExe('10.8.0.2058'));
+  for (const name of ['Sorcerer', 'Sans version', 'Version libre', 'Identifiant numérique']) write(path.join(tables, name, `${name}.vpx`));
+  const db = new DatabaseSync(write(path.join(vp, 'PinUPSystem', 'PUPDatabase.db'), ''));
+  db.exec('create table Emulators (EMUID integer, EmuName text, DirGames text, DirMedia text, DirRoms text, EmuLaunchDir text, GamesExt text, LaunchScript text)');
+  db.exec('create table Games (GameID integer, EMUID integer, GameName text, GameFileName text, ROM text, ALTEXE text, GAMEVER text, WEBGameID text, CUSTOM3 text)');
+  db.prepare('insert into Emulators values (1, ?, ?, ?, ?, ?, ?, ?)').run('Visual Pinball X', tables, path.join(vp, 'POPMedia'), '', vpx, 'vpx', POPPER_SCRIPT('VPinballX64.exe'));
+  const game = db.prepare('insert into Games values (?, 1, ?, ?, null, null, ?, ?, ?)');
+  game.run(1, 'Sorcerer', 'Sorcerer\\Sorcerer.vpx', ' 4.0.4 ', 'BunvWvh9', null);
+  game.run(2, 'Sans version', 'Sans version\\Sans version.vpx', '', null, 'aT_GONvw');
+  game.run(3, 'Version libre', 'Version libre\\Version libre.vpx', 'ma version perso', null, null);
+  game.run(4, 'Identifiant numérique', 'Identifiant numérique\\Identifiant numérique.vpx', 'v1.2', '123456', null);
+  db.close();
+
+  const list = listInstallationTables(findInstallation(tables)!);
+  const of = (title: string) => list.find((x) => x.title === title)!;
+  assert.deepEqual([of('Sorcerer').version, of('Sorcerer').vpsId], ['4.0.4', 'BunvWvh9'], 'GAMEVER et WEBGameID');
+  assert.deepEqual([of('Sans version').version, of('Sans version').vpsId], [undefined, 'aT_GONvw'], 'CUSTOM3 si WEBGameID est vide');
+  assert.equal(of('Version libre').version, undefined, 'une version que compareVersions ne lit pas n’est pas gardée');
+  assert.deepEqual([of('Identifiant numérique').version, of('Identifiant numérique').vpsId], ['v1.2', undefined], 'un identifiant numérique (IPDB) n’est pas un jeu VPS');
+});
+
 test('script de lancement de Popper : l’exécutable lancé sans ALTEXE', () => {
   assert.equal(popperScriptExe(POPPER_SCRIPT('VPinballX107_64bit.exe')), 'VPinballX107_64bit.exe');
   assert.equal(popperScriptExe('set "VPXEXE=VPinballX_GL64"'), 'VPinballX_GL64.exe');
@@ -337,7 +363,8 @@ test('lecture de la base de Popper : chaque colonne lue existe dans un vrai PUPD
   // place, il laissait toutes les tables de Popper sans VPX connu, donc sans cadrage d'origine repris.
   const real = {
     Emulators: 'EMUID, EmuName, Description, DirGames, DirMedia, EmuDisplay, Visible, DirRoms, EmuLaunchDir, HideScreens, GamesExt, ImageExt, VideoExt, EscapeKeyCode, LaunchScript, PostScript, KeepDisplays, ProcessName, WinTitle, SkipScan, emuVolume, DirGamesShare, DirRomsShare, DirMediaShare, CanPause, CoreFile, HelpScript, AutoScanStartup, IgnoreFileScan, SafeLaunch, SafeReturn',
-    Games: 'GameID, EMUID, GameName, GameFileName, ROM, ALTEXE',
+    // GAMEVER, WEBGameID et CUSTOM3 : les colonnes que le joueur de l'issue 19 cite (VPin Studio y garde la version et le jeu VPS).
+    Games: 'GameID, EMUID, GameName, GameFileName, ROM, ALTEXE, GAMEVER, WEBGameID, CUSTOM1, CUSTOM2, CUSTOM3',
   };
   const has = (table: keyof typeof real, column: string) => real[table].split(', ').some((c) => c.toLowerCase() === column.toLowerCase());
   for (const c of POPPER_EMULATOR_COLUMNS) assert.ok(has('Emulators', c), `Emulators.${c}`);

@@ -21,6 +21,7 @@ import {
   type InstallationTable,
   type TableEntry,
 } from '@cyberpinball/core';
+import { rememberMenuFacts } from './menu-versions';
 import type { Action, Built, Row } from './library';
 import { onGesture } from './gesture-flash';
 import { installationHints } from './installation-hints';
@@ -166,6 +167,7 @@ export function createInstallationImport(host: InstallationImportHost) {
       tone: chosen.length ? 'ok' : undefined,
       run: () => {
         if (!chosen.length) return redraw();
+        rememberMenuFacts(chosen);
         host.install(
           chosen.map((c) => c.vpx),
           () => openTables(l.layout),

@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.46 · 2026-12-11
+
+- Mises à jour des tables : après un import depuis PinUP Popper ou VPin Studio, la version que ton menu avait notée (GAMEVER) est reprise et passe avant celle écrite dans le .vpx, que les auteurs oublient de changer : fini les fausses mises à jour en rafale. Le jeu VPS noté par le menu (WEBGameID ou CUSTOM3) relie aussi la table à la base VPS.
+- Nouvelle entrée « J'ai cette version » (fiche de la table et écran de mise à jour) et « Tout marquer à jour » (liste « Mises à jour des tables », avec confirmation) : la table sort de la liste jusqu'à une version VPS plus récente.
+
 ### 0.2.7-essai.45 · 2026-12-11
 
 - Les listes de lecture de PinUP Popper deviennent des collections : en reprenant des tables depuis Popper, « Créer aussi les collections de ses listes » (oui par défaut) crée, après l'installation, une collection par liste dont une table est reprise, sous le même nom, avec les tables de la liste déjà dans la borne dans l'ordre de Popper ; une collection du même nom est complétée, jamais écrasée.

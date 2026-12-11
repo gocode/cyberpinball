@@ -1762,17 +1762,19 @@ export interface TableUpdate {
  * notée à l'installation, ou recréation reconnue d'après l'auteur et la version écrits
  * dans la table) a une version plus récente, ou a été mis à jour depuis.
  */
-export function tableUpdate(vps: VpsDb, from: { source?: TableSource; vpsGameId?: string; tableFileId?: string; version?: string }): TableUpdate | undefined {
+export function tableUpdate(vps: VpsDb, from: { source?: TableSource; vpsGameId?: string; tableFileId?: string; version?: string; declared?: { version?: string; updatedAt?: number } }): TableUpdate | undefined {
   const gameId = from.source?.vpsGameId ?? from.vpsGameId;
   const fileId = from.source?.vpsFileId ?? from.tableFileId;
   const game = gameId ? vps.games.find((g) => g.id === gameId) : undefined;
   const latest = game && fileId ? (game.tableFiles ?? []).find((f) => f.id === fileId) : undefined;
   if (!game || !latest) return undefined;
-  const version = from.source?.version ?? from.version;
+  // Ce que le joueur ou son menu déclare (table-declared.ts) passe avant la provenance et avant la version du .vpx.
+  const version = from.declared?.version ?? from.source?.version ?? from.version;
+  const installedAt = from.declared ? from.declared.updatedAt : from.source?.updatedAt;
   const cmp = version && latest.version ? compareVersions(latest.version, version) : Number.NaN;
-  if (cmp > 0) return { game, installed: { version, updatedAt: from.source?.updatedAt }, latest, reason: t('version {from} → {to}', { from: version ?? '', to: latest.version ?? '' }) };
-  if (Number.isNaN(cmp) && from.source?.updatedAt && latest.updatedAt && latest.updatedAt > from.source.updatedAt) {
-    return { game, installed: { version, updatedAt: from.source.updatedAt }, latest, reason: t('mise à jour chez VPS le {date}', { date: formatDay(latest.updatedAt) }) };
+  if (cmp > 0) return { game, installed: { version, updatedAt: installedAt }, latest, reason: t('version {from} → {to}', { from: version ?? '', to: latest.version ?? '' }) };
+  if (Number.isNaN(cmp) && installedAt && latest.updatedAt && latest.updatedAt > installedAt) {
+    return { game, installed: { version, updatedAt: installedAt }, latest, reason: t('mise à jour chez VPS le {date}', { date: formatDay(latest.updatedAt) }) };
   }
   return undefined;
 }
