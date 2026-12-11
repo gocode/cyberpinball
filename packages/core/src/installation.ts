@@ -25,6 +25,7 @@ import { PUP_FOLDER } from './pupdisabled';
 import { formatList, t } from './i18n';
 import { mediaGameNames, scanInstallation, type IncomingMedia } from './mediaimport';
 import { historicAlias, parseAliases, type AliasLine } from './romalias';
+import { romAncestors } from './romfamily';
 import { isRomZip } from './romzip';
 import { nameKey } from './tablefiles';
 import { distinctGames, identityOfName, identityOfNames, type GameIdentity } from './tableversions';
@@ -611,6 +612,15 @@ export function tableCompanions(vpx: string, layout: InstallationLayout, facts?:
     const aliased = !own && real ? findRom(layout.romDirs, real) : undefined;
     const loaded = aliased ? real! : rom;
     add(own ?? aliased, 'rom', aliased ? { alias: rom, rom: real! } : undefined);
+    // A clone holds only the chips that differ from its parent: the parent (and its own) come with it,
+    // or the report says it is missing (PinMAME does not start a clone without its parent).
+    if (own ?? aliased) {
+      for (const parent of romAncestors(loaded)) {
+        const found = findRom(layout.romDirs, parent);
+        if (found) add(found, 'rom');
+        else if (!(home && hasRomIn(home.dir, [parent]))) missing.push(t('ROM parente « {parent} » ({rom} en est un clone)', { parent, rom: loaded }));
+      }
+    }
     // Save, colours and sounds are stored under the name of the loaded game.
     const names = unique([loaded, rom]);
     add(names.flatMap((n) => layout.nvramDirs.map((d) => fileIn(d, `${n}.nv`))).find(Boolean), 'nvram');
@@ -900,7 +910,7 @@ function companionsOf(sources: ImportSource[], facts: (vpx: string) => Companion
         kept.push(c);
       }
       report.found = kept;
-      if (report.found.length || report.missing.length) reports.push(report);
+      if (report.found.length || report.missing.length || report.romAliases?.length) reports.push(report);
     }
   }
   return { sources: [...result.map((s) => (fromInstallation.has(s) ? { ...s, link: true } : s)), ...extra], reports };

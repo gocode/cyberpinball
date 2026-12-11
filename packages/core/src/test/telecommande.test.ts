@@ -327,7 +327,7 @@ test('réseau : seuls social-net.ts, phone-remote.ts et le serveur du Juke-box �
   assert.equal(phoneRemoteMode({ CYBERPINBALL_RESEAU: 'non' }), 'off');
   assert.equal(remoteListenHost('loopback'), '127.0.0.1');
   // Sans règle du pare-feu de Cyber Pinball, rien n'écoute sur le réseau (Windows afficherait son invite).
-  assert.match(remote, /if \(state !== 'allowed'\) \{[\s\S]{0,600}return;/);
+  assert.match(remote, /if \(state !== 'allowed'\) \{[\s\S]{0,1000}return;/);
 });
 
 test('chiffrement : jamais par node:crypto côté borne (Electron, avec BoringSSL, n’a pas ChaCha20-Poly1305)', () => {

@@ -7,6 +7,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { historicAlias, loadedRoms, neighbourRom, parseAliases, romFamilyOf, withAlias, withoutAlias } from '../romalias';
+import { missingAncestors, parentRomOf, romAncestors } from '../romfamily';
 import { HISTORIC_ROM_ALIASES } from '../vpmalias';
 
 test('révision voisine : même famille, même sorte de révision d’abord, la plus récente', () => {
@@ -58,4 +59,15 @@ test('jeu chargé : l’alias de la table remplace le nom demandé (mémoire, ca
   assert.match(read('app/src/table-double.ts'), /const roms = loadedRoms\(table\.folder, opts\.romsOf\?\.\(table\) \?\? \[\]\);/);
   assert.match(read('app/src/ball-count.ts'), /const roms = loadedRoms\(table\.folder, opts\.romsOf\?\.\(table\) \?\? \[\]\);/);
   assert.match(read('app/src/frontend.ts'), /readHostSettings\(\{ folder: table\.folder, roms: loadedRoms\(table\.folder, romsOf\(table\)\)/);
+});
+
+test('familles de ROM : un clone connaît son parent, et le parent de son parent', () => {
+  assert.equal(parentRomOf('xsandosa'), 'xsandos');
+  assert.equal(parentRomOf('XSandosA'), 'xsandos', 'sans casse');
+  assert.equal(parentRomOf('xsandos'), undefined, 'un parent n’a pas de parent');
+  for (const clone of ['tz_94h', 'mm_109c', 'jd_l1', 'hook_501', 'radcl_l1c', 'afm_113b']) assert.ok(romAncestors(clone).length > 0, clone);
+  assert.deepEqual(romAncestors('radcl_l1c'), ['radcl_l1']);
+  assert.deepEqual(romAncestors('introuvable_zz'), []);
+  assert.deepEqual(missingAncestors('xsandosa', () => false), ['xsandos']);
+  assert.deepEqual(missingAncestors('xsandosa', (a) => a === 'xsandos'), []);
 });

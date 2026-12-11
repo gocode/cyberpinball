@@ -2064,6 +2064,7 @@ export function createLibrary(host: LibraryHost) {
         remote: host.phoneRemote,
         library: { openCustom: (build, at) => openCustom(build, at), openSystem: () => openSystem(), showing: (build) => screen?.kind === 'custom' && screen.build === build },
         upload: () => host.phoneUpload?.(),
+        ...(host.openFirewall ? { openFirewall: (back: () => void) => host.openFirewall!(back) } : {}),
       })
     : undefined;
   if (remoteMenu) provideSystemItem('phone-remote', remoteMenu.item);

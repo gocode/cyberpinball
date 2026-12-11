@@ -15,6 +15,8 @@ export const messages: Record<string, string> = {
   'Indisponible : réseau coupé sur cette borne (CYBERPINBALL_RESEAU)': 'Unavailable: network turned off on this cabinet (CYBERPINBALL_RESEAU)',
   'Indisponible : aucun réseau local (Wi-Fi ou câble)': 'Unavailable: no local network (Wi-Fi or cable)',
   'Indisponible : lancé depuis les sources, que le pare-feu de Windows n’autorise pas': 'Unavailable: run from source, which the Windows firewall does not allow',
+  'Indisponible : {why}': 'Unavailable: {why}',
+  'Windows demande ton autorisation une seule fois ; la télécommande démarre ensuite d’elle-même': 'Windows asks for your permission once; the remote then starts by itself',
   'Indisponible : pare-feu de Windows à autoriser (« Partage et réseau »)': 'Unavailable: allow it in the Windows firewall ("Sharing and network")',
   'Indisponible : {reason}': 'Unavailable: {reason}',
   // Actions de la page, depuis le téléphone

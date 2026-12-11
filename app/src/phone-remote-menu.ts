@@ -71,6 +71,8 @@ export interface PhoneRemoteMenuHost {
   };
   /** Envoi en cours, pour sa barre. */
   upload(): { name: string; received: number; size: number } | undefined;
+  /** L'écran du pare-feu de Windows, où « Autoriser » pose la règle ; `back` revient ici. */
+  openFirewall?(back: () => void): void;
 }
 
 /** Jour court (« 10/11/2026 »), ou « aujourd’hui ». */
@@ -142,6 +144,13 @@ export function createPhoneRemoteMenu(host: PhoneRemoteMenuHost) {
             ? t('Le raccourci du téléphone retrouve la borne même si son adresse change ({host})', { host: relay.host })
             : t('Déclarée dès qu’un téléphone est gardé ({host})', { host: relay.host });
       actions.push({ label: relay.on ? t('Couper l’adresse stable par Internet') : t('Activer l’adresse stable par Internet'), detail, icon: 'network', key: 'remote:relay', run: () => host.remote.setRelayOn(!relay.on) });
+    }
+    // La règle du pare-feu manque pour le réseau actif : « Autoriser » depuis ici, puis un nouvel essai d'écoute tout de suite.
+    if (host.openFirewall && host.remote.firewallToAllow()) {
+      actions.unshift({ label: t('Autoriser dans le pare-feu de Windows'), detail: t('Windows demande ton autorisation une seule fois ; la télécommande démarre ensuite d’elle-même'), icon: 'lock', key: 'remote:firewall', run: () => host.openFirewall!(() => {
+        host.remote.retryListen();
+        host.library.openCustom(build);
+      }) });
     }
     actions.push({ label: t('Retour'), icon: 'back', key: 'remote:back', run: back });
     // Téléphones gardés : chacun une ligne à choisir, qui ouvre « Oublier ce téléphone ».
