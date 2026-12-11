@@ -74,6 +74,7 @@ export * from './tableimport';
 export * from './archivecontent';
 export * from './tableversions';
 export * from './installation';
+export * from './popper-collections';
 export * from './vpx-settings';
 export * from './vpx-libelles';
 export * from './vpx-essentials';

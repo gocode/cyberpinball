@@ -74,7 +74,7 @@ import { type DisplayLinkFacts } from './tech-facts';
 import { type ReportFriend } from './tech-sheet';
 import type { FeedbackService } from './feedback-service';
 import type { TeamThreads } from './team-threads';
-import type { FeedbackPerson } from '@cyberpinball/core';
+import type { FeedbackPerson, MyCollection, PopperCollectionPlan, PopperCollectionResult } from '@cyberpinball/core';
 import type { LedService } from './led-live';
 import type { LedAnimations } from './led-animations';
 
@@ -160,6 +160,8 @@ export interface LibraryHost {
   favorite?(table: TableEntry, on: boolean): void;
   /** « Ajouter à une collection… » : les collections personnelles de la table (collections-menu.ts) ; `back` rouvre la fiche. */
   tableCollections?(table: TableEntry, back: () => void): Action;
+  /** Les listes de lecture de Popper reprises comme collections personnelles (popper-collections-menu.ts) : celles du moment, et leur création ou complétion. */
+  popperCollections?: { mine(): readonly MyCollection[]; apply(plans: PopperCollectionPlan[]): PopperCollectionResult[] };
   /** « Table surprise : Peut sortir / Ne sort jamais » (Gérer la table, hors mode invité) ; `refresh` rouvre la fiche. */
   tableSurprise?(table: TableEntry, refresh: () => void): Action;
   /** « Effets LED de Cyber Pinball : oui / non » (dof-remplacement.ts) ; undefined : table sans DOF ou borne sans bandes. */
@@ -849,6 +851,8 @@ export type Screen =
       vpxChoices?: Map<string, string | null>;
       /** L'exécutable de VPX qui jouait chaque .vpx dans l'installation d'où il vient (chemin en minuscules). */
       vpxHints?: Map<string, string>;
+      /** Après l'installation : les lignes à dire (collections des listes de Popper créées, popper-collections-menu.ts). */
+      afterAdd?: () => Row[];
       /** Version du VPX de Cyber Pinball, lue avec le plan : son écran la dit sans relire le disque. */
       ownVpx?: string;
       /** Fichiers récupérés depuis le catalogue : le jeu VPS est déjà choisi, la provenance notée après l'installation ; `quick` : installation rapide. */

@@ -56,6 +56,8 @@ export const messages: Record<string, string> = {
   'Dans : {names}': 'In: {names}',
   'Dans cette collection · Valider pour l’en retirer': 'In this collection · Confirm to remove it',
   'Gérer mes collections…': 'Manage my collections…',
+  'Reprendre les listes de Popper…': 'Bring in the Popper playlists…',
+  'Une collection par liste de lecture de PinUP Popper, avec les tables déjà dans la borne': 'One collection per PinUP Popper playlist, with the tables already in the cabinet',
   'La collection disparaît ; ses tables restent sur la borne et dans les autres collections.': 'The collection goes away; its tables stay on the cabinet and in the other collections.',
   'La roue ne montre que les tables de la collection choisie. Valider l’affiche ; sur la roue, les boutons des collections passent de l’une à l’autre.': 'The wheel only shows the tables of the chosen collection. Confirm shows it; on the wheel, the collection buttons move from one to another.',
   'Les boutons choisis sont oubliés': 'The chosen buttons are forgotten',
