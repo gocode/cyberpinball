@@ -12,6 +12,8 @@ import { removeTempDir } from './temp-dir';
 
 interface Library {
   openSheet(table: TableEntry): void;
+  chooseSurprisePlayers(table: TableEntry): Promise<string | undefined>;
+  leave(): void;
   handleKey(input: { code: string; type: 'keyDown'; isAutoRepeat: boolean }, fromPhone?: boolean): boolean;
   view(): { heading: string; cursor: number; actions: { label: string }[] } | undefined;
   remoteEntries(): unknown;
@@ -52,7 +54,7 @@ function check(label: string, run: () => void): void {
   console.log(label);
 }
 
-export function parcours(): void {
+export async function parcours(): Promise<void> {
   for (const game of ['pinballfx', 'pinballfxmidnight'] as const) check(game + ' : navigation locale, Start, Exit et les quatre choix', () => {
     for (const landscape of [false, true]) scenario(game, (library, table, modes) => {
       for (const [index, mode] of ['Classic', 'Hotseat_2', 'Hotseat_3', 'Hotseat_4'].entries()) {
@@ -110,6 +112,36 @@ export function parcours(): void {
       assert.equal(library.view(), undefined);
     }, false, false, true);
   });
+  const choices: Promise<void>[] = [];
+  for (const game of ['pinballfx', 'pinballfxmidnight'] as const) {
+    for (const guest of [true, false]) scenario(game, (library, table, modes) => {
+      for (const [index, mode] of ['Classic', 'Hotseat_2', 'Hotseat_3', 'Hotseat_4'].entries()) {
+        const picked = library.chooseSurprisePlayers(table);
+        assert.equal(library.view()?.heading, 'Mode de jeu');
+        assert.equal(library.view()?.actions.length, 5);
+        assert.equal(library.remoteEntries(), undefined);
+        key(library, 'Digit2', true);
+        key(library, 'Digit2', false, true);
+        for (let i = 0; i < index; i++) key(library, 'KeyS');
+        key(library, 'Digit2');
+        key(library, 'Digit2');
+        assert.equal(library.view(), undefined);
+        choices.push(picked.then((value) => assert.equal(value, mode)));
+      }
+      const cancelled = library.chooseSurprisePlayers(table);
+      key(library, 'KeyQ');
+      choices.push(cancelled.then((value) => assert.equal(value, undefined)));
+      const replaced = library.chooseSurprisePlayers(table);
+      library.openSheet(table);
+      choices.push(replaced.then((value) => assert.equal(value, undefined)));
+      const closed = library.chooseSurprisePlayers(table);
+      library.leave();
+      choices.push(closed.then((value) => assert.equal(value, undefined)));
+      assert.deepEqual(modes, []);
+    }, false, guest);
+  }
+  await Promise.all(choices);
+  console.log('Table surprise : choix des joueurs, annulation et remplacement');
 }
 
 function electronPath(): string | undefined {
@@ -117,9 +149,9 @@ function electronPath(): string | undefined {
   catch { return undefined; }
 }
 
-if (process.versions.electron) {
-  parcours();
-} else {
+export const localRun = process.versions.electron ? parcours() : undefined;
+
+if (!process.versions.electron) {
   const electron = electronPath();
   test('sélecteur dans la vraie bibliothèque Electron, flippers et mode invité', { skip: process.platform !== 'win32' || !electron, timeout: 60_000 }, () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-modes-electron-'));
@@ -128,8 +160,7 @@ if (process.versions.electron) {
       fs.writeFileSync(program, [
         'const { app } = require("electron");',
         'app.setPath("userData", ' + JSON.stringify(path.join(dir, 'chromium')) + ');',
-        'try { require(' + JSON.stringify(__filename) + '); app.exit(0); }',
-        'catch (error) { console.error(error); app.exit(1); }',
+        'require(' + JSON.stringify(__filename) + ').localRun.then(() => app.exit(0), (error) => { console.error(error); app.exit(1); });',
       ].join('\n'));
       const env: NodeJS.ProcessEnv = { ...process.env, CYBERPINBALL_HORS_ECRAN: '1', CYBERPINBALL_RESEAU: 'off', CYBERPINBALL_HOME: dir, CYBERPINBALL_ROOT: dir };
       delete env.ELECTRON_RUN_AS_NODE;
@@ -141,6 +172,7 @@ if (process.versions.electron) {
       assert.match(output, /pinballfxmidnight : navigation locale/);
       assert.match(output, /FX conserve Practice/);
       assert.match(output, /VPX, Future Pinball/);
+      assert.match(output, /Table surprise : choix des joueurs/);
     } finally { removeTempDir(dir); }
   });
 }
