@@ -175,7 +175,7 @@ test('S30 : la roue ignore les répétitions des flippers tenus ensemble, avant 
 test('S31 : Pinball FX tirable dans toutes ses boutiques, comme au Start', () => {
   const src = frontendSource();
   const body = src.slice(src.indexOf('function surprisePlayable('), src.indexOf('const surpriseCatalog ='));
-  assert.match(body, /detectPinballFx\(\)/); assert.match(body, /detectPinballFx3\(loc\.dataDir\)/);
+  assert.match(body, /detectPinballFx\(loc\.dataDir\)/); assert.match(body, /detectPinballFx3\(loc\.dataDir\)/);
   assert.doesNotMatch(body, /store === 'steam'|hkcuValue/);
 });
 test('S29 : une grande collection entièrement exclue ne lit aucun moteur ni logo', () => {

@@ -72,6 +72,14 @@ export const FOLDER_GUARDS = [
 ];
 
 /**
+ * Aides de test qui rendent le texte de sources de l'application : le test qui importe l'aide relit ces fichiers par
+ * motif sans les citer. Le 11/12/2026, pare-feu-maj et table-surprise-catalog, que leur branche avait rendus rouges en
+ * changeant une ligne de frontend.ts, n'ont été vus que par la suite lente, après la publication.
+ * Liste tenue égale aux fichiers que l'aide lit par scripts/verifier.test.mjs.
+ */
+export const SOURCE_HELPERS = [{ helper: 'frontend-source', files: ['frontend.ts', 'library.ts', 'vision3d-menu.ts', 'vr-frontend.ts'] }];
+
+/**
  * Marqueur d'une garde du dépôt : un test qui relit les sources de tout le dépôt (écritures atomiques, lectures
  * bornées, fenêtres cachées…) sans en citer les fichiers. Une ligne « // garde-depot : … » en tête du fichier
  * (ou de sa source .ts) la fait passer à CHAQUE vérification de branche, où qu'elle soit rangée : un test est
@@ -101,6 +109,7 @@ export function testsForChanges(changed, tests, sourceOf) {
     const base = path.basename(file).replace(/\.(test\.)?(ts|tsx|js|mjs|cjs)$/, '');
     if (/\.test\.(ts|mjs)$/.test(file)) direct.add(base);
     else bases.add(base);
+    for (const { helper, files } of SOURCE_HELPERS) if (files.some((f) => file.replace(/\\/g, '/').endsWith(`app/src/${f}`))) bases.add(helper);
     for (const guard of FOLDER_GUARDS) if (guard.when.test(file.replace(/\\/g, '/'))) direct.add(guard.test);
   }
   return tests.filter((test) => {

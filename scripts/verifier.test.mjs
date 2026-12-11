@@ -6,7 +6,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { localImports, slowFiles, testsForChanges } from './verifier.mjs';
+import { SOURCE_HELPERS, localImports, slowFiles, testsForChanges } from './verifier.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -56,6 +56,24 @@ test('verifier : les tests d’un fichier changé sont ceux qui l’importent, l
   assert.deepEqual(testsForChanges(['app/renderer/frontend.css'], tests, of), ['manuel.test.js']);
   assert.deepEqual(testsForChanges(['packages/core/src/test/autre.test.ts'], tests, of), ['autre.test.js'], 'un test changé se lance lui-même');
   assert.deepEqual(testsForChanges(['docs/manuel.md'], tests, of), []);
+});
+
+test('verifier : un test qui relit frontend.ts par l’aide frontend-source est touché quand frontend.ts change', () => {
+  const sources = {
+    'pare-feu-maj.test.js': 'const frontend_source_1 = require("./frontend-source"); const front = frontend_source_1.frontendSource();',
+    'autre.test.js': 'const x = require("./fixtures");',
+  };
+  const tests = Object.keys(sources);
+  const of = (name) => sources[name];
+  assert.deepEqual(testsForChanges(['app/src/frontend.ts'], tests, of), ['pare-feu-maj.test.js']);
+  assert.deepEqual(testsForChanges(['app/src/vr-frontend.ts'], tests, of), ['pare-feu-maj.test.js']);
+  assert.deepEqual(testsForChanges(['app/src/store.ts'], tests, of), []);
+  // La liste suit l'aide : un nouveau bloc sorti de frontend.ts s'y inscrit aussi.
+  for (const { helper, files } of SOURCE_HELPERS) {
+    const text = fs.readFileSync(path.join(repo, 'packages', 'core', 'src', 'test', `${helper}.ts`), 'utf8');
+    const lus = [...new Set([...text.matchAll(/'([\w-]+\.ts)'/g)].map((m) => m[1]))].sort();
+    assert.deepEqual([...files].sort(), lus, `SOURCE_HELPERS (scripts/verifier.mjs) : les fichiers que lit ${helper}.ts`);
+  }
 });
 
 test('verifier : une démonstration, un test ou un hôte changés lancent les gardes des doublures', () => {
