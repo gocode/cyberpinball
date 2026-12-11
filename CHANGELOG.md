@@ -15,6 +15,13 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.48 · 2026-12-11
+
+- Console d'administration, statistiques : la console rejoint le réseau des bornes en observatrice muette (sans profil, sans rien publier ni relayer). Elle compte les joueurs en ligne, en partie et leurs pays pour toutes les versions, pas seulement les préversions qui envoient des statistiques. Elle ne garde que des comptes par pays : jamais un pseudo ni une clé, et un joueur invisible n'est pas compté. Toutes les 5 minutes, console ouverte, un relevé part vers le service. Un moment où la console est fermée reste un trou (zone grisée, jour sans barre), jamais un zéro.
+- Console d'administration, statistiques : choix de la période pour toutes les cartes : aujourd'hui, hier, un jour au choix, 7 jours, 30 jours ou 13 mois. La rétention et les semaines n'apparaissent qu'à partir de sept jours.
+- Console d'administration, statistiques : le détail du direct est gardé en agrégats par jour (sans aucun identifiant, 25 mois) et par heure (90 jours), avec des courbes d'évolution : joueurs en ligne au fil de la journée ou des jours, plus haut de chaque jour, pays du réseau.
+- Console d'administration, statistiques : le bloc "En ce moment" est refait en cartes : joueurs en ligne et en partie, pic du jour avec sa courbe, pays en barres avec drapeau, versions en barre empilée, et une petite jauge des écritures D1 dans un coin technique.
+
 ### 0.2.7-essai.47 · 2026-12-11
 
 - Réglages > DMD : nouvelle ligne « Couleur des points éteints », écrite pour les sept styles de DMD à la fois. VPX met un gris (404040) qui dessine une grille claire sur les DMD en couleur ; 141414 la fait disparaître.

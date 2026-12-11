@@ -21,6 +21,10 @@ export const STATS_PAST_DAYS = 60;
 export const STATS_FUTURE_DAYS = 2;
 /** Lignes gardées : 13 mois. */
 export const STATS_KEPT_DAYS = 400;
+/** Détail horaire du direct, relevés du réseau et pics par heure : 90 jours. */
+export const STATS_DETAIL_DAYS = 90;
+/** Historique par jour (tables, rubriques, menus, fonctions, pics) : 25 mois. */
+export const STATS_HISTORY_DAYS = 760;
 const DAY_MS = 86_400_000;
 
 export const STATS_SCREENS = ['roue', 'jukebox', 'menu-systeme', 'fiche', 'scores', 'pages', 'gestion', 'ajout', 'roms', 'modes-pinballfx'];
@@ -133,13 +137,16 @@ export async function recordBatch(db, batch, country) {
   );
 }
 
-/** Efface ce qui a plus de 13 mois (lots et compteurs par jour), les battements au-delà d'un jour et les tables du direct au-delà de 3 jours. */
+/** Efface ce qui a plus de 13 mois (lots et compteurs par jour), les battements au-delà d'un jour, le détail horaire (direct, pics, relevés du réseau) au-delà de 90 jours et l'historique par jour au-delà de 25 mois. */
 export async function purgeStats(db, now) {
   await db.prepare('DELETE FROM stats_lots WHERE day < ?1').bind(dayOf(now - STATS_KEPT_DAYS * DAY_MS)).run();
   await db.prepare('DELETE FROM stats_presence WHERE m < ?1').bind(Math.floor((now - DAY_MS) / 60_000)).run();
   await db.prepare('DELETE FROM stats_jour WHERE d < ?1').bind(dayOf(now - STATS_KEPT_DAYS * DAY_MS)).run();
-  await db.prepare('DELETE FROM stats_direct_tables WHERE h < ?1').bind(Math.floor((now - 3 * DAY_MS) / 3_600_000)).run();
-  await db.prepare('DELETE FROM stats_direct_noms WHERE h < ?1').bind(Math.floor((now - 3 * DAY_MS) / 3_600_000)).run();
+  const detailHour = Math.floor((now - STATS_DETAIL_DAYS * DAY_MS) / 3_600_000);
+  for (const table of ['stats_direct_tables', 'stats_direct_noms', 'stats_pic_heure']) await db.prepare(`DELETE FROM ${table} WHERE h < ?1`).bind(detailHour).run();
+  await db.prepare('DELETE FROM reseau_releves WHERE m < ?1').bind(Math.floor((now - STATS_DETAIL_DAYS * DAY_MS) / 60_000)).run();
+  const oldest = dayOf(now - STATS_HISTORY_DAYS * DAY_MS);
+  for (const table of ['stats_tables_jour', 'stats_noms_jour', 'stats_pic_jour']) await db.prepare(`DELETE FROM ${table} WHERE d < ?1`).bind(oldest).run();
 }
 
 // ─── Tableau de bord ────────────────────────────────────────────────────────────────────────────
@@ -164,8 +171,11 @@ export const RETENTION_WEEKS = 13;
  * actives, nouvelles, parties, joueurs, pays et versions par jour. lots : lignes de stats_lots de from à to, qui ne servent
  * qu'au détail (minutes, plantages, rubriques, tables, matériel, fonctions, rétention). cohorts : lots des cohortes dont la semaine est dans la période
  * (de la semaine de from jusqu'à aujourd'hui), pour la rétention.
+ * agg : le détail du direct agrégé par jour fini (stats_tables_jour, stats_noms_jour). Pour un jour qui a ses lignes agrégées,
+ * les tables (resp. rubriques, menus, fonctions) des lots de ce jour sont ignorées : le même détail n'est jamais compté deux fois ;
+ * sans lignes agrégées (jour d'avant l'agrégation), les lots servent.
  */
-export function computeDashboard({ lots, cohorts, jours = [], live = { tables: [], noms: [] }, from, to, today }) {
+export function computeDashboard({ lots, cohorts, jours = [], live = { tables: [], noms: [] }, agg = { tablesJours: [], tables: [], nomsJours: [], noms: [] }, from, to, today }) {
   const series = {};
   const days = [];
   for (let d = from; d <= to; d = plusDays(d, 1)) {
@@ -204,25 +214,31 @@ export function computeDashboard({ lots, cohorts, jours = [], live = { tables: [
     }
   }
   const add = (key, n) => (total[key] = (total[key] ?? 0) + n);
+  const aggTableDays = new Set(agg.tablesJours.map((r) => r.d));
+  const aggNameDays = new Set(agg.nomsJours.map((r) => r.d));
   // Le jour UTC en cours vient du direct (live), les jours finis des lots : un détail n'est jamais compté deux fois.
   for (const r of lots) {
     const row = series[r.day];
     if (!row || r.day === today) continue;
     coverage.lots += 1;
     if (r.wk) addTo(weeks, weekOf(r.day));
-    for (const [k, n] of Object.entries(parse(r.sc, {}))) addTo(screens, k, n);
-    for (const [k, n] of Object.entries(parse(r.mn, {}))) addTo(menus, k, n);
+    if (!aggNameDays.has(r.day)) {
+      for (const [k, n] of Object.entries(parse(r.sc, {}))) addTo(screens, k, n);
+      for (const [k, n] of Object.entries(parse(r.mn, {}))) addTo(menus, k, n);
+    }
     if (r.tb != null) {
       coverage.tables += 1;
-      let minutes = 0;
-      for (const [name, [g, m]] of Object.entries(parse(r.tb, {}))) {
-        const t = (tables[name] ??= { nom: name, parties: 0, minutes: 0 });
-        t.parties += g;
-        t.minutes += m;
-        minutes += m;
+      if (!aggTableDays.has(r.day)) {
+        let minutes = 0;
+        for (const [name, [g, m]] of Object.entries(parse(r.tb, {}))) {
+          const t = (tables[name] ??= { nom: name, parties: 0, minutes: 0 });
+          t.parties += g;
+          t.minutes += m;
+          minutes += m;
+        }
+        row.minutes = (row.minutes ?? 0) + minutes;
+        add('minutes', minutes);
       }
-      row.minutes = (row.minutes ?? 0) + minutes;
-      add('minutes', minutes);
     }
     if (r.u != null) {
       coverage.technique += 1;
@@ -244,9 +260,21 @@ export function computeDashboard({ lots, cohorts, jours = [], live = { tables: [
     }
     if (r.fn != null) {
       coverage.fonctions += 1;
-      for (const f of parse(r.fn, [])) addTo(fns, f);
+      if (!aggNameDays.has(r.day)) for (const f of parse(r.fn, [])) addTo(fns, f);
     }
   }
+  // Les jours finis agrégés : le détail du direct rangé par jour.
+  for (const t of agg.tables) {
+    const row = (tables[t.nom] ??= { nom: t.nom, parties: 0, minutes: 0 });
+    row.parties += t.g;
+    row.minutes += t.m;
+  }
+  for (const r of agg.tablesJours) {
+    if (!series[r.d]) continue;
+    series[r.d].minutes = (series[r.d].minutes ?? 0) + r.m;
+    add('minutes', r.m);
+  }
+  for (const r of agg.noms) addTo(r.kind === 'sc' ? screens : r.kind === 'mn' ? menus : fns, r.nom, r.n);
   if (series[today]) {
     let minutes = 0;
     for (const t of live.tables) {
@@ -320,6 +348,12 @@ export async function dashboard(db, url, now) {
   const to = url.searchParams.get('to') ?? today;
   const from = url.searchParams.get('from') ?? plusDays(to, -29);
   if (!DAY.test(from) || !DAY.test(to) || Number.isNaN(dayMs(from)) || Number.isNaN(dayMs(to)) || from > to || (dayMs(to) - dayMs(from)) / DAY_MS >= DASHBOARD_MAX_DAYS) return null;
+  // Les jours finis pas encore agrégés (le cron passe chaque heure) le sont avant la lecture ; un échec ne bloque pas le tableau.
+  try {
+    await aggregateStats(db, now);
+  } catch {
+    /* le tableau se lit quand même : les lots servent */
+  }
   const lots = (await db.prepare(`SELECT ${LOT_COLUMNS} FROM stats_lots WHERE day >= ?1 AND day <= ?2`).bind(from, to).all()).results;
   const jours = (await db.prepare('SELECT d, country, ver, j, n, s, g, pl FROM stats_jour WHERE d >= ?1 AND d <= ?2').bind(from, to).all()).results;
   const cohorts = (await db.prepare('SELECT day, co, nw, wk FROM stats_lots WHERE co IS NOT NULL AND co >= ?1 AND co <= ?2 AND wk = 1').bind(weekOf(from), to).all()).results;
@@ -330,7 +364,17 @@ export async function dashboard(db, url, now) {
         noms: (await db.prepare('SELECT kind, nom, SUM(n) AS n FROM stats_direct_noms WHERE h >= ?1 GROUP BY kind, nom').bind(dayHour).all()).results,
       }
     : { tables: [], noms: [] };
-  return computeDashboard({ lots, cohorts, jours, live, from, to, today });
+  const last = to < today ? to : plusDays(today, -1);
+  const agg = last >= from
+    ? {
+        tablesJours: (await db.prepare('SELECT d, SUM(m) AS m FROM stats_tables_jour WHERE d >= ?1 AND d <= ?2 GROUP BY d').bind(from, last).all()).results,
+        tables: (await db.prepare('SELECT nom, SUM(g) AS g, SUM(m) AS m FROM stats_tables_jour WHERE d >= ?1 AND d <= ?2 GROUP BY nom ORDER BY SUM(g) DESC, SUM(m) DESC, nom LIMIT 200').bind(from, last).all()).results,
+        nomsJours: (await db.prepare('SELECT d FROM stats_noms_jour WHERE d >= ?1 AND d <= ?2 GROUP BY d').bind(from, last).all()).results,
+        noms: (await db.prepare('SELECT kind, nom, SUM(n) AS n FROM stats_noms_jour WHERE d >= ?1 AND d <= ?2 GROUP BY kind, nom').bind(from, last).all()).results,
+      }
+    : undefined;
+  const board = computeDashboard({ lots, cohorts, jours, live, agg, from, to, today });
+  return { ...board, ...(await networkSection(db, { from, to, today, now })) };
 }
 
 // ─── Le direct : connectés maintenant, et ce qui s'est passé depuis minuit ─────────────────────────
@@ -409,7 +453,9 @@ export async function liveBoard(db, url, now) {
   const tables = (await db.prepare('SELECT nom, SUM(g) AS g, SUM(m) AS m FROM stats_direct_tables WHERE h >= ?1 GROUP BY nom ORDER BY SUM(g) DESC, SUM(m) DESC, nom LIMIT 10').bind(h).all()).results;
   // Écritures D1 du jour (UTC) : un battement en écrit au plus deux (ligne et index) : estimation par le haut.
   const beatsToday = (await db.prepare('SELECT COALESCE(SUM(n), 0) AS n FROM stats_presence WHERE m >= ?1').bind(Math.floor(now / DAY_MS) * 1440).first('n')) ?? 0;
-  const writes = beatsToday * 2;
+  const releveRows = (await db.prepare('SELECT COUNT(*) AS n FROM reseau_releves WHERE m >= ?1').bind(Math.floor(dayMs(today) / MINUTE_MS)).first('n')) ?? 0;
+  // Les relevés du réseau : une ligne chacun, après l'effacement du créneau (2 écritures). L'agrégation du cron (une poignée de lignes par jour) n'est pas comptée.
+  const writes = beatsToday * 2 + releveRows * 2;
   const online = {};
   const versions = {};
   let connected = 0;
@@ -435,15 +481,19 @@ export async function liveBoard(db, url, now) {
     if (r.j) addTo(byCountry, r.country, r.j);
   }
   // Pic de connectés de la journée : la plus forte somme de battements sur une fenêtre glissante (celle de « connectés maintenant »).
-  const perMinute = (await db.prepare('SELECT m, SUM(n) AS n FROM stats_presence WHERE m >= ?1 GROUP BY m ORDER BY m').bind(Math.floor(dayMs(today) / MINUTE_MS)).all()).results;
-  let peak = 0;
-  for (const r of perMinute) peak = Math.max(peak, perMinute.reduce((n, x) => (x.m > r.m - STATS_LIVE_WINDOW_MIN && x.m <= r.m ? n + x.n : n), 0));
+  const dayStartMinute = Math.floor(dayMs(today) / MINUTE_MS);
+  const perMinute = (await db.prepare('SELECT m, SUM(n) AS n FROM stats_presence WHERE m >= ?1 GROUP BY m ORDER BY m').bind(dayStartMinute).all()).results;
+  const peak = slidingPeak(perMinute);
+  const net = await networkNow(db, now, dayStartMinute);
   const anomalies = [];
   if (peak > day.installations) anomalies.push(`Pic de ${peak} connectés dans la journée, pour ${day.installations} installation${day.installations > 1 ? 's' : ''} active${day.installations > 1 ? 's' : ''} comptée${day.installations > 1 ? 's' : ''} : une borne bat sans avoir été comptée (version sans le premier envoi du jour, ou envoi perdu).`);
   for (const [ver, g] of Object.entries(gamesVer)) if (g > 0 && !(activeVer[ver] > 0)) anomalies.push(`${g} partie${g > 1 ? 's' : ''} en ${ver} mais aucune installation active comptée pour cette version.`);
   return {
     maintenant: now,
     pic: peak,
+    pics: { bornes: peak, reseau: net.picReseau, partie: net.picPartie },
+    reseau: net.reseau,
+    courbeJour: { bornes: hourlyPeaks(perMinute, Math.floor(dayMs(today) / HOUR_MS), Math.floor(now / HOUR_MS) + 1), reseau: net.points },
     incoherences: anomalies,
     fenetre: STATS_LIVE_WINDOW_MIN,
     jourUtc: today,
@@ -485,6 +535,238 @@ export function coherence({ days, countries, versions, games: gamesByVersion = {
   if (parPays !== installations) out.push(`Pays : ${parPays} installations actives en tout, ${installations} au total.`);
   if (partiesPays !== games) out.push(`Pays : ${partiesPays} parties en tout, ${games} au total.`);
   return out;
+}
+
+// ─── Le réseau des bornes vu par la console, et l'historique par jour ──────────────────────────────
+//
+// La console d'administration, ouverte, écoute les balises de présence signées que les bornes s'envoient (Hyperswarm) et
+// envoie TOUTES LES 5 MINUTES un relevé de COMPTES : par pays, combien de joueurs en ligne et combien en partie. Ni pseudo
+// ni clé ne quittent la console, et le service refuse tout champ hors liste (checkReleve). Un créneau de 5 minutes sans ligne
+// est un trou (console fermée), jamais un zéro ; « personne en ligne » s'écrit par une ligne au pays vide.
+
+export const RESEAU_BODY_MAX = 4096;
+export const RESEAU_STEP_MIN = 5;
+/** La console est dite ouverte si son dernier relevé a moins de 12 minutes (un relevé toutes les 5, avec de la marge). */
+export const RESEAU_OPEN_MIN = 12;
+const RESEAU_MAX_COUNT = 100_000;
+const COUNTRY = /^[A-Z]{2}$/;
+
+/** Vérifie un relevé ; rend { ok: true, releve } ou { ok: false, why }. Forme exacte : {"v":1,"pays":[{"c":"FR","o":3,"p":1}]}. */
+export function checkReleve(raw) {
+  const bad = (why) => ({ ok: false, why });
+  if (!isObj(raw) || !only(raw, ['v', 'pays']) || raw.v !== 1 || !Array.isArray(raw.pays) || raw.pays.length > 80) return bad('forme');
+  const seenCountries = new Set();
+  for (const p of raw.pays) {
+    if (!isObj(p) || !only(p, ['c', 'o', 'p']) || typeof p.c !== 'string' || !COUNTRY.test(p.c) || seenCountries.has(p.c)) return bad('pays');
+    seenCountries.add(p.c);
+    if (!int(p.o, RESEAU_MAX_COUNT) || !int(p.p, RESEAU_MAX_COUNT) || p.p > p.o) return bad('compteur');
+  }
+  return { ok: true, releve: raw };
+}
+
+/** Les ordres d'un relevé : le créneau de 5 minutes est remplacé (un renvoi ne double rien) ; sans personne en ligne, une ligne au pays vide. */
+export function releveStatements(db, releve, now) {
+  const m = Math.floor(now / (RESEAU_STEP_MIN * MINUTE_MS)) * RESEAU_STEP_MIN;
+  const rows = releve.pays.filter((p) => p.o > 0);
+  const insert = db.prepare('INSERT INTO reseau_releves (m, country, online, playing) VALUES (?1, ?2, ?3, ?4)');
+  return [
+    db.prepare('DELETE FROM reseau_releves WHERE m = ?1').bind(m),
+    ...(rows.length ? rows.map((p) => insert.bind(m, p.c, p.o, p.p)) : [insert.bind(m, '', 0, 0)]),
+  ];
+}
+
+/**
+ * Somme glissante des battements sur la fenêtre « en ligne » (3 minutes), à chaque minute qui a des battements : le maximum d'une
+ * fenêtre est toujours atteint à une minute qui en a. perMinute : [{ m, n }] trié par minute. visit(m, somme) à chaque pas.
+ */
+function slide(perMinute, visit, win = STATS_LIVE_WINDOW_MIN) {
+  let sum = 0;
+  let lo = 0;
+  for (let i = 0; i < perMinute.length; i += 1) {
+    sum += perMinute[i].n;
+    while (perMinute[lo].m <= perMinute[i].m - win) {
+      sum -= perMinute[lo].n;
+      lo += 1;
+    }
+    visit(perMinute[i].m, sum);
+  }
+}
+
+/** Pic de connectés : la plus forte somme glissante. */
+export function slidingPeak(perMinute) {
+  let peak = 0;
+  slide(perMinute, (_m, sum) => {
+    peak = Math.max(peak, sum);
+  });
+  return peak;
+}
+
+/** Pic de chaque heure [h0, h1) (heures epoch), zéro quand aucune borne n'a battu. perMinute doit commencer deux minutes avant h0 pour la première fenêtre. */
+export function hourlyPeaks(perMinute, h0, h1) {
+  const peaks = new Map();
+  slide(perMinute, (m, sum) => {
+    const h = Math.floor(m / 60);
+    if (sum > (peaks.get(h) ?? 0)) peaks.set(h, sum);
+  });
+  const out = [];
+  for (let h = h0; h < h1; h += 1) out.push({ h, pic: peaks.get(h) ?? 0 });
+  return out;
+}
+
+/** Écrit le pic de chaque heure complète depuis la dernière écrite (au plus 24 heures en arrière : les battements ne vivent qu'un jour). Rend le nombre d'heures écrites. */
+export async function aggregateHours(db, now) {
+  const current = Math.floor(now / HOUR_MS);
+  const first = await db.prepare('SELECT MIN(m) AS m FROM stats_presence').first('m');
+  if (first == null) return 0;
+  const last = await db.prepare('SELECT MAX(h) AS h FROM stats_pic_heure').first('h');
+  const from = Math.max(last == null ? 0 : last + 1, current - 24, Math.floor(first / 60));
+  if (from >= current) return 0;
+  const perMinute = (
+    await db
+      .prepare('SELECT m, SUM(n) AS n FROM stats_presence WHERE m >= ?1 AND m < ?2 GROUP BY m ORDER BY m')
+      .bind(from * 60 - (STATS_LIVE_WINDOW_MIN - 1), current * 60)
+      .all()
+  ).results;
+  const peaks = hourlyPeaks(perMinute, from, current);
+  await db.batch(peaks.map((p) => db.prepare('INSERT OR REPLACE INTO stats_pic_heure (h, pic) VALUES (?1, ?2)').bind(p.h, p.pic)));
+  return peaks.length;
+}
+
+/**
+ * Agrège PAR JOUR (UTC) chaque jour fini qui ne l'est pas encore (au plus maxDays par passage, du plus ancien) : tables, rubriques,
+ * menus et fonctions du direct, et les pics de connectés (bornes, réseau, en partie ; NULL = pas de mesure, jamais zéro). Sans
+ * identifiant. Doit passer AVANT purgeStats, qui efface le détail horaire au bout de 90 jours. Rend le nombre de jours agrégés.
+ */
+export async function aggregateDays(db, now, maxDays = 40) {
+  const today = dayOf(now);
+  const firsts = [
+    await db.prepare('SELECT MIN(h) AS v FROM stats_direct_tables').first('v'),
+    await db.prepare('SELECT MIN(h) AS v FROM stats_direct_noms').first('v'),
+    await db.prepare('SELECT MIN(h) AS v FROM stats_pic_heure').first('v'),
+  ].filter((v) => v != null);
+  const firstRelease = await db.prepare('SELECT MIN(m) AS v FROM reseau_releves').first('v');
+  if (firstRelease != null) firsts.push(Math.floor(firstRelease / 60));
+  if (!firsts.length) return 0;
+  const floor = plusDays(today, -(STATS_DETAIL_DAYS + 5));
+  const earliest = dayOf(Math.min(...firsts) * HOUR_MS);
+  const start = earliest < floor ? floor : earliest;
+  const done = new Set((await db.prepare('SELECT d FROM stats_pic_jour WHERE d >= ?1 AND d < ?2').bind(start, today).all()).results.map((r) => r.d));
+  const todo = [];
+  for (let d = start; d < today && todo.length < maxDays; d = plusDays(d, 1)) if (!done.has(d)) todo.push(d);
+  for (const d of todo) {
+    const h0 = Math.floor(dayMs(d) / HOUR_MS);
+    const m0 = h0 * 60;
+    await db.batch([
+      db.prepare('INSERT OR REPLACE INTO stats_tables_jour (d, nom, g, m) SELECT ?1, nom, SUM(g), SUM(m) FROM stats_direct_tables WHERE h >= ?2 AND h < ?3 GROUP BY nom').bind(d, h0, h0 + 24),
+      db.prepare('INSERT OR REPLACE INTO stats_noms_jour (d, kind, nom, n) SELECT ?1, kind, nom, SUM(n) FROM stats_direct_noms WHERE h >= ?2 AND h < ?3 GROUP BY kind, nom').bind(d, h0, h0 + 24),
+      db
+        .prepare(
+          'INSERT OR REPLACE INTO stats_pic_jour (d, bornes, reseau, partie) VALUES (?1, (SELECT MAX(pic) FROM stats_pic_heure WHERE h >= ?2 AND h < ?3), (SELECT MAX(o) FROM (SELECT SUM(online) AS o FROM reseau_releves WHERE m >= ?4 AND m < ?5 GROUP BY m)), (SELECT MAX(p) FROM (SELECT SUM(playing) AS p FROM reseau_releves WHERE m >= ?4 AND m < ?5 GROUP BY m)))',
+        )
+        .bind(d, h0, h0 + 24, m0, m0 + 1440),
+    ]);
+  }
+  return todo.length;
+}
+
+/** Les heures puis les jours : le cron les appelle chaque heure avant purgeStats, le tableau de bord avant de lire. */
+export async function aggregateStats(db, now) {
+  const hours = await aggregateHours(db, now);
+  const days = await aggregateDays(db, now);
+  return { hours, days };
+}
+
+const round1 = (x) => Math.round(10 * x) / 10;
+
+/** Le réseau maintenant : dernier relevé (console ouverte ?), pays, et les relevés du jour pour la courbe et les pics. */
+async function networkNow(db, now, dayStartMinute) {
+  const minute = Math.floor(now / MINUTE_MS);
+  const points = (await db.prepare('SELECT m, SUM(online) AS o, SUM(playing) AS p FROM reseau_releves WHERE m >= ?1 GROUP BY m ORDER BY m').bind(dayStartMinute).all()).results;
+  const last = await db.prepare('SELECT MAX(m) AS m FROM reseau_releves').first('m');
+  const open = last != null && minute - last < RESEAU_OPEN_MIN;
+  let countries = [];
+  if (open) countries = (await db.prepare("SELECT country, online, playing FROM reseau_releves WHERE m = ?1 AND country != '' ORDER BY online DESC, country").bind(last).all()).results;
+  return {
+    points,
+    picReseau: points.length ? Math.max(...points.map((p) => p.o)) : null,
+    picPartie: points.length ? Math.max(...points.map((p) => p.p)) : null,
+    reseau: {
+      ouvert: open,
+      releve: last == null ? null : last * MINUTE_MS,
+      enLigne: open ? countries.reduce((n, c) => n + c.online, 0) : null,
+      enPartie: open ? countries.reduce((n, c) => n + c.playing, 0) : null,
+      pays: countries.map((c) => ({ pays: c.country, enLigne: c.online, enPartie: c.playing })),
+    },
+  };
+}
+
+/**
+ * Ce que le tableau de bord ajoute pour la période [from, to] : evolution.pics (un pic de connectés par jour : bornes qui
+ * envoient des statistiques, réseau vu par la console, en partie ; null = pas de mesure), courbe (période de 7 jours ou moins :
+ * pic par heure des bornes, relevés du réseau) et reseau (résumé des relevés, 90 jours gardés). Les trous restent des null / des absences.
+ */
+async function networkSection(db, { from, to, today, now }) {
+  const rows = (await db.prepare('SELECT d, bornes, reseau, partie FROM stats_pic_jour WHERE d >= ?1 AND d <= ?2').bind(from, to).all()).results;
+  const byDay = new Map(rows.map((r) => [r.d, r]));
+  const todayStart = Math.floor(dayMs(today) / MINUTE_MS);
+  let todayPerMinute = [];
+  if (to >= today) {
+    todayPerMinute = (await db.prepare('SELECT m, SUM(n) AS n FROM stats_presence WHERE m >= ?1 GROUP BY m ORDER BY m').bind(todayStart).all()).results;
+    const net = await db.prepare('SELECT COUNT(*) AS nb, MAX(o) AS o, MAX(p) AS p FROM (SELECT SUM(online) AS o, SUM(playing) AS p FROM reseau_releves WHERE m >= ?1 GROUP BY m)').bind(todayStart).first();
+    byDay.set(today, { d: today, bornes: slidingPeak(todayPerMinute), reseau: net?.nb ? net.o : null, partie: net?.nb ? net.p : null });
+  }
+  const pics = [];
+  for (let d = from; d <= to; d = plusDays(d, 1)) {
+    const r = byDay.get(d);
+    pics.push({ d, bornes: r?.bornes ?? null, reseau: r?.reseau ?? null, partie: r?.partie ?? null });
+  }
+  const days = (dayMs(to) - dayMs(from)) / DAY_MS + 1;
+  let courbe = null;
+  const lo = Math.floor(dayMs(from) / MINUTE_MS);
+  const hi = Math.floor(dayMs(plusDays(to, 1)) / MINUTE_MS);
+  if (days <= 7) {
+    const hFrom = Math.floor(dayMs(from) / HOUR_MS);
+    const hTo = Math.floor(dayMs(plusDays(to, 1)) / HOUR_MS);
+    const todayHour = Math.floor(dayMs(today) / HOUR_MS);
+    const stored = (await db.prepare('SELECT h, pic FROM stats_pic_heure WHERE h >= ?1 AND h < ?2 ORDER BY h').bind(hFrom, Math.min(hTo, todayHour)).all()).results;
+    const live = to >= today ? hourlyPeaks(todayPerMinute, todayHour, Math.floor(now / HOUR_MS) + 1) : [];
+    const raw = (await db.prepare('SELECT m, SUM(online) AS o, SUM(playing) AS p FROM reseau_releves WHERE m >= ?1 AND m < ?2 GROUP BY m ORDER BY m').bind(lo, hi).all()).results;
+    let network = raw;
+    let step = RESEAU_STEP_MIN;
+    if (days > 2) {
+      // Au-delà de deux jours, le plus fort relevé de chaque heure : 168 points au plus.
+      const byHour = new Map();
+      for (const r of raw) {
+        const h = Math.floor(r.m / 60);
+        const cur = byHour.get(h) ?? { m: h * 60, o: 0, p: 0 };
+        byHour.set(h, { m: cur.m, o: Math.max(cur.o, r.o), p: Math.max(cur.p, r.p) });
+      }
+      network = [...byHour.values()];
+      step = 60;
+    }
+    courbe = { bornes: [...stored, ...live], reseau: { pas: step, points: network } };
+  }
+  const tot = await db.prepare('SELECT COUNT(*) AS nb, MAX(o) AS o, MAX(p) AS p, AVG(o) AS ao, AVG(p) AS ap FROM (SELECT SUM(online) AS o, SUM(playing) AS p FROM reseau_releves WHERE m >= ?1 AND m < ?2 GROUP BY m)').bind(lo, hi).first();
+  const nb = tot?.nb ?? 0;
+  const perCountry = nb
+    ? (await db.prepare("SELECT country, SUM(online) AS so, MAX(online) AS mo, SUM(playing) AS sp FROM reseau_releves WHERE m >= ?1 AND m < ?2 AND country != '' GROUP BY country ORDER BY SUM(online) DESC, country LIMIT 30").bind(lo, hi).all()).results
+    : [];
+  const covered = nb ? ((await db.prepare('SELECT COUNT(DISTINCT m / 1440) AS j FROM reseau_releves WHERE m >= ?1 AND m < ?2').bind(lo, hi).first('j')) ?? 0) : 0;
+  const maxOf = (key) => pics.reduce((n, p) => (p[key] != null && p[key] > n ? p[key] : n), 0);
+  return {
+    evolution: { pics },
+    courbe,
+    reseau: {
+      releves: nb,
+      jours: covered,
+      gardeJours: STATS_DETAIL_DAYS,
+      pic: pics.some((p) => p.reseau != null) ? maxOf('reseau') : null,
+      picPartie: pics.some((p) => p.partie != null) ? maxOf('partie') : null,
+      moyenne: nb ? round1(tot.ao) : null,
+      moyennePartie: nb ? round1(tot.ap) : null,
+      pays: perCountry.map((c) => ({ pays: c.country, moyenne: round1(c.so / nb), pic: c.mo, partie: round1(c.sp / nb) })),
+    },
+  };
 }
 
 const jourLong = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
