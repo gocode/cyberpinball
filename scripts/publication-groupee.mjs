@@ -61,7 +61,7 @@ import * as fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   BASE, IMMINENT_MS, coordinationDir, expectedPublicationMs, expectedSuiteMs, git, imminent, lockHolder, mainBusy, mainDir, readDurations, readJson, readQueue,
-  recordFlaky, recordPublication, sleep, tryLock, writeJson,
+  readFlaky, recordFlaky, recordPublication, sleep, tryLock, writeJson,
 } from './coordination.mjs';
 import { outilsWindowsEnTete } from './chemin-windows.mjs';
 import { versionOnlyDiff } from './compilation-faite.mjs';
@@ -431,14 +431,21 @@ export function certifiedBy(main, dir, sha) {
  * échec ; aucune ne le touche (contrôles en échec, test qui relit tout) : toutes celles du lot.
  * `merges` : [{ branche, tests: [noms de fichiers de test touchés] }].
  */
-export function pickSuspects(failing, merges) {
+export function pickSuspects(failing, merges, flaky = {}) {
   const names = new Set(failing.map((f) => path.basename(f)));
   const touching = merges.filter((m) => m.tests.some((t) => names.has(t)));
   const list = touching.length ? touching : merges;
-  return { suspects: [...new Set(list.map((m) => m.branche))], certain: touching.length > 0 };
+  // Tous les échecs ont un lourd historique d'instabilité (INSTABLE_CONNU_FOIS chutes puis passés seuls) : un
+  // test qui tombe sous charge ne prouve rien contre la branche qui le touche, jamais « en cause » avec certitude.
+  const knownFlaky = names.size > 0 && [...names].every((n) => (flaky[n]?.fois ?? 0) >= INSTABLE_CONNU_FOIS);
+  return { suspects: [...new Set(list.map((m) => m.branche))], certain: touching.length > 0 && !knownFlaky, ...(knownFlaky ? { instableConnu: true } : {}) };
 }
 
+/** Chutes passées seuls à partir desquelles un test est « instable connu » (instables.json). */
+export const INSTABLE_CONNU_FOIS = 5;
+
 async function suspectsFor(failing, main, dir, since) {
+  const flaky = readFlaky(dir);
   const { collectTests, testsForChanges } = await import('./verifier.mjs');
   const log = readJson(path.join(dir, MERGES), []);
   const merges = (Array.isArray(log) ? log : []).filter((m) => !since || m.date > since);
@@ -452,7 +459,7 @@ async function suspectsFor(failing, main, dir, since) {
       // Commit disparu : la branche reste suspecte avec les autres.
     }
     return { branche: m.branche, tests: testsForChanges(changed, names, (n) => all.find((t) => t.name === n)?.source()) };
-  }));
+  }), flaky);
 }
 
 /** Ce qu'une session doit savoir de proto/ecrans (suite rouge), ou undefined. */
@@ -460,7 +467,7 @@ export function trainStatus(dir = coordinationDir()) {
   const s = readTrainState(dir);
   if (s.etat === 'illisible') return `ATTENTION : le train n'a pas pu lire la sortie des tests (${ILLISIBLE_MAX} essais, depuis ${hhmm(s.date)}) : rien n'est écarté ni fusionné, les branches restent en file. npm run publication-groupee relance le train ; détails : .git/coordination/train.txt.`;
   if (s.etat !== 'rouge') return undefined;
-  const suspects = s.suspects?.length ? ` Branche(s) ${s.suspectsCertains ? 'en cause' : 'possibles'} : ${s.suspects.join(', ')}.` : '';
+  const suspects = s.instableConnu ? ` Instable connu (déjà tombé puis passé seul à de nombreuses reprises), probablement sans lien avec les branches du lot${s.suspects?.length ? ` (${s.suspects.join(', ')})` : ''} : aucune n'est écartée pour cela.` : s.suspects?.length ? ` Branche(s) ${s.suspectsCertains ? 'en cause' : 'possibles'} : ${s.suspects.join(', ')}.` : '';
   const avant = s.anterieur ? ' Elle était déjà rouge avant le dernier lot : aucune branche n\'est écartée pour cela.' : '';
   // Rouge trouvée par la suite lente, passée après la publication : les préversions continuent, seule la version finale attend.
   if (s.bloque === false) return `ATTENTION : la suite lente est rouge sur ${BASE} depuis ${hhmm(s.date)} (commit ${String(s.sha).slice(0, 8)}) : ${(s.echecs ?? []).join(', ')}.${suspects} Les préversions continuent ; la version finale attend le vert (une branche qui corrige, puis npm run fusionner). Détails : .git/coordination/train.txt.`;
@@ -960,8 +967,8 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
       return {};
     }
     const since = depuisDernierVert(readTrainState(dir));
-    const { suspects, certain } = await suspectsFor(echecs, main, dir, since);
-    writeTrainState(dir, { etat: 'rouge', sha, echecs, suspects, suspectsCertains: certain, dernierVert: since, bloque: false });
+    const { suspects, certain, instableConnu } = await suspectsFor(echecs, main, dir, since);
+    writeTrainState(dir, { etat: 'rouge', sha, echecs, suspects, suspectsCertains: certain, ...(instableConnu ? { instableConnu } : {}), dernierVert: since, bloque: false });
     solderLente(dir);
     say(`\n${trainStatus(dir)}`);
     return {};
@@ -1138,8 +1145,8 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
         const result = await verify({ cwd: main, say, complete: true, train: true, testsRapides: !certified, lents: false });
         if (!result.ok) {
           const since = depuisDernierVert(state);
-          const { suspects, certain } = await suspectsFor(result.failures, main, dir, since);
-          writeTrainState(dir, { etat: 'rouge', sha: before, echecs: result.failures, suspects, suspectsCertains: certain, dernierVert: since, bloque: true });
+          const { suspects, certain, instableConnu } = await suspectsFor(result.failures, main, dir, since);
+          writeTrainState(dir, { etat: 'rouge', sha: before, echecs: result.failures, suspects, suspectsCertains: certain, ...(instableConnu ? { instableConnu } : {}), dernierVert: since, bloque: true });
           say(`\n${trainStatus(dir)}`);
           await finishEnvoi();
           return 1;

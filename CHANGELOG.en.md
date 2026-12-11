@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.49 · 2026-12-11
+
+- Test reliability: in unattended test runs (autopilot), the timed usage-statistics announcement no longer appears; on a slow machine it landed in the middle of a key sequence and failed the Root Access test. The real game is unchanged.
+- Release reliability: a test already known as flaky is no longer blamed on a branch; the report says "known flaky, probably unrelated".
+
 ### 0.2.7-essai.48 · 2026-12-11
 
 - Admin console, statistics: the console now joins the cabinet network as a silent observer (no profile, nothing published or relayed). It counts players online, in a game and their countries for every version, not only the prereleases that send statistics. It keeps counts per country only: never a nickname or a key, and an invisible player is not counted. Every 5 minutes, while the console is open, a reading is sent to the service. A time when the console was closed stays a gap (greyed zone, day without a bar), never a zero.
