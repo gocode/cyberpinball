@@ -632,6 +632,13 @@ function info(title: string, lines: string[], actions: PanelAction[] = [], id?: 
   return { kind: 'info', id, title, lines, actions: [...actions, { label: t('Retour'), run: () => undefined }], index: actions.length };
 }
 
+/** Réglages liés : une entrée « Essentiels » à clés multiples (`also`) écrit la même valeur dans chacune. */
+function linkedDefs(def: VpxSettingDef): VpxSettingDef[] {
+  const s = session!;
+  const keys = s.essentials.get(settingId(def.section, def.key))?.also ?? [];
+  return keys.flatMap((key) => s.defs.get(settingId(def.section, key)) ?? []);
+}
+
 function save(def: VpxSettingDef, value: SettingValue | undefined): void {
   const s = session!;
   try {
@@ -639,11 +646,13 @@ function save(def: VpxSettingDef, value: SettingValue | undefined): void {
     if (s.target.scope === 'table') {
       const doc = IniDocument.parse(readTextIfExists(s.table!.file));
       changed = applySetting(doc, def, value, 'table', s.globalIni);
+      for (const other of linkedDefs(def)) changed = applySetting(doc, other, value, 'table', s.globalIni) || changed;
       if (changed) writeTableIni(s.table!, doc);
     } else {
       const iniPath = activeVpxIni(loc);
       const doc = IniDocument.parse(readTextIfExists(iniPath));
       changed = applySetting(doc, def, value, 'global');
+      for (const other of linkedDefs(def)) changed = applySetting(doc, other, value, 'global') || changed;
       if (changed) writeWithBackup(iniPath, doc.toString(), backupDir(loc.dataDir));
     }
     reload();

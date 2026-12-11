@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.47 · 2026-12-11
+
+- Réglages > DMD : nouvelle ligne « Couleur des points éteints », écrite pour les sept styles de DMD à la fois. VPX met un gris (404040) qui dessine une grille claire sur les DMD en couleur ; 141414 la fait disparaître.
+- Tables dont le .directb2s dessine déjà le score sur son fond (jeux alphanumériques ou électromécaniques) : le DMD est maintenant masqué par défaut pour la table, une seule fois, au lieu d'afficher le score en double. Une place déjà réglée n'est jamais remplacée, et le DMD se réaffiche dans le menu en partie.
+
 ### 0.2.7-essai.46 · 2026-12-11
 
 - Mises à jour des tables : après un import depuis PinUP Popper ou VPin Studio, la version que ton menu avait notée (GAMEVER) est reprise et passe avant celle écrite dans le .vpx, que les auteurs oublient de changer : fini les fausses mises à jour en rafale. Le jeu VPS noté par le menu (WEBGameID ou CUSTOM3) relie aussi la table à la base VPS.

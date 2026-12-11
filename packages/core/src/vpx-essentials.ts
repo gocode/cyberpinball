@@ -18,7 +18,12 @@ export interface EssentialSetting {
   scale?: number;
   /** Fonction en phase de test : badge « BÊTA » dans l'écran des réglages. */
   beta?: boolean;
+  /** Autres clés de la même section qui reçoivent la même valeur à l'enregistrement (ex. les 7 profils DMD). */
+  also?: string[];
 }
+
+/** Les sept profils de DMD de VPX 10.8 : « Profile1… » à « Profile7… ». */
+export const DMD_PROFILES = [1, 2, 3, 4, 5, 6, 7];
 
 export interface EssentialGroup {
   title: string;
@@ -419,6 +424,18 @@ export const VPX_ESSENTIALS: EssentialGroup[] = [
         },
         get help() {
           return t('Couleur au format RRVVBB, à saisir au clavier.');
+        },
+      },
+      {
+        section: 'DMD',
+        key: 'Profile2UnlitDotColor',
+        // Écrite dans les 7 profils : un DMD en couleur n'est pas toujours dessiné par le style 2.
+        also: DMD_PROFILES.filter((n) => n !== 2).map((n) => `Profile${n}UnlitDotColor`),
+        get label() {
+          return t('Couleur des points éteints');
+        },
+        get help() {
+          return t('Couleur au format RRVVBB, à saisir au clavier, pour tous les styles de DMD. VPX met un gris (404040) qui dessine une grille claire sur les DMD en couleur : 141414, presque noir, la fait disparaître.');
         },
       },
     ],

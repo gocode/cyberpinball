@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.47 · 2026-12-11
+
+- Settings > DMD: new "Unlit dot colour" line, written for all seven DMD styles at once. VPX uses a grey (404040) that draws a light grid on colour DMDs; 141414 makes it disappear.
+- Tables whose .directb2s already draws the score on its backglass (alphanumeric or electromechanical games): the DMD is now hidden by default for that table, once, instead of showing the score twice. A place you already set is never replaced, and the DMD can be shown again from the in-game menu.
+
 ### 0.2.7-essai.46 · 2026-12-11
 
 - Table updates: after an import from PinUP Popper or VPin Studio, the version your menu had recorded (GAMEVER) is now taken over and wins over the one written inside the .vpx, which authors forget to change: no more floods of false updates. The VPS game recorded by the menu (WEBGameID or CUSTOM3) also links the table to the VPS database.
