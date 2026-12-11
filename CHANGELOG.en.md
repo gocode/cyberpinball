@@ -13,6 +13,13 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.53 · 2026-12-11
+
+- Deferred announcements: every announcement or screen that opens by itself after a delay (usage statistics, the Windows firewall screen after an update) now goes through a single gate that waits for the wheel to be at rest (8 s without input), never in the middle of typing; in unattended test runs (autopilot) it is off unless requested. A test guard refuses any bypass. The real game is unchanged.
+- Test reliability: the Root Access test has more time to spare on a heavily loaded machine.
+- DMD videos in wmv, avi, mkv, flv or mpg: the "DMD videos too large" check now offers a "Repair these videos (downloads ffmpeg, about 79 MB)" button. After you confirm, Cyber Pinball downloads ffmpeg once (LGPL build, checked by SHA-256 sum, kept in its data folder), shrinks these videos to 128 × 32 under the same name, and sends the originals to its trash. Nothing is ever downloaded when a game starts; once ffmpeg is there, these formats are shrunk before the game just like mp4 files.
+- PuP-Packs: the diagnosis spots a full-screen background (underlay, backglass) listed after the videos screen in `screens.pup`, which the PUP plugin then draws in front of them (The Addams Family, Stargate), and moves its line above, also in the copy of each option. An overlay with transparent windows stays in front, and when in doubt the case is only reported.
+
 ### 0.2.7-essai.52 · 2026-12-11
 
 - ROM import: a clone ROM (xsandosa, tz_94h, jd_l1, hook_501...) now comes with its parent, and the parent's own parent, taken from VPinMAME or the library and linked into every table that needs them. Without them PinMAME refused to start the table. When the parent cannot be found, the import and the takeover say so.

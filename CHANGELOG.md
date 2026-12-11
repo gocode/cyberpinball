@@ -15,6 +15,13 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.53 · 2026-12-11
+
+- Annonces différées : toute annonce ou tout écran qui s'ouvre seul après un délai (statistiques d'usage, écran du pare-feu après une mise à jour) passe par une seule porte, qui l'attend au repos de la roue (8 s sans entrée), jamais en pleine saisie ; en essai sans opérateur (autopilote) elle est coupée, sauf demandée. Une garde-test refuse tout contournement. Le jeu réel ne change pas.
+- Fiabilité des essais : le test de Root Access a plus de marge de temps sur une machine très chargée.
+- Vidéos du DMD en wmv, avi, mkv, flv ou mpg : le constat « Vidéos du DMD trop grandes » propose maintenant un bouton « Réparer ces vidéos (télécharge ffmpeg, environ 79 Mo) ». Après ta confirmation, Cyber Pinball télécharge ffmpeg une seule fois (compilation LGPL, vérifiée par somme SHA-256, rangée dans son dossier de données), ramène ces vidéos à 128 × 32 sous le même nom, et met les originaux à sa corbeille. Rien ne se télécharge jamais au lancement d'une partie ; une fois ffmpeg là, ces formats sont réduits avant la partie comme les mp4.
+- PuP-Packs : le diagnostic repère un fond plein écran (underlay, backglass) listé après l'écran des vidéos dans `screens.pup`, que le plugin PUP dessine alors devant elles (The Addams Family, Stargate), et remonte sa ligne au-dessus, aussi dans la copie de chaque option. Un overlay à fenêtres transparentes reste devant, et dans le doute le cas n'est que signalé.
+
 ### 0.2.7-essai.52 · 2026-12-11
 
 - Import des ROM : une ROM clone (xsandosa, tz_94h, jd_l1, hook_501…) arrive désormais avec sa parente, et la parente de sa parente, tirées de VPinMAME ou de la bibliothèque et liées dans chaque table qui en a besoin. Sans elles, PinMAME refusait de démarrer la table. Si la parente est introuvable, l'import et la reprise le disent.

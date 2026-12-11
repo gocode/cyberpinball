@@ -70,13 +70,16 @@ test('WebM : une grappe par image clé, les images dans l’ordre, temps relatif
   assert.deepEqual(seen, Array.from({ length: 90 }, (_, i) => i % 256));
 });
 
-test('vidéo réduite : plus « trop grande », donc jamais réduite deux fois ; wmv et avi laissées', () => {
+test('vidéo réduite : plus « trop grande », donc jamais réduite deux fois ; wmv et avi seulement avec ffmpeg', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-webm-'));
   fs.writeFileSync(path.join(dir, 'intro.mp4'), webmFile({ width: 128, height: 32, frames: frames(30), durationMs: 1000 }));
   assert.deepEqual(heavyDmdVideos(dir), []);
   assert.equal(isShrinkableDmdVideo('intro.mp4'), true);
   assert.equal(isShrinkableDmdVideo('scene.MOV'), true);
-  assert.equal(isShrinkableDmdVideo('vieille.wmv'), false);
+  assert.equal(isShrinkableDmdVideo('vieille.wmv'), false, 'sans ffmpeg : pas réparable');
   assert.equal(isShrinkableDmdVideo('vieille.avi'), false);
+  assert.equal(isShrinkableDmdVideo('vieille.wmv', true), true, 'avec ffmpeg : réparable');
+  assert.equal(isShrinkableDmdVideo('scene.MKV', true), true);
+  assert.equal(isShrinkableDmdVideo('notes.txt', true), false);
   fs.rmSync(dir, { recursive: true, force: true });
 });

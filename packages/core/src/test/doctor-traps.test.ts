@@ -16,7 +16,7 @@ import { blocksPlay, playBlockers } from '../playable';
 import { readInfo, scanTables, type TableEntry } from '../tables';
 import { buildZip } from '../romzip';
 import { readDofSetup, type DofSetup } from '../dof';
-import { biff, biffStr, cfb, devPcDisplays, framedFullDmd, starTrekPack, u32, vpxSavedWith, vpxWithScript, vpxWithScriptAndImages } from './fixtures';
+import { biff, biffStr, cfb, devPcDisplays, framedFullDmd, layeredPack, starTrekPack, u32, vpxSavedWith, vpxWithScript, vpxWithScriptAndImages } from './fixtures';
 import { pngFrame } from '../fulldmdframe';
 import { dressScreen, tableDressing } from '../fulldmdtable';
 import type { Cabinet, PhysicalScreen } from '../model';
@@ -482,6 +482,15 @@ const TRAPS: Trap[] = [
     },
     script: scriptFacts(PUP_LABELS_SCRIPT),
     ctx: () => ({ cabinet: { ...CABINET, dmd: false } }),
+  },
+  // Fond plein écran listé après l'écran des vidéos (The Addams Family, Stargate) : il les cacherait.
+  {
+    code: 'pupLayerOrder',
+    arm: (folder) => {
+      healthyPack(folder);
+      layeredPack(path.join(folder, 'pupvideos', 'afm_113b'), 'opaque', ['Option 1 - Backglass DMD Separate']);
+    },
+    script: scriptFacts(PUP_SCRIPT),
   },
   {
     code: 'pupDisabledByScript',

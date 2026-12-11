@@ -428,6 +428,7 @@ import { detectPinballFx, detectPinballFx3, detectPinballFxMidnight } from './pi
 import { bridgeZenKeys } from './zen-keys';
 import { fetchAllPinballFx3Backglasses, preparePinballFx3Backglass } from './pinballfx3-backglass';
 import { watchGameLoad, type GameLoadWatch } from './game-load';
+import { ANNOUNCE_QUIET_MS, announcementsAllowed } from './annonces';
 import { createLibrary, type ActionShortcut, type SystemItem, type UiAction } from './library';
 import { createFeedbackService } from './feedback-service';
 import { noteCrashOutcome } from './feedback-menu';
@@ -591,6 +592,8 @@ import { noteGameCadence, vpxLogSize } from './game-cadence';
 import { watchRomStart } from './rom-live';
 import { createDefenderExclusion } from './defender-exclusion';
 import { createDefenderMenu, type DefenderMenu } from './defender-menu';
+import { createDmdVideosRepair, type DmdVideosRepair } from './dmd-videos-repair';
+import { createFfmpeg } from './ffmpeg-tool';
 import { shrinkDmdVideos } from './dmd-video-shrink';
 import { createVrFrontend } from './vr-frontend';
 import { closeHeadsetViews, isHeadsetView, openHeadsetViews, sendToHeadsetViews, setHeadsetPainting, type HeadsetPage } from './casque-vues';
@@ -1895,6 +1898,10 @@ const socialFirewall = createFirewallRule({ exe: process.execPath, simulated: so
 // ses écrans (defender-menu.ts) sont créés avec les autres menus, plus loin.
 const defenderExclusion = createDefenderExclusion({ logsDir: path.join(loc.dataDir, 'logs'), simulated: socialMode !== 'public', programs: () => vpxFirewallTargets(vpxInstall(loc)?.exe), log: (line) => console.log(line) });
 let defenderMenu: DefenderMenu | undefined;
+// ffmpeg (ffmpeg-tool.ts) : téléchargé une fois, à la demande du joueur, par le bouton du constat « Vidéos du DMD trop grandes »
+// (dmd-videos-repair.ts) ; la réduction d'avant la partie ne s'en sert que s'il est déjà là. CYBERPINBALL_FFMPEG : un ffmpeg tout prêt (essais).
+const ffmpegTool = createFfmpeg({ root: () => loc.root, downloads: () => library.downloads.manager, override: () => process.env.CYBERPINBALL_FFMPEG || undefined });
+let dmdVideosRepair: DmdVideosRepair | undefined;
 /** Fichier qui arrive du téléphone : le bandeau du menu et l'écran de la télécommande le suivent. */
 let phoneUpload: { name: string; received: number; size: number } | undefined;
 const keptPhones = createKeptPhones(loc.dataDir, { log: (line) => console.log(line) });
@@ -2321,6 +2328,7 @@ const library = createLibrary({
     library.leave();
     startVpxInstall();
   },
+  dmdVideos: { label: () => dmdVideosRepair?.label() ?? '', open: (file, back) => dmdVideosRepair?.open(file, back) },
   defender: { command: (id, back) => defenderMenu?.command(id, back), facts: () => defenderMenu?.facts(), openStatus: (back) => defenderMenu?.openStatus(back) },
   setup: () => void relaunchWizard(),
   guest,
@@ -4730,6 +4738,15 @@ function openStartupScreens(screens: { terms: boolean; welcome: boolean }): void
 }
 
 defenderMenu = createDefenderMenu({ library, exclusion: defenderExclusion, logsDir: path.join(loc.dataDir, 'logs'), inGame: () => state.phase !== 'menu' });
+dmdVideosRepair = createDmdVideosRepair({
+  library,
+  ffmpeg: ffmpegTool,
+  repair: async (file) => {
+    const table = tables.find((x) => x.file === file);
+    return table ? shrinkTableDmdVideos(table) : [];
+  },
+  inGame: () => state.phase !== 'menu',
+});
 
 const friendsMenu = createFriendsMenu({
   library: {
@@ -7021,21 +7038,26 @@ function currentPlayfieldOrientation(): ReturnType<typeof playfieldOrientation> 
   return cabinet ? playfieldOrientation(cabinet, observedDisplays(), readTextIfExists(activeVpxIni(loc))) : undefined;
 }
 
-/** Vidéos du DMD de la table ramenées à la taille du DMD avant la partie ; rien si le script n'a pas de dossier de DMD. */
-async function shrinkTableDmdVideos(table: TableEntry): Promise<void> {
+/**
+ * Vidéos du DMD de la table ramenées à la taille du DMD (avant la partie, ou par le bouton du constat) ; rien si le script
+ * n'a pas de dossier de DMD. Celles que Chromium ne lit pas passent par ffmpeg, s'il est installé. Renvoie les noms réduits.
+ */
+async function shrinkTableDmdVideos(table: TableEntry): Promise<string[]> {
   const facts = cachedScript(table.file, loc.dataDir);
-  if (!loc.root || !facts?.dmdFolder) return;
+  if (!loc.root || !facts?.dmdFolder) return [];
   const layout = layoutOf(loc.root);
   try {
-    await shrinkDmdVideos({
+    return await shrinkDmdVideos({
       tableFolder: table.folder,
       dmdFolder: facts.dmdFolder,
       converter: (converter ??= createConverter()),
+      ...(ffmpegTool.installed() ? { ffmpeg: ffmpegTool } : {}),
       trashDir: trashDirFor(layout.trash, `Avant la partie ${path.basename(table.folder)}`), // i18n-ignore : nom de dossier
       log: (line) => console.log(line),
     });
   } catch (error) {
     console.log(`Vidéos du DMD (${table.id}) : réduction impossible (${(error as Error).message}).`); // i18n-ignore : journal
+    return [];
   }
 }
 
@@ -9448,7 +9470,8 @@ async function checkFirewallAtStart(): Promise<void> {
   // En jeu local, rien à demander : le réseau des bornes est arrêté et « Partage et réseau » retiré.
   if (socialFirewall.simulated || !report.problems.length || localPlay()) return;
   const screen = firewallScreenAtStart(report, Boolean(update));
-  if (screen && state.phase === 'menu' && !guest.active && !closing) friendsMenu.openFirewall(() => library.leave(), screen);
+  // Un écran qui prend la roue après un travail de fond passe par la porte des annonces (annonces.ts) : roue au repos, et coupé sous autopilote.
+  if (screen && announcementsAllowed() && attract.idleFor() >= ANNOUNCE_QUIET_MS && state.phase === 'menu' && !guest.active && !closing) friendsMenu.openFirewall(() => library.leave(), screen);
   else showBanner(tLater('Pare-feu de Windows : {reason}. Menu système > Communauté > Réglages de la communauté > Partage et réseau.', { reason: report.problems[0]!.reason }), 'sharing');
 }
 

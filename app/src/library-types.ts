@@ -242,6 +242,14 @@ export interface LibraryHost {
     facts(): DefenderHealthFacts | undefined;
     openStatus(back: () => void): void;
   };
+  /**
+   * Vidéos du DMD (dmd-videos-repair.ts) : le bouton du constat « Vidéos du DMD trop grandes » répare celles que seul
+   * ffmpeg lit, après confirmation et téléchargement unique de ffmpeg.
+   */
+  dmdVideos?: {
+    label(): string;
+    open(tableFile: string, back: () => void): void;
+  };
   /** Assistant de la borne : écrans, boutons, son. */
   setup?(): void;
   /** Écrans branchés (displays.ts) : la santé de la borne les compare à la configuration retenue. */

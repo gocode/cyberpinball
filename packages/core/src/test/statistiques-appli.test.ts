@@ -54,7 +54,7 @@ const { markFreshInstall, createAnnouncer, ANNOUNCE_QUIET_MS } = require(path.jo
   ANNOUNCE_QUIET_MS: number;
   createAnnouncer(o: {
     announced: () => boolean; markAnnounced: () => void; showNotice: (title: string, lines: string[]) => boolean; idleFor: () => number;
-    title: () => string; lines: () => string[]; schedule: (fn: () => void, ms: number) => unknown; cancel: (h: unknown) => void;
+    title: () => string; lines: () => string[]; env?: NodeJS.ProcessEnv; schedule: (fn: () => void, ms: number) => unknown; cancel: (h: unknown) => void;
   }): { start(): void; stop(): void };
 };
 
@@ -330,6 +330,7 @@ test('l’annonce attend que la roue soit au repos, s’affiche une fois, puis n
     idleFor: () => idle,
     title: () => 'Annonce',
     lines: () => ['ligne'],
+    env: {},
     schedule: (fn) => { queue.push(fn); return queue.length; },
     cancel: () => { queue.length = 0; },
   });
@@ -348,4 +349,15 @@ test('l’annonce attend que la roue soit au repos, s’affiche une fois, puis n
   assert.equal(queue.length, 0, 'plus aucun essai');
   a.start();
   assert.equal(queue.length, 0, 'vue une fois, elle ne revient pas au lancement suivant');
+});
+
+test('l’annonce différée est coupée sous l’autopilote, sauf demandée (CYBERPINBALL_ANNONCES=1)', () => {
+  for (const [env, planned] of [[{ CYBERPINBALL_AUTOPILOT: 'Digit1' }, 0], [{ CYBERPINBALL_AUTOPILOT: 'Digit1', CYBERPINBALL_ANNONCES: '1' }, 1], [{}, 1]] as const) {
+    const queue: (() => void)[] = [];
+    createAnnouncer({
+      announced: () => false, markAnnounced: () => undefined, showNotice: () => true, idleFor: () => 0, title: () => 'A', lines: () => [],
+      env, schedule: (fn) => { queue.push(fn); return 1; }, cancel: () => undefined,
+    }).start();
+    assert.equal(queue.length, planned, JSON.stringify(env));
+  }
 });
