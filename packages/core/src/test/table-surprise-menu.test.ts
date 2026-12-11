@@ -10,7 +10,8 @@ import { REPO_ROOT } from './i18n-scan';
 import { removeTempDir } from './temp-dir';
 import { saveGuestMode } from '../guestmode';
 
-for (const admitted of [false, true]) test(`menu natif isolé : deux flips, ${admitted ? 'lanceur FP simulé et retour' : 'table exclue et message'}`, { timeout: 90_000 }, () => {
+// Délai 80 s -> 120 s (11/12/2026) : mesuré, le scénario prend 12 s seul mais 40 à 55 s quand trois suites tournent ensemble ; la sortie, elle, est immediate (relais léger + fin brutale hors écran).
+for (const admitted of [false, true]) test(`menu natif isolé : deux flips, ${admitted ? 'lanceur FP simulé et retour' : 'table exclue et message'}`, { timeout: 130_000 }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-surprise-menu-'));
   try {
     const home = path.join(dir, 'home'), root = path.join(dir, 'root');
@@ -28,7 +29,7 @@ for (const admitted of [false, true]) test(`menu natif isolé : deux flips, ${ad
     const capture = path.join(dir, 'captures');
     const env: NodeJS.ProcessEnv = { ...process.env, CYBERPINBALL_HOME: home, CYBERPINBALL_ROOT: root, CYBERPINBALL_DISPLAYS: SCREENS, CYBERPINBALL_AUDIO_OUTPUTS: audio, CYBERPINBALL_LANGUE: 'fr', CYBERPINBALL_RESEAU: 'off', CYBERPINBALL_HORS_ECRAN: '1', CYBERPINBALL_PARTIE_SIMULEE: '', CYBERPINBALL_PARTIE_MS: '5000', CYBERPINBALL_LOADING_MS: '1', CYBERPINBALL_FUTURE_PINBALL_SIMULE: fp, CYBERPINBALL_CAPTURE: capture, CYBERPINBALL_AUTOPILOT: `KeyQ,hold:KeyA,hold:KeyS,wait:1700,release:KeyA,release:KeyS,${admitted ? 'until:playing,until:menu' : 'KeyQ'}` };
     delete env.ELECTRON_RUN_AS_NODE; delete env.CYBERPINBALL_A_L_ECRAN;
-    const run = runElectron(electron!, ['app', `--user-data-dir=${path.join(dir, 'chromium')}`], { dir, env, cwd: REPO_ROOT, timeout: 80_000 });
+    const run = runElectron(electron!, ['app', `--user-data-dir=${path.join(dir, 'chromium')}`], { dir, env, cwd: REPO_ROOT, timeout: 120_000 });
     const output = run.stdout + run.stderr;
     assert.equal(run.status, 0, output);
     assert.doesNotMatch(output, /buttonsSummary|jamais atteinte|ReferenceError|TypeError|écriture refusée hors du bac|Partie \(/, output);

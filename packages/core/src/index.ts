@@ -208,6 +208,7 @@ export * from './defender';
 export * from './performances';
 export * from './debogage';
 export * from './vpxquality';
+export * from './dmdvideorepair';
 export * from './dmdvideos';
 export * from './webmfile';
 export * from './mp4track';

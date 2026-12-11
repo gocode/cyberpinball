@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.54 · 2026-12-11
+
+- More reliable unattended tests: the hidden-desktop relay no longer loads the whole application before relaunching, and exit no longer waits for Chromium's graceful shutdown (no change for players).
+- DMD videos: the diagnosis now says a video will be shrunk only when Cyber Pinball can really read it (H.264 inside an mp4, m4v or mov, judged from the file contents, not its extension). wmv, avi, webm, mkv and mp4 files with another codec are reported as staying as they are, with the way forward: re-encode them at 128 × 32, keeping the same name, extension and duration.
+
 ### 0.2.7-essai.53 · 2026-12-11
 
 - Deferred announcements: every announcement or screen that opens by itself after a delay (usage statistics, the Windows firewall screen after an update) now goes through a single gate that waits for the wheel to be at rest (8 s without input), never in the middle of typing; in unattended test runs (autopilot) it is off unless requested. A test guard refuses any bypass. The real game is unchanged.

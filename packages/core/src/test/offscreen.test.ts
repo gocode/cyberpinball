@@ -5,6 +5,8 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import { fingerprintOf } from '../fingerprint';
 import { offscreenMode, parseSimulatedDisplays, realScreensRefusal } from '../offscreen';
+import { RELAUNCH_WATCHER_FLAG } from '../start-relaunch';
+import { SUPERVISOR_FLAG } from '../windowssettings';
 import { devPcDisplays } from './fixtures';
 import { DEMOS, internalFiles } from './interne';
 
@@ -303,4 +305,21 @@ test('un banc de mise en page ouvre ses fenêtres à la taille voulue, même plu
       .map((options) => `${path.basename(file)} : ${options.replace(/\s+/g, ' ').slice(0, 90)}`);
   });
   assert.deepEqual(clamped, [], 'ajouter enableLargerThanScreen: true (puis setContentSize) à ces fenêtres');
+});
+
+// Le relais hors écran (app/src/relais-hors-ecran.ts) ne charge rien du cœur : il recopie la règle d'offscreenMode.
+test('relais hors écran : même règle qu’offscreenMode, tête de main.ts, aucun module de l’application', () => {
+  const relay = fs.readFileSync(path.join(SOURCES, 'relais-hors-ecran.ts'), 'utf8');
+  const rule = new Function(`${relay.match(/export function offscreenEnv[\s\S]*?\n}/)![0].replace('export function offscreenEnv(env: NodeJS.ProcessEnv): boolean', 'function offscreenEnv(env)')}\nreturn offscreenEnv;`)() as (env: NodeJS.ProcessEnv) => boolean;
+  for (const env of [{}, { CYBERPINBALL_HORS_ECRAN: '1' }, { CYBERPINBALL_AUTOPILOT: 'x' }, { CYBERPINBALL_CAPTURE: 'x' }, { CYBERPINBALL_STRESS: '1' }, { CYBERPINBALL_AUTOPILOT: 'x', CYBERPINBALL_A_L_ECRAN: '1' }, { CYBERPINBALL_HORS_ECRAN: '1', CYBERPINBALL_A_L_ECRAN: '1' }, { CYBERPINBALL_HORS_ECRAN: '0' }]) {
+    assert.equal(rule(env), offscreenMode(env), JSON.stringify(env));
+  }
+  // Seuls electron, node et le bureau caché : charger le cœur ou le front-end ici rend au relais les 15 à 35 s de démarrage perdus (11/12/2026).
+  const imports = [...relay.matchAll(/^import .* from '([^']+)';/gm)].map((m) => m[1] ?? '');
+  assert.deepEqual(imports.filter((m) => !m.startsWith('node:')).sort(), ['@cyberpinball/win-displays/dist/desktop', 'electron']);
+  assert.deepEqual(['--borne-compte', '--veilleur'], [SUPERVISOR_FLAG, RELAUNCH_WATCHER_FLAG], 'les modes sans fenêtre ne se relaient pas');
+  assert.match(relay, /NO_RELAY_FLAGS = \['--borne-compte', '--veilleur'\]/);
+  const main = fs.readFileSync(path.join(SOURCES, 'main.ts'), 'utf8');
+  assert.ok(main.indexOf("import './relais-hors-ecran';") < main.indexOf("import './sandbox-guard';"), 'le relais passe avant la garde, qui charge le cœur');
+  assert.doesNotMatch(main, /relaunchOnHiddenDesktop/);
 });

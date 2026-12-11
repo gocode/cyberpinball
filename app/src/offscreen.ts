@@ -6,13 +6,11 @@
 // (sendInputEvent) restent ceux d'une vraie fenêtre. Un guet relève toute fenêtre de
 // l'application qui deviendrait visible ou prendrait le focus.
 
-import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { app, BrowserWindow, screen, type BrowserWindowConstructorOptions, type Rectangle, type Display, type NativeImage, type WebContents } from 'electron';
 import { offscreenMode, parseSimulatedDisplays, readJsonFile, realScreensRefusal, type Rect } from '@cyberpinball/core';
-import { currentDesktop, HIDDEN_DESKTOP, startOnHiddenDesktop, visibleWindowsOf } from '@cyberpinball/win-displays';
+import { visibleWindowsOf } from '@cyberpinball/win-displays';
 import { observedDisplays } from './displays';
 import { noteTaskbarButton } from './app-lifetime';
 
@@ -47,62 +45,6 @@ if (OFFSCREEN) {
     console.error(`Hors écran : exception non rattrapée, essai arrêté.\n${error?.stack ?? String(error)}`); // i18n-ignore : console d'un essai hors écran
     app.exit(1);
   });
-}
-
-/**
- * Hors écran, l'application ne tourne que sur le bureau Windows caché (packages/win-displays/
- * src/desktop.ts), quel que soit le lanceur (scripts, npx electron à la main, autre session) :
- * sinon elle s'y relance avec les mêmes arguments, recopie sa sortie ici et en reprend le code
- * de sortie. Renvoie vrai dans le processus qui a passé la main : il ne doit rien démarrer.
- */
-export function relaunchOnHiddenDesktop(): boolean {
-  if (!OFFSCREEN || process.platform !== 'win32' || currentDesktop() === HIDDEN_DESKTOP) return false;
-  const log = path.join(os.tmpdir(), `cyberpinball-bureau-cache-${process.pid}.txt`);
-  const run = startOnHiddenDesktop(process.argv.map(quoteArgument).join(' '), process.cwd(), log);
-  console.log(`Hors écran : relancé sur le bureau Windows caché « ${HIDDEN_DESKTOP} » (processus ${run.pid}).`);
-  let read = 0;
-  const copy = () => {
-    try {
-      const size = fs.statSync(log).size;
-      if (size <= read) return;
-      const fd = fs.openSync(log, 'r');
-      const chunk = Buffer.alloc(size - read);
-      fs.readSync(fd, chunk, 0, chunk.length, read);
-      fs.closeSync(fd);
-      read = size;
-      process.stdout.write(chunk);
-    } catch {
-      // Journal pas encore créé : au tour suivant.
-    }
-  };
-  const stop = () => {
-    spawnSync('taskkill.exe', ['/T', '/F', '/PID', String(run.pid)], { windowsHide: true });
-    app.exit(130);
-  };
-  process.on('SIGINT', stop);
-  process.on('SIGTERM', stop);
-  const timer = setInterval(() => {
-    copy();
-    if (!run.wait(0)) return;
-    clearInterval(timer);
-    copy();
-    const code = run.finish();
-    // Le journal relais peut être encore tenu un instant (poignée du processus fini, antivirus,
-    // indexeur) : EPERM. Un fichier temporaire resté là ne doit jamais changer le résultat d'un essai.
-    try {
-      fs.rmSync(log, { force: true, maxRetries: 5, retryDelay: 100 });
-    } catch (error) {
-      console.log(`Hors écran : journal relais laissé dans le dossier temporaire (${(error as NodeJS.ErrnoException).code ?? (error as Error).message}).`);
-    }
-    app.exit(code);
-  }, 300);
-  return true;
-}
-
-/** Argument de ligne de commande Windows (règles de CommandLineToArgvW). */
-function quoteArgument(arg: string): string {
-  if (arg && !/[\s"]/.test(arg)) return arg;
-  return `"${arg.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`;
 }
 
 /** Fenêtres que l'application tient pour affichées (hors écran, aucune ne l'est vraiment). */

@@ -298,7 +298,7 @@ test('la garde est branchée dans chaque point d’entrée, avant tout le reste'
     const text = fs.readFileSync(path.join(REPO, 'app', 'src', entry), 'utf8');
     const guard = text.indexOf("import './hardlink-guard';");
     assert.ok(guard > 0, `${entry} : import './hardlink-guard' manquant`);
-    const firstOther = [...text.matchAll(/^import .*$/gm)].find((m) => !/sandbox-guard|sandbox-profile|hardlink-guard/.test(m[0]));
+    const firstOther = [...text.matchAll(/^import .*$/gm)].find((m) => !/sandbox-guard|sandbox-profile|hardlink-guard|relais-hors-ecran/.test(m[0]));
     assert.ok(!firstOther || firstOther.index! > guard, `${entry} : la garde doit précéder ${firstOther?.[0]}`);
   }
 });
