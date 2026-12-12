@@ -787,7 +787,8 @@ export interface PromptOptions {
   /** Résultats montrés sous le texte, recalculés à chaque lettre (recherche du Menu système). */
   live?: PromptLive;
   /** Clé d'invitation du Catalogue : son clavier, son format et sa longueur (code-editor.ts). */
-  code?: boolean;
+  /** « recovery » : la saisie qui retrouve un compte, sans « CPCAT ». */
+  code?: boolean | 'recovery';
 }
 
 /** Une ligne de résultat sous le texte d'une saisie : son nom, et où elle se trouve. */

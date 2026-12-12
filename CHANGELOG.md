@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.67 · 2026-12-12
+
+- Catalogue des créateurs : une clé d'accès perdue se remplace avec un code de récupération, depuis la borne ou le téléphone.
+- Quand le téléphone et les codes sont perdus, l'équipe peut rendre le compte : une clé de récupération à usage unique se saisit sur la borne.
+- "Supprimer mon compte" efface aussi le compte de créateur du Catalogue et libère son nom.
+
 ### 0.2.7-essai.66 · 2026-12-12
 
 - Les statistiques anonymes sont complétées.

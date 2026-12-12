@@ -109,6 +109,8 @@ export interface FriendsMenuHost {
   account?: {
     /** Le service des retours : mes propositions et mes votes. */
     forgetFeedback(): Promise<{ ok: boolean; why?: string }>;
+    /** Compte de créateur du Catalogue ; `here` : il part avec le reste. */
+    creator?(): { nom: string; here: boolean } | undefined;
     /** Avis d'oubli, arrêt du réseau et de la messagerie, fichiers effacés. */
     erase(feedback: boolean): Promise<{ feedback: boolean; reached: number; failed: string[] }>;
     /** Redémarrer Cyber Pinball : une clé neuve naît au démarrage. */
@@ -773,6 +775,7 @@ export function createFriendsMenu(host: FriendsMenuHost): FriendsMenu {
   function openDeleteAccount(back?: () => void): void {
     if (back) toSharing = back;
     const s = net.state();
+    const creator = host.account?.creator?.();
     host.library.openCustom(
       () => ({
         heading: t('Supprimer mon compte ?'),
@@ -792,12 +795,14 @@ export function createFriendsMenu(host: FriendsMenuHost): FriendsMenu {
             rows: [
               { text: t('Ton nom, ton avatar, tes lignes de salon, tes messages, tes scores et tes « J’aime »'), detail: t('Chez les bornes reliées tout de suite, puis chez les autres à mesure qu’elles se relient'), icon: 'network' },
               { text: t('Tes propositions et tes votes du tableau des retours'), detail: t('Sur le service des retours, qui demande Internet'), icon: 'message' },
+              ...(creator?.here ? [{ text: t('Ton compte de créateur « {name} » et son nom', { name: creator.nom }), detail: t('Sur le service du Catalogue, qui demande Internet'), icon: 'star' as const }] : []),
             ],
           },
           {
             title: t('Gardé'),
             rows: [
               { text: t('Tes tables, leurs scores et tes réglages'), icon: 'tables' },
+              ...(creator && !creator.here ? [{ text: t('Ton compte de créateur « {name} »', { name: creator.nom }), detail: t('Créé depuis un autre PC : pour l’effacer, écris à l’équipe'), icon: 'star' as const }] : []),
               { text: t('Les sauvegardes déjà faites : elles contiennent ton compte'), detail: t('Menu système > Ma borne > Santé et sauvegardes > Sauvegardes, pour les effacer'), tone: 'warning', icon: 'alert' },
             ],
           },
@@ -823,12 +828,13 @@ export function createFriendsMenu(host: FriendsMenuHost): FriendsMenu {
     const r = await account.forgetFeedback();
     if (r.ok) return finishDelete(true);
     // Injoignable : le joueur choisit. Après l'effacement de la clé, plus rien ne pourrait les retirer.
+    const creator = account.creator?.();
     host.library.openCustom(
       () => ({
         heading: t('Service des retours injoignable'),
         icon: 'alert',
         lead: r.why === 'offline' ? t('Pas de connexion à Internet pour le moment.') : t('Le service a refusé la demande ; réessaie dans un instant.'),
-        sections: [{ rows: [{ text: t('Sans lui, tes propositions et tes votes y resteraient, sans plus aucun moyen de les retirer'), tone: 'warning', icon: 'alert' }] }],
+        sections: [{ rows: [{ text: t('Sans lui, tes propositions et tes votes y resteraient, sans plus aucun moyen de les retirer'), tone: 'warning', icon: 'alert' }, ...(creator?.here ? [{ text: t('Ton compte de créateur « {name} » resterait aussi : seule l’équipe pourrait l’effacer', { name: creator.nom }), tone: 'warning' as const, icon: 'star' as const }] : [])] }],
         actions: [
           { label: t('Réessayer'), icon: 'refresh', run: () => void startDelete() },
           { label: t('Supprimer quand même'), detail: t('Le reste du compte est effacé'), icon: 'trash', tone: 'warning', run: () => void finishDelete(false) },

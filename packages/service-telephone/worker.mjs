@@ -700,7 +700,7 @@ async function forget(request, env, now) {
     ...markSeen(db, pk, t, now),
     db.prepare('UPDATE propositions SET merged_into = NULL WHERE merged_into IN (SELECT id FROM propositions WHERE author = ?1)').bind(pk),
     ...thread.forgotten(db, pk),
-    ...catalogue.forgotten(db, pk),
+    ...(await catalogue.forgotten(db, pk, checked.body.createur, now)),
     db.prepare('DELETE FROM votes WHERE proposition IN (SELECT id FROM propositions WHERE author = ?1)').bind(pk),
     db.prepare('DELETE FROM traductions WHERE proposition IN (SELECT id FROM propositions WHERE author = ?1)').bind(pk),
     db.prepare('DELETE FROM propositions WHERE author = ?1').bind(pk),

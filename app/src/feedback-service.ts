@@ -266,9 +266,10 @@ export function createFeedbackService(opts: FeedbackServiceOptions) {
   /**
    * Compte supprimé : le service efface les propositions de cette clé, ses votes, ses messages et ses réactions. À
    * appeler avant d'effacer la clé (elle signe la demande). Hors ligne : `offline`, rien n'est effacé là-bas.
+   * `createur` : le compte de créateur de ce joueur, effacé avec le reste.
    */
-  async function forgetMe(): Promise<Outcome> {
-    const r = await signed('/api/oubli', { op: 'forget' });
+  async function forgetMe(createur?: string): Promise<Outcome> {
+    const r = await signed('/api/oubli', { op: 'forget', ...(createur ? { createur } : {}) });
     if (r.ok) {
       list = list.filter((p) => !p.mine).map((p) => (p.voted ? { ...p, voted: false, votes: Math.max(0, p.votes - 1) } : p));
       news = Object.fromEntries(Object.entries(news).map(([item, n]) => [item, n.mine ? withMyNewsReaction(n, null) : n]));

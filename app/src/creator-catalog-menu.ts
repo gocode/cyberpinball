@@ -8,7 +8,7 @@
 // Sans electron à l'exécution : les tests du cœur chargent ce module avec un service en mémoire.
 
 import { cleanCreatorName, formatDate, t, tn, type PasskeyRegistration } from '@cyberpinball/core';
-import type { CatalogRefusal, CreatorCatalog, PasskeyRequest, PhoneSignup, PhoneStep } from './creator-catalog';
+import type { CatalogRefusal, CreatorCatalog, PasskeyRequest, PhoneSignup, PhoneStep, RecoveryWay } from './creator-catalog';
 import type { Action, Built, PromptOptions, Row, Section } from './library';
 import { qrRows } from './remote-qr';
 
@@ -48,6 +48,9 @@ const REFUSED: Record<CatalogRefusal, () => string> = {
   account: () => t('Un compte de créateur existe déjà pour cette invitation'),
   passkey: () => t('Clé d’accès refusée par le service : recommence'),
   stale: () => t('Ce QR code n’est plus valable'),
+  code: () => t('Code inconnu : vérifie chaque groupe de 4 caractères'),
+  used: () => t('Ce code a déjà servi : prends-en un autre'),
+  tries: () => t('Trop d’essais : réessaie dans une heure'),
   refused: () => t('Demande refusée par le service : recommence dans un moment'),
 };
 
@@ -55,6 +58,8 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
   const { library, catalog } = host;
   let leave: () => void = () => undefined;
   let flash: Flash | undefined;
+  /** Où revenir si la récupération est abandonnée ; « leave » reste la sortie du Catalogue. */
+  let cancelRecovery: () => void = () => undefined;
 
   const flashSection = (): Section[] => (flash ? [{ rows: [{ text: flash.text, detail: flash.detail, tone: flash.tone, icon: flash.tone === 'ok' ? 'check' : 'alert' }] }] : []);
   const open = (build: () => Built, at = 0) => library.openCustom(build, at);
@@ -95,11 +100,102 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
       sections: flashSection(),
       actions: [
         { label: t('Saisir ma clé à nouveau…'), icon: 'lock', tone: 'ok', run: () => askKey(leave) },
+        { label: t('Récupérer mon compte de créateur…'), detail: t('Avec un code de récupération, ou la clé que l’équipe t’a rendue'), icon: 'refresh', run: () => askRecovery(leave) },
         { label: t('Retour'), icon: 'back', run: () => leave() },
       ],
       back: () => leave(),
     };
   }
+
+  // ---------- Retrouver son compte ----------
+
+  function askRecovery(back: () => void): void {
+    leave = back;
+    startRecovery(back);
+  }
+
+  function startRecovery(cancel: () => void): void {
+    cancelRecovery = cancel;
+    flash = undefined;
+    // Arrêté avant la fin : la demande prête repart, ou les codes pas encore notés reviennent.
+    const state = catalog.recovering() ? catalog.pending() : undefined;
+    if (state === 'send') return resume();
+    const codes = state === 'codes' ? catalog.pendingCodes() : undefined;
+    if (codes) return open(() => buildCodes(codes));
+    typeRecovery();
+  }
+
+  function typeRecovery(): void {
+    library.openPrompt(
+      t('Récupérer mon compte de créateur'),
+      t('Un code de récupération, ou la clé reçue de l’équipe'),
+      '',
+      (typed) => {
+        if (typed === undefined) return cancelRecovery();
+        waiting(t('Récupérer mon compte de créateur'), t('Vérification…'), t('Le code ne quitte pas ta borne : seule son empreinte est comparée'));
+        void catalog.recover(typed).then((r) => (r.ok ? open(() => buildFound(r.nom, r.way)) : notRecovered(r.why)));
+      },
+      t('Un de tes dix codes, ou la clé que Cyber Pinball t’a envoyée.'),
+      { code: 'recovery' },
+    );
+  }
+
+  /** Compte pas retrouvé : l'écran dit pourquoi, et permet de ressaisir. */
+  function notRecovered(why: CatalogRefusal | 'windows'): void {
+    flash =
+      why === 'windows'
+        ? { text: t('Compte pas retrouvé : Windows n’a pas confirmé'), detail: t('Windows Hello s’active dans Paramètres › Comptes › Options de connexion'), tone: 'error' }
+        : { text: why === 'stale' ? t('La demande a expiré : saisis à nouveau ton code') : REFUSED[why](), detail: t('Plus de code ni de clé ? Écris à l’équipe : elle te rend ton compte'), tone: 'error' };
+    open(() => ({
+      heading: t('Récupérer mon compte de créateur'),
+      icon: 'lock',
+      sections: flashSection(),
+      actions: [
+        { label: t('Saisir à nouveau…'), icon: 'lock', tone: 'ok', run: () => startRecovery(cancelRecovery) },
+        { label: t('Retour'), icon: 'back', run: () => cancelRecovery() },
+      ],
+      back: () => cancelRecovery(),
+    }));
+  }
+
+  function buildFound(nom: string, way: RecoveryWay): Built {
+    const back = () => cancelRecovery();
+    return {
+      heading: t('Compte retrouvé : {name}', { name: nom }),
+      icon: 'account',
+      subheading: t('Il lui faut une clé d’accès neuve'),
+      sections: [
+        {
+          title: t('Ce qui change'),
+          rows: [
+            { text: t('L’ancienne clé d’accès ne l’ouvrira plus'), detail: t('Ton nom et tes créations restent les mêmes'), icon: 'lock' },
+            way === 'code'
+              ? { text: t('Ce code aura servi'), detail: t('Tes autres codes restent bons'), icon: 'check' }
+              : { text: t('Dix codes de récupération neufs'), detail: t('Les anciens ne serviront plus'), icon: 'download' },
+          ],
+        },
+      ],
+      actions: [
+        { label: t('Continuer avec mon téléphone'), detail: t('Un QR code à viser · aucun clavier, aucun mot de passe'), icon: 'phone', tone: 'ok', run: () => startRecoveryPhone() },
+        { label: t('Utiliser Windows Hello sur ce PC'), detail: t('Visage, empreinte ou code PIN · le code PIN demande un clavier'), icon: 'monitor', run: () => recoverHere() },
+        { label: t('Annuler'), icon: 'back', run: back },
+      ],
+      back,
+    };
+  }
+
+  function startRecoveryPhone(): void {
+    flash = undefined;
+    waiting(t('Continue sur ton téléphone'), t('Préparation du QR code…'), t('Un instant'));
+    void catalog.recoverPhone().then((r) => (r.ok ? followPhone(r.signup) : notRecovered(r.why)));
+  }
+
+  function recoverHere(): void {
+    waiting(t('Récupérer mon compte de créateur'), t('Windows te demande de confirmer'), t('Visage, empreinte ou code PIN · la clé d’accès reste dans ce PC'));
+    settle('', catalog.recoverAccount((request) => host.passkey(request)), true);
+  }
+
+  const recovered = (): Flash => ({ text: t('Ton compte de créateur est retrouvé'), tone: 'ok' });
 
   // ---------- L'accueil de l'invité ----------
 
@@ -156,6 +252,9 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
           : [{ label: t('Créer mon compte de créateur…'), detail: t('Avec ton téléphone, ou Windows Hello sur ce PC · aucun mot de passe'), icon: 'account' as const, tone: 'ok' as const, run: () => askName(invitation.nom) }]),
       { label: t('Voir le Catalogue en avant-première'), detail: previewDetail(), icon: 'tables', run: () => open(buildPreview) },
       { label: t('Ce que je peux publier'), detail: t('Tables, frontons, PuP-Packs, médias, DMD : les fichiers restent chez toi'), icon: 'info', run: () => open(buildWhat) },
+      ...(compte && catalog.pending() !== 'send'
+        ? [{ label: t('J’ai perdu ma clé d’accès…'), detail: t('Avec un code de récupération, ou la clé que l’équipe t’a rendue'), icon: 'refresh' as const, run: () => startRecovery(home(2)) }]
+        : []),
       { label: t('Retour'), icon: 'back', run: () => leave() },
     ];
     return {
@@ -282,6 +381,11 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
 
   /** Un seul écran, qui suit le téléphone du QR code jusqu'au nombre à comparer. */
   function followPhone(signup: PhoneSignup): void {
+    const back = Boolean(signup.reprise);
+    /** Retrouvé avec un code : les autres restent bons, le téléphone n'en donne pas de neufs. */
+    const withCodes = signup.reprise !== 'code';
+    // Une récupération n'a pas forcément d'accueil où revenir : ce PC n'est peut-être pas encore invité.
+    const exit = back ? () => cancelRecovery() : home(0);
     let step: PhoneStep | 'perime' = 'attente';
     let { until } = signup;
     let number = '';
@@ -344,26 +448,27 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
     function confirm(): void {
       stop();
       flash = undefined;
-      waiting(t('Créer mon compte de créateur'), t('Création de ton compte…'), t('Ta clé d’accès et tes codes sont dans ton téléphone'));
+      if (back) waiting(t('Récupérer mon compte de créateur'), t('Récupération de ton compte…'), t('Ta nouvelle clé d’accès est dans ton téléphone'));
+      else waiting(t('Créer mon compte de créateur'), t('Création de ton compte…'), t('Ta clé d’accès et tes codes sont dans ton téléphone'));
       void catalog.phoneConfirm(signup, number).then((r) => {
         if (r.ok) {
-          flash = { text: t('Ton compte de créateur est créé'), tone: 'ok' };
+          flash = back ? recovered() : { text: t('Ton compte de créateur est créé'), tone: 'ok' };
           return open(buildHome);
         }
         if (r.why === 'stale') return become('perime');
         if (r.why !== 'offline') {
           void catalog.phoneCancel(signup);
-          return failed(signup.nom, r.why);
+          return back ? notRecovered(r.why) : failed(signup.nom, r.why);
         }
-        flash = { text: REFUSED.offline(), detail: t('Choisis « Oui, créer mon compte » pour réessayer'), tone: 'error' };
+        flash = { text: REFUSED.offline(), detail: back ? t('Choisis « Oui, retrouver mon compte » pour réessayer') : t('Choisis « Oui, créer mon compte » pour réessayer'), tone: 'error' };
         become('gardes');
         watch();
       });
     }
 
-    const restart = leaveTo(() => startPhone(signup.nom));
-    const cancel: Action = { label: t('Annuler'), icon: 'back', run: leaveTo(home(0)) };
-    const hello: Action = { label: t('Utiliser Windows Hello sur ce PC'), detail: t('Visage, empreinte ou code PIN · le code PIN demande un clavier'), icon: 'monitor', run: leaveTo(() => create(signup.nom)) };
+    const restart = leaveTo(() => (back ? startRecoveryPhone() : startPhone(signup.nom)));
+    const cancel: Action = { label: t('Annuler'), icon: 'back', run: leaveTo(exit) };
+    const hello: Action = { label: t('Utiliser Windows Hello sur ce PC'), detail: t('Visage, empreinte ou code PIN · le code PIN demande un clavier'), icon: 'monitor', run: leaveTo(() => (back ? recoverHere() : create(signup.nom))) };
     const qr = qrRows(signup.url);
 
     function left(): string {
@@ -372,7 +477,7 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
     }
 
     function buildPhone(): Built {
-      const screen = { heading: t('Continue sur ton téléphone'), icon: 'account' as const, subheading: t('Nom public : {name}', { name: signup.nom }), back: leaveTo(home(0)) };
+      const screen = { heading: t('Continue sur ton téléphone'), icon: 'account' as const, subheading: t('Nom public : {name}', { name: signup.nom }), back: leaveTo(exit) };
       switch (step) {
         case 'attente':
           return {
@@ -383,7 +488,7 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
                 title: t('Sur ton téléphone'),
                 rows: [
                   { text: t('Crée ta clé d’accès'), detail: t('En Wi-Fi ou en réseau mobile, sans rien installer'), icon: 'lock' },
-                  { text: t('Garde tes dix codes de récupération'), detail: t('Ils te rendent ton compte si tu perds ton téléphone'), icon: 'download' },
+                  ...(withCodes ? [{ text: t('Garde tes dix codes de récupération'), detail: t('Ils te rendent ton compte si tu perds ton téléphone'), icon: 'download' as const }] : []),
                   { text: t('Compare le nombre avec celui de la borne'), detail: t('Puis valide ici, aux flippers'), icon: 'check' },
                 ],
               },
@@ -395,9 +500,9 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
             ...screen,
             heading: t('Ton téléphone affiche-t-il ce nombre ?'),
             remoteView: { phase: 'pending', code: `${number.slice(0, 2)} ${number.slice(2)}`, title: t('Le même sur ton téléphone'), lines: [t('Il prouve que la clé d’accès vient bien de ton téléphone, et pas de celui d’un autre.')] },
-            sections: [...flashSection(), { rows: [{ text: t('Rien n’est encore créé'), detail: t('Ton compte se crée quand tu valides ici'), icon: 'info' }] }],
+            sections: [...flashSection(), { rows: [back ? { text: t('Rien n’a encore changé'), detail: t('Ta nouvelle clé d’accès remplace l’ancienne quand tu valides ici'), icon: 'info' } : { text: t('Rien n’est encore créé'), detail: t('Ton compte se crée quand tu valides ici'), icon: 'info' }] }],
             actions: [
-              { label: t('Oui, créer mon compte'), icon: 'check', tone: 'ok', run: () => (Date.now() - changedAt < SETTLE_MS ? undefined : confirm()) },
+              { label: back ? t('Oui, retrouver mon compte') : t('Oui, créer mon compte'), icon: 'check', tone: 'ok', run: () => (Date.now() - changedAt < SETTLE_MS ? undefined : confirm()) },
               { label: t('Non, recommencer'), detail: t('La clé d’accès reçue est oubliée, un nouveau QR code s’affiche'), icon: 'refresh', run: restart },
               cancel,
             ],
@@ -407,13 +512,13 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
           return {
             ...screen,
             remoteView: step === 'refus' ? { phase: 'off', title: t('Refusé sur le téléphone'), lines: [t('« Ce n’est pas moi » y a été choisi.')] } : { phase: 'off', title: t('Ce QR code n’est plus valable'), lines: [opened ? t('Ton téléphone n’a pas terminé à temps.') : t('Il dure cinq minutes.')] },
-            sections: [{ rows: [{ text: t('Rien n’a été créé'), detail: t('Ton nom est gardé : un nouveau QR code suffit pour reprendre'), icon: 'info' }] }],
+            sections: [{ rows: [back ? { text: t('Rien n’a changé'), detail: t('Un nouveau QR code suffit pour reprendre'), icon: 'info' } : { text: t('Rien n’a été créé'), detail: t('Ton nom est gardé : un nouveau QR code suffit pour reprendre'), icon: 'info' }] }],
             actions: [{ label: t('Afficher un nouveau QR code'), icon: 'refresh', tone: 'ok', run: restart }, hello, cancel],
           };
         default:
           return {
             ...screen,
-            remoteView: { phase: 'paired', title: t('Ton téléphone a ouvert la page'), lines: [t('Crée ta clé d’accès, puis garde tes codes de récupération.'), t('La suite s’affiche ici toute seule.')] },
+            remoteView: { phase: 'paired', title: t('Ton téléphone a ouvert la page'), lines: [withCodes ? t('Crée ta clé d’accès, puis garde tes codes de récupération.') : t('Crée ta clé d’accès.'), t('La suite s’affiche ici toute seule.')] },
             sections: [
               {
                 title: t('Où en est ton téléphone'),
@@ -446,16 +551,18 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
 
   /** Réponse jamais reçue : la même demande repart. */
   function resume(): void {
-    waiting(t('Créer mon compte de créateur'), t('Envoi au serveur…'), t('Ta clé d’accès et tes codes sont prêts'));
-    settle(catalog.access()?.invitation.nom ?? '', catalog.resumeAccount());
+    const back = catalog.recovering();
+    waiting(back ? t('Récupérer mon compte de créateur') : t('Créer mon compte de créateur'), t('Envoi au serveur…'), back ? t('Ta nouvelle clé d’accès est prête') : t('Ta clé d’accès et tes codes sont prêts'));
+    settle(catalog.access()?.invitation.nom ?? '', catalog.resumeAccount(), back);
   }
 
-  function settle(nom: string, result: ReturnType<CreatorCatalog['createAccount']>): void {
+  function settle(nom: string, result: ReturnType<CreatorCatalog['createAccount']>, back = false): void {
     void result.then((r) => {
       if (r.ok) {
-        flash = undefined;
-        return open(() => buildCodes(r.codes));
+        flash = back && !r.codes.length ? recovered() : undefined;
+        return r.codes.length ? open(() => buildCodes(r.codes)) : open(buildHome);
       }
+      if (back) return notRecovered(r.why === 'cancelled' ? 'windows' : r.why);
       if (r.why !== 'cancelled') return failed(nom, r.why);
       flash = { text: t('Compte pas créé : Windows n’a pas confirmé'), detail: t('Windows Hello s’active dans Paramètres › Comptes › Options de connexion'), tone: 'error' };
       open(buildHome);
@@ -478,15 +585,16 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
 
   function buildCodes(codes: readonly string[]): Built {
     const text = [t('Cyber Pinball : codes de récupération de ton compte de créateur'), t('Chaque code sert une seule fois. Ne les montre à personne.'), '', ...codes].join('\r\n');
+    const back = catalog.recovering();
     const done = () => {
       catalog.codesKept();
-      flash = { text: t('Ton compte de créateur est créé'), tone: 'ok' };
+      flash = back ? recovered() : { text: t('Ton compte de créateur est créé'), tone: 'ok' };
       open(buildHome);
     };
     return {
       heading: t('Garde tes codes de récupération'),
       icon: 'lock',
-      subheading: t('Ton compte de créateur est créé'),
+      subheading: back ? t('Ton compte de créateur est retrouvé') : t('Ton compte de créateur est créé'),
       lead: t('Si tu perds ce PC, un de ces codes te rendra ton compte. Ils ne seront plus montrés : le service n’en garde que l’empreinte.'),
       sections: [...flashSection(), { title: t('Chaque code sert une seule fois'), rows: codes.map((code) => ({ text: code })) }],
       actions: [
@@ -512,7 +620,7 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
     };
   }
 
-  return { askKey, openHome, invited: () => Boolean(catalog.access()) };
+  return { askKey, askRecovery, openHome, invited: () => Boolean(catalog.access()) };
 }
 
 export type CreatorCatalogMenu = ReturnType<typeof createCreatorCatalogMenu>;

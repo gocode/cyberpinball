@@ -169,7 +169,8 @@ export type FeedbackOp =
   /** Ma réaction à une nouveauté du front-end (news.ts) ; null la retire. */
   | { op: 'news-react'; item: string; kind: Reaction | null }
   /** Compte supprimé (forget.ts, RGPD) : le service efface ses propositions, ses votes, ses messages et ses réactions. */
-  | { op: 'forget' }
+  /** `createur` : le compte de créateur que le joueur efface avec le sien. */
+  | { op: 'forget'; createur?: string }
   /** Mon pseudo, pour nommer mes propositions et mes votes passés (une fois par jour, si j'en ai). */
   | { op: 'name'; who: FeedbackPerson };
 

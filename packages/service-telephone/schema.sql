@@ -402,6 +402,31 @@ CREATE TABLE IF NOT EXISTS cat_index (
   at INTEGER NOT NULL,
   PRIMARY KEY (canal, numero)
 );
+-- Récupération d'un compte de créateur : la clé que l'équipe rend (une seule vivante par compte, signée par la
+-- clé d'administration), la récupération en cours d'une borne (le jeton : celui du QR code, s'il passe par un
+-- téléphone) et les essais manqués d'une heure. Jamais un code ni une clé : leurs empreintes.
+CREATE TABLE IF NOT EXISTS cat_rendus (
+  compte TEXT PRIMARY KEY,
+  cle_empreinte TEXT NOT NULL UNIQUE,
+  expire INTEGER NOT NULL,
+  utilise INTEGER,
+  document TEXT NOT NULL,
+  signature TEXT NOT NULL,
+  cree INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cat_reprises (
+  borne TEXT PRIMARY KEY,
+  compte TEXT NOT NULL,
+  moyen TEXT NOT NULL,
+  empreinte TEXT NOT NULL,
+  jeton TEXT,
+  expire INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cat_essais (
+  qui TEXT NOT NULL,
+  at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS cat_essais_qui ON cat_essais (qui, at);
 -- Journal de l'administration : décisions et leur motif.
 CREATE TABLE IF NOT EXISTS cat_journal (
   at INTEGER NOT NULL,

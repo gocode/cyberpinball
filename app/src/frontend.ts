@@ -4886,7 +4886,11 @@ const friendsMenu = createFriendsMenu({
   players: (back) => communityMenu.openPlayers(back, 'friends'),
   // Supprimer mon compte (account-delete.ts) : retours, avis d'oubli, fichiers, puis redémarrage avec une clé neuve.
   account: {
-    forgetFeedback: () => feedbackService.forgetMe(),
+    creator: () => creatorCatalog.ownAccount(),
+    forgetFeedback: () => {
+      const creator = creatorCatalog.ownAccount();
+      return feedbackService.forgetMe(creator?.here ? creator.id : undefined);
+    },
     erase: async (feedback) => {
       const id = player.profile().id;
       const report = await deleteAccount(
