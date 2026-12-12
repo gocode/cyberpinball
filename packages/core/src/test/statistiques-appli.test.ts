@@ -165,7 +165,7 @@ test('rien de personnel dans le lot : ni profil, ni chemin, ni nom de PC, ni lis
     assert.ok(!body.toLowerCase().includes(secret.toLowerCase()), `le lot ne doit pas contenir ${secret}`);
   }
   const lot = lotsOf(body)[0]!;
-  assert.deepEqual(Object.keys(lot.op!.hw!).sort(), ['gpu', 'lang', 'mode', 'scr', 'vr', 'win']);
+  assert.deepEqual(Object.keys(lot.op!.hw!).sort(), ['ext', 'gpu', 'lang', 'mode', 'scr', 'vr', 'win']);
   // Le fichier local garde des empreintes salées, jamais l'identifiant de profil.
   assert.ok(!fs.readFileSync(t.file, 'utf8').includes('profil-secret-exemple'));
 });

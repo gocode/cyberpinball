@@ -69,7 +69,7 @@ function service(options: { limit?: (key: string) => boolean } = {}) {
   const pk = Buffer.from(publicKey.export({ format: 'jwk' }).x as string, 'base64url').toString('hex');
   const limited: string[] = [];
   const LIMITE = { async limit({ key }: { key: string }) { limited.push(key); return { success: options.limit ? options.limit(key) : true }; } };
-  const env = { RETOURS: d1, ADMIN_PUBLIC_KEY: pk, LIMITE };
+  const env = { RETOURS: d1, ADMIN_PUBLIC_KEY: pk, LIMITE, ADMIN_CACHE_MS: '0' };
   const call = async (method: string, url: string, body?: string, headers: Record<string, string> = {}, cf?: { country?: string }) => {
     const w = await loadWorker();
     const request = new Request(new URL(url, 'https://t.cyberpinball.com'), { method, headers: { 'CF-Connecting-IP': '203.0.113.77', ...headers }, ...(body === undefined ? {} : { body }) });
@@ -152,10 +152,10 @@ test('un envoi invalide est refusé et n’écrit rien', async () => {
     ['identifiant dans un lot', (b) => { b.lots[0]!.id = 'abc'; }],
     ['champ inconnu dans un lot', (b) => { b.lots[0]!.chemin = 'D:\\dossier\\x'; }],
     ['champ inconnu dans les options', (b) => { b.lots[0]!.op.pc = 'MON-PC'; }],
-    ['champ inconnu dans le matériel', (b) => { (b.lots[0]!.op.hw as Record<string, unknown>).pc = 'MON-PC'; }],
-    ['rubrique hors liste', (b) => { (b.lots[0]!.sc as Record<string, number>).secret = 1; }],
-    ['menu hors liste', (b) => { (b.lots[0]!.mn as Record<string, number>)['mon-menu'] = 1; }],
-    ['fonction hors liste', (b) => { (b.lots[0]!.op.fn as string[]).push('espionnage'); }],
+    ['champ inconnu dans le matériel', (b) => { (b.lots[0]!.op.hw as Record<string, unknown>)['Mon PC'] = 'MON-PC'; }],
+    ['rubrique hors liste', (b) => { (b.lots[0]!.sc as Record<string, number>)['Secret!'] = 1; }],
+    ['menu hors liste', (b) => { (b.lots[0]!.mn as Record<string, number>)['Mon menu'] = 1; }],
+    ['fonction hors liste', (b) => { (b.lots[0]!.op.fn as string[]).push('Espionnage!'); }],
     ['nom de table avec un chemin', (b) => { b.lots[0]!.op.tb = { 'D:\\dossier\\tables\\x.vpx': [1, 1] }; }],
     ['nom de table avec une adresse', (b) => { b.lots[0]!.op.tb = { 'contact alice@example.com': [1, 1] }; }],
     ['nom de table avec un lien', (b) => { b.lots[0]!.op.tb = { 'voir https://exemple.test': [1, 1] }; }],
@@ -229,7 +229,7 @@ test('le tableau de bord exige la signature d’administration', async () => {
   assert.equal(board.tables[0]!.parties, 2);
   assert.deepEqual(board.fonctions.map((f) => f.nom).sort(), ['jukebox', 'vr']);
   assert.equal(board.materiel.gpu[0]!.valeur, 'Carte Exemple 3000');
-  assert.deepEqual(board.couverture, { lots: 1, tables: 1, technique: 1, materiel: 1, fonctions: 1 });
+  assert.deepEqual(board.couverture, { lots: 1, tables: 1, technique: 1, materiel: 1, materielPlus: 1, fonctions: 1 });
   // Période mal formée ou trop longue : refusée.
   assert.equal((await s.adminGet('/api/admin/statistiques?from=hier&to=2026-12-10')).status, 400);
   assert.equal((await s.adminGet('/api/admin/statistiques?from=2020-01-01&to=2026-12-10')).status, 400);
@@ -261,7 +261,7 @@ test('les listes fermées du service sont celles du cœur', async () => {
   noteUsageLaunch(log, '2026-12-09', '0.2.7');
   for (const fn of USAGE_FUNCTIONS) noteUsageFunction(log, '2026-12-09', fn);
   const batch = buildUsageBatch(log, { today: '2026-12-10', hardware: () => ({ scr: 1, mode: 'bureau', vr: false, lang: 'en' }) })!;
-  assert.deepEqual(stats.checkBatch(batch, NOW), { ok: true, batch });
+  assert.deepEqual(stats.checkBatch(batch, NOW), { ok: true, batch, ignored: [] });
 });
 
 test('la rétention se calcule par semaine de cohorte : actifs de la semaine sur installations neuves, null tant que la semaine n’est pas finie', async () => {

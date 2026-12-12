@@ -36,10 +36,12 @@ export const USAGE_TIMEOUT_MS = 10_000;
 export const USAGE_FIRST_SEND_MS = 90_000;
 export const USAGE_SEND_EVERY_MS = 6 * 3_600_000;
 /** Après un refus ou un échec : nouvel essai de plus en plus espacé. */
-/** Le direct (une écriture D1 par battement : cadence à baisser si le quota gratuit approche) : un petit envoi au lancement puis un battement régulier, qui porte aussi ce qui s'est passé depuis le précédent. */
+/** Le direct (une écriture D1 par battement : cadence à baisser si le quota gratuit approche) : un petit envoi au lancement puis un battement régulier, qui porte aussi ce qui s'est passé depuis le précédent. Les bornes installées avant la version à 15 minutes battent encore toutes les 3 minutes (le service accepte les deux). */
 export const USAGE_LIVE_ROUTE = '/api/presence';
 export const USAGE_LIVE_FIRST_MS = 15_000;
-export const USAGE_LIVE_EVERY_MS = 3 * 60_000;
+export const USAGE_LIVE_EVERY_MS = 15 * 60_000;
+/** Cadence annoncée dans le battement (ev.p, en minutes) : le service compte alors la borne « en ligne » 15 minutes au lieu de 3. */
+export const USAGE_LIVE_PERIOD_MIN = USAGE_LIVE_EVERY_MS / 60_000;
 export const USAGE_RETRY_MS = [10 * 60_000, 60 * 60_000, 6 * 3_600_000];
 
 /** Rubriques du front-end comptées (ouvertures d'écrans). */
@@ -182,6 +184,8 @@ export interface UsageLog {
   sent: string[];
   /** Par semaine (lundi) : un lot est déjà parti, et les fonctions déjà déclarées. */
   weeks: Record<string, { fn: string[] }>;
+  /** Format du matériel déjà envoyé (USAGE_HW_FORMAT) ; absent : l'ancien, à compléter une fois. */
+  hwv?: number;
   live: UsageLiveSent;
 }
 
@@ -196,6 +200,49 @@ export interface UsageHardware {
   /** Version de Windows : 10.0.<build>. */
   win?: string;
   lang: 'fr' | 'en';
+  /** Version du format complété du matériel (USAGE_HW_FORMAT) : absent pour une borne qui n'envoie que l'ancien. */
+  ext?: number;
+  /** Envoi de complément : les champs de base de la semaine sont déjà partis, le service ne les recompte pas. */
+  plus?: true;
+  /** Cartes de la borne : une entrée par carte, d'une liste fermée (USAGE_CARDS). Absent : inconnu ; vide : aucune. */
+  brd?: string[];
+  /** LED adressables : contrôleur (liste fermée ou "none"), nombre de bandes et de LED au total. Absent : inconnu. */
+  led?: { c: string; st: number; n: number };
+  /** Boutons affectés. Absent : inconnu. */
+  btn?: number;
+  /** Tire-bille analogique. Absent : inconnu. */
+  plg?: boolean;
+  /** Son : mode du plateau (liste fermée) et nombre de sorties enregistrées. Absent : inconnu. */
+  snd?: { m: string; o: number };
+  /** Secousses mesurées par un accéléromètre analogique. Absent : inconnu. */
+  nud?: boolean;
+  /** Tilt : pendule, simulé ou aucun. Absent : inconnu. */
+  tilt?: string;
+}
+
+/** Version du format complété du matériel : une borne qui ne l'a pas encore envoyé le renvoie une fois, sans se recompter. */
+export const USAGE_HW_FORMAT = 2;
+/** Cartes reconnues (listes fermées : jamais un nom de périphérique libre). */
+export const USAGE_CARDS = ['pinscape', 'ledwiz', 'dudescab', 'umx', 'pac', 'pinone', 'teensy', 'wemos', 'pincontrol', 'ft245', 'autre'] as const;
+export const USAGE_LED_CONTROLLERS = ['TeensyStripController', 'WemosD1MPStripController', 'ArtNet', 'DudesCab', 'PinscapePico', 'none'] as const;
+export const USAGE_AUDIO_MODES = ['stereo', 'surround', 'ssf', 'frontrear'] as const;
+export const USAGE_TILT_MODES = ['bob', 'simulated', 'none'] as const;
+export const USAGE_HW_LIMITS = { cards: 8, strips: 10, leds: 4000, buttons: 40, outputs: 8 } as const;
+
+/** Range le nom d'une carte (étiquette de la fiche technique, qui peut citer un port COM) dans la liste fermée. */
+export function usageCardOf(label: string): (typeof USAGE_CARDS)[number] {
+  const l = label.toLowerCase();
+  if (/pinscape/.test(l)) return 'pinscape';
+  if (/led-?wiz/.test(l)) return 'ledwiz';
+  if (/dudes?-?cab/.test(l)) return 'dudescab';
+  if (/umx/.test(l)) return 'umx';
+  if (/pac-?(led|drive|uio)/.test(l)) return 'pac';
+  if (/pin-?one/.test(l)) return 'pinone';
+  if (/teensy/.test(l)) return 'teensy';
+  if (/wemos/.test(l)) return 'wemos';
+  if (/pin-?control/.test(l)) return 'pincontrol';
+  if (/ft245/.test(l)) return 'ft245';
+  return 'autre';
 }
 
 /** Les options d'un lot : seulement celles que la borne a activées. */
@@ -306,6 +353,7 @@ export function readUsageLog(raw: unknown, day: string): UsageLog {
     const fn = record(v).fn;
     log.weeks[w] = { fn: Array.isArray(fn) ? fn.filter((f): f is string => typeof f === 'string' && (USAGE_FUNCTIONS as readonly string[]).includes(f)) : [] };
   }
+  if (o.hwv === USAGE_HW_FORMAT) log.hwv = USAGE_HW_FORMAT;
   const lv = record(o.live);
   log.live = emptyUsageLive(typeof lv.day === 'string' && USAGE_DAY.test(lv.day) ? lv.day : day, lv.n === true, typeof lv.jd === 'string' && USAGE_DAY.test(lv.jd) ? lv.jd : '');
   if (log.live.day === (typeof lv.day === 'string' ? lv.day : '')) {
@@ -446,11 +494,30 @@ function cleanHardware(hw: UsageHardware): UsageHardware {
     ...(hw.gpu && hw.gpu.trim() ? { gpu: hw.gpu.replace(/[^\p{L}\p{N} ._()+-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, USAGE_LIMITS.gpu) } : {}),
     ...(hw.win && WINDOWS_VERSION.test(hw.win) ? { win: hw.win } : {}),
     lang: hw.lang === 'en' ? 'en' : 'fr',
+    ...cleanHardwareExtra(hw),
   };
 }
 
+const clampInt = (v: unknown, max: number, min = 0) => Math.min(max, Math.max(min, Math.trunc(Number(v)) || 0));
+
+/** Le complément du matériel : seulement des éléments de listes fermées et des nombres bornés ; ce qui n'est pas reconnu est omis (inconnu). */
+function cleanHardwareExtra(hw: UsageHardware): Partial<UsageHardware> {
+  const out: Partial<UsageHardware> = { ext: USAGE_HW_FORMAT };
+  if (hw.plus) out.plus = true;
+  if (Array.isArray(hw.brd)) out.brd = hw.brd.filter((c) => (USAGE_CARDS as readonly string[]).includes(c)).slice(0, USAGE_HW_LIMITS.cards).sort();
+  if (hw.led && (USAGE_LED_CONTROLLERS as readonly string[]).includes(hw.led.c)) {
+    out.led = hw.led.c === 'none' ? { c: 'none', st: 0, n: 0 } : { c: hw.led.c, st: clampInt(hw.led.st, USAGE_HW_LIMITS.strips), n: clampInt(hw.led.n, USAGE_HW_LIMITS.leds) };
+  }
+  if (typeof hw.btn === 'number' && Number.isFinite(hw.btn)) out.btn = clampInt(hw.btn, USAGE_HW_LIMITS.buttons);
+  if (typeof hw.plg === 'boolean') out.plg = hw.plg;
+  if (hw.snd && (USAGE_AUDIO_MODES as readonly string[]).includes(hw.snd.m)) out.snd = { m: hw.snd.m, o: clampInt(hw.snd.o, USAGE_HW_LIMITS.outputs, 1) };
+  if (typeof hw.nud === 'boolean') out.nud = hw.nud;
+  if (hw.tilt && (USAGE_TILT_MODES as readonly string[]).includes(hw.tilt)) out.tilt = hw.tilt;
+  return out;
+}
+
 /** Le lot d'un jour (le dédoublonnage hebdomadaire se fait ici, d'après ce qui est déjà parti). */
-function lotOf(log: UsageLog, date: string, d: UsageDay, weeksSeen: Map<string, Set<string>>, hardware: () => UsageHardware): UsageLot {
+function lotOf(log: UsageLog, date: string, d: UsageDay, weeksSeen: Map<string, Set<string>>, hardware: () => UsageHardware, hwDone: { sent: boolean }): UsageLot {
   const week = usageWeekOf(date);
   const first = !log.weeks[week] && !weeksSeen.has(week);
   const sentFns = new Set([...(log.weeks[week]?.fn ?? []), ...(weeksSeen.get(week) ?? [])]);
@@ -473,7 +540,15 @@ function lotOf(log: UsageLog, date: string, d: UsageDay, weeksSeen: Map<string, 
     op.tb = tb;
   }
   if (log.options.technique) op.tech = { u: d.u, c: d.c };
-  if (log.options.materiel && first) op.hw = cleanHardware(hardware());
+  // Le matériel part dans le premier lot de la semaine ; une borne qui n'a pas encore envoyé le format complété le renvoie une fois,
+  // marqué « complément » pour que le service ne recompte pas la semaine (aucun lot de plus, aucune installation de plus).
+  if (log.options.materiel && first) {
+    op.hw = cleanHardware(hardware());
+    hwDone.sent = true;
+  } else if (log.options.materiel && !hwDone.sent && (log.hwv ?? 0) < USAGE_HW_FORMAT) {
+    op.hw = cleanHardware({ ...hardware(), plus: true });
+    hwDone.sent = true;
+  }
   if (log.options.fonctions) op.fn = d.fn.filter((f) => !sentFns.has(f)).sort();
   if (Object.keys(op).length) lot.op = op;
   weeksSeen.set(week, new Set([...sentFns, ...(op.fn ?? [])]));
@@ -485,7 +560,8 @@ export function buildUsageBatch(log: UsageLog, ctx: { today: string; hardware: (
   const pending = pendingUsageDays(log, ctx.today).slice(0, USAGE_BATCH_DAYS);
   if (!pending.length) return undefined;
   const weeksSeen = new Map<string, Set<string>>();
-  return { v: USAGE_FORMAT, lots: pending.map((date) => lotOf(log, date, log.days[date]!, weeksSeen, ctx.hardware)) };
+  const hwDone = { sent: false };
+  return { v: USAGE_FORMAT, lots: pending.map((date) => lotOf(log, date, log.days[date]!, weeksSeen, ctx.hardware, hwDone)) };
 }
 
 /** Le service a rangé ces lots : leurs jours ne repartent plus, et la semaine garde ce qui a été déclaré. */
@@ -494,6 +570,7 @@ export function markUsageSent(log: UsageLog, batch: UsageBatch): void {
     if (!log.sent.includes(lot.d)) log.sent.push(lot.d);
     const week = (log.weeks[usageWeekOf(lot.d)] ??= { fn: [] });
     for (const f of lot.op?.fn ?? []) if (!week.fn.includes(f)) week.fn.push(f);
+    if (lot.op?.hw?.ext) log.hwv = lot.op.hw.ext;
   }
   log.sent.sort();
 }
@@ -517,6 +594,8 @@ export function pruneUsageLog(log: UsageLog, today: string): void {
  */
 export interface UsageLiveEvent {
   v?: string;
+  /** Cadence de battement de la borne, en minutes (15) : absent = l'ancienne cadence de 3 minutes. */
+  p?: number;
   /** Premier envoi du jour local : l'installation est active aujourd'hui. */
   j?: 1;
   /** Installation neuve, annoncée une seule fois. */
@@ -550,7 +629,7 @@ function liveSentOf(log: UsageLog, today: string): UsageLiveSent {
 export function buildUsageLive(log: UsageLog, ctx: { today: string; utc?: string; version: string }): UsageLive {
   const sent = liveSentOf(log, ctx.today);
   const d = log.days[ctx.today] ?? emptyUsageDay();
-  const ev: UsageLiveEvent = {};
+  const ev: UsageLiveEvent = { p: USAGE_LIVE_PERIOD_MIN };
   if (USAGE_VERSION.test(ctx.version)) ev.v = ctx.version;
   if (sent.jd !== (ctx.utc ?? ctx.today)) ev.j = 1;
   // Installation neuve : annoncée une fois, avec son premier envoi (jamais plus de nouvelles que d'actives), le jour de sa naissance ou le suivant.
@@ -606,7 +685,8 @@ export function checkUsageLive(raw: unknown): { ok: true; live: UsageLive } | { 
   const int = (v: unknown, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max;
   if (!isObj(raw) || !only(raw, ['v', 'ev']) || raw.v !== USAGE_FORMAT || !isObj(raw.ev)) return bad('forme');
   const ev = raw.ev;
-  if (!only(ev, ['v', 'j', 'n', 's', 'g', 'pl', 'tb', 'sc', 'mn', 'fn'])) return bad('forme');
+  if (!only(ev, ['v', 'p', 'j', 'n', 's', 'g', 'pl', 'tb', 'sc', 'mn', 'fn'])) return bad('forme');
+  if (ev.p !== undefined && ev.p !== USAGE_LIVE_PERIOD_MIN) return bad('cadence');
   if (ev.v !== undefined && (typeof ev.v !== 'string' || !USAGE_VERSION.test(ev.v))) return bad('version');
   if ((ev.j !== undefined && ev.j !== 1) || (ev.n !== undefined && ev.n !== 1) || (ev.n && !ev.j)) return bad('drapeau');
   if ((ev.s !== undefined && !int(ev.s, USAGE_LIMITS.sessions)) || (ev.g !== undefined && !int(ev.g, USAGE_LIMITS.games)) || (ev.pl !== undefined && !int(ev.pl, USAGE_LIMITS.players))) return bad('compteur');
@@ -623,6 +703,33 @@ export function checkUsageLive(raw: unknown): { ok: true; live: UsageLive } | { 
   }
   if (ev.fn !== undefined && (!Array.isArray(ev.fn) || ev.fn.length > USAGE_FUNCTIONS.length || new Set(ev.fn).size !== ev.fn.length || ev.fn.some((f) => typeof f !== 'string' || !(USAGE_FUNCTIONS as readonly string[]).includes(f)))) return bad('fonctions');
   return { ok: true, live: raw as unknown as UsageLive };
+}
+
+/** Le complément du matériel : les mêmes contrôles côté service (statistiques.mjs). */
+function validHardwareExtra(
+  hw: Record<string, unknown>,
+  int: (v: unknown, max: number) => boolean,
+  isObj: (v: unknown) => v is Record<string, unknown>,
+  only: (o: Record<string, unknown>, keys: string[]) => boolean,
+): boolean {
+  if (hw.ext !== undefined && hw.ext !== USAGE_HW_FORMAT) return false;
+  const extra = ['plus', 'brd', 'led', 'btn', 'plg', 'snd', 'nud', 'tilt'].some((k) => hw[k] !== undefined);
+  if (extra && hw.ext === undefined) return false;
+  if (hw.plus !== undefined && hw.plus !== true) return false;
+  if (hw.brd !== undefined && (!Array.isArray(hw.brd) || hw.brd.length > USAGE_HW_LIMITS.cards || hw.brd.some((c) => !(USAGE_CARDS as readonly string[]).includes(c as string)))) return false;
+  if (hw.led !== undefined) {
+    const led = hw.led;
+    if (!isObj(led) || !only(led, ['c', 'st', 'n']) || !(USAGE_LED_CONTROLLERS as readonly string[]).includes(led.c as string)) return false;
+    if (!int(led.st, USAGE_HW_LIMITS.strips) || !int(led.n, USAGE_HW_LIMITS.leds)) return false;
+  }
+  if (hw.btn !== undefined && !int(hw.btn, USAGE_HW_LIMITS.buttons)) return false;
+  if ((hw.plg !== undefined && typeof hw.plg !== 'boolean') || (hw.nud !== undefined && typeof hw.nud !== 'boolean')) return false;
+  if (hw.snd !== undefined) {
+    const snd = hw.snd;
+    if (!isObj(snd) || !only(snd, ['m', 'o']) || !(USAGE_AUDIO_MODES as readonly string[]).includes(snd.m as string) || !int(snd.o, USAGE_HW_LIMITS.outputs) || snd.o === 0) return false;
+  }
+  if (hw.tilt !== undefined && !(USAGE_TILT_MODES as readonly string[]).includes(hw.tilt as string)) return false;
+  return true;
 }
 
 /** Vérifie qu'un lot ne contient que ce qui est permis : le service fait la même vérification. */
@@ -663,7 +770,8 @@ export function checkUsageBatch(raw: unknown): { ok: true; batch: UsageBatch } |
     }
     if (op.hw !== undefined) {
       const hw = op.hw;
-      if (!isObj(hw) || !only(hw, ['scr', 'mode', 'vr', 'gpu', 'win', 'lang'])) return bad('matériel'); // i18n-ignore : motif de refus interne
+      if (!isObj(hw) || !only(hw, ['scr', 'mode', 'vr', 'gpu', 'win', 'lang', 'ext', 'plus', 'brd', 'led', 'btn', 'plg', 'snd', 'nud', 'tilt'])) return bad('matériel'); // i18n-ignore : motif de refus interne
+      if (!validHardwareExtra(hw, int, isObj, only)) return bad('matériel'); // i18n-ignore : motif de refus interne
       if (!int(hw.scr, 8) || (hw.mode !== 'borne' && hw.mode !== 'bureau') || typeof hw.vr !== 'boolean' || (hw.lang !== 'fr' && hw.lang !== 'en')) return bad('matériel'); // i18n-ignore : motif de refus interne
       if (hw.gpu !== undefined && (typeof hw.gpu !== 'string' || hw.gpu.length > USAGE_LIMITS.gpu || !/^[\p{L}\p{N} ._()+-]*$/u.test(hw.gpu))) return bad('matériel'); // i18n-ignore : motif de refus interne
       if (hw.win !== undefined && (typeof hw.win !== 'string' || !WINDOWS_VERSION.test(hw.win))) return bad('matériel'); // i18n-ignore : motif de refus interne

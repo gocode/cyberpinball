@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.62 · 2026-12-12
+
+- Creators' Catalog, early access: the creator account is created with your phone, with no keyboard or mouse on the cabinet. The cabinet shows a QR code, the phone creates the passkey and keeps the recovery codes, the same number appears on both sides and the cabinet confirms. Windows Hello is still offered as a second choice.
+- Anonymous statistics put much less load on the online service to save it: the cabin reports its presence less often, and the administration console spaces out its readings and queries.
+- The anonymous hardware sent with the statistics is completed; it can still be switched off with the "Hardware" option, whose detail always says what is sent.
+
 ### 0.2.7-essai.61 · 2026-12-12
 
 - Windows Firewall: if you have two copies of Cyber Pinball on the same PC (an installed one and a test one, for example), the automatic repair authorized from one no longer removes the other's network access. Windows kept asking for that access at every start, even after you clicked "Allow".

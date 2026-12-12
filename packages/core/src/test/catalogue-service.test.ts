@@ -23,7 +23,9 @@ import {
   cleanCreatorName,
   createInvitation,
   createInviteKey,
+  createPhoneToken,
   createRecoveryCodes,
+  creatorPhoneDigest,
   invitationState,
   inviteKeyDigest,
   inviteKeySigns,
@@ -111,10 +113,11 @@ test('catalogue : le cœur et le service suivent les mêmes règles', async () =
   assert.equal(m.CAT_INDEX_PREFIX, CATALOG_INDEX_PREFIX);
   assert.equal(m.CAT_CHANNEL, CATALOG_PREVIEW_CHANNEL);
   assert.equal(m.CAT_RECOVERY_CODES, RECOVERY_CODES);
+  assert.equal(crypto.createHash('sha256').update(`${m.CAT_PHONE_TOKEN_PREFIX}abc`).digest('hex'), creatorPhoneDigest('abc'));
   for (const name of ['Orbitale', ' Pixel  Tilt ', 'É', 'x'.repeat(41), '···', 'a\u0007b', 42, undefined]) assert.equal(m.cleanCreatorName(name), cleanCreatorName(name), String(name));
 });
 
-test('catalogue : la migration crée exactement les tables du schéma', () => {
+test('catalogue : les migrations créent exactement les tables du schéma', () => {
   const statements = (file: string) =>
     (fs
       .readFileSync(path.join(SERVICE_DIR, file), 'utf8')
@@ -124,7 +127,8 @@ test('catalogue : la migration crée exactement les tables du schéma', () => {
       .filter((s) => /^CREATE .*\bcat_/.test(s)));
   const schema = statements('schema.sql');
   assert.ok(schema.length >= 8);
-  assert.deepEqual(statements('migrations/2026-12-11-catalogue-avant-premiere.sql'), schema);
+  const migrations = fs.readdirSync(path.join(SERVICE_DIR, 'migrations')).sort().flatMap((f) => statements(`migrations/${f}`));
+  assert.deepEqual([...migrations].sort(), [...schema].sort());
 });
 
 test('catalogue : une borne sans invitation n’apprend rien', async () => {
@@ -343,4 +347,68 @@ test('console : le sommaire précédent n’est signé à nouveau que s’il por
   assert.equal((await desk.publierSommaire()).numero, 2);
   await s.d1.prepare("UPDATE cat_index SET document = replace(document, 'Orbitale', 'Pirate')").run();
   await assert.rejects(desk.publierSommaire(), /signature/);
+});
+
+test('catalogue, téléphone : sans jeton valable, rien ; le délai passé, rien ; le nom pris est dit d’abord', async () => {
+  const s = await service();
+  const key = createPlayerKey();
+  const token = createPhoneToken();
+  const secret = createPhoneToken();
+  const jeton = creatorPhoneDigest(token);
+  const open = (nom = 'Orbitale', k = key) => s.borne(k, 'compte/telephone', { op: 'cat-tel-ouvrir', jeton, nom, lang: 'fr', conditions: 1 });
+  const ask = (route: string, body: object = {}) => s.call('POST', `/api/catalogue/telephone/${route}`, JSON.stringify({ jeton: token, secret, ...body }));
+  assert.equal((await open()).status, 403);
+  await s.activate(key, (await s.invite('Orbitale')).key);
+  assert.equal((await ask('ouvrir')).status, 404);
+  assert.equal((await open()).status, 201);
+  for (const body of [{ jeton: 'court' }, { secret: undefined }, { jeton: 42 }]) assert.equal((await ask('ouvrir', body)).status, 400);
+  assert.equal((await ask('constructor')).status, 404);
+  // Avant d'avoir ouvert : ni suivi, ni refus, ni clé.
+  for (const route of ['etat', 'refuser', 'gardes', 'cle']) assert.equal((await ask(route)).status, 409, route);
+  const opened = await ask('ouvrir');
+  assert.equal(opened.json.nom, 'Orbitale');
+  // Un défi par essai : une clé signée pour un autre défi est refusée, et le défi est brûlé.
+  const codes = createRecoveryCodes().map(recoveryCodeDigest);
+  assert.equal((await ask('cle', { codes, cred: fakePasskey('autre') })).status, 403);
+  assert.equal((await ask('cle', { codes, cred: fakePasskey(opened.json.defi) })).status, 403);
+  const { defi } = (await ask('ouvrir')).json;
+  assert.equal((await ask('gardes')).status, 404);
+  assert.equal((await ask('cle', { codes: codes.slice(1), cred: fakePasskey(defi) })).status, 400);
+  assert.equal((await ask('cle', { codes, cred: fakePasskey(defi) })).json.etat, 'cle');
+  assert.equal((await s.borne(key, 'compte/telephone/valider', { op: 'cat-tel-valider', jeton, nombre: '0000' })).status, 404);
+  const { nombre } = (await ask('gardes')).json;
+  assert.equal((await ask('gardes')).json.nombre, nombre);
+  // Une autre borne ne suit ni ne valide celle-ci.
+  const other = createPlayerKey();
+  await s.activate(other, (await s.invite('Autre')).key);
+  assert.equal((await s.borne(other, 'compte/telephone/etat', { op: 'cat-tel-etat', jeton })).status, 404);
+  assert.equal((await s.borne(other, 'compte/telephone/valider', { op: 'cat-tel-valider', jeton, nombre })).status, 404);
+  const before = s.state.clock;
+  s.state.clock += 11 * 60_000;
+  assert.equal((await s.borne(key, 'compte/telephone/valider', { op: 'cat-tel-valider', jeton, nombre })).status, 404);
+  assert.equal((await ask('etat')).status, 404);
+  s.state.clock = before;
+  assert.equal((await s.borne(key, 'compte/telephone/valider', { op: 'cat-tel-valider', jeton, nombre })).status, 201);
+  assert.equal((await s.borne(key, 'compte/telephone/valider', { op: 'cat-tel-valider', jeton, nombre })).status, 201);
+  assert.equal((await ask('etat')).json.etat, 'fini');
+  assert.deepEqual(await open('orbitale', other), { status: 409, json: { erreur: 'nom' } });
+});
+
+test('catalogue, téléphone : la page a les mêmes textes en français et en anglais, et les mêmes codes que la borne', async () => {
+  const page = require(path.join(SERVICE_DIR, 'public', 'createur.js')) as { TEXTS: Record<'fr' | 'en', Record<string, string>>; language(l: string[]): string; recoveryCodes(c: object): string[]; digest(c: object, code: string): Promise<string> };
+  assert.deepEqual(Object.keys(page.TEXTS.en), Object.keys(page.TEXTS.fr));
+  assert.equal(page.language(['fr-CA', 'en']), 'fr');
+  assert.equal(page.language(['de', 'fr']), 'en');
+  const codes = page.recoveryCodes(globalThis.crypto);
+  assert.equal(codes.length, RECOVERY_CODES);
+  for (const c of codes) assert.match(c, /^[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){3}$/);
+  assert.equal(await page.digest(globalThis.crypto, codes[0]!), recoveryCodeDigest(codes[0]!));
+  // La page renvoie le joueur à des boutons de la borne : ils existent sous ce nom.
+  const { messages } = require('../i18n/en/creatorcatalog') as { messages: Record<string, string> };
+  for (const label of ['Non, recommencer', 'Afficher un nouveau QR code', 'Recommencer avec un nouveau QR code', 'Utiliser Windows Hello sur ce PC']) {
+    assert.ok(Object.values(page.TEXTS.fr).some((x) => x.includes(`« ${label} »`)), label);
+    assert.ok(Object.values(page.TEXTS.en).some((x) => x.includes(`“${messages[label]}”`)), label);
+  }
+  // Et la borne à ceux de la page.
+  for (const k of ['create', 'kept', 'notMe']) assert.ok(Object.entries(messages).some(([fr, en]) => fr.includes(`« ${page.TEXTS.fr[k]} »`) && en.includes(`“${page.TEXTS.en[k]}”`)), k);
 });

@@ -45,7 +45,7 @@ function service() {
   const d1 = memoryD1();
   const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
   const pk = Buffer.from(publicKey.export({ format: 'jwk' }).x as string, 'base64url').toString('hex');
-  const env = { RETOURS: d1, ADMIN_PUBLIC_KEY: pk };
+  const env = { RETOURS: d1, ADMIN_PUBLIC_KEY: pk, ADMIN_CACHE_MS: '0' };
   const signed = async (method: 'GET' | 'POST', target: string, body: string, now: number, sign = true) => {
     const w = await loadWorker();
     const date = String(now);
@@ -204,7 +204,7 @@ test('les périodes : un jour, une semaine, 13 mois ; la courbe fine seulement j
   assert.equal(one.evolution.pics.length, 1);
   assert.deepEqual(one.evolution.pics[0], { d: '2026-12-09', bornes: 3, reseau: 5, partie: 2 });
   assert.equal(one.courbe.reseau.pas, 5, 'un jour : un point par relevé de 5 minutes');
-  assert.deepEqual(one.courbe.reseau.points.map((p: { o: number; p: number }) => [p.o, p.p]), [[5, 1], [4, 2], [0, 0]]);
+  assert.deepEqual(one.courbe.reseau.points.map((p: { o: number; p: number }) => [p.o, p.p]), [[5, 1], [4, 2], [0, 0], [0, 0]], 'le dernier relevé couvre le créneau suivant : un relevé identique n’est pas renvoyé');
   assert.deepEqual(one.courbe.bornes.filter((p: { pic: number }) => p.pic > 0).map((p: { pic: number }) => p.pic), [3, 2]);
   assert.ok(one.courbe.bornes.length >= 14, 'les heures écrites par le cron, depuis la première mesure');
   const week = await s.get('/api/admin/statistiques?from=2026-12-05&to=2026-12-11', NOW);
@@ -236,7 +236,7 @@ test('un trou de l’historique reste un trou : null et aucun point, jamais un z
   assert.equal(byDay['2026-12-10']!.reseau, null);
   assert.equal(byDay['2026-12-06']!.reseau, null, 'avant le premier relevé : pas de mesure');
   assert.equal(byDay['2026-12-11']!.reseau, null, 'aujourd’hui sans relevé : pas de mesure');
-  assert.equal(board.reseau.releves, 4);
+  assert.equal(board.reseau.releves, 6, '4 relevés reçus + 1 créneau comblé après le dernier de chaque jour couvert');
   assert.equal(board.reseau.jours, 2, 'deux jours couverts sur six : la console le dit');
   const points = board.courbe.reseau.points as { m: number }[];
   const days = new Set(points.map((p) => new Date(p.m * MIN).toISOString().slice(0, 10)));
@@ -253,7 +253,7 @@ test('« en ce moment » : le réseau est donné tant que la console est ouverte
   assert.equal(open.reseau.enPartie, 3);
   assert.deepEqual(open.reseau.pays.map((p: { pays: string }) => p.pays), ['FR', 'US', 'DE']);
   assert.deepEqual(open.pics, { bornes: 0, reseau: 7, partie: 3 });
-  assert.equal(open.courbeJour.reseau.length, 1);
+  assert.equal(open.courbeJour.reseau.length, 2, 'le relevé et le créneau suivant qu’il couvre');
   assert.ok(open.quota.ecritures >= 2, 'les relevés comptent dans le quota D1');
   const closed = await s.get('/api/admin/statistiques/maintenant', NOW + 25 * MIN);
   assert.equal(closed.reseau.ouvert, false);

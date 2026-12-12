@@ -56,15 +56,15 @@ function playedLog(fresh = true): UsageLog {
 test('le premier envoi du jour porte les drapeaux et les compteurs ; le suivant seulement ce qui est neuf', () => {
   const log = playedLog();
   const first = buildUsageLive(log, { today: DAY, version: VERSION });
-  assert.deepEqual(first.ev, { v: VERSION, j: 1, n: 1, s: 1, g: 2, pl: 2, tb: { [TABLE]: [2, 12] } });
+  assert.deepEqual(first.ev, { p: 15, v: VERSION, j: 1, n: 1, s: 1, g: 2, pl: 2, tb: { [TABLE]: [2, 12] } });
   assert.ok(checkUsageLive(first).ok);
   markUsageLiveSent(log, first, DAY);
   const beat = buildUsageLive(log, { today: DAY, version: VERSION });
-  assert.deepEqual(beat.ev, { v: VERSION }, 'rien de neuf : un battement seul');
+  assert.deepEqual(beat.ev, { p: 15, v: VERSION }, 'rien de neuf : un battement seul');
   noteUsageGame(log, DAY, { table: TABLE, seconds: 300, crashed: false, player: 'aaaaaaaa' });
   noteUsageGame(log, DAY, { table: 'Autre table d’essai', seconds: 60, crashed: false, player: 'cccccccc' });
   const next = buildUsageLive(log, { today: DAY, version: VERSION });
-  assert.deepEqual(next.ev, { v: VERSION, g: 2, pl: 1, tb: { [TABLE]: [1, 5], 'Autre table d’essai': [1, 1] } });
+  assert.deepEqual(next.ev, { p: 15, v: VERSION, g: 2, pl: 1, tb: { [TABLE]: [1, 5], 'Autre table d’essai': [1, 1] } });
 });
 
 test('un envoi non rangé repart avec la même différence, un envoi rangé jamais deux fois', () => {
@@ -168,7 +168,7 @@ test('la borne envoie le direct à /api/presence, en différences, sans rien rej
     assert.ok(!t.calls[0]!.body.includes('profil-secret-exemple'));
     t.clock.now += 5 * MIN;
     assert.equal(await t.stats.sendLive(), 'envoye');
-    assert.deepEqual((JSON.parse(t.calls[1]!.body) as UsageLive).ev, { v: VERSION }, 'le battement suivant ne répète rien');
+    assert.deepEqual((JSON.parse(t.calls[1]!.body) as UsageLive).ev, { p: 15, v: VERSION }, 'le battement suivant ne répète rien');
   } finally {
     fs.rmSync(t.dir, { recursive: true, force: true });
   }
@@ -222,7 +222,7 @@ function service() {
   const d1 = memoryD1();
   const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
   const pk = Buffer.from(publicKey.export({ format: 'jwk' }).x as string, 'base64url').toString('hex');
-  const env = { RETOURS: d1, ADMIN_PUBLIC_KEY: pk };
+  const env = { RETOURS: d1, ADMIN_PUBLIC_KEY: pk, ADMIN_CACHE_MS: '0' };
   const beat = async (live: unknown, country: string | undefined, now: number) => {
     const w = await loadWorker();
     const request = new Request('https://t.cyberpinball.com/api/presence', { method: 'POST', headers: { 'CF-Connecting-IP': '203.0.113.77' }, body: typeof live === 'string' ? live : JSON.stringify(live) });
@@ -256,9 +256,10 @@ test('le service compte les connectés des dernières minutes (fenêtre = cadenc
   assert.deepEqual(Object.keys(lignes[0]!).sort(), ['country', 'm', 'n', 'ver'], 'aucune colonne d’identifiant');
   const r = await s.board(NOW);
   assert.equal(r.status, 200);
-  const d = (await r.json()) as { connectes: number; fenetre: number; pays: { pays: string; n: number }[]; versions: { version: string; n: number }[] };
+  const d = (await r.json()) as { connectes: number; fenetre: number; fenetreLente: number; pays: { pays: string; n: number }[]; versions: { version: string; n: number }[] };
   assert.equal(d.connectes, 6);
-  assert.equal(d.fenetre, USAGE_LIVE_EVERY_MS / MIN, 'la fenêtre du service est la cadence des bornes');
+  assert.equal(d.fenetre, 3, 'les bornes déjà installées battent toutes les 3 minutes : leur fenêtre reste de 3 minutes');
+  assert.equal(d.fenetreLente, USAGE_LIVE_EVERY_MS / MIN, 'les bornes récentes battent plus rarement : leur fenêtre est leur cadence');
   assert.deepEqual(d.pays.find((p) => p.pays === 'FR'), { pays: 'FR', n: 4 });
   assert.deepEqual(d.pays.find((p) => p.pays === 'US'), { pays: 'US', n: 1 });
   assert.deepEqual(d.pays.find((p) => p.pays === 'XX'), { pays: 'XX', n: 1 }, 'pays inconnu : regroupé, jamais déduit d’une adresse');

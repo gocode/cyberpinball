@@ -72,6 +72,13 @@ export function versionBefore(v, first) {
   for (let i = 0; i < 4; i += 1) if (a[i] !== b[i]) return a[i] < b[i];
   return false;
 }
+/** Matériel complété (format 2) : des listes fermées et des nombres bornés, les mêmes que dans packages/core/src/statistiques.ts. */
+export const STATS_HW_FORMAT = 2;
+export const STATS_CARDS = ['pinscape', 'ledwiz', 'dudescab', 'umx', 'pac', 'pinone', 'teensy', 'wemos', 'pincontrol', 'ft245', 'autre'];
+export const STATS_LED_CONTROLLERS = ['TeensyStripController', 'WemosD1MPStripController', 'ArtNet', 'DudesCab', 'PinscapePico', 'none'];
+export const STATS_AUDIO_MODES = ['stereo', 'surround', 'ssf', 'frontrear'];
+export const STATS_TILT_MODES = ['bob', 'simulated', 'none'];
+export const STATS_HW_LIMITS = { cards: 8, strips: 10, leds: 4000, buttons: 40, outputs: 8 };
 const WINDOWS = /^\d{1,2}\.\d{1,2}\.\d{4,6}$/;
 const GPU = /^[\p{L}\p{N} ._()+-]*$/u;
 
@@ -92,12 +99,90 @@ export function tableNameOk(name) {
   return typeof name === 'string' && name.length > 0 && name.length <= STATS_LIMITS.tableName && name === name.normalize('NFC').trim() && !/[\u0000-\u001f\u007f\\/:@<>|"]/.test(name) && !/https?|www\./i.test(name) && !/\s{2,}/.test(name);
 }
 
+/**
+ * Un nom que ce Worker ne connaît pas encore (rubrique, menu, fonction, champ ou valeur du matériel ajoutés par une version plus récente de
+ * l'application) n'est jamais une raison de refuser tout l'envoi : s'il est bien formé (court, minuscules, chiffres, tirets), il est ignoré,
+ * jamais rangé, et le reste est compté. Un nom mal formé, lui, fait refuser l'envoi. Compteurs, versions, dates et structure restent stricts.
+ */
+const UNKNOWN_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const UNKNOWN_MAX = 20;
+function dropUnknownKeys(obj, list, ignored) {
+  if (!isObj(obj)) return;
+  for (const k of Object.keys(obj)) {
+    if (list.includes(k) || !UNKNOWN_NAME.test(k) || ignored.length >= UNKNOWN_MAX) continue;
+    ignored.push(k);
+    delete obj[k];
+  }
+}
+function dropUnknownNames(arr, list, ignored) {
+  if (!Array.isArray(arr)) return arr;
+  return arr.filter((f) => {
+    if (typeof f !== 'string' || list.includes(f) || !UNKNOWN_NAME.test(f) || ignored.length >= UNKNOWN_MAX) return true;
+    ignored.push(f);
+    return false;
+  });
+}
+/** Le matériel : champs inconnus et valeurs de liste inconnues (carte, contrôleur de LED, mode du son, tilt) sont ignorés. */
+function pruneHardware(hw, ignored) {
+  if (!isObj(hw)) return;
+  const known = ['scr', 'mode', 'vr', 'gpu', 'win', 'lang', 'ext', 'plus', 'brd', 'led', 'btn', 'plg', 'snd', 'nud', 'tilt'];
+  for (const k of Object.keys(hw)) {
+    if (known.includes(k) || !/^[a-z]{1,8}$/.test(k) || ignored.length >= UNKNOWN_MAX) continue;
+    ignored.push(`hw.${k}`);
+    delete hw[k];
+  }
+  if (Array.isArray(hw.brd)) hw.brd = hw.brd.filter((c) => {
+    if (typeof c !== 'string' || STATS_CARDS.includes(c) || !UNKNOWN_NAME.test(c) || ignored.length >= UNKNOWN_MAX) return true;
+    ignored.push(`hw.brd:${c}`);
+    return false;
+  });
+  const drop = (field, ok) => {
+    if (hw[field] !== undefined && ok(hw[field]) === 'unknown' && ignored.length < UNKNOWN_MAX) {
+      ignored.push(`hw.${field}`);
+      delete hw[field];
+    }
+  };
+  const nameOf = (v) => (typeof v === 'string' && UNKNOWN_NAME.test(v) ? v : undefined);
+  drop('tilt', (v) => (nameOf(v) && !STATS_TILT_MODES.includes(v) ? 'unknown' : 'known'));
+  drop('led', (v) => (isObj(v) && nameOf(v.c) && !STATS_LED_CONTROLLERS.includes(v.c) ? 'unknown' : 'known'));
+  drop('snd', (v) => (isObj(v) && nameOf(v.m) && !STATS_AUDIO_MODES.includes(v.m) ? 'unknown' : 'known'));
+}
+
+/** Le complément du matériel : sans lui (ancienne borne), les champs de base seuls restent acceptés. */
+function hardwareExtraOk(hw) {
+  if (hw.ext !== undefined && hw.ext !== STATS_HW_FORMAT) return false;
+  if (['plus', 'brd', 'led', 'btn', 'plg', 'snd', 'nud', 'tilt'].some((k) => hw[k] !== undefined) && hw.ext === undefined) return false;
+  if (hw.plus !== undefined && hw.plus !== true) return false;
+  if (hw.brd !== undefined && (!Array.isArray(hw.brd) || hw.brd.length > STATS_HW_LIMITS.cards || hw.brd.some((c) => !STATS_CARDS.includes(c)))) return false;
+  if (hw.led !== undefined) {
+    const led = hw.led;
+    if (!isObj(led) || !only(led, ['c', 'st', 'n']) || !STATS_LED_CONTROLLERS.includes(led.c) || !int(led.st, STATS_HW_LIMITS.strips) || !int(led.n, STATS_HW_LIMITS.leds)) return false;
+  }
+  if (hw.btn !== undefined && !int(hw.btn, STATS_HW_LIMITS.buttons)) return false;
+  if ((hw.plg !== undefined && typeof hw.plg !== 'boolean') || (hw.nud !== undefined && typeof hw.nud !== 'boolean')) return false;
+  if (hw.snd !== undefined) {
+    const snd = hw.snd;
+    if (!isObj(snd) || !only(snd, ['m', 'o']) || !STATS_AUDIO_MODES.includes(snd.m) || !int(snd.o, STATS_HW_LIMITS.outputs) || snd.o === 0) return false;
+  }
+  if (hw.tilt !== undefined && !STATS_TILT_MODES.includes(hw.tilt)) return false;
+  return true;
+}
+
+/** Tranche du nombre de LED : une valeur exacte n'a pas de sens, et la liste resterait trop longue. */
+const ledBucket = (n) => (n === 0 ? '0' : n <= 100 ? '1 à 100' : n <= 300 ? '101 à 300' : n <= 600 ? '301 à 600' : n <= 1000 ? '601 à 1000' : 'plus de 1000');
+
+/** Les noms ignorés, à plat (« sc:nom », « mn:nom », « fn:nom », « hw.champ ») : pour le journal du Worker, jamais pour la base. */
+function namesIgnored(ignored) {
+  return [...ignored.sc.map((k) => `sc:${k}`), ...ignored.mn.map((k) => `mn:${k}`), ...ignored.fn.map((k) => `fn:${k}`), ...ignored.hw];
+}
+
 /** Vérifie un envoi ; rend { ok: true, batch } ou { ok: false, why }. Aucun champ hors liste n'est toléré. */
 export function checkBatch(raw, now) {
   const bad = (why) => ({ ok: false, why });
   if (!isObj(raw) || !only(raw, ['v', 'lots']) || raw.v !== STATS_FORMAT) return bad('forme');
   if (!Array.isArray(raw.lots) || !raw.lots.length || raw.lots.length > STATS_BATCH_DAYS) return bad('lots');
   const seen = new Set();
+  const ignored = { sc: [], mn: [], fn: [], hw: [] };
   const oldest = dayOf(now - STATS_PAST_DAYS * DAY_MS);
   const newest = dayOf(now + STATS_FUTURE_DAYS * DAY_MS);
   for (const lot of raw.lots) {
@@ -112,6 +197,7 @@ export function checkBatch(raw, now) {
     if (!int(lot.s, STATS_LIMITS.sessions) || !int(lot.g, STATS_LIMITS.games) || !int(lot.pl, STATS_LIMITS.players)) return bad('compteur');
     for (const [field, list] of [['sc', STATS_SCREENS], ['mn', STATS_MENUS]]) {
       if (!isObj(lot[field])) return bad(field);
+      dropUnknownKeys(lot[field], list, ignored[field]);
       for (const [k, n] of Object.entries(lot[field])) if (!list.includes(k) || !int(n, STATS_LIMITS.counter)) return bad(field);
     }
     if (lot.op === undefined) continue;
@@ -127,16 +213,19 @@ export function checkBatch(raw, now) {
       const t = op.tech;
       if (!isObj(t) || !only(t, ['u', 'c']) || !int(t.u, STATS_LIMITS.updates) || !int(t.c, STATS_LIMITS.games)) return bad('technique');
     }
+    if (op.fn !== undefined) op.fn = dropUnknownNames(op.fn, STATS_FUNCTIONS, ignored.fn);
     if (op.hw !== undefined) {
+      pruneHardware(op.hw, ignored.hw);
       const hw = op.hw;
-      if (!isObj(hw) || !only(hw, ['scr', 'mode', 'vr', 'gpu', 'win', 'lang'])) return bad('matériel');
+      if (!isObj(hw) || !only(hw, ['scr', 'mode', 'vr', 'gpu', 'win', 'lang', 'ext', 'plus', 'brd', 'led', 'btn', 'plg', 'snd', 'nud', 'tilt'])) return bad('matériel');
+      if (!hardwareExtraOk(hw)) return bad('matériel');
       if (!int(hw.scr, 8) || (hw.mode !== 'borne' && hw.mode !== 'bureau') || typeof hw.vr !== 'boolean' || (hw.lang !== 'fr' && hw.lang !== 'en')) return bad('matériel');
       if (hw.gpu !== undefined && (typeof hw.gpu !== 'string' || hw.gpu.length > STATS_LIMITS.gpu || !GPU.test(hw.gpu))) return bad('matériel');
       if (hw.win !== undefined && (typeof hw.win !== 'string' || !WINDOWS.test(hw.win))) return bad('matériel');
     }
     if (op.fn !== undefined && (!Array.isArray(op.fn) || op.fn.length > STATS_FUNCTIONS.length || new Set(op.fn).size !== op.fn.length || op.fn.some((f) => !STATS_FUNCTIONS.includes(f)))) return bad('fonctions');
   }
-  return { ok: true, batch: raw };
+  return { ok: true, batch: raw, ignored: namesIgnored(ignored) };
 }
 
 /** Pays de la requête (deux lettres ; « XX » et « T1 » ne disent rien). Jamais l'adresse. */
@@ -162,6 +251,7 @@ export async function recordBatch(db, batch, country) {
 export async function purgeStats(db, now) {
   await db.prepare('DELETE FROM stats_lots WHERE day < ?1').bind(dayOf(now - STATS_KEPT_DAYS * DAY_MS)).run();
   await db.prepare('DELETE FROM stats_presence WHERE m < ?1').bind(Math.floor((now - DAY_MS) / 60_000)).run();
+  await db.prepare('DELETE FROM stats_presence_lente WHERE m < ?1').bind(Math.floor((now - DAY_MS) / 60_000)).run();
   await db.prepare('DELETE FROM stats_jour WHERE d < ?1').bind(dayOf(now - STATS_KEPT_DAYS * DAY_MS)).run();
   const detailHour = Math.floor((now - STATS_DETAIL_DAYS * DAY_MS) / 3_600_000);
   for (const table of ['stats_direct_tables', 'stats_direct_noms', 'stats_pic_heure']) await db.prepare(`DELETE FROM ${table} WHERE h < ?1`).bind(detailHour).run();
@@ -212,8 +302,8 @@ export function computeDashboard({ lots, cohorts, jours = [], live = { tables: [
   const versions = {};
   const dayVersions = {};
   const dayGames = {};
-  const hardware = { ecrans: {}, mode: {}, vr: {}, gpu: {}, windows: {}, langue: {} };
-  const coverage = { lots: 0, tables: 0, technique: 0, materiel: 0, fonctions: 0 };
+  const hardware = { ecrans: {}, mode: {}, vr: {}, gpu: {}, windows: {}, langue: {}, cartes: {}, nbCartes: {}, led: {}, nbLed: {}, boutons: {}, tirebille: {}, sonMode: {}, sonSorties: {}, nudge: {}, tilt: {} };
+  const coverage = { lots: 0, tables: 0, technique: 0, materiel: 0, materielPlus: 0, fonctions: 0 };
   const total = { minutes: null, plantages: null, miseAJour: null };
   for (const r of jours) {
     const row = series[r.d];
@@ -270,14 +360,33 @@ export function computeDashboard({ lots, cohorts, jours = [], live = { tables: [
       if (r.ver != null && versions[r.ver]) versions[r.ver].plantages = (versions[r.ver].plantages ?? 0) + r.c;
     }
     if (r.hw != null) {
-      coverage.materiel += 1;
       const hw = parse(r.hw, {});
-      addTo(hardware.ecrans, String(hw.scr));
-      addTo(hardware.mode, hw.mode);
-      addTo(hardware.vr, hw.vr ? 'oui' : 'non');
-      addTo(hardware.gpu, hw.gpu || 'inconnue');
-      addTo(hardware.windows, hw.win || 'inconnue');
-      addTo(hardware.langue, hw.lang);
+      // Un complément (hw.plus) ne recompte pas les champs de base de la semaine, déjà comptés par le premier lot.
+      if (!hw.plus) {
+        coverage.materiel += 1;
+        addTo(hardware.ecrans, String(hw.scr));
+        addTo(hardware.mode, hw.mode);
+        addTo(hardware.vr, hw.vr ? 'oui' : 'non');
+        addTo(hardware.gpu, hw.gpu || 'inconnue');
+        addTo(hardware.windows, hw.win || 'inconnue');
+        addTo(hardware.langue, hw.lang);
+      }
+      // Le complété : « inconnu » (champ absent) reste distinct de « non » et de zéro.
+      if (hw.ext) {
+        coverage.materielPlus += 1;
+        const yn = (v) => (v === undefined ? 'inconnu' : v ? 'oui' : 'non');
+        if (hw.brd === undefined) addTo(hardware.cartes, 'inconnu');
+        else for (const c of hw.brd) addTo(hardware.cartes, c);
+        addTo(hardware.nbCartes, hw.brd === undefined ? 'inconnu' : String(hw.brd.length));
+        addTo(hardware.led, hw.led === undefined ? 'inconnu' : hw.led.c);
+        addTo(hardware.nbLed, hw.led === undefined ? 'inconnu' : ledBucket(hw.led.n));
+        addTo(hardware.boutons, hw.btn === undefined ? 'inconnu' : String(hw.btn));
+        addTo(hardware.tirebille, yn(hw.plg));
+        addTo(hardware.sonMode, hw.snd === undefined ? 'inconnu' : hw.snd.m);
+        addTo(hardware.sonSorties, hw.snd === undefined ? 'inconnu' : String(hw.snd.o));
+        addTo(hardware.nudge, yn(hw.nud));
+        addTo(hardware.tilt, hw.tilt === undefined ? 'inconnu' : hw.tilt);
+      }
     }
     if (r.fn != null) {
       coverage.fonctions += 1;
@@ -408,6 +517,17 @@ export async function dashboard(db, url, now) {
 export const STATS_LIVE_BODY_MAX = 4096;
 /** Cadence des battements des bornes (3 min : USAGE_LIVE_EVERY_MS) = fenêtre du « en ligne » : une borne y compte une fois. */
 export const STATS_LIVE_WINDOW_MIN = 3;
+/**
+ * Les bornes récentes battent toutes les 15 minutes (ev.p = 15, USAGE_LIVE_EVERY_MS) : leur battement compte 15 minutes d'« en ligne »
+ * et s'écrit dans stats_presence_lente (une seule écriture : la table est sans rowid). Les bornes déjà installées gardent leurs 3 minutes
+ * (stats_presence) : le service accepte les deux, et une borne n'est jamais comptée deux fois, car elle n'a qu'une cadence.
+ */
+export const STATS_LIVE_SLOW_MIN = 15;
+/** Quotas gratuits de Cloudflare par jour UTC : lignes lues de D1, requêtes du Worker. */
+export const STATS_D1_READS_PER_DAY = 5_000_000;
+export const STATS_WORKER_REQUESTS_PER_DAY = 100_000;
+/** Part du quota à partir de laquelle la console alerte. */
+export const STATS_QUOTA_ALERT = 0.6;
 /** Quota gratuit de D1 : écritures de lignes par jour (remis à zéro à minuit UTC). */
 export const STATS_D1_WRITES_PER_DAY = 100_000;
 const HOUR_MS = 3_600_000;
@@ -418,7 +538,8 @@ export function checkLive(raw) {
   const bad = (why) => ({ ok: false, why });
   if (!isObj(raw) || !only(raw, ['v', 'ev']) || raw.v !== STATS_FORMAT || !isObj(raw.ev)) return bad('forme');
   const ev = raw.ev;
-  if (!only(ev, ['v', 'j', 'n', 's', 'g', 'pl', 'tb', 'sc', 'mn', 'fn'])) return bad('forme');
+  if (!only(ev, ['v', 'p', 'j', 'n', 's', 'g', 'pl', 'tb', 'sc', 'mn', 'fn'])) return bad('forme');
+  if (ev.p !== undefined && ev.p !== STATS_LIVE_SLOW_MIN) return bad('cadence');
   if (ev.v !== undefined && (typeof ev.v !== 'string' || !VERSION.test(ev.v) || versionBefore(ev.v, STATS_FIRST_LIVE_VERSION))) return bad('version');
   if ((ev.j !== undefined && ev.j !== 1) || (ev.n !== undefined && ev.n !== 1)) return bad('drapeau');
   if (ev.n && !ev.j) return bad('drapeau'); // une installation neuve est d'abord une installation active : jamais plus de nouvelles que d'actives
@@ -429,13 +550,16 @@ export function checkLive(raw) {
       if (!tableNameOk(name) || !Array.isArray(row) || row.length !== 2 || !int(row[0], STATS_LIMITS.games) || !int(row[1], STATS_LIMITS.minutes)) return bad('tables');
     }
   }
+  const ignored = { sc: [], mn: [], fn: [], hw: [] };
   for (const [field, list] of [['sc', STATS_SCREENS], ['mn', STATS_MENUS]]) {
     if (ev[field] === undefined) continue;
     if (!isObj(ev[field])) return bad(field);
+    dropUnknownKeys(ev[field], list, ignored[field]);
     for (const [k, n] of Object.entries(ev[field])) if (!list.includes(k) || !int(n, STATS_LIMITS.counter)) return bad(field);
   }
+  if (ev.fn !== undefined) ev.fn = dropUnknownNames(ev.fn, STATS_FUNCTIONS, ignored.fn);
   if (ev.fn !== undefined && (!Array.isArray(ev.fn) || ev.fn.length > STATS_FUNCTIONS.length || new Set(ev.fn).size !== ev.fn.length || ev.fn.some((f) => !STATS_FUNCTIONS.includes(f)))) return bad('fonctions');
-  return { ok: true, live: raw };
+  return { ok: true, live: raw, ignored: namesIgnored(ignored) };
 }
 
 /** Range un envoi du direct : un battement dans sa minute, les différences dans leur jour UTC (par pays et version) et leurs tables dans leur heure. */
@@ -444,8 +568,9 @@ export async function recordLive(db, live, country, now) {
   const c = country ?? 'XX';
   const h = Math.floor(now / HOUR_MS);
   const day = dayOf(now);
+  const presenceTable = ev.p === STATS_LIVE_SLOW_MIN ? 'stats_presence_lente' : 'stats_presence';
   const statements = [
-    db.prepare('INSERT INTO stats_presence (m, country, ver, n) VALUES (?1, ?2, ?3, 1) ON CONFLICT (m, country, ver) DO UPDATE SET n = n + 1').bind(Math.floor(now / MINUTE_MS), c, ev.v ?? ''),
+    db.prepare(`INSERT INTO ${presenceTable} (m, country, ver, n) VALUES (?1, ?2, ?3, 1) ON CONFLICT (m, country, ver) DO UPDATE SET n = n + 1`).bind(Math.floor(now / MINUTE_MS), c, ev.v ?? ''),
   ];
   if (ev.j || ev.n || ev.s || ev.g || ev.pl) {
     statements.push(
@@ -464,19 +589,39 @@ export async function recordLive(db, live, country, now) {
   await db.batch(statements);
 }
 
+/** Lit des lignes en comptant les lignes lues par D1 (meta.rows_read) : la console en déduit ce que coûte une actualisation. */
+async function readRows(db, meter, sql, ...args) {
+  const r = await db.prepare(sql).bind(...args).all();
+  meter.reads += r.meta?.rows_read ?? 0;
+  return r.results;
+}
+
+/** Les battements du jour UTC, par minute : ceux des bornes à 3 minutes et ceux des bornes à 15 minutes, avec le recul de leur fenêtre pour les premières minutes du jour. */
+async function presenceOfDay(db, meter, dayStartMinute) {
+  return {
+    fast: await readRows(db, meter, 'SELECT m, SUM(n) AS n FROM stats_presence WHERE m >= ?1 GROUP BY m ORDER BY m', dayStartMinute - (STATS_LIVE_WINDOW_MIN - 1)),
+    slow: await readRows(db, meter, 'SELECT m, SUM(n) AS n FROM stats_presence_lente WHERE m >= ?1 GROUP BY m ORDER BY m', dayStartMinute - (STATS_LIVE_SLOW_MIN - 1)),
+  };
+}
+
 /** GET /api/admin/statistiques/maintenant : en ligne, et ce qui s'est passé aujourd'hui (jour UTC, comme les courbes). */
 export async function liveBoard(db, url, now) {
+  const meter = { reads: 0 };
   const today = dayOf(now);
   const h = Math.floor(dayMs(today) / HOUR_MS);
   const minute = Math.floor(now / MINUTE_MS);
-  const presence = (await db.prepare('SELECT country, ver, n FROM stats_presence WHERE m > ?1 AND m <= ?2').bind(minute - STATS_LIVE_WINDOW_MIN, minute).all()).results;
-  const direct = (await db.prepare('SELECT country, ver, j, n, s, g, pl FROM stats_jour WHERE d = ?1').bind(today).all()).results;
-  const tables = (await db.prepare('SELECT nom, SUM(g) AS g, SUM(m) AS m FROM stats_direct_tables WHERE h >= ?1 GROUP BY nom ORDER BY SUM(g) DESC, SUM(m) DESC, nom LIMIT 10').bind(h).all()).results;
-  // Écritures D1 du jour (UTC) : un battement en écrit au plus deux (ligne et index) : estimation par le haut.
-  const beatsToday = (await db.prepare('SELECT COALESCE(SUM(n), 0) AS n FROM stats_presence WHERE m >= ?1').bind(Math.floor(now / DAY_MS) * 1440).first('n')) ?? 0;
-  const releveRows = (await db.prepare('SELECT COUNT(*) AS n FROM reseau_releves WHERE m >= ?1').bind(Math.floor(dayMs(today) / MINUTE_MS)).first('n')) ?? 0;
-  // Les relevés du réseau : une ligne chacun, après l'effacement du créneau (2 écritures). L'agrégation du cron (une poignée de lignes par jour) n'est pas comptée.
-  const writes = beatsToday * 2 + releveRows * 2;
+  const dayStartMinute = Math.floor(dayMs(today) / MINUTE_MS);
+  const presence = [
+    ...(await readRows(db, meter, 'SELECT country, ver, n FROM stats_presence WHERE m > ?1 AND m <= ?2', minute - STATS_LIVE_WINDOW_MIN, minute)),
+    ...(await readRows(db, meter, 'SELECT country, ver, n FROM stats_presence_lente WHERE m > ?1 AND m <= ?2', minute - STATS_LIVE_SLOW_MIN, minute)),
+  ];
+  const direct = await readRows(db, meter, 'SELECT country, ver, j, n, s, g, pl FROM stats_jour WHERE d = ?1', today);
+  const tables = await readRows(db, meter, 'SELECT nom, SUM(g) AS g, SUM(m) AS m FROM stats_direct_tables WHERE h >= ?1 GROUP BY nom ORDER BY SUM(g) DESC, SUM(m) DESC, nom LIMIT 10', h);
+  // Les battements du jour se lisent UNE fois : le pic, les courbes et le compte d'écritures en viennent (plus de deuxième parcours).
+  const beats = await presenceOfDay(db, meter, dayStartMinute);
+  const sumToday = (list) => list.reduce((n, r) => (r.m >= dayStartMinute ? n + r.n : n), 0);
+  const fastBeats = sumToday(beats.fast);
+  const slowBeats = sumToday(beats.slow);
   const online = {};
   const versions = {};
   let connected = 0;
@@ -501,11 +646,14 @@ export async function liveBoard(db, url, now) {
     day.joueurs += r.pl;
     if (r.j) addTo(byCountry, r.country, r.j);
   }
-  // Pic de connectés de la journée : la plus forte somme de battements sur une fenêtre glissante (celle de « connectés maintenant »).
-  const dayStartMinute = Math.floor(dayMs(today) / MINUTE_MS);
-  const perMinute = (await db.prepare('SELECT m, SUM(n) AS n FROM stats_presence WHERE m >= ?1 GROUP BY m ORDER BY m').bind(dayStartMinute).all()).results;
-  const peak = slidingPeak(perMinute);
-  const net = await networkNow(db, now, dayStartMinute);
+  // Pic de connectés de la journée : la plus forte somme glissante des battements (celle de « connectés maintenant »).
+  const peak = slidingPeak(beats.fast, beats.slow, dayStartMinute);
+  const net = await networkNow(db, meter, now, dayStartMinute);
+  // Écritures D1 du jour (UTC), estimées : un battement à 3 minutes en écrit deux (ligne et index), un à 15 minutes une (table sans rowid), un relevé une par ligne.
+  // Ne sont pas comptés : les lots du jour fini, les compteurs du jour, les tables et noms du direct, le nettoyage du cron.
+  const writes = fastBeats * 2 + slowBeats + net.lignesEcrites;
+  // Requêtes au Worker du jour, au moins : un battement et un relevé en font chacun une (les lots, la console et le site en ajoutent).
+  const requests = fastBeats + slowBeats + net.releves;
   const anomalies = [];
   if (peak > day.installations) anomalies.push(`Pic de ${peak} connectés dans la journée, pour ${day.installations} installation${day.installations > 1 ? 's' : ''} active${day.installations > 1 ? 's' : ''} comptée${day.installations > 1 ? 's' : ''} : une borne bat sans avoir été comptée (version sans le premier envoi du jour, ou envoi perdu).`);
   for (const [ver, g] of Object.entries(gamesVer)) if (g > 0 && !(activeVer[ver] > 0)) anomalies.push(`${g} partie${g > 1 ? 's' : ''} en ${ver} mais aucune installation active comptée pour cette version.`);
@@ -514,11 +662,26 @@ export async function liveBoard(db, url, now) {
     pic: peak,
     pics: { bornes: peak, reseau: net.picReseau, partie: net.picPartie },
     reseau: net.reseau,
-    courbeJour: { bornes: hourlyPeaks(perMinute, Math.floor(dayMs(today) / HOUR_MS), Math.floor(now / HOUR_MS) + 1), reseau: net.points },
+    courbeJour: { bornes: hourlyPeaks(beats.fast, Math.floor(dayMs(today) / HOUR_MS), Math.floor(now / HOUR_MS) + 1, beats.slow), reseau: net.points },
     incoherences: anomalies,
     fenetre: STATS_LIVE_WINDOW_MIN,
+    fenetreLente: STATS_LIVE_SLOW_MIN,
     jourUtc: today,
-    quota: { ecritures: writes, limite: STATS_D1_WRITES_PER_DAY, part: writes / STATS_D1_WRITES_PER_DAY },
+    // Estimation du jour UTC en cours (elle repart de zéro à minuit UTC : 1 h du matin en France l'hiver, 2 h l'été), d'après ce que le service a rangé.
+    quota: {
+      jourUtc: today,
+      ecritures: writes,
+      limite: STATS_D1_WRITES_PER_DAY,
+      part: writes / STATS_D1_WRITES_PER_DAY,
+      requetes: requests,
+      limiteRequetes: STATS_WORKER_REQUESTS_PER_DAY,
+      partRequetes: requests / STATS_WORKER_REQUESTS_PER_DAY,
+      // Lecture : lignes lues par D1 pour CETTE actualisation du direct (mesure) ; le quota se compte en lignes lues par jour.
+      lecturesParActualisation: meter.reads,
+      limiteLectures: STATS_D1_READS_PER_DAY,
+      alerte: STATS_QUOTA_ALERT,
+      nonComptees: ['lots', 'compteurs', 'tables'],
+    },
     connectes: connected,
     pays: top(online, 30).map(([pays, n]) => ({ pays, n })),
     versions: top(versions, 10).map(([version, n]) => ({ version, n })),
@@ -567,8 +730,16 @@ export function coherence({ days, countries, versions, games: gamesByVersion = {
 
 export const RESEAU_BODY_MAX = 4096;
 export const RESEAU_STEP_MIN = 5;
-/** La console est dite ouverte si son dernier relevé a moins de 12 minutes (un relevé toutes les 5, avec de la marge). */
-export const RESEAU_OPEN_MIN = 12;
+/**
+ * La console envoie un relevé quand le réseau change, et au moins toutes les 10 minutes (RELEVE_BATTEMENT_CRENEAUX de la console) : elle est dite
+ * ouverte si son dernier relevé a moins de 25 minutes (le battement, son retard possible et de la marge).
+ */
+export const RESEAU_OPEN_MIN = 25;
+/**
+ * Entre deux relevés écrits, le créneau de 5 minutes sans ligne reprend le relevé précédent (« inchangé ») : un seul créneau au plus.
+ * Au-delà, ou sans relevé suivant pour le confirmer, c'est un trou (console fermée), jamais un état inventé.
+ */
+export const RESEAU_FILL_SLOTS = 1;
 const RESEAU_MAX_COUNT = 100_000;
 const COUNTRY = /^[A-Z]{2}$/;
 
@@ -597,38 +768,62 @@ export function releveStatements(db, releve, now) {
 }
 
 /**
- * Somme glissante des battements sur la fenêtre « en ligne » (3 minutes), à chaque minute qui a des battements : le maximum d'une
- * fenêtre est toujours atteint à une minute qui en a. perMinute : [{ m, n }] trié par minute. visit(m, somme) à chaque pas.
+ * Somme glissante des battements sur la fenêtre « en ligne » (3 minutes pour les bornes qui battent à 3 minutes, 15 pour celles qui
+ * battent à 15), à chaque minute qui a des battements : le maximum d'une fenêtre est toujours atteint à une minute qui en a.
+ * perMinute et lente : [{ m, n }] triés par minute (la lente est la cadence de 15 minutes). visit(m, somme) à chaque pas.
  */
-function slide(perMinute, visit, win = STATS_LIVE_WINDOW_MIN) {
-  let sum = 0;
-  let lo = 0;
-  for (let i = 0; i < perMinute.length; i += 1) {
-    sum += perMinute[i].n;
-    while (perMinute[lo].m <= perMinute[i].m - win) {
-      sum -= perMinute[lo].n;
-      lo += 1;
+function slide(perMinute, visit, lente = [], extra = []) {
+  // `extra` : minutes à visiter même sans battement (début d'une heure ou d'un jour : la fenêtre y porte encore des battements d'avant).
+  const minutes = [...new Set([...perMinute.map((r) => r.m), ...lente.map((r) => r.m), ...extra])].sort((a, b) => a - b);
+  const series = [
+    { rows: perMinute, win: STATS_LIVE_WINDOW_MIN, add: 0, drop: 0, sum: 0 },
+    { rows: lente, win: STATS_LIVE_SLOW_MIN, add: 0, drop: 0, sum: 0 },
+  ];
+  for (const m of minutes) {
+    let total = 0;
+    for (const x of series) {
+      while (x.add < x.rows.length && x.rows[x.add].m <= m) {
+        x.sum += x.rows[x.add].n;
+        x.add += 1;
+      }
+      while (x.drop < x.add && x.rows[x.drop].m <= m - x.win) {
+        x.sum -= x.rows[x.drop].n;
+        x.drop += 1;
+      }
+      total += x.sum;
     }
-    visit(perMinute[i].m, sum);
+    visit(m, total);
   }
 }
 
-/** Pic de connectés : la plus forte somme glissante. */
-export function slidingPeak(perMinute) {
+/** Pic de connectés : la plus forte somme glissante (à partir de la minute `from`, pour ne pas compter la veille). */
+export function slidingPeak(perMinute, lente = [], from = -Infinity) {
   let peak = 0;
-  slide(perMinute, (_m, sum) => {
-    peak = Math.max(peak, sum);
-  });
+  slide(
+    perMinute,
+    (m, sum) => {
+      if (m >= from) peak = Math.max(peak, sum);
+    },
+    lente,
+    Number.isFinite(from) ? [from] : [],
+  );
   return peak;
 }
 
-/** Pic de chaque heure [h0, h1) (heures epoch), zéro quand aucune borne n'a battu. perMinute doit commencer deux minutes avant h0 pour la première fenêtre. */
-export function hourlyPeaks(perMinute, h0, h1) {
+/** Pic de chaque heure [h0, h1) (heures epoch), zéro quand aucune borne n'a battu. perMinute (et lente) doivent commencer assez avant h0 pour la première fenêtre. */
+export function hourlyPeaks(perMinute, h0, h1, lente = []) {
   const peaks = new Map();
-  slide(perMinute, (m, sum) => {
-    const h = Math.floor(m / 60);
-    if (sum > (peaks.get(h) ?? 0)) peaks.set(h, sum);
-  });
+  const starts = [];
+  for (let h = h0; h < h1; h += 1) starts.push(h * 60);
+  slide(
+    perMinute,
+    (m, sum) => {
+      const h = Math.floor(m / 60);
+      if (sum > (peaks.get(h) ?? 0)) peaks.set(h, sum);
+    },
+    lente,
+    starts,
+  );
   const out = [];
   for (let h = h0; h < h1; h += 1) out.push({ h, pic: peaks.get(h) ?? 0 });
   return out;
@@ -637,8 +832,10 @@ export function hourlyPeaks(perMinute, h0, h1) {
 /** Écrit le pic de chaque heure complète depuis la dernière écrite (au plus 24 heures en arrière : les battements ne vivent qu'un jour). Rend le nombre d'heures écrites. */
 export async function aggregateHours(db, now) {
   const current = Math.floor(now / HOUR_MS);
-  const first = await db.prepare('SELECT MIN(m) AS m FROM stats_presence').first('m');
-  if (first == null) return 0;
+  const firstFast = await db.prepare('SELECT MIN(m) AS m FROM stats_presence').first('m');
+  const firstSlow = await db.prepare('SELECT MIN(m) AS m FROM stats_presence_lente').first('m');
+  const first = [firstFast, firstSlow].filter((v) => v != null).reduce((a, b) => Math.min(a, b), Infinity);
+  if (first === Infinity) return 0;
   const last = await db.prepare('SELECT MAX(h) AS h FROM stats_pic_heure').first('h');
   const from = Math.max(last == null ? 0 : last + 1, current - 24, Math.floor(first / 60));
   if (from >= current) return 0;
@@ -648,7 +845,13 @@ export async function aggregateHours(db, now) {
       .bind(from * 60 - (STATS_LIVE_WINDOW_MIN - 1), current * 60)
       .all()
   ).results;
-  const peaks = hourlyPeaks(perMinute, from, current);
+  const lente = (
+    await db
+      .prepare('SELECT m, SUM(n) AS n FROM stats_presence_lente WHERE m >= ?1 AND m < ?2 GROUP BY m ORDER BY m')
+      .bind(from * 60 - (STATS_LIVE_SLOW_MIN - 1), current * 60)
+      .all()
+  ).results;
+  const peaks = hourlyPeaks(perMinute, from, current, lente);
   await db.batch(peaks.map((p) => db.prepare('INSERT OR REPLACE INTO stats_pic_heure (h, pic) VALUES (?1, ?2)').bind(p.h, p.pic)));
   return peaks.length;
 }
@@ -699,16 +902,52 @@ export async function aggregateStats(db, now) {
 
 const round1 = (x) => Math.round(10 * x) / 10;
 
-/** Le réseau maintenant : dernier relevé (console ouverte ?), pays, et les relevés du jour pour la courbe et les pics. */
-async function networkNow(db, now, dayStartMinute) {
+/**
+ * Les créneaux de 5 minutes d'une suite de relevés écrits (lignes { m, country, online, playing } triées par m) : chaque relevé, et le
+ * créneau qui le suit s'il n'a pas de ligne et que la console a aussi relevé après lui (ou que ce créneau a commencé, pour le dernier :
+ * relevé inchangé). Un créneau comblé reprend les lignes du relevé précédent. Rend [{ m, rows, comble }] ; `hi` : fin exclusive
+ * (minute epoch), `nowMinute` : minute courante.
+ */
+export function expandReleves(rows, hi, nowMinute) {
+  const bySlot = new Map();
+  for (const r of rows) {
+    const list = bySlot.get(r.m);
+    if (list) list.push(r);
+    else bySlot.set(r.m, [r]);
+  }
+  const ms = [...bySlot.keys()].sort((a, b) => a - b);
+  const slots = [];
+  ms.forEach((m, i) => {
+    const list = bySlot.get(m);
+    slots.push({ m, rows: list, comble: false });
+    const next = ms[i + 1];
+    for (let k = 1; k <= RESEAU_FILL_SLOTS; k += 1) {
+      const slot = m + k * RESEAU_STEP_MIN;
+      if (slot >= hi) break;
+      if (next === undefined ? slot > nowMinute : slot >= next) break;
+      slots.push({ m: slot, rows: list, comble: true });
+    }
+  });
+  return slots;
+}
+
+const sumOf = (slot, key) => slot.rows.reduce((n, r) => n + r[key], 0);
+
+/** Le réseau maintenant : dernier relevé (console ouverte ?), pays, et les relevés du jour pour la courbe et les pics. Une seule lecture des relevés du jour. */
+async function networkNow(db, meter, now, dayStartMinute) {
   const minute = Math.floor(now / MINUTE_MS);
-  const points = (await db.prepare('SELECT m, SUM(online) AS o, SUM(playing) AS p FROM reseau_releves WHERE m >= ?1 GROUP BY m ORDER BY m').bind(dayStartMinute).all()).results;
-  const last = await db.prepare('SELECT MAX(m) AS m FROM reseau_releves').first('m');
+  const stored = await readRows(db, meter, 'SELECT m, country, online, playing FROM reseau_releves WHERE m >= ?1 ORDER BY m, country', dayStartMinute);
+  const slots = expandReleves(stored, dayStartMinute + 1440, minute);
+  const points = slots.map((sl) => ({ m: sl.m, o: sumOf(sl, 'online'), p: sumOf(sl, 'playing') }));
+  const lastToday = stored.length ? stored[stored.length - 1].m : null;
+  const last = lastToday ?? (await readRows(db, meter, 'SELECT MAX(m) AS m FROM reseau_releves'))[0]?.m ?? null;
   const open = last != null && minute - last < RESEAU_OPEN_MIN;
   let countries = [];
-  if (open) countries = (await db.prepare("SELECT country, online, playing FROM reseau_releves WHERE m = ?1 AND country != '' ORDER BY online DESC, country").bind(last).all()).results;
+  if (open) countries = lastToday != null ? stored.filter((r) => r.m === lastToday && r.country !== '') : await readRows(db, meter, "SELECT country, online, playing FROM reseau_releves WHERE m = ?1 AND country != ''", last);
   return {
     points,
+    lignesEcrites: stored.length,
+    releves: new Set(stored.map((r) => r.m)).size,
     picReseau: points.length ? Math.max(...points.map((p) => p.o)) : null,
     picPartie: points.length ? Math.max(...points.map((p) => p.p)) : null,
     reseau: {
@@ -716,7 +955,7 @@ async function networkNow(db, now, dayStartMinute) {
       releve: last == null ? null : last * MINUTE_MS,
       enLigne: open ? countries.reduce((n, c) => n + c.online, 0) : null,
       enPartie: open ? countries.reduce((n, c) => n + c.playing, 0) : null,
-      pays: countries.map((c) => ({ pays: c.country, enLigne: c.online, enPartie: c.playing })),
+      pays: countries.sort((a, b) => b.online - a.online || (a.country < b.country ? -1 : 1)).map((c) => ({ pays: c.country, enLigne: c.online, enPartie: c.playing })),
     },
   };
 }
@@ -725,16 +964,27 @@ async function networkNow(db, now, dayStartMinute) {
  * Ce que le tableau de bord ajoute pour la période [from, to] : evolution.pics (un pic de connectés par jour : bornes qui
  * envoient des statistiques, réseau vu par la console, en partie ; null = pas de mesure), courbe (période de 7 jours ou moins :
  * pic par heure des bornes, relevés du réseau) et reseau (résumé des relevés, 90 jours gardés). Les trous restent des null / des absences.
+ * Les relevés de la période se lisent UNE fois, puis tout se calcule ici (les créneaux d'un relevé inchangé sont comblés par expandReleves).
  */
 async function networkSection(db, { from, to, today, now }) {
+  const meter = { reads: 0 };
   const rows = (await db.prepare('SELECT d, bornes, reseau, partie FROM stats_pic_jour WHERE d >= ?1 AND d <= ?2').bind(from, to).all()).results;
   const byDay = new Map(rows.map((r) => [r.d, r]));
   const todayStart = Math.floor(dayMs(today) / MINUTE_MS);
-  let todayPerMinute = [];
+  const minute = Math.floor(now / MINUTE_MS);
+  const lo = Math.floor(dayMs(from) / MINUTE_MS);
+  const hi = Math.floor(dayMs(plusDays(to, 1)) / MINUTE_MS);
+  const slots = expandReleves(await readRows(db, meter, 'SELECT m, country, online, playing FROM reseau_releves WHERE m >= ?1 AND m < ?2 ORDER BY m, country', lo, hi), hi, minute);
+  let beats = { fast: [], slow: [] };
   if (to >= today) {
-    todayPerMinute = (await db.prepare('SELECT m, SUM(n) AS n FROM stats_presence WHERE m >= ?1 GROUP BY m ORDER BY m').bind(todayStart).all()).results;
-    const net = await db.prepare('SELECT COUNT(*) AS nb, MAX(o) AS o, MAX(p) AS p FROM (SELECT SUM(online) AS o, SUM(playing) AS p FROM reseau_releves WHERE m >= ?1 GROUP BY m)').bind(todayStart).first();
-    byDay.set(today, { d: today, bornes: slidingPeak(todayPerMinute), reseau: net?.nb ? net.o : null, partie: net?.nb ? net.p : null });
+    beats = await presenceOfDay(db, meter, todayStart);
+    const todaySlots = slots.filter((sl) => sl.m >= todayStart);
+    byDay.set(today, {
+      d: today,
+      bornes: slidingPeak(beats.fast, beats.slow, todayStart),
+      reseau: todaySlots.length ? Math.max(...todaySlots.map((sl) => sumOf(sl, 'online'))) : null,
+      partie: todaySlots.length ? Math.max(...todaySlots.map((sl) => sumOf(sl, 'playing'))) : null,
+    });
   }
   const pics = [];
   for (let d = from; d <= to; d = plusDays(d, 1)) {
@@ -743,21 +993,18 @@ async function networkSection(db, { from, to, today, now }) {
   }
   const days = (dayMs(to) - dayMs(from)) / DAY_MS + 1;
   let courbe = null;
-  const lo = Math.floor(dayMs(from) / MINUTE_MS);
-  const hi = Math.floor(dayMs(plusDays(to, 1)) / MINUTE_MS);
   if (days <= 7) {
     const hFrom = Math.floor(dayMs(from) / HOUR_MS);
     const hTo = Math.floor(dayMs(plusDays(to, 1)) / HOUR_MS);
     const todayHour = Math.floor(dayMs(today) / HOUR_MS);
     const stored = (await db.prepare('SELECT h, pic FROM stats_pic_heure WHERE h >= ?1 AND h < ?2 ORDER BY h').bind(hFrom, Math.min(hTo, todayHour)).all()).results;
-    const live = to >= today ? hourlyPeaks(todayPerMinute, todayHour, Math.floor(now / HOUR_MS) + 1) : [];
-    const raw = (await db.prepare('SELECT m, SUM(online) AS o, SUM(playing) AS p FROM reseau_releves WHERE m >= ?1 AND m < ?2 GROUP BY m ORDER BY m').bind(lo, hi).all()).results;
-    let network = raw;
+    const live = to >= today ? hourlyPeaks(beats.fast, todayHour, Math.floor(now / HOUR_MS) + 1, beats.slow) : [];
+    let network = slots.map((sl) => ({ m: sl.m, o: sumOf(sl, 'online'), p: sumOf(sl, 'playing') }));
     let step = RESEAU_STEP_MIN;
     if (days > 2) {
       // Au-delà de deux jours, le plus fort relevé de chaque heure : 168 points au plus.
       const byHour = new Map();
-      for (const r of raw) {
+      for (const r of network) {
         const h = Math.floor(r.m / 60);
         const cur = byHour.get(h) ?? { m: h * 60, o: 0, p: 0 };
         byHour.set(h, { m: cur.m, o: Math.max(cur.o, r.o), p: Math.max(cur.p, r.p) });
@@ -767,13 +1014,23 @@ async function networkSection(db, { from, to, today, now }) {
     }
     courbe = { bornes: [...stored, ...live], reseau: { pas: step, points: network } };
   }
-  const tot = await db.prepare('SELECT COUNT(*) AS nb, MAX(o) AS o, MAX(p) AS p, AVG(o) AS ao, AVG(p) AS ap FROM (SELECT SUM(online) AS o, SUM(playing) AS p FROM reseau_releves WHERE m >= ?1 AND m < ?2 GROUP BY m)').bind(lo, hi).first();
-  const nb = tot?.nb ?? 0;
-  const perCountry = nb
-    ? (await db.prepare("SELECT country, SUM(online) AS so, MAX(online) AS mo, SUM(playing) AS sp FROM reseau_releves WHERE m >= ?1 AND m < ?2 AND country != '' GROUP BY country ORDER BY SUM(online) DESC, country LIMIT 30").bind(lo, hi).all()).results
-    : [];
-  const covered = nb ? ((await db.prepare('SELECT COUNT(DISTINCT m / 1440) AS j FROM reseau_releves WHERE m >= ?1 AND m < ?2').bind(lo, hi).first('j')) ?? 0) : 0;
+  const nb = slots.length;
+  const totals = slots.map((sl) => ({ o: sumOf(sl, 'online'), p: sumOf(sl, 'playing') }));
+  const perCountryMap = new Map();
+  for (const sl of slots) {
+    for (const r of sl.rows) {
+      if (r.country === '') continue;
+      const c = perCountryMap.get(r.country) ?? { country: r.country, so: 0, mo: 0, sp: 0 };
+      c.so += r.online;
+      c.mo = Math.max(c.mo, r.online);
+      c.sp += r.playing;
+      perCountryMap.set(r.country, c);
+    }
+  }
+  const perCountry = [...perCountryMap.values()].sort((a, b) => b.so - a.so || (a.country < b.country ? -1 : 1)).slice(0, 30);
+  const covered = new Set(slots.map((sl) => Math.floor(sl.m / 1440))).size;
   const maxOf = (key) => pics.reduce((n, p) => (p[key] != null && p[key] > n ? p[key] : n), 0);
+  const mean = (key) => (nb ? round1(totals.reduce((n, t) => n + t[key], 0) / nb) : null);
   return {
     evolution: { pics },
     courbe,
@@ -783,8 +1040,8 @@ async function networkSection(db, { from, to, today, now }) {
       gardeJours: STATS_DETAIL_DAYS,
       pic: pics.some((p) => p.reseau != null) ? maxOf('reseau') : null,
       picPartie: pics.some((p) => p.partie != null) ? maxOf('partie') : null,
-      moyenne: nb ? round1(tot.ao) : null,
-      moyennePartie: nb ? round1(tot.ap) : null,
+      moyenne: mean('o'),
+      moyennePartie: mean('p'),
       pays: perCountry.map((c) => ({ pays: c.country, moyenne: round1(c.so / nb), pic: c.mo, partie: round1(c.sp / nb) })),
     },
   };

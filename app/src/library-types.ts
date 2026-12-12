@@ -7,7 +7,7 @@ import type { CodeEditor } from './code-editor';
 import type { SheetRequests } from './rules-sheets';
 import type { PhoneRemote, RemoteBar } from './phone-remote';
 import type { ManagedVpxPort } from './vpx-gere';
-import { type RemoteWording } from './phone-remote-menu';
+import { type RemoteBlock, type RemoteWording } from './phone-remote-menu';
 import { type FamilyBoard, type ScoreboardView } from './scoreboard-menu';
 import type { HubView } from './hub-screen';
 import type { AppsView } from './applications-menu';
@@ -669,6 +669,8 @@ export interface Built {
   remote?: RemoteBar;
   /** Phrases propres à cet écran pour le bloc du téléphone (remoteBlock). */
   remoteWording?: RemoteWording;
+  /** Le même bloc, entièrement écrit par l'écran : un téléphone qui ne pilote pas la borne (creator-catalog-menu.ts). */
+  remoteView?: RemoteBlock;
   /**
    * L'écran montre le bloc de la télécommande du téléphone (son QR code à viser, puis le téléphone
    * relié) sans en être l'écran : la télécommande s'éveille tant qu'il est affiché, et le moteur
