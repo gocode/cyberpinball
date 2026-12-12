@@ -601,7 +601,7 @@ MSGPI_EXPORT void MSGPIAPI CyberPinballDmdPluginLoad(const uint32_t sessionId, c
    cyberpinball::sondirect::charger({ msgApi, endpointId, ecrire });
    // La sonde (banc seulement) et le rendu du DMD du PuP-Pack : VPX relit la liste des rendus annexes.
    auxChangedId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_AUX_RENDERER_CHG);
-   if (sondeActive_Val || cyberpinball::pupdmd::actif())
+   if (sondeActive_Val || cyberpinball::pupdmd::actif() || cyberpinball::pupdmd::scoreActif())
       msgApi->BroadcastMsg(endpointId, auxChangedId, nullptr);
 }
 
@@ -627,7 +627,7 @@ MSGPI_EXPORT void MSGPIAPI CyberPinballDmdPluginUnload()
    msgApi->UnsubscribeMsg(getAuxRendererId, onGetAuxRenderer, nullptr);
    cyberpinball::pupdmd::decharger();
    cyberpinball::sondirect::decharger();
-   if (sondeActive_Val || cyberpinball::pupdmd::actif())
+   if (sondeActive_Val || cyberpinball::pupdmd::actif() || cyberpinball::pupdmd::scoreActif())
       msgApi->BroadcastMsg(endpointId, auxChangedId, nullptr);
    for (unsigned int id : { getVpxApiId, onGameStartId, onGameEndId, onPrepareFrameId, displaysChangedId, getAuxRendererId, auxChangedId })
       msgApi->ReleaseMsgID(id);

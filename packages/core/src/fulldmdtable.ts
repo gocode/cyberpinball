@@ -65,6 +65,17 @@ export function pupInDmdWindow(entry: TableEntry, facts: ScriptFacts | undefined
   if (facts && (!facts.pup || facts.pup.disabledBy)) return false;
   const ini = findTableIni(entry.file);
   if (ini.exists && IniDocument.parse(fs.readFileSync(ini.path, 'utf8')).get('ScoreView', 'Priority.PUP')?.trim() === '0') return false;
+  return pupPackDrawsDmd(entry);
+}
+
+/** Comme pupInDmdWindow, sans le .ini : le pack dessinerait dans la fenêtre du DMD si rien ne la lui retirait (réglage du score, dmdpupscore.ts). */
+export function pupDrawsDmdUnlessHidden(entry: TableEntry, facts: ScriptFacts | undefined): boolean {
+  if (facts && (!facts.pup || facts.pup.disabledBy)) return false;
+  return pupPackDrawsDmd(entry);
+}
+
+/** Les dossiers pupvideos de la table portent un pack qui occupe la fenêtre du DMD. */
+export function pupPackDrawsDmd(entry: TableEntry): boolean {
   const pupvideos = pupVideosDir(entry.folder);
   if (!pupvideos) return false;
   return listSafe(pupvideos).some((pack) => {

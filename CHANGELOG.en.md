@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.63 · 2026-12-12
+
+- A PuP-Pack that draws the whole FullDMD (full video, black rectangle at the bottom for the score) no longer hides the table's score: the pack fills the whole DMD area and the score is drawn on top, in its rectangle (the score position you set for the table, otherwise the frame found in the pack's image, otherwise a centered 4:1 band). This needs this version's CyberPinballDmd plugin; with an older plugin nothing changes.
+- New per-table setting in the in-game "DMD settings", shown only when the table's PuP-Pack draws in the DMD window: "DMD score with the PuP-Pack" (Automatic, PuP-Pack and score, PuP-Pack only, Score only). Automatic picks "PuP-Pack and score" on a FullDMD when the table draws a DMD and the pack does not write the score itself, otherwise everything stays as before. A Priority.PUP line you wrote in the .ini is always respected in Automatic. The setting applies to the next game.
+- A DMD position saved before a PuP-Pack was installed no longer shrinks the pack into the score rectangle: in "PuP-Pack and score" the window keeps the whole area, and "DMD position" in the in-game menu sets the score position, saved separately.
+
 ### 0.2.7-essai.62 · 2026-12-12
 
 - Creators' Catalog, early access: the creator account is created with your phone, with no keyboard or mouse on the cabinet. The cabinet shows a QR code, the phone creates the passkey and keeps the recovery codes, the same number appears on both sides and the cabinet confirms. Windows Hello is still offered as a second choice.

@@ -126,6 +126,33 @@ export const messages: Record<string, string> = {
     '“Menu DMD” is set to “classic”: the wheel shows the table’s DMD media, without dots (System menu > Tables > “Sound and attract mode”).',
   // packages/core/src/dmdplace.ts, app/src/in-game-menu.ts : sous-menus DMD, Son et Débogage
   'Réglages du DMD': 'DMD settings',
+  // packages/core/src/dmdpupscore.ts, dmdplace.ts, app/src/dmd-score.ts : score du DMD avec un PuP-Pack
+  'Score du DMD avec le PuP-Pack': 'DMD score with the PuP-Pack',
+  'PuP-Pack et score': 'PuP-Pack and score',
+  Automatique: 'Automatic',
+  'PuP-Pack seul': 'PuP-Pack only',
+  'Score seul': 'Score only',
+  'Position du score · réglée pour cette table': 'Score position · set for this table',
+  'Revenir au cadre du PuP-Pack': 'Back to the PuP-Pack frame',
+  'La position du score a changé sans être enregistrée.': 'The score position changed without being saved.',
+  'Souris : tire le cadre pour déplacer le score, un coin pour le redimensionner ; Alt maintenu : sans aimantation.':
+    'Mouse: drag the frame to move the score, a corner to resize it; hold Alt: no snapping.',
+  'Position du score · cadre du PuP-Pack': 'Score position · PuP-Pack frame',
+  'Le score suit de nouveau le cadre du PuP-Pack, à la prochaine partie.': 'The score follows the PuP-Pack frame again, from the next game.',
+  'Le score suit déjà le cadre du PuP-Pack.': 'The score already follows the PuP-Pack frame.',
+  'Le score est dessiné dans la fenêtre du PuP-Pack : il reste sur son écran.': 'The score is drawn in the PuP-Pack window: it stays on that screen.',
+  'Le PuP-Pack garde toute la fenêtre du DMD : le cadre est la place du score, qui s’appliquera à la prochaine partie.':
+    'The PuP-Pack keeps the whole DMD window: the frame is the score position, applied from the next game.',
+  'Enregistré pour cette table dans la configuration « {name} » : le score prendra cette place à la prochaine partie.':
+    'Saved for this table in the “{name}” configuration: the score will take this position in the next game.',
+  'Automatique : le PuP-Pack et le score ensemble quand la table et ton FullDMD s’y prêtent, sinon comme avant. S’applique à la prochaine partie.':
+    'Automatic: the PuP-Pack and the score together when the table and your FullDMD allow it, otherwise as before. Applies to the next game.',
+  'Le PuP-Pack occupe tout le FullDMD, le score est dessiné dans son rectangle. S’applique à la prochaine partie.':
+    'The PuP-Pack fills the whole FullDMD, with the score drawn in its rectangle. Applies to the next game.',
+  'Le PuP-Pack seul : le score de la table n’est pas dessiné. S’applique à la prochaine partie.': 'The PuP-Pack alone: the table’s score is not drawn. Applies to the next game.',
+  'Le score seul : le DMD de la table passe devant le PuP-Pack. S’applique à la prochaine partie.': 'The score alone: the table’s DMD goes in front of the PuP-Pack. Applies to the next game.',
+  '{file} retire le DMD de la table au pack pupvideos\\{pack} ([ScoreView] Priority.PUP = 0), alors que le réglage du DMD de cette table veut le PuP-Pack allumé (« PuP-Pack seul » ou « PuP-Pack et score »). La ligne est retirée.':
+    '{file} takes the table’s DMD away from the pupvideos\\{pack} pack ([ScoreView] Priority.PUP = 0), while this table’s DMD setting wants the PuP-Pack on (“PuP-Pack only” or “PuP-Pack and score”). The line is removed.',
   'Réglages du son': 'Sound settings',
   'Écran des mesures': 'Measurements screen',
   Débogage: 'Debug',

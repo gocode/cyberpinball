@@ -9,6 +9,7 @@ import { applyOps, formatSize, isInside, safeName, sameVolume, sizeOf, type File
 import { findMangledDirs } from './copytree';
 import { formatDate, formatDateTime, formatList, t, tn } from './i18n';
 import { IniDocument } from './ini';
+import { dmdScoreModeOf } from './dmdpupscore';
 import { dmdFrontSkip, withoutOwnPriorityPup, type DmdFrontSkip } from './pupdmdfront';
 import { flexAssets, musicNotFound, mutedAudioSettings } from './vpxgamelog';
 import { dmdFolderNames, findLegacyFolder, legacyBaseDirs, legacyCopyOps } from './legacy-assets';
@@ -1474,7 +1475,9 @@ function pupDmdFrontUndoFinding(entry: TableEntry, pack: string, memory: PupMemo
     severity: 'warning',
     title: t('Le PuP-Pack est éteint dans la fenêtre du DMD'),
     detail:
-      skip === 'dmd-hidden'
+      skip === 'score-choice'
+        ? t('{file} retire le DMD de la table au pack pupvideos\\{pack} ([ScoreView] Priority.PUP = 0), alors que le réglage du DMD de cette table veut le PuP-Pack allumé (« PuP-Pack seul » ou « PuP-Pack et score »). La ligne est retirée.', { file, pack })
+        : skip === 'dmd-hidden'
         ? t('{file} retire le DMD de la table au pack pupvideos\\{pack} ([ScoreView] Priority.PUP = 0), alors que le DMD de jeu de cette table est masqué : il n’y a rien à garder devant, et le pack, qui dessine dans la fenêtre du DMD, resterait éteint. La ligne est retirée.', { file, pack })
         : t('{file} retire le DMD de la table au pack pupvideos\\{pack} ([ScoreView] Priority.PUP = 0), alors que ce pack dessine son écran DMD (5) pour un FullDMD, comme l’auteur l’a prévu : il resterait éteint. La ligne est retirée.', { file, pack }),
     fix: {
@@ -2891,8 +2894,9 @@ function checkPup(entry: TableEntry, context: DoctorContext, override?: Override
     // Not when there is nothing to keep in front (pupdmdfront.ts): a pack drawn on screen 5 for a FullDMD, or a game
     // DMD hidden for the table. A line Priority.PUP = 0 that the repair had written there is removed (brentgl, #22).
     if (!nested.has(pack) && !off && ctx.cabinet?.dmd && info.screens.length && pupWindows(info.screens).dmd) {
-      const skip = dmdFrontSkip({ cabinet: ctx.cabinet, screens: info.screens, dmdHidden: ctx.dmdHidden });
-      const finding = skip ? pupDmdFrontUndoFinding(entry, pack, memory, skip) : facts?.drawsDmd && !facts.pup?.labels ? pupHidesDmdFinding(entry, pack, memory) : undefined;
+      const scoreMode = dmdScoreModeOf(entry.info);
+      const skip = dmdFrontSkip({ cabinet: ctx.cabinet, screens: info.screens, dmdHidden: ctx.dmdHidden, scoreMode });
+      const finding = skip ? pupDmdFrontUndoFinding(entry, pack, memory, skip) : scoreMode === 'score' || (facts?.drawsDmd && !facts.pup?.labels) ? pupHidesDmdFinding(entry, pack, memory) : undefined;
       if (finding) findings.push(finding);
     }
 

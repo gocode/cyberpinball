@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.63 · 2026-12-12
+
+- Un PuP-Pack qui dessine tout le FullDMD (vidéo pleine, rectangle noir en bas pour le score) ne cache plus le score de la table : le pack occupe toute la zone du DMD et le score est dessiné par-dessus, dans son rectangle (la place du score que tu as réglée pour la table, sinon le cadre trouvé dans l'image du pack, sinon une bande 4:1 centrée). Il faut le plugin CyberPinballDmd de cette version ; avec un ancien plugin, rien ne change.
+- Nouveau réglage par table dans "Réglages du DMD" en partie, visible seulement quand le PuP-Pack de la table dessine dans la fenêtre du DMD : "Score du DMD avec le PuP-Pack" (Automatique, PuP-Pack et score, PuP-Pack seul, Score seul). Automatique choisit "PuP-Pack et score" sur un FullDMD quand la table dessine un DMD et que le pack n'écrit pas le score lui-même, sinon tout reste comme avant. Une ligne Priority.PUP écrite dans le .ini par toi est toujours respectée en Automatique. Le réglage s'applique à la partie suivante.
+- Une place du DMD enregistrée avant l'installation d'un PuP-Pack ne réduit plus le pack dans le rectangle du score : en "PuP-Pack et score", la fenêtre garde toute la zone, et "Position du DMD" dans le menu en partie règle la place du score, gardée à part.
+
 ### 0.2.7-essai.62 · 2026-12-12
 
 - Catalogue des créateurs, avant-première : le compte de créateur se crée avec le téléphone, sans clavier ni souris sur la borne. La borne affiche un QR code, le téléphone crée la clé d'accès et garde les codes de récupération, le même nombre s'affiche des deux côtés et la borne valide. Windows Hello reste proposé en second choix.
