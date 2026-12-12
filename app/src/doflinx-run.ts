@@ -2,12 +2,15 @@
 // S'il est installé et ne tourne pas, il est lancé avant la partie, sans droits d'administrateur (sa
 // documentation l'interdit), et fermé après : par DOFLinxMsg QUIT d'abord, puis par son numéro de
 // processus. Un DOFLinx déjà lancé (mode « Set and Forget ») est laissé tel quel, avant comme après.
-// La configuration est relue à chaque partie ; ce qui manque va au journal et sur l'écran du jeu.
+// Les LED sont d'abord rendues : au menu, Cyber Pinball tient le port série des bandes, et DOFLinx ne le
+// demande qu'une fois, à son démarrage (essai du 12/12/2026 : « L'accès au port COM3 est refusé »).
+// La configuration est relue à chaque partie, et celle du DOFLinx de Cyber Pinball réécrite d'après les LED
+// de la borne ; ce qui manque va au journal et sur l'écran DOFLinx (doflinx-ui.ts).
 
-import { checkDofLinx, DOFLINX_EXE, dofLinxProblemText, findDofLinxDir, t, type DofLinxCheck, type DofLinxGame } from '@cyberpinball/core';
+import { checkDofLinx, dofLinxCandidates, DOFLINX_EXE, dofLinxProblemText, findDofLinxDir, type DofLinxCheck, type DofLinxGame } from '@cyberpinball/core';
 import { processCommandLine, processIdsByName } from '@cyberpinball/win-displays';
 import { spawn } from 'node:child_process';
-import type { Row } from './library-types';
+import type { DofLinxTool } from './doflinx-tool';
 
 /** Le chemin du DOFLinx.exe qui tourne, s'il tourne. */
 function runningDofLinx(): { pid: number; exe?: string } | undefined {
@@ -18,32 +21,20 @@ function runningDofLinx(): { pid: number; exe?: string } | undefined {
   return { pid, ...(exe ? { exe } : {}) };
 }
 
-/** DOFLinx sur ce PC et ce qui manque pour `game` ; undefined : DOFLinx n'est pas installé. */
-export function dofLinxState(game: DofLinxGame, gameDir: string | undefined): (DofLinxCheck & { running: boolean }) | undefined {
+/** Un DOFLinx tourne-t-il, quel qu'il soit ? */
+export const dofLinxRunning = (): boolean => processIdsByName(DOFLINX_EXE).length > 0;
+
+export type DofLinxState = DofLinxCheck & { running: boolean };
+
+/**
+ * DOFLinx sur ce PC et ce qui manque pour `game` ; undefined : DOFLinx n'est pas installé. `managed` : le
+ * dossier de celui que Cyber Pinball installe, pris avant ceux où le joueur le met d'habitude.
+ */
+export function dofLinxState(game: DofLinxGame, gameDir: string | undefined, managed?: string): DofLinxState | undefined {
   const running = runningDofLinx();
-  const dir = findDofLinxDir(running?.exe);
+  const dir = findDofLinxDir(running?.exe, [...(managed ? [managed] : []), ...dofLinxCandidates()]);
   if (!dir) return undefined;
   return { ...checkDofLinx(dir, game, gameDir), running: !!running };
-}
-
-/** Lignes de l'écran du jeu : rien sans DOFLinx (le joueur qui ne l'a pas n'en entend pas parler). */
-export function dofLinxRows(game: DofLinxGame, gameDir: string | undefined): Row[] {
-  const state = dofLinxState(game, gameDir);
-  if (!state) return [];
-  const how = state.running ? t('Déjà lancé : Cyber Pinball le laisse tourner') : t('Lancé avant chaque partie, fermé après');
-  const rows: Row[] = [
-    {
-      text: `DOFLinx · ${state.dir}`, // i18n-ignore : nom du programme et chemin
-      detail: state.unchecked
-        ? `${how} · ${t('ses réglages pour ce jeu ne sont pas documentés : rien n’est vérifié')}`
-        : state.problems.length
-          ? how
-          : `${how} · ${t('sa configuration pour ce jeu est en place ; active aussi DOFLinx dans les réglages du jeu (onglet Cabinet)')}`,
-      tone: state.problems.length ? 'warning' : 'ok',
-    },
-  ];
-  for (const problem of state.problems) rows.push({ text: t('DOFLinx : à régler'), detail: dofLinxProblemText(problem, state), tone: 'warning' });
-  return rows;
 }
 
 export interface DofLinxSession {
@@ -53,11 +44,17 @@ export interface DofLinxSession {
 
 const NOTHING: DofLinxSession = { stop: async () => undefined };
 
-/** Lance DOFLinx pour la partie qui commence, s'il est installé et ne tourne pas déjà. */
-export function startDofLinx(game: DofLinxGame, gameDir: string | undefined, gameName: string): DofLinxSession {
+/** Attente la plus longue du port des LED : passé ce délai, DOFLinx est lancé quand même. */
+const RELEASE_LEDS_MS = 3000;
+
+/**
+ * Lance DOFLinx pour la partie qui commence, s'il est installé et ne tourne pas déjà. `releaseLeds` rend le
+ * port des bandes ; DOFLinx n'est lancé qu'ensuite.
+ */
+export async function startDofLinx(game: DofLinxGame, gameDir: string | undefined, gameName: string, host: { tool: DofLinxTool; releaseLeds: () => Promise<void> }): Promise<DofLinxSession> {
   let state: ReturnType<typeof dofLinxState>;
   try {
-    state = dofLinxState(game, gameDir);
+    state = dofLinxState(game, gameDir, host.tool.dir());
   } catch (error) {
     console.log(`${gameName} : DOFLinx pas relu (${(error as Error).message}).`); // i18n-ignore : journal
     return NOTHING;
@@ -69,6 +66,14 @@ export function startDofLinx(game: DofLinxGame, gameDir: string | undefined, gam
     console.log(`${gameName} : DOFLinx tourne déjà, laissé tel quel.`); // i18n-ignore : journal
     return NOTHING;
   }
+  if (state.dir === host.tool.dir()) {
+    try {
+      host.tool.refresh();
+    } catch (error) {
+      console.log(`${gameName} : configuration de DOFLinx pas réécrite (${(error as Error).message}).`); // i18n-ignore : journal
+    }
+  }
+  await Promise.race([host.releaseLeds().catch(() => undefined), new Promise((r) => setTimeout(r, RELEASE_LEDS_MS))]);
   let pid: number | undefined;
   try {
     // Lancé comme Cyber Pinball (sans élévation), depuis son dossier : il y lit DOFLinx.INI. Sa fenêtre

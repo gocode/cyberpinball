@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.75 · 2026-12-12
+
+- DOFLinx can be installed from Cyber Pinball, so the cabinet's LEDs, solenoids and motors also work with Pinball FX, Pinball FX Midnight and Pinball FX3: System menu > My cabinet > DMD and LEDs > "LED and feedback (DOF)" > "DOFLinx: LEDs and feedback for Pinball FX…", or from these games' tables screen. It's taken from its authors (about 51 MB, checked by hash) and set up on its own with the configuration from "LED and feedback (DOF)", read again before each game. The entry shows up if the cabinet has a recognized controller or a DOF configuration.
+- On the same screen, "Turn on for Pinball FX" or "for Pinball FX Midnight" copies the only file DOFLinx asks for into the game folder, and "Turn off" removes it. One setting is left to do once inside the game: Settings > Cabinet, DOFLinx on. "Update DOFLinx" helps when a game update turns the LEDs off. A DOFLinx you installed yourself is never changed.
+- DOFLinx and LED strips: Cyber Pinball hands it the LED port before starting it, and only takes it back once DOFLinx is closed. The menu used to keep that port, and DOFLinx couldn't light the strips.
+
 ### 0.2.7-essai.74 · 2026-12-12
 
 - Extra screens: a screen you give no role to can now be left to Windows. The desktop, your windows and the taskbar stay there, even during a game. The wizard asks you whenever a screen is left without a role.

@@ -411,7 +411,8 @@ import { bringToFront, foregroundWindow, keysDown, listWindows, moveWindow, prob
 import { applyFuturePinballScreens, describeFuturePinballScreenChanges } from './futurepinball-screens';
 import { logFuturePinballLaunch, logFuturePinballLibraries, logFuturePinballView } from './futurepinball-diagnostics';
 import { tuneGameProcess } from './fluidite-partie';
-import { startDofLinx } from './doflinx-run';
+import { dofLinxRunning, startDofLinx } from './doflinx-run';
+import { createDofLinxTool } from './doflinx-tool';
 import { watchPupVpxPlacement } from './pup-vpx-placement';
 import { watchVirtualDmdPlacement } from './virtual-dmd-placement';
 import { closePupStartedDuringGame, detectFuturePinball, futurePinballBamMenu, futurePinballButtonKeys, futurePinballNudgeKeys, futurePinballPlan, placeDmdMirror, placeFuturePinballWindow, placePupWindows, placeVirtualDmd, startDmdMirror } from './futurepinball-play';
@@ -1931,6 +1932,13 @@ let firewallGuarded: Promise<unknown> = Promise.resolve();
 // ses écrans (defender-menu.ts) sont créés avec les autres menus, plus loin.
 const defenderExclusion = createDefenderExclusion({ logsDir: path.join(loc.dataDir, 'logs'), simulated: socialMode !== 'public', programs: () => vpxFirewallTargets(vpxInstall(loc)?.exe), log: (line) => console.log(line) });
 let defenderMenu: DefenderMenu | undefined;
+// DOFLinx installé par Cyber Pinball (doflinx-tool.ts) : les LED et retours de la borne avec Pinball FX, Midnight et FX3.
+const dofLinxTool = createDofLinxTool({
+  root: () => loc.root,
+  setup: () => readDof(loc),
+  running: dofLinxRunning,
+  downloads: () => library.downloads.manager,
+});
 // ffmpeg (ffmpeg-tool.ts) : téléchargé une fois, à la demande du joueur, par le bouton du constat « Vidéos du DMD trop grandes »
 // (dmd-videos-repair.ts) ; la réduction d'avant la partie ne s'en sert que s'il est déjà là. CYBERPINBALL_FFMPEG : un ffmpeg tout prêt (essais).
 const ffmpegTool = createFfmpeg({ root: () => loc.root, downloads: () => library.downloads.manager, override: () => process.env.CYBERPINBALL_FFMPEG || undefined });
@@ -2039,6 +2047,8 @@ const framingHost = {
 let dudesCabMxDevice: DudesCabMxDevice | undefined;
 let dudesCabMxDiscovery: Promise<void> | undefined;
 let dudesCabMxRetryAt = 0;
+/** DOFLinx se ferme après une partie de Pinball FX : le port des LED est encore à lui ; fini, undefined. */
+let dofLinxClosing: Promise<void> | undefined;
 const ledService = createLedService({
   log: (line) => console.warn(line),
   openDudesCabMx: (leds) => {
@@ -2252,6 +2262,7 @@ const library = createLibrary({
   usage,
   ownMedia: (table, file) => rememberParentalMedia(table, file),
   leds: ledService,
+  dofLinx: dofLinxTool,
   ledAnimations,
   feedbackService,
   reportCaptures: reportCaptures.shelf,
@@ -7692,7 +7703,9 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
         })()
       : undefined;
   // DOFLinx, s'il est installé et ne tourne pas : lancé avant la partie, fermé après (doflinx-run.ts).
-  const dofLinx = simulated === undefined && command && zenKey ? startDofLinx(zenKey, (fx ?? midnight ?? fx3)?.gameDir, zenName) : undefined;
+  // Celui de la partie d'avant finit d'abord de se fermer : sinon il passerait pour un DOFLinx déjà lancé par le joueur.
+  await dofLinxClosing;
+  const dofLinx = simulated === undefined && command && zenKey ? await startDofLinx(zenKey, (fx ?? midnight ?? fx3)?.gameDir, zenName, { tool: dofLinxTool, releaseLeds: () => ledService.gameStarted() }) : undefined;
   const game =
     simulated !== undefined || !command
       ? simulateVpx({ onPlaying, onForeground })
@@ -7716,7 +7729,13 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   }
   if (simulated === undefined) globalShortcut.register(accelerator(SHORTCUTS.forceStop), () => rights.peut('game.force-stop') && game.stop());
   const result = await game.done;
-  void dofLinx?.stop();
+  // Les LED du menu ne reprennent leur port qu'une fois DOFLinx parti (broadcast) : il le tient jusque-là.
+  if (dofLinx) {
+    dofLinxClosing = dofLinx.stop().catch(() => undefined).then(() => {
+      dofLinxClosing = undefined;
+      if (state.phase !== 'loading' && state.phase !== 'playing') ledService.gameEnded();
+    });
+  }
   // Le menu retrouve sa sortie avant que l'ancienne sortie par défaut soit rendue (menuAudioReturns).
   if (routesGameAudio) void menuAudioReturns(gameAudioLabel, giveBackGameAudio);
   else giveBackGameAudio();
@@ -10516,7 +10535,7 @@ function broadcast(): void {
   // Partie lancée : ce qu'elle a décidé (et changé en route : relais en échec, PinMAME absent ou présent).
   const tapOwns = gameLeds !== undefined ? gameLeds !== 'dof' && gameLeds.ownsLeds() : Boolean(tapTable && tapPlanned(dofTapDeps, hasRomOf(tapTable), b2sNameOf(tapTable), !hasRomOf(tapTable) && tableCallsNoDof(tapTable)));
   if (gameOn && !tapOwns) void ledService.gameStarted();
-  else if (!gameOn) ledService.gameEnded();
+  else if (!gameOn && !dofLinxClosing) ledService.gameEnded();
   if (!gameOn && !dudesCabMxMenuAllowed() && isDudesCabMx(ledService.leds) && ledService.status().state === 'running') void ledService.stop();
   ledAnimations.update(ledContext());
   // Le Juke-box joue partout hors partie (04/12/2026) : quitter son écran (roue, gestion, Menu système,

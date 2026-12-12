@@ -27,13 +27,4 @@ export const messages: Record<string, string> = {
   'Revenir au jeu installé par {store}': 'Go back to the game installed by {store}',
   'Dossier oublié : les parties passent de nouveau par {store}.': 'Folder forgotten: games go through {store} again.',
   'Les parties se lancent par « {exe} », sans passer par Steam ; si le jeu exige sa boutique, c’est lui qui refusera de s’ouvrir.': 'Games start from "{exe}", without going through Steam; if the game requires its store, it’s the game that will refuse to open.',
-  // DOFLinx (doflinx.ts, doflinx-run.ts)
-  '{file} introuvable dans {dir} : DOFLinx ne saura pas quel jeu suivre.': '{file} not found in {dir}: DOFLinx won’t know which game to follow.',
-  'Dans {file}, ajoute « {process} » à la ligne {key}=, puis relance DOFLinx.': 'In {file}, add "{process}" to the {key}= line, then restart DOFLinx.',
-  'Copie {dll} (dossier de DOFLinx) dans {dir}.': 'Copy {dll} (from the DOFLinx folder) into {dir}.',
-  'Déjà lancé : Cyber Pinball le laisse tourner': 'Already running: Cyber Pinball leaves it running',
-  'Lancé avant chaque partie, fermé après': 'Started before each game, closed afterwards',
-  'ses réglages pour ce jeu ne sont pas documentés : rien n’est vérifié': 'its settings for this game aren’t documented: nothing is checked',
-  'sa configuration pour ce jeu est en place ; active aussi DOFLinx dans les réglages du jeu (onglet Cabinet)': 'its setup for this game is in place; also turn DOFLinx on in the game’s settings (Cabinet tab)',
-  'DOFLinx : à régler': 'DOFLinx: to set up',
 };

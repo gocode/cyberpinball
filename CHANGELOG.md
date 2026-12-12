@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.75 · 2026-12-12
+
+- DOFLinx s'installe depuis Cyber Pinball, pour que les LED, les solénoïdes et les moteurs de la borne servent aussi avec Pinball FX, Pinball FX Midnight et Pinball FX3 : Menu système > Ma borne > DMD et LED > "LED et retours (DOF)" > "DOFLinx : LED et retours de Pinball FX…", ou depuis l'écran des tables de ces jeux. Il est pris chez ses auteurs (environ 51 Mo, vérifiés par empreinte) et réglé tout seul avec la configuration de "LED et retours (DOF)", relue avant chaque partie. L'entrée apparaît si la borne a un contrôleur reconnu ou une configuration DOF.
+- Sur le même écran, "Activer pour Pinball FX" ou "pour Pinball FX Midnight" copie le seul fichier que DOFLinx demande dans le dossier du jeu, et "Désactiver" le retire. Reste un réglage à faire une fois dans le jeu : Réglages > Cabinet, DOFLinx activé. "Mettre DOFLinx à jour" sert quand une mise à jour du jeu éteint les LED. Un DOFLinx que tu as installé toi-même n'est jamais modifié.
+- DOFLinx et les bandes de LED : Cyber Pinball lui rend le port des LED avant de le lancer, et ne le reprend qu'une fois DOFLinx fermé. Le menu gardait ce port, et DOFLinx ne pouvait pas allumer les bandes.
+
 ### 0.2.7-essai.74 · 2026-12-12
 
 - Écrans supplémentaires : un écran auquel tu ne donnes aucun rôle peut maintenant rester à Windows. Le bureau, tes fenêtres et la barre des tâches y restent, même pendant une partie. L'assistant te pose la question quand un écran reste sans rôle.

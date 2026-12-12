@@ -53,6 +53,7 @@ const CALLERS: Record<string, { count: number; how: string }> = {
   'app/src/emulateurs.ts': { count: 1, how: 'archive de l’émulateur (MAME), chez son auteur : host.downloads.track (écran : emulateurs-menu.ts)' },
   'app/src/friend-content.ts': { count: 2, how: 'fetchFile lui-même (sa déclaration et sa définition)' },
   'app/src/ffmpeg-tool.ts': { count: 1, how: 'ffmpeg, chez BtbN (GitHub), à la demande du joueur : manager.track (downloads())' },
+  'app/src/doflinx-tool.ts': { count: 1, how: 'DOFLinx, chez ses auteurs (GitHub), à la demande du joueur : manager.track (downloads())' },
   'app/src/futurepinball-install.ts': { count: 2, how: 'installateur de Future Pinball et BAM, chez l’auteur de BAM, avec l’accord du joueur (manager.track), et innoextract, l’outil qui en extrait les fichiers (manager.track aussi)' },
   'app/src/install-vpx.ts': { count: 1, how: 'archive de VPX : manager.track' },
   'app/src/jeux-menu.ts': { count: 1, how: 'jeu du catalogue des Jeux, pris chez son auteur : manager.track' },

@@ -3,8 +3,9 @@
 // jeu en cours. Le tuto PinUP de PincabPassion le lance avant la partie et le ferme après ; Cyber Pinball
 // fait pareil (doflinx-run.ts dans l'app), et dit ce qui manque à sa configuration.
 //
-// Rien n'est écrit : ni dans DOFLinx.INI, ni dans le dossier du jeu (DOFLinxTrigger.dll s'y copie à la
-// main, d'après la documentation de DOFLinx). La lecture suit cette documentation (doflinx.github.io) :
+// Ici, la lecture : rien n'est écrit. Le DOFLinx que Cyber Pinball installe lui-même, sa configuration et
+// la copie de DOFLinxTrigger.dll à la demande du joueur sont dans doflinx-install.ts. Un DOFLinx installé
+// par le joueur n'est jamais modifié. La lecture suit la documentation de DOFLinx (doflinx.github.io) :
 //   - Pinball FX : DOFLinxTrigger.dll à côté de PinballFX-Win64-Shipping.exe, et ce processus dans PROCESSES= ;
 //   - Pinball M (Midnight) : la DLL à côté de PinballM-Win64-Shipping.exe, et ce processus dans PROCESSES_LINX= ;
 //   - Pinball FX3 : sa page n'est pas écrite ; rien n'est vérifié, DOFLinx est seulement lancé et fermé.
@@ -12,6 +13,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { fileDigest } from './boundedread';
 import { t } from './i18n';
 
 export const DOFLINX_EXE = 'DOFLinx.exe';
@@ -38,6 +40,41 @@ const RULES: Record<DofLinxGame, DofLinxGameRule | undefined> = {
   pinballfxmidnight: { process: 'PinballM-Win64-Shipping', key: 'PROCESSES_LINX', triggerDir: ['PinballM', 'Binaries', 'Win64'] },
   pinballfx3: undefined,
 };
+
+/** Le jeu a-t-il une DLL de déclenchement à recevoir (Pinball FX et Midnight ; pas FX3) ? Son chemin dans le jeu. */
+export function dofLinxTriggerFile(game: DofLinxGame, gameDir: string): string | undefined {
+  const rule = RULES[game];
+  return rule ? path.join(gameDir, ...rule.triggerDir, DOFLINX_TRIGGER_DLL) : undefined;
+}
+
+/**
+ * DOFLinx.INI de ce dossier : à côté de DOFLinx.exe, ou dans config\ (là où l'archive officielle le met
+ * depuis la V10) ; DOFLinx cherche aux deux endroits. undefined : aucun.
+ */
+export function dofLinxIniFile(dir: string): string | undefined {
+  return [path.join(dir, DOFLINX_INI), path.join(dir, 'config', DOFLINX_INI)].find((f) => fs.existsSync(f));
+}
+
+const sameContent = (a: string, b: string): boolean => {
+  try {
+    return fs.statSync(a).size === fs.statSync(b).size && fileDigest(a, 'sha256') === fileDigest(b, 'sha256');
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * DOFLinxTrigger.dll dans le jeu : 'same', celle de ce DOFLinx ; 'other', une autre version (ou celle d'un
+ * autre DOFLinx) ; 'present', là mais sans rien pour comparer ; 'absent'. undefined : ce jeu n'en veut pas.
+ */
+export function dofLinxTriggerState(dir: string, game: DofLinxGame, gameDir: string): 'same' | 'other' | 'present' | 'absent' | undefined {
+  const target = dofLinxTriggerFile(game, gameDir);
+  if (!target) return undefined;
+  if (!fs.existsSync(target)) return 'absent';
+  const source = path.join(dir, DOFLINX_TRIGGER_DLL);
+  if (!fs.existsSync(source)) return 'present';
+  return sameContent(source, target) ? 'same' : 'other';
+}
 
 /** Dossiers où DOFLinx s'installe d'habitude (sa documentation : C:\DOFLinx). */
 export function dofLinxCandidates(drives: string[] = ['C', 'D', 'E']): string[] {
@@ -73,7 +110,7 @@ export function parseDofLinxIni(text: string): Map<string, string[]> {
 }
 
 /** Un manque de la configuration, pour un jeu. */
-export type DofLinxProblem = 'no-ini' | 'no-process' | 'no-trigger';
+export type DofLinxProblem = 'no-ini' | 'no-process' | 'no-trigger' | 'other-trigger';
 
 export interface DofLinxCheck {
   dir: string;
@@ -102,13 +139,15 @@ export function checkDofLinx(dir: string, game: DofLinxGame, gameDir: string | u
   const problems: DofLinxProblem[] = [];
   let text: string | undefined;
   try {
-    text = fs.readFileSync(path.join(dir, DOFLINX_INI), 'utf8');
+    text = fs.readFileSync(dofLinxIniFile(dir) ?? path.join(dir, DOFLINX_INI), 'utf8');
   } catch {
     problems.push('no-ini');
   }
   if (text !== undefined && !hasValue(parseDofLinxIni(text).get(rule.key), rule.process)) problems.push('no-process');
   const triggerDir = gameDir ? path.join(gameDir, ...rule.triggerDir) : undefined;
-  if (triggerDir && !fs.existsSync(path.join(triggerDir, DOFLINX_TRIGGER_DLL))) problems.push('no-trigger');
+  const trigger = gameDir ? dofLinxTriggerState(dir, game, gameDir) : undefined;
+  if (trigger === 'absent') problems.push('no-trigger');
+  if (trigger === 'other') problems.push('other-trigger');
   return { ...base, problems, unchecked: false, process: rule.process, key: rule.key, ...(triggerDir ? { triggerDir } : {}) };
 }
 
@@ -120,6 +159,8 @@ export function dofLinxProblemText(problem: DofLinxProblem, check: DofLinxCheck)
     case 'no-process':
       return t('Dans {file}, ajoute « {process} » à la ligne {key}=, puis relance DOFLinx.', { file: DOFLINX_INI, process: check.process ?? '', key: check.key ?? '' });
     case 'no-trigger':
-      return t('Copie {dll} (dossier de DOFLinx) dans {dir}.', { dll: DOFLINX_TRIGGER_DLL, dir: check.triggerDir ?? '' });
+      return t('{dll} manque dans {dir} : « Activer », sur l’écran DOFLinx, l’y copie.', { dll: DOFLINX_TRIGGER_DLL, dir: check.triggerDir ?? '' });
+    case 'other-trigger':
+      return t('{dll} de {dir} n’est pas celle de ce DOFLinx : « Activer », sur l’écran DOFLinx, la remplace.', { dll: DOFLINX_TRIGGER_DLL, dir: check.triggerDir ?? '' });
   }
 }

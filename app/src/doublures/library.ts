@@ -7,6 +7,7 @@ import type { AccountMenuHost } from '../account-menu';
 import type { ActivityMenuHost } from '../activity-menu';
 import type { createCollectionsItem } from '../collections-menu';
 import type { CommunityMenuHost } from '../community-menu';
+import { createDofLinxTool } from '../doflinx-tool';
 import type { FriendLibraryMenuHost } from '../friend-library-menu';
 import type { FriendsMenuHost } from '../friends-menu';
 import type { HardwareDmdMenuHost } from '../hardware-dmd-menu';
@@ -30,6 +31,8 @@ export function fakeLibraryHost(over: Partial<LibraryHost> & Pick<LibraryHost, '
       play: noop,
       quit: noop,
       keys: () => navigationKeys(undefined),
+      // DOFLinx : sans racine, rien d'installé et rien à installer.
+      dofLinx: createDofLinxTool({ root: () => undefined, setup: () => undefined, running: () => false }),
       windows: () => new Map(),
       broadcast: noop,
       // Mode invité inactif : toute porte est ouverte.

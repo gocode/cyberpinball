@@ -33,6 +33,7 @@ export * from './pinballfx3-windows';
 export * from './pinballfx3-folder';
 export * from './pinballfx-folder';
 export * from './doflinx';
+export * from './doflinx-install';
 export * from './zen-media';
 export * from './pinballfx-cabinet';
 export * from './pinballfx-menu';

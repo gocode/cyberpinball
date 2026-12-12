@@ -78,6 +78,7 @@ import type { FeedbackService } from './feedback-service';
 import type { TeamThreads } from './team-threads';
 import type { FeedbackPerson, MyCollection, PopperCollectionPlan, PopperCollectionResult } from '@cyberpinball/core';
 import type { LedService } from './led-live';
+import type { DofLinxTool } from './doflinx-tool';
 import type { LedAnimations } from './led-animations';
 
 export interface LibraryHost {
@@ -85,6 +86,8 @@ export interface LibraryHost {
   usage?: { screen(kind: string): void; menu(id: string): void };
   /** Le joueur actif (profiles.ts) ; absent : le seul profil de la borne, dans dataDir. */
   player?: PlayerServices;
+  /** DOFLinx installé par Cyber Pinball (doflinx-tool.ts) : LED et retours avec Pinball FX, Midnight et FX3. */
+  dofLinx: DofLinxTool;
   /** Pilote des LED hors partie (led-live.ts) : l'essai des bandes de « LED et retours (DOF) ». */
   leds?: LedService;
   /** Animations des LED hors partie (led-animations.ts) : l'écran de réglage de « LED et retours (DOF) ». */
