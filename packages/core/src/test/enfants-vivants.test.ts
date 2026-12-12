@@ -1,3 +1,4 @@
+// garde-depot : relit les sources de tout le dépôt ; passée à chaque vérification de branche, où qu'elle soit rangée (scripts/verifier.mjs)
 // Aucun processus ne survit à qui l'a lancé, ni ne retient sa sortie (01/11/2026). Un essai de
 // l'assistant, tué à son délai, avait laissé vivant son relais du bureau caché : il tenait les
 // tuyaux de sortie du test, qui a attendu 41 min. Ce que ces tests fixent :

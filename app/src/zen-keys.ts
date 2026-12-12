@@ -18,7 +18,8 @@
 // même processus. Sur un PinCab, 37 appuis envoyés au jeu au premier plan n'ont rien fait : le clavier
 // allait à une fenêtre secondaire, que la table n'écoute pas. Avant chaque appui, et toutes les
 // FOCUS_CHECK_MS, la plus grande fenêtre du jeu (la table, sur le playfield) reprend le premier plan
-// quand une autre fenêtre du jeu l'a ; le journal nomme la première fenêtre ainsi corrigée.
+// quand une autre fenêtre du jeu, plus petite, l'a ; le journal nomme la première fenêtre ainsi corrigée.
+// Jamais une fenêtre de service de Direct3D (tableWindow).
 
 import {
   BamMenuRouter,
@@ -42,10 +43,34 @@ export const FOREGROUND_REPORT_MAX = 10;
 /** Contrôle de la fenêtre qui a le clavier pendant une partie de Zen : rapide, sans charge. */
 export const FOCUS_CHECK_MS = 500;
 
+/**
+ * Fenêtres de service, jamais celle d'un jeu : `D3DProxyWindow` (Direct3D) double la fenêtre de
+ * Pinball FX3 à la même taille et ne garde pas le premier plan ; l'y mettre le rendait à Cyber
+ * Pinball et tous les appuis étaient retenus (12/12/2026).
+ */
+const SERVICE_WINDOW_CLASSES: ReadonlySet<string> = new Set(['D3DProxyWindow']);
+
+type TableCandidate = Pick<WindowInfo, 'visible' | 'minimized' | 'rect'> & { className?: string };
+
+const windowArea = (w: TableCandidate) => Math.max(0, w.rect.width) * Math.max(0, w.rect.height);
+
 /** Fenêtre de la table parmi celles du jeu : la plus grande visible (le playfield, 4K sur une borne). */
-export function tableWindow<W extends Pick<WindowInfo, 'visible' | 'minimized' | 'rect'>>(windows: readonly W[]): W | undefined {
-  const area = (w: W) => Math.max(0, w.rect.width) * Math.max(0, w.rect.height);
-  return windows.filter((w) => w.visible && !w.minimized && area(w) > 0).sort((a, b) => area(b) - area(a))[0];
+export function tableWindow<W extends TableCandidate>(windows: readonly W[]): W | undefined {
+  return windows
+    .filter((w) => w.visible && !w.minimized && windowArea(w) > 0 && !SERVICE_WINDOW_CLASSES.has(w.className ?? ''))
+    .sort((a, b) => windowArea(b) - windowArea(a))[0];
+}
+
+/**
+ * Fenêtre à remettre au premier plan à la place de `front`, fenêtre du jeu qui a le clavier ;
+ * undefined quand `front` convient : déjà aussi grande que la table (à taille égale, rien ne dit
+ * laquelle des deux est la bonne, et celle que le jeu a mise devant reste).
+ */
+export function windowToRefocus<W extends TableCandidate & { handle: bigint }>(front: W, windows: readonly W[]): W | undefined {
+  const table = tableWindow(windows);
+  if (!table || table.handle === front.handle) return undefined;
+  if (tableWindow([front]) && windowArea(front) >= windowArea(table)) return undefined;
+  return table;
 }
 
 /** Durée de la frappe qui ouvre ou ferme le menu de BAM : BAM sonde les touches à chaque image. */
@@ -91,8 +116,8 @@ const realSystem: ZenKeysSystem = {
   focusTable: (pid) => {
     const front = foregroundWindow();
     if (!front || front.pid !== pid) return undefined;
-    const table = tableWindow(listWindows((w) => w.pid === pid));
-    if (!table || table.handle === front.handle) return undefined;
+    const table = windowToRefocus(front, listWindows((w) => w.pid === pid));
+    if (!table) return undefined;
     bringToFront(table);
     const r = front.rect;
     return `« ${front.title} » (${front.className}, ${r.width} × ${r.height} en ${r.x}, ${r.y}) au lieu de « ${table.title} » (${table.rect.width} × ${table.rect.height})`; // i18n-ignore : journal

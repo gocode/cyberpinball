@@ -96,9 +96,27 @@ export const GARDE_MARQUEUR = /^\/\/ garde-depot\b/m;
  */
 export const GARDES_LOURDES = ['focus-hors-ecran.test.js', 'icons.test.js', 'saisie-robuste.test.js', 'telecommande.test.js'];
 
-/** Ce test lent relit-il les sources du dépôt (liste git, dossier des sources) ? Heuristique pour la règle des gardes. */
+/** Un chemin construit depuis le dépôt vers un dossier de sources : `path.join(REPO_ROOT, 'app', 'src')`. */
+const DOSSIER_SOURCES = String.raw`path\.join\(\s*(?:REPO_ROOT|REPO|repo|here|__dirname)\b[^()\n]*?['"/](?:src|renderer|scripts)(?![\w.-])[^()\n]*\)`;
+
+/**
+ * Ce test lent relit-il les sources du dépôt (liste git, dossier des sources) ? Heuristique pour la règle des gardes.
+ * Le dossier peut être lu en direct, ou rangé d'abord dans une variable (ou une liste parcourue) : le 12/12/2026,
+ * registre-emprunt, qui relit app/src par `const dir = …; readdirSync(dir)`, échappait à la règle ; sans marqueur, il
+ * n'a pas été lancé sur la branche qui ajoutait un homonyme de windowsRegistry, et le train s'est arrêté.
+ */
 export function relitLeDepot(source) {
-  return /['"]ls-files['"]|readdirSync\(\s*(?:APP_SRC|SOURCES|RENDERER|path\.join\(REPO)/.test(source ?? '');
+  const text = source ?? '';
+  if (/['"]ls-files['"]|readdirSync\(\s*(?:APP_SRC|SOURCES|RENDERER|path\.join\(REPO)/.test(text)) return true;
+  if (new RegExp(String.raw`readdirSync\(\s*` + DOSSIER_SOURCES).test(text)) return true;
+  const noms = [];
+  for (const m of text.matchAll(new RegExp(String.raw`(?:const|let)\s+(\w+)\s*=\s*` + DOSSIER_SOURCES + String.raw`\s*;`, 'g'))) noms.push(m[1]);
+  // Listes de dossiers, nommées ou écrites dans la boucle : c'est la variable de boucle qui est lue.
+  const listes = [...text.matchAll(new RegExp(String.raw`(?:const|let)\s+(\w+)\s*=\s*\[\s*` + DOSSIER_SOURCES, 'g'))].map((m) => m[1]);
+  for (const m of text.matchAll(new RegExp(String.raw`for\s*\(\s*(?:const|let)\s+(\w+)\s+of\s+(?:(\w+)\)|\[\s*` + DOSSIER_SOURCES + ')', 'g'))) {
+    if (m[2] === undefined || listes.includes(m[2])) noms.push(m[1]);
+  }
+  return noms.some((n) => new RegExp(String.raw`readdirSync\(\s*` + n + String.raw`\s*[,)]`).test(text));
 }
 
 /** Les fichiers de test qui importent ou citent un des fichiers changés (noms de base, sans extension). */

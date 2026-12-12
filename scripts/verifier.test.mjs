@@ -134,7 +134,7 @@ test('gardes du dépôt : les tests qui relisent tout le dépôt passent à chaq
   const choisis = new Set(slowTestsFor(all, { complete: false, changed: [] }).map((x) => x.name));
   for (const g of all.filter((x) => x.garde && x.slow)) assert.ok(choisis.has(g.name), `${g.name} : garde marquée, passée à chaque vérification de branche`);
   // Les gardes qui ont fait tomber le train le 26/11/2026 (marquées, jamais retirées sans décision).
-  for (const name of ['lecture-bornee', 'offscreen', 'docs-texte', 'power', 'powershell-propre', 'demarrage-bloquant', 'lanceur-tests', 'plancher-textes']) {
+  for (const name of ['lecture-bornee', 'offscreen', 'docs-texte', 'power', 'powershell-propre', 'demarrage-bloquant', 'lanceur-tests', 'plancher-textes', 'registre-emprunt', 'reseau-sockets']) {
     const g = byName.get(`${name}.test.js`);
     assert.ok(g?.garde, `${name}.test.ts : le marqueur « // garde-depot » en tête de fichier`);
   }
@@ -143,6 +143,19 @@ test('gardes du dépôt : les tests qui relisent tout le dépôt passent à chaq
     if (relitLeDepot(x.source())) assert.ok(GARDES_LOURDES.includes(x.name), `${x.name} relit les sources du dépôt : ajoute « // garde-depot » en tête (si elle est rapide) ou son nom à GARDES_LOURDES (scripts/verifier.mjs)`);
   }
   for (const lourde of GARDES_LOURDES) assert.ok(byName.has(lourde), `${lourde} : garde lourde qui n'existe plus, à retirer de GARDES_LOURDES`);
+});
+
+test('gardes du dépôt : un dossier de sources lu par une variable ou une liste est reconnu', async () => {
+  const { relitLeDepot } = await import('./verifier.mjs');
+  // Les formes écrites sans les nommer d'un bloc, pour que ce fichier ne se reconnaisse pas lui-même.
+  const lit = 'readdir' + 'Sync';
+  const src = "path.join(REPO_ROOT, 'app', 'src')";
+  assert.ok(relitLeDepot(`const dir = ${src};\nfs.${lit}(dir).filter(Boolean);`));
+  assert.ok(relitLeDepot(`fs.${lit}(path.join(here, '..', 'app', 'renderer'))`));
+  assert.ok(relitLeDepot(`const dirs = [${src}];\nfor (const d of dirs) fs.${lit}(d);`));
+  assert.ok(relitLeDepot(`for (const d of [${src}]) fs.${lit}(d, { recursive: true });`));
+  assert.ok(!relitLeDepot(`const dir = fs.mkdtempSync('x');\nfs.${lit}(dir);`), 'dossier temporaire');
+  assert.ok(!relitLeDepot(`const main = path.join(REPO_ROOT, 'app', 'src', 'main.ts');\nfs.${lit}(tmp);`), 'un fichier cité, pas un dossier relu');
 });
 
 test('vérification de branche : seulement les tests lents que la branche touche ; la suite complète, tous', async () => {

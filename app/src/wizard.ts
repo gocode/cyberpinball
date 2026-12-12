@@ -126,6 +126,7 @@ import {
   edgeRotation,
   playfieldViewRotation,
   edidSize,
+  playfieldSize,
   FLIPPER_EDGES,
   fingerprintOf,
   isCabinetView,
@@ -1023,9 +1024,8 @@ function handleKey(input: Input): boolean {
         wizard.dmdKind = option.dmdKind && { kind: option.dmdKind, screen: fingerprintOf(displays[option.display]!).key };
         wizard.placedDmd = undefined;
       }
-      // Écrans et rôles seuls : bord des flippers et diagonale redemandés seulement pour un autre écran.
       // Assistant complet : tous les écrans d'abord, l'orientation du playfield ensuite (nextRole) ; étape seule, tout de suite.
-      if (role.id === 'playfield' && only && !(isOnly('ecrans') && fingerprintOf(displays[option.display]!).key === previous?.roles.playfield)) startLayout();
+      if (role.id === 'playfield' && only) layoutAfterPlayfield(displays[option.display]!);
       else nextRole();
     }
   } else if (is(KEYS.exit) && controlRole(input.code) === 'exit') {
@@ -2746,6 +2746,19 @@ function startScreensFirst(): void {
  */
 function startSummary(): void {
   wizard.phase = 'summary';
+}
+
+/**
+ * Étape seule, playfield choisi. Écrans et rôles sur le même écran : le bord des flippers reste,
+ * et la diagonale n'est demandée que si la taille est inconnue (EDID de remplissage, jamais saisie),
+ * faute de quoi refaire l'étape ne ferait jamais taire l'avertissement de la synchronisation.
+ */
+function layoutAfterPlayfield(display: ObservedDisplay): void {
+  const sameScreen = isOnly('ecrans') && fingerprintOf(display).key === previous?.roles.playfield;
+  if (!sameScreen || !previous?.playfield) return startLayout();
+  if (playfieldSize(previous, display)) return nextRole();
+  startLayout();
+  wizard.phase = 'size';
 }
 
 /** Après le choix du playfield : diagonale proposée depuis l'EDID, sinon la saisie précédente. */

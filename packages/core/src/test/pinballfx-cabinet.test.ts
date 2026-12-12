@@ -253,6 +253,7 @@ interface ZenKeysModule {
     other?: { name: string; keys: Map<string, string[]> },
   ): () => void;
   tableWindow<W extends { visible: boolean; minimized: boolean; rect: { x: number; y: number; width: number; height: number } }>(windows: readonly W[]): W | undefined;
+  windowToRefocus<W extends { handle: bigint; visible: boolean; minimized: boolean; rect: { x: number; y: number; width: number; height: number } }>(front: W, windows: readonly W[]): W | undefined;
 }
 
 test('mode borne : la fenêtre de la table est la plus grande fenêtre visible du jeu', () => {
@@ -261,6 +262,34 @@ test('mode borne : la fenêtre de la table est la plus grande fenêtre visible d
   const windows = [win('dmd', 1920, 480), win('table', 3840, 2160), win('fronton', 1920, 1080), win('cachée', 7680, 4320, { visible: false }), win('réduite', 7680, 4320, { minimized: true })];
   assert.equal(zen.tableWindow(windows)?.name, 'table');
   assert.equal(zen.tableWindow([]), undefined);
+});
+
+test('Pinball FX3 : la fenêtre de service de Direct3D, de la taille du jeu, n’est jamais mise au premier plan', () => {
+  const zen = require(path.join(REPO_ROOT, 'app', 'dist', 'zen-keys.js')) as ZenKeysModule;
+  const win = (handle: bigint, className: string, width = 2160, height = 3840) => ({ handle, className, visible: true, minimized: false, rect: { x: 0, y: 0, width, height } });
+  const game = win(1n, 'PxWindowClass');
+  const proxy = win(2n, 'D3DProxyWindow');
+  for (const windows of [[game, proxy], [proxy, game]]) {
+    assert.equal(zen.tableWindow(windows), game, 'quel que soit l’ordre des fenêtres');
+    assert.equal(zen.windowToRefocus(game, windows), undefined, 'le jeu devant : rien à corriger');
+    assert.equal(zen.windowToRefocus(proxy, windows), game, 'la fenêtre de service devant : le jeu reprend');
+  }
+  // Deux fenêtres du jeu de même taille : celle de devant reste, dans les deux ordres.
+  const twin = win(3n, 'PxWindowClass');
+  for (const windows of [[game, twin], [twin, game]]) {
+    assert.equal(zen.windowToRefocus(game, windows), undefined);
+    assert.equal(zen.windowToRefocus(twin, windows), undefined);
+  }
+});
+
+test('Pinball FX (Midnight) : une fenêtre secondaire, plus petite, rend le clavier à la table', () => {
+  const zen = require(path.join(REPO_ROOT, 'app', 'dist', 'zen-keys.js')) as ZenKeysModule;
+  const win = (handle: bigint, width: number, height: number) => ({ handle, className: 'UnrealWindow', visible: true, minimized: false, rect: { x: 0, y: 0, width, height } });
+  const table = win(1n, 3840, 2160);
+  const backglass = win(2n, 1920, 1080);
+  const windows = [backglass, table];
+  assert.equal(zen.windowToRefocus(backglass, windows), table);
+  assert.equal(zen.windowToRefocus(table, windows), undefined);
 });
 
 test('pont, mode borne : la table reprend le clavier avant l’appui et au contrôle régulier ; jamais pour Future Pinball', (t) => {

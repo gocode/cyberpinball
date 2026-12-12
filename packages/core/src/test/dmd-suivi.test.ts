@@ -1,3 +1,4 @@
+// garde-depot : relit les sources de tout le dépôt ; passée à chaque vérification de branche, où qu'elle soit rangée (scripts/verifier.mjs)
 // Le DMD qui remplit sa fenêtre redimensionnée en partie : le plugin VPX « CyberPinballDmd » (13 novembre 2026).
 
 import * as assert from 'node:assert/strict';

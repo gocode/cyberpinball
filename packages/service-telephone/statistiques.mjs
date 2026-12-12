@@ -373,8 +373,10 @@ export function computeDashboard({ lots, cohorts, jours = [], live = { tables: [
       }
     }
     if (r.gt != null) {
-      coverage.types += 1;
-      for (const [type, [g, m]] of Object.entries(parse(r.gt, {}))) {
+      const types = Object.entries(parse(r.gt, {}));
+      // Des parties sans aucun type : jour joué avec une version qui ne les comptait pas, envoyé après la mise à jour. Pas mesuré, donc pas couvert.
+      if (types.length || !r.g) coverage.types += 1;
+      for (const [type, [g, m]] of types) {
         const row = (gameTypes[type] ??= { type, parties: 0, minutes: 0, installationsJours: 0 });
         row.parties += g;
         row.minutes += m;

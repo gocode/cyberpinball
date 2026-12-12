@@ -1,3 +1,4 @@
+// garde-depot : relit les sources de tout le dépôt ; passée à chaque vérification de branche, où qu'elle soit rangée (scripts/verifier.mjs)
 // Écrans du front-end reconstruits à chaque touche (library.ts) : relevé du 17/11/2026 dans les
 // journaux des démonstrations, fiche d'une table à 700 ms, « Gérer la table » à 438 ms, « Ajouter une
 // table » à 595 ms. Chaque construction relisait le disque (inventaire de la table, PuP-Pack de

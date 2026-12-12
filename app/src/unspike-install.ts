@@ -46,7 +46,8 @@ function regsvr32(args: string[]): Promise<void> {
   });
 }
 
-export function windowsRegistry(registered: () => string | undefined): SpikeRegistry {
+/** Pas `windowsRegistry` : ce nom est celui du registre de VPX 10 (vpx-gere.ts), que la garde registre-emprunt suit à la trace. */
+export function spikeSystemRegistry(registered: () => string | undefined): SpikeRegistry {
   return { registered, register: (dll) => regsvr32(['/s', dll]), unregister: (dll) => regsvr32(['/s', '/u', dll]) };
 }
 

@@ -217,12 +217,15 @@ test('le service range types et versions dans le lot et le tableau de bord les r
     jour(DAY, (l) => { g(l, 'vpx', 600, '10.8.1'); g(l, 'vpx', 600, '10.8.0'); g(l, 'pinballfx', 1200); g(l, 'feraswheel', 300); }),
     jour(DAY, (l) => { g(l, 'vpx', 300, '10.8.1'); }),
     jour(DAY, (l) => { setUsageOption(l, 'tables', false); g(l, 'vpx', 300, '10.8.1'); }),
+    // Lot 4 : jour joué avec une ancienne version, envoyé par la nouvelle (des parties, aucun type). Lot 5 : borne à jour, aucune partie.
+    jour(DAY, (l) => { g(l, 'vpx', 300, '10.8.1'); l.days[DAY]!.gt = {}; l.days[DAY]!.vx = {}; }),
+    jour(DAY, () => {}),
   ];
   delete lots[1]!.lots[0]!.op!.gt;
   delete lots[1]!.lots[0]!.op!.vx;
   for (const lot of lots) assert.equal((await call('POST', '/api/statistiques', JSON.stringify(lot))).status, 204);
   const rows = await d1.prepare('SELECT gt, vx FROM stats_lots ORDER BY id').bind().all().then((r) => r.results as Record<string, string | null>[]);
-  assert.equal(rows.length, 3);
+  assert.equal(rows.length, 5);
   assert.equal(JSON.parse(rows[0]!.gt!).vpx[0], 2);
   assert.deepEqual(JSON.parse(rows[0]!.vx!), { '10.8.1': 1, '10.8.0': 1 });
   assert.equal(rows[1]!.gt, null, 'ancien lot : NULL, pas zéro');
@@ -236,8 +239,9 @@ test('le service range types et versions dans le lot et le tableau de bord les r
   assert.deepEqual(board.typesJeux[0], { type: 'vpx', parties: 2, minutes: 20, installationsJours: 1 });
   assert.deepEqual(board.typesJeux[1], { type: 'pinballfx', parties: 1, minutes: 20, installationsJours: 1 });
   assert.deepEqual(board.versionsVpx.map((v) => [v.version, v.parties, v.installationsJours]).sort(), [['10.8.0', 1, 1], ['10.8.1', 1, 1]]);
-  assert.equal(board.couverture.lots, 3);
-  assert.equal(board.couverture.types, 1, 'seul le lot qui porte ces données est couvert : l’absence n’est pas un zéro');
+  assert.equal(rows[3]!.gt, '{}', 'jour d’avant la mise à jour : champ présent, mais vide');
+  assert.equal(board.couverture.lots, 5);
+  assert.equal(board.couverture.types, 2, 'couverts : la borne à jour qui a joué et celle qui n’a pas joué ; ni l’ancien lot, ni l’option coupée, ni le jour joué avant la mise à jour');
 });
 
 test('tous les jeux passent par usage.game : VPX, Pinball FX, Future Pinball, jeux de la rubrique Jeux', () => {
