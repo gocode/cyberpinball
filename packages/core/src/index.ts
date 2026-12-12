@@ -397,6 +397,8 @@ export * from './autres-vpx';
 export * from './reprise-sauvegardes';
 export * from './vpx-gere';
 export * from './unspike';
+export * from './spikemaps';
+export * from './spikemaps-data';
 export * from './vpx-format';
 export * from './futurepinball';
 export * from './futurepinball-archive';

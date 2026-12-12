@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.71 · 2026-12-12
+
+- UnSpike (essai) : le moteur qui installera le programme Stern, rangera la carte et préparera une copie de la table est en place. Rien de nouveau à l'écran pour l'instant.
+
 ### 0.2.7-essai.70 · 2026-12-12
 
 - Le score s'affiche enfin par-dessus le PuP-Pack des tables livrées avec leur pack coupé et que Cyber Pinball a rallumé (The Big Lebowski, par exemple). Ces tables passaient pour des tables sans pack : pas de score en jeu, et le réglage « PuP-Pack et score » manquait dans la page DMD du menu en partie. Il y est maintenant : automatique, les deux ensemble, le pack seul ou le score seul.
