@@ -370,6 +370,7 @@ export * from './jeux-commandes';
 export * from './jeux-feraswheel';
 export * from './jeux-installation';
 export * from './jeux-manettes';
+export * from './rythme-boutons';
 export * from './jukebox-screens';
 export * from './wheelmedallions';
 export * from './jukebox-youtube';

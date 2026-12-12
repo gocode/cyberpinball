@@ -14,7 +14,7 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { app, ipcMain, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent, type Input, type Rectangle } from 'electron';
-import { keyLabel, t, writeFileAtomic, type ButtonId, type CabinetButtons, type NavigationKeys, type Rotation } from '@cyberpinball/core';
+import { keyLabel, rhythmLayout, rhythmPageButtons, t, writeFileAtomic, type ButtonsSource, type NavigationKeys, type RhythmButtons, type Rotation } from '@cyberpinball/core';
 import type { JukeboxLibrary, JukeboxPlayback } from './jukebox-library';
 import { onJoystickInput } from './joystick-input';
 import { keepOverlayOnScreen } from './cover-display';
@@ -33,10 +33,17 @@ export interface RhythmScreens {
   dmd?: Rectangle;
 }
 
+export interface RhythmOpenOptions {
+  /** Boutons choisis pour les couloirs (rubrique Jeux). */
+  lanes?: RhythmButtons;
+  /** Ferme le jeu et ouvre l'écran qui règle ses boutons. */
+  configure?(): void;
+}
+
 export interface RhythmHost {
   screens(): RhythmScreens | undefined;
   rotation(): Rotation;
-  buttons(): CabinetButtons;
+  buttons(): ButtonsSource;
   /**
    * Boutons de l'interface du front-end (interfaceKeys : Précédent, Suivant, Valider, Retour, avec les
    * touches du clavier) : les menus du jeu se pilotent comme le front-end, les couloirs aux boutons du jeu.
@@ -208,12 +215,10 @@ export function createRhythmGame(host: RhythmHost) {
     return sortie;
   }
 
-  /** Touche ou bouton de joystick → bouton de la borne. */
-  function boutons(): Record<string, ButtonId> {
-    const sortie: Record<string, ButtonId> = {};
-    for (const [id, code] of Object.entries(host.buttons()) as [ButtonId, string | undefined][]) if (code) sortie[code] = id;
-    return sortie;
-  }
+  /** Ce que la rubrique Jeux a réglé pour cette ouverture ; sans elle, les boutons prévus. */
+  let reglage: RhythmOpenOptions = {};
+  /** Un morceau se joue : les boutons des couloirs ne font que ça (volume et mode nuit compris). */
+  let enPartie = false;
 
   /** Touche ou bouton → rôle dans les menus du jeu, et le nom de chaque rôle (celui que le joueur a donné au bouton). */
   function navigation() {
@@ -235,7 +240,7 @@ export function createRhythmGame(host: RhythmHost) {
     if (!depuisUneDesNotres(e)) return undefined;
     const piste = depuisNous(e);
     if (piste) morceaux = listeMorceaux();
-    return { rotation: piste ? host.rotation() : 0, boutons: boutons(), navigation: navigation(), reglages: lisReglages(), morceaux: piste ? morceaux : [], sortie: piste ? (host.output() ?? '') : '' };
+    return { rotation: piste ? host.rotation() : 0, ...rhythmPageButtons(host.buttons(), reglage.lanes), boutonsReglables: Boolean(reglage.configure), navigation: navigation(), reglages: lisReglages(), morceaux: piste ? morceaux : [], sortie: piste ? (host.output() ?? '') : '' };
   }
 
   function morceau(e: IpcMainInvokeEvent, cle: unknown) {
@@ -283,11 +288,17 @@ export function createRhythmGame(host: RhythmHost) {
 
   function relaie(e: IpcMainEvent, etat: unknown) {
     if (!depuisNous(e) || !fenetres) return;
+    enPartie = (etat as { ecran?: unknown } | undefined)?.ecran === 'partie';
     for (const w of [fenetres.fronton, fenetres.dmd]) if (w && !w.isDestroyed()) w.webContents.send('rythme:etat', etat);
   }
 
   const quitte = (e: IpcMainEvent) => {
     if (depuisNous(e)) close();
+  };
+
+  /** « Boutons » à l'accueil du jeu : il se ferme, et l'écran du front-end qui les règle s'ouvre. */
+  const regleBoutons = (e: IpcMainEvent) => {
+    if (depuisNous(e)) reglage.configure?.();
   };
 
   function brancheIpc() {
@@ -297,6 +308,7 @@ export function createRhythmGame(host: RhythmHost) {
     ipcMain.on('rythme:reglages', ecrisReglages);
     ipcMain.on('rythme:etat', relaie);
     ipcMain.on('rythme:quitter', quitte);
+    ipcMain.on('rythme:boutons', regleBoutons);
   }
   function debrancheIpc() {
     ipcMain.removeHandler('rythme:init');
@@ -305,6 +317,7 @@ export function createRhythmGame(host: RhythmHost) {
     ipcMain.off('rythme:reglages', ecrisReglages);
     ipcMain.off('rythme:etat', relaie);
     ipcMain.off('rythme:quitter', quitte);
+    ipcMain.off('rythme:boutons', regleBoutons);
   }
 
   /**
@@ -367,7 +380,7 @@ export function createRhythmGame(host: RhythmHost) {
   let retour: (() => void) | undefined;
 
   /** Ouvre le jeu, ou le ramène devant s'il l'est déjà ; faux : aucun écran. */
-  function open(ferme?: () => void): boolean {
+  function open(ferme?: () => void, options?: RhythmOpenOptions): boolean {
     if (fenetres) {
       if (ferme) retour = ferme;
       fenetres.piste.focus();
@@ -376,6 +389,8 @@ export function createRhythmGame(host: RhythmHost) {
     const ecrans = host.screens();
     if (!ecrans) return false;
     retour = ferme;
+    reglage = options ?? {};
+    enPartie = false;
     brancheIpc();
     const piste = fenetre('piste', ecrans.piste);
     fenetres = { piste, ...(ecrans.fronton ? { fronton: fenetre('fronton', ecrans.fronton) } : {}), ...(ecrans.dmd ? { dmd: fenetre('dmd', ecrans.dmd) } : {}) };
@@ -392,6 +407,7 @@ export function createRhythmGame(host: RhythmHost) {
     const f = fenetres;
     if (!f) return;
     fenetres = undefined;
+    enPartie = false;
     debrancheIpc();
     for (const w of [f.piste, f.fronton, f.dmd]) if (w && !w.isDestroyed()) w.destroy();
     host.log('Rythme : jeu fermé.'); // i18n-ignore : journal
@@ -404,5 +420,8 @@ export function createRhythmGame(host: RhythmHost) {
   /** Les fenêtres ouvertes, par écran (captures des essais hors écran). */
   const windows = (): [string, BrowserWindow][] => Object.entries(fenetres ?? {}).filter(([, w]) => !w.isDestroyed());
 
-  return { open, close, isOpen: () => Boolean(fenetres), windows };
+  /** Ce bouton joue un couloir du morceau en cours : il ne doit rien faire d'autre sur la borne. */
+  const uses = (code: string): boolean => enPartie && Object.values(rhythmLayout(host.buttons(), reglage.lanes)).some((codes) => codes.includes(code));
+
+  return { open, close, isOpen: () => Boolean(fenetres), uses, windows };
 }

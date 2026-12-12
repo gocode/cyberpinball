@@ -237,6 +237,20 @@ int main()
       cyberpinball::pupscore::ramener(r, 0.f, 0.f, 100.f, 100.f, 0.f, 0.f, 1.f, 1.f, X, Y, L, H);
       VERIFIE("score : surface sans taille", std::isfinite(X) && std::isfinite(L));
    }
+   {
+      // Le réglage changé pendant la partie : le fichier écrit par Cyber Pinball (packages/core/src/dmdpupscore.ts).
+      using namespace cyberpinball::pupscore;
+      Montre montre = Montre::Pack;
+      Rectangle zone;
+      bool lue = false;
+      VERIFIE("direct : mode et rectangle", lireDirect("pid 42\nmode both\nzone 100,200,600,700\n", 42, montre, zone, lue) && montre == Montre::LesDeux && lue && zone.gauche == 0.1f && zone.bas == 0.7f);
+      VERIFIE("direct : fichier d'une autre partie, rien ne bouge", !lireDirect("pid 43\nmode score\nzone 0,0,1000,1000\n", 42, montre, zone, lue) && montre == Montre::LesDeux && zone.gauche == 0.1f);
+      VERIFIE("direct : fichier absent ou coupé, rien ne bouge", !lireDirect("", 42, montre, zone, lue) && !lireDirect("mode score\n", 42, montre, zone, lue) && montre == Montre::LesDeux);
+      VERIFIE("direct : rectangle refusé, l'ancien reste", lireDirect("pid 42\r\nmode score\r\nzone 0,0,10,10\r\n", 42, montre, zone, lue) && montre == Montre::Score && lue && zone.gauche == 0.1f);
+      VERIFIE("direct : mode inconnu, l'ancien reste", lireDirect("pid 42\nmode autre\n", 42, montre, zone, lue) && montre == Montre::Score);
+      bool jamais = false;
+      VERIFIE("direct : pack seul, sans rectangle", lireDirect("pid 42\nmode pack\n", 42, montre, zone, jamais) && montre == Montre::Pack && !jamais);
+   }
    std::printf(echecs ? "ECHEC : %d cas\n" : "tout va bien\n", echecs);
    return echecs ? 1 : 0;
 }

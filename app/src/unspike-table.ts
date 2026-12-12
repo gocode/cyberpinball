@@ -45,6 +45,8 @@ export interface PrepareOptions {
   game: string;
   /** unspike-vpxtool.exe et UnSpike.vbs. */
   tool: { exe: string; vbs: string };
+  /** Dossier des tables : la copie y a son propre dossier, seul endroit que la roue lit. */
+  tablesDir?: string;
   run?: RunTool;
   signal?: AbortSignal;
   free?(dir: string): number | undefined;
@@ -70,7 +72,26 @@ function changedVbs(table: string): string | undefined {
 }
 
 /**
- * Crée « <table> (UnSpike) » à côté du dossier ou dans le dossier parent de la table. Tout est écrit dans
+ * Le dossier de la copie et ce qu'elle emporte. La roue ne lit qu'un niveau sous le dossier des tables :
+ * une table d'un dossier à plusieurs tables, ou posée à sa racine, garde sa copie à ce niveau.
+ */
+export function spikeCopyPlace(table: string, tablesDir?: string): { target: string; name: string; parent: string; extras: string[] } {
+  const source = path.resolve(table);
+  const folder = path.dirname(source);
+  const stem = path.basename(source, path.extname(source));
+  const alone = fs.readdirSync(folder).filter((f) => /\.vpx$/i.test(f)).length === 1;
+  const atRoot = tablesDir !== undefined && path.resolve(tablesDir).toLowerCase() === folder.toLowerCase();
+  // Sans dossier des tables connu : dossier voisin d'une table seule, sinon sous-dossier du dossier commun.
+  const parent = tablesDir !== undefined ? path.resolve(tablesDir) : alone ? path.dirname(folder) : folder;
+  const name = `${alone && !atRoot ? path.basename(folder) : stem} (UnSpike)`;
+  // Les dossiers à côté d'une table à la racine sont ceux de toutes les tables : rien n'en est emporté.
+  const carries = !atRoot && (alone || tablesDir !== undefined);
+  const extras = carries ? fs.readdirSync(folder, { withFileTypes: true }).filter((e) => e.isDirectory() && TABLE_DIRS.includes(e.name.toLowerCase())).map((e) => e.name) : [];
+  return { target: path.join(parent, name), name, parent, extras };
+}
+
+/**
+ * Crée « <table> (UnSpike) » à côté de la table (spikeCopyPlace). Tout est écrit dans
  * un dossier de travail, renommé à la fin : une coupure ou un refus ne laisse aucune demi-table.
  */
 export async function prepareSpikeTable(opts: PrepareOptions): Promise<PreparedTable> {
@@ -80,14 +101,8 @@ export async function prepareSpikeTable(opts: PrepareOptions): Promise<PreparedT
   const stems = opts.maps.filter((m) => spikeMap(m)?.game === opts.game);
   if (!stems.length) throw new SpikeError(t('UnSpike ne sait pas préparer cette table avec cette carte.'), 'table');
   if (!fs.existsSync(opts.tool.exe)) throw new SpikeError(t('L’outil de préparation manque dans Cyber Pinball. Réinstalle la dernière version.'), 'outil');
-  const tables = fs.readdirSync(folder).filter((f) => /\.vpx$/i.test(f));
-  const alone = tables.length === 1;
-  // Table seule dans son dossier : la copie prend un dossier voisin ; sinon un sous-dossier du dossier commun.
-  const parent = alone ? path.dirname(folder) : folder;
-  const name = `${alone ? path.basename(folder) : stem} (UnSpike)`;
-  const target = path.join(parent, name);
+  const { target, name, parent, extras } = spikeCopyPlace(source, opts.tablesDir);
   if (fs.existsSync(target)) throw new SpikeError(t('Le dossier {folder} existe déjà : la copie a déjà été préparée.', { folder: target }), 'table');
-  const extras = alone ? fs.readdirSync(folder, { withFileTypes: true }).filter((e) => e.isDirectory() && TABLE_DIRS.includes(e.name.toLowerCase())).map((e) => e.name) : [];
   requireSpace(parent, fs.statSync(source).size * 1.2 + extras.reduce((n, d) => n + sizeOfTree(path.join(folder, d)), 0), opts.free);
 
   const staging = path.join(parent, `.${name}.preparation`);

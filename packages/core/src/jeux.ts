@@ -14,6 +14,7 @@ import { ARCADE_CONTROLS, GAME_BUTTONS, GAME_PROFILES, gameLayout, PROFILE_CONTR
 import { buttonKeys, COIN_BUTTONS, windowsVk, type ButtonsSource } from './buttons';
 import { gameInstallDir, gameSavesDir } from './jeux-installation';
 import { parsePadSettings, type PadSettings } from './jeux-manettes';
+import { parseRhythmButtons, type RhythmButtons } from './rythme-boutons';
 import { readKeptJson } from './store';
 import type { ScreenRect } from './youtube-account';
 
@@ -35,6 +36,8 @@ export interface GameEntry {
   profile: GameProfile;
   /** Boutons réglés un à un, par-dessus ceux du modèle. */
   keys?: Partial<GameKeys>;
+  /** 'integre' : les boutons choisis pour ses couloirs (rythme-boutons.ts). */
+  lanes?: RhythmButtons;
   /** La manette de la borne (et son capteur de secousses) n'est pas lue par le jeu. */
   hideJoystick: boolean;
   /** 'emulateur' : l'émulateur lit la manette lui-même (un volant, un stick fin), Cyber Pinball ne la traduit pas. */
@@ -149,6 +152,8 @@ export function parseGameEntry(raw: unknown): GameEntry | undefined {
   const info = parseInfo(r.info);
   if (info && kind === 'emulateur') entry.info = info;
   if (kind === 'emulateur' && r.padNative === true) entry.padNative = true;
+  const lanes = kind === 'integre' ? parseRhythmButtons(r.lanes) : undefined;
+  if (lanes) entry.lanes = lanes;
   if (r.keys && typeof r.keys === 'object') {
     const keys = Object.fromEntries(Object.entries(r.keys as Record<string, unknown>).filter(([b, k]) => (GAME_BUTTONS as readonly string[]).includes(b) && typeof k === 'string'));
     // Jusqu'au 12/12/2026, la pause d'un jeu d'arcade partait sur P, que MAME ne lit pas comme une pause.

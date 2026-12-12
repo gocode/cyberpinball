@@ -54,7 +54,7 @@ export function spikeSystemRegistry(registered: () => string | undefined): Spike
 export const spikeHome = (emulators: string) => path.join(emulators, 'unspike', 'app');
 const stateFile = (dataDir: string) => path.join(dataDir, 'unspike.json');
 const same = (a: string, b: string) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
-const complete = (dll: string) => [dll, ...ENGINE_FILES.map((f) => path.join(path.dirname(dll), ...f.split('\\')))].every((f) => fs.existsSync(f));
+export const spikeComplete = (dll: string) => [dll, ...ENGINE_FILES.map((f) => path.join(path.dirname(dll), ...f.split('\\')))].every((f) => fs.existsSync(f));
 
 export function loadSpikeState(dataDir: string): SpikeState | undefined {
   const v = readKeptJson(stateFile(dataDir)).value as Partial<SpikeState> | undefined;
@@ -69,7 +69,7 @@ export function saveSpikeState(dataDir: string, state: SpikeState | undefined): 
 /** L'installation du joueur, hors de notre dossier, inscrite et complète : à reprendre telle quelle. */
 export function existingSpike(emulators: string, registry: Pick<SpikeRegistry, 'registered'>): string | undefined {
   const dll = registry.registered();
-  return dll && !same(dll, path.join(spikeHome(emulators), DLL)) && complete(dll) ? dll : undefined;
+  return dll && !same(dll, path.join(spikeHome(emulators), DLL)) && spikeComplete(dll) ? dll : undefined;
 }
 
 export interface SpikeInstallOptions {
@@ -107,7 +107,10 @@ async function download(emulators: string, opts: SpikeInstallOptions, source: No
     }
     // Coupure : ce qui est arrivé est gardé et repris au prochain essai.
     if (e?.reason === 'http') fs.rmSync(part, { force: true });
-    throw new SpikeError(t('Téléchargement impossible : {message}', { message: (error as Error).message }), 'reseau');
+    const why = e?.reason === 'http'
+      ? t('Téléchargement impossible : {message}', { message: (error as Error).message })
+      : t('Téléchargement impossible : vérifie ta connexion à Internet, puis réessaie.');
+    throw new SpikeError(why, 'reseau');
   }
 }
 
@@ -146,7 +149,7 @@ export async function installSpike(emulators: string, dataDir: string, opts: Spi
       if (parts.some((p) => !p || p === '..' || p === '.' || /[:\\]/.test(p))) throw new SpikeError(t('L’archive reçue ne peut pas être ouverte.'), 'archive');
       await unzipHashed(zip, entry, path.join(staging, ...parts), () => undefined, opts.signal ? { signal: opts.signal } : {});
     }
-    if (!complete(path.join(staging, DLL))) throw new SpikeError(t('L’archive reçue est incomplète.'), 'archive');
+    if (!spikeComplete(path.join(staging, DLL))) throw new SpikeError(t('L’archive reçue est incomplète.'), 'archive');
     if (opts.signal?.aborted) throw cancelledError();
     fs.mkdirSync(home, { recursive: true });
     for (const name of fs.readdirSync(staging)) {

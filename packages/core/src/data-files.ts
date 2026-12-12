@@ -87,6 +87,7 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('volumes-sorties.json', SETTINGS),
   machine('volumes-sorties-a-rendre.json', SETTINGS),
   machine('son-direct.txt'),
+  machine('score-direct.txt'),
   machine('audio-defaut-avant-jeu.json', SETTINGS),
   machine('registre-vp10-avant-jeu.json', SETTINGS),
   machine('inspector-solo.json', SETTINGS),

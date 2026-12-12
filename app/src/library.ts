@@ -339,6 +339,8 @@ import { vpxCorrigeInPlace } from './vpx-corrige';
 import { activeVpxIni, usbDevices } from './vpx-ini';
 import { cachedScript, readScript, rememberScript, type ScriptResult } from './vbs';
 import { registeredUnspike } from './unspike';
+import { createSpikeScreens, spikeOriginal, spikeServices, spikeCopyOf, spikeTargetOf } from './unspike-menu';
+import { OFFSCREEN } from './offscreen';
 import { diagnoseQuickly, otherPackNamesOf, surveyInWorker, type QuickDoctorInput, type SurveyResult } from './table-survey';
 import { openPinballFxStore, zenSetup, type ZenSetup } from './pinballfx-install';
 import { openPinballFxModes } from './pinballfx-modes';
@@ -1523,6 +1525,20 @@ export function createLibrary(host: LibraryHost) {
     jukebox: () => ({ accepts: (url) => jukebox.linkKind(url), add: (url) => jukeboxMenu.importLink(url), account: (back) => jukeboxMenu.openAccount(back ?? (() => jukeboxMenu.open())), accountState: () => youtubeAccount.state(), accountKnown: () => youtubeAccount.known() }),
   });
   if (layout()) catalogUi.start();
+
+  // UnSpike (essai) : le programme d'une machine Stern SPIKE 2 à côté de la table (unspike-menu.ts).
+  const spikeUi = createSpikeScreens({
+    dataDir: host.dataDir,
+    root: () => host.root,
+    appDir: app.getAppPath(),
+    library: { openCustom: (build, at) => openCustom(build, at), openNotice: (heading, lines, then) => openNotice(heading, lines, then), openSheet: (table) => openSheet(table), changed: () => changed(), showing: (build) => screen?.kind === 'custom' && screen.build === build, reloadTables: (file) => reloadTables(file) },
+    tables: () => host.tables(),
+    tablesDir,
+    downloadsDir: () => host.downloadsDir?.() ?? app.getPath('downloads'),
+    openPage: (request) => catalogUi.acquirer.show(request),
+    services: spikeServices(OFFSCREEN),
+    log: (line) => console.log(line),
+  });
 
   // Mises à jour des tables installées : comparées à la base VPS en cache, en arrière-plan (table-updates.ts).
   const tableUpdates = createTableUpdates({
@@ -3163,6 +3179,13 @@ export function createLibrary(host: LibraryHost) {
         },
         runFromPhone: () => launch(),
       },
+      // Table gérée par UnSpike : la copie qui fait tourner le vrai programme Stern (unspike-menu.ts).
+      ...((): SheetAction[] => {
+        const target = guest || table.emulator !== 'vpx' ? undefined : spikeOriginal(kept('script', () => cachedScript(table.file, host.dataDir))?.spikeMaps);
+        return target
+          ? [{ label: t('Jouer avec le vrai programme Stern'), detail: spikeCopyOf(table, host.tables(), tablesDir()) ? t('Essai · la copie est dans la roue') : t('Essai · à côté de ta table, qui ne change pas'), icon: 'flipper', door: 'sheet.manage', run: () => spikeUi.open(table, target, () => openSheet(table)) }]
+          : [];
+      })(),
       // Nouvelle version chez VPS (table-updates.ts) : mise en avant, pastille comprise.
       ...((): SheetAction[] => {
         const update = guest ? undefined : tableUpdates.forTable(table);
@@ -3915,6 +3938,9 @@ export function createLibrary(host: LibraryHost) {
         const command = f.command;
         row.action = actions.push({ label: command.label, tone: f.severity, icon: 'lock', run: () => host.defender!.command(command.id as 'defenderExclude' | 'defenderRemove', () => openDoctor(table.file, s.queue, s.afterImport, s.added, s.back)) }) - 1;
       }
+      // UnSpike : chaque constat mène à l'étape du parcours qui le règle.
+      const spike = ['spikeNotRegistered', 'spikeEngineMissing', 'spikeCardMissing', 'spikeVbsMissing'].includes(f.code) ? spikeTargetOf(table, host.dataDir) : undefined;
+      if (spike) row.action = actions.push({ label: f.code === 'spikeVbsMissing' ? t('Remettre UnSpike.vbs') : f.code === 'spikeCardMissing' ? t('Ranger la carte SD') : t('Installer UnSpike'), tone: f.severity, icon: 'download', run: () => spikeUi.open(table, spike, () => openDoctor(table.file, s.queue, s.afterImport, s.added, s.back)) }) - 1;
       // Rien trouvé sur le PC : la joueuse désigne elle-même le dossier (musique, UltraDMD de l'ancien Visual Pinball).
       if (f.pick) {
         const pick = f.pick;
@@ -7582,6 +7608,8 @@ export function createLibrary(host: LibraryHost) {
     openSystemGroupFrom,
     decorateSystemGroup,
     openCustom,
+    /** La ligne « UnSpike » du catalogue des émulateurs ; `back` y ramène. */
+    spikeEmulator: (back: () => void) => spikeUi.emulatorAction(back),
     /** « Reprendre les listes de Popper » (Collections) : ses listes de lecture en collections ; `back` y ramène. */
     openPopperCollections: (back: () => void) => popperCollections.open(back),
     /** L'écran affiché est-il celui que construit `build` ? Une fonction tierce (Jeux) ne revient que sur le sien. */

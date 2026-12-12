@@ -13,9 +13,6 @@
 
 #include "son-direct.h"
 
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-
 #include <charconv>
 #include <cmath>
 #include <cstdio>
@@ -24,6 +21,7 @@
 #include <string_view>
 
 #include "ControllerPlugin.h"
+#include "fichier-direct.h"
 #include "vpx-compat.h"
 
 namespace cyberpinball::sondirect
@@ -31,7 +29,6 @@ namespace cyberpinball::sondirect
 namespace
 {
 
-constexpr ULONGLONG RELECTURE_MS = 100;
 constexpr float FACTEUR_MAX = 4000.f; // un gain enregistré à 0,001 monté à 200 % : 2000
 /** Les identifiants des plugins de VPX dont le son se règle (packages/core/src/table-mix.ts, GAIN_SOURCES). */
 constexpr std::string_view SOURCES[] = { "PUP", "PinMAME", "AltSound" };
@@ -49,30 +46,6 @@ void ecrireJournal(const char* ligne)
 {
    if (ctx.journal)
       ctx.journal(ligne);
-}
-
-std::wstring variable(const wchar_t* nom)
-{
-   const DWORD n = GetEnvironmentVariableW(nom, nullptr, 0);
-   if (n == 0)
-      return {};
-   std::wstring valeur(n, L'\0');
-   const DWORD ecrit = GetEnvironmentVariableW(nom, valeur.data(), n);
-   valeur.resize(ecrit < n ? ecrit : 0);
-   return valeur;
-}
-
-/** Le contenu du fichier de réglage, sans gêner son remplacement par l'application. */
-std::string contenu()
-{
-   const HANDLE h = CreateFileW(fichier.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-   if (h == INVALID_HANDLE_VALUE)
-      return {};
-   char tampon[256];
-   DWORD n = 0;
-   const BOOL ok = ReadFile(h, tampon, sizeof(tampon) - 1, &n, nullptr);
-   CloseHandle(h);
-   return ok ? std::string(tampon, n) : std::string {};
 }
 
 /** Le facteur écrit pour cette source ; 1 sans ligne à son nom ou avec une valeur illisible. */
@@ -99,10 +72,10 @@ float facteurEcrit(std::string_view texte, std::string_view source)
 void relire()
 {
    const ULONGLONG maintenant = GetTickCount64();
-   if (lu != 0 && maintenant - lu < RELECTURE_MS)
+   if (lu != 0 && maintenant - lu < direct::RELECTURE_MS)
       return;
    lu = maintenant;
-   const std::string texte = contenu();
+   const std::string texte = direct::contenu(fichier);
    unsigned long pid = 0;
    // Le fichier d'une autre partie (pid différent) ne compte pas.
    const bool aNous = sscanf_s(texte.c_str(), "pid %lu", &pid) == 1 && pid == GetCurrentProcessId();
@@ -145,15 +118,10 @@ void MSGPIAPI onAudioUpdate(const unsigned int, void*, void* donnees)
 
 void direPret()
 {
-   const std::wstring marque = fichier + L".pret";
-   FILE* f = nullptr;
-   if (_wfopen_s(&f, marque.c_str(), L"wb") != 0 || !f)
-      return;
-   std::fprintf(f, "pid %lu\nsources", GetCurrentProcessId());
+   std::string sources = "sources";
    for (const std::string_view source : SOURCES)
-      std::fprintf(f, " %s", source.data());
-   std::fprintf(f, "\n");
-   std::fclose(f);
+      sources.append(" ").append(source);
+   direct::direPret(fichier, sources + "\n");
 }
 
 } // namespace
@@ -161,7 +129,7 @@ void direPret()
 void charger(const Contexte& contexte)
 {
    ctx = contexte;
-   fichier = variable(L"CYBERPINBALL_SON_DIRECT");
+   fichier = direct::variable(L"CYBERPINBALL_SON_DIRECT");
    lu = 0;
    for (size_t i = 0; i < NB_SOURCES; i++)
    {

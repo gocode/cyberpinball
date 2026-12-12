@@ -325,6 +325,8 @@ export interface DmdMenuHost {
    * garde entière (la fenêtre ne bouge pas, le score ne la quitte pas). `general` est alors le cadre trouvé dans le pack.
    */
   packScore?: boolean;
+  /** Le réglage et la place du score s'appliquent pendant la partie (score-direct.ts) ; absent : à la prochaine. */
+  scoreLive?: boolean;
   /** Le DMD a une fenêtre dans cette partie : le réglage se voit en direct. Sinon, pourquoi. */
   live: true | string;
   /** « Tous les réglages de VPX » impossible : pourquoi (aucune touche n'ouvre son menu). */
@@ -570,12 +572,30 @@ export function markDmdSaved(s: DmdMenuState, notice: string): void {
   s.notice = notice;
 }
 
+/** Une place du DMD : celle montrée, et celle en vigueur. */
+export type DmdMenuPlace = Pick<DmdMenuState, 'spot' | 'saved'>;
+
+/**
+ * Le réglage du score change pendant la partie ce que la place désigne (la fenêtre du DMD, ou le score sur le pack) :
+ * l'autre place prend le relais. Rend celle qu'on quitte, gardée telle quelle pour y revenir.
+ */
+export function switchDmdMenuPlace(s: DmdMenuState, to: DmdMenuPlace): DmdMenuPlace {
+  const left = { spot: s.spot, saved: s.saved };
+  const copy = (p: DmdSpot): DmdSpot => ({ ...p, zone: { ...p.zone } });
+  s.spot = copy(to.spot);
+  s.saved = copy(to.saved);
+  delete s.undo;
+  return left;
+}
+
 /** Après « Revenir à la position générale » : la place générale, en vigueur pour la prochaine partie. */
 export function markDmdGeneral(host: DmdMenuHost, s: DmdMenuState): void {
   if (host.general) s.spot = { ...host.general, zone: { ...host.general.zone } };
   s.saved = { ...s.spot, zone: { ...s.spot.zone } };
   s.notice = host.packScore
-    ? t('Le score suit de nouveau le cadre du PuP-Pack, à la prochaine partie.')
+    ? host.scoreLive
+      ? t('Le score suit de nouveau le cadre du PuP-Pack.')
+      : t('Le score suit de nouveau le cadre du PuP-Pack, à la prochaine partie.')
     : t('Cette table suit de nouveau la position générale de la configuration « {name} ».', { name: host.configuration });
 }
 

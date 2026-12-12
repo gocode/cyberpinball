@@ -15,6 +15,14 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.73 · 2026-12-12
+
+- Diapason : choisis le bouton de chaque couloir, comme dans les autres jeux. Dans ses réglages (rubrique Jeux, « Commandes ») ou à l’accueil du jeu (« Boutons »), choisis un couloir puis appuie sur le bouton qui doit le jouer. Un bouton déjà pris s’échange, et la piste affiche le nom du bouton choisi.
+- Diapason : un bouton de volume ou du mode nuit peut jouer un couloir ; pendant un morceau, il ne touche plus au son ni au mode nuit.
+- « Score du DMD avec le PuP-Pack » (réglages en partie, « Réglages du DMD ») s'applique tout de suite : PuP-Pack et score, PuP-Pack seul, score seul ou automatique, le FullDMD change sous tes yeux, sans relancer la table. La place et la taille du score dans le PuP-Pack, son masquage et « Revenir au cadre du PuP-Pack » se voient eux aussi pendant la partie.
+- Essai : sur la fiche d'une table Stern compatible, "Jouer avec le vrai programme Stern" installe UnSpike, te mène à la carte SD sur la page de Stern, puis ajoute à la roue une copie de la table. Ta table d'origine ne change pas. Tout ne marche pas forcément en partie.
+- UnSpike se voit, s'installe et se retire avec les émulateurs (Jeux › Ajouter un émulateur).
+
 ### 0.2.7-essai.72 · 2026-12-12
 
 - « Écrans et rôles » demande maintenant la diagonale du playfield quand sa taille est inconnue, même sans changer d'écran : certaines télés annoncent une fausse taille, et l'avertissement revenait à chaque synchronisation.

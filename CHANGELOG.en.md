@@ -13,6 +13,14 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.73 · 2026-12-12
+
+- Diapason: choose the button for each lane, as in the other games. In its settings (Games section, “Controls”) or on the game's home screen (“Buttons”), choose a lane, then press the button that should play it. A button already in use is swapped, and the track shows the name of the button you chose.
+- Diapason: a volume or night mode button can play a lane; during a song it no longer changes the sound or night mode.
+- "DMD score with the PuP-Pack" (in-game settings, "DMD settings") now applies right away: PuP-Pack and score, PuP-Pack alone, score alone or automatic, the FullDMD changes before your eyes, with no need to relaunch the table. The position and size of the score inside the PuP-Pack, hiding it, and "Back to the PuP-Pack frame" also show during the game.
+- Trial: on a compatible Stern table's page, "Play with the real Stern program" installs UnSpike, takes you to the SD card on Stern's page, then adds a copy of the table to the wheel. Your original table does not change. Not everything may work in game.
+- UnSpike can be seen, installed and removed with the emulators (Games › Add an emulator).
+
 ### 0.2.7-essai.72 · 2026-12-12
 
 - "Screens and roles" now asks for the playfield screen size when it is unknown, even if the screen has not changed: some TVs report a fake size, and the warning came back at every synchronisation.

@@ -559,6 +559,7 @@ import { createGameNotices } from './game-notice';
 import { createEndCard } from './carte-fin-partie';
 import { createInGameMenu, prepareDmdPlace, prepareSoundDirect, prepareSpaDmdPlace } from './in-game-menu';
 import { planDmdScore, releaseScorePriorities, type DmdScoreSpot } from './dmd-score';
+import { prepareScoreDirect } from './score-direct';
 import { logGameComSurrogates } from './com-surrogates';
 import { startCabinetVolume, type CabinetVolume } from './cabinet-volume';
 import { createNightMode, type NightMode } from './modenuit';
@@ -2448,7 +2449,7 @@ const rhythmGame = createRhythmGame({
     return { piste: piste ? windowRect(piste) : primaryRect(), ...(fronton ? { fronton: windowRect(fronton) } : {}), ...(dmd ? { dmd: windowRect(dmd) } : {}) };
   },
   rotation: () => rotation,
-  buttons: () => buttonKeys(buttons),
+  buttons: () => ({ buttons }),
   navigation: () => KEYS,
   library: () => library.jukebox,
   bundled: path.join(__dirname, '..', 'ressources', 'rythme'),
@@ -4636,6 +4637,8 @@ function myTableBest(table: TableEntry): number | undefined {
 }
 // Volume −, Volume + et Muet : le son de Windows, au menu comme en partie (cabinet-volume.ts).
 let cabinetVolume: CabinetVolume | undefined;
+/** Un bouton pris par une partie de Diapason ou par le choix d'un bouton : ni volume, ni mode nuit. */
+const buttonReserved = (code: string): boolean => rhythmGame.uses(code) || gamesMenu.capturing();
 // Bouton du mode nuit : un appui bascule le mode, au menu comme en partie (modenuit-bouton.ts).
 let nightButton: NightButton | undefined;
 // Fiche > « DMD sur la roue » : le DMD du menu affiché ou masqué pour chaque table, et sa place (menu-dmd.ts).
@@ -5441,9 +5444,10 @@ const gamesMenu = createGamesMenu({
   // Statistiques anonymes : une partie d'un jeu de la rubrique compte (type et durée, sans nom : un programme ajouté porte le nom de son fichier).
   played: (game) => usage.game({ table: '', seconds: game.seconds, crashed: game.crashed, type: game.type }, player.profile().id),
   // Diapason, le jeu de rythme livré : il ouvre ses propres fenêtres et dit quand il se ferme.
-  builtin: (module) => (module === 'rythme' ? { open: (closed) => rhythmGame.open(closed), close: () => rhythmGame.close() } : undefined),
+  builtin: (module) => (module === 'rythme' ? { open: (closed, options) => rhythmGame.open(closed, options), close: () => rhythmGame.close() } : undefined),
   downloads: library.downloads.manager,
   emulators: { browse: browseForEmulatorGames },
+  extraEmulators: (back) => [library.spikeEmulator(back)],
   log: (line) => console.log(line),
 });
 library.downloads.opener('jeux', () => openGames());
@@ -6200,10 +6204,12 @@ export function startFrontend(): void {
       return { buttons: current?.buttons, outputs: choose ? [] : volumeOutputIds(current?.audio) };
     },
     place: playfieldPlace,
+    reserved: buttonReserved,
     captureDir: process.env.CYBERPINBALL_CAPTURE,
     log: (line) => console.log(line),
   });
   nightButton = startNightButton({
+    reserved: buttonReserved,
     buttons: () => loadCabinet(loc.dataDir),
     press: () => {
       const on = nightMode?.toggle();
@@ -8055,6 +8061,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // Avec un autre VPX, ni position du DMD, ni réglages en partie, ni Vision 3D : ils écrivent les réglages du VPX de Cyber Pinball.
   let dmdScoreEnv: Record<string, string> = {};
   let dmdScoreSpot: DmdScoreSpot | undefined;
+  prepareScoreDirect(loc.dataDir, (line) => console.log(line));
   const configuration = otherVpx ? undefined : loadCabinet(loc.dataDir);
   if (configuration) {
     try {
@@ -8392,7 +8399,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
         },
       })
     : undefined;
-  // Variables de VPX : celles de la salle (casque), du rectangle du score (dmd-score.ts), sans que l'une écrase l'autre.
+  // Variables de VPX : celles de la salle (casque), du score et du PuP-Pack (dmd-score.ts), sans que l'une écrase l'autre.
   const gameEnv = { ...roomEnv, ...dmdScoreEnv };
   const vpxEnv = { ...(roomEnv || Object.keys(dmdScoreEnv).length ? { env: gameEnv } : {}), ...(vrGame?.tableIni ? { tableIni: vrGame.tableIni.file } : anaglyphGame ? { tableIni: anaglyphGame.file } : {}) };
   const classicTableIni = otherVpx && simulated === undefined ? prepareClassicPov(install.version, played.file, loc.dataDir) : undefined;
@@ -8475,7 +8482,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   };
   // DMD masqué pour cette table : sa fenêtre rangée hors des écrans avant même de paraître (in-game-menu.ts).
   // Table VPinSPA : un seul DMD, celui du contrôleur ; ScoreView et DMD virtuel de dmdext rangés.
-  if (configuration && simulated === undefined) inGameMenu.watchHiddenDmd({ pid: game.pid, table, cabinet: configuration, displays: observedDisplays(), dataDir: loc.dataDir, ...(cachedScript(table.file, loc.dataDir)?.spa && { spa: true }), ...(pupInDmdWindow(table, pupFacts(cachedScript(table.file, loc.dataDir))) && { pupInDmdWindow: true }) });
+  if (configuration && simulated === undefined) inGameMenu.watchHiddenDmd({ pid: game.pid, table, cabinet: configuration, displays: observedDisplays(), dataDir: loc.dataDir, ...(cachedScript(table.file, loc.dataDir)?.spa && { spa: true }), ...((dmdScoreSpot ? dmdScoreSpot.shown !== 'score' : pupInDmdWindow(table, pupFacts(cachedScript(table.file, loc.dataDir)))) && { pupInDmdWindow: true }) });
   // VPX en priorité au-dessus de la normale : la cadence tient sur une machine chargée (fluidite-partie.ts).
   if (simulated === undefined) tuneGameProcess(game.pid, (line) => console.log(line));
   if (launch) {

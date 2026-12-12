@@ -15,6 +15,11 @@
 //           réparation pupHidesDmd, doctor.ts ; les priorités d'une autre partie sont retirées avant elle,
 //           dmdplace.ts withoutScorePriorities, sinon elle les prendrait pour celles du joueur).
 //
+// Les quatre valeurs et la place du score se changent PENDANT la partie (retour d'essai du 12/12/2026 : il
+// fallait relancer la table pour voir chaque changement). VPX ne lit ses priorités qu'au lancement : avec un
+// plugin capable, elles sont donc posées quel que soit le réglage, et c'est le plugin qui montre l'un, l'autre ou les
+// deux, d'après un fichier que le menu en partie réécrit (scoreDirectText ; app/src/score-direct.ts).
+//
 // La place du score réglée par le joueur est gardée à part de celle de la fenêtre du DMD (dmdplace.ts, `scores`) : une
 // place de fenêtre, souvent d'avant le pack, tomberait n'importe où sur son image.
 //
@@ -92,12 +97,16 @@ export function resolveDmdScore(mode: DmdScoreMode, f: DmdScoreFacts): { effect:
   return { effect: both ? 'both' : 'asIs', automatic: true };
 }
 
-/** Priorités [ScoreView] du .ini de la table qui font dessiner le plugin devant PUP (il appelle PUP lui-même). */
+/**
+ * Priorités [ScoreView] du .ini de la table qui font passer le plugin en tête (VPX les borne à 100) et retirent PUP, que le
+ * plugin dessine lui-même. VPX ne les lit qu'au lancement : posées dans les trois cas, c'est le plugin qui change ce que la
+ * fenêtre montre pendant la partie (scoreDirectText).
+ */
 export const SCORE_ON_PUP_PRIORITIES: Readonly<Record<string, string>> = { 'Priority.CyberPinballDmd.Pup': '100', 'Priority.PUP': '-1' };
 
-/** Clés que Cyber Pinball pose dans [ScoreView] pour cet effet (rien en dehors de « PuP-Pack et score »). */
-export function scoreViewKeys(effect: DmdScoreEffect): Record<string, string> {
-  return effect === 'both' ? { ...SCORE_ON_PUP_PRIORITIES } : {};
+/** Clés que Cyber Pinball pose dans [ScoreView] : celles du plugin, dès qu'il tient la fenêtre dans cette partie (`plugin`). */
+export function scoreViewKeys(plugin: boolean): Record<string, string> {
+  return plugin ? { ...SCORE_ON_PUP_PRIORITIES } : {};
 }
 
 /** D'où vient le rectangle du score. */
@@ -162,6 +171,27 @@ export function scoreZoneInWindow(zone: ScreenZone, window: ScreenZone): ScreenZ
 
 /** Variable d'environnement de VPX qui porte le rectangle au plugin (pup-dmd.cpp). */
 export const SCORE_ENV = 'CYBERPINBALL_PUP_SCORE';
+/** Ce que la fenêtre montre au départ (ScoreShown). */
+export const SCORE_MODE_ENV = 'CYBERPINBALL_PUP_SCORE_MODE';
+/** Le fichier qui change l'un et l'autre pendant la partie. */
+export const SCORE_DIRECT_ENV = 'CYBERPINBALL_PUP_SCORE_DIRECT';
+export const SCORE_DIRECT_FILE = 'score-direct.txt';
+/** Le plugin pose ce fichier à côté en démarrant : il lira le réglage pendant la partie. */
+export const SCORE_DIRECT_READY_SUFFIX = '.pret';
+
+/** Ce que le plugin dessine dans la fenêtre du DMD : pack et score, pack seul, ou score seul. */
+export type ScoreShown = 'both' | 'pack' | 'score';
+
+/** Le réglage pendant la partie, tel que le plugin le lit (pup-score-geom.h, lireDirect) ; le pid : jamais celui d'une partie d'avant. */
+export function scoreDirectText(pid: number, shown: ScoreShown, rect: FrameRect): string {
+  return `pid ${pid}\nmode ${shown}\nzone ${scoreEnvValue(rect)}\n`;
+}
+
+/** Le plugin de cette partie (pid de VPX) s'est annoncé. */
+export function scoreDirectReady(text: string | undefined, pid: number): boolean {
+  const lines = (text ?? '').split(/\r?\n/);
+  return lines[0] === `pid ${pid}` && lines.includes('score');
+}
 
 /** « gauche,haut,droite,bas » en millièmes de la fenêtre. */
 export function scoreEnvValue(rect: FrameRect): string {
@@ -178,7 +208,10 @@ export function parseScoreEnv(value: string | undefined): FrameRect | undefined 
   return { x: l / 1000, y: tp / 1000, width: (r - l) / 1000, height: (b - tp) / 1000 };
 }
 
-/** Le plugin installé sait dessiner le score devant le pack : il porte le nom de la variable qu'il lit. */
+/**
+ * Le plugin installé sait dessiner le score devant le pack et en changer pendant la partie : il porte le nom de la variable
+ * du fichier en direct (en UTF-16 : il la lit par l'API large de Windows).
+ */
 export function pluginHasScoreOnPup(dllBytes: Buffer): boolean {
-  return dllBytes.includes(SCORE_ENV);
+  return dllBytes.includes(Buffer.from(SCORE_DIRECT_ENV, 'utf16le'));
 }

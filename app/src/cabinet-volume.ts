@@ -46,6 +46,7 @@ import { alive, dispose, overlay, raise, type Overlay } from './game-notice';
 import { joystickButtonsHeld, watchJoystickButtons } from './joystick-input';
 import { checkLayout } from './layout-check';
 import { isShown, OFFSCREEN } from './offscreen';
+import { createReservedButtons } from './boutons-reserves';
 
 /** Sondage des boutons : assez vif pour un appui bref, comme la combinaison des réglages en partie. */
 const POLL_MS = 25;
@@ -61,6 +62,8 @@ export interface CabinetVolumeOptions {
   config(): { buttons: CabinetButtons | undefined; outputs: string[] };
   /** Zone du plateau (pixels physiques) et sens de sa mise en page : où se pose la pastille. */
   place(): { zone: Rect; rotation: Rotation } | undefined;
+  /** Ce bouton sert à autre chose en ce moment (une partie de Diapason, le choix d'un bouton) : il ne règle pas le son. */
+  reserved?(code: string): boolean;
   /** Essais sans opérateur : captures de la pastille (CYBERPINBALL_CAPTURE). */
   captureDir?: string;
   log(line: string): void;
@@ -124,6 +127,7 @@ export function startCabinetVolume(opts: CabinetVolumeOptions): CabinetVolume {
   const windowHeld = new Set<string>();
   /** Touches multimédia vues enfoncées (Windows règle le son, la pastille suit). */
   const windowsHeld = new Set<string>();
+  const reserved = createReservedButtons((code) => opts.reserved?.(code) ?? false);
   let badge: Overlay | undefined;
   /** Dernier état de la pastille : celle qui finit de se charger montre le plus récent. */
   let latest: object | undefined;
@@ -158,7 +162,7 @@ export function startCabinetVolume(opts: CabinetVolumeOptions): CabinetVolume {
     }
     for (const [id, code] of codes) {
       const held = code.startsWith('SDLJoy_') ? joystick.has(code) : OFFSCREEN ? windowHeld.has(code) : keyboard.includes(windowsVk(code)!);
-      if (!held) continue;
+      if (!reserved.free(code, held)) continue;
       if (WINDOWS_VOLUME_KEYS.includes(code)) windows.add(code);
       else down.add(id);
     }

@@ -38,6 +38,7 @@ const PHYSICAL: Record<string, string[]> = {
     'Exit maintenu quitte le jeu et ramène la roue.',
     'Exit maintenu 1 s pour revenir ici',
     'Exit maintenu : abandonner · Exit : pause',
+    'Exit met le morceau en pause et l’abandonne : il garde ce rôle. Choisis un autre bouton.',
     'En jeu, tes boutons de navigation parcourent ses menus et reviennent en arrière ; Exit maintenu 1 s le ferme.',
     'Le site s’ouvre en plein écran dans Microsoft Edge et ton compte y reste connecté. Les boutons de la borne le pilotent, ton téléphone sert de pavé tactile et de clavier, Exit tenu le ferme.',
   ],

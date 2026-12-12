@@ -40,7 +40,13 @@ void rendreAnnexe(GetAncillaryRendererMsg* msg);
 /** Réglage PupDmd = 1. */
 bool actif();
 
-/** Le score de la table est dessiné par-dessus le pack (variable d'environnement CYBERPINBALL_PUP_SCORE, pup-score-geom.h). */
+/** Cyber Pinball règle ce que montre la fenêtre : pack, score, ou score par-dessus le pack (pup-score-geom.h). */
 bool scoreActif();
+
+/**
+ * La surface où le score est dessiné, pour une fenêtre de cette taille : le rectangle du score quand il est par-dessus le
+ * pack. VPX choisit la forme du score d'après elle, au premier dessin seulement : le suivi lui dit quand elle change.
+ */
+void tailleScore(int& largeur, int& hauteur);
 
 } // namespace cyberpinball::pupdmd

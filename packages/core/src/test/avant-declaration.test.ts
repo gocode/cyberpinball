@@ -25,6 +25,8 @@ import { fakeMenuTarget } from './doublures';
  * une partie), jamais pendant l'initialisation.
  */
 const REVIEWED = new Set([
+  // Boutons de Diapason (12/12/2026) : lu à l'appui d'un bouton de volume ou de mode nuit, que seul startFrontend écoute, après l'initialisation.
+  'gamesMenu',
   // Profils locaux (08/12/2026) : lu au « Retour » du contrôle parental, un geste après l'initialisation.
   'profileScreens',
   // Profils : droits (09/12/2026) : lus dans des fermetures (PIN du profil principal, gestion), appelées après l'initialisation.
