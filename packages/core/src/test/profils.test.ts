@@ -103,7 +103,7 @@ test('interrupteur éteint : les services sont les instances mêmes et rien ne c
   const dataDir = temp('eteint');
   addSecond(dataDir);
   const files = fs.readdirSync(dataDir);
-  const player = players.createPlayerServices({ dataDir, phase: () => 'menu', env: {} });
+  const player = players.createPlayerServices({ dataDir, phase: () => 'menu', env: { [PROFILES_ENV]: '0' } });
   const instance = { stop: () => assert.fail('arrêté') };
   assert.equal(player.service('essai', () => instance, { dispose: (s) => s.stop() }), instance);
   assert.deepEqual(await player.switchProfile('banc'), { ok: false, reason: 'disabled' });

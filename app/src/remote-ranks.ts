@@ -14,7 +14,7 @@
 
 import * as path from 'node:path';
 import { isAvatarFileName, mediaPathFromUrl, REMOTE_ENTRIES_MAX, RANKING_SCOPES, t, type AvatarView, type RankingScope, type ScorePeriod, type TableEntry } from '@cyberpinball/core';
-import { familyScoreboardView, rankingScoreboardView, scoreboardView, type FamilyBoard, type ScoreboardLineView, type ScoreboardView } from './scoreboard-menu';
+import { familyNow, familyScoreboardView, rankingScoreboardView, scoreboardView, type FamilyBoard, type ScoreboardLineView, type ScoreboardView } from './scoreboard-menu';
 import type { RemoteImages } from './remote-images';
 import type { RemoteAllTables } from './rankings-menu';
 import type { PlayerStatus, RankingView } from './table-rankings';
@@ -158,9 +158,9 @@ export function createRemoteRanks(host: RemoteRanksHost): RemoteRanks {
         if (!seen.has(k)) seen.set(k, host.rankings(table, s, p));
         return seen.get(k)!;
       };
-      const family = host.family;
+      const family = familyNow(host.family);
       const cabinet = () => (family ? familyScoreboardView((p) => family.scores(table, p), family.active(), period, now) : scoreboardView((p) => host.scores(table, p), period, now));
-      const shown = scope === 'cabinet' ? cabinet() : rankingScoreboardView((p) => view(scope, p), scope, period, now);
+      const shown = scope === 'cabinet' ? cabinet() : rankingScoreboardView((p) => view(scope, p), scope, period, now, Boolean(family));
       const board: RanksBoard = {
         table: { title: table.title, ...(tableDetail(table) ? { detail: tableDetail(table) } : {}) },
         scopes: (shown.scopes ?? []).map(({ scope: s, label, current }) => {

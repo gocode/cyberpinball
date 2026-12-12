@@ -5,7 +5,7 @@
 //
 // Sans electron à l'exécution : les tests du cœur chargent ce module avec un tableau d'essai.
 
-import { formatTime, countryName, flagSrc, NO_COUNTRY_FLAG, formatNumber, language, profilesEnabled, RANKING_SCOPES, SCORE_PERIODS, t, tn, type AvatarView, type BoardLine, type RankingScope, type ScorePeriod, type TableEntry } from '@cyberpinball/core';
+import { formatTime, countryName, flagSrc, NO_COUNTRY_FLAG, formatNumber, language, RANKING_SCOPES, SCORE_PERIODS, t, tn, type AvatarView, type BoardLine, type RankingScope, type ScorePeriod, type TableEntry } from '@cyberpinball/core';
 import type { FamilyLine } from './profiles-bridge';
 import { profileName, profileTypeLabel } from './profile-picker';
 import type { PlayerStatus, RankingView, RankingViewLine } from './table-rankings';
@@ -143,7 +143,12 @@ export interface FamilyBoard {
   scores(table: TableEntry, period: ScorePeriod): FamilyLine[];
   /** Le profil qui joue. */
   active(): string;
+  /** La borne a plusieurs profils ; un seul : le tableau reste « Cette borne », avec tous ses scores. */
+  several(): boolean;
 }
+
+/** « La famille » à montrer maintenant : undefined sans les profils, ou tant que la borne n'en a qu'un. */
+export const familyNow = (family: FamilyBoard | undefined): FamilyBoard | undefined => (family?.several() ? family : undefined);
 
 /**
  * « La famille » (profils locaux) à la place de « Cette borne » : le meilleur score de chaque joueur de
@@ -161,7 +166,7 @@ export function familyScoreboardView(family: (period: ScorePeriod) => FamilyLine
     ...(rank === 1 ? { first: true } : {}),
     ...(profile.id === active ? { mine: true } : {}),
   }));
-  const base = { scopes: scopeTabs('cabinet'), tabs, lines };
+  const base = { scopes: scopeTabs('cabinet', true), tabs, lines };
   if (lines.length) return base;
   const empty =
     period === 'all'
@@ -170,9 +175,9 @@ export function familyScoreboardView(family: (period: ScorePeriod) => FamilyLine
   return { ...base, empty };
 }
 
-/** Le libellé d'un onglet de portée du tableau d'une table : « La famille » avec les profils locaux. */
-export function scopeTabLabel(scope: RankingScope): string {
-  return scope === 'cabinet' && profilesEnabled() ? t('La famille') : scopeLabel(scope);
+/** Le libellé d'un onglet de portée du tableau d'une table : « La famille » quand la borne a plusieurs profils (familyNow). */
+export function scopeTabLabel(scope: RankingScope, family = false): string {
+  return scope === 'cabinet' && family ? t('La famille') : scopeLabel(scope);
 }
 
 /** Libellé d'une portée. */
@@ -193,8 +198,8 @@ export function scopeLabel(scope: RankingScope): string {
  * Les quatre portées en onglets, au-dessus des périodes : leurs actions viennent d'abord, celles
  * des périodes ensuite. L'ordre des choix suit l'ordre de lecture, de haut en bas (13/11/2026).
  */
-export function scopeTabs(scope: RankingScope): NonNullable<ScoreboardView['scopes']> {
-  return RANKING_SCOPES.map((s, i) => ({ scope: s, label: scopeTabLabel(s), current: s === scope, action: i }));
+export function scopeTabs(scope: RankingScope, family = false): NonNullable<ScoreboardView['scopes']> {
+  return RANKING_SCOPES.map((s, i) => ({ scope: s, label: scopeTabLabel(s, family), current: s === scope, action: i }));
 }
 
 /** Le pays d'une ligne : code, nom et drapeau. */
@@ -220,15 +225,15 @@ function rankingLineView(line: RankingViewLine, now: Date, apart: boolean): Scor
   };
 }
 
-/** Un classement en réseau (amis, pays, monde), avec ses périodes ; `views` donne celui de chaque période. */
-export function rankingScoreboardView(views: (period: ScorePeriod) => RankingView, scope: Exclude<RankingScope, 'cabinet'>, period: ScorePeriod, now = new Date()): ScoreboardView {
+/** Un classement en réseau (amis, pays, monde), avec ses périodes ; `views` donne celui de chaque période, `family` nomme l'onglet de la borne. */
+export function rankingScoreboardView(views: (period: ScorePeriod) => RankingView, scope: Exclude<RankingScope, 'cabinet'>, period: ScorePeriod, now = new Date(), family = false): ScoreboardView {
   const view = views(period);
   const tabs = SCORE_PERIODS.map((p, i) => {
     const action = RANKING_SCOPES.length + i;
     const v = p === period ? view : views(p);
     return { period: p, label: periodLabel(p), count: v.unavailable ? '—' : tn(v.players, '{n} joueur', '{n} joueurs'), current: p === period, action };
   });
-  const base = { scopes: scopeTabs(scope), tabs };
+  const base = { scopes: scopeTabs(scope, family), tabs };
   if (view.unavailable) return { ...base, lines: [], empty: { title: t('Classement indisponible'), detail: view.unavailable } };
   const position = positionText(view, scope, period);
   // Ma ligne en fin de tableau, au-delà des premières places : à part.

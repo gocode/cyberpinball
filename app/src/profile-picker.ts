@@ -97,6 +97,12 @@ export function createProfilePicker(host: ProfilePickerHost) {
     return true;
   }
 
+  /**
+   * Retour referme « Qui joue ? » sans rien choisir. En mode invité, toujours : on revient à la roue, verrouillée. Sinon, seulement
+   * s'il a été ouvert à la demande : sans réponse au démarrage, le dernier joueur ne passe pas.
+   */
+  const cancellable = () => manual && (host.guest() || !profiles()!.ask);
+
   function done(keepGuest = false): void {
     if (!keepGuest && host.guest()) host.endGuest();
     manual = false;
@@ -175,7 +181,7 @@ export function createProfilePicker(host: ProfilePickerHost) {
       hints: [
         [t('Flippers : choisir')],
         [tile.kind === 'profile' ? t('Valider : jouer avec {name}', { name: tile.name }) : t('Valider : choisir'), host.keys().confirm[0]],
-        [manual && !profiles()!.ask ? t('Retour : annuler') : t('Retour : éteindre ou quitter'), host.keys().exit[0]],
+        [cancellable() ? t('Retour : annuler') : t('Retour : éteindre ou quitter'), host.keys().exit[0]],
       ],
     };
   }
@@ -207,7 +213,8 @@ export function createProfilePicker(host: ProfilePickerHost) {
       } else if (!repeated && keys.confirm.includes(code)) choose(tiles()[index]!);
       else if (!repeated && keys.exit.includes(code)) {
         // Sans réponse à « Qui joue ? », le dernier joueur ne passe pas : on ne peut qu'éteindre ou quitter.
-        if (manual && !profiles()!.ask) done();
+        // Annuler ne choisit personne : le mode invité reste (il s'arrêtait, et Retour deux fois contournait le PIN ; 12/12/2026).
+        if (cancellable()) done(true);
         else host.quitMenu();
       }
       host.changed();

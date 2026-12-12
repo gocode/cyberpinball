@@ -253,7 +253,7 @@ export const SYSTEM_GROUPS: Readonly<Record<SystemGroupId, SystemGroup>> = {
     get detail() {
       return profilesEnabled() ? t('Borne dédiée, lancement au démarrage, relance par Start') : t('Borne dédiée, lancement au démarrage, relance par Start, mode invité');
     },
-    // Avec les profils, « Mode invité » vit dans « Profils et contrôle parental » (profile-admin-menu.ts).
+    // Avec les profils, « Mode invité » vit dans « Profils de la borne » (profile-admin-menu.ts ; systemHostOf).
     get entries(): SystemItemId[] {
       return profilesEnabled() ? ['dedicated', 'startup', 'start-relaunch'] : ['dedicated', 'startup', 'start-relaunch', 'guest-mode'];
     },
@@ -501,8 +501,18 @@ export function systemEntry(id: SystemEntryId): SystemEntry {
   return isSystemGroup(id) ? SYSTEM_GROUPS[id] : SYSTEM_ITEMS[id];
 }
 
+/**
+ * L'entrée dont l'écran contient celle-ci, quand aucune rubrique ne la montre : « Mode invité » vit dans « Profils de la
+ * borne ». Sans ce lien, la recherche ne le trouverait plus.
+ */
+export function systemHostOf(id: SystemEntryId): SystemItemId | undefined {
+  return id === 'guest-mode' && profilesEnabled() ? 'profils-borne' : undefined;
+}
+
 /** Rubriques à parcourir pour atteindre une entrée, la racine exclue ([] pour une entrée de la racine) ; undefined si l'arbre ne la contient pas. */
 export function systemPathOf(id: SystemEntryId): SystemGroupId[] | undefined {
+  const host = systemHostOf(id);
+  if (host) return systemPathOf(host);
   const walk = (group: SystemGroupId, trail: SystemGroupId[]): SystemGroupId[] | undefined => {
     for (const entry of SYSTEM_GROUPS[group].entries) {
       if (entry === id) return [...trail, group];

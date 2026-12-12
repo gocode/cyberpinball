@@ -525,7 +525,7 @@ Code: [packages/core/src/collections.ts](../../packages/core/src/collections.ts)
   The active collection is kept from one start to the next (`<data>\collections.json`); "Table au démarrage" picks the table in it.
 - **Favourites**: "Ajouter aux favoris" (Add to favourites, or "Retirer des favoris") on a table's page; a filled white star sits before the title, on the wheel as on the page (never green; its place is kept outside favourites, the title doesn't move).
   It is the `User.Favorite` field of the `.info` (1 or 0), the one other frontends write: a table taken over from another installation keeps its favourite, even when the table here already has its statistics (`mergeFavorite`, tableimport.ts).
-- **Guest mode**: its screen (Menu système > Ma borne > Démarrage et accès > Mode invité) offers "Tables proposées" (Tables offered): all (MagnaSave stays free), or a non-empty collection (Confirm: next choice).
+- **Guest mode**: its screen (Menu système > Communauté > Profils de la borne > Mode invité) offers "Tables proposées" (Tables offered): all (MagnaSave stays free), or a non-empty collection (Confirm: next choice).
   Restricted, the locked menu only shows that one: the padlock replaces the marker's icon, the help no longer mentions MagnaSave, and a MagnaSave press only shows the "Verrouillé" hint (door `menu.collection-locked`).
   The choice is kept with guest mode (`<data>\mode-invite.json`, field `collection`); on unlocking, the previous collection comes back.
   Adding or removing a favourite is closed to guests (`sheet.favorite`).

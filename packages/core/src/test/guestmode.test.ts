@@ -17,7 +17,7 @@ import * as path from 'node:path';
 import { mock, test } from 'node:test';
 import { DEFAULT_BUTTONS, joystickCode } from '../buttons';
 import { GUEST_DOORS, GUEST_UNLOCK_MS, GuestMode, guestUnlockHands, guestUnlockSlots, loadGuestMode, openGuestDoors, type GuestDoor } from '../guestmode';
-import { SYSTEM_GROUPS } from '../systemmenu';
+import { SYSTEM_GROUPS, systemHostOf, systemPathOf } from '../systemmenu';
 import { REPO_ROOT } from './i18n-scan';
 import { frontendSource } from './frontend-source';
 
@@ -91,7 +91,7 @@ test('mode invité : chaque message du menu dit la porte de son action', () => {
  * passe par une porte, soit elle n'est atteignable que derrière une porte fermée.
  */
 const INPUT_SOURCES: Record<string, { count: number; why: string }> = {
-  'frontend.ts': { count: 14, why: 'les canaux « profiles:… » (profiles-bridge.ts) n’existent qu’avec l’interrupteur CYBERPINBALL_PROFILS, et tout sauf la lecture de l’état est ignoré en mode invité ; le menu : handleKey, handleKeyUp, le canal « action » et les raccourcis globaux (dont Échap pendant une partie dans le casque, et l’arrêt d’une partie de Pinball FX) passent par les droits du joueur (rights.peut, qui passe par GuestMode pour l’invité et l’enfant) ; le canal « jukebox » ne porte que des mesures de la fenêtre du clip (temps, fin, niveaux du son, place du clip), aucun geste ; le canal « screen-pace » ne porte que le relevé de fluidité de l’écran des tables (cadence-ecran.js), écrit au journal, aucun geste ; le canal « menu-audio-sink » ne porte que la sortie où le rendu vient de poser le son du menu (menu-audio.js), écrite au journal, aucun geste ; la fenêtre de Root Access (le jeu caché) ne prend les boutons du joystick que pour les retirer à la roue, sans rien en faire : le jeu ne change aucun réglage et ne lance rien, permis à l’invité' },
+  'frontend.ts': { count: 14, why: 'les canaux « profiles:… » (profiles-bridge.ts) n’existent pas quand CYBERPINBALL_PROFILS=0 éteint les profils, et tout sauf la lecture de l’état est ignoré en mode invité ; le menu : handleKey, handleKeyUp, le canal « action » et les raccourcis globaux (dont Échap pendant une partie dans le casque, et l’arrêt d’une partie de Pinball FX) passent par les droits du joueur (rights.peut, qui passe par GuestMode pour l’invité et l’enfant) ; le canal « jukebox » ne porte que des mesures de la fenêtre du clip (temps, fin, niveaux du son, place du clip), aucun geste ; le canal « screen-pace » ne porte que le relevé de fluidité de l’écran des tables (cadence-ecran.js), écrit au journal, aucun geste ; le canal « menu-audio-sink » ne porte que la sortie où le rendu vient de poser le son du menu (menu-audio.js), écrite au journal, aucun geste ; la fenêtre de Root Access (le jeu caché) ne prend les boutons du joystick que pour les retirer à la roue, sans rien en faire : le jeu ne change aucun réglage et ne lance rien, permis à l’invité' },
   'debogage.ts': { count: 2, why: 'canaux « debug-pace » et « debug-media » : cadence et temps de chargement comptés par les fenêtres du front-end (debogage-cadence.js), bornés et relus, aucun geste ; sans effet tant que le mode débogage est éteint' },
   'key-input.ts': { count: 2, why: 'touches des fenêtres inscrites par onKeyInput (menu, assistant), remises à leur traitement ; la page demande seulement si un appui a été traité' },
   'frontend-gate.ts': { count: 2, why: 'au démarrage, un autre menu de borne ouvert : attendre ou continuer, rien n’est modifié' },
@@ -140,8 +140,11 @@ test('mode invité : le téléphone (télécommande) passe par les mêmes portes
   assert.ok(SYSTEM_GROUPS.borne.entries.includes('phone-remote'));
 });
 
-test('mode invité : l’entrée est dans Ma borne > Démarrage et accès', () => {
-  assert.ok(SYSTEM_GROUPS.demarrage.entries.includes('guest-mode'));
+test('mode invité : l’entrée est dans Communauté > Profils de la borne, qui en donne le chemin (recherche)', () => {
+  assert.ok(!SYSTEM_GROUPS.demarrage.entries.includes('guest-mode'));
+  assert.equal(systemHostOf('guest-mode'), 'profils-borne');
+  assert.deepEqual(systemPathOf('guest-mode'), systemPathOf('profils-borne'));
+  assert.deepEqual(systemPathOf('guest-mode'), ['amis']);
   assert.ok(SYSTEM_GROUPS.borne.entries.includes('demarrage'));
 });
 

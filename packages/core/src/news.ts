@@ -72,6 +72,24 @@ export interface NewsItem {
 /** Les nouveautés, la plus récente d'abord. */
 export const NEWS: readonly NewsItem[] = [
   {
+    // Les profils de la borne, allumés pour tous (11/12/2026) : « L’Arène » (0.2.3) sort de la liste pour la
+    // garder à 24. Date commune aux nouveautés de la 0.2.7, à poser au jour de la version finale.
+    id: 'profils',
+    date: '2026-12-10',
+    version: '0.2.7',
+    get title() { return t('Chacun son profil sur la borne'); },
+    get detail() { return t('À plusieurs sur la même borne : chacun garde ses scores, ses favoris et son niveau.'); },
+    get more() {
+      return [
+        t('Tout ce que tu as déjà (scores, niveau, favoris, compte en ligne, amis) est dans le profil principal : rien à refaire. Seul à jouer, tu retrouves ta borne comme avant.'),
+        t('Ajoute un adulte ou un enfant : « Qui joue ? » s’affiche alors au démarrage, et le tableau des scores montre « La famille ». Un adulte peut avoir son code PIN ; pour un enfant, tu choisis les tables.'),
+        t('Un profil ajouté peut aussi avoir sa propre identité en ligne.'),
+      ];
+    },
+    get where() { return t('Menu système › Communauté › Profils de la borne'); },
+    reach: { kind: 'system', id: 'profils-borne' },
+  },
+  {
     // Le Catalogue des créateurs, annoncé en pré-ouverture (10/12/2026) : « Les tables du jour » (0.2.3)
     // sort de la liste pour la garder à 24.
     id: 'catalogue-createurs',
@@ -479,23 +497,6 @@ export const NEWS: readonly NewsItem[] = [
     get where() { return t('Menu système › Ma borne › Réalité virtuelle et vision 3D › Lunettes 3D'); },
     reach: { kind: 'system', id: 'anaglyph' },
     beta: true,
-  },
-  {
-    // Le médaillon Arène (21/11/2026, planche « Engagement ») ; « Les règles de chaque table » (0.1.8)
-    // sort de la liste pour la garder à 24. Date à poser au jour de la version finale.
-    id: 'arene',
-    date: '2026-11-22',
-    version: '0.2.3',
-    get title() { return t('L’Arène'); },
-    get detail() { return t('Un médaillon pour se mesurer aux autres : parties ouvertes, places à reprendre, ton niveau.'); },
-    get more() {
-      return [
-        t('Dans la roue, à côté de la Communauté. Son affiche fait tourner tes records et les places qu’on vient de te prendre ; Valider ouvre l’Arène, ses onglets se changent aux MagnaSave.'),
-        t('En tête, ton niveau et le plus pressant (une place à reprendre, une partie qui t’attend), puis le classement mondial. Une partie que tu ouvres et que d’autres rejoignent rapporte des XP, une fois par groupe.'),
-      ];
-    },
-    get where() { return t('Roue › Arène'); },
-    reach: { kind: 'arena' },
   },
 ];
 

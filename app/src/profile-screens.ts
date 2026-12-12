@@ -1,8 +1,8 @@
 // Les écrans des profils locaux, réunis : « Qui joue ? » (profile-picker.ts), la saisie d'un PIN
 // (pin-entry.ts) et la gestion (profile-admin-menu.ts). frontend.ts n'y fait que ses branchements.
-// Interrupteur éteint (pont sans vue) : rien ne s'affiche, aucune touche n'est prise, aucun menu ne change.
+// Profils éteints (pont sans vue) : rien ne s'affiche, aucune touche n'est prise, aucun menu ne change.
 
-import { t, type AvatarView, type CreateMode } from '@cyberpinball/core';
+import { MAIN_PROFILE_ID, t, type AvatarView, type CreateMode, type GuestExit } from '@cyberpinball/core';
 import { createPinEntry, type PinKeys, type PinRequest } from './pin-entry';
 import { createProfileAdminMenu, type ProfileAdminHost } from './profile-admin-menu';
 import { createProfilePicker, profileName } from './profile-picker';
@@ -80,7 +80,7 @@ export function createProfileScreens(host: ProfileScreensHost) {
   });
 
   return {
-    /** Menu système : les entrées des profils, interrupteur allumé seulement. */
+    /** Menu système : les entrées des profils, sauf profils éteints. */
     install(): void {
       if (!host.enabled) return;
       // Communauté, près de « Mon profil » : créer, modifier, mettre en ligne et changer de profil (retour d'essai, 10/12/2026).
@@ -171,6 +171,11 @@ export function createProfileScreens(host: ProfileScreensHost) {
     available(): boolean {
       return host.enabled && host.guest.active && Boolean(bridge.view());
     },
+    /** Comment sortir du mode invité : par « Qui joue ? », où le profil principal demande son PIN s'il en a un ; undefined, profils éteints. */
+    guestExit(): GuestExit | undefined {
+      const view = host.enabled ? bridge.view() : undefined;
+      return view && { pin: Boolean(view.list.find((p) => p.id === MAIN_PROFILE_ID)?.hasPin) };
+    },
     openFromGuest(): boolean {
       if (!host.enabled || !host.guest.active || !bridge.view()) return false;
       picker.open();
@@ -179,7 +184,10 @@ export function createProfileScreens(host: ProfileScreensHost) {
     /** Une touche : true si « Qui joue ? » la prend. */
     key: (code: string, repeated: boolean) => picker.key(code, repeated),
     channels: (host.enabled ? { 'profiles:pick': (at: unknown) => picker.pick(at) } : {}) as ProfilesBridge['channels'],
-    /** La carte du joueur du coin d'état : celle du profil qui joue, et elle mène à « Qui joue ? ». */
+    /**
+     * La carte du joueur du coin d'état : celle du profil qui joue, et elle mène à « Qui joue ? » dès le deuxième profil.
+     * Avec un seul, personne d'autre à choisir : elle ouvre son niveau, comme avant les profils.
+     */
     card<T extends { name: string; avatar: AvatarView; title: string; guest?: true }>(base: T): T & { who?: true } {
       const view = bridge.view();
       const active = view?.list.find((p) => p.id === view.active);
@@ -187,7 +195,8 @@ export function createProfileScreens(host: ProfileScreensHost) {
       if (base.guest) return view ? { ...base, title: t('Changer de joueur'), who: true } : base;
       if (!active) return base;
       const level = (base.avatar as { level?: number }).level;
-      return { ...base, name: profileName(active), avatar: { ...active.avatar, ...(level ? { level } : {}) }, title: t('Changer de joueur'), who: true };
+      const own = { ...base, name: profileName(active), avatar: { ...active.avatar, ...(level ? { level } : {}) } };
+      return view!.list.length > 1 ? { ...own, title: t('Changer de joueur'), who: true } : own;
     },
   };
 }

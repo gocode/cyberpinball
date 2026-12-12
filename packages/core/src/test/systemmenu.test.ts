@@ -18,6 +18,7 @@ import {
   SYSTEM_ROOT_ENTRIES,
   SYSTEM_ROOT_ITEMS,
   systemEntry,
+  systemHostOf,
   systemPathOf,
   type SystemEntryId,
   type SystemGroupId,
@@ -53,7 +54,13 @@ test('menu système : chaque entrée est rangée une fois, à la racine ou sous 
       seen.set(id, group);
     }
   }
-  for (const id of SYSTEM_ITEM_IDS) assert.ok(seen.has(id), `« ${id} » n'est rangée nulle part`);
+  // Une entrée qui vit dans l'écran d'une autre (« Mode invité » dans « Profils de la borne ») : c'est l'autre qui est rangée.
+  for (const id of SYSTEM_ITEM_IDS) {
+    const host = systemHostOf(id);
+    assert.ok(seen.has(host ?? id), `« ${id} » n'est rangée nulle part`);
+    assert.ok(!host || !seen.has(id), `« ${id} » est rangée deux fois`);
+    assert.ok(systemPathOf(id), `« ${id} » n'a pas de chemin : la recherche ne la trouverait pas`);
+  }
   for (const group of SYSTEM_GROUP_IDS) assert.ok(systemPathOf(group), `« ${group} » n'est accessible depuis aucune rubrique`);
 });
 

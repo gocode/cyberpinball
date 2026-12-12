@@ -44,7 +44,6 @@ export const messages: Record<string, string> = {
   // app/src/arena-menu.ts
   ARÈNE: 'ARENA',
   Arène: 'Arena',
-  'L’Arène': 'The Arena',
   'Battre les autres, battre son record': 'Beat the others, beat your record',
   'Niv. {n}': 'Lvl {n}',
   'Niv. {n} · {tier}': 'Lvl {n} · {tier}',
@@ -117,12 +116,6 @@ export const messages: Record<string, string> = {
   'Flippers : choisir · Valider : confirmer · Retour : sortir du bloc': 'Flippers: choose · Confirm: select · Back: leave the block',
   'Flippers : choisir un bloc · Valider : y entrer · Retour : à la roue': 'Flippers: choose a block · Confirm: enter it · Back: to the wheel',
   // app/src/wheel-settings.ts
-  // packages/core/src/news.ts
-  'Un médaillon pour se mesurer aux autres : parties ouvertes, places à reprendre, ton niveau.': 'A medallion to measure yourself against others: open games, places to win back, your level.',
-  'Dans la roue, à côté de la Communauté. Son affiche fait tourner tes records et les places qu’on vient de te prendre ; Valider ouvre l’Arène, ses onglets se changent aux MagnaSave.': 'On the wheel, next to Community. Its poster turns through your records and the places just taken from you; Confirm opens the Arena, and the MagnaSave buttons switch its tabs.',
-  'Roue › Arène': 'Wheel › Arena',
-  'En tête, ton niveau et le plus pressant (une place à reprendre, une partie qui t’attend), puis le classement mondial. Une partie que tu ouvres et que d’autres rejoignent rapporte des XP, une fois par groupe.':
-    'On top, your level and what is most pressing (a place to win back, a game waiting for you), then the world ranking. A game you open that others join brings XP, once per group.',
   // Le classement mondial sur l'Accueil, et l'XP de la partie rejointe (22/11/2026)
   'Retour : Arène': 'Back: Arena',
   // Onglets en liste, onglet Scores (22/11/2026)

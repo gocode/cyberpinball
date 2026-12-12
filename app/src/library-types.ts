@@ -151,7 +151,7 @@ export interface LibraryHost {
   tableSocial?(table: TableEntry, back: () => void): SheetSocial | undefined;
   /** « Tableau des scores » (table-scores.ts) : le tableau d'une période. */
   scores?(table: TableEntry, period: ScorePeriod): TableBoard;
-  /** « La famille » : les meilleurs scores des profils locaux et le profil qui joue ; absent sans les profils. */
+  /** « La famille » : les meilleurs scores des profils locaux et le profil qui joue ; absent sans les profils, montrée dès le deuxième (familyNow). */
   family?: FamilyBoard;
   /** Classements en réseau d'une table (table-rankings.ts) : amis, pays, monde. */
   rankings?(table: TableEntry, scope: Exclude<RankingScope, 'cabinet'>, period: ScorePeriod): RankingView;

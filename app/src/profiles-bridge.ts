@@ -1,5 +1,5 @@
 // Ce que les écrans des profils lisent et demandent : l'état diffusé aux fenêtres (`profiles`) et les
-// IPC « profiles:… ». Interrupteur CYBERPINBALL_PROFILS éteint : ni état ni IPC. Sans Electron : les
+// IPC « profiles:… ». Profils éteints (CYBERPINBALL_PROFILS=0) : ni état ni IPC. Sans Electron : les
 // canaux sont posés par le « handle » de l'appelant.
 
 import * as fs from 'node:fs';
@@ -118,7 +118,7 @@ export interface ProfilesBridgeHost {
 }
 
 export interface ProfilesBridge {
-  /** Le champ `profiles` de l'état des fenêtres ; undefined : interrupteur éteint. */
+  /** Le champ `profiles` de l'état des fenêtres ; undefined : profils éteints. */
   view(): ProfilesView | undefined;
   /** Le mode attente vient de finir. */
   attractLeft(): void;
@@ -139,11 +139,12 @@ export function stopPlayback(playing: { attract(): void; library(): void; jukebo
   playing.jukebox.close();
 }
 
-/** Le pseudo et l'avatar en ligne du principal : sa tuile les prend tant qu'il n'a rien choisi. */
-function mainIdentity(dataDir: string): { name: string; file?: string } {
+/** Le pseudo, l'avatar et la teinte en ligne du principal : sa tuile les prend tant qu'il n'a rien choisi. */
+function mainIdentity(dataDir: string): { name: string; file?: string; hue?: number } {
   try {
-    const raw = JSON.parse(fs.readFileSync(path.join(dataDir, 'social.json'), 'utf8')) as { name?: unknown; avatar?: unknown };
-    return { name: typeof raw.name === 'string' ? raw.name : '', ...(isAvatarFileName(raw.avatar) ? { file: avatarPath(dataDir, raw.avatar) } : {}) };
+    const raw = JSON.parse(fs.readFileSync(path.join(dataDir, 'social.json'), 'utf8')) as { name?: unknown; avatar?: unknown; key?: { publicKey?: unknown } };
+    const key = raw.key?.publicKey;
+    return { name: typeof raw.name === 'string' ? raw.name : '', ...(typeof key === 'string' ? { hue: avatarHue(key) } : {}), ...(isAvatarFileName(raw.avatar) ? { file: avatarPath(dataDir, raw.avatar) } : {}) };
   } catch {
     return { name: '' };
   }
@@ -160,9 +161,12 @@ function familyLines(dataDir: string, table: string, period: ScorePeriod): Famil
   return familyScores(dataDir, table, period, new Date(), profilesNow(dataDir)).map(({ profile, ...line }) => ({ profile: profileCard(dataDir, profile), ...line }));
 }
 
-/** « La famille » du tableau des scores (scoreboard-menu.ts). */
+/**
+ * « La famille » du tableau des scores (scoreboard-menu.ts), dès le deuxième profil. Avec le seul profil principal, le
+ * tableau reste « Cette borne », avec les scores de tous ceux qui ont joué : une mise à jour n'en cache aucun.
+ */
 export function familyBoard(dataDir: string, active: () => string) {
-  return { scores: (table: { id: string }, period: ScorePeriod) => familyLines(dataDir, table.id, period), active };
+  return { scores: (table: { id: string }, period: ScorePeriod) => familyLines(dataDir, table.id, period), active, several: () => profilesNow(dataDir).length > 1 };
 }
 
 export function profileCard(dataDir: string, profile: PlayerProfile, masterHasPin?: boolean): ProfileCard {
@@ -177,7 +181,7 @@ export function profileCard(dataDir: string, profile: PlayerProfile, masterHasPi
     ...(profile.initiales ? { initiales: profile.initiales } : {}),
     // Le PIN du profil principal est celui du contrôle parental, pas un champ du profil.
     hasPin: profile.id === MAIN_PROFILE_ID && masterHasPin !== undefined ? masterHasPin : Boolean(profile.pin),
-    avatar: { ...(file ? { src: mediaUrl(file) } : {}), initials: avatarInitials(nom), hue: hue ?? avatarHue(profile.id) },
+    avatar: { ...(file ? { src: mediaUrl(file) } : {}), initials: avatarInitials(nom), hue: hue ?? online?.hue ?? avatarHue(profile.id) },
     online: profileOnline(profile),
     identity: profileIdentity(profile),
     permits: profilePermits(profile),

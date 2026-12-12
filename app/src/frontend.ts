@@ -289,6 +289,7 @@ import {
   SHORTCUTS,
   GuestMode,
   type GuestDoor,
+  type GuestExit,
   cachedFrame,
   frameCacheFile,
   liveDmdArea,
@@ -1004,8 +1005,8 @@ let romFirstBoot: RomFirstBoot | undefined;
 let headsetMedias: MenuMedias | undefined;
 /** Guet des dossiers des tables et des médias : tout changement se voit aussitôt sur chaque écran. */
 let mediaWatch: MediaWatch | undefined;
-// Le joueur actif (profiles.ts) : ses services se reconstruisent quand il change. Sans l'interrupteur
-// des profils, il n'y a que le principal et chaque service est l'instance elle-même.
+// Le joueur actif (profiles.ts) : ses services se reconstruisent quand il change. Profils éteints
+// (CYBERPINBALL_PROFILS=0), il n'y a que le principal et chaque service est l'instance elle-même.
 const player = createPlayerServices({
   dataDir: loc.dataDir,
   phase: () => state.phase,
@@ -1045,7 +1046,7 @@ const profilesBridge = createProfilesBridge({
 });
 /** Les stats de jeu du joueur actif ; undefined : le principal, qui garde les .info (profile-stats.ts). */
 const statsDir = (): string | undefined => (player.profile().id === MAIN_PROFILE_ID ? undefined : player.dir());
-/** « La famille » au tableau des scores, avec les profils locaux seulement. */
+/** « La famille » au tableau des scores, dès le deuxième profil ; avec un seul, « Cette borne » et tous ses scores. */
 // registre-donnees : ignoré — lit tous les profils depuis la borne, jamais un fichier du seul joueur actif.
 const familyScoreboard = player.enabled ? familyBoard(loc.dataDir, () => player.profile().id) : undefined;
 let mediaSettings!: MenuMediaSettings;
@@ -1556,6 +1557,8 @@ const guest = new GuestMode({
   buttons: () => buttons,
   onChange: parentalGuestChanged,
   onUnlock: () => console.log('Mode invité : déverrouillé par la combinaison des boutons.'),
+  // Profils allumés : le rappel dit la sortie par « Qui joue ? » (Retour), pas la combinaison.
+  exitByProfile: (): GuestExit | undefined => profileScreens.guestExit(),
   // Un profil Enfant joue avec les limites du mode invité (profile-rights.ts).
   profileRestricted: () => player.enabled && ['enfant', 'invite'].includes(player.profile().type),
 });
@@ -3995,9 +3998,9 @@ const collectionsItem = createCollectionsItem({
   surprise: () => (guest.active ? undefined : { excluded: (id) => surpriseCatalog.collectionExcluded(id), action: (id, refresh) => surpriseCatalog.collectionAction(id, refresh) }),
 });
 library.provideSystemItem('collections', collectionsItem);
-// Mode invité : on joue, rien d'autre ; l'écran de l'entrée dit la combinaison qui déverrouille.
+// Mode invité : on joue, rien d'autre ; l'écran de l'entrée dit comment en sortir.
 library.provideSystemItem('guest-mode', createGuestMenu({
-  collections: () => ({ choices: collections.list().filter((c) => c.tables.length).map((c) => ({ id: c.id, label: c.label, count: c.tables.length })), active: collections.current().id }), library, guest, buttons: () => buttons }));
+  collections: () => ({ choices: collections.list().filter((c) => c.tables.length).map((c) => ({ id: c.id, label: c.label, count: c.tables.length })), active: collections.current().id }), library, guest, buttons: () => buttons, exitByProfile: () => profileScreens.guestExit() }));
 
 // Démonstration : un ami hors ligne écrit avant le démarrage, des bornes fictives après.
 const socialDemo = socialMode === 'simulated' && simulatedPlayersWanted(process.env);
@@ -9776,7 +9779,7 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
     cinema: state.phase === 'loading' ? cinemaFor(role) : undefined,
     parentalPin: role === 'playfield' ? (parentalMenu.view() ?? profileScreens.pinView()) : undefined,
     ...(player.enabled && role === 'playfield' ? { who: profileScreens.view() } : {}),
-    // Les profils de la borne ; absent sans l'interrupteur.
+    // Les profils de la borne ; absent quand ils sont éteints.
     ...(player.enabled ? { profiles: profilesBridge.view() } : {}),
     surprise: role === 'playfield' ? surprise.view() : undefined,
     // Chargement : la vidéo Loading du jeu (ou son repli), plein écran en borne, dans le cadre du plateau au bureau.

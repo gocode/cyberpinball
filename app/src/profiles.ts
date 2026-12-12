@@ -47,7 +47,7 @@ export interface PlayerHost {
 }
 
 export interface PlayerServices extends ProfileContext {
-  /** L'interrupteur CYBERPINBALL_PROFILS est mis. */
+  /** Les profils sont allumés : toujours, sauf CYBERPINBALL_PROFILS=0. */
   enabled: boolean;
   /** La fiche du profil actif relue (nom, avatar… changés). */
   refresh(): void;
@@ -129,7 +129,7 @@ interface Slot {
 export function createPlayerServices(host: PlayerHost): PlayerServices {
   const enabled = profilesEnabled(host.env ?? process.env);
   const log = host.log ?? (() => {});
-  // Au démarrage, le dernier profil choisi ; interrupteur éteint, toujours le principal.
+  // Au démarrage, le dernier profil choisi ; profils éteints, toujours le principal.
   const startId = enabled ? loadProfilesChoice(host.dataDir).dernier : MAIN_PROFILE_ID;
   let active: PlayerProfile = loadPlayerProfiles(host.dataDir).find((p) => p.id === startId) ?? loadPlayerProfiles(host.dataDir)[0]!;
   if (active.id !== MAIN_PROFILE_ID) fs.mkdirSync(profileDir(host.dataDir, active.id), { recursive: true });

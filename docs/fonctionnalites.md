@@ -682,7 +682,7 @@ Deux fonctions en bêta (badge « BÊTA » sur leur entrée, dans Menu système 
 
 - **Pour une soirée ou les enfants** : on peut seulement choisir une table, jouer, lire son prospectus et ses règles.
 - **Fermés** : le menu système, les réglages, le bureau Windows, toute action qui modifie, répare ou télécharge. Une porte fermée dit seulement « Verrouillé · mode invité ».
-- **Déverrouillage** : les deux flippers et les deux MagnaSave tenus 3 s, un anneau qui se remplit. Le mode reste actif après un redémarrage.
+- **En sortir** : Retour depuis l'écran des tables, puis son profil dans « Qui joue ? » ; le profil principal demande son PIN s'il en a un. Le mode reste actif après un redémarrage.
 
 <p align="center"><img src="images/fr/features/guest-mode.webp?v=154176a1f1" width="360" alt="Mode invité : ce qui se déverrouille avec les deux flippers et les deux MagnaSave tenus 3 secondes, ce qui reste fermé, et Activer le mode invité."></p>
 

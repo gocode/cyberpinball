@@ -14,7 +14,7 @@
 import { say, t, type LaterText } from './i18n';
 import type { IconName } from './icons';
 import { SEARCH_PLACES } from './systemsearch-places';
-import { SYSTEM_GROUP_IDS, SYSTEM_GROUPS, SYSTEM_ITEM_IDS, SYSTEM_ITEMS, systemPathOf, type SystemEntryId, type SystemGroupId, type SystemItemId } from './systemmenu';
+import { SYSTEM_GROUP_IDS, SYSTEM_GROUPS, SYSTEM_ITEM_IDS, SYSTEM_ITEMS, systemHostOf, systemPathOf, type SystemEntryId, type SystemGroupId, type SystemItemId } from './systemmenu';
 
 /**
  * Un réglage ou une action d'un écran ouvert par une entrée du Menu système. Les textes sont des clés
@@ -146,6 +146,12 @@ interface Candidate {
 
 const groupLabels = (trail: readonly SystemGroupId[]) => trail.map((g) => SYSTEM_GROUPS[g].label);
 
+/** L'écran où vit une entrée qui n'a pas sa ligne dans une rubrique (« Mode invité », dans « Profils de la borne »). */
+const hostLabel = (id: SystemItemId): string[] => {
+  const host = systemHostOf(id);
+  return host ? [SYSTEM_ITEMS[host].label] : [];
+};
+
 /** Toutes les lignes que la recherche peut trouver, dans la langue affichée. */
 export function searchCandidates(available: SearchAvailability): Candidate[] {
   const out: Candidate[] = [];
@@ -159,7 +165,7 @@ export function searchCandidates(available: SearchAvailability): Candidate[] {
     if (id === 'search' || !available(id)) continue;
     const trail = systemPathOf(id);
     if (!trail) continue;
-    out.push({ target: { kind: 'item', id }, label: SYSTEM_ITEMS[id].label, path: groupLabels(trail), icon: SYSTEM_ITEMS[id].icon, keywords: ENTRY_KEYWORDS[id]?.() ?? '', detail: '' });
+    out.push({ target: { kind: 'item', id }, label: SYSTEM_ITEMS[id].label, path: [...groupLabels(trail), ...hostLabel(id)], icon: SYSTEM_ITEMS[id].icon, keywords: ENTRY_KEYWORDS[id]?.() ?? '', detail: '' });
   }
   for (const place of SEARCH_PLACES) {
     if (!available(place.parent)) continue;
@@ -168,7 +174,7 @@ export function searchCandidates(available: SearchAvailability): Candidate[] {
     out.push({
       target: { kind: 'place', place },
       label: say(place.target),
-      path: [...groupLabels(trail), SYSTEM_ITEMS[place.parent].label, ...(place.steps ?? []).map((s) => say(placeNames(s)[0]!).replace(/…$/, ''))],
+      path: [...groupLabels(trail), ...hostLabel(place.parent), SYSTEM_ITEMS[place.parent].label, ...(place.steps ?? []).map((s) => say(placeNames(s)[0]!).replace(/…$/, ''))],
       icon: SYSTEM_ITEMS[place.parent].icon,
       // Les autres noms de la ligne se trouvent aussi (« désactiver » trouve « Activer la Vision 3D »).
       keywords: [place.keywords ? say(place.keywords) : '', ...(place.alt ?? []).map((a) => say(a))].join(' '),

@@ -682,7 +682,7 @@ Two features in beta ("BETA" badge on their entry, in System menu > My cabinet >
 
 - **For a party or the kids**: guests can only choose a table, play, and read its flyer and rules.
 - **Closed**: the system menu, the settings, the Windows desktop, any action that changes, fixes or downloads. A closed door just says "Locked · guest mode".
-- **Unlocking**: both flippers and both MagnaSaves held for 3 s, with a ring filling up. The mode stays on after a restart.
+- **Leaving it**: Back from the table menu, then your profile in "Who's playing?"; the main profile asks for its PIN if it has one. The mode stays on after a restart.
 
 <p align="center"><img src="images/en/features/guest-mode.webp?v=f78e4b29b2" width="360" alt="Guest mode: unlocking with both flippers and both MagnaSaves held for 3 seconds, what stays closed, and Turn on guest mode."></p>
 

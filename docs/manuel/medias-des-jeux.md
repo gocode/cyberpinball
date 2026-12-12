@@ -525,7 +525,7 @@ Code : [packages/core/src/collections.ts](../../packages/core/src/collections.ts
   La collection active est gardée d'un démarrage à l'autre (`<données>\collections.json`) ; « Table au démarrage » y choisit la table.
 - **Les favoris** : « Ajouter aux favoris » (ou « Retirer des favoris ») sur la fiche d'une table ; une étoile blanche pleine se pose devant le titre, sur la roue comme sur la fiche (jamais en vert ; sa place est gardée hors des favoris, le titre ne bouge pas).
   C'est le champ `User.Favorite` du `.info` (1 ou 0), celui qu'écrivent d'autres frontends : une table reprise d'une autre installation garde son favori, même quand la table d'ici a déjà ses statistiques (`mergeFavorite`, tableimport.ts).
-- **Mode invité** : son écran (Menu système > Ma borne > Démarrage et accès > Mode invité) propose « Tables proposées » : toutes (les MagnaSave restent libres), ou une collection non vide (Valider : choix suivant).
+- **Mode invité** : son écran (Menu système > Communauté > Profils de la borne > Mode invité) propose « Tables proposées » : toutes (les MagnaSave restent libres), ou une collection non vide (Valider : choix suivant).
   Limité, le front-end verrouillé ne montre qu'elle : le cadenas remplace l'icône du repère, l'aide ne parle plus des MagnaSave, et un MagnaSave ne fait que l'indice « Verrouillé » (porte `menu.collection-locked`).
   Le choix est gardé avec le mode invité (`<données>\mode-invite.json`, champ `collection`) ; au déverrouillage, la collection d'avant revient.
   Ajouter ou retirer un favori est fermé à l'invité (`sheet.favorite`).
