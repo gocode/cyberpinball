@@ -338,6 +338,7 @@ import { backupDir, locations } from './paths';
 import { vpxCorrigeInPlace } from './vpx-corrige';
 import { activeVpxIni, usbDevices } from './vpx-ini';
 import { cachedScript, readScript, rememberScript, type ScriptResult } from './vbs';
+import { registeredUnspike } from './unspike';
 import { diagnoseQuickly, otherPackNamesOf, surveyInWorker, type QuickDoctorInput, type SurveyResult } from './table-survey';
 import { openPinballFxStore, zenSetup, type ZenSetup } from './pinballfx-install';
 import { openPinballFxModes } from './pinballfx-modes';
@@ -2507,6 +2508,7 @@ export function createLibrary(host: LibraryHost) {
       dof: readDofQuiet(),
       romVolume: host.romVolume?.(table),
       vpx: { own: host.vpxVersion?.(), others: otherVpxMenu.list(), comMissing: host.managedVpx?.missingCom },
+      unspike: { dll: registeredUnspike(), vpxExe: exe },
     });
     // Constats ignorés par le joueur pour cette table : hors du compte, gardés pour le Diagnostic.
     const { shown, ignored } = splitIgnoredFindings(findings, table.info);
@@ -2553,6 +2555,7 @@ export function createLibrary(host: LibraryHost) {
       cabinet: pupCabinet(loadCabinet(host.dataDir)),
       orientation: host.playfieldOrientation?.(),
       romLibrary: layout()?.roms,
+      unspike: { dll: registeredUnspike(), vpxExe: exe },
     };
   }
 

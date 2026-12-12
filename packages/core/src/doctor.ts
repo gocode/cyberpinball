@@ -106,6 +106,7 @@ import { companion, nameKey } from './tablefiles';
 import { b2sWithoutBackglass } from './b2simage';
 import { dofRomNumbers, tableDofIni, tableIniMasksGlobal, type DofSetup } from './dof';
 import { playBlockers, playSeverity } from './playable';
+import { spikeProblems, spikeProblemText, spikeTable, type SpikeFacts } from './unspike';
 import { isVpxTable, parseTableName, readInfo, type TableEntry } from './tables';
 import { planOwnFolder } from './tableversions';
 import { findTableIni } from './vpx-settings';
@@ -227,6 +228,11 @@ export const FINDING_CODES = [
   'musicMissing',
   'dmdImagesMissing',
   'tableTooNew',
+  'spikeVpx32',
+  'spikeVbsMissing',
+  'spikeNotRegistered',
+  'spikeEngineMissing',
+  'spikeCardMissing',
   'dmdColorsMisnamed',
   'dmdColorsOtherRom',
   'dmdColorsUnread',
@@ -323,10 +329,14 @@ export interface ScriptFacts {
    * window, placed by the registry of its ROM (vpinspa-dmd.ts), not by VPX. `rom`: its game name.
    */
   spa?: { rom?: string };
+  /** Préparée pour UnSpike ou spike2-vpx (unspike.ts) : pas de ROM PinMAME. */
+  spike?: SpikeFacts;
 }
 
 export interface DoctorContext {
   tablesDir: string;
+  /** Ce poste vu par UnSpike (unspike.ts) : DLL inscrite et VPX de Cyber Pinball ; absent, rien n'est vérifié. */
+  unspike?: { dll?: string; vpxExe?: string };
   /** Result of reading the script, or the error met; absent if VPX is not installed. */
   script?: ScriptFacts | { error: string };
   /** Logs folder, where a copy of crash.txt is kept before removing it. */
@@ -599,9 +609,12 @@ export function scriptFacts(vbs: string): ScriptFacts {
   const choice = chosenRomFirst(code, usesPinmame ? roms : [], variables);
   const facts: ScriptFacts = { usesPinmame, roms: choice.roms };
   if (choice.undecided) facts.romUndecided = true;
-  const dmdFolder = dmdProjectFolder(code);
+  const spike = spikeTable(code);
+  if (spike) facts.spike = spike;
+  // La préparation remplace FlexDMD et UltraDMD par des objets vides : leur dossier ne sert plus.
+  const dmdFolder = spike && /\bNew\s+PadNo(Ultra|Flex)\b/i.test(code) ? undefined : dmdProjectFolder(code);
   if (dmdFolder) facts.dmdFolder = dmdFolder;
-  if (usesPinmame || dmdFolder || /CreateObject\s*\(\s*"(FlexDMD\.FlexDMD|UltraDMD\.DMDObject)"/i.test(code)) facts.drawsDmd = true;
+  if (usesPinmame || dmdFolder || spike?.engine === 'unspike' || /CreateObject\s*\(\s*"(FlexDMD\.FlexDMD|UltraDMD\.DMDObject)"/i.test(code)) facts.drawsDmd = true;
   const pup = pupScriptFacts(code);
   if (pup) facts.pup = pup;
   if (!usesPinmame) {
@@ -844,6 +857,7 @@ export function diagnose(entry: TableEntry, ctx: DoctorContext): Finding[] {
   // 1 bis. Table saved by a more recent VPX than the one that plays it (vpx-format.ts): the game would fail.
   const tooNew = tooNewFinding(entry, ctx);
   if (tooNew) findings.push(tooNew);
+  findings.push(...spikeFindings(entry, ctx));
   const managedCom = managedVpxComFinding(entry, ctx);
   if (managedCom) findings.push(managedCom);
 
@@ -4540,6 +4554,15 @@ function readDirents(dir: string): fs.Dirent[] {
  * Table saved by a more recent VPX than the one that plays it (a 10.9 pre-release and Cyber Pinball's
  * VPX 10.8.1): the fix makes it play with the first VPX that can open it, like "Jouée avec" (Played with) on the game page.
  */
+function spikeFindings(entry: TableEntry, ctx: DoctorContext): Finding[] {
+  const spike = ctx.script && !('error' in ctx.script) ? ctx.script.spike : undefined;
+  if (!spike || !ctx.unspike || entry.emulator !== 'vpx') return [];
+  const chosen = ctx.vpx && otherVpxFor(entry.info, ctx.vpx.others, entry.file);
+  const setup = { dll: ctx.unspike.dll, tableDir: path.dirname(entry.file), vpxExe: chosen?.exe ?? ctx.unspike.vpxExe };
+  return spikeProblems(spike, setup).map((p) => ({ code: p.code, severity: 'warning', ...spikeProblemText(p) }));
+}
+
+/** Table enregistrée par un VPX plus récent que celui qui la joue. */
 export function tooNewFinding(entry: TableEntry, ctx: DoctorContext): Finding | undefined {
   if (!ctx.vpx || entry.emulator !== 'vpx') return undefined;
   const tooNew = tableTooNew(readVpxFileVersion(entry.file), entry.info, ctx.vpx.own, ctx.vpx.others, entry.file);

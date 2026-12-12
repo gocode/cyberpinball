@@ -11,6 +11,7 @@ import { executedCode } from './vbsreach';
 import { commentStart, scriptCode, statements } from './vbscript';
 import { dmdKindForRatio, dmdKindOf } from './dmdscreen';
 import { pupDrawnDisplays, pupLayout, type PupWindow } from './pup-layout';
+import { spikeTable } from './unspike';
 import { roleZone, zoneRatio } from './zones';
 import { isPupFolderName } from './pupdisabled';
 
@@ -508,7 +509,8 @@ export function packDrivers(root: string): { events: number[]; capture: number; 
 export function usesPinmameCode(code: string): boolean {
   // LoadVPMALT: variant of LoadVPM in some tables (controller of choice), a ROM all the same.
   const pinmame = /\bLoadVPM(?:ALT)?\b|VPinMAME\.Controller/i;
-  return pinmame.test(code) && pinmame.test(executedCode(scriptCode(code)));
+  // Préparée pour UnSpike ou spike2-vpx : le programme de la carte SD tient lieu de ROM (unspike.ts).
+  return !spikeTable(code) && pinmame.test(code) && pinmame.test(executedCode(scriptCode(code)));
 }
 
 /** What must be known from the script to tell how the plugin finds the pack. */

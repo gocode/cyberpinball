@@ -395,6 +395,7 @@ export * from './forget';
 export * from './autres-vpx';
 export * from './reprise-sauvegardes';
 export * from './vpx-gere';
+export * from './unspike';
 export * from './vpx-format';
 export * from './futurepinball';
 export * from './futurepinball-archive';

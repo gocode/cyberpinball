@@ -285,7 +285,7 @@ export function diskSpace(dir: string): { free: number; total: number } | undefi
  * figent, elle a été enregistrée par un VPX plus récent que celui qui la joue (la partie est refusée avant de lancer
  * VPX, avec le moyen d'en choisir un autre).
  */
-export const HEALTH_CHECK_FINDINGS = ['crashReport', 'scriptUnreadable', 'lowRomVolume', 'slowTable', 'screenCap', 'antivirusSlow', 'dmdVideosHeavy', 'tableTooNew'] as const satisfies readonly Finding['code'][];
+export const HEALTH_CHECK_FINDINGS = ['crashReport', 'scriptUnreadable', 'lowRomVolume', 'slowTable', 'screenCap', 'antivirusSlow', 'dmdVideosHeavy', 'tableTooNew', 'spikeVpx32', 'spikeVbsMissing', 'spikeNotRegistered', 'spikeEngineMissing', 'spikeCardMissing'] as const satisfies readonly Finding['code'][];
 
 /**
  * Tables à revoir d'après les constats du médecin (`findings` undefined : script jamais lu).
