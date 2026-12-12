@@ -118,6 +118,68 @@ test('la fenêtre recréée prend le relais : le repli s’arrête sans lecture 
   assert.equal(result.chosen, undefined);
 });
 
+/** Joue le repli avec des calques : `present`, ceux qui sont à l'image ; rend ce qui a été fait, dans l'ordre. */
+async function playLayers(present: Record<string, boolean>, first: PaintVerdictCode, readings: PaintVerdictCode[]) {
+  const done: string[] = [];
+  const result = await settlePresentation('standard', first, {
+    apply: (next) => {
+      done.push(next);
+      return true;
+    },
+    measure: async () => readings.shift() ?? 'screen-black',
+    layers: Object.entries(present).map(([name, there]) => ({
+      name,
+      remove: () => {
+        if (there) done.push(`sans ${name}`);
+        return there;
+      },
+      restore: () => void done.push(`remet ${name}`),
+    })),
+  });
+  return { done, result };
+}
+
+test('écran noir : nos calques sont écartés avant toute autre présentation, et le coupable reste écarté', async () => {
+  const { done, result } = await playLayers({ pointeur: true, fleche: true }, 'screen-black', ['ok']);
+  assert.deepEqual(done, ['sans pointeur'], 'ni présentation changée, ni calque remis');
+  assert.deepEqual(result.layers, ['pointeur']);
+  assert.equal(result.chosen, 'standard');
+  const both = await playLayers({ pointeur: true, fleche: true }, 'screen-black', ['screen-black', 'ok']);
+  assert.deepEqual(both.done, ['sans pointeur', 'sans fleche'], 'les deux restent écartés : chacun peut suffire à cacher la page');
+  assert.deepEqual(both.result.layers, ['pointeur', 'fleche']);
+});
+
+test('des calques hors de cause sont remis, puis les présentations s’essaient', async () => {
+  const { done, result } = await playLayers({ pointeur: true, fleche: true }, 'screen-black', ['screen-black', 'screen-black', 'ok']);
+  assert.deepEqual(done, ['sans pointeur', 'sans fleche', 'remet pointeur', 'remet fleche', 'ajuste']);
+  assert.equal(result.layers, undefined);
+  assert.equal(result.chosen, 'ajuste');
+});
+
+test('un calque absent ne coûte ni mesure ni remise, et rien n’est écarté sans noir mesuré', async () => {
+  const absent = await playLayers({ pointeur: false, fleche: false }, 'screen-black', ['ok']);
+  assert.deepEqual(absent.done, ['ajuste'], 'la première mesure revient à la présentation suivante');
+  assert.equal(absent.result.layers, undefined);
+  for (const code of ['ok', 'page-blank', 'unknown', 'render-ok-screen-unknown'] as PaintVerdictCode[]) {
+    assert.deepEqual((await playLayers({ pointeur: true }, code, [])).done, [], code);
+  }
+});
+
+test('rien de transparent ne reste sur « Récupérer » sans téléphone, et la sonde connaît nos calques', () => {
+  const remote = read('app', 'src', 'phone-remote.ts');
+  // Le calque naît dans showPointer (un téléphone pilote) : jamais à l'ouverture du navigateur (attach).
+  const uses = remote.split('\n').filter((l) => /\bmakePointer\(/.test(l) && !/function makePointer/.test(l));
+  assert.equal(uses.length, 1, uses.join('\n'));
+  assert.match(remote, /function showPointer\(on: boolean\): void \{[\s\S]{0,300}?if \(!on \|\| !target\) return closePointer\(\);[\s\S]{0,700}?makePointer\(target\)/);
+  // Toute fenêtre transparente posée sur la page se déclare à la sonde, qui l'écarte si l'écran est noir.
+  const win = read('app', 'src', 'acquire-window.ts');
+  assert.match(win, /layers: \[[\s\S]*?shrinkPointer\(\)[\s\S]*?removeDrawnPointer[\s\S]*?\]/);
+  assert.match(win, /overlaid: \(\) => paint\?\.overlaid\(\)/, 'un téléphone branché plus tard est mesuré aussi');
+  // Les calques passent avant la retenue : une présentation n'est jamais retenue à leur place.
+  const check = read('app', 'src', 'paint-check.ts');
+  assert.ok(check.indexOf('if (result.layers)') > 0 && check.indexOf('if (result.layers)') < check.indexOf('hooks.retain('), 'aucune présentation retenue quand un calque était en cause');
+});
+
 test('une page noire seule (bandeau peint) n’est pas un défaut d’affichage', () => {
   const lit = stats(3000);
   const code = paintVerdict({ bar: lit, page: stats(0), barFrames: 60, pageFrames: 60, screen: lit }).code;

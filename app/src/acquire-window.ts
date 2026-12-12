@@ -95,7 +95,8 @@ import {
 import { setCursorPosition } from '@cyberpinball/win-displays';
 import type { AdBlocker } from './ad-blocker';
 import { coverDisplay, coverReport, fillBelow, recoverExact, setWindowed } from './cover-display';
-import { watchPaint } from './paint-check';
+import { watchPaint, type PaintWatch } from './paint-check';
+import { removeDrawnPointer, restoreDrawnPointer } from './pointer-fallback';
 import { onJoystickInput, watchJoystickButtons } from './joystick-input';
 import { createWindow, isShown, OFFSCREEN, primaryRect } from './offscreen';
 import type { PhoneRemote } from './phone-remote';
@@ -1186,11 +1187,13 @@ export function createAcquirer(events: AcquireEvents) {
         contents.reload();
       }, 300);
     });
+    let paint: PaintWatch | undefined;
     // Le téléphone pilote cette page : QR code dans le bandeau, liaison coupée à la fermeture.
     events.remote?.attach({
       win,
       view,
       changed: () => sendBar(),
+      overlaid: () => paint?.overlaid(),
       nav: remoteNav,
       actions: remoteActions,
       act: remoteAct,
@@ -1378,7 +1381,7 @@ export function createAcquirer(events: AcquireEvents) {
     bringPointer(bounds);
     checkPlacement(win, view, place?.label);
     // Ce que Chromium peint (bandeau, page), si le compositeur tourne, ce que Windows montre : le journal le dit (paint-check.ts).
-    watchPaint(win, contents, place?.label ?? 'l’écran principal' /* i18n-ignore : journal */, {
+    paint = watchPaint(win, contents, place?.label ?? 'l’écran principal' /* i18n-ignore : journal */, {
       current: () => presentationNow,
       apply: (next) => {
         // Une fenêtre recréée se mesure elle-même : false rend la main à son suivi.
@@ -1388,6 +1391,11 @@ export function createAcquirer(events: AcquireEvents) {
       },
       retain: (p) => events.presentation?.retain(p),
       recreated,
+      // Nos fenêtres transparentes posées sur la page : écartées d'abord si l'écran est noir.
+      layers: [
+        { name: 'calque du pointeur du téléphone', remove: () => events.remote?.shrinkPointer() ?? false, restore: () => events.remote?.widenPointer() }, // i18n-ignore : journal
+        { name: 'flèche dessinée à la place du curseur de Windows', remove: removeDrawnPointer, restore: restoreDrawnPointer }, // i18n-ignore : journal
+      ],
     }); // i18n-ignore : journal
     return place?.label;
   }

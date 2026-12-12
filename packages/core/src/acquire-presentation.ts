@@ -64,7 +64,23 @@ export interface SettleStep {
   code: PaintVerdictCode;
 }
 
+/**
+ * Une fenêtre transparente de Cyber Pinball posée sur « Récupérer » (le pointeur du téléphone, la flèche
+ * dessinée à la place du curseur de Windows). Sur certains PC, une fenêtre transparente s'affiche opaque et
+ * noire : la page est peinte dessous, aucune présentation de la fenêtre ne la ferait revoir.
+ */
+export interface OverlayLayer {
+  /** Son nom dans le journal. */
+  name: string;
+  /** L'écarte de l'image ; false si elle n'y était pas (rien à remesurer). */
+  remove(): Promise<boolean> | boolean;
+  /** La remet comme avant : l'écarter n'a rien changé, elle n'est pas en cause. */
+  restore(): void;
+}
+
 export interface SettleResult {
+  /** Les calques écartés, dans l'ordre, quand les écarter a suffi : le dernier (au moins) cachait la page. */
+  layers?: string[];
   /** La présentation qui a rendu l'image (la première si elle n'était pas noire) ; undefined si aucune. */
   chosen?: Presentation;
   /** La dernière lecture faite (celle de `chosen`, ou la dernière d'une série sans succès). */
@@ -77,17 +93,27 @@ export interface SettleResult {
 
 /**
  * Le repli, tel qu'il se joue quand la première mesure de `start` donne `first` : aucun essai si la lecture n'est
- * pas noire ; sinon chaque présentation suivante est appliquée puis remesurée, jusqu'à la première qui rend
- * l'image. `apply` rend false quand une fenêtre neuve prend le relais (elle se mesure elle-même).
+ * pas noire. Sinon nos propres calques sont écartés d'abord, l'un après l'autre, chacun suivi d'une mesure : si
+ * l'image revient, ils restent écartés et la présentation ne change pas ; sinon ils sont tous remis. Puis chaque
+ * présentation suivante est appliquée et remesurée, jusqu'à la première qui rend l'image. `apply` rend false
+ * quand une fenêtre neuve prend le relais (elle se mesure elle-même).
  */
 export async function settlePresentation(
   start: Presentation,
   first: PaintVerdictCode,
-  io: { apply(next: Presentation): Promise<boolean> | boolean; measure(): Promise<PaintVerdictCode> },
+  io: { apply(next: Presentation): Promise<boolean> | boolean; measure(): Promise<PaintVerdictCode>; layers?: readonly OverlayLayer[] },
 ): Promise<SettleResult> {
   const steps: SettleStep[] = [];
   if (!isBlackVerdict(first)) return { chosen: start, last: first, steps };
   let last = first;
+  const removed: OverlayLayer[] = [];
+  for (const layer of io.layers ?? []) {
+    if (!(await layer.remove())) continue;
+    removed.push(layer);
+    last = await io.measure();
+    if (!isBlackVerdict(last)) return { chosen: start, last, steps, layers: removed.map((l) => l.name) };
+  }
+  for (const layer of removed) layer.restore();
   for (let next = nextPresentation(start); next; next = nextPresentation(next)) {
     if (!(await io.apply(next))) return { last, steps, handedOver: next };
     last = await io.measure();

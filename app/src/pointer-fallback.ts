@@ -20,6 +20,21 @@ let started = false;
 let follow: PointerFollow | undefined;
 let timer: NodeJS.Timeout | undefined;
 let drawn: BrowserWindow | undefined;
+/** Écartée : sur ce PC, cette fenêtre transparente cache la page (paint-check.ts). */
+let removed = false;
+
+/** Retire la flèche et n'en dessine plus ; false si elle n'était pas affichée (rien ne change alors). */
+export function removeDrawnPointer(): boolean {
+  if (!drawn || drawn.isDestroyed()) return false;
+  removed = true;
+  stop();
+  return true;
+}
+
+/** La flèche n'était pas en cause : elle revient au prochain déplacement. */
+export function restoreDrawnPointer(): void {
+  removed = false;
+}
 
 /**
  * Suit chaque déplacement du pointeur demandé par Cyber Pinball. Hors écran, rien : aucun pointeur
@@ -29,6 +44,7 @@ export function startPointerFallback(): void {
   if (OFFSCREEN || started || process.platform !== 'win32') return;
   started = true;
   onCursorMoved((x, y) => {
+    if (removed) return;
     const now = Date.now();
     follow = follow ? { ...follow, x, y, movedAt: now } : pointerFollowStart(x, y, now);
     timer ??= setTimeout(tick, POINTER_SETTLE_MS);
