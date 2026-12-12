@@ -79,6 +79,8 @@ import {
   type GamesStore,
   type IconName,
   type ScreenRect,
+  type UsageGameType,
+  usageTypeOfGameEntry,
 } from '@cyberpinball/core';
 import type { MedallionPosterView } from './community-menu';
 import { appExitHint, APP_EXIT_HINT_MS } from './exit-hint';
@@ -184,6 +186,8 @@ export interface GamesMenuHost {
   system: GameSystem;
   /** Le jeu intégré d'une entrée (son `module`) ; undefined : cette version ne l'a pas. */
   builtin?(module: string): BuiltinGame | undefined;
+  /** Une partie d'un jeu de cette rubrique est finie (statistiques anonymes : le type du jeu et la durée, jamais son nom ni son programme). */
+  played?(game: { type: UsageGameType; seconds: number; crashed: boolean }): void;
   /** Boutons relevés de la borne. */
   cabinet(): ButtonsSource;
   phone?: { pending(): boolean; accept(): void; refuse(): void };
@@ -1114,10 +1118,12 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
         // Fermé par le front-end (une partie de flipper se lance) : ni premier plan ni écran.
         if (inside !== opened) return;
         inside = undefined;
+        host.played?.({ type: usageTypeOfGameEntry(entry.kind), seconds: (now().getTime() - startedAt) / 1000, crashed: false });
         after();
       },
     };
     inside = opened;
+    const startedAt = now().getTime();
     if (!game.open(opened.closed)) {
       inside = undefined;
       return host.library.openNotice(t('Jeux'), [t('Aucun écran pour ouvrir {name}.', { name: entry.name })], home);
@@ -1303,6 +1309,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
       return;
     }
     host.silence();
+    const startedAt = now().getTime();
     const phone = host.phone;
     const source = host.cabinet();
     const layout = gameLayoutOf(entry, source);
@@ -1335,6 +1342,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
       host.library.changed();
     });
     void session.done.then((end) => {
+      host.played?.({ type: usageTypeOfGameEntry(entry.kind, Boolean(known?.unity)), seconds: (now().getTime() - startedAt) / 1000, crashed: false });
       stop();
       clearTimeout(dimTimer);
       dim = false;

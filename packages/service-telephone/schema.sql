@@ -202,7 +202,9 @@ CREATE TABLE IF NOT EXISTS stats_lots (
   c INTEGER,
   tb TEXT,
   hw TEXT,
-  fn TEXT
+  fn TEXT,
+  gt TEXT, -- option « tables » : {"vpx":[parties,minutes],…}, un type de jeu (liste fermée) par clé ; NULL : lot d'une version qui ne le compte pas, jamais « zéro » (migrations/2026-12-12-types-de-jeux-et-versions-vpx.sql)
+  vx TEXT  -- option « tables » : {"10.8.1":parties,"inconnue":parties}, la version de l'exécutable de VPX réellement lancée ; NULL comme gt
 );
 CREATE INDEX IF NOT EXISTS stats_lots_day ON stats_lots (day);
 CREATE INDEX IF NOT EXISTS stats_lots_co ON stats_lots (co);

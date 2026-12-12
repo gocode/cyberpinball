@@ -13,6 +13,9 @@
 //   technique (version, mises à jour, plantages) ; le matériel ; les fonctions utilisées. Même règle :
 //   aucun identifiant, et ce qui se compte « une fois par semaine » (matériel, fonctions) est
 //   dédoublonné ici, pas chez le service.
+// Types de jeux et versions de VPX (12/12/2026) : option « tables », par jour, dans la ligne du lot : parties et
+// minutes par type de jeu (liste fermée), parties par version de l'exécutable de VPX réellement lancé (« 10.8.1 »,
+// ou « inconnue »). Jamais de chemin, de nom de fichier ni de nom d'exécutable.
 // Seul le nom des tables jouées est libre (nettoyé, borné). Jamais de nom de profil, de chemin, de
 // nom de PC, d'adresse IP : le pays est déduit par le service de la requête, qui ne garde pas l'adresse.
 //
@@ -113,7 +116,33 @@ export const USAGE_LIMITS = {
   updates: 20,
   players: 50,
   gpu: 60,
+  vpxVersions: 12,
 } as const;
+
+/** Types de jeux comptés (liste fermée, noms sans espace ni accent) : flippers, puis les jeux de la rubrique Jeux. */
+export const USAGE_GAME_TYPES = ['vpx', 'futurepinball', 'pinballfx', 'pinballfx3', 'pinballfxmidnight', 'feraswheel', 'arcade', 'catalogue', 'integre', 'programme', 'autre'] as const;
+export type UsageGameType = (typeof USAGE_GAME_TYPES)[number];
+/** Version de VPX envoyée : trois nombres, ou « inconnue ». */
+export const USAGE_VPX_VERSION = /^\d{1,3}\.\d{1,3}\.\d{1,3}$/;
+export const USAGE_VPX_UNKNOWN = 'inconnue';
+/** Version envoyable d'après celle d'un exécutable (« 10.8.1-5436 », « 10.8.0.2051 », « 10.8.1.6012 ») : ses trois premiers nombres, sinon « inconnue ». */
+export function usageVpxVersion(version: unknown): string {
+  if (typeof version !== 'string') return USAGE_VPX_UNKNOWN;
+  const short = version.trim().replace(/-/g, '.').split('.').slice(0, 3).join('.');
+  return USAGE_VPX_VERSION.test(short) ? short : USAGE_VPX_UNKNOWN;
+}
+/** Type d'une table d'après son émulateur (`TableEntry.emulator`) ; un émulateur nouveau, pas encore dans la liste : « autre ». */
+export function usageTypeOfTable(emulator: unknown): UsageGameType {
+  return emulator === 'vpx' || emulator === 'futurepinball' || emulator === 'pinballfx' || emulator === 'pinballfx3' || emulator === 'pinballfxmidnight' ? emulator : 'autre';
+}
+/** Type d'un jeu de la rubrique Jeux (GameEntry.kind) ; `feraswheel` : jeu du catalogue qui vient de Feraswheel. */
+export function usageTypeOfGameEntry(kind: unknown, feraswheel = false): UsageGameType {
+  if (kind === 'emulateur') return 'arcade';
+  if (kind === 'catalogue') return feraswheel ? 'feraswheel' : 'catalogue';
+  if (kind === 'integre') return 'integre';
+  if (kind === 'ajoute') return 'programme';
+  return 'autre';
+}
 
 /** Les options : chacune coupe un groupe de données un peu plus personnelles. Le socle n'en a pas. */
 export const USAGE_OPTION_NAMES = ['tables', 'technique', 'materiel', 'fonctions'] as const;
@@ -142,6 +171,10 @@ export interface UsageDay {
   mn: Record<string, number>;
   /** Option « tables » : tables jouées. */
   tb: Record<string, UsageTable>;
+  /** Option « tables » : parties et minutes par type de jeu (USAGE_GAME_TYPES). */
+  gt: Record<string, UsageTable>;
+  /** Option « tables » : parties par version de VPX réellement lancée (« 10.8.1 » ou « inconnue »). */
+  vx: Record<string, number>;
   /** Socle : la version du jour (sans identifiant, elle ne dit rien d'une personne). */
   ver: string;
   /** Option « technique » : mises à jour faites, parties terminées par un plantage de VPX. */
@@ -248,6 +281,10 @@ export function usageCardOf(label: string): (typeof USAGE_CARDS)[number] {
 /** Les options d'un lot : seulement celles que la borne a activées. */
 export interface UsageLotOptions {
   tb?: Record<string, [number, number]>;
+  /** Parties et minutes par type de jeu ; absent : version de l'application qui ne le compte pas, jamais « zéro ». */
+  gt?: Record<string, [number, number]>;
+  /** Parties par version de VPX lancée. */
+  vx?: Record<string, number>;
   tech?: { u: number; c: number };
   hw?: UsageHardware;
   fn?: string[];
@@ -283,7 +320,7 @@ export const USAGE_VERSION = /^\d{1,3}\.\d{1,3}\.\d{1,3}(-[a-z]{1,12}\.\d{1,4})?
 const WINDOWS_VERSION = /^\d{1,2}\.\d{1,2}\.\d{4,6}$/;
 
 export function emptyUsageDay(): UsageDay {
-  return { s: 0, g: 0, players: [], sc: {}, mn: {}, tb: {}, ver: '', u: 0, c: 0, fn: [] };
+  return { s: 0, g: 0, players: [], sc: {}, mn: {}, tb: {}, gt: {}, vx: {}, ver: '', u: 0, c: 0, fn: [] };
 }
 
 /** Lundi de la semaine d'un jour (AAAA-MM-JJ). */
@@ -343,6 +380,13 @@ export function readUsageLog(raw: unknown, day: string): UsageLog {
       const name = usageTableName(k);
       const e = record(n);
       if (name) out.tb[name] = { g: count(e.g, USAGE_LIMITS.games), m: count(e.m, USAGE_LIMITS.minutes) };
+    }
+    for (const [k, n] of Object.entries(record(r.gt))) {
+      const e = record(n);
+      if ((USAGE_GAME_TYPES as readonly string[]).includes(k)) out.gt[k] = { g: count(e.g, USAGE_LIMITS.games), m: count(e.m, USAGE_LIMITS.minutes) };
+    }
+    for (const [k, n] of Object.entries(record(r.vx))) {
+      if ((USAGE_VPX_VERSION.test(k) || k === USAGE_VPX_UNKNOWN) && Object.keys(out.vx).length < USAGE_LIMITS.vpxVersions) out.vx[k] = count(n, USAGE_LIMITS.games);
     }
     out.fn = Array.isArray(r.fn) ? r.fn.filter((f): f is string => typeof f === 'string' && (USAGE_FUNCTIONS as readonly string[]).includes(f)) : [];
     log.days[d] = out;
@@ -424,6 +468,10 @@ export interface UsageGame {
   player?: string;
   vr?: boolean;
   puppack?: boolean;
+  /** Type du jeu (USAGE_GAME_TYPES) ; absent : « autre ». */
+  type?: UsageGameType;
+  /** Version de l'exécutable de VPX lancé (usageVpxVersion) : seulement pour une partie de VPX. */
+  vpx?: string;
 }
 
 /** Une partie de moins de 30 s n'est pas une partie jouée (lancement raté, essai, démonstration) : ni partie, ni joueur, ni table. */
@@ -432,15 +480,17 @@ export const USAGE_MIN_GAME_SECONDS = 30;
 /** Une partie finie. Le nom de la table est nettoyé ; au-delà de 25 tables par jour, les moins jouées sont écartées. */
 export function noteUsageGame(log: UsageLog, day: string, game: UsageGame): void {
   const d = dayOf(log, day);
+  // Le compteur est celui des plantages de VPX, annoncé ainsi au joueur : un autre jeu (Pinball FX, Future Pinball…) qui plante n'y entre pas.
+  const vpxCrashed = game.crashed && (game.type ?? 'vpx') === 'vpx';
   if (game.seconds < USAGE_MIN_GAME_SECONDS) {
     // Un plantage au lancement reste un plantage : seul lui est compté.
-    if (log.options.technique && game.crashed) d.c = Math.min(USAGE_LIMITS.games, d.c + 1);
+    if (log.options.technique && vpxCrashed) d.c = Math.min(USAGE_LIMITS.games, d.c + 1);
     return;
   }
   const minutes = Math.min(USAGE_LIMITS.minutes, Math.round(Math.max(0, game.seconds) / 60));
   d.g = Math.min(USAGE_LIMITS.games, d.g + 1);
   if (game.player && !d.players.includes(game.player) && d.players.length < USAGE_LIMITS.players) d.players.push(game.player);
-  if (log.options.technique && game.crashed) d.c = Math.min(USAGE_LIMITS.games, d.c + 1);
+  if (log.options.technique && vpxCrashed) d.c = Math.min(USAGE_LIMITS.games, d.c + 1);
   const name = log.options.tables ? usageTableName(game.table) : undefined;
   if (name) {
     const row = (d.tb[name] ??= { g: 0, m: 0 });
@@ -450,6 +500,18 @@ export function noteUsageGame(log: UsageLog, day: string, game: UsageGame): void
     if (names.length > USAGE_LIMITS.tables) {
       const worst = names.sort((a, b) => d.tb[a]!.g - d.tb[b]!.g || d.tb[a]!.m - d.tb[b]!.m)[0]!;
       delete d.tb[worst];
+    }
+  }
+  if (log.options.tables) {
+    const type: UsageGameType = game.type && (USAGE_GAME_TYPES as readonly string[]).includes(game.type) ? game.type : 'autre';
+    const row = (d.gt[type] ??= { g: 0, m: 0 });
+    row.g = Math.min(USAGE_LIMITS.games, row.g + 1);
+    row.m = Math.min(USAGE_LIMITS.minutes, row.m + minutes);
+    if (type === 'vpx') {
+      const raw = game.vpx !== undefined && USAGE_VPX_VERSION.test(game.vpx) ? game.vpx : USAGE_VPX_UNKNOWN;
+      // Une place reste toujours libre pour « inconnue » : les versions en trop s'y rangent sans dépasser la limite.
+      const key = raw in d.vx || Object.keys(d.vx).length < USAGE_LIMITS.vpxVersions - 1 ? raw : USAGE_VPX_UNKNOWN;
+      d.vx[key] = Math.min(USAGE_LIMITS.games, (d.vx[key] ?? 0) + 1);
     }
   }
   if (game.vr) noteUsageFunction(log, day, 'vr');
@@ -468,6 +530,8 @@ export function setUsageOption(log: UsageLog, name: UsageOptionName, on: boolean
   for (const d of Object.values(log.days)) {
     if (name === 'tables') {
       d.tb = {};
+      d.gt = {};
+      d.vx = {};
       log.live.tb = {};
     }
     if (name === 'technique') {
@@ -538,6 +602,10 @@ function lotOf(log: UsageLog, date: string, d: UsageDay, weeksSeen: Map<string, 
     const tb: Record<string, [number, number]> = {};
     for (const [name, row] of Object.entries(d.tb)) tb[name] = [row.g, row.m];
     op.tb = tb;
+    const gt: Record<string, [number, number]> = {};
+    for (const [type, row] of Object.entries(d.gt)) gt[type] = [row.g, row.m];
+    op.gt = gt;
+    op.vx = { ...d.vx };
   }
   if (log.options.technique) op.tech = { u: d.u, c: d.c };
   // Le matériel part dans le premier lot de la semaine ; une borne qui n'a pas encore envoyé le format complété le renvoie une fois,
@@ -757,12 +825,22 @@ export function checkUsageBatch(raw: unknown): { ok: true; batch: UsageBatch } |
     }
     if (lot.op === undefined) continue;
     const op = lot.op;
-    if (!isObj(op) || !only(op, ['tb', 'tech', 'hw', 'fn'])) return bad('options');
+    if (!isObj(op) || !only(op, ['tb', 'gt', 'vx', 'tech', 'hw', 'fn'])) return bad('options');
     if (op.tb !== undefined) {
       if (!isObj(op.tb) || Object.keys(op.tb).length > USAGE_LIMITS.tables) return bad('tables');
       for (const [name, row] of Object.entries(op.tb)) {
         if (usageTableName(name) !== name || !Array.isArray(row) || row.length !== 2 || !int(row[0], USAGE_LIMITS.games) || !int(row[1], USAGE_LIMITS.minutes)) return bad('tables');
       }
+    }
+    if (op.gt !== undefined) {
+      if (!isObj(op.gt) || Object.keys(op.gt).length > USAGE_GAME_TYPES.length) return bad('types');
+      for (const [type, row] of Object.entries(op.gt)) {
+        if (!(USAGE_GAME_TYPES as readonly string[]).includes(type) || !Array.isArray(row) || row.length !== 2 || !int(row[0], USAGE_LIMITS.games) || !int(row[1], USAGE_LIMITS.minutes)) return bad('types');
+      }
+    }
+    if (op.vx !== undefined) {
+      if (!isObj(op.vx) || Object.keys(op.vx).length > USAGE_LIMITS.vpxVersions) return bad('versions VPX');
+      for (const [version, n] of Object.entries(op.vx)) if (!(USAGE_VPX_VERSION.test(version) || version === USAGE_VPX_UNKNOWN) || !int(n, USAGE_LIMITS.games)) return bad('versions VPX');
     }
     if (op.tech !== undefined) {
       const t = op.tech;

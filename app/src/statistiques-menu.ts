@@ -18,7 +18,7 @@ import { USAGE_FILE, type UsageStats } from './statistiques';
 export function usageSummaryLines(): string[] {
   return [
     t('Cyber Pinball compte, sans te nommer et sans numéro qui te suive, comment les bornes servent. Toujours : le jour, le nombre de lancements et de parties, le nombre de profils actifs, les rubriques et écrans ouverts, la version de Cyber Pinball et, la première fois, "nouvelle installation". Ces chiffres partent peu après le lancement puis toutes les 15 minutes tant que Cyber Pinball tourne : un simple signal "une borne est en ligne" compte les bornes connectées, sans numéro qui les distingue. Le pays est déduit par le service ; ton adresse IP n’est pas gardée. Cette part ne se coupe pas.'),
-    t('En option, active par défaut : les tables jouées et leur durée, les mises à jour et les plantages de VPX, le matériel (écrans, borne ou bureau, casque, carte graphique, Windows, cartes, LED, boutons, lanceur, son) et les fonctions utilisées. Tu peux couper chacune dans le Menu système, Ma borne, Santé et sauvegardes, Statistiques d’usage : coupée, elle n’est plus comptée ni envoyée.'),
+    t('En option, active par défaut : les tables jouées et leur durée (avec le type de jeu, comme VPX ou Pinball FX, et la version de VPX lancée), les mises à jour et les plantages de VPX, le matériel (écrans, borne ou bureau, casque, carte graphique, Windows, cartes, LED, boutons, lanceur, son) et les fonctions utilisées. Tu peux couper chacune dans le Menu système, Ma borne, Santé et sauvegardes, Statistiques d’usage : coupée, elle n’est plus comptée ni envoyée.'),
     t('Rien de personnel ne part dans aucun cas : ni ton nom, ni celui d’un profil, ni un chemin, ni le nom du PC.'),
   ];
 }
@@ -78,7 +78,7 @@ export function createUsageMenu(ctx: {
   const { library, stats } = ctx;
 
   const OPTIONS: { name: UsageOptionName; label: () => string; detail: () => string }[] = [
-    { name: 'tables', label: () => t('Tables jouées et durées'), detail: () => t('Quelles tables, combien de parties, combien de minutes') },
+    { name: 'tables', label: () => t('Tables jouées et durées'), detail: () => t('Quelles tables, combien de parties et de minutes, de quel type de jeu, avec quelle version de VPX') },
     { name: 'technique', label: () => t('Mises à jour et plantages'), detail: () => t('Le nombre de mises à jour et de parties finies par un plantage de VPX') },
     { name: 'materiel', label: () => t('Matériel'), detail: () => t('Écrans, borne ou bureau, casque, carte graphique, Windows, cartes, LED, boutons, lanceur, son') },
     { name: 'fonctions', label: () => t('Fonctions utilisées'), detail: () => t('Juke-box, amis, VR… : au moins une fois dans la semaine') },

@@ -48,7 +48,12 @@ export const STATS_MENUS = [
   'backups', 'media-import', 'rom-migration', 'quit', 'relaunch', 'sleep', 'restart', 'shutdown',
   'systeme-racine',
 ];
-export const STATS_LIMITS = { tables: 25, tableName: 60, minutes: 1440, games: 2000, sessions: 500, counter: 100_000, updates: 20, players: 50, gpu: 60 };
+export const STATS_LIMITS = { tables: 25, tableName: 60, minutes: 1440, games: 2000, sessions: 500, counter: 100_000, updates: 20, players: 50, gpu: 60, vpxVersions: 12 };
+/** Types de jeux comptés (12/12/2026, les mêmes que USAGE_GAME_TYPES du cœur) : liste fermée. */
+export const STATS_GAME_TYPES = ['vpx', 'futurepinball', 'pinballfx', 'pinballfx3', 'pinballfxmidnight', 'feraswheel', 'arcade', 'catalogue', 'integre', 'programme', 'autre'];
+/** Version de VPX lancée : trois nombres, ou « inconnue ». */
+export const STATS_VPX_VERSION = /^\d{1,3}\.\d{1,3}\.\d{1,3}$/;
+export const STATS_VPX_UNKNOWN = 'inconnue';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const VERSION = /^\d{1,3}\.\d{1,3}\.\d{1,3}(-[a-z]{1,12}\.\d{1,4})?$/;
@@ -171,9 +176,9 @@ function hardwareExtraOk(hw) {
 /** Tranche du nombre de LED : une valeur exacte n'a pas de sens, et la liste resterait trop longue. */
 const ledBucket = (n) => (n === 0 ? '0' : n <= 100 ? '1 à 100' : n <= 300 ? '101 à 300' : n <= 600 ? '301 à 600' : n <= 1000 ? '601 à 1000' : 'plus de 1000');
 
-/** Les noms ignorés, à plat (« sc:nom », « mn:nom », « fn:nom », « hw.champ ») : pour le journal du Worker, jamais pour la base. */
+/** Les noms ignorés, à plat (« sc:nom », « mn:nom », « fn:nom », « gt:type », « hw.champ ») : pour le journal du Worker, jamais pour la base. */
 function namesIgnored(ignored) {
-  return [...ignored.sc.map((k) => `sc:${k}`), ...ignored.mn.map((k) => `mn:${k}`), ...ignored.fn.map((k) => `fn:${k}`), ...ignored.hw];
+  return [...ignored.sc.map((k) => `sc:${k}`), ...ignored.mn.map((k) => `mn:${k}`), ...ignored.fn.map((k) => `fn:${k}`), ...ignored.gt.map((k) => `gt:${k}`), ...ignored.hw];
 }
 
 /** Vérifie un envoi ; rend { ok: true, batch } ou { ok: false, why }. Aucun champ hors liste n'est toléré. */
@@ -182,7 +187,7 @@ export function checkBatch(raw, now) {
   if (!isObj(raw) || !only(raw, ['v', 'lots']) || raw.v !== STATS_FORMAT) return bad('forme');
   if (!Array.isArray(raw.lots) || !raw.lots.length || raw.lots.length > STATS_BATCH_DAYS) return bad('lots');
   const seen = new Set();
-  const ignored = { sc: [], mn: [], fn: [], hw: [] };
+  const ignored = { sc: [], mn: [], fn: [], gt: [], hw: [] };
   const oldest = dayOf(now - STATS_PAST_DAYS * DAY_MS);
   const newest = dayOf(now + STATS_FUTURE_DAYS * DAY_MS);
   for (const lot of raw.lots) {
@@ -202,12 +207,25 @@ export function checkBatch(raw, now) {
     }
     if (lot.op === undefined) continue;
     const op = lot.op;
-    if (!isObj(op) || !only(op, ['tb', 'tech', 'hw', 'fn'])) return bad('options');
+    if (!isObj(op) || !only(op, ['tb', 'gt', 'vx', 'tech', 'hw', 'fn'])) return bad('options');
     if (op.tb !== undefined) {
       if (!isObj(op.tb) || Object.keys(op.tb).length > STATS_LIMITS.tables) return bad('tables');
       for (const [name, row] of Object.entries(op.tb)) {
         if (!tableNameOk(name) || !Array.isArray(row) || row.length !== 2 || !int(row[0], STATS_LIMITS.games) || !int(row[1], STATS_LIMITS.minutes)) return bad('tables');
       }
+    }
+    // Types de jeux : un type que ce Worker ne connaît pas (ajouté par une version plus récente), bien formé, est ignoré et le reste compté ; mal formé, il fait refuser le lot.
+    if (op.gt !== undefined) {
+      if (!isObj(op.gt)) return bad('types');
+      dropUnknownKeys(op.gt, STATS_GAME_TYPES, ignored.gt);
+      if (Object.keys(op.gt).length > STATS_GAME_TYPES.length) return bad('types');
+      for (const [type, row] of Object.entries(op.gt)) {
+        if (!STATS_GAME_TYPES.includes(type) || !Array.isArray(row) || row.length !== 2 || !int(row[0], STATS_LIMITS.games) || !int(row[1], STATS_LIMITS.minutes)) return bad('types');
+      }
+    }
+    if (op.vx !== undefined) {
+      if (!isObj(op.vx) || Object.keys(op.vx).length > STATS_LIMITS.vpxVersions) return bad('versions VPX');
+      for (const [version, n] of Object.entries(op.vx)) if (!(STATS_VPX_VERSION.test(version) || version === STATS_VPX_UNKNOWN) || !int(n, STATS_LIMITS.games)) return bad('versions VPX');
     }
     if (op.tech !== undefined) {
       const t = op.tech;
@@ -237,12 +255,12 @@ export function countryOf(request) {
 /** Range les lots : une ligne chacun, sans rien qui relie deux lignes à une même borne. */
 export async function recordBatch(db, batch, country) {
   const insert = db.prepare(
-    'INSERT INTO stats_lots (day, country, nw, co, wk, s, g, pl, sc, mn, ver, u, c, tb, hw, fn) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)',
+    'INSERT INTO stats_lots (day, country, nw, co, wk, s, g, pl, sc, mn, ver, u, c, tb, hw, fn, gt, vx) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)',
   );
   const json = (v) => (v === undefined ? null : JSON.stringify(v));
   await db.batch(
     batch.lots.map((l) =>
-      insert.bind(l.d, country, l.nw ? 1 : 0, l.co ?? null, l.wk ? 1 : 0, l.s, l.g, l.pl, JSON.stringify(l.sc), JSON.stringify(l.mn), l.v ?? null, l.op?.tech?.u ?? null, l.op?.tech?.c ?? null, json(l.op?.tb), json(l.op?.hw), json(l.op?.fn)),
+      insert.bind(l.d, country, l.nw ? 1 : 0, l.co ?? null, l.wk ? 1 : 0, l.s, l.g, l.pl, JSON.stringify(l.sc), JSON.stringify(l.mn), l.v ?? null, l.op?.tech?.u ?? null, l.op?.tech?.c ?? null, json(l.op?.tb), json(l.op?.hw), json(l.op?.fn), json(l.op?.gt), json(l.op?.vx)),
     ),
   );
 }
@@ -303,7 +321,10 @@ export function computeDashboard({ lots, cohorts, jours = [], live = { tables: [
   const dayVersions = {};
   const dayGames = {};
   const hardware = { ecrans: {}, mode: {}, vr: {}, gpu: {}, windows: {}, langue: {}, cartes: {}, nbCartes: {}, led: {}, nbLed: {}, boutons: {}, tirebille: {}, sonMode: {}, sonSorties: {}, nudge: {}, tilt: {} };
-  const coverage = { lots: 0, tables: 0, technique: 0, materiel: 0, materielPlus: 0, fonctions: 0 };
+  const coverage = { lots: 0, tables: 0, types: 0, technique: 0, materiel: 0, materielPlus: 0, fonctions: 0 };
+  // Types de jeux et versions de VPX : par jour fini seulement (les lots), jamais par le direct. « installationsJours » : un lot est un jour d'une installation, jamais une borne distincte.
+  const gameTypes = {};
+  const vpxVersions = {};
   const total = { minutes: null, plantages: null, miseAJour: null };
   for (const r of jours) {
     const row = series[r.d];
@@ -349,6 +370,20 @@ export function computeDashboard({ lots, cohorts, jours = [], live = { tables: [
         }
         row.minutes = (row.minutes ?? 0) + minutes;
         add('minutes', minutes);
+      }
+    }
+    if (r.gt != null) {
+      coverage.types += 1;
+      for (const [type, [g, m]] of Object.entries(parse(r.gt, {}))) {
+        const row = (gameTypes[type] ??= { type, parties: 0, minutes: 0, installationsJours: 0 });
+        row.parties += g;
+        row.minutes += m;
+        if (g > 0) row.installationsJours += 1;
+      }
+      for (const [version, n] of Object.entries(parse(r.vx, {}))) {
+        const row = (vpxVersions[version] ??= { version, parties: 0, installationsJours: 0 });
+        row.parties += n;
+        if (n > 0) row.installationsJours += 1;
       }
     }
     if (r.u != null) {
@@ -450,6 +485,8 @@ export function computeDashboard({ lots, cohorts, jours = [], live = { tables: [
     menus: top(menus, 25).map(([nom, ouvertures]) => ({ nom, ouvertures })),
     tables: Object.values(tables).sort((a, b) => b.parties - a.parties || b.minutes - a.minutes).slice(0, 25),
     fonctions: top(fns, 30).map(([nom, installations]) => ({ nom, installations })),
+    typesJeux: Object.values(gameTypes).sort((a, b) => b.parties - a.parties || b.minutes - a.minutes || (a.type < b.type ? -1 : 1)),
+    versionsVpx: Object.values(vpxVersions).sort((a, b) => b.parties - a.parties || (a.version < b.version ? -1 : 1)),
     versions: Object.values(versions).sort((a, b) => b.installations - a.installations),
     versionsJours: days.map((d) => ({ d, n: dayVersions[d] ?? {} })),
     materiel: Object.fromEntries(Object.entries(hardware).map(([k, m]) => [k, top(m, 12).map(([valeur, installations]) => ({ valeur, installations }))])),
@@ -470,7 +507,7 @@ export function computeDashboard({ lots, cohorts, jours = [], live = { tables: [
 }
 
 export const DASHBOARD_MAX_DAYS = 400;
-const LOT_COLUMNS = 'day, country, nw, co, wk, s, g, pl, sc, mn, ver, u, c, tb, hw, fn';
+const LOT_COLUMNS = 'day, country, nw, co, wk, s, g, pl, sc, mn, ver, u, c, tb, hw, fn, gt, vx';
 
 /** GET /api/admin/statistiques?from=…&to=… : le tableau de bord (par défaut les 30 derniers jours). */
 export async function dashboard(db, url, now) {
@@ -550,7 +587,7 @@ export function checkLive(raw) {
       if (!tableNameOk(name) || !Array.isArray(row) || row.length !== 2 || !int(row[0], STATS_LIMITS.games) || !int(row[1], STATS_LIMITS.minutes)) return bad('tables');
     }
   }
-  const ignored = { sc: [], mn: [], fn: [], hw: [] };
+  const ignored = { sc: [], mn: [], fn: [], gt: [], hw: [] };
   for (const [field, list] of [['sc', STATS_SCREENS], ['mn', STATS_MENUS]]) {
     if (ev[field] === undefined) continue;
     if (!isObj(ev[field])) return bad(field);

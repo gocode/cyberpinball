@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.66 · 2026-12-12
+
+- Les statistiques anonymes sont complétées.
+
 ### 0.2.7-essai.65 · 2026-12-12
 
 - Chacun son profil sur la borne : à plusieurs, chaque joueur garde ses scores, ses favoris et son niveau. Ajoute un adulte ou un enfant dans Menu système > Communauté > Profils de la borne, et "Qui joue ?" s'affiche au démarrage.
