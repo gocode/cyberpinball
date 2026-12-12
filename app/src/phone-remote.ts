@@ -135,7 +135,7 @@ import {
   readWholeFile,
 } from '@cyberpinball/core';
 import { settleWithin, typeChars } from './page-input';
-import { pointerWindow } from './remote-pointer';
+import { placeSmallPointer, pointerWindow, SMALL_TIP } from './remote-pointer';
 import { qrRows } from './remote-qr';
 import type { MdnsResponder } from './mdns-responder';
 import type { PhoneRelay } from './phone-relay';
@@ -505,6 +505,8 @@ export interface RemoteTarget {
   view: WebContentsView;
   /** Le bloc du bandeau a changé : le redessiner. */
   changed(): void;
+  /** Le calque du pointeur vient d'être posé sur toute la fenêtre (paint-check.ts vérifie qu'il ne la cache pas). */
+  overlaid?(): void;
   /** Retour, Avancer, Retour à la fiche, Fermer, Recharger. */
   nav(action: RemoteNav): void;
   /** Actions de la feuille « Plus » du téléphone (Retour à la fiche, Télécharger cette vidéo…). */
@@ -797,8 +799,10 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
   let lastBar = '';
   let lastPhase: string | undefined;
   let qr: { url: string; rows: string[] } | undefined;
-  /** Fenêtre transparente du pointeur, sur toute la fenêtre « Récupérer ». */
+  /** Fenêtre transparente du pointeur, sur toute la fenêtre « Récupérer » ; seulement pendant qu'un téléphone pilote. */
   let pointer: BrowserWindow | undefined;
+  /** Le grand calque cache la page sur ce PC (paint-check.ts) : une petite fenêtre, déplacée, à la place. */
+  let pointerSmall = false;
   let pointerShown = false;
   /** Pointeur, en pixels du contenu de la fenêtre (bandeau compris). */
   let at = { x: 0, y: 0 };
@@ -2371,8 +2375,22 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
   // --- Pointeur ---------------------------------------------------------------
 
   /** Fenêtre du pointeur, transparente, sur toute la fenêtre « Récupérer » (remote-pointer.ts). */
-  function makePointer(win: BrowserWindow): void {
-    pointer = pointerWindow(win, rendererDir, (p) => pointer === p && placePointer(true));
+  function makePointer(next: RemoteTarget): void {
+    const loaded = (p: BrowserWindow) => {
+      if (pointer !== p) return;
+      placePointer(true);
+      if (!pointerSmall) next.overlaid?.();
+    };
+    pointer = pointerWindow(next.win, rendererDir, loaded, pointerSmall ? at : undefined);
+  }
+
+  /** Change de pointeur (grand calque ou petite fenêtre), tout de suite s'il est affiché. */
+  function resizePointer(small: boolean): void {
+    if (pointerSmall === small) return;
+    const shown = pointerShown;
+    closePointer();
+    pointerSmall = small;
+    if (shown) showPointer(true);
   }
 
   function pointerSend(message: Record<string, unknown>): void {
@@ -2381,18 +2399,23 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
 
   /** Où est la pointe ; `jump` : sans glisser jusque-là (première liaison, retour après une coupure). */
   function placePointer(jump = false): void {
-    pointerSend({ x: at.x, y: at.y, show: pointerShown, jump });
+    if (!pointerSmall) return pointerSend({ x: at.x, y: at.y, show: pointerShown, jump });
+    if (pointer && target) placeSmallPointer(pointer, target.win, at);
+    pointerSend({ x: SMALL_TIP, y: SMALL_TIP, show: pointerShown, jump: true });
   }
 
   function showPointer(on: boolean): void {
-    // Seulement au navigateur (pushState : showPointer(mode === 'browser')).
-    pointerShown = on && Boolean(target);
+    // Seulement au navigateur (pushState : showPointer(mode === 'browser')), et sa fenêtre n'existe
+    // que pendant ce temps : sans téléphone, rien n'est posé sur la page.
+    if (!on || !target) return closePointer();
+    pointerShown = true;
     // Au milieu de la page à la première liaison ; il reste où on l'a laissé après une coupure.
-    if (pointerShown && !at.x && !at.y && target) {
+    if (!at.x && !at.y) {
       const page = target.view.getBounds();
       at = { x: page.x + page.width / 2, y: page.y + page.height / 2 };
     }
-    placePointer(true);
+    if (!pointer || pointer.isDestroyed()) makePointer(target);
+    else placePointer(true);
   }
 
   function flashPointer(): void {
@@ -2646,7 +2669,6 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
     typingIn = 'page';
     hoverIn = undefined;
     field = undefined;
-    makePointer(next.win);
     const contents = next.view.webContents;
     // Une page nouvelle : son titre, Retour et Avancer vont au téléphone.
     detachTargetEvents = remoteTargetEvents(contents, next.win, {
@@ -2876,6 +2898,14 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
     address: () => address,
     pointerAt: () => ({ ...at }),
     pointerWindow: () => pointer,
+    /** Le grand calque du pointeur cache la page (paint-check.ts) : un petit le remplace ; false s'il n'est pas affiché. */
+    shrinkPointer(): boolean {
+      if (pointerSmall || !pointer || pointer.isDestroyed()) return false;
+      resizePointer(true);
+      return true;
+    },
+    /** Il n'y était pour rien : le grand calque revient. */
+    widenPointer: () => resizePointer(false),
     /** Pour les essais : l'envoi en cours. */
     uploadState: () => (upload ? { name: upload.name, received: upload.received, size: upload.size, part: upload.part } : undefined),
   };

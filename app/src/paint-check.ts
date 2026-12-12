@@ -10,7 +10,7 @@
 // fois par lancement, à la première ouverture.
 
 import { app, desktopCapturer, screen, type BrowserWindow, type NativeImage, type WebContents } from 'electron';
-import { describeStats, gpuDriverLabel, imageStats, isBlackVerdict, offscreenMode, paintVerdict, settlePresentation, summarizeGpuInfo, summarizeGpuStatus, type ImageStats, type PaintMeasure, type Presentation } from '@cyberpinball/core';
+import { describeStats, gpuDriverLabel, imageStats, isBlackVerdict, offscreenMode, paintVerdict, settlePresentation, summarizeGpuInfo, summarizeGpuStatus, type ImageStats, type OverlayLayer, type PaintMeasure, type Presentation } from '@cyberpinball/core';
 
 import { desktopDisplays, isShown } from './offscreen';
 
@@ -104,6 +104,8 @@ async function readEngine(): Promise<void> {
 
 /** Temps laissé à Windows pour présenter la fenêtre après un changement de présentation, avant de la remesurer. */
 const SETTLE_MS = 2500;
+/** Le calque du pointeur du téléphone vient d'être montré : délai avant la mesure qui dit s'il cache la page. */
+const OVERLAY_CHECK_MS = 1500;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms).unref?.());
 
@@ -131,30 +133,41 @@ export interface PaintHooks {
   retain(p: Presentation | undefined): void;
   /** Cette fenêtre vient d'être recréée par le repli : sa mesure décide de la présentation retenue. */
   recreated?: boolean;
+  /** Nos fenêtres transparentes posées sur celle-ci : écartées d'abord quand l'écran est noir. */
+  layers?: readonly OverlayLayer[];
+}
+
+/** Le suivi d'une fenêtre ouverte. */
+export interface PaintWatch {
+  /** Un calque vient d'être posé sur la fenêtre : une mesure de plus, une seule fois par fenêtre. */
+  overlaid(): void;
 }
 
 /**
  * Suit la peinture d'une fenêtre « Récupérer » qui vient d'être montrée : une mesure de chaque couche à
  * PAINT_CHECK_MS (la seconde seulement si la première trouve du noir), notée au journal avec sa lecture, la
  * présentation et le pilote graphique. Si la lecture dit que l'image n'arrive pas (compositeur arrêté,
- * bandeau noir, bureau noir), les présentations de rechange sont essayées l'une après l'autre, chacune remesurée,
- * et la première qui rend l'image est retenue (acquire-presentation.ts). `where` : l'écran voulu.
+ * bandeau noir, bureau noir), nos calques transparents sont écartés, puis les présentations de rechange sont
+ * essayées l'une après l'autre, chacune remesurée, et la première qui rend l'image est retenue
+ * (acquire-presentation.ts). `where` : l'écran voulu.
  */
-export function watchPaint(win: BrowserWindow, page: WebContents, where: string, hooks: PaintHooks): void {
-  if (OFFSCREEN) return;
+export function watchPaint(win: BrowserWindow, page: WebContents, where: string, hooks: PaintHooks): PaintWatch {
+  if (OFFSCREEN) return { overlaid: () => undefined };
   const engine = noteEngine();
   let second: NodeJS.Timeout | undefined;
   let settling = false;
   const say = (text: string) => console.log(`Navigateur intégré : ${text}`); // i18n-ignore : journal
   const line = (label: string, m: PaintMeasure, verdict: { code: string; text: string }) =>
     say(`${label} sur ${where} : bandeau ${describeStats(m.bar)}, ${m.barFrames ?? '?'} images ; page ${describeStats(m.page)}, ${m.pageFrames ?? '?'} images ; bureau ${describeStats(m.screen)} → ${verdict.code} : ${verdict.text} ; présentation : ${presentationText(hooks.current())} ; pilote graphique : ${gpuDriver ?? 'inconnu'}.`); // i18n-ignore : journal
-  const check = async (delay: number, index: number): Promise<void> => {
+  const check = async (label: string, index: number): Promise<void> => {
     if (win.isDestroyed() || page.isDestroyed() || settling) return;
     const m = await measure(win, page);
     if (win.isDestroyed()) return;
     await within(engine, 6500);
+    // Un autre relevé a commencé le repli pendant cette mesure : il va au bout seul.
+    if (win.isDestroyed() || settling) return;
     const verdict = paintVerdict(m);
-    line(`peinture à +${delay / 1000} s`, m, verdict); // i18n-ignore : journal
+    line(label, m, verdict);
     // Tout va bien : la seconde mesure est inutile.
     if (verdict.code === 'ok' && index === 0) clearTimeout(second);
     if (isBlackVerdict(verdict.code) && (!isShown(win) || win.isMinimized())) {
@@ -177,7 +190,22 @@ export function watchPaint(win: BrowserWindow, page: WebContents, where: string,
           line('après changement', again, v); // i18n-ignore : journal
           return v.code;
         },
+        layers: hooks.layers?.map((layer) => ({
+          name: layer.name,
+          remove: async () => {
+            if (!(await layer.remove())) return false;
+            say(`image absente, calque écarté : ${layer.name}`); // i18n-ignore : journal
+            await sleep(SETTLE_MS);
+            return true;
+          },
+          restore: () => layer.restore(),
+        })),
       });
+      if (result.layers) {
+        // La présentation n'y est pour rien : rien n'est retenu, même dans une fenêtre recréée.
+        say(`l’image est revenue sans : ${result.layers.join(', ')} ; écarté jusqu’au prochain démarrage`); // i18n-ignore : journal
+        return;
+      }
       if (result.handedOver) {
         say('fenêtre recréée : la suite se mesure dans la nouvelle'); // i18n-ignore : journal
         return;
@@ -194,11 +222,22 @@ export function watchPaint(win: BrowserWindow, page: WebContents, where: string,
     }
   };
   PAINT_CHECK_MS.forEach((delay, index) => {
-    const timer = setTimeout(() => void check(delay, index), delay);
+    const timer = setTimeout(() => void check(`peinture à +${delay / 1000} s`, index), delay); // i18n-ignore : journal
     timer.unref?.();
     if (index === 1) second = timer;
   });
-  win.once('closed', () => clearTimeout(second));
+  let overlay: NodeJS.Timeout | undefined;
+  win.once('closed', () => {
+    clearTimeout(second);
+    clearTimeout(overlay);
+  });
+  return {
+    overlaid: () => {
+      if (overlay || win.isDestroyed()) return;
+      overlay = setTimeout(() => void check('peinture sous le pointeur du téléphone', PAINT_CHECK_MS.length), OVERLAY_CHECK_MS); // i18n-ignore : journal
+      overlay.unref?.();
+    },
+  };
 }
 
 async function measure(win: BrowserWindow, page: WebContents): Promise<PaintMeasure> {

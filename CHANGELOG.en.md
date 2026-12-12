@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.77 · 2026-12-12
+
+- Built-in browser turning black one second after opening: Cyber Pinball no longer puts anything over the page unless a phone is controlling it. If the screen is black while you're using your phone, it now detects it, swaps the full-screen overlay for a small pointer and writes it in the report.
+
 ### 0.2.7-essai.76 · 2026-12-12
 
 - Applications: on a desktop and on a landscape playfield, the grid no longer covers the controls; the phone QR code, of no use with a mouse and keyboard, is no longer shown there. Beyond eight tiles it is split into pages: the flippers move from one to the next, and so does a click on the dots.

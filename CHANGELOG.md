@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.77 · 2026-12-12
+
+- Navigateur intégré qui devient noir une seconde après son ouverture : Cyber Pinball ne pose plus rien sur la page tant qu'aucun téléphone ne la pilote. Si l'écran est noir pendant que tu pilotes au téléphone, il le détecte, met un petit pointeur à la place du grand calque et l'écrit dans le rapport.
+
 ### 0.2.7-essai.76 · 2026-12-12
 
 - Applications : au bureau et sur un playfield en paysage, la grille ne passe plus par-dessus les commandes ; le QR du téléphone, inutile avec une souris et un clavier, n'y est plus affiché. Au-delà de huit cases, elle se range par pages : les flippers passent de l'une à l'autre, un clic sur les points aussi.

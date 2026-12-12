@@ -242,6 +242,13 @@ export function overlayContent(child: BrowserWindow, parent: BrowserWindow): voi
   place();
 }
 
+/** Pose une petite fenêtre sur une partie du contenu d'une autre ; `part` en pixels de ce contenu. */
+export function overlayPart(child: BrowserWindow, parent: BrowserWindow, part: Rectangle): void {
+  if (child.isDestroyed() || parent.isDestroyed()) return;
+  const content = parent.getContentBounds();
+  child.setBounds({ x: Math.round(content.x + part.x), y: Math.round(content.y + part.y), width: part.width, height: part.height });
+}
+
 /**
  * Ce que la fenêtre couvre vraiment, comparé à l'écran où Windows la voit (diagnostic du journal) :
  * l'écran (zone, zone de travail, mise à l'échelle, rotation), la fenêtre (bornes, contenu), et l'écart.
