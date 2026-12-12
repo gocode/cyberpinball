@@ -11,6 +11,7 @@ import {
   misplacedWindows,
   screenSurfaces,
   surfaceRoleRects,
+  windowsOverSpike,
   type ObservedDisplay,
   type RoleDisplays,
   type RoleId,
@@ -85,4 +86,12 @@ export function watchGameWindows(input: { zones: readonly RoleRect[]; stack: rea
     input.log(`Partie : « ${h.game.title || '(sans titre)'} » de ${input.game} dessine sur le ${input.label(h.role)} ; le front-end passe derrière.`); // i18n-ignore : journal
   }
   return occupied;
+}
+
+/** Un PuP-Pack ou le ScoreView de VPX repassé devant la fenêtre du jeu Stern (UnSpike) est remis derrière elle. */
+export function keepSpikeOnTop(stack: readonly WindowInfo[], ownPid: number): string[] {
+  const found = windowsOverSpike(stack, ownPid);
+  if (!found) return [];
+  for (const w of found.over) placeWindowBelow(w, found.spike);
+  return found.over.map((w) => w.title || w.className);
 }

@@ -7,7 +7,7 @@
 // le menu et gardée dans <données>\amis\empreintes.json (par chemin, taille et date). Elle vaut
 // même quand les deux bornes nomment la table autrement : l'invité calcule celle des tables du
 // même jeu et de celles qui ont la taille du .vpx annoncé. Le script joué compte aussi : un .vbs
-// posé à côté de la table qui remplace son script (scriptPrint), sauf celui de Cyber Pinball.
+// posé à côté de la table qui remplace son script (script-print.ts), sauf celui de Cyber Pinball.
 //
 // Les réglages de celui qui invite (packages/core/src/hostsettings.ts) partent vers chaque invité
 // qui accepte ; l'invité les vérifie, le dit (game-settings-ok), et les passe au lancement, qui les
@@ -84,9 +84,7 @@ import {
   LIVE_PROTOCOL,
   matchLiveTable,
   newLiveGame,
-  readVpxScript,
   roomMessage,
-  scriptPatchState,
   settingsMessages,
   saveBoards,
   saveHistory,
@@ -111,7 +109,9 @@ import {
   type LiveTableMatch,
   type LiveWaitView,
   type TableEntry,
+  writeFileAtomic,
 } from '@cyberpinball/core';
+import { createScriptPrints } from './script-print';
 import type { FriendMessage, SocialNet } from './social-net';
 
 /** Ce que rend une partie lancée : rien si elle n'a pas démarré. */
@@ -1096,10 +1096,12 @@ function displayTitle(table: TableEntry): string {
  */
 export function createTableVersions(dataDir: string): { of(table: Pick<TableEntry, 'file'>): Promise<{ print?: string; script?: string }> } {
   const prints = createPrints(path.join(dataDir, 'amis', 'empreintes.json'));
+  // Calculée dans un fil et gardée (script-print.ts) : elle figeait la roue, une table à la fois.
+  const scripts = createScriptPrints({ file: path.join(dataDir, 'amis', 'scripts-empreintes.json') });
   return {
     async of(table) {
       const print = await prints.of(table.file);
-      const script = scriptPrint(table.file);
+      const script = await scripts.of(table.file);
       return { ...(print ? { print } : {}), ...(script ? { script } : {}) };
     },
   };
@@ -1112,31 +1114,6 @@ function createPrints(file: string): { of(vpx: string): Promise<string | undefin
     for await (const chunk of fs.createReadStream(vpx, { highWaterMark: 1 << 20 }) as AsyncIterable<Buffer>) hash.update(chunk);
     return hash.digest('hex');
   });
-}
-
-/**
- * Empreinte (SHA-256) du .vbs posé à côté de la table quand il remplace son script : un .vbs venu
- * d'ailleurs, ou celui d'une version précédente ; undefined sans .vbs, ou pour celui que Cyber
- * Pinball a tiré du script de la table (réparations PuP, d'une borne à l'autre).
- */
-function scriptPrint(vpx: string): string | undefined {
-  const dir = path.dirname(vpx);
-  const base = path.basename(vpx, path.extname(vpx)).toLowerCase();
-  let name: string | undefined;
-  try {
-    name = fs.readdirSync(dir).find((f) => f.toLowerCase() === `${base}.vbs`);
-  } catch {
-    return undefined;
-  }
-  if (!name) return undefined;
-  try {
-    // lecture entière : script .vbs d'une table, quelques centaines de ko
-    const bytes = fs.readFileSync(path.join(dir, name));
-    if (scriptPatchState(bytes.toString('latin1'), readVpxScript(vpx)).kind === 'ours') return undefined;
-    return createHash('sha256').update(bytes).digest('hex');
-  } catch {
-    return undefined;
-  }
 }
 
 /** Ce qu'on calcule d'un .vpx, une fois par fichier (chemin, taille et date de modification). */
@@ -1174,7 +1151,7 @@ function createFileCache<T>(file: string, compute: (vpx: string) => Promise<T | 
           for (const k of Object.keys(all)) if (k.startsWith(`${vpx.toLowerCase()}|`)) delete all[k];
           all[key] = value;
           fs.mkdirSync(path.dirname(file), { recursive: true });
-          fs.writeFileSync(file, JSON.stringify(all, null, 1) + '\n', 'utf8');
+          writeFileAtomic(file, JSON.stringify(all, null, 1) + '\n');
           return value;
         } catch {
           return undefined;

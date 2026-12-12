@@ -32,6 +32,15 @@ const TIMEOUT_MS = 180_000;
 /** Pics calculés pour la forme d'onde. */
 export const WAVE_PEAKS = 600;
 
+/** Résultat de fitWebp : la taille écrite, ou pourquoi l'original est gardé. */
+export interface FitWebpResult {
+  width?: number;
+  height?: number;
+  kept?: 'animated' | 'small';
+  /** Image animée : sa première image a été écrite à part. */
+  still?: boolean;
+}
+
 /** Ce que l'analyse d'un son en dit. */
 export interface AudioProbe {
   duration: number;
@@ -158,13 +167,38 @@ window.fitJpeg = async (id, out, maxSide, quality) => {
   await fetch('/out/' + out, { method: 'POST', body: jpeg });
   return { width: w, height: h };
 };
-window.fitWebp = async (id, out, maxSide, type, quality) => {
+const webpOf = async (image, width, height, maxSide, quality, out) => {
+  const k = Math.min(1, maxSide / Math.max(width, height));
+  const w = Math.max(1, Math.round(width * k));
+  const h = Math.max(1, Math.round(height * k));
+  const canvas = new OffscreenCanvas(w, h);
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(image, 0, 0, w, h);
+  const webp = await canvas.convertToBlob({ type: 'image/webp', quality });
+  await fetch('/out/' + out, { method: 'POST', body: webp });
+  return { width: w, height: h };
+};
+window.fitWebp = async (id, out, maxSide, type, quality, still) => {
   const blob = await (await fetch('/in/' + id)).blob();
   if (typeof ImageDecoder === 'function' && type && (await ImageDecoder.isTypeSupported(type))) {
     const decoder = new ImageDecoder({ data: blob.stream(), type });
     try {
       await decoder.tracks.ready;
-      if (decoder.tracks.selectedTrack && decoder.tracks.selectedTrack.animated) return { kept: 'animated' };
+      if (decoder.tracks.selectedTrack && decoder.tracks.selectedTrack.animated) {
+        if (!still) return { kept: 'animated' };
+        try {
+          const { image } = await decoder.decode({ frameIndex: 0 });
+          try {
+            await webpOf(image, image.displayWidth, image.displayHeight, maxSide, quality, out);
+          } finally {
+            image.close();
+          }
+        } catch {
+          return { kept: 'animated' };
+        }
+        return { kept: 'animated', still: true };
+      }
     } finally {
       decoder.close();
     }
@@ -175,16 +209,11 @@ window.fitWebp = async (id, out, maxSide, type, quality) => {
     bitmap.close();
     return { kept: 'small' };
   }
-  const w = Math.max(1, Math.round((bitmap.width * maxSide) / side));
-  const h = Math.max(1, Math.round((bitmap.height * maxSide) / side));
-  const canvas = new OffscreenCanvas(w, h);
-  const ctx = canvas.getContext('2d');
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(bitmap, 0, 0, w, h);
-  bitmap.close();
-  const webp = await canvas.convertToBlob({ type: 'image/webp', quality });
-  await fetch('/out/' + out, { method: 'POST', body: webp });
-  return { width: w, height: h };
+  try {
+    return await webpOf(bitmap, bitmap.width, bitmap.height, maxSide, quality, out);
+  } finally {
+    bitmap.close();
+  }
 };
 window.cropJpeg = async (id, out, x, y, side, size, quality) => {
   const blob = await (await fetch('/in/' + id)).blob();
@@ -527,23 +556,26 @@ export function createConverter() {
   /**
    * Miniature d'une image fixe, transparence gardée : `file` réduit à `maxSide` pixels de côté au plus,
    * en WebP dans `out` (écriture atomique). Rien n'est écrit, et `kept` dit pourquoi, pour une image
-   * animée (APNG, GIF, WebP : la réduire la figerait) ou déjà assez petite.
+   * animée (APNG, GIF, WebP : la réduire la figerait) ou déjà assez petite. `stillOut` : la première
+   * image d'une image animée y est écrite, réduite de même (`still` le dit) ; illisible, rien n'est
+   * écrit et l'image animée est gardée seule, sans erreur.
    */
-  async function fitWebp(file: string, out: string, maxSide: number, quality = 0.92): Promise<{ width?: number; height?: number; kept?: 'animated' | 'small' }> {
+  async function fitWebp(file: string, out: string, maxSide: number, quality = 0.92, stillOut?: string): Promise<FitWebpResult> {
     const id = inputId(file);
     const key = `k${next++}`;
-    let got: { width?: number; height?: number; kept?: 'animated' | 'small' };
+    let got: FitWebpResult;
     try {
-      got = await run(`fitWebp(${JSON.stringify(id)}, ${JSON.stringify(key)}, ${maxSide}, ${JSON.stringify(mediaContentType(file) ?? '')}, ${quality})`);
+      got = await run(`fitWebp(${JSON.stringify(id)}, ${JSON.stringify(key)}, ${maxSide}, ${JSON.stringify(mediaContentType(file) ?? '')}, ${quality}, ${Boolean(stillOut)})`);
     } catch (error) {
       throw failure(error, 'image');
     }
-    if (got.kept) return got;
+    const target = got.kept ? (got.still ? stillOut : undefined) : out;
+    if (!target) return got;
     const data = outputs.get(key);
     outputs.delete(key);
     if (!data) throw new Error(t('conversion sans résultat'));
-    fs.mkdirSync(path.dirname(out), { recursive: true });
-    writeFileAtomic(out, data.data);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    writeFileAtomic(target, data.data);
     return got;
   }
 

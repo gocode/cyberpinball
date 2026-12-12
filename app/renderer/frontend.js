@@ -334,7 +334,11 @@ function fillWheelItem(item, n) {
     item.ratio = 1;
     place();
   };
-  const logo = CyberMedia.logo(n.wheel)?.cloneNode();
+  // Logo animé dont la première image réduite existe : c'est elle qui défile. Le logo animé, souvent
+  // de plusieurs Mo, n'est lu qu'à l'arrêt de la roue (livenWheel).
+  item.still = n.wheelStill && CyberMedia.logo(n.wheelStill) ? n.wheelStill : undefined;
+  item.lively = undefined;
+  const logo = CyberMedia.logo(item.still ?? n.wheel)?.cloneNode();
   if (!logo) return named();
   logo.className = 'wheel-img';
   const shown = () => {
@@ -345,13 +349,17 @@ function fillWheelItem(item, n) {
     node.classList.toggle('disc', item.ratio > 1.25 || item.ratio < 0.8);
     place();
     attachStill(item);
+    // Après le rendu en cours : un appui n'a pas encore dit que la roue bouge (wheelMoved).
+    if (item.still) queueMicrotask(() => livenWheel(wheelView));
   };
+  // Image fixe illisible : le logo lui-même.
+  const failed = () => (item.still && current() ? fillWheelItem(item, { ...n, wheelStill: undefined }) : named());
   // Place neuve : le logo y est posé tout de suite, mesuré une fois chargé.
   if (!tilt.firstChild) tilt.append(logo);
   if (logo.complete && logo.naturalWidth) shown();
   else {
     logo.addEventListener('load', shown, { once: true });
-    logo.addEventListener('error', named, { once: true });
+    logo.addEventListener('error', failed, { once: true });
   }
 }
 
@@ -363,6 +371,8 @@ function fillWheelItem(item, n) {
  * n'en reçoit pas. Rien n'est calculé quand tous les logos s'animent.
  */
 function attachStill(item) {
+  // Son image fixe est déjà là, faite d'avance (wheel-thumbs.ts).
+  if (item.still) return;
   if (!wheelView?.stage.classList.contains('logos-fixes') || typeof CyberMedia.stillLogo !== 'function') return;
   const { tilt } = item;
   const logo = tilt.firstElementChild;
@@ -379,6 +389,42 @@ function attachStill(item) {
     tilt.querySelector(':scope > .wheel-still')?.remove();
     tilt.append(still);
   });
+}
+
+/**
+ * Roue à l'arrêt : le logo animé de la table choisie (de toutes, réglage « all ») prend la place de son
+ * image fixe, une fois décodé. Pendant le défilement rien n'est lu : à dix tables par seconde, des logos
+ * de plusieurs Mo chacun arrivaient après le passage de leur table, et la roue restait vide (12/12/2026).
+ */
+function livenWheel(v) {
+  if (!v || v.stage.classList.contains('moving')) return;
+  const all = !v.stage.classList.contains('logos-fixes');
+  for (const item of v.items.values()) {
+    if (!item.still || item.lively || item.leaving || (item.offset !== 0 && !all)) continue;
+    const fixed = item.tilt.firstElementChild;
+    if (!fixed?.naturalWidth || !fixed.classList.contains('wheel-img')) continue;
+    const logo = CyberMedia.logo(item.wheel)?.cloneNode();
+    if (!logo) continue;
+    logo.className = 'wheel-img';
+    const asked = (item.lively = item.wheel);
+    logo.decode().then(
+      () => {
+        if (item.lively !== asked || item.tilt.firstElementChild !== fixed) return;
+        // Repartie entre-temps : au prochain arrêt.
+        if (v.stage.classList.contains('moving')) {
+          item.lively = undefined;
+          return;
+        }
+        fixed.classList.add('wheel-still');
+        fixed.dataset.of = asked;
+        item.tilt.prepend(logo);
+        placeWheelItem(item, v.style);
+        if (item.offset === 0) fitMedallion(v);
+      },
+      // Illisible : l'image fixe reste (media.js a signalé le fichier).
+      () => {},
+    );
+  }
 }
 
 function placeWheelItem(item, style, hidden = item.leaving) {
@@ -509,6 +555,8 @@ function wheelStage(s, style) {
   else if (center !== v.center) wheelMoved(v, 0);
   v.center = center;
   fitMedallion(v);
+  // Roue déjà posée : la table choisie l'était avant (état renvoyé, réglage changé).
+  livenWheel(v);
   return v.stage;
 }
 
@@ -543,7 +591,8 @@ function fitMedallion(v) {
     // Le logo ne remplit pas toujours sa place (Juke-box : 232 unités sur 275).
     const part = img.offsetWidth > 0 && item.tilt.offsetWidth > 0 ? img.offsetWidth / item.tilt.offsetWidth : 1;
     const half = (part * box) / 2;
-    (CyberMedia.reach?.(img.currentSrc || img.src) ?? Promise.resolve({ r: 1, dx: 0, dy: 0 })).then((c) => done(c.r * half, c.dx * half, c.dy * half));
+    // L'image fixe d'un logo animé a la même forme, sans relire plusieurs Mo.
+    (CyberMedia.reach?.(item.still || img.currentSrc || img.src) ?? Promise.resolve({ r: 1, dx: 0, dy: 0 })).then((c) => done(c.r * half, c.dx * half, c.dy * half));
   });
 }
 
@@ -622,6 +671,7 @@ function wheelMoved(v, dir) {
   }
   v.landing = setTimeout(() => {
     v.stage.classList.remove('moving');
+    livenWheel(v);
     // Le titre d'une rafale reçoit son effet à l'arrêt (menuPanel, titleOnLanding).
     v.onLanded?.();
     if (quietMotion()) return;
@@ -2297,6 +2347,7 @@ window.cyber.onState((s) => {
   } else if (!s.inHeadset && rest) rest.remove();
   document.documentElement.classList.toggle('in-game', Boolean(s.game));
   CyberMedia.preload(s.preload, { settle: burst });
+  CyberMedia.preloadLogos?.(s.wheelAhead);
   // Sons de l'interface : muets pendant la partie, même si un ordre de jouer arrivait.
   window.CyberUiSounds?.setPhase(s.phase);
   // Hors de l'écran des tables, son aperçu sonore se tait : une partie lancée pendant qu'il joue

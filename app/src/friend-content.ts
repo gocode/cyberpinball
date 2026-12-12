@@ -57,6 +57,7 @@ import {
   RatePacer,
   renameWithRetry,
 } from '@cyberpinball/core';
+import { breathe, loopTask } from './event-loop-watch';
 import type { FriendMessage, SocialNet } from './social-net';
 
 export interface FriendContentOptions {
@@ -220,6 +221,15 @@ export function createFriendContent(opts: FriendContentOptions): FriendContent {
 
   function ownLibrary(): NonNullable<typeof own> {
     if (own && Date.now() - own.at < OWN_LIBRARY_MS) return own;
+    const end = loopTask('bibliothèque partagée'); // i18n-ignore : journal
+    try {
+      return readOwnLibrary();
+    } finally {
+      end();
+    }
+  }
+
+  function readOwnLibrary(): NonNullable<typeof own> {
     const root = opts.root();
     const tables = opts.tables();
     const built = root
@@ -367,6 +377,8 @@ export function createFriendContent(opts: FriendContentOptions): FriendContent {
     if (!versionOf || !net.state().shareLibrary) return;
     const run = async () => {
       for (const id of ids) {
+        // Un ami en demande une par table : les touches et les images passent entre deux.
+        await breathe();
         const table = ownLibrary().byId.get(id);
         let version: { print?: string; script?: string } = {};
         try {

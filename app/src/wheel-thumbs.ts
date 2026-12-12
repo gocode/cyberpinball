@@ -6,7 +6,11 @@
 // sa transparence, faite par le convertisseur hors écran (media-convert.ts), une à la fois, gardée
 // dans <données>\cache\roue, refaite quand le fichier change (chemin, taille, date). La roue la
 // prend dès qu'elle existe ; d'ici là, l'original. Un logo animé (APNG, GIF, WebP animés) ou déjà
-// petit garde son original : une marque vide (.orig) s'en souvient.
+// petit garde son original : une marque (.orig) s'en souvient.
+//
+// Un logo animé pèse souvent 5 à 30 Mo : le lire et le décoder pour chaque table qui passe vidait la
+// roue pendant un défilement rapide (12/12/2026). Sa première image, réduite comme les autres
+// (.fixe.webp), défile à sa place ; le logo animé n'est lu qu'à l'arrêt (frontend.js, livenWheel).
 //
 // Ordre : d'abord les tables que la roue montre (url), puis le reste de la collection en tâche de
 // fond (warm). Jamais pendant une partie (idle) : le convertisseur prendrait du processeur au jeu.
@@ -23,6 +27,25 @@ export const WHEEL_THUMB_SIDE = 640;
 const BUSY_RETRY_MS = 5000;
 /** Petite pause entre deux miniatures de la tâche de fond : le convertisseur ne monopolise rien. */
 const BACKGROUND_GAP_MS = 150;
+
+/** Ce que la roue montre d'un logo. */
+export interface WheelArt {
+  /** La miniature si elle est prête, sinon l'original ; toujours l'original pour un logo animé. */
+  url?: string;
+  /** Logo animé : sa première image, réduite. */
+  still?: string;
+  /** Examiné : la roue ne lira plus un original trop grand (bon à charger d'avance). */
+  ready: boolean;
+}
+
+/** Un logo examiné : sa miniature, l'image fixe d'un logo animé, ou rien (l'original suffit). */
+interface Made {
+  thumb?: string;
+  still?: string;
+}
+
+/** Marque d'un logo animé dont la première image n'a pas pu être tirée : elle n'est plus redemandée. */
+const NO_STILL = 'animated-only';
 
 export interface WheelThumbsOptions {
   dataDir: string;
@@ -41,8 +64,8 @@ export function wheelThumbsDir(dataDir: string): string {
 
 export class WheelThumbs {
   readonly dir: string;
-  /** Clé du fichier source → miniature (chemin), null : garder l'original. */
-  private readonly known = new Map<string, string | null>();
+  /** Clé du fichier source → ce qui en a été tiré. */
+  private readonly known = new Map<string, Made>();
   /** Tables que la roue montre : d'abord. */
   private readonly queue: { file: string; key: string }[] = [];
   private readonly queued = new Set<string>();
@@ -61,13 +84,20 @@ export class WheelThumbs {
    * miniature est demandée en priorité). Rapide : une lecture des dates du fichier, pas de conversion.
    */
   url(original: string | undefined): string | undefined {
-    if (!original) return original;
-    const file = mediaPathFromUrl(original);
+    return this.art(original).url;
+  }
+
+  /** Comme url, avec l'image fixe d'un logo animé dès qu'elle existe. */
+  art(original: string | undefined): WheelArt {
+    const file = original && mediaPathFromUrl(original);
     const key = file && thumbKey(file);
-    if (!file || !key) return original;
-    const thumb = this.lookup(key);
-    if (thumb === undefined) this.enqueue(file, key, true);
-    return thumb ? mediaUrl(thumb) : original;
+    if (!file || !key) return { url: original, ready: false };
+    const made = this.lookup(key);
+    if (!made) {
+      this.enqueue(file, key, true);
+      return { url: original, ready: false };
+    }
+    return { url: made.thumb ? mediaUrl(made.thumb) : original, ...(made.still ? { still: mediaUrl(made.still) } : {}), ready: true };
   }
 
   /**
@@ -84,20 +114,33 @@ export class WheelThumbs {
     clearTimeout(this.timer);
   }
 
-  /** Miniature connue (chemin), null (original gardé), undefined (pas encore faite). */
-  private lookup(key: string): string | null | undefined {
+  /** Ce qui a été tiré de ce logo ; undefined : pas encore examiné. */
+  private lookup(key: string): Made | undefined {
     const known = this.known.get(key);
-    if (known !== undefined) return known;
+    if (known) return known;
+    const made = this.read(key);
+    if (made) this.known.set(key, made);
+    return made;
+  }
+
+  private read(key: string): Made | undefined {
     const thumb = path.join(this.dir, `${key}.webp`);
-    if (fs.existsSync(thumb)) {
-      this.known.set(key, thumb);
-      return thumb;
+    if (fs.existsSync(thumb)) return { thumb };
+    let mark: string;
+    try {
+      // lecture entière : marque d'un mot
+      mark = fs.readFileSync(path.join(this.dir, `${key}.orig`), 'utf8');
+    } catch {
+      return undefined;
     }
-    if (fs.existsSync(path.join(this.dir, `${key}.orig`))) {
-      this.known.set(key, null);
-      return null;
-    }
-    return undefined;
+    if (mark !== 'animated') return {};
+    // Logo animé examiné avant que son image fixe n'existe (versions d'avant le 12/12/2026) : repris une fois.
+    const still = this.stillFile(key);
+    return fs.existsSync(still) ? { still } : undefined;
+  }
+
+  private stillFile(key: string): string {
+    return path.join(this.dir, `${key}.fixe.webp`);
   }
 
   private enqueue(file: string, key: string, first: boolean): void {
@@ -147,7 +190,7 @@ export class WheelThumbs {
       await this.make(file, key);
     } catch (error) {
       // Logo illisible : la roue garde l'original (elle signalera elle-même un fichier abîmé).
-      this.known.set(key, null);
+      this.known.set(key, {});
       this.opts.log?.(`Miniatures de la roue : ${path.basename(file)} gardé tel quel (${(error as Error).message}).`); // i18n-ignore : journal
     } finally {
       this.queued.delete(key);
@@ -161,15 +204,16 @@ export class WheelThumbs {
     if (this.lookup(key) !== undefined) return;
     const thumb = path.join(this.dir, `${key}.webp`);
     // Écrite d'un coup (writeFileAtomic, media-convert.ts) : jamais de miniature tronquée servie à la roue.
-    const got = await this.opts.converter().fitWebp(file, thumb, WHEEL_THUMB_SIDE);
+    const still = this.stillFile(key);
+    const got = await this.opts.converter().fitWebp(file, thumb, WHEEL_THUMB_SIDE, undefined, still);
     if (got.kept) {
       // Animé ou déjà petit : on s'en souvient, sans le relire à chaque démarrage.
       fs.mkdirSync(this.dir, { recursive: true });
-      writeFileAtomic(path.join(this.dir, `${key}.orig`), got.kept);
-      this.known.set(key, null);
+      writeFileAtomic(path.join(this.dir, `${key}.orig`), got.kept === 'animated' && !got.still ? NO_STILL : got.kept);
+      this.known.set(key, got.still ? { still } : {});
       return;
     }
-    this.known.set(key, thumb);
+    this.known.set(key, { thumb });
   }
 }
 

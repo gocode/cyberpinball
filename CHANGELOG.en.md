@@ -13,6 +13,16 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.78 · 2026-12-12
+
+- UnSpike (trial): the What's new entry, the table sheet button and the steps now name UnSpike and SPIKE 2 ("Play with UnSpike (SPIKE 2)").
+- UnSpike (trial): the Stern game window opens on the DMD screen (failing that the backglass, and on a single-screen machine as a small window away from the flippers), without the English guide. If you move it, it stays where you put it. If you had reused your own UnSpike, the "Place the Stern game window" button turns this on (table sheet or Emulators).
+- While a table loads, the DMD dots no longer cover a FullDMD media that has no DMD slot: they show exactly when the wheel shows them.
+- The wheel no longer goes blank and freezes when you hold the button to speed towards a table: the logos of the next tables load ahead of time, in the direction you are going.
+- Animated logos, often very large, scroll as their first frame and start moving when the wheel stops. That frame is prepared only once per logo, in the background.
+- Reading table scripts for friends and leaderboards no longer blocks the screen, and the result is kept from one launch to the next.
+- If the front end freezes several times in a row outside a game, the log now says what was keeping it busy.
+
 ### 0.2.7-essai.77 · 2026-12-12
 
 - Built-in browser turning black one second after opening: Cyber Pinball no longer puts anything over the page unless a phone is controlling it. If the screen is black while you're using your phone, it now detects it, swaps the full-screen overlay for a small pointer and writes it in the report.

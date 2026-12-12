@@ -15,6 +15,16 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.78 · 2026-12-12
+
+- UnSpike (essai) : la nouveauté, le bouton de la fiche et le parcours parlent maintenant d'UnSpike et de SPIKE 2 ("Jouer avec UnSpike (SPIKE 2)").
+- UnSpike (essai) : la fenêtre du jeu Stern s'ouvre sur l'écran du DMD (à défaut le fronton, et sur une borne à un seul écran en petit, loin des flippers), sans le guide en anglais. Déplacée par toi, elle reste où tu l'as mise. Si tu avais repris ton propre UnSpike, le bouton "Placer la fenêtre du jeu Stern" l'active (fiche de la table ou Émulateurs).
+- Pendant le chargement, les points du DMD ne recouvrent plus un média FullDMD sans emplacement de DMD : ils paraissent exactement quand la roue les montre.
+- La roue ne se vide plus et ne se fige plus quand tu gardes le bouton appuyé pour filer vers une table : les logos des tables suivantes se chargent d'avance, dans le sens où tu vas.
+- Les logos animés, souvent très lourds, défilent avec leur première image et s'animent quand la roue s'arrête. Cette image se prépare une seule fois par logo, en arrière-plan.
+- La lecture des scripts des tables pour les amis et les classements ne bloque plus l'écran, et son résultat est gardé d'un lancement à l'autre.
+- Si le front-end se fige plusieurs fois de suite hors partie, le journal dit maintenant ce qui l'occupait.
+
 ### 0.2.7-essai.77 · 2026-12-12
 
 - Navigateur intégré qui devient noir une seconde après son ouverture : Cyber Pinball ne pose plus rien sur la page tant qu'aucun téléphone ne la pilote. Si l'écran est noir pendant que tu pilotes au téléphone, il le détecte, met un petit pointeur à la place du grand calque et l'écrit dans le rapport.

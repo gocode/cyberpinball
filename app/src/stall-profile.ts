@@ -7,12 +7,15 @@
 // Pendant la première minute, l'échantillonneur de V8 relève donc la pile du processus principal ;
 // à la fin, une ligne de journal par arrêt nomme les fonctions qui l'occupaient. Démarrer ce relevé
 // coûte environ 0,1 s : après dix démarrages sans arrêt il ne se lance plus, et le premier arrêt
-// constaté le rallume. Aucun import d'electron : testé seul (profil-demarrage.test.ts).
+// constaté le rallume. Après le démarrage, rien ne tourne tant que tout va bien ; des arrêts qui se
+// répètent hors partie lancent le même relevé pour une minute (profileRepeatedStalls, 12/12/2026 : une
+// roue qui se figeait une heure après l'allumage, sans rien au journal pour dire pourquoi).
+// Aucun import d'electron : testé seul (profil-demarrage.test.ts).
 
 import * as fs from 'node:fs';
 import { Session } from 'node:inspector';
 import { writeFileAtomic } from '@cyberpinball/core';
-import { onLoopStall, type LoopStall } from './event-loop-watch';
+import { loopPhase, onLoopStall, type LoopStall } from './event-loop-watch';
 
 /** Durée relevée depuis le lancement : les arrêts du démarrage sont passés, le front-end est là. */
 export const STARTUP_PROFILE_MS = 75_000;
@@ -108,8 +111,12 @@ function calmLaunches(file: string): number {
   }
 }
 
+/** Début des lignes de journal : le relevé du démarrage, ou celui d'arrêts répétés ensuite. */
+const STARTUP = 'Démarrage'; // i18n-ignore : journal
+const REPEATED = 'Arrêts répétés'; // i18n-ignore : journal
+
 /** La session du relevé, ou undefined : V8 l'a refusé. */
-function startSampling(log: (line: string) => void): Session | undefined {
+function startSampling(log: (line: string) => void, label: string): Session | undefined {
   try {
     const session = new Session();
     session.connect();
@@ -118,20 +125,20 @@ function startSampling(log: (line: string) => void): Session | undefined {
     session.post('Profiler.start');
     return session;
   } catch (error) {
-    log(`Démarrage : relevé des arrêts impossible (${(error as Error).message}).`); // i18n-ignore : journal
+    log(`${label} : relevé des arrêts impossible (${(error as Error).message}).`); // i18n-ignore : journal
     return undefined;
   }
 }
 
 /** Les lignes de journal des arrêts, d'après le relevé qui s'arrête ici. */
-function reportStalls(session: Session, stalls: LoopStall[], log: (line: string) => void): void {
+function reportStalls(session: Session, stalls: LoopStall[], log: (line: string) => void, label: string): void {
   const stoppedAt = performance.now();
   // La session répond sur ce fil, avant le retour de post.
   session.post('Profiler.stop', (error, result) => {
-    if (error) return log(`Démarrage : relevé des arrêts perdu (${error.message}).`); // i18n-ignore : journal
+    if (error) return log(`${label} : relevé des arrêts perdu (${error.message}).`); // i18n-ignore : journal
     for (const stall of stalls) {
       const what = describeStall(result.profile as CpuProfile, stoppedAt, stall.from, stall.to);
-      if (what) log(`Démarrage : arrêt de ${Math.round(stall.late)} ms à ${stall.seconds.toFixed(1)} s : ${what}`); // i18n-ignore : journal
+      if (what) log(`${label} : arrêt de ${Math.round(stall.late)} ms à ${stall.seconds.toFixed(1)} s : ${what}`); // i18n-ignore : journal
     }
   });
   session.disconnect();
@@ -144,7 +151,7 @@ function reportStalls(session: Session, stalls: LoopStall[], log: (line: string)
 export function profileStartup(options: StartupProfileOptions): () => void {
   const log = options.log ?? ((line: string) => console.log(line));
   const calm = calmLaunches(options.stateFile);
-  const session = calm < CALM_LAUNCHES ? startSampling(log) : undefined;
+  const session = calm < CALM_LAUNCHES ? startSampling(log, STARTUP) : undefined;
   const stalls: LoopStall[] = [];
   const stopListening = onLoopStall((stall) => {
     if (stalls.length < MAX_STALLS) stalls.push(stall);
@@ -155,7 +162,7 @@ export function profileStartup(options: StartupProfileOptions): () => void {
     done = true;
     clearTimeout(timer);
     stopListening();
-    if (session) reportStalls(session, stalls, log);
+    if (session) reportStalls(session, stalls, log, STARTUP);
     const next = stalls.length ? 0 : Math.min(calm + 1, CALM_LAUNCHES);
     if (next === calm) return;
     try {
@@ -167,4 +174,65 @@ export function profileStartup(options: StartupProfileOptions): () => void {
   const timer = setTimeout(finish, options.ms ?? STARTUP_PROFILE_MS);
   timer.unref?.();
   return finish;
+}
+
+/** Autant d'arrêts en si peu de temps lancent un relevé. */
+const REPEATED_STALLS = 3;
+const REPEATED_WITHIN_MS = 60_000;
+/** Durée d'un relevé, et leur nombre au plus par lancement. */
+const REPEATED_PROFILE_MS = 60_000;
+const REPEATED_PROFILES = 3;
+
+export interface RepeatedStallsOptions {
+  log?: (line: string) => void;
+  /** Le relevé du démarrage tourne jusque-là : un seul à la fois. */
+  startAfterMs?: number;
+  ms?: number;
+  phase?: () => string;
+}
+
+/** En partie, rien ne s'ajoute au processeur, même un relevé léger. */
+const inGame = (phase: string) => phase === 'loading' || phase === 'playing';
+
+/**
+ * Après le démarrage : trois arrêts en une minute, hors partie, et le code en cours est relevé pendant
+ * la minute suivante. Une partie qui commence clôt le relevé. Rend de quoi tout arrêter (essais).
+ */
+export function profileRepeatedStalls(options: RepeatedStallsOptions = {}): () => void {
+  const log = options.log ?? ((line: string) => console.log(line));
+  const phase = options.phase ?? loopPhase;
+  const from = performance.now() + (options.startAfterMs ?? STARTUP_PROFILE_MS + 1_000);
+  let recent: number[] = [];
+  let left = REPEATED_PROFILES;
+  let running: { session: Session; stalls: LoopStall[]; timer: NodeJS.Timeout; watch: NodeJS.Timeout } | undefined;
+  const finish = () => {
+    if (!running) return;
+    const { session, stalls, timer, watch } = running;
+    running = undefined;
+    clearTimeout(timer);
+    clearInterval(watch);
+    reportStalls(session, stalls, log, REPEATED);
+  };
+  const stopListening = onLoopStall((stall) => {
+    if (running) {
+      if (running.stalls.length < MAX_STALLS) running.stalls.push(stall);
+      return;
+    }
+    if (stall.to < from || !left || inGame(phase())) return;
+    recent = [...recent.filter((at) => stall.to - at < REPEATED_WITHIN_MS), stall.to];
+    if (recent.length < REPEATED_STALLS) return;
+    recent = [];
+    left--;
+    const session = startSampling(log, REPEATED);
+    if (!session) return;
+    const timer = setTimeout(finish, options.ms ?? REPEATED_PROFILE_MS);
+    const watch = setInterval(() => inGame(phase()) && finish(), 1_000);
+    timer.unref();
+    watch.unref();
+    running = { session, stalls: [], timer, watch };
+  });
+  return () => {
+    stopListening();
+    finish();
+  };
 }

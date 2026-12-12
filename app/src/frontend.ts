@@ -405,6 +405,8 @@ import {
   dmdHiddenFor,
   type PinballFxInstall,
   usageTypeOfTable,
+  matchScreens,
+  type SpikeFacts,
   usageVpxVersion,
 } from '@cyberpinball/core';
 import { bringToFront, foregroundWindow, keysDown, listWindows, moveWindow, probeDisplayLinks, processIdsByName, runningProcessNames, setWindowBounds, stripWindowFrame, visibleWindowsOf, type WindowInfo } from '@cyberpinball/win-displays';
@@ -444,7 +446,9 @@ import { noteCrashOutcome } from './feedback-menu';
 import { onAppCrash } from './uncaught';
 import { createMenuDmd } from './menu-dmd';
 import { cachedScript } from './vbs';
-import { spikeRefusal } from './unspike';
+import { registeredUnspike, spikeFactsOf, spikeRefusal } from './unspike';
+import { placeSpikeScreen } from './unspike-screen';
+import { emulatorsFolder } from './emulateurs';
 import { readVpxLogTail, vpxLogPath } from './dmd-hints';
 import { analyseDressing, mediaFrame, prepareDressing } from './fulldmd';
 import { LiveDmd, type LiveDmdAnimationHandle } from './live-dmd';
@@ -493,7 +497,7 @@ import { DesktopMode } from './desktop-mode';
 import { answerLegacy, legacyDesktopTurned, orientationAfterGame, orientationForDesktop, orientationForApp, orientationForGame, orientationFromDesktop, playfieldOrigin, takeOrientationProblems } from './display-orientation';
 import { acceptFrontends, otherFrontendsOnThisPc, unacceptedFrontends } from './frontend-gate';
 import { onRelaunch, hideTaskbars, isVeil, nameScreen, onScreensSettled, recoverScreens, refreshScreensLeft, relaunchCovered, restoreTaskbars, setDesktopMode, setScreensBusy, settleScreens, takeCoverIncidents } from './screen-guard';
-import { followScreens, watchGameWindows } from './game-screens';
+import { keepSpikeOnTop, followScreens, watchGameWindows } from './game-screens';
 import { buttonsBackup, describeReset, describeRestore, resetButtons, resetCheck, resetConsequences, restoreButtons } from './buttons-reset';
 import { forcedRotation, menuRotation, openSettings, romVolumeControl } from './settings';
 import { allowJukebox, allowPreview, serveMedias } from './media-protocol';
@@ -509,7 +513,8 @@ import { startBackdropGame } from './fond-fulldmd-partie';
 import { createWheelSettings } from './wheel-settings';
 import { WheelRepeat } from './wheel-repeat';
 import { addTableCard, addTableFooter, addTableNeighbor, backToWheel, wheelSlots } from './empty-wheel';
-import { WheelThumbs } from './wheel-thumbs';
+import { tablesAhead } from './wheel-ahead';
+import { WheelThumbs, type WheelArt } from './wheel-thumbs';
 import { screenPaceLine } from './screen-pace';
 import { createJukeboxSettings } from './jukebox-settings';
 import { createIntroMenu } from './intro-menu';
@@ -1063,6 +1068,8 @@ let nightMode: NightMode | undefined;
 const mediaErrorLog = mediaErrorsFile(path.join(loc.dataDir, 'logs'));
 /** Tables voisines dont les médias sont préchargés par chaque fenêtre. */
 const PRELOAD_OFFSETS = [1, -1, 2, -2];
+/** Dernier sens de la roue : les logos de ce côté-là se chargent d'abord (wheel-ahead.ts). */
+let wheelDirection: 1 | -1 = 1;
 /** Nom Windows de la sortie audio du menu (celle du fronton), relu au démarrage du menu. */
 let audioOutput: string | undefined;
 
@@ -8070,9 +8077,13 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // Le mode débogage se retire lui-même (sa fenêtre est recréée à la mesure suivante, par-dessus la partie, sans bruit au journal).
   debug.releaseWindow();
   closeTopmostWindows();
+  // Table UnSpike : le jeu Stern a sa fenêtre, placée sur l'écran du DMD (unspike-screen.ts) ; rien d'autre ne s'y dessine.
+  sternGame = table.emulator === 'vpx' && simulated === undefined ? spikeFactsOf(table, loc.dataDir) : undefined;
+  if (sternGame?.engine !== 'unspike') sternGame = undefined;
+  if (sternGame) placeSternScreen(sternGame.game);
   // Habillage FullDMD : le DMD de VPX posé dans le cadre du média FullDMD, que le fond de partie montre autour,
   // ou dans la bande du fond de Cyber Pinball, animé par les évènements de la table (fond-fulldmd-partie.ts).
-  dressing = loc.root && !otherVpx
+  dressing = loc.root && !otherVpx && !sternGame
     ? await prepareDressing(table, {
         root: loc.root,
         dataDir: loc.dataDir,
@@ -9177,6 +9188,7 @@ function watchOccupied(simulated: RoleId[] | undefined, other?: { name: string; 
   minimizedSeen = new Set();
   if (simulated) return update(simulated);
   dressCoveredSeen = false;
+  sternCoveredSeen = false;
   // Jeu autre que VPX (Pinball FX, Pinball FX3, Future Pinball) : ses seules fenêtres comptent (game-screens.ts).
   const seen = new Set<bigint>();
   const check = () => {
@@ -9187,12 +9199,36 @@ function watchOccupied(simulated: RoleId[] | undefined, other?: { name: string; 
       minimizedVpxWindows(stack);
       update(occupiedRoles(roleRects, stack, process.pid));
       watchDressing(stack);
+      keepSternOnTop(stack);
     } catch {
       // Pile des fenêtres illisible un instant : le dernier constat reste.
     }
   };
   check();
   occupiedWatch = setInterval(check, OCCUPIED_CHECK_MS);
+}
+
+/** Partie d'une table UnSpike : sa fenêtre Stern, à garder visible. */
+let sternGame: SpikeFacts | undefined;
+let sternCoveredSeen = false;
+
+function placeSternScreen(game: string | undefined): void {
+  const dll = registeredUnspike();
+  const cabinet = loadCabinet(loc.dataDir);
+  if (!dll || !cabinet) return;
+  try {
+    const matched = matchScreens(cabinet.screens, observedDisplays()).matched;
+    placeSpikeScreen({ dataDir: loc.dataDir, emulators: emulatorsFolder(loc.root, loc.dataDir), dll, ...(game && { game }), cabinet, matched, log: (line) => console.log(line) });
+  } catch (error) {
+    console.log(`UnSpike : fenêtre du jeu Stern non placée (${(error as Error).message}).`); // i18n-ignore : journal
+  }
+}
+
+function keepSternOnTop(stack: ReturnType<typeof listWindows>): void {
+  const moved = sternGame ? keepSpikeOnTop(stack, process.pid) : [];
+  if (!moved.length || sternCoveredSeen) return;
+  sternCoveredSeen = true;
+  console.log(`Partie : fenêtre(s) repassée(s) devant le jeu Stern, remises derrière (${moved.join(', ')}).`); // i18n-ignore : journal
 }
 
 /**
@@ -9756,15 +9792,20 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
   // Voisines de la table choisie, pour la liste et la roue : identité stable (le fichier),
   // titre, fabricant et année (logo de repli de la roue), version et logo.
   // Dans la roue et la liste, le logo réduit à sa taille d'affichage dès qu'il existe (wheel-thumbs.ts).
-  const small = (t: TableEntry) => {
-    const art = wheelThumbs ? wheelThumbs.url(wheel(t)) : wheel(t);
-    const file = art && mediaPathFromUrl(art);
-    if (file) rememberParentalMedia(t, file);
+  // Un logo animé garde son original (wheel) et reçoit sa première image réduite (wheelStill), qui défile à sa place.
+  const small = (t: TableEntry): WheelArt => {
+    const art = wheelThumbs?.art(wheel(t)) ?? { url: wheel(t), ready: false };
+    for (const url of [art.url, art.still]) {
+      const file = url && mediaPathFromUrl(url);
+      if (file) rememberParentalMedia(t, file);
+    }
     return art;
   };
-  const neighbor = (entry: TableEntry, offset: number) => mediaTableAllowed(entry)
-    ? { offset, key: entry.file, title: entry.title, manufacturer: entry.manufacturer, year: entry.year, version: entry.version, wheel: small(entry) }
-    : { offset, key: 'locked:' + offset, title: '🔒 ' + t('Table verrouillée') };
+  const neighbor = (entry: TableEntry, offset: number) => {
+    if (!mediaTableAllowed(entry)) return { offset, key: 'locked:' + offset, title: '🔒 ' + t('Table verrouillée') };
+    const art = small(entry);
+    return { offset, key: entry.file, title: entry.title, manufacturer: entry.manufacturer, year: entry.year, version: entry.version, wheel: art.url, ...(art.still ? { wheelStill: art.still } : {}) };
+  };
   // Neuf places : sept visibles (roue Médaillons), et une de chaque côté d'où les logos entrent ;
   // moins de neuf entrées : chacune une seule fois (aucune répétée pour remplir), réparties de part
   // et d'autre du choix, en boucle comme la liste. Le médaillon Juke-box en tête de la collection
@@ -9790,6 +9831,16 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
         ? neighbor(list[p.table]!, p.offset)
         : addTableNeighbor(p.offset),
   );
+  // Logos des tables juste au-delà des neuf places, chargés d'avance dans le sens du défilement (wheel-ahead.ts).
+  const wheelAhead =
+    role === 'playfield' && state.phase === 'menu' && !shown && !choosing
+      ? tablesAhead({ ...ringInput, tables: list.length }, wheelDirection)
+          .map((i) => list[i]!)
+          .filter(mediaTableAllowed)
+          .map(small)
+          .filter((art) => art.ready)
+          .flatMap((art) => art.still ?? art.url ?? [])
+      : [];
   // Média de chaque rôle de cette fenêtre (le sien et ceux de ses zones), et ceux des voisines à précharger.
   const roles = windowRoles.get(role) ?? [role];
   const mediasOf = (t: TableEntry) => (m ? Object.fromEntries(roles.map((r) => [r, m!.roleMedia(t, r)])) : {});
@@ -9812,6 +9863,7 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
     // Avant le choix du profil : aucune carte, aucune table (ni titre ni logo), voir profileChoosing.
     table: choosing ? undefined : !shown && onJukebox() ? jukeboxCard() : !shown && onApplications() ? applicationsCard() : !shown && onGames() ? gamesCard() : !shown && onCommunity() ? communityCard() : !shown && onArena() ? arenaCard() : !shown && onCollections() ? collectionsCard() : !shown && shutLead() ? shutCard() : table ? describe(table, !shown) : !shown && !tables.length ? addTableCard() : undefined,
     neighbors,
+    wheelAhead,
     // Repère de la collection active, partout où le menu des tables est dessiné (sous une fiche aussi :
     // sa zone ne bouge jamais). La liste des collections ne paraît plus par-dessus la roue : le médaillon Collections l'ouvre.
     ...(role === 'playfield' && tables.length && !choosing ? collections.view() : {}),
@@ -10134,6 +10186,7 @@ function ownPlayerCard(): PlayerCardView {
 
 /** Table voisine dans le menu des tables (boutons, roue cliquée) : le solénoïde claque à chaque table. */
 function moveSelection(offset: number): void {
+  if (offset) wheelDirection = offset > 0 ? 1 : -1;
   const leads = wheelLeads();
   if (leads.length) {
     // Les médaillons (Juke-box, Communauté, Arène, Collections) en tête de la collection : ils se choisissent comme une table.
@@ -10353,13 +10406,9 @@ function liveDmdView(role: RoleId): { area: ReturnType<typeof liveDmdArea>; fram
   if (!table && menuDmdKind === 'fulldmd' && state.phase !== 'loading') return undefined;
   const auto = autoDmdPlace(table)!;
   if (!table) return { area: auto.zone, framed: menuDmdShowsMedia(auto), ...backdropFor(table, auto, false) };
-  // Chargement : l'animation du lancement se montre toujours, même DMD masqué sur la roue, mais à la place
-  // réglée pour la table sur la roue (Agentic : elle partait à la place automatique, PinCab 09/12/2026).
-  if (state.phase === 'loading') {
-    const { aspect: _aspect, ...area } = menuDmd.spot(table, auto, false).zone;
-    return { area, framed: menuDmdShowsMedia(auto), ...backdropFor(table, auto, false) };
-  }
-  // Sur la roue, un média FullDMD sans emplacement de DMD se voit seul (auto.autoHidden), sauf réglage de la table.
+  // Un média FullDMD sans emplacement de DMD se voit seul (auto.autoHidden), sauf réglage de la table. Le
+  // chargement suit la même règle et la même place que la roue : les points y paraissent exactement quand
+  // la roue les montre (le DMD matériel, lui, joue toujours son animation de lancement : syncLiveDmd).
   const spot = menuDmd.spot(table, auto, state.phase === 'library');
   const { aspect: _aspect, ...area } = spot.zone;
   return {
