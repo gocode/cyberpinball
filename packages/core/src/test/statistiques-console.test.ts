@@ -65,7 +65,7 @@ test('la page lit par trois sources indépendantes : jamais de verrou à la main
   // Cause : fenêtre masquée ou veille → relire au retour.
   for (const ev of ['visibilitychange', 'focus', 'online']) assert.match(page, new RegExp(`'${ev}'`));
   // Actualiser relit tout, de force ; la lecture de la scène aussi.
-  assert.match(page, /function actualiser\(\)[\s\S]{0,200}lire\(\{ force: true \}\)/);
+  assert.match(page, /function actualiser\(\)[\s\S]{0,200}lire\(\{ force: true, frais: true \}\)/);
   assert.match(page, /window\.chargerStatistiques = actualiser/);
   // Une carte qui plante ne bloque pas les suivantes.
   assert.match(page, /function sure\(/);
@@ -104,7 +104,7 @@ test('la route porte la période et le service accepte la signature de ce chemin
 
   const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
   const pem = privateKey.export({ format: 'pem', type: 'pkcs8' }).toString();
-  const env = { RETOURS: memoryD1(), ADMIN_PUBLIC_KEY: Buffer.from(publicKey.export({ format: 'jwk' }).x as string, 'base64url').toString('hex'), LIMITE: { async limit() { return { success: true }; } } };
+  const env = { RETOURS: memoryD1(), ADMIN_PUBLIC_KEY: Buffer.from(publicKey.export({ format: 'jwk' }).x as string, 'base64url').toString('hex'), LIMITE: { async limit() { return { success: true }; } }, ADMIN_CACHE_MS: '0' };
   const worker = (await import(pathToFileURL(path.join(SERVICE_DIR, 'worker.mjs')).href)) as { default: { fetch(r: Request, e: unknown, c: unknown, now?: number): Promise<Response> } };
   const get = (route: string, signed: string) => worker.default.fetch(new Request(new URL(route, 'https://t.cyberpinball.com'), { headers: signFeedbackAdmin(pem, 'GET', signed, '', NOW) }), env, {}, NOW);
   assert.equal((await get(p.route, p.route)).status, 200, 'chemin et requête signés : accepté');
@@ -147,4 +147,15 @@ test('la démonstration du réseau : 25 bornes en ligne au plus, des pays et des
   assert.ok(mois.evolution.pics.some((p: { reseau: number | null }) => p.reseau === null), 'avant l’ouverture de la console, pas de mesure');
   assert.ok(mois.evolution.pics.some((p: { reseau: number | null }) => typeof p.reseau === 'number'));
   assert.ok(mois.reseau.pays.length >= 5 && mois.reseau.releves > 0);
+});
+
+test('l’alerte de quota (60 %, écritures ou requêtes) est dans la fenêtre des avertissements, jamais dans un bandeau orange', { skip }, () => {
+  const page = read('interne', 'gestion-retours', 'statistiques-direct.js');
+  assert.doesNotMatch(page, /h\('div', \{ class: 'bandeau' \}/, 'aucun bandeau orange');
+  const liste = page.slice(page.indexOf('function listeAvertissements'));
+  assert.match(liste, /partQuota\(dj\.quota\) >= \(dj\.quota\.alerte \?\? 0\.6\)[\s\S]{0,120}titre: 'Quota gratuit de Cloudflare proche'/);
+  assert.match(liste, /jour UTC \$\{dj\.jourUtc\}, remise à zéro à minuit UTC/);
+  // La part vient du plus chargé des trois quotas : un seul des deux seuils suffit.
+  const part = page.slice(page.indexOf('function partQuota'));
+  assert.match(part, /Math\.max\(/);
 });

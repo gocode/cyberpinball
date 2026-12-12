@@ -6901,7 +6901,7 @@ export function createLibrary(host: LibraryHost) {
       lead: built.lead,
       sections: built.sections,
       crop: built.crop ? { src: built.crop.src, width: built.crop.width, height: built.crop.height, box: built.crop.box, caption: built.crop.caption } : undefined,
-      remote: built.remote ? remoteBlock(built.remote, 'screen', built.remoteWording) : built.phone && host.phoneRemote?.bar() ? remoteBlock(host.phoneRemote.bar()!, built.phoneBand ? 'keyboard' : 'screen', built.remoteWording) : undefined,
+      remote: built.remoteView ? built.remoteView : built.remote ? remoteBlock(built.remote, 'screen', built.remoteWording) : built.phone && host.phoneRemote?.bar() ? remoteBlock(host.phoneRemote.bar()!, built.phoneBand ? 'keyboard' : 'screen', built.remoteWording) : undefined,
       remoteBand: built.phoneBand,
 
       back: backLabel(built),

@@ -160,7 +160,7 @@ export function createUsageStats(opts: UsageStatsOptions) {
   }
 
   /**
-   * Le direct : un petit envoi au lancement puis toutes les 5 minutes, qui dit « une borne tourne » et porte ce
+   * Le direct : un petit envoi au lancement puis toutes les 15 minutes, qui dit « une borne tourne » et porte ce
    * qui s'est passé depuis le précédent (parties, tables, premier envoi du jour, installation neuve). Aucun
    * identifiant. Jamais d'exception ; un échec n'est pas rejoué plus tôt : l'envoi suivant reprend la différence.
    */

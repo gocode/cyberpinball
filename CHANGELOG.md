@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.62 · 2026-12-12
+
+- Catalogue des créateurs, avant-première : le compte de créateur se crée avec le téléphone, sans clavier ni souris sur la borne. La borne affiche un QR code, le téléphone crée la clé d'accès et garde les codes de récupération, le même nombre s'affiche des deux côtés et la borne valide. Windows Hello reste proposé en second choix.
+- Les statistiques anonymes sollicitent beaucoup moins le service en ligne pour l'économiser : la borne signale sa présence moins souvent, et la console d'administration espace ses relevés et ses lectures.
+- Le matériel anonyme qui accompagne les statistiques est complété ; il reste coupable d'un geste avec l'option "Matériel", et le détail de l'option dit toujours ce qui part.
+
 ### 0.2.7-essai.61 · 2026-12-12
 
 - Pare-feu de Windows : si tu as deux copies de Cyber Pinball sur le même poste (une installée et une d'essai, par exemple), la réparation automatique autorisée depuis l'une n'efface plus l'accès au réseau de l'autre. Windows redemandait cet accès à chaque démarrage, même après « Autoriser ».

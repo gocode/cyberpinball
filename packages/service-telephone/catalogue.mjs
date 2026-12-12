@@ -5,6 +5,12 @@
 //   /api/catalogue/avant-premiere op « cat-etat »    : où en est l'invitation, et l'index s'il est plus récent
 //   /api/catalogue/compte/defi    op « cat-defi »    : le défi WebAuthn à signer, cinq minutes
 //   /api/catalogue/compte         op « cat-compte »  : le compte de créateur et sa clé d'accès
+//   /api/catalogue/compte/telephone          op « cat-tel-ouvrir »  : créer le compte avec un téléphone
+//   /api/catalogue/compte/telephone/etat     op « cat-tel-etat »    : où en est le téléphone
+//   /api/catalogue/compte/telephone/valider  op « cat-tel-valider » : le nombre comparé, le compte créé
+//   /api/catalogue/compte/telephone/annuler  op « cat-tel-annuler »
+// Téléphone (public/createur.js, POST sans signature : le jeton du QR code et le secret de cette page) :
+//   /api/catalogue/telephone/{ouvrir,cle,gardes,etat,refuser}
 // Administration (signée, voir verifyAdmin dans worker.mjs) :
 //   GET  /api/admin/catalogue/invitations        les invités et leur état
 //   POST /api/admin/catalogue/invitations        une invitation, signée par la clé d'administration
@@ -25,6 +31,13 @@ export const CAT_ORIGINS = ['https://t.cyberpinball.com'];
 export const CAT_PC_MAX = 10;
 export const CAT_RECOVERY_CODES = 10;
 export const CAT_CHALLENGE_MS = 5 * 60_000;
+/** Le QR code attend un téléphone, puis le téléphone a le temps de créer sa clé et de garder ses codes. */
+export const CAT_PHONE_WAIT_MS = 5 * 60_000;
+export const CAT_PHONE_OPEN_MS = 10 * 60_000;
+/** Empreintes du jeton et du secret, gardées à leur place. Le premier : le même que creator-catalog.ts. */
+export const CAT_PHONE_TOKEN_PREFIX = 'cyberpinball:catalogue-telephone:v1\n';
+const PHONE_SECRET_PREFIX = 'cyberpinball:catalogue-telephone-secret:v1\n';
+const PHONE_TOKEN = /^[A-Za-z0-9_-]{22}$/;
 /** Index gardés : le dernier est servi, les précédents servent de trace. */
 const INDEX_KEPT = 10;
 const ACCOUNT_BODY_MAX = 16_384;
@@ -133,7 +146,7 @@ export async function verifyRegistration(cred, challenge, { fromB64u, toB64u }) 
 
 /** Les routes du Catalogue, avec les outils du service (`core`, voir worker.mjs). */
 export function creatorCatalogue(core) {
-  const { reply, limited, signedRequest, seen, markSeen, writeOnce, fromB64, fromB64u, toB64u, fromHex, ed25519, newId, adminKey, HEX64, LANGS } = core;
+  const { reply, limited, boundedText, sha256hex, signedRequest, seen, markSeen, writeOnce, fromB64, fromB64u, toB64u, fromHex, ed25519, newId, adminKey, HEX64, LANGS } = core;
 
   const journal = (db, now, action, cible, motif = null, signature = null) =>
     db.prepare('INSERT INTO cat_journal (at, action, cible, motif, signature) VALUES (?1, ?2, ?3, ?4, ?5)').bind(now, action, cible, motif, signature);
@@ -229,14 +242,15 @@ export function creatorCatalogue(core) {
     return refused ?? reply(200, { defi, domaine: CAT_RP_ID, nom: row.nom });
   }
 
+  const goodCodes = (codes) => Array.isArray(codes) && codes.length === CAT_RECOVERY_CODES && new Set(codes).size === codes.length && codes.every((c) => typeof c === 'string' && HEX64.test(c));
+  const goodCred = (cred) => Boolean(cred) && ['id', 'client', 'attestation'].every((k) => typeof cred[k] === 'string');
+
   async function createAccount(request, env, now) {
     const checked = await signedRequest(request, 'cat-compte', now, ACCOUNT_BODY_MAX);
     if (!checked.body) return reply(checked.status, { erreur: checked.why });
     const { pk, t, nom: rawName, lang, cred, codes, conditions } = checked.body;
     const nom = cleanCreatorName(rawName);
-    const goodCodes = Array.isArray(codes) && codes.length === CAT_RECOVERY_CODES && new Set(codes).size === codes.length && codes.every((c) => typeof c === 'string' && HEX64.test(c));
-    const goodCred = cred && ['id', 'client', 'attestation'].every((k) => typeof cred[k] === 'string');
-    if (!nom || !LANGS.includes(lang) || !goodCodes || !goodCred || !Number.isSafeInteger(conditions) || conditions < 1) return reply(400, { erreur: 'forme' });
+    if (!nom || !LANGS.includes(lang) || !goodCodes(codes) || !goodCred(cred) || !Number.isSafeInteger(conditions) || conditions < 1) return reply(400, { erreur: 'forme' });
     const db = env.RETOURS;
     if (await seen(db, pk, t)) return reply(409, { erreur: 'rejeu' });
     // La même demande renvoyée (réponse perdue en route) : même clé d'accès et mêmes codes, donc le compte déjà créé.
@@ -251,7 +265,14 @@ export function creatorCatalogue(core) {
     const defi = await db.prepare('DELETE FROM cat_defis WHERE borne = ?1 AND expire >= ?2 RETURNING defi').bind(pk, now).first('defi');
     const key = defi ? await verifyRegistration(cred, defi, { fromB64u, toB64u }) : undefined;
     if (!key) return reply(403, { erreur: 'cle-acces' });
-    const taken = () => db.prepare('SELECT 1 AS x FROM cat_comptes WHERE nom = ?1').bind(nom).first();
+    return writeAccount(db, pk, t, now, row, { nom, lang, conditions, key, codes });
+  }
+
+  const nameTaken = async (db, nom) => (await db.prepare('SELECT 1 AS x FROM cat_comptes WHERE nom = ?1').bind(nom).first()) !== null;
+
+  /** Écrit le compte, sa clé d'accès et ses codes d'un seul lot, avec `also` ; rend la réponse à la borne. */
+  async function writeAccount(db, pk, t, now, row, { nom, lang, conditions, key, codes }, also = []) {
+    const taken = () => nameTaken(db, nom);
     if (await taken()) return reply(409, { erreur: 'nom' });
     const id = `c_${newId()}`;
     try {
@@ -264,6 +285,7 @@ export function creatorCatalogue(core) {
         ...codes.map((c) => db.prepare('INSERT INTO cat_recup (compte, empreinte) VALUES (?1, ?2)').bind(id, c)),
         db.prepare('UPDATE cat_invitations SET compte = ?1 WHERE id = ?2').bind(id, row.id),
         journal(db, now, 'compte-cree', id),
+        ...also,
       ]);
       if (refused) return refused;
     } catch (e) {
@@ -275,13 +297,171 @@ export function creatorCatalogue(core) {
     return reply(201, shown(await invitationOf(db, pk)));
   }
 
-  /** Les routes des bornes (/api/catalogue/…). */
+  // ─── Le compte créé avec un téléphone ─────────────────────────────────────────────────────────────
+  //
+  // La borne montre un QR code (un jeton au hasard) ; le premier téléphone qui l'ouvre s'y lie par son
+  // secret, crée la clé d'accès et garde les codes. Rien n'est créé avant que le joueur ait vu le même
+  // nombre sur les deux écrans et validé sur la borne : un QR code vu par un autre ne lui donne rien.
+
+  const remaining = (row, now) => Math.max(0, row.expire - now);
+
+  async function openPhone(request, env, now) {
+    const checked = await signedRequest(request, 'cat-tel-ouvrir', now);
+    if (!checked.body) return reply(checked.status, { erreur: checked.why });
+    const { pk, t, jeton, nom: rawName, lang, conditions } = checked.body;
+    const nom = cleanCreatorName(rawName);
+    if (!nom || !LANGS.includes(lang) || typeof jeton !== 'string' || !HEX64.test(jeton) || !Number.isSafeInteger(conditions) || conditions < 1) return reply(400, { erreur: 'forme' });
+    const db = env.RETOURS;
+    if (await seen(db, pk, t)) return reply(409, { erreur: 'rejeu' });
+    const { refusal } = await creatorOf(db, pk, now);
+    if (refusal) return refusal;
+    if (await nameTaken(db, nom)) return reply(409, { erreur: 'nom' });
+    const refused = await writeOnce(db, pk, t, [
+      ...markSeen(db, pk, t, now),
+      db.prepare('DELETE FROM cat_telephones WHERE borne = ?1 OR expire < ?2').bind(pk, now),
+      db.prepare("INSERT INTO cat_telephones (borne, jeton, nom, langue, conditions, etat, expire) VALUES (?1, ?2, ?3, ?4, ?5, 'attente', ?6)").bind(pk, jeton, nom, lang, conditions, now + CAT_PHONE_WAIT_MS),
+    ]);
+    return refused ?? reply(201, { etat: 'attente', reste: CAT_PHONE_WAIT_MS });
+  }
+
+  /** L'inscription en cours de cette borne, pour ce QR code ; undefined si elle est finie ou remplacée. */
+  const phoneOf = (db, pk, jeton, now) => db.prepare('SELECT * FROM cat_telephones WHERE borne = ?1 AND jeton = ?2 AND expire >= ?3').bind(pk, String(jeton), now).first();
+
+  async function phoneState(request, env, now) {
+    const checked = await signedRequest(request, 'cat-tel-etat', now);
+    if (!checked.body) return reply(checked.status, { erreur: checked.why });
+    const row = await phoneOf(env.RETOURS, checked.body.pk, checked.body.jeton, now);
+    if (!row) return reply(404, { erreur: 'perime' });
+    return reply(200, { etat: row.etat, reste: remaining(row, now), ...(row.nombre ? { nombre: row.nombre } : {}) });
+  }
+
+  async function confirmPhone(request, env, now) {
+    const checked = await signedRequest(request, 'cat-tel-valider', now);
+    if (!checked.body) return reply(checked.status, { erreur: checked.why });
+    const { pk, t, jeton, nombre } = checked.body;
+    const db = env.RETOURS;
+    if (await seen(db, pk, t)) return reply(409, { erreur: 'rejeu' });
+    const phone = await phoneOf(db, pk, jeton, now);
+    if (!phone || !['gardes', 'fini'].includes(phone.etat)) return reply(404, { erreur: 'perime' });
+    if (phone.nombre !== nombre) return reply(403, { erreur: 'nombre' });
+    if (phone.etat === 'fini') {
+      // Déjà fait, réponse perdue en route.
+      const mine = await invitationOf(db, pk);
+      return mine?.compte && !mine.revoquee ? reply(201, shown(mine)) : reply(404, { erreur: 'perime' });
+    }
+    const { row, refusal } = await creatorOf(db, pk, now);
+    if (refusal) return refusal;
+    const key = { credId: phone.cred_id, publicKey: new Uint8Array(phone.cle_publique), alg: phone.alg, counter: phone.compteur };
+    return writeAccount(db, pk, t, now, row, { nom: phone.nom, lang: phone.langue, conditions: phone.conditions, key, codes: JSON.parse(phone.codes) }, [
+      // La ligne reste un moment, vidée de sa clé : le téléphone y lit que c'est fini.
+      db.prepare("UPDATE cat_telephones SET etat = 'fini', cle_publique = NULL, codes = NULL, defi = NULL, expire = ?1 WHERE borne = ?2").bind(now + CAT_PHONE_OPEN_MS, pk),
+    ]);
+  }
+
+  async function cancelPhone(request, env, now) {
+    const checked = await signedRequest(request, 'cat-tel-annuler', now);
+    if (!checked.body) return reply(checked.status, { erreur: checked.why });
+    const { pk, jeton } = checked.body;
+    await env.RETOURS.prepare("DELETE FROM cat_telephones WHERE borne = ?1 AND jeton = ?2 AND etat <> 'fini'").bind(pk, String(jeton)).run();
+    return reply(200, {});
+  }
+
+  /** Une demande du téléphone : son corps, et les empreintes de son jeton et de son secret. */
+  async function fromPhone(request, run, env, now) {
+    let body;
+    try {
+      body = JSON.parse((await boundedText(request, ACCOUNT_BODY_MAX)) ?? '');
+    } catch {
+      return reply(400, { erreur: 'forme' });
+    }
+    if (!body || [body.jeton, body.secret].some((s) => typeof s !== 'string' || !PHONE_TOKEN.test(s))) return reply(400, { erreur: 'forme' });
+    const hash = (prefix, text) => sha256hex(new TextEncoder().encode(prefix + text));
+    const jeton = await hash(CAT_PHONE_TOKEN_PREFIX, body.jeton);
+    const secret = await hash(PHONE_SECRET_PREFIX, body.secret);
+    const db = env.RETOURS;
+    const find = () => db.prepare('SELECT * FROM cat_telephones WHERE jeton = ?1 AND expire >= ?2').bind(jeton, now).first();
+    const row = await find();
+    if (!row) {
+      // Page restée en veille après la fin : sa clé est celle d'un compte, elle ne doit pas la croire perdue.
+      const made = typeof body.cle === 'string' && (await db.prepare('SELECT 1 AS x FROM cat_cles WHERE cred_id = ?1').bind(body.cle).first());
+      return made ? reply(200, { etat: 'fini' }) : reply(404, { erreur: 'perime' });
+    }
+    if (row.secret && row.secret !== secret) return reply(409, { erreur: 'pris' });
+    return run({ db, body, row, jeton, secret, now, find });
+  }
+
+  const phoneView = (row, now) => reply(200, { etat: row.etat, nom: row.nom, domaine: CAT_RP_ID, reste: remaining(row, now), ...(row.etat === 'ouvert' ? { defi: row.defi } : {}), ...(row.nombre ? { nombre: row.nombre } : {}) });
+
+  /** La page s'ouvre, ou se recharge : le premier téléphone se lie au QR code, et reçoit un défi neuf. */
+  async function phoneOpens({ db, secret, jeton, now, find }) {
+    const defi = toB64u(crypto.getRandomValues(new Uint8Array(32)));
+    await db
+      .prepare("UPDATE cat_telephones SET secret = ?1, defi = ?2, expire = CASE etat WHEN 'attente' THEN ?3 ELSE expire END, etat = 'ouvert' WHERE jeton = ?4 AND (secret IS NULL OR secret = ?1) AND etat IN ('attente', 'ouvert')")
+      .bind(secret, defi, now + CAT_PHONE_OPEN_MS, jeton)
+      .run();
+    const row = await find();
+    if (!row) return reply(404, { erreur: 'perime' });
+    // Deux téléphones en même temps : un seul s'est lié.
+    return row.secret === secret ? phoneView(row, now) : reply(409, { erreur: 'pris' });
+  }
+
+  async function phoneKey({ db, body, row, secret, jeton, now, find }) {
+    if (row.secret !== secret) return reply(409, { erreur: 'pris' });
+    const { cred, codes } = body;
+    if (!goodCodes(codes) || !goodCred(cred)) return reply(400, { erreur: 'forme' });
+    // La même demande renvoyée, sa réponse perdue en route.
+    if (row.etat !== 'ouvert') return row.cred_id === cred.id ? phoneView(row, now) : reply(404, { erreur: 'perime' });
+    const key = row.defi ? await verifyRegistration(cred, row.defi, { fromB64u, toB64u }) : undefined;
+    if (!key) {
+      await db.prepare('UPDATE cat_telephones SET defi = NULL WHERE jeton = ?1 AND defi = ?2').bind(jeton, row.defi).run();
+      return reply(403, { erreur: 'cle-acces' });
+    }
+    await db
+      .prepare("UPDATE cat_telephones SET etat = 'cle', defi = NULL, cred_id = ?1, cle_publique = ?2, alg = ?3, compteur = ?4, codes = ?5 WHERE jeton = ?6 AND etat = 'ouvert' AND defi = ?7")
+      .bind(key.credId, key.publicKey, key.alg, key.counter, JSON.stringify(codes), jeton, row.defi)
+      .run();
+    const after = await find();
+    return after?.cred_id === key.credId ? phoneView(after, now) : reply(404, { erreur: 'perime' });
+  }
+
+  /** Codes gardés : le nombre que les deux écrans doivent montrer. */
+  async function phoneKept({ db, row, secret, jeton, now, find }) {
+    if (row.secret !== secret) return reply(409, { erreur: 'pris' });
+    if (row.etat === 'cle') {
+      const nombre = String(crypto.getRandomValues(new Uint32Array(1))[0] % 10_000).padStart(4, '0');
+      await db.prepare("UPDATE cat_telephones SET etat = 'gardes', nombre = ?1 WHERE jeton = ?2 AND etat = 'cle'").bind(nombre, jeton).run();
+    }
+    const after = await find();
+    return after?.nombre ? phoneView(after, now) : reply(404, { erreur: 'perime' });
+  }
+
+  async function phoneAsks({ row, secret, now }) {
+    return row.secret === secret ? phoneView(row, now) : reply(409, { erreur: 'pris' });
+  }
+
+  /** « Ce n'est pas moi » : la borne l'apprend, rien n'est créé. */
+  async function phoneRefuses({ db, row, secret, jeton }) {
+    if (row.secret !== secret) return reply(409, { erreur: 'pris' });
+    await db.prepare("UPDATE cat_telephones SET etat = 'refus', defi = NULL WHERE jeton = ?1 AND etat = 'ouvert'").bind(jeton).run();
+    return reply(200, {});
+  }
+
+  const PHONE_ROUTES = { ouvrir: phoneOpens, cle: phoneKey, gardes: phoneKept, etat: phoneAsks, refuser: phoneRefuses };
+  const CABINET_ROUTES = { invitation: activate, 'avant-premiere': preview, 'compte/defi': challenge, compte: createAccount, 'compte/telephone': openPhone, 'compte/telephone/etat': phoneState, 'compte/telephone/valider': confirmPhone, 'compte/telephone/annuler': cancelPhone };
+
+  /** Les routes des bornes et des téléphones (/api/catalogue/…). */
   async function routes(request, env, url, now) {
-    const run = { invitation: activate, 'avant-premiere': preview, 'compte/defi': challenge, compte: createAccount }[url.pathname.slice('/api/catalogue/'.length)];
-    if (!run) return reply(404, { erreur: 'inconnue' });
+    const route = url.pathname.slice('/api/catalogue/'.length);
+    const phone = route.startsWith('telephone/');
+    const table = phone ? PHONE_ROUTES : CABINET_ROUTES;
+    const name = phone ? route.slice('telephone/'.length) : route;
+    if (!Object.hasOwn(table, name)) return reply(404, { erreur: 'inconnue' });
     if (request.method !== 'POST') return reply(405, { erreur: 'méthode' });
-    if (await limited(request, env)) return reply(429, { erreur: 'rythme' });
-    return run(request, env, now);
+    // Borne et téléphone sont souvent derrière la même adresse, et se suivent toutes les quelques secondes :
+    // ce suivi a son propre compte, un par côté, sans manger celui des autres demandes.
+    const sorte = route === 'telephone/etat' ? 'suivi-telephone' : route === 'compte/telephone/etat' ? 'suivi-borne' : undefined;
+    if (await limited(request, env, sorte)) return reply(429, { erreur: 'rythme' });
+    return phone ? fromPhone(request, table[name], env, now) : table[name](request, env, now);
   }
 
   // ─── Administration ───────────────────────────────────────────────────────────────────────────
@@ -373,7 +553,7 @@ export function creatorCatalogue(core) {
   }
 
   /** Compte du joueur supprimé (op « forget ») : ce PC n'est plus lié à une invitation. */
-  const forgotten = (db, pk) => [db.prepare('DELETE FROM cat_invitations_pc WHERE borne = ?1').bind(pk), db.prepare('DELETE FROM cat_defis WHERE borne = ?1').bind(pk)];
+  const forgotten = (db, pk) => ['cat_invitations_pc', 'cat_defis', 'cat_telephones'].map((table) => db.prepare(`DELETE FROM ${table} WHERE borne = ?1`).bind(pk));
 
   return { routes, admin, forgotten };
 }

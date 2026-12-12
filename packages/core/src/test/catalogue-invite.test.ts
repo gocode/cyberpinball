@@ -8,7 +8,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { CATALOG_ALPHABET, CATALOG_PREVIEW_CHANNEL, createInvitation, createInviteKey, inviteKeyText, RECOVERY_CODES, signPreviewIndex, type CatalogAccess, type CatalogIndex, type PasskeyRegistration } from '../creator-catalog';
+import { CATALOG_ALPHABET, CATALOG_PREVIEW_CHANNEL, createInvitation, createInviteKey, inviteKeyText, RECOVERY_CODES, recoveryCodeDigest, signPreviewIndex, type CatalogAccess, type CatalogIndex, type PasskeyRegistration } from '../creator-catalog';
 import { signFeedbackAdmin } from '../feedback';
 import { createPlayerKey, type PlayerKey } from '../sharing';
 import { fakePasskey } from './fausse-cle-acces';
@@ -126,7 +126,7 @@ async function world(t: TestContext) {
     const open = () => client.createCreatorCatalog({ dataDir: dir, key: () => who.key, origin: ORIGIN, signKey: admin.publicKey, log: () => undefined });
     return { dir, who, open, catalog: open(), file: path.join(dir, client.CREATOR_CATALOG_FILE) };
   };
-  return { admin, net, manage, invite, pc };
+  return { admin, net, manage, invite, pc, db: env.RETOURS };
 }
 const passkey = async (r: { defi: string }) => fakePasskey(r.defi);
 
@@ -225,6 +225,7 @@ function screens(catalog: Catalog, key: 'ok' | 'refus' = 'ok') {
   const menu = menus.createCreatorCatalogMenu({
     library: {
       openCustom: (b: () => Screen) => { build = b; log.push(b().heading); },
+      showing: (b: () => Screen) => b === build,
       openPrompt: (_h: string, _l: string, value: string, done: (v: string | undefined) => void, _lead: string, o?: { code?: boolean }) => { prompt = { value, done, ...o }; },
     },
     catalog,
@@ -263,7 +264,7 @@ test('parcours complet : la clé, le compte, les codes montrés une fois, puis l
   assert.equal(s.prompt().value, 'Atelier Comète');
   s.prompt().done('Comète');
   await s.until('Avant de créer ton compte');
-  s.choose('J’accepte : créer ma clé d’accès');
+  s.choose('J’accepte : utiliser Windows Hello sur ce PC');
   await s.until('Garde tes codes de récupération');
   const codes = s.texts();
   assert.equal(codes.length, RECOVERY_CODES);
@@ -284,7 +285,7 @@ test('Windows ne confirme pas : pas de compte, et l’accueil le dit', async (t)
   s.menu.openHome(() => undefined);
   s.choose('Créer mon compte de créateur…');
   s.prompt().done('Comète');
-  s.choose('J’accepte : créer ma clé d’accès');
+  s.choose('J’accepte : utiliser Windows Hello sur ce PC');
   await s.until('Bienvenue dans le Catalogue, Atelier Comète');
   assert.ok(s.texts().includes('Compte pas créé : Windows n’a pas confirmé'));
 });
@@ -336,4 +337,172 @@ test('le 1 de Start n’est pas un signe de clé, et une clé collée mène à O
   editor.codeInsert(e, createInviteKey());
   assert.equal(editor.CODE_KEYS[e.cursor], 'OK');
   assert.ok(!(e as { typed?: boolean }).typed);
+});
+
+// ---------- Le compte créé avec un téléphone ----------
+
+interface PhoneView { screen: string; name?: string; codes?: string[]; number?: string; note?: string }
+const phonePage = require(path.join(SERVICE_DIR, 'public', 'createur.js')) as {
+  createFlow(env: object): { open(): Promise<void>; create(): Promise<void>; kept(): Promise<void>; refuse(): Promise<void>; watch(): Promise<void>; view(): PhoneView };
+};
+
+/** Le téléphone qui vise le QR code : la vraie page (createur.js), une fausse puce de sécurité. */
+function phone(url: string, o: { refuses?: boolean; memory?: Map<string, string> } = {}) {
+  const memory = o.memory ?? new Map<string, string>();
+  const forgotten: string[] = [];
+  const flow = phonePage.createFlow({
+    token: url.split('#')[1],
+    crypto: globalThis.crypto,
+    fetch: (route: string, init: RequestInit) => fetch(ORIGIN + route, init),
+    passkeys: { signalUnknownCredential: async (c: { credentialId: string }) => void forgotten.push(c.credentialId) },
+    credentials: {
+      create: async ({ publicKey }: { publicKey: { challenge: Uint8Array } }) => {
+        if (o.refuses) throw new Error('NotAllowedError');
+        const made = fakePasskey(Buffer.from(publicKey.challenge).toString('base64url'));
+        const bytes = (s: string) => new Uint8Array(Buffer.from(s, 'base64url'));
+        return { rawId: bytes(made.id), response: { clientDataJSON: bytes(made.client), attestationObject: bytes(made.attestation) } };
+      },
+    },
+    storage: { getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => void memory.set(k, v), removeItem: (k: string) => void memory.delete(k) },
+    later: () => undefined,
+    show: () => undefined,
+  });
+  return { flow, memory, forgotten, options: o };
+}
+
+interface PhoneCatalog extends Catalog {
+  phoneStart(nom: string): Promise<{ ok: boolean; why?: string; signup: { url: string } }>;
+  phoneState(signup: object): Promise<{ ok: boolean; why?: string; step?: string; number?: string }>;
+  phoneConfirm(signup: object, number: string): Promise<Result>;
+  phoneCancel(signup: object): Promise<void>;
+  keyPlace(): string | undefined;
+}
+async function invitedPc(t: TestContext) {
+  const w = await world(t);
+  const pc = w.pc();
+  await pc.catalog.activate((await w.invite('Atelier Comète')).key);
+  return { w, pc, catalog: pc.catalog as PhoneCatalog };
+}
+
+test('téléphone : la clé et les codes s’y créent, le même nombre des deux côtés, le compte à la validation', async (t) => {
+  const { w, pc, catalog } = await invitedPc(t);
+  const { signup } = await catalog.phoneStart('Comète');
+  const p = phone(signup.url);
+  assert.equal((await catalog.phoneState(signup)).step, 'attente');
+  await p.flow.open();
+  assert.deepEqual({ ...p.flow.view() }, { screen: 'open', name: 'Comète' });
+  assert.equal((await catalog.phoneState(signup)).step, 'ouvert');
+  await p.flow.create();
+  const { codes } = p.flow.view();
+  assert.equal(codes?.length, RECOVERY_CODES);
+  assert.equal((await catalog.phoneState(signup)).step, 'cle');
+  await p.flow.kept();
+  const at = await catalog.phoneState(signup);
+  assert.equal(at.step, 'gardes');
+  assert.match(at.number!, /^\d{4}$/);
+  assert.equal(p.flow.view().number, at.number);
+  // Rien n'existe avant la validation ; un autre nombre ne la vaut pas.
+  assert.equal(w.db.db.prepare('SELECT COUNT(*) AS n FROM cat_comptes').get()!.n, 0);
+  assert.deepEqual(await catalog.phoneConfirm(signup, at.number === '0000' ? '0001' : '0000'), { ok: false, why: 'stale' });
+  assert.deepEqual(await catalog.phoneConfirm(signup, at.number!), { ok: true });
+  assert.equal(catalog.access()?.compte?.nom, 'Comète');
+  assert.equal((pc.open() as PhoneCatalog).keyPlace(), 'phone');
+  await p.flow.watch();
+  assert.equal(p.flow.view().screen, 'done');
+  assert.equal(p.memory.size, 0);
+  // Ni le jeton du QR code ni un code en clair dans ce que le service garde ; un code gardé s'y retrouve.
+  const dump = JSON.stringify(['cat_telephones', 'cat_recup'].map((table) => w.db.db.prepare(`SELECT * FROM ${table}`).all()));
+  for (const secret of [signup.url.split('#')[1]!, ...codes!]) assert.ok(!dump.includes(secret));
+  for (const code of codes!) assert.ok(dump.includes(recoveryCodeDigest(code)));
+});
+
+test('téléphone : un second téléphone est refusé, le premier continue après un rechargement', async (t) => {
+  const { catalog } = await invitedPc(t);
+  const { signup } = await catalog.phoneStart('Comète');
+  const p = phone(signup.url);
+  await p.flow.open();
+  const other = phone(signup.url);
+  await other.flow.open();
+  assert.equal(other.flow.view().screen, 'taken');
+  await p.flow.create();
+  const { codes } = p.flow.view();
+  const again = phone(signup.url, { memory: p.memory });
+  await again.flow.open();
+  assert.deepEqual(again.flow.view().codes, codes);
+});
+
+test('téléphone : réponse perdue à l’envoi de la clé ou à la validation, rien n’est perdu ni créé deux fois', async (t) => {
+  const { w, catalog } = await invitedPc(t);
+  const { signup } = await catalog.phoneStart('Comète');
+  const p = phone(signup.url);
+  await p.flow.open();
+  w.net.loseAnswer = '/telephone/cle';
+  await p.flow.create();
+  assert.equal(p.flow.view().screen, 'offline');
+  w.net.loseAnswer = '';
+  await p.flow.open();
+  assert.equal(p.flow.view().codes?.length, RECOVERY_CODES);
+  await p.flow.kept();
+  w.net.loseAnswer = '/telephone/valider';
+  assert.deepEqual(await catalog.phoneConfirm(signup, p.flow.view().number!), { ok: true });
+  assert.equal(w.db.db.prepare('SELECT COUNT(*) AS n FROM cat_comptes').get()!.n, 1);
+});
+
+test('téléphone : renoncer, refuser ou annuler ne crée rien, et la clé orpheline est signalée', async (t) => {
+  const { catalog } = await invitedPc(t);
+  const one = (await catalog.phoneStart('Comète')).signup;
+  const no = phone(one.url, { refuses: true });
+  await no.flow.open();
+  await no.flow.create();
+  assert.equal(no.flow.view().note, 'notCreated');
+  await no.flow.refuse();
+  assert.equal(no.flow.view().screen, 'refused');
+  assert.equal((await catalog.phoneState(one)).step, 'refus');
+  const two = (await catalog.phoneStart('Comète')).signup;
+  assert.equal((await catalog.phoneState(one)).why, 'stale');
+  const p = phone(two.url);
+  await p.flow.open();
+  await p.flow.create();
+  await p.flow.kept();
+  await catalog.phoneCancel(two);
+  await p.flow.watch();
+  assert.equal(p.flow.view().screen, 'stale');
+  assert.equal(p.forgotten.length, 1);
+  assert.equal(catalog.access()?.compte, undefined);
+});
+
+test('téléphone : les écrans de la borne suivent seuls, jusqu’au compte créé', async (t) => {
+  const { catalog } = await invitedPc(t);
+  const s = screens(catalog);
+  const start = catalog.phoneStart.bind(catalog);
+  let url = '';
+  catalog.phoneStart = async (nom) => {
+    const r = await start(nom);
+    url = r.signup.url;
+    return r;
+  };
+  s.menu.openHome(() => undefined);
+  s.choose('Créer mon compte de créateur…');
+  s.prompt().done('Comète');
+  s.choose('J’accepte : continuer avec mon téléphone');
+  await s.until('Continue sur ton téléphone');
+  const follow = async (text: string) => {
+    for (let i = 0; i < 1200 && !s.texts().includes(text); i++) await new Promise((r) => setTimeout(r, 10));
+    assert.ok(s.texts().includes(text), text);
+  };
+  await follow('Garde tes dix codes de récupération');
+  const p = phone(url);
+  await p.flow.open();
+  await p.flow.create();
+  await follow('Clé d’accès créée');
+  await p.flow.kept();
+  await follow('Rien n’est encore créé');
+  await s.until('Ton téléphone affiche-t-il ce nombre ?');
+  // L'appui parti pour l'écran d'avant est sans effet.
+  s.choose('Oui, créer mon compte');
+  await s.until('Ton téléphone affiche-t-il ce nombre ?');
+  await new Promise((r) => setTimeout(r, 750));
+  s.choose('Oui, créer mon compte');
+  await s.until('Bienvenue dans le Catalogue, Comète');
+  assert.ok(s.texts().includes('Ton compte de créateur est créé'));
 });

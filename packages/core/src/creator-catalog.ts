@@ -90,6 +90,18 @@ export function recoveryCodeDigest(code: string): string {
   return digest('cyberpinball:catalogue-recuperation:v1', code);
 }
 
+/** Page du téléphone qui crée la clé d'accès (packages/service-telephone/public/createur.html) ; le jeton est dans le fragment. */
+export const CREATOR_PHONE_PAGE = 'https://t.cyberpinball.com/createur#';
+
+/** Jeton d'un QR code d'inscription : au hasard, neuf à chaque fois. */
+export function createPhoneToken(): string {
+  return crypto.randomBytes(16).toString('base64url');
+}
+
+export function creatorPhoneDigest(token: string): string {
+  return digest('cyberpinball:catalogue-telephone:v1', token);
+}
+
 /** Nom public d'un créateur, comme dans ses crédits : 2 à 40 signes (même règle que cleanCreatorName du service). */
 export function cleanCreatorName(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
@@ -210,7 +222,11 @@ export type CatalogOp =
   /** Où en est l'invitation ; `n` : le numéro de l'index déjà connu. */
   | { op: 'cat-etat'; n: number }
   | { op: 'cat-defi' }
-  | { op: 'cat-compte'; nom: string; lang: string; cred: PasskeyRegistration; codes: string[]; conditions: number };
+  | { op: 'cat-compte'; nom: string; lang: string; cred: PasskeyRegistration; codes: string[]; conditions: number }
+  /** Le compte créé avec un téléphone ; `jeton` : l'empreinte de celui du QR code (creatorPhoneDigest). */
+  | { op: 'cat-tel-ouvrir'; jeton: string; nom: string; lang: string; conditions: number }
+  | { op: 'cat-tel-etat' | 'cat-tel-annuler'; jeton: string }
+  | { op: 'cat-tel-valider'; jeton: string; nombre: string };
 
 /** Corps signé d'une requête de la borne (POST /api/catalogue/…), comme signFeedback. */
 export function signCatalog(key: PlayerKey, op: CatalogOp, now = Date.now()): SignedBody {

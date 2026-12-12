@@ -9,8 +9,11 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
+  CREATOR_PHONE_PAGE,
   CREATOR_TERMS_VERSION,
+  createPhoneToken,
   createRecoveryCodes,
+  creatorPhoneDigest,
   fetchTextPatiently,
   FEEDBACK_KEYS,
   inviteKeyDigest,
@@ -48,6 +51,8 @@ export type CatalogRefusal =
   | 'account'
   /** Clé d'accès refusée par le service. */
   | 'passkey'
+  /** QR code de l'inscription par téléphone : terminé, remplacé, ou trop vieux. */
+  | 'stale'
   | 'refused';
 
 export type CatalogResult<T = object> = ({ ok: true } & T) | { ok: false; why: CatalogRefusal };
@@ -58,6 +63,20 @@ export interface PasskeyRequest {
   domaine: string;
   nom: string;
 }
+
+/** Une inscription par téléphone en cours. */
+export interface PhoneSignup {
+  nom: string;
+  /** Adresse du QR code. */
+  url: string;
+  /** Empreinte de son jeton : le nom de cette inscription pour le service. */
+  jeton: string;
+  /** Heure de la borne où elle prend fin. */
+  until: number;
+}
+
+/** Où en est le téléphone : pas encore là, page ouverte, clé créée, codes gardés, « Ce n'est pas moi », ou fini. */
+export type PhoneStep = 'attente' | 'ouvert' | 'cle' | 'gardes' | 'fini' | 'refus';
 
 export interface CreatorCatalogOptions {
   dataDir: string;
@@ -77,6 +96,8 @@ interface Saved {
   pk: string;
   access: { invitation: { pc: number; doc: SignedBody }; compte?: CatalogAccess['compte'] };
   index?: SignedBody;
+  /** Où ce PC a fait créer la clé d'accès du compte ; absent : compte créé ailleurs. */
+  where?: 'phone' | 'pc';
   /**
    * Compte demandé, codes pas encore notés par le joueur. Écrit avant l'envoi : ni une réponse perdue ni un
    * arrêt ne fait perdre les codes. La même demande se renvoie telle quelle jusqu'à une réponse (le service la
@@ -85,7 +106,7 @@ interface Saved {
   pending?: { nom: string; cred: PasskeyRegistration; codes: string; created?: boolean };
 }
 
-const REASONS: Record<string, CatalogRefusal> = { cle: 'key', revoquee: 'revoked', expiree: 'expired', pc: 'pcs', nom: 'name', compte: 'account', 'cle-acces': 'passkey' };
+const REASONS: Record<string, CatalogRefusal> = { cle: 'key', revoquee: 'revoked', expiree: 'expired', pc: 'pcs', nom: 'name', compte: 'account', 'cle-acces': 'passkey', perime: 'stale', nombre: 'stale' };
 
 export function createCreatorCatalog(opts: CreatorCatalogOptions) {
   const file = path.join(opts.dataDir, CREATOR_CATALOG_FILE);
@@ -147,7 +168,7 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
 
   function refusal(r: { status: number; json: Record<string, unknown> } | undefined): { ok: false; why: CatalogRefusal } {
     const word = typeof r?.json.erreur === 'string' ? r.json.erreur : '';
-    const why = !r || r.status >= 500 || r.status === 429 || (r.status === 404 && word !== 'cle') ? 'offline' : (REASONS[word] ?? 'refused');
+    const why = !r || r.status >= 500 || r.status === 429 || (r.status === 404 && word !== 'cle' && word !== 'perime') ? 'offline' : (REASONS[word] ?? 'refused');
     if (r) opts.log(`Catalogue : refusé par le service (HTTP ${r.status} ${word}).`); // i18n-ignore : journal
     return { ok: false, why };
   }
@@ -161,7 +182,7 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
     const fresh = readPreviewIndex(json.index, signKey);
     // Un sommaire plus ancien que celui de la borne est laissé : il ferait réapparaître ce qui a été retiré.
     const doc = fresh && fresh.numero >= (known?.numero ?? 0) ? (json.index as SignedBody) : known ? saved?.index : undefined;
-    keep({ v: 1, pk, access: { invitation: { pc: got.pc, doc: got.doc }, ...(got.compte ? { compte: got.compte } : {}) }, ...(doc ? { index: { b: doc.b, s: doc.s } } : {}), ...(saved?.pk === pk && saved.pending ? { pending: saved.pending } : {}) });
+    keep({ v: 1, pk, access: { invitation: { pc: got.pc, doc: got.doc }, ...(got.compte ? { compte: got.compte } : {}) }, ...(doc ? { index: { b: doc.b, s: doc.s } } : {}), ...(saved?.pk === pk && saved.where ? { where: saved.where } : {}), ...(saved?.pk === pk && saved.pending ? { pending: saved.pending } : {}) });
     return true;
   }
 
@@ -238,7 +259,7 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
     let r = await send();
     if (unclear(r)) r = await send();
     if (r?.status === 201) {
-      if (saved) keep({ ...saved, pending: { ...asked, created: true } });
+      if (saved) keep({ ...saved, where: 'pc', pending: { ...asked, created: true } });
       if (!accept(r.json)) await refresh();
       return { ok: true, codes };
     }
@@ -251,7 +272,43 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
     if (saved) keep({ ...saved, pending: undefined });
   }
 
-  return { access, index, activate, refresh, createAccount, resumeAccount, pending, pendingCodes, codesKept };
+  // ─── Le compte créé avec un téléphone : la borne montre le QR code, suit, puis valide ───────────────
+
+  async function phoneStart(nom: string): Promise<CatalogResult<{ signup: PhoneSignup }>> {
+    const token = createPhoneToken();
+    const jeton = creatorPhoneDigest(token);
+    const r = await call('compte/telephone', { op: 'cat-tel-ouvrir', jeton, nom, lang: language(), conditions: CREATOR_TERMS_VERSION });
+    if (r?.status !== 201) return refusal(r);
+    return { ok: true, signup: { nom, url: CREATOR_PHONE_PAGE + token, jeton, until: Date.now() + (Number(r.json.reste) || 0) } };
+  }
+
+  /** `number` : celui que les deux écrans montrent, une fois les codes gardés. */
+  async function phoneState(signup: PhoneSignup): Promise<CatalogResult<{ step: PhoneStep; until: number; number?: string }>> {
+    const r = await call('compte/telephone/etat', { op: 'cat-tel-etat', jeton: signup.jeton });
+    if (r?.status !== 200) return refusal(r);
+    return { ok: true, step: r.json.etat as PhoneStep, until: Date.now() + (Number(r.json.reste) || 0), ...(typeof r.json.nombre === 'string' ? { number: r.json.nombre } : {}) };
+  }
+
+  /** Le joueur a vu le même nombre : le compte se crée. Une réponse perdue se redemande, le service la redonne. */
+  async function phoneConfirm(signup: PhoneSignup, number: string): Promise<CatalogResult> {
+    const send = () => call('compte/telephone/valider', { op: 'cat-tel-valider', jeton: signup.jeton, nombre: number });
+    const r = (await send()) ?? (await send());
+    if (r?.status === 201 && !accept(r.json)) await refresh();
+    // Toujours rien : l'invitation relue dit si le compte existe.
+    if (!r) await refresh();
+    if (!access()?.compte) return r?.status === 201 ? { ok: false, why: 'offline' } : refusal(r);
+    if (saved && (!r || r.status === 201)) keep({ ...saved, where: 'phone' });
+    return { ok: true };
+  }
+
+  async function phoneCancel(signup: PhoneSignup): Promise<void> {
+    await call('compte/telephone/annuler', { op: 'cat-tel-annuler', jeton: signup.jeton });
+  }
+
+  /** Où est la clé d'accès du compte, si ce PC le sait. */
+  const keyPlace = (): 'phone' | 'pc' | undefined => (access()?.compte ? saved?.where : undefined);
+
+  return { access, index, activate, refresh, createAccount, resumeAccount, pending, pendingCodes, codesKept, phoneStart, phoneState, phoneConfirm, phoneCancel, keyPlace };
 }
 
 export type CreatorCatalog = ReturnType<typeof createCreatorCatalog>;

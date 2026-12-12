@@ -354,9 +354,10 @@ async function writeOnce(db, pk, t, statements) {
   }
 }
 
-async function limited(request, env) {
+/** Trop de demandes d'une même adresse. `sorte` : chaque sorte de demande a son propre compte. */
+async function limited(request, env, sorte = 'retours') {
   if (!env.LIMITE) return false;
-  const { success } = await env.LIMITE.limit({ key: `retours:${request.headers.get('CF-Connecting-IP') ?? 'inconnue'}` });
+  const { success } = await env.LIMITE.limit({ key: `${sorte}:${request.headers.get('CF-Connecting-IP') ?? 'inconnue'}` });
   return !success;
 }
 
@@ -1003,6 +1004,31 @@ async function adminEdit(env, id, raw, date, now, ctx) {
   return reply(200, (await presentAll(db, [after], now, { admin: true })).propositions[0]);
 }
 
+/**
+ * Réponses d'administration tirées de la base (statistiques) gardées une minute DANS la mémoire de l'isolat : jamais dans un cache
+ * partagé ni public (aucun Cache-Control public), et seulement après la vérification de la signature. Une actualisation voulue
+ * (frais=1, dans la route signée) les contourne ; l'âge de la réponse est rendu (cacheMs) pour que la console l'affiche.
+ */
+export const ADMIN_CACHE_MS = 60_000;
+const ADMIN_CACHE_MAX = 40;
+/** Une mémoire par base (jamais partagée entre deux bases) ; ADMIN_CACHE_MS (variable du Worker) la règle, 0 la coupe (essais). */
+const adminCaches = new WeakMap();
+async function cachedAdmin(env, url, now, compute) {
+  const ttl = env.ADMIN_CACHE_MS === undefined ? ADMIN_CACHE_MS : Number(env.ADMIN_CACHE_MS) || 0;
+  let adminCache = adminCaches.get(env.RETOURS);
+  if (!adminCache) adminCaches.set(env.RETOURS, (adminCache = new Map()));
+  const fresh = ttl <= 0 || url.searchParams.get('frais') === '1';
+  const key = url.pathname + '?' + [...url.searchParams].filter(([k]) => k !== 'frais').sort().map(([k, v]) => k + '=' + v).join('&');
+  const hit = adminCache.get(key);
+  if (!fresh && hit && now - hit.at >= 0 && now - hit.at < ttl) return reply(200, { ...hit.body, cacheMs: now - hit.at });
+  const body = await compute();
+  if (!body) return reply(400, { erreur: 'forme' });
+  if (adminCache.size >= ADMIN_CACHE_MAX) adminCache.delete(adminCache.keys().next().value);
+  adminCache.delete(key);
+  adminCache.set(key, { at: now, body });
+  return reply(200, { ...body, cacheMs: 0 });
+}
+
 async function admin(request, env, url, now, ctx) {
   if (Number(request.headers.get('Content-Length') ?? 0) > ADMIN_BODY_MAX) return reply(413, { erreur: 'taille' });
   const raw = await request.arrayBuffer();
@@ -1016,7 +1042,7 @@ async function admin(request, env, url, now, ctx) {
   const route = url.pathname.slice('/api/admin/'.length);
   if (route === 'statistiques/maintenant') {
     if (request.method !== 'GET') return reply(405, { erreur: 'méthode' });
-    return reply(200, await liveBoard(db, url, now));
+    return cachedAdmin(env, url, now, () => liveBoard(db, url, now));
   }
   if (route === 'reseau') {
     // Le relevé du réseau des bornes que la console d'administration, ouverte, envoie toutes les 5 minutes : des comptes par pays.
@@ -1035,8 +1061,7 @@ async function admin(request, env, url, now, ctx) {
   }
   if (route === 'statistiques') {
     if (request.method !== 'GET') return reply(405, { erreur: 'méthode' });
-    const board = await dashboard(db, url, now);
-    return board ? reply(200, board) : reply(400, { erreur: 'forme' });
+    return cachedAdmin(env, url, now, () => dashboard(db, url, now));
   }
   if (route === 'propositions') {
     if (request.method !== 'GET') return reply(405, { erreur: 'méthode' });
@@ -1220,7 +1245,12 @@ const thread = commentThread({
 });
 
 /** Le Catalogue des créateurs (catalogue.mjs) : invitations, comptes, index d'avant-première. */
-const catalogue = creatorCatalogue({ reply, limited, signedRequest, seen, markSeen, writeOnce, fromB64, fromB64u, toB64u, fromHex, ed25519, newId, adminKey, HEX64, LANGS });
+const catalogue = creatorCatalogue({ reply, limited, boundedText, sha256hex, signedRequest, seen, markSeen, writeOnce, fromB64, fromB64u, toB64u, fromHex, ed25519, newId, adminKey, HEX64, LANGS });
+
+/** Des noms que ce Worker ne connaît pas encore ont été ignorés (version plus récente de l'application) : visible dans le journal du Worker, sans écriture en base. */
+function logIgnored(kind, ignored) {
+  if (ignored && ignored.length) console.warn(`statistiques : ${kind} accepté, noms inconnus ignorés : ${ignored.join(', ')}`);
+}
 
 /** POST /api/statistiques : le lot d'une borne (statistiques.mjs). Sans signature : aucune clé, aucun identifiant ; limité par adresse. */
 async function receiveStats(request, env, now) {
@@ -1240,6 +1270,7 @@ async function receiveStats(request, env, now) {
   }
   const checked = checkBatch(raw, now);
   if (!checked.ok) return reply(400, { erreur: 'forme', raison: checked.why });
+  logIgnored('lot', checked.ignored);
   await recordBatch(env.RETOURS, checked.batch, countryOf(request));
   return reply(204);
 }
@@ -1262,6 +1293,7 @@ async function receiveLive(request, env, now) {
   }
   const checked = checkLive(raw);
   if (!checked.ok) return reply(400, { erreur: 'forme', raison: checked.why });
+  logIgnored('battement', checked.ignored);
   await recordLive(env.RETOURS, checked.live, countryOf(request), now);
   return reply(204);
 }

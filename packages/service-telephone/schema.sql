@@ -217,6 +217,15 @@ CREATE TABLE IF NOT EXISTS stats_presence (
   n INTEGER NOT NULL,
   PRIMARY KEY (m, country, ver)
 );
+-- stats_presence_lente : la même chose pour les bornes qui battent toutes les 15 minutes (ev.p = 15) : leur battement compte 15 minutes
+-- d'« en ligne ». Sans rowid : une seule écriture par battement. Purge à 1 jour. (migrations/2026-12-12-presence-lente.sql)
+CREATE TABLE IF NOT EXISTS stats_presence_lente (
+  m INTEGER NOT NULL,
+  country TEXT NOT NULL,
+  ver TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  PRIMARY KEY (m, country, ver)
+) WITHOUT ROWID;
 -- stats_jour : la source UNIQUE des connexions, installations actives, nouvelles, parties, joueurs, pays et versions
 -- par jour. Les différences envoyées par les bornes s'additionnent par jour UTC, pays et version : premier envoi du jour
 -- de chaque installation (j), installations neuves (n), lancements (s), parties (g), profils nouveaux (pl). Aucun
@@ -360,6 +369,25 @@ CREATE TABLE IF NOT EXISTS cat_recup (
 CREATE TABLE IF NOT EXISTS cat_defis (
   borne TEXT PRIMARY KEY,
   defi TEXT NOT NULL,
+  expire INTEGER NOT NULL
+);
+-- Création du compte par le téléphone, en cours : une seule par borne, quelques minutes. Le jeton du QR code et
+-- le secret du téléphone n'y sont que par leur empreinte. État : attente, ouvert, cle, gardes, fini ou refus.
+CREATE TABLE IF NOT EXISTS cat_telephones (
+  borne TEXT PRIMARY KEY,
+  jeton TEXT NOT NULL UNIQUE,
+  nom TEXT NOT NULL,
+  langue TEXT NOT NULL,
+  conditions INTEGER NOT NULL,
+  etat TEXT NOT NULL,
+  secret TEXT,
+  defi TEXT,
+  nombre TEXT,
+  cred_id TEXT,
+  cle_publique BLOB,
+  alg INTEGER,
+  compteur INTEGER,
+  codes TEXT,
   expire INTEGER NOT NULL
 );
 

@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { language, newUsageLog, SYSTEM_ITEMS, t, usageDayOf, writeFileAtomic, type Cabinet, type UsageHardware, type UsageOptionName } from '@cyberpinball/core';
+import { language, newUsageLog, stripLedCount, SYSTEM_ITEMS, t, usageCardOf, usageDayOf, writeFileAtomic, type Cabinet, type CabinetLeds, type UsageHardware, type UsageOptionName } from '@cyberpinball/core';
 import type { createLibrary } from './library';
 import { createAnnouncer } from './annonces';
 import { USAGE_FILE, type UsageStats } from './statistiques';
@@ -17,8 +17,8 @@ import { USAGE_FILE, type UsageStats } from './statistiques';
  */
 export function usageSummaryLines(): string[] {
   return [
-    t('Cyber Pinball compte, sans te nommer et sans numéro qui te suive, comment les bornes servent. Toujours : le jour, le nombre de lancements et de parties, le nombre de profils actifs, les rubriques et écrans ouverts, la version de Cyber Pinball et, la première fois, "nouvelle installation". Ces chiffres partent peu après le lancement puis toutes les 3 minutes tant que Cyber Pinball tourne : un simple signal "une borne est en ligne" compte les bornes connectées, sans numéro qui les distingue. Le pays est déduit par le service ; ton adresse IP n’est pas gardée. Cette part ne se coupe pas.'),
-    t('En option, active par défaut : les tables jouées et leur durée, les mises à jour et les plantages de VPX, le matériel (écrans, borne ou bureau, casque, carte graphique, Windows) et les fonctions utilisées. Tu peux couper chacune dans le Menu système, Ma borne, Santé et sauvegardes, Statistiques d’usage : coupée, elle n’est plus comptée ni envoyée.'),
+    t('Cyber Pinball compte, sans te nommer et sans numéro qui te suive, comment les bornes servent. Toujours : le jour, le nombre de lancements et de parties, le nombre de profils actifs, les rubriques et écrans ouverts, la version de Cyber Pinball et, la première fois, "nouvelle installation". Ces chiffres partent peu après le lancement puis toutes les 15 minutes tant que Cyber Pinball tourne : un simple signal "une borne est en ligne" compte les bornes connectées, sans numéro qui les distingue. Le pays est déduit par le service ; ton adresse IP n’est pas gardée. Cette part ne se coupe pas.'),
+    t('En option, active par défaut : les tables jouées et leur durée, les mises à jour et les plantages de VPX, le matériel (écrans, borne ou bureau, casque, carte graphique, Windows, cartes, LED, boutons, lanceur, son) et les fonctions utilisées. Tu peux couper chacune dans le Menu système, Ma borne, Santé et sauvegardes, Statistiques d’usage : coupée, elle n’est plus comptée ni envoyée.'),
     t('Rien de personnel ne part dans aucun cas : ni ton nom, ni celui d’un profil, ni un chemin, ni le nom du PC.'),
   ];
 }
@@ -36,9 +36,20 @@ export function markFreshInstall(dataDir: string, now = Date.now()): void {
 }
 
 /** Ce que la borne est, au moment de l'envoi. */
-export function usageHardware(ctx: { cabinet: () => Cabinet | undefined; vr: () => boolean; gpu: () => string | undefined }): UsageHardware {
-  const screens = ctx.cabinet()?.screens.length ?? 1;
+export function usageHardware(ctx: {
+  cabinet: () => Cabinet | undefined;
+  vr: () => boolean;
+  gpu: () => string | undefined;
+  /** Étiquettes des contrôleurs DOF reconnus (fiche technique) ; undefined : fiche pas encore relevée. */
+  cards?: () => string[] | undefined;
+  /** LED adressables de la borne : undefined si la configuration DOF est inconnue, null si elle n'en décrit aucune. */
+  leds?: () => CabinetLeds | null | undefined;
+}): UsageHardware {
+  const cabinet = ctx.cabinet();
+  const screens = cabinet?.screens.length ?? 1;
   const gpu = ctx.gpu();
+  const labels = ctx.cards?.();
+  const leds = ctx.leds?.();
   return {
     scr: Math.max(1, Math.min(16, screens)),
     mode: screens >= 2 ? 'borne' : 'bureau',
@@ -46,6 +57,13 @@ export function usageHardware(ctx: { cabinet: () => Cabinet | undefined; vr: () 
     ...(gpu ? { gpu: gpu.slice(0, 60) } : {}),
     ...(process.platform === 'win32' && /^\d{1,2}\.\d{1,2}\.\d{4,6}$/.test(os.release()) ? { win: os.release() } : {}),
     lang: language() === 'en' ? 'en' : 'fr',
+    // Le complété : des catégories d'une liste fermée et des nombres ; un champ qu'on ne sait pas lire reste absent (inconnu).
+    ...(labels ? { brd: labels.map(usageCardOf) } : {}),
+    ...(leds === null ? { led: { c: 'none', st: 0, n: 0 } } : leds ? { led: { c: leds.controller, st: leds.strips.length, n: leds.strips.reduce((n, s) => n + stripLedCount(s), 0) } } : {}),
+    ...(cabinet?.buttons ? { btn: Object.keys(cabinet.buttons).length } : {}),
+    ...(cabinet?.analog ? { plg: Boolean(cabinet.analog.plunger), nud: Boolean(cabinet.analog.nudge) } : {}),
+    ...(cabinet?.audio ? { snd: { m: cabinet.audio.playfieldMode, o: cabinet.audio.outputs.length } } : {}),
+    ...(cabinet?.tilt ? { tilt: cabinet.tilt.mode } : {}),
   };
 }
 
@@ -62,7 +80,7 @@ export function createUsageMenu(ctx: {
   const OPTIONS: { name: UsageOptionName; label: () => string; detail: () => string }[] = [
     { name: 'tables', label: () => t('Tables jouées et durées'), detail: () => t('Quelles tables, combien de parties, combien de minutes') },
     { name: 'technique', label: () => t('Mises à jour et plantages'), detail: () => t('Le nombre de mises à jour et de parties finies par un plantage de VPX') },
-    { name: 'materiel', label: () => t('Matériel'), detail: () => t('Écrans, borne ou bureau, casque, carte graphique, version de Windows') },
+    { name: 'materiel', label: () => t('Matériel'), detail: () => t('Écrans, borne ou bureau, casque, carte graphique, Windows, cartes, LED, boutons, lanceur, son') },
     { name: 'fonctions', label: () => t('Fonctions utilisées'), detail: () => t('Juke-box, amis, VR… : au moins une fois dans la semaine') },
   ];
 

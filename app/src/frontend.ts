@@ -2221,7 +2221,16 @@ const usage = createUsageStats({
   file: path.join(loc.dataDir, 'statistiques.json'),
   version: app.getVersion(),
   fresh: false,
-  hardware: () => usageHardware({ cabinet: () => loadCabinet(loc.dataDir), vr: () => vrFront.vrMode === 'auto', gpu: () => loadTechFacts(loc.dataDir)?.pc?.gpus?.[0]?.name }),
+  hardware: () => usageHardware({ cabinet: () => loadCabinet(loc.dataDir), vr: () => vrFront.vrMode === 'auto', gpu: () => loadTechFacts(loc.dataDir)?.pc?.gpus?.[0]?.name,
+    cards: () => {
+      const c = loadTechFacts(loc.dataDir)?.controllers;
+      return c ? [...(c.pinscape && !c.dof.some((l) => /pinscape/i.test(l)) ? ['Pinscape'] : []), ...c.dof] : undefined;
+    },
+    leds: () => {
+      const setup = readDof(loc);
+      if (!setup) return undefined;
+      return (setup.cabinet && ledsFromCabinet(setup.cabinet)) ?? null;
+    } }),
   ...(process.env.CYBERPINBALL_RELAIS ? { origin: process.env.CYBERPINBALL_RELAIS } : {}),
   timers: !OFFSCREEN && process.env.CYBERPINBALL_RESEAU !== 'simule',
   network: usageNetwork,
@@ -4269,6 +4278,7 @@ const creatorCatalogMenu = createCreatorCatalogMenu({
     log: (line) => console.log(line),
   }),
   redraw: () => broadcast(),
+  stayAwake: () => stopAttract(),
   copy: (text) => void clipboard.writeText(text),
   saveCodes: (text, nom) => {
     // Un essai hors écran n'écrit pas dans les Documents du poste.
