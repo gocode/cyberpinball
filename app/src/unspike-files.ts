@@ -8,7 +8,7 @@ import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import * as zlib from 'node:zlib';
 
-import { freeBytesAt, renameWithRetry, t, type ZipEntry } from '@cyberpinball/core';
+import { formatSize, freeBytesAt, renameWithRetry, t, type ZipEntry } from '@cyberpinball/core';
 
 export type SpikeFailure = 'annule' | 'disque' | 'empreinte' | 'reseau' | 'archive' | 'carte' | 'outil' | 'accord' | 'table';
 
@@ -28,8 +28,7 @@ export const cancelledError = () => new SpikeError(t('Annulé.'), 'annule');
 export function requireSpace(dir: string, bytes: number, free: (dir: string) => number | undefined = freeBytesAt): void {
   const available = free(dir);
   if (available !== undefined && available < bytes) {
-    const gb = (n: number) => (n / 1024 ** 3).toFixed(1);
-    throw new SpikeError(t('Il faut {needed} Go libres sur le disque {disk}, il en reste {free}.', { needed: gb(bytes), disk: path.parse(path.resolve(dir)).root, free: gb(available) }), 'disque');
+    throw new SpikeError(t('Il faut {needed} libres sur le disque {disk}, il en reste {free}.', { needed: formatSize(bytes), disk: path.parse(path.resolve(dir)).root, free: formatSize(available) }), 'disque');
   }
 }
 
@@ -75,6 +74,24 @@ async function landed(got: { md5: string; bytes: number }, target: string, keep:
 /** Copie d'un fichier du joueur (qui n'est ni déplacé ni effacé). */
 export async function copyHashed(from: string, target: string, keep: (md5: string, bytes: number) => Error | undefined, opts: CopyOptions = {}): Promise<void> {
   await landed(await writeThrough([fs.createReadStream(from, { highWaterMark: 1 << 20 })], target, opts), target, keep);
+}
+
+/** Contrôle d'un fichier déjà à sa place : lu en entier, ni copié ni effacé, même refusé. */
+export async function checkInPlace(file: string, keep: (md5: string, bytes: number) => Error | undefined, opts: CopyOptions = {}): Promise<void> {
+  const hash = createHash('md5');
+  let bytes = 0;
+  try {
+    for await (const chunk of fs.createReadStream(file, { highWaterMark: 1 << 20, ...(opts.signal ? { signal: opts.signal } : {}) })) {
+      hash.update(chunk as Buffer);
+      bytes += (chunk as Buffer).length;
+      opts.onBytes?.(bytes);
+    }
+  } catch (error) {
+    if (opts.signal?.aborted) throw cancelledError();
+    throw new SpikeError(t('Fichier illisible ou abîmé : {message}', { message: (error as Error).message }), 'archive');
+  }
+  const refused = keep(hash.digest('hex'), bytes);
+  if (refused) throw refused;
 }
 
 /** Entrée d'un zip (Zip64 compris) écrite au fil de la lecture. */

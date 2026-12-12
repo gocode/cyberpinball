@@ -209,6 +209,8 @@ export interface DownloadClaim {
   signal?: AbortSignal;
   /** Progression, deux fois par seconde au plus (débit lissé, temps restant : transfer.ts). */
   progress?(progress: TransferProgress): void;
+  /** Le bandeau à la réception, pour un destinataire qui n'est pas un média. */
+  received?: string;
   done(result: { file: string; filename: string; urls: string[] } | { error: 'cancelled' | 'interrupted' }): void;
 }
 
@@ -496,7 +498,7 @@ export function createAcquirer(events: AcquireEvents) {
   /** Fichier reçu en entier : rendu au média qui l'attendait, sinon à la liste d'attente. */
   function deliver(target: string, filename: string, urls: string[], claim: DownloadClaim | undefined, visible: boolean): void {
     if (claim) {
-      if (visible) setStatus(t('Reçu : {file}, rendu aux propositions du média. Fermer (Échap) pour revenir.', { file: filename }));
+      if (visible) setStatus(claim.received ?? t('Reçu : {file}, rendu aux propositions du média. Fermer (Échap) pour revenir.', { file: filename }));
       claim.done({ file: target, filename, urls });
       return;
     }

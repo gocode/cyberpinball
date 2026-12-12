@@ -59,6 +59,14 @@ import {
   removeGameEntry,
   removeRetiredGames,
   arcadeKeysShared,
+  assignRhythmButton,
+  buttonKeys,
+  RHYTHM_ROLES,
+  rhythmButtonText,
+  rhythmLayout,
+  rhythmRoleLabel,
+  rhythmRoleNote,
+  WINDOWS_VOLUME_KEYS,
   shareArcadeKeys,
   saveGames,
   socialAgo,
@@ -80,6 +88,8 @@ import {
   type GameScreen,
   type GamesStore,
   type IconName,
+  type RhythmButtons,
+  type RhythmRole,
   type ScreenRect,
   type UsageGameType,
   usageTypeOfGameEntry,
@@ -89,7 +99,7 @@ import { appExitHint, APP_EXIT_HINT_MS } from './exit-hint';
 import type { PickRequest } from './file-picker';
 import { startGame, watchGameButtons, type GameEnd, type GameEndReason, type GameSession, type GameStartOptions, type GameSystem } from './jeux-lancement';
 import { padIsNative, padLabelsDoing, padReader, padsFor, takePadButton, wireLayout } from './jeux-manette';
-import type { Built } from './library-types';
+import type { Action, Built } from './library-types';
 import { emulatorDef } from './emulateurs';
 import { createEmulatorScreens, type EmulatorServices } from './emulateurs-menu';
 
@@ -161,8 +171,15 @@ export interface GamesView {
 /** Un jeu intégré au logiciel, ouvert par le front-end dans ses propres fenêtres. */
 export interface BuiltinGame {
   /** Ouvre le jeu, ou le ramène devant s'il l'est déjà ; `closed` : appelé quand il se ferme. Faux : aucun écran. */
-  open(closed: () => void): boolean;
+  open(closed: () => void, options?: BuiltinOpenOptions): boolean;
   close(): void;
+}
+
+export interface BuiltinOpenOptions {
+  /** Boutons choisis pour ses couloirs (rythme-boutons.ts). */
+  lanes?: RhythmButtons;
+  /** Le jeu demande l'écran de ses boutons : il se ferme, l'écran s'ouvre, et le jeu revient après. */
+  configure?(): void;
 }
 
 export interface GamesMenuHost {
@@ -211,6 +228,8 @@ export interface GamesMenuHost {
   downloads?: Pick<DownloadManager, 'track'>;
   /** Ce que les émulateurs prennent au front-end (le navigateur intégré, pour les jeux) et que les essais remplacent. */
   emulators?: EmulatorServices;
+  /** Lignes de plus au catalogue des émulateurs (UnSpike). */
+  extraEmulators?(back: () => void): Action[];
   log?(line: string): void;
   now?(): Date;
   /** Essais. */
@@ -225,6 +244,8 @@ export interface GamesMenu {
   /** Ce que dit le médaillon sous son titre dans la roue. */
   card(): { title: string; subtitle: string };
   running(): GameEntry | undefined;
+  /** L'écran affiché attend un bouton : il ne doit rien faire d'autre (volume, mode nuit). */
+  capturing(): boolean;
   /** Jeu ouvert depuis peu : de quoi dire comment revenir à Cyber Pinball, sur sa fenêtre. */
   exitHint(): { text: string; rect: ScreenRect } | undefined;
   /** Arrête le jeu ouvert (partie de flipper lancée), sans changer d'écran. */
@@ -268,6 +289,9 @@ interface Running {
 /** L'icône d'une action d'un jeu, d'après la touche qu'il reçoit : une par action dans un même écran. */
 const MOVE_ICONS: Readonly<Record<string, IconName>> = { ArrowLeft: 'chevron-left', ArrowRight: 'chevron-right', ArrowUp: 'move-up', ArrowDown: 'move-down', Space: 'check', KeyZ: 'rocket', KeyX: 'star', KeyP: 'pause', F5: 'pause', AltLeft: 'start', Numpad1: 'rocket', Numpad3: 'star', Numpad9: 'sparkle', Digit5: 'plus', Digit1: 'play', Escape: 'exit' };
 
+/** Une icône par couloir de Diapason : sa place sur la piste, ou la commande prévue. */
+const LANE_ICONS: Readonly<Record<RhythmRole, IconName>> = { start: 'start', magnaG: 'move-left', flipG: 'chevron-left', flipD: 'chevron-right', magnaD: 'move-right', lancer: 'plunger', nudge: 'tilt' };
+
 const PROFILE_ART: Readonly<Record<GameProfile, { art: GameArt; colors: readonly [string, string] }>> = {
   course: { art: 'course', colors: ['#12414a', '#07191d'] },
   plateforme: { art: 'plateforme', colors: ['#1d4426', '#08170d'] },
@@ -294,6 +318,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
     apply: (next) => save(next),
     home: (id) => (id ? showEntry(id) : showGrid()),
     ...(host.emulators ? { services: host.emulators } : {}),
+    ...(host.extraEmulators ? { extra: host.extraEmulators } : {}),
     log,
     now,
   });
@@ -465,11 +490,15 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
   }
 
   /** Les boutons du jeu intégré (le seul : le jeu de rythme, renderer/rythme-commun.js). */
-  const builtinButtons = () => [
-    { key: t('Flippers et MagnaSave'), text: t('Frapper les notes') },
-    { key: t('Start et Lanceur'), text: t('Deux couloirs de plus en Difficile et Virtuose') },
-    { key: t('Exit'), text: t('Pause ; maintenu 1 s : abandonner le morceau') },
-  ];
+  const builtinButtons = (entry: Pick<GameEntry, 'lanes'>) => {
+    const exit = { key: t('Exit'), text: t('Pause ; maintenu 1 s : abandonner le morceau') };
+    if (!entry.lanes)
+      return [{ key: t('Flippers et MagnaSave'), text: t('Frapper les notes') }, { key: t('Start et Lanceur'), text: t('Deux couloirs de plus en Difficile et Virtuose') }, exit];
+    // Des boutons choisis par le joueur : chacun avec son couloir.
+    const source = host.cabinet();
+    const layout = rhythmLayout(source, entry.lanes);
+    return [...RHYTHM_ROLES.filter((role) => role !== 'nudge' && layout[role].length).map((role) => ({ key: rhythmButtonText(source, layout[role]), text: rhythmRoleLabel(role) })), exit];
+  };
 
   /** Les gestes de la grille sur un jeu choisi ; `play` : ce que fait Valider. */
   const entryCommands = (play: string) => [k(t('Flippers'), t('Choisir')), k(t('Valider'), play), k(t('Valider maintenu 1 s'), t('Réglages')), k(t('Retour'), t('Retour à la roue'))];
@@ -516,7 +545,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
           { icon: 'screens', label: t('Écrans'), value: t('Playfield, fronton et DMD') },
         ],
         buttonsTitle: t('Dans le jeu'),
-        buttons: builtinButtons(),
+        buttons: builtinButtons(entry),
         quit: { key: t('Retour'), text: t('Depuis son accueil : quitter et revenir à la roue') },
       };
       v.commands = entryCommands(t('Jouer à {name}', { name: entry.name }));
@@ -690,7 +719,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
       label: t('En jeu'),
       where: t('Sur les écrans de la borne'),
       buttonsTitle: t('Boutons de la borne'),
-      buttons: builtinButtons(),
+      buttons: builtinButtons(entry),
       quit: { key: t('Retour, à son accueil'), text: t('Quitter {name}', { name: entry.name }), small: t('Le jeu se ferme, la roue revient.') },
       note: '',
     };
@@ -1123,20 +1152,30 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
   }
 
   function playBuiltin(entry: GameEntry, game: BuiltinGame, after: () => void, home: () => void): void {
+    let configuring = false;
     const opened = {
       entry,
       game,
+      options: {
+        ...(entry.lanes ? { lanes: entry.lanes } : {}),
+        configure: () => {
+          configuring = true;
+          game.close();
+        },
+      },
       closed: () => {
         // Fermé par le front-end (une partie de flipper se lance) : ni premier plan ni écran.
         if (inside !== opened) return;
         inside = undefined;
         host.played?.({ type: usageTypeOfGameEntry(entry.kind), seconds: (now().getTime() - startedAt) / 1000, crashed: false });
+        // Ses boutons réglés, Retour ramène au jeu, qui les a pris.
+        if (configuring) return openLanes(entry.id, () => play(store.games.find((g) => g.id === entry.id) ?? entry, after, home));
         after();
       },
     };
     inside = opened;
     const startedAt = now().getTime();
-    if (!game.open(opened.closed)) {
+    if (!game.open(opened.closed, opened.options)) {
       inside = undefined;
       return host.library.openNotice(t('Jeux'), [t('Aucun écran pour ouvrir {name}.', { name: entry.name })], home);
     }
@@ -1182,6 +1221,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
   /** Les boutons d'un jeu : par action quand le jeu les nomme (choisir l'action, appuyer sur le bouton), sinon touche par touche. */
   function openButtons(id: string, from: () => void): void {
     const first = store.games.find((g) => g.id === id);
+    if (first && isBuiltinGame(first)) return openLanes(id, from);
     if (!first || !gameMoves(first).length) return openCommands(id, from);
     const build = (): Built => {
       const entry = store.games.find((g) => g.id === id);
@@ -1223,8 +1263,68 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
     show();
   }
 
-  /** Le prochain bouton relâché fait l'action ; tenu une seconde, il annule. */
+  /** Les boutons de Diapason : un couloir, puis le bouton qui le joue (rythme-boutons.ts). */
+  function openLanes(id: string, from: () => void): void {
+    const build = (): Built => {
+      const entry = store.games.find((g) => g.id === id);
+      if (!entry) return gridBuilt();
+      const source = host.cabinet();
+      const layout = rhythmLayout(source, entry.lanes);
+      const choose = (role: RhythmRole) =>
+        capture(id, rhythmRoleLabel(role), show, (code) => {
+          if (code === buttonKeys(source?.buttons).exit) return t('Exit met le morceau en pause et l’abandonne : il garde ce rôle. Choisis un autre bouton.');
+          if (WINDOWS_VOLUME_KEYS.includes(code)) return t('Windows règle toujours le son avec cette touche. Choisis un autre bouton.');
+          const lanes = assignRhythmButton(source, entry.lanes, role, code);
+          if (lanes !== entry.lanes) save(updateGameEntry(store, id, { lanes }));
+          return undefined;
+        });
+      return {
+        heading: t('Changer les boutons'),
+        subheading: entry.name,
+        icon: 'button',
+        lead: t('Choisis un couloir, puis appuie sur le bouton qui doit le jouer. Un bouton de volume choisi ici ne règle plus le son pendant un morceau.'),
+        sections: [],
+        actions: [
+          ...RHYTHM_ROLES.map((role) => {
+            const note = rhythmRoleNote(role);
+            return { label: rhythmRoleLabel(role), activeChoice: rhythmButtonText(source, layout[role]) || t('Aucun bouton'), ...(note ? { detail: note } : {}), icon: LANE_ICONS[role], key: `couloir:${role}`, run: () => choose(role) };
+          }),
+          entry.lanes
+            ? { label: t('Boutons conseillés'), detail: t('Revenir aux boutons prévus pour ce jeu'), icon: 'refresh' as const, key: 'reset', run: () => (save(updateGameEntry(store, id, { lanes: undefined })), show()) }
+            : { label: t('Boutons conseillés'), detail: t('Ce jeu les a déjà'), icon: 'refresh' as const, tone: 'quiet' as const, key: 'reset', run: () => undefined },
+          { label: t('Retour'), icon: 'back' as const, key: 'back', run: from },
+        ],
+        back: from,
+      };
+    };
+    const show = () => host.library.openCustom(build);
+    show();
+  }
+
   function openCapture(id: string, move: GameMove, from: () => void): void {
+    capture(id, move.label, from, (code) => {
+      const entry = store.games.find((g) => g.id === id);
+      if (!entry) return undefined;
+      const source = host.cabinet();
+      const button = gameButtonOf(source, code);
+      const padded = button ? undefined : takePadButton(store, padsFor(entry, host.system), source, code, move.key);
+      if (padded) {
+        save(padded);
+        return undefined;
+      }
+      if (!button) return t('{key} ne peut pas servir dans un jeu. Choisis un autre bouton de la borne.', { key: keyLabel(code) });
+      const layout = gameLayoutOf(entry, source);
+      const changes = assignGameKey(layout.keys, button, move.key, layout.others.map(([, key]) => key));
+      if (Object.keys(changes).length) save(updateGameEntry(store, id, { keys: { ...entry.keys, ...changes } }));
+      return undefined;
+    });
+  }
+
+  /** L'écran qui attend un bouton : tant qu'il est affiché, un bouton de volume ou du mode nuit ne fait que se choisir. */
+  let capturing: (() => Built) | undefined;
+
+  /** Le prochain bouton relâché est pris par `assign`, qui rend pourquoi il le refuse ; tenu une seconde, il annule. */
+  function capture(id: string, heading: string, from: () => void, assign: (code: string) => string | undefined): void {
     let pending: { code: string; timer: ReturnType<typeof setTimeout> } | undefined;
     let refused: string | undefined;
     const drop = () => {
@@ -1233,26 +1333,12 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
     };
     const cancel = () => (drop(), from());
     const take = (code: string) => {
-      const entry = store.games.find((g) => g.id === id);
-      if (!entry) return from();
-      const source = host.cabinet();
-      const button = gameButtonOf(source, code);
-      const padded = button ? undefined : takePadButton(store, padsFor(entry, host.system), source, code, move.key);
-      if (padded) {
-        save(padded);
-        return from();
-      }
-      if (!button) {
-        refused = t('{key} ne peut pas servir dans un jeu. Choisis un autre bouton de la borne.', { key: keyLabel(code) });
-        return host.library.changed();
-      }
-      const layout = gameLayoutOf(entry, source);
-      const changes = assignGameKey(layout.keys, button, move.key, layout.others.map(([, key]) => key));
-      if (Object.keys(changes).length) save(updateGameEntry(store, id, { keys: { ...entry.keys, ...changes } }));
+      refused = assign(code);
+      if (refused) return host.library.changed();
       from();
     };
     const build = (): Built => ({
-      heading: move.label,
+      heading,
       subheading: store.games.find((g) => g.id === id)?.name ?? t('Jeux'),
       icon: 'button',
       lead:
@@ -1282,6 +1368,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
       },
       back: cancel,
     });
+    capturing = build;
     host.library.openCustom(build);
   }
 
@@ -1554,7 +1641,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
       const leave = { label: t('Retour aux jeux'), icon: 'back' as const, key: 'back', run: showGrid };
       const frame = { heading: entry.name, subheading: t('Réglages'), icon: 'gear' as const, sections: [], keysUp: true, keys, back: showGrid };
       // Livré avec le logiciel : il se règle chez lui, et ne se retire pas.
-      if (isBuiltinGame(entry)) return { ...frame, lead: t('Le son et l’image de {name} se règlent dans le jeu, à « Décalage du son et de l’image ».', { name: entry.name }), actions: [...place, leave] };
+      if (isBuiltinGame(entry)) return { ...frame, lead: t('Le son et l’image de {name} se règlent dans le jeu, à « Décalage du son et de l’image ».', { name: entry.name }), actions: [{ label: t('Commandes'), activeChoice: entry.lanes ? t('Changées') : t('Conseillées'), detail: t('Les boutons de la borne dans ce jeu'), icon: 'button' as const, key: 'keys', run: () => openButtons(id, show) }, ...place, leave] };
       return {
         ...frame,
         actions: [
@@ -1790,6 +1877,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
     poster,
     card: () => ({ title: t('Jeux'), subtitle: store.games.length === 1 ? t('1 jeu') : t('{n} jeux', { n: store.games.length }) }),
     running: () => running?.entry ?? inside?.entry,
+    capturing: () => Boolean(capturing && host.library.showing(capturing)),
     exitHint: () => (running && Date.now() < running.hintUntil ? { text: appExitHint(GAME_EXIT_HOLD_MS), rect: running.rect } : undefined),
     close: () => {
       if (inside) {

@@ -9,6 +9,8 @@
 // - les priorités de « PuP-Pack et score » sont retirées avant la réparation, qui les prendrait pour celles du joueur ;
 // - en « PuP-Pack et score », le menu règle la place du score sans toucher à la fenêtre ;
 // - une ancienne place ne rétrécit plus le pack : ses clés sont retirées du .ini quand la fenêtre garde toute sa zone ;
+// - les quatre valeurs et la place du score changent pendant la partie (12/12/2026) : le plugin tient la fenêtre quel
+//   que soit le réglage, un fichier lui dit quoi montrer ; sans réponse de sa part, le menu dit « à la prochaine partie » ;
 // - la variable d'environnement qui porte le rectangle au plugin natif, lue de la même façon des deux côtés.
 
 import assert from 'node:assert/strict';
@@ -16,7 +18,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { dmdIniUpdate, dmdMenuAction, dmdMenuKey, dmdMenuPanel, dmdPlaceOf, markDmdGeneral, readDmdPlaces, saveDmdPlaces, scorePlaceOf, startDmdMenu, withDmdPlace, withoutScorePriorities, withScorePlace, writtenKey, type DmdMenuHost } from '../dmdplace';
+import { dmdIniUpdate, dmdMenuAction, dmdMenuDirty, dmdMenuKey, dmdMenuPanel, dmdPlaceOf, markDmdGeneral, readDmdPlaces, saveDmdPlaces, scorePlaceOf, startDmdMenu, switchDmdMenuPlace, withDmdPlace, withoutScorePriorities, withScorePlace, writtenKey, type DmdMenuHost } from '../dmdplace';
 import {
   DMD_SCORE_MODES,
   dmdScoreModeOf,
@@ -24,7 +26,11 @@ import {
   parseScoreEnv,
   pluginHasScoreOnPup,
   resolveDmdScore,
+  SCORE_DIRECT_ENV,
+  SCORE_DIRECT_FILE,
+  SCORE_DIRECT_READY_SUFFIX,
   SCORE_ENV,
+  SCORE_MODE_ENV,
   scoreEnvValue,
   scoreRect,
   scoreRectZone,
@@ -33,6 +39,7 @@ import {
   withDmdScoreMode,
   type DmdScoreFacts,
 } from '../dmdpupscore';
+import { pupInDmdWindow } from '../fulldmdtable';
 import { dmdFrontSkip } from '../pupdmdfront';
 import { detectDmdFrame } from '../fulldmdframe';
 import { encodePng } from '../png';
@@ -65,9 +72,9 @@ test('les quatre valeurs : choix du joueur, ignoré sans pack ou sans plugin cap
   for (const mode of ['both', 'pack', 'score'] as const) assert.equal(resolveDmdScore(mode, { ...FACTS, packRoot: undefined }).effect, 'asIs', `${mode} sans pack`);
 });
 
-test('clés [ScoreView] : seul « PuP-Pack et score » en pose (le plugin passe devant PUP)', () => {
-  assert.deepEqual(scoreViewKeys('both'), { 'Priority.CyberPinballDmd.Pup': '100', 'Priority.PUP': '-1' });
-  for (const effect of ['pack', 'score', 'asIs'] as const) assert.deepEqual(scoreViewKeys(effect), {});
+test('clés [ScoreView] : le plugin passe devant PUP, dans les bornes de VPX (0 à 100)', () => {
+  assert.deepEqual(scoreViewKeys(true), { 'Priority.CyberPinballDmd.Pup': '100', 'Priority.PUP': '-1' });
+  assert.deepEqual(scoreViewKeys(false), {});
 });
 
 test('le réglage est gardé par table dans le .info ; Automatique retire la clé', () => {
@@ -126,7 +133,8 @@ test('le rectangle passe au plugin par l’environnement, relu à l’identique'
   assert.equal(scoreEnvValue(rect), '20,540,970,960');
   assert.deepEqual(parseScoreEnv('20,540,970,960'), { x: 0.02, y: 0.54, width: 0.95, height: 0.42 });
   for (const bad of [undefined, '', '1,2,3', '0,0,1000', 'a,b,c,d', '600,0,500,1000', '0,0,1001,1000', '0,0,10,1000']) assert.equal(parseScoreEnv(bad), undefined, String(bad));
-  assert.equal(pluginHasScoreOnPup(Buffer.from(`xx${SCORE_ENV}yy`)), true);
+  assert.equal(pluginHasScoreOnPup(Buffer.from(`xx${SCORE_DIRECT_ENV}yy`, 'utf16le')), true);
+  assert.equal(pluginHasScoreOnPup(Buffer.from(`xx${SCORE_ENV}yy`)), false, 'plugin d’avant le réglage en direct');
   assert.equal(pluginHasScoreOnPup(Buffer.from('plugin ancien')), false, 'plugin sans cette capacité');
 });
 
@@ -134,15 +142,15 @@ test('une ancienne place ne rétrécit plus le pack : ses clés sont retirées, 
   const place = { ScoreViewOutput: '1', ScoreViewDisplay: '2', ScoreViewFullScreen: '0', ScoreViewWndX: '191', ScoreViewWndY: '196', ScoreViewWidth: '1535', ScoreViewHeight: '675', 'Priority.B2S': '0' };
   const ini = ['[ScoreView]', ...Object.entries(place).map(([k, v]) => `${k} = ${v}`), ''].join('\n');
   // « PuP-Pack et score » : la fenêtre garde toute sa zone, seules les priorités sont posées.
-  const both = dmdIniUpdate(ini, scoreViewKeys('both'), place);
+  const both = dmdIniUpdate(ini, scoreViewKeys(true), place);
   assert.ok(both.content !== undefined);
   for (const key of Object.keys(place)) assert.doesNotMatch(both.content!, new RegExp(`^${key}\\b`, 'm'), `${key} retirée`);
   assert.match(both.content!, /Priority\.CyberPinballDmd\.Pup\s*=\s*100/);
   assert.match(both.content!, /Priority\.PUP\s*=\s*-1/);
-  assert.deepEqual(both.written, scoreViewKeys('both'));
+  assert.deepEqual(both.written, scoreViewKeys(true));
   // Le joueur a changé une valeur depuis : elle reste.
   const edited = ini.replace('ScoreViewWidth = 1535', 'ScoreViewWidth = 1000');
-  assert.match(dmdIniUpdate(edited, scoreViewKeys('both'), place).content!, /ScoreViewWidth\s*=\s*1000/);
+  assert.match(dmdIniUpdate(edited, scoreViewKeys(true), place).content!, /ScoreViewWidth\s*=\s*1000/);
   // Retour à Automatique sans pack : tout ce que nous avons posé s'en va.
   assert.equal(dmdIniUpdate(both.content!, undefined, both.written!).content, '');
 });
@@ -202,7 +210,7 @@ test('application : plugin ancien ou absent = jamais « capable » ; réglage ga
   const mod = require(path.resolve(__dirname, '../../../../app/dist/dmd-score.js')) as {
     pluginScoreCapable(appDir: string, version: string | undefined): boolean;
     saveDmdScoreMode(table: { infoFile: string }, mode: string): void;
-    dmdScoreNote(mode: string): string;
+    dmdScoreNote(mode: string, live: boolean): string;
   };
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'dmdscore-app-'));
   const folder = path.join(app, 'natif', 'cyberpinball-dmd');
@@ -210,7 +218,7 @@ test('application : plugin ancien ou absent = jamais « capable » ; réglage ga
   assert.equal(mod.pluginScoreCapable(app, '10.8.1'), false, 'plugin absent');
   fs.writeFileSync(path.join(folder, 'plugin-cyberpinballdmd64.dll'), 'MZ ancien plugin');
   assert.equal(mod.pluginScoreCapable(app, '10.8.1'), false, 'plugin ancien : repli sans erreur');
-  fs.writeFileSync(path.join(folder, 'plugin-cyberpinballdmd64.dll'), `MZ nouveau plugin ${SCORE_ENV}\0`);
+  fs.writeFileSync(path.join(folder, 'plugin-cyberpinballdmd64.dll'), Buffer.from(`MZ nouveau plugin ${SCORE_DIRECT_ENV}`, 'utf16le'));
   const later = new Date(Date.now() + 5000);
   fs.utimesSync(path.join(folder, 'plugin-cyberpinballdmd64.dll'), later, later);
   assert.equal(mod.pluginScoreCapable(app, '10.8.1'), true, 'plugin qui lit la variable du rectangle');
@@ -219,7 +227,10 @@ test('application : plugin ancien ou absent = jamais « capable » ; réglage ga
   assert.equal(dmdScoreModeOf(JSON.parse(fs.readFileSync(infoFile, 'utf8'))), 'pack');
   mod.saveDmdScoreMode({ infoFile }, 'auto');
   assert.equal(dmdScoreModeOf(JSON.parse(fs.readFileSync(infoFile, 'utf8'))), 'auto');
-  for (const mode of DMD_SCORE_MODES) assert.match(mod.dmdScoreNote(mode), /prochaine partie/);
+  for (const mode of DMD_SCORE_MODES) {
+    assert.match(mod.dmdScoreNote(mode, false), /prochaine partie/);
+    assert.match(mod.dmdScoreNote(mode, true), /tout de suite/);
+  }
 });
 
 test('place du score : gardée à part de celle de la fenêtre, dans le même fichier', () => {
@@ -244,7 +255,7 @@ test('place du score ramenée dans la fenêtre du pack, et zone d’écran du re
 });
 
 test('priorités d’une partie en « PuP-Pack et score » retirées avant la réparation, jamais celles du joueur', () => {
-  const keys = scoreViewKeys('both');
+  const keys = scoreViewKeys(true);
   const ini = '[ScoreView]\nPriority.CyberPinballDmd.Pup = 100\nPriority.PUP = -1\nMyTweak = 3\n';
   const next = withoutScorePriorities(ini, { ...keys, 'Priority.B2S': '0' })!;
   assert.doesNotMatch(next.content!, /Priority/);
@@ -281,10 +292,11 @@ test('menu en « PuP-Pack et score » : la place réglée est celle du score, su
   assert.match(s.notice!, /cadre du PuP-Pack/);
 });
 
-test('menu en partie : la note suit la valeur choisie et la fenêtre du DMD n’est jamais déplacée (code de l’application)', () => {
+test('menu en partie : la note suit la valeur choisie et la fenêtre du pack n’est jamais rétrécie (code de l’application)', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../../../../app/src/in-game-menu.ts'), 'utf8');
-  assert.match(source, /saveDmdScoreMode\(game\.table, out\.dmdScore\);[\s\S]{0,160}menu\.state\.notice = dmdScoreNote\(out\.dmdScore\);/);
-  assert.match(source, /const vpx = g\.spa \|\| packScore \? undefined : vpxWindow\(/);
+  assert.match(source, /saveDmdScoreMode\(game\.table, out\.dmdScore\);[\s\S]{0,260}menu\.state\.notice = dmdScoreNote\(out\.dmdScore, live\);/);
+  assert.match(source, /const vpx = g\.spa \|\| \(packScore && !score\?\.live\) \? undefined : vpxWindow\(/, 'plugin muet : la fenêtre du pack ne bouge pas');
+  assert.match(source, /const spot = pack \? \{ screen: shown\.screen, zone: pack\.window, hidden: false \} : shown;/, 'le pack garde toute la zone du DMD');
   const front = fs.readFileSync(path.resolve(__dirname, '../../../../app/src/frontend.ts'), 'utf8');
   assert.match(front, /releaseScorePriorities\(table, loc\.dataDir\);\s*const done = repairPupForPlay\(/, 'avant la réparation');
 });
@@ -301,7 +313,7 @@ function packTable() {
   fs.writeFileSync(path.join(pack, 'triggers.pup'), 'ID,Active\r\n');
   const plugin = path.join(root, 'app', 'natif', 'cyberpinball-dmd');
   fs.mkdirSync(plugin, { recursive: true });
-  fs.writeFileSync(path.join(plugin, 'plugin-cyberpinballdmd64.dll'), `MZ ${SCORE_ENV}`);
+  fs.writeFileSync(path.join(plugin, 'plugin-cyberpinballdmd64.dll'), Buffer.from(SCORE_DIRECT_ENV, 'utf16le'));
   const dataDir = path.join(root, 'donnees');
   fs.mkdirSync(dataDir);
   const cabinet = { id: 'borne', name: 'Borne', screens: [{ fingerprint: 'fp0', widthPx: 1920, heightPx: 1080 }], roles: { dmd: 'fp0' }, dmdKind: 'fulldmd' };
@@ -312,7 +324,7 @@ function packTable() {
 test('avant la partie : une place de fenêtre d’avant le pack ne déplace pas le score, la place du score si', async () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { planDmdScore, releaseScorePriorities, saveDmdScoreMode } = require(path.resolve(__dirname, '../../../../app/dist/dmd-score.js')) as {
-    planDmdScore(table: unknown, ctx: unknown): Promise<{ effect: string; keepWindow: boolean; source?: string; keys: Record<string, string>; env: Record<string, string>; rect?: { y: number }; spot?: { auto: unknown } } | undefined>;
+    planDmdScore(table: unknown, ctx: unknown): Promise<{ effect: string; keepWindow: boolean; source?: string; keys: Record<string, string>; env: Record<string, string>; shown?: string; rect?: { y: number }; spot?: { auto: unknown; automatic: string; asIs: string } } | undefined>;
     releaseScorePriorities(table: { file: string }, dataDir: string): void;
     saveDmdScoreMode(table: unknown, mode: string): void;
   };
@@ -325,7 +337,8 @@ test('avant la partie : une place de fenêtre d’avant le pack ne déplace pas 
   assert.equal(first.source, 'frame', 'le cadre du pack');
   assert.ok(Math.abs(first.rect!.y - p.inner.y / p.image.height) < 0.03);
   assert.equal(first.keepWindow, true);
-  assert.deepEqual(Object.keys(first.env), [SCORE_ENV]);
+  assert.equal(first.env[SCORE_MODE_ENV], 'both');
+  assert.equal(first.env[SCORE_DIRECT_ENV], path.join(p.dataDir, SCORE_DIRECT_FILE));
   const score = { screen: 'fp0', zone: { x: 0.1, y: 0.6, width: 0.5, height: 0.3 }, at: 'b' };
   saveDmdPlaces(p.dataDir, withScorePlace(readDmdPlaces(p.dataDir), 'borne', 'Table', score));
   const placed = (await plan())!;
@@ -335,16 +348,103 @@ test('avant la partie : une place de fenêtre d’avant le pack ne déplace pas 
   // Score masqué : le pack seul, et le menu garde de quoi le remontrer.
   saveDmdPlaces(p.dataDir, withScorePlace(readDmdPlaces(p.dataDir), 'borne', 'Table', { ...score, hidden: true }));
   const hidden = (await plan())!;
-  assert.deepEqual([hidden.effect, hidden.env, hidden.keys, Boolean(hidden.spot)], ['pack', {}, {}, true]);
+  assert.deepEqual([hidden.effect, hidden.shown, hidden.env[SCORE_MODE_ENV], hidden.keys], ['both', 'pack', 'pack', scoreViewKeys(true)]);
   // « PuP-Pack et score » puis « Score seul » : le -1 de la partie d'avant est parti, la réparation peut poser son 0.
   fs.writeFileSync(p.ini, '[ScoreView]\nPriority.CyberPinballDmd.Pup = 100\nPriority.PUP = -1\n');
-  saveDmdPlaces(p.dataDir, { ...readDmdPlaces(p.dataDir), written: { [writtenKey(p.ini)]: scoreViewKeys('both') } });
+  saveDmdPlaces(p.dataDir, { ...readDmdPlaces(p.dataDir), written: { [writtenKey(p.ini)]: scoreViewKeys(true) } });
   releaseScorePriorities(p.table, p.dataDir);
   assert.equal(fs.existsSync(p.ini), false, 'le .ini vidé s’en va');
   assert.equal(readDmdPlaces(p.dataDir).written?.[writtenKey(p.ini)], undefined);
   assert.deepEqual(dmdPlaceOf(readDmdPlaces(p.dataDir), 'borne', 'Table'), old, 'les places restent');
   saveDmdScoreMode(p.table, 'score');
-  assert.equal((await plan())!.effect, 'score');
+  const score2 = (await plan())!;
+  assert.deepEqual([score2.effect, score2.shown, score2.keepWindow, score2.keys], ['score', 'score', false, scoreViewKeys(true)], 'le plugin tient la fenêtre : le pack peut revenir pendant la partie');
+  assert.deepEqual([score2.spot!.automatic, score2.spot!.asIs], ['both', 'pack']);
+  saveDmdScoreMode(p.table, 'pack');
+  const pack = (await plan())!;
+  assert.deepEqual([pack.effect, pack.shown, pack.keepWindow], ['pack', 'pack', true]);
+  // Une ligne du joueur, en Automatique : elle commande, le plugin ne s'en mêle pas.
+  saveDmdScoreMode(p.table, 'auto');
+  fs.writeFileSync(p.ini, '[ScoreView]\nPriority.PUP = 30\n');
+  const player = (await plan())!;
+  assert.deepEqual([player.effect, player.keys, player.env, player.spot], ['asIs', {}, {}, undefined]);
+});
+
+test('en direct : chaque réglage et chaque place partent au plugin, seulement s’il a répondu pour cette partie', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dmdscore-direct-'));
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { prepareScoreDirect, startScoreDirect } = require(path.resolve(__dirname, '../../../../app/dist/score-direct.js')) as {
+    prepareScoreDirect(dataDir: string, log: (l: string) => void): void;
+    startScoreDirect(game: unknown, log: (l: string) => void): { live: boolean; effect: string; placesScore: boolean; switched: boolean; choose(mode: string): boolean; show(score?: unknown): void; end(): void };
+  };
+  const file = path.join(dir, SCORE_DIRECT_FILE);
+  const ready = file + SCORE_DIRECT_READY_SUFFIX;
+  const spot = { auto: full, window: full, effect: 'both', automatic: 'both', asIs: 'score', shown: 'both', rect: { x: 0.02, y: 0.54, width: 0.95, height: 0.42 } };
+  const place = { zone: { x: 0.02, y: 0.54, width: 0.95, height: 0.42 }, hidden: false };
+  fs.writeFileSync(ready, 'pid 41\nscore\n');
+  const direct = startScoreDirect({ pid: 42, tableId: 'T', dataDir: dir, spot }, () => undefined);
+  assert.equal(direct.live, false, 'la marque d’une autre partie');
+  assert.equal(direct.choose('pack'), false);
+  direct.show(place);
+  assert.equal(fs.existsSync(file), false, 'rien d’écrit sans réponse');
+  assert.equal(direct.effect, 'both', 'la partie garde ce qu’elle montre');
+  fs.writeFileSync(ready, 'pid 42\nscore\n');
+  direct.show(place);
+  assert.equal(fs.existsSync(file), false, 'rien n’a changé : rien à dire');
+  const sent = () => fs.readFileSync(file, 'utf8');
+  direct.show({ ...place, zone: { x: 0.1, y: 0.1, width: 0.5, height: 0.25 } });
+  assert.equal(sent(), 'pid 42\nmode both\nzone 100,100,600,350\n', 'la place suit le geste');
+  direct.show({ ...place, hidden: true });
+  assert.match(sent(), /^mode pack$/m, 'score masqué : le pack seul');
+  assert.equal(direct.choose('score'), true);
+  assert.deepEqual([direct.placesScore, direct.switched], [false, true], 'la place à régler devient celle de la fenêtre');
+  direct.show();
+  assert.match(sent(), /^mode score$/m);
+  direct.choose('pack');
+  assert.equal(direct.placesScore, true);
+  direct.show(place);
+  assert.match(sent(), /^mode pack$/m);
+  direct.choose('auto');
+  direct.show(place);
+  assert.equal(sent(), 'pid 42\nmode both\nzone 20,540,970,960\n', 'Automatique : ce qu’il donne pour cette table');
+  // Une table où Automatique ne change rien : ce que la fenêtre montrait d'avance.
+  const asIs = startScoreDirect({ pid: 42, tableId: 'T', dataDir: dir, spot: { ...spot, automatic: 'asIs' } }, () => undefined);
+  asIs.choose('auto');
+  asIs.show();
+  assert.match(sent(), /^mode score$/m);
+  asIs.end();
+  assert.equal(fs.existsSync(file), false);
+  prepareScoreDirect(dir, () => undefined);
+  assert.equal(fs.existsSync(ready), false, 'ni réglage ni marque pour la partie suivante');
+});
+
+test('en direct : la place du score et celle de la fenêtre gardent chacune leur réglage', () => {
+  const window = { screen: 1, zone: { x: 0.1, y: 0.1, width: 0.5, height: 0.5 }, hidden: false };
+  const onPack = { screen: 1, zone: { x: 0.02, y: 0.54, width: 0.9, height: 0.4 }, hidden: false };
+  const s = startDmdMenu(onPack);
+  s.spot.zone.x = 0.05;
+  const left = switchDmdMenuPlace(s, { spot: window, saved: window });
+  assert.deepEqual([s.spot, s.saved], [window, window]);
+  assert.equal(dmdMenuDirty(s), false);
+  switchDmdMenuPlace(s, left);
+  assert.equal(s.spot.zone.x, 0.05, 'le réglage en cours est retrouvé');
+  assert.equal(dmdMenuDirty(s), true);
+});
+
+test('entre deux parties : la fenêtre n’est dite au pack que si le réglage la lui laisse', () => {
+  const p = packTable();
+  const facts = { drawsDmd: true, pup: {} } as never;
+  const says = (info: object, ini: string) => {
+    fs.writeFileSync(p.table.infoFile, JSON.stringify(info));
+    fs.writeFileSync(p.ini, ini);
+    return pupInDmdWindow(p.table as never, facts);
+  };
+  const ours = '[ScoreView]\nPriority.CyberPinballDmd.Pup = 100\nPriority.PUP = -1\n';
+  assert.equal(says({}, ours), true);
+  assert.equal(says({ CyberPinball: { dmdScore: 'both' } }, ours), true);
+  assert.equal(says({ CyberPinball: { dmdScore: 'score' } }, ours), false);
+  assert.equal(says({ CyberPinball: { pup: { pack: { dmdFront: 'priorityPup' } } } }, ours), false, 'Automatique, DMD de la table devant');
+  assert.equal(says({}, '[ScoreView]\nPriority.PUP = 0\n'), false);
 });
 
 test('pack livré coupé, rallumé par le .vbs joué : le score passe par-dessus et le réglage est proposé (The Big Lebowski, 12/12/2026)', async () => {

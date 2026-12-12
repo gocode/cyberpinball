@@ -249,19 +249,19 @@ export function spikeProblemText(p: SpikeProblem): { title: string; detail: stri
     case 'spikeVbsMissing':
       return {
         title: t('UnSpike.vbs manque à côté de la table'),
-        detail: t('Le script de la table le charge et s’arrête sans lui. Copie à côté de la table le fichier UnSpike.vbs fourni avec UnSpike (dossier compat, puis vpx).'),
+        detail: t('Le script de la table le charge et s’arrête sans lui. Cyber Pinball peut le remettre.'),
       };
     case 'spikeNotRegistered':
       return {
         title: t('UnSpike n’est pas inscrit pour Visual Pinball'),
-        detail: t('Cette table est préparée pour UnSpike, qui fait tourner le programme de la machine Stern. Installe UnSpike, puis lance register-vpx.exe dans son dossier.'),
+        detail: t('Cette table est préparée pour UnSpike, qui fait tourner le programme de la machine Stern. Cyber Pinball peut l’installer.'),
       };
     case 'spikeEngineMissing':
       return {
         title: t('UnSpike est incomplet ou a été déplacé'),
         detail: p.missing
           ? t('Il manque {files} dans {folder}. Remets le dossier d’UnSpike complet.', { files: p.missing.join(', '), folder: path.dirname(p.dll) })
-          : t('Windows désigne {file}, qui n’existe plus. Lance register-vpx.exe dans le dossier d’UnSpike.', { file: p.dll }),
+          : t('Windows désigne {file}, qui n’existe plus. Installe UnSpike à nouveau.', { file: p.dll }),
       };
     case 'spikeCardMissing':
       return {

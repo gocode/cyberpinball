@@ -63,7 +63,8 @@ test('envoi et curseur : le Diagnostic sans constat mène plus loin, son entrée
   // Un cadrage à choisir (framing-choice.ts) ne retient pas le curseur non plus.
   assert.match(library, /cursor = findings\.every\(\(f\) => \(f\.note && !f\.fix\) \|\| \(f\.fix && isFramingChoice\(f\)\)\) \? Number\.MAX_SAFE_INTEGER : 0;/);
   // « Table suivante » / « Retour à la fiche » reste la dernière action du Diagnostic.
-  const doctor = library.slice(library.indexOf('function buildDoctor('), library.indexOf('function buildDoctor(') + 6000);
+  const start = library.indexOf('function buildDoctor(');
+  const doctor = library.slice(start, library.indexOf('const romChecked', start) + 'const romChecked'.length);
   const next = doctor.indexOf("key: 'doctor:next'");
   assert.ok(next > 0);
   assert.equal(doctor.slice(next, doctor.indexOf('const romChecked')).match(/actions\.push\(/g), null, 'aucune action après « doctor:next »');

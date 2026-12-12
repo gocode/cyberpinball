@@ -74,8 +74,10 @@ function fakeBuiltin(screens: boolean) {
   const game = {
     opened: 0,
     closes: 0,
-    open(then: () => void) {
+    options: undefined as { lanes?: Record<string, string>; configure?(): void } | undefined,
+    open(then: () => void, options?: { lanes?: Record<string, string>; configure?(): void }) {
       if (!screens) return false;
+      if (options) game.options = options;
       game.opened++;
       closed = then;
       return true;
@@ -428,15 +430,53 @@ test('Diapason sans écran pour l’ouvrir : message, et la musique continue', (
   assert.deepEqual([s.count.silence, s.menu.running()], [0, undefined]);
 });
 
-test('Diapason ne se supprime pas : ses réglages ne règlent que sa place', () => {
+test('Diapason ne se supprime pas : ses réglages règlent ses boutons et sa place', () => {
   const alone = setup();
   alone.press('ShiftLeft');
-  assert.deepEqual(alone.labels(), ['Retour aux jeux']);
+  assert.deepEqual(alone.labels(), ['Commandes', 'Retour aux jeux']);
   const s = setup({ own: {} });
   s.press('ArrowRight');
   s.press('ShiftLeft');
   assert.equal(s.top().heading, 'Diapason');
-  assert.deepEqual(s.labels(), ['Place dans la liste', 'Retour aux jeux']);
+  assert.deepEqual(s.labels(), ['Commandes', 'Place dans la liste', 'Retour aux jeux']);
+});
+
+test('Diapason : un couloir se joue au bouton choisi, volume compris ; Exit refusé ; tenu, il annule', async () => {
+  const s = setup();
+  const lanes = () => loadGames(s.dataDir).games[0]!.lanes;
+  const tap = (code: string) => (s.top().keys(key('keyDown', code)), s.top().keys(key('keyUp', code)));
+  s.press('ShiftLeft');
+  s.run('keys');
+  assert.equal(s.top().heading, 'Changer les boutons');
+  assert.equal(s.top().actions.find((a: { key: string }) => a.key === 'reset').tone, 'quiet', 'rien à rétablir');
+  assert.equal(s.menu.capturing(), false);
+  s.run('couloir:magnaG');
+  assert.equal(s.menu.capturing(), true, 'un bouton de volume ne règle pas le son pendant le choix');
+  tap('Escape');
+  assert.match(s.top().sections[0].rows[0].text, /Exit met le morceau en pause/);
+  tap('AudioVolumeUp');
+  assert.match(s.top().sections[0].rows[0].text, /Windows règle toujours le son/);
+  tap('Minus');
+  assert.equal(s.top().heading, 'Changer les boutons');
+  assert.equal(s.menu.capturing(), false);
+  assert.deepEqual(lanes(), { magnaG: 'volumeDown' });
+  assert.equal(s.top().actions.find((a: { key: string }) => a.key === 'couloir:magnaG').activeChoice, 'Volume −');
+  s.run('couloir:flipG');
+  s.top().keys(key('keyDown', 'KeyJ'));
+  await until(() => s.top().heading === 'Changer les boutons');
+  assert.deepEqual(lanes(), { magnaG: 'volumeDown' }, 'un bouton tenu ne change rien');
+  s.run('back');
+  assert.equal(s.top().actions[0].activeChoice, 'Changées');
+  s.run('back');
+  s.press('Enter');
+  assert.deepEqual(s.builtin.options?.lanes, { magnaG: 'volumeDown' }, 'le jeu reçoit les boutons choisis');
+  // « Boutons » à l'accueil du jeu : il se ferme, l'écran s'ouvre, Retour relance le jeu avec le nouveau réglage.
+  s.builtin.options!.configure!();
+  assert.deepEqual([s.builtin.closes, s.top().heading, s.count.wheel], [1, 'Changer les boutons', 0]);
+  s.run('reset');
+  assert.equal(lanes(), undefined);
+  s.run('back');
+  assert.deepEqual([s.builtin.opened, s.builtin.options?.lanes, s.menu.running()?.name], [2, undefined, 'Diapason']);
 });
 
 test('la rubrique dit « Valider », jamais « Start », pour ses propres gestes', async () => {

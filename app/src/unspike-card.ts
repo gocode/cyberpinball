@@ -7,7 +7,7 @@ import * as path from 'node:path';
 
 import { CARD_BYTES, cacheStamp, readZipEntries, SPIKE_CARDS, t, writeFileAtomic, type ZipEntry } from '@cyberpinball/core';
 
-import { copyHashed, requireSpace, SpikeError, unzipHashed, type CopyOptions } from './unspike-files';
+import { checkInPlace, copyHashed, requireSpace, SpikeError, unzipHashed, type CopyOptions } from './unspike-files';
 
 /** La page de Stern, où le joueur accepte le contrat et télécharge lui-même. */
 export const STERN_CARDS_PAGE = 'https://www.sternpinball.com/support/sd-cards/';
@@ -133,10 +133,12 @@ const SPARE = 1024 ** 3;
 export async function storeCard(source: CardSource, home: string, opts: CopyOptions & { free?(dir: string): number | undefined } = {}): Promise<string> {
   const target = path.join(home, 'roms', source.card.file);
   if (storedCard(home, [source.card.game])) return target;
-  requireSpace(home, cardBytes(source.card) + SPARE, opts.free);
+  const inPlace = !source.entry && path.resolve(source.file).toLowerCase() === path.resolve(target).toLowerCase();
+  if (!inPlace) requireSpace(home, cardBytes(source.card) + SPARE, opts.free);
   const keep = (md5: string) => (md5 === source.card.md5 ? undefined : new SpikeError(t('Cette image n’est pas la carte attendue (son empreinte diffère). Il faut : {file}, telle que Stern la publie.', { file: source.card.file }), 'carte'));
   if (source.entry) await unzipHashed(source.file, source.entry, target, keep, opts);
-  else if (path.resolve(source.file).toLowerCase() === path.resolve(target).toLowerCase()) return target;
+  // Déjà dans roms\ (posée par le joueur) : contrôlée sur place, puis notée comme les autres.
+  else if (inPlace) await checkInPlace(target, keep, opts);
   else await copyHashed(source.file, target, keep, opts);
   remember(home, source.card, target);
   return target;

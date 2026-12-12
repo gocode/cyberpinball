@@ -314,7 +314,7 @@
       } else if (e.type === 'jauge' && !discret) {
         const p = S.partie;
         texteCentre(t('Résonance pleine'), G.cx, G.hz + (G.ln - G.hz) * 0.38, OR, 34 * G.u, 1.6, 12);
-        texteCentre(p && p.moteur.etat().lancerLibere ? t('Lancer ou nudge : Envolée') : t('Nudge : Envolée'), G.cx, G.hz + (G.ln - G.hz) * 0.38 + 44 * G.u, R.melange(OR, BLANC, 0.3), 24 * G.u, 1.6, 12);
+        texteCentre(R.gesteEnvolee(p && p.moteur.etat().lancerLibere), G.cx, G.hz + (G.ln - G.hz) * 0.38 + 44 * G.u, R.melange(OR, BLANC, 0.3), 24 * G.u, 1.6, 12);
       } else if (e.type === 'envolee') {
         S.envolee = 10;
         for (const l of couloirsVus()) pousse(l, 0.9);
@@ -617,7 +617,7 @@
       if (!dl || dl.a < 0.01) continue;
       const [x, y] = point(dl.off, 1);
       const c = couleur(l);
-      const nom = R.NOMS[l].toUpperCase();
+      const nom = R.nom(l).toUpperCase();
       let taille = Math.min(20, dl.pas / G.u / 7.4) * G.u;
       ctx.font = `500 ${taille}px Saira`;
       // Jamais deux noms qui se touchent : le nom tient dans son couloir (six couloirs, anglais compris).
@@ -781,7 +781,7 @@
       ctx.textAlign = 'right';
       ctx.textBaseline = 'bottom';
       ctx.fillStyle = R.rgba(c, a);
-      ctx.fillText(R.NOMS.nudge.toUpperCase(), x1, y - 10 * G.u * k);
+      ctx.fillText(R.nom('nudge').toUpperCase(), x1, y - 10 * G.u * k);
     }
   }
 
@@ -905,6 +905,7 @@
     return [
       { id: 'jouer', libelle: t('Jouer'), detail: tn(S.morceaux.filter((m) => m.disponible).length, '{n} morceau sur la borne', '{n} morceaux sur la borne', { n: S.morceaux.filter((m) => m.disponible).length }) },
       { id: 'decalage', libelle: t('Décalage du son et de l’image'), detail: `${signe(S.reglages.decalageSon)} ms · ${signe(S.reglages.decalageImage)} ms` },
+      ...(S.boutonsReglables ? [{ id: 'boutons', libelle: t('Boutons'), detail: t('Choisir le bouton de chaque couloir') }] : []),
       { id: 'quitter', libelle: t('Quitter'), detail: t('Retour au front-end') },
     ];
   }
@@ -1533,6 +1534,7 @@
         const id = menuAccueil()[S.menu].id;
         if (id === 'jouer') return va('choix');
         if (id === 'decalage') return va('decalage');
+        if (id === 'boutons') return R.pont.boutons();
         return R.pont.quitter();
       } else if (retour) return R.pont.quitter();
       else return;
@@ -1671,6 +1673,8 @@
     sortieSon = await trouveSortie(init.sortie);
     R.tourne(init.rotation);
     if (init.boutons && Object.keys(init.boutons).length) S.boutons = init.boutons;
+    R.nomme(init.noms);
+    S.boutonsReglables = Boolean(init.boutonsReglables);
     S.reglages = { ...S.reglages, ...(init.reglages || {}) };
     niveauPermis();
     S.morceaux = init.morceaux || [];

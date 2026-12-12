@@ -18,5 +18,7 @@ contextBridge.exposeInMainWorld('cyberRythme', {
   surTouche: (callback: (touche: { code: string; bas: boolean; repete: boolean }) => void) => {
     ipcRenderer.on('rythme:touche', (_event, touche) => callback(touche));
   },
+  /** Ferme le jeu et ouvre l'écran du front-end qui règle ses boutons. */
+  boutons: () => ipcRenderer.send('rythme:boutons'),
   quitter: () => ipcRenderer.send('rythme:quitter'),
 });

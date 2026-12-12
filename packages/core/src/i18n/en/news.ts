@@ -166,12 +166,6 @@ export const messages: Record<string, string> = {
   'Menu système › Ma borne › VPX › Cadrage des tables': 'System menu › My cabinet › VPX › Table framing',
 
 
-  'La table en relief avec de simples lunettes rouge et cyan, et avec la Vision 3D si tu veux.': 'The table in 3D with simple red and cyan glasses, and with 3D vision if you like.',
-  'Mets des lunettes à filtres colorés : rouge / cyan, vert / magenta ou ambre / bleu. Le plateau sort de l’écran ; avec la Vision 3D, le relief suit aussi ta tête.':
-    'Put on colour filter glasses: red / cyan, green / magenta or amber / blue. The playfield comes out of the screen; with 3D vision, the depth follows your head too.',
-  'Calibre tes lunettes aux boutons de la borne, un œil fermé à chaque fois : moins d’images fantômes, des couleurs plus justes.':
-    'Calibrate your glasses with the cabinet buttons, one eye closed each time: less ghosting, truer colours.',
-  'Menu système › Ma borne › Réalité virtuelle et vision 3D › Lunettes 3D': 'System menu › My cabinet › Virtual reality and 3D vision › 3D glasses',
   'Les tables du jour': 'Tables of the day',
 
   // app/src/news-menu.ts : l'écran
@@ -228,4 +222,9 @@ export const messages: Record<string, string> = {
   'La ROM n’est jamais modifiée : sa mémoire d’origine est gardée avant ton premier changement, et tu peux y revenir.':
     'The ROM is never changed: its original memory is kept before your first change, and you can go back to it.',
   'Fiche d’une table › Gérer la table… › Réglages de cette table': 'Table details › Manage the table… › Settings for this table',
+  'Le vrai programme Stern (essai)': 'The real Stern program (trial)',
+  'À essayer sur quelques tables Stern : une copie joue avec le programme de la vraie machine.': 'To try on a few Stern tables: a copy plays with the real machine’s program.',
+  'Sur la fiche d’une table compatible, « Jouer avec le vrai programme Stern » installe UnSpike, puis te fait prendre la carte SD chez Stern.': 'On a compatible table’s page, “Play with the real Stern program” installs UnSpike, then has you get the SD card from Stern.',
+  'Une copie de la table apparaît à côté de la tienne, qui ne change pas. C’est un essai : tout ne marche pas forcément en partie.': 'A copy of the table appears next to yours, which does not change. It is a trial: not everything may work in game.',
+  'Fiche d’une table compatible › Jouer avec le vrai programme Stern': 'Compatible table page › Play with the real Stern program',
 };

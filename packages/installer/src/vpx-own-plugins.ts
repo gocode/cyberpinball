@@ -26,7 +26,7 @@ export interface OwnPlugin {
  */
 export const OWN_PLUGINS: OwnPlugin[] = [
   { dir: 'vpx-vision3d', cfg: 'plugin.cfg', sources: ['src/vision3d.cpp', 'src/vue.h'] },
-  { dir: 'vpx-vision3d', cfg: 'cyberpinball-dmd.cfg', sources: ['src/dmd-suivi.cpp', 'src/suivi-dmd.h', 'src/cadence.h', 'src/arrets.h', 'src/pup-dmd.cpp', 'src/pup-dmd.h', 'src/pup-dmd-raster.h', 'src/pup-score-geom.h', 'src/pup-dmd-envoi.h', 'src/son-direct.cpp', 'src/son-direct.h'] },
+  { dir: 'vpx-vision3d', cfg: 'cyberpinball-dmd.cfg', sources: ['src/dmd-suivi.cpp', 'src/suivi-dmd.h', 'src/cadence.h', 'src/arrets.h', 'src/pup-dmd.cpp', 'src/pup-dmd.h', 'src/pup-dmd-raster.h', 'src/pup-score-geom.h', 'src/fichier-direct.h', 'src/pup-dmd-envoi.h', 'src/son-direct.cpp', 'src/son-direct.h'] },
   { dir: 'vpx-vision3d', cfg: 'cyberpinball-pac.cfg', sources: ['src/pac.cpp', 'src/pac-recherche.h'] },
 ];
 

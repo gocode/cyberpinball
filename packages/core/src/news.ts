@@ -72,6 +72,24 @@ export interface NewsItem {
 /** Les nouveautés, la plus récente d'abord. */
 export const NEWS: readonly NewsItem[] = [
   {
+    // UnSpike, le vrai programme Stern (12/12/2026) : « Lunettes 3D » (0.2.3) sort de la liste pour la garder
+    // à 24.
+    id: 'unspike',
+    beta: true,
+    date: '2026-12-10',
+    version: '0.2.7',
+    get title() { return t('Le vrai programme Stern (essai)'); },
+    get detail() { return t('À essayer sur quelques tables Stern : une copie joue avec le programme de la vraie machine.'); },
+    get more() {
+      return [
+        t('Sur la fiche d’une table compatible, « Jouer avec le vrai programme Stern » installe UnSpike, puis te fait prendre la carte SD chez Stern.'),
+        t('Une copie de la table apparaît à côté de la tienne, qui ne change pas. C’est un essai : tout ne marche pas forcément en partie.'),
+      ];
+    },
+    get where() { return t('Fiche d’une table compatible › Jouer avec le vrai programme Stern'); },
+    reach: { kind: 'games' },
+  },
+  {
     // Les profils de la borne, allumés pour tous (11/12/2026) : « L’Arène » (0.2.3) sort de la liste pour la
     // garder à 24. Date commune aux nouveautés de la 0.2.7, à poser au jour de la version finale.
     id: 'profils',
@@ -479,24 +497,6 @@ export const NEWS: readonly NewsItem[] = [
     },
     get where() { return t('Arène › Défis'); },
     reach: { kind: 'arena' },
-  },
-  {
-    // Lunettes 3D (anaglyphe, 21/11/2026) ; « Le téléphone pilote tout » (0.1.8) sort de la liste pour
-    // la garder à 24. Sélection de la finale validée le 22/11/2026.
-    id: 'lunettes-3d',
-    date: '2026-11-22',
-    version: '0.2.3',
-    get title() { return t('Lunettes 3D'); },
-    get detail() { return t('La table en relief avec de simples lunettes rouge et cyan, et avec la Vision 3D si tu veux.'); },
-    get more() {
-      return [
-        t('Mets des lunettes à filtres colorés : rouge / cyan, vert / magenta ou ambre / bleu. Le plateau sort de l’écran ; avec la Vision 3D, le relief suit aussi ta tête.'),
-        t('Calibre tes lunettes aux boutons de la borne, un œil fermé à chaque fois : moins d’images fantômes, des couleurs plus justes.'),
-      ];
-    },
-    get where() { return t('Menu système › Ma borne › Réalité virtuelle et vision 3D › Lunettes 3D'); },
-    reach: { kind: 'system', id: 'anaglyph' },
-    beta: true,
   },
 ];
 

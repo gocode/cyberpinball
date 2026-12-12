@@ -377,7 +377,10 @@ void MSGPIAPI onPrepareFrame(const unsigned int, void*, void*)
    if (!GetClientRect(hwnd, &r) || !GetWindowRect(hwnd, &cadre) || IsIconic(hwnd))
       return;
    donnerTaille(hwnd, r.right - r.left, r.bottom - r.top, cadre.right - cadre.left, cadre.bottom - cadre.top, t);
-   if (!suivi.vue(r.right - r.left, r.bottom - r.top, t) || suiviActif_Val == 2)
+   // La surface du score : toute la fenêtre, ou son rectangle par-dessus le PuP-Pack, réglable en pleine partie.
+   int scoreL = r.right - r.left, scoreH = r.bottom - r.top;
+   cyberpinball::pupdmd::tailleScore(scoreL, scoreH);
+   if (!suivi.vue(scoreL, scoreH, t) || suiviActif_Val == 2)
       return;
    diffusions++;
    msgApi->BroadcastMsg(endpointId, displaysChangedId, nullptr);

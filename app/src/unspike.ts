@@ -19,7 +19,7 @@ export function registeredUnspike(): string | undefined {
 }
 
 /** Les faits UnSpike d'une table, même si son script n'a encore jamais été lu. */
-function spikeFactsOf(table: TableEntry, dataDir: string) {
+export function spikeFactsOf(table: TableEntry, dataDir: string) {
   const known = cachedScript(table.file, dataDir);
   if (known) return known.spike;
   const beside = table.file.replace(/\.vpx$/i, '.vbs');

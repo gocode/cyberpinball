@@ -11,6 +11,7 @@ import { keysDown } from '@cyberpinball/win-displays';
 import type { Input } from 'electron';
 import { joystickButtonsHeld, watchJoystickButtons } from './joystick-input';
 import { OFFSCREEN } from './offscreen';
+import { createReservedButtons } from './boutons-reserves';
 
 /** Sondage : assez vif pour un appui bref. */
 const POLL_MS = 25;
@@ -20,6 +21,8 @@ const CONFIG_TTL_MS = 2000;
 export interface NightButtonOptions {
   /** Boutons du jeu et de l'interface de la configuration branchée (relus de temps en temps). */
   buttons(): { buttons?: CabinetButtons; navigation?: NavigationButtons } | undefined;
+  /** Ce bouton sert à autre chose en ce moment (une partie de Diapason, le choix d'un bouton) : il ne bascule rien. */
+  reserved?(code: string): boolean;
   /** Un appui : le mode nuit bascule. */
   press(): void;
 }
@@ -33,6 +36,7 @@ export interface NightButton {
 export function startNightButton(opts: NightButtonOptions): NightButton {
   let cached: { at: number; codes: string[] } | undefined;
   const windowHeld = new Set<string>();
+  const reserved = createReservedButtons((code) => opts.reserved?.(code) ?? false);
   let wasHeld = false;
 
   /** Le bouton avancé des boutons du jeu et le bouton de l'interface : l'un ou l'autre bascule le mode. */
@@ -59,7 +63,7 @@ export function startNightButton(opts: NightButtonOptions): NightButton {
   }
 
   function held(): boolean {
-    return codes().some(codeHeld);
+    return codes().filter((code) => reserved.free(code, codeHeld(code))).length > 0;
   }
 
   function poll(): void {

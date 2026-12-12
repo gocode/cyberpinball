@@ -48,6 +48,8 @@ import {
   scorePlaceOf,
   scoreZoneInWindow,
   withScorePlace,
+  switchDmdMenuPlace,
+  type DmdMenuPlace,
   dmdSpotOfRect,
   dmdSpotRect,
   vpxDmdWindowState,
@@ -100,6 +102,7 @@ import { joystickButtonsHeld, onJoystickInput, watchJoystickButtons } from './jo
 import { keepOverlayOnScreen } from './cover-display';
 import { keepDrawnUnder } from './draw-under';
 import { dmdScoreNote, dmdScoreRow, saveDmdScoreMode, type DmdScoreSpot } from './dmd-score';
+import { startScoreDirect, type ScoreDirect } from './score-direct';
 import { createWindow, OFFSCREEN, windowRect } from './offscreen';
 import { VIRTUAL_DMD_TITLE } from './virtual-dmd-placement';
 import { startOutputVolumes, type OutputVolumeSession } from './output-volumes';
@@ -165,7 +168,7 @@ export interface InGameContext {
   /** Un PuP-Pack dessine dans la fenêtre du DMD (même sans la ligne Priority.PUP = 0 du .ini) : la ligne « Score du DMD avec le PuP-Pack » (dmd-score.ts). */
   dmdScore?: {
     facts: ScriptFacts | undefined;
-    /** « PuP-Pack et score » dans cette partie : le menu règle la place du score, la fenêtre du DMD ne bouge pas. */
+    /** Le plugin dessine le pack et le score dans cette partie : le menu en change ce qui est montré, et la place du score (score-direct.ts). */
     spot?: DmdScoreSpot;
   };
 }
@@ -340,7 +343,11 @@ export function createInGameMenu(opts: {
   /** Combinaison vue enfoncée : elle doit être relâchée avant de rouvrir le menu. */
   let latched = false;
   /** `rules` : le menu montre les règles de la table (in-game-rules.ts), qui prennent les boutons. */
-  let menu: { host: DmdMenuHost; state: DmdMenuState; windows: ScreenWindow[]; panel: number; vpx?: WindowInfo; applied: string; vpxHidden: boolean; desktop: Rect[]; rules?: InGameRules } | undefined;
+  let menu: { host: DmdMenuHost; state: DmdMenuState; windows: ScreenWindow[]; panel: number; vpx?: WindowInfo; applied: string; vpxHidden: boolean; desktop: Rect[]; vpxState?: ReturnType<typeof vpxDmdWindowState> | undefined; otherPlace?: DmdMenuPlace; rules?: InGameRules } | undefined;
+  /** Le score et le PuP-Pack, changés pendant cette partie (score-direct.ts) ; absent : le plugin ne s'en mêle pas. */
+  let score: ScoreDirect | undefined;
+  /** Où la fenêtre du DMD était au début de la partie, sans place de la table. */
+  let windowSpot: DmdSpot | undefined;
   /** Crédit maintenu, ou le bouton « Afficher les règles » : les règles, sans passer par le menu. */
   const creditHold = new CreditHold();
   const rulesPress = new PressEdge();
@@ -426,6 +433,54 @@ export function createInGameMenu(opts: {
     }
   }
 
+  /** La place à régler : celle du score sur le pack (`forScore`), ou celle de la fenêtre du DMD. */
+  function placeFor(g: InGameContext, screens: DmdScreen[], forScore: boolean): { own: boolean; general: DmdSpot | undefined; stored: DmdSpot } {
+    const places = readDmdPlaces(g.dataDir);
+    const own = (forScore ? scorePlaceOf : dmdPlaceOf)(places, g.cabinet.id, g.table.id);
+    const dmd = screens.findIndex((s) => s.fingerprint === g.cabinet.roles.dmd);
+    const general = forScore ? { screen: dmd, zone: g.dmdScore!.spot!.auto, hidden: false } : generalSpot(g.cabinet, screens);
+    const at = own ? screens.findIndex((s) => s.fingerprint === own.screen) : -1;
+    const ownSpot = own && at >= 0 ? { screen: at, zone: own.zone, hidden: Boolean(own.hidden) } : undefined;
+    const stored = ownSpot ?? (forScore ? undefined : windowSpot) ?? general ?? { screen: 0, zone: { x: 0.3, y: 0.4, width: 0.4, height: 0.1, aspect: 4 }, hidden: false };
+    return { own: Boolean(own), general, stored };
+  }
+
+  /** Le réglage de la place se voit-il pendant la partie ? Sinon, pourquoi. `window` : état de la fenêtre du DMD de VPX, s'il y en a une. */
+  function liveText(g: InGameContext, packScore: boolean, window: ReturnType<typeof vpxDmdWindowState> | undefined): true | string {
+    if (packScore) {
+      if (!score?.live) return t('Le PuP-Pack garde toute la fenêtre du DMD : le cadre est la place du score, qui s’appliquera à la prochaine partie.');
+      return score.effect === 'both' || t('Le PuP-Pack est affiché seul : le cadre est la place que prendra le score avec « PuP-Pack et score ».');
+    }
+    if (g.spa) return t('Cette table (Stern Spike) a son propre DMD, que ce menu ne déplace pas pendant la partie : la place choisie s’y appliquera à la prochaine partie.');
+    if (window === 'empty') return t('VPX n’a encore rien dessiné dans la fenêtre du DMD : la table ne lui envoie aucun DMD (réglage de la table pour le mode bureau, ou table sans DMD). La place choisie s’enregistre et servira dès que la table en enverra un.');
+    if (window) return true;
+    return g.classic
+      ? t('Aucune fenêtre « Virtual DMD » de dmdext dans cette partie (DMD dessiné par la table elle-même, ou dmdext absent) : ce VPX n’a pas d’autre DMD à déplacer ; la place choisie s’enregistre et servira dès que dmdext en ouvrira un.')
+      : t('VPX n’a pas ouvert de fenêtre pour le DMD dans cette partie (DMD éteint ou incrusté dans le plateau) : la place choisie se verra à la prochaine partie.');
+  }
+
+  /**
+   * Le score du DMD et le PuP-Pack, changés pendant la partie : la ligne « Position » règle la place du score quand le pack
+   * tient la fenêtre, celle de la fenêtre sinon. La place qu'on quitte est gardée, pas enregistrée.
+   */
+  function followScoreEffect(): void {
+    if (!menu || !game || !score) return;
+    const { host, state } = menu;
+    const dmd = game.cabinet.roles.dmd;
+    const forScore = score.placesScore && host.screens.some((s) => s.fingerprint === dmd);
+    if (Boolean(host.packScore) !== forScore) {
+      const place = placeFor(game, host.screens, forScore);
+      const left = switchDmdMenuPlace(state, menu.otherPlace ?? { spot: place.stored, saved: place.stored });
+      menu.otherPlace = left;
+      host.ownPlace = place.own;
+      if (place.general) host.general = place.general;
+      else delete host.general;
+      if (forScore) host.packScore = true;
+      else delete host.packScore;
+    }
+    host.live = liveText(game, forScore, menu.vpxState);
+  }
+
   /** `reading` : droit sur les règles (Crédit maintenu), sans montrer le menu. */
   function open(reading = false): void {
     if (!game || menu) return;
@@ -436,24 +491,22 @@ export function createInGameMenu(opts: {
       return;
     }
     if (!reading) opts.opened?.();
-    const places = readDmdPlaces(g.dataDir);
-    // « PuP-Pack et score » : la place réglée est celle du score, pour la prochaine partie. Déplacer la fenêtre rétrécirait le pack.
+    // Le pack occupe toute la fenêtre : la place réglée est celle du score. Déplacer la fenêtre rétrécirait le pack.
     const dmdScreen = screens.findIndex((s) => s.fingerprint === g.cabinet.roles.dmd);
-    const packScore = dmdScreen >= 0 ? g.dmdScore?.spot : undefined;
-    const own = packScore ? scorePlaceOf(places, g.cabinet.id, g.table.id) : dmdPlaceOf(places, g.cabinet.id, g.table.id);
-    const general = packScore ? { screen: dmdScreen, zone: packScore.auto, hidden: false } : generalSpot(g.cabinet, screens);
-    // Table VPinSPA : le ScoreView de VPX est rangé (spaExtraDmdWindows), le menu ne le ramène pas.
-    const vpx = g.spa || packScore ? undefined : vpxWindow(g.classic ? CLASSIC_DMD_TITLE : SCORE_VIEW_TITLE);
+    const packScore = dmdScreen >= 0 && Boolean(score?.placesScore);
+    const { own, general, stored } = placeFor(g, screens, packScore);
+    // Table VPinSPA : le ScoreView de VPX est rangé (spaExtraDmdWindows), le menu ne le ramène pas. Plugin muet : la fenêtre du pack ne bouge pas.
+    const vpx = g.spa || (packScore && !score?.live) ? undefined : vpxWindow(g.classic ? CLASSIC_DMD_TITLE : SCORE_VIEW_TITLE);
     const desktop = g.displays.map((d) => d.bounds);
     // Fenêtre du DMD rangée hors des écrans (ou encore d'un pixel) : le DMD est masqué. Invisible sur
     // un écran, elle attend sa première image : la table n'envoie pas de DMD, il n'est pas masqué.
     const vpxState = vpxDmdWindowState(desktop, vpx);
     const vpxHidden = vpxState === 'parked';
     // Départ : la fenêtre du DMD telle que VPX l'a ouverte, sinon la place enregistrée, sinon la générale.
-    const ownSpot = own && screens.findIndex((s) => s.fingerprint === own.screen) >= 0 ? { screen: screens.findIndex((s) => s.fingerprint === own.screen), zone: own.zone, hidden: Boolean(own.hidden) } : undefined;
-    const fromVpx = vpx && vpxState === 'shown' ? dmdSpotOfRect(screens, vpx.rect) : undefined;
-    const stored = ownSpot ?? general ?? { screen: 0, zone: { x: 0.3, y: 0.4, width: 0.4, height: 0.1, aspect: 4 }, hidden: false };
-    const spot = fromVpx ?? (vpxHidden ? { ...stored, hidden: true } : stored);
+    const fromVpx = vpx && !packScore && vpxState === 'shown' ? dmdSpotOfRect(screens, vpx.rect) : undefined;
+    // Sans place à elle, la fenêtre peut être dans l'habillage du FullDMD : le réglage du score l'y ramènera.
+    if (!score?.switched) windowSpot ??= fromVpx;
+    const spot = fromVpx ?? (vpxHidden && !packScore ? { ...stored, hidden: true } : stored);
     const vpxKey = vpxMenuKeys(IniDocument.parse(readTextIfExists(g.configurationIni))).find((c) => windowsVk(c) !== undefined);
     const keys = buttonKeys(g.cabinet.buttons);
     const group = (...codes: (string | undefined)[]) => codes.filter((c): c is string => Boolean(c));
@@ -472,20 +525,11 @@ export function createInGameMenu(opts: {
       },
       table: g.table.title || g.table.id,
       configuration: g.cabinet.name,
-      ownPlace: Boolean(own),
+      ownPlace: own,
       ...(general && { general }),
       ...(packScore && { packScore: true }),
-      live: packScore
-        ? t('Le PuP-Pack garde toute la fenêtre du DMD : le cadre est la place du score, qui s’appliquera à la prochaine partie.')
-        : g.spa
-        ? t('Cette table (Stern Spike) a son propre DMD, que ce menu ne déplace pas pendant la partie : la place choisie s’y appliquera à la prochaine partie.')
-        : vpx
-        ? vpxState === 'empty'
-          ? t('VPX n’a encore rien dessiné dans la fenêtre du DMD : la table ne lui envoie aucun DMD (réglage de la table pour le mode bureau, ou table sans DMD). La place choisie s’enregistre et servira dès que la table en enverra un.')
-          : true
-        : g.classic
-          ? t('Aucune fenêtre « Virtual DMD » de dmdext dans cette partie (DMD dessiné par la table elle-même, ou dmdext absent) : ce VPX n’a pas d’autre DMD à déplacer ; la place choisie s’enregistre et servira dès que dmdext en ouvrira un.')
-          : t('VPX n’a pas ouvert de fenêtre pour le DMD dans cette partie (DMD éteint ou incrusté dans le plateau) : la place choisie se verra à la prochaine partie.'),
+      ...(score?.live && { scoreLive: true }),
+      live: liveText(g, packScore, vpx && vpxState),
       ...(povKey(g) && { framingDirect: true }),
       ...(g.classic && { vpxMenuBlocked: t('Cette partie se joue avec un VPX classique (10.6 ou 10.7) : ses réglages et son cadrage ne s’ouvrent pas d’ici, seule la position du DMD de dmdext se règle.') }),
       ...(!g.classic && !vpxKey && { vpxMenuBlocked: t('Aucune touche du clavier n’ouvre le menu de VPX : un bouton de la borne a pris F12.') }),
@@ -494,7 +538,7 @@ export function createInGameMenu(opts: {
       ...(relative && { backglassVolume: relative.volume('backglass'), backglassVolumeNote: relative.note('backglass') }),
       ...(rom && { romGain: rom.volume, romGainNote: rom.note }),
       ...(pup && { pupVolume: pup.volume, pupVolumeNote: pup.note }),
-      ...(dmdScore && { dmdScore: { mode: dmdScore.mode, note: dmdScoreNote(dmdScore.mode) } }),
+      ...(dmdScore && { dmdScore: { mode: dmdScore.mode, note: dmdScoreNote(dmdScore.mode, Boolean(score?.live)) } }),
       ...(outputs?.lines.length && { outputVolumes: outputs.lines.map((l) => ({ label: l.label, volume: l.volume, note: l.note })) }),
       ...(g.vision3d && { vision3d: vision3dLine(g.vision3d.state()), vision3dIntensity: g.vision3d.intensity() }),
       ...(g.rules && { rules: t('ou {gesture}', { gesture: rulesShortcutPhrase(g.cabinet.buttons, rulesButton !== undefined) }) }),
@@ -505,7 +549,7 @@ export function createInGameMenu(opts: {
     const playfield = screens.findIndex((s) => s.fingerprint === g.cabinet.roles.playfield);
     const panel = Math.max(0, playfield);
     const windows = screens.map((screen, index) => overlay(screen, index, index === panel));
-    menu = { host, state: startDmdMenu(spot), windows, panel, ...(vpx && { vpx }), applied: '', vpxHidden, desktop };
+    menu = { host, state: startDmdMenu(spot), windows, panel, ...(vpx && { vpx }), applied: '', vpxHidden, desktop, vpxState: vpx && vpxState };
     if (reading) return startRules();
     opts.log(`Réglages en partie (${g.table.id}) : menu ouvert, DMD ${vpx ? `de VPX ${vpxHidden ? 'masqué (fenêtre rangée hors des écrans)' : vpxState === 'empty' ? `vide (VPX n'y a rien dessiné : la table n'envoie pas de DMD), fenêtre en ${vpx.rect.width} × ${vpx.rect.height} à ${vpx.rect.x}, ${vpx.rect.y}` : `en ${vpx.rect.width} × ${vpx.rect.height} à ${vpx.rect.x}, ${vpx.rect.y}`}` : 'sans fenêtre dans cette partie'}${own ? ', place de la table' : ''}.`); // i18n-ignore : journal
   }
@@ -653,10 +697,12 @@ export function createInGameMenu(opts: {
       menu.host.romGainNote = menu.state.notice = rom.set(out.romGain);
     } else if (typeof out === 'object' && 'dmdScore' in out) {
       saveDmdScoreMode(game.table, out.dmdScore);
+      const live = Boolean(score?.choose(out.dmdScore));
+      if (live) followScoreEffect();
       // La note suit la valeur choisie, pas celle de l'ouverture du menu.
-      menu.state.notice = dmdScoreNote(out.dmdScore);
+      menu.state.notice = dmdScoreNote(out.dmdScore, live);
       if (menu.host.dmdScore) menu.host.dmdScore.note = menu.state.notice;
-      opts.log(`Réglages en partie (${game.table.id}) : score du DMD avec le PuP-Pack ${out.dmdScore}, à la prochaine partie.`); // i18n-ignore : journal
+      opts.log(`Réglages en partie (${game.table.id}) : score du DMD avec le PuP-Pack ${out.dmdScore}, ${live ? 'en direct' : 'à la prochaine partie'}.`); // i18n-ignore : journal
     } else if (typeof out === 'object' && 'pupVolume' in out && pup) {
       menu.host.pupVolumeNote = menu.state.notice = pup.set(out.pupVolume);
     } else if (typeof out === 'object' && 'outputVolume' in out && outputs) {
@@ -740,7 +786,9 @@ export function createInGameMenu(opts: {
     markDmdSaved(
       s,
       packScore
-        ? t('Enregistré pour cette table dans la configuration « {name} » : le score prendra cette place à la prochaine partie.', { name: game.cabinet.name })
+        ? menu.host.scoreLive
+          ? t('Enregistré pour cette table dans la configuration « {name} » : le score gardera cette place.', { name: game.cabinet.name })
+          : t('Enregistré pour cette table dans la configuration « {name} » : le score prendra cette place à la prochaine partie.', { name: game.cabinet.name })
         : game.spa
         ? t('Enregistré pour cette table dans la configuration « {name} ». Le DMD de cette table (Stern Spike) ne bouge pas pendant la partie : il prendra cette place à la prochaine partie.', { name: game.cabinet.name })
         : t('Enregistré pour cette table dans la configuration « {name} » : elle s’ouvrira ainsi à chaque partie.', { name: game.cabinet.name }),
@@ -752,9 +800,14 @@ export function createInGameMenu(opts: {
   /**
    * La fenêtre du DMD de VPX suit la place montrée ; masqué, elle est rangée hors des écrans à sa
    * taille, prête à revenir (cachée, VPX la remontrerait à l'image suivante : dmdParkedRect).
+   * Un PuP-Pack qui la tient garde toute sa zone : c'est le score qui suit la place montrée (score-direct.ts).
    */
-  function applyLive(spot: DmdSpot): void {
-    if (!menu?.vpx) return;
+  function applyLive(shown: DmdSpot): void {
+    if (!menu || !game) return;
+    const pack = menu.host.packScore ? game.dmdScore?.spot : undefined;
+    score?.show(pack && shown);
+    if (!menu.vpx || (pack && !score?.switched)) return;
+    const spot = pack ? { screen: shown.screen, zone: pack.window, hidden: false } : shown;
     const r = dmdSpotRect(menu.host, spot);
     const applied = `${spot.hidden}:${r.x},${r.y},${r.width},${r.height}`;
     if (applied === menu.applied) return;
@@ -958,7 +1011,10 @@ export function createInGameMenu(opts: {
       outputs?.end();
       pup?.end();
       rom?.end();
+      score?.end();
       game = next;
+      windowSpot = undefined;
+      score = next.dmdScore?.spot ? startScoreDirect({ pid: next.pid, tableId: next.table.id, dataDir: next.dataDir, spot: next.dmdScore.spot }, opts.log) : undefined;
       const volumeHost = { log: opts.log, setSession: (pid: number, id: string, level: number) => (OFFSCREEN ? 0 : setProcessSessionVolume(pid, id, level)) };
       volume = next.vr || next.classic ? undefined : startPlayfieldVolume(next, volumeHost);
       music = next.vr || next.classic ? undefined : startBackglassVolume(next, volumeHost);
@@ -991,6 +1047,8 @@ export function createInGameMenu(opts: {
       pup = undefined;
       rom?.end();
       rom = undefined;
+      score?.end();
+      score = undefined;
       game = undefined;
       stopParking();
       if (comboTimer) clearInterval(comboTimer);

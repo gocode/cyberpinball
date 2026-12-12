@@ -25,6 +25,9 @@
 // rappelle le rendu des scores de VPX (« ScoreView » en 10.8.1, « Nixie » en 10.9.0) avec un contexte dont les dessins
 // sont ramenés dans le rectangle du score : le pack occupe toute la zone, le score est dessiné dans son rectangle. Sans
 // la variable, ou sans DMD réel, rien d'autre ne change ; le score n'est jamais envoyé au DMD réel (il a le sien).
+// Pendant la partie : VPX ne relit pas les priorités de ses rendus ([ScoreView] Priority.*). Cyber Pinball donne donc la
+// première à ce module dès le lancement, quel que soit le réglage, et c'est lui qui montre le pack, le score, ou les deux
+// (CYBERPINBALL_PUP_SCORE_MODE), selon le fichier relu à chaque image de la fenêtre, menu de pause compris.
 // Fermeture : l'envoi s'arrête à OnGameEnd, avant tout déchargement ; sans dmdserver rien ne part.
 
 #define _CRT_SECURE_NO_WARNINGS
@@ -38,6 +41,7 @@
 #include <cstring>
 #include <string>
 
+#include "fichier-direct.h"
 #include "pup-dmd.h"
 #include "pup-dmd-raster.h"
 #include "pup-score-geom.h"
@@ -69,7 +73,11 @@ bool envoiDemarre = false;
 
 // Le score dessiné par-dessus le pack.
 pupscore::Rectangle zoneScore {};
-bool scoreVoulu = false;
+bool zoneLue = false; // un rectangle valide a été donné
+bool scoreRegle = false; // Cyber Pinball règle la fenêtre de cette partie ; sinon ce module ne fait que passer PUP
+pupscore::Montre montre = pupscore::Montre::Pack;
+std::wstring fichierDirect; // réglage changé pendant la partie, vide sans lui
+ULONGLONG directLu = 0;
 AncillaryRendererDef rendreScores {};
 bool scoreTrouve = false;
 double scoreCherchePA = -10.0;
@@ -227,10 +235,32 @@ bool trouverScores(double t)
    return scoreTrouve;
 }
 
+/** Le réglage changé pendant la partie, relu au plus dix fois par seconde. */
+void relireDirect()
+{
+   if (fichierDirect.empty())
+      return;
+   const ULONGLONG ici = GetTickCount64();
+   if (directLu != 0 && ici - directLu < direct::RELECTURE_MS)
+      return;
+   directLu = ici;
+   const pupscore::Montre avant = montre;
+   const pupscore::Rectangle z = zoneScore;
+   if (!pupscore::lireDirect(direct::contenu(fichierDirect), GetCurrentProcessId(), montre, zoneScore, zoneLue))
+      return;
+   if (avant != montre || z.gauche != zoneScore.gauche || z.haut != zoneScore.haut || z.droite != zoneScore.droite || z.bas != zoneScore.bas)
+      journal("pup-dmd score en direct : %s, rectangle %.3f,%.3f,%.3f,%.3f", pupscore::nom(montre), zoneScore.gauche, zoneScore.haut, zoneScore.droite, zoneScore.bas);
+}
+
+bool scorePardessus()
+{
+   return scoreRegle && zoneLue && montre == pupscore::Montre::LesDeux;
+}
+
 /** Après PUP : le score de la table dans son rectangle, par-dessus le pack. `reel` a déjà reçu le dessin de PUP. */
 void composerScore(VPXRenderContext2D* reel, double t)
 {
-   if (!scoreVoulu || !trouverScores(t))
+   if (!scorePardessus() || !trouverScores(t))
       return;
    VPXRenderContext2D dedans = *reel;
    dedans.outWidth = reel->outWidth * zoneScore.largeur();
@@ -338,6 +368,11 @@ int MSGPIAPI rendreFenetre(VPXRenderContext2D* ctx, void*)
    if (!ctx || !ctx->is2D || ctx->window != VPXWINDOW_ScoreView)
       return 0;
    const double t = maintenant();
+   relireDirect();
+   // Le score seul : VPX passe au rendu suivant. La fenêtre ne fait plus dessiner PUP, dont le DMD réel garde l'image
+   // par imagePrete().
+   if (scoreRegle && montre == pupscore::Montre::Score)
+      return 0;
    derniereFenetre = t;
    appelsFenetre++;
    if (!filFenetre)
@@ -363,7 +398,15 @@ bool actif()
 
 bool scoreActif()
 {
-   return scoreVoulu;
+   return scoreRegle;
+}
+
+void tailleScore(int& largeur, int& hauteur)
+{
+   if (!scorePardessus())
+      return;
+   largeur = static_cast<int>(static_cast<float>(largeur) * zoneScore.largeur() + 0.5f);
+   hauteur = static_cast<int>(static_cast<float>(hauteur) * zoneScore.hauteur() + 0.5f);
 }
 
 void charger(const Contexte& contexte)
@@ -377,20 +420,31 @@ void charger(const Contexte& contexte)
    ctxt.msg->RegisterSetting(ctxt.endpoint, &reglagePort);
    ctxt.msg->RegisterSetting(ctxt.endpoint, &reglageDump);
    idAnnexe = ctxt.msg->GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_GET_AUX_RENDERER);
-   // Le rectangle du score par-dessus le pack : donné par Cyber Pinball à chaque partie, par l'environnement de VPX.
-   scoreVoulu = pupscore::lire(std::getenv("CYBERPINBALL_PUP_SCORE"), zoneScore);
+   // Donnés par Cyber Pinball à chaque partie, par l'environnement de VPX : le rectangle du score, ce que montre la
+   // fenêtre (les deux, sans autre précision) et le fichier qui change l'un et l'autre pendant la partie.
+   zoneScore = {};
+   zoneLue = pupscore::lire(std::getenv("CYBERPINBALL_PUP_SCORE"), zoneScore);
+   const char* mode = std::getenv("CYBERPINBALL_PUP_SCORE_MODE");
+   montre = zoneLue ? pupscore::Montre::LesDeux : pupscore::Montre::Pack;
+   const bool modeLu = mode && pupscore::lireMontre(mode, montre);
+   fichierDirect = direct::variable(L"CYBERPINBALL_PUP_SCORE_DIRECT");
+   directLu = 0;
+   scoreRegle = zoneLue || modeLu || !fichierDirect.empty();
+   if (!fichierDirect.empty())
+      direct::direPret(fichierDirect, "score\n");
    scoreTrouve = false;
    scoreCherchePA = -10.0;
    scoresDessines = 0;
-   if (scoreVoulu)
-      journal("pup-dmd score par-dessus le pack, rectangle %.3f,%.3f,%.3f,%.3f", zoneScore.gauche, zoneScore.haut, zoneScore.droite, zoneScore.bas);
+   if (scoreRegle)
+      journal("pup-dmd score : %s, rectangle %.3f,%.3f,%.3f,%.3f", pupscore::nom(montre), zoneScore.gauche, zoneScore.haut, zoneScore.droite, zoneScore.bas);
 }
 
 void decharger()
 {
    envoi.arreter();
    envoiDemarre = false;
-   scoreVoulu = false;
+   scoreRegle = false;
+   fichierDirect.clear();
    if (idAnnexe)
       ctxt.msg->ReleaseMsgID(idAnnexe);
    idAnnexe = 0;

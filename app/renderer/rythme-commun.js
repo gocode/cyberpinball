@@ -28,6 +28,15 @@ const RYTHME = (() => {
     get lancer() { return t('Lancer'); },
     get nudge() { return t('Nudge'); },
   };
+  /** Boutons choisis par le joueur (rythme-boutons.ts) : leur nom remplace celui du bouton prévu. */
+  const choisis = {};
+  const nomme = (noms) => void Object.assign(choisis, noms || {});
+  const nom = (bouton) => choisis[bouton] || NOMS[bouton];
+  /** Ce qui lance l'Envolée, avec les vrais boutons. */
+  function gesteEnvolee(lancerLibere) {
+    if (choisis.nudge || (lancerLibere && choisis.lancer)) return lancerLibere ? t('{lancer} ou {nudge} : Envolée', { lancer: nom('lancer'), nudge: nom('nudge') }) : t('{nudge} : Envolée', { nudge: nom('nudge') });
+    return lancerLibere ? t('Lancer ou nudge : Envolée') : t('Nudge : Envolée');
+  }
   /** Boutons de la borne (buttons.ts) → rôle dans le jeu. */
   const BOUTONS = {
     leftFlipper: 'flipG',
@@ -121,6 +130,7 @@ const RYTHME = (() => {
     etat: () => {},
     surEtat: () => {},
     surTouche: () => {},
+    boutons: () => {},
     quitter: () => {},
   };
 
@@ -165,5 +175,5 @@ const RYTHME = (() => {
     ctx.globalAlpha = 1;
   }
 
-  return { role, params, COULEURS, NOMS, BOUTONS, TOUCHES_DEFAUT, NIVEAUX, JUGEMENTS, RANGS, NOM_DU_JEU, rgba, melange, nombre, duree, pourcent, ajuste, pont, tourne, bruit, halo };
+  return { role, params, COULEURS, NOMS, nomme, nom, gesteEnvolee, BOUTONS, TOUCHES_DEFAUT, NIVEAUX, JUGEMENTS, RANGS, NOM_DU_JEU, rgba, melange, nombre, duree, pourcent, ajuste, pont, tourne, bruit, halo };
 })();

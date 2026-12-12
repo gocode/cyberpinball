@@ -8,7 +8,7 @@
 //   l'origine d'un fichier.
 //
 // Cyber Pinball ne fournit, n'héberge ni ne télécharge de lui-même aucun jeu sous licence d'un tiers.
-// Ce module ne dessine rien : il bâtit des écrans ordinaires du front-end (Built) pour jeux-menu.ts.
+// Ce module ne dessine rien : il bâtit des écrans ordinaires du front-end (Action, Built) pour jeux-menu.ts.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -42,7 +42,7 @@ import {
   type SnapshotOptions,
 } from './emulateurs';
 import type { PickRequest } from './file-picker';
-import type { Built } from './library-types';
+import type { Action, Built } from './library-types';
 
 const PROGRESS_EVERY_MS = 250;
 /** Ce que le gestionnaire de téléchargements dit d'un échec. */
@@ -92,6 +92,8 @@ export interface EmulatorScreensHost {
   /** Revenir à la grille des jeux, sur `id` quand il y en a un. */
   home(id?: string): void;
   services?: EmulatorServices;
+  /** Lignes du catalogue qui ne sont pas des émulateurs de la rubrique (UnSpike). */
+  extra?(back: () => void): Action[];
   log?(line: string): void;
   now?(): Date;
 }
@@ -164,6 +166,7 @@ export function createEmulatorScreens(host: EmulatorScreensHost): EmulatorScreen
       sections: [],
       actions: [
         ...EMULATORS.map((def, i) => ({ label: def.name, detail: `${line(def)} · ${def.what}`, icon: i === 0 ? ('chip' as const) : ('drive' as const), key: `emulateur:${def.id}`, run: () => openSheet(def, () => host.library.openCustom(build)) })),
+        ...(host.extra?.(() => host.library.openCustom(build)) ?? []),
         { label: t('Retour'), icon: 'back' as const, key: 'back', run: from },
       ],
       back: from,

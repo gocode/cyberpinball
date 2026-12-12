@@ -125,7 +125,7 @@
     dom.barre.style.width = `${Math.round((e.envolee > 0 ? e.envolee / 10 : e.jauge) * 100)}%`;
     const pleine = e.jauge >= 1 && !(e.envolee > 0);
     dom.jauge.classList.toggle('pleine', pleine);
-    const aide = e.envolee > 0 ? t('Envolée : points doublés') : pleine ? (e.lancerLibere ? t('Lancer ou nudge : Envolée') : t('Nudge : Envolée')) : t('Pile et Juste la remplissent');
+    const aide = e.envolee > 0 ? t('Envolée : points doublés') : pleine ? R.gesteEnvolee(e.lancerLibere) : t('Pile et Juste la remplissent');
     if (dom.aide.textContent !== aide) dom.aide.textContent = aide;
     const tm = Math.max(0, e.t || 0);
     const temps = `${R.duree(tm) || '0:00'} / ${R.duree(e.duree)}`;
@@ -255,6 +255,7 @@
   async function demarrage() {
     const init = await R.pont.init();
     R.tourne(init.rotation);
+    R.nomme(init.noms);
     R.pont.surEtat(recoit);
     await document.fonts.load('300 40px Saira').catch(() => {});
     construit();
