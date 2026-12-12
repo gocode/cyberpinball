@@ -624,12 +624,13 @@
     generation++;
   }
 
-  /** Logo du jeu (Wheel) ; undefined si la table n'en a pas ou s'il est illisible. */
-  function logo(url, className) {
-    if (!url) return undefined;
+  /** L'image gardée de ce logo, créée (et donc chargée) à la première demande ; la plus anciennement demandée s'en va. */
+  function keptLogo(url) {
     let img = logos.get(url);
-    if (img?.dataset.broken) return undefined;
-    if (!img) {
+    if (img) {
+      logos.delete(url);
+      logos.set(url, img);
+    } else {
       img = new Image();
       img.decoding = 'async';
       img.draggable = false;
@@ -644,6 +645,22 @@
       logos.set(url, img);
       if (logos.size > 64) logos.delete(logos.keys().next().value);
     }
+    return img;
+  }
+
+  /**
+   * Logos des tables qui vont entrer dans la roue (wheel-ahead.ts), chargés avant d'y paraître : bouton
+   * tenu, dix tables passent par seconde, et chacune attendait sinon la lecture de son fichier.
+   */
+  function preloadLogos(urls) {
+    for (const url of urls ?? []) keptLogo(url);
+  }
+
+  /** Logo du jeu (Wheel) ; undefined si la table n'en a pas ou s'il est illisible. */
+  function logo(url, className) {
+    if (!url) return undefined;
+    const img = keptLogo(url);
+    if (img.dataset.broken) return undefined;
     // Même logo deux fois dans un rendu (table choisie et liste) : une copie.
     const node = img.dataset.generation === String(generation) ? img.cloneNode() : img;
     node.dataset.generation = String(generation);
@@ -887,5 +904,5 @@
     return img;
   }
 
-  window.CyberMedia = { layer, preload, logo, reach, stillLogo, beginRender, measuredRotation, fitTexts, setSink, sinkState, followClock };
+  window.CyberMedia = { layer, preload, preloadLogos, logo, reach, stillLogo, beginRender, measuredRotation, fitTexts, setSink, sinkState, followClock };
 })();

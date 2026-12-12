@@ -1,7 +1,7 @@
 // Catalogue anglais : UnSpike, les écrans (app/src/unspike-menu.ts et leurs entrées dans library.ts).
 // Clé : le texte français tel qu'il est passé à t() ou tn().
 export const messages: Record<string, string> = {
-  'Jouer avec le vrai programme Stern': 'Play with the real Stern program',
+  'Jouer avec UnSpike (SPIKE 2)': 'Play with UnSpike (SPIKE 2)',
   'Essai · la copie est dans la roue': 'Trial · the copy is on the wheel',
   'Essai · à côté de ta table, qui ne change pas': 'Trial · next to your table, which stays unchanged',
   'Remettre UnSpike.vbs': 'Put UnSpike.vbs back',
@@ -25,7 +25,11 @@ export const messages: Record<string, string> = {
   'Accepte le contrat de Stern, puis télécharge {file}. Il arrive dans Téléchargements. Fermer (Échap) revient au parcours.': 'Accept Stern’s agreement, then download {file}. It lands in Downloads. Close (Esc) returns to the steps.',
   'Carte reçue. Fermer (Échap) pour revenir au parcours.': 'Card received. Close (Esc) to return to the steps.',
   'Utiliser mon UnSpike': 'Use my UnSpike',
-  'La carte sera rangée dans son dossier roms': 'The card will be filed in its roms folder',
+  'La carte et la place de sa fenêtre iront dans son dossier': 'The card and its window position will go into its folder',
+  'Placer la fenêtre du jeu Stern': 'Place the Stern game window',
+  'Sur l’écran du DMD, par un fichier dans ton dossier UnSpike': 'On the DMD screen, through a file in your UnSpike folder',
+  'La fenêtre du jeu Stern s’ouvre là où ton UnSpike la laisse, tant que tu ne demandes pas à la placer.': 'The Stern game window opens where your UnSpike leaves it, until you ask to have it placed.',
+  'Le jeu Stern s’ouvre dans sa propre fenêtre, sur l’écran du DMD (à défaut, le fronton). Si tu la déplaces, elle reste où tu l’as mise.': 'The Stern game opens in its own window, on the DMD screen (failing that, the backglass). If you move it, it stays where you put it.',
   'Contrôler et ranger la carte': 'Check and file the card',
   '{file}, {size} à écrire': '{file}, {size} to write',
   'Ouvrir la page de Stern': 'Open Stern’s page',
@@ -56,7 +60,6 @@ export const messages: Record<string, string> = {
   'Les corrections de {file}, à côté de ta table, ne sont pas dans la copie.': 'The fixes in {file}, next to your table, are not in the copy.',
   'Les records et le DOF de la copie ne sont pas encore ceux de ta table.': 'The copy’s high scores and DOF are not yet those of your table.',
   'Ton Windows est une édition « N » : sans le Media Feature Pack de Microsoft, le jeu Stern n’aura pas de vidéo.': 'Your Windows is an “N” edition: without Microsoft’s Media Feature Pack, the Stern game will have no video.',
-  'Le jeu Stern s’ouvre dans sa propre fenêtre : c’est normal, elle n’est pas encore placée sur tes écrans.': 'The Stern game opens in its own window: that is expected, it is not yet placed on your screens.',
   'essai': 'trial',
   'Tu peux quitter : le parcours reprendra là où il en est.': 'You can leave: the steps resume where you left off.',
   'Déjà sur ce PC · à reprendre': 'Already on this PC · can be used',

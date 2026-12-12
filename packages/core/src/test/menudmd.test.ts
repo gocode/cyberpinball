@@ -272,3 +272,16 @@ test('« Revenir à la place automatique » : la place automatique, affichée', 
   assert.deepEqual(s.spot, { zone: h.auto, hidden: false });
   assert.equal(menuDmdDirty(s), false);
 });
+
+test('le chargement montre les points exactement quand la roue les montre', () => {
+  // La règle est celle de menuDmdSpot, sans exception de phase : un média FullDMD sans emplacement de
+  // DMD se voit seul au chargement comme sur la roue (PinCab 12/12/2026).
+  const source = fs.readFileSync(path.join(__dirname, '../../../../app/src/frontend.ts'), 'utf8').replace(/\r\n/g, '\n');
+  const start = source.indexOf('function liveDmdView(');
+  const body = source.slice(start, source.indexOf('\n}\n', start));
+  assert.ok(start >= 0 && body.includes('menuDmd.spot(table, auto'));
+  // Seule la roue ouvre l'écran de réglage ; rien d'autre ne dépend de la phase une fois la table connue.
+  assert.deepEqual([...body.matchAll(/state\.phase (?:===|!==) '(\w+)'/g)].map((m) => m[1]), ['loading', 'library']);
+  assert.ok(body.includes("menuDmdKind === 'fulldmd' && state.phase !== 'loading') return undefined"), 'sans table seulement');
+  assert.equal(body.match(/menuDmd\.spot\(/g)?.length, 1);
+});

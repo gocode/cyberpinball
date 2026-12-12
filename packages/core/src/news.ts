@@ -72,21 +72,21 @@ export interface NewsItem {
 /** Les nouveautés, la plus récente d'abord. */
 export const NEWS: readonly NewsItem[] = [
   {
-    // UnSpike, le vrai programme Stern (12/12/2026) : « Lunettes 3D » (0.2.3) sort de la liste pour la garder
+    // UnSpike, les Stern SPIKE 2 (12/12/2026) : « Lunettes 3D » (0.2.3) sort de la liste pour la garder
     // à 24.
     id: 'unspike',
     beta: true,
     date: '2026-12-10',
     version: '0.2.7',
-    get title() { return t('Le vrai programme Stern (essai)'); },
-    get detail() { return t('À essayer sur quelques tables Stern : une copie joue avec le programme de la vraie machine.'); },
+    get title() { return t('UnSpike : les Stern SPIKE 2 (essai)'); },
+    get detail() { return t('Avec UnSpike, ta table joue avec le programme et l’écran d’une Stern SPIKE 2.'); },
     get more() {
       return [
-        t('Sur la fiche d’une table compatible, « Jouer avec le vrai programme Stern » installe UnSpike, puis te fait prendre la carte SD chez Stern.'),
+        t('Sur la fiche d’une table compatible, « Jouer avec UnSpike (SPIKE 2) » installe UnSpike, puis te fait prendre la carte SD chez Stern.'),
         t('Une copie de la table apparaît à côté de la tienne, qui ne change pas. C’est un essai : tout ne marche pas forcément en partie.'),
       ];
     },
-    get where() { return t('Fiche d’une table compatible › Jouer avec le vrai programme Stern'); },
+    get where() { return t('Fiche d’une table compatible › Jouer avec UnSpike (SPIKE 2)'); },
     reach: { kind: 'games' },
   },
   {

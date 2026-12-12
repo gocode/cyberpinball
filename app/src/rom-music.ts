@@ -43,6 +43,7 @@ import {
   type TableEntry,
 } from '@cyberpinball/core';
 import type { RomRecordJob, RomRecordResult } from './enregistreur-rom';
+import { breathe, loopTask } from './event-loop-watch';
 import type { Converter } from './media-convert';
 import { cachedScript } from './vbs';
 
@@ -85,6 +86,10 @@ export class RomMusic {
   private idleSince = Date.now();
   /** Dernier passage du remplissage automatique (0 : à refaire, les tables ont changé). */
   private scannedAt = 0;
+  private scanning = false;
+  private disposed = false;
+  /** Change avec la collection : un parcours commencé avant ne vaut plus rien. */
+  private round = 0;
   /** ROM de chaque table, relue au plus toutes les minutes : le menu la demande à chaque musique résolue. */
   private readonly roms = new Map<string, { at: number; rom?: string }>();
 
@@ -157,10 +162,12 @@ export class RomMusic {
   /** La liste des tables a changé : le remplissage automatique la relira. */
   tablesChanged(): void {
     this.scannedAt = 0;
+    this.round++;
     this.roms.clear();
   }
 
   dispose(): void {
+    this.disposed = true;
     clearInterval(this.timer);
     this.pause();
   }
@@ -176,7 +183,7 @@ export class RomMusic {
     if (forced < 0) {
       if (!this.opts.automatic || Date.now() - this.idleSince < ROM_MUSIC_IDLE_MS) return;
       // Revu toutes les 30 minutes : le script d'une table ajoutée n'est pas toujours lu tout de suite.
-      if (!this.queue.length && Date.now() - this.scannedAt > RESCAN_MS) this.scan();
+      if (!this.queue.length && Date.now() - this.scannedAt > RESCAN_MS) return void this.scan();
     }
     const next = forced >= 0 ? this.queue.splice(forced, 1)[0] : this.queue.shift();
     if (!next) return;
@@ -185,19 +192,40 @@ export class RomMusic {
     void this.record(next);
   }
 
-  /** Tables à ROM sans musique propre, dont la ROM n'a pas encore été enregistrée ni notée muette. */
-  private scan(): void {
-    this.scannedAt = Date.now();
+  /**
+   * Tables à ROM sans musique propre, dont la ROM n'a pas encore été enregistrée ni notée muette. Une table
+   * à la fois, comme la mise en route des ROM (rom-first-boot.ts) : la collection d'un bloc figeait l'écran.
+   */
+  private async scan(): Promise<void> {
+    if (this.scanning) return;
+    this.scanning = true;
+    const round = this.round;
     const root = this.opts.root() ?? path.join(this.opts.dataDir, 'sans-racine');
     const seen = new Set<string>();
-    for (const table of this.opts.tables()) {
-      const rom = this.romOf(table);
-      if (!rom || seen.has(romKey(rom))) continue;
-      const own = resolveMedia(table, root, 'Audio').source;
-      if (own === 'vpx-name' || own === 'folder-name' || own === 'vpinfe') continue;
-      if (!romAudioWanted(this.state, rom, fs.existsSync(romAudioFile(this.opts.dataDir, rom)))) continue;
-      seen.add(romKey(rom));
-      this.queue.push({ rom, table, forced: false });
+    const found: typeof this.queue = [];
+    try {
+      for (const table of [...this.opts.tables()]) {
+        await breathe();
+        if (this.disposed || this.opts.busy() || round !== this.round) return;
+        const end = loopTask('musique des ROM'); // i18n-ignore : journal
+        try {
+          const rom = this.romOf(table);
+          if (!rom || seen.has(romKey(rom))) continue;
+          const own = resolveMedia(table, root, 'Audio').source;
+          if (own === 'vpx-name' || own === 'folder-name' || own === 'vpinfe') continue;
+          if (!romAudioWanted(this.state, rom, fs.existsSync(romAudioFile(this.opts.dataDir, rom)))) continue;
+          seen.add(romKey(rom));
+          found.push({ rom, table, forced: false });
+        } finally {
+          end();
+        }
+      }
+      // Demandée entre-temps depuis « Médias du jeu » : elle y est déjà.
+      const asked = new Set(this.queue.map((q) => romKey(q.rom)));
+      this.queue.push(...found.filter((q) => !asked.has(romKey(q.rom))));
+      this.scannedAt = Date.now();
+    } finally {
+      this.scanning = false;
     }
     if (this.queue.length) this.opts.log?.(`Musique de la ROM : ${this.queue.length} à enregistrer (${this.queue.map((q) => q.rom).join(', ')}).`); // i18n-ignore : journal
   }

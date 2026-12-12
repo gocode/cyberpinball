@@ -22,6 +22,19 @@ export function setLoopPhase(phase: string | (() => string)): void {
   phaseOf = typeof phase === 'string' ? () => phase : phase;
 }
 
+/** La phase en cours, telle que le journal la donne. */
+export function loopPhase(): string {
+  return phaseOf();
+}
+
+/**
+ * Rend la main entre deux morceaux d'un long travail : les touches, les pages et les images en attente
+ * sont servies. Un simple `await` sur un résultat déjà connu ne suffit pas, il reprend aussitôt.
+ */
+export function breathe(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve));
+}
+
 /** Les tâches annoncées : en cours, et finies depuis le dernier battement (un arrêt ne se constate qu'après). */
 const running = new Map<symbol, string>();
 const seenSinceBeat = new Set<string>();

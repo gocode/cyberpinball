@@ -227,13 +227,20 @@ export function createProfilesBridge(host: ProfilesBridgeHost): ProfilesBridge {
     return cards.list;
   };
 
+  // Ses réglages aussi : l'état part à chaque table de la roue, et chaque lecture ouvre le fichier des profils.
+  let choice: { at: number; value: ReturnType<typeof loadProfilesChoice> } | undefined;
+  const choiceNow = () => {
+    if (!choice || Date.now() - choice.at > 1000) choice = { at: Date.now(), value: loadProfilesChoice(dataDir) };
+    return choice.value;
+  };
+
   const view = (): ProfilesView | undefined => {
     if (!enabled) return undefined;
     return {
       active: player.profile().id,
       list: list(),
-      askAfterAttract: loadProfilesChoice(dataDir).redemander,
-      othersMayCreate: loadProfilesChoice(dataDir).creationLibre,
+      askAfterAttract: choiceNow().redemander,
+      othersMayCreate: choiceNow().creationLibre,
       createMode: host.rights ? host.rights.createMode() : 'any',
       ask,
     };
@@ -244,6 +251,7 @@ export function createProfilesBridge(host: ProfilesBridgeHost): ProfilesBridge {
     player.refresh();
     cards = undefined;
     readProfiles = undefined;
+    choice = undefined;
     host.changed();
     return { ok: true, id: result.profile.id };
   };
@@ -363,11 +371,13 @@ export function createProfilesBridge(host: ProfilesBridgeHost): ProfilesBridge {
     'profiles:permit': (id, key, value) => answer(setProfilePermit(dataDir, text(id), text(key), value === true)),
     'profiles:creation': (on) => {
       saveProfilesChoice(dataDir, { creationLibre: on === true });
+      choice = undefined;
       host.changed();
       return { ok: true };
     },
     'profiles:ask-after-attract': (on) => {
       saveProfilesChoice(dataDir, { redemander: on === true });
+      choice = undefined;
       host.changed();
       return { ok: true };
     },
@@ -409,7 +419,7 @@ export function createProfilesBridge(host: ProfilesBridgeHost): ProfilesBridge {
       if (!enabled || !loadProfilesChoice(dataDir).redemander || loadPlayerProfiles(dataDir).length < 2) return;
       ask = true;
     },
-    mediaDirs: () => (enabled ? loadPlayerProfiles(dataDir).flatMap((p) => [profilePortraitsDir(dataDir, p.id), ...(p.id === MAIN_PROFILE_ID ? [path.join(dataDir, 'avatars')] : [])]) : []),
+    mediaDirs: () => (enabled ? profilesNow(dataDir).flatMap((p) => [profilePortraitsDir(dataDir, p.id), ...(p.id === MAIN_PROFILE_ID ? [path.join(dataDir, 'avatars')] : [])]) : []),
     channels: enabled ? channels : {},
   };
 }

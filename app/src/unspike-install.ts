@@ -29,6 +29,8 @@ export interface SpikeState {
   version: string;
   /** « repris » : l'installation du joueur, laissée où elle est. */
   origin: 'installe' | 'repris';
+  /** Installation reprise : le joueur accepte que la fenêtre du jeu Stern soit placée (screen.ini, unspike-screen.ts). */
+  screen?: boolean;
 }
 
 /** Ce que le poste fait pour nous ; les essais le remplacent (aucun registre réel). */
@@ -58,7 +60,7 @@ export const spikeComplete = (dll: string) => [dll, ...ENGINE_FILES.map((f) => p
 
 export function loadSpikeState(dataDir: string): SpikeState | undefined {
   const v = readKeptJson(stateFile(dataDir)).value as Partial<SpikeState> | undefined;
-  return v && typeof v.dll === 'string' && v.dll ? { dll: v.dll, version: String(v.version ?? ''), origin: v.origin === 'repris' ? 'repris' : 'installe' } : undefined;
+  return v && typeof v.dll === 'string' && v.dll ? { dll: v.dll, version: String(v.version ?? ''), origin: v.origin === 'repris' ? 'repris' : 'installe', ...(v.screen === true ? { screen: true } : {}) } : undefined;
 }
 
 export function saveSpikeState(dataDir: string, state: SpikeState | undefined): void {
@@ -121,7 +123,7 @@ async function download(emulators: string, opts: SpikeInstallOptions, source: No
 export async function installSpike(emulators: string, dataDir: string, opts: SpikeInstallOptions): Promise<SpikeState> {
   const found = existingSpike(emulators, opts.registry);
   if (found) {
-    const state: SpikeState = { dll: found, version: '', origin: 'repris' };
+    const state: SpikeState = { dll: found, version: '', origin: 'repris', screen: true };
     saveSpikeState(dataDir, state);
     return state;
   }

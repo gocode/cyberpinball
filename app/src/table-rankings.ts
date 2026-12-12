@@ -11,6 +11,7 @@
 // Sans electron à l'exécution : les tests du cœur le chargent avec un réseau d'essai.
 
 import { avatarView, boardKey, invitedOf, levelOf, rankingBoard, relationOf, shownLevel, socialAgo, t, type AvatarView, type Presence, type RankingLine, type RankingPosition, type RankingScope, type RankingStore, type ScorePeriod, type PublicCard, type SocialState, type TableEntry } from '@cyberpinball/core';
+import { breathe } from './event-loop-watch';
 
 export interface TableRankingsOptions {
   net: {
@@ -99,6 +100,9 @@ export function playerStatus(net: Pick<TableRankingsOptions['net'], 'online' | '
   return seen ? { state: 'seen', label: t('Vu {ago}', { ago: socialAgo(seen, now) }) } : undefined;
 }
 
+/** Pendant qu'une collection se lit, l'écran est redessiné au plus à cette cadence ; toujours à la fin. */
+const CHANGED_EVERY_MS = 500;
+
 export function createTableRankings(opts: TableRankingsOptions): TableRankings {
   /** Version de chaque table, par fichier : calculée une fois par lancement (le .vpx peut changer, la borne redémarre). */
   const versions = new Map<string, Version>();
@@ -107,12 +111,18 @@ export function createTableRankings(opts: TableRankingsOptions): TableRankings {
    * et chacune lit son .vpx en entier (gardée ensuite, live-game.ts).
    */
   let queue: Promise<void> = Promise.resolve();
+  /** Tables encore en file, et dernier redessin demandé : une collection entière n'en demande pas un par table. */
+  let waiting = 0;
+  let changedAt = 0;
 
   function versionOf(table: TableEntry): Version {
     const known = versions.get(table.file);
     if (known) return known;
     versions.set(table.file, { state: 'pending' });
+    waiting++;
     queue = queue.then(async () => {
+      // Les empreintes déjà connues reviennent aussitôt : sans pause, toute la collection passait d'un bloc.
+      await breathe();
       try {
         const board = boardKey(await opts.versionOf(table));
         const balls = board ? await opts.ballsOf(table) : undefined;
@@ -120,6 +130,9 @@ export function createTableRankings(opts: TableRankingsOptions): TableRankings {
       } catch {
         versions.set(table.file, { state: 'none' });
       }
+      waiting--;
+      if (waiting && Date.now() - changedAt < CHANGED_EVERY_MS) return;
+      changedAt = Date.now();
       opts.changed?.();
     });
     return versions.get(table.file)!;

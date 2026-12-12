@@ -140,6 +140,7 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('emulateurs.json', SETTINGS),
   machine('emulators/'),
   machine('unspike.json', SETTINGS),
+  machine('unspike-ecran.json'),
   machine('applications-icones/'),
   machine('Musique/'),
   machine('Rythme/'),
@@ -207,6 +208,7 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   profile('amis/defis.json', { ...FRIENDS, erased: true }),
   profile('amis/parties-du-jour.json', { ...FRIENDS, erased: true }),
   profile('amis/empreintes.json', FRIENDS),
+  profile('amis/scripts-empreintes.json', FRIENDS),
   profile('amis/scores-en-partie.json', FRIENDS),
   profile('amis/notifications-en-partie.json', FRIENDS),
   // Ce qu'un ami a envoyé : se redemande, jamais sauvegardé.

@@ -62,13 +62,13 @@ export async function readScript(exe: string | undefined, table: string, dataDir
   const stat = fs.statSync(table);
   const key = table.toLowerCase();
   const cached = cache[key];
-  if (fresh(cached, stat)) return withPlayedScript(table, cached.facts);
+  if (fresh(cached, stat)) return withPlayedScript(table, cached.facts, dataDir);
   // Lecture d'une version précédente, table inchangée : relue dans le .vpx sans lancer VPX (même texte que
   // -ExtractVBS). Sans cela, chaque nouvelle lecture relançait VPX une seconde par table.
   const previous = sameFile(cache[key], stat);
   if (previous) {
     const text = readVpxScript(table);
-    if (text === undefined) return withPlayedScript(table, previous.facts);
+    if (text === undefined) return withPlayedScript(table, previous.facts, dataDir);
     return remember(scriptFacts(text));
   }
   // Pas de VPX pour extraire le script (pas encore installé) : celui écrit dans le .vpx, lu sans lui.
@@ -104,7 +104,7 @@ export async function readScript(exe: string | undefined, table: string, dataDir
   function remember(facts: ScriptFacts): ScriptFacts {
     cache[key] = cacheEntry(stat, facts);
     saveCache(cacheFile, cache);
-    return withPlayedScript(table, facts);
+    return withPlayedScript(table, facts, dataDir);
   }
 
   // VPX n'a pas rendu le script (lancement impossible, plantage, rien d'extrait) : celui écrit
@@ -113,7 +113,7 @@ export async function readScript(exe: string | undefined, table: string, dataDir
     const text = readVpxScript(table);
     if (text !== undefined) return remember(scriptFacts(text));
     // Script du .vpx protégé, mais un .vbs à côté que VPX joue à sa place : c'est lui qui dit la ROM.
-    const played = withPlayedScript(table, NO_SCRIPT);
+    const played = withPlayedScript(table, NO_SCRIPT, dataDir);
     return played === NO_SCRIPT ? { error } : played;
   }
 }
@@ -128,8 +128,10 @@ const playedScripts = new Map<string, { size: number; mtimeMs: number; facts: Sc
  * cherchait une ROM que la table ne charge pas (17/11/2026, tables reprises « sans ROM »).
  * Le reste (PuP, DMD, musique) vient toujours du .vpx, d'où le .vbs de Cyber Pinball est tiré ; ce que le .vbs dit
  * d'autre du PuP est donné à part (pupPlayed) : c'est lui qui lance le pack, ou non.
+ * Avec `dataDir`, ce que dit le .vbs est gardé dans scripts.json comme ce que dit le .vpx : l'analyser
+ * prend jusqu'à une demi-seconde sur une borne, pour chaque table, à chaque lancement (12/12/2026).
  */
-export function withPlayedScript(table: string, facts: ScriptFacts): ScriptFacts {
+export function withPlayedScript(table: string, facts: ScriptFacts, dataDir?: string): ScriptFacts {
   if (!isVpxFile(table)) return facts;
   const file = table.replace(/\.vpx$/i, '.vbs');
   let stat: fs.Stats;
@@ -143,10 +145,20 @@ export function withPlayedScript(table: string, facts: ScriptFacts): ScriptFacts
   let known = playedScripts.get(key);
   if (!known || known.size !== stat.size || known.mtimeMs !== stat.mtimeMs) {
     let played: ScriptFacts;
-    try {
-      played = scriptFacts(fs.readFileSync(file, 'latin1'));
-    } catch {
-      return facts;
+    const cacheFile = dataDir && path.join(dataDir, 'cache', 'scripts.json');
+    const cache = cacheFile ? loadCache(cacheFile) : undefined;
+    const kept: CacheEntry | undefined = cache?.[key];
+    if (fresh(kept, stat)) played = kept.facts;
+    else {
+      try {
+        played = scriptFacts(fs.readFileSync(file, 'latin1'));
+      } catch {
+        return facts;
+      }
+      if (cacheFile && cache) {
+        cache[key] = cacheEntry(stat, played);
+        saveCache(cacheFile, cache);
+      }
     }
     known = { size: stat.size, mtimeMs: stat.mtimeMs, facts: played };
     playedScripts.set(key, known);
@@ -273,18 +285,18 @@ export function cachedScript(table: string, dataDir: string): ScriptFacts | unde
   try {
     const stat = fs.statSync(table);
     const old = sameFile(entry, stat);
-    if (fresh(entry, stat)) return withPlayedScript(table, entry.facts);
+    if (fresh(entry, stat)) return withPlayedScript(table, entry.facts, dataDir);
     // Lecture d'une version précédente pour la même table : relue dans le .vpx, sans lancer
     // VPX (même texte que -ExtractVBS). Sans elle, la santé de la borne et la préparation des
     // parties ne verraient pas ce qu'on sait lire depuis (interrupteur relayé des Goonies).
     if (old) {
       const text = readVpxScript(table);
       // Script protégé : l'ancienne lecture sert encore (la ROM y est).
-      if (text === undefined) return withPlayedScript(table, old.facts);
+      if (text === undefined) return withPlayedScript(table, old.facts, dataDir);
       const facts = scriptFacts(text);
       cache[table.toLowerCase()] = cacheEntry(stat, facts);
       saveCache(cacheFile, cache);
-      return withPlayedScript(table, facts);
+      return withPlayedScript(table, facts, dataDir);
     }
     // Jamais lue (25/11/2026, borne d'essai : 13 tables sur 18, dont The Addams Family) : « pas encore lue »
     // passait pour « sans ROM », la partie prenait le port des LED pour les effets sans ROM et DOF ne pouvait
@@ -295,13 +307,13 @@ export function cachedScript(table: string, dataDir: string): ScriptFacts | unde
     const text = readVpxScript(table);
     if (text === undefined) {
       unreadable.set(table.toLowerCase(), version);
-      const played = withPlayedScript(table, NO_SCRIPT);
+      const played = withPlayedScript(table, NO_SCRIPT, dataDir);
       return played === NO_SCRIPT ? undefined : played;
     }
     const facts = scriptFacts(text);
     cache[table.toLowerCase()] = cacheEntry(stat, facts);
     saveCache(cacheFile, cache);
-    return withPlayedScript(table, facts);
+    return withPlayedScript(table, facts, dataDir);
   } catch {
     return undefined;
   }

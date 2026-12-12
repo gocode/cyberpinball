@@ -14,7 +14,7 @@ import type { Action, Built, JourneyStepView, Tone } from './library-types';
 import { registeredUnspike, spikeFactsOf } from './unspike';
 import { cardBytes, cardsFor, searchCard, STERN_CARDS_PAGE, storeCard, storedCard, wrongCardText, type CardSearch } from './unspike-card';
 import { SpikeError } from './unspike-files';
-import { existingSpike, installSpike, loadSpikeState, removeSpike, spikeComplete, UNSPIKE_SOURCE, spikeSystemRegistry, type SpikeInstallOptions, type SpikeRegistry } from './unspike-install';
+import { existingSpike, installSpike, loadSpikeState, removeSpike, saveSpikeState, spikeComplete, UNSPIKE_SOURCE, spikeSystemRegistry, type SpikeInstallOptions, type SpikeRegistry } from './unspike-install';
 import { prepareSpikeTable, spikeCopyPlace, toolFiles, type RunTool } from './unspike-table';
 import type { AcquireRequest } from './acquire-window';
 
@@ -149,7 +149,7 @@ export function writeCopyInfo(original: TableEntry, copyFolder: string, mark: Sp
   writeFileAtomic(path.join(copyFolder, `${path.basename(copyFolder)}.info`), `${JSON.stringify({ Info: kept, UnSpike: mark }, null, 2)}\n`);
 }
 
-type Engine = { state: 'pret'; dll: string; origin: 'installe' | 'repris'; version: string } | { state: 'accord'; dll: string } | { state: 'absent' };
+type Engine = { state: 'pret'; dll: string; origin: 'installe' | 'repris'; version: string; screen?: boolean } | { state: 'accord'; dll: string } | { state: 'absent' };
 
 interface Job {
   step: 'moteur' | 'carte' | 'copie' | 'retrait';
@@ -158,7 +158,7 @@ interface Job {
 }
 
 export interface SpikeScreens {
-  /** « Jouer avec le vrai programme Stern », pour la fiche d'une originale gérée ; `back` y revient. */
+  /** « Jouer avec UnSpike (SPIKE 2) », pour la fiche d'une originale gérée ; `back` y revient. */
   open(table: TableEntry, target: SpikeTarget, back: () => void): void;
   /** La ligne « UnSpike » du catalogue des émulateurs. */
   emulatorAction(back: () => void): Action;
@@ -188,11 +188,25 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
     const registered = services.registry.registered();
     const state = loadSpikeState(host.dataDir);
     if (state && registered && path.resolve(state.dll).toLowerCase() === path.resolve(registered).toLowerCase() && spikeComplete(state.dll)) {
-      return { state: 'pret', dll: state.dll, origin: state.origin, version: state.version };
+      return { state: 'pret', dll: state.dll, origin: state.origin, version: state.version, ...(state.screen ? { screen: true } : {}) };
     }
     const found = existingSpike(emulators(), services.registry);
     return found ? { state: 'accord', dll: found } : { state: 'absent' };
   }
+
+  /** UnSpike du joueur repris sans que la place de sa fenêtre ait été acceptée : elle se propose à part. */
+  const screenPending = (current: Engine) => current.state === 'pret' && current.origin === 'repris' && !current.screen;
+  const screenAction = (): Action => ({
+    label: t('Placer la fenêtre du jeu Stern'),
+    detail: t('Sur l’écran du DMD, par un fichier dans ton dossier UnSpike'),
+    icon: 'check',
+    key: 'spike:screen',
+    run: () => {
+      const state = loadSpikeState(host.dataDir);
+      if (state) saveSpikeState(host.dataDir, { ...state, screen: true });
+      host.library.changed();
+    },
+  });
 
   const percent = (received: number, total: number) => (total > 0 ? Math.min(100, Math.floor((received / total) * 100)) : 0);
 
@@ -382,7 +396,7 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
       if (job) act(at, { label: t('Annuler'), detail: job.text, icon: 'close', key: 'spike:cancel', run: cancel });
       else if (at === 0) {
         if (current.state === 'accord') {
-          act(0, { label: t('Utiliser mon UnSpike'), detail: t('La carte sera rangée dans son dossier roms'), tone: 'ok', icon: 'check', key: 'spike:adopt', run: install });
+          act(0, { label: t('Utiliser mon UnSpike'), detail: t('La carte et la place de sa fenêtre iront dans son dossier'), tone: 'ok', icon: 'check', key: 'spike:adopt', run: install });
         } else {
           act(0, { label: t('Installer UnSpike'), detail: t('{size}, depuis {host}', { size: formatSize(UNSPIKE_SOURCE.size), host: new URL(UNSPIKE_SOURCE.url).hostname }), tone: 'ok', icon: 'download', key: 'spike:install', run: install });
         }
@@ -400,6 +414,7 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
       } else if (copy) {
         act(3, { label: t('Ouvrir la fiche de la copie'), detail: copy.title, tone: 'ok', icon: 'play', key: 'spike:copy', run: () => (stopWatch(), host.library.openSheet(copy)) });
       }
+      if (!job && at === 3 && screenPending(current)) act(3, screenAction());
       actions.push(leaveAction);
 
       const words = (i: number): Pick<JourneyStepView, 'state' | 'word' | 'sign' | 'tone'> => {
@@ -429,7 +444,9 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
         otherCard ?? t('Cyber Pinball ne la télécharge pas à ta place : Stern demande d’accepter son contrat. Elle peut aussi être déjà là, zippée ou non.'),
         t('Ta table d’origine reste telle quelle, à côté.'),
         [
-          t('Le jeu Stern s’ouvre dans sa propre fenêtre : c’est normal, elle n’est pas encore placée sur tes écrans.'),
+          screenPending(current)
+            ? t('La fenêtre du jeu Stern s’ouvre là où ton UnSpike la laisse, tant que tu ne demandes pas à la placer.')
+            : t('Le jeu Stern s’ouvre dans sa propre fenêtre, sur l’écran du DMD (à défaut, le fronton). Si tu la déplaces, elle reste où tu l’as mise.'),
           copyMark?.droppedVbs ? t('Les corrections de {file}, à côté de ta table, ne sont pas dans la copie.', { file: copyMark.droppedVbs }) : t('Les records et le DOF de la copie ne sont pas encore ceux de ta table.'),
         ].join(' '),
       ];
@@ -443,7 +460,7 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
         ...(first[i] !== undefined ? { action: first[i] } : {}),
       }));
       return {
-        heading: t('Jouer avec le vrai programme Stern'),
+        heading: t('Jouer avec UnSpike (SPIKE 2)'),
         subheading: [table.title, t('essai')].join(' · '),
         sections: [],
         journey: {
@@ -502,8 +519,9 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
         actions: [
           ...(job?.step === 'moteur' ? [{ label: t('Annuler'), detail: job.text, icon: 'close' as const, key: 'spike:cancel', run: cancel }] : []),
           ...(!job && current.state === 'absent' ? [{ label: t('Installer UnSpike'), detail: t('{size}, depuis {host}', { size: formatSize(UNSPIKE_SOURCE.size), host: new URL(UNSPIKE_SOURCE.url).hostname }), icon: 'download' as const, key: 'spike:install', run: install }] : []),
-          ...(!job && current.state === 'accord' ? [{ label: t('Utiliser mon UnSpike'), detail: t('La carte sera rangée dans son dossier roms'), icon: 'check' as const, key: 'spike:adopt', run: install }] : []),
+          ...(!job && current.state === 'accord' ? [{ label: t('Utiliser mon UnSpike'), detail: t('La carte et la place de sa fenêtre iront dans son dossier'), icon: 'check' as const, key: 'spike:adopt', run: install }] : []),
           ...(!job && current.state === 'pret' ? [{ label: current.origin === 'repris' ? t('Ne plus utiliser') : t('Retirer'), detail: t('Cartes, records et réglages restent'), icon: 'trash' as const, key: 'spike:remove', run: () => confirmRemove(current.origin, show) }] : []),
+          ...(!job && screenPending(current) ? [screenAction()] : []),
           { label: t('Retour'), icon: 'back' as const, key: 'back', run: back },
         ],
         back,

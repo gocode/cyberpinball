@@ -222,9 +222,9 @@ export const messages: Record<string, string> = {
   'La ROM n’est jamais modifiée : sa mémoire d’origine est gardée avant ton premier changement, et tu peux y revenir.':
     'The ROM is never changed: its original memory is kept before your first change, and you can go back to it.',
   'Fiche d’une table › Gérer la table… › Réglages de cette table': 'Table details › Manage the table… › Settings for this table',
-  'Le vrai programme Stern (essai)': 'The real Stern program (trial)',
-  'À essayer sur quelques tables Stern : une copie joue avec le programme de la vraie machine.': 'To try on a few Stern tables: a copy plays with the real machine’s program.',
-  'Sur la fiche d’une table compatible, « Jouer avec le vrai programme Stern » installe UnSpike, puis te fait prendre la carte SD chez Stern.': 'On a compatible table’s page, “Play with the real Stern program” installs UnSpike, then has you get the SD card from Stern.',
+  'UnSpike : les Stern SPIKE 2 (essai)': 'UnSpike: Stern SPIKE 2 games (trial)',
+  'Avec UnSpike, ta table joue avec le programme et l’écran d’une Stern SPIKE 2.': 'With UnSpike, your table plays with the program and screen of a Stern SPIKE 2.',
+  'Sur la fiche d’une table compatible, « Jouer avec UnSpike (SPIKE 2) » installe UnSpike, puis te fait prendre la carte SD chez Stern.': 'On a compatible table’s page, “Play with UnSpike (SPIKE 2)” installs UnSpike, then has you get the SD card from Stern.',
   'Une copie de la table apparaît à côté de la tienne, qui ne change pas. C’est un essai : tout ne marche pas forcément en partie.': 'A copy of the table appears next to yours, which does not change. It is a trial: not everything may work in game.',
-  'Fiche d’une table compatible › Jouer avec le vrai programme Stern': 'Compatible table page › Play with the real Stern program',
+  'Fiche d’une table compatible › Jouer avec UnSpike (SPIKE 2)': 'Compatible table page › Play with UnSpike (SPIKE 2)',
 };

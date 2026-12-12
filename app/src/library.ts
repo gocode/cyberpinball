@@ -3200,11 +3200,11 @@ export function createLibrary(host: LibraryHost) {
         },
         runFromPhone: () => launch(),
       },
-      // Table gérée par UnSpike : la copie qui fait tourner le vrai programme Stern (unspike-menu.ts).
+      // Table gérée par UnSpike : la copie qui fait tourner le programme de la machine avec UnSpike (unspike-menu.ts).
       ...((): SheetAction[] => {
         const target = guest || table.emulator !== 'vpx' ? undefined : spikeOriginal(kept('script', () => cachedScript(table.file, host.dataDir))?.spikeMaps);
         return target
-          ? [{ label: t('Jouer avec le vrai programme Stern'), detail: spikeCopyOf(table, host.tables(), tablesDir()) ? t('Essai · la copie est dans la roue') : t('Essai · à côté de ta table, qui ne change pas'), icon: 'flipper', door: 'sheet.manage', run: () => spikeUi.open(table, target, () => openSheet(table)) }]
+          ? [{ label: t('Jouer avec UnSpike (SPIKE 2)'), detail: spikeCopyOf(table, host.tables(), tablesDir()) ? t('Essai · la copie est dans la roue') : t('Essai · à côté de ta table, qui ne change pas'), icon: 'flipper', door: 'sheet.manage', run: () => spikeUi.open(table, target, () => openSheet(table)) }]
           : [];
       })(),
       // Nouvelle version chez VPS (table-updates.ts) : mise en avant, pastille comprise.

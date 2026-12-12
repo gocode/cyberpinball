@@ -35,6 +35,7 @@ import {
   type TableEntry,
 } from '@cyberpinball/core';
 import type { RomRecordJob, RomRecordResult } from './enregistreur-rom';
+import { breathe, loopTask } from './event-loop-watch';
 import { pinmameDll } from './rom-music';
 import { cachedScript } from './vbs';
 
@@ -70,6 +71,10 @@ export class RomFirstBoot {
   private readonly timer: NodeJS.Timeout;
   private idleSince = Date.now();
   private scanned = false;
+  private scanning = false;
+  private disposed = false;
+  /** Change avec la collection : un parcours commencé avant ne vaut plus rien. */
+  private round = 0;
 
   constructor(private readonly opts: RomFirstBootOptions) {
     this.state = readRomBootState(opts.dataDir);
@@ -96,6 +101,7 @@ export class RomFirstBoot {
   /** La liste des tables a changé (une table installée) : relue au prochain repos. */
   tablesChanged(): void {
     this.scanned = false;
+    this.round++;
     this.idleSince = Date.now();
   }
 
@@ -106,6 +112,7 @@ export class RomFirstBoot {
   }
 
   dispose(): void {
+    this.disposed = true;
     clearInterval(this.timer);
     this.stop();
   }
@@ -164,7 +171,7 @@ export class RomFirstBoot {
       return;
     }
     if (this.current || Date.now() - this.idleSince < ROM_BOOT_IDLE_MS) return;
-    if (!this.scanned) this.scan();
+    if (!this.scanned) return void this.scan();
     const next = this.queue.shift();
     if (!next) return;
     // Faite entre-temps (une partie jouée, la mémoire posée) : rien à refaire.
@@ -172,17 +179,37 @@ export class RomFirstBoot {
     this.start(next, true);
   }
 
-  /** Tables à ROM sans mémoire, une fois par ROM et par dossier de PinMAME. */
-  private scan(): void {
-    this.scanned = true;
+  /**
+   * Tables à ROM sans mémoire, une fois par ROM et par dossier de PinMAME. Une table à la fois : un script
+   * jamais lu prend jusqu'à une seconde sur une borne, et la collection entière d'un bloc figeait l'écran.
+   * Une partie qui se prépare ou une collection qui change arrête tout ; le parcours reprend au prochain
+   * repos, les scripts déjà lus restant gardés.
+   */
+  private async scan(): Promise<void> {
+    if (this.scanning) return;
+    this.scanning = true;
+    const round = this.round;
     const seen = new Set<string>();
-    this.queue = [];
-    for (const table of this.opts.tables()) {
-      for (const need of this.needs(table)) {
-        if (seen.has(need.file.toLowerCase()) || !romBootWanted(this.state, need.rom)) continue;
-        seen.add(need.file.toLowerCase());
-        this.queue.push({ table, need });
+    const found: Job[] = [];
+    try {
+      for (const table of [...this.opts.tables()]) {
+        await breathe();
+        if (this.disposed || this.opts.busy() || round !== this.round) return;
+        const end = loopTask('ROM sans mémoire'); // i18n-ignore : journal
+        try {
+          for (const need of this.needs(table)) {
+            if (seen.has(need.file.toLowerCase()) || !romBootWanted(this.state, need.rom)) continue;
+            seen.add(need.file.toLowerCase());
+            found.push({ table, need });
+          }
+        } finally {
+          end();
+        }
       }
+      this.queue = found;
+      this.scanned = true;
+    } finally {
+      this.scanning = false;
     }
     if (this.queue.length) this.opts.log?.(`Mise en route des ROM : ${this.queue.length} sans mémoire (${this.queue.map((q) => q.need.rom).join(', ')}).`); // i18n-ignore : journal
   }
