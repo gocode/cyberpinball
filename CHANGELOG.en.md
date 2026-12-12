@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.74 · 2026-12-12
+
+- Extra screens: a screen you give no role to can now be left to Windows. The desktop, your windows and the taskbar stay there, even during a game. The wizard asks you whenever a screen is left without a role.
+- You can change the choice at any time, without redoing the wizard or restarting: System menu, My cabinet, Cabinet setup, Screens, "Screens without a role". If you choose nothing, these screens stay black, as before.
+
 ### 0.2.7-essai.73 · 2026-12-12
 
 - Diapason: choose the button for each lane, as in the other games. In its settings (Games section, “Controls”) or on the game's home screen (“Buttons”), choose a lane, then press the button that should play it. A button already in use is swapped, and the track shows the name of the button you chose.

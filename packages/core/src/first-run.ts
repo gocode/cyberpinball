@@ -63,7 +63,7 @@ export type WizardVpx =
  * Le lanceur et le tilt lisent le joystick (axes, balancier) : ils n'en sont pas. Ni « flip », où
  * l'écran vient d'être tourné dans Windows et attend sa confirmation.
  */
-export const JOYSTICK_RETURN_PHASES: readonly WizardPhase[] = ['buttonsChoice', 'assign', 'orient', 'size', 'arrange', 'sound', 'channels', 'summary'];
+export const JOYSTICK_RETURN_PHASES: readonly WizardPhase[] = ['buttonsChoice', 'assign', 'unused', 'orient', 'size', 'arrange', 'sound', 'channels', 'summary'];
 
 /**
  * Un bouton de joystick vient d'être pressé : ramène-t-il au relevé des boutons ? Oui quand aucun

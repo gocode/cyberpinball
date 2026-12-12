@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.74 · 2026-12-12
+
+- Écrans supplémentaires : un écran auquel tu ne donnes aucun rôle peut maintenant rester à Windows. Le bureau, tes fenêtres et la barre des tâches y restent, même pendant une partie. L'assistant te pose la question quand un écran reste sans rôle.
+- Le choix se change à tout moment, sans refaire l'assistant ni relancer : Menu système, Ma borne, Configuration de la borne, Écrans, « Écrans sans rôle ». Sans choix de ta part, ces écrans restent noirs, comme avant.
+
 ### 0.2.7-essai.73 · 2026-12-12
 
 - Diapason : choisis le bouton de chaque couloir, comme dans les autres jeux. Dans ses réglages (rubrique Jeux, « Commandes ») ou à l’accueil du jeu (« Boutons »), choisis un couloir puis appuie sur le bouton qui doit le jouer. Un bouton déjà pris s’échange, et la piste affiche le nom du bouton choisi.

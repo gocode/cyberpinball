@@ -21,11 +21,19 @@ import {
   renameConfiguration,
   restoreConfiguration,
   ROLES,
+  screensWithoutRole,
   setBrowserScreen,
+  setUnusedScreens,
   t,
   tn,
   trashConfiguration,
+  UNUSED_SCREENS,
+  unusedScreensDetail,
+  unusedScreensLabel,
+  unusedScreensOf,
+  unusedScreensSummary,
   updateCabinetSet,
+  describeDisplay,
   type CabinetConfiguration,
   type CabinetSet,
   type ConfigurationScore,
@@ -33,6 +41,7 @@ import {
   type Locations,
   type ObservedDisplay,
   type RoleId,
+  type UnusedScreens,
 } from '@cyberpinball/core';
 import type { Action, Built, Row, SystemItem } from './library';
 
@@ -47,6 +56,8 @@ export interface ConfigurationsHost {
   };
   /** Relance le menu (nouvelle configuration active), ou l'assistant pour une nouvelle configuration. */
   relaunch(newConfiguration?: boolean): void;
+  /** Le sort des écrans sans rôle a changé : leur fond noir se pose ou se retire, sans relance (screen-guard.ts). */
+  unusedScreensChanged(): void;
 }
 
 const lead = () => t('Chaque configuration a ses écrans, ses rôles, son son, ses boutons et son VPinballX.ini ; les tables, les ROM et les médias sont communs.');
@@ -54,6 +65,8 @@ const lead = () => t('Chaque configuration a ses écrans, ses rôles, son son, s
 const quoted = (name: string) => t('« {name} »', { name });
 /** Icône de chaque choix de l'écran du navigateur intégré : deux actions d'un écran n'ont jamais la même. */
 const SCREEN_ICONS: Record<RoleId | 'auto', IconName> = { auto: 'auto', playfield: 'playfield', backglass: 'image', dmd: 'dmd', topper: 'bulb' };
+
+const UNUSED_ICONS: Record<UnusedScreens, IconName> = { black: 'moon', windows: 'desktop' };
 
 export function createConfigurationsMenu(host: ConfigurationsHost) {
   const set = () => loadCabinetSet(host.loc.dataDir)!;
@@ -341,7 +354,65 @@ export function createConfigurationsMenu(host: ConfigurationsHost) {
     host.library.openCustom(build, at);
   }
 
-  return { systemItem, openChooser, openManager, openBrowserScreen };
+  /** Entrée « Écrans sans rôle » de Configuration de la borne > Écrans ; absente sans configuration. */
+  function unusedScreensItem(back: () => void): SystemItem | undefined {
+    const s = loadCabinetSet(host.loc.dataDir);
+    const c = s && active(s);
+    if (!c) return undefined;
+    const observed = host.displays();
+    return {
+      label: t('Écrans sans rôle'),
+      detail: unusedScreensSummary(c, observed),
+      icon: 'monitor',
+      ...(screensWithoutRole(c, observed).length ? {} : { tone: 'quiet' as const }),
+      run: () => openUnusedScreens(back),
+    };
+  }
+
+  /**
+   * Écrans sans rôle de la configuration active : noirs, ou laissés à Windows (demande de joueurs sur
+   * PC, 12/12/2026). Le choix vaut aussitôt, et pour les écrans branchés plus tard.
+   */
+  function openUnusedScreens(back: () => void): void {
+    const build = (): Built => {
+      const c = active(set());
+      if (!c) return { heading: t('Configuration introuvable'), sections: [], actions: [{ label: t('Retour'), run: back }], back };
+      const current = unusedScreensOf(c);
+      const free = screensWithoutRole(c, host.displays());
+      const actions: Action[] = UNUSED_SCREENS.map((choice) => ({
+        label: unusedScreensLabel(choice),
+        detail: unusedScreensDetail(choice),
+        icon: UNUSED_ICONS[choice],
+        tone: choice === current ? 'ok' : undefined,
+        run: () => {
+          updateCabinetSet(host.loc.dataDir, (x) => setUnusedScreens(x, c.id, choice));
+          host.unusedScreensChanged();
+          back();
+        },
+      }));
+      actions.push({ label: t('Retour'), icon: 'back', run: back });
+      return {
+        heading: t('Écrans sans rôle'),
+        icon: 'monitor',
+        subheading: t('Configuration {name}', { name: quoted(c.name) }),
+        lead: t('Un écran sans rôle ne montre ni le playfield, ni le backglass, ni le DMD, ni le topper. Choisis ce qu’il devient quand Cyber Pinball est ouvert. Le choix vaut aussi pour un écran branché plus tard.'),
+        sections: [
+          {
+            title: t('Écrans concernés'),
+            rows: free.length
+              ? free.map((d): Row => ({ text: describeDisplay(d), icon: 'monitor', badges: [unusedScreensLabel(current)] }))
+              : [{ text: t('Aucun pour l’instant : tous les écrans branchés ont un rôle'), tone: 'quiet' }],
+          },
+        ],
+        actions,
+        back,
+      };
+    };
+    const c = active(set());
+    host.library.openCustom(build, c ? UNUSED_SCREENS.indexOf(unusedScreensOf(c)) : 0);
+  }
+
+  return { systemItem, openChooser, openManager, openBrowserScreen, unusedScreensItem };
 }
 
 /** Une ligne par écran de la configuration : rôles, et s'il est branché. */

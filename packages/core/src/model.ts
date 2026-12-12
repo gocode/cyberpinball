@@ -242,6 +242,11 @@ export interface Cabinet {
    */
   browserScreen?: RoleId;
   /**
+   * What becomes of the connected screens that have no role (free-screens.ts): 'windows' leaves
+   * them to Windows, with neither black cover nor hidden taskbar. Absent: black, as before.
+   */
+  unusedScreens?: 'windows';
+  /**
    * Real DMDs (system menu > Ma borne > DMD et LED > DMD réel, dmd.ts): each model automatic, forced or
    * off, and the ZeDMD over wifi. Absent: all automatic, from the USB identifiers.
    */

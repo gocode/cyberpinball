@@ -84,6 +84,7 @@ export * from './layout';
 export * from './displaygeometry';
 export * from './screen-placeholder';
 export * from './browser-screen';
+export * from './free-screens';
 export * from './vps';
 export * from './audio';
 export * from './audio-setups';

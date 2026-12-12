@@ -16,6 +16,7 @@ import { t } from './i18n';
 import type { IconName } from './icons';
 import { EDGE_LABELS } from './layout';
 import { dmdKindLabel } from './dmdscreen';
+import { unusedScreensLabel, unusedScreensOf } from './free-screens';
 import { ROLES, type Cabinet, type RoleId } from './model';
 import { analogLines, isAnalogKey, isNudgeAxisKey } from './plunger';
 import { isTiltKey, tiltLines } from './tilt';
@@ -26,7 +27,7 @@ import { VPX_LAYOUT_KEYS } from './vpx';
  * « buttonsChoice » : premier écran d'une borne sans boutons enregistrés, « Vos boutons sont-ils
  * déjà les bons ? » ; ses appuis choisissent, aucun n'est relevé.
  */
-export const WIZARD_PHASES = ['buttonsChoice', 'buttons', 'buttonsSummary', 'advanced', 'advancedSummary', 'navigation', 'navigationSummary', 'buttonTest', 'plunger', 'tilt', 'assign', 'orient', 'flip', 'size', 'arrange', 'setups', 'sound', 'channels', 'summary', 'done'] as const;
+export const WIZARD_PHASES = ['buttonsChoice', 'buttons', 'buttonsSummary', 'advanced', 'advancedSummary', 'navigation', 'navigationSummary', 'buttonTest', 'plunger', 'tilt', 'assign', 'unused', 'orient', 'flip', 'size', 'arrange', 'setups', 'sound', 'channels', 'summary', 'done'] as const;
 export type WizardPhase = (typeof WIZARD_PHASES)[number];
 
 /**
@@ -45,7 +46,7 @@ export const CAPTURE_PHASES: readonly WizardPhase[] = ['buttons', 'buttonsSummar
 export type WizardStepId = 'boutons' | 'interface' | 'essai' | 'lanceur' | 'tilt' | 'ecrans' | 'playfield' | 'disposition' | 'son';
 
 /** Champs du modèle de borne qu'une étape peut décider. */
-export type CabinetField = 'buttons' | 'navigation' | 'buttonNames' | 'analog' | 'tilt' | 'screens' | 'roles' | 'zones' | 'dmdKind' | 'playfield' | 'audio';
+export type CabinetField = 'buttons' | 'navigation' | 'buttonNames' | 'analog' | 'tilt' | 'screens' | 'roles' | 'zones' | 'dmdKind' | 'unusedScreens' | 'playfield' | 'audio';
 
 export interface WizardStep {
   id: WizardStepId;
@@ -185,8 +186,9 @@ export const WIZARD_STEPS: readonly WizardStep[] = [
     get saved() { return t('Écrans enregistrés'); },
     // Le bord des flippers et la diagonale ne sont redemandés que si le playfield change d'écran ;
     // même écran de taille inconnue, la diagonale seule.
-    phases: ['assign', 'arrange', 'orient', 'flip', 'size', 'summary'],
-    fields: ['screens', 'roles', 'zones', 'dmdKind'],
+    // « unused » : que faire des écrans restés sans rôle, seulement s'il y en a.
+    phases: ['assign', 'unused', 'arrange', 'orient', 'flip', 'size', 'summary'],
+    fields: ['screens', 'roles', 'zones', 'dmdKind', 'unusedScreens'],
     owns: isLayoutKey,
     required: true,
     get why() { return t('Il faut au moins l’écran du playfield : c’est là que VPX affiche la table.'); },
@@ -351,6 +353,9 @@ export function cabinetChanges(before: Cabinet | undefined, after: Partial<Cabin
   }
   if ('dmdKind' in after && after.roles?.dmd && before?.dmdKind !== after.dmdKind && after.dmdKind) {
     lines.push(t('Écran du DMD : {kind}', { kind: dmdKindLabel(after.dmdKind) }));
+  }
+  if ('unusedScreens' in after && unusedScreensOf(before) !== unusedScreensOf(after)) {
+    lines.push(t('Écrans sans rôle : {choice}', { choice: unusedScreensLabel(unusedScreensOf(after)) }));
   }
   if (after.playfield) {
     if (before?.playfield?.flipperEdge !== after.playfield.flipperEdge) lines.push(t('Flippers {edge} de l’image', { edge: EDGE_LABELS[after.playfield.flipperEdge] }));

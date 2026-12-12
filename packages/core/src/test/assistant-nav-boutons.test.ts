@@ -126,3 +126,12 @@ test('assistant : au récapitulatif, Précédent et Suivant choisissent un bouto
   // Le curseur boucle : Précédent puis Suivant ramène sur Enregistrer.
   assert.equal(play([...summary, PREVIOUS, NEXT, CONFIRM], only), 'aucune', 'Précédent puis Suivant : enregistrer');
 });
+
+test('assistant : un écran resté sans rôle, la question « Noir » ou « Laisser à Windows », aux quatre boutons aussi', { skip, timeout: 290_000 }, () => {
+  // Playfield et fronton gardés, ni DMD ni topper (dernier choix : aucun écran) : deux écrans restent libres.
+  const free = [CONFIRM, CONFIRM, CONFIRM, PREVIOUS, CONFIRM, PREVIOUS, CONFIRM];
+  assert.equal(play(free), 'unused', 'la question se pose');
+  assert.equal(play([...free, NEXT, CONFIRM]), 'orient', 'la réponse validée : l’étape suivante');
+  assert.equal(play([...free, CONFIRM, BACK]), 'unused', 'Retour : de l’orientation à la question');
+  assert.equal(play([...free, BACK]), 'assign', 'Retour : de la question au dernier rôle d’écran');
+});

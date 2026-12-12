@@ -152,6 +152,12 @@ import {
   formatList,
   t,
   tn,
+  UNUSED_SCREENS,
+  type UnusedScreens,
+  unusedScreensDetail,
+  unusedScreensLabel,
+  unusedScreensLine,
+  unusedScreensOf,
   joystickReturnsToButtons,
   JOYSTICK_RETURN_PHASES,
   menuWaitsForVpx,
@@ -294,6 +300,10 @@ interface Wizard {
   layoutAsked?: boolean;
   /** Rôles auxquels on a répondu « aucun écran » dans cette session. */
   unassigned: Set<RoleId>;
+  /** Écrans restés sans rôle : noirs, ou laissés à Windows. Celui du modèle tant que la question n'a pas été posée. */
+  unused: UnusedScreens;
+  /** Réponse cerclée à cette question : indice dans UNUSED_SCREENS ; absent, la réponse en vigueur. */
+  unusedAt?: number;
   /**
    * FullDMD ou DMD seul, répondu à l'étape des rôles (ou enregistré), pour l'écran dont c'est
    * l'empreinte : gardé quelle que soit la zone que l'éditeur donne ensuite au DMD sur cet
@@ -1004,6 +1014,12 @@ function handleKey(input: Input): boolean {
     return true;
   }
 
+  if (wizard.phase === 'unused') {
+    const handled = handleUnusedKey(is);
+    if (handled) broadcast();
+    return handled;
+  }
+
   const role = ROLES[wizard.roleIndex]!;
   const options = roleOptions();
   wizard.notice = undefined;
@@ -1220,6 +1236,7 @@ function draftCabinet(): Partial<Cabinet> {
     // Réponse FullDMD ou DMD seul déjà donnée à l'étape des rôles.
     if (wizard.assignments.dmd !== undefined && wizard.dmdKind) draft.dmdKind = wizardDmdKind(roles, zones);
   }
+  draft.unusedScreens = wizard.unused === 'windows' ? wizard.unused : undefined;
   if (wizard.layoutAsked && playfieldDisplay()) draft.playfield = playfieldLayout();
   if (wizard.sound) draft.audio = buildAudio();
   return draft;
@@ -1361,7 +1378,7 @@ type WizardAction = { type: 'button'; index: number } | { type: 'buttons'; actio
  * relevé des boutons ni son premier écran, où un appui est relevé ou choisit à son relâchement, ni
  * la disposition, qui a son propre panneau cliquable.
  */
-const CONTROL_PHASES: readonly Phase[] = ['plunger', 'tilt', 'assign', 'orient', 'flip', 'size', 'setups', 'sound', 'channels', 'summary', 'done'];
+const CONTROL_PHASES: readonly Phase[] = ['plunger', 'tilt', 'assign', 'unused', 'orient', 'flip', 'size', 'setups', 'sound', 'channels', 'summary', 'done'];
 
 /** Clic sur une commande de l'étape : l'appui puis le relâchement du bouton de ce rôle. */
 function pressControl(role: unknown): void {
@@ -1818,6 +1835,12 @@ function handleWizardAction(action: WizardAction): void {
   if ((wizard.phase === 'sound' || wizard.phase === 'channels') && action.type === 'button') {
     const answer = soundQuestion()?.answers[action.index];
     if (answer && !busy) answerSound(answer.role);
+    broadcast();
+    return;
+  }
+  // Écrans sans rôle : de même.
+  if (wizard.phase === 'unused' && action.type === 'button') {
+    answerUnused(action.index);
     broadcast();
     return;
   }
@@ -2803,10 +2826,8 @@ function handleLayoutKey(is: (group: string[]) => boolean): boolean {
       if (isOnly('playfield')) askQuit();
       else if (only) goBack();
       else {
-        // Assistant complet : le dernier rôle d'écran répondu.
-        wizard.phase = 'assign';
-        wizard.roleIndex = ROLES.length;
-        goBack();
+        // Assistant complet : les écrans sans rôle, ou le dernier rôle d'écran répondu.
+        backToRoles();
       }
     } else return false;
     return true;
@@ -2991,15 +3012,59 @@ function nextRole(): void {
     return roleOptions().length > 0;
   });
   if (wizard.roleIndex >= ROLES.length) {
-    // Écrans et rôles seuls : la disposition reste « Placer librement… » ou son entrée du menu.
-    if (isOnly('ecrans')) {
-      wizard.roleIndex = ROLES.length;
-      wizard.phase = 'summary';
-    } else if (only) startArrangeStep();
-    else startLayout();
+    // Un écran reste sans rôle : noir, ou laissé à Windows (PC avec des écrans supplémentaires, 12/12/2026).
+    if (freeDisplays().length) startUnused();
+    else afterRoles();
     return;
   }
   wizard.option = defaultOption();
+}
+
+/** Tous les rôles ont leur réponse, et les écrans qui restent la leur : la suite. */
+function afterRoles(): void {
+  // Écrans et rôles seuls : la disposition reste « Placer librement… » ou son entrée du menu.
+  if (isOnly('ecrans')) {
+    wizard.roleIndex = ROLES.length;
+    wizard.phase = 'summary';
+  } else if (only) startArrangeStep();
+  else startLayout();
+}
+
+function startUnused(): void {
+  wizard.phase = 'unused';
+  wizard.unusedAt = undefined;
+  wizard.notice = undefined;
+}
+
+/** Retour depuis l'étape qui suit les rôles : la question des écrans sans rôle si elle a été posée, sinon le dernier rôle. */
+function backToRoles(): void {
+  if (freeDisplays().length) return startUnused();
+  wizard.roleIndex = ROLES.length;
+  goBack();
+}
+
+/** Réponse cerclée : celle que les flippers ont choisie, sinon celle en vigueur. */
+const unusedIndex = (): number => wizard.unusedAt ?? UNUSED_SCREENS.indexOf(wizard.unused);
+
+function answerUnused(index: number): void {
+  const choice = UNUSED_SCREENS[index];
+  if (!choice) return;
+  wizard.unused = choice;
+  wizard.unusedAt = undefined;
+  afterRoles();
+}
+
+/** Flippers : la surbrillance ; Start : la réponse ; Exit ou Retour arrière : le dernier rôle. */
+function handleUnusedKey(is: (group: string[]) => boolean): boolean {
+  const count = UNUSED_SCREENS.length;
+  if (is(KEYS.previous)) wizard.unusedAt = (unusedIndex() - 1 + count) % count;
+  else if (is(KEYS.next)) wizard.unusedAt = (unusedIndex() + 1) % count;
+  else if (is(KEYS.confirm)) answerUnused(unusedIndex());
+  else if (is(KEYS.exit) || is(KEYS.back)) {
+    wizard.roleIndex = ROLES.length;
+    goBack();
+  } else return false;
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -3554,10 +3619,7 @@ function backFromSummary(): void {
     wizard.phase = 'size';
     return;
   }
-  if (isOnly('ecrans')) {
-    wizard.roleIndex = ROLES.length;
-    return goBack();
-  }
+  if (isOnly('ecrans')) return backToRoles();
   if (!only) return startTilt(true);
   const sound = wizard.sound;
   if (!sound) return askQuit();
@@ -3861,6 +3923,7 @@ function restart(): void {
     assignments: {},
     zones: {},
     unassigned: new Set(),
+    unused: unusedScreensOf(previous),
     // Après une rotation dans cette session, le bord choisi reste celui de l'image actuelle.
     flipperEdge: wizard?.flipperEdge ?? previousEdge() ?? 'bottom',
     diagonal: DIAGONAL.fallback,
@@ -4036,6 +4099,7 @@ function buildCabinet(): Cabinet {
     roles,
     ...(zones && { zones }),
     ...(dmdKind && { dmdKind }),
+    ...(wizard.unused === 'windows' && { unusedScreens: wizard.unused }),
     playfield: playfieldLayout(),
     ...(audioModel && { audio: audioModel }),
     ...(wizard.buttons && { buttons: wizard.buttons }),
@@ -4236,11 +4300,8 @@ function afterArrange(outcome: ArrangeOutcome): void {
     if (arrangeOnly) askQuit();
     else {
       wizard.arrange = undefined;
-      if (only) {
-        wizard.phase = 'assign';
-        wizard.roleIndex = ROLES.length;
-        goBack();
-      } else wizard.phase = 'size'; // assistant complet : l'orientation, juste avant
+      if (only) backToRoles();
+      else wizard.phase = 'size'; // assistant complet : l'orientation, juste avant
     }
   }
 }
@@ -4423,7 +4484,7 @@ function viewForPhase(index: number) {
     // Pinscape seul ne peut pas l'effacer d'un appui.
     notice: continueAfterVpx ? vpxNotice() : (joystickOffer() ?? wizard.notice ?? vpxNotice()),
     // Dès que le bord des flippers est connu, le playfield s'affiche droit pour le joueur.
-    rotation: assignedRole === 'playfield' && wizard.phase !== 'assign' ? edgeRotation(wizard.flipperEdge) : 0,
+    rotation: assignedRole === 'playfield' && wizard.phase !== 'assign' && wizard.phase !== 'unused' ? edgeRotation(wizard.flipperEdge) : 0,
   };
 
   // Sortie sans enregistrer : l'écran de sortie couvre tout, l'étape n'a plus rien à montrer
@@ -4615,6 +4676,8 @@ function viewForPhase(index: number) {
     };
   }
 
+  if (wizard.phase === 'unused') return unusedView(index, base, assignedRole);
+
   const preview = only ? stepCabinet(previous!, stepBuilt(), only, isOnly('ecrans') && wizard.layoutAsked ? ['playfield'] : []) : buildCabinet();
   // Étape seule : seulement ses clés, comme à l'enregistrement.
   const plan = wizard.phase === 'summary' ? planVpxSync(preview, displays, readTextIfExists(preview.vpx.iniPath), profile, { audio, frontRearSound: vpxFrontRearSound(), ...(only && { overwriteManual: only.owns, only: only.owns }) }) : undefined;
@@ -4631,6 +4694,8 @@ function viewForPhase(index: number) {
         : t(', zone {width} × {height} en {x}, {y}', { width: rect.width, height: rect.height, x: rect.x, y: rect.y });
     return t('{role} : écran {n}, {screen}{part}', { role: name, n: i + 1, screen: describeDisplay(displays[i]!), part });
   });
+  const unused = freeDisplays().length;
+  if (unused && (!only || isOnly('ecrans'))) rolesLines.push(unusedScreensLine(wizard.unused, unused));
   const playfield = playfieldDisplay();
   const playfieldLines = playfield
     ? [
@@ -4756,6 +4821,33 @@ const SOUND_HINT = () => t('{previous} / {next} : choisir · {confirm} : valider
  * Étapes « Son » et « Canaux » : la question s'affiche sur le playfield, que le
  * joueur regarde ; l'écran dont la sortie est le haut-parleur s'allume aussi.
  */
+/** Écrans restés sans rôle : la question sur l'écran du playfield, celui que le joueur regarde ; les écrans concernés s'annoncent. */
+function unusedView(index: number, base: Record<string, unknown>, assignedRole: RoleId | undefined) {
+  const free = freeDisplays();
+  const at = unusedIndex();
+  const choice = UNUSED_SCREENS[at]!;
+  if (assignedRole !== 'playfield') {
+    return free.includes(index)
+      ? { ...base, highlight: true, prompt: t('Écran sans rôle'), step: unusedScreensLabel(choice) }
+      : { ...base, highlight: false, prompt: '', step: t('Réglage des écrans sans rôle en cours') };
+  }
+  return {
+    ...base,
+    highlight: true,
+    name: '',
+    details: '',
+    prompt: tn(free.length, 'Que faire de l’écran {screens} ?', 'Que faire des écrans {screens} ?', { screens: formatList(free.map((i) => String(i + 1))) }),
+    // Ce que fait la réponse cerclée, sous la question.
+    step: unusedScreensDetail(choice),
+    hint: t('{previous} / {next} : choisir · {confirm} : valider · {exit} : revenir', navNames()),
+    buttons: UNUSED_SCREENS.map((c, i) => ({ label: unusedScreensLabel(c), key: '', state: 'answer', selected: i === at, act: { type: 'button', index: i } })),
+    actions: controls([
+      { role: 'back', label: t('Revenir') },
+      { role: 'confirm', label: t('Valider'), primary: true },
+    ]),
+  };
+}
+
 function soundView(index: number, base: { notice?: string } & Record<string, unknown>, assignedRole: RoleId | undefined) {
   const sound = wizard.sound!;
   const card = wizard.phase === 'channels' ? sound.stereoCard : undefined;

@@ -4,7 +4,7 @@
 const $ = (id) => document.getElementById(id);
 
 // Étapes où un seul écran porte la question, les autres restent en retrait.
-const STEP_PHASES = ['buttonsChoice', 'buttons', 'buttonsSummary', 'advanced', 'advancedSummary', 'navigation', 'navigationSummary', 'buttonTest', 'plunger', 'tilt', 'assign', 'orient', 'flip', 'size', 'arrange', 'setups', 'sound', 'channels', 'gate'];
+const STEP_PHASES = ['buttonsChoice', 'buttons', 'buttonsSummary', 'advanced', 'advancedSummary', 'navigation', 'navigationSummary', 'buttonTest', 'plunger', 'tilt', 'assign', 'unused', 'orient', 'flip', 'size', 'arrange', 'setups', 'sound', 'channels', 'gate'];
 
 function text(id, value) {
   $(id).textContent = value ?? '';
@@ -587,6 +587,8 @@ function render(state) {
   renderPlumb(state);
   root.classList.toggle('orient', ['orient', 'flip'].includes(state.phase) && state.highlight);
   root.classList.toggle('sound', ['setups', 'sound', 'channels'].includes(state.phase) && state.highlight);
+  // Écrans sans rôle : la même liste de réponses que l'étape « Son », sur l'écran qui pose la question.
+  root.classList.toggle('answers', state.phase === 'unused' && Boolean(state.buttons));
   for (const angle of [90, 180, 270]) root.classList.toggle(`rot-${angle}`, state.rotation === angle);
 
   text('number', state.number);

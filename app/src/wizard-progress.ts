@@ -15,7 +15,7 @@ const STEPS: readonly ProgressStep[] = [
   // Ordre voulu (30/11/2026) : de quoi naviguer d'abord (boutons de l'interface), puis l'affectation des
   // écrans, l'orientation du playfield, la disposition, le son, les boutons du jeu, et le reste.
   { label: () => t('Boutons de l’interface'), phases: ['buttonsChoice', 'navigation', 'navigationSummary'] },
-  { label: () => t('Écrans'), phases: ['assign'] },
+  { label: () => t('Écrans'), phases: ['assign', 'unused'] },
   { label: () => t('Orientation'), phases: ['orient', 'flip', 'size'] },
   { label: () => t('Disposition'), phases: ['arrange'] },
   { label: () => t('Son'), phases: ['setups', 'sound', 'channels'] },
