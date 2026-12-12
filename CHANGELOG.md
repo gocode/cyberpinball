@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.60 · 2026-12-12
+
+- Console d'administration, onglet Statistiques : les bandeaux orange (erreurs de lecture, chiffres incohérents, quota D1, couverture) laissent la place à un petit bouton triangle "N avertissements" dans la barre du haut ; un clic ouvre une fenêtre avec le détail.
+
 ### 0.2.7-essai.59 · 2026-12-12
 
 - Le navigateur intégré (« Récupérer ») qui reste tout noir se répare seul : quand le relevé de peinture trouve la fenêtre noire (compositeur arrêté, bandeau noir ou bureau noir, jamais une simple page sombre), la fenêtre essaie l'une après l'autre d'autres présentations (fenêtre posée sur l'écran sans plein écran, puis sans premier plan absolu, puis fenêtre recréée), remesure après chacune et retient celle qui rend l'image pour les ouvertures suivantes.
