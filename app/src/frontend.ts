@@ -404,6 +404,8 @@ import {
   pinballFxBackglassFile,
   dmdHiddenFor,
   type PinballFxInstall,
+  usageTypeOfTable,
+  usageVpxVersion,
 } from '@cyberpinball/core';
 import { bringToFront, foregroundWindow, keysDown, listWindows, moveWindow, probeDisplayLinks, processIdsByName, runningProcessNames, setWindowBounds, stripWindowFrame, visibleWindowsOf, type WindowInfo } from '@cyberpinball/win-displays';
 import { applyFuturePinballScreens, describeFuturePinballScreenChanges } from './futurepinball-screens';
@@ -5427,6 +5429,8 @@ const gamesMenu = createGamesMenu({
   silence: () => {
     if (jukeboxPlayer.active()) jukeboxPlayer.close();
   },
+  // Statistiques anonymes : une partie d'un jeu de la rubrique compte (type et durée, sans nom : un programme ajouté porte le nom de son fichier).
+  played: (game) => usage.game({ table: '', seconds: game.seconds, crashed: game.crashed, type: game.type }, player.profile().id),
   // Diapason, le jeu de rythme livré : il ouvre ses propres fenêtres et dit quand il se ferme.
   builtin: (module) => (module === 'rythme' ? { open: (closed) => rhythmGame.open(closed), close: () => rhythmGame.close() } : undefined),
   downloads: library.downloads.manager,
@@ -7731,6 +7735,9 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   setTimeout(() => playing || recoverScreens('return'), SCREENS_SETTLE_MS);
   cabinetVolume?.remindIfMuted();
   for (const notice of result.notices) console.log(`${zenName} (${table.id}) : ${notice}`);
+  // Statistiques anonymes : une partie de Pinball FX, FX3, Midnight ou Future Pinball compte comme une partie de VPX (même règle des 30 s),
+  // avec son type de jeu ; elle n'était pas comptée avant le 12/12/2026.
+  if (!autoStopAfterMs) usage.game({ table: table.title, seconds: result.seconds, crashed: result.failure === 'crash', type: usageTypeOfTable(table.emulator) }, player.profile().id);
 
   if (stoppedLoading) {
     state = { ...state, phase: 'menu' };
@@ -8576,7 +8583,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   vrFront.vrGameStop = undefined;
   // Une partie réussie efface les pièces d'un échec précédent, qui ne partent plus dans un rapport (launch-evidence.ts).
   if (result.ok) rememberLaunch(result, table.title);
-  if (!autoStopAfterMs) usage.game({ table: table.title, seconds: result.seconds, crashed: result.failure === 'crash', vr: playedVr }, player.profile().id);
+  if (!autoStopAfterMs) usage.game({ table: table.title, seconds: result.seconds, crashed: result.failure === 'crash', vr: playedVr, type: usageTypeOfTable(table.emulator), ...(table.emulator === 'vpx' && { vpx: usageVpxVersion(install?.version) }) }, player.profile().id);
   const room = vrFront.endGameRoom({ ...result, stopAsked: gameStopAsked });
   // Ce que VPX a changé dans la copie de l'INI de la table pendant la partie, reporté dans l'INI de la table.
   if (vrGame?.tableIni) {

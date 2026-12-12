@@ -117,7 +117,7 @@ test('un envoi du cœur est accepté et rangé sans identifiant, le pays vient d
   assert.equal(lots[0]!.nw, 1);
   assert.equal(lots[0]!.wk, 1);
   // Aucune colonne ne peut identifier une borne ; ni l'adresse IP ni les empreintes de profils ne sont rangées.
-  assert.deepEqual(Object.keys(lots[0]!).sort(), ['c', 'co', 'country', 'day', 'fn', 'g', 'hw', 'id', 'mn', 'nw', 'pl', 's', 'sc', 'tb', 'u', 'ver', 'wk']);
+  assert.deepEqual(Object.keys(lots[0]!).sort(), ['c', 'co', 'country', 'day', 'fn', 'g', 'gt', 'hw', 'id', 'mn', 'nw', 'pl', 's', 'sc', 'tb', 'u', 'ver', 'vx', 'wk']);
   const dump = JSON.stringify(lots);
   assert.ok(!dump.includes('203.0.113.77'));
   assert.ok(!dump.includes('aaaaaaaa') && !dump.includes('bbbbbbbb'));
@@ -138,7 +138,7 @@ test('options coupées : le socle est rangé, les colonnes d’options restent v
   assert.equal(row.g, 1);
   assert.equal(row.s, 1);
   assert.equal(row.ver, '0.2.7', 'la version est dans le socle');
-  for (const col of ['u', 'c', 'tb', 'hw', 'fn']) assert.equal(row[col], null, col);
+  for (const col of ['u', 'c', 'tb', 'gt', 'vx', 'hw', 'fn']) assert.equal(row[col], null, col);
 });
 
 test('un envoi invalide est refusé et n’écrit rien', async () => {
@@ -229,7 +229,7 @@ test('le tableau de bord exige la signature d’administration', async () => {
   assert.equal(board.tables[0]!.parties, 2);
   assert.deepEqual(board.fonctions.map((f) => f.nom).sort(), ['jukebox', 'vr']);
   assert.equal(board.materiel.gpu[0]!.valeur, 'Carte Exemple 3000');
-  assert.deepEqual(board.couverture, { lots: 1, tables: 1, technique: 1, materiel: 1, materielPlus: 1, fonctions: 1 });
+  assert.deepEqual(board.couverture, { lots: 1, tables: 1, types: 1, technique: 1, materiel: 1, materielPlus: 1, fonctions: 1 });
   // Période mal formée ou trop longue : refusée.
   assert.equal((await s.adminGet('/api/admin/statistiques?from=hier&to=2026-12-10')).status, 400);
   assert.equal((await s.adminGet('/api/admin/statistiques?from=2020-01-01&to=2026-12-10')).status, 400);

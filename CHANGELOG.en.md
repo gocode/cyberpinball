@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.66 · 2026-12-12
+
+- The anonymous statistics are more complete.
+
 ### 0.2.7-essai.65 · 2026-12-12
 
 - A profile for everyone on the cabinet: each player keeps their own scores, favourites and level. Add an adult or a child in System menu > Community > Cabinet profiles, and "Who's playing?" shows at startup.
