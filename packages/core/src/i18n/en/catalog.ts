@@ -212,6 +212,10 @@ export const messages: Record<string, string> = {
   'Connexion à {site} ouverte sur l’écran « {screen} » : ferme la fenêtre une fois connecté, l’état se met à jour.':
     '{site} sign-in opened on the “{screen}” screen: close the window once signed in, the status updates.',
   'Comptes des sites': 'Site accounts',
+  'Affichage compatible': 'Compatible display',
+  'Activé : la fenêtre « Récupérer » se pose sur l’écran, sans plein écran ni premier plan absolu': 'On: the “Get” window sits on the screen, without full screen or always-on-top',
+  'Désactivé ; un autre affichage a été retenu après un écran noir': 'Off; another display mode was kept after a black screen',
+  'Désactivé : plein écran au premier plan, d’autres affichages essayés seuls si l’écran reste noir': 'Off: full screen in front, other display modes tried automatically if the screen stays black',
   // packages/core/src/adblock.ts
   'Bloquer les publicités : non': 'Block ads: off',
   'Bloquer les publicités : oui': 'Block ads: on',

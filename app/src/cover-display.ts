@@ -30,18 +30,20 @@ const OFFSCREEN = offscreenMode(process.env);
  * Hors écran (essai sans opérateur, app/src/offscreen.ts), ni plein écran ni reprise :
  * la fenêtre prend seulement la taille de son écran, réel ou simulé, pivotement compris.
  */
-export function coverDisplay(win: BrowserWindow, bounds: Rectangle): void {
+export function coverDisplay(win: BrowserWindow, bounds: Rectangle, windowed = false): void {
   if (win.isDestroyed()) return;
   if (OFFSCREEN) {
     win.setBounds(bounds);
     return;
   }
+  if (windowed) snug.add(win);
+  else snug.delete(win);
   if (!covered.has(win)) {
     tracked.add(win);
     win.once('closed', () => tracked.delete(win));
     const recover = () => {
       const wanted = covered.get(win);
-      if (wanted && !win.isDestroyed() && coverProblem(stateOf(win), wanted)) cover(win, wanted);
+      if (wanted && !win.isDestroyed() && coverProblem(stateOf(win), wanted, snug.has(win))) cover(win, wanted);
     };
     // Suivi par les événements : le module est chargé sans electron par les tests du cœur.
     win.on('show', () => {
@@ -123,7 +125,7 @@ export function recoverCovered(present: (bounds: Rectangle) => boolean, only: (w
   for (const win of tracked) {
     const wanted = covered.get(win);
     if (!wanted || win.isDestroyed() || !displayed.has(win) || !only(win) || !present(wanted)) continue;
-    const problem = coverProblem(stateOf(win), wanted);
+    const problem = coverProblem(stateOf(win), wanted, snug.has(win));
     if (!problem) continue;
     cover(win, wanted);
     moved.push(`« ${win.getTitle()} » (${problem})`); // i18n-ignore : constat pour la console
@@ -135,6 +137,12 @@ const displayed = new WeakSet<BrowserWindow>();
 
 function cover(win: BrowserWindow, bounds: Rectangle): void {
   if (win.isFullScreen()) win.setFullScreen(false);
+  if (snug.has(win)) {
+    win.setBounds(snugRect(bounds));
+    const problem = coverProblem(stateOf(win), bounds, true);
+    if (problem) console.warn(`Fenêtre « ${win.getTitle()} » : ne couvre pas son écran (${problem}).`); // i18n-ignore : journal
+    return;
+  }
   win.setBounds(bounds);
   // Pas encore affichée : le plein écran viendra à son apparition (événement show ou restore).
   if (!displayed.has(win)) return;
@@ -143,13 +151,44 @@ function cover(win: BrowserWindow, bounds: Rectangle): void {
   if (problem) console.warn(`Fenêtre « ${win.getTitle()} » : ne couvre pas son écran (${problem}).`);
 }
 
+/**
+ * Fenêtres posées sur leur écran sans plein écran (affichage compatible du navigateur intégré, acquire-window.ts) :
+ * Windows ne les présente pas en plein écran direct, que certains pilotes graphiques affichent noir.
+ */
+const snug = new WeakSet<BrowserWindow>();
+
+/** L'écran moins une ligne de pixels en bas : assez pour que Windows ne tienne plus la fenêtre pour un plein écran. */
+export function snugRect(bounds: Rectangle): Rectangle {
+  return { ...bounds, height: Math.max(1, bounds.height - 1) };
+}
+
+/**
+ * Passe une fenêtre déjà couverte (coverDisplay) en fenêtre posée sur son écran, ou la remet en plein écran ;
+ * rend false si elle n'est pas suivie par coverDisplay.
+ */
+export function setWindowed(win: BrowserWindow, windowed: boolean): boolean {
+  const wanted = covered.get(win);
+  if (OFFSCREEN || win.isDestroyed() || !wanted) return false;
+  if (windowed) snug.add(win);
+  else snug.delete(win);
+  cover(win, wanted);
+  return true;
+}
+
 function stateOf(win: BrowserWindow): { fullScreen: boolean; bounds: Rectangle } {
   return { fullScreen: win.isFullScreen(), bounds: win.getBounds() };
 }
 
 /** Écart entre la place prise par la fenêtre et l'écran demandé, en clair ; undefined si elle le couvre. */
-export function coverProblem(state: { fullScreen: boolean; bounds: Rectangle }, wanted: Rectangle): string | undefined {
+export function coverProblem(state: { fullScreen: boolean; bounds: Rectangle }, wanted: Rectangle, windowed = false): string | undefined {
   const { bounds } = state;
+  if (windowed) {
+    const need = snugRect(wanted);
+    const fits = bounds.x <= need.x && bounds.y <= need.y && bounds.x + bounds.width >= need.x + need.width && bounds.y + bounds.height >= need.y + need.height;
+    if (!state.fullScreen && fits) return undefined;
+    const at = (r: Rectangle) => `${r.width} × ${r.height} en ${r.x}, ${r.y}`;
+    return `${state.fullScreen ? 'en plein écran' : 'posée'}, ${at(bounds)} au lieu de ${at(need)}`; // i18n-ignore : constat pour la console
+  }
   const covers = bounds.x <= wanted.x && bounds.y <= wanted.y && bounds.x + bounds.width >= wanted.x + wanted.width && bounds.y + bounds.height >= wanted.y + wanted.height;
   if (state.fullScreen && covers) return undefined;
   const where = (r: Rectangle) => `${r.width} × ${r.height} en ${r.x}, ${r.y}`;

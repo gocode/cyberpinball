@@ -85,7 +85,7 @@ export function paintVerdict(m: PaintMeasure): { code: PaintVerdictCode; text: s
   if (isBlank(m.page)) return { code: 'page-blank', text: 'le bandeau est peint mais la page du site est noire (session, préchargement, navigation, page vide)' }; // i18n-ignore : journal
   if (isBlank(m.screen)) return { code: 'screen-black', text: 'bandeau et page sont peints pour Chromium mais le bureau montre du noir à cet endroit : l’image n’arrive pas à l’écran (présentation de Windows, superposition matérielle, logiciel accroché à l’image)' }; // i18n-ignore : journal
   if (!m.screen) return { code: 'render-ok-screen-unknown', text: 'bandeau et page sont peints ; le bureau n’a pas pu être lu' }; // i18n-ignore : journal
-  return { code: 'ok', text: 'bandeau, page et bureau montrent du contenu : la fenêtre se dessine ; si l’écran du joueur reste noir, c’est après Windows (écran, câble, autre sortie)' }; // i18n-ignore : journal
+  return { code: 'ok', text: 'bandeau, page et bureau montrent du contenu pour Windows ; ce relevé ne voit pas la sortie directe de la carte graphique (superposition matérielle) : un écran noir malgré tout se règle par « Affichage compatible »' }; // i18n-ignore : journal
 }
 
 /** Résumé en une ligne de ce que Chromium dit de la carte graphique (app.getGPUFeatureStatus). */

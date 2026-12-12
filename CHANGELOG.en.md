@@ -13,6 +13,13 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.59 · 2026-12-12
+
+- The built-in browser ("Get") that stays completely black now repairs itself: when the paint probe finds the window black (compositor stopped, black bar or black desktop, never a merely dark page), the window tries other presentations one after another (window set on the screen without full screen, then without always-on-top, then a recreated window), measures again after each one and keeps the one that renders the image for the next openings.
+- New "Compatible display" setting (Add a table > Site accounts): the "Get" window sits on the screen without full screen or always-on-top. It is the way to go when the screen stays black while the probe sees nothing wrong.
+- The log gives, on the same line as the paint reading, the presentation used and the graphics driver; it also says which presentation rendered the image, or that none did.
+- The text of the "ok" reading no longer claims the fault would be after Windows: the probe cannot see the graphics card's direct output, and it points to the "Compatible display" setting.
+
 ### 0.2.7-essai.58 · 2026-12-12
 
 - Creators' Catalog, early access: an invited creator enters their invitation key from "The Creators' Catalog" (What's new › Try it), with the on-screen keyboard, by pasting it or from their phone.

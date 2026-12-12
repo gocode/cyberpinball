@@ -11,6 +11,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { isPresentation, type Presentation } from './acquire-presentation';
 import { writeFileAtomic } from './atomicwrite';
 import type { Cabinet } from './model';
 import { formatDate, formatList, recognizeText, registerTextRef, t, tn } from './i18n';
@@ -889,6 +890,10 @@ export interface WaitList {
   watchDownloads?: boolean;
   /** Le navigateur intégré montre les publicités (choix de l'utilisateur) ; absent : il les bloque (adblock.ts). */
   adsShown?: boolean;
+  /** « Affichage compatible » : le navigateur intégré se pose sur son écran sans plein écran ni premier plan absolu (choix de l'utilisateur, acquire-presentation.ts). */
+  compatDisplay?: boolean;
+  /** Présentation de rechange qui a rendu l'image après un écran noir : reprise aux ouvertures suivantes. */
+  presentation?: Presentation;
 }
 
 /** Avertissement montré au premier usage du catalogue. */
@@ -921,6 +926,8 @@ export function loadWaitList(dataDir: string): WaitList {
     if (typeof r.noticeAcceptedAt === 'string') list.noticeAcceptedAt = r.noticeAcceptedAt;
     if (r.watchDownloads === true) list.watchDownloads = true;
     if (r.adsShown === true) list.adsShown = true;
+    if (r.compatDisplay === true) list.compatDisplay = true;
+    if (isPresentation(r.presentation) && r.presentation !== 'standard') list.presentation = r.presentation;
     return list;
   } catch {
     return { items: [] };

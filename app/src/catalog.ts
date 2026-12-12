@@ -605,6 +605,16 @@ export function createCatalog(ctx: CatalogContext) {
       host.broadcast();
     },
     screen: () => host.browserScreen?.(),
+    presentation: {
+      compat: () => waitList().compatDisplay === true,
+      retained: () => waitList().presentation,
+      retain: (p) => {
+        const l = waitList();
+        if (p) l.presentation = p;
+        else delete l.presentation;
+        save();
+      },
+    },
     exitKeys: () => host.keys().exit,
     navKeys: () => host.keys(),
     audioOutput: () => host.audioOutput?.(),
@@ -2703,6 +2713,25 @@ export function createCatalog(ctx: CatalogContext) {
         label: t('Écran du navigateur intégré'),
         detail: t('Où s’ouvre la fenêtre « Récupérer » (réglage de la configuration de la borne)'),
         run: () => host.openBrowserScreen!(() => openAccounts(at)),
+      });
+    }
+    // Écran noir malgré une fenêtre qui se dessine (pilote graphique, présentation directe de Windows) : la fenêtre se pose sans plein écran ni premier plan absolu.
+    {
+      const l = waitList();
+      actions.push({
+        label: t('Affichage compatible'),
+        detail: l.compatDisplay
+          ? t('Activé : la fenêtre « Récupérer » se pose sur l’écran, sans plein écran ni premier plan absolu')
+          : l.presentation
+            ? t('Désactivé ; un autre affichage a été retenu après un écran noir')
+            : t('Désactivé : plein écran au premier plan, d’autres affichages essayés seuls si l’écran reste noir'),
+        tone: l.compatDisplay ? 'ok' : undefined,
+        run: () => {
+          l.compatDisplay = !l.compatDisplay || undefined;
+          delete l.presentation;
+          save();
+          openAccounts(ctx.cursor());
+        },
       });
     }
     actions.push({ label: t('Retour'), run: () => ctx.home() });
