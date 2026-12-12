@@ -298,6 +298,30 @@
       ]
     },
     {
+      "id": "kinect-runtime-2.0",
+      "kind": "driver",
+      "distribution": "on-demand",
+      "name": "Kinect for Windows Runtime 2.0",
+      "homepage": "https://www.microsoft.com/en-us/download/details.aspx?id=44559",
+      "version": "2.0.1410.19000",
+      "channel": "stable",
+      "platform": "windows-x64",
+      "installDir": "downloads",
+      "url": "https://download.microsoft.com/download/a/7/4/a74239eb-22c2-45a1-996c-2f8e564b28ed/KinectRuntime-v2.0_1409-Setup.exe",
+      "sha256": "a01eca1ec27f7cf47dc70de18bb55a66140fad18eb84b6513c569e189b287b04",
+      "size": 93314296,
+      "executablePattern": "^KinectRuntime-v2\\.0_1409-Setup\\.exe$",
+      "license": "Microsoft Kinect for Windows Runtime 2.0 : téléchargé chez Microsoft à la demande de l'utilisateur, jamais redistribué par Cyber Pinball.",
+      "source": "https://www.microsoft.com/en-us/download/details.aspx?id=44559",
+      "signer": "CN=Microsoft Corporation, OU=MOPR, O=Microsoft Corporation, L=Redmond, S=Washington, C=US",
+      "bundlePackages": [
+        { "source": "a2", "file": "vcredist_x86.exe", "arguments": ["/q", "/norestart"] },
+        { "source": "a3", "file": "vcredist_x64.exe", "arguments": ["/q", "/norestart"] },
+        { "source": "a0", "file": "KinectRuntime-x64.msi" },
+        { "source": "a1", "file": "KinectDrivers-v2.0_1409-x64.WHQL.msi" }
+      ]
+    },
+    {
       "id": "vc-redist-x64",
       "kind": "runtime",
       "distribution": "automatic",

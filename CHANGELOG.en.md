@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.80 · 2026-12-12
+
+- Beta: 3D Vision now accepts the Kinect for Xbox One (and Kinect for Windows v2), with its PC adapter and a USB 3 port. Cyber Pinball offers to install Microsoft's driver from the 3D Vision screen. Not yet tried on a real sensor: your feedback is welcome.
+
 ### 0.2.7-essai.79 · 2026-12-12
 
 - Dedicated cabinet: on a Windows in any language other than English, your second administrator account is now recognized. "Replace the desktop for this account" stayed blocked, as if there were no other administrator account, even when there was one.

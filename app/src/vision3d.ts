@@ -6,14 +6,15 @@
 //   active de VPX, activé dans VPinballX.ini comme les autres plugins (components.json). Inerte tant
 //   qu'il ne reçoit rien : une partie sans Vision 3D n'en paie rien.
 // - Pendant une partie, HeadTracker lit le capteur (webcam : fenêtre cachée et MediaPipe ; Kinect
-//   pour Xbox 360 : Kinect10.dll de Microsoft par koffi), lisse la position de la tête, la compare à
+//   pour Xbox 360 : Kinect10.dll de Microsoft par koffi ; pour Xbox One : Kinect20.dll,
+//   vision3d-kinect2.ts), lisse la position de la tête, la compare à
 //   la position de jeu et envoie le déplacement au plugin par UDP local (127.0.0.1, format opentrack).
 //   Le capteur s'allume dès le Start (pendant le chargement de la table : la Kinect a le temps de
 //   repérer le joueur) et reste allumé deux minutes après la partie, pour la suivante ; aucune image
 //   ne quitte le PC (la fenêtre de la webcam n'a accès à aucun réseau).
 // - Pilote de la Kinect : téléchargé chez Microsoft à la demande (components.json,
 //   « kinect-sdk-1.8 » : le SDK, sans lequel le pilote refuse une Kinect pour Xbox 360), empreinte et signature vérifiées, installé en silence avec l'accord de
-//   Windows (élévation).
+//   Windows (élévation). Kinect pour Xbox One : de même avec le runtime 2.0 (« kinect-runtime-2.0 »).
 
 import { spawn } from 'node:child_process';
 import * as dgram from 'node:dgram';
@@ -27,6 +28,7 @@ import {
   nuiErrorReason,
   kinectAim,
   kinectCameraOf,
+  kinect2SensorOf,
   type KinectCameraStatus,
   kinectHead,
   medianHead,
@@ -53,6 +55,7 @@ import { downloadComponent, findComponent } from '@cyberpinball/installer';
 import { deviceStatus, hklmValue, memoryIntegrityEnabled } from '@cyberpinball/win-displays';
 import { createWindow } from './offscreen';
 import { usbDevices } from './vpx-ini';
+import { startKinect2 } from './vision3d-kinect2';
 import { installVpxPlugin, VISION3D_PLUGIN, vpxPluginFiles, type VpxPluginInstall } from './vpx-plugins';
 
 const folder = (dataDir: string) => path.join(dataDir, 'vision3d');
@@ -97,20 +100,28 @@ export function kinect1DriverInstalled(): boolean {
   return fs.existsSync(path.join(SYSTEM32, 'Kinect10.dll'));
 }
 
+/** Le runtime de la Kinect v2 pose Kinect20.dll dans System32. */
+export function kinect2DriverInstalled(): boolean {
+  const simulated = process.env.CYBERPINBALL_KINECT2_PILOTE;
+  if (simulated !== undefined) return simulated === '1';
+  return fs.existsSync(path.join(SYSTEM32, 'Kinect20.dll'));
+}
+
 /** Capteurs branchés maintenant (lecture passive du Gestionnaire de périphériques). */
 export function probeVision3d(): Vision3dHardware {
   // CYBERPINBALL_INTEGRITE_MEMOIRE (essais) : 1 ou 0 à la place du registre.
   const simulated = process.env.CYBERPINBALL_INTEGRITE_MEMOIRE;
   const hvci = simulated !== undefined ? simulated === '1' : memoryIntegrityEnabled();
   const usb = usbDevices() ?? [];
-  const camera = kinectCameraOf(usb);
-  let status: KinectCameraStatus | undefined;
-  try {
-    status = camera ? deviceStatus(camera.instanceId) : undefined;
-  } catch {
-    status = undefined;
-  }
-  return vision3dHardware(usb, kinect1DriverInstalled(), hvci, status, kinectSdkInstalled());
+  const statusOf = (device: { instanceId: string } | undefined): KinectCameraStatus | undefined => {
+    try {
+      return device ? deviceStatus(device.instanceId) : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const kinect2 = { driver: kinect2DriverInstalled(), status: statusOf(kinect2SensorOf(usb)) };
+  return vision3dHardware(usb, kinect1DriverInstalled(), hvci, statusOf(kinectCameraOf(usb)), kinectSdkInstalled(), kinect2);
 }
 
 // --- Plugin VPX ---------------------------------------------------------------------------------
@@ -154,7 +165,7 @@ export interface HeadTrackerOptions {
   log: (line: string) => void;
 }
 
-const sensorName = (kind: Vision3dSourceKind) => (kind === 'kinect1' ? 'Kinect' : 'webcam');
+const sensorName = (kind: Vision3dSourceKind) => ({ kinect1: 'Kinect', kinect2: 'Kinect 2', webcam: 'webcam' })[kind];
 
 /**
  * Le capteur et la partie sont deux choses : le capteur s'allume dès le Start (warm, pendant le
@@ -342,7 +353,9 @@ export class HeadTracker {
       this.opts.log(`Vision 3D${this.testing ? ' (essai)' : ''} : ${reason}`); // i18n-ignore : journal
     };
     try {
-      this.source = kind === 'kinect1' ? startKinect1(onHead, onFailure, this.opts.log) : startWebcam(setting.webcamFovDeg, onHead, onFailure, this.opts.log);
+      if (kind === 'kinect1') this.source = startKinect1(onHead, onFailure, this.opts.log);
+      else if (kind === 'kinect2') this.source = startKinect2((f) => onHead(kinectHead(f.head, f.floor)), onFailure, this.opts.log);
+      else this.source = startWebcam(setting.webcamFovDeg, onHead, onFailure, this.opts.log);
       this.sourceKey = key;
       this.opts.log(`Vision 3D : ${sensorName(kind)} allumée ${when}.`); // i18n-ignore : journal
     } catch (error) {
@@ -656,14 +669,18 @@ function startKinect1(onHead: (p: Vec3) => void, onFailure: (reason: string) => 
 
 // --- Pilote de la Kinect ----------------------------------------------------------------------
 
+/** 1 : Kinect pour Xbox 360 ; 2 : Kinect pour Xbox One. */
+export type KinectGeneration = 1 | 2;
+export const KINECT_COMPONENTS = { 1: 'kinect-sdk-1.8', 2: 'kinect-runtime-2.0' } as const;
+
 export type DriverInstall = { ok: true } | { ok: false; cancelled?: true; reason: string };
 
 /**
  * Le pilote, téléchargé chez Microsoft (empreinte du manifeste), ou réutilisé s'il est déjà là. Suivi
  * dans le gestionnaire de téléchargements, comme l'archive de VPX : une coupure garde son partiel.
  */
-export async function downloadKinectDriver(downloadsDir: string, downloads?: DownloadManager): Promise<string> {
-  const component = findComponent('kinect-sdk-1.8');
+export async function downloadKinectDriver(downloadsDir: string, downloads?: DownloadManager, generation: KinectGeneration = 1): Promise<string> {
+  const component = findComponent(KINECT_COMPONENTS[generation]);
   const file = path.join(downloadsDir, path.basename(new URL(component.url).pathname));
   const job = downloads?.track({
     id: component.id,
@@ -713,8 +730,8 @@ function run(file: string, args: string[]): Promise<{ status: number | null; std
  * expand.exe de Windows, chacun vérifié signé par Microsoft, puis installés d'un trait par un script
  * élevé : Windows demande son accord une fois.
  */
-export async function installKinectDriver(file: string): Promise<DriverInstall> {
-  const component = findComponent('kinect-sdk-1.8');
+export async function installKinectDriver(file: string, generation: KinectGeneration = 1): Promise<DriverInstall> {
+  const component = findComponent(KINECT_COMPONENTS[generation]);
   const outer = await signerOf(file);
   if (outer.status !== 'Valid' || outer.subject !== component.signer) {
     fs.rmSync(file, { force: true });
@@ -758,5 +775,6 @@ export async function installKinectDriver(file: string): Promise<DriverInstall> 
   );
   if (elevated.status === CANCELLED) return { ok: false, cancelled: true, reason: 'installation refusée' }; // i18n-ignore : journal
   if (elevated.status !== 0) return { ok: false, reason: `paquet de Microsoft : code ${elevated.status}${elevated.stderr.trim() ? ` (${elevated.stderr.trim()})` : ''}` }; // i18n-ignore : journal
-  return kinect1DriverInstalled() ? { ok: true } : { ok: false, reason: 'Kinect10.dll absente après l’installation' }; // i18n-ignore : journal
+  const installed = generation === 2 ? kinect2DriverInstalled() : kinect1DriverInstalled();
+  return installed ? { ok: true } : { ok: false, reason: `Kinect${generation}0.dll absente après l’installation` }; // i18n-ignore : journal
 }

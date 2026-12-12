@@ -71,6 +71,10 @@ plugins_vpx_pour("10.9.0" 100900)
 add_library(kinect-factice SHARED test/kinect-factice.cpp)
 set_target_properties(kinect-factice PROPERTIES OUTPUT_NAME "kinect-factice" PREFIX "")
 
+# Fausse Kinect20.dll (même chose pour la Kinect pour Xbox One).
+add_library(kinect2-factice SHARED test/kinect2-factice.cpp)
+set_target_properties(kinect2-factice PROPERTIES OUTPUT_NAME "kinect2-factice" PREFIX "")
+
 # Plugin de banc : le son du PuP-Pack remplacé par un son pur, pour le mesurer seul (scripts/banc-son-pup.mjs).
 add_library(banc-son-ton SHARED test/son-ton.cpp)
 target_include_directories(banc-son-ton PRIVATE vendor/vpx-10.8.1 compat src)

@@ -27,6 +27,8 @@ export const VISION3D_BUILT = path.join(build, 'Release', 'construit.txt');
 export const VPX_PLUGIN_BUILDS = { '10.8.1': path.join(build, 'Release'), '10.9.0': path.join(build, 'Release', 'vpx-10.9.0') };
 /** Fausse Kinect10.dll des essais (CYBERPINBALL_KINECT_DLL). */
 export const KINECT_FACTICE = path.join(build, 'Release', 'kinect-factice.dll');
+/** Fausse Kinect20.dll (CYBERPINBALL_KINECT2_DLL). */
+export const KINECT2_FACTICE = path.join(build, 'Release', 'kinect2-factice.dll');
 
 /** Construit le plugin ; renvoie le chemin de la DLL, ou undefined (raison écrite sur la console). */
 export function buildVision3d({ quiet = false } = {}) {
