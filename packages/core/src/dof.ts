@@ -1391,6 +1391,21 @@ export function globalConfigXml(now = new Date()): string {
   ].join('\r\n');
 }
 
+/**
+ * Le GlobalConfig de la borne mène-t-il un DOF classique (DirectOutput.dll, celui de DOFLinx) aux mêmes
+ * ini que libdof ? Non quand il est absent ou illisible, ou quand les ini sont dans le dossier de VPX,
+ * dernier recours de libdof seul.
+ */
+export function globalConfigReachesIni(setup: DofSetup): boolean {
+  const global = setup.globalConfig;
+  if (!global) return false;
+  if (!setup.iniDir) return true;
+  const wanted = path.resolve(setup.iniDir).toLowerCase();
+  const globalDir = path.dirname(global.file);
+  const reached = [globalDir, ...(global.iniFilesPath ? [resolvePattern(global.iniFilesPath, globalDir)] : [])];
+  return reached.some((d) => path.resolve(d).toLowerCase() === wanted);
+}
+
 export interface LedWritePlan {
   files: { file: string; content: string }[];
   /** Fichiers écrits à la main, que Cyber Pinball ne remplace pas. */

@@ -281,6 +281,8 @@ import { repairMojibake,
   knownVpsId,
   cabinetJoystickHids,
   detectDofControllers,
+  dofControllerLabel,
+  dofControllerLabels,
   dofHealthFacts,
   SCORE_PERIODS,
   JUKEBOX_AUDIO_EXTENSIONS,
@@ -379,7 +381,7 @@ import { createFuturePinballUi } from './futurepinball-ui';
 import { openPathForUser } from './open-path';
 import { createPinballFx3FolderUi } from './pinballfx3-folder-ui';
 import { createPinballFxFolderUi } from './pinballfx-folder-ui';
-import { dofLinxRows } from './doflinx-run';
+import { createDofLinxUi } from './doflinx-ui';
 import { createPinballFxBackglassUi } from './pinballfx-backglass-ui';
 import { fetchBackglassCatalog } from './pinballfx3-backglass';
 import { detectFuturePinball } from './futurepinball-play';
@@ -2005,6 +2007,24 @@ export function createLibrary(host: LibraryHost) {
     run: () => health.open(),
   });
 
+  // DOFLinx (doflinx-ui.ts) : les mêmes LED et retours avec Pinball FX, Midnight et FX3.
+  const dofLinxUi = createDofLinxUi({
+    openCustom: (build, at) => openCustom(build, at),
+    kept,
+    tool: host.dofLinx,
+    games: () =>
+      (['pinballfx', 'pinballfxmidnight', 'pinballfx3'] as const).flatMap((game) => {
+        const dir = zenSetup(game, host.dataDir).install?.gameDir;
+        return dir ? [{ game, name: ZEN_GAMES[game].name, dir }] : [];
+      }),
+    setup: () => readDofQuiet(),
+    controllers: () => {
+      const detected = detectDofControllers(usbDevices() ?? [], cabinetJoystickHids(loadCabinet(host.dataDir)));
+      const setup = readDofQuiet();
+      return setup ? dofControllerLabels(setup, detected) : detected.map(dofControllerLabel);
+    },
+  });
+
   // LED et retours (DOF) : contrôleurs reconnus, configuration du configtool, LED adressables.
   const dofStaging = () => path.join(layout()?.downloads ?? path.join(host.dataDir, 'tmp'), 'dof');
   const dofMenu = createDofMenu({
@@ -2043,6 +2063,7 @@ export function createLibrary(host: LibraryHost) {
       }),
     leds: host.leds,
     ...(host.ledAnimations ? { ledAnimations: host.ledAnimations } : {}),
+    dofLinx: (back) => dofLinxUi.action(back),
     changed: () => void health.refresh(),
   });
   provideSystemItem('dof', dofMenu.item);
@@ -5366,6 +5387,8 @@ export function createLibrary(host: LibraryHost) {
     }
     if (fxSetup) actions.push(...fxFolder.actions(fxSetup));
     if (game === 'pinballfx' && present.size) actions.push(...pinballFxBackglass.actions());
+    const dofLinxAction = dofLinxUi.action(() => openZen(game));
+    if (dofLinxAction) actions.push(dofLinxAction);
     actions.push({ label: t('Retour'), icon: 'back', key: 'back', run: back });
     const inMenu = present.size;
     // FX3 : toutes les tables sont installées, achetées ou non ; le lancement direct demande le mode
@@ -5384,10 +5407,10 @@ export function createLibrary(host: LibraryHost) {
       sections: [
         ...(fx3Setup ? [{ title: name, rows: pinballFx3Folder.rows(fx3Setup) }] : []),
         ...(fxSetup ? [{ title: name, rows: fxFolder.rows(fxSetup) }] : []),
-        // DOFLinx (doflinx-run.ts) : seulement s'il est installé, avec ce qui manque pour ce jeu.
+        // DOFLinx (doflinx-ui.ts) : s'il est installé, ou si la borne a des LED ou des retours à lui confier.
         ...(() => {
-          const dof = dofLinxRows(game, (fxSetup ?? fx3Setup)?.install?.gameDir);
-          return dof.length ? [{ title: 'DOFLinx', rows: dof }] : []; // i18n-ignore : nom du programme
+          const dof = dofLinxUi.rows(game, (fxSetup ?? fx3Setup)?.install?.gameDir);
+          return dof.length ? [{ title: t('LED et retours de la borne'), rows: dof }] : [];
         })(),
         {
           title: tn(rows.length, '{n} table', '{n} tables'),

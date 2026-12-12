@@ -115,6 +115,8 @@ export interface DofMenuHost {
   events?: { get(): DofEventSettings; set(settings: DofEventSettings): void };
   /** Animations des LED hors partie (led-animations.ts) : l'écran de réglage ; absent, pas d'entrée. */
   ledAnimations?: LedAnimations;
+  /** L'entrée de l'écran DOFLinx (doflinx-ui.ts) : les mêmes LED avec Pinball FX ; undefined si la borne n'a rien à lui confier. */
+  dofLinx?(back: () => void): Action | undefined;
   /** Après un changement : VPinballX.ini resynchronisé ([Plugin.DOF] Enable), santé relevée de nouveau. */
   changed(): void;
 }
@@ -293,6 +295,7 @@ export function createDofMenu(host: DofMenuHost) {
       ...(ledAnimationsMenu
         ? [{ label: t('Animations des LED…'), detail: ledAnimationsMenu.summary(), icon: 'sparkle' as const, run: () => ledAnimationsMenu.open(() => open()) } satisfies Action]
         : []),
+      ...[host.dofLinx?.(() => open())].filter((a): a is Action => Boolean(a)),
       { label: t('Vérifier de nouveau'), detail: t('Relit les périphériques USB et le dossier de DOF'), icon: 'refresh', run: () => refresh() },
       { label: t('Retour'), icon: 'back', run: back },
     ];
