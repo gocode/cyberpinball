@@ -27,7 +27,6 @@ export const messages: Record<string, string> = {
   'Les tables d’un ami, récupérées de sa borne · {n} ami en ligne': 'A friend’s tables, taken from their cabinet · {n} friend online',
   'Les tables d’un ami, récupérées de sa borne · {n} amis en ligne': 'A friend’s tables, taken from their cabinet · {n} friends online',
   'Les tables d’un ami, récupérées de sa borne · aucun ami en ligne': 'A friend’s tables, taken from their cabinet · no friend online',
-  'Sa borne ne te parvient pas : le pare-feu de Windows bloque le réseau des bornes': 'Their cabinet does not reach you: the Windows firewall blocks the cabinet network',
   'Hors ligne : sa bibliothèque se voit quand sa borne est allumée': 'Offline: their library shows when their cabinet is on',
   '{n} à prendre': '{n} to take',
   'Depuis un ami': 'From a friend',

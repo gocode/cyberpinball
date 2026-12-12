@@ -1775,6 +1775,8 @@ export function createLibrary(host: LibraryHost) {
     openSheet: (block, back) => techSheet.openBlock(block, back),
     defender: () => host.defender?.facts(),
     openDefender: (back) => host.defender?.openStatus(back),
+    firewall: async () => host.firewallFacts?.(),
+    ...(host.openFirewall ? { openFirewall: (back: () => void) => host.openFirewall!(back) } : {}),
     // Onglet Performances : les tables qui ont ramé et pourquoi, Defender, Windows, écrans, carte graphique.
     performances: createPerformances({
       logsDir: path.join(host.dataDir, 'logs'),

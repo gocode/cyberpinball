@@ -36,6 +36,7 @@ import {
   firewallRepairScriptPath,
   firewallSetupScript,
   readFirewallRules,
+  repairScriptCovers,
   vpxFirewallState,
   type FirewallRuleInfo,
 } from '../firewall';
@@ -76,7 +77,7 @@ const { guardFirewall, firewallScreenAtStart } = require(path.join(APP_DIST, 'fi
   guardFirewall(rule: Rule, o: { update?: { from: string; to: string }; log: (l: string) => void }): Promise<{ app: string; vpx?: string; task?: boolean; repaired?: boolean; problems: { rule: string; reason: string }[] }>;
 };
 const { createFriendsMenu } = require(path.join(APP_DIST, 'friends-menu.js')) as {
-  createFriendsMenu(host: object): { items: Record<string, { run(): void }>; openFirewall(back?: () => void, why?: 'update' | 'start'): void };
+  createFriendsMenu(host: object): { items: Record<string, { run(): void }>; openFirewall(back?: () => void, why?: 'update' | 'start' | 'asked'): void };
 };
 const { createSocialNet } = require(path.join(APP_DIST, 'social-net.js')) as { createSocialNet(o: object): { status(): object } & Record<string, unknown> };
 const { createFriendContent } = require(path.join(APP_DIST, 'friend-content.js')) as { createFriendContent(o: object): object };
@@ -310,12 +311,13 @@ test('l’installeur ne retire que la règle de son exécutable, jamais celle d�
  * Aucune commande ne part vers le vrai système ; toute commande qui modifierait le pare-feu sans
  * élévation fait échouer le test.
  */
-function fakeMachine(start: { net?: number; rules: FirewallRuleInfo[]; task: boolean; cancel?: boolean; oldTask?: boolean }) {
+function fakeMachine(start: { net?: number; rules: FirewallRuleInfo[]; task: boolean; cancel?: boolean; oldTask?: boolean; taskScript?: string }) {
   const machine = { net: start.net, rules: [...start.rules], task: start.task || Boolean(start.oldTask), commands: [] as string[], elevations: 0 };
   // Le script de la tâche dans ProgramData (ici un dossier d'essai) : là pour une tâche du modèle
   // actuel, absent pour une tâche d'avant le 19/11/2026 (script encodé dans ses arguments).
   const repairScript = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cp-pare-feu-programdata-')), FIREWALL_REPAIR_FILE);
-  if (start.task) fs.writeFileSync(repairScript, 'pose');
+  const pose = '\ufeff' + firewallRepairScript({ exe: EXE });
+  if (start.task) fs.writeFileSync(repairScript, start.taskScript ?? pose);
   const good = () => {
     machine.rules = [rule({ program: EXE }), ...[VPX_REAL, VPX_CURRENT].map((program) => rule({ program, name: VPX_FIREWALL_RULE, allow: false, block: true }))];
   };
@@ -345,7 +347,7 @@ function fakeMachine(start: { net?: number; rules: FirewallRuleInfo[]; task: boo
       if (start.cancel) return { status: 1223, stdout: '', stderr: 'L’opération a été annulée par l’utilisateur.' };
       good();
       machine.task = true;
-      fs.writeFileSync(repairScript, 'pose');
+      fs.writeFileSync(repairScript, pose);
       return { status: 0, stdout: '', stderr: '' };
     }
     if (base === 'schtasks.exe') {
@@ -415,7 +417,7 @@ function friendsOn(firewall: Rule) {
   return { menu, last, rows };
 }
 
-test('sans tâche de réparation : la raison reste visible, la présence dit « bloqué par le pare-feu », l’autorisation pose tout', async () => {
+test('sans tâche de réparation : la raison reste visible, la présence dit « injoignable » sans trancher, l’autorisation pose tout', async () => {
   const { machine, run, repairScript } = fakeMachine({ rules: queryUser(4, true), task: false });
   const firewall = firewallOn({ run, repairScript });
   const log: string[] = [];
@@ -425,16 +427,17 @@ test('sans tâche de réparation : la raison reste visible, la présence dit « 
   assert.ok(log.some((l) => l.startsWith('Pare-feu : pas de réparation automatique sur ce poste')));
   assert.equal(machine.elevations, 0, 'jamais d’invite sans un geste de l’utilisateur');
   const { menu, last, rows } = friendsOn(firewall);
-  // « Mes amis » : le réseau bloqué, avec sa raison, et l'ami « bloqué par le pare-feu » plutôt que hors ligne.
+  // « Mes amis » : le réseau bloqué, avec sa raison, et l'ami « injoignable » plutôt que hors ligne (éteint ou bloqué, rien ne le dit).
   menu.items.friends!.run();
   const blocked = rows().find((r) => r.text === 'Réseau des bornes bloqué par le pare-feu de Windows')!;
   assert.ok(blocked, 'en tête de « Mes amis »');
   assert.equal(blocked.tone, 'error');
   assert.match(blocked.detail!, /^Une règle de Windows bloque Cyber Pinball .* · Partage et réseau : « Autoriser dans le pare-feu de Windows »$/);
   const bruno = rows().find((r) => r.text.startsWith('Bruno'))!;
-  assert.deepEqual(bruno.badges, ['Bloqué par le pare-feu']);
-  assert.match(bruno.detail!, /le pare-feu de Windows bloque le réseau des bornes/);
-  assert.ok(last().build().sections.some((s) => s.title === 'Injoignables : pare-feu de Windows (1)'));
+  assert.deepEqual(bruno.badges, ['Injoignable']);
+  assert.match(bruno.detail!, /^Borne éteinte, ou le pare-feu de Windows l’empêche de te joindre$/);
+  assert.ok(last().build().actions.some((a) => a.label === 'Autoriser dans le pare-feu de Windows'), 'l’autorisation sur l’écran même qui dit le blocage');
+  assert.ok(last().build().sections.some((s) => s.title === 'Injoignables (1)'));
   // « Partage et réseau » : chaque règle avec sa raison, la réparation automatique à autoriser.
   menu.items.sharing!.run();
   assert.equal(rows().find((r) => r.text === 'Pare-feu de Windows : Cyber Pinball bloqué')!.tone, 'error');
@@ -443,6 +446,8 @@ test('sans tâche de réparation : la raison reste visible, la présence dit « 
   menu.openFirewall(undefined, 'start');
   assert.match(last().build().lead!, /^Aucune règle du pare-feu de Windows ne couvre cette copie de Cyber Pinball/, 'hors mise à jour : pourquoi Windows redemande à chaque démarrage');
   menu.openFirewall();
+  assert.match(last().build().lead!, /^Le pare-feu de Windows laisse-t-il/, 'ouvert depuis Santé ou la télécommande : aucune mise à jour citée');
+  menu.openFirewall(undefined, 'update');
   assert.equal(last().at, 0);
   const screen = last().build();
   assert.match(screen.lead!, /^Vérifié après la mise à jour/);
@@ -487,6 +492,44 @@ test('une tâche de réparation d’avant le 19/11/2026 (script encodé, sans fi
   await firewall.allow();
   assert.equal(firewall.taskState(), true);
   machine.rules = queryUser(4, true);
+  assert.equal(await firewall.repair(), true);
+});
+
+/** Le script figé d'avant le 11/12/2026 : il retire toutes les règles « Cyber Pinball » par leur nom, puis repose la sienne. */
+const oldRepairScript = (exe: string) => `\ufeff$exe = '${exe}'\r\n$vpx = ''\r\nGet-NetFirewallRule -DisplayName 'Cyber Pinball' | Remove-NetFirewallRule`;
+const TRIAL = 'D:\\CyberPinball-essai\\electron.exe';
+
+test('la tâche de réparation couvre la copie de son script, et celles de la liste pour un script qui la lit', () => {
+  const list = `\ufeff${TRIAL}\t\r\n${EXE.toLowerCase()}\tD:\\x\r\n`;
+  const now = firewallRepairScript({ exe: TRIAL }).replace(/\n/g, '\r\n');
+  assert.equal(repairScriptCovers('\ufeff' + now, '', TRIAL), true);
+  assert.equal(repairScriptCovers('\ufeff' + now, '', EXE), false);
+  assert.equal(repairScriptCovers('\ufeff' + now, list, EXE), true, 'copie ajoutée à la liste, casse indifférente');
+  assert.equal(repairScriptCovers(oldRepairScript(TRIAL), list, EXE), false, 'l’ancien script ne lit pas la liste');
+  assert.equal(repairScriptCovers(oldRepairScript(EXE), '', EXE), true);
+  assert.equal(repairScriptCovers('', '', EXE), false, 'script illisible : jamais lancé à l’aveugle');
+});
+
+test('une tâche autorisée depuis une autre copie n’est jamais lancée : elle effaçait à chaque démarrage l’accès accordé à l’invite (PinCab, 12/12/2026)', async () => {
+  const { machine, run, repairScript } = fakeMachine({ rules: queryUser(7, true), task: true, taskScript: oldRepairScript(TRIAL) });
+  const log: string[] = [];
+  const firewall = createFirewallRule({ exe: EXE, simulated: false, vpx: () => [VPX_REAL, VPX_CURRENT], run, wait: async () => undefined, repairScript, log: (l: string) => log.push(l) });
+  const report = await guardFirewall(firewall, { log: (l) => log.push(l) });
+  assert.ok(!machine.commands.some((c) => c.startsWith('schtasks.exe /run')), 'jamais lancée');
+  assert.equal(await firewall.repair(), false);
+  assert.ok(!machine.commands.some((c) => c.startsWith('schtasks.exe /run')), 'pas davantage à la demande');
+  assert.equal(log.filter((l) => /autre copie de Cyber Pinball/.test(l)).length, 1, 'dit une fois au journal');
+  assert.equal(report.task, false);
+  assert.equal(firewallScreenAtStart(report, false), 'start', 'l’écran propose l’autorisation');
+  // Le joueur répond « Autoriser » à l'invite de Windows : sa règle reste au démarrage suivant.
+  machine.rules = queryUser(7, false);
+  const next = await guardFirewall(firewall, { log: () => undefined });
+  assert.equal(next.app, 'allowed');
+  assert.equal(machine.rules.filter((r) => r.program === EXE.toLowerCase()).length, 2, 'règles de l’invite intactes');
+  // « Autoriser » dans Cyber Pinball : la tâche couvre cette copie, la réparation remarche sans invite.
+  await firewall.allow();
+  assert.equal(firewall.taskState(), true);
+  machine.rules = queryUser(7, true);
   assert.equal(await firewall.repair(), true);
 });
 

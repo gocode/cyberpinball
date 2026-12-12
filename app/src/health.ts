@@ -37,6 +37,7 @@ import {
   type HealthFacts,
   type HealthLine,
   type DefenderHealthFacts,
+  type FirewallHealthFacts,
   type HealthState,
   type HealthTarget,
   type Layout,
@@ -92,6 +93,10 @@ export interface HealthContext {
   defender?(): DefenderHealthFacts | undefined;
   /** L'écran de Defender ; son « Retour » ramène à `back`. */
   openDefender?(back: () => void): void;
+  /** Les règles du pare-feu de Windows, relues (firewall-rule.ts) ; undefined en jeu local. Asynchrone : Windows met quelques secondes. */
+  firewall?(): Promise<FirewallHealthFacts | undefined>;
+  /** L'écran « Pare-feu de Windows » ; son « Retour » ramène à `back`. */
+  openFirewall?(back: () => void): void;
   /** L'onglet Performances (performances.ts) ; sans lui, la page n'a pas d'onglets. */
   performances?: Performances;
   openCustom(build: () => Built, at?: number): void;
@@ -211,7 +216,13 @@ export function createHealth(ctx: HealthContext) {
     } catch (error) {
       console.error(`Santé de la borne, Defender : ${(error as Error).message}`); // i18n-ignore : journal
     }
-    return { at: new Date().toISOString(), disks, ...(pc ? { pc } : {}), ...(defender ? { defender } : {}), tables, pup, media, screens, ...(buttons ? { buttons } : {}), ...(hardwareDmd ? { hardwareDmd } : {}), ...(dof ? { dof } : {}), ...(vr ? { vr } : {}), ...(glasses3d ? { glasses3d } : {}), ...(remote ? { remote } : {}), vpx };
+    let firewall: FirewallHealthFacts | undefined;
+    try {
+      firewall = await ctx.firewall?.();
+    } catch (error) {
+      console.error(`Santé de la borne, pare-feu : ${(error as Error).message}`); // i18n-ignore : journal
+    }
+    return { at: new Date().toISOString(), disks, ...(pc ? { pc } : {}), ...(defender ? { defender } : {}), ...(firewall ? { firewall } : {}), tables, pup, media, screens, ...(buttons ? { buttons } : {}), ...(hardwareDmd ? { hardwareDmd } : {}), ...(dof ? { dof } : {}), ...(vr ? { vr } : {}), ...(glasses3d ? { glasses3d } : {}), ...(remote ? { remote } : {}), vpx };
   }
 
   /** Relève tout en arrière-plan ; un relevé en cours n'est pas doublé. */
@@ -263,6 +274,7 @@ export function createHealth(ctx: HealthContext) {
       else ctx.runSystemItem('cabinet', () => open());
     },
     defender: () => (ctx.openDefender ? ctx.openDefender(() => open()) : ctx.runSystemItem('cabinet', () => open())),
+    firewall: () => (ctx.openFirewall ? ctx.openFirewall(() => open()) : ctx.runSystemItem('sharing', () => open())),
     sheet: (target) => (ctx.openSheet ? ctx.openSheet(target.block, () => open()) : ctx.runSystemItem('tech-sheet', () => open())),
   };
 

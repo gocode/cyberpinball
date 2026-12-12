@@ -339,6 +339,19 @@ export function firewallRepairScript(o: { exe: string; vpxDir?: string }): strin
 }
 
 /**
+ * Le script figé de la tâche de réparation repose-t-il la règle de cet exécutable ? Le sien (première
+ * ligne), ou une copie de la liste, que seuls les scripts du modèle actuel lisent. Sinon la tâche ne
+ * doit pas être lancée : un script d'avant le 11/12/2026 retire toutes les règles « Cyber Pinball »
+ * pour ne reposer que la sienne. Sur un PinCab (12/12/2026), la tâche autorisée depuis une copie
+ * d'essai effaçait ainsi, à chaque démarrage, l'accès que le joueur venait d'accorder à l'invite.
+ */
+export function repairScriptCovers(script: string, copies: string, exe: string): boolean {
+  const lines = (text: string) => text.replace(/^\p{Cf}/u, '').split(/\r?\n/);
+  if (lines(script).some((l) => sameProgram(l.trim(), `$exe = ${psQuote(exe)}`))) return true;
+  return script.includes(FIREWALL_COPIES_FILE) && lines(copies).some((l) => sameProgram(l.split('\t')[0]!, exe));
+}
+
+/**
  * Le script lancé sous l'autorisation de Windows : la pose, puis l'enregistrement de la tâche de
  * réparation. Son script (la même pose) est écrit dans ProgramData\CyberPinball, dossier d'abord
  * protégé : propriétaire Administrateurs, héritage coupé, contrôle total au système et aux

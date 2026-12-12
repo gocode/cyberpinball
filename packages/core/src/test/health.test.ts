@@ -224,6 +224,12 @@ function everyCase(): HealthFacts[] {
     { at, disks: [], defender: { status: 'ok' }, vpx: {} },
     { at, disks: [], defender: { status: 'failed' }, vpx: {} },
     { at, disks: [], defender: { status: 'stale' }, vpx: {} },
+    // Pare-feu de Windows (firewall-health.ts) : en ordre, puis chaque cause.
+    { at, disks: [], firewall: { app: 'allowed', vpx: 'closed', task: true }, vpx: {} },
+    { at, disks: [], firewall: { app: 'blocked', vpx: 'missing', task: false }, vpx: {} },
+    { at, disks: [], firewall: { app: 'unknown' }, vpx: {} },
+    { at, disks: [], firewall: { app: 'allowed', vpx: 'other-version', task: true }, vpx: {} },
+    { at, disks: [], firewall: { app: 'allowed', vpx: 'closed', task: false }, vpx: {} },
   ];
 }
 
@@ -238,7 +244,7 @@ test('chaque contrôle passe par ses états, et chaque ligne mène à un écran 
     assert.ok((HEALTH_TARGET_KINDS as readonly string[]).includes(l.target.kind), `${l.check} « ${l.title} » : cible inconnue`);
     assert.ok(targetReachable(l.target), `${l.check} « ${l.title} » : l'entrée ${JSON.stringify(l.target)} n'est dans aucune rubrique du menu système`);
   }
-  const expected: Record<string, HealthState[]> = { disk: ['ok', 'check', 'blocking'], tables: ['ok', 'check', 'blocking'], pup: ['ok', 'check'], media: ['ok', 'check'], screens: ['ok', 'check', 'blocking'], buttons: ['ok', 'check'], dmd: ['ok', 'check'], dof: ['ok', 'check'], remote: ['ok', 'check'], vr: ['ok', 'check'], glasses3d: ['ok', 'check'], pc: ['ok', 'check'], vpx: ['ok', 'check', 'blocking'] };
+  const expected: Record<string, HealthState[]> = { disk: ['ok', 'check', 'blocking'], tables: ['ok', 'check', 'blocking'], pup: ['ok', 'check'], media: ['ok', 'check'], screens: ['ok', 'check', 'blocking'], buttons: ['ok', 'check'], dmd: ['ok', 'check'], dof: ['ok', 'check'], remote: ['ok', 'check'], vr: ['ok', 'check'], glasses3d: ['ok', 'check'], pc: ['ok', 'check'], vpx: ['ok', 'check', 'blocking'], firewall: ['ok', 'check'] };
   for (const check of HEALTH_CHECKS) assert.deepEqual([...(seen.get(check) ?? [])].sort(), [...expected[check]!].sort(), `états du contrôle ${check}`);
   // Chaque sorte de cible sert.
   assert.deepEqual([...new Set(lines.map((l) => l.target.kind))].sort(), [...HEALTH_TARGET_KINDS].sort());
@@ -262,6 +268,28 @@ test('chaque entrée du menu système visée est fournie par l’application, et
   assert.deepEqual(kinds.sort(), [...HEALTH_TARGET_KINDS].sort());
   // La santé elle-même est une entrée fournie, avec sa pastille.
   assert.match(sources, /provideSystemItem\('health', \{[\s\S]*?get attention\(\) \{\s*return health\.attention\(\);/);
+});
+
+test('pare-feu : une seule ligne, juste après Defender, qui dit ce qui gêne le plus et mène à l’autorisation', () => {
+  setLanguage('fr');
+  const line = (firewall: HealthFacts['firewall']) => {
+    const lines = healthLines({ at: '', disks: [], vpx: {}, defender: { status: 'none' }, firewall });
+    assert.deepEqual(lines.slice(-2).map((l) => l.target.kind), ['defender', 'firewall'], 'à côté de l’exclusion de Defender');
+    return lines.at(-1)!;
+  };
+  const allow = 'Autoriser dans le pare-feu de Windows';
+  assert.deepEqual([line({ app: 'allowed', vpx: 'closed', task: true }).state, line({ app: 'allowed', task: true }).state], ['ok', 'ok']);
+  // La règle de Cyber Pinball passe avant celle de VPX et la réparation automatique.
+  const missing = line({ app: 'missing', vpx: 'missing', task: false });
+  assert.deepEqual([missing.state, missing.go, missing.title], ['check', allow, 'Cyber Pinball n’est pas autorisé dans le pare-feu de Windows']);
+  assert.match(line({ app: 'allowed', vpx: 'other-version', task: true }).detail!, /^VPX a changé de version/);
+  // Le cas du 12/12/2026 : la règle est là, mais la tâche appartient à une autre copie.
+  const task = line({ app: 'allowed', vpx: 'closed', task: false });
+  assert.deepEqual([task.state, task.go, task.title], ['check', allow, 'Windows peut redemander l’accès au réseau']);
+  // Illisible : jamais « autorisé », jamais « pas autorisé ».
+  assert.equal(line({ app: 'unknown', vpx: 'missing' }).title, 'Pare-feu de Windows : état illisible');
+  // En jeu local, aucune ligne.
+  assert.ok(!healthLines({ at: '', disks: [], vpx: {} }).some((l) => l.check === 'firewall'));
 });
 
 test('pastille : seulement quand une ligne est bloquante', () => {

@@ -20,8 +20,8 @@ export interface FirewallGuardReport {
   problems: FirewallProblem[];
 }
 
-/** Pourquoi l'écran « Pare-feu de Windows » s'ouvre de lui-même : il le dit dans son introduction. */
-export type FirewallScreenReason = 'update' | 'start';
+/** Pourquoi l'écran « Pare-feu de Windows » s'ouvre de lui-même (`asked` : le joueur l'a ouvert) : il le dit dans son introduction. */
+export type FirewallScreenReason = 'update' | 'start' | 'asked';
 
 /**
  * L'écran « Pare-feu de Windows » s'ouvre-t-il au démarrage, et pour quelle raison ? Après une mise
