@@ -1916,6 +1916,8 @@ const socialMode = socialNetMode(process.env);
 // téléphone gardé la réveille au démarrage (0.1.9-essai.66 : lue avant d'exister, `undefined` dans
 // l'application assemblée, et la télécommande restait « Indisponible »). avant-declaration.test.ts.
 const socialFirewall = createFirewallRule({ exe: process.execPath, simulated: socialMode !== 'public', lan: () => pickLanAddress(networkInterfaces()), vpx: () => vpxFirewallTargets(vpxInstall(loc)?.exe), log: (line) => console.log(line) });
+/** La vérification du démarrage et sa réparation : la Santé l'attend, une règle en train d'être reposée se lirait « absente ». */
+let firewallGuarded: Promise<unknown> = Promise.resolve();
 // L'exclusion de VPX de l'analyse de Defender (defender.ts) : posée avec l'autorisation de Windows, notée dans les journaux ;
 // ses écrans (defender-menu.ts) sont créés avec les autres menus, plus loin.
 const defenderExclusion = createDefenderExclusion({ logsDir: path.join(loc.dataDir, 'logs'), simulated: socialMode !== 'public', programs: () => vpxFirewallTargets(vpxInstall(loc)?.exe), log: (line) => console.log(line) });
@@ -2343,6 +2345,15 @@ const library = createLibrary({
   phoneRemote,
   phoneUpload: () => phoneUpload,
   openFirewall: (back) => friendsMenu.openFirewall(back),
+  firewallFacts: async () => {
+    // En jeu local, le réseau des bornes est arrêté ; pendant un essai réseau coupé, jamais le pare-feu du poste.
+    if (socialMode === 'off' || localPlay()) return undefined;
+    await firewallGuarded;
+    const app = await socialFirewall.check();
+    const vpx = socialFirewall.vpxState();
+    const task = socialFirewall.taskState();
+    return { app, ...(vpx ? { vpx } : {}), ...(task === undefined ? {} : { task }) };
+  },
   openBrowserScreen: (back) => configurations.openBrowserScreen(undefined, back),
   openPage: (page, after) => applicationsMenu.openPage({ id: `page:${page.url}`, name: page.name, url: page.url, screen: 'backglass', color: '#0b3a35', added: new Date().toISOString() }, after),
   broadcast: () => broadcast(),
@@ -9575,7 +9586,9 @@ function resumeMenuPlace(resume: MenuResume | undefined, screensFirst: boolean):
  */
 async function checkFirewallAtStart(): Promise<void> {
   const update = updates.justInstalled();
-  const report = await guardFirewall(socialFirewall, { ...(update ? { update } : {}), log: (line) => console.log(line) });
+  const guarding = guardFirewall(socialFirewall, { ...(update ? { update } : {}), log: (line) => console.log(line) });
+  firewallGuarded = guarding.catch(() => undefined);
+  const report = await guarding;
   // En jeu local, rien à demander : le réseau des bornes est arrêté et « Partage et réseau » retiré.
   if (socialFirewall.simulated || !report.problems.length || localPlay()) return;
   const screen = firewallScreenAtStart(report, Boolean(update));

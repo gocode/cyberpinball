@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.61 · 2026-12-12
+
+- Pare-feu de Windows : si tu as deux copies de Cyber Pinball sur le même poste (une installée et une d'essai, par exemple), la réparation automatique autorisée depuis l'une n'efface plus l'accès au réseau de l'autre. Windows redemandait cet accès à chaque démarrage, même après « Autoriser ».
+- « Mes amis » et « Depuis un ami » : quand le pare-feu bloque le réseau des bornes, « Autoriser dans le pare-feu de Windows » est sur l'écran même. Un ami hors ligne y est dit « Injoignable » (borne éteinte, ou bloquée), au lieu d'accuser toujours le pare-feu.
+- Santé de la borne : le pare-feu de Windows a sa ligne, juste après l'exclusion de Defender. Elle dit si Cyber Pinball est autorisé et si la réparation automatique est en place, et mène à l'autorisation.
+
 ### 0.2.7-essai.60 · 2026-12-12
 
 - Console d'administration, onglet Statistiques : les bandeaux orange (erreurs de lecture, chiffres incohérents, quota D1, couverture) laissent la place à un petit bouton triangle "N avertissements" dans la barre du haut ; un clic ouvre une fenêtre avec le détail.

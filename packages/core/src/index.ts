@@ -310,6 +310,7 @@ export * from './localplay';
 export * from './recovery';
 export * from './vault';
 export * from './firewall';
+export * from './firewall-health';
 export * from './firewall-profile';
 export * from './powershell';
 export * from './friendlibrary';

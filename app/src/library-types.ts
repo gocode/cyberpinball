@@ -62,6 +62,7 @@ import {
   type Nvidia3dVisionFacts,
   type AnaglyphCalibrationView,
   type DefenderHealthFacts,
+  type FirewallHealthFacts,
 } from '@cyberpinball/core';
 import { type PreparedImport } from './archives';
 import { type ScriptResult } from './vbs';
@@ -219,8 +220,10 @@ export interface LibraryHost {
   phoneRemote?: PhoneRemote;
   /** Fichier qui arrive du téléphone (frontend.ts), pour la barre de l'écran de la télécommande. */
   phoneUpload?(): { name: string; received: number; size: number } | undefined;
-  /** L'écran du pare-feu de Windows (friends-menu.ts) : l'écran de la télécommande y mène quand une règle manque. */
+  /** L'écran du pare-feu de Windows (friends-menu.ts) : la télécommande y mène quand une règle manque, la Santé toujours. */
   openFirewall?(back: () => void): void;
+  /** Les règles du pare-feu, relues pour la Santé ; undefined en jeu local ou réseau coupé. */
+  firewallFacts?(): Promise<FirewallHealthFacts | undefined>;
   /** Une page web dans Edge, sur le fronton (pack de frontons de Pinball FX : le joueur s'y connecte et télécharge lui-même) ; `after` à sa fermeture. */
   openPage?(page: { name: string; url: string }, after: () => void): void;
   /** Choix de l'écran du navigateur intégré pour la configuration active ; Retour mène à `back`. */

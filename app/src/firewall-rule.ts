@@ -23,6 +23,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {
   appFirewallDetail,
+  FIREWALL_COPIES_FILE,
   firewallStateText,
   t,
   type FirewallDetail,
@@ -38,6 +39,7 @@ import {
   readFirewallRules,
   readFirewallShow,
   readVpxFirewallShow,
+  repairScriptCovers,
   repairTaskQueryArgs,
   repairTaskRunArgs,
   vpxFirewallShowArgs,
@@ -67,9 +69,8 @@ export interface FirewallRule {
   detail(): FirewallDetail | undefined;
   /** Dernier état lu de la règle de VPX (undefined : pas encore lu, ou VPX pas installé). */
   vpxState(): VpxFirewallState | undefined;
-  /** La tâche de réparation est-elle enregistrée (undefined : pas encore lu) ? */
+  /** La tâche de réparation est-elle enregistrée, et pour cette copie de Cyber Pinball (undefined : pas encore lu) ? */
   taskState(): boolean | undefined;
-  /** Le script de la tâche vise-t-il cet exécutable (undefined : pas de tâche, ou script d'un autre modèle) ? Sinon, la lancer ne le réparerait pas. */
   /** Relit les deux règles et la tâche de réparation. */
   check(): Promise<FirewallState>;
   /** Relit la règle de VPX pour sa version active ; undefined si VPX n'est pas installé. */
@@ -191,8 +192,24 @@ export function createFirewallRule(opts: { exe: string; simulated: boolean; lan?
   // Une tâche de l'ancien modèle (script encodé dans ses arguments, avant le 19/11/2026) n'a pas son
   // fichier dans ProgramData : absente, jamais lancée ; la prochaine autorisation la remplace.
   const scriptPath = opts.repairScript ?? firewallRepairScriptPath();
+  // Une tâche autorisée depuis une autre copie de Cyber Pinball, et qui ne repose pas la règle de celle-ci,
+  // compte aussi comme absente : la lancer peut effacer notre règle (repairScriptCovers). L'écran propose
+  // alors l'autorisation, qui ajoute cette copie à la tâche.
+  const readText = (file: string) => {
+    try {
+      return fs.readFileSync(file, 'utf8');
+    } catch {
+      return '';
+    }
+  };
+  let toldOther = false;
   const checkTask = async () => {
-    lastTask = (await run(SCHTASKS, repairTaskQueryArgs())).status === 0 && fs.existsSync(scriptPath);
+    const present = (await run(SCHTASKS, repairTaskQueryArgs())).status === 0 && fs.existsSync(scriptPath);
+    lastTask = present && repairScriptCovers(readText(scriptPath), readText(path.join(path.dirname(scriptPath), FIREWALL_COPIES_FILE)), opts.exe);
+    if (present && !lastTask && !toldOther) {
+      toldOther = true;
+      opts.log?.('Pare-feu : la tâche de réparation a été autorisée depuis une autre copie de Cyber Pinball, elle n’est pas lancée (elle retirerait la règle de celle-ci).'); // i18n-ignore : journal
+    }
     return lastTask;
   };
   let reads = 0;

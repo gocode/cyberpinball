@@ -224,7 +224,11 @@ export function createFriendsMenu(host: FriendsMenuHost): FriendsMenu {
     return [];
   }
 
-  /** Le pare-feu de Windows gêne le réseau des bornes : la présence des amis le dit, au lieu de « hors ligne ». */
+  /**
+   * Le pare-feu de Windows gêne le réseau des bornes : la présence des amis le dit, au lieu de « hors ligne ».
+   * Il ne bloque que les bornes qui appellent : celles que la nôtre joint elle-même restent en ligne. Pour les
+   * autres, rien ne dit si elles sont éteintes ou bloquées : l'écran donne les deux (12/12/2026).
+   */
   // Réseau simulé : son pare-feu l'est aussi, il ne bloque rien.
   const firewallBlocked = () => !host.firewall.simulated && net.state().enabled && net.status().mode !== 'off' && firewallBlocksNetwork(host.firewall.state());
 
@@ -283,9 +287,9 @@ export function createFriendsMenu(host: FriendsMenuHost): FriendsMenu {
         return {
           text: f.name,
           avatar: avatar(f.key, f.name),
-          detail: !online && blocked ? t('Sa présence ne te parvient pas : le pare-feu de Windows bloque le réseau des bornes') : presenceText(p, online, f),
+          detail: !online && blocked ? t('Borne éteinte, ou le pare-feu de Windows l’empêche de te joindre') : presenceText(p, online, f),
           tone: online ? 'ok' : undefined,
-          badges: [online ? (p?.status === 'playing' ? t('En partie') : t('En ligne')) : blocked ? t('Bloqué par le pare-feu') : t('Hors ligne')],
+          badges: [online ? (p?.status === 'playing' ? t('En partie') : t('En ligne')) : blocked ? t('Injoignable') : t('Hors ligne')],
           note: lastEvent(f.events),
           action: index,
           pick: true,
@@ -303,9 +307,10 @@ export function createFriendsMenu(host: FriendsMenuHost): FriendsMenu {
     if (pending) actions.push(pending);
     if (!s.friends.length) sections.push({ rows: [{ text: t('Pas encore d’ami'), detail: t('« Trouver un joueur » : cherche un nom dans l’annuaire, ou une borne de ton réseau local'), tone: 'info' }] });
     if (online.length) sections.push({ title: t('En ligne ({n})', { n: online.length }), rows: rows(online) });
-    if (offline.length) sections.push({ title: blocked ? t('Injoignables : pare-feu de Windows ({n})', { n: offline.length }) : t('Hors ligne ({n})', { n: offline.length }), rows: rows(offline) });
+    if (offline.length) sections.push({ title: blocked ? t('Injoignables ({n})', { n: offline.length }) : t('Hors ligne ({n})', { n: offline.length }), rows: rows(offline) });
     if (s.incoming.length) actions.push({ label: t('Demandes reçues ({n})', { n: s.incoming.length }), detail: tn(s.incoming.length, '{n} à valider', '{n} à valider'), icon: 'friend-request', attention: true, run: () => openRequests() });
     actions.push({ label: t('Trouver un joueur'), detail: t('Chercher un nom, voir les bornes à proximité'), icon: 'friend-add', run: () => openFind() });
+    if (blocked) actions.push(allowAction(() => openFriends()));
     actions.push(backAction());
     return { heading: t('Mes amis'), icon: 'friend-list', subheading: sharingSubheading(), sections, actions, back };
   }
@@ -344,9 +349,9 @@ export function createFriendsMenu(host: FriendsMenuHost): FriendsMenu {
       const label = f.name;
       if (!online) {
         // Indisponible : grisé, avec sa raison ; Start ne mène nulle part.
-        const reason = blocked ? t('Sa borne ne te parvient pas : le pare-feu de Windows bloque le réseau des bornes') : t('Hors ligne : sa bibliothèque se voit quand sa borne est allumée');
+        const reason = blocked ? t('Borne éteinte, ou le pare-feu de Windows l’empêche de te joindre') : t('Hors ligne : sa bibliothèque se voit quand sa borne est allumée');
         const index = actions.push({ label, key: `add-friend:${f.key}`, icon: 'friend-list', tone: 'quiet', detail: t('Indisponible : {reason}', { reason }), run: () => undefined }) - 1;
-        return { text: label, avatar: avatar(f.key, f.name), detail: reason, tone: 'quiet', badges: [blocked ? t('Bloqué par le pare-feu') : t('Hors ligne')], action: index, pick: true } satisfies Row;
+        return { text: label, avatar: avatar(f.key, f.name), detail: reason, tone: 'quiet', badges: [blocked ? t('Injoignable') : t('Hors ligne')], action: index, pick: true } satisfies Row;
       }
       const index = actions.push({ label, key: `add-friend:${f.key}`, icon: 'friend-list', detail: lib.detail, run: () => libraryMenu.open(f.key, here, true) }) - 1;
       return { text: label, avatar: avatar(f.key, f.name), detail: lib.detail, tone: lib.absent ? 'ok' : undefined, badges: lib.absent ? [tn(lib.absent, '{n} à prendre', '{n} à prendre')] : [t('En ligne')], action: index, pick: true } satisfies Row;
@@ -355,6 +360,7 @@ export function createFriendsMenu(host: FriendsMenuHost): FriendsMenu {
     if (rows.length) sections.push({ rows });
     else sections.push({ rows: [{ text: t('Pas encore d’ami'), detail: t('« Trouver un joueur » : cherche un nom dans l’annuaire, ou une borne de ton réseau local'), tone: 'info' }] });
     if (!rows.length) actions.push({ label: t('Trouver un joueur'), detail: t('Chercher un nom, voir les bornes à proximité'), icon: 'friend-add', run: () => openFind() });
+    if (blocked) actions.push(allowAction(here));
     actions.push(backAction(back));
     return {
       heading: t('Depuis un ami'),
@@ -907,14 +913,16 @@ export function createFriendsMenu(host: FriendsMenuHost): FriendsMenu {
    * Ouvert d'office au démarrage qui suit une mise à jour, ou à tout démarrage où la règle de Cyber
    * Pinball manque (firewallScreenAtStart), quand la réparation automatique n'a pas pu la reposer :
    * ce qui manque, pourquoi, et l'autorisation de
-   * Windows, sélectionnée d'office. Une fois tout en ordre, l'écran le dit et ne propose plus que Retour.
+   * Windows, sélectionnée d'office. Ouvert aussi par le joueur (Santé de la borne, télécommande). Une fois tout en ordre, l'écran le dit et ne propose plus que Retour.
    */
-  function openFirewall(up: () => void = back, why: FirewallScreenReason = 'update'): void {
+  function openFirewall(up: () => void = back, why: FirewallScreenReason = 'asked'): void {
     const build = (): Built => {
       const problems = firewallProblems(host.firewall.state(), host.firewall.vpxState());
       const rows: Row[] = problems.length
         ? problems.map((p): Row => ({ text: p.rule === 'app' ? t('Réseau des bornes') : t('État en direct des tables Stern SAM'), detail: p.reason, tone: p.rule === 'app' ? 'error' : 'warning', badges: [t('À reposer')], icon: p.rule === 'app' ? 'network' : 'gamepad' }))
-        : [{ text: t('Règles du pare-feu en place'), detail: t('Cyber Pinball ouvert aux autres bornes, VPX fermé au réseau'), tone: 'ok', badges: [t('OK')], icon: 'lock' }];
+        : host.firewall.state() === 'unknown'
+          ? [firewallRow()]
+          : [{ text: t('Règles du pare-feu en place'), detail: t('Cyber Pinball ouvert aux autres bornes, VPX fermé au réseau'), tone: 'ok', badges: [t('OK')], icon: 'lock' }];
       const repair = repairRow();
       const actions: Action[] = firewallToAllow() ? [allowAction(() => host.library.openCustom(build, 0))] : [];
       actions.push(backAction(up));
@@ -924,7 +932,9 @@ export function createFriendsMenu(host: FriendsMenuHost): FriendsMenu {
         lead:
           why === 'start'
             ? t('Aucune règle du pare-feu de Windows ne couvre cette copie de Cyber Pinball : Windows te demande l’accès au réseau à chaque démarrage. Autorise-la ici une seule fois ; ensuite, Cyber Pinball repose sa règle de lui-même.')
-            : t('Vérifié après la mise à jour : une règle du pare-feu de Windows est à reposer. Windows demande son autorisation une seule fois ; ensuite, Cyber Pinball la repose de lui-même à chaque démarrage.'),
+            : why === 'asked'
+              ? t('Le pare-feu de Windows laisse-t-il les autres bornes et ton téléphone joindre Cyber Pinball ? Windows demande son autorisation une seule fois ; ensuite, Cyber Pinball repose ses règles de lui-même à chaque démarrage.')
+              : t('Vérifié après la mise à jour : une règle du pare-feu de Windows est à reposer. Windows demande son autorisation une seule fois ; ensuite, Cyber Pinball la repose de lui-même à chaque démarrage.'),
         sections: [...flashSections(), { rows: repair ? [...rows, repair] : rows }],
         actions,
         back: up,

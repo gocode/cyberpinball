@@ -19,6 +19,7 @@ import { compareVersions } from './acquisition';
 import { twinJoysticks, twinJoysticksAdvice, twinJoysticksInUse } from './buttons';
 import { activeConfiguration, chooseConfiguration, chosenId, scoreConfiguration, type CabinetSet } from './configurations';
 import type { DefenderHealthFacts } from './defender';
+import { firewallLines, type FirewallHealthFacts } from './firewall-health';
 import type { HardwareDmdFacts } from './dmd';
 import type { Finding } from './doctor';
 import { formatSize } from './fileops';
@@ -39,7 +40,7 @@ import { nvidia3dVisionIssues, nvidia3dVisionReadyText, type Nvidia3dVisionFacts
 export type HealthState = 'ok' | 'check' | 'blocking';
 
 /** Les contrôles, dans l'ordre de la page. */
-export const HEALTH_CHECKS = ['disk', 'pc', 'tables', 'pup', 'media', 'screens', 'buttons', 'dmd', 'dof', 'remote', 'vr', 'glasses3d', 'vpx'] as const;
+export const HEALTH_CHECKS = ['disk', 'pc', 'tables', 'pup', 'media', 'screens', 'buttons', 'dmd', 'dof', 'remote', 'vr', 'glasses3d', 'vpx', 'firewall'] as const;
 export type HealthCheckId = (typeof HEALTH_CHECKS)[number];
 
 /** Où mène une ligne. */
@@ -55,10 +56,12 @@ export type HealthTarget =
   /** Un bloc de la fiche technique (PC, Windows, Écrans…). */
   | { kind: 'sheet'; block: TechBlockId }
   /** L'écran de Defender : l'état de l'exclusion de VPX, la poser ou la retirer (defender-menu.ts). */
-  | { kind: 'defender' };
+  | { kind: 'defender' }
+  /** L'écran « Pare-feu de Windows » : l'état des règles, les autoriser (friends-menu.ts). */
+  | { kind: 'firewall' };
 
 /** Chaque sorte de cible : l'application en ouvre une pour chacune (app/src/health.ts). */
-export const HEALTH_TARGET_KINDS = ['system', 'doctor', 'tables', 'install-vpx', 'sheet', 'defender'] as const satisfies readonly HealthTarget['kind'][];
+export const HEALTH_TARGET_KINDS = ['system', 'doctor', 'tables', 'install-vpx', 'sheet', 'defender', 'firewall'] as const satisfies readonly HealthTarget['kind'][];
 
 export interface HealthLine {
   check: HealthCheckId;
@@ -216,6 +219,8 @@ export interface HealthFacts {
   vpx: VpxFacts;
   /** Defender a ralenti une partie, ou une exclusion de VPX est posée (defender.ts) ; absent sinon. */
   defender?: DefenderHealthFacts;
+  /** Les règles du pare-feu de Windows (firewall-health.ts) ; absent en jeu local, où le réseau des bornes est arrêté. */
+  firewall?: FirewallHealthFacts;
 }
 
 /** Comment Link passe (dernière minute relevée par Oculus) et la carte réseau du PC. */
@@ -856,6 +861,7 @@ export function healthLines(facts: HealthFacts): HealthLine[] {
     ...(facts.glasses3d ? glasses3dLines(facts.glasses3d) : []),
     ...vpxLines(facts.vpx),
     ...(facts.defender ? defenderLines(facts.defender) : []),
+    ...(facts.firewall ? firewallLines(facts.firewall) : []),
   ];
 }
 
@@ -893,6 +899,8 @@ export function healthCheckInfo(check: HealthCheckId): { title: string; icon: Ic
       return { title: 'Visual Pinball X', icon: 'play' }; // i18n-ignore : nom du logiciel
     case 'pc':
       return { title: t('PC et Windows'), icon: 'chip' };
+    case 'firewall':
+      return { title: t('Pare-feu de Windows'), icon: 'lock' };
   }
 }
 

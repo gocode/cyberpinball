@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.61 · 2026-12-12
+
+- Windows Firewall: if you have two copies of Cyber Pinball on the same PC (an installed one and a test one, for example), the automatic repair authorized from one no longer removes the other's network access. Windows kept asking for that access at every start, even after you clicked "Allow".
+- "My friends" and "From a friend": when the firewall blocks the cabinet network, "Allow in Windows Firewall" is right there on the screen. An offline friend now shows as "Unreachable" (cabinet off, or blocked) instead of always blaming the firewall.
+- Cabinet health: Windows Firewall has its own line, right after the Defender exclusion. It says whether Cyber Pinball is allowed and whether automatic repair is in place, and leads to the authorization.
+
 ### 0.2.7-essai.60 · 2026-12-12
 
 - Admin console, Statistics tab: the orange banners (read errors, inconsistent figures, D1 quota, coverage) give way to a small triangle button "N warnings" in the top bar; a click opens a window with the details.
