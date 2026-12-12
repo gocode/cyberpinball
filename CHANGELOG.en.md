@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.60 · 2026-12-12
+
+- Admin console, Statistics tab: the orange banners (read errors, inconsistent figures, D1 quota, coverage) give way to a small triangle button "N warnings" in the top bar; a click opens a window with the details.
+
 ### 0.2.7-essai.59 · 2026-12-12
 
 - The built-in browser ("Get") that stays completely black now repairs itself: when the paint probe finds the window black (compositor stopped, black bar or black desktop, never a merely dark page), the window tries other presentations one after another (window set on the screen without full screen, then without always-on-top, then a recreated window), measures again after each one and keeps the one that renders the image for the next openings.
