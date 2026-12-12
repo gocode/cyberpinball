@@ -63,7 +63,7 @@ test('choix du capteur : Kinect prête d’abord, pilote à installer proposé, 
   assert.deepEqual(vision3dReadiness({ ...base, kinect1: true, webcams: ['Cam'] }, 'webcam'), { ready: true, source: 'webcam', label: 'Cam' });
   assert.deepEqual(vision3dReadiness({ ...base, webcams: ['Cam'] }), { ready: true, source: 'webcam', label: 'Cam' });
   const v2 = vision3dReadiness({ ...base, kinect2: true });
-  assert.ok(!v2.ready && /Xbox One/.test(v2.reason));
+  assert.ok(!v2.ready && v2.installKinectDriver && v2.kinect2 && /Xbox One/.test(v2.reason));
   const none = vision3dReadiness(base);
   assert.ok(!none.ready && /Aucune caméra/.test(none.reason) && !none.installKinectDriver);
 });

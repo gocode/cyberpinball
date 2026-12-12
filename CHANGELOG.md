@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.80 · 2026-12-12
+
+- En bêta : la Vision 3D accepte la Kinect pour Xbox One (et Kinect pour Windows v2), avec son adaptateur PC et un port USB 3. Cyber Pinball propose d'installer le pilote de Microsoft depuis l'écran Vision 3D. Pas encore essayée sur un vrai capteur : vos retours sont les bienvenus.
+
 ### 0.2.7-essai.79 · 2026-12-12
 
 - Borne dédiée : sur un Windows en français (et dans toute autre langue que l'anglais), ton deuxième compte administrateur est maintenant reconnu. "Remplacer le bureau pour ce compte" restait bloqué, avec "Aucun autre compte administrateur", même quand ce compte existait.

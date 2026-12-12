@@ -1,5 +1,5 @@
 // Vision 3D dans le front-end : l'entrée du Menu système, son écran (activer, calibrer, régler,
-// essayer le capteur, installer le pilote de la Kinect) et ce que le lancement d'une partie lui
+// essayer le capteur, installer le pilote d'une Kinect) et ce que le lancement d'une partie lui
 // demande (prepareVision3d, warmVision3d, noteVision3dGame). Sorti de frontend.ts tel quel ; le
 // capteur et la lecture des réglages restent dans vision3d.ts.
 import * as fs from 'node:fs';
@@ -31,7 +31,7 @@ import { setCursorPosition } from '@cyberpinball/win-displays';
 import { observedDisplays, simulatedDisplays } from './displays';
 import type { createLibrary, Row } from './library';
 import { askElevation } from './uac-confirm';
-import { downloadKinectDriver, HeadTracker, installKinectDriver, installVision3dPlugin, probeVision3d, readVision3d, vision3dPluginFiles, writeVision3d } from './vision3d';
+import { downloadKinectDriver, HeadTracker, installKinectDriver, KINECT_COMPONENTS, type KinectGeneration, installVision3dPlugin, probeVision3d, readVision3d, vision3dPluginFiles, writeVision3d } from './vision3d';
 
 /** Ce que le front-end prête à la Vision 3D : ses chemins, l'écran des tables, et l'état d'une partie. */
 export interface Vision3dMenuContext {
@@ -51,7 +51,7 @@ export interface Vision3dMenuContext {
 export function createVision3dMenu(ctx: Vision3dMenuContext) {
   const { loc, library } = ctx;
   // « Vision 3D » (Menu système > Ma borne, vision3d.ts) : la perspective des tables suit la tête du joueur,
-  // par une webcam ou une Kinect pour Xbox 360. Sans capteur, l'entrée reste visible, grisée avec sa
+  // par une webcam ou une Kinect. Sans capteur, l'entrée reste visible, grisée avec sa
   // raison ; une Kinect sans pilote propose de l'installer (chez Microsoft, avec l'accord de Windows).
   let vision3d = readVision3d(loc.dataDir);
   const headTracker = new HeadTracker({ dataDir: loc.dataDir, appDir: path.join(__dirname, '..'), log: (line) => console.log(line) });
@@ -62,8 +62,11 @@ export function createVision3dMenu(ctx: Vision3dMenuContext) {
     return vision3dProbe.hardware;
   }
   const vision3dPluginMissing = () => !vision3dPluginFiles(path.join(__dirname, '..'));
-  const kinectDriverMb = () => megabytes(findComponent('kinect-sdk-1.8').size);
-  const vision3dText = () => vision3dMenuText(vision3d, vision3dReadiness(vision3dHardware(), vision3d.source), { driverMb: kinectDriverMb(), pluginMissing: vision3dPluginMissing() });
+  const kinectDriverMb = (generation: KinectGeneration) => megabytes(findComponent(KINECT_COMPONENTS[generation]).size);
+  const vision3dText = () => {
+    const readiness = vision3dReadiness(vision3dHardware(), vision3d.source);
+    return vision3dMenuText(vision3d, readiness, { driverMb: kinectDriverMb(!readiness.ready && readiness.kinect2 ? 2 : 1), pluginMissing: vision3dPluginMissing() });
+  };
   library.provideSystemItem('vision3d', {
     badge: 'beta',
     get label() {
@@ -180,10 +183,17 @@ export function createVision3dMenu(ctx: Vision3dMenuContext) {
           run: () => (vision3dTest ? (stopVision3dTest(), openVision3dScreen(library.cursor())) : startVision3dTest(readiness.source)),
         });
       }
+      const driverAction = (label: string, detail: string, icon: IconName, generation: KinectGeneration) =>
+        actions.push({ label, detail, icon, run: () => askElevation((build, at) => library.openCustom(build, at), { title: t('Vision 3D'), what: t('Installer le pilote de la Kinect (Microsoft), sans fenêtre.'), go: () => installKinect(generation), later: () => openVision3dScreen(library.cursor()) }) });
+      const download = (generation: KinectGeneration) => t('{mb} Mo, téléchargé chez Microsoft ; l’installer vaut acceptation de sa licence', { mb: kinectDriverMb(generation) });
+      const reinstall = () => t('Si la Kinect ne répond pas malgré son pilote ; Windows demande son accord');
       if (!readiness.ready && readiness.installKinectDriver) {
-        actions.push({ label: t('Installer le pilote de la Kinect'), detail: t('{mb} Mo, téléchargé chez Microsoft ; l’installer vaut acceptation de sa licence', { mb: kinectDriverMb() }), icon: 'download', run: () => askElevation((build, at) => library.openCustom(build, at), { title: t('Vision 3D'), what: t('Installer le pilote de la Kinect (Microsoft), sans fenêtre.'), go: () => installKinect(), later: () => openVision3dScreen(library.cursor()) }) });
-      } else if (hw.kinect1 && hw.kinect1Driver && !hw.memoryIntegrity) {
-        actions.push({ label: t('Réinstaller le pilote de la Kinect'), detail: t('Si la Kinect ne répond pas malgré son pilote ; Windows demande son accord'), icon: 'refresh', run: () => askElevation((build, at) => library.openCustom(build, at), { title: t('Vision 3D'), what: t('Installer le pilote de la Kinect (Microsoft), sans fenêtre.'), go: () => installKinect(), later: () => openVision3dScreen(library.cursor()) }) });
+        const generation = readiness.kinect2 ? 2 : 1;
+        driverAction(generation === 2 ? t('Installer le pilote de la Kinect pour Xbox One') : t('Installer le pilote de la Kinect'), download(generation), 'download', generation);
+      } else {
+        if (hw.kinect1 && hw.kinect1Driver && !hw.memoryIntegrity) driverAction(t('Réinstaller le pilote de la Kinect'), reinstall(), 'refresh', 1);
+        if (readiness.ready && readiness.offerKinect2Driver) driverAction(t('Installer le pilote de la Kinect pour Xbox One'), download(2), 'download', 2);
+        else if (hw.kinect2 && hw.kinect2Driver) driverAction(t('Réinstaller le pilote de la Kinect pour Xbox One'), reinstall(), 'refresh', 2);
       }
       if (!readiness.ready && readiness.memoryIntegrity) {
         actions.push({
@@ -278,18 +288,18 @@ export function createVision3dMenu(ctx: Vision3dMenuContext) {
   }
 
   /** Le pilote de la Kinect : téléchargé chez Microsoft, signature vérifiée, installé avec l'accord de Windows ; puis la Vision 3D s'active. */
-  async function installKinect(): Promise<void> {
+  async function installKinect(generation: KinectGeneration): Promise<void> {
     if (!loc.root) return;
     const downloads = layoutOf(loc.root).downloads;
     let file: string | undefined;
-    await library.task(t('Téléchargement du pilote de la Kinect chez Microsoft ({mb} Mo)…', { mb: kinectDriverMb() }), async () => {
-      file = await downloadKinectDriver(downloads, library.downloads.manager);
+    await library.task(t('Téléchargement du pilote de la Kinect chez Microsoft ({mb} Mo)…', { mb: kinectDriverMb(generation) }), async () => {
+      file = await downloadKinectDriver(downloads, library.downloads.manager, generation);
     });
     if (!file) return;
     let installed = false;
     pointAtElevationPrompt();
     await library.task(t('Windows demande son accord : choisis « Oui » à la souris (le pointeur est posé sur sa fenêtre) ou au clavier, Alt+O'), async () => {
-      const result = await installKinectDriver(file!);
+      const result = await installKinectDriver(file!, generation);
       console.log(`Vision 3D : pilote de la Kinect ${result.ok ? 'installé' : `pas installé (${result.reason})`}.`); // i18n-ignore : journal
       if (!result.ok) throw new Error(result.cancelled ? t('Autorisation refusée dans la fenêtre de Windows : rien n’a changé') : t('Pilote de la Kinect pas installé : {reason}', { reason: result.reason }));
       installed = true;

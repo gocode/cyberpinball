@@ -1,5 +1,5 @@
 // Vision 3D : la perspective de la table suit la tête du joueur (« head tracking »), comme une
-// vraie fenêtre ouverte sur le plateau. Un capteur (webcam ou Kinect pour Xbox 360) repère la
+// vraie fenêtre ouverte sur le plateau. Un capteur (webcam, Kinect pour Xbox 360 ou pour Xbox One) repère la
 // tête ; Cyber Pinball calcule son déplacement depuis la position de jeu (le « neutre »), le
 // lisse, et l'envoie au plugin VPX « Vision3D » (packages/vpx-vision3d) par UDP local, au
 // format d'opentrack. Le plugin déplace le point de vue de VPX à chaque image.
@@ -23,7 +23,8 @@ export const VISION3D_PLUGIN = 'Vision3D';
 export const VISION3D_PORT = 4242;
 
 export type Vision3dMode = 'off' | 'on';
-export type Vision3dSourceKind = 'kinect1' | 'webcam';
+export type Vision3dSourceKind = 'kinect1' | 'kinect2' | 'webcam';
+const SOURCE_KINDS: readonly unknown[] = ['kinect1', 'kinect2', 'webcam'] satisfies Vision3dSourceKind[];
 export type Vision3dSourceChoice = 'auto' | Vision3dSourceKind;
 
 /** Position de jeu de la tête, mesurée par une source, pour une configuration de borne. */
@@ -97,12 +98,12 @@ export function parseVision3dSetting(raw: unknown): Vision3dSetting {
   if (r.neutral && typeof r.neutral === 'object') {
     for (const [id, n] of Object.entries(r.neutral as Record<string, unknown>)) {
       const v = (n ?? {}) as Record<string, unknown>;
-      if (finite(v.x) && finite(v.y) && finite(v.z) && (v.source === 'kinect1' || v.source === 'webcam')) neutral[id] = { x: v.x, y: v.y, z: v.z, source: v.source };
+      if (finite(v.x) && finite(v.y) && finite(v.z) && SOURCE_KINDS.includes(v.source)) neutral[id] = { x: v.x, y: v.y, z: v.z, source: v.source as Vision3dSourceKind };
     }
   }
   return {
     mode: r.mode === 'on' ? 'on' : 'off',
-    source: r.source === 'kinect1' || r.source === 'webcam' ? r.source : 'auto',
+    source: SOURCE_KINDS.includes(r.source) ? (r.source as Vision3dSourceKind) : 'auto',
     neutral,
     webcamFovDeg: finite(r.webcamFovDeg) && r.webcamFovDeg >= 30 && r.webcamFovDeg <= 120 ? r.webcamFovDeg : DEFAULT_VISION3D.webcamFovDeg,
     intensity: finite(r.intensity) && r.intensity >= 0.1 && r.intensity <= 2 ? r.intensity : DEFAULT_VISION3D.intensity,
@@ -133,6 +134,17 @@ export interface KinectCameraStatus {
 }
 /** Kinect pour Xbox One et Kinect pour Windows v2. */
 const KINECT2_PIDS = [0x02c4, 0x02d8, 0x02d9];
+/** Le capteur lui-même (02D9 est le concentrateur de son bloc d'alimentation). */
+const KINECT2_SENSOR_PIDS = [0x02c4, 0x02d8];
+
+/**
+ * Le capteur d'une Kinect v2 parmi les périphériques USB : l'interface que sert le pilote de
+ * Microsoft (MI_00) quand Windows la liste, sinon le périphérique composite.
+ */
+export function kinect2SensorOf(usb: readonly ObservedUsbDevice[]): ObservedUsbDevice | undefined {
+  const found = usb.filter((d) => d.vid === MICROSOFT && KINECT2_SENSOR_PIDS.includes(d.pid));
+  return found.find((d) => /&MI_00/i.test(d.instanceId)) ?? found[0];
+}
 /** Classes de pilote d'une caméra pour Windows (Gestionnaire de périphériques : « Caméras », « Périphériques d'images »). */
 const CAMERA_CLASSES = ['camera', 'image'];
 
@@ -142,6 +154,10 @@ export interface Vision3dHardware {
   /** Le pilote de Microsoft (Kinect for Windows Runtime 1.8) est installé. */
   kinect1Driver: boolean;
   kinect2: boolean;
+  /** Le runtime de la Kinect v2 (Kinect20.dll) est installé. */
+  kinect2Driver?: boolean;
+  /** Le capteur de la Kinect v2 : absent (seul son bloc d'alimentation est vu), ou l'état de son pilote. */
+  kinect2Camera?: KinectCameraStatus | 'absent';
   /** Webcams présentes (nom du Gestionnaire de périphériques), sans les caméras des Kinect. */
   webcams: string[];
   /**
@@ -161,7 +177,7 @@ export interface Vision3dHardware {
 }
 
 /** Ce que la Vision 3D peut utiliser, d'après les périphériques USB présents. */
-export function vision3dHardware(usb: readonly ObservedUsbDevice[], kinect1Driver: boolean, memoryIntegrity = false, cameraStatus?: KinectCameraStatus, kinectSdk = false): Vision3dHardware {
+export function vision3dHardware(usb: readonly ObservedUsbDevice[], kinect1Driver: boolean, memoryIntegrity = false, cameraStatus?: KinectCameraStatus, kinectSdk = false, kinect2: { driver?: boolean; status?: KinectCameraStatus } = {}): Vision3dHardware {
   const isMs = (d: ObservedUsbDevice, pids: number[]) => d.vid === MICROSOFT && pids.includes(d.pid);
   const webcams = usb
     .filter((d) => !isMs(d, KINECT1_PIDS) && !isMs(d, KINECT2_PIDS) && CAMERA_CLASSES.includes((d.deviceClass ?? '').toLowerCase()))
@@ -171,6 +187,7 @@ export function vision3dHardware(usb: readonly ObservedUsbDevice[], kinect1Drive
     kinect1Driver,
     kinect2: usb.some((d) => isMs(d, KINECT2_PIDS)),
     webcams: [...new Set(webcams)],
+    ...(usb.some((d) => isMs(d, KINECT2_PIDS)) && { kinect2Driver: kinect2.driver === true, kinect2Camera: kinect2SensorOf(usb) ? (kinect2.status ?? { started: true, problem: 0 }) : ('absent' as const) }),
     ...(memoryIntegrity && { memoryIntegrity: true }),
     ...(usb.some((d) => isMs(d, KINECT1_PIDS)) && { kinectCamera: kinectCameraOf(usb) ? (cameraStatus ?? { started: true, problem: 0 }) : ('absent' as const) }),
     ...(kinectCameraOf(usb)?.pid === KINECT_XBOX360_CAMERA_PID && { kinectXbox360: true }),
@@ -179,8 +196,23 @@ export function vision3dHardware(usb: readonly ObservedUsbDevice[], kinect1Drive
 }
 
 export type Vision3dReadiness =
-  | { ready: true; source: Vision3dSourceKind; label: string; note?: string }
-  | { ready: false; reason: string; installKinectDriver?: true; memoryIntegrity?: true; restart?: true };
+  /** offerKinect2Driver : la webcam sert, et le pilote de la Kinect v2 branchée reste à installer. */
+  | { ready: true; source: Vision3dSourceKind; label: string; note?: string; offerKinect2Driver?: true }
+  /** kinect2 : le pilote à installer est celui de la Kinect v2. */
+  | { ready: false; reason: string; installKinectDriver?: true; kinect2?: true; memoryIntegrity?: true; restart?: true };
+
+type Vision3dUnusable = Extract<Vision3dReadiness, { ready: false }>;
+
+/** Pourquoi la Kinect v2 branchée ne peut pas servir maintenant ; undefined : elle est prête. */
+function kinect2Unusable(hw: Vision3dHardware): Vision3dUnusable | undefined {
+  const sensor = hw.kinect2Camera;
+  if (sensor === 'absent') return { ready: false, reason: t('Kinect pour Xbox One vue sans son capteur : vérifie son alimentation et branche-la sur un port USB 3') };
+  if (!hw.kinect2Driver || sensor?.problem === 28) return { ready: false, reason: t('Kinect pour Xbox One détectée, pilote de Microsoft manquant'), installKinectDriver: true, kinect2: true };
+  if (!sensor || sensor.started) return undefined;
+  // Codes 39 et 52 : pilote refusé. Avec l'intégrité de la mémoire, c'est elle la cause probable.
+  if (hw.memoryIntegrity && (sensor.problem === 39 || sensor.problem === 52)) return { ready: false, reason: t('Windows refuse le pilote de la Kinect pour Xbox One (intégrité de la mémoire activée) : désactive-la puis redémarre, ou branche une webcam'), memoryIntegrity: true };
+  return { ready: false, reason: t('Windows n’a pas chargé le pilote de la Kinect (code {code}) : redémarre le PC, puis débranche et rebranche la Kinect', { code: sensor.problem }), restart: true };
+}
 
 /** Le capteur que prendra la prochaine partie, ou pourquoi aucun ne peut servir. */
 export function vision3dReadiness(hw: Vision3dHardware, choice: Vision3dSourceChoice = 'auto'): Vision3dReadiness {
@@ -190,7 +222,7 @@ export function vision3dReadiness(hw: Vision3dHardware, choice: Vision3dSourceCh
   const blocked = hw.kinect1 && hw.memoryIntegrity;
   const camera = hw.kinectCamera;
   // La Kinect ne peut pas servir maintenant, et pourquoi : sans courant, sans pilote, pilote pas chargé.
-  const unusable: Vision3dReadiness | undefined = !hw.kinect1
+  const unusable: Vision3dUnusable | undefined = !hw.kinect1
     ? undefined
     : blocked
       ? { ready: false, reason: kinectBlockedReason(), memoryIntegrity: true }
@@ -203,16 +235,35 @@ export function vision3dReadiness(hw: Vision3dHardware, choice: Vision3dSourceCh
           : camera && !camera.started
             ? { ready: false, reason: t('Windows n’a pas chargé le pilote de la Kinect (code {code}) : redémarre le PC, puis débranche et rebranche la Kinect', { code: camera.problem }), restart: true }
             : undefined;
-  if (choice !== 'webcam') {
-    if (hw.kinect1 && !unusable) return { ready: true, source: 'kinect1', label: t('Kinect pour Xbox 360') };
-    // Le pilote à installer passe avant la webcam : le joueur a branché sa Kinect pour s'en servir.
-    if (unusable && (unusable as { installKinectDriver?: true }).installKinectDriver) return unusable;
-    if (unusable && !webcam) return unusable;
-    if (choice === 'kinect1' && !hw.kinect1) return { ready: false, reason: t('Kinect pour Xbox 360 introuvable : branche-la avec son adaptateur secteur') };
+  const unusable2 = hw.kinect2 ? kinect2Unusable(hw) : undefined;
+  // La Kinect pour Xbox 360 d'abord quand les deux sont là ; un capteur choisi écarte l'autre.
+  const first = choice === 'auto' || choice === 'kinect1';
+  const second = choice === 'auto' || choice === 'kinect2';
+  if (first && hw.kinect1 && !unusable) return { ready: true, source: 'kinect1', label: t('Kinect pour Xbox 360') };
+  if (second && hw.kinect2 && !unusable2) return { ready: true, source: 'kinect2', label: t('Kinect pour Xbox One') };
+  // Le pilote à installer passe avant la webcam : le joueur a branché sa Kinect pour s'en servir.
+  if (first && unusable?.installKinectDriver) return unusable;
+  // Kinect v2 : la webcam d'un joueur qui jouait déjà avec elle n'est pas arrêtée par son pilote à installer.
+  const failed = (first ? unusable : undefined) ?? (second ? unusable2 : undefined);
+  if (failed && !webcam) return failed;
+  if (choice === 'kinect1' && !hw.kinect1) return { ready: false, reason: t('Kinect pour Xbox 360 introuvable : branche-la avec son adaptateur secteur') };
+  if (choice === 'kinect2' && !hw.kinect2) return { ready: false, reason: t('Kinect pour Xbox One introuvable : branche-la avec son adaptateur, sur un port USB 3') };
+  if (choice === 'kinect2' && unusable2) return unusable2;
+  if (webcam) {
+    const note = !failed ? undefined : failed === unusable && blocked ? t('Kinect refusée par l’intégrité de la mémoire de Windows : webcam utilisée') : t('Kinect pas prête ({reason}) : webcam utilisée', { reason: failed.reason });
+    return { ready: true, source: 'webcam', label: webcam, ...(note && { note }), ...(second && unusable2?.installKinectDriver && { offerKinect2Driver: true as const }) };
   }
-  if (webcam) return { ready: true, source: 'webcam', label: webcam, ...(unusable && !unusable.ready && choice !== 'webcam' && { note: blocked ? t('Kinect refusée par l’intégrité de la mémoire de Windows : webcam utilisée') : t('Kinect pas prête ({reason}) : webcam utilisée', { reason: unusable.reason }) }) };
-  if (hw.kinect2) return { ready: false, reason: t('La Kinect pour Xbox One n’est pas encore prise en charge : branche une webcam ou une Kinect pour Xbox 360') };
-  return { ready: false, reason: t('Aucune caméra : branche une webcam ou une Kinect pour Xbox 360') };
+  return { ready: false, reason: t('Aucune caméra : branche une webcam ou une Kinect') };
+}
+
+/** Échec d'un appel à Kinect20.dll, avec son code. */
+export function kinect2ErrorReason(hr: number): string {
+  return t('erreur du pilote de la Kinect ({code})', { code: `0x${(hr >>> 0).toString(16).toUpperCase().padStart(8, '0')}` });
+}
+
+/** La Kinect v2 allumée n'envoie aucune image. */
+export function kinect2SilentReason(): string {
+  return t('la Kinect pour Xbox One n’envoie rien : vérifie son alimentation, son port USB 3, puis redémarre le PC');
 }
 
 /** Codes d'erreur du pilote de la Kinect v1 (NuiApi.h du SDK 1.8, FACILITY_NUI = 0x301). */
