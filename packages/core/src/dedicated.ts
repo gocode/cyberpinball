@@ -93,6 +93,31 @@ export interface ElevatedOutcome {
 }
 
 // ---------------------------------------------------------------------------
+// Lecture sans élévation
+
+/**
+ * Le compte, l'édition de Windows, les autres comptes administrateurs actifs (otherAdmins ; absent : liste
+ * illisible). Windows traduit ObjectClass (« User », « Utilisateur », « Benutzer »…) : un compte du poste se
+ * reconnaît à son SID (Get-LocalUser), et un compte d'un domaine à la classe que porte ici le compte
+ * Administrateur intégré (SID en -500, toujours membre du groupe), ce qui écarte les groupes.
+ */
+export const DEDICATED_PROBE_SCRIPT = String.raw`# i18n-ignore : script PowerShell
+$ErrorActionPreference = 'SilentlyContinue'
+$id = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+$cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+$out = [ordered]@{ user = ($id.Name -split '\\')[-1]; sid = $id.User.Value; editionId = "$($cv.EditionID)"; build = [int]$cv.CurrentBuildNumber }
+try {
+  $members = @(Get-LocalGroupMember -SID 'S-1-5-32-544' -ErrorAction Stop)
+  $userClass = ($members | Where-Object { "$($_.SID)" -like 'S-1-5-21-*-500' } | Select-Object -First 1).ObjectClass
+  $out.otherAdmins = @($members | Where-Object { "$($_.SID)" -ne $id.User.Value } | Where-Object {
+    $u = Get-LocalUser -SID $_.SID -ErrorAction SilentlyContinue
+    if ($u) { $u.Enabled } else { $userClass -and $_.ObjectClass -eq $userClass }
+  } | ForEach-Object { ($_.Name -split '\\')[-1] })
+} catch {}
+$out | ConvertTo-Json -Compress
+`;
+
+// ---------------------------------------------------------------------------
 // Ligne de commande et session
 
 /** Commande que Shell Launcher lance pour le compte : l'exécutable, puis l'option de la borne dédiée. */

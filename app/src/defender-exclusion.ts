@@ -18,6 +18,7 @@ import {
   POWERSHELL_POLICY,
   psQuote,
   readDefenderState,
+  UAC_REFUSED_TEST,
   type DefenderState,
 } from '@cyberpinball/core';
 import { spawnRun, type Run } from './firewall-rule';
@@ -57,7 +58,7 @@ export function createDefenderExclusion(opts: { logsDir: string; simulated: bool
     const file = path.join(os.tmpdir(), `cyberpinball-defender-${process.pid}-${Date.now()}.ps1`);
     fs.writeFileSync(file, powershellFileText(script), 'utf8');
     const powershell = powershellExe();
-    const elevate = `try { $p = Start-Process -FilePath ${psQuote(powershell)} -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', '${POWERSHELL_POLICY}', '-File', ${psQuote(`"${file}"`)}); exit $p.ExitCode } catch { [Console]::Error.WriteLine($_.Exception.Message); if ($_.Exception.Message -match 'cancel|annul') { exit ${CANCELLED} } else { exit 1 } }`;
+    const elevate = `try { $p = Start-Process -FilePath ${psQuote(powershell)} -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', '${POWERSHELL_POLICY}', '-File', ${psQuote(`"${file}"`)}); exit $p.ExitCode } catch { [Console]::Error.WriteLine($_.Exception.Message); if (${UAC_REFUSED_TEST}) { exit ${CANCELLED} } else { exit 1 } }`;
     try {
       const r = await run(powershell, ['-NoProfile', '-NonInteractive', '-Command', elevate], ELEVATION_WAIT_MS);
       if (r.status === 0) return { ok: true };

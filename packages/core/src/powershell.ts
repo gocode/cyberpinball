@@ -26,6 +26,13 @@ export function powershellExe(): string {
 /** Politique d'exécution de nos scripts : ceux écrits sur le poste passent, les téléchargés non signés non. */
 export const POWERSHELL_POLICY = 'RemoteSigned';
 
+/**
+ * Condition PowerShell, dans le catch d'un Start-Process élevé (UAC) : l'autorisation de Windows a été
+ * refusée (ERROR_CANCELLED, 1223). Start-Process ne garde que le message, traduit par Windows : on le
+ * compare à celui que ce même Windows donne au code 1223, jamais à un mot d'une langue.
+ */
+export const UAC_REFUSED_TEST = '$_.Exception.Message.Contains(([ComponentModel.Win32Exception]1223).Message)';
+
 /** Arguments de PowerShell pour un fichier .ps1 : sans profil, sans question, politique RemoteSigned. */
 export function powershellFileArgs(file: string): string[] {
   return ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', POWERSHELL_POLICY, '-File', file];

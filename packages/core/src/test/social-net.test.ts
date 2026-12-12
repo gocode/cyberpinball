@@ -370,7 +370,8 @@ test('présence : borne arrêtée, hors ligne tout de suite par son adieu, vue �
     await until('hors ligne dès l’adieu', () => !p.a.online(p.keyB), 900);
     const lastSeen = Date.parse(p.a.state().friends[0]!.lastSeen!);
     assert.ok(lastSeen >= stoppedAt - 50 && lastSeen <= Date.now() + 50, `vu ${lastSeen - stoppedAt} ms après l’arrêt`);
-    assert.equal(p.a.listSync(), 'settled');
+    // Arrêt plus rapide que la recherche du démarrage (searchMs) : elle court encore, la liste se fait juste après.
+    await until('liste à jour', () => p.a.listSync() === 'settled', 2_000);
     // Bruno redémarre : chacun revoit l'autre.
     b2 = p.reopen(1);
     await b2.start();

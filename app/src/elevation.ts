@@ -5,7 +5,7 @@
 
 import { spawn } from 'node:child_process';
 import * as path from 'node:path';
-import { ELEVATION_WAIT_MS, elevationNoAnswer, powershellExe } from '@cyberpinball/core';
+import { ELEVATION_WAIT_MS, elevationNoAnswer, powershellExe, UAC_REFUSED_TEST } from '@cyberpinball/core';
 
 export const SYSTEM32 = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32');
 export const POWERSHELL = powershellExe();
@@ -52,7 +52,7 @@ export async function signerOf(file: string): Promise<{ status: string; subject:
 export async function startElevated(file: string, args: readonly string[]): Promise<{ status: number | null; stderr: string }> {
   const list = args.map((a) => quote(a.includes(' ') ? `"${a}"` : a)).join(', ');
   const r = await powershell(
-    `try { $p = Start-Process -FilePath ${quote(file)} -Verb RunAs -WindowStyle Hidden -Wait -PassThru${list ? ` -ArgumentList @(${list})` : ''}; exit $p.ExitCode } catch { if ($_.Exception.Message -match 'cancel|annul') { exit ${CANCELLED} } else { [Console]::Error.WriteLine($_.Exception.Message); exit 1 } }`,
+    `try { $p = Start-Process -FilePath ${quote(file)} -Verb RunAs -WindowStyle Hidden -Wait -PassThru${list ? ` -ArgumentList @(${list})` : ''}; exit $p.ExitCode } catch { if (${UAC_REFUSED_TEST}) { exit ${CANCELLED} } else { [Console]::Error.WriteLine($_.Exception.Message); exit 1 } }`,
     ELEVATION_WAIT_MS,
   );
   return { status: r.status, stderr: r.stderr.trim() };
