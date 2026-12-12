@@ -22,10 +22,14 @@ import {
   ZenKeyPresser,
   type ButtonsSource,
   type GameBindings,
+  stickDirections,
   type GameButton,
   type GameLaunch,
+  type PadBindings,
+  type PadDevice,
   type ScreenRect,
 } from '@cyberpinball/core';
+import { joinBindings } from './jeux-manette';
 import { bringToFront, closeWindow, foregroundWindow, keysDown, setKeyDown, setWindowBounds, stripWindowFrame, visibleWindowsOf, type WindowInfo } from '@cyberpinball/win-displays';
 
 /** Temps laissé au jeu pour montrer une fenêtre. */
@@ -41,6 +45,8 @@ const TAP_MS = 80;
 /** Après avoir lâché une touche, ce temps où le sondage ne la croit pas (Windows ne l'a pas encore oubliée). */
 const ECHO_QUIET_MS = 60;
 const POLL_MS = 15;
+/** Les manettes branchées se relisent à ce rythme : une manette sans fil s'allume en cours de partie. */
+const PADS_MS = 1_000;
 
 export interface GameSystem {
   start(launch: GameLaunch): ChildProcess;
@@ -57,6 +63,10 @@ export interface GameSystem {
   key(vk: number, down: boolean): void;
   keysDown(vks: readonly number[]): number[];
   watchJoystick(listener: (code: string, down: boolean) => void): () => void;
+  /** Manettes et joysticks branchés ; undefined : illisibles (pas de SDL). Absent : hors écran, aucun. */
+  pads?(): readonly PadDevice[] | undefined;
+  /** Position des axes, de -1 à 1. */
+  axes?(): readonly { device: string; values: readonly number[] }[];
 }
 
 /** Faux identifiants des jeux fictifs : aucun vrai processus n'est jamais visé avec. */
@@ -97,6 +107,9 @@ function simulatedGames(): Pick<GameSystem, 'start' | 'windows' | 'foregroundPid
 
 export function windowsGameSystem(env: NodeJS.ProcessEnv = process.env): GameSystem {
   const hidden = offscreenMode(env);
+  // Chargé à l'usage : les essais, sans Electron, passent leur propre système.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const joysticks = () => require('./joystick-input') as typeof import('./joystick-input');
   const real: GameSystem = {
     // Le jeu est un programme à voir : sa fenêtre n'est pas cachée.
     start: (launch) => spawn(launch.exe, launch.args, { cwd: launch.cwd, env: { ...process.env, ...launch.env }, stdio: 'ignore' }), // fenêtre voulue
@@ -111,10 +124,17 @@ export function windowsGameSystem(env: NodeJS.ProcessEnv = process.env): GameSys
     kill: (pid) => void spawn('taskkill.exe', ['/T', '/F', '/PID', String(pid)], { stdio: 'ignore', windowsHide: true }).once('error', () => undefined),
     key: (vk, down) => void (hidden || setKeyDown(vk, down)),
     keysDown: (vks) => (hidden ? [] : keysDown(vks)),
-    watchJoystick: (listener) =>
-      // Chargé à l'usage : les essais, sans Electron, passent leur propre système.
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      hidden ? () => undefined : (require('./joystick-input') as typeof import('./joystick-input')).watchJoystickButtons(listener),
+    watchJoystick: (listener) => (hidden ? () => undefined : joysticks().watchJoystickButtons(listener)),
+    ...(hidden
+      ? {}
+      : {
+          pads: () => {
+            joysticks().joystickAxes(); // ouvre le lecteur s'il ne l'est pas
+            const status = joysticks().joystickStatus();
+            return status.state === 'ready' ? status.devices : undefined;
+          },
+          axes: () => joysticks().joystickAxes(),
+        }),
   };
   return hidden ? { ...real, ...simulatedGames() } : real;
 }
@@ -125,7 +145,9 @@ export function windowsGameSystem(env: NodeJS.ProcessEnv = process.env): GameSys
 export interface GameButtonsInput {
   source: ButtonsSource;
   bindings: GameBindings;
-  system: Pick<GameSystem, 'key' | 'keysDown' | 'watchJoystick'>;
+  /** Les manettes traduites dans ce jeu (jeux-manette.ts, padReader) ; absent : aucune. */
+  pads?(): PadBindings;
+  system: Pick<GameSystem, 'key' | 'keysDown' | 'watchJoystick' | 'axes'>;
   gameHasFocus(): boolean;
   /** Exit tenu : fermer le jeu. */
   quit(): void;
@@ -137,6 +159,8 @@ export interface GameButtonsInput {
   now?(): number;
   pollMs?: number;
 }
+
+const STICK_SIDES = ['left', 'right', 'up', 'down'] as const;
 
 /**
  * Rend au jeu les boutons de la borne sous forme de touches, tenues tant que le bouton l'est. Exit tenu
@@ -152,7 +176,10 @@ export function watchGameButtons(input: GameButtonsInput): () => void {
     const code = cabinet[button];
     if (code && !buttonOf.has(code)) buttonOf.set(code, button);
   }
-  const presser = new ZenKeyPresser(new Map([...bindings.joystick, ...bindings.keyboard]));
+  let pads = input.pads?.();
+  /** Bouton → touches ; le presseur garde cette table, changée sur place quand une manette se branche. */
+  const keysOf = joinBindings(bindings, pads);
+  const presser = new ZenKeyPresser(keysOf);
   const polled = [...new Set([...buttonOf.keys(), ...bindings.keyboard.keys()])].flatMap((code) => {
     const vk = code.startsWith('SDLJoy_') ? undefined : windowsVk(code);
     return vk === undefined ? [] : [{ code, vk }];
@@ -226,7 +253,7 @@ export function watchGameButtons(input: GameButtonsInput): () => void {
       return;
     }
     if (down) {
-      if (!bindings.joystick.has(code) && !bindings.keyboard.has(code)) return;
+      if (!keysOf.has(code)) return;
       if (!input.gameHasFocus()) {
         kept++;
         return;
@@ -251,13 +278,47 @@ export function watchGameButtons(input: GameButtonsInput): () => void {
         }
       }, input.pollMs ?? POLL_MS)
     : undefined;
-  const joystickWanted = [...buttonOf.keys()].some((code) => code.startsWith('SDLJoy_'));
-  const stopJoystick = joystickWanted ? system.watchJoystick((code, down) => buttonOf.has(code) && change(code, down)) : undefined;
+  const joystickWanted = input.pads !== undefined || [...buttonOf.keys(), ...bindings.joystick.keys()].some((code) => code.startsWith('SDLJoy_'));
+  const stopJoystick = joystickWanted ? system.watchJoystick((code, down) => (buttonOf.has(code) || keysOf.has(code) || held.has(code)) && change(code, down)) : undefined;
+
+  /** Une manette s'est branchée, éteinte, ou a changé de rang : ce qu'elle tenait est lâché. */
+  function refreshPads(): void {
+    const next = input.pads!();
+    const gone = [...(pads?.joystick.keys() ?? [])].filter((code) => !next.joystick.has(code));
+    for (const code of gone) change(code, false);
+    pads = next;
+    const all = joinBindings(bindings, pads);
+    for (const code of [...keysOf.keys()]) if (!all.has(code)) keysOf.delete(code);
+    for (const [code, keys] of all) keysOf.set(code, keys);
+  }
+
+  function readSticks(): void {
+    if (!pads?.sticks.length || !system.axes) return;
+    const axes = new Map(system.axes().map((a) => [a.device, a.values]));
+    for (const stick of pads.sticks) {
+      const values = axes.get(stick.device);
+      const before = new Set(STICK_SIDES.filter((side) => held.has(stick.codes[side])));
+      const on = values ? stickDirections(values[stick.x] ?? 0, values[stick.y] ?? 0, before) : new Set<string>();
+      for (const side of STICK_SIDES) change(stick.codes[side], on.has(side));
+    }
+  }
+
+  let padsRead = now();
+  const padTimer = input.pads
+    ? setInterval(() => {
+        if (now() - padsRead >= PADS_MS) {
+          padsRead = now();
+          refreshPads();
+        }
+        readSticks();
+      }, input.pollMs ?? POLL_MS)
+    : undefined;
 
   return () => {
     if (stopped) return;
     stopped = true;
     clearInterval(timer);
+    clearInterval(padTimer);
     clearTimeout(exitTimer);
     stopJoystick?.();
     endTap();

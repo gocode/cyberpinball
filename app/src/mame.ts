@@ -5,10 +5,11 @@
 //
 // Les boutons de la borne arrivent à MAME comme des touches du clavier (jeux-lancement.ts) : ce sont celles
 // de ses réglages d'origine (1 : un joueur, 5 : crédit, Ctrl, Alt et Espace : boutons, flèches : joystick).
-// La configuration écrite ici les fixe, pour qu'un réglage de MAME trouvé sur le poste ne les change pas.
+// La configuration écrite ici les fixe, pour qu'un réglage de MAME trouvé sur le poste ne les change pas, et
+// les accorde à l'encodeur de la borne (mameControls). Les manettes passent par le même chemin.
 
 import * as path from 'node:path';
-import { ARCADE_CONTROLS, t, type EmulatedInfo } from '@cyberpinball/core';
+import { buttonKeys, GAME_BUTTONS, isJoystickCode, t, windowsVk, type ButtonsSource, type EmulatedInfo, type GameLayout } from '@cyberpinball/core';
 import type { EmulatorDef, RecognizedGame } from './emulateurs';
 
 /**
@@ -172,38 +173,134 @@ export async function recognizeMame(names: readonly string[], run: (args: string
 
 // ---------- Les touches ----------
 
-/** La touche du clavier que Cyber Pinball envoie, et ce que MAME en fait. */
-const KEYS: readonly { code: string; mame: string; port: string }[] = [
-  { code: 'Digit5', mame: 'KEYCODE_5', port: 'COIN1' },
-  { code: 'Digit1', mame: 'KEYCODE_1', port: 'START1' },
-  { code: 'ControlLeft', mame: 'KEYCODE_LCONTROL', port: 'P1_BUTTON1' },
-  { code: 'AltLeft', mame: 'KEYCODE_LALT', port: 'P1_BUTTON2' },
-  { code: 'Space', mame: 'KEYCODE_SPACE', port: 'P1_BUTTON3' },
-  { code: 'ArrowLeft', mame: 'KEYCODE_LEFT', port: 'P1_JOYSTICK_LEFT' },
-  { code: 'ArrowRight', mame: 'KEYCODE_RIGHT', port: 'P1_JOYSTICK_RIGHT' },
-  { code: 'ArrowUp', mame: 'KEYCODE_UP', port: 'P1_JOYSTICK_UP' },
-  { code: 'ArrowDown', mame: 'KEYCODE_DOWN', port: 'P1_JOYSTICK_DOWN' },
+/**
+ * Une commande de MAME : la touche que Cyber Pinball envoie pour elle (`code` ; absente : aucune), celles
+ * d'origine de MAME (`own`), et les boutons d'une manette que MAME lit lui-même (`pad`).
+ */
+interface MamePort {
+  port: string;
+  code?: string;
+  own: readonly string[];
+  pad?: string;
+}
+
+/** Nom de chaque touche chez MAME. Il lit l'emplacement d'une touche, pas sa lettre. */
+const MAME_KEYS: Readonly<Record<string, string>> = {
+  Digit1: 'KEYCODE_1', Digit2: 'KEYCODE_2', Digit5: 'KEYCODE_5', Digit6: 'KEYCODE_6',
+  ControlLeft: 'KEYCODE_LCONTROL', AltLeft: 'KEYCODE_LALT', ShiftLeft: 'KEYCODE_LSHIFT', Space: 'KEYCODE_SPACE',
+  ControlRight: 'KEYCODE_RCONTROL', ShiftRight: 'KEYCODE_RSHIFT', Enter: 'KEYCODE_ENTER', Escape: 'KEYCODE_ESC',
+  ArrowLeft: 'KEYCODE_LEFT', ArrowRight: 'KEYCODE_RIGHT', ArrowUp: 'KEYCODE_UP', ArrowDown: 'KEYCODE_DOWN',
+  Numpad1: 'KEYCODE_1PAD', Numpad3: 'KEYCODE_3PAD', Numpad5: 'KEYCODE_5PAD', Numpad7: 'KEYCODE_7PAD', Numpad9: 'KEYCODE_9PAD',
+  F5: 'KEYCODE_F5', F13: 'KEYCODE_F13', F14: 'KEYCODE_F14', F15: 'KEYCODE_F15',
+  ...Object.fromEntries([...'ABCDEFGHINPQRSUVWXYZ'].map((letter) => [`Key${letter}`, `KEYCODE_${letter}`])),
+};
+
+const PORTS: readonly MamePort[] = [
+  { port: 'COIN1', code: 'Digit5', own: ['Digit5'], pad: 'JOYCODE_1_SELECT' },
+  { port: 'START1', code: 'Digit1', own: ['Digit1'], pad: 'JOYCODE_1_START' },
+  { port: 'P1_BUTTON1', code: 'ControlLeft', own: ['ControlLeft'], pad: 'JOYCODE_1_BUTTON1' },
+  { port: 'P1_BUTTON2', code: 'AltLeft', own: ['AltLeft'], pad: 'JOYCODE_1_BUTTON2' },
+  { port: 'P1_BUTTON3', code: 'Space', own: ['Space'], pad: 'JOYCODE_1_BUTTON3' },
+  { port: 'P1_BUTTON4', code: 'Numpad1', own: ['ShiftLeft'], pad: 'JOYCODE_1_BUTTON4' },
+  { port: 'P1_BUTTON5', code: 'Numpad3', own: ['KeyZ'], pad: 'JOYCODE_1_BUTTON5' },
+  { port: 'P1_BUTTON6', code: 'Numpad9', own: ['KeyX'], pad: 'JOYCODE_1_BUTTON6' },
+  { port: 'P1_JOYSTICK_LEFT', code: 'ArrowLeft', own: ['ArrowLeft'], pad: 'JOYCODE_1_XAXIS_LEFT_SWITCH OR JOYCODE_1_HAT1LEFT' },
+  { port: 'P1_JOYSTICK_RIGHT', code: 'ArrowRight', own: ['ArrowRight'], pad: 'JOYCODE_1_XAXIS_RIGHT_SWITCH OR JOYCODE_1_HAT1RIGHT' },
+  { port: 'P1_JOYSTICK_UP', code: 'ArrowUp', own: ['ArrowUp'], pad: 'JOYCODE_1_YAXIS_UP_SWITCH OR JOYCODE_1_HAT1UP' },
+  { port: 'P1_JOYSTICK_DOWN', code: 'ArrowDown', own: ['ArrowDown'], pad: 'JOYCODE_1_YAXIS_DOWN_SWITCH OR JOYCODE_1_HAT1DOWN' },
+  // Le joueur 2 : les touches de PLAYER_TWO_KEYS (jeux-manettes.ts).
+  { port: 'COIN2', code: 'Digit6', own: ['Digit6'], pad: 'JOYCODE_2_SELECT' },
+  { port: 'START2', code: 'Digit2', own: ['Digit2'], pad: 'JOYCODE_2_START' },
+  { port: 'P2_BUTTON1', code: 'KeyH', own: ['KeyA'], pad: 'JOYCODE_2_BUTTON1' },
+  { port: 'P2_BUTTON2', code: 'KeyU', own: ['KeyS'], pad: 'JOYCODE_2_BUTTON2' },
+  { port: 'P2_BUTTON3', code: 'KeyP', own: ['KeyQ'], pad: 'JOYCODE_2_BUTTON3' },
+  { port: 'P2_BUTTON4', code: 'F13', own: ['KeyW'], pad: 'JOYCODE_2_BUTTON4' },
+  { port: 'P2_BUTTON5', code: 'F14', own: ['KeyE'], pad: 'JOYCODE_2_BUTTON5' },
+  { port: 'P2_BUTTON6', code: 'F15', own: [], pad: 'JOYCODE_2_BUTTON6' },
+  { port: 'P2_JOYSTICK_LEFT', code: 'KeyD', own: ['KeyD'], pad: 'JOYCODE_2_XAXIS_LEFT_SWITCH OR JOYCODE_2_HAT1LEFT' },
+  { port: 'P2_JOYSTICK_RIGHT', code: 'KeyG', own: ['KeyG'], pad: 'JOYCODE_2_XAXIS_RIGHT_SWITCH OR JOYCODE_2_HAT1RIGHT' },
+  { port: 'P2_JOYSTICK_UP', code: 'KeyR', own: ['KeyR'], pad: 'JOYCODE_2_YAXIS_UP_SWITCH OR JOYCODE_2_HAT1UP' },
+  { port: 'P2_JOYSTICK_DOWN', code: 'KeyF', own: ['KeyF'], pad: 'JOYCODE_2_YAXIS_DOWN_SWITCH OR JOYCODE_2_HAT1DOWN' },
+  // Le joueur 3 n'a pas de commandes ici, mais ses touches d'origine sont celles d'un encodeur de flipper.
+  { port: 'P3_BUTTON1', own: ['ControlRight'], pad: 'JOYCODE_3_BUTTON1' },
+  { port: 'P3_BUTTON2', own: ['ShiftRight'], pad: 'JOYCODE_3_BUTTON2' },
+  { port: 'P3_BUTTON3', own: ['Enter'], pad: 'JOYCODE_3_BUTTON3' },
+  // La pause s'envoie même un bouton Maj tenu, que MAME refuse d'origine ; Échap ferme MAME sur-le-champ.
+  { port: 'UI_PAUSE', code: 'F5', own: ['F5'] },
+  { port: 'UI_CANCEL', own: ['Escape'] },
 ];
 
-/** Les touches du clavier de MAME pour les actions des jeux d'arcade de Cyber Pinball ; undefined : MAME n'en a pas besoin (la pause). */
+/** Touches que MAME n'utilise pas (ou pour des boutons 7 à 10), à la place d'une touche déjà prise sur la borne ; à la même place sur tous les claviers (MAME lit la place, pas la lettre). */
+const SPARE_KEYS = ['Numpad5', 'Numpad7', 'KeyN', 'KeyB', 'KeyC', 'KeyV'];
+
+/** La touche de MAME pour une action des jeux d'arcade, et la commande qu'elle fait ; undefined : aucune. */
 export function mameKeyOf(code: string): { mame: string; port: string } | undefined {
-  return KEYS.find((k) => k.code === code);
+  const port = PORTS.find((p) => p.code === code);
+  return port && { mame: MAME_KEYS[code]!, port: port.port };
+}
+
+export interface MameControls {
+  /** La configuration d'origine (`default.cfg`). */
+  config: string;
+  /** Touche d'une action → touche à envoyer à sa place, quand la borne s'en sert pour autre chose. */
+  wire: Record<string, string>;
 }
 
 /**
- * La configuration d'origine (`default.cfg`) : chaque action des jeux d'arcade sur la touche que la borne
- * envoie. Écrite avant chaque partie, d'après les actions des jeux (ARCADE_CONTROLS) : ce qu'un joueur
- * a changé dans un réglage de MAME, hors de Cyber Pinball, ne la défait pas.
+ * Les commandes de MAME pour cette borne : chaque action sur la touche que Cyber Pinball envoie. Écrites
+ * avant chaque partie : ce qu'un joueur a changé dans un réglage de MAME, hors de Cyber Pinball, ne les
+ * défait pas.
+ *
+ * Un encodeur clavier envoie aussi sa vraie touche, que MAME lit : un MagnaSave sur Ctrl gauche tirerait en
+ * mettant un crédit, Exit sur Échap fermerait le jeu au lieu de la pause. Une telle touche est retirée de la
+ * commande qu'elle ferait, et l'action qui l'utilisait en prend une libre (`wire`).
+ *
+ * `native` : MAME lit la manette lui-même. Une commande écrite ici perd sa manette d'origine : elle la
+ * reprend, et les commandes inutiles à la borne ne sont pas écrites.
  */
-export function mameDefaultConfig(): string {
-  const codes = new Set<string>([...(ARCADE_CONTROLS.moves ?? []).map((m) => m.key), ARCADE_CONTROLS.validate]);
-  const lines = ['<?xml version="1.0"?>', '<!-- Written by Cyber Pinball before each game: the keys the cabinet sends. -->', '<mamecfg version="10">', '  <system name="default">', '    <input>'];
-  for (const key of KEYS) {
-    if (!codes.has(key.code) && !key.port.startsWith('P1_JOYSTICK')) continue;
-    lines.push(`      <port type="${key.port}">`, `        <newseq type="standard">${key.mame}</newseq>`, '      </port>');
+export function mameControls(source: ButtonsSource, layout: GameLayout | undefined, native = false): MameControls {
+  const cabinet = buttonKeys(source?.buttons);
+  /** Touche de la borne → ce qu'elle doit faire dans le jeu. */
+  const physical = new Map<number, Set<string>>();
+  const sent = new Set<string>();
+  const note = (code: string | undefined, key: string) => {
+    if (key) sent.add(key);
+    const vk = code && !isJoystickCode(code) ? windowsVk(code) : undefined;
+    if (vk === undefined) return;
+    physical.set(vk, (physical.get(vk) ?? new Set()).add(key));
+  };
+  if (layout) {
+    for (const button of GAME_BUTTONS) note(cabinet[button], layout.keys[button]);
+    for (const [code, key] of layout.others) note(code, key);
   }
-  lines.push('    </input>', '  </system>', '</mamecfg>', '');
-  return lines.join('\n');
+  const clash = (key: string, action: string | undefined) => {
+    const does = physical.get(windowsVk(key)!);
+    return Boolean(does) && !(action !== undefined && does!.has(action));
+  };
+  const onCabinet = new Set(Object.values(cabinet).map((code) => code && windowsVk(code)));
+  const free = SPARE_KEYS.filter((key) => !physical.has(windowsVk(key)!) && !onCabinet.has(windowsVk(key)));
+  const wire: Record<string, string> = {};
+  const lines = ['<?xml version="1.0"?>', '<!-- Written by Cyber Pinball before each game: the keys the cabinet sends. -->', '<mameconfig version="10">', '  <system name="default">', '    <input>'];
+  for (const p of PORTS) {
+    const keys: string[] = [];
+    let changed = false;
+    if (p.code) {
+      const key = clash(p.code, p.code) ? free.shift() : p.code;
+      if (key && key !== p.code) wire[p.code] = key;
+      if (key) keys.push(key);
+    }
+    for (const key of p.own) {
+      if (clash(key, p.code)) changed = true;
+      else if (!keys.includes(key)) keys.push(key);
+    }
+    const needed = changed || (p.code !== undefined && sent.has(p.code) && !p.own.includes(p.code));
+    // La pause perd son « sans Maj » d'origine : toujours écrite.
+    if ((native || !p.code) && !needed && p.port !== 'UI_PAUSE') continue;
+    const sequence = [...keys.map((key) => MAME_KEYS[key]!), ...(native && p.pad ? [p.pad] : [])];
+    lines.push(`      <port type="${p.port}">`, `        <newseq type="standard">${sequence.join(' OR ') || 'NONE'}</newseq>`, '      </port>');
+  }
+  lines.push('    </input>', '  </system>', '</mameconfig>', '');
+  return { config: lines.join('\n'), wire };
 }
 
 // ---------- La ligne de commande ----------
@@ -225,14 +322,17 @@ export interface MameArgsOptions {
   romDirs: readonly string[];
   state: string;
   rom: string;
-  /** Le jeu veut un vrai joystick : la manette du poste lui est laissée. */
+  /** MAME lit lui-même les manettes ; sinon Cyber Pinball les lui traduit en touches. */
   joystick: boolean;
+  /** Le jeu veut plus que des boutons (une boule, un viseur) : la souris du poste lui est laissée. */
+  mouse: boolean;
 }
 
 /**
  * MAME en fenêtre sans bord que Cyber Pinball place lui-même (jeux-lancement.ts), image gardée à son
- * format, sans l'écran d'avertissement du début, la manette et la souris laissées de côté (les boutons
- * arrivent par le clavier).
+ * format, sans l'écran d'avertissement du début. Les boutons arrivent par le clavier, lu par DirectInput :
+ * MAME lit d'origine l'entrée brute de Windows et n'y voit aucune touche envoyée par un programme, et sa
+ * lecture « win32 » perd la touche Alt (essayé sur MAME 0.289, 12/12/2026).
  */
 export function mameArgs(o: MameArgsOptions): string[] {
   const f = mameFolders(o.state);
@@ -250,7 +350,9 @@ export function mameArgs(o: MameArgsOptions): string[] {
     '-nomaximize',
     '-keepaspect',
     '-skip_gameinfo',
-    ...(o.joystick ? [] : ['-nojoystick', '-nomouse']),
+    '-keyboardprovider', 'dinput',
+    o.joystick ? '-joystick' : '-nojoystick',
+    ...(o.mouse ? [] : ['-nomouse']),
     '-nowriteconfig',
   ];
 }
@@ -261,7 +363,7 @@ export function mameSnapshotScript(): string {
 }
 
 /** Les arguments qui photographient `rom` sans rien montrer : pas de vidéo, pas de son, quitte seul. */
-export function mameSnapshotArgs(o: MameArgsOptions & { script: string; delay: number }): string[] {
+export function mameSnapshotArgs(o: Omit<MameArgsOptions, 'joystick' | 'mouse'> & { script: string; delay: number }): string[] {
   const f = mameFolders(o.state);
   return [
     o.rom,

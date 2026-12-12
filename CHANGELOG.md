@@ -15,6 +15,15 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.69 · 2026-12-12
+
+- Nouveautés : l'image du Catalogue des créateurs montre une vraie fiche de table, avec son plateau, son fronton et son créateur.
+- Jeux d'arcade : MAME reçoit enfin les boutons du pincab envoyés par Cyber Pinball. Crédit, départ, joystick et tirs répondent, et le bouton du monnayeur met un crédit.
+- Jeux d'arcade : tu peux jouer à la manette, sans rien régler. Back met un crédit, Start démarre, le stick et la croix dirigent. Une deuxième manette est le joueur 2, et une manette allumée en cours de partie est reconnue.
+- Jeux d'arcade : "Changer les boutons" règle aussi les boutons de la manette. Choisis l'action, puis appuie sur le bouton de ton choix. Tu peux ensuite donner les mêmes boutons à tous tes jeux d'arcade.
+- Jeux d'arcade : le bouton de pause met vraiment MAME en pause, et un bouton de ton pincab ne déclenche plus une autre commande de MAME.
+- Nouveautés : l'image de "Chacun son profil sur la borne" montre des joueurs avec de vrais portraits (une photo, un personnage de manga, un personnage 3D, tous inventés) au lieu d'initiales.
+
 ### 0.2.7-essai.68 · 2026-12-12
 
 - Les tables préparées pour UnSpike (programme d’une machine Stern SPIKE 2) ou pour spike2-vpx sont reconnues : plus de fausse alerte de ROM PinMAME manquante.

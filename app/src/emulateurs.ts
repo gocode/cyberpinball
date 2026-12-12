@@ -14,6 +14,7 @@ import {
   fetchResumable,
   GameInstallError,
   gameId,
+  gameLayoutOf,
   HIDE_JOYSTICK_ENV,
   needsAdmin,
   readKeptJson,
@@ -21,6 +22,7 @@ import {
   ResumableError,
   t,
   writeFileAtomic,
+  type ButtonsSource,
   type EmulatedInfo,
   type GameEntry,
   type GameInstallProgress,
@@ -28,7 +30,7 @@ import {
   type GameScreen,
   type GamesStore,
 } from '@cyberpinball/core';
-import { MAME, mameArgs, mameDefaultConfig, mameFolders, mameSnapshotArgs, mameSnapshotFile, mameSnapshotScript } from './mame';
+import { MAME, mameArgs, mameControls, mameFolders, mameSnapshotArgs, mameSnapshotFile, mameSnapshotScript } from './mame';
 
 export const EMULATORS_FILE = 'emulateurs.json';
 const STAGING = '.preparation';
@@ -384,11 +386,23 @@ function stateOf(emulators: string, def: Pick<EmulatorDef, 'id'>): string {
   return emulatorStateDir(emulators, def.id);
 }
 
+/** La borne au moment de jouer. */
+export interface EmulatedPlay {
+  source: ButtonsSource;
+  /** L'émulateur lit lui-même la manette (jeux-manette.ts, padIsNative). */
+  native: boolean;
+}
+
+export interface EmulatedLaunch extends GameLaunch {
+  /** Touche d'une action → touche à envoyer à sa place (mameControls). */
+  wire: Record<string, string>;
+}
+
 /**
  * De quoi lancer le jeu : l'émulateur, ses dossiers à lui sous emulators/<id>/etat, et la configuration
  * des touches écrite avant la partie. undefined : l'émulateur n'est pas posé, ou ce n'est pas un jeu d'émulateur.
  */
-export function emulatedLaunch(entry: GameEntry, store: EmulatorsStore, emulators: string): GameLaunch | undefined {
+export function emulatedLaunch(entry: GameEntry, store: EmulatorsStore, emulators: string, play: EmulatedPlay = { source: undefined, native: false }): EmulatedLaunch | undefined {
   const def = emulatorDef(entry.emulator);
   if (entry.kind !== 'emulateur' || !def || !entry.rom) return undefined;
   const state = usableEmulator(store, def.id);
@@ -396,12 +410,14 @@ export function emulatedLaunch(entry: GameEntry, store: EmulatorsStore, emulator
   const dir = stateOf(emulators, def);
   const folders = mameFolders(dir);
   for (const f of Object.values(folders)) fs.mkdirSync(f, { recursive: true });
-  writeFileAtomic(path.join(folders.cfg, 'default.cfg'), mameDefaultConfig());
+  const controls = mameControls(play.source, gameLayoutOf(entry, play.source), play.native);
+  writeFileAtomic(path.join(folders.cfg, 'default.cfg'), controls.config);
   return {
     exe: state.exe,
-    args: mameArgs({ romDirs: state.romDirs, state: dir, rom: entry.rom, joystick: Boolean(entry.info?.joystick) }),
+    args: mameArgs({ romDirs: state.romDirs, state: dir, rom: entry.rom, joystick: play.native, mouse: Boolean(entry.info?.joystick) }),
     cwd: path.dirname(state.exe),
-    env: entry.hideJoystick ? { ...HIDE_JOYSTICK_ENV } : {},
+    env: play.native ? {} : { ...HIDE_JOYSTICK_ENV },
+    wire: controls.wire,
   };
 }
 
@@ -442,7 +458,7 @@ export async function snapshotGame(entry: GameEntry, store: EmulatorsStore, emul
   fs.rmSync(photo, { force: true });
   const delay = opts.delay ?? SNAPSHOT_DELAY_S;
   try {
-    await (opts.spawn ?? runToEnd)(state.exe, mameSnapshotArgs({ romDirs: state.romDirs, state: dir, rom: entry.rom, joystick: false, script, delay }), path.dirname(state.exe), opts.signal);
+    await (opts.spawn ?? runToEnd)(state.exe, mameSnapshotArgs({ romDirs: state.romDirs, state: dir, rom: entry.rom, script, delay }), path.dirname(state.exe), opts.signal);
   } catch {
     return undefined;
   }

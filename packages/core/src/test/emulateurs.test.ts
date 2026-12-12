@@ -130,26 +130,30 @@ test('commandes : un jeu d\'arcade a les boutons d\'arcade, et la configuration 
   const layout = gameLayoutOf(entry, undefined);
   assert.ok(Object.keys(layout.keys).length > 0);
   assert.ok(gameMoves(entry).length > 0);
-  const cfg: string = M.mameDefaultConfig();
+  const { config: cfg, wire }: { config: string; wire: Record<string, string> } = M.mameControls(undefined, layout);
   for (const code of [ARCADE_CONTROLS.validate, ...(ARCADE_CONTROLS.moves ?? []).map((m) => m.key)]) {
     const k = M.mameKeyOf(code);
-    if (k) assert.ok(cfg.includes(`<port type="${k.port}">`) && cfg.includes(k.mame), `${code} dans la configuration`);
+    if (k) assert.ok(cfg.includes(`<port type="${k.port}">`) && (wire[code] || cfg.includes(k.mame)), `${code} dans la configuration`);
   }
   assert.ok(cfg.includes('KEYCODE_5') && cfg.includes('KEYCODE_1'), 'crédit et un joueur');
   assert.ok(cfg.startsWith('<?xml'));
 });
 
-test('ligne de commande : dossiers à soi, fenêtre, joystick caché sauf si le jeu l\'exige', () => {
+test('ligne de commande : dossiers à soi, fenêtre, clavier lu par DirectInput, manette laissée à MAME seulement sur demande', () => {
   const base = { romDirs: ['D:/jeux/a', 'D:/jeux/b'], state: 'D:/etat', rom: 'fooshoot' };
-  const without = M.mameArgs({ ...base, joystick: false });
+  const without = M.mameArgs({ ...base, joystick: false, mouse: false });
+  // L'entrée brute, son réglage d'origine, ne voit aucune touche envoyée par Cyber Pinball (12/12/2026).
+  assert.equal(without[without.indexOf('-keyboardprovider') + 1], 'dinput');
   assert.equal(without[0], 'fooshoot');
   assert.ok(without.includes('-nojoystick'));
   assert.equal(without[without.indexOf('-rompath') + 1], 'D:/jeux/a;D:/jeux/b');
   assert.ok(without.includes('-nowriteconfig') && without.includes('-skip_gameinfo'));
-  assert.ok(!M.mameArgs({ ...base, joystick: true }).includes('-nojoystick'));
+  assert.ok(without.includes('-nomouse'));
+  const native = M.mameArgs({ ...base, joystick: true, mouse: true });
+  assert.ok(native.includes('-joystick') && !native.includes('-nojoystick') && !native.includes('-nomouse'));
 });
 
-test('lancement : configuration écrite, programme de l\'émulateur, manette cachée selon le jeu', () => {
+test('lancement : configuration écrite, programme de l\'émulateur, manette laissée à MAME sur demande', () => {
   const root = temp('emu-launch');
   const emulators = path.join(root, 'emulators');
   const st = { version: 1, emulators: { mame: { exe: path.join(root, 'mame.exe'), version: '0.289', origin: 'repris', romDirs: [path.join(root, 'roms')] } } };
@@ -160,7 +164,7 @@ test('lancement : configuration écrite, programme de l\'émulateur, manette cac
   assert.equal(launch.args[0], 'barmaze');
   assert.ok(fs.existsSync(path.join(emulators, 'mame', 'etat', 'cfg', 'default.cfg')));
   assert.notDeepEqual(launch.env, {});
-  assert.deepEqual(E.emulatedLaunch(entry(false), st, emulators).env, {});
+  assert.deepEqual(E.emulatedLaunch(entry(false), st, emulators, { source: undefined, native: true }).env, {});
   assert.equal(E.emulatedLaunch(entry(true), { version: 1, emulators: {} }, emulators), undefined, 'émulateur absent : rien à lancer');
   fs.rmSync(root, { recursive: true, force: true });
 });

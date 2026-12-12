@@ -13,6 +13,15 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.69 · 2026-12-12
+
+- What's new: the Creators' Catalog picture shows a real table page, with its playfield, its backglass and its creator.
+- Arcade games: MAME now receives the cabinet buttons sent by Cyber Pinball. Coin, start, joystick and fire all respond, and the coin door button adds a credit.
+- Arcade games: you can play with a gamepad, with nothing to set up. Back adds a credit, Start starts the game, the stick and the D-pad move. A second gamepad is player 2, and a gamepad switched on mid-game is recognized.
+- Arcade games: "Change buttons" also sets the gamepad buttons. Choose the action, then press the button you want. You can then give the same buttons to all your arcade games.
+- Arcade games: the pause button really pauses MAME, and a cabinet button no longer triggers another MAME command.
+- What's new: the picture for "A profile for everyone on the cabinet" shows players with real portraits (a photo, a manga character, a 3D character, all invented) instead of initials.
+
 ### 0.2.7-essai.68 · 2026-12-12
 
 - Tables prepared for UnSpike (the program of a Stern SPIKE 2 machine) or for spike2-vpx are now recognised: no more false warning about a missing PinMAME ROM.

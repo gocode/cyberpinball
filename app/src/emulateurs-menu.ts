@@ -12,13 +12,15 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { formatSize, gamesImageDir, GameInstallError, needsAdmin, t, tLater, updateGameEntry, type DownloadManager, type GameEntry, type GameInstallFailure, type GameInstallProgress, type GamesStore, type GameLaunch, type DownloadReason } from '@cyberpinball/core';
+import { formatSize, gamesImageDir, GameInstallError, needsAdmin, t, tLater, updateGameEntry, type DownloadManager, type GameEntry, type GameInstallFailure, type GameInstallProgress, type GamesStore, type DownloadReason } from '@cyberpinball/core';
 import {
   addRecognized,
   defaultRomDir,
   dropEmulatorDownload,
   EMULATORS,
   emulatedLaunch,
+  type EmulatedLaunch,
+  type EmulatedPlay,
   emulatorDef,
   emulatorsFolder,
   findExistingEmulator,
@@ -98,7 +100,7 @@ export interface EmulatorScreens {
   /** « Ajouter un émulateur » ; `from` : l'écran d'où l'on vient. */
   openCatalog(from: () => void): void;
   /** De quoi lancer ce jeu ; undefined : l'émulateur n'est plus là. */
-  launch(entry: GameEntry): GameLaunch | undefined;
+  launch(entry: GameEntry, play: EmulatedPlay): EmulatedLaunch | undefined;
   /** L'émulateur est posé et le fichier du jeu est là. */
   ready(entry: GameEntry): boolean;
   /** Ce qui manque à un jeu, dit au joueur. */
@@ -488,7 +490,7 @@ export function createEmulatorScreens(host: EmulatorScreensHost): EmulatorScreen
 
   return {
     openCatalog,
-    launch: (entry) => emulatedLaunch(entry, state, emulators()),
+    launch: (entry, play) => emulatedLaunch(entry, state, emulators(), play),
     ready(entry) {
       const def = emulatorDef(entry.emulator);
       const have = def ? usable(def) : undefined;

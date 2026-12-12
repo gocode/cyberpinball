@@ -5421,6 +5421,10 @@ const gamesMenu = createGamesMenu({
   portrait: () => orientationForApp(),
   system: windowsGameSystem(process.env),
   cabinet: () => ({ buttons, navigation }),
+  sensors: () => {
+    const analog = loadCabinetMemo()?.analog;
+    return [analog?.plunger?.device, analog?.nudge?.device].filter((id): id is string => Boolean(id));
+  },
   phone: {
     pending: () => phoneRemote.pending(),
     accept: () => phoneRemote.accept(),
