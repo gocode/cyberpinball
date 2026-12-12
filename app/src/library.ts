@@ -7,7 +7,7 @@
 
 import { versionChoiceScreen, versionPlanRow } from './version-choice';
 import { createArchiveContent } from './archive-contenu';
-import { CODE_KEYS, codeComplete, codeErase, codeInsert, codePress, codeSet, isCodeSign, newCodeEditor, viewCodeEditor } from './code-editor';
+import { CODE_KEYS, codeComplete, codeErase, codeInsert, codePress, codeSet, codeText, isCodeSign, newCodeEditor, viewCodeEditor } from './code-editor';
 import type { MenuEntries, MenuField } from './phone-remote';
 import { createPhoneRemoteMenu, remoteBlock } from './phone-remote-menu';
 import { familyNow, familyScoreboardView, periodLabel, rankingScoreboardView, scopeTabLabel, scoreboardView, scoresSummary } from './scoreboard-menu';
@@ -1157,7 +1157,7 @@ export function createLibrary(host: LibraryHost) {
   function openPrompt(heading: string, label: string, value: string, done: (value: string | undefined) => void, lead?: string, options?: PromptOptions): void {
     const prefix = options?.prefixes?.length ? { prefixes: options.prefixes, prefixAt: Math.min(options.prefix ?? 0, options.prefixes.length - 1) } : {};
     // Un texte donné à l'ouverture (la lettre tapée qui a ouvert la recherche) : on continue à la suite.
-    const next: Screen = { kind: 'prompt', heading, lead, editor: options?.code ? newCodeEditor(label, value) : { kind: 'text', label, value, cursor: 0, shift: false, typed: Boolean(options?.live && value), ...prefix, ...(options?.secret ? { secret: true } : {}) }, done, table: tableOf(screen), ...(options?.onInput ? { onInput: options.onInput } : {}), ...(options?.live ? { live: options.live } : {}) };
+    const next: Screen = { kind: 'prompt', heading, lead, editor: options?.code ? newCodeEditor(label, value, options.code === 'recovery') : { kind: 'text', label, value, cursor: 0, shift: false, typed: Boolean(options?.live && value), ...prefix, ...(options?.secret ? { secret: true } : {}) }, done, table: tableOf(screen), ...(options?.onInput ? { onInput: options.onInput } : {}), ...(options?.live ? { live: options.live } : {}) };
     promptSeen.set(next, value);
     go(next);
   }
@@ -7137,7 +7137,7 @@ export function createLibrary(host: LibraryHost) {
     let id = editorIds.get(e);
     if (id === undefined) editorIds.set(e, (id = ++editorCount));
     // Un champ secret (mot de passe du compte) : masqué au téléphone comme il l'est à la borne.
-    if (e.kind === 'code') return { id, kind: 'text', label: e.label, value: e.value && inviteKeyText(e.value) };
+    if (e.kind === 'code') return { id, kind: 'text', label: e.label, value: e.value && codeText(e) };
     const kind = e.kind === 'text' && e.secret ? 'password' : e.kind;
     return { id, kind, label: e.label, value: e.kind === 'text' ? (shownPrefix(e) ?? '') + e.value : e.typed || String(e.value) };
   }

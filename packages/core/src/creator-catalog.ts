@@ -16,6 +16,9 @@ import { signText, verifyText, type PlayerKey } from './sharing';
 /** Documents signés par l'administration : ce préfixe, puis le texte du document (les mêmes que catalogue.mjs). */
 export const CATALOG_INVITATION_PREFIX = 'cyberpinball:catalogue-invitation:v1\n';
 export const CATALOG_INDEX_PREFIX = 'cyberpinball:catalogue-index:v1\n';
+export const CATALOG_RETURN_PREFIX = 'cyberpinball:catalogue-rendre:v1\n';
+/** Durée de la clé de récupération que l'équipe rend (le service en accepte sept jours au plus). */
+export const RETURN_HOURS = 48;
 export const CATALOG_PREVIEW_CHANNEL = 'avant-premiere';
 /** Version des conditions des créateurs que l'écran fait accepter ; à augmenter quand leur texte change. */
 export const CREATOR_TERMS_VERSION = 1;
@@ -90,6 +93,15 @@ export function recoveryCodeDigest(code: string): string {
   return digest('cyberpinball:catalogue-recuperation:v1', code);
 }
 
+/**
+ * Ce que la borne envoie pour retrouver un compte : la même saisie, lue comme un code de récupération et comme la
+ * clé que l'équipe rend. undefined si elle n'a pas les seize signes.
+ */
+export function recoveryProof(typed: string): { code: string; cle: string } | undefined {
+  const signs = inviteKeySigns(typed);
+  return signs.length === INVITE_LENGTH ? { code: recoveryCodeDigest(groups(signs)), cle: inviteKeyDigest(inviteKeyText(signs)) } : undefined;
+}
+
 /** Page du téléphone qui crée la clé d'accès (packages/service-telephone/public/createur.html) ; le jeton est dans le fragment. */
 export const CREATOR_PHONE_PAGE = 'https://t.cyberpinball.com/createur#';
 
@@ -161,6 +173,13 @@ export function readInvitation(doc: unknown, publicKey: string = FEEDBACK_KEYS.s
   return { id: d.id, cle: d.cle, nom, expire: d.expire as number, pc: d.pc as number };
 }
 
+/** « Rendre le compte » : une clé neuve, à usage unique et de courte durée, signée par la clé d'administration. */
+export function createAccountReturn(privatePem: string, compte: string, now = Date.now(), hours = RETURN_HOURS): { key: string; expire: number; doc: SignedBody } {
+  const key = createInviteKey();
+  const expire = now + hours * 3_600_000;
+  return { key, expire, doc: signDocument(privatePem, CATALOG_RETURN_PREFIX, { v: 1, compte, cle: inviteKeyDigest(key), expire }) };
+}
+
 // ---------- L'index d'avant-première ----------
 
 export interface CatalogCreator {
@@ -223,6 +242,12 @@ export type CatalogOp =
   | { op: 'cat-etat'; n: number }
   | { op: 'cat-defi' }
   | { op: 'cat-compte'; nom: string; lang: string; cred: PasskeyRegistration; codes: string[]; conditions: number }
+  /** Retrouver un compte : les empreintes de recoveryProof. */
+  | { op: 'cat-recup'; code: string; cle: string }
+  | { op: 'cat-recup-defi' }
+  /** `codes` : dix codes neufs, demandés quand le compte est rendu par l'équipe. */
+  | { op: 'cat-recup-cle'; cred: PasskeyRegistration; codes?: string[] }
+  | { op: 'cat-recup-tel'; jeton: string; lang: string }
   /** Le compte créé avec un téléphone ; `jeton` : l'empreinte de celui du QR code (creatorPhoneDigest). */
   | { op: 'cat-tel-ouvrir'; jeton: string; nom: string; lang: string; conditions: number }
   | { op: 'cat-tel-etat' | 'cat-tel-annuler'; jeton: string }
@@ -267,7 +292,8 @@ export interface InvitationRow {
   pcMax: number;
   cree: number;
   revoquee: number | null;
-  compte?: { id: string; nom: string; etat: string; cree: number };
+  /** `rendu` : jusqu'à quand vaut la clé rendue, pas encore saisie. */
+  compte?: { id: string; nom: string; etat: string; cree: number; rendu?: number };
 }
 
 export type InvitationState = 'attente' | 'ouverte' | 'compte' | 'expiree' | 'revoquee';

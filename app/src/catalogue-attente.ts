@@ -35,7 +35,7 @@ export interface CatalogueWaitHost {
   /** Ouvre Retours et propositions, pour écrire à l'équipe ; son « Retour » appelle `back`. */
   openTeam(back: () => void): void;
   /** L'avant-première des créateurs invités (creator-catalog-menu.ts) : ce PC déjà ouvert y va tout droit. */
-  preview?: { invited(): boolean; openHome(back: () => void): void; askKey(back: () => void): void };
+  preview?: { invited(): boolean; openHome(back: () => void): void; askKey(back: () => void): void; askRecovery(back: () => void): void };
   now?: () => Date;
   log?(line: string): void;
 }
@@ -74,6 +74,7 @@ export function createCatalogueWait(host: CatalogueWaitHost): CatalogueWait {
         : { label: t('Me prévenir à l’ouverture'), detail: t('Une notification sur la borne le jour où le Catalogue ouvre'), icon: 'bell', run: toggleNotify },
       { label: t('Tu es créateur ? Demande ton accès'), detail: t('Tables, PuP-Packs, médias : les premiers créateurs s’installent sur invitation'), icon: 'account', run: () => host.library.openCustom(buildCreator, 0) },
       ...(host.preview ? [{ label: t('J’ai une clé d’invitation…'), detail: t('Donnée par Cyber Pinball aux créateurs qui préparent l’ouverture'), icon: 'lock' as const, tone: 'ok' as const, run: () => host.preview!.askKey(() => (host.preview!.invited() ? leave() : host.library.openCustom(buildHome, 2))) }] : []),
+      ...(host.preview ? [{ label: t('Récupérer mon compte de créateur…'), detail: t('Avec un code de récupération, ou la clé que l’équipe t’a rendue'), icon: 'refresh' as const, run: () => host.preview!.askRecovery(() => (host.preview!.invited() ? leave() : host.library.openCustom(buildHome, 3))) }] : []),
       { label: t('Retour'), icon: 'back', run: () => leave() },
     ];
     return {

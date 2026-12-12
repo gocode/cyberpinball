@@ -18,11 +18,16 @@ export interface CodeEditor {
   cursor: number;
   typed: boolean;
   missing?: boolean;
+  /** Récupération d'un compte : un code (sans « CPCAT ») ou la clé rendue, les mêmes seize signes. */
+  recovery?: boolean;
 }
 
-export function newCodeEditor(label: string, value = ''): CodeEditor {
-  return { kind: 'code', label, value: inviteKeySigns(value), cursor: 0, typed: false };
+export function newCodeEditor(label: string, value = '', recovery = false): CodeEditor {
+  return { kind: 'code', label, value: inviteKeySigns(value), cursor: 0, typed: false, ...(recovery ? { recovery } : {}) };
 }
+
+/** La saisie telle qu'elle s'affiche : avec « CPCAT » pour une clé d'invitation, les groupes seuls pour une récupération. */
+export const codeText = (e: CodeEditor, signs = e.value): string => (e.recovery ? (signs.match(/.{1,4}/g)?.join('-') ?? '') : inviteKeyText(signs));
 
 export const codeComplete = (e: CodeEditor): boolean => e.value.length === INVITE_LENGTH;
 
@@ -68,10 +73,10 @@ export function codePress(e: CodeEditor, index: number): 'ok' | 'cancel' | undef
 }
 
 export function viewCodeEditor(e: CodeEditor, keyLabel: (key: string) => string) {
-  const shown = inviteKeyText(e.value);
+  const shown = codeText(e);
   const left = INVITE_LENGTH - e.value.length;
   // Les places à remplir, en points, après le point d'insertion : la longueur attendue se voit.
-  const after = inviteKeyText('·'.repeat(INVITE_LENGTH)).slice(shown.length);
+  const after = codeText(e, '·'.repeat(INVITE_LENGTH)).slice(shown.length);
   return {
     kind: e.kind,
     label: e.label,
@@ -81,6 +86,6 @@ export function viewCodeEditor(e: CodeEditor, keyLabel: (key: string) => string)
     after,
     /** L'aide, en gris ; l'orange est réservé à ce qui manque. */
     hint: !(e.missing && left),
-    warning: e.missing && left ? tn(left, 'Il manque {n} caractère', 'Il manque {n} caractères') : t('Elle t’a été envoyée par Cyber Pinball · 4 groupes de 4 caractères, sans O ni 0, sans I ni 1'),
+    warning: e.missing && left ? tn(left, 'Il manque {n} caractère', 'Il manque {n} caractères') : e.recovery ? t('4 groupes de 4 caractères, sans O ni 0, sans I ni 1') : t('Elle t’a été envoyée par Cyber Pinball · 4 groupes de 4 caractères, sans O ni 0, sans I ni 1'),
   };
 }

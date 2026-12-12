@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.67 · 2026-12-12
+
+- Creators' Catalog: a lost passkey can be replaced with a recovery code, from the cabinet or the phone.
+- When both the phone and the codes are lost, the team can give the account back: a single-use recovery key is typed on the cabinet.
+- "Delete my account" now also erases the Catalog creator account and frees its name.
+
 ### 0.2.7-essai.66 · 2026-12-12
 
 - The anonymous statistics are more complete.

@@ -58,6 +58,11 @@
       offlineNote: 'Pas de réponse du service : réessaie.',
       bareTitle: 'Compte de créateur',
       bareText: 'Cette page s’ouvre en visant le QR code que la borne affiche pendant la création du compte.',
+      openTitleBack: 'Crée ta nouvelle clé d’accès',
+      openTextBack: 'Elle remplace celle que tu as perdue. Ton téléphone va te demander ton visage, ton empreinte ou ton code.',
+      nameLabelBack: 'Compte à retrouver',
+      compareOkBack: 'Si c’est bien lui, valide sur ta borne pour retrouver ton compte.',
+      doneTitleBack: 'Ton compte de créateur est retrouvé',
     },
     en: {
       wait: 'One moment…',
@@ -99,6 +104,11 @@
       offlineNote: 'No answer from the service: try again.',
       bareTitle: 'Creator account',
       bareText: 'This page opens by scanning the QR code your cabinet shows while creating the account.',
+      openTitleBack: 'Create your new passkey',
+      openTextBack: 'It replaces the one you lost. Your phone will ask for your face, your fingerprint or your passcode.',
+      nameLabelBack: 'Account to recover',
+      compareOkBack: 'If it does, confirm on your cabinet to get your account back.',
+      doneTitleBack: 'Your creator account is back',
     },
   };
 
@@ -140,7 +150,8 @@
     let challenge;
     let busy = false;
 
-    const show = (next) => env.show((view = next));
+    // `reprise` : ce QR code retrouve un compte, les écrans le disent autrement.
+    const show = (next) => env.show((view = memory.reprise ? { ...next, reprise: memory.reprise } : next));
     function keep(change) {
       memory = { ...memory, ...change };
       try {
@@ -181,7 +192,7 @@
 
     /** L'écran que dit l'état du service. */
     function follow(json) {
-      if (json.nom) keep({ name: json.nom, domain: json.domaine });
+      if (json.nom) keep({ name: json.nom, domain: json.domaine, reprise: json.reprise });
       challenge = json.defi;
       const name = memory.name || '';
       if (json.etat === 'ouvert') return memory.cred ? void sendKey() : show({ screen: 'open', name });
@@ -247,7 +258,8 @@
         } catch {
           return show({ ...view, note: 'notCreated' });
         }
-        const codes = recoveryCodes(crypto);
+        // Retrouvé avec un code : les autres restent bons, aucun neuf.
+        const codes = memory.reprise === 'code' ? undefined : recoveryCodes(crypto);
         keep({ codes, cred: { id: toB64u(made.rawId), client: toB64u(made.response.clientDataJSON), attestation: toB64u(made.response.attestationObject) } });
         await sendKey();
       } finally {
@@ -258,7 +270,7 @@
     /** Envoie la clé publique et l'empreinte des codes ; la même demande peut repartir telle quelle. */
     async function sendKey() {
       show({ screen: 'wait' });
-      const body = { cred: memory.cred, codes: await Promise.all(memory.codes.map((c) => digest(crypto, c))) };
+      const body = { cred: memory.cred, codes: memory.codes && (await Promise.all(memory.codes.map((c) => digest(crypto, c)))) };
       const r = (await ask('cle', body)) || (await ask('cle', body));
       if (!r) return show({ screen: 'offline' });
       if (r.status === 403) {
@@ -335,6 +347,7 @@
       return b;
     };
     const named = (text, name) => text.replace('{name}', () => name || '');
+    const said = (view, key) => T[view.reprise ? `${key}Back` : key];
     const message = (title, text, mark, ...buttons) => ({ body: [...(mark ? [mark] : []), el('h1', 'center', title), el('p', 'center', text)], buttons });
 
     let flow;
@@ -368,8 +381,8 @@
       wait: () => message(T.wait, ''),
       open: (view) => {
         const card = el('div', 'card');
-        card.append(el('small', '', T.nameLabel), el('b', '', view.name));
-        return { body: [el('h1', '', T.openTitle), el('p', '', T.openText), card, el('p', '', T.openPrivate)], buttons: [button(T.create, () => flow.create(), true), button(T.notMe, () => flow.refuse())] };
+        card.append(el('small', '', said(view, 'nameLabel')), el('b', '', view.name));
+        return { body: [el('h1', '', said(view, 'openTitle')), el('p', '', said(view, 'openText')), card, el('p', '', T.openPrivate)], buttons: [button(T.create, () => flow.create(), true), button(T.notMe, () => flow.refuse())] };
       },
       codes: (view) => {
         const card = el('div', 'card codes');
@@ -379,9 +392,9 @@
       compare: (view) => {
         const card = el('div', 'card');
         card.append(el('div', 'num', `${view.number.slice(0, 2)} ${view.number.slice(2)}`));
-        return { body: [el('h1', 'center', T.compareTitle), el('p', 'center', T.compareText), card, el('p', 'center', T.compareOk), el('p', 'center', T.compareNo)], buttons: [] };
+        return { body: [el('h1', 'center', T.compareTitle), el('p', 'center', T.compareText), card, el('p', 'center', said(view, 'compareOk')), el('p', 'center', T.compareNo)], buttons: [] };
       },
-      done: (view) => message(T.doneTitle, named(T.doneText, view.name), icon('check')),
+      done: (view) => message(said(view, 'doneTitle'), named(T.doneText, view.name), icon('check')),
       stale: () => message(T.staleTitle, T.staleText, icon('clock', 'ko')),
       taken: () => message(T.takenTitle, T.takenText, icon('clock', 'ko')),
       refused: () => message(T.refusedTitle, T.refusedText, icon('check')),

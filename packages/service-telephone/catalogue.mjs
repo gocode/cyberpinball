@@ -9,12 +9,18 @@
 //   /api/catalogue/compte/telephone/etat     op « cat-tel-etat »    : où en est le téléphone
 //   /api/catalogue/compte/telephone/valider  op « cat-tel-valider » : le nombre comparé, le compte créé
 //   /api/catalogue/compte/telephone/annuler  op « cat-tel-annuler »
+//   /api/catalogue/compte/recuperer            op « cat-recup »      : un code de récupération, ou la clé rendue
+//   /api/catalogue/compte/recuperer/defi       op « cat-recup-defi » puis
+//   /api/catalogue/compte/recuperer/cle        op « cat-recup-cle »  : la clé d'accès neuve faite sur ce PC
+//   /api/catalogue/compte/recuperer/telephone  op « cat-recup-tel »  : la clé d'accès neuve faite au téléphone,
+//                                              suivie ensuite par les routes …/compte/telephone/…
 // Téléphone (public/createur.js, POST sans signature : le jeton du QR code et le secret de cette page) :
 //   /api/catalogue/telephone/{ouvrir,cle,gardes,etat,refuser}
 // Administration (signée, voir verifyAdmin dans worker.mjs) :
 //   GET  /api/admin/catalogue/invitations        les invités et leur état
 //   POST /api/admin/catalogue/invitations        une invitation, signée par la clé d'administration
 //   POST /api/admin/catalogue/invitations/<id>   { revoquer: true, motif }
+//   POST /api/admin/catalogue/comptes/<id>       { rendre: document signé } ou { effacer: true, motif }
 //   POST /api/admin/catalogue/index              l'index d'avant-première, signé, de numéro croissant
 //
 // Le service ne reçoit jamais une clé d'invitation ni un code de récupération : seulement leurs
@@ -23,7 +29,16 @@
 /** Documents signés par l'administration : ce préfixe, puis le texte du document. Les mêmes que creator-catalog.ts. */
 export const CAT_INVITATION_PREFIX = 'cyberpinball:catalogue-invitation:v1\n';
 export const CAT_INDEX_PREFIX = 'cyberpinball:catalogue-index:v1\n';
+export const CAT_RETURN_PREFIX = 'cyberpinball:catalogue-rendre:v1\n';
 export const CAT_CHANNEL = 'avant-premiere';
+/** La clé que l'équipe rend vaut quelques jours au plus. */
+export const CAT_RETURN_MAX_MS = 7 * 86_400_000;
+/** La preuve donnée (code ou clé rendue), le temps de créer la clé d'accès neuve. */
+export const CAT_RECOVERY_MS = 30 * 60_000;
+/** Essais manqués d'un code ou d'une clé rendue, par borne et par adresse, sur une heure. */
+export const CAT_TRIES = 10;
+export const CAT_TRIES_MS = 60 * 60_000;
+const TRY_PREFIX = 'cyberpinball:catalogue-essai:v1\n';
 /** Domaine des clés d'accès : le domaine du projet, pour que la clé serve aussi au futur portail, où qu'il soit. */
 export const CAT_RP_ID = 'cyberpinball.com';
 /** Page de la cérémonie, livrée avec Cyber Pinball (app/src/creator-passkey.ts). */
@@ -45,6 +60,7 @@ const ACCOUNT_BODY_MAX = 16_384;
 const ALGORITHMS = [-7, -8, -257];
 
 const INVITATION_ID = /^i_[A-Za-z0-9_-]{10}$/;
+const ACCOUNT_ID = /^c_[A-Za-z0-9_-]{4,40}$/;
 const CONTROL = /\p{Cc}/u;
 
 /** Nom public d'un créateur : celui de ses crédits. */
@@ -165,8 +181,8 @@ export function creatorCatalogue(core) {
   }
 
   const SELECT = `SELECT i.*, (SELECT COUNT(*) FROM cat_invitations_pc p WHERE p.invitation = i.id) AS pc,
-    c.nom AS compte_nom, c.etat AS compte_etat, c.cree AS compte_cree
-    FROM cat_invitations i LEFT JOIN cat_comptes c ON c.id = i.compte`;
+    c.nom AS compte_nom, c.etat AS compte_etat, c.cree AS compte_cree, r.expire AS rendu_expire, r.utilise AS rendu_utilise
+    FROM cat_invitations i LEFT JOIN cat_comptes c ON c.id = i.compte LEFT JOIN cat_rendus r ON r.compte = i.compte`;
 
   /** L'invitation qui ouvre cette borne ; une invitation valable passe avant une révoquée. */
   const invitationOf = (db, pk) =>
@@ -297,6 +313,159 @@ export function creatorCatalogue(core) {
     return reply(201, shown(await invitationOf(db, pk)));
   }
 
+  // ─── Retrouver un compte : un code de récupération, ou la clé que l'équipe rend ──────────────────
+  //
+  // La borne donne la preuve (son empreinte), puis une clé d'accès neuve est créée, ici ou au téléphone.
+  // Rien n'est consommé avant que cette clé remplace l'ancienne.
+
+  /** Le compte que cette preuve rend, ou la réponse qui la refuse. */
+  async function recoverable(db, moyen, empreinte, now) {
+    const [table, column] = moyen === 'code' ? ['cat_recup', 'empreinte'] : ['cat_rendus', 'cle_empreinte'];
+    const row = await db
+      .prepare(`SELECT p.*, c.nom, c.langue, c.conditions, i.revoquee FROM ${table} p JOIN cat_comptes c ON c.id = p.compte LEFT JOIN cat_invitations i ON i.compte = c.id WHERE p.${column} = ?1`)
+      .bind(empreinte)
+      .first();
+    if (!row) return { refusal: reply(404, { erreur: 'code' }) };
+    if (row.utilise) return { refusal: reply(410, { erreur: 'utilise' }) };
+    if (moyen === 'cle' && row.expire <= now) return { refusal: reply(410, { erreur: 'expiree' }) };
+    if (row.revoquee) return { refusal: reply(410, { erreur: 'revoquee' }) };
+    return { row };
+  }
+
+  async function recover(request, env, now) {
+    const checked = await signedRequest(request, 'cat-recup', now);
+    if (!checked.body) return reply(checked.status, { erreur: checked.why });
+    const { pk, t, code, cle } = checked.body;
+    if (![code, cle].every((h) => typeof h === 'string' && HEX64.test(h))) return reply(400, { erreur: 'forme' });
+    const db = env.RETOURS;
+    if (await seen(db, pk, t)) return reply(409, { erreur: 'rejeu' });
+    // Les essais manqués sont comptés par borne et par adresse (son empreinte, gardée une heure).
+    const address = await sha256hex(new TextEncoder().encode(TRY_PREFIX + (request.headers.get('CF-Connecting-IP') ?? '')));
+    const who = [`borne:${pk}`, `ip:${address}`];
+    const tries = await db.prepare('SELECT MAX(n) AS n FROM (SELECT COUNT(*) AS n FROM cat_essais WHERE qui IN (?1, ?2) AND at > ?3 GROUP BY qui)').bind(...who, now - CAT_TRIES_MS).first('n');
+    if (tries >= CAT_TRIES) return reply(429, { erreur: 'essais' });
+    // La saisie est la même pour les deux : la borne envoie l'empreinte de chacune des lectures.
+    let moyen = 'code';
+    let found = await recoverable(db, moyen, code, now);
+    if (found.refusal?.status === 404) {
+      moyen = 'cle';
+      found = await recoverable(db, moyen, cle, now);
+    }
+    if (found.refusal) {
+      await db.batch([db.prepare('DELETE FROM cat_essais WHERE at <= ?1').bind(now - CAT_TRIES_MS), ...who.map((q) => db.prepare('INSERT INTO cat_essais (qui, at) VALUES (?1, ?2)').bind(q, now))]);
+      return found.refusal;
+    }
+    const refused = await writeOnce(db, pk, t, [
+      ...markSeen(db, pk, t, now),
+      db.prepare('DELETE FROM cat_reprises WHERE borne = ?1 OR expire < ?2').bind(pk, now),
+      db.prepare('INSERT INTO cat_reprises (borne, compte, moyen, empreinte, expire) VALUES (?1, ?2, ?3, ?4, ?5)').bind(pk, found.row.compte, moyen, moyen === 'code' ? code : cle, now + CAT_RECOVERY_MS),
+    ]);
+    return refused ?? reply(200, { nom: found.row.nom, moyen });
+  }
+
+  /** La récupération en cours de cette borne, sa preuve revérifiée, ou la réponse qui l'arrête. */
+  async function recovering(db, pk, now) {
+    const reprise = await db.prepare('SELECT * FROM cat_reprises WHERE borne = ?1 AND expire >= ?2').bind(pk, now).first();
+    if (!reprise) return { refusal: reply(404, { erreur: 'perime' }) };
+    const { row, refusal } = await recoverable(db, reprise.moyen, reprise.empreinte, now);
+    return refusal ? { refusal } : { reprise, row };
+  }
+
+  async function recoverChallenge(request, env, now) {
+    const checked = await signedRequest(request, 'cat-recup-defi', now);
+    if (!checked.body) return reply(checked.status, { erreur: checked.why });
+    const { pk, t } = checked.body;
+    const db = env.RETOURS;
+    if (await seen(db, pk, t)) return reply(409, { erreur: 'rejeu' });
+    const { row, refusal } = await recovering(db, pk, now);
+    if (refusal) return refusal;
+    const defi = toB64u(crypto.getRandomValues(new Uint8Array(32)));
+    const refused = await writeOnce(db, pk, t, [
+      ...markSeen(db, pk, t, now),
+      db.prepare('DELETE FROM cat_defis WHERE expire < ?1').bind(now),
+      db.prepare('INSERT INTO cat_defis (borne, defi, expire) VALUES (?1, ?2, ?3) ON CONFLICT (borne) DO UPDATE SET defi = excluded.defi, expire = excluded.expire').bind(pk, defi, now + CAT_CHALLENGE_MS),
+    ]);
+    return refused ?? reply(200, { defi, domaine: CAT_RP_ID, nom: row.nom });
+  }
+
+  async function recoverKey(request, env, now) {
+    const checked = await signedRequest(request, 'cat-recup-cle', now, ACCOUNT_BODY_MAX);
+    if (!checked.body) return reply(checked.status, { erreur: checked.why });
+    const { pk, t, cred, codes } = checked.body;
+    if (!goodCred(cred) || (codes !== undefined && !goodCodes(codes))) return reply(400, { erreur: 'forme' });
+    const db = env.RETOURS;
+    if (await seen(db, pk, t)) return reply(409, { erreur: 'rejeu' });
+    // La même demande renvoyée, sa réponse perdue en route : cette clé d'accès est déjà celle du compte.
+    const mine = await invitationOf(db, pk);
+    if (mine?.compte && !mine.revoquee && (await db.prepare('SELECT 1 AS x FROM cat_cles WHERE compte = ?1 AND cred_id = ?2').bind(mine.compte, cred.id).first())) return reply(201, shown(mine));
+    const { reprise, refusal } = await recovering(db, pk, now);
+    if (refusal) return refusal;
+    const defi = await db.prepare('DELETE FROM cat_defis WHERE borne = ?1 AND expire >= ?2 RETURNING defi').bind(pk, now).first('defi');
+    const key = defi ? await verifyRegistration(cred, defi, { fromB64u, toB64u }) : undefined;
+    if (!key) return reply(403, { erreur: 'cle-acces' });
+    return restore(db, pk, t, now, reprise, key, codes);
+  }
+
+  async function recoverPhone(request, env, now) {
+    const checked = await signedRequest(request, 'cat-recup-tel', now);
+    if (!checked.body) return reply(checked.status, { erreur: checked.why });
+    const { pk, t, jeton, lang } = checked.body;
+    if (!LANGS.includes(lang) || typeof jeton !== 'string' || !HEX64.test(jeton)) return reply(400, { erreur: 'forme' });
+    const db = env.RETOURS;
+    if (await seen(db, pk, t)) return reply(409, { erreur: 'rejeu' });
+    const { row, refusal } = await recovering(db, pk, now);
+    if (refusal) return refusal;
+    const refused = await writeOnce(db, pk, t, [
+      ...markSeen(db, pk, t, now),
+      db.prepare('DELETE FROM cat_telephones WHERE borne = ?1 OR expire < ?2').bind(pk, now),
+      db.prepare("INSERT INTO cat_telephones (borne, jeton, nom, langue, conditions, etat, expire) VALUES (?1, ?2, ?3, ?4, ?5, 'attente', ?6)").bind(pk, jeton, row.nom, lang, row.conditions, now + CAT_PHONE_WAIT_MS),
+      db.prepare('UPDATE cat_reprises SET jeton = ?1, expire = ?2 WHERE borne = ?3').bind(jeton, now + CAT_RECOVERY_MS, pk),
+    ]);
+    return refused ?? reply(201, { etat: 'attente', reste: CAT_PHONE_WAIT_MS });
+  }
+
+  /**
+   * La clé d'accès neuve remplace les anciennes, et ce PC est lié au compte, même au-delà du nombre de PC de
+   * l'invitation. Avec un code, il est consommé ; avec la clé rendue, les anciens codes laissent place à dix neufs.
+   */
+  async function restore(db, pk, t, now, reprise, key, codes, also = []) {
+    const { refusal } = await recoverable(db, reprise.moyen, reprise.empreinte, now);
+    if (refusal) return refusal;
+    const { compte, moyen, empreinte } = reprise;
+    if (moyen === 'cle' && !goodCodes(codes)) return reply(400, { erreur: 'forme' });
+    // La preuve doit tenir au moment d'écrire : sinon le compte est nul, refusé par la table, et tout le lot
+    // est annulé. Un code ne sert donc qu'une fois, même demandé de deux PC à la fois.
+    const proof =
+      moyen === 'code'
+        ? 'SELECT r.compte FROM cat_recup r JOIN cat_invitations i ON i.compte = r.compte WHERE r.compte = ?1 AND r.empreinte = ?2 AND r.utilise IS NULL AND i.revoquee IS NULL AND ?7 > 0'
+        : 'SELECT r.compte FROM cat_rendus r JOIN cat_invitations i ON i.compte = r.compte WHERE r.compte = ?1 AND r.cle_empreinte = ?2 AND r.utilise IS NULL AND i.revoquee IS NULL AND r.expire > ?7';
+    try {
+      const refused = await writeOnce(db, pk, t, [
+        ...markSeen(db, pk, t, now),
+        db.prepare('DELETE FROM cat_cles WHERE compte = ?1').bind(compte),
+        db.prepare(`INSERT INTO cat_cles (compte, cred_id, cle_publique, alg, compteur, cree) VALUES ((${proof}), ?3, ?4, ?5, ?6, ?7)`).bind(compte, empreinte, key.credId, key.publicKey, key.alg, key.counter, now),
+        ...(moyen === 'code'
+          ? [db.prepare('UPDATE cat_recup SET utilise = ?1 WHERE compte = ?2 AND empreinte = ?3').bind(now, compte, empreinte)]
+          : [
+              db.prepare('UPDATE cat_rendus SET utilise = ?1 WHERE compte = ?2').bind(now, compte),
+              db.prepare('DELETE FROM cat_recup WHERE compte = ?1').bind(compte),
+              ...codes.map((c) => db.prepare('INSERT INTO cat_recup (compte, empreinte) VALUES (?1, ?2)').bind(compte, c)),
+            ]),
+        db.prepare('DELETE FROM cat_invitations_pc WHERE borne = ?1').bind(pk),
+        db.prepare('INSERT INTO cat_invitations_pc (invitation, borne, at) SELECT id, ?1, ?2 FROM cat_invitations WHERE compte = ?3').bind(pk, now, compte),
+        db.prepare('DELETE FROM cat_reprises WHERE borne = ?1').bind(pk),
+        journal(db, now, 'compte-recupere', compte, moyen),
+        ...also,
+      ]);
+      if (refused) return refused;
+    } catch (e) {
+      const { refusal: since } = await recoverable(db, moyen, empreinte, now);
+      if (since) return since;
+      throw e;
+    }
+    return reply(201, shown(await invitationOf(db, pk)));
+  }
+
   // ─── Le compte créé avec un téléphone ─────────────────────────────────────────────────────────────
   //
   // La borne montre un QR code (un jeton au hasard) ; le premier téléphone qui l'ouvre s'y lie par son
@@ -349,14 +518,21 @@ export function creatorCatalogue(core) {
       const mine = await invitationOf(db, pk);
       return mine?.compte && !mine.revoquee ? reply(201, shown(mine)) : reply(404, { erreur: 'perime' });
     }
+    const reprise = await db.prepare('SELECT * FROM cat_reprises WHERE borne = ?1 AND jeton = ?2 AND expire >= ?3').bind(pk, phone.jeton, now).first();
+    if (reprise) {
+      const key = { credId: phone.cred_id, publicKey: new Uint8Array(phone.cle_publique), alg: phone.alg, counter: phone.compteur };
+      return restore(db, pk, t, now, reprise, key, phone.codes ? JSON.parse(phone.codes) : undefined, [phoneDone(db, pk, now)]);
+    }
     const { row, refusal } = await creatorOf(db, pk, now);
     if (refusal) return refusal;
     const key = { credId: phone.cred_id, publicKey: new Uint8Array(phone.cle_publique), alg: phone.alg, counter: phone.compteur };
-    return writeAccount(db, pk, t, now, row, { nom: phone.nom, lang: phone.langue, conditions: phone.conditions, key, codes: JSON.parse(phone.codes) }, [
-      // La ligne reste un moment, vidée de sa clé : le téléphone y lit que c'est fini.
-      db.prepare("UPDATE cat_telephones SET etat = 'fini', cle_publique = NULL, codes = NULL, defi = NULL, expire = ?1 WHERE borne = ?2").bind(now + CAT_PHONE_OPEN_MS, pk),
-    ]);
+    // Un jeton de récupération dont la preuve a expiré : jamais un compte neuf à la place.
+    if (!phone.codes) return reply(404, { erreur: 'perime' });
+    return writeAccount(db, pk, t, now, row, { nom: phone.nom, lang: phone.langue, conditions: phone.conditions, key, codes: JSON.parse(phone.codes) }, [phoneDone(db, pk, now)]);
   }
+
+  /** La ligne reste un moment, vidée de sa clé : le téléphone y lit que c'est fini. */
+  const phoneDone = (db, pk, now) => db.prepare("UPDATE cat_telephones SET etat = 'fini', cle_publique = NULL, codes = NULL, defi = NULL, expire = ?1 WHERE borne = ?2").bind(now + CAT_PHONE_OPEN_MS, pk);
 
   async function cancelPhone(request, env, now) {
     const checked = await signedRequest(request, 'cat-tel-annuler', now);
@@ -379,7 +555,8 @@ export function creatorCatalogue(core) {
     const jeton = await hash(CAT_PHONE_TOKEN_PREFIX, body.jeton);
     const secret = await hash(PHONE_SECRET_PREFIX, body.secret);
     const db = env.RETOURS;
-    const find = () => db.prepare('SELECT * FROM cat_telephones WHERE jeton = ?1 AND expire >= ?2').bind(jeton, now).first();
+    // `reprise` : « code » ou « cle » quand ce QR code retrouve un compte au lieu d'en créer un.
+    const find = () => db.prepare('SELECT t.*, r.moyen AS reprise FROM cat_telephones t LEFT JOIN cat_reprises r ON r.borne = t.borne AND r.jeton = t.jeton WHERE t.jeton = ?1 AND t.expire >= ?2').bind(jeton, now).first();
     const row = await find();
     if (!row) {
       // Page restée en veille après la fin : sa clé est celle d'un compte, elle ne doit pas la croire perdue.
@@ -390,7 +567,7 @@ export function creatorCatalogue(core) {
     return run({ db, body, row, jeton, secret, now, find });
   }
 
-  const phoneView = (row, now) => reply(200, { etat: row.etat, nom: row.nom, domaine: CAT_RP_ID, reste: remaining(row, now), ...(row.etat === 'ouvert' ? { defi: row.defi } : {}), ...(row.nombre ? { nombre: row.nombre } : {}) });
+  const phoneView = (row, now) => reply(200, { etat: row.etat, nom: row.nom, domaine: CAT_RP_ID, reste: remaining(row, now), ...(row.etat === 'ouvert' ? { defi: row.defi } : {}), ...(row.reprise ? { reprise: row.reprise } : {}), ...(row.nombre ? { nombre: row.nombre } : {}) });
 
   /** La page s'ouvre, ou se recharge : le premier téléphone se lie au QR code, et reçoit un défi neuf. */
   async function phoneOpens({ db, secret, jeton, now, find }) {
@@ -408,7 +585,9 @@ export function creatorCatalogue(core) {
   async function phoneKey({ db, body, row, secret, jeton, now, find }) {
     if (row.secret !== secret) return reply(409, { erreur: 'pris' });
     const { cred, codes } = body;
-    if (!goodCodes(codes) || !goodCred(cred)) return reply(400, { erreur: 'forme' });
+    // Retrouvé avec un code : les codes restants restent bons, la page n'en fabrique pas.
+    const keeps = row.reprise === 'code';
+    if ((!keeps && !goodCodes(codes)) || !goodCred(cred)) return reply(400, { erreur: 'forme' });
     // La même demande renvoyée, sa réponse perdue en route.
     if (row.etat !== 'ouvert') return row.cred_id === cred.id ? phoneView(row, now) : reply(404, { erreur: 'perime' });
     const key = row.defi ? await verifyRegistration(cred, row.defi, { fromB64u, toB64u }) : undefined;
@@ -417,19 +596,21 @@ export function creatorCatalogue(core) {
       return reply(403, { erreur: 'cle-acces' });
     }
     await db
-      .prepare("UPDATE cat_telephones SET etat = 'cle', defi = NULL, cred_id = ?1, cle_publique = ?2, alg = ?3, compteur = ?4, codes = ?5 WHERE jeton = ?6 AND etat = 'ouvert' AND defi = ?7")
-      .bind(key.credId, key.publicKey, key.alg, key.counter, JSON.stringify(codes), jeton, row.defi)
+      .prepare("UPDATE cat_telephones SET etat = ?8, defi = NULL, cred_id = ?1, cle_publique = ?2, alg = ?3, compteur = ?4, codes = ?5, nombre = ?9 WHERE jeton = ?6 AND etat = 'ouvert' AND defi = ?7")
+      .bind(key.credId, key.publicKey, key.alg, key.counter, keeps ? null : JSON.stringify(codes), jeton, row.defi, keeps ? 'gardes' : 'cle', keeps ? compared() : null)
       .run();
     const after = await find();
     return after?.cred_id === key.credId ? phoneView(after, now) : reply(404, { erreur: 'perime' });
   }
 
-  /** Codes gardés : le nombre que les deux écrans doivent montrer. */
+  /** Le nombre que les deux écrans doivent montrer. */
+  const compared = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 10_000).padStart(4, '0');
+
+  /** Codes gardés : le nombre à comparer. */
   async function phoneKept({ db, row, secret, jeton, now, find }) {
     if (row.secret !== secret) return reply(409, { erreur: 'pris' });
     if (row.etat === 'cle') {
-      const nombre = String(crypto.getRandomValues(new Uint32Array(1))[0] % 10_000).padStart(4, '0');
-      await db.prepare("UPDATE cat_telephones SET etat = 'gardes', nombre = ?1 WHERE jeton = ?2 AND etat = 'cle'").bind(nombre, jeton).run();
+      await db.prepare("UPDATE cat_telephones SET etat = 'gardes', nombre = ?1 WHERE jeton = ?2 AND etat = 'cle'").bind(compared(), jeton).run();
     }
     const after = await find();
     return after?.nombre ? phoneView(after, now) : reply(404, { erreur: 'perime' });
@@ -447,7 +628,7 @@ export function creatorCatalogue(core) {
   }
 
   const PHONE_ROUTES = { ouvrir: phoneOpens, cle: phoneKey, gardes: phoneKept, etat: phoneAsks, refuser: phoneRefuses };
-  const CABINET_ROUTES = { invitation: activate, 'avant-premiere': preview, 'compte/defi': challenge, compte: createAccount, 'compte/telephone': openPhone, 'compte/telephone/etat': phoneState, 'compte/telephone/valider': confirmPhone, 'compte/telephone/annuler': cancelPhone };
+  const CABINET_ROUTES = { invitation: activate, 'avant-premiere': preview, 'compte/defi': challenge, compte: createAccount, 'compte/recuperer': recover, 'compte/recuperer/defi': recoverChallenge, 'compte/recuperer/cle': recoverKey, 'compte/recuperer/telephone': recoverPhone, 'compte/telephone': openPhone, 'compte/telephone/etat': phoneState, 'compte/telephone/valider': confirmPhone, 'compte/telephone/annuler': cancelPhone };
 
   /** Les routes des bornes et des téléphones (/api/catalogue/…). */
   async function routes(request, env, url, now) {
@@ -479,7 +660,7 @@ export function creatorCatalogue(core) {
         pcMax: r.pc_max,
         cree: r.cree,
         revoquee: r.revoquee ?? null,
-        ...(r.compte ? { compte: { id: r.compte, nom: r.compte_nom, etat: r.compte_etat, cree: r.compte_cree } } : {}),
+        ...(r.compte ? { compte: { id: r.compte, nom: r.compte_nom, etat: r.compte_etat, cree: r.compte_cree, ...(r.rendu_expire && !r.rendu_utilise ? { rendu: r.rendu_expire } : {}) } } : {}),
       })),
       index: index ? { numero: index.numero, at: index.at, document: index.document, signature: index.signature } : null,
     });
@@ -517,6 +698,38 @@ export function creatorCatalogue(core) {
     return refused ?? reply(200, { id, revoquee: now });
   }
 
+  /** Tout ce qui fait ce compte : le nom est libéré, l'invitation reste et peut en créer un autre. */
+  const erasing = (db, compte) => [
+    db.prepare('DELETE FROM cat_telephones WHERE borne IN (SELECT p.borne FROM cat_invitations_pc p JOIN cat_invitations i ON i.id = p.invitation WHERE i.compte = ?1)').bind(compte),
+    ...['cat_cles', 'cat_recup', 'cat_rendus', 'cat_reprises'].map((table) => db.prepare(`DELETE FROM ${table} WHERE compte = ?1`).bind(compte)),
+    db.prepare('DELETE FROM cat_comptes WHERE id = ?1').bind(compte),
+    db.prepare('UPDATE cat_invitations SET compte = NULL WHERE compte = ?1').bind(compte),
+  ];
+
+  /** « Rendre le compte » (une clé signée, courte, qui remplace la précédente) ou « Effacer le compte ». */
+  async function manageAccount(env, id, body, date, now) {
+    const db = env.RETOURS;
+    if (!(await db.prepare('SELECT 1 AS x FROM cat_comptes WHERE id = ?1').bind(id).first())) return reply(404, { erreur: 'inconnue' });
+    let statements;
+    let answer;
+    if (body.rendre !== undefined) {
+      const doc = await signedDocument(env, CAT_RETURN_PREFIX, body.rendre);
+      if (!doc) return reply(403, { erreur: 'signature' });
+      if (doc.compte !== id || typeof doc.cle !== 'string' || !HEX64.test(doc.cle) || !Number.isSafeInteger(doc.expire) || doc.expire <= now || doc.expire > now + CAT_RETURN_MAX_MS) return reply(400, { erreur: 'forme' });
+      statements = [
+        db.prepare('INSERT INTO cat_rendus (compte, cle_empreinte, expire, document, signature, cree) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT (compte) DO UPDATE SET cle_empreinte = excluded.cle_empreinte, expire = excluded.expire, utilise = NULL, document = excluded.document, signature = excluded.signature, cree = excluded.cree').bind(id, doc.cle, doc.expire, body.rendre.b, body.rendre.s, now),
+        journal(db, now, 'rendre-compte', id, null, body.rendre.s),
+      ];
+      answer = { id, expire: doc.expire };
+    } else {
+      if (body.effacer !== true || (body.motif !== undefined && (typeof body.motif !== 'string' || body.motif.length > 500))) return reply(400, { erreur: 'forme' });
+      statements = [...erasing(db, id), journal(db, now, 'compte-efface', id, body.motif ?? null)];
+      answer = { id, efface: now };
+    }
+    const refused = await writeOnce(db, 'admin', date, [...markSeen(db, 'admin', date, now), ...statements]);
+    return refused ?? reply(200, answer);
+  }
+
   async function publishIndex(env, body, date, now) {
     const doc = await signedDocument(env, CAT_INDEX_PREFIX, body);
     if (!doc) return reply(403, { erreur: 'signature' });
@@ -539,7 +752,8 @@ export function creatorCatalogue(core) {
     const rest = route.slice('catalogue/'.length);
     if (rest === 'invitations' && method === 'GET') return listInvitations(env.RETOURS);
     const one = /^invitations\/(i_[A-Za-z0-9_-]{10})$/.exec(rest);
-    if (rest !== 'invitations' && rest !== 'index' && !one) return reply(404, { erreur: 'inconnue' });
+    const account = /^comptes\/(c_[A-Za-z0-9_-]+)$/.exec(rest);
+    if (rest !== 'invitations' && rest !== 'index' && !one && !(account && ACCOUNT_ID.test(account[1]))) return reply(404, { erreur: 'inconnue' });
     if (method !== 'POST') return reply(405, { erreur: 'méthode' });
     let body;
     try {
@@ -549,11 +763,19 @@ export function creatorCatalogue(core) {
     }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return reply(400, { erreur: 'forme' });
     if (one) return revoke(env, one[1], body, date, now);
+    if (account) return manageAccount(env, account[1], body, date, now);
     return rest === 'index' ? publishIndex(env, body, date, now) : addInvitation(env, body, date, now);
   }
 
-  /** Compte du joueur supprimé (op « forget ») : ce PC n'est plus lié à une invitation. */
-  const forgotten = (db, pk) => ['cat_invitations_pc', 'cat_defis', 'cat_telephones'].map((table) => db.prepare(`DELETE FROM ${table} WHERE borne = ?1`).bind(pk));
+  /**
+   * Compte du joueur supprimé (op « forget ») : ce PC n'est plus lié à une invitation. `createur` : le compte de
+   * créateur que le joueur efface avec, accepté seulement si ce PC y est lié.
+   */
+  async function forgotten(db, pk, createur, now) {
+    const links = ['cat_invitations_pc', 'cat_defis', 'cat_telephones', 'cat_reprises'].map((table) => db.prepare(`DELETE FROM ${table} WHERE borne = ?1`).bind(pk));
+    const mine = typeof createur === 'string' && (await db.prepare('SELECT 1 AS x FROM cat_invitations_pc p JOIN cat_invitations i ON i.id = p.invitation WHERE p.borne = ?1 AND i.compte = ?2').bind(pk, createur).first());
+    return mine ? [...erasing(db, createur), journal(db, now, 'compte-efface', createur, 'joueur'), ...links] : links;
+  }
 
   return { routes, admin, forgotten };
 }

@@ -22,6 +22,7 @@ import {
   parseCatalogAccess,
   readPreviewIndex,
   recoveryCodeDigest,
+  recoveryProof,
   signCatalog,
   writeFileAtomic,
   type CatalogAccess,
@@ -53,6 +54,10 @@ export type CatalogRefusal =
   | 'passkey'
   /** QR code de l'inscription par téléphone : terminé, remplacé, ou trop vieux. */
   | 'stale'
+  /** Récupération : code (ou clé rendue) inconnu, déjà utilisé, ou trop d'essais manqués. */
+  | 'code'
+  | 'used'
+  | 'tries'
   | 'refused';
 
 export type CatalogResult<T = object> = ({ ok: true } & T) | { ok: false; why: CatalogRefusal };
@@ -67,6 +72,8 @@ export interface PasskeyRequest {
 /** Une inscription par téléphone en cours. */
 export interface PhoneSignup {
   nom: string;
+  /** Ce QR code retrouve un compte : avec un code de récupération, ou la clé rendue par l'équipe. */
+  reprise?: RecoveryWay;
   /** Adresse du QR code. */
   url: string;
   /** Empreinte de son jeton : le nom de cette inscription pour le service. */
@@ -77,6 +84,9 @@ export interface PhoneSignup {
 
 /** Où en est le téléphone : pas encore là, page ouverte, clé créée, codes gardés, « Ce n'est pas moi », ou fini. */
 export type PhoneStep = 'attente' | 'ouvert' | 'cle' | 'gardes' | 'fini' | 'refus';
+
+/** Comment le compte se retrouve : un des dix codes, ou la clé que l'équipe rend. */
+export type RecoveryWay = 'code' | 'cle';
 
 export interface CreatorCatalogOptions {
   dataDir: string;
@@ -94,7 +104,8 @@ interface Saved {
   v: 1;
   /** Clé publique du joueur pour qui ce PC est ouvert : un autre compte repris ici n'en hérite pas. */
   pk: string;
-  access: { invitation: { pc: number; doc: SignedBody }; compte?: CatalogAccess['compte'] };
+  /** Absent : ce PC retrouve un compte, et n'est pas encore ouvert. */
+  access?: { invitation: { pc: number; doc: SignedBody }; compte?: CatalogAccess['compte'] };
   index?: SignedBody;
   /** Où ce PC a fait créer la clé d'accès du compte ; absent : compte créé ailleurs. */
   where?: 'phone' | 'pc';
@@ -103,21 +114,23 @@ interface Saved {
    * arrêt ne fait perdre les codes. La même demande se renvoie telle quelle jusqu'à une réponse (le service la
    * reconnaît à sa clé d'accès et à ses codes) ; `created` : il a répondu oui.
    */
-  pending?: { nom: string; cred: PasskeyRegistration; codes: string; created?: boolean };
+  pending?: { nom: string; cred: PasskeyRegistration; codes: string; created?: boolean; reprise?: RecoveryWay };
 }
 
-const REASONS: Record<string, CatalogRefusal> = { cle: 'key', revoquee: 'revoked', expiree: 'expired', pc: 'pcs', nom: 'name', compte: 'account', 'cle-acces': 'passkey', perime: 'stale', nombre: 'stale' };
+const REASONS: Record<string, CatalogRefusal> = { cle: 'key', revoquee: 'revoked', expiree: 'expired', pc: 'pcs', nom: 'name', compte: 'account', 'cle-acces': 'passkey', perime: 'stale', nombre: 'stale', code: 'code', utilise: 'used', essais: 'tries' };
 
 export function createCreatorCatalog(opts: CreatorCatalogOptions) {
   const file = path.join(opts.dataDir, CREATOR_CATALOG_FILE);
   const signKey = opts.signKey ?? FEEDBACK_KEYS.sign;
   let saved: Saved | undefined = load();
   let lastT = 0;
+  /** La preuve acceptée, le temps de créer la clé d'accès neuve. */
+  let recovery: { nom: string; way: RecoveryWay } | undefined;
 
   function load(): Saved | undefined {
     try {
       const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as Saved;
-      return raw?.v === 1 && typeof raw.pk === 'string' && raw.access ? raw : undefined;
+      return raw?.v === 1 && typeof raw.pk === 'string' && (raw.access || raw.pending) ? raw : undefined;
     } catch {
       return undefined;
     }
@@ -168,7 +181,7 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
 
   function refusal(r: { status: number; json: Record<string, unknown> } | undefined): { ok: false; why: CatalogRefusal } {
     const word = typeof r?.json.erreur === 'string' ? r.json.erreur : '';
-    const why = !r || r.status >= 500 || r.status === 429 || (r.status === 404 && word !== 'cle' && word !== 'perime') ? 'offline' : (REASONS[word] ?? 'refused');
+    const why = !r || r.status >= 500 || (r.status === 429 && word !== 'essais') || (r.status === 404 && word !== 'cle' && word !== 'perime' && word !== 'code') ? 'offline' : (REASONS[word] ?? 'refused');
     if (r) opts.log(`Catalogue : refusé par le service (HTTP ${r.status} ${word}).`); // i18n-ignore : journal
     return { ok: false, why };
   }
@@ -182,7 +195,7 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
     const fresh = readPreviewIndex(json.index, signKey);
     // Un sommaire plus ancien que celui de la borne est laissé : il ferait réapparaître ce qui a été retiré.
     const doc = fresh && fresh.numero >= (known?.numero ?? 0) ? (json.index as SignedBody) : known ? saved?.index : undefined;
-    keep({ v: 1, pk, access: { invitation: { pc: got.pc, doc: got.doc }, ...(got.compte ? { compte: got.compte } : {}) }, ...(doc ? { index: { b: doc.b, s: doc.s } } : {}), ...(saved?.pk === pk && saved.where ? { where: saved.where } : {}), ...(saved?.pk === pk && saved.pending ? { pending: saved.pending } : {}) });
+    keep({ v: 1, pk, access: { invitation: { pc: got.pc, doc: got.doc }, ...(got.compte ? { compte: got.compte } : {}) }, ...(doc ? { index: { b: doc.b, s: doc.s } } : {}), ...(got.compte && saved?.pk === pk && saved.where ? { where: saved.where } : {}), ...(saved?.pk === pk && saved.pending ? { pending: saved.pending } : {}) });
     return true;
   }
 
@@ -228,12 +241,57 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
     return resumeAccount();
   }
 
+  // ─── Retrouver un compte : la preuve, puis une clé d'accès neuve ───────────────────────────────
+
+  /** Envoie l'empreinte du code (ou de la clé rendue) : le nom du compte, et de quelle preuve il s'agit. */
+  async function recover(typed: string): Promise<CatalogResult<{ nom: string; way: RecoveryWay }>> {
+    const proof = recoveryProof(typed);
+    if (!proof) return { ok: false, why: 'code' };
+    const r = await call('compte/recuperer', { op: 'cat-recup', ...proof });
+    if (r?.status !== 200) return refusal(r);
+    recovery = { nom: String(r.json.nom), way: r.json.moyen === 'cle' ? 'cle' : 'code' };
+    return { ok: true, ...recovery };
+  }
+
+  /** La clé d'accès neuve faite sur ce PC ; un compte rendu par l'équipe reçoit aussi dix codes neufs. */
+  async function recoverAccount(passkey: (request: PasskeyRequest) => Promise<PasskeyRegistration | undefined>): Promise<CatalogResult<{ codes: string[] }> | { ok: false; why: 'cancelled' }> {
+    const pk = opts.key()?.publicKey;
+    if (!recovery || !pk) return { ok: false, why: 'stale' };
+    const { nom, way } = recovery;
+    const asked = await call('compte/recuperer/defi', { op: 'cat-recup-defi' });
+    if (asked?.status !== 200 || typeof asked.json.defi !== 'string' || typeof asked.json.domaine !== 'string') return refusal(asked);
+    const cred = await passkey({ defi: asked.json.defi, domaine: asked.json.domaine, nom });
+    if (!cred) return { ok: false, why: 'cancelled' };
+    const codes = way === 'cle' ? createRecoveryCodes() : [];
+    keep({ ...(saved?.pk === pk ? saved : { v: 1, pk }), pending: { nom, cred, codes: (opts.seal?.hide ?? String)(codes.join(' ')), reprise: way } });
+    return resumeAccount();
+  }
+
+  /** Le même QR code que pour créer le compte, suivi et validé par les mêmes demandes. */
+  async function recoverPhone(): Promise<CatalogResult<{ signup: PhoneSignup }>> {
+    if (!recovery) return { ok: false, why: 'stale' };
+    const token = createPhoneToken();
+    const jeton = creatorPhoneDigest(token);
+    const r = await call('compte/recuperer/telephone', { op: 'cat-recup-tel', jeton, lang: language() });
+    if (r?.status !== 201) return refusal(r);
+    return { ok: true, signup: { nom: recovery.nom, reprise: recovery.way, url: CREATOR_PHONE_PAGE + token, jeton, until: Date.now() + (Number(r.json.reste) || 0) } };
+  }
+
+  /** La demande en attente de ce joueur ; une création n'a de sens qu'avec son invitation. */
+  function waitingRequest(): Saved['pending'] {
+    const pending = saved && saved.pk === opts.key()?.publicKey ? saved.pending : undefined;
+    return pending && (pending.reprise || access()) ? pending : undefined;
+  }
+
+  /** La demande en attente, ou les codes à garder, viennent d'une récupération. */
+  const recovering = (): boolean => Boolean(waitingRequest()?.reprise);
+
   /** Les codes d'un compte créé, tant que le joueur n'a pas dit les avoir gardés. */
   function pendingCodes(): string[] | undefined {
-    const pending = access() && saved?.pending;
+    const pending = waitingRequest();
     if (!pending) return undefined;
     try {
-      return (opts.seal?.show ?? String)(pending.codes).split(' ');
+      return (opts.seal?.show ?? String)(pending.codes).split(' ').filter(Boolean);
     } catch (error) {
       opts.log(`Catalogue : codes illisibles (${(error as Error).message}).`); // i18n-ignore : journal
       return undefined;
@@ -242,8 +300,9 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
 
   /** Où en est la création du compte : envoi à reprendre, ou codes à montrer. */
   function pending(): 'send' | 'codes' | undefined {
-    if (!access() || !saved?.pending) return undefined;
-    return saved.pending.created ? (pendingCodes() ? 'codes' : undefined) : 'send';
+    const asked = waitingRequest();
+    if (!asked) return undefined;
+    return asked.created ? (pendingCodes()?.length ? 'codes' : undefined) : 'send';
   }
 
   /** Envoie, ou renvoie, la demande en attente. Sans réponse claire du service, elle reste à reprendre. */
@@ -254,12 +313,16 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
       if (saved) keep({ ...saved, pending: undefined });
       return { ok: false, why: 'refused' };
     }
-    const send = () => call('compte', { op: 'cat-compte', nom: asked.nom, lang: language(), cred: asked.cred, codes: codes.map(recoveryCodeDigest), conditions: CREATOR_TERMS_VERSION });
+    const send = () =>
+      asked.reprise
+        ? call('compte/recuperer/cle', { op: 'cat-recup-cle', cred: asked.cred, ...(codes.length ? { codes: codes.map(recoveryCodeDigest) } : {}) })
+        : call('compte', { op: 'cat-compte', nom: asked.nom, lang: language(), cred: asked.cred, codes: codes.map(recoveryCodeDigest), conditions: CREATOR_TERMS_VERSION });
     const unclear = (r: Awaited<ReturnType<typeof send>>) => !r || r.status >= 500 || r.status === 429;
     let r = await send();
     if (unclear(r)) r = await send();
     if (r?.status === 201) {
-      if (saved) keep({ ...saved, where: 'pc', pending: { ...asked, created: true } });
+      // Retrouvé avec un code : aucun code neuf à garder.
+      if (saved) keep({ ...saved, where: 'pc', pending: codes.length ? { ...asked, created: true } : undefined });
       if (!accept(r.json)) await refresh();
       return { ok: true, codes };
     }
@@ -294,6 +357,8 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
     const send = () => call('compte/telephone/valider', { op: 'cat-tel-valider', jeton: signup.jeton, nombre: number });
     const r = (await send()) ?? (await send());
     if (r?.status === 201 && !accept(r.json)) await refresh();
+    // Un compte retrouvé existait déjà : seul un oui du service dit que la clé a changé.
+    if (signup.reprise && r?.status !== 201) return refusal(r);
     // Toujours rien : l'invitation relue dit si le compte existe.
     if (!r) await refresh();
     if (!access()?.compte) return r?.status === 201 ? { ok: false, why: 'offline' } : refusal(r);
@@ -308,7 +373,16 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
   /** Où est la clé d'accès du compte, si ce PC le sait. */
   const keyPlace = (): 'phone' | 'pc' | undefined => (access()?.compte ? saved?.where : undefined);
 
-  return { access, index, activate, refresh, createAccount, resumeAccount, pending, pendingCodes, codesKept, phoneStart, phoneState, phoneConfirm, phoneCancel, keyPlace };
+  /**
+   * Le compte de créateur de ce joueur. `here` : créé ou retrouvé depuis ce PC, « Supprimer mon compte » l'efface
+   * alors aussi ; ouvert ici avec la seule clé d'invitation, il reste.
+   */
+  function ownAccount(): { id: string; nom: string; here: boolean } | undefined {
+    const compte = access()?.compte;
+    return compte ? { id: compte.id, nom: compte.nom, here: Boolean(saved?.where) } : undefined;
+  }
+
+  return { ownAccount, access, index, activate, refresh, createAccount, resumeAccount, pending, pendingCodes, codesKept, recover, recoverAccount, recoverPhone, recovering, phoneStart, phoneState, phoneConfirm, phoneCancel, keyPlace };
 }
 
 export type CreatorCatalog = ReturnType<typeof createCreatorCatalog>;

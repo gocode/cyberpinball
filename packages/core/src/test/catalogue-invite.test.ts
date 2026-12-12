@@ -9,7 +9,7 @@ import * as path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { CATALOG_ALPHABET, CATALOG_PREVIEW_CHANNEL, createInvitation, createInviteKey, inviteKeyText, RECOVERY_CODES, recoveryCodeDigest, signPreviewIndex, type CatalogAccess, type CatalogIndex, type PasskeyRegistration } from '../creator-catalog';
-import { signFeedbackAdmin } from '../feedback';
+import { signFeedback, signFeedbackAdmin } from '../feedback';
 import { createPlayerKey, type PlayerKey } from '../sharing';
 import { fakePasskey } from './fausse-cle-acces';
 import { memoryD1, SERVICE_DIR } from './fausse-d1';
@@ -93,7 +93,7 @@ interface Catalog {
   codesKept(): void;
 }
 const client = dist('creator-catalog.js') as { CREATOR_CATALOG_FILE: string; createCreatorCatalog(o: object): Catalog };
-const menus = dist('creator-catalog-menu.js') as { createCreatorCatalogMenu(h: object): { askKey(back: () => void): void; openHome(back: () => void): void; invited(): boolean } };
+const menus = dist('creator-catalog-menu.js') as { createCreatorCatalogMenu(h: object): { askKey(back: () => void): void; askRecovery(back: () => void): void; openHome(back: () => void): void; invited(): boolean } };
 const ORIGIN = 'https://essai.example.com';
 
 async function world(t: TestContext) {
@@ -126,7 +126,14 @@ async function world(t: TestContext) {
     const open = () => client.createCreatorCatalog({ dataDir: dir, key: () => who.key, origin: ORIGIN, signKey: admin.publicKey, log: () => undefined });
     return { dir, who, open, catalog: open(), file: path.join(dir, client.CREATOR_CATALOG_FILE) };
   };
-  return { admin, net, manage, invite, pc, db: env.RETOURS };
+  /** L'administration telle que la console l'appelle (invitations.cjs). */
+  const appel = async (method: string, route: string, body?: object) => {
+    const text = body === undefined ? '' : JSON.stringify(body);
+    const r = await worker.fetch(new Request(`https://t.cyberpinball.com${route}`, { method, headers: signFeedbackAdmin(admin.privateKey, method, route, text, ++at), ...(body === undefined ? {} : { body: text }) }), env, {}, Date.now());
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return { json: await r.json() };
+  };
+  return { admin, net, manage, appel, invite, pc, db: env.RETOURS };
 }
 const passkey = async (r: { defi: string }) => fakePasskey(r.defi);
 
@@ -220,13 +227,13 @@ interface Screen { heading: string; sections: { rows: { text: string }[] }[]; ac
 function screens(catalog: Catalog, key: 'ok' | 'refus' = 'ok') {
   const log: string[] = [];
   let build: () => Screen = () => assert.fail('aucun écran');
-  let prompt: { value: string; code?: boolean; done(v: string | undefined): void } | undefined;
+  let prompt: { value: string; code?: boolean | string; done(v: string | undefined): void } | undefined;
   const saved: string[] = [];
   const menu = menus.createCreatorCatalogMenu({
     library: {
       openCustom: (b: () => Screen) => { build = b; log.push(b().heading); },
       showing: (b: () => Screen) => b === build,
-      openPrompt: (_h: string, _l: string, value: string, done: (v: string | undefined) => void, _lead: string, o?: { code?: boolean }) => { prompt = { value, done, ...o }; },
+      openPrompt: (_h: string, _l: string, value: string, done: (v: string | undefined) => void, _lead: string, o?: { code?: boolean | string }) => { prompt = { value, done, ...o }; },
     },
     catalog,
     passkey: async (r: { defi: string }) => (key === 'ok' ? fakePasskey(r.defi) : undefined),
@@ -341,7 +348,7 @@ test('le 1 de Start n’est pas un signe de clé, et une clé collée mène à O
 
 // ---------- Le compte créé avec un téléphone ----------
 
-interface PhoneView { screen: string; name?: string; codes?: string[]; number?: string; note?: string }
+interface PhoneView { screen: string; reprise?: string; name?: string; codes?: string[]; number?: string; note?: string }
 const phonePage = require(path.join(SERVICE_DIR, 'public', 'createur.js')) as {
   createFlow(env: object): { open(): Promise<void>; create(): Promise<void>; kept(): Promise<void>; refuse(): Promise<void>; watch(): Promise<void>; view(): PhoneView };
 };
@@ -505,4 +512,200 @@ test('téléphone : les écrans de la borne suivent seuls, jusqu’au compte cr�
   s.choose('Oui, créer mon compte');
   await s.until('Bienvenue dans le Catalogue, Comète');
   assert.ok(s.texts().includes('Ton compte de créateur est créé'));
+});
+
+// ---------- Retrouver son compte ----------
+
+interface Recovering extends PhoneCatalog {
+  recover(typed: string): Promise<{ ok: boolean; why?: string; nom?: string; way?: string }>;
+  recoverAccount(passkey: (r: { defi: string }) => Promise<PasskeyRegistration | undefined>): Promise<Result>;
+  recoverPhone(): Promise<{ ok: boolean; why?: string; signup: { url: string } }>;
+  recovering(): boolean;
+}
+
+/** Un créateur avec son compte et ses dix codes, puis un PC neuf qui n'a rien. */
+async function lostPc(t: TestContext) {
+  const { w, catalog } = await invitedPc(t);
+  const made = await catalog.createAccount('Comète', passkey);
+  assert.ok(made.ok);
+  catalog.codesKept();
+  const pc = w.pc();
+  return { w, pc, codes: made.codes!, catalog: pc.catalog as Recovering };
+}
+
+test('récupérer sur un PC neuf avec un code : il ouvre ce PC, et ne sert qu’une fois', async (t) => {
+  const { w, pc, codes, catalog } = await lostPc(t);
+  assert.deepEqual(await catalog.recover('ABCD'), { ok: false, why: 'code' });
+  assert.deepEqual(await catalog.recover(createInviteKey()), { ok: false, why: 'code' });
+  assert.deepEqual(await catalog.recover(codes[0]!.toLowerCase()), { ok: true, nom: 'Comète', way: 'code' });
+  assert.deepEqual(await catalog.recoverAccount(async () => undefined), { ok: false, why: 'cancelled' });
+  assert.equal(catalog.access(), undefined);
+  assert.deepEqual(await catalog.recoverAccount(passkey), { ok: true, codes: [] });
+  assert.equal(catalog.access()?.compte?.nom, 'Comète');
+  assert.equal((pc.open() as Recovering).keyPlace(), 'pc');
+  assert.equal(catalog.pending(), undefined);
+  assert.ok(!w.net.sent.join('').includes(codes[0]!));
+  assert.deepEqual(await (w.pc().catalog as Recovering).recover(codes[0]!), { ok: false, why: 'used' });
+});
+
+test('récupérer : la réponse perdue se redemande après un redémarrage', async (t) => {
+  const { w, pc, codes, catalog } = await lostPc(t);
+  await catalog.recover(codes[0]!);
+  w.net.loseAnswer = '/recuperer/cle';
+  assert.deepEqual(await catalog.recoverAccount(passkey), { ok: false, why: 'offline' });
+  w.net.loseAnswer = '';
+  const again = pc.open() as Recovering;
+  assert.equal(again.pending(), 'send');
+  assert.ok(again.recovering());
+  const s = screens(again);
+  s.menu.askRecovery(() => undefined);
+  await s.until('Bienvenue dans le Catalogue, Comète');
+  assert.ok(s.texts().includes('Ton compte de créateur est retrouvé'));
+});
+
+test('récupérer par les écrans : code faux, Windows qui ne confirme pas, puis le téléphone', async (t) => {
+  const { codes, catalog } = await lostPc(t);
+  const s = screens(catalog, 'refus');
+  let left = 0;
+  s.menu.askRecovery(() => void left++);
+  assert.equal(s.prompt().code, 'recovery');
+  s.prompt().done(createInviteKey());
+  await s.until('Récupérer mon compte de créateur');
+  for (let i = 0; i < 500 && !s.texts().includes('Code inconnu : vérifie chaque groupe de 4 caractères'); i++) await new Promise((r) => setTimeout(r, 5));
+  s.choose('Saisir à nouveau…');
+  s.prompt().done(codes[1]!);
+  await s.until('Compte retrouvé : Comète');
+  s.choose('Utiliser Windows Hello sur ce PC');
+  for (let i = 0; i < 500 && !s.texts().includes('Compte pas retrouvé : Windows n’a pas confirmé'); i++) await new Promise((r) => setTimeout(r, 5));
+  s.choose('Saisir à nouveau…');
+  s.prompt().done(codes[1]!);
+  await s.until('Compte retrouvé : Comète');
+
+  const start = catalog.recoverPhone.bind(catalog);
+  let url = '';
+  catalog.recoverPhone = async () => {
+    const r = await start();
+    url = r.signup.url;
+    return r;
+  };
+  s.choose('Continuer avec mon téléphone');
+  await s.until('Continue sur ton téléphone');
+  const follow = async (text: string) => {
+    for (let i = 0; i < 1200 && !s.texts().includes(text); i++) await new Promise((r) => setTimeout(r, 10));
+    assert.ok(s.texts().includes(text), text);
+  };
+  await follow('Compare le nombre avec celui de la borne');
+  // Retrouvé avec un code : ni codes à garder, ni bouton pour les garder.
+  assert.ok(!s.texts().includes('Garde tes dix codes de récupération'));
+  const p = phone(url);
+  await p.flow.open();
+  assert.deepEqual({ ...p.flow.view() }, { screen: 'open', name: 'Comète', reprise: 'code' });
+  await p.flow.create();
+  assert.equal(p.flow.view().screen, 'compare');
+  assert.equal(p.flow.view().codes, undefined);
+  await follow('Rien n’a encore changé');
+  await new Promise((r) => setTimeout(r, 750));
+  s.choose('Oui, retrouver mon compte');
+  await s.until('Bienvenue dans le Catalogue, Comète');
+  assert.ok(s.texts().includes('Ton compte de créateur est retrouvé'));
+  assert.equal(catalog.keyPlace(), 'phone');
+  assert.equal(left, 0);
+  await p.flow.watch();
+  assert.equal(p.flow.view().screen, 'done');
+});
+
+test('récupérer au téléphone puis renoncer : on revient d’où l’on venait, rien ne change', async (t) => {
+  const { codes, catalog } = await lostPc(t);
+  const s = screens(catalog);
+  let left = 0;
+  s.menu.askRecovery(() => void left++);
+  s.prompt().done(codes[2]!);
+  await s.until('Compte retrouvé : Comète');
+  s.choose('Continuer avec mon téléphone');
+  // L'écran d'attente porte le même titre : on attend celui du QR code.
+  for (let i = 0; i < 500 && !s.texts().includes('Crée ta clé d’accès'); i++) await new Promise((r) => setTimeout(r, 5));
+  s.choose('Annuler');
+  assert.equal(left, 1);
+  assert.equal(catalog.access(), undefined);
+  // Le code n'a pas servi.
+  assert.equal((await catalog.recover(codes[2]!)).ok, true);
+});
+
+// ---------- La console d'administration ----------
+
+interface Console {
+  lister(): Promise<{ invitations: { id: string; compte?: { id: string; nom: string; rendu?: number }; retour?: { cle: string; message: { fr: string; en: string } } }[]; index?: { createurs: number } }>;
+  rendre(compte: string): Promise<unknown>;
+  effacer(compte: string): Promise<{ sommaire: boolean }>;
+  copie(quoi: string, id: string, langue?: string): Promise<void>;
+  publierSommaire(): Promise<unknown>;
+}
+
+/** La vraie logique de l'onglet Invitations, branchée sur le service d'essai. */
+function consoleOf(w: Awaited<ReturnType<typeof world>>) {
+  const copied: string[] = [];
+  const { creerInvitations } = require(path.join(REPO_ROOT, 'interne', 'gestion-retours', 'invitations.cjs')) as { creerInvitations(o: object): Console };
+  const fichier = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cat-console-')), 'cles.json');
+  const tool = creerInvitations({ core: require('../index'), appel: w.appel, cleAdmin: () => w.admin.privateKey, fichier, copier: (text: string) => void copied.push(text) });
+  return { tool, copied };
+}
+
+test('console : rendre le compte, sa clé saisie comme une clé d’invitation, dix codes neufs', async (t) => {
+  const { w, codes, catalog } = await lostPc(t);
+  const { tool, copied } = consoleOf(w);
+  const account = async () => (await tool.lister()).invitations.find((i) => i.compte)!;
+  const before = await account();
+  await tool.rendre(before.compte!.id);
+  const { retour, id } = await account();
+  assert.ok(retour && retour.message.fr.includes(retour.cle) && retour.message.en.includes(retour.cle));
+  assert.ok(!/[«»“”„’]/.test(retour.message.fr + retour.message.en), 'guillemets ou apostrophes courbes');
+  await tool.copie('retour-cle', id);
+  assert.equal(copied.at(-1), retour.cle);
+  assert.deepEqual(await catalog.recover(retour.cle), { ok: true, nom: 'Comète', way: 'cle' });
+  const made = await catalog.recoverAccount(passkey);
+  assert.ok(made.ok && made.codes?.length === RECOVERY_CODES);
+  assert.equal(catalog.access()?.compte?.nom, 'Comète');
+  catalog.codesKept();
+  assert.equal((await account()).retour, undefined);
+  const other = w.pc().catalog as Recovering;
+  assert.deepEqual(await other.recover(retour.cle), { ok: false, why: 'used' });
+  assert.deepEqual(await other.recover(codes[0]!), { ok: false, why: 'code' });
+  assert.equal((await other.recover(made.codes[0]!)).ok, true);
+});
+
+test('console : effacer un compte libère son nom, ne touche pas aux autres et sort du sommaire', async (t) => {
+  const w = await world(t);
+  const { tool } = consoleOf(w);
+  for (const [nom, pc] of [['Comète', w.pc()], ['Boréale', w.pc()]] as const) {
+    await pc.catalog.activate((await w.invite(nom)).key);
+    assert.ok((await pc.catalog.createAccount(nom, passkey)).ok);
+  }
+  await tool.publierSommaire();
+  const target = (await tool.lister()).invitations.find((i) => i.compte?.nom === 'Comète')!.compte!.id;
+  assert.deepEqual(await tool.effacer(target), { sommaire: true });
+  const after = await tool.lister();
+  assert.deepEqual(after.invitations.flatMap((i) => (i.compte ? [i.compte.nom] : [])), ['Boréale']);
+  assert.equal(after.index?.createurs, 1);
+  const next = w.pc();
+  await next.catalog.activate((await w.invite('Nouvelle')).key);
+  assert.ok((await next.catalog.createAccount('Comète', passkey)).ok);
+});
+
+test('supprimer mon compte : le compte de créateur part avec, depuis le PC qui l’a créé ou retrouvé seulement', async (t) => {
+  type Own = Recovering & { ownAccount(): { id: string; nom: string; here: boolean } | undefined };
+  const w = await world(t);
+  const { key } = await w.invite('Atelier Comète');
+  const [made, opened] = [w.pc(), w.pc()];
+  await made.catalog.activate(key);
+  assert.ok((await made.catalog.createAccount('Comète', passkey)).ok);
+  await opened.catalog.activate(key);
+  const own = (pc: typeof made) => (pc.catalog as Own).ownAccount();
+  assert.equal(own(made)?.here, true);
+  assert.equal(own(opened)?.here, false);
+  const count = () => w.db.db.prepare('SELECT COUNT(*) AS n FROM cat_comptes').get()!.n;
+  const forget = (pc: typeof made, createur?: string) => fetch(`${ORIGIN}/api/oubli`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(signFeedback(pc.who.key, { op: 'forget', ...(createur ? { createur } : {}) }, Date.now())) });
+  assert.ok((await forget(opened)).ok);
+  assert.equal(count(), 1);
+  assert.ok((await forget(made, own(made)!.id)).ok);
+  assert.equal(count(), 0);
 });

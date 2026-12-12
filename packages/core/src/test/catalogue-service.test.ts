@@ -20,7 +20,9 @@ import {
   CATALOG_INDEX_PREFIX,
   CATALOG_INVITATION_PREFIX,
   CATALOG_PREVIEW_CHANNEL,
+  CATALOG_RETURN_PREFIX,
   cleanCreatorName,
+  createAccountReturn,
   createInvitation,
   createInviteKey,
   createPhoneToken,
@@ -36,6 +38,7 @@ import {
   readPreviewIndex,
   RECOVERY_CODES,
   recoveryCodeDigest,
+  recoveryProof,
   signCatalog,
   signPreviewIndex,
   type CatalogOp,
@@ -111,6 +114,7 @@ test('catalogue : le cœur et le service suivent les mêmes règles', async () =
   const m = await load<Record<string, any>>('catalogue.mjs');
   assert.equal(m.CAT_INVITATION_PREFIX, CATALOG_INVITATION_PREFIX);
   assert.equal(m.CAT_INDEX_PREFIX, CATALOG_INDEX_PREFIX);
+  assert.equal(m.CAT_RETURN_PREFIX, CATALOG_RETURN_PREFIX);
   assert.equal(m.CAT_CHANNEL, CATALOG_PREVIEW_CHANNEL);
   assert.equal(m.CAT_RECOVERY_CODES, RECOVERY_CODES);
   assert.equal(crypto.createHash('sha256').update(`${m.CAT_PHONE_TOKEN_PREFIX}abc`).digest('hex'), creatorPhoneDigest('abc'));
@@ -411,4 +415,191 @@ test('catalogue, téléphone : la page a les mêmes textes en français et en an
   }
   // Et la borne à ceux de la page.
   for (const k of ['create', 'kept', 'notMe']) assert.ok(Object.entries(messages).some(([fr, en]) => fr.includes(`« ${page.TEXTS.fr[k]} »`) && en.includes(`“${page.TEXTS.en[k]}”`)), k);
+});
+
+/** Un créateur avec son compte sur une borne, et les codes en clair qu'il a gardés. */
+async function creator(s: Awaited<ReturnType<typeof service>>, nom = 'Orbitale') {
+  const key = createPlayerKey();
+  const made = await s.invite(nom, { pc: 1 });
+  await s.activate(key, made.key);
+  const codes = createRecoveryCodes();
+  const r = await s.account(key, nom, { codes: codes.map(recoveryCodeDigest) });
+  assert.equal(r.status, 201, JSON.stringify(r.json));
+  return { key, made, codes, id: r.json.compte.id as string };
+}
+
+const recover = (s: Awaited<ReturnType<typeof service>>, key: PlayerKey, typed: string) => s.borne(key, 'compte/recuperer', { op: 'cat-recup', ...recoveryProof(typed)! });
+const passkeyHere = async (s: Awaited<ReturnType<typeof service>>, key: PlayerKey, codes?: string[]) => {
+  const defi = (await s.borne(key, 'compte/recuperer/defi', { op: 'cat-recup-defi' })).json.defi as string;
+  const cred = fakePasskey(defi);
+  const send = () => s.borne(key, 'compte/recuperer/cle', { op: 'cat-recup-cle', cred, ...(codes ? { codes: codes.map(recoveryCodeDigest) } : {}) });
+  return { cred, send, answer: await send() };
+};
+const count = (s: Awaited<ReturnType<typeof service>>, table: string, where = '1') => s.d1.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`).get()!.n as number;
+const credentials = (s: Awaited<ReturnType<typeof service>>) => s.d1.db.prepare('SELECT cred_id FROM cat_cles').all().map((r) => r.cred_id);
+
+test('récupération : un code remplace la clé d’accès perdue, une seule fois, et ouvre le nouveau PC', async () => {
+  const s = await service();
+  const { codes, id } = await creator(s);
+  const before = credentials(s);
+  const pc = createPlayerKey();
+  assert.equal((await s.look(pc)).status, 403);
+  const found = await recover(s, pc, codes[3]!.toLowerCase().replace(/-/g, ' '));
+  assert.deepEqual(found, { status: 200, json: { nom: 'Orbitale', moyen: 'code' } });
+  // La preuve seule ne change rien et n'ouvre rien.
+  assert.deepEqual(credentials(s), before);
+  assert.equal((await s.look(pc)).status, 403);
+  const { cred, send, answer } = await passkeyHere(s, pc);
+  assert.equal(answer.status, 201, JSON.stringify(answer.json));
+  assert.equal(answer.json.compte.id, id);
+  assert.deepEqual(credentials(s), [cred.id]);
+  // Au-delà du nombre de PC de l'invitation : le compte est au créateur.
+  assert.equal((await s.look(pc)).json.compte.id, id);
+  assert.equal(count(s, 'cat_recup'), RECOVERY_CODES);
+  assert.equal(count(s, 'cat_recup', 'utilise IS NOT NULL'), 1);
+  // La même demande renvoyée, sa réponse perdue : le même compte, sans consommer un autre code.
+  assert.equal((await send()).status, 201);
+  assert.deepEqual(await recover(s, createPlayerKey(), codes[3]!), { status: 410, json: { erreur: 'utilise' } });
+  assert.equal((await recover(s, createPlayerKey(), codes[4]!)).status, 200);
+  assert.deepEqual(await recover(s, createPlayerKey(), createRecoveryCodes()[0]!), { status: 404, json: { erreur: 'code' } });
+  assert.equal(count(s, 'cat_journal', "action = 'compte-recupere' AND motif = 'code'"), 1);
+});
+
+test('récupération : un code demandé sur deux PC n’en sert qu’un', async () => {
+  const s = await service();
+  const { codes } = await creator(s);
+  const a = createPlayerKey();
+  const b = createPlayerKey();
+  assert.equal((await recover(s, a, codes[0]!)).status, 200);
+  assert.equal((await recover(s, b, codes[0]!)).status, 200);
+  const first = await passkeyHere(s, a);
+  assert.equal(first.answer.status, 201);
+  assert.equal((await s.borne(b, 'compte/recuperer/defi', { op: 'cat-recup-defi' })).json.erreur, 'utilise');
+  assert.deepEqual(credentials(s), [first.cred.id]);
+  assert.equal((await s.look(b)).status, 403);
+});
+
+test('récupération : les essais manqués sont limités, par borne et par adresse, une heure', async () => {
+  const s = await service();
+  const { codes } = await creator(s);
+  const guess = createPlayerKey();
+  for (let i = 0; i < 10; i++) assert.equal((await recover(s, guess, createRecoveryCodes()[0]!)).status, 404, String(i));
+  assert.deepEqual(await recover(s, guess, codes[0]!), { status: 429, json: { erreur: 'essais' } });
+  // Changer de borne ne suffit pas : l'adresse compte aussi.
+  assert.equal((await recover(s, createPlayerKey(), codes[0]!)).status, 429);
+  s.state.clock += 61 * 60_000;
+  assert.equal((await recover(s, guess, codes[0]!)).status, 200);
+});
+
+test('récupération : par le téléphone, sans nouveaux codes avec un code', async () => {
+  const s = await service();
+  const { codes, id } = await creator(s);
+  const pc = createPlayerKey();
+  const token = createPhoneToken();
+  const secret = createPhoneToken();
+  const jeton = creatorPhoneDigest(token);
+  const ask = (route: string, body: object = {}) => s.call('POST', `/api/catalogue/telephone/${route}`, JSON.stringify({ jeton: token, secret, ...body }));
+  assert.equal((await s.borne(pc, 'compte/recuperer/telephone', { op: 'cat-recup-tel', jeton, lang: 'fr' })).json.erreur, 'perime');
+  await recover(s, pc, codes[1]!);
+  assert.equal((await s.borne(pc, 'compte/recuperer/telephone', { op: 'cat-recup-tel', jeton, lang: 'fr' })).status, 201);
+  const opened = await ask('ouvrir');
+  assert.equal(opened.json.reprise, 'code');
+  assert.equal(opened.json.nom, 'Orbitale');
+  const cred = fakePasskey(opened.json.defi);
+  const kept = await ask('cle', { cred });
+  assert.equal(kept.json.etat, 'gardes');
+  assert.match(kept.json.nombre, /^\d{4}$/);
+  assert.equal((await s.borne(pc, 'compte/telephone/etat', { op: 'cat-tel-etat', jeton })).json.nombre, kept.json.nombre);
+  assert.equal((await s.borne(pc, 'compte/telephone/valider', { op: 'cat-tel-valider', jeton, nombre: 'faux' })).status, 403);
+  const done = await s.borne(pc, 'compte/telephone/valider', { op: 'cat-tel-valider', jeton, nombre: kept.json.nombre });
+  assert.equal(done.status, 201, JSON.stringify(done.json));
+  assert.equal(done.json.compte.id, id);
+  assert.deepEqual(credentials(s), [cred.id]);
+  assert.equal(count(s, 'cat_recup', 'utilise IS NOT NULL'), 1);
+  assert.equal((await ask('etat')).json.etat, 'fini');
+});
+
+const giveBack = async (s: Awaited<ReturnType<typeof service>>, id: string, key = s.admin.privateKey) => {
+  const made = createAccountReturn(key, id, s.state.clock);
+  return { ...made, answer: await s.adminCall('POST', `comptes/${id}`, { rendre: made.doc }) };
+};
+
+test('rendre le compte : une clé signée, courte et à usage unique annule clés et codes, et en donne dix neufs', async () => {
+  const s = await service();
+  const { codes, id } = await creator(s);
+  const old = credentials(s);
+  assert.equal((await giveBack(s, id, createPlayerKey().privateKey)).answer.status, 403);
+  assert.equal((await giveBack(s, 'c_inconnu000')).answer.status, 404);
+  const first = await giveBack(s, id);
+  const back = await giveBack(s, id);
+  assert.equal(back.answer.status, 200, JSON.stringify(back.answer.json));
+  assert.equal((await s.rows()).invitations[0]!.compte!.rendu, back.expire);
+  // Une clé rendue en remplace une autre.
+  assert.equal((await recover(s, createPlayerKey(), first.key)).json.erreur, 'code');
+  const pc = createPlayerKey();
+  assert.deepEqual(await recover(s, pc, back.key), { status: 200, json: { nom: 'Orbitale', moyen: 'cle' } });
+  assert.deepEqual(credentials(s), old);
+  // Sans dix codes neufs, rien.
+  assert.equal((await passkeyHere(s, pc)).answer.status, 400);
+  const fresh = createRecoveryCodes();
+  const done = await passkeyHere(s, pc, fresh);
+  assert.equal(done.answer.status, 201, JSON.stringify(done.answer.json));
+  assert.equal(done.answer.json.compte.id, id);
+  assert.equal(done.answer.json.compte.nom, 'Orbitale');
+  assert.deepEqual(credentials(s), [done.cred.id]);
+  assert.equal((await recover(s, createPlayerKey(), codes[0]!)).json.erreur, 'code');
+  assert.equal((await recover(s, createPlayerKey(), fresh[0]!)).status, 200);
+  assert.equal((await recover(s, createPlayerKey(), back.key)).json.erreur, 'utilise');
+  assert.equal((await s.rows()).invitations[0]!.compte!.rendu, undefined);
+  assert.equal(count(s, 'cat_journal', "action = 'rendre-compte' AND signature IS NOT NULL"), 2);
+});
+
+test('rendre le compte : la clé périmée est refusée, comme une invitation révoquée', async () => {
+  const s = await service();
+  const { codes, id, made } = await creator(s);
+  const back = await giveBack(s, id);
+  s.state.clock += 49 * 3_600_000;
+  assert.deepEqual(await recover(s, createPlayerKey(), back.key), { status: 410, json: { erreur: 'expiree' } });
+  const again = await giveBack(s, id);
+  const pc = createPlayerKey();
+  assert.equal((await recover(s, pc, again.key)).status, 200);
+  assert.equal((await s.adminCall('POST', `invitations/${made.invitation.id}`, { revoquer: true })).status, 200);
+  assert.equal((await s.borne(pc, 'compte/recuperer/defi', { op: 'cat-recup-defi' })).json.erreur, 'revoquee');
+  assert.equal((await recover(s, createPlayerKey(), codes[0]!)).json.erreur, 'revoquee');
+});
+
+test('effacer le compte : seul le compte visé part, son nom est libéré, l’invitation reste', async () => {
+  const s = await service();
+  const a = await creator(s, 'Orbitale');
+  const b = await creator(s, 'Pixel Tilt');
+  await giveBack(s, a.id);
+  assert.equal((await s.adminCall('POST', `comptes/${a.id}`, {})).status, 400);
+  assert.equal((await s.adminCall('POST', `comptes/${a.id}`, { effacer: true }, createPlayerKey().privateKey)).status, 403);
+  assert.equal((await s.adminCall('POST', `comptes/${a.id}`, { effacer: true, motif: 'demande du créateur' })).status, 200);
+  for (const table of ['cat_cles', 'cat_recup', 'cat_rendus']) assert.equal(count(s, table, `compte = '${a.id}'`), 0, table);
+  assert.equal(count(s, 'cat_comptes'), 1);
+  assert.equal(count(s, 'cat_recup'), RECOVERY_CODES);
+  assert.equal((await s.look(b.key)).json.compte.id, b.id);
+  assert.equal((await s.look(a.key)).json.compte, undefined);
+  assert.equal((await recover(s, createPlayerKey(), a.codes[0]!)).json.erreur, 'code');
+  assert.equal(count(s, 'cat_journal', "action = 'compte-efface'"), 1);
+  assert.equal((await s.account(a.key, 'Orbitale')).status, 201);
+  assert.equal((await s.adminCall('POST', `comptes/${a.id}`, { effacer: true })).status, 404);
+});
+
+test('supprimer mon compte : le compte de créateur et son nom partent si le joueur le demande, et seulement de chez lui', async () => {
+  const s = await service();
+  const a = await creator(s, 'Orbitale');
+  const b = await creator(s, 'Pixel Tilt');
+  const forget = (key: PlayerKey, createur?: string) => s.call('POST', '/api/oubli', JSON.stringify(signFeedback(key, { op: 'forget', ...(createur ? { createur } : {}) }, s.state.clock + ++s.state.seq)));
+  // Viser le compte d'un autre ne l'efface pas.
+  assert.equal((await forget(a.key, b.id)).status, 200);
+  assert.equal(count(s, 'cat_comptes'), 2);
+  assert.equal((await forget(b.key, b.id)).status, 200);
+  assert.equal(count(s, 'cat_comptes'), 1);
+  assert.equal(count(s, 'cat_cles', `compte = '${b.id}'`), 0);
+  assert.equal(count(s, 'cat_journal', "action = 'compte-efface' AND motif = 'joueur'"), 1);
+  const next = createPlayerKey();
+  await s.activate(next, b.made.key);
+  assert.equal((await s.account(next, 'Pixel Tilt')).status, 201);
 });
