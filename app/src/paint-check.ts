@@ -10,9 +10,9 @@
 // fois par lancement, à la première ouverture.
 
 import { app, desktopCapturer, screen, type BrowserWindow, type NativeImage, type WebContents } from 'electron';
-import { describeStats, imageStats, offscreenMode, paintVerdict, summarizeGpuInfo, summarizeGpuStatus, type ImageStats, type PaintMeasure } from '@cyberpinball/core';
+import { describeStats, gpuDriverLabel, imageStats, isBlackVerdict, offscreenMode, paintVerdict, settlePresentation, summarizeGpuInfo, summarizeGpuStatus, type ImageStats, type PaintMeasure, type Presentation } from '@cyberpinball/core';
 
-import { desktopDisplays } from './offscreen';
+import { desktopDisplays, isShown } from './offscreen';
 
 const OFFSCREEN = offscreenMode(process.env);
 
@@ -73,11 +73,19 @@ async function desktop(win: BrowserWindow): Promise<ImageStats | undefined> {
 }
 
 let engineNoted = false;
+let enginePromise: Promise<void> = Promise.resolve();
+/** Pilote de la carte graphique active, quand Chromium l'a dit (journal, avec chaque lecture). */
+let gpuDriver: string | undefined;
 
 /** Moteur, commutateurs et carte graphique : une fois par lancement. */
-export async function noteEngine(): Promise<void> {
-  if (engineNoted || OFFSCREEN) return;
+export function noteEngine(): Promise<void> {
+  if (engineNoted || OFFSCREEN) return enginePromise;
   engineNoted = true;
+  enginePromise = readEngine();
+  return enginePromise;
+}
+
+async function readEngine(): Promise<void> {
   const switches = SWITCHES.filter((name) => app.commandLine.hasSwitch(name)).map((name) => {
     const value = app.commandLine.getSwitchValue(name);
     return value ? `${name}=${value}` : name;
@@ -87,34 +95,106 @@ export async function noteEngine(): Promise<void> {
   try {
     console.log(`Carte graphique (Chromium) : ${summarizeGpuStatus(app.getGPUFeatureStatus() as unknown as Record<string, unknown>)}.`); // i18n-ignore : journal
     const info = await within(app.getGPUInfo('basic'), 6000);
+    gpuDriver = gpuDriverLabel(info);
     console.log(`Carte graphique (détail) : ${info ? summarizeGpuInfo(info) : 'sans réponse'}.`); // i18n-ignore : journal
   } catch (error) {
     console.warn(`Carte graphique : relevé impossible (${(error as Error).message}).`); // i18n-ignore : journal
   }
 }
 
+/** Temps laissé à Windows pour présenter la fenêtre après un changement de présentation, avant de la remesurer. */
+const SETTLE_MS = 2500;
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms).unref?.());
+
+/** La présentation en clair, pour le journal. */
+export function presentationText(p: Presentation): string {
+  switch (p) {
+    case 'standard':
+      return 'plein écran au premier plan absolu'; // i18n-ignore : journal
+    case 'ajuste':
+      return 'fenêtre posée sur l’écran (une ligne de moins), au premier plan absolu'; // i18n-ignore : journal
+    case 'sans-sommet':
+      return 'fenêtre posée sur l’écran (une ligne de moins), sans premier plan absolu'; // i18n-ignore : journal
+    case 'recree':
+      return 'fenêtre recréée, posée sur l’écran sans premier plan absolu'; // i18n-ignore : journal
+  }
+}
+
+/** Ce que la fenêtre fait de sa présentation : lue, changée, retenue (acquire-window.ts). */
+export interface PaintHooks {
+  /** La présentation en cours. */
+  current(): Presentation;
+  /** Applique la présentation suivante ; false : une fenêtre neuve a pris le relais (elle se mesure elle-même). */
+  apply(next: Presentation): Promise<boolean> | boolean;
+  /** Retient la présentation qui rend l'image pour les ouvertures suivantes ; undefined : aucune ne l'a rendue. */
+  retain(p: Presentation | undefined): void;
+  /** Cette fenêtre vient d'être recréée par le repli : sa mesure décide de la présentation retenue. */
+  recreated?: boolean;
+}
+
 /**
- * Suit la peinture d'une fenêtre « Récupérer » qui vient d'être montrée : une
- * mesure de chaque couche à PAINT_CHECK_MS (la seconde seulement si la première trouve du noir), notée au
- * journal avec sa lecture. `where` : l'écran voulu, pour les lignes du journal.
+ * Suit la peinture d'une fenêtre « Récupérer » qui vient d'être montrée : une mesure de chaque couche à
+ * PAINT_CHECK_MS (la seconde seulement si la première trouve du noir), notée au journal avec sa lecture, la
+ * présentation et le pilote graphique. Si la lecture dit que l'image n'arrive pas (compositeur arrêté,
+ * bandeau noir, bureau noir), les présentations de rechange sont essayées l'une après l'autre, chacune remesurée,
+ * et la première qui rend l'image est retenue (acquire-presentation.ts). `where` : l'écran voulu.
  */
-export function watchPaint(win: BrowserWindow, page: WebContents, where: string): void {
+export function watchPaint(win: BrowserWindow, page: WebContents, where: string, hooks: PaintHooks): void {
   if (OFFSCREEN) return;
-  void noteEngine();
+  const engine = noteEngine();
   let second: NodeJS.Timeout | undefined;
-  PAINT_CHECK_MS.forEach((delay, index) => {
-    const timer = setTimeout(() => {
-      if (win.isDestroyed() || page.isDestroyed()) return;
-      void measure(win, page).then((m) => {
-        if (win.isDestroyed()) return;
-        const verdict = paintVerdict(m);
-        console.log( // i18n-ignore : journal
-          `Navigateur intégré : peinture à +${delay / 1000} s sur ${where} : bandeau ${describeStats(m.bar)}, ${m.barFrames ?? '?'} images ; page ${describeStats(m.page)}, ${m.pageFrames ?? '?'} images ; bureau ${describeStats(m.screen)} → ${verdict.code} : ${verdict.text}.`,
-        );
-        // Tout va bien : la seconde mesure est inutile.
-        if (verdict.code === 'ok' && index === 0) clearTimeout(second);
+  let settling = false;
+  const say = (text: string) => console.log(`Navigateur intégré : ${text}`); // i18n-ignore : journal
+  const line = (label: string, m: PaintMeasure, verdict: { code: string; text: string }) =>
+    say(`${label} sur ${where} : bandeau ${describeStats(m.bar)}, ${m.barFrames ?? '?'} images ; page ${describeStats(m.page)}, ${m.pageFrames ?? '?'} images ; bureau ${describeStats(m.screen)} → ${verdict.code} : ${verdict.text} ; présentation : ${presentationText(hooks.current())} ; pilote graphique : ${gpuDriver ?? 'inconnu'}.`); // i18n-ignore : journal
+  const check = async (delay: number, index: number): Promise<void> => {
+    if (win.isDestroyed() || page.isDestroyed() || settling) return;
+    const m = await measure(win, page);
+    if (win.isDestroyed()) return;
+    await within(engine, 6500);
+    const verdict = paintVerdict(m);
+    line(`peinture à +${delay / 1000} s`, m, verdict); // i18n-ignore : journal
+    // Tout va bien : la seconde mesure est inutile.
+    if (verdict.code === 'ok' && index === 0) clearTimeout(second);
+    if (isBlackVerdict(verdict.code) && (!isShown(win) || win.isMinimized())) {
+      say('fenêtre cachée ou réduite : le noir mesuré n’est pas un défaut d’affichage, pas de repli'); // i18n-ignore : journal
+      return;
+    }
+    const start = hooks.current();
+    settling = true;
+    try {
+      const result = await settlePresentation(start, verdict.code, {
+        apply: async (next) => {
+          say(`image absente, essai de la présentation : ${presentationText(next)}`); // i18n-ignore : journal
+          const here = await hooks.apply(next);
+          if (here) await sleep(SETTLE_MS);
+          return here;
+        },
+        measure: async () => {
+          const again = await measure(win, page);
+          const v = paintVerdict(again);
+          line('après changement', again, v); // i18n-ignore : journal
+          return v.code;
+        },
       });
-    }, delay);
+      if (result.handedOver) {
+        say('fenêtre recréée : la suite se mesure dans la nouvelle'); // i18n-ignore : journal
+        return;
+      }
+      if (result.chosen && (result.chosen !== start || hooks.recreated)) {
+        hooks.retain(result.chosen);
+        say(`présentation retenue pour les prochaines ouvertures : ${presentationText(result.chosen)}`); // i18n-ignore : journal
+      } else if (!result.chosen) {
+        hooks.retain(undefined);
+        say(`aucune présentation n’a rendu l’image (dernière lecture : ${result.last}) ; rien n’est retenu`); // i18n-ignore : journal
+      }
+    } finally {
+      settling = false;
+    }
+  };
+  PAINT_CHECK_MS.forEach((delay, index) => {
+    const timer = setTimeout(() => void check(delay, index), delay);
     timer.unref?.();
     if (index === 1) second = timer;
   });

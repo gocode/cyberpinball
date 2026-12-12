@@ -15,6 +15,13 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.59 · 2026-12-12
+
+- Le navigateur intégré (« Récupérer ») qui reste tout noir se répare seul : quand le relevé de peinture trouve la fenêtre noire (compositeur arrêté, bandeau noir ou bureau noir, jamais une simple page sombre), la fenêtre essaie l'une après l'autre d'autres présentations (fenêtre posée sur l'écran sans plein écran, puis sans premier plan absolu, puis fenêtre recréée), remesure après chacune et retient celle qui rend l'image pour les ouvertures suivantes.
+- Nouveau réglage « Affichage compatible » (Ajouter une table > Comptes des sites) : la fenêtre « Récupérer » se pose sur l'écran sans plein écran ni premier plan absolu. C'est le chemin à prendre quand l'écran reste noir alors que le relevé ne voit rien d'anormal.
+- Le journal donne, sur la même ligne que la lecture de la peinture, la présentation utilisée et le pilote graphique ; il dit aussi quelle présentation a rendu l'image, ou qu'aucune ne l'a fait.
+- Le texte de la lecture « ok » ne prétend plus que le défaut serait après Windows : le relevé ne voit pas la sortie directe de la carte graphique, il renvoie au réglage « Affichage compatible ».
+
 ### 0.2.7-essai.58 · 2026-12-12
 
 - Catalogue des créateurs, avant-première : un créateur invité saisit sa clé d'invitation depuis « Le Catalogue des créateurs » (Nouveautés › Essayer), au clavier à l'écran, en la collant ou depuis son téléphone.

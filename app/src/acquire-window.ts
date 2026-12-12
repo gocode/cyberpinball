@@ -44,6 +44,11 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { app, BrowserWindow, ipcMain, Menu, screen, session, shell, WebContentsView, webFrameMain, type DownloadItem, type Rectangle, type Session } from 'electron';
 import {
+  keepsFullScreen,
+  recreatesWindow,
+  staysOnTop,
+  startPresentation,
+  type Presentation,
   audioSinkScript,
   createTransferMeter,
   DIRECT_MAX_STEPS,
@@ -89,7 +94,7 @@ import {
 } from '@cyberpinball/core';
 import { setCursorPosition } from '@cyberpinball/win-displays';
 import type { AdBlocker } from './ad-blocker';
-import { coverDisplay, coverReport, fillBelow, recoverExact } from './cover-display';
+import { coverDisplay, coverReport, fillBelow, recoverExact, setWindowed } from './cover-display';
 import { watchPaint } from './paint-check';
 import { onJoystickInput, watchJoystickButtons } from './joystick-input';
 import { createWindow, isShown, OFFSCREEN, primaryRect } from './offscreen';
@@ -230,6 +235,15 @@ export interface AcquireEvents {
    * dès l'ouverture suivante.
    */
   screen?(): { bounds: Rectangle; notice?: string; label?: string } | undefined;
+  /**
+   * Présentation de la fenêtre (acquire-presentation.ts) : « Affichage compatible » choisi dans le menu, et ce que le
+   * repli a retenu d'une ouverture précédente quand la fenêtre restait noire. Relu à chaque nouvelle fenêtre.
+   */
+  presentation?: {
+    compat(): boolean;
+    retained(): Presentation | undefined;
+    retain(presentation: Presentation | undefined): void;
+  };
   /** Touches qui ferment la fenêtre comme Échap : Retour de la borne (touche ou bouton de joystick). */
   exitKeys?(): string[];
   /**
@@ -350,6 +364,11 @@ export function createAcquirer(events: AcquireEvents) {
   let prepared: Session | undefined;
   /** Historique de la dernière fenêtre fermée, et sa page de départ : la rouvrir dessus le reprend. */
   let kept: { url: string; entries: Electron.NavigationEntry[]; index: number } | undefined;
+  /** Présentation de la fenêtre ouverte (acquire-presentation.ts) ; keepInFront ne force le premier plan absolu que pour celles qui le gardent. */
+  let presentationNow: Presentation = 'standard';
+  /** Présentation de la fenêtre recréée par le repli, et fenêtres remplacées (leur fermeture n'est pas celle du navigateur). */
+  let forcedStart: Presentation | undefined;
+  const replaced = new WeakSet<BrowserWindow>();
 
   /** Refus déjà notés, « autorisation@hôte » : un par site et par démarrage dans erreurs.txt. */
   const denied = new Set<string>();
@@ -1123,8 +1142,11 @@ export function createAcquirer(events: AcquireEvents) {
     });
     win.setMenuBarVisibility(false);
     win.on('page-title-updated', (e) => e.preventDefault());
-    // Au-dessus des fenêtres plein écran du menu, sur l'écran qu'elle couvre.
-    win.setAlwaysOnTop(true, 'screen-saver');
+    // Au-dessus des fenêtres plein écran du menu, sur l'écran qu'elle couvre (sauf présentation de rechange).
+    const recreated = forcedStart !== undefined;
+    presentationNow = forcedStart ?? startPresentation({ compat: events.presentation?.compat(), retained: events.presentation?.retained() });
+    forcedStart = undefined;
+    win.setAlwaysOnTop(staysOnTop(presentationNow), 'screen-saver');
     const view = new WebContentsView({
       webPreferences: { session: s, contextIsolation: true, sandbox: true, nodeIntegration: false, offscreen: OFFSCREEN, backgroundThrottling: false, disableBlinkFeatures: NO_WEBAUTHN },
     });
@@ -1321,7 +1343,9 @@ export function createAcquirer(events: AcquireEvents) {
       // téléchargements, tenus par la session, continuent.
       if (!contents.isDestroyed()) contents.close();
       claims.delete(viewId);
-      open = undefined;
+      // Fenêtre remplacée par le repli (recreate) : « open » est déjà la neuve, et le navigateur ne s'est pas fermé.
+      if (open?.win === win) open = undefined;
+      if (replaced.has(win)) return;
       barTyping = false;
 
       armed = undefined;
@@ -1341,7 +1365,7 @@ export function createAcquirer(events: AcquireEvents) {
     if (place?.notice) open.screenNote = place.notice;
     open.screenLabel = place?.label;
     open.scale = { unit: Math.min(bounds.width, bounds.height) / BAR_REFERENCE, narrow: bounds.width / bounds.height < WIDE_RATIO };
-    coverDisplay(win, bounds);
+    coverDisplay(win, bounds, !keepsFullScreen(presentationNow));
     open.setBar = fillBelow(win, view, barHeight(0));
     void win.loadFile(path.join(__dirname, '..', 'renderer', 'acquire.html'));
     if (restore) void contents.navigationHistory.restore({ entries: restore.entries, index: restore.index }).catch(() => loadQuietly(contents, request.url));
@@ -1352,8 +1376,55 @@ export function createAcquirer(events: AcquireEvents) {
     bringPointer(bounds);
     checkPlacement(win, view, place?.label);
     // Ce que Chromium peint (bandeau, page), si le compositeur tourne, ce que Windows montre : le journal le dit (paint-check.ts).
-    watchPaint(win, contents, place?.label ?? 'l’écran principal'); // i18n-ignore : journal
+    watchPaint(win, contents, place?.label ?? 'l’écran principal' /* i18n-ignore : journal */, {
+      current: () => presentationNow,
+      apply: (next) => {
+        // Une fenêtre recréée se mesure elle-même : false rend la main à son suivi.
+        if (recreatesWindow(next)) return !recreate();
+        applyPresentation(win, next);
+        return true;
+      },
+      retain: (p) => events.presentation?.retain(p),
+      recreated,
+    }); // i18n-ignore : journal
     return place?.label;
+  }
+
+  /**
+   * Change la présentation de la fenêtre ouverte (acquire-presentation.ts) : plein écran ou fenêtre posée sur son écran
+   * (une ligne de moins), premier plan absolu ou non. L'ordre compte : la présentation est posée avant le premier
+   * plan, que keepInFront lit.
+   */
+  function applyPresentation(win: BrowserWindow, next: Presentation): void {
+    if (win.isDestroyed() || OFFSCREEN) return;
+    presentationNow = next;
+    setWindowed(win, !keepsFullScreen(next));
+    win.setAlwaysOnTop(staysOnTop(next), 'screen-saver');
+    win.moveTop();
+    if (!win.isFocused()) win.focus();
+  }
+
+  /**
+   * Détruit la fenêtre native et la rouvre sur la même page (son historique est gardé), en présentation « recree » :
+   * une fenêtre neuve est parfois présentée autrement par Windows. Pas pendant un téléchargement : il serait perdu.
+   * Rend true si la fenêtre neuve a pris la place.
+   */
+  function recreate(): boolean {
+    const o = open;
+    if (!o || o.win.isDestroyed() || o.view.webContents.isDestroyed()) return false;
+    if (downloads.size || grabs.size) {
+      console.log('Navigateur intégré : un téléchargement est en cours, la fenêtre n’est pas recréée'); // i18n-ignore : journal
+      return false;
+    }
+    const contents = o.view.webContents;
+    const entries = contents.navigationHistory.getAllEntries();
+    kept = entries.length ? { url: o.request.url, entries, index: contents.navigationHistory.getActiveIndex() } : undefined;
+    const request = o.request;
+    replaced.add(o.win);
+    o.win.destroy();
+    forcedStart = 'recree';
+    show(request);
+    return true;
   }
 
   /**
@@ -1388,7 +1459,7 @@ export function createAcquirer(events: AcquireEvents) {
   function keepInFront(win: BrowserWindow): void {
     const raise = () => {
       if (win.isDestroyed() || OFFSCREEN) return;
-      win.setAlwaysOnTop(true, 'screen-saver');
+      if (staysOnTop(presentationNow)) win.setAlwaysOnTop(true, 'screen-saver');
       win.moveTop();
       if (!win.isFocused()) win.focus();
     };
@@ -1400,7 +1471,7 @@ export function createAcquirer(events: AcquireEvents) {
     // « Récupérer » lui cède son « toujours au-dessus », puis le reprend avec le focus (frontMove).
     let yielded = false;
     const apply = (move: FrontMove) => {
-      if (win.isDestroyed() || OFFSCREEN || move === 'keep') return;
+      if (win.isDestroyed() || OFFSCREEN || move === 'keep' || !staysOnTop(presentationNow)) return;
       if (move === 'raise') return raise();
       yielded = move === 'yield';
       win.setAlwaysOnTop(!yielded, 'screen-saver');
