@@ -1,3 +1,4 @@
+// garde-depot : relit les sources de tout le dépôt ; passée à chaque vérification de branche, où qu'elle soit rangée (scripts/verifier.mjs)
 // Garde-fou du paquet de l'application (scripts/paquet-application.mjs) : la préversion
 // 0.1.13-essai.1 est partie sans son code, deux fabrications s'étant croisées dans le même dossier.
 // Un paquet sans code est refusé avant GitHub, et une seconde fabrication attend la première.

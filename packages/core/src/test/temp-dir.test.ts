@@ -1,3 +1,4 @@
+// garde-depot : relit les sources de tout le dépôt ; passée à chaque vérification de branche, où qu'elle soit rangée (scripts/verifier.mjs)
 // Dossier d'essai d'un lancement d'Electron : supprimé par removeTempDir (temp-dir.ts), qui attend
 // que Windows relâche les fichiers de Chromium au lieu de faire échouer un essai réussi (21/11/2026 :
 // EBUSY et EPERM sous charge dans focus-hors-ecran, assistant-clavier-souris, offscreen, clavier-reel…).

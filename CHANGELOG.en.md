@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.72 · 2026-12-12
+
+- "Screens and roles" now asks for the playfield screen size when it is unknown, even if the screen has not changed: some TVs report a fake size, and the warning came back at every synchronisation.
+- The "screen size unknown" warning now gives the exact menu path where the size can be entered.
+- Pinball FX3: cabinet buttons work when the game opens a second window the same size as its own. Cyber Pinball picked the wrong one and held back every press.
+
 ### 0.2.7-essai.71 · 2026-12-12
 
 - UnSpike (trial): the engine that will install the Stern program support, store the card and prepare a copy of the table is in place. Nothing new on screen yet.

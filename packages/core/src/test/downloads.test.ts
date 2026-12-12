@@ -1,3 +1,4 @@
+// garde-depot : relit les sources de tout le dépôt ; passée à chaque vérification de branche, où qu'elle soit rangée (scripts/verifier.mjs)
 // Téléchargements de Cyber Pinball et sélecteur de fichiers intégré : inventaire de la zone
 // (provenance, rattachement à la liste d'attente, aux relevés des sites, à VPinMediaDB, au
 // journal), fichiers internes jamais listés, corbeille et liste d'attente qui suit ; filtres,

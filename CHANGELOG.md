@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.72 · 2026-12-12
+
+- « Écrans et rôles » demande maintenant la diagonale du playfield quand sa taille est inconnue, même sans changer d'écran : certaines télés annoncent une fausse taille, et l'avertissement revenait à chaque synchronisation.
+- L'avertissement « taille de l'écran inconnue » donne le chemin exact du menu où saisir la diagonale.
+- Pinball FX3 : les boutons de la borne fonctionnent quand le jeu ouvre une seconde fenêtre de la même taille que la sienne. Cyber Pinball la choisissait à tort et retenait tous tes appuis.
+
 ### 0.2.7-essai.71 · 2026-12-12
 
 - UnSpike (essai) : le moteur qui installera le programme Stern, rangera la carte et préparera une copie de la table est en place. Rien de nouveau à l'écran pour l'instant.

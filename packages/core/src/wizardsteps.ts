@@ -183,7 +183,8 @@ export const WIZARD_STEPS: readonly WizardStep[] = [
     get label() { return t('Écrans et rôles'); },
     get detail() { return t('Quel écran affiche le playfield, le backglass, le DMD, le topper'); },
     get saved() { return t('Écrans enregistrés'); },
-    // Le bord des flippers et la diagonale ne sont redemandés que si le playfield change d'écran.
+    // Le bord des flippers et la diagonale ne sont redemandés que si le playfield change d'écran ;
+    // même écran de taille inconnue, la diagonale seule.
     phases: ['assign', 'arrange', 'orient', 'flip', 'size', 'summary'],
     fields: ['screens', 'roles', 'zones', 'dmdKind'],
     owns: isLayoutKey,

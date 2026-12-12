@@ -6,6 +6,7 @@ import { isPupDmdPriority, pupDmdPlan, PUP_DMD_OWNED_KEYS } from './pupdmd';
 import { VPX_DMD_OWNED_KEYS, vpxDmdSettings, vpxDmdShutdownWait, vpxFolderDefaults, type DetectedDmd, type GlobalDmdFolders } from './dmd';
 import { detectDofControllers, dmdPortHints, VPX_DOF_OWNED_KEYS, vpxDofSettings, type DetectedDofController, type DofSetup, type HidName } from './dof';
 import { t } from './i18n';
+import { wizardStepInfo } from './wizardsteps';
 import { IniDocument } from './ini';
 import { framingStyles, framingStyleSettings } from './framing-styles';
 import { loadOwnedMemory, readTextIfExists, saveOwnedMemory, writeWithBackup, type WriteReport } from './store';
@@ -301,7 +302,7 @@ export function planVpxSync(
     if (!size) {
       findings.push({
         severity: 'warning',
-        message: t("Playfield : taille de l'écran inconnue. Relance l'assistant d'écrans et indique sa diagonale pour que VPX cadre les tables à la bonne échelle."),
+        message: t("Playfield : taille de l'écran inconnue. Indique sa diagonale ({where}) pour que VPX cadre les tables à la bonne échelle.", { where: wizardStepInfo('playfield').where }),
       });
     }
     // Sens des tables d'après ce que VPX lira, valeurs changées ou gardées à la main comprises

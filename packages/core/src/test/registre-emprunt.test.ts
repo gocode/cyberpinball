@@ -1,3 +1,4 @@
+// garde-depot : relit les sources de tout le dépôt ; passée à chaque vérification de branche, où qu'elle soit rangée (scripts/verifier.mjs)
 // Registre de VPX 10 emprunté le temps d'une partie (décembre 2026 : deux joueurs perdent les bruits mécaniques de
 // toutes leurs tables PinUP Popper). Cyber Pinball écrivait SoundDevice et SoundDeviceBG dans
 // HKCU\Software\Visual Pinball\VP10\Player, la clé de TOUS les VPX 10.6 et 10.7 du PC, et ne les rendait jamais.
