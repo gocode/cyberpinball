@@ -10,7 +10,7 @@ export const messages: Record<string, string> = {
   'Fiche · {table}': 'Sheet · {table}',
   'ton ami': 'your friend',
   'À suivre': 'Up next',
-  'En cours': 'Downloading',
+  'En cours': 'In progress',
   'En pause': 'Paused',
   Annulé: 'Cancelled',
   Fini: 'Done',

@@ -107,12 +107,21 @@
       node.append(appIcon(tile, 150, tile.off ? 'ap-off' : ''), name, where);
       box.append(node);
     });
+    if (!v.add) return box;
     const add = act(el('div', `ap-tile add${v.current === v.tiles.length ? ' ap-focus' : ''}`), v.add.action);
     const plus = el('div', 'ap-plus');
     plus.append(icon('plus', 'ap-plus-icon'));
     add.append(plus, el('h3', 'ap-name', v.add.label), el('div', 'ap-tile-where', v.add.detail));
     box.append(add);
     return box;
+  }
+
+  /** Les pages de la grille : un point par page ; un clic passe à la suivante. */
+  function pages(v, act) {
+    if (!v.pager) return [];
+    const box = act(el('div', 'ap-pager ap-pages'), v.pager.next);
+    for (let i = 0; i < v.pager.count; i++) box.append(el('i', i === v.pager.at ? 'ap-on' : ''));
+    return [box];
   }
 
   /** Le fronton : la grille ; ou, l'application ouverte sur le playfield, son affiche « En cours ». */
@@ -128,7 +137,7 @@
     }
     box.append(head(v));
     if (v.banner) box.append(banner(v.banner));
-    box.append(grid(v, act), commands(v.commands));
+    box.append(grid(v, act), ...pages(v, act), commands(v.commands));
     return box;
   }
 
@@ -196,7 +205,9 @@
     const v = lib.apps;
     // Au bureau (html.menu-desktop, posé par frontend.js), la maquette du bureau : ap-desktop, propre à cette feuille.
     const desktop = document.documentElement.classList.contains('menu-desktop');
-    const box = el('section', `lib lib-apps ap-screen ap-playfield${v.fronton ? '' : ' ap-solo'}${desktop ? ' ap-desktop' : ''}${v.dim ? ' ap-dim' : ''}`); // i18n-ignore : classes CSS
+    // Au bureau, le cadre du plateau est plus large que haut : la grille, jamais la fiche en hauteur (comme jeux.js).
+    const tall = v.fronton && !desktop;
+    const box = el('section', `lib lib-apps ap-screen ap-playfield${tall ? '' : ' ap-solo'}${desktop ? ' ap-desktop' : ''}${v.dim ? ' ap-dim' : ''}`); // i18n-ignore : classes CSS
     box.append(head(v));
     if (v.mode === 'open' && v.open) {
       const now = el('div', 'ap-now ap-now-small');
@@ -204,14 +215,17 @@
       copy.append(el('p', 'ap-eyebrow', v.open.label), el('h1', 'ap-now-name', v.open.name), el('p', 'ap-muted', v.open.where));
       now.append(appIcon(v.open, 160), copy);
       box.append(now, el('h2', 'ap-section-title', v.open.buttonsTitle), keysList(v.open.buttons));
-    } else if (v.fronton) {
+    } else if (tall) {
       box.append(rubric(v));
       if (v.banner) box.append(banner(v.banner));
       box.append(fiche(v), keysList(v.commands));
     } else {
       if (v.banner) box.append(banner(v.banner));
-      box.append(grid(v, act), commands(v.commands));
+      box.append(grid(v, act), ...pages(v, act), commands(v.commands));
     }
+    // Pas de QR au bureau : la souris et le clavier sont là, et le cadre n'a pas la place du panneau, qui
+    // passait sous la grille (12/12/2026).
+    if (desktop) return box;
     if (remote) {
       remote.classList.add('ap-remote');
       box.append(remote);

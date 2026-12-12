@@ -16,6 +16,10 @@ export const messages: Record<string, string> = {
   'À la maison': 'At home',
   'Films et séries de ton serveur': 'Movies and shows from your server',
   'Caméras': 'Cameras',
+  'Flipper virtuel': 'Virtual pinball',
+  'Répertoire des tables': 'Table directory',
+  'Configuration des LED et des toys': 'LED and toy setup',
+  'Défis et classements': 'Challenges and rankings',
   // Ajout d'une application
   'Cette adresse n’est pas celle d’un site (http ou https).': 'This address is not a website (http or https).',
   '{name} est déjà dans tes applications.': '{name} is already in your applications.',
