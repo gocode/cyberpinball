@@ -66,4 +66,16 @@ inline void ramener(const Rectangle& r, float srcL, float srcH, float pupL, floa
    H = h / sh * r.hauteur() * pupH;
 }
 
+/**
+ * La même chose pour un afficheur (DrawDisplay, DrawSegDisplay) : VPX y compte les y depuis le BAS de la surface, alors
+ * que DrawImage les compte depuis le haut (Renderer::DrawMatrixDisplay : 1 - y / srcHeight ; B2SRenderer pose ses
+ * afficheurs à srcHeight - (y + h)). Le rendu des scores centre les siens, rien ne s'y voit ; avec ramener(), un score
+ * voulu en bas du pack sortait en haut, cadre du pack vide (The Big Lebowski, 12/12/2026).
+ */
+inline void ramenerAfficheur(const Rectangle& r, float srcL, float srcH, float pupL, float pupH, float x, float y, float l, float h, float& X, float& Y, float& L, float& H)
+{
+   const Rectangle retourne { r.gauche, 1.f - r.bas, r.droite, 1.f - r.haut };
+   ramener(retourne, srcL, srcH, pupL, pupH, x, y, l, h, X, Y, L, H);
+}
+
 } // namespace cyberpinball::pupscore

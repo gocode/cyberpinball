@@ -9,6 +9,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { scriptFacts, type ScriptFacts } from '../doctor';
+import { playedPup } from '../fulldmdtable';
 import { REPO_ROOT } from './i18n-scan';
 
 const { withPlayedScript, readScript, forgetScriptCache } = require(path.join(REPO_ROOT, 'app', 'dist', 'vbs.js')) as {
@@ -55,4 +56,33 @@ test('LoadVPMALT charge une ROM comme LoadVPM', () => {
   const facts = scriptFacts('Const cGameName = "jp_l3"\r\nLoadVPMALT "01560000", "S11.VBS", 3.26\r\nController.GameName = cGameName\r\n');
   assert.equal(facts.usesPinmame, true);
   assert.deepEqual(facts.roms, ['jp_l3']);
+});
+
+const PUP_SCRIPT = (on: 'True' | 'False') => `Dim usePUP, PuPlayer\r\nusePUP = ${on}\r\nSub PuPStart()\r\n  If usePUP=true Then\r\n    Set PuPlayer = CreateObject("PinUpPlayer.PinDisplay")\r\n    PuPlayer.B2SInit "", "pack"\r\n  End If\r\nEnd Sub\r\nPuPStart()\r\n`;
+
+test('script joué : le .vbs posé à côté de la table dit si le PuP-Pack est lancé, pas le script du .vpx', () => {
+  forgetScriptCache();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-vbs-'));
+  const vpx = path.join(dir, 'Table.vpx');
+  const vbs = (text: string) => fs.writeFileSync(path.join(dir, 'Table.vbs'), text, 'latin1');
+  fs.writeFileSync(vpx, 'x');
+  const off = scriptFacts(PUP_SCRIPT('False'));
+  const on = scriptFacts(PUP_SCRIPT('True'));
+  assert.equal(off.pup?.disabledBy?.variable, 'usePUP', 'pack livré coupé');
+  assert.equal(withPlayedScript(vpx, off), off, 'sans .vbs : rien de plus');
+  assert.equal(playedPup(off)?.disabledBy?.variable, 'usePUP');
+  // Livré coupé, rallumé par le .vbs : le pack joue, et la réparation sait toujours ce que l’auteur a livré.
+  vbs(PUP_SCRIPT('True'));
+  const relit = withPlayedScript(vpx, off);
+  assert.ok(playedPup(relit));
+  assert.equal(playedPup(relit)!.disabledBy, undefined);
+  assert.deepEqual(relit.pup, off.pup);
+  // L’inverse : le .vbs le coupe.
+  vbs(PUP_SCRIPT('False') + "' coupé\r\n");
+  assert.equal(playedPup(withPlayedScript(vpx, on))?.disabledBy?.variable, 'usePUP');
+  // Le .vbs ne parle plus de PuP, ou lui seul en parle.
+  vbs('Sub Table1_Init\r\nEnd Sub\r\n');
+  assert.equal(playedPup(withPlayedScript(vpx, on)), undefined);
+  vbs(PUP_SCRIPT('True') + "' ajouté par le .vbs\r\n");
+  assert.ok(playedPup(withPlayedScript(vpx, scriptFacts('Sub Table1_Init\r\nEnd Sub\r\n'))));
 });

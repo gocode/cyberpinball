@@ -188,7 +188,7 @@ void MSGPIAPI afficheurScore(VPXRenderContext2D* ctx, VPXDisplayRenderStyle styl
    if (!scoreDehors)
       return;
    float X, Y, L, H;
-   pupscore::ramener(zoneScore, ctx->srcWidth, ctx->srcHeight, scorePupL, scorePupH, x, y, w, h, X, Y, L, H);
+   pupscore::ramenerAfficheur(zoneScore, ctx->srcWidth, ctx->srcHeight, scorePupL, scorePupH, x, y, w, h, X, Y, L, H);
    scoreDehors->srcWidth = scorePupL;
    scoreDehors->srcHeight = scorePupH;
    scoreDehors->DrawDisplay(scoreDehors, style, glass, gr, gg, gb, rough, gx, gy, gw, gh, ar, ag, ab, disp, dr, dg, db, bright, alpha, pl, pt, pr, pb, X, Y, L, H);
@@ -200,7 +200,7 @@ void MSGPIAPI segmentsScore(VPXRenderContext2D* ctx, VPXSegDisplayRenderStyle st
    if (!scoreDehors)
       return;
    float X, Y, L, H;
-   pupscore::ramener(zoneScore, ctx->srcWidth, ctx->srcHeight, scorePupL, scorePupH, x, y, w, h, X, Y, L, H);
+   pupscore::ramenerAfficheur(zoneScore, ctx->srcWidth, ctx->srcHeight, scorePupL, scorePupH, x, y, w, h, X, Y, L, H);
    scoreDehors->srcWidth = scorePupL;
    scoreDehors->srcHeight = scorePupH;
    scoreDehors->DrawSegDisplay(scoreDehors, style, hint, glass, gr, gg, gb, rough, gx, gy, gw, gh, ar, ag, ab, type, state, dr, dg, db, bright, alpha, pl, pt, pr, pb, X, Y, L, H);

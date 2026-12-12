@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.70 · 2026-12-12
+
+- The score finally shows on top of the PuP-Pack for tables shipped with their pack turned off and turned back on by Cyber Pinball (The Big Lebowski, for instance). Those tables were taken for tables without a pack: no score during the game, and the "PuP-Pack and score" setting was missing from the DMD page of the in-game menu. It is there now: automatic, both together, the pack alone or the score alone.
+- The score laid over a PuP-Pack now lands at the right height: inside the frame the pack keeps for it. It was drawn mirrored, at the top when the frame is at the bottom.
+
 ### 0.2.7-essai.69 · 2026-12-12
 
 - What's new: the Creators' Catalog picture shows a real table page, with its playfield, its backglass and its creator.

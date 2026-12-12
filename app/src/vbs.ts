@@ -126,7 +126,8 @@ const playedScripts = new Map<string, { size: number; mtimeMs: number; facts: Sc
  * correctif de l'auteur, script d'une installation reprise (PinUP Popper en pose souvent), .vbs de
  * Cyber Pinball. C'est donc lui qui dit si la table charge une ROM, et laquelle : lire le .vpx seul
  * cherchait une ROM que la table ne charge pas (17/11/2026, tables reprises « sans ROM »).
- * Le reste (PuP, DMD, musique) vient toujours du .vpx, d'où le .vbs de Cyber Pinball est tiré.
+ * Le reste (PuP, DMD, musique) vient toujours du .vpx, d'où le .vbs de Cyber Pinball est tiré ; ce que le .vbs dit
+ * d'autre du PuP est donné à part (pupPlayed) : c'est lui qui lance le pack, ou non.
  */
 export function withPlayedScript(table: string, facts: ScriptFacts): ScriptFacts {
   if (!isVpxFile(table)) return facts;
@@ -151,12 +152,15 @@ export function withPlayedScript(table: string, facts: ScriptFacts): ScriptFacts
     playedScripts.set(key, known);
   }
   const played = known.facts;
+  // Script du .vpx illisible (NO_SCRIPT) : rien à comparer, l'appelant reconnaît cet objet.
+  const pupDiffers = facts !== NO_SCRIPT && JSON.stringify(played.pup) !== JSON.stringify(facts.pup);
+  const withPup = (f: ScriptFacts): ScriptFacts => (pupDiffers ? { ...f, pupPlayed: played.pup ?? null } : f);
   // Nom de ROM calculé dans le .vbs, clair dans le .vpx : celui du .vpx, c'est la même table.
   const from = played.roms.length || !facts.usesPinmame ? played : facts;
   const sameSpike = JSON.stringify(played.spike) === JSON.stringify(facts.spike);
-  if (sameSpike && played.usesPinmame === facts.usesPinmame && sameNames(from.roms, facts.roms) && from.romUndecided === facts.romUndecided) return facts;
+  if (sameSpike && played.usesPinmame === facts.usesPinmame && sameNames(from.roms, facts.roms) && from.romUndecided === facts.romUndecided) return withPup(facts);
   const { romUndecided: _, spike: __, ...rest } = facts;
-  return { ...rest, ...(played.spike && { spike: played.spike }), usesPinmame: played.usesPinmame, roms: played.usesPinmame ? from.roms : [], ...(played.usesPinmame && from.romUndecided ? { romUndecided: true as const } : {}) };
+  return withPup({ ...rest, ...(played.spike && { spike: played.spike }), usesPinmame: played.usesPinmame, roms: played.usesPinmame ? from.roms : [], ...(played.usesPinmame && from.romUndecided ? { romUndecided: true as const } : {}) });
 }
 
 function sameNames(a: string[], b: string[]): boolean {
