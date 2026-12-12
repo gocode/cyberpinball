@@ -95,13 +95,15 @@ export const PROFILE_CONTROLS: Readonly<Record<GameProfile, GameControls>> = {
 };
 
 /**
- * Un jeu d'arcade d'un émulateur (MAME, 10/12/2026) : les touches par défaut de l'émulateur. Valider
- * (Start) est « 1 joueur », les flippers sont gauche et droite, les MagnaSave le crédit et le tir ; Exit
- * bref met en pause. Un jeu qui veut aussi haut et bas demande un joystick (il se branche, MAME le lit).
+ * Un jeu d'arcade d'un émulateur (MAME, 10/12/2026) : les touches par défaut de l'émulateur. Les boutons 4
+ * à 6 passent par le pavé numérique : MAME lit l'emplacement des touches, et Z n'est pas au même endroit sur
+ * un clavier AZERTY (app/src/mame.ts lui dit où les lire). Valider (Start) est « 1 joueur », les flippers sont gauche et droite, les MagnaSave le
+ * crédit et le tir ; Exit bref met en pause. Les actions qui ne trouvent pas de bouton sur la borne sont
+ * sur la manette (jeux-manettes.ts), et toutes se règlent.
  */
 export const ARCADE_CONTROLS: GameControls = {
   validate: 'Digit1',
-  pause: 'KeyP',
+  pause: 'F5',
   actions: [
     { key: 'Digit5', button: 'leftMagna' },
     { key: 'ControlLeft', button: 'plunger' },
@@ -112,12 +114,17 @@ export const ARCADE_CONTROLS: GameControls = {
     return [
       { key: 'ArrowLeft', label: t('Gauche') },
       { key: 'ArrowRight', label: t('Droite') },
-      { key: 'Digit1', label: t('1 joueur') },
+      { key: 'ArrowUp', label: t('Vers le haut') },
+      { key: 'ArrowDown', label: t('Vers le bas') },
       { key: 'Digit5', label: t('Crédit') },
+      { key: 'Digit1', label: t('1 joueur') },
       { key: 'ControlLeft', label: t('Tir, bouton 1') },
       { key: 'AltLeft', label: t('Bouton 2') },
       { key: 'Space', label: t('Bouton 3') },
-      { key: 'KeyP', label: t('Pause') },
+      { key: 'Numpad1', label: t('Bouton 4') },
+      { key: 'Numpad3', label: t('Bouton 5') },
+      { key: 'Numpad9', label: t('Bouton 6') },
+      { key: 'F5', label: t('Pause') },
     ];
   },
 };
@@ -215,6 +222,9 @@ export const GAME_KEY_CHOICES: readonly string[] = [
   'KeyZ',
   'Digit1',
   'Digit5',
+  'Numpad1',
+  'Numpad3',
+  'Numpad9',
   'F1',
   'F2',
   'F5',
@@ -253,6 +263,8 @@ export function gameKeyLabel(code: string): string {
   if (letter) return letter;
   const digit = /^Digit(\d)$/.exec(code)?.[1];
   if (digit) return digit;
+  const pad = /^Numpad(\d)$/.exec(code)?.[1];
+  if (pad) return t('Pavé {n}', { n: pad });
   return code;
 }
 

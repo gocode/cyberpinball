@@ -11,8 +11,9 @@ import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
 import { catalogGame, type CatalogGame } from './jeux-catalogue';
 import { ARCADE_CONTROLS, GAME_BUTTONS, GAME_PROFILES, gameLayout, PROFILE_CONTROLS, type GameKeys, type GameLayout, type GameMove, type GameProfile } from './jeux-commandes';
-import type { ButtonsSource } from './buttons';
+import { buttonKeys, COIN_BUTTONS, windowsVk, type ButtonsSource } from './buttons';
 import { gameInstallDir, gameSavesDir } from './jeux-installation';
+import { parsePadSettings, type PadSettings } from './jeux-manettes';
 import { readKeptJson } from './store';
 import type { ScreenRect } from './youtube-account';
 
@@ -36,6 +37,8 @@ export interface GameEntry {
   keys?: Partial<GameKeys>;
   /** La manette de la borne (et son capteur de secousses) n'est pas lue par le jeu. */
   hideJoystick: boolean;
+  /** 'emulateur' : l'émulateur lit la manette lui-même (un volant, un stick fin), Cyber Pinball ne la traduit pas. */
+  padNative?: boolean;
   /** 'ajoute' : le programme, chemin complet. */
   exe?: string;
   /** Fichier d'image dans GAMES_IMAGE_DIR. */
@@ -81,6 +84,8 @@ function parseInfo(raw: unknown): EmulatedInfo | undefined {
 export interface GamesStore {
   version: 1;
   games: GameEntry[];
+  /** Les boutons des manettes réglés par le joueur, pour tous les jeux d'arcade (jeux-manettes.ts). */
+  manettes?: PadSettings;
 }
 
 /** Un jeu livré avec le logiciel : rien à installer, et il ne se retire pas de la liste. */
@@ -143,8 +148,11 @@ export function parseGameEntry(raw: unknown): GameEntry | undefined {
   }
   const info = parseInfo(r.info);
   if (info && kind === 'emulateur') entry.info = info;
+  if (kind === 'emulateur' && r.padNative === true) entry.padNative = true;
   if (r.keys && typeof r.keys === 'object') {
     const keys = Object.fromEntries(Object.entries(r.keys as Record<string, unknown>).filter(([b, k]) => (GAME_BUTTONS as readonly string[]).includes(b) && typeof k === 'string'));
+    // Jusqu'au 12/12/2026, la pause d'un jeu d'arcade partait sur P, que MAME ne lit pas comme une pause.
+    if (kind === 'emulateur') for (const b of Object.keys(keys)) if (keys[b] === 'KeyP') keys[b] = ARCADE_CONTROLS.pause;
     if (Object.keys(keys).length) entry.keys = keys as Partial<GameKeys>;
   }
   return entry;
@@ -157,7 +165,8 @@ export function parseGameEntry(raw: unknown): GameEntry | undefined {
  */
 export function loadGames(dataDir: string): GamesStore {
   const { value } = readKeptJson(gamesFile(dataDir));
-  const file = value as { games?: unknown; integresEnTete?: unknown } | undefined;
+  const file = value as { games?: unknown; integresEnTete?: unknown; manettes?: unknown } | undefined;
+  const manettes = parsePadSettings(file?.manettes);
   let games: GameEntry[] = [];
   for (const raw of Array.isArray(file?.games) ? file.games : []) {
     const entry = parseGameEntry(raw);
@@ -176,7 +185,7 @@ export function loadGames(dataDir: string): GamesStore {
     const id = freeId(builtin.id, (candidate) => games.some((g) => g.id === candidate));
     head.push({ id, kind: 'integre', name: builtin.name, module: builtin.module, screen: 'playfield', profile: 'aucun', hideJoystick: false, added: new Date(0).toISOString() });
   }
-  return { version: 1, games: [...head, ...games] };
+  return { version: 1, games: [...head, ...games], ...(manettes ? { manettes } : {}) };
 }
 
 export function saveGames(dataDir: string, store: GamesStore): void {
@@ -265,7 +274,31 @@ export function gameLayoutOf(entry: Pick<GameEntry, 'id' | 'kind' | 'profile' | 
   const known = entry.kind === 'catalogue' ? catalogGame(entry.id) : undefined;
   const controls = entry.kind === 'emulateur' ? ARCADE_CONTROLS : known && known.profile === entry.profile ? known.controls : PROFILE_CONTROLS[entry.profile];
   const layout = gameLayout(source, controls);
-  return { ...layout, keys: { ...layout.keys, ...entry.keys } };
+  return { keys: { ...layout.keys, ...entry.keys }, others: entry.kind === 'emulateur' ? [...layout.others, ...coinButtons(source, layout)] : layout.others };
+}
+
+/**
+ * Le monnayeur et le bouton Crédit de la borne mettent un crédit dans un jeu d'arcade aussi. Une touche 5
+ * du clavier y arrive déjà d'elle-même ; un bouton de jeu ou de navigation garde son rôle.
+ */
+function coinButtons(source: ButtonsSource, layout: GameLayout): [string, string][] {
+  const cabinet = buttonKeys(source?.buttons);
+  const used = new Set<string | undefined>([...GAME_BUTTONS.map((b) => cabinet[b]), ...layout.others.map(([code]) => code)]);
+  const codes = COIN_BUTTONS.map((b) => cabinet[b]).filter((code): code is string => Boolean(code) && !used.has(code) && windowsVk(code!) !== windowsVk('Digit5'));
+  return [...new Set(codes)].map((code) => [code, 'Digit5']);
+}
+
+/** Tous les jeux d'arcade ont déjà les boutons de `id`. */
+export function arcadeKeysShared(store: GamesStore, id: string): boolean {
+  const text = (g: GameEntry | undefined) => JSON.stringify(Object.entries(g?.keys ?? {}).sort());
+  const wanted = text(store.games.find((g) => g.id === id));
+  return store.games.every((g) => g.kind !== 'emulateur' || text(g) === wanted);
+}
+
+/** Donne à tous les jeux d'arcade les boutons de la borne réglés pour `id`. */
+export function shareArcadeKeys(store: GamesStore, id: string): GamesStore {
+  const keys = store.games.find((g) => g.id === id)?.keys;
+  return { ...store, games: store.games.map((g) => (g.kind === 'emulateur' && g.id !== id ? { ...g, keys: keys ? { ...keys } : undefined } : g)) };
 }
 
 /** Les actions nommées d'un jeu du catalogue réglé sur son modèle ; vide : ses touches se lisent telles quelles. */

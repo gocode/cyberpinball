@@ -13,7 +13,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as koffi from 'koffi';
-import { hatChanges, joystickDeviceIds, type JoystickAxisButton } from '@cyberpinball/core';
+import { hatButton, hatChanges, HAT_DIRECTIONS, hatValue, joystickCode, joystickDeviceIds, type JoystickAxisButton, type PadButton, type PadLayout } from '@cyberpinball/core';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type NativeFn = (...args: any[]) => any;
@@ -43,6 +43,8 @@ export interface JoystickDevice {
   axes: number;
   /** Croix (chapeaux) : quatre boutons chacune pour VPX. */
   hats: number;
+  /** Une manette que SDL reconnaît : le rôle de ses boutons et son stick gauche. */
+  pad?: PadLayout;
 }
 
 export interface JoystickAxes {
@@ -204,37 +206,67 @@ interface Opened {
   /** Valeur SDL de chaque croix au sondage précédent. */
   hats: number[];
   triggers: { button: number; axis: JoystickAxisButton; down: boolean }[];
+  pad?: PadNumbers;
 }
 
-/** Gâchettes reconnues par SDL : leur axe brut et leur sens, sans supposer une marque ni un numéro d'axe. */
-function triggerBindings(sdl: Api, id: number): Opened['triggers'] {
-  if (!sdl.SDL_IsGamepad(id)) return [];
+/** PadLayout, avec les numéros de boutons à la place des codes : le rang de l'appareil peut changer. */
+interface PadNumbers {
+  buttons: Partial<Record<PadButton, number>>;
+  stick?: { x: number; y: number };
+}
+
+/** SDL_GamepadButton → nos noms ; les autres (Guide, clic des sticks) n'ont pas de rôle d'office. */
+const PAD_BUTTONS: Readonly<Record<number, PadButton>> = { 0: 'south', 1: 'east', 2: 'west', 3: 'north', 4: 'back', 6: 'start', 9: 'leftShoulder', 10: 'rightShoulder', 11: 'up', 12: 'down', 13: 'left', 14: 'right' };
+
+/**
+ * Ce que SDL reconnaît d'une manette, sans supposer une marque ni un numéro : les gâchettes (leur axe brut
+ * et leur sens), le rôle des boutons et les axes du stick gauche.
+ */
+function gamepadBindings(sdl: Api, id: number): Pick<Opened, 'triggers' | 'pad'> {
+  const none = { triggers: [] };
+  if (!sdl.SDL_IsGamepad(id)) return none;
   const gamepad = sdl.SDL_OpenGamepad(id);
-  if (!gamepad) return [];
+  if (!gamepad) return none;
   try {
     const count = [0];
     const list = sdl.SDL_GetGamepadBindings(gamepad, count);
-    if (!list) return [];
+    if (!list) return none;
     try {
-      if (!count[0]) return [];
+      if (!count[0]) return none;
       const pointers = koffi.decode(list, koffi.array('void *', count[0]!, 'Array')) as unknown[];
       const result: Opened['triggers'] = [];
+      const buttons: PadNumbers['buttons'] = {};
+      const stick: { x?: number; y?: number } = {};
       for (const pointer of pointers) {
         const b = koffi.decode(pointer, structs!.binding) as { input_type: number; input: number[]; output_type: number; output: number[] };
-        // SDL_GAMEPAD_BINDTYPE_AXIS = 2 ; axes LEFT_TRIGGER = 4 et RIGHT_TRIGGER = 5.
+        // SDL_GAMEPAD_BINDTYPE_BUTTON = 1, AXIS = 2, HAT = 3 (croix, puis masque de la direction).
+        const role = b.output_type === 1 ? PAD_BUTTONS[b.output[0]!] : undefined;
+        if (role && b.input_type === 1) buttons[role] ??= b.input[0]!;
+        if (role && b.input_type === 3) {
+          const direction = HAT_DIRECTIONS.find((d) => hatValue([d]) === b.input[1]);
+          if (direction) buttons[role] ??= hatButton(b.input[0]!, direction);
+        }
+        // Axes LEFTX = 0 et LEFTY = 1. Une croix rendue par des axes (vieilles manettes) est lue comme un stick.
+        if (b.input_type === 2 && ((b.output_type === 2 && b.output[0] === 0) || role === 'left' || role === 'right')) stick.x ??= b.input[0]!;
+        if (b.input_type === 2 && ((b.output_type === 2 && b.output[0] === 1) || role === 'up' || role === 'down')) stick.y ??= b.input[0]!;
+        // Axes LEFT_TRIGGER = 4 et RIGHT_TRIGGER = 5.
         if (b.input_type !== 2 || b.output_type !== 2 || (b.output[0] !== 4 && b.output[0] !== 5)) continue;
         const [, min, max] = b.input as [number, number, number];
         if (min === max) continue;
         const axis = { threshold: Math.round((min + max) / 65536 * 10000) / 10000, reversed: max < min };
         result.push({ button: 0x200 + b.input[0]!, axis, down: false });
       }
-      return result;
+      return { triggers: result, pad: { buttons, ...(stick.x !== undefined && stick.y !== undefined ? { stick: { x: stick.x, y: stick.y } } : {}) } };
     } finally {
       sdl.SDL_free(list);
     }
   } finally {
     sdl.SDL_CloseGamepad(gamepad);
   }
+}
+
+function padLayout(device: string, pad: PadNumbers): PadLayout {
+  return { ...pad, buttons: Object.fromEntries(Object.entries(pad.buttons).map(([role, button]) => [role, joystickCode(device, button)])) };
 }
 
 /**
@@ -290,7 +322,7 @@ export function openJoysticks(dll: string): JoystickReader {
       const buttons = Math.max(0, sdl.SDL_GetNumJoystickButtons(handle) as number);
       const axes = Math.max(0, sdl.SDL_GetNumJoystickAxes(handle) as number);
       const hats = Math.max(0, sdl.SDL_GetNumJoystickHats(handle) as number);
-      opened.set(j.sdlId, { ...j, handle, state: new Array<boolean>(buttons).fill(false), axes, hats: new Array<number>(hats).fill(0), triggers: triggerBindings(sdl, j.sdlId) });
+      opened.set(j.sdlId, { ...j, handle, state: new Array<boolean>(buttons).fill(false), axes, hats: new Array<number>(hats).fill(0), ...gamepadBindings(sdl, j.sdlId) });
     }
   }
 
@@ -306,7 +338,7 @@ export function openJoysticks(dll: string): JoystickReader {
     devices() {
       if (closed) return [];
       follow();
-      return [...opened.values()].map((j) => ({ id: j.id, name: j.name, buttons: j.state.length, axes: j.axes, hats: j.hats.length }));
+      return [...opened.values()].map((j) => ({ id: j.id, name: j.name, buttons: j.state.length, axes: j.axes, hats: j.hats.length, ...(j.pad ? { pad: padLayout(j.id, j.pad) } : {}) }));
     },
     poll() {
       if (closed) return [];
