@@ -16,7 +16,9 @@ import {
   pluginHasScoreOnPup,
   pupCabinet,
   pupDmdRoot,
+  playedPup,
   pupDrawsDmdUnlessHidden,
+  pupPackDrawsDmd,
   pupMemory,
   pupVideosDir,
   readDmdPlaces,
@@ -177,7 +179,11 @@ export function dmdScoreNote(mode: DmdScoreMode): string {
  * rien ne change (et les clés posées une autre fois sont retirées par prepareDmdPlace).
  */
 export async function planDmdScore(table: TableEntry, ctx: DmdScoreContext): Promise<DmdScorePlan | undefined> {
-  if (!pupDrawsDmdUnlessHidden(table, ctx.facts)) return undefined;
+  if (!pupDrawsDmdUnlessHidden(table, ctx.facts)) {
+    // Un pack posé mais écarté se dit : sans cette ligne, rien n'expliquait l'absence du score ni du réglage.
+    if (pupPackDrawsDmd(table)) console.log(`Score du DMD (${table.id}) : un PuP-Pack dessinerait dans la fenêtre du DMD, mais le script joué ne le lance pas (${ctx.facts && playedPup(ctx.facts)?.disabledBy ? `${playedPup(ctx.facts)!.disabledBy!.variable} = ${playedPup(ctx.facts)!.disabledBy!.value}` : 'aucun PuP dans le script'}).`); // i18n-ignore : journal
+    return undefined;
+  }
   const pack = dmdPack(table);
   if (!pack) return undefined;
   const info = readInfo(table.infoFile);
@@ -191,7 +197,7 @@ export async function planDmdScore(table: TableEntry, ctx: DmdScoreContext): Pro
     fullDmd: isFullDmdCabinet(pupCabinet(ctx.cabinet)),
     packRoot: pack.screen,
     drawsDmd: Boolean(ctx.facts?.drawsDmd),
-    packWritesScore: Boolean(ctx.facts?.pup?.labels),
+    packWritesScore: Boolean(ctx.facts && playedPup(ctx.facts)?.labels),
     dmdHidden: Boolean(place?.hidden),
     pluginCapable: pluginScoreCapable(ctx.appDir, ctx.vpxVersion),
     playerPriority: priority !== undefined && !ours,

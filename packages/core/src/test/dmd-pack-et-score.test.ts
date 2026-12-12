@@ -346,3 +346,23 @@ test('avant la partie : une place de fenêtre d’avant le pack ne déplace pas 
   saveDmdScoreMode(p.table, 'score');
   assert.equal((await plan())!.effect, 'score');
 });
+
+test('pack livré coupé, rallumé par le .vbs joué : le score passe par-dessus et le réglage est proposé (The Big Lebowski, 12/12/2026)', async () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { planDmdScore, dmdScoreRow } = require(path.resolve(__dirname, '../../../../app/dist/dmd-score.js')) as {
+    planDmdScore(table: unknown, ctx: unknown): Promise<{ effect: string } | undefined>;
+    dmdScoreRow(table: unknown, facts: unknown): { mode: string } | undefined;
+  };
+  const p = packTable();
+  const coupe = { disabledBy: { variable: 'usePUP', value: 'False', line: 43 } };
+  const essai = async (pups: object) => {
+    const facts = { drawsDmd: true, ...pups };
+    return [(await planDmdScore(p.table, { ...p.ctx, facts }))?.effect, dmdScoreRow(p.table, facts)?.mode];
+  };
+  assert.deepEqual(await essai({ pup: coupe, pupPlayed: {} }), ['both', 'auto']);
+  assert.deepEqual(await essai({ pupPlayed: {} }), ['both', 'auto'], 'pack lancé par le seul .vbs');
+  // Le script joué ne lance pas le pack : rien à superposer, rien à régler.
+  assert.deepEqual(await essai({ pup: coupe }), [undefined, undefined]);
+  assert.deepEqual(await essai({ pup: {}, pupPlayed: coupe }), [undefined, undefined]);
+  assert.deepEqual(await essai({ pup: {}, pupPlayed: null }), [undefined, undefined]);
+});

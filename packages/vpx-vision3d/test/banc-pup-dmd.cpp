@@ -222,6 +222,14 @@ int main()
       VERIFIE("score : surface entière du rendu des scores = le rectangle", std::fabs(X - 38.4f) < 0.01f && std::fabs(Y - 583.2f) < 0.01f && std::fabs(L - 1824.f) < 0.01f && std::fabs(H - 453.6f) < 0.01f);
       cyberpinball::pupscore::ramener(r, 128.f, 32.f, 1920.f, 1080.f, 64.f, 16.f, 32.f, 8.f, X, Y, L, H);
       VERIFIE("score : un morceau garde sa place relative", std::fabs(X - (38.4f + 0.5f * 1824.f)) < 0.01f && std::fabs(Y - (583.2f + 0.5f * 453.6f)) < 0.01f && std::fabs(L - 456.f) < 0.01f && std::fabs(H - 113.4f) < 0.01f);
+      // Un afficheur (DrawDisplay, DrawSegDisplay) : VPX compte ses y depuis le bas et le dessine à pupH - (Y + H) du haut.
+      // Le score voulu de 54 à 96 % de la hauteur doit y tomber, pas à sa place en miroir.
+      cyberpinball::pupscore::ramenerAfficheur(r, 128.f, 32.f, 1920.f, 1080.f, 0.f, 0.f, 128.f, 32.f, X, Y, L, H);
+      VERIFIE("score : afficheur dessiné à la hauteur voulue, pas en miroir",
+         std::fabs(X - 38.4f) < 0.01f && std::fabs((1080.f - (Y + H)) - 583.2f) < 0.01f && std::fabs(L - 1824.f) < 0.01f && std::fabs(H - 453.6f) < 0.01f);
+      // Un morceau posé en bas de la surface des scores (y = 0) reste en bas du rectangle du score.
+      cyberpinball::pupscore::ramenerAfficheur(r, 128.f, 32.f, 1920.f, 1080.f, 0.f, 0.f, 128.f, 8.f, X, Y, L, H);
+      VERIFIE("score : un morceau d'afficheur garde son sens", std::fabs((1080.f - Y) - 0.96f * 1080.f) < 0.01f && std::fabs(H - 113.4f) < 0.01f);
       // Surface de PUP différente (4:1, 1024 × 256) : mêmes fractions.
       cyberpinball::pupscore::ramener(r, 1.f, 1.f, 1024.f, 256.f, 0.f, 0.f, 1.f, 1.f, X, Y, L, H);
       VERIFIE("score : surface de PUP quelconque", std::fabs(X - 20.48f) < 0.01f && std::fabs(L - 972.8f) < 0.01f && std::fabs(Y - 138.24f) < 0.01f);

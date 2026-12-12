@@ -293,6 +293,12 @@ export interface ScriptFacts {
   /** Absent if the table does not use PuP. */
   pup?: PupScriptFacts;
   /**
+   * The same for the .vbs next to the table, which VPX plays instead of the script of the .vpx, when it says
+   * something else (null: it does not use PuP). `pup` stays what the author shipped, for the repairs; whether the
+   * pack runs during the game is asked of playedPup().
+   */
+  pupPlayed?: PupScriptFacts | null;
+  /**
    * Game name given to B2S Server (cGameName), for a table without a ROM: the one under which
    * PinUP Player looked for the pack when the script does not launch it (pupLoaderNeeded).
    */

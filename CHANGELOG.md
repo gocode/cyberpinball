@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.70 · 2026-12-12
+
+- Le score s'affiche enfin par-dessus le PuP-Pack des tables livrées avec leur pack coupé et que Cyber Pinball a rallumé (The Big Lebowski, par exemple). Ces tables passaient pour des tables sans pack : pas de score en jeu, et le réglage « PuP-Pack et score » manquait dans la page DMD du menu en partie. Il y est maintenant : automatique, les deux ensemble, le pack seul ou le score seul.
+- Le score posé par-dessus un PuP-Pack tombe à la bonne hauteur : dans le cadre que le pack lui réserve. Il était dessiné en miroir, en haut quand le cadre est en bas.
+
 ### 0.2.7-essai.69 · 2026-12-12
 
 - Nouveautés : l'image du Catalogue des créateurs montre une vraie fiche de table, avec son plateau, son fronton et son créateur.

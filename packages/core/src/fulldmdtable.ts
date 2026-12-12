@@ -14,7 +14,7 @@ import { IniDocument } from './ini';
 import { isTableFullDmdMedia, resolveRoleMedia, type ResolvedMedia } from './medias';
 import type { Cabinet, DmdKind, Rect } from './model';
 import { pupVideosDir } from './pupdisabled';
-import { packDrawsDmd, pupScriptDeclaresDmd } from './puppack';
+import { packDrawsDmd, pupScriptDeclaresDmd, type PupScriptFacts } from './puppack';
 import { readInfo, type TableEntry } from './tables';
 import { findTableIni } from './vpx-settings';
 import { isFullZone, roleZone, zoneRect, type ZonePlacement } from './zones';
@@ -57,12 +57,28 @@ export function dressScreen(cabinet: Cabinet | undefined): DressScreen {
 }
 
 /**
+ * Le PuP du script que VPX joue : celui du .vbs posé à côté de la table s'il dit autre chose que le .vpx. Une table
+ * livrée pack coupé (« usePUP = False »), rallumée par le .vbs de Cyber Pinball, passait pour une table sans pack :
+ * ni score sur le PuP-Pack, ni ligne de réglage (The Big Lebowski, 12/12/2026).
+ */
+export function playedPup(facts: ScriptFacts): PupScriptFacts | undefined {
+  return facts.pupPlayed === undefined ? facts.pup : (facts.pupPlayed ?? undefined);
+}
+
+/** Le script joué ne lance aucun pack (script inconnu : supposé lancé). */
+function pupNotRun(facts: ScriptFacts | undefined): boolean {
+  if (!facts) return false;
+  const pup = playedPup(facts);
+  return !pup || Boolean(pup.disabledBy);
+}
+
+/**
  * Un PuP-Pack de la table dessine dans la fenêtre du DMD pendant la partie : la table lance
  * PuP (ou son script est inconnu), un pack a un écran 5 ou 1 utilisable (pupWindows), et le
  * .ini de la table ne lui retire pas la fenêtre ([ScoreView] Priority.PUP = 0, règle pupHidesDmd).
  */
 export function pupInDmdWindow(entry: TableEntry, facts: ScriptFacts | undefined): boolean {
-  if (facts && (!facts.pup || facts.pup.disabledBy)) return false;
+  if (pupNotRun(facts)) return false;
   const ini = findTableIni(entry.file);
   if (ini.exists && IniDocument.parse(fs.readFileSync(ini.path, 'utf8')).get('ScoreView', 'Priority.PUP')?.trim() === '0') return false;
   return pupPackDrawsDmd(entry);
@@ -70,7 +86,7 @@ export function pupInDmdWindow(entry: TableEntry, facts: ScriptFacts | undefined
 
 /** Comme pupInDmdWindow, sans le .ini : le pack dessinerait dans la fenêtre du DMD si rien ne la lui retirait (réglage du score, dmdpupscore.ts). */
 export function pupDrawsDmdUnlessHidden(entry: TableEntry, facts: ScriptFacts | undefined): boolean {
-  if (facts && (!facts.pup || facts.pup.disabledBy)) return false;
+  if (pupNotRun(facts)) return false;
   return pupPackDrawsDmd(entry);
 }
 
@@ -95,7 +111,7 @@ export function pupPackDrawsDmd(entry: TableEntry): boolean {
  * exceptions que pupInDmdWindow : pack non lancé, ou fenêtre retirée au PuP par le .ini.
  */
 export function pupScriptInDmdWindow(entry: TableEntry, facts: ScriptFacts | undefined): boolean {
-  if (!facts || !facts.pup || facts.pup.disabledBy || !pupScriptDeclaresDmd(facts.pup)) return false;
+  if (!facts || pupNotRun(facts) || !pupScriptDeclaresDmd(playedPup(facts))) return false;
   const ini = findTableIni(entry.file);
   if (ini.exists && IniDocument.parse(fs.readFileSync(ini.path, 'utf8')).get('ScoreView', 'Priority.PUP')?.trim() === '0') return false;
   const pupvideos = pupVideosDir(entry.folder);
