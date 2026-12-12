@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.64 · 2026-12-12
+
+- Administration console: the statistics can group preversions by minor version (0.2.7-essai.60 and the final 0.2.7 on one line), and the hover reading on the charts is fixed.
+
 ### 0.2.7-essai.63 · 2026-12-12
 
 - A PuP-Pack that draws the whole FullDMD (full video, black rectangle at the bottom for the score) no longer hides the table's score: the pack fills the whole DMD area and the score is drawn on top, in its rectangle (the score position you set for the table, otherwise the frame found in the pack's image, otherwise a centered 4:1 band). This needs this version's CyberPinballDmd plugin; with an older plugin nothing changes.
