@@ -20,6 +20,11 @@
 //   PupDmdWidth, PupDmdHeight : taille du DMD réel ; PupDmdRoot : écran de PUP qui a le DMD (1, 4:1, ou 5, FullDMD 16:9),
 //   pour la forme de la surface quand il n'y a pas de fenêtre ; PupDmdFit : 0 recadrer, 1 bandes (écran hors forme de DMD) ;
 //   PupDmdPort : port du dmdserver ; PupDmdDump : fichier où écrire l'image rastérisée (PPM, banc).
+// Score par-dessus le pack (variable d'environnement de VPX CYBERPINBALL_PUP_SCORE, pup-score-geom.h) : sur un FullDMD, le
+// pack qui dessine son écran 5 couvre toute la fenêtre et cache le score de la table. Après le Render de PUP, ce module
+// rappelle le rendu des scores de VPX (« ScoreView » en 10.8.1, « Nixie » en 10.9.0) avec un contexte dont les dessins
+// sont ramenés dans le rectangle du score : le pack occupe toute la zone, le score est dessiné dans son rectangle. Sans
+// la variable, ou sans DMD réel, rien d'autre ne change ; le score n'est jamais envoyé au DMD réel (il a le sien).
 // Fermeture : l'envoi s'arrête à OnGameEnd, avant tout déchargement ; sans dmdserver rien ne part.
 
 #define _CRT_SECURE_NO_WARNINGS
@@ -35,6 +40,8 @@
 
 #include "pup-dmd.h"
 #include "pup-dmd-raster.h"
+#include "pup-score-geom.h"
+#include "vpx-compat.h"
 
 namespace cyberpinball::pupdmd
 {
@@ -59,6 +66,16 @@ bool enPartie = false;
 Rastre rastre;
 Envoi envoi;
 bool envoiDemarre = false;
+
+// Le score dessiné par-dessus le pack.
+pupscore::Rectangle zoneScore {};
+bool scoreVoulu = false;
+AncillaryRendererDef rendreScores {};
+bool scoreTrouve = false;
+double scoreCherchePA = -10.0;
+VPXRenderContext2D* scoreDehors = nullptr; // le contexte de la vraie fenêtre, déjà dessiné par PUP
+float scorePupL = 0.f, scorePupH = 0.f;      // surface de PUP (srcWidth × srcHeight après son rendu)
+int scoresDessines = 0;
 
 // Contexte de la fenêtre en cours de rendu (cas fenêtre) ; nullptr dans le cas logiciel.
 VPXRenderContext2D* dehors = nullptr;
@@ -154,6 +171,84 @@ void MSGPIAPI segmentsTee(VPXRenderContext2D* ctx, VPXSegDisplayRenderStyle styl
    dehors->DrawSegDisplay(dehors, style, hint, glass, gr, gg, gb, rough, gx, gy, gw, gh, ar, ag, ab, type, state, dr, dg, db, bright, alpha, pl, pt, pr, pb, x, y, w, h);
 }
 
+void MSGPIAPI imageScore(VPXRenderContext2D* ctx, VPXTexture texture, float tr, float tg, float tb, float a, float tx, float ty, float tw, float th, float px, float py, float rot, float x, float y, float w, float h)
+{
+   if (!scoreDehors)
+      return;
+   float X, Y, L, H;
+   pupscore::ramener(zoneScore, ctx->srcWidth, ctx->srcHeight, scorePupL, scorePupH, x, y, w, h, X, Y, L, H);
+   scoreDehors->srcWidth = scorePupL;
+   scoreDehors->srcHeight = scorePupH;
+   scoreDehors->DrawImage(scoreDehors, texture, tr, tg, tb, a, tx, ty, tw, th, px, py, rot, X, Y, L, H);
+}
+
+void MSGPIAPI afficheurScore(VPXRenderContext2D* ctx, VPXDisplayRenderStyle style, VPXTexture glass, float gr, float gg, float gb, float rough, float gx, float gy, float gw, float gh, float ar, float ag, float ab, VPXTexture disp,
+   float dr, float dg, float db, float bright, float alpha, float pl, float pt, float pr, float pb, float x, float y, float w, float h)
+{
+   if (!scoreDehors)
+      return;
+   float X, Y, L, H;
+   pupscore::ramener(zoneScore, ctx->srcWidth, ctx->srcHeight, scorePupL, scorePupH, x, y, w, h, X, Y, L, H);
+   scoreDehors->srcWidth = scorePupL;
+   scoreDehors->srcHeight = scorePupH;
+   scoreDehors->DrawDisplay(scoreDehors, style, glass, gr, gg, gb, rough, gx, gy, gw, gh, ar, ag, ab, disp, dr, dg, db, bright, alpha, pl, pt, pr, pb, X, Y, L, H);
+}
+
+void MSGPIAPI segmentsScore(VPXRenderContext2D* ctx, VPXSegDisplayRenderStyle style, VPXSegDisplayHint hint, VPXTexture glass, float gr, float gg, float gb, float rough, float gx, float gy, float gw, float gh, float ar, float ag,
+   float ab, SegElementType type, const float* state, float dr, float dg, float db, float bright, float alpha, float pl, float pt, float pr, float pb, float x, float y, float w, float h)
+{
+   if (!scoreDehors)
+      return;
+   float X, Y, L, H;
+   pupscore::ramener(zoneScore, ctx->srcWidth, ctx->srcHeight, scorePupL, scorePupH, x, y, w, h, X, Y, L, H);
+   scoreDehors->srcWidth = scorePupL;
+   scoreDehors->srcHeight = scorePupH;
+   scoreDehors->DrawSegDisplay(scoreDehors, style, hint, glass, gr, gg, gb, rough, gx, gy, gw, gh, ar, ag, ab, type, state, dr, dg, db, bright, alpha, pl, pt, pr, pb, X, Y, L, H);
+}
+
+/** Le rendu des scores de VPX, cherché une fois par seconde tant qu'il manque : jamais PUP ni nos propres rendus. */
+bool trouverScores(double t)
+{
+   if (scoreTrouve)
+      return true;
+   if (t - scoreCherchePA < 1.0)
+      return false;
+   scoreCherchePA = t;
+   AncillaryRendererDef entrees[16] {};
+   GetAncillaryRendererMsg m { VPXWINDOW_ScoreView, 16, 0, entrees };
+   ctxt.msg->BroadcastMsg(ctxt.endpoint, idAnnexe, &m);
+   for (unsigned int i = 0; i < m.count && i < 16; i++)
+      if (vpx::estRenduScores(entrees[i].id) && entrees[i].Render)
+      {
+         rendreScores = entrees[i];
+         scoreTrouve = true;
+         journal("pup-dmd rendu des scores trouve (%s)", entrees[i].id);
+      }
+   return scoreTrouve;
+}
+
+/** Après PUP : le score de la table dans son rectangle, par-dessus le pack. `reel` a déjà reçu le dessin de PUP. */
+void composerScore(VPXRenderContext2D* reel, double t)
+{
+   if (!scoreVoulu || !trouverScores(t))
+      return;
+   VPXRenderContext2D dedans = *reel;
+   dedans.outWidth = reel->outWidth * zoneScore.largeur();
+   dedans.outHeight = reel->outHeight * zoneScore.hauteur();
+   dedans.srcWidth = dedans.outWidth;
+   dedans.srcHeight = dedans.outHeight;
+   dedans.DrawImage = imageScore;
+   dedans.DrawDisplay = afficheurScore;
+   dedans.DrawSegDisplay = segmentsScore;
+   scoreDehors = reel;
+   scorePupL = reel->srcWidth;
+   scorePupH = reel->srcHeight;
+   scoresDessines += rendreScores.Render(&dedans, rendreScores.context) ? 1 : 0;
+   reel->srcWidth = scorePupL;
+   reel->srcHeight = scorePupH;
+   scoreDehors = nullptr;
+}
+
 /** Le rendu annexe de PUP, cherché une fois par seconde tant qu'il manque (les plugins se chargent dans un ordre quelconque). */
 bool trouverPup(double t)
 {
@@ -203,7 +298,7 @@ int rendre(VPXRenderContext2D* base, VPXRenderContext2D* reel, double t)
    dedans.DrawSegDisplay = segmentsTee;
    dehors = reel;
    // 30 images par seconde au plus sur le DMD réel : le reste du temps, PUP dessine sans rejeu.
-   rasterise = enPartie && t - dernierRaster >= 0.030;
+   rasterise = enPartie && envoiDemarre && t - dernierRaster >= 0.030;
    if (rasterise)
       rastre.debut();
    imagesDitesDetail = imagesDitesDetail; // le détail des premières images est dit par imageTee
@@ -252,7 +347,11 @@ int MSGPIAPI rendreFenetre(VPXRenderContext2D* ctx, void*)
    }
    if (!trouverPup(t))
       return 0;
-   return rendre(ctx, ctx, t);
+   const int rendu = rendre(ctx, ctx, t);
+   // PUP a dessiné : le score de la table par-dessus, dans son rectangle (sinon VPX passe au rendu suivant, les scores seuls).
+   if (rendu)
+      composerScore(ctx, t);
+   return rendu;
 }
 
 } // namespace
@@ -260,6 +359,11 @@ int MSGPIAPI rendreFenetre(VPXRenderContext2D* ctx, void*)
 bool actif()
 {
    return reglageActif_Val != 0;
+}
+
+bool scoreActif()
+{
+   return scoreVoulu;
 }
 
 void charger(const Contexte& contexte)
@@ -273,12 +377,20 @@ void charger(const Contexte& contexte)
    ctxt.msg->RegisterSetting(ctxt.endpoint, &reglagePort);
    ctxt.msg->RegisterSetting(ctxt.endpoint, &reglageDump);
    idAnnexe = ctxt.msg->GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_GET_AUX_RENDERER);
+   // Le rectangle du score par-dessus le pack : donné par Cyber Pinball à chaque partie, par l'environnement de VPX.
+   scoreVoulu = pupscore::lire(std::getenv("CYBERPINBALL_PUP_SCORE"), zoneScore);
+   scoreTrouve = false;
+   scoreCherchePA = -10.0;
+   scoresDessines = 0;
+   if (scoreVoulu)
+      journal("pup-dmd score par-dessus le pack, rectangle %.3f,%.3f,%.3f,%.3f", zoneScore.gauche, zoneScore.haut, zoneScore.droite, zoneScore.bas);
 }
 
 void decharger()
 {
    envoi.arreter();
    envoiDemarre = false;
+   scoreVoulu = false;
    if (idAnnexe)
       ctxt.msg->ReleaseMsgID(idAnnexe);
    idAnnexe = 0;
@@ -345,7 +457,7 @@ void imagePrete(double t)
 
 void rendreAnnexe(GetAncillaryRendererMsg* msg)
 {
-   if (!msg || !actif() || msg->window != VPXWINDOW_ScoreView)
+   if (!msg || !(actif() || scoreActif()) || msg->window != VPXWINDOW_ScoreView)
       return;
    static AncillaryRendererDef def { "CyberPinballDmd.Pup", "PuP-Pack DMD on the real DMD (Cyber Pinball)", "Lets PUP draw the Score View window and copies its image to the real DMD", nullptr, rendreFenetre };
    if (msg->count < msg->maxEntryCount && msg->entries)

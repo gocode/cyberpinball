@@ -2,11 +2,13 @@
 // rejoue des DrawImage (images 4:1 et 16:9). Lancé par packages/core/src/test/pup-dmd-raster.test.ts ;
 // sortie : une ligne « ok » ou « ECHEC : … » par cas, puis « tout va bien ».
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
 
 #include "../src/pup-dmd-raster.h"
+#include "../src/pup-score-geom.h"
 
 using namespace cyberpinball::pupdmd;
 
@@ -201,6 +203,31 @@ int main()
       r.image(1024, 256, t, 1, 1, 1, 0, 0, 0, 4, 4, 0, 0, 0, 0, 0, 1024, 256);  // opacité nulle
       r.image(1024, 256, t, 1, 1, 1, 1, 0, 0, 4, 4, 0, 0, 0, 2000, 0, 100, 100); // hors écran
       VERIFIE("entrées dégénérées sans effet", r.dessines() == 0);
+   }
+   {
+      // Le score par-dessus le pack (pup-score-geom.h) : le rectangle donné par Cyber Pinball, en millièmes de la fenêtre.
+      cyberpinball::pupscore::Rectangle r;
+      VERIFIE("score : rectangle lu", cyberpinball::pupscore::lire("20,540,970,960", r) && r.gauche == 0.02f && r.haut == 0.54f && r.droite == 0.97f && r.bas == 0.96f);
+      cyberpinball::pupscore::Rectangle intact { 0.1f, 0.2f, 0.3f, 0.4f };
+      bool refus = true;
+      for (const char* mauvais : { "", "1,2,3", "0,0,1000", "a,b,c,d", "600,0,500,1000", "0,0,1001,1000", "0,0,10,1000", "0,0,1000,1000x", "-1,0,1000,1000" })
+         refus = refus && !cyberpinball::pupscore::lire(mauvais, intact);
+      VERIFIE("score : textes refusés, rectangle intact", refus && intact.gauche == 0.1f && intact.bas == 0.4f);
+      VERIFIE("score : absence de variable", !cyberpinball::pupscore::lire(nullptr, intact));
+      // Le rendu des scores dessine un DMD 128 × 32 sur toute sa surface : il tient dans le rectangle du score, sur la surface
+      // 1920 × 1080 de PUP.
+      float X, Y, L, H;
+      cyberpinball::pupscore::lire("20,540,970,960", r);
+      cyberpinball::pupscore::ramener(r, 128.f, 32.f, 1920.f, 1080.f, 0.f, 0.f, 128.f, 32.f, X, Y, L, H);
+      VERIFIE("score : surface entière du rendu des scores = le rectangle", std::fabs(X - 38.4f) < 0.01f && std::fabs(Y - 583.2f) < 0.01f && std::fabs(L - 1824.f) < 0.01f && std::fabs(H - 453.6f) < 0.01f);
+      cyberpinball::pupscore::ramener(r, 128.f, 32.f, 1920.f, 1080.f, 64.f, 16.f, 32.f, 8.f, X, Y, L, H);
+      VERIFIE("score : un morceau garde sa place relative", std::fabs(X - (38.4f + 0.5f * 1824.f)) < 0.01f && std::fabs(Y - (583.2f + 0.5f * 453.6f)) < 0.01f && std::fabs(L - 456.f) < 0.01f && std::fabs(H - 113.4f) < 0.01f);
+      // Surface de PUP différente (4:1, 1024 × 256) : mêmes fractions.
+      cyberpinball::pupscore::ramener(r, 1.f, 1.f, 1024.f, 256.f, 0.f, 0.f, 1.f, 1.f, X, Y, L, H);
+      VERIFIE("score : surface de PUP quelconque", std::fabs(X - 20.48f) < 0.01f && std::fabs(L - 972.8f) < 0.01f && std::fabs(Y - 138.24f) < 0.01f);
+      // Surface sans taille : pas de division par zéro.
+      cyberpinball::pupscore::ramener(r, 0.f, 0.f, 100.f, 100.f, 0.f, 0.f, 1.f, 1.f, X, Y, L, H);
+      VERIFIE("score : surface sans taille", std::isfinite(X) && std::isfinite(L));
    }
    std::printf(echecs ? "ECHEC : %d cas\n" : "tout va bien\n", echecs);
    return echecs ? 1 : 0;

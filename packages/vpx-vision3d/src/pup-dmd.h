@@ -40,4 +40,7 @@ void rendreAnnexe(GetAncillaryRendererMsg* msg);
 /** Réglage PupDmd = 1. */
 bool actif();
 
+/** Le score de la table est dessiné par-dessus le pack (variable d'environnement CYBERPINBALL_PUP_SCORE, pup-score-geom.h). */
+bool scoreActif();
+
 } // namespace cyberpinball::pupdmd

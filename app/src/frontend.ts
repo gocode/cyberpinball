@@ -277,6 +277,7 @@ import {
   type OtherFrontend,
   pupCabinet,
   pupInDmdWindow,
+  pupDrawsDmdUnlessHidden,
   repairPupForPlay,
   repairScriptAfterStop,
   trashDirFor,
@@ -553,6 +554,7 @@ import { friendTransport } from './download-sources';
 import { createGameNotices } from './game-notice';
 import { createEndCard } from './carte-fin-partie';
 import { createInGameMenu, prepareDmdPlace, prepareSoundDirect, prepareSpaDmdPlace } from './in-game-menu';
+import { planDmdScore, releaseScorePriorities, type DmdScoreSpot } from './dmd-score';
 import { logGameComSurrogates } from './com-surrogates';
 import { startCabinetVolume, type CabinetVolume } from './cabinet-volume';
 import { createNightMode, type NightMode } from './modenuit';
@@ -7190,6 +7192,7 @@ function preparePupPack(table: TableEntry): void {
   if (!loc.root) return;
   const layout = layoutOf(loc.root);
   try {
+    releaseScorePriorities(table, loc.dataDir);
     const done = repairPupForPlay(
       table,
       // Le journal de la partie précédente : un appel refusé par un plugin (fronton B2S) y réclame un correctif du script.
@@ -8023,12 +8026,19 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     : undefined;
   // Position du DMD réglée en partie pour cette table et cette configuration (in-game-menu.ts) : par-dessus l'habillage.
   // Avec un autre VPX, ni position du DMD, ni réglages en partie, ni Vision 3D : ils écrivent les réglages du VPX de Cyber Pinball.
+  let dmdScoreEnv: Record<string, string> = {};
+  let dmdScoreSpot: DmdScoreSpot | undefined;
   const configuration = otherVpx ? undefined : loadCabinet(loc.dataDir);
   if (configuration) {
     try {
+      // Pack et score ensemble dans la fenêtre du DMD (dmd-score.ts) : ce que le réglage de la table donne, avant la place.
+      const scorePlan = await planDmdScore(table, { cabinet: configuration, dataDir: loc.dataDir, facts: cachedScript(table.file, loc.dataDir)?.spa ? undefined : cachedScript(table.file, loc.dataDir), appDir: path.join(__dirname, '..'), vpxVersion: install.version, converter: () => (converter ??= createConverter()) });
+      if (scorePlan) console.log(scorePlan.log);
+      dmdScoreEnv = scorePlan?.env ?? {};
+      dmdScoreSpot = scorePlan?.spot;
       const spa = cachedScript(table.file, loc.dataDir)?.spa;
       const context = { cabinet: configuration, displays: observedDisplays(), dataDir: loc.dataDir, format: profile.displayIdFormat };
-      const placed = prepareDmdPlace(table, context);
+      const placed = prepareDmdPlace(table, context, scorePlan);
       if (placed) console.log(placed);
       // Tables Stern Spike : la fenêtre DMD de VPinSPA est à elle, placée par le registre de sa ROM.
       if (spa) console.log(prepareSpaDmdPlace(table, spa, context));
@@ -8127,7 +8137,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     // Les deux MagnaSave ouvrent désormais les réglages en partie (position du DMD, puis menu de VPX ; en VR, celui de VPX dans le casque).
     // VPX classique (copie gérée de 10.6 ou 10.7) : seule la position du DMD de dmdext se règle ; ni son, ni règles, ni Vision 3D, ni menu de VPX (in-game-menu.ts, classic).
     const menuCabinet = configuration ?? (otherVpx && simulated === undefined ? loadCabinet(loc.dataDir) : undefined);
-    if (menuCabinet) inGameMenu.arm({ pid: game.pid, table, cabinet: menuCabinet, ...(otherVpx && { classic: true }), displays: observedDisplays(), place: playfieldPlace(), configurationIni: vrGame?.ini ?? recordIni?.ini ?? activeVpxIni(loc), dataDir: loc.dataDir, vr: playedVr, ...(cachedScript(table.file, loc.dataDir)?.spa && { spa: true }), ...(!playedVr && !otherVpx && { rules: () => library.gameRules(table) }), ...(povDirect && { povPage: true }), ...(vision3dSource && {
+    if (menuCabinet) inGameMenu.arm({ pid: game.pid, table, cabinet: menuCabinet, ...(otherVpx && { classic: true }), displays: observedDisplays(), place: playfieldPlace(), configurationIni: vrGame?.ini ?? recordIni?.ini ?? activeVpxIni(loc), dataDir: loc.dataDir, vr: playedVr, ...(cachedScript(table.file, loc.dataDir)?.spa && { spa: true }), ...(!playedVr && !otherVpx && { rules: () => library.gameRules(table) }), ...(!otherVpx && pupDrawsDmdUnlessHidden(table, pupFacts(cachedScript(table.file, loc.dataDir))) && { dmdScore: { facts: pupFacts(cachedScript(table.file, loc.dataDir)), ...(dmdScoreSpot && { spot: dmdScoreSpot }) } }), ...(povDirect && { povPage: true }), ...(vision3dSource && {
         vision3d: {
           state: () => headTracker.state,
           recenter: () => headTracker.recenter(),
@@ -8355,7 +8365,9 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
         },
       })
     : undefined;
-  const vpxEnv = { ...(roomEnv ? { env: roomEnv } : {}), ...(vrGame?.tableIni ? { tableIni: vrGame.tableIni.file } : anaglyphGame ? { tableIni: anaglyphGame.file } : {}) };
+  // Variables de VPX : celles de la salle (casque), du rectangle du score (dmd-score.ts), sans que l'une écrase l'autre.
+  const gameEnv = { ...roomEnv, ...dmdScoreEnv };
+  const vpxEnv = { ...(roomEnv || Object.keys(dmdScoreEnv).length ? { env: gameEnv } : {}), ...(vrGame?.tableIni ? { tableIni: vrGame.tableIni.file } : anaglyphGame ? { tableIni: anaglyphGame.file } : {}) };
   const classicTableIni = otherVpx && simulated === undefined ? prepareClassicPov(install.version, played.file, loc.dataDir) : undefined;
   // Partie seul : le score relevé pendant toute la session, par l'inspector de VPX (solo-score-watch.ts) ; table jamais copiée ni modifiée.
   let soloSetup: SoloInspectorSetup | undefined;

@@ -13,11 +13,12 @@
 
 import { dmdKindForRatio } from './dmdscreen';
 import { dmdPlaceOf, readDmdPlaces } from './dmdplace';
+import type { DmdScoreMode } from './dmdpupscore';
 import { IniDocument } from './ini';
 import { pupDmdRoot, type PupCabinet, type PupScreen } from './puppack';
 
 /** Pourquoi le DMD de la table n'a pas à passer devant le pack ; undefined : il y a quelque chose à garder devant. */
-export type DmdFrontSkip = 'fulldmd-pack' | 'dmd-hidden';
+export type DmdFrontSkip = 'fulldmd-pack' | 'dmd-hidden' | 'score-choice';
 
 export function isFullDmdCabinet(cabinet: PupCabinet | undefined): boolean {
   if (!cabinet?.dmd) return false;
@@ -25,15 +26,18 @@ export function isFullDmdCabinet(cabinet: PupCabinet | undefined): boolean {
   return cabinet.dmdRatio !== undefined && dmdKindForRatio(cabinet.dmdRatio) === 'fulldmd';
 }
 
-export function dmdFrontSkip(input: { cabinet: PupCabinet | undefined; screens: PupScreen[]; dmdHidden?: boolean }): DmdFrontSkip | undefined {
+export function dmdFrontSkip(input: { cabinet: PupCabinet | undefined; screens: PupScreen[]; dmdHidden?: boolean; scoreMode?: DmdScoreMode }): DmdFrontSkip | undefined {
   if (input.dmdHidden) return 'dmd-hidden';
+  // Réglage de la table (dmdpupscore.ts) : « Score seul » veut le DMD devant le pack ; « PuP-Pack seul » et « PuP-Pack et score » veulent le pack allumé.
+  if (input.scoreMode === 'score') return undefined;
+  if (input.scoreMode === 'pack' || input.scoreMode === 'both') return 'score-choice';
   if (isFullDmdCabinet(input.cabinet) && pupDmdRoot(input.screens) === 5) return 'fulldmd-pack';
   return undefined;
 }
 
 /** Clés que Cyber Pinball écrit lui-même dans [ScoreView] (place du DMD, dmdplace.ts) à côté de Priority.PUP. */
 const OWN_SCOREVIEW_KEYS = new Set(
-  ['Priority.PUP', 'Priority.B2S', 'ScoreViewOutput', 'ScoreViewDisplay', 'ScoreViewFullScreen', 'ScoreViewWndX', 'ScoreViewWndY', 'ScoreViewWidth', 'ScoreViewHeight'].map((k) => k.toLowerCase()),
+  ['Priority.PUP', 'Priority.CyberPinballDmd.Pup', 'Priority.B2S', 'ScoreViewOutput', 'ScoreViewDisplay', 'ScoreViewFullScreen', 'ScoreViewWndX', 'ScoreViewWndY', 'ScoreViewWidth', 'ScoreViewHeight'].map((k) => k.toLowerCase()),
 );
 
 /**

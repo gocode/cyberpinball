@@ -45,6 +45,9 @@ import {
   dmdParkedRect,
   dmdPlaceOf,
   dmdPlaceSettings,
+  scorePlaceOf,
+  scoreZoneInWindow,
+  withScorePlace,
   dmdSpotOfRect,
   dmdSpotRect,
   vpxDmdWindowState,
@@ -73,6 +76,7 @@ import {
   windowsVk,
   withDmdPlace,
   writtenKey,
+  type ScriptFacts,
   type CabinetConfiguration,
   type DmdMenuAction,
   type DmdMenuHost,
@@ -95,6 +99,7 @@ import { createInGameRules, rulesTargets, type GameRulesSource, type InGameRules
 import { joystickButtonsHeld, onJoystickInput, watchJoystickButtons } from './joystick-input';
 import { keepOverlayOnScreen } from './cover-display';
 import { keepDrawnUnder } from './draw-under';
+import { dmdScoreNote, dmdScoreRow, saveDmdScoreMode, type DmdScoreSpot } from './dmd-score';
 import { createWindow, OFFSCREEN, windowRect } from './offscreen';
 import { VIRTUAL_DMD_TITLE } from './virtual-dmd-placement';
 import { startOutputVolumes, type OutputVolumeSession } from './output-volumes';
@@ -157,6 +162,12 @@ export interface InGameContext {
   vision3d?: { state: () => string; recenter: () => void; intensity: () => string; nextIntensity: () => string };
   /** Règles de la table, lisibles pendant la partie (in-game-rules.ts) ; absent dans le casque. */
   rules?: GameRulesSource;
+  /** Un PuP-Pack dessine dans la fenêtre du DMD (même sans la ligne Priority.PUP = 0 du .ini) : la ligne « Score du DMD avec le PuP-Pack » (dmd-score.ts). */
+  dmdScore?: {
+    facts: ScriptFacts | undefined;
+    /** « PuP-Pack et score » dans cette partie : le menu règle la place du score, la fenêtre du DMD ne bouge pas. */
+    spot?: DmdScoreSpot;
+  };
 }
 
 export interface InGameMenu {
@@ -231,21 +242,25 @@ export function generalSpot(cabinet: CabinetConfiguration, screens: DmdScreen[])
  * [ScoreView] du .ini de la table ; sans place (ou son écran absent), les clés écrites la dernière
  * fois sont retirées et la table suit la disposition générale. Rend ce qui a été fait, pour le journal.
  */
-export function prepareDmdPlace(table: TableEntry, ctx: { cabinet: CabinetConfiguration; displays: ObservedDisplay[]; dataDir: string; format: VpxDisplayIdFormat }): string | undefined {
+export function prepareDmdPlace(table: TableEntry, ctx: { cabinet: CabinetConfiguration; displays: ObservedDisplay[]; dataDir: string; format: VpxDisplayIdFormat }, score?: { keys: Record<string, string>; keepWindow: boolean }): string | undefined {
   const file = readDmdPlaces(ctx.dataDir);
   const place = dmdPlaceOf(file, ctx.cabinet.id, table.id);
   const display = place && matchScreens(ctx.cabinet.screens, ctx.displays).matched.get(place.screen);
   const ini = findTableIni(table.file);
   const key = writtenKey(ini.path);
   const written = file.written?.[key];
-  if (!place && !written) return undefined;
-  const update = dmdIniUpdate(readTextIfExists(ini.path), display ? dmdPlaceSettings(place, display, ctx.format) : undefined, written);
+  const extra = score?.keys ?? {};
+  if (!place && !written && !Object.keys(extra).length) return undefined;
+  // Pack et score ensemble (dmd-score.ts) : la fenêtre garde toute la zone du DMD, la place du score est gardée à part.
+  const wanted = { ...(display && !score?.keepWindow ? dmdPlaceSettings(place, display, ctx.format) : {}), ...extra };
+  const update = dmdIniUpdate(readTextIfExists(ini.path), Object.keys(wanted).length ? wanted : undefined, written);
   if (update.content === '') fs.rmSync(ini.path, { force: true });
   else if (update.content !== undefined) fs.writeFileSync(ini.path, update.content);
   const next = { ...(file.written ?? {}) };
   if (update.written) next[key] = update.written;
   else delete next[key];
   saveDmdPlaces(ctx.dataDir, { ...file, written: next });
+  if (score?.keepWindow && place) return `Position du DMD (${table.id}) : la fenêtre garde toute la zone du DMD (PuP-Pack), la place de la table attend une partie sans lui.`; // i18n-ignore : journal
   if (place && !display) return `Position du DMD (${table.id}) : écran de la place enregistrée absent, position générale pour cette partie.`; // i18n-ignore : journal
   if (place) return `Position du DMD (${table.id}) : ${place.hidden ? 'masqué' : `place de la table (${update.written?.ScoreViewWidth} × ${update.written?.ScoreViewHeight} en ${update.written?.ScoreViewWndX}, ${update.written?.ScoreViewWndY})`}${update.content === undefined ? ', déjà écrite' : ''}.`; // i18n-ignore : journal
   return update.content !== undefined ? `Position du DMD (${table.id}) : la table suit de nouveau la position générale.` : undefined; // i18n-ignore : journal
@@ -422,10 +437,13 @@ export function createInGameMenu(opts: {
     }
     if (!reading) opts.opened?.();
     const places = readDmdPlaces(g.dataDir);
-    const own = dmdPlaceOf(places, g.cabinet.id, g.table.id);
-    const general = generalSpot(g.cabinet, screens);
+    // « PuP-Pack et score » : la place réglée est celle du score, pour la prochaine partie. Déplacer la fenêtre rétrécirait le pack.
+    const dmdScreen = screens.findIndex((s) => s.fingerprint === g.cabinet.roles.dmd);
+    const packScore = dmdScreen >= 0 ? g.dmdScore?.spot : undefined;
+    const own = packScore ? scorePlaceOf(places, g.cabinet.id, g.table.id) : dmdPlaceOf(places, g.cabinet.id, g.table.id);
+    const general = packScore ? { screen: dmdScreen, zone: packScore.auto, hidden: false } : generalSpot(g.cabinet, screens);
     // Table VPinSPA : le ScoreView de VPX est rangé (spaExtraDmdWindows), le menu ne le ramène pas.
-    const vpx = g.spa ? undefined : vpxWindow(g.classic ? CLASSIC_DMD_TITLE : SCORE_VIEW_TITLE);
+    const vpx = g.spa || packScore ? undefined : vpxWindow(g.classic ? CLASSIC_DMD_TITLE : SCORE_VIEW_TITLE);
     const desktop = g.displays.map((d) => d.bounds);
     // Fenêtre du DMD rangée hors des écrans (ou encore d'un pixel) : le DMD est masqué. Invisible sur
     // un écran, elle attend sa première image : la table n'envoie pas de DMD, il n'est pas masqué.
@@ -440,6 +458,7 @@ export function createInGameMenu(opts: {
     const keys = buttonKeys(g.cabinet.buttons);
     const group = (...codes: (string | undefined)[]) => codes.filter((c): c is string => Boolean(c));
     const update = opts.tableUpdate?.(g.table);
+    const dmdScore = g.dmdScore ? dmdScoreRow(g.table, g.dmdScore.facts) : undefined;
     const host: DmdMenuHost = {
       screens,
       keys: {
@@ -455,7 +474,10 @@ export function createInGameMenu(opts: {
       configuration: g.cabinet.name,
       ownPlace: Boolean(own),
       ...(general && { general }),
-      live: g.spa
+      ...(packScore && { packScore: true }),
+      live: packScore
+        ? t('Le PuP-Pack garde toute la fenêtre du DMD : le cadre est la place du score, qui s’appliquera à la prochaine partie.')
+        : g.spa
         ? t('Cette table (Stern Spike) a son propre DMD, que ce menu ne déplace pas pendant la partie : la place choisie s’y appliquera à la prochaine partie.')
         : vpx
         ? vpxState === 'empty'
@@ -472,6 +494,7 @@ export function createInGameMenu(opts: {
       ...(relative && { backglassVolume: relative.volume('backglass'), backglassVolumeNote: relative.note('backglass') }),
       ...(rom && { romGain: rom.volume, romGainNote: rom.note }),
       ...(pup && { pupVolume: pup.volume, pupVolumeNote: pup.note }),
+      ...(dmdScore && { dmdScore: { mode: dmdScore.mode, note: dmdScoreNote(dmdScore.mode) } }),
       ...(outputs?.lines.length && { outputVolumes: outputs.lines.map((l) => ({ label: l.label, volume: l.volume, note: l.note })) }),
       ...(g.vision3d && { vision3d: vision3dLine(g.vision3d.state()), vision3dIntensity: g.vision3d.intensity() }),
       ...(g.rules && { rules: t('ou {gesture}', { gesture: rulesShortcutPhrase(g.cabinet.buttons, rulesButton !== undefined) }) }),
@@ -601,10 +624,10 @@ export function createInGameMenu(opts: {
     if (!menu || !game) return;
     if (out === 'unhandled') return;
     if (out === 'general') {
-      saveDmdPlaces(game.dataDir, withDmdPlace(readDmdPlaces(game.dataDir), game.cabinet.id, game.table.id, undefined));
+      saveDmdPlaces(game.dataDir, (menu.host.packScore ? withScorePlace : withDmdPlace)(readDmdPlaces(game.dataDir), game.cabinet.id, game.table.id, undefined));
       menu.host.ownPlace = false;
       markDmdGeneral(menu.host, menu.state);
-      opts.log(`Réglages en partie (${game.table.id}) : la table suit de nouveau la position générale.`); // i18n-ignore : journal
+      opts.log(`Réglages en partie (${game.table.id}) : ${menu.host.packScore ? 'le score suit de nouveau le cadre du PuP-Pack' : 'la table suit de nouveau la position générale'}.`); // i18n-ignore : journal
     } else if (typeof out === 'object' && 'save' in out) {
       save();
       if (out.then === 'rules') return startRules();
@@ -628,6 +651,12 @@ export function createInGameMenu(opts: {
       menu.host.tableVolumeNote = menu.state.notice = outputs.setTable(out.tableVolume);
     } else if (typeof out === 'object' && 'romGain' in out && rom) {
       menu.host.romGainNote = menu.state.notice = rom.set(out.romGain);
+    } else if (typeof out === 'object' && 'dmdScore' in out) {
+      saveDmdScoreMode(game.table, out.dmdScore);
+      // La note suit la valeur choisie, pas celle de l'ouverture du menu.
+      menu.state.notice = dmdScoreNote(out.dmdScore);
+      if (menu.host.dmdScore) menu.host.dmdScore.note = menu.state.notice;
+      opts.log(`Réglages en partie (${game.table.id}) : score du DMD avec le PuP-Pack ${out.dmdScore}, à la prochaine partie.`); // i18n-ignore : journal
     } else if (typeof out === 'object' && 'pupVolume' in out && pup) {
       menu.host.pupVolumeNote = menu.state.notice = pup.set(out.pupVolume);
     } else if (typeof out === 'object' && 'outputVolume' in out && outputs) {
@@ -703,17 +732,21 @@ export function createInGameMenu(opts: {
   function save(): void {
     if (!menu || !game) return;
     const s = menu.state;
+    const packScore = menu.host.packScore ? game.dmdScore?.spot : undefined;
+    if (packScore) s.spot = { ...s.spot, zone: scoreZoneInWindow(s.spot.zone, packScore.window) };
     const place = { screen: menu.host.screens[s.spot.screen]!.fingerprint, zone: s.spot.zone, ...(s.spot.hidden && { hidden: true }), at: new Date().toISOString() };
-    saveDmdPlaces(game.dataDir, withDmdPlace(readDmdPlaces(game.dataDir), game.cabinet.id, game.table.id, place));
+    saveDmdPlaces(game.dataDir, (packScore ? withScorePlace : withDmdPlace)(readDmdPlaces(game.dataDir), game.cabinet.id, game.table.id, place));
     menu.host.ownPlace = true;
     markDmdSaved(
       s,
-      game.spa
+      packScore
+        ? t('Enregistré pour cette table dans la configuration « {name} » : le score prendra cette place à la prochaine partie.', { name: game.cabinet.name })
+        : game.spa
         ? t('Enregistré pour cette table dans la configuration « {name} ». Le DMD de cette table (Stern Spike) ne bouge pas pendant la partie : il prendra cette place à la prochaine partie.', { name: game.cabinet.name })
         : t('Enregistré pour cette table dans la configuration « {name} » : elle s’ouvrira ainsi à chaque partie.', { name: game.cabinet.name }),
     );
     const r = dmdSpotRect(menu.host, s.spot);
-    opts.log(`Réglages en partie (${game.table.id}) : DMD enregistré pour la table, ${s.spot.hidden ? 'masqué' : `${r.width} × ${r.height} à ${r.x}, ${r.y}`} (configuration ${game.cabinet.id}).`); // i18n-ignore : journal
+    opts.log(`Réglages en partie (${game.table.id}) : ${packScore ? 'score sur le PuP-Pack' : 'DMD'} enregistré pour la table, ${s.spot.hidden ? 'masqué' : `${r.width} × ${r.height} à ${r.x}, ${r.y}`} (configuration ${game.cabinet.id}).`); // i18n-ignore : journal
   }
 
   /**

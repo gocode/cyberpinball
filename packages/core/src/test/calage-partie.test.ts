@@ -804,7 +804,7 @@ test('couche du repère pour VPX (essai réel du 13 novembre 2026, 23:50-23:52 :
   const front = frontendSource();
   assert.match(front, /const roomEnv = vrGame && simulated === undefined \? startGameRoom\(\) : undefined;/);
   // L'INI de la table neutralisé pour le casque d'abord ; sinon, celui des lunettes 3D (anaglyph-menu.ts).
-  assert.match(front, /const vpxEnv = \{ \.\.\.\(roomEnv \? \{ env: roomEnv \} : \{\}\), \.\.\.\(vrGame\?\.tableIni \? \{ tableIni: vrGame\.tableIni\.file \} : anaglyphGame \? \{ tableIni: anaglyphGame\.file \} : \{\}\) \};/);
+  assert.match(front, /const gameEnv = \{ \.\.\.roomEnv, \.\.\.dmdScoreEnv \};\s*const vpxEnv = \{ \.\.\.\(roomEnv \|\| Object\.keys\(dmdScoreEnv\)\.length \? \{ env: gameEnv \} : \{\}\), \.\.\.\(vrGame\?\.tableIni \? \{ tableIni: vrGame\.tableIni\.file \} : anaglyphGame \? \{ tableIni: anaglyphGame\.file \} : \{\}\) \};/);
   assert.match(front, /vpxPrefDir: vpxPrefDir\(install\.version\), \.\.\.vpxEnv, onVr,/);
   assert.match(front, /if \(gameRoom && \(playing \|\| launch\)\) \{\s*try \{\s*gameRoom\.onJump\(jump\);/);
   assert.match(front, /const room = endGameRoom\(\{ \.\.\.result, stopAsked: gameStopAsked \}\);[\s\S]*?if \(playedVr && vrGame\) checkVrPlaceAfterGame\(vrGame\.ini, played\.file, room\);/);

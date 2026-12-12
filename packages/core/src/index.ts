@@ -348,6 +348,7 @@ export * from './noticezone';
 export * from './gamerecording';
 export * from './gamenotice';
 export * from './dmdscore';
+export * from './dmdpupscore';
 export * from './remote';
 export * from './report-captures';
 export * from './report-draft';

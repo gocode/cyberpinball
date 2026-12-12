@@ -24,6 +24,7 @@ import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
 import { buttonInfo } from './buttons';
 import { t } from './i18n';
+import { dmdScoreModeWord, nextDmdScoreMode, SCORE_ON_PUP_PRIORITIES, type DmdScoreMode } from './dmdpupscore';
 import { IniDocument } from './ini';
 import { GAIN_VOLUME_MAX, mixText, RELATIVE_VOLUME_MAX, stepMix, TABLE_VOLUME_MAX } from './table-mix';
 
@@ -54,6 +55,11 @@ export interface DmdPlacesFile {
   /** Identifiant de configuration -> identifiant de table -> place. */
   places: Record<string, Record<string, DmdPlace>>;
   /**
+   * Place du score par-dessus le PuP-Pack (« PuP-Pack et score », dmdpupscore.ts), rangée comme `places`. À part : `places`
+   * est la fenêtre du DMD, où un pack plein écran serait rétréci, et une place d'avant le pack ne dit rien du score.
+   */
+  scores?: Record<string, Record<string, DmdPlace>>;
+  /**
    * Clés [ScoreView] écrites par Cyber Pinball dans le .ini de chaque table (chemin en minuscules),
    * avec leur valeur : retirées quand la table revient à la disposition générale, sauf celles
    * changées depuis (dans le menu de VPX, « Save as Table Override »).
@@ -68,19 +74,25 @@ const emptyPlaces = (): DmdPlacesFile => ({ version: 1, places: {} });
 const isZone = (z: unknown): z is ScreenZone =>
   !!z && typeof z === 'object' && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite((z as Record<string, unknown>)[k])) && (z as ScreenZone).width > 0 && (z as ScreenZone).height > 0;
 
+function validPlaces(raw: unknown): DmdPlacesFile['places'] {
+  const places: DmdPlacesFile['places'] = {};
+  if (!raw || typeof raw !== 'object') return places;
+  for (const [config, tables] of Object.entries(raw as DmdPlacesFile['places'])) {
+    for (const [table, place] of Object.entries(tables ?? {})) {
+      if (!place || typeof place.screen !== 'string' || !isZone(place.zone)) continue;
+      (places[config] ??= {})[table] = place;
+    }
+  }
+  return places;
+}
+
 /** Lit positions-dmd.json ; un fichier absent ou illisible ne donne aucune place. */
 export function readDmdPlaces(dataDir: string): DmdPlacesFile {
   try {
     const raw = JSON.parse(fs.readFileSync(path.join(dataDir, DMD_PLACES_FILE), 'utf8')) as Partial<DmdPlacesFile>;
     if (raw.version !== 1 || !raw.places || typeof raw.places !== 'object') return emptyPlaces();
-    const places: DmdPlacesFile['places'] = {};
-    for (const [config, tables] of Object.entries(raw.places)) {
-      for (const [table, place] of Object.entries(tables ?? {})) {
-        if (!place || typeof place.screen !== 'string' || !isZone(place.zone)) continue;
-        (places[config] ??= {})[table] = place;
-      }
-    }
-    return { version: 1, places, ...(raw.written && typeof raw.written === 'object' && { written: raw.written }) };
+    const scores = validPlaces(raw.scores);
+    return { version: 1, places: validPlaces(raw.places), ...(Object.keys(scores).length && { scores }), ...(raw.written && typeof raw.written === 'object' && { written: raw.written }) };
   } catch {
     return emptyPlaces();
   }
@@ -97,11 +109,27 @@ export function dmdPlaceOf(file: DmdPlacesFile, configuration: string, table: st
 
 /** La place de la table enregistrée (undefined : retirée, la table suit la disposition générale). */
 export function withDmdPlace(file: DmdPlacesFile, configuration: string, table: string, place: DmdPlace | undefined): DmdPlacesFile {
-  const places = { ...file.places, [configuration]: { ...(file.places[configuration] ?? {}) } };
+  return { ...file, places: withPlace(file.places, configuration, table, place) };
+}
+
+function withPlace(all: DmdPlacesFile['places'], configuration: string, table: string, place: DmdPlace | undefined): DmdPlacesFile['places'] {
+  const places = { ...all, [configuration]: { ...(all[configuration] ?? {}) } };
   if (place) places[configuration]![table] = place;
   else delete places[configuration]![table];
   if (!Object.keys(places[configuration]!).length) delete places[configuration];
-  return { ...file, places };
+  return places;
+}
+
+/** Place du score de la table par-dessus son PuP-Pack, si le joueur l'a réglée. */
+export function scorePlaceOf(file: DmdPlacesFile, configuration: string, table: string): DmdPlace | undefined {
+  return file.scores?.[configuration]?.[table];
+}
+
+/** La place du score enregistrée (undefined : retirée, le score suit le cadre du pack). */
+export function withScorePlace(file: DmdPlacesFile, configuration: string, table: string, place: DmdPlace | undefined): DmdPlacesFile {
+  const { scores, ...rest } = file;
+  const next = withPlace(scores ?? {}, configuration, table, place);
+  return Object.keys(next).length ? { ...rest, scores: next } : rest;
 }
 
 // ---------------------------------------------------------------------------
@@ -214,7 +242,15 @@ export function dmdIniUpdate(iniText: string, wanted: Record<string, string> | u
   if (wanted) {
     const changed = Object.entries(wanted).filter(([key, value]) => doc.get(SECTION, key)?.trim() !== value);
     for (const [key, value] of changed) doc.set(SECTION, key, value);
-    return { content: changed.length ? doc.toString() : undefined, written: wanted };
+    // Clés écrites la dernière fois et que cette fois n'a plus (la fenêtre qui reprend toute sa zone, l'effet du score qui change) :
+    // retirées si le joueur n'y a pas touché depuis.
+    let dropped = 0;
+    for (const [key, value] of Object.entries(written ?? {})) {
+      if (key in wanted || doc.get(SECTION, key)?.trim() !== value) continue;
+      doc.remove(SECTION, key);
+      dropped++;
+    }
+    return { content: changed.length || dropped ? (doc.entries().length ? doc.toString() : '') : undefined, written: wanted };
   }
   if (!written) return { written: null };
   let removed = 0;
@@ -225,6 +261,19 @@ export function dmdIniUpdate(iniText: string, wanted: Record<string, string> | u
   }
   if (!removed) return { written: null };
   return { content: doc.entries().length ? doc.toString() : '', written: null };
+}
+
+/**
+ * Le .ini sans les priorités de « PuP-Pack et score » posées à la partie précédente (`written`), avant la
+ * réparation du pack : elle respecte toute ligne Priority.PUP présente. Une valeur changée depuis reste. undefined : rien à faire.
+ */
+export function withoutScorePriorities(iniText: string, written: Record<string, string> | undefined): { content?: string; written: Record<string, string> | null } | undefined {
+  const all = Object.entries(written ?? {});
+  const ours = all.filter(([key]) => key in SCORE_ON_PUP_PRIORITIES);
+  if (!ours.length) return undefined;
+  const rest = all.filter(([key]) => !(key in SCORE_ON_PUP_PRIORITIES));
+  const { content } = dmdIniUpdate(iniText, undefined, Object.fromEntries(ours));
+  return { ...(content !== undefined && { content }), written: rest.length ? Object.fromEntries(rest) : null };
 }
 
 /** Clé du .ini d'une table dans DmdPlacesFile.written. */
@@ -271,6 +320,11 @@ export interface DmdMenuHost {
   ownPlace: boolean;
   /** Place générale de la configuration (zones de l'assistant) ; undefined : la configuration n'a pas de DMD. */
   general?: { screen: number; zone: ScreenZone; hidden: boolean };
+  /**
+   * « PuP-Pack et score » dans cette partie : la place réglée est celle du score dans la fenêtre du DMD, que le pack
+   * garde entière (la fenêtre ne bouge pas, le score ne la quitte pas). `general` est alors le cadre trouvé dans le pack.
+   */
+  packScore?: boolean;
   /** Le DMD a une fenêtre dans cette partie : le réglage se voit en direct. Sinon, pourquoi. */
   live: true | string;
   /** « Tous les réglages de VPX » impossible : pourquoi (aucune touche n'ouvre son menu). */
@@ -305,6 +359,11 @@ export interface DmdMenuHost {
   playfieldVolume?: number;
   /** Comment le volume du plateau prend effet (en direct, ou à la prochaine partie) : dit à l'ouverture de la ligne. */
   playfieldVolumeNote?: string;
+  /**
+   * Pack et score dans la fenêtre du DMD (dmdpupscore.ts) : le réglage de la table et ce qu'il fait. Présent seulement si le
+   * PuP-Pack de la table dessine dans la fenêtre du DMD ; absent : ligne cachée.
+   */
+  dmdScore?: { mode: DmdScoreMode; note?: string };
   /** Les règles du jeu se lisent en partie (ingamerules.ts) : le geste direct, montré sur la ligne. Absent : ligne cachée. */
   rules?: string;
   /**
@@ -342,7 +401,7 @@ type OutItemId = (typeof OUT_IDS)[number];
 const outIndex = (id: DmdItemId): number => OUT_IDS.indexOf(id as OutItemId);
 
 /** Lignes du menu, dans l'ordre. */
-export type DmdItemId = 'goDmd' | 'goSound' | 'goDebug' | 'back' | 'debugMode' | 'debugScreen' | 'screen' | 'moveX' | 'moveY' | 'width' | 'height' | 'format' | 'shown' | 'save' | 'general' | 'recenter3d' | 'intensity3d' | 'tableVolume' | 'volume' | 'musicVolume' | 'romGain' | 'pupVolume' | OutItemId | 'rules' | 'capture' | 'framing' | 'vpx' | 'resume' | 'update';
+export type DmdItemId = 'goDmd' | 'goSound' | 'goDebug' | 'back' | 'debugMode' | 'debugScreen' | 'screen' | 'moveX' | 'moveY' | 'width' | 'height' | 'format' | 'shown' | 'save' | 'general' | 'recenter3d' | 'intensity3d' | 'tableVolume' | 'volume' | 'musicVolume' | 'romGain' | 'pupVolume' | 'dmdScore' | OutItemId | 'rules' | 'capture' | 'framing' | 'vpx' | 'resume' | 'update';
 
 const ITEMS: readonly { id: DmdItemId; label: () => string }[] = [
   // Page principale : trois sous-menus (DMD, Son, Débogage) puis les lignes de la partie. Les lignes de chaque sous-menu
@@ -357,6 +416,7 @@ const ITEMS: readonly { id: DmdItemId; label: () => string }[] = [
   { id: 'height', label: () => t('Hauteur') },
   { id: 'format', label: () => t('Format') },
   { id: 'shown', label: () => t('DMD') },
+  { id: 'dmdScore', label: () => t('Score du DMD avec le PuP-Pack') },
   { id: 'save', label: () => t('Enregistrer pour cette table') },
   { id: 'general', label: () => t('Revenir à la position générale') },
   { id: 'recenter3d', label: () => t('Recentrer la vue 3D') },
@@ -385,7 +445,7 @@ const ITEMS: readonly { id: DmdItemId; label: () => string }[] = [
 ];
 
 /** Ligne montrée dans cette partie : « Recentrer la vue 3D » seulement quand la Vision 3D est activée. */
-const shown = (host: DmdMenuHost, id: DmdItemId): boolean => (id === 'goSound' ? SOUND_ITEMS.some((i) => shown(host, i)) : id === 'goDebug' || id === 'debugMode' || id === 'debugScreen' ? host.debug !== undefined : id === 'update' ? host.update !== undefined : outIndex(id) >= 0 ? host.outputVolumes?.[outIndex(id)] !== undefined : id === 'volume' ? host.playfieldVolume !== undefined : id === 'musicVolume' ? host.backglassVolume !== undefined : id === 'tableVolume' ? host.tableVolume !== undefined : id === 'romGain' ? host.romGain !== undefined : id === 'pupVolume' ? host.pupVolume !== undefined : id === 'rules' ? host.rules !== undefined : id === 'capture' ? host.capture !== undefined : (id !== 'recenter3d' && id !== 'intensity3d') || host.vision3d !== undefined);
+const shown = (host: DmdMenuHost, id: DmdItemId): boolean => (id === 'goSound' ? SOUND_ITEMS.some((i) => shown(host, i)) : id === 'goDebug' || id === 'debugMode' || id === 'debugScreen' ? host.debug !== undefined : id === 'update' ? host.update !== undefined : outIndex(id) >= 0 ? host.outputVolumes?.[outIndex(id)] !== undefined : id === 'volume' ? host.playfieldVolume !== undefined : id === 'musicVolume' ? host.backglassVolume !== undefined : id === 'tableVolume' ? host.tableVolume !== undefined : id === 'romGain' ? host.romGain !== undefined : id === 'pupVolume' ? host.pupVolume !== undefined : id === 'rules' ? host.rules !== undefined : id === 'dmdScore' ? host.dmdScore !== undefined : id === 'capture' ? host.capture !== undefined : (id !== 'recenter3d' && id !== 'intensity3d') || host.vision3d !== undefined);
 
 
 /** Lignes qui règlent la place du DMD (le reste : enregistrer, quitter). */
@@ -394,7 +454,7 @@ const PLACE_ITEMS: readonly DmdItemId[] = ['screen', 'moveX', 'moveY', 'width', 
 /** Pages du menu : la principale, puis un sous-menu par sujet (« Retour » ramène à la principale, sur la ligne qui l'a ouvert). */
 export type DmdMenuPage = 'main' | 'dmd' | 'sound' | 'debug';
 
-const DMD_ITEMS: readonly DmdItemId[] = [...PLACE_ITEMS, 'save', 'general'];
+const DMD_ITEMS: readonly DmdItemId[] = [...PLACE_ITEMS, 'dmdScore', 'save', 'general'];
 const SOUND_ITEMS: readonly DmdItemId[] = ['tableVolume', 'volume', 'musicVolume', 'romGain', 'pupVolume', ...OUT_IDS];
 const DEBUG_ITEMS: readonly DmdItemId[] = ['debugMode', 'debugScreen'];
 const MAIN_ITEMS: readonly DmdItemId[] = ['goDmd', 'goSound', 'goDebug', 'recenter3d', 'intensity3d', 'rules', 'capture', 'framing', 'vpx', 'resume', 'update'];
@@ -456,6 +516,8 @@ export type DmdMenuOutcome =
   | { tableVolume: number }
   | { romGain: number }
   | { pupVolume: number }
+  /** Score du DMD avec le PuP-Pack : valeur suivante (déjà dans l'hôte), à mémoriser pour la table ; le menu reste ouvert. */
+  | { dmdScore: DmdScoreMode }
   /** Volume de la sortie `index` changé (déjà dans l'hôte) : le mémoriser et l'appliquer ; le menu reste ouvert. */
   | { outputVolume: { index: number; volume: number } }
   /** « Mise à jour disponible » choisie : son écran s'ouvrira à la fin de la partie ; le menu reste ouvert. */
@@ -512,12 +574,16 @@ export function markDmdSaved(s: DmdMenuState, notice: string): void {
 export function markDmdGeneral(host: DmdMenuHost, s: DmdMenuState): void {
   if (host.general) s.spot = { ...host.general, zone: { ...host.general.zone } };
   s.saved = { ...s.spot, zone: { ...s.spot.zone } };
-  s.notice = t('Cette table suit de nouveau la position générale de la configuration « {name} ».', { name: host.configuration });
+  s.notice = host.packScore
+    ? t('Le score suit de nouveau le cadre du PuP-Pack, à la prochaine partie.')
+    : t('Cette table suit de nouveau la position générale de la configuration « {name} ».', { name: host.configuration });
 }
 
 const boundsOf = (host: DmdMenuHost, s: DmdMenuState) => host.screens[s.spot.screen]!.bounds;
 
 function itemBlocked(host: DmdMenuHost, s: DmdMenuState, id: DmdItemId): string | undefined {
+  if (id === 'general' && !host.ownPlace && host.packScore) return t('Le score suit déjà le cadre du PuP-Pack.');
+  if (id === 'screen' && host.packScore) return t('Le score est dessiné dans la fenêtre du PuP-Pack : il reste sur son écran.');
   if (id === 'general' && !host.ownPlace) return t('Cette table n’a pas de position à elle : elle suit déjà la position générale.');
   if (id === 'framing' && host.framingDirect) return undefined;
   if (id === 'vpx' || id === 'framing') return host.vpxMenuBlocked;
@@ -572,6 +638,8 @@ function valueOf(host: DmdMenuHost, s: DmdMenuState, id: DmdItemId): string {
       return s.spot.hidden ? t('masqué') : t('affiché');
     case 'intensity3d':
       return host.vision3dIntensity ?? '';
+    case 'dmdScore':
+      return host.dmdScore ? dmdScoreModeWord(host.dmdScore.mode) : '';
     case 'rules':
       return host.rules ?? '';
     case 'capture':
@@ -656,6 +724,12 @@ function open(host: DmdMenuHost, s: DmdMenuState): DmdMenuOutcome {
       return { save: true, then: 'stay' };
     case 'general':
       return 'general';
+    case 'dmdScore': {
+      const row = host.dmdScore!;
+      row.mode = nextDmdScoreMode(row.mode);
+      s.notice = row.note;
+      return { dmdScore: row.mode };
+    }
     case 'recenter3d':
       return { recenter3d: true };
     case 'intensity3d':
@@ -920,7 +994,8 @@ export function dmdMenuAction(host: DmdMenuHost, s: DmdMenuState, action: DmdMen
         zone: s.spot.zone,
         handle: action.handle,
         rect: action.rect,
-        pointer: action.pointer,
+        // Le score ne quitte pas la fenêtre du pack : sans pointeur, la zone reste sur son écran.
+        ...(!host.packScore && { pointer: action.pointer }),
         snap: s.snap && !action.free,
         others: () => [],
       });
@@ -961,13 +1036,20 @@ export function dmdMenuKeyNames(keys: DmdMenuKeys): (codes: string[]) => string 
   return (codes) => (codes.length ? (names.get(codes) ?? codes.join(' / ')) : '');
 }
 
+/** Libellé d'une ligne : en « PuP-Pack et score », c'est le score qu'on place, cache ou ramène au cadre du pack. */
+function labelOf(host: DmdMenuHost, it: (typeof ITEMS)[number]): string {
+  if (host.packScore && it.id === 'shown') return t('Score');
+  if (host.packScore && it.id === 'general') return t('Revenir au cadre du PuP-Pack');
+  return it.label();
+}
+
 /** Panneau du menu, sur l'écran du playfield. `keyLabel` : nom montré d'un groupe de touches (dmdMenuKeyNames). */
 export function dmdMenuPanel(host: DmdMenuHost, s: DmdMenuState, keyLabel: (codes: string[]) => string): DmdMenuPanel {
   const id = ITEMS[s.item]!.id;
   const line = (index: number) => {
     const it = ITEMS[index]!;
     const disabled = itemBlocked(host, s, it.id);
-    return { index, label: outIndex(it.id) >= 0 ? t('Sortie : {name}', { name: host.outputVolumes?.[outIndex(it.id)]?.label ?? '' }) : it.label(), value: valueOf(host, s, it.id), selected: index === s.item && !s.leaving, open: index === s.item && Boolean(s.mode), ...(disabled && { disabled }), ...(it.id === 'update' && !host.update?.queued && !host.update?.seen && { attention: true }) };
+    return { index, label: outIndex(it.id) >= 0 ? t('Sortie : {name}', { name: host.outputVolumes?.[outIndex(it.id)]?.label ?? '' }) : labelOf(host, it), value: valueOf(host, s, it.id), selected: index === s.item && !s.leaving, open: index === s.item && Boolean(s.mode), ...(disabled && { disabled }), ...(it.id === 'update' && !host.update?.queued && !host.update?.seen && { attention: true }) };
   };
   const indices = (ids: readonly DmdItemId[]) => ITEMS.map((it, i) => (ids.includes(it.id) ? i : -1)).filter((i) => i >= 0);
   const prev = keyLabel(host.keys.previous);
@@ -996,7 +1078,8 @@ export function dmdMenuPanel(host: DmdMenuHost, s: DmdMenuState, keyLabel: (code
   const sections: DmdMenuPanel['sections'] =
     s.page === 'dmd'
       ? [
-          { title: host.ownPlace ? t('Position du DMD · réglée pour cette table') : t('Position du DMD · position générale'), items: some(PLACE_ITEMS) },
+          { title: host.packScore ? (host.ownPlace ? t('Position du score · réglée pour cette table') : t('Position du score · cadre du PuP-Pack')) : host.ownPlace ? t('Position du DMD · réglée pour cette table') : t('Position du DMD · position générale'), items: some(PLACE_ITEMS) },
+          ...(shown(host, 'dmdScore') ? [{ title: t('PuP-Pack et score'), items: some(['dmdScore']) }] : []),
           { title: '', items: some(['save', 'general', 'back']) },
         ]
       : s.page === 'sound'
@@ -1015,7 +1098,7 @@ export function dmdMenuPanel(host: DmdMenuHost, s: DmdMenuState, keyLabel: (code
     ...(s.mode === 'choice' && { choices: choices.map((c, i) => ({ label: c.label, selected: i === s.choice })) }),
     ...(s.leaving && {
       leaving: {
-        title: t('La position du DMD a changé sans être enregistrée.'),
+        title: host.packScore ? t('La position du score a changé sans être enregistrée.') : t('La position du DMD a changé sans être enregistrée.'),
         choices: leaveLabels().map((label, i) => ({ label, selected: i === s.leaving!.choice })),
       },
     }),
@@ -1023,7 +1106,7 @@ export function dmdMenuPanel(host: DmdMenuHost, s: DmdMenuState, keyLabel: (code
     ...(s.notice && { notice: s.notice }),
     // La mise en garde sur la fenêtre du DMD et l'aide de la souris ne concernent que la page du DMD.
     ...(host.live !== true && s.page === 'dmd' && { live: host.live }),
-    mouse: s.page === 'dmd' ? t('Souris : tire le DMD pour le déplacer, jusque sur un autre écran ; tire un coin pour le redimensionner ; Alt maintenu : sans aimantation.') : '',
+    mouse: s.page !== 'dmd' ? '' : host.packScore ? t('Souris : tire le cadre pour déplacer le score, un coin pour le redimensionner ; Alt maintenu : sans aimantation.') : t('Souris : tire le DMD pour le déplacer, jusque sur un autre écran ; tire un coin pour le redimensionner ; Alt maintenu : sans aimantation.'),
   };
 }
 
