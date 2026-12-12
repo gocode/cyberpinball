@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.64 · 2026-12-12
+
+- Console d'administration : les statistiques peuvent grouper les préversions par version mineure (0.2.7-essai.60 et la finale 0.2.7 en une ligne), et la lecture au survol des courbes est corrigée.
+
 ### 0.2.7-essai.63 · 2026-12-12
 
 - Un PuP-Pack qui dessine tout le FullDMD (vidéo pleine, rectangle noir en bas pour le score) ne cache plus le score de la table : le pack occupe toute la zone du DMD et le score est dessiné par-dessus, dans son rectangle (la place du score que tu as réglée pour la table, sinon le cadre trouvé dans l'image du pack, sinon une bande 4:1 centrée). Il faut le plugin CyberPinballDmd de cette version ; avec un ancien plugin, rien ne change.
