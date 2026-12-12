@@ -22,6 +22,7 @@ import {
   blockEdgeTranslate,
   withoutTranslatePrefs,
   appIconDue,
+  APP_CATALOG,
   DEFAULT_APPS,
   appIdFor,
   appMobile,
@@ -265,6 +266,46 @@ test('la grille : tuiles au fronton, fiche, commandes, une action par applicatio
   assert.deepEqual(g.actions.slice(-2).map((a: any) => a.key), ['add', 'back']);
   assert.equal(g.actions.length, g.apps.tiles.length + 2);
   assert.ok(g.keysUp, 'la grille reçoit le relâché de Start');
+});
+
+test('plus de huit cases : la grille se range par pages, jamais une troisième rangée', () => {
+  const apps = Array.from({ length: 10 }, (_, i) => ({ id: `site-${i}`, name: `Site ${i}`, url: `https://site${i}.example.com/`, screen: 'backglass' as const, color: '#18bcf2', added: `2026-11-${10 + i}T10:00:00.000Z` }));
+  const full = makeMenu({ apps: apps.slice(0, 7) }).top();
+  assert.equal(full.apps.pager, undefined, 'sept applications et Ajouter : une seule page');
+  assert.ok(full.apps.add);
+  const m = makeMenu({ apps });
+  const names = m.top().actions.map((a: any) => a.key);
+  assert.deepEqual(m.top().apps.pager, { count: 2, at: 0, next: names.indexOf('page') });
+  const seen: string[] = [];
+  for (let i = 0; i < 11; i++) {
+    const v = m.top().apps;
+    const cells = v.tiles.length + (v.add ? 1 : 0);
+    assert.ok(cells <= 8, 'deux rangées de quatre au plus');
+    assert.ok(v.current < cells, 'le choix est toujours sur la page montrée');
+    const cell = v.tiles[v.current] ?? v.add;
+    assert.equal(cell.action, i, 'la case choisie ouvre la bonne application');
+    seen.push(cell.id ?? 'add');
+    m.top().keys(key('keyDown', 'ArrowRight'));
+  }
+  assert.equal(new Set(seen).size, 11, 'toutes les cases sont atteintes aux flippers');
+  assert.equal(m.top().apps.pager.at, 0, 'après Ajouter, la première page revient');
+  const next = () => m.top().actions.find((a: any) => a.key === 'page').run();
+  next();
+  assert.equal(m.top().apps.pager.at, 1, 'un clic sur les points passe à la page suivante');
+  next();
+  assert.equal(m.top().apps.pager.at, 0);
+});
+
+test('une suggestion du catalogue s’ajoute sur son écran conseillé', () => {
+  const ids = APP_CATALOG.flatMap((theme) => theme.apps.map((a) => a.id));
+  assert.equal(new Set([...ids, ...DEFAULT_APPS.map((a) => a.id)]).size, ids.length + DEFAULT_APPS.length, 'une identité par suggestion');
+  for (const [id, screen] of [['vp-spreadsheet', 'playfield'], ['dof-config-tool', 'playfield'], ['wovp', 'backglass']] as const) {
+    const m = makeMenu();
+    m.top().actions.find((a: any) => a.key === 'add').run();
+    m.top().actions.find((a: any) => a.key === `cat:${id}`).run();
+    const tile = m.top().apps.tiles.find((x: any) => x.id === id);
+    assert.equal(tile?.whereIcon, screen === 'playfield' ? 'playfield' : 'monitor', id);
+  }
 });
 
 test('Start relâché ouvre l’application choisie sur son écran, Exit tenu la ferme et la grille revient', async () => {

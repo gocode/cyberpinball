@@ -116,6 +116,19 @@ export const DEFAULT_APPS: readonly CatalogApp[] = [
 
 /** Suggestions de l'écran d'ajout, par thème. */
 export const APP_CATALOG: readonly CatalogTheme[] = [
+  // Demandé par un joueur (12/12/2026). VP Spreadsheet répond 404 à un simple relevé, mais s'affiche
+  // dans un navigateur : c'est bien son adresse.
+  {
+    id: 'pinball',
+    get title() {
+      return t('Flipper virtuel');
+    },
+    apps: [
+      app('vp-spreadsheet', 'VP Spreadsheet', 'https://virtualpinballspreadsheet.github.io/', '#8be23a', () => t('Répertoire des tables'), { screen: 'playfield' }),
+      app('dof-config-tool', 'DOF Config Tool', 'https://configtool.vpuniverse.com/', '#9333ea', () => t('Configuration des LED et des toys'), { screen: 'playfield' }),
+      app('wovp', 'WoVP', 'https://worldofvirtualpinball.com/', '#2fb8e6', () => t('Défis et classements')),
+    ],
+  },
   {
     id: 'video',
     get title() {

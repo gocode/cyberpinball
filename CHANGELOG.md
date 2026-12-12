@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.76 · 2026-12-12
+
+- Applications : au bureau et sur un playfield en paysage, la grille ne passe plus par-dessus les commandes ; le QR du téléphone, inutile avec une souris et un clavier, n'y est plus affiché. Au-delà de huit cases, elle se range par pages : les flippers passent de l'une à l'autre, un clic sur les points aussi.
+- Applications : un thème "Flipper virtuel" sous "Ajouter" propose VP Spreadsheet (le répertoire des tables), DOF Config Tool et World of Virtual Pinball (WoVP).
+- Applications, en anglais : une application ouverte n'est plus annoncée "Downloading".
+
 ### 0.2.7-essai.75 · 2026-12-12
 
 - DOFLinx s'installe depuis Cyber Pinball, pour que les LED, les solénoïdes et les moteurs de la borne servent aussi avec Pinball FX, Pinball FX Midnight et Pinball FX3 : Menu système > Ma borne > DMD et LED > "LED et retours (DOF)" > "DOFLinx : LED et retours de Pinball FX…", ou depuis l'écran des tables de ces jeux. Il est pris chez ses auteurs (environ 51 Mo, vérifiés par empreinte) et réglé tout seul avec la configuration de "LED et retours (DOF)", relue avant chaque partie. L'entrée apparaît si la borne a un contrôleur reconnu ou une configuration DOF.

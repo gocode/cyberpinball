@@ -81,10 +81,14 @@ export interface AppsView {
   online: { on: boolean; text: string };
   /** La grille va au fronton ; sans fronton, au playfield à la place de la fiche. */
   fronton: boolean;
+  /** Les tuiles de la page montrée (APPS_PER_PAGE cases, « Ajouter » comprise). */
   tiles: AppTileView[];
-  add: { label: string; detail: string; action: number };
-  /** Rang choisi : une tuile, ou tiles.length pour « Ajouter ». */
+  /** La case « Ajouter », sur la dernière page seulement. */
+  add?: { label: string; detail: string; action: number };
+  /** Rang choisi sur la page : une tuile, ou tiles.length pour « Ajouter ». */
   current: number;
+  /** Plusieurs pages ; `next` : rang de l'action « Page suivante » (souris). */
+  pager?: { count: number; at: number; next: number };
   banner?: string;
   count: string;
   fiche?: AppFace & { pager: { count: number; at: number }; facts: { icon: IconName; label: string; value: string }[] };
@@ -167,6 +171,11 @@ export interface ApplicationsMenu {
 
 const ADD = 'add';
 const IN_GRID = 4;
+/**
+ * Cases d'une page de la grille (comme GAMES_PER_PAGE des Jeux) : la place de deux rangées de quatre. Sans
+ * pages, une troisième rangée passait par-dessus les commandes et le QR (rapport d'un joueur, 12/12/2026).
+ */
+export const APPS_PER_PAGE = 8;
 
 export function createApplicationsMenu(host: ApplicationsMenuHost): ApplicationsMenu {
   const now = () => host.now?.() ?? new Date();
@@ -229,15 +238,20 @@ export function createApplicationsMenu(host: ApplicationsMenuHost): Applications
     const tiles: AppTileView[] = list.map((a, i) => ({ ...face(a), ...whereOf(a), ...(!online && !isLocalApp(a) ? { off: t('Hors ligne') } : {}), ...(isLocalApp(a) ? { local: true as const } : {}), action: i }));
     const current = Math.min(at, tiles.length);
     const chosen = list[current];
+    const pages = Math.ceil((tiles.length + 1) / APPS_PER_PAGE);
+    const page = Math.floor(current / APPS_PER_PAGE);
+    const first = page * APPS_PER_PAGE;
     const k = (key: string, text: string) => ({ key, text });
     const v: AppsView = {
       mode,
       heading: t('Applications'),
       online: { on: online, text: online ? t('En ligne') : t('Hors ligne') },
       fronton: host.fronton(),
-      tiles,
-      add: { label: t('Ajouter'), detail: t('Catalogue ou adresse'), action: tiles.length },
-      current,
+      tiles: tiles.slice(first, first + APPS_PER_PAGE),
+      ...(page === pages - 1 ? { add: { label: t('Ajouter'), detail: t('Catalogue ou adresse'), action: tiles.length } } : {}),
+      current: current - first,
+      // Les actions de la grille (gridBuilt) : une par application, Ajouter, Retour, puis Page suivante.
+      ...(pages > 1 ? { pager: { count: pages, at: page, next: tiles.length + 2 } } : {}),
       ...(online ? {} : { banner: t('Pas de connexion Internet. Les applications du réseau local restent disponibles.') }),
       count: host.fronton() ? t('{n} applications · choix sur le fronton', { n: tiles.length }) : t('{n} applications', { n: tiles.length }),
       commands: chosen
@@ -287,6 +301,14 @@ export function createApplicationsMenu(host: ApplicationsMenuHost): Applications
     at = (Math.min(at, n - 1) + dir + n) % n;
   }
 
+  /** Page suivante, au clic sur les points : la première case de la page (après la dernière, la première). */
+  function nextPage(): void {
+    const total = apps().length + 1;
+    const next = (Math.floor(Math.min(at, total - 1) / APPS_PER_PAGE) + 1) * APPS_PER_PAGE;
+    at = next < total ? next : 0;
+    host.library.changed();
+  }
+
   function activate(index: number): void {
     const list = apps();
     at = Math.min(index, list.length);
@@ -315,6 +337,7 @@ export function createApplicationsMenu(host: ApplicationsMenuHost): Applications
         ...list.map((a, i) => ({ label: t('Ouvrir {name}', { name: a.name }), key: `app:${a.id}`, run: () => activate(i) })),
         { label: t('Ajouter une application'), icon: 'plus' as const, key: ADD, run: () => activate(list.length) },
         { label: t('Retour à la roue'), icon: 'back' as const, key: 'back', run: () => back() },
+        ...(v.pager ? [{ label: t('Page suivante'), key: 'page', run: nextPage }] : []),
       ],
       keysUp: true,
       keys: (input) => {
@@ -513,7 +536,7 @@ export function createApplicationsMenu(host: ApplicationsMenuHost): Applications
   }
 
   function addFromCatalog(app: CatalogApp, url = app.url): void {
-    const r = addApplication(store, { id: app.id, name: app.name, url, color: app.color }, now().toISOString());
+    const r = addApplication(store, { id: app.id, name: app.name, url, color: app.color, ...(app.screen ? { screen: app.screen } : {}) }, now().toISOString());
     if (!r.ok) return host.library.openNotice(t('Ajouter une application'), [r.reason], showGrid);
     save(r.store);
     at = apps().findIndex((a) => a.id === r.app.id);

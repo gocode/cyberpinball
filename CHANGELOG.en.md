@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.76 · 2026-12-12
+
+- Applications: on a desktop and on a landscape playfield, the grid no longer covers the controls; the phone QR code, of no use with a mouse and keyboard, is no longer shown there. Beyond eight tiles it is split into pages: the flippers move from one to the next, and so does a click on the dots.
+- Applications: a "Virtual pinball" theme under "Add" offers VP Spreadsheet (the table directory), DOF Config Tool and World of Virtual Pinball (WoVP).
+- Applications, in English: an open application is no longer announced as "Downloading".
+
 ### 0.2.7-essai.75 · 2026-12-12
 
 - DOFLinx can be installed from Cyber Pinball, so the cabinet's LEDs, solenoids and motors also work with Pinball FX, Pinball FX Midnight and Pinball FX3: System menu > My cabinet > DMD and LEDs > "LED and feedback (DOF)" > "DOFLinx: LEDs and feedback for Pinball FX…", or from these games' tables screen. It's taken from its authors (about 51 MB, checked by hash) and set up on its own with the configuration from "LED and feedback (DOF)", read again before each game. The entry shows up if the cabinet has a recognized controller or a DOF configuration.
