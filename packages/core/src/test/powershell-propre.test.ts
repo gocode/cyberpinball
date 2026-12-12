@@ -11,11 +11,13 @@
 // l'histoire, ne comptent pas.
 
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { POWERSHELL_POLICY, powershellFileArgs, powershellFileText, writeTempPowershellScript } from '../powershell';
+import { DEDICATED_PROBE_SCRIPT } from '../dedicated';
+import { POWERSHELL_POLICY, powershellExe, powershellFileArgs, powershellFileText, UAC_REFUSED_TEST, writeTempPowershellScript } from '../powershell';
 import { REPO_ROOT } from './i18n-scan';
 
 /** Les gestes interdits, et pourquoi. */
@@ -102,4 +104,69 @@ test('un script PowerShell passe par un fichier lisible : BOM, CRLF, RemoteSigne
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// ---------------------------------------------------------------------------
+// Rien de ce que Windows traduit n'est comparé à un mot. Le 12/12/2026, un joueur sous Windows en français ne
+// pouvait pas remplacer son bureau : ObjectClass y vaut « Utilisateur », et le relevé cherchait « User ».
+
+/** Comparaisons à un mot que Windows traduit : la classe d'un compte, le message d'une erreur. */
+const TRANSLATED: { pattern: RegExp; why: string }[] = [
+  { pattern: /ObjectClass\s+-i?c?(eq|ne|like|match|in)\s+['"(@]/i, why: 'ObjectClass est traduit par Windows : reconnaître le compte à son SID (DEDICATED_PROBE_SCRIPT)' },
+  { pattern: /Exception\.Message\s+-i?c?(not)?(eq|ne|like|match)\b/i, why: 'message traduit par Windows : comparer au message du code d’erreur (UAC_REFUSED_TEST)' },
+];
+
+test('le code livré ne compare jamais un mot que Windows traduit', () => {
+  const found: string[] = [];
+  for (const { dir, ext } of SHIPPED) {
+    for (const file of filesIn(path.join(REPO_ROOT, dir), ext)) {
+      withoutComments(fs.readFileSync(file, 'utf8'), /\.ns[ih]$/.test(file))
+        .split('\n')
+        .forEach((line, i) => {
+          for (const { pattern, why } of TRANSLATED) if (pattern.test(line)) found.push(path.relative(REPO_ROOT, file) + ':' + (i + 1) + ' : ' + why);
+        });
+    }
+  }
+  assert.deepEqual(found, []);
+  for (const line of ["$_.ObjectClass -eq 'User'", "$_.Exception.Message -match 'cancel|annul'"]) assert.ok(TRANSLATED.some(({ pattern }) => pattern.test(line)), line);
+  assert.ok(!TRANSLATED.some(({ pattern }) => pattern.test('$_.ObjectClass -eq $userClass')), 'la classe relevée sur ce Windows est permise');
+});
+
+const powershell = (script: string) => execFileSync(powershellExe(), ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', windowsHide: true }).trim();
+
+/** Le relevé réel, sur des comptes inventés : les deux commandes de Windows sont remplacées, rien n'est lu du poste. */
+function otherAdmins(userClass: string, groupClass: string, others: string): unknown {
+  const fake = [
+    'function Member($name, $sid, $class) { [pscustomobject]@{ Name = $name; SID = $sid; ObjectClass = $class } }',
+    'function Get-LocalGroupMember { [CmdletBinding()] param($SID)',
+    "  Member 'PC\\Integre' 'S-1-5-21-1-2-3-500' '" + userClass + "'",
+    "  Member 'PC\\Borne' ([System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value) '" + userClass + "'",
+    "  Member 'DOMAINE\\Admins' 'S-1-5-21-7-8-9-512' '" + groupClass + "'",
+    others,
+    '}',
+    'function Get-LocalUser { [CmdletBinding()] param($SID)',
+    "  if ($SID -eq 'S-1-5-21-1-2-3-500' -or $SID -eq 'S-1-5-21-1-2-3-1003') { [pscustomobject]@{ Enabled = $false } }",
+    "  elseif ($SID -like 'S-1-5-21-1-2-3-*') { [pscustomobject]@{ Enabled = $true } }",
+    '}',
+  ].join('\n');
+  return (JSON.parse(powershell(fake + '\n' + DEDICATED_PROBE_SCRIPT)) as { otherAdmins?: unknown }).otherAdmins;
+}
+
+test('borne dédiée : l’administrateur de secours est reconnu quelle que soit la langue de Windows', { skip: process.platform !== 'win32' }, () => {
+  for (const [user, group] of [['User', 'Group'], ['Utilisateur', 'Groupe'], ['Benutzer', 'Gruppe']] as const) {
+    const others = [
+      "  Member 'PC\\maintenance' 'S-1-5-21-1-2-3-1002' '" + user + "'",
+      "  Member 'PC\\eteint' 'S-1-5-21-1-2-3-1003' '" + user + "'",
+      "  Member 'DOMAINE\\technicien' 'S-1-5-21-7-8-9-1100' '" + user + "'",
+    ].join('\n');
+    assert.deepEqual(otherAdmins(user, group, others), ['maintenance', 'technicien'], user + ' : ni compte désactivé, ni groupe');
+    assert.deepEqual(otherAdmins(user, group, ''), [], user + ' : aucun autre administrateur');
+  }
+  assert.equal(otherAdmins('User', 'Group', "  throw 'illisible'"), undefined, 'liste illisible : à vérifier, pas bloquant');
+});
+
+test('autorisation de Windows refusée : reconnue par son code, pas par un mot', { skip: process.platform !== 'win32' }, () => {
+  const check = (code: number) => powershell('try { throw (New-Object InvalidOperationException ("Essai : " + ([ComponentModel.Win32Exception]' + code + ').Message)) } catch { ' + UAC_REFUSED_TEST + ' }');
+  assert.equal(check(1223), 'True');
+  assert.equal(check(2), 'False', 'fichier introuvable : une erreur, pas un refus');
 });

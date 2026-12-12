@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.79 · 2026-12-12
+
+- Borne dédiée : sur un Windows en français (et dans toute autre langue que l'anglais), ton deuxième compte administrateur est maintenant reconnu. "Remplacer le bureau pour ce compte" restait bloqué, avec "Aucun autre compte administrateur", même quand ce compte existait.
+- Si tu refuses une autorisation de Windows, Cyber Pinball le comprend quelle que soit la langue de Windows, au lieu d'afficher parfois une erreur.
+
 ### 0.2.7-essai.78 · 2026-12-12
 
 - UnSpike (essai) : la nouveauté, le bouton de la fiche et le parcours parlent maintenant d'UnSpike et de SPIKE 2 ("Jouer avec UnSpike (SPIKE 2)").

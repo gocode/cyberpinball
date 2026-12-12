@@ -11,6 +11,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {
+  DEDICATED_PROBE_SCRIPT,
   dedicatedDir,
   elevatedScript,
   freshWindows,
@@ -30,7 +31,7 @@ import {
 } from '@cyberpinball/core';
 import { listWindows } from '@cyberpinball/win-displays';
 import { OFFSCREEN } from './offscreen';
-import { ELEVATION_WAIT_MS, elevationNoAnswer, POWERSHELL_POLICY } from '@cyberpinball/core';
+import { ELEVATION_WAIT_MS, elevationNoAnswer, POWERSHELL_POLICY, UAC_REFUSED_TEST } from '@cyberpinball/core';
 
 /** Ce que l'écran lit de Windows, sans élévation. */
 export interface DedicatedProbe {
@@ -86,19 +87,6 @@ const POWERSHELL = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32'
 /** Code de Start-Process quand l'utilisateur refuse l'élévation (ERROR_CANCELLED). */
 const CANCELLED = 1223;
 
-/** Lecture sans élévation : le compte, l'édition de Windows, les comptes administrateurs actifs. */
-const PROBE = String.raw`# i18n-ignore : script PowerShell
-$ErrorActionPreference = 'SilentlyContinue'
-$id = [System.Security.Principal.WindowsIdentity]::GetCurrent()
-$cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
-$out = [ordered]@{ user = ($id.Name -split '\\')[-1]; sid = $id.User.Value; editionId = "$($cv.EditionID)"; build = [int]$cv.CurrentBuildNumber }
-try {
-  $members = @(Get-LocalGroupMember -SID 'S-1-5-32-544' -ErrorAction Stop | Where-Object { $_.ObjectClass -eq 'User' -and "$($_.SID)" -ne $id.User.Value })
-  $out.otherAdmins = @($members | Where-Object { $u = Get-LocalUser -SID $_.SID -ErrorAction SilentlyContinue; -not $u -or $u.Enabled } | ForEach-Object { ($_.Name -split '\\')[-1] })
-} catch {}
-$out | ConvertTo-Json -Compress
-`;
-
 /** `timeoutMs` : une demande de Windows (UAC) sans réponse n'est plus attendue au-delà (front-policy.ts). */
 function powershell(args: string[], timeoutMs?: number): Promise<{ status: number | null; stdout: string; stderr: string }> {
   return new Promise((resolve) => {
@@ -125,7 +113,7 @@ function powershell(args: string[], timeoutMs?: number): Promise<{ status: numbe
 function runScriptFile(script: string, elevate: boolean): Promise<{ status: number | null; stdout: string; stderr: string }> {
   if (!elevate) return powershell(['-File', script]);
   const quoted = script.replace(/'/g, "''");
-  const elevated = `try { $p = Start-Process -FilePath '${POWERSHELL}' -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList @('-NoProfile', '-ExecutionPolicy', '${POWERSHELL_POLICY}', '-File', '"${quoted}"'); exit $p.ExitCode } catch { [Console]::Error.WriteLine($_.Exception.Message); if ($_.Exception.Message -match 'cancel|annul') { exit ${CANCELLED} } else { exit 1 } }`;
+  const elevated = `try { $p = Start-Process -FilePath '${POWERSHELL}' -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList @('-NoProfile', '-ExecutionPolicy', '${POWERSHELL_POLICY}', '-File', '"${quoted}"'); exit $p.ExitCode } catch { [Console]::Error.WriteLine($_.Exception.Message); if (${UAC_REFUSED_TEST}) { exit ${CANCELLED} } else { exit 1 } }`;
   return powershell(['-Command', elevated], ELEVATION_WAIT_MS);
 }
 
@@ -133,7 +121,7 @@ function realSystem(dataDir: string): DedicatedSystem {
   return {
     simulated: false,
     async probe() {
-      const r = await powershell(['-Command', PROBE]);
+      const r = await powershell(['-Command', DEDICATED_PROBE_SCRIPT]);
       const probe = JSON.parse(r.stdout.trim() || '{}') as Partial<DedicatedProbe> & { otherAdmins?: string[] | string };
       if (!probe.sid) throw new Error(r.stderr.trim() || 'compte illisible'); // i18n-ignore : message de Windows, sinon raison technique
       const others = probe.otherAdmins;

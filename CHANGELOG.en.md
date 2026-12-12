@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.79 · 2026-12-12
+
+- Dedicated cabinet: on a Windows in any language other than English, your second administrator account is now recognized. "Replace the desktop for this account" stayed blocked, as if there were no other administrator account, even when there was one.
+- If you decline a Windows permission request, Cyber Pinball now understands it whatever the Windows language, instead of sometimes showing an error.
+
 ### 0.2.7-essai.78 · 2026-12-12
 
 - UnSpike (trial): the What's new entry, the table sheet button and the steps now name UnSpike and SPIKE 2 ("Play with UnSpike (SPIKE 2)").
