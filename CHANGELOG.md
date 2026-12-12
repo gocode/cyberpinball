@@ -15,6 +15,17 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.65 · 2026-12-12
+
+- Chacun son profil sur la borne : à plusieurs, chaque joueur garde ses scores, ses favoris et son niveau. Ajoute un adulte ou un enfant dans Menu système > Communauté > Profils de la borne, et "Qui joue ?" s'affiche au démarrage.
+- Rien à refaire après la mise à jour : tes réglages, tes scores, ton niveau, tes favoris, ton compte en ligne, tes amis et ton contrôle parental sont déjà dans le profil principal. Tant que tu n'ajoutes personne, pas de "Qui joue ?", et ta carte de joueur comme tes scores restent ceux d'avant.
+- Pour changer de joueur : la carte en haut de l'écran, "Changer de profil" en tête de Communauté, ou "Changer de joueur" dans "Quitter ou éteindre". Le tableau des scores montre alors "La famille", les joueurs de la borne entre eux.
+- Un profil adulte peut avoir son code PIN. Pour un profil Enfant, tu choisis les tables, le réseau et le reste ; il n'a pas de PIN et n'ouvre pas les réglages de la borne.
+- Un profil ajouté peut avoir sa propre identité en ligne : ses amis, ses messages, son niveau et ses classements, à part des tiens. Il prend le nom et le portrait du profil. Tant que tu ne le mets pas en ligne, il ne se connecte à rien. Un seul profil de la borne est en ligne à la fois.
+- Le profil principal garde la main : lui seul crée un profil, en supprime un ou change son type. Il décide si un profil peut se mettre en ligne, changer de nom et de portrait, ou choisir son PIN. S'il le permet, les autres peuvent ajouter un profil, toujours de type Enfant.
+- "Mode invité" a changé de place : Menu système > Communauté > Profils de la borne. On en sort maintenant aussi par "Qui joue ?", en choisissant un profil ; si un code PIN protège la borne, il est demandé pour reprendre le profil principal.
+- Un code PIN refusé dit toujours pourquoi : code faux, trop d'essais (avec les secondes qui restent) ou vérification déjà en cours.
+
 ### 0.2.7-essai.64 · 2026-12-12
 
 - Console d'administration : les statistiques peuvent grouper les préversions par version mineure (0.2.7-essai.60 et la finale 0.2.7 en une ligne), et la lecture au survol des courbes est corrigée.

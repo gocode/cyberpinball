@@ -5,7 +5,8 @@
 // second profil n'est créé. Un profil ajouté vit sous <données>\profils\<id>\, avec la même
 // arborescence. Ce qui est à la borne (data-files.ts, portée « machine ») ne bouge jamais.
 //
-// Tant que l'interrupteur CYBERPINBALL_PROFILS n'est pas mis, il n'y a que le profil principal.
+// Les profils sont allumés pour tous. CYBERPINBALL_PROFILS=0 les éteint (essais, secours) : il n'y a alors que le
+// profil principal, et les dossiers des autres restent en place, sans être lus.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -66,9 +67,9 @@ export const PROFILES_FILE = 'profils.json';
 export const PROFILES_DIR = 'profils';
 export const PROFILES_ENV = 'CYBERPINBALL_PROFILS';
 
-/** L'interrupteur caché : éteint, un seul profil et aucun changement possible. */
+/** Allumés, sauf CYBERPINBALL_PROFILS=0 : un seul profil, le principal, et aucun changement possible. */
 export function profilesEnabled(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
-  return env[PROFILES_ENV] === '1';
+  return env[PROFILES_ENV]?.trim() !== '0';
 }
 
 const BOM = new RegExp(`^${String.fromCharCode(0xfeff)}`);

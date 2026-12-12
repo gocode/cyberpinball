@@ -72,6 +72,9 @@ function refusalText(reason: Refusal): string {
 /** Pourquoi une entrée est grisée pour qui n'est pas le profil principal. */
 const reservedText = (): string => t('Réservé au profil principal');
 const notAllowedText = (): string => t('Le profil principal ne l’a pas autorisé');
+/** Une icône par autorisation : l'état (Oui ou Non) se lit en dessous, et deux entrées d'un menu n'ont jamais la même icône. */
+const PERMIT_ICONS = { enLigne: 'network', identite: 'frame', pin: 'unlock' } as const;
+
 const greyAction = (a: Action, detail: string): Action => ({ label: a.label, detail, icon: a.icon, tone: 'quiet', run: () => undefined, ...(a.key ? { key: a.key } : {}) });
 
 /** Les entrées de l'écran « Modifier » et ce qu'elles écrivent : la règle du pont (mayWriteProfile) décide seule de ce qui est grisé. */
@@ -172,7 +175,7 @@ export function createProfileAdminMenu(host: ProfileAdminHost) {
       {
         label: t('Création de profils par les autres'),
         detail: view.othersMayCreate ? t('Oui : un profil Enfant, sans le profil principal') : t('Non : le PIN du profil principal est demandé'),
-        icon: 'account',
+        icon: 'friend-add',
         key: 'others-create',
         run: () => void call('creation', !view.othersMayCreate).then(() => openHome()),
       },
@@ -262,19 +265,19 @@ export function createProfileAdminMenu(host: ProfileAdminHost) {
       main
         ? { label: t('Type'), detail: t('Principal : ce profil le reste'), icon: 'account', tone: 'quiet', run: () => undefined }
         : { label: t('Type'), detail: profileTypeLabel(p), icon: 'account', run: () => void apply('type', [id, p.type === 'enfant' ? 'adulte' : 'enfant'], p.type === 'enfant' ? t('Profil Adulte.') : t('Profil Enfant : sans PIN.'), here) },
-      ...(p.type === 'enfant' && !main ? [{ label: t('Restrictions'), detail: t('Tables permises, réseau, Juke-box, applications'), icon: 'lock' as const, run: () => host.restrictions(id, profileName(p), here) }] : []),
+      ...(p.type === 'enfant' && !main ? [{ label: t('Restrictions'), detail: t('Tables permises, réseau, Juke-box, applications'), icon: 'sliders' as const, run: () => host.restrictions(id, profileName(p), here) }] : []),
       main
         ? { label: t('PIN'), detail: p.hasPin ? t('Le PIN du profil principal : choisi') : t('Le PIN du profil principal : à choisir'), icon: 'lock', run: () => host.parental() }
         : p.type === 'enfant'
         ? { label: t('PIN'), detail: t('Indisponible : jamais pour un profil Enfant'), icon: 'lock', tone: 'quiet', run: () => undefined }
         : { label: t('PIN'), detail: p.hasPin ? t('Choisi') : t('Facultatif'), icon: 'lock', run: () => pinScreen(id, here) },
       main
-        ? { label: t('Identité en ligne'), detail: t('Celle de la borne : le profil principal la garde'), icon: 'account', tone: 'quiet', run: () => undefined }
+        ? { label: t('Identité en ligne'), detail: t('Celle de la borne : le profil principal la garde'), icon: 'globe', tone: 'quiet', run: () => undefined }
         : p.online
-        ? { label: t('Mettre hors ligne'), detail: t('En ligne : sa clé, ses amis et son niveau sont à lui. Rien ne s’efface'), icon: 'account', key: 'offline', run: () => confirmOffline(id) }
+        ? { label: t('Mettre hors ligne'), detail: t('En ligne : sa clé, ses amis et son niveau sont à lui. Rien ne s’efface'), icon: 'globe', key: 'offline', run: () => confirmOffline(id) }
         : p.identity
-        ? { label: t('Remettre en ligne'), detail: t('Hors ligne : sa clé, ses amis et son niveau sont gardés'), icon: 'account', key: 'online', run: () => void apply('online', [id], t('Profil de nouveau en ligne : il retrouve son identité.'), () => openEdit(id)) }
-        : { label: t('Mettre en ligne'), detail: t('Hors ligne : ne se connecte à rien. Une identité à lui, niveau 0'), icon: 'account', key: 'online', run: () => confirmOnline(id) },
+        ? { label: t('Remettre en ligne'), detail: t('Hors ligne : sa clé, ses amis et son niveau sont gardés'), icon: 'globe', key: 'online', run: () => void apply('online', [id], t('Profil de nouveau en ligne : il retrouve son identité.'), () => openEdit(id)) }
+        : { label: t('Mettre en ligne'), detail: t('Hors ligne : ne se connecte à rien. Une identité à lui, niveau 0'), icon: 'globe', key: 'online', run: () => confirmOnline(id) },
       main
         ? { label: t('Supprimer ce profil'), detail: t('Indisponible : le profil principal ne se supprime pas'), icon: 'trash', tone: 'quiet', run: () => undefined }
         : active
@@ -294,7 +297,7 @@ export function createProfileAdminMenu(host: ProfileAdminHost) {
     const permit = (key: 'enLigne' | 'identite' | 'pin', label: string): Action => ({
       label,
       detail: p.permits[key] ? t('Oui') : t('Non'),
-      icon: p.permits[key] ? 'check' : 'lock',
+      icon: PERMIT_ICONS[key],
       run: () => void apply('permit', [id, key, !p.permits[key]], p.permits[key] ? t('Retiré.') : t('Autorisé.'), here),
     });
     const shown: Action[] = host.isMain()
@@ -306,7 +309,7 @@ export function createProfileAdminMenu(host: ProfileAdminHost) {
             permit('identite', t('Peut changer son nom et son portrait')),
             // Un Enfant n'a jamais de PIN : régler un Oui n'aurait aucun effet.
             p.type === 'enfant'
-              ? { label: t('Peut choisir son propre PIN'), detail: t('Jamais pour un profil Enfant'), icon: 'lock' as const, tone: 'quiet' as const, run: () => undefined }
+              ? { label: t('Peut choisir son propre PIN'), detail: t('Jamais pour un profil Enfant'), icon: PERMIT_ICONS.pin, tone: 'quiet' as const, run: () => undefined }
               : permit('pin', t('Peut choisir son propre PIN')),
             ...actions.slice(-1),
           ]

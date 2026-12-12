@@ -192,4 +192,11 @@ export const localprofiles: Readonly<Record<string, string>> = {
   'Oui : un profil Enfant, sans le profil principal': 'Yes: a Child profile, without the main profile',
   'Non : le PIN du profil principal est demandé': 'No: the main profile’s PIN is required',
   'Enfant : seul le profil principal choisit un autre type': 'Child: only the main profile can pick another type',
+  // L’annonce dans les Nouveautés (news.ts).
+  'Chacun son profil sur la borne': 'A profile for everyone on the cabinet',
+  'À plusieurs sur la même borne : chacun garde ses scores, ses favoris et son niveau.': 'Several players on one cabinet: each keeps their own scores, favourites and level.',
+  'Tout ce que tu as déjà (scores, niveau, favoris, compte en ligne, amis) est dans le profil principal : rien à refaire. Seul à jouer, tu retrouves ta borne comme avant.': 'Everything you already have (scores, level, favourites, online account, friends) is in the main profile: nothing to redo. If you play alone, your cabinet works as before.',
+  'Ajoute un adulte ou un enfant : « Qui joue ? » s’affiche alors au démarrage, et le tableau des scores montre « La famille ». Un adulte peut avoir son code PIN ; pour un enfant, tu choisis les tables.': 'Add an adult or a child: “Who’s playing?” then shows at startup, and the scoreboard shows “The family”. An adult can have a PIN; for a child, you choose the tables.',
+  'Un profil ajouté peut aussi avoir sa propre identité en ligne.': 'An added profile can also have its own online identity.',
+  'Menu système › Communauté › Profils de la borne': 'System menu › Community › Cabinet profiles',
 };

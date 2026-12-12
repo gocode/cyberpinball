@@ -13,7 +13,7 @@ import { frontendSource, librarySource } from './frontend-source';
 import { REPO_ROOT } from './i18n-scan';
 
 /** Ce qui reste de la Communauté en jeu local : l'interrupteur, et ce qui est à soi. */
-const MINE: readonly SystemItemId[] = ['local-play', 'player-name', 'avatar', 'country', 'account', 'account-delete'];
+const MINE: readonly SystemItemId[] = ['local-play', 'player-name', 'avatar', 'country', 'account', 'account-delete', 'switch-profile', 'profils-borne', 'profil-pin'];
 
 test('jouer en local : toute la rubrique Communauté part, sauf l’interrupteur, placé en dernier, et ce qui est à soi', () => {
   // L'accueil du médaillon est la rubrique Communauté (20/11/2026) : toutes ses entrées, à toute profondeur.

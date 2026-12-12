@@ -24,6 +24,7 @@ import {
   SYSTEM_ITEM_IDS,
   SYSTEM_ITEMS,
   SYSTEM_ROOT_ENTRIES,
+  systemHostOf,
   toRemoteEntry,
   type RemoteMenuNode,
   type SystemItemId,
@@ -55,7 +56,8 @@ test('accès direct : l’arbre du téléphone reprend celui du menu système, d
   };
   walk(tree);
   const all = new Set(ids(tree));
-  for (const id of [...SYSTEM_ITEM_IDS, ...SYSTEM_GROUP_IDS]) assert.ok(all.has(id), `${id} absent de l’arbre du téléphone`);
+  // « Mode invité » s'ouvre depuis « Profils de la borne », comme à la borne.
+  for (const id of [...SYSTEM_ITEM_IDS, ...SYSTEM_GROUP_IDS]) assert.ok(all.has(systemHostOf(id) ?? id), `${id} absent de l’arbre du téléphone`);
   for (const id of all) assert.ok(remoteMenuTarget(id), `${id} : le téléphone l’envoie, la borne doit le reconnaître`);
   // Chaque entrée garde son nom et son icône de l'arbre ; une icône hors du registre ne part jamais.
   for (const n of tree.filter((x) => !x.entries)) assert.equal(n.icon, SYSTEM_ITEMS[n.id as SystemItemId].icon);

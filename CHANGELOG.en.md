@@ -13,6 +13,17 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.65 · 2026-12-12
+
+- A profile for everyone on the cabinet: each player keeps their own scores, favourites and level. Add an adult or a child in System menu > Community > Cabinet profiles, and "Who's playing?" shows at startup.
+- Nothing to redo after the update: your settings, scores, level, favourites, online account, friends and parental control are already in the main profile. As long as you add no one, there is no "Who's playing?", and your player card and scores stay as they were.
+- To switch player: the card at the top of the screen, "Switch profile" at the top of Community, or "Switch player" in "Quit or shut down". The scoreboard then shows "The family", the cabinet's players among themselves.
+- An adult profile can have its own PIN. For a Child profile, you choose the tables, the network and the rest; it has no PIN and does not open the cabinet's settings.
+- An added profile can have its own online identity: its friends, messages, level and rankings, apart from yours. It takes the profile's name and portrait. Until you put it online, it connects to nothing. Only one of the cabinet's profiles is online at a time.
+- The main profile stays in charge: only it can create a profile, delete one or change its type. It decides whether a profile can go online, change its name and portrait, or choose its PIN. If it allows it, the others can add a profile, always a Child one.
+- "Guest mode" has moved: System menu > Community > Cabinet profiles. You can now also leave it through "Who's playing?", by picking a profile; if a PIN protects the cabinet, it is asked for before going back to the main profile.
+- A refused PIN always says why: wrong PIN, too many attempts (with the seconds left) or a check already under way.
+
 ### 0.2.7-essai.64 · 2026-12-12
 
 - Administration console: the statistics can group preversions by minor version (0.2.7-essai.60 and the final 0.2.7 on one line), and the hover reading on the charts is fixed.

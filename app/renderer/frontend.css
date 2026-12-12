@@ -2510,17 +2510,16 @@ html:has([data-player-card]) .guest-lock-label {
   top: 100%;
   right: 0;
   margin-top: 0.8cqmin;
-  max-width: 44cqmin;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* Le rappel de la sortie passe à la ligne : coupé par « … », il ne disait plus comment sortir. */
+  width: max-content;
+  max-width: 52cqmin;
   font-size: 2.2cqmin;
   letter-spacing: 0.04em;
   color: var(--ink);
   background: var(--surface-raised);
   border: 0.1cqmin solid var(--line-strong);
-  border-radius: 999px;
+  border-radius: 2.1cqmin;
   padding: 0.7cqmin 1.8cqmin;
-  white-space: nowrap;
 }
 
 .guest-lock-glyph {

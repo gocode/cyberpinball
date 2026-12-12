@@ -69,7 +69,7 @@ test('interrupteur éteint : le principal, ni fichier, ni état, ni IPC', async 
   const id = await added(dataDir, 'Camille');
   saveProfilesChoice(dataDir, { dernier: id });
   const before = snapshot(dataDir);
-  const p = player(dataDir, {});
+  const p = player(dataDir, { [PROFILES_ENV]: '0' });
   const bridge = createProfilesBridge({ dataDir, trashRoot: () => path.join(dataDir, 'trash'), player: p, changed() {} });
   assert.equal(p.profile().id, MAIN_PROFILE_ID);
   assert.equal(p.dir(), dataDir);

@@ -16,9 +16,10 @@ import { systemItemsUnder, type SystemItemId } from './systemmenu';
 
 /**
  * Ce qui reste de la Communauté en jeu local : l'interrupteur, et ce qui est à soi sans les autres
- * joueurs (pseudo, avatar, pays, protéger ou supprimer son compte).
+ * joueurs (pseudo, avatar, pays, protéger ou supprimer son compte). Les profils de la borne aussi : ils
+ * se passent du réseau, et « Mode invité » vit dans leur écran (systemHostOf). Seule la mise en ligne part.
  */
-const KEPT_IN_LOCAL_PLAY: readonly SystemItemId[] = ['local-play', 'player-name', 'avatar', 'country', 'account', 'account-delete'];
+const KEPT_IN_LOCAL_PLAY: readonly SystemItemId[] = ['local-play', 'player-name', 'avatar', 'country', 'account', 'account-delete', 'switch-profile', 'profils-borne', 'profil-pin'];
 
 /**
  * Entrées du Menu système retirées en jeu local : toute la rubrique Communauté (l'accueil du

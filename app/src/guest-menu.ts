@@ -1,12 +1,13 @@
-// Menu système > Ma borne > « Démarrage et accès » > « Mode invité » : pour une soirée ou les enfants. L'écran dit ce que
-// l'invité peut faire, la combinaison qui déverrouille (seul endroit où elle est écrite : ni le
-// menu ni la partie ne la montrent) et ce qui reste fermé ; Start l'active, et le menu des tables
+// Menu système > Communauté > « Profils de la borne » > « Mode invité » : pour une soirée ou les enfants. L'écran dit ce que
+// l'invité peut faire, comment en sortir (profils allumés : Retour, puis son profil dans « Qui joue ? » ; éteints :
+// la combinaison qui déverrouille, que ni le menu ni la partie ne montrent) et ce qui reste fermé ; Start l'active, et le menu des tables
 // s'ouvre aussitôt, verrouillé (guestmode.ts). « Tables proposées » peut le restreindre à une
 // collection (les favoris, un fabricant…) : les MagnaSave n'en changent plus, et la collection
 // d'avant revient au déverrouillage.
 
-import { GUEST_UNLOCK_MS, guestUnlockHands, t, tn, type CabinetButtons, type GuestMode } from '@cyberpinball/core';
+import { GUEST_UNLOCK_MS, guestUnlockHands, t, tn, type CabinetButtons, type GuestExit, type GuestMode } from '@cyberpinball/core';
 import type { Built, ProvidedSystemItem } from './library';
+import type { Section } from './library-types';
 
 export interface GuestMenuHost {
   library: {
@@ -19,11 +20,44 @@ export interface GuestMenuHost {
   collections(): { choices: { id: string; label: string; count: number }[]; active: string };
   /** Boutons de la borne en vigueur : la combinaison les nomme. */
   buttons(): CabinetButtons | undefined;
+  /** Profils allumés : la sortie par « Qui joue ? » ; undefined : la combinaison. */
+  exitByProfile(): GuestExit | undefined;
 }
 
 export function createGuestMenu(host: GuestMenuHost): ProvidedSystemItem {
   /** Collection imposée à l'invité ; undefined : toutes, au choix des MagnaSave. */
   let only: string | undefined;
+
+  /** Comment sortir du mode invité, sur cette borne. */
+  function exitSection(): Section {
+    const exit = host.exitByProfile();
+    if (exit)
+      return {
+        title: t('Pour sortir'),
+        rows: [
+          { icon: 'back', text: t('Retour, depuis l’écran des tables'), detail: t('« Qui joue ? » s’ouvre.') },
+          {
+            icon: exit.pin ? 'lock' : 'unlock',
+            text: t('Choisis ton profil'),
+            detail: exit.pin ? t('Le profil principal demande son PIN.') : t('Sans PIN, l’invité peut le choisir aussi. Le PIN se règle dans Ma borne > Contrôle parental.'),
+          },
+        ],
+      };
+    const hands = guestUnlockHands(host.buttons());
+    const seconds = GUEST_UNLOCK_MS / 1000;
+    return {
+      title: t('Pour déverrouiller'),
+      rows: [
+        { text: t('Main gauche'), detail: hands.left },
+        { text: t('Main droite'), detail: hands.right },
+        {
+          icon: 'lock',
+          text: tn(seconds, 'Maintenir les quatre boutons pendant {n} seconde', 'Maintenir les quatre boutons pendant {n} secondes'),
+          detail: t('Depuis le front-end, hors partie : l’anneau du cadenas se remplit.'),
+        },
+      ],
+    };
+  }
 
   function open(): void {
     const { active } = host.collections();
@@ -39,26 +73,13 @@ export function createGuestMenu(host: GuestMenuHost): ProvidedSystemItem {
       const next = () => {
         only = ring[(ring.indexOf(only) + 1) % ring.length];
       };
-      const hands = guestUnlockHands(host.buttons());
-      const seconds = GUEST_UNLOCK_MS / 1000;
       return {
         heading: t('Mode invité'),
         icon: 'guest',
         lead: t('Pour une soirée ou les enfants : choisir une table, jouer, lire le prospectus, les règles et les commandes. Le verrouillage reste actif après un redémarrage.'),
         sections: [
           { rows: [{ icon: 'unlock', text: t('Désactivé · menu complet accessible'), tone: 'info' }] },
-          {
-            title: t('Pour déverrouiller'),
-            rows: [
-              { text: t('Main gauche'), detail: hands.left },
-              { text: t('Main droite'), detail: hands.right },
-              {
-                icon: 'lock',
-                text: tn(seconds, 'Maintenir les quatre boutons pendant {n} seconde', 'Maintenir les quatre boutons pendant {n} secondes'),
-                detail: t('Depuis le front-end, hors partie : l’anneau du cadenas se remplit.'),
-              },
-            ],
-          },
+          exitSection(),
           {
             title: t('Fermé en mode invité'),
             rows: [

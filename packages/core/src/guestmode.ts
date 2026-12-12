@@ -1,4 +1,4 @@
-// Mode invité (Menu système > Ma borne > Démarrage et accès > Mode invité) : une soirée, des enfants. On choisit une
+// Mode invité (Menu système > Communauté > Profils de la borne > Mode invité) : une soirée, des enfants. On choisit une
 // table, on ouvre sa fiche, on joue, on lit le prospectus, les règles et les commandes ; rien
 // d'autre ne se modifie, ne se supprime ni ne se dérègle.
 //
@@ -8,7 +8,10 @@
 // donc interdite à l'invité tant qu'on ne l'a pas déclarée ici, et guestmode.test.ts fige la
 // liste des portes ouvertes et relève, dans app/src, toute source d'entrées qui n'y passerait pas.
 //
-// Déverrouillage : les deux flippers et les deux MagnaSave tenus ensemble 3 s, depuis le menu
+// Sortie, profils allumés : Retour depuis la roue ouvre « Qui joue ? », et choisir son profil termine le
+// mode invité (son PIN est demandé s'il en a un ; app/src/profile-screens.ts). C'est elle qu'on annonce.
+//
+// Déverrouillage, seule sortie quand les profils sont éteints : les deux flippers et les deux MagnaSave tenus ensemble 3 s, depuis le menu
 // (jamais pendant une partie : VPX a alors les boutons). Chaque main tient son flipper et la
 // MagnaSave d'à côté, le geste même de la MagnaSave : faisable seul, sans lâcher la borne ;
 // quatre boutons tenus à la fois n'arrivent jamais par hasard dans un menu qui se pilote un
@@ -182,9 +185,22 @@ export interface GuestModeOptions {
   profileRestricted?(): boolean;
   /** L'affichage a changé (indice, anneau, verrou) : à redessiner. */
   onChange(): void;
+  /** Profils allumés : on sort par « Qui joue ? » (Retour) ; `pin` : le profil principal demande le sien. Absent : la combinaison. */
+  exitByProfile?(): GuestExit | undefined;
   /** Combinaison tenue jusqu'au bout : le mode invité vient de s'arrêter. */
   onUnlock(): void;
   now?(): number;
+}
+
+/** La sortie par « Qui joue ? » : `pin`, le profil principal est protégé par le sien. */
+export interface GuestExit {
+  pin: boolean;
+}
+
+/** Le rappel de l'activation : la sortie qui marche sur cette borne, sans cacher le PIN du profil principal. */
+function guestExitText(exit: GuestExit | undefined): string {
+  if (!exit) return tn(GUEST_UNLOCK_MS / 1000, 'Pour sortir : flippers + MagnaSave tenus {n} seconde', 'Pour sortir : flippers + MagnaSave tenus {n} secondes');
+  return exit.pin ? t('Pour sortir : Retour, puis choisis ton profil. Le principal demande son PIN.') : t('Pour sortir : Retour, puis choisis ton profil');
 }
 
 /**
@@ -321,9 +337,7 @@ export class GuestMode {
     return {
       active: true,
       ...(this.hintUntil > this.now() && {
-        hint: this.reminding
-          ? tn(GUEST_UNLOCK_MS / 1000, 'Pour sortir : flippers + MagnaSave tenus {n} seconde', 'Pour sortir : flippers + MagnaSave tenus {n} secondes')
-          : t('Verrouillé · mode invité'),
+        hint: this.reminding ? guestExitText(this.options.exitByProfile?.()) : t('Verrouillé · mode invité'),
       }),
       ...(this.unlockSince !== undefined && { unlocking: { since: this.unlockSince, ms: GUEST_UNLOCK_MS } }),
     };

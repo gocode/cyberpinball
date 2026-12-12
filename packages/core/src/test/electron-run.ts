@@ -14,7 +14,7 @@
 // fini, et les processus d'un autre essai passaient pour des descendants.
 
 import assert from 'node:assert/strict';
-import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
+import { spawn, spawnSync, type SpawnSyncOptions } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -146,6 +146,29 @@ export function electronMarkers(args: readonly string[], env: NodeJS.ProcessEnv 
 /** Tue chacun, arbre compris ; rend ce qui a été trouvé. */
 export function killAll(found: { pid: number; name: string }[]): void {
   for (const p of found) spawnSync('taskkill.exe', ['/T', '/F', '/PID', String(p.pid)], { stdio: 'ignore', windowsHide: true });
+}
+
+/**
+ * Coupure de courant : lance Electron, puis, `after` ms plus tard, tue d'un coup tous les processus de l'essai, où qu'il en
+ * soit. Au retour, plus aucun n'est vivant ; sinon l'essai échoue en les nommant.
+ */
+export async function cutElectron(electron: string, args: string[], opts: { after: number; env?: NodeJS.ProcessEnv; cwd?: string }): Promise<void> {
+  assert.ok(args.some((a) => a.startsWith('--user-data-dir=')), 'cutElectron : --user-data-dir propre à l’essai requis (il sert à retrouver ses processus)');
+  const markers = electronMarkers(args, opts.env);
+  const started = Date.now();
+  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  let failed: Error | undefined;
+  const child = spawn(electron, args, { cwd: opts.cwd, env: opts.env, stdio: 'ignore', windowsHide: true });
+  child.on('error', (e) => (failed = e));
+  child.unref();
+  await pause(opts.after);
+  let left = processesWith(markers, started);
+  for (const deadline = Date.now() + GRACE_MS; left.length && Date.now() < deadline; left = processesWith(markers, started)) {
+    killAll(left);
+    await pause(GRACE_STEP_MS);
+  }
+  if (failed) assert.fail(`Electron n’a pas pu être lancé (${electron}) : ${failed.message}`);
+  assert.deepEqual(left, [], 'processus de l’essai encore vivants après la coupure');
 }
 
 /**
