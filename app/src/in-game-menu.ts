@@ -73,6 +73,7 @@ import {
   startDmdMenu,
   t,
   tn,
+  unusedScreensOf,
   vpxMenuKeys,
   vpxPovKeys,
   windowsVk,
@@ -223,7 +224,9 @@ export interface InGameRemote {
 /** Écrans de la configuration branchés, l'écran du plateau d'abord, chacun nommé par ce qu'il montre. */
 export function menuScreens(cabinet: CabinetConfiguration, displays: ObservedDisplay[]): DmdScreen[] {
   const { matched } = matchScreens(cabinet.screens, displays);
-  const order = [...new Set([...ROLES.map((r) => cabinet.roles[r.id]).filter((fp): fp is string => Boolean(fp)), ...cabinet.screens.map((s) => s.fingerprint)])];
+  // Écrans sans rôle laissés à Windows : rien ne s'y pose, réglage du DMD compris.
+  const leftToWindows = unusedScreensOf(cabinet) === 'windows';
+  const order = [...new Set([...ROLES.map((r) => cabinet.roles[r.id]).filter((fp): fp is string => Boolean(fp)), ...(leftToWindows ? [] : cabinet.screens.map((s) => s.fingerprint))])];
   return order
     .filter((fp) => matched.has(fp))
     .map((fp, i) => {

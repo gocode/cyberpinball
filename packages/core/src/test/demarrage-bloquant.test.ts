@@ -32,7 +32,7 @@ test('la sonde 3D Vision du lancement ne bloque pas : lancée avant ready, atten
   const awaited = main.indexOf('await stereoOff;');
   assert.ok(awaited > ready, 'attendue une fois Electron prêt');
   // Aucune fenêtre avant : la sonde est attendue avant chacune des premières ouvertures.
-  for (const first of ['otherFrontendsGate()', 'guardScreens()', 'startOrientation()', 'startSettingsAlone(', 'startWizard()', 'startFrontend()']) {
+  for (const first of ['otherFrontendsGate()', 'guardScreens(', 'startOrientation()', 'startSettingsAlone(', 'startWizard()', 'startFrontend()']) {
     const at = main.indexOf(first, ready);
     assert.ok(at > awaited, `${first} après la sonde`);
   }

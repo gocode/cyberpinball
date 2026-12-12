@@ -29,6 +29,9 @@
 //    Cyber Pinball, jamais devant (tuckVeil) ; hors partie, les fenêtres du menu chassées de leur
 //    écran le reprennent (recoverScreens), et au retour d'une partie aussi. Un écran de la borne
 //    resté noir sous son voile est signalé et retrouve sa fenêtre devant (veiledScreens).
+// 7. Écran sans rôle laissé à Windows (Cabinet.unusedScreens, free-screens.ts) : rien de ce qui
+//    précède ne s'y applique. Ni voile, ni constat, et sa barre des tâches n'est jamais masquée, même
+//    en partie ou en borne. L'assistant, lui, garde tous les écrans : il y montre leur numéro.
 
 import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -46,12 +49,15 @@ import {
   desktopBlockers,
   displayOf,
   parseTaskbarMarker,
+  loadCabinet,
   loadDedicatedRecord,
   loadSettingsRecord,
+  onScreenLeft,
   repairNotice,
   restoresTaskbarsAt,
   screenCover,
   SCREENS_LOG_FILE,
+  screensLeftToWindows,
   stackingReport,
   STARTUP_SHORTCUT,
   TaskbarGuard,
@@ -63,6 +69,8 @@ import {
   powershellExe,
   powershellFileArgs,
   writeTempPowershellScript,
+  unusedScreensOf,
+  type CoverRect,
   type GuardScreen,
   type HiddenTaskbar,
   type TaskbarFacts,
@@ -72,6 +80,7 @@ import {
 import { allowAnyForeground, foregroundWindow, hideWindow, listWindows, placeWindowBelow, showWindowInactive, taskbarWindows, type WindowInfo } from '@cyberpinball/win-displays';
 import { createWindow, desktopDisplays, isShown, OFFSCREEN, paintedOnScreen, whenReadyToShow } from './offscreen';
 import { coverDisplay, coverProblem, recoverCovered } from './cover-display';
+import { observedDisplays } from './displays';
 import { locations } from './paths';
 import { timedQuitStep } from './app-lifetime';
 import { relaunchThroughShellLauncher, shellSession } from './dedicated-session';
@@ -127,18 +136,81 @@ export function setScreensBusy(busy: () => boolean): void {
   screensBusy = busy;
 }
 
+/** Écrans branchés et, parmi eux, ceux laissés à Windows : leurs rectangles en pixels physiques. */
+let screensLeft: { all: CoverRect[]; left: ReadonlySet<CoverRect> } = { all: [], left: new Set() };
+/** L'assistant est ouvert : chaque écran montre son numéro, aucun n'est laissé à Windows. */
+let everyScreen = false;
+
+/** Relit la configuration et les écrans ; vrai si les écrans laissés à Windows ont changé. */
+function readScreensLeft(): boolean {
+  const before = [...screensLeft.left].map(physicalKey).join('|');
+  screensLeft = { all: [], left: new Set() };
+  try {
+    const cabinet = everyScreen ? undefined : loadCabinet(locations().dataDir);
+    // Les écrans ne sont relevés que pour une borne qui en laisse : rien de plus au démarrage des autres.
+    if (cabinet && unusedScreensOf(cabinet) === 'windows') {
+      const observed = observedDisplays();
+      screensLeft = { all: observed.map((d) => d.bounds), left: new Set(screensLeftToWindows(cabinet, observed).map((d) => d.bounds)) };
+    }
+  } catch (error) {
+    // Configuration illisible ou API de Windows indisponible : tous les écrans restent couverts.
+    console.warn(`Écrans laissés à Windows : ${(error as Error).message}`); // i18n-ignore : console
+  }
+  return [...screensLeft.left].map(physicalKey).join('|') !== before;
+}
+
+const physicalKey = (r: CoverRect): string => `${r.x},${r.y},${r.width},${r.height}`;
+
+/** Écrans que Cyber Pinball couvre : tous, sauf ceux laissés à Windows. */
+function heldDisplays(): Display[] {
+  return desktopDisplays().filter((d) => !onScreenLeft(screen.dipToScreenRect(null, d.bounds), screensLeft));
+}
+
+/** Barres des tâches des écrans que Cyber Pinball couvre : celles des autres ne sont jamais touchées. */
+function heldTaskbars(): WindowInfo[] {
+  return taskbarWindows().filter((w) => !onScreenLeft(w.rect, screensLeft));
+}
+
+/**
+ * Le choix du joueur ou la configuration active a changé : les écrans laissés à Windows perdent leur
+ * voile et retrouvent leur barre des tâches, les autres reprennent le leur, sans relancer.
+ */
+export function refreshScreensLeft(): void {
+  if (OFFSCREEN || relaunching || !readScreensLeft()) return;
+  console.log(`Écrans laissés à Windows : ${[...screensLeft.left].map(physicalKey).join(' ; ') || 'aucun'}.`); // i18n-ignore : console
+  uncoveredSince.clear();
+  reported.clear();
+  placeVeils();
+  releaseTaskbars();
+  settleTaskbars('displays');
+}
+
+/** Barres masquées (partie, borne, assistant avant nous) d'un écran maintenant laissé à Windows : réaffichées. */
+function releaseTaskbars(): void {
+  if (!screensLeft.left.size || !hiddenTaskbars.length) return;
+  const freed = showTaskbars(hiddenTaskbars, (w) => onScreenLeft(w.rect, screensLeft));
+  if (!freed.length) return;
+  hiddenTaskbars = hiddenTaskbars.filter((h) => !freed.some((w) => w.handle === h.handle));
+  if (hiddenTaskbars.length) writeTaskbarMarker();
+  else fs.rmSync(taskbarMarker(), { force: true });
+}
+
 /**
  * À appeler dans app.whenReady, avant toute autre fenêtre : chaque écran reçoit son voile
- * noir, que les changements d'écrans (ajout, retrait, rotation) suivent.
+ * noir, que les changements d'écrans (ajout, retrait, rotation) suivent. `wizard` : l'assistant
+ * s'ouvre, qui se sert de tous les écrans.
  */
-export function guardScreens(): void {
+export function guardScreens({ wizard = false }: { wizard?: boolean } = {}): void {
   // Hors écran (essai sans opérateur) : les écrans sont simulés ; on ne touche ni aux vrais
   // écrans ni aux barres des tâches du poste.
   if (OFFSCREEN) return;
+  everyScreen = wizard;
+  readScreensLeft();
   cabinetTaskbars = cabinetSession();
   // Barres des tâches restées masquées par une partie interrompue (plantage, arrêt forcé) ou
   // par le processus qui nous passe le relais ; en borne, elles restent masquées et sont reprises.
   if (fs.existsSync(taskbarMarker())) restoreTaskbars('start', parseTaskbarMarker(fs.readFileSync(taskbarMarker(), 'utf8')));
+  releaseTaskbars();
   // Une relève (app.exit, sans before-quit) laisse les barres au nouveau processus ; une fermeture les rend.
   process.on('exit', () => (hiddenTaskbars.length > 0 || taskbarWatch) && timedQuitStep('barres des tâches rendues', () => restoreTaskbars(desktopAllowed === 'fermeture' && !relaunching ? 'quit' : 'relay'))); // i18n-ignore : journal
   placeVeils();
@@ -155,9 +227,13 @@ export function guardScreens(): void {
   // L'Explorateur replace aussi ses barres des tâches, devant tout, à un changement d'écrans ou
   // de zone de travail (display-metrics-changed, « workArea ») : elles reviennent derrière.
   const displaysChanged = () => {
+    readScreensLeft();
     placeVeils();
     settleTaskbars('displays');
     setTimeout(() => {
+      // Un écran qui vient d'arriver n'a pas toujours son EDID à l'événement : relu une fois posé.
+      readScreensLeft();
+      releaseTaskbars();
       placeVeils(true);
       settleScreens('displays');
       for (const listener of settledListeners) listener();
@@ -189,7 +265,7 @@ let creatingVeil = false;
 
 /** `recheck` : replace aussi un voile dont l'écran n'a pas changé mais qu'il ne couvre pas. */
 function placeVeils(recheck = false): void {
-  const displays = desktopDisplays();
+  const displays = heldDisplays();
   for (const [id, veil] of veils) {
     if (displays.some((d) => d.id === id)) continue;
     veils.delete(id);
@@ -369,7 +445,7 @@ function writeTaskbarMarker(): boolean {
  */
 export function hideTaskbars(): void {
   if (OFFSCREEN) return;
-  const all = taskbarWindows();
+  const all = heldTaskbars();
   const shown = all.filter((w) => w.visible);
   // Une barre déjà masquée par le gardien des barres (Windows la remettait devant) reste des nôtres.
   const ours = (w: WindowInfo) => hiddenTaskbars.some((h) => h.handle === w.handle);
@@ -394,7 +470,7 @@ export function hideTaskbars(): void {
   // Une barre que Windows remet aussitôt n'est pas remasquée en rafale : chaque masquage fige VPX
   // (TaskbarRehideThrottle, taskbarguard.ts) ; elle est laissée un moment, avec qui avait le premier plan.
   taskbarWatch ??= setInterval(() => {
-    for (const w of taskbarWindows()) {
+    for (const w of heldTaskbars()) {
       if (!w.visible) continue;
       const rehide = rehideThrottle.decide(w.handle, Date.now());
       if (rehide.act === 'wait') continue;
@@ -428,24 +504,33 @@ export function restoreTaskbars(moment: TaskbarRestoreMoment, hidden: HiddenTask
   if (taskbarWatch) clearInterval(taskbarWatch);
   taskbarWatch = undefined;
   rehideThrottle.reset();
+  showTaskbars(hidden);
+  hiddenTaskbars = [];
+  notOurs = new Set();
+  fs.rmSync(taskbarMarker(), { force: true });
+}
+
+/** Réaffiche ces barres (toutes, ou celles que `which` garde) et les rend : le seul endroit qui le fait. */
+function showTaskbars(hidden: HiddenTaskbar[], which: (w: WindowInfo) => boolean = () => true): WindowInfo[] {
+  const shown: WindowInfo[] = [];
   // Réaffichée telle quelle, une barre revient devant tout : l'Explorateur l'a remise au premier
   // plan permanent pendant la partie, et seul le playfield reprend ensuite le premier plan (le
   // DMD et le fronton jamais). Elle est donc d'abord rangée sous la fenêtre du menu de son
   // écran, puis réaffichée (taskbarguard.ts). Pas au bureau ni à la fermeture : elle s'y voit.
+  // Celle d'un écran laissé à Windows n'a rien à couvrir : réaffichée telle quelle.
   const behind = !desktopMode && !desktopAllowed;
   const stack = behind ? listWindows((w) => w.visible) : [];
   const rects = behind ? guardedScreens().map((s) => s.rect) : [];
   for (const t of taskbarsToRestore(hidden, taskbarWindows())) {
     const w = taskbarWindows().find((x) => x.handle === t.handle);
-    if (!w) continue;
-    const own = displayOf(w.rect, rects);
+    if (!w || !which(w)) continue;
+    const own = onScreenLeft(w.rect, screensLeft) ? undefined : displayOf(w.rect, rects);
     const under = own && coveringWindow(own, stack, guardPids);
     if (under) placeWindowBelow(w, under);
     showWindowInactive(w);
+    shown.push(w);
   }
-  hiddenTaskbars = [];
-  notOurs = new Set();
-  fs.rmSync(taskbarMarker(), { force: true });
+  return shown;
 }
 
 const TASKBAR_WATCH_MS = 50;
@@ -486,7 +571,7 @@ function hideTaskbar(w: WindowInfo): boolean {
 
 /** Écrans de la borne pour le gardien des barres : leur rôle et leur rectangle en pixels physiques. */
 function guardedScreens(): GuardScreen[] {
-  return desktopDisplays().map((d) => ({ name: displayName(d), rect: screen.dipToScreenRect(null, d.bounds) }));
+  return heldDisplays().map((d) => ({ name: displayName(d), rect: screen.dipToScreenRect(null, d.bounds) }));
 }
 
 /**
@@ -585,7 +670,7 @@ function checkScreens(): void {
   settleTaskbars('watch');
   const stack = listWindows((w) => w.visible);
   const now = Date.now();
-  for (const d of desktopDisplays()) {
+  for (const d of heldDisplays()) {
     const notice = coverNotice(screenCover(screen.dipToScreenRect(null, d.bounds), stack, [process.pid]));
     const name = displayName(d);
     if (!notice) {

@@ -112,7 +112,8 @@ body {
 }
 
 #screen.measuring .number,
-#screen.sound .number {
+#screen.sound .number,
+#screen.answers .number {
   display: none;
 }
 
@@ -447,7 +448,8 @@ body {
 }
 
 /* Son : les réponses en une colonne, les flippers passent de l'une à l'autre, Start valide celle qui est cerclée. */
-#screen.sound .buttons-list {
+#screen.sound .buttons-list,
+#screen.answers .buttons-list {
   grid-template-columns: minmax(0, 1fr);
   width: min(80%, 80vmin);
   gap: 0.6vmin;

@@ -462,6 +462,17 @@ export const messages: Record<string, string> = {
   'Boutons du joystick introuvables dans VPX': 'Joystick buttons not found by VPX',
   'VPX a vu {seen}, mais pas le joystick des boutons relevés ({unseen}) : ces boutons n’ont pas répondu pendant la partie.':
     'VPX saw {seen}, but not the joystick of the recorded buttons ({unseen}): those buttons did not respond during the game.',
+  // app/src/configurations-menu.ts, packages/core/src/free-screens.ts : écrans sans rôle
+  'Écrans sans rôle': 'Screens without a role',
+  'Un écran sans rôle ne montre ni le playfield, ni le backglass, ni le DMD, ni le topper. Choisis ce qu’il devient quand Cyber Pinball est ouvert. Le choix vaut aussi pour un écran branché plus tard.':
+    'A screen without a role shows neither the playfield, the backglass, the DMD nor the topper. Choose what happens to it while Cyber Pinball is open. The choice also applies to a screen connected later.',
+  'Écrans concernés': 'Screens concerned',
+  'Aucun pour l’instant : tous les écrans branchés ont un rôle': 'None for now: every connected screen has a role',
+  '{choice} · tous les écrans branchés ont un rôle': '{choice} · every connected screen has a role',
+  'Laisser à Windows': 'Leave to Windows',
+  'Noir': 'Black',
+  'Le bureau, tes fenêtres et la barre des tâches y restent, même pendant une partie': 'The desktop, your windows and the taskbar stay there, even during a game',
+  'Un fond noir cache le bureau Windows tant que Cyber Pinball est ouvert': 'A black background hides the Windows desktop while Cyber Pinball is open',
   // app/src/configurations-menu.ts, app/src/catalog.ts, packages/core/src/browser-screen.ts : écran du navigateur intégré
   'Écran du navigateur intégré': 'Built-in browser screen',
   'Où s’ouvre la fenêtre « Récupérer » (réglage de la configuration de la borne)': 'Where the “Get” window opens (a cabinet configuration setting)',

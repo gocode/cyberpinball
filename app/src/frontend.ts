@@ -491,7 +491,7 @@ import { coverDisplay, coverReport, hideCovered, minimizeCovered, recoverExact }
 import { DesktopMode } from './desktop-mode';
 import { answerLegacy, legacyDesktopTurned, orientationAfterGame, orientationForDesktop, orientationForApp, orientationForGame, orientationFromDesktop, playfieldOrigin, takeOrientationProblems } from './display-orientation';
 import { acceptFrontends, otherFrontendsOnThisPc, unacceptedFrontends } from './frontend-gate';
-import { onRelaunch, hideTaskbars, isVeil, nameScreen, onScreensSettled, recoverScreens, relaunchCovered, restoreTaskbars, setDesktopMode, setScreensBusy, settleScreens, takeCoverIncidents } from './screen-guard';
+import { onRelaunch, hideTaskbars, isVeil, nameScreen, onScreensSettled, recoverScreens, refreshScreensLeft, relaunchCovered, restoreTaskbars, setDesktopMode, setScreensBusy, settleScreens, takeCoverIncidents } from './screen-guard';
 import { followScreens, watchGameWindows } from './game-screens';
 import { buttonsBackup, describeReset, describeRestore, resetButtons, resetCheck, resetConsequences, restoreButtons } from './buttons-reset';
 import { forcedRotation, menuRotation, openSettings, romVolumeControl } from './settings';
@@ -3421,6 +3421,7 @@ const configurations = createConfigurationsMenu({
   // Son « Retour » ramène au sous-menu « Configuration de la borne », d'où l'on vient.
   library: { ...library, openSystem: () => openCabinetSetup(cabinetSetupAt('layers')) },
   relaunch: (newConfiguration) => (newConfiguration ? relaunchWizard(undefined, true) : relaunchMenu()),
+  unusedScreensChanged: refreshScreensLeft,
 });
 // Langue de l'interface : dans Ma borne > Configuration de la borne (cabinetSetupItems, 20/11/2026) ; le
 // choix relance le menu, comme un changement de configuration. Son « Retour » ramène à la configuration.
@@ -3478,10 +3479,11 @@ function buttonSetupItems(): SystemItem[] {
   ];
 }
 
-/** « Écrans » de la Configuration de la borne : écrans, playfield, disposition, et l'écran du DMD quand la borne en a un. */
+/** « Écrans » de la Configuration de la borne : écrans, ceux sans rôle, playfield, disposition, et l'écran du DMD quand la borne en a un. */
 function screenSetupItems(): SystemItem[] {
   const dmd = dmdScreenItem();
-  return [...(['ecrans', 'playfield', 'disposition'] as const).map(wizardStepItem), ...(dmd ? [dmd] : [])];
+  const unused = configurations.unusedScreensItem(() => openCabinetPart('screens', 'monitor'));
+  return [wizardStepItem('ecrans'), ...(unused ? [unused] : []), ...(['playfield', 'disposition'] as const).map(wizardStepItem), ...(dmd ? [dmd] : [])];
 }
 
 // Mode nuit : l'écran des réglages (modenuit-menu.ts), rangé dans Configuration de la borne (26/11/2026) ;
@@ -3525,8 +3527,11 @@ function cabinetSetupAt(icon: SystemItem['icon']): number {
   return Math.max(0, cabinetSetupItems().findIndex((i) => i.icon === icon));
 }
 
-/** Boutons ou Écrans de la Configuration de la borne ; « Retour » ramène à la configuration, sur ce groupe. */
-function openCabinetPart(part: 'buttons' | 'screens'): void {
+/**
+ * Boutons ou Écrans de la Configuration de la borne ; « Retour » ramène à la configuration, sur ce
+ * groupe. `from` : l'icône de l'entrée d'où l'on revient, pour y remettre la sélection.
+ */
+function openCabinetPart(part: 'buttons' | 'screens', from?: SystemItem['icon']): void {
   // Lu à l'ouverture de l'écran (relevés, écrans, VPX) et gardé pour les touches qui suivent (library.kept).
   const items = () => library.kept(`cabinet:${part}`, () => (part === 'buttons' ? buttonSetupItems() : screenSetupItems()));
   const up = () => openCabinetSetup(cabinetSetupAt(part === 'buttons' ? 'button' : 'screens'));
@@ -3540,7 +3545,7 @@ function openCabinetPart(part: 'buttons' | 'screens'): void {
       actions: [...items().map((i) => ({ label: i.label, detail: i.detail, icon: i.icon, attention: i.attention, ...(i.tone ? { tone: i.tone } : {}), run: i.run })), { label: t('Retour'), icon: 'back', run: up }],
       back: up,
     }),
-    Math.max(0, items().findIndex((i) => i.attention)),
+    Math.max(0, items().findIndex((i) => (from ? i.icon === from : i.attention))),
   );
 }
 
@@ -6626,6 +6631,8 @@ function syncScreens(overwriteManual = false): {
 } {
   // Reconnaît d'abord la configuration branchée, puis synchronise son VPinballX.ini.
   const { selection, sync } = syncConfiguration(observedDisplays(), profile, overwriteManual);
+  // La configuration reconnue n'est pas toujours celle d'avant : ses écrans laissés à Windows non plus.
+  refreshScreensLeft();
   if (!sync) return { assignments: {}, choose: true, selection };
   const { plan } = sync;
   // Journal : sens de la partie, écrans à revoir (le menu n'en montre que les points bloquants).

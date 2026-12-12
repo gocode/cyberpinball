@@ -50,6 +50,7 @@ test('assistant complet à la souris : seul le relevé des boutons se fait sur l
         control('exit'), // backglass : aucun écran
         control('exit'), // DMD : aucun écran
         control('exit'), // topper : aucun écran
+        'click:.buttons-list li:last-child', // écrans sans rôle : « Laisser à Windows », validé au clic (12/12/2026)
         control('next'), // orientation du playfield
         control('previous'),
         control('confirm'), // flippers en bas
@@ -67,7 +68,7 @@ test('assistant complet à la souris : seul le relevé des boutons se fait sur l
     assert.ok(output.includes('Assistant : relevé interface, back sur KeyU : gardé'), output);
     assert.ok(!output.includes('Assistant : relevé interface, previous : passé à la souris'), 'un bouton obligatoire ne se passe pas');
     const steps = path_(output);
-    for (const phase of ['navigation', 'navigationSummary', 'buttonsSummary', 'advancedSummary', 'assign', 'orient', 'size', 'arrange', 'summary', 'done'])
+    for (const phase of ['navigation', 'navigationSummary', 'buttonsSummary', 'advancedSummary', 'assign', 'unused', 'orient', 'size', 'arrange', 'summary', 'done'])
       assert.ok(steps.includes(phase), `${phase} atteinte au clic\n${steps.join(' → ')}\n${output}`);
     // Enregistré : le modèle de la borne existe, avec les boutons de l'interface relevés.
     const cabinet = loadCabinet(home);
@@ -78,6 +79,7 @@ test('assistant complet à la souris : seul le relevé des boutons se fait sur l
     );
     assert.ok(cabinet.roles.playfield, 'playfield affecté au clic');
     assert.equal(cabinet.roles.backglass, undefined, '« Aucun écran » cliqué');
+    assert.equal(cabinet.unusedScreens, 'windows', 'écrans sans rôle laissés à Windows au clic');
   });
 });
 

@@ -7,6 +7,7 @@
 
 import * as path from 'node:path';
 import { describeDisplay, fingerprintOf, modelKeyOfScreen } from './fingerprint';
+import { withUnusedScreens, type UnusedScreens } from './free-screens';
 import { formatList, t, tn } from './i18n';
 import { matchScreens } from './match';
 import type { Cabinet, ObservedDisplay, PhysicalScreen, RoleId } from './model';
@@ -279,6 +280,11 @@ export function setBrowserScreen(set: CabinetSet, id: string, role: RoleId | und
       return role ? { ...rest, browserScreen: role } : rest;
     }),
   };
+}
+
+/** Ce que deviennent les écrans sans rôle d'une configuration : noirs, ou laissés à Windows. */
+export function setUnusedScreens(set: CabinetSet, id: string, choice: UnusedScreens): CabinetSet {
+  return { ...set, configurations: set.configurations.map((c) => (c.id === id ? withUnusedScreens(c, choice) : c)) };
 }
 
 export function renameConfiguration(set: CabinetSet, id: string, name: string): CabinetSet {

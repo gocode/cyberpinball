@@ -269,7 +269,8 @@ test('menu système : chaque étape seule dans « Configuration de la borne »',
   // Six lignes depuis le 20/11/2026 : chaque étape rangée sous Boutons, Écrans, ou seule (le son).
   // « Essai et noms des boutons » : une option à part, en fin de liste, jamais dans l'assistant complet.
   assert.match(frontend, /\(\['boutons', 'interface', 'lanceur', 'tilt', 'essai'\] as const\)\.map\(wizardStepItem\)/);
-  assert.match(frontend, /\(\['ecrans', 'playfield', 'disposition'\] as const\)\.map\(wizardStepItem\)/);
+  // « Écrans sans rôle » (12/12/2026) : juste après « Écrans et rôles », quand un écran reste libre.
+  assert.match(frontend, /\[wizardStepItem\('ecrans'\), \.\.\.\(unused \? \[unused\] : \[\]\), \.\.\.\(\['playfield', 'disposition'\] as const\)\.map\(wizardStepItem\)/);
   assert.match(frontend, /wizardStepItem\('son'\)/);
   assert.deepEqual(WIZARD_STEPS.map((s) => s.id).sort(), ['boutons', 'disposition', 'ecrans', 'essai', 'interface', 'lanceur', 'playfield', 'son', 'tilt'], 'une étape ajoutée doit trouver sa place dans la Configuration de la borne');
   // Plus d'entrée d'étape directement dans le menu système.

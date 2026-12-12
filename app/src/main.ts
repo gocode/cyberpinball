@@ -106,7 +106,7 @@ if (!superviseCabinet(loc.dataDir) && !runRelaunchWatcher()) {
     const gate = await otherFrontendsGate();
     if (!gate.proceed) return app.quit();
     // Avant toute autre fenêtre : chaque écran de la borne est couvert dès maintenant.
-    guardScreens();
+    guardScreens({ wizard: wantsWizard });
     // Puis l'écran du playfield dans son orientation de jeu, pour la session seulement, avant que
     // le menu ou l'assistant ne lisent les écrans.
     await startOrientation();
