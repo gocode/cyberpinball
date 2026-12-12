@@ -63,7 +63,7 @@ export const SPIKE_CARDS: readonly { game: string; gb: 8 | 16 | 32; file: string
   { game: 'turtles_pro', gb: 8, file: 'turtles_pro-1_59_0.Release.8G.sdcard.raw', md5: '2afb796c83325b373148010484e51d8c' },
 ];
 
-const CARD_BYTES = { 8: 7861174272n, 16: 15494807552n, 32: 30359420928n } as const;
+export const CARD_BYTES = { 8: 7861174272n, 16: 15494807552n, 32: 30359420928n } as const;
 
 /** Noms qu'un script donne à Controller.GameName quand ce n'est pas le nom du jeu de la carte. */
 const VARIANT_GAMES: Record<string, string> = {
@@ -118,7 +118,7 @@ export function spikeTable(code: string): SpikeFacts | undefined {
 export const UNSPIKE_REGISTRY_KEY = 'Software\\Classes\\CLSID\\{6F3B2A1E-8C4D-4E7A-9B15-2D7E0C9A4F61}\\InprocServer32';
 
 /** Fichiers qu'UnSpike doit avoir à côté de sa DLL pour démarrer une partie. */
-const ENGINE_FILES = ['unspike-launcher.exe', 'unspike.exe', 'runtime\\guest\\lib\\hwshim.so'];
+export const ENGINE_FILES = ['unspike-launcher.exe', 'unspike.exe', 'runtime\\guest\\lib\\hwshim.so'];
 
 export type SpikeProblem =
   | { code: 'spikeVpx32'; vpx: string }

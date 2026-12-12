@@ -106,6 +106,7 @@ import { companion, nameKey } from './tablefiles';
 import { b2sWithoutBackglass } from './b2simage';
 import { dofRomNumbers, tableDofIni, tableIniMasksGlobal, type DofSetup } from './dof';
 import { playBlockers, playSeverity } from './playable';
+import { spikeMapsFor } from './spikemaps';
 import { spikeProblems, spikeProblemText, spikeTable, type SpikeFacts } from './unspike';
 import { isVpxTable, parseTableName, readInfo, type TableEntry } from './tables';
 import { planOwnFolder } from './tableversions';
@@ -337,6 +338,8 @@ export interface ScriptFacts {
   spa?: { rom?: string };
   /** Préparée pour UnSpike ou spike2-vpx (unspike.ts) : pas de ROM PinMAME. */
   spike?: SpikeFacts;
+  /** Cartes de table d’UnSpike qui conviennent à cette table d’origine (spikemaps.ts). */
+  spikeMaps?: string[];
 }
 
 export interface DoctorContext {
@@ -617,6 +620,9 @@ export function scriptFacts(vbs: string): ScriptFacts {
   if (choice.undecided) facts.romUndecided = true;
   const spike = spikeTable(code);
   if (spike) facts.spike = spike;
+  // Table que Cyber Pinball sait préparer pour UnSpike (repères souvent en commentaire : script entier).
+  const spikeMaps = spike ? [] : spikeMapsFor(vbs);
+  if (spikeMaps.length) facts.spikeMaps = spikeMaps.map((m) => m.stem);
   // La préparation remplace FlexDMD et UltraDMD par des objets vides : leur dossier ne sert plus.
   const dmdFolder = spike && /\bNew\s+PadNo(Ultra|Flex)\b/i.test(code) ? undefined : dmdProjectFolder(code);
   if (dmdFolder) facts.dmdFolder = dmdFolder;

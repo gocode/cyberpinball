@@ -129,6 +129,17 @@ for (const name of fs.readdirSync(installerDir)) {
     console.log('Décor du casque : natif\\decor');
   }
 }
+// Préparation des tables UnSpike (app/src/unspike-table.ts) : natif\unspike.
+{
+  const { buildVpxtool, VPXTOOL_FILES } = await import('./unspike-vpxtool.mjs');
+  const exe = buildVpxtool({ quiet: true });
+  if (exe) {
+    const dir = path.join(stage, 'natif', 'unspike');
+    fs.mkdirSync(dir, { recursive: true });
+    for (const f of [exe, ...VPXTOOL_FILES]) fs.copyFileSync(f, path.join(dir, path.basename(f) === 'LICENSE' ? 'LICENSE-UnSpike.txt' : path.basename(f)));
+    console.log('Outil UnSpike : natif\\unspike');
+  }
+}
 // Vision 3D (app/src/vision3d.ts) : le plugin VPX « Vision3D » (packages/vpx-vision3d, construit ici
 // avec les mêmes outils que le compagnon du casque ; sans eux, l'entrée « Vision 3D » dit qu'il
 // manque), MediaPipe pour la webcam (le seul script classique et son WebAssembly) et le modèle du visage.

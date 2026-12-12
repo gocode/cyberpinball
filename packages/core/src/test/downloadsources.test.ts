@@ -39,6 +39,7 @@ const SOURCES: Record<string, { count: number; how: string }> = {
   'app/src/media-convert.ts': { count: 8, how: 'conversion dans le rendu (images, sons, encodage Opus de la musique des ROM, avatar, vidéos du DMD réduites, miniatures des logos de la roue), protocole local /in et /out : rien ne vient du réseau' },
   'app/src/media-frames-script.ts': { count: 1, how: 'mesure des images d’un média dans le rendu caché du convertisseur, protocole local /in et /out : rien ne vient du réseau' },
   'app/src/table-rules.ts': { count: 1, how: 'vignette de la vidéo d’explication des règles (i.ytimg.com, quelques ko, gardée dans le cache des médias) : un aperçu, pas un téléchargement demandé' },
+  'app/src/unspike-files.ts': { count: 1, how: 'carte SD du joueur copiée ou sortie de son zip, et archive d’UnSpike décompressée : fichiers locaux, pas un téléchargement' },
   'packages/core/src/backup.ts': { count: 1, how: 'copie de fichiers locaux vers une clé ou un disque (Sauvegardes), et retour : rien ne vient du réseau' },
   'packages/core/src/friendlibrary.ts': { count: 2, how: 'définition et lecture du message file-get' },
   'packages/core/src/mediapack.ts': { count: 1, how: 'extraction d’un paquet de médias local' },
@@ -58,6 +59,7 @@ const CALLERS: Record<string, { count: number; how: string }> = {
   'app/src/media-download.ts': { count: 3, how: 'plans de VPinMediaDB (une table, toutes les tables, après l’ajout) : trackInstall' },
   'app/src/media-search.ts': { count: 2, how: 'stage : un média demandé, suivi (track) ; stagePreviews : aperçus du plan, pas un téléchargement demandé' },
   'app/src/vision3d.ts': { count: 1, how: 'pilote de la Kinect, chez Microsoft : manager.track' },
+  'app/src/unspike-install.ts': { count: 1, how: 'archive d’UnSpike, chez son auteur (GitHub), à la demande du joueur : suivi dans la file à poser par l’écran qui l’appellera (aucun pour l’instant)' },
   'app/src/vpx-gere.ts': { count: 1, how: 'copie gérée d’un VPX classique (10.7, 10.6) : manager.track' },
   'app/src/vpx-essai-menu.ts': { count: 1, how: 'archive du VPX d’essai : manager.track' },
   'app/src/vc-runtime.ts': { count: 1, how: 'runtime Visual C++ de VPX, chez Microsoft : manager.track' },
@@ -106,7 +108,7 @@ test('le corps d’une réponse HTTP n’est écrit sur le disque que par la rep
     .filter(({ text }) => /\.getReader\(\)|createWriteStream\(/.test(text))
     .map((s) => s.file)
     // Fichiers locaux seulement : extraction d'un paquet de médias, copie d'une sauvegarde.
-    .filter((f) => f !== 'packages/core/src/mediapack.ts' && f !== 'packages/core/src/backup.ts')
+    .filter((f) => f !== 'packages/core/src/mediapack.ts' && f !== 'packages/core/src/backup.ts' && f !== 'app/src/unspike-files.ts')
     // Texte lu en mémoire, jamais écrit sur le disque par ce module (délai sans progrès).
     .filter((f) => f !== 'packages/core/src/patientfetch.ts' || /createWriteStream\(|fs\./.test(fs.readFileSync(path.join(REPO_ROOT, f), 'utf8')));
   assert.deepEqual(writers, ['packages/core/src/resumable.ts'], 'un téléchargement HTTP écrit à la main ne reprendrait pas après une coupure : passer par fetchResumable');
@@ -131,7 +133,7 @@ test('chaque appel de l’application à un téléchargement est suivi dans la f
   );
   for (const file of Object.keys(CALLERS)) {
     // emulateurs.ts télécharge ; le suivi est posé par l'écran qui l'appelle (emulateurs-menu.ts, vérifié plus bas).
-    if (file === 'app/src/friend-content.ts' || file === 'app/src/ytdlp-tool.ts' || file === 'app/src/emulateurs.ts') continue;
+    if (file === 'app/src/friend-content.ts' || file === 'app/src/ytdlp-tool.ts' || file === 'app/src/emulateurs.ts' || file === 'app/src/unspike-install.ts') continue;
     assert.match(fs.readFileSync(path.join(REPO_ROOT, file), 'utf8'), TRACKED, `${file} : son téléchargement entre dans la file`);
   }
   assert.match(fs.readFileSync(path.join(REPO_ROOT, 'app/src/emulateurs-menu.ts'), 'utf8'), /downloads\?\.track\(/, 'emulateurs-menu.ts : l’archive de l’émulateur entre dans la file');

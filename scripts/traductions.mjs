@@ -90,7 +90,7 @@ export function splitText(summary, root = repo) {
  * Documents publiés sans traduction : générés depuis des sources en français, notice de tiers, ou
  * guide des contributeurs (en anglais seulement : il s'adresse à ceux qui ne lisent pas le français).
  */
-const UNTRANSLATED = [/^docs\/design-system\/components\/[^/]+\/README\.md$/, /^app\/renderer\/polices\/LISEZMOI\.md$/, /^app\/renderer\/jeux-images\/CREDITS\.md$/, /^CONTRIBUTING\.md$/];
+const UNTRANSLATED = [/^docs\/design-system\/components\/[^/]+\/README\.md$/, /^app\/renderer\/polices\/LISEZMOI\.md$/, /^app\/renderer\/jeux-images\/CREDITS\.md$/, /^CONTRIBUTING\.md$/, /^packages\/unspike-vpxtool\/README\.md$/];
 
 /** Points « - » d'un texte de nouveautés. */
 export function bulletPoints(text) {
