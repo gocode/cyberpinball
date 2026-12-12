@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.68 · 2026-12-12
+
+- Les tables préparées pour UnSpike (programme d’une machine Stern SPIKE 2) ou pour spike2-vpx sont reconnues : plus de fausse alerte de ROM PinMAME manquante.
+- Pour UnSpike, le diagnostic signale ce qui manque avant de jouer (moteur, inscription, image de la carte SD, UnSpike.vbs, VPX 64 bits), et un message le dit au lancement au lieu d’une boîte d’erreur cachée derrière les écrans.
+
 ### 0.2.7-essai.67 · 2026-12-12
 
 - Catalogue des créateurs : une clé d'accès perdue se remplace avec un code de récupération, depuis la borne ou le téléphone.

@@ -181,6 +181,13 @@ function dofSetupWith(folder: string, roms: string[]): DofSetup {
   return readDofSetup(dir);
 }
 
+const SPIKE_SCRIPT = 'Set Controller = CreateObject("UnSpike.Controller")\r\nController.GameName = "guardians"';
+
+/** Un UnSpike complet, sans aucune carte dans roms\. */
+function spikeEngine(folder: string): void {
+  for (const f of ['unspike-vpx.dll', 'unspike-launcher.exe', 'unspike.exe', 'runtime/guest/lib/hwshim.so']) write(path.join(folder, 'unspike', f), '');
+}
+
 const TRAPS: Trap[] = [
   {
     code: 'outsideFolder',
@@ -788,6 +795,18 @@ const TRAPS: Trap[] = [
     code: 'tableTooNew',
     arm: (folder) => write(path.join(folder, `${TABLE}.vpx`), vpxSavedWith(1090)),
     ctx: () => ({ vpx: { own: '10.8.1-5436', others: [] } }),
+  },
+  // UnSpike (unspike.ts) : table préparée, et ce qui manque sur le PC pour la jouer.
+  { code: 'spikeNotRegistered', script: scriptFacts(SPIKE_SCRIPT), arm: () => undefined, ctx: () => ({ unspike: {} }) },
+  { code: 'spikeEngineMissing', script: scriptFacts(SPIKE_SCRIPT), arm: () => undefined, ctx: (folder) => ({ unspike: { dll: path.join(folder, 'parti', 'unspike-vpx.dll') } }) },
+  { code: 'spikeCardMissing', script: scriptFacts(SPIKE_SCRIPT), arm: (folder) => spikeEngine(folder), ctx: (folder) => ({ unspike: { dll: path.join(folder, 'unspike', 'unspike-vpx.dll') } }) },
+  { code: 'spikeVbsMissing', script: scriptFacts(`ExecuteGlobal GetTextFile("UnSpike.vbs")\r\n${SPIKE_SCRIPT}`), arm: () => undefined, ctx: () => ({ unspike: {} }) },
+  {
+    code: 'spikeVpx32',
+    script: scriptFacts(SPIKE_SCRIPT),
+    // Exécutable illisible nommé sans « 64 » : un VPX 32 bits (vpxArchitecture).
+    arm: (folder) => write(path.join(folder, 'VPinballX.exe'), ''),
+    ctx: (folder) => ({ unspike: { vpxExe: path.join(folder, 'VPinballX.exe') } }),
   },
   // VPX géré (vpx-gere.ts) : la table se joue avec la copie 10.7 en 64 bits, VPinMAME n'est pas inscrit pour cette architecture.
   {

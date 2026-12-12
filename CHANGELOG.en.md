@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.68 · 2026-12-12
+
+- Tables prepared for UnSpike (the program of a Stern SPIKE 2 machine) or for spike2-vpx are now recognised: no more false warning about a missing PinMAME ROM.
+- For UnSpike, the diagnosis reports what is missing before you play (engine, registration, SD card image, UnSpike.vbs, 64-bit VPX), and a message says it at launch instead of an error box hidden behind the screens.
+
 ### 0.2.7-essai.67 · 2026-12-12
 
 - Creators' Catalog: a lost passkey can be replaced with a recovery code, from the cabinet or the phone.

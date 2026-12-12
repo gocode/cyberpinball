@@ -443,6 +443,7 @@ import { noteCrashOutcome } from './feedback-menu';
 import { onAppCrash } from './uncaught';
 import { createMenuDmd } from './menu-dmd';
 import { cachedScript } from './vbs';
+import { spikeRefusal } from './unspike';
 import { readVpxLogTail, vpxLogPath } from './dmd-hints';
 import { analyseDressing, mediaFrame, prepareDressing } from './fulldmd';
 import { LiveDmd, type LiveDmdAnimationHandle } from './live-dmd';
@@ -7930,6 +7931,14 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   if (tooNew) {
     console.log(`Partie (${table.id}) refusée : enregistrée par VPX ${tooNew.table}, plus récent que ${tooNew.player}.`); // i18n-ignore : journal
     state = { ...state, phase: 'message', help: false, message: tooNewRefusal(tooNew) };
+    broadcast();
+    return undefined;
+  }
+  // Table préparée pour UnSpike à laquelle il manque quelque chose : dit ici plutôt que par une MsgBox de VPX.
+  const spike = install && simulated === undefined ? spikeRefusal(table, loc.dataDir, install.exe) : undefined;
+  if (spike) {
+    console.log(`Partie (${table.id}) refusée : ${spike.title}.`); // i18n-ignore : journal
+    state = { ...state, phase: 'message', help: false, message: spike };
     broadcast();
     return undefined;
   }

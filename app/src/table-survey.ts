@@ -52,6 +52,7 @@ export interface QuickDoctorInput {
   dof?: DoctorContext['dof'];
   romVolume?(table: TableEntry): DoctorContext['romVolume'];
   vpx?: DoctorContext['vpx'];
+  unspike?: DoctorContext['unspike'];
 }
 
 /** Packs attendus par les autres versions du dossier ; undefined si le script de l'une d'elles n'est pas lu. */
@@ -83,6 +84,7 @@ export function diagnoseQuickly(input: QuickDoctorInput, table: TableEntry): Fin
     dof: input.dof,
     romVolume: input.romVolume?.(table),
     vpx: input.vpx,
+    unspike: input.unspike,
   });
   return splitIgnoredFindings(findings, table.info).shown;
 }
