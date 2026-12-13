@@ -23,6 +23,7 @@ export * from './store';
 export * from './configurations';
 export * from './credit-reprise';
 export * from './locations';
+export * from './infocache';
 export * from './tables';
 export * from './pinballfx';
 export * from './pinballfx-midnight';

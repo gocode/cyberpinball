@@ -123,6 +123,9 @@ function profileOf(raw: unknown): PlayerProfile | undefined {
 
 const profilesListFile = (dataDir: string) => path.join(dataDir, PROFILES_FILE);
 
+/** Délai de grâce de la lecture : `othersMayCreate` l'interroge à chaque carte et chaque requête de la roue (banc de fluidité, 13/12/2026 : 8 s de statSync). */
+const PROFILES_FILE_TTL_MS = 500;
+
 /** Relu seulement quand le fichier change (filecache.ts) : la roue le lit à chaque carte, et chaque ouverture passe par l'antivirus. */
 function readProfilesFile(dataDir: string): Record<string, unknown> {
   try {
@@ -130,7 +133,7 @@ function readProfilesFile(dataDir: string): Record<string, unknown> {
       readFileCached(profilesListFile(dataDir), (text) => {
         const raw = JSON.parse(text.replace(BOM, '')) as unknown;
         return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-      }) ?? {}
+      }, PROFILES_FILE_TTL_MS) ?? {}
     );
   } catch {
     return {};

@@ -174,6 +174,8 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
 
   // ----- Borne : caches, journaux, brouillons -----
   machine('cache/'),
+  machine('cache-info-tables.json'),
+  machine('amis/verdicts-medias.json'),
   machine('adblock/'),
   machine('logs/'),
   machine('rapports/'),

@@ -56,6 +56,8 @@ import {
   rateShare,
   RatePacer,
   renameWithRetry,
+  readJsonFile,
+  writeFileAtomic,
 } from '@cyberpinball/core';
 import { breathe, loopTask } from './event-loop-watch';
 import type { FriendMessage, SocialNet } from './social-net';
@@ -187,6 +189,9 @@ interface Incoming {
 /** Fichier de ma bibliothèque que désigne un identifiant : un média, ou un fichier d'une table. */
 type Served = SharedFile | { file: string; part: GamePart };
 
+/** À changer quand checkShareable change : les verdicts gardés ne valent plus. */
+const MEDIA_CHECKS_VERSION = 1;
+
 export function createFriendContent(opts: FriendContentOptions): FriendContent {
   const net = opts.net;
   const log = (line: string) => opts.log?.(line);
@@ -198,6 +203,39 @@ export function createFriendContent(opts: FriendContentOptions): FriendContent {
   let own: { at: number; files: Map<string, SharedFile>; refused: Map<string, string>; library: FriendLibrary; byId: Map<string, TableEntry> } | undefined;
   /** Contrôle d'un média, gardé tant que le fichier garde sa taille et sa date. */
   const mediaChecks = new Map<string, { size: number; mtime: number; refusal: string | undefined }>();
+  // Les verdicts survivent au lancement : ouvrir chaque média de 1 400 tables (l'antivirus regarde chacun) coûtait
+  // des secondes de processus principal à chaque démarrage (banc de fluidité, 13/12/2026). Une version des
+  // contrôles change la clé : ceux de checkShareable ont pu évoluer.
+  const checksFile = path.join(opts.dataDir, 'amis', 'verdicts-medias.json');
+  let checksDirty = false;
+  try {
+    const saved = readJsonFile(checksFile) as { v?: number; checks?: Record<string, [number, number, string | null]> } | undefined;
+    if (saved?.v === MEDIA_CHECKS_VERSION && saved.checks) {
+      for (const [file, [size, mtime, refusal]] of Object.entries(saved.checks)) {
+        if (typeof size === 'number' && typeof mtime === 'number') mediaChecks.set(file, { size, mtime, refusal: typeof refusal === 'string' ? refusal : undefined });
+      }
+    }
+  } catch {
+    /* absent ou illisible : les médias seront contrôlés de nouveau */
+  }
+  /** Écrit les verdicts de ceux de mes médias encore annoncés par la bibliothèque (les autres sont oubliés). */
+  function saveChecks(alive: ReadonlySet<string>): void {
+    for (const file of [...mediaChecks.keys()]) {
+      if (alive.has(file)) continue;
+      mediaChecks.delete(file);
+      checksDirty = true;
+    }
+    if (!checksDirty) return;
+    const checks: Record<string, [number, number, string | null]> = {};
+    for (const [file, c] of mediaChecks) checks[file] = [c.size, c.mtime, c.refusal ?? null];
+    try {
+      fs.mkdirSync(path.dirname(checksFile), { recursive: true });
+      writeFileAtomic(checksFile, JSON.stringify({ v: MEDIA_CHECKS_VERSION, checks }));
+      checksDirty = false;
+    } catch {
+      /* tant pis : refait au prochain relevé */
+    }
+  }
   /** Fichiers de mes tables déjà décrits à un ami, par table : leurs identifiants le désignent. */
   const ownTableFiles = new Map<string, Map<string, { file: string; part: GamePart }>>();
   /** Envoi en cours vers chaque ami, au rythme qu'il demande (ratelimit.ts). */
@@ -237,12 +275,15 @@ export function createFriendContent(opts: FriendContentOptions): FriendContent {
       : { library: { at: new Date().toISOString(), tables: [] }, files: new Map<string, SharedFile>() };
     // Un média que l'envoi refuserait n'est pas annoncé : ni dans ma bibliothèque, ni dans sa table.
     const refused = new Map<string, string>();
+    const seen = new Set<string>();
     for (const [key, media] of built.files) {
+      seen.add(media.file);
       const refusal = mediaRefusal(media);
       if (refusal === undefined) continue;
       refused.set(key, refusal);
       built.files.delete(key);
     }
+    saveChecks(seen);
     const library: FriendLibrary = refused.size ? { ...built.library, tables: built.library.tables.map((x) => ({ ...x, medias: x.medias.filter((m) => !refused.has(`${x.id}/${m.id}`)) })) } : built.library;
     own = { at: Date.now(), files: built.files, refused, library, byId: new Map(tables.map((t, i) => [built.library.tables[i]?.id ?? '', t])) };
     return own;
@@ -279,6 +320,7 @@ export function createFriendContent(opts: FriendContentOptions): FriendContent {
       refusal = (error as Error).message;
     }
     mediaChecks.set(media.file, { size, mtime, refusal });
+    checksDirty = true;
     if (refusal) log(`Bibliothèque partagée : « ${path.basename(media.file)} » n'est pas annoncé (${refusal}).`); // i18n-ignore : journal
     return refusal;
   }

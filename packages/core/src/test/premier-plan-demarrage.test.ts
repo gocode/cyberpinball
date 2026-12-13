@@ -18,7 +18,7 @@ function load<T>(file: string, modules: Record<string, unknown> = {}, globals: R
   vm.runInNewContext(fs.readFileSync(path.join(REPO_ROOT, 'app', 'dist', `${file}.js`), 'utf8'), {
     exports: api,
     require: (name: string) => { assert.ok(name in modules, `Dépendance inattendue : ${name}`); return modules[name]; },
-    process: { pid: 100, uptime: () => 3.2 }, Date, setInterval, clearInterval, Math,
+    process: { pid: 100, uptime: () => 3.2, env: {} }, Date, setInterval, clearInterval, Math,
     ...globals,
   });
   return api;
