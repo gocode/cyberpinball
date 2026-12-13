@@ -19,6 +19,7 @@ import { loadManifest, type Component } from './manifest';
 
 export * from './manifest';
 export { downloadComponent } from './download';
+export * from './mirrors';
 export * from './vpx-settings-schema';
 export * from './vpx-own-plugins';
 export * from './component-files';

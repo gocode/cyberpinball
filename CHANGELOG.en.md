@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.84 · 2026-12-13
+
+- VPX installation repaired: the VPX authors removed 10.8.1-5436 and the 10.9.0-7267 beta from their page, and the installation stopped with "Download failed (HTTP 404)". Cyber Pinball now keeps an unmodified copy of every VPX it installs and uses it when the official address no longer answers; the file's checksum is still verified. Thanks to the player who reported it (issue 26).
+
 ### 0.2.7-essai.83 · 2026-12-13
 
 - Stern SPIKE 2 tables (UnSpike, trial): on the first game, Cyber Pinball completes the Stern machine's first-run setup itself, out of your sight. It sets your language, Free Play and a recommended volume. A machine you had already set up is left alone.

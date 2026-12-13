@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.84 · 2026-12-13
+
+- Installation de VPX réparée : les auteurs de VPX ont retiré de leur page la 10.8.1-5436 et la bêta 10.9.0-7267, et l'installation s'arrêtait sur « Téléchargement impossible (HTTP 404) ». Cyber Pinball garde maintenant une copie inchangée de chaque VPX qu'il installe et la prend quand l'adresse officielle ne répond plus ; l'empreinte du fichier est toujours vérifiée. Merci au joueur qui l'a signalé (issue 26).
+
 ### 0.2.7-essai.83 · 2026-12-13
 
 - Tables Stern SPIKE 2 (UnSpike, essai) : à la première partie, Cyber Pinball passe lui-même la mise en route de la machine Stern, hors de ta vue. Il pose ta langue, la partie gratuite (Free Play) et un volume conseillé. Une machine que tu avais déjà réglée n'est pas touchée.
