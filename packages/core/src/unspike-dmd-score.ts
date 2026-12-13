@@ -341,6 +341,143 @@ export function prepareForOcr(src: BgraImage, variant: OcrVariant): GrayImage {
   return enlarge(out, src.width, src.height, scale);
 }
 
+// ───────────────────────── Bande des cadres de score ─────────────────────────
+
+/**
+ * Les cadres de score des jeux Stern SPIKE 2 (relevés sur Guardians of the Galaxy, écran de 1920x1080) : quatre cadres
+ * côte à côte en bas de l'écran, le joueur 1 à gauche. La partie lue est le corps du cadre, sous l'étiquette « Joueur n »
+ * et à l'intérieur des bordures. Fractions de la largeur et de la hauteur de la fenêtre.
+ */
+export const SPIKE2_SCORE_FRAMES: readonly { x0: number; x1: number; y0: number; y1: number }[] = [
+  { x0: 0.0104, x1: 0.3125, y0: 0.9037, y1: 0.987 },
+  { x0: 0.3333, x1: 0.5365, y0: 0.9037, y1: 0.987 },
+  { x0: 0.5589, x1: 0.762, y0: 0.9037, y1: 0.987 },
+  { x0: 0.7844, x1: 0.9875, y0: 0.9037, y1: 0.987 },
+];
+
+/** En dessous, la fenêtre n'a pas la forme d'un écran de jeu Stern : rien n'est lu. */
+const BAND_MIN_WIDTH = 640;
+
+export interface ScoreBand {
+  image: GrayImage;
+  /** Pour chaque cadre, les lignes de l'image qu'il occupe. */
+  rows: { top: number; bottom: number }[];
+}
+
+/**
+ * Image binaire (texte sombre sur fond clair) : ne garde que les formes de la hauteur des chiffres. Les bordures du
+ * cadre, les filets, les virgules, les points et le décor fin gênent la reconnaissance du score : le chiffre le plus
+ * haut donne la mesure, les formes de moins de la moitié (virgules, points) ou de plus de 1,3 fois (filets de cadre)
+ * cette hauteur sont effacées. Le séparateur de milliers disparaît : `9 803 710` se lit par ses espaces.
+ */
+export function keepDigitSizedShapes(img: GrayImage): GrayImage {
+  const { width: w, height: h, data } = img;
+  const label = new Int32Array(w * h).fill(-1);
+  const shapes: { minX: number; maxX: number; minY: number; maxY: number; n: number }[] = [];
+  const stack: number[] = [];
+  for (let start = 0; start < w * h; start++) {
+    if (data[start]! > 127 || label[start]! >= 0) continue;
+    const id = shapes.length;
+    const sh = { minX: w, maxX: 0, minY: h, maxY: 0, n: 0 };
+    label[start] = id;
+    stack.push(start);
+    while (stack.length) {
+      const p = stack.pop()!;
+      const x = p % w;
+      const y = (p - x) / w;
+      sh.n++;
+      if (x < sh.minX) sh.minX = x;
+      if (x > sh.maxX) sh.maxX = x;
+      if (y < sh.minY) sh.minY = y;
+      if (y > sh.maxY) sh.maxY = y;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx;
+          const yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+          const q = yy * w + xx;
+          if (data[q]! <= 127 && label[q]! < 0) {
+            label[q] = id;
+            stack.push(q);
+          }
+        }
+      }
+    }
+    shapes.push(sh);
+  }
+  const hOf = (s: (typeof shapes)[number]) => s.maxY - s.minY + 1;
+  const wOf = (s: (typeof shapes)[number]) => s.maxX - s.minX + 1;
+  // Un filet est fin et long : il ne donne pas la mesure.
+  const digitH = Math.max(0, ...shapes.filter((s) => s.n >= 30 && wOf(s) * 5 >= hOf(s) && hOf(s) <= h * 0.8).map(hOf));
+  if (digitH === 0) return { width: w, height: h, data: new Uint8Array(w * h).fill(255) };
+  const keep = shapes.map((s) => hOf(s) >= digitH * 0.5 && hOf(s) <= digitH * 1.3);
+  const out = new Uint8Array(w * h).fill(255);
+  for (let i = 0; i < w * h; i++) if (label[i]! >= 0 && keep[label[i]!]) out[i] = 0;
+  return { width: w, height: h, data: out };
+}
+
+function cropBgra(src: BgraImage, x0: number, y0: number, x1: number, y1: number): BgraImage {
+  const w = x1 - x0;
+  const h = y1 - y0;
+  const data = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const from = ((y0 + y) * src.width + x0) * 4;
+    data.set(src.data.subarray(from, from + w * 4), y * w * 4);
+  }
+  return { width: w, height: h, data };
+}
+
+/**
+ * Les cadres de score, découpés, préparés chacun pour sa propre polarité (chiffres blancs sur fond noir ou l'inverse)
+ * et empilés dans une seule image : une seule reconnaissance par image du jeu.
+ */
+export function scoreBand(src: BgraImage, variant: OcrVariant): ScoreBand | undefined {
+  if (src.width < BAND_MIN_WIDTH || src.height < src.width / 4 || src.data.length < src.width * src.height * 4) return undefined;
+  const parts = SPIKE2_SCORE_FRAMES.map((fr) => {
+    const p = prepareForOcr(cropBgra(src, Math.round(fr.x0 * src.width), Math.round(fr.y0 * src.height), Math.round(fr.x1 * src.width), Math.round(fr.y1 * src.height)), variant);
+    return variant === 'binaire' ? keepDigitSizedShapes(p) : p;
+  });
+  const width = Math.max(...parts.map((p) => p.width));
+  const height = parts.reduce((n, p) => n + p.height, 0);
+  const data = new Uint8Array(width * height).fill(255);
+  const rows: { top: number; bottom: number }[] = [];
+  let top = 0;
+  for (const p of parts) {
+    for (let y = 0; y < p.height; y++) data.set(p.data.subarray(y * p.width, (y + 1) * p.width), (top + y) * width);
+    rows.push({ top, bottom: top + p.height });
+    top += p.height;
+  }
+  return { image: { width, height, data }, rows };
+}
+
+/** Les lignes lues dans l'image empilée, rangées par cadre (un mot appartient au cadre où se trouve son centre). */
+export function linesByFrame(lines: readonly OcrLine[], rows: readonly { top: number; bottom: number }[]): OcrLine[][] {
+  const out: OcrLine[][] = rows.map(() => []);
+  for (const line of lines) {
+    const parts: OcrWord[][] = rows.map(() => []);
+    for (const w of line.words) {
+      const mid = w.top + w.height / 2;
+      const i = rows.findIndex((r) => mid >= r.top && mid < r.bottom);
+      if (i >= 0) parts[i]!.push({ ...w, top: w.top - rows[i]!.top });
+    }
+    parts.forEach((words, i) => {
+      if (words.length) out[i]!.push({ words });
+    });
+  }
+  return out;
+}
+
+/**
+ * Le score du joueur 1 : celui du premier cadre, et seulement si aucun autre cadre n'affiche un nombre de score ni un
+ * doute (plusieurs joueurs : un score par joueur n'est pas lu, jamais celui d'un autre pris pour le premier).
+ */
+export function readBandScore(lines: readonly OcrLine[], rows: readonly { top: number; bottom: number }[]): DmdReading {
+  const frames = linesByFrame(lines, rows).map((l) => readDmdScore(l));
+  const first = frames[0] ?? { kind: 'none' as const };
+  if (frames.slice(1).some((r) => r.kind !== 'none')) return first.kind === 'none' ? first : { kind: 'ambiguous', values: first.kind === 'score' ? [first.value] : first.values };
+  return first;
+}
+
 /** PNG en niveaux de gris, 8 bits. */
 export function encodeGrayPng(img: GrayImage): Buffer {
   const raw = Buffer.alloc((img.width + 1) * img.height);
