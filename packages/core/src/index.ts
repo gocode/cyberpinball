@@ -406,6 +406,7 @@ export * from './reprise-sauvegardes';
 export * from './vpx-gere';
 export * from './unspike';
 export * from './unspike-screen';
+export * from './unspike-dmd-score';
 export * from './unspike-memory';
 export * from './unspike-scores';
 export * from './unspike-witness';
