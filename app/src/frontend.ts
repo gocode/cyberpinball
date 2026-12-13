@@ -122,10 +122,11 @@ import {
   ledsFromCabinet,
   dofScenePalette,
   classifyDofScript,
-  dofScriptEvents,
+  dofEmittableEvents,
   refreshDofFallback,
   scriptCode as vbsCode,
   dofRomNumbers,
+  dofSetupEvents,
   joystickButtonsUnrecorded,
   playfieldOrientation,
   FRAMING_STYLE_KEYS,
@@ -653,7 +654,7 @@ import { createPowerMenu } from './power';
 import { readWakeDevices } from './arcade-hours';
 import { createLedService } from './led-live';
 import { discoverDudesCabMx, dudesCabPlugged, isDudesCabMx, type DudesCabMxDevice } from './led-dudescab-mx';
-import { capDofLeds, loadEventSettings, openTap, scriptCallsNoDof, startTap, tapMode, tapPlanned, type DofButton, type DofTapDeps, type DofTapGame, type DofTapMode } from './dof-evenements-jeu';
+import { capDofLeds, loadEventSettings, openTap, scriptCallsNoDof, startTap, tapMode, unspikeTapMode, tapPlanned, type DofButton, type DofTapDeps, type DofTapGame, type DofTapMode } from './dof-evenements-jeu';
 import { ledsHaveRom, rememberPinmame, rememberedPinmame, watchPinmame } from './led-rom';
 import { installationHintsIfKnown } from './installation-hints';
 import { createLedAnimations } from './led-animations';
@@ -2159,7 +2160,7 @@ const dofTapDeps: DofTapDeps = {
   },
   dof: () => {
     const setup = dofSetupNow();
-    return setup ? { base: path.dirname(setup.dir) + path.sep, has: (rom) => dofRomNumbers(setup.ini, rom).length > 0 } : undefined;
+    return setup ? { base: path.dirname(setup.dir) + path.sep, has: (rom) => dofRomNumbers(setup.ini, rom).length > 0, events: (rom, without) => dofSetupEvents(setup, rom, without) } : undefined;
   },
 };
 const b2sNameOf = (table: TableEntry) => cachedScript(table.file, loc.dataDir)?.b2sName;
@@ -2181,7 +2182,7 @@ function refreshRomFallback(table: TableEntry, original?: string): void {
     if (!libraryRomsMemo || Date.now() - libraryRomsMemo.at > 600_000) libraryRomsMemo = { at: Date.now(), roms: [...new Set(tables.flatMap((t) => romsOf(t)))] };
     const script = original ? tableScriptText(table) : undefined;
     const code = script ? vbsCode(script) : undefined;
-    const events = code ? dofScriptEvents(code) : undefined;
+    const events = code ? dofEmittableEvents(code) : undefined;
     const classes = code ? classifyDofScript(code) : undefined;
     const played = original ? [original] : [...new Set([...romsOf(table), ...loadedRoms(table.folder, romsOf(table))])];
     const tint = tints?.current()?.color;
@@ -8427,20 +8428,27 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     if (simulated === undefined && capDofLeds(readDof(loc)?.cabinet, loc.dataDir, (line) => console.log(line))) dofSetupMemo = undefined;
     // « Effets LED de Cyber Pinball » choisi pour la table (dof-remplacement.ts) : bandes et contrôleur en sommeil
     // dans Cabinet.xml, le moteur sans DOF les prend pour la partie, ROM ou pas ; les autres toys restent à DOF.
-    const replaced = ledGame ? dofReplace.beforeGame(table, Boolean(ledTap)) : false;
-    if (replaced) dofSetupMemo = undefined;
-    const dofMode: DofTapMode | undefined = replaced ? { kind: 'generique' } : ledGame ? tapMode(dofTapDeps, { hasRom, b2sName: b2sNameOf(table), noDofCalls: !hasRom && tableCallsNoDof(table) }) : undefined;
+    // Table UnSpike : bandes aux effets de Cyber Pinball ; pour relayer ses autres toys, les bandes dorment aussi.
+    const choice = { hasRom, b2sName: ledGame ? b2sNameOf(table) : undefined, noDofCalls: ledGame && !hasRom && tableCallsNoDof(table) };
+    let stern = ledGame && ledTap ? unspikeTapMode(dofTapDeps, { ...choice, unspike: Boolean(sternGame) }) : undefined;
+    const slept = ledGame ? dofReplace.beforeGame(table, Boolean(ledTap), Boolean(stern?.rom)) : false;
+    if (slept) dofSetupMemo = undefined;
+    else if (stern?.rom) stern = undefined; // libdof garderait les bandes : la table suit sa config, comme avant
+    const replaced = slept && !stern;
+    const dofMode: DofTapMode | undefined = stern ?? (replaced ? { kind: 'generique' } : ledGame ? tapMode(dofTapDeps, choice) : undefined);
     // Au journal, le mode LED de chaque partie (25/11/2026 : une table à ROM jouée en effets sans ROM, sans trace).
-    if (replaced) console.log(`LED de la partie : effets de Cyber Pinball à la place du DOF de la table (${hasRom ? `ROM ${romsOf(table).join(', ') || 'au nom inconnu'}` : 'sans ROM'}).`); // i18n-ignore : journal
+    if (stern) console.log(`LED de la partie : table UnSpike, bandes aux effets de Cyber Pinball (bobines de la machine Stern, contacts, boutons)${stern.rom ? ', autres toys relayés à DOF' : ''}.`); // i18n-ignore : journal
+    else if (replaced) console.log(`LED de la partie : effets de Cyber Pinball à la place du DOF de la table (${hasRom ? `ROM ${romsOf(table).join(', ') || 'au nom inconnu'}` : 'sans ROM'}).`); // i18n-ignore : journal
     else if (ledGame && hasRom) console.log(`LED de la partie : DOF de VPX (ROM ${romsOf(table).join(', ') || 'au nom inconnu'}).`); // i18n-ignore : journal
     else if (ledGame && !dofMode) console.log('LED de la partie : aucun effet (table sans ROM ; effets sans ROM coupés, ou pas de bandes décrites).'); // i18n-ignore : journal
     // Le repli complète la config d'une table originale qui suit peu ses événements, puis celle d'une table à ROM.
     if (dofMode?.kind === 'relais' && ledTap) refreshRomFallback(table, dofMode.rom);
-    if (!replaced && simulated === undefined && !displayMode && !otherVpx && romsOf(table).length) refreshRomFallback(table);
+    // Jamais avec des bandes en sommeil : le repli les réveillerait (refreshDofFallback).
+    if (!replaced && !stern && simulated === undefined && !displayMode && !otherVpx && romsOf(table).length) refreshRomFallback(table);
     return { replaced, dofMode };
   });
   // Remplacement : le port a pu être rendu à DOF au chargement (broadcast) : le moteur le reprend.
-  let dofTap = dofMode && ledTap ? startTap(dofTapDeps, install.exe, dofMode, played.file, ledAbout(), { tap: ledTap, ...(replaced ? { takeBack: true } : {}) }) : undefined;
+  let dofTap = dofMode && ledTap ? startTap(dofTapDeps, install.exe, dofMode, played.file, ledAbout(), { tap: ledTap, ...(replaced || dofMode.kind === 'unspike' ? { takeBack: true } : {}) }) : undefined;
   gameLeds = simulated === undefined ? (dofTap ?? 'dof') : undefined;
   // DMD de VPX dans la bande du fond de Cyber Pinball : le fond réagit aux évènements de la table (fond-fulldmd-partie.ts).
   const backdropGame =
@@ -8487,7 +8495,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
           if (pinmame === hasRom || gameLeds === undefined) return;
           rememberPinmame(loc.dataDir, table.file, pinmame);
           // Remplacement : le moteur de Cyber Pinball garde les bandes, que PinMAME tourne ou non.
-          if (replaced) return void console.log(`LED de la partie : PinMAME ${pinmame ? 'a démarré' : "n'a pas démarré"} (vpinball.log) ; remplacement : le moteur Cyber Pinball garde les bandes.`); // i18n-ignore : journal
+          if (replaced || dofMode?.kind === 'unspike') return void console.log(`LED de la partie : PinMAME ${pinmame ? 'a démarré' : "n'a pas démarré"} (vpinball.log) ; le moteur Cyber Pinball garde les bandes.`); // i18n-ignore : journal
           if (!pinmame) {
             const mode = tapMode(dofTapDeps, { hasRom: false, b2sName: b2sNameOf(table), noDofCalls: tableCallsNoDof(table) });
             console.log(`LED de la partie : PinMAME n'a pas démarré (vpinball.log), table retenue sans ROM pour les LED : ${mode ? (mode.kind === 'relais' ? 'relais vers libdof' : 'effets sans ROM') : 'aucun effet (effets sans ROM coupés, ou pas de bandes décrites)'}.`); // i18n-ignore : journal
@@ -10743,7 +10751,7 @@ function broadcast(): void {
   nightMode?.game(gameOn); // variante DOF du mode nuit posée avant le lancement de VPX, remise à la fin
   const tapTable = gameOn ? (playing ?? tables[state.index]) : undefined;
   // Partie lancée : ce qu'elle a décidé (et changé en route : relais en échec, PinMAME absent ou présent).
-  const tapOwns = gameLeds !== undefined ? gameLeds !== 'dof' && gameLeds.ownsLeds() : Boolean(tapTable && tapPlanned(dofTapDeps, hasRomOf(tapTable), b2sNameOf(tapTable), !hasRomOf(tapTable) && tableCallsNoDof(tapTable)));
+  const tapOwns = gameLeds !== undefined ? gameLeds !== 'dof' && gameLeds.ownsLeds() : Boolean(tapTable && tapPlanned(dofTapDeps, hasRomOf(tapTable), b2sNameOf(tapTable), !hasRomOf(tapTable) && tableCallsNoDof(tapTable), cachedScript(tapTable.file, loc.dataDir)?.spike?.engine === 'unspike'));
   if (gameOn && !tapOwns) void ledService.gameStarted();
   else if (!gameOn && !dofLinxClosing) ledService.gameEnded();
   if (!gameOn && !dudesCabMxMenuAllowed() && isDudesCabMx(ledService.leds) && ledService.status().state === 'running') void ledService.stop();

@@ -24,14 +24,35 @@ export interface DofRelay {
   ready?: Promise<boolean>;
 }
 
+/** Ce que la config DOF suit : les événements relayés hors de cet ensemble n'allument et ne bougent rien. */
+export interface DofRelayEffects {
+  /** Numéros E qu'un effet de la ligne suit ; undefined : config illisible. */
+  followed(): ReadonlySet<number> | undefined;
+  /** Sorties laissées hors du compte (bandes en sommeil), dites au journal. */
+  without?: string;
+}
+
+/** « dont combien avaient un effet » : « 55 relayés » ne dit rien quand la config n'en suit aucun (13/12/2026). */
+function effectSummary(numbers: Record<string, number>, effects: DofRelayEffects): string {
+  const followed = effects.followed();
+  if (!followed) return '';
+  const received = Object.entries(numbers).map(([n, count]) => [Number(n), count] as const).sort((a, b) => a[0] - b[0]);
+  const hit = received.filter(([n]) => followed.has(n));
+  const list = (l: typeof received) => l.slice(0, 20).map(([n]) => `E${n}`).join(', ') + (l.length > 20 ? '…' : '');
+  const note = effects.without ? ` (hors ${effects.without})` : '';
+  if (!hit.length) return ` ; aucun n’a d’effet dans la config DOF${note} (reçus : ${list(received)})`; // i18n-ignore : journal
+  return ` ; ${hit.reduce((s, [, count]) => s + count, 0)} avec un effet dans la config DOF${note} : ${list(hit)}`; // i18n-ignore : journal
+}
+
 /** Ligne de journal du bilan d'une partie relayée, d'après la ligne « bilan » du relais. */
-export function relayGameSummary(prefix: string, json: string): string | undefined {
+export function relayGameSummary(prefix: string, json: string, effects?: DofRelayEffects): string | undefined {
   try {
-    const c = JSON.parse(json) as { events?: number; pulses?: number; ignored?: number };
+    const c = JSON.parse(json) as { events?: number; pulses?: number; ignored?: number; numbers?: Record<string, number> };
     const events = Number(c.events) || 0;
     const pulses = Number(c.pulses) || 0;
     const ignored = Number(c.ignored) || 0;
-    return `${prefix} fin de partie, ${events} événement(s) relayé(s) à libdof (dont ${pulses} impulsion(s))${ignored ? `, ${ignored} ignoré(s)` : ''}${events ? '' : ' : le script n’a appelé aucun DOF que l’écoute ait vu'}.`; // i18n-ignore : journal
+    const effect = events && effects && c.numbers ? effectSummary(c.numbers, effects) : '';
+    return `${prefix} fin de partie, ${events} événement(s) relayé(s) à libdof (dont ${pulses} impulsion(s))${ignored ? `, ${ignored} ignoré(s)` : ''}${events ? '' : ' : le script n’a appelé aucun DOF que l’écoute ait vu'}${effect}.`; // i18n-ignore : journal
   } catch {
     return undefined;
   }
@@ -47,7 +68,7 @@ export function vpxDofDll(vpxExe: string): string | undefined {
 const USEFUL = /romname|table ?config|config loading|toys?\b|cabinet|globalconfig|output controller|no (?:config|table)|ledcontrol file|ledcontrol\.ini files loaded/i;
 const MAX_LINES = 40;
 
-export function startDofRelay(job: DofRelayJob, log: (line: string) => void, script = path.join(__dirname, 'relais-dof.js')): DofRelay {
+export function startDofRelay(job: DofRelayJob, log: (line: string) => void, script = path.join(__dirname, 'relais-dof.js'), effects?: DofRelayEffects): DofRelay {
   const prefix = `DOF de la table originale (${job.rom}) :`; // i18n-ignore : journal
   const child = spawn(process.execPath, [script, Buffer.from(JSON.stringify(job)).toString('base64')], {
     windowsHide: true,
@@ -72,7 +93,7 @@ export function startDofRelay(job: DofRelayJob, log: (line: string) => void, scr
         log(`${prefix} prêt.`); // i18n-ignore : journal
         readyNow(true);
       } else if (level === 'bilan') {
-        const summary = relayGameSummary(prefix, text);
+        const summary = relayGameSummary(prefix, text, effects);
         if (summary) log(summary);
       } else if (kept < MAX_LINES && (level === '1' || level === '2' || USEFUL.test(text))) {
         kept++;

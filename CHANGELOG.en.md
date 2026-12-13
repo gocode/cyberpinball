@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.91 · 2026-12-13
+
+- UnSpike / SPIKE 2: your LED strips now react to the Stern machine's gameplay (coils, switches, flippers) with Cyber Pinball's effects. Your other toys (contactors, motors) keep your DOF configuration, and the log tells how many events had an effect.
+
 ### 0.2.7-essai.90 · 2026-12-13
 
 - The score is back on the DMD of tables whose PuP-Pack is started by the ROM (Back to the Future): since the latest prereleases, the pack covered the score. The pack and the score are drawn together, and the setting is back in the in-game menu.

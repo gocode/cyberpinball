@@ -66,9 +66,10 @@ export function createDofReplace(host: {
      * Lancement d'une partie, avant que libdof ne lise Cabinet.xml. Table en remplacement : bandes,
      * contrôleur et sorties LedWiz qui les visent en sommeil ; true, le moteur de Cyber Pinball prend les
      * bandes (ROM ou pas). Sinon, ou remplacement impossible (journal dit pourquoi) : tout rendu à DOF, false.
+     * `needed` : la partie le demande d'elle-même (table UnSpike, toys relayés), option de la table ou non.
      */
-    beforeGame(table: TableEntry, listening: boolean): boolean {
-      if (!isOn(table)) {
+    beforeGame(table: TableEntry, listening: boolean, needed = false): boolean {
+      if (!needed && !isOn(table)) {
         wake('partie d’une autre table'); // i18n-ignore : journal
         return false;
       }

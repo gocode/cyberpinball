@@ -29,7 +29,7 @@ const APP = path.resolve(__dirname, '../../../../app');
 interface ReplaceModule {
   createDofReplace(host: Record<string, unknown>): {
     isOn(table: unknown): boolean;
-    beforeGame(table: unknown, listening: boolean): boolean;
+    beforeGame(table: unknown, listening: boolean, needed?: boolean): boolean;
     afterGame(): void;
     tableAction(table: unknown, refresh: () => void): { run(): void } | undefined;
   };
@@ -204,6 +204,11 @@ test('Remplacement DOF : au lancement, moteur Cyber Pinball actif sur le port de
     assert.equal(replace.isOn(table), false);
     assert.equal(fs.readFileSync(cabinetFile, 'utf8'), before);
     // Écoute DOF de VPX impossible : la table garde son DOF, le journal dit pourquoi.
+    // Table UnSpike aux toys relayés : les bandes dorment sans que la table ait l’option.
+    assert.equal(replace.beforeGame(other, true, true), true);
+    assert.equal(hasDofSleep(fs.readFileSync(cabinetFile, 'utf8')), true);
+    replace.afterGame();
+    assert.equal(fs.readFileSync(cabinetFile, 'utf8'), before);
     fs.writeFileSync(infoFile, JSON.stringify(withDofReplace({}, true)));
     assert.equal(replace.beforeGame(table, false), false);
     assert.ok(logs.some((l) => /remplacement : impossible \(écoute DOF de VPX non posée\)/.test(l)));
@@ -216,10 +221,11 @@ test('Remplacement DOF : au lancement, moteur Cyber Pinball actif sur le port de
 // Le lancement d'une partie (frontend.ts) route une table en remplacement vers le moteur, ROM ou pas.
 test('Remplacement DOF : la partie d’une table en remplacement va au moteur Cyber Pinball, pas à DOF', () => {
   const src = fs.readFileSync(path.join(APP, 'src', 'frontend.ts'), 'utf8');
-  assert.match(src, /const replaced = ledGame \? dofReplace\.beforeGame\(table, Boolean\(ledTap\)\) : false;/);
-  assert.match(src, /const dofMode: DofTapMode \| undefined = replaced \? \{ kind: 'generique' \}/);
-  assert.match(src, /if \(replaced\) return void console\.log\(/, 'PinMAME ne reprend pas les bandes en cours de partie');
-  assert.match(src, /if \(!replaced && simulated === undefined && !displayMode && !otherVpx && romsOf\(table\)\.length\) refreshRomFallback\(table\);/, 'le repli ne réveille pas les bandes');
+  assert.match(src, /const slept = ledGame \? dofReplace\.beforeGame\(table, Boolean\(ledTap\), Boolean\(stern\?\.rom\)\) : false;/);
+  assert.match(src, /const replaced = slept && !stern;/);
+  assert.match(src, /const dofMode: DofTapMode \| undefined = stern \?\? \(replaced \? \{ kind: 'generique' \}/);
+  assert.match(src, /if \(replaced \|\| dofMode\?\.kind === 'unspike'\) return void console\.log\(/, 'PinMAME ne reprend pas les bandes en cours de partie');
+  assert.match(src, /if \(!replaced && !stern && simulated === undefined && !displayMode && !otherVpx && romsOf\(table\)\.length\) refreshRomFallback\(table\);/, 'le repli ne réveille pas les bandes');
 });
 
 // Preuve sur la vraie libdof de VPX (poste de développement) : Cabinet.xml en sommeil, elle charge la config

@@ -78,7 +78,7 @@ let rest = '';
 let poll: ReturnType<typeof setInterval> | undefined;
 
 /** Bilan de la partie, dit en fin de partie (« bilan ») : de quoi voir après coup ce que libdof a reçu. */
-const counts = { events: 0, pulses: 0, ignored: 0 };
+const counts = { events: 0, pulses: 0, ignored: 0, numbers: {} as Record<number, number> };
 
 /**
  * Les nouvelles lignes du fichier, passées à libdof : 0 éteint, 1 allumé, 2 impulsion (DOFPulse), passée
@@ -121,6 +121,7 @@ function relay(): void {
       continue;
     }
     counts.events++;
+    counts.numbers[n] = (counts.numbers[n] ?? 0) + 1;
   }
 }
 

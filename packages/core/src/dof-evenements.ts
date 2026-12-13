@@ -127,8 +127,38 @@ export function dofCallLines(code: string): number {
   return code.split('\n').filter((l) => DOF_CALL.test(l.replace(OWN_DOF_SUB, ''))).length;
 }
 
-const DOF_EVENT = /(?:^|[^\w.])(?:DOF|DOFALT)(?!\w)\s*\(?\s*([\w.]+)\s*,|SoundFXDOF\s*\([^,()]*(?:\([^()]*\)[^,()]*)*,\s*([\w.]+)/gi;
+const DOF_EVENT = /(?:^|[^\w.])(?:DOF|DOFALT|PadDOF)(?!\w)\s*\(?\s*([\w.]+)\s*,|SoundFXDOF\s*\([^,()]*(?:\([^()]*\)[^,()]*)*,\s*([\w.]+)/gi;
 const CONST_NUMBER = /\bconst\s+(\w+)\s*=\s*(\d+)\b/gi;
+
+/** Le script porte le pont UnSpike : la machine Stern mène la partie, les règles d'origine de la table ne tournent plus. */
+const UNSPIKE_BRIDGE = /^[ \t]*Sub[ \t]+PadDOF[ \t]*\(/im;
+/** Sub que VPX appelle quand la bille ou le joueur touche quelque chose (jamais une minuterie). */
+const PHYSICAL_HANDLER = /_(?:Hit|UnHit|Slingshot|Collide|KeyDown|KeyUp)$/i;
+
+/**
+ * Événements que la table peut vraiment envoyer pendant la partie : ceux de dofScriptEvents, sauf pour un script au
+ * pont UnSpike, dont la plupart des appels sont dans des règles que plus rien ne lance (13/12/2026 : une config riche
+ * sur des événements de modes et de lampes, et des bandes noires). Restent alors les PadDOF, et les appels écrits
+ * dans les Sub de contacts, de bobines (SolCallback) et les Sub d'origine (_orig) que le pont rappelle. `code` :
+ * sans ses commentaires.
+ */
+export function dofEmittableEvents(code: string): Map<number, number> {
+  if (!UNSPIKE_BRIDGE.test(code)) return dofScriptEvents(code);
+  const coils = new Set([...code.matchAll(/\bSol(?:Mod)?Callback\s*\([^)]*\)\s*=\s*"\s*(\w+)/gi)].map((m) => m[1]!.toLowerCase()));
+  const called = new Set([...code.matchAll(/^(?![ \t]*(?:(?:Public|Private)[ \t]+)?Sub\b).*?\b(\w+_orig)\b|:[ \t]*(\w+_orig)\b/gim)].map((m) => (m[1] ?? m[2])!.toLowerCase()));
+  const live = (name: string) => (/_orig$/i.test(name) ? called.has(name.toLowerCase()) : coils.has(name.toLowerCase()) || PHYSICAL_HANDLER.test(name));
+  let sub: string | undefined;
+  const kept: string[] = [];
+  for (const line of code.split('\n')) {
+    const head = /^\s*(?:(?:Public|Private)\s+)?(?:Sub|Function)\s+(\w+)/i.exec(line);
+    if (head) sub = head[1]!;
+    if ((sub !== undefined && live(sub)) || /\bPadDOF\b/i.test(line)) kept.push(line);
+    else if (/^\s*Const\b/i.test(line)) kept.push(line);
+    if (/\bEnd\s+(?:Sub|Function)\b/i.test(line)) sub = undefined;
+  }
+  // Un PadDOF qui n’éteint que (DOFOff) n’allume rien.
+  return dofScriptEvents(kept.join('\n').replace(/\bPadDOF\s+\w+\s*,\s*(?:DOFOff|0)\b/gi, ''));
+}
 
 /**
  * Événements DOF que le script envoie (`DOF 101, …`, `DOFALT`, `SoundFXDOF(son, 101, …)`) et combien de fois
