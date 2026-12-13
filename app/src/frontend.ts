@@ -588,6 +588,7 @@ import { createTableDoubles } from './table-double';
 import { inspectorFor, vpxFirewallTargets } from './vpx-inspector';
 import { prepareSoloInspector, restoreSoloInspector, type SoloInspectorSetup } from './solo-inspector-setup';
 import { watchSoloScores, type SoloScoreWatch } from './solo-score-watch';
+import { autoJoinKeys, simulatedAutoJoin, startAutoJoin, type AutoJoinSession } from './auto-join';
 import { localBoardSession, replayLocalGame, type LocalBoardSession } from './local-board';
 import { scriptDmdWatch, simulatedDmdWatch, watchVpxDmd, type DmdWatch } from './dmd-watch';
 import { readLiveScoresSettings, writeLiveScoresSettings } from './live-scores-setting';
@@ -4736,6 +4737,9 @@ function showZenExitHint(): void {
 function zenExitHintTitle(): string | undefined {
   return zoneScreen() === 'playing' && Date.now() < zenExitHintUntil ? appExitHint(PINBALLFX_EXIT_HOLD_MS) : undefined;
 }
+/** Le message du tour par tour automatique (auto-join.ts), posé sur la partie. */
+let autoJoinMessage: string | undefined;
+const autoJoinNotice = () => (autoJoinMessage ? { id: 'auto-join', icon: 'gamepad' as const, tone: 'info' as const, title: autoJoinMessage } : undefined);
 const inGameHint = createInGameHint({ dataDir: loc.dataDir, refresh: () => broadcast() });
 /** Table dont le joueur a demandé l'écran de mise à jour pendant la partie (menu en partie) : il s'ouvre au retour au menu. */
 let updateAfterGame: string | undefined;
@@ -8508,6 +8512,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   let soloSetup: SoloInspectorSetup | undefined;
   let soloWatch: SoloScoreWatch | undefined;
   let localBoard: LocalBoardSession | undefined;
+  let autoJoin: AutoJoinSession | undefined;
   let stopReplay: (() => void) | undefined;
   const soloPlan = simulated === undefined && !double && !vrGame && !recordIni && !otherVpx && !displayMode && mode !== 'display' && !autoStopAfterMs && scoresBefore ? tableScores.solo(table) : undefined;
   const soloPort = soloPlan ? inspector?.port : undefined;
@@ -8515,7 +8520,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   if (soloPlan && soloPort) soloSetup = prepareSoloInspector({ dataDir: loc.dataDir, ini: activeVpxIni(loc), tableFolder: table.folder, games: soloPlan.games, states: soloPlan.plan.states, port: soloPort, log: (line) => console.log(line) });
   // Jouer à plusieurs : le fronton et le DMD suivent la partie (local-board.ts) ; une partie simulée rejoue un relevé.
   const replay = simulated !== undefined && !double ? process.env.CYBERPINBALL_PARTIE_SIMULEE_JEU : undefined;
-  if ((soloSetup && soloPort) || replay) localBoard = localBoardSession({ dataDir: loc.dataDir, table: table.id, current: player.profile().id, ...(localSeats ? { seats: localSeats } : {}), balls: replay ? Promise.resolve(3) : ballCounts.ranked(table).then((r) => r?.balls), screens: liveBoardScreens, ...(readDmd ? { watchDmd: () => (replay ? simulatedDmdWatch() : watchVpxDmd(soloPort!, (line) => console.log(line))) } : {}), dmdColor: () => menuDmdColor(), ...(OFFSCREEN ? {} : { coveredBy: describeCover }), ...(process.env.CYBERPINBALL_CAPTURE ? { captureDir: process.env.CYBERPINBALL_CAPTURE } : {}), log: (line) => console.log(line) });
+  if ((soloSetup && soloPort) || replay) localBoard = localBoardSession({ dataDir: loc.dataDir, table: table.id, current: player.profile().id, ...(localSeats ? { seats: localSeats } : {}), balls: replay ? Promise.resolve(3) : ballCounts.ranked(table).then((r) => r?.balls), screens: liveBoardScreens, auto: () => autoJoin?.handled() ?? false, ...(readDmd ? { watchDmd: () => (replay ? simulatedDmdWatch() : watchVpxDmd(soloPort!, (line) => console.log(line))) } : {}), dmdColor: () => menuDmdColor(), ...(OFFSCREEN ? {} : { coveredBy: describeCover }), ...(process.env.CYBERPINBALL_CAPTURE ? { captureDir: process.env.CYBERPINBALL_CAPTURE } : {}), log: (line) => console.log(line) });
   if (localBoard && replay) stopReplay = replayLocalGame(localBoard, replay);
   // Musique de fond restée dans une ancienne installation de Visual Pinball : reprise dans le dossier de la table (musique-reprise.ts).
   const musicGame: MusicGame | undefined = simulated === undefined ? { tableFile: played.file, label: table.id, vpxExe: install.exe, tablesDir: loc.root ? layoutOf(loc.root).tables : undefined, log: (line) => console.log(line) } : undefined;
@@ -8570,12 +8575,17 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     simulated === undefined && !vrGame && !simulatedDisplays() && process.platform === 'win32'
       ? watchVirtualDmdPlacement({ label: `VPX (${table.id})`, table, cabinet: loadCabinet(loc.dataDir), dataDir: loc.dataDir, displays: observedDisplays, dmdScreen: () => roleRects.find((r) => r.role === 'dmd')?.rect, classic: Boolean(otherVpx), ...(cachedScript(table.file, loc.dataDir)?.spa && { spa: true }), paused: () => inGameMenu.isOpen(), log: (line) => console.log(line) })
       : undefined;
+  // « Jouer à plusieurs » : Cyber Pinball inscrit lui-même les joueurs au départ (auto-join.ts). Les touches sont
+  // posées avant le lancement : VPX lit [Input] en démarrant.
+  const joinWanted = localSeats && localSeats.length > 1 ? localSeats.length : 0;
+  const joinReal = joinWanted > 0 && simulated === undefined;
+  const joinKeys = joinReal && !double && !otherVpx && !displayMode ? autoJoinKeys(vrGame?.ini ?? recordIni?.ini ?? activeVpxIni(loc), (line) => console.log(line)) : undefined;
   sternLaunched = Date.now(); // un journal d’UnSpike d’avant est celui d’une autre partie
   const game =
     simulated !== undefined
       ? simulateVpx({ onPlaying, onForeground, onWindows, ...(simulatedLoadMs ? { loadMs: simulatedLoadMs } : {}), ...(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE ? { crashCode: Number(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE) } : {}) })
       : launchVpx({ exe: install.exe, ini: otherVpx ? undefined : (vrGame?.ini ?? double?.ini ?? recordIni?.ini ?? activeVpxIni(loc)), table: played.file, display: displayMode, version: install.version, tableIni: classicTableIni, vpxPrefDir: vpxPrefDir(install.version), ...vpxEnv, onVr, onPlaying, onForeground, onWindows });
-  if (soloSetup && soloPlan && soloPort) soloWatch = watchSoloScores({ port: soloPort, plan: soloPlan.plan, log: (line) => console.log(line), board: localBoard, onGame: (g, finished) => {
+  if (soloSetup && soloPlan && soloPort) soloWatch = watchSoloScores({ port: soloPort, plan: soloPlan.plan, log: (line) => console.log(line), onSample: (s) => autoJoin?.sample(s), board: localBoard, onGame: (g, finished) => {
         console.log(`Relevé en direct (${table.id}) : partie ${finished ? 'finie' : 'quittée en cours'}, ${g.scores.join(' / ')} points, bille ${g.ball}.`); // i18n-ignore : journal
         if (finished) endCardAfterGame(table, g.scores, configuration?.buttons, () => game.stop());
       }, onPlay: () => endCard.close() });
@@ -8591,6 +8601,10 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // DMD masqué pour cette table : sa fenêtre rangée hors des écrans avant même de paraître (in-game-menu.ts).
   // Table VPinSPA : un seul DMD, celui du contrôleur ; ScoreView et DMD virtuel de dmdext rangés.
   if (configuration && simulated === undefined) inGameMenu.watchHiddenDmd({ pid: game.pid, table, cabinet: configuration, displays: observedDisplays(), dataDir: loc.dataDir, ...(cachedScript(table.file, loc.dataDir)?.spa && { spa: true }), ...((dmdScoreSpot ? dmdScoreSpot.shown !== 'score' : pupInDmdWindow(table, pupFacts(cachedScript(table.file, loc.dataDir)))) && { pupInDmdWindow: true }) });
+  if (joinWanted) {
+    const join = { table: table.id, wanted: joinWanted, buttons: configuration?.buttons, log: (line: string) => console.log(line), say: (message: string | undefined) => { autoJoinMessage = message; broadcast(); } };
+    autoJoin = joinReal ? startAutoJoin({ ...join, keys: joinKeys, counts: Boolean(soloSetup && soloPlan?.plan.counts), gamePid: () => (inGameMenu.isOpen() ? undefined : game.pid) }) : simulatedAutoJoin(join);
+  }
   // VPX en priorité au-dessus de la normale : la cadence tient sur une machine chargée (fluidite-partie.ts).
   if (simulated === undefined) tuneGameProcess(game.pid, (line) => console.log(line));
   if (launch) {
@@ -8702,6 +8716,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     if (closed.length) console.log(`Partie (${table.id}) avec ${otherVpxLabel(otherVpx!)} : PinUP Player lancé par la table fermé (${closed.join(', ')}).`); // i18n-ignore : journal
   }
   // VPX parti : le dernier score connu est gardé ; le VPinballX.ini et memmaps reviennent comme avant.
+  autoJoin?.stop();
   const trackedGames = soloWatch?.stop() ?? (SIMULATED_SCORES && [{ startedAt: 0, endedAt: 1, scores: SIMULATED_SCORES, ball: 3, players: SIMULATED_SCORES.length, finished: true }]);
   soloSetup?.restore();
   // La mémoire des ROM du VPX de Cyber Pinball revient avant que les scores ne soient relus.
@@ -10193,7 +10208,7 @@ function menuCorner(): { zone?: 'corner' | 'head'; friendsOnline?: { count: numb
   // Une application ou un jeu ouvert depuis peu (il prend l'écran) : comment revenir à Cyber Pinball, en bas de sa fenêtre (exit-hint.ts).
   const appHint = (applicationsMenu.running() ? applicationsMenu.exitHint() : undefined) ?? gamesMenu.exitHint();
   // En partie sur les écrans, sans autre notification : l'indice des réglages en partie (les premières parties seulement, in-game-hint.ts).
-  const gameHint = !over && !appHint && zone.place === 'over' && zoneScreen() === 'playing' ? inGameHint.view() : undefined;
+  const gameHint = !over && !appHint && zone.place === 'over' && zoneScreen() === 'playing' ? (autoJoinNotice() ?? inGameHint.view()) : undefined;
   const zenHint = !over && !appHint && zone.place === 'over' ? zenExitHintTitle() : undefined;
   if (appHint && !over) gameNotices.line({ id: 'app-exit-hint', icon: 'exit', tone: 'info', title: appHint.text }, { zone: appHint.rect, rotation: 0, corner: 'bottom-left' });
   else if (zenHint) gameNotices.line({ id: 'zen-exit-hint', icon: 'exit', tone: 'info', title: zenHint });

@@ -28,6 +28,8 @@ export interface SoloScoreWatchOptions {
   onGame?(game: TrackedGame, finished: boolean): void;
   /** La table passe en partie (une partie commence, ou reprend après un instant d'attente). */
   onPlay?(): void;
+  /** Chaque relevé, passé les premières secondes (tour par tour automatique, auto-join.ts). */
+  onSample?(sample: { inGame: boolean; ball: number; players?: number }): void;
   /** Jouer à plusieurs (local-board.ts) : chaque relevé avec la partie en cours, puis sa fin. */
   board?: { sample(sample: GameSample, current: TrackedGame | undefined): void; end(game: TrackedGame): void } | undefined;
   now?(): number;
@@ -71,6 +73,7 @@ export function watchSoloScores(opts: SoloScoreWatchOptions): SoloScoreWatch {
       firstRead ??= at;
       // Les premières secondes : la partie d'avant, que la ROM efface.
       const warm = at - firstRead < SOLO_WARMUP_MS;
+      if (!warm) opts.onSample?.(sample);
       const fed = { ...sample, at, inGame: sample.inGame && !warm };
       const ended = tracker.feed(fed);
       opts.board?.sample(fed, tracker.currentGame());

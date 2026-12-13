@@ -27,6 +27,8 @@ export interface LocalBoardPlayer {
 export interface LocalBoardSetup {
   /** Places choisies avant la partie ; absent : les joueurs sont entrés par Start, sans choix. */
   chosen?: number;
+  /** L'inscription se fait toute seule : ne rien demander au joueur, les places choisies font foi. */
+  auto?(): boolean;
   /** Qui joue à la place `index` (0 pour le joueur 1). */
   player(index: number): LocalBoardPlayer;
   /** Billes par partie, quand on les connaît. */
@@ -184,9 +186,10 @@ export class LocalBoard {
     const turn = this.turn;
     if (!this.live || !turn) return undefined;
     const { chosen } = this.setup;
-    const waiting = chosen !== undefined && this.players !== undefined && this.players < chosen && this.ball === 1 && this.scores.every((s) => !s);
+    const auto = chosen !== undefined && (this.setup.auto?.() ?? false);
+    const waiting = !auto && chosen !== undefined && this.players !== undefined && this.players < chosen && this.ball === 1 && this.scores.every((s) => !s);
     if (waiting) return this.startView(this.players!, chosen);
-    const n = Math.max(this.players ?? chosen ?? this.seen, turn.player);
+    const n = Math.max((auto ? chosen : this.players) ?? chosen ?? this.seen, turn.player);
     if (n < 2) return undefined;
     const me = turn.player - 1;
     const age = now - turn.since;
