@@ -170,7 +170,11 @@ function bestPerPlayer(scores: readonly RankedScore[], period: ScorePeriod, now:
  */
 export function pruneRankings(scores: readonly RankedScore[], me: string | undefined, now = new Date()): RankedScore[] {
   const groups = new Map<string, RankedScore[]>();
-  for (const s of scores) groups.set(group(s), [...(groups.get(group(s)) ?? []), s]);
+  for (const s of scores) {
+    const list = groups.get(group(s));
+    if (list) list.push(s);
+    else groups.set(group(s), [s]);
+  }
   const keep = new Set<RankedScore>();
   for (const list of groups.values()) {
     for (const period of SCORE_PERIODS) {
@@ -214,12 +218,51 @@ export function rankingsSample(store: RankingStore, me: string | undefined): Ran
  * pas d'un vieux score). Clé -> empreinte, ou undefined : ses initiales.
  */
 export function rankingAvatars(store: Pick<RankingStore, 'scores'>): Map<string, string | undefined> {
-  const latest = new Map<string, RankedScore>();
-  for (const s of store.scores) {
-    const known = latest.get(s.key);
-    if (!known || Date.parse(s.at) > Date.parse(known.at)) latest.set(s.key, s);
+  return derived(store.scores).avatars;
+}
+
+/**
+ * Ce qu'on tire de tous les scores et que chaque classement relit : l'avatar et l'XP de chaque joueur, les
+ * scores de chaque version. Gardé tant que le tableau de scores est le même et garde sa taille (13/12/2026 :
+ * l'écran des tables calculait le classement de chacune de ses 1 400 tables, et chaque calcul reparcourait
+ * les 3 500 scores de la borne pour ces deux cartes : 20 s de processus principal bloqué). Un tableau
+ * remplacé (mergeRankings, forget) ou allongé repart de zéro. Les cartes rendues ne se modifient pas.
+ */
+interface Derived {
+  count: number;
+  avatars: Map<string, string | undefined>;
+  levels: Map<string, { xp?: number; since: string }>;
+  groups: Map<string, RankedScore[]>;
+}
+const derivedOf = new WeakMap<readonly RankedScore[], Derived>();
+
+function derived(scores: readonly RankedScore[]): Derived {
+  const known = derivedOf.get(scores);
+  if (known && known.count === scores.length) return known;
+  const latest = new Map<string, { s: RankedScore; at: number }>();
+  const levels = new Map<string, { xp?: number; since: string; sinceAt: number }>();
+  const groups = new Map<string, RankedScore[]>();
+  for (const s of scores) {
+    const at = Date.parse(s.at);
+    const last = latest.get(s.key);
+    if (!last || at > last.at) latest.set(s.key, { s, at });
+    const lv = levels.get(s.key);
+    const xp = Math.max(lv?.xp ?? -1, s.xp ?? -1);
+    const older = lv && lv.sinceAt <= at;
+    levels.set(s.key, { ...(xp >= 0 ? { xp } : {}), since: older ? lv.since : s.at, sinceAt: older ? lv.sinceAt : at });
+    const g = group(s);
+    const list = groups.get(g);
+    if (list) list.push(s);
+    else groups.set(g, [s]);
   }
-  return new Map([...latest].map(([key, s]) => [key, s.avatar]));
+  const out: Derived = {
+    count: scores.length,
+    avatars: new Map([...latest].map(([key, { s }]) => [key, s.avatar])),
+    levels: new Map([...levels].map(([key, { xp, since }]) => [key, { ...(xp !== undefined ? { xp } : {}), since }])),
+    groups,
+  };
+  derivedOf.set(scores, out);
+  return out;
 }
 
 /**
@@ -227,14 +270,7 @@ export function rankingAvatars(store: Pick<RankingStore, 'scores'>): Map<string,
  * ancien score gardé, pour juger sa vraisemblance (levels.ts, shownLevel).
  */
 export function rankingLevels(store: Pick<RankingStore, 'scores'>): Map<string, { xp?: number; since: string }> {
-  const out = new Map<string, { xp?: number; since: string }>();
-  for (const s of store.scores) {
-    const known = out.get(s.key);
-    const xp = Math.max(known?.xp ?? -1, s.xp ?? -1);
-    const since = known && Date.parse(known.since) <= Date.parse(s.at) ? known.since : s.at;
-    out.set(s.key, { ...(xp >= 0 ? { xp } : {}), since });
-  }
-  return out;
+  return derived(store.scores).levels;
 }
 
 export const isHidden = (store: Pick<RankingStore, 'hidden'>, s: RankedScore) => store.hidden.includes(`s:${rankedId(s)}`) || store.hidden.includes(`k:${s.key}`);
@@ -285,11 +321,17 @@ export interface RankingQuery {
 
 /** Le classement d'une version de table : le meilleur score de chaque joueur pendant la période, masqués exclus. */
 export function rankingBoard(store: RankingStore, q: RankingQuery, now = new Date()): { lines: RankingLine[]; players: number; me?: RankingPosition; complete: boolean } {
-  const list = store.scores.filter((s) => s.board === q.board && (s.balls ?? undefined) === (q.balls ?? undefined) && !isHidden(store, s));
+  const hidden = store.hidden.length ? new Set(store.hidden) : undefined;
+  const list = (derived(store.scores).groups.get(group({ board: q.board, balls: q.balls })) ?? []).filter((s) => !hidden || !(hidden.has(`s:${rankedId(s)}`) || hidden.has(`k:${s.key}`)));
   const scoped = list.filter((s) => (q.scope === 'country' ? !!q.country && s.country === q.country : q.scope === 'friends' ? s.key === q.me || !!q.friends?.has(s.key) : true));
   const best = bestPerPlayer(scoped, q.period, now);
-  const avatars = rankingAvatars(store);
-  const levels = rankingLevels(store);
+  const { avatars, levels } = derived(store.scores);
+  // `best` est trié du meilleur score au moins bon : la place est celle du premier score égal.
+  const placeOf = (i: number) => {
+    let first = i;
+    while (first > 0 && best[first - 1]!.score === best[i]!.score) first--;
+    return first + 1;
+  };
   const avatarOf = (key: string) => {
     const hash = avatars.get(key);
     const level = levels.get(key);
@@ -298,8 +340,8 @@ export function rankingBoard(store: RankingStore, q: RankingQuery, now = new Dat
   const limit = q.limit ?? RANKING_LINES;
   // Plus loin que les premières lignes : la dernière laisse la place à la mienne.
   const far = q.me ? best.findIndex((s) => s.key === q.me) >= limit : false;
-  const lines = best.slice(0, far ? Math.max(0, limit - 1) : limit).map((s) => ({
-    rank: 1 + best.filter((o) => o.score > s.score).length,
+  const lines = best.slice(0, far ? Math.max(0, limit - 1) : limit).map((s, i) => ({
+    rank: placeOf(i),
     key: s.key,
     name: s.name,
     ...(s.country ? { country: s.country } : {}),
@@ -317,7 +359,7 @@ export function rankingBoard(store: RankingStore, q: RankingQuery, now = new Dat
   let me: RankingPosition | undefined;
   if (mine >= 0) {
     const s = best[mine]!;
-    const rank = 1 + best.filter((o) => o.score > s.score).length;
+    const rank = placeOf(mine);
     me = depth !== undefined && rank > depth ? { rank, beyond: depth } : { rank };
     // Hors des premières lignes : sa ligne quand même, en fin de tableau.
     if (mine >= lines.length) lines.push({ rank, key: s.key, name: s.name, ...(s.country ? { country: s.country } : {}), score: s.score, at: s.at, how: s.how, id: rankedId(s), mine: true, ...(me.beyond ? { beyond: me.beyond } : {}), ...avatarOf(s.key) });

@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.93 · 2026-12-13
+
+- Smoothness: opening the rankings (world, country, friends) no longer freezes the app. On a big library (1,369 tables, 3,470 scores taken from a real cabinet), the computation went from over 20 seconds in total to a fraction of a second, and the multi-second freezes of the wheel and the menu are gone.
+- Smoothness: profiles, image dimensions and a friend's tables are no longer re-read from disk for every wheel card or every table sheet opening; they are re-read only when the file changes.
+
 ### 0.2.7-essai.92 · 2026-12-13
 
 - Multiplayer: during the game, the player's Start button no longer reaches the table, so no unplanned player can join. It comes back after the last ball, to confirm initials, and when automatic registration does not complete. If Cyber Pinball cannot relay the button (a controller the cabinet does not know) or read the table, Start stays active and the log says so.

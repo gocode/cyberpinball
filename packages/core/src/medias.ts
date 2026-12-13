@@ -1010,8 +1010,32 @@ export interface MediaDimensions {
 /** Octets lus au début d'un fichier image, assez pour trouver la taille. */
 const IMAGE_HEAD = 256 * 1024;
 
-/** Dimensions d'une image ou d'une vidéo, lues dans l'en-tête ; undefined si illisible. */
+/** Dimensions déjà lues, par fichier : valables tant que sa taille et sa date sont les mêmes. */
+const dimensionsKnown = new Map<string, { size: number; mtimeMs: number; dims: MediaDimensions | undefined }>();
+/** Au plus autant de fichiers gardés (une grosse bibliothèque en compte quelques milliers par type). */
+const DIMENSIONS_KEPT = 20_000;
+
+/**
+ * Dimensions d'une image ou d'une vidéo, lues dans l'en-tête ; undefined si illisible. Gardées par fichier,
+ * taille et date : relevé sur une borne (13/12/2026), chaque ouverture d'un média passe par l'antivirus, et
+ * la roue en relisait des centaines à chaque relevé du démarrage (1,7 s sans réponse aux boutons).
+ */
 export function readMediaDimensions(file: string): MediaDimensions | undefined {
+  let st: fs.Stats;
+  try {
+    st = fs.statSync(file);
+  } catch {
+    return undefined;
+  }
+  const known = dimensionsKnown.get(file);
+  if (known && known.size === st.size && known.mtimeMs === st.mtimeMs) return known.dims;
+  const dims = readMediaDimensionsNow(file);
+  if (dimensionsKnown.size >= DIMENSIONS_KEPT) dimensionsKnown.delete(dimensionsKnown.keys().next().value as string);
+  dimensionsKnown.set(file, { size: st.size, mtimeMs: st.mtimeMs, dims });
+  return dims;
+}
+
+function readMediaDimensionsNow(file: string): MediaDimensions | undefined {
   let fd: number;
   try {
     fd = fs.openSync(file, 'r');

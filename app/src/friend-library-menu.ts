@@ -198,7 +198,16 @@ export function createFriendLibraryMenu(host: FriendLibraryMenuHost): FriendLibr
   let parts: { key: string; tableId: string; files?: TableFile[]; error?: string; take: Map<GamePart, boolean>; attested: Set<GamePart> } | undefined;
 
   const friendName = (key: string) => host.net.state().friends.find((f) => f.key === key)?.name ?? '?';
-  const mine = () => host.tables().map((table) => ({ table, identity: tableIdentity(table, host.romsOf?.(table) ?? []) }));
+  // Mes tables et leur identité, relues au plus toutes les 1,5 s : l'écran des tables demande les versions
+  // des amis à chaque carte, et chaque demande refaisait l'identité de toutes mes tables (13/12/2026 : jusqu'à
+  // 1,4 s de processus principal bloqué sur une borne de 1 400 tables).
+  let mineKept: { at: number; list: { table: TableEntry; identity: TableIdentity }[] } | undefined;
+  const mine = () => {
+    if (!mineKept || Date.now() - mineKept.at > 1500) mineKept = { at: Date.now(), list: host.tables().map((table) => ({ table, identity: tableIdentity(table, host.romsOf?.(table) ?? []) })) };
+    return mineKept.list;
+  };
+  /** Ses tables qui peuvent être les miennes, par ami : gardées tant que sa bibliothèque et mes tables ne changent pas. */
+  const wantedKept = new Map<string, { library: unknown; mine: unknown; wanted: FriendLibrary['tables'] }>();
   // Médias de mes tables, relus au plus toutes les 5 s : l'écran se redessine à chaque nouvelle du réseau.
   const ownedTypes = new Map<string, { at: number; types: Set<MediaType> }>();
   const have = (table: TableEntry) => (type: MediaType) => {
@@ -874,8 +883,14 @@ export function createFriendLibraryMenu(host: FriendLibraryMenuHost): FriendLibr
       // Une borne d'avant le 31/10/2026 ne donne pas ses versions : ses tables, sans jugement de version.
       if (!s.library.versions) return { key, name, library: 'old', tables: plain };
       // Les versions seulement des tables qui peuvent être les miennes : sa borne ne lit que celles-là.
-      const own = mine().map((m) => ({ identity: m.identity, ...(sizeOf(m.table.file) ? { bytes: sizeOf(m.table.file)! } : {}) }));
-      const wanted = theirs.filter((x) => own.some((m) => liveCandidate(m, x)));
+      const mineNow = mine();
+      let kept = wantedKept.get(key);
+      if (!kept || kept.library !== s.library || kept.mine !== mineNow) {
+        const own = mineNow.map((m) => ({ identity: m.identity, ...(sizeOf(m.table.file) ? { bytes: sizeOf(m.table.file)! } : {}) }));
+        kept = { library: s.library, mine: mineNow, wanted: theirs.filter((x) => own.some((m) => liveCandidate(m, x))) };
+        wantedKept.set(key, kept);
+      }
+      const wanted = kept.wanted;
       const known = content.tableVersions(key, wanted.map((x) => x.id));
       return {
         key,
