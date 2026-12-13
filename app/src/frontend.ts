@@ -173,6 +173,7 @@ import {
   setPlayerFavorite,
   withPlayerStats,
   MAIN_PROFILE_ID,
+  loadPlayerProfiles,
   loadProfilesChoice,
   ROLES,
   saveCabinet,
@@ -2847,6 +2848,7 @@ const parentalMenu = createParentalMenu({
   guest: () => guest.active,
   allowed: () => !closing && (state.phase === 'library' || state.phase === 'menu') && !surprise.busy,
   mayChoosePin: () => rights.mayChooseMasterPin(),
+  children: () => (player.enabled ? loadPlayerProfiles(loc.dataDir).filter((p) => p.type === 'enfant').length : 0),
   changed: () => {
     cancelWheelPress();
     if (parentalMenu.active) attract.activity();

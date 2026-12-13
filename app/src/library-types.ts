@@ -562,6 +562,8 @@ export interface Action {
   badge?: MenuBadge;
   /** Raccourci clavier de l'action, montré à droite du libellé ; il la déclenche aussi depuis son menu. */
   shortcut?: ActionShortcut;
+  /** Dessinée comme un champ de saisie (la recherche en tête du Menu système) : loupe, texte d'invite, filet dessous. */
+  field?: boolean;
   /** Porte de l'action en mode invité (GUEST_DOORS) : sans porte, ou porte fermée, l'invité ne la voit pas. */
   door?: GuestDoor;
   /**

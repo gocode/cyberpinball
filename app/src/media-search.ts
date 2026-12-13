@@ -131,7 +131,7 @@ export function createMediaSearch(ctx: MediaSearchContext) {
   /**
    * Ce que la table dit d'elle-même : nom écrit dans le .vpx, script (ROM, PuP-Pack,
    * dossier du DMD), .directb2s, PuP-Packs. Un script jamais lu l'est ici si `read`
-   * (VPX l'extrait d'une copie, en une seconde environ ; le résultat est gardé).
+   * (dans le .vpx ; VPX seulement pour un script protégé ; le résultat est gardé).
    */
   async function evidence(table: TableEntry, read = true): Promise<TableEvidence> {
     const own = !samePath(table.folder, ctx.tablesDir());

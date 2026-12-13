@@ -13,6 +13,13 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.99 · 2026-12-13
+
+- Adding tables: analysing a large import (hundreds of tables taken from another installation) is much faster. Each table's script is read straight from the .vpx, without starting VPX or copying the table when it comes from another drive; VPX is only used for the rare protected scripts. The screen shows progress ("12/480").
+- System menu: a "Search settings…" field at the top, above "Tables", with its magnifier and a line underneath; it lights up green when selected. "Search" also stays in Help and info.
+- The System menu always opens on "Tables", never on the search field or on the last entry chosen.
+- Parental controls: the main profile's PIN can now be removed (Parental control settings > Remove the PIN). Without a PIN, "Who's playing?" opens the main profile without asking. If a Child profile exists, the confirmation screen warns you that it will be able to switch to the main profile.
+
 ### 0.2.7-essai.98 · 2026-12-13
 
 - A UnSpike table (Stern SPIKE 2 pinball) saves its records only when you go through the machine's operator menu: the score of each game is not stored there. During a game, Cyber Pinball now logs which machine files change (name, size, time) without writing anything to them, and keeps a copy of the content of small files in the "dump" folder as soon as they are no longer empty. This is meant to find where the machine leaves the score; no score is read from these files yet.

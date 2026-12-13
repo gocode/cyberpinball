@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { setLanguage } from '../i18n';
@@ -24,7 +23,6 @@ import {
   type SystemGroupId,
   type SystemItemId,
 } from '../systemmenu';
-import { loadSystemMemory, saveSystemMemory, SYSTEM_MEMORY_FILE } from '../systemmemory';
 
 const REPO = path.join(__dirname, '..', '..', '..', '..');
 const APP = path.join(REPO, 'app', 'src');
@@ -100,20 +98,21 @@ test('menu système : la racine suit l’usage, « Quitter ou éteindre » en de
   assert.ok(!(SYSTEM_ITEM_IDS as readonly string[]).includes('language'), 'la langue est une ligne de la Configuration de la borne');
 });
 
-test('menu système : il s’ouvre sur la dernière entrée choisie à sa racine, gardée sur le disque', () => {
-  // 20/11/2026 : l'ordre reste fixe, le curseur suit les habitudes ; gardée pour survivre à l'extinction.
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-menu-systeme-'));
-  assert.equal(loadSystemMemory(dir), undefined, 'rien de gardé : la première ligne');
-  saveSystemMemory(dir, 'quitter');
-  assert.equal(loadSystemMemory(dir), 'quitter');
-  // Une entrée qui n'est plus à la racine (une version suivante l'a rangée ailleurs) : oubliée.
-  fs.writeFileSync(path.join(dir, SYSTEM_MEMORY_FILE), JSON.stringify({ last: 'cyberpinball' }));
-  assert.equal(loadSystemMemory(dir), undefined);
-  fs.writeFileSync(path.join(dir, SYSTEM_MEMORY_FILE), '{ abîmé');
-  assert.equal(loadSystemMemory(dir), undefined, 'un fichier abîmé ne bloque rien');
+test('menu système : le champ de recherche en tête de la racine, jamais choisi en arrivant, et toujours dans Aide', () => {
+  // 13/12/2026 : un champ au-dessus de « Tables », le curseur sur « Tables » à chaque ouverture ;
+  // « Rechercher » reste aussi dans Aide et infos. Remplace la mémoire de la dernière entrée (20/11/2026).
+  assert.ok(SYSTEM_GROUPS.aide.entries.includes('search'), '« Rechercher » reste dans Aide et infos');
+  assert.ok(!(SYSTEM_ROOT_ENTRIES as readonly string[]).includes('search'), 'le champ est hors de l’arbre : il ne compte pas dans les rubriques');
   const library = fs.readFileSync(path.join(APP, 'library.ts'), 'utf8');
-  assert.match(library, /systemChosen = systemLast;/, 'depuis les tables, le curseur va sur la dernière entrée');
-  assert.match(library, /if \(systemGroup === undefined\) \{[\s\S]{0,300}saveSystemMemory\(host\.dataDir, id\);/, 'retenue quand on la choisit à la racine');
+  assert.match(library, /return group === undefined && systemItems\.has\('search'\);/, 'le champ seulement à la racine');
+  assert.match(library, /actions: \[\.\.\.search, \.\.\.actions,/, 'le champ en tête, avant « Tables »');
+  assert.match(library, /field: true/, 'marqué comme champ (style à part, library.css)');
+  assert.match(library, /go\(\{ kind: 'system', group \}, \(field \? 1 : 0\) \+/, 'le curseur saute le champ en arrivant');
+  assert.match(library, /if \(field && at === 'search'\) return go\(\{ kind: 'system', group \}, 0\);/, 'le retour de la recherche ouverte par le champ ramène sur le champ');
+  assert.match(library, /cursor - \(searchField\(systemGroup\) \? 1 : 0\)/, 'l’entrée sous le curseur tient compte du champ');
+  assert.doesNotMatch(library, /systemLast|saveSystemMemory/, 'plus de mémoire de la dernière entrée : toujours « Tables »');
+  const css = fs.readFileSync(path.join(REPO, 'app', 'renderer', 'library.css'), 'utf8');
+  assert.match(css, /\.lib-action\.search-field::after \{/, 'un filet sous le champ, sans cadre');
 });
 
 test('menu système : la Communauté et Mon compte ne vivent qu’à un endroit, l’accueil du médaillon', () => {

@@ -62,6 +62,33 @@ test('parental : inactif par défaut, confirmation obligatoire, sel aléatoire e
   assert.equal(restarted.tableAllowed(ocean), false);
 });
 
+test('parental : le PIN du profil principal se retire, seulement réglages ouverts, et la borne redevient ouverte', async (t) => {
+  const f = fixture(t);
+  assert.equal(f.policy.clearPin(), 'locked', 'rien à retirer sans PIN');
+  await protect(f.policy);
+  // Verrouillé : il faut d'abord le PIN (les réglages ouverts), sinon n'importe qui l'effacerait.
+  assert.equal(f.policy.clearPin(), 'locked');
+  assert.equal(f.policy.hasPin, true);
+  f.policy.sync(true, undefined);
+  assert.equal(await f.policy.unlock({ kind: 'settings' }, demoPin), 'guest');
+  assert.equal(f.policy.clearPin(), 'locked', 'pas depuis un Enfant ou un Invité');
+  f.policy.sync(false, undefined);
+  assert.equal(await f.policy.unlock({ kind: 'settings' }, demoPin), 'ok');
+  assert.equal(f.policy.clearPin(), 'ok');
+  assert.equal(f.policy.hasPin, false);
+  assert.equal(f.policy.enabled, false, 'la protection se coupe : plus de PIN pour l’ouvrir');
+  assert.equal(f.policy.unavailable, 'no-pin');
+  assert.equal(f.policy.collectionAllowed(privateSet.id), true);
+  // Gardé après relance, fichier valide, listes protégées conservées pour un PIN choisi plus tard.
+  const restarted = f.again();
+  assert.equal(restarted.damaged, false);
+  assert.equal(restarted.hasPin, false);
+  assert.equal(restarted.canConfigure, true);
+  assert.deepEqual(restarted.settings.collections, [privateSet.id]);
+  assert.equal('credential' in JSON.parse(fs.readFileSync(path.join(f.root, PARENTAL_FILE), 'utf8')), false);
+  assert.equal(await restarted.setPin('7272', '7272'), 'ok', 'un nouveau PIN se choisit ensuite');
+});
+
 test('parental : limitation persistante, demandes simultanées et échec fermé', async (t) => {
   const f = fixture(t);
   await protect(f.policy);

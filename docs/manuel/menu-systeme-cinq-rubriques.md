@@ -9,7 +9,7 @@ Téléchargements, Activité récente et Juke-box ouvrent directement leur écra
 Hors racine à neuf rubriques, aucun écran du menu n'a plus de huit lignes, « Retour » non compris : la liste se lit d'un coup d'œil.
 Chaque entrée n'a qu'une place, et la racine n'a pas de raccourci qui double une rubrique.
 La ligne d'une rubrique dit ce qu'elle contient, jamais l'état ni le badge BÊTA d'une de ses entrées : ils se lisent en entrant, sur l'entrée qu'ils concernent.
-Le menu s'ouvre le curseur sur la dernière ligne choisie à sa racine, même après un redémarrage (gardée dans `<données>\menu-systeme.json`) ; celui qui l'ouvre surtout pour éteindre retrouve son curseur sur « Quitter ou éteindre ».
+En tête de la racine, au-dessus de « Tables », un champ « Rechercher dans les paramètres… » (une loupe et un filet dessous) ouvre la recherche ; le menu s'ouvre toujours le curseur sur « Tables », jamais sur le champ.
 Chaque rubrique s'ouvre sur ses entrées ; Retour (le bouton ou la ligne « Retour ») remonte d'un cran, la sélection sur la rubrique qu'on quitte.
 Un écran ouvert depuis une entrée revient, par son « Retour », à la rubrique d'où l'on venait, la sélection sur cette entrée ; la roue dentée rouvre toujours les rubriques.
 
@@ -42,9 +42,9 @@ Valider sur une table ouvre **sa fiche, la même que depuis la roue** (Jouer, Jo
 Une table supprimée depuis la liste y ramène.
 Code : `openAllTables` et `sheetReturn` dans `app/src/library.ts`.
 
-La pastille rouge d'une entrée (fichiers reçus à installer, mise à jour disponible, écran du DMD à vérifier, code de récupération à noter…) remonte à sa rubrique, puis à la roue dentée ; à l'ouverture d'une rubrique, la sélection va sur la première qui en porte une (à la racine, sur la dernière ligne choisie, s'il y en a une).
+La pastille rouge d'une entrée (fichiers reçus à installer, mise à jour disponible, écran du DMD à vérifier, code de récupération à noter…) remonte à sa rubrique, puis à la roue dentée ; à l'ouverture d'une rubrique, la sélection va sur la première qui en porte une (à la racine, toujours sur « Tables »).
 
-L'arbre (rubriques, ordre, nom et icône de chaque entrée) est dans [packages/core/src/systemmenu.ts](../../packages/core/src/systemmenu.ts) (`SYSTEM_ROOT_ENTRIES`, `SYSTEM_GROUPS`, `SYSTEM_ITEMS`) ; la mémoire de la dernière ligne choisie, dans [packages/core/src/systemmemory.ts](../../packages/core/src/systemmemory.ts).
+L'arbre (rubriques, ordre, nom et icône de chaque entrée) est dans [packages/core/src/systemmenu.ts](../../packages/core/src/systemmenu.ts) (`SYSTEM_ROOT_ENTRIES`, `SYSTEM_GROUPS`, `SYSTEM_ITEMS`) ; le champ de recherche de la racine n'en fait pas partie (`searchField`, `app/src/library.ts`).
 L'application fournit ce que fait chaque entrée par son identifiant (`library.provideSystemItem`, `app/src/library.ts` et `frontend.ts`) ; une nouvelle entrée se range en ajoutant son identifiant à une rubrique, sans toucher aux autres.
 [systemmenu.test.ts](../../packages/core/src/test/systemmenu.test.ts) fixe les invariants : huit lignes au plus par écran (`MAX_SYSTEM_ENTRIES`), chaque entrée rangée une seule fois, une icône par entrée dans une rubrique (et pas celle de la rubrique), chaque entrée fournie par l'application, et **chaque chemin « Menu système > … »** écrit dans ce manuel, sa traduction, les tests manuels, les README et les textes de l'interface nomme des entrées qui existent, dans cet ordre.
 Les démonstrations désignent une entrée par son nom (`action:…`) : depuis le menu système, l'autopilote va la chercher dans sa rubrique.

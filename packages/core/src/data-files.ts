@@ -169,6 +169,8 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('controle-parental.json', SETTINGS),
   machine('language.json', SETTINGS),
   machine('format-heure.json', SETTINGS),
+  // Dernière entrée choisie du Menu système : plus écrite depuis le 13/12/2026 (il s'ouvre toujours sur « Tables »),
+  // gardée ici pour les bornes qui l'ont encore.
   machine('menu-systeme.json', SETTINGS),
   machine('astuce-reglages-partie.json', SETTINGS),
 

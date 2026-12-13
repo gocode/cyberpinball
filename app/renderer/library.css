@@ -983,6 +983,56 @@ body.mouse .lib-zone-tag:hover {
   box-shadow: none;
 }
 
+/*
+ * Champ de recherche en tête du Menu système : une invite en minuscules, éteinte comme dans un champ vide, et un
+ * seul filet dessous (pas de cadre). Choisi, il s'allume comme un champ actif : filet vert, loupe verte, curseur.
+ */
+.lib-action.search-field {
+  position: relative;
+  margin-bottom: 1.4cqmin;
+  border-radius: 0;
+  font-weight: 400;
+  font-stretch: 100%;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  color: var(--ink-muted);
+}
+
+.lib-action.search-field::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 0.2cqmin;
+  background: var(--halo);
+}
+
+.lib-action.search-field.current {
+  color: var(--ink);
+  background: linear-gradient(to top, var(--signal-haze), transparent);
+  box-shadow: none;
+  font-weight: 400;
+}
+
+.lib-action.search-field.current .lib-action-icon {
+  color: var(--signal);
+}
+
+.lib-action.search-field.current::after {
+  height: 0.4cqmin;
+  background: var(--signal);
+  box-shadow: 0 0 1.6cqmin var(--signal-haze);
+}
+
+.lib-action.search-field.current > .label::before {
+  content: '';
+  display: inline-block;
+  width: 0.35cqmin;
+  height: 1.05em;
+  margin-right: 0.5cqmin;
+  vertical-align: -0.16em;
+  background: var(--signal);
+}
+
 body.mouse .lib-action:not(.current):hover,
 body.mouse .lib-row.fixable:hover,
 body.mouse .lib-row.pick:not(.selected):hover {
