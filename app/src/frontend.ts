@@ -594,6 +594,7 @@ import { createTableDoubles } from './table-double';
 import { inspectorFor, vpxFirewallTargets } from './vpx-inspector';
 import { prepareSoloInspector, restoreSoloInspector, type SoloInspectorSetup } from './solo-inspector-setup';
 import { watchSoloScores, type SoloScoreWatch } from './solo-score-watch';
+import { watchSpikeDmdScore } from './unspike-dmd-score';
 import { autoJoinKeys, restoreAutoJoinKeys, simulatedAutoJoin, startAutoJoin, type AutoJoinSession } from './auto-join';
 import { localBoardSession, replayLocalGame, type LocalBoardSession } from './local-board';
 import { scriptDmdWatch, simulatedDmdWatch, watchVpxDmd, type DmdWatch } from './dmd-watch';
@@ -8646,6 +8647,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // DMD masqué pour cette table : sa fenêtre rangée hors des écrans avant même de paraître (in-game-menu.ts).
   // Table VPinSPA : un seul DMD, celui du contrôleur ; ScoreView et DMD virtuel de dmdext rangés.
   if (configuration && simulated === undefined) inGameMenu.watchHiddenDmd({ pid: game.pid, table, cabinet: configuration, displays: observedDisplays(), dataDir: loc.dataDir, ...(cachedScript(table.file, loc.dataDir)?.spa && { spa: true }), ...((dmdScoreSpot ? dmdScoreSpot.shown !== 'score' : pupInDmdWindow(table, pupFacts(cachedScript(table.file, loc.dataDir)))) && { pupInDmdWindow: true }) });
+  // Table UnSpike : la machine n'écrit aucun score de partie ; il est lu sur l'image du jeu Stern (unspike-dmd-score.ts).
+  if (!soloWatch && sternGame && simulated === undefined && !playedVr && !displayMode && process.platform === 'win32') soloWatch = watchSpikeDmdScore({ dataDir: loc.dataDir, table: table.id, log: (line) => console.log(line) });
   // VPX en priorité au-dessus de la normale : la cadence tient sur une machine chargée (fluidite-partie.ts).
   if (simulated === undefined) tuneGameProcess(game.pid, (line) => console.log(line));
   // Table UnSpike : l'écran de chargement est tenu devant VPX avant même que sa fenêtre de jeu paraisse.

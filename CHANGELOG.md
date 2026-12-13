@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.100 · 2026-12-13
+
+- Tables UnSpike (flippers Stern SPIKE 2) : le score de chaque partie est lu sur l'image de l'écran du jeu (copie de la fenêtre en mémoire, reconnaissance de texte de Windows, rien d'affiché) et rangé sur la fiche de la table comme pour les autres tables. Au moindre doute (plusieurs scores à l'écran, score qui baisse, lecture instable), aucun score n'est gardé et une ligne du journal le dit.
+- Lecture du score de l'écran : quelques images de diagnostic (celles que la reconnaissance a reçues, avec ce qu'elle a lu) sont gardées dans le dossier tmp\unspike-dmd des données, pour ajuster la lecture sur la vraie police des jeux SPIKE 2.
+
 ### 0.2.7-essai.99 · 2026-12-13
 
 - Ajout de tables : l'analyse d'un gros import (des centaines de tables reprises d'une autre installation) est beaucoup plus rapide. Le script de chaque table est lu directement dans le .vpx, sans lancer VPX ni copier la table quand elle vient d'un autre disque ; VPX ne sert plus qu'aux rares scripts protégés. L'écran indique l'avancement (« 12/480 »).

@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.100 · 2026-12-13
+
+- UnSpike tables (SPIKE 2 pinball machines): each game's score is read from the picture of the game's screen (in-memory copy of its window, Windows text recognition, nothing shown) and filed on the table's card like other tables. When in doubt (several scores on screen, a score that goes down, an unstable reading), no score is kept and a log line says so.
+- Screen score reading: a few diagnostic pictures (what the text recognition received, with what it read) are kept in the data folder's tmp\unspike-dmd, so the reading can be tuned on the real font of SPIKE 2 games.
+
 ### 0.2.7-essai.99 · 2026-12-13
 
 - Adding tables: analysing a large import (hundreds of tables taken from another installation) is much faster. Each table's script is read straight from the .vpx, without starting VPX or copying the table when it comes from another drive; VPX is only used for the rare protected scripts. The screen shows progress ("12/480").
