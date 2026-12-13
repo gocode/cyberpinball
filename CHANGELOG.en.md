@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.101 · 2026-12-14
+
+- UnSpike: the game score is now read from the score frames alone at the bottom of the screen (one frame per player), cropped, enlarged and cleaned (borders, commas and background erased), instead of the whole image: on a real Guardians of the Galaxy game, scores 1,220 and 9,803,710 are read, attract screens give nothing, and with several players no score is taken.
+
 ### 0.2.7-essai.100 · 2026-12-13
 
 - UnSpike tables (SPIKE 2 pinball machines): each game's score is read from the picture of the game's screen (in-memory copy of its window, Windows text recognition, nothing shown) and filed on the table's card like other tables. When in doubt (several scores on screen, a score that goes down, an unstable reading), no score is kept and a log line says so.

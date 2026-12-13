@@ -15,7 +15,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { DmdScoreTracker, powershellExe, powershellFileArgs, writeTempPowershellScript, encodeGrayPng, prepareForOcr, readDmdScore, SPIKE_WINDOW_CLASS, type DmdReading, type OcrLine, type OcrVariant, type Rect } from '@cyberpinball/core';
+import { DmdScoreTracker, powershellExe, powershellFileArgs, writeTempPowershellScript, encodeGrayPng, prepareForOcr, readBandScore, scoreBand, SPIKE_WINDOW_CLASS, type DmdReading, type OcrLine, type OcrVariant, type Rect } from '@cyberpinball/core';
 import { captureRegion, listWindows, type CapturedFrame } from '@cyberpinball/win-displays';
 
 import type { SoloScoreWatch } from './solo-score-watch';
@@ -23,10 +23,12 @@ import type { SoloScoreWatch } from './solo-score-watch';
 export const DMD_POLL_MS = 1500;
 /** Images de diagnostic gardées par partie, et dossiers d'avant conservés. */
 const DIAG_MAX_PER_GAME = 14;
-const DIAG_KEEP_FILES = 80;
+const DIAG_KEEP_FILES = 120;
 const OCR_TIMEOUT_MS = 8000;
 /** Une image de diagnostic toutes les N lectures sans score, et à chaque nouveau nombre confirmé. */
 const DIAG_EVERY = 12;
+/** Les premiers diagnostics d'une partie gardent aussi l'écran entier. */
+const DIAG_FULL_FRAMES = 3;
 
 /** Le script de reconnaissance : un chemin d'image par ligne sur l'entrée, des lignes « W » (mots) et « END » en retour. */
 export const OCR_SCRIPT = String.raw`# i18n-ignore : script PowerShell, pas un texte d'interface
@@ -269,12 +271,14 @@ export function watchSpikeDmdScore(o: SpikeDmdScoreOptions): SoloScoreWatch {
     o.log(line);
   };
 
-  function diagnose(png: Buffer, variant: OcrVariant, lines: OcrLine[] | undefined, reading: DmdReading | undefined, why: string): void {
+  function diagnose(png: Buffer, variant: OcrVariant, lines: OcrLine[] | undefined, reading: DmdReading | undefined, why: string, full?: { width: number; height: number; data: Uint8Array }): void {
     if (diagCount >= DIAG_MAX_PER_GAME) return;
     try {
       fs.mkdirSync(tmp, { recursive: true });
       const stem = `${o.table.replace(/[^\w.-]+/g, '_')}-${new Date(now()).toISOString().replace(/[-:T]/g, '').slice(0, 14)}-${String(++diagCount).padStart(2, '0')}`;
       fs.writeFileSync(path.join(tmp, `${stem}.png`), png);
+      // Les premières fois, l'écran entier en niveaux de gris : de quoi recaler les cadres sur un autre jeu SPIKE 2.
+      if (full && diagCount <= DIAG_FULL_FRAMES) fs.writeFileSync(path.join(tmp, `${stem}-ecran.png`), encodeGrayPng(prepareForOcr(full, 'gris')));
       fs.writeFileSync(
         path.join(tmp, `${stem}.txt`),
         `${why}\nvariante : ${variant}\nméthode de copie : ${method ?? '?'}\nlecture : ${JSON.stringify(reading)}\nmots :\n${(lines ?? []).map((l) => l.words.map((w) => `${w.text} [${w.left},${w.top} ${w.width}x${w.height}]`).join('  ')).join('\n')}\n`, // i18n-ignore : fichier de diagnostic
@@ -303,8 +307,14 @@ export function watchSpikeDmdScore(o: SpikeDmdScoreOptions): SoloScoreWatch {
       method = frame.method;
       if (frames === 1) o.log(`UnSpike (${o.table}) : lecture du score sur l'image du jeu Stern (${frame.width}x${frame.height}, copie par ${frame.method === 'fenetre' ? 'la fenêtre' : "l'écran"}).`); // i18n-ignore : journal
       const variant = variants[variantIndex % variants.length]!;
-      const gray = prepareForOcr({ width: frame.width, height: frame.height, data: frame.data }, variant);
-      const png = encodeGrayPng(gray);
+      const image = { width: frame.width, height: frame.height, data: frame.data };
+      // Seuls les cadres de score (en bas de l'écran) sont lus : l'image entière, avec son décor et son logo, fait rater la ligne.
+      const band = scoreBand(image, variant);
+      if (!band) {
+        once('forme', `UnSpike (${o.table}) : lecture du score de l'écran : la fenêtre du jeu Stern (${frame.width}x${frame.height}) n'a pas la forme d'un écran de jeu.`); // i18n-ignore : journal
+        return;
+      }
+      const png = encodeGrayPng(band.image);
       // Un nom neuf à chaque image : un verrou tardif sur la précédente (antivirus, flux pas encore libéré) ne bloque jamais l'écriture.
       const file = path.join(tmp, `courante-${frames % 4}.png`);
       fs.mkdirSync(tmp, { recursive: true });
@@ -322,7 +332,7 @@ export function watchSpikeDmdScore(o: SpikeDmdScoreOptions): SoloScoreWatch {
       }
       readable = true;
       reads++;
-      const reading = readDmdScore(lines);
+      const reading = readBandScore(lines, band.rows);
       // Rien de lisible avec cette préparation : l'autre à la lecture suivante.
       if (reading.kind === 'none') variantIndex++;
       tracker.feed(at, reading);
@@ -330,9 +340,9 @@ export function watchSpikeDmdScore(o: SpikeDmdScoreOptions): SoloScoreWatch {
       if (reading.kind === 'score' && reading.value !== lastValue) {
         lastValue = reading.value;
         quiet = 0;
-        diagnose(png, variant, lines, reading, 'nouveau nombre lu'); // i18n-ignore : journal
+        diagnose(png, variant, lines, reading, 'nouveau nombre lu', image); // i18n-ignore : journal
       } else if (reading.kind !== 'score' && ++quiet % DIAG_EVERY === 1) {
-        diagnose(png, variant, lines, reading, reading.kind === 'ambiguous' ? 'plusieurs nombres' : 'aucun nombre de score'); // i18n-ignore : journal
+        diagnose(png, variant, lines, reading, reading.kind === 'ambiguous' ? 'plusieurs nombres' : 'aucun nombre de score', image); // i18n-ignore : journal
       }
     } catch (error) {
       once('erreur', `UnSpike (${o.table}) : lecture du score de l'écran en échec (${(error as Error).message}).`); // i18n-ignore : journal

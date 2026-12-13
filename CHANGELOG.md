@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.101 · 2026-12-14
+
+- UnSpike : le score de la partie se lit maintenant sur les seuls cadres de score en bas de l'écran (un cadre par joueur), découpés, agrandis et nettoyés (bordures, virgules et décor effacés), au lieu de l'image entière : sur une vraie partie de Guardians of the Galaxy, les scores 1 220 et 9 803 710 sont lus, les écrans d'attente ne donnent rien, et à plusieurs joueurs aucun score n'est pris.
+
 ### 0.2.7-essai.100 · 2026-12-13
 
 - Tables UnSpike (flippers Stern SPIKE 2) : le score de chaque partie est lu sur l'image de l'écran du jeu (copie de la fenêtre en mémoire, reconnaissance de texte de Windows, rien d'affiché) et rangé sur la fiche de la table comme pour les autres tables. Au moindre doute (plusieurs scores à l'écran, score qui baisse, lecture instable), aucun score n'est gardé et une ligne du journal le dit.
