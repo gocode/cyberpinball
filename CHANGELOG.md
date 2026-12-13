@@ -15,6 +15,13 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.87 · 2026-12-13
+
+- Jouer à plusieurs : pendant la bille, le fronton montre qui joue, sa bille, son score et ce qu'il reste à rattraper, et le dit quand on passe en tête.
+- Jouer à plusieurs : entre deux billes, un grand tableau annonce à qui le tour ; avant le début, « Appuie sur Start » tant qu'un joueur choisi n'est pas entré.
+- Jouer à plusieurs : à la dernière bille, le score qu'il faut pour gagner ; à la fin, le face-à-face sur la table et la revanche, le perdant commençant.
+- Jouer à plusieurs : le DMD reprend l'essentiel quelques secondes quand il montre l'écran de score.
+
 ### 0.2.7-essai.86 · 2026-12-13
 
 - Les Nouveautés gardent toutes leurs entrées : au-delà de 24, une page suivante montre les plus anciennes, et "Les pré-réglages de VPX" revient dans la liste.

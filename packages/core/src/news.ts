@@ -97,6 +97,7 @@ export const NEWS: readonly NewsItem[] = [
     get more() {
       return [
         t('Sur la fiche d’une table VPX, « Jouer à plusieurs » : choisis les joueurs, puis appuie sur Start une fois par joueur.'),
+        t('Pendant la partie, le fronton et le DMD disent à qui le tour, ce qu’il reste à rattraper et le face-à-face.'),
         t('Parti avec « Jouer » et deux appuis sur Start ? « Qui a joué ? » s’affiche après la partie, et le bilan se corrige.'),
       ];
     },

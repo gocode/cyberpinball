@@ -1,0 +1,77 @@
+/* Jouer à plusieurs sur le fronton (local-board.js) : les cotes des maquettes, sur 1 920 px de large. */
+html,body{margin:0;overflow:hidden;background:transparent}
+:root{--line:var(--line-soft)}
+#stage{position:absolute;left:0;top:0;transform-origin:0 0;color:var(--ink);font-family:var(--font-ui);line-height:1.15}
+.av{flex:none;display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr);place-items:center;width:var(--s);height:var(--s);font-size:calc(var(--s) * .4)}
+.av.guest .cp-i{font-size:calc(var(--s) * .45)}
+.s56{--s:56px}
+.s60{--s:60px}
+.s76{--s:76px}
+.s112{--s:112px}
+.s236{--s:236px}
+.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-block:.25em;margin-block:-.25em}
+strong{font-weight:700;white-space:nowrap}
+
+/* Bande */
+.bande{position:absolute;left:50%;bottom:28px;width:max-content;transform:translateX(-50%);display:flex;align-items:stretch;gap:20px;padding:18px 22px;border:1px solid var(--line-strong);border-radius:20px;background:rgba(3,8,7,.94);box-shadow:var(--halo-panel)}
+.b-me{display:grid;grid-template-columns:auto auto auto;align-items:center;column-gap:24px;padding:12px 28px 12px 16px;border-radius:14px;overflow:hidden;background:linear-gradient(90deg,var(--signal) 5px,transparent 5px),linear-gradient(90deg,var(--signal-haze),transparent 85%)}
+.b-me{padding-left:26px}
+.b-who{display:grid;gap:4px;min-width:150px;max-width:230px}
+.b-who b{font-size:46px;font-weight:600}
+.b-who span{white-space:nowrap;font-size:28px;color:var(--ink-muted)}
+.b-num{display:grid;gap:4px;justify-items:end;margin-left:16px}
+.b-num strong{font-size:68px;line-height:1}
+.b-gap{font-size:28px;color:var(--ink-muted);white-space:nowrap}
+.b-autre{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:16px;padding:10px 24px;border:1px solid var(--line);border-radius:14px}
+.b-autre div{display:grid;gap:2px}
+.b-nom{font-size:28px;color:var(--ink-muted)}
+.b-autre strong{font-size:42px;line-height:1.05}
+.b-autre.lead strong,.bande.tete .b-num strong{color:var(--signal)}
+.bande.tete .b-gap{color:var(--signal);font-weight:600;font-size:34px}
+.n4{gap:14px;padding-inline:18px}
+.n4 .b-me{column-gap:18px;padding-right:20px}
+.n4 .b-who{min-width:180px}
+.n4 .b-num strong{font-size:58px}
+.n4 .b-autre{padding-inline:16px;column-gap:12px}
+.n4 .b-autre strong{font-size:34px}
+
+/* Grand tableau */
+.tableau{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:1560px;display:grid;grid-template-columns:480px 1fr;border:1px solid var(--line-strong);border-radius:24px;background:rgba(3,8,7,.95);box-shadow:0 0 60px rgba(0,0,0,.55)}
+.t-hero{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:66px 32px 48px;border-right:1px solid var(--line);text-align:center}
+.t-ring{border-radius:50%;box-shadow:0 0 0 8px #050d0b,0 0 0 13px var(--signal),0 0 46px 8px rgba(139,226,58,.35);margin-bottom:38px;display:grid}
+.t-kicker{font-size:38px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--signal)}
+.t-grand{font-size:104px;font-weight:600;line-height:1.25;max-width:100%}
+.t-bille{font-size:38px;color:var(--ink-muted)}
+.t-corps{display:flex;flex-direction:column;justify-content:center;min-width:0;padding:36px 44px}
+ol{list-style:none;margin:0;padding:0}
+.t-liste{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;row-gap:14px}
+.t-liste li{display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:center;column-gap:24px;min-height:128px;padding:0 28px;border-radius:12px}
+.deux li{min-height:164px}
+.deux .t-nom b{font-size:54px}
+.t-liste.deux strong{font-size:74px}
+.t-num{font-size:34px;color:var(--ink-faint);width:24px;text-align:center}
+.t-nom{display:grid;gap:2px;min-width:0}
+.t-nom b{font-size:46px;font-weight:600}
+.t-nom span{font-size:28px;color:var(--ink-muted)}
+.t-nom em{font-style:normal;font-size:30px;font-weight:600;color:var(--signal)}
+.t-liste strong{font-size:62px;text-align:right}
+.t-liste .lead strong,.t-mini .lead strong{color:var(--signal)}
+.t-liste .tour{background:linear-gradient(90deg,var(--signal) 6px,transparent 6px),linear-gradient(90deg,var(--signal-haze),transparent 90%)}
+.t-pied{grid-column:1/-1;display:flex;justify-content:center;gap:56px;align-items:center;min-height:104px;padding:0 44px;border-top:1px solid var(--line);font-size:32px;color:var(--ink-muted)}
+.t-pied:has(.t-ecart){align-items:baseline;align-content:center;min-height:0;padding-block:22px}
+.t-ecart{display:flex;align-items:baseline;gap:16px;white-space:nowrap}
+.t-ecart strong{font-size:48px;color:var(--ink)}
+.t-defi{display:grid;justify-items:center;gap:4px;font-size:42px;color:var(--ink-muted);padding-bottom:34px}
+.t-defi strong{font-size:168px;line-height:1.05;color:var(--ink)}
+.t-mini{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line);padding-top:30px;gap:24px}
+.t-mini li{display:flex;align-items:center;gap:16px;justify-content:center;font-size:34px}
+.t-mini b{font-weight:500}
+.t-mini strong{font-size:42px}
+.t-duel,.t-revanche{display:flex;align-items:center;gap:16px;white-space:nowrap}
+.t-duel strong{font-size:48px;color:var(--ink)}
+.t-duel i{font-style:normal}
+.t-duel>span:first-child{margin-right:8px}
+.t-revanche{color:var(--ink)}
+.t-revanche .cp-i{font-size:36px;color:var(--signal)}
+.t-rtext{display:grid;gap:2px}
+.t-rtext small{font-size:24px;color:var(--ink-muted)}

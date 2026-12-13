@@ -447,7 +447,11 @@ export class LiveBoardFlash {
 
   /** Les scores se voient-ils sur le DMD à `now` ? `scoreScreen` : le DMD montre son écran de score. */
   visible(view: LiveBoardView, now: number, scoreScreen: boolean): boolean {
-    const key = liveFlashKey(view);
+    return this.visibleKey(liveFlashKey(view), now, scoreScreen);
+  }
+
+  /** La même cadence pour une autre vue (localboard.ts) ; `key` : ce qui la fait revenir sans attendre. */
+  visibleKey(key: string, now: number, scoreScreen: boolean): boolean {
     if (this.key !== undefined && key !== this.key) this.pending = true;
     this.key = key;
     if (!scoreScreen) {

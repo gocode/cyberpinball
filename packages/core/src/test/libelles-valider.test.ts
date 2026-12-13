@@ -68,6 +68,10 @@ const PHYSICAL: Record<string, string[]> = {
     'Interface : précédent, suivant, valider, retour sur les flippers, Start et Exit.',
     'Valider, Start',
   ],
+  'partie à plusieurs : Start fait entrer un joueur de plus, sur la table': [
+    'Appuie sur Start',
+    'Appuie sur Start pour entrer',
+  ],
   'inscription du DMD, et réglage « Start » de WLED : pas des boutons de la borne': [
     'Le cadre de lampes s’allume, la bille traverse l’afficheur, la marque, puis PRESS START',
     'Cyber Pinball dessine l’afficheur en continu : titre, records, PRESS START, horloge, crédits (Valider : média seul)',

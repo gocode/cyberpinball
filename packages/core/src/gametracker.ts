@@ -109,6 +109,11 @@ export class GameTracker {
     return ended;
   }
 
+  /** La partie en cours, même sans aucun point encore. */
+  currentGame(): TrackedGame | undefined {
+    return this.current && { ...this.current, scores: [...this.current.scores] };
+  }
+
   /** VPX quitté (ou relevé perdu) : la partie en cours est gardée, non finie. */
   stop(at: number): TrackedGame | undefined {
     const c = this.current;

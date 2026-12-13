@@ -5,7 +5,7 @@
 //
 // Aucun relevé n'est un échec : le relevé de la mémoire de la ROM, à la fermeture de VPX, reste.
 
-import { GameTracker, inspectorIds, inspectorStates, type SoloInspectPlan, type TrackedGame } from '@cyberpinball/core';
+import { GameTracker, inspectorIds, inspectorStates, type GameSample, type SoloInspectPlan, type TrackedGame } from '@cyberpinball/core';
 
 /** La ROM, au démarrage, montre un instant la partie d'avant (livestate.ts) : ses échantillons « en partie » ne comptent pas. */
 export const SOLO_WARMUP_MS = 6000;
@@ -28,6 +28,8 @@ export interface SoloScoreWatchOptions {
   onGame?(game: TrackedGame, finished: boolean): void;
   /** La table passe en partie (une partie commence, ou reprend après un instant d'attente). */
   onPlay?(): void;
+  /** Jouer à plusieurs (local-board.ts) : chaque relevé avec la partie en cours, puis sa fin. */
+  board?: { sample(sample: GameSample, current: TrackedGame | undefined): void; end(game: TrackedGame): void } | undefined;
   now?(): number;
   fetch?: typeof fetch;
 }
@@ -69,8 +71,11 @@ export function watchSoloScores(opts: SoloScoreWatchOptions): SoloScoreWatch {
       firstRead ??= at;
       // Les premières secondes : la partie d'avant, que la ROM efface.
       const warm = at - firstRead < SOLO_WARMUP_MS;
-      const ended = tracker.feed({ ...sample, at, inGame: sample.inGame && !warm });
+      const fed = { ...sample, at, inGame: sample.inGame && !warm };
+      const ended = tracker.feed(fed);
+      opts.board?.sample(fed, tracker.currentGame());
       if (ended) opts.onGame?.(ended, ended.finished);
+      if (ended?.finished) opts.board?.end(ended);
       const nowPlaying = sample.inGame && !warm;
       if (nowPlaying && !playing) opts.onPlay?.();
       playing = nowPlaying;
