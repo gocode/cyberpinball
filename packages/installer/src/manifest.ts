@@ -94,8 +94,20 @@ export interface Component {
 /** Le manifeste est livré avec le paquet, à côté de dist/. */
 export const MANIFEST_FILE = path.join(__dirname, '..', 'components.json');
 
+const manifests = new Map<string, { mtimeMs: number; size: number; components: Component[] }>();
+
+/**
+ * Le manifeste, relu seulement si son fichier a changé : locations() (47 appelants, dont chaque carte de la roue)
+ * le lisait trois fois par appel, et chaque ouverture passe par l'antivirus (banc de fluidité, 13/12/2026 :
+ * jusqu'à 5 s d'arrêt du processus principal en défilement). Chaque appel rend une copie.
+ */
 export function loadManifest(file = MANIFEST_FILE): Component[] {
-  return (JSON.parse(fs.readFileSync(file, 'utf8')) as { components: Component[] }).components;
+  const st = fs.statSync(file);
+  const known = manifests.get(file);
+  if (known && known.mtimeMs === st.mtimeMs && known.size === st.size) return structuredClone(known.components);
+  const components = (JSON.parse(fs.readFileSync(file, 'utf8')) as { components: Component[] }).components;
+  manifests.set(file, { mtimeMs: st.mtimeMs, size: st.size, components });
+  return structuredClone(components);
 }
 
 export function findComponent(id: string, file = MANIFEST_FILE): Component {

@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.97 · 2026-12-13
+
+- Smoothness: the wheel no longer re-reads the VPX installation files for every card. On a big library, fast scrolling no longer freezes the app for as long (worst freeze measured off-screen: 12 s before, about 5 s).
+
 ### 0.2.7-essai.96 · 2026-12-13
 
 - Multiplayer: at the end of the game, the end board offers a rematch without leaving the table. Once initials are confirmed, Confirm (the interface button the player has set) starts the rematch and Back leaves, and the board names each button. The rematch registers the same players by itself, without relaunching VPX, the loser goes first, and Start stays blocked. Each game keeps its own order: scores, XP and head-to-head go to the right profile, with no game counted twice. Without automatic registration followed by the table readout, nothing is offered and the summary stays as before.
