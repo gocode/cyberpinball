@@ -409,6 +409,7 @@ export * from './unspike';
 export * from './unspike-screen';
 export * from './unspike-memory';
 export * from './unspike-scores';
+export * from './unspike-witness';
 export * from './spikemaps';
 export * from './spikemaps-data';
 export * from './vpx-format';

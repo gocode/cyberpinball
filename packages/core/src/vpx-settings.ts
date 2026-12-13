@@ -254,10 +254,18 @@ export function settingState(def: VpxSettingDef, globalIni: IniDocument, tableIn
 }
 
 /**
+ * Clés de table gardées même égales à la valeur générale : Cyber Pinball les pose lui-même pour la table avant
+ * la partie quand elles manquent (b2sdmd.ts). Le choix du joueur doit donc rester écrit : une clé absente veut
+ * dire « à poser », jamais « le joueur a choisi la valeur générale » (un .ini remplacé à l'import la perdait,
+ * et le DMD revenait en double sur le FullDMD, Back to the Future, 13/12/2026).
+ */
+export const TABLE_KEYS_KEPT: ReadonlySet<string> = new Set(['Plugin.B2S/ScoreViewDMDOverlay']);
+
+/**
  * Écrit une valeur, ou la retire quand `value` est undefined.
  * - VPinballX.ini : « Clé = » sans valeur, la convention de VPX pour « valeur par défaut ».
  * - .ini de table : la clé disparaît, VPX reprend alors la valeur générale. Comme VPX,
- *   une valeur égale à la valeur générale n'est pas gardée, sauf réglage « Dyn ».
+ *   une valeur égale à la valeur générale n'est pas gardée, sauf réglage « Dyn » ou TABLE_KEYS_KEPT.
  * Renvoie true si le document a changé.
  */
 export function applySetting(
@@ -270,7 +278,8 @@ export function applySetting(
   const before = doc.get(def.section, def.key);
   if (scope === 'table') {
     const general = globalIni ? (parseIniValue(def, globalIni.get(def.section, def.key)) ?? def.default) : undefined;
-    const redundant = value !== undefined && !def.contextual && !isTableOnly(def) && sameValue(def, value, general);
+    const kept = def.contextual || isTableOnly(def) || TABLE_KEYS_KEPT.has(`${def.section}/${def.key}`);
+    const redundant = value !== undefined && !kept && sameValue(def, value, general);
     if (value === undefined || redundant) return doc.remove(def.section, def.key);
   } else if (value === undefined) {
     if (before === undefined || before.trim() === '') return false;

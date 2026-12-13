@@ -138,15 +138,34 @@ test('le choix du joueur pour la table est gardé', async () => {
   assert.deepEqual(later.info(), { autre: 1 });
 });
 
-test('« Oui » remis dans les réglages de la table efface la clé : elle n’est pas réécrite', async () => {
+test('« Oui » remis dans les réglages de la table reste écrit, même égal à la valeur générale, et gardé', async () => {
   const t = setup({ ini: '[ScoreView]\r\nPriority.PUP = 0\r\n' });
   await t.run();
   const def = { section: KEY[0], key: KEY[1], type: 'bool', default: false } as Parameters<typeof applySetting>[1];
   const doc = IniDocument.parse(fs.readFileSync(t.ini, 'utf8'));
   assert.ok(applySetting(doc, def, true, 'table', IniDocument.parse('[Plugin.B2S]\r\nScoreViewDMDOverlay = 1\r\n')));
   fs.writeFileSync(t.ini, doc.toString());
+  assert.equal(t.overlay(), '1');
   assert.equal(await t.run(), undefined);
-  assert.equal(t.overlay(), undefined);
+  assert.equal(t.overlay(), '1');
+  assert.deepEqual(t.info(), { autre: 1 });
+});
+
+test('invariant : notre clé perdue (.ini remplacé à l’import, marque restée dans le .info) est remise à chaque partie', async () => {
+  // Back to the Future sur une borne de joueur, 13/12/2026 : le .ini remplacé le 28/11 n'avait plus la ligne, le .info
+  // gardait b2sOverlayOff, et la clé absente passait pour un « Oui » du joueur : DMD de nouveau en double.
+  const t = setup({ ini: '[ScoreView]\r\nPriority.PUP = -1\r\n' });
+  assert.equal(await t.run(), 'cut');
+  fs.writeFileSync(t.ini, '[ScoreView]\r\nPriority.PUP = -1\r\n');
+  assert.deepEqual(t.info(), { autre: 1, b2sOverlayOff: true });
+  assert.equal(await t.run(), 'recut');
+  assert.equal(t.overlay(), '0');
+  assert.equal(IniDocument.parse(fs.readFileSync(t.ini, 'utf8')).get('ScoreView', 'Priority.PUP'), '-1', 'le reste du .ini est gardé');
+  assert.equal(await t.run(), undefined);
+  // Même .ini disparu tout entier.
+  fs.rmSync(t.ini);
+  assert.equal(await t.run(), 'recut');
+  assert.equal(t.overlay(), '0');
 });
 
 test('rien ne change sans ROM, sans score sur le FullDMD ou sans script lu', async () => {
@@ -162,6 +181,9 @@ test('rien ne change sans ROM, sans score sur le FullDMD ou sans script lu', asy
 test('décision sur le .ini : une valeur 0 écrite par le joueur n’est pas retirée', () => {
   assert.deepEqual(b2sOverlayUpdate('[Plugin.B2S]\r\nScoreViewDMDOverlay = 0\r\n', false, false), {});
   assert.deepEqual(b2sOverlayUpdate('', false, true), { ours: false });
+  const lost = b2sOverlayUpdate('', true, true);
+  assert.equal(IniDocument.parse(lost.content ?? '').get(...KEY), '0');
+  assert.deepEqual({ ours: lost.ours, lost: lost.lost }, { ours: true, lost: true });
 });
 
 // ---------------------------------------------------------------------------

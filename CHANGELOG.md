@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.98 · 2026-12-13
+
+- Une table UnSpike (flipper Stern SPIKE 2) enregistre ses records seulement quand on passe par le menu opérateur de la machine : le score de chaque partie n'y est pas. Pendant une partie, Cyber Pinball note désormais au journal les fichiers de la machine qui changent (nom, taille, heure), sans rien y écrire, et garde une copie du contenu des petits fichiers du dossier "dump" dès qu'ils ne sont plus vides. Cela sert à trouver où la machine laisse le score ; aucun score n'est encore tiré de ces fichiers.
+- Le petit DMD à points ne revient plus en double sur le FullDMD d'un .directb2s qui affiche déjà le score (Back to the Future) : quand le .ini de la table a été remplacé (à l'import par exemple), la ligne qui coupe l'incrustation est remise avant chaque partie.
+- « Oui » choisi pour « DMD dans le cadre du FullDMD » dans les réglages d'une table reste écrit dans son .ini, même égal au réglage général : ton choix n'est plus confondu avec une ligne perdue.
+
 ### 0.2.7-essai.97 · 2026-12-13
 
 - Fluidité : la roue ne relit plus les fichiers de l'installation de VPX à chaque carte. Sur une grosse bibliothèque, le défilement rapide ne fige plus l'appli aussi longtemps (pire arrêt relevé hors écran : 12 s avant, environ 5 s).

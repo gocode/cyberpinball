@@ -3,7 +3,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { readSpikeRecords, spikeRecordsStamp, SPIKE_RECORDS_STORAGE, type TableEntry, type TableRecords } from '@cyberpinball/core';
+import { createFileWitness, readSpikeRecords, type FileWitness, spikeRecordsStamp, SPIKE_RECORDS_STORAGE, type TableEntry, type TableRecords } from '@cyberpinball/core';
 
 import { registeredUnspike, spikeFactsOf } from './unspike';
 import { spikeGameMachine } from './unspike-prepare';
@@ -13,6 +13,8 @@ export interface SpikeRecordsSource {
   stamp(): string;
   /** undefined : aucun record lisible (la raison est au journal). */
   read(): TableRecords | undefined;
+  /** Témoin des fichiers de la machine pendant la partie (lecture seule) ; undefined : machine pas trouvée. */
+  witness(): FileWitness | undefined;
 }
 
 export function createSpikeRecords(dataDir: string, log: (line: string) => void, registered: () => string | undefined = registeredUnspike): (table: TableEntry) => SpikeRecordsSource | undefined {
@@ -42,6 +44,21 @@ export function createSpikeRecords(dataDir: string, log: (line: string) => void,
       return dll ? spikeGameMachine(dataDir, path.dirname(dll), game)?.upper : undefined;
     };
     return {
+      witness() {
+        const dll = registered();
+        const found = dll ? spikeGameMachine(dataDir, path.dirname(dll), game) : undefined;
+        if (!dll || !found) return undefined;
+        const root = path.dirname(dll);
+        return createFileWitness({
+          dirs: [
+            { label: 'mémoire', dir: found.upper }, // i18n-ignore : journal
+            { label: 'données', dir: path.join(root, 'data') }, // i18n-ignore : journal
+            { label: 'dump', dir: path.join(root, 'tmp', found.machine, 'dump'), keep: true },
+          ],
+          keepDir: path.join(dataDir, 'tmp', 'unspike-temoin', new Date().toISOString().replace(/[:.]/g, '-')),
+          log,
+        });
+      },
       stamp() {
         const dir = upper();
         return dir ? spikeRecordsStamp(dir) : '';
