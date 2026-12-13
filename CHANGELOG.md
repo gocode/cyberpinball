@@ -15,6 +15,13 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.99 · 2026-12-13
+
+- Ajout de tables : l'analyse d'un gros import (des centaines de tables reprises d'une autre installation) est beaucoup plus rapide. Le script de chaque table est lu directement dans le .vpx, sans lancer VPX ni copier la table quand elle vient d'un autre disque ; VPX ne sert plus qu'aux rares scripts protégés. L'écran indique l'avancement (« 12/480 »).
+- Menu système : un champ « Rechercher dans les paramètres… » en tête, au-dessus de « Tables », avec sa loupe et un filet dessous ; il s'allume en vert quand tu le choisis. « Rechercher » reste aussi dans Aide et infos.
+- Le Menu système s'ouvre toujours sur « Tables », jamais sur le champ de recherche ni sur la dernière entrée choisie.
+- Contrôle parental : le PIN du profil principal peut maintenant être supprimé (Paramètres du contrôle parental > Supprimer le code PIN). Sans PIN, « Qui joue ? » ouvre le profil principal sans rien demander. Si un profil Enfant existe, l'écran de confirmation te prévient qu'il pourra passer sur le profil principal.
+
 ### 0.2.7-essai.98 · 2026-12-13
 
 - Une table UnSpike (flipper Stern SPIKE 2) enregistre ses records seulement quand on passe par le menu opérateur de la machine : le score de chaque partie n'y est pas. Pendant une partie, Cyber Pinball note désormais au journal les fichiers de la machine qui changent (nom, taille, heure), sans rien y écrire, et garde une copie du contenu des petits fichiers du dossier "dump" dès qu'ils ne sont plus vides. Cela sert à trouver où la machine laisse le score ; aucun score n'est encore tiré de ces fichiers.

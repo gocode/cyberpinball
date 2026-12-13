@@ -27,8 +27,6 @@ import { repairMojibake,
   SYSTEM_GROUPS,
   SYSTEM_ITEM_IDS,
   SYSTEM_ITEMS,
-  loadSystemMemory,
-  saveSystemMemory,
   systemEntry,
   systemPathOf,
   remoteMenuTree,
@@ -341,7 +339,7 @@ import { dmdHints } from './dmd-hints';
 import { backupDir, locations } from './paths';
 import { vpxCorrigeInPlace } from './vpx-corrige';
 import { activeVpxIni, usbDevices } from './vpx-ini';
-import { cachedScript, readScript, rememberScript, type ScriptResult } from './vbs';
+import { cachedScript, holdScriptCache, readScript, rememberScript, type ScriptResult } from './vbs';
 import { registeredUnspike } from './unspike';
 import { createSpikeScreens, spikeOriginal, spikeServices, spikeCopyOf, spikeTargetOf } from './unspike-menu';
 import { OFFSCREEN } from './offscreen';
@@ -617,8 +615,6 @@ export function createLibrary(host: LibraryHost) {
   let systemExit: { group: SystemGroupId; back: () => void } | undefined;
   /** Ce qu'une rubrique ajoute à son écran (le compte des joueurs en ligne sous « Communauté »). */
   const systemDecor = new Map<SystemGroupId, () => { subheading?: string; lead?: string }>();
-  /** Dernière entrée de la racine choisie : le Menu système s'ouvre dessus (systemmemory.ts). */
-  let systemLast = loadSystemMemory(host.dataDir);
   /**
    * Fiche ouverte depuis « Toutes les tables » : son « Retour » ramène à la liste, sur cette
    * table, au lieu de la roue. Les écrans ouverts de la fiche y reviennent par openSheet, qui le
@@ -931,9 +927,8 @@ export function createLibrary(host: LibraryHost) {
    */
   function openSystem(): void {
     if (!screen) {
+      // Depuis les tables : la racine, le curseur sur « Tables », sous le champ de recherche (décision du 13/12/2026).
       systemGroup = systemChosen = systemReturn = systemExit = undefined;
-      // Depuis les tables : la racine, le curseur sur la dernière entrée choisie (systemmemory.ts).
-      systemChosen = systemLast;
     }
     const back = systemReturn;
     systemReturn = undefined;
@@ -945,7 +940,7 @@ export function createLibrary(host: LibraryHost) {
   function openSystemRoot(): void {
     systemReturn = undefined;
     systemExit = undefined;
-    openSystemGroup(undefined, systemLast);
+    openSystemGroup(undefined);
   }
 
   /**
@@ -1002,7 +997,9 @@ export function createLibrary(host: LibraryHost) {
   /** Où l'on est dans le Menu système : la rubrique affichée et l'entrée sous le curseur (la recherche y ramène). */
   function systemHere(): { group: SystemGroupId | undefined; at: SystemEntryId | undefined } | undefined {
     if (screen?.kind !== 'system') return undefined;
-    return { group: systemGroup, at: systemEntries(systemGroup)[cursor] };
+    // Sur le champ de recherche de la racine : « search », que openSystemGroup y ramène.
+    if (searchField(systemGroup) && cursor === 0) return { group: systemGroup, at: 'search' };
+    return { group: systemGroup, at: systemEntries(systemGroup)[cursor - (searchField(systemGroup) ? 1 : 0)] };
   }
 
   /**
@@ -1067,6 +1064,11 @@ export function createLibrary(host: LibraryHost) {
     return (group ? SYSTEM_GROUPS[group].entries : SYSTEM_ROOT_ENTRIES).filter((id) => (isSystemGroup(id) ? systemEntries(id).length > 0 : systemItems.has(id) && !hiddenInLocalPlay(id, local)));
   }
 
+  /** Le champ de recherche en tête de la racine : il décale d'un rang les entrées de l'arbre. */
+  function searchField(group: SystemGroupId | undefined): boolean {
+    return group === undefined && systemItems.has('search');
+  }
+
   /** « Jouer en local » activé (localplay.ts). */
   function localPlay(): boolean {
     return host.localPlay?.() === true;
@@ -1085,8 +1087,12 @@ export function createLibrary(host: LibraryHost) {
     sheetManage = undefined;
     systemGroup = group;
     const entries = systemEntries(group);
+    const field = searchField(group);
+    // Revenu de la recherche ouverte par le champ : sur le champ.
+    if (field && at === 'search') return go({ kind: 'system', group }, 0);
     const chosen = at ? entries.indexOf(at) : -1;
-    go({ kind: 'system', group }, chosen >= 0 ? chosen : Math.max(0, entries.findIndex(systemAttention)));
+    // Jamais sur le champ de recherche en arrivant : la première entrée de l'arbre (Tables) est au rang suivant.
+    go({ kind: 'system', group }, (field ? 1 : 0) + (chosen >= 0 ? chosen : group ? Math.max(0, entries.findIndex(systemAttention)) : 0));
   }
 
   /** Entrée du menu système : une rubrique s'ouvre ; une entrée fournie fait ce qu'elle fait. */
@@ -1097,12 +1103,8 @@ export function createLibrary(host: LibraryHost) {
     host.usage?.menu(id);
     systemChosen = id;
     if (systemGroup === undefined) {
-      // Choisie à la racine : le menu s'y rouvrira, et la rubrique ramène à la racine (pas au médaillon).
+      // Choisie à la racine : la rubrique ramène à la racine (pas au médaillon).
       systemExit = undefined;
-      if (systemLast !== id) {
-        systemLast = id;
-        saveSystemMemory(host.dataDir, id);
-      }
     }
     if (isSystemGroup(id)) return openSystemGroup(id);
     section = SYSTEM_ITEMS[id].icon;
@@ -2666,17 +2668,22 @@ export function createLibrary(host: LibraryHost) {
     return out;
   }
 
-  /** Lit les scripts pas encore lus (VPX -ExtractVBS, environ 1 s chacun) : c'est eux qui disent quelle ROM sert à quoi. */
+  /**
+   * Lit les scripts que le .vpx ne donne pas (scripts protégés : VPX -ExtractVBS, environ 1 s chacun) :
+   * c'est eux qui disent quelle ROM sert à quoi. Les autres, cachedScript les lit déjà dans le .vpx.
+   */
   async function readUnknownScripts(): Promise<void> {
     const exe = host.vpxExe();
     if (!exe) return;
-    const unknown = host.tables().filter((t) => !samePath(t.folder, tablesDir()) && !cachedScript(t.file, host.dataDir));
-    for (const [i, table] of unknown.entries()) {
-      busy = t('Lecture du script de {file} ({i}/{count})…', { file: path.basename(table.file), i: i + 1, count: unknown.length });
-      host.broadcast();
-      await readScript(exe, table.file, host.dataDir);
-    }
-    if (unknown.length) host.windows().get('playfield')?.focus();
+    await holdScriptCache(async () => {
+      const unknown = host.tables().filter((t) => !samePath(t.folder, tablesDir()) && !cachedScript(t.file, host.dataDir));
+      for (const [i, table] of unknown.entries()) {
+        busy = t('Lecture du script de {file} ({i}/{count})…', { file: path.basename(table.file), i: i + 1, count: unknown.length });
+        host.broadcast();
+        await readScript(exe, table.file, host.dataDir);
+      }
+      if (unknown.length) host.windows().get('playfield')?.focus();
+    });
   }
 
   function openRoms(): void {
@@ -2805,7 +2812,8 @@ export function createLibrary(host: LibraryHost) {
         run: () => runSystemEntry(id),
       };
     });
-    if (!group) return { heading: t('Menu système'), icon: 'gear', sections: [], actions: [...actions, { label: t('Retour aux tables'), icon: 'back', run: leave }], back: leave };
+    const search: Action[] = searchField(group) ? [{ label: t('Rechercher dans les paramètres…'), icon: SYSTEM_ITEMS.search.icon, key: 'system:search', field: true, run: () => void runAction(systemItems.get('search')!.run, () => openSystemGroup(undefined)) }] : [];
+    if (!group) return { heading: t('Menu système'), icon: 'gear', sections: [], actions: [...search, ...actions, { label: t('Retour aux tables'), icon: 'back', run: leave }], back: leave };
     const up = () => systemUp(group);
     const g = SYSTEM_GROUPS[group];
     const decor = systemDecor.get(group)?.() ?? {};
@@ -5538,14 +5546,20 @@ export function createLibrary(host: LibraryHost) {
       }
       // Le script de chaque table dit quelle ROM lui revient. Sans VPX installé, celui écrit dans
       // le .vpx (ou le .vbs posé à côté) se lit quand même : sans lui, une table reprise d'une autre
-      // installation n'emportait que la ROM que son menu nommait, souvent aucune.
+      // installation n'emportait que la ROM que son menu nommait, souvent aucune. Lu dans le .vpx
+      // (VPX seulement pour un script protégé), scripts.json écrit une fois pour tout le lot.
       const exe = host.vpxExe();
-      for (const vpx of s.prepared.sources.flatMap((src) => listVpx(src.path))) {
-        busy = t('Lecture du script de {file}…', { file: path.basename(vpx) });
-        host.broadcast();
-        const facts = await readScript(exe, vpx, host.dataDir);
-        if (!('error' in facts)) s.scripts.set(vpx.toLowerCase(), facts);
-      }
+      const vpxs = s.prepared.sources.flatMap((src) => listVpx(src.path));
+      await holdScriptCache(async () => {
+        for (const [i, vpx] of vpxs.entries()) {
+          busy = vpxs.length > 1 ? t('Lecture du script de {file} ({i}/{count})…', { file: path.basename(vpx), i: i + 1, count: vpxs.length }) : t('Lecture du script de {file}…', { file: path.basename(vpx) });
+          host.broadcast();
+          const facts = await readScript(exe, vpx, host.dataDir);
+          if (!('error' in facts)) s.scripts.set(vpx.toLowerCase(), facts);
+          // La lecture se fait sur place, sans attente : la main est rendue entre deux tables.
+          await breathe();
+        }
+      });
       if (exe) host.windows().get('playfield')?.focus();
       // Une table choisie dans une installation existante (Popper, PinballX…) : son PuP-Pack, sa ROM,
       // ses couleurs, ses sons, son dossier DMD et ses médias sont rangés ailleurs ; ils la suivent.
@@ -6221,19 +6235,22 @@ export function createLibrary(host: LibraryHost) {
       // Les fichiers, copiés dans le fil (install-apply.ts) : des gigaoctets, et les touches passent par ici.
       const archives = prepared.archives.filter((a) => a.mode === 'move').map((a) => a.path);
       await planJob<null>({ language: language(), apply: { tables: plan.tables, roms: plan.roms, archives, trashDir, cleanupRoots } });
-      for (const t of plan.tables) {
-        // Entre deux tables, la main est rendue : les touches en attente passent.
-        await breathe();
-        for (const step of t.steps.filter((st) => st.kind === 'table')) {
-          const facts = s.scripts.get(step.from.toLowerCase());
-          if (facts) rememberScript(step.to, facts, host.dataDir);
-          checked.push(step.to);
+      // Les lectures reportées sur les tables arrivées : scripts.json écrit une fois pour tout le lot.
+      await holdScriptCache(async () => {
+        for (const t of plan.tables) {
+          // Entre deux tables, la main est rendue : les touches en attente passent.
+          await breathe();
+          for (const step of t.steps.filter((st) => st.kind === 'table')) {
+            const facts = s.scripts.get(step.from.toLowerCase());
+            if (facts) rememberScript(step.to, facts, host.dataDir);
+            checked.push(step.to);
+          }
+          if (!t.steps.some((st) => st.kind === 'table')) {
+            const first = host.tables().find((e) => samePath(e.folder, t.folder));
+            if (first) checked.push(first.file);
+          }
         }
-        if (!t.steps.some((st) => st.kind === 'table')) {
-          const first = host.tables().find((e) => samePath(e.folder, t.folder));
-          if (first) checked.push(first.file);
-        }
-      }
+      });
       // Les tables que les ROM relient seulement : revérifiées elles aussi.
       for (const r of plan.roms) {
         for (const link of r.links) {
@@ -6967,7 +6984,7 @@ export function createLibrary(host: LibraryHost) {
       back: backLabel(built),
       // Dans la liste d'un écran à deux zones, Retour n'y ramène pas : il passe aux actions, le bouton le dit (et fait de même au clic).
       backTag: zone?.active === 'list' ? { key: t('Retour'), text: t('actions') } : undefined,
-      actions: built.actions.map(({ label, detail, tone, icon, flag, web, attention, activeChoice, badge, shortcut, run }, i) => ({ label: shownLabel({ label, run }, built.back), detail, tone, icon: web && !iconMenu ? undefined : icon, flag, activeChoice, attention: attention || undefined, badge: badge ? menuBadgeLabel(badge) : undefined, keys: shortcut?.keys.length ? shortcut.keys : undefined, id: ids[i] })),
+      actions: built.actions.map(({ label, detail, tone, icon, flag, web, attention, activeChoice, badge, shortcut, field, run }, i) => ({ label: shownLabel({ label, run }, built.back), detail, tone, icon: web && !iconMenu ? undefined : icon, flag, activeChoice, attention: attention || undefined, badge: badge ? menuBadgeLabel(badge) : undefined, keys: shortcut?.keys.length ? shortcut.keys : undefined, field, id: ids[i] })),
       // La page web de l'élément choisi (une ligne des crédits) : son QR code sous les actions.
       actionQr: actionQrView(built.actions[cursor]?.qr),
       media: markAnimated(built.media),

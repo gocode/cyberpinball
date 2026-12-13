@@ -260,7 +260,6 @@ export * from './ytdlp';
 export * from './ffmpeg';
 export * from './wizardsteps';
 export * from './systemmenu';
-export * from './systemmemory';
 export * from './systemsearch';
 export * from './systemsearch-places';
 export * from './guestmode';

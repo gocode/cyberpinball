@@ -23,6 +23,8 @@ interface Host {
   allowed(): boolean;
   /** Créer ou changer le PIN : réservé au profil principal (profile-rights.ts). */
   mayChoosePin(): boolean;
+  /** Profils Enfant de la borne : sans PIN du principal, chacun peut passer sur le profil principal d'un clic. */
+  children?(): number;
   changed(): void;
   ownerMenu(build: () => Built): void;
   back(): void;
@@ -46,6 +48,8 @@ export function createParentalMenu(host: Host) {
   const policy = host.policy;
   let prompt: Prompt | undefined;
   let ownerOpen = false;
+  /** Pourquoi le dernier retrait du PIN a échoué, montré sur l'écran de confirmation. */
+  let removeStatus: string | undefined;
   const pressed = new Set<string>();
   const redraw = () => host.changed();
 
@@ -164,6 +168,7 @@ export function createParentalMenu(host: Host) {
       actions.push(
         { label: enabled ? t('Désactiver la protection') : t('Activer la protection'), run: () => change({ enabled: !policy.enabled }) },
         mayChoosePin ? { label: t('Modifier le code PIN'), run: () => setPin(() => ownerScreen(settings)) } : { label: t('Modifier le code PIN'), detail: t('Réservé au profil principal'), tone: 'quiet', run: () => undefined },
+        mayChoosePin ? { label: t('Supprimer le code PIN'), run: () => { removeStatus = undefined; ownerScreen(removePin); } } : { label: t('Supprimer le code PIN'), detail: t('Réservé au profil principal'), tone: 'quiet', run: () => undefined },
         { label: t('Collections protégées'), run: () => settingsList('collections', false) },
         { label: t('Tables protégées'), run: () => settingsList('tables', false) },
         { label: t('Inactivité : {minutes} min', { minutes: idleMinutes }), run: () => {
@@ -176,6 +181,33 @@ export function createParentalMenu(host: Host) {
     actions.push({ label: t('Retour'), run: closeOwner });
     const lead = mayChoosePin ? undefined : t('Seul le profil principal choisit et change le PIN. Passe sur ce profil pour le faire.');
     return { heading: t('Contrôle parental'), ...(lead ? { lead } : {}), sections: [], actions, back: closeOwner };
+  }
+
+  /** Confirmer avant de retirer le PIN du profil principal (réglages déjà ouverts par ce PIN). */
+  function removePin(): Built {
+    if (!policy.canConfigure) return expired();
+    const back = () => ownerScreen(settings);
+    const children = host.children?.() ?? 0;
+    const lead = [
+      t('Sans PIN, « Qui joue ? » ouvre le profil principal sans rien demander, et la protection des tables et collections se coupe.'),
+      children > 0 ? t('Attention : un profil Enfant pourra passer sur le profil principal d’un clic.') : undefined,
+    ].filter(Boolean).join(' ');
+    return {
+      heading: t('Supprimer le code PIN ?'),
+      lead: removeStatus ?? lead,
+      sections: [],
+      actions: [
+        { label: t('Supprimer le code PIN'), run: () => {
+          const result = policy.clearPin();
+          console.log(`Contrôle parental : PIN du profil principal ${result === 'ok' ? 'retiré' : `non retiré (${result})`}.`);
+          if (result === 'ok') { back(); return; }
+          removeStatus = error(result);
+          redraw();
+        } },
+        { label: t('Garder le code PIN'), run: back },
+      ],
+      back,
+    };
   }
 
   function home(): Built {

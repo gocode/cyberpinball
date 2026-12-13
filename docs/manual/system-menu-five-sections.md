@@ -9,7 +9,7 @@ Downloads, Recent activity and Juke-box open their screen directly; the other si
 Apart from the nine-section root, no menu screen has more than eight lines, "Retour" (Back) not included: the list reads at a glance.
 Each entry has a single place, and the root has no shortcut that duplicates a section.
 A section's line says what it holds, never the state or the BETA badge of one of its entries: they are read once inside, on the entry they concern.
-The menu opens with the cursor on the last line chosen at its root, even after a restart (kept in `<data>\menu-systeme.json`); someone who mostly opens it to shut down finds the cursor on "Quitter ou éteindre" (Quit or shut down).
+At the top of the root, above "Tables", a "Search settings…" field (a magnifier and a line underneath) opens the search; the menu always opens with the cursor on "Tables", never on the field.
 Each section opens on its entries; Back (the button or the "Retour" line) goes up one level, with the selection on the section being left.
 A screen opened from an entry returns, through its "Retour", to the section it came from, with the selection on that entry; the gear always reopens the sections.
 
@@ -42,9 +42,9 @@ Confirm on a table opens **its page, the same as from the wheel** (Play, Play wi
 A table removed from the list goes back to it.
 Code: `openAllTables` and `sheetReturn` in `app/src/library.ts`.
 
-An entry's red dot (received files to install, update available, DMD screen to check, recovery code to write down…) goes up to its section, then to the gear; when a section opens, the selection goes to the first one that carries one (at the root, to the last line chosen, if there is one).
+An entry's red dot (received files to install, update available, DMD screen to check, recovery code to write down…) goes up to its section, then to the gear; when a section opens, the selection goes to the first one that carries one (at the root, always to "Tables").
 
-The tree (sections, order, name and icon of each entry) is in [packages/core/src/systemmenu.ts](../../packages/core/src/systemmenu.ts) (`SYSTEM_ROOT_ENTRIES`, `SYSTEM_GROUPS`, `SYSTEM_ITEMS`); the memory of the last line chosen, in [packages/core/src/systemmemory.ts](../../packages/core/src/systemmemory.ts).
+The tree (sections, order, name and icon of each entry) is in [packages/core/src/systemmenu.ts](../../packages/core/src/systemmenu.ts) (`SYSTEM_ROOT_ENTRIES`, `SYSTEM_GROUPS`, `SYSTEM_ITEMS`); the search field at the root is not part of it (`searchField`, `app/src/library.ts`).
 The application provides what each entry does through its identifier (`library.provideSystemItem`, `app/src/library.ts` and `frontend.ts`); a new entry is placed by adding its identifier to a section, without touching the others.
 [systemmenu.test.ts](../../packages/core/src/test/systemmenu.test.ts) pins the invariants: at most eight lines per screen (`MAX_SYSTEM_ENTRIES`), each entry placed once, one icon per entry within a section (and not the section's own), every entry provided by the application, and **every "System menu > …" path** written in this manual, its translation, the manual tests, the READMEs and the interface texts names entries that exist, in that order.
 Demonstrations name an entry (`action:…`): from the system menu, the autopilot finds it in its section.

@@ -4,6 +4,8 @@
 export const messages: Record<string, string> = {
   // app/src/system-search-menu.ts
   'Rechercher dans le Menu système': 'Search the System menu',
+  // app/src/library.ts : le champ en tête de la racine du Menu système
+  'Rechercher dans les paramètres…': 'Search settings…',
   'Réglage, rubrique ou mot-clé': 'Setting, section or keyword',
   'Tape le nom d’un réglage ou un mot : « logo », « volume », « wifi »…': 'Type a setting’s name or a word: “logo”, “volume”, “wifi”…',
   'Aucun réglage ne correspond à « {query} ».': 'No setting matches “{query}”.',

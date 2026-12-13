@@ -356,6 +356,7 @@ function renderLibrary(v) {
     const li = actOn(libEl('li', `lib-action tone-${a.tone ?? 'none'}${i === v.cursor && !v.pages ? ' current' : ''}`), { type: 'activate', index: i });
     // Libellé en attribut : une démonstration clique une action par son nom, pas par son rang.
     li.dataset.label = a.label;
+    if (a.field) li.classList.add('search-field');
     if (a.activeChoice) {
       li.classList.add('active-choice');
       li.setAttribute('aria-current', 'true');

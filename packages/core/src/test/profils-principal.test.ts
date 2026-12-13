@@ -24,11 +24,12 @@ interface Built {
 }
 
 /** L'écran « Paramètres du contrôle parental » d'un joueur de ce rôle, avec ou sans PIN choisi (le PIN est saisi au besoin). */
-async function settingsScreen(role: ProfileType, hasPin: boolean): Promise<Built> {
+async function settingsScreen(role: ProfileType, hasPin: boolean, children = 0): Promise<Built & { screen(): Built; cleared(): number }> {
   const { createParentalMenu } = require(path.join(REPO_ROOT, 'app/dist/parental-menu.js')) as {
     createParentalMenu(host: unknown): { active: boolean; open(): void; input(code: string, repeated: boolean): void; release(code: string): void };
   };
   let screen: (() => Built) | undefined;
+  let cleared = 0;
   const policy = {
     damaged: false,
     enabled: true,
@@ -39,6 +40,7 @@ async function settingsScreen(role: ProfileType, hasPin: boolean): Promise<Built
     configure() {},
     lock() {},
     unlock: async () => 'ok',
+    clearPin() { cleared++; policy.hasPin = false; return 'ok'; },
   };
   const menu = createParentalMenu({
     policy,
@@ -46,6 +48,7 @@ async function settingsScreen(role: ProfileType, hasPin: boolean): Promise<Built
     guest: () => false,
     allowed: () => true,
     mayChoosePin: () => mayChooseMasterPin(role),
+    children: () => children,
     changed() {},
     ownerMenu: (build: () => Built) => { screen = build; },
     back() {},
@@ -58,7 +61,7 @@ async function settingsScreen(role: ProfileType, hasPin: boolean): Promise<Built
   screen!().actions.find((a) => a.label === 'Paramètres du contrôle parental')!.run();
   for (let digit = 0; digit < 4 && menu.active; digit++) { menu.input('ok', false); menu.release('ok'); }
   for (let n = 0; n < 30 && menu.active; n++) await new Promise<void>((done) => setTimeout(done, 10));
-  return screen!();
+  return { ...screen!(), screen: () => screen!(), cleared: () => cleared };
 }
 
 test('PIN du profil principal : seul le profil principal le crée', async () => {
@@ -81,6 +84,32 @@ test('PIN du profil principal : un PIN existant ne se change pas depuis un Adult
   const adult = await settingsScreen('adulte', true);
   assert.ok(adult.actions.filter((a) => /code PIN/.test(a.label)).every((a) => (a as { tone?: string }).tone === 'quiet'), 'ni créer ni modifier');
   assert.ok(adult.actions.some((a) => a.label === 'Tables protégées'), 'les autres réglages restent ouverts');
+});
+
+test('PIN du profil principal : le principal le retire après confirmation, jamais un Adulte', async () => {
+  // Un PIN choisi doit pouvoir se retirer : « Désactiver la protection » ne coupe que les tables et collections,
+  // et « Qui joue ? » continuait de demander le PIN (rapport du 13/12/2026).
+  const main = await settingsScreen('maitre', true);
+  main.actions.find((a) => a.label === 'Supprimer le code PIN')!.run();
+  const confirm = main.screen();
+  assert.equal(confirm.heading, 'Supprimer le code PIN ?');
+  assert.doesNotMatch(confirm.lead ?? '', /Enfant/, 'aucun avertissement sans profil Enfant');
+  assert.equal(main.cleared(), 0, 'rien retiré avant la confirmation');
+  confirm.actions.find((a) => a.label === 'Garder le code PIN')!.run();
+  assert.equal(main.cleared(), 0);
+  main.screen().actions.find((a) => a.label === 'Supprimer le code PIN')!.run();
+  main.screen().actions.find((a) => a.label === 'Supprimer le code PIN')!.run();
+  assert.equal(main.cleared(), 1);
+  const after = main.screen();
+  assert.ok(after.actions.some((a) => a.label === 'Créer un code PIN'), 'retour aux réglages, PIN à recréer au besoin');
+  const withChild = await settingsScreen('maitre', true, 1);
+  withChild.actions.find((a) => a.label === 'Supprimer le code PIN')!.run();
+  assert.match(withChild.screen().lead ?? '', /profil Enfant pourra passer sur le profil principal/);
+  const adult = await settingsScreen('adulte', true);
+  const remove = adult.actions.find((a) => a.label === 'Supprimer le code PIN')!;
+  assert.equal((remove as { tone?: string }).tone, 'quiet');
+  remove.run();
+  assert.equal(adult.cleared(), 0);
 });
 
 test('profil principal : son rôle ne se donne ni ne se retire, avec ou sans PIN', async () => {

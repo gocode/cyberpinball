@@ -1,5 +1,10 @@
-// Lecture du script d'une table avec VPinballX -ExtractVBS, pour connaître le
-// nom de sa ROM. Attention : la commande écrit un .vbs à côté de la table, et un
+// Lecture du script d'une table, pour connaître le nom de sa ROM. Il est lu dans le
+// .vpx lui-même (readVpxScript : quelques millisecondes, même texte que -ExtractVBS) ;
+// VPX n'est lancé que pour un script protégé, que lui seul sait déchiffrer. Avant le
+// 13/12/2026, VPX était lancé pour chaque table jamais lue (environ 1 s, et le .vpx
+// entier copié quand il venait d'un autre disque) : l'analyse d'un import de centaines
+// de tables prenait des dizaines de minutes. Fixé par import-analyse-rapide.test.ts.
+// Avec VPinballX -ExtractVBS : la commande écrit un .vbs à côté de la table, et un
 // .vbs nommé comme une table REMPLACE son script quand VPX la charge. On ne la
 // lance donc jamais sur la table elle-même : on travaille sur un lien physique
 // (ou une copie) dans un dossier temporaire, supprimé aussitôt après.
@@ -63,15 +68,13 @@ export async function readScript(exe: string | undefined, table: string, dataDir
   const key = table.toLowerCase();
   const cached = cache[key];
   if (fresh(cached, stat)) return withPlayedScript(table, cached.facts, dataDir);
-  // Lecture d'une version précédente, table inchangée : relue dans le .vpx sans lancer VPX (même texte que
-  // -ExtractVBS). Sans cela, chaque nouvelle lecture relançait VPX une seconde par table.
+  // Le script écrit dans le .vpx, lu sans lancer VPX : jamais lue, lue par une version précédente, ou table changée.
+  const text = readVpxScript(table);
+  if (text !== undefined) return remember(scriptFacts(text));
+  // Script protégé, table inchangée : la lecture précédente (faite par VPX) sert encore, la ROM y est.
   const previous = sameFile(cache[key], stat);
-  if (previous) {
-    const text = readVpxScript(table);
-    if (text === undefined) return withPlayedScript(table, previous.facts, dataDir);
-    return remember(scriptFacts(text));
-  }
-  // Pas de VPX pour extraire le script (pas encore installé) : celui écrit dans le .vpx, lu sans lui.
+  if (previous) return withPlayedScript(table, previous.facts, dataDir);
+  // Pas de VPX pour déchiffrer le script (pas encore installé).
   if (!exe) return fromTable(t('VPX n’est pas installé : le script n’a pas pu être lu.'));
   // Table enregistrée par un VPX plus récent que celui-ci (vpx-format.ts) : il ouvrirait une fenêtre d'erreur et
   // attendrait qu'on la ferme. Le script est lu dans le .vpx, sans lui.
@@ -243,8 +246,34 @@ function loadCache(file: string): Record<string, CacheEntry> {
   return cache;
 }
 
+/** Lots en cours (holdScriptCache) et les caches à écrire à leur fin. */
+let holding = 0;
+const held = new Map<string, Record<string, CacheEntry>>();
+
+/**
+ * Lit les scripts d'un lot de tables (import, inventaire des ROM) en écrivant scripts.json une seule
+ * fois, à la fin : écrit après chaque table, le fichier entier (plusieurs Mo pour un millier de tables)
+ * l'était autant de fois que de tables, un coût qui croissait comme le carré de leur nombre.
+ */
+export async function holdScriptCache<T>(work: () => Promise<T> | T): Promise<T> {
+  holding++;
+  try {
+    return await work();
+  } finally {
+    if (--holding === 0) {
+      const pending = [...held];
+      held.clear();
+      for (const [file, cache] of pending) saveCache(file, cache);
+    }
+  }
+}
+
 /** Un cache refusé (fichier tenu un instant, disque plein) ne fait jamais échouer la lecture du script. */
 function saveCache(file: string, cache: Record<string, CacheEntry>): void {
+  if (holding) {
+    held.set(file, cache);
+    return;
+  }
   saveOrWarn(file, () => writeFileAtomic(file, JSON.stringify(cache, null, 2) + '\n'));
   try {
     const stat = fs.statSync(file);
@@ -257,6 +286,7 @@ function saveCache(file: string, cache: Record<string, CacheEntry>): void {
 /** Oublie les scripts.json et les .vbs déjà lus (essais). */
 export function forgetScriptCache(): void {
   loaded.clear();
+  held.clear();
   playedScripts.clear();
   unreadable.clear();
 }

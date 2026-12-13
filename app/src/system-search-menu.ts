@@ -107,14 +107,15 @@ export function createSystemSearch(host: SystemSearchHost) {
     library.openCustom(build, 0);
   }
 
-  // « Aide et infos > Rechercher » : son « Retour » ramène sur cette entrée.
+  // « Aide et infos > Rechercher » ou le champ en tête de la racine : son « Retour » ramène là d'où on l'a ouverte
+  // (le champ, ou l'entrée d'Aide et infos) ; ouverte d'ailleurs, sur l'entrée d'Aide et infos.
   library.provideSystemItem('search', {
     get detail() {
       return t('Un réglage ou une rubrique, par son nom ou un mot-clé ; ou tape une lettre dans le Menu système');
     },
     run: () => {
       const here = library.systemHere();
-      open('', () => library.openSystemAt(here?.group ?? 'aide', here?.at ?? 'search'));
+      open('', () => (here ? library.openSystemAt(here.group, here.at) : library.openSystemAt('aide', 'search')));
     },
   });
 

@@ -261,6 +261,24 @@ export class ParentalControl {
     } finally { this.checking = false; }
   }
 
+  /**
+   * Retire le PIN du profil principal : la borne redevient ouverte (« Qui joue ? » ne le demande plus) et la protection
+   * se coupe, puisqu'elle n'a plus de PIN pour s'ouvrir. Les listes protégées restent, pour un PIN choisi plus tard.
+   * Seulement depuis les réglages déjà ouverts par le PIN (canConfigure).
+   */
+  clearPin(): PinResult {
+    if (!this.canConfigure || !this.hasPin) return 'locked';
+    if (this.checking) return 'busy';
+    try {
+      const { credential: _removed, ...rest } = this.saved;
+      this.save({ ...rest, enabled: false, failures: 0, blockedUntil: 0 });
+      this.grant = undefined;
+      return 'ok';
+    } catch {
+      return 'storage';
+    }
+  }
+
   configure(settings: ParentalSettings): boolean {
     if (!this.canConfigure || this.checking || (settings.enabled && !this.hasPin) ||
         !PARENTAL_TIMEOUTS.some((minutes) => minutes === settings.idleMinutes)) return false;
