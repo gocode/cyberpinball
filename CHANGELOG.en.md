@@ -13,6 +13,15 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.83 · 2026-12-13
+
+- Stern SPIKE 2 tables (UnSpike, trial): on the first game, Cyber Pinball completes the Stern machine's first-run setup itself, out of your sight. It sets your language, Free Play and a recommended volume. A machine you had already set up is left alone.
+- These settings are changed with the flippers in the "Machine" tab of the table settings, with a return to Stern's settings.
+- "Table volume" and "Music and voice volume" now also act on the Stern game's sound.
+- When a Stern table starts, the loading screen stays on the playfield until the machine takes the buttons. A Start pressed before that is ignored.
+- A ball no longer launches on its own while the Stern machine boots.
+- Action button on Stern tables: no Lockbar button set on your cabinet? The left MagnaSave does it, and the in-game help says so. With a Lockbar button, nothing changes.
+
 ### 0.2.7-essai.82 · 2026-12-13
 
 - Multiplayer on the same cabinet: on a VPX table's sheet, "Multiplayer" brings together two to four profiles or guests; each score and its XP go to the right profile.

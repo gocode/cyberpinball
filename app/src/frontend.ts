@@ -4,6 +4,7 @@ import { findWheelTable } from './wheel-table';
 import { createParentalMenu } from './parental-menu';
 import { createParentalMedia } from './parental-media';
 import { ParentalControl, b2sCacheDir, romAudioDir } from '@cyberpinball/core';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { networkInterfaces } from 'node:os';
 import { firewallStateText, pickLanAddress } from '@cyberpinball/core';
@@ -408,6 +409,7 @@ import {
   matchScreens,
   type SpikeFacts,
   usageVpxVersion,
+  spikeGated, spikeMap,
 } from '@cyberpinball/core';
 import { bringToFront, foregroundWindow, keysDown, listWindows, moveWindow, probeDisplayLinks, processIdsByName, runningProcessNames, setWindowBounds, stripWindowFrame, visibleWindowsOf, type WindowInfo } from '@cyberpinball/win-displays';
 import { applyFuturePinballScreens, describeFuturePinballScreenChanges } from './futurepinball-screens';
@@ -447,7 +449,10 @@ import { onAppCrash } from './uncaught';
 import { createMenuDmd } from './menu-dmd';
 import { cachedScript } from './vbs';
 import { vpxEnvironment } from './vpx-env';
-import { registeredUnspike, spikeFactsOf, spikeRefusal } from './unspike';
+import { registeredUnspike, spikeActionOf, spikeFactsOf, spikeRefusal } from './unspike';
+import { startSpikeReady } from './unspike-ready';
+import { spikeMachineControl } from './unspike-machine';
+import { prepareSpikeBeforeGame, restoreSpikePreparationScreen, spikeGameMachine } from './unspike-prepare';
 import { placeSpikeScreen } from './unspike-screen';
 import { emulatorsFolder } from './emulateurs';
 import { readVpxLogTail, vpxLogPath } from './dmd-hints';
@@ -498,7 +503,7 @@ import { DesktopMode } from './desktop-mode';
 import { answerLegacy, legacyDesktopTurned, orientationAfterGame, orientationForDesktop, orientationForApp, orientationForGame, orientationFromDesktop, playfieldOrigin, takeOrientationProblems } from './display-orientation';
 import { acceptFrontends, otherFrontendsOnThisPc, unacceptedFrontends } from './frontend-gate';
 import { onRelaunch, hideTaskbars, isVeil, nameScreen, onScreensSettled, recoverScreens, refreshScreensLeft, relaunchCovered, restoreTaskbars, setDesktopMode, setScreensBusy, settleScreens, takeCoverIncidents } from './screen-guard';
-import { keepSpikeOnTop, followScreens, watchGameWindows } from './game-screens';
+import { keepSpikeOnTop, followScreens, coverGame, watchGameWindows } from './game-screens';
 import { buttonsBackup, describeReset, describeRestore, resetButtons, resetCheck, resetConsequences, restoreButtons } from './buttons-reset';
 import { forcedRotation, menuRotation, openSettings, romVolumeControl } from './settings';
 import { allowJukebox, allowPreview, serveMedias } from './media-protocol';
@@ -574,7 +579,7 @@ import { startNightButton, type NightButton } from './modenuit-bouton';
 import { createNightModeMenu } from './modenuit-menu';
 import { createBallCounts } from './ball-count';
 import { createRomVolumes } from './rom-volume';
-import { createRomAdjust, romAdjustControl } from './rom-adjust';
+import { createRomAdjust, romAdjustControl, type RomAdjustControl } from './rom-adjust';
 import { createTableScores } from './table-scores';
 import { createTableRankings, playerStatus } from './table-rankings';
 import { createRemoteRanks } from './remote-ranks';
@@ -6251,6 +6256,7 @@ export function startFrontend(): void {
   if (process.platform === 'win32' && !simulatedDisplays()) restoreLeftoverGameAudio(loc.dataDir, (line) => console.log(line));
   // Partie avec la copie gérée de VPX 10 arrêtée en route : son registre (commun à tous les VPX 10 du PC) est rendu.
   if (process.platform === 'win32' && !simulatedDisplays()) restoreLeftoverVp10Registry(loc.dataDir, (line) => console.log(line));
+  restoreSpikePreparationScreen(loc.dataDir); // préparation Stern coupée : son screen.ini provisoire est rendu
   nightMode?.refresh();
   // Les boutons de volume règlent le son de toute la borne (Windows), sur les sorties de l'étape « Son ».
   cabinetVolume = startCabinetVolume({
@@ -8109,6 +8115,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     });
   }
   if (romVolumeWatched) romVolumes.beforeGame(table);
+  // Table UnSpike : la mise en route de la machine Stern, passée une fois avant que le joueur la voie.
+  if (!otherVpx && !displayMode && simulated === undefined) await prepareSternMachine(table);
   // Le mode débogage se retire lui-même (sa fenêtre est recréée à la mesure suivante, par-dessus la partie, sans bruit au journal).
   debug.releaseWindow();
   closeTopmostWindows();
@@ -8116,6 +8124,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   sternGame = table.emulator === 'vpx' && simulated === undefined ? spikeFactsOf(table, loc.dataDir) : undefined;
   if (sternGame?.engine !== 'unspike') sternGame = undefined;
   if (sternGame) placeSternScreen(sternGame.game);
+  let sternReady: { end(): void } | undefined;
+  let sternLaunched = 0;
   // Habillage FullDMD : le DMD de VPX posé dans le cadre du média FullDMD, que le fond de partie montre autour,
   // ou dans la bande du fond de Cyber Pinball, animé par les évènements de la table (fond-fulldmd-partie.ts).
   dressing = loc.root && !otherVpx && !sternGame
@@ -8221,6 +8231,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     if (!playedVr) vrFront.vrWearHint = undefined;
     // Journal des écrans : la pile des fenêtres, la fenêtre de jeu de VPX affichée (le gardien des barres n'y touche pas).
     settleScreens('vpx');
+    // Table UnSpike : la table est à l'écran, mais le jeu Stern ne lit pas encore ses boutons.
+    if (sternGame && !playedVr && !displayMode) sternReady ??= watchSternReady(sternGame, sternLaunched, game.pid, played.file);
     // Les amis voient la table en cours, en temps réel (pas pendant un réglage de l'affichage).
     if (!displayMode) socialNet.setPresence({ status: 'playing', table: presenceTable(table), since: new Date().toISOString() });
     hooks.onPlaying?.();
@@ -8534,6 +8546,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     simulated === undefined && !vrGame && !simulatedDisplays() && process.platform === 'win32'
       ? watchVirtualDmdPlacement({ label: `VPX (${table.id})`, table, cabinet: loadCabinet(loc.dataDir), dataDir: loc.dataDir, displays: observedDisplays, dmdScreen: () => roleRects.find((r) => r.role === 'dmd')?.rect, classic: Boolean(otherVpx), ...(cachedScript(table.file, loc.dataDir)?.spa && { spa: true }), paused: () => inGameMenu.isOpen(), log: (line) => console.log(line) })
       : undefined;
+  sternLaunched = Date.now(); // un journal d’UnSpike d’avant est celui d’une autre partie
   const game =
     simulated !== undefined
       ? simulateVpx({ onPlaying, onForeground, onWindows, ...(simulatedLoadMs ? { loadMs: simulatedLoadMs } : {}), ...(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE ? { crashCode: Number(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE) } : {}) })
@@ -8646,6 +8659,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   endCard.close();
   if (!routesVpxAudio) giveBackVpxAudio();
   romLive?.stop();
+  sternReady?.end();
   vp10Loan?.giveBack(); // VPX parti : le registre de VPX 10 est rendu (un arrêt brutal avant ici est rattrapé au démarrage suivant)
   stopPupPlacement?.();
   stopVirtualDmd?.();
@@ -9252,6 +9266,69 @@ function watchOccupied(simulated: RoleId[] | undefined, other?: { name: string; 
 let sternGame: SpikeFacts | undefined;
 let sternCoveredSeen = false;
 
+async function prepareSternMachine(table: TableEntry): Promise<void> {
+  const facts = table.emulator === 'vpx' ? spikeFactsOf(table, loc.dataDir) : undefined;
+  const dll = facts?.engine === 'unspike' ? registeredUnspike() : undefined;
+  const cabinet = dll ? loadCabinet(loc.dataDir) : undefined;
+  if (!facts || !dll || !cabinet) return;
+  await prepareSpikeBeforeGame(
+    { dataDir: loc.dataDir, emulators: emulatorsFolder(loc.root, loc.dataDir), dll, facts, cabinet, matched: matchScreens(cabinet.screens, observedDisplays()).matched, language: uiLanguage(), log: (line) => console.log(line) },
+    {
+      starting: () => {
+        launchStep('stern');
+        if (launch && !launch.slow) {
+          launch.slow = true;
+          broadcast();
+        }
+      },
+      stopper: (stop) => {
+        if (launch) launch.stop = stop;
+      },
+    },
+  );
+}
+
+/** Table UnSpike : l’écran de chargement reste sur le plateau, devant VPX, jusqu'à ce que le jeu Stern lise ses boutons. */
+let sternBoot: ReturnType<typeof coverGame> | undefined;
+
+/** Rien par-dessus le DMD ni le full DMD : la fenêtre n'est montée que si elle ne dessine que le plateau. */
+function holdLoadingScreen(gamePid: number | undefined): void {
+  const win = windows.get('playfield');
+  if (sternBoot || !win || win.isDestroyed() || (windowRoles.get('playfield') ?? []).some((r) => r !== 'playfield')) return;
+  sternBoot = coverGame({ title: playfieldTitle, ownPid: process.pid, gamePid });
+  broadcast();
+}
+
+/** La table reprend le plateau. */
+function releaseLoadingScreen(): void {
+  if (!sternBoot) return;
+  sternBoot.release();
+  sternBoot = undefined;
+  broadcast();
+}
+
+/** Lit le journal d'UnSpike jusqu'à ce que le jeu Stern lise ses boutons (unspike-ready.ts). */
+function watchSternReady(facts: SpikeFacts, since: number, gamePid: number | undefined, tableFile: string): { end(): void } | undefined {
+  const dll = registeredUnspike();
+  if (!dll || !facts.game) return undefined;
+  const machine = spikeGameMachine(loc.dataDir, path.dirname(dll), spikeMap(facts.game)?.game ?? facts.game);
+  return startSpikeReady({ logFile: path.join(path.dirname(dll), 'logs', 'vpx.log'), since, ...(machine && { upper: machine.upper }), ...(spikeGated(tableFile) && { gateLog: path.join(os.tmpdir(), 'unspike-vpx.log') }), cover: { show: () => holdLoadingScreen(gamePid), close: releaseLoadingScreen }, log: (line) => console.log(line) });
+}
+
+/** Onglet « Machine » d’une table UnSpike : les réglages de la machine Stern, à la place de ceux d’une ROM. */
+function sternMachineControl(table: TableEntry): RomAdjustControl | undefined {
+  const facts = table.emulator === 'vpx' ? spikeFactsOf(table, loc.dataDir) : undefined;
+  const dll = facts?.engine === 'unspike' ? registeredUnspike() : undefined;
+  if (!dll || !facts?.game) return undefined;
+  return spikeMachineControl({
+    dataDir: loc.dataDir,
+    root: path.dirname(dll),
+    game: spikeMap(facts.game)?.game ?? facts.game,
+    busy: () => romAdjust.blocked() ?? (processIdsByName('unspike.exe').length ? t('le jeu Stern tourne encore') : undefined),
+    log: (line) => console.log(line),
+  });
+}
+
 function placeSternScreen(game: string | undefined): void {
   const dll = registeredUnspike();
   const cabinet = loadCabinet(loc.dataDir);
@@ -9677,7 +9754,7 @@ function openVpxSettings(table?: TableEntry, openRom = false): void {
   vpxSettingsOpen = { about: table };
   broadcast();
   // À la fermeture de l'application, le playfield peut être détruit avant les réglages.
-  void openSettings(target, { bounds: playfield?.getBounds(), rotation, onClose: () => playfield && !playfield.isDestroyed() && playfield.focus(), ...(table ? { romVolume: romVolumeControl(table, romVolumes), romAdjust: romAdjustControl(table, romAdjust), openRom } : {}) }).then(() => {
+  void openSettings(target, { bounds: playfield?.getBounds(), rotation, onClose: () => playfield && !playfield.isDestroyed() && playfield.focus(), ...(table ? { romVolume: romVolumeControl(table, romVolumes), romAdjust: sternMachineControl(table) ?? romAdjustControl(table, romAdjust), openRom } : {}) }).then(() => {
     vpxSettingsOpen = undefined;
     broadcast();
   });
@@ -9797,6 +9874,8 @@ function rootAccessCard() {
 }
 
 function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
+  // Plateau d'une table UnSpike dont le jeu démarre : toujours l'écran de chargement (holdLoadingScreen).
+  const loading = state.phase === 'loading' || (sternBoot !== undefined && state.phase === 'playing' && role === 'playfield');
   // Avant le choix du profil, aucune table : ni l'attente, ni la sélection, ni les voisines (verrouillées).
   const choosing = profileChoosing();
   // En mode attente, chaque écran montre la table tirée au hasard ; la sélection ne bouge pas.
@@ -9896,7 +9975,7 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
       : [];
   const view = {
     role,
-    phase: state.phase,
+    phase: loading ? 'loading' : state.phase,
     help: state.help,
     count: counter.count,
     position: counter.position,
@@ -9932,9 +10011,9 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
     ...(player.enabled ? { profiles: profilesBridge.view() } : {}),
     surprise: role === 'playfield' ? surprise.view() : undefined,
     // Chargement : la vidéo Loading du jeu (ou son repli), plein écran en borne, dans le cadre du plateau au bureau.
-    loading: state.phase === 'loading' && role === 'playfield' && m && table ? m.typeMedia(playing ?? table, 'playfield', 'Loading') : undefined,
+    loading: loading && role === 'playfield' && m && table ? m.typeMedia(playing ?? table, 'playfield', 'Loading') : undefined,
     // La carte « Objectif » (loading-objective.ts) : le rendu ne la pose que sur l'écran de repli ou dans l'encart du bureau, jamais sur un média du joueur.
-    objective: state.phase === 'loading' && role === 'playfield' && !displayMode ? loadingObjectiveFor(playing ?? table) : undefined,
+    objective: loading && role === 'playfield' && !displayMode ? loadingObjectiveFor(playing ?? table) : undefined,
     // Partie dans le casque, casque pas sur la tête : la consigne sur le playfield et le fronton, du lancement à la fin.
     vrWear: vrFront.vrWearHint && (role === 'playfield' || role === 'backglass') && (state.phase === 'loading' || state.phase === 'playing') ? vrFront.vrWearHint : undefined,
     // Chargement qui tarde (loadingprogress.ts) : l'étape vue, l'heure du lancement (le rendu compte les secondes), comment arrêter.
@@ -10004,9 +10083,9 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
     gamesMenu: state.phase === 'menu' && !state.help && onGames() ? { poster: gamesMenu.poster() } : undefined,
     // Collections : l'affiche du médaillon choisi, de même (même mise en page, community.js).
     collectionsMedallion: state.phase === 'menu' && !state.help && onCollections() ? { poster: collectionsPoster(collections) } : undefined,
-    gameKeys: gameKeys(buttons, tilt),
+    gameKeys: gameKeys(buttons, tilt, spikeActionOf(playing ?? tables[state.index], buttons)),
     // Aide-mémoire du chargement : au bureau toujours ; en borne, celui du réglage de l'affichage seulement (display).
-    loadingKeys: displayMode ? { title: t('Réglage de l’affichage'), rows: displayKeys(buttons, vpxFrontEndMenu), display: true } : { title: t('Commandes de la partie'), rows: gameKeys(buttons, tilt), display: false },
+    loadingKeys: displayMode ? { title: t('Réglage de l’affichage'), rows: displayKeys(buttons, vpxFrontEndMenu), display: true } : { title: t('Commandes de la partie'), rows: gameKeys(buttons, tilt, spikeActionOf(playing ?? tables[state.index], buttons)), display: false },
     menuKeys: menuKeys(),
     footer: menuFooter(),
     nav: { confirm: KEYS.confirm[0], exit: KEYS.exit[0], help: KEYS.help[0], next: KEYS.next[0] },

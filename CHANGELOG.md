@@ -15,6 +15,15 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.83 · 2026-12-13
+
+- Tables Stern SPIKE 2 (UnSpike, essai) : à la première partie, Cyber Pinball passe lui-même la mise en route de la machine Stern, hors de ta vue. Il pose ta langue, la partie gratuite (Free Play) et un volume conseillé. Une machine que tu avais déjà réglée n'est pas touchée.
+- Ces réglages se changent aux flippers dans l'onglet « Machine » des réglages de la table, avec retour aux réglages de Stern.
+- « Volume de la table » et « Volume de la musique et des voix » agissent aussi sur le son du jeu Stern.
+- Au lancement d’une table Stern, l’écran de chargement reste sur le plateau jusqu’à ce que la machine accepte les boutons. Un Start appuyé avant est ignoré.
+- Plus de bille qui part toute seule au démarrage de la machine Stern.
+- Bouton d'action des tables Stern : ta borne n'a pas de bouton Lockbar réglé ? C'est le MagnaSave gauche qui le fait, et l'aide de la partie le dit. Avec un bouton Lockbar, rien ne change.
+
 ### 0.2.7-essai.82 · 2026-12-13
 
 - Jouer à plusieurs sur la même borne : sur la fiche d'une table VPX, « Jouer à plusieurs » réunit deux à quatre profils ou invités ; chaque score et son XP vont au bon profil.

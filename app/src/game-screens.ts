@@ -19,7 +19,7 @@ import {
   type ScreenZone,
   type StackedWindow,
 } from '@cyberpinball/core';
-import { placeWindowBelow, type WindowInfo } from '@cyberpinball/win-displays';
+import { listWindows, placeWindowBelow, type WindowInfo } from '@cyberpinball/win-displays';
 import { coverDisplay } from './cover-display';
 import { isShown, OFFSCREEN, windowRect } from './offscreen';
 import { nameScreen } from './screen-guard';
@@ -94,4 +94,33 @@ export function keepSpikeOnTop(stack: readonly WindowInfo[], ownPid: number): st
   if (!found) return [];
   for (const w of found.over) placeWindowBelow(w, found.spike);
   return found.over.map((w) => w.title || w.className);
+}
+
+/**
+ * Table UnSpike dont le jeu Stern démarre : la fenêtre `title` du front-end (son écran de chargement) reste
+ * devant la table, sans passer « au-dessus de tout » ni prendre le focus : les fenêtres du jeu qui la
+ * recouvrent sont glissées derrière elle. release() la repasse sous la table.
+ */
+export function coverGame(input: { title: string; ownPid: number; gamePid: number | undefined }): { release(): void } {
+  const read = () => {
+    const stack = listWindows((w) => w.visible);
+    const at = stack.findIndex((w) => w.pid === input.ownPid && w.title === input.title);
+    return { stack, at, ours: stack[at] };
+  };
+  const hold = () => {
+    const { stack, at, ours } = read();
+    if (!ours) return;
+    // De la plus basse à la plus haute : leur ordre entre elles est gardé.
+    for (const w of stack.slice(0, at).filter((w) => w.pid === input.gamePid && !w.minimized).reverse()) placeWindowBelow(w, ours);
+  };
+  const timer = setInterval(hold, 200);
+  return {
+    release() {
+      clearInterval(timer);
+      const { stack, ours } = read();
+      // Jeu déjà fermé (partie quittée) : rien à faire.
+      const lowest = stack.filter((w) => w.pid === input.gamePid && !w.minimized).at(-1);
+      if (ours && lowest) placeWindowBelow(ours, lowest);
+    },
+  };
 }

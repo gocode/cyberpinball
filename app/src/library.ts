@@ -5,6 +5,7 @@
 // Pilotage aux boutons de la borne (flippers : choisir, Valider : confirmer, Retour :
 // revenir), au clavier ou à la souris (clics envoyés par le rendu).
 
+import { spikeActionOf } from './unspike';
 import { versionChoiceScreen, versionPlanRow } from './version-choice';
 import { createArchiveContent } from './archive-contenu';
 import { CODE_KEYS, codeComplete, codeErase, codeInsert, codePress, codeSet, codeText, isCodeSign, newCodeEditor, viewCodeEditor } from './code-editor';
@@ -3458,7 +3459,7 @@ export function createLibrary(host: LibraryHost) {
       const own = pagesOf(table, 'GameHelp');
       tableRules.ensure(table, own.length > 0);
       const cabinet = loadCabinet(host.dataDir);
-      return tableRules.pages(table, own, gameKeys(cabinet?.buttons, cabinet?.tilt));
+      return tableRules.pages(table, own, gameKeys(cabinet?.buttons, cabinet?.tilt, spikeActionOf(table, cabinet?.buttons)));
     });
   }
 

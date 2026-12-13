@@ -2,8 +2,9 @@
 // jamais écrite, et le refus d'une partie qui n'afficherait qu'une MsgBox derrière les écrans.
 
 import * as fs from 'node:fs';
+import * as path from 'node:path';
 
-import { readVpxScript, scriptCode, spikeProblems, spikeProblemText, spikeTable, t, UNSPIKE_REGISTRY_KEY, type TableEntry } from '@cyberpinball/core';
+import { readVpxScript, scriptCode, spikeProblems, spikeProblemText, spikeAction, spikeTable, spikeTableScript, t, UNSPIKE_REGISTRY_KEY, type CabinetButtons, type SpikeAction, type TableEntry } from '@cyberpinball/core';
 import { hkcuValue } from '@cyberpinball/win-displays';
 
 import { cachedScript } from './vbs';
@@ -25,6 +26,17 @@ export function spikeFactsOf(table: TableEntry, dataDir: string) {
   const beside = table.file.replace(/\.vpx$/i, '.vbs');
   const text = fs.existsSync(beside) ? fs.readFileSync(beside, 'latin1') : readVpxScript(table.file); // lecture entière : script .vbs d'une table
   return text === undefined ? undefined : spikeTable(scriptCode(text));
+}
+
+const scripts = new Map<string, string | undefined>();
+
+/** Bouton d'action Stern de cette table sur cette borne, pour l'aide ; undefined : pas une table UnSpike. */
+export function spikeActionOf(table: TableEntry | undefined, buttons: CabinetButtons | undefined): SpikeAction | undefined {
+  if (table?.emulator !== 'vpx' || !fs.existsSync(path.join(path.dirname(table.file), 'UnSpike.vbs'))) return undefined;
+  // Le script est gardé : la vue est recomposée à chaque changement.
+  if (!scripts.has(table.file)) scripts.set(table.file, spikeTableScript(table.file));
+  const script = scripts.get(table.file);
+  return script === undefined ? undefined : spikeAction(script, buttons);
 }
 
 /** Message qui remplace la partie (même forme que tooNewRefusal) ; undefined : rien ne manque. */

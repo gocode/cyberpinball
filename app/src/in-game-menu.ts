@@ -107,6 +107,8 @@ import { startScoreDirect, type ScoreDirect } from './score-direct';
 import { createWindow, OFFSCREEN, windowRect } from './offscreen';
 import { VIRTUAL_DMD_TITLE } from './virtual-dmd-placement';
 import { startOutputVolumes, type OutputVolumeSession } from './output-volumes';
+import { spikeVolumeHost, startSpikeVolume } from './unspike-volume';
+import { spikeFactsOf } from './unspike';
 import { startBackglassVolume, startPlayfieldVolume, type PlayfieldVolumeSession } from './playfield-volume';
 import { startGainVolume, startRelativeVolumes, type GainSession, type RelativeSession } from './table-mix';
 
@@ -339,6 +341,8 @@ export function createInGameMenu(opts: {
   let music: PlayfieldVolumeSession | undefined;
   /** Volume de chaque sortie audio (output-volumes.ts) : les lignes « Sortie », par table. */
   let outputs: OutputVolumeSession | undefined;
+
+  let spike: { end(): void } | undefined;
   /** Valeurs voulues (0 à 200) des deux volumes ci-dessus, volume du PuP-Pack et amplification de la ROM (table-mix.ts). */
   let relative: RelativeSession | undefined;
   let pup: GainSession | undefined;
@@ -1012,6 +1016,7 @@ export function createInGameMenu(opts: {
       volume?.end();
       music?.end();
       outputs?.end();
+      spike?.end();
       pup?.end();
       rom?.end();
       score?.end();
@@ -1029,6 +1034,7 @@ export function createInGameMenu(opts: {
         readChannels: (pid, id) => (OFFSCREEN ? undefined : readProcessChannelVolumes(pid, id)),
         setChannels: (pid, id, levels) => (OFFSCREEN ? 0 : setProcessChannelVolumes(pid, id, levels)),
       });
+      spike = next.vr || next.classic || OFFSCREEN || spikeFactsOf(next.table, next.dataDir)?.engine !== 'unspike' ? undefined : startSpikeVolume(next, spikeVolumeHost(opts.log));
       latched = false;
       creditHold.waitRelease();
       rulesPress.waitRelease();
@@ -1045,6 +1051,8 @@ export function createInGameMenu(opts: {
       music = undefined;
       outputs?.end();
       outputs = undefined;
+      spike?.end();
+      spike = undefined;
       relative = undefined;
       pup?.end();
       pup = undefined;
