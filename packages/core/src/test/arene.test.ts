@@ -414,40 +414,27 @@ test('onglets hors Accueil : en liste, chaque élément est un arrêt direct des
   assert.ok(h.built().actions.some((a) => a.key!.startsWith('block:section:')));
 });
 
-test('onglet Scores : les tables jouées récemment, Start ouvre leur tableau ; toutes les tables et le classement des joueurs dessous', () => {
-  // Demande du 22/11/2026 : « un onglet de score, tout simplement, pour arriver directement sur les tableaux des scores ».
-  const reef = { file: 'reef.vpx', title: 'Thunder Reef' }, abyss = { file: 'abyss.vpx', title: 'Neon Abyss' };
+test('onglet Scores : les blocs de scores-menu.ts (panorama), le classement des joueurs à la suite', () => {
+  // 13/12/2026 : l'onglet montre directement mes tables (scores-menu.ts), sans porte vers un autre écran.
   const h = arena({
     rankings: {
       standing: () => undefined,
       open: () => h.events.push('classements'),
-      recentScores: () => ({
-        where: 'Mondial · Tout temps',
-        rows: [
-          { table: reef, ago: 'hier', lead: '1. Paul · 698 400 120', count: '14 joueurs', mine: 'tu es 2ᵉ', ranks: [{ label: 'France', place: '#1' }, { label: 'Mondial', icon: 'globe', place: '#2' }] },
-          { table: abyss, ago: 'il y a 3 j', reason: 'Aucun score de tout temps' },
-        ],
-      }),
-      openTableScores: (table: { title: string }) => h.events.push(`tableau ${table.title}`),
-      openTables: (_back: () => void, label: string) => h.events.push(`tables · ${label}`),
       openPlayers: (_back: () => void, label: string, scope: string) => h.events.push(`joueurs ${scope} · ${label}`),
+    },
+    scores: {
+      sections: () => [
+        { title: 'Tes tables', layout: 'panorama', cards: [{ key: 'pano:v:reef:3', title: 'Thunder Reef', run: () => h.events.push('échelle Thunder Reef') }] },
+        { layout: 'list', cards: [], choices: [{ key: 'tables', title: 'Toutes les tables', run: () => h.events.push('tables') }] },
+      ],
     },
   });
   h.menu.openHome(() => undefined);
   assert.deepEqual(h.built().hub.tabs.map((t) => t.label), ['Accueil', 'Parties', 'Scores', 'Défis', 'Du jour', 'Ligue', 'Progression']);
   h.tab('scores');
-  assert.equal(h.built().hub.sections[0]!.title, 'Classement des scores');
-  const s = h.built().hub.sections[1]!;
-  assert.equal(s.title, 'Jouées récemment');
-  assert.deepEqual(s.cards.map((c) => c.title), ['Thunder Reef', 'Neon Abyss']);
-  assert.deepEqual(s.cards[0]!.ranks?.map((r) => r.place), ['#1', '#2']);
-  // Le premier élément (après la barre d'onglets) ouvre les classements complets ; les tables suivent.
-  assert.equal(h.at(), 1);
-  h.built().actions[h.at()!]!.run();
-  assert.equal(h.events.at(-1), 'tables · Retour : Arène');
-  h.built().actions.find((a) => a.label === 'Thunder Reef')!.run();
-  assert.equal(h.events.at(-1), 'tableau Thunder Reef');
-  for (const [label, event] of [['Classement des scores', 'tables · Retour : Arène'], ['Classement des joueurs', 'joueurs world · Retour : Arène']] as const) {
+  assert.deepEqual(h.built().hub.sections.map((s) => (s as { layout?: string }).layout), ['panorama', 'list']);
+  assert.equal(h.at(), 1, 'le curseur sur la première table');
+  for (const [label, event] of [['Thunder Reef', 'échelle Thunder Reef'], ['Toutes les tables', 'tables'], ['Classement des joueurs', 'joueurs world · Retour : Arène']] as const) {
     h.built().actions.find((a) => a.label === label)!.run();
     assert.equal(h.events.at(-1), event, label);
   }

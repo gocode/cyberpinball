@@ -10,7 +10,6 @@ export const messages: Record<string, string> = {
   'Flippers : choisir · Valider : confirmer · Retour : revenir': 'Flippers: choose · Confirm: select · Back: return',
   'Flippers : choisir un bloc · Valider : y entrer · Retour : revenir': 'Flippers: choose a block · Confirm: enter it · Back: return',
   'Flippers : changer d’onglet · Valider : y entrer · Retour : revenir': 'Flippers: change tab · Confirm: enter · Back: return',
-  'Classement des scores': 'Score rankings',
   // packages/core/src/arena.ts
   'Une partie peut suffire': 'One game may be enough',
   'Environ {n} parties': 'About {n} games',
@@ -121,7 +120,6 @@ export const messages: Record<string, string> = {
   // Onglets en liste, onglet Scores (22/11/2026)
   'Flippers : choisir · Valider : confirmer · Retour : à la roue': 'Flippers: choose · Confirm: select · Back: to the wheel',
   'Flippers : choisir un onglet · Valider : l’ouvrir · Retour : à la roue': 'Flippers: choose a tab · Confirm: open it · Back: to the wheel',
-  'Recherche, portée et période ; Valider sur une table : son tableau des scores': 'Search, scope and period; Confirm on a table: its scoreboard',
   'Classement des joueurs': 'Player ranking',
   'Les joueurs classés par leurs XP : monde, pays, amis': 'Players ranked by their XP: world, country, friends',
   '1ᵉʳ · {name}': '#1 · {name}',

@@ -339,6 +339,8 @@
    * hors de l'encart ; une section sans carte n'a que son titre et ses choix (« Tout voir »).
    */
   function section(s, cursor, start) {
+    // L'onglet « Scores » : ses colonnes et le panneau de la table visée (scores.js).
+    if (s.layout === 'panorama') return window.CyberScores.panorama(s, cursor);
     const box = s.cards.length ? blockify(el('section', `hub-sec hub-layout-${s.layout}`), s.block, cursor) : undefined;
     if (box) {
       if (s.title) box.append(eyebrow(s));

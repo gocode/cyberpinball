@@ -53,6 +53,7 @@ import {
 } from '@cyberpinball/core';
 import type { Built } from './library';
 import type { LevelTracker } from './level-tracker';
+import type { ScoresMenu } from './scores-menu';
 import type { RankingsMenu } from './rankings-menu';
 import type { SocialNet } from './social-net';
 import type { ChallengesMenu } from './challenges-menu';
@@ -73,7 +74,9 @@ export interface ArenaMenuHost {
    * Les classements (rankings-menu.ts) : ma place chez les joueurs, l'écran de toutes les tables, et le
    * classement des joueurs (son haut sur l'Accueil, son écran d'un Start) ; sans lui, pas de bloc mondial.
    */
-  rankings: Pick<RankingsMenu, 'standing' | 'open'> & Partial<Pick<RankingsMenu, 'playersTop' | 'openPlayers' | 'recentScores' | 'openTableScores' | 'openTables'>>;
+  rankings: Pick<RankingsMenu, 'standing' | 'open'> & Partial<Pick<RankingsMenu, 'playersTop' | 'openPlayers'>>;
+  /** L'onglet « Scores » (scores-menu.ts) ; absent, pas d'onglet. */
+  scores?: Pick<ScoresMenu, 'sections'>;
   /** Les tables du jour (daily-tables-menu.ts) : ce que dit leur porte, et les ouvrir ; absentes, l'onglet « Du jour » reste grisé. */
   daily?: { detail(): string; open(back: () => void, from?: string): void };
   /** Mon niveau, Mes badges, le barème (level-menu.ts) ; l'historique des parties. */
@@ -153,7 +156,6 @@ const KEEP_MS = 2000;
 /** Premières places du classement mondial sur l'Accueil (ma ligne s'ajoute au-delà). */
 const WORLD_TOP = 3;
 /** Tables jouées récemment dans l'onglet Scores. */
-const RECENT_SCORES = 8;
 
 export function createArenaMenu(host: ArenaMenuHost): ArenaMenu {
   const now = () => host.now?.() ?? new Date();
@@ -320,7 +322,7 @@ export function createArenaMenu(host: ArenaMenuHost): ArenaMenu {
       // dans Progression : un septième onglet ne tenait plus en borne (« Classeme… », 21/11/2026).
       { id: 'games', label: t('Parties'), icon: 'gamepad', ...(games.mine || games.open.some((o) => o.joinable) ? { attention: true } : {}) },
       // Les tableaux des scores, d'un onglet (demande du 22/11/2026 : « arriver directement sur les tableaux des scores »).
-      ...(host.rankings.recentScores ? [{ id: 'scores', label: t('Scores'), icon: 'trophy' as const }] : []),
+      ...(host.scores ? [{ id: 'scores', label: t('Scores'), icon: 'trophy' as const }] : []),
       // Les flippers croisés (le trophée est aux Scores) : retenus par le mainteneur le 22/11/2026. Les défis
       // (challenges-menu.ts) l'ouvrent ; sans eux, grisé.
       { id: 'challenges', label: t('Défis'), icon: 'crossed-flippers', ...(host.challenges ? (host.challenges.attention() ? { attention: true } : {}) : { disabled: t('Bientôt') }) },
@@ -603,36 +605,13 @@ export function createArenaMenu(host: ArenaMenuHost): ArenaMenu {
   }
 
   /**
-   * Scores (demande du 22/11/2026 : « un onglet de score, tout simplement, pour arriver directement sur
-   * les tableaux des scores ») : les tables jouées récemment, le premier de chacune et ma place ; Start
-   * ouvre le tableau d'une table. Dessous : toutes les tables (recherche, portées, périodes), et le
-   * classement des joueurs, qui reste aussi sur l'Accueil.
+   * Scores (13/12/2026) : le panorama de mes tables (scores-menu.ts), Valider sur une colonne ouvre son
+   * échelle ; dessous : toutes les tables (recherche, tables sans classement) et le classement des joueurs.
    */
   function scoresTab(here: () => void): { sections: HubSectionSpec[] } {
-    const r = host.rankings;
-    const recent = r.recentScores!(RECENT_SCORES);
-    const cards: HubCardSpec[] = recent.rows.map((row) => ({
-      key: `scores:${row.table.file}`,
-      icon: row.first ? 'star' : 'trophy',
-      title: row.table.title,
-      ranks: row.ranks,
-      detail: [row.ago ? cap(row.ago) : '', row.reason ?? row.lead, row.count].filter(Boolean).join(' · '),
-      run: () => r.openTableScores!(row.table, here),
-    }));
-    return {
-      sections: [
-        { title: t('Classement des scores'), layout: 'list', cards: [], choices: [{ key: 'score-rankings', icon: 'trophy', title: t('Classement des scores'), detail: t('Recherche, portée et période ; Valider sur une table : son tableau des scores'), run: () => (r.openTables ? r.openTables(here, t('Retour : Arène')) : r.open(here)) }] },
-        {
-          title: t('Jouées récemment'),
-          note: recent.where,
-          layout: 'list',
-          cards,
-          choices: [
-            { key: 'players', icon: 'gauge', title: t('Classement des joueurs'), detail: t('Les joueurs classés par leurs XP : monde, pays, amis'), run: openBoard(here, 'world') },
-          ],
-        },
-      ],
-    };
+    const sections = host.scores!.sections(here);
+    sections.at(-1)!.choices!.push({ key: 'players', icon: 'gauge', title: t('Classement des joueurs'), detail: t('Les joueurs classés par leurs XP : monde, pays, amis'), run: openBoard(here, 'world') });
+    return { sections };
   }
 
   /** Progression : ma place et mes rivaux (les classements), les badges les plus proches, mes records, et les écrans complets. */

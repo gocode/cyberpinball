@@ -72,6 +72,22 @@ export interface NewsItem {
 /** Les nouveautés, la plus récente d'abord. */
 export const NEWS: readonly NewsItem[] = [
   {
+    // Les scores de l'Arène revus (13/12/2026) ; « Les défis » (0.2.3) sort de la liste pour la garder à 24.
+    id: 'scores-arene',
+    date: '2026-12-10',
+    version: '0.2.7',
+    get title() { return t('Tes scores : où tu en es, et quoi viser'); },
+    get detail() { return t('Tes tables côte à côte, et pour chacune le joueur juste devant toi et l’écart à combler.'); },
+    get more() {
+      return [
+        t('L’onglet Scores de l’Arène montre tes tables d’un coup, la place la plus facile à prendre d’abord. Valider ouvre le classement autour de toi ; les flippers montent et descendent rang par rang.'),
+        t('Le classement réunit les versions d’un même jeu : « autre version » le signale, et un filtre revient à la tienne.'),
+      ];
+    },
+    get where() { return t('Arène › Scores'); },
+    reach: { kind: 'arena' },
+  },
+  {
     // Jouer à plusieurs sur la même borne (13/12/2026) : « Les pré-réglages de VPX » (un réglage) sort de la
     // liste pour la garder à 24.
     id: 'jouer-a-plusieurs',
@@ -479,23 +495,6 @@ export const NEWS: readonly NewsItem[] = [
     },
     get where() { return t('Menu système › Aide et infos › Fiche technique'); },
     reach: { kind: 'system', id: 'tech-sheet' },
-  },
-  {
-    // Défis asynchrones (engagement, vague 2, 22/11/2026) ; « Collections et favoris » (0.1.8) sort de la
-    // liste pour la garder à 24. Date à poser au jour de la version finale.
-    id: 'defis',
-    date: '2026-11-22',
-    version: '0.2.3',
-    get title() { return t('Les défis'); },
-    get detail() { return t('Défie un joueur sur une table : 48 h pour battre ton score, chacun quand il veut.'); },
-    get more() {
-      return [
-        t('Sur la fiche d’une table, « Jouer ensemble… › Défier un joueur… » : un ami ou un joueur classé sur la même version. Ton meilleur score est celui à battre ; essais illimités, et chacun peut encore monter le sien.'),
-        t('À l’échéance, le plus haut score gagne 40 XP, puis « Revanche » d’un geste. Les défis arrivent même si tes bornes ne sont jamais allumées en même temps.'),
-      ];
-    },
-    get where() { return t('Arène › Défis'); },
-    reach: { kind: 'arena' },
   },
 ];
 

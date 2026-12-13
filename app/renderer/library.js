@@ -56,6 +56,14 @@ function renderLibrary(v) {
     forgetInfoCard();
     return o;
   }
+  // L'échelle d'une table (scores-menu.ts) : tout l'écran (scores.js).
+  if (v.scores && window.CyberScores) {
+    keepTextCatcher(false);
+    const o = CyberScores.render(v);
+    forgetMediaNodes();
+    forgetInfoCard();
+    return o;
+  }
   // Rubrique Applications (applications-menu.ts) : la fiche, les commandes et le QR (applications.js).
   if (v.apps && window.CyberApplications) {
     keepTextCatcher(false);

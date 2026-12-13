@@ -6979,6 +6979,7 @@ export function createLibrary(host: LibraryHost) {
       scoreboard: built.scoreboard,
       // Écran à onglets et à cartes (hub-screen.ts) : il se dessine en entier (app/renderer/hub.js).
       hub: built.hub,
+      scores: built.scores,
       // Rubrique Applications : la grille, la fiche et les commandes (app/renderer/applications.js).
       apps: built.apps,
       games: built.games,

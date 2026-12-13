@@ -16,12 +16,13 @@
 
 import { CONFIG_KEY, t, type AvatarView, type BadgeRarity, type FlagView, type IconName, type TierId } from '@cyberpinball/core';
 import type { Action, Built } from './library';
+import type { PanoramaColumn } from './scores-menu';
 
 /**
  * Disposition d'une section : la carte du moment en grand, des cartes côte à côte, une liste, des puces,
  * ou des joueurs en tuiles (la pastille et son anneau, le nom, ce qu'il fait : Communauté, 21/11/2026).
  */
-export type HubLayout = 'hero' | 'cards' | 'list' | 'chips' | 'people';
+export type HubLayout = 'hero' | 'cards' | 'list' | 'chips' | 'people' | 'panorama';
 
 /** L'anneau de présence autour de la pastille d'un joueur : en ligne, en partie, ou suggéré. */
 export type HubRing = 'online' | 'playing' | 'suggested';
@@ -64,6 +65,8 @@ export interface HubCardSpec {
   /** Le joueur dont parle la carte, en tête du titre, suivi de son niveau (« Léa Niv. 18 vous a dépassé… »). */
   name?: string;
   title: string;
+  /** Une colonne du panorama des scores (scores-menu.ts, dessinée par scores.js). */
+  pano?: PanoramaColumn;
   /** Petit intitulé au-dessus du titre (« Partie ouverte », « Votre place est prise »), à sa teinte. */
   eyebrow?: string;
   tone?: 'warning' | 'meta' | 'signal';
@@ -225,6 +228,7 @@ export interface HubCardView {
   readOnly?: true;
   name?: string;
   title: string;
+  pano?: PanoramaColumn;
   eyebrow?: string;
   tone?: 'warning' | 'meta' | 'signal';
   level?: HubLevel;
