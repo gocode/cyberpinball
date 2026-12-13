@@ -397,6 +397,8 @@ export interface DoctorContext {
    * the .directb2s): no table DMD to keep in front of the PuP-Pack (pupdmdfront.ts).
    */
   dmdHidden?: boolean;
+  /** The table's .directb2s shows the ROM score on its own FullDMD (b2sdmd.ts): it stays in front of the PuP-Pack (pupdmdfront.ts). */
+  b2sDmdScore?: boolean;
   /**
    * DOF configuration of the cabinet (readDofSetup, dof.ts): does the table's ROM have its
    * effects in it? Absent, or without any ini (cabinet without DOF), the DOF rules stay silent.
@@ -2921,8 +2923,9 @@ function checkPup(entry: TableEntry, context: DoctorContext, override?: Override
     // DMD hidden for the table. A line Priority.PUP = 0 that the repair had written there is removed (brentgl, #22).
     if (!nested.has(pack) && !off && ctx.cabinet?.dmd && info.screens.length && pupWindows(info.screens).dmd) {
       const scoreMode = dmdScoreModeOf(entry.info);
-      const skip = dmdFrontSkip({ cabinet: ctx.cabinet, screens: info.screens, dmdHidden: ctx.dmdHidden, scoreMode });
-      const finding = skip ? pupDmdFrontUndoFinding(entry, pack, memory, skip) : scoreMode === 'score' || (facts?.drawsDmd && !facts.pup?.labels) ? pupHidesDmdFinding(entry, pack, memory) : undefined;
+      const b2sDmdScore = ctx.b2sDmdScore && !facts?.pup?.labels;
+      const skip = dmdFrontSkip({ cabinet: ctx.cabinet, screens: info.screens, dmdHidden: ctx.dmdHidden, scoreMode, b2sDmdScore });
+      const finding = skip ? pupDmdFrontUndoFinding(entry, pack, memory, skip) : scoreMode === 'score' || b2sDmdScore || (facts?.drawsDmd && !facts.pup?.labels) ? pupHidesDmdFinding(entry, pack, memory) : undefined;
       if (finding) findings.push(finding);
     }
 

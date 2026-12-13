@@ -21,6 +21,7 @@ import {
   loadedRoms,
   loadRomMemory,
   loadScoreJournal,
+  newGameRecords,
   newRecords,
   readRomLastGame,
   romBlankScores,
@@ -45,6 +46,7 @@ import {
   type TableRecords,
   type TrackedGame,
 } from '@cyberpinball/core';
+import type { SpikeRecordsSource } from './unspike-records';
 
 export interface TableScoresOptions {
   dataDir: string;
@@ -56,6 +58,8 @@ export interface TableScoresOptions {
   romsOf(table: TableEntry): readonly string[];
   /** Dossiers PinMAME communs (avec nvram\), après celui de la table. */
   pinmameDirs(): readonly string[];
+  /** Table UnSpike (unspike-records.ts) : les records de sa machine Stern ; undefined pour les autres. */
+  spikeRecords?(table: TableEntry): SpikeRecordsSource | undefined;
   /** Une carte de ROM vient d'arriver : la fiche peut se redessiner. */
   changed?(): void;
   log?(line: string): void;
@@ -156,7 +160,8 @@ export function createTableScores(opts: TableScoresOptions): TableScores {
     }
   }
 
-  const roms = (table: TableEntry) => loadedRoms(table.folder, opts.romsOf(table));
+  // Une table UnSpike n'a pas de ROM PinMAME : celle du dossier est à la table d'origine.
+  const roms = (table: TableEntry) => (opts.spikeRecords?.(table) ? [] : loadedRoms(table.folder, opts.romsOf(table)));
   const dirs = (table: TableEntry) => [path.join(table.folder, 'pinmame'), ...opts.pinmameDirs()];
 
   /** Le .nv de cette ROM : à côté de la table, sinon dans le dossier PinMAME commun. */
@@ -200,7 +205,11 @@ export function createTableScores(opts: TableScoresOptions): TableScores {
   function tableRecords(table: TableEntry, romList: readonly string[]): { scores?: HighScore[]; romWithoutMap: boolean; everyGame: boolean } {
     let romWithoutMap = false;
     let everyGame = false;
-    const sources: { stamp: string; read: () => HighScore[] | undefined }[] = [{ stamp: stampOf(vpRegFile(table)), read: () => readTableRecords(table)?.scores }];
+    const spike = opts.spikeRecords?.(table);
+    // Table UnSpike : sa mémoire Stern seule ; le VPReg.stg du dossier est celui de la table d'origine.
+    const sources: { stamp: string; read: () => HighScore[] | undefined }[] = [
+      spike ? { stamp: `stern:${spike.stamp()}`, read: () => spike.read()?.scores } : { stamp: stampOf(vpRegFile(table)), read: () => readTableRecords(table)?.scores },
+    ];
     for (const rom of romList) {
       const memory = memoryOf(rom);
       if (!memory) {
@@ -267,7 +276,7 @@ export function createTableScores(opts: TableScoresOptions): TableScores {
           break;
         }
         // Table originale : les scores entrés à son tableau d'honneur, avec leurs initiales.
-        if (!played.length && !snapshot.roms.length) played = newRecords(game.recordsBefore, game.recordsAfter).map((s) => ({ at, score: s.score, ...(s.initials ? { initials: s.initials } : {}), how: 'record' as const }));
+        if (!played.length && !snapshot.roms.length) played = newGameRecords(game.recordsBefore, game.recordsAfter, log).map((s) => ({ at, score: s.score, ...(s.initials ? { initials: s.initials } : {}), how: 'record' as const }));
       }
       // Relevé en direct (solo-score-watch.ts) : chaque partie de la session, la partie quittée en cours
       // comprise. Les initiales viennent de la mémoire de la ROM quand son score y est entré.
@@ -286,7 +295,8 @@ export function createTableScores(opts: TableScoresOptions): TableScores {
     solo(table) {
       const list = roms(table);
       // Chaque raison de ne pas relever est dite (26/11/2026 : une table originale passait sans un mot).
-      if (!list.length) log(`Relevé en direct (${table.id}) : aucune ROM, score lu à la fermeture seulement (tableau d'honneur de la table).`); // i18n-ignore : journal
+      if (opts.spikeRecords?.(table)) log(`Relevé en direct (${table.id}) : table UnSpike, records lus dans la mémoire de la machine Stern à la fermeture.`); // i18n-ignore : journal
+      else if (!list.length) log(`Relevé en direct (${table.id}) : aucune ROM, score lu à la fermeture seulement (tableau d'honneur de la table).`); // i18n-ignore : journal
       const missing: string[] = [];
       for (const rom of list) {
         const memory = memoryOf(rom);

@@ -102,6 +102,27 @@ test('ligne déjà posée par la version 0.2.6 (Priority.PUP et clés de la plac
   done(t);
 });
 
+// Suite de l'issue 22 : retirer la ligne rendait la fenêtre au pack même quand le .directb2s a son propre FullDMD, avec
+// les afficheurs du score dessus (Back to the Future, 13/12/2026 : panneau « Destination Time » recouvert par le pack).
+test('FullDMD du .directb2s qui montre le score : il reste devant le pack, la ligne est posée et n’est plus retirée', () => {
+  const screens = parseScreens(AEROSMITH);
+  assert.equal(dmdFrontSkip({ cabinet: FULLDMD, screens, b2sDmdScore: true }), undefined);
+  assert.equal(dmdFrontSkip({ cabinet: FULLDMD, screens, b2sDmdScore: false }), 'fulldmd-pack', 'sans afficheurs : le pack garde la fenêtre');
+  // Un choix du joueur passe avant : pack voulu, ou DMD masqué.
+  for (const scoreMode of ['pack', 'both'] as const) assert.equal(dmdFrontSkip({ cabinet: FULLDMD, screens, b2sDmdScore: true, scoreMode }), 'score-choice');
+  assert.equal(dmdFrontSkip({ cabinet: FULLDMD, screens, b2sDmdScore: true, dmdHidden: true }), 'dmd-hidden');
+  const t = setup();
+  const ops = { trashDir: `${t.tablesDir}-corbeille` };
+  // Table abîmée par la version d'avant (ligne retirée) : la réparation la repose, puis n'y touche plus.
+  assert.deepEqual(repairPupForPlay(t.entry(), t.ctx({ b2sDmdScore: true }), ops).map((f) => f.code), ['pupHidesDmd']);
+  assert.equal(IniDocument.parse(fs.readFileSync(t.iniFile, 'utf8')).get('ScoreView', 'Priority.PUP'), '0');
+  assert.deepEqual(repairPupForPlay(t.entry(), t.ctx({ b2sDmdScore: true }), ops), []);
+  assert.equal(pupInDmdWindow(t.entry(), scriptFacts(SCRIPT)), false);
+  // Le .directb2s remplacé par un autre, sans afficheurs : la fenêtre revient au pack.
+  assert.deepEqual(repairPupForPlay(t.entry(), t.ctx(), ops).map((f) => f.code), ['pupDmdFrontUndo']);
+  done(t);
+});
+
 test('valeur du joueur : jamais effacée', () => {
   // Sans trace, avec une clé que Cyber Pinball n'écrit pas : le joueur a réglé la table lui-même.
   const own = '[ScoreView]\r\nPriority.PUP = 0\r\nMyTweak = 3\r\n';

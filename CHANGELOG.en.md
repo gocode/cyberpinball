@@ -13,6 +13,16 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.92 · 2026-12-13
+
+- Multiplayer: during the game, the player's Start button no longer reaches the table, so no unplanned player can join. It comes back after the last ball, to confirm initials, and when automatic registration does not complete. If Cyber Pinball cannot relay the button (a controller the cabinet does not know) or read the table, Start stays active and the log says so.
+- Multiplayer: the registration message states the number of players actually read from the table, not only the number chosen.
+- Stern tables: the loading screen stays animated until the game is ready, instead of a frozen picture.
+- SPIKE 2 tables played with UnSpike: a score entered on the machine's high score table (Grand Champion and top 4) now shows up in the table's scoreboard, with its initials. Factory records and mode champions are not counted.
+- The "(UnSpike)" version and the original table keep separate scores.
+- The backglass (.directb2s) FullDMD is back when it has its own score displays, such as the "Destination Time" panel of Back to the Future: since the latest prereleases, the PuP-Pack covered it. Tables already affected are repaired by themselves at launch.
+- You can choose between that FullDMD, the PuP-Pack, or the PuP-Pack with the score during the game, in the DMD settings, also on tables whose ROM starts the PuP-Pack.
+
 ### 0.2.7-essai.91 · 2026-12-13
 
 - UnSpike / SPIKE 2: your LED strips now react to the Stern machine's gameplay (coils, switches, flippers) with Cyber Pinball's effects. Your other toys (contactors, motors) keep your DOF configuration, and the log tells how many events had an effect.

@@ -6,6 +6,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
+  b2sDmdScore,
   dmdFrontSkip,
   dmdPlaceOf,
   dmdScoreModeOf,
@@ -178,10 +179,10 @@ export function saveDmdScoreMode(table: TableEntry, mode: DmdScoreMode): void {
 /** Ce que le réglage fait, en une phrase pour la ligne du menu, et quand : tout de suite (`live`), ou à la prochaine partie. */
 export function dmdScoreNote(mode: DmdScoreMode, live: boolean): string {
   const what = {
-    auto: t('Automatique : le PuP-Pack et le score ensemble quand la table et ton FullDMD s’y prêtent, sinon comme avant.'),
+    auto: t('Automatique : le FullDMD de la table quand il montre le score, sinon le PuP-Pack et le score ensemble quand c’est possible.'),
     both: t('Le PuP-Pack occupe tout le FullDMD, le score est dessiné dans son rectangle.'),
     pack: t('Le PuP-Pack seul : le score de la table n’est pas dessiné.'),
-    score: t('Le score seul : le DMD de la table passe devant le PuP-Pack.'),
+    score: t('Le score seul : le DMD ou le FullDMD de la table passe devant le PuP-Pack.'),
   }[mode];
   return `${what} ${live ? t('S’applique tout de suite.') : t('S’applique à la prochaine partie.')}`;
 }
@@ -213,11 +214,12 @@ export async function planDmdScore(table: TableEntry, ctx: DmdScoreContext): Pro
     dmdHidden: Boolean(place?.hidden),
     pluginCapable: pluginScoreCapable(ctx.appDir, ctx.vpxVersion),
     playerPriority: priority !== undefined && !ours,
+    b2sDmdScore: await b2sDmdScore(table, ctx.dataDir, ctx.facts),
   };
   const decision = resolveDmdScore(mode, facts);
   const effect = decision.effect;
   const word = `${mode}${decision.automatic ? ' (automatique)' : ''}`;
-  const what = { both: 'PuP-Pack et score', pack: 'PuP-Pack seul', score: 'score seul', asIs: 'comportement habituel' }[effect]; // i18n-ignore : journal
+  const what = { both: 'PuP-Pack et score', pack: 'PuP-Pack seul', score: facts.b2sDmdScore ? 'FullDMD du .directb2s, qui montre le score' : 'score seul', asIs: 'comportement habituel' }[effect]; // i18n-ignore : journal
   const keepWindow = effect === 'both' || effect === 'pack';
   // Plugin ancien, ou ligne Priority.PUP du joueur en Automatique : elle commande, et rien ne change pendant la partie.
   if (!facts.pluginCapable || (mode === 'auto' && facts.playerPriority)) return { mode, effect, keys: scoreViewKeys(false), keepWindow, env: {}, log: `Score du DMD (${table.id}) : ${word}, ${what}.` }; // i18n-ignore : journal
@@ -239,7 +241,7 @@ export async function planDmdScore(table: TableEntry, ctx: DmdScoreContext): Pro
   const automatic = scoreRect({ window, frame, ...(windowSize && { windowSize }) });
   // Sans « PuP-Pack et score », la fenêtre montre ce que la réparation du pack a décidé (Priority.PUP = 0, doctor.ts) ; un
   // autre réglage enregistré l'a écartée : ce qu'elle déciderait en Automatique, que le menu peut remettre en partie.
-  const front = Boolean(ctx.facts?.drawsDmd && !facts.packWritesScore) && !dmdFrontSkip({ cabinet: pupCabinet(ctx.cabinet), screens: pack.screens, dmdHidden: facts.dmdHidden, scoreMode: 'auto' });
+  const front = Boolean((ctx.facts?.drawsDmd || facts.b2sDmdScore) && !facts.packWritesScore) && !dmdFrontSkip({ cabinet: pupCabinet(ctx.cabinet), screens: pack.screens, dmdHidden: facts.dmdHidden, scoreMode: 'auto', b2sDmdScore: facts.b2sDmdScore });
   const asIs = (mode === 'auto' ? priority === '0' : front) ? 'score' : 'pack';
   const found = own ? scoreRect({ place: own.zone, window, frame, ...(windowSize && { windowSize }) }) : automatic;
   // Score masqué par le joueur : le pack seul, et le menu en partie peut toujours le remontrer.

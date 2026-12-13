@@ -110,31 +110,65 @@ export function keepSpikeOnTop(stack: readonly WindowInfo[], ownPid: number): st
   return found.over.map((w) => w.title || w.className);
 }
 
+/** Boîte de dialogue de Windows (erreur de script de VPX) : jamais cachée derrière l'écran de chargement. */
+const DIALOG_CLASS = '#32770';
+
+export interface CoverGameInput {
+  title: string;
+  ownPid: number;
+  gamePid: number | undefined;
+  log: (line: string) => void;
+  /** Pile des fenêtres affichées (de la plus haute à la plus basse) et mise derrière, remplaçables pour les essais. */
+  list?: () => WindowInfo[];
+  below?: (target: WindowInfo, after: WindowInfo) => boolean;
+  everyMs?: number;
+  checkMs?: number;
+}
+
 /**
  * Table UnSpike dont le jeu Stern démarre : la fenêtre `title` du front-end (son écran de chargement) reste
  * devant la table, sans passer « au-dessus de tout » ni prendre le focus : les fenêtres du jeu qui la
  * recouvrent sont glissées derrière elle. release() la repasse sous la table.
  */
-export function coverGame(input: { title: string; ownPid: number; gamePid: number | undefined }): { release(): void } {
+export function coverGame(input: CoverGameInput): { release(): void } {
+  const list = input.list ?? (() => listWindows((w) => w.visible));
+  const below = input.below ?? placeWindowBelow;
   const read = () => {
-    const stack = listWindows((w) => w.visible);
+    const stack = list();
     const at = stack.findIndex((w) => w.pid === input.ownPid && w.title === input.title);
-    return { stack, at, ours: stack[at] };
+    const ours = stack[at];
+    const over = ours ? stack.slice(0, at).filter((w) => w.pid === input.gamePid && !w.minimized && w.className !== DIALOG_CLASS) : [];
+    return { stack, ours, over };
   };
+  let lost = false;
+  let check: NodeJS.Timeout | undefined;
   const hold = () => {
-    const { stack, at, ours } = read();
-    if (!ours) return;
+    const { ours, over } = read();
+    if (!ours) {
+      if (!lost) input.log(`[avertissement] Table Stern : écran de chargement non posé devant le jeu, fenêtre « ${input.title} » introuvable.`); // i18n-ignore : journal
+      lost = true;
+      return;
+    }
+    if (!over.length) return;
     // De la plus basse à la plus haute : leur ordre entre elles est gardé.
-    for (const w of stack.slice(0, at).filter((w) => w.pid === input.gamePid && !w.minimized).reverse()) placeWindowBelow(w, ours);
+    const moved = [...over].reverse().filter((w) => below(w, ours)).length;
+    if (check) return;
+    input.log(`Table Stern : écran de chargement posé devant le jeu (${moved} fenêtre(s) du jeu glissée(s) derrière sur ${over.length}).`); // i18n-ignore : journal
+    check = setTimeout(() => {
+      const left = read().over;
+      if (left.length) input.log(`[avertissement] Table Stern : l’écran de chargement ne tient pas, encore devant : ${left.map((w) => w.title || w.className).join(', ')}.`); // i18n-ignore : journal
+    }, input.checkMs ?? 1000);
   };
-  const timer = setInterval(hold, 200);
+  hold();
+  const timer = setInterval(hold, input.everyMs ?? 200);
   return {
     release() {
       clearInterval(timer);
+      clearTimeout(check);
       const { stack, ours } = read();
       // Jeu déjà fermé (partie quittée) : rien à faire.
       const lowest = stack.filter((w) => w.pid === input.gamePid && !w.minimized).at(-1);
-      if (ours && lowest) placeWindowBelow(ours, lowest);
+      if (ours && lowest) below(ours, lowest);
     },
   };
 }

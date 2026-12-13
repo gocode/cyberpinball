@@ -43,6 +43,7 @@ export const messages: Record<string, string> = {
   'Appuie sur Start une fois par joueur.': 'Press Start once per player.',
   'Inscription des joueurs…': 'Adding players…',
   'Appuie sur Start : les autres joueurs sont ajoutés tout seuls.': 'Press Start: the other players are added for you.',
+  '{n} joueurs inscrits pour {wanted} choisis.': '{n} players joined for {wanted} chosen.',
   '{n} joueurs inscrits.': '{n} players added.',
   'S’il manque un joueur, appuie sur Start.': 'If a player is missing, press Start.',
   'Parti avec « Jouer » et deux appuis sur Start ? « Qui a joué ? » s’affiche après la partie, et le bilan se corrige.': 'Started with “Play” and pressed Start twice? “Who played?” appears after the game, and the results can be fixed.',

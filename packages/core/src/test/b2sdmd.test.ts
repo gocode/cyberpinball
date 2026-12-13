@@ -8,7 +8,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { b2sCacheDir, b2sImages, romScoreOnDmd, scanB2s } from '../b2simage';
-import { b2sOverlayUpdate, prepareB2sOverlay } from '../b2sdmd';
+import { b2sDmdScore, b2sOverlayUpdate, knownB2sDmdScore, prepareB2sOverlay } from '../b2sdmd';
 import { backglassShowsScore, dmdAutoHide, dmdRepeatsBackglassScore } from '../b2sfondscore';
 import type { DmdPlacesFile } from '../dmdplace';
 import { scriptFacts } from '../doctor';
@@ -65,6 +65,23 @@ function setup(opts: { scores?: string[]; ini?: string; script?: string } = {}) 
   const info = () => readInfo(entry().infoFile).CyberPinball as Record<string, unknown> | undefined;
   return { root, b2s, ini, run, overlay, info };
 }
+
+test('FullDMD du .directb2s qui montre le score : reconnu pour une table à ROM, relu dans le cache sans attendre', async () => {
+  const facts = scriptFacts(ROM_SCRIPT);
+  const t = setup();
+  const data = path.join(t.root, 'data');
+  const entry = scanTables(path.join(t.root, 'tables'))[0]!;
+  assert.equal(knownB2sDmdScore(entry, data, facts), false, 'jamais lu');
+  assert.equal(await b2sDmdScore(entry, data, facts), true);
+  assert.equal(knownB2sDmdScore(entry, data, facts), true);
+  assert.equal(await b2sDmdScore(entry, data, scriptFacts('Option Explicit\r\n')), false, 'table sans ROM');
+  assert.equal(await b2sDmdScore(entry, data, undefined), false);
+  assert.equal(knownB2sDmdScore(entry, data, { error: 'illisible' }), false);
+  // Le fichier change : le cache ne vaut plus, puis l'image FullDMD sans afficheurs laisse la fenêtre au pack.
+  fs.writeFileSync(t.b2s, directb2s([score({ Parent: 'Backglass' }, 1)]));
+  assert.equal(knownB2sDmdScore(entry, data, facts), false);
+  assert.equal(await b2sDmdScore(entry, data, facts), false);
+});
 
 test('les afficheurs du .directb2s sont lus, avec leur image et leur visibilité', async () => {
   const t = setup({ scores: [score({}, 1), score({ Parent: 'Backglass', ReelType: 'ImportedReelEM', Digits: '4', DisplayState: '1' }, 2)] });

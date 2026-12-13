@@ -4,11 +4,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { AutoJoin, IniDocument, type AutoJoinSample, type AutoJoinTick } from '../index';
+import { AutoJoin, IniDocument, StartGate, STARTGATE_LOAD_MS, STARTGATE_STALE_MS, type AutoJoinSample, type AutoJoinTick } from '../index';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
 const app = require(path.join(REPO_ROOT, 'app', 'dist', 'auto-join.js')) as {
-  autoJoinKeys(ini: string, log: (line: string) => void): { coin: number; start: number; restore(): void } | undefined;
+  autoJoinKeys(ini: string, log: (line: string) => void, o: { dataDir: string; block?: boolean; buttons?: unknown }): { coin: number; start: number; blocked?: { keys: number[] }; restore(): void } | undefined;
+  restoreAutoJoinKeys(dataDir: string, log: (line: string) => void): void;
   startAutoJoin(options: object): { sample(sample: AutoJoinSample): void; stop(): void };
 };
 
@@ -91,7 +92,7 @@ test('sans relevé : rien avant le Start du joueur, puis les autres seulement', 
 test('Start et monnayeur sans touche de clavier : une touche ajoutée dans VPX, puis retirée', () => {
   const ini = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'autojoin-')), 'VPinballX.ini');
   fs.writeFileSync(ini, '[Input]\nMapping.Start = SDLJoy_0300;7\nMapping.Credit1 = Key;34\n');
-  const keys = app.autoJoinKeys(ini, () => undefined)!;
+  const keys = app.autoJoinKeys(ini, () => undefined, { dataDir: path.dirname(ini) })!;
   const value = () => IniDocument.parse(fs.readFileSync(ini, 'utf8')).get('Input', 'Mapping.Start');
   assert.equal(value(), 'SDLJoy_0300;7 | Key;114');
   assert.deepEqual([keys.coin, keys.start], [0x35, 0x86]);
@@ -122,4 +123,76 @@ test('session : les touches partent seulement quand VPX a le premier plan, le jo
   assert.ok(said.includes('2 joueurs inscrits.'));
   assert.ok(log.some((l) => l.includes('2 choisis, 2 inscrits')));
   session.stop();
+});
+
+const startIni = (start: string) => {
+  const ini = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'autojoin-')), 'VPinballX.ini');
+  fs.writeFileSync(ini, `[Input]\nMapping.Start = ${start}\nMapping.Credit1 = Key;34\n`);
+  return { ini, dataDir: path.dirname(ini), value: () => IniDocument.parse(fs.readFileSync(ini, 'utf8')).get('Input', 'Mapping.Start') };
+};
+
+test('Start condamné : VPX ne le lit plus que sur notre touche, remis même après un arrêt brutal', () => {
+  const f = startIni('Key;30');
+  const keys = app.autoJoinKeys(f.ini, () => undefined, { dataDir: f.dataDir, block: true })!;
+  assert.equal(f.value(), 'Key;114');
+  assert.deepEqual([keys.start, keys.blocked?.keys], [0x86, [0x31]]);
+  // Arrêt brutal : restore() jamais appelé, le démarrage suivant répare.
+  app.restoreAutoJoinKeys(f.dataDir, () => undefined);
+  assert.equal(f.value(), 'Key;30');
+  assert.equal(fs.existsSync(path.join(f.dataDir, 'tour-par-tour.json')), false);
+});
+
+test('Start sans équivalent à relayer (manette que la borne ne connaît pas) : rien n’est condamné', () => {
+  const f = startIni('SDLJoy_0300;7 | Key;30');
+  const keys = app.autoJoinKeys(f.ini, () => undefined, { dataDir: f.dataDir, block: true })!;
+  assert.equal(keys.blocked, undefined);
+  assert.equal(f.value(), 'SDLJoy_0300;7 | Key;30');
+});
+
+test('Start condamné : les appuis du joueur ne passent que pour les initiales, ou si l’inscription abandonne', () => {
+  let now = 0;
+  let press = (_down: boolean) => undefined as void;
+  const keys: [number, boolean][] = [];
+  const said: (string | undefined)[] = [];
+  let tick = () => undefined as void;
+  const session = app.startAutoJoin({
+    table: 't', wanted: 2, counts: true, keys: { coin: 1, start: 2, blocked: { keys: [9] }, restore: () => undefined }, buttons: undefined,
+    gamePid: () => 7, say: (m?: string) => said.push(m), log: () => undefined,
+    system: { foregroundPid: () => 7, key: (vk: number, down: boolean) => void keys.push([vk, down]), watchStart: (_b: unknown, _v: number[], _o: () => boolean, on: (down: boolean) => void) => ((press = on), () => undefined), every: (_ms: number, f: () => void) => ((tick = f), () => undefined), later: (_ms: number, run: () => void) => run(), now: () => now },
+  });
+  const tap = () => {
+    now += 1000;
+    const before = keys.length;
+    press(true);
+    press(false);
+    return keys.length > before;
+  };
+  assert.equal(tap(), false, 'table qui charge');
+  session.sample({ inGame: false, ball: 1 });
+  assert.equal(tap(), false, 'avant la partie');
+  session.sample({ inGame: true, ball: 1, players: 2 });
+  tick();
+  assert.equal(tap(), false, 'un joueur de trop');
+  session.sample({ inGame: true, ball: 3, players: 2 });
+  assert.equal(tap(), false, 'dernière bille');
+  session.sample({ inGame: false, ball: 3 });
+  assert.equal(tap(), true, 'initiales');
+  assert.deepEqual(keys.slice(-2), [[2, true], [2, false]]);
+  session.stop();
+});
+
+test('Start condamné : relevé muet ou jamais lu, inscription abandonnée ou sans nombre de joueurs', () => {
+  const gate = new StartGate(2, true, 0);
+  assert.equal(gate.allows(1000, false), false);
+  assert.equal(gate.allows(STARTGATE_LOAD_MS + 1, false), true);
+  gate.feed({ inGame: true, ball: 1, players: 1 }, 1000);
+  assert.equal(gate.allows(2000, false), false);
+  assert.equal(gate.allows(2000, true), true);
+  assert.equal(gate.allows(1000 + STARTGATE_STALE_MS + 1, false), true);
+  const blind = new StartGate(2, false, 0);
+  blind.feed({ inGame: false, ball: 1 }, 100);
+  assert.equal(blind.allows(200, false), true, 'le premier Start lance la partie');
+  assert.equal(blind.allows(900, false), false);
+  blind.feed({ inGame: true, ball: 1 }, 1000);
+  assert.equal(blind.allows(9000, false), false);
 });

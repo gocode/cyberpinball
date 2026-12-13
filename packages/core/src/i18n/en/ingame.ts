@@ -145,11 +145,11 @@ export const messages: Record<string, string> = {
     'The PuP-Pack keeps the whole DMD window: the frame is the score position, applied from the next game.',
   'Enregistré pour cette table dans la configuration « {name} » : le score prendra cette place à la prochaine partie.':
     'Saved for this table in the “{name}” configuration: the score will take this position in the next game.',
-  'Automatique : le PuP-Pack et le score ensemble quand la table et ton FullDMD s’y prêtent, sinon comme avant.':
-    'Automatic: the PuP-Pack and the score together when the table and your FullDMD allow it, otherwise as before.',
+  'Automatique : le FullDMD de la table quand il montre le score, sinon le PuP-Pack et le score ensemble quand c’est possible.':
+    'Automatic: the table’s FullDMD when it shows the score, otherwise the PuP-Pack and the score together when possible.',
   'Le PuP-Pack occupe tout le FullDMD, le score est dessiné dans son rectangle.': 'The PuP-Pack fills the whole FullDMD, with the score drawn in its rectangle.',
   'Le PuP-Pack seul : le score de la table n’est pas dessiné.': 'The PuP-Pack alone: the table’s score is not drawn.',
-  'Le score seul : le DMD de la table passe devant le PuP-Pack.': 'The score alone: the table’s DMD goes in front of the PuP-Pack.',
+  'Le score seul : le DMD ou le FullDMD de la table passe devant le PuP-Pack.': 'The score alone: the table’s DMD or FullDMD goes in front of the PuP-Pack.',
   'S’applique tout de suite.': 'Applies right away.',
   'S’applique à la prochaine partie.': 'Applies to the next game.',
   'Le PuP-Pack est affiché seul : le cadre est la place que prendra le score avec « PuP-Pack et score ».':

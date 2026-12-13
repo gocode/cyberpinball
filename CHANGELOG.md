@@ -15,6 +15,16 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.92 · 2026-12-13
+
+- Jouer à plusieurs : pendant la partie, le bouton Start du joueur n'atteint plus la table, pour qu'aucun joueur imprévu ne s'invite. Il revient après la dernière bille, pour valider les initiales, et si l'inscription automatique n'aboutit pas. Si Cyber Pinball ne peut pas relayer le bouton (manette inconnue de la borne) ou lire la table, Start reste actif et le journal le dit.
+- Jouer à plusieurs : le message d'inscription annonce le nombre de joueurs réellement relevé sur la table, plus seulement le nombre choisi.
+- Table Stern : l'écran de chargement reste animé jusqu'à ce que le jeu soit prêt, au lieu d'une image figée.
+- Tables SPIKE 2 jouées avec UnSpike : un score entré au tableau des records de la machine (Grand Champion et 4 meilleurs) arrive maintenant au tableau des scores de la fiche, avec ses initiales. Les records posés d'origine et les champions de mode ne comptent pas.
+- La version « (UnSpike) » et la table d'origine ont des scores séparés.
+- Le FullDMD du fond (.directb2s) revient quand il a ses propres afficheurs du score, comme le panneau « Destination Time » de Back to the Future : depuis les dernières préversions, le PuP-Pack le recouvrait. Les tables déjà touchées se réparent toutes seules au lancement.
+- Le choix entre ce FullDMD, le PuP-Pack, ou le PuP-Pack avec le score se fait pendant la partie, dans les réglages du DMD, aussi sur les tables dont la ROM lance le PuP-Pack.
+
 ### 0.2.7-essai.91 · 2026-12-13
 
 - UnSpike / SPIKE 2 : tes bandes de LED réagissent maintenant au jeu de la machine Stern (bobines, contacts, flippers) avec les effets de Cyber Pinball. Tes autres toys (contacteurs, moteurs) gardent ta config DOF, et le journal dit combien d'événements avaient un effet.

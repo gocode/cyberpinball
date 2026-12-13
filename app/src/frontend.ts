@@ -225,7 +225,7 @@ import {
   saveProfileMediaSettings,
 
   tableMediaVolume,
-  newRecords,
+  newGameRecords,
   uiSoundCue,
   LaunchCinema,
   type CinemaView,
@@ -279,6 +279,8 @@ import {
   type OtherFrontend,
   pupCabinet,
   pupInDmdWindow,
+  b2sDmdScore,
+  knownB2sDmdScore,
   pupDrawsDmdUnlessHidden,
   repairPupForPlay,
   repairScriptAfterStop,
@@ -583,13 +585,14 @@ import { createBallCounts } from './ball-count';
 import { createRomVolumes } from './rom-volume';
 import { createRomAdjust, romAdjustControl, type RomAdjustControl } from './rom-adjust';
 import { createTableScores } from './table-scores';
+import { createSpikeRecords } from './unspike-records';
 import { createTableRankings, playerStatus } from './table-rankings';
 import { createRemoteRanks } from './remote-ranks';
 import { createTableDoubles } from './table-double';
 import { inspectorFor, vpxFirewallTargets } from './vpx-inspector';
 import { prepareSoloInspector, restoreSoloInspector, type SoloInspectorSetup } from './solo-inspector-setup';
 import { watchSoloScores, type SoloScoreWatch } from './solo-score-watch';
-import { autoJoinKeys, simulatedAutoJoin, startAutoJoin, type AutoJoinSession } from './auto-join';
+import { autoJoinKeys, restoreAutoJoinKeys, simulatedAutoJoin, startAutoJoin, type AutoJoinSession } from './auto-join';
 import { localBoardSession, replayLocalGame, type LocalBoardSession } from './local-board';
 import { scriptDmdWatch, simulatedDmdWatch, watchVpxDmd, type DmdWatch } from './dmd-watch';
 import { readLiveScoresSettings, writeLiveScoresSettings } from './live-scores-setting';
@@ -4485,11 +4488,13 @@ function openArrivedInvite(id: string): boolean {
 // Billes par partie (ROM, script, menu de service) : une partie en direct ne classe pas 5 billes contre 3.
 const ballCounts = createBallCounts({ dataDir: loc.dataDir, romsOf, pinmameDirs: () => (loc.root ? [path.join(loc.root, 'pinmame')] : []) });
 // Tableau des scores de chaque table : les scores de chaque partie, datés (table-scores.ts).
+const spikeRecords = createSpikeRecords(loc.dataDir, (line) => console.log(line));
 const tableScores = player.service('table-scores', () => createTableScores({
   dataDir: loc.dataDir,
   playerDir: player.dir(),
   profile: player.enabled ? player.profile().id : undefined,
   romsOf,
+  spikeRecords,
   pinmameDirs: () => (loc.root ? [path.join(loc.root, 'pinmame')] : []),
   // Scores relevés : l'écran ouvert (fiche, Classements) relit ce qu'il montre (library.ts, kept).
   changed: () => (library.isActive() ? library.changed() : broadcast()),
@@ -4520,6 +4525,7 @@ const tableDoubles = createTableDoubles({
 tableDoubles.sweep();
 // Un arrêt brutal pendant une partie seul : le VPinballX.ini et memmaps remis comme avant (solo-inspector-setup.ts).
 restoreSoloInspector(loc.dataDir, (line) => console.log(line));
+  restoreAutoJoinKeys(loc.dataDir, (line) => console.log(line));
 const liveGames = player.service('live-games', () => createLiveGames({
   net: socialNet,
   dataDir: player.dir(),
@@ -7304,7 +7310,7 @@ function preparePupPack(table: TableEntry): void {
     const done = repairPupForPlay(
       table,
       // Le journal de la partie précédente : un appel refusé par un plugin (fronton B2S) y réclame un correctif du script.
-      { tablesDir: layout.tables, script: cachedScript(table.file, loc.dataDir), cabinet: pupCabinet(loadCabinet(loc.dataDir)), orientation: currentPlayfieldOrientation(), dmdHidden: dmdHiddenFor(loc.dataDir, loadCabinet(loc.dataDir)?.id, table.id), vpxLog: readVpxLogTail(vpxLogPath(loc)) },
+      { tablesDir: layout.tables, script: cachedScript(table.file, loc.dataDir), cabinet: pupCabinet(loadCabinet(loc.dataDir)), orientation: currentPlayfieldOrientation(), dmdHidden: dmdHiddenFor(loc.dataDir, loadCabinet(loc.dataDir)?.id, table.id), b2sDmdScore: knownB2sDmdScore(table, loc.dataDir, cachedScript(table.file, loc.dataDir)), vpxLog: readVpxLogTail(vpxLogPath(loc)) },
       { trashDir: trashDirFor(layout.trash, `Avant la partie ${path.basename(table.folder)}`) }, // i18n-ignore : nom de dossier
     );
     for (const f of done) console.log(`PuP-Pack (${table.id}) : ${f.title} → ${f.fix!.label}`);
@@ -8080,7 +8086,9 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   if (!displayMode) playUiSound('coin');
   // Records d'avant la partie (VPReg.stg de la table, highscores.ts), pour savoir au retour si l'un est tombé (knocker).
   // Pour une partie entre amis, relus dans le double une fois fait (réglages de l'hôte, records du groupe).
-  let recordsBefore = readTableRecords(table);
+  // Table UnSpike : les records sont ceux de sa machine Stern, jamais du VPReg.stg de la table d'origine.
+  const sternRecords = spikeRecords(table);
+  let recordsBefore = sternRecords ? undefined : readTableRecords(table);
   // La mémoire des ROM au départ : au retour, les scores de la partie s'y lisent (tableau des scores).
   const scoresBefore = mode === 'display' ? undefined : tableScores.snapshot(table);
   // « Jouer à plusieurs » (local-players-menu.ts) : les joueurs choisis pour cette partie.
@@ -8110,6 +8118,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     return undefined;
   }
 
+  // Le .directb2s montre-t-il le score sur son propre FullDMD ? Lu ici, la réparation du PuP-Pack le retrouve dans le cache.
+  if (!otherVpx) await b2sDmdScore(table, loc.dataDir, pupFacts(cachedScript(table.file, loc.dataDir))).catch(() => false);
   // PuP-Pack : ce qui l'empêcherait de s'afficher est réglé avant la partie, sans rien demander.
   // Avec un autre VPX, c'est PinUP Player qui lit le pack, tel que l'installation du joueur l'a réglé.
   if (!otherVpx) preparePupPack(table);
@@ -8140,6 +8150,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   if (romVolumeWatched) romVolumes.beforeGame(table);
   // Table UnSpike : la mise en route de la machine Stern, passée une fois avant que le joueur la voie.
   if (!otherVpx && !displayMode && simulated === undefined) await prepareSternMachine(table);
+  // Lus après la mise en route : c'est elle qui peut écrire la première mémoire.
+  if (sternRecords) recordsBefore = sternRecords.read();
   // Le mode débogage se retire lui-même (sa fenêtre est recréée à la mesure suivante, par-dessus la partie, sans bruit au journal).
   debug.releaseWindow();
   closeTopmostWindows();
@@ -8218,7 +8230,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   }
   const double = doubled?.ok ? doubled.double : undefined;
   const played = double?.table ?? table;
-  if (double) recordsBefore = double.records();
+  if (double && !sternRecords) recordsBefore = double.records();
   // Départ commun (livestart.ts) : une table sans relevé est prête dès qu'elle est à l'écran ; c'est au joueur d'appuyer sur Start au signal.
   // Hors écran, la partie simulée joue une table sans relevé si on le lui demande (démonstration « sans-releve »).
   liveManual = !!double && (simulated === undefined ? !double.live : SIMULATED_MANUAL);
@@ -8254,7 +8266,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     if (!playedVr) vrFront.vrWearHint = undefined;
     // Journal des écrans : la pile des fenêtres, la fenêtre de jeu de VPX affichée (le gardien des barres n'y touche pas).
     settleScreens('vpx');
-    // Table UnSpike : la table est à l'écran, mais le jeu Stern ne lit pas encore ses boutons.
+    // Table UnSpike : la table est à l'écran, mais le jeu Stern ne lit pas encore ses boutons (casque
+    // demandé mais introuvable : la couverture n'a pas été posée au lancement).
     if (sternGame && !playedVr && !displayMode) sternReady ??= watchSternReady(sternGame, sternLaunched, game.pid, played.file);
     // Les amis voient la table en cours, en temps réel (pas pendant un réglage de l'affichage).
     if (!displayMode) socialNet.setPresence({ status: 'playing', table: presenceTable(table), since: new Date().toISOString() });
@@ -8587,7 +8600,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // posées avant le lancement : VPX lit [Input] en démarrant.
   const joinWanted = localSeats && localSeats.length > 1 ? localSeats.length : 0;
   const joinReal = joinWanted > 0 && simulated === undefined;
-  const joinKeys = joinReal && !double && !otherVpx && !displayMode ? autoJoinKeys(vrGame?.ini ?? recordIni?.ini ?? activeVpxIni(loc), (line) => console.log(line)) : undefined;
+  const joinKeys = joinReal && !double && !otherVpx && !displayMode ? autoJoinKeys(vrGame?.ini ?? recordIni?.ini ?? activeVpxIni(loc), (line) => console.log(line), { dataDir: loc.dataDir, block: Boolean(soloSetup && soloPlan && soloPort), buttons: configuration?.buttons }) : undefined;
   sternLaunched = Date.now(); // un journal d’UnSpike d’avant est celui d’une autre partie
   const game =
     simulated !== undefined
@@ -8609,12 +8622,14 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // DMD masqué pour cette table : sa fenêtre rangée hors des écrans avant même de paraître (in-game-menu.ts).
   // Table VPinSPA : un seul DMD, celui du contrôleur ; ScoreView et DMD virtuel de dmdext rangés.
   if (configuration && simulated === undefined) inGameMenu.watchHiddenDmd({ pid: game.pid, table, cabinet: configuration, displays: observedDisplays(), dataDir: loc.dataDir, ...(cachedScript(table.file, loc.dataDir)?.spa && { spa: true }), ...((dmdScoreSpot ? dmdScoreSpot.shown !== 'score' : pupInDmdWindow(table, pupFacts(cachedScript(table.file, loc.dataDir)))) && { pupInDmdWindow: true }) });
+  // VPX en priorité au-dessus de la normale : la cadence tient sur une machine chargée (fluidite-partie.ts).
+  if (simulated === undefined) tuneGameProcess(game.pid, (line) => console.log(line));
+  // Table UnSpike : l'écran de chargement est tenu devant VPX avant même que sa fenêtre de jeu paraisse.
+  if (simulated === undefined && sternGame && !playedVr && !displayMode) sternReady ??= watchSternReady(sternGame, sternLaunched, game.pid, played.file);
   if (joinWanted) {
     const join = { table: table.id, wanted: joinWanted, buttons: configuration?.buttons, log: (line: string) => console.log(line), say: (message: string | undefined) => { autoJoinMessage = message; broadcast(); } };
     autoJoin = joinReal ? startAutoJoin({ ...join, keys: joinKeys, counts: Boolean(soloSetup && soloPlan?.plan.counts), gamePid: () => (inGameMenu.isOpen() ? undefined : game.pid) }) : simulatedAutoJoin(join);
   }
-  // VPX en priorité au-dessus de la normale : la cadence tient sur une machine chargée (fluidite-partie.ts).
-  if (simulated === undefined) tuneGameProcess(game.pid, (line) => console.log(line));
   if (launch) {
     launch.stop = () => game.stop();
     launchStep('launched');
@@ -8803,7 +8818,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     }
   }
   // Les records de la partie, lus où VPX les a écrits (le double, pour une partie entre amis) ; puis le double s'en va.
-  const recordsAfter = double ? double.records() : readTableRecords(played);
+  const recordsAfter = sternRecords ? sternRecords.read() : double ? double.records() : readTableRecords(played);
   double?.finish();
   recording?.gameEnded();
   if (recordIni) finishRecordingIni(recordIni, table);
@@ -8848,7 +8863,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // Volume réglé à la porte pendant la partie : gardé comme choix du joueur (rom-volume.ts).
   if (romVolumeWatched) romVolumes.afterGame(table);
   // Un score entré au tableau d'honneur pendant la partie : le knocker sonne au retour au menu.
-  const entered = result.ok ? newRecords(recordsBefore, recordsAfter) : [];
+  const entered = result.ok ? newGameRecords(recordsBefore, recordsAfter) : [];
   for (const s of entered) console.log(`Record (${table.id}) : ${s.score}${s.initials ? ` (${s.initials})` : ''}, place ${s.rank}.`);
   if (result.ok) {
     // Les parties du test automatique ne comptent pas dans les statistiques.
@@ -9344,8 +9359,23 @@ let sternBoot: ReturnType<typeof coverGame> | undefined;
 /** Rien par-dessus le DMD ni le full DMD : la fenêtre n'est montée que si elle ne dessine que le plateau. */
 function holdLoadingScreen(gamePid: number | undefined): void {
   const win = windows.get('playfield');
-  if (sternBoot || !win || win.isDestroyed() || (windowRoles.get('playfield') ?? []).some((r) => r !== 'playfield')) return;
-  sternBoot = coverGame({ title: playfieldTitle, ownPid: process.pid, gamePid });
+  if (sternBoot) return;
+  const shared = (windowRoles.get('playfield') ?? []).filter((r) => r !== 'playfield');
+  if (!win || win.isDestroyed() || shared.length) {
+    console.log(`[avertissement] Table Stern : pas d’écran de chargement devant le jeu (${shared.length ? `la fenêtre du plateau dessine aussi ${shared.join(', ')}` : 'pas de fenêtre du plateau'}).`); // i18n-ignore : journal
+    return;
+  }
+  // Toujours dessinée pendant la retenue : VPX peut la recouvrir un instant avant d'être glissé derrière.
+  const contents = win.webContents;
+  const throttled = contents.getBackgroundThrottling();
+  contents.setBackgroundThrottling(false);
+  const cover = coverGame({ title: playfieldTitle, ownPid: process.pid, gamePid, log: (line) => console.log(line) });
+  sternBoot = {
+    release() {
+      cover.release();
+      if (!contents.isDestroyed()) contents.setBackgroundThrottling(throttled);
+    },
+  };
   broadcast();
 }
 
@@ -10103,8 +10133,9 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
     // Partie en cours (fenêtre de jeu de VPX à l'écran) : fond de partie de chaque rôle de
     // l'écran, selon « médias pendant la partie » et ce que VPX occupe. Avant, au chargement,
     // les écrans gardent les médias du jeu, animés, jusqu'à ce que VPX les recouvre.
+    // Jamais avec l'écran de chargement (table UnSpike qui démarre) : le rendu le remplacerait par le fond de partie, figé.
     game:
-      playing && state.phase === 'playing'
+      playing && state.phase === 'playing' && !loading
         ? {
             role,
             table: describe(playing),
@@ -10502,6 +10533,8 @@ function arenaDmd(): boolean {
 }
 
 function tableRecords(table: TableEntry): TableRecords | undefined {
+  const stern = spikeRecords(table);
+  if (stern) return stern.read();
   const file = vpRegFile(table);
   let stamp = 'absent';
   try {

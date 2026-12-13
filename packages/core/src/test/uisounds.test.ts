@@ -341,25 +341,28 @@ test('registre : source et licence de chaque son, écrites dans le manuel en fra
 });
 
 // ---------------------------------------------------------------------------
-// Records (highscores.ts, testé par highscores.test.ts) : le knocker suit newRecords
+// Records (highscores.ts, testé par highscores.test.ts) : le knocker suit newGameRecords
 
 test('knocker : records lus avant la partie et au retour, sonné seulement si un score est entré au tableau', () => {
   const main = frontendSource();
   const start = main.indexOf('async function play(');
   // Jusqu'à l'accolade qui ferme la fonction, en début de ligne.
   const play = main.slice(start, start + main.slice(start).search(/\r?\n\}\r?\n/));
-  assert.match(play, /let recordsBefore = readTableRecords\(table\);/);
+  // Une table UnSpike lit les records de sa machine Stern (unspike-records.ts), après sa préparation.
+  assert.match(play, /let recordsBefore = sternRecords \? undefined : readTableRecords\(table\);/);
+  assert.match(play, /if \(sternRecords\) recordsBefore = sternRecords\.read\(\);/);
   // Entre amis, relus dans le double une fois fait : réglages de l'hôte et records du groupe y sont déjà.
-  assert.match(play, /const played = double\?\.table \?\? table;\s+if \(double\) recordsBefore = double\.records\(\);/);
+  assert.match(play, /const played = double\?\.table \?\? table;\s+if \(double && !sternRecords\) recordsBefore = double\.records\(\);/);
   // Au retour, lus là où VPX les a écrits : le double d'une partie entre amis (table-double.ts), sinon la table.
   assert.match(play, /const played = double\?\.table \?\? table;/);
   // Le double relit son tableau : VPReg.stg, ou la mémoire de la ROM d'après sa carte (table-double.ts).
-  assert.match(play, /const recordsAfter = double \? double\.records\(\) : readTableRecords\(played\);\s+double\?\.finish\(\);/);
-  assert.match(play, /const entered = result\.ok \? newRecords\(recordsBefore, recordsAfter\) : \[\];/);
+  assert.match(play, /const recordsAfter = sternRecords \? sternRecords\.read\(\) : double \? double\.records\(\) : readTableRecords\(played\);\s+double\?\.finish\(\);/);
+  assert.match(play, /const entered = result\.ok \? newGameRecords\(recordsBefore, recordsAfter\) : \[\];/);
   // Entre amis, seulement le record du groupe battu (la première place d'un tableau qui en avait une).
   assert.match(play, /if \(double \? entered\.some\(\(s\) => s\.rank === 1 && \(hooks\.board\?\.length \?\? 0\) > 0\) : entered\.length\) playUiSound\('knocker'\);/);
   // Lecture d'avant au lancement, avant la partie ; le knocker après le retour au menu (broadcast).
-  assert.ok(play.indexOf('recordsBefore = readTableRecords') < play.indexOf('launchVpx('));
+  assert.ok(play.indexOf(': readTableRecords(table);') < play.indexOf('launchVpx('));
+  assert.ok(play.indexOf('recordsBefore = sternRecords.read()') < play.indexOf('launchVpx('));
   assert.ok(play.lastIndexOf('broadcast();') < play.indexOf("playUiSound('knocker')"));
 });
 

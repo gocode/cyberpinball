@@ -127,6 +127,20 @@ export async function b2sImages(file: string, cacheDir: string): Promise<B2sImag
   return job;
 }
 
+/**
+ * Ce que le cache sait déjà de ce .directb2s, sans rien extraire ni attendre ; undefined : jamais lu, ou le fichier a
+ * changé depuis (b2sImages le relit). Pour le diagnostic et les réparations, qui ne peuvent pas attendre.
+ */
+export function cachedB2sImages(file: string, cacheDir: string): B2sImages | undefined {
+  try {
+    const stat = fs.statSync(file);
+    const m = JSON.parse(fs.readFileSync(path.join(cacheDir, hash(sourceKey(file), 16) + MANIFEST_SUFFIX), 'utf8')) as Manifest;
+    return m?.version === CACHE_VERSION && m.size === stat.size && m.mtimeMs === stat.mtimeMs ? fromManifest(m, cacheDir) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function loadOrExtract(file: string, cacheDir: string): Promise<B2sImages> {
   let stat: fs.Stats;
   try {
