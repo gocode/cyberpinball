@@ -54,6 +54,8 @@ export interface LocalBoardHost {
   /** Billes par partie, lues sans retarder le lancement de VPX. */
   balls?: Promise<number | undefined>;
   screens(): LiveBoardScreens | undefined;
+  /** Cyber Pinball inscrit lui-même les joueurs (auto-join.ts). */
+  auto?(): boolean;
   /** Lecture du DMD (dmd-watch.ts), ouverte à la première partie à plusieurs ; absente : rien sur le DMD. */
   watchDmd?(): DmdWatch | undefined;
   dmdColor(): string | undefined;
@@ -126,7 +128,7 @@ export function replayLocalGame(session: LocalBoardSession, file: string): () =>
 export function localBoardSession(host: LocalBoardHost): LocalBoardSession {
   const who = players(host);
   const chosen = host.seats?.length;
-  const setup: LocalBoardSetup = { ...(chosen ? { chosen } : {}), player: who.player, ...(who.duel ? { duel: who.duel } : {}) };
+  const setup: LocalBoardSetup = { ...(chosen ? { chosen } : {}), player: who.player, ...(who.duel ? { duel: who.duel } : {}), ...(host.auto ? { auto: () => host.auto!() } : {}) };
   const board = new LocalBoard(setup);
   void host.balls?.then((balls) => { if (balls) setup.balls = balls; }, () => {});
   let fronton: Overlay | undefined;

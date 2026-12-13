@@ -96,7 +96,7 @@ export const NEWS: readonly NewsItem[] = [
     get detail() { return t('Deux à quatre joueurs sur une partie : chacun garde son score et son XP.'); },
     get more() {
       return [
-        t('Sur la fiche d’une table VPX, « Jouer à plusieurs » : choisis les joueurs, puis appuie sur Start une fois par joueur.'),
+        t('Sur la fiche d’une table VPX, « Jouer à plusieurs » : choisis les joueurs, puis joue : les joueurs sont inscrits pour toi et se relaient bille par bille.'),
         t('Pendant la partie, le fronton et le DMD disent à qui le tour, ce qu’il reste à rattraper et le face-à-face.'),
         t('Parti avec « Jouer » et deux appuis sur Start ? « Qui a joué ? » s’affiche après la partie, et le bilan se corrige.'),
       ];

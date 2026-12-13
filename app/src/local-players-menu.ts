@@ -186,7 +186,7 @@ export function createLocalPlayersMenu(host: LocalPlayersMenuHost) {
     return {
       heading: t('Jouer à plusieurs'),
       subheading: state.table.title,
-      lead: t('Chaque score ira au profil de son joueur. Dans la partie, appuie sur Start une fois par joueur.'),
+      lead: t('Chaque score ira au profil de son joueur. Les joueurs jouent chacun leur tour, bille par bille.'),
       variant: 'local-players',
       sections: [{ kind: 'local-seats', options: true, rows }],
       actions,

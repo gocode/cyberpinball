@@ -14,6 +14,8 @@ import type { GameSample } from './gametracker';
 export interface SoloInspectPlan {
   /** Les valeurs à faire publier à VPX (inspectorMemMapFiles). */
   states: InspectorState[];
+  /** La carte dit le nombre de joueurs inscrits. */
+  counts: boolean;
   /** Les noms, dans l'ordre : scores, joueur, bille, fin, [joueurs], [billes]. */
   decode(values: ReadonlyMap<string, number>): GameSample | undefined;
 }
@@ -36,6 +38,7 @@ export function soloInspectPlan(memory: RomMemory): { ok: true; plan: SoloInspec
     ok: true,
     plan: {
       states: fields.map((f) => f.state!),
+      counts: Boolean(p.players),
       decode(values) {
         const scores = p.scores.map((f) => value(f, values));
         const ball = value(p.ball, values);

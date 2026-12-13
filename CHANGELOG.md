@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.88 · 2026-12-13
+
+- Jouer à plusieurs : Cyber Pinball inscrit lui-même les joueurs choisis au départ de la table (crédit puis Start) ; ils se relaient ensuite bille par bille. Sur une table dont le nombre de joueurs n'est pas lisible, appuie une fois sur Start : les autres sont ajoutés.
+
 ### 0.2.7-essai.87 · 2026-12-13
 
 - Jouer à plusieurs : pendant la bille, le fronton montre qui joue, sa bille, son score et ce qu'il reste à rattraper, et le dit quand on passe en tête.

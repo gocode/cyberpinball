@@ -38,6 +38,17 @@ test('appel Start : tant qu’un joueur choisi n’est pas entré', () => {
   assert.equal((g.view() as LocalPanelView).state, 'turn');
 });
 
+test('pas d’appel Start quand l’inscription est automatique ; il revient si elle échoue', () => {
+  let auto = true;
+  const g = play({ auto: () => auto });
+  g.turn(1, 1, [0], 1);
+  const view = g.view() as LocalPanelView;
+  assert.equal(view.state, 'turn');
+  assert.equal(view.rows.length, 2);
+  auto = false;
+  assert.equal((g.view() as LocalPanelView).state, 'start');
+});
+
 test('grand tableau au changement de joueur, puis la bande aux premiers points', () => {
   const g = play();
   g.turn(1, 1, [0, 0]);

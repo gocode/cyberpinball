@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.88 · 2026-12-13
+
+- Play together: Cyber Pinball now adds the chosen players itself when the table starts (credit then Start); they then take turns ball after ball. On a table whose player count cannot be read, press Start once: the others are added.
+
 ### 0.2.7-essai.87 · 2026-12-13
 
 - Multiplayer: during the ball, the backglass shows who is playing, their ball, their score and what is left to catch up, and says so when they take the lead.
