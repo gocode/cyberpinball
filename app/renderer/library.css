@@ -5921,3 +5921,21 @@ body.mouse .lib-row.news-react-tile.pick:not(.selected):hover {
 
 /* « La famille » (scoreboard-menu.ts) : le type du profil sous son nom. */
 .lib-scoreboard .scoreboard-name-sub { display: block; font-size: 2.04cqmin; font-weight: 400; color: var(--ink-muted); }
+
+/* Jouer à plusieurs (local-players-menu.ts) : les places, puis le bilan en grandes cartes. */
+.lib-local-players .kind-local-seats .lib-row-aside { font-size: 2.6cqmin; color: var(--ink); }
+.lib-local-players .kind-local-seats .lib-row.current .lib-row-aside { color: var(--warning); }
+.lib-local-players .kind-local-results .lib-row {
+  margin-bottom: 1.4cqmin;
+  padding: 2cqmin 2.2cqmin;
+  border: 1px solid var(--line-strong);
+  border-radius: 1cqmin;
+  background: var(--surface);
+}
+.lib-local-players .kind-local-results .lib-row.current { border-color: var(--signal); box-shadow: inset 0 0 0 1px var(--signal); }
+.lib-local-players .kind-local-results .lib-row-avatar { width: 9cqmin; height: 9cqmin; font-size: 3.2cqmin; }
+.lib-local-players .kind-local-results .lib-row-line { flex-wrap: wrap; row-gap: 0.8cqmin; }
+.lib-local-players .kind-local-results .lib-row-text { flex-basis: 100%; font-size: 3cqmin; font-weight: 600; }
+.lib-local-players .kind-local-results .lib-row.current .lib-row-label { color: var(--signal); }
+.lib-local-players .kind-local-results .lib-row-label { font-size: 3.6cqmin; font-weight: 600; }
+.lib-local-players .kind-local-results .lib-row-aside { align-self: center; font-size: 3.8cqmin; color: var(--ink); }

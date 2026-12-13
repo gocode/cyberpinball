@@ -34,7 +34,10 @@ export function dofLinxState(game: DofLinxGame, gameDir: string | undefined, man
   const running = runningDofLinx();
   const dir = findDofLinxDir(running?.exe, [...(managed ? [managed] : []), ...dofLinxCandidates()]);
   if (!dir) return undefined;
-  return { ...checkDofLinx(dir, game, gameDir), running: !!running };
+  const check = checkDofLinx(dir, game, gameDir);
+  // Celui de Cyber Pinball : son DOFLinx.INI est réécrit juste avant la partie, rien n'y manque pour le joueur.
+  const problems = dir === managed ? check.problems.filter((p) => p !== 'no-ini' && p !== 'no-process') : check.problems;
+  return { ...check, problems, running: !!running };
 }
 
 export interface DofLinxSession {
@@ -61,12 +64,17 @@ export async function startDofLinx(game: DofLinxGame, gameDir: string | undefine
   }
   if (!state) return NOTHING;
   for (const problem of state.problems) console.log(`${gameName} : DOFLinx, ${dofLinxProblemText(problem, state)}`); // i18n-ignore : journal
-  if (state.unchecked) console.log(`${gameName} : DOFLinx, réglages de ce jeu non documentés : non vérifiés.`); // i18n-ignore : journal
   if (state.running) {
     console.log(`${gameName} : DOFLinx tourne déjà, laissé tel quel.`); // i18n-ignore : journal
     return NOTHING;
   }
   if (state.dir === host.tool.dir()) {
+    // DOFLinx copie lui-même sa DLL dans un jeu qu'il voit tourner (depuis sa V10.12) : pas lancé pour un jeu
+    // que le joueur n'a pas activé.
+    if (state.problems.includes('no-trigger')) {
+      console.log(`${gameName} : DOFLinx pas lancé, ce jeu n’est pas activé sur l’écran DOFLinx.`); // i18n-ignore : journal
+      return NOTHING;
+    }
     try {
       host.tool.refresh();
     } catch (error) {

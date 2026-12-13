@@ -274,6 +274,8 @@ function renderLibrary(v) {
           // Une case (inviter des amis dans un groupe) devant la pastille, une valeur à droite : elles
           // restent, comme sur une ligne en colonnes ; sans elles, une case cochée ne se voyait pas.
           if (row.check) li.append(rowCheck(row.check, row.checkRank));
+          // Bilan d'une partie à plusieurs : le rang devant la pastille.
+          if (row.label && section.kind === 'local-results') li.append(libEl('span', 'lib-row-label', row.label));
           li.append(avatarNode(row.avatar, 'lib-row-avatar'), main);
           if (row.aside) li.append(rowAside(row));
         }

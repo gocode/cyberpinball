@@ -5,17 +5,18 @@
 // sans l'appui du joueur. DOFLinx installé par le joueur : montré tel quel, seulement conseillé.
 
 import {
-  addDofLinxTrigger,
   DOFLINX_DISK_HINT,
   DOFLINX_HOME,
   DOFLINX_SIZE_HINT,
   DOFLINX_TRIGGER_DLL,
+  dofLinxGameSetting,
   dofLinxProblemText,
   dofLinxTriggerState,
   dofReadyForDofLinx,
   formatSize,
-  removeDofLinxTrigger,
   t,
+  turnOffDofLinx,
+  turnOnDofLinx,
   type DofLinxGame,
   type DofSetup,
 } from '@cyberpinball/core';
@@ -44,7 +45,7 @@ export function createDofLinxUi(host: DofLinxUiHost) {
   const { tool } = host;
   let flash: Row | undefined;
 
-  const stateOf = (game: DofLinxGame, dir: string | undefined): DofLinxState | undefined => host.kept(`doflinx:${game}`, () => (host.state ?? dofLinxState)(game, dir, tool.dir()));
+  const stateOf = (game: DofLinxGame, dir: string | undefined): DofLinxState | undefined => host.kept(`doflinx:${game}:${dir ?? ''}`, () => (host.state ?? dofLinxState)(game, dir, tool.dir()));
   const setup = () => host.kept('doflinx:dof', () => host.setup());
   const controllers = () => host.kept('doflinx:controleurs', () => host.controllers());
 
@@ -140,18 +141,27 @@ export function createDofLinxUi(host: DofLinxUiHost) {
   function gameRow(g: InstalledGame, state: DofLinxState | undefined, back: () => void, actions: Action[]): Row {
     if (!state) return { text: g.name, detail: t('À activer une fois DOFLinx installé'), tone: 'quiet', icon: 'flipper' };
     const trigger = host.kept(`doflinx:dll:${g.game}`, () => dofLinxTriggerState(state.dir, g.game, g.dir));
-    if (trigger === undefined) return { text: g.name, detail: t('Rien à copier dans le jeu · prise en charge par DOFLinx, à vérifier en partie'), tone: 'ok', icon: 'flipper' };
     const check = stateOf(g.game, g.dir);
     const config = check?.problems.find((p) => p === 'no-ini' || p === 'no-process');
-    if (trigger === 'absent' || trigger === 'other')
+    if (trigger === undefined) {
+      if (config && check) return { text: g.name, detail: dofLinxProblemText(config, check), tone: 'warning', icon: 'flipper' };
+      return { text: g.name, detail: t('Rien à copier dans le jeu : DOFLinx le suit tout seul'), tone: 'ok', icon: 'flipper' };
+    }
+    const setting = host.kept(`doflinx:reglage:${g.game}`, () => dofLinxGameSetting(g.game, g.dir));
+    if (trigger === 'absent' || trigger === 'other' || setting === 'off')
       actions.push({
         label: t('Activer pour {game}', { game: g.name }),
-        detail: t('Copie un seul fichier de DOFLinx, {dll}, dans le dossier du jeu', { dll: DOFLINX_TRIGGER_DLL }),
+        detail:
+          setting !== 'off'
+            ? t('Copie un seul fichier de DOFLinx, {dll}, dans le dossier du jeu', { dll: DOFLINX_TRIGGER_DLL })
+            : trigger === 'same'
+              ? t('Rallume DOFLinx dans les réglages du jeu')
+              : t('Copie {dll} dans le dossier du jeu et y rallume son réglage DOFLinx', { dll: DOFLINX_TRIGGER_DLL }),
         icon: g.game === 'pinballfx' ? 'check' : 'plus',
         key: `doflinx:on:${g.game}`,
         run: () => void activate(g, state.dir, back),
       });
-    else if (trigger === 'same')
+    if (trigger === 'same')
       actions.push({
         label: t('Désactiver pour {game}', { game: g.name }),
         detail: t('Retire {dll} du dossier du jeu', { dll: DOFLINX_TRIGGER_DLL }),
@@ -162,15 +172,17 @@ export function createDofLinxUi(host: DofLinxUiHost) {
     if (trigger === 'absent') return { text: g.name, detail: t('Pas activé'), tone: 'warning', icon: 'flipper' };
     if (trigger === 'other') return { text: g.name, detail: t('Activé avec une autre version de DOFLinx : à activer de nouveau'), tone: 'warning', icon: 'flipper' };
     if (config && check) return { text: g.name, detail: dofLinxProblemText(config, check), tone: 'warning', icon: 'flipper' };
+    if (setting === 'off') return { text: g.name, detail: t('DOFLinx est coupé dans les réglages du jeu : « Activer » le rallume'), tone: 'warning', icon: 'flipper' };
+    if (setting === 'on') return { text: g.name, detail: t('Activé, dans le jeu aussi'), tone: 'ok', icon: 'flipper' };
     return { text: g.name, detail: t('Activé · une fois dans le jeu : Réglages > Cabinet, mets DOFLinx sur activé'), tone: 'ok', icon: 'flipper' };
   }
 
   function activate(g: InstalledGame, dir: string, back: () => void): void {
     let row: Row;
     try {
-      const file = addDofLinxTrigger(dir, g.game, g.dir);
+      const file = turnOnDofLinx(dir, g.game, g.dir);
       console.log(`${g.name} : DOFLinx activé par le joueur, ${file}.`); // i18n-ignore : journal
-      row = { text: t('{game} : activé', { game: g.name }), detail: t('Reste à faire une fois, dans le jeu : Réglages > Cabinet, mets DOFLinx sur activé.'), tone: 'ok', icon: 'check' };
+      row = { text: t('{game} : activé', { game: g.name }), detail: dofLinxGameSetting(g.game, g.dir) === 'on' ? t('Rien d’autre à faire : lance une table.') : t('Reste à faire une fois, dans le jeu : Réglages > Cabinet, mets DOFLinx sur activé.'), tone: 'ok', icon: 'check' };
     } catch (error) {
       row = failed(g, error);
     }
@@ -180,7 +192,7 @@ export function createDofLinxUi(host: DofLinxUiHost) {
   function deactivate(g: InstalledGame, dir: string, back: () => void): void {
     let row: Row;
     try {
-      const done = removeDofLinxTrigger(dir, g.game, g.dir);
+      const done = turnOffDofLinx(dir, g.game, g.dir);
       console.log(`${g.name} : DOFLinx désactivé par le joueur${done ? '' : ' (fichier déjà parti ou différent, laissé)'}.`); // i18n-ignore : journal
       row = { text: t('{game} : désactivé, son dossier est comme avant', { game: g.name }), tone: 'ok', icon: 'check' };
     } catch (error) {

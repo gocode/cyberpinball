@@ -14,8 +14,9 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
 import { escapeXml, globalConfigReachesIni, type DofSetup } from './dof';
-import { DOFLINX_EXE, DOFLINX_INI, DOFLINX_MSG_EXE, DOFLINX_TRIGGER_DLL, dofLinxTriggerFile, dofLinxTriggerState, type DofLinxGame } from './doflinx';
+import { DOFLINX_EXE, DOFLINX_INI, DOFLINX_MSG_EXE, DOFLINX_TRIGGER_DLL, dofLinxTriggerFile, dofLinxTriggerState, parseDofLinxIni, setDofLinxGameSetting, type DofLinxGame } from './doflinx';
 import { t } from './i18n';
+import { PINBALLFX3_EXE_NAMES } from './pinballfx3-folder';
 
 /** Dernière publication, lue par l'API de GitHub. */
 export const DOFLINX_LATEST_URL = 'https://api.github.com/repos/DOFLinx/DOFLinx/releases/latest';
@@ -80,12 +81,40 @@ export function readDofLinxInstalled(dir: string): DofLinxInstalled | undefined 
 const BEGIN = '# >>> Cyber Pinball: this part is rewritten before each game. Put your own settings below it.';
 const END = '# <<< Cyber Pinball';
 
+/** Le DOFLinx.INI livré dans l'archive, gardé à côté du nôtre (doflinx-tool.ts) : DOFLinx ne le lit pas. */
+export const DOFLINX_SHIPPED_INI = `${DOFLINX_INI}.origine`;
+
+/**
+ * Les processus à surveiller : ceux que Cyber Pinball connaît, plus ceux de Pinball FX et de Midnight que ce
+ * DOFLinx nomme dans sa configuration livrée. Un jeu renommé (FX3 est devenu « Pinball FX Classic » en avril
+ * 2026) suit ainsi la mise à jour de DOFLinx.
+ */
+export function dofLinxProcesses(dir: string): { fx: string[]; linx: string[] } {
+  let shipped = new Map<string, string[]>();
+  try {
+    // lecture entière : configuration livrée avec DOFLinx, 3 Ko
+    shipped = parseDofLinxIni(fs.readFileSync(path.join(dir, 'config', DOFLINX_SHIPPED_INI), 'utf8'));
+  } catch {
+    // Pas de configuration livrée : nos noms suffisent.
+  }
+  const merge = (own: string[], key: string, wanted: RegExp) => {
+    const out = [...own];
+    for (const name of shipped.get(key) ?? []) if (wanted.test(name) && !out.some((o) => o.toLowerCase() === name.toLowerCase())) out.push(name);
+    return out;
+  };
+  return {
+    fx: merge(['PinballFX-Win64-Shipping', ...PINBALLFX3_EXE_NAMES.map((n) => n.replace(/\.exe$/i, ''))], 'PROCESSES', /^Pinball ?FX/i),
+    linx: merge(['PinballM-Win64-Shipping'], 'PROCESSES_LINX', /^Pinball ?(M|FX)/i),
+  };
+}
+
 /**
  * La partie de DOFLinx.INI que Cyber Pinball écrit. L'ordre compte : les couleurs avant ce qui les nomme,
  * les effets de Midnight (LINX) après PROCESSES. `globalConfig` : celui qui mène aux LED de la borne.
  */
 export function dofLinxIniBlock(dir: string, globalConfig: string | undefined): string {
   const folder = (name: string) => `${path.join(dir, name)}\\`;
+  const processes = dofLinxProcesses(dir);
   return [
     BEGIN,
     'DEBUG=0',
@@ -95,10 +124,10 @@ export function dofLinxIniBlock(dir: string, globalConfig: string | undefined): 
     `PATH_FX_B2S=${folder('B2S')}`,
     `PATH_FX3=${folder('FX3')}`,
     `PATH_FX3_B2S=${folder('B2S')}`,
-    'PROCESSES=PinballFX-Win64-Shipping,Pinball FX3',
+    `PROCESSES=${processes.fx.join(',')}`,
     `PATH_LINX=${folder('Linx')}`,
     `PATH_LINX_B2S=${folder('B2S')}`,
-    'PROCESSES_LINX=PinballM-Win64-Shipping',
+    `PROCESSES_LINX=${processes.linx.join(',')}`,
     END,
   ].join('\r\n');
 }
@@ -165,24 +194,29 @@ export function writeDofLinxConfig(dir: string, setup: DofSetup | undefined): st
 }
 
 // ---------------------------------------------------------------------------
-// DOFLinxTrigger.dll dans le dossier du jeu
+// Dans le dossier du jeu : DOFLinxTrigger.dll et le réglage DOFLinx du jeu
 // ---------------------------------------------------------------------------
 
 /**
- * Copie DOFLinxTrigger.dll à côté de l'exécutable du jeu : seul fichier que Cyber Pinball met dans le dossier
- * d'un jeu de Zen, et seulement quand le joueur appuie sur « Activer » (décision du 12/12/2026).
+ * Active DOFLinx pour un jeu : copie DOFLinxTrigger.dll à côté de son exécutable, et rallume son réglage DOFLinx
+ * s'il l'a écrit et qu'il est coupé. Seulement quand le joueur appuie sur « Activer » (décision du 12/12/2026).
  */
-export function addDofLinxTrigger(dir: string, game: DofLinxGame, gameDir: string): string {
+export function turnOnDofLinx(dir: string, game: DofLinxGame, gameDir: string): string {
   const target = dofLinxTriggerFile(game, gameDir);
   if (!target) throw new Error(t('Ce jeu n’a pas besoin de {dll}.', { dll: DOFLINX_TRIGGER_DLL }));
   if (!fs.existsSync(path.dirname(target))) throw new Error(t('Dossier du jeu introuvable : {dir}', { dir: path.dirname(target) }));
-  fs.copyFileSync(path.join(dir, DOFLINX_TRIGGER_DLL), target);
+  if (dofLinxTriggerState(dir, game, gameDir) !== 'same') fs.copyFileSync(path.join(dir, DOFLINX_TRIGGER_DLL), target);
+  setDofLinxGameSetting(game, gameDir, true);
   return target;
 }
 
-/** Retire DOFLinxTrigger.dll du jeu si c'est bien celle de ce DOFLinx ; toute autre reste. Dit si elle a été retirée. */
-export function removeDofLinxTrigger(dir: string, game: DofLinxGame, gameDir: string): boolean {
+/**
+ * Retire DOFLinxTrigger.dll du jeu si c'est bien celle de ce DOFLinx, et coupe alors son réglage DOFLinx (sa
+ * valeur d'origine) ; la DLL d'un autre DOFLinx reste, avec le réglage. Dit si elle a été retirée.
+ */
+export function turnOffDofLinx(dir: string, game: DofLinxGame, gameDir: string): boolean {
   if (dofLinxTriggerState(dir, game, gameDir) !== 'same') return false;
   fs.rmSync(dofLinxTriggerFile(game, gameDir)!);
+  setDofLinxGameSetting(game, gameDir, false);
   return true;
 }

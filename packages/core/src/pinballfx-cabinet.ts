@@ -123,12 +123,11 @@ export function pinballFxSettingsWithCabinet(text: string, layout: PinballFxCabi
 }
 
 /**
- * Écrit le mode borne dans Settings.ini avant la partie. Rend le fichier changé, ou undefined (rien à
- * changer, ou pas de fichier : le jeu le crée quand le joueur ouvre une fois « Cabinet Support » ; on
- * ne l'invente pas). Un fichier en UTF-16 (BOM FF FE) reste en UTF-16.
+ * Change un petit fichier de réglages du jeu (dossier Mods\Cabinet) sans en changer l'encodage : un fichier
+ * en UTF-16 (BOM FF FE) reste en UTF-16. `change` rend le nouveau texte, ou undefined : rien à changer. Rend le
+ * fichier changé, ou undefined (rien à changer, ou pas de fichier : le jeu le crée, on ne l'invente pas).
  */
-export function applyPinballFxCabinet(cabinetDir: string, layout: PinballFxCabinetLayout): string | undefined {
-  const file = path.join(cabinetDir, PINBALLFX_CABINET_SETTINGS);
+export function rewriteCabinetIni(file: string, change: (text: string) => string | undefined): string | undefined {
   let raw: Buffer;
   try {
     // lecture entière : réglages du mode borne écrits par le jeu, quelques centaines d'octets
@@ -139,11 +138,19 @@ export function applyPinballFxCabinet(cabinetDir: string, layout: PinballFxCabin
   const utf16 = raw.length >= 2 && raw[0] === 0xff && raw[1] === 0xfe;
   const utf8Bom = raw.length >= 3 && raw[0] === 0xef && raw[1] === 0xbb && raw[2] === 0xbf;
   const text = utf16 ? raw.subarray(2).toString('utf16le') : raw.subarray(utf8Bom ? 3 : 0).toString('utf8');
-  const next = pinballFxSettingsWithCabinet(text, layout);
+  const next = change(text);
   if (next === undefined) return undefined;
   const body = utf16 ? Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(next, 'utf16le')]) : Buffer.concat([utf8Bom ? Buffer.from([0xef, 0xbb, 0xbf]) : Buffer.alloc(0), Buffer.from(next, 'utf8')]);
   writeFileAtomic(file, body);
   return file;
+}
+
+/**
+ * Écrit le mode borne dans Settings.ini avant la partie. Rend le fichier changé, ou undefined (rien à
+ * changer, ou pas de fichier : le jeu le crée quand le joueur ouvre une fois « Cabinet Support »).
+ */
+export function applyPinballFxCabinet(cabinetDir: string, layout: PinballFxCabinetLayout): string | undefined {
+  return rewriteCabinetIni(path.join(cabinetDir, PINBALLFX_CABINET_SETTINGS), (text) => pinballFxSettingsWithCabinet(text, layout));
 }
 
 /** Valeur de forcedDisplayRotation pour une rotation horaire de l'image ; undefined : image droite, rien à forcer. */

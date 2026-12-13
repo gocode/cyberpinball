@@ -60,6 +60,11 @@ export interface PlayedScore {
   how: PlayedSource;
   /** Profil de la borne qui jouait (profiles.ts) ; absent : le principal. */
   profile?: string;
+  /**
+   * Partie à plusieurs attribuée (local-players.ts) : vrai, ce score est à `profile` ; faux, à
+   * personne (Invité). Absent : jamais attribué, seul le joueur 1 compte.
+   */
+  given?: boolean;
 }
 
 export interface ScoreJournal {
@@ -216,6 +221,7 @@ function parsePlayed(raw: unknown): PlayedScore | undefined {
     ...(small(r.of) ? { of: r.of as number } : {}),
     how: r.how as PlayedSource,
     ...(typeof r.profile === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(r.profile) ? { profile: r.profile } : {}),
+    ...(typeof r.given === 'boolean' ? { given: r.given } : {}),
   };
 }
 

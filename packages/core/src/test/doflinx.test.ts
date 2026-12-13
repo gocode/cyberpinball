@@ -6,7 +6,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { checkDofLinx, DOFLINX_TRIGGER_DLL, dofLinxProblemText, findDofLinxDir, parseDofLinxIni } from '../doflinx';
+import { checkDofLinx, DOFLINX_TRIGGER_DLL, dofLinxGameSetting, dofLinxProblemText, findDofLinxDir, parseDofLinxIni, setDofLinxGameSetting } from '../doflinx';
 
 function tempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'doflinx-'));
@@ -48,7 +48,6 @@ test('Pinball FX : PROCESSES et DOFLinxTrigger.dll vérifiés, rien n’est écr
     const before = listing(root);
     const check = checkDofLinx(dof, 'pinballfx', game);
     assert.deepEqual(check.problems, ['no-process', 'no-trigger']);
-    assert.equal(check.unchecked, false);
     assert.equal(check.msg, path.join(dof, 'DOFLinxMsg.exe'));
     assert.ok(dofLinxProblemText('no-process', check).includes('PinballFX-Win64-Shipping'));
     assert.ok(dofLinxProblemText('no-process', check).includes('PROCESSES='));
@@ -65,7 +64,7 @@ test('Pinball FX : PROCESSES et DOFLinxTrigger.dll vérifiés, rien n’est écr
   }
 });
 
-test('Midnight : PROCESSES_LINX, pas PROCESSES ; FX3 : rien de vérifié ; sans ini : dit', () => {
+test('Midnight : PROCESSES_LINX, pas PROCESSES ; sans ini : dit', () => {
   const root = tempDir();
   try {
     const dof = fakeDofLinx(path.join(root, 'DOFLinx'), 'PROCESSES=PinballM-Win64-Shipping\n', false);
@@ -76,11 +75,55 @@ test('Midnight : PROCESSES_LINX, pas PROCESSES ; FX3 : rien de vérifié ; sans 
     assert.equal(midnight.msg, undefined);
     fs.writeFileSync(path.join(dof, 'DOFLinx.INI'), 'PROCESSES=Pinball FX2\nPROCESSES_LINX=PinballM-Win64-Shipping\n');
     assert.deepEqual(checkDofLinx(dof, 'pinballfxmidnight', game).problems, []);
-    const fx3 = checkDofLinx(dof, 'pinballfx3', path.join(root, 'FX3'));
-    assert.equal(fx3.unchecked, true);
-    assert.deepEqual(fx3.problems, []);
     fs.rmSync(path.join(dof, 'DOFLinx.INI'));
     assert.deepEqual(checkDofLinx(dof, 'pinballfxmidnight', game).problems, ['no-ini']);
+  } finally {
+    fs.rmSync(root, { recursive: true });
+  }
+});
+
+test('FX3 : le processus attendu est celui de l’exécutable installé, ancien ou nouveau nom', () => {
+  const root = tempDir();
+  try {
+    const dof = fakeDofLinx(path.join(root, 'DOFLinx'), 'PROCESSES=Pinball FX3\n');
+    const game = path.join(root, 'Pinball FX Classic');
+    assert.deepEqual(checkDofLinx(dof, 'pinballfx3', game).problems, [], 'jeu introuvable : rien à en dire');
+    fs.mkdirSync(game);
+    fs.writeFileSync(path.join(game, 'Pinball FX Classic.exe'), '');
+    const renamed = checkDofLinx(dof, 'pinballfx3', game);
+    assert.deepEqual(renamed.problems, ['no-process']);
+    assert.match(dofLinxProblemText('no-process', renamed), /Pinball FX Classic.*PROCESSES=/);
+    fs.renameSync(path.join(game, 'Pinball FX Classic.exe'), path.join(game, 'Pinball FX3.exe'));
+    assert.deepEqual(checkDofLinx(dof, 'pinballfx3', game).problems, []);
+  } finally {
+    fs.rmSync(root, { recursive: true });
+  }
+});
+
+test('Réglage DOFLinx du jeu : coupé, il est dit ; rallumé dans son fichier, le reste et l’encodage gardés ; jamais créé', () => {
+  const root = tempDir();
+  try {
+    const dof = fakeDofLinx(path.join(root, 'DOFLinx'), 'PROCESSES=PinballFX-Win64-Shipping\n');
+    const game = fakeZenGame(path.join(root, 'Pinball FX'), 'PinballFX', true);
+    const file = path.join(game, 'PinballFX', 'Mods', 'Cabinet', 'DOFLinxSettings.ini');
+    assert.equal(dofLinxGameSetting('pinballfx', game), undefined);
+    assert.equal(setDofLinxGameSetting('pinballfx', game, true), false);
+    assert.ok(!fs.existsSync(file), 'le jeu crée ce fichier, pas nous');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    // Le fichier relevé sur une borne, octet pour octet.
+    fs.writeFileSync(file, '[DOFLinx]\r\nIsEnabled=False\r\n\r\n');
+    assert.deepEqual(checkDofLinx(dof, 'pinballfx', game).problems, ['game-off']);
+    assert.equal(setDofLinxGameSetting('pinballfx', game, true), true);
+    assert.equal(fs.readFileSync(file, 'utf8'), '[DOFLinx]\r\nIsEnabled=True\r\n\r\n');
+    assert.equal(dofLinxGameSetting('pinballfx', game), 'on');
+    assert.deepEqual(checkDofLinx(dof, 'pinballfx', game).problems, []);
+    assert.equal(setDofLinxGameSetting('pinballfx', game, true), false, 'déjà allumé : rien de réécrit');
+    fs.writeFileSync(file, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('[DOFLinx]\r\nIsEnabled=False\r\n', 'utf16le')]));
+    assert.equal(setDofLinxGameSetting('pinballfx', game, true), true);
+    const raw = fs.readFileSync(file);
+    assert.deepEqual([...raw.subarray(0, 2)], [0xff, 0xfe]);
+    assert.equal(raw.subarray(2).toString('utf16le'), '[DOFLinx]\r\nIsEnabled=True\r\n');
+    assert.equal(dofLinxGameSetting('pinballfx3', game), undefined);
   } finally {
     fs.rmSync(root, { recursive: true });
   }

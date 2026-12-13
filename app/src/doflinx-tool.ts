@@ -11,15 +11,16 @@ import {
   DOFLINX_INI,
   DOFLINX_LATEST_URL,
   DOFLINX_NEEDED,
+  DOFLINX_SHIPPED_INI,
   DOFLINX_STATE_FILE,
   fetchResumable,
   parseDofLinxRelease,
   readDofLinxInstalled,
-  removeDofLinxTrigger,
   renameWithRetry,
   ResumableError,
   t,
   tLater,
+  turnOffDofLinx,
   writeDofLinxConfig,
   writeFileAtomic,
   type DofLinxGame,
@@ -171,9 +172,9 @@ export function createDofLinxTool(opts: DofLinxToolOptions) {
       const missing = DOFLINX_NEEDED.find((f) => !fs.existsSync(path.join(staging, f)));
       if (missing) throw new Error(t('{file} absent de l’archive de DOFLinx', { file: missing }));
       if (opts.running()) throw new Error(t('DOFLinx est lancé : ferme-le, puis recommence.'));
-      // La configuration livrée vise C:\DOFLinx : gardée à côté, jamais lue.
+      // La configuration livrée vise C:\DOFLinx : gardée à côté, lue seulement pour les noms des jeux (dofLinxProcesses).
       const shipped = path.join(staging, 'config', DOFLINX_INI);
-      if (fs.existsSync(shipped)) renameWithRetry(shipped, `${shipped}.origine`);
+      if (fs.existsSync(shipped)) renameWithRetry(shipped, path.join(staging, 'config', DOFLINX_SHIPPED_INI));
       if (before) keepExtras(folder, staging);
       const state: DofLinxInstalled = { version: release.version, asset: release.asset, sha256: actual, installed: new Date().toISOString() };
       // registre-donnees : ignoré — dans tools\DOFLinx, le dossier du programme, pas dans celui des données
@@ -199,7 +200,7 @@ export function createDofLinxTool(opts: DofLinxToolOptions) {
   function uninstall(games: { game: DofLinxGame; dir: string }[]): void {
     if (!installed()) return;
     if (opts.running()) throw new Error(t('DOFLinx est lancé : ferme-le, puis recommence.'));
-    for (const g of games) removeDofLinxTrigger(dir()!, g.game, g.dir);
+    for (const g of games) turnOffDofLinx(dir()!, g.game, g.dir);
     fs.rmSync(dir()!, { recursive: true, force: true });
   }
 

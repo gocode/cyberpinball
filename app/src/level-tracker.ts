@@ -47,6 +47,9 @@ import {
   type BadgeFacts,
   type Celebration,
   type GameFacts,
+  type GameGrant,
+  grantOf,
+  revokeGame,
   type HistoryGame,
   type LevelState,
   type LevelView,
@@ -92,6 +95,8 @@ export interface LevelTracker {
   /** Une partie finie : ce qu'elle a rapporté (l'écran de retour, game-return.ts) ; undefined : rien ne compte (invité, essai). */
   gameEnded(f: GameFacts): GameReport | undefined;
   liveFinished(entry: HistoryGame): void;
+  /** La partie n'était pas la mienne (partie à plusieurs corrigée) : ses XP repris, les badges restent. */
+  takeBackGame(grant: GameGrant): void;
   /** Un défi gagné (challenge-service.ts) : ses XP, une fois ; rend les XP versés (0 : plafond, invité, essai). */
   challengeWon(table: string): number;
   /** J'ai écrit dans un salon ou un groupe. */
@@ -117,6 +122,8 @@ export interface GameReport {
   /** Mon meilleur score relevé sur cette table avant la partie (levels.ts, bests), et celui de la partie. */
   previousBest?: number;
   best?: number;
+  /** Ce qui a été ajouté au niveau, de quoi le reprendre (local-players.ts). */
+  grant?: GameGrant;
 }
 
 /** Combien de temps « +85 XP » reste sur la carte du joueur. */
@@ -343,14 +350,24 @@ export function createLevelTracker(host: LevelTrackerHost): LevelTracker {
       if (frozen || !host.active()) return undefined;
       const previous = state.bests[tableKey(f.table)];
       const from = state.xp;
+      const before = state;
       const r = gameGains(state, f);
+      const grant = grantOf(before, r.state, r.gains, f);
       const done = r.state.lastPlay !== state.lastPlay;
       apply(r.state, r.gains, `partie sur ${f.table.title}${r.capped ? ', plafond du jour atteint' : ''}`); // i18n-ignore : journal
       // Une partie menée au bout : l'invitation déclarée compte (invitations.ts) ; rien si c'est déjà fait.
       if (done) host.net.confirmInvitation();
       noteRankings();
       const best = Math.max(0, ...(f.scores ?? []));
-      return { gains: r.gains, from, to: from + r.gains.reduce((a, g) => a + g.xp, 0), ...(previous ? { previousBest: previous } : {}), ...(best > 0 ? { best } : {}) };
+      return { gains: r.gains, grant, from, to: from + r.gains.reduce((a, g) => a + g.xp, 0), ...(previous ? { previousBest: previous } : {}), ...(best > 0 ? { best } : {}) };
+    },
+    takeBackGame(grant) {
+      if (frozen) return;
+      state = revokeGame(state, grant);
+      gain = undefined;
+      publishLevel();
+      save();
+      host.changed();
     },
     liveFinished(entry) {
       if (frozen || !host.active()) return;

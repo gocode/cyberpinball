@@ -96,13 +96,13 @@ export interface FamilyScore {
 
 /**
  * Pour une table, le meilleur score de chaque profil de la borne. Un score sans profil est au
- * principal ; les joueurs 2 à 4 d'une partie ne sont encore à personne.
+ * principal ; les joueurs 2 à 4 d'une partie ne comptent qu'une fois attribués (local-players.ts).
  */
 export function familyScores(dataDir: string, table: string, period: ScorePeriod = 'all', now = new Date(), profiles: readonly PlayerProfile[] = loadPlayerProfiles(dataDir)): FamilyScore[] {
   const best = new Map<string, PlayedScore>();
   for (const { id } of profiles) {
     for (const played of loadScoreJournal(scoreJournalFile(profileDir(dataDir, id)), now).journal.tables[table] ?? []) {
-      if ((played.player ?? 1) !== 1 || !inPeriod(played.at, period, now)) continue;
+      if (!(played.given ?? (played.player ?? 1) === 1) || !inPeriod(played.at, period, now)) continue;
       const owner = played.profile ?? MAIN_PROFILE_ID;
       if (played.score > (best.get(owner)?.score ?? 0)) best.set(owner, played);
     }

@@ -24,6 +24,7 @@ const INFORMATION = new Set([
   '.lib-jukebox .kind-jb-wait .lib-row',
   '.lib-jukebox .kind-jb-link .lib-row',
   '.lib-countdown .kind-countdown .lib-row',
+  '.lib-local-players .kind-local-results .lib-row',
 ]);
 
 test('feuille de style : une section qui habille ses lignes habille aussi la ligne choisie', () => {

@@ -25,6 +25,8 @@ import { fakeMenuTarget } from './doublures';
  * une partie), jamais pendant l'initialisation.
  */
 const REVIEWED = new Set([
+  // Jouer à plusieurs (13/12/2026) : lu au choix de la ligne sur la fiche, un geste après l'initialisation.
+  'localPlayersMenu',
   // Boutons de Diapason (12/12/2026) : lu à l'appui d'un bouton de volume ou de mode nuit, que seul startFrontend écoute, après l'initialisation.
   'gamesMenu',
   // Profils locaux (08/12/2026) : lu au « Retour » du contrôle parental, un geste après l'initialisation.

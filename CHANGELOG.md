@@ -15,6 +15,15 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.82 · 2026-12-13
+
+- Jouer à plusieurs sur la même borne : sur la fiche d'une table VPX, « Jouer à plusieurs » réunit deux à quatre profils ou invités ; chaque score et son XP vont au bon profil.
+- Après une partie à plusieurs, « Qui a joué ? » demande à qui va chaque score s'ils n'ont pas été choisis, et le bilan permet de corriger les joueurs ou de prendre sa revanche.
+- Les toys et les LED remarchent sur les tables sans ROM quand le score s'affiche sur l'écran du DMD : depuis l'essai 63, Cyber Pinball ne recevait plus les effets DOF de ces tables, et plus rien ne bougeait ni ne s'allumait en dehors des boutons.
+- DOFLinx avec **Pinball FX3** : le jeu est maintenant suivi aussi sous son nouveau nom, "Pinball FX Classic" ; sans cela, aucune LED ne s'allumait. Rien à refaire : la configuration se corrige à la prochaine partie.
+- DOFLinx avec **Pinball FX** : quand DOFLinx est coupé dans les réglages du jeu, l'écran "DOFLinx" le dit, et "Activer pour Pinball FX" le rallume. Plus besoin de passer par les réglages du jeu.
+- DOFLinx n'est plus lancé pour un jeu que tu n'as pas activé sur son écran.
+
 ### 0.2.7-essai.81 · 2026-12-13
 
 - Le backglass affiche de nouveau les scores des tables sans ROM (Aztec et la plupart des tables électromécaniques) : il gardait ses rouleaux à zéro. Les afficheurs à segments de ces tables s'allument aussi.

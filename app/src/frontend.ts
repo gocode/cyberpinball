@@ -446,6 +446,7 @@ import { noteCrashOutcome } from './feedback-menu';
 import { onAppCrash } from './uncaught';
 import { createMenuDmd } from './menu-dmd';
 import { cachedScript } from './vbs';
+import { vpxEnvironment } from './vpx-env';
 import { registeredUnspike, spikeFactsOf, spikeRefusal } from './unspike';
 import { placeSpikeScreen } from './unspike-screen';
 import { emulatorsFolder } from './emulateurs';
@@ -617,6 +618,8 @@ import { closeHeadsetViews, isHeadsetView, openHeadsetViews, sendToHeadsetViews,
 import { createLiveScoresMenu } from './live-scores-menu';
 import { createLiveGames, type LiveProgress, type LiveStartGate } from './live-game';
 import { createLevelTracker, type GameReport } from './level-tracker';
+import { createLocalPlayers } from './local-players';
+import { createLocalPlayersMenu } from './local-players-menu';
 import { createLevelMenu } from './level-menu';
 import { createSocialNet } from './social-net';
 import { createPlayerNetwork, type PlayerNetwork } from './player-network';
@@ -2313,6 +2316,7 @@ const library = createLibrary({
   romVolume: (table) => romVolumes.view(table),
   playWithFriend: (table, back) => friendsMenu.live.sheetAction(table, back),
   localPlay: () => localPlay(),
+  playTogether: (table, back, launch) => localPlayersMenu.action(table, back, launch),
   ...(socialNetMode(process.env) === 'off' ? {} : { instantGame: (table: TableEntry, back: () => void) => instantMenu.sheetAction(table, back) }),
   // La fiche côté joueurs (table-social.ts) : « Sur cette table », l'objectif, « Jouer ensemble… » ; fermée en invité et en jeu local.
   ...(socialNetMode(process.env) === 'off' ? {} : { tableSocial: (table: TableEntry, back: () => void) => (socialClosed() ? undefined : tableSocial.sheet(table, back)) }),
@@ -4564,6 +4568,34 @@ const liveGames = player.service('live-games', () => createLiveGames({
 // Niveau du joueur (level-tracker.ts, décidé le 17/11/2026) : XP des parties, des parties en ligne,
 // du salon et des amis ; badges ; classements de la semaine ; le moment montré au retour d'une partie.
 // Rien ne compte en mode invité ni pendant un essai sans opérateur.
+// Jouer à plusieurs sur la borne (local-players.ts) : chaque score et son XP au profil de son joueur.
+// Hors écran seulement : les scores de la partie simulée (démonstration « Jouer à plusieurs »).
+const SIMULATED_SCORES = OFFSCREEN ? process.env.CYBERPINBALL_PARTIE_SIMULEE_SCORES?.split(',').map(Number) : undefined;
+// registre-donnees : ignoré — écrit chez chaque joueur choisi depuis la borne ; ne garde que le choix en attente.
+const localPlayers = player.service('local-players', () => createLocalPlayers({
+  dataDir: loc.dataDir,
+  current: () => player.profile().id,
+  reloadScores: () => tableScores.reload(),
+  level: { gameEnded: (f) => levelTracker.gameEnded(f), takeBackGame: (grant) => levelTracker.takeBackGame(grant) },
+  levelsOpen: () => !levelsShut() && (!process.env.CYBERPINBALL_AUTOPILOT || Boolean(SIMULATED_SCORES)),
+  log: (line) => console.log(line),
+}));
+// registre-donnees : ignoré — lit tous les profils depuis la borne, jamais un fichier du seul joueur actif.
+const localPlayersMenu = player.service('local-players-menu', () => createLocalPlayersMenu({
+  players: localPlayers,
+  dataDir: loc.dataDir,
+  library: { openCustom: (build, at, table) => library.openCustom(build, at, table), leave: () => library.leave() },
+  current: () => player.profile().id,
+  available: () => player.enabled && !guest.active,
+  groups: () => protectedGroupInventory(),
+  keys: () => navigationKeys({ buttons }),
+  perPlayer: (table) => Boolean(SIMULATED_SCORES) || (table.emulator === 'vpx' && tableScores.board(table, 'all').everyGame),
+  play: (table) => {
+    library.leave();
+    void play(table);
+  },
+  openScores: (table, back) => library.openScores(table, 'cabinet', 'all', back),
+}));
 const levelTracker = player.service('level', () => createLevelTracker({
   dataDir: player.dir(),
   net: socialNet,
@@ -4571,7 +4603,7 @@ const levelTracker = player.service('level', () => createLevelTracker({
   history: () => liveGames.history(),
   groups: () => ({ count: groupService.groups().length, wins: 0 }),
   contributions: () => feedbackService.contributions(),
-  active: () => !levelsShut() && !process.env.CYBERPINBALL_AUTOPILOT,
+  active: () => !levelsShut() && (!process.env.CYBERPINBALL_AUTOPILOT || Boolean(SIMULATED_SCORES)),
   changed: () => socialChanged(),
   log: (line) => console.log(line),
   // Seul le principal part avec les parties passées de la borne ; un profil ajouté, au niveau 1.
@@ -7336,6 +7368,7 @@ let playingSince = 0;
 let liveManual = false;
 /** Hors écran : la partie simulée joue une table sans relevé (CYBERPINBALL_PARTIE_SIMULEE_SANS_RELEVE, démonstration « sans-releve »). */
 const SIMULATED_MANUAL = OFFSCREEN && !!process.env.CYBERPINBALL_PARTIE_SIMULEE_SANS_RELEVE;
+/** Hors écran : les scores de chaque joueur d'une partie simulée à plusieurs (« 1245000,980500 », démonstration « a-plusieurs »). */
 
 /**
  * Partie d'une table d'un jeu de Zen (Pinball FX, Pinball FX3). Chargement, cinéma, écrans et retour
@@ -8021,6 +8054,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   let recordsBefore = readTableRecords(table);
   // La mémoire des ROM au départ : au retour, les scores de la partie s'y lisent (tableau des scores).
   const scoresBefore = mode === 'display' ? undefined : tableScores.snapshot(table);
+  // « Jouer à plusieurs » (local-players-menu.ts) : les joueurs choisis pour cette partie.
+  const localSeats = mode === 'display' || hooks.double || (autoStopAfterMs && !SIMULATED_SCORES) ? undefined : localPlayers.take(table.id);
   const loadingMs = Number(process.env.CYBERPINBALL_LOADING_MS ?? 2500);
   await delay(Math.min(400, loadingMs));
   const captured = Date.now();
@@ -8407,7 +8442,6 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
           broadcast();
         }, 1000)
       : undefined;
-  const dofTapEnv = ledTap ? { env: ledTap.env } : {};
   // vpinball.log dit si PinMAME a vraiment démarré : une table crue à ROM qui ne le lance pas passe aux effets
   // sans ROM, une table crue sans ROM qui le lance rend le port à DOF ; le constat est gardé pour la table.
   const pinmameLogFrom = ledTap ? vpxLogSize(vpxLog) : 0;
@@ -8436,9 +8470,9 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
         },
       })
     : undefined;
-  // Variables de VPX : celles de la salle (casque), du score et du PuP-Pack (dmd-score.ts), sans que l'une écrase l'autre.
-  const gameEnv = { ...roomEnv, ...dmdScoreEnv };
-  const vpxEnv = { ...(roomEnv || Object.keys(dmdScoreEnv).length ? { env: gameEnv } : {}), ...(vrGame?.tableIni ? { tableIni: vrGame.tableIni.file } : anaglyphGame ? { tableIni: anaglyphGame.file } : {}) };
+  // Variables de VPX : la salle (casque), le score et le PuP-Pack (dmd-score.ts), l'écoute des évènements (ledTap), sans que l'une écrase l'autre (vpx-env.ts).
+  const gameEnv = vpxEnvironment(roomEnv, dmdScoreEnv, ledTap?.env);
+  const vpxEnv = { ...(gameEnv ? { env: gameEnv } : {}), ...(vrGame?.tableIni ? { tableIni: vrGame.tableIni.file } : anaglyphGame ? { tableIni: anaglyphGame.file } : {}) };
   const classicTableIni = otherVpx && simulated === undefined ? prepareClassicPov(install.version, played.file, loc.dataDir) : undefined;
   // Partie seul : le score relevé pendant toute la session, par l'inspector de VPX (solo-score-watch.ts) ; table jamais copiée ni modifiée.
   let soloSetup: SoloInspectorSetup | undefined;
@@ -8503,7 +8537,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   const game =
     simulated !== undefined
       ? simulateVpx({ onPlaying, onForeground, onWindows, ...(simulatedLoadMs ? { loadMs: simulatedLoadMs } : {}), ...(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE ? { crashCode: Number(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE) } : {}) })
-      : launchVpx({ exe: install.exe, ini: otherVpx ? undefined : (vrGame?.ini ?? double?.ini ?? recordIni?.ini ?? activeVpxIni(loc)), table: played.file, display: displayMode, version: install.version, tableIni: classicTableIni, ...dofTapEnv, vpxPrefDir: vpxPrefDir(install.version), ...vpxEnv, onVr, onPlaying, onForeground, onWindows });
+      : launchVpx({ exe: install.exe, ini: otherVpx ? undefined : (vrGame?.ini ?? double?.ini ?? recordIni?.ini ?? activeVpxIni(loc)), table: played.file, display: displayMode, version: install.version, tableIni: classicTableIni, vpxPrefDir: vpxPrefDir(install.version), ...vpxEnv, onVr, onPlaying, onForeground, onWindows });
   if (soloSetup && soloPlan && soloPort) soloWatch = watchSoloScores({ port: soloPort, plan: soloPlan.plan, log: (line) => console.log(line), onGame: (g, finished) => {
         console.log(`Relevé en direct (${table.id}) : partie ${finished ? 'finie' : 'quittée en cours'}, ${g.scores.join(' / ')} points, bille ${g.ball}.`); // i18n-ignore : journal
         if (finished) endCardAfterGame(table, g.scores, configuration?.buttons, () => game.stop());
@@ -8628,7 +8662,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     if (closed.length) console.log(`Partie (${table.id}) avec ${otherVpxLabel(otherVpx!)} : PinUP Player lancé par la table fermé (${closed.join(', ')}).`); // i18n-ignore : journal
   }
   // VPX parti : le dernier score connu est gardé ; le VPinballX.ini et memmaps reviennent comme avant.
-  const trackedGames = soloWatch?.stop();
+  const trackedGames = soloWatch?.stop() ?? (SIMULATED_SCORES && [{ startedAt: 0, endedAt: 1, scores: SIMULATED_SCORES, ball: 3, players: SIMULATED_SCORES.length, finished: true }]);
   soloSetup?.restore();
   // La mémoire des ROM du VPX de Cyber Pinball revient avant que les scores ne soient relus.
   if (trialStore) recoverTrialMemory(loc.dataDir, (line) => console.log(line));
@@ -8773,15 +8807,21 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
       if (returnShown && report) void showGameReturn(table, report, startedAt);
       else gameReturn.release();
     };
+    // À plusieurs sur la borne : on ne publie sous la clé du profil en cours ni un score ni un record,
+    // qui peuvent être ceux d'un autre.
+    const counted = Math.max(0, ...(trackedGames ?? []).map((g) => Math.max(g.players ?? 0, g.scores.filter((v) => v > 0).length)));
+    const several = Boolean(localSeats) || counted > 1;
     // Les scores de la partie, datés, au tableau des scores de la table ; sans retarder le retour au menu.
-    if (!autoStopAfterMs && scoresBefore) {
+    if ((!autoStopAfterMs || SIMULATED_SCORES) && scoresBefore) {
       tableScores
         .finish(table, scoresBefore, double ? { live: { ...(live?.score ? { score: live.score } : {}) } } : { recordsBefore, recordsAfter, ...(trackedGames?.length ? { tracked: trackedGames } : {}) })
         .then(async (kept) => {
           if (kept.length) broadcast();
-          await publishScores(table, kept, Boolean(double && live?.multi));
-          await noteChallengeScores(table, kept, Boolean(double && live?.multi));
-          levelAfterGame(kept.filter((p) => !p.of).map((p) => p.score));
+          await publishScores(table, kept, several || Boolean(double && live?.multi));
+          await noteChallengeScores(table, kept, several || Boolean(double && live?.multi));
+          // Le bilan ou « Qui a joué ? » : l'XP de chacun s'y donne, à la place du retour de partie.
+          if (!double && state.phase === 'menu' && localPlayersMenu.gameOver(table, kept, counted || undefined, levelFacts, localSeats)) gameReturn.release();
+          else levelAfterGame(kept.filter((p) => !p.of).map((p) => p.score));
           challengeFromEndCard(table);
         })
         .catch((error: Error) => {
@@ -8798,7 +8838,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
       try {
         const seen = presenceTable(table);
         // Pas pour une partie entre amis : son tableau est celui du groupe, posé dans le double, pas celui de la table.
-        if (!double) for (const s of [...entered].sort((a, b) => a.rank - b.rank)) socialNet.publish({ kind: 'record', table: seen, score: s.score, rank: s.rank, ...(s.initials ? { initials: s.initials } : {}) });
+        if (!double && !several) for (const s of [...entered].sort((a, b) => a.rank - b.rank)) socialNet.publish({ kind: 'record', table: seen, score: s.score, rank: s.rank, ...(s.initials ? { initials: s.initials } : {}) });
         if (result.seconds >= 60) socialNet.publish({ kind: 'played', table: seen, seconds: Math.round(result.seconds) });
       } catch (error) {
         console.log(`Partie (${table.id}) : nouvelles pour les amis pas envoyées (${(error as Error).message}) ; la partie compte quand même.`); // i18n-ignore : journal

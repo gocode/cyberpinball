@@ -50,7 +50,7 @@ function isDir(p: string): boolean {
 }
 
 /** Exécutable du jeu dans ce dossier, s'il y est. */
-function exeIn(dir: string): string | undefined {
+export function pinballFx3ExeIn(dir: string): string | undefined {
   for (const name of PINBALLFX3_EXE_NAMES) {
     const exe = path.join(dir, name);
     try {
@@ -69,12 +69,12 @@ function exeIn(dir: string): string | undefined {
  */
 function gameDirOf(chosen: string, lookInside = true): string | undefined {
   const at = path.resolve(chosen);
-  if (isExeName(path.basename(at))) return exeIn(path.dirname(at)) ? path.dirname(at) : undefined;
-  if (exeIn(at)) return at;
+  if (isExeName(path.basename(at))) return pinballFx3ExeIn(path.dirname(at)) ? path.dirname(at) : undefined;
+  if (pinballFx3ExeIn(at)) return at;
   const base = path.basename(at).toLowerCase();
   const parent = path.dirname(at);
-  if (base === 'data' && exeIn(parent)) return parent;
-  if (base === 'steam' && path.basename(parent).toLowerCase() === 'data' && exeIn(path.dirname(parent))) return path.dirname(parent);
+  if (base === 'data' && pinballFx3ExeIn(parent)) return parent;
+  if (base === 'steam' && path.basename(parent).toLowerCase() === 'data' && pinballFx3ExeIn(path.dirname(parent))) return path.dirname(parent);
   if (!lookInside) return undefined;
   let children: string[];
   try {
@@ -82,7 +82,7 @@ function gameDirOf(chosen: string, lookInside = true): string | undefined {
   } catch {
     return undefined;
   }
-  const found = children.filter((c) => exeIn(c));
+  const found = children.filter((c) => pinballFx3ExeIn(c));
   return found.length === 1 ? found[0] : undefined;
 }
 
@@ -94,7 +94,7 @@ export function checkPinballFx3Folder(chosen: string, opts: { lookInside?: boole
   const dir = path.resolve(chosen);
   if (!fs.existsSync(dir)) return { ok: false, problem: 'absent', dir };
   const gameDir = gameDirOf(dir, opts.lookInside ?? true);
-  const exe = gameDir ? exeIn(gameDir) : undefined;
+  const exe = gameDir ? pinballFx3ExeIn(gameDir) : undefined;
   if (!gameDir || !exe) return { ok: false, problem: 'no-exe', dir };
   const tablesDir = path.join(gameDir, 'data', 'steam');
   if (!isDir(tablesDir) || pinballFx3InstalledTables({ tablesDir }).length === 0) return { ok: false, problem: 'no-tables', dir: gameDir };

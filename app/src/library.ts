@@ -3200,6 +3200,11 @@ export function createLibrary(host: LibraryHost) {
         },
         runFromPhone: () => launch(),
       },
+      // Jouer à plusieurs sur la même borne, chacun avec son profil (local-players-menu.ts).
+      ...((): SheetAction[] => {
+        const together = host.playTogether?.(table, () => openSheet(table), () => launch());
+        return together ? [notFx(together as SheetAction, t('Jouer à plusieurs : tables VPX seulement'))] : [];
+      })(),
       // Table gérée par UnSpike : la copie qui fait tourner le programme de la machine avec UnSpike (unspike-menu.ts).
       ...((): SheetAction[] => {
         const target = guest || table.emulator !== 'vpx' ? undefined : spikeOriginal(kept('script', () => cachedScript(table.file, host.dataDir))?.spikeMaps);
