@@ -416,6 +416,18 @@ if (!privateRepo) {
   console.log(`Sources : ${sources}`);
 }
 
+// Copies de secours des archives de VPX, et contrôle de toutes les adresses de téléchargement : une version retirée par
+// ses auteurs ne doit plus empêcher d'installer VPX (miroir-composants.mjs).
+if (!privateRepo) {
+  step('Adresses de téléchargement et copies de secours');
+  const { checkDownloads, ensureComponentMirrors } = await import('./miroir-composants.mjs');
+  const sent = await ensureComponentMirrors({ repository, token }).catch((error) => fail(`copies de secours : ${error.message}`));
+  if (sent.length) console.log(`Copies déposées : ${sent.join(', ')}`);
+  const { gone, blocking } = await checkDownloads();
+  for (const line of gone) console.log(`Adresse morte : ${line}`);
+  if (blocking.length) fail(`plus aucune adresse de téléchargement pour ${blocking.join(', ')}`);
+}
+
 // Description et sujets du dépôt, d'après package.json (lu avant de rendre le dossier principal).
 // Sans la permission « Administration », la release est faite quand même : seul ce point reste à
 // refaire (npm run decrire).

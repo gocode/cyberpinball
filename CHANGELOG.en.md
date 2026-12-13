@@ -13,6 +13,8 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.6
 
+- VPX installation repaired (0.2.6.1): the authors of VPX removed version 10.8.1-5436 from their page, and the installation stopped on "Download failed (HTTP 404)". Cyber Pinball now takes it from its own unchanged, verified copy when the official address no longer answers. Thanks to the player who reported it (issue 26).
+
 ### 0.2.6-essai.76 · 2026-12-07
 
 - Feedback and ideas: each idea now has a reply thread. The team and players write one after the other; "Reply" on the idea's page publishes your message right away, visible to everyone.

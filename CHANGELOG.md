@@ -15,6 +15,8 @@ Pinball, « Journal des versions »).
 
 ## 0.2.6
 
+- Installation de VPX réparée (0.2.6.1) : les auteurs de VPX ont retiré de leur page la version 10.8.1-5436, et l'installation s'arrêtait sur "Téléchargement impossible (HTTP 404)". Cyber Pinball la prend maintenant dans sa propre copie, inchangée et vérifiée, quand l'adresse officielle ne répond plus. Merci au joueur qui l'a signalé (issue 26).
+
 ### 0.2.6-essai.76 · 2026-12-07
 
 - Retours et propositions : sous chaque proposition, un fil de réponses. L'équipe et les joueurs y écrivent à la suite ; "Répondre" sur la fiche publie ton message tout de suite, visible de tous.
