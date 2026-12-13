@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.94 · 2026-12-13
+
+- PuP-Pack video animations shown both on the backglass and on the playfield (Back to the Future) no longer jump backwards: VPX only refreshed one of the two copies of the image, and the other one kept replaying old frames in a loop.
+
 ### 0.2.7-essai.93 · 2026-12-13
 
 - Smoothness: opening the rankings (world, country, friends) no longer freezes the app. On a big library (1,369 tables, 3,470 scores taken from a real cabinet), the computation went from over 20 seconds in total to a fraction of a second, and the multi-second freezes of the wheel and the menu are gone.

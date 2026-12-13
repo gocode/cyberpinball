@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.94 · 2026-12-13
+
+- Les animations vidéo d'un PuP-Pack affichées à la fois sur le backglass et sur le plateau (Back to the Future) ne reviennent plus en arrière : VPX ne mettait à jour qu'une des deux copies de l'image, l'autre rejouait d'anciennes images en boucle.
+
 ### 0.2.7-essai.93 · 2026-12-13
 
 - Fluidité : l'ouverture des classements (monde, pays, amis) ne fige plus l'appli. Sur une grosse bibliothèque (1 369 tables, 3 470 scores relevés sur une vraie borne), le calcul passait de plus de 20 secondes cumulées à une fraction de seconde, et les arrêts de plusieurs secondes de la roue et du menu disparaissent.

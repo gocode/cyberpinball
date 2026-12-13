@@ -582,6 +582,41 @@ test('série 25 : B2SSetScore donne le score entier d’un afficheur, rouleaux o
     assert.ok(fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', doc), 'utf8').includes('24-b2s-scores-sans-rom.patch'), doc + ' décrit le correctif');
 });
 
+test('série 26 : un écran PuP dessiné plusieurs fois dans une image de VPX garde la même image de la vidéo', () => {
+  // 13/12/2026 : un flasher qui recopie un écran du pack (PUPSCREEN<n>, série 24) le dessinait une seconde fois par
+  // image ; ce second dessin montrait l'image de trois crans en arrière (70 % des changements d'image reculaient).
+  const diff = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs', '25-pup-ecran-dessine-plusieurs-fois.patch'), 'utf8');
+  assert.doesNotMatch(diff, /\r/, 'fins de ligne LF, comme les sources');
+  assert.match(diff, /Cyber Pinball, \d{4}-\d{2}-\d{2} \(patched Cyber Pinball 26\)/);
+  assert.deepEqual([...diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]),
+    ['plugins/pup/PUPManager.cpp', 'plugins/pup/PUPManager.h', 'plugins/pup/PUPMediaPlayer.cpp', 'plugins/pup/PUPMediaPlayer.h']);
+  const added = diff.split('\n').filter((l) => /^\+(?!\+\+)/.test(l)).map((l) => l.slice(1)).join('\n');
+  // Le compteur d'images vient de VPX, et le lecteur s'en sert pour ne choisir qu'une image par rendu.
+  for (const line of ['VPXPI_EVT_ON_PREPARE_FRAME', 'OnVpxFrame()', 'static std::atomic<uint32_t> m_vpxFrame', 'm_renderedVpxFrame']) assert.ok(added.includes(line), line);
+  for (const doc of ['LISEZMOI.md', 'README.md'])
+    assert.ok(fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', doc), 'utf8').includes('25-pup-ecran-dessine-plusieurs-fois.patch'), doc + ' décrit le correctif');
+});
+
+test('série 26 : une texture dessinée en sRGB et en linéaire garde une marque "à renvoyer" par échantillonneur', () => {
+  // 13/12/2026 : le backglass de Back to the Future (vidéo du PuP-Pack, aussi recopiée sur le plateau) revenait en arrière :
+  // 23 à 41 % des changements d'image retrouvaient une image déjà vue. TextureManager a deux échantillonneurs par texture
+  // (sRGB et linéaire) mais n'avait qu'une marque dirty : le premier dessin la remettait à zéro, l'autre ne renvoyait rien.
+  const diff = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs', '26-texture-dessinee-deux-fois.patch'), 'utf8');
+  assert.doesNotMatch(diff, /\r/, 'fins de ligne LF, comme les sources');
+  assert.match(diff, /(Added|Modified) by Cyber Pinball, \d{4}-\d{2}-\d{2} \(patched Cyber Pinball 26\)/);
+  assert.deepEqual([...diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]), ['src/renderer/TextureManager.cpp', 'src/renderer/TextureManager.h']);
+  const added = diff.split('\n').filter((l) => /^\+(?!\+\+)/.test(l)).map((l) => l.slice(1)).join('\n');
+  // Une marque par échantillonneur : celle de l'échantillonneur demandé est lue et remise à zéro, SetDirty les lève toutes les deux.
+  assert.ok(added.includes('bool linearDirty = false;'));
+  assert.ok(added.includes('bool& dirty = force_linear_rgb ? entry.linearDirty : entry.dirty;'));
+  assert.ok(added.includes('it->second.linearDirty = true;'));
+  assert.match(diff, /^-\s+else if \(entry\.dirty\)$/m, 'le test de la marque unique est remplacé');
+  const sorted = fs.readdirSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs')).filter((f) => f.endsWith('.patch')).sort();
+  assert.equal(sorted.at(-1), '26-texture-dessinee-deux-fois.patch', 'dernier correctif de la série 26');
+  for (const doc of ['LISEZMOI.md', 'README.md'])
+    assert.ok(fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', doc), 'utf8').includes('26-texture-dessinee-deux-fois.patch'), doc + ' décrit le correctif');
+});
+
 test('série 15 : plugins DMDUtil et PinMAME sans image, son DCS dans la mémoire, rapport de plantage qui nomme les modules', () => {
   // 29 et 30/11/2026 : 0xC0000005 à plugin-dmdutil64.dll+0x48A0 (image DMD absente : F1, écran apparu en cours de
   // partie) et à pinmame64.dll+0x1FE9E8 (accélération du son DCS qui lisait hors mémoire). Le crash.txt de la 5436
