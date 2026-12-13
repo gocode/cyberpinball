@@ -8,7 +8,8 @@
 // Mesuré le 21/11/2026 (portable i9-9980HK, Quadro RTX 4000, Attack from Mars g5k, fenêtres 640 × 480, sans synchro) :
 // officiel 124,5 images/s (95e centile 23 ms), corrigé 211,4 (13 ms) ; mêmes fenêtres, mêmes lignes d'erreur.
 //   node scripts/banc-vpx-corrige.mjs --vpx <dossier de VPX 10.8.1-5436> --table <fichier.vpx> --roms <dossier des ROM>
-//        [--duree 75000] [--sans-pup]
+//        [--duree 75000] [--sans-pup] [--inverse]
+// --inverse : le corrigé joue en premier. Sur un poste occupé, alterner l'ordre de plusieurs passages avant de conclure.
 // Construit d'abord : node scripts/vpx-corrige.mjs.
 
 import { spawn, spawnSync } from 'node:child_process';
@@ -16,16 +17,17 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { VPX_CORRIGE_DMDUTIL, VPX_CORRIGE_DOF, VPX_CORRIGE_EXE, VPX_CORRIGE_PINMAME, VPX_CORRIGE_PINMAME_PLUGIN } from './vpx-corrige.mjs';
+import { VPX_CORRIGE_B2S, VPX_CORRIGE_DMDUTIL, VPX_CORRIGE_DOF, VPX_CORRIGE_EXE, VPX_CORRIGE_PINMAME, VPX_CORRIGE_PINMAME_PLUGIN } from './vpx-corrige.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EXE = 'VPinballX_BGFX64.exe';
 const PUP = path.join('plugins', 'pup', 'plugin-pup64.dll');
-// Les autres fichiers livrés (série 6 : DOF ; série 15 : DMDUtil et PinMAME) : le corrigé entier dans la partie
+// Les autres fichiers livrés (série 6 : DOF ; série 15 : DMDUtil et PinMAME ; série 25 : B2S) : le corrigé entier dans la partie
 // corrigée, ceux de l'archive dans l'officielle.
 const LIVRES = [
   path.join('plugins', 'dof', VPX_CORRIGE_DOF),
   path.join('plugins', 'dmdutil', VPX_CORRIGE_DMDUTIL),
+  path.join('plugins', 'b2s', VPX_CORRIGE_B2S),
   path.join('plugins', 'pinmame', VPX_CORRIGE_PINMAME_PLUGIN),
   path.join('plugins', 'pinmame', VPX_CORRIGE_PINMAME),
 ];
@@ -196,10 +198,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const resultats = [];
   // --pup : un autre plugin PuP pour la partie corrigée (par exemple construit avec ses journaux de débogage).
   const pupCorrige = a.pup ?? path.join(path.dirname(VPX_CORRIGE_EXE), PUP);
-  for (const [nom, exe, pup] of [
+  const parties = [
     ['officiel', path.join(a.vpx, EXE), undefined],
     ['corrige', VPX_CORRIGE_EXE, fs.existsSync(pupCorrige) ? pupCorrige : undefined],
-  ])
+  ];
+  if (process.argv.includes('--inverse')) parties.reverse();
+  for (const [nom, exe, pup] of parties)
     resultats.push(await partie({ nom, vpx: a.vpx, exe, pup, table: a.table, roms: a.roms, dureeMs, core, sansPup: process.argv.includes('--sans-pup') }));
   for (const r of resultats) {
     const c = r.cadence;
@@ -214,7 +218,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (ecrans.length || p.introuvables || p.sons) console.log(`   médias PuP : ${ecrans.join(' ; ') || 'aucun relevé'}${ecrans.length ? ` ; au plus ${p.ensemble} écran(s) en même temps` : ''}${p.introuvables ? ` ; ${p.introuvables} fichier(s) ou liste(s) introuvable(s)` : ''}${p.sons ? ` ; ${p.sons}` : ''}`);
     console.log(`   lignes du plugin PuP : ${r.pup} ; à-coups relevés : ${r.arrets.length}${r.arrets.length ? `\n     ${r.arrets.slice(0, 5).join('\n     ')}` : ''}`);
   }
-  const [o, n] = resultats;
+  const o = resultats.find((r) => r.nom === 'officiel');
+  const n = resultats.find((r) => r.nom === 'corrige');
   const ok = o.vivant && n.vivant && !n.crash && n.cadence && o.cadence && n.fenetres.length === o.fenetres.length && n.erreurs.length <= o.erreurs.length && n.cadence.fps >= o.cadence.fps * 0.95;
   console.log(`\nVerdict : ${ok ? 'le corrigé joue comme l’officiel (mêmes fenêtres, pas plus d’erreurs, cadence au moins égale)' : 'ÉCART à examiner'}.`);
   process.exit(ok ? 0 : 1);

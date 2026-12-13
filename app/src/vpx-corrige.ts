@@ -39,6 +39,9 @@
 // - le son du plateau en avant-arrière (série 17, 02/12/2026) : [Player] Sound3D 6 et 7, deux haut-parleurs l'un côté
 //   joueur, l'autre côté fronton (ceux d'un écran de playfield couché) ; un VPX non corrigé ne joue alors plus aucun
 //   bruit du plateau, d'où le repli sur la stéréo ailleurs (vpxSound3D et FRONT_REAR_VPX_PATCH de packages/core/src/audio.ts).
+// - le plugin B2S plugins/b2s/plugin-b2s64.dll (série 25, 12/12/2026) : sur une table sans ROM, B2SSetScore donne le score
+//   entier d'un afficheur ; la 5436 le rangeait dans un seul chiffre, et le backglass gardait ses rouleaux à zéro (Aztec,
+//   rapports du 12/2026). Afficheurs à segments sans ROM dessinés, numérotation du fichier suivie (correctif 24).
 // Les autres plugins et les bibliothèques (dont dmdutil64.dll) restent ceux de l'archive.
 //
 // Seulement sur la version pour laquelle il est construit (VPX_CORRIGE_VERSION) : un autre VPX (essai 10.9, VPX de
@@ -59,6 +62,7 @@ export const VPX_CORRIGE_FILES: readonly string[] = [
   'plugins/pup/plugin-pup64.dll',
   'plugins/dof/dof64.dll',
   'plugins/dmdutil/plugin-dmdutil64.dll',
+  'plugins/b2s/plugin-b2s64.dll',
   'plugins/pinmame/plugin-pinmame64.dll',
   'plugins/pinmame/pinmame64.dll',
 ];
@@ -169,8 +173,8 @@ export function installVpxCorrigeAtStartup(vpx: { exe: string; version: string }
   return r;
 }
 
-/** Série de correctifs livrée (« patched Cyber Pinball 24 ») : la même que VPX_BASE.patch de scripts/vpx-corrige.mjs. */
-export const VPX_CORRIGE_PATCH = 24;
+/** Série de correctifs livrée (« patched Cyber Pinball 25 ») : la même que VPX_BASE.patch de scripts/vpx-corrige.mjs. */
+export const VPX_CORRIGE_PATCH = 25;
 
 /** Série à partir de laquelle un flasher recopie un écran du plugin PuP (VideoCapUpdate "PUPSCREEN<n>", correctif 23). */
 export const PUP_FLASHER_CAPTURE_VPX_PATCH = 24;

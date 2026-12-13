@@ -1,0 +1,453 @@
+diff --git a/plugins/b2s/B2SDataModel.cpp b/plugins/b2s/B2SDataModel.cpp
+index d7ed342..690d157 100644
+--- a/plugins/b2s/B2SDataModel.cpp
++++ b/plugins/b2s/B2SDataModel.cpp
+@@ -118,7 +118,11 @@ static std::shared_ptr<vector<uint8_t>> GetSoundAttribute(const tinyxml2::XMLNod
+ static B2SImage GetImageAttribute(const tinyxml2::XMLNode& doc, const std::string& nodePath) noexcept
+ {
+    const tinyxml2::XMLElement* node = GetNode(doc, nodePath);
+-   return node ? B2SImage(*node) : B2SImage();
++   // Modified by Cyber Pinball, 2026-12-12 (patched Cyber Pinball 25): some MSVC versions build a temporary for a conditional
++   // expression, and its destructor deleted the texture of the returned image (crash when drawing the backglass)
++   if (node)
++      return B2SImage(*node);
++   return B2SImage();
+ }
+ 
+ template <class T> static vector<T> GetList(const tinyxml2::XMLNode& doc, const std::string& nodePath, const std::string& subNodeName) noexcept
+@@ -343,9 +347,38 @@ B2SScore::B2SScore(const tinyxml2::XMLNode& root) noexcept
+            : StartsWithCaseInsensitive(m_reelType, "ImportedLED"s) ? B2SScoreRenderer::ImportedLED
+                                                                    : B2SScoreRenderer::Reel
+    )
++   , m_segments(
++        [this]()
++        {
++           // Added by Cyber Pinball, 2026-12-12 (patched Cyber Pinball 25): the ReelType suffix is the segment count
++           const size_t pos = m_reelType.find_last_not_of("0123456789");
++           const int count = pos == string::npos || pos + 1 >= m_reelType.length() ? 0 : atoi(m_reelType.c_str() + pos + 1);
++           return (count == 7 || count == 8) ? 7 : (count == 9 || count == 10) ? 10 : count == 14 ? 14 : 0;
++        }())
+ {
+ }
+ 
++// Added by Cyber Pinball, 2026-12-12 (patched Cyber Pinball 25): B2SSetScore gives the score of a whole display. The score is right
++// aligned and keeps its last digits when it is too long; reels show leading zeros, segment displays show blanks.
++vector<int> B2SScore::DistributeScore(int value) const
++{
++   vector<int> digits(static_cast<size_t>(std::max(0, m_digits)), IsSegmentDisplay() ? -1 : 0);
++   const string text = std::to_string(std::abs(static_cast<int64_t>(value)));
++   for (size_t i = 0; i < std::min(text.length(), digits.size()); i++)
++      digits[digits.size() - 1 - i] = text[text.length() - 1 - i] - '0';
++   return digits;
++}
++
++uint16_t GetDigitSegments(int digit, int segments)
++{
++   static constexpr uint16_t digits7[10] = { 0x003F, 0x0006, 0x005B, 0x004F, 0x0066, 0x006D, 0x007D, 0x0007, 0x007F, 0x006F };
++   static constexpr uint16_t digits10[10] = { 0x003F, 0x0300, 0x005B, 0x004F, 0x0066, 0x006D, 0x007D, 0x0007, 0x007F, 0x006F };
++   static constexpr uint16_t digits14[10] = { 0x003F, 0x0006, 0x085B, 0x084F, 0x0866, 0x086D, 0x087D, 0x0007, 0x087F, 0x086F };
++   if (digit < 0 || digit > 9)
++      return 0;
++   return segments == 14 ? digits14[digit] : segments == 10 ? digits10[digit] : digits7[digit];
++}
++
+ B2SScores::B2SScores(const tinyxml2::XMLNode& root, const bool isDMD) noexcept
+    : m_reelCountOfIntermediates(GetIntAttribute(root, "Scores"s, "ReelCountOfIntermediates"s, 0))
+    , m_reelRollingDirection(GetStringAttribute(root, "Scores"s, "ReelRollingDirection"s, "Up"s) == "Up"s ? B2SReelRollingDirection::Up : B2SReelRollingDirection::Down)
+@@ -445,6 +478,31 @@ B2STable::B2STable(const tinyxml2::XMLNode& root) noexcept
+    , m_dmdIlluminations(GetFilteredPtrList<B2SBulb>(root, "Illumination"s, "Bulb"s, true))
+    , m_dmdAnimations(GetFilteredList<B2SAnimation>(root, "Animations"s, "Animation"s, true))
+ {
++   // Added by Cyber Pinball, 2026-12-12 (patched Cyber Pinball 25): digits are numbered once over all the displays in file order,
++   // backglass and score view together, so that the script, the renderer and the controller agree on their numbers
++   // even when the displays of the grill are not drawn
++   if (const tinyxml2::XMLElement* const scoresNode = GetNode(root, "Scores"s); scoresNode)
++   {
++      size_t backglassIndex = 0;
++      size_t dmdIndex = 0;
++      int nextDigit = 1;
++      for (auto node = scoresNode->FirstChildElement("Score"); node != nullptr; node = node->NextSiblingElement("Score"))
++      {
++         const bool isBackglass = node->Attribute("Parent", "Backglass") != nullptr;
++         B2SScore& score = isBackglass ? m_backglassScores.m_scores[backglassIndex++] : m_dmdScores.m_scores[dmdIndex++];
++         score.m_firstDigit = score.m_b2sStartDigit > 0 ? score.m_b2sStartDigit : nextDigit;
++         nextDigit += std::max(0, score.m_digits);
++      }
++   }
++}
++
++const B2SScore* B2STable::FindScoreDisplay(int displayId) const
++{
++   for (const B2SScores* scores : { &m_backglassScores, &m_dmdScores })
++      for (const B2SScore& score : scores->m_scores)
++         if (score.m_id == displayId)
++            return &score;
++   return nullptr;
+ }
+ 
+ }
+diff --git a/plugins/b2s/B2SDataModel.h b/plugins/b2s/B2SDataModel.h
+index e52019b..d188f3f 100644
+--- a/plugins/b2s/B2SDataModel.h
++++ b/plugins/b2s/B2SDataModel.h
+@@ -23,6 +23,8 @@ public:
+    B2SImage();
+    explicit B2SImage(const tinyxml2::XMLNode& root) noexcept;
+    ~B2SImage();
++   B2SImage(const B2SImage&) = delete; // Added by Cyber Pinball: owns its texture
++   B2SImage& operator=(const B2SImage&) = delete;
+ 
+ public:
+    const VPXTexture m_image;
+@@ -40,6 +42,8 @@ class B2SReelImage final
+ public:
+    explicit B2SReelImage(const tinyxml2::XMLNode& image) noexcept;
+    ~B2SReelImage();
++   B2SReelImage(const B2SReelImage&) = delete; // Added by Cyber Pinball: owns its texture
++   B2SReelImage& operator=(const B2SReelImage&) = delete;
+ 
+ public:
+    const string m_name;
+@@ -79,6 +83,12 @@ class B2SScore final
+ public:
+    explicit B2SScore(const tinyxml2::XMLNode& root) noexcept;
+ 
++   // Added by Cyber Pinball, 2026-12-12 (patched Cyber Pinball 25): hidden displays, segment displays and score of a whole display
++   bool IsHidden() const { return m_displayState == 1; }
++   bool IsSegmentDisplay() const { return m_scoreType == B2SScoreRenderer::Dream7 || m_scoreType == B2SScoreRenderer::RenderedLED; }
++   vector<int> DistributeScore(int value) const; // One value per digit, left to right, -1 for a blank
++   int m_firstDigit = 0; // Number of the first digit: m_b2sStartDigit, or the rank among all the digits of the file
++
+ public:
+    const int m_id;
+    const int m_b2sStartDigit;
+@@ -105,8 +115,12 @@ public:
+    const string m_soundName;
+ 
+    const B2SScoreRenderer m_scoreType;
++   const int m_segments; // Added by Cyber Pinball: 7, 10 or 14 from the ReelType suffix (Dream7LED7, RenderedLED14...), else 0
+ };
+ 
++// Added by Cyber Pinball, 2026-12-12 (patched Cyber Pinball 25): segments lit by a digit, in the order of the controller plugin API
++uint16_t GetDigitSegments(int digit, int segments);
++
+ 
+ enum class B2SReelRollingDirection
+ {
+@@ -124,7 +138,7 @@ public:
+    const int m_reelCountOfIntermediates;
+    const B2SReelRollingDirection m_reelRollingDirection;
+    const int m_reelRollingInterval;
+-   const vector<B2SScore> m_scores;
++   vector<B2SScore> m_scores; // Modified by Cyber Pinball: the digits are numbered once the whole file is read
+ };
+ 
+ 
+@@ -173,6 +187,8 @@ class B2SBulb final
+ public:
+    explicit B2SBulb(const tinyxml2::XMLNode& root) noexcept;
+    ~B2SBulb();
++   B2SBulb(const B2SBulb&) = delete; // Added by Cyber Pinball: owns its textures
++   B2SBulb& operator=(const B2SBulb&) = delete;
+ 
+ public:
+    const int m_id;
+@@ -348,12 +364,15 @@ public:
+    const B2SImage m_dmdImage;
+    const vector<B2SSound> m_sounds;
+    const B2SReel m_reels;
+-   const B2SScores m_backglassScores;
+-   const B2SScores m_dmdScores;
++   B2SScores m_backglassScores;
++   B2SScores m_dmdScores;
+    vector<std::unique_ptr<B2SBulb>> m_backglassIlluminations;
+    vector<B2SAnimation> m_backglassAnimations;
+    vector<std::unique_ptr<B2SBulb>> m_dmdIlluminations;
+    vector<B2SAnimation> m_dmdAnimations;
++
++   // Added by Cyber Pinball, 2026-12-12 (patched Cyber Pinball 25)
++   const B2SScore* FindScoreDisplay(int displayId) const;
+    // Missing Scores
+ };
+ 
+diff --git a/plugins/b2s/B2SRenderer.cpp b/plugins/b2s/B2SRenderer.cpp
+index e76da23..3ccc312 100644
+--- a/plugins/b2s/B2SRenderer.cpp
++++ b/plugins/b2s/B2SRenderer.cpp
+@@ -273,9 +273,12 @@ void B2SRenderer::RenderScores(VPXRenderContext2D* ctx, B2SServer* server, const
+       }
+    }
+ 
+-   digitIndex = 1;
+    for (const auto& reel : scores.m_scores)
+    {
++      // Added by Cyber Pinball, 2026-12-12 (patched Cyber Pinball 25): a display declared hidden in the file is not drawn
++      if (reel.IsHidden() || reel.m_digits <= 0)
++         continue;
++
+       // Skip digits located on the grill when the grill is hidden
+       if (static_cast<float>(reel.m_locY) > ctx->srcHeight)
+          continue;
+@@ -284,21 +287,14 @@ void B2SRenderer::RenderScores(VPXRenderContext2D* ctx, B2SServer* server, const
+       for (int i = 0; i < reel.m_digits; i++)
+       {
+          const float x = static_cast<float>(reel.m_locX) + static_cast<float>(i) * (width + 0.5f * static_cast<float>(reel.m_spacing));
++         // Modified by Cyber Pinball, 2026-12-12 (patched Cyber Pinball 25): the digits are numbered by the data model, and the display
++         // of a player also shows the digits set by B2SSetScore when the script never calls B2SSetScorePlayer
+          int digit = 0;
+-         int index = -1;
+-         if (reel.m_b2sPlayerNo != 0)
+-         {
+-            int score = abs(server->GetPlayerScore(reel.m_b2sPlayerNo));
+-            for (int j = 0; j < (reel.m_digits - 1 - i); ++j)
+-               score /= 10;
+-            digit = score % 10;
+-         }
++         const int index = reel.m_firstDigit + i;
++         if (reel.m_b2sPlayerNo != 0 && server->HasPlayerScore(reel.m_b2sPlayerNo))
++            digit = reel.DistributeScore(server->GetPlayerScore(reel.m_b2sPlayerNo))[static_cast<size_t>(i)];
+          else
+-         {
+-            index = reel.m_b2sStartDigit > 0 ? (reel.m_b2sStartDigit + i) : digitIndex;
+-            digit = server->GetScoreDigit(index);
+-         }
+-         digitIndex++;
++            digit = server->GetScoreDigit(index, reel.IsSegmentDisplay() ? -1 : 0);
+ 
+          switch (reel.m_scoreType)
+          {
+@@ -325,8 +321,10 @@ void B2SRenderer::RenderScores(VPXRenderContext2D* ctx, B2SServer* server, const
+ 
+          case B2SScoreRenderer::Dream7:
+             // Asteroid Annie (Gottlieb 1980)
++         case B2SScoreRenderer::RenderedLED: // Modified by Cyber Pinball: was not drawn
+             {
+-               std::array<float, 16> brightness;
++               std::array<float, 16> brightness {};
++               vec4 tint(1.f, 1.f, 1.f, 1.f);
+                SegElementType segType = SegElementType::CTLPI_SEG_LAYOUT_14;
+                VPXSegDisplayRenderStyle style = VPXSegDisplayRenderStyle::VPXSegStyle_Plasma;
+                VPXSegDisplayHint hint = VPXSegDisplayHint::Generic;
+@@ -337,6 +335,19 @@ void B2SRenderer::RenderScores(VPXRenderContext2D* ctx, B2SServer* server, const
+                   hint = hints[index-1];
+                   memcpy(brightness.data(), luminances.data() + (index-1) * 16, 16 * sizeof(float));
+                }
++               else
++               {
++                  // Added by Cyber Pinball, 2026-12-12 (patched Cyber Pinball 25): digit set by the script (table without ROM), drawn
++                  // with the segments and the color declared in the file. The brightness was left uninitialized.
++                  const auto toLinear = [](float x) { return x <= 0.04045f ? x * (1.f / 12.92f) : powf((x + 0.055f) * (1.f / 1.055f), 2.4f); };
++                  const int segments = reel.m_segments == 0 ? 14 : reel.m_segments;
++                  segType = segments == 7 ? SegElementType::CTLPI_SEG_LAYOUT_7 : segments == 10 ? SegElementType::CTLPI_SEG_LAYOUT_9 : SegElementType::CTLPI_SEG_LAYOUT_14;
++                  style = reel.m_scoreType == B2SScoreRenderer::RenderedLED ? VPXSegDisplayRenderStyle::VPXSegStyle_GenLED : VPXSegDisplayRenderStyle::VPXSegStyle_GenPlasma;
++                  tint = vec4(toLinear(reel.m_reelLitColor.x), toLinear(reel.m_reelLitColor.y), toLinear(reel.m_reelLitColor.z), 1.f);
++                  const uint16_t lit = GetDigitSegments(digit, segments);
++                  for (int j = 0; j < 16; j++)
++                     brightness[j] = ((lit >> j) & 1) ? 1.f : 0.f;
++               }
+                ctx->DrawSegDisplay(ctx, style, hint,
+                   // First layer: glass
+                   nullptr, 1.f, 1.f, 1.f, 0.15f, // Glass texture, tint and roughness
+@@ -344,16 +355,12 @@ void B2SRenderer::RenderScores(VPXRenderContext2D* ctx, B2SServer* server, const
+                   0.f, 0.f, 0.f, // Glass lighting from room
+                   // Second layer: emitter
+                   segType, brightness.data(), // Segment emitter type and brightness array
+-                  1.f, 1.f, 1.f, 1.f, 1.f,  // Emitter tint, emitter brightness, emitter alpha
++                  tint.x, tint.y, tint.z, 1.f, 1.f,  // Emitter tint, emitter brightness, emitter alpha
+                   0.f, 0.f, 0.f, 0.f, // Emitter padding (from glass border)
+                   // Render quad
+                   x, ctx->srcHeight - static_cast<float>(reel.m_locY + reel.m_height), width, static_cast<float>(reel.m_height));
+             }
+             break;
+-
+-         case B2SScoreRenderer::RenderedLED:
+-            // Did not find any backglass using this mode (very old mode superseeded by Dream7 ?)
+-            break;
+          }
+       }
+    }
+diff --git a/plugins/b2s/B2SServer.cpp b/plugins/b2s/B2SServer.cpp
+index 172c239..060ac2f 100644
+--- a/plugins/b2s/B2SServer.cpp
++++ b/plugins/b2s/B2SServer.cpp
+@@ -88,6 +88,7 @@ B2SServer::~B2SServer()
+    if (m_loadedB2S.valid())
+       m_loadedB2S.get();
+    m_renderer = nullptr;
++   m_b2s = nullptr; // Added by Cyber Pinball
+ 
+    if (m_gameRunning)
+    {
+@@ -171,17 +172,34 @@ int B2SServer::OnRender(VPXRenderContext2D* ctx, void* userData)
+    if (me->m_renderer)
+       return me->m_renderer->Render(ctx, me);
+ 
+-   if (me->m_loadedB2S.valid())
++   // Modified by Cyber Pinball, 2026-12-12 (patched Cyber Pinball 25): the file is shared with the script functions
++   if (const std::shared_ptr<B2STable> b2s = me->AcquireB2STable(); b2s)
+    {
+-      if (me->m_loadedB2S.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+-      {
+-         me->m_renderer = std::make_unique<B2SRenderer>(me->m_msgApi, me->m_endpointId, me->m_loadedB2S.get());
+-         me->m_renderer->Render(ctx, me);
+-      }
+-      return true; // Until loaded, we assume that the file will succeed loading with the expected backglass/score view
++      me->m_renderer = std::make_unique<B2SRenderer>(me->m_msgApi, me->m_endpointId, b2s);
++      me->m_renderer->Render(ctx, me);
++      return true;
+    }
+ 
+-   return false;
++   const std::lock_guard<std::mutex> lock(me->m_b2sMutex);
++   return me->m_loadedB2S.valid(); // Until loaded, we assume that the file will succeed loading with the expected backglass/score view
++}
++
++// Added by Cyber Pinball, 2026-12-12 (patched Cyber Pinball 25)
++std::shared_ptr<B2STable> B2SServer::AcquireB2STable()
++{
++   std::shared_ptr<B2STable> b2s;
++   vector<std::pair<int, int>> pendingScores;
++   {
++      const std::lock_guard<std::mutex> lock(m_b2sMutex);
++      if (!m_loadedB2S.valid() || m_loadedB2S.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
++         return m_b2s;
++      m_b2s = m_loadedB2S.get();
++      b2s = m_b2s;
++      pendingScores.swap(m_pendingScores);
++   }
++   for (const auto& [display, value] : pendingScores)
++      SetDisplayScore(b2s.get(), display, value);
++   return b2s;
+ }
+ 
+ void B2SServer::OnGetRenderer(const unsigned int, void* userData, void* msgData)
+@@ -381,7 +399,47 @@ int MSGPIAPI B2SServer::SetState(unsigned int inputIndex, int type, void* pResul
+ 
+ // B2SSetScore / B2SSetScorePlayer
+ 
+-void B2SServer::B2SSetScore(int digit, int value, bool animate)
++// Added by Cyber Pinball, 2026-12-12 (patched Cyber Pinball 25): as in the original B2S server, B2SSetScore sets all the digits
++// of a display from its ID. The score was stored as the value of a single digit: a score above 9 was not drawn.
++void B2SServer::B2SSetScore(int display, int value)
++{
++   const std::shared_ptr<B2STable> b2s = AcquireB2STable();
++   bool isLoading;
++   {
++      const std::lock_guard<std::mutex> lock(m_b2sMutex);
++      isLoading = !b2s && m_loadedB2S.valid();
++      if (isLoading)
++         m_pendingScores.emplace_back(display, value);
++   }
++   if (!isLoading)
++      SetDisplayScore(b2s.get(), display, value);
++   B2SPluginEvent event { 'B', display, value };
++   m_msgApi->BroadcastMsg(m_endpointId, m_onStateChangeEventId, &event);
++}
++
++void B2SServer::SetDisplayScore(const B2STable* b2s, int display, int value)
++{
++   if (b2s == nullptr)
++   {
++      SetDigitState(display, value); // No backglass: only expose the value
++      return;
++   }
++   const B2SScore* const score = b2s->FindScoreDisplay(display);
++   if (score == nullptr)
++      return;
++   const vector<int> digits = score->DistributeScore(value);
++   for (size_t i = 0; i < digits.size(); i++)
++      SetDigitState(score->m_firstDigit + static_cast<int>(i), digits[i]);
++}
++
++void B2SServer::B2SSetScoreDigit(int digit, int value)
++{
++   SetDigitState(digit, value);
++   B2SPluginEvent event { 'B', digit, value };
++   m_msgApi->BroadcastMsg(m_endpointId, m_onStateChangeEventId, &event);
++}
++
++void B2SServer::SetDigitState(int digit, int value) // Modified by Cyber Pinball: state only
+ {
+    bool isNewState;
+    {
+@@ -395,15 +453,13 @@ void B2SServer::B2SSetScore(int digit, int value, bool animate)
+    }
+    if (isNewState)
+       UpdateStateSrc();
+-   B2SPluginEvent event { 'B', digit, value };
+-   m_msgApi->BroadcastMsg(m_endpointId, m_onStateChangeEventId, &event);
+ }
+ 
+-int B2SServer::GetScoreDigit(int digit) const
++int B2SServer::GetScoreDigit(int digit, int unset) const
+ {
+    const std::lock_guard<std::mutex> lock(m_stateSrcMutex);
+    const auto it = m_scoreDigits.find(digit);
+-   return it == m_scoreDigits.end() ? 0 : it->second;
++   return it == m_scoreDigits.end() ? unset : it->second;
+ }
+ 
+ void B2SServer::B2SSetScorePlayer(int playerno, int score)
+@@ -431,6 +487,12 @@ int B2SServer::GetPlayerScore(int player) const
+    return it == m_playerScores.end() ? 0 : it->second;
+ }
+ 
++bool B2SServer::HasPlayerScore(int player) const // Added by Cyber Pinball
++{
++   const std::lock_guard<std::mutex> lock(m_stateSrcMutex);
++   return m_playerScores.contains(player);
++}
++
+ 
+ // B2SSetData and helpers that are allowed to:
+ // - change main image illumination
+diff --git a/plugins/b2s/B2SServer.h b/plugins/b2s/B2SServer.h
+index 20fce62..d7abd1e 100644
+--- a/plugins/b2s/B2SServer.h
++++ b/plugins/b2s/B2SServer.h
+@@ -59,12 +59,13 @@ public:
+    void B2SSetScorePlayer5(int score)                        { B2SSetScorePlayer(5, score); }
+    void B2SSetScorePlayer6(int score)                        { B2SSetScorePlayer(6, score); }
+ 
+-   // Scores identified by digit, either single or multiple digits (generate 'B' plugin events)
+-   void B2SSetScore(int digit, int value, bool animate = true);
+-   void B2SSetScoreDigit(int digit, int value)               { B2SSetScore(digit, value, false); }
+-   void B2SSetReel(int digit, int value)                     { B2SSetScore(digit, value, true); }
+-   void B2SSetCredits(int value)                             { m_defaultStateNameMask |= 1ull << 29; B2SSetScore(29, value, true); }
+-   void B2SSetCredits(int id, int value)                     { B2SSetScore(id, value, true); }
++   // Modified by Cyber Pinball, 2026-12-12 (patched Cyber Pinball 25): B2SSetScore gives the score of a whole display (its ID in
++   // the .directb2s), the other functions give the value of a single digit (generate 'B' plugin events)
++   void B2SSetScore(int display, int value);
++   void B2SSetScoreDigit(int digit, int value);
++   void B2SSetReel(int digit, int value)                     { B2SSetScoreDigit(digit, value); }
++   void B2SSetCredits(int value)                             { m_defaultStateNameMask |= 1ull << 29; B2SSetScoreDigit(29, value); }
++   void B2SSetCredits(int id, int value)                     { B2SSetScoreDigit(id, value); }
+    
+    // Illumination and animation states (generate 'E' plugin events)
+    // Used to be binary on/off as 1/0 but not validated so script could use any integer value
+@@ -112,8 +113,9 @@ public:
+ 
+    void SetOnDestroyHandler(std::function<void(B2SServer*)> handler) { m_onDestroyHandler = handler; }
+    float GetLampState(int b2sId) const;
+-   int GetScoreDigit(int digit) const;
++   int GetScoreDigit(int digit, int unset = 0) const; // Modified by Cyber Pinball: value of a digit never set
+    int GetPlayerScore(int player) const;
++   bool HasPlayerScore(int player) const; // Added by Cyber Pinball, 2026-12-12 (patched Cyber Pinball 25)
+ 
+    void ForwardCall(void* me, int memberIndex, ScriptVariant* pArgs, ScriptVariant* pRet) override;
+ 
+@@ -126,6 +128,14 @@ private:
+    const VPXPluginAPI* const m_vpxApi;
+ 
+    std::future<std::shared_ptr<B2STable>> m_loadedB2S;
++   // Added by Cyber Pinball, 2026-12-12 (patched Cyber Pinball 25): the script needs the layout of the displays to set their score,
++   // scores received while the file is loading are applied once it is loaded
++   std::mutex m_b2sMutex;
++   std::shared_ptr<B2STable> m_b2s;
++   vector<std::pair<int, int>> m_pendingScores;
++   std::shared_ptr<B2STable> AcquireB2STable();
++   void SetDisplayScore(const B2STable* b2s, int display, int value);
++   void SetDigitState(int digit, int value);
+    std::function<void(B2SServer*)> m_onDestroyHandler;
+ 
+    static B2SServer* m_singleton;
