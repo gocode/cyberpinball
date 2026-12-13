@@ -141,6 +141,8 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('emulators/'),
   machine('unspike.json', SETTINGS),
   machine('unspike-ecran.json'),
+  machine('unspike-reglages.json'),
+  machine('unspike-preparation.json'),
   machine('applications-icones/'),
   machine('Musique/'),
   machine('Rythme/'),

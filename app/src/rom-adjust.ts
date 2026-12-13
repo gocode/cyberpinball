@@ -104,9 +104,23 @@ export function createRomAdjust(opts: RomAdjustOptions) {
 
 export type RomAdjust = ReturnType<typeof createRomAdjust>;
 
+/** Page d'une machine Stern (unspike-machine.ts) : le même tableau, avec ses mots à elle. */
+export interface SternPage {
+  help?: Readonly<Record<string, string>>;
+  /** Qui a posé les réglages de départ. */
+  by?: string | undefined;
+  /** Sans réglage : la phrase à la place du tableau, et le détail. */
+  empty?: string;
+  emptyDetail?: { title: string; help: string };
+}
+
+export type MachineStatus = RomSettingsStatus & { stern?: SternPage };
+
+export const sternPage = (status: RomSettingsStatus): SternPage | undefined => (status as MachineStatus).stern;
+
 /** Les réglages de la ROM d'une table, tels que l'écran les pilote. */
 export interface RomAdjustControl {
-  view(): RomSettingsStatus;
+  view(): MachineStatus;
   blocked(): string | undefined;
   load(): Promise<boolean>;
   choose(id: string, value: number): RomSettingsWrite;
@@ -154,6 +168,13 @@ export function romTabShown(status: RomSettingsStatus): boolean {
 export function romRows(status: RomSettingsStatus): RomRow[] {
   const states = statesOf(status);
   if (!states.length) return [];
+  if (sternPage(status)) {
+    return [
+      { kind: 'group', title: t('Machine Stern'), icon: 'chip', columns: [t('Réglé'), 'Stern'] },
+      ...states.map((s) => ({ kind: 'romSetting' as const, id: s.setting.id })),
+      { kind: 'romRestore', to: 'factory' },
+    ];
+  }
   const columns: [string, string] = [t('Valeur'), t('Usine')];
   // Aucune valeur d'usine connue (places déduites) : pas de retour à l'usine à proposer.
   const factory = states.some((s) => s.setting.factory !== undefined);
@@ -173,6 +194,7 @@ export function romRows(status: RomSettingsStatus): RomRow[] {
 /** La ligne au-dessus du tableau : pourquoi rien ne s'écrit, ou ce que ce tableau a de particulier. */
 export function romNote(status: RomSettingsStatus, blocked: string | undefined): string | undefined {
   if (blocked) return blocked;
+  if (sternPage(status)) return undefined;
   const deduced = statesOf(status).some((s) => s.setting.deduced);
   if (status.kind === 'absent') return deduced ? t('Pas encore de mémoire : à régler après la première partie.') : t('Pas encore de mémoire : valeurs d’usine, à régler après la première partie.');
   return deduced ? t('Carte incomplète pour cette ROM : seuls quelques réglages courants, sans leur valeur d’usine.') : undefined;
@@ -190,16 +212,21 @@ export function romRestoreChanges(status: RomSettingsStatus, to: 'origin' | 'fac
   });
 }
 
-export const romRestoreLabel = (to: 'origin' | 'factory'): string => (to === 'origin' ? t('Revenir à l’origine') : t('Revenir à l’usine'));
+export const romRestoreLabel = (to: 'origin' | 'factory', status?: RomSettingsStatus): string =>
+  status && sternPage(status) ? t('Revenir aux réglages de Stern') : to === 'origin' ? t('Revenir à l’origine') : t('Revenir à l’usine');
 
-const factoryText = (state: RomSettingState): string => (state.setting.factory === undefined ? '—' : romSettingText(state.setting, state.setting.factory));
+const factoryText = (state: RomSettingState, stern?: boolean): string => {
+  if (state.setting.factory === undefined) return '—';
+  // Colonne « Stern » : le nombre seul, « sur 64 » est déjà dit par la valeur.
+  return stern && !state.setting.values ? String(state.setting.factory) : romSettingText(state.setting, state.setting.factory);
+};
 
 const otherBalls = (state: RomSettingState, value: number | undefined): boolean => isBallsSetting(state.setting) && value !== undefined && value * state.setting.scale + state.setting.offset !== RANKED_BALLS;
 
 export function romRowView(status: RomSettingsStatus, row: Exclude<RomRow, { kind: 'group' }>) {
   if (row.kind === 'romRestore') {
     const n = romRestoreChanges(status, row.to).length;
-    return { kind: 'romRestore', label: romRestoreLabel(row.to), value: n ? tn(n, '{n} réglage', '{n} réglages') : t('rien à remettre'), idle: !n, badges: [] as RomBadge[] };
+    return { kind: 'romRestore', label: romRestoreLabel(row.to, status), value: n ? tn(n, '{n} réglage', '{n} réglages') : t('rien à remettre'), idle: !n, badges: [] as RomBadge[] };
   }
   const state = romState(status, row.id)!;
   // Une seule pastille par ligne, qui tient à côté du nom : le classement d'abord, la valeur étant déjà
@@ -213,13 +240,15 @@ export function romRowView(status: RomSettingsStatus, row: Exclude<RomRow, { kin
     kind: 'rom',
     label: state.setting.name,
     value: romSettingText(state.setting, state.value),
-    factory: factoryText(state),
+    factory: factoryText(state, Boolean(sternPage(status))),
     changed: state.setting.factory !== undefined && state.value !== state.setting.factory,
     badges,
   };
 }
 
 export function romDetail(status: RomSettingsStatus, row: RomRow | undefined, loading: boolean): { title: string; help?: string; lines?: string[]; facts?: [string, string][]; warning?: string } {
+  const stern = sternPage(status);
+  if (stern?.emptyDetail) return stern.emptyDetail;
   if (status.kind === 'none') {
     return {
       title: t('Réglages de la ROM'),
@@ -231,15 +260,28 @@ export function romDetail(status: RomSettingsStatus, row: RomRow | undefined, lo
   if (row?.kind === 'romRestore') {
     const changes = romRestoreChanges(status, row.to);
     return {
-      title: romRestoreLabel(row.to),
-      help:
-        row.to === 'origin'
+      title: romRestoreLabel(row.to, status),
+      help: stern
+        ? t('Remet la langue, la partie gratuite et le volume aux valeurs de Stern. Les records et les compteurs restent.')
+        : row.to === 'origin'
           ? t('Remet les réglages tels qu’ils étaient avant ta première modification dans Cyber Pinball. Les records et les compteurs gagnés depuis restent.')
           : t('Remet les valeurs d’usine de la ROM. Les records et les compteurs restent.'),
       ...(changes.length ? { facts: changes } : { lines: [row.to === 'origin' && !status.kept ? t('Cyber Pinball n’a encore rien modifié dans cette mémoire.') : t('Rien à remettre.')] }),
     };
   }
   const state = row?.kind === 'romSetting' ? romState(status, row.id) : undefined;
+  if (stern) {
+    if (!state) return { title: t('Réglages de la machine') };
+    const s = state.setting;
+    return {
+      title: s.name,
+      ...(stern.help?.[s.id] ? { help: stern.help[s.id]! } : {}),
+      facts: [
+        ...(s.values ? [[t('Choix du jeu'), s.values.map((_, i) => romSettingText(s, i)).join(', ')] as [string, string]] : [[t('Plage'), t('{min} à {max}', { min: String(s.min), max: String(s.max) })] as [string, string]]),
+        ...(stern.by ? [[t('Réglé par'), stern.by] as [string, string]] : []),
+      ],
+    };
+  }
   const help = t('Réglage de la machine, gardé par sa ROM dans sa mémoire et non par VPX. Il prend effet à la prochaine partie. Le fichier de la ROM n’est jamais modifié : avant ta première modification, Cyber Pinball garde une copie de la mémoire pour revenir en arrière.');
   if (!state) return { title: t('Réglages de la ROM'), help };
   const s = state.setting;
@@ -265,7 +307,7 @@ export function romChoices(status: RomSettingsStatus, id: string): { choices: { 
   const s = state.setting;
   const values = romSettingChoices(s, [state.value, state.origin, s.factory]);
   const choices = values.map((value) => {
-    const notes = [...(value === s.factory ? [t('d’usine')] : []), ...(value === state.origin ? [t('d’origine')] : []), ...(otherBalls(state, value) ? [t('hors classement en direct')] : [])];
+    const notes = [...(value === s.factory ? [sternPage(status) ? t('de Stern') : t('d’usine')] : []), ...(value === state.origin ? [t('d’origine')] : []), ...(otherBalls(state, value) ? [t('hors classement en direct')] : [])];
     return { label: romSettingText(s, value), value, ...(notes.length ? { note: notes.join(' · ') } : {}) };
   });
   const at = state.value ?? s.factory;
@@ -273,8 +315,9 @@ export function romChoices(status: RomSettingsStatus, id: string): { choices: { 
 }
 
 /** Le message après un choix. */
-export function romChoiceNotice(name: string, value: string, out: RomSettingsWrite): { tone: 'ok' | 'error'; text: string } {
+export function romChoiceNotice(name: string, value: string, out: RomSettingsWrite, stern?: SternPage): { tone: 'ok' | 'error'; text: string } {
   if (!out.ok) return { tone: 'error', text: t('{name} non écrit : {reason}.', { name, reason: out.reason }) };
+  if (stern && out.changed) return { tone: 'ok', text: t('{name} : {value}, écrit dans la mémoire de la machine.', { name, value }) };
   return { tone: 'ok', text: out.changed ? t('{name} : {value}, écrit dans la mémoire de la ROM.', { name, value }) : t('{name} : déjà à cette valeur.', { name }) };
 }
 

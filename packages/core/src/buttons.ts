@@ -14,6 +14,7 @@
 // manette : le jeton de VPX lui-même, « SDLJoy_<GUID>_<n>;<bouton> », lu par la
 // bibliothèque SDL de VPX, packages/win-displays/src/joystick.ts).
 
+import type { SpikeAction } from './unspike-core';
 import { buttonNameOf } from './button-names';
 import { formatList, t } from './i18n';
 import { IniDocument } from './ini';
@@ -1029,7 +1030,7 @@ export function withoutButtonKeys(codes: string[], source: ButtonsSource): strin
  * Aide-mémoire « Pendant une partie » : chaque bouton affecté et sa touche. Le tilt dit aussi
  * le balancier simulé par VPX quand l'étape « Tilt » l'a choisi (`tilt`, tilt.ts).
  */
-export function gameKeys(buttons: CabinetButtons | undefined, tilt?: CabinetTilt): [string, string][] {
+export function gameKeys(buttons: CabinetButtons | undefined, tilt?: CabinetTilt, action?: SpikeAction): [string, string][] {
   const keys = buttonKeys(buttons);
   const label = (id: ButtonId) => keyLabel(keys[id]);
   // « Z / / / Espace » ne se lit pas : avec la touche « / », les touches sont séparées par « · ».
@@ -1048,6 +1049,9 @@ export function gameKeys(buttons: CabinetButtons | undefined, tilt?: CabinetTilt
     [t('Quitter la partie'), label('exit')],
     [t('Position du DMD, menu de VPX'), inGameMenuButtons(keys).map(label).join(' + ')],
   ];
+  // Table UnSpike : quel bouton fait le bouton d'action Stern (unspike-core.ts).
+  if (action === 'magna') rows.push([t('Bouton d’action'), buttonInfo('leftMagna').label]);
+  else if (action === 'lockbar' && keys.lockbar) rows.push([t('Bouton d’action'), label('lockbar')]);
   const optional = (title: string, ids: ButtonId[]) => {
     const present = ids.filter((id) => keys[id]);
     if (present.length) rows.push([title, list(present)]);

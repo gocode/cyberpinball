@@ -107,6 +107,6 @@ test('objectif au chargement : aucun son, et le processus principal ne la donne 
   assert.ok(start > 0, 'objectiveCard existe');
   assert.doesNotMatch(body, /play|Audio|sound|son\(/i, 'la carte ne joue aucun son');
   const main = frontendSource();
-  assert.match(main, /objective: state\.phase === 'loading' && role === 'playfield' && !displayMode \? loadingObjectiveFor\(playing \?\? table\) : undefined/);
+  assert.match(main, /objective: loading && role === 'playfield' && !displayMode \? loadingObjectiveFor\(playing \?\? table\) : undefined/);
   assert.match(main, /function loadingObjectiveFor\(table: TableEntry \| undefined\)[\s\S]{0,200}socialClosed\(\)/);
 });

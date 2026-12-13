@@ -15,7 +15,7 @@ import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { ADDBALL_GUARD_ENV, addBallNotice, classifyVpxWindow, DIALOG_CLASS, findCoreVbs, IniDocument, installAddBallGuard, PINUP_PLAYER_PROCESSES, repairMojibake, t,vpxClosingLogged, vpxExitName, vpxMissingLibrary, vpxPupStopSilenceMs, vpxStuckInPup, VR_PREVIEW_TITLE, VPX_HUNG_EXIT_CODE, vpxCrashFile, watchVpxShutdown, type WindowsFault } from '@cyberpinball/core';
+import { ADDBALL_GUARD_ENV, addBallNotice, classifyVpxWindow, DIALOG_CLASS, findCoreVbs, IniDocument, installAddBallGuard, installSpikeCore, loadCabinet, PINUP_PLAYER_PROCESSES, resolveLocations, spikeAction, spikeTableScript, repairMojibake, readTextIfExists, t,vpxClosingLogged, vpxExitName, vpxMissingLibrary, vpxPupStopSilenceMs, vpxStuckInPup, VR_PREVIEW_TITLE, VPX_HUNG_EXIT_CODE, vpxCrashFile, watchVpxShutdown, type SpikeAction, type WindowsFault } from '@cyberpinball/core';
 import { readWindowsFault } from './windows-fault';
 import { checkResidualAudio } from './audio-residual';
 import {
@@ -160,6 +160,16 @@ function takeAddBallNotice(file: string, since: number, ini: string): string | u
   return addBallNotice(log, since, mapping);
 }
 
+/** Table UnSpike : où est le bouton d'action Stern sur cette borne (unspike-core.ts). */
+function spikeActionFor(opts: LaunchOptions): SpikeAction | undefined {
+  if (!fs.existsSync(path.join(path.dirname(opts.table), 'UnSpike.vbs'))) return undefined;
+  const script = spikeTableScript(opts.table);
+  if (script === undefined) return undefined;
+  const ini = readTextIfExists(opts.ini ?? path.join(opts.vpxPrefDir, 'VPinballX.ini'));
+  const mapping = ini ? IniDocument.parse(ini).get('Input', 'Mapping.Lockbar') : undefined;
+  return spikeAction(script, loadCabinet(resolveLocations().dataDir)?.buttons, mapping);
+}
+
 export function launchVpx(opts: LaunchOptions): RunningGame {
   const timeoutMs = opts.timeoutMs ?? 90_000;
   const t0 = Date.now();
@@ -169,6 +179,15 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
   // La boîte de débogage « ajouter une bille » de core.vbs ne s'ouvre pas pendant une partie de Cyber Pinball : le
   // script note l'appui dans ce fichier, relu à la fin (vpmaddball.ts).
   const addBallLog = path.join(os.tmpdir(), `cyberpinball-addball-${process.pid}-${t0}.log`);
+  // Table UnSpike : sa bille ne doit pas partir seule au démarrage du jeu Stern (unspike-core.ts). Avant la garde
+  // « ajouter une bille », qui retouche alors ce core.vbs-là.
+  try {
+    const action = spikeActionFor(opts);
+    const gate = installSpikeCore(opts.table, opts.exe, opts.vpxPrefDir, action === 'magna');
+    if (gate !== 'absent') console.log(`UnSpike : retenue des bobines au démarrage : ${gate} ; bouton d’action : ${action ?? 'inconnu'}`); // i18n-ignore : journal
+  } catch (e) {
+    console.log(`[avertissement] UnSpike : core.vbs de la copie non écrit (${(e as Error).message}).`); // i18n-ignore : journal
+  }
   const coreVbs = findCoreVbs(opts.table, opts.exe, opts.vpxPrefDir);
   const unguarded = coreVbs && !installAddBallGuard(coreVbs) ? coreVbs : undefined;
   // Processus de ce même exécutable (et PinUP Player) déjà là avant le lancement : jamais pris pour la partie.

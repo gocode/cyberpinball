@@ -95,7 +95,7 @@ export interface DebugController {
   gameEnd(): void;
   /** Le Start vient d'être pressé : l'heure de départ des étapes du lancement. */
   launchBegin(): void;
-  launchStep(step: 'prepare' | 'rom' | 'launched' | 'windows'): void;
+  launchStep(step: 'prepare' | 'rom' | 'stern' | 'launched' | 'windows'): void;
   /** Ce qu'il faut ajouter à l'environnement de VPX pour qu'il dise sa cadence chaque seconde. */
   env(): Record<string, string>;
   /** Les mesures des dernières minutes, pour le rapport ; undefined : aucune. */

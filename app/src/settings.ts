@@ -84,7 +84,7 @@ import { click } from './library';
 import { menuBadgeLabel } from './library-types';
 import { relaunchCovered } from './screen-guard';
 import { createRomVolumes, type RomVolumeView } from './rom-volume';
-import { createRomAdjust, romAdjustControl, romChoiceNotice, romChoices, romDetail, romNote, romRestoreChanges, romRestoreLabel, romRestoreNotice, romRows, romRowView, romState, romTabShown, type RomAdjustControl, type RomRow } from './rom-adjust';
+import { createRomAdjust, romAdjustControl, romChoiceNotice, romChoices, romDetail, romNote, romRestoreChanges, romRestoreLabel, romRestoreNotice, romRows, romRowView, romState, romTabShown, sternPage, type RomAdjustControl, type RomRow } from './rom-adjust';
 import { cachedScript } from './vbs';
 import { createPending } from './pending-action';
 import { chooseTableMix, tableMixChoices, tableMixIds, tableMixRow, type TableMixHost, type TableMixId } from './table-mix';
@@ -848,7 +848,7 @@ function saveRomSetting(id: string, value: number): void {
   const status = s.romAdjust!.view();
   const name = romState(status, id)?.setting.name ?? '';
   const shown = romChoices(status, id).choices.find((c) => c.value === value)?.label ?? String(value);
-  s.notice = romChoiceNotice(name, shown, s.romAdjust!.choose(id, value));
+  s.notice = romChoiceNotice(name, shown, s.romAdjust!.choose(id, value), sternPage(status));
 }
 
 /** Un retour : ce qu’il change est dit d’abord, « Retour » présélectionné. */
@@ -858,12 +858,12 @@ function openRomRestore(to: 'origin' | 'factory'): void {
   const changes = romRestoreChanges(status, to);
   const blocked = s.romAdjust!.blocked();
   if (blocked || !changes.length) {
-    s.panel = info(romRestoreLabel(to), [blocked ?? romDetail(status, { kind: 'romRestore', to }, false).lines?.[0] ?? '']);
+    s.panel = info(romRestoreLabel(to, status), [blocked ?? romDetail(status, { kind: 'romRestore', to }, false).lines?.[0] ?? '']);
     return;
   }
   const shown = changes.slice(0, 8).map(([name, change]) => t('{name} : {value}', { name, value: change }));
   if (changes.length > shown.length) shown.push(tn(changes.length - shown.length, 'et {n} autre réglage', 'et {n} autres réglages'));
-  s.panel = info(romRestoreLabel(to), shown, [{ label: tn(changes.length, 'Remettre {n} réglage', 'Remettre {n} réglages'), run: () => restoreRom(to) }]);
+  s.panel = info(romRestoreLabel(to, status), shown, [{ label: tn(changes.length, 'Remettre {n} réglage', 'Remettre {n} réglages'), run: () => restoreRom(to) }]);
 }
 
 function restoreRom(to: 'origin' | 'factory'): void {
@@ -876,7 +876,8 @@ function resetRomSetting(id: string): void {
   const s = session!;
   const blocked = s.romAdjust!.blocked();
   const state = romState(s.romAdjust!.view(), id);
-  if (!state) return;
+  // Machine Stern : pas de valeur d’origine par réglage, « Revenir aux réglages de Stern » le fait.
+  if (!state || sternPage(s.romAdjust!.view())) return;
   if (!blocked && (state.origin === undefined || state.origin === state.value)) {
     s.notice = { tone: 'ok', text: t('{name} : déjà à sa valeur d’origine.', { name: state.setting.name }) };
     return;
@@ -1441,17 +1442,22 @@ function view() {
         : undefined;
   const rom = s.tab === 'rom' ? s.romAdjust!.view() : undefined;
   const romRead = rom && rom.kind !== 'none' ? rom : undefined;
+  const stern = rom && sternPage(rom);
   const labels: Record<Tab, { label: string; icon: IconName }> = {
     essentials: { label: t('Essentiels'), icon: 'star' },
     rom: { label: t('Machine'), icon: 'chip' },
     advanced: { label: t('Avancé'), icon: 'list' },
   };
   return {
-    title: rom ? t('Réglages de la ROM') : t('Réglages de VPX'),
-    scope,
+    title: stern ? t('Réglages de la machine') : rom ? t('Réglages de la ROM') : t('Réglages de VPX'),
+    scope: stern ? `${scope} (Stern SPIKE 2)` : scope,
     file: rom ? (romRead?.file ?? '') : file,
     fileNote: rom ? (romRead?.kind === 'absent' ? t('Créé à la première partie.') : romRead?.kept ? t('Mémoire d’origine gardée à côté.') : undefined) : fileNote,
-    vpx: rom
+    vpx: stern
+      ? romRead
+        ? `UnSpike · ${tn(romRead.settings.length, '{n} réglage', '{n} réglages')}`
+        : 'UnSpike'
+      : rom
       ? romRead
         ? `ROM ${romRead.rom} · ${tn(romRead.settings.length, '{n} réglage', '{n} réglages')}`
         : rom.kind === 'none' && rom.rom
@@ -1463,7 +1469,7 @@ function view() {
     tabs: tabs().map((id) => ({ id, ...labels[id], active: s.tab === id })),
     // Au-dessus de la liste des réglages de la ROM : pourquoi rien ne s’écrit en ce moment.
     note: rom && romRead ? romNote(romRead, s.romAdjust!.blocked()) : undefined,
-    empty: rom ? (s.romLoading ? t('Recherche de la carte mémoire…') : t('Aucun réglage disponible pour cette ROM.')) : undefined,
+    empty: stern?.empty ?? (rom ? (s.romLoading ? t('Recherche de la carte mémoire…') : t('Aucun réglage disponible pour cette ROM.')) : undefined),
     tabsFocused: s.cursor === -1,
     // Bouton de retour en tête (Exit à la souris) : sortir d'une section, ou fermer les réglages.
     back: s.tab === 'advanced' && s.section !== undefined ? t('Retour aux sections') : t('Fermer'),
@@ -1478,7 +1484,12 @@ function view() {
     pending: pending.view(),
     hints: s.panel
       ? t('Flippers : choisir · Valider : confirmer · Retour : annuler')
-      : zoneGestureText(
+      : stern
+        ? zoneGestureText(
+            t('Flippers : se déplacer · Valider : {start} · Retour : {exit} · MagnaSave : faire défiler le détail', { start: s.cursor === -1 ? t('changer d’onglet') : t('modifier'), exit: t('fermer') }),
+            [...KEYS.detailUp, ...KEYS.detailDown],
+          )
+        : zoneGestureText(
           t('Flippers : se déplacer · Valider : {start} · Retour : {exit} · Suppr : {reset} · Tab : onglet · MagnaSave : faire défiler le détail', {
             start: s.cursor === -1 ? t('changer d’onglet') : t('modifier'),
             exit: s.tab === 'advanced' && s.section !== undefined ? t('revenir aux sections') : t('fermer'),
