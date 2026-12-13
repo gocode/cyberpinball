@@ -66,7 +66,23 @@ export function playedPup(facts: ScriptFacts): PupScriptFacts | undefined {
   return facts.pupPlayed === undefined ? facts.pup : (facts.pupPlayed ?? undefined);
 }
 
-/** Le script joué ne lance aucun pack (script inconnu : supposé lancé). */
+/**
+ * Les PuP-Packs de la table (dossiers de pupvideos) qui tournent pendant la partie. Deux lanceurs : le script (objet
+ * PinUp Player, non coupé), et le plugin PUP de VPX, qui lance seul le pack nommé comme la ROM dès que PinMAME
+ * démarre, même si le script n'en dit rien ou coupe le sien. Le second était oublié : Priority.PUP = 0 retiré par la
+ * réparation, « PuP-Pack et score » pas posé, le pack cachait le score (Back to the Future, 13/12/2026).
+ * Script inconnu : tous.
+ */
+export function runningPupPacks(entry: Pick<TableEntry, 'folder'>, facts: ScriptFacts | undefined): string[] {
+  const pupvideos = pupVideosDir(entry.folder);
+  if (!pupvideos) return [];
+  const packs = listSafe(pupvideos).filter((pack) => isDir(path.join(pupvideos, pack)));
+  if (!pupNotRun(facts)) return packs.map((pack) => path.join(pupvideos, pack));
+  const roms = new Set(facts?.usesPinmame ? (facts.roms ?? []).map((rom) => rom.toLowerCase()) : []);
+  return packs.filter((pack) => roms.has(pack.toLowerCase())).map((pack) => path.join(pupvideos, pack));
+}
+
+/** Le script joué ne lance aucun pack (script inconnu : supposé lancé). Un pack peut tourner quand même : runningPupPacks. */
 function pupNotRun(facts: ScriptFacts | undefined): boolean {
   if (!facts) return false;
   const pup = playedPup(facts);
@@ -91,34 +107,38 @@ function pupLosesDmdWindow(entry: TableEntry): boolean {
 }
 
 /**
- * Un PuP-Pack de la table dessine dans la fenêtre du DMD pendant la partie : la table lance
- * PuP (ou son script est inconnu), un pack a un écran 5 ou 1 utilisable (pupWindows), et le
+ * Un PuP-Pack de la table dessine dans la fenêtre du DMD pendant la partie : le pack tourne
+ * (runningPupPacks), il a un écran 5 ou 1 utilisable (pupWindows), et le
  * .ini de la table ne lui retire pas la fenêtre ([ScoreView] Priority.PUP = 0, règle pupHidesDmd).
  */
 export function pupInDmdWindow(entry: TableEntry, facts: ScriptFacts | undefined): boolean {
-  if (pupNotRun(facts) || pupLosesDmdWindow(entry)) return false;
-  return pupPackDrawsDmd(entry);
+  return pupDrawsDmdUnlessHidden(entry, facts) && !pupLosesDmdWindow(entry);
 }
 
 /** Comme pupInDmdWindow, sans le .ini : le pack dessinerait dans la fenêtre du DMD si rien ne la lui retirait (réglage du score, dmdpupscore.ts). */
 export function pupDrawsDmdUnlessHidden(entry: TableEntry, facts: ScriptFacts | undefined): boolean {
-  if (pupNotRun(facts)) return false;
-  return pupPackDrawsDmd(entry);
+  return runningPupPacks(entry, facts).some(drawsDmdSafe);
 }
 
-/** Les dossiers pupvideos de la table portent un pack qui occupe la fenêtre du DMD. */
+/** Les dossiers pupvideos de la table portent un pack qui occuperait la fenêtre du DMD, qu'il tourne ou non. */
 export function pupPackDrawsDmd(entry: TableEntry): boolean {
-  const pupvideos = pupVideosDir(entry.folder);
-  if (!pupvideos) return false;
-  return listSafe(pupvideos).some((pack) => {
-    const dir = path.join(pupvideos, pack);
-    try {
-      if (!fs.statSync(dir).isDirectory()) return false;
-      return packDrawsDmd(dir);
-    } catch {
-      return false;
-    }
-  });
+  return runningPupPacks(entry, undefined).some(drawsDmdSafe);
+}
+
+function drawsDmdSafe(dir: string): boolean {
+  try {
+    return packDrawsDmd(dir);
+  } catch {
+    return false;
+  }
+}
+
+function isDir(dir: string): boolean {
+  try {
+    return fs.statSync(dir).isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -128,15 +148,7 @@ export function pupPackDrawsDmd(entry: TableEntry): boolean {
  */
 export function pupScriptInDmdWindow(entry: TableEntry, facts: ScriptFacts | undefined): boolean {
   if (!facts || pupNotRun(facts) || !pupScriptDeclaresDmd(playedPup(facts)) || pupLosesDmdWindow(entry)) return false;
-  const pupvideos = pupVideosDir(entry.folder);
-  if (!pupvideos) return false;
-  return listSafe(pupvideos).some((pack) => {
-    try {
-      return fs.statSync(path.join(pupvideos, pack)).isDirectory();
-    } catch {
-      return false;
-    }
-  });
+  return runningPupPacks(entry, facts).length > 0;
 }
 
 function listSafe(dir: string): string[] {

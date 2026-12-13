@@ -7,7 +7,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { followDisplays, gameScreens, HIDING_SHARE, misplacedWindows, surfaceRoleRects, type RoleDisplays } from '../gamescreens';
+import { followDisplays, gameScreens, hiddenVpxWindows, HIDING_SHARE, misplacedWindows, surfaceRoleRects, type RoleDisplays } from '../gamescreens';
 import { occupiedRoles, type RoleRect } from '../menumoments';
 import type { ObservedDisplay, RoleId } from '../model';
 import type { StackedWindow } from '../screencover';
@@ -138,6 +138,23 @@ test('fenêtres du front-end décalées par le réarrangement des écrans : pass
   assert.equal(hidden.length, 1);
   assert.deepEqual(hidden[0]!.ours, [veil, loading], 'les deux passent derrière, la notification reste devant');
   assert.ok(HIDING_SHARE <= 0.9, 'quelques pixels de décalage ne suffisent plus à cacher le jeu');
+});
+
+test('partie VPX : le DMD en bande caché par le front-end repasse devant, les menus voulus au-dessus y restent', () => {
+  const VPX = 7000;
+  const band = win(VPX, 3908, 576, 1780, 448, { title: 'Visual Pinball Score View' });
+  const ours = win(ME, 3840, 0, 1920, 1080, { title: 'Cyber Pinball — FullDMD' });
+  const veil = win(ME, 3840, 0, 1920, 1080, { title: 'Cyber Pinball — Fond' });
+  const found = hiddenVpxWindows([ours, veil, band], ME);
+  assert.equal(found.length, 1);
+  assert.equal(found[0]!.role, 'dmd');
+  assert.deepEqual(found[0]!.ours, [veil, ours], 'de la plus basse à la plus haute');
+  assert.deepEqual(hiddenVpxWindows([band, ours, veil], ME), [], 'déjà devant');
+  assert.deepEqual(hiddenVpxWindows([{ ...ours, topmost: true }, band], ME), [], 'menu en partie');
+  assert.deepEqual(hiddenVpxWindows([ours, { ...band, minimized: true }], ME), [], 'réduite');
+  assert.deepEqual(hiddenVpxWindows([ours, { ...band, rect: { x: 20000, y: 0, width: 1780, height: 448 } }], ME), [], 'DMD masqué, rangé hors des écrans');
+  assert.deepEqual(hiddenVpxWindows([win(ME, 3908, 576, 400, 120, { title: 'Cyber Pinball — Notification' }), band], ME), [], 'petite notification');
+  assert.match(frontendSource(), /minimizedVpxWindows\(stack\);\s*uncoverVpxWindows\(/);
 });
 
 test('branchement : les écrans changés reposent les fenêtres, et les jeux autres que VPX ont leur relevé', () => {

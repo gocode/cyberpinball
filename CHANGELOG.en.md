@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.90 · 2026-12-13
+
+- The score is back on the DMD of tables whose PuP-Pack is started by the ROM (Back to the Future): since the latest prereleases, the pack covered the score. The pack and the score are drawn together, and the setting is back in the in-game menu.
+- During a game, if a front-end window ends up in front of the VPX backglass, DMD or topper, it moves back behind by itself, and the log reports it.
+
 ### 0.2.7-essai.89 · 2026-12-13
 
 - Arena scores: "Player ranking" and "All tables" now sit above your tables, one step away.

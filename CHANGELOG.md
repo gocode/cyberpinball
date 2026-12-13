@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.90 · 2026-12-13
+
+- Le score s'affiche de nouveau sur le DMD des tables dont le PuP-Pack est lancé par la ROM (Back to the Future) : depuis les dernières préversions, le pack recouvrait le score. Le pack et le score sont dessinés ensemble, et la ligne de réglage revient dans le menu en partie.
+- Pendant une partie, si une fenêtre du front-end passe devant le fronton, le DMD ou le topper de VPX, elle repasse derrière toute seule, et le journal le signale.
+
 ### 0.2.7-essai.89 · 2026-12-13
 
 - Scores de l'Arène : "Classement des joueurs" et "Toutes les tables" passent au-dessus de tes tables, pour y accéder directement.

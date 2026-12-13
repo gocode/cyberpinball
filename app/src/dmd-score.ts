@@ -22,12 +22,12 @@ import {
   pupDrawsDmdUnlessHidden,
   pupPackDrawsDmd,
   pupMemory,
-  pupVideosDir,
   readDmdPlaces,
   readInfo,
   readTextIfExists,
   resolveDmdScore,
   roleZone,
+  runningPupPacks,
   saveDmdPlaces,
   scorePlaceOf,
   SCORE_DIRECT_ENV,
@@ -123,20 +123,12 @@ export function pluginScoreCapable(appDir: string, vpxVersion: string | undefine
   }
 }
 
-/** Le pack de la table qui dessine dans la fenêtre du DMD : son dossier et son écran racine (5 ou 1). */
-function dmdPack(table: TableEntry): { name: string; root: string; screen: 1 | 5; screens: PupScreen[]; media: string | undefined } | undefined {
-  const pupvideos = pupVideosDir(table.folder);
-  if (!pupvideos) return undefined;
-  let names: string[] = [];
-  try {
-    names = fs.readdirSync(pupvideos);
-  } catch {
-    return undefined;
-  }
-  for (const name of names) {
-    const dir = path.join(pupvideos, name);
+/** Le pack qui tourne et dessine dans la fenêtre du DMD (runningPupPacks) : son dossier et son écran racine (5 ou 1). */
+function dmdPack(table: TableEntry, facts: ScriptFacts | undefined): { name: string; root: string; screen: 1 | 5; screens: PupScreen[]; media: string | undefined } | undefined {
+  for (const dir of runningPupPacks(table, facts)) {
+    const name = path.basename(dir);
     try {
-      if (!fs.statSync(dir).isDirectory() || !packDrawsDmd(dir)) continue;
+      if (!packDrawsDmd(dir)) continue;
     } catch {
       continue;
     }
@@ -201,10 +193,10 @@ export function dmdScoreNote(mode: DmdScoreMode, live: boolean): string {
 export async function planDmdScore(table: TableEntry, ctx: DmdScoreContext): Promise<DmdScorePlan | undefined> {
   if (!pupDrawsDmdUnlessHidden(table, ctx.facts)) {
     // Un pack posé mais écarté se dit : sans cette ligne, rien n'expliquait l'absence du score ni du réglage.
-    if (pupPackDrawsDmd(table)) console.log(`Score du DMD (${table.id}) : un PuP-Pack dessinerait dans la fenêtre du DMD, mais le script joué ne le lance pas (${ctx.facts && playedPup(ctx.facts)?.disabledBy ? `${playedPup(ctx.facts)!.disabledBy!.variable} = ${playedPup(ctx.facts)!.disabledBy!.value}` : 'aucun PuP dans le script'}).`); // i18n-ignore : journal
+    if (pupPackDrawsDmd(table)) console.log(`Score du DMD (${table.id}) : un PuP-Pack dessinerait dans la fenêtre du DMD, mais ni le script joué ni la ROM ne le lancent (${ctx.facts && playedPup(ctx.facts)?.disabledBy ? `${playedPup(ctx.facts)!.disabledBy!.variable} = ${playedPup(ctx.facts)!.disabledBy!.value}` : 'aucun PuP dans le script'}).`); // i18n-ignore : journal
     return undefined;
   }
-  const pack = dmdPack(table);
+  const pack = dmdPack(table, ctx.facts);
   if (!pack) return undefined;
   const info = readInfo(table.infoFile);
   const mode = dmdScoreModeOf(info);
