@@ -10,6 +10,7 @@ import type { ManagedVpxPort } from './vpx-gere';
 import { type RemoteBlock, type RemoteWording } from './phone-remote-menu';
 import { type FamilyBoard, type ScoreboardView } from './scoreboard-menu';
 import type { HubView } from './hub-screen';
+import type { LadderView } from './scores-menu';
 import type { AppsView } from './applications-menu';
 import type { GamesView } from './jeux-menu';
 import type { RankingView } from './table-rankings';
@@ -640,6 +641,8 @@ export interface Built {
    * sections et de la colonne des actions (app/renderer/hub.js) ; ses onglets et ses cartes sont les actions.
    */
   hub?: HubView;
+  /** L'échelle d'une table (scores-menu.ts), dessinée par app/renderer/scores.js, à la place de tout l'écran. */
+  scores?: LadderView;
   /**
    * Rubrique Applications (applications-menu.ts) : la grille au fronton, la fiche, les commandes et le QR
    * au playfield (app/renderer/applications.js), à la place de l'en-tête, des sections et des actions.

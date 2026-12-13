@@ -84,6 +84,8 @@ export interface TableRankings {
   view(table: TableEntry, scope: Exclude<RankingScope, 'cabinet'>, period: ScorePeriod): RankingView;
   /** Sa version exacte : calculée une fois, en arrière-plan (l'écran se redessine à son arrivée). */
   version(table: TableEntry): TableVersion;
+  /** Pastille, niveau et statut d'un joueur classé, pour un classement composé ailleurs (scores-menu.ts). */
+  dress(line: RankingLine): RankingViewLine;
 }
 
 /**
@@ -165,6 +167,7 @@ export function createTableRankings(opts: TableRankingsOptions): TableRankings {
 
   return {
     version: versionOf,
+    dress: (line) => dressed(line, opts.net.state(), opts.now?.() ?? new Date()),
     view(table, scope, period) {
       const state = opts.net.state();
       if (!state.enabled) return { lines: [], players: 0, unavailable: t('Partage désactivé : Communauté > Partage et réseau') };

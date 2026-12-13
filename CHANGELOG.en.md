@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.85 · 2026-12-13
+
+- Arena, Scores tab: your tables are shown right away, as columns, with the easiest place to take first. The aimed table shows the two players ahead of you, the two behind and the exact gap to close.
+- Select on a table opens its ranking around you: the flippers move up and down one rank at a time, your row stays visible, and Select offers to play, challenge a player or change the view.
+- The displayed ranking brings together the versions of a game ("other version" marks them) and a filter goes back to yours. XP, badges and challenges are still counted on the exact version.
+
 ### 0.2.7-essai.84 · 2026-12-13
 
 - VPX installation repaired: the VPX authors removed 10.8.1-5436 and the 10.9.0-7267 beta from their page, and the installation stopped with "Download failed (HTTP 404)". Cyber Pinball now keeps an unmodified copy of every VPX it installs and uses it when the official address no longer answers; the file's checksum is still verified. Thanks to the player who reported it (issue 26).

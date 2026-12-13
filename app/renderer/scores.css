@@ -1,0 +1,566 @@
+/*
+ * Onglet « Scores » de l'Arène (scores.js, app/src/scores-menu.ts) : le panorama et l'échelle.
+ * Cotes pour un petit côté de 1 080 px : N unités = N × --u (posée par .lib-hub).
+ */
+
+/* ---------- Une ligne de joueur ---------- */
+
+.sc-row {
+  display: grid;
+  grid-template-columns: calc(84 * var(--u)) calc(34 * var(--u)) calc(48 * var(--u)) minmax(0, 1fr) calc(180 * var(--u)) calc(160 * var(--u));
+  column-gap: calc(11 * var(--u));
+  align-items: center;
+  min-height: 0;
+  padding-right: calc(16 * var(--u));
+  border-radius: calc(10 * var(--u));
+  box-shadow: inset 0 -1px 0 rgba(23, 48, 43, 0.6);
+  font-size: calc(26 * var(--u));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sc-rank {
+  text-align: right;
+  font-weight: 700;
+  color: var(--meta);
+}
+
+.sc-flag {
+  width: calc(34 * var(--u));
+  height: calc(23 * var(--u));
+  border-radius: calc(3 * var(--u));
+  object-fit: cover;
+}
+
+.sc-face {
+  --avatar-size: calc(44 * var(--u));
+  width: calc(44 * var(--u));
+  height: calc(44 * var(--u));
+  font-size: calc(20 * var(--u));
+}
+
+/* La version des autres sous le nom : elle ne lui prend pas sa place. */
+.sc-name {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  line-height: 1.15;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.sc-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sc-version {
+  font-style: normal;
+  font-weight: 500;
+  font-size: calc(20 * var(--u));
+  color: #7d938b;
+}
+
+.sc-score {
+  text-align: right;
+  font-weight: 700;
+}
+
+.sc-diff {
+  text-align: right;
+  font-size: calc(23 * var(--u));
+  color: #7d938b;
+}
+
+.sc-ahead .sc-diff,
+.sc-next .sc-diff,
+.sc-next .sc-rank,
+.sc-next .sc-name {
+  color: #f2b33d;
+}
+
+.sc-row.sc-me {
+  background: rgba(139, 226, 58, 0.12);
+  box-shadow: inset 0 0 0 calc(2 * var(--u)) var(--signal, #8be23a);
+}
+
+.sc-me .sc-rank,
+.sc-me .sc-name,
+.sc-me .sc-score {
+  color: var(--signal, #8be23a);
+  font-weight: 800;
+}
+
+/* ---------- Panorama ---------- */
+
+.sc-sky {
+  display: grid;
+  gap: calc(14 * var(--u));
+  min-width: 0;
+}
+
+.sc-sky-body {
+  display: grid;
+  gap: calc(20 * var(--u));
+  min-width: 0;
+}
+
+.sc-left {
+  min-width: 0;
+}
+
+.sc-cols {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: calc(10 * var(--u));
+  height: calc(336 * var(--u));
+  /* La place des rangs, au-dessus des colonnes. */
+  margin-top: calc(56 * var(--u));
+}
+
+.sc-col {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  border-radius: calc(10 * var(--u)) calc(10 * var(--u)) calc(4 * var(--u)) calc(4 * var(--u));
+  background: #0a1715;
+}
+
+.sc-col.sc-unsure {
+  background: repeating-linear-gradient(45deg, #0a1715 0 calc(10 * var(--u)), #0f201d calc(10 * var(--u)) calc(20 * var(--u)));
+}
+
+.sc-fill {
+  position: absolute;
+  inset: auto 0 0;
+  border-radius: inherit;
+  background: linear-gradient(#1f6a60, #0e2f2b);
+}
+
+.sc-first .sc-fill {
+  background: linear-gradient(#f0d27a, #6d5a22);
+}
+
+.sc-colname {
+  position: absolute;
+  top: calc(14 * var(--u));
+  bottom: calc(14 * var(--u));
+  left: 50%;
+  transform: translateX(-50%) rotate(180deg);
+  writing-mode: vertical-rl;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  z-index: 2;
+  font-size: calc(23 * var(--u));
+  font-weight: 600;
+  line-height: 1.2;
+  color: #e6f0ec;
+  text-shadow: 0 0 calc(6 * var(--u)) #030807;
+}
+
+.sc-colrank {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10 * var(--u));
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: calc(22 * var(--u));
+  font-weight: 700;
+  color: var(--meta);
+}
+
+.sc-col.sc-on {
+  flex-grow: 1.7;
+  box-shadow: 0 0 calc(34 * var(--u)) rgba(139, 226, 58, 0.34);
+}
+
+.sc-col.sc-on .sc-fill {
+  background: linear-gradient(var(--signal, #8be23a), #3c7a1c);
+}
+
+.sc-col.sc-on.selected {
+  outline: calc(3 * var(--u)) solid #e6f0ec;
+  outline-offset: calc(2 * var(--u));
+}
+
+.sc-col.sc-on .sc-colname {
+  font-size: calc(27 * var(--u));
+  font-weight: 800;
+}
+
+.sc-col.sc-on .sc-colrank {
+  font-size: calc(34 * var(--u));
+  color: var(--signal, #8be23a);
+}
+
+/* La moitié des joueurs. */
+.sc-half {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  z-index: 1;
+  border-top: 2px dashed rgba(230, 240, 236, 0.32);
+  pointer-events: none;
+}
+
+.sc-legend {
+  display: flex;
+  justify-content: space-between;
+  gap: calc(16 * var(--u));
+  margin-top: calc(10 * var(--u));
+  font-size: calc(20 * var(--u));
+  color: var(--meta);
+}
+
+.sc-panel {
+  min-width: 0;
+}
+
+.sc-title {
+  margin: 0;
+  font-size: calc(40 * var(--u));
+  line-height: 1.1;
+  font-weight: 800;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.sc-line {
+  margin: calc(4 * var(--u)) 0 calc(10 * var(--u));
+  font-size: calc(24 * var(--u));
+  color: var(--meta);
+}
+
+.sc-rows {
+  display: grid;
+  grid-auto-rows: calc(52 * var(--u));
+}
+
+.sc-cta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: calc(20 * var(--u));
+  margin-top: calc(14 * var(--u));
+  padding: calc(14 * var(--u)) calc(26 * var(--u));
+  border-radius: calc(14 * var(--u));
+  background: var(--signal, #8be23a);
+  color: #071204;
+}
+
+.sc-cta-label {
+  font-size: calc(30 * var(--u));
+  font-weight: 800;
+}
+
+.sc-cta-value {
+  font-size: calc(40 * var(--u));
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* Le curseur n'est pas sur les colonnes : l'encart ne se donne pas pour une action. */
+.sc-cta.sc-cta-idle {
+  background: #0c1a17;
+  color: #e6f0ec;
+  box-shadow: inset 0 0 0 calc(2 * var(--u)) #24504a;
+}
+
+/* Sous le panorama, les deux portes côte à côte, sans leur détail : tout tient sans défiler. */
+.sc-sky ~ section ol[data-icon-menu] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: calc(16 * var(--u));
+}
+
+.sc-sky ~ section ol[data-icon-menu] [class~="detail"] {
+  display: none;
+}
+
+.sc-sky ~ section ol[data-icon-menu] [class~="label"] {
+  font-size: calc(24 * var(--u));
+}
+
+/* Au bureau : les colonnes à gauche, le panneau de la colonne visée à droite. */
+.sc-desk .sc-sky-body {
+  grid-template-columns: minmax(0, 1fr) minmax(0, calc(760 * var(--u)));
+  gap: calc(48 * var(--u));
+}
+
+.sc-desk .sc-cols {
+  height: calc(310 * var(--u));
+}
+
+.sc-desk .sc-rows {
+  grid-auto-rows: calc(48 * var(--u));
+}
+
+.sc-desk .sc-title {
+  font-size: calc(34 * var(--u));
+}
+
+/* ---------- Échelle ---------- */
+
+.lib-ladder.lib-ladder {
+  position: relative;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  gap: calc(22 * var(--u));
+}
+
+.sc-head {
+  display: grid;
+  gap: calc(12 * var(--u));
+}
+
+.sc-titles {
+  min-width: 0;
+}
+
+.sc-head h1 {
+  font-size: calc(58 * var(--u));
+  line-height: 1.05;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.sc-facts,
+.sc-note {
+  margin: calc(4 * var(--u)) 0 0;
+  font-size: calc(25 * var(--u));
+  color: var(--meta);
+}
+
+.sc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(10 * var(--u));
+}
+
+.sc-chip {
+  padding: calc(6 * var(--u)) calc(18 * var(--u));
+  border: 1px solid #24504a;
+  border-radius: calc(30 * var(--u));
+  background: #0c1a17;
+  font-size: calc(22 * var(--u));
+  font-weight: 600;
+}
+
+.sc-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(128 * var(--u));
+  gap: calc(28 * var(--u));
+  min-height: 0;
+}
+
+.sc-ladder {
+  display: grid;
+  grid-template-rows: repeat(var(--rows, 15), minmax(0, calc(78 * var(--u))));
+  align-content: start;
+  min-height: 0;
+}
+
+.sc-row.sc-focus {
+  background: #0c1a17;
+  box-shadow: inset 0 0 0 calc(3 * var(--u)) #e6f0ec;
+}
+
+.sc-row.sc-focus.sc-me {
+  box-shadow: inset 0 0 0 calc(4 * var(--u)) var(--signal, #8be23a);
+}
+
+.sc-row.sc-pinned {
+  background: #07160f;
+}
+
+.sc-empty {
+  margin: 0;
+  font-size: calc(30 * var(--u));
+  color: var(--meta);
+}
+
+.sc-alt {
+  position: relative;
+  min-height: 0;
+  margin: calc(16 * var(--u)) 0;
+}
+
+.sc-alt-track {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: calc(20 * var(--u));
+  border-radius: calc(10 * var(--u));
+  background: linear-gradient(#f0d27a, #36c9b4 25%, #0f3a35);
+}
+
+.sc-mark {
+  position: absolute;
+  left: 0;
+  width: calc(34 * var(--u));
+  height: 0;
+  border-top: calc(3 * var(--u)) solid rgba(230, 240, 236, 0.4);
+}
+
+.sc-mark em {
+  position: absolute;
+  left: calc(42 * var(--u));
+  top: calc(-18 * var(--u));
+  white-space: nowrap;
+  font-style: normal;
+  font-size: calc(22 * var(--u));
+  color: var(--meta);
+}
+
+.sc-mark-me {
+  border-top: calc(6 * var(--u)) solid var(--signal, #8be23a);
+}
+
+.sc-mark-me em {
+  color: var(--signal, #8be23a);
+  font-weight: 800;
+}
+
+.sc-mark-focus {
+  border-top: calc(6 * var(--u)) solid #e6f0ec;
+}
+
+.sc-mark-focus em {
+  color: #e6f0ec;
+  font-weight: 700;
+}
+
+.sc-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  align-content: start;
+  gap: calc(6 * var(--u)) calc(30 * var(--u));
+  padding: calc(22 * var(--u)) calc(30 * var(--u));
+  border: 1px solid #24504a;
+  border-radius: calc(16 * var(--u));
+  background: #0c1a17;
+}
+
+.sc-card-title {
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: calc(36 * var(--u));
+  font-weight: 800;
+}
+
+.sc-card-value {
+  font-size: calc(44 * var(--u));
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.sc-card-value.sc-ahead {
+  color: #f2b33d;
+}
+
+.sc-card-value.sc-behind {
+  color: var(--meta);
+}
+
+.sc-card-value.sc-me {
+  color: var(--signal, #8be23a);
+}
+
+.sc-card-line,
+.sc-games {
+  grid-column: 1 / -1;
+}
+
+.sc-card-line,
+.sc-games p,
+.sc-games small {
+  margin: 0;
+  font-size: calc(24 * var(--u));
+  color: var(--meta);
+}
+
+.sc-games {
+  display: grid;
+  gap: calc(8 * var(--u));
+  margin-top: calc(10 * var(--u));
+}
+
+.sc-bars {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: calc(8 * var(--u));
+  height: calc(110 * var(--u));
+  border-bottom: calc(2 * var(--u)) solid #24504a;
+}
+
+.sc-bars i {
+  flex: 1;
+  max-width: calc(56 * var(--u));
+  border-radius: calc(4 * var(--u)) calc(4 * var(--u)) 0 0;
+  background: #24504a;
+}
+
+.sc-bars i.sc-best {
+  background: var(--signal, #8be23a);
+}
+
+.sc-bars u {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: calc(4 * var(--u)) solid #f2b33d;
+}
+
+.sc-desk.lib-ladder.lib-ladder {
+  grid-template-columns: minmax(0, 1fr) calc(520 * var(--u));
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  column-gap: calc(40 * var(--u));
+}
+
+.sc-desk.lib-ladder.lib-ladder > .sc-head,
+.sc-desk.lib-ladder.lib-ladder > footer {
+  grid-column: 1 / -1;
+}
+
+.sc-desk .sc-ladder {
+  grid-template-rows: repeat(var(--rows, 11), minmax(0, calc(66 * var(--u))));
+}
+
+.sc-desk .sc-card {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sc-desk .sc-bars {
+  height: calc(200 * var(--u));
+}
+
+/* ---------- Le menu de l'échelle ---------- */
+
+.sc-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  background: rgba(2, 6, 5, 0.95);
+}
+
+.sc-menu {
+  width: min(calc(820 * var(--u)), 90%);
+}
+
+.sc-menu h3 {
+  margin: 0 0 calc(20 * var(--u));
+  font-size: calc(46 * var(--u));
+  font-weight: 800;
+}

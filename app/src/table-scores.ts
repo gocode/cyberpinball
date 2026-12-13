@@ -120,6 +120,8 @@ export interface TableScores {
   finish(table: TableEntry, snapshot: ScoresSnapshot, game: GameScores): Promise<PlayedScore[]>;
   /** Le tableau d'une période. */
   board(table: TableEntry, period: ScorePeriod): TableBoard;
+  /** Toutes mes parties gardées sur cette table (scores.json). */
+  played(table: TableEntry): readonly PlayedScore[];
   /** Le relevé en direct de cette table (solo-score-watch.ts) : jeux qu'elle charge et valeurs à lire ; undefined sans carte lisible. */
   solo(table: TableEntry): { games: string[]; plan: SoloInspectPlan } | undefined;
 }
@@ -300,6 +302,8 @@ export function createTableScores(opts: TableScoresOptions): TableScores {
       if (missing.length) log(`Relevé en direct (${table.id}) : ${missing.join(' ; ')}. Score lu à la fermeture seulement.`); // i18n-ignore : journal
       return undefined;
     },
+
+    played: (table) => load().tables[table.id] ?? [],
 
     board(table, period) {
       const romList = roms(table);

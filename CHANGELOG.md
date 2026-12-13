@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.85 · 2026-12-13
+
+- Arène, onglet Scores : tes tables s'affichent directement, en colonnes, la place la plus facile à prendre d'abord. La table visée montre les deux joueurs devant toi, les deux derrière et l'écart exact à combler.
+- Valider sur une table ouvre son classement autour de toi : les flippers montent et descendent rang par rang, ta ligne reste visible, et Valider propose de jouer, de défier un joueur ou de changer de vue.
+- Le classement affiché réunit les versions d'un même jeu ("autre version" les signale) et un filtre revient à la tienne. XP, badges et défis se comptent toujours sur la version exacte.
+
 ### 0.2.7-essai.84 · 2026-12-13
 
 - Installation de VPX réparée : les auteurs de VPX ont retiré de leur page la 10.8.1-5436 et la bêta 10.9.0-7267, et l'installation s'arrêtait sur « Téléchargement impossible (HTTP 404) ». Cyber Pinball garde maintenant une copie inchangée de chaque VPX qu'il installe et la prend quand l'adresse officielle ne répond plus ; l'empreinte du fichier est toujours vérifiée. Merci au joueur qui l'a signalé (issue 26).

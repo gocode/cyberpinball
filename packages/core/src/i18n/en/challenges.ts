@@ -97,9 +97,4 @@ export const messages: Record<string, string> = {
   // app/src/activity-menu.ts
   'voir le défi': 'see the challenge',
   // packages/core/src/news.ts
-  'Les défis': 'Challenges',
-  'Défie un joueur sur une table : 48 h pour battre ton score, chacun quand il veut.': 'Challenge a player on a table: 48 h to beat your score, each whenever they like.',
-  'Sur la fiche d’une table, « Jouer ensemble… › Défier un joueur… » : un ami ou un joueur classé sur la même version. Ton meilleur score est celui à battre ; essais illimités, et chacun peut encore monter le sien.': 'On a table sheet, "Play together… › Challenge a player…": a friend or a player ranked on the same version. Your best score is the one to beat; unlimited tries, and both of you can still raise yours.',
-  'À l’échéance, le plus haut score gagne 40 XP, puis « Revanche » d’un geste. Les défis arrivent même si tes bornes ne sont jamais allumées en même temps.': 'At the deadline, the higher score wins 40 XP, then "Rematch" in one press. Challenges arrive even if your cabinets are never on at the same time.',
-  'Arène › Défis': 'Arena › Challenges',
 };

@@ -546,6 +546,7 @@ import { createChatMenu } from './chat-menu';
 import { createGroupService } from './group-service';
 import { createGroupsMenu } from './groups-menu';
 import { createProfileMenu } from './profile-menu';
+import { createScoresMenu } from './scores-menu';
 import { createPhoneCommunity } from './phone-community';
 import { createCommunityMenu } from './community-menu';
 import { createCommunityHub, type CommunityRoomPeek, type CommunityThread } from './community-hub';
@@ -5391,12 +5392,27 @@ const communityHub = createCommunityHub({
 function shelfTableOf(table: PresenceTable): TableEntry | undefined {
   return findWheelTable(collections.shelf().tables.filter((entry) => !tableShut(entry.id)), table);
 }
+// L'onglet « Scores » de l'Arène (scores-menu.ts) : le panorama de mes tables et leur échelle.
+const scoresMenu = createScoresMenu({
+  library,
+  net: socialNet,
+  rankings: tableRankings,
+  table: shelfTableOf,
+  play: (table) => playFromNotice(table),
+  played: (table) => tableScores.played(table),
+  challenges: challengesMenu,
+  openProfile: (key, back) => profileMenu.openProfile(key, back),
+  openTables: (back, backLabel) => rankingsMenu.openTables(back, backLabel),
+  openSharing: (back) => library.runSystemItem('sharing', back),
+  navKeys: () => KEYS,
+});
 const arenaMenu = createArenaMenu({
   library,
   net: socialNet,
   levels: levelTracker,
   instant: instantMenu,
   rankings: rankingsMenu,
+  scores: scoresMenu,
   daily: { detail: () => dailyTablesMenu.detail(), open: (back, from) => dailyTablesMenu.open(back, from) },
   level: levelMenu,
   history: { open: (back) => library.runSystemItem('game-history', back) },

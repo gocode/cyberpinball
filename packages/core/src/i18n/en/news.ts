@@ -220,4 +220,9 @@ export const messages: Record<string, string> = {
   'Sur la fiche d’une table compatible, « Jouer avec UnSpike (SPIKE 2) » installe UnSpike, puis te fait prendre la carte SD chez Stern.': 'On a compatible table’s page, “Play with UnSpike (SPIKE 2)” installs UnSpike, then has you get the SD card from Stern.',
   'Une copie de la table apparaît à côté de la tienne, qui ne change pas. C’est un essai : tout ne marche pas forcément en partie.': 'A copy of the table appears next to yours, which does not change. It is a trial: not everything may work in game.',
   'Fiche d’une table compatible › Jouer avec UnSpike (SPIKE 2)': 'Compatible table page › Play with UnSpike (SPIKE 2)',
+  'Tes scores : où tu en es, et quoi viser': 'Your scores: where you stand and what to aim for',
+  'Tes tables côte à côte, et pour chacune le joueur juste devant toi et l’écart à combler.': 'Your tables side by side, each with the player just ahead of you and the gap to close.',
+  'L’onglet Scores de l’Arène montre tes tables d’un coup, la place la plus facile à prendre d’abord. Valider ouvre le classement autour de toi ; les flippers montent et descendent rang par rang.': 'The Arena’s Scores tab shows all your tables at once, the easiest place to take first. Select opens the ranking around you; the flippers move up and down one rank at a time.',
+  'Le classement réunit les versions d’un même jeu : « autre version » le signale, et un filtre revient à la tienne.': 'The ranking brings together the versions of a game: “other version” marks them, and a filter goes back to yours.',
+  'Arène › Scores': 'Arena › Scores',
 };

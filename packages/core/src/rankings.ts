@@ -25,6 +25,7 @@ import { inPeriod, SCORE_PERIODS, type PlayedSource, type ScorePeriod } from './
 import { isPlayerPublicKey, signText, verifyText, type PlayerKey } from './sharing';
 import { normalizeName, type PresenceTable } from './social';
 import { t } from './i18n';
+import { vpsKey } from './vps';
 import { readKeptJson } from './store';
 
 export const RANKINGS_FILE = 'classements.json';
@@ -327,6 +328,137 @@ export function rankingBoard(store: RankingStore, q: RankingQuery, now = new Dat
 /** Joueurs classés pendant une période (pour l'onglet). */
 export function rankingPlayers(store: RankingStore, q: Omit<RankingQuery, 'limit'>, now = new Date()): number {
   return rankingBoard(store, { ...q, limit: 0 }, now).players;
+}
+
+// ---------------------------------------------------------------------------
+// Classement par jeu (13/12/2026) : l'affichage des scores de l'Arène
+//
+// La version exacte éparpille les joueurs (deux tiers des classements n'en avaient qu'un). L'Arène
+// montre donc par défaut un classement par JEU et par nombre de billes, toutes versions réunies, la
+// version de chacun signalée quand elle n'est pas la mienne ; « Ma version » revient au strict.
+// Affichage seulement : XP, badges, défis, dépassements, fin de partie et tables du jour lisent
+// toujours rankingBoard, sur la version exacte.
+
+const titleKey = (table: PresenceTable) => `${vpsKey(table.title) || table.title.toLowerCase()}|${table.year ?? ''}`;
+
+/**
+ * Les scores réunis par jeu : l'identifiant VPS ; sans lui, le titre et l'année. Un score sans
+ * identifiant ne rejoint un jeu identifié que si l'année est connue et qu'un seul identifiant porte
+ * ce titre cette année-là : au moindre doute, il reste à part.
+ */
+export function rankingGames(store: Pick<RankingStore, 'scores'>): Map<string, RankedScore[]> {
+  const ids = new Map<string, Set<string>>();
+  for (const s of store.scores) {
+    if (!s.table.vpsId || !s.table.year) continue;
+    const key = titleKey(s.table);
+    ids.set(key, (ids.get(key) ?? new Set()).add(s.table.vpsId));
+  }
+  const games = new Map<string, RankedScore[]>();
+  for (const s of store.scores) {
+    const title = titleKey(s.table);
+    const claimed = ids.get(title);
+    const id = s.table.vpsId ?? (claimed?.size === 1 ? [...claimed][0] : undefined);
+    const key = id ? `v:${id}` : `t:${title}`;
+    const list = games.get(key);
+    if (list) list.push(s);
+    else games.set(key, [s]);
+  }
+  return games;
+}
+
+/**
+ * Billes d'un jeu quand un score ne les dit pas : celles que déclarent le plus de joueurs de ce jeu
+ * (3 à égalité). Personne n'en déclare : undefined, tous ensemble.
+ */
+export function gameBalls(scores: readonly RankedScore[]): number | undefined {
+  const players = new Map<number, Set<string>>();
+  for (const s of scores) if (s.balls !== undefined) players.set(s.balls, (players.get(s.balls) ?? new Set()).add(s.key));
+  return [...players].sort((a, b) => b[1].size - a[1].size || Math.abs(a[0] - 3) - Math.abs(b[0] - 3))[0]?.[0];
+}
+
+export interface GameLine extends RankingLine {
+  board: string;
+  /** Sa version n'est pas la mienne. */
+  otherVersion?: true;
+  /** Sa place n'est pas sûre : sous ce score, la borne ne garde pas tous les joueurs d'une des versions. */
+  unsure?: true;
+}
+
+export interface GameQuery {
+  /** Billes par partie du classement. */
+  balls?: number;
+  period: ScorePeriod;
+  scope: Exclude<RankingScope, 'cabinet'>;
+  country?: string;
+  friends?: ReadonlySet<string>;
+  me?: string;
+  /** Ma version de la table : les autres sont signalées. */
+  version?: string;
+  /** « Ma version » : elle seule. */
+  versionOnly?: boolean;
+  /** Joueurs bloqués : hors des lignes, mais leurs scores gardés comptent pour savoir où la liste est coupée. */
+  blocked?: ReadonlySet<string>;
+}
+
+export interface GameBoard {
+  /** Tous les joueurs connus, du meilleur au moins bon. */
+  lines: GameLine[];
+  /** Ma ligne dans `lines`. */
+  mine?: number;
+}
+
+/** Le classement d'un jeu (`scores` : une entrée de rankingGames). */
+export function gameBoard(store: RankingStore, scores: readonly RankedScore[], q: GameQuery, now = new Date(), faces = { avatars: rankingAvatars(store), levels: rankingLevels(store) }): GameBoard {
+  const fallback = gameBalls(scores);
+  const list = scores.filter((s) => (s.balls ?? fallback) === q.balls && (!q.versionOnly || s.board === q.version));
+  const inScope = (s: RankedScore) => (q.scope === 'country' ? !!q.country && s.country === q.country : q.scope === 'friends' ? s.key === q.me || !!q.friends?.has(s.key) : true);
+  // Sous le dernier score gardé d'une version pleine (KEEP_WORLD, ou KEEP_COUNTRY pour un pays), des
+  // joueurs mieux placés peuvent manquer : la place n'est plus sûre.
+  const depth = q.scope === 'country' ? KEEP_COUNTRY : KEEP_WORLD;
+  const groups = new Map<string, RankedScore[]>();
+  for (const s of list) if (q.scope !== 'country' || s.country === q.country) groups.set(group(s), [...(groups.get(group(s)) ?? []), s]);
+  let cut = 0;
+  for (const g of groups.values()) {
+    const last = bestPerPlayer(g, q.period, now)[depth - 1];
+    if (last) cut = Math.max(cut, last.score);
+  }
+  const best = bestPerPlayer(list.filter((s) => inScope(s) && !isHidden(store, s) && !q.blocked?.has(s.key)), q.period, now);
+  let rank = 0;
+  const lines = best.map((s, i): GameLine => {
+    if (!i || s.score < best[i - 1]!.score) rank = i + 1;
+    const hash = faces.avatars.get(s.key);
+    const level = faces.levels.get(s.key);
+    return {
+      rank,
+      key: s.key,
+      name: s.name,
+      ...(s.country ? { country: s.country } : {}),
+      score: s.score,
+      at: s.at,
+      how: s.how,
+      id: rankedId(s),
+      board: s.board,
+      ...(s.key === q.me ? { mine: true as const } : {}),
+      ...(q.version && s.board !== q.version ? { otherVersion: true as const } : {}),
+      ...(s.score < cut ? { unsure: true as const } : {}),
+      ...(hash ? { avatar: hash } : {}),
+      ...(level?.xp !== undefined ? { xp: level.xp, since: level.since } : {}),
+    };
+  });
+  const mine = lines.findIndex((l) => l.mine);
+  return { lines, ...(mine >= 0 ? { mine } : {}) };
+}
+
+/**
+ * La place la plus facile à prendre : la part de score qui manque pour rejoindre celui juste
+ * au-dessus. Premier, seul ou place incertaine : rien à prendre (Infinity).
+ */
+export function ladderReach(board: GameBoard): number {
+  if (board.mine === undefined) return Infinity;
+  const me = board.lines[board.mine]!;
+  if (me.rank === 1 || me.unsure) return Infinity;
+  const above = [...board.lines.slice(0, board.mine)].reverse().find((l) => l.score > me.score);
+  return above ? (above.score - me.score) / above.score : Infinity;
 }
 
 // ---------------------------------------------------------------------------
