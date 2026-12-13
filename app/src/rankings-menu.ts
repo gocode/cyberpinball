@@ -143,9 +143,11 @@ const STANDING_TTL_MS = 2000;
 
 /** Ce qu'une table montre à une portée et une période. */
 type TableState =
-  | { kind: 'ranked'; leader: { name: string; score: number; country?: string }; count: string; mine?: string; first?: boolean }
+  | { kind: 'ranked'; leader: { name: string; score: number; country?: string }; count: string; mine?: string; short?: string; first?: boolean }
   | { kind: 'pending' }
   | { kind: 'none'; reason?: string };
+
+type Ranked = Extract<TableState, { kind: 'ranked' }>;
 
 interface Board {
   states: Map<string, TableState>;
@@ -209,6 +211,8 @@ export function createRankingsMenu(host: RankingsMenuHost): RankingsMenu {
 
   const place = (rank: number, beyond?: number) => (beyond ? t('au-delà de la {n}ᵉ place', { n: beyond }) : rank === 1 ? t('tu es 1ᵉʳ') : t('tu es {n}ᵉ', { n: rank }));
 
+  const shortPlace = (rank: number, beyond?: number) => (beyond ? t('{n}ᵉ+', { n: beyond }) : rank === 1 ? t('1ᵉʳ') : t('{n}ᵉ', { n: rank }));
+
   // ---------- Tables ----------
 
   function compute(sc: RankingScope, p: ScorePeriod): Board {
@@ -248,7 +252,7 @@ export function createRankingsMenu(host: RankingsMenuHost): RankingsMenu {
         kind: 'ranked',
         leader: { name: top.name, score: top.score, ...(top.country ? { country: top.country } : {}) },
         count: tn(view.players, '{n} joueur', '{n} joueurs'),
-        ...(view.me ? { mine: place(view.me.rank, view.me.beyond), ...(view.me.rank === 1 && !view.me.beyond ? { first: true } : {}) } : {}),
+        ...(view.me ? { mine: place(view.me.rank, view.me.beyond), short: shortPlace(view.me.rank, view.me.beyond), ...(view.me.rank === 1 && !view.me.beyond ? { first: true } : {}) } : {}),
       });
     }
     // Une même raison pour toutes les tables (partage désactivé, pays non choisi, aucun ami) : la portée ne montre rien.
@@ -302,22 +306,25 @@ export function createRankingsMenu(host: RankingsMenuHost): RankingsMenu {
     else setTimeout(run, ms).unref?.();
   }
 
-  /** La ligne d'une table : classée (le premier, son score, les joueurs, ma place), ou grisée avec sa raison. */
-  function tableRow(table: TableEntry, state: TableState | undefined, action: number, recent: boolean): Row {
+  /**
+   * La ligne d'une table classée. Une table sans score n'a pas de ligne (décidé le 13/12/2026).
+   */
+  function tableRow(table: TableEntry, state: Ranked, action: number, recent: boolean): Row {
     const ago = recent ? lastRunOf(table) : 0;
-    const aside = ago ? agoLabel(ago) : undefined;
-    const base = { text: table.title, action, pick: true, ...(aside ? { aside } : {}) };
-    if (state?.kind === 'ranked') {
-      const flag = playerFlag(state.leader.country, locale());
-      return {
-        ...base,
-        detail: [t('1. {name} · {score}', { name: state.leader.name, score: formatNumber(state.leader.score) }), state.count, state.mine].filter(Boolean).join(' · '),
-        flag,
-        ...(state.first ? { badges: [t('Premier')], tone: 'ok' as const } : {}),
-      } satisfies Row;
-    }
-    const why = state?.kind === 'pending' ? t('Empreinte de la table en calcul…') : (state?.reason ?? t('Aucun score {period}', { period: periodLabel(period).toLowerCase() }));
-    return { ...base, detail: why, tone: 'quiet' };
+    const flag = scope === 'cabinet' ? undefined : playerFlag(state.leader.country, locale());
+    return {
+      text: table.title,
+      action,
+      pick: true,
+      standing: {
+        ...(state.short ? { rank: state.short } : {}),
+        ...(state.first ? { first: true as const } : {}),
+        leader: t('1. {name} · {score}', { name: state.leader.name, score: formatNumber(state.leader.score) }),
+        ...(flag ? { flag } : {}),
+        players: state.count,
+        ...(ago ? { when: agoLabel(ago) } : {}),
+      },
+    };
   }
 
   /** « hier », « il y a 3 j » : la dernière partie d'une table récente. */
@@ -339,11 +346,11 @@ export function createRankingsMenu(host: RankingsMenuHost): RankingsMenu {
   }
 
   function remoteTables(sc: RankingScope, p: ScorePeriod): RemoteAllTables {
-    const tables = host.tables();
     const board = freshBoard(sc, p);
+    const tables = host.tables().filter((x) => board.states.get(x.file)?.kind === 'ranked');
     const scopes = RANKING_SCOPES.map((x) => {
       const b = freshBoard(x, p);
-      return { scope: x, label: scopeLabel(x), count: b.unavailable ? '' : t('{n} sur {total}', { n: b.ranked, total: tables.length }), current: x === sc, ...(b.unavailable ? { reason: b.unavailable } : {}) };
+      return { scope: x, label: scopeLabel(x), count: b.unavailable ? '' : tn(b.ranked, '{n} table', '{n} tables'), current: x === sc, ...(b.unavailable ? { reason: b.unavailable } : {}) };
     });
     const periods = SCORE_PERIODS.map((x) => ({ period: x, label: periodLabel(x), current: x === p }));
     if (board.unavailable) return { scopes, periods, unavailable: board.unavailable, sections: [] };
@@ -353,14 +360,11 @@ export function createRankingsMenu(host: RankingsMenuHost): RankingsMenu {
       .slice(0, RECENT_TABLES);
     const rest = tables.filter((x) => !recent.includes(x)).sort((a, b) => a.title.localeCompare(b.title, locale()));
     const rowOf = (x: TableEntry, isRecent: boolean) => {
-      const state = board.states.get(x.file);
+      const state = board.states.get(x.file) as Ranked;
       const ago = isRecent ? lastRunOf(x) : 0;
       const base = { file: x.file, title: x.title, ...(ago ? { aside: agoLabel(ago) } : {}) };
-      if (state?.kind === 'ranked') {
-        const flag = playerFlag(state.leader.country, locale()).src;
-        return { ...base, lead: t('1. {name} · {score}', { name: state.leader.name, score: formatNumber(state.leader.score) }), ...(flag && sc !== 'cabinet' ? { flag } : {}), count: state.count, ...(state.mine ? { mine: state.mine } : {}), ...(state.first ? { first: true as const } : {}) };
-      }
-      return { ...base, reason: state?.kind === 'pending' ? t('Empreinte de la table en calcul…') : (state?.reason ?? t('Aucun score {period}', { period: periodLabel(p).toLowerCase() })) };
+      const flag = playerFlag(state.leader.country, locale()).src;
+      return { ...base, lead: t('1. {name} · {score}', { name: state.leader.name, score: formatNumber(state.leader.score) }), ...(flag && sc !== 'cabinet' ? { flag } : {}), count: state.count, ...(state.mine ? { mine: state.mine } : {}), ...(state.first ? { first: true as const } : {}) };
     };
     const sections = [
       ...(recent.length ? [{ title: t('Jouées récemment'), rows: recent.map((x) => rowOf(x, true)) }] : []),
@@ -380,21 +384,24 @@ export function createRankingsMenu(host: RankingsMenuHost): RankingsMenu {
     const tabs = RANKING_SCOPES.map((sc) => {
       const b = boardOf(sc, period);
       const action = actions.push({ label: t('Onglet {period}', { period: scopeLabel(sc) }), key: `scope-${sc}`, run: () => ((scope = sc), here()) }) - 1;
-      return { label: scopeLabel(sc), count: b.unavailable ?? t('{n} sur {total}', { n: b.ranked, total: tables.length }), current: sc === scope, disabled: Boolean(b.unavailable), action };
+      return { label: scopeLabel(sc), count: b.unavailable ?? tn(b.ranked, '{n} table', '{n} tables'), current: sc === scope, disabled: Boolean(b.unavailable), action };
     });
     // La recherche : une ligne à choisir, en tête ; une recherche faite se dit, et s'efface.
-    const shown = tables.filter((x) => matchesSearch(x.title, query));
+    const ranked = tables.filter((x) => board.states.get(x.file)?.kind === 'ranked');
+    const shown = ranked.filter((x) => matchesSearch(x.title, query));
+    // Les empreintes encore en calcul : leurs tables arrivent d'elles-mêmes, on le dit.
+    const pending = tables.some((x) => board.states.get(x.file)?.kind === 'pending');
     const search: Row[] = [];
     if (host.library.openPrompt) {
       const action = actions.push({ label: t('Rechercher une table'), key: 'search', icon: 'search', run: openSearch }) - 1;
       search.push(
         query
-          ? { text: t('Recherche : « {query} »', { query }), detail: tn(shown.length, '{n} table sur {total} · Valider : changer', '{n} tables sur {total} · Valider : changer', { total: tables.length }), icon: 'search', action, pick: true }
+          ? { text: t('Recherche : « {query} »', { query }), detail: tn(shown.length, '{n} table sur {total} · Valider : changer', '{n} tables sur {total} · Valider : changer', { total: ranked.length }), icon: 'search', action, pick: true }
           : { text: t('Rechercher une table'), detail: t('Clavier de la borne ou du PC · flipper tenu : saut à l’initiale'), icon: 'search', action, pick: true },
       );
       if (query) {
         const clear = actions.push({ label: t('Effacer la recherche'), key: 'search-clear', icon: 'close', run: () => ((query = ''), here()) }) - 1;
-        search.push({ text: t('Effacer la recherche'), detail: tn(tables.length, 'Revoir la table', 'Revoir les {n} tables'), icon: 'close', action: clear, pick: true });
+        search.push({ text: t('Effacer la recherche'), detail: tn(ranked.length, 'Revoir la table', 'Revoir les {n} tables'), icon: 'close', action: clear, pick: true });
       }
       sections.push({ rows: search });
     }
@@ -402,7 +409,7 @@ export function createRankingsMenu(host: RankingsMenuHost): RankingsMenu {
       sections.push({ rows: [{ text: board.unavailable, icon: 'info', tone: 'quiet' }] });
       if (scope !== 'cabinet') actions.push({ label: t('Partage et réseau'), icon: 'network', run: () => host.openSharing(here) });
     } else if (!shown.length) {
-      sections.push({ rows: [{ text: tables.length ? t('Aucune table ne répond à « {query} »', { query }) : t('Aucune table installée'), icon: 'info', tone: 'quiet' }] });
+      sections.push({ rows: [{ text: !tables.length ? t('Aucune table installée') : ranked.length ? t('Aucune table ne répond à « {query} »', { query }) : pending ? t('Empreinte de la table en calcul…') : t('Aucun score {period}', { period: periodLabel(period).toLowerCase() }), icon: 'info', tone: 'quiet' }] });
     } else {
       // Les dernières jouées d'abord (sans recherche), puis toutes les autres de A à Z.
       const recent = query
@@ -414,7 +421,7 @@ export function createRankingsMenu(host: RankingsMenuHost): RankingsMenu {
       const rest = shown.filter((x) => !recent.includes(x)).sort((a, b) => a.title.localeCompare(b.title, locale()));
       const rowOf = (x: TableEntry, isRecent: boolean) => {
         const action = actions.push({ label: x.title, key: `table:${x.file}`, icon: 'trophy', run: () => host.library.openScores(x, scope, period, here) }) - 1;
-        return tableRow(x, board.states.get(x.file), action, isRecent);
+        return tableRow(x, board.states.get(x.file) as Ranked, action, isRecent);
       };
       if (recent.length) sections.push({ title: t('Jouées récemment'), rows: recent.map((x) => rowOf(x, true)) });
       if (rest.length) sections.push({ title: recent.length ? t('Toutes les autres tables · A–Z') : t('Toutes les tables · A–Z'), rows: rest.map((x) => rowOf(x, false)) });
@@ -432,7 +439,6 @@ export function createRankingsMenu(host: RankingsMenuHost): RankingsMenu {
       heading: t('Tables'),
       icon: 'trophy',
       subheading: `${scopeLabel(scope)} · ${periodLabel(period)}`,
-      lead: t('Toutes tes tables, le premier de chacune et ta place. Valider sur une table : son tableau des scores.'),
       tabs,
       sections,
       actions,

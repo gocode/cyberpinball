@@ -270,19 +270,20 @@
   box-shadow: inset 0 0 0 calc(2 * var(--u)) #24504a;
 }
 
-/* Sous le panorama, les deux portes côte à côte, sans leur détail : tout tient sans défiler. */
-.sc-sky ~ section ol[data-icon-menu] {
+/* Au-dessus du panorama, les deux portes côte à côte, sans leur détail : tout tient sans défiler. */
+section:has(~ .sc-sky) ol[data-icon-menu] {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: calc(16 * var(--u));
 }
 
-.sc-sky ~ section ol[data-icon-menu] [class~="detail"] {
+section:has(~ .sc-sky) ol[data-icon-menu] [class~="detail"] {
   display: none;
 }
 
-.sc-sky ~ section ol[data-icon-menu] [class~="label"] {
-  font-size: calc(24 * var(--u));
+section:has(~ .sc-sky) ol[data-icon-menu] [class~="label"] {
+  font-size: calc(21 * var(--u));
+  white-space: nowrap;
 }
 
 /* Au bureau : les colonnes à gauche, le panneau de la colonne visée à droite. */
@@ -563,4 +564,65 @@
   margin: 0 0 calc(20 * var(--u));
   font-size: calc(46 * var(--u));
   font-weight: 800;
+}
+
+/* ---------- Toutes les tables ---------- */
+
+li.sc-tr.sc-tr {
+  display: grid;
+  grid-template-columns: calc(108 * var(--u, 1cqmin / 10.8)) minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: calc(20 * var(--u, 1cqmin / 10.8));
+}
+
+.sc-tr-rank {
+  justify-self: end;
+  font-size: 1.5em;
+  color: #5ab6d6;
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-tr-first {
+  color: #f2b33d;
+}
+
+.sc-tr-none {
+  opacity: 0.35;
+}
+
+.sc-tr-main {
+  min-width: 0;
+}
+
+.sc-tr-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.sc-tr-leader {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  min-width: 0;
+  font-size: 0.82em;
+  opacity: 0.75;
+}
+
+.sc-tr-flag {
+  flex: none;
+  width: 1.33em;
+  height: 1em;
+}
+
+.sc-tr-side {
+  display: grid;
+  justify-items: end;
+  font-size: 0.82em;
+  opacity: 0.75;
+}
+
+.sc-tr-side em {
+  font-style: normal;
+  min-height: 1.3em;
 }

@@ -137,14 +137,14 @@ test('Toutes les tables au téléphone : le calcul de l’écran « Tables », c
     now: () => (clock += 5000),
   });
   const all = menu.remoteTables('world', 'all');
-  assert.deepEqual(all.sections.map((s) => s.title), ['Jouées récemment', 'Toutes les autres tables · A–Z']);
-  const atlas = all.sections[1]!.rows.find((r) => r.title === 'Atlas Rising');
+  assert.deepEqual(all.sections.map((s) => s.title), ['Toutes les tables · A–Z']);
+  const atlas = all.sections[0]!.rows.find((r) => r.title === 'Atlas Rising');
   assert.ok(atlas?.lead?.includes('Kiko') && atlas.mine === 'tu es 2ᵉ', `une ligne par table : le premier, ma place ${JSON.stringify(atlas)}`);
-  assert.ok(all.sections[1]!.rows.find((r) => r.title === 'Copper Comet')?.reason, 'une table sans score : sa raison');
+  assert.deepEqual(all.sections[0]!.rows.map((r) => r.title), ['Atlas Rising'], 'les tables sans score n’ont pas de ligne');
   // Au téléphone : la liste envoyée (ici deux tables seulement, comme en mode invité) ; jamais un fichier.
   const remote = createRemoteRanks({ tables: () => TABLES.slice(0, 2), current: () => undefined, scores: () => undefined, rankings: () => undefined, images: { src: () => undefined, get: () => undefined, reset: () => undefined }, all: (sc: string, p: string) => menu.remoteTables(sc, p) });
   const shown = remote.all('world', 'all');
-  assert.deepEqual(shown.all?.sections.flatMap((s) => s.rows.map((r) => `${r.i}:${r.title}`)), ['0:Atlas Rising', '1:Copper Comet'], 'chaque table par son rang ; hors de la liste envoyée, pas montrée');
+  assert.deepEqual(shown.all?.sections.flatMap((s) => s.rows.map((r) => `${r.i}:${r.title}`)), ['0:Atlas Rising'], 'chaque table par son rang ; hors de la liste envoyée, pas montrée');
   assert.ok(!JSON.stringify(shown).includes('.vpx'), 'jamais le fichier d’une table');
   sharing = false;
   assert.ok(menu.remoteTables('world', 'all').unavailable, 'partage coupé : pourquoi rien');

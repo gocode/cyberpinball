@@ -444,6 +444,8 @@ export interface Row {
   current?: boolean;
   /** Seconde ligne, mot et signe : à quoi sert un fichier (« ✓ Installé avec… », « ! À installer… »). */
   note?: { text: string; sign: string; tone: Tone };
+  /** Une table classée (Toutes les tables, scores-table-row dans scores.js) : ma place, le premier, les joueurs, la dernière partie. */
+  standing?: { rank?: string; first?: true; leader: string; flag?: FlagView; players: string; when?: string };
   /** Barre d'un téléchargement sous la ligne (Téléchargements) : `value` de 0 à 1, absente si la taille est inconnue. */
   progress?: { value?: number; tone?: Tone; busy?: boolean };
   /** Badges d'un joueur (profil public) : chacun dessiné dans sa forme et sa rareté (niveau.js), son nom dessous. */

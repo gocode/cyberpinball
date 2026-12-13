@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.89 · 2026-12-13
+
+- Scores de l'Arène : "Classement des joueurs" et "Toutes les tables" passent au-dessus de tes tables, pour y accéder directement.
+- "Toutes les tables" ne montre plus que les tables qui ont un score, avec ta place en colonne, le premier de chacune et le nombre de joueurs.
+
 ### 0.2.7-essai.88 · 2026-12-13
 
 - Jouer à plusieurs : Cyber Pinball inscrit lui-même les joueurs choisis au départ de la table (crédit puis Start) ; ils se relaient ensuite bille par bille. Sur une table dont le nombre de joueurs n'est pas lisible, appuie une fois sur Start : les autres sont ajoutés.
