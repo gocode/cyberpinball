@@ -52,7 +52,7 @@ test('nouveautés : une sélection datée, la plus récente en haut, jamais une 
   for (const n of NEWS) perDay.set(n.date, (perDay.get(n.date) ?? 0) + 1);
   // La sélection de la finale peut réunir huit capacités validées ensemble.
   for (const [date, count] of perDay) assert.ok(count <= 8, `${date} : ${count} nouveautés le même jour, la liste n'est plus une sélection`);
-  assert.ok(NEWS.length <= 24, `${NEWS.length} nouveautés : retirer les plus anciennes plutôt qu'allonger la liste`);
+  // Aucun plafond : une nouveauté ne se retire pas, la liste passe à la page suivante (13/12/2026).
 });
 
 test('nouveautés : chaque texte existe en anglais, en entier', () => {
@@ -140,11 +140,12 @@ interface Built {
   heading: string;
   subheading?: string;
   sections: { kind?: string; rows: { text: string; detail?: string; action?: number; news?: { date: string; version: string; first: boolean; last: boolean; preview?: string; unread?: boolean; badges: { text: string; kind: string }[] } }[] }[];
-  actions: { label: string; tone?: string; detail?: string; run: () => void }[];
+  actions: { label: string; key?: string; tone?: string; detail?: string; run: () => void }[];
   newsPage?: { preview?: string; lines: string[]; where: string };
   back: () => void;
 }
-const { createNewsMenu } = require(path.join(REPO_ROOT, 'app', 'dist', 'news-menu.js')) as {
+const { createNewsMenu, NEWS_PAGE } = require(path.join(REPO_ROOT, 'app', 'dist', 'news-menu.js')) as {
+  NEWS_PAGE: number;
   createNewsMenu(host: object): { open(back?: () => void): void; unread(): number; item: { attention?: boolean; detail?: string; run(): void } };
 };
 /* eslint-enable @typescript-eslint/no-require-imports */
@@ -174,7 +175,7 @@ test('nouveautés, écran : la date une fois par jour, « Nouveau » sur ce qui 
   assert.equal(menu.item.attention, false, 'ouvrir l’écran, c’est les avoir vues');
   const view = shown();
   const rows = view.sections.flatMap((s) => s.rows);
-  assert.equal(rows.length, NEWS.length);
+  assert.equal(rows.length, Math.min(NEWS.length, NEWS_PAGE));
   assert.equal(view.sections[0]!.kind, 'news');
   rows.forEach((r, i) => {
     const first = i === 0 || NEWS[i - 1]!.date !== NEWS[i]!.date;
@@ -243,4 +244,22 @@ test('nouveautés, écran : en anglais aussi, rien ne reste en français', () =>
   } finally {
     setLanguage('fr');
   }
+});
+
+test('nouveautés, écran : au-delà d’une page, une page suivante, et aucune nouveauté perdue', () => {
+  setLanguage('fr');
+  const items = Array.from({ length: NEWS_PAGE + 3 }, (_, i) => ({ ...NEWS[0]!, id: `essai-${i}` }));
+  const opened: (() => Built)[] = [];
+  const menu = createNewsMenu({ dataDir: tmp(), items, library: { openCustom: (build: () => Built) => opened.push(build), openSystem: () => undefined }, reach: () => ({}) });
+  menu.open();
+  const view = () => opened.at(-1)!();
+  const press = (key: string) => view().actions.find((a) => a.key === key)!.run();
+  assert.equal(view().sections[0]!.rows.length, NEWS_PAGE);
+  press('news:older');
+  assert.equal(view().sections[0]!.rows.length, 3);
+  press(`news:essai-${NEWS_PAGE}`);
+  press('news:list');
+  assert.equal(view().sections[0]!.rows.length, 3, 'le retour revient à la page de la nouveauté');
+  press('news:newer');
+  assert.equal(view().sections[0]!.rows.length, NEWS_PAGE);
 });

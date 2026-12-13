@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.86 · 2026-12-13
+
+- What's new keeps every entry: beyond 24, a next page shows the older ones, and "VPX presets" is back in the list.
+- Play together: the interface Confirm button now confirms the chosen player, and Back closes, even when these buttons are not Start or Exit.
+
 ### 0.2.7-essai.85 · 2026-12-13
 
 - Arena, Scores tab: your tables are shown right away, as columns, with the easiest place to take first. The aimed table shows the two players ahead of you, the two behind and the exact gap to close.

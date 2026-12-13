@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.86 · 2026-12-13
+
+- Les Nouveautés gardent toutes leurs entrées : au-delà de 24, une page suivante montre les plus anciennes, et "Les pré-réglages de VPX" revient dans la liste.
+- Jouer à plusieurs : le bouton Valider de l'interface confirme le joueur choisi, et Retour referme, même quand ces boutons ne sont ni Start ni Exit.
+
 ### 0.2.7-essai.85 · 2026-12-13
 
 - Arène, onglet Scores : tes tables s'affichent directement, en colonnes, la place la plus facile à prendre d'abord. La table visée montre les deux joueurs devant toi, les deux derrière et l'écart exact à combler.
