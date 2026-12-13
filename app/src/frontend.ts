@@ -8620,6 +8620,9 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   const joinWanted = localSeats && localSeats.length > 1 ? localSeats.length : 0;
   const joinReal = joinWanted > 0 && simulated === undefined;
   const joinKeys = joinReal && !double && !otherVpx && !displayMode ? autoJoinKeys(vrGame?.ini ?? recordIni?.ini ?? activeVpxIni(loc), (line) => console.log(line), { dataDir: loc.dataDir, block: Boolean(soloSetup && soloPlan && soloPort), buttons: configuration?.buttons }) : undefined;
+  // Table UnSpike : quels fichiers de la machine changent pendant la partie (unspike-witness.ts), pour trouver où elle laisse son score.
+  const sternWitness = simulated === undefined ? sternRecords?.witness() : undefined;
+  const sternWitnessTimer = sternWitness ? setInterval(() => sternWitness.sample(), 2000) : undefined;
   sternLaunched = Date.now(); // un journal d’UnSpike d’avant est celui d’une autre partie
   const game =
     simulated !== undefined
@@ -8839,6 +8842,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     }
   }
   // Les records de la partie, lus où VPX les a écrits (le double, pour une partie entre amis) ; puis le double s'en va.
+  if (sternWitnessTimer) clearInterval(sternWitnessTimer);
+  sternWitness?.finish();
   const recordsAfter = sternRecords ? sternRecords.read() : double ? double.records() : readTableRecords(played);
   double?.finish();
   recording?.gameEnded();

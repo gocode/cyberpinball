@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.98 · 2026-12-13
+
+- A UnSpike table (Stern SPIKE 2 pinball) saves its records only when you go through the machine's operator menu: the score of each game is not stored there. During a game, Cyber Pinball now logs which machine files change (name, size, time) without writing anything to them, and keeps a copy of the content of small files in the "dump" folder as soon as they are no longer empty. This is meant to find where the machine leaves the score; no score is read from these files yet.
+- The small dot DMD no longer comes back twice on the FullDMD of a .directb2s that already shows the score (Back to the Future): when the table's .ini was replaced (on import for instance), the line that turns the overlay off is put back before each game.
+- "Yes" chosen for "DMD in the FullDMD frame" in a table's settings stays written in its .ini, even when equal to the general setting: your choice is no longer mistaken for a lost line.
+
 ### 0.2.7-essai.97 · 2026-12-13
 
 - Smoothness: the wheel no longer re-reads the VPX installation files for every card. On a big library, fast scrolling no longer freezes the app for as long (worst freeze measured off-screen: 12 s before, about 5 s).

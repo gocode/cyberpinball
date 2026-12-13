@@ -6,7 +6,8 @@
 // rendu à points des mêmes segments (plugin AlphaDMD) : le texte apparaît deux fois, par-dessus
 // l'illustration. Avant la partie, l'incrustation est coupée pour cette table seulement, dans
 // son .ini, et le .info retient que c'est Cyber Pinball qui l'a écrite : la clé est retirée quand
-// le .directb2s change, et un choix du joueur pour la table n'est jamais remplacé.
+// le .directb2s change, et un choix du joueur pour la table n'est jamais remplacé. Une clé perdue
+// (.ini remplacé à l'import) est remise à chaque partie (double DMD revenu sur BTTF, 13/12/2026).
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -26,23 +27,24 @@ export interface B2sOverlayUpdate {
   content?: string;
   /** true : la clé est la nôtre ; false : à oublier ; absent : inchangé. */
   ours?: boolean;
+  /** Notre clé avait disparu du .ini : elle est remise. */
+  lost?: true;
 }
 
 /**
  * Ce que devient le .ini de la table : l'incrustation coupée quand le fond montre déjà le score
  * (`wanted`), rendue au réglage général sinon. `ours` : le .info dit que la clé vient de nous.
- * Le choix du joueur pour la table reste : une valeur qu'il a écrite, et aussi notre clé qu'il a
- * retirée (les réglages de la table, comme VPX, ne gardent pas une valeur égale à la valeur
- * générale : remettre « Oui » efface la clé, applySetting).
+ * Le choix du joueur pour la table reste : une valeur écrite (les réglages de la table gardent
+ * même « Oui », TABLE_KEYS_KEPT). Une clé absente est toujours à poser : notre clé perdue (.ini
+ * remplacé à l'import, réécrit par un autre outil) revient, `lost` le dit au journal.
  */
 export function b2sOverlayUpdate(iniText: string, wanted: boolean, ours: boolean): B2sOverlayUpdate {
   const doc = IniDocument.parse(iniText);
   const current = doc.get(SECTION, KEY)?.trim() || undefined;
   if (wanted) {
     if (current === undefined) {
-      if (ours) return {};
       doc.set(SECTION, KEY, '0');
-      return { content: doc.toString(), ours: true };
+      return { content: doc.toString(), ours: true, ...(ours ? { lost: true } : {}) };
     }
     return ours && current !== '0' ? { ours: false } : {};
   }
@@ -90,9 +92,10 @@ export function knownB2sDmdScore(entry: TableEntry, dataDir: string, script: Scr
 /**
  * Avant la partie : coupe l'incrustation du DMD quand le .directb2s d'une table à ROM affiche déjà
  * le score sur son FullDMD, la rend sinon. Script ou .directb2s illisibles : rien ne change.
- * 'cut' : coupée maintenant ; 'restored' : rendue maintenant ; undefined : rien d'écrit dans le .ini.
+ * 'cut' : coupée maintenant ; 'recut' : coupée de nouveau, notre clé avait disparu du .ini ;
+ * 'restored' : rendue maintenant ; undefined : rien d'écrit dans le .ini.
  */
-export async function prepareB2sOverlay(entry: TableEntry, ctx: { dataDir: string; facts: ScriptFacts | undefined; trashDir: string }): Promise<'cut' | 'restored' | undefined> {
+export async function prepareB2sOverlay(entry: TableEntry, ctx: { dataDir: string; facts: ScriptFacts | undefined; trashDir: string }): Promise<'cut' | 'recut' | 'restored' | undefined> {
   if (!ctx.facts) return undefined;
   const b2s = tableB2s(entry);
   let wanted = false;
@@ -108,5 +111,5 @@ export async function prepareB2sOverlay(entry: TableEntry, ctx: { dataDir: strin
   if (update.content !== undefined) ops.push(update.content === '' ? { op: 'trash', path: ini.path } : { op: 'write', path: ini.path, content: update.content });
   if (update.ours !== undefined && update.ours !== overlayRecord(info)) ops.push({ op: 'write', path: entry.infoFile, content: JSON.stringify(withOverlayRecord(info, update.ours), null, 2) + '\n' });
   if (ops.length) applyOps(ops, { trashDir: ctx.trashDir });
-  return update.content === undefined ? undefined : wanted ? 'cut' : 'restored';
+  return update.content === undefined ? undefined : !wanted ? 'restored' : update.lost ? 'recut' : 'cut';
 }

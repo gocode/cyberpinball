@@ -121,6 +121,7 @@ async function cutDoubleScore(entry: TableEntry, ctx: DressContext & { trashDir:
   try {
     const state = await prepareB2sOverlay(entry, ctx);
     if (state === 'cut') console.log(`DMD en double (${entry.id}) : le .directb2s affiche déjà le score sur son FullDMD, DMD de VPX non incrusté pour cette table ([Plugin.B2S] ScoreViewDMDOverlay = 0 dans son .ini).`);
+    if (state === 'recut') console.log(`DMD en double (${entry.id}) : la ligne [Plugin.B2S] ScoreViewDMDOverlay = 0 avait disparu de son .ini (remplacé ou réécrit), elle est remise : DMD de VPX non incrusté sur le FullDMD du .directb2s.`); // i18n-ignore : journal
     if (state === 'restored') console.log(`DMD en double (${entry.id}) : le .directb2s n'affiche plus le score, incrustation du DMD rendue au réglage général.`);
   } catch (error) {
     console.log(`DMD en double (${entry.id}) : vérification impossible (${(error as Error).message}).`);
