@@ -41,7 +41,7 @@ export type NewsReach =
   | { kind: 'surprise' }
   /** L'écran d'attente du Catalogue des créateurs, avant son ouverture (app/src/catalogue-attente.ts). */
   | { kind: 'catalogue' }
-  | { kind: 'sheet'; part: 'credits' | 'scores' | 'rules' | 'pov' | 'colors' | 'machine' };
+  | { kind: 'sheet'; part: 'credits' | 'scores' | 'rules' | 'pov' | 'colors' | 'machine' | 'together' };
 
 export interface NewsItem {
   /** Identité stable : l'état lu, le nom de l'aperçu (app/renderer/nouveautes/<id>-<langue>.webp). */
@@ -71,6 +71,23 @@ export interface NewsItem {
 
 /** Les nouveautés, la plus récente d'abord. */
 export const NEWS: readonly NewsItem[] = [
+  {
+    // Jouer à plusieurs sur la même borne (13/12/2026) : « Les pré-réglages de VPX » (un réglage) sort de la
+    // liste pour la garder à 24.
+    id: 'jouer-a-plusieurs',
+    date: '2026-12-10',
+    version: '0.2.7',
+    get title() { return t('Jouer à plusieurs sur la borne'); },
+    get detail() { return t('Deux à quatre joueurs sur une partie : chacun garde son score et son XP.'); },
+    get more() {
+      return [
+        t('Sur la fiche d’une table VPX, « Jouer à plusieurs » : choisis les joueurs, puis appuie sur Start une fois par joueur.'),
+        t('Parti avec « Jouer » et deux appuis sur Start ? « Qui a joué ? » s’affiche après la partie, et le bilan se corrige.'),
+      ];
+    },
+    get where() { return t('Fiche d’une table › Jouer à plusieurs'); },
+    reach: { kind: 'sheet', part: 'together' },
+  },
   {
     // UnSpike, les Stern SPIKE 2 (12/12/2026) : « Lunettes 3D » (0.2.3) sort de la liste pour la garder
     // à 24.
@@ -462,24 +479,6 @@ export const NEWS: readonly NewsItem[] = [
     },
     get where() { return t('Menu système › Aide et infos › Fiche technique'); },
     reach: { kind: 'system', id: 'tech-sheet' },
-  },
-  {
-    // Pré-réglages de qualité de VPX (22/11/2026) ; « Vision 3D » (0.1.9) sort de la
-    // liste pour la garder à 24. Date à poser au jour de la version finale.
-    id: 'prereglages-vpx',
-    date: '2026-11-22',
-    version: '0.2.3',
-    get title() { return t('Pré-réglages de qualité'); },
-    get detail() { return t('Une belle image sans régler VPX : le mode Auto choisit la qualité qui convient à ta machine.'); },
-    get more() {
-      return [
-        t('Auto part de ta carte graphique et de ton playfield, puis s’ajuste après chaque partie d’après le temps que la carte graphique met à dessiner une image : plus beau s’il reste de la marge, plus léger si elle peine.'),
-        t('Ou choisis toi-même : Performance, Équilibré, Qualité ou Ultra. Un réglage changé à la main dans Réglages de VPX passe en Personnalisé : Cyber Pinball n’y touche plus.'),
-      ];
-    },
-    get where() { return t('Menu système › Ma borne › VPX › Pré-réglages'); },
-    reach: { kind: 'system', id: 'vpx-presets' },
-    beta: true,
   },
   {
     // Défis asynchrones (engagement, vague 2, 22/11/2026) ; « Collections et favoris » (0.1.8) sort de la

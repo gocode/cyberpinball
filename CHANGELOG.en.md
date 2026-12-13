@@ -13,6 +13,15 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.82 · 2026-12-13
+
+- Multiplayer on the same cabinet: on a VPX table's sheet, "Multiplayer" brings together two to four profiles or guests; each score and its XP go to the right profile.
+- After a multiplayer game, "Who played?" asks whose each score is if they were not picked beforehand, and the results let you fix the players or play a rematch.
+- Toys and LEDs work again on tables without a ROM when the score is shown on the DMD screen: since trial 63, Cyber Pinball no longer received the DOF effects of these tables, and nothing moved or lit up apart from the buttons.
+- DOFLinx with **Pinball FX3**: the game is now also followed under its new name, "Pinball FX Classic"; without this, no LED lit up. Nothing to redo: the configuration is corrected at the next game.
+- DOFLinx with **Pinball FX**: when DOFLinx is switched off in the game's settings, the "DOFLinx" screen says so, and "Turn on for Pinball FX" switches it back on. No need to go through the game's settings anymore.
+- DOFLinx is no longer started for a game you haven't turned on in its screen.
+
 ### 0.2.7-essai.81 · 2026-12-13
 
 - The backglass shows the scores of tables without a ROM again (Aztec and most electromechanical tables): its reels stayed at zero. The segment displays of these tables light up too.

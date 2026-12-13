@@ -137,6 +137,8 @@ export const REMOTE_SECTION_LAYOUT: Readonly<Record<string, RemoteLayout | 'rows
   // La chronologie : des lignes, dessinées en chronologie au téléphone aussi (RemoteEntry.timeline).
   news: 'rows',
   players: 'rows',
+  // Bilan d'une partie à plusieurs : au téléphone, une ligne par joueur.
+  'local-results': 'rows',
 };
 
 /** Le dessin au téléphone d'une entrée de cette section ; undefined : une ligne de liste. */

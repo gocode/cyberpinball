@@ -132,6 +132,27 @@ test('ouvrir l’écran ne copie rien ; « Activer » copie pour ce jeu seulemen
   }
 });
 
+test('jeu activé mais DOFLinx coupé dans ses réglages : dit, et « Activer » le rallume', () => {
+  const b = bench({ installed: 'nous', controllers: ['Pinscape'] });
+  try {
+    const setting = path.join(b.games[0]!.dir, 'PinballFX', 'Mods', 'Cabinet', 'DOFLinxSettings.ini');
+    write(setting, '[DOFLinx]\r\nIsEnabled=False\r\n\r\n');
+    write(b.dll(0), 'dll 10.13');
+    b.ui.open(() => undefined);
+    assert.match(b.ui.rows('pinballfx', b.games[0]!.dir)[0]!.detail!, /coupé dans les réglages du jeu/);
+    assert.ok(b.keys().includes('doflinx:on:pinballfx') && b.keys().includes('doflinx:off:pinballfx'));
+    assert.match(fs.readFileSync(setting, 'utf8'), /IsEnabled=False/, 'rien sans l’appui du joueur');
+    b.press('doflinx:on:pinballfx');
+    assert.match(fs.readFileSync(setting, 'utf8'), /IsEnabled=True/);
+    assert.ok(!b.keys().includes('doflinx:on:pinballfx'));
+    assert.ok(b.texts().some((x) => x.includes('Activé, dans le jeu aussi')) && !b.texts().some((x) => x.includes('Reste à faire')));
+    b.press('doflinx:off:pinballfx');
+    assert.match(fs.readFileSync(setting, 'utf8'), /IsEnabled=False/, 'désactivé : le jeu est comme avant');
+  } finally {
+    b.clean();
+  }
+});
+
 test('le DOFLinx du joueur : ni mise à jour, ni désinstallation proposées', () => {
   const b = bench({ installed: 'joueur', controllers: ['Pinscape'] });
   try {

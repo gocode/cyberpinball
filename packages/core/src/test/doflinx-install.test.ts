@@ -13,13 +13,13 @@ import * as path from 'node:path';
 import { globalConfigReachesIni, type DofSetup } from '../dof';
 import { checkDofLinx, dofLinxTriggerState, parseDofLinxIni } from '../doflinx';
 import {
-  addDofLinxTrigger,
   dofLinxOwnLines,
   DOFLINX_DOWNLOAD_PREFIX,
   DOFLINX_LATEST_URL,
   DOFLINX_STATE_FILE,
   parseDofLinxRelease,
-  removeDofLinxTrigger,
+  turnOffDofLinx,
+  turnOnDofLinx,
   writeDofLinxConfig,
 } from '../doflinx-install';
 import { setLanguage } from '../i18n';
@@ -44,7 +44,7 @@ function makeZip(version: string, without?: string): Buffer {
     'DOFLinxTrigger.dll': `dll ${version}`,
     'DirectOutput.dll': 'dof',
     'config/Colours.ini': 'Red=#ff0000',
-    'config/DOFLinx.INI': 'PATH_FX=C:\\DOFLinx\\FX\\',
+    'config/DOFLinx.INI': `PATH_FX=C:\\DOFLinx\\FX\\\r\nPROCESSES=Mame,PinballFX-Win64-Shipping,Pinball FX Classic${version === '10.14' ? ',Pinball FX Legacy' : ''}\r\nPROCESSES_LINX=PinballM-Win64-Shipping,IMPinball`,
     'FX/Table.FX': version,
   };
   for (const [name, text] of Object.entries(files)) if (name !== without) write(path.join(work, 'a', name), text);
@@ -95,7 +95,7 @@ test('configuration : les trois jeux, le GlobalConfig de la borne, les lignes du
     assert.deepEqual(writeDofLinxConfig(dir, setup), [file]);
     const ini = parseDofLinxIni(fs.readFileSync(file, 'utf8'));
     assert.deepEqual(ini.get('DIRECTOUTPUTGLOBAL'), [globalConfig]);
-    assert.deepEqual(ini.get('PROCESSES'), ['PinballFX-Win64-Shipping', 'Pinball FX3']);
+    assert.deepEqual(ini.get('PROCESSES'), ['PinballFX-Win64-Shipping', 'Pinball FX Classic', 'Pinball FX3'], 'FX3 sous ses deux noms');
     assert.deepEqual(ini.get('PROCESSES_LINX'), ['PinballM-Win64-Shipping']);
     assert.deepEqual(writeDofLinxConfig(dir, setup), [], 'rien de changé : rien de réécrit');
     // L'INI est dans config\ : la lecture de doflinx.ts l'y trouve.
@@ -150,19 +150,19 @@ test('DOFLinxTrigger.dll : mise à la demande, remplacée si autre version, reti
     write(path.join(dir, 'DOFLinx.INI'), 'PROCESSES=PinballFX-Win64-Shipping');
     const game = path.join(root, 'Pinball FX');
     const win64 = path.join(game, 'PinballFX', 'Binaries', 'Win64');
-    assert.throws(() => addDofLinxTrigger(dir, 'pinballfx', game), /Dossier du jeu introuvable/, 'aucun dossier créé dans le jeu');
+    assert.throws(() => turnOnDofLinx(dir, 'pinballfx', game), /Dossier du jeu introuvable/, 'aucun dossier créé dans le jeu');
     assert.ok(!fs.existsSync(game));
     write(path.join(win64, 'PinballFX-Win64-Shipping.exe'), '');
     assert.equal(dofLinxTriggerState(dir, 'pinballfx', game), 'absent');
-    const file = addDofLinxTrigger(dir, 'pinballfx', game);
+    const file = turnOnDofLinx(dir, 'pinballfx', game);
     assert.equal(dofLinxTriggerState(dir, 'pinballfx', game), 'same');
-    assert.equal(removeDofLinxTrigger(dir, 'pinballfx', game), true);
+    assert.equal(turnOffDofLinx(dir, 'pinballfx', game), true);
     assert.deepEqual(fs.readdirSync(win64), ['PinballFX-Win64-Shipping.exe']);
     fs.writeFileSync(file, 'v1');
     assert.deepEqual(checkDofLinx(dir, 'pinballfx', game).problems, ['other-trigger']);
-    assert.equal(removeDofLinxTrigger(dir, 'pinballfx', game), false, 'celle d’un autre DOFLinx reste');
+    assert.equal(turnOffDofLinx(dir, 'pinballfx', game), false, 'celle d’un autre DOFLinx reste');
     assert.ok(fs.existsSync(file));
-    addDofLinxTrigger(dir, 'pinballfx', game);
+    turnOnDofLinx(dir, 'pinballfx', game);
     assert.deepEqual(checkDofLinx(dir, 'pinballfx', game).problems, []);
     assert.equal(dofLinxTriggerState(dir, 'pinballfx3', game), undefined, 'FX3 n’en a pas');
   } finally {
@@ -203,6 +203,8 @@ test('outil : installé, réglé, mis à jour sans perdre les ajouts du joueur, 
     assert.equal(tool.installed()?.version, '10.13');
     assert.match(fs.readFileSync(path.join(dir, 'config', 'DOFLinx.INI'), 'utf8'), /PROCESSES=PinballFX-Win64-Shipping/);
     assert.deepEqual(fs.readdirSync(path.join(root, 'tools')), ['DOFLinx'], 'ni archive, ni dossier de travail');
+    const processes = (key: string) => parseDofLinxIni(fs.readFileSync(path.join(dir, 'config', 'DOFLinx.INI'), 'utf8')).get(key);
+    assert.deepEqual(processes('PROCESSES'), ['PinballFX-Win64-Shipping', 'Pinball FX Classic', 'Pinball FX3']);
     calls.length = 0;
     assert.equal(await tool.install(), 'current');
     assert.deepEqual(calls, [DOFLINX_LATEST_URL], 'déjà à jour : rien de téléchargé');
@@ -214,6 +216,8 @@ test('outil : installé, réglé, mis à jour sans perdre les ajouts du joueur, 
     github.version = '10.14';
     assert.equal(await tool.install(), 'installed');
     assert.equal(tool.installed()?.version, '10.14');
+    assert.deepEqual(processes('PROCESSES'), ['PinballFX-Win64-Shipping', 'Pinball FX Classic', 'Pinball FX3', 'Pinball FX Legacy'], 'un jeu renommé suit la mise à jour de DOFLinx ; MAME et les autres, non');
+    assert.deepEqual(processes('PROCESSES_LINX'), ['PinballM-Win64-Shipping']);
     assert.equal(fs.readFileSync(path.join(dir, 'FX', 'Table.FX'), 'utf8'), '10.14');
     assert.equal(fs.readFileSync(path.join(dir, 'FX', 'Ma table.FX'), 'utf8'), 'à moi');
     assert.match(fs.readFileSync(path.join(dir, 'config', 'DOFLinx.INI'), 'utf8'), /LINK_LF=D101/);
@@ -223,7 +227,7 @@ test('outil : installé, réglé, mis à jour sans perdre les ajouts du joueur, 
     const game = path.join(root, 'Pinball FX');
     const win64 = path.join(game, 'PinballFX', 'Binaries', 'Win64');
     fs.mkdirSync(win64, { recursive: true });
-    addDofLinxTrigger(dir, 'pinballfx', game);
+    turnOnDofLinx(dir, 'pinballfx', game);
     tool.uninstall([{ game: 'pinballfx', dir: game }]);
     assert.ok(!fs.existsSync(dir));
     assert.deepEqual(fs.readdirSync(win64), [], 'le jeu est comme avant');
@@ -262,6 +266,7 @@ test('partie : le port des LED est rendu avant DOFLinx, et repris seulement une 
   const run = read('doflinx-run.ts');
   const start = run.slice(run.indexOf('export async function startDofLinx'));
   assert.ok(start.indexOf('host.releaseLeds()') > 0 && start.indexOf('host.releaseLeds()') < start.indexOf('spawn('), 'port rendu avant le lancement');
+  assert.ok(start.indexOf("includes('no-trigger')") > 0 && start.indexOf("includes('no-trigger')") < start.indexOf('spawn('), 'DOFLinx copie sa DLL lui-même : pas lancé pour un jeu que le joueur n’a pas activé');
   const frontend = read('frontend.ts');
   assert.match(frontend, /releaseLeds: \(\) => ledService\.gameStarted\(\)/);
   assert.match(frontend, /else if \(!gameOn && !dofLinxClosing\) ledService\.gameEnded\(\);/);

@@ -135,6 +135,8 @@ export interface LibraryHost {
   /** Retour au menu. */
   leave(): void;
   play(table: TableEntry, fxGameMode?: import('@cyberpinball/core').PinballFxGameMode): void;
+  /** « Jouer à plusieurs » sur cette borne (local-players-menu.ts) ; `launch` lance la partie, les joueurs choisis. */
+  playTogether?(table: TableEntry, back: () => void, launch: () => void): import('./library').Action | undefined;
   /** Réglages de VPX propres à cette table (écran des réglages, settings.ts). */
   tableSettings?(table: TableEntry): void;
   /** Volume de la ROM de la table (rom-volume.ts) : la fiche le dit, le médecin le signale bas. */

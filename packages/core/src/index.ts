@@ -328,6 +328,7 @@ export * from './playerranking';
 export * from './dailytables';
 export * from './data-files';
 export * from './profiles';
+export * from './local-players';
 export * from './profile-admin';
 export * from './profile-rights';
 export * from './profile-child';

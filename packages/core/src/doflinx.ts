@@ -8,13 +8,19 @@
 // par le joueur n'est jamais modifié. La lecture suit la documentation de DOFLinx (doflinx.github.io) :
 //   - Pinball FX : DOFLinxTrigger.dll à côté de PinballFX-Win64-Shipping.exe, et ce processus dans PROCESSES= ;
 //   - Pinball M (Midnight) : la DLL à côté de PinballM-Win64-Shipping.exe, et ce processus dans PROCESSES_LINX= ;
-//   - Pinball FX3 : sa page n'est pas écrite ; rien n'est vérifié, DOFLinx est seulement lancé et fermé.
-// Dans les trois jeux, DOFLinx s'active aussi dans leurs réglages (onglet Cabinet) : cela ne se lit pas d'ici.
+//   - Pinball FX3 : sa page n'est pas écrite. Son processus va dans PROCESSES=, sous le nom de l'exécutable
+//     installé : « Pinball FX Classic » depuis avril 2026, « Pinball FX3 » avant (notes de DOFLinx 9.15).
+// Pinball FX et Midnight activent aussi DOFLinx dans leurs réglages (onglet Cabinet). Pinball FX l'écrit dans
+// PinballFX\Mods\Cabinet\DOFLinxSettings.ini (IsEnabled) ; coupé, DOFLinx est lancé mais rien ne s'allume (relevé
+// sur une borne le 13/12/2026). Midnight n'a pas ce fichier : rien n'en est dit.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileDigest } from './boundedread';
 import { t } from './i18n';
+import { IniDocument } from './ini';
+import { rewriteCabinetIni } from './pinballfx-cabinet';
+import { pinballFx3ExeIn } from './pinballfx3-folder';
 
 export const DOFLINX_EXE = 'DOFLinx.exe';
 /** Envoie une commande à DOFLinx qui tourne : « QUIT » le ferme proprement. */
@@ -26,25 +32,65 @@ export const DOFLINX_TRIGGER_DLL = 'DOFLinxTrigger.dll';
 export type DofLinxGame = 'pinballfx' | 'pinballfxmidnight' | 'pinballfx3';
 
 interface DofLinxGameRule {
-  /** Processus que DOFLinx doit surveiller, sans « .exe ». */
-  process: string;
+  /** Processus que DOFLinx doit surveiller, sans « .exe » ; undefined : pas trouvé dans ce dossier. */
+  process(gameDir: string | undefined): string | undefined;
   /** La clé de DOFLinx.INI qui doit le nommer. */
   key: 'PROCESSES' | 'PROCESSES_LINX';
-  /** Où DOFLinxTrigger.dll doit être, depuis le dossier du jeu. */
-  triggerDir: string[];
+  /** Où DOFLinxTrigger.dll doit être, depuis le dossier du jeu ; undefined : ce jeu n'en veut pas. */
+  triggerDir?: string[];
+  /** Le réglage DOFLinx du jeu lui-même, depuis son dossier. */
+  settings?: string[];
 }
 
-/** Ce que la documentation de DOFLinx demande pour chaque jeu ; FX3 n'en a pas (page non écrite). */
-const RULES: Record<DofLinxGame, DofLinxGameRule | undefined> = {
-  pinballfx: { process: 'PinballFX-Win64-Shipping', key: 'PROCESSES', triggerDir: ['PinballFX', 'Binaries', 'Win64'] },
-  pinballfxmidnight: { process: 'PinballM-Win64-Shipping', key: 'PROCESSES_LINX', triggerDir: ['PinballM', 'Binaries', 'Win64'] },
-  pinballfx3: undefined,
+const SETTINGS = ['Mods', 'Cabinet', 'DOFLinxSettings.ini'];
+
+/** Ce que DOFLinx demande pour chaque jeu. */
+const RULES: Record<DofLinxGame, DofLinxGameRule> = {
+  pinballfx: { process: () => 'PinballFX-Win64-Shipping', key: 'PROCESSES', triggerDir: ['PinballFX', 'Binaries', 'Win64'], settings: ['PinballFX', ...SETTINGS] },
+  pinballfxmidnight: { process: () => 'PinballM-Win64-Shipping', key: 'PROCESSES_LINX', triggerDir: ['PinballM', 'Binaries', 'Win64'], settings: ['PinballM', ...SETTINGS] },
+  pinballfx3: {
+    process: (gameDir) => {
+      const exe = gameDir ? pinballFx3ExeIn(gameDir) : undefined;
+      return exe ? path.basename(exe).replace(/\.exe$/i, '') : undefined;
+    },
+    key: 'PROCESSES',
+  },
 };
+
+const settingsFile = (game: DofLinxGame, gameDir: string): string | undefined => {
+  const rel = RULES[game].settings;
+  return rel ? path.join(gameDir, ...rel) : undefined;
+};
+
+/** DOFLinx dans les réglages du jeu : allumé, coupé ; undefined si le jeu n'a pas écrit ce réglage. */
+export function dofLinxGameSetting(game: DofLinxGame, gameDir: string): 'on' | 'off' | undefined {
+  const file = settingsFile(game, gameDir);
+  let value: string | undefined;
+  if (file)
+    rewriteCabinetIni(file, (text) => {
+      value = IniDocument.parse(text).get('DOFLinx', 'IsEnabled')?.trim().toLowerCase();
+      return undefined;
+    });
+  return value === 'true' ? 'on' : value === 'false' ? 'off' : undefined;
+}
+
+/** Change ce réglage du jeu, s'il l'a écrit ; jamais sans l'appui du joueur. Dit s'il a changé. */
+export function setDofLinxGameSetting(game: DofLinxGame, gameDir: string, on: boolean): boolean {
+  const file = settingsFile(game, gameDir);
+  if (!file || dofLinxGameSetting(game, gameDir) !== (on ? 'off' : 'on')) return false;
+  return Boolean(
+    rewriteCabinetIni(file, (text) => {
+      const doc = IniDocument.parse(text);
+      doc.set('DOFLinx', 'IsEnabled', on ? 'True' : 'False');
+      return doc.toString();
+    }),
+  );
+}
 
 /** Le jeu a-t-il une DLL de déclenchement à recevoir (Pinball FX et Midnight ; pas FX3) ? Son chemin dans le jeu. */
 export function dofLinxTriggerFile(game: DofLinxGame, gameDir: string): string | undefined {
-  const rule = RULES[game];
-  return rule ? path.join(gameDir, ...rule.triggerDir, DOFLINX_TRIGGER_DLL) : undefined;
+  const { triggerDir } = RULES[game];
+  return triggerDir ? path.join(gameDir, ...triggerDir, DOFLINX_TRIGGER_DLL) : undefined;
 }
 
 /**
@@ -110,7 +156,7 @@ export function parseDofLinxIni(text: string): Map<string, string[]> {
 }
 
 /** Un manque de la configuration, pour un jeu. */
-export type DofLinxProblem = 'no-ini' | 'no-process' | 'no-trigger' | 'other-trigger';
+export type DofLinxProblem = 'no-ini' | 'no-process' | 'no-trigger' | 'other-trigger' | 'game-off';
 
 export interface DofLinxCheck {
   dir: string;
@@ -119,8 +165,6 @@ export interface DofLinxCheck {
   msg?: string;
   /** Les manques relevés ; vide : tout ce qui se lit d'ici est en place. */
   problems: DofLinxProblem[];
-  /** FX3 : la documentation de DOFLinx ne dit pas quoi régler, rien n'est vérifié. */
-  unchecked: boolean;
   /** Ce que la règle attend (pour les textes). */
   process?: string;
   key?: string;
@@ -135,7 +179,6 @@ export function checkDofLinx(dir: string, game: DofLinxGame, gameDir: string | u
   const msgPath = path.join(dir, DOFLINX_MSG_EXE);
   const base = { dir, exe, ...(fs.existsSync(msgPath) ? { msg: msgPath } : {}) };
   const rule = RULES[game];
-  if (!rule) return { ...base, problems: [], unchecked: true };
   const problems: DofLinxProblem[] = [];
   let text: string | undefined;
   try {
@@ -143,12 +186,14 @@ export function checkDofLinx(dir: string, game: DofLinxGame, gameDir: string | u
   } catch {
     problems.push('no-ini');
   }
-  if (text !== undefined && !hasValue(parseDofLinxIni(text).get(rule.key), rule.process)) problems.push('no-process');
-  const triggerDir = gameDir ? path.join(gameDir, ...rule.triggerDir) : undefined;
+  const watched = rule.process(gameDir);
+  if (text !== undefined && watched && !hasValue(parseDofLinxIni(text).get(rule.key), watched)) problems.push('no-process');
+  const triggerDir = gameDir && rule.triggerDir ? path.join(gameDir, ...rule.triggerDir) : undefined;
   const trigger = gameDir ? dofLinxTriggerState(dir, game, gameDir) : undefined;
   if (trigger === 'absent') problems.push('no-trigger');
   if (trigger === 'other') problems.push('other-trigger');
-  return { ...base, problems, unchecked: false, process: rule.process, key: rule.key, ...(triggerDir ? { triggerDir } : {}) };
+  if (gameDir && dofLinxGameSetting(game, gameDir) === 'off') problems.push('game-off');
+  return { ...base, problems, ...(watched ? { process: watched } : {}), key: rule.key, ...(triggerDir ? { triggerDir } : {}) };
 }
 
 /** Le manque dit au joueur : quoi faire, et où. */
@@ -162,5 +207,7 @@ export function dofLinxProblemText(problem: DofLinxProblem, check: DofLinxCheck)
       return t('{dll} manque dans {dir} : « Activer », sur l’écran DOFLinx, l’y copie.', { dll: DOFLINX_TRIGGER_DLL, dir: check.triggerDir ?? '' });
     case 'other-trigger':
       return t('{dll} de {dir} n’est pas celle de ce DOFLinx : « Activer », sur l’écran DOFLinx, la remplace.', { dll: DOFLINX_TRIGGER_DLL, dir: check.triggerDir ?? '' });
+    case 'game-off':
+      return t('DOFLinx est coupé dans les réglages du jeu : « Activer », sur l’écran DOFLinx, le rallume.');
   }
 }

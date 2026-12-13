@@ -86,7 +86,8 @@ export function mergeTracked(tracked: readonly TrackedGame[], fromRom: readonly 
   const out: PlayedScore[] = [];
   for (const g of tracked) {
     const at = new Date(g.endedAt ?? g.startedAt).toISOString();
-    const playing = g.scores.filter((s) => s > 0).length;
+    // Le dernier joueur qui a marqué, ou ce que la ROM compte : un joueur 1 resté à zéro ne change pas la place du 2.
+    const playing = Math.max(g.players ?? 0, g.scores.reduce((n, s, i) => (s > 0 ? i + 1 : n), 0));
     g.scores.forEach((score, i) => {
       if (score <= 0) return;
       const rom = fromRom.find((p) => p.score === score && p.initials);
@@ -111,6 +112,8 @@ export interface TableBoard {
 }
 
 export interface TableScores {
+  /** Le journal a été réécrit à côté (scores d'une partie à plusieurs rangés) : relu au prochain accès. */
+  reload(): void;
   /** Au Start : la mémoire des ROM, pour savoir au retour si une partie a été jouée. */
   snapshot(table: TableEntry): ScoresSnapshot;
   /** Au retour : les scores de la partie, gardés ; ce qui a été gardé. */
@@ -224,6 +227,10 @@ export function createTableScores(opts: TableScoresOptions): TableScores {
   }
 
   return {
+    reload() {
+      journal = undefined;
+    },
+
     snapshot(table) {
       const list = roms(table).map((rom) => {
         const nv = nvFile(table, rom);

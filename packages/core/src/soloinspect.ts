@@ -42,7 +42,11 @@ export function soloInspectPlan(memory: RomMemory): { ok: true; plan: SoloInspec
         const over = value(p.over, values);
         if (scores.some((s) => s === undefined || s < 0) || ball === undefined || over === undefined) return undefined;
         // La ROM laisse les scores de la partie d'avant à l'attente : « en partie » est la fin de partie fausse.
-        return { at: 0, inGame: over === 0, ball: Math.max(1, ball), scores: scores as number[] };
+        // Le nombre de joueurs et le joueur en cours, quand la carte les dit : absents, jamais 1.
+        const seat = (n: number | undefined) => (n !== undefined && n >= 1 && n <= 4 ? n : undefined);
+        const players = p.players ? seat(value(p.players, values)) : undefined;
+        const player = seat(value(p.player, values));
+        return { at: 0, inGame: over === 0, ball: Math.max(1, ball), scores: scores as number[], ...(players ? { players } : {}), ...(player ? { player } : {}) };
       },
     },
   };

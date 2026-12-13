@@ -27,6 +27,9 @@ export interface GameSample {
   ball: number;
   /** Score de chaque joueur, du premier au dernier (un seul score : un tableau d'un élément). */
   scores: readonly number[];
+  /** Joueurs de la partie et joueur en cours (1 à 4), quand la carte de la ROM les dit ; absents sinon. */
+  players?: number;
+  player?: number;
 }
 
 export interface TrackedGame {
@@ -37,6 +40,8 @@ export interface TrackedGame {
   scores: number[];
   /** Bille la plus haute atteinte. */
   ball: number;
+  /** Joueurs de la partie, quand la ROM les dit. */
+  players?: number;
   /** La partie est allée à son terme (la table est revenue à l'attente) ; faux : VPX quitté ou partie recommencée en cours. */
   finished: boolean;
 }
@@ -83,6 +88,7 @@ export class GameTracker {
       });
       for (let i = 0; i < g.scores.length; i++) g.scores[i] ??= 0;
       if (s.ball > g.ball) g.ball = s.ball;
+      if (s.players && s.players > (g.players ?? 0)) g.players = s.players;
       return ended;
     }
     const c = this.current;
