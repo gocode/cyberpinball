@@ -77,6 +77,7 @@ import {
   keyLabel,
   interfaceKeys,
   navigationKeys,
+  scoresByChoice,
   playerPickerKeys,
   collectionKeys as cabinetCollectionKeys,
   menuButton,
@@ -8541,7 +8542,25 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   if (soloPlan && soloPort) soloSetup = prepareSoloInspector({ dataDir: loc.dataDir, ini: activeVpxIni(loc), tableFolder: table.folder, games: soloPlan.games, states: soloPlan.plan.states, port: soloPort, log: (line) => console.log(line) });
   // Jouer à plusieurs : le fronton et le DMD suivent la partie (local-board.ts) ; une partie simulée rejoue un relevé.
   const replay = simulated !== undefined && !double ? process.env.CYBERPINBALL_PARTIE_SIMULEE_JEU : undefined;
-  if ((soloSetup && soloPort) || replay) localBoard = localBoardSession({ dataDir: loc.dataDir, table: table.id, current: player.profile().id, ...(localSeats ? { seats: localSeats } : {}), balls: replay ? Promise.resolve(3) : ballCounts.ranked(table).then((r) => r?.balls), screens: liveBoardScreens, auto: () => autoJoin?.handled() ?? false, ...(readDmd ? { watchDmd: () => (replay ? simulatedDmdWatch() : watchVpxDmd(soloPort!, (line) => console.log(line))) } : {}), dmdColor: () => menuDmdColor(), ...(OFFSCREEN ? {} : { coveredBy: describeCover }), ...(process.env.CYBERPINBALL_CAPTURE ? { captureDir: process.env.CYBERPINBALL_CAPTURE } : {}), log: (line) => console.log(line) });
+  // Revanche depuis le tableau de fin : Valider et Retour de l'interface (touches et noms réglés par le joueur).
+  const rematchChoice = localSeats && localSeats.length >= 2 ? (() => {
+    const source = { buttons: configuration?.buttons, navigation: configuration?.navigation };
+    const nav = navigationKeys(source, false);
+    const names = navigationButtons(source);
+    const game = buttonKeys(configuration?.buttons);
+    return {
+      confirm: { codes: nav.confirm, name: keyLabel(names.confirm) },
+      back: { codes: nav.exit, name: keyLabel(names.back) },
+      game: [game.leftFlipper, game.rightFlipper, game.start].filter((k): k is string => Boolean(k)),
+      available: () => autoJoin?.canAgain() ?? false,
+      settled: () => autoJoin?.settle(),
+      again: (order: readonly number[]) => { localSeatOrders.push(order); autoJoin?.again(); },
+      leave: () => game_().stop(),
+    };
+  })() : undefined;
+  const localSeatOrders: (readonly number[])[] = [];
+  const game_ = () => game;
+  if ((soloSetup && soloPort) || replay) localBoard = localBoardSession({ dataDir: loc.dataDir, table: table.id, current: player.profile().id, ...(localSeats ? { seats: localSeats } : {}), balls: replay ? Promise.resolve(3) : ballCounts.ranked(table).then((r) => r?.balls), screens: liveBoardScreens, auto: () => autoJoin?.handled() ?? false, ...(readDmd ? { watchDmd: () => (replay ? simulatedDmdWatch() : watchVpxDmd(soloPort!, (line) => console.log(line))) } : {}), dmdColor: () => menuDmdColor(), ...(rematchChoice ? { rematch: rematchChoice } : {}), ...(OFFSCREEN ? {} : { coveredBy: describeCover }), ...(process.env.CYBERPINBALL_CAPTURE ? { captureDir: process.env.CYBERPINBALL_CAPTURE } : {}), log: (line) => console.log(line) });
   if (localBoard && replay) stopReplay = replayLocalGame(localBoard, replay);
   // Musique de fond restée dans une ancienne installation de Visual Pinball : reprise dans le dossier de la table (musique-reprise.ts).
   const musicGame: MusicGame | undefined = simulated === undefined ? { tableFile: played.file, label: table.id, vpxExe: install.exe, tablesDir: loc.root ? layoutOf(loc.root).tables : undefined, log: (line) => console.log(line) } : undefined;
@@ -8740,7 +8759,9 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   }
   // VPX parti : le dernier score connu est gardé ; le VPinballX.ini et memmaps reviennent comme avant.
   autoJoin?.stop();
-  const trackedGames = soloWatch?.stop() ?? (SIMULATED_SCORES && [{ startedAt: 0, endedAt: 1, scores: SIMULATED_SCORES, ball: 3, players: SIMULATED_SCORES.length, finished: true }]);
+  // Revanches : chaque partie a son ordre de joueurs ; ses scores sont rangés chez le joueur du choix de départ (localboard.ts), pour une seule liste de places.
+  const trackedRaw = soloWatch?.stop();
+  const trackedGames = (localSeatOrders.length ? trackedRaw?.map((g) => { const order = localBoard?.orderOf(g.startedAt); return order ? { ...g, scores: scoresByChoice(g.scores, order) } : g; }) : trackedRaw) ?? (SIMULATED_SCORES && [{ startedAt: 0, endedAt: 1, scores: SIMULATED_SCORES, ball: 3, players: SIMULATED_SCORES.length, finished: true }]);
   soloSetup?.restore();
   // La mémoire des ROM du VPX de Cyber Pinball revient avant que les scores ne soient relus.
   if (trialStore) recoverTrialMemory(loc.dataDir, (line) => console.log(line));

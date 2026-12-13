@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.96 · 2026-12-13
+
+- Jouer à plusieurs : à la fin de la partie, le tableau de fin offre la revanche sans quitter la table. Une fois les initiales validées, Valider (le bouton de l'interface réglé par le joueur) lance la revanche et Retour sort, et le tableau nomme chaque bouton. La revanche réinscrit les mêmes joueurs toute seule, sans relancer VPX, le perdant commence, et Start reste condamné. Chaque partie garde son ordre : scores, XP et face-à-face vont au bon profil, sans compter une partie deux fois. Sans inscription automatique suivie au relevé, rien n'est offert et le bilan reste comme avant.
+
 ### 0.2.7-essai.95 · 2026-12-13
 
 - Fluidité : le démarrage et la roue sur une grosse bibliothèque (1 400 tables) ne se figent plus plusieurs secondes. L'inventaire des tables ne teste plus l'existence de chaque fichier `.info` un par un, la liste des dossiers de médias n'est plus recalculée à chaque image affichée, et le fichier des profils n'est plus interrogé des centaines de fois par seconde.

@@ -35,6 +35,10 @@ export interface LocalBoardSetup {
   balls?: number;
   /** Face-à-face d'avant cette partie sur la table : victoires de la place 1 et de la place 2. */
   duel?: readonly [number, number];
+  /** Noms des boutons de l'interface réglés par le joueur : Valider lance la revanche, Retour sort. */
+  buttons?: { confirm: string; back: string };
+  /** La revanche peut se lancer depuis la table (inscription automatique, Start condamné) : sans elle, pas de choix. */
+  rematchable?(): boolean;
 }
 
 export interface LocalBoardFace {
@@ -78,7 +82,30 @@ export interface LocalPanelView {
   need?: { before: string; value: string; after: string; points: number };
   /** Fin de partie : face-à-face sur la table. */
   duel?: { label: string; who: [LocalBoardFace, LocalBoardFace]; wins: [number, number] };
-  rematch?: { text: string; hint: string };
+  rematch?: { text: string; hint: string; /** Les deux choix sont offerts, avec leurs boutons. */ choices?: boolean };
+}
+
+/**
+ * L'ordre de la partie suivante : le perdant commence, les autres gardent leur ordre. `order` : pour
+ * chaque place de la partie qui finit, le joueur du choix de départ (0 : le premier choisi) ; `scores` :
+ * les scores par place ; `n` : les joueurs de la partie. Égalité : même ordre.
+ */
+export function rematchOrder(order: readonly number[], scores: readonly number[], n: number): number[] {
+  const place = (i: number) => order[i] ?? i;
+  const all = Array.from({ length: Math.max(n, order.length) }, (_, i) => place(i));
+  const ranked = Array.from({ length: n }, (_, i) => ({ i, points: scores[i] ?? 0 })).sort((a, b) => b.points - a.points || a.i - b.i);
+  if (n < 2 || ranked[n - 1]!.points === ranked[n - 2]!.points) return all;
+  const loser = ranked[n - 1]!.i;
+  return [place(loser), ...all.slice(0, n).filter((_, i) => i !== loser), ...all.slice(n)];
+}
+
+/** Les scores d'une partie rangés par joueur du choix de départ, de quoi les donner au bon profil quelle que soit la place. */
+export function scoresByChoice(scores: readonly number[], order: readonly number[]): number[] {
+  const out: number[] = [];
+  scores.forEach((v, i) => {
+    out[order[i] ?? i] = v;
+  });
+  return Array.from(out, (v) => v ?? 0);
 }
 
 export type LocalBoardView = LocalBandView | LocalPanelView;
@@ -110,9 +137,59 @@ export class LocalBoard {
   /** Ce que cette séance a ajouté : pas encore au journal, écrit à la fermeture de la table. */
   private readonly added: number[][] = [[], [], [], []];
   private readonly wins?: [number, number];
+  private readonly raw: LocalBoardSetup;
+  private readonly setup: LocalBoardSetup;
+  /** Pour chaque place de la partie en cours, le joueur du choix de départ (revanches : le perdant commence). */
+  private order: number[] = [0, 1, 2, 3];
+  private next?: number[];
+  private offer?: { rematch: NonNullable<LocalPanelView['rematch']>; next: number[] };
+  /** L'ordre de chaque partie vue, par son début : de quoi ranger ses scores chez le bon joueur. */
+  private readonly orders = new Map<number, number[]>();
 
-  constructor(private readonly setup: LocalBoardSetup) {
+  constructor(setup: LocalBoardSetup) {
+    this.raw = setup;
+    // Toutes les vues parlent des places de la partie en cours : le joueur de la place i est celui du choix `order[i]`.
+    this.setup = {
+      get chosen() { return setup.chosen; },
+      get balls() { return setup.balls; },
+      ...(setup.auto ? { auto: () => setup.auto!() } : {}),
+      player: (i) => setup.player(this.order[i] ?? i),
+    } as LocalBoardSetup;
     if (setup.duel) this.wins = [...setup.duel];
+  }
+
+  /** L'ordre de la partie commencée à `startedAt` (relevé du suivi) ; undefined : jamais vue. */
+  orderOf(startedAt: number): readonly number[] | undefined {
+    return this.orders.get(startedAt);
+  }
+
+  /** Un tableau de fin attend que les initiales soient validées pour offrir la revanche. */
+  hasOffer(): boolean {
+    return this.offer !== undefined && this.ended !== undefined;
+  }
+
+  /** Les initiales sont validées : le tableau de fin offre Revanche et Sortir. */
+  arm(): boolean {
+    if (!this.offer || !this.ended) return false;
+    this.ended = { ...this.ended, rematch: this.offer.rematch };
+    this.next = this.offer.next;
+    this.offer = undefined;
+    return true;
+  }
+
+  /** Les deux choix sont offerts et lisibles. */
+  offered(now: number): boolean {
+    return Boolean(this.ended?.rematch?.choices) && now - this.endedAt < LOCAL_END_MS;
+  }
+
+  /** « Revanche » : l'ordre de la partie suivante prend effet, le tableau de fin s'efface. */
+  rematch(): readonly number[] | undefined {
+    if (!this.next) return undefined;
+    this.order = this.next;
+    this.next = undefined;
+    this.offer = undefined;
+    this.ended = undefined;
+    return this.order;
   }
 
   /** Un relevé ; `current` : la partie que le suivi tient en cours (scores sans ceux de la partie d'avant). */
@@ -124,7 +201,12 @@ export class LocalBoard {
     }
     this.idleSince = undefined;
     this.ended = undefined;
-    if (current?.startedAt !== this.game) this.reset(current?.startedAt);
+    this.offer = undefined;
+    this.next = undefined;
+    if (current?.startedAt !== this.game) {
+      this.reset(current?.startedAt);
+      if (current) this.orders.set(current.startedAt, [...this.order]);
+    }
     this.scores = [...(current?.scores ?? [])];
     this.players = sample.players ?? current?.players;
     this.ball = sample.ball;
@@ -159,7 +241,7 @@ export class LocalBoard {
     const tie = first.points === second.points;
     const rows: LocalBoardRow[] = ranked.map(({ i, points }, rank) => {
       const p = this.setup.player(i);
-      const note = personalNote(p.name, [...p.bests, ...this.added[i]!], points);
+      const note = personalNote(p.name, [...p.bests, ...this.added[this.order[i] ?? i]!], points);
       return { num: rank + 1, who: face(p), score: formatNumber(points), points, lead: points === first.points, ...(note ? { note } : {}) };
     });
     const view: LocalPanelView = {
@@ -170,12 +252,21 @@ export class LocalBoard {
       two: n === 2,
     };
     if (this.wins && n === 2) {
-      if (!tie) this.wins[first.i === 0 ? 0 : 1]++;
-      view.duel = { label: t('Face-à-face sur cette table'), who: [face(this.setup.player(0)), face(this.setup.player(1))], wins: [...this.wins] };
+      if (!tie) this.wins[(this.order[first.i] ?? first.i) === 0 ? 0 : 1]++;
+      view.duel = { label: t('Face-à-face sur cette table'), who: [face(this.raw.player(0)), face(this.raw.player(1))], wins: [...this.wins] };
     }
-    for (const { i, points } of ranked) if (points > 0) this.added[i]!.push(points);
+    for (const { i, points } of ranked) if (points > 0) this.added[this.order[i] ?? i]!.push(points);
     // La revanche se lance depuis le bilan (local-players-menu.ts), où le perdant commence : les scores vont alors aux bons joueurs.
-    if (this.setup.chosen && !tie) view.rematch = { text: t('Revanche : {name} commence', { name: this.setup.player(ranked[n - 1]!.i).name }), hint: t('Quitte la table pour la lancer') };
+    if (this.setup.chosen) {
+      const text = tie ? t('Revanche : même ordre') : t('Revanche : {name} commence', { name: this.setup.player(ranked[n - 1]!.i).name });
+      const { buttons } = this.raw;
+      this.next = undefined;
+      this.offer = undefined;
+      // Depuis la table : Valider lance la revanche, Retour sort ; offert quand les initiales sont validées (arm). Sinon, le bilan.
+      if (buttons && this.raw.rematchable?.()) {
+        this.offer = { rematch: { text, hint: t('{confirm} : revanche · {back} : sortir', buttons), choices: true }, next: rematchOrder(this.order, this.scores, n) };
+      } else if (!tie) view.rematch = { text, hint: t('Quitte la table pour la lancer') };
+    }
     this.ended = view;
     this.endedAt = now;
   }

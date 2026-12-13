@@ -118,8 +118,14 @@ export class StartGate {
   private ball = 1;
   private sampleAt: number | undefined;
   private passedAt: number | undefined;
+  private closed = false;
 
   constructor(private readonly wanted: number, private readonly counts: boolean, private readonly since: number) {}
+
+  /** Les initiales sont validées : plus aucun Start du joueur n'atteint la table (il sert alors à choisir la revanche). */
+  close(): void {
+    this.closed = true;
+  }
 
   feed(s: AutoJoinSample, now: number): void {
     this.sampleAt = now;
@@ -132,6 +138,7 @@ export class StartGate {
 
   /** `gaveUp` : l'inscription automatique a abandonné, au joueur de compléter. */
   allows(now: number, gaveUp: boolean): boolean {
+    if (this.closed) return false;
     if (this.sampleAt === undefined) return now - this.since > STARTGATE_LOAD_MS;
     if (now - this.sampleAt > STARTGATE_STALE_MS) return true;
     // Partie finie : les initiales se valident par Start.
