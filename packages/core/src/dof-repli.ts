@@ -195,6 +195,35 @@ function stripSettings(configs: DofIniConfig[], equivalents: DofEquivalentOutput
   return found;
 }
 
+/**
+ * Événements (E…) qu'au moins un effet de la ligne de la ROM suit, sur une sortie autre que les bandes `without`
+ * (bandes en sommeil, que libdof ne voit pas). Une sortie sans nom connu compte.
+ */
+export function dofRomEvents(configs: DofIniConfig[], equivalents: DofEquivalentOutputs[], rom: string, without: string[] = []): Set<number> {
+  const asleep = new Set(without);
+  const found = new Set<number>();
+  for (const line of dofRomLines(configs, rom).lines) {
+    const config = configs.find((c) => c.number === line.number)!;
+    const outputs = new Map<number, string>();
+    for (const e of equivalents.filter((x) => x.number === line.number)) for (const o of e.outputs) outputs.set(o.number, o.name);
+    for (const col of columnOutputs(line.columns, config.colors)) {
+      if (asleep.has(outputs.get(col.output) ?? '')) continue;
+      for (const setting of col.settings) for (const t of settingTriggers(setting)) if (t[0] === 'E') found.add(Number(t.slice(1)));
+    }
+  }
+  return found;
+}
+
+/** Les mêmes, lus sur les ini de la borne (repli compris) et son Cabinet.xml. */
+export function dofSetupEvents(setup: DofSetup, rom: string, without: string[] = []): Set<number> {
+  const files = [...setup.ini, ...(setup.fallbackIni ? [{ number: DOF_FALLBACK_NUMBER, file: setup.fallbackIni }] : [])];
+  const configs = files.flatMap((f) => {
+    const text = readText(f.file);
+    return text === undefined ? [] : [parseDofIni(text, f.number)];
+  });
+  return dofRomEvents(configs, setup.cabinet?.equivalents ?? [], rom, without);
+}
+
 /** Appels DOF du script d'une table originale : numéro d'événement → nombre d'appels. */
 export type DofScriptEvents = ReadonlyMap<number, number>;
 

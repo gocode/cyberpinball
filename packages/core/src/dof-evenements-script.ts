@@ -143,7 +143,8 @@ function callsIn(statement: string): Call[] {
   const calls: Call[] = [];
   const fx = /SoundFXDOF\s*\(\s*(?:"([^"]*)"|([^,()]+(?:\([^()]*\))?))\s*,\s*(\w+)\s*,\s*(\w+)\s*,\s*(\w+)/gi;
   for (const m of statement.matchAll(fx)) calls.push({ arg: m[3]!, sound: m[1] ?? m[2]?.trim(), state: m[4], toy: m[5] });
-  const plain = /(?:^|[^\w.])DOF(?:ALT)?\s*\(?\s*(\w+)\s*,\s*(\w+)/gi;
+  // PadDOF : le même appel, fait par le pont UnSpike depuis les Sub qu'il remplace.
+  const plain = /(?:^|[^\w.])(?:Pad)?DOF(?:ALT)?\s*\(?\s*(\w+)\s*,\s*(\w+)/gi;
   for (const m of statement.replace(fx, '').matchAll(plain)) calls.push({ arg: m[1]!, state: m[2] });
   return calls;
 }

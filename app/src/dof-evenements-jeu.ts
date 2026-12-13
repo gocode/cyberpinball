@@ -11,6 +11,11 @@
 // Un relais impossible, qui ne s'initialise pas ou qui s'arrête en cours de partie passe au profil générique
 // (s'il est voulu) : la table n'est jamais muette pour une panne du relais. Une table crue « à ROM » dont
 // PinMAME ne démarre pas y passe aussi, en cours de partie (led-rom.ts, frontend.ts).
+//
+// Table jouée par UnSpike (machine Stern) : la config DOF suit les modes et les lampes des règles d'origine de
+// la table, que le programme Stern remplace (13/12/2026 : 55 événements relayés, des bandes presque noires).
+// Les bandes suivent donc toujours le profil générique (bobines Stern, contacts, boutons) ; le relais, s'il est
+// possible, tourne en même temps pour les autres toys, bandes mises en sommeil (dof-remplacement.ts).
 
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -45,7 +50,7 @@ import {
   type DofEventSettings,
   type DofZone,
 } from '@cyberpinball/core';
-import { startDofRelay, vpxDofDll, type DofRelay, type DofRelayJob } from './dof-relais';
+import { startDofRelay, vpxDofDll, type DofRelay, type DofRelayEffects, type DofRelayJob } from './dof-relais';
 import type { LedService } from './led-live';
 
 const SETTINGS_FILE = 'dof-evenements.json';
@@ -120,27 +125,62 @@ export interface DofTapDeps {
   plungerPull?(): number | undefined;
   log(line: string): void;
   /** Config DOF de la borne : base de libdof (préférences de VPX, séparateur final) et ROM qui y ont une ligne. */
-  dof?(): { base: string; has(rom: string): boolean } | undefined;
+  dof?(): { base: string; has(rom: string): boolean; events?(rom: string, without: string[]): ReadonlySet<number> } | undefined;
   /** Remplaçable par les essais. */
-  startRelay?(job: DofRelayJob, log: (line: string) => void): DofRelay;
+  startRelay?(job: DofRelayJob, log: (line: string) => void, effects?: DofRelayEffects): DofRelay;
 }
 
-export type DofTapMode = { kind: 'relais'; rom: string } | { kind: 'generique' };
+export type DofTapMode =
+  | { kind: 'relais'; rom: string }
+  | { kind: 'generique' }
+  /** Table UnSpike : profil générique sur les bandes, et `rom` relayée à libdof pour les autres toys. */
+  | { kind: 'unspike'; rom?: string };
 
-/** Ce que fera une partie : relais vers libdof, profil générique, ou rien (table à ROM : le plugin DOF de VPX s'en charge). */
-export function tapMode(deps: DofTapDeps, table: { hasRom: boolean; b2sName?: string; noDofCalls?: boolean }): DofTapMode | undefined {
-  if (table.hasRom) return undefined;
+/** Ce qui décide du mode LED d'une partie. */
+export interface DofTapChoice {
+  hasRom: boolean;
+  b2sName?: string;
+  noDofCalls?: boolean;
+  /** Table jouée par UnSpike (spikeFactsOf). */
+  unspike?: boolean;
+}
+
+/**
+ * Table UnSpike sur une borne aux bandes décrites : les bandes suivent le profil générique, que le joueur ait
+ * voulu les effets sans ROM ou le DOF des tables originales. undefined : l'un et l'autre coupés, pas de bandes,
+ * ou autre table (tapMode décide alors).
+ */
+export function unspikeTapMode(deps: DofTapDeps, table: DofTapChoice): Extract<DofTapMode, { kind: 'unspike' }> | undefined {
+  if (!table.unspike || !deps.leds()?.strips.length) return undefined;
   const settings = loadEventSettings(deps.dataDir);
+  if (!settings.enabled && settings.originals === false) return undefined;
+  const rom = relayRom(deps, table, settings);
+  return rom ? { kind: 'unspike', rom } : { kind: 'unspike' };
+}
+
+/** Nom sous lequel la table se relaie à libdof ; undefined : pas de relais. */
+function relayRom(deps: DofTapDeps, table: DofTapChoice, settings: DofEventSettings): string | undefined {
   // Un script qui n'appelle jamais DOF n'enverrait rien à libdof : la config DOF de la borne, même complétée par
   // le repli, resterait muette (Agentic, 27/11/2026 : « 0 événement relayé », aucune LED). Les effets sans ROM,
   // eux, ont les boutons de la borne et leur animation de départ.
-  if (table.b2sName && !table.noDofCalls && settings.originals !== false && deps.dof?.()?.has(table.b2sName)) return { kind: 'relais', rom: table.b2sName };
+  return table.b2sName && !table.noDofCalls && settings.originals !== false && deps.dof?.()?.has(table.b2sName) ? table.b2sName : undefined;
+}
+
+/** Ce que fera une partie : relais vers libdof, profil générique, ou rien (table à ROM : le plugin DOF de VPX s'en charge). */
+export function tapMode(deps: DofTapDeps, table: DofTapChoice): DofTapMode | undefined {
+  const unspike = unspikeTapMode(deps, table);
+  if (unspike) return unspike;
+  if (table.hasRom) return undefined;
+  const settings = loadEventSettings(deps.dataDir);
+  const rom = relayRom(deps, table, settings);
+  if (rom) return { kind: 'relais', rom };
   return settings.enabled && deps.leds()?.strips.length ? { kind: 'generique' } : undefined;
 }
 
-/** Le port des LED reste-t-il à Cyber Pinball pendant cette partie (profil générique) ? */
-export function tapPlanned(deps: DofTapDeps, hasRom: boolean, b2sName?: string, noDofCalls?: boolean): boolean {
-  return tapMode(deps, { hasRom, b2sName, noDofCalls })?.kind === 'generique';
+/** Le port des LED reste-t-il à Cyber Pinball pendant cette partie (profil générique, table UnSpike) ? */
+export function tapPlanned(deps: DofTapDeps, hasRom: boolean, b2sName?: string, noDofCalls?: boolean, unspike?: boolean): boolean {
+  const kind = tapMode(deps, { hasRom, b2sName, noDofCalls, unspike })?.kind;
+  return kind === 'generique' || kind === 'unspike';
 }
 
 /** Le script de la table n'appelle aucun DOF (ni `DOF n, état`, ni Sub DOF à lui). undefined script : on ne sait pas. */
@@ -230,6 +270,38 @@ function genericAllowed(deps: DofTapDeps): boolean {
   return loadEventSettings(deps.dataDir).enabled && Boolean(deps.leds()?.strips.length);
 }
 
+/** Ce que la config suit pour cette partie, lu à sa fin : de quoi dire combien d'événements relayés avaient un effet. */
+function relayEffects(deps: DofTapDeps, rom: string, without: string[]): DofRelayEffects {
+  return { followed: () => deps.dof?.()?.events?.(rom, without), ...(without.length ? { without: 'bandes prises par Cyber Pinball' } : {}) }; // i18n-ignore : journal
+}
+
+function launchRelay(deps: DofTapDeps, job: DofRelayJob, effects: DofRelayEffects): DofRelay {
+  return deps.startRelay ? deps.startRelay(job, deps.log, effects) : startDofRelay(job, deps.log, undefined, effects);
+}
+
+/**
+ * Table UnSpike : le relais à côté du profil générique, pour les toys. Les bandes sont en sommeil dans Cabinet.xml
+ * (dof-remplacement.ts) : libdof ne les prend pas, le port reste à Cyber Pinball. Un relais en échec ne change rien
+ * aux bandes.
+ */
+function startToysRelay(deps: DofTapDeps, vpxExe: string, rom: string, table: string, tap: DofTapFile): DofRelay | undefined {
+  const prefix = `DOF de la table UnSpike (${rom}) :`; // i18n-ignore : journal
+  const dll = vpxDofDll(vpxExe);
+  const base = deps.dof?.()?.base;
+  if (!dll || !base) {
+    deps.log(`${prefix} relais impossible (${dll ? 'config DOF introuvable' : 'VPX sans plugin DOF'}) : les autres toys restent muets.`); // i18n-ignore : journal
+    return undefined;
+  }
+  const without = deps.leds()?.strips.map((s) => s.name) ?? [];
+  const relay = launchRelay(deps, { dll, base, table, rom, tap: tap.file }, relayEffects(deps, rom, without));
+  relay.begin();
+  void relay.ready?.then((ok) => {
+    if (!ok) deps.log(`${prefix} relais sorti avant que libdof ne soit prête : les autres toys restent muets.`); // i18n-ignore : journal
+  });
+  deps.log(`${prefix} autres toys relayés à libdof.`); // i18n-ignore : journal
+  return relay;
+}
+
 /** Délai laissé à libdof pour s'initialiser, une fois le port rendu. */
 const RELAY_READY_MS = 30_000;
 
@@ -243,7 +315,7 @@ function startRelayGame(deps: DofTapDeps, vpxExe: string, rom: string, table: st
   const base = deps.dof?.()?.base;
   if (!dll || !base) return undefined;
   const prefix = `DOF de la table originale (${rom}) :`; // i18n-ignore : journal
-  const relay = (deps.startRelay ?? startDofRelay)({ dll, base, table, rom, tap: tap.file }, deps.log);
+  const relay = launchRelay(deps, { dll, base, table, rom, tap: tap.file }, relayEffects(deps, rom, []));
   let stopped = false;
   let ready = false;
   let generic: { stop(): void } | undefined;
@@ -460,7 +532,7 @@ export interface StartTapOptions {
 /**
  * Au lancement d'une partie dont `tapMode` a dit le mode : pose l'écoute, puis lance le relais, ou ouvre
  * les LED du profil générique (sans attendre : le lancement de VPX ne patiente jamais). undefined : rien à faire.
- * Relais impossible ou en échec : profil générique à la place, s'il est voulu.
+ * Relais impossible ou en échec : profil générique à la place, s'il est voulu. Table UnSpike : les deux ensemble.
  *
  * Profil générique : toutes les sources, toujours, sans doublon (createEventMerger) : chaque événement DOF du
  * script prend le rôle que lui donne le script de la table (classifyDofScript), chaque bobine de la ROM celui
@@ -475,6 +547,25 @@ export function startTap(deps: DofTapDeps, vpxExe: string, mode: DofTapMode = { 
     if (!options.tap) dropTapFiles(tap.file);
   };
   let takeBack = options.takeBack === true;
+  if (mode.kind === 'unspike') {
+    const generic = startGenericGame(deps, tap, about, { takeBack, fromEnd: false, keepFiles: true });
+    if (!generic) return void drop();
+    const relay = mode.rom ? startToysRelay(deps, vpxExe, mode.rom, table, tap) : undefined;
+    let stopped = false;
+    return {
+      env: tap.env,
+      ownsLeds: () => true,
+      stop() {
+        if (stopped) return;
+        stopped = true;
+        generic.stop();
+        if (!relay) return dropTapFiles(tap.file);
+        relay.stop();
+        // Le relais lit encore la fin du fichier : effacé quand il est sorti.
+        void relay.done.finally(() => dropTapFiles(tap.file));
+      },
+    };
+  }
   if (mode.kind === 'relais') {
     const relayed = startRelayGame(deps, vpxExe, mode.rom, table, tap, about);
     if (relayed) return relayed;
@@ -490,7 +581,7 @@ export function startTap(deps: DofTapDeps, vpxExe: string, mode: DofTapMode = { 
 }
 
 /** Profil générique sur le fichier d'écoute : undefined sans bandes décrites. */
-function startGenericGame(deps: DofTapDeps, tap: DofTapFile, about: DofTapTable, how: { takeBack: boolean; fromEnd: boolean }): { stop(): void } | undefined {
+function startGenericGame(deps: DofTapDeps, tap: DofTapFile, about: DofTapTable, how: { takeBack: boolean; fromEnd: boolean; keepFiles?: boolean }): { stop(): void } | undefined {
   const leds = deps.leds();
   if (!leds) return undefined;
   const file = tap.file;
@@ -571,7 +662,7 @@ function startGenericGame(deps: DofTapDeps, tap: DofTapFile, about: DofTapTable,
       events.stop();
       deps.service.blackout();
       void deps.service.stop();
-      dropTapFiles(file);
+      if (!how.keepFiles) dropTapFiles(file);
     },
   };
 }

@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.91 · 2026-12-13
+
+- UnSpike / SPIKE 2 : tes bandes de LED réagissent maintenant au jeu de la machine Stern (bobines, contacts, flippers) avec les effets de Cyber Pinball. Tes autres toys (contacteurs, moteurs) gardent ta config DOF, et le journal dit combien d'événements avaient un effet.
+
 ### 0.2.7-essai.90 · 2026-12-13
 
 - Le score s'affiche de nouveau sur le DMD des tables dont le PuP-Pack est lancé par la ROM (Back to the Future) : depuis les dernières préversions, le pack recouvrait le score. Le pack et le score sont dessinés ensemble, et la ligne de réglage revient dans le menu en partie.
