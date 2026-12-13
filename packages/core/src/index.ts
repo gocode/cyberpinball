@@ -351,6 +351,7 @@ export * from './livenotices';
 export * from './noticezone';
 export * from './gamerecording';
 export * from './gamenotice';
+export * from './localboard';
 export * from './dmdscore';
 export * from './dmdpupscore';
 export * from './remote';

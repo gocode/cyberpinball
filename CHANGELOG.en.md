@@ -13,6 +13,13 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.87 · 2026-12-13
+
+- Multiplayer: during the ball, the backglass shows who is playing, their ball, their score and what is left to catch up, and says so when they take the lead.
+- Multiplayer: between two balls, a large board announces whose turn it is; before the start, "Press Start" until every chosen player has joined.
+- Multiplayer: on the last ball, the score needed to win; at the end, the head to head on the table and the rematch, with the loser going first.
+- Multiplayer: the DMD repeats the essentials for a few seconds when it shows the score screen.
+
 ### 0.2.7-essai.86 · 2026-12-13
 
 - What's new keeps every entry: beyond 24, a next page shows the older ones, and "VPX presets" is back in the list.

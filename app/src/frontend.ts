@@ -588,6 +588,7 @@ import { createTableDoubles } from './table-double';
 import { inspectorFor, vpxFirewallTargets } from './vpx-inspector';
 import { prepareSoloInspector, restoreSoloInspector, type SoloInspectorSetup } from './solo-inspector-setup';
 import { watchSoloScores, type SoloScoreWatch } from './solo-score-watch';
+import { localBoardSession, replayLocalGame, type LocalBoardSession } from './local-board';
 import { scriptDmdWatch, simulatedDmdWatch, watchVpxDmd, type DmdWatch } from './dmd-watch';
 import { readLiveScoresSettings, writeLiveScoresSettings } from './live-scores-setting';
 import { readQuietInGame, writeQuietInGame } from './quiet-in-game-setting';
@@ -8506,10 +8507,16 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // Partie seul : le score relevé pendant toute la session, par l'inspector de VPX (solo-score-watch.ts) ; table jamais copiée ni modifiée.
   let soloSetup: SoloInspectorSetup | undefined;
   let soloWatch: SoloScoreWatch | undefined;
+  let localBoard: LocalBoardSession | undefined;
+  let stopReplay: (() => void) | undefined;
   const soloPlan = simulated === undefined && !double && !vrGame && !recordIni && !otherVpx && !displayMode && mode !== 'display' && !autoStopAfterMs && scoresBefore ? tableScores.solo(table) : undefined;
   const soloPort = soloPlan ? inspector?.port : undefined;
   if (soloPlan && !soloPort) console.log(`Relevé en direct (${table.id}) : inspector de VPX absent (plugin manquant ou pare-feu), score lu à la fermeture seulement.`); // i18n-ignore : journal
   if (soloPlan && soloPort) soloSetup = prepareSoloInspector({ dataDir: loc.dataDir, ini: activeVpxIni(loc), tableFolder: table.folder, games: soloPlan.games, states: soloPlan.plan.states, port: soloPort, log: (line) => console.log(line) });
+  // Jouer à plusieurs : le fronton et le DMD suivent la partie (local-board.ts) ; une partie simulée rejoue un relevé.
+  const replay = simulated !== undefined && !double ? process.env.CYBERPINBALL_PARTIE_SIMULEE_JEU : undefined;
+  if ((soloSetup && soloPort) || replay) localBoard = localBoardSession({ dataDir: loc.dataDir, table: table.id, current: player.profile().id, ...(localSeats ? { seats: localSeats } : {}), balls: replay ? Promise.resolve(3) : ballCounts.ranked(table).then((r) => r?.balls), screens: liveBoardScreens, ...(readDmd ? { watchDmd: () => (replay ? simulatedDmdWatch() : watchVpxDmd(soloPort!, (line) => console.log(line))) } : {}), dmdColor: () => menuDmdColor(), ...(OFFSCREEN ? {} : { coveredBy: describeCover }), ...(process.env.CYBERPINBALL_CAPTURE ? { captureDir: process.env.CYBERPINBALL_CAPTURE } : {}), log: (line) => console.log(line) });
+  if (localBoard && replay) stopReplay = replayLocalGame(localBoard, replay);
   // Musique de fond restée dans une ancienne installation de Visual Pinball : reprise dans le dossier de la table (musique-reprise.ts).
   const musicGame: MusicGame | undefined = simulated === undefined ? { tableFile: played.file, label: table.id, vpxExe: install.exe, tablesDir: loc.root ? layoutOf(loc.root).tables : undefined, log: (line) => console.log(line) } : undefined;
   if (musicGame) musicBeforeGame(musicGame, cachedScript(table.file, loc.dataDir)?.music);
@@ -8568,7 +8575,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     simulated !== undefined
       ? simulateVpx({ onPlaying, onForeground, onWindows, ...(simulatedLoadMs ? { loadMs: simulatedLoadMs } : {}), ...(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE ? { crashCode: Number(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE) } : {}) })
       : launchVpx({ exe: install.exe, ini: otherVpx ? undefined : (vrGame?.ini ?? double?.ini ?? recordIni?.ini ?? activeVpxIni(loc)), table: played.file, display: displayMode, version: install.version, tableIni: classicTableIni, vpxPrefDir: vpxPrefDir(install.version), ...vpxEnv, onVr, onPlaying, onForeground, onWindows });
-  if (soloSetup && soloPlan && soloPort) soloWatch = watchSoloScores({ port: soloPort, plan: soloPlan.plan, log: (line) => console.log(line), onGame: (g, finished) => {
+  if (soloSetup && soloPlan && soloPort) soloWatch = watchSoloScores({ port: soloPort, plan: soloPlan.plan, log: (line) => console.log(line), board: localBoard, onGame: (g, finished) => {
         console.log(`Relevé en direct (${table.id}) : partie ${finished ? 'finie' : 'quittée en cours'}, ${g.scores.join(' / ')} points, bille ${g.ball}.`); // i18n-ignore : journal
         if (finished) endCardAfterGame(table, g.scores, configuration?.buttons, () => game.stop());
       }, onPlay: () => endCard.close() });
@@ -8676,6 +8683,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   endCard.close();
   if (!routesVpxAudio) giveBackVpxAudio();
   romLive?.stop();
+  stopReplay?.();
+  localBoard?.close();
   sternReady?.end();
   vp10Loan?.giveBack(); // VPX parti : le registre de VPX 10 est rendu (un arrêt brutal avant ici est rattrapé au démarrage suivant)
   stopPupPlacement?.();
