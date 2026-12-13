@@ -54,6 +54,8 @@ export const messages: Record<string, string> = {
   'Face-à-face sur cette table': 'Head to head on this table',
   'Revanche : {name} commence': 'Rematch: {name} goes first',
   'Quitte la table pour la lancer': 'Leave the table to start it',
+  'Revanche : même ordre': 'Rematch: same order',
+  '{confirm} : revanche · {back} : sortir': '{confirm}: rematch · {back}: leave',
   'Appuie sur Start': 'Press Start',
   'Dans la partie': 'In the game',
   'Appuie sur Start pour entrer': 'Press Start to join',

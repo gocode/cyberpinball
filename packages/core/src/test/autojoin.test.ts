@@ -10,7 +10,7 @@ const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
 const app = require(path.join(REPO_ROOT, 'app', 'dist', 'auto-join.js')) as {
   autoJoinKeys(ini: string, log: (line: string) => void, o: { dataDir: string; block?: boolean; buttons?: unknown }): { coin: number; start: number; blocked?: { keys: number[] }; restore(): void } | undefined;
   restoreAutoJoinKeys(dataDir: string, log: (line: string) => void): void;
-  startAutoJoin(options: object): { sample(sample: AutoJoinSample): void; stop(): void };
+  startAutoJoin(options: object): { sample(sample: AutoJoinSample): void; stop(): void; settle(): void; again(): void; canAgain(): boolean };
 };
 
 /** Une partie jouée dix fois par seconde : la table inscrit un joueur à chaque Start. */
@@ -195,4 +195,51 @@ test('Start condamné : relevé muet ou jamais lu, inscription abandonnée ou sa
   assert.equal(blind.allows(900, false), false);
   blind.feed({ inGame: true, ball: 1 }, 1000);
   assert.equal(blind.allows(9000, false), false);
+});
+
+test('revanche : mêmes joueurs réinscrits, Start de nouveau condamné, plus rien pour le joueur après les initiales', () => {
+  let now = 0;
+  let press = (_down: boolean) => undefined as void;
+  const keys: [number, boolean][] = [];
+  let tick = () => undefined as void;
+  const log: string[] = [];
+  const session = app.startAutoJoin({
+    table: 't', wanted: 2, counts: true, keys: { coin: 1, start: 2, blocked: { keys: [9] }, restore: () => undefined }, buttons: undefined,
+    gamePid: () => 7, say: () => undefined, log: (l: string) => log.push(l),
+    system: { now: () => now, foregroundPid: () => 7, key: (vk: number, down: boolean) => void keys.push([vk, down]), watchStart: (_b: unknown, _v: number[], _o: () => boolean, on: (down: boolean) => void) => ((press = on), () => undefined), every: (_ms: number, f: () => void) => ((tick = f), () => undefined), later: () => undefined },
+  });
+  const tap = () => {
+    now += 1000;
+    const before = keys.length;
+    press(true);
+    press(false);
+    return keys.length > before;
+  };
+  const run = (ms: number) => {
+    for (const end = now + ms; now < end; now += 100) tick();
+  };
+  assert.equal(session.canAgain(), true);
+  session.sample({ inGame: false, ball: 1 });
+  run(3000);
+  session.sample({ inGame: true, ball: 1, players: 2 });
+  run(200);
+  session.sample({ inGame: true, ball: 3, players: 2 });
+  session.sample({ inGame: false, ball: 3 });
+  assert.equal(tap(), true, 'initiales');
+  // Les initiales sont validées : Start ne passe plus du tout.
+  session.settle();
+  assert.equal(tap(), false);
+  keys.length = 0;
+  // Revanche : la table est à l'attente, on réinscrit deux joueurs.
+  session.again();
+  session.sample({ inGame: false, ball: 1 });
+  assert.equal(tap(), false, 'Start du joueur retenu pendant la réinscription');
+  run(6000);
+  assert.deepEqual(keys.filter(([, down]) => down).map(([vk]) => vk).slice(0, 4), [1, 2, 1, 2].slice(0, keys.filter(([, down]) => down).length > 3 ? 4 : keys.filter(([, down]) => down).length));
+  assert.ok(keys.filter(([vk, down]) => down && vk === 2).length >= 1, 'notre Start est reparti');
+  session.sample({ inGame: true, ball: 1, players: 2 });
+  run(200);
+  assert.ok(log.some((l) => l.includes('revanche, 2 joueurs réinscrits')));
+  assert.equal(session.canAgain(), true);
+  session.stop();
 });

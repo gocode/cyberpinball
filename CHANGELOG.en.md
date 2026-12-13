@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.96 · 2026-12-13
+
+- Multiplayer: at the end of the game, the end board offers a rematch without leaving the table. Once initials are confirmed, Confirm (the interface button the player has set) starts the rematch and Back leaves, and the board names each button. The rematch registers the same players by itself, without relaunching VPX, the loser goes first, and Start stays blocked. Each game keeps its own order: scores, XP and head-to-head go to the right profile, with no game counted twice. Without automatic registration followed by the table readout, nothing is offered and the summary stays as before.
+
 ### 0.2.7-essai.95 · 2026-12-13
 
 - Smoothness: startup and the wheel on a big library (1,400 tables) no longer freeze for several seconds. The table inventory no longer checks each `.info` file one by one, the list of media folders is no longer recomputed for every image shown, and the profiles file is no longer queried hundreds of times a second.

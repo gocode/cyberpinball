@@ -192,6 +192,12 @@ export interface AutoJoinSession {
   sample(sample: AutoJoinSample): void;
   /** Faux dès que le joueur doit appuyer lui-même sur Start. */
   handled(): boolean;
+  /** La revanche peut se lancer d'ici : inscription suivie au relevé, Start condamné, pas d'abandon. */
+  canAgain(): boolean;
+  /** Les initiales sont validées : Start ne passe plus du tout à la table (il choisit la revanche). */
+  settle(): void;
+  /** Revanche : les mêmes joueurs sont réinscrits, Start de nouveau condamné ; VPX et les touches restent comme ils sont. */
+  again(): void;
   stop(): void;
 }
 
@@ -224,9 +230,9 @@ export function startAutoJoin(o: AutoJoinOptions): AutoJoinSession {
   const keys = o.keys;
   if (!keys) {
     manual();
-    return { sample: () => undefined, handled: () => false, stop: () => o.say(undefined) };
+    return { sample: () => undefined, handled: () => false, canAgain: () => false, settle: () => undefined, again: () => undefined, stop: () => o.say(undefined) };
   }
-  const join = new AutoJoin(o.wanted, o.counts);
+  let join = new AutoJoin(o.wanted, o.counts);
   let last: AutoJoinSample | undefined;
   let playerStarts = 0;
   let pressedAt = -Infinity;
@@ -234,7 +240,7 @@ export function startAutoJoin(o: AutoJoinOptions): AutoJoinSession {
   let done = false;
   const own = buttonKeys(o.buttons).start;
   const ownVk = own && !joystickButton(own) ? windowsVk(own) : undefined;
-  const gate = keys.blocked ? new StartGate(o.wanted, o.counts, system.now()) : undefined;
+  let gate = keys.blocked ? new StartGate(o.wanted, o.counts, system.now()) : undefined;
   let gaveUp = false;
   let heldBack = 0;
   let held: number | undefined;
@@ -280,7 +286,7 @@ export function startAutoJoin(o: AutoJoinOptions): AutoJoinSession {
     if (!gate) stopWatch();
     report();
   };
-  const stopTick = system.every(TICK_MS, () => {
+  const tick = () => {
     const pid = o.gamePid();
     const result = join.tick({ now: system.now(), foreground: pid !== undefined && system.foregroundPid() === pid, sample: last, playerStarts });
     if (result.press) {
@@ -301,8 +307,27 @@ export function startAutoJoin(o: AutoJoinOptions): AutoJoinSession {
       }
       finish();
     }
-  });
+  };
+  let stopTick = system.every(TICK_MS, tick);
   return {
+    canAgain: () => Boolean(gate) && o.counts && !gaveUp,
+    settle: () => gate?.close(),
+    again() {
+      if (!gate) return;
+      stopTick();
+      join = new AutoJoin(o.wanted, o.counts);
+      gate = new StartGate(o.wanted, o.counts, system.now());
+      if (last) gate.feed(last, system.now());
+      done = false;
+      gaveUp = false;
+      playerStarts = 0;
+      heldBack = 0;
+      pressedAt = -Infinity;
+      sentAt = -Infinity;
+      o.log(`Tour par tour (${o.table}) : revanche, ${o.wanted} joueurs réinscrits.`); // i18n-ignore : journal
+      say(t('Inscription des joueurs…'));
+      stopTick = system.every(TICK_MS, tick);
+    },
     sample: (s) => {
       last = s;
       gate?.feed(s, system.now());
@@ -328,7 +353,7 @@ export function simulatedAutoJoin(o: Omit<AutoJoinOptions, 'system' | 'keys' | '
   const session: AutoJoinSession = startAutoJoin({
     ...o,
     counts: true,
-    keys: { coin: 0, start: 1, restore: () => undefined },
+    keys: { coin: 0, start: 1, blocked: { keys: [] }, restore: () => undefined },
     gamePid: () => 1,
     system: {
       ...realSystem,

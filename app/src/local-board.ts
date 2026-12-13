@@ -8,6 +8,9 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
   duelWins,
+  EndCardKeys,
+  windowsVk,
+  type EndCardButtons,
   GameTracker,
   GUEST_SEAT,
   LiveBoardFlash,
@@ -30,9 +33,11 @@ import {
   type Seat,
   type TrackedGame,
 } from '@cyberpinball/core';
+import { keysDown } from '@cyberpinball/win-displays';
 import type { BrowserWindow } from 'electron';
 import type { DmdWatch } from './dmd-watch';
 import { alive, dispose, overlay, raise, type Overlay } from './game-notice';
+import { joystickButtonsHeld, watchJoystickButtons } from './joystick-input';
 import { checkLayout } from './layout-check';
 import { isShown } from './offscreen';
 import { profileName } from './profile-picker';
@@ -62,9 +67,29 @@ export interface LocalBoardHost {
   coveredBy?(win: BrowserWindow): string | undefined;
   captureDir?: string;
   log(line: string): void;
+  /**
+   * La revanche depuis la table : les boutons de l'interface (touches de Valider et de Retour, noms à dire,
+   * et les touches du jeu qui servent aux initiales) et ce que fait chaque choix. Absent : le bilan seul.
+   */
+  rematch?: {
+    confirm: { codes: string[]; name: string };
+    back: { codes: string[]; name: string };
+    /** Flippers et Start : tant qu'ils servent, les initiales ne sont pas validées. */
+    game: string[];
+    /** La revanche peut se lancer d'ici (inscription automatique suivie au relevé, Start condamné). */
+    available(): boolean;
+    /** Les initiales sont validées : Start ne passe plus à la table. */
+    settled(): void;
+    /** Valider : mêmes joueurs, `order` = le joueur du choix de départ à chaque place. */
+    again(order: readonly number[]): void;
+    /** Retour : la table se ferme. */
+    leave(): void;
+  };
 }
 
 export interface LocalBoardSession {
+  /** L'ordre des joueurs de la partie commencée à `startedAt` (revanches) ; undefined : celui du choix. */
+  orderOf(startedAt: number): readonly number[] | undefined;
   /** Un relevé de la table, et la partie que le suivi tient en cours. */
   sample(sample: GameSample, current: TrackedGame | undefined): void;
   /** Une partie est allée à son terme. */
@@ -128,7 +153,14 @@ export function replayLocalGame(session: LocalBoardSession, file: string): () =>
 export function localBoardSession(host: LocalBoardHost): LocalBoardSession {
   const who = players(host);
   const chosen = host.seats?.length;
-  const setup: LocalBoardSetup = { ...(chosen ? { chosen } : {}), player: who.player, ...(who.duel ? { duel: who.duel } : {}), ...(host.auto ? { auto: () => host.auto!() } : {}) };
+  const choice = host.rematch;
+  const setup: LocalBoardSetup = {
+    ...(chosen ? { chosen } : {}),
+    player: who.player,
+    ...(who.duel ? { duel: who.duel } : {}),
+    ...(host.auto ? { auto: () => host.auto!() } : {}),
+    ...(choice ? { buttons: { confirm: choice.confirm.name, back: choice.back.name }, rematchable: () => choice.available() } : {}),
+  };
   const board = new LocalBoard(setup);
   void host.balls?.then((balls) => { if (balls) setup.balls = balls; }, () => {});
   let fronton: Overlay | undefined;
@@ -142,6 +174,66 @@ export function localBoardSession(host: LocalBoardHost): LocalBoardSession {
   let told = '';
   let closed = false;
   const captured = new Set<string>();
+  let keys: EndCardKeys | undefined;
+  let keyTimer: NodeJS.Timeout | undefined;
+  let stopJoystick: (() => void) | undefined;
+
+  /** Après le tableau de fin : attend que les initiales soient validées, puis Valider (revanche) ou Retour (sortir). */
+  function listen(): void {
+    stopListening();
+    if (!choice || !board.hasOffer()) return;
+    const k = new EndCardKeys(Date.now());
+    keys = k;
+    const read = (): EndCardButtons => {
+      const codes = (list: string[]) => list.filter((c) => !c.startsWith('SDLJoy_')).map(windowsVk).filter((v): v is number => v !== undefined);
+      let down: number[] = [];
+      try {
+        down = keysDown([...new Set([...codes(choice.confirm.codes), ...codes(choice.back.codes), ...codes(choice.game)])]);
+      } catch {
+        down = []; // API de Windows indisponible
+      }
+      const pad = new Set(joystickButtonsHeld());
+      const held = (list: string[]) => list.some((c) => (c.startsWith('SDLJoy_') ? pad.has(c) : down.includes(windowsVk(c) ?? -1)));
+      // Valider et Retour d'abord : un bouton qui sert aux deux (Start) vaut Valider.
+      return { left: held(choice.confirm.codes), right: held(choice.back.codes), start: held(choice.game) };
+    };
+    const poll = () => {
+      if (keys !== k || closed) return;
+      const event = k.feed(Date.now(), read());
+      if (event === 'show') {
+        if (board.arm()) {
+          host.log('Jouer à plusieurs : initiales validées, revanche et sortie offertes.'); // i18n-ignore : journal
+          choice.settled();
+          tick();
+        } else stopListening();
+      } else if (event === 'left' || event === 'right') {
+        stopListening();
+        if (!board.offered(Date.now())) return;
+        if (event === 'left') {
+          const order = board.rematch();
+          if (!order) return;
+          host.log(`Jouer à plusieurs : revanche, ordre ${order.join(',')}.`); // i18n-ignore : journal
+          choice.again(order);
+          tick();
+        } else {
+          host.log('Jouer à plusieurs : sortie de la table.'); // i18n-ignore : journal
+          choice.leave();
+        }
+      }
+    };
+    stopJoystick = watchJoystickButtons(() => poll());
+    keyTimer = setInterval(poll, 50);
+    keyTimer.unref?.();
+  }
+
+  function stopListening(): void {
+    if (keyTimer) clearInterval(keyTimer);
+    keyTimer = undefined;
+    stopJoystick?.();
+    stopJoystick = undefined;
+    keys?.close();
+    keys = undefined;
+  }
 
   function layer(o: Overlay | undefined, bounds: Rect | undefined, page: string): Overlay | undefined {
     const key = JSON.stringify(bounds);
@@ -207,7 +299,7 @@ export function localBoardSession(host: LocalBoardHost): LocalBoardSession {
     }
 
     fronton = layer(fronton, zone, 'local-board.html');
-    if (alive(fronton)) send(fronton, { view }, state);
+    if (alive(fronton)) send(fronton, { view }, view.mode === 'panel' && view.rematch?.choices ? `${state}-revanche` : state);
     const low = !zone ? placement.band : undefined;
     insert = layer(insert, low?.bounds, 'game-notice.html');
     if (alive(insert) && low) send(insert, { view: { ...asRows(view), layout: 'insert' }, rotation: low.rotation }, `plateau-${state}`);
@@ -225,8 +317,10 @@ export function localBoardSession(host: LocalBoardHost): LocalBoardSession {
   }
 
   return {
+    orderOf: (startedAt) => board.orderOf(startedAt),
     sample(sample, current) {
       if (closed) return;
+      if (sample.inGame && keys) stopListening();
       board.feed(sample, current, Date.now());
       dmd?.game({ inGame: sample.inGame, ...(sample.player ? { score: sample.scores[sample.player - 1] ?? 0 } : {}) });
       if (!timer) {
@@ -238,10 +332,12 @@ export function localBoardSession(host: LocalBoardHost): LocalBoardSession {
     end(game) {
       if (closed) return;
       board.end(game, Date.now());
+      listen();
       tick();
     },
     close() {
       closed = true;
+      stopListening();
       if (timer) clearInterval(timer);
       hide();
       dmd?.stop();
