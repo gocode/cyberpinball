@@ -7,6 +7,7 @@
 import { screen, type BrowserWindow } from 'electron';
 import {
   followDisplays,
+  hiddenVpxWindows,
   gameScreens,
   misplacedWindows,
   screenSurfaces,
@@ -86,6 +87,19 @@ export function watchGameWindows(input: { zones: readonly RoleRect[]; stack: rea
     input.log(`Partie : « ${h.game.title || '(sans titre)'} » de ${input.game} dessine sur le ${input.label(h.role)} ; le front-end passe derrière.`); // i18n-ignore : journal
   }
   return occupied;
+}
+
+/**
+ * Partie VPX : son fronton, son DMD ou son topper caché par une fenêtre du front-end repasse devant elle, sans
+ * activation ni déplacement (hiddenVpxWindows). `seen` : fenêtres déjà signalées, une ligne chacune par partie.
+ */
+export function uncoverVpxWindows(input: { stack: readonly WindowInfo[]; ownPid: number; seen: Set<bigint>; label: (role: RoleId) => string; log: (line: string) => void }): void {
+  for (const h of hiddenVpxWindows<WindowInfo & StackedWindow>(input.stack, input.ownPid)) {
+    for (const ours of h.ours) placeWindowBelow(ours, h.game);
+    if (input.seen.has(h.game.handle)) continue;
+    input.seen.add(h.game.handle);
+    input.log(`[avertissement] Partie : « ${h.game.title} » (${input.label(h.role)}) était cachée par ${h.ours.map((o) => `« ${o.title} »`).join(', ')} ; le front-end repasse derrière.`); // i18n-ignore : journal
+  }
 }
 
 /** Un PuP-Pack ou le ScoreView de VPX repassé devant la fenêtre du jeu Stern (UnSpike) est remis derrière elle. */

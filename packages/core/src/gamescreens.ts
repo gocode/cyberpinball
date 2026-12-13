@@ -13,6 +13,7 @@ import type { ObservedDisplay, RoleId } from './model';
 import { ROLES } from './model';
 import { OCCUPIED_SHARE, type RoleRect } from './menumoments';
 import { TASKBAR_CLASSES, type CoverRect, type StackedWindow } from './screencover';
+import { VPX_ANCILLARY_WINDOWS } from './vpxwindows';
 import { sameDisplay, zoneRect, type ScreenSurface } from './zones';
 
 /**
@@ -138,4 +139,21 @@ export function gameScreens<W extends StackedWindow>(zones: readonly RoleRect[],
     if (ours.length) hidden.push({ role: zone.role, game: stack[index]!, ours: ours.reverse() });
   }
   return { occupied, hidden };
+}
+
+/**
+ * Partie VPX : fenêtres annexes de VPX (fronton, DMD, topper) que le front-end cache, à repasser devant. La part
+ * couverte est celle de la fenêtre de VPX, pas de la zone du rôle : le DMD d'un média FullDMD n'est qu'une bande
+ * (1780 × 448 sur 1920 × 1080), que la règle des zones ne compte pas. Une fenêtre du front-end « au-dessus de tout »
+ * (menu en partie, carte, place du DMD) est là exprès et y reste ; un DMD masqué, rangé hors des écrans, n'est pas couvert.
+ */
+export function hiddenVpxWindows<W extends StackedWindow>(stack: readonly W[], ownPid: number): HiddenGameWindow<W>[] {
+  const hidden: HiddenGameWindow<W>[] = [];
+  stack.forEach((game, index) => {
+    const area = game.rect.width * game.rect.height;
+    if (game.pid === ownPid || game.minimized || area <= 0 || !Object.hasOwn(VPX_ANCILLARY_WINDOWS, game.title)) return;
+    const ours = stack.slice(0, index).filter((w) => w.pid === ownPid && !w.minimized && !w.topmost && overlapArea(w.rect, game.rect) / area >= HIDING_SHARE);
+    if (ours.length) hidden.push({ role: VPX_ANCILLARY_WINDOWS[game.title as keyof typeof VPX_ANCILLARY_WINDOWS], game, ours: ours.reverse() });
+  });
+  return hidden;
 }

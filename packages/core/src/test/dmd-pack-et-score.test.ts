@@ -39,7 +39,7 @@ import {
   withDmdScoreMode,
   type DmdScoreFacts,
 } from '../dmdpupscore';
-import { pupInDmdWindow } from '../fulldmdtable';
+import { pupInDmdWindow, runningPupPacks } from '../fulldmdtable';
 import { dmdFrontSkip } from '../pupdmdfront';
 import { detectDmdFrame } from '../fulldmdframe';
 import { encodePng } from '../png';
@@ -465,4 +465,17 @@ test('pack livré coupé, rallumé par le .vbs joué : le score passe par-dessus
   assert.deepEqual(await essai({ pup: coupe }), [undefined, undefined]);
   assert.deepEqual(await essai({ pup: {}, pupPlayed: coupe }), [undefined, undefined]);
   assert.deepEqual(await essai({ pup: {}, pupPlayed: null }), [undefined, undefined]);
+  // Le plugin PUP de VPX lance seul le pack nommé comme la ROM : il tourne quoi que dise le script (Back to the Future, 13/12/2026).
+  assert.deepEqual(await essai({ usesPinmame: true, roms: ['PACK'] }), ['both', 'auto'], 'aucun PuP dans le script');
+  assert.deepEqual(await essai({ usesPinmame: true, roms: ['pack'], pup: coupe }), ['both', 'auto'], 'PuP coupé dans le script');
+  assert.deepEqual(await essai({ usesPinmame: true, roms: ['autre_l1'] }), [undefined, undefined], 'pack d’un autre nom');
+  assert.deepEqual(await essai({ usesPinmame: false, roms: ['pack'] }), [undefined, undefined], 'table sans PinMAME');
+  fs.mkdirSync(path.join(p.table.folder, 'pupvideos', 'autre'), { recursive: true });
+  const rom = { usesPinmame: true, roms: ['pack'], drawsDmd: true } as never;
+  assert.deepEqual(runningPupPacks(p.table as never, rom).map((d) => path.basename(d)), ['pack'], 'le seul pack de la ROM');
+  assert.equal(runningPupPacks(p.table as never, undefined).length, 2, 'script inconnu : tous');
+  fs.writeFileSync(p.ini, '');
+  assert.equal(pupInDmdWindow(p.table as never, rom), true);
+  fs.writeFileSync(p.ini, '[ScoreView]\nPriority.PUP = 0\n');
+  assert.equal(pupInDmdWindow(p.table as never, rom), false, 'ligne du joueur');
 });
