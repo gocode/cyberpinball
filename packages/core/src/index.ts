@@ -44,6 +44,7 @@ export * from './backtrail';
 export * from './loadingprogress';
 export * from './collections';
 export * from './atomicwrite';
+export * from './filecache';
 export * from './backup';
 export * from './fileops';
 export * from './copytree';

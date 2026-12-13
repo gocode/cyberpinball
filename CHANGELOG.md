@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.93 · 2026-12-13
+
+- Fluidité : l'ouverture des classements (monde, pays, amis) ne fige plus l'appli. Sur une grosse bibliothèque (1 369 tables, 3 470 scores relevés sur une vraie borne), le calcul passait de plus de 20 secondes cumulées à une fraction de seconde, et les arrêts de plusieurs secondes de la roue et du menu disparaissent.
+- Fluidité : les profils, les dimensions des images et les tables d'un ami ne sont plus relus sur le disque à chaque carte de la roue ou à chaque ouverture de fiche ; ils sont relus seulement quand le fichier change.
+
 ### 0.2.7-essai.92 · 2026-12-13
 
 - Jouer à plusieurs : pendant la partie, le bouton Start du joueur n'atteint plus la table, pour qu'aucun joueur imprévu ne s'invite. Il revient après la dernière bille, pour valider les initiales, et si l'inscription automatique n'aboutit pas. Si Cyber Pinball ne peut pas relayer le bouton (manette inconnue de la borne) ou lire la table, Start reste actif et le journal le dit.

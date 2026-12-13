@@ -12,6 +12,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
 import { dataEntryOf, MENU_MEDIA_SCOPES } from './data-files';
+import { forgetCachedFile, readFileCached } from './filecache';
 import { loadMenuMediaSettings, menuMediaSettingsFile, normalizeMenuMediaSettings, saveMenuMediaSettings, type MenuMediaSettings } from './mediaview';
 
 export const PROFILE_TYPES = ['maitre', 'adulte', 'enfant', 'invite'] as const;
@@ -122,10 +123,15 @@ function profileOf(raw: unknown): PlayerProfile | undefined {
 
 const profilesListFile = (dataDir: string) => path.join(dataDir, PROFILES_FILE);
 
+/** Relu seulement quand le fichier change (filecache.ts) : la roue le lit à chaque carte, et chaque ouverture passe par l'antivirus. */
 function readProfilesFile(dataDir: string): Record<string, unknown> {
   try {
-    const raw = JSON.parse(fs.readFileSync(profilesListFile(dataDir), 'utf8').replace(BOM, '')) as unknown;
-    return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+    return (
+      readFileCached(profilesListFile(dataDir), (text) => {
+        const raw = JSON.parse(text.replace(BOM, '')) as unknown;
+        return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+      }) ?? {}
+    );
   } catch {
     return {};
   }
@@ -134,6 +140,7 @@ function readProfilesFile(dataDir: string): Record<string, unknown> {
 function writeProfilesFile(dataDir: string, profiles: readonly PlayerProfile[], choice: ProfilesChoice): void {
   fs.mkdirSync(dataDir, { recursive: true });
   writeFileAtomic(profilesListFile(dataDir), JSON.stringify({ version: 1, ...choice, profils: profiles }, null, 2) + '\n');
+  forgetCachedFile(profilesListFile(dataDir));
 }
 
 /** Le dernier profil choisi (le principal s'il n'existe plus) et l'option du mode attente. */
