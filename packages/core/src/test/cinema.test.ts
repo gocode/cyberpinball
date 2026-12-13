@@ -74,9 +74,11 @@ test('VPX n’attend jamais l’animation : play() lance VPX comme sans elle', (
   // Enfin la sortie par défaut de Windows posée sur le fronton (game-audio-route.ts, 29/11/2026) : VPinMAME et la
   // musique, sans choix de sortie, la prennent à leur ouverture.
   // Le score du DMD avec un PuP-Pack (dmd-score.ts, planDmdScore) : un coup d'œil aux fichiers de la table, avant la place du DMD.
+  // Le FullDMD du .directb2s montre-t-il le score (b2sdmd.ts, b2sDmdScore) : la lecture que l'habillage FullDMD faisait déjà, avancée avant
+  // la réparation du PuP-Pack ; une fois par fichier, puis le cache.
   // Aucune ne dépend de lui.
   const awaits = [...play.slice(start, launch).matchAll(/await ([^;]+);/g)].map((m) => m[1]!.replace(/\s+/g, ' ').slice(0, 40));
-  assert.deepEqual(awaits, ['delay(Math.min(400, loadingMs))', "capture('chargement')", 'delay(Math.max(0, loadingMs - 400))', 'shrinkTableDmdVideos(table)', 'romFirstBoot.beforeGame(table, { startin', 'prepareSternMachine(table)', 'prepareDressing(table, { root: loc.root,', 'planDmdScore(table, { cabinet: configura', 'inspectorReady', 'handDmdToVpx()', 'anaglyphMenu.prepareGame(played.file, do', 'anaglyphMenu.flatGame()', 'routeGameAudio({ dataDir: loc.dataDir, l']);
+  assert.deepEqual(awaits, ['delay(Math.min(400, loadingMs))', "capture('chargement')", 'delay(Math.max(0, loadingMs - 400))', 'b2sDmdScore(table, loc.dataDir, pupFacts', 'shrinkTableDmdVideos(table)', 'romFirstBoot.beforeGame(table, { startin', 'prepareSternMachine(table)', 'prepareDressing(table, { root: loc.root,', 'planDmdScore(table, { cabinet: configura', 'inspectorReady', 'handDmdToVpx()', 'anaglyphMenu.prepareGame(played.file, do', 'anaglyphMenu.flatGame()', 'routeGameAudio({ dataDir: loc.dataDir, l']);
   assert.ok(play.indexOf('const inspectorReady = ') < start, 'la lecture part avant le chargement, sans le retarder');
   assert.match(play, /const loadingMs = Number\(process\.env\.CYBERPINBALL_LOADING_MS \?\? 2500\);/, 'délai du chargement indépendant du cinéma');
   // Nulle part dans le menu on n'attend une animation (DMD, chorégraphie) : seule la partie s'attend.

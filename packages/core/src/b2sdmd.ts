@@ -10,7 +10,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { b2sCacheDir, b2sImages } from './b2simage';
+import { b2sCacheDir, b2sImages, cachedB2sImages, type B2sImages } from './b2simage';
 import type { ScriptFacts } from './doctor';
 import { applyOps, type FileOp } from './fileops';
 import { IniDocument } from './ini';
@@ -66,6 +66,27 @@ function withOverlayRecord(info: TableInfoFile, ours: boolean): TableInfoFile {
   return next;
 }
 
+/** Le .directb2s de la table, si elle en a un. */
+const tableB2s = (entry: Pick<TableEntry, 'id' | 'file' | 'folder'>): string | undefined => companion(entry.folder, path.basename(entry.file).replace(/\.vpx$/i, ''), entry.id.includes('/'), '.directb2s');
+
+const showsDmdScore = (images: B2sImages | undefined): boolean => Boolean(images?.dmd && images.dmdScore);
+
+/**
+ * Le .directb2s d'une table à ROM a son propre FullDMD, avec les afficheurs du score dessus (Back to the Future : « Destination
+ * Time », « Present Time ») : c'est l'écran prévu pour la table, il passe devant le PuP-Pack en Automatique (pupdmdfront.ts,
+ * dmdpupscore.ts). Sans afficheurs sur ce FullDMD (Aerosmith, Elvira, issue 22), le pack garde la fenêtre.
+ */
+export async function b2sDmdScore(entry: TableEntry, dataDir: string, facts: ScriptFacts | undefined): Promise<boolean> {
+  const b2s = facts?.usesPinmame ? tableB2s(entry) : undefined;
+  return b2s ? showsDmdScore(await b2sImages(b2s, b2sCacheDir(dataDir))) : false;
+}
+
+/** Comme b2sDmdScore, d'après le cache seulement : false tant que le .directb2s n'a pas été lu (il l'est avant chaque partie). */
+export function knownB2sDmdScore(entry: TableEntry, dataDir: string, script: ScriptFacts | { error: string } | undefined): boolean {
+  const b2s = script && !('error' in script) && script.usesPinmame ? tableB2s(entry) : undefined;
+  return b2s ? showsDmdScore(cachedB2sImages(b2s, b2sCacheDir(dataDir))) : false;
+}
+
 /**
  * Avant la partie : coupe l'incrustation du DMD quand le .directb2s d'une table à ROM affiche déjà
  * le score sur son FullDMD, la rend sinon. Script ou .directb2s illisibles : rien ne change.
@@ -73,13 +94,12 @@ function withOverlayRecord(info: TableInfoFile, ours: boolean): TableInfoFile {
  */
 export async function prepareB2sOverlay(entry: TableEntry, ctx: { dataDir: string; facts: ScriptFacts | undefined; trashDir: string }): Promise<'cut' | 'restored' | undefined> {
   if (!ctx.facts) return undefined;
-  const base = path.basename(entry.file).replace(/\.vpx$/i, '');
-  const b2s = companion(entry.folder, base, entry.id.includes('/'), '.directb2s');
+  const b2s = tableB2s(entry);
   let wanted = false;
   if (b2s && ctx.facts.usesPinmame) {
     const images = await b2sImages(b2s, b2sCacheDir(ctx.dataDir));
     if (!images.dmd && !images.backglass && images.problems?.length) return undefined;
-    wanted = Boolean(images.dmd && images.dmdScore);
+    wanted = showsDmdScore(images);
   }
   const ini = findTableIni(entry.file);
   const info = readInfo(entry.infoFile);

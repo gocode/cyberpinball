@@ -100,3 +100,46 @@ export class AutoJoin {
     return { outcome };
   }
 }
+
+/** Relevé jamais lu depuis le lancement : passé ce temps, Start revient au joueur. */
+export const STARTGATE_LOAD_MS = 45_000;
+/** Relevé muet ce temps : on ne sait plus où en est la partie, Start revient au joueur. */
+export const STARTGATE_STALE_MS = 10_000;
+
+/**
+ * Start condamné pendant une partie à plusieurs (un joueur de plus ne s'invite pas) : dit si un appui
+ * du joueur doit quand même atteindre la table. Il faut un relevé de la table : sans lui on ne saurait
+ * pas quand rendre Start, qui valide les initiales à la fin. Au moindre doute, Start passe.
+ */
+export class StartGate {
+  private registered = 0;
+  private played = false;
+  private inGame = false;
+  private ball = 1;
+  private sampleAt: number | undefined;
+  private passedAt: number | undefined;
+
+  constructor(private readonly wanted: number, private readonly counts: boolean, private readonly since: number) {}
+
+  feed(s: AutoJoinSample, now: number): void {
+    this.sampleAt = now;
+    this.inGame = s.inGame;
+    if (!s.inGame) return;
+    this.played = true;
+    this.ball = s.ball;
+    if (s.players) this.registered = Math.max(this.registered, s.players);
+  }
+
+  /** `gaveUp` : l'inscription automatique a abandonné, au joueur de compléter. */
+  allows(now: number, gaveUp: boolean): boolean {
+    if (this.sampleAt === undefined) return now - this.since > STARTGATE_LOAD_MS;
+    if (now - this.sampleAt > STARTGATE_STALE_MS) return true;
+    // Partie finie : les initiales se valident par Start.
+    if (this.played && !this.inGame) return true;
+    if (this.counts) return gaveUp && this.registered < this.wanted && this.ball <= 1;
+    // Sans nombre de joueurs : le premier Start du joueur lance la partie, puis plus rien.
+    if (this.played || (this.passedAt !== undefined && now - this.passedAt <= AUTOJOIN_FIRST_MS)) return false;
+    this.passedAt = now;
+    return true;
+  }
+}

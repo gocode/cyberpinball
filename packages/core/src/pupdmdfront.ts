@@ -7,6 +7,8 @@
 // Aerosmith option « FullDMD and Original B2S », Elvira) :
 //   - la borne a un FullDMD et le pack dessine son écran DMD sur 5 : l'option est faite pour cet écran ;
 //   - le DMD de jeu est masqué pour la table (alphanumérique, score sur le .directb2s) : rien à garder.
+// Une exception au premier cas : le .directb2s a son propre FullDMD, avec les afficheurs du score dessus (b2sDmdScore,
+// b2sdmd.ts ; Back to the Future, 13/12/2026). C'est l'écran de la table : le plugin B2S (priorité 50) doit le garder devant.
 //
 // Le .ini d'un joueur peut porter la même ligne, écrite par lui : seule une ligne que Cyber Pinball a
 // posée (trace dans le .info, CyberPinball.pup.<pack>.dmdFront) ou qui en a toute la signature est retirée.
@@ -26,11 +28,12 @@ export function isFullDmdCabinet(cabinet: PupCabinet | undefined): boolean {
   return cabinet.dmdRatio !== undefined && dmdKindForRatio(cabinet.dmdRatio) === 'fulldmd';
 }
 
-export function dmdFrontSkip(input: { cabinet: PupCabinet | undefined; screens: PupScreen[]; dmdHidden?: boolean; scoreMode?: DmdScoreMode }): DmdFrontSkip | undefined {
+export function dmdFrontSkip(input: { cabinet: PupCabinet | undefined; screens: PupScreen[]; dmdHidden?: boolean; scoreMode?: DmdScoreMode; b2sDmdScore?: boolean }): DmdFrontSkip | undefined {
   if (input.dmdHidden) return 'dmd-hidden';
   // Réglage de la table (dmdpupscore.ts) : « Score seul » veut le DMD devant le pack ; « PuP-Pack seul » et « PuP-Pack et score » veulent le pack allumé.
   if (input.scoreMode === 'score') return undefined;
   if (input.scoreMode === 'pack' || input.scoreMode === 'both') return 'score-choice';
+  if (input.b2sDmdScore) return undefined;
   if (isFullDmdCabinet(input.cabinet) && pupDmdRoot(input.screens) === 5) return 'fulldmd-pack';
   return undefined;
 }

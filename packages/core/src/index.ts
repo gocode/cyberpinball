@@ -406,6 +406,7 @@ export * from './vpx-gere';
 export * from './unspike';
 export * from './unspike-screen';
 export * from './unspike-memory';
+export * from './unspike-scores';
 export * from './spikemaps';
 export * from './spikemaps-data';
 export * from './vpx-format';

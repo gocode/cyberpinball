@@ -1,9 +1,13 @@
-// Tour par tour automatique (packages/core/src/autojoin.ts) : ici les touches. Les crédits et les Start
+// Tour par tour automatique (packages/core/src/autojoin.ts) : ici les touches, et Start condamné le temps
+// de la partie : VPX ne lit plus Start que sur une touche à nous, et Cyber Pinball relaie le bouton du
+// joueur quand il est permis (StartGate). Ce qui change dans [Input] est noté avant, pour être remis
+// même après un arrêt brutal (restoreAutoJoinKeys). Les crédits et les Start
 // sont frappés au clavier, seulement quand VPX a le premier plan. Une borne dont Start ou le monnayeur
 // n'est qu'un bouton de manette reçoit, le temps de la partie, une touche que rien d'autre ne frappe
 // (F22, F23) en plus dans [Input], retirée à la fermeture.
 
 import fs from 'node:fs';
+import path from 'node:path';
 import {
   AutoJoin,
   buttonKeys,
@@ -15,6 +19,7 @@ import {
   mappingKey,
   parseMapping,
   sdlScancode,
+  StartGate,
   t,
   VPX_INPUT_SECTION,
   windowsVk,
@@ -33,53 +38,112 @@ const MESSAGE_MS = 8000;
 export interface AutoJoinKeys {
   coin: number;
   start: number;
-  /** Retire de [Input] les touches ajoutées. */
+  /** Présent quand le bouton Start du joueur n'atteint plus la table : les touches à surveiller. */
+  blocked?: { keys: number[] };
+  /** Remet [Input] comme avant. */
   restore(): void;
 }
 
-/** Les touches du clavier que VPX lit pour le monnayeur et Start, ajoutées dans son .ini s'il n'en a pas. */
-export function autoJoinKeys(ini: string, log: (line: string) => void): AutoJoinKeys | undefined {
-  const added: { action: string; token: string }[] = [];
-  const read = () => IniDocument.parse(fs.existsSync(ini) ? fs.readFileSync(ini, 'utf8') : '');
-  const restore = () => {
-    if (!added.length) return;
-    try {
-      const doc = read();
-      for (const { action, token } of added.splice(0)) {
-        const value = doc.get(VPX_INPUT_SECTION, mappingKey(action));
-        if (value === undefined) continue;
-        const kept = parseMapping(value).filter((alt) => !(alt.length === 1 && alt[0] === token));
-        doc.set(VPX_INPUT_SECTION, mappingKey(action), formatMapping(kept.length ? kept : [['Key;0']]));
-      }
-      writeFileAtomic(ini, doc.toString());
-    } catch (error) {
-      log(`Tour par tour : touches ajoutées à VPX non retirées (${(error as Error).message}).`); // i18n-ignore : journal
-    }
-  };
+interface Change {
+  action: string;
+  /** Valeur d'avant ; null : la ligne n'y était pas. */
+  before: string | null;
+  after: string;
+  /** La touche posée par Cyber Pinball. */
+  token: string;
+}
+
+const noteFile = (dataDir: string) => path.join(dataDir, 'tour-par-tour.json');
+const readIni = (ini: string) => IniDocument.parse(fs.existsSync(ini) ? fs.readFileSync(ini, 'utf8') : '');
+
+/** Remet les lignes de [Input] notées ; sans note, rien à faire. */
+export function restoreAutoJoinKeys(dataDir: string, log: (line: string) => void): void {
+  let note: { ini: string; changes: Change[] };
   try {
-    const doc = read();
-    const vk = (action: string, spare: string): number | undefined => {
-      for (const scancode of keyboardKeys(doc.get(VPX_INPUT_SECTION, mappingKey(action)), action)) {
-        const code = codeOfScancode(scancode);
-        const found = code ? windowsVk(code) : undefined;
-        if (found !== undefined) return found;
+    note = JSON.parse(fs.readFileSync(noteFile(dataDir), 'utf8')) as { ini: string; changes: Change[] };
+  } catch {
+    return;
+  }
+  try {
+    if (fs.existsSync(note.ini)) {
+      const doc = readIni(note.ini);
+      for (const { action, before, after, token } of note.changes) {
+        const key = mappingKey(action);
+        const value = doc.get(VPX_INPUT_SECTION, key);
+        if (value === undefined) continue;
+        // Réécrite depuis (VPX, le joueur) : seule notre touche part.
+        const kept = parseMapping(value).filter((alt) => !(alt.length === 1 && alt[0] === token));
+        if (value !== after && kept.length) doc.set(VPX_INPUT_SECTION, key, formatMapping(kept));
+        else if (before === null) doc.remove(VPX_INPUT_SECTION, key);
+        else doc.set(VPX_INPUT_SECTION, key, before);
       }
-      const token = `Key;${sdlScancode(spare)}`;
-      const others = parseMapping(doc.get(VPX_INPUT_SECTION, mappingKey(action)) ?? '').filter((alt) => !(alt.length === 1 && alt[0] === 'Key;0'));
-      doc.set(VPX_INPUT_SECTION, mappingKey(action), formatMapping([...others, [token]]));
-      added.push({ action, token });
-      return windowsVk(spare);
-    };
-    const coin = vk('Credit1', 'F22');
-    const start = vk('Start', 'F23');
-    if (coin === undefined || start === undefined) return undefined;
-    if (added.length) {
-      writeFileAtomic(ini, doc.toString());
-      log(`Tour par tour : ${added.map((a) => a.action).join(' et ')} sans touche de clavier, une touche ajoutée dans VPX pour la partie.`); // i18n-ignore : journal
+      writeFileAtomic(note.ini, doc.toString());
     }
-    return { coin, start, restore };
+    fs.rmSync(noteFile(dataDir), { force: true });
+  } catch (error) {
+    log(`Tour par tour : réglages de VPX pas remis (${(error as Error).message}), nouvel essai au prochain lancement.`); // i18n-ignore : journal
+  }
+}
+
+/**
+ * Les touches du clavier que VPX lit pour le monnayeur et Start, ajoutées dans son .ini s'il n'en a pas.
+ * `block` : Start n'est plus lu que sur une touche à nous, si le bouton du joueur peut être relayé.
+ */
+export function autoJoinKeys(ini: string, log: (line: string) => void, o: { dataDir: string; block?: boolean; buttons?: CabinetButtons }): AutoJoinKeys | undefined {
+  // Une partie précédente que rien n'a remise : d'abord.
+  restoreAutoJoinKeys(o.dataDir, log);
+  try {
+    const doc = readIni(ini);
+    const changes: Change[] = [];
+    const keyboard = (action: string) =>
+      keyboardKeys(doc.get(VPX_INPUT_SECTION, mappingKey(action)), action).flatMap((scancode) => {
+        const code = codeOfScancode(scancode);
+        const vk = code ? windowsVk(code) : undefined;
+        return vk === undefined ? [] : [vk];
+      });
+    const change = (action: string, spare: string, alone: boolean): void => {
+      const before = doc.get(VPX_INPUT_SECTION, mappingKey(action)) ?? null;
+      const token = `Key;${sdlScancode(spare)}`;
+      const others = alone ? [] : parseMapping(before ?? '').filter((alt) => !(alt.length === 1 && alt[0] === 'Key;0'));
+      const after = formatMapping([...others, [token]]);
+      doc.set(VPX_INPUT_SECTION, mappingKey(action), after);
+      changes.push({ action, before, after, token });
+    };
+    let coin = keyboard('Credit1')[0];
+    if (coin === undefined) {
+      change('Credit1', 'F22', false);
+      coin = windowsVk('F22');
+    }
+    let start = keyboard('Start')[0];
+    let blocked: AutoJoinKeys['blocked'];
+    if (o.block) {
+      // Le bouton du joueur doit pouvoir être relayé : celui de la borne, ou les touches que VPX lisait.
+      const cabinet = buttonKeys(o.buttons).start;
+      const joystick = cabinet !== undefined && Boolean(joystickButton(cabinet));
+      const own = cabinet && !joystick ? windowsVk(cabinet) : undefined;
+      const onlyKeys = parseMapping(doc.get(VPX_INPUT_SECTION, mappingKey('Start')) ?? '').every((alt) => alt.length === 1 && alt[0]!.startsWith('Key;'));
+      const keys = [...new Set([...keyboard('Start'), ...(own !== undefined ? [own] : [])])].filter((vk) => vk !== windowsVk('F23'));
+      if (joystick || (onlyKeys && keys.length)) {
+        blocked = { keys };
+        change('Start', 'F23', true);
+        start = windowsVk('F23');
+      } else log('Tour par tour : bouton Start de VPX sans équivalent à relayer, il reste actif pendant la partie.'); // i18n-ignore : journal
+    }
+    if (start === undefined) {
+      change('Start', 'F23', false);
+      start = windowsVk('F23');
+    }
+    if (coin === undefined || start === undefined) return undefined;
+    if (changes.length) {
+      // Noté d'abord : un arrêt entre les deux écritures se répare.
+      writeFileAtomic(noteFile(o.dataDir), JSON.stringify({ ini, changes }));
+      writeFileAtomic(ini, doc.toString());
+      log(`Tour par tour : ${changes.map((c) => c.action).join(' et ')} posé sur une touche de Cyber Pinball pour la partie${blocked ? ', bouton Start condamné' : ''}.`); // i18n-ignore : journal
+    }
+    return { coin, start, ...(blocked ? { blocked } : {}), restore: () => restoreAutoJoinKeys(o.dataDir, log) };
   } catch (error) {
     log(`Tour par tour : réglages de VPX illisibles (${(error as Error).message}).`); // i18n-ignore : journal
+    restoreAutoJoinKeys(o.dataDir, log);
     return undefined;
   }
 }
@@ -87,8 +151,8 @@ export function autoJoinKeys(ini: string, log: (line: string) => void): AutoJoin
 export interface AutoJoinSystem {
   foregroundPid(): number | undefined;
   key(vk: number, down: boolean): void;
-  /** Appelle `onStart` à chaque appui du joueur sur Start ; rend l'arrêt. */
-  watchStart(buttons: CabinetButtons | undefined, vk: number, ours: () => boolean, onStart: () => void): () => void;
+  /** Appelle `on` à chaque appui et relâchement du bouton Start du joueur ; rend l'arrêt. */
+  watchStart(buttons: CabinetButtons | undefined, vks: number[], ours: () => boolean, on: (down: boolean) => void): () => void;
   every(ms: number, tick: () => void): () => void;
   later(ms: number, run: () => void): void;
   now(): number;
@@ -97,21 +161,19 @@ export interface AutoJoinSystem {
 const realSystem: AutoJoinSystem = {
   foregroundPid: () => foregroundWindow()?.pid,
   key: (vk, down) => void setKeyDown(vk, down),
-  watchStart: (buttons, vk, ours, onStart) => {
+  watchStart: (buttons, vks, ours, on) => {
     const code = buttonKeys(buttons).start;
-    const own = code && !joystickButton(code) ? windowsVk(code) : undefined;
-    const vks = [...new Set([vk, ...(own !== undefined ? [own] : [])])];
     let held = keysDown(vks).length > 0;
     const timer = setInterval(() => {
       const down = keysDown(vks).length > 0;
       // Nos propres frappes ne sont pas des appuis du joueur.
-      if (down && !held && !ours()) onStart();
+      if (down !== held && !(down && ours())) on(down);
       held = down;
     }, 30);
     // Chargé à l'usage : les essais, sans Electron, passent leur propre système.
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { watchJoystickButtons } = require('./joystick-input') as typeof import('./joystick-input');
-    const stop = code && joystickButton(code) ? watchJoystickButtons((c, down) => c === code && down && onStart()) : undefined;
+    const stop = code && joystickButton(code) ? watchJoystickButtons((c, down) => c === code && on(down)) : undefined;
     return () => {
       clearInterval(timer);
       stop?.();
@@ -170,23 +232,52 @@ export function startAutoJoin(o: AutoJoinOptions): AutoJoinSession {
   let pressedAt = -Infinity;
   let sentAt = -Infinity;
   let done = false;
+  const own = buttonKeys(o.buttons).start;
+  const ownVk = own && !joystickButton(own) ? windowsVk(own) : undefined;
+  const gate = keys.blocked ? new StartGate(o.wanted, o.counts, system.now()) : undefined;
   let gaveUp = false;
-  const stopWatch = system.watchStart(o.buttons, keys.start, () => system.now() - sentAt < TAP_MS + 100, () => {
+  let heldBack = 0;
+  let held: number | undefined;
+  const release = () => {
+    if (held === undefined) return;
+    held = undefined;
+    system.key(keys.start, false);
+  };
+  const vks = keys.blocked?.keys ?? [...new Set([keys.start, ...(ownVk !== undefined ? [ownVk] : [])])];
+  const stopWatch = system.watchStart(o.buttons, vks, () => !gate && system.now() - sentAt < TAP_MS + 100, (down) => {
+    if (!down) {
+      // Un appui très bref reste assez long pour que la table le voie.
+      const since = held;
+      if (since !== undefined) system.later(Math.max(0, since + TAP_MS - system.now()), () => held === since && release());
+      return;
+    }
     // Clavier et manette voient le même appui : compté une fois.
-    if (system.now() - pressedAt > 400) playerStarts++;
+    if (held !== undefined || system.now() - pressedAt <= 400) return;
+    if (gate) {
+      const pid = o.gamePid();
+      if (pid === undefined || system.foregroundPid() !== pid) return;
+      if (!gate.allows(system.now(), gaveUp)) {
+        heldBack++;
+        return;
+      }
+      held = system.now();
+      system.key(keys.start, true);
+    }
     pressedAt = system.now();
+    playerStarts++;
   });
   if (o.counts) say(t('Inscription des joueurs…'));
   else say(t('Appuie sur Start : les autres joueurs sont ajoutés tout seuls.'));
   const report = () => {
     const seen = o.counts || join.registered ? String(join.registered) : '?';
-    o.log(`Tour par tour (${o.table}) : ${o.wanted} choisis, ${seen} inscrits au relevé, ${join.starts} Start envoyés, ${playerStarts} du joueur.`); // i18n-ignore : journal
+    o.log(`Tour par tour (${o.table}) : ${o.wanted} choisis, ${seen} inscrits au relevé, ${join.starts} Start envoyés, ${playerStarts} du joueur${gate ? `, ${heldBack} retenus` : ''}.`); // i18n-ignore : journal
   };
   const finish = () => {
     if (done) return;
     done = true;
     stopTick();
-    stopWatch();
+    // Start condamné : le relais dure jusqu'à la fermeture de la table.
+    if (!gate) stopWatch();
     report();
   };
   const stopTick = system.every(TICK_MS, () => {
@@ -199,8 +290,11 @@ export function startAutoJoin(o: AutoJoinOptions): AutoJoinSession {
       system.later(TAP_MS, () => system.key(vk, false));
     }
     if (result.outcome) {
-      if (result.outcome === 'complete') say(t('{n} joueurs inscrits.', { n: o.wanted }));
-      else if (result.outcome === 'sent') say(t('S’il manque un joueur, appuie sur Start.'));
+      // Le nombre relevé, pas le nombre choisi : un joueur de plus se voit.
+      if (result.outcome === 'complete') say(join.registered > o.wanted ? t('{n} joueurs inscrits pour {wanted} choisis.', { n: join.registered, wanted: o.wanted }) : t('{n} joueurs inscrits.', { n: join.registered }));
+      else if (result.outcome === 'sent') {
+        if (!gate) say(t('S’il manque un joueur, appuie sur Start.'));
+      }
       else {
         gaveUp = true;
         manual();
@@ -209,10 +303,18 @@ export function startAutoJoin(o: AutoJoinOptions): AutoJoinSession {
     }
   });
   return {
-    sample: (s) => void (last = s),
+    sample: (s) => {
+      last = s;
+      gate?.feed(s, system.now());
+    },
     handled: () => !gaveUp,
     stop() {
       finish();
+      if (gate) {
+        stopWatch();
+        report();
+      }
+      release();
       messageAt++;
       o.say(undefined);
       keys.restore();

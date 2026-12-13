@@ -8,10 +8,11 @@
 //
 // Quatre valeurs, une par table (.info, CyberPinball.dmdScore ; absente : Automatique) :
 //   auto  : « PuP-Pack et score » quand la borne est un FullDMD, que le pack dessine l'écran 5, que la table dessine un
-//           DMD, que le pack n'écrit pas le score lui-même et que le DMD n'est pas masqué ; sinon rien ne change ;
+//           DMD, que le pack n'écrit pas le score lui-même et que le DMD n'est pas masqué ; sinon rien ne change.
+//           Avant cela : « score » quand le .directb2s montre déjà le score sur son propre FullDMD (b2sDmdScore, b2sdmd.ts) ;
 //   both  : le pack sur toute la fenêtre, le score par-dessus dans son rectangle ;
 //   pack  : le pack seul (le score de la table n'est pas dessiné) ;
-//   score : le score seul (le DMD de la table passe devant le pack : [ScoreView] Priority.PUP = 0, posé par la
+//   score : le score seul (le DMD de la table, ou le FullDMD de son .directb2s, passe devant le pack : [ScoreView] Priority.PUP = 0, posé par la
 //           réparation pupHidesDmd, doctor.ts ; les priorités d'une autre partie sont retirées avant elle,
 //           dmdplace.ts withoutScorePriorities, sinon elle les prendrait pour celles du joueur).
 //
@@ -83,6 +84,8 @@ export interface DmdScoreFacts {
   pluginCapable: boolean;
   /** Une ligne [ScoreView] Priority.PUP du .ini de la table n'est pas de Cyber Pinball : elle est au joueur. */
   playerPriority: boolean;
+  /** Le .directb2s montre le score sur son propre FullDMD (b2sDmdScore) : c'est lui que la table veut dans la fenêtre. */
+  b2sDmdScore?: boolean;
 }
 
 /**
@@ -93,7 +96,10 @@ export function resolveDmdScore(mode: DmdScoreMode, f: DmdScoreFacts): { effect:
   if (!f.packRoot) return { effect: 'asIs', automatic: mode === 'auto' };
   if (mode === 'both') return { effect: f.pluginCapable ? 'both' : 'asIs', automatic: false };
   if (mode === 'pack' || mode === 'score') return { effect: mode, automatic: false };
-  const both = f.fullDmd && f.packRoot === 5 && f.drawsDmd && !f.packWritesScore && !f.dmdHidden && f.pluginCapable && !f.playerPriority;
+  const free = !f.packWritesScore && !f.dmdHidden && f.pluginCapable && !f.playerPriority;
+  // Le plugin laisse alors la fenêtre au rendu suivant : celui du .directb2s (B2S 50), PUP étant retiré.
+  if (f.b2sDmdScore && free) return { effect: 'score', automatic: true };
+  const both = f.fullDmd && f.packRoot === 5 && f.drawsDmd && free;
   return { effect: both ? 'both' : 'asIs', automatic: true };
 }
 

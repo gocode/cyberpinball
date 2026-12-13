@@ -62,6 +62,21 @@ test('Automatique : le pack et le score ensemble seulement quand tout s’y prê
   assert.equal(resolveDmdScore('auto', { ...FACTS, packRoot: undefined }).effect, 'asIs', 'pas de pack dans la fenêtre du DMD');
 });
 
+test('Automatique : le FullDMD du .directb2s qui montre le score passe devant le pack (Back to the Future, 13/12/2026)', () => {
+  const b2s = { ...FACTS, b2sDmdScore: true };
+  assert.deepEqual(resolveDmdScore('auto', b2s), { effect: 'score', automatic: true });
+  assert.equal(resolveDmdScore('auto', { ...b2s, fullDmd: false, drawsDmd: false }).effect, 'score');
+  for (const [what, over] of [
+    ['pack qui écrit le score lui-même', { packWritesScore: true }],
+    ['DMD masqué', { dmdHidden: true }],
+    ['plugin ancien : la ligne Priority.PUP = 0 fait le travail', { pluginCapable: false }],
+    ['ligne du joueur', { playerPriority: true }],
+  ] as const) assert.equal(resolveDmdScore('auto', { ...b2s, ...over }).effect, 'asIs', what);
+  // Le choix du joueur reste le sien.
+  assert.equal(resolveDmdScore('both', b2s).effect, 'both');
+  assert.equal(resolveDmdScore('pack', b2s).effect, 'pack');
+});
+
 test('les quatre valeurs : choix du joueur, ignoré sans pack ou sans plugin capable', () => {
   assert.equal(resolveDmdScore('both', FACTS).effect, 'both');
   assert.equal(resolveDmdScore('pack', FACTS).effect, 'pack');
@@ -368,6 +383,29 @@ test('avant la partie : une place de fenêtre d’avant le pack ne déplace pas 
   fs.writeFileSync(p.ini, '[ScoreView]\nPriority.PUP = 30\n');
   const player = (await plan())!;
   assert.deepEqual([player.effect, player.keys, player.env, player.spot], ['asIs', {}, {}, undefined]);
+});
+
+test('avant la partie : FullDMD du .directb2s avec ses afficheurs, le plugin lui laisse la fenêtre et le menu garde les quatre valeurs', async () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { planDmdScore, dmdScoreRow } = require(path.resolve(__dirname, '../../../../app/dist/dmd-score.js')) as {
+    planDmdScore(table: unknown, ctx: unknown): Promise<{ effect: string; keys: object; shown?: string; spot?: { automatic: string; asIs: string }; log: string }>;
+    dmdScoreRow(table: unknown, facts: unknown): { mode: string } | undefined;
+  };
+  const p = packTable();
+  const image = encodePng({ width: 16, height: 9, data: Buffer.alloc(16 * 9 * 4, 255) }).toString('base64');
+  const b2s = (parent: string) =>
+    fs.writeFileSync(path.join(p.table.folder, 'Table.directb2s'), `<DirectB2SData Version="1.23"><Scores>${[1, 2].map((id) => `<Score Parent="${parent}" ID="${id}" ReelType="Dream7LED14" Digits="16" DisplayState="0" />`).join('')}</Scores><Images><BackglassImage Value="${image}" /><DMDImage Value="${image}" /></Images></DirectB2SData>`);
+  // Le pack porte le nom de la ROM : le plugin PUP le lance sans que le script en parle.
+  const facts = { usesPinmame: true, roms: ['pack'], drawsDmd: true };
+  b2s('DMD');
+  const plan = await planDmdScore(p.table, { ...p.ctx, facts });
+  assert.deepEqual([plan.effect, plan.shown, plan.keys], ['score', 'score', scoreViewKeys(true)]);
+  assert.deepEqual([plan.spot!.automatic, plan.spot!.asIs], ['score', 'pack']);
+  assert.match(plan.log, /FullDMD du \.directb2s/);
+  assert.deepEqual(dmdScoreRow(p.table, facts), { mode: 'auto' }, 'le réglage est proposé en partie');
+  // Mêmes fichiers, afficheurs sur le fond : le pack et le score ensemble, comme avant.
+  b2s('Backglass');
+  assert.equal((await planDmdScore(p.table, { ...p.ctx, facts })).effect, 'both');
 });
 
 test('en direct : chaque réglage et chaque place partent au plugin, seulement s’il a répondu pour cette partie', () => {
