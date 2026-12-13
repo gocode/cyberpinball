@@ -119,12 +119,23 @@ export function mediaContentType(file: string): string {
   return CONTENT_TYPES[path.extname(file).slice(1).toLowerCase()] ?? 'application/octet-stream';
 }
 
+/** Dossiers absolus déjà normalisés : isServedMedia compare le fichier demandé à tous ceux des tables, à chaque requête de la roue. */
+const normalizedDirs = new Map<string, string>();
+function normDir(p: string): string {
+  const known = normalizedDirs.get(p);
+  if (known !== undefined) return known;
+  const full = path.resolve(p).replace(/[\\/]+$/, '');
+  const norm = process.platform === 'win32' ? full.toLowerCase() : full;
+  // Un chemin relatif dépend du dossier courant : jamais gardé.
+  if (path.isAbsolute(p)) {
+    if (normalizedDirs.size >= 50_000) normalizedDirs.clear();
+    normalizedDirs.set(p, norm);
+  }
+  return norm;
+}
+
 function sameDir(a: string, b: string): boolean {
-  const norm = (p: string) => {
-    const full = path.resolve(p).replace(/[\\/]+$/, '');
-    return process.platform === 'win32' ? full.toLowerCase() : full;
-  };
-  return norm(a) === norm(b);
+  return normDir(a) === normDir(b);
 }
 
 /**
@@ -149,6 +160,18 @@ export function isServedMedia(file: string, allowedDirs: readonly string[]): boo
  * dessinés par le rendu (fallback.js) : aucun fichier de l'application à servir.
  */
 export function allowedMediaDirs(opts: { root?: string; dataDir: string; tables: readonly TableEntry[] }): string[] {
+  // La liste ne change qu'avec le tableau des tables (remplacé à chaque relecture) : gardée pour lui, tant que sa longueur et ses dossiers racine restent.
+  const key = `${opts.root ?? ''}|${opts.dataDir}|${opts.tables.length}`;
+  const kept = allowedDirsOf.get(opts.tables);
+  if (kept && kept.key === key) return kept.dirs;
+  const dirs = computeAllowedMediaDirs(opts);
+  allowedDirsOf.set(opts.tables, { key, dirs });
+  return dirs;
+}
+
+const allowedDirsOf = new WeakMap<readonly TableEntry[], { key: string; dirs: string[] }>();
+
+function computeAllowedMediaDirs(opts: { root?: string; dataDir: string; tables: readonly TableEntry[] }): string[] {
   const dirs = opts.tables.flatMap(servedTableMediaDirs);
   if (opts.root) dirs.push(layoutOf(opts.root).media);
   dirs.push(b2sCacheDir(opts.dataDir));

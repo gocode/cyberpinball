@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.95 · 2026-12-13
+
+- Fluidité : le démarrage et la roue sur une grosse bibliothèque (1 400 tables) ne se figent plus plusieurs secondes. L'inventaire des tables ne teste plus l'existence de chaque fichier `.info` un par un, la liste des dossiers de médias n'est plus recalculée à chaque image affichée, et le fichier des profils n'est plus interrogé des centaines de fois par seconde.
+- Fluidité : le contrôle des médias que tu partages avec tes amis est gardé d'un lancement à l'autre : l'appli ne rouvre plus chaque image et chaque vidéo de ta bibliothèque à chaque démarrage, seulement celles qui ont changé.
+
 ### 0.2.7-essai.94 · 2026-12-13
 
 - Les animations vidéo d'un PuP-Pack affichées à la fois sur le backglass et sur le plateau (Back to the Future) ne reviennent plus en arrière : VPX ne mettait à jour qu'une des deux copies de l'image, l'autre rejouait d'anciennes images en boucle.

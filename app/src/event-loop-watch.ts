@@ -13,7 +13,7 @@ export const STALL_MS = 500;
 /** Cadence du battement. */
 export const BEAT_MS = 100;
 /** Au plus autant d'arrêts notés : un processus qui se fige sans cesse n'inonde pas le journal. */
-const MAX_LINES = 40;
+const MAX_LINES = process.env.CYBERPINBALL_ARRET_MS ? 4000 : 40;
 
 let phaseOf: () => string = () => 'démarrage'; // i18n-ignore : journal
 
@@ -79,7 +79,8 @@ export interface LoopWatchOptions {
 
 /** Lance le battement ; rend de quoi l'arrêter. */
 export function watchEventLoop(options: LoopWatchOptions = {}): () => void {
-  const stallMs = options.stallMs ?? STALL_MS;
+  // CYBERPINBALL_ARRET_MS : seuil plus bas pour les bancs de fluidité hors écran.
+  const stallMs = options.stallMs ?? (Number(process.env.CYBERPINBALL_ARRET_MS) || STALL_MS);
   const beatMs = options.beatMs ?? BEAT_MS;
   const now = options.now ?? (() => performance.now());
   const every = options.every ?? ((fn, ms) => setInterval(fn, ms));

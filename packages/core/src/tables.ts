@@ -9,6 +9,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
+import { forgetInfo, readInfoKept } from './infocache';
 import { readJsonFile } from './store';
 import { isZenEmulator, ZEN_GAMES, zenEntryKey, zenTable, type ZenGameKey, type ZenTable } from './zen';
 import { isPinballFxMidnightId, PINBALLFX_MIDNIGHT_APP_ID } from './pinballfx-midnight';
@@ -115,14 +116,17 @@ export function parseTableName(raw: string): { title: string; manufacturer?: str
   return { title: m[1]!.trim() || name, manufacturer: m[2], year: Number(m[3]), rest: m[4]!.trim() || undefined };
 }
 
+const FRENCH = new Intl.Collator('fr');
+
 export function scanTables(tablesDir: string): TableEntry[] {
   if (!fs.existsSync(tablesDir)) return [];
   const entries: TableEntry[] = [];
   for (const dirent of fs.readdirSync(tablesDir, { withFileTypes: true })) {
     if (dirent.isDirectory()) {
       const folder = path.join(tablesDir, dirent.name);
-      for (const f of fs.readdirSync(folder)) {
-        if (tableFileEmulator(f)) entries.push(describeTable(tablesDir, folder, f));
+      const listing = fs.readdirSync(folder);
+      for (const f of listing) {
+        if (tableFileEmulator(f)) entries.push(describeTable(tablesDir, folder, f, listing));
       }
     } else if (dirent.name.toLowerCase().endsWith('.vpx')) {
       // Ancienne organisation : tables en vrac à la racine. Une fiche .pinballfx vit
@@ -130,10 +134,16 @@ export function scanTables(tablesDir: string): TableEntry[] {
       entries.push(describeTable(tablesDir, tablesDir, dirent.name));
     }
   }
-  return entries.sort((a, b) => a.title.localeCompare(b.title, 'fr') || (a.version ?? '').localeCompare(b.version ?? '', 'fr'));
+  // Un seul collateur : localeCompare(…, 'fr') en recrée un à chaque comparaison (43 ms pour 1 400 tables, 5 ms ainsi).
+  return entries.sort((a, b) => FRENCH.compare(a.title, b.title) || FRENCH.compare(a.version ?? '', b.version ?? ''));
 }
 
-function describeTable(tablesDir: string, folder: string, fileName: string): TableEntry {
+/**
+ * `listing` : les noms du dossier de la table, déjà lus par scanTables. Avec lui, le .info se trouve sans existsSync :
+ * chaque test d'existence passe par l'antivirus (banc de fluidité, 13/12/2026 : 1 400 tables, 2,7 s de démarrage
+ * dans existsSync). Windows ne distingue pas la casse : les noms sont comparés en minuscules, comme existsSync.
+ */
+function describeTable(tablesDir: string, folder: string, fileName: string, listing?: readonly string[]): TableEntry {
   const file = path.join(folder, fileName);
   const base = fileName.replace(TABLE_FILE, '');
   const extensionEmulator = tableFileEmulator(fileName) ?? 'vpx';
@@ -146,8 +156,10 @@ function describeTable(tablesDir: string, folder: string, fileName: string): Tab
 
   const byFile = path.join(folder, `${base}.info`);
   const byFolder = path.join(folder, `${folderName}.info`);
-  const infoFile = fs.existsSync(byFile) ? byFile : inOwnFolder && fs.existsSync(byFolder) ? byFolder : byFile;
-  const info = readInfo(infoFile);
+  const names = listing && new Set(listing.map((n) => n.toLowerCase()));
+  const has = (file: string) => (names ? names.has(path.basename(file).toLowerCase()) : fs.existsSync(file));
+  const infoFile = has(byFile) ? byFile : inOwnFolder && has(byFolder) ? byFolder : byFile;
+  const info = names && !has(infoFile) ? {} : readInfoKept(infoFile, () => readInfo(infoFile));
 
   const fromFile = parseTableName(base);
   const fromFolder = inOwnFolder ? parseTableName(folderName) : undefined;
@@ -186,7 +198,7 @@ export function describeTableFile(tablesDir: string, file: string): TableEntry {
 }
 
 export function readInfo(file: string): TableInfoFile {
-  if (!fs.existsSync(file)) return {};
+  // Sans existsSync avant : un fichier absent est une exception de readJsonFile, rattrapée (un appel système de moins par table).
   try {
     return readJsonFile(file) as TableInfoFile;
   } catch {
@@ -205,6 +217,7 @@ export function recordPlay(entry: TableEntry, startedAt: Date, seconds: number):
     RunTime: Math.round((user.RunTime ?? 0) + seconds),
   };
   writeFileAtomic(entry.infoFile, JSON.stringify(info, null, 2) + '\n');
+  forgetInfo(entry.infoFile);
   return info;
 }
 

@@ -25,7 +25,7 @@ import './dedicated-session';
 // Puis la langue de l'interface, avant les modules qui affichent quelque chose.
 import './language';
 import { app } from 'electron';
-import { layoutOf, loadCabinet, scanTables, trialEnvNotice, wizardStepOf } from '@cyberpinball/core';
+import { layoutOf, loadCabinet, scanTables, trialEnvNotice, flushInfoCache, useInfoCache, wizardStepOf } from '@cyberpinball/core';
 import { awaitScreens, startFrontend } from './frontend';
 import { locations } from './paths';
 import { otherFrontendsGate } from './frontend-gate';
@@ -57,7 +57,12 @@ journalConsole(loc.dataDir);
 // Tout arrêt du processus principal de plus de 500 ms, avec sa phase : les touches passent toutes par lui (event-loop-watch.ts).
 watchEventLoop();
 // La première minute, quel code occupait le processus principal pendant chacun (stall-profile.ts).
-profileStartup({ stateFile: path.join(loc.dataDir, 'releve-demarrage.json') });
+const stopStartupProfile = profileStartup({ stateFile: path.join(loc.dataDir, 'releve-demarrage.json') });
+// Banc de fluidité hors écran (CYBERPINBALL_ARRET_MS) : les piles des arrêts sont notées à la sortie, pas après 75 s.
+if (process.env.CYBERPINBALL_ARRET_MS) app.once('before-quit', stopStartupProfile);
+// Contenu des .info des tables gardé d'un lancement à l'autre (infocache.ts) : l'inventaire n'ouvre plus 1 400 fichiers.
+useInfoCache(path.join(loc.dataDir, 'cache-info-tables.json'));
+app.once('before-quit', flushInfoCache);
 // Ensuite, seulement si des arrêts se répètent hors partie.
 profileRepeatedStalls();
 // Variables d'essai vues au démarrage : notées ; hors essai, un avertissement (un veilleur resté d'un

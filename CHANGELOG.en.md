@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.95 · 2026-12-13
+
+- Smoothness: startup and the wheel on a big library (1,400 tables) no longer freeze for several seconds. The table inventory no longer checks each `.info` file one by one, the list of media folders is no longer recomputed for every image shown, and the profiles file is no longer queried hundreds of times a second.
+- Smoothness: the check of the media you share with your friends is kept from one launch to the next: the app no longer reopens every image and video of your library at each start, only those that changed.
+
 ### 0.2.7-essai.94 · 2026-12-13
 
 - PuP-Pack video animations shown both on the backglass and on the playfield (Back to the Future) no longer jump backwards: VPX only refreshed one of the two copies of the image, and the other one kept replaying old frames in a loop.
