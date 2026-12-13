@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.81 · 2026-12-13
+
+- Le backglass affiche de nouveau les scores des tables sans ROM (Aztec et la plupart des tables électromécaniques) : il gardait ses rouleaux à zéro. Les afficheurs à segments de ces tables s'allument aussi.
+
 ### 0.2.7-essai.80 · 2026-12-12
 
 - En bêta : la Vision 3D accepte la Kinect pour Xbox One (et Kinect pour Windows v2), avec son adaptateur PC et un port USB 3. Cyber Pinball propose d'installer le pilote de Microsoft depuis l'écran Vision 3D. Pas encore essayée sur un vrai capteur : vos retours sont les bienvenus.

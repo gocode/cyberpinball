@@ -520,7 +520,7 @@ test('série 24 : un flasher recopie un écran du plugin PuP (VideoCapUpdate "PU
   assert.doesNotMatch(diff, /\r/, 'fins de ligne LF, comme les sources');
   assert.match(diff, /(Added|Modified) by Cyber Pinball, \d{4}-\d{2}-\d{2} \(patched Cyber Pinball 24\)/);
   const sorted = fs.readdirSync(dir).filter((f) => f.endsWith('.patch')).sort();
-  assert.equal(sorted.at(-1), name, 'appliqué après tous les autres');
+  assert.equal(sorted[sorted.indexOf(name) - 1], '22-reflet-de-bille-sans-elle-meme.patch', 'appliqué après ceux dont il reprend les fichiers');
   assert.deepEqual([...diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]), [
     'plugins/plugins/VPXPlugin.h', 'plugins/pup/PUPManager.cpp', 'plugins/pup/PUPManager.h', 'plugins/pup/PUPScreen.cpp', 'plugins/pup/PUPScreen.h',
     'src/core/player.cpp', 'src/core/player.h', 'src/parts/flasher.cpp', 'src/parts/flasher.h', 'src/renderer/Renderer.cpp', 'src/renderer/Renderer.h',
@@ -544,6 +544,42 @@ test('série 24 : un flasher recopie un écran du plugin PuP (VideoCapUpdate "PU
   assert.ok(added.includes('rd->CopyRenderAndShaderStates(false, *m_pluginCaptureState);'));
   assert.ok(added.includes('m_renderer->m_renderDevice->AddRenderTargetDependency(m_pluginCapRT);'), 'la passe de capture précède le rendu du flasher');
   assert.ok((corrige as unknown as { PUP_FLASHER_CAPTURE_VPX_PATCH: number }).PUP_FLASHER_CAPTURE_VPX_PATCH <= (corrige as unknown as { VPX_CORRIGE_PATCH: number }).VPX_CORRIGE_PATCH);
+});
+
+test('série 25 : B2SSetScore donne le score entier d’un afficheur, rouleaux ou segments, sans ROM', () => {
+  // Rapports de 12/2026 (Aztec, table sans ROM) : le backglass gardait ses scores à zéro. Le plugin B2S de la 5436
+  // rangeait le score entier dans un seul chiffre (B2SSetScore 1, 1250 -> chiffre n° 1 = 1250, aucune image).
+  const diff = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs', '24-b2s-scores-sans-rom.patch'), 'utf8');
+  assert.doesNotMatch(diff, /\r/, 'fins de ligne LF, comme les sources');
+  assert.match(diff, /Modified by Cyber Pinball, \d{4}-\d{2}-\d{2} \(patched Cyber Pinball 25\)/);
+  assert.deepEqual([...diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]),
+    ['plugins/b2s/B2SDataModel.cpp', 'plugins/b2s/B2SDataModel.h', 'plugins/b2s/B2SRenderer.cpp', 'plugins/b2s/B2SServer.cpp', 'plugins/b2s/B2SServer.h']);
+  const added = diff.split('\n').filter((l) => /^\+(?!\+\+)/.test(l)).map((l) => l.slice(1)).join('\n');
+  // Le score est réparti sur les chiffres de l'afficheur trouvé par son ID ; un chiffre seul reste un chiffre.
+  assert.ok(added.includes('const B2SScore* const score = b2s->FindScoreDisplay(display);'));
+  assert.ok(added.includes('score->DistributeScore(value)'));
+  assert.ok(added.includes('void B2SSetCredits(int value)                             { m_defaultStateNameMask |= 1ull << 29; B2SSetScoreDigit(29, value); }'));
+  // Un score reçu pendant le chargement du fichier attend, et le rendu prend les chiffres aux mêmes numéros que le script.
+  assert.ok(added.includes('m_pendingScores.emplace_back(display, value);'));
+  assert.ok(added.includes('const int index = reel.m_firstDigit + i;'));
+  // Segments sans ROM : plus de luminances au hasard, RenderedLED dessiné.
+  assert.ok(added.includes('std::array<float, 16> brightness {};'));
+  assert.ok(added.includes('case B2SScoreRenderer::RenderedLED: // Modified by Cyber Pinball: was not drawn'));
+  // Compilé par notre Visual C++ (14.44), « node ? B2SImage(*node) : B2SImage() » passait par un temporaire dont le
+  // destructeur libérait l'image rendue : 0xC0000005 au premier dessin du backglass. La copie de ces objets est refusée.
+  assert.match(diff, /^-\s+return node \? B2SImage\(\*node\) : B2SImage\(\);$/m);
+  for (const c of ['B2SImage', 'B2SReelImage', 'B2SBulb']) assert.ok(added.includes(`${c}(const ${c}&) = delete;`), c);
+
+  // Construit, comparé à l'officiel, livré avec l'application et posé dans VPX ; ses sources sont publiées.
+  const script = (name: string) => fs.readFileSync(path.join(REPO_ROOT, 'scripts', name), 'utf8');
+  assert.match(script('vpx-corrige.mjs'), /'PinMAMEPlugin', 'B2SPlugin', '--parallel'/);
+  assert.match(script('vpx-corrige.mjs'), /deliverPlugin\(vpxBuild, 'b2s', VPX_CORRIGE_B2S\)/);
+  assert.match(script('vpx-corrige.mjs'), /path\.join\(out, 'plugins', 'b2s', VPX_CORRIGE_B2S\)/);
+  assert.match(script('fabriquer.mjs'), /\['b2s', \[VPX_CORRIGE_B2S\]\]/);
+  assert.equal(script('vpx-corrige-sources.mjs').match(/plugins\/b2s\/plugin-b2s64\.dll/g)?.length, 2, 'FR et EN');
+  assert.ok((corrige as unknown as { VPX_CORRIGE_FILES: string[] }).VPX_CORRIGE_FILES.includes('plugins/b2s/plugin-b2s64.dll'));
+  for (const doc of ['LISEZMOI.md', 'README.md'])
+    assert.ok(fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', doc), 'utf8').includes('24-b2s-scores-sans-rom.patch'), doc + ' décrit le correctif');
 });
 
 test('série 15 : plugins DMDUtil et PinMAME sans image, son DCS dans la mémoire, rapport de plantage qui nomme les modules', () => {

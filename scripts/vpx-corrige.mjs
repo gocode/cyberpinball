@@ -3,11 +3,13 @@
 // ceux de packages/vpx-corrige/correctifs-libdof ; bgfx, lié à l'exécutable, reçoit ceux de
 // packages/vpx-corrige/correctifs-bgfx (voir son LISEZMOI). Depuis la série 15, les plugins DMDUtil et PinMAME sont
 // aussi reconstruits (correctifs de packages/vpx-corrige/correctifs), et la bibliothèque PinMAME (plugins\pinmame\
-// pinmame64.dll, libpinmame de la 5436) reçoit ceux de packages/vpx-corrige/correctifs-pinmame. Cyber Pinball les pose
+// pinmame64.dll, libpinmame de la 5436) reçoit ceux de packages/vpx-corrige/correctifs-pinmame. Le plugin B2S les rejoint
+// à la série 25 (correctifs de packages/vpx-corrige/correctifs). Cyber Pinball les pose
 // à la place de ceux de l'archive officielle (app/src/vpx-corrige.ts) ; les autres plugins et les bibliothèques
 // restent ceux de la 5436.
 //   node scripts/vpx-corrige.mjs            -> build\vpx-corrige\VPinballX_BGFX64.exe (et .pdb), plugins\pup\plugin-pup64.dll,
 //                                              plugins\dof\dof64.dll, plugins\dmdutil\plugin-dmdutil64.dll,
+//                                              plugins\b2s\plugin-b2s64.dll,
 //                                              plugins\pinmame\plugin-pinmame64.dll et pinmame64.dll
 //   node scripts/vpx-corrige.mjs --libdof   -> dof64.dll seule (sans certificat : la construction complète la refait)
 //   node scripts/vpx-corrige.mjs --propre   -> repart de zéro (sources, dépendances et compilation)
@@ -45,6 +47,8 @@ export const LIBDOF_BENCH = path.join(VPX_CORRIGE_SOURCE, 'banc-libdof');
 export const BGFX_PATCHES = path.join(VPX_CORRIGE_SOURCE, 'correctifs-bgfx');
 /** Le plugin DMDUtil corrigé (série 15), posé dans <VPX>\plugins\dmdutil ; il charge le dmdutil64.dll officiel. */
 export const VPX_CORRIGE_DMDUTIL = 'plugin-dmdutil64.dll';
+/** Le plugin B2S corrigé (série 25), posé dans <VPX>\plugins\b2s : scores des tables sans ROM sur le backglass. */
+export const VPX_CORRIGE_B2S = 'plugin-b2s64.dll';
 /** Le plugin PinMAME corrigé (série 15), posé dans <VPX>\plugins\pinmame. */
 export const VPX_CORRIGE_PINMAME_PLUGIN = 'plugin-pinmame64.dll';
 /** La bibliothèque PinMAME corrigée (série 15, libpinmame de la 5436), à côté du plugin PinMAME. */
@@ -65,7 +69,7 @@ function patchSet(dir) {
  * dépendent). `patch` : numéro de la série de correctifs, nommée en anglais partout où elle se voit (« patched Cyber
  * Pinball 1 ») : version produit de l'exécutable, journal de VPX, release des sources, fiche technique.
  */
-export const VPX_BASE = { commit: 'af26b2d9392b4c9ec3e3edff4bbd69562085a44c', revision: '5436', patch: 24 };
+export const VPX_BASE = { commit: 'af26b2d9392b4c9ec3e3edff4bbd69562085a44c', revision: '5436', patch: 25 };
 VPX_BASE.sha = `af26b2d93-patched-cyberpinball-${VPX_BASE.patch}`;
 
 const work = process.env.CYBERPINBALL_VPX_BUILD ?? path.join(process.env.LOCALAPPDATA ?? os.tmpdir(), 'cpvpx');
@@ -579,6 +583,7 @@ const builtOutputs = () => [
   path.join(out, 'plugins', 'dof', VPX_CORRIGE_DOF),
   path.join(out, 'plugins', 'dof', 'LICENSE-libdof'),
   path.join(out, 'plugins', 'dmdutil', VPX_CORRIGE_DMDUTIL),
+  path.join(out, 'plugins', 'b2s', VPX_CORRIGE_B2S),
   path.join(out, 'plugins', 'pinmame', VPX_CORRIGE_PINMAME_PLUGIN),
   path.join(out, 'plugins', 'pinmame', VPX_CORRIGE_PINMAME),
   path.join(out, 'plugins', 'pinmame', 'LICENSE-pinmame'),
@@ -608,7 +613,7 @@ function buildLocked(cmake, clean, dofOnly) {
   if (!clean && !dofOnly && fs.existsSync(certificate)) {
     try {
       if (matchingBuild(certificate, buildInputs(cmake), outputs)) {
-        console.log('VPX corrigé : exécutable, plugins (PuP, DMDUtil, PinMAME) et bibliothèques (DOF, PinMAME) vérifiés, compilation réutilisée.');
+        console.log('VPX corrigé : exécutable, plugins (PuP, DMDUtil, PinMAME, B2S) et bibliothèques (DOF, PinMAME) vérifiés, compilation réutilisée.');
         return VPX_CORRIGE_EXE;
       }
     } catch {
@@ -717,11 +722,11 @@ function buildLocked(cmake, clean, dofOnly) {
   pupPluginDependencies(src, deps, lib, inc);
   dmdPluginDependencies(deps, lib, inc);
 
-  // VPX : l'exécutable et les plugins PuP, DMDUtil et PinMAME (les autres plugins et les bibliothèques restent ceux de
+  // VPX : l'exécutable et les plugins PuP, DMDUtil, PinMAME et B2S (les autres plugins et les bibliothèques restent ceux de
   // l'archive officielle).
   const vpxBuild = vpxBuildDir();
   run(cmake, ['-S', src, '-B', vpxBuild, ...GENERATOR, '-DRENDERER=BGFX', '-DPLATFORM=windows', '-DARCH=x64', '-DPOST_BUILD_COPY_EXT_LIBS=OFF'], src, 'VPX : configuration');
-  run(cmake, ['--build', vpxBuild, '--config', 'Release', '--target', 'vpinball', 'PUPPlugin', 'DMDUtilPlugin', 'PinMAMEPlugin', '--parallel'], src, 'VPX : compilation');
+  run(cmake, ['--build', vpxBuild, '--config', 'Release', '--target', 'vpinball', 'PUPPlugin', 'DMDUtilPlugin', 'PinMAMEPlugin', 'B2SPlugin', '--parallel'], src, 'VPX : compilation');
   const exe = fs.readdirSync(path.join(vpxBuild, 'Release')).find((f) => /^VPinballX.*64\.exe$/i.test(f));
   if (!exe) throw new Error('VPX : exécutable introuvable après la compilation');
   fs.mkdirSync(out, { recursive: true });
@@ -736,6 +741,8 @@ function buildLocked(cmake, clean, dofOnly) {
   // Les plugins DMDUtil et PinMAME (série 15) : mêmes exportations et bibliothèques chargées que les officiels.
   deliverPlugin(vpxBuild, 'dmdutil', VPX_CORRIGE_DMDUTIL);
   deliverPlugin(vpxBuild, 'pinmame', VPX_CORRIGE_PINMAME_PLUGIN);
+  // Le plugin B2S (série 25), avec la même vérification.
+  deliverPlugin(vpxBuild, 'b2s', VPX_CORRIGE_B2S);
   // La licence de VPX (GPLv3+ et licence héritée de MAME) voyage avec le binaire.
   fs.copyFileSync(path.join(src, 'LICENSE'), path.join(out, 'LICENSE'));
   // La bibliothèque DOF (série 6) : libdof de la 5436 corrigée, chargée par le plugin-dof64.dll officiel.

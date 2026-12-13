@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.81 · 2026-12-13
+
+- The backglass shows the scores of tables without a ROM again (Aztec and most electromechanical tables): its reels stayed at zero. The segment displays of these tables light up too.
+
 ### 0.2.7-essai.80 · 2026-12-12
 
 - Beta: 3D Vision now accepts the Kinect for Xbox One (and Kinect for Windows v2), with its PC adapter and a USB 3 port. Cyber Pinball offers to install Microsoft's driver from the 3D Vision screen. Not yet tried on a real sensor: your feedback is welcome.
