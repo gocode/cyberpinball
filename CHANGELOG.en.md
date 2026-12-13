@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.89 · 2026-12-13
+
+- Arena scores: "Player ranking" and "All tables" now sit above your tables, one step away.
+- "All tables" only shows the tables that have a score, with your place in a column, the leader of each and the number of players.
+
 ### 0.2.7-essai.88 · 2026-12-13
 
 - Play together: Cyber Pinball now adds the chosen players itself when the table starts (credit then Start); they then take turns ball after ball. On a table whose player count cannot be read, press Start once: the others are added.

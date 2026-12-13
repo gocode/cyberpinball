@@ -18,7 +18,7 @@ import { setLanguage, type RankingScope, type ScorePeriod, type TableEntry } fro
 interface Built {
   heading: string;
   subheading?: string;
-  sections: { title?: string; rows: { text: string; detail?: string; tone?: string; action?: number; aside?: string }[] }[];
+  sections: { title?: string; rows: { text: string; detail?: string; tone?: string; action?: number; aside?: string; standing?: { rank?: string; leader: string; players: string; when?: string } }[] }[];
   actions: { label: string; detail?: string; tone?: string; run: () => void }[];
   tabs?: { label: string; count: string; current: boolean; disabled?: boolean; action: number }[];
   back: () => void;
@@ -85,7 +85,7 @@ test('« Classements » : l’accueil propose deux portes, Joueurs et Tables', (
   assert.ok(backed);
 });
 
-test('« Tables » : toutes les tables, jamais seulement celles qui ont des scores ; les sans-classement grisées avec leur raison', () => {
+test('« Tables » : seulement les tables classées (13/12/2026), ma place, le premier et les joueurs en colonnes', () => {
   setLanguage('fr');
   const h = harness();
   h.menu.open(() => undefined);
@@ -94,29 +94,21 @@ test('« Tables » : toutes les tables, jamais seulement celles qui ont des scor
   assert.equal(b.heading, 'Tables');
   assert.equal(b.subheading, 'Mondial · Tout temps');
   const rows = rowsOf(b);
-  for (const title of ['Atlas Rising', 'Copper Comet', 'Lunar Diner']) assert.ok(rows.some((r) => r.text === title), `${title} a sa ligne`);
   const atlas = rows.find((r) => r.text === 'Atlas Rising')!;
-  assert.match(atlas.detail ?? '', /^1\. Kiko · 12.345.678 · 14 joueurs · tu es 2ᵉ$/u);
-  const copper = rows.find((r) => r.text === 'Copper Comet')!;
-  assert.equal(copper.tone, 'quiet');
-  assert.equal(copper.detail, 'Aucun score tout temps');
-  const lunar = rows.find((r) => r.text === 'Lunar Diner')!;
-  assert.equal(lunar.tone, 'quiet');
-  assert.equal(lunar.detail, 'Empreinte de la table en calcul…');
-  // La dernière jouée en tête, avec quand ; les autres de A à Z.
-  assert.deepEqual(b.sections.map((s) => s.title).filter(Boolean), ['Jouées récemment', 'Toutes les autres tables · A–Z']);
-  assert.equal(b.sections.find((s) => s.title === 'Jouées récemment')!.rows[0]!.text, 'Lunar Diner');
-  assert.equal(lunar.aside, 'hier');
+  assert.match(atlas.standing?.leader ?? '', /^1\. Kiko · 12.345.678$/u);
+  assert.equal(atlas.standing?.players, '14 joueurs');
+  assert.equal(atlas.standing?.rank, '2ᵉ');
+  // Sans score, ou empreinte en calcul : pas de ligne.
+  assert.ok(!rows.some((r) => r.text === 'Copper Comet' || r.text === 'Lunar Diner'), 'aucune ligne vide');
   // Les quatre portées en onglets, le mondial ouvert ; chaque onglet compte ses tables classées sur toutes.
   assert.deepEqual(b.tabs?.map((t) => t.label), ['Cette borne', 'Amis', 'National', 'Mondial']);
   assert.equal(b.tabs?.find((t) => t.current)?.label, 'Mondial');
-  assert.equal(b.tabs?.find((t) => t.label === 'Mondial')?.count, '1 sur 3');
-  // Start sur une table, même grisée : son tableau des scores à la même portée et période ; Retour revient ici.
-  b.actions[copper.action!]!.run();
+  assert.equal(b.tabs?.find((t) => t.label === 'Mondial')?.count, '1 table');
+  // Start sur une table : son tableau des scores à la même portée et période ; Retour revient ici.
   b.actions[atlas.action!]!.run();
-  assert.deepEqual(h.opened.map((o) => o.title), ['Copper Comet', 'Atlas Rising']);
-  assert.deepEqual({ scope: h.opened[1]!.scope, period: h.opened[1]!.period }, { scope: 'world', period: 'all' });
-  h.opened[1]!.back();
+  assert.deepEqual(h.opened.map((o) => o.title), ['Atlas Rising']);
+  assert.deepEqual({ scope: h.opened[0]!.scope, period: h.opened[0]!.period }, { scope: 'world', period: 'all' });
+  h.opened[0]!.back();
   assert.equal(h.built().heading, 'Tables');
   // Retour de l'écran : vers l'accueil des classements.
   h.built().back();
@@ -137,16 +129,21 @@ test('« Tables » : la recherche filtre par nom, sans accents ni casse, et s’
   assert.ok(search, 'la recherche en tête');
   h.built().actions[search.action!]!.run();
   assert.equal(h.prompts.length, 1);
-  h.prompts[0]!.done('lun');
+  h.prompts[0]!.done('atl');
   let b = h.built();
   assert.equal(b.heading, 'Tables');
   const titles = rowsOf(b).map((r) => r.text);
-  assert.ok(titles.includes('Lunar Diner') && !titles.includes('Atlas Rising') && !titles.includes('Copper Comet'), titles.join(', '));
-  assert.ok(titles.includes('Recherche : « lun »'));
-  // Effacer : toutes les tables reviennent.
+  assert.ok(titles.includes('Atlas Rising'), titles.join(', '));
+  assert.ok(titles.includes('Recherche : « atl »'));
+  // Une table sans classement ne se trouve pas ; effacer : les classées reviennent.
   go(b, 'Effacer la recherche');
+  const again = rowsOf(h.built()).find((r) => r.text === 'Rechercher une table')!;
+  h.built().actions[again.action!]!.run();
+  h.prompts[1]!.done('lun');
+  assert.ok(rowsOf(h.built()).some((r) => /Aucune table ne répond/.test(r.text)));
+  go(h.built(), 'Effacer la recherche');
   b = h.built();
-  assert.ok(['Atlas Rising', 'Copper Comet', 'Lunar Diner'].every((x) => rowsOf(b).some((r) => r.text === x)));
+  assert.ok(rowsOf(b).some((r) => r.text === 'Atlas Rising'));
 });
 
 test('« Tables » : MagnaSave change de portée, « Période » de période ; Cette borne montre les scores relevés ici', () => {
@@ -159,7 +156,9 @@ test('« Tables » : MagnaSave change de portée, « Période » de période ; C
   const b = h.built();
   assert.equal(b.subheading, 'Cette borne · Tout temps');
   const lunar = rowsOf(b).find((r) => r.text === 'Lunar Diner');
-  assert.match(lunar?.detail ?? '', /^1\. JUL · 4.200.000 · 3 parties$/u);
+  assert.match(lunar?.standing?.leader ?? '', /^1\. JUL · 4.200.000$/u);
+  assert.equal(lunar?.standing?.players, '3 parties');
+  assert.equal(lunar?.standing?.when, 'hier');
   const period = b.actions.find((a) => a.label.startsWith('Période'));
   assert.ok(period);
   period.run();
@@ -207,16 +206,16 @@ test('« Tables » : une empreinte arrivée juste après l’ouverture se voit, 
   const texts = () => rowsOf(screen!()).map((r) => `${r.text} ${r.detail ?? ''}`);
   menu.open(() => undefined);
   go(screen!(), 'Tables');
-  assert.equal(texts().filter((t) => /en calcul/.test(t)).length, 2);
+  assert.equal(texts().filter((t) => /en calcul/.test(t)).length, 1, 'dit une fois, sans ligne par table');
   // Les empreintes arrivent dix millisecondes plus tard : l'écran se reconstruit et les montre.
   ready = true;
   clock += 10;
   assert.ok(!texts().some((t) => /en calcul/.test(t)), 'plus d’empreinte en calcul');
-  assert.ok(texts().some((t) => /Atlas Rising 1\. Kiko/.test(t)), 'la table classée a sa ligne');
+  assert.match(rowsOf(screen!()).find((r) => r.text === 'Atlas Rising')?.standing?.leader ?? '', /Kiko/, 'la table classée a sa ligne');
   // Des classements reçus du réseau une seconde plus tard : la limite de cadence garde l'ancien, mais la relecture est prévue.
   leader = 'Nova';
   clock += 1000;
-  assert.ok(texts().some((t) => /Atlas Rising 1\. Kiko/.test(t)), 'pendant la limite de cadence, le classement gardé');
+  assert.ok(rowsOf(screen!()).some((r) => r.text === 'Atlas Rising' && /Kiko/.test(r.standing?.leader ?? '')), 'pendant la limite de cadence, le classement gardé');
   const planned = timers.length;
   assert.ok(planned >= 1, 'une relecture prévue à la fin de la limite de cadence');
   texts();
@@ -232,7 +231,7 @@ test('« Tables » : une empreinte arrivée juste après l’ouverture se voit, 
     last = texts();
   }
   assert.ok(redraws >= 1, 'l’écran relit ce qu’il montre');
-  assert.ok(last.some((t) => /Atlas Rising 1\. Nova/.test(t)), 'le nouveau premier se voit');
+  assert.ok(last.length && /Nova/.test(rowsOf(screen!()).find((r) => r.text === 'Atlas Rising')?.standing?.leader ?? ''), 'le nouveau premier se voit');
   assert.ok(clock - 1_000_000 <= 10 + 2000, 'au plus tard deux secondes après le classement gardé');
 });
 
@@ -245,8 +244,8 @@ test('« Classements » : en anglais', () => {
     go(h.built(), 'Tables');
     const b = h.built();
     const atlas = rowsOf(b).find((r) => r.text === 'Atlas Rising');
-    assert.match(atlas?.detail ?? '', /14 players · you are #2$/);
-    assert.equal(b.tabs?.find((t) => t.label === 'World')?.count, '1 of 3');
+    assert.equal(atlas?.standing?.players, '14 players');
+    assert.equal(b.tabs?.find((t) => t.label === 'World')?.count, '1 table');
   } finally {
     setLanguage('fr');
   }

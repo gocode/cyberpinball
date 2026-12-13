@@ -610,7 +610,7 @@ export function createArenaMenu(host: ArenaMenuHost): ArenaMenu {
    */
   function scoresTab(here: () => void): { sections: HubSectionSpec[] } {
     const sections = host.scores!.sections(here);
-    sections.at(-1)!.choices!.push({ key: 'players', icon: 'gauge', title: t('Classement des joueurs'), detail: t('Les joueurs classés par leurs XP : monde, pays, amis'), run: openBoard(here, 'world') });
+    sections.find((s) => s.choices)!.choices!.unshift({ key: 'players', icon: 'gauge', title: t('Classement des joueurs'), detail: t('Les joueurs classés par leurs XP : monde, pays, amis'), run: openBoard(here, 'world') });
     return { sections };
   }
 

@@ -30,6 +30,20 @@
     return node;
   }
 
+  /** Toutes les tables : ma place à gauche, la table et son premier, les joueurs à droite ; colonnes communes. */
+  function standing(li, row, flagNode) {
+    const s = row.standing;
+    li.classList.add('sc-tr');
+    const main = el('div', 'sc-tr-main');
+    const leader = el('div', 'sc-tr-leader');
+    if (s.flag) leader.append(flagNode(s.flag.code, s.flag.src, s.flag.name, 'sc-tr-flag'));
+    leader.append(el('span', '', s.leader));
+    main.append(el('div', 'sc-tr-name', row.text), leader);
+    const side = el('div', 'sc-tr-side');
+    side.append(el('span', '', s.players), el('em', '', s.when ?? ''));
+    li.append(el('b', s.first ? 'sc-tr-rank sc-tr-first' : s.rank ? 'sc-tr-rank' : 'sc-tr-rank sc-tr-none', s.rank ?? '–'), main, side);
+  }
+
   /** La section « panorama » de l'Arène : les colonnes, puis le panneau de la colonne visée. */
   function panorama(section, cursor) {
     const cards = section.cards;
@@ -201,5 +215,5 @@
     return o;
   }
 
-  window.CyberScores = { panorama, render };
+  window.CyberScores = { panorama, standing, render };
 })();

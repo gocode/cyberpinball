@@ -481,6 +481,15 @@ export function createScoresMenu(host: ScoresMenuHost): ScoresMenu {
       const state = host.net.state();
       const list = myGames().slice(0, COLUMNS);
       const out: HubSectionSpec[] = [];
+      out.push({
+        ...(list.length ? {} : { title: state.enabled ? t('Aucun score publié pour l’instant : joue une partie, ta table apparaîtra ici') : t('Partage désactivé : tes places ne se comparent pas aux autres') }),
+        layout: 'list',
+        cards: [],
+        choices: [
+          { key: 'tables', icon: 'trophy' as const, title: t('Toutes les tables'), detail: t('Chercher une table et voir son premier'), run: () => host.openTables(here, t('Retour à l’Arène')) },
+          ...(!state.enabled && host.openSharing ? [{ key: 'sharing', icon: 'globe' as const, title: t('Partage et réseau'), detail: t('Comparer mes scores aux autres joueurs'), run: () => host.openSharing!(here) }] : []),
+        ],
+      });
       if (list.length) {
         out.push({
           title: t('Tes tables'),
@@ -497,15 +506,6 @@ export function createScoresMenu(host: ScoresMenuHost): ScoresMenu {
           }),
         });
       }
-      out.push({
-        ...(list.length ? {} : { title: state.enabled ? t('Aucun score publié pour l’instant : joue une partie, ta table apparaîtra ici') : t('Partage désactivé : tes places ne se comparent pas aux autres') }),
-        layout: 'list',
-        cards: [],
-        choices: [
-          { key: 'tables', icon: 'trophy' as const, title: t('Toutes les tables'), detail: t('Chercher une table, même sans classement'), run: () => host.openTables(here, t('Retour à l’Arène')) },
-          ...(!state.enabled && host.openSharing ? [{ key: 'sharing', icon: 'globe' as const, title: t('Partage et réseau'), detail: t('Comparer mes scores aux autres joueurs'), run: () => host.openSharing!(here) }] : []),
-        ],
-      });
       return out;
     },
   };

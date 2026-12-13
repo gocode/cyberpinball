@@ -237,6 +237,12 @@ function renderLibrary(v) {
           if (row.action === v.cursor && moved) li.classList.add('moved');
           actOn(li, { type: 'activate', index: row.action });
         }
+        // Une table classée (Toutes les tables) : ses colonnes sont dessinées par scores.js.
+        if (row.standing) {
+          window.CyberScores.standing(li, row, flagNode);
+          list.append(li);
+          continue;
+        }
         const line = libEl('div', 'lib-row-line');
         // Pastille d'un joueur (son avatar, sinon ses initiales) : à gauche de tout le bloc, à la place de l'icône.
         // Un pays : son drapeau devant le nom, à la place de l'icône ; un joueur sans pays a le drapeau
