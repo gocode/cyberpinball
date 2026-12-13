@@ -88,14 +88,15 @@ export interface InstalledComponent {
  * l'installation, qui fait foi : ce qu'on apprend d'une version s'y ajoute ensuite.
  */
 export function activeComponent(root: string, id: string): { version: string; entry: Component | undefined } | undefined {
-  const sample = loadManifest().find((c) => c.id === id);
+  const manifest = loadManifest();
+  const sample = manifest.find((c) => c.id === id);
   if (!sample) return undefined;
   const current = componentPaths(root, sample.installDir, sample.version).current;
   const marker = path.join(current, MARKER);
   if (!fs.existsSync(marker)) return undefined;
   // Un marqueur réécrit par un autre outil (Windows PowerShell 5.1 met un BOM en UTF-8) reste lisible.
   const version = (JSON.parse(fs.readFileSync(marker, 'utf8').replace(/^﻿/, '')) as { version: string }).version;
-  return { version, entry: loadManifest().find((c) => c.id === id && c.version === version) };
+  return { version, entry: manifest.find((c) => c.id === id && c.version === version) };
 }
 
 /** État d'un composant dans la racine, sans rien modifier. */

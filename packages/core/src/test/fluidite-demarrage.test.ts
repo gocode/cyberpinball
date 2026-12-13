@@ -222,3 +222,25 @@ test('fichier absent lu souvent avec délai de grâce : un seul statSync, vu dè
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const installer = require(path.join(REPO_ROOT, 'packages', 'installer', 'dist', 'index.js')) as { loadManifest(file?: string): { id: string; version: string }[] };
+
+test('manifeste des composants : relu seulement s’il change (locations() l’appelait trois fois par appel)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fluidite-demarrage-'));
+  try {
+    const file = path.join(dir, 'components.json');
+    fs.writeFileSync(file, JSON.stringify({ components: [{ id: 'vpx', version: '1' }] }));
+    const read = mock.method(realFs, 'readFileSync');
+    for (let i = 0; i < 200; i++) assert.equal(installer.loadManifest(file)[0]!.version, '1');
+    assert.equal(read.mock.calls.filter((c) => String(c.arguments[0]) === file).length, 1, 'une lecture pour deux cents appels');
+    read.mock.restore();
+    const first = installer.loadManifest(file);
+    first[0]!.version = 'sali';
+    assert.equal(installer.loadManifest(file)[0]!.version, '1', 'une copie : l’appelant ne salit pas la garde');
+    fs.writeFileSync(file, JSON.stringify({ components: [{ id: 'vpx', version: '22' }] }));
+    assert.equal(installer.loadManifest(file)[0]!.version, '22', 'un manifeste modifié est relu');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

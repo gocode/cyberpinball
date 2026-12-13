@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.97 · 2026-12-13
+
+- Fluidité : la roue ne relit plus les fichiers de l'installation de VPX à chaque carte. Sur une grosse bibliothèque, le défilement rapide ne fige plus l'appli aussi longtemps (pire arrêt relevé hors écran : 12 s avant, environ 5 s).
+
 ### 0.2.7-essai.96 · 2026-12-13
 
 - Jouer à plusieurs : à la fin de la partie, le tableau de fin offre la revanche sans quitter la table. Une fois les initiales validées, Valider (le bouton de l'interface réglé par le joueur) lance la revanche et Retour sort, et le tableau nomme chaque bouton. La revanche réinscrit les mêmes joueurs toute seule, sans relancer VPX, le perdant commence, et Start reste condamné. Chaque partie garde son ordre : scores, XP et face-à-face vont au bon profil, sans compter une partie deux fois. Sans inscription automatique suivie au relevé, rien n'est offert et le bilan reste comme avant.
