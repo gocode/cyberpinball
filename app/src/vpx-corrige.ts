@@ -42,6 +42,8 @@
 // - le plugin B2S plugins/b2s/plugin-b2s64.dll (série 25, 12/12/2026) : sur une table sans ROM, B2SSetScore donne le score
 //   entier d'un afficheur ; la 5436 le rangeait dans un seul chiffre, et le backglass gardait ses rouleaux à zéro (Aztec,
 //   rapports du 12/2026). Afficheurs à segments sans ROM dessinés, numérotation du fichier suivie (correctif 24).
+// - le plugin PuP encore (série 26, 13/12/2026) : un écran du pack dessiné deux fois dans une image de VPX (sa fenêtre et
+//   un flasher PUPSCREEN<n>) montre la même image de la vidéo ; le second dessin revenait trois images en arrière ;
 // Les autres plugins et les bibliothèques (dont dmdutil64.dll) restent ceux de l'archive.
 //
 // Seulement sur la version pour laquelle il est construit (VPX_CORRIGE_VERSION) : un autre VPX (essai 10.9, VPX de
@@ -173,8 +175,8 @@ export function installVpxCorrigeAtStartup(vpx: { exe: string; version: string }
   return r;
 }
 
-/** Série de correctifs livrée (« patched Cyber Pinball 25 ») : la même que VPX_BASE.patch de scripts/vpx-corrige.mjs. */
-export const VPX_CORRIGE_PATCH = 25;
+/** Série de correctifs livrée (« patched Cyber Pinball 26 ») : la même que VPX_BASE.patch de scripts/vpx-corrige.mjs. */
+export const VPX_CORRIGE_PATCH = 26;
 
 /** Série à partir de laquelle un flasher recopie un écran du plugin PuP (VideoCapUpdate "PUPSCREEN<n>", correctif 23). */
 export const PUP_FLASHER_CAPTURE_VPX_PATCH = 24;

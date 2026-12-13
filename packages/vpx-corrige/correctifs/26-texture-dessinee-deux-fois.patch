@@ -1,0 +1,53 @@
+diff --git a/src/renderer/TextureManager.cpp b/src/renderer/TextureManager.cpp
+index 9705ee3..849d7a2 100644
+--- a/src/renderer/TextureManager.cpp
++++ b/src/renderer/TextureManager.cpp
+@@ -23,6 +23,7 @@ std::shared_ptr<Sampler> TextureManager::LoadTexture(ITexManCacheable* const mem
+    {
+       MapEntry& entry = it->second;
+       std::shared_ptr<Sampler>& sampler = force_linear_rgb ? entry.linearSampler : entry.sampler;
++      bool& dirty = force_linear_rgb ? entry.linearDirty : entry.dirty; // Modified by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 26)
+       if (entry.pendingUpload)
+       {
+          sampler = std::make_shared<Sampler>(&m_rd, memtex->GetName(), entry.pendingUpload, force_linear_rgb);
+@@ -31,10 +32,11 @@ std::shared_ptr<Sampler> TextureManager::LoadTexture(ITexManCacheable* const mem
+       else if (sampler == nullptr)
+       {
+          sampler = std::make_shared<Sampler>(&m_rd, memtex->GetName(), memtex->GetRawBitmap(false, 0), force_linear_rgb);
++         dirty = false; // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 26): created from the current content
+       }
+-      else if (entry.dirty)
++      else if (dirty)
+       {
+-         entry.dirty = false;
++         dirty = false;
+          sampler->UpdateTexture(memtex->GetRawBitmap(false, 0), force_linear_rgb);
+       }
+       return sampler;
+@@ -88,7 +90,10 @@ void TextureManager::SetDirty(ITexManCacheable* memtex)
+ {
+    const Iter it = m_map.find(memtex->GetLiveHash());
+    if (it != m_map.end())
++   {
+       it->second.dirty = true;
++      it->second.linearDirty = true; // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 26)
++   }
+ }
+ 
+ void TextureManager::UnloadTexture(ITexManCacheable* memtex)
+diff --git a/src/renderer/TextureManager.h b/src/renderer/TextureManager.h
+index 68f8385..3857168 100644
+--- a/src/renderer/TextureManager.h
++++ b/src/renderer/TextureManager.h
+@@ -38,7 +38,10 @@ private:
+       std::shared_ptr<Sampler> linearSampler = nullptr;
+       ITexManCacheable* tex = nullptr;
+       bool isPlaceHolder = false;
+-      bool dirty = false;
++      // Modified by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 26): a texture drawn both sRGB decoded and linear has two
++      // samplers, each one needing its own upload after a change. With a single flag, only the sampler drawn first was updated.
++      bool dirty = false; // sampler is behind the texture content
++      bool linearDirty = false; // linearSampler is behind the texture content
+       std::shared_ptr<const class BaseTexture> pendingUpload;
+    };
+    RenderDevice& m_rd;

@@ -1,0 +1,191 @@
+diff --git a/plugins/pup/PUPManager.cpp b/plugins/pup/PUPManager.cpp
+index 842287638..013f9c4f5 100644
+--- a/plugins/pup/PUPManager.cpp
++++ b/plugins/pup/PUPManager.cpp
+@@ -1,6 +1,7 @@
+ // license:GPLv3+
+ 
+ #include "PUPManager.h"
++#include "PUPMediaPlayer.h" // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 26)
+ #include "PUPScreen.h"
+ #include "PUPTrigger.h"
+ #include "PUPCustomPos.h"
+@@ -63,6 +64,7 @@ PUPManager::PUPManager(const MsgPluginAPI* msgApi, uint32_t endpointId, const st
+    , m_getAuxRendererId(m_msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_GET_AUX_RENDERER))
+    , m_onAuxRendererChgId(m_msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_AUX_RENDERER_CHG))
+    , m_renderCaptureId(m_msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_RENDER_CAPTURE)) // Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24)
++   , m_onPrepareFrameId(m_msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_PREPARE_FRAME)) // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 26)
+    , m_getAudioSrcId(m_msgApi->GetMsgID(CTLPI_NAMESPACE, CTLPI_AUDIO_GET_SRC_MSG))
+    , m_onAudioSrcChangedId(m_msgApi->GetMsgID(CTLPI_NAMESPACE, CTLPI_AUDIO_ON_SRC_CHG_MSG))
+    , m_audioSrcDef({ .id = { endpointId, 0 }, .overrideId = { 0, 0 }, .name = "PinUp Player", .desc = "PinUp Player audio stream", .target = CTLPI_AUDIO_TARGET_BACKGLASS })
+@@ -89,6 +91,7 @@ PUPManager::PUPManager(const MsgPluginAPI* msgApi, uint32_t endpointId, const st
+    m_msgApi->BroadcastMsg(m_endpointId, m_onAuxRendererChgId, nullptr);
+ 
+    m_msgApi->SubscribeMsg(m_endpointId, m_renderCaptureId, OnRenderCapture, this); // Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24)
++   m_msgApi->SubscribeMsg(m_endpointId, m_onPrepareFrameId, OnPrepareFrame, this); // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 26)
+ 
+    m_msgApi->BroadcastMsg(m_endpointId, m_getVpxApiId, &m_vpxApi);
+ }
+@@ -111,11 +114,21 @@ PUPManager::~PUPManager()
+    m_msgApi->UnsubscribeMsg(m_renderCaptureId, OnRenderCapture, this);
+    m_msgApi->ReleaseMsgID(m_renderCaptureId);
+ 
++   // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 26)
++   m_msgApi->UnsubscribeMsg(m_onPrepareFrameId, OnPrepareFrame, this);
++   m_msgApi->ReleaseMsgID(m_onPrepareFrameId);
++
+    m_msgApi->ReleaseMsgID(m_getVpxApiId);
+ 
+    m_msgApi->FlushPendingCallbacks(m_endpointId);
+ }
+ 
++// Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 26): VPX starts a new frame, the screens may then be drawn several times in it
++void PUPManager::OnPrepareFrame(const unsigned int, void*, void*)
++{
++   PUPMediaPlayer::OnVpxFrame();
++}
++
+ void PUPManager::Start()
+ {
+    LOGI("PUP Manager start"s);
+diff --git a/plugins/pup/PUPManager.h b/plugins/pup/PUPManager.h
+index 455212276..0aeda1e01 100644
+--- a/plugins/pup/PUPManager.h
++++ b/plugins/pup/PUPManager.h
+@@ -165,6 +165,9 @@ private:
+    // Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24): the screens drawn by the plugin can be captured by
+    // the flashers of the table (Flasher.VideoCapUpdate "PUPSCREEN<n>"), like the PinUp Player windows, see RenderCaptureMsg
+    const unsigned int m_renderCaptureId;
++   // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 26): start of each VPX frame (see PUPMediaPlayer::BeginRender)
++   static void OnPrepareFrame(const unsigned int msgId, void* userData, void* msgData);
++   const unsigned int m_onPrepareFrameId;
+    ankerl::unordered_dense::set<int> m_capturedScreens; // Screens requested by a flasher, kept playing even if 'Off'
+    static void OnRenderCapture(const unsigned int eventId, void* context, void* msgData);
+ public:
+diff --git a/plugins/pup/PUPMediaPlayer.cpp b/plugins/pup/PUPMediaPlayer.cpp
+index d71e0f2ff..7589708f9 100644
+--- a/plugins/pup/PUPMediaPlayer.cpp
++++ b/plugins/pup/PUPMediaPlayer.cpp
+@@ -33,6 +33,7 @@ namespace PUP {
+ #endif
+ 
+ std::atomic<uint32_t> PUPMediaPlayer::m_nextAudioStreamId = 0;
++std::atomic<uint32_t> PUPMediaPlayer::m_vpxFrame = 0; // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 26)
+ 
+ // Modified by Cyber Pinball, 2026-11-28 (patched Cyber Pinball 10): cost of the PuP videos, one "PuP live" line per second in the log while videos play.
+ // Render thread: texture uploads (count, MB, time, longest) and time spent in Render (lock waits included).
+@@ -491,6 +492,10 @@ void PUPMediaPlayer::RenderLastFrame(VPXRenderContext2D* const ctx, const SDL_Re
+ // In the frame of such an upload, the new image is only drawn invisible (VPX uploads a texture when it is drawn) and
+ // the image uploaded at the previous render stays; the new image shows from the next render.
+ // Returns 0 if there is nothing to draw, 1 if the image of the slot was drawn, 2 if the previous image was drawn instead.
++// Modified by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 26): the copy is pending for the whole VPX frame, not only for the draw that
++// uploads. When a table also shows the screen on a flasher (PUPSCREEN<n>), the second draw of the frame (the backglass)
++// was showing the image of 3 slots ago: the video jumped back at each new image. All the draws of the frame now show the
++// image of the previous VPX frame.
+ int PUPMediaPlayer::RenderSlot(VPXRenderContext2D* const ctx, int slot, const SDL_Rect& destRect, float alpha)
+ {
+    const auto drawTexture = [ctx, &destRect](VPXTexture texture, float textureAlpha)
+@@ -500,23 +505,23 @@ int PUPMediaPlayer::RenderSlot(VPXRenderContext2D* const ctx, int slot, const SD
+          static_cast<float>(destRect.x), static_cast<float>(destRect.y), static_cast<float>(destRect.w), static_cast<float>(destRect.h));
+    };
+    FrameInfo& frame = m_frames[slot];
+-   bool uploadedAgain = false;
+    if (!frame.uploaded)
+    {
+-      uploadedAgain = frame.texture != nullptr;
++      frame.copyPending = frame.texture != nullptr;
+       frame.uploaded = true;
+       PupLiveUpload(&frame.texture, frame.frame->width, frame.frame->height, frame.frame->data[0]);
+    }
+    if (frame.texture == nullptr)
+       return 0;
+    VPXTexture previous = nullptr;
+-   if (uploadedAgain)
++   if (frame.copyPending)
+    {
+       previous = m_holdTexture;
+-      if (m_shownTexture != nullptr && m_shownSlot >= 0 && m_shownSlot < static_cast<int>(m_frames.size()) && m_shownSlot != slot && m_frames[m_shownSlot].texture == m_shownTexture)
+-         previous = m_shownTexture;
++      if (m_previousTexture != nullptr && m_previousSlot >= 0 && m_previousSlot < static_cast<int>(m_frames.size()) && m_previousSlot != slot
++         && m_frames[m_previousSlot].texture == m_previousTexture)
++         previous = m_previousTexture;
+    }
+-   // The slot becomes the previous image of the next render, whose GPU copy will be done by then
++   // The slot becomes the previous image of the next VPX frame, whose GPU copy will be done by then
+    m_shownSlot = slot;
+    m_shownTexture = frame.texture;
+    if (previous != nullptr)
+@@ -529,6 +534,22 @@ int PUPMediaPlayer::RenderSlot(VPXRenderContext2D* const ctx, int slot, const SD
+    return 1;
+ }
+ 
++// Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 26): true at the first render of a VPX frame, false when the screen is drawn again
++// in the same frame. The copies of the previous frame are done, and what it showed last becomes the previous image.
++// Without any frame event from VPX (m_vpxFrame stays 0), each render counts as a frame, as before.
++bool PUPMediaPlayer::BeginRender()
++{
++   const uint32_t vpxFrame = m_vpxFrame.load(std::memory_order_relaxed);
++   if (vpxFrame != 0 && vpxFrame == m_renderedVpxFrame)
++      return false;
++   m_renderedVpxFrame = vpxFrame;
++   m_previousSlot = m_shownSlot;
++   m_previousTexture = m_shownTexture;
++   for (auto& frame : m_frames)
++      frame.copyPending = false;
++   return true;
++}
++
+ void PUPMediaPlayer::Render(VPXRenderContext2D* const ctx, const SDL_Rect& destRect, float alpha)
+ {
+    if (!m_running && m_holdTexture == nullptr && !IsPlaying() && (SDL_GetTicks() - m_endTicks) >= 100)
+@@ -537,6 +558,7 @@ void PUPMediaPlayer::Render(VPXRenderContext2D* const ctx, const SDL_Rect& destR
+    PupLiveTick();
+    const PupLiveRenderScope liveScope;
+    std::lock_guard lock(m_mutex);
++   const bool newVpxFrame = BeginRender(); // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 26)
+ 
+    if (!m_running)
+    {
+@@ -575,7 +597,8 @@ void PUPMediaPlayer::Render(VPXRenderContext2D* const ctx, const SDL_Rect& destR
+    double bestDelta = DBL_MAX;
+    for (int i = 0; i < static_cast<int>(m_frames.size()); i++)
+    {
+-      m_frames[i].age++;
++      if (newVpxFrame) // Modified by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 26): a slot ages once per VPX frame, not once per draw
++         m_frames[i].age++;
+       if (const double delta = std::fabs(playPts - m_frames[i].pts); m_frames[i].valid && (delta < bestDelta))
+       {
+          bestDelta = delta;
+diff --git a/plugins/pup/PUPMediaPlayer.h b/plugins/pup/PUPMediaPlayer.h
+index f0b0c024b..78fa1c0fd 100644
+--- a/plugins/pup/PUPMediaPlayer.h
++++ b/plugins/pup/PUPMediaPlayer.h
+@@ -29,6 +29,7 @@ public:
+    void Seek(double position);
+    double GetDuration() const { return m_duration.load(); }
+    void Render(VPXRenderContext2D* const ctx, const SDL_Rect& destRect, float alpha = 1.f);
++   static void OnVpxFrame() { m_vpxFrame.fetch_add(1, std::memory_order_relaxed); } // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 26): VPX starts a new frame
+ 
+    void SetName(const string& name);
+    void SetOnEndCallback(const std::function<void()>& onEndCallback) { std::lock_guard lock(m_mutex); m_onEndCallback = onEndCallback; }
+@@ -98,12 +99,20 @@ private:
+       VPXTexture texture = nullptr;
+       double pts = -1.0;
+       bool uploaded = false;
++      bool copyPending = false; // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 26): uploaded again in the VPX frame being rendered
+       int age = 0;
+    };
+    vector<FrameInfo> m_frames;
+    // Added by Cyber Pinball, 2026-12-07 (patched Cyber Pinball 22): slot and texture drawn at the last render
+    int m_shownSlot = -1;
+    VPXTexture m_shownTexture = nullptr;
++   // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 26): VPX frame of the last render, and slot and texture drawn at the end of
++   // the VPX frame before it. The same screen may be drawn several times per VPX frame (window, and PUPSCREEN<n> flashers).
++   bool BeginRender();
++   static std::atomic<uint32_t> m_vpxFrame;
++   uint32_t m_renderedVpxFrame = 0;
++   int m_previousSlot = -1;
++   VPXTexture m_previousTexture = nullptr;
+    std::atomic<VPXTexture> m_holdTexture = nullptr;
+    std::atomic<uint64_t> m_endTicks = 0;
+    SwsContext* m_swsContext = nullptr;
