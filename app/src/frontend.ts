@@ -4594,7 +4594,8 @@ const localPlayersMenu = player.service('local-players-menu', () => createLocalP
   current: () => player.profile().id,
   available: () => player.enabled && !guest.active,
   groups: () => protectedGroupInventory(),
-  keys: () => navigationKeys({ buttons }),
+  // Les boutons de l'interface (Valider, Retour…), pas les rôles du jeu : sinon seul Start confirme (13/12/2026).
+  keys: () => KEYS,
   perPlayer: (table) => Boolean(SIMULATED_SCORES) || (table.emulator === 'vpx' && tableScores.board(table, 'all').everyGame),
   play: (table) => {
     library.leave();

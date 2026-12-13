@@ -72,7 +72,7 @@ export interface NewsItem {
 /** Les nouveautés, la plus récente d'abord. */
 export const NEWS: readonly NewsItem[] = [
   {
-    // Les scores de l'Arène revus (13/12/2026) ; « Les défis » (0.2.3) sort de la liste pour la garder à 24.
+    // Les scores de l'Arène revus (13/12/2026).
     id: 'scores-arene',
     date: '2026-12-10',
     version: '0.2.7',
@@ -88,8 +88,7 @@ export const NEWS: readonly NewsItem[] = [
     reach: { kind: 'arena' },
   },
   {
-    // Jouer à plusieurs sur la même borne (13/12/2026) : « Les pré-réglages de VPX » (un réglage) sort de la
-    // liste pour la garder à 24.
+    // Jouer à plusieurs sur la même borne (13/12/2026).
     id: 'jouer-a-plusieurs',
     date: '2026-12-10',
     version: '0.2.7',
@@ -495,6 +494,40 @@ export const NEWS: readonly NewsItem[] = [
     },
     get where() { return t('Menu système › Aide et infos › Fiche technique'); },
     reach: { kind: 'system', id: 'tech-sheet' },
+  },
+  {
+    // Pré-réglages de qualité de VPX (22/11/2026). Date à poser au jour de la version finale.
+    id: 'prereglages-vpx',
+    date: '2026-11-22',
+    version: '0.2.3',
+    get title() { return t('Pré-réglages de qualité'); },
+    get detail() { return t('Une belle image sans régler VPX : le mode Auto choisit la qualité qui convient à ta machine.'); },
+    get more() {
+      return [
+        t('Auto part de ta carte graphique et de ton playfield, puis s’ajuste après chaque partie d’après le temps que la carte graphique met à dessiner une image : plus beau s’il reste de la marge, plus léger si elle peine.'),
+        t('Ou choisis toi-même : Performance, Équilibré, Qualité ou Ultra. Un réglage changé à la main dans Réglages de VPX passe en Personnalisé : Cyber Pinball n’y touche plus.'),
+      ];
+    },
+    get where() { return t('Menu système › Ma borne › VPX › Pré-réglages'); },
+    reach: { kind: 'system', id: 'vpx-presets' },
+    beta: true,
+  },
+  {
+    // Défis asynchrones (engagement, vague 2, 22/11/2026) ; « Collections et favoris » (0.1.8) sort de la
+    // liste pour la garder à 24. Date à poser au jour de la version finale.
+    id: 'defis',
+    date: '2026-11-22',
+    version: '0.2.3',
+    get title() { return t('Les défis'); },
+    get detail() { return t('Défie un joueur sur une table : 48 h pour battre ton score, chacun quand il veut.'); },
+    get more() {
+      return [
+        t('Sur la fiche d’une table, « Jouer ensemble… › Défier un joueur… » : un ami ou un joueur classé sur la même version. Ton meilleur score est celui à battre ; essais illimités, et chacun peut encore monter le sien.'),
+        t('À l’échéance, le plus haut score gagne 40 XP, puis « Revanche » d’un geste. Les défis arrivent même si tes bornes ne sont jamais allumées en même temps.'),
+      ];
+    },
+    get where() { return t('Arène › Défis'); },
+    reach: { kind: 'arena' },
   },
 ];
 

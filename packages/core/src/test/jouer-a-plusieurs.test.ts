@@ -19,6 +19,7 @@ import {
   loadLocalGroup,
   loadScoreJournal,
   localOutcome,
+  navigationKeys,
   onlyMine,
   profileDir,
   proposedSeats,
@@ -38,6 +39,11 @@ import { REPO_ROOT } from './i18n-scan';
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { mergeTracked } = require(path.join(REPO_ROOT, 'app', 'dist', 'table-scores.js')) as { mergeTracked(tracked: readonly TrackedGame[], fromRom: readonly PlayedScore[], at: string): PlayedScore[] };
+
+const { createLocalPlayersMenu } = require(path.join(REPO_ROOT, 'app', 'dist', 'local-players-menu.js')) as {
+  createLocalPlayersMenu(host: object): { action(table: object, back: () => void, launch: () => void): { run(): void } | undefined };
+};
+type Built = { actions: { key?: string; run(): void }[]; keys?(input: object): boolean };
 
 const AT = '2026-12-12T20:00:00.000Z';
 const root = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cp-plusieurs-'));
@@ -121,4 +127,38 @@ test('l’XP va au profil du joueur sans changer de profil, et se reprend en ent
   // Redonnée après correction : comptée une seule fois.
   const again = grantToProfile(dir, 'bea', facts([2000]));
   assert.equal(levels(dir, 'bea').xp, again!.xp);
+});
+
+// 13/12/2026 : le choix des joueurs ne confirmait qu'avec Start sur une borne dont Valider est ailleurs.
+test('choix des joueurs : Valider et Retour de l’interface referment la place, Start ne confirme plus', () => {
+  const navigation = { previous: 'ShiftLeft', next: 'ShiftRight', confirm: 'ControlLeft', back: 'ControlRight' };
+  const keys = navigationKeys({ buttons: {}, navigation });
+  const dir = root();
+  fs.writeFileSync(path.join(dir, 'profils.json'), JSON.stringify({ version: 1, profils: profiles }));
+  for (const code of [navigation.confirm, navigation.back]) {
+    let build: (() => Built) | undefined;
+    const menu = createLocalPlayersMenu({
+      players: {}, dataDir: dir, library: { openCustom: (b: () => Built) => (build = b), leave: () => undefined },
+      current: () => 'principal', available: () => true, groups: () => [], keys: () => keys, perPlayer: () => true, play: () => undefined, openScores: () => undefined,
+    });
+    menu.action({ id: 't1', file: 'neon.vpx', title: 'Neon Test' }, () => undefined, () => undefined)!.run();
+    build!().actions.find((a) => a.key === 'add')!.run();
+    const press = (input: string) => build!().keys?.({ type: 'keyDown', code: input, isAutoRepeat: false }) ?? false;
+    assert.equal(press('Digit1'), false, 'Start n’est pas Valider sur cette borne');
+    assert.equal(press(code), true);
+    assert.equal(build!().keys, undefined, 'la place est refermée');
+  }
+});
+
+// La classe du défaut : des boutons du jeu seuls pour piloter un écran ignorent ceux de l'interface.
+test('aucun écran n’est piloté par les seuls boutons du jeu', () => {
+  const src = path.join(REPO_ROOT, 'app', 'src');
+  const bad: string[] = [];
+  for (const file of fs.readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts'))) {
+    const lines = fs.readFileSync(path.join(src, file), 'utf8').split('\n');
+    lines.forEach((line, i) => {
+      if (/navigationKeys\(\{\s*buttons\s*\}\)/.test(line) && !/KEYS\./.test(lines[i + 1] ?? '')) bad.push(`${file}:${i + 1}`);
+    });
+  }
+  assert.deepEqual(bad, [], 'ajouter les touches de l’interface (KEYS) : sinon Valider et Retour réglés sont ignorés');
 });

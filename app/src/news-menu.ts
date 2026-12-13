@@ -41,6 +41,9 @@ import {
 // Types seulement : library.js charge electron, que les tests du cœur n'ont pas.
 import type { Action, Built, ProvidedSystemItem, Row } from './library';
 
+/** Nouveautés par page : au-delà, une page suivante. Aucune n'est retirée de la liste. */
+export const NEWS_PAGE = 24;
+
 /** Le badge des fonctions en essai, comme celui du menu (menuBadgeLabel, library.ts). */
 const beta = () => t('BÊTA');
 /** Le badge d'une fonction annoncée, pas encore ouverte à tous (le Catalogue des créateurs). */
@@ -110,7 +113,20 @@ export function createNewsMenu(host: NewsMenuHost): NewsMenu {
     host.changed?.();
   }
 
-  const listAt = (i: number) => () => host.library.openCustom(buildList, i);
+  /** La page affichée de la liste (0 : les plus récentes). */
+  let listPage = 0;
+  const pages = Math.max(1, Math.ceil(items.length / NEWS_PAGE));
+
+  /** Retour à la liste, sur la page et la ligne de la nouveauté `i`. */
+  const listAt = (i: number) => () => {
+    listPage = Math.floor(i / NEWS_PAGE);
+    host.library.openCustom(buildList, i % NEWS_PAGE);
+  };
+
+  function turnTo(page: number): void {
+    listPage = page;
+    host.library.openCustom(buildList, 0);
+  }
 
   /** Sur chaque ligne de la liste, les réactions des joueurs en bref : « 👍❤️😮 23 », repéré quand j'ai réagi. */
   function listReactions(n: NewsItem): NonNullable<NonNullable<Row['news']>['reactions']> | undefined {
@@ -122,8 +138,10 @@ export function createNewsMenu(host: NewsMenuHost): NewsMenu {
 
   function buildList(): Built {
     const was = screen?.unread ?? new Set<string>();
-    const rows: Row[] = items.map((n, i) => {
-      const first = i === 0 || items[i - 1]!.date !== n.date;
+    const start = listPage * NEWS_PAGE;
+    const shown = items.slice(start, start + NEWS_PAGE);
+    const rows: Row[] = shown.map((n, i) => {
+      const first = i === 0 || shown[i - 1]!.date !== n.date;
       const unread = was.has(n.id);
       const preview = newsPreview(n);
       const reactions = listReactions(n);
@@ -136,7 +154,7 @@ export function createNewsMenu(host: NewsMenuHost): NewsMenu {
           date: newsShortDate(n.date),
           version: n.version,
           first,
-          last: i === items.length - 1,
+          last: i === shown.length - 1,
           ...(preview ? { preview } : {}),
           ...(unread ? { unread: true } : {}),
           badges: [...(unread ? [{ text: t('Nouveau'), kind: 'new' as const }] : []), ...(n.beta ? [{ text: beta(), kind: 'beta' as const }] : []), ...(n.preOpening ? [{ text: preOpening(), kind: 'opening' as const }] : [])],
@@ -145,8 +163,10 @@ export function createNewsMenu(host: NewsMenuHost): NewsMenu {
         },
       };
     });
-    const actions: Action[] = items.map((n, i) => ({ label: n.title, key: `news:${n.id}`, run: () => openPage(i) }));
+    const actions: Action[] = shown.map((n, i) => ({ label: n.title, key: `news:${n.id}`, run: () => openPage(start + i) }));
     const back = () => leave();
+    if (listPage < pages - 1) actions.push({ label: t('Page suivante ›'), icon: 'chevron-right', key: 'news:older', run: () => turnTo(listPage + 1) });
+    if (listPage > 0) actions.push({ label: t('‹ Page précédente'), icon: 'chevron-left', key: 'news:newer', run: () => turnTo(listPage - 1) });
     actions.push({ label: t('Retour'), icon: 'back', run: back });
     return {
       heading: t('Nouveautés'),
@@ -262,7 +282,7 @@ export function createNewsMenu(host: NewsMenuHost): NewsMenu {
     // Ouvrir l'écran, c'est les avoir vues : la pastille part, le repère « Nouveau » reste jusqu'à la sortie.
     if (markNewsSeen(state, unread.map((n) => n.id))) save();
     if (host.reactions) void Promise.resolve(host.reactions.refresh()).then(() => host.changed?.());
-    host.library.openCustom(buildList, 0);
+    turnTo(0);
   }
 
   return {
