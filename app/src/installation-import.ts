@@ -11,12 +11,14 @@ import {
   alreadyInstalled,
   findInstallation,
   formatList,
+  importDiskEstimate,
   indexInstallationMedias,
   knownTableInstallations,
   listInstallationTables,
   sameVolume,
   t,
   tn,
+  type ImportDiskEstimate,
   type InstallationLayout,
   type InstallationTable,
   type TableEntry,
@@ -25,6 +27,7 @@ import { rememberMenuFacts } from './menu-versions';
 import type { Action, Built, Row } from './library';
 import { onGesture } from './gesture-flash';
 import { installationHints } from './installation-hints';
+import { importDiskRows, importDiskSummary } from './import-disque';
 
 export interface InstallationImportHost {
   /** Racine de Cyber Pinball : jamais prise pour une autre installation. */
@@ -56,6 +59,9 @@ interface Listing {
   all: boolean;
   /** Après l'installation, créer (ou compléter) une collection par liste de lecture de Popper dont une table est reprise. */
   collections: boolean;
+  /** Index des médias et tailles déjà mesurées : cocher une table de plus ne relit rien (importdisque.ts). */
+  medias: ReturnType<typeof indexInstallationMedias>;
+  sizes: Map<string, number>;
 }
 
 export function createInstallationImport(host: InstallationImportHost) {
@@ -106,7 +112,7 @@ export function createInstallationImport(host: InstallationImportHost) {
     void host.task(t('Lecture de l’installation…'), () => {
       if (!listing || listing.layout.tables !== layout.tables) {
         const medias = indexInstallationMedias(layout);
-        listing = { layout, tables: listInstallationTables(layout, medias), checked: new Set(), all: false, collections: true };
+        listing = { layout, tables: listInstallationTables(layout, medias), checked: new Set(), all: false, collections: true, medias, sizes: new Map() };
       }
       host.openCustom(() => buildTables(listing!), at);
     });
@@ -157,12 +163,14 @@ export function createInstallationImport(host: InstallationImportHost) {
       });
     }
     const chosen = l.tables.filter((tb) => l.checked.has(tb.vpx));
+    const root = host.root();
+    const disk = chosen.length && root ? importDiskEstimate(l.layout, chosen, root, { medias: l.medias, sizes: l.sizes }) : undefined;
     // Popper : les listes des tables cochées deviennent des collections, sous le même nom, à l'installation.
     const popperNames = (l.layout.popperLists ?? []).map((p) => p.name).filter((name) => chosen.some((tb) => tb.playlists.includes(name)));
     const collect = host.canCollect() && l.collections && popperNames.length > 0;
     actions.push({
       label: chosen.length ? tn(chosen.length, 'Reprendre la table cochée', 'Reprendre les {n} tables cochées') : t('Aucune table cochée'),
-      detail: chosen.length ? t('Avec son dossier, son PuP-Pack, sa ROM, ses couleurs, ses sons, sa musique et ses médias : le plan d’ajout montre tout avant d’installer') : t('Valider sur une table la coche ou la décoche'),
+      detail: chosen.length ? [disk ? importDiskSummary(disk) : undefined, t('Avec son dossier, son PuP-Pack, sa ROM, ses couleurs, ses sons, sa musique et ses médias : le plan d’ajout montre tout avant d’installer')].filter(Boolean).join(' · ') : t('Valider sur une table la coche ou la décoche'),
       icon: 'table-add',
       tone: chosen.length ? 'ok' : undefined,
       run: () => {
@@ -224,7 +232,7 @@ export function createInstallationImport(host: InstallationImportHost) {
       lead: lead(),
       sections: [
         ...noticeSection(),
-        { title: t('Où sont ses parties'), rows: [{ text: placeDetail(l.layout), tone: 'quiet' }, ...otherDiskRows(l.layout)] },
+        { title: t('Où sont ses parties'), rows: [{ text: placeDetail(l.layout), tone: 'quiet' }, ...diskRows(l, chosen, disk)] },
         { title: shown === played && shown !== l.tables ? t('Ses tables jouées (listes de lecture)') : t('Ses tables'), rows: rows.length ? rows : [{ text: t('Aucune table dans {dir}', { dir: l.layout.tables }), tone: 'quiet' }] },
       ],
       actions,
@@ -236,18 +244,19 @@ export function createInstallationImport(host: InstallationImportHost) {
   const lead = () =>
     t('Seules les tables cochées sont reprises, chacune avec tout son dossier quand elle en a un, et ce que l’installation range ailleurs : son PuP-Pack (PUPVideos), sa ROM, sa sauvegarde, ses couleurs et ses sons (VPinMAME), sa musique, son dossier DMD, son fronton et ses médias (Popper, PinballX, PinballY), sous tous les noms que l’installation leur donne. Sur le même disque que Cyber Pinball, les gros fichiers (tables, frontons, vidéos, images, sons, ROM) sont liés sans place en plus, et le reste est copié ; l’installation d’origine ne change pas. Rien n’est installé avant que tu aies validé le plan.');
 
-  /** Installation sur un autre disque que Cyber Pinball : rien ne peut s'y lier, tout sera copié. */
-  function otherDiskRows(layout: InstallationLayout): Row[] {
+  /**
+   * Ce que la reprise fera du disque, avant l'analyse : estimée d'après les tables cochées et leurs parties que
+   * l'index connaît (importdisque.ts). Sans table cochée, seule l'installation sur un autre disque est signalée.
+   */
+  function diskRows(l: Listing, chosen: InstallationTable[], estimate: ImportDiskEstimate | undefined): Row[] {
     const root = host.root();
-    if (!root || sameVolume(layout.tables, root)) return [];
-    const disk = (p: string) => path.parse(path.resolve(p)).root.toUpperCase();
-    return [
-      {
-        text: t('Autre disque que Cyber Pinball ({from}, {to}) : tout sera copié', { from: disk(layout.tables), to: disk(root) }),
-        detail: t('Le plan d’ajout dit la place que prendra la copie. Cyber Pinball installé sur le même disque que l’installation reprendrait ses tables sans rien dupliquer.'),
-        tone: 'warning',
-      },
-    ];
+    if (!root) return [];
+    if (!chosen.length) {
+      if (sameVolume(l.layout.tables, root)) return [];
+      const disk = (p: string) => path.parse(path.resolve(p)).root.toUpperCase();
+      return [{ text: t('Autre disque que Cyber Pinball ({from}, {to}) : les fichiers seront dupliqués', { from: disk(l.layout.tables), to: disk(root) }), detail: t('Coche des tables : la place que prendra la copie est estimée ici, avant l’analyse.'), tone: 'warning' }];
+    }
+    return estimate ? importDiskRows(estimate) : [];
   }
 
   function noticeSection() {
@@ -275,9 +284,10 @@ export function createInstallationImport(host: InstallationImportHost) {
    */
   function openChecked(layout: InstallationLayout, vpx: string[]): void {
     void host.task(t('Lecture de l’installation…'), () => {
-      const tables = listInstallationTables(layout, indexInstallationMedias(layout));
+      const medias = indexInstallationMedias(layout);
+      const tables = listInstallationTables(layout, medias);
       const chosen = tables.filter((tb) => vpx.some((v) => path.resolve(v).toLowerCase() === path.resolve(tb.vpx).toLowerCase()));
-      listing = { layout, tables, checked: new Set(chosen.map((c) => c.vpx)), all: chosen.some((c) => c.active === false), collections: true };
+      listing = { layout, tables, checked: new Set(chosen.map((c) => c.vpx)), all: chosen.some((c) => c.active === false), collections: true, medias, sizes: new Map() };
       host.openCustom(() => buildTables(listing!));
     });
   }

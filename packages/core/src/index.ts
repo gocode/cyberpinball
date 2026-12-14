@@ -52,6 +52,7 @@ export * from './copytree';
 export * from './hardlink';
 export * from './importlinks';
 export * from './boundedread';
+export * from './importdisque';
 export * from './importspace';
 export * from './transfer';
 export * from './ratelimit';

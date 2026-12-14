@@ -91,9 +91,6 @@ export const messages: Record<string, string> = {
   'cocher ou décocher la table': 'tick or untick the table',
   'Seules les tables cochées sont reprises, chacune avec tout son dossier quand elle en a un, et ce que l’installation range ailleurs : son PuP-Pack (PUPVideos), sa ROM, sa sauvegarde, ses couleurs et ses sons (VPinMAME), sa musique, son dossier DMD, son fronton et ses médias (Popper, PinballX, PinballY), sous tous les noms que l’installation leur donne. Sur le même disque que Cyber Pinball, les gros fichiers (tables, frontons, vidéos, images, sons, ROM) sont liés sans place en plus, et le reste est copié ; l’installation d’origine ne change pas. Rien n’est installé avant que tu aies validé le plan.':
     'Only the ticked tables are brought in, each with its whole folder when it has one, and what the installation keeps elsewhere: its PuP-Pack (PUPVideos), its ROM, save, colours and sounds (VPinMAME), its music, its DMD folder, its backglass and its media (Popper, PinballX, PinballY), under every name the installation gives them. On the same drive as Cyber Pinball, the big files (tables, backglasses, videos, images, sounds, ROMs) are linked without using more space, and the rest is copied; the original installation does not change. Nothing is installed before you have approved the plan.',
-  'Autre disque que Cyber Pinball ({from}, {to}) : tout sera copié': 'Not the same drive as Cyber Pinball ({from}, {to}): everything will be copied',
-  'Le plan d’ajout dit la place que prendra la copie. Cyber Pinball installé sur le même disque que l’installation reprendrait ses tables sans rien dupliquer.':
-    'The add plan shows how much space the copy will take. With Cyber Pinball installed on the same drive as the installation, its tables would be brought in without duplicating anything.',
   'VPinMAME : {dir}': 'VPinMAME: {dir}',
   'VPinMAME : absent': 'VPinMAME: missing',
   'ROM : {dirs}': 'ROMs: {dirs}',
