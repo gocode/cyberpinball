@@ -455,17 +455,8 @@ const TRAPS: Trap[] = [
     },
     script: scriptFacts(PUP_SCRIPT),
   },
-  // Pack dans la fenêtre du DMD d'une table à ROM, sans réglage pour elle : le score serait caché.
-  {
-    code: 'pupHidesDmd',
-    arm: (folder) => {
-      healthyPack(folder);
-      fs.rmSync(path.join(folder, `${TABLE}.ini`));
-    },
-    script: scriptFacts(PUP_SCRIPT),
-  },
   // Borne FullDMD, pack sur l'écran 5 (Aerosmith option 6, Elvira) : la ligne Priority.PUP = 0 d'une ancienne
-  // réparation éteint le pack, elle est retirée (pupdmdfront.ts) ; sur ce cas, pupHidesDmd ne se pose plus.
+  // réparation éteint le pack, elle est retirée (pupdmdfront.ts) ; le médecin n'en pose plus, la décision des médias s'en charge (medias-applique.ts).
   {
     code: 'pupDmdFrontUndo',
     arm: (folder) => {
@@ -1071,8 +1062,7 @@ test('corrections des PuP-Packs : appliquées, le constat disparaît', () => {
     const trashDir = `${tablesDir}-corbeille`;
     applyOps(finding.fix.ops, { trashDir });
     const after = diagnose(scanTables(tablesDir)[0]!, ctx()).map((f) => f.code);
-    // Ces packs occupent la fenêtre du DMD d'une table à ROM : pupHidesDmd peut suivre, à part.
-    assert.ok(!after.some((c) => c.startsWith('pup') && c !== 'pupHidesDmd'), `${code} : reste ${after.join(', ')}`);
+    assert.ok(!after.some((c) => c.startsWith('pup')), `${code} : reste ${after.join(', ')}`);
     fs.rmSync(tablesDir, { recursive: true });
     fs.rmSync(trashDir, { recursive: true, force: true });
   }

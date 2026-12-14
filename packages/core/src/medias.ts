@@ -494,8 +494,9 @@ export function mediaNames(table: TableEntry): string[] {
  * dossier>.ext », pour qu'il serve à toutes les versions du jeu rangées dans le
  * dossier (le nom du .vpx pour une table en vrac). Page 2 et suivantes : « … 2.ext ».
  */
-export function mediaFileName(table: TableEntry, type: MediaType, ext: string, page = 1): string {
-  const name = inOwnFolder(table) ? path.basename(table.folder) : vpxName(table);
+export function mediaFileName(table: TableEntry, type: MediaType, ext: string, page = 1, scope: 'all' | 'version' = 'all'): string {
+  // « Cette version seulement » : le nom du .vpx, cherché avant celui du dossier (mediaNames), que les autres versions gardent.
+  const name = inOwnFolder(table) && scope === 'all' ? path.basename(table.folder) : vpxName(table);
   const suffix = page > 1 ? ` ${page}` : '';
   return `(${mediaTypeInfo(type).type}) ${name}${suffix}.${ext.replace(/^\./, '').toLowerCase()}`;
 }

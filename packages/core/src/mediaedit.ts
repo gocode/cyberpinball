@@ -22,10 +22,12 @@ import {
   isAcceptedFormat,
   mediaFileName,
   mediaMemory,
+  mediaNames,
   mediaTypeFromFolder,
   mediaTypeFromVpinfe,
   mediaTypeInfo,
   MEDIA_TYPES,
+  pageOf,
   parseMediaFileName,
   resolveMedia,
   scanTableMedias,
@@ -157,11 +159,39 @@ export function ownMediaPages(table: TableEntry, root: string, type: MediaType, 
  * qui ne sont pas gardés vont à la corbeille : sinon l'un d'eux pourrait passer
  * devant le fichier choisi (une vidéo .mp4 passe avant une image .png).
  */
-export function mediaCompetitors(table: TableEntry, type: MediaType): string[] {
+export function mediaCompetitors(table: TableEntry, type: MediaType, scope: MediaScope = 'all'): string[] {
   const info = mediaTypeInfo(type);
   return scanTableMedias(table)
     .filter((f) => f.type === info.type && f.match !== undefined && f.match !== 'other-name' && (info.pages || f.page === 1))
+    .filter((f) => scope === 'all' || isVersionMedia(table, f.file))
     .map((f) => f.file);
+}
+
+/**
+ * Pour qui un média s'enregistre quand le dossier tient plusieurs versions d'un même jeu : « all », au nom du
+ * dossier, que toutes les versions montrent (le comportement d'avant) ; « version », au nom du .vpx, que VPX
+ * et le front-end cherchent avant celui du dossier (mediaNames) : seule cette version le montre.
+ */
+export type MediaScope = 'all' | 'version';
+
+/** Portée proposée pour un média : « cette version seulement » si elle a déjà un fichier à son nom, sinon tout le dossier. */
+export function defaultMediaScope(table: TableEntry, current: readonly string[]): MediaScope {
+  return canScopeToVersion(table) && current.some((file) => isVersionMedia(table, file)) ? 'version' : 'all';
+}
+
+/**
+ * Cette version peut-elle avoir ses propres médias ? Il faut un dossier à elle et un .vpx qui ne porte pas le
+ * nom du dossier : sinon le nom du .vpx est celui du dossier, et ses médias sont ceux des autres versions.
+ */
+export function canScopeToVersion(table: TableEntry): boolean {
+  return mediaNames(table).length > 1;
+}
+
+/** Le fichier de medias\ est-il au nom du .vpx de cette version (et pas à celui du dossier, commun aux versions) ? */
+export function isVersionMedia(table: TableEntry, file: string): boolean {
+  if (!canScopeToVersion(table)) return false;
+  const parsed = parseMediaFileName(path.basename(file));
+  return parsed !== undefined && pageOf(parsed.stem, mediaNames(table)[0]!) !== undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -189,6 +219,8 @@ export interface MediaDraft {
   halfTurn: Partial<Record<MediaType, boolean>>;
   /** Volume relatif voulu, en pour cent ; absent : inchangé. */
   volume?: number;
+  /** Pour qui s'enregistre chaque type modifié ; absent : « all » (au nom du dossier, toutes les versions). */
+  scope?: Partial<Record<MediaType, MediaScope>>;
 }
 
 export function emptyMediaDraft(): MediaDraft {
@@ -276,9 +308,9 @@ export interface MediaPlanContext {
  * remplace à la corbeille. `current` : pages de ce média aujourd'hui. Les autres médias
  * et les réglages (demi-tour, volume) ne changent pas.
  */
-export function planSingleMedia(table: TableEntry, type: MediaType, entry: MediaPageEntry, current: string[], context: Omit<MediaPlanContext, 'current'>): MediaPlan {
+export function planSingleMedia(table: TableEntry, type: MediaType, entry: MediaPageEntry, current: string[], context: Omit<MediaPlanContext, 'current'>, scope: MediaScope = 'all'): MediaPlan {
   const pages: MediaPageEntry[] = mediaTypeInfo(type).pages ? [...current.map((file) => ({ file })), entry] : [entry];
-  return planMediaChanges(table, { ...emptyMediaDraft(), pages: { [type]: pages } }, { ...context, current: { [type]: current } });
+  return planMediaChanges(table, { ...emptyMediaDraft(), pages: { [type]: pages }, scope: { [type]: scope } }, { ...context, current: { [type]: current } });
 }
 
 const extOf = (file: string) => path.extname(file).slice(1).toLowerCase();
@@ -317,11 +349,13 @@ export function planMediaChanges(table: TableEntry, draft: MediaDraft, context: 
     const now = current(type);
     if (sameEntries(wanted, now.map((file) => ({ file })))) continue;
     const info = mediaTypeInfo(type);
+    const scope: MediaScope = draft.scope?.[type] === 'version' && canScopeToVersion(table) ? 'version' : 'all';
     if (!info.pages && wanted.length > 1) problems.push(t('{label} : une seule image ou vidéo possible.', { label: info.label }));
     const kept = wanted.filter((e): e is { file: string } => 'file' in e).map((e) => e.file);
 
     // 1. Ce qui n'est pas gardé : la page d'aujourd'hui et ses concurrents.
-    const leaving = [...new Map([...now, ...mediaCompetitors(table, type)].map((f) => [f.toLowerCase(), f])).values()];
+    // « Cette version seulement » : les fichiers au nom du dossier servent aux autres versions, ils restent.
+    const leaving = [...new Map([...now.filter((f) => scope === 'all' || isVersionMedia(table, f)), ...mediaCompetitors(table, type, scope)].map((f) => [f.toLowerCase(), f])).values()];
     for (const file of leaving) {
       if (kept.some((k) => samePath(k, file))) continue;
       trash.push({ op: 'trash', path: file });
@@ -329,17 +363,25 @@ export function planMediaChanges(table: TableEntry, draft: MediaDraft, context: 
     }
 
     // 2 et 3. Pages dans l'ordre voulu, sous le nom « (Type) <dossier>[ N].ext ».
-    placed.set(type, []);
+    // Provenance et demi-tour sont ceux du jeu : un média propre à une version n'y touche pas.
+    if (scope === 'all') placed.set(type, []);
     wanted.forEach((entry, i) => {
       const source = entrySource(entry);
       const page = info.pages ? i + 1 : 1;
-      const target = path.join(dir, mediaFileName(table, type, extOf(source), page));
-      placed.get(type)!.push({ entry, target });
+      const target = path.join(dir, mediaFileName(table, type, extOf(source), page, scope));
+      placed.get(type)?.push({ entry, target });
       if (!isAcceptedFormat(type, source)) {
         problems.push(t('{name} : format .{ext} non lu pour {label} ({formats}).', { name: path.basename(source), ext: extOf(source), label: info.label, formats: info.formats.join(', ') }));
         return;
       }
       if ('file' in entry) {
+        // Un fichier commun gardé pour cette version seulement : copié à son nom, l'original reste aux autres.
+        if (scope === 'version' && !isVersionMedia(table, entry.file)) {
+          if (!fs.existsSync(entry.file)) problems.push(t('{name} a disparu de medias\\.', { name: path.basename(entry.file) }));
+          incoming.push({ op: 'copy', from: entry.file, to: target });
+          steps.push({ kind: 'add', type, text: `${path.basename(entry.file)} → ${path.basename(target)}`, detail: info.pages ? t('page {page}, copié pour cette version seulement', { page }) : t('copié pour cette version seulement') });
+          return;
+        }
         if (path.basename(entry.file) === path.basename(target) && samePath(entry.file, target)) return;
         if (!fs.existsSync(entry.file)) problems.push(t('{name} a disparu de medias\\.', { name: path.basename(entry.file) }));
         const tmp = tempName(dir, temp++, entry.file);
@@ -350,13 +392,13 @@ export function planMediaChanges(table: TableEntry, draft: MediaDraft, context: 
           kind: 'rename',
           type,
           text: `${path.basename(entry.file)} → ${path.basename(target)}`,
-          detail: info.pages && was >= 0 && was !== i ? t('la page {from} devient la page {to}', { from: was + 1, to: page }) : t('renommé au nom du dossier'),
+          detail: info.pages && was >= 0 && was !== i ? t('la page {from} devient la page {to}', { from: was + 1, to: page }) : scope === 'version' ? t('renommé au nom de cette version') : t('renommé au nom du dossier'),
         });
         return;
       }
       if (!fs.existsSync(entry.from)) problems.push(t('{name} a disparu ({dir}).', { name: path.basename(entry.from), dir: path.dirname(entry.from) }));
       incoming.push({ op: entry.mode, from: entry.from, to: target });
-      const how = entry.origin
+      const how = scope === 'version' ? t('pour cette version seulement') : entry.origin
         ? t('téléchargé depuis {origin}', { origin: entry.origin.origin })
         : entry.recorded
           ? entry.mode === 'move'

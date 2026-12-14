@@ -5,7 +5,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { ScriptFacts } from './doctor';
-import { dmdScoreModeOf, SCORE_ON_PUP_PRIORITIES } from './dmdpupscore';
+import { dmdScoreModeOf } from './dmdpupscore';
 import { dmdKindOf, dmdScreen } from './dmdscreen';
 import type { Finding } from './doctor';
 import type { FileOp } from './fileops';
@@ -90,26 +90,17 @@ function pupNotRun(facts: ScriptFacts | undefined): boolean {
 }
 
 /**
- * Le .ini de la table retire la fenêtre du DMD au PuP : Priority.PUP = 0, ou -1, la valeur du plugin qui dessine PUP
- * lui-même (dmdpupscore.ts), quand le réglage de la table montre le score seul. Dans ce dernier cas, le 0 que la
- * réparation avait posé est noté dans le .info (dmdFront).
+ * Le joueur a retiré la fenêtre du DMD au PuP-Pack : « Score seul », enregistré dans le .info (dmdScore). Jamais deviné d'après
+ * le .ini de la table (medias-partie.ts, P1) : ses lignes Priority.* sont recalculées à chaque partie.
  */
 function pupLosesDmdWindow(entry: TableEntry): boolean {
-  const ini = findTableIni(entry.file);
-  const priority = ini.exists ? IniDocument.parse(fs.readFileSync(ini.path, 'utf8')).get('ScoreView', 'Priority.PUP')?.trim() : undefined;
-  if (priority === '0') return true;
-  if (priority !== SCORE_ON_PUP_PRIORITIES['Priority.PUP']) return false;
-  const info = readInfo(entry.infoFile);
-  const mode = dmdScoreModeOf(info);
-  if (mode !== 'auto') return mode === 'score';
-  const packs = (info.CyberPinball as { pup?: Record<string, { dmdFront?: string }> } | undefined)?.pup ?? {};
-  return Object.values(packs).some((p) => p?.dmdFront === 'priorityPup');
+  return dmdScoreModeOf(readInfo(entry.infoFile)) === 'score';
 }
 
 /**
  * Un PuP-Pack de la table dessine dans la fenêtre du DMD pendant la partie : le pack tourne
  * (runningPupPacks), il a un écran 5 ou 1 utilisable (pupWindows), et le
- * .ini de la table ne lui retire pas la fenêtre ([ScoreView] Priority.PUP = 0, règle pupHidesDmd).
+ * joueur ne lui retire pas la fenêtre (« Score seul »).
  */
 export function pupInDmdWindow(entry: TableEntry, facts: ScriptFacts | undefined): boolean {
   return pupDrawsDmdUnlessHidden(entry, facts) && !pupLosesDmdWindow(entry);
@@ -144,7 +135,7 @@ function isDir(dir: string): boolean {
 /**
  * Le script de la table déclare l'écran du DMD du PuP-Pack (PuPlayer.Init 5 ou 1) et la table a un pack :
  * le plugin le dessine dans la fenêtre du DMD même si le screens.pup de l'option l'éteint. Mêmes
- * exceptions que pupInDmdWindow : pack non lancé, ou fenêtre retirée au PuP par le .ini.
+ * exceptions que pupInDmdWindow : pack non lancé, ou fenêtre retirée au PuP par le joueur.
  */
 export function pupScriptInDmdWindow(entry: TableEntry, facts: ScriptFacts | undefined): boolean {
   if (!facts || pupNotRun(facts) || !pupScriptDeclaresDmd(playedPup(facts)) || pupLosesDmdWindow(entry)) return false;

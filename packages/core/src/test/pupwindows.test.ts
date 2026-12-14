@@ -143,7 +143,7 @@ test('avant la partie : le pack est allumé et mis sur le fronton, sans rien dem
   fs.rmSync(trashDir, { recursive: true, force: true });
 });
 
-test('pack dans la fenêtre du DMD d’une table qui dessine son DMD : le DMD reste devant, pour cette table', () => {
+test('pack dans la fenêtre du DMD d’une table qui dessine son DMD : le médecin ne touche plus au .ini, la décision des médias s’en charge', () => {
   const tablesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cyberpinball-pupdmd-'));
   const folder = path.join(tablesDir, '2001 - A Space Odyssey (Original 2025)');
   fs.mkdirSync(path.join(folder, 'pupvideos'), { recursive: true });
@@ -159,21 +159,8 @@ test('pack dans la fenêtre du DMD d’une table qui dessine son DMD : le DMD re
   // Borne à vrai DMD 4:1 : sur un FullDMD, un pack posé sur l'écran 5 garde la fenêtre (pupdmdfront.test.ts).
   const ctx = { tablesDir, cabinet: { ...PC, dmdRatio: 4, fullDmd: false }, script: scriptFacts(ultra) };
   assert.equal(scriptFacts(ultra).drawsDmd, true);
-  assert.deepEqual(repairPupForPlay(entry(), ctx, { trashDir }).map((f) => f.code), ['pupHidesDmd']);
-  // Le .ini de la table garde ses réglages et gagne la priorité.
-  assert.equal(fs.readFileSync(path.join(folder, '2001_SpaceOdyssey_v1.0.2.ini'), 'utf8'), '[Player]\r\nScreenPlayerY = -2.27\r\n\r\n[ScoreView]\r\nPriority.PUP = 0\r\n');
   assert.deepEqual(repairPupForPlay(entry(), ctx, { trashDir }), []);
-  // Valeur réglée pour la table dans le menu de VPX : respectée.
-  fs.writeFileSync(path.join(folder, '2001_SpaceOdyssey_v1.0.2.ini'), '[ScoreView]\r\nPriority.PUP = 100\r\n');
-  assert.ok(!diagnose(entry(), ctx).some((f) => f.code === 'pupHidesDmd'));
-  // Score écrit par le pack lui-même (PuP-DMD) : le pack garde la fenêtre du DMD.
-  fs.rmSync(path.join(folder, '2001_SpaceOdyssey_v1.0.2.ini'));
-  const labels = scriptFacts(`${ultra}PuPlayer.LabelNew 5, "Score", "Arial", 10, 0, 0, 0, 0, 0, 0, 0, 1\r\n`);
-  assert.ok(!diagnose(entry(), { ...ctx, script: labels }).some((f) => f.code === 'pupHidesDmd'));
-  // Option qui laisse la fenêtre du DMD : rien à faire.
-  for (const f of ['screens.pup', 'triggers.pup']) fs.copyFileSync(path.join(root, 'PuP-Pack_Options', B2S_USERS, f), path.join(root, f));
-  fs.writeFileSync(path.join(root, 'screens.pup'), `${HEADER}\r\n2,Backglass,Backglass,bg.mp4,1,ForceBack,,\r\n`);
-  assert.ok(!diagnose(entry(), ctx).some((f) => f.code === 'pupHidesDmd'));
+  assert.equal(fs.readFileSync(path.join(folder, '2001_SpaceOdyssey_v1.0.2.ini'), 'utf8'), '[Player]\r\nScreenPlayerY = -2.27\r\n');
   fs.rmSync(tablesDir, { recursive: true });
   fs.rmSync(trashDir, { recursive: true, force: true });
 });

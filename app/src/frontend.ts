@@ -3,7 +3,7 @@ import { prepareClassicPov } from './vpx-launch-compat';
 import { findWheelTable } from './wheel-table';
 import { createParentalMenu } from './parental-menu';
 import { createParentalMedia } from './parental-media';
-import { ParentalControl, b2sCacheDir, romAudioDir } from '@cyberpinball/core';
+import { ParentalControl, b2sCacheDir, collapseVersions, representativeIn, romAudioDir } from '@cyberpinball/core';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { networkInterfaces } from 'node:os';
@@ -576,7 +576,9 @@ import { friendTransport } from './download-sources';
 import { createGameNotices } from './game-notice';
 import { createEndCard } from './carte-fin-partie';
 import { createInGameMenu, prepareDmdPlace, prepareSoundDirect, prepareSpaDmdPlace } from './in-game-menu';
-import { planDmdScore, releaseScorePriorities, type DmdScoreSpot } from './dmd-score';
+import { planDmdScore, type DmdScoreSpot } from './dmd-score';
+import { applyDisplayDecision, describeDisplayPlan, releaseLegacyMedias } from './medias-applique';
+import { decideTableDisplays } from './medias-releve';
 import { prepareScoreDirect } from './score-direct';
 import { logGameComSurrogates } from './com-surrogates';
 import { startCabinetVolume, type CabinetVolume } from './cabinet-volume';
@@ -1698,6 +1700,8 @@ const collections: CollectionsMenu = player.service('collections', () => createC
   // Réseau coupé (essais) : « Avec mes amis en ligne » le dit, grisée.
   ...(socialNetMode(process.env) === 'off' ? {} : { friends: (list: readonly TableEntry[]) => friendsMenu.live.playableWithFriends(list) }),
   guestCollection: () => guest.collection,
+  // Un médaillon par jeu : les versions d'un même jeu d'un même dossier (gameversions.ts) ; scores et favoris restent par version.
+  versions: { collapse: (shown) => collapseVersions(shown, tables), representative: (table, shown) => representativeIn(table, shown, tables) },
   parental: {
     allowed: (id) => parental.collectionAllowed(id),
     // Masquage par profil : un Enfant suit sa liste blanche (tables fermées absentes), les autres le réglage de la borne.
@@ -7310,7 +7314,6 @@ function preparePupPack(table: TableEntry): void {
   if (!loc.root) return;
   const layout = layoutOf(loc.root);
   try {
-    releaseScorePriorities(table, loc.dataDir);
     const done = repairPupForPlay(
       table,
       // Le journal de la partie précédente : un appel refusé par un plugin (fronton B2S) y réclame un correctif du script.
@@ -8182,21 +8185,32 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // Avec un autre VPX, ni position du DMD, ni réglages en partie, ni Vision 3D : ils écrivent les réglages du VPX de Cyber Pinball.
   let dmdScoreEnv: Record<string, string> = {};
   let dmdScoreSpot: DmdScoreSpot | undefined;
+  // Rangement du DMD décidé par les règles des médias (medias-partie.ts) ; absent : l'ancien guet (place masquée du joueur).
+  let dmdPark: boolean | undefined;
   prepareScoreDirect(loc.dataDir, (line) => console.log(line));
   const configuration = otherVpx ? undefined : loadCabinet(loc.dataDir);
   if (configuration) {
     try {
-      // Pack et score ensemble dans la fenêtre du DMD (dmd-score.ts) : ce que le réglage de la table donne, avant la place.
-      const scorePlan = await planDmdScore(table, { cabinet: configuration, dataDir: loc.dataDir, facts: cachedScript(table.file, loc.dataDir)?.spa ? undefined : cachedScript(table.file, loc.dataDir), appDir: path.join(__dirname, '..'), vpxVersion: install.version, converter: () => (converter ??= createConverter()) });
+      const spa = cachedScript(table.file, loc.dataDir)?.spa;
+      // Médias en partie (medias-partie.ts) : une décision par table, que les écrivains d'avant ne recalculent plus. Les marques
+      // d'avant (place masquée par nous, incrustation coupée) sont retirées une fois ; les clés de source de VPX sont posées en dernier.
+      if (loc.root && !spa) for (const line of releaseLegacyMedias(table, { dataDir: loc.dataDir, configuration: configuration.id })) console.log(line);
+      const decision = loc.root && !spa ? await decideTableDisplays(table, { root: loc.root, dataDir: loc.dataDir, cabinet: configuration, facts: cachedScript(table.file, loc.dataDir), appDir: path.join(__dirname, '..'), vpxVersion: install.version, converter: (converter ??= createConverter()) }) : undefined;
+      // Pack et score ensemble dans la fenêtre du DMD (dmd-score.ts) : ce que la décision donne, avant la place.
+      const scorePlan = decision ? await planDmdScore(table, { cabinet: configuration, dataDir: loc.dataDir, facts: cachedScript(table.file, loc.dataDir), appDir: path.join(__dirname, '..'), vpxVersion: install.version, converter: () => (converter ??= createConverter()) }, decision) : undefined;
       if (scorePlan) console.log(scorePlan.log);
       dmdScoreEnv = scorePlan?.env ?? {};
       dmdScoreSpot = scorePlan?.spot;
-      const spa = cachedScript(table.file, loc.dataDir)?.spa;
       const context = { cabinet: configuration, displays: observedDisplays(), dataDir: loc.dataDir, format: profile.displayIdFormat };
       const placed = prepareDmdPlace(table, context, scorePlan);
       if (placed) console.log(placed);
       // Tables Stern Spike : la fenêtre DMD de VPinSPA est à elle, placée par le registre de sa ROM.
       if (spa) console.log(prepareSpaDmdPlace(table, spa, context));
+      if (decision) {
+        const applied = applyDisplayDecision(table, decision, activeVpxIni(loc));
+        dmdPark = applied.settings.parkDmd;
+        console.log(`Médias (${table.id}) : ${describeDisplayPlan(decision.plan)}${applied.changed ? '' : ' (déjà en place)'}.`); // i18n-ignore : journal
+      }
     } catch (error) {
       console.log(`Position du DMD (${table.id}) : préparation impossible (${(error as Error).message}).`); // i18n-ignore : journal
     }
@@ -8646,7 +8660,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   };
   // DMD masqué pour cette table : sa fenêtre rangée hors des écrans avant même de paraître (in-game-menu.ts).
   // Table VPinSPA : un seul DMD, celui du contrôleur ; ScoreView et DMD virtuel de dmdext rangés.
-  if (configuration && simulated === undefined) inGameMenu.watchHiddenDmd({ pid: game.pid, table, cabinet: configuration, displays: observedDisplays(), dataDir: loc.dataDir, ...(cachedScript(table.file, loc.dataDir)?.spa && { spa: true }), ...((dmdScoreSpot ? dmdScoreSpot.shown !== 'score' : pupInDmdWindow(table, pupFacts(cachedScript(table.file, loc.dataDir)))) && { pupInDmdWindow: true }) });
+  if (configuration && simulated === undefined) inGameMenu.watchHiddenDmd({ pid: game.pid, table, cabinet: configuration, displays: observedDisplays(), dataDir: loc.dataDir, ...(cachedScript(table.file, loc.dataDir)?.spa && { spa: true }), ...(dmdPark !== undefined && { park: dmdPark }), ...((dmdScoreSpot ? dmdScoreSpot.shown !== 'score' : pupInDmdWindow(table, pupFacts(cachedScript(table.file, loc.dataDir)))) && { pupInDmdWindow: true }) });
   // Table UnSpike : la machine n'écrit aucun score de partie ; il est lu sur l'image du jeu Stern (unspike-dmd-score.ts).
   if (!soloWatch && sternGame && simulated === undefined && !playedVr && !displayMode && process.platform === 'win32') soloWatch = watchSpikeDmdScore({ dataDir: loc.dataDir, table: table.id, log: (line) => console.log(line) });
   // VPX en priorité au-dessus de la normale : la cadence tient sur une machine chargée (fluidite-partie.ts).

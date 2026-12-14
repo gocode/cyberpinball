@@ -330,6 +330,7 @@ import { importSpaceSection, importSpaceShort } from './import-space-menu';
 import { createDofMenu } from './dof-menu';
 import { loadEventSettings, saveEventSettings } from './dof-evenements-jeu';
 import { planJob, type InstallPlanRequest, type InstallPlanResult } from './install-plan';
+import { createGameVersionsMenu } from './game-versions-menu';
 import { buildVpxChoice, createOtherVpxMenu, createPlanVpx, otherVpxLimitsText, playedWithText, vpxChoiceCursor } from './autres-vpx-menu';
 import { createHardwareDmdMenu } from './hardware-dmd-menu';
 import { applyMenuDmdServer, dmdServerForVpx, dmdServerProblem, dmdServerReady, onDmdServerState } from './dmd-server';
@@ -3216,6 +3217,8 @@ export function createLibrary(host: LibraryHost) {
         const together = host.playTogether?.(table, () => openSheet(table), () => launch());
         return together ? [notFx(together as SheetAction, t('Jouer à plusieurs : tables VPX seulement'))] : [];
       })(),
+      // Plusieurs versions du même jeu dans un dossier : un seul médaillon sur la roue, la version se choisit ici (game-versions-menu.ts).
+      ...(guest ? [] : gameVersionsMenu.action(table)),
       // Table gérée par UnSpike : la copie qui fait tourner le programme de la machine avec UnSpike (unspike-menu.ts).
       ...((): SheetAction[] => {
         const target = guest || table.emulator !== 'vpx' ? undefined : spikeOriginal(kept('script', () => cachedScript(table.file, host.dataDir))?.spikeMaps);
@@ -3281,6 +3284,20 @@ export function createLibrary(host: LibraryHost) {
     const detail = chosen ? t('{limits} (Valider : choisir)', { limits: otherVpxLimitsText() }) : t('Avec toutes les fonctions de Cyber Pinball (Valider : choisir)');
     return [{ label: playedWithText(chosen, host.vpxVersion?.()), detail, icon: 'layers', door: 'sheet.vpx', run: () => openTableVpx(table) }];
   }
+
+  const gameVersionsMenu = createGameVersionsMenu({
+    tables: () => host.tables(),
+    play: (other) => {
+      screen = undefined;
+      sheetReturn = undefined;
+      sheetManage = undefined;
+      host.play(other);
+    },
+    reload: (file) => reloadTables(file),
+    openSheet: (table) => openSheet(table),
+    openCustom: (build, at) => openCustom(build, at),
+    find: (file) => find(file),
+  });
 
   function openTableVpx(table: TableEntry): void {
     const others = otherVpxMenu.list();

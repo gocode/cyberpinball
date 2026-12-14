@@ -358,6 +358,8 @@ export interface CollectionsHost {
   /** Collection imposée par le mode invité. */
   guestCollection(): string | undefined;
   parental?: { allowed(id: string): boolean; hidden(): boolean; tableVisible(table: TableEntry): boolean; mayEdit(id: string): boolean; restoredMembers(id: string): TableEntry[] | undefined; request(id: string, next: () => void): void; changed(id: string): void };
+  /** Un médaillon par jeu : les versions d'un même jeu qui partagent un dossier ne forment qu'une entrée de la roue. */
+  versions?: { collapse(shown: readonly TableEntry[]): TableEntry[]; representative(table: TableEntry, shown: readonly TableEntry[]): TableEntry | undefined };
   /** Rang de la table de départ dans une collection (« Table au démarrage »). */
   startIndex(tables: readonly TableEntry[]): number;
   redraw(): void;
@@ -465,11 +467,22 @@ export function createCollectionsMenu(host: CollectionsHost): CollectionsMenu {
   function protectedEntry(id: string): boolean { return host.parental?.allowed(id) === false; }
 
   function project(c: Collection<TableEntry>): Collection<TableEntry> {
+    return oneMedallion(parentalProject(c));
+  }
+
+  function parentalProject(c: Collection<TableEntry>): Collection<TableEntry> {
     if (protectedEntry(c.id)) return { ...c, tables: [], icon: 'lock', reason: t('Collection verrouillée') };
     if (!host.parental) return c;
     const members = host.parental.restoredMembers(c.id) ?? c.tables;
     const tables = members.filter(host.parental.tableVisible);
     return members === c.tables && tables.length === c.tables.length ? c : { ...c, tables };
+  }
+
+  /** Un médaillon par jeu : seule la version retenue de chaque jeu reste sur l'étagère. */
+  function oneMedallion(c: Collection<TableEntry>): Collection<TableEntry> {
+    if (!host.versions || c.tables.length < 2) return c;
+    const tables = host.versions.collapse(c.tables);
+    return tables.length === c.tables.length ? c : { ...c, tables };
   }
 
   function list(): Collection<TableEntry>[] {
@@ -495,7 +508,12 @@ export function createCollectionsMenu(host: CollectionsHost): CollectionsMenu {
 
   function shelf(adjust = true): { tables: TableEntry[]; index: number } {
     const c = current();
-    const selected = host.selected();
+    let selected = host.selected();
+    // Une version masquée par la roue (un seul médaillon par jeu) : la roue montre le médaillon du jeu.
+    if (selected && !c.tables.includes(selected)) {
+      const stand = host.versions?.representative(selected, c.tables);
+      if (stand) { selected = stand; if (adjust) host.select(stand); }
+    }
     let index = selected ? c.tables.indexOf(selected) : -1;
     if (index < 0 && c.tables.length && !adjust) index = Math.min(memory.indexIn(c.id, c.tables), c.tables.length - 1);
     else if (index < 0 && c.tables.length) {

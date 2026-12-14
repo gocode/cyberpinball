@@ -126,8 +126,8 @@ test('garanties : sans pack, autre écran, pack désactivé, PuP retiré par le 
   assert.equal(run({ script: script(2) }).reason, 'habillé');
   // Pack désactivé voulu par le script (usePUP = False) : il ne compte pas.
   assert.equal(run({ script: 'Dim usePUP\r\nusePUP = False\r\nIf usePUP Then\r\nSet P = CreateObject("PinUpPlayer.PinDisplay")\r\nP.Init 5, "pack"\r\nEnd If\r\n' }).reason, 'habillé');
-  // Le .ini de la table retire sa fenêtre au PuP : le DMD de VPX garde la place.
-  assert.equal(run({ script: script(5), ini: '[ScoreView]\r\nPriority.PUP = 0\r\n' }).reason, 'habillé');
+  // Le .ini n'est plus lu pour savoir qui tient la fenêtre : une ligne Priority.PUP = 0 est recalculée à chaque partie (medias-applique.ts).
+  assert.equal(run({ script: script(5), ini: '[ScoreView]\r\nPriority.PUP = 0\r\n' }).reason, 'pupScript');
   // Script inconnu : on ne suppose rien.
   assert.equal(run({ script: script(5) }, { facts: undefined }).reason, 'habillé');
   // Place réglée en partie par le joueur : gardée, jamais rendue ni écrasée.

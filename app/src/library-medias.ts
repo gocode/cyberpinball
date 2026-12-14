@@ -39,6 +39,11 @@ import {
   MANAGED_MEDIA_TYPES,
   MediaDimensionCache,
   mediaFileName,
+  canScopeToVersion,
+  defaultMediaScope,
+  isVersionMedia,
+  otherVersionsOf,
+  type MediaScope,
   mediaFallbackName,
   mediaKind,
   mediaMemory,
@@ -566,6 +571,17 @@ export function createMedias(ctx: MediasContext) {
 
   // ---------- Vue d'ensemble ----------
 
+  /** Portée du média pour cette version : choisie dans le brouillon, sinon d'après ce que la version a déjà. */
+  function scopeOf(s: Session, table: TableEntry, type: MediaType): MediaScope {
+    if (!canScopeToVersion(table)) return 'all';
+    return s.draft.scope?.[type] ?? defaultMediaScope(table, current(s, table, type));
+  }
+
+  /** Les autres versions du même jeu (même dossier) : celles qui partagent les médias au nom du dossier. */
+  function sameGameVersions(table: TableEntry): TableEntry[] {
+    return otherVersionsOf(table, host.tables());
+  }
+
   function cardFor(s: Session, table: TableEntry, type: MediaType, action: number): MediaCard {
     const info = mediaTypeInfo(type);
     const place = mediaPlacement(type, cabinet());
@@ -582,7 +598,7 @@ export function createMedias(ctx: MediasContext) {
         ? t('Mis à la corbeille à l’enregistrement ; ensuite : {after}.', { after: afterRemoval(s, table, type) })
         : info.pages
           ? tn(wanted.length, '{n} page à l’enregistrement, numérotées dans l’ordre choisi.', '{n} pages à l’enregistrement, numérotées dans l’ordre choisi.')
-          : t('Rangé sous « {name} » à l’enregistrement.', { name: mediaFileName(table, type, path.extname(first!).slice(1)) });
+          : t('Rangé sous « {name} » à l’enregistrement.', { name: mediaFileName(table, type, path.extname(first!).slice(1), 1, scopeOf(s, table, type)) });
       card.pending = [what, halfTurnPending(s, table, type)].filter(Boolean).join(' ');
       return card;
     }
@@ -593,6 +609,8 @@ export function createMedias(ctx: MediasContext) {
     const pages = info.pages && r.files.length > 1 ? ` · ${tn(r.files.length, '{n} page', '{n} pages')}` : '';
     card.facts = r.file ? `${state.detail} · ${factsOf(s, r.file)}${pages}` : state.detail;
     if (r.skipped.length) card.pending = t('Ignoré : {files} (format que le front-end ne lit pas).', { files: r.skipped.map((f) => path.basename(f)).join(', ') });
+    const sharing = sharingOf(table, r.file);
+    if (sharing) card.facts += ` · ${sharing}`;
     if (mediaOriginOf(table, type, r.file)) card.facts += ` · ${t('de {origin}', { origin: mediaOriginOf(table, type, r.file)!.origin })}`;
     if (halfTurnOf(s, table, type)) card.facts += ` · ${t('demi-tour')}`;
     const turn = halfTurnPending(s, table, type);
@@ -601,6 +619,13 @@ export function createMedias(ctx: MediasContext) {
       card.pending = turn;
     }
     return card;
+  }
+
+  /** « commun aux autres versions » ou « propre à cette version », quand le dossier réunit plusieurs versions du jeu. */
+  function sharingOf(table: TableEntry, file: string | undefined): string | undefined {
+    if (!file || !sameGameVersions(table).length) return undefined;
+    if (!path.resolve(file).toLowerCase().startsWith(path.resolve(tableMediaDir(table)).toLowerCase())) return undefined;
+    return canScopeToVersion(table) && isVersionMedia(table, file) ? t('propre à cette version') : t('commun aux autres versions');
   }
 
   /** Fichiers de medias\ que ce jeu n'utilise pas, et pourquoi. */
@@ -737,7 +762,7 @@ export function createMedias(ctx: MediasContext) {
     else pages.splice(0, pages.length, entry);
     setPages(s, table, type, pages);
     const page = info.pages ? (target.kind === 'replace' ? target.index + 1 : pages.length) : 1;
-    const name = mediaFileName(table, type, path.extname(entrySource(entry)).slice(1), page);
+    const name = mediaFileName(table, type, path.extname(entrySource(entry)).slice(1), page, scopeOf(s, table, type));
     return info.pages
       ? t('« {file} » sera la page {page} : {label}, rangé sous « {name} » à l’enregistrement.', { file: entryName(entry), page, label: info.label, name })
       : t('« {file} » sera le média {label}, rangé sous « {name} » à l’enregistrement.', { file: entryName(entry), label: info.label, name });
@@ -831,7 +856,7 @@ export function createMedias(ctx: MediasContext) {
       const turn = halfTurnPending(s, table, type);
       const what = changed
         ? file
-          ? t('Rangé sous « {name} » ; l’ancien fichier va à la corbeille.', { name: mediaFileName(table, type, path.extname(file).slice(1)) })
+          ? t('Rangé sous « {name} » ; l’ancien fichier va à la corbeille.', { name: mediaFileName(table, type, path.extname(file).slice(1), 1, scopeOf(s, table, type)) })
           : t('Mis à la corbeille à l’enregistrement.')
         : undefined;
       cards.push({
@@ -861,6 +886,18 @@ export function createMedias(ctx: MediasContext) {
         { label: file ? t('Remplacer : choisir un fichier…') : t('Choisir un fichier…'), detail: t('Téléchargements de Cyber Pinball, clé USB, ce PC ; ou glisse-le ici'), run: () => void pickOnPc(s, type, { kind: 'set' }) },
       );
       if (file) actions.push({ label: t('Mettre à la corbeille'), detail: t('Ensuite : {after}', { after: afterRemoval(s, table, type) }), tone: 'error', run: () => remove(s, table, type) });
+    }
+    if (canScopeToVersion(table) && sameGameVersions(table).length) {
+      const mine = scopeOf(s, table, type) === 'version';
+      actions.push({
+        label: mine ? t('Pour : cette version seulement') : t('Pour : toutes les versions'),
+        detail: mine ? t('Rangé au nom de ce fichier de table ; les autres versions gardent le leur. Valider pour : toutes les versions') : t('Rangé au nom du dossier, commun aux versions. Valider pour : cette version seulement'),
+        run: () => {
+          s.draft.scope = { ...s.draft.scope, [type]: mine ? 'all' : 'version' };
+          s.notice = undefined;
+          ctx.changed();
+        },
+      });
     }
     if (info.orientable) {
       const on = halfTurnOf(s, table, type);
@@ -1185,7 +1222,8 @@ export function createMedias(ctx: MediasContext) {
     const now = current(s, table, type);
     const source = entrySource(entry);
     if (!info.pages && now[0] && sameFileContent(source, now[0])) return { text: t('« {file} » est identique au média {label} actuel : rien n’a été écrit.', { file: path.basename(source), label: info.label }), tone: 'info' };
-    const plan = planSingleMedia(table, type, entry, now, { infoFile: infoFileFor(table, ctx.tablesDir()) });
+    const scope = scopeOf(s, table, type);
+    const plan = planSingleMedia(table, type, entry, now, { infoFile: infoFileFor(table, ctx.tablesDir()) }, scope);
     if (plan.problems.length) return { text: t('Rien n’a été écrit : {problems}', { problems: plan.problems.join(' ') }), tone: 'error' };
     const trashDir = trashDirFor(ctx.layout()!.trash, `Médias ${path.basename(table.folder)}`); // i18n-ignore : nom de dossier de la corbeille
     try {
@@ -1196,7 +1234,7 @@ export function createMedias(ctx: MediasContext) {
     }
     delete s.draft.pages[type];
     host.reload(table.file);
-    const name = mediaFileName(table, type, path.extname(source).slice(1), info.pages ? now.length + 1 : 1);
+    const name = mediaFileName(table, type, path.extname(source).slice(1), info.pages ? now.length + 1 : 1, scope);
     return {
       text: [t('Enregistré : « {name} » est maintenant le média {label}, le front-end le montre.', { name, label: info.label }), plan.steps.some((st) => st.kind === 'trash') ? t('Ancien fichier dans la corbeille : {dir}.', { dir: path.relative(root(), trashDir) }) : '']
         .filter(Boolean)
@@ -1259,7 +1297,9 @@ export function createMedias(ctx: MediasContext) {
     sections.push({ title: t('Dans {dir}', { dir: path.relative(ctx.tablesDir(), tableMediaDir(table)) || 'medias' }), rows: rows.length ? rows : [{ text: t('Rien à écrire'), tone: 'quiet' }] });
     const notes: string[] = [];
     const others = otherVersions(table);
-    if (others.length && plan.steps.some((st) => st.kind === 'add' || st.kind === 'rename')) {
+    const forVersion = MANAGED_MEDIA_TYPES.filter((type) => s.draft.pages[type] && scopeOf(s, table, type) === 'version');
+    if (forVersion.length) notes.push(t('Les médias « cette version seulement » ne changent pas les autres versions : leurs fichiers au nom du dossier restent en place.'));
+    if (others.length && plan.steps.some((st) => st.kind === 'add' || st.kind === 'rename') && forVersion.length < MANAGED_MEDIA_TYPES.filter((type) => s.draft.pages[type]).length) {
       notes.push(
         tn(
           others.length,
