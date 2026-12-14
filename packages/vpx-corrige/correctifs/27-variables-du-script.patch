@@ -1,0 +1,473 @@
+diff --git a/src/core/ScriptVarsWatch.h b/src/core/ScriptVarsWatch.h
+new file mode 100644
+index 0000000..87452c5
+--- /dev/null
++++ b/src/core/ScriptVarsWatch.h
+@@ -0,0 +1,406 @@
++// license:GPLv3+
++
++// Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 27)
++//
++// Reads global variables of the table script during play and writes their values to a JSON file,
++// so that a front-end can follow the score of tables that have no ROM (original tables, scripted remakes).
++//
++// Requested by two environment variables, nothing happens without them:
++//  - CYBERPINBALL_SCRIPT_VARS: text file (UTF-8), one expression per line: "Name" or "Name.Property"
++//    ("Player.Score" reads Score of each object when Player is an array of objects).
++//  - CYBERPINBALL_SCRIPT_VARS_OUT: JSON file rewritten (temporary file then rename) each time a value changes:
++//    {"t":<game time in ms>,"v":{"Score":[0,1200,0,0,0],"CurrentPlayer":1,"Missing":null}}
++//
++// Values are read on the script thread (VBScript is an apartment threaded COM object), at most every 250 ms of game time,
++// through the script dispatch (GetIDsOfNames then Invoke with DISPATCH_PROPERTYGET). A Sub or a Function answers
++// DISP_E_MEMBERNOTFOUND to a property get without running, so asking for a name the script does not declare is harmless.
++// File writes happen on a separate thread, so a slow disk never stalls the game.
++
++#pragma once
++
++#ifndef __STANDALONE__
++
++#include <chrono>
++#include <cmath>
++#include <condition_variable>
++#include <cstdio>
++#include <fstream>
++#include <mutex>
++#include <sstream>
++#include <thread>
++
++class ScriptVarsWatch final
++{
++public:
++   // Returns nullptr when the front-end did not ask for anything.
++   static ScriptVarsWatch* CreateFromEnvironment()
++   {
++      const wchar_t* const request = _wgetenv(L"CYBERPINBALL_SCRIPT_VARS");
++      const wchar_t* const output = _wgetenv(L"CYBERPINBALL_SCRIPT_VARS_OUT");
++      if (request == nullptr || output == nullptr || request[0] == 0 || output[0] == 0)
++         return nullptr;
++      std::ifstream in(request, std::ios::binary);
++      if (!in)
++      {
++         PLOGE << "Script variables: request file can not be read";
++         return nullptr;
++      }
++      ScriptVarsWatch* const watch = new ScriptVarsWatch(output);
++      std::string line;
++      while (std::getline(in, line) && watch->m_entries.size() < 64)
++      {
++         // Trim, skip empty lines and comments, keep only plain identifiers (letters, digits, '_' and one optional '.')
++         while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t'))
++            line.pop_back();
++         size_t start = 0;
++         while (start < line.size() && (line[start] == ' ' || line[start] == '\t' || line[start] == '\xEF' || line[start] == '\xBB' || line[start] == '\xBF'))
++            start++;
++         line = line.substr(start);
++         if (line.empty() || line[0] == '#' || line.size() > 64)
++            continue;
++         bool valid = true;
++         int dots = 0;
++         for (const char c : line)
++         {
++            if (c == '.')
++               dots++;
++            else if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'))
++               valid = false;
++         }
++         if (!valid || dots > 1 || line[0] == '.' || line.back() == '.')
++            continue;
++         Entry entry;
++         entry.key = line;
++         const size_t dot = line.find('.');
++         const std::string name = dot == std::string::npos ? line : line.substr(0, dot);
++         entry.name.assign(name.begin(), name.end());
++         if (dot != std::string::npos)
++         {
++            const std::string prop = line.substr(dot + 1);
++            entry.prop.assign(prop.begin(), prop.end());
++         }
++         watch->m_entries.push_back(entry);
++      }
++      if (watch->m_entries.empty())
++      {
++         PLOGE << "Script variables: request file has no valid name";
++         delete watch;
++         return nullptr;
++      }
++      PLOGI << "Script variables: watching " << watch->m_entries.size() << " names";
++      return watch;
++   }
++
++   ~ScriptVarsWatch()
++   {
++      {
++         std::lock_guard<std::mutex> lock(m_mutex);
++         m_stop = true;
++      }
++      m_wake.notify_all();
++      if (m_writer.joinable())
++         m_writer.join();
++   }
++
++   // Cheap test done every physics tick before asking for the script dispatch.
++   bool Due(const uint32_t timeMs) const { return !m_sampled || timeMs - m_lastPollMs >= 250; }
++
++   // Reads every requested name and queues a file write when something changed. force: write even without change (end of game).
++   void Poll(IDispatch* const script, const uint32_t timeMs, const bool force = false)
++   {
++      if (script == nullptr)
++         return;
++      // The script engine may only be called from the thread that runs it
++      const DWORD thread = GetCurrentThreadId();
++      if (m_thread == 0)
++         m_thread = thread;
++      else if (m_thread != thread)
++         return;
++      m_lastPollMs = timeMs;
++
++      std::string values;
++      values.reserve(256);
++      int found = 0;
++      for (Entry& entry : m_entries)
++      {
++         if (!values.empty())
++            values += ',';
++         AppendString(values, entry.key);
++         values += ':';
++         if (!entry.dead && Read(script, entry, values))
++            found++;
++         else
++            values += "null";
++      }
++
++      const bool first = !m_sampled;
++      m_sampled = true;
++      if (first || found != m_lastFound)
++      {
++         PLOGI << "Script variables: " << found << " of " << m_entries.size() << " names readable";
++         m_lastFound = found;
++      }
++      if (!force && !first && values == m_lastValues)
++         return;
++      m_lastValues = values;
++
++      std::string json = "{\"t\":";
++      json += std::to_string(timeMs);
++      json += ",\"v\":{";
++      json += values;
++      json += "}}";
++      {
++         std::lock_guard<std::mutex> lock(m_mutex);
++         m_pending = json;
++         m_hasPending = true;
++      }
++      m_wake.notify_one();
++   }
++
++private:
++   struct Entry
++   {
++      std::string key;
++      std::wstring name, prop;
++      DISPID id = DISPID_UNKNOWN;
++      bool dead = false; // the script answered with an error other than "unknown name": never asked again
++   };
++
++   explicit ScriptVarsWatch(const wchar_t* const output)
++      : m_output(output)
++   {
++      m_writer = std::thread([this]() { WriterLoop(); });
++   }
++
++   // Appends the JSON value of the entry; false when it can not be read now (the caller then writes null).
++   bool Read(IDispatch* const script, Entry& entry, std::string& out)
++   {
++      if (entry.id == DISPID_UNKNOWN)
++      {
++         // Undeclared variables only exist once assigned: unknown names are asked again at each poll
++         LPOLESTR name = const_cast<LPOLESTR>(entry.name.c_str());
++         if (FAILED(script->GetIDsOfNames(IID_NULL, &name, 1, LOCALE_USER_DEFAULT, &entry.id)))
++         {
++            entry.id = DISPID_UNKNOWN;
++            return false;
++         }
++      }
++      VARIANT value;
++      VariantInit(&value);
++      if (!Get(script, entry.id, value))
++      {
++         entry.dead = true;
++         return false;
++      }
++      if (entry.prop.empty())
++         AppendValue(out, value, nullptr);
++      else
++         AppendValue(out, value, entry.prop.c_str());
++      VariantClear(&value);
++      return true;
++   }
++
++   static bool Get(IDispatch* const object, const DISPID id, VARIANT& result)
++   {
++      DISPPARAMS noArgs = { nullptr, nullptr, 0, 0 };
++      EXCEPINFO exception;
++      memset(&exception, 0, sizeof(exception));
++      UINT argError = 0;
++      const HRESULT hr = object->Invoke(id, IID_NULL, LOCALE_USER_DEFAULT, DISPATCH_PROPERTYGET, &noArgs, &result, &exception, &argError);
++      SysFreeString(exception.bstrSource);
++      SysFreeString(exception.bstrDescription);
++      SysFreeString(exception.bstrHelpFile);
++      return SUCCEEDED(hr);
++   }
++
++   // Property of an object (Player(i).Score): null when the value is not an object or has no such property.
++   static void AppendProperty(std::string& out, const VARIANT& value, const wchar_t* const prop)
++   {
++      if (value.vt != VT_DISPATCH || value.pdispVal == nullptr)
++      {
++         out += "null";
++         return;
++      }
++      LPOLESTR name = const_cast<LPOLESTR>(prop);
++      DISPID id;
++      VARIANT result;
++      VariantInit(&result);
++      if (SUCCEEDED(value.pdispVal->GetIDsOfNames(IID_NULL, &name, 1, LOCALE_USER_DEFAULT, &id)) && Get(value.pdispVal, id, result))
++         AppendValue(out, result, nullptr);
++      else
++         out += "null";
++      VariantClear(&result);
++   }
++
++   static void AppendValue(std::string& out, const VARIANT& source, const wchar_t* const prop, const int depth = 0)
++   {
++      VARIANT value;
++      VariantInit(&value);
++      if (FAILED(VariantCopyInd(&value, &source)))
++      {
++         out += "null";
++         return;
++      }
++      if (value.vt & VT_ARRAY)
++         AppendArray(out, value, prop, depth);
++      else if (prop != nullptr)
++         AppendProperty(out, value, prop);
++      else
++         AppendScalar(out, value);
++      VariantClear(&value);
++   }
++
++   // Arrays are flattened (Dim Score(4) gives 5 values), 64 values at most.
++   static void AppendArray(std::string& out, const VARIANT& value, const wchar_t* const prop, const int depth)
++   {
++      SAFEARRAY* const array = (value.vt & VT_BYREF) ? *value.pparray : value.parray;
++      VARTYPE type = VT_EMPTY;
++      if (array == nullptr || depth > 0 || FAILED(SafeArrayGetVartype(array, &type)) || type != VT_VARIANT)
++      {
++         out += "null";
++         return;
++      }
++      const UINT dims = SafeArrayGetDim(array);
++      ULONG count = dims > 0 ? 1 : 0;
++      for (UINT d = 1; d <= dims; d++)
++      {
++         LONG lower = 0, upper = -1;
++         SafeArrayGetLBound(array, d, &lower);
++         SafeArrayGetUBound(array, d, &upper);
++         count *= upper >= lower ? static_cast<ULONG>(upper - lower + 1) : 0;
++      }
++      if (count > 64)
++         count = 64;
++      out += '[';
++      VARIANT* data = nullptr;
++      if (count > 0 && SUCCEEDED(SafeArrayAccessData(array, reinterpret_cast<void**>(&data))))
++      {
++         for (ULONG i = 0; i < count; i++)
++         {
++            if (i > 0)
++               out += ',';
++            AppendValue(out, data[i], prop, depth + 1);
++         }
++         SafeArrayUnaccessData(array);
++      }
++      out += ']';
++   }
++
++   static void AppendScalar(std::string& out, VARIANT& value)
++   {
++      switch (value.vt)
++      {
++      case VT_EMPTY:
++      case VT_NULL:
++      case VT_DISPATCH:
++      case VT_UNKNOWN:
++      case VT_ERROR:
++         out += "null";
++         return;
++      case VT_BOOL:
++         out += value.boolVal != VARIANT_FALSE ? "true" : "false";
++         return;
++      case VT_BSTR:
++      {
++         const UINT length = value.bstrVal ? SysStringLen(value.bstrVal) : 0;
++         std::string text;
++         for (UINT i = 0; i < length && i < 256; i++)
++         {
++            const wchar_t c = value.bstrVal[i];
++            text += c < 128 ? static_cast<char>(c) : '?';
++         }
++         AppendString(out, text);
++         return;
++      }
++      default:
++         break;
++      }
++      VARIANT number;
++      VariantInit(&number);
++      // Scores above 2^31 are Doubles in VBScript: everything numeric goes through a double
++      if (FAILED(VariantChangeTypeEx(&number, &value, MAKELCID(MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US), SORT_DEFAULT), 0, VT_R8)) || !std::isfinite(number.dblVal))
++      {
++         out += "null";
++         return;
++      }
++      const double d = number.dblVal;
++      char text[64];
++      if (std::floor(d) == d && std::fabs(d) < 1e17)
++         snprintf(text, sizeof(text), "%lld", static_cast<long long>(d));
++      else
++         snprintf(text, sizeof(text), "%.17g", d);
++      for (char* c = text; *c; c++)
++         if (*c == ',')
++            *c = '.';
++      out += text;
++   }
++
++   static void AppendString(std::string& out, const std::string& text)
++   {
++      out += '"';
++      for (const char c : text)
++      {
++         if (c == '"' || c == '\\')
++         {
++            out += '\\';
++            out += c;
++         }
++         else if (static_cast<unsigned char>(c) < 32)
++            out += ' ';
++         else
++            out += c;
++      }
++      out += '"';
++   }
++
++   void WriterLoop()
++   {
++      const std::wstring temporary = m_output + L".tmp";
++      std::unique_lock<std::mutex> lock(m_mutex);
++      while (true)
++      {
++         m_wake.wait(lock, [this]() { return m_stop || m_hasPending; });
++         if (!m_hasPending && m_stop)
++            return;
++         const std::string json = m_pending;
++         m_hasPending = false;
++         lock.unlock();
++         bool written = false;
++         for (int attempt = 0; attempt < 10 && !written; attempt++)
++         {
++            {
++               std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
++               file << json;
++            }
++            // The front-end may be reading the previous file: try again a little later
++            written = MoveFileExW(temporary.c_str(), m_output.c_str(), MOVEFILE_REPLACE_EXISTING) != FALSE;
++            if (!written)
++               std::this_thread::sleep_for(std::chrono::milliseconds(20));
++         }
++         if (!written && !m_writeFailed)
++         {
++            m_writeFailed = true;
++            PLOGE << "Script variables: output file can not be written";
++         }
++         lock.lock();
++      }
++   }
++
++   std::vector<Entry> m_entries;
++   const std::wstring m_output;
++   DWORD m_thread = 0;
++   bool m_sampled = false;
++   uint32_t m_lastPollMs = 0;
++   int m_lastFound = -1;
++   std::string m_lastValues;
++
++   std::mutex m_mutex;
++   std::condition_variable m_wake;
++   std::string m_pending;
++   bool m_hasPending = false;
++   bool m_stop = false;
++   bool m_writeFailed = false; // writer thread only
++   std::thread m_writer;
++};
++
++#endif
+diff --git a/src/core/player.cpp b/src/core/player.cpp
+index d44f5ae..3286b79 100644
+--- a/src/core/player.cpp
++++ b/src/core/player.cpp
+@@ -11,6 +11,12 @@
+ 
+ #include "core/editablereg.h"
+ #include "core/VPApp.h"
++#include "core/ScriptVarsWatch.h" // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 27)
++
++#ifndef __STANDALONE__
++// Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 27): script variables read for the front-end, see ScriptVarsWatch.h
++static std::unique_ptr<ScriptVarsWatch> s_scriptVarsWatch;
++#endif
+ #include "core/VPXPluginAPIImpl.h"
+ #include "parts/ball.h"
+ #include "parts/flasher.h"
+@@ -734,6 +740,9 @@ Player::Player(PinTable *const table, const PlayMode playMode)
+          { OnScriptError(type, line, column, description, stackDump); });
+       m_scriptInterpreter->Start(m_ptable);
+       m_scriptInterpreter->Evaluate(m_pluginAPI.ApplyScriptCOMObjectOverrides(table->m_script_text), false);
++#ifndef __STANDALONE__
++      s_scriptVarsWatch.reset(ScriptVarsWatch::CreateFromEnvironment()); // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 27)
++#endif
+ 
+       // Fire Init event for table object itself and all table parts, also fire Animate event of parts having it, since initial setup is considered as the initial animation event
+       m_ptable->FireVoidEvent(DISPID_GameEvents_Init);
+@@ -881,6 +890,16 @@ Player::~Player()
+ 
+    if (m_scriptInterpreter)
+    {
++#ifndef __STANDALONE__
++      // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 27): last values of the script variables, then the file is flushed
++      if (s_scriptVarsWatch)
++      {
++         CComPtr<IDispatch> script;
++         m_scriptInterpreter->GetScriptDispatch(&script);
++         s_scriptVarsWatch->Poll(script, m_time_msec, true);
++         s_scriptVarsWatch.reset();
++      }
++#endif
+       m_scriptInterpreter->Stop(m_ptable);
+       ULONG refCount = m_scriptInterpreter->Release();
+       assert(refCount == 0);
+@@ -1333,6 +1352,16 @@ void Player::FireTimers(const int mode)
+       break;
+    }
+    m_deferTimerChanges = false;
++
++#ifndef __STANDALONE__
++   // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 27): script variables read for the front-end every 250 ms of game time
++   if (mode == 0 && s_scriptVarsWatch && m_scriptInterpreter && s_scriptVarsWatch->Due(m_time_msec))
++   {
++      CComPtr<IDispatch> script;
++      m_scriptInterpreter->GetScriptDispatch(&script);
++      s_scriptVarsWatch->Poll(script, m_time_msec);
++   }
++#endif
+    
+    for (const TimerOnOff& changedHT : m_changed_vht)
+    {

@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.104 · 2026-12-14
+
+- Tables sans ROM (tables originales et tables refaites en script) : le score de chaque partie est relevé pendant le jeu dans les variables du script de la table, comme pour une table à ROM. Chaque partie compte, même sans entrer au tableau d'honneur, et une partie quittée en cours garde son dernier score. Il faut le VPX corrigé de la série 27 ; une table dont le script est illisible essaie les noms les plus courants, et une table VPinSPA n'est pas concernée.
+- VPX corrigé, série 27 : VPX lit pendant la partie les variables globales du script que Cyber Pinball lui demande, sans exécuter aucune fonction de la table, et écrit leurs valeurs dans un fichier relu par Cyber Pinball.
+
 ### 0.2.7-essai.103 · 2026-12-14
 
 - Médias en partie : un seul jeu de règles décide ce que montre chaque écran (fronton, DMD, topper), d'après ce que la table apporte (PuP-Pack, .directb2s, score, médias). Le score ne s'affiche plus deux fois, un écran n'est plus laissé noir quand la table a de quoi le remplir, et tes choix (PuP-Pack seul, score seul, DMD masqué) sont toujours respectés.

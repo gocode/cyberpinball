@@ -156,10 +156,13 @@ test('la carte ne vient que d’une partie finie du relevé en direct', () => {
   const calls = front.split('endCard.gameOver(').length - 1;
   assert.equal(calls, 1, 'un seul déclencheur');
   assert.equal(front.split('endCardAfterGame(').length - 1, 2, 'une définition, un appel');
+  // Le rappel de fin de partie est commun aux deux relevés en direct : inspector (table à ROM) et variables du script (sans ROM).
   const at = front.indexOf('endCardAfterGame(');
-  const before = front.slice(front.lastIndexOf('watchSoloScores(', at), at);
+  const before = front.slice(front.lastIndexOf('const liveScoreEvents', at), at);
   assert.match(before, /onGame: \(g, finished\) =>/);
   assert.match(before, /if \(finished\) $/);
+  assert.match(front, /watchSoloScores\(\{[^\n]*\.\.\.liveScoreEvents \}\)/);
+  assert.match(front, /watchScriptScores\(\{[^\n]*\.\.\.liveScoreEvents \}\)/);
   // Une seule partie solo, un vrai score.
   const helper = front.slice(front.indexOf('function endCardAfterGame('), front.indexOf('endCard.gameOver('));
   assert.match(helper, /if \(scores\.length !== 1 \|\| !score\) return;/);

@@ -1,3 +1,4 @@
+// garde-depot : relit scripts/vpx-corrige.mjs (nœud MSBuild) ; rapide (2 s), passe à chaque vérification de branche.
 // VPX corrigé (20/11/2026) : la 5436 présentait le backglass à chaque image du playfield, et un écran annexe à 50 ou
 // 60 Hz calait toute la partie sur sa fréquence (rapports AE5_oja0iY et LLvRT2ian0). Cyber Pinball livre l'exécutable
 // de la 5436 reconstruit avec le correctif de VPX (packages/vpx-corrige) et le pose avant chaque partie.
@@ -612,9 +613,36 @@ test('série 26 : une texture dessinée en sRGB et en linéaire garde une marque
   assert.ok(added.includes('it->second.linearDirty = true;'));
   assert.match(diff, /^-\s+else if \(entry\.dirty\)$/m, 'le test de la marque unique est remplacé');
   const sorted = fs.readdirSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs')).filter((f) => f.endsWith('.patch')).sort();
-  assert.equal(sorted.at(-1), '26-texture-dessinee-deux-fois.patch', 'dernier correctif de la série 26');
+  assert.ok(sorted.includes('26-texture-dessinee-deux-fois.patch'), 'correctif de la série 26');
   for (const doc of ['LISEZMOI.md', 'README.md'])
     assert.ok(fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', doc), 'utf8').includes('26-texture-dessinee-deux-fois.patch'), doc + ' décrit le correctif');
+});
+
+test('série 27 : les variables globales du script lues pendant la partie, pour le score des tables sans ROM', () => {
+  // 13/12/2026 : une table originale (Big Lebowski, The Matrix, Goonies…) ne gardait que le score entré à son tableau
+  // d'honneur. VPX lit, sur le fil du script, les variables demandées par CYBERPINBALL_SCRIPT_VARS et écrit leurs valeurs
+  // dans CYBERPINBALL_SCRIPT_VARS_OUT (script-score-watch.ts).
+  const diff = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs', '27-variables-du-script.patch'), 'utf8');
+  assert.doesNotMatch(diff, /\r/, 'fins de ligne LF, comme les sources');
+  assert.match(diff, /(Added|Modified) by Cyber Pinball, \d{4}-\d{2}-\d{2} \(patched Cyber Pinball 27\)/);
+  assert.deepEqual([...diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]), ['src/core/ScriptVarsWatch.h', 'src/core/player.cpp']);
+  const added = diff.split('\n').filter((l) => /^\+(?!\+\+)/.test(l)).map((l) => l.slice(1)).join('\n');
+  // Les noms et le fichier des valeurs viennent de l'environnement, que l'application pose (vpx-env.ts).
+  assert.ok(added.includes('_wgetenv(L"CYBERPINBALL_SCRIPT_VARS")'));
+  assert.ok(added.includes('_wgetenv(L"CYBERPINBALL_SCRIPT_VARS_OUT")'));
+  // Une lecture de propriété, jamais un appel : une Sub ou une Function n'est pas exécutée.
+  assert.ok(added.includes('DISPATCH_PROPERTYGET'));
+  assert.doesNotMatch(added, /DISPATCH_METHOD/);
+  // Fichier remplacé d'un coup : l'application ne lit jamais un JSON à moitié écrit.
+  assert.ok(added.includes('MOVEFILE_REPLACE_EXISTING'));
+  // Lu pendant la partie depuis FireTimers (fil du script), puis une dernière fois avant l'arrêt du script.
+  assert.ok(added.includes('if (mode == 0 && s_scriptVarsWatch && m_scriptInterpreter && s_scriptVarsWatch->Due(m_time_msec))'));
+  assert.ok(added.includes('s_scriptVarsWatch->Poll(script, m_time_msec, true);'));
+  const sorted = fs.readdirSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs')).filter((f) => f.endsWith('.patch')).sort();
+  // La série 28 (fichier PuP endommagé) est développée en parallèle : le 27 est dans la série, pas forcément le dernier.
+  assert.ok(sorted.includes('27-variables-du-script.patch'), 'correctif de la série 27 présent');
+  for (const doc of ['LISEZMOI.md', 'README.md'])
+    assert.ok(fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', doc), 'utf8').includes('27-variables-du-script.patch'), doc + ' décrit le correctif');
 });
 
 test('série 15 : plugins DMDUtil et PinMAME sans image, son DCS dans la mémoire, rapport de plantage qui nomme les modules', () => {
@@ -842,4 +870,12 @@ test('correctif 02 : « Fit Table » garde le haut de la table, réglages connus
   assert.ok(!has('10.9.0-7267', 'CabinetAutofitKeepTop'));
   const own = require(path.join(REPO_ROOT, 'packages', 'installer', 'dist', 'vpx-own-plugins.js')) as { patchedSettingsSource(dir: string): string };
   assert.match(own.patchedSettingsSource(path.join(REPO_ROOT, 'packages')), /^PropBool\(Player, CabinetAutofitKeepTop/m, 'le schéma lit les réglages dans les correctifs eux-mêmes');
+});
+
+test('fabrication : aucune compilation ne réutilise un nœud MSBuild resté d’ailleurs', () => {
+  // 13/12/2026 : un nœud MSBuild d'une autre compilation ne voyait pas pinmame-build-27 (MSB4025, chemin introuvable).
+  const src = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'vpx-corrige.mjs'), 'utf8');
+  const run = src.slice(src.indexOf('function run('), src.indexOf('\n}\n', src.indexOf('function run(')));
+  assert.match(run, /MSBUILDDISABLENODEREUSE: '1'/);
+  assert.match(run, /spawnSync\(cmd, args, \{ cwd, env,/);
 });

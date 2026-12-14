@@ -4,8 +4,9 @@
 // Avant la partie, la mémoire de la ROM est relue (le .nv à côté de la table, sinon dans le dossier
 // PinMAME commun) ; après, les scores de la dernière partie y sont lus d'après la carte de la ROM
 // (Pinball Memory Maps, en cache dans <données>\cache\cartes-memoire, téléchargée au besoin). Une
-// table originale ne dit que les scores entrés à son tableau d'honneur (VPReg.stg) ; une partie
-// entre amis, le score relevé en direct. Le tout part dans <données>\scores.json.
+// table originale dit les scores relevés dans les variables de son script (script-score-watch.ts,
+// VPX corrigé 27), sinon ceux entrés à son tableau d'honneur (VPReg.stg) ; une partie entre amis,
+// le score relevé en direct. Le tout part dans <données>\scores.json.
 //
 // Rien ici n'écrit dans les fichiers de la table : la ROM et VPReg.stg ne sont que lus.
 //
@@ -29,7 +30,11 @@ import {
   readTableRecords,
   romMapMissing,
   romPlayedScores,
+  readVpxScript,
   saveScoreJournal,
+  scriptScoreNames,
+  scriptScoreRecipe,
+  type ScriptScoreRecipe,
   soloInspectPlan,
   type SoloInspectPlan,
   scoreBoard,
@@ -128,6 +133,8 @@ export interface TableScores {
   played(table: TableEntry): readonly PlayedScore[];
   /** Le relevé en direct de cette table (solo-score-watch.ts) : jeux qu'elle charge et valeurs à lire ; undefined sans carte lisible. */
   solo(table: TableEntry): { games: string[]; plan: SoloInspectPlan } | undefined;
+  /** Table sans ROM : les variables de son script qui tiennent le score (script-score-watch.ts) ; undefined pour une table à ROM, UnSpike ou VPinSPA. */
+  script(table: TableEntry): ScriptScoreRecipe | undefined;
 }
 
 export function createTableScores(opts: TableScoresOptions): TableScores {
@@ -296,7 +303,7 @@ export function createTableScores(opts: TableScoresOptions): TableScores {
       const list = roms(table);
       // Chaque raison de ne pas relever est dite (26/11/2026 : une table originale passait sans un mot).
       if (opts.spikeRecords?.(table)) log(`Relevé en direct (${table.id}) : table UnSpike, records lus dans la mémoire de la machine Stern à la fermeture.`); // i18n-ignore : journal
-      else if (!list.length) log(`Relevé en direct (${table.id}) : aucune ROM, score lu à la fermeture seulement (tableau d'honneur de la table).`); // i18n-ignore : journal
+      else if (!list.length) log(`Relevé en direct (${table.id}) : aucune ROM, score cherché dans les variables du script (script-score-watch.ts).`); // i18n-ignore : journal
       const missing: string[] = [];
       for (const rom of list) {
         const memory = memoryOf(rom);
@@ -311,6 +318,24 @@ export function createTableScores(opts: TableScoresOptions): TableScores {
       }
       if (missing.length) log(`Relevé en direct (${table.id}) : ${missing.join(' ; ')}. Score lu à la fermeture seulement.`); // i18n-ignore : journal
       return undefined;
+    },
+
+    script(table) {
+      // Une table dont le script charge une ROM, même absente, n'a pas son score dans le script.
+      if (table.emulator !== 'vpx' || opts.romsOf(table).length || roms(table).length || opts.spikeRecords?.(table)) return undefined;
+      // Le .vbs posé à côté de la table remplace celui du .vpx : c'est lui que VPX joue.
+      const beside = table.file.replace(/\.vpx$/i, '.vbs');
+      let vbs: string | undefined;
+      try {
+        vbs = beside !== table.file && fs.statSync(beside).isFile() ? fs.readFileSync(beside, 'latin1') : undefined;
+      } catch {
+        vbs = undefined;
+      }
+      vbs ??= readVpxScript(table.file);
+      const recipe = scriptScoreRecipe(vbs);
+      if (!recipe) log(`Relevé en direct (${table.id}) : ${vbs && /vpinspa/i.test(vbs) ? 'table VPinSPA' : 'aucune variable de score reconnue dans le script'}, score lu à la fermeture seulement (tableau d'honneur de la table).`); // i18n-ignore : journal
+      else log(`Relevé en direct (${table.id}) : variables du script ${scriptScoreNames(recipe).join(', ')}${recipe.guessed ? ' (script illisible, noms les plus courants)' : ''}.`); // i18n-ignore : journal
+      return recipe;
     },
 
     played: (table) => load().tables[table.id] ?? [],

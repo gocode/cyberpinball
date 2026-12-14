@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.104 · 2026-12-14
+
+- Tables without a ROM (original tables and script-based remakes): each game's score is now read during play from the table script's variables, as for a ROM table. Every game counts, even without entering the table's high score list, and a game quit midway keeps its last score. This needs the patched VPX series 27; a table whose script cannot be read tries the most common names, and VPinSPA tables are not affected.
+- Patched VPX, series 27: during the game, VPX reads the script's global variables that Cyber Pinball asks for, without running any of the table's functions, and writes their values to a file that Cyber Pinball reads back.
+
 ### 0.2.7-essai.103 · 2026-12-14
 
 - In-game media: a single set of rules now decides what each screen shows (backglass, DMD, topper), based on what the table provides (PuP-Pack, .directb2s, score, media). The score is no longer shown twice, a screen is no longer left black when the table has something to fill it, and your choices (PuP-Pack only, score only, hidden DMD) are always kept.
