@@ -12,7 +12,7 @@ import { watchDownloads } from './downloads-watch';
 import { emulatorsFolder } from './emulateurs';
 import type { Action, Built, JourneyStepView, Tone } from './library-types';
 import { registeredUnspike, spikeFactsOf } from './unspike';
-import { cardBytes, cardsFor, searchCard, STERN_CARDS_PAGE, storeCard, storedCard, wrongCardText, type CardSearch } from './unspike-card';
+import { cardBytes, cardsFor, searchCard, STERN_CARDS_PAGE, sternLinks, storeCard, storedCard, wrongCardText, wrongEditions, type CardSearch } from './unspike-card';
 import { SpikeError } from './unspike-files';
 import { existingSpike, installSpike, loadSpikeState, removeSpike, saveSpikeState, spikeComplete, UNSPIKE_SOURCE, spikeSystemRegistry, type SpikeInstallOptions, type SpikeRegistry } from './unspike-install';
 import { prepareSpikeTable, spikeCopyPlace, toolFiles, type RunTool } from './unspike-table';
@@ -330,6 +330,17 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
     search = current.state === 'pret' && cards.storedCard(path.dirname(current.dll), target.games) ? {} : cards.searchCard(dirs, target.games);
   }
 
+  /** Recherche demandée (bouton, fichier reçu de la page) : la réponse se voit toujours, trouvée ou non. */
+  function lookAndSay(target: SpikeTarget): void {
+    look(target);
+    notice = search.found
+      ? { text: t('Carte trouvée : {file}.', { file: path.basename(search.found.file) }), tone: 'ok' }
+      : search.other
+        ? { text: wrongCardText(search.other, target.games), tone: 'warning' }
+        : { text: t('Aucune carte de ce jeu dans Téléchargements.'), tone: 'info' };
+    host.library.changed();
+  }
+
   function watchCard(target: SpikeTarget): void {
     if (watch) return;
     watch = watchDownloads({
@@ -342,22 +353,25 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
   }
 
   function openStern(target: SpikeTarget): void {
-    const files = formatList(cardsFor(target.games).map((c) => c.file), 'or');
+    // Les noms des liens de la page, jamais celui du fichier, qu'elle ne montre pas (JAWS Pro pris pour JAWS LE, 14/12/2026).
+    const links = sternLinks(target.games);
+    const avoid = wrongEditions(target.games);
     host.openPage({
       url: STERN_CARDS_PAGE,
       game: t('Carte SD Stern'),
-      expected: files,
+      expected: links,
       host: 'sternpinball.com',
-      status: t('Accepte le contrat de Stern, puis télécharge {file}. Il arrive dans Téléchargements. Fermer (Échap) revient au parcours.', { file: files }),
+      status: [
+        t('Accepte le contrat de Stern, puis télécharge {links}. Il arrive dans Téléchargements.', { links }),
+        ...(avoid ? [t('Pas {avoid} : cette table ne tourne pas avec.', { avoid })] : []),
+        t('Fermer (Échap) revient au parcours.'),
+      ].join(' '),
       info: true,
       claim: {
         dir: host.downloadsDir(),
         title: t('Carte SD Stern'),
-        received: t('Carte reçue. Fermer (Échap) pour revenir au parcours.'),
-        done: () => {
-          look(target);
-          host.library.changed();
-        },
+        received: t('Fichier reçu. Fermer (Échap) pour revenir au parcours, qui le contrôle.'),
+        done: () => lookAndSay(target),
       },
     });
   }
@@ -390,7 +404,7 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
         first[i] ??= actions.length;
         actions.push(action);
       };
-      const cardNames = formatList(cardsFor(target.games).map((c) => c.file), 'or');
+      const cardNames = sternLinks(target.games);
       const size = formatSize(cardBytes(cardsFor(target.games)[0]!));
 
       if (job) act(at, { label: t('Annuler'), detail: job.text, icon: 'close', key: 'spike:cancel', run: cancel });
@@ -407,7 +421,7 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
           act(1, { label: t('Contrôler et ranger la carte'), detail: t('{file}, {size} à écrire', { file: path.basename(found.file), size: formatSize(cardBytes(found.card)) }), tone: 'ok', icon: 'check', key: 'spike:store', run: () => store(current.dll) });
         }
         act(1, { label: t('Ouvrir la page de Stern'), detail: t('Tu acceptes le contrat et tu télécharges la carte'), ...(search.found ? {} : { tone: 'ok' as const }), icon: 'link', key: 'spike:stern', run: () => openStern(target) });
-        act(1, { label: t('Chercher à nouveau'), detail: t('Dans Téléchargements'), icon: 'refresh', key: 'spike:look', run: () => (look(target), (notice = search.found || search.other ? undefined : { text: t('Aucune carte de ce jeu dans Téléchargements.'), tone: 'info' }), host.library.changed()) });
+        act(1, { label: t('Chercher à nouveau'), detail: t('Dans Téléchargements'), icon: 'refresh', key: 'spike:look', run: () => lookAndSay(target) });
       } else if (at === 2) {
         if (original) act(2, { label: t('Préparer la copie de ta table'), detail: t('Une seconde entrée dans la roue ; ta table ne change pas'), tone: 'ok', icon: 'plus', key: 'spike:prepare', run: () => prepare(table, target, card!.game) });
         else act(2, { label: t('Remettre UnSpike.vbs'), detail: t('À côté de la table'), tone: 'ok', icon: 'plus', key: 'spike:vbs', run: () => restoreVbs(table) });
@@ -425,7 +439,9 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
         return { state: 'pending', word: t('En attente'), sign: '·', tone: 'quiet' };
       };
       const copyMark = copy ? markOf(copy.info) : markOf(table.info);
+      // Déjà dite par l'avis (bouton, fichier reçu) : pas une seconde fois dans la note de l'étape.
       const otherCard = !search.found && search.other ? wrongCardText(search.other, target.games) : undefined;
+      const otherNote = otherCard && notice?.text !== otherCard ? otherCard : undefined;
       const titles = [t('UnSpike, qui fait tourner le programme Stern'), t('La carte SD de la machine'), original ? t('Une copie de ta table') : t('Son script UnSpike.vbs'), t('Jouer (essai)')];
       const details = [
         current.state === 'pret'
@@ -441,7 +457,7 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
       ];
       const stepNotes = [
         services.noVideo?.() ? t('Ton Windows est une édition « N » : sans le Media Feature Pack de Microsoft, le jeu Stern n’aura pas de vidéo.') : t('Un autre UnSpike incomplet ou inscrit ailleurs n’est jamais remplacé sans que tu le saches.'),
-        otherCard ?? t('Cyber Pinball ne la télécharge pas à ta place : Stern demande d’accepter son contrat. Elle peut aussi être déjà là, zippée ou non.'),
+        otherNote ?? t('Cyber Pinball ne la télécharge pas à ta place : Stern demande d’accepter son contrat. Elle peut aussi être déjà là, zippée ou non.'),
         t('Ta table d’origine reste telle quelle, à côté.'),
         [
           screenPending(current)

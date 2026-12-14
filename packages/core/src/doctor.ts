@@ -6,7 +6,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { applyOps, formatSize, isInside, safeName, sameVolume, sizeOf, type FileOp, type OpContext } from './fileops';
-import { findMangledDirs } from './copytree';
+import { findMangledDirs, findPartialCopies } from './copytree';
 import { formatDate, formatDateTime, formatList, t, tn } from './i18n';
 import { IniDocument } from './ini';
 import { dmdScoreModeOf } from './dmdpupscore';
@@ -109,7 +109,7 @@ import { playBlockers, playSeverity } from './playable';
 import { spikeMapsFor } from './spikemaps';
 import { spikeProblems, spikeProblemText, spikeTable, type SpikeFacts } from './unspike';
 import { isVpxTable, parseTableName, readInfo, type TableEntry } from './tables';
-import { planOwnFolder } from './tableversions';
+import { folderVersions, planFolderSplit, planOwnFolder, strangersByTitle } from './tableversions';
 import { findTableIni } from './vpx-settings';
 import { hasOwnCabinetView, importedViewFinding, touchesCabinetView } from './tableview';
 import { povViewFinding } from './povview';
@@ -171,6 +171,7 @@ export const FINDING_CODES = [
   'scriptUnreadable',
   'scriptRuntimeError',
   'crashReport',
+  'copyInterrupted',
   'infoMissing',
   'pupMissing',
   'pupNotLoaded',
@@ -358,6 +359,11 @@ export interface DoctorContext {
    * pupvideos; undefined if the script of one of them is not known.
    */
   otherPackNames?: string[];
+  /**
+   * What the script of another table asks for (ROM, PuP-Pack), as already read; absent, a folder that holds a
+   * whole collection is repaired one table at a time.
+   */
+  scriptOf?: (vpx: string) => ScriptFacts | undefined;
   /** ROM library (<root folder>\pinmame\roms); absent, the links are not checked. */
   romLibrary?: string;
   /**
@@ -785,17 +791,34 @@ function variableValue(code: string, name: string, depth: number): string | unde
  * statistics. One more version of the same game is a choice, not a defect: its own folder is offered in
  * the table's files (table-files.ts). Without the script, nothing tells what must follow: no fix offered.
  */
+let splitMemo: { key?: string; split?: { ops: FileOp[]; games: number } } = {};
+
 function otherGameFinding(entry: TableEntry, ctx: DoctorContext): Finding | undefined {
   const facts = ctx.script && !('error' in ctx.script) ? ctx.script : undefined;
   const own = planOwnFolder(entry.file, ctx.tablesDir, facts);
   if (!own?.otherGame) return undefined;
   const params = { file: path.basename(entry.file), folder: path.basename(entry.folder), target: path.basename(own.folder) };
+  // A whole collection in one folder (several games by their titles): one repair gives each its own folder.
+  const versions = folderVersions(entry.folder);
+  const collection = facts && ctx.scriptOf && strangersByTitle(path.basename(entry.folder), versions).size > 1;
+  // Planned once per folder and listing: the health survey diagnoses each of its 75 tables in turn.
+  const memo = `${path.resolve(entry.folder).toLowerCase()}|${versions.join('|').toLowerCase()}`;
+  const split = collection
+    ? (splitMemo.key === memo ? splitMemo.split : undefined) ??
+      (splitMemo = { key: memo, split: planFolderSplit(entry.folder, ctx.tablesDir, (vpx) => (samePathCI(vpx, entry.file) ? facts : ctx.scriptOf!(vpx))) }).split
+    : undefined;
+  const fix =
+    split && split.games > 1
+      ? { label: tn(split.games, 'Donner son dossier à ce jeu', 'Donner son dossier à chacun des {n} jeux'), ops: split.ops }
+      : facts
+        ? { label: t('Lui donner son dossier « {target} »', params), ops: own.ops }
+        : undefined;
   return {
     code: 'otherGameInFolder',
     severity: 'warning',
     title: t('Un autre jeu dans le même dossier'),
     detail: t('{file} n’est pas le jeu de « {folder} » : ils partagent le fronton, les médias, le PuP-Pack et les statistiques.', params),
-    fix: facts ? { label: t('Lui donner son dossier « {target} »', params), ops: own.ops } : undefined,
+    fix,
   };
 }
 
@@ -1004,6 +1027,30 @@ export function diagnose(entry: TableEntry, ctx: DoctorContext): Finding[] {
         ops,
       },
     });
+  }
+
+  // 5b. Copy cut short (disk full, closed, power cut): the temporary names an interrupted import left (copytree.ts).
+  // Never under the real name of a file: a table is not half there, only some bytes are in the way.
+  if (ownFolder) {
+    const partial = findPartialCopies(folder);
+    if (partial.length) {
+      const size = partial.reduce((sum, f) => sum + sizeOf(f), 0);
+      findings.push({
+        code: 'copyInterrupted',
+        severity: 'warning',
+        title: tn(partial.length, 'Fichier d’une copie interrompue', 'Fichiers d’une copie interrompue'),
+        detail: tn(
+          partial.length,
+          '{files} est resté d’un import coupé en route ({size}). La table n’en dépend pas, mais ce qu’il devait contenir manque peut-être : relance l’import de cette table pour le compléter.',
+          '{files} sont restés d’un import coupé en route ({size}). La table n’en dépend pas, mais ce qu’ils devaient contenir manque peut-être : relance l’import de cette table pour le compléter.',
+          { files: formatList(partial.map((f) => path.basename(f))), size: formatSize(size) },
+        ),
+        fix: {
+          label: tn(partial.length, 'Supprimer ce fichier (libère {size})', 'Supprimer ces fichiers (libère {size})', { size: formatSize(size) }),
+          ops: partial.map((f): FileOp => ({ op: 'delete', path: f })),
+        },
+      });
+    }
   }
 
   // 6. .info file shared between frontends.

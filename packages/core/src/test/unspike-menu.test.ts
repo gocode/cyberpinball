@@ -134,6 +134,7 @@ test('parcours complet : installer, prendre la carte chez Stern, la ranger, pré
   p.run('spike:stern');
   assert.equal(b.state.pages[0]!.url, C.STERN_CARDS_PAGE);
   assert.equal(b.state.pages[0]!.claim.dir, b.downloads, 'dans Téléchargements, rien de rangé d’office');
+  assert.match((b.state.pages[0] as unknown as { status: string }).status, /télécharge « Guardians of the Galaxy Pro »/, 'le lien tel que la page de Stern le nomme, pas le nom du fichier');
   write(path.join(b.downloads, 'autre.raw'), 'x');
   write(path.join(b.downloads, b.card.file), 'carte');
   p.run('spike:look');
@@ -178,8 +179,13 @@ test('réseau coupé, disque plein, carte d’un autre jeu, outil qui refuse : d
   const venom = SPIKE_CARDS.find((c) => c.game === 'venom_pro')!;
   write(path.join(b.downloads, venom.file), 'x');
   p.run('spike:look');
-  assert.match(p.view().journey.steps[1].note, /guardians-1_15_0/);
+  // « Chercher à nouveau » répond toujours à l'écran (14/12/2026 : rien ne bougeait devant une mauvaise carte).
+  assert.equal(notice(p.view())?.tone, 'warning');
+  assert.match(notice(p.view())!.text, /« Venom Pro ».*« Guardians of the Galaxy Pro »/s);
+  assert.doesNotMatch(p.view().journey.steps[1].note, /Venom/, 'dite une fois, dans l’avis');
   assert.ok(!p.keys().includes('spike:store'));
+  p.run('spike:look');
+  assert.equal(notice(p.view())?.tone, 'warning', 'un second appui répond pareil');
 
   write(path.join(b.downloads, b.card.file), 'carte');
   p.run('spike:look');

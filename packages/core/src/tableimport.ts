@@ -847,7 +847,14 @@ function groupGames(vpx: Item[], items: Item[], packages: { name: string; isPack
     groups = groups.filter((g) => !used.includes(g));
     groups.push(merged);
   }
-  const games = groups.map((group) => describeGame(group, items, packages, opts));
+  // A package speaks for a game (its name, its backglasses) only when it holds that game alone. A collection (the
+  // Tables folder of another installation) speaks for none: the backglass "24 (Stern 2009)" of one of them made
+  // every table without a manufacturer in its name "24" (VPS match), 75 tables in one folder (player report, 14/12/2026).
+  const tablesIn = countBy(vpx.map((v) => String(v.pkg)));
+  const games = groups.map((group) => {
+    const sole = (pkg: number) => packages[pkg]!.isPack && group.filter((v) => v.pkg === pkg).length === tablesIn.get(String(pkg));
+    return describeGame(group, items, packages, sole, opts);
+  });
   // Existing tables: an addition (ROM alone, PuP videos...) may be intended for them.
   const folders = new Set(games.map((g) => pathKey(g.folder)));
   for (const known of opts.existing ?? []) {
@@ -921,10 +928,10 @@ function versionsOfOneGame(a: Item, b: Item, packName: string): boolean {
   return pack.length >= 5 && sameGame(ka, pack) && sameGame(kb, pack);
 }
 
-function describeGame(vpx: Item[], items: Item[], packages: { name: string; isPack: boolean }[], opts: PlanOptions): Game {
+function describeGame(vpx: Item[], items: Item[], packages: { name: string; isPack: boolean }[], sole: (pkg: number) => boolean, opts: PlanOptions): Game {
   const candidates = [
     ...vpx.map((v) => path.basename(v.path, path.extname(v.path))),
-    ...new Set(vpx.filter((v) => packages[v.pkg]!.isPack).map((v) => packages[v.pkg]!.name.replace(/\.(zip|7z|rar)$/i, ''))),
+    ...new Set(vpx.filter((v) => sole(v.pkg)).map((v) => packages[v.pkg]!.name.replace(/\.(zip|7z|rar)$/i, ''))),
     ...vpx.flatMap((v) => v.parents),
   ].map(parseTableName);
   // The most complete name (manufacturer and year), then the most readable (with spaces).
@@ -935,7 +942,7 @@ function describeGame(vpx: Item[], items: Item[], packages: { name: string; isPa
   const roms = [...new Set(vpx.flatMap((v) => opts.scripts?.get(v.path.toLowerCase())?.roms ?? []))];
   const dmdFolders = vpx.map((v) => opts.scripts?.get(v.path.toLowerCase())?.dmdFolder).filter((d): d is string => Boolean(d));
   const pupNames = uniqueNames(vpx.flatMap((v) => packFolderNames(expectedPackNames(opts.scripts?.get(v.path.toLowerCase())))));
-  const vps = opts.vps ? describeVps(vpx, items, packages, roms, fromFiles, opts) : undefined;
+  const vps = opts.vps ? describeVps(vpx, items, packages, sole, roms, fromFiles, opts) : undefined;
   // The VPS game kept gives the name; otherwise, the one deduced from the files.
   const game = vps?.chosen?.game;
   const named = game ? { title: game.name, manufacturer: game.manufacturer, year: game.year } : fromFiles;
@@ -975,17 +982,22 @@ function describeVps(
   vpx: Item[],
   items: Item[],
   packages: { name: string; isPack: boolean }[],
+  sole: (pkg: number) => boolean,
   roms: string[],
   fromFiles: TableVps['fromFiles'],
   opts: PlanOptions,
 ): TableVps {
   const pkgs = new Set(vpx.map((v) => v.pkg));
-  // The backglass of the same package often carries the full name ("Terminator2(Williams1991)").
-  const backglasses = items.filter((i) => i.kind === 'backglass' && pkgs.has(i.pkg) && packages[i.pkg]!.isPack);
+  // The backglass of the same package often carries the full name ("Terminator2(Williams1991)"). In a collection,
+  // only the one named like one of its .vpx: the others are other games'.
+  const stems = new Set(vpx.map((v) => path.basename(v.path, path.extname(v.path)).toLowerCase()));
+  const backglasses = items.filter(
+    (i) => i.kind === 'backglass' && pkgs.has(i.pkg) && (sole(i.pkg) || stems.has(path.basename(i.path, path.extname(i.path)).toLowerCase())),
+  );
   const names = [
     ...vpx.map((v) => path.basename(v.path)),
     ...backglasses.map((b) => path.basename(b.path)),
-    ...[...pkgs].filter((p) => packages[p]!.isPack).map((p) => packages[p]!.name),
+    ...[...pkgs].filter((p) => sole(p)).map((p) => packages[p]!.name),
     ...vpx.flatMap((v) => v.parents),
   ];
   const match = matchVps(opts.vps!, { names, roms });
@@ -1532,49 +1544,81 @@ export interface ImportContext extends OpContext {
 
 /** Runs the approved plan of a table. */
 export function applyImport(plan: TablePlan, ctx: ImportContext): void {
-  fs.mkdirSync(plan.folder, { recursive: true });
-  const ops: FileOp[] = [];
+  for (const action of tableImportActions(plan, ctx)) action.run(false);
+}
+
+/**
+ * One piece of the installation of a table, which the resumable import (importjournal.ts) runs one
+ * at a time. run(true) resumes after an interruption: what is already in place is not redone, and
+ * what the interruption left at half is finished (copies never show a half file: copytree.ts).
+ * The journal writes down the end of each piece: one that is done is never run again (the one that
+ * sends the old content to the trash before the new one arrives could not be).
+ */
+export interface ImportAction {
+  key: string;
+  run(resume: boolean): void;
+}
+
+/** The approved plan of a table, as the actions applyImport runs, in order. */
+export function tableImportActions(plan: TablePlan, ctx: ImportContext): ImportAction[] {
+  const actions: ImportAction[] = [];
+  const ops = (key: string, build: (resume: boolean) => FileOp[]) => {
+    actions.push({ key, run: (resume) => applyOps(build(resume), ctx) });
+  };
+  const resumed = (op: FileOp, resume: boolean): FileOp => (resume && (op.op === 'move' || op.op === 'copy') ? { ...op, resume: true } : op);
   // The option of a pack is applied once everything is in place: a display variant shipped
   // next to the pack (Options\2-ecrans) only arrives in it after the pack itself.
-  const packs: FileOp[] = [];
-  for (const s of plan.steps) {
-    // A pack is replaced as a whole: never a mix of old and new files.
-    if (s.pack?.replaces && fs.existsSync(s.pack.replaces)) ops.push({ op: 'trash', path: s.pack.replaces });
-    for (const old of s.media?.trash ?? []) if (fs.existsSync(old)) ops.push({ op: 'trash', path: old });
+  plan.steps.forEach((s, i) => {
+    // A pack is replaced as a whole: never a mix of old and new files. What is to go is read now, before
+    // anything of the plan is written (it is the same folder the pack arrives in).
+    const trash: FileOp[] = [];
+    if (s.pack?.replaces && fs.existsSync(s.pack.replaces)) trash.push({ op: 'trash', path: s.pack.replaces });
+    for (const old of s.media?.trash ?? []) if (fs.existsSync(old)) trash.push({ op: 'trash', path: old });
+    if (trash.length) ops(`x${i}`, () => trash.filter((o) => o.op !== 'trash' || fs.existsSync(o.path)));
     if (s.zip) {
-      ops.push({ op: 'zip', to: s.to, files: s.zip.files, mtimeMs: s.zip.mtimeMs });
-      if (s.zip.trashSource) ops.push({ op: 'trash', path: s.from });
-      continue;
+      const zip = s.zip;
+      ops(`s${i}`, () => [{ op: 'zip', to: s.to, files: zip.files, mtimeMs: zip.mtimeMs }]);
+      if (zip.trashSource) ops(`z${i}`, () => (fs.existsSync(s.from) ? [{ op: 'trash', path: s.from }] : []));
+      return;
     }
-    ops.push(transferOp(s.mode, s.from, s.to, s.link));
-    if (s.pack) packs.push(...packOps(s.to, s.pack));
-  }
-  applyOps([...ops, ...packs], ctx);
+    ops(`s${i}`, (resume) => [resumed(transferOp(s.mode, s.from, s.to, s.link), resume)]);
+  });
+  plan.steps.forEach((s, i) => {
+    if (s.pack) {
+      const pack = s.pack;
+      ops(`p${i}`, (resume) => packOps(s.to, pack).filter((o) => !(o.op === 'trash' && !fs.existsSync(o.path)) && !(resume && o.op === 'move' && !fs.existsSync(o.from))).map((o) => resumed(o, resume)));
+    }
+  });
   if (plan.replaced) {
     const { vpx, renames, trash } = plan.replaced;
-    applyOps([...renames.map((r): FileOp => ({ op: 'move', ...r })), ...[...trash, vpx].filter((p) => fs.existsSync(p)).map((p): FileOp => ({ op: 'trash', path: p }))], ctx);
+    ops('r', (resume) => [...renames.map((r): FileOp => resumed({ op: 'move', ...r }, resume)), ...[...trash, vpx].filter((p) => fs.existsSync(p)).map((p): FileOp => ({ op: 'trash', path: p }))]);
   }
-  applyOps(
-    (plan.scripts ?? []).map((s): FileOp => (s.content !== undefined ? { op: 'write', path: s.to, content: s.content, encoding: 'latin1' } : { op: 'trash', path: s.to })),
-    ctx,
-  );
-  // ROM taken over under the name VPinMAME gave it (VPMAlias.txt, old name): the PinMAME plugin
-  // of VPX only reads the table's pinmame\alias.txt, next to pinmame\roms.
-  if (plan.romAliases?.length) {
-    let text = readTableAliases(plan.folder).text;
-    for (const a of plan.romAliases) text = withAlias(text, a.alias, a.rom, IMPORTED_ALIAS_COMMENT);
-    fs.mkdirSync(path.dirname(tableAliasFile(plan.folder)), { recursive: true });
-    writeFileAtomic(tableAliasFile(plan.folder), text);
-  }
-  writeFileAtomic(plan.infoFile, JSON.stringify(plan.info, null, 2) + '\n');
-  for (const src of plan.infoSources) {
-    if (src.mode === 'move' && fs.existsSync(src.from) && !samePath(src.from, plan.infoFile)) moveToTrash(src.from, ctx);
-  }
-  for (const step of [...plan.steps, ...plan.infoSources.map((s) => ({ from: s.from, mode: s.mode }))]) {
-    if (step.mode !== 'move') continue;
-    const root = ctx.cleanupRoots.find((r) => isInside(step.from, r));
-    if (root) pruneEmptyDirs(path.dirname(step.from), root);
-  }
+  ops('w', () => (plan.scripts ?? []).flatMap((s): FileOp[] => (s.content !== undefined ? [{ op: 'write', path: s.to, content: s.content, encoding: 'latin1' }] : fs.existsSync(s.to) ? [{ op: 'trash', path: s.to }] : [])));
+  actions.push({
+    key: 'f',
+    run: () => {
+      // ROM taken over under the name VPinMAME gave it (VPMAlias.txt, old name): the PinMAME plugin
+      // of VPX only reads the table's pinmame\alias.txt, next to pinmame\roms.
+      if (plan.romAliases?.length) {
+        let text = readTableAliases(plan.folder).text;
+        for (const a of plan.romAliases) text = withAlias(text, a.alias, a.rom, IMPORTED_ALIAS_COMMENT);
+        fs.mkdirSync(path.dirname(tableAliasFile(plan.folder)), { recursive: true });
+        writeFileAtomic(tableAliasFile(plan.folder), text);
+      }
+      // The .info comes last: a table whose .info is there was installed whole (importjournal.ts).
+      writeFileAtomic(plan.infoFile, JSON.stringify(plan.info, null, 2) + '\n');
+      for (const src of plan.infoSources) {
+        if (src.mode === 'move' && fs.existsSync(src.from) && !samePath(src.from, plan.infoFile)) moveToTrash(src.from, ctx);
+      }
+      for (const step of [...plan.steps, ...plan.infoSources.map((s) => ({ from: s.from, mode: s.mode }))]) {
+        if (step.mode !== 'move') continue;
+        const root = ctx.cleanupRoots.find((r) => isInside(step.from, r));
+        if (root) pruneEmptyDirs(path.dirname(step.from), root);
+      }
+    },
+  });
+  fs.mkdirSync(plan.folder, { recursive: true });
+  return actions;
 }
 
 /** Copy (linked or not) or move of an element of the import. */

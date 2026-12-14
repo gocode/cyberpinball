@@ -133,7 +133,7 @@ function listing(dir: string): string[] {
 
 function applyJob(i: ReturnType<typeof installation>) {
   const { plan } = plans.computeInstallPlan(i.request());
-  const apply = { tables: plan.tables, roms: plan.roms, archives: [] as string[], trashDir: path.join(i.root, 'corbeille'), cleanupRoots: [] as string[] };
+  const apply = { tables: plan.tables, roms: plan.roms, archives: [] as string[], trashDir: path.join(i.root, 'corbeille'), cleanupRoots: [] as string[], journalDir: path.join(i.root, 'journal') };
   return { plan, apply, job: { language: 'fr', apply } };
 }
 

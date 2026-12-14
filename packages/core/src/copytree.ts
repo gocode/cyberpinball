@@ -15,6 +15,8 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { threadId } from 'node:worker_threads';
+import { renameWithRetry } from './atomicwrite';
 import { detachHardLink, linkOrCopy } from './hardlink';
 
 export interface CopyOptions {
@@ -68,8 +70,54 @@ function copyEntry(src: string, dest: string, opts: CopyOptions): void {
       if (linking) fs.rmSync(dest, { force: true });
     }
     if (linking) linkOrCopy(src, dest);
-    else fs.copyFileSync(src, dest, opts.overwrite === false ? fs.constants.COPYFILE_EXCL : 0);
+    else copyFilePartially(src, dest, opts.overwrite === false);
   }
+}
+
+/**
+ * Copie d'un fichier qui n'est jamais visible à moitié : écrite sous un nom provisoire à côté de la
+ * destination (PARTIAL_COPY), puis renommée. Une coupure (disque plein, fermeture, veille, plantage)
+ * laisse un fichier provisoire que l'import reprenable balaie (importjournal.ts), jamais un fichier
+ * tronqué sous son vrai nom, qu'on prendrait pour une table entière.
+ */
+function copyFilePartially(src: string, dest: string, exclusive: boolean): void {
+  if (exclusive && fs.existsSync(dest)) throw Object.assign(new Error(`EEXIST: ${dest}`), { code: 'EEXIST' }); // i18n-ignore : erreur système
+  const tmp = partialCopyPath(dest);
+  try {
+    fs.copyFileSync(src, tmp, fs.constants.COPYFILE_EXCL);
+    renameWithRetry(tmp, dest);
+  } catch (error) {
+    fs.rmSync(tmp, { force: true });
+    throw error;
+  }
+}
+
+/** Nom provisoire d'une copie en cours : <fichier>.partiel-<pid>[-<fil>]. */
+export function partialCopyPath(dest: string): string {
+  return `${dest}.partiel-${process.pid}${threadId ? `-${threadId}` : ''}`;
+}
+
+/** Vrai pour le nom provisoire d'une copie (ou d'une écriture atomique, atomicTempPath) restée en route. */
+export const PARTIAL_COPY = /\.(partiel|tmp)-\d+(-\d+)*$/;
+
+/** Les fichiers provisoires qu'une copie interrompue a laissés sous `folder` (PARTIAL_COPY). */
+export function findPartialCopies(folder: string): string[] {
+  const found: string[] = [];
+  const visit = (dir: string) => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) visit(full);
+      else if (PARTIAL_COPY.test(e.name)) found.push(full);
+    }
+  };
+  visit(folder);
+  return found;
 }
 
 function copyLink(src: string, dest: string, opts: CopyOptions): void {

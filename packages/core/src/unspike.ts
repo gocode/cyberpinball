@@ -31,36 +31,40 @@ const ENGINES: { engine: SpikeEngine; com: string; vbs: string }[] = [
 
 const escaped = (s: string) => s.replace(/\./g, '\\.');
 
-/** Cartes connues d'UnSpike : jeu, taille (Go), nom officiel de l'image et son MD5. */
-export const SPIKE_CARDS: readonly { game: string; gb: 8 | 16 | 32; file: string; md5: string }[] = [
-  { game: 'godzilla_le', gb: 8, file: 'godzilla_le-1_16_0_spike2.Release.8G.sdcard.raw', md5: 'e5a13f9507237eeb774a59ab64199931' },
-  { game: 'venom_pro', gb: 8, file: 'venom_pro-1_07_0.Release.8G.sdcard.raw', md5: 'd8fc6a20b1a176ab4a3f435db6b65678' },
-  { game: 'batman', gb: 8, file: 'batman-1_14_0.Release.8G.sdcard.raw', md5: '4b448cd37e796c187db6285dcfd062c8' },
-  { game: 'jaws_le', gb: 16, file: 'jaws_le-1_02_0.Release.16G.sdcard.raw', md5: 'a1b1af33768975dc7a53d6e23e8af39b' },
-  { game: 'mando_le', gb: 8, file: 'mando_le-1_45_0.Release.8G.sdcard.raw', md5: 'c84b5b6c191c7531c4a612a031e4aac9' },
-  { game: 'foo_fighters_le', gb: 16, file: 'foo_fighters_le-1_05_0_spike2.Release.16G.sdcard.raw', md5: 'c54e35b04917c533970cb354ed36f80d' },
-  { game: 'aerosmith', gb: 8, file: 'aerosmith-1_16_0.Release.8G.sdcard.raw', md5: '3ddd330d45894b848f2c606a715e7e80' },
-  { game: 'deadpool_pro', gb: 8, file: 'deadpool_pro-1_16_0.Release.8G.sdcard.raw', md5: 'da6bad2e4d08330250667eb1cf94fae8' },
-  { game: 'guardians', gb: 8, file: 'guardians-1_15_0.Release.8G.sdcard.raw', md5: 'f0e93edbd011bd500e646cdbfea5e29b' },
-  { game: 'guardians_le', gb: 8, file: 'guardians_le-1_15_0.Release.8G.sdcard.raw', md5: 'e2c5a1439dfe370c660869ccd54931b6' },
-  { game: 'iron_maiden_le', gb: 8, file: 'iron_maiden_le-1_18_0.Release.8G.sdcard.raw', md5: '257fa083df8f7888fa0a11e1c12c43aa' },
-  { game: 'james_bond_pro', gb: 16, file: 'james_bond_pro-1_06_0.Release.16G.sdcard.raw', md5: '29479077e980afd8d9835f815ff60fd8' },
-  { game: 'rush_le', gb: 16, file: 'rush_le-1_19_0.Release.16G.sdcard.raw', md5: '82bdd6df8cc2fc2fd2eb6da0e4c3ac45' },
-  { game: 'star_wars_pro', gb: 8, file: 'star_wars_pro-1_31_0.Release.8G.sdcard.raw', md5: '1a69b9a395307a44e35af4c9ec7a279c' },
-  { game: 'stranger_things_le', gb: 8, file: 'stranger_things_le-1_13_0.Release.8G.sdcard.raw', md5: '3329984fbdb04e58fa120024f7ca1873' },
-  { game: 'sword_of_rage_le', gb: 8, file: 'sword_of_rage_le-1_19_0.Release.8G.sdcard.raw', md5: '4ef63fee7791d9fb9dc5fb5a9917f98e' },
-  { game: 'beatles', gb: 8, file: 'beatles-1_29_0.Release.8G.sdcard.raw', md5: 'e162134cf2073a3987d4ea4e7ab23e65' },
-  { game: 'foo_fighters_pro', gb: 16, file: 'foo_fighters_pro-1_05_0_spike2.Release.16G.sdcard.raw', md5: '6198223396cebc8ea19fefdd54fcd8b3' },
-  { game: 'james_bond_le', gb: 16, file: 'james_bond_le-1_06_0.Release.16G.sdcard.raw', md5: '9c1f42176808e0ee50e07560adca6950' },
-  { game: 'jaws_pro', gb: 16, file: 'jaws_pro-1_02_0.Release.16G.sdcard.raw', md5: '4cd8a2f46d64421cabe201c351011622' },
-  { game: 'john_wick_le', gb: 16, file: 'john_wick_le-1_02_0.Release.16G.sdcard.raw', md5: '72a2aaab0b57df916a6b7175b5a1652b' },
-  { game: 'john_wick_pro', gb: 16, file: 'john_wick_pro-1_02_0.Release.16G.sdcard.raw', md5: 'e2b0288be15c912d2e97faa71fa29277' },
-  { game: 'jurassic_park_le', gb: 8, file: 'jurassic_park_le-1_16_0.Release.8G.sdcard.raw', md5: 'fa48aa2eb9cf7da40199857e7ecbf557' },
-  { game: 'jurassic_park_pro', gb: 8, file: 'jurassic_park_pro-1_16_0.Release.8G.sdcard.raw', md5: 'd84789f005804204e3065f29e9bf9992' },
-  { game: 'metallica_spike', gb: 32, file: 'metallica_spike-1_05_0_spike2.Release.32G.sdcard.raw', md5: '2cc18a62f5bfa87a539846f461eb57c8' },
-  { game: 'munsters_pro', gb: 8, file: 'munsters_pro-1_28_0.Release.8G.sdcard.raw', md5: 'ade55d0c7fae714e845c34704c4ad396' },
-  { game: 'turtles_le', gb: 8, file: 'turtles_le-1_59_0.Release.8G.sdcard.raw', md5: '846e8eefd3cdd5ca1cc1b6e68fa6cf8a' },
-  { game: 'turtles_pro', gb: 8, file: 'turtles_pro-1_59_0.Release.8G.sdcard.raw', md5: '2afb796c83325b373148010484e51d8c' },
+/**
+ * Cartes connues d'UnSpike : jeu, taille (Go), nom officiel de l'image, son MD5, et les liens qui la
+ * donnent sur la page des cartes de Stern (libellés sans la version) : le joueur y voit ces noms, jamais
+ * celui du fichier.
+ */
+export const SPIKE_CARDS: readonly { game: string; gb: 8 | 16 | 32; file: string; md5: string; stern: readonly string[] }[] = [
+  { game: 'godzilla_le', gb: 8, file: 'godzilla_le-1_16_0_spike2.Release.8G.sdcard.raw', md5: 'e5a13f9507237eeb774a59ab64199931', stern: ["Godzilla Premium", "Godzilla LE"] }, // i18n-ignore : noms des liens de la page de Stern
+  { game: 'venom_pro', gb: 8, file: 'venom_pro-1_07_0.Release.8G.sdcard.raw', md5: 'd8fc6a20b1a176ab4a3f435db6b65678', stern: ["Venom Pro"] }, // i18n-ignore : noms des liens de la page de Stern
+  { game: 'batman', gb: 8, file: 'batman-1_14_0.Release.8G.sdcard.raw', md5: '4b448cd37e796c187db6285dcfd062c8', stern: ["Batman '66 Premium", "Batman '66 LE", "Batman '66 SLE"] }, // i18n-ignore : noms des liens de la page de Stern
+  { game: 'jaws_le', gb: 16, file: 'jaws_le-1_02_0.Release.16G.sdcard.raw', md5: 'a1b1af33768975dc7a53d6e23e8af39b', stern: ["JAWS Premium", "JAWS Limited Edition"] }, // i18n-ignore : noms des liens de la page de Stern
+  { game: 'mando_le', gb: 8, file: 'mando_le-1_45_0.Release.8G.sdcard.raw', md5: 'c84b5b6c191c7531c4a612a031e4aac9', stern: ["The Mandalorian Premium", "The Mandalorian LE"] }, // i18n-ignore : noms des liens de la page de Stern
+  { game: 'foo_fighters_le', gb: 16, file: 'foo_fighters_le-1_05_0_spike2.Release.16G.sdcard.raw', md5: 'c54e35b04917c533970cb354ed36f80d', stern: ["Foo Fighters Premium", "Foo Fighters LE"] }, // i18n-ignore : noms des liens de la page de Stern
+  { game: 'aerosmith', gb: 8, file: 'aerosmith-1_16_0.Release.8G.sdcard.raw', md5: '3ddd330d45894b848f2c606a715e7e80', stern: ["Aerosmith Pro"] }, // i18n-ignore : noms des liens de la page de Stern
+  { game: 'deadpool_pro', gb: 8, file: 'deadpool_pro-1_16_0.Release.8G.sdcard.raw', md5: 'da6bad2e4d08330250667eb1cf94fae8', stern: ["Deadpool Pro"] }, // i18n-ignore : noms des liens de la page de Stern
+  { game: 'guardians', gb: 8, file: 'guardians-1_15_0.Release.8G.sdcard.raw', md5: 'f0e93edbd011bd500e646cdbfea5e29b', stern: ["Guardians of the Galaxy Pro"] }, // i18n-ignore : noms des liens de la page de Stern
+  { game: 'guardians_le', gb: 8, file: 'guardians_le-1_15_0.Release.8G.sdcard.raw', md5: 'e2c5a1439dfe370c660869ccd54931b6', stern: ["Guardians of the Galaxy Premium", "Guardians of the Galaxy LE"] }, // i18n-ignore : noms des liens de la page de Stern
+  { game: 'iron_maiden_le', gb: 8, file: 'iron_maiden_le-1_18_0.Release.8G.sdcard.raw', md5: '257fa083df8f7888fa0a11e1c12c43aa', stern: ["Iron Maiden Premium", "Iron Maiden LE"] }, // i18n-ignore : noms des liens de la page de Stern
+  { game: 'james_bond_pro', gb: 16, file: 'james_bond_pro-1_06_0.Release.16G.sdcard.raw', md5: '29479077e980afd8d9835f815ff60fd8', stern: ["James Bond Pro"] }, // i18n-ignore : noms des liens de la page de Stern
+  { game: 'rush_le', gb: 16, file: 'rush_le-1_19_0.Release.16G.sdcard.raw', md5: '82bdd6df8cc2fc2fd2eb6da0e4c3ac45', stern: ["Rush Premium", "Rush LE"] }, // i18n-ignore : noms des liens de la page de Stern
+  { game: 'star_wars_pro', gb: 8, file: 'star_wars_pro-1_31_0.Release.8G.sdcard.raw', md5: '1a69b9a395307a44e35af4c9ec7a279c', stern: ["Star Wars Pro"] }, // i18n-ignore : noms des liens de la page de Stern
+  { game: 'stranger_things_le', gb: 8, file: 'stranger_things_le-1_13_0.Release.8G.sdcard.raw', md5: '3329984fbdb04e58fa120024f7ca1873', stern: ["Stranger Things Premium", "Stranger Things LE"] }, // i18n-ignore : noms des liens de la page de Stern
+  { game: 'sword_of_rage_le', gb: 8, file: 'sword_of_rage_le-1_19_0.Release.8G.sdcard.raw', md5: '4ef63fee7791d9fb9dc5fb5a9917f98e', stern: ["Black Knight: Sword of Rage Premium", "Black Knight: Sword of Rage LE"] }, // i18n-ignore : noms des liens de la page de Stern
+  { game: 'beatles', gb: 8, file: 'beatles-1_29_0.Release.8G.sdcard.raw', md5: 'e162134cf2073a3987d4ea4e7ab23e65', stern: ["The Beatles Gold", "The Beatles Platinum", "The Beatles Diamond"] }, // i18n-ignore : noms des liens de la page de Stern
+  { game: 'foo_fighters_pro', gb: 16, file: 'foo_fighters_pro-1_05_0_spike2.Release.16G.sdcard.raw', md5: '6198223396cebc8ea19fefdd54fcd8b3', stern: ["Foo Fighters Pro"] }, // i18n-ignore : noms des liens de la page de Stern
+  { game: 'james_bond_le', gb: 16, file: 'james_bond_le-1_06_0.Release.16G.sdcard.raw', md5: '9c1f42176808e0ee50e07560adca6950', stern: ["James Bond Premium", "James Bond LE"] }, // i18n-ignore : noms des liens de la page de Stern
+  { game: 'jaws_pro', gb: 16, file: 'jaws_pro-1_02_0.Release.16G.sdcard.raw', md5: '4cd8a2f46d64421cabe201c351011622', stern: ["JAWS Pro"] }, // i18n-ignore : noms des liens de la page de Stern
+  { game: 'john_wick_le', gb: 16, file: 'john_wick_le-1_02_0.Release.16G.sdcard.raw', md5: '72a2aaab0b57df916a6b7175b5a1652b', stern: ["John Wick Premium", "John Wick LE"] }, // i18n-ignore : noms des liens de la page de Stern
+  { game: 'john_wick_pro', gb: 16, file: 'john_wick_pro-1_02_0.Release.16G.sdcard.raw', md5: 'e2b0288be15c912d2e97faa71fa29277', stern: ["John Wick Pro"] }, // i18n-ignore : noms des liens de la page de Stern
+  { game: 'jurassic_park_le', gb: 8, file: 'jurassic_park_le-1_16_0.Release.8G.sdcard.raw', md5: 'fa48aa2eb9cf7da40199857e7ecbf557', stern: ["Jurassic Park Premium", "Jurassic Park LE", "Jurassic Park 30th LE"] }, // i18n-ignore : noms des liens de la page de Stern
+  { game: 'jurassic_park_pro', gb: 8, file: 'jurassic_park_pro-1_16_0.Release.8G.sdcard.raw', md5: 'd84789f005804204e3065f29e9bf9992', stern: ["Jurassic Park Pro"] }, // i18n-ignore : noms des liens de la page de Stern
+  { game: 'metallica_spike', gb: 32, file: 'metallica_spike-1_05_0_spike2.Release.32G.sdcard.raw', md5: '2cc18a62f5bfa87a539846f461eb57c8', stern: ["Metallica Remastered Premium", "Metallica Remastered LE"] }, // i18n-ignore : noms des liens de la page de Stern
+  { game: 'munsters_pro', gb: 8, file: 'munsters_pro-1_28_0.Release.8G.sdcard.raw', md5: 'ade55d0c7fae714e845c34704c4ad396', stern: ["The Munsters Pro"] }, // i18n-ignore : noms des liens de la page de Stern
+  { game: 'turtles_le', gb: 8, file: 'turtles_le-1_59_0.Release.8G.sdcard.raw', md5: '846e8eefd3cdd5ca1cc1b6e68fa6cf8a', stern: ["Teenage Mutant Ninja Turtles Premium", "Teenage Mutant Ninja Turtles LE"] }, // i18n-ignore : noms des liens de la page de Stern
+  { game: 'turtles_pro', gb: 8, file: 'turtles_pro-1_59_0.Release.8G.sdcard.raw', md5: '2afb796c83325b373148010484e51d8c', stern: ["Teenage Mutant Ninja Turtles Pro"] }, // i18n-ignore : noms des liens de la page de Stern
 ];
 
 export const CARD_BYTES = { 8: 7861174272n, 16: 15494807552n, 32: 30359420928n } as const;

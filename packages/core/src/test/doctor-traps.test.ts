@@ -314,6 +314,8 @@ const TRAPS: Trap[] = [
       write(path.join(folder, 'crash.dmp'), 'x'.repeat(1024));
     },
   },
+  // Copie coupée en route : le nom provisoire resté dans le dossier de la table (copytree.ts, import reprenable).
+  { code: 'copyInterrupted', arm: (folder) => write(path.join(folder, 'pupvideos', 'AFM PuP-Pack v2', 'intro.mp4.partiel-4242'), 'x'.repeat(2048)) },
   { code: 'infoMissing', arm: (folder) => fs.rmSync(path.join(folder, `${TABLE}.info`)) },
   // PuP-Packs (docs/recherche/pup-packs.md, § 4.4).
   { code: 'pupMissing', arm: (folder) => write(path.join(folder, 'pupvideos', 'AFM PuP-Pack v2', 'screens.pup'), SCREENS), script: scriptFacts(PUP_SCRIPT) },

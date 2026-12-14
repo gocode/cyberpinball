@@ -136,8 +136,9 @@ test('carte : trouvée dans Téléchargements, zippée ou non ; la mauvaise est 
   const venom = SPIKE_CARDS.find((c) => c.game === 'venom_pro')!;
   const size = () => C.cardBytes(card);
   write(path.join(downloads, venom.file), 'v');
-  assert.equal(C.searchCard([downloads], ['guardians'], size).other.game, 'venom_pro');
-  assert.match(C.wrongCardText(venom, ['guardians']), /guardians-1_15_0/);
+  const other = C.searchCard([downloads], ['guardians'], size).other;
+  assert.equal(other.card.game, 'venom_pro');
+  assert.match(C.wrongCardText(other, ['guardians']), /« Venom Pro ».*« Guardians of the Galaxy Pro »/s, 'dit avec les noms de la page de Stern');
   write(path.join(downloads, card.file), 'g');
   assert.equal(C.searchCard([downloads], ['guardians'], size).found.file, path.join(downloads, card.file));
   // Zippée : la taille est lue dans le sommaire du zip.
@@ -146,6 +147,38 @@ test('carte : trouvée dans Téléchargements, zippée ou non ; la mauvaise est 
   write(path.join(zipped, `${card.file}.zip`), zip);
   assert.equal(C.searchCard([zipped], ['guardians']).found, undefined, 'mauvaise taille : ignorée');
   assert.equal(C.searchCard([zipped], ['guardians'], size).found.entry.name, card.file);
+});
+
+test('carte : l’autre édition du même jeu (JAWS Pro pour une table JAWS LE) est dite, jamais prise pour la bonne', () => {
+  // Cas réel du 14/12/2026 : la page de Stern montre « JAWS Pro », « JAWS Premium », « JAWS Limited
+  // Edition », jamais le nom du fichier ; le joueur a pris la Pro, le parcours ne disait rien de lisible.
+  const pro = SPIKE_CARDS.find((c) => c.game === 'jaws_pro')!;
+  assert.equal(C.sternLinks(['jaws_le']), '« JAWS Premium » ou « JAWS Limited Edition »');
+  assert.equal(C.wrongEditions(['jaws_le']), '« JAWS Pro »');
+  assert.equal(C.wrongEditions(['batman']), undefined, 'une seule édition connue : rien à écarter');
+  const downloads = temp();
+  write(path.join(downloads, `${pro.file}.zip`), buildZip([{ from: write(path.join(temp(), pro.file), 'p'), name: pro.file }]));
+  const search = C.searchCard([downloads], ['jaws_le'], () => C.cardBytes(pro));
+  assert.equal(search.found, undefined, 'même taille, mais nommée Pro : pas la carte LE');
+  assert.equal(search.other.card.game, 'jaws_pro');
+  const text = C.wrongCardText(search.other, ['jaws_le']);
+  assert.match(text, /« JAWS Pro »/);
+  assert.match(text, /« JAWS Premium » ou « JAWS Limited Edition » \(le même fichier\)/);
+
+  // Une carte de Stern qu'UnSpike ne connaît pas (Godzilla Pro) : nommée, pas prise pour une image renommée.
+  const dir = temp();
+  write(path.join(dir, 'godzilla_pro-1_16_0_spike2.Release.8G.sdcard.raw'), 'g');
+  const godzilla = C.searchCard([dir], ['godzilla_le'], () => C.cardBytes(SPIKE_CARDS.find((c) => c.game === 'godzilla_le')!));
+  assert.equal(godzilla.found, undefined);
+  assert.equal(godzilla.other.card, undefined);
+  assert.match(C.wrongCardText(godzilla.other, ['godzilla_le']), /godzilla_pro-1_16_0.*« Godzilla Premium »/s);
+  // Une image vraiment renommée (nom libre) reste jugée par sa taille, puis par son MD5.
+  write(path.join(dir, 'ma-carte.raw'), 'm');
+  assert.equal(path.basename(C.searchCard([dir], ['godzilla_le'], () => C.cardBytes(SPIKE_CARDS.find((c) => c.game === 'godzilla_le')!)).found.file), 'ma-carte.raw');
+});
+
+test('cartes : chacune a ses liens sur la page de Stern', () => {
+  for (const card of SPIKE_CARDS) assert.ok(card.stern.length && card.stern.every((s) => s.trim() === s && s.length > 3), card.game);
 });
 
 test('carte : rangée et vérifiée depuis un zip, le fichier du joueur reste', async () => {

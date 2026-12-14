@@ -189,6 +189,9 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('reseau-simule/'),
   machine('edge-youtube/'),
   machine('edge-apps/'),
+  machine('import-journal/'),
+  machine('import-journal/etat.json'),
+  machine('import-journal/travail.json'),
 
   // ----- Les deux portées -----
   { path: 'medias.json', scope: 'mixte', backup: 'settings' },

@@ -14,12 +14,12 @@ import { writeRomVolume } from './romscores';
 import { buildZip, writeZipData, type RomZipMember } from './romzip';
 
 export type FileOp =
-  | { op: 'move'; from: string; to: string }
+  | { op: 'move'; from: string; to: string; /** Reprise d'une copie interrompue (importjournal.ts) : ce qui est déjà en place n'est pas refait. */ resume?: boolean }
   /**
    * Copy; link: large files that do not change (hardlink.ts) become hard links
    * on the same volume (no extra space, the original intact), copied elsewhere.
    */
-  | { op: 'copy'; from: string; to: string; link?: boolean; /** Never replaces a file already there: only what is missing is copied. */ keep?: boolean }
+  | { op: 'copy'; from: string; to: string; link?: boolean; /** Never replaces a file already there: only what is missing is copied. */ keep?: boolean; resume?: boolean }
   | { op: 'trash'; path: string }
   | { op: 'delete'; path: string }
   /**
@@ -71,11 +71,11 @@ export function applyOps(ops: FileOp[], ctx: OpContext): void {
     switch (op.op) {
       case 'move':
         if (samePath(op.from, op.to) && op.from === op.to) break;
-        transfer(op.from, op.to, ctx, true, false);
+        transfer(op.from, op.to, ctx, true, false, op.resume);
         break;
       case 'copy':
         if (op.keep) copyMissing(op.from, op.to);
-        else transfer(op.from, op.to, ctx, false, op.link ?? false);
+        else transfer(op.from, op.to, ctx, false, op.link ?? false, op.resume);
         break;
       case 'trash':
         moveToTrash(op.path, ctx);
@@ -151,12 +151,20 @@ function copyMissing(from: string, to: string): void {
   copyTree(from, to, { overwrite: false });
 }
 
-function transfer(from: string, to: string, ctx: OpContext, move: boolean, link: boolean): void {
+function transfer(from: string, to: string, ctx: OpContext, move: boolean, link: boolean, resume = false): void {
+  // Reprise : un déplacement dont l'origine a disparu et dont la destination est là était fini.
+  if (resume && !fs.existsSync(from) && fs.existsSync(to)) return;
   const fromIsDir = fs.statSync(from).isDirectory();
   if (fs.existsSync(to) && !samePath(from, to)) {
     if (fromIsDir && fs.statSync(to).isDirectory()) {
-      for (const name of fs.readdirSync(from)) transfer(path.join(from, name), path.join(to, name), ctx, move, link);
+      for (const name of fs.readdirSync(from)) transfer(path.join(from, name), path.join(to, name), ctx, move, link, resume);
       if (move) fs.rmdirSync(from);
+      return;
+    }
+    // Reprise : le fichier est déjà arrivé (même contenu, octet pour octet) : rien à refaire, et ce
+    // qui reste à l'origine d'un déplacement fini à moitié (copie faite, original pas retiré) s'en va.
+    if (resume && !fromIsDir && fs.statSync(to).isFile() && sameBytes(from, to)) {
+      if (move && !sameFile(from, to)) fs.rmSync(from);
       return;
     }
     moveToTrash(to, ctx);
