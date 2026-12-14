@@ -13,6 +13,16 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.108 · 2026-12-14
+
+- New "Light" VPX preset, smoother than Performance, for a graphics card that is maxed out (4K playfield, heavy tables): the image is computed at 75% then scaled up and textures are capped at 2048 pixels, which greatly reduces video memory use. A little less sharp. System menu > My cabinet > VPX > Presets. When you leave Light, your own texture limit comes back.
+- Auto mode can now go down to Light when the graphics card is still maxed out in Performance, and go back up once there is headroom again. It never starts in Light.
+- When a table is sluggish because the graphics card is maxed out, the diagnosis says so, with its load, and suggests a lighter preset.
+- Each table can now have its own VPX preset: Auto, Light, Performance, Balanced, Quality, Ultra or Custom; otherwise it stays "Same as the cabinet". Choose it on the table's sheet, from the in-game menu (for the next game) or in System menu > My cabinet > VPX > Presets > Per table. Other tables keep the cabinet's preset.
+- The cabinet's settings are never changed for a table: the game runs with a copy of the VPX settings, and whatever you change in VPX during the game is then carried back to the cabinet.
+- In Auto mode, each table learns its own level: a heavy table goes down on its own without making the others look worse, and the cabinet follows the level of most tables. A table set to a fixed mode is never measured.
+- When a table is sluggish because the graphics card is maxed out, the diagnosis offers a button that switches only that table to a lighter mode.
+
 ### 0.2.7-essai.107 · 2026-12-14
 
 - Loading a table no longer freezes after a few seconds on the machines affected: the loading video and music stopped for 3 to 7 seconds when VPX opened its windows, because the graphics card's video decoder (old driver: seen on a cabinet with a 2020 NVIDIA driver) slowed to about ten frames per second at that moment. Cyber Pinball detects the stall (a player frozen while its file is already in memory), records it for that machine only and then starts with software decoding, which does not have this flaw: only the first loading that freezes stays visible. The journal says so ("Vidéo : décodage logiciel"), the CYBERPINBALL_DECODAGE_MATERIEL=1 variable restores the card's decoder, and a new Chromium version retries it by itself. Machines that never froze are unchanged. The journal also reports, for each screen, the loading stalls and the frozen players.

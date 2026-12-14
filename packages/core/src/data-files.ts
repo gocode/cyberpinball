@@ -82,6 +82,9 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('pinballfx3-fronton-partie/'),
   machine('pinballfx-pack/'),
   machine('qualite-vpx.json', SETTINGS),
+  // Pré-réglage de VPX choisi ou appris par table (qualite-vpx-table.ts), et l'INI à part de la partie qui l'applique.
+  machine('qualite-vpx-tables.json', SETTINGS),
+  machine('partie-vpx/'),
   machine('volumes-relatifs.json', SETTINGS),
   machine('volumes-rom.json', SETTINGS),
   machine('volumes-sorties.json', SETTINGS),

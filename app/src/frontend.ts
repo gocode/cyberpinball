@@ -494,7 +494,8 @@ import { desktopShortcuts, programIcon } from './jeux-bureau';
 import { locations, ownVpxIni, vpxInstall, vpxProfile } from './paths';
 import { lendTrialMemory, recoverTrialMemory, trialMemoryStore } from './vpx-essai-memoire';
 import { createVpxTrialMenu } from './vpx-essai-menu';
-import { createVpxPresetsMenu, prepareQuality, qualityAfterGame, qualityMachine, qualitySummary } from './qualite-vpx';
+import { createVpxPresetsMenu, prepareQuality, qualityMachine, qualitySummary } from './qualite-vpx';
+import { applyTableQualityTo, chooseTableQuality, createTableQualityMenu, finishTableQualityIni, noteTableQualityLaunched, playedTableQuality, prepareTableQualityIni, tableQualityAfterGame, type TableQualityIni } from './qualite-vpx-table';
 import { createFramingMenu } from './cadrage-menu';
 import { createFramingPreviews } from './framing-preview';
 import { loadPlugins } from './plugins';
@@ -2354,6 +2355,8 @@ const library = createLibrary({
   hidePlayer: (key) => socialNet.hidePlayer(key),
   // « Ajouter aux favoris » sur la fiche : User.Favorite du .info (celui de la table, sinon celui du dossier).
   menuDmd: { detail: (table) => menuDmd.detail(table), open: (table, back) => menuDmd.open(table, back) },
+  // « Pré-réglage de VPX » sur la fiche : le mode de cette table seule (qualite-vpx-table.ts ; tableQualityMenu, créé plus bas, n'est lu qu'à l'appel).
+  tableQuality: { detail: (table) => tableQualityMenu.detail(table), open: (table, back) => tableQualityMenu.open(table, back), choose: (table, choice) => chooseTableQuality(loc.dataDir, table.id, choice) },
   // « Ajouter à une collection… » sur la fiche (library, créée plus bas, n'est lue qu'à l'appel).
   tableCollections: (table, back) => tableCollectionsAction({ collections, library, redraw: () => broadcast() })(table, back),
   // Les listes de lecture de Popper en collections (popper-collections-menu.ts).
@@ -3877,7 +3880,9 @@ function jukeboxOutputPlace(name: string): string | undefined {
   return places.length ? places.join(', ') : undefined;
 }
 // Pré-réglages de qualité de VPX (qualite-vpx.ts) : Auto, Performance, Équilibré, Qualité, Ultra.
-library.provideSystemItem('vpx-presets', createVpxPresetsMenu({ library, dataDir: () => loc.dataDir, iniPath: () => activeVpxIni(loc) }).item);
+// Pré-réglage par table (qualite-vpx-table.ts) : sur la fiche, dans les réglages en partie, et « Par table » ici.
+const tableQualityMenu = createTableQualityMenu({ library, dataDir: () => loc.dataDir, iniPath: () => activeVpxIni(loc), tables: () => tables });
+library.provideSystemItem('vpx-presets', createVpxPresetsMenu({ library, dataDir: () => loc.dataDir, iniPath: () => activeVpxIni(loc), byTable: { detail: () => tableQualityMenu.byTableDetail(), open: (back) => tableQualityMenu.openByTable(back) } }).item);
 // Cadrage des tables (cadrage-menu.ts) : le style de la borne, choisi sur une image de sa table rendue par VPX.
 library.provideSystemItem(
   'vpx-framing',
@@ -8328,7 +8333,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     // Les deux MagnaSave ouvrent désormais les réglages en partie (position du DMD, puis menu de VPX ; en VR, celui de VPX dans le casque).
     // VPX classique (copie gérée de 10.6 ou 10.7) : seule la position du DMD de dmdext se règle ; ni son, ni règles, ni Vision 3D, ni menu de VPX (in-game-menu.ts, classic).
     const menuCabinet = configuration ?? (otherVpx && simulated === undefined ? loadCabinet(loc.dataDir) : undefined);
-    if (menuCabinet) inGameMenu.arm({ pid: game.pid, table, cabinet: menuCabinet, ...(otherVpx && { classic: true }), displays: observedDisplays(), place: playfieldPlace(), configurationIni: vrGame?.ini ?? recordIni?.ini ?? activeVpxIni(loc), dataDir: loc.dataDir, vr: playedVr, ...(cachedScript(table.file, loc.dataDir)?.spa && { spa: true }), ...(!playedVr && !otherVpx && { rules: () => library.gameRules(table) }), ...(!otherVpx && pupDrawsDmdUnlessHidden(table, pupFacts(cachedScript(table.file, loc.dataDir))) && { dmdScore: { facts: pupFacts(cachedScript(table.file, loc.dataDir)), ...(dmdScoreSpot && { spot: dmdScoreSpot }) } }), ...(povDirect && { povPage: true }), ...(vision3dSource && {
+    if (menuCabinet) inGameMenu.arm({ pid: game.pid, table, cabinet: menuCabinet, ...(otherVpx && { classic: true }), displays: observedDisplays(), place: playfieldPlace(), configurationIni: vrGame?.ini ?? recordIni?.ini ?? qualityIni?.ini ?? activeVpxIni(loc), dataDir: loc.dataDir, vr: playedVr, ...(cachedScript(table.file, loc.dataDir)?.spa && { spa: true }), ...(!playedVr && !otherVpx && { rules: () => library.gameRules(table) }), ...(!otherVpx && pupDrawsDmdUnlessHidden(table, pupFacts(cachedScript(table.file, loc.dataDir))) && { dmdScore: { facts: pupFacts(cachedScript(table.file, loc.dataDir)), ...(dmdScoreSpot && { spot: dmdScoreSpot }) } }), ...(povDirect && { povPage: true }), ...(qualityPrepared && !playedVr && { vpxPreset: true }), ...(vision3dSource && {
         vision3d: {
           state: () => headTracker.state,
           recenter: () => headTracker.recenter(),
@@ -8457,11 +8462,16 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   const simulatedLoadMs = Number(process.env.CYBERPINBALL_PARTIE_SIMULEE_CHARGEMENT_MS) || undefined;
   // Jouer et enregistrer : le balancier simulé de VPX dessinerait son cercle dans la vidéo ; la partie reçoit un INI à part, balancier éteint (recordingini.ts).
   const recordIni = recording && simulated === undefined && !vrGame && !double && !otherVpx ? prepareRecordingIni(table) : undefined;
+  // Pré-réglage de VPX par table (qualite-vpx-table.ts) : un mode propre à la table passe par un INI à part, ou par
+  // l'INI déjà à part de la partie (enregistrement, double) ; l'INI de la borne n'est jamais changé pour une table.
+  // Le mode joué est noté au lancement : un choix changé en partie vaut pour la partie suivante.
+  const qualityIni = qualityPrepared ? tableQualityForGame(table, recordIni?.ini ?? double?.ini, recordIni) : undefined;
+  const playedQualityMode = qualityPrepared ? playedTableQuality(loc.dataDir, activeVpxIni(loc), table.id, played.file) : undefined;
   // Partie dans le casque : la couche du repère de la pièce garde la table à sa place si le Quest remet l'origine.
   const roomEnv = vrGame && simulated === undefined ? vrFront.startGameRoom() : undefined;
   // Lunettes 3D (anaglyph-menu.ts) : la stéréo posée dans une copie du fichier de la table, passée par -TableIni ;
   // jamais dans le casque, ni pour régler l'affichage, ni avec un autre VPX.
-  const anaglyphGame = simulated === undefined && !displayMode && !otherVpx && !vrGame ? await anaglyphMenu.prepareGame(played.file, double?.ini ?? recordIni?.ini ?? activeVpxIni(loc)) : undefined;
+  const anaglyphGame = simulated === undefined && !displayMode && !otherVpx && !vrGame ? await anaglyphMenu.prepareGame(played.file, double?.ini ?? recordIni?.ini ?? qualityIni?.ini ?? activeVpxIni(loc)) : undefined;
   // Toute autre partie (à plat, dans le casque, un autre VPX) : la 3D stéréoscopique globale du pilote NVIDIA coupée.
   if (simulated === undefined && !anaglyphMenu.nvidiaGame(anaglyphGame)) await anaglyphMenu.flatGame();
   // Table sans ROM : l'écoute des « DOF n, état » du script (dof-evenements-jeu.ts), relayés à libdof pour une
@@ -8664,7 +8674,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // posées avant le lancement : VPX lit [Input] en démarrant.
   const joinWanted = localSeats && localSeats.length > 1 ? localSeats.length : 0;
   const joinReal = joinWanted > 0 && simulated === undefined;
-  const joinKeys = joinReal && !double && !otherVpx && !displayMode ? autoJoinKeys(vrGame?.ini ?? recordIni?.ini ?? activeVpxIni(loc), (line) => console.log(line), { dataDir: loc.dataDir, block: Boolean(soloSetup && soloPlan && soloPort), buttons: configuration?.buttons }) : undefined;
+  const joinKeys = joinReal && !double && !otherVpx && !displayMode ? autoJoinKeys(vrGame?.ini ?? recordIni?.ini ?? qualityIni?.ini ?? activeVpxIni(loc), (line) => console.log(line), { dataDir: loc.dataDir, block: Boolean(soloSetup && soloPlan && soloPort), buttons: configuration?.buttons }) : undefined;
   // Relevé en direct, par l'inspector (table à ROM) ou par les variables du script (table sans ROM) : une partie finie
   // ouvre la carte de fin de partie, une nouvelle partie la ferme.
   const liveScoreEvents: Pick<SoloScoreWatchOptions, 'log' | 'onGame' | 'onPlay'> = { log: (line) => console.log(line), onGame: (g, finished) => {
@@ -8676,10 +8686,12 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   const sternWitnessTimer = sternWitness ? setInterval(() => sternWitness.sample(), 2000) : undefined;
   sternLaunched = Date.now(); // un journal d’UnSpike d’avant est celui d’une autre partie
   if (simulated === undefined && Date.now() - preparedAt > 1000) console.log(`Lancement : VPX ne démarre vraiment que ${Date.now() - preparedAt} ms après « VPX lancé » (suite de la préparation de la partie) ; l'écran de chargement attend.`); // i18n-ignore : journal
+  // L'INI à part de la table tel que VPX le reçoit (touches et lunettes 3D comprises) : ce qu'il y change ensuite revient à la borne.
+  if (qualityIni && simulated === undefined) noteTableQualityLaunched(qualityIni);
   const game =
     simulated !== undefined
       ? simulateVpx({ onPlaying, onForeground, onWindows, ...(simulatedLoadMs ? { loadMs: simulatedLoadMs } : {}), ...(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE ? { crashCode: Number(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE) } : {}) })
-      : launchVpx({ exe: install.exe, ini: otherVpx ? undefined : (vrGame?.ini ?? double?.ini ?? recordIni?.ini ?? activeVpxIni(loc)), table: played.file, display: displayMode, version: install.version, tableIni: classicTableIni, vpxPrefDir: vpxPrefDir(install.version), ...vpxEnv, onVr, onPlaying, onForeground, onWindows });
+      : launchVpx({ exe: install.exe, ini: otherVpx ? undefined : (vrGame?.ini ?? double?.ini ?? recordIni?.ini ?? qualityIni?.ini ?? activeVpxIni(loc)), table: played.file, display: displayMode, version: install.version, tableIni: classicTableIni, vpxPrefDir: vpxPrefDir(install.version), ...vpxEnv, onVr, onPlaying, onForeground, onWindows });
   if (soloSetup && soloPlan && soloPort) soloWatch = watchSoloScores({ port: soloPort, plan: soloPlan.plan, onSample: (s) => autoJoin?.sample(s), board: localBoard, ...liveScoreEvents });
   else if (scriptVars && scriptRecipe) soloWatch = watchScriptScores({ files: scriptVars, recipe: scriptRecipe, ...liveScoreEvents });
   // Mode débogage : le journal de VPX est suivi pour la cadence en direct (debogage.ts).
@@ -8860,7 +8872,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // Fichier média de PuP-Pack abandonné comme endommagé par le plugin (série 27 de VPX, pupdamaged.ts) : dit une fois par fichier.
   let pupDamaged: Message | undefined;
   if (cadenceLogFrom !== undefined) {
-    const gameLines = noteGameCadence({ logsDir: path.join(loc.dataDir, 'logs'), tableFile: played.file, tableId: table.id, vpxLog, from: cadenceLogFrom, vr: playedVr, others: openDuringGame, defender: { title: table.title, programs: () => defenderExclusion.programs() } });
+    const gameLines = noteGameCadence({ logsDir: path.join(loc.dataDir, 'logs'), tableFile: played.file, tableId: table.id, vpxLog, from: cadenceLogFrom, vr: playedVr, others: openDuringGame, defender: { title: table.title, programs: () => defenderExclusion.programs() }, quality: qualityPrepared && !playedVr && !vrGame && !anaglyphGame ? playedQualityMode : undefined });
     if (musicGame) musicAfterGame(musicGame, gameLines);
     const romFailure = romStartFailure(gameLines);
     if (romFailure) romNotStarted = { ...romStartText(romFailure), table: table.file };
@@ -8873,7 +8885,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     }
     // Pré-réglages (mode Auto) : le temps de rendu de la carte graphique, seulement d'une partie sur les écrans sans lunettes 3D.
     if (qualityPrepared && !playedVr && !vrGame && !anaglyphGame) {
-      const quality = qualityAfterGame(loc.dataDir, gameLines, activeVpxIni(loc), played.file);
+      // Le mode Auto apprend pour cette table seule (qualite-vpx-table.ts) ; le mode de la borne suit la plupart des tables.
+      const quality = tableQualityAfterGame(loc.dataDir, gameLines, activeVpxIni(loc), table.id, played.file);
       if (quality) console.log(quality);
     }
   }
@@ -8910,6 +8923,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   double?.finish();
   recording?.gameEnded();
   if (recordIni) finishRecordingIni(recordIni, table);
+  if (qualityIni) finishTableQualityIni(qualityIni, table);
   if (simulated === undefined) globalShortcut.unregister(accelerator(SHORTCUTS.forceStop));
   if (vrEscape) globalShortcut.unregister(accelerator(SHORTCUTS.vrExit));
   cinema.stop();
@@ -9273,6 +9287,22 @@ function playedRotation(cabinet: Cabinet): Rotation {
   const value = edge ? edgeRotation(edge) : rotation;
   if (playing) played = { table: playing, rotation: value };
   return value;
+}
+
+/**
+ * Pré-réglage de VPX propre à la table (qualite-vpx-table.ts) : écrit dans l'INI déjà à part de la partie (`own` :
+ * enregistrement ou double), sinon dans un INI à part rendu ici. Rien quand la table suit la borne.
+ */
+function tableQualityForGame(table: TableEntry, own: string | undefined, record: RecordingIni | undefined): TableQualityIni | undefined {
+  try {
+    if (!own) return prepareTableQualityIni(loc.dataDir, activeVpxIni(loc), table);
+    applyTableQualityTo(loc.dataDir, activeVpxIni(loc), table, own);
+    // L'enregistrement reporte ce que VPX change dans son INI : le mode de la table y est déjà, ce n'est pas un changement.
+    if (record) record.launched = readTextIfExists(record.ini);
+  } catch (error) {
+    console.warn(`Pré-réglage de VPX (${table.id}) : mode de la table non appliqué, partie au mode de la borne (${(error as Error).message}).`); // i18n-ignore : journal
+  }
+  return undefined;
 }
 
 /** INI de VPX pour une partie enregistrée : celui de la borne, balancier simulé éteint (recordingini.ts). */

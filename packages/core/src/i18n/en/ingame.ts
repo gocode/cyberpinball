@@ -127,6 +127,8 @@ export const messages: Record<string, string> = {
   // packages/core/src/dmdplace.ts, app/src/in-game-menu.ts : sous-menus DMD, Son et Débogage
   'Réglages du DMD': 'DMD settings',
   // packages/core/src/dmdpupscore.ts, dmdplace.ts, app/src/dmd-score.ts : score du DMD avec un PuP-Pack
+  'Pré-réglage de VPX de cette table':
+    'VPX preset for this table',
   'Score du DMD avec le PuP-Pack': 'DMD score with the PuP-Pack',
   'PuP-Pack et score': 'PuP-Pack and score',
   Automatique: 'Automatic',

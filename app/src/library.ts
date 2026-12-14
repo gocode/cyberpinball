@@ -3153,6 +3153,10 @@ export function createLibrary(host: LibraryHost) {
       ...(host.tableSettings
         ? [notFx({ label: t('Réglages de cette table'), detail: t('Son, jeu… pour cette table seulement'), icon: 'sliders' as const, door: 'sheet.table-settings' as const, run: () => host.tableSettings!(table) }, t('Ils se règlent dans {game}', { game: zenName }))]
         : []),
+      // Pré-réglage de VPX pour cette table seule (qualite-vpx-table.ts) : jamais pour un autre VPX, qui garde ses réglages.
+      ...(host.tableQuality && !fx && !fp && !otherVpxFor(table.info, otherVpxMenu.list(), table.file)
+        ? [{ label: t('Pré-réglage de VPX'), detail: host.tableQuality.detail(table), icon: 'gauge' as const, door: 'sheet.vpx-preset' as const, run: () => host.tableQuality!.open(table, () => openSheet(table)) }]
+        : []),
       ...(fx ? [] : tableVpxAction(table)),
       ...(host.adjustDisplay && (fx || kept('vpx', () => host.vpxExe())) && !otherVpxFor(table.info, otherVpxMenu.list(), table.file)
         ? [notFx({ label: t('Régler l’affichage en partie'), detail: t('Cadrage, fronton, DMD, topper : sur la table lancée, dans le menu de VPX (en partie : {combo})', { combo: kept('combinaison', () => inGameMenuPhrase(loadCabinet(host.dataDir)?.buttons)) }), icon: 'frame' as const, door: 'sheet.display' as const, run: () => adjustDisplay(table) }, t('Écrans et cadrage : dans le mode borne de {game}', { game: zenName }), t('Écrans et cadrage : dans les préférences de {game} (Vidéo)', { game: zenName }))]
@@ -3992,7 +3996,12 @@ export function createLibrary(host: LibraryHost) {
         // Vidéos du DMD que seul ffmpeg lit : confirmation, téléchargement unique, réparation (dmd-videos-repair.ts), puis retour à la fiche.
         const videos = host.dmdVideos;
         row.action = actions.push({ label: videos.label(), tone: f.severity, icon: 'download', run: () => videos.open(table.file, () => openDoctor(table.file, s.queue, s.afterImport, s.added, s.back)) }) - 1;
-      } else if (f.command && f.command.id !== 'dmdVideosRepair' && host.defender) {
+      } else if (f.command?.id === 'tableQualityLighter' && f.command.level && host.tableQuality) {
+        // Mode plus léger pour cette table seule (qualite-vpx-table.ts), puis la liste de ses choix, où il se voit retenu.
+        const level = f.command.level;
+        const quality = host.tableQuality;
+        row.action = actions.push({ label: f.command.label, tone: f.severity, icon: 'gauge', run: () => { quality.choose(table, level); quality.open(table, () => openDoctor(table.file, s.queue, s.afterImport, s.added, s.back)); } }) - 1;
+      } else if ((f.command?.id === 'defenderExclude' || f.command?.id === 'defenderRemove') && host.defender) {
         // Commande système avec l'autorisation de Windows (Defender : defender-menu.ts), puis retour à la fiche.
         const command = f.command;
         row.action = actions.push({ label: command.label, tone: f.severity, icon: 'lock', run: () => host.defender!.command(command.id as 'defenderExclude' | 'defenderRemove', () => openDoctor(table.file, s.queue, s.afterImport, s.added, s.back)) }) - 1;

@@ -14,7 +14,7 @@ import { IniDocument } from './ini';
 import type { VpxSetting } from './vpx';
 
 /** Les modes, du plus léger au plus beau. */
-export const QUALITY_LEVELS = ['performance', 'equilibre', 'qualite', 'ultra'] as const;
+export const QUALITY_LEVELS = ['leger', 'performance', 'equilibre', 'qualite', 'ultra'] as const;
 export type QualityLevel = (typeof QUALITY_LEVELS)[number];
 /** Le choix du joueur : Auto, un mode fixe, ou ses propres réglages (un réglage d'un mode changé à la main). */
 export type QualityChoice = 'auto' | QualityLevel | 'custom';
@@ -26,9 +26,18 @@ const player = (key: string, value: string): VpxSetting => ({ section: 'Player',
  * FXAA : 1 FXAA rapide, 5 DLAA standard, 6 SMAA qualité. Sharpen : 1 CAS. PFReflection : 2 statiques, 3 statiques et
  * billes, 5 dynamiques. Ces clés, et seulement elles, sont gérées par les pré-réglages : un autre réglage de VPX reste
  * celui du joueur.
+ *
+ * Léger (14/12/2026, carte graphique qui sature : playfield 4K, tables lourdes) : Performance, avec l'image calculée à
+ * 75 % de la définition de l'écran puis agrandie (AAFactor, 0,5 à 2) et les textures ramenées à 2048 pixels de côté au
+ * chargement (MaxTexDimension, 512 à 16384, défaut 16384) : une table de 9,8 Go de mémoire vidéo débordait d'une carte
+ * de 8 Go, qui mettait alors 60 ms par image. Reflets : « statiques » (2) ne coûtent rien d'après VPX, rien à gagner
+ * en dessous. Écarté : CompressTextures, qui recompresse toutes les textures à chaque lancement en 10.8.1 (lent).
+ * MaxTexDimension n'est géré que par Léger : les autres modes laissent la valeur du joueur (voir QUALITY_KEYS).
  */
 export function qualitySettings(level: QualityLevel): VpxSetting[] {
   switch (level) {
+    case 'leger':
+      return [player('AAFactor', '0.75'), player('MSAASamples', '0'), player('FXAA', '1'), player('Sharpen', '0'), player('PFReflection', '2'), player('DisableAO', '1'), player('DynamicAO', '0'), player('ForceBloomOff', '1'), player('MaxTexDimension', '2048')];
     case 'performance':
       return [player('AAFactor', '1'), player('MSAASamples', '0'), player('FXAA', '1'), player('Sharpen', '0'), player('PFReflection', '2'), player('DisableAO', '1'), player('DynamicAO', '0'), player('ForceBloomOff', '1')];
     case 'equilibre':
@@ -40,8 +49,18 @@ export function qualitySettings(level: QualityLevel): VpxSetting[] {
   }
 }
 
-/** Les clés gérées par les pré-réglages (les mêmes dans tous les modes). */
-export const QUALITY_KEYS: readonly string[] = qualitySettings('equilibre').map((s) => s.key);
+/**
+ * Les clés gérées par au moins un pré-réglage. Un mode qui n'en gère pas une (MaxTexDimension hors de Léger) laisse
+ * celle du joueur ; en quittant le mode qui l'a écrite, Cyber Pinball remet la valeur personnelle (qualite-vpx.ts).
+ */
+export const QUALITY_KEYS: readonly string[] = [...new Set(QUALITY_LEVELS.flatMap((level) => qualitySettings(level).map((s) => s.key)))];
+
+/**
+ * Le mode le plus léger où le mode Auto peut descendre seul : Léger (décidé le 14/12/2026), sinon un joueur
+ * en Auto dont la carte graphique sature en Performance y resterait bloqué. Jamais au départ (`initialQuality`) :
+ * seulement sur mesures, depuis Performance, et Auto peut remonter à l'essai quand la marge revient.
+ */
+export const QUALITY_AUTO_FLOOR: QualityLevel = 'leger';
 
 /** Même valeur numérique finie, y compris après une réécriture de VPX (1 et 1.000000). */
 export function qualityValuesEqual(a: string | undefined, b: string | undefined): boolean {
@@ -104,8 +123,9 @@ export function initialQuality(m: QualityMachine): { level: QualityLevel; why: s
   // 4K à 60 Hz : 497 ; 1080p à 60 Hz : 124). Playfield inconnu : compté moyen, et pas au-dessus d'Équilibré.
   const tier = !vram ? 0 : vram >= 10 * 1024 ? 3 : vram >= 6 * 1024 ? 2 : vram >= 3 * 1024 ? 1 : 0;
   const heavy = rate === undefined ? 1 : rate > 600 ? 2 : rate > 250 ? 1 : 0;
+  // Au départ, Performance ou Équilibré : Léger, moins net, ne vient que des mesures (ou du joueur).
   const index = Math.max(0, Math.min(1, tier - heavy));
-  return { level: QUALITY_LEVELS[index]!, why: what };
+  return { level: QUALITY_LEVELS[rank('performance') + index]!, why: what };
 }
 
 /** Bilan du temps de rendu de la carte graphique écrit par notre VPX (correctif 04). */
@@ -188,7 +208,9 @@ export const QUALITY_AUTO = {
 } as const;
 
 const step = (level: QualityLevel, by: number): QualityLevel => QUALITY_LEVELS[Math.max(0, Math.min(QUALITY_LEVELS.length - 1, QUALITY_LEVELS.indexOf(level) + by))]!;
-const rank = (level: QualityLevel) => QUALITY_LEVELS.indexOf(level);
+function rank(level: QualityLevel): number {
+  return QUALITY_LEVELS.indexOf(level);
+}
 
 /**
  * Le mode Auto après une partie : la partie notée, puis un mode plus léger si la carte graphique peinait (deux des
@@ -212,7 +234,7 @@ export function adaptQuality(state: QualityState, stats: GpuFrameStats | undefin
   // Un mode monté qui peine dès sa première partie ne tient pas sur cette machine : retour, et il devient le plafond.
   const failedTrial = Boolean(trial) && load > QUALITY_AUTO.over;
   const struggling = failedTrial || load > QUALITY_AUTO.farOver || lastThree.filter((g) => g.load > QUALITY_AUTO.over).length >= 2;
-  if (struggling && rank(state.level) > 0) {
+  if (struggling && rank(state.level) > rank(QUALITY_AUTO_FLOOR)) {
     const to = step(state.level, -1);
     return {
       state: { ...next, level: to, ...(failedTrial && { ceiling: to }) },

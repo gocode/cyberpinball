@@ -16,6 +16,7 @@ import { dmdFolderNames, findLegacyFolder, legacyBaseDirs, legacyCopyOps } from 
 import { missingMusic, planMusic } from './musique-reprise';
 import { musicDirectoryTracks } from './musique-script';
 import { slowTableFinding } from './slowtable';
+import type { QualityLevel } from './vpxquality';
 import { repairMojibake } from './mojibake';
 import { romStartFinding } from './romstart';
 import { scriptRuntimeFinding } from './scriptdiagnosis';
@@ -269,7 +270,7 @@ export interface Finding {
    * A command for the system, run with Windows' consent (UAC) by the front-end, not a file operation: the
    * antivirus finding's "Exclure VPX de l'analyse de Defender" (defender.ts).
    */
-  command?: { id: 'defenderExclude' | 'defenderRemove' | 'dmdVideosRepair'; label: string };
+  command?: { id: 'defenderExclude' | 'defenderRemove' | 'dmdVideosRepair' | 'tableQualityLighter'; label: string; level?: QualityLevel };
 }
 
 /** What we learnt from the table script. */

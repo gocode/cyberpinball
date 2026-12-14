@@ -15,6 +15,16 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.108 · 2026-12-14
+
+- Nouveau pré-réglage de VPX « Léger », plus fluide que Performance, pour une carte graphique qui sature (playfield 4K, tables lourdes) : l'image est calculée à 75 % puis agrandie et les textures sont limitées à 2048 pixels, ce qui réduit beaucoup la mémoire vidéo. Un peu moins net. Menu système > Ma borne > VPX > Pré-réglages. En quittant Léger, ta propre limite de textures revient.
+- Le mode Auto peut maintenant descendre jusqu'à Léger quand la carte graphique sature encore en Performance, et remonter dès que la marge revient. Il ne démarre jamais en Léger.
+- Quand une table rame parce que la carte graphique est saturée, le diagnostic le dit, avec sa charge, et te propose un pré-réglage plus léger.
+- Chaque table peut avoir son propre pré-réglage de VPX : Auto, Léger, Performance, Équilibré, Qualité, Ultra ou Personnalisé, sinon elle reste « Comme la borne ». Le choix se fait sur la fiche de la table, dans le menu en partie (pour la partie suivante) ou dans Menu système > Ma borne > VPX > Pré-réglages > Par table. Les autres tables gardent le pré-réglage de la borne.
+- Le réglage de la borne n'est jamais modifié pour une table : la partie se joue avec une copie des réglages de VPX, et ce que tu changes dans VPX pendant la partie est ensuite repris par la borne.
+- En mode Auto, chaque table apprend son propre niveau : une table lourde descend seule sans rendre les autres moins belles, et la borne suit le niveau de la plupart des tables. Une table réglée sur un mode fixe n'est jamais mesurée.
+- Quand une table rame parce que la carte graphique est saturée, le diagnostic propose un bouton qui passe cette table seule en mode plus léger.
+
 ### 0.2.7-essai.107 · 2026-12-14
 
 - Le chargement d'une table ne se fige plus au bout de quelques secondes sur les machines concernées : la vidéo et la musique du chargement s'arrêtaient de 3 à 7 secondes quand VPX ouvrait ses fenêtres, parce que le décodeur vidéo de la carte graphique (pilote ancien : constaté sur une borne au pilote NVIDIA de 2020) ralentissait alors à une dizaine d'images par seconde. Cyber Pinball constate l'arrêt (un lecteur figé alors que son fichier est déjà en mémoire), le note sur cette machine seulement et démarre ensuite en décodage logiciel, sans ce défaut : seul le premier chargement qui fige reste visible. Le journal le dit ("Vidéo : décodage logiciel"), et la variable CYBERPINBALL_DECODAGE_MATERIEL=1 rétablit le décodeur de la carte ; une nouvelle version de Chromium le réessaie d'elle-même. Les machines qui n'ont jamais figé ne changent pas. Le journal dit aussi, pour chaque écran, les arrêts du chargement et les lecteurs figés.

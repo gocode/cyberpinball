@@ -221,6 +221,7 @@ export * from './defender';
 export * from './performances';
 export * from './debogage';
 export * from './vpxquality';
+export * from './vpxtablequality';
 export * from './dmdvideorepair';
 export * from './dmdvideos';
 export * from './webmfile';

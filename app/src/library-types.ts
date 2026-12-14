@@ -77,7 +77,7 @@ import { type DisplayLinkFacts } from './tech-facts';
 import { type ReportFriend } from './tech-sheet';
 import type { FeedbackService } from './feedback-service';
 import type { TeamThreads } from './team-threads';
-import type { FeedbackPerson, MyCollection, PopperCollectionPlan, PopperCollectionResult } from '@cyberpinball/core';
+import type { FeedbackPerson, MyCollection, PopperCollectionPlan, PopperCollectionResult, TableQualityChoice } from '@cyberpinball/core';
 import type { LedService } from './led-live';
 import type { DofLinxTool } from './doflinx-tool';
 import type { LedAnimations } from './led-animations';
@@ -176,6 +176,8 @@ export interface LibraryHost {
   dofReplace?(table: TableEntry, refresh: () => void): Action | undefined;
   /** « DMD sur la roue » (menu-dmd.ts) : le DMD du menu affiché ou masqué pour cette table, et sa place ; `back` : l'écran d'où on l'a ouvert. */
   menuDmd?: { detail(table: TableEntry): string; open(table: TableEntry, back: () => void): void };
+  /** « Pré-réglage de VPX » (qualite-vpx-table.ts) : le mode de VPX de cette table seule ; `back` : l'écran d'où on l'a ouvert. */
+  tableQuality?: { detail(table: TableEntry): string; open(table: TableEntry, back: () => void): void; choose(table: TableEntry, choice: TableQualityChoice): void };
   /**
    * Partie de réglage de l'affichage (« Régler l'affichage en partie ») : VPX démarre la table
    * menu ouvert sur le cadrage, sans statistiques ; undefined si elle n'a pas démarré pour une

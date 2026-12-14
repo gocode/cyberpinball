@@ -179,6 +179,14 @@ export const messages: Record<string, string> = {
   'Choisis la fréquence la plus haute de cet écran dans les paramètres d’affichage de Windows (Affichage avancé). Une version à venir de VPX supprime ce bridage.':
     'Choose the highest refresh rate of this screen in the Windows display settings (Advanced display). An upcoming version of VPX removes this limit.',
   'À la dernière partie ({date}), VPX a tenu {fps} images par seconde pour {target} visées.': 'In the last game ({date}), VPX held {fps} frames per second for a target of {target}.',
+  'La carte graphique a pris {load} % du temps disponible par image : elle sature. Passe cette table en Performance, ou en Léger si elle rame encore : les autres tables gardent le pré-réglage de la borne.':
+    'The graphics card took {load}% of the time available per frame: it is maxed out. Switch this table to Performance, or to Light if it still lags: the other tables keep the cabinet’s preset.',
+  'Passer cette table en Performance':
+    'Switch this table to Performance',
+  'La carte graphique a pris {load} % du temps disponible par image : elle sature. Passe cette table en Léger : l’image est calculée en plus petit et les textures sont allégées, un peu moins net mais plus fluide ; les autres tables gardent le pré-réglage de la borne.':
+    'The graphics card took {load}% of the time available per frame: it is maxed out. Switch this table to Light: the image is computed smaller and the textures are lightened, a little less sharp but smoother; the other tables keep the cabinet’s preset.',
+  'Passer cette table en Léger':
+    'Switch this table to Light',
   'Au pire moment : {worst} images par seconde.': 'At its worst: {worst} frames per second.',
   '{n} arrêt de l’image d’au moins un dixième de seconde (le plus long : {max} ms).': '{n} freeze of the picture of at least a tenth of a second (longest: {max} ms).',
   '{n} arrêts de l’image d’au moins un dixième de seconde (le plus long : {max} ms).': '{n} freezes of the picture of at least a tenth of a second (longest: {max} ms).',

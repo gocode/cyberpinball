@@ -77,6 +77,7 @@ export const GUEST_DOORS = {
   'sheet.display': false, // Régler l’affichage en partie
   'sheet.pov': false, // Point de vue de la table (cadrage de la borne, POV fourni, import d'un POV)
   'sheet.menu-dmd': false, // DMD sur la roue (affiché ou masqué, sa place)
+  'sheet.vpx-preset': false, // Pré-réglage de VPX de cette table
   'sheet.record': false, // Jouer et enregistrer (vidéo de présentation de la table sur la roue)
   'sheet.table-settings': false, // Réglages de cette table
   'sheet.version': false, // Version : lancer une autre version du jeu, changer celle de la roue

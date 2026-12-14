@@ -419,7 +419,7 @@ export const SYSTEM_ITEMS: Readonly<Record<SystemItemId, SystemEntry>> = {
   'profil-en-ligne': { icon: 'account', get label() { return t('En ligne ou hors ligne'); } },
   'switch-profile': { icon: 'refresh', get label() { return t('Changer de profil'); } },
   'profils-borne': { icon: 'account', get label() { return t('Profils de la borne'); } },
-  // Qualité de l'image et fluidité en un choix (app/src/qualite-vpx.ts) : Auto, Performance, Équilibré, Qualité, Ultra.
+  // Qualité de l'image et fluidité en un choix (app/src/qualite-vpx.ts) : Auto, Léger, Performance, Équilibré, Qualité, Ultra.
   'vpx-presets': { icon: 'gauge', get label() { return t('Pré-réglages'); } },
   // Le cadrage de toutes les tables en vue borne, choisi sur une image de sa table (app/src/cadrage-menu.ts).
   'vpx-framing': { icon: 'crop', get label() { return t('Cadrage des tables'); } },
