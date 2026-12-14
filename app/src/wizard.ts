@@ -30,13 +30,17 @@ import {
   keyProblems,
   MAIN_GAME_BUTTONS,
   navigationButtons,
+  inGameClashes,
   recordKey,
+  refusedInGameKey,
   takenNotice,
   withoutButtonKeys,
+  withoutInGameClashes,
   IniDocument,
   defaultKeyLabel,
   keyLabel,
   moveName,
+  NAVIGATION,
   NAVIGATION_ROLES,
   navigationName,
   type NavigationRole,
@@ -1591,9 +1595,20 @@ function handleButtonKey(input: Input): void {
       return;
     }
   }
+  // Bouton de l'interface lu aussi en partie (mode nuit) : jamais sur un bouton du jeu, sinon un appui
+  // fait les deux (inGameClashes, core). Retour reste accepté : il passe ce bouton facultatif.
+  const inGame = capture.set === INTERFACE_KEYS && code !== capture.keys[capture.set.skip] ? refusedInGameKey(button.id, code, wizard.buttons) : undefined;
+  if (inGame) {
+    capture.refused = inGame;
+    console.log(`Assistant : relevé interface, ${button.id} sur ${code} : refusé (bouton du jeu)`); // i18n-ignore : journal
+    return;
+  }
   const record = recordKey(capture.set, capture.keys, button.id, code);
   capture.refused = record.refused;
   if (!record.refused) capture.taken = record.taken && takenNotice(record.taken, code);
+  // Un bouton du jeu sur la touche du mode nuit de l'interface : celui-ci n'y sert plus (retiré à l'enregistrement).
+  const lost = capture.set === GAME_KEYS && !record.refused && !record.skipped ? NAVIGATION.find((n) => n.inGame && n.id !== button.id && wizard.navigation?.[n.id] === code) : undefined;
+  if (lost) capture.taken = t('{key} était aussi le bouton {button} de l’interface : il n’y sert plus. Relève-le sur un autre bouton aux boutons de l’interface.', { key: keyLabel(code), button: lost.label });
   // Chaque relevé au journal (19/11/2026 : un joueur dont le MagnaSave n'était « pas trouvé » n'avait
   // rien à nous envoyer) ; les essais de bout en bout suivent la même ligne (clavier-reel.test.ts).
   console.log(`Assistant : relevé ${capture.set.kind}, ${button.id} sur ${code} : ${record.refused ? `refusé (${record.refused})` : record.skipped ? 'passé' : record.taken ? `gardé, ${record.taken.id} vidé` : 'gardé'}`); // i18n-ignore : journal
@@ -2332,6 +2347,8 @@ function saveStep(): void {
   const step = only!;
   // Écrans et rôles : le bord des flippers et la diagonale, s'ils ont été redemandés.
   const extra: CabinetField[] = isOnly('ecrans') && wizard.layoutAsked ? ['playfield'] : [];
+  // Boutons du jeu seuls : le mode nuit de l'interface posé sur l'un d'eux en est retiré (inGameClashes, core).
+  if (buttonsOnly && inGameClashes(previous!.navigation, wizard.buttons).length > 0) extra.push('navigation');
   const cabinet = stepCabinet(previous!, stepBuilt(), step, extra);
   saveCabinet(loc.dataDir, cabinet);
   previous = cabinet;
@@ -2374,8 +2391,8 @@ function isSilencedFinding(f: SyncFinding, silenced: readonly { label: string }[
  */
 function stepBuilt(): Cabinet {
   const stamp = { vpx: { iniPath: activeVpxIni(loc) }, updatedAt: new Date().toISOString() };
-  if (buttonsOnly) return { ...previous!, buttons: wizard.buttons, ...stamp };
-  if (interfaceOnly) return { ...previous!, navigation: wizard.navigation, ...stamp };
+  if (buttonsOnly) return { ...previous!, buttons: wizard.buttons, ...(previous!.navigation && { navigation: withoutInGameClashes(previous!.navigation, wizard.buttons) }), ...stamp };
+  if (interfaceOnly) return { ...previous!, navigation: wizard.navigation && withoutInGameClashes(wizard.navigation, wizard.buttons), ...stamp };
   if (isOnly('lanceur')) return { ...previous!, analog: wizard.analog, ...stamp };
   if (isOnly('tilt')) return { ...previous!, tilt: wizard.tilt, analog: wizard.analog, ...stamp };
   if (isOnly('essai')) return { ...previous!, buttonNames: namesToSave(wizard.buttonTest!), ...stamp };
@@ -4103,7 +4120,7 @@ function buildCabinet(): Cabinet {
     playfield: playfieldLayout(),
     ...(audioModel && { audio: audioModel }),
     ...(wizard.buttons && { buttons: wizard.buttons }),
-    ...(wizard.navigation && { navigation: wizard.navigation }),
+    ...(wizard.navigation && { navigation: withoutInGameClashes(wizard.navigation, wizard.buttons) }),
     ...(wizard.analog && { analog: wizard.analog }),
     ...(wizard.tilt && { tilt: wizard.tilt }),
     vpx: { iniPath: targetIni() },

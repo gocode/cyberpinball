@@ -720,6 +720,11 @@ export interface NavigationInfo {
   game?: ButtonId;
   /** Touches de secours du clavier, toujours actives pour ce rôle et pour lui seul. */
   fallback: readonly string[];
+  /**
+   * Lu aussi pendant une partie (mode nuit) : il ne partage jamais sa touche avec un bouton du jeu,
+   * sinon un appui fait les deux (inGameClashes).
+   */
+  inGame?: boolean;
 }
 
 /** Boutons de l'interface, dans l'ordre de l'assistant. */
@@ -748,6 +753,7 @@ export const NAVIGATION: readonly NavigationInfo[] = [
     get how() { return t('Un appui active le mode nuit, le suivant le désactive ; au front-end et en partie'); },
     required: false,
     fallback: [],
+    inGame: true,
   },
 ];
 
@@ -857,7 +863,52 @@ export function navigationProblems(navigation: NavigationButtons): string[] {
  */
 export function navigationButtons(source: ButtonsSource): NavigationButtons {
   const nav = source?.navigation;
-  return nav && navigationProblems(nav).length === 0 ? { ...nav } : defaultNavigation(source?.buttons);
+  return nav && navigationProblems(nav).length === 0 ? withoutInGameClashes(nav, source?.buttons) : defaultNavigation(source?.buttons);
+}
+
+/** Bouton de l'interface lu en partie qui partage sa touche avec un bouton du jeu. */
+export interface InGameClash {
+  id: NavigationId;
+  label: string;
+  /** Le bouton du jeu qui a la même touche. */
+  game: ButtonId;
+  gameLabel: string;
+  code: string;
+}
+
+/**
+ * Boutons de l'interface lus aussi en partie (`inGame` : le mode nuit) dont la touche est celle d'un
+ * bouton du jeu : un appui ferait les deux. 13/12/2026 : un joueur avait le mode nuit de l'interface
+ * sur son bouton Exit ; chaque sortie de partie allumait ou éteignait le mode nuit. Le bouton avancé
+ * « Mode nuit » du jeu sur la même touche ne compte pas : il fait la même chose.
+ */
+export function inGameClashes(navigation: NavigationButtons | undefined, buttons: CabinetButtons | undefined): InGameClash[] {
+  if (!navigation) return [];
+  const keys = buttonKeys(buttons);
+  const clashes: InGameClash[] = [];
+  for (const n of NAVIGATION) {
+    const code = navigation[n.id];
+    if (!n.inGame || !code) continue;
+    const game = BUTTONS.find((b) => b.id !== n.id && keys[b.id] === code);
+    if (game) clashes.push({ id: n.id, label: n.label, game: game.id, gameLabel: game.label, code });
+  }
+  return clashes;
+}
+
+/** Les boutons de l'interface sans ceux que inGameClashes écarte : ce qui est en vigueur et ce qui s'enregistre. */
+export function withoutInGameClashes(navigation: NavigationButtons, buttons: CabinetButtons | undefined): NavigationButtons {
+  const next = { ...navigation };
+  for (const c of inGameClashes(navigation, buttons)) delete next[c.id];
+  return next;
+}
+
+/**
+ * Pourquoi le bouton `id` de l'interface ne peut pas prendre `code` à cause des boutons du jeu
+ * (relevé de l'assistant) ; undefined : accepté.
+ */
+export function refusedInGameKey(id: string, code: string, buttons: CabinetButtons | undefined): string | undefined {
+  const clash = inGameClashes({ [id]: code } as NavigationButtons, buttons)[0];
+  return clash && t('{key} est déjà le bouton {game} en jeu, et {button} sert aussi pendant une partie : choisis un autre bouton.', { key: keyLabel(code), game: clash.gameLabel, button: clash.label });
 }
 
 export interface NavigationKeys {

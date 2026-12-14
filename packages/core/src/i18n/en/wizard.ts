@@ -787,6 +787,8 @@ export const messages: Record<string, string> = {
   'Échap maintenue {n} s': 'Esc held {n} s',
   '{key} était le bouton {button} : {button} est à relever de nouveau.': '{key} was the {button} button: {button} must be mapped again.',
   '{key} était le bouton {button} : {button} n’a plus de touche.': '{key} was the {button} button: {button} has no key now.',
+  '{key} était aussi le bouton {button} de l’interface : il n’y sert plus. Relève-le sur un autre bouton aux boutons de l’interface.': '{key} was also the interface {button} button: it no longer does that. Map it to another button in the interface buttons.',
+  '{key} est déjà le bouton {game} en jeu, et {button} sert aussi pendant une partie : choisis un autre bouton.': '{key} is already the {game} button in game, and {button} also works during a game: choose another button.',
   'à relever': 'to record',
   '{key} est maintenant le bouton {button}': '{key} is now the {button} button',
   // Quatre boutons : maintiens de l’essai, réponses du son en liste (29/11/2026).
