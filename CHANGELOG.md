@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.113 · 2026-12-14
+
+- Importer beaucoup de tables ne s'arrête plus sur chaque question (jeu VPS, option d'un PuP-Pack, version d'une table déjà installée) : au-delà de 3 questions, "Installer" prend le choix proposé, et "Tables à confirmer" (dans "Ajouter une table") les reprend ensuite, une par une ou toutes à la fois, sans rien réimporter.
+- Le plan d'un grand import ne détaille plus toutes les tables : il en montre 12 et annonce combien d'autres suivent.
+- Après un import de plus de 3 tables, tu choisis : vérifier chaque table avant sa première partie (les réparations qui ne demandent rien sont appliquées, et la partie ne s'arrête que si une question bloque), ou vérifier maintenant, table par table.
+
 ### 0.2.7-essai.112 · 2026-12-14
 
 - Partie à plusieurs sur la borne : le score de chaque joueur part maintenant au classement en ligne, sous son propre profil. Plus besoin de changer de profil. Les scores partent quand tu quittes le bilan ("Retour à la roue" ou "Revanche"), pour te laisser le temps de corriger les joueurs.

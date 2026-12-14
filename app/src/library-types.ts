@@ -894,6 +894,8 @@ export type Screen =
       acquisition?: { gameId: string; items: WaitItem[]; quick?: boolean };
       /** Ajout fait depuis le parcours de cette table (« Ce qu'il manque pour jouer ») : on y revient ensuite. */
       journey?: string;
+      /** Beaucoup de questions (import en masse) : elles ne sont pas posées une à une, « Tables à confirmer » les garde (a-confirmer.ts). */
+      deferred?: boolean;
       /** Ouvert depuis l'entonnoir (fichiers choisis sur ce PC) : « Annuler » y revient. */
       fromHub?: boolean;
       /** Dossier de la table installée à qui tout revient (parties du jeu, Téléchargements : « Ajouter à »). */

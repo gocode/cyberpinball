@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.113 · 2026-12-14
+
+- Importing many tables no longer stops on every question (VPS game, PuP-Pack option, version of an installed table): past 3 questions, "Install" takes the suggested choice, and "Tables to confirm" (in "Add a table") goes through them later, one by one or all at once, importing nothing again.
+- The plan of a large import no longer details every table: it shows 12 and says how many more follow.
+- After importing more than 3 tables, you choose: check each table before its first game (repairs that need no answer are made, and the game only stops if a question blocks it), or check now, table by table.
+
 ### 0.2.7-essai.112 · 2026-12-14
 
 - Multiplayer on the cabinet: each player's score now goes to the online rankings under their own profile. No need to switch profiles. The scores are sent when you leave the results ("Back to the wheel" or "Rematch"), so you have time to fix the players.

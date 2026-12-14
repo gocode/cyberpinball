@@ -56,6 +56,8 @@ export * from './boundedread';
 export * from './importdisque';
 export * from './importspace';
 export * from './importjournal';
+export * from './a-confirmer';
+export * from './a-verifier';
 export * from './transfer';
 export * from './ratelimit';
 export * from './tablefiles';

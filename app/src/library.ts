@@ -242,7 +242,9 @@ import { repairMojibake,
   type IconName,
   type KnownTable,
   type PackPlan,
-  packNeedsChoice,
+  pendingQuestions,
+  ASK_UP_TO,
+  DIAGNOSE_NOW_UP_TO,
   type PupVariant,
   type RomEntry,
   type RomImport,
@@ -326,6 +328,7 @@ import { repairMojibake,
   catchUpContext,
   zoneGestureText,
   hasZoneMagna,
+  entriesFromPlan,
 } from '@cyberpinball/core';
 import { createCreditsMenu, type CreditsDepth } from './credits-menu';
 import { createFollowMenu } from './follow-menu';
@@ -334,6 +337,8 @@ import { cleanupImportStaging } from './import-cleanup';
 import { importLinksRows } from './import-links-menu';
 import { importSpaceSection, importSpaceShort } from './import-space-menu';
 import { importJournalDir, importProgressText, importResumeActions, importResumeScreen, pendingImportRows } from './import-reprise';
+import { createToConfirm } from './a-confirmer';
+import { createToVerify } from './a-verifier';
 import { clearSuite, finishInstall, loadSuite, pendingSuite, saveSuite, suiteDirOf, type ImportSuite, type SuiteDeps } from './import-suite';
 import { createDofMenu } from './dof-menu';
 import { loadEventSettings, saveEventSettings } from './dof-evenements-jeu';
@@ -2516,6 +2521,8 @@ export function createLibrary(host: LibraryHost) {
       const table = find(current.file);
       if (!table) throw new Error(t('Cette table n’existe plus.'));
       const { script, findings, ignored } = await analyseTable(table);
+      // Le diagnostic montre la table : elle n'attend plus sa vérification avant la première partie.
+      toVerify.mark([table.file]);
       current.script = script;
       current.findings = findings;
       current.ignored = ignored;
@@ -4438,6 +4445,17 @@ export function createLibrary(host: LibraryHost) {
       });
       sections.push({ title: t('Prêt à installer'), rows, more: ready.length - rows.length });
     }
+    // Les tables importées dont un choix attend : « Tables à confirmer (N) » (a-confirmer.ts).
+    const toConfirmEntry = kept('a-confirmer', () => toConfirm.entry(() => openAdd()));
+    if (toConfirmEntry) {
+      sections.push({ title: t('À confirmer'), rows: [{ ...toConfirmEntry.row, action: actions.length }] });
+      actions.push(toConfirmEntry.action);
+    }
+    const toVerifyEntry = kept('a-verifier', () => toVerify.entry());
+    if (toVerifyEntry) {
+      sections.push({ title: t('À vérifier'), rows: [{ ...toVerifyEntry.row, action: actions.length }] });
+      actions.push(toVerifyEntry.action);
+    }
     const importAction = entries.length ? actions.length : undefined;
     if (entries.length) {
       actions.push({
@@ -5632,7 +5650,10 @@ export function createLibrary(host: LibraryHost) {
         return;
       }
       // Jeu incertain ou option de PuP-Pack à trancher : on demande d'abord.
-      const first = pendingChoices(s)[0];
+      // Au-delà de quelques questions (un import en masse), on ne les pose pas une à une : le plan s'ouvre,
+      // « Installer » prend le choix proposé, et chaque question reste dans « Tables à confirmer » (a-confirmer.ts).
+      s.deferred = pendingChoices(s).length > ASK_UP_TO;
+      const first = s.deferred ? undefined : pendingChoices(s)[0];
       if (first) {
         screen = choiceScreen(s, first);
         cursor = 0;
@@ -5661,6 +5682,9 @@ export function createLibrary(host: LibraryHost) {
   }
 
   /** Lignes du plan pour les médias de VPinMediaDB, et l'action qui les retient ou non. */
+  /** Tables détaillées dans le plan d'un grand import ; les autres sont comptées. */
+  const PLAN_TABLES_SHOWN = 12;
+
   function mediaPlanRows(s: AddPlan, actionIndex: number, choiceActions: Action[]): Row[] {
     const ids = planMediaIds(s);
     if (!s.medias || !ids.length) return [];
@@ -5785,15 +5809,7 @@ export function createLibrary(host: LibraryHost) {
    * PuP-Pack incertaine ou dont un .bat n'a pas pu être lu.
    */
   function pendingChoices(s: AddPlan): Pending[] {
-    const pending: Pending[] = [];
-    for (const t of s.plan?.tables ?? []) {
-      if (t.vps && !t.vps.confident && !t.vps.decided && t.vps.candidates.length) pending.push({ kind: 'vps', key: t.vps.key });
-      if (t.version && !t.version.choice) pending.push({ kind: 'version', key: t.version.key });
-      for (const p of t.steps.flatMap((st) => (st.pack ? [st.pack] : []))) {
-        if (packNeedsChoice(p)) pending.push({ kind: 'pup', key: p.key });
-      }
-    }
-    return pending;
+    return pendingQuestions(s.plan).map((q): Pending => ({ kind: q.kind, key: q.key }));
   }
 
   function choiceScreen(s: AddPlan, pending: Pending): Screen {
@@ -5861,7 +5877,7 @@ export function createLibrary(host: LibraryHost) {
 
   /** La question suivante du plan, sinon le plan lui-même. */
   function nextChoice(s: AddPlan): void {
-    const next = pendingChoices(s)[0];
+    const next = s.deferred ? undefined : pendingChoices(s)[0];
     if (next) go(choiceScreen(s, next));
     else go(s, planCursor(s));
   }
@@ -6011,6 +6027,35 @@ export function createLibrary(host: LibraryHost) {
   // Le VPX des tables du plan d'installation (autres-vpx-menu.ts).
   const planVpx = createPlanVpx(host.managedVpx);
 
+  // Les choix de l'import gardés pour plus tard (a-confirmer.ts).
+  const toConfirm = createToConfirm({
+    dataDir: host.dataDir,
+    tables: () => host.tables(),
+    cabinet: () => pupCabinet(loadCabinet(host.dataDir)),
+    trashDir: (label) => trashDirFor(layout()!.trash, label),
+    reload: () => reloadTables(),
+    show: (build, at) => openCustom(build, at),
+    leave: () => leave(),
+    broadcast: () => host.broadcast(),
+    also: () => toVerify.entry(),
+  });
+
+  // Les tables importées en masse, pas encore vues par le diagnostic : vérifiées avant leur première partie (a-verifier.ts).
+  const toVerify = createToVerify({
+    dataDir: host.dataDir,
+    analyse: async (table) => ({ findings: (await analyseTable(table)).findings }),
+    repair: (table, findings) => applyFixes(table, findings),
+    needsChoice: (finding) => Boolean(finding.fix) && isFramingChoice(finding),
+    find: (file) => find(file),
+    openDoctor: (files) => {
+      const [first, ...rest] = files;
+      if (first) openDoctor(first, rest, true);
+      else leave();
+    },
+    show: (build, at) => openCustom(build, at),
+    leave: () => leave(),
+  });
+
   function openPlanVpx(s: AddPlan, tp: TablePlan): void {
     const others = planVpx.othersFor(s, otherVpxMenu.list());
     const current = planVpx.choiceFor(s, tp, others, s.ownVpx);
@@ -6047,12 +6092,19 @@ export function createLibrary(host: LibraryHost) {
     if (plan && !s.vps && plan.tables.some((t) => t.steps.some((st) => st.kind === 'table'))) {
       sections.push({ rows: [{ text: t('Base VPS indisponible : noms déduits des fichiers'), detail: vpsProblem ? t('Téléchargement impossible ({problem}). Elle sera téléchargée au prochain ajout.', { problem: vpsProblem }) : undefined, tone: 'quiet' }] });
     }
-    for (const tp of plan?.tables ?? []) {
+    // Un grand import : le détail des premières tables seulement, puis le nombre des autres ; et pas une action
+    // « Choisir le jeu » par table (1 500 lignes) : les choix reportés se règlent dans « Tables à confirmer ».
+    const shownTables = (plan?.tables ?? []).slice(0, PLAN_TABLES_SHOWN);
+    if (plan && plan.tables.length > shownTables.length) {
+      const rest = plan.tables.length - shownTables.length;
+      sections.push({ rows: [{ text: tn(rest, '{n} autre table, non détaillée ici', '{n} autres tables, non détaillées ici'), detail: t('Elles sont installées comme les premières ; le plan en détaille {n}.', { n: shownTables.length }), tone: 'quiet' }] });
+    }
+    for (const tp of shownTables) {
       const rows: Row[] = [];
       const vpsRow = tp.vps && vpsPlanRow(tp);
       if (vpsRow) {
         rows.push(vpsRow);
-        if (tp.vps!.candidates.length) {
+        if (tp.vps!.candidates.length && !s.deferred) {
           vpsRow.action = 2 + choiceActions.length;
           const chosen = tp.vps!.candidates.findIndex((c) => c.game.id === tp.vps!.chosen?.game.id);
           const key = tp.vps!.key;
@@ -6063,7 +6115,8 @@ export function createLibrary(host: LibraryHost) {
           });
         }
       }
-      if (tp.version) {
+      if (tp.version && s.deferred) rows.push(versionPlanRow(tp));
+      else if (tp.version) {
         const key = tp.version.key;
         rows.push({ ...versionPlanRow(tp), action: 2 + choiceActions.length });
         choiceActions.push({ label: t('Mettre à jour ou garder les deux'), detail: path.basename(tp.folder), run: () => go({ kind: 'addVersionChoice', plan: s, key }) });
@@ -6091,7 +6144,8 @@ export function createLibrary(host: LibraryHost) {
         if (step.renamed) badges.push(t('renommé'));
         if (step.replaces) badges.push(step.pack ? t('remplace l’existant') : step.isDir ? t('complète l’existant') : t('remplace l’existant'));
         rows.push({ text: step.source, detail: `→ ${step.target}`, badges, tone: step.replaces && (!step.isDir || step.pack) ? 'warning' : undefined });
-        if (step.pack) rows.push(...packRows(s, step.pack, 2 + choiceActions.length, choiceActions));
+        if (step.pack && s.deferred) rows.push(...packRows(s, step.pack, 0, []).map((r) => ({ ...r, action: undefined })));
+        else if (step.pack) rows.push(...packRows(s, step.pack, 2 + choiceActions.length, choiceActions));
       }
       const authors = tp.info.Info?.Authors?.length ? ` · ${shortList(tp.info.Info.Authors)}` : '';
       rows.push({ text: t('Informations'), detail: `→ ${path.basename(tp.infoFile)} (${[tp.info.Info?.Title, tp.info.Info?.Manufacturer, tp.info.Info?.Year].filter(Boolean).join(', ')}${authors})`, badges: ['.info'] });
@@ -6103,6 +6157,8 @@ export function createLibrary(host: LibraryHost) {
         more: rows.length - shown.length,
       });
     }
+    const askLater = s.deferred ? pendingChoices(s).length : 0;
+    if (askLater) sections.push({ rows: [{ text: tn(askLater, '{n} choix à confirmer après l’installation', '{n} choix à confirmer après l’installation'), detail: t('« Installer » prend le choix proposé de chacun ; « Tables à confirmer » les reprend un par un, sans rien réimporter.'), tone: 'info' }] });
     const mediaRows = mediaPlanRows(s, 2 + choiceActions.length, choiceActions);
     if (mediaRows.length) sections.push({ title: t('Médias de VPinMediaDB, après l’installation'), rows: mediaRows });
     if (plan?.roms.length) {
@@ -6273,6 +6329,8 @@ export function createLibrary(host: LibraryHost) {
       copied: [...copied],
       menuFacts,
       medias: plannedMedias(s),
+      // Les questions du plan restées sans réponse : gardées dans « Tables à confirmer », le choix installé est celui du plan.
+      confirm: entriesFromPlan(plan),
       ...(s.acquisition ? { acquisition: s.acquisition } : {}),
       ...(s.journey ? { journey: s.journey } : {}),
       ...(s.collect ? { collect: s.collect } : {}),
@@ -6285,6 +6343,11 @@ export function createLibrary(host: LibraryHost) {
     let borne: ReturnType<typeof pupCabinet> | undefined;
     return {
       firstIn: (folder) => host.tables().find((e) => samePath(e.folder, folder))?.file,
+      noteConfirm: (entries) => {
+        const count = toConfirm.record(entries);
+        return count ? { text: tn(count, '{n} choix à confirmer', '{n} choix à confirmer'), detail: t('Ajouter une table > Tables à confirmer : accepte le choix installé ou prends-en un autre, rien n’est réimporté.'), tone: 'warning' } : undefined;
+      },
+      noteToVerify: (files) => toVerify.record(files),
       reload: (file) => reloadTables(file),
       rememberScript: (file, facts) => rememberScript(file, facts, host.dataDir),
       // La version et le jeu VPS que le menu d'origine notait (Popper : GAMEVER, WEBGameID, CUSTOM3, issue 19) : la version
@@ -6458,13 +6521,16 @@ export function createLibrary(host: LibraryHost) {
         throw error;
       }
       // Tout ce qui suit la copie (import-suite.ts) : lectures de scripts, version du menu d'origine, cadrage d'origine, réparations
-      // des PuP-Packs, provenance, médias, collections de Popper. La suite est écrite AVANT la copie et chaque étape finie notée :
-      // une coupure, puis « Reprendre », refait ce qui manque et rien d'autre.
+      // des PuP-Packs, provenance, médias, collections de Popper, choix à confirmer, tables à vérifier. La suite est écrite AVANT
+      // la copie et chaque étape finie notée : une coupure, puis « Reprendre », refait ce qui manque et rien d'autre.
       const { checked, added } = await finishInstall(suiteDir, { suite, done: new Set() }, suiteDeps(trashDir));
       // Depuis le parcours d'une table : on y revient, il revérifie la table.
       if (s.journey && find(s.journey)) return journeyUi.open(s.journey, { text: t('Installé. La table est revérifiée.'), tone: 'ok' });
       const [first, ...rest] = checked;
-      if (first) openDoctor(first, rest, true, added);
+      // Un grand import : le diagnostic de chaque table se fait avant sa première partie, ou maintenant à leur choix.
+      if (checked.length > DIAGNOSE_NOW_UP_TO) {
+        toVerify.openDone(checked, added);
+      } else if (first) openDoctor(first, rest, true, added);
       else leave();
     });
   }
@@ -7871,6 +7937,8 @@ export function createLibrary(host: LibraryHost) {
     openPov: (table: TableEntry, back: () => void) => tablePov.open(table, back),
     openColors: (table: TableEntry, back: () => void) => gameParts.openPartFrom(table, 'altcolor', back),
     openAdd,
+    /** Avant une partie : le diagnostic d'une table importée en masse et pas encore vue ; faux = une question bloque, son écran est ouvert. */
+    verifyBeforePlay: (table: TableEntry) => toVerify.beforePlay(table),
     /** Opération longue : le message à l'écran, les touches ignorées (borne dédiée : l'autorisation de Windows). */
     task,
     /** Ferme la gestion des tables (une entrée du menu système qui affiche ensuite un message). */
