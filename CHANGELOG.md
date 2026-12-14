@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.111 · 2026-12-14
+
+- "Reprendre l'import" et les opérations longues disent maintenant pourquoi elles se sont arrêtées en français et avec quoi faire, au lieu du texte anglais de Windows : "Le disque D: est plein : libère de la place, puis réessaie." (disque plein, accès refusé, fichier utilisé par un autre programme, fichier disparu, disque qui répond mal, changement de disque impossible).
+- Un code d'erreur que Cyber Pinball ne connaît pas garde son texte d'origine, précédé de "Erreur du système (code)". Le journal de l'import garde toujours le texte brut pour le diagnostic.
+
 ### 0.2.7-essai.110 · 2026-12-14
 
 - Reprendre des tables d'une autre installation : l'annonce de la place disque tient sa promesse, mesurée sur 1 500 tables avec des PuP-Packs de plusieurs milliers de fichiers (9 à 12 s sans limite, jusqu'à 33 s à disque froid). Elle s'affiche au bout de 3 secondes, marquée "Estimation en cours", d'après des tables prises sur toute la liste ; la mesure continue en fond sans bloquer l'écran, puis le chiffre complet la remplace. Cocher une table de plus ne relit plus aucun dossier.

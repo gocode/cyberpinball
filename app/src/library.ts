@@ -318,6 +318,7 @@ import { repairMojibake,
   borneCode,
   loadFeedbackState,
   fileErrorText,
+  systemErrorReason,
   isFileLocked,
   legacyPickOps,
   rememberFraming,
@@ -918,7 +919,7 @@ export function createLibrary(host: LibraryHost) {
       await work();
     } catch (error) {
       const err = error as Error;
-      screen = { kind: 'notice', heading: t('Opération interrompue'), lines: [err.message], then: leave };
+      screen = { kind: 'notice', heading: t('Opération interrompue'), lines: [systemErrorReason(err)], then: leave };
       cursor = 0;
     } finally {
       if (--busyCount === 0) busy = undefined;
