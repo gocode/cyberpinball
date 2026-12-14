@@ -177,6 +177,7 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   // ----- Borne : caches, journaux, brouillons -----
   machine('cache/'),
   machine('cache-info-tables.json'),
+  machine('video-logiciel.json'), // décodage vidéo logiciel noté par la borne dont le décodeur matériel se bloque
   machine('amis/verdicts-medias.json'),
   machine('adblock/'),
   machine('logs/'),

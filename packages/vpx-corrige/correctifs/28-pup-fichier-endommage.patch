@@ -1,0 +1,153 @@
+diff --git a/plugins/pup/PUPMediaManager.cpp b/plugins/pup/PUPMediaManager.cpp
+index 24c084c..10a6be3 100644
+--- a/plugins/pup/PUPMediaManager.cpp
++++ b/plugins/pup/PUPMediaManager.cpp
+@@ -31,6 +31,12 @@ void PUPMediaManager::SetGameTime(double gameTime)
+    CheckEndTime();
+    if (!m_queue.empty() && !m_player.IsPlaying())
+       OnPlayerEnd();
++   else if (m_queue.empty() && m_bg.active && !m_bg.szPath.empty() && !m_player.IsPlaying() && PUPMediaPlayer::IsBrokenMedia(m_bg.szPath)) // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 28): the background was abandoned as damaged, the screen goes idle once
++   {
++      m_bg.active = false;
++      m_pScreen->OnMediaEnd();
++      m_pScreen->OnIdle();
++   }
+    else if (const unsigned int loopCount = m_player.GetLoopCount(); loopCount != m_loopCount)
+    {
+       m_loopCount = loopCount;
+@@ -104,6 +110,12 @@ bool PUPMediaManager::Play(PUPPlaylist* pPlaylist, const std::filesystem::path&
+       LOGE(std::format("PlayFile not found: screen={{{}}}, playlist={{{}}}, playFile={}", m_pScreen->ToString(false), pPlaylist->ToString(), PluginStrings::PathToUTF8(szPlayFile)));
+       return false;
+    }
++   if (PUPMediaPlayer::IsBrokenMedia(szPath)) // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 28): a damaged file is skipped, what is playing goes on
++   {
++      LOGD(std::format("Skipping damaged media: screen={}, file={}", m_pScreen->GetScreenNum(), PluginStrings::PathToUTF8(szPath.filename())));
++      pPlaylist->MarkPlayed();
++      return false;
++   }
+ 
+    if (isBg)
+    {
+@@ -197,7 +209,7 @@ void PUPMediaManager::ApplyDuckPrefix(const std::filesystem::path& path)
+ 
+ bool PUPMediaManager::PlayBackground()
+ {
+-   if (m_bg.active && !m_bg.szPath.empty() && m_pScreen->GetMode() != PUPScreen::Mode::Off)
++   if (m_bg.active && !m_bg.szPath.empty() && m_pScreen->GetMode() != PUPScreen::Mode::Off && !PUPMediaPlayer::IsBrokenMedia(m_bg.szPath)) // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 28)
+    {
+       LOGD(std::format("BG PLAY: screen={}, file={}", m_pScreen->GetScreenNum(), PluginStrings::PathToUTF8(m_bg.szPath.filename())));
+       m_bgEndTicks = 0;
+diff --git a/plugins/pup/PUPMediaPlayer.cpp b/plugins/pup/PUPMediaPlayer.cpp
+index d3d676b..bdaf6ad 100644
+--- a/plugins/pup/PUPMediaPlayer.cpp
++++ b/plugins/pup/PUPMediaPlayer.cpp
+@@ -8,6 +8,8 @@
+ #include "PUPMediaPlayer.h"
+ 
+ #include <cfloat>
++#include <mutex>
++#include <set>
+ 
+ namespace PUP {
+ 
+@@ -630,6 +632,19 @@ void PUPMediaPlayer::Render(VPXRenderContext2D* const ctx, const SDL_Rect& destR
+    m_position = selectedFrame.pts + m_videoPtsBase;
+ }
+ 
++namespace
++{
++// Files the decoder rejected (packets of a damaged file: a download cut or zeroed in the middle). // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 28)
++std::mutex g_brokenMediaMutex;
++std::set<std::filesystem::path> g_brokenMedia;
++}
++
++bool PUPMediaPlayer::IsBrokenMedia(const std::filesystem::path& filename)
++{
++   std::lock_guard lock(g_brokenMediaMutex);
++   return !g_brokenMedia.empty() && g_brokenMedia.contains(filename);
++}
++
+ void PUPMediaPlayer::Run()
+ {
+    // TODO: set flush-to-zero (FTZ/DAZ) on this thread, as VPX's src/utils/denormals.h does for its own threads:
+@@ -648,6 +663,11 @@ void PUPMediaPlayer::Run()
+       return;
+    }
+ 
++   // Packets given to the decoders and rejected by them (AVERROR_INVALIDDATA on a damaged file) // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 28)
++   unsigned int sentVideo = 0, failVideo = 0, sentAudio = 0, failAudio = 0;
++   int firstFailVideo = 0, firstFailAudio = 0;
++   bool damaged = false;
++
+    // Main loop which loops over read/decode/convert and handle video seeking/looping
+    #ifdef _DEBUG
+       string name;
+@@ -815,20 +835,42 @@ void PUPMediaPlayer::Run()
+       // Send to decoder
+       if (pPacket->stream_index == m_audioStream)
+       {
+-         if (m_libAv._avcodec_send_packet(m_pAudioContext, pPacket) != 0)
++         const int sendRet = m_libAv._avcodec_send_packet(m_pAudioContext, pPacket); // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 28): one line per file, not one per packet (a damaged file wrote hundreds in a few milliseconds)
++         sentAudio++;
++         if (sendRet != 0 && failAudio++ == 0)
+          {
+-            LOGE("Unable to send audio packet"s);
++            firstFailAudio = sendRet;
++            LOGE(std::format("Unable to send audio packet: file={}, ret={} (the next ones of this file are counted, not listed)", PluginStrings::PathToUTF8(m_filename.filename()), sendRet));
+          }
+       }
+       else if (pPacket->stream_index == m_videoStream)
+       {
+-         if (m_libAv._avcodec_send_packet(m_pVideoContext, pPacket) != 0)
++         const int sendRet = m_libAv._avcodec_send_packet(m_pVideoContext, pPacket); // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 28)
++         sentVideo++;
++         if (sendRet != 0 && failVideo++ == 0)
+          {
+-            LOGE("Unable to send video packet"s);
++            firstFailVideo = sendRet;
++            LOGE(std::format("Unable to send video packet: file={}, ret={} (the next ones of this file are counted, not listed)", PluginStrings::PathToUTF8(m_filename.filename()), sendRet));
+          }
+       }
+       m_libAv._av_packet_unref(pPacket);
+ 
++      // More than half of the packets of the stream the file is played for are rejected: the file is damaged (zeroed or cut in the middle). // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 28)
++      // Looping it would only decode garbage and leave its stale frames on screen for the whole game: the file is abandoned and never played again
++      if ((m_pVideoContext && failVideo >= 30 && failVideo * 2 > sentVideo) || (!m_pVideoContext && m_pAudioContext && failAudio >= 30 && failAudio * 2 > sentAudio))
++      {
++         damaged = true;
++         {
++            std::lock_guard lock(g_brokenMediaMutex);
++            g_brokenMedia.insert(m_filename);
++         }
++         if (m_pVideoContext)
++            LOGE(std::format("Damaged media file, playback abandoned: file={}, {} of {} video packets rejected (ret={}). The file is skipped.", PluginStrings::PathToUTF8(m_filename.filename()), failVideo, sentVideo, firstFailVideo));
++         else
++            LOGE(std::format("Damaged media file, playback abandoned: file={}, {} of {} audio packets rejected (ret={}). The file is skipped.", PluginStrings::PathToUTF8(m_filename.filename()), failAudio, sentAudio, firstFailAudio));
++         break;
++      }
++
+       // Process decoded frames
+       // TODO This should be done on ancillary threads to improve synchronization and better balance the load between CPU cores
+       // Here, the synchronization entirely rely on the fact that HandleVideoFrame will block, waiting for a free slot in the circular frame buffer
+@@ -852,6 +894,9 @@ void PUPMediaPlayer::Run()
+       }
+    }
+ 
++   if (!damaged && (failVideo || failAudio)) // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 28)
++      LOGW(std::format("Packets rejected by the decoder: file={}, video {} of {} (ret={}), audio {} of {} (ret={})", PluginStrings::PathToUTF8(m_filename.filename()), failVideo, sentVideo, firstFailVideo, failAudio, sentAudio, firstFailAudio));
++
+    m_libAv._av_frame_free(&pFrame);
+    m_libAv._av_packet_free(&pPacket);
+ 
+diff --git a/plugins/pup/PUPMediaPlayer.h b/plugins/pup/PUPMediaPlayer.h
+index 7e3c220..924ad3a 100644
+--- a/plugins/pup/PUPMediaPlayer.h
++++ b/plugins/pup/PUPMediaPlayer.h
+@@ -29,6 +29,7 @@ public:
+    void Seek(double position);
+    double GetDuration() const { return m_duration.load(); }
+    void Render(VPXRenderContext2D* const ctx, const SDL_Rect& destRect, float alpha = 1.f);
++   static bool IsBrokenMedia(const std::filesystem::path& filename); // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 28): a file whose packets the decoder rejected (damaged download) is never played again
+    static void OnVpxFrame() { m_vpxFrame.fetch_add(1, std::memory_order_relaxed); } // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 26): VPX starts a new frame
+ 
+    void SetName(const string& name);

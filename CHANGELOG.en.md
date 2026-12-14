@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.107 · 2026-12-14
+
+- Loading a table no longer freezes after a few seconds on the machines affected: the loading video and music stopped for 3 to 7 seconds when VPX opened its windows, because the graphics card's video decoder (old driver: seen on a cabinet with a 2020 NVIDIA driver) slowed to about ten frames per second at that moment. Cyber Pinball detects the stall (a player frozen while its file is already in memory), records it for that machine only and then starts with software decoding, which does not have this flaw: only the first loading that freezes stays visible. The journal says so ("Vidéo : décodage logiciel"), the CYBERPINBALL_DECODAGE_MATERIEL=1 variable restores the card's decoder, and a new Chromium version retries it by itself. Machines that never froze are unchanged. The journal also reports, for each screen, the loading stalls and the frozen players.
+- A damaged video or sound file in a PuP-Pack no longer freezes the table's screen for the whole game (Back to the Future: 704 KB of zeros in BackToGlass01.mp4, which left the background picture fixed in one game out of four). VPX abandons the unreadable file with a single journal line ("Damaged media file") instead of one line per packet, never replays it and lets the other files play. After the game, Cyber Pinball names the damaged file to the player (in Back to the Future the file is damaged in the distributed pack itself: downloading it again does not necessarily repair it).
+
 ### 0.2.7-essai.106 · 2026-12-14
 
 - The interface Night mode button can no longer be a game button (Exit, Start…): night mode also works during a game, and one button did both (for example, every game exit switched night mode on or off). The wizard refuses this duplicate; a game button mapped to that key takes it over, and the wizard says so. A cabinet already set up this way ignores it: map night mode to another button.
