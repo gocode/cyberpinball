@@ -104,7 +104,17 @@ test('aucun texte du pré-réglage par table ne parle de F12 ni d’une touche',
     assert.ok(shown.length > 0 || file.endsWith('vpxtablequality.ts'), file);
     for (const text of shown) assert.doesNotMatch(text, banned, `${file} : ${text}`);
   }
-  assert.doesNotMatch(fs.readFileSync(path.join(REPO_ROOT, 'changements', 'vpx-par-table.md'), 'utf8'), banned);
+  // La fiche est retirée à la publication et remplacée par les CHANGELOG : on lit la fiche si elle est encore là,
+  // puis, dans les deux CHANGELOG, chaque point qui parle du réglage par table.
+  const fiche = path.join(REPO_ROOT, 'changements', 'vpx-par-table.md');
+  const sources = fs.existsSync(fiche) ? [fs.readFileSync(fiche, 'utf8')] : [];
+  const parTable = /pré-réglage[^.]*par table|chaque table peut avoir|each table can have|per[- ]table[^.]*preset|own VPX preset/i;
+  for (const log of ['CHANGELOG.md', 'CHANGELOG.en.md']) {
+    const points = fs.readFileSync(path.join(REPO_ROOT, log), 'utf8').split(/\r?\n/).filter((l) => l.startsWith('- ') && parTable.test(l));
+    sources.push(...points);
+  }
+  assert.ok(sources.length > 0, 'ni fiche ni point de CHANGELOG pour le pré-réglage par table');
+  for (const text of sources) assert.doesNotMatch(text, banned, text);
 });
 
 // --- Bibliothèque : la fiche, Par table et « La table rame », dans la vraie bibliothèque ---
