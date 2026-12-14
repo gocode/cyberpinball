@@ -6,7 +6,7 @@
 // Hors écran (essais sans opérateur), GetAsyncKeyState ne voit rien : les appuis arrivent par les
 // fenêtres du menu (autopilote), comme pour le volume.
 
-import { buttonKeys, windowsVk, type CabinetButtons, type NavigationButtons } from '@cyberpinball/core';
+import { buttonKeys, inGameClashes, navigationButtons, windowsVk, type CabinetButtons, type NavigationButtons } from '@cyberpinball/core';
 import { keysDown } from '@cyberpinball/win-displays';
 import type { Input } from 'electron';
 import { joystickButtonsHeld, watchJoystickButtons } from './joystick-input';
@@ -38,14 +38,23 @@ export function startNightButton(opts: NightButtonOptions): NightButton {
   const windowHeld = new Set<string>();
   const reserved = createReservedButtons((code) => opts.reserved?.(code) ?? false);
   let wasHeld = false;
+  let clashLogged = '';
 
-  /** Le bouton avancé des boutons du jeu et le bouton de l'interface : l'un ou l'autre bascule le mode. */
+  /**
+   * Le bouton avancé des boutons du jeu et le bouton de l'interface : l'un ou l'autre bascule le mode.
+   * Celui de l'interface est écarté s'il est aussi un bouton du jeu (navigationButtons, inGameClashes) :
+   * chaque sortie de partie basculait le mode nuit d'un joueur qui l'avait sur Exit.
+   */
   function codes(): string[] {
     const now = Date.now();
     if (!cached || now - cached.at > CONFIG_TTL_MS) {
       const source = opts.buttons();
-      const list = [buttonKeys(source?.buttons).nightMode, source?.navigation?.nightMode].filter((c): c is string => Boolean(c));
+      const list = [buttonKeys(source?.buttons).nightMode, navigationButtons(source).nightMode].filter((c): c is string => Boolean(c));
       cached = { at: now, codes: [...new Set(list)] };
+      const clash = inGameClashes(source?.navigation, source?.buttons).find((c) => c.id === 'nightMode');
+      const key = clash ? `${clash.code}/${clash.game}` : '';
+      if (key && key !== clashLogged) console.warn(`Mode nuit : le bouton de l'interface (${clash!.code}) est aussi ${clash!.game} en jeu ; ignoré, à relever sur un autre bouton.`); // i18n-ignore : journal
+      clashLogged = key;
     }
     return cached.codes;
   }

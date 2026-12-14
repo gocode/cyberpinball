@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.106 · 2026-12-14
+
+- The interface Night mode button can no longer be a game button (Exit, Start…): night mode also works during a game, and one button did both (for example, every game exit switched night mode on or off). The wizard refuses this duplicate; a game button mapped to that key takes it over, and the wizard says so. A cabinet already set up this way ignores it: map night mode to another button.
+
 ### 0.2.7-essai.105 · 2026-12-14
 
 - Importing the whole Tables folder of another installation no longer files dozens of games under the name of one: the backglass of one table no longer makes the others recognized as that game.

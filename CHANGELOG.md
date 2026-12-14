@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.106 · 2026-12-14
+
+- Le bouton Mode nuit de l'interface ne peut plus être un bouton du jeu (Exit, Start…) : le mode nuit marche aussi en partie, et un même bouton faisait les deux (par exemple, chaque sortie de partie allumait ou éteignait le mode nuit). L'assistant refuse ce doublon ; un bouton du jeu relevé sur cette touche la reprend, et l'assistant le dit. Une borne déjà réglée ainsi n'en tient plus compte : relève le mode nuit sur un autre bouton.
+
 ### 0.2.7-essai.105 · 2026-12-14
 
 - Importer tout le dossier Tables d'une autre installation ne range plus des dizaines de jeux sous le nom d'un seul : le fronton d'une table ne fait plus reconnaître les autres comme ce jeu-là.
