@@ -25,6 +25,7 @@ import {
   type ImportPlan,
   type ImportSource,
   type ImportSpace,
+  type InstallProgress,
   type InstallationHints,
   type Language,
   type PlanOptions,
@@ -111,9 +112,9 @@ export function computeInstallPlan(request: InstallPlanRequest): InstallPlanResu
   return { sources, companions, plan, links, space, sizes, linkScan, vpx: { formats, versions }, ...(proposals.lines ? { archive: proposals.lines } : {}), ...(proposals.assignments ? { assignments: proposals.assignments } : {}) };
 }
 
-export function runPlanJob(job: PlanJob): PlanJobResult {
+export function runPlanJob(job: PlanJob, report?: (progress: InstallProgress) => void): PlanJobResult {
   if ('apply' in job) {
-    applyInstallFiles(job.apply);
+    applyInstallFiles(job.apply, report);
     return null;
   }
   return 'spaceOf' in job ? importSpace(job.spaceOf, { sizes: job.sizes, scan: job.linkScan }) : computeInstallPlan(job);
@@ -122,7 +123,7 @@ export function runPlanJob(job: PlanJob): PlanJobResult {
 /** Le fil n'a pas pu démarrer : rien n'a été calculé. */
 class WorkerUnavailable extends Error {}
 
-function inWorker<T extends PlanJobResult>(job: PlanJob, script: string): Promise<T> {
+function inWorker<T extends PlanJobResult>(job: PlanJob, script: string, report?: (progress: InstallProgress) => void): Promise<T> {
   return new Promise((resolve, reject) => {
     let started = false;
     const fail = (error: Error) => reject(started ? error : new WorkerUnavailable(error.message));
@@ -133,8 +134,9 @@ function inWorker<T extends PlanJobResult>(job: PlanJob, script: string): Promis
       fail(error as Error);
       return;
     }
-    worker.on('message', (message: { started?: true; result?: T }) => {
+    worker.on('message', (message: { started?: true; progress?: InstallProgress; result?: T }) => {
       if (message.started) started = true;
+      else if (message.progress) report?.(message.progress);
       else resolve(message.result!);
     });
     worker.once('error', fail);
@@ -143,12 +145,12 @@ function inWorker<T extends PlanJobResult>(job: PlanJob, script: string): Promis
 }
 
 /** Fait le calcul dans le fil ; sur place seulement s'il ne démarre pas. Une erreur du calcul est rendue telle quelle. */
-export async function planJob<T extends PlanJobResult>(job: PlanJob, script = path.join(__dirname, 'install-plan-worker.js')): Promise<T> {
+export async function planJob<T extends PlanJobResult>(job: PlanJob, script = path.join(__dirname, 'install-plan-worker.js'), report?: (progress: InstallProgress) => void): Promise<T> {
   try {
-    return await inWorker<T>(job, script);
+    return await inWorker<T>(job, script, report);
   } catch (error) {
     if (!(error instanceof WorkerUnavailable)) throw error;
     console.warn(`Travail d'installation fait sur le processus principal, le fil n'a pas démarré : ${error.message}`); // i18n-ignore : journal
-    return runPlanJob(job) as T;
+    return runPlanJob(job, report) as T;
   }
 }

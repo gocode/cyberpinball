@@ -13,6 +13,18 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.105 · 2026-12-14
+
+- Importing the whole Tables folder of another installation no longer files dozens of games under the name of one: the backglass of one table no longer makes the others recognized as that game.
+- A folder where an earlier import mixed several games is reported by the diagnosis, which gives each game its own folder in a single repair; meanwhile, the wheel keeps one medallion per game.
+- Adding tables now installs them one at a time, with a journal written to disk after each step: an interruption (full disk, closing the app, a crash, sleep) no longer leaves a half-installed table.
+- At the next launch, and in "Add a table", "Resume the import" restarts exactly where the copy stopped: finished work is not redone, and the interrupted table is completed without duplicates. "Abandon the import" keeps what is installed.
+- Progress shows the current table ("table 12 of 480") and the size already processed.
+- Files are copied under a temporary name and then renamed: no truncated file ever appears under its real name. Your original installation is never modified.
+- The table diagnosis finds and removes the temporary files left by an interrupted copy.
+- UnSpike: Stern's page is explained with its own names ("JAWS Premium" or "JAWS Limited Edition", not "JAWS Pro") instead of the file name, which it does not show.
+- UnSpike: a card from another edition (JAWS Pro for the JAWS 50th Anniversary table) is clearly reported, along with the one to get instead; "Search again" always answers on screen.
+
 ### 0.2.7-essai.104 · 2026-12-14
 
 - Tables without a ROM (original tables and script-based remakes): each game's score is now read during play from the table script's variables, as for a ROM table. Every game counts, even without entering the table's high score list, and a game quit midway keeps its last score. This needs the patched VPX series 27; a table whose script cannot be read tries the most common names, and VPinSPA tables are not affected.

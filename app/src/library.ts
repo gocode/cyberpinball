@@ -58,6 +58,9 @@ import { repairMojibake,
   RELATIVE_VOLUMES_FILE,
   tableSoundAttachments,
   applyOps,
+  discardInstall,
+  pendingInstall,
+  type InstallProgress,
   importSpaceProblems,
   type ImportSpace,
   pathKey,
@@ -327,6 +330,7 @@ import { prepareImport, unpackArchive } from './archives';
 import { cleanupImportStaging } from './import-cleanup';
 import { importLinksRows } from './import-links-menu';
 import { importSpaceSection, importSpaceShort } from './import-space-menu';
+import { importJournalDir, importProgressText, importResumeActions, importResumeScreen, pendingImportRows } from './import-reprise';
 import { createDofMenu } from './dof-menu';
 import { loadEventSettings, saveEventSettings } from './dof-evenements-jeu';
 import { planJob, type InstallPlanRequest, type InstallPlanResult } from './install-plan';
@@ -2542,6 +2546,7 @@ export function createLibrary(host: LibraryHost) {
       dressing,
       vpxLog: readLog(host.vpxLogFile?.()),
       otherPackNames: otherPackNames(table),
+      scriptOf: (vpx) => cachedScript(vpx, host.dataDir),
       romLibrary: layout()?.roms,
       orientation: host.playfieldOrientation?.(),
       vpxDir: exe ? path.dirname(exe) : undefined,
@@ -4392,6 +4397,13 @@ export function createLibrary(host: LibraryHost) {
     const ready = kept('ready', () => catalogUi.ready());
     const actions: Action[] = [];
     const sections: Section[] = [];
+    // Un import resté inachevé passe avant tout : « Reprendre ».
+    const pending = kept('import-pending', pendingImport);
+    if (pending) {
+      const rows = pendingImportRows(pending).map((r): Row => ({ ...r, action: 0 }));
+      actions.push(...importResumeActions(importResumeDeps(() => go({ kind: 'addSource' }))));
+      sections.push({ title: t('Import interrompu'), rows });
+    }
     if (ready.length) {
       const rows = ready.slice(0, 3).map((g): Row => {
         // Un fichier reçu qui ne convient pas (un pack de médias pour la table) : à corriger avant ;
@@ -6214,6 +6226,45 @@ export function createLibrary(host: LibraryHost) {
     };
   }
 
+  // ---------- Import reprenable (importjournal.ts, import-reprise.ts) ----------
+
+  const pendingImport = () => pendingInstall(importJournalDir(host.dataDir));
+
+  /** La copie avance : l'écran « Installation… » dit la table, sur combien, et la taille traitée. */
+  function showImportProgress(p: InstallProgress): void {
+    busy = importProgressText(p);
+    host.broadcast();
+  }
+
+  const importResumeDeps = (back: () => void) => ({
+    pending: pendingImport,
+    back,
+    resume: () => resumeImport(back),
+    abandon: () => {
+      discardInstall(importJournalDir(host.dataDir));
+      reloadTables();
+      back();
+    },
+  });
+
+  /** Reprend l'import resté inachevé, là où il s'est arrêté ; ce qui est fini n'est pas refait. */
+  function resumeImport(back: () => void): void {
+    void task(t('Reprise de l’import…'), async () => {
+      await planJob<null>({ language: language(), apply: { journalDir: importJournalDir(host.dataDir), resume: true } }, undefined, showImportProgress);
+      reloadTables();
+      screen = { kind: 'notice', heading: t('Import repris'), lines: [t('Les tables restantes sont installées. Le diagnostic de chaque table se fait à son ouverture.')], then: back };
+      cursor = 0;
+    });
+  }
+
+  /** Proposé au lancement : un import resté inachevé s'ouvre sur « Reprendre ». Faux si rien à reprendre. */
+  function offerImportResume(): boolean {
+    if (!layout() || !pendingImport()) return false;
+    const back = () => leave();
+    openCustom(() => importResumeScreen(importResumeDeps(back)));
+    return true;
+  }
+
   function install(s: AddPlan): void {
     const plan = s.plan!;
     const prepared = s.prepared!;
@@ -6221,6 +6272,7 @@ export function createLibrary(host: LibraryHost) {
       // La place a pu changer depuis le plan : revérifiée avant de copier quoi que ce soit.
       const short = importSpaceProblems(await planJob<ImportSpace>({ language: language(), spaceOf: plan, sizes: s.sizes ?? new Map(), linkScan: s.linkScan ?? new Map() }));
       if (short.length) throw new Error(short.join(' '));
+      if (pendingImport()) throw new Error(t('Un import interrompu attend d’être repris ou abandonné : ouvre « Ajouter une table ».'));
       const trashDir = trashDirFor(layout()!.trash, 'Remplacé à l’import'); // i18n-ignore : nom de dossier
       const cleanupRoots = [layout()!.import, prepared.staging];
       const checked: string[] = [];
@@ -6251,7 +6303,7 @@ export function createLibrary(host: LibraryHost) {
       }
       // Les fichiers, copiés dans le fil (install-apply.ts) : des gigaoctets, et les touches passent par ici.
       const archives = prepared.archives.filter((a) => a.mode === 'move').map((a) => a.path);
-      await planJob<null>({ language: language(), apply: { tables: plan.tables, roms: plan.roms, archives, trashDir, cleanupRoots } });
+      await planJob<null>({ language: language(), apply: { tables: plan.tables, roms: plan.roms, archives, trashDir, cleanupRoots, journalDir: importJournalDir(host.dataDir) } }, undefined, showImportProgress);
       // Les lectures reportées sur les tables arrivées : scripts.json écrit une fois pour tout le lot.
       await holdScriptCache(async () => {
         for (const t of plan.tables) {
@@ -7674,6 +7726,8 @@ export function createLibrary(host: LibraryHost) {
     openSystemGroupFrom,
     decorateSystemGroup,
     openCustom,
+    /** Un import resté inachevé : l'écran « Reprendre » s'ouvre (au lancement suivant) ; faux sans import à reprendre. */
+    offerImportResume,
     /** La ligne « UnSpike » du catalogue des émulateurs ; `back` y ramène. */
     spikeEmulator: (back: () => void) => spikeUi.emulatorAction(back),
     /** « Reprendre les listes de Popper » (Collections) : ses listes de lecture en collections ; `back` y ramène. */

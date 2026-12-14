@@ -54,6 +54,7 @@ export * from './importlinks';
 export * from './boundedread';
 export * from './importdisque';
 export * from './importspace';
+export * from './importjournal';
 export * from './transfer';
 export * from './ratelimit';
 export * from './tablefiles';

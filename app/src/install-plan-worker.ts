@@ -11,4 +11,4 @@ import { runPlanJob, type PlanJob } from './install-plan';
 const job = workerData as PlanJob;
 parentPort!.postMessage({ started: true });
 setLanguage(job.language);
-parentPort!.postMessage({ result: runPlanJob(job) });
+parentPort!.postMessage({ result: runPlanJob(job, (progress) => parentPort!.postMessage({ progress })) });

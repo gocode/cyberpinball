@@ -15,6 +15,18 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.105 · 2026-12-14
+
+- Importer tout le dossier Tables d'une autre installation ne range plus des dizaines de jeux sous le nom d'un seul : le fronton d'une table ne fait plus reconnaître les autres comme ce jeu-là.
+- Un dossier où un ancien import a mélangé plusieurs jeux est signalé par le diagnostic, qui rend son dossier à chacun en une seule réparation ; en attendant, la roue garde un médaillon par jeu.
+- L'installation des tables ajoutées se fait table par table, avec un journal écrit sur le disque après chaque étape : une coupure (disque plein, fermeture, plantage, veille) ne laisse plus de table à moitié installée.
+- Au lancement suivant, et dans "Ajouter une table", "Reprendre l'import" repart exactement là où la copie s'était arrêtée : ce qui est fini n'est pas refait, la table interrompue est terminée sans doublon. "Abandonner l'import" garde ce qui est installé.
+- La progression indique la table en cours ("table 12 sur 480") et la taille déjà traitée.
+- Les fichiers sont copiés sous un nom provisoire puis renommés : aucun fichier tronqué n'apparaît sous son vrai nom. Ton installation d'origine n'est jamais modifiée.
+- Le diagnostic des tables repère et supprime les fichiers provisoires restés d'une copie interrompue.
+- UnSpike : la page de Stern est expliquée avec ses propres noms (« JAWS Premium » ou « JAWS Limited Edition », pas « JAWS Pro ») au lieu du nom du fichier, qu'elle ne montre pas.
+- UnSpike : une carte d'une autre édition (JAWS Pro pour la table JAWS 50th Anniversary) est dite clairement, avec celle qu'il faut reprendre ; « Chercher à nouveau » répond toujours à l'écran.
+
 ### 0.2.7-essai.104 · 2026-12-14
 
 - Tables sans ROM (tables originales et tables refaites en script) : le score de chaque partie est relevé pendant le jeu dans les variables du script de la table, comme pour une table à ROM. Chaque partie compte, même sans entrer au tableau d'honneur, et une partie quittée en cours garde son dernier score. Il faut le VPX corrigé de la série 27 ; une table dont le script est illisible essaie les noms les plus courants, et une table VPinSPA n'est pas concernée.

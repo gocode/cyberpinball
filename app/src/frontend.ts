@@ -2842,6 +2842,10 @@ prepareVpxClr(vpxInstall(loc)?.exe);
 // Santé de la borne : premier relevé peu après le démarrage, puis toutes les 30 minutes (pastille
 // rouge) ; jamais pendant une partie ni son chargement.
 library.watchHealth(() => state.phase === 'loading' || state.phase === 'playing');
+// Un import de tables resté inachevé (disque plein, fermeture, plantage) : « Reprendre » est proposé au lancement.
+setTimeout(() => {
+  if (state.phase === 'menu') library.offerImportResume();
+}, 6000);
 // Le téléphone pilote le menu quand « Récupérer » est fermé : ses boutons passent par handleKey
 // (portes du mode invité comprises, jamais la combinaison de déverrouillage), son texte remplace
 // celui du clavier à l'écran, un fichier envoyé arrive dans le dossier d'import (porte phone.files).

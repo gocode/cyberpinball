@@ -5,7 +5,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import { CARD_BYTES, cacheStamp, readZipEntries, SPIKE_CARDS, t, writeFileAtomic, type ZipEntry } from '@cyberpinball/core';
+import { CARD_BYTES, cacheStamp, formatList, readZipEntries, SPIKE_CARDS, t, writeFileAtomic, type ZipEntry } from '@cyberpinball/core';
 
 import { checkInPlace, copyHashed, requireSpace, SpikeError, unzipHashed, type CopyOptions } from './unspike-files';
 
@@ -25,11 +25,32 @@ export interface CardSource {
 
 export interface CardSearch {
   found?: CardSource;
-  /** Une carte d'un autre jeu est là : la dire avec celle qu'il faut. */
-  other?: SpikeCard;
+  /**
+   * Une carte d'un autre jeu ou d'une autre édition est là (JAWS Pro pour une table JAWS Premium/LE) :
+   * la dire avec celle qu'il faut. `card` manque pour une carte de Stern qu'UnSpike ne connaît pas.
+   */
+  other?: { file: string; card?: SpikeCard };
 }
 
 const lower = (s: string) => path.basename(s).toLowerCase();
+
+/** Nom d'image donné par Stern à ses cartes (« jaws_pro-1_02_0.Release.16G.sdcard.raw ») : jamais une image renommée. */
+const STERN_IMAGE = /^[a-z0-9_]+-[\d_]+[a-z0-9_]*\.release\.\d+g\.sdcard\.raw$/i;
+
+const quoted = (label: string) => t('« {name} »', { name: label });
+
+/** Les liens de la page de Stern qui donnent la carte de ces jeux : « JAWS Premium » ou « JAWS Limited Edition ». */
+export function sternLinks(games: readonly string[]): string {
+  return formatList([...new Set(cardsFor(games).flatMap((c) => c.stern))].map(quoted), 'or');
+}
+
+/** Les autres éditions du même jeu, sur la même page (JAWS Pro pour JAWS LE) : à ne pas prendre. */
+export function wrongEditions(games: readonly string[]): string | undefined {
+  const base = (game: string) => game.replace(/_(le|pro)$/, '');
+  const bases = new Set(games.map(base));
+  const labels = SPIKE_CARDS.filter((c) => !games.includes(c.game) && bases.has(base(c.game))).flatMap((c) => c.stern);
+  return labels.length ? formatList(labels.map(quoted), 'or') : undefined;
+}
 
 /**
  * Cherche dans ces dossiers (sans sous-dossiers) une carte des jeux voulus. Seuls les noms, les tailles
@@ -62,18 +83,29 @@ export function searchCard(dirs: readonly string[], games: readonly string[], si
   // Le nom officiel d'abord ; une image renommée (nom d'aucune carte) ensuite, jugée par son MD5.
   for (const byName of [true, false]) {
     for (const c of sized) {
-      const card = byName ? wanted.find((w) => w.file.toLowerCase() === c.name && cardBytes(w) === c.bytes) : owner(c.name) ? undefined : wanted.find((w) => cardBytes(w) === c.bytes);
+      // Une image au nom officiel de Stern est la carte de ce nom, même inconnue d'UnSpike : jamais prise pour une autre.
+      const card = byName ? wanted.find((w) => w.file.toLowerCase() === c.name && cardBytes(w) === c.bytes) : owner(c.name) || STERN_IMAGE.test(c.name) ? undefined : wanted.find((w) => cardBytes(w) === c.bytes);
       if (card) return { found: { card, file: c.file, ...(c.entry && { entry: c.entry }) } };
     }
   }
-  const other = candidates.map((c) => owner(c.name)).find((c) => c && !games.includes(c.game));
-  return other ? { other } : {};
+  const other = candidates.find((c) => (owner(c.name) ? !games.includes(owner(c.name)!.game) : STERN_IMAGE.test(c.name)));
+  return other ? { other: { file: other.file, ...(owner(other.name) && { card: owner(other.name)! }) } } : {};
 }
 
-/** Ce qu'on dit quand la carte trouvée n'est pas la bonne. */
-export function wrongCardText(other: SpikeCard, games: readonly string[]): string {
-  const [card] = cardsFor(games);
-  return t('La carte trouvée est {found}. Il faut : {file}.', { found: other.file, file: card ? card.file : games.join(', ') });
+/**
+ * Ce qu'on dit quand la carte trouvée n'est pas la bonne, avec les noms de la page de Stern : le joueur
+ * y choisit « JAWS Pro » ou « JAWS Premium », il n'y voit jamais le nom du fichier.
+ */
+export function wrongCardText(other: NonNullable<CardSearch['other']>, games: readonly string[]): string {
+  const found = other.card ? formatList(other.card.stern.map(quoted), 'or') : quoted(path.basename(other.file));
+  const want = sternLinks(games) || games.join(', ');
+  return [
+    t('Le fichier {file} est la carte {found}, qui ne fait pas tourner cette table.', { file: quoted(path.basename(other.file)), found }),
+    cardsFor(games).flatMap((c) => c.stern).length > 1
+      ? t('Il faut {want} (le même fichier) : reprends-la sur la page de Stern.', { want })
+      : t('Il faut {want} : reprends-la sur la page de Stern.', { want }),
+    t('L’autre peut être effacée de Téléchargements.'),
+  ].join(' ');
 }
 
 /** La carte déjà rangée dans roms\ (taille et MD5 connu du cache), sinon undefined. */

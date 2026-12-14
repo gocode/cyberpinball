@@ -168,6 +168,32 @@ export function inheritedParts(from: string, facts: ScriptFacts | undefined, to:
   return out;
 }
 
+/** Two title keys of one game: the same start (5 letters, half of the shorter one) or one inside the other. */
+function titlesAlike(a: string, b: string): boolean {
+  let n = 0;
+  while (n < a.length && n < b.length && a[n] === b[n]) n++;
+  return writtenAlike(a, b) || (n >= 5 && n * 2 >= Math.min(a.length, b.length));
+}
+
+const titleOf = (name: string): string => nameKey(parseTableName(name.replace(/\.vpx$/i, '')).title);
+
+/**
+ * .vpx of a folder that are other games by their title alone, when no manufacturer or year tells them apart: a
+ * collection put in one table folder (a Tables folder imported whole: 75 games under "24 (Stern 2009)", player
+ * report of 14/12/2026). Versions named apart from their game ("TZ 2.0" and "TZ VR" in "Twilight Zone") stay
+ * versions: only when at least three different titles, unlike the folder's, sit in it. Names of the files, in lower case.
+ */
+export function strangersByTitle(folderName: string, versions: readonly string[]): Set<string> {
+  const own = titleOf(folderName);
+  const odd = versions.filter((v) => !titlesAlike(titleOf(v), own));
+  const titles: string[] = [];
+  for (const v of odd) if (!titles.some((t) => titlesAlike(t, titleOf(v)))) titles.push(titleOf(v));
+  return new Set(titles.length >= STRANGE_TITLES ? odd.map((v) => v.toLowerCase()) : []);
+}
+
+/** Different titles that make a folder a collection rather than one game's versions. */
+const STRANGE_TITLES = 3;
+
 export interface OwnFolderPlan {
   folder: string;
   /** The .vpx is another game than the folder says. */
@@ -179,7 +205,7 @@ export interface OwnFolderPlan {
  * Does this .vpx, in this folder, need a folder of its own? Another game than the folder's, or one
  * more version of its game (every .vpx but the one the folder is named after, otherwise the first).
  */
-export function planOwnFolder(vpx: string, tablesDir: string, facts?: ScriptFacts): OwnFolderPlan | undefined {
+export function planOwnFolder(vpx: string, tablesDir: string, facts?: ScriptFacts, reserved?: Set<string>): OwnFolderPlan | undefined {
   const folder = path.dirname(vpx);
   if (path.resolve(folder).toLowerCase() === path.resolve(tablesDir).toLowerCase()) return undefined;
   const versions = folderVersions(folder).sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));
@@ -191,16 +217,21 @@ export function planOwnFolder(vpx: string, tablesDir: string, facts?: ScriptFact
   // A folder that says no manufacturer takes the identity of its first .vpx that says one.
   const reference = folderIdentity.manufacturer || folderIdentity.year ? folderIdentity : identityOfNames(...versions.map((v) => v.replace(/\.vpx$/i, '')));
   const identity = identityOfName(base);
-  const otherGame = distinctGames(identity, reference);
-  const main = versions.find((v) => v.slice(0, -4).toLowerCase() === folderName.toLowerCase()) ?? versions.find((v) => !distinctGames(identityOfName(v), reference));
+  const strangers = strangersByTitle(folderName, versions);
+  const otherGame = distinctGames(identity, reference) || strangers.has(file.toLowerCase());
+  const main =
+    versions.find((v) => v.slice(0, -4).toLowerCase() === folderName.toLowerCase()) ??
+    versions.find((v) => !distinctGames(identityOfName(v), reference) && !strangers.has(v.toLowerCase()));
   if (!otherGame && file.toLowerCase() === main?.toLowerCase()) return undefined;
   const parsed = parseTableName(base);
-  const taken = (name: string) => fs.existsSync(path.join(tablesDir, name));
+  const taken = (name: string) => fs.existsSync(path.join(tablesDir, name)) || (reserved?.has(name.toLowerCase()) ?? false);
   let name: string;
   if (otherGame) {
-    const own = safeName(`${parsed.title} (${[parsed.manufacturer, parsed.year].filter(Boolean).join(' ')})`);
+    const said = [parsed.manufacturer, parsed.year].filter(Boolean).join(' ');
+    const own = safeName(said ? `${parsed.title} (${said})` : parsed.title) || 'Table';
     name = taken(own) ? versionFolderName(own, base, parsed.title, taken) : own;
   } else name = versionFolderName(folderName, base, parseTableName(folderName).title, taken);
+  reserved?.add(name.toLowerCase());
   const target = path.join(tablesDir, name);
   const moved = namedLike(folder, file);
   const ops: FileOp[] = moved.map((f) => ({ op: 'move', from: path.join(folder, f), to: path.join(target, f) }));
@@ -223,4 +254,49 @@ export function planOwnFolder(vpx: string, tablesDir: string, facts?: ScriptFact
     ops.push({ op: 'write', path: path.join(target, `${name}.info`), content: `${JSON.stringify({ Info: known }, null, 2)}\n` });
   }
   return { folder: target, otherGame, ops };
+}
+
+/**
+ * Every game of a folder that holds several, each to its own folder at once: one repair for a whole collection
+ * (75 tables), not one per table. `scriptOf`: what each script asks for (ROM, PuP-Pack), which goes with it; a
+ * game whose script is unknown keeps its place, to be repaired from its own sheet once read.
+ */
+export function planFolderSplit(folder: string, tablesDir: string, scriptOf: (vpx: string) => ScriptFacts | undefined): { ops: FileOp[]; games: number } {
+  const reserved = new Set<string>();
+  const ops: FileOp[] = [];
+  const games: { title: string; folder: string; dests: Set<string> }[] = [];
+  for (const v of folderVersions(folder).sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }))) {
+    const vpx = path.join(folder, v);
+    const facts = scriptOf(vpx);
+    if (!facts) continue;
+    const own = planOwnFolder(vpx, tablesDir, facts, reserved);
+    if (!own?.otherGame) continue;
+    const title = titleOf(v);
+    const game = games.find((g) => titlesAlike(g.title, title));
+    if (!game) {
+      games.push({ title, folder: own.folder, dests: new Set(own.ops.map((op) => destOf(op).toLowerCase())) });
+      ops.push(...own.ops);
+      continue;
+    }
+    // Another version of a game already given its folder goes in with it (one medallion, decision of 13/12/2026);
+    // the folder's .info and the parts both ask for (ROM, PuP-Pack) come once.
+    reserved.delete(path.basename(own.folder).toLowerCase());
+    for (const op of own.ops) {
+      if (op.op === 'write') continue;
+      const moved = retarget(op, own.folder, game.folder);
+      const dest = destOf(moved).toLowerCase();
+      if (op.op === 'copy' && game.dests.has(dest)) continue;
+      game.dests.add(dest);
+      ops.push(moved);
+    }
+  }
+  return { ops, games: games.length };
+}
+
+const destOf = (op: FileOp): string => ('to' in op ? op.to : 'path' in op ? op.path : '');
+
+function retarget(op: FileOp, from: string, to: string): FileOp {
+  const under = (p: string) => (p.toLowerCase().startsWith(`${from}${path.sep}`.toLowerCase()) ? to + p.slice(from.length) : p);
+  if ('to' in op) return { ...op, to: under(op.to) };
+  return op;
 }

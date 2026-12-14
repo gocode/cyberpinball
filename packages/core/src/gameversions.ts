@@ -5,7 +5,7 @@
 //
 // Une version d'un AUTRE jeu rangée dans le même dossier (un homonyme : « Time Machine (Zaccaria 1983) »
 // à côté de « Time Machine (Data East 1988) ») n'est jamais regroupée : même règle que le diagnostic
-// « otherGameInFolder » (distinctGames, tableversions.ts).
+// « otherGameInFolder » (distinctGames, et strangersByTitle pour un dossier qui rassemble des jeux de titres différents).
 //
 // La version par défaut se garde dans le .info du dossier (CyberPinball.defaultVersion, nom du .vpx en
 // minuscules), les autres champs conservés. Sans choix : la version qui porte le plus grand numéro
@@ -17,7 +17,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
 import { nameKey } from './tablefiles';
-import { distinctGames, identityOfName, identityOfNames, type GameIdentity } from './tableversions';
+import { distinctGames, identityOfName, identityOfNames, strangersByTitle, type GameIdentity } from './tableversions';
 import { isVpxTable, ownIdentity, readInfo, tableBaseName, type TableEntry } from './tables';
 
 /** Les versions d'un même jeu d'un dossier, de la préférée à la dernière. */
@@ -120,7 +120,11 @@ export function gameVersionGroups(all: readonly TableEntry[]): GameVersionIndex 
     const folderIdentity = identityOfName(path.basename(folder));
     const reference = folderIdentity.manufacturer || folderIdentity.year ? folderIdentity : identityOfNames(...sorted.map((t) => tableBaseName(t.file)));
     const clusters: { reference: GameIdentity; title: string; members: TableEntry[] }[] = [];
+    // A collection in one folder (games told apart by their titles alone, otherGameInFolder): each one stays alone,
+    // even under the title the folder's .info gives them all ("24" for 75 tables, 14/12/2026).
+    const strangers = strangersByTitle(path.basename(folder), sorted.map((t) => path.basename(t.file)));
     for (const table of sorted) {
+      if (strangers.has(path.basename(table.file).toLowerCase())) continue;
       const identity = identityOf(table);
       const home = clusters.find((c) => nameKey(c.title) === nameKey(table.title) && !distinctGames(identity, c.reference));
       if (home) home.members.push(table);

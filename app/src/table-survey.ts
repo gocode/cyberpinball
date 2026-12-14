@@ -78,6 +78,7 @@ export function diagnoseQuickly(input: QuickDoctorInput, table: TableEntry): Fin
     cabinet: input.cabinet,
     vpxLog: input.vpxLog,
     otherPackNames: otherPackNamesOf(input.tables, table, input.dataDir),
+    scriptOf: (vpx) => cachedScript(vpx, input.dataDir),
     romLibrary: input.romLibrary,
     orientation: input.orientation,
     vpxDir: input.vpxDir,

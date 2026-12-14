@@ -23,6 +23,7 @@
 import type * as FsModule from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { threadId } from 'node:worker_threads';
 import { renameWithRetry } from './atomicwrite';
 
 // Le vrai module : la garde le modifie pour tous les modules qui le lisent (comme sandbox-guard.ts).
@@ -72,8 +73,21 @@ export function linkOrCopy(from: string, to: string): 'linked' | 'copied' {
     return 'linked';
   } catch (error) {
     if (!LINK_FALLBACK_CODES.has((error as NodeJS.ErrnoException).code ?? '')) throw error;
-    fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL);
+    copyTo(from, to);
     return 'copied';
+  }
+}
+
+/** Copie sans jamais montrer le fichier à moitié : nom provisoire (copytree.ts, PARTIAL_COPY), puis renommage. */
+function copyTo(from: string, to: string): void {
+  if (fs.existsSync(to)) throw Object.assign(new Error(`EEXIST: ${to}`), { code: 'EEXIST' }); // i18n-ignore : erreur système
+  const tmp = `${to}.partiel-${process.pid}${threadId ? `-${threadId}` : ''}`;
+  try {
+    fs.copyFileSync(from, tmp, fs.constants.COPYFILE_EXCL);
+    renameWithRetry(tmp, to);
+  } catch (error) {
+    fs.rmSync(tmp, { force: true });
+    throw error;
   }
 }
 
