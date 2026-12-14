@@ -6,7 +6,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { importDiskEstimate } from '../importdisque';
+import { importDiskEstimate, spreadOrder } from '../importdisque';
 import type { InstallationLayout, InstallationTable } from '../installation';
 
 function tmp(): string {
@@ -63,4 +63,48 @@ test('chaque partie n’est mesurée qu’une fois : cocher une table de plus ne
   assert.equal(sizes.size, 49 + 1, 'un fichier par table, une ROM partagée');
   importDiskEstimate(layout, vpxs, dir, opts);
   assert.equal(sizes.size, 50 + 1, 'seule la table ajoutée est mesurée');
+});
+
+test('temps imparti : au-delà, le reste est extrapolé et dit partiel ; les parties trouvées sont gardées', () => {
+  const { layout, vpxs, rom, dir } = fixture(100);
+  let searches = 0;
+  const parts = () => (searches++, [rom]);
+  const partsCache = new Map<string, string[]>();
+  const base = { parts, partsCache, free: () => 5000, same: () => false };
+  const slow = importDiskEstimate(layout, vpxs, dir, { ...base, budgetMs: -1 });
+  assert.equal(slow.partial, true);
+  assert.equal(searches, 20, 'au moins 20 tables mesurées avant de s\'arrêter');
+  assert.ok(slow.total > 0);
+  const full = importDiskEstimate(layout, vpxs, dir, base);
+  assert.equal(full.partial, undefined);
+  assert.equal(full.total, 100 * 100 + 300);
+  assert.equal(searches, 100, 'les 20 premières tables ne sont pas cherchées une seconde fois');
+});
+
+test('un énorme PuP-Pack sur une table au-delà des 20 premières est compté dans le chiffre complet, la mesure de fond y arrive par tranches', () => {
+  const { layout, vpxs, dir } = fixture(100);
+  const big = path.join(dir, 'pack-enorme.bin');
+  fs.writeFileSync(big, Buffer.alloc(1_000_000));
+  const target = vpxs[70]!.vpx;
+  const parts = (vpx: string) => (vpx === target ? [big] : []);
+  const caches = { parts, partsCache: new Map<string, string[]>(), sizes: new Map<string, number>(), free: () => 5_000_000, same: () => false, budgetMs: -1 };
+  const first = importDiskEstimate(layout, vpxs, dir, caches);
+  assert.equal(first.partial, true);
+  let last = first;
+  let slices = 1;
+  while (last.partial && slices < 20) {
+    last = importDiskEstimate(layout, vpxs, dir, caches);
+    slices++;
+  }
+  assert.equal(last.partial, undefined, 'la mesure de fond finit');
+  assert.ok(slices > 1, 'plusieurs tranches');
+  assert.equal(last.total, 100 * 100 + 1_000_000, 'le gros pack est dans le chiffre complet');
+  assert.equal(last.after, 5_000_000 - last.total);
+});
+
+test('ordre réparti : chaque début de la suite couvre toute la liste', () => {
+  const order = spreadOrder(100);
+  assert.equal(new Set(order).size, 100);
+  const head = order.slice(0, 20);
+  assert.ok(Math.max(...head) >= 90 && Math.min(...head) <= 5 && head.filter((n) => n >= 50).length >= 8);
 });

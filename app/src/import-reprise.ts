@@ -24,6 +24,10 @@ export function importProgressText(p: InstallProgress): string {
 
 /** Lignes qui disent l'état d'un import inachevé. */
 export function pendingImportRows(pending: PendingInstall): Row[] {
+  // La copie est finie : restent le cadrage d'origine, les médias et les collections.
+  if (pending.finishing) {
+    return [{ text: tn(pending.tables, 'Copie finie pour {n} table', 'Copie finie pour {n} tables'), detail: t('Restent à faire : cadrage d’origine, réparations des PuP-Packs, médias et collections'), tone: 'warning' }];
+  }
   const rows: Row[] = [
     {
       text: tn(pending.tables, '{done} table installée sur {n}', '{done} tables installées sur {n}', { done: pending.tablesDone }),

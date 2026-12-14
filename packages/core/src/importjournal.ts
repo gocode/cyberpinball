@@ -79,6 +79,8 @@ export interface PendingInstall {
   /** Titre de la table interrompue au milieu. */
   interrupted?: string;
   error?: string;
+  /** La copie est finie ; ce qui la suit (cadrage d'origine, médias, collections) ne l'est pas (app/src/import-suite.ts). */
+  finishing?: boolean;
 }
 
 export interface InstallHooks {

@@ -35,11 +35,13 @@ export interface InstallationImportHost {
   tables(): TableEntry[];
   pickFolder(): Promise<string | undefined>;
   openCustom(build: () => Built, at?: number): void;
+  /** L'écran affiché est-il celui construit par `build` ? */
+  isOpen(build: () => Built): boolean;
   cursor(): number;
   task(message: string, work: () => Promise<void> | void): Promise<void>;
   /** Plan d'ajout de ces .vpx (copiés) ; « Annuler » y revient par `back`. */
   /** `vpxHints` : l'exécutable de VPX qui jouait chaque .vpx dans l'installation (chemin en minuscules). */
-  install(paths: string[], back: () => void, vpxHints?: Map<string, string>, afterAdd?: () => Row[]): void;
+  install(paths: string[], back: () => void, vpxHints?: Map<string, string>, collect?: { layout: InstallationLayout; vpx: string[] }): void;
   /** Les collections personnelles existent-elles (pas de collections : rien à proposer) ? */
   canCollect(): boolean;
   /** Après l'installation : une collection par liste de lecture de Popper dont une table vient d'être reprise (popper-collections-menu.ts). */
@@ -62,6 +64,10 @@ interface Listing {
   /** Index des médias et tailles déjà mesurées : cocher une table de plus ne relit rien (importdisque.ts). */
   medias: ReturnType<typeof indexInstallationMedias>;
   sizes: Map<string, number>;
+  parts: Map<string, string[]>;
+  /** Le dessin de l'écran affiché, et la mesure de fond de l'annonce du disque (importdisque.ts). */
+  build?: () => Built;
+  measuring?: ReturnType<typeof setTimeout>;
 }
 
 export function createInstallationImport(host: InstallationImportHost) {
@@ -112,17 +118,36 @@ export function createInstallationImport(host: InstallationImportHost) {
     void host.task(t('Lecture de l’installation…'), () => {
       if (!listing || listing.layout.tables !== layout.tables) {
         const medias = indexInstallationMedias(layout);
-        listing = { layout, tables: listInstallationTables(layout, medias), checked: new Set(), all: false, collections: true, medias, sizes: new Map() };
+        listing = { layout, tables: listInstallationTables(layout, medias), checked: new Set(), all: false, collections: true, medias, sizes: new Map(), parts: new Map() };
       }
-      host.openCustom(() => buildTables(listing!), at);
+      show(listing!, at);
     });
+  }
+
+  /** Affiche la liste ; le même dessin sert à la remettre à jour quand la mesure de fond a fini. */
+  function show(l: Listing, at?: number): void {
+    const build = () => buildTables(l);
+    l.build = build;
+    host.openCustom(build, at);
+  }
+
+  /** Mesure de fond : tranches de 200 ms entre deux passages de la boucle d'événements, l'écran reste libre ; fini, l'annonce est remplacée par le chiffre complet. */
+  function measureInBackground(l: Listing, chosen: InstallationTable[], root: string): void {
+    if (l.measuring) clearTimeout(l.measuring);
+    l.measuring = setTimeout(() => {
+      l.measuring = undefined;
+      if (!l.build || !host.isOpen(l.build)) return;
+      const next = importDiskEstimate(l.layout, chosen, root, { medias: l.medias, sizes: l.sizes, partsCache: l.parts, budgetMs: 200 });
+      if (next.partial) measureInBackground(l, chosen, root);
+      else show(l, host.cursor());
+    }, 20);
   }
 
   function buildTables(l: Listing): Built {
     const installed = host.tables().map((e) => ({ title: e.title, manufacturer: e.info.Info?.Manufacturer ?? e.manufacturer, year: e.info.Info?.Year ?? e.year, files: [e.file] }));
     const actions: Action[] = [];
     const rows: Row[] = [];
-    const redraw = () => host.openCustom(() => buildTables(l), host.cursor());
+    const redraw = () => show(l, host.cursor());
     let present = 0;
     // Le menu d'origine dit quelles tables il joue (listes de lecture de Popper, tables activées de
     // PinballX ou PinballY) : seules celles-là d'abord, les autres sur demande.
@@ -164,7 +189,12 @@ export function createInstallationImport(host: InstallationImportHost) {
     }
     const chosen = l.tables.filter((tb) => l.checked.has(tb.vpx));
     const root = host.root();
-    const disk = chosen.length && root ? importDiskEstimate(l.layout, chosen, root, { medias: l.medias, sizes: l.sizes }) : undefined;
+    const disk = chosen.length && root ? importDiskEstimate(l.layout, chosen, root, { medias: l.medias, sizes: l.sizes, partsCache: l.parts }) : undefined;
+    if (disk?.partial && root) measureInBackground(l, chosen, root);
+    else if (l.measuring) {
+      clearTimeout(l.measuring);
+      l.measuring = undefined;
+    }
     // Popper : les listes des tables cochées deviennent des collections, sous le même nom, à l'installation.
     const popperNames = (l.layout.popperLists ?? []).map((p) => p.name).filter((name) => chosen.some((tb) => tb.playlists.includes(name)));
     const collect = host.canCollect() && l.collections && popperNames.length > 0;
@@ -182,7 +212,7 @@ export function createInstallationImport(host: InstallationImportHost) {
           // Le VPX qui jouait chaque table (Popper : son émulateur et son ALTEXE) : le plan d'installation le reprend
           // s'il est dans Autres versions de VPX (autres-vpx.ts).
           new Map(chosen.flatMap((c) => (c.vpxExe ? [[c.vpx.toLowerCase(), c.vpxExe] as const] : []))),
-          collect ? () => host.collect(l.layout, chosen.map((c) => c.vpx)) : undefined,
+          collect ? { layout: l.layout, vpx: chosen.map((c) => c.vpx) } : undefined,
         );
       },
     });
@@ -287,8 +317,8 @@ export function createInstallationImport(host: InstallationImportHost) {
       const medias = indexInstallationMedias(layout);
       const tables = listInstallationTables(layout, medias);
       const chosen = tables.filter((tb) => vpx.some((v) => path.resolve(v).toLowerCase() === path.resolve(tb.vpx).toLowerCase()));
-      listing = { layout, tables, checked: new Set(chosen.map((c) => c.vpx)), all: chosen.some((c) => c.active === false), collections: true, medias, sizes: new Map() };
-      host.openCustom(() => buildTables(listing!));
+      listing = { layout, tables, checked: new Set(chosen.map((c) => c.vpx)), all: chosen.some((c) => c.active === false), collections: true, medias, sizes: new Map(), parts: new Map() };
+      show(listing!);
     });
   }
 

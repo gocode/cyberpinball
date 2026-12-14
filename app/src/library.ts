@@ -61,6 +61,8 @@ import { repairMojibake,
   discardInstall,
   pendingInstall,
   type InstallProgress,
+  type PendingInstall,
+  type InstallationLayout,
   importSpaceProblems,
   type ImportSpace,
   pathKey,
@@ -331,6 +333,7 @@ import { cleanupImportStaging } from './import-cleanup';
 import { importLinksRows } from './import-links-menu';
 import { importSpaceSection, importSpaceShort } from './import-space-menu';
 import { importJournalDir, importProgressText, importResumeActions, importResumeScreen, pendingImportRows } from './import-reprise';
+import { clearSuite, finishInstall, loadSuite, pendingSuite, saveSuite, suiteDirOf, type ImportSuite, type SuiteDeps } from './import-suite';
 import { createDofMenu } from './dof-menu';
 import { loadEventSettings, saveEventSettings } from './dof-evenements-jeu';
 import { planJob, type InstallPlanRequest, type InstallPlanResult } from './install-plan';
@@ -680,11 +683,12 @@ export function createLibrary(host: LibraryHost) {
     tables: () => host.tables(),
     pickFolder: async () => (await pickPaths({ title: t('Dossier de l’autre installation'), icon: 'folder', purpose: tLater('Reprise de tables d’une autre installation'), mode: 'folder', start: 'desktop' }))?.[0],
     openCustom: (build, at) => openCustom(build, at),
+    isOpen: (build) => screen?.kind === 'custom' && (screen as Extract<Screen, { kind: 'custom' }>).build === build,
     cursor: () => cursor,
     task: (message, work) => task(message, work),
     canCollect: () => Boolean(host.popperCollections),
     collect: (layout, vpx) => popperCollections.afterImport(layout, vpx),
-    install: (paths, back, vpxHints, afterAdd) => startImport(paths, 'copy', undefined, undefined, true, undefined, back, vpxHints, afterAdd),
+    install: (paths, back, vpxHints, collect) => startImport(paths, 'copy', undefined, undefined, true, undefined, back, vpxHints, collect),
     web: (after) => catalogUi.webAction('add.installation', { query: partWebQuery('table', 'table'), received: (file) => startImport([file], 'copy', undefined, undefined, true) }, after),
     back: () => openAdd(),
   });
@@ -5529,7 +5533,7 @@ export function createLibrary(host: LibraryHost) {
    * fichiers reçus du catalogue. `journey` : ajout fait depuis le parcours d'une table, on y
    * revient après l'installation ; `fromHub` : « Annuler » revient à l'entonnoir.
    */
-  function startImport(paths: string[], mode: 'move' | 'copy', acquisition?: AddPlan['acquisition'], journey?: string, fromHub = false, target?: string, back?: () => void, vpxHints?: Map<string, string>, afterAdd?: () => Row[]): void {
+  function startImport(paths: string[], mode: 'move' | 'copy', acquisition?: AddPlan['acquisition'], journey?: string, fromHub = false, target?: string, back?: () => void, vpxHints?: Map<string, string>, collect?: { layout: InstallationLayout; vpx: string[] }): void {
     if (!layout()) return openAdd();
     // Tables de Future Pinball (.fpt) choisies ou glissées : leur propre ajout (futurepinball-ui.ts), le
     // plan d'ajout ne range que des tables VPX. Seules : l'écran de Future Pinball dit ce qui est fait.
@@ -5560,7 +5564,7 @@ export function createLibrary(host: LibraryHost) {
       if (!paths.length) return ui.use(found.check, { via: 'import' });
       ui.use(found.check, { via: 'import', show: false });
     }
-    const s: AddPlan = { kind: 'addPlan', mode, scripts: new Map(), existing: [], vpsChoices: new Map(), pupChoices: new Map(), versionChoices: new Map(), romChoices: new Map(), cabinet: pupCabinet(loadCabinet(host.dataDir)), acquisition, journey, fromHub, target, back, vpxChoices: new Map(), ...(vpxHints?.size ? { vpxHints } : {}), ...(afterAdd ? { afterAdd } : {}) };
+    const s: AddPlan = { kind: 'addPlan', mode, scripts: new Map(), existing: [], vpsChoices: new Map(), pupChoices: new Map(), versionChoices: new Map(), romChoices: new Map(), cabinet: pupCabinet(loadCabinet(host.dataDir)), acquisition, journey, fromHub, target, back, vpxChoices: new Map(), ...(vpxHints?.size ? { vpxHints } : {}), ...(collect ? { collect } : {}) };
     go(s);
     void task(t('Analyse des fichiers…'), async () => {
       s.prepared = await prepareImport(paths, mode, path.join(host.dataDir, 'staging'));
@@ -6237,7 +6241,133 @@ export function createLibrary(host: LibraryHost) {
 
   // ---------- Import reprenable (importjournal.ts, import-reprise.ts) ----------
 
-  const pendingImport = () => pendingInstall(importJournalDir(host.dataDir));
+  /** Un import inachevé : la copie coupée, ou la copie finie dont les étapes d'après (cadrage, médias, collections) ne le sont pas. */
+  const pendingImport = (): PendingInstall | undefined => {
+    const copying = pendingInstall(importJournalDir(host.dataDir));
+    if (copying) return copying;
+    const finishing = pendingSuite(suiteDirOf(host.dataDir));
+    return finishing && { id: 'suite', startedAt: finishing.startedAt, updatedAt: finishing.startedAt, tables: finishing.tables, tablesDone: finishing.tables, total: 0, done: 0, bytes: 0, finishing: true };
+  };
+
+  /** Ce que la suite de l'import doit pouvoir refaire, lu avant la copie (import-suite.ts). */
+  function suiteOf(s: AddPlan, plan: NonNullable<AddPlan['plan']>, staging: string | undefined, origins: Map<string, { vpx: string; exe: string }>, copied: Set<string>): ImportSuite {
+    const tableSteps = plan.tables.map((pt) => ({ folder: pt.folder, steps: pt.steps.filter((st) => st.kind === 'table') }));
+    const scripts: ImportSuite['scripts'] = [];
+    const menuFacts: ImportSuite['menuFacts'] = [];
+    for (const pt of tableSteps) {
+      for (const step of pt.steps) {
+        const known = s.scripts.get(step.from.toLowerCase());
+        if (known) scripts.push([step.from.toLowerCase(), known]);
+        const facts = /\.vpx$/i.test(step.to) ? menuFactsFor(step.from) : undefined;
+        if (facts) menuFacts.push([step.to, facts]);
+      }
+    }
+    return {
+      v: 1,
+      startedAt: new Date().toISOString(),
+      scripts,
+      tables: tableSteps.map((pt) => ({ folder: pt.folder, files: pt.steps.map((st) => ({ from: st.from, to: st.to })) })),
+      linkedFolders: plan.roms.flatMap((r) => r.links.filter((link) => link.state !== 'linked').map((link) => link.folder)),
+      origins: [...origins],
+      copied: [...copied],
+      menuFacts,
+      medias: plannedMedias(s),
+      ...(s.acquisition ? { acquisition: s.acquisition } : {}),
+      ...(s.journey ? { journey: s.journey } : {}),
+      ...(s.collect ? { collect: s.collect } : {}),
+      ...(staging ? { staging } : {}),
+    };
+  }
+
+  /** Les gestes de la suite de l'import, branchés sur la bibliothèque (import-suite.ts les appelle, ou les rejoue après une coupure). */
+  function suiteDeps(trashDir: string): SuiteDeps {
+    let borne: ReturnType<typeof pupCabinet> | undefined;
+    return {
+      firstIn: (folder) => host.tables().find((e) => samePath(e.folder, folder))?.file,
+      reload: (file) => reloadTables(file),
+      rememberScript: (file, facts) => rememberScript(file, facts, host.dataDir),
+      // La version et le jeu VPS que le menu d'origine notait (Popper : GAMEVER, WEBGameID, CUSTOM3, issue 19) : la version
+      // déclarée passe avant celle du .vpx, que les auteurs oublient de changer ; le jeu VPS n'est repris que s'il existe dans la base.
+      writeMenuFacts: (file, facts) => {
+        const entry = find(file);
+        if (!entry) return false;
+        const known = facts.vpsId && vpsCached()?.games.some((g) => g.id === facts.vpsId);
+        const infoFile = infoFileFor(entry, tablesDir());
+        const before = readInfo(infoFile);
+        const next = withMenuFacts(before, { version: facts.version, vpsId: known ? facts.vpsId : undefined });
+        if (next === before) return false;
+        applyOps([{ op: 'write', path: infoFile, content: JSON.stringify(next, null, 2) + '\n' }], { trashDir });
+        return true;
+      },
+      // Avant les réparations : le cadrage de l'installation d'origine, figé (mode écrit dans le .ini), passe avant un
+      // POV ou une vue reprise, que ces réparations ne posent que sur une table sans mode choisi.
+      // Sans indice de l'import (dossier, archive, glisser-déposer) : la même table dans une autre installation du PC.
+      frame: (file, hint, copiedHere) => {
+        const table = find(file);
+        if (!table) return false;
+        let origin = hint;
+        if (!origin && copiedHere && /\.vpx$/i.test(file)) {
+          try {
+            origin = findOriginTable(table.file, host.root ? [host.root] : []);
+          } catch {
+            // Installations illisibles : la table garde le cadrage de la borne.
+          }
+        }
+        let framedAny = false;
+        if (origin) {
+          try {
+            const orientation = host.playfieldOrientation?.();
+            const framed = freezeOriginFraming(table.file, table.infoFile, origin.vpx, origin.exe, orientation);
+            console.log(`Cadrage d'origine (${table.id}) : ${framed.summary}${framed.refused ? ` ; ${framed.refused}` : ''}.`); // i18n-ignore : journal
+            if (framed.note) framedAny = true;
+            // Le rattrapage au démarrage (origin-framing-catchup.ts) ne repasse pas sur une table traitée ici ; borne
+            // pas décrite : il la reprendra une fois l'assistant d'écrans passé.
+            if (orientation) rememberOriginCatchUp(host.dataDir, [{ file: table.file, record: { at: new Date().toISOString(), result: framed.note ? 'same' : 'refused', detail: framed.summary, context: catchUpContext(orientation) } }]);
+          } catch (error) {
+            console.log(`Cadrage d'origine (${table.id}) : non figé (${(error as Error).message}).`); // i18n-ignore : journal
+          }
+        } else if (copiedHere) {
+          rememberOriginCatchUp(host.dataDir, [{ file: table.file, record: { at: new Date().toISOString(), result: 'none', detail: 'à l’ajout' } }]); // i18n-ignore : journal
+        }
+        return framedAny;
+      },
+      // Les réparations des PuP-Packs que le menu fait avant chaque partie (PUP_PLAY_REPAIRS), faites
+      // dès l'installation : pack renommé et lancé, option, images nommées comme des vidéos…
+      repair: (file) => {
+        const table = find(file);
+        if (!table) return;
+        borne ??= pupCabinet(loadCabinet(host.dataDir));
+        try {
+          repairPupForPlay(table, { tablesDir: layout()!.tables, script: cachedScript(file, host.dataDir), cabinet: borne, orientation: host.playfieldOrientation?.(), dmdHidden: dmdHiddenFor(host.dataDir, loadCabinet(host.dataDir)?.id, table.id), b2sDmdScore: knownB2sDmdScore(table, host.dataDir, cachedScript(file, host.dataDir)) }, { trashDir });
+        } catch (error) {
+          console.log(`PuP-Pack (${table.id}) : réparation à l'installation impossible (${(error as Error).message}).`); // i18n-ignore : journal
+        }
+      },
+      noteSource: (acquisition, files) => noteSource(acquisition, files),
+      // Les médias de VPinMediaDB retenus dans le plan : ceux qui manquent aux nouvelles tables.
+      fillMedias: async (files) => {
+        const added: Row[] = [];
+        busy = t('Médias de VPinMediaDB…');
+        host.broadcast();
+        const got = await mediaDownload.fillMissing(files);
+        if (got.installed) added.push({ text: tn(got.installed, '{n} média de VPinMediaDB rangé', '{n} médias de VPinMediaDB rangés'), detail: t('{size} · source notée dans le .info de la table', { size: formatSize(got.bytes) }), tone: 'ok' });
+        if (got.failed.length) added.push({ text: t('Médias non téléchargés (rien n’a été laissé)'), detail: got.failed.join(' · '), tone: 'warning' });
+        // Ce que VPinMediaDB n'a pas pour la table : l'image du fronton et du plateau de la base VPS.
+        const fromVps = await fillVpsImages(files);
+        if (fromVps) added.push({ text: tn(fromVps, '{n} image de la base VPS rangée', '{n} images de la base VPS rangées'), detail: t('Fronton ou plateau que VPinMediaDB n’a pas pour cette table'), tone: 'ok' });
+        return added;
+      },
+      // Tables reprises de Popper : la collection de chacune de ses listes, créée ou complétée (popper-collections-menu.ts).
+      collect: (c) => popperCollections.afterImport(c.layout, c.vpx),
+      cleanupStaging: (staging) => void cleanupImportStaging(staging, path.join(host.dataDir, 'staging')),
+      breathe,
+      hold: holdScriptCache,
+      say: (text) => {
+        busy = `${t('Installation…')} ${text}`;
+        host.broadcast();
+      },
+    };
+  }
 
   /** La copie avance : l'écran « Installation… » dit la table, sur combien, et la taille traitée. */
   function showImportProgress(p: InstallProgress): void {
@@ -6251,6 +6381,7 @@ export function createLibrary(host: LibraryHost) {
     resume: () => resumeImport(back),
     abandon: () => {
       discardInstall(importJournalDir(host.dataDir));
+      clearSuite(suiteDirOf(host.dataDir));
       reloadTables();
       back();
     },
@@ -6259,9 +6390,12 @@ export function createLibrary(host: LibraryHost) {
   /** Reprend l'import resté inachevé, là où il s'est arrêté ; ce qui est fini n'est pas refait. */
   function resumeImport(back: () => void): void {
     void task(t('Reprise de l’import…'), async () => {
-      await planJob<null>({ language: language(), apply: { journalDir: importJournalDir(host.dataDir), resume: true } }, undefined, showImportProgress);
+      // La copie d'abord (si elle est inachevée), puis tout ce qui la suit : cadrage d'origine, médias, collections.
+      if (pendingInstall(importJournalDir(host.dataDir))) await planJob<null>({ language: language(), apply: { journalDir: importJournalDir(host.dataDir), resume: true } }, undefined, showImportProgress);
       reloadTables();
-      screen = { kind: 'notice', heading: t('Import repris'), lines: [t('Les tables restantes sont installées. Le diagnostic de chaque table se fait à son ouverture.')], then: back };
+      const rest = loadSuite(suiteDirOf(host.dataDir));
+      const added = rest ? (await finishInstall(suiteDirOf(host.dataDir), rest, suiteDeps(trashDirFor(layout()!.trash, 'Remplacé à l’import')))).added : []; // i18n-ignore : nom de dossier
+      screen = { kind: 'notice', heading: t('Import repris'), lines: [t('Les tables restantes sont installées, avec leur cadrage d’origine, leurs médias et leurs collections.'), ...added.map((r) => r.text)], then: back };
       cursor = 0;
     });
   }
@@ -6284,7 +6418,6 @@ export function createLibrary(host: LibraryHost) {
       if (pendingImport()) throw new Error(t('Un import interrompu attend d’être repris ou abandonné : ouvre « Ajouter une table ».'));
       const trashDir = trashDirFor(layout()!.trash, 'Remplacé à l’import'); // i18n-ignore : nom de dossier
       const cleanupRoots = [layout()!.import, prepared.staging];
-      const checked: string[] = [];
       const others = planVpx.othersFor(s, otherVpxMenu.list());
       // Tables reprises d'une autre installation : le .vpx d'origine et le VPX qui l'y jouait, pour figer son cadrage.
       const origins = new Map<string, { vpx: string; exe: string }>();
@@ -6312,109 +6445,21 @@ export function createLibrary(host: LibraryHost) {
       }
       // Les fichiers, copiés dans le fil (install-apply.ts) : des gigaoctets, et les touches passent par ici.
       const archives = prepared.archives.filter((a) => a.mode === 'move').map((a) => a.path);
-      await planJob<null>({ language: language(), apply: { tables: plan.tables, roms: plan.roms, archives, trashDir, cleanupRoots, journalDir: importJournalDir(host.dataDir) } }, undefined, showImportProgress);
-      // Les lectures reportées sur les tables arrivées : scripts.json écrit une fois pour tout le lot.
-      await holdScriptCache(async () => {
-        for (const t of plan.tables) {
-          // Entre deux tables, la main est rendue : les touches en attente passent.
-          await breathe();
-          for (const step of t.steps.filter((st) => st.kind === 'table')) {
-            const facts = s.scripts.get(step.from.toLowerCase());
-            if (facts) rememberScript(step.to, facts, host.dataDir);
-            checked.push(step.to);
-          }
-          if (!t.steps.some((st) => st.kind === 'table')) {
-            const first = host.tables().find((e) => samePath(e.folder, t.folder));
-            if (first) checked.push(first.file);
-          }
-        }
-      });
-      // Les tables que les ROM relient seulement : revérifiées elles aussi.
-      for (const r of plan.roms) {
-        for (const link of r.links) {
-          if (link.state === 'linked' || checked.some((f) => samePath(path.dirname(f), link.folder))) continue;
-          const first = host.tables().find((e) => samePath(e.folder, link.folder));
-          if (first) checked.push(first.file);
-        }
+      // La suite de l'import, écrite avant la copie : de quoi refaire cadrage, médias et collections après une coupure.
+      const suiteDir = suiteDirOf(host.dataDir);
+      const suite = suiteOf(s, plan, prepared.staging, origins, copied);
+      saveSuite(suiteDir, suite);
+      try {
+        await planJob<null>({ language: language(), apply: { tables: plan.tables, roms: plan.roms, archives, trashDir, cleanupRoots, journalDir: importJournalDir(host.dataDir) } }, undefined, showImportProgress);
+      } catch (error) {
+        // Rien n'a été copié (refus, place, erreur avant le journal) : pas de suite à reprendre. Un import coupé garde la sienne.
+        if (!pendingInstall(importJournalDir(host.dataDir))) clearSuite(suiteDir);
+        throw error;
       }
-      void cleanupImportStaging(prepared.staging, path.join(host.dataDir, 'staging'));
-      reloadTables(checked[0]);
-      // La version et le jeu VPS que le menu d'origine notait (Popper : GAMEVER, WEBGameID, CUSTOM3, issue 19) : la version
-      // déclarée passe avant celle du .vpx, que les auteurs oublient de changer ; le jeu VPS n'est repris que s'il existe dans la base.
-      let wroteFacts = false;
-      for (const pt of plan.tables) {
-        for (const step of pt.steps.filter((st) => st.kind === 'table' && /\.vpx$/i.test(st.to))) {
-          const facts = menuFactsFor(step.from);
-          const entry = facts && find(step.to);
-          if (!facts || !entry) continue;
-          const known = facts.vpsId && vpsCached()?.games.some((g) => g.id === facts.vpsId);
-          const infoFile = infoFileFor(entry, tablesDir());
-          const before = readInfo(infoFile);
-          const next = withMenuFacts(before, { version: facts.version, vpsId: known ? facts.vpsId : undefined });
-          if (next === before) continue;
-          applyOps([{ op: 'write', path: infoFile, content: JSON.stringify(next, null, 2) + '\n' }], { trashDir });
-          wroteFacts = true;
-        }
-      }
-      if (wroteFacts) reloadTables(checked[0]);
-      // Les réparations des PuP-Packs que le menu fait avant chaque partie (PUP_PLAY_REPAIRS), faites
-      // dès l'installation : pack renommé et lancé, option, images nommées comme des vidéos…
-      const borne = pupCabinet(loadCabinet(host.dataDir));
-      let framedAny = false;
-      for (const file of checked) {
-        await breathe();
-        const table = find(file);
-        if (!table) continue;
-        // Avant les réparations : le cadrage de l'installation d'origine, figé (mode écrit dans le .ini), passe avant un
-        // POV ou une vue reprise, que ces réparations ne posent que sur une table sans mode choisi.
-        // Sans indice de l'import (dossier, archive, glisser-déposer) : la même table dans une autre installation du PC.
-        const key = path.resolve(file).toLowerCase();
-        let origin = origins.get(key);
-        if (!origin && copied.has(key) && /\.vpx$/i.test(file)) {
-          try {
-            origin = findOriginTable(table.file, host.root ? [host.root] : []);
-          } catch {
-            // Installations illisibles : la table garde le cadrage de la borne.
-          }
-        }
-        if (origin) {
-          try {
-            const orientation = host.playfieldOrientation?.();
-            const framed = freezeOriginFraming(table.file, table.infoFile, origin.vpx, origin.exe, orientation);
-            console.log(`Cadrage d'origine (${table.id}) : ${framed.summary}${framed.refused ? ` ; ${framed.refused}` : ''}.`); // i18n-ignore : journal
-            if (framed.note) framedAny = true;
-            // Le rattrapage au démarrage (origin-framing-catchup.ts) ne repasse pas sur une table traitée ici ; borne
-            // pas décrite : il la reprendra une fois l'assistant d'écrans passé.
-            if (orientation) rememberOriginCatchUp(host.dataDir, [{ file: table.file, record: { at: new Date().toISOString(), result: framed.note ? 'same' : 'refused', detail: framed.summary, context: catchUpContext(orientation) } }]);
-          } catch (error) {
-            console.log(`Cadrage d'origine (${table.id}) : non figé (${(error as Error).message}).`); // i18n-ignore : journal
-          }
-        } else if (copied.has(key)) {
-          rememberOriginCatchUp(host.dataDir, [{ file: table.file, record: { at: new Date().toISOString(), result: 'none', detail: 'à l’ajout' } }]); // i18n-ignore : journal
-        }
-        try {
-          repairPupForPlay(table, { tablesDir: layout()!.tables, script: cachedScript(file, host.dataDir), cabinet: borne, orientation: host.playfieldOrientation?.(), dmdHidden: dmdHiddenFor(host.dataDir, loadCabinet(host.dataDir)?.id, table.id), b2sDmdScore: knownB2sDmdScore(table, host.dataDir, cachedScript(file, host.dataDir)) }, { trashDir });
-        } catch (error) {
-          console.log(`PuP-Pack (${table.id}) : réparation à l'installation impossible (${(error as Error).message}).`); // i18n-ignore : journal
-        }
-      }
-      // Les .info notés (CyberPinball.framing) : la fiche et le diagnostic les relisent.
-      if (framedAny) reloadTables(checked[0]);
-      if (s.acquisition) noteSource(s.acquisition, checked);
-      // Puis les médias de VPinMediaDB retenus dans le plan : ceux qui manquent aux nouvelles tables.
-      const added: Row[] = [];
-      if (plannedMedias(s)) {
-        busy = t('Médias de VPinMediaDB…');
-        host.broadcast();
-        const got = await mediaDownload.fillMissing(checked);
-        if (got.installed) added.push({ text: tn(got.installed, '{n} média de VPinMediaDB rangé', '{n} médias de VPinMediaDB rangés'), detail: t('{size} · source notée dans le .info de la table', { size: formatSize(got.bytes) }), tone: 'ok' });
-        if (got.failed.length) added.push({ text: t('Médias non téléchargés (rien n’a été laissé)'), detail: got.failed.join(' · '), tone: 'warning' });
-        // Ce que VPinMediaDB n'a pas pour la table : l'image du fronton et du plateau de la base VPS.
-        const fromVps = await fillVpsImages(checked);
-        if (fromVps) added.push({ text: tn(fromVps, '{n} image de la base VPS rangée', '{n} images de la base VPS rangées'), detail: t('Fronton ou plateau que VPinMediaDB n’a pas pour cette table'), tone: 'ok' });
-      }
-      // Tables reprises de Popper : la collection de chacune de ses listes, créée ou complétée (popper-collections-menu.ts).
-      if (s.afterAdd) added.push(...s.afterAdd());
+      // Tout ce qui suit la copie (import-suite.ts) : lectures de scripts, version du menu d'origine, cadrage d'origine, réparations
+      // des PuP-Packs, provenance, médias, collections de Popper. La suite est écrite AVANT la copie et chaque étape finie notée :
+      // une coupure, puis « Reprendre », refait ce qui manque et rien d'autre.
+      const { checked, added } = await finishInstall(suiteDir, { suite, done: new Set() }, suiteDeps(trashDir));
       // Depuis le parcours d'une table : on y revient, il revérifie la table.
       if (s.journey && find(s.journey)) return journeyUi.open(s.journey, { text: t('Installé. La table est revérifiée.'), tone: 'ok' });
       const [first, ...rest] = checked;

@@ -29,19 +29,41 @@ export interface ImportDiskEstimate {
   after?: number;
   /** Vrai si `need` et la marge dépassent la place libre. */
   short: boolean;
+  /** Vrai si le temps imparti a été atteint : les tables restantes sont extrapolées sur la moyenne de tables réparties sur toute la liste ; rappelé avec les mêmes caches, le calcul continue où il s'est arrêté jusqu'au chiffre complet. */
+  partial?: boolean;
 }
+
+/** Temps maximal d'une estimation (ms) : « en quelques secondes », même pour 1 500 tables (mesuré le 14/12/2026 : 9 à 12 s sans limite, 27 à 33 s à disque froid). */
+export const IMPORT_ESTIMATE_BUDGET_MS = 3000;
 
 export interface ImportDiskOptions {
   /** Index des médias de l'installation (déjà lu pour la liste). */
   medias?: Map<string, IncomingMedia[]>;
   /** Taille d'une partie (dossier ou fichier), gardée d'un calcul à l'autre : cocher une table de plus ne relit rien. */
   sizes?: Map<string, number>;
+  /** Parties de chaque table déjà cherchées (gardées d'un calcul à l'autre : un clic de plus ne relit aucun dossier). */
+  partsCache?: Map<string, string[]>;
+  /** Temps imparti (ms) ; par défaut IMPORT_ESTIMATE_BUDGET_MS. */
+  budgetMs?: number;
   /** Parties d'une table (essais) ; par défaut tableCompanions sans script. */
   parts?: (vpx: string) => string[];
   /** Place libre du disque d'un dossier (essais). */
   free?: (dir: string) => number | undefined;
   /** Même disque (essais) ; par défaut sameVolume. */
   same?: (a: string, b: string) => boolean;
+}
+
+/** Rangs 0..n-1 dans un ordre réparti (renversement des bits) : tout début de la suite couvre toute la liste, pas ses premières tables. */
+export function spreadOrder(n: number): number[] {
+  let bits = 0;
+  while (1 << bits < n) bits++;
+  const order: number[] = [];
+  for (let i = 0; i < 1 << bits; i++) {
+    let r = 0;
+    for (let b = 0; b < bits; b++) if (i & (1 << b)) r |= 1 << (bits - 1 - b);
+    if (r < n) order.push(r);
+  }
+  return order;
 }
 
 const rootOf = (p: string) => path.parse(path.resolve(p)).root.toUpperCase();
@@ -60,20 +82,41 @@ export function importDiskEstimate(layout: InstallationLayout, chosen: Installat
     return n;
   };
   const read = () => {
-    const parts = opts.parts ?? ((vpx: string) => tableCompanions(vpx, layout, undefined, (opts.medias ??= indexInstallationMedias(layout))).found.map((c) => c.path));
+    const find = opts.parts ?? ((vpx: string) => tableCompanions(vpx, layout, undefined, (opts.medias ??= indexInstallationMedias(layout))).found.map((c) => c.path));
+    const cache = opts.partsCache;
+    const parts = (vpx: string) => {
+      const key = vpx.toLowerCase();
+      let p = cache?.get(key);
+      if (!p) {
+        p = find(vpx);
+        cache?.set(key, p);
+      }
+      return p;
+    };
+    const deadline = Date.now() + (opts.budgetMs ?? IMPORT_ESTIMATE_BUDGET_MS);
     const seen = new Set<string>();
     let total = 0;
-    for (const table of chosen) {
+    let done = 0;
+    let fresh = 0;
+    for (const rank of spreadOrder(chosen.length)) {
+      const table = chosen[rank]!;
+      // Seules les tables encore jamais cherchées coûtent du temps : le calcul suivant reprend où celui-ci s'est arrêté.
+      const known = cache?.has(table.vpx.toLowerCase()) ?? false;
+      if (!known) {
+        if (fresh >= 20 && Date.now() > deadline) return { total: Math.round((total / done) * chosen.length), partial: true };
+        fresh++;
+      }
       for (const p of new Set([table.vpx, ...parts(table.vpx)])) {
         const key = path.resolve(p).toLowerCase();
         if (seen.has(key)) continue;
         seen.add(key);
         total += size(p);
       }
+      done++;
     }
-    return total;
+    return { total, partial: false };
   };
-  const total = opts.parts ? read() : withDirCache(read);
+  const { total, partial } = opts.parts ? read() : withDirCache(read);
   const sameDisk = (opts.same ?? sameVolume)(layout.tables, dest);
   const need = sameDisk ? 0 : total;
   const free = (opts.free ?? ((dir: string) => diskSpace(dir)?.free))(dest);
@@ -86,5 +129,6 @@ export function importDiskEstimate(layout: InstallationLayout, chosen: Installat
     need,
     ...(free !== undefined ? { free, after: Math.max(0, free - need) } : {}),
     short: free !== undefined && need > 0 && need + IMPORT_SPACE_MARGIN > free,
+    ...(partial ? { partial } : {}),
   };
 }

@@ -24,6 +24,7 @@ export function importDiskRows(e: ImportDiskEstimate): Row[] {
     {
       text: t('Autre disque que Cyber Pinball ({from}, {to}) : les fichiers seront dupliqués, environ {size}', { from: e.from, to: e.to, size: formatSize(e.need) }),
       detail: [
+        e.partial ? t('Estimation en cours : le chiffre complet remplacera celui-ci dès que la mesure sera finie') : undefined,
         after,
         e.short ? t('Il faut aussi garder {margin} libres pour Windows : libère de la place sur {to}, ou coche moins de tables.', { margin: formatSize(IMPORT_SPACE_MARGIN), to: e.to }) : undefined,
         t('Pour éviter la copie : Cyber Pinball installé sur {from} (dossier choisi à l’installation, ou /D= pour une installation silencieuse) lierait ces tables sans les dupliquer. Le plan d’ajout donne la place exacte.', { from: e.from }),
@@ -37,6 +38,10 @@ export function importDiskRows(e: ImportDiskEstimate): Row[] {
 
 /** Une ligne pour l'action « Reprendre les tables cochées », sous les yeux au moment de valider. */
 export function importDiskSummary(e: ImportDiskEstimate): string {
+  return e.partial ? t('Estimation en cours… {line}', { line: summaryLine(e) }) : summaryLine(e);
+}
+
+function summaryLine(e: ImportDiskEstimate): string {
   if (e.sameDisk) return t('Même disque : liens physiques, presque aucune place en plus');
   return e.free === undefined
     ? t('Autre disque : environ {size} dupliqués sur {to}', { size: formatSize(e.need), to: e.to })

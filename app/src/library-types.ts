@@ -24,6 +24,7 @@ import {
   type TableContents,
   type TablePupPack,
   type WaitItem,
+  type InstallationLayout,
   type DownloadJob,
   type CompanionReport,
   type ArchiveDest,
@@ -885,8 +886,8 @@ export type Screen =
       vpxChoices?: Map<string, string | null>;
       /** L'exécutable de VPX qui jouait chaque .vpx dans l'installation d'où il vient (chemin en minuscules). */
       vpxHints?: Map<string, string>;
-      /** Après l'installation : les lignes à dire (collections des listes de Popper créées, popper-collections-menu.ts). */
-      afterAdd?: () => Row[];
+      /** Après l'installation : les listes de Popper à reprendre en collections (popper-collections-menu.ts). */
+      collect?: { layout: InstallationLayout; vpx: string[] };
       /** Version du VPX de Cyber Pinball, lue avec le plan : son écran la dit sans relire le disque. */
       ownVpx?: string;
       /** Fichiers récupérés depuis le catalogue : le jeu VPS est déjà choisi, la provenance notée après l'installation ; `quick` : installation rapide. */

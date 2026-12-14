@@ -13,6 +13,13 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.110 · 2026-12-14
+
+- Taking over tables from another installation: the disk space announcement now keeps its promise, measured on 1,500 tables with PuP-Packs of several thousand files (9 to 12 s unbounded, up to 33 s on a cold disk). It appears after 3 seconds, marked "Estimating", from tables taken across the whole list; the measurement goes on in the background without blocking the screen, then the full figure replaces it. Ticking one more table no longer re-reads any folder.
+- A table import that was cut short and then resumed no longer loses anything: after the copy, the original framing, PuP-Pack repairs, the original menu's version, VPinMediaDB media and the Popper list collections are redone for the resumed tables, exactly as in an uninterrupted import.
+- These steps are recorded on disk one by one: an interruption midway, then "Resume the import", redoes only what is missing. If the copy had finished but not its steps, "Resume the import" is still offered, with the number of tables concerned.
+- "Abandon the import" also erases the record of these steps; what is installed stays.
+
 ### 0.2.7-essai.108 · 2026-12-14
 
 - New "Light" VPX preset, smoother than Performance, for a graphics card that is maxed out (4K playfield, heavy tables): the image is computed at 75% then scaled up and textures are capped at 2048 pixels, which greatly reduces video memory use. A little less sharp. System menu > My cabinet > VPX > Presets. When you leave Light, your own texture limit comes back.
