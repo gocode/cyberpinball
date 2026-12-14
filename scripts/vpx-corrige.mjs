@@ -69,7 +69,7 @@ function patchSet(dir) {
  * dépendent). `patch` : numéro de la série de correctifs, nommée en anglais partout où elle se voit (« patched Cyber
  * Pinball 1 ») : version produit de l'exécutable, journal de VPX, release des sources, fiche technique.
  */
-export const VPX_BASE = { commit: 'af26b2d9392b4c9ec3e3edff4bbd69562085a44c', revision: '5436', patch: 26 };
+export const VPX_BASE = { commit: 'af26b2d9392b4c9ec3e3edff4bbd69562085a44c', revision: '5436', patch: 27 };
 VPX_BASE.sha = `af26b2d93-patched-cyberpinball-${VPX_BASE.patch}`;
 
 const work = process.env.CYBERPINBALL_VPX_BUILD ?? path.join(process.env.LOCALAPPDATA ?? os.tmpdir(), 'cpvpx');
@@ -82,7 +82,10 @@ let quietOutput = false;
 
 function run(cmd, args, cwd, label) {
   if (!quietOutput) console.log(`> ${label}`);
-  const r = spawnSync(cmd, args, { cwd, stdio: quietOutput ? 'pipe' : 'inherit', encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024 });
+  // Aucun nœud MSBuild réutilisé : un nœud resté d'une autre compilation (autre session, autre vue de %LOCALAPPDATA%)
+  // ne voit pas les projets générés ici (« MSB4025 : impossible de trouver une partie du chemin », PinMAME 13/12/2026).
+  const env = { ...process.env, MSBUILDDISABLENODEREUSE: '1' };
+  const r = spawnSync(cmd, args, { cwd, env, stdio: quietOutput ? 'pipe' : 'inherit', encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024 });
   if (r.status !== 0) {
     if (quietOutput) console.log(`${r.stdout ?? ''}${r.stderr ?? ''}`.split(/\r?\n/).slice(-40).join('\n'));
     throw new Error(`${label} : échec (code ${r.status ?? r.error?.message})`);

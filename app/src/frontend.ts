@@ -595,7 +595,8 @@ import { createRemoteRanks } from './remote-ranks';
 import { createTableDoubles } from './table-double';
 import { inspectorFor, vpxFirewallTargets } from './vpx-inspector';
 import { prepareSoloInspector, restoreSoloInspector, type SoloInspectorSetup } from './solo-inspector-setup';
-import { watchSoloScores, type SoloScoreWatch } from './solo-score-watch';
+import { watchSoloScores, type SoloScoreWatch, type SoloScoreWatchOptions } from './solo-score-watch';
+import { openScriptVars, watchScriptScores } from './script-score-watch';
 import { watchSpikeDmdScore } from './unspike-dmd-score';
 import { autoJoinKeys, restoreAutoJoinKeys, simulatedAutoJoin, startAutoJoin, type AutoJoinSession } from './auto-join';
 import { localBoardSession, replayLocalGame, type LocalBoardSession } from './local-board';
@@ -611,7 +612,7 @@ import { createChildMenu } from './profile-child-menu';
 import { centerWhenStarted, probeVr, readVrAudio, rememberVrSettings, restoreVrTableIni, writeIniSettings,  } from './vr';
 import { HEADSET_TRIAL_DIR, HeadsetMenu, readCabinetPlace } from './casque';
 import { DMD_PLUGIN, installVpxPlugin, PAC_PLUGIN } from './vpx-plugins';
-import { installVpxCorrige, installVpxCorrigeAtStartup, POV_PAGE_VPX_PATCH, vpxCorrigeInPlace } from './vpx-corrige';
+import { installVpxCorrige, installVpxCorrigeAtStartup, POV_PAGE_VPX_PATCH, SCRIPT_VARS_VPX_PATCH, vpxCorrigeInPlace } from './vpx-corrige';
 import { prepareVpxClr } from './vpx-clr';
 import { askElevation } from './uac-confirm';
 import { createVision3dMenu } from './vision3d-menu';
@@ -8543,17 +8544,23 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
         },
       })
     : undefined;
-  // Variables de VPX : la salle (casque), le score et le PuP-Pack (dmd-score.ts), l'écoute des évènements (ledTap), sans que l'une écrase l'autre (vpx-env.ts).
-  const gameEnv = vpxEnvironment(roomEnv, dmdScoreEnv, ledTap?.env);
+  // Partie seul : le score relevé pendant toute la session, par l'inspector de VPX pour une table à ROM (solo-score-watch.ts),
+  // par les variables de son script pour une table sans ROM (VPX corrigé 27, script-score-watch.ts) ; table jamais copiée ni modifiée.
+  const liveScores = simulated === undefined && !double && !vrGame && !recordIni && !otherVpx && !displayMode && mode !== 'display' && !autoStopAfterMs && Boolean(scoresBefore);
+  const soloPlan = liveScores ? tableScores.solo(table) : undefined;
+  const scriptRecipe = liveScores && !soloPlan ? tableScores.script(table) : undefined;
+  const scriptVarsRead = Boolean(scriptRecipe) && (vpxCorrigeInPlace(path.dirname(install.exe), install.version, path.join(__dirname, '..')) ?? 0) >= SCRIPT_VARS_VPX_PATCH;
+  if (scriptRecipe && !scriptVarsRead) console.log(`Relevé en direct (${table.id}) : ce VPX ne lit pas les variables du script (VPX corrigé avant la série ${SCRIPT_VARS_VPX_PATCH}), score lu à la fermeture seulement.`); // i18n-ignore : journal
+  const scriptVars = scriptRecipe && scriptVarsRead ? openScriptVars(scriptRecipe) : undefined;
+  // Variables de VPX : la salle (casque), le score et le PuP-Pack (dmd-score.ts), l'écoute des évènements (ledTap), les variables du script à relever, sans que l'une écrase l'autre (vpx-env.ts).
+  const gameEnv = vpxEnvironment(roomEnv, dmdScoreEnv, ledTap?.env, scriptVars?.env);
   const vpxEnv = { ...(gameEnv ? { env: gameEnv } : {}), ...(vrGame?.tableIni ? { tableIni: vrGame.tableIni.file } : anaglyphGame ? { tableIni: anaglyphGame.file } : {}) };
   const classicTableIni = otherVpx && simulated === undefined ? prepareClassicPov(install.version, played.file, loc.dataDir) : undefined;
-  // Partie seul : le score relevé pendant toute la session, par l'inspector de VPX (solo-score-watch.ts) ; table jamais copiée ni modifiée.
   let soloSetup: SoloInspectorSetup | undefined;
   let soloWatch: SoloScoreWatch | undefined;
   let localBoard: LocalBoardSession | undefined;
   let autoJoin: AutoJoinSession | undefined;
   let stopReplay: (() => void) | undefined;
-  const soloPlan = simulated === undefined && !double && !vrGame && !recordIni && !otherVpx && !displayMode && mode !== 'display' && !autoStopAfterMs && scoresBefore ? tableScores.solo(table) : undefined;
   const soloPort = soloPlan ? inspector?.port : undefined;
   if (soloPlan && !soloPort) console.log(`Relevé en direct (${table.id}) : inspector de VPX absent (plugin manquant ou pare-feu), score lu à la fermeture seulement.`); // i18n-ignore : journal
   if (soloPlan && soloPort) soloSetup = prepareSoloInspector({ dataDir: loc.dataDir, ini: activeVpxIni(loc), tableFolder: table.folder, games: soloPlan.games, states: soloPlan.plan.states, port: soloPort, log: (line) => console.log(line) });
@@ -8637,6 +8644,12 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   const joinWanted = localSeats && localSeats.length > 1 ? localSeats.length : 0;
   const joinReal = joinWanted > 0 && simulated === undefined;
   const joinKeys = joinReal && !double && !otherVpx && !displayMode ? autoJoinKeys(vrGame?.ini ?? recordIni?.ini ?? activeVpxIni(loc), (line) => console.log(line), { dataDir: loc.dataDir, block: Boolean(soloSetup && soloPlan && soloPort), buttons: configuration?.buttons }) : undefined;
+  // Relevé en direct, par l'inspector (table à ROM) ou par les variables du script (table sans ROM) : une partie finie
+  // ouvre la carte de fin de partie, une nouvelle partie la ferme.
+  const liveScoreEvents: Pick<SoloScoreWatchOptions, 'log' | 'onGame' | 'onPlay'> = { log: (line) => console.log(line), onGame: (g, finished) => {
+        console.log(`Relevé en direct (${table.id}) : partie ${finished ? 'finie' : 'quittée en cours'}, ${g.scores.join(' / ')} points, bille ${g.ball}.`); // i18n-ignore : journal
+        if (finished) endCardAfterGame(table, g.scores, configuration?.buttons, () => game.stop());
+      }, onPlay: () => endCard.close() };
   // Table UnSpike : quels fichiers de la machine changent pendant la partie (unspike-witness.ts), pour trouver où elle laisse son score.
   const sternWitness = simulated === undefined ? sternRecords?.witness() : undefined;
   const sternWitnessTimer = sternWitness ? setInterval(() => sternWitness.sample(), 2000) : undefined;
@@ -8645,10 +8658,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     simulated !== undefined
       ? simulateVpx({ onPlaying, onForeground, onWindows, ...(simulatedLoadMs ? { loadMs: simulatedLoadMs } : {}), ...(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE ? { crashCode: Number(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE) } : {}) })
       : launchVpx({ exe: install.exe, ini: otherVpx ? undefined : (vrGame?.ini ?? double?.ini ?? recordIni?.ini ?? activeVpxIni(loc)), table: played.file, display: displayMode, version: install.version, tableIni: classicTableIni, vpxPrefDir: vpxPrefDir(install.version), ...vpxEnv, onVr, onPlaying, onForeground, onWindows });
-  if (soloSetup && soloPlan && soloPort) soloWatch = watchSoloScores({ port: soloPort, plan: soloPlan.plan, log: (line) => console.log(line), onSample: (s) => autoJoin?.sample(s), board: localBoard, onGame: (g, finished) => {
-        console.log(`Relevé en direct (${table.id}) : partie ${finished ? 'finie' : 'quittée en cours'}, ${g.scores.join(' / ')} points, bille ${g.ball}.`); // i18n-ignore : journal
-        if (finished) endCardAfterGame(table, g.scores, configuration?.buttons, () => game.stop());
-      }, onPlay: () => endCard.close() });
+  if (soloSetup && soloPlan && soloPort) soloWatch = watchSoloScores({ port: soloPort, plan: soloPlan.plan, onSample: (s) => autoJoin?.sample(s), board: localBoard, ...liveScoreEvents });
+  else if (scriptVars && scriptRecipe) soloWatch = watchScriptScores({ files: scriptVars, recipe: scriptRecipe, ...liveScoreEvents });
   // Mode débogage : le journal de VPX est suivi pour la cadence en direct (debogage.ts).
   debug.gameBegin({ pid: game.pid, vpxLog });
   // Arrêt demandé par Cyber Pinball (Exit, casque perdu, partie entre amis…) : une fin voulue, pas un plantage.
@@ -8783,6 +8794,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   autoJoin?.stop();
   // Revanches : chaque partie a son ordre de joueurs ; ses scores sont rangés chez le joueur du choix de départ (localboard.ts), pour une seule liste de places.
   const trackedRaw = soloWatch?.stop();
+  scriptVars?.remove();
   const trackedGames = (localSeatOrders.length ? trackedRaw?.map((g) => { const order = localBoard?.orderOf(g.startedAt); return order ? { ...g, scores: scoresByChoice(g.scores, order) } : g; }) : trackedRaw) ?? (SIMULATED_SCORES && [{ startedAt: 0, endedAt: 1, scores: SIMULATED_SCORES, ball: 3, players: SIMULATED_SCORES.length, finished: true }]);
   soloSetup?.restore();
   // La mémoire des ROM du VPX de Cyber Pinball revient avant que les scores ne soient relus.

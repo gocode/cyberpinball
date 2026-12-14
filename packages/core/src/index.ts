@@ -202,6 +202,7 @@ export * from './livestate';
 export * from './vpxinspector';
 export * from './gametracker';
 export * from './soloinspect';
+export * from './scriptscore';
 export * from './vpxfailure';
 export * from './mojibake';
 export * from './romstart';

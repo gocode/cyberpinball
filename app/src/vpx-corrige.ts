@@ -175,8 +175,11 @@ export function installVpxCorrigeAtStartup(vpx: { exe: string; version: string }
   return r;
 }
 
-/** Série de correctifs livrée (« patched Cyber Pinball 26 ») : la même que VPX_BASE.patch de scripts/vpx-corrige.mjs. */
-export const VPX_CORRIGE_PATCH = 26;
+/** Série de correctifs livrée (« patched Cyber Pinball 27 ») : la même que VPX_BASE.patch de scripts/vpx-corrige.mjs. */
+export const VPX_CORRIGE_PATCH = 27;
+
+/** Série à partir de laquelle VPX écrit les variables du script demandées (CYBERPINBALL_SCRIPT_VARS, correctif 27) : score des tables sans ROM. */
+export const SCRIPT_VARS_VPX_PATCH = 27;
 
 /** Série à partir de laquelle un flasher recopie un écran du plugin PuP (VideoCapUpdate "PUPSCREEN<n>", correctif 23). */
 export const PUP_FLASHER_CAPTURE_VPX_PATCH = 24;
