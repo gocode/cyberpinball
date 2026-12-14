@@ -196,6 +196,9 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('import-journal/'),
   machine('import-journal/etat.json'),
   machine('import-journal/travail.json'),
+  machine('import-suite/'),
+  machine('import-suite/suite.json'),
+  machine('import-suite/etat.json'),
 
   // ----- Les deux portées -----
   { path: 'medias.json', scope: 'mixte', backup: 'settings' },

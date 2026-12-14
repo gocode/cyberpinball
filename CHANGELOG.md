@@ -15,6 +15,13 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.110 · 2026-12-14
+
+- Reprendre des tables d'une autre installation : l'annonce de la place disque tient sa promesse, mesurée sur 1 500 tables avec des PuP-Packs de plusieurs milliers de fichiers (9 à 12 s sans limite, jusqu'à 33 s à disque froid). Elle s'affiche au bout de 3 secondes, marquée "Estimation en cours", d'après des tables prises sur toute la liste ; la mesure continue en fond sans bloquer l'écran, puis le chiffre complet la remplace. Cocher une table de plus ne relit plus aucun dossier.
+- Un import de tables coupé puis repris ne perd plus rien : après la copie, le cadrage d'origine, les réparations des PuP-Packs, la version du menu d'origine, les médias de VPinMediaDB et les collections des listes de Popper sont refaits pour les tables reprises, comme dans un import sans coupure.
+- Ces étapes sont notées sur le disque une à une : une coupure au milieu, puis "Reprendre l'import", refait seulement ce qui manque. Si la copie était finie mais pas ses étapes, "Reprendre l'import" est proposé quand même, avec le nombre de tables concernées.
+- "Abandonner l'import" efface aussi la trace de ces étapes ; ce qui est installé reste.
+
 ### 0.2.7-essai.108 · 2026-12-14
 
 - Nouveau pré-réglage de VPX « Léger », plus fluide que Performance, pour une carte graphique qui sature (playfield 4K, tables lourdes) : l'image est calculée à 75 % puis agrandie et les textures sont limitées à 2048 pixels, ce qui réduit beaucoup la mémoire vidéo. Un peu moins net. Menu système > Ma borne > VPX > Pré-réglages. En quittant Léger, ta propre limite de textures revient.
