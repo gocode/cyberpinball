@@ -338,6 +338,7 @@ export * from './dailytables';
 export * from './data-files';
 export * from './profiles';
 export * from './local-players';
+export * from './local-publish';
 export * from './autojoin';
 export * from './profile-admin';
 export * from './profile-rights';

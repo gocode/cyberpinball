@@ -361,7 +361,12 @@ import {
   sanctionOf,
   lastRunOf,
   countryOfLocale,
+  profileRanked,
+  publishForProfile,
+  type PendingScore,
   type PlayedScore,
+  type ProfilePublication,
+  type RankedGame,
   jukeboxSummary,
   medallionWheel,
   medallionTableCounter,
@@ -4098,6 +4103,8 @@ function socialChanged(): void {
 const socialCharter = socialDemo ? demoCharter(player.dir()) : undefined;
 // Empreinte de cette machine pour les personnes invitées (invitations-service.ts) : lue avant le réseau, qui la demande.
 const machineTagOf = createMachineTag((line) => console.log(line));
+/** La langue de Windows qui donne un pays. */
+const systemLocale = () => (app.isReady() ? [app.getSystemLocale(), ...app.getPreferredSystemLanguages()].find((l) => countryOfLocale(l)) : undefined);
 const socialNet = player.service('social-net', () => createSocialNet({
   ...(socialCharter ? { charter: socialCharter } : {}),
   dataDir: player.dir(),
@@ -4114,7 +4121,7 @@ const socialNet = player.service('social-net', () => createSocialNet({
   },
   // Le pays par défaut des classements : la région de Windows (format régional, sinon langues préférées).
   // Avant « ready », Electron lève une exception (minuterie du réseau partie pendant un lancement retardé, 25/11/2026).
-  systemLocale: () => (app.isReady() ? [app.getSystemLocale(), ...app.getPreferredSystemLanguages()].find((l) => countryOfLocale(l)) : undefined),
+  systemLocale,
   // Personnes invitées (invitations.ts) : l'empreinte de cette machine, et la notification quand une
   // personne que j'ai invitée finit sa première partie.
   machine: machineTagOf,
@@ -4618,6 +4625,9 @@ const localPlayers = player.service('local-players', () => createLocalPlayers({
   reloadScores: () => tableScores.reload(),
   level: { gameEnded: (f) => levelTracker.gameEnded(f), takeBackGame: (grant) => levelTracker.takeBackGame(grant) },
   levelsOpen: () => !levelsShut() && (!process.env.CYBERPINBALL_AUTOPILOT || Boolean(SIMULATED_SCORES)),
+  publish: (profile, score) => publishLocalScore(profile, score),
+  // Le pays du classement se lit dans Electron, une fois prêt (systemLocale).
+  ready: app.whenReady(),
   log: (line) => console.log(line),
 }));
 // registre-donnees : ignoré — lit tous les profils depuis la borne, jamais un fichier du seul joueur actif.
@@ -8122,6 +8132,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   let recordsBefore = sternRecords ? undefined : readTableRecords(table);
   // La mémoire des ROM au départ : au retour, les scores de la partie s'y lisent (tableau des scores).
   const scoresBefore = mode === 'display' ? undefined : tableScores.snapshot(table);
+  // Une autre partie commence : les joueurs de la précédente ne se corrigent plus.
+  if (mode !== 'display') localPlayers.settle();
   // « Jouer à plusieurs » (local-players-menu.ts) : les joueurs choisis pour cette partie.
   const localSeats = mode === 'display' || hooks.double || (autoStopAfterMs && !SIMULATED_SCORES) ? undefined : localPlayers.take(table.id);
   const loadingMs = Number(process.env.CYBERPINBALL_LOADING_MS ?? 2500);
@@ -8987,8 +8999,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
       if (returnShown && report) void showGameReturn(table, report, startedAt);
       else gameReturn.release();
     };
-    // À plusieurs sur la borne : on ne publie sous la clé du profil en cours ni un score ni un record,
-    // qui peuvent être ceux d'un autre.
+    // À plusieurs sur la borne : rien ne part d'office sous la clé du profil en cours, ni score ni record,
+    // qui peuvent être ceux d'un autre. Chaque score part sous son profil, les joueurs une fois fixés (local-players.ts).
     const counted = Math.max(0, ...(trackedGames ?? []).map((g) => Math.max(g.players ?? 0, g.scores.filter((v) => v > 0).length)));
     const several = Boolean(localSeats) || counted > 1;
     // Les scores de la partie, datés, au tableau des scores de la table ; sans retarder le retour au menu.
@@ -8997,10 +9009,12 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
         .finish(table, scoresBefore, double ? { live: { ...(live?.score ? { score: live.score } : {}) } } : { recordsBefore, recordsAfter, ...(trackedGames?.length ? { tracked: trackedGames } : {}) })
         .then(async (kept) => {
           if (kept.length) broadcast();
-          await publishScores(table, kept, several || Boolean(double && live?.multi));
-          await noteChallengeScores(table, kept, several || Boolean(double && live?.multi));
+          // Le relevé en direct a pu manquer les joueurs que la mémoire de la ROM donne.
+          const shared = several || kept.some((p) => (p.of ?? 1) > 1) || Boolean(double && live?.multi);
+          await publishScores(table, kept, shared);
+          await noteChallengeScores(table, kept, shared);
           // Le bilan ou « Qui a joué ? » : l'XP de chacun s'y donne, à la place du retour de partie.
-          if (!double && state.phase === 'menu' && localPlayersMenu.gameOver(table, kept, counted || undefined, levelFacts, localSeats)) gameReturn.release();
+          if (!double && state.phase === 'menu' && localPlayersMenu.gameOver(table, kept, counted || undefined, levelFacts, localSeats, shared && !guest.active ? rankedGame(table).catch(() => undefined) : Promise.resolve(undefined))) gameReturn.release();
           else levelAfterGame(kept.filter((p) => !p.of).map((p) => p.score));
           challengeFromEndCard(table);
         })
@@ -9077,21 +9091,48 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
 
 /**
  * Classements national et mondial (rankings.ts) : les scores d'une partie seul à la table, sur sa
- * version exacte (empreintes du .vpx et du script) et son nombre de billes. Jamais en mode invité,
- * ni une partie à plusieurs (on ne sait pas qui joue après le joueur 1).
+ * version exacte (empreintes du .vpx et du script) et son nombre de billes. Jamais en mode invité ;
+ * une partie à plusieurs passe par publishLocalScore, une fois ses joueurs connus.
  */
 async function publishScores(table: TableEntry, kept: readonly PlayedScore[], multi: boolean): Promise<void> {
   const solo = kept.filter((p) => !p.of);
   if (guest.active || multi || !solo.length) return;
+  const game = await rankedGame(table);
+  if (!game) return;
+  for (const p of solo) {
+    const sent = socialNet.publishScore({ ...game, score: p.score, at: p.at, how: p.how });
+    if (sent) console.log(`Classements (${table.id}) : ${p.score} publié (${game.balls ? `${game.balls} billes` : 'billes inconnues'}).`); // i18n-ignore : journal
+  }
+}
+
+/** Sous quelle version et quel nombre de billes la partie qui vient de finir est classée ; undefined : elle ne l'est pas. */
+async function rankedGame(table: TableEntry): Promise<RankedGame | undefined> {
   // VPX d'essai (vpx-essai.ts) : autre physique (secousses, lanceur), les scores restent sur la borne.
   if (vpxInstall(loc)?.trial) return void console.log(`Classements (${table.id}) : non publiés, partie jouée avec le VPX d'essai.`); // i18n-ignore : journal
   const board = boardKey(await liveGames.versionOf(table));
-  if (!board) return;
+  if (!board) return undefined;
   const balls = (await ballCounts.ranked(table))?.balls;
-  for (const p of solo) {
-    const sent = socialNet.publishScore({ board, ...(balls ? { balls } : {}), table: presenceTable(table), score: p.score, at: p.at, how: p.how });
-    if (sent) console.log(`Classements (${table.id}) : ${p.score} publié (${balls ? `${balls} billes` : 'billes inconnues'}).`); // i18n-ignore : journal
+  return { board, ...(balls ? { balls } : {}), table: presenceTable(table) };
+}
+
+/**
+ * Un score d'une partie à plusieurs (local-players.ts), sous la clé de son joueur : le profil en cours par son
+ * réseau, un autre avec sa propre clé (local-publish.ts), envoyé par le réseau ouvert. Jamais un Enfant, ni un
+ * profil jamais mis en ligne.
+ */
+function publishLocalScore(profile: string, score: PendingScore['score']): ProfilePublication['outcome'] {
+  if (!profileRanked(loc.dataDir, profile)) return 'never';
+  const said = (outcome: string) => console.log(`Classements (${score.table.title}) : ${score.score}, partie à plusieurs, ${profile === player.profile().id ? 'profil en cours' : 'autre profil'} : ${outcome}.`); // i18n-ignore : journal
+  if (profile === player.profile().id) {
+    const sent = socialNet.publishScore(score);
+    said(sent ? 'publié' : 'non publié'); // i18n-ignore : journal
+    return sent ? 'sent' : 'never';
   }
+  const country = countryOfLocale(systemLocale());
+  const done = publishForProfile(loc.dataDir, profile, score, country ? { country } : {});
+  if (done.outcome === 'sent' && done.relay) socialNet.relayCabinetScores([done.score], done.avatar ? [done.avatar] : []);
+  said(done.outcome === 'sent' ? (done.relay ? 'publié' : 'gardé jusqu’à son retour en ligne') : done.outcome === 'later' ? 'en attente' : 'non publié'); // i18n-ignore : journal
+  return done.outcome;
 }
 
 /**

@@ -13,6 +13,13 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.112 · 2026-12-14
+
+- Multiplayer on the cabinet: each player's score now goes to the online rankings under their own profile. No need to switch profiles. The scores are sent when you leave the results ("Back to the wheel" or "Rematch"), so you have time to fix the players.
+- What is not sent: a guest's score, a Child profile's score, and the score of a profile that was never put online.
+- Multiplayer: a Child profile that is not allowed to play the table stays listed when you pick the players, with the reason, instead of disappearing.
+- "Who played?" no longer asks whether to save the scores: they are always kept. Pick the players, then "See the results". To give a score to nobody, set that player to "Guest".
+
 ### 0.2.7-essai.111 · 2026-12-14
 
 - "Resume the import" and the long operations now say why they stopped, in your language and with what to do, instead of Windows' English text: "The D: drive is full: free some space, then try again." (disk full, access denied, file in use by another program, missing file, drive failing, move between drives impossible).

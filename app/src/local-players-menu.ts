@@ -12,7 +12,6 @@ import {
   LOCAL_SEATS_MAX,
   LOCAL_SEATS_MIN,
   locale,
-  onlyMine,
   proposedSeats,
   rotateSeats,
   saveLocalGroup,
@@ -23,11 +22,12 @@ import {
   type NavigationKeys,
   type PlayedScore,
   type PlayerProfile,
+  type RankedGame,
   type Seat,
   type TableEntry,
 } from '@cyberpinball/core';
 import type { Input } from 'electron';
-import type { Action, Built, Row } from './library';
+import type { Action, Built, Row, Section } from './library';
 import type { LocalGame, LocalPlayers } from './local-players';
 import { profileCard } from './profiles-bridge';
 import { profileName } from './profile-picker';
@@ -61,12 +61,23 @@ export function createLocalPlayersMenu(host: LocalPlayersMenuHost) {
 
   const profiles = (): PlayerProfile[] => loadPlayerProfiles(host.dataDir).filter((p) => p.type !== 'invite');
 
-  /** Ceux qui peuvent jouer cette table (le profil Enfant n'a que les siennes). */
-  function candidates(table: TableEntry): string[] {
+  /** Ceux qui peuvent jouer cette table, et les profils Enfant à qui elle n'est pas permise. */
+  function sorted(table: TableEntry): { open: string[]; shut: string[] } {
     const groups = host.groups();
-    return profiles()
-      .filter((p) => p.id === host.current() || p.type !== 'enfant' || childTableAllowed(loadChildSettings(host.dataDir, p.id), table.id, groups))
-      .map((p) => p.id);
+    const open: string[] = [];
+    const shut: string[] = [];
+    for (const p of profiles()) (p.id === host.current() || p.type !== 'enfant' || childTableAllowed(loadChildSettings(host.dataDir, p.id), table.id, groups) ? open : shut).push(p.id);
+    return { open, shut };
+  }
+  const candidates = (table: TableEntry): string[] => sorted(table).open;
+
+  /** Les profils qu'on ne peut pas choisir, chacun avec sa raison : jamais un profil absent sans un mot. */
+  function shutSection(table: TableEntry): Section[] {
+    const rows = sorted(table).shut.map((id): Row => {
+      const { name } = who(id);
+      return { text: name, detail: t('Table pas permise à {name}', { name }), ...person(id), tone: 'quiet' };
+    });
+    return rows.length ? [{ kind: 'local-shut', options: true, rows }] : [];
   }
 
   function who(seat: Seat): { name: string; avatar?: AvatarView } {
@@ -188,7 +199,7 @@ export function createLocalPlayersMenu(host: LocalPlayersMenuHost) {
       subheading: state.table.title,
       lead: t('Chaque score ira au profil de son joueur. Les joueurs jouent chacun leur tour, bille par bille.'),
       variant: 'local-players',
-      sections: [{ kind: 'local-seats', options: true, rows }],
+      sections: [{ kind: 'local-seats', options: true, rows }, ...shutSection(state.table)],
       actions,
       back,
       ...(open === undefined
@@ -214,9 +225,9 @@ export function createLocalPlayersMenu(host: LocalPlayersMenuHost) {
    * La séance finie : le bilan, ou « Qui a joué ? ». Faux : partie à un, rien à montrer (le retour
    * de partie habituel suit).
    */
-  function gameOver(table: TableEntry, played: readonly PlayedScore[], counted: number | undefined, facts: GameFacts, chosen: Seat[] | undefined): boolean {
+  function gameOver(table: TableEntry, played: readonly PlayedScore[], counted: number | undefined, facts: GameFacts, chosen: Seat[] | undefined, online: Promise<RankedGame | undefined>): boolean {
     if (!host.available()) return false;
-    const { outcome, game } = host.players.finish(table.id, played, counted, facts, chosen);
+    const { outcome, game } = host.players.finish(table.id, played, counted, facts, chosen, online);
     if (!game) return false;
     const current = host.current();
     after = { table, game, seats: proposedSeats(game.players, chosen, current, candidates(table), loadLocalGroup(host.dataDir)) };
@@ -272,25 +283,17 @@ export function createLocalPlayersMenu(host: LocalPlayersMenuHost) {
         redrawWho();
       },
     }));
-    const mine = () => confirm(onlyMine(seats, host.current()));
-    actions.push(
-      { key: 'save', label: t('Enregistrer les scores'), icon: 'check', run: () => confirm(seats) },
-      {
-        key: 'mine',
-        label: t('Ne garder que le mien'),
-        detail: seats.length === 2 ? t('Le score de l’autre joueur n’est donné à personne') : t('Les autres scores ne sont donnés à personne'),
-        icon: 'guest',
-        run: mine,
-      },
-    );
-    // Retour : rien n'a encore été donné, seul mon score l'est ; en correction, rien ne change.
-    const back = () => (game.seats ? openResults() : mine());
+    // Les scores se gardent toujours : on ne demande que les noms (14/12/2026). Un score à ne donner à
+    // personne : sa place sur Invité.
+    actions.push({ key: 'results', label: t('Voir le bilan'), icon: 'check', run: () => confirm(seats) });
+    // Retour : les noms affichés valent, comme le bouton ; en correction, rien ne change.
+    const back = () => (game.seats ? openResults() : confirm(seats));
     return {
       heading: t('Qui a joué ?'),
       subheading: t('{table} · fin de partie', { table: state.table.title }),
       lead: seats.length === 2 ? t('Cette partie s’est jouée à deux. À qui va chaque score ?') : seats.length === 3 ? t('Cette partie s’est jouée à trois. À qui va chaque score ?') : t('Cette partie s’est jouée à quatre. À qui va chaque score ?'),
       variant: 'local-players',
-      sections: [{ kind: 'local-seats', options: true, rows }],
+      sections: [{ kind: 'local-seats', options: true, rows }, ...shutSection(state.table)],
       actions,
       back,
       ...(open === undefined
@@ -338,8 +341,10 @@ export function createLocalPlayersMenu(host: LocalPlayersMenuHost) {
     // La revanche : le perdant commence.
     const loser = ordered[ordered.length - 1]!.i;
     const again = [...state.seats.slice(loser), ...state.seats.slice(0, loser)];
+    // Bilan quitté : les joueurs ne se corrigent plus, les scores partent au classement en ligne.
     const leave = () => {
       after = undefined;
+      host.players.settle();
       host.library.leave();
     };
     const actions: Action[] = [
@@ -351,6 +356,7 @@ export function createLocalPlayersMenu(host: LocalPlayersMenuHost) {
         run: () => {
           const table = state.table;
           after = undefined;
+          host.players.settle();
           saveLocalGroup(host.dataDir, again);
           host.players.arm(table.id, again);
           host.play(table);

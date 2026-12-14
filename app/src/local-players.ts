@@ -6,18 +6,25 @@ import {
   assignScores,
   grantToProfile,
   GUEST_SEAT,
+  holdScores,
+  loadPendingScores,
   loadPlayerProfiles,
   loadScoreJournal,
   localOutcome,
   profileDir,
   revokeFromProfile,
+  savePendingScores,
   scoreJournalFile,
   seatScores,
+  seatsToPublish,
   sessionPlayers,
   type GameFacts,
   type GameGrant,
   type LocalOutcome,
+  type PendingScore,
   type PlayedScore,
+  type ProfilePublication,
+  type RankedGame,
   type Seat,
 } from '@cyberpinball/core';
 
@@ -31,6 +38,10 @@ export interface LocalPlayersHost {
   level: { gameEnded(f: GameFacts): { grant?: GameGrant } | undefined; takeBackGame(grant: GameGrant): void };
   /** Faux : aucun XP n'est donné (mode invité, essai sans opérateur). */
   levelsOpen(): boolean;
+  /** Publie un score au classement en ligne, sous la clé de ce profil (packages/core/src/local-publish.ts). */
+  publish(profile: string, score: PendingScore['score']): ProfilePublication['outcome'];
+  /** La borne peut publier ; avant, la reprise de ce qui attendait patiente. */
+  ready?: Promise<unknown>;
   log?(line: string): void;
 }
 
@@ -44,6 +55,10 @@ export interface LocalGame {
   /** Les places à qui scores et XP sont donnés ; absentes : rien n'est encore donné. */
   seats?: Seat[];
   grants: Map<string, GameGrant>;
+  /** La version classée de la table ; undefined : cette partie ne va à aucun classement (VPX d'essai, version illisible). */
+  online: Promise<RankedGame | undefined>;
+  /** Ses scores sont partis : une correction ne les publie plus ailleurs. */
+  sent?: boolean;
 }
 
 /** Ce qu'une place montre au bilan. */
@@ -63,6 +78,8 @@ const ARMED_MS = 60_000;
 
 export function createLocalPlayers(host: LocalPlayersHost) {
   let armed: { table: string; seats: Seat[]; at: number } | undefined;
+  /** La dernière partie attribuée : ses joueurs peuvent encore être corrigés. */
+  let open: LocalGame | undefined;
 
   const journal = (id: string) => loadScoreJournal(scoreJournalFile(profileDir(host.dataDir, id))).journal;
   const profiles = (seats: readonly Seat[] | undefined) => [...new Set((seats ?? []).filter((s) => s !== GUEST_SEAT))];
@@ -75,6 +92,36 @@ export function createLocalPlayers(host: LocalPlayersHost) {
     }
     game.grants.clear();
   }
+
+  // ---------- Classement en ligne ----------
+
+  const gameId = (game: LocalGame) => `${game.table}|${game.facts.at.toISOString()}`;
+
+  /** Publie tout ce qui attend ; ce qu'on ne peut pas signer maintenant reste pour la prochaine fois. */
+  function flush(): void {
+    const waiting = loadPendingScores(host.dataDir);
+    if (!waiting.length) return;
+    const left = waiting.filter((s) => {
+      try {
+        return host.publish(s.profile, s.score) === 'later';
+      } catch (error) {
+        host.log?.(`Classements (${s.game}) : ${s.score.score} pas publié, gardé en attente (${(error as Error).message}).`); // i18n-ignore : journal
+        return true;
+      }
+    });
+    savePendingScores(host.dataDir, left);
+  }
+
+  // Une chose à la fois : l'attente d'une correction s'écrit toujours avant l'envoi demandé après elle.
+  let chain: Promise<void> = Promise.resolve();
+  function queue(step: () => void | Promise<void>): void {
+    chain = chain.then(step).catch((error: Error) => host.log?.(`Classements, partie à plusieurs : ${error.message}`)); // i18n-ignore : journal
+  }
+  // Borne éteinte pendant le bilan, profil revenu : ce qui attendait part maintenant.
+  queue(async () => {
+    await host.ready;
+    flush();
+  });
 
   return {
     arm(table: string, seats: readonly Seat[]): void {
@@ -92,16 +139,17 @@ export function createLocalPlayers(host: LocalPlayersHost) {
      * La séance finie : ce qu'il faut faire. 'solo' : rien, la partie suit son chemin habituel ;
      * sinon `game`, à donner tout de suite (apply) ou après « Qui a joué ? ».
      */
-    finish(table: string, played: readonly PlayedScore[], counted: number | undefined, facts: GameFacts, chosen: Seat[] | undefined): { outcome: LocalOutcome; game?: LocalGame } {
+    finish(table: string, played: readonly PlayedScore[], counted: number | undefined, facts: GameFacts, chosen: Seat[] | undefined, online: Promise<RankedGame | undefined>): { outcome: LocalOutcome; game?: LocalGame } {
       const players = sessionPlayers(played, counted);
       const outcome = localOutcome(chosen, players);
       if (outcome === 'solo' || players === undefined) return { outcome: 'solo' };
-      return { outcome, game: { table, played: [...played], players, facts, ...(chosen ? { chosen } : {}), grants: new Map() } };
+      return { outcome, game: { table, played: [...played], players, facts, ...(chosen ? { chosen } : {}), grants: new Map(), online } };
     },
 
     /**
      * Donne scores et XP à `seats`, après avoir repris ce qui avait été donné : corriger ne compte
-     * jamais deux fois. L'Invité ne reçoit rien.
+     * jamais deux fois. L'Invité ne reçoit rien. Au classement en ligne, rien ne part encore : les
+     * scores attendent settle().
      */
     apply(game: LocalGame, seats: readonly Seat[]): void {
       takeBack(game);
@@ -109,6 +157,14 @@ export function createLocalPlayers(host: LocalPlayersHost) {
       assignScores(host.dataDir, game.table, game.played, seats, host.current(), holders);
       host.reloadScores();
       game.seats = [...seats];
+      open = game;
+      if (!game.sent) {
+        const to = [...seats];
+        queue(async () => {
+          const online = await game.online;
+          holdScores(host.dataDir, gameId(game), online ? seatsToPublish(game.played, to, online) : []);
+        });
+      }
       if (!host.levelsOpen()) return;
       for (const id of profiles(seats)) {
         const scores = seats.flatMap((s, i) => (s === id ? seatScores(game.played, i).map((p) => p.score) : []));
@@ -122,6 +178,19 @@ export function createLocalPlayers(host: LocalPlayersHost) {
         }
       }
     },
+
+    /**
+     * Les joueurs de la dernière partie ne changeront plus (bilan quitté, revanche, autre partie) : ses
+     * scores partent au classement en ligne, chacun sous son profil.
+     */
+    settle(): void {
+      if (open) open.sent = true;
+      open = undefined;
+      queue(flush);
+    },
+
+    /** Tout ce qui était demandé est écrit ou parti. */
+    idle: (): Promise<void> => chain,
 
     /** Le bilan, place par place. */
     results(game: LocalGame): SeatResult[] {

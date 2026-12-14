@@ -600,6 +600,11 @@ export interface SocialNet {
    * Rien si le partage ou la publication des scores est coupé ; rend le score publié.
    */
   publishScore(score: ScoreToPublish): RankedScore | undefined;
+  /**
+   * Scores d'autres profils de cette borne, déjà signés avec leur clé (packages/core/src/local-publish.ts) :
+   * gardés au classement et envoyés aux bornes reliées. Leurs avatars se gardent ici, pour qui les demande.
+   */
+  relayCabinetScores(scores: readonly RankedScore[], avatars?: readonly AvatarImage[]): void;
   /** Les classements connus de cette borne (rankings.ts). */
   rankings(): RankingStore;
   /** Masquer sur cette borne un score (son identifiant, rankedId) ou tous ceux d'un joueur. */
@@ -2623,6 +2628,21 @@ export function createSocialNet(opts: SocialNetOptions): SocialNet {
       relayScores(kept);
       changed();
       return signed;
+    },
+    relayCabinetScores(scores, avatars = []) {
+      if (!state.enabled) return;
+      const fresh = mergeRankings(rankings, scores.filter((s) => !shunned(s.key)), state.key.publicKey, now());
+      if (!fresh.length) return;
+      for (const image of avatars) {
+        try {
+          writeAvatarFile(opts.dataDir, image);
+        } catch (error) {
+          opts.log?.(`Classements : avatar d'un autre profil pas gardé (${(error as Error).message}).`); // i18n-ignore : journal
+        }
+      }
+      saveRankingsSoon();
+      relayScores(fresh);
+      changed();
     },
     rankings: () => rankings,
     hideScore(id) {

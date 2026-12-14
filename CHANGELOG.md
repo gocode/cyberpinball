@@ -15,6 +15,13 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.112 · 2026-12-14
+
+- Partie à plusieurs sur la borne : le score de chaque joueur part maintenant au classement en ligne, sous son propre profil. Plus besoin de changer de profil. Les scores partent quand tu quittes le bilan ("Retour à la roue" ou "Revanche"), pour te laisser le temps de corriger les joueurs.
+- Ce qui ne part pas : le score d'un invité, celui d'un profil Enfant, et celui d'un profil jamais mis en ligne.
+- Jouer à plusieurs : un profil Enfant qui n'a pas le droit de jouer la table reste affiché dans le choix des joueurs, avec la raison, au lieu de disparaître.
+- "Qui a joué ?" ne demande plus s'il faut enregistrer les scores : ils sont toujours gardés. Choisis les joueurs, puis "Voir le bilan". Pour ne donner un score à personne, mets sa place sur "Invité".
+
 ### 0.2.7-essai.111 · 2026-12-14
 
 - "Reprendre l'import" et les opérations longues disent maintenant pourquoi elles se sont arrêtées en français et avec quoi faire, au lieu du texte anglais de Windows : "Le disque D: est plein : libère de la place, puis réessaie." (disque plein, accès refusé, fichier utilisé par un autre programme, fichier disparu, disque qui répond mal, changement de disque impossible).
