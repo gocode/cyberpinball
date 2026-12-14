@@ -4,7 +4,7 @@
 // installé reste). Aucun import d'electron ni de library.ts : la copie se fait dans le fil (install-apply.ts).
 
 import * as path from 'node:path';
-import { formatSize, t, tn, type InstallProgress, type PendingInstall } from '@cyberpinball/core';
+import { formatSize, systemErrorReason, t, tn, type InstallProgress, type PendingInstall } from '@cyberpinball/core';
 import type { Action, Built, Row, Section } from './library-types';
 
 /** Le journal d'un import inachevé, dans le dossier de données de Cyber Pinball (pas dans la bibliothèque). */
@@ -36,7 +36,7 @@ export function pendingImportRows(pending: PendingInstall): Row[] {
     },
   ];
   if (pending.interrupted) rows.push({ text: t('Interrompue en cours de route : {table}', { table: pending.interrupted }), detail: t('Elle sera refaite sans doublon, ses fichiers à moitié copiés sont écartés'), tone: 'quiet' });
-  if (pending.error) rows.push({ text: t('Raison : {error}', { error: pending.error }), tone: 'quiet' });
+  if (pending.error) rows.push({ text: t('Raison : {error}', { error: systemErrorReason(pending.error) }), tone: 'quiet' });
   return rows;
 }
 

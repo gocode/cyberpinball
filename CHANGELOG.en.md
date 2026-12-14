@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.111 · 2026-12-14
+
+- "Resume the import" and the long operations now say why they stopped, in your language and with what to do, instead of Windows' English text: "The D: drive is full: free some space, then try again." (disk full, access denied, file in use by another program, missing file, drive failing, move between drives impossible).
+- An error code Cyber Pinball does not know keeps its original text, preceded by "System error (code)". The import journal always keeps the raw text for the diagnostic.
+
 ### 0.2.7-essai.110 · 2026-12-14
 
 - Taking over tables from another installation: the disk space announcement now keeps its promise, measured on 1,500 tables with PuP-Packs of several thousand files (9 to 12 s unbounded, up to 33 s on a cold disk). It appears after 3 seconds, marked "Estimating", from tables taken across the whole list; the measurement goes on in the background without blocking the screen, then the full figure replaces it. Ticking one more table no longer re-reads any folder.

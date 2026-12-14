@@ -7,6 +7,16 @@ export const messages: Record<string, string> = {
   '« {name} » est ouvert par un autre programme (VPX, un lecteur vidéo, l’Explorateur de fichiers…) : ferme-le, puis réessaie.':
     '“{name}” is open in another program (VPX, a video player, File Explorer…): close it, then try again.',
   'Le disque est plein : libère de la place, puis réessaie.': 'The disk is full: free some space, then try again.',
+  'Le disque {drive} est plein : libère de la place, puis réessaie.': 'The {drive} drive is full: free some space, then try again.',
+  'Windows refuse l’accès à un fichier ou à un dossier : ferme les programmes qui l’utilisent ou vérifie tes droits, puis réessaie.':
+    'Windows denies access to a file or folder: close the programs using it or check your permissions, then try again.',
+  'Un fichier est utilisé par un autre programme : ferme-le, puis réessaie.': 'A file is in use by another program: close it, then try again.',
+  'Un fichier ou un dossier a disparu en cours de route : vérifie que le disque de départ est toujours branché, puis réessaie.':
+    'A file or folder disappeared along the way: check that the source drive is still connected, then try again.',
+  'Le disque a mal répondu en lisant ou en écrivant : vérifie son câble et son état, puis réessaie.':
+    'The drive failed while reading or writing: check its cable and its health, then try again.',
+  'Cette opération ne peut pas passer d’un disque à un autre.': 'This operation cannot go from one drive to another.',
+  'Erreur du système ({code}) : {detail}': 'System error ({code}): {detail}',
   '« {name} » n’existe plus : la liste va se mettre à jour.': '“{name}” no longer exists: the list will update.',
   'L’opération n’a pas pu se faire : {message}': 'That could not be done: {message}',
   // packages/core/src/downloads.ts
