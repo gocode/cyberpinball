@@ -195,6 +195,9 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('reseau-simule/'),
   machine('edge-youtube/'),
   machine('edge-apps/'),
+  // Tables a confirmer (a-confirmer.ts) : les questions de l'import en masse gardees pour plus tard.
+  machine('a-confirmer.json'),
+  machine('a-verifier.json'),
   machine('import-journal/'),
   machine('import-journal/etat.json'),
   machine('import-journal/travail.json'),

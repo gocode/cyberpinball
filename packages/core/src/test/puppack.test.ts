@@ -340,7 +340,9 @@ test('import : un pack à options oblige à choisir, même quand la borne rend u
   assert.equal(packNeedsChoice({ ...fresh, choice: { ...fresh.choice, reason: 'remembered' } }), false);
   assert.equal(packNeedsChoice({ ...fresh, choice: { ...fresh.choice, reason: 'remembered' }, failedBats: [{ bat: 'Option 1.bat', ok: false }] }), true);
   // Le branchement : la liste de ce qui reste à trancher passe par cette règle.
-  assert.match(fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', 'app', 'src', 'library.ts'), 'utf8'), /if \(packNeedsChoice\(p\)\) pending\.push\(\{ kind: 'pup'/);
+  const source = (...parts: string[]) => fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', ...parts), 'utf8');
+  assert.match(source('packages', 'core', 'src', 'a-confirmer.ts'), /if \(step\.pack && packNeedsChoice\(step\.pack\)\) pending\.push\(\{ kind: 'pup'/);
+  assert.match(source('app', 'src', 'library.ts'), /pendingQuestions\(s\.plan\)/);
   fs.rmSync(root, { recursive: true });
 });
 

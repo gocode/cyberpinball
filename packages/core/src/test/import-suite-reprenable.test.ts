@@ -40,6 +40,7 @@ function workspace() {
     copied: files.map((f) => path.resolve(f).toLowerCase()),
     menuFacts: [[files[0]!, { version: '1.2', vpsId: 'abc' }]],
     medias: 3,
+    confirm: [{ id: 'vps:table1' } as never],
     acquisition: { gameId: 'game', items: [] },
     collect: { layout: { root: 'C:\\vPinball', lists: ['Favoris', 'Années 90'] } as never, vpx: files },
     staging: path.join(root, 'staging'),
@@ -76,6 +77,8 @@ function deps(root: string, hook: (name: string) => void, calls: string[]): Deps
       return [{ text: 'collection', tone: 'ok' }];
     },
     cleanupStaging: (staging) => (note('staging'), fs.rmSync(staging, { recursive: true, force: true })),
+    noteConfirm: (entries: unknown[]) => (note('confirm'), put(path.join(root, 'a-confirmer.json'), JSON.stringify(entries)), { text: 'confirmer', tone: 'warning' }),
+    noteToVerify: (files: string[]) => (note('verify'), put(path.join(root, 'a-verifier.json'), JSON.stringify(files.map((f) => path.basename(f))))),
     breathe: async () => undefined,
     hold: (run) => run(),
   };
@@ -102,7 +105,8 @@ test('sans coupure : tout est fait, et la suite s’efface', async () => {
     const calls: string[] = [];
     const { checked, added } = await finishInstall(w.dir, loadSuite(w.dir)!, deps(w.root, () => undefined, calls));
     assert.equal(checked.length, TABLES + 1, 'les quatre tables copiées, plus celle que seule une ROM relie');
-    assert.equal(added.length, 2, 'médias et collections dits');
+    assert.equal(added.length, 3, 'médias, collections et choix à confirmer dits');
+    assert.ok(fs.existsSync(path.join(w.root, 'a-confirmer.json')) && fs.existsSync(path.join(w.root, 'a-verifier.json')), 'choix à confirmer et tables à vérifier gardés, même après une reprise');
     assert.equal(fs.existsSync(w.dir), false);
     assert.equal(pendingSuite(w.dir), undefined);
     assert.ok(fs.existsSync(`${w.files[1]}.frame`) && fs.readFileSync(`${w.files[1]}.frame`, 'utf8').includes('vpx-10.7.exe'), 'le cadrage d’origine est figé d’après l’indice');

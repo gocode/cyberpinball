@@ -8014,6 +8014,10 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     broadcast();
     return undefined;
   }
+  // Table importée en masse et jamais vue par le diagnostic : il passe avant sa première partie (réparations
+  // automatiques faites) ; si une question bloque, son écran de vérification s'ouvre et la partie ne part pas.
+  if (!autoStopAfterMs && !mode && !reserved && table.emulator === 'vpx' && !(await library.verifyBeforePlay(table))) return undefined;
+  if (!launchReservation.owns(owner)) return undefined;
   // Hors écran, une partie simulée (CYBERPINBALL_PARTIE_SIMULEE : rôles qu'elle occupe,
   // « backglass,dmd », ou vide) montre chargement, partie et retour sans lancer VPX.
   const simulated = OFFSCREEN ? process.env.CYBERPINBALL_PARTIE_SIMULEE : undefined;

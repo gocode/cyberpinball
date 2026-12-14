@@ -14,7 +14,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { writeFileAtomic, type InstallationLayout, type ScriptFacts, type WaitItem } from '@cyberpinball/core';
+import { DIAGNOSE_NOW_UP_TO, writeFileAtomic, type ConfirmEntry, type InstallationLayout, type ScriptFacts, type WaitItem } from '@cyberpinball/core';
 import type { Row } from './library-types';
 
 const SUITE_FILE = 'suite.json';
@@ -38,6 +38,8 @@ export interface ImportSuite {
   menuFacts: Array<[string, { version?: string; vpsId?: string }]>;
   /** Médias de VPinMediaDB retenus dans le plan (nombre de fichiers) : ceux qui manquent sont posés. */
   medias: number;
+  /** Questions du plan restées sans réponse, pour « Tables à confirmer ». */
+  confirm?: ConfirmEntry[];
   acquisition?: { gameId: string; items: WaitItem[]; quick?: boolean };
   journey?: string;
   /** Collections des listes de Popper : l'installation d'origine et les .vpx cochés. */
@@ -62,6 +64,10 @@ export interface SuiteDeps {
   fillMedias(files: string[]): Promise<Row[]>;
   collect(collect: NonNullable<ImportSuite['collect']>): Row[];
   cleanupStaging(staging: string): void;
+  /** Garde les questions dans « Tables à confirmer » (idempotent) ; la ligne à dire. */
+  noteConfirm(entries: ConfirmEntry[]): Row | undefined;
+  /** Grand import : ces tables seront diagnostiquées avant leur première partie (idempotent). */
+  noteToVerify(files: string[]): void;
   breathe(): Promise<void>;
   hold<T>(run: () => Promise<T>): Promise<T>;
   /** Dit où l'on en est (écran « Installation… »). */
@@ -187,6 +193,13 @@ export async function finishInstall(dir: string, loaded: { suite: ImportSuite; d
     added.push(...deps.collect(suite.collect));
     mark('collect');
   }
+  await once('confirm', () => {
+    const row = suite.confirm?.length ? deps.noteConfirm(suite.confirm) : undefined;
+    if (row) added.push(row);
+  });
+  await once('verify', () => {
+    if (checked.length > DIAGNOSE_NOW_UP_TO) deps.noteToVerify(checked);
+  });
   clearSuite(dir);
   return { checked, added };
 }
