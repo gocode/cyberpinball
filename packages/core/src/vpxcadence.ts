@@ -11,6 +11,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
+import type { QualityLevel } from './vpxquality';
 
 /** Le bilan d'une partie, tel que le plugin l'écrit. */
 export interface VpxCadence {
@@ -366,6 +367,19 @@ export interface TableCadenceEntry {
    * Performances de la Santé (performances.ts).
    */
   cause?: { kind: StallCauseKind; module: string; share: number };
+  /**
+   * Part du temps disponible par image prise par la carte graphique (95e centile, gpuLoad de vpxquality.ts) : 1 = juste
+   * à la limite. Absente sans le bilan de notre VPX.
+   */
+  gpuLoad?: number;
+  /** Pré-réglage de VPX de la partie (playedQuality) : « custom » pour les réglages du joueur ou de la table. */
+  quality?: QualityLevel | 'custom';
+}
+
+/** Ce que la partie dit de la carte graphique : sa charge et le pré-réglage joué. */
+export interface CadenceGpu {
+  gpuLoad?: number;
+  quality?: QualityLevel | 'custom';
 }
 
 interface CadenceLog {
@@ -392,7 +406,7 @@ export function tableCadence(logsDir: string, file: string): TableCadenceEntry[]
 }
 
 /** Range le bilan d'une partie ; undefined (rien d'écrit) quand la partie était trop courte pour juger. */
-export function recordGameCadence(logsDir: string, file: string, c: VpxCadence, targetFps: number | undefined, at = new Date(), vr = false, others: string[] = [], cap?: ScreenCap, av?: TableCadenceEntry['av'], cause?: TableCadenceEntry['cause']): TableCadenceEntry | undefined {
+export function recordGameCadence(logsDir: string, file: string, c: VpxCadence, targetFps: number | undefined, at = new Date(), vr = false, others: string[] = [], cap?: ScreenCap, av?: TableCadenceEntry['av'], cause?: TableCadenceEntry['cause'], gpu: CadenceGpu = {}): TableCadenceEntry | undefined {
   const verdict = cadenceVerdict(c, targetFps ?? 60, cap);
   if (!verdict) return undefined;
   const entry: TableCadenceEntry = {
@@ -413,6 +427,8 @@ export function recordGameCadence(logsDir: string, file: string, c: VpxCadence, 
     ...(cap ? { cap } : {}),
     ...(av ? { av } : {}),
     ...(cause && !av ? { cause } : {}),
+    ...(gpu.gpuLoad !== undefined && Number.isFinite(gpu.gpuLoad) ? { gpuLoad: Math.round(gpu.gpuLoad * 100) / 100 } : {}),
+    ...(gpu.quality ? { quality: gpu.quality } : {}),
   };
   const rest = readCadenceLog(logsDir).filter((g) => !sameFile(g.file, file));
   const mine = [entry, ...tableCadence(logsDir, file)].slice(0, CADENCE_PER_TABLE);

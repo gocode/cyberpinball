@@ -11,6 +11,7 @@
 
 import { IniDocument } from './ini';
 import { iniBool, type VpxSetting } from './vpx';
+import { qualityValuesEqual } from './vpxquality';
 
 const PLAYER = 'Player';
 const PLUMB = 'SimulatedPlumb';
@@ -34,7 +35,9 @@ export function recordingIniCarryBack(launched: string, after: string): VpxSetti
   const out: VpxSetting[] = [];
   for (const e of IniDocument.parse(after).entries()) {
     if (e.section.toLowerCase() === PLAYER.toLowerCase() && e.key.toLowerCase() === PLUMB.toLowerCase()) continue;
-    if (before.get(e.section, e.key) !== e.value) out.push({ section: e.section, key: e.key, value: e.value });
+    // Une valeur réécrite par VPX sous une autre forme (1 et 1.000000) n'est pas un changement du joueur.
+    const was = before.get(e.section, e.key);
+    if (was !== e.value && !qualityValuesEqual(was, e.value)) out.push({ section: e.section, key: e.key, value: e.value });
   }
   return out;
 }

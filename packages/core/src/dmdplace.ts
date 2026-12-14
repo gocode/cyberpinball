@@ -365,6 +365,12 @@ export interface DmdMenuHost {
    * PuP-Pack de la table dessine dans la fenêtre du DMD ; absent : ligne cachée.
    */
   dmdScore?: { mode: DmdScoreMode; note?: string };
+  /**
+   * Pré-réglage de VPX de cette table (qualite-vpx-table.ts) : les choix dans l'ordre, déjà traduits, et celui retenu.
+   * Les flippers passent au suivant, retenu tout de suite pour la partie suivante (`note`, dite au premier changement).
+   * Absent : ligne cachée (casque, autre VPX).
+   */
+  vpxPreset?: { choices: readonly string[]; index: number; note?: string };
   /** Les règles du jeu se lisent en partie (ingamerules.ts) : le geste direct, montré sur la ligne. Absent : ligne cachée. */
   rules?: string;
   /**
@@ -402,7 +408,7 @@ type OutItemId = (typeof OUT_IDS)[number];
 const outIndex = (id: DmdItemId): number => OUT_IDS.indexOf(id as OutItemId);
 
 /** Lignes du menu, dans l'ordre. */
-export type DmdItemId = 'goDmd' | 'goSound' | 'goDebug' | 'back' | 'debugMode' | 'debugScreen' | 'screen' | 'moveX' | 'moveY' | 'width' | 'height' | 'format' | 'shown' | 'save' | 'general' | 'recenter3d' | 'intensity3d' | 'tableVolume' | 'volume' | 'musicVolume' | 'romGain' | 'pupVolume' | 'dmdScore' | OutItemId | 'rules' | 'capture' | 'framing' | 'vpx' | 'resume' | 'update';
+export type DmdItemId = 'goDmd' | 'goSound' | 'goDebug' | 'back' | 'debugMode' | 'debugScreen' | 'screen' | 'moveX' | 'moveY' | 'width' | 'height' | 'format' | 'shown' | 'save' | 'general' | 'recenter3d' | 'intensity3d' | 'tableVolume' | 'volume' | 'musicVolume' | 'romGain' | 'pupVolume' | 'dmdScore' | OutItemId | 'rules' | 'capture' | 'vpxPreset' | 'framing' | 'vpx' | 'resume' | 'update';
 
 const ITEMS: readonly { id: DmdItemId; label: () => string }[] = [
   // Page principale : trois sous-menus (DMD, Son, Débogage) puis les lignes de la partie. Les lignes de chaque sous-menu
@@ -432,6 +438,8 @@ const ITEMS: readonly { id: DmdItemId; label: () => string }[] = [
   { id: 'rules', label: () => t('Règles du jeu') },
   // Les écrans tels qu'ils sont, pour un rapport : le menu masqué le temps de la capture, puis rouvert.
   { id: 'capture', label: () => t('Capturer les écrans pour un rapport') },
+  // Le mode de VPX de cette table seule, pour sa partie suivante (VPX ne change pas de mode en cours de partie).
+  { id: 'vpxPreset', label: () => t('Pré-réglage de VPX de cette table') },
   { id: 'debugMode', label: () => t('Affichage') },
   { id: 'debugScreen', label: () => t('Écran des mesures') },
   { id: 'back', label: () => t('Retour') },
@@ -446,7 +454,7 @@ const ITEMS: readonly { id: DmdItemId; label: () => string }[] = [
 ];
 
 /** Ligne montrée dans cette partie : « Recentrer la vue 3D » seulement quand la Vision 3D est activée. */
-const shown = (host: DmdMenuHost, id: DmdItemId): boolean => (id === 'goSound' ? SOUND_ITEMS.some((i) => shown(host, i)) : id === 'goDebug' || id === 'debugMode' || id === 'debugScreen' ? host.debug !== undefined : id === 'update' ? host.update !== undefined : outIndex(id) >= 0 ? host.outputVolumes?.[outIndex(id)] !== undefined : id === 'volume' ? host.playfieldVolume !== undefined : id === 'musicVolume' ? host.backglassVolume !== undefined : id === 'tableVolume' ? host.tableVolume !== undefined : id === 'romGain' ? host.romGain !== undefined : id === 'pupVolume' ? host.pupVolume !== undefined : id === 'rules' ? host.rules !== undefined : id === 'dmdScore' ? host.dmdScore !== undefined : id === 'capture' ? host.capture !== undefined : (id !== 'recenter3d' && id !== 'intensity3d') || host.vision3d !== undefined);
+const shown = (host: DmdMenuHost, id: DmdItemId): boolean => (id === 'goSound' ? SOUND_ITEMS.some((i) => shown(host, i)) : id === 'goDebug' || id === 'debugMode' || id === 'debugScreen' ? host.debug !== undefined : id === 'update' ? host.update !== undefined : outIndex(id) >= 0 ? host.outputVolumes?.[outIndex(id)] !== undefined : id === 'volume' ? host.playfieldVolume !== undefined : id === 'musicVolume' ? host.backglassVolume !== undefined : id === 'tableVolume' ? host.tableVolume !== undefined : id === 'romGain' ? host.romGain !== undefined : id === 'pupVolume' ? host.pupVolume !== undefined : id === 'rules' ? host.rules !== undefined : id === 'dmdScore' ? host.dmdScore !== undefined : id === 'capture' ? host.capture !== undefined : id === 'vpxPreset' ? host.vpxPreset !== undefined : (id !== 'recenter3d' && id !== 'intensity3d') || host.vision3d !== undefined);
 
 
 /** Lignes qui règlent la place du DMD (le reste : enregistrer, quitter). */
@@ -458,7 +466,7 @@ export type DmdMenuPage = 'main' | 'dmd' | 'sound' | 'debug';
 const DMD_ITEMS: readonly DmdItemId[] = [...PLACE_ITEMS, 'dmdScore', 'save', 'general'];
 const SOUND_ITEMS: readonly DmdItemId[] = ['tableVolume', 'volume', 'musicVolume', 'romGain', 'pupVolume', ...OUT_IDS];
 const DEBUG_ITEMS: readonly DmdItemId[] = ['debugMode', 'debugScreen'];
-const MAIN_ITEMS: readonly DmdItemId[] = ['goDmd', 'goSound', 'goDebug', 'recenter3d', 'intensity3d', 'rules', 'capture', 'framing', 'vpx', 'resume', 'update'];
+const MAIN_ITEMS: readonly DmdItemId[] = ['goDmd', 'goSound', 'goDebug', 'recenter3d', 'intensity3d', 'rules', 'capture', 'vpxPreset', 'framing', 'vpx', 'resume', 'update'];
 const PAGE_ITEMS: Record<DmdMenuPage, readonly DmdItemId[]> = { main: MAIN_ITEMS, dmd: DMD_ITEMS, sound: SOUND_ITEMS, debug: DEBUG_ITEMS };
 /** Ligne de la page principale qui ouvre chaque sous-menu. */
 const PAGE_ENTRY: Record<Exclude<DmdMenuPage, 'main'>, DmdItemId> = { dmd: 'goDmd', sound: 'goSound', debug: 'goDebug' };
@@ -519,6 +527,8 @@ export type DmdMenuOutcome =
   | { pupVolume: number }
   /** Score du DMD avec le PuP-Pack : valeur suivante (déjà dans l'hôte), à mémoriser pour la table ; le menu reste ouvert. */
   | { dmdScore: DmdScoreMode }
+  /** Pré-réglage de VPX de cette table : choix suivant (`index` dans `vpxPreset.choices`, déjà dans l'hôte), à retenir pour la partie suivante ; le menu reste ouvert. */
+  | { vpxPreset: number }
   /** Volume de la sortie `index` changé (déjà dans l'hôte) : le mémoriser et l'appliquer ; le menu reste ouvert. */
   | { outputVolume: { index: number; volume: number } }
   /** « Mise à jour disponible » choisie : son écran s'ouvrira à la fin de la partie ; le menu reste ouvert. */
@@ -659,6 +669,8 @@ function valueOf(host: DmdMenuHost, s: DmdMenuState, id: DmdItemId): string {
       return host.vision3dIntensity ?? '';
     case 'dmdScore':
       return host.dmdScore ? dmdScoreModeWord(host.dmdScore.mode) : '';
+    case 'vpxPreset':
+      return host.vpxPreset?.choices[host.vpxPreset.index] ?? '';
     case 'rules':
       return host.rules ?? '';
     case 'capture':
@@ -748,6 +760,12 @@ function open(host: DmdMenuHost, s: DmdMenuState): DmdMenuOutcome {
       row.mode = nextDmdScoreMode(row.mode);
       s.notice = row.note;
       return { dmdScore: row.mode };
+    }
+    case 'vpxPreset': {
+      const row = host.vpxPreset!;
+      row.index = (row.index + 1) % row.choices.length;
+      s.notice = row.note;
+      return { vpxPreset: row.index };
     }
     case 'recenter3d':
       return { recenter3d: true };
@@ -1108,7 +1126,7 @@ export function dmdMenuPanel(host: DmdMenuHost, s: DmdMenuState, keyLabel: (code
           : [
               ...(shown(host, 'update') ? [{ title: t('Table'), items: some(['update']) }] : []),
               { title: t('Réglages'), items: some(['goDmd', 'goSound', 'goDebug']) },
-              { title: t('Partie'), items: some(['recenter3d', 'intensity3d', 'rules', 'capture', 'framing', 'vpx', 'resume']) },
+              { title: t('Partie'), items: some(['recenter3d', 'intensity3d', 'rules', 'capture', 'vpxPreset', 'framing', 'vpx', 'resume']) },
             ];
   return {
     title: s.page === 'main' ? t('Réglages en partie') : t('Réglages en partie · {page}', { page: { dmd: t('DMD'), sound: t('Son'), debug: t('Débogage') }[s.page] }),

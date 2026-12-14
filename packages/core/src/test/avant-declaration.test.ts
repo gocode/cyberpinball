@@ -25,6 +25,8 @@ import { fakeMenuTarget } from './doublures';
  * une partie), jamais pendant l'initialisation.
  */
 const REVIEWED = new Set([
+  // Pré-réglage de VPX par table (14/12/2026) : lu à l'ouverture de la ligne sur la fiche, un geste après l'initialisation.
+  'tableQualityMenu',
   // Jouer à plusieurs (13/12/2026) : lu au choix de la ligne sur la fiche, un geste après l'initialisation.
   'localPlayersMenu',
   // Boutons de Diapason (12/12/2026) : lu à l'appui d'un bouton de volume ou de mode nuit, que seul startFrontend écoute, après l'initialisation.

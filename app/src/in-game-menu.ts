@@ -92,6 +92,7 @@ import {
   type RemoteButton,
   type Rect,
   type Rotation,
+  TABLE_QUALITY_CHOICES,
   type TableEntry,
   type VpxDisplayIdFormat,
 } from '@cyberpinball/core';
@@ -103,6 +104,7 @@ import { joystickButtonsHeld, onJoystickInput, watchJoystickButtons } from './jo
 import { keepOverlayOnScreen } from './cover-display';
 import { keepDrawnUnder } from './draw-under';
 import { dmdScoreNote, dmdScoreRow, saveDmdScoreMode, type DmdScoreSpot } from './dmd-score';
+import { chooseTableQuality, tableChoiceWord, tableQualityChoice } from './qualite-vpx-table';
 import { startScoreDirect, type ScoreDirect } from './score-direct';
 import { createWindow, OFFSCREEN, windowRect } from './offscreen';
 import { VIRTUAL_DMD_TITLE } from './virtual-dmd-placement';
@@ -134,6 +136,9 @@ const CAPTURE_HIDE_MS = 300;
 
 /** Valeur de la ligne « Capturer les écrans pour un rapport » : ce qui attend déjà le rapport. */
 const captureLine = (n: number): string => (n ? tn(n, '{n} en attente', '{n} en attente') : '');
+
+/** Ce que dit la ligne du pré-réglage de VPX quand il change : il vaut à la partie suivante de la table. */
+const VPX_PRESET_NOTE = (): string => t('Retenu pour cette table : il s’applique à sa prochaine partie.');
 
 /** La partie en cours, telle que le menu en a besoin. */
 export interface InGameContext {
@@ -174,6 +179,8 @@ export interface InGameContext {
     /** Le plugin dessine le pack et le score dans cette partie : le menu en change ce qui est montré, et la place du score (score-direct.ts). */
     spot?: DmdScoreSpot;
   };
+  /** Partie sur les écrans avec les pré-réglages de VPX : la ligne « Pré-réglage de VPX de cette table » (qualite-vpx-table.ts), pour la partie suivante. */
+  vpxPreset?: boolean;
 }
 
 export interface InGameMenu {
@@ -550,6 +557,7 @@ export function createInGameMenu(opts: {
       ...(rom && { romGain: rom.volume, romGainNote: rom.note }),
       ...(pup && { pupVolume: pup.volume, pupVolumeNote: pup.note }),
       ...(dmdScore && { dmdScore: { mode: dmdScore.mode, note: dmdScoreNote(dmdScore.mode, Boolean(score?.live)) } }),
+      ...(g.vpxPreset && { vpxPreset: { choices: TABLE_QUALITY_CHOICES.map(tableChoiceWord), index: Math.max(0, TABLE_QUALITY_CHOICES.indexOf(tableQualityChoice(g.dataDir, g.table.id))), note: VPX_PRESET_NOTE() } }),
       ...(outputs?.lines.length && { outputVolumes: outputs.lines.map((l) => ({ label: l.label, volume: l.volume, note: l.note })) }),
       ...(g.vision3d && { vision3d: vision3dLine(g.vision3d.state()), vision3dIntensity: g.vision3d.intensity() }),
       ...(g.rules && { rules: t('ou {gesture}', { gesture: rulesShortcutPhrase(g.cabinet.buttons, rulesButton !== undefined) }) }),
@@ -714,6 +722,10 @@ export function createInGameMenu(opts: {
       menu.state.notice = dmdScoreNote(out.dmdScore, live);
       if (menu.host.dmdScore) menu.host.dmdScore.note = menu.state.notice;
       opts.log(`Réglages en partie (${game.table.id}) : score du DMD avec le PuP-Pack ${out.dmdScore}, ${live ? 'en direct' : 'à la prochaine partie'}.`); // i18n-ignore : journal
+    } else if (typeof out === 'object' && 'vpxPreset' in out) {
+      // Le mode de VPX ne change pas en cours de partie : retenu pour la table, il vaut à son prochain lancement.
+      chooseTableQuality(game.dataDir, game.table.id, TABLE_QUALITY_CHOICES[out.vpxPreset] ?? 'general');
+      menu.state.notice = VPX_PRESET_NOTE();
     } else if (typeof out === 'object' && 'pupVolume' in out && pup) {
       menu.host.pupVolumeNote = menu.state.notice = pup.set(out.pupVolume);
     } else if (typeof out === 'object' && 'outputVolume' in out && outputs) {

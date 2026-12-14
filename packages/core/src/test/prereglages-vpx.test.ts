@@ -37,11 +37,12 @@ const facts = require(path.join(REPO_ROOT, 'app', 'dist', 'tech-facts.js')) as {
 
 const GB = 1024 * 1024 * 1024;
 
-test('chaque mode règle les mêmes clés, connues de VPX 10.8.1-5436 et dans leurs bornes', () => {
+test('chaque mode règle les mêmes clés (MaxTexDimension : Léger seul), connues de VPX 10.8.1-5436 et dans leurs bornes', () => {
   const schema = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'packages', 'installer', 'vpx-settings', '10.8.1-5436.json'), 'utf8')) as { settings: { section: string; key: string; min?: number; max?: number; values?: unknown[] }[] };
   for (const level of QUALITY_LEVELS) {
     const settings = qualitySettings(level);
-    assert.deepEqual(settings.map((s) => s.key), [...QUALITY_KEYS], level);
+    // Une clé gérée par un seul mode reste au joueur dans les autres (qualite-vpx.ts, writeLevel) : la liste est fermée.
+    assert.deepEqual(settings.map((s) => s.key), QUALITY_KEYS.filter((k) => level === 'leger' || k !== 'MaxTexDimension'), level);
     for (const s of settings) {
       const known = schema.settings.find((x) => x.section === s.section && x.key === s.key);
       assert.ok(known, `${level} : ${s.section}.${s.key} inconnu de la 5436`);
@@ -124,8 +125,8 @@ test('mode Auto : descend quand la carte graphique peine, monte avec de la marge
     state = r.state;
   }
   assert.ok((state.games ?? []).length <= QUALITY_AUTO.keep);
-  // Bornes : rien sous Performance, rien au-dessus d'Ultra.
-  assert.equal(adaptQuality({ choice: 'auto', level: 'performance' }, gpu(2)).change, undefined);
+  // Bornes : rien sous le plancher du mode Auto (Léger), rien au-dessus d'Ultra.
+  assert.equal(adaptQuality({ choice: 'auto', level: 'leger' }, gpu(2)).change, undefined);
   // Un mode fixe ou Personnalisé ne bouge jamais.
   assert.equal(adaptQuality({ choice: 'qualite', level: 'qualite' }, gpu(2)).change, undefined);
   assert.equal(adaptQuality({ choice: 'custom' }, gpu(2)).change, undefined);
@@ -215,7 +216,7 @@ test('Menu système > Ma borne > VPX > Pré-réglages, en tête ; branché avant
   const frontend = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
   assert.match(frontend, /library\.provideSystemItem\('vpx-presets', createVpxPresetsMenu\(/);
   assert.match(frontend, /if \(!vrGame && !displayMode\) \{\s*try \{\s*const quality = prepareQuality\(loc\.dataDir, activeVpxIni\(loc\), double\?\.ini\)/, 'pas dans le casque');
-  assert.match(frontend, /if \(qualityPrepared && !playedVr && !vrGame && !anaglyphGame\) \{\s*const quality = qualityAfterGame\(loc\.dataDir, gameLines, activeVpxIni\(loc\), played\.file\)/);
+  assert.match(frontend, /if \(qualityPrepared && !playedVr && !vrGame && !anaglyphGame\) \{\s*(?:\/\/[^\n]*\n\s*)?const quality = tableQualityAfterGame\(loc\.dataDir, gameLines, activeVpxIni\(loc\), table\.id, played\.file\)/);
 });
 
 // Une remontée ne réutilise pas les anciennes parties d'un niveau quitté entre-temps.

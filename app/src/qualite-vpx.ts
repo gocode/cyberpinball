@@ -1,6 +1,6 @@
 // Pré-réglages de qualité de VPX (packages/core/src/vpxquality.ts) : Menu système > Ma borne > VPX > Pré-réglages.
 // Auto (sur choix explicite) choisit un mode d'après la machine, puis l'ajuste d'après le temps de rendu de la carte graphique
-// relevé dans chaque partie ; Performance, Équilibré, Qualité et Ultra sont des modes fixes. Les réglages d'un mode
+// relevé dans chaque partie ; Léger, Performance, Équilibré, Qualité et Ultra sont des modes fixes. Les réglages d'un mode
 // sont écrits dans le VPinballX.ini de la configuration active avant chaque partie ; un réglage d'un mode changé à la
 // main (Réglages de VPX) fait passer en « Personnalisé » : Cyber Pinball n'y touche plus, jusqu'au choix d'un mode.
 // Pas dans le casque : la VR a son propre profil graphique (vr-profil.ts), et ne reçoit pas les valeurs d'un mode.
@@ -25,6 +25,7 @@ import {
   readVpxTargetFps,
   t,
   writeFileAtomic,
+  type GpuFrameStats,
   type QualityChoice,
   type QualityGame,
   type QualityLevel,
@@ -75,6 +76,8 @@ function validatedState(raw: unknown): QualityState | undefined {
     customSettings = {};
     for (const key of QUALITY_KEYS) {
       const value = raw.customSettings[key];
+      // Clé gérée depuis la version qui a écrit l'état (MaxTexDimension, Léger) : inconnue, reprise de l'INI plus tard.
+      if (value === undefined) continue;
       // Une valeur personnelle est conservée telle que l'INI la donne, même vide ; null signifie clé absente.
       if (value !== null && typeof value !== 'string') return undefined;
       customSettings[key] = value;
@@ -130,7 +133,7 @@ export function readQualityState(dataDir: string, iniPath?: string): QualityStat
   return key === undefined ? undefined : saved.configurations[key];
 }
 
-function writeQualityState(dataDir: string, iniPath: string, state: QualityState): void {
+export function writeQualityState(dataDir: string, iniPath: string, state: QualityState): void {
   const saved = readQualityConfigurations(dataDir);
   saved.active = iniKey(iniPath);
   saved.configurations[saved.active] = state;
@@ -154,6 +157,8 @@ export function qualityLabel(choice: QualityChoice): string {
   switch (choice) {
     case 'auto':
       return t('Auto');
+    case 'leger':
+      return t('Léger');
     case 'performance':
       return t('Performance');
     case 'equilibre':
@@ -167,10 +172,12 @@ export function qualityLabel(choice: QualityChoice): string {
   }
 }
 
-function qualityHelp(level: QualityLevel): string {
+export function qualityHelp(level: QualityLevel): string {
   switch (level) {
+    case 'leger':
+      return t('Le plus fluide : comme Performance, avec l’image calculée à 75 % puis agrandie et des textures plus légères. Moins net : pour une carte graphique qui sature, sur un écran 4K ou une table lourde.');
     case 'performance':
-      return t('Le plus fluide : anticrénelage rapide, reflets fixes, sans ombrage ni halo. Petite carte graphique, ou grand écran à haute fréquence.');
+      return t('Anticrénelage rapide, reflets fixes, sans ombrage ni halo. Petite carte graphique, ou grand écran à haute fréquence.');
     case 'equilibre':
       return t('Anticrénelage standard et image affinée, reflets des billes, ombrage fixe. Convient à la plupart des bornes.');
     case 'qualite':
@@ -191,16 +198,42 @@ function manualChange(doc: IniDocument, written: Record<string, string> | undefi
   return undefined;
 }
 
-/** Écrit les réglages d'un mode dans l'INI s'ils n'y sont pas déjà ; rend les valeurs écrites. */
-function writeLevel(iniPath: string, level: QualityLevel): Record<string, string> {
+/**
+ * Écrit les réglages d'un mode dans l'INI s'ils n'y sont pas déjà ; rend les valeurs écrites. Une clé que ce mode ne
+ * gère pas, encore à la valeur que Cyber Pinball y avait écrite (`previous` : MaxTexDimension en quittant Léger),
+ * reprend la valeur personnelle du joueur (`own`), ou disparaît s'il n'en avait pas : défaut de VPX.
+ */
+function writeLevel(iniPath: string, level: QualityLevel, own: Record<string, string | null>, previous: Record<string, string> | undefined): Record<string, string> {
   const settings = qualitySettings(level);
   const doc = IniDocument.parse(readTextIfExists(iniPath));
   const missing = settings.filter((s) => !qualityValuesEqual(doc.get(s.section, s.key), s.value));
-  if (missing.length) {
-    applyVpxSettings(doc, missing);
-    writeFileAtomic(iniPath, doc.toString());
+  let changed = missing.length > 0;
+  if (changed) applyVpxSettings(doc, missing);
+  const managed = new Set(settings.map((s) => s.key));
+  for (const key of QUALITY_KEYS) {
+    const was = previous?.[key];
+    if (managed.has(key) || was === undefined || !qualityValuesEqual(doc.get('Player', key), was)) continue;
+    const value = own[key];
+    if (value === null || value === undefined) changed = doc.remove('Player', key) || changed;
+    else {
+      doc.set('Player', key, value);
+      changed = true;
+    }
   }
+  if (changed) writeFileAtomic(iniPath, doc.toString());
   return Object.fromEntries(settings.map((s) => [s.key, s.value]));
+}
+
+/**
+ * Les valeurs personnelles du joueur : celles gardées, et pour une clé que le mode en vigueur n'a pas écrite
+ * (MaxTexDimension hors de Léger), celle de l'INI, qu'il a pu changer depuis.
+ */
+function ownSettings(doc: IniDocument, state: QualityState): Record<string, string | null> {
+  const own = { ...(state.customSettings ?? captureCustomSettings(doc)) };
+  for (const key of QUALITY_KEYS) {
+    if (state.written ? state.written[key] === undefined : own[key] === undefined) own[key] = doc.get('Player', key) ?? null;
+  }
+  return own;
 }
 
 /** Sans choix explicite, garder les réglages présents, y compris les défauts de VPX (INI vide). */
@@ -208,7 +241,7 @@ function firstState(doc: IniDocument): QualityState {
   return { choice: 'custom', customSettings: captureCustomSettings(doc) };
 }
 
-/** Les huit réglages personnels, y compris les clés absentes, sans toucher aux autres réglages. */
+/** Les réglages personnels des clés gérées, y compris les clés absentes, sans toucher aux autres réglages. */
 function captureCustomSettings(doc: IniDocument): Record<string, string | null> {
   return Object.fromEntries(QUALITY_KEYS.map((key) => [key, doc.get('Player', key) ?? null]));
 }
@@ -259,29 +292,27 @@ export function prepareQuality(dataDir: string, iniPath: string, gameIniPath?: s
     }
     level = state.level!;
   } else level = state.choice;
-  const customSettings = state.customSettings ?? captureCustomSettings(doc);
-  const written = writeLevel(iniPath, level);
+  const customSettings = ownSettings(doc, state);
+  const written = writeLevel(iniPath, level, customSettings, state.written);
   writeQualityState(dataDir, iniPath, { ...state, customSettings, written });
   // Le double a pu être copié avant cette préparation : seules les clés du mode le rejoignent, sans état propre.
-  if (gameIniPath !== undefined && iniKey(gameIniPath) !== iniKey(iniPath)) writeLevel(gameIniPath, level);
+  if (gameIniPath !== undefined && iniKey(gameIniPath) !== iniKey(iniPath)) writeLevel(gameIniPath, level, customSettings, state.written);
   return note;
 }
 
-/** Après une partie sur les écrans : le mode Auto lit le temps de rendu de la carte graphique et s'ajuste. */
-export function qualityAfterGame(dataDir: string, lines: readonly string[], iniPath?: string, tableFile?: string): string | undefined {
-  if (tableFile !== undefined) {
-    const tableIni = findTableIni(tableFile);
-    if (tableIni.exists) {
-      const doc = IniDocument.parse(readTextIfExists(tableIni.path));
-      // Une surcharge de la table masque le mode global : son bilan ne peut pas servir à l'apprentissage.
-      if (QUALITY_KEYS.some((key) => Boolean(doc.get('Player', key)?.trim()))) return undefined;
-    }
-  }
-  const saved = readQualityConfigurations(dataDir);
-  const key = iniPath === undefined ? saved.active : iniKey(iniPath);
-  const state = key === undefined ? undefined : saved.configurations[key];
-  if (!state || state.choice !== 'auto' || key === undefined) return undefined;
-  // Une partie restée en pause, ou interrompue par une pause, ne mesure pas le coût d'une vraie partie.
+/** Le .ini propre à la table surcharge une clé d'un pré-réglage : le mode joué n'est pas celui de Cyber Pinball. */
+export function tableIniOverridesQuality(tableFile: string): boolean {
+  const tableIni = findTableIni(tableFile);
+  if (!tableIni.exists) return false;
+  const doc = IniDocument.parse(readTextIfExists(tableIni.path));
+  return QUALITY_KEYS.some((key) => Boolean(doc.get('Player', key)?.trim()));
+}
+
+/**
+ * Ce que le mode Auto peut apprendre d'une partie : le bilan de la carte graphique, et si la cadence permettait de monter.
+ * undefined : partie restée en pause, ou interrompue par une pause, qui ne mesure pas le coût d'une vraie partie.
+ */
+export function gameMeasure(lines: readonly string[]): { stats: GpuFrameStats | undefined; canRaise: boolean } | undefined {
   let playing = false;
   let paused = false;
   for (const line of lines) {
@@ -298,6 +329,24 @@ export function qualityAfterGame(dataDir: string, lines: readonly string[], iniP
   // Un GPU libre ne suffit pas : le processeur, le script ou les vidéos peuvent déjà ralentir la partie.
   const canRaise = Boolean(cadence && target !== undefined && Number.isFinite(target) && target > 0 &&
     Number.isFinite(cadence.fps) && cadence.fps >= target * 0.95 && Number.isFinite(cadence.late) && cadence.late >= 0 && cadence.late <= 5);
+  return { stats, canRaise };
+}
+
+/**
+ * Après une partie sur les écrans : le mode Auto de la borne lit le temps de rendu de la carte graphique et s'ajuste.
+ * Le front-end passe par tableQualityAfterGame (qualite-vpx-table.ts), qui apprend par table ; cette voie reste pour
+ * une partie sans table connue.
+ */
+export function qualityAfterGame(dataDir: string, lines: readonly string[], iniPath?: string, tableFile?: string): string | undefined {
+  // Une surcharge de la table masque le mode global : son bilan ne peut pas servir à l'apprentissage.
+  if (tableFile !== undefined && tableIniOverridesQuality(tableFile)) return undefined;
+  const saved = readQualityConfigurations(dataDir);
+  const key = iniPath === undefined ? saved.active : iniKey(iniPath);
+  const state = key === undefined ? undefined : saved.configurations[key];
+  if (!state || state.choice !== 'auto' || key === undefined) return undefined;
+  const measure = gameMeasure(lines);
+  if (!measure) return undefined;
+  const { stats, canRaise } = measure;
   const { state: next, change } = adaptQuality(state, stats, new Date(), canRaise);
   if (next !== state) writeQualityState(dataDir, key, next);
   const load = stats && stats.budgetMs > 0 ? Math.round((stats.p95Ms / stats.budgetMs) * 100) : undefined;
@@ -305,12 +354,24 @@ export function qualityAfterGame(dataDir: string, lines: readonly string[], iniP
   return load === undefined ? undefined : `Pré-réglages de VPX (Auto) : ${state.level}, carte graphique à ${load} % du temps disponible par image.`; // i18n-ignore : journal
 }
 
+/**
+ * Le pré-réglage de la partie qui vient de finir sur les écrans, rangé avec sa cadence (le constat « La table rame »
+ * propose alors un mode plus léger) : le mode joué (celui du mode Auto), « custom » pour les réglages du joueur ou une
+ * surcharge du .ini de la table ; undefined sans état connu.
+ */
+export function playedQuality(dataDir: string, iniPath: string, tableFile: string): QualityLevel | 'custom' | undefined {
+  if (tableIniOverridesQuality(tableFile)) return 'custom';
+  const state = readQualityState(dataDir, iniPath);
+  if (!state) return undefined;
+  return state.choice === 'auto' ? state.level : state.choice;
+}
+
 /** Choix immédiat : un mode écrit ses clés ; Personnalisé restaure les seules clés personnelles sauvegardées. */
 export function chooseQuality(dataDir: string, iniPath: string, choice: QualityChoice): QualityLevel | undefined {
   const doc = IniDocument.parse(readTextIfExists(iniPath));
   let previous = readQualityState(dataDir, iniPath) ?? firstState(doc);
   if (previous.choice === 'custom' || manualChange(doc, previous.written)) previous = personalizedState(doc, previous);
-  const customSettings = previous.customSettings ?? captureCustomSettings(doc);
+  const customSettings = ownSettings(doc, previous);
   let state: QualityState = { ...previous, choice, customSettings };
   if (choice === 'custom') {
     restoreCustomSettings(iniPath, customSettings);
@@ -324,7 +385,7 @@ export function chooseQuality(dataDir: string, iniPath: string, choice: QualityC
     if (!state.level || state.machine !== key) state = { ...state, level: initialQuality(machine).level, machine: key, games: [], ceiling: undefined, trial: undefined };
   }
   const level = choice === 'auto' ? state.level! : choice;
-  const written = writeLevel(iniPath, level);
+  const written = writeLevel(iniPath, level, customSettings, previous.written);
   writeQualityState(dataDir, iniPath, { ...state, written });
   console.log(`Pré-réglages de VPX : ${choice === 'auto' ? `Auto (${level})` : level} choisi.`); // i18n-ignore : journal
   return level;
@@ -338,6 +399,8 @@ export interface VpxPresetsMenuHost {
   dataDir(): string;
   /** VPinballX.ini de la configuration active. */
   iniPath(): string;
+  /** « Par table » (qualite-vpx-table.ts) : les tables qui ont leur propre mode ; « Retour » ramène ici. */
+  byTable?: { detail(): string; open(back: () => void): void };
 }
 
 /** Le choix en vigueur : une modification faite à la main dans l'INI vaut « Personnalisé ». */
@@ -382,7 +445,7 @@ export function createVpxPresetsMenu(host: VpxPresetsMenuHost): { item: Provided
       ...QUALITY_LEVELS.map((level, i): Action => ({
         label: qualityLabel(level),
         detail: qualityHelp(level),
-        icon: (['rocket', 'gauge', 'eye', 'sparkle'] as const)[i]!,
+        icon: (['pulse', 'rocket', 'gauge', 'eye', 'sparkle'] as const)[i]!,
         activeChoice: choice === level ? t('Choix actuel') : undefined,
         tone: choice === level ? 'ok' : undefined,
         run: pick(level, i + 1),
@@ -395,12 +458,22 @@ export function createVpxPresetsMenu(host: VpxPresetsMenuHost): { item: Provided
         tone: choice === 'custom' ? 'ok' : undefined,
         run: pick('custom', QUALITY_LEVELS.length + 1),
       },
+      ...(host.byTable
+        ? [
+            {
+              label: t('Par table'),
+              detail: host.byTable.detail(),
+              icon: 'tables' as const,
+              run: () => host.byTable!.open(() => open(QUALITY_LEVELS.length + 2)),
+            },
+          ]
+        : []),
       { label: t('Retour'), icon: 'back', run: () => host.library.openSystem() },
     ];
     return {
       heading: t('Pré-réglages'),
       icon: 'gauge',
-      lead: t('Qualité de l’image et fluidité de VPX en un choix. Les réglages un par un restent dans Réglages de VPX ; en changer un te fait passer en Personnalisé.'),
+      lead: t('Qualité de l’image et fluidité de VPX en un choix, pour toutes les tables ; une table peut garder son propre mode (Par table). Les réglages un par un restent dans Réglages de VPX ; en changer un te fait passer en Personnalisé.'),
       sections: [],
       actions,
       back: () => host.library.openSystem(),

@@ -7,6 +7,8 @@ import { formatDateTime, formatList, formatNumber, t, tn } from './i18n';
 import type { Finding } from './doctor';
 import { antivirusFinding } from './defender';
 import { tableCadence, type TableCadenceEntry } from './vpxcadence';
+import { QUALITY_AUTO } from './vpxquality';
+import { lighterTableLevel } from './vpxtablequality';
 
 const num = (n: number) => formatNumber(n, { maximumFractionDigits: 1 });
 
@@ -35,13 +37,39 @@ export function slowTableFinding(logsDir: string | undefined, tableFile: string)
     parts.push(
       tn(last.others.length, '{names} était ouvert pendant la partie : il peut prendre le processeur, le disque ou le DMD réel par moments. Ferme-le, ou retire-le du démarrage de Windows.', '{names} étaient ouverts pendant la partie : ils peuvent prendre le processeur, le disque ou le DMD réel par moments. Ferme-les, ou retire-les du démarrage de Windows.', { names: formatList(last.others) }),
     );
+  const lighter = lighterPresetAdvice(last);
+  if (lighter) parts.push(lighter.text);
   parts.push(t('Chaque partie est mesurée : ce constat disparaît dès qu’une partie tient la cadence.'));
   return {
     code: 'slowTable',
     severity: 'warning',
     title: last.slow ? t('La table rame sur cette borne') : t('La table saccade sur cette borne'),
     detail: parts.join(' '),
+    ...(lighter && { command: { id: 'tableQualityLighter' as const, label: lighter.label, level: lighter.level } }),
   };
+}
+
+/**
+ * La carte graphique saturait pendant une partie qui a ramé (bilan de notre VPX, au-dessus du seuil du mode Auto) :
+ * un mode plus léger pour cette table seule (vpxtablequality.ts, décision du 14/12/2026 : les autres tables gardent
+ * le pré-réglage de la borne), d'après celui de la partie. Déjà en Léger, ou dans le casque (profil à part) : rien.
+ */
+function lighterPresetAdvice(last: TableCadenceEntry): { text: string; label: string; level: 'leger' | 'performance' } | undefined {
+  if (!last.slow || last.vr || last.gpuLoad === undefined || last.gpuLoad < QUALITY_AUTO.over) return undefined;
+  const level = lighterTableLevel(last.quality);
+  if (level !== 'leger' && level !== 'performance') return undefined;
+  const load = { load: num(Math.round(last.gpuLoad * 100)) };
+  return level === 'performance'
+    ? {
+        level,
+        text: t('La carte graphique a pris {load} % du temps disponible par image : elle sature. Passe cette table en Performance, ou en Léger si elle rame encore : les autres tables gardent le pré-réglage de la borne.', load),
+        label: t('Passer cette table en Performance'),
+      }
+    : {
+        level,
+        text: t('La carte graphique a pris {load} % du temps disponible par image : elle sature. Passe cette table en Léger : l’image est calculée en plus petit et les textures sont allégées, un peu moins net mais plus fluide ; les autres tables gardent le pré-réglage de la borne.', load),
+        label: t('Passer cette table en Léger'),
+      };
 }
 
 /**
