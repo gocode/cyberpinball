@@ -20,7 +20,7 @@ export function importSpaceSection(space: ImportSpace | undefined, before: Row[]
         }
       : {
           text: t('{need} à copier sur {disk}', { need: formatSize(d.need), disk: d.root }),
-          detail: d.free !== undefined ? t('{free} libres', { free: formatSize(d.free) }) : t('Place libre inconnue'),
+          detail: d.free !== undefined ? t('{free} libres, {after} après l’import', { free: formatSize(d.free), after: formatSize(Math.max(0, d.free - d.need)) }) : t('Place libre inconnue'),
           tone: 'quiet',
         },
   )];

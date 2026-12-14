@@ -1408,7 +1408,7 @@ function isFile(p: string): boolean {
 /** Folders already read during a search: each parent folder (the temporary folder, a whole drive) is read only once. */
 let dirCache: Map<string, fs.Dirent[]> | undefined;
 
-function withDirCache<T>(work: () => T): T {
+export function withDirCache<T>(work: () => T): T {
   if (dirCache) return work();
   dirCache = new Map();
   try {

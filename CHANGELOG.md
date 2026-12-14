@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.102 · 2026-12-14
+
+- Reprendre des tables d'une autre installation : dès que tu coches des tables, avant toute analyse, Cyber Pinball dit ce que l'import fera du disque. Même disque : liens physiques NTFS, presque aucune place en plus. Autre disque : les fichiers seront dupliqués, avec la taille estimée, la place libre avant et après (par exemple "C: passera d'environ 820 Go libres à 340 Go") et le moyen d'éviter la copie. L'estimation se fait en quelques secondes, même pour 1 500 tables ; le plan d'ajout garde le calcul exact et dit aussi la place libre après l'import.
+
 ### 0.2.7-essai.101 · 2026-12-14
 
 - UnSpike : le score de la partie se lit maintenant sur les seuls cadres de score en bas de l'écran (un cadre par joueur), découpés, agrandis et nettoyés (bordures, virgules et décor effacés), au lieu de l'image entière : sur une vraie partie de Guardians of the Galaxy, les scores 1 220 et 9 803 710 sont lus, les écrans d'attente ne donnent rien, et à plusieurs joueurs aucun score n'est pris.

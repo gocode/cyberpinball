@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.102 · 2026-12-14
+
+- Bringing tables in from another installation: as soon as you tick tables, before any analysis, Cyber Pinball says what the import will do to your drive. Same drive: NTFS hard links, almost no extra space. Another drive: the files will be duplicated, with the estimated size, the free space before and after (for example "C: will go from about 820 GB free to 340 GB") and how to avoid the copy. The estimate takes a few seconds, even for 1,500 tables; the add plan keeps the exact calculation and also shows the free space after the import.
+
 ### 0.2.7-essai.101 · 2026-12-14
 
 - UnSpike: the game score is now read from the score frames alone at the bottom of the screen (one frame per player), cropped, enlarged and cleaned (borders, commas and background erased), instead of the whole image: on a real Guardians of the Galaxy game, scores 1,220 and 9,803,710 are read, attract screens give nothing, and with several players no score is taken.
