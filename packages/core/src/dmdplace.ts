@@ -160,7 +160,6 @@ export function dmdPlaceSettings(place: DmdPlace, display: ObservedDisplay, form
     ScoreViewWndY: String(rect.y),
     ScoreViewWidth: String(rect.width),
     ScoreViewHeight: String(rect.height),
-    'Priority.B2S': '0',
   };
 }
 

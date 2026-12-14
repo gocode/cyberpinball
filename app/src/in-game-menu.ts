@@ -213,6 +213,11 @@ export interface HiddenDmdLaunch {
   spa?: boolean;
   /** Un PuP-Pack dessine dans la fenêtre du DMD pendant la partie (pupInDmdWindow) : elle reste à sa place. */
   pupInDmdWindow?: boolean;
+  /**
+   * La décision des règles (medias-partie.ts, `parkDmd`) : rien de ce que VPX dessine ne montre le DMD de la table, sa fenêtre
+   * est rangée. Défini, elle commande seule ; absent : la place masquée du joueur et `pupInDmdWindow` décident (ancien guet).
+   */
+  park?: boolean;
 }
 
 /** Le menu ouvert, vu du téléphone. */
@@ -250,17 +255,16 @@ export function generalSpot(cabinet: CabinetConfiguration, screens: DmdScreen[])
  * [ScoreView] du .ini de la table ; sans place (ou son écran absent), les clés écrites la dernière
  * fois sont retirées et la table suit la disposition générale. Rend ce qui a été fait, pour le journal.
  */
-export function prepareDmdPlace(table: TableEntry, ctx: { cabinet: CabinetConfiguration; displays: ObservedDisplay[]; dataDir: string; format: VpxDisplayIdFormat }, score?: { keys: Record<string, string>; keepWindow: boolean }): string | undefined {
+export function prepareDmdPlace(table: TableEntry, ctx: { cabinet: CabinetConfiguration; displays: ObservedDisplay[]; dataDir: string; format: VpxDisplayIdFormat }, score?: { keepWindow: boolean }): string | undefined {
   const file = readDmdPlaces(ctx.dataDir);
   const place = dmdPlaceOf(file, ctx.cabinet.id, table.id);
   const display = place && matchScreens(ctx.cabinet.screens, ctx.displays).matched.get(place.screen);
   const ini = findTableIni(table.file);
   const key = writtenKey(ini.path);
   const written = file.written?.[key];
-  const extra = score?.keys ?? {};
-  if (!place && !written && !Object.keys(extra).length) return undefined;
+  if (!place && !written) return undefined;
   // Pack et score ensemble (dmd-score.ts) : la fenêtre garde toute la zone du DMD, la place du score est gardée à part.
-  const wanted = { ...(display && !score?.keepWindow ? dmdPlaceSettings(place, display, ctx.format) : {}), ...extra };
+  const wanted = { ...(display && !score?.keepWindow ? dmdPlaceSettings(place, display, ctx.format) : {}) };
   const update = dmdIniUpdate(readTextIfExists(ini.path), Object.keys(wanted).length ? wanted : undefined, written);
   if (update.content === '') fs.rmSync(ini.path, { force: true });
   else if (update.content !== undefined) fs.writeFileSync(ini.path, update.content);
@@ -953,9 +957,12 @@ export function createInGameMenu(opts: {
     if (!g.pid || OFFSCREEN) return;
     if (g.spa) return parkSpaExtraDmds(g.pid, g.table.id, g.displays.map((d) => d.bounds));
     const place = dmdPlaceOf(readDmdPlaces(g.dataDir), g.cabinet.id, g.table.id);
-    if (!place?.hidden || !menuScreens(g.cabinet, g.displays).some((s) => s.fingerprint === place.screen)) return;
+    if (g.park !== undefined) {
+      // La décision commande : rangée seulement si rien de VPX ne s'y montre, et si l'écran du DMD est branché.
+      if (!g.park || !menuScreens(g.cabinet, g.displays).some((s) => s.fingerprint === g.cabinet.roles.dmd)) return;
+    } else if (!place?.hidden || !menuScreens(g.cabinet, g.displays).some((s) => s.fingerprint === place.screen)) return;
     // Le pack dessine dans cette fenêtre (écran 5 ou 1) : la ranger hors des écrans l'éteindrait (brentgl, #22).
-    if (g.pupInDmdWindow) return void opts.log(`Position du DMD (${g.table.id}) : masqué, mais un PuP-Pack dessine dans la fenêtre du DMD : elle reste à sa place.`); // i18n-ignore : journal
+    else if (g.pupInDmdWindow) return void opts.log(`Position du DMD (${g.table.id}) : masqué, mais un PuP-Pack dessine dans la fenêtre du DMD : elle reste à sa place.`); // i18n-ignore : journal
     const started = Date.now();
     const desktop = g.displays.map((d) => d.bounds);
     const pid = g.pid;

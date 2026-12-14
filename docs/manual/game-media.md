@@ -742,6 +742,25 @@ The files in `medias\` that the game does not use are listed with the reason (an
   Leaving with unsaved changes asks "Quitter sans enregistrer ?" (Leave without saving?).
 - Code: `packages/core/src/mediaedit.ts` (where each media item appears, draft, plan, renaming, `.info`), tests in `packages/core/src/test/mediaedit.test.ts`; screens in `app/src/library-medias.ts`, cards in `app/renderer/library.js` and `library.css`.
 
+### Versions of the same game: one medallion, media per version
+
+When several versions of the same game are stored in the same folder (two `.vpx` of one game, from a PinUP Popper installation or from updates), the wheel shows **a single medallion**, with the look of the **default version**.
+The versions stay separate tables for everything else: identifiers, scores, favorites, statistics, collections and challenges are per version.
+Two tables in one folder that are not the same game (same title, other manufacturer or other year) are never grouped.
+
+- **Default version**: the one you choose, otherwise the version with the highest version number ("1.25" before "1.2"), otherwise the most recently modified, otherwise the first by name.
+  The number is what you recognize as an update; a file date alone would lie after an installation copy.
+- **Details screen > "Version"**, modeled on "Played with": the list of the game's versions.
+  Each version can be played ("Play this version") or become the wheel's version ("Show this version on the wheel"); "Let the wheel decide" goes back to the rule.
+  The choice is written in the folder's `.info`, under `CyberPinball.defaultVersion` (the `.vpx` name in lowercase), its other fields kept.
+- **Media per version**: in "Médias du jeu" (Game media), when the folder holds several versions of the same game, each media item is stored for **all versions** (`(Type) <folder name>`, the usual behavior) or for **this version only** (`(Type) <.vpx name>`, which VPX and the front-end look for before the folder name).
+  A card says whether its media is "shared with the other versions" or "this version only".
+  A "this version only" media never sends the other versions' media to the trash; a shared file kept among the pages is copied under the version's name.
+  A version whose `.vpx` carries the folder's name has no such choice: its media are the folder's.
+- What stays shared: the half-turn, the origin of downloaded media and the PuP-Pack (the same for versions with the same ROM, a VPX and PinUP limit).
+  Title, manufacturer and year are already per version (`CyberPinball.identityByTable`).
+- Code: `packages/core/src/gameversions.ts` (groups, default version, wheel grouping), `packages/core/src/mediaedit.ts` (media scope), `app/src/game-versions-menu.ts` (details screens), tests in `packages/core/src/test/versions-un-medaillon.test.ts`.
+
 ### Importing media
 
 Other frontends organize media differently; the import recognizes them and renames them.

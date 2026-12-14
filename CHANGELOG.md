@@ -15,6 +15,13 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.103 · 2026-12-14
+
+- Médias en partie : un seul jeu de règles décide ce que montre chaque écran (fronton, DMD, topper), d'après ce que la table apporte (PuP-Pack, .directb2s, score, médias). Le score ne s'affiche plus deux fois, un écran n'est plus laissé noir quand la table a de quoi le remplir, et tes choix (PuP-Pack seul, score seul, DMD masqué) sont toujours respectés.
+- Les versions d'un même jeu rangées dans le même dossier ne forment plus qu'un médaillon sur la roue, avec l'habillage de la version par défaut (le plus grand numéro de version, ou celle que tu choisis) ; deux jeux homonymes d'un même dossier restent séparés, et scores, favoris, statistiques, collections et défis restent par version.
+- Fiche > « Version » : lance une autre version du jeu, ou la fait devenir celle de la roue ; le choix est gardé dans le .info du dossier.
+- Médias du jeu : quand le dossier tient plusieurs versions, chaque média s'enregistre pour toutes les versions ou pour cette version seulement, sans toucher aux médias des autres ; la carte dit s'il est commun ou propre à la version.
+
 ### 0.2.7-essai.102 · 2026-12-14
 
 - Reprendre des tables d'une autre installation : dès que tu coches des tables, avant toute analyse, Cyber Pinball dit ce que l'import fera du disque. Même disque : liens physiques NTFS, presque aucune place en plus. Autre disque : les fichiers seront dupliqués, avec la taille estimée, la place libre avant et après (par exemple "C: passera d'environ 820 Go libres à 340 Go") et le moyen d'éviter la copie. L'estimation se fait en quelques secondes, même pour 1 500 tables ; le plan d'ajout garde le calcul exact et dit aussi la place libre après l'import.

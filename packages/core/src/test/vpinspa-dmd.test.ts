@@ -93,5 +93,5 @@ test('VPinSPA : le script donne la ROM, un script sans VPinSPA n\'a pas ce fait'
 
 test('VPinSPA : le lancement écrit la place du DMD pour les tables VPinSPA', () => {
   const source = frontendSource();
-  assert.match(source, /\.spa;[\s\S]{0,400}prepareSpaDmdPlace\(table, spa, context\)/);
+  assert.match(source, /\.spa;[\s\S]{0,2500}prepareSpaDmdPlace\(table, spa, context\)/);
 });

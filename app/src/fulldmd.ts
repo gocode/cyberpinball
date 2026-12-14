@@ -20,7 +20,6 @@ import {
   fullDmdReasonLabel,
   mediaKind,
   pngFrame,
-  prepareB2sOverlay,
   storeFrame,
   tableDressing,
   VIDEO_FRAME_TIMES,
@@ -31,7 +30,6 @@ import {
   type TableDressing,
   type TableEntry,
 } from '@cyberpinball/core';
-import { hideDmdOnScoreBackglass } from './dmd-masque-fond';
 import type { Converter } from './media-convert';
 
 /**
@@ -101,31 +99,12 @@ export async function analyseDressing(entry: TableEntry, ctx: DressContext): Pro
 /**
  * Avant la partie : la fenêtre du DMD posée dans le cadre de l'habillage (ou rendue à la
  * disposition générale quand il n'y en a plus), sans toucher à une place réglée en partie
- * par l'utilisateur. Renvoie l'habillage, pour le fond de partie de l'écran du DMD. Coupe
- * aussi le DMD incrusté quand le .directb2s montre déjà le score (b2sdmd.ts).
+ * par l'utilisateur. Renvoie l'habillage, pour le fond de partie de l'écran du DMD. Le DMD incrusté
+ * et le DMD masqué par un .directb2s qui montre le score ne sont plus coupés ici : la décision des règles
+ * les pose avec le reste (medias-applique.ts).
  */
 export async function prepareDressing(entry: TableEntry, ctx: DressContext & { trashDir: string }): Promise<TableDressing | undefined> {
-  const dressing = await placeDressing(entry, ctx);
-  await cutDoubleScore(entry, ctx);
-  // Score déjà dessiné sur le fond du .directb2s : DMD masqué par défaut (dmd-masque-fond.ts).
-  try {
-    const line = await hideDmdOnScoreBackglass(entry, ctx);
-    if (line) console.log(line);
-  } catch (error) {
-    console.log(`DMD en double (${entry.id}) : masquage par défaut impossible (${(error as Error).message}).`); // i18n-ignore : journal
-  }
-  return dressing;
-}
-
-async function cutDoubleScore(entry: TableEntry, ctx: DressContext & { trashDir: string }): Promise<void> {
-  try {
-    const state = await prepareB2sOverlay(entry, ctx);
-    if (state === 'cut') console.log(`DMD en double (${entry.id}) : le .directb2s affiche déjà le score sur son FullDMD, DMD de VPX non incrusté pour cette table ([Plugin.B2S] ScoreViewDMDOverlay = 0 dans son .ini).`);
-    if (state === 'recut') console.log(`DMD en double (${entry.id}) : la ligne [Plugin.B2S] ScoreViewDMDOverlay = 0 avait disparu de son .ini (remplacé ou réécrit), elle est remise : DMD de VPX non incrusté sur le FullDMD du .directb2s.`); // i18n-ignore : journal
-    if (state === 'restored') console.log(`DMD en double (${entry.id}) : le .directb2s n'affiche plus le score, incrustation du DMD rendue au réglage général.`);
-  } catch (error) {
-    console.log(`DMD en double (${entry.id}) : vérification impossible (${(error as Error).message}).`);
-  }
+  return placeDressing(entry, ctx);
 }
 
 async function placeDressing(entry: TableEntry, ctx: DressContext & { trashDir: string }): Promise<TableDressing | undefined> {

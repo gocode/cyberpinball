@@ -109,7 +109,6 @@ test('[ScoreView] de la table : une fenêtre à sa place, seuls les points du DM
     ScoreViewWndY: '476',
     ScoreViewWidth: '512',
     ScoreViewHeight: '128',
-    'Priority.B2S': '0',
   });
   assert.equal(dmdPlaceSettings(place, displays[0]!, 'name').ScoreViewDisplay, 'S22E450');
 });

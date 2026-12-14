@@ -313,8 +313,17 @@ test('menu en partie : la note suit la valeur choisie et la fenêtre du pack n�
   assert.match(source, /const vpx = g\.spa \|\| \(packScore && !score\?\.live\) \? undefined : vpxWindow\(/, 'plugin muet : la fenêtre du pack ne bouge pas');
   assert.match(source, /const spot = pack \? \{ screen: shown\.screen, zone: pack\.window, hidden: false \} : shown;/, 'le pack garde toute la zone du DMD');
   const front = fs.readFileSync(path.resolve(__dirname, '../../../../app/src/frontend.ts'), 'utf8');
-  assert.match(front, /releaseScorePriorities\(table, loc\.dataDir\);\s*const done = repairPupForPlay\(/, 'avant la réparation');
+  assert.match(front, /const decision = [^;]*await decideTableDisplays\(table,[^;]*;\s*\/\/ Pack et score[^\n]*\n\s*const scorePlan = decision \? await planDmdScore\(/, 'la décision précède le score du DMD');
+  assert.match(front, /applyDisplayDecision\(table, decision, activeVpxIni\(loc\)\)/, 'l’applicateur unique pose les clés en dernier');
 });
+
+/** La décision des médias (medias-releve.ts) puis le score du DMD qu'elle donne (dmd-score.ts), comme avant une partie. */
+async function planFor(planDmdScore: (table: unknown, ctx: unknown, decision: unknown) => Promise<any>, p: ReturnType<typeof packTable>, facts: unknown = p.ctx.facts) { // eslint-disable-line @typescript-eslint/no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { decideTableDisplays } = require(path.resolve(__dirname, '../../../../app/dist/medias-releve.js')) as { decideTableDisplays(table: unknown, ctx: unknown): Promise<unknown> };
+  const ctx = { ...p.ctx, facts };
+  return planDmdScore(p.table, ctx, await decideTableDisplays(p.table, { ...ctx, root: p.root }));
+}
 
 /** Une table avec un pack FullDMD (image pleine, cadre vide en bas), un plugin capable et une borne à FullDMD. */
 function packTable() {
@@ -333,18 +342,17 @@ function packTable() {
   fs.mkdirSync(dataDir);
   const cabinet = { id: 'borne', name: 'Borne', screens: [{ fingerprint: 'fp0', widthPx: 1920, heightPx: 1080 }], roles: { dmd: 'fp0' }, dmdKind: 'fulldmd' };
   const table = { id: 'Table', folder, file: path.join(folder, 'Table.vpx'), infoFile: path.join(folder, 'Table.info'), info: {} };
-  return { table, inner, image, dataDir, ini: path.join(folder, 'Table.ini'), ctx: { cabinet, dataDir, facts: { drawsDmd: true, pup: {} }, appDir: path.join(root, 'app'), vpxVersion: '10.8.1' } };
+  return { root, table, inner, image, dataDir, ini: path.join(folder, 'Table.ini'), ctx: { cabinet, dataDir, facts: { drawsDmd: true, pup: {} }, appDir: path.join(root, 'app'), vpxVersion: '10.8.1' } };
 }
 
 test('avant la partie : une place de fenêtre d’avant le pack ne déplace pas le score, la place du score si', async () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { planDmdScore, releaseScorePriorities, saveDmdScoreMode } = require(path.resolve(__dirname, '../../../../app/dist/dmd-score.js')) as {
-    planDmdScore(table: unknown, ctx: unknown): Promise<{ effect: string; keepWindow: boolean; source?: string; keys: Record<string, string>; env: Record<string, string>; shown?: string; rect?: { y: number }; spot?: { auto: unknown; automatic: string; asIs: string } } | undefined>;
-    releaseScorePriorities(table: { file: string }, dataDir: string): void;
+  const { planDmdScore, saveDmdScoreMode } = require(path.resolve(__dirname, '../../../../app/dist/dmd-score.js')) as {
+    planDmdScore(table: unknown, ctx: unknown, decision: unknown): Promise<{ effect: string; keepWindow: boolean; source?: string; env: Record<string, string>; shown?: string; rect?: { y: number }; spot?: { auto: unknown; automatic: string; asIs: string } } | undefined>;
     saveDmdScoreMode(table: unknown, mode: string): void;
   };
   const p = packTable();
-  const plan = () => planDmdScore(p.table, p.ctx);
+  const plan = () => planFor(planDmdScore as never, p) as ReturnType<typeof planDmdScore>;
   const old = { screen: 'fp0', zone: { x: 0.099, y: 0.181, width: 0.799, height: 0.625 }, at: 'a' };
   saveDmdPlaces(p.dataDir, withDmdPlace(readDmdPlaces(p.dataDir), 'borne', 'Table', old));
   const first = (await plan())!;
@@ -363,32 +371,25 @@ test('avant la partie : une place de fenêtre d’avant le pack ne déplace pas 
   // Score masqué : le pack seul, et le menu garde de quoi le remontrer.
   saveDmdPlaces(p.dataDir, withScorePlace(readDmdPlaces(p.dataDir), 'borne', 'Table', { ...score, hidden: true }));
   const hidden = (await plan())!;
-  assert.deepEqual([hidden.effect, hidden.shown, hidden.env[SCORE_MODE_ENV], hidden.keys], ['both', 'pack', 'pack', scoreViewKeys(true)]);
-  // « PuP-Pack et score » puis « Score seul » : le -1 de la partie d'avant est parti, la réparation peut poser son 0.
-  fs.writeFileSync(p.ini, '[ScoreView]\nPriority.CyberPinballDmd.Pup = 100\nPriority.PUP = -1\n');
-  saveDmdPlaces(p.dataDir, { ...readDmdPlaces(p.dataDir), written: { [writtenKey(p.ini)]: scoreViewKeys(true) } });
-  releaseScorePriorities(p.table, p.dataDir);
-  assert.equal(fs.existsSync(p.ini), false, 'le .ini vidé s’en va');
-  assert.equal(readDmdPlaces(p.dataDir).written?.[writtenKey(p.ini)], undefined);
+  assert.deepEqual([hidden.effect, hidden.shown, hidden.env[SCORE_MODE_ENV]], ['both', 'pack', 'pack']);
   assert.deepEqual(dmdPlaceOf(readDmdPlaces(p.dataDir), 'borne', 'Table'), old, 'les places restent');
   saveDmdScoreMode(p.table, 'score');
   const score2 = (await plan())!;
-  assert.deepEqual([score2.effect, score2.shown, score2.keepWindow, score2.keys], ['score', 'score', false, scoreViewKeys(true)], 'le plugin tient la fenêtre : le pack peut revenir pendant la partie');
+  assert.deepEqual([score2.effect, score2.shown, score2.keepWindow], ['score', 'score', false], 'le plugin tient la fenêtre : le pack peut revenir pendant la partie');
   assert.deepEqual([score2.spot!.automatic, score2.spot!.asIs], ['both', 'pack']);
   saveDmdScoreMode(p.table, 'pack');
   const pack = (await plan())!;
   assert.deepEqual([pack.effect, pack.shown, pack.keepWindow], ['pack', 'pack', true]);
-  // Une ligne du joueur, en Automatique : elle commande, le plugin ne s'en mêle pas.
+  // Une ligne Priority.PUP dans le .ini n'est plus lue : les clés de source sont recalculées à chaque partie (medias-partie.ts, P1).
   saveDmdScoreMode(p.table, 'auto');
   fs.writeFileSync(p.ini, '[ScoreView]\nPriority.PUP = 30\n');
-  const player = (await plan())!;
-  assert.deepEqual([player.effect, player.keys, player.env, player.spot], ['asIs', {}, {}, undefined]);
+  assert.equal((await plan())!.effect, 'both');
 });
 
 test('avant la partie : FullDMD du .directb2s avec ses afficheurs, le plugin lui laisse la fenêtre et le menu garde les quatre valeurs', async () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { planDmdScore, dmdScoreRow } = require(path.resolve(__dirname, '../../../../app/dist/dmd-score.js')) as {
-    planDmdScore(table: unknown, ctx: unknown): Promise<{ effect: string; keys: object; shown?: string; spot?: { automatic: string; asIs: string }; log: string }>;
+    planDmdScore(table: unknown, ctx: unknown, decision: unknown): Promise<{ effect: string; shown?: string; spot?: { automatic: string; asIs: string }; log: string }>;
     dmdScoreRow(table: unknown, facts: unknown): { mode: string } | undefined;
   };
   const p = packTable();
@@ -398,14 +399,14 @@ test('avant la partie : FullDMD du .directb2s avec ses afficheurs, le plugin lui
   // Le pack porte le nom de la ROM : le plugin PUP le lance sans que le script en parle.
   const facts = { usesPinmame: true, roms: ['pack'], drawsDmd: true };
   b2s('DMD');
-  const plan = await planDmdScore(p.table, { ...p.ctx, facts });
-  assert.deepEqual([plan.effect, plan.shown, plan.keys], ['score', 'score', scoreViewKeys(true)]);
+  const plan = await planFor(planDmdScore as never, p, facts);
+  assert.deepEqual([plan.effect, plan.shown], ['score', 'score']);
   assert.deepEqual([plan.spot!.automatic, plan.spot!.asIs], ['score', 'pack']);
-  assert.match(plan.log, /FullDMD du \.directb2s/);
+  assert.match(plan.log, /règle D1/);
   assert.deepEqual(dmdScoreRow(p.table, facts), { mode: 'auto' }, 'le réglage est proposé en partie');
   // Mêmes fichiers, afficheurs sur le fond : le pack et le score ensemble, comme avant.
   b2s('Backglass');
-  assert.equal((await planDmdScore(p.table, { ...p.ctx, facts })).effect, 'both');
+  assert.equal((await planFor(planDmdScore as never, p, facts)).effect, 'both');
 });
 
 test('en direct : chaque réglage et chaque place partent au plugin, seulement s’il a répondu pour cette partie', () => {
@@ -481,21 +482,22 @@ test('entre deux parties : la fenêtre n’est dite au pack que si le réglage l
   assert.equal(says({}, ours), true);
   assert.equal(says({ CyberPinball: { dmdScore: 'both' } }, ours), true);
   assert.equal(says({ CyberPinball: { dmdScore: 'score' } }, ours), false);
-  assert.equal(says({ CyberPinball: { pup: { pack: { dmdFront: 'priorityPup' } } } }, ours), false, 'Automatique, DMD de la table devant');
-  assert.equal(says({}, '[ScoreView]\nPriority.PUP = 0\n'), false);
+  // Le .ini et la trace de l'ancienne réparation ne sont plus lus : « Score seul » est le seul réglage qui retire la fenêtre au pack.
+  assert.equal(says({ CyberPinball: { pup: { pack: { dmdFront: 'priorityPup' } } } }, ours), true);
+  assert.equal(says({}, '[ScoreView]\nPriority.PUP = 0\n'), true);
 });
 
 test('pack livré coupé, rallumé par le .vbs joué : le score passe par-dessus et le réglage est proposé (The Big Lebowski, 12/12/2026)', async () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { planDmdScore, dmdScoreRow } = require(path.resolve(__dirname, '../../../../app/dist/dmd-score.js')) as {
-    planDmdScore(table: unknown, ctx: unknown): Promise<{ effect: string } | undefined>;
+    planDmdScore(table: unknown, ctx: unknown, decision: unknown): Promise<{ effect: string } | undefined>;
     dmdScoreRow(table: unknown, facts: unknown): { mode: string } | undefined;
   };
   const p = packTable();
   const coupe = { disabledBy: { variable: 'usePUP', value: 'False', line: 43 } };
   const essai = async (pups: object) => {
     const facts = { drawsDmd: true, ...pups };
-    return [(await planDmdScore(p.table, { ...p.ctx, facts }))?.effect, dmdScoreRow(p.table, facts)?.mode];
+    return [(await planFor(planDmdScore as never, p, facts))?.effect, dmdScoreRow(p.table, facts)?.mode];
   };
   assert.deepEqual(await essai({ pup: coupe, pupPlayed: {} }), ['both', 'auto']);
   assert.deepEqual(await essai({ pupPlayed: {} }), ['both', 'auto'], 'pack lancé par le seul .vbs');
@@ -515,5 +517,5 @@ test('pack livré coupé, rallumé par le .vbs joué : le score passe par-dessus
   fs.writeFileSync(p.ini, '');
   assert.equal(pupInDmdWindow(p.table as never, rom), true);
   fs.writeFileSync(p.ini, '[ScoreView]\nPriority.PUP = 0\n');
-  assert.equal(pupInDmdWindow(p.table as never, rom), false, 'ligne du joueur');
+  assert.equal(pupInDmdWindow(p.table as never, rom), true, 'le .ini n’est plus lu');
 });

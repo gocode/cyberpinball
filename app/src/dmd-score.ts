@@ -6,27 +6,19 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
-  b2sDmdScore,
-  dmdFrontSkip,
-  dmdPlaceOf,
   dmdScoreModeOf,
   findPackRoot,
   findTableIni,
-  IniDocument,
-  isFullDmdCabinet,
   packDrawsDmd,
   packScreens,
   pluginHasScoreOnPup,
-  pupCabinet,
   pupDmdRoot,
   playedPup,
   pupDrawsDmdUnlessHidden,
   pupPackDrawsDmd,
-  pupMemory,
   readDmdPlaces,
   readInfo,
   readTextIfExists,
-  resolveDmdScore,
   roleZone,
   runningPupPacks,
   saveDmdPlaces,
@@ -38,13 +30,16 @@ import {
   scoreEnvValue,
   scoreRect,
   scoreRectZone,
-  scoreViewKeys,
   t,
   withDmdScoreMode,
   withoutScorePriorities,
   writeFileAtomic,
   writtenKey,
+  decideDisplays,
+  firstShown,
+  vpxDisplaySettings,
   type CabinetConfiguration,
+  type DisplayPlan,
   type DmdScoreEffect,
   type DmdScoreMode,
   type FrameRect,
@@ -56,14 +51,13 @@ import {
   type TableEntry,
 } from '@cyberpinball/core';
 import { mediaFrame } from './fulldmd';
+import type { DisplayDecision } from './medias-releve';
 import { DMD_PLUGIN, vpxPluginFiles, vpxPluginSet } from './vpx-plugins';
 import type { Converter } from './media-convert';
 
 export interface DmdScorePlan {
   mode: DmdScoreMode;
   effect: DmdScoreEffect;
-  /** Clés [ScoreView] de la table que Cyber Pinball pose pour son plugin (retirées dès qu'il ne tient plus la fenêtre). */
-  keys: Record<string, string>;
   /** La fenêtre garde toute la zone du DMD : la place réglée de la table ne la rétrécit pas. */
   keepWindow: boolean;
   /** Variables d'environnement de VPX pour le plugin : rectangle du score, ce que la fenêtre montre, fichier du réglage en direct. */
@@ -150,25 +144,6 @@ export function dmdScoreRow(table: TableEntry, facts: ScriptFacts | undefined): 
   return { mode: dmdScoreModeOf(readInfo(table.infoFile)) };
 }
 
-/**
- * Avant la réparation du PuP-Pack : retire du .ini les priorités que « PuP-Pack et score » y avait posées. Sans cela la
- * réparation y voit une ligne du joueur et n'en pose pas : la première partie en « Score seul » montrait encore le pack.
- * planDmdScore et prepareDmdPlace les reposent si le réglage les veut toujours.
- */
-export function releaseScorePriorities(table: Pick<TableEntry, 'file'>, dataDir: string): void {
-  const places = readDmdPlaces(dataDir);
-  const ini = findTableIni(table.file);
-  const key = writtenKey(ini.path);
-  const next = withoutScorePriorities(readTextIfExists(ini.path), places.written?.[key]);
-  if (!next) return;
-  if (next.content === '') fs.rmSync(ini.path, { force: true });
-  else if (next.content !== undefined) writeFileAtomic(ini.path, next.content);
-  const written = { ...(places.written ?? {}) };
-  if (next.written) written[key] = next.written;
-  else delete written[key];
-  saveDmdPlaces(dataDir, { ...places, written });
-}
-
 /** Enregistre le réglage pour la table ; Automatique retire la clé. */
 export function saveDmdScoreMode(table: TableEntry, mode: DmdScoreMode): void {
   const info = withDmdScoreMode(readInfo(table.infoFile), mode);
@@ -187,42 +162,40 @@ export function dmdScoreNote(mode: DmdScoreMode, live: boolean): string {
   return `${what} ${live ? t('S’applique tout de suite.') : t('S’applique à la prochaine partie.')}`;
 }
 
+/** Ce que la fenêtre du DMD montre : le plugin (pack, les deux, ou rien) ; un autre élément devant le pack (le FullDMD du .directb2s, le DMD de la table) : « score », le pack reste dessous. */
+function effectOf(plan: DisplayPlan, plugin: 'both' | 'pack' | 'score' | undefined): ScoreShown {
+  const front = firstShown(plan.dmd)?.id === 'pup';
+  return plugin ? (front ? plugin : 'score') : front ? 'pack' : 'score';
+}
+
 /**
- * Avant la partie : ce que le réglage de cette table donne. undefined : aucun pack ne dessine dans la fenêtre du DMD,
- * rien ne change (et les clés posées une autre fois sont retirées par prepareDmdPlace).
+ * Avant la partie : ce que la décision des règles (medias-partie.ts) donne dans la fenêtre du DMD d'une table dont un
+ * PuP-Pack dessine dans cette fenêtre : le plugin de Cyber Pinball (ce qu'il montre au départ, le rectangle du score) ou rien
+ * quand il est ancien. undefined : aucun pack ne dessine dans la fenêtre du DMD. Les clés de source du .ini ne sont pas
+ * écrites ici : l'applicateur unique les pose (medias-applique.ts).
  */
-export async function planDmdScore(table: TableEntry, ctx: DmdScoreContext): Promise<DmdScorePlan | undefined> {
-  if (!pupDrawsDmdUnlessHidden(table, ctx.facts)) {
+export async function planDmdScore(table: TableEntry, ctx: DmdScoreContext, decision: DisplayDecision): Promise<DmdScorePlan | undefined> {
+  if (!decision.facts.pack?.dmd || decision.facts.cabinet.dmd === 'none') {
     // Un pack posé mais écarté se dit : sans cette ligne, rien n'expliquait l'absence du score ni du réglage.
     if (pupPackDrawsDmd(table)) console.log(`Score du DMD (${table.id}) : un PuP-Pack dessinerait dans la fenêtre du DMD, mais ni le script joué ni la ROM ne le lancent (${ctx.facts && playedPup(ctx.facts)?.disabledBy ? `${playedPup(ctx.facts)!.disabledBy!.variable} = ${playedPup(ctx.facts)!.disabledBy!.value}` : 'aucun PuP dans le script'}).`); // i18n-ignore : journal
     return undefined;
   }
   const pack = dmdPack(table, ctx.facts);
   if (!pack) return undefined;
+  const { facts, plan } = decision;
+  const settings = vpxDisplaySettings(plan, facts);
   const info = readInfo(table.infoFile);
   const mode = dmdScoreModeOf(info);
   const places = readDmdPlaces(ctx.dataDir);
-  const place = dmdPlaceOf(places, ctx.cabinet.id, table.id);
-  const ini = findTableIni(table.file);
-  const priority = ini.exists ? IniDocument.parse(readTextIfExists(ini.path)).get('ScoreView', 'Priority.PUP')?.trim() : undefined;
-  const ours = places.written?.[writtenKey(ini.path)]?.['Priority.PUP'] === priority || pupMemory(info, pack.name)?.dmdFront === 'priorityPup';
-  const facts = {
-    fullDmd: isFullDmdCabinet(pupCabinet(ctx.cabinet)),
-    packRoot: pack.screen,
-    drawsDmd: Boolean(ctx.facts?.drawsDmd),
-    packWritesScore: Boolean(ctx.facts && playedPup(ctx.facts)?.labels),
-    dmdHidden: Boolean(place?.hidden),
-    pluginCapable: pluginScoreCapable(ctx.appDir, ctx.vpxVersion),
-    playerPriority: priority !== undefined && !ours,
-    b2sDmdScore: await b2sDmdScore(table, ctx.dataDir, ctx.facts),
-  };
-  const decision = resolveDmdScore(mode, facts);
-  const effect = decision.effect;
-  const word = `${mode}${decision.automatic ? ' (automatique)' : ''}`;
-  const what = { both: 'PuP-Pack et score', pack: 'PuP-Pack seul', score: facts.b2sDmdScore ? 'FullDMD du .directb2s, qui montre le score' : 'score seul', asIs: 'comportement habituel' }[effect]; // i18n-ignore : journal
-  const keepWindow = effect === 'both' || effect === 'pack';
-  // Plugin ancien, ou ligne Priority.PUP du joueur en Automatique : elle commande, et rien ne change pendant la partie.
-  if (!facts.pluginCapable || (mode === 'auto' && facts.playerPriority)) return { mode, effect, keys: scoreViewKeys(false), keepWindow, env: {}, log: `Score du DMD (${table.id}) : ${word}, ${what}.` }; // i18n-ignore : journal
+  const first = firstShown(plan.dmd);
+  const front = first?.id === 'pup';
+  const effect = effectOf(plan, settings.plugin);
+  const word = `règle ${plan.dmd.rule}, ${mode}`; // i18n-ignore : journal
+  const what = { both: 'PuP-Pack et score', pack: 'PuP-Pack seul', score: first ? `${first.id} devant le PuP-Pack` : 'score seul', asIs: 'comportement habituel' }[effect]; // i18n-ignore : journal
+  // La fenêtre garde toute la zone du DMD quand c'est le pack qui la remplit : la place réglée de la table ne la rétrécit pas.
+  const keepWindow = front;
+  // Plugin ancien : pas de rectangle, rien ne change pendant la partie.
+  if (!settings.plugin) return { mode, effect, keepWindow, env: {}, log: `Score du DMD (${table.id}) : ${word}, ${what}.` }; // i18n-ignore : journal
   // Le rectangle du score, d'après la place du score réglée pour la table, sinon le cadre vide du pack.
   // La place de la fenêtre du DMD n'y compte pas : réglée avant le pack, elle couvrirait son image.
   const window = roleZone(ctx.cabinet, 'dmd');
@@ -239,15 +212,13 @@ export async function planDmdScore(table: TableEntry, ctx: DmdScoreContext): Pro
   }
   const windowSize = dmdScreen?.widthPx && dmdScreen.heightPx ? { width: dmdScreen.widthPx * window.width, height: dmdScreen.heightPx * window.height } : undefined;
   const automatic = scoreRect({ window, frame, ...(windowSize && { windowSize }) });
-  // Sans « PuP-Pack et score », la fenêtre montre ce que la réparation du pack a décidé (Priority.PUP = 0, doctor.ts) ; un
-  // autre réglage enregistré l'a écartée : ce qu'elle déciderait en Automatique, que le menu peut remettre en partie.
-  const front = Boolean((ctx.facts?.drawsDmd || facts.b2sDmdScore) && !facts.packWritesScore) && !dmdFrontSkip({ cabinet: pupCabinet(ctx.cabinet), screens: pack.screens, dmdHidden: facts.dmdHidden, scoreMode: 'auto', b2sDmdScore: facts.b2sDmdScore });
-  const asIs = (mode === 'auto' ? priority === '0' : front) ? 'score' : 'pack';
   const found = own ? scoreRect({ place: own.zone, window, frame, ...(windowSize && { windowSize }) }) : automatic;
   // Score masqué par le joueur : le pack seul, et le menu en partie peut toujours le remontrer.
-  const hidden = effect === 'both' && Boolean(own?.hidden);
-  const shown: ScoreShown = hidden ? 'pack' : effect === 'asIs' ? asIs : effect;
-  const spot: DmdScoreSpot = { auto: scoreRectZone(automatic.rect, window), window, effect, automatic: resolveDmdScore('auto', { ...facts, playerPriority: false }).effect, asIs, shown, rect: found.rect };
+  const hidden = settings.plugin === 'both' && Boolean(own?.hidden);
+  const shown: ScoreShown = hidden ? 'pack' : effect;
+  // Ce que donne « Automatique » : la décision sans aucun choix du joueur ; ce que la fenêtre montre sans le plugin : son premier élément.
+  const auto = decideDisplays(facts, {});
+  const spot: DmdScoreSpot = { auto: scoreRectZone(automatic.rect, window), window, effect, automatic: effectOf(auto, vpxDisplaySettings(auto, facts).plugin), asIs: auto.dmd.elements.some((e) => e.id === 'pup' && e.visible) ? 'pack' : 'score', shown, rect: found.rect };
   const env = { [SCORE_ENV]: scoreEnvValue(found.rect), [SCORE_MODE_ENV]: shown, [SCORE_DIRECT_ENV]: path.join(ctx.dataDir, SCORE_DIRECT_FILE) };
-  return { mode, effect, keys: scoreViewKeys(true), keepWindow, env, shown, rect: found.rect, source: found.source, spot, log: `Score du DMD (${table.id}) : ${word}, ${what}${hidden ? ', score masqué pour cette table' : ''}, rectangle du score ${env[SCORE_ENV]} (${found.source}).` }; // i18n-ignore : journal
+  return { mode, effect, keepWindow, env, shown, rect: found.rect, source: found.source, spot, log: `Score du DMD (${table.id}) : ${word}, ${what}${hidden ? ', score masqué pour cette table' : ''}, rectangle du score ${env[SCORE_ENV]} (${found.source}).` }; // i18n-ignore : journal
 }

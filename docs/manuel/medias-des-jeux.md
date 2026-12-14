@@ -742,6 +742,25 @@ Les fichiers de `medias\` que le jeu n'utilise pas sont listés avec la raison (
   Quitter avec des changements demande « Quitter sans enregistrer ? ».
 - Code : `packages/core/src/mediaedit.ts` (où s'affiche chaque média, brouillon, plan, renommage, `.info`), tests dans `packages/core/src/test/mediaedit.test.ts` ; écrans dans `app/src/library-medias.ts`, cartes dans `app/renderer/library.js` et `library.css`.
 
+### Versions d'un même jeu : un médaillon, des médias par version
+
+Quand plusieurs versions d'un même jeu sont rangées dans le même dossier (deux `.vpx` d'un même jeu, venues d'une installation PinUP Popper ou de mises à jour), la roue n'en montre qu'**un seul médaillon**, avec l'habillage de la **version par défaut**.
+Les versions restent des tables à part pour tout le reste : identifiants, scores, favoris, statistiques, collections et défis sont par version.
+Deux tables d'un même dossier qui ne sont pas le même jeu (même titre, autre fabricant ou autre année) ne sont jamais regroupées.
+
+- **Version par défaut** : celle que tu choisis, sinon la version qui porte le plus grand numéro de version (« 1.25 » avant « 1.2 »), à défaut la modifiée en dernier, à défaut la première par son nom.
+  Le numéro est ce que tu reconnais d'une mise à jour ; la date d'un fichier seule mentirait après une copie d'installation.
+- **Fiche > « Version »**, sur le modèle de « Jouée avec » : la liste des versions du jeu.
+  Chaque version se lance (« Lancer cette version ») ou devient celle de la roue (« En faire la version de la roue ») ; « Laisser la roue choisir » revient à la règle.
+  Le choix est écrit dans le `.info` du dossier, sous `CyberPinball.defaultVersion` (nom du `.vpx` en minuscules), ses autres champs conservés.
+- **Médias par version** : dans « Médias du jeu », quand le dossier tient plusieurs versions du même jeu, chaque média s'enregistre pour **toutes les versions** (`(Type) <nom du dossier>`, le comportement habituel) ou pour **cette version seulement** (`(Type) <nom du .vpx>`, que VPX et le front-end cherchent avant le nom du dossier).
+  Une carte dit si son média est « commun aux autres versions » ou « propre à cette version ».
+  Un média « cette version seulement » ne met jamais à la corbeille celui des autres versions ; un fichier commun gardé dans les pages est copié sous le nom de la version.
+  Une version dont le `.vpx` porte le nom du dossier n'a pas ce choix : ses médias sont ceux du dossier.
+- Ce qui reste commun : le demi-tour, la provenance des médias téléchargés et le PuP-Pack (le même pour les versions de même ROM, limite de VPX et de PinUP).
+  Titre, fabricant et année sont déjà propres à chaque version (`CyberPinball.identityByTable`).
+- Code : `packages/core/src/gameversions.ts` (groupes, version par défaut, regroupement de la roue), `packages/core/src/mediaedit.ts` (portée d'un média), `app/src/game-versions-menu.ts` (écrans de la fiche), tests dans `packages/core/src/test/versions-un-medaillon.test.ts`.
+
 ### Import des médias
 
 Les autres frontends les rangent autrement ; l'import les reconnaît et les renomme.

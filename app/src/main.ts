@@ -28,6 +28,7 @@ import { app } from 'electron';
 import { layoutOf, loadCabinet, scanTables, trialEnvNotice, flushInfoCache, useInfoCache, wizardStepOf } from '@cyberpinball/core';
 import { awaitScreens, startFrontend } from './frontend';
 import { locations } from './paths';
+import { surveyDisplays } from './medias-releve';
 import { otherFrontendsGate } from './frontend-gate';
 import { guardScreens, isRelaunching, isRelay } from './screen-guard';
 import * as path from 'node:path';
@@ -89,7 +90,18 @@ const wantsWizard = !wantsSettings && (process.argv.includes('--assistant') || w
 // qui lance et relance Cyber Pinball.
 // Veilleur de la relance par Start (start-relaunch.ts) : aucune fenêtre, il lance Cyber Pinball
 // fermé sur un appui long du bouton Start.
-if (!superviseCabinet(loc.dataDir) && !runRelaunchWatcher()) {
+// Relevé à blanc des médias en partie (medias-releve.ts) : la décision de chaque table, rien d'écrit, puis la sortie.
+const displaySurvey = process.argv.find((a) => a.startsWith('--releve-medias='))?.slice('--releve-medias='.length);
+if (displaySurvey) {
+  void app
+    .whenReady()
+    .then(() => surveyDisplays(loc, displaySurvey))
+    .then(
+      (n) => console.log(`Relevé des médias : ${n} tables, ${displaySurvey}.`), // i18n-ignore : journal
+      (error) => console.log(`Relevé des médias impossible (${(error as Error).message}).`), // i18n-ignore : journal
+    )
+    .finally(() => app.exit(0));
+} else if (!superviseCabinet(loc.dataDir) && !runRelaunchWatcher()) {
   // Lancé par le surveillant de la borne dédiée : le pouls qui lui dit que ce processus vit.
   beatPulse();
   // Fermer le menu ou l'assistant depuis Windows ferme toute l'application ; une relève n'en est pas une fermeture.

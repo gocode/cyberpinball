@@ -13,6 +13,13 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.103 · 2026-12-14
+
+- In-game media: a single set of rules now decides what each screen shows (backglass, DMD, topper), based on what the table provides (PuP-Pack, .directb2s, score, media). The score is no longer shown twice, a screen is no longer left black when the table has something to fill it, and your choices (PuP-Pack only, score only, hidden DMD) are always kept.
+- Versions of the same game stored in one folder now make a single medallion on the wheel, with the look of the default version (the highest version number, or the one you choose); two namesake games in one folder stay separate, and scores, favorites, statistics, collections and challenges stay per version.
+- Details screen > "Version": plays another version of the game, or makes it the wheel's version; the choice is kept in the folder's .info.
+- Game media: when the folder holds several versions, each media item is stored for all versions or for this version only, without touching the others' media; the card says whether it is shared or this version's own.
+
 ### 0.2.7-essai.102 · 2026-12-14
 
 - Bringing tables in from another installation: as soon as you tick tables, before any analysis, Cyber Pinball says what the import will do to your drive. Same drive: NTFS hard links, almost no extra space. Another drive: the files will be duplicated, with the estimated size, the free space before and after (for example "C: will go from about 820 GB free to 340 GB") and how to avoid the copy. The estimate takes a few seconds, even for 1,500 tables; the add plan keeps the exact calculation and also shows the free space after the import.

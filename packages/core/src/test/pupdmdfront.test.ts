@@ -67,24 +67,17 @@ test('Aerosmith option 6 : l’écran 5 du pack est dessiné dans la fenêtre du
 
 test('FullDMD et pack sur l’écran 5 : jamais « DMD de la table devant le pack »', () => {
   const t = setup();
-  assert.ok(!codes(diagnose(t.entry(), t.ctx())).includes('pupHidesDmd'));
   assert.deepEqual(repairPupForPlay(t.entry(), t.ctx(), { trashDir: `${t.tablesDir}-corbeille` }), []);
   assert.ok(!fs.existsSync(t.iniFile));
   done(t);
 });
 
-test('DMD de jeu masqué : rien à garder devant, le pack garde la fenêtre même sur un vrai DMD', () => {
+test('le médecin ne pose plus la priorité du pack : la décision des médias s\'en charge, sur un vrai DMD comme DMD masqué', () => {
   const t = setup();
-  assert.ok(!codes(diagnose(t.entry(), t.ctx({ cabinet: REALDMD, dmdHidden: true }))).includes('pupHidesDmd'));
-  // Le DMD de jeu visible, borne à vrai DMD : la réparation reste proposée, avec sa trace dans le .info.
-  const found = diagnose(t.entry(), t.ctx({ cabinet: REALDMD })).find((f) => f.code === 'pupHidesDmd')!;
-  assert.match(found.detail, /retire la ligne « Priority\.PUP = 0 »/);
-  assert.deepEqual(repairPupForPlay(t.entry(), t.ctx({ cabinet: REALDMD }), { trashDir: `${t.tablesDir}-corbeille` }).map((f) => f.code), ['pupHidesDmd']);
-  assert.equal(IniDocument.parse(fs.readFileSync(t.iniFile, 'utf8')).get('ScoreView', 'Priority.PUP'), '0');
-  assert.equal(pupMemory(readInfo(t.entry().infoFile), 'Aerosmith2019PUP')?.dmdFront, 'priorityPup');
-  // Puis le joueur masque le DMD : la ligne posée par la réparation est retirée, la trace aussi.
-  assert.deepEqual(repairPupForPlay(t.entry(), t.ctx({ cabinet: REALDMD, dmdHidden: true }), { trashDir: `${t.tablesDir}-corbeille` }).map((f) => f.code), ['pupDmdFrontUndo']);
-  assert.ok(!fs.existsSync(t.iniFile), 'le .ini vidé part à la corbeille');
+  for (const dmdHidden of [false, true]) {
+    assert.deepEqual(repairPupForPlay(t.entry(), t.ctx({ cabinet: REALDMD, dmdHidden }), { trashDir: `${t.tablesDir}-corbeille` }), []);
+    assert.ok(!fs.existsSync(t.iniFile));
+  }
   assert.equal(pupMemory(readInfo(t.entry().infoFile), 'Aerosmith2019PUP')?.dmdFront, undefined);
   done(t);
 });
@@ -104,7 +97,7 @@ test('ligne déjà posée par la version 0.2.6 (Priority.PUP et clés de la plac
 
 // Suite de l'issue 22 : retirer la ligne rendait la fenêtre au pack même quand le .directb2s a son propre FullDMD, avec
 // les afficheurs du score dessus (Back to the Future, 13/12/2026 : panneau « Destination Time » recouvert par le pack).
-test('FullDMD du .directb2s qui montre le score : il reste devant le pack, la ligne est posée et n’est plus retirée', () => {
+test('FullDMD du .directb2s qui montre le score : le médecin ne pose ni ne retire rien, la décision des médias le garde devant le pack', () => {
   const screens = parseScreens(AEROSMITH);
   assert.equal(dmdFrontSkip({ cabinet: FULLDMD, screens, b2sDmdScore: true }), undefined);
   assert.equal(dmdFrontSkip({ cabinet: FULLDMD, screens, b2sDmdScore: false }), 'fulldmd-pack', 'sans afficheurs : le pack garde la fenêtre');
@@ -113,13 +106,9 @@ test('FullDMD du .directb2s qui montre le score : il reste devant le pack, la li
   assert.equal(dmdFrontSkip({ cabinet: FULLDMD, screens, b2sDmdScore: true, dmdHidden: true }), 'dmd-hidden');
   const t = setup();
   const ops = { trashDir: `${t.tablesDir}-corbeille` };
-  // Table abîmée par la version d'avant (ligne retirée) : la réparation la repose, puis n'y touche plus.
-  assert.deepEqual(repairPupForPlay(t.entry(), t.ctx({ b2sDmdScore: true }), ops).map((f) => f.code), ['pupHidesDmd']);
-  assert.equal(IniDocument.parse(fs.readFileSync(t.iniFile, 'utf8')).get('ScoreView', 'Priority.PUP'), '0');
+  // Plus de ligne posée par le médecin : la décision des médias (medias-partie.ts) tient la fenêtre.
   assert.deepEqual(repairPupForPlay(t.entry(), t.ctx({ b2sDmdScore: true }), ops), []);
-  assert.equal(pupInDmdWindow(t.entry(), scriptFacts(SCRIPT)), false);
-  // Le .directb2s remplacé par un autre, sans afficheurs : la fenêtre revient au pack.
-  assert.deepEqual(repairPupForPlay(t.entry(), t.ctx(), ops).map((f) => f.code), ['pupDmdFrontUndo']);
+  assert.ok(!fs.existsSync(t.iniFile));
   done(t);
 });
 
