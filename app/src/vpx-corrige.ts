@@ -44,6 +44,9 @@
 //   rapports du 12/2026). Afficheurs à segments sans ROM dessinés, numérotation du fichier suivie (correctif 24).
 // - le plugin PuP encore (série 26, 13/12/2026) : un écran du pack dessiné deux fois dans une image de VPX (sa fenêtre et
 //   un flasher PUPSCREEN<n>) montre la même image de la vidéo ; le second dessin revenait trois images en arrière ;
+// - le plugin PuP encore (série 28, 13/12/2026) : un fichier média endommagé d'un pack (zéros au milieu d'un
+//   téléchargement : BackToGlass01.mp4 de Back to the Future) était décodé en erreur, rebouclé, et laissait l'image
+//   du fond figée toute la partie ; il est abandonné avec une ligne au journal (« Damaged media file ») et jamais rejoué.
 // Les autres plugins et les bibliothèques (dont dmdutil64.dll) restent ceux de l'archive.
 //
 // Seulement sur la version pour laquelle il est construit (VPX_CORRIGE_VERSION) : un autre VPX (essai 10.9, VPX de
@@ -175,8 +178,8 @@ export function installVpxCorrigeAtStartup(vpx: { exe: string; version: string }
   return r;
 }
 
-/** Série de correctifs livrée (« patched Cyber Pinball 27 ») : la même que VPX_BASE.patch de scripts/vpx-corrige.mjs. */
-export const VPX_CORRIGE_PATCH = 27;
+/** Série de correctifs livrée (« patched Cyber Pinball 28 ») : la même que VPX_BASE.patch de scripts/vpx-corrige.mjs. */
+export const VPX_CORRIGE_PATCH = 28;
 
 /** Série à partir de laquelle VPX écrit les variables du script demandées (CYBERPINBALL_SCRIPT_VARS, correctif 27) : score des tables sans ROM. */
 export const SCRIPT_VARS_VPX_PATCH = 27;

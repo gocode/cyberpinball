@@ -21,6 +21,7 @@ import * as path from 'node:path';
 import {
   cutStereoAtStart,
   fixManagerRunning,
+  flatGameProbeNeeded,
   IniDocument,
   isNvidia3dVisionEmitter,
   playfieldOnPrimary,
@@ -150,7 +151,17 @@ export interface StereoChange {
  */
 export async function stereoFor(wanted: boolean, settle = true): Promise<StereoChange> {
   if (noStereoDriver || !nvapiPresent()) return {};
+  // Partie à plat : la stéréo est connue coupée, la sonde de 5 s n'a rien à apprendre (flatGameProbeNeeded).
+  if (!wanted && !flatGameProbeNeeded(knownStereo, fixManagerFact().fixManagerOpen === true)) {
+    if (!probeSkipped) {
+      probeSkipped = true;
+      console.log('Lunettes 3D : sonde du pilote évitée avant les parties à plat (3D stéréoscopique connue coupée, 3D Fix Manager fermé) ; elle prend plusieurs secondes pendant le chargement.'); // i18n-ignore : journal
+    }
+    return { before: false, after: false };
+  }
+  if (wanted) knownStereo = undefined; // rallumée pour la partie en relief : l'état n'est plus connu
   const read = await runProbe('read');
+  knownStereo = read.stereo;
   // Sans pilote 3D, il ne revient qu'après une installation et un redémarrage : plus de sonde avant les parties.
   if (!process.env.CYBERPINBALL_NVIDIA_3DVISION && (!read.nvapi || read.stereo === undefined)) noStereoDriver = true;
   if (!read.nvapi || read.stereo === undefined || read.stereo === wanted) {
@@ -159,9 +170,13 @@ export async function stereoFor(wanted: boolean, settle = true): Promise<StereoC
   }
   const changed = await runProbe(wanted ? 'enable' : 'disable');
   const result: StereoChange = { before: read.stereo, ...(changed.change !== undefined ? { change: changed.change } : {}) };
-  if (!settle) return { ...result, ...(changed.stereo !== undefined ? { after: changed.stereo } : {}) };
+  if (!settle) {
+    knownStereo = changed.stereo;
+    return { ...result, ...(changed.stereo !== undefined ? { after: changed.stereo } : {}) };
+  }
   await new Promise((r) => setTimeout(r, SETTLE_MS));
   const again = await runProbe('read');
+  knownStereo = again.stereo;
   // Le relevé gardé ne vaut plus : remplacé par cette relecture, sans quoi nvidia3dVisionFacts relirait
   // le pilote par une sonde synchrone juste avant la partie.
   if (again.nvapi) keep(again);
@@ -174,6 +189,10 @@ export async function stereoFor(wanted: boolean, settle = true): Promise<StereoC
 let refused = false;
 /** Pas de pilote NVIDIA, ou pas de pilote 3D : lu une fois, jusqu'au prochain démarrage de Cyber Pinball. */
 let noStereoDriver = false;
+/** La stéréo globale telle que la dernière lecture de ce lancement l'a vue ; undefined : inconnue (flatGameProbeNeeded). */
+let knownStereo: boolean | undefined;
+/** La sonde évitée est dite une fois au journal. */
+let probeSkipped = false;
 
 /** Relit le pilote sans bloquer le front-end (avant une partie) ; nvidia3dVisionFacts rend ensuite ce relevé. */
 export async function refreshNvidiaDriver(): Promise<void> {
@@ -183,6 +202,7 @@ export async function refreshNvidiaDriver(): Promise<void> {
 
 /** Garde ce relevé du pilote (sans le code d'un appel) pour nvidia3dVisionFacts. */
 function keep(facts: NvapiProbe): void {
+  knownStereo = facts.stereo;
   kept = { at: Date.now(), facts: { nvapi: facts.nvapi, ...(facts.driver !== undefined ? { driver: facts.driver } : {}), ...(facts.stereo !== undefined ? { stereo: facts.stereo } : {}) } };
 }
 
@@ -212,6 +232,7 @@ export async function stereoOffAtStart(): Promise<void> {
   const started = Date.now();
   const result = await cutStereoAtStart(runProbe, (ms) => new Promise((resolve) => setTimeout(resolve, ms))).catch(() => ({}) as StartupStereo);
   const took = `${Date.now() - started} ms`;
+  knownStereo = result.after ?? result.before;
   if (result.before !== true) return console.log(`Lunettes 3D : 3D stéréoscopique du pilote ${result.before === false ? 'coupée' : 'non lue'} au lancement (${took}).`); // i18n-ignore : journal
   if (result.after === false) return console.log(`Lunettes 3D : 3D stéréoscopique du pilote active au lancement, coupée avant les fenêtres de Cyber Pinball (${took}) ; rallumée pour chaque partie en relief.`); // i18n-ignore : journal
   // Toujours active (ou pas relue) : un programme la remet, et l'ouverture risque de rester figée.

@@ -46,6 +46,7 @@ import { profileRepeatedStalls, profileStartup } from './stall-profile';
 import { journalIncidents, journalNativeCrashes, journalPolicyViolations, journalProcessesGone, journalUncaught, reviveCrashedWindows } from './uncaught';
 import { startWizard } from './wizard';
 import { stereoOffAtStart } from './nvidia-3dvision';
+import { videoDecodeStartLine } from './video-decode';
 import { terminateCurrentProcess } from '@cyberpinball/win-displays/dist/desktop';
 
 // Aucun menu d'application : les raccourcis du menu par défaut d'Electron faisaient tomber la borne (app-menu.ts).
@@ -118,6 +119,8 @@ if (displaySurvey) {
   app.whenReady().then(async () => {
     if (!(await single)) return app.exit(0);
     await stereoOff;
+    const decodeLine = videoDecodeStartLine();
+    if (decodeLine) console.log(decodeLine);
     // Le veilleur de la relance par Start sait que Cyber Pinball est ouvert : il ne relance rien.
     noteAppRunning(loc.dataDir);
     // Un autre menu de borne ouvert (PinUP Popper…) : aucun écran n'est pris avant qu'il soit

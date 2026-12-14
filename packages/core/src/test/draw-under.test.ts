@@ -42,6 +42,7 @@ function fakeWindow(title: string, bounds: Rect, throttled = true) {
 const load = () =>
   require(path.join(APP, 'dist', 'draw-under.js')) as {
     keepDrawnUnder(overlay: unknown, bounds: Rect, windows: readonly unknown[]): string[];
+    keepContentsDrawn(contents: unknown): () => void;
   };
 
 const PLAYFIELD = { x: 0, y: 0, width: 3840, height: 2160 };
@@ -97,4 +98,26 @@ test('tout calque transparent affiché traverse la souris ou garde dessiné ce q
       return shown && !/setIgnoreMouseEvents\(true\)|keepDrawnUnder\(/.test(text);
     });
   assert.deepEqual(offenders, [], 'appeler keepDrawnUnder (app/src/draw-under.ts) avant de montrer le calque');
+});
+
+// Chargement d'une table (13/12/2026) : VPX ouvre ses fenêtres avant d'avoir dessiné, Chromium croit les
+// pages du menu recouvertes et met en pause la vidéo et la musique du chargement quelques secondes.
+test('une retenue garde la page dessinée, le frein revient avec la dernière rendue, une seule fois chacune', () => {
+  const { keepContentsDrawn } = load();
+  const field = fakeWindow('Plateau', PLAYFIELD);
+  const loading = keepContentsDrawn(field.webContents);
+  const cover = keepContentsDrawn(field.webContents);
+  assert.equal(field.throttled(), false);
+  loading();
+  loading();
+  assert.equal(field.throttled(), false, 'rendre deux fois la même retenue ne compte qu’une fois');
+  cover();
+  assert.equal(field.throttled(), true);
+  assert.deepEqual(field.calls, [false, true]);
+});
+
+test('le front-end garde ses fenêtres dessinées pendant le chargement d’une table', () => {
+  const text = fs.readFileSync(path.join(SOURCES, 'frontend.ts'), 'utf8');
+  assert.match(text, /holdWindowsWhileLoading\(state\.phase === 'loading'\)/, 'broadcast() retient les fenêtres tant que la phase est « loading »');
+  assert.match(text, /keepContentsDrawn\(win\.webContents\)/);
 });

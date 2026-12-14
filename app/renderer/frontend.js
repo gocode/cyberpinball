@@ -2330,6 +2330,8 @@ window.cyber.onState((s) => {
   inWheelBurst = burst;
   // Écran des tables quitté : le relevé de fluidité en attente part au journal (cadence-ecran.js).
   if (s.phase !== 'menu') window.CyberCadence?.flush();
+  // Chargement d'une table : la fluidité de cette fenêtre, et le temps où elle s'est crue cachée (cadence-ecran.js).
+  window.CyberCadence?.loading(s.phase === 'loading', role);
   // Juke-box quitté (Exit, partie, extinction) : la lecture de cette fenêtre s'arrête, ses zones sont oubliées.
   document.documentElement.classList.toggle('jukebox-phase', s.phase === 'jukebox');
   // Au bureau, la gestion ouverte depuis le lecteur garde la musique : le clip, caché, joue en fond.

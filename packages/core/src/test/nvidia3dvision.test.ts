@@ -12,6 +12,7 @@ import { anaglyphGameSettings, anaglyphWheelRelief, DEFAULT_ANAGLYPH, isAnaglyph
 import {
   cutStereoAtStart,
   fixManagerRunning,
+  flatGameProbeNeeded,
   isNvidia3dVisionEmitter,
   STARTUP_STEREO_SETTLE_MS,
   NVIDIA_3DVISION_LAST_DRIVER,
@@ -313,4 +314,14 @@ test('le bilan dit au joueur, avec le bon ton', () => {
   const unknown = nvidia3dVisionOutcomeText({ state: 'unknown', line: '' });
   assert.equal(unknown.tone, 'warning');
   assert.match(unknown.text, /inconnu/);
+});
+
+test('partie à plat : la sonde NVAPI de 5 s ne remplit pas le chargement quand la stéréo est connue coupée', () => {
+  assert.equal(flatGameProbeNeeded(false, false), false, 'stéréo connue coupée : rien à lire');
+  assert.equal(flatGameProbeNeeded(undefined, false), true, 'état inconnu : lire');
+  assert.equal(flatGameProbeNeeded(true, false), true, 'active : la couper');
+  assert.equal(flatGameProbeNeeded(false, true), true, '3D Fix Manager ouvert peut la rallumer : lire');
+  const source = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'nvidia-3dvision.ts'), 'utf8');
+  assert.match(source, /!flatGameProbeNeeded\(knownStereo, /, 'stereoFor consulte la connaissance de la stéréo avant de lancer la sonde');
+  assert.match(source, /knownStereo = result\.after \?\? result\.before;/, 'la coupure du démarrage alimente cette connaissance');
 });

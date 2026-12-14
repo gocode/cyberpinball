@@ -14,6 +14,9 @@ import {
   repairMojibake,
   romStartFailure,
   romStartText,
+  damagedPupMedia,
+  damagedPupMediaJournal,
+  damagedPupMediaText,
   otherVpxEndLine,
   otherVpxFor,
   otherVpxLabel,
@@ -434,6 +437,7 @@ import { handleSecondLaunch } from './single-instance';
 import { installVpx, vpxArchivePresent } from './install-vpx';
 import { describeVcRuntime, ensureVcRuntime, vcRuntimeReady } from './vc-runtime';
 import { armRecording, type RecordingOutcome, type RecordingRun, type RecordingScreen } from './game-recording';
+import { keepContentsDrawn } from './draw-under';
 import { launchVpx, simulateVpx, vpxPrefDir, type LaunchResult } from './launcher';
 import { lastLaunchLogPath, rememberLaunch, rememberPlayedTable } from './launch-evidence';
 import { restoreVpxFiles, vpxChangedFiles, vpxFilesStatus } from './vpx-integrity';
@@ -526,7 +530,8 @@ import { WheelRepeat } from './wheel-repeat';
 import { addTableCard, addTableFooter, addTableNeighbor, backToWheel, wheelSlots } from './empty-wheel';
 import { tablesAhead } from './wheel-ahead';
 import { WheelThumbs, type WheelArt } from './wheel-thumbs';
-import { screenPaceLine } from './screen-pace';
+import { loadingPaceLine, screenPaceLine } from './screen-pace';
+import { noteDecoderStall } from './video-decode';
 import { createJukeboxSettings } from './jukebox-settings';
 import { createIntroMenu } from './intro-menu';
 import { createLanguageMenu } from './language-menu';
@@ -997,6 +1002,8 @@ let roleRects: RoleRect[] = [];
 /** Les pages du menu, écran par écran (pixels physiques) : rendues aussi pour le casque (casque-vues.ts). */
 let headsetPages: HeadsetPage[] = [];
 /** Rôles que VPX occupe pendant la partie (sa fenêtre passe devant la nôtre) : figés, quel que soit le réglage. */
+/** Fichiers média de PuP-Pack déjà signalés comme endommagés depuis le lancement (table|fichier) : l'écran ne revient pas à chaque partie. */
+const damagedPupMediaTold = new Set<string>();
 let occupied = new Set<RoleId>();
 /** Écrans que VPX a occupés depuis le début de la partie en cours : la bande ne s'y pose plus. */
 let occupiedThisGame = new Set<RoleId>();
@@ -6136,6 +6143,13 @@ export function startFrontend(): void {
       else menuSinkWaiters.push(waiter);
     }
   });
+  ipcMain.on('loading-pace', (event, pace: unknown) => {
+    if (isHeadsetView(event.sender)) return;
+    const line = loadingPaceLine(pace);
+    if (line) console.log(line);
+    const decoderLine = noteDecoderStall((pace as { media?: unknown } | undefined)?.media);
+    if (decoderLine) console.warn(decoderLine);
+  });
   ipcMain.on('screen-pace', (event, pace: unknown) => {
     if (isHeadsetView(event.sender)) return;
     const line = screenPaceLine(pace);
@@ -8337,6 +8351,9 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   };
   // Ce qui a pris le temps de l’appui au démarrage de VPX : rien d'autre que l'écran de chargement et la préparation.
   console.log(`Lancement : VPX lancé ${Date.now() - pressedAt} ms après le Start (écran de chargement ${loadingMs} ms${captureMs ? `, captures des essais ${captureMs} ms` : ''}, préparation ${Date.now() - preparing} ms ; lancement en cinéma ${cinema.running ? 'joué' : 'coupé'}).`);
+  // Ce que la ligne ci-dessus ne dit pas : VPX ne démarre qu'après la suite de la préparation (sonde du pilote 3D, DOF, LED…) ;
+  // plus d'une seconde d'attente, en plein écran de chargement, est notée (14/12/2026 : 5 s sur la PinCab, vidéo du chargement figée).
+  const preparedAt = Date.now();
   // Les fenêtres de VPX paraissent avant celle du jeu : le cartouche du chargement le dit.
   const onWindows = () => launchStep('windows');
   // Réalité virtuelle (vr.ts) : activée et un runtime OpenXR présent, VPX reçoit un INI à part, la VR
@@ -8658,6 +8675,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   const sternWitness = simulated === undefined ? sternRecords?.witness() : undefined;
   const sternWitnessTimer = sternWitness ? setInterval(() => sternWitness.sample(), 2000) : undefined;
   sternLaunched = Date.now(); // un journal d’UnSpike d’avant est celui d’une autre partie
+  if (simulated === undefined && Date.now() - preparedAt > 1000) console.log(`Lancement : VPX ne démarre vraiment que ${Date.now() - preparedAt} ms après « VPX lancé » (suite de la préparation de la partie) ; l'écran de chargement attend.`); // i18n-ignore : journal
   const game =
     simulated !== undefined
       ? simulateVpx({ onPlaying, onForeground, onWindows, ...(simulatedLoadMs ? { loadMs: simulatedLoadMs } : {}), ...(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE ? { crashCode: Number(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE) } : {}) })
@@ -8839,11 +8857,20 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   if (vision3dSource) noteVision3dGame(vision3dLog, vision3dLogFrom);
   // ROM que PinMAME n'a pas pu démarrer pendant cette partie (romstart.ts) : dite au retour.
   let romNotStarted: Message | undefined;
+  // Fichier média de PuP-Pack abandonné comme endommagé par le plugin (série 27 de VPX, pupdamaged.ts) : dit une fois par fichier.
+  let pupDamaged: Message | undefined;
   if (cadenceLogFrom !== undefined) {
     const gameLines = noteGameCadence({ logsDir: path.join(loc.dataDir, 'logs'), tableFile: played.file, tableId: table.id, vpxLog, from: cadenceLogFrom, vr: playedVr, others: openDuringGame, defender: { title: table.title, programs: () => defenderExclusion.programs() } });
     if (musicGame) musicAfterGame(musicGame, gameLines);
     const romFailure = romStartFailure(gameLines);
     if (romFailure) romNotStarted = { ...romStartText(romFailure), table: table.file };
+    const damagedLine = damagedPupMediaJournal(table.id, gameLines);
+    if (damagedLine) {
+      console.log(damagedLine);
+      const fresh = damagedPupMedia(gameLines).filter((file) => !damagedPupMediaTold.has(table.id + '|' + file));
+      for (const file of fresh) damagedPupMediaTold.add(table.id + '|' + file);
+      if (fresh.length) pupDamaged = { ...damagedPupMediaText(fresh), table: table.file };
+    }
     // Pré-réglages (mode Auto) : le temps de rendu de la carte graphique, seulement d'une partie sur les écrans sans lunettes 3D.
     if (qualityPrepared && !playedVr && !vrGame && !anaglyphGame) {
       const quality = qualityAfterGame(loc.dataDir, gameLines, activeVpxIni(loc), played.file);
@@ -8985,7 +9012,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
       // Sans relevé des scores, le niveau n'attend rien de plus.
       if (!scoresBefore) levelAfterGame();
     }
-    const unseen = romNotStarted ?? (simulated === undefined ? joystickMessage(install.version) : undefined);
+    const unseen = romNotStarted ?? pupDamaged ?? (simulated === undefined ? joystickMessage(install.version) : undefined);
     state = unseen ? { ...state, phase: 'message', message: unseen } : { ...state, phase: 'menu' };
     // Partie enregistrée : son écran (aperçu, utiliser pour la roue, garder, jeter) avant la roue.
     if (recorded && !unseen) showRecording({ ...recorded, table: tables.find((t) => t.id === table.id) ?? recorded.table });
@@ -9428,16 +9455,37 @@ function holdLoadingScreen(gamePid: number | undefined): void {
   }
   // Toujours dessinée pendant la retenue : VPX peut la recouvrir un instant avant d'être glissé derrière.
   const contents = win.webContents;
-  const throttled = contents.getBackgroundThrottling();
-  contents.setBackgroundThrottling(false);
+  const giveBack = keepContentsDrawn(contents);
   const cover = coverGame({ title: playfieldTitle, ownPid: process.pid, gamePid, log: (line) => console.log(line) });
   sternBoot = {
     release() {
       cover.release();
-      if (!contents.isDestroyed()) contents.setBackgroundThrottling(throttled);
+      giveBack();
     },
   };
   broadcast();
+}
+
+/**
+ * Pendant le chargement, toutes les fenêtres restent dessinées. VPX ouvre ses fenêtres avant d'avoir
+ * dessiné quoi que ce soit : Chromium les croit recouvertes (occlusion native), met la page en
+ * arrière-plan, et la vidéo du chargement, sa musique et ses animations s'arrêtent plusieurs secondes
+ * avant de reprendre, alors que l'écran, lui, montre toujours le chargement (13/12/2026). Le frein
+ * revient quand la partie commence : sous VPX, les pages du menu ne coûtent plus rien.
+ */
+const loadingHolds = new Map<BrowserWindow, () => void>();
+
+function holdWindowsWhileLoading(loading: boolean): void {
+  for (const [win, give] of loadingHolds) {
+    if (loading && !win.isDestroyed()) continue;
+    loadingHolds.delete(win);
+    if (!win.isDestroyed()) give();
+  }
+  if (!loading) return;
+  for (const win of windows.values()) {
+    if (win.isDestroyed() || loadingHolds.has(win)) continue;
+    loadingHolds.set(win, keepContentsDrawn(win.webContents));
+  }
 }
 
 /** La table reprend le plateau. */
@@ -10839,6 +10887,7 @@ function broadcast(): void {
   if (broadcastPhase !== state.phase) usage.view(state.phase);
   if (broadcastPhase === 'playing' && state.phase !== 'playing') updates.checkSoon();
   broadcastPhase = state.phase;
+  holdWindowsWhileLoading(state.phase === 'loading');
   // Partie en préparation ou en cours, de quelque jeu que ce soit : les LED sont à DOF, le port est rendu.
   // Sauf une table sans ROM aux effets LED voulus (dof-evenements-jeu.ts) : le port reste à Cyber Pinball.
   const gameOn = state.phase === 'loading' || state.phase === 'playing';

@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.107 · 2026-12-14
+
+- Le chargement d'une table ne se fige plus au bout de quelques secondes sur les machines concernées : la vidéo et la musique du chargement s'arrêtaient de 3 à 7 secondes quand VPX ouvrait ses fenêtres, parce que le décodeur vidéo de la carte graphique (pilote ancien : constaté sur une borne au pilote NVIDIA de 2020) ralentissait alors à une dizaine d'images par seconde. Cyber Pinball constate l'arrêt (un lecteur figé alors que son fichier est déjà en mémoire), le note sur cette machine seulement et démarre ensuite en décodage logiciel, sans ce défaut : seul le premier chargement qui fige reste visible. Le journal le dit ("Vidéo : décodage logiciel"), et la variable CYBERPINBALL_DECODAGE_MATERIEL=1 rétablit le décodeur de la carte ; une nouvelle version de Chromium le réessaie d'elle-même. Les machines qui n'ont jamais figé ne changent pas. Le journal dit aussi, pour chaque écran, les arrêts du chargement et les lecteurs figés.
+- Un fichier vidéo ou son endommagé dans un PuP-Pack ne fige plus l'écran de la table pour toute la partie (Back to the Future : 704 Ko de zéros dans BackToGlass01.mp4, qui laissait le fond de l'écran fixe une partie sur quatre). VPX abandonne le fichier illisible avec une seule ligne au journal ("Damaged media file") au lieu d'une ligne par paquet, ne le rejoue plus et laisse jouer les autres. Après la partie, Cyber Pinball nomme le fichier abîmé au joueur (dans Back to the Future, ce fichier est abîmé dans le pack distribué lui-même : un nouveau téléchargement ne le répare pas forcément).
+
 ### 0.2.7-essai.106 · 2026-12-14
 
 - Le bouton Mode nuit de l'interface ne peut plus être un bouton du jeu (Exit, Start…) : le mode nuit marche aussi en partie, et un même bouton faisait les deux (par exemple, chaque sortie de partie allumait ou éteignait le mode nuit). L'assistant refuse ce doublon ; un bouton du jeu relevé sur cette touche la reprend, et l'assistant le dit. Une borne déjà réglée ainsi n'en tient plus compte : relève le mode nuit sur un autre bouton.

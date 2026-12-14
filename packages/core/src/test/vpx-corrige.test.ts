@@ -618,6 +618,28 @@ test('série 26 : une texture dessinée en sRGB et en linéaire garde une marque
     assert.ok(fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', doc), 'utf8').includes('26-texture-dessinee-deux-fois.patch'), doc + ' décrit le correctif');
 });
 
+test('série 28 : un fichier média endommagé d’un PuP-Pack est abandonné au lieu d’être rebouclé en erreur', () => {
+  // 13/12/2026 : le fond de Back to the Future restait figé pour toute la partie quand le script choisissait BackToGlass01.mp4,
+  // dont 704 Ko du milieu étaient à zéro (téléchargement abîmé) : le décodeur refusait chaque paquet (AVERROR_INVALIDDATA,
+  // 367 audio et 234 vidéo en 20 ms au journal), le lecteur rebouclait le fichier et gardait des images périmées à l'écran.
+  const diff = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs', '28-pup-fichier-endommage.patch'), 'utf8');
+  assert.doesNotMatch(diff, /\r/, 'fins de ligne LF, comme les sources');
+  assert.match(diff, /Added by Cyber Pinball, \d{4}-\d{2}-\d{2} \(patched Cyber Pinball 28\)/);
+  assert.deepEqual([...diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]),
+    ['plugins/pup/PUPMediaManager.cpp', 'plugins/pup/PUPMediaPlayer.cpp', 'plugins/pup/PUPMediaPlayer.h']);
+  const added = diff.split('\n').filter((l) => /^\+(?!\+\+)/.test(l)).map((l) => l.slice(1)).join('\n');
+  // Le lecteur compte les paquets refusés, abandonne le fichier au-delà de la moitié (30 au moins) et le retient ;
+  // le gestionnaire ne le rejoue plus et ne fait rien de plus qu'un défaut isolé (une ligne au journal, pas une par paquet).
+  for (const line of ['failVideo >= 30 && failVideo * 2 > sentVideo', 'g_brokenMedia.insert(m_filename)', 'Damaged media file, playback abandoned', 'IsBrokenMedia(szPath)', 'IsBrokenMedia(m_bg.szPath)'])
+    assert.ok(added.includes(line), line);
+  assert.doesNotMatch(added, /LOGE\("Unable to send (audio|video) packet"s\)/, 'plus une ligne par paquet');
+  assert.match(diff, /^-\s+LOGE\("Unable to send video packet"s\);$/m, 'la ligne par paquet est retirée');
+  const sorted = fs.readdirSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs')).filter((f) => f.endsWith('.patch')).sort();
+  assert.equal(sorted.at(-1), '28-pup-fichier-endommage.patch', 'dernier correctif de la série 28');
+  for (const doc of ['LISEZMOI.md', 'README.md'])
+    assert.ok(fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', doc), 'utf8').includes('28-pup-fichier-endommage.patch'), doc + ' décrit le correctif');
+});
+
 test('série 27 : les variables globales du script lues pendant la partie, pour le score des tables sans ROM', () => {
   // 13/12/2026 : une table originale (Big Lebowski, The Matrix, Goonies…) ne gardait que le score entré à son tableau
   // d'honneur. VPX lit, sur le fil du script, les variables demandées par CYBERPINBALL_SCRIPT_VARS et écrit leurs valeurs

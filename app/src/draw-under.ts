@@ -15,6 +15,25 @@ type Contents = BrowserWindow['webContents'];
 /** Nombre de calques qui tiennent chaque fenêtre dessinée : le frein revient avec le dernier fermé. */
 const holders = new Map<Contents, number>();
 
+/**
+ * Garde la page dessinée (ni frein d'arrière-plan, ni pause des médias quand une fenêtre la recouvre) tant que
+ * la retenue n'est pas rendue. Comptée : le frein ne revient qu'avec la dernière retenue rendue.
+ */
+export function keepContentsDrawn(contents: Contents): () => void {
+  const count = holders.get(contents) ?? 0;
+  if (count === 0) contents.setBackgroundThrottling(false);
+  holders.set(contents, count + 1);
+  let given = false;
+  return () => {
+    if (given) return;
+    given = true;
+    const left = (holders.get(contents) ?? 1) - 1;
+    if (left > 0) return void holders.set(contents, left);
+    holders.delete(contents);
+    if (!contents.isDestroyed()) contents.setBackgroundThrottling(true);
+  };
+}
+
 function overlaps(a: Rectangle, b: Rectangle): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
@@ -27,23 +46,10 @@ export function keepDrawnUnder(overlay: BrowserWindow, bounds: Rectangle, window
   const covered = windows.filter(
     (w) => w !== overlay && !w.isDestroyed() && overlaps(w.getBounds(), bounds) && (holders.has(w.webContents) || w.webContents.getBackgroundThrottling()),
   );
-  const held = covered.map((w) => w.webContents);
-  for (const contents of held) {
-    const count = holders.get(contents) ?? 0;
-    if (count === 0) contents.setBackgroundThrottling(false);
-    holders.set(contents, count + 1);
-  }
+  const releases = covered.map((w) => keepContentsDrawn(w.webContents));
   const titles = covered.map((w) => w.getTitle());
   overlay.once('closed', () => {
-    for (const contents of held) {
-      const count = (holders.get(contents) ?? 1) - 1;
-      if (count > 0) {
-        holders.set(contents, count);
-        continue;
-      }
-      holders.delete(contents);
-      if (!contents.isDestroyed()) contents.setBackgroundThrottling(true);
-    }
+    for (const release of releases) release();
   });
   return titles;
 }

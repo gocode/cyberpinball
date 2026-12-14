@@ -372,6 +372,16 @@ export async function cutStereoAtStart(
   return { before: true, ...(again.nvapi && again.stereo !== undefined ? { after: again.stereo } : {}) };
 }
 
+/**
+ * Avant une partie à plat, la sonde NVAPI (un processus neuf, 5 s sur la PinCab) n'a rien à apprendre quand la
+ * stéréo globale est déjà connue coupée dans ce lancement (lue au démarrage, relue ou coupée depuis) : elle
+ * remplissait pourtant les 5 s qui suivent « VPX lancé », en plein écran de chargement, dont la vidéo et la
+ * musique se figeaient (PinCab, 14/12/2026). 3D Fix Manager ouvert peut la rallumer à tout instant : sonde alors.
+ */
+export function flatGameProbeNeeded(known: boolean | undefined, fixManagerOpen: boolean): boolean {
+  return known !== false || fixManagerOpen;
+}
+
 export function stereoGlassesKindLabel(kind: StereoGlassesKind): string {
   return kind === 'nvidia' ? t('actives NVIDIA 3D Vision') : t('à filtres colorés');
 }

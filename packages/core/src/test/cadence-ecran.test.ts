@@ -11,7 +11,7 @@ import * as vm from 'node:vm';
 import { test } from 'node:test';
 import { REPO_ROOT } from './i18n-scan';
 
-const { screenPaceLine } = require(path.join(REPO_ROOT, 'app', 'dist', 'screen-pace.js')) as { screenPaceLine(raw: unknown): string | undefined };
+const { screenPaceLine, loadingPaceLine } = require(path.join(REPO_ROOT, 'app', 'dist', 'screen-pace.js')) as { screenPaceLine(raw: unknown): string | undefined; loadingPaceLine(raw: unknown): string | undefined };
 
 interface Sent {
   frames: number;
@@ -26,20 +26,37 @@ interface Sent {
 function page() {
   let now = 0;
   const pending: ((t: number) => void)[] = [];
+  const ids = new Map<(t: number) => void, number>();
+  let lastId = 0;
   const sent: Sent[] = [];
+  const loads: Record<string, unknown>[] = [];
+  const medias: Record<string, unknown>[] = [];
+  const timers: (() => void)[] = [];
+  const document = { hidden: false, listeners: [] as (() => void)[], addEventListener: (_type: string, run: () => void) => void document.listeners.push(run), querySelectorAll: () => medias };
   const ctx: Record<string, unknown> = {
     performance: { now: () => now },
-    requestAnimationFrame: (f: (t: number) => void) => (pending.push(f), pending.length),
-    document: { hidden: false },
+    setInterval: (f: () => void) => timers.push(f),
+    clearInterval: () => timers.splice(0),
+    requestAnimationFrame: (f: (t: number) => void) => {
+      const id = ++lastId;
+      ids.set(f, id);
+      pending.push(f);
+      return id;
+    },
+    document,
+    cancelAnimationFrame: (id: number) => {
+      const at = pending.findIndex((f) => ids.get(f) === id);
+      if (at >= 0) pending.splice(at, 1);
+    },
     innerWidth: 1440,
     innerHeight: 2560,
     devicePixelRatio: 1.5,
-    cyber: { screenPace: (p: Sent) => sent.push(p) },
+    cyber: { screenPace: (p: Sent) => sent.push(p), loadingPace: (p: Record<string, unknown>) => loads.push(p) },
   };
   ctx.window = ctx;
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(REPO_ROOT, 'app', 'renderer', 'cadence-ecran.js'), 'utf8'), ctx);
-  const api = ctx.CyberCadence as { watch(): void; flush(): void };
+  const api = ctx.CyberCadence as { watch(): void; flush(): void; loading(on: boolean, role: string): void };
   /** Une image, `ms` après la précédente ; faux s'il n'y en avait aucune de demandée. */
   const frame = (ms: number) => {
     now += ms;
@@ -47,7 +64,17 @@ function page() {
     f?.(now);
     return Boolean(f);
   };
-  return { api, frame, sent, pending, advance: (ms: number) => (now += ms) };
+  /** La page se croit cachée (recouverte) ou de nouveau visible. */
+  const hide = (hidden: boolean) => {
+    document.hidden = hidden;
+    for (const run of document.listeners) run();
+  };
+  /** Un tour du relevé des lecteurs, `ms` après le précédent. */
+  const pollMedia = (ms: number) => {
+    now += ms;
+    for (const run of timers) run();
+  };
+  return { api, frame, sent, loads, hide, pending, medias, pollMedia, advance: (ms: number) => (now += ms) };
 }
 
 test('fluidité de l’écran des tables : relevée pendant le défilement seulement, un résumé par minute au plus', () => {
@@ -92,4 +119,86 @@ test('fluidité de l’écran des tables : une ligne de journal lisible, rien po
   assert.equal(screenPaceLine('n’importe quoi'), undefined);
   assert.equal(screenPaceLine(null), undefined);
   assert.match(screenPaceLine({ frames: 10, slow: 99, worst: -5, seconds: 'x' })!, /10 images en 0 s de défilement, 10 lentes .* la plus longue 0 ms/);
+});
+
+test('chargement d’une table : arrêts de plus de 100 ms et temps « caché » relevés, un relevé à la fin seulement', () => {
+  const p = page();
+  p.api.loading(false, 'playfield');
+  assert.equal(p.pending.length, 0, 'hors chargement, aucune image demandée');
+  p.api.loading(true, 'playfield');
+  p.api.loading(true, 'playfield');
+  assert.equal(p.pending.length, 1, 'un seul suivi, même appelé à chaque état');
+  p.frame(16.7);
+  for (let i = 0; i < 40; i++) p.frame(16.7);
+  // VPX ouvre ses fenêtres : la page se croit cachée 3,2 s, aucune image ne vient.
+  p.hide(true);
+  p.advance(3200);
+  p.hide(false);
+  p.frame(16.7);
+  for (let i = 0; i < 40; i++) p.frame(i === 5 ? 140 : 16.7);
+  assert.equal(p.loads.length, 0, 'rien n’est écrit avant la fin du chargement');
+  p.api.loading(false, 'playfield');
+  assert.equal(p.loads.length, 1);
+  const l = p.loads[0]!;
+  assert.equal(l.role, 'playfield');
+  assert.equal(l.hiddenCount, 1);
+  assert.ok(Math.abs((l.hiddenMs as number) - 3200) < 5, String(l.hiddenMs));
+  assert.equal(l.stallCount, 2, 'les 3,2 s sans image, puis l’image de 140 ms');
+  assert.ok((l.worst as number) >= 3200);
+  assert.equal((l.stalls as unknown[]).length, 2);
+  assert.equal(l.width, 2160);
+  p.api.loading(false, 'playfield');
+  assert.equal(p.loads.length, 1, 'un seul relevé par chargement');
+  // Chargement suivant : un nouveau relevé, sans reste du précédent.
+  p.api.loading(true, 'backglass');
+  p.frame(16.7);
+  for (let i = 0; i < 70; i++) p.frame(16.7);
+  p.api.loading(false, 'backglass');
+  assert.equal(p.loads.length, 2);
+  assert.equal(p.loads[1]!.stallCount, 0);
+  assert.equal(p.loads[1]!.hiddenCount, 0);
+  assert.equal(p.loads[1]!.role, 'backglass');
+});
+
+test('chargement d’une table : une vidéo dont le temps n’avance plus est relevée avec son état, une qui avance non', () => {
+  const p = page();
+  const listeners: Record<string, () => void> = {};
+  const video = { tagName: 'VIDEO', paused: false, ended: false, readyState: 2, networkState: 2, currentSrc: 'cyber-media://x/Loading%20Medieval.mp4?v=1', currentTime: 1, buffered: { length: 0, end: () => 0 }, addEventListener: (name: string, run: () => void) => (listeners[name] = run) };
+  const moving = { ...video, currentSrc: 'cyber-media://x/Musique.mp3', tagName: 'AUDIO', currentTime: 0 };
+  p.medias.push(video, moving);
+  p.api.loading(true, 'playfield');
+  // Cinq secondes : l'audio avance toujours ; la vidéo avance 1,5 s puis s'arrête 3 s, puis repart.
+  for (let t = 0; t < 50; t++) {
+    p.pollMedia(100);
+    moving.currentTime += 0.1;
+    if (t < 15 || t >= 45) video.currentTime += 0.1;
+    if (t === 20) listeners.waiting?.();
+    p.frame(16.7);
+  }
+  p.api.loading(false, 'playfield');
+  const media = p.loads[0]!.media as { name: string; at: number; ms: number; ready: number; events: string }[];
+  assert.equal(media.length, 1, 'seule la vidéo figée est relevée');
+  assert.equal(media[0]!.name, 'video:Loading Medieval.mp4');
+  assert.ok(media[0]!.ms >= 2500 && media[0]!.ms <= 4000, `arrêt de ${media[0]!.ms} ms`);
+  assert.equal(media[0]!.ready, 2);
+  // Une vidéo en pause (le chargement n'en joue pas) n'est jamais comptée.
+  const q = page();
+  q.medias.push({ ...video, paused: true });
+  q.api.loading(true, 'dmd');
+  for (let t = 0; t < 30; t++) q.pollMedia(100);
+  q.api.loading(false, 'dmd');
+  assert.equal((q.loads[0]!.media as unknown[]).length, 0);
+});
+
+test('chargement d’une table : la ligne du journal dit les arrêts et le temps caché, rien pour un relevé vide', () => {
+  const line = loadingPaceLine({ role: 'playfield', frames: 600, seconds: 9.4, worst: 3200, stallCount: 1, stalls: [{ at: 3100, ms: 3200 }], hiddenCount: 1, hiddenMs: 3200, hidden: [{ at: 3100, ms: 3200 }], width: 3840, height: 2160 });
+  assert.match(line!, /^Fluidité du chargement \(playfield\) : 600 images en 9,4 s, la plus longue 3\s?200 ms ; 1 arrêt\(s\) de plus de 100 ms \(3\s?200 ms à 3,1 s\) ; page crue cachée 1 fois, 3\s?200 ms en tout \(3\s?200 ms à 3,1 s\) ; 3840 × 2160\.$/);
+  assert.match(loadingPaceLine({ role: 'dmd', frames: 500, seconds: 8, worst: 20, stallCount: 0, width: 1920, height: 1080 })!, /aucun arrêt de plus de 100 ms ; 1920 × 1080/);
+  const withMedia = loadingPaceLine({ role: 'playfield', frames: 600, seconds: 9.4, worst: 40, stallCount: 0, media: [{ name: 'video:Loading.mp4', at: 3100, ms: 3400, ready: 2, net: 2, buffered: 0, events: 'waiting@3150 stalled@3160' }, '<x>'], mediaCount: 1, width: 3840, height: 2160 });
+  assert.match(withMedia!, /lecteurs figés : video:Loading\.mp4 3\s?400 ms à 3,1 s \(prêt 2\/4, réseau 2, avance en tampon 0 s, événements waiting@3150 stalled@3160\)/);
+  assert.doesNotMatch(loadingPaceLine({ role: 'dmd', frames: 500, seconds: 8, worst: 20, stallCount: 0, width: 1920, height: 1080 })!, /lecteurs figés/);
+  assert.equal(loadingPaceLine({ frames: 0, seconds: 9 }), undefined);
+  assert.equal(loadingPaceLine({ frames: 30, seconds: 0.4 }), undefined);
+  assert.equal(loadingPaceLine('n’importe quoi'), undefined);
+  assert.match(loadingPaceLine({ role: '<script>', frames: 40, seconds: 2, stalls: 'x', hidden: [null] })!, /\(fenêtre\)/);
 });
