@@ -20,7 +20,6 @@ import {
   loadScoreJournal,
   localOutcome,
   navigationKeys,
-  onlyMine,
   profileDir,
   proposedSeats,
   revokeFromProfile,
@@ -77,8 +76,6 @@ test('nombre de joueurs : inconnu reste inconnu, et « Qui a joué ? » quand il
   assert.equal(localOutcome(['principal', 'bea'], 1), 'ask');
   assert.equal(localOutcome(['principal', 'bea'], 3), 'ask');
   assert.deepEqual(proposedSeats(3, ['bea', 'principal'], 'principal', ['principal', 'bea'], []), ['bea', 'principal', GUEST_SEAT]);
-  assert.deepEqual(onlyMine(['bea', 'principal'], 'principal'), [GUEST_SEAT, 'principal']);
-  assert.deepEqual(onlyMine(['bea', 'cyd'], 'principal'), ['principal', GUEST_SEAT]);
 });
 
 test('le relevé en direct donne le joueur 2 à sa place même si le joueur 1 n’a rien marqué', () => {

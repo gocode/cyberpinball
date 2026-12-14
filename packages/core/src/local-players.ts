@@ -100,12 +100,6 @@ export function proposedSeats(players: number, chosen: readonly Seat[] | undefin
   return Array.from({ length: players }, (_, i) => base[i] ?? GUEST_SEAT);
 }
 
-/** « Ne garder que le mien » : les autres places passent à Invité ; absent de la partie, je prends la première. */
-export function onlyMine(seats: readonly Seat[], current: string): Seat[] {
-  const mine = Math.max(0, seats.indexOf(current));
-  return seats.map((_, i) => (i === mine ? current : GUEST_SEAT));
-}
-
 /** Les scores du joueur `index` (0 : joueur 1) dans la séance. */
 export const seatScores = (played: readonly PlayedScore[], index: number): PlayedScore[] => played.filter((p) => (p.player ?? 1) === index + 1);
 

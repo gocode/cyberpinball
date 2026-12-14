@@ -120,8 +120,11 @@ test('menu système : « VPX d’essai (bêta) » dans Borne, proposé à tous a
 
 test('scores faits avec le VPX d’essai : jamais publiés dans les classements', () => {
   const frontend = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
-  const body = frontend.slice(frontend.indexOf('async function publishScores'), frontend.indexOf('socialNet.publishScore('));
-  assert.match(body, /if \(vpxInstall\(loc\)\?\.trial\) return/);
+  const from = frontend.indexOf('async function rankedGame');
+  assert.match(frontend.slice(from, frontend.indexOf('\n}', from)), /if \(vpxInstall\(loc\)\?\.trial\) return/);
+  // Seul à la table ou à plusieurs, la version classée vient toujours de là.
+  assert.match(frontend.slice(frontend.indexOf('async function publishScores'), from), /const game = await rankedGame\(table\);\s*if \(!game\) return;/);
+  assert.match(frontend, /localPlayersMenu\.gameOver\([^;]*rankedGame\(table\)/);
 });
 
 test('la jonction « current » n’est jamais repointée vers la version d’essai', () => {

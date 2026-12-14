@@ -65,6 +65,7 @@ export function fakeSocialNet(over?: Partial<SocialNet>): SocialNet {
       avatarFile: () => undefined,
       rankingAvatar: () => undefined,
       publishScore: () => undefined,
+      relayCabinetScores: noop,
       rankings: () => rankings,
       hideScore: noop,
       hidePlayer: noop,

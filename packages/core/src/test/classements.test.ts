@@ -171,6 +171,7 @@ interface Net {
   setAvatar(image: AvatarImage | undefined): void;
   avatarFile(key: string): string | undefined;
   rankingAvatar(key: string, hash: string): string | undefined;
+  relayCabinetScores(scores: readonly RankedScore[]): void;
   rankings(): RankingStore;
   setShareScores(on: boolean): void;
   setCountry(code: string | undefined): void;
@@ -207,6 +208,10 @@ test('deux bornes : mes scores partent signés, avec mon pays ; l’autre les re
     assert.equal(bob.country(), 'CA');
     bob.publishScore(score(42_000_000));
     await until('Ana reçoit le score de Bob en direct', () => ana.rankings().scores.some((s) => s.score === 42_000_000 && s.country === 'CA'));
+    // Un autre profil de la borne d'Ana (partie à plusieurs) : signé par lui, envoyé par elle, sous sa clé.
+    const bea = createPlayerKey();
+    ana.relayCabinetScores([signScore(bea, { ...score(61_000_000), name: 'Bea' })]);
+    await until('Bob reçoit le score de Bea sous sa clé', () => bob.rankings().scores.some((s) => s.score === 61_000_000 && s.key === bea.publicKey && s.name === 'Bea'));
     // Publication coupée : rien ne part.
     ana.setShareScores(false);
     assert.equal(ana.publishScore(score(1_000)), undefined);

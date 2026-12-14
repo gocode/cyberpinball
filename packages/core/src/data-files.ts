@@ -159,6 +159,8 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('profils.json', SETTINGS),
   // Les joueurs de la dernière partie à plusieurs sur cette borne (local-players.ts).
   machine('joueurs-locaux.json', SETTINGS),
+  // Les scores d'une partie à plusieurs qui attendent que ses joueurs soient fixés (local-publish.ts).
+  machine('scores-a-publier.json'),
   // Même arborescence que le dossier des données, pour les seuls fichiers « profil » du joueur.
   // Sauvegardé fichier par fichier, selon l'entrée de chacun (backup.ts).
   profile('profils/'),
