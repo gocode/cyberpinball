@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.124 · 2026-12-15
+
+- Creator Catalog: an account created before the list of publishing PCs gets back the right to publish (catch-up migration), and the console flags any account without a publishing PC.
+
 ### 0.2.7-essai.123 · 2026-12-15
 
 - A table's page is shorter: the other ways to play (multiplayer, another version, with a friend, live game, challenge) are together in "Other ways to play…", and the favourite joins your collections in "Favourites and collections…".

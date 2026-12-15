@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.124 · 2026-12-15
+
+- Catalogue des créateurs : un compte créé avant la liste des PC de dépôt retrouve le droit de publier (migration de rattrapage), et la console signale tout compte sans PC de dépôt.
+
 ### 0.2.7-essai.123 · 2026-12-15
 
 - La fiche d'une table est plus courte : les autres façons de jouer (à plusieurs, une autre version, avec un ami, partie en direct, défi) sont réunies dans "Autres façons de jouer…", et le favori rejoint tes collections dans "Favoris et collections…".

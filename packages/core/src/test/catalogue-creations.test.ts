@@ -407,6 +407,46 @@ test('votes et commentaires : une réaction par PC, réponses de l’auteur, mas
   assert.deepEqual(await b.catalog.comment(id, 'Un de trop'), { ok: false, why: 'pace' });
 });
 
+test('tout compte a un PC de dépôt : la migration de rattrapage inscrit les PC de l’invitation des comptes d’avant, la console signale les autres', async (t) => {
+  const w = await world(t);
+  const made = await w.creator('Atelier Rattrapage');
+  const second = await w.creator('Atelier Deux PC');
+  const db = w.db.db as import('node:sqlite').DatabaseSync;
+  const sans = () => db.prepare('SELECT c.nom FROM cat_comptes c WHERE NOT EXISTS (SELECT 1 FROM cat_depots_pc d WHERE d.compte = c.id) ORDER BY c.nom').all().map((r) => String(r.nom));
+  assert.deepEqual(sans(), [], 'un compte créé par la route a toujours son PC de dépôt');
+
+  // Comptes d'avant la table : plus aucune ligne. Le second a une invitation qui a ouvert deux PC (comme un compte réel : trois).
+  db.exec('DELETE FROM cat_depots_pc');
+  const inv = db.prepare('SELECT invitation FROM cat_comptes WHERE nom = ?').get('Atelier Deux PC') as { invitation: string };
+  db.prepare('INSERT INTO cat_invitations_pc (invitation, borne, at) VALUES (?, ?, ?)').run(inv.invitation, 'autre-pc', Date.now());
+  assert.deepEqual(sans(), ['Atelier Deux PC', 'Atelier Rattrapage']);
+  const listed = async () => ((await w.appel('GET', '/api/admin/catalogue/invitations')).json as { invitations: { compte?: { nom: string; sansDepot?: true } }[] }).invitations.flatMap((i) => (i.compte?.sansDepot ? [i.compte.nom] : [])).sort();
+  assert.deepEqual(await listed(), ['Atelier Deux PC', 'Atelier Rattrapage'], 'la console signale un compte sans PC de dépôt');
+
+  const migration = fs.readFileSync(path.join(SERVICE_DIR, 'migrations', '2026-12-15-catalogue-depots-rattrapage.sql'), 'utf8');
+  db.exec(migration);
+  db.exec(migration); // rejouable
+  assert.deepEqual(sans(), [], 'les PC de l’invitation sont inscrits');
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM cat_depots_pc d JOIN cat_comptes c ON c.id = d.compte WHERE c.nom = ?').get('Atelier Deux PC') as { n: number }).n, 2);
+  assert.deepEqual(await listed(), []);
+
+  // Une invitation sans aucun PC ne reçoit rien : le compte reste signalé.
+  db.exec("DELETE FROM cat_depots_pc; DELETE FROM cat_invitations_pc WHERE invitation IN (SELECT invitation FROM cat_comptes WHERE nom = 'Atelier Deux PC')");
+  db.exec(migration);
+  assert.deepEqual(sans(), ['Atelier Deux PC']);
+  assert.deepEqual(await listed(), ['Atelier Deux PC']);
+
+  // La borne retrouve le droit en rouvrant le Catalogue, sans rien refaire.
+  const file = path.join(made.dir, 'catalogue-avant-premiere.json');
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8')) as { where?: string };
+  delete saved.where;
+  fs.writeFileSync(file, JSON.stringify(saved));
+  const again = client.createCreatorCatalog({ dataDir: made.dir, key: () => made.key, origin: ORIGIN, signKey: w.admin.publicKey, log: () => undefined });
+  assert.ok((await again.refresh()).ok);
+  assert.equal(again.ownAccount()?.here, true);
+  void second;
+});
+
 test('le droit de publier vient du service : la copie « créé ici » perdue se refait, et un PC qui n’a pas créé le compte ne la reçoit pas', async (t) => {
   const w = await world(t);
   const made = await w.creator('Atelier Comète');
