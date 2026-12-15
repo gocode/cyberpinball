@@ -26,6 +26,7 @@ const sha = (content: Buffer) => createHash('sha256').update(content).digest('he
 type Reviewed = ({ ok: true } & ReviewsAnswer) | { ok: false; why: string };
 type Done = { ok: true; works: OwnWork[]; id?: string } | { ok: false; why: string };
 interface Catalog {
+  ownAccount(): { id: string; nom: string; here: boolean } | undefined;
   access(): CatalogAccess | undefined;
   index(): CatalogIndex | undefined;
   activate(typed: string): Promise<{ ok: boolean }>;
@@ -137,7 +138,7 @@ async function world(t: TestContext) {
     const key = createPlayerKey();
     const catalog = client.createCreatorCatalog({ dataDir: dir, key: () => key, who: () => ({ name: 'Testeur' }), origin: ORIGIN, signKey: admin.publicKey, log: () => undefined });
     assert.ok((await catalog.activate(await invite(nom))).ok);
-    return { dir, catalog };
+    return { dir, catalog, key };
   };
   const creator = async (nom: string) => {
     const made = await pc(nom);
@@ -404,4 +405,27 @@ test('votes et commentaires : une réaction par PC, réponses de l’auteur, mas
   // Cinq commentaires par heure.
   for (let i = 0; i < 5; i++) assert.ok((await b.catalog.comment(id, `Commentaire ${i}`)).ok);
   assert.deepEqual(await b.catalog.comment(id, 'Un de trop'), { ok: false, why: 'pace' });
+});
+
+test('le droit de publier vient du service : la copie « créé ici » perdue se refait, et un PC qui n’a pas créé le compte ne la reçoit pas', async (t) => {
+  const w = await world(t);
+  const made = await w.creator('Atelier Comète');
+  assert.equal(made.catalog.ownAccount()?.here, true);
+
+  // Compte créé avant que la copie existe, ou écriture perdue : le fichier de la borne n'a plus `where`.
+  const file = path.join(made.dir, 'catalogue-avant-premiere.json');
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8')) as { where?: string };
+  assert.ok(saved.where);
+  delete saved.where;
+  fs.writeFileSync(file, JSON.stringify(saved));
+  const again = client.createCreatorCatalog({ dataDir: made.dir, key: () => made.key, origin: ORIGIN, signKey: w.admin.publicKey, log: () => undefined });
+  assert.equal(again.ownAccount()?.here, false);
+  assert.ok((await again.refresh()).ok);
+  assert.equal(again.ownAccount()?.here, true);
+  assert.ok((await again.myWorks()).ok);
+
+  // Un PC qui n'a pas créé le compte (ici : une invitation sans compte) n'obtient rien.
+  const other = await w.pc('Autre créateur');
+  assert.ok((await other.catalog.refresh()).ok);
+  assert.equal(other.catalog.ownAccount(), undefined);
 });

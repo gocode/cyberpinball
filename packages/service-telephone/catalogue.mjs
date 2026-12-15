@@ -243,7 +243,9 @@ export function creatorCatalogue(core) {
     const index = await env.RETOURS.prepare('SELECT numero, document, signature FROM cat_index WHERE canal = ?1 AND numero > ?2 ORDER BY numero DESC LIMIT 1').bind(CAT_CHANNEL, have).first();
     // Retirées depuis leur publication (ou d'un invité révoqué) : masquées sans attendre un index neuf.
     const { results } = await env.RETOURS.prepare("SELECT o.id FROM cat_oeuvres o LEFT JOIN cat_invitations i ON i.compte = o.compte WHERE o.publiee IS NOT NULL AND (o.etat IN ('retiree', 'refusee') OR i.id IS NULL OR i.revoquee IS NOT NULL)").all();
-    return reply(200, { ...shown(row), retirees: results.map((r) => r.id), ...(index ? { index: { b: index.document, s: index.signature } } : {}) });
+    // Ce PC peut-il déposer pour ce compte ? Le service seul le sait : la borne en garde une copie (`where`) qu'elle refait d'ici.
+    const depot = row.compte ? Boolean(await env.RETOURS.prepare('SELECT 1 AS x FROM cat_depots_pc WHERE compte = ?1 AND borne = ?2').bind(row.compte, checked.body.pk).first()) : undefined;
+    return reply(200, { ...shown(row), ...(depot === undefined ? {} : { depot }), retirees: results.map((r) => r.id), ...(index ? { index: { b: index.document, s: index.signature } } : {}) });
   }
 
   // ─── Les créations ────────────────────────────────────────────────────────────────────────────────

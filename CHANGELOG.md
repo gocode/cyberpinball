@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.119 · 2026-12-15
+
+- Catalogue des créateurs : un créateur dont le compte a été créé sur ce PC retrouve sa place pour publier même si la borne n'en avait pas gardé la trace ; le service dit quel PC dépose, et la borne le relit à l'ouverture du Catalogue.
+
 ### 0.2.7-essai.118 · 2026-12-15
 
 - Tables Stern SPIKE 2 (UnSpike) : la première partie d'un jeu démarre bien plus vite. La mise en route de la machine Stern (langue, Free Play, volume), qui ajoutait 30 à 50 s à cette première partie, se fait maintenant hors partie, quand Cyber Pinball est sur le menu et qu'aucune partie ne tourne. Si tu lances une table pendant cette préparation, elle s'arrête proprement avant ta partie, ou ta partie la reprend si c'est le même jeu.
