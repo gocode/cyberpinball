@@ -13,7 +13,7 @@
 //   bibliothèque » pour une table reçue d'un ami, avec « Reçue, pas encore installée »), jamais le
 //   retour d'où l'on vient (01/11/2026 : « Revenir à bibliothèque de … » ne disait pas que la table
 //   n'était pas encore installée) ; un fichier sauté est dit, avec sa raison ;
-// - « Fichiers téléchargés » : l'inventaire de ce qui est gardé (downloads-screen.ts).
+// - « Récents », en tête : tout fichier reçu, où qu'il ait été rangé (downloads-screen.ts, recents.ts).
 
 import * as path from 'node:path';
 import {
@@ -65,7 +65,7 @@ export interface DownloadCenterContext {
   world: ReturnWorld;
   /** « Revenir à… » : l'écran d'origine (ou son repli), avec ce qui a été reçu. */
   deliver(job: DownloadJob): void;
-  /** « Fichiers téléchargés » : ce qui est gardé sous downloads (inventaire). */
+  /** « Récents » : tout fichier reçu, du plus récent au plus ancien, où qu'il ait été rangé. */
   files: { detail(): string; open(back: () => void): void };
   back(): void;
 }
@@ -168,7 +168,9 @@ export function createDownloadCenter(ctx: DownloadCenterContext): DownloadCenter
     // (downloadsAttention), même pour un téléchargement qui finit pendant qu'on la regarde.
     for (const j of m.jobs()) if (!isActive(j)) m.seen(j.id);
     const jobs = new Map(m.jobs().map((j) => [j.id, j]));
-    const actions: Action[] = [];
+    // Récents en tête : tout fichier reçu, où qu'il ait été rangé, en un geste (15/12/2026).
+    const actions: Action[] = [{ label: t('Récents'), detail: ctx.files.detail(), icon: 'history', key: 'files', run: () => ctx.files.open(() => open('files')) }];
+    const recents: Section = { rows: [{ text: t('Récents'), detail: t('Tout ce que tu as téléchargé, du plus récent au plus ancien, où qu’il ait été rangé'), note: { sign: '→', text: ctx.files.detail(), tone: 'info' }, icon: 'history', action: 0, pick: true }] };
     const rowsOf = (ids: string[]) =>
       ids
         .map((id) => jobs.get(id))
@@ -179,6 +181,7 @@ export function createDownloadCenter(ctx: DownloadCenterContext): DownloadCenter
         });
     const sections: Section[] = [];
     if (flash) sections.push({ rows: [{ text: flash.text, tone: flash.tone }] });
+    sections.push(recents);
     const active = rowsOf(snapshot.active);
     const finished = rowsOf(snapshot.finished);
     if (active.length) sections.push({ title: t('En cours et en attente'), rows: active });
@@ -204,7 +207,6 @@ export function createDownloadCenter(ctx: DownloadCenterContext): DownloadCenter
           gesture('clear');
         },
       });
-    actions.push({ label: t('Fichiers téléchargés'), detail: ctx.files.detail(), icon: 'folder-download', key: 'files', run: () => ctx.files.open(() => open('files')) });
     actions.push({ label: t('Retour'), icon: 'back', key: 'back', run: () => ctx.back() });
 
     const s = summarize(all);

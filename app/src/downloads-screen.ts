@@ -1,11 +1,14 @@
-// Écran « Fichiers téléchargés » (Téléchargements > Fichiers téléchargés) : tout ce que Cyber Pinball a téléchargé,
-// gardé sous <racine>\downloads pour le reprendre sans le télécharger de nouveau — d'où
-// il vient, quand, sa taille, à quoi il sert, ce qu'il contient. Un fichier s'ouvre : l'ajouter
-// à n'importe quel jeu (une table installée, ou un jeu de la liste d'attente), dans la partie
-// que dit son contenu ; l'installer comme nouvelle table ; le mettre à la corbeille ; « Tout vider » met toute la zone à la corbeille de
-// Cyber Pinball, après confirmation. En option, les fichiers récents du dossier
-// Téléchargements de Windows, montrés ici sans ouvrir l'explorateur.
-// Cœur : packages/core/src/downloads.ts.
+// Écran « Récents » (Téléchargements > Récents, en tête) : tout fichier téléchargé, du plus récent
+// au plus ancien, où qu'il ait été rangé, comme l'option « Récents » d'un téléphone (15/12/2026 :
+// après une installation ratée, le fichier reçu se cherchait partout). Une seule liste : la zone
+// <racine>\downloads, les fichiers que le gestionnaire a rangés ailleurs (marqués « rangé à sa
+// place »), et ceux du dernier mois de Téléchargements de Windows (marqués « Windows », qu'on peut
+// masquer). Chaque ligne dit d'où il vient, quand, sa taille et son état (installé, à installer,
+// installation à reprendre). Un fichier s'ouvre : reprendre l'installation de son téléchargement ;
+// l'ajouter à n'importe quel jeu (une table installée, ou un jeu de la liste d'attente), dans la
+// partie que dit son contenu ; l'installer comme nouvelle table ; le mettre à la corbeille.
+// « Tout vider » met la zone à la corbeille de Cyber Pinball, après confirmation, jamais ce qui
+// est rangé ailleurs. Cœur : packages/core/src/recents.ts, downloads.ts.
 
 import * as path from 'node:path';
 import {
@@ -39,13 +42,16 @@ import {
   knownVpsId,
 } from '@cyberpinball/core';
 import type { Action, Built, Row, Section, Tone } from './library';
+import type { DownloadNextStep } from './download-center';
 import { useNote } from './file-picker';
 
 export interface DownloadsScreenContext {
   layout(): Layout | undefined;
   show(build: () => Built, at?: number): void;
-  /** Inventaire ; `windows` : avec les fichiers récents de Téléchargements de Windows. */
+  /** Récents ; `windows` : avec les fichiers récents de Téléchargements de Windows. */
   inventory(windows: boolean): DownloadEntry[];
+  /** La suite du téléchargement qui l'a reçu, s'il en reste une (« Installer dans ma bibliothèque »). */
+  step(job: string): (DownloadNextStep & { run(): void }) | undefined;
   /** Les fichiers sont partis : la liste d'attente et les relevés des sites oublient. Renvoie les éléments redevenus attendus. */
   forget(files: string[]): number;
   /** Reprendre un fichier comme nouvelle table (plan d'ajout). */
@@ -76,7 +82,8 @@ const INSTALLABLE = new Set(['table', 'b2s', 'rom', 'archive', 'image', 'video',
 
 export function createDownloadsScreen(ctx: DownloadsScreenContext) {
   let sort: DownloadSort = 'date';
-  let windows = false;
+  /** Téléchargements de Windows dans la liste : oui par défaut, comme tout ce qui a été reçu. */
+  let windows = true;
   let flash: { text: string; tone: Tone } | undefined;
   /** « Retour » de la liste : l'écran qui l'a ouverte (le gestionnaire de téléchargements). */
   let leave = () => ctx.back();
@@ -89,32 +96,36 @@ export function createDownloadsScreen(ctx: DownloadsScreenContext) {
     ctx.show(() => buildList(), at);
   }
 
+  /** État d'un fichier : la suite de son téléchargement d'abord (installation à reprendre), sinon son usage. */
+  function stateNote(e: DownloadEntry): Row['note'] {
+    const step = e.job ? ctx.step(e.job) : undefined;
+    return step ? { sign: '!', text: t('{state} · Valider : {action}', { state: step.state, action: step.label }), tone: 'warning' } : useNote(e);
+  }
+
+  /** Marque d'origine : Windows, ou rangé ailleurs que dans les téléchargements de Cyber Pinball. */
+  const originBadge = (e: DownloadEntry): string[] => (e.origin === 'windows' ? ['Windows'] : e.origin === 'received' ? [t('Rangé')] : []);
+
   function buildList(): Built {
-    const all = ctx.inventory(windows);
-    const mine = sortDownloads(emptiableDownloads(all), sort);
-    const theirs = sortDownloads(all.filter((e) => e.outside), sort);
+    const all = sortDownloads(ctx.inventory(windows), sort);
+    const mine = emptiableDownloads(all);
+    const theirs = all.filter((e) => e.origin === 'windows');
     const actions: Action[] = [];
     const row = (e: DownloadEntry): Row => {
       const action = actions.length;
       actions.push({ label: e.label ?? e.name, run: () => openFile(e.file) });
-      return { text: e.label ?? e.name, detail: downloadLine(e), badges: [DOWNLOAD_KIND_LABELS[e.kind]], note: useNote(e), action, pick: true };
+      return { text: e.label ?? e.name, detail: downloadLine(e), badges: [DOWNLOAD_KIND_LABELS[e.kind], ...originBadge(e)], note: stateNote(e), action, pick: true };
     };
     const sections: Section[] = [...flashSection()];
     sections.push({
-      title: t('Cyber Pinball · {order}', { order: sort === 'date' ? t('du plus récent au plus ancien') : sort === 'name' ? t('par nom') : t('du plus gros au plus petit') }),
-      rows: mine.length ? mine.map(row) : [{ text: t('Aucun téléchargement'), detail: t('Ce que Cyber Pinball télécharge (tables, ROM, médias, mises à jour) sera gardé ici.'), tone: 'quiet' }],
+      title: sort === 'date' ? t('Du plus récent au plus ancien') : sort === 'name' ? t('Par nom') : t('Du plus gros au plus petit'),
+      rows: all.length ? all.map(row) : [{ text: t('Aucun téléchargement'), detail: t('Ce que tu télécharges (tables, ROM, médias, mises à jour) apparaîtra ici, où qu’il ait été rangé.'), tone: 'quiet' }],
     });
-    if (windows)
-      sections.push({
-        title: t('Téléchargements de Windows · 30 derniers jours'),
-        rows: theirs.length ? theirs.map(row) : [{ text: t('Rien de récent'), detail: t('Aucun fichier arrivé depuis un mois dans ce dossier.'), tone: 'quiet' }],
-      });
     const next = DOWNLOAD_SORTS[(DOWNLOAD_SORTS.indexOf(sort) + 1) % DOWNLOAD_SORTS.length]!;
     actions.push(
       { label: t('Trier : {sort}', { sort: DOWNLOAD_SORT_LABELS[sort] }), detail: t('Puis : {next}', { next: DOWNLOAD_SORT_LABELS[next] }), icon: 'sort', run: () => ((sort = next), showAt('sort')) },
       {
         label: windows ? t('Masquer Téléchargements de Windows') : t('Afficher Téléchargements de Windows'),
-        detail: windows ? tn(theirs.length, '{n} fichier récent', '{n} fichiers récents') : t('Les fichiers des 30 derniers jours, ici même'),
+        detail: windows ? tn(theirs.length, '{n} fichier des 30 derniers jours', '{n} fichiers des 30 derniers jours') : t('Les fichiers des 30 derniers jours, dans la même liste'),
         icon: 'folder-download',
         run: () => ((windows = !windows), showAt('folder-download')),
       },
@@ -122,12 +133,13 @@ export function createDownloadsScreen(ctx: DownloadsScreenContext) {
     if (mine.length) actions.push({ label: t('Tout vider'), detail: t('{summary} : corbeille de Cyber Pinball', { summary: downloadsSummary(mine) }), icon: 'trash', tone: 'error', run: () => confirmEmpty() });
     actions.push(ctx.web('downloads', () => open()));
     actions.push({ label: t('Retour'), icon: 'back', run: () => leave() });
-    const { count, bytes } = downloadTotals(mine);
+    const { count, bytes } = downloadTotals(all);
+    const pending = all.filter((e) => stateNote(e)?.tone === 'warning').length;
     return {
-      heading: t('Fichiers téléchargés'),
-      icon: 'folder-download',
-      subheading: [tn(count, '{n} fichier', '{n} fichiers'), formatSize(bytes)].join(' · '),
-      lead: t('Tout ce que Cyber Pinball a téléchargé, gardé pour le reprendre sans le télécharger de nouveau. Ce que tu retires part dans la corbeille de Cyber Pinball.'),
+      heading: t('Récents'),
+      icon: 'history',
+      subheading: [tn(count, '{n} fichier', '{n} fichiers'), formatSize(bytes), pending ? tn(pending, '{n} à installer', '{n} à installer') : ''].filter(Boolean).join(' · '),
+      lead: t('Tout ce que tu as téléchargé, où qu’il ait été rangé : les téléchargements de Cyber Pinball, ce qui a été rangé à sa place et Téléchargements de Windows. Ouvre un fichier pour l’installer ou l’ajouter à un jeu.'),
       sections,
       actions,
       back: () => leave(),
@@ -164,6 +176,7 @@ export function createDownloadsScreen(ctx: DownloadsScreenContext) {
     const back = () => open();
     if (!e) return { heading: t('Fichier introuvable'), sections: [{ rows: [{ text: path.basename(file), detail: t('Déplacé ou effacé depuis.'), tone: 'quiet' }] }], actions: [{ label: t('Retour'), icon: 'back', run: back }], back };
     const note = useNote(e)!;
+    const step = e.job ? ctx.step(e.job) : undefined;
     const rows: Row[] = [
       { text: t('Nom'), detail: e.name },
       { text: t('Nature'), detail: DOWNLOAD_KIND_LABELS[e.kind] },
@@ -177,9 +190,12 @@ export function createDownloadsScreen(ctx: DownloadsScreenContext) {
     if (seen) rows.push({ text: t('Contient'), detail: [CONTENT_LABELS[seen.content], contentSummaryText(seen.summary)].filter(Boolean).join(' : ') });
     const sug = ctx.suggest(e.file);
     if (sug.table ?? sug.game) rows.push({ text: t('Jeu'), detail: sug.table?.title ?? sug.game!.label });
+    if (step) rows.push({ text: t('État'), detail: `! ${step.state}`, tone: 'warning' });
     rows.push({ text: t('Usage'), detail: `${note.sign} ${note.text}`, tone: note.tone === 'quiet' ? undefined : note.tone });
     rows.push({ text: t('Emplacement'), detail: path.dirname(e.file) });
     const actions: Action[] = [];
+    // Installation à reprendre : la suite de son téléchargement d'abord (le plan d'ajout montre tout avant d'installer).
+    if (step) actions.push({ label: step.label, detail: step.detail, icon: step.icon, tone: 'ok', run: () => step.run() });
     if (INSTALLABLE.has(e.kind)) {
       // Le jeu probable d'abord, dans la partie que dit son contenu ; puis n'importe quel autre jeu.
       if (sug.table) {
@@ -193,13 +209,15 @@ export function createDownloadsScreen(ctx: DownloadsScreenContext) {
       actions.push({ label: t('Ajouter à un autre jeu…'), detail: t('Une table installée, ou un jeu attendu'), icon: 'tables', run: () => openGames(e) });
       if (!seen || seen.content === 'unknown' || parts.includes('table')) actions.push({ label: t('Installer comme nouvelle table'), detail: t('Plan d’ajout à valider ; le fichier reste ici'), icon: 'table-add', run: () => ctx.install([e.file]) });
     }
-    actions.push({
-      label: t('Mettre à la corbeille'),
-      detail: e.outside ? t('Retiré de Téléchargements de Windows, gardé dans la corbeille de Cyber Pinball') : t('Corbeille de Cyber Pinball'),
-      icon: 'trash',
-      tone: 'error',
-      run: () => (e.use.state === 'waiting' ? confirm([e], () => openFile(file)) : remove([e])),
-    });
+    // Rangé à sa place (dossier d'une table, médias) : il sert peut-être déjà, il ne part pas d'ici.
+    if (e.origin !== 'received')
+      actions.push({
+        label: t('Mettre à la corbeille'),
+        detail: e.origin === 'windows' ? t('Retiré de Téléchargements de Windows, gardé dans la corbeille de Cyber Pinball') : t('Corbeille de Cyber Pinball'),
+        icon: 'trash',
+        tone: 'error',
+        run: () => (e.use.state === 'waiting' ? confirm([e], () => openFile(file)) : remove([e])),
+      });
     actions.push({ label: t('Retour'), icon: 'back', run: back });
     return { heading: e.label ?? e.name, icon: 'download', subheading: downloadLine(e), sections: [...flashSection(), { rows }], actions, back, variant: 'facts' };
   }

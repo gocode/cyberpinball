@@ -488,6 +488,7 @@ test('liste des téléchargements : du plus récent au plus ancien, dans chaque 
   assert.deepEqual(
     shown!.sections.map((s) => [s.title, s.rows.map((r) => r.text)]),
     [
+      [undefined, ['Récents']],
       ['En cours et en attente', ['neuf', 'jumeau', 'vieux']],
       ['Terminés et bloqués', ['fini-tard', 'bloque', 'fini-tot']],
     ],

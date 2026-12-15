@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.117 · 2026-12-15
+
+- Nouvelle vue « Récents », en tête de l'écran Téléchargements : tout ce que tu as téléchargé, du plus récent au plus ancien, où qu'il ait été rangé (téléchargements de Cyber Pinball, fichiers rangés à leur place dans une table, Téléchargements de Windows des 30 derniers jours). Un fichier déplacé ou effacé disparaît simplement de la liste.
+- Chaque fichier de Récents dit où il en est : installé, en attente, ou installation à reprendre, avec le geste pour la reprendre ou l'ajouter à un jeu.
+- Le sélecteur de fichiers s'ouvre sur « Récents », filtré selon ce que tu cherches.
+
 ### 0.2.7-essai.116 · 2026-12-15
 
 - UnSpike : quand la carte SD reçue n'est pas celle de la table, le parcours nomme le fichier qui vient d'arriver dans Téléchargements, plus une ancienne carte d'une autre table restée là. Il redisait jusqu'ici le même fichier à chaque recherche.

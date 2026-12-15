@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.117 · 2026-12-15
+
+- New "Recent" view, at the top of the Downloads screen: everything you downloaded, newest first, wherever it was put (Cyber Pinball downloads, files put in their place in a table, Windows Downloads from the last 30 days). A file moved or deleted simply drops out of the list.
+- Each file in Recent says where it stands: installed, waiting, or installation to resume, with the action to resume it or add it to a game.
+- The file picker opens on "Recent", filtered for what you are looking for.
+
 ### 0.2.7-essai.116 · 2026-12-15
 
 - UnSpike: when the SD card you received isn't the one for this table, the setup now names the file that just arrived in Downloads instead of an old card for another table left there. Until now it repeated the same file on every search.

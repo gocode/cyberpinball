@@ -34,6 +34,7 @@ import {
   type DownloadReason,
   type DownloadSourceKind,
 } from './downloadqueue';
+import { noteReceived } from './recents';
 import { createTransferMeter, type TransferMeter, type TransferProgress } from './transfer';
 import { partSize, resumeOffset } from './resumable';
 import { say, type StoredText } from './i18n';
@@ -152,6 +153,16 @@ export function createDownloadManager(opts: DownloadManagerOptions): DownloadMan
   let nextId = 1;
 
   const changed = () => opts.onChange?.();
+
+  /** Fichiers d'un téléchargement fini notés dans le journal des reçus : Récents les retrouve où qu'ils soient (recents.ts). */
+  function noteFinished(job: DownloadJob | undefined): void {
+    if (!job) return;
+    try {
+      noteReceived(opts.dataDir, job);
+    } catch (error) {
+      log(`Téléchargements : reçus de « ${say(job.title)} » pas notés (${(error as Error).message}).`); // i18n-ignore : journal
+    }
+  }
 
   function save(): void {
     clearTimeout(saveTimer);
@@ -301,6 +312,7 @@ export function createDownloadManager(opts: DownloadManagerOptions): DownloadMan
       }
       const done = update(id, { state: 'done', finished: now().toISOString(), reason: undefined, detail: undefined, since: undefined, seen: false, delivered: false });
       save();
+      noteFinished(done);
       changed();
       if (done) {
         log(`Téléchargements : « ${say(done.title)} » fini (${done.files.length} fichier(s)).`); // i18n-ignore : journal
@@ -401,6 +413,7 @@ export function createDownloadManager(opts: DownloadManagerOptions): DownloadMan
             files: j.files.map((f, k) => (got.has(k) || !files ? { ...f, done: true, file: got.get(k) ?? f.file ?? f.dest ?? f.part, bytes: f.bytes ?? partSize(got.get(k) ?? f.dest ?? f.part) } : f)),
           });
           relaunchers.delete(id);
+          noteFinished(find(id));
           finish();
         },
         fail(reason, detail) {

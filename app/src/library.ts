@@ -193,12 +193,10 @@ import { repairMojibake,
   NEED_LABELS,
   mediaDbNotice,
   ARCHIVE_EXT,
-  downloadInventory,
+  recentDownloads,
   createDownloadManager,
   downloadsAttention,
   downloadsPill,
-  downloadsSummary,
-  emptiableDownloads,
   newestFirst,
   resolveReturn,
   returnLabel,
@@ -1503,7 +1501,7 @@ export function createLibrary(host: LibraryHost) {
     openReturn(r.to);
   }
 
-  /** « 23 fichiers, 4,1 Go conservés » : relu au plus toutes les cinq secondes (l'inventaire parcourt le disque). */
+  /** « 23 fichiers · dernier : Medieval Madness.vpx » : relu au plus toutes les cinq secondes (l'inventaire parcourt le disque). */
   let filesDetail: { at: number; text: string } | undefined;
   const downloadCenter = createDownloadCenter({
     manager: downloads,
@@ -1513,7 +1511,11 @@ export function createLibrary(host: LibraryHost) {
     deliver: (job) => deliverDownload(job),
     files: {
       detail: () => {
-        if (!filesDetail || Date.now() - filesDetail.at > 5000) filesDetail = { at: Date.now(), text: t('{summary} conservés', { summary: downloadsSummary(emptiableDownloads(inventoryOf(false))) }) };
+        if (!filesDetail || Date.now() - filesDetail.at > 5000) {
+          const all = inventoryOf(true);
+          const last = all[0];
+          filesDetail = { at: Date.now(), text: last ? tn(all.length, '{n} fichier · dernier : {name}', '{n} fichiers · dernier : {name}', { name: last.label ?? last.name }) : t('Rien de téléchargé pour le moment') };
+        }
         return filesDetail.text;
       },
       open: (back) => downloadsUi.open(back),
@@ -2331,10 +2333,11 @@ export function createLibrary(host: LibraryHost) {
     }
   }
 
-  /** Inventaire des téléchargements ; `windows` : avec les fichiers du dernier mois de Téléchargements de Windows. */
   /**
-   * Inventaire des téléchargements (des centaines de fichiers, chacun relevé) : lu à l'ouverture de
-   * l'écran qui le montre (Téléchargements, Ajouter une table, sélecteur), gardé pour les touches qui suivent.
+   * Récents (recents.ts) : la zone de téléchargements, les fichiers que le gestionnaire a rangés
+   * ailleurs, et avec `windows` ceux du dernier mois de Téléchargements de Windows. Des centaines
+   * de fichiers, chacun relevé : lu à l'ouverture de l'écran qui le montre (Téléchargements,
+   * Récents, Ajouter une table, sélecteur), gardé pour les touches qui suivent.
    */
   function inventoryOf(windows = false) {
     return kept(`downloads-inventory:${windows}`, () => readInventoryOf(windows));
@@ -2344,13 +2347,15 @@ export function createLibrary(host: LibraryHost) {
     const l = layout();
     if (!l) return [];
     const winDir = host.downloadsDir?.() ?? app.getPath('downloads');
-    return downloadInventory({
+    return recentDownloads({
       downloadsDir: l.downloads,
+      dataDir: host.dataDir,
+      jobs: downloads.jobs(),
       waitList: catalogUi.waitList(),
       mediaDb: mediaDbForNames(l.downloads),
       gameName: (id) => vpsDb?.games.find((g) => g.id === id)?.name,
       tableName: (file) => find(file)?.title,
-      windows: windows && winDir ? { dir: winDir, since: new Date(Date.now() - 30 * 24 * 3600_000) } : undefined,
+      windowsDir: windows && winDir ? winDir : undefined,
     });
   }
 
@@ -2360,7 +2365,7 @@ export function createLibrary(host: LibraryHost) {
     layout,
     show: (build, at) => openCustom(build, at, pickerTable),
     cursor: () => cursor,
-    inventory: () => inventoryOf(false),
+    inventory: () => inventoryOf(true),
     windowsDownloads: host.downloadsDir,
     desktop: host.desktopDir,
     documents: host.documentsDir,
@@ -2436,6 +2441,11 @@ export function createLibrary(host: LibraryHost) {
     layout,
     show: (build, at) => openCustom(build, at),
     inventory: (windows) => inventoryOf(windows),
+    step: (id) => {
+      const job = downloads.get(id);
+      const step = job?.state === 'done' ? downloadNextSteps.get(job.kind)?.(job) : undefined;
+      return job && step ? { ...step, run: () => deliverDownload(job) } : undefined;
+    },
     forget: (files) => {
       mediaSites.forget();
       return catalogUi.forgetFiles(files);

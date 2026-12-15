@@ -257,6 +257,7 @@ export * from './addscreens';
 export * from './downloads';
 export * from './downloadqueue';
 export * from './downloadmanager';
+export * from './recents';
 export * from './resumable';
 export * from './patientfetch';
 export * from './filepicker';

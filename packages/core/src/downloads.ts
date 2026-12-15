@@ -26,7 +26,7 @@ import { mediaSite, type SiteReceipt, type WebReceipt } from './mediasites';
 import { readJsonFile } from './store';
 
 /** D'où vient un fichier. */
-export type DownloadOrigin = 'acquisition' | 'site' | 'web' | 'vpinmediadb' | 'update' | 'component' | 'windows' | 'other';
+export type DownloadOrigin = 'acquisition' | 'site' | 'web' | 'vpinmediadb' | 'update' | 'component' | 'windows' | 'received' | 'other';
 
 /** Nature d'un fichier, d'après son nom (et ce qu'on sait de son contenu). */
 export type DownloadKind = 'table' | 'b2s' | 'rom' | 'image' | 'video' | 'audio' | 'archive' | 'installer' | 'other';
@@ -56,8 +56,10 @@ export interface DownloadEntry {
   use: DownloadUse;
   /** Élément de la liste d'attente qui l'a reçu. */
   waitItem?: string;
-  /** Hors de la zone de Cyber Pinball (Téléchargements de Windows) : jamais vidé par « Tout vider ». */
+  /** Hors de la zone de Cyber Pinball (Téléchargements de Windows, rangé ailleurs à sa réception) : jamais vidé par « Tout vider ». */
   outside?: boolean;
+  /** Téléchargement du gestionnaire qui l'a reçu (recents.ts) : sa suite, tant qu'il est dans la file. */
+  job?: string;
 }
 
 /** Utilisation notée dans le journal : un fichier repris pour une table, un média… */
@@ -189,6 +191,9 @@ export const DOWNLOAD_ORIGIN_LABELS: Record<DownloadOrigin, string> = {
   },
   get windows() {
     return t('Téléchargements de Windows');
+  },
+  get received() {
+    return t('rangé à sa place');
   },
   other: 'Cyber Pinball',
 };

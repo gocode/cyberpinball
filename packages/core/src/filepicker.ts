@@ -103,7 +103,7 @@ export function driveLabel(d: DriveInfo): string {
 }
 
 export interface PlaceSources {
-  /** Zone de téléchargements de Cyber Pinball (absente avant l'installation) et son nombre de fichiers. */
+  /** Récents (absent avant l'installation) et son nombre de fichiers. */
   cpDownloads?: { count: number };
   windowsDownloads?: string;
   importDir?: string;
@@ -113,11 +113,12 @@ export interface PlaceSources {
   drives: DriveInfo[];
 }
 
-/** Emplacements, dans l'ordre : téléchargements de Cyber Pinball, de Windows, import, Bureau, Documents, lecteurs. */
+/** Emplacements, dans l'ordre : Récents, Téléchargements de Windows, import, Bureau, Documents, lecteurs. */
 export function pickerPlaces(src: PlaceSources): PickerPlace[] {
   const places: PickerPlace[] = [];
   // Libellés courts (pastilles de la borne, trois de front) ; l'icône et le détail disent le reste.
-  if (src.cpDownloads) places.push({ id: 'cp', kind: 'cp-downloads', label: 'Cyber Pinball', detail: tn(src.cpDownloads.count, 'Téléchargements · {n} fichier', 'Téléchargements · {n} fichiers'), icon: 'download' });
+  // Récents : tout ce qui a été téléchargé, où qu'il ait été rangé (recents.ts), filtré selon ce qu'on cherche.
+  if (src.cpDownloads) places.push({ id: 'cp', kind: 'cp-downloads', label: t('Récents'), detail: tn(src.cpDownloads.count, 'Téléchargés · {n} fichier', 'Téléchargés · {n} fichiers'), icon: 'history' });
   if (src.windowsDownloads) places.push({ id: 'windows', kind: 'windows-downloads', label: t('Téléchargements'), detail: t('Windows · {dir}', { dir: src.windowsDownloads }), icon: 'folder-download', path: src.windowsDownloads });
   if (src.importDir) places.push({ id: 'import', kind: 'import', label: t('Dossier d’import'), detail: src.importDir, icon: 'inbox', path: src.importDir });
   if (src.desktop) places.push({ id: 'desktop', kind: 'desktop', label: t('Bureau'), detail: src.desktop, icon: 'desktop', path: src.desktop });
