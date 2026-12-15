@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.120 · 2026-12-15
+
+- Community: the "My profile" tab offers "My creator space" to Catalog creator accounts, to publish and follow their creations.
+
 ### 0.2.7-essai.119 · 2026-12-15
 
 - Creator Catalog: a creator whose account was created on this PC gets back the right to publish even if the cabinet had lost track of it; the service says which PC may publish, and the cabinet rereads it when the Catalog opens.

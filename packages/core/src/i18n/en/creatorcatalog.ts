@@ -338,4 +338,6 @@ export const messages: Record<string, string> = {
   '{n} commentaires': '{n} comments',
   '{n} table choisie': '{n} table chosen',
   '{n} tables choisies': '{n} tables chosen',
+  'Mon espace créateur': 'My creator space',
+  'Déposer et suivre mes créations du Catalogue': 'Publish and follow my Catalog creations',
 };

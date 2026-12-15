@@ -5464,6 +5464,7 @@ const communityHub = createCommunityHub({
     detail: () => communityMenu.item.detail ?? '',
   },
   profile: { open: (key, back) => profileMenu.openProfile(key, back), openMine: (back) => profileMenu.openMine(back) },
+  creator: { has: () => Boolean(creatorCatalog.ownAccount()), open: (back) => creatorCatalogMenu.openHome(back) },
   friends: { find: () => friendsMenu.openFind(), requests: (back) => friendsMenu.openRequests(back) },
   messages: { waiting: () => communityWaiting(), recent: (max) => communityRecent(max), open: (back) => library.runSystemItem('messages', back), detail: () => chatMenu.item.detail ?? '' },
   groups: { mine: () => communityGroups(), open: (back) => groupsMenu.open(back), door: () => groupsMenu.door() },
