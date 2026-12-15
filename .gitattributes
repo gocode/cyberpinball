@@ -4,3 +4,6 @@ packages/vpx-corrige/correctifs/*.patch -text
 packages/vpx-corrige/correctifs-libdof/*.patch -text
 packages/vpx-corrige/correctifs-bgfx/*.patch -text
 packages/vpx-corrige/correctifs-pinmame/*.patch -text
+
+# Service cp-stats du VPS (Linux) : copié tel quel sur le serveur, toujours en LF (un script shell en CRLF ne démarre pas).
+packages/service-telephone/vps-stats/* text eol=lf

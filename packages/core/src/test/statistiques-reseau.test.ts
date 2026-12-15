@@ -284,6 +284,7 @@ test('le détail horaire se garde 90 jours, l’historique par jour 25 mois', as
     await s.d1.prepare("INSERT INTO stats_noms_jour (d, kind, nom, n) VALUES (?1, 'sc', 'roue', 1)").bind(dayOf(ago)).run();
     await s.d1.prepare('INSERT INTO stats_pic_jour (d, bornes, reseau, partie) VALUES (?1, 1, 1, 0)').bind(dayOf(ago)).run();
   }
+  await s.d1.prepare('INSERT OR REPLACE INTO stats_archive_accuse (cle, jusqua, at) VALUES (\'stats\', ?1, ?2)').bind(Math.floor(NOW / MIN), NOW).run();
   const w = await loadWorker();
   await w.default.scheduled({}, s.env, {}, NOW);
   for (const table of ['stats_direct_tables', 'stats_direct_noms', 'stats_pic_heure']) assert.deepEqual((await s.rows(`SELECT h FROM ${table}`)).map((r) => r.h), [hourOf(89)], table);
@@ -299,6 +300,8 @@ test('le cron agrège le détail AVANT de purger : un jour fini ne perd rien en 
   // Un jour de 80 jours est agrégé aussi, et son détail horaire reste lisible (moins de 90 jours).
   const near = new Date(NOW - 80 * DAYMS).toISOString().slice(0, 10);
   await s.d1.prepare('INSERT INTO stats_direct_tables (h, nom, g, m) VALUES (?1, ?2, 5, 50)').bind(Math.floor(Date.parse(`${near}T10:00:00Z`) / HOUR), TABLE).run();
+  // Le VPS a archivé ce détail (accusé) : sans lui, la purge attendrait (statistiques-archive.test.ts).
+  await s.d1.prepare('INSERT INTO stats_archive_accuse (cle, jusqua, at) VALUES (\'stats\', ?1, ?2)').bind(Math.floor(NOW / MIN), NOW).run();
   const w = await loadWorker();
   await w.default.scheduled({}, s.env, {}, NOW);
   assert.deepEqual((await s.rows('SELECT h FROM stats_direct_tables')).map((r) => r.h), [Math.floor(Date.parse(`${near}T10:00:00Z`) / HOUR)], 'le détail horaire de 94 jours est purgé, celui de 80 jours reste');

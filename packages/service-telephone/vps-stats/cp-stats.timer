@@ -1,0 +1,11 @@
+[Unit]
+Description=Archive nocturne des statistiques en direct
+
+[Timer]
+# Apres l'agregation horaire du Worker (cron a chaque heure pile) et apres la sauvegarde des donnees (03:40).
+OnCalendar=*-*-* 04:20:00
+RandomizedDelaySec=600
+Persistent=true
+
+[Install]
+WantedBy=timers.target

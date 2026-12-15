@@ -59,7 +59,7 @@
 
 import { creatorCatalogue } from './catalogue.mjs';
 import { COMMENT_COLUMNS, commentThread } from './commentaires.mjs';
-import { aggregateStats, checkBatch, checkLive, checkReleve, countryOf, dashboard, liveBoard, purgeStats, recordBatch, recordLive, releveStatements, RESEAU_BODY_MAX, STATS_BODY_MAX, STATS_LIVE_BODY_MAX } from './statistiques.mjs';
+import { aggregateStats, checkBatch, checkLive, checkReleve, countryOf, dashboard, liveBoard, purgeStats, readArchiveAck, recordArchiveAck, recordBatch, recordLive, releveStatements, RESEAU_BODY_MAX, STATS_BODY_MAX, STATS_LIVE_BODY_MAX } from './statistiques.mjs';
 
 import { createLigue } from './ligue.mjs';
 import { observateurReseau, OBSERVATEUR_ROUTE } from './observateur.mjs';
@@ -931,18 +931,47 @@ const adminKey = (env) => (typeof env.ADMIN_PUBLIC_KEY === 'string' && env.ADMIN
 
 /** Vérifie la signature d'administration (en-têtes X-Retours-Date et X-Retours-Signature) ; rend la raison d'un refus. */
 export async function verifyAdmin(request, env, raw, now) {
+  return verifyKeyed(request, adminKey(env), ADMIN_PREFIX, raw, now);
+}
+
+/** La même vérification pour une autre clé et un autre préfixe (une clé de service ne vaut jamais pour l'administration). */
+async function verifyKeyed(request, keyHex, prefix, raw, now) {
   const date = request.headers.get('X-Retours-Date') ?? '';
   const sig = fromB64(request.headers.get('X-Retours-Signature') ?? '', 64);
-  const keyHex = adminKey(env);
   if (!/^\d{1,16}$/.test(date) || !sig || !HEX64.test(keyHex)) return 'signature';
   const url = new URL(request.url);
-  const head = `${ADMIN_PREFIX}${request.method}\n${url.pathname}${url.search}\n${date}\n`;
+  const head = `${prefix}${request.method}\n${url.pathname}${url.search}\n${date}\n`;
   const key = fromHex(keyHex);
   // Corps : son SHA-256 ; sans corps, celui de la chaîne vide (une chaîne vide à sa place est aussi admise).
   const good = (await ed25519(key, sig, head + (await sha256hex(raw)))) || (raw.byteLength === 0 && (await ed25519(key, sig, head)));
   if (!good) return 'signature';
   if (Math.abs(Number(date) - now) > CLOCK_SKEW_MS) return 'date';
   return undefined;
+}
+
+/** Texte signé par le VPS (service cp-stats) pour l'accusé d'archivage des statistiques. */
+export const ARCHIVE_PREFIX = 'cyberpinball:stats-archive:v1\n';
+/**
+ * GET/POST /api/archive/stats, signé par STATS_ARCHIVE_PUBLIC_KEY (variable secrète ; absente = route fermée) : le VPS fait savoir
+ * jusqu'où il a archivé le détail ({ jusqua : minute epoch, fin exclue }). C'est le VPS qui tire et qui informe : le Worker ne l'appelle jamais.
+ */
+async function archiveAck(request, env, now) {
+  if (!env.RETOURS) return reply(503, { erreur: 'indisponible' });
+  if (request.method !== 'GET' && request.method !== 'POST') return reply(405, { erreur: 'méthode' });
+  const raw = await request.arrayBuffer();
+  if (raw.byteLength > 1024) return reply(413, { erreur: 'taille' });
+  const keyHex = typeof env.STATS_ARCHIVE_PUBLIC_KEY === 'string' ? env.STATS_ARCHIVE_PUBLIC_KEY.toLowerCase() : '';
+  const refused = await verifyKeyed(request, keyHex, ARCHIVE_PREFIX, raw, now);
+  if (refused) return reply(403, { erreur: refused });
+  if (request.method === 'GET') return reply(200, await readArchiveAck(env.RETOURS));
+  let body;
+  try {
+    body = JSON.parse(new TextDecoder().decode(raw));
+  } catch {
+    return reply(400, { erreur: 'forme' });
+  }
+  const done = await recordArchiveAck(env.RETOURS, body?.jusqua, now);
+  return done.ok ? reply(200, { jusqua: done.jusqua }) : reply(400, { erreur: done.why });
 }
 
 async function adminEdit(env, id, raw, date, now, ctx) {
@@ -1441,6 +1470,7 @@ export default {
     if (call) return ID.test(call[1]) ? api(request, env, call[1], now) : reply(404, { erreur: 'inconnue' });
     const relay = await updateRelay(request, url);
     if (relay) return relay;
+    if (url.pathname === '/api/archive/stats') return archiveAck(request, env, now);
     if (url.pathname === '/api/ligue' || url.pathname.startsWith('/api/ligue/')) {
       if (!env.RETOURS) return reply(503, { erreur: 'indisponible' });
       return ligue.routes(request, env, url, now);
