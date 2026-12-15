@@ -51,6 +51,8 @@
 // Liaisons (wrangler.toml) : ADRESSES (KV), ASSETS (public/), RETOURS (D1 ; sans elle, les routes
 // des retours répondent 503), LIMITE (limite d'écritures par adresse IP, facultative), AI (Workers AI,
 // facultative : sans elle, les propositions restent dans la langue de leur auteur).
+// OBSERVATEUR_PUBLIC_KEY (variable, facultative) : clé publique Ed25519 (hexadécimal) de l'observateur du réseau des bornes,
+// qui tourne sur le serveur et ne peut que poster des relevés (observateur.mjs). Sans elle, sa route refuse tout.
 // ADMIN_PUBLIC_KEY (variable, facultative) : clé publique d'administration en hexadécimal, qui
 // remplace la constante du même nom. Elle ne se règle que par le déploiement (wrangler.toml ou
 // tableau de bord Cloudflare) : les essais s'en servent pour signer avec une clé de test.
@@ -60,6 +62,7 @@ import { COMMENT_COLUMNS, commentThread } from './commentaires.mjs';
 import { aggregateStats, checkBatch, checkLive, checkReleve, countryOf, dashboard, liveBoard, purgeStats, recordBatch, recordLive, releveStatements, RESEAU_BODY_MAX, STATS_BODY_MAX, STATS_LIVE_BODY_MAX } from './statistiques.mjs';
 
 import { createLigue } from './ligue.mjs';
+import { observateurReseau, OBSERVATEUR_ROUTE } from './observateur.mjs';
 
 export { COMMENTS_LIST_MAX, COMMENTS_PER_DAY } from './commentaires.mjs';
 
@@ -1062,6 +1065,8 @@ async function admin(request, env, url, now, ctx) {
     }
     const checked = checkReleve(body);
     if (!checked.ok) return reply(400, { erreur: checked.why });
+    // Un seul émetteur à la fois : tant que l'observateur du serveur poste, la console n'écrit rien (elle l'apprend par `ignore`).
+    if (await observateur.actif(db, now)) return reply(200, { ok: true, ignore: 'observateur' });
     const refusedReleve = await writeOnce(db, 'admin', date, [...markSeen(db, 'admin', date, now), ...releveStatements(db, checked.releve, now)]);
     return refusedReleve ?? reply(200, { ok: true });
   }
@@ -1309,7 +1314,7 @@ async function receiveLive(request, env, now) {
 /** Les routes des retours (/api/propositions, /api/commentaires, /api/soutiens, /api/votes, /api/rapports, /api/admin/…) ; undefined pour les autres. */
 async function retours(request, env, url, now, ctx) {
   const path = url.pathname;
-  const known = path === '/api/propositions' || path === '/api/soutiens' || path === '/api/commentaires' || path === '/api/noms' || path === '/api/votes' || path === '/api/oubli' || path === '/api/rapports' || path === '/api/fils' || path === '/api/nouveautes' || path === '/api/fiches' || path === '/api/statistiques' || path === '/api/presence' || path.startsWith('/api/catalogue/') || path.startsWith('/api/admin/');
+  const known = path === '/api/propositions' || path === '/api/soutiens' || path === '/api/commentaires' || path === '/api/noms' || path === '/api/votes' || path === '/api/oubli' || path === '/api/rapports' || path === '/api/fils' || path === '/api/nouveautes' || path === '/api/fiches' || path === '/api/statistiques' || path === '/api/presence' || path === OBSERVATEUR_ROUTE || path.startsWith('/api/catalogue/') || path.startsWith('/api/admin/');
   if (!known) return undefined;
   if (!env.RETOURS) return reply(503, { erreur: 'indisponible' });
   try {
@@ -1317,6 +1322,7 @@ async function retours(request, env, url, now, ctx) {
     if (path.startsWith('/api/catalogue/')) return await catalogue.routes(request, env, url, now);
     if (path === '/api/statistiques') return await receiveStats(request, env, now);
     if (path === '/api/presence') return await receiveLive(request, env, now);
+    if (path === OBSERVATEUR_ROUTE) return await observateur.post(request, env, now);
     if (path === '/api/nouveautes') {
       if (request.method === 'GET') return await listNewsReactions(env, url);
       return request.method === 'POST' ? await reactNews(request, env, now) : reply(405, { erreur: 'méthode' });
@@ -1424,6 +1430,8 @@ export async function updateRelay(request, url, get = fetch) {
   }
 }
 
+/** L'observateur du réseau des bornes (démon du serveur) : une clé à lui, qui ne sait que poster des relevés (observateur.mjs). */
+const observateur = observateurReseau({ reply, fromB64, fromHex, ed25519, sha256hex, HEX64, CLOCK_SKEW_MS, seen, markSeen, writeOnce, checkReleve, releveStatements, RESEAU_BODY_MAX });
 const ligue = createLigue({ reply, signedRequest, seen, markSeen, writeOnce, limited, cleanWho, idOf, fromHex, fromB64, ed25519 });
 
 export default {

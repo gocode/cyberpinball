@@ -18,7 +18,7 @@ export interface WheelMedallionsHost {
   blocked(medallion: Medallion): string | undefined;
 }
 
-const ICONS: Record<Medallion, IconName> = { jukebox: 'jukebox', applications: 'layout', games: 'gamepad', community: 'friends', arena: 'trophy', collections: 'star' };
+const ICONS: Record<Medallion, IconName> = { jukebox: 'jukebox', applications: 'layout', games: 'gamepad', community: 'friends', arena: 'trophy', catalogue: 'toolbox', collections: 'star' };
 
 export function medallionName(medallion: Medallion): string {
   const names: Record<Medallion, () => string> = {
@@ -27,6 +27,7 @@ export function medallionName(medallion: Medallion): string {
     games: () => t('Jeux'),
     community: () => t('Communauté'),
     arena: () => t('Arène'),
+    catalogue: () => t('Catalogue'),
     collections: () => t('Collections'),
   };
   return names[medallion]();

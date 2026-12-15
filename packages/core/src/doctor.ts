@@ -5,7 +5,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { applyOps, formatSize, isInside, safeName, sameVolume, sizeOf, type FileOp, type OpContext } from './fileops';
+import { applyOps, formatSize, isInside, safeName, canLink, sizeOf, type FileOp, type OpContext } from './fileops';
 import { findMangledDirs, findPartialCopies } from './copytree';
 import { formatDate, formatDateTime, formatList, t, tn } from './i18n';
 import { IniDocument } from './ini';
@@ -4277,7 +4277,7 @@ function checkRomFiles(folder: string, roms: string[], library: string | undefin
   const stored = roms.map(inLibrary).find(Boolean);
   if (stored) {
     const name = path.basename(stored.path);
-    const copy = !sameVolume(stored.path, folder);
+    const copy = !canLink(stored.path, folder);
     findings.push({
       code: 'romNotLinked',
       // Without pinmame\roms, PinMAME finds it in its common folder; with it, it only looks there.
@@ -4407,7 +4407,7 @@ function checkRomCopy(file: string, library: string): Finding[] {
   const name = path.basename(file);
   const identical = sameRomContent(own, stored);
   // From one drive to another, an identical copy is the only possibility.
-  if (identical && !sameVolume(stored.path, file)) return [];
+  if (identical && !canLink(stored.path, file)) return [];
   return [
     identical
       ? {

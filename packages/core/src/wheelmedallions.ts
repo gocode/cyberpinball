@@ -7,7 +7,7 @@
 import type { Medallion } from './jukebox-screens';
 
 /** L'ordre d'une borne qui n'a rien rangé : celui dans lequel les médaillons sont arrivés dans la roue. */
-export const DEFAULT_MEDALLION_ORDER: readonly Medallion[] = ['jukebox', 'applications', 'games', 'community', 'arena', 'collections'];
+export const DEFAULT_MEDALLION_ORDER: readonly Medallion[] = ['jukebox', 'applications', 'games', 'community', 'arena', 'catalogue', 'collections'];
 
 /** Le réglage « affiché » de chaque médaillon. */
 export const MEDALLION_SETTING = {
@@ -16,6 +16,7 @@ export const MEDALLION_SETTING = {
   games: 'games',
   community: 'community',
   arena: 'arena',
+  catalogue: 'catalogue',
   collections: 'collectionsMedallion',
 } as const satisfies Record<Medallion, string>;
 

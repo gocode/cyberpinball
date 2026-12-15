@@ -345,6 +345,7 @@ export const MENU_MEDIA_SCOPES: Readonly<Record<keyof MenuMediaSettings, 'machin
   games: 'profil',
   community: 'profil',
   arena: 'profil',
+  catalogue: 'profil',
   collectionsMedallion: 'profil',
   medallionOrder: 'profil',
   jukeboxVisualizer: 'profil',

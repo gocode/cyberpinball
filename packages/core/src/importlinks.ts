@@ -3,7 +3,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { sameVolume } from './fileops';
+import { canLink, sameVolume, volumeSupportsLinks } from './fileops';
 import { isLinkable } from './hardlink';
 import type { ImportPlan } from './tableimport';
 
@@ -26,7 +26,9 @@ export interface ImportLinks {
    * Installation d'origine sur un autre disque que la destination : rien ne peut s'y lier, tout est
    * copié. bytes : ce que la copie prendra en tout ; from et to : les racines des deux disques.
    */
-  otherDisk?: { from: string; to: string; bytes: number; linkable: number };
+  otherDisk?: { from: string; to: string; bytes: number; linkable: number; /** Le disque de Cyber Pinball ne sait pas faire de liens : l'installer sur l'autre disque n'y changerait rien. */ noLinks?: boolean };
+  /** Même disque que l'installation reprise, mais un disque sans liens physiques (exFAT, FAT32, réseau) : tout est copié. */
+  noLinks?: { disk: string; bytes: number; linkable: number };
 }
 
 /** Parcourt une source (fichier ou dossier) : taille des fichiers liables et des autres. */
@@ -83,11 +85,18 @@ export function importLinks(plan: ImportPlan, cache = new Map<string, SourceFile
   const out: ImportLinks = { linked: 0, linkedFiles: 0, copied: 0, copiedFiles: 0 };
   for (const m of moves) {
     const f = files(m.from);
-    if (sameVolume(m.from, m.to)) {
+    if (canLink(m.from, m.to)) {
       out.linked += f.linkable;
       out.linkedFiles += f.linkableFiles;
       out.copied += f.other;
       out.copiedFiles += f.otherFiles;
+    } else if (sameVolume(m.from, m.to)) {
+      out.copied += f.linkable + f.other;
+      out.copiedFiles += f.linkableFiles + f.otherFiles;
+      const disk = path.parse(path.resolve(m.to)).root.toUpperCase();
+      out.noLinks ??= { disk, bytes: 0, linkable: 0 };
+      out.noLinks.bytes += f.linkable + f.other;
+      out.noLinks.linkable += f.linkable;
     } else {
       out.copied += f.linkable + f.other;
       out.copiedFiles += f.linkableFiles + f.otherFiles;
@@ -95,6 +104,7 @@ export function importLinks(plan: ImportPlan, cache = new Map<string, SourceFile
       out.otherDisk ??= { from: root(m.from), to: root(m.to), bytes: 0, linkable: 0 };
       out.otherDisk.bytes += f.linkable + f.other;
       out.otherDisk.linkable += f.linkable;
+      if (!volumeSupportsLinks(m.to)) out.otherDisk.noLinks = true;
     }
   }
   return out;

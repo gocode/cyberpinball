@@ -35,9 +35,10 @@ const SMALL = 512;
  *   arene      : « Coupe », la coupe verte dans le rond, des confettis violets, bleus et verts qui tombent ;
  *   applications : « Zapping », l'écran vert dans le rond, un cadre vert qui glisse d'une tuile d'application à l'autre autour ;
  *   jeux       : « Casse-briques », la manette dans le rond, une couronne de briques autour, qu'une bille fait sauter une à une.
+ *   catalogue  : « Rayon », l'échoppe verte (l'étal sous son auvent) dans le rond, trois étagères de tables, de disques et d'images qui défilent autour (10/12/2026) ;
  *   vierge, ajout : intérieurs fixes (STILLS) : le fond du médaillon par défaut de la roue, et « Ajouter une table ».
  */
-const MEDAILLONS = [{ name: 'juke-box' }, { name: 'communaute' }, { name: 'arene' }, { name: 'collections' }, { name: 'applications' }, { name: 'jeux' }, { name: 'vierge' }, { name: 'ajout' }];
+const MEDAILLONS = [{ name: 'juke-box' }, { name: 'communaute' }, { name: 'arene' }, { name: 'collections' }, { name: 'applications' }, { name: 'jeux' }, { name: 'catalogue' }, { name: 'vierge' }, { name: 'ajout' }];
 
 const page = (ring, items) => `
 (async () => {

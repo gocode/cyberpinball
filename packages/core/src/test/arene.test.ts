@@ -481,7 +481,7 @@ test('affiche de l’Arène : le podium de la table qui pique, le rival en ambre
 
 test('frontend : le médaillon Arène est câblé comme les autres (roue, Start, clic, téléphone, affiche, rendu)', () => {
   const main = frontendSource();
-  assert.deepEqual(DEFAULT_MEDALLION_ORDER.slice(-3), ['community', 'arena', 'collections'], 'par défaut, entre la Communauté et les Collections');
+  assert.deepEqual(DEFAULT_MEDALLION_ORDER.slice(-4), ['community', 'arena', 'catalogue', 'collections'], 'par défaut, entre la Communauté et les Collections');
   assert.match(main, /arena: arenaShown,/, 'dans la roue');
   assert.match(main, /button === 'confirm' && onArena\(\)/, 'Start ouvre son écran');
   assert.match(main, /action\.offset === 0 && onArena\(\)/, 'clic au centre de la roue');

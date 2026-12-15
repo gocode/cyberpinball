@@ -18,14 +18,29 @@ export function importLinksRows(links: ImportLinks | undefined): Row[] {
       icon: 'check',
     });
   }
-  if (links.copiedFiles && !links.otherDisk) {
+  if (links.copiedFiles && !links.otherDisk && !links.noLinks) {
     rows.push({
       text: tn(links.copiedFiles, '{n} fichier copié', '{n} fichiers copiés'),
       detail: t('{size} : les petits fichiers que VPX, PinMAME ou le PuP-Pack peuvent réécrire (.pup, .ini, .cfg, scripts…)', { size: formatSize(links.copied) }),
       tone: 'quiet',
     });
   }
-  if (links.otherDisk) {
+  if (links.noLinks) {
+    const d = links.noLinks;
+    rows.push({
+      text: t('Ce disque ({disk}) ne permet pas les liens physiques : tout est copié', { disk: d.disk }),
+      detail: t('La copie prend {size} sur {disk}. Les liens demandent un disque NTFS (exFAT, FAT32 et certains dossiers réseau n’en ont pas) : {linkable} auraient pu être liés. « Installer » copie.', { size: formatSize(d.bytes), disk: d.disk, linkable: formatSize(d.linkable) }),
+      tone: 'warning',
+    });
+  }
+  if (links.otherDisk?.noLinks) {
+    const d = links.otherDisk;
+    rows.push({
+      text: t('Installation d’origine sur {from}, Cyber Pinball sur {to} : tout est copié', { from: d.from, to: d.to }),
+      detail: t('La copie prend {size} sur {to}, qui ne permet pas les liens physiques (exFAT, FAT32 ou dossier réseau). « Installer » copie.', { size: formatSize(d.bytes), to: d.to }),
+      tone: 'warning',
+    });
+  } else if (links.otherDisk) {
     const d = links.otherDisk;
     rows.push({
       text: t('Installation d’origine sur {from}, Cyber Pinball sur {to} : tout est copié', { from: d.from, to: d.to }),

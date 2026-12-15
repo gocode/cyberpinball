@@ -15,6 +15,7 @@ import {
   indexInstallationMedias,
   knownTableInstallations,
   listInstallationTables,
+  canLink,
   sameVolume,
   t,
   tn,
@@ -282,8 +283,9 @@ export function createInstallationImport(host: InstallationImportHost) {
     const root = host.root();
     if (!root) return [];
     if (!chosen.length) {
-      if (sameVolume(l.layout.tables, root)) return [];
+      if (canLink(l.layout.tables, root)) return [];
       const disk = (p: string) => path.parse(path.resolve(p)).root.toUpperCase();
+      if (sameVolume(l.layout.tables, root)) return [{ text: t('Ce disque ne permet pas les liens physiques ({disk}) : les fichiers seront dupliqués', { disk: disk(root) }), detail: t('Coche des tables : la place que prendra la copie est estimée ici, avant l’analyse.'), tone: 'warning' }];
       return [{ text: t('Autre disque que Cyber Pinball ({from}, {to}) : les fichiers seront dupliqués', { from: disk(l.layout.tables), to: disk(root) }), detail: t('Coche des tables : la place que prendra la copie est estimée ici, avant l’analyse.'), tone: 'warning' }];
     }
     return estimate ? importDiskRows(estimate) : [];

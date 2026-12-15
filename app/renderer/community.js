@@ -287,6 +287,8 @@
   // Le fronton garde la mise en page des affiches du Juke-box ; le plateau a la sienne.
   window.CyberCommunity = { ...community, wheelPoster: communityWheelPoster };
   window.CyberCollections = kit('collections', (s) => s.collectionsMedallion);
+  // Le Catalogue des créateurs (10/12/2026) : « Rayon », l'échoppe et ses étagères.
+  window.CyberCatalogue = kit('catalogue', (s) => s.catalogueMedallion);
   // La même affiche pour un autre médaillon (les Applications, applications.js).
   window.CyberPosterKit = kit;
 })();

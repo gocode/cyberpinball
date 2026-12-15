@@ -378,6 +378,7 @@ import {
   EDGE_DOWNLOAD_URL,
   COMMUNITY_WHEEL_KEY,
   ARENA_WHEEL_KEY,
+  CATALOGUE_WHEEL_KEY,
   COLLECTIONS_WHEEL_KEY,
   remoteMenuTarget,
   toRemoteEntry,
@@ -2634,6 +2635,20 @@ function onArena(): boolean {
 }
 
 /**
+ * Le médaillon Catalogue est dans la roue (Tables > Roue > « Médaillons de la roue ») : tant que le Catalogue
+ * des créateurs n'est pas ouvert à tous, sur les seuls PC invités à l'avant-première (creator-catalog.ts,
+ * access()) ; jamais en mode invité.
+ */
+function catalogueShown(): boolean {
+  return mediaSettings.catalogue && Boolean(creatorCatalog.access()) && !guest.active;
+}
+
+/** Le médaillon Catalogue est choisi dans la roue. */
+function onCatalogue(): boolean {
+  return catalogueShown() && state.medallion === 'catalogue' && !attractTable() && !rootAccess.isOpen();
+}
+
+/**
  * Le médaillon Collections est dans la roue (Tables > Roue > « Médaillons de la roue ») ; pas quand le
  * mode invité impose une collection ou ferme le choix des collections.
  */
@@ -2671,7 +2686,7 @@ function onGames(): boolean {
 
 /** Un médaillon (Juke-box, Applications, Jeux, Communauté, Arène, Collections) est choisi (pas pendant Root Access : le jeu a ses propres écrans, même si la combinaison de flips a fait tourner la roue jusqu'à un médaillon) : rien de ce qui parle d'une table ne s'applique. */
 function onMedallion(): boolean {
-  return onJukebox() || onApplications() || onGames() || onCommunity() || onArena() || onCollections();
+  return onJukebox() || onApplications() || onGames() || onCommunity() || onArena() || onCatalogue() || onCollections();
 }
 
 /** L'entrée « Ajouter une table » est choisie : borne sans aucune table, et aucun médaillon choisi. */
@@ -2698,6 +2713,7 @@ function wheelLeads(): Medallion[] {
     games: gamesShown,
     community: communityShown,
     arena: arenaShown,
+    catalogue: catalogueShown,
     collections: collectionsShown,
   };
   // Un médaillon que le réglage du maître ferme à un Enfant reste dans la roue, grisé, avec un cadenas.
@@ -2705,7 +2721,7 @@ function wheelLeads(): Medallion[] {
 }
 
 function selectedMedallion(): Medallion | undefined {
-  return onJukebox() ? 'jukebox' : onApplications() ? 'applications' : onGames() ? 'games' : onCommunity() ? 'community' : onArena() ? 'arena' : onCollections() ? 'collections' : shutLead();
+  return onJukebox() ? 'jukebox' : onApplications() ? 'applications' : onGames() ? 'games' : onCommunity() ? 'community' : onArena() ? 'arena' : onCatalogue() ? 'catalogue' : onCollections() ? 'collections' : shutLead();
 }
 
 /**
@@ -2717,6 +2733,18 @@ function selectedMedallion(): Medallion | undefined {
  */
 function pointAtTable(table: TableEntry | number): void {
   state = { ...state, index: tableIndexOf(table, tables, state.index, (line) => console.log(line)), medallion: undefined };
+}
+
+/** Ce que le menu dit du médaillon Catalogue : l'avant-première et ce qu'elle contient. */
+function catalogueCard() {
+  return { title: t('Catalogue'), subtitle: creatorCatalogMenu.summary(), catalogueMedallion: true, favorite: false, plays: 0 };
+}
+
+/** Valider sur le médaillon Catalogue : l'avant-première (creator-catalog-menu.ts), qui offre « Mon espace créateur » ; Retour revient à la roue. */
+function openCatalogue(): void {
+  cancelWheelPress();
+  creatorCatalogMenu.openHome(() => library.leave());
+  broadcast();
 }
 
 /** Ce que le menu dit du médaillon Collections : combien il y en a, et celle que montre la roue. */
@@ -3210,6 +3238,7 @@ function wheelEntries(media = false): MenuEntries {
     games: () => ({ ...toRemoteEntry({ label: t('Jeux'), detail: gamesCard().subtitle, icon: 'gamepad' }), pick: () => remotePickGames() }),
     community: () => ({ ...toRemoteEntry({ label: t('Communauté'), detail: communityCard().subtitle, icon: 'friends' }), pick: () => remotePickCommunity() }),
     arena: () => ({ ...toRemoteEntry({ label: t('Arène'), detail: arenaCard().subtitle, icon: 'trophy' }), pick: () => remotePickArena() }),
+    catalogue: () => ({ ...toRemoteEntry({ label: t('Catalogue'), detail: catalogueCard().subtitle, icon: 'toolbox' }), pick: () => remotePickCatalogue() }),
     collections: () => ({ ...toRemoteEntry({ label: t('Collections'), detail: collectionsCard().subtitle, icon: 'star' }), pick: () => remotePickCollections() }),
   };
   for (const medallion of leads) items.push(medallionItems[medallion]());
@@ -3401,6 +3430,16 @@ function remotePickArena(): void {
   if (onArena()) return void openArena();
   if (!rights.peut('menu.choose')) return;
   state = { ...state, medallion: 'arena' };
+  playUiSound('solenoid');
+  broadcast();
+}
+
+/** Le médaillon Catalogue touché au téléphone : choisi, ou, déjà choisi, ouvert (l'avant-première, à la borne). */
+function remotePickCatalogue(): void {
+  if (!remoteWakes() || state.phase !== 'menu' || !catalogueShown()) return;
+  if (onCatalogue()) return void openCatalogue();
+  if (!rights.peut('menu.choose')) return;
+  state = { ...state, medallion: 'catalogue' };
   playUiSound('solenoid');
   broadcast();
 }
@@ -6353,6 +6392,7 @@ export function startFrontend(): void {
       if (action.offset === 0 && onGames()) return void openGames();
       if (action.offset === 0 && onCommunity()) return void openCommunity();
       if (action.offset === 0 && onArena()) return void openArena();
+      if (action.offset === 0 && onCatalogue()) return void openCatalogue();
       if (action.offset === 0 && onCollections()) return void openCollectionsMedallion();
       if (action.offset === 0 && shutLead()) return void openShutLead();
       if (action.offset === 0 && onAddTable()) return openAddFromWheel();
@@ -7349,6 +7389,10 @@ function handleKey(input: Input, fromPhone = false): boolean {
       } else if (button === 'confirm' && onArena()) {
         // Médaillon Arène : Valider ouvre son écran à onglets.
         if (!input.isAutoRepeat) openArena();
+        return true;
+      } else if (button === 'confirm' && onCatalogue()) {
+        // Médaillon Catalogue : Valider ouvre l'avant-première.
+        if (!input.isAutoRepeat) openCatalogue();
         return true;
       } else if (button === 'confirm' && onCollections()) {
         // Médaillon Collections : Valider ouvre la liste des collections.
@@ -10338,7 +10382,9 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
           ? { offset: p.offset, key: leadKey(COMMUNITY_WHEEL_KEY, 'community'), title: t('Communauté'), community: true, ...leadLock('community') }
           : p.medallion === 'arena'
             ? { offset: p.offset, key: ARENA_WHEEL_KEY, title: t('Arène'), arena: true }
-            : { offset: p.offset, key: COLLECTIONS_WHEEL_KEY, title: t('Collections'), collectionsMedallion: true }
+            : p.medallion === 'catalogue'
+              ? { offset: p.offset, key: CATALOGUE_WHEEL_KEY, title: t('Catalogue'), catalogueMedallion: true }
+              : { offset: p.offset, key: COLLECTIONS_WHEEL_KEY, title: t('Collections'), collectionsMedallion: true }
       : tables.length
         ? neighbor(list[p.table]!, p.offset)
         : addTableNeighbor(p.offset),
@@ -10373,7 +10419,7 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
     count: counter.count,
     position: counter.position,
     // Avant le choix du profil : aucune carte, aucune table (ni titre ni logo), voir profileChoosing.
-    table: choosing ? undefined : !shown && onJukebox() ? jukeboxCard() : !shown && onApplications() ? applicationsCard() : !shown && onGames() ? gamesCard() : !shown && onCommunity() ? communityCard() : !shown && onArena() ? arenaCard() : !shown && onCollections() ? collectionsCard() : !shown && shutLead() ? shutCard() : table ? describe(table, !shown) : !shown && !tables.length ? addTableCard() : undefined,
+    table: choosing ? undefined : !shown && onJukebox() ? jukeboxCard() : !shown && onApplications() ? applicationsCard() : !shown && onGames() ? gamesCard() : !shown && onCommunity() ? communityCard() : !shown && onArena() ? arenaCard() : !shown && onCatalogue() ? catalogueCard() : !shown && onCollections() ? collectionsCard() : !shown && shutLead() ? shutCard() : table ? describe(table, !shown) : !shown && !tables.length ? addTableCard() : undefined,
     neighbors,
     wheelAhead,
     // Repère de la collection active, partout où le menu des tables est dessiné (sous une fiche aussi :
@@ -10479,6 +10525,8 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
     applications: state.phase === 'menu' && !state.help && onApplications() ? { poster: applicationsMenu.poster() } : undefined,
     // Jeux : l'affiche du médaillon choisi (jeux.js), de même.
     gamesMenu: state.phase === 'menu' && !state.help && onGames() ? { poster: gamesMenu.poster() } : undefined,
+    // Catalogue : l'affiche du médaillon choisi, de même (même mise en page, community.js).
+    catalogueMedallion: state.phase === 'menu' && !state.help && onCatalogue() ? { poster: creatorCatalogMenu.poster() } : undefined,
     // Collections : l'affiche du médaillon choisi, de même (même mise en page, community.js).
     collectionsMedallion: state.phase === 'menu' && !state.help && onCollections() ? { poster: collectionsPoster(collections) } : undefined,
     gameKeys: gameKeys(buttons, tilt, spikeActionOf(playing ?? tables[state.index], buttons)),

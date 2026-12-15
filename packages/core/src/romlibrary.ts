@@ -12,7 +12,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileDigest } from './boundedread';
-import { sameVolume, type FileOp } from './fileops';
+import { canLink, type FileOp } from './fileops';
 import { zipFileContentHash } from './romzip';
 
 /** Un fichier de ROM sur le disque. */
@@ -187,7 +187,7 @@ export const missingRoms = (scan: RomLibraryScan): RomEntry[] => scan.entries.fi
  */
 function needsWork(use: RomUse, library: string): boolean {
   if (use.state === 'linked' || use.state === 'missing') return false;
-  return !(use.state === 'copy' && !sameVolume(library, use.table.folder));
+  return !(use.state === 'copy' && !canLink(library, use.table.folder));
 }
 
 /** ROM à ranger : hors de la bibliothèque, copies, autres versions, liens manquants. */
@@ -289,7 +289,7 @@ export function planRomMigration(scan: RomLibraryScan, choices: Map<string, stri
       // Lien vers la version gardée, ou copie identique sur un autre volume : rien à faire.
       if (kept.inLibrary && !needsWork(use, scan.library)) continue;
       const to = use.file?.path ?? path.join(tableRomsDir(use.table.folder), path.basename(target));
-      const copy = !sameVolume(scan.library, use.table.folder);
+      const copy = !canLink(scan.library, use.table.folder);
       if (copy) crossVolume.set(use.table.folder.toLowerCase(), use.table);
       const f = use.file;
       const content = !f ? 'none' : sameRomFile(f, kept.file) || romHash(f) === kept.hash ? 'same' : 'other';

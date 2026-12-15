@@ -2,6 +2,14 @@
 // code-editor.ts, creator-passkey.ts) : clé d'invitation, accueil de l'invité, compte de créateur. Clé :
 // le texte français. L'écran d'attente lui-même est dans news.ts.
 export const messages: Record<string, string> = {
+  // Médaillon du Catalogue dans la roue (affiche)
+  'Avant-première': 'Early access',
+  'Le rayon des créateurs': 'The creators’ shelf',
+  'CATALOGUE': 'CATALOG',
+  'Invité à l’avant-première': 'Invited to the early access',
+  'Catalogue des créateurs': 'Creators’ Catalog',
+  'Des tables, des disques et des images, faits par des créateurs.': 'Tables, records and pictures, made by creators.',
+  'Ouvrir le Catalogue': 'Open the Catalog',
   // Saisie de la clé
   'J’ai une clé d’invitation…': 'I have an invitation key…',
   'Donnée par Cyber Pinball aux créateurs qui préparent l’ouverture': 'Given by Cyber Pinball to the creators preparing the opening',
