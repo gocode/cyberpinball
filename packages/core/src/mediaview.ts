@@ -571,6 +571,29 @@ export const WHEEL_MOTION_LABELS: Record<WheelMotion, string> = {
 };
 
 /**
+ * Scores de la table centrée sur la roue (14/12/2026) : une fenêtre en tuiles (défaut), un tableau
+ * plus complet, une bande d'une ligne au-dessus de la roue, ou rien.
+ */
+export type WheelScores = 'window' | 'full' | 'band' | 'off';
+
+export const WHEEL_SCORES: readonly WheelScores[] = ['window', 'full', 'band', 'off'];
+
+export const WHEEL_SCORES_LABELS: Record<WheelScores, string> = {
+  get window() {
+    return t('fenêtre');
+  },
+  get full() {
+    return t('complet');
+  },
+  get band() {
+    return t('bande');
+  },
+  get off() {
+    return t('masqués');
+  },
+};
+
+/**
  * DMD du menu : vivant (Cyber Pinball dessine l'afficheur à points : titre, records, PRESS
  * START, horloge, crédits, média DMD ; livedmd.ts), ou classique (le média DMD de la table,
  * sinon le DMD généré qui fait défiler le titre).
@@ -649,6 +672,8 @@ export interface MenuMediaSettings {
   tableColor: boolean;
   /** Logos animés de la roue : seul celui de la table choisie s'anime (défaut), ou tous (WHEEL_MOTIONS). */
   wheelMotion: WheelMotion;
+  /** Scores de la table centrée sur la roue : fenêtre (défaut), complet, bande ou masqués (WHEEL_SCORES). */
+  wheelScores: WheelScores;
   /**
    * Médaillon Juke-box en tête de chaque collection de la roue (jukebox-screens.ts) : montré par
    * défaut ; masqué, la bibliothèque musicale reste (gestion des playlists).
@@ -738,6 +763,7 @@ export const DEFAULT_MENU_MEDIA_SETTINGS: MenuMediaSettings = {
   fullDmdBackdrop: DEFAULT_FULLDMD_BACKDROP,
   tableColor: true,
   wheelMotion: 'selected',
+  wheelScores: 'window',
   jukebox: true,
   applications: true,
   games: true,
@@ -790,6 +816,7 @@ export function normalizeMenuMediaSettings(raw: unknown): MenuMediaSettings {
     fullDmdBackdrop: isFullDmdBackdropMode(r.fullDmdBackdrop) ? r.fullDmdBackdrop : d.fullDmdBackdrop,
     tableColor: typeof r.tableColor === 'boolean' ? r.tableColor : d.tableColor,
     wheelMotion: WHEEL_MOTIONS.includes(r.wheelMotion as WheelMotion) ? (r.wheelMotion as WheelMotion) : d.wheelMotion,
+    wheelScores: WHEEL_SCORES.includes(r.wheelScores as WheelScores) ? (r.wheelScores as WheelScores) : d.wheelScores,
     jukebox: typeof r.jukebox === 'boolean' ? r.jukebox : d.jukebox,
     applications: typeof r.applications === 'boolean' ? r.applications : d.applications,
     games: typeof r.games === 'boolean' ? r.games : d.games,

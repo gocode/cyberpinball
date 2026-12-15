@@ -150,6 +150,33 @@ test('vérification des fichiers de VPX : le corrigé est admis, un autre exécu
   }
 });
 
+test('une publication exige chaque fichier du VPX corrigé que l’application pose, et l’application dit quand il manque', async () => {
+  const { PUBLISHED_NATIVE } = (await import(pathToFileURL(path.join(REPO_ROOT, 'scripts', 'paquet-application.mjs')).href)) as { PUBLISHED_NATIVE: string[] };
+  const files = (corrige as unknown as { VPX_CORRIGE_FILES: string[] }).VPX_CORRIGE_FILES;
+  assert.deepEqual(PUBLISHED_NATIVE.filter((f) => f.startsWith('natif/vpx-corrige/')).sort(), files.map((f) => `natif/vpx-corrige/${f}`).sort());
+  // Essais 0.2.7-essai.109 à 112 : rien au journal, après le premier démarrage, ne disait que la borne jouait avec l'officiel.
+  const start = (corrige as unknown as { installVpxCorrigeAtStartup(vpx: { exe: string; version: string }, appDir: string): string }).installVpxCorrigeAtStartup;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-vpx-absent-'));
+  const said: string[] = [];
+  const warn = console.warn;
+  console.warn = (line: string) => void said.push(line);
+  try {
+    const exe = path.join(root, 'vpx', 'VPinballX_BGFX64.exe');
+    const appDir = path.join(root, 'a', 'b', 'app');
+    fs.mkdirSync(path.dirname(exe), { recursive: true });
+    fs.mkdirSync(appDir, { recursive: true });
+    fs.writeFileSync(exe, 'officiel');
+    assert.equal(start({ exe, version: corrige.VPX_CORRIGE_VERSION }, appDir), 'missing');
+    assert.equal(said.length, 1);
+    assert.match(said[0]!, /absent de cette version de Cyber Pinball/);
+    start({ exe, version: '10.9.0-6000' }, appDir);
+    assert.equal(said.length, 1, 'un autre VPX n’a pas de corrigé : rien à dire');
+  } finally {
+    console.warn = warn;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('le correctif livré bride bien chaque fenêtre annexe à son écran, et la fabrication le joint au binaire', () => {
   const diff = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs', '01-cadence-fenetres-annexes.patch'), 'utf8');
   assert.match(diff, /\+\s+if \(output\.GetMode\(\) == VPX::RenderOutput::OM_WINDOW\)/);
@@ -635,9 +662,54 @@ test('série 28 : un fichier média endommagé d’un PuP-Pack est abandonné au
   assert.doesNotMatch(added, /LOGE\("Unable to send (audio|video) packet"s\)/, 'plus une ligne par paquet');
   assert.match(diff, /^-\s+LOGE\("Unable to send video packet"s\);$/m, 'la ligne par paquet est retirée');
   const sorted = fs.readdirSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs')).filter((f) => f.endsWith('.patch')).sort();
-  assert.equal(sorted.at(-1), '28-pup-fichier-endommage.patch', 'dernier correctif de la série 28');
+  assert.ok(sorted.includes('28-pup-fichier-endommage.patch'), 'correctif de la série 28 présent');
   for (const doc of ['LISEZMOI.md', 'README.md'])
     assert.ok(fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', doc), 'utf8').includes('28-pup-fichier-endommage.patch'), doc + ' décrit le correctif');
+});
+
+test('série 29 : la copie d’un écran PuP sur un flasher est redessinée à chaque image, pas à chaque tick du timer de la table', () => {
+  // 14/12/2026 : Back to the Future (timer du flasher à 40 ms, soit 25 Hz) sur un playfield à 120 Hz : la vidéo recopiée à
+  // l'apron et au fronton avançait par pas irréguliers, l'image bougeait et se dédoublait. La série 24 ne dessinait la copie
+  // qu'à chaque VideoCapUpdate ; la série 23 n'avait pas ce défaut (pas de copie), la série 21 non plus.
+  const diff = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs', '29-pup-copie-flasher-a-chaque-image.patch'), 'utf8');
+  assert.doesNotMatch(diff, /\r/, 'fins de ligne LF, comme les sources');
+  assert.match(diff, /Modified by Cyber Pinball, \d{4}-\d{2}-\d{2} \(patched Cyber Pinball 29\)/);
+  assert.deepEqual([...diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]), ['plugins/pup/PUPScreen.cpp', 'src/parts/flasher.cpp']);
+  const added = diff.split('\n').filter((l) => /^\+(?!\+\+)/.test(l)).map((l) => l.slice(1)).join('\n');
+  const removed = diff.split('\n').filter((l) => /^-(?!--)/.test(l)).map((l) => l.slice(1)).join('\n');
+  // La copie est dessinée à chaque image : plus de condition sur m_pluginCapPending avant RenderPluginCapture.
+  assert.ok(added.includes('m_renderer->RenderPluginCapture(m_pluginCapRT, m_pluginCapTitle.c_str());'));
+  assert.ok(removed.includes('if (m_pluginCapPending)'), 'la condition est retirée');
+  // Un écran Off que seule une copie de flasher fait jouer reste muet.
+  assert.ok(added.includes('if (m_mode == Mode::Off)'));
+  assert.ok(added.includes('return 0.f;'));
+  const sorted = fs.readdirSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs')).filter((f) => f.endsWith('.patch')).sort();
+  assert.ok(sorted.includes('29-pup-copie-flasher-a-chaque-image.patch'), 'correctif de la série 29 présent');
+  for (const doc of ['LISEZMOI.md', 'README.md'])
+    assert.ok(fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', doc), 'utf8').includes('29-pup-copie-flasher-a-chaque-image.patch'), doc + ' décrit le correctif');
+});
+
+test('série 30 : la copie d’un écran PuP sur un flasher reprend l’image du fronton sans faire avancer la vidéo', () => {
+  // 15/12/2026 : avec la série 29, la copie (120 Hz) et la fenêtre du fronton (60 Hz) faisaient toutes deux avancer la vidéo ;
+  // selon celle qui envoyait l'image en premier, le fronton montrait la nouvelle ou la précédente : saccades par moments
+  // derrière le cadre du B2S de Back to the Future. Essai à l'aveugle sur la borne : fluide sans copie, fluide en copie miroir.
+  const diff = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs', '30-pup-copie-miroir-du-fronton.patch'), 'utf8');
+  assert.doesNotMatch(diff, /\r/, 'fins de ligne LF, comme les sources');
+  assert.match(diff, /Added by Cyber Pinball, \d{4}-\d{2}-\d{2} \(patched Cyber Pinball 30\)/);
+  assert.deepEqual([...diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]), ['plugins/pup/PUPManager.cpp', 'plugins/pup/PUPMediaPlayer.cpp', 'plugins/pup/PUPMediaPlayer.h']);
+  const added = diff.split('\n').filter((l) => /^\+(?!\+\+)/.test(l)).map((l) => l.slice(1)).join('\n');
+  const removed = diff.split('\n').filter((l) => /^-(?!--)/.test(l)).map((l) => l.slice(1)).join('\n');
+  assert.equal(removed.trim(), '', 'aucune ligne de la série 29 retirée');
+  // La copie est marquée pendant son dessin, et dessine alors l'image affichée par la fenêtre, avant BeginRender (pas d'envoi, pas de vieillissement).
+  assert.ok(added.includes('PUPMediaPlayer::SetCapturePass(true);') && added.includes('PUPMediaPlayer::SetCapturePass(false);'));
+  assert.ok(added.includes('m_displayedTexture = previous != nullptr ? previous : frame.texture;'));
+  assert.ok(added.indexOf('if (s_capturePass && m_displayedTexture != nullptr') < added.indexOf('m_lastWindowRenderTicks = SDL_GetTicks();'));
+  // Une texture disparue (slot libéré) n'est jamais dessinée : repli sur le dessin d'avant.
+  assert.ok(added.includes('alive = alive || frame.texture == m_displayedTexture;'));
+  const sorted = fs.readdirSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs')).filter((f) => f.endsWith('.patch')).sort();
+  assert.equal(sorted.at(-1), '30-pup-copie-miroir-du-fronton.patch', 'dernier correctif de la série 30');
+  for (const doc of ['LISEZMOI.md', 'README.md'])
+    assert.ok(fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', doc), 'utf8').includes('30-pup-copie-miroir-du-fronton.patch'), doc + ' décrit le correctif');
 });
 
 test('série 27 : les variables globales du script lues pendant la partie, pour le score des tables sans ROM', () => {

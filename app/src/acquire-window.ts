@@ -76,6 +76,8 @@ import {
   googleBannerLine,
   googleRefusesText,
   isGoogleSignIn,
+  challengeStuckText,
+  isCloudflareChallengeUrl,
   type FrontMove,
   type GrabKind,
   type VideoPage,
@@ -94,6 +96,7 @@ import {
 } from '@cyberpinball/core';
 import { setCursorPosition } from '@cyberpinball/win-displays';
 import type { AdBlocker } from './ad-blocker';
+import { watchCloudflareChallenge } from './cloudflare-watch';
 import { coverDisplay, coverReport, fillBelow, recoverExact, setWindowed } from './cover-display';
 import { watchPaint, type PaintWatch } from './paint-check';
 import { removeDrawnPointer, restoreDrawnPointer } from './pointer-fallback';
@@ -365,6 +368,10 @@ const WAIT_MAX_MS = 150_000;
 export function createAcquirer(events: AcquireEvents) {
   let open: AcquireOpen | undefined;
   let prepared: Session | undefined;
+  /** Vérification de Cloudflare sur la page visible (cloudflare-watch.ts), branchée avec la session. */
+  let challenges: ReturnType<typeof watchCloudflareChallenge> | undefined;
+  /** Vérification de Cloudflare en cours, ou cadre du défi : rien n'y est injecté (il verrait une page modifiée). */
+  const inChallenge = (url: string): boolean => Boolean(challenges?.pending()) || isCloudflareChallengeUrl(url);
   /** Historique de la dernière fenêtre fermée, et sa page de départ : la rouvrir dessus le reprend. */
   let kept: { url: string; entries: Electron.NavigationEntry[]; index: number } | undefined;
   /** Présentation de la fenêtre ouverte (acquire-presentation.ts) ; keepInFront ne force le premier plan absolu que pour celles qui le gardent. */
@@ -395,10 +402,17 @@ export function createAcquirer(events: AcquireEvents) {
   function acquireSession(): Session {
     if (prepared) return prepared;
     const s = session.fromPartition(ACQUIRE_PARTITION);
-    // Un navigateur ordinaire : sans les mentions de l'application et d'Electron, que des sites refusent.
-    s.setUserAgent(s.getUserAgent().replace(/\s(cyberpinball|Electron)\/\S+/gi, ''));
+    // Agent utilisateur d'origine, jamais réécrit : sans « Electron », Cloudflare voyait un Chrome qui
+    // ment et sa vérification revenait sans fin (15/12/2026, packages/core/src/cloudflare.ts).
     // Publicités bloquées (ad-blocker.ts), sauf sur les sites sources ou si l'utilisateur les veut.
     events.adBlocker?.attach(s);
+    // Vérification de Cloudflare qui revient sans fin : le bandeau propose le navigateur de l'utilisateur.
+    challenges = watchCloudflareChallenge(s, {
+      visibleId: () => (open && !open.view.webContents.isDestroyed() ? open.view.webContents.id : undefined),
+      stuck: () => setStatus(challengeStuckText(), true),
+      passed: () => open?.status === challengeStuckText() && setStatus(''),
+      log: journalIncident,
+    });
     // Ce que le navigateur intégré ne sait pas servir : refusé, sans fenêtre (NO_WEBAUTHN, PAGE_PERMISSIONS).
     // Une demande de clé d'accès faite sans vérifier : refusée sur-le-champ (acquire-page-preload.ts).
     s.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'acquire-page-preload.js') });
@@ -1245,10 +1259,12 @@ export function createAcquirer(events: AcquireEvents) {
       }
     });
     // Son des pages (vidéos YouTube, extraits) sur la sortie de la borne, comme le menu.
+    // Sortie audio de la borne dans chaque cadre, sauf pendant la vérification de Cloudflare et dans son
+    // cadre (page muette) : le défi verrait une page modifiée.
     contents.on('did-frame-finish-load', (_e, _isMainFrame, processId, routingId) => {
       const output = events.audioOutput?.();
       const frame = output ? webFrameMain.fromId(processId, routingId) : undefined;
-      if (frame) void frame.executeJavaScript(audioSinkScript(output!)).catch(() => undefined);
+      if (frame && !inChallenge(frame.url)) void frame.executeJavaScript(audioSinkScript(output!)).catch(() => undefined);
     });
     contents.on('did-stop-loading', () => probeVideo(contents));
     // Recherche libre : une image d'une page (résultats d'images, page d'un site) se prend d'un
@@ -1354,6 +1370,7 @@ export function createAcquirer(events: AcquireEvents) {
       barTyping = false;
 
       armed = undefined;
+      challenges?.reset();
       events.closed();
       // « Ajouter au Juke-box » : l'import s'ouvre après le retour au menu, sur le lien de la page.
       const link = jukeboxPending;

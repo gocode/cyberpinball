@@ -62,7 +62,7 @@ import { auditRepository } from './audit-publication.mjs';
 import { outilsWindowsEnTete } from './chemin-windows.mjs';
 import { localDate } from './date-locale.mjs';
 import { loadPrivateKey } from './cle-publication.mjs';
-import { lockBuild, zipProblems } from './paquet-application.mjs';
+import { lockBuild, PUBLISHED_FILES, windowsTar, zipProblems } from './paquet-application.mjs';
 import { describeRepository } from './decrire-github.mjs';
 import { githubToken, missingTokenMessage } from './jeton-github.mjs';
 import { snapshotAndPush } from './envoyer-github.mjs';
@@ -302,8 +302,9 @@ const complete = path.join(release, 'CyberPinball-Setup-complet.exe');
 const appPackage = path.join(release, update.UPDATE_APP_NAME);
 if (!rapid && !fs.existsSync(installer)) fail(`${installer} manque.`);
 if (!fs.existsSync(appPackage)) fail(`${appPackage} manque.`);
-// Le paquet relu tel qu'il partira : sans son code, les bornes le refuseraient (0.1.13-essai.1).
-const packageMissing = zipProblems(appPackage);
+// Le paquet relu tel qu'il partira : sans son code, les bornes le refuseraient (0.1.13-essai.1) ; sans le VPX corrigé,
+// elles remettraient le VPX officiel (0.2.7-essai.109 à 112).
+const packageMissing = zipProblems(appPackage, windowsTar(), PUBLISHED_FILES);
 if (packageMissing.length) fail(`${update.UPDATE_APP_NAME} incomplet, rien n'est publié : il manque ${packageMissing.join(', ')}. Relancez sans --sans-fabrication.`);
 
 // Publication rapide : les installeurs sont ceux du dernier flux publié (préversions comprises

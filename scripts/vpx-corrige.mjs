@@ -15,8 +15,10 @@
 //   node scripts/vpx-corrige.mjs --propre   -> repart de zéro (sources, dépendances et compilation)
 // Demande CMake, les outils C++ de Visual Studio (Build Tools 2022), curl et tar (fournis par Windows). Les sources
 // sont téléchargées une fois, au commit exact de la 5436 (et les dépendances à ceux de son platforms/config.sh) ;
-// le dossier de travail est court (%LOCALAPPDATA%\cpvpx, ou CYBERPINBALL_VPX_BUILD) : certains chemins de bgfx
+// le dossier de travail est court (.cpvpx du profil, ou CYBERPINBALL_VPX_BUILD) : certains chemins de bgfx
 // dépassent sinon la limite de MSBuild. Compter 20 à 40 minutes la première fois, quelques minutes ensuite.
+// Un essai à la main (source modifiée, cmake --build) se fait dans une copie de src-<série> et un autre dossier de
+// compilation. Fait dans ceux des publications, il est détecté (vpx-cache.mjs) : tout y repart de zéro.
 
 import { spawnSync } from 'node:child_process';
 import * as crypto from 'node:crypto';
@@ -26,7 +28,8 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { cmakePath } from './casque-vr.mjs';
-import { filesFingerprint, matchingBuild, saveBuild } from './vpx-cache.mjs';
+import { ARCHIVES_DIR } from './miroir-composants.mjs';
+import { compileFromKnownState, filesFingerprint, matchingBuild, preparedSources, saveBuild, verifiedArchive } from './vpx-cache.mjs';
 import { windowsTar } from './paquet-application.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -69,10 +72,12 @@ function patchSet(dir) {
  * dépendent). `patch` : numéro de la série de correctifs, nommée en anglais partout où elle se voit (« patched Cyber
  * Pinball 1 ») : version produit de l'exécutable, journal de VPX, release des sources, fiche technique.
  */
-export const VPX_BASE = { commit: 'af26b2d9392b4c9ec3e3edff4bbd69562085a44c', revision: '5436', patch: 28 };
+export const VPX_BASE = { commit: 'af26b2d9392b4c9ec3e3edff4bbd69562085a44c', revision: '5436', patch: 30 };
 VPX_BASE.sha = `af26b2d93-patched-cyberpinball-${VPX_BASE.patch}`;
 
-const work = process.env.CYBERPINBALL_VPX_BUILD ?? path.join(process.env.LOCALAPPDATA ?? os.tmpdir(), 'cpvpx');
+// Jamais dans %LOCALAPPDATA% : une application empaquetée (MSIX) en voit une copie privée, et le même dossier y avait deux
+// contenus à moitié mêlés, sans verrou commun (14/12/2026, vpx-cache.mjs).
+const work = process.env.CYBERPINBALL_VPX_BUILD ?? path.join(os.homedir(), '.cpvpx');
 /** Le dossier de travail (téléchargements dans dl\, sources dans src-<série>\) : l'archive des sources le relit. */
 export const vpxCorrigeWorkDir = () => work;
 const GENERATOR = ['-G', 'Visual Studio 17 2022', '-A', 'x64'];
@@ -139,11 +144,11 @@ function readConfig(src) {
 }
 
 /** L'archive officielle de la 5436 (packages/installer/components.json) : ses DLL donnent les bibliothèques d'import. */
-function officialArchiveUrl() {
+function officialArchive() {
   const manifest = JSON.parse(fs.readFileSync(path.join(repo, 'packages', 'installer', 'components.json'), 'utf8'));
-  const found = JSON.stringify(manifest).match(/https:\/\/github\.com\/vpinball\/vpinball\/releases\/download\/v10\.8\.1-5436-[^"]+\.zip/);
+  const found = manifest.components.find((c) => /\/vpinball\/vpinball\/releases\/download\/v10\.8\.1-5436-[^/]+\/[^/]+\.zip$/.test(c.url ?? ''));
   if (!found) throw new Error('components.json : archive officielle de VPX 10.8.1-5436 introuvable');
-  return found[0];
+  return found;
 }
 
 /** dumpbin et lib des Build Tools (vswhere). */
@@ -210,14 +215,17 @@ const XCODE = ['*/Xcode/*'];
 
 /** Le dossier d'un plugin dans l'archive officielle extraite (`plugins\pup`, `plugins\dof`), reconnu à l'une de ses DLL. */
 function officialPluginDir(name, dll) {
-  const official = dependency('vpx-officiel', officialArchiveUrl(), (dir) => {
+  const archive = officialArchive();
+  const official = dependency('vpx-officiel', archive.url, (dir) => {
     const dl = path.join(work, 'dl');
-    fs.mkdirSync(dl, { recursive: true });
-    const zip = path.join(dl, path.basename(new URL(officialArchiveUrl()).pathname));
-    if (!fs.existsSync(zip)) {
-      run('curl.exe', ['-sSfL', officialArchiveUrl(), '-o', `${zip}.part`], dl, 'téléchargement de VPX 10.8.1-5436 officiel');
-      fs.renameSync(`${zip}.part`, zip);
-    }
+    const { archiveName, downloadUrls } = createRequire(import.meta.url)(path.join(repo, 'packages', 'installer', 'dist', 'mirrors.js'));
+    const zip = verifiedArchive({
+      dest: path.join(dl, archiveName(archive)),
+      sha256: archive.sha256,
+      locals: [path.join(ARCHIVES_DIR, archiveName(archive))],
+      urls: downloadUrls(archive),
+      download: (url, file) => run('curl.exe', ['-sSfL', url, '-o', file], dl, 'téléchargement de VPX 10.8.1-5436 officiel'),
+    });
     fs.mkdirSync(path.join(dir, 'x'), { recursive: true });
     run(windowsTar(), ['-xf', zip, '-C', path.join(dir, 'x')], dir, 'extraction de VPX 10.8.1-5436 officiel');
   });
@@ -293,17 +301,14 @@ function buildLibdof(cmake, deps) {
   for (const p of patches) patchKey.update(fs.readFileSync(path.join(LIBDOF_PATCHES, p)));
   const key = `${deps.libdof}-${patchKey.digest('hex').slice(0, 16)}`;
   const src = libdofSrcDir();
-  const stamp = `${src}.txt`;
-  if (!fs.existsSync(src) || !fs.existsSync(stamp) || fs.readFileSync(stamp, 'utf8').trim() !== key) {
+  preparedSources({ src, key, buildDir: libdofBuildDir(), label: 'libdof', prepare: () => {
     const scratch = `${src}-x`;
     const extracted = fetchTarball(`https://github.com/vpinball/libdof/archive/${deps.libdof}.tar.gz`, `libdof-${deps.libdof}.tar.gz`, scratch);
     fs.rmSync(src, { recursive: true, force: true });
     fs.renameSync(extracted, src);
     fs.rmSync(scratch, { recursive: true, force: true });
     for (const p of patches) run('git', ['apply', '--whitespace=nowarn', path.join(LIBDOF_PATCHES, p)], src, `libdof : correctif ${p}`);
-    fs.rmSync(libdofBuildDir(), { recursive: true, force: true });
-    fs.writeFileSync(stamp, key);
-  }
+  } });
 
   const config = fs.readFileSync(path.join(src, 'platforms', 'config.sh'), 'utf8');
   const sha = (k) => {
@@ -335,8 +340,10 @@ function buildLibdof(cmake, deps) {
   checkLibdof(cmake, src);
 
   const build = libdofBuildDir();
-  run(cmake, ['-S', src, '-B', build, ...GENERATOR, '-DPLATFORM=win', '-DARCH=x64', '-DBUILD_SHARED=ON', '-DBUILD_STATIC=OFF', '-DPOST_BUILD_COPY_EXT_LIBS=OFF'], src, 'libdof : configuration');
-  run(cmake, ['--build', build, '--config', 'Release', '--target', 'dof_shared', '--parallel'], src, 'libdof : compilation');
+  compileFromKnownState(build, 'libdof', () => {
+    run(cmake, ['-S', src, '-B', build, ...GENERATOR, '-DPLATFORM=win', '-DARCH=x64', '-DBUILD_SHARED=ON', '-DBUILD_STATIC=OFF', '-DPOST_BUILD_COPY_EXT_LIBS=OFF'], src, 'libdof : configuration');
+    run(cmake, ['--build', build, '--config', 'Release', '--target', 'dof_shared', '--parallel'], src, 'libdof : compilation');
+  });
   const built = path.join(build, 'Release', VPX_CORRIGE_DOF);
   if (!fs.existsSync(built)) throw new Error(`libdof : ${VPX_CORRIGE_DOF} introuvable après la compilation (${built})`);
   const gaps = replacementGaps(path.join(dofDir, VPX_CORRIGE_DOF), built);
@@ -401,8 +408,7 @@ function buildLibpinmame(cmake, deps) {
   if (!patchesSet.patches.length) throw new Error('PinMAME : aucun correctif dans correctifs-pinmame');
   const key = `${deps.pinmame}-${patchesSet.key}`;
   const src = pinmameSrcDir();
-  const stamp = `${src}.txt`;
-  if (!fs.existsSync(src) || !fs.existsSync(stamp) || fs.readFileSync(stamp, 'utf8').trim() !== key) {
+  preparedSources({ src, key, buildDir: pinmameBuildDir(), label: 'PinMAME', prepare: () => {
     const scratch = `${src}-x`;
     const extracted = fetchTarball(`https://github.com/vbousquet/pinmame/archive/${deps.pinmame}.tar.gz`, `pinmame-${deps.pinmame}.tar.gz`, scratch);
     fs.rmSync(src, { recursive: true, force: true });
@@ -410,12 +416,12 @@ function buildLibpinmame(cmake, deps) {
     fs.rmSync(scratch, { recursive: true, force: true });
     for (const p of patchesSet.patches) run('git', ['apply', '--whitespace=nowarn', path.join(PINMAME_PATCHES, p)], src, `PinMAME : correctif ${p}`);
     fs.copyFileSync(path.join(src, 'cmake', 'libpinmame', 'CMakeLists.txt'), path.join(src, 'CMakeLists.txt'));
-    fs.rmSync(pinmameBuildDir(), { recursive: true, force: true });
-    fs.writeFileSync(stamp, key);
-  }
+  } });
   const build = pinmameBuildDir();
-  run(cmake, ['-S', src, '-B', build, ...GENERATOR, '-DPLATFORM=win', '-DARCH=x64', '-DBUILD_SHARED=ON', '-DBUILD_STATIC=OFF'], src, 'PinMAME : configuration');
-  run(cmake, ['--build', build, '--config', 'Release', '--target', 'pinmame_shared', '--parallel'], src, 'PinMAME : compilation');
+  compileFromKnownState(build, 'PinMAME', () => {
+    run(cmake, ['-S', src, '-B', build, ...GENERATOR, '-DPLATFORM=win', '-DARCH=x64', '-DBUILD_SHARED=ON', '-DBUILD_STATIC=OFF'], src, 'PinMAME : configuration');
+    run(cmake, ['--build', build, '--config', 'Release', '--target', 'pinmame_shared', '--parallel'], src, 'PinMAME : compilation');
+  });
   const built = path.join(build, 'Release', VPX_CORRIGE_PINMAME);
   if (!fs.existsSync(built)) throw new Error(`PinMAME : ${VPX_CORRIGE_PINMAME} introuvable après la compilation (${built})`);
   const official = path.join(officialPluginDir('pinmame', VPX_CORRIGE_PINMAME), VPX_CORRIGE_PINMAME);
@@ -635,8 +641,7 @@ function buildLocked(cmake, clean, dofOnly) {
   for (const p of patches) patchKey.update(fs.readFileSync(path.join(VPX_CORRIGE_SOURCE, 'correctifs', p)));
   const srcKey = `${VPX_BASE.commit}-${VPX_BASE.sha}-${patchKey.digest('hex').slice(0, 16)}`;
   const src = vpxCorrigeSrcDir();
-  const srcStamp = `${src}.txt`;
-  if (!fs.existsSync(src) || !fs.existsSync(srcStamp) || fs.readFileSync(srcStamp, 'utf8').trim() !== srcKey) {
+  preparedSources({ src, key: srcKey, buildDir: vpxBuildDir(), label: 'VPX', prepare: () => {
     const scratch = `${src}-x`;
     const extracted = fetchTarball(`https://github.com/vpinball/vpinball/archive/${VPX_BASE.commit}.tar.gz`, `vpinball-${VPX_BASE.commit}.tar.gz`, scratch);
     fs.rmSync(src, { recursive: true, force: true });
@@ -647,9 +652,7 @@ function buildLocked(cmake, clean, dofOnly) {
     const version = path.join(src, 'src', 'core', 'git_version.h');
     replaceIn(version, '9999', VPX_BASE.revision);
     replaceIn(version, '"unknown"', `"${VPX_BASE.sha}"`);
-    fs.rmSync(vpxBuildDir(), { recursive: true, force: true });
-    fs.writeFileSync(srcStamp, srcKey);
-  }
+  } });
   const deps = readConfig(src);
   if (dofOnly) return buildLibdof(cmake, deps);
   const lib = path.join(src, 'third-party', 'build-libs', 'windows-x64');
@@ -728,8 +731,10 @@ function buildLocked(cmake, clean, dofOnly) {
   // VPX : l'exécutable et les plugins PuP, DMDUtil, PinMAME et B2S (les autres plugins et les bibliothèques restent ceux de
   // l'archive officielle).
   const vpxBuild = vpxBuildDir();
-  run(cmake, ['-S', src, '-B', vpxBuild, ...GENERATOR, '-DRENDERER=BGFX', '-DPLATFORM=windows', '-DARCH=x64', '-DPOST_BUILD_COPY_EXT_LIBS=OFF'], src, 'VPX : configuration');
-  run(cmake, ['--build', vpxBuild, '--config', 'Release', '--target', 'vpinball', 'PUPPlugin', 'DMDUtilPlugin', 'PinMAMEPlugin', 'B2SPlugin', '--parallel'], src, 'VPX : compilation');
+  compileFromKnownState(vpxBuild, 'VPX', () => {
+    run(cmake, ['-S', src, '-B', vpxBuild, ...GENERATOR, '-DRENDERER=BGFX', '-DPLATFORM=windows', '-DARCH=x64', '-DPOST_BUILD_COPY_EXT_LIBS=OFF'], src, 'VPX : configuration');
+    run(cmake, ['--build', vpxBuild, '--config', 'Release', '--target', 'vpinball', 'PUPPlugin', 'DMDUtilPlugin', 'PinMAMEPlugin', 'B2SPlugin', '--parallel'], src, 'VPX : compilation');
+  });
   const exe = fs.readdirSync(path.join(vpxBuild, 'Release')).find((f) => /^VPinballX.*64\.exe$/i.test(f));
   if (!exe) throw new Error('VPX : exécutable introuvable après la compilation');
   fs.mkdirSync(out, { recursive: true });

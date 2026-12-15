@@ -994,17 +994,6 @@ export const messages: Record<string, string> = {
     'Copied to the table’s folder',
   'Rien à copier : « {name} » n’est pas dans le dossier choisi.':
     'Nothing to copy: “{name}” is not in the chosen folder.',
-  // packages/core/src/pupdamaged.ts
-  'Un fichier vidéo du PuP-Pack est endommagé':
-    'A video file of the PuP-Pack is damaged',
-  'Des fichiers vidéo du PuP-Pack sont endommagés':
-    'Video files of the PuP-Pack are damaged',
-  'Le fichier {list} est abîmé (illisible au milieu) : Cyber Pinball l’a sauté, et l’écran qui devait le montrer est resté sur une autre image.':
-    'The file {list} is damaged (unreadable in the middle): Cyber Pinball skipped it, and the screen that was meant to show it stayed on another picture.',
-  'Les fichiers {list} sont abîmés (illisibles au milieu) : Cyber Pinball les a sautés, et l’écran qui devait les montrer est resté sur une autre image.':
-    'The files {list} are damaged (unreadable in the middle): Cyber Pinball skipped them, and the screen that was meant to show them stayed on another picture.',
-  'Un nouveau téléchargement du PuP-Pack ne change rien si le pack distribué contient déjà ce fichier abîmé : signale-le à son auteur.':
-    'Downloading the PuP-Pack again changes nothing if the distributed pack already contains this damaged file: report it to its author.',
   // packages/core/src/romstart.ts
   'La ROM « {rom} » n’a pas démarré':
     'ROM “{rom}” didn’t start',

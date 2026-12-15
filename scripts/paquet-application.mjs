@@ -16,6 +16,37 @@ import * as path from 'node:path';
 export const VITAL_FILES = ['package.json', 'dist/main.js', 'dist/preload.js', 'dist/maj-legere.js', 'dist/veilleur.js', 'renderer/frontend.html', 'renderer/screen.html', 'components.json'];
 
 /**
+ * Composants natifs d'une application publiée. Une fabrication sans les outils C++ s'en passe (contributeur), une
+ * publication jamais : les essais 0.2.7-essai.109 à 112 (14/12/2026) sont partis sans le VPX corrigé, dont la
+ * compilation avait échoué, et chaque borne a remis le VPX officiel à la place, avec les défauts qu'il corrige.
+ */
+export const PUBLISHED_NATIVE = [
+  'natif/vpx-corrige/VPinballX_BGFX64.exe',
+  'natif/vpx-corrige/plugins/pup/plugin-pup64.dll',
+  'natif/vpx-corrige/plugins/dof/dof64.dll',
+  'natif/vpx-corrige/plugins/dmdutil/plugin-dmdutil64.dll',
+  'natif/vpx-corrige/plugins/b2s/plugin-b2s64.dll',
+  'natif/vpx-corrige/plugins/pinmame/plugin-pinmame64.dll',
+  'natif/vpx-corrige/plugins/pinmame/pinmame64.dll',
+  'natif/cyberpinball-casque.exe',
+  'natif/cyberpinball-sonde-ovr.exe',
+  'natif/couche-repere/XR_APILAYER_CYBERPINBALL_repere.dll',
+  'natif/unspike/unspike-vpxtool.exe',
+  'natif/vision3d/plugin-vision3d64.dll',
+  'natif/cyberpinball/plugin-cyberpinball64.dll',
+  'natif/cyberpinball-dmd/plugin-cyberpinballdmd64.dll',
+  'natif/cyberpinball-pac/plugin-cyberpinballpac64.dll',
+  'natif/cyberpinball-pac/pin2color64.dll',
+  'natif/dmdserver/cyberpinball-dmdserver.exe',
+];
+
+/** Tout ce qu'un paquet publié doit avoir (publier.mjs). */
+export const PUBLISHED_FILES = [...VITAL_FILES, ...PUBLISHED_NATIVE];
+
+/** Fabrication lancée par publier.mjs (il tient le verrou et donne son processus) : rien ne peut manquer. */
+export const forPublication = () => Boolean(Number(process.env.CYBERPINBALL_FABRICATION_PARENT));
+
+/**
  * Scripts de app/dist regroupés chacun dans son propre fichier (fabriquer.mjs) : ceux qu'un
  * processus charge par leur nom, path.join(__dirname, '<nom>.js'), à côté de main.js. Les préchargés
  * des fenêtres, la mise à jour légère, le veilleur de la relance par Start, l'enregistreur de la
@@ -30,8 +61,8 @@ export function builtApart(name) {
 }
 
 /** Ce qui manque dans le dossier de l'application (build\app) ; vide : complet. */
-export function stageProblems(stage) {
-  return VITAL_FILES.filter((f) => !fs.existsSync(path.join(stage, ...f.split('/'))));
+export function stageProblems(stage, files = VITAL_FILES) {
+  return files.filter((f) => !fs.existsSync(path.join(stage, ...f.split('/'))));
 }
 
 /** tar.exe de Windows (bsdtar) : il lit et écrit les zip. */
@@ -40,11 +71,11 @@ export function windowsTar() {
 }
 
 /** Ce qui manque dans le paquet (zip) ; une erreur de lecture est rendue comme un manque. */
-export function zipProblems(zip, tar = windowsTar()) {
+export function zipProblems(zip, tar = windowsTar(), files = VITAL_FILES) {
   const run = spawnSync(tar, ['-t', '-f', zip], { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
   if (run.status !== 0) return [`paquet illisible (${(run.error?.message ?? run.stderr ?? '').trim() || `tar ${run.status}`})`];
   const entries = new Set(run.stdout.split(/\r?\n/).map((l) => l.replace(/\\/g, '/').replace(/^\.\//, '')));
-  return VITAL_FILES.filter((f) => !entries.has(f));
+  return files.filter((f) => !entries.has(f));
 }
 
 function alive(pid) {

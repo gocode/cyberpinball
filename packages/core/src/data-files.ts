@@ -214,6 +214,8 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   // Le dossier entier s'efface ; seul l'avatar du joueur entre dans le paquet.
   profile('avatars/', { ...FRIENDS, inBundle: true, erased: true }),
   profile('classements.json', { ...SETTINGS, erased: true }),
+  // L'état de la ligue et les scores en attente d'envoi : propres au joueur, effacés avec lui.
+  profile('ligue.json', { ...SETTINGS, erased: true }),
   profile('restrictions-enfant.json', SETTINGS),
 
   // ----- Joueur : amis\ -----
@@ -330,6 +332,7 @@ export const MENU_MEDIA_SCOPES: Readonly<Record<keyof MenuMediaSettings, 'machin
   startTable: 'profil',
   wheelStart: 'profil',
   wheelMotion: 'profil',
+  wheelScores: 'profil',
   tableColor: 'profil',
   jukebox: 'profil',
   applications: 'profil',

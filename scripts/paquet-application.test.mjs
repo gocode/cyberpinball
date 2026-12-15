@@ -9,12 +9,12 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { builtApart, lockBuild, stageProblems, VITAL_FILES, windowsTar, zipProblems } from './paquet-application.mjs';
+import { builtApart, forPublication, lockBuild, PUBLISHED_FILES, PUBLISHED_NATIVE, stageProblems, VITAL_FILES, windowsTar, zipProblems } from './paquet-application.mjs';
 
 const windows = process.platform === 'win32' && fs.existsSync(windowsTar());
 
-function fullStage(dir) {
-  for (const f of VITAL_FILES) {
+function fullStage(dir, files = VITAL_FILES) {
+  for (const f of files) {
     const file = path.join(dir, ...f.split('/'));
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, '');
@@ -52,6 +52,52 @@ test('paquet : le zip relu avant l’envoi ; incomplet ou illisible, il est refu
     assert.match(zipProblems(broken)[0], /illisible|dist\/main\.js/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('publication : un paquet sans le VPX corrigé, ou sans un autre composant natif, est refusé (essais 109 à 112)', { skip: windows ? false : 'tar.exe de Windows absent' }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-paquet-'));
+  try {
+    const stage = path.join(dir, 'app');
+    fullStage(stage, PUBLISHED_FILES);
+    assert.deepEqual(stageProblems(stage, PUBLISHED_FILES), []);
+    const zip = (name) => {
+      const file = path.join(dir, name);
+      assert.equal(spawnSync(windowsTar(), ['-a', '-c', '-f', file, '-C', stage, ...fs.readdirSync(stage)]).status, 0);
+      return file;
+    };
+    assert.deepEqual(zipProblems(zip('complet.zip'), windowsTar(), PUBLISHED_FILES), []);
+    fs.rmSync(path.join(stage, 'natif', 'vpx-corrige'), { recursive: true });
+    const vpx = PUBLISHED_NATIVE.filter((f) => f.startsWith('natif/vpx-corrige/'));
+    assert.equal(vpx.length, 7);
+    assert.deepEqual(stageProblems(stage, PUBLISHED_FILES), vpx);
+    const without = zip('sans-vpx.zip');
+    assert.deepEqual(zipProblems(without, windowsTar(), PUBLISHED_FILES), vpx);
+    assert.deepEqual(zipProblems(without), [], 'une fabrication ordinaire, sans outils C++, reste possible');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('publication : fabriquer.mjs s’arrête si le VPX corrigé ne se construit pas, publier.mjs relit tout ce qui part', () => {
+  const scripts = path.dirname(fileURLToPath(import.meta.url));
+  const read = (name) => fs.readFileSync(path.join(scripts, name), 'utf8').replace(/\r\n/g, '\n');
+  const fabriquer = read('fabriquer.mjs');
+  const failure = /\} catch \(error\) \{\n    if \(forPublication\(\)\) \{\n[^\n]*VPX corrigé : pas construit[^\n]*\n      process\.exit\(1\);/;
+  assert.match(fabriquer, failure);
+  assert.match(fabriquer, /stageProblems\(stage, forPublication\(\) \? PUBLISHED_FILES : VITAL_FILES\)/);
+  const publier = read('publier.mjs');
+  assert.match(publier, /CYBERPINBALL_FABRICATION_PARENT: String\(process\.pid\)/);
+  assert.match(publier, /zipProblems\(appPackage, windowsTar\(\), PUBLISHED_FILES\)/);
+  const saved = process.env.CYBERPINBALL_FABRICATION_PARENT;
+  try {
+    delete process.env.CYBERPINBALL_FABRICATION_PARENT;
+    assert.equal(forPublication(), false);
+    process.env.CYBERPINBALL_FABRICATION_PARENT = '1234';
+    assert.equal(forPublication(), true);
+  } finally {
+    if (saved === undefined) delete process.env.CYBERPINBALL_FABRICATION_PARENT;
+    else process.env.CYBERPINBALL_FABRICATION_PARENT = saved;
   }
 });
 

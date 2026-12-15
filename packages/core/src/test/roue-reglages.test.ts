@@ -8,7 +8,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { REPO_ROOT } from './i18n-scan';
-import { DEFAULT_MENU_MEDIA_SETTINGS, normalizeMenuMediaSettings, WHEEL_MOTIONS, type MenuMediaSettings } from '../mediaview';
+import { DEFAULT_MENU_MEDIA_SETTINGS, normalizeMenuMediaSettings, WHEEL_MOTIONS, WHEEL_SCORES, type MenuMediaSettings } from '../mediaview';
 import { SYSTEM_GROUPS, systemPathOf } from '../systemmenu';
 import { menuRenderer, menuState } from './menu-renderer';
 
@@ -29,6 +29,14 @@ test('logos animés : seulement la table choisie par défaut, « tous » gardé,
   assert.equal(normalizeMenuMediaSettings({ wheelMotion: 'jamais' }).wheelMotion, 'selected');
 });
 
+test('scores de la table : fenêtre par défaut, quatre choix, une valeur inconnue revient au défaut', () => {
+  assert.deepEqual(WHEEL_SCORES, ['window', 'full', 'band', 'off']);
+  assert.equal(S.wheelScores, 'window');
+  assert.equal(normalizeMenuMediaSettings({}).wheelScores, 'window', 'une borne d’avant ce réglage montre la fenêtre');
+  for (const mode of WHEEL_SCORES) assert.equal(normalizeMenuMediaSettings({ wheelScores: mode }).wheelScores, mode);
+  assert.equal(normalizeMenuMediaSettings({ wheelScores: 'tout' as never }).wheelScores, 'window');
+});
+
 test('menu système : « Roue » est dans Tables, à côté des Collections', () => {
   assert.deepEqual(systemPathOf('wheel'), ['tables']);
   const entries = SYSTEM_GROUPS.tables.entries as readonly string[];
@@ -36,7 +44,7 @@ test('menu système : « Roue » est dans Tables, à côté des Collections', ()
 });
 
 // Les médaillons (ordre et affichage) tiennent sur une ligne, qui ouvre leur écran (05/12/2026).
-const WHEEL_ROWS = ['menuLayout', 'tableOrder', 'startTable', 'wheelStart', 'wheelMotion', 'tableColor', 'medallions'];
+const WHEEL_ROWS = ['menuLayout', 'tableOrder', 'startTable', 'wheelStart', 'wheelMotion', 'wheelScores', 'tableColor', 'medallions'];
 
 test('écran Roue : tous les réglages de la roue, et eux seuls ; plus aucun dans « Médias, son et attente »', () => {
   const { WHEEL_SETTINGS_ROWS } = require(path.join(REPO_ROOT, 'app', 'dist', 'wheel-settings.js')) as { WHEEL_SETTINGS_ROWS: readonly string[] };

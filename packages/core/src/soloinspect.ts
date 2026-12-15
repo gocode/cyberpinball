@@ -10,6 +10,7 @@
 import type { RomMemory } from './ballcount';
 import { romLivePlan, type InspectorState, type NvField } from './livestate';
 import type { GameSample } from './gametracker';
+import { nvBytesValue } from './nvdigits';
 
 export interface SoloInspectPlan {
   /** Les valeurs à faire publier à VPX (inspectorMemMapFiles). */
@@ -26,9 +27,9 @@ export function soloInspectPlan(memory: RomMemory): { ok: true; plan: SoloInspec
   if (!made.ok) return made;
   const p = made.plan;
   const fields = [...p.scores, p.player, p.ball, p.over, ...(p.players ? [p.players] : []), ...(p.balls ? [p.balls] : [])];
-  if (fields.some((f) => !f.state)) return { ok: false, reason: 'valeur de l’état de jeu hors de l’inspector' }; // i18n-ignore : journal
+  if (fields.some((f) => !f.state && !f.bytes)) return { ok: false, reason: 'valeur de l’état de jeu hors de l’inspector' }; // i18n-ignore : journal
   const value = (f: NvField, values: ReadonlyMap<string, number>): number | undefined => {
-    const raw = values.get(f.state!.name);
+    const raw = f.bytes ? nvBytesValue(f.bytes.spec, f.bytes.states.map((s) => values.get(s.name))) : values.get(f.state!.name);
     if (raw === undefined || !Number.isFinite(raw)) return undefined;
     const masked = f.mask !== undefined ? raw & f.mask : raw;
     if (!f.bool) return masked;
@@ -37,7 +38,7 @@ export function soloInspectPlan(memory: RomMemory): { ok: true; plan: SoloInspec
   return {
     ok: true,
     plan: {
-      states: fields.map((f) => f.state!),
+      states: fields.flatMap((f) => (f.bytes ? f.bytes.states : [f.state!])),
       counts: Boolean(p.players),
       decode(values) {
         const scores = p.scores.map((f) => value(f, values));

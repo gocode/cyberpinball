@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { damagedPupMedia, damagedPupMediaJournal, damagedPupMediaText } from '../pupdamaged';
+import { damagedPupMedia, damagedPupMediaJournal } from '../pupdamaged';
 
 // Lignes réelles de la borne (13/12/2026) : le plugin PuP du VPX corrigé série 27 abandonne BackToGlass01.mp4.
 const LOG = [
@@ -16,10 +16,7 @@ test('fichier média endommagé : lu une fois dans le journal de VPX', () => {
   assert.deepEqual(damagedPupMedia(LOG.slice(0, 1)), [], 'le décompte d’un paquet refusé ne suffit pas');
 });
 
-test('fichier média endommagé : la ligne du journal et le texte au joueur nomment le fichier', () => {
+test('fichier média endommagé : la ligne du journal nomme le fichier (aucun message au joueur)', () => {
   assert.match(damagedPupMediaJournal('bttf', LOG)!, /\(bttf\).*BackToGlass01\.mp4, intro mix\.mp3/);
   assert.equal(damagedPupMediaJournal('bttf', []), undefined);
-  const one = damagedPupMediaText(['BackToGlass01.mp4']);
-  assert.match(one.lines.join(' '), /BackToGlass01\.mp4/);
-  assert.match(one.lines.join(' '), /Cyber Pinball l’a sauté/);
 });

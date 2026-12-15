@@ -47,6 +47,13 @@
 // - le plugin PuP encore (série 28, 13/12/2026) : un fichier média endommagé d'un pack (zéros au milieu d'un
 //   téléchargement : BackToGlass01.mp4 de Back to the Future) était décodé en erreur, rebouclé, et laissait l'image
 //   du fond figée toute la partie ; il est abandonné avec une ligne au journal (« Damaged media file ») et jamais rejoué.
+// - VPX et le plugin PuP (série 29, 14/12/2026) : la copie d'un écran du pack sur un flasher (VideoCapUpdate "PUPSCREEN<n>") était
+//   redessinée seulement à chaque tick du timer de la table (40 ms, soit 25 Hz, sur Back to the Future) alors que le jeu tourne
+//   à 120 Hz : pas irréguliers, vidéo qui bouge et se dédouble à l'apron et au fronton ; elle est redessinée à chaque image ;
+//   un écran du pack en mode Off que seule une copie de flasher fait jouer reste muet.
+// - le plugin PuP (série 30, 15/12/2026) : depuis la série 29, la copie sur flasher faisait aussi avancer la vidéo, en même temps
+//   que la fenêtre du fronton ; selon celle qui envoyait l’image en premier, le fronton montrait l’image nouvelle ou la précédente :
+//   saccades par moments derrière le cadre du B2S. La copie reprend l’image que le fronton vient d’afficher, sans toucher au lecteur.
 // Les autres plugins et les bibliothèques (dont dmdutil64.dll) restent ceux de l'archive.
 //
 // Seulement sur la version pour laquelle il est construit (VPX_CORRIGE_VERSION) : un autre VPX (essai 10.9, VPX de
@@ -173,13 +180,16 @@ export function installVpxCorrige(vpxDir: string, version: string | undefined, a
  */
 export function installVpxCorrigeAtStartup(vpx: { exe: string; version: string } | undefined, appDir: string): VpxCorrigeInstall | undefined {
   if (!vpx) return undefined;
+  // Dit à chaque démarrage : « remis » ne l'est qu'une fois, et le journal d'une borne revenue au VPX officiel se lisait
+  // comme celui d'une borne qui ne l'a jamais quitté (essais 0.2.7-essai.109 à 112).
+  if (vpx.version === VPX_CORRIGE_VERSION && !vpxCorrigeFile(appDir)) console.warn('VPX corrigé (démarrage) : absent de cette version de Cyber Pinball, les parties utilisent le VPX officiel.'); // i18n-ignore : journal
   const r = installVpxCorrige(path.dirname(vpx.exe), vpx.version, appDir);
   if (r === 'installed' || r === 'restored' || r === 'busy') console.log(`VPX corrigé (démarrage) : ${r === 'installed' ? 'fichiers posés' : r === 'restored' ? 'plus livré, fichiers officiels remis' : 'VPX ouvert, à la partie suivante'}.`); // i18n-ignore : journal
   return r;
 }
 
-/** Série de correctifs livrée (« patched Cyber Pinball 28 ») : la même que VPX_BASE.patch de scripts/vpx-corrige.mjs. */
-export const VPX_CORRIGE_PATCH = 28;
+/** Série de correctifs livrée (« patched Cyber Pinball 30 ») : la même que VPX_BASE.patch de scripts/vpx-corrige.mjs. */
+export const VPX_CORRIGE_PATCH = 30;
 
 /** Série à partir de laquelle VPX écrit les variables du script demandées (CYBERPINBALL_SCRIPT_VARS, correctif 27) : score des tables sans ROM. */
 export const SCRIPT_VARS_VPX_PATCH = 27;
