@@ -44,7 +44,7 @@ import type { TableEntry } from './tables';
 import { START_TABLES, TABLE_ORDERS, WHEEL_STARTS, type StartTable, type TableOrder, type WheelStart } from './tableorder';
 import { tableBaseName } from './tables';
 import type { Medallion } from './jukebox-screens';
-import { DEFAULT_MEDALLION_ORDER, normalizeMedallionOrder } from './wheelmedallions';
+import { DEFAULT_MEDALLION_ORDER, MEDALLION_ORDER_VERSION, ORDER_CATALOGUE_AFTER_ARENA, normalizeMedallionOrder } from './wheelmedallions';
 
 // ---------------------------------------------------------------------------
 // Adresse des fichiers
@@ -718,6 +718,8 @@ export interface MenuMediaSettings {
    * roue », demandé le 05/12/2026) ; les réglages ci-dessus disent lesquels sont affichés.
    */
   medallionOrder: Medallion[];
+  /** La version de l'ordre par défaut qu'a connue ce fichier (wheelmedallions.ts) : migre l'ancien défaut une seule fois, jamais un ordre choisi ensuite. */
+  medallionOrderVersion: number;
   /**
    * Visualiseur du DMD pendant le Juke-box, quand aucun habillage n'est choisi
    * (jukebox-visualizer.ts) : les couleurs de la pochette (défaut), multicolore, ou classique (la
@@ -777,6 +779,7 @@ export const DEFAULT_MENU_MEDIA_SETTINGS: MenuMediaSettings = {
   catalogue: true,
   collectionsMedallion: true,
   medallionOrder: [...DEFAULT_MEDALLION_ORDER],
+  medallionOrderVersion: MEDALLION_ORDER_VERSION,
   jukeboxVisualizer: DEFAULT_JUKEBOX_VISUALIZER,
   jukeboxAudio: DEFAULT_JUKEBOX_AUDIO,
   hours: DEFAULT_ARCADE_HOURS,
@@ -796,6 +799,8 @@ function intIn(value: unknown, min: number, max: number, fallback: number): numb
 }
 
 /** Réglages lus d'un objet quelconque : chaque champ absent ou invalide prend sa valeur par défaut. */
+const sameOrder = (a: unknown, b: readonly string[]): boolean => Array.isArray(a) && a.length === b.length && a.every((m, i) => m === b[i]);
+
 export function normalizeMenuMediaSettings(raw: unknown): MenuMediaSettings {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const d = DEFAULT_MENU_MEDIA_SETTINGS;
@@ -830,7 +835,8 @@ export function normalizeMenuMediaSettings(raw: unknown): MenuMediaSettings {
     arena: typeof r.arena === 'boolean' ? r.arena : d.arena,
     catalogue: typeof r.catalogue === 'boolean' ? r.catalogue : d.catalogue,
     collectionsMedallion: typeof r.collectionsMedallion === 'boolean' ? r.collectionsMedallion : d.collectionsMedallion,
-    medallionOrder: normalizeMedallionOrder(r.medallionOrder),
+    medallionOrder: normalizeMedallionOrder(r.medallionOrderVersion === MEDALLION_ORDER_VERSION || !sameOrder(r.medallionOrder, ORDER_CATALOGUE_AFTER_ARENA) ? r.medallionOrder : DEFAULT_MEDALLION_ORDER),
+    medallionOrderVersion: MEDALLION_ORDER_VERSION,
     jukeboxVisualizer: isVisualizerMode(r.jukeboxVisualizer) ? r.jukeboxVisualizer : d.jukeboxVisualizer,
     jukeboxAudio: normalizeJukeboxAudio(r.jukeboxAudio),
     hours: normalizeArcadeHours(r.hours),

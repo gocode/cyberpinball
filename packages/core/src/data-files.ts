@@ -348,6 +348,7 @@ export const MENU_MEDIA_SCOPES: Readonly<Record<keyof MenuMediaSettings, 'machin
   catalogue: 'profil',
   collectionsMedallion: 'profil',
   medallionOrder: 'profil',
+  medallionOrderVersion: 'profil',
   jukeboxVisualizer: 'profil',
   notices: 'profil',
 };
