@@ -61,8 +61,9 @@ test('voile gardé jusqu’à la liste des contacts de cette partie ; durée et 
   b.watch.end();
   assert.equal(b.seen.closed, 1);
   assert.equal(b.seen.shown, 1);
-  assert.equal(b.seen.lines.length, 1);
+  assert.equal(b.seen.lines.length, 2);
   assert.match(b.seen.lines[0]!, /boutons lus 31 s .*enregistrée : oui ; Free Play : oui/);
+  assert.match(b.seen.lines[1]!, /étapes du démarrage : VPX > Run .* ; Run > jeu rattaché \? ; rattaché > contacts lus \? ; contacts > boutons rendus /);
 });
 
 test('rien ne vient : l’écran de chargement s’en va au plafond, sans message', () => {

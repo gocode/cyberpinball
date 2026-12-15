@@ -209,6 +209,21 @@ function alreadyDone(o: SpikePrepareOptions, state: PreparedState): boolean {
   return !wantsPreparation(state.machines[machine], readSpikeMemory(upperOf(o.root, machine)));
 }
 
+/**
+ * Préparation de fond (unspike-background.ts) : ce dont dépend un nouvel essai pour ce jeu (cartes de roms\,
+ * machine reconnue, son état) ; undefined quand il n'y a rien à faire hors partie : machine prête ou
+ * enregistrée par le joueur, aucune carte de ce jeu, ou un essai manqué (le dernier essai revient alors à
+ * la partie, préparée comme avant). Ne lance aucun processus.
+ */
+export function spikeBackgroundSignature(dataDir: string, root: string, game: string, cards = cardFiles(root)): string | undefined {
+  const state = readState(dataDir);
+  const machine = cards.map((c) => state.cards[c.stamp]).find((m): m is string => m !== undefined && ofGame(m, game));
+  if (!machine) return cards.some((c) => state.cards[c.stamp] === undefined) ? JSON.stringify([cards.map((c) => c.stamp), null]) : undefined;
+  const record = state.machines[machine];
+  if (record?.result === 'failed' || !wantsPreparation(record, readSpikeMemory(upperOf(root, machine)))) return undefined;
+  return JSON.stringify([cards.map((c) => c.stamp), machine, record ?? null]);
+}
+
 async function press(o: SpikePrepareOptions, action: string): Promise<void> {
   const ctl = path.join(scratch(o.dataDir), 'ctl');
   fs.writeFileSync(path.join(ctl, 'cmd.tmp'), `press ${action}\n`);
@@ -401,9 +416,22 @@ export interface SpikeBeforeGame {
   log(line: string): void;
 }
 
+/** Le jeu de la carte (dossier du jeu, « jaws_le ») d'une table UnSpike ; undefined pour une autre table. */
+export function spikeGameKey(facts: SpikeFacts | undefined): string | undefined {
+  if (facts?.engine !== 'unspike' || !facts.game) return undefined;
+  return spikeMap(facts.game)?.game ?? facts.game;
+}
+
+/** Préparation de fond : undefined quand Cyber Pinball ne gère pas cette installation (spikeScreenAllowed). */
+export function spikeBackgroundSignatureOf(game: Pick<SpikeBeforeGame, 'dataDir' | 'emulators' | 'dll' | 'facts'>): string | undefined {
+  const key = spikeGameKey(game.facts);
+  if (!key || !spikeScreenAllowed(game.dataDir, game.emulators, game.dll)) return undefined;
+  return spikeBackgroundSignature(game.dataDir, path.dirname(game.dll), key);
+}
+
 /**
- * Avant la partie d'une table UnSpike. Rien dans l'installation du joueur s'il n'a pas laissé Cyber
- * Pinball placer sa fenêtre (spikeScreenAllowed).
+ * Avant la partie d'une table UnSpike, ou hors partie (unspike-background.ts). Rien dans l'installation du
+ * joueur s'il n'a pas laissé Cyber Pinball placer sa fenêtre (spikeScreenAllowed).
  */
 export async function prepareSpikeBeforeGame(game: SpikeBeforeGame, hooks: SpikePrepareHooks = {}): Promise<void> {
   if (game.facts.engine !== 'unspike' || !game.facts.game || !spikeScreenAllowed(game.dataDir, game.emulators, game.dll)) return;
@@ -414,7 +442,7 @@ export async function prepareSpikeBeforeGame(game: SpikeBeforeGame, hooks: Spike
     {
       dataDir: game.dataDir,
       root: path.dirname(game.dll),
-      game: spikeMap(game.facts.game)?.game ?? game.facts.game,
+      game: spikeGameKey(game.facts)!,
       language: game.language,
       ...(place && { place: { x: place.x, y: place.y } }),
       host: spikePrepareHost(game.log, path.join(scratch(game.dataDir), 'jeu.log')),

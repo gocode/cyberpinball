@@ -466,7 +466,8 @@ import { vpxEnvironment } from './vpx-env';
 import { registeredUnspike, spikeActionOf, spikeFactsOf, spikeRefusal } from './unspike';
 import { startSpikeReady } from './unspike-ready';
 import { spikeMachineControl } from './unspike-machine';
-import { prepareSpikeBeforeGame, restoreSpikePreparationScreen, spikeGameMachine } from './unspike-prepare';
+import { prepareSpikeBeforeGame, restoreSpikePreparationScreen, spikeBackgroundSignatureOf, spikeGameKey, spikeGameMachine, type SpikeBeforeGame, type SpikePrepareHooks } from './unspike-prepare';
+import { STERN_BACKGROUND_BUSY_MS, STERN_BACKGROUND_FIRST_MS, sternBackground, type SternBackground, type SternBackgroundGame } from './unspike-background';
 import { placeSpikeScreen } from './unspike-screen';
 import { emulatorsFolder } from './emulateurs';
 import { readVpxLogTail, vpxLogPath } from './dmd-hints';
@@ -6397,6 +6398,8 @@ export function startFrontend(): void {
   // Partie avec la copie gérée de VPX 10 arrêtée en route : son registre (commun à tous les VPX 10 du PC) est rendu.
   if (process.platform === 'win32' && !simulatedDisplays()) restoreLeftoverVp10Registry(loc.dataDir, (line) => console.log(line));
   restoreSpikePreparationScreen(loc.dataDir); // préparation Stern coupée : son screen.ini provisoire est rendu
+  // Machines Stern préparées hors partie, quand rien ne tourne : la première partie ne l'attend plus.
+  startSternBackground();
   nightMode?.refresh();
   // Les boutons de volume règlent le son de toute la borne (Windows), sur les sorties de l'étape « Son ».
   cabinetVolume = startCabinetVolume({
@@ -6494,6 +6497,8 @@ export function startFrontend(): void {
   }
   app.on('before-quit', () => timedQuitStep('arrêt des services du menu', () => { // i18n-ignore : journal
     closing = true;
+    // Le jeu de service d'une préparation Stern de fond ne survit pas au front-end.
+    void sternPrep?.close();
     // Avant que les fenêtres se ferment : sa mesure à la seconde en rouvrait une, et la sortie
     // restait bloquée jusqu'à la sortie forcée (rapport d'une borne, 02/12/2026).
     debug.close();
@@ -6804,6 +6809,8 @@ function reloadTables(selectFile?: string): void {
   romFirstBoot?.tablesChanged();
   // Mises à jour des tables : seules les tables nouvelles ou changées sont relues (taille et date).
   library.tablesChanged();
+  // Table Stern ajoutée : sa machine se prépare hors partie.
+  sternPrep?.kick();
   headsetMedias?.invalidate();
   // Dossier des tables ou des médias créé depuis le démarrage (première table) : guetté aussi.
   mediaWatch?.rearm();
@@ -7588,6 +7595,8 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   startLaunch();
   launchCount++;
   const pressedAt = Date.now();
+  // Préparation Stern de fond arrêtée dès le Start : le processeur va au jeu (unspike-background.ts).
+  const sternHandOver = sternPrep?.handOver(undefined);
   if (mediaSettings.cinema) cinema.start(launchCount, { title: table.title, manufacturer: table.manufacturer, year: table.year, logo: medias?.wheel(table) });
   broadcast();
   playUiSound('coin');
@@ -7595,6 +7604,7 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   await delay(Math.min(400, loadingMs));
   await capture('chargement');
   await delay(Math.max(0, loadingMs - 400));
+  await sternHandOver;
   if (launch?.stopped) {
     endLaunch();
     cinema.stop();
@@ -7953,6 +7963,7 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   stopWatchOccupied();
   socialNet.setPresence({ status: 'menu', since: new Date().toISOString() });
   playing = undefined;
+  sternPrep?.kick(STERN_BACKGROUND_BUSY_MS);
   zenExitHintUntil = 0;
   restoreTaskbars('game-end');
   const focusReturned = await showMenuAgain();
@@ -8188,6 +8199,11 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   startLaunch();
   launchCount++;
   const pressedAt = Date.now();
+  // Préparation Stern de fond (unspike-background.ts) : arrêtée dès le Start, pendant l'écran de chargement ;
+  // la partie d'une table du même jeu la reprend. Attendue avant que la partie lance quoi que ce soit.
+  const sternHandOver = sternPrep?.running()
+    ? sternPrep.handOver(table.emulator === 'vpx' && simulated === undefined ? spikeGameKey(spikeFactsOf(table, loc.dataDir)) : undefined, sternLaunchHooks)
+    : undefined;
   // Vision 3D : le capteur s'allume dès le lancement, pas quand la table paraît. Le joueur bouge encore
   // (il vient d'appuyer) : la Kinect, en mode assis, ne repère quelqu'un qu'en mouvement ; allumée
   // une fois le joueur immobile devant le plateau, elle tardait parfois de longues secondes.
@@ -8264,7 +8280,12 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     });
   }
   if (romVolumeWatched) romVolumes.beforeGame(table);
-  // Table UnSpike : la mise en route de la machine Stern, passée une fois avant que le joueur la voie.
+  // Jamais de partie à côté d'un jeu de service Stern : la préparation de fond est arrêtée (ou finie) ici.
+  const sternWaited = Date.now();
+  await sternHandOver;
+  if (sternHandOver && Date.now() - sternWaited > 500) console.log(`Lancement : ${Date.now() - sternWaited} ms d'attente de la préparation Stern de fond.`); // i18n-ignore : journal
+  // Table UnSpike : la mise en route de la machine Stern, passée une fois avant que le joueur la voie
+  // (hors partie d'ordinaire : il ne reste ici que ce que la préparation de fond n'a pas pu faire).
   if (!otherVpx && !displayMode && simulated === undefined) await prepareSternMachine(table);
   // Lus après la mise en route : c'est elle qui peut écrire la première mémoire.
   if (sternRecords) recordsBefore = sternRecords.read();
@@ -9009,6 +9030,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   stopWatchOccupied();
   socialNet.setPresence({ status: 'menu', since: new Date().toISOString() });
   playing = undefined;
+  // Préparation Stern de fond : reprise une fois le front-end revenu.
+  sternPrep?.kick(STERN_BACKGROUND_BUSY_MS);
   // Le menu reprend le DMD réel ; un DMD branché ou débranché pendant la partie est pris en compte.
   menuDmdServer().resume();
   applyMenuDmdServer();
@@ -9559,26 +9582,60 @@ function watchOccupied(simulated: RoleId[] | undefined, other?: { name: string; 
 let sternGame: SpikeFacts | undefined;
 let sternCoveredSeen = false;
 
-async function prepareSternMachine(table: TableEntry): Promise<void> {
-  const facts = table.emulator === 'vpx' ? spikeFactsOf(table, loc.dataDir) : undefined;
+/** Ce que la préparation d'une machine Stern demande pour cette table ; undefined : pas une table UnSpike gérée. */
+function sternBeforeGame(table: TableEntry, facts = table.emulator === 'vpx' ? spikeFactsOf(table, loc.dataDir) : undefined): SpikeBeforeGame | undefined {
   const dll = facts?.engine === 'unspike' ? registeredUnspike() : undefined;
   const cabinet = dll ? loadCabinet(loc.dataDir) : undefined;
-  if (!facts || !dll || !cabinet) return;
-  await prepareSpikeBeforeGame(
-    { dataDir: loc.dataDir, emulators: emulatorsFolder(loc.root, loc.dataDir), dll, facts, cabinet, matched: matchScreens(cabinet.screens, observedDisplays()).matched, language: uiLanguage(), log: (line) => console.log(line) },
-    {
-      starting: () => {
-        launchStep('stern');
-        if (launch && !launch.slow) {
-          launch.slow = true;
-          broadcast();
-        }
-      },
-      stopper: (stop) => {
-        if (launch) launch.stop = stop;
-      },
-    },
-  );
+  if (!facts || !dll || !cabinet) return undefined;
+  return { dataDir: loc.dataDir, emulators: emulatorsFolder(loc.root, loc.dataDir), dll, facts, cabinet, matched: matchScreens(cabinet.screens, observedDisplays()).matched, language: uiLanguage(), log: (line) => console.log(line) };
+}
+
+/** Préparation Stern vue par le lancement : l'écran de chargement le dit, Retour l'arrête. */
+const sternLaunchHooks: SpikePrepareHooks = {
+  starting: () => {
+    launchStep('stern');
+    if (launch && !launch.slow) {
+      launch.slow = true;
+      broadcast();
+    }
+  },
+  stopper: (stop) => {
+    if (launch) launch.stop = stop;
+  },
+};
+
+async function prepareSternMachine(table: TableEntry): Promise<void> {
+  const game = sternBeforeGame(table);
+  if (game) await prepareSpikeBeforeGame(game, sternLaunchHooks);
+}
+
+/** Préparation des machines Stern hors partie (unspike-background.ts) ; jamais dans les essais hors écran. */
+let sternPrep: SternBackground | undefined;
+
+/** Les tables UnSpike de la roue, une par jeu : le script déjà lu, ou une copie préparée (« (UnSpike).vpx »). */
+function sternBackgroundGames(): SternBackgroundGame[] {
+  if (!registeredUnspike()) return [];
+  const seen = new Set<string>();
+  return tables.flatMap((table) => {
+    if (table.emulator !== 'vpx') return [];
+    const known = cachedScript(table.file, loc.dataDir)?.spike;
+    const facts = known ?? (/\(UnSpike\)\.vpx$/i.test(table.file) ? spikeFactsOf(table, loc.dataDir) : undefined);
+    const key = spikeGameKey(facts);
+    const game = key && !seen.has(key) ? sternBeforeGame(table, facts) : undefined;
+    if (!key || !game) return [];
+    seen.add(key);
+    return [{ game: key, signature: () => spikeBackgroundSignatureOf(game), prepare: (hooks: SpikePrepareHooks) => prepareSpikeBeforeGame(game, hooks) }];
+  });
+}
+
+function startSternBackground(): void {
+  if (OFFSCREEN || simulatedDisplays() || process.platform !== 'win32') return;
+  sternPrep = sternBackground({
+    games: sternBackgroundGames,
+    idle: () => !closing && !launch && !playing && state.phase !== 'loading',
+    log: (line) => console.log(line),
+  });
+  sternPrep.kick(STERN_BACKGROUND_FIRST_MS);
 }
 
 /** Table UnSpike : l’écran de chargement reste sur le plateau, devant VPX, jusqu'à ce que le jeu Stern lise ses boutons. */

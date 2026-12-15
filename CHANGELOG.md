@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.118 · 2026-12-15
+
+- Tables Stern SPIKE 2 (UnSpike) : la première partie d'un jeu démarre bien plus vite. La mise en route de la machine Stern (langue, Free Play, volume), qui ajoutait 30 à 50 s à cette première partie, se fait maintenant hors partie, quand Cyber Pinball est sur le menu et qu'aucune partie ne tourne. Si tu lances une table pendant cette préparation, elle s'arrête proprement avant ta partie, ou ta partie la reprend si c'est le même jeu.
+- Le journal donne la durée de chaque étape du démarrage d'une table UnSpike (VPX, rattachement du jeu Stern, lecture des contacts, boutons rendus) : utile pour signaler un chargement lent.
+
 ### 0.2.7-essai.117 · 2026-12-15
 
 - Nouvelle vue « Récents », en tête de l'écran Téléchargements : tout ce que tu as téléchargé, du plus récent au plus ancien, où qu'il ait été rangé (téléchargements de Cyber Pinball, fichiers rangés à leur place dans une table, Téléchargements de Windows des 30 derniers jours). Un fichier déplacé ou effacé disparaît simplement de la liste.
