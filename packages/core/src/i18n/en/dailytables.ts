@@ -1,5 +1,5 @@
 // Catalogue anglais : tables du jour (app/src/daily-tables-menu.ts, Classements), fiche d'une table
-// côté joueurs (app/src/table-social.ts : « Sur cette table », « Jouer ensemble »), carte « Objectif »
+// côté joueurs (app/src/table-social.ts : « Sur cette table », jouer en ligne), carte « Objectif »
 // du chargement (app/src/loading-objective.ts). Clé : le texte français tel qu'il est passé à t() ou tn().
 export const messages: Record<string, string> = {
   // Places (« 1ᵉʳ », « {n}ᵉ » : dans community.ts) et niveaux
@@ -66,16 +66,12 @@ export const messages: Record<string, string> = {
   'Objectif : battre {name}, {score}': 'Goal: beat {name}, {score}',
   'Défendre ta place': 'Defend your place',
   'Premier score en ligne de cette table': 'First online score on this table',
-  'Jouer ensemble…': 'Play together…',
-  'Jouer ensemble': 'Play together',
-  'Avec un ami, partie en direct, défier un joueur': 'With a friend, live game, challenge a player',
   'Jouer avec un ami…': 'Play with a friend…',
   'Ouvrir une partie en direct…': 'Open a live game…',
   'Défier un joueur…': 'Challenge a player…',
   'Bientôt : 48 h pour battre ton score, chacun quand il veut': 'Coming soon: 48 h to beat your score, each player when they like',
   'Amis en ligne': 'Friends online',
   '{name} en partie': '{name} in a game',
-  'Même version de la table pour tous : les scores comptent au classement.': 'The same version of the table for everyone: the scores count on the board.',
   'Rejoindre la partie de {name}': 'Join {name}’s game',
 
   // Carte « Objectif » du chargement

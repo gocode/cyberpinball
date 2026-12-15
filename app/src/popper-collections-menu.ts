@@ -162,7 +162,7 @@ export function createPopperCollections(host: PopperCollectionsHost) {
     return {
       heading: t('Listes de Popper reprises'),
       icon: 'list',
-      lead: t('Les collections sont dans Menu système > Tables > Collections ; une table s’y ajoute ou s’en retire sur sa fiche (« Ajouter à une collection… »).'),
+      lead: t('Les collections sont dans Menu système > Tables > Collections ; une table s’y ajoute ou s’en retire sur sa fiche (« Favoris et collections… »).'),
       sections: [
         { title: t('Collections'), rows: made.length ? made : [{ text: t('Rien n’a été créé'), detail: t('Aucune table de ces listes n’est dans la borne.'), tone: 'quiet' }] },
         ...(missing.length ? [{ title: t('Tables des listes introuvables dans la borne'), rows: missing }] : []),

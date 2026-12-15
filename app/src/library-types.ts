@@ -153,7 +153,7 @@ export interface LibraryHost {
   instantGame?(table: TableEntry, back: () => void): Action;
   /**
    * La fiche côté joueurs (table-social.ts) : « Sur cette table » à la place des fichiers, mon record
-   * et mon groupe dans les statistiques, une partie ouverte avant « Jouer », « Jouer ensemble… ».
+   * et mon groupe dans les statistiques, une partie ouverte avant « Jouer », les façons de jouer en ligne.
    * Undefined (jeu en local, communauté fermée) : la fiche d'avant, avec ses fichiers.
    */
   tableSocial?(table: TableEntry, back: () => void): SheetSocial | undefined;
@@ -168,8 +168,8 @@ export interface LibraryHost {
   hidePlayer?(key: string): void;
   /** « Ajouter aux favoris » / « Retirer des favoris » (collections.ts : User.Favorite du .info). */
   favorite?(table: TableEntry, on: boolean): void;
-  /** « Ajouter à une collection… » : les collections personnelles de la table (collections-menu.ts) ; `back` rouvre la fiche. */
-  tableCollections?(table: TableEntry, back: () => void): Action;
+  /** « Favoris et collections… » : le favori (`favorite`, relu à chaque dessin) et les collections personnelles de la table (collections-menu.ts) ; `back` rouvre la fiche. */
+  tableCollections?(table: TableEntry, back: () => void, favorite?: () => Action): Action;
   /** Les listes de lecture de Popper reprises comme collections personnelles (popper-collections-menu.ts) : celles du moment, et leur création ou complétion. */
   popperCollections?: { mine(): readonly MyCollection[]; apply(plans: PopperCollectionPlan[]): PopperCollectionResult[] };
   /** « Table surprise : Peut sortir / Ne sort jamais » (Gérer la table, hors mode invité) ; `refresh` rouvre la fiche. */
@@ -179,7 +179,7 @@ export interface LibraryHost {
   /** « DMD sur la roue » (menu-dmd.ts) : le DMD du menu affiché ou masqué pour cette table, et sa place ; `back` : l'écran d'où on l'a ouvert. */
   menuDmd?: { detail(table: TableEntry): string; open(table: TableEntry, back: () => void): void };
   /** « Pré-réglage de VPX » (qualite-vpx-table.ts) : le mode de VPX de cette table seule ; `back` : l'écran d'où on l'a ouvert. */
-  tableQuality?: { detail(table: TableEntry): string; open(table: TableEntry, back: () => void): void; choose(table: TableEntry, choice: TableQualityChoice): void };
+  tableQuality?: { detail(table: TableEntry): string; /** Le mode qui sera joué (« Léger »), pour le détail de « Jouer ». */ mode(table: TableEntry): string | undefined; open(table: TableEntry, back: () => void): void; choose(table: TableEntry, choice: TableQualityChoice): void };
   /**
    * Partie de réglage de l'affichage (« Régler l'affichage en partie ») : VPX démarre la table
    * menu ouvert sur le cadrage, sans statistiques ; undefined si elle n'a pas démarré pour une
@@ -581,6 +581,11 @@ export interface Action {
    * sert d'identité s'il est unique dans l'écran.
    */
   key?: string;
+  /**
+   * Famille de l'action (« Contenu de la table », « Entretien »…) : son titre est écrit avant la première
+   * action de la famille, à la borne comme au téléphone. Les actions d'une famille se suivent dans la liste.
+   */
+  group?: string;
   /** Issue vers le web de cet écran d'ajout ou de choix (« Chercher sur le web… », ADD_SCREENS). */
   web?: AddScreenId;
   /**
@@ -619,7 +624,7 @@ export type SheetAction = Action & { door: GuestDoor };
 /** Écran décrit : titre, sections, actions (flippers pour choisir, Start pour valider) et retour (Exit). */
 export interface Built {
   heading: string;
-  /** Écran qui s'ouvre aussi à l'invité et à l'Enfant, avec toutes ses actions : le refus qui explique pourquoi une porte est fermée. */
+  /** Écran qui s'ouvre aussi à l'invité et à l'Enfant, avec toutes ses actions : le refus qui explique pourquoi une porte est fermée, les crédits (lecture seule). */
   guestOpen?: boolean;
   /**
    * Sa place dans le retour nommé, quand un écran déjà traversé porte le même titre et n'est pas lui :

@@ -523,7 +523,7 @@ export const NEWS: readonly NewsItem[] = [
     get detail() { return t('Défie un joueur sur une table : 48 h pour battre ton score, chacun quand il veut.'); },
     get more() {
       return [
-        t('Sur la fiche d’une table, « Jouer ensemble… › Défier un joueur… » : un ami ou un joueur classé sur la même version. Ton meilleur score est celui à battre ; essais illimités, et chacun peut encore monter le sien.'),
+        t('Sur la fiche d’une table, « Autres façons de jouer… › Défier un joueur… » : un ami ou un joueur classé sur la même version. Ton meilleur score est celui à battre ; essais illimités, et chacun peut encore monter le sien.'),
         t('À l’échéance, le plus haut score gagne 40 XP, puis « Revanche » d’un geste. Les défis arrivent même si tes bornes ne sont jamais allumées en même temps.'),
       ];
     },

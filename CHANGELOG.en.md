@@ -13,6 +13,14 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.123 · 2026-12-15
+
+- A table's page is shorter: the other ways to play (multiplayer, another version, with a friend, live game, challenge) are together in "Other ways to play…", and the favourite joins your collections in "Favourites and collections…".
+- On the table's page, "Play" says what is about to start: the table's version, the VPX version and the preset.
+- The credits are now the last page of the "Flyer, rules and credits" booklet.
+- "Manage the table" is sorted into four families: table content, at launch, on the wheel, upkeep.
+- In guest mode, a table's credits now open: the entry was shown but answered "Locked".
+
 ### 0.2.7-essai.121 · 2026-12-15
 
 - Stern SPIKE 2 tables (UnSpike): setting up the Stern machine (language, Free Play, volume) now happens at the end of the table installation, on the UnSpike journey screen, showing what is going on and the elapsed time. It never runs while you are on the wheel anymore, so the wheel does not slow down. If cancelled, interrupted, or for a table installed before this version, it happens at the start of your first game, behind the loading screen, or on demand from the journey.

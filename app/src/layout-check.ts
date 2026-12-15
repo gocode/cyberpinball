@@ -674,6 +674,22 @@ const SCRIPT = /* i18n-ignore : script de page, du code ; ses constats vont au r
     const gap = Math.abs(localRect(first.getBoundingClientRect(), q).left - localRect(under.getBoundingClientRect(), q).left);
     if (gap > 0.5) problems.add('nom décalé de sa ligne de détail (' + gap.toFixed(1) + ' px) : ' + label(row).slice(0, 60));
   }
+  // Familles d'actions côte à côte (« Gérer la table ») : les titres d'une même ligne de la grille
+  // commencent à la même hauteur (une marge propre à l'un les décalait).
+  for (const list of document.querySelectorAll('.lib-actions')) {
+    const byRow = new Map();
+    for (const title of list.querySelectorAll(':scope > .lib-actions-family')) {
+      if (!shown(title) || !title.style.gridRow) continue;
+      (byRow.get(title.style.gridRow) ?? byRow.set(title.style.gridRow, []).get(title.style.gridRow)).push(title);
+    }
+    for (const titles of byRow.values()) {
+      if (titles.length < 2) continue;
+      const q = (((Math.round(turn(list) / (Math.PI / 2)) % 4) + 4) % 4);
+      const tops = titles.map((el) => localRect(el.getBoundingClientRect(), q).top);
+      const gap = Math.max(...tops) - Math.min(...tops);
+      if (gap > 0.5) problems.add('titres de famille d’une même ligne pas alignés (' + gap.toFixed(1) + ' px) : ' + titles.map(label).join(' et '));
+    }
+  }
   // Tableaux en colonnes (data-aligned, le tableau des scores) : chaque case commence et finit au
   // même endroit sur toutes les lignes ; le texte d'une ligne partage une même ligne de base (une
   // sonde de taille nulle devant le premier texte de chaque élément) ; drapeau et pastille sont

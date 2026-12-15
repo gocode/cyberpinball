@@ -2358,19 +2358,19 @@ const library = createLibrary({
   localPlay: () => localPlay(),
   playTogether: (table, back, launch) => localPlayersMenu.action(table, back, launch),
   ...(socialNetMode(process.env) === 'off' ? {} : { instantGame: (table: TableEntry, back: () => void) => instantMenu.sheetAction(table, back) }),
-  // La fiche côté joueurs (table-social.ts) : « Sur cette table », l'objectif, « Jouer ensemble… » ; fermée en invité et en jeu local.
+  // La fiche côté joueurs (table-social.ts) : « Sur cette table », l'objectif, les façons de jouer en ligne ; fermée en invité et en jeu local.
   ...(socialNetMode(process.env) === 'off' ? {} : { tableSocial: (table: TableEntry, back: () => void) => (socialClosed() ? undefined : tableSocial.sheet(table, back)) }),
   scores: (table, period) => tableScores.board(table, period),
   family: familyScoreboard,
   rankings: (table, scope, period) => tableRankings.view(table, scope, period),
   hideScore: (id) => socialNet.hideScore(id),
   hidePlayer: (key) => socialNet.hidePlayer(key),
-  // « Ajouter aux favoris » sur la fiche : User.Favorite du .info (celui de la table, sinon celui du dossier).
+  // « Ajouter aux favoris » (fiche, « Favoris et collections… ») : User.Favorite du .info (celui de la table, sinon celui du dossier).
   menuDmd: { detail: (table) => menuDmd.detail(table), open: (table, back) => menuDmd.open(table, back) },
   // « Pré-réglage de VPX » sur la fiche : le mode de cette table seule (qualite-vpx-table.ts ; tableQualityMenu, créé plus bas, n'est lu qu'à l'appel).
-  tableQuality: { detail: (table) => tableQualityMenu.detail(table), open: (table, back) => tableQualityMenu.open(table, back), choose: (table, choice) => chooseTableQuality(loc.dataDir, table.id, choice) },
-  // « Ajouter à une collection… » sur la fiche (library, créée plus bas, n'est lue qu'à l'appel).
-  tableCollections: (table, back) => tableCollectionsAction({ collections, library, redraw: () => broadcast() })(table, back),
+  tableQuality: { detail: (table) => tableQualityMenu.detail(table), mode: (table) => tableQualityMenu.mode(table), open: (table, back) => tableQualityMenu.open(table, back), choose: (table, choice) => chooseTableQuality(loc.dataDir, table.id, choice) },
+  // « Favoris et collections… » sur la fiche (library, créée plus bas, n'est lue qu'à l'appel).
+  tableCollections: (table, back, favorite) => tableCollectionsAction({ collections, library, redraw: () => broadcast() })(table, back, favorite),
   // Les listes de lecture de Popper en collections (popper-collections-menu.ts).
   popperCollections: { mine: () => collections.mine(), apply: (plans) => collections.importPopper(plans) },
   tableSurprise: (table, refresh) => surpriseCatalog.tableAction(table, refresh),
@@ -5234,7 +5234,7 @@ challengeScreens = {
   gone: (id) => challengeService.unavailable() ?? (challengeService.get(id) ? undefined : t('Ce défi n’est plus sur cette borne.')),
   open: (id, back) => challengesMenu.openChallenge(id, back),
 };
-// La fiche d'une table côté joueurs (table-social.ts) : « Sur cette table », l'objectif, « Jouer ensemble… ».
+// La fiche d'une table côté joueurs (table-social.ts) : « Sur cette table », l'objectif, les façons de jouer en ligne.
 const tableSocial = createTableSocial({
   library,
   service: dailyTables,

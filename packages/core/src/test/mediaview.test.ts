@@ -345,7 +345,7 @@ test('toute origine de média donne un fichier servi par le protocole', () => {
 test('tout type montré sur la fiche y a son écran : Prospectus et Règles', () => {
   assert.deepEqual([...SHEET_PAGE_TYPES].sort(), MEDIA_TYPES.filter((t) => t.moments.includes('sheet')).map((t) => t.type).sort());
   const library = fs.readFileSync(path.join(APP, 'src', 'library.ts'), 'utf8');
-  // Un seul livret, « Prospectus et règles » : chaque type y a ses pages, tournées d'un type à l'autre.
+  // Un seul livret, « Prospectus, règles et crédits » : chaque type y a ses pages, tournées d'un type à l'autre.
   assert.match(library, /\r?\n\s+pagesAction\(table\),\r?\n/, 'action de la fiche');
   // Lu à l'ouverture de la fiche et gardé pour les touches qui suivent (kept, 17/11/2026).
   assert.match(library, /const parts = kept\(`livret:\$\{table\.file\}`, \(\) => \{[\s\S]{0,200}?return SHEET_PAGE_TYPES\.map\(/, 'chaque type dit dans le détail de l’action');

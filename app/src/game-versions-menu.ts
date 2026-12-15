@@ -23,8 +23,8 @@ export function versionLabel(table: Pick<TableEntry, 'file' | 'version'>): strin
 }
 
 export function createGameVersionsMenu(host: GameVersionsHost) {
-  /** La ligne de la fiche : seulement pour un jeu à plusieurs versions. */
-  function action(table: TableEntry): SheetAction[] {
+  /** La ligne de « Autres façons de jouer… » : seulement pour un jeu à plusieurs versions ; `back` : l'écran qui la montre. */
+  function action(table: TableEntry, back: () => void = () => host.openSheet(table)): SheetAction[] {
     const group = gameGroupOf(table, host.tables());
     if (!group) return [];
     const standing = group.members[0]!;
@@ -34,13 +34,12 @@ export function createGameVersionsMenu(host: GameVersionsHost) {
         detail: tn(group.members.length, '{n} version de ce jeu (Valider : lancer ou choisir celle de la roue)', '{n} versions de ce jeu (Valider : lancer ou choisir celle de la roue)') + (standing.file === table.file ? '' : ` · ${t('la roue montre {version}', { version: versionLabel(standing) })}`),
         icon: 'layers',
         door: 'sheet.version',
-        run: () => openList(table),
+        run: () => openList(table, back),
       },
     ];
   }
 
-  function openList(table: TableEntry): void {
-    const back = () => host.openSheet(table);
+  function openList(table: TableEntry, back: () => void): void {
     host.openCustom(() => buildList(table, back), 0);
   }
 
@@ -61,7 +60,7 @@ export function createGameVersionsMenu(host: GameVersionsHost) {
             label: versionLabel(m),
             detail: [path.basename(m.file), i === 0 ? t('sur la roue') : '', m.file === table.file ? t('cette fiche') : ''].filter(Boolean).join(' · '),
             tone: i === 0 ? 'ok' : undefined,
-            run: () => openOne(m, table),
+            run: () => openOne(m, table, back),
           }),
         ),
         { label: t('Retour'), icon: 'back', run: back },
@@ -70,15 +69,15 @@ export function createGameVersionsMenu(host: GameVersionsHost) {
     };
   }
 
-  function openOne(version: TableEntry, from: TableEntry): void {
-    host.openCustom(() => buildOne(version, from), 0);
+  function openOne(version: TableEntry, from: TableEntry, back: () => void): void {
+    host.openCustom(() => buildOne(version, from, back), 0);
   }
 
-  function buildOne(version: TableEntry, from: TableEntry): Built {
+  function buildOne(version: TableEntry, from: TableEntry, back: () => void): Built {
     const group = gameGroupOf(version, host.tables());
     const standing = group?.members[0];
     const onWheel = !!standing && standing.file === version.file;
-    const toList = () => openList(from);
+    const toList = () => openList(from, back);
     const actions: Action[] = [
       { label: t('Lancer cette version'), detail: t('Une partie avec {version}', { version: versionLabel(version) }), icon: 'play', tone: 'ok', run: () => host.play(version) },
     ];

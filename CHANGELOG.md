@@ -15,6 +15,14 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.123 · 2026-12-15
+
+- La fiche d'une table est plus courte : les autres façons de jouer (à plusieurs, une autre version, avec un ami, partie en direct, défi) sont réunies dans "Autres façons de jouer…", et le favori rejoint tes collections dans "Favoris et collections…".
+- Sur la fiche, "Jouer" dit ce qui va se lancer : la version de la table, celle de VPX et le pré-réglage.
+- Les crédits sont maintenant la dernière page du livret "Prospectus, règles et crédits".
+- "Gérer la table" est rangé en quatre familles : contenu de la table, au lancement, sur la roue, entretien.
+- En mode invité, les crédits d'une table s'ouvrent : l'entrée était affichée mais répondait "Verrouillé".
+
 ### 0.2.7-essai.121 · 2026-12-15
 
 - Tables Stern SPIKE 2 (UnSpike) : la mise en route de la machine Stern (langue, Free Play, volume) se fait maintenant à la fin de l'installation de la table, sur l'écran du parcours UnSpike, avec ce qui se passe et le temps écoulé. Elle ne tourne plus jamais pendant que tu es sur la roue, qui ne ralentit donc pas. Annulée, coupée ou pour une table installée avant cette version, elle se fait au début de ta première partie, derrière l'écran de chargement, ou à la demande depuis le parcours.

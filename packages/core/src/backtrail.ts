@@ -30,6 +30,8 @@ export class BackTrail<S = unknown> {
   /** Retours qui ne menaient pas à l'écran d'avant : clé de l'écran → où il mène. */
   private readonly learned = new Map<string, BackPlace>();
   private pending: { from: BackPlace; announced: BackPlace } | undefined;
+  /** Clé de l'écran affiché que le suivant continue (follow) : il ne s'empile pas. */
+  private followed: string | undefined;
 
   /** `home` : là où mène le retour quand plus rien n'est ouvert (le menu des tables). */
   constructor(private readonly home: () => BackPlace) {}
@@ -41,6 +43,8 @@ export class BackTrail<S = unknown> {
   arrive(place: BackPlace | undefined, screen?: S): BackSurprise | undefined {
     const check = this.pending;
     this.pending = undefined;
+    const followed = this.followed;
+    if (!this.shown || this.shown.screen !== screen) this.followed = undefined;
     if (!place) {
       this.trail = [];
       this.shown = undefined;
@@ -54,7 +58,7 @@ export class BackTrail<S = unknown> {
         // Arrivé par un retour sur un écran jamais traversé (le parcours d'une table ramène à sa
         // fiche) : l'écran quitté ne s'empile pas, on en est revenu. Une saisie (le clavier à l'écran)
         // ne s'empile jamais : validée, elle est finie, et l'écran qu'elle ouvre revient d'où elle venait.
-        else if (!check && !PASSING_KINDS.has(this.shown.kind)) this.trail.push({ key: this.shown.key, kind: this.shown.kind, heading: this.shown.heading });
+        else if (!check && followed !== this.shown.key && !PASSING_KINDS.has(this.shown.kind)) this.trail.push({ key: this.shown.key, kind: this.shown.kind, heading: this.shown.heading });
       }
       this.shown = { ...place, screen: screen as S };
     }
@@ -71,11 +75,20 @@ export class BackTrail<S = unknown> {
     if (this.shown) this.pending = { from: this.shown, announced: this.destination() };
   }
 
+  /**
+   * L'écran suivant continue celui-ci (les crédits, dernière page du livret) : son retour mène là où
+   * menait celui de l'écran affiché, qui ne s'empile pas.
+   */
+  follow(): void {
+    this.followed = this.shown?.key;
+  }
+
   /** Plus rien n'est ouvert (gestion des tables fermée) : le parcours repart de zéro. */
   reset(): void {
     this.trail = [];
     this.shown = undefined;
     this.pending = undefined;
+    this.followed = undefined;
   }
 
   private verify(check: { from: BackPlace; announced: BackPlace }, to: BackPlace): BackSurprise | undefined {

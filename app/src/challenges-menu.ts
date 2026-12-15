@@ -4,7 +4,7 @@
 // - les cartes « Défi de … » dans « À jouer maintenant » (playCards) et la page de l'affiche à points
 //   quand un défi expire bientôt (boardPage) ;
 // - « Défier {nom} » d'un geste (button) : « Votre place est prise », le retour de partie ;
-// - « Jouer ensemble… > Défier un joueur… » sur la fiche d'une table (sheetAction) : les amis et les
+// - « Autres façons de jouer… > Défier un joueur… » sur la fiche d'une table (sheetAction) : les amis et les
 //   joueurs classés sur cette version ;
 // - l'écran d'un défi (openChallenge) : la notification, sa ligne d'Activité ;
 // - défier un joueur depuis son profil (openPlayer) : le choix de la table.

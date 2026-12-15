@@ -154,9 +154,13 @@ test('branchements : carillon à chaque invitation, carte pendant la partie, fer
   assert.match(notice, /setAlwaysOnTop\(true, 'screen-saver'\)/);
   assert.match(notice, /showInactive\(\)/);
   assert.doesNotMatch(notice, /\.show\(\)|\.focus\(\)/);
-  // La fiche d'une table : « Jouer avec un ami » juste après « Jouer », derrière sa porte (fermée à l'invité).
+  // La fiche d'une table : « Autres façons de jouer… » (dont un ami) juste après « Jouer », derrière sa porte (fermée à l'invité).
   const library = read('app', 'src', 'library.ts');
-  const sheet = library.slice(library.indexOf('function buildSheet('), library.indexOf('function pagesAction('));
-  assert.ok(sheet.indexOf("door: 'sheet.play'") < sheet.indexOf("door: 'sheet.friends'"));
-  assert.ok(sheet.indexOf("door: 'sheet.friends'") < sheet.indexOf('pagesAction(table),'));
+  const sheet = library.slice(library.indexOf('function buildSheet('), library.indexOf('function playSummary('));
+  assert.ok(sheet.indexOf("door: 'sheet.play'") < sheet.indexOf('...playWaysAction(table,'));
+  assert.ok(sheet.indexOf('...playWaysAction(table,') < sheet.indexOf('pagesAction(table),'));
+  assert.ok(sheet.includes('...playWaysAction(table,'));
+  const ways = library.slice(library.indexOf('function playWays('), library.indexOf('function openPlayWays('));
+  assert.match(ways, /host\.playWithFriend\(table, here\), door: 'sheet\.friends'/);
+  assert.match(ways, /function playWaysAction\(table: TableEntry, launch: \(\) => void\): SheetAction\[\] \{\r?\n\s+if \(host\.guest\.active\) return \[\];/);
 });

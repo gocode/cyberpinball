@@ -70,7 +70,7 @@ test('collections : un type de jeu par logiciel, seulement sur une borne qui en 
 
 test('collections : une collection vide dit pourquoi ; aucune table', () => {
   const list = buildCollections([GOT]);
-  assert.match(findCollection(list, 'favorites').reason!, /Ajouter aux favoris/);
+  assert.match(findCollection(list, 'favorites').reason!, /Favoris et collections/);
   assert.match(findCollection(list, 'recent').reason!, /Aucune table jouée/);
   const empty = buildCollections([]);
   assert.deepEqual(ids(empty), ['all', 'favorites', 'recent', 'unplayed', 'friends']);

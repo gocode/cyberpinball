@@ -121,6 +121,8 @@ export function createCreditsMenu(host: CreditsMenuHost) {
     ];
     return {
       heading: t('Crédits'),
+      // Porte sheet.credits : ces écrans ne font que lire, l'invité les ouvre aussi (la page web d'une ligne lui reste fermée, browse).
+      guestOpen: true,
       icon: 'credits',
       subheading: [table.title, table.manufacturer, table.year].filter(Boolean).join(' · '),
       lead: picks.some((row) => row.url)
@@ -149,6 +151,7 @@ export function createCreditsMenu(host: CreditsMenuHost) {
       if (elsewhere.length) sections.push({ title: t('Leur travail sur ta borne'), rows: elsewhere });
       return {
         heading: row.role,
+        guestOpen: true,
         icon: 'credits',
         subheading: [table.title, row.authors.length ? row.detail : undefined].filter(Boolean).join(' · '),
         ...(row.url
@@ -223,6 +226,7 @@ export function createCreditsMenu(host: CreditsMenuHost) {
     sections.push({ title: t('Les bases et les sites'), kind: 'spec', rows: SITES.map(([name, role]) => ({ label: name, text: role() })) });
     return {
       heading: t('La communauté'),
+      guestOpen: true,
       icon: 'friends',
       subheading: shown.length ? t('{authors} auteurs sur cette borne · {tables} tables', { authors: list.length, tables }) : undefined,
       lead: t('Cyber Pinball range et lance. Les tables, les frontons, les couleurs, les sons et les vidéos sont l’œuvre de passionnés, qui les partagent gratuitement.'),
@@ -239,6 +243,7 @@ export function createCreditsMenu(host: CreditsMenuHost) {
   function openAuthor(author: ReturnType<typeof communityAuthors>[number], back: () => void): void {
     host.library.openCustom(() => ({
       heading: author.name,
+      guestOpen: true,
       icon: 'credits',
       subheading: author.roles,
       sections: [{ title: t('Ses tables sur ta borne'), rows: author.tables.map((title) => ({ text: title })) }],

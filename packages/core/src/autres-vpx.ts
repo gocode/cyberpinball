@@ -71,6 +71,11 @@ export function ownVpxLabel(version: string | undefined): string {
   return version ? t('VPX {version} de Cyber Pinball', { version: otherVpxShortVersion(version.replace(/-/g, '.')) }) : t('VPX de Cyber Pinball');
 }
 
+/** Le même en bref (« VPX 10.8.1 ») : le détail de « Jouer » sur la fiche. */
+export function ownVpxShortLabel(version: string): string {
+  return `VPX ${otherVpxShortVersion(version.replace(/-/g, '.'))}`; // i18n-ignore : nom de logiciel et numéro de version
+}
+
 /**
  * La liste. `ownVersion` (version du VPX de Cyber Pinball, « 10.8.1-5436 ») : sans les VPX qu'il remplace
  * (ownVpxReplaces), qu'aucune table ne joue plus ; sans elle, la liste telle qu'écrite.
