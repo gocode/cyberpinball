@@ -10,6 +10,7 @@
 // Ce module ne parle pas au réseau et n'écrit rien : voir app/src/creator-catalog.ts.
 
 import * as crypto from 'node:crypto';
+import { readWorkSheet, type WorkSheet } from './creator-work';
 import { FEEDBACK_KEYS, FEEDBACK_PREFIX, type SignedBody } from './feedback';
 import { signText, verifyText, type PlayerKey } from './sharing';
 
@@ -187,12 +188,13 @@ export interface CatalogCreator {
   nom: string;
 }
 
-/** Une création de l'index : ce qu'en montre la liste. Ses parties et ses sources viendront avec la publication. */
+/** Une création de l'index. `fiche` : ses parties et leurs adresses ; sans elle, elle se voit sans s'installer. */
 export interface CatalogWork {
   id: string;
   titre: string;
   /** Identifiant de son créateur, dans le même index. */
   createur: string;
+  fiche?: WorkSheet;
 }
 
 export interface CatalogIndex {
@@ -222,7 +224,10 @@ export function readPreviewIndex(doc: unknown, publicKey: string = FEEDBACK_KEYS
   const oeuvres: CatalogWork[] = [];
   for (const raw of d.oeuvres as Partial<CatalogWork>[]) {
     const titre = typeof raw?.titre === 'string' ? raw.titre.replace(/\s+/g, ' ').trim() : '';
-    if (titre && titre.length <= 120 && !CONTROL.test(titre) && typeof raw.id === 'string' && WORK_ID.test(raw.id) && typeof raw.createur === 'string' && known.has(raw.createur)) oeuvres.push({ id: raw.id, titre, createur: raw.createur });
+    if (titre && titre.length <= 120 && !CONTROL.test(titre) && typeof raw.id === 'string' && WORK_ID.test(raw.id) && typeof raw.createur === 'string' && known.has(raw.createur)) {
+      const read = raw.fiche === undefined ? undefined : readWorkSheet(raw.fiche);
+      oeuvres.push({ id: raw.id, titre, createur: raw.createur, ...(read && 'sheet' in read ? { fiche: read.sheet } : {}) });
+    }
   }
   return { numero: d.numero as number, createurs, oeuvres };
 }
@@ -251,7 +256,79 @@ export type CatalogOp =
   /** Le compte créé avec un téléphone ; `jeton` : l'empreinte de celui du QR code (creatorPhoneDigest). */
   | { op: 'cat-tel-ouvrir'; jeton: string; nom: string; lang: string; conditions: number }
   | { op: 'cat-tel-etat' | 'cat-tel-annuler'; jeton: string }
-  | { op: 'cat-tel-valider'; jeton: string; nombre: string };
+  | { op: 'cat-tel-valider'; jeton: string; nombre: string }
+  /** Le créateur, depuis le PC de son compte : publier une création, suivre les siennes, en retirer une. */
+  | { op: 'cat-depot'; fiche: WorkSheet }
+  | { op: 'cat-creations' }
+  | { op: 'cat-retirer'; id: string }
+  /** Votes et commentaires (catalogue-avis.mjs) ; `id` : une création, ses commentaires avec. */
+  | { op: 'cat-avis'; id?: string }
+  | { op: 'cat-reagir'; id: string; sorte: WorkReaction | null }
+  | { op: 'cat-commenter'; id: string; texte: string; parent?: string; lang: string; qui: { name: string; country?: string } }
+  | { op: 'cat-masquer' | 'cat-signaler'; commentaire: string };
+
+export const WORK_REACTIONS = ['jaime', 'jadore', 'bravo', 'drole'] as const;
+export type WorkReaction = (typeof WORK_REACTIONS)[number];
+export const WORK_COMMENT_MAX = 1000;
+
+/** Les votes et le nombre de commentaires d'une création, et la réaction de ce PC. */
+export interface WorkReviews {
+  reactions: Partial<Record<WorkReaction, number>>;
+  commentaires: number;
+  moi?: WorkReaction;
+}
+
+export interface WorkComment {
+  id: string;
+  nom: string;
+  pays?: string;
+  texte: string;
+  /** La version de la création quand il a été écrit. */
+  version: string;
+  at: number;
+  /** Réponse à ce commentaire ; une seule profondeur. */
+  parent?: string;
+  /** Écrit par le créateur de la création. */
+  auteur?: boolean;
+  mien?: boolean;
+  /** Masqué : seul son auteur le voit encore, avec la raison. */
+  masque?: 'auteur' | 'signalements' | 'moderation';
+}
+
+/** La réponse du service : les compteurs, et pour une création demandée ses commentaires. */
+export interface ReviewsAnswer {
+  resumes: Record<string, WorkReviews>;
+  commentaires?: WorkComment[];
+  /** Ce PC est celui du créateur : il peut masquer les commentaires de cette création. */
+  auteur?: boolean;
+}
+
+/** Où en est une création. */
+export type WorkState = 'a_controler' | 'publiee' | 'refusee' | 'retiree';
+
+/** Une création telle que son créateur la suit. */
+export interface OwnWork {
+  id: string;
+  titre: string;
+  version: string;
+  etat: WorkState;
+  motif?: string;
+  depose: number;
+}
+
+/** Une création telle que la console de l'équipe la reçoit. */
+export interface SubmittedWork {
+  id: string;
+  etat: WorkState;
+  compte: string;
+  createur: string;
+  /** Nom invité et profil contacté : à rapprocher du nom que le créateur s'est choisi. */
+  invite: string;
+  profil: string;
+  motif?: string;
+  depose: number;
+  fiche: WorkSheet;
+}
 
 /** Corps signé d'une requête de la borne (POST /api/catalogue/…), comme signFeedback. */
 export function signCatalog(key: PlayerKey, op: CatalogOp, now = Date.now()): SignedBody {

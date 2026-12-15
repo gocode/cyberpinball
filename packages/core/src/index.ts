@@ -411,6 +411,7 @@ export * from './credits';
 export * from './follow';
 export * from './feedback';
 export * from './creator-catalog';
+export * from './creator-work';
 export * from './feedback-threads';
 export * from './feedback-comments';
 export * from './textedit';

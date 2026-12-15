@@ -1,0 +1,287 @@
+// Catalogue des créateurs : une création, ses parties et le contrôle de leurs fichiers. Le format commun
+// à la borne du créateur (qui décrit), au service (qui garde : catalogue.mjs n'en vérifie que la forme et
+// la taille), à la console de l'équipe (qui contrôle et signe) et à la borne invitée (qui installe).
+//
+// Le Catalogue n'héberge aucun fichier : une partie est un fichier que son créateur publie lui-même, connu
+// par son adresse, sa taille et son empreinte. Ni ROM ni exécutable, jamais.
+
+import { createHash } from 'node:crypto';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { isRomZip, romContent } from './romzip';
+import { readVpxScript } from './vpxinfo';
+
+export const WORK_KINDS = ['table', 'b2s', 'pup', 'altsound', 'altcolor', 'music', 'topper', 'pov', 'media'] as const;
+export type WorkKind = (typeof WORK_KINDS)[number];
+
+/** Parties qui se voient : au moins un aperçu chacune. */
+export const PREVIEWED_KINDS: ReadonlySet<WorkKind> = new Set(['table', 'b2s', 'pup', 'altcolor', 'topper', 'media']);
+
+export const WORK_PARTS_MAX = 12;
+export const WORK_PREVIEWS_MAX = 4;
+export const WORK_TITLE_MAX = 120;
+export const WORK_TEXT_MAX = 2000;
+export const WORK_VERSION_MAX = 20;
+export const WORK_URL_MAX = 500;
+export const WORK_LINKS_MAX = 4;
+export const WORK_TABLES_MAX = 8;
+/** La fiche entière, en octets : le service n'en accepte pas de plus grosse. */
+export const WORK_JSON_MAX = 16_000;
+export const WORK_FILE_MAX = 20 * 1024 ** 3;
+
+/** `telechargement` : le Catalogue peut le télécharger ; `reference` : le joueur passe par la page du créateur. */
+export type WorkPermission = 'telechargement' | 'reference';
+
+export interface WorkPart {
+  sorte: WorkKind;
+  /** Nom du fichier publié. */
+  nom: string;
+  taille: number;
+  sha256: string;
+  url: string;
+  permission: WorkPermission;
+  apercus: string[];
+}
+
+/** Une table compatible avec une création sans table (un fronton seul, un PuP-Pack seul…). */
+export interface WorkTarget {
+  titre: string;
+  /** Jeu de la Virtual Pinball Spreadsheet, quand la table du créateur le connaît. */
+  vps?: string;
+}
+
+export interface WorkSheet {
+  titre: string;
+  texte: string;
+  version: string;
+  /** Les tables que complète une création sans table : au moins une. */
+  tables?: WorkTarget[];
+  /** Pages publiques à propos de la création : vidéo, sujet de forum, page du créateur. */
+  liens?: string[];
+  parties: WorkPart[];
+}
+
+export type WorkProblem = 'titre' | 'texte' | 'version' | 'table' | 'parties' | 'fichier' | 'adresse' | 'apercu' | 'lien' | 'taille';
+
+const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/;
+const HEX64 = /^[0-9a-f]{64}$/;
+const VPS_ID = /^[A-Za-z0-9_-]{1,40}$/;
+
+const line = (value: unknown, max: number): string | undefined => {
+  if (typeof value !== 'string') return undefined;
+  const s = value.normalize('NFC').replace(/\s+/g, ' ').trim();
+  return s && s.length <= max && !CONTROL.test(s) ? s : undefined;
+};
+
+const text = (value: unknown, max: number): string | undefined => {
+  if (typeof value !== 'string') return undefined;
+  const s = value.normalize('NFC').replace(/\r\n?/g, '\n').trim();
+  return s.length <= max && !CONTROL.test(s) ? s : undefined;
+};
+
+/** Une adresse https, sans identifiant de connexion ; rendue telle qu'elle sera ouverte. */
+export function catalogUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.length > WORK_URL_MAX) return undefined;
+  try {
+    const u = new URL(value.trim());
+    return u.protocol === 'https:' && !u.username && !u.password && u.hostname.includes('.') ? u.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Sites dont le téléchargement ne s'automatise pas : leur page s'ouvre dans le navigateur. */
+const PAGE_HOSTS = ['vpuniverse.com', 'vpforums.org', 'mega.nz', 'mega.io', 'drive.google.com', 'docs.google.com', 'dropbox.com', 'patreon.com'];
+
+export function needsBrowser(part: Pick<WorkPart, 'url' | 'permission'>): boolean {
+  if (part.permission === 'reference') return true;
+  let host: string;
+  try {
+    host = new URL(part.url).hostname.toLowerCase();
+  } catch {
+    return true;
+  }
+  return PAGE_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
+}
+
+function partOf(raw: unknown): { part: WorkPart } | { problem: WorkProblem } {
+  const p = raw as Partial<WorkPart> | null;
+  if (!p || !WORK_KINDS.includes(p.sorte as WorkKind)) return { problem: 'parties' };
+  const nom = line(p.nom, 180);
+  if (!nom || /^\.|[\\/:*?"<>|]/.test(nom) || forbiddenName(nom) || typeof p.sha256 !== 'string' || !HEX64.test(p.sha256)) return { problem: 'fichier' };
+  if (!Number.isSafeInteger(p.taille) || p.taille! < 1 || p.taille! > WORK_FILE_MAX) return { problem: 'fichier' };
+  const url = catalogUrl(p.url);
+  if (!url || (p.permission !== 'telechargement' && p.permission !== 'reference')) return { problem: 'adresse' };
+  if (!Array.isArray(p.apercus) || p.apercus.length > WORK_PREVIEWS_MAX) return { problem: 'apercu' };
+  const apercus = p.apercus.map(catalogUrl);
+  if (apercus.some((a) => !a) || (!apercus.length && PREVIEWED_KINDS.has(p.sorte as WorkKind))) return { problem: 'apercu' };
+  return { part: { sorte: p.sorte as WorkKind, nom, taille: p.taille!, sha256: p.sha256, url, permission: p.permission, apercus: apercus as string[] } };
+}
+
+/** La fiche d'une création, chaque champ vérifié et remis au net, ou le premier champ qui ne convient pas. */
+export function readWorkSheet(raw: unknown): { sheet: WorkSheet } | { problem: WorkProblem } {
+  const d = raw as Partial<WorkSheet> | null;
+  const titre = line(d?.titre, WORK_TITLE_MAX);
+  if (!d || !titre) return { problem: 'titre' };
+  const texte = text(d.texte, WORK_TEXT_MAX);
+  if (texte === undefined) return { problem: 'texte' };
+  const version = line(d.version, WORK_VERSION_MAX);
+  if (!version) return { problem: 'version' };
+  if (!Array.isArray(d.parties) || !d.parties.length || d.parties.length > WORK_PARTS_MAX) return { problem: 'parties' };
+  const parties: WorkPart[] = [];
+  for (const raw of d.parties) {
+    const read = partOf(raw);
+    if ('problem' in read) return read;
+    // Deux parties du même nom s'écraseraient à l'arrivée.
+    if (parties.some((p) => p.nom.toLowerCase() === read.part.nom.toLowerCase())) return { problem: 'fichier' };
+    parties.push(read.part);
+  }
+  const sheet: WorkSheet = { titre, texte, version, parties };
+  if (!parties.some((p) => p.sorte === 'table')) {
+    const targets = Array.isArray(d.tables) ? d.tables : [];
+    if (!targets.length || targets.length > WORK_TABLES_MAX) return { problem: 'table' };
+    sheet.tables = [];
+    for (const target of targets) {
+      const name = line(target?.titre, WORK_TITLE_MAX);
+      if (!name) return { problem: 'table' };
+      sheet.tables.push({ titre: name, ...(typeof target.vps === 'string' && VPS_ID.test(target.vps) ? { vps: target.vps } : {}) });
+    }
+  }
+  if (d.liens !== undefined) {
+    if (!Array.isArray(d.liens) || d.liens.length > WORK_LINKS_MAX) return { problem: 'lien' };
+    const liens = d.liens.map(catalogUrl);
+    if (liens.some((l) => !l)) return { problem: 'lien' };
+    if (liens.length) sheet.liens = [...new Set(liens as string[])];
+  }
+  return Buffer.byteLength(JSON.stringify(sheet), 'utf8') > WORK_JSON_MAX ? { problem: 'taille' } : { sheet };
+}
+
+// ---------- Les fichiers ----------
+
+/** Le type proposé pour un fichier choisi, d'après son nom ; le créateur le corrige. */
+export function guessWorkKind(name: string): WorkKind {
+  const ext = path.extname(name).toLowerCase();
+  if (ext === '.vpx') return 'table';
+  if (ext === '.directb2s') return 'b2s';
+  if (ext === '.pov') return 'pov';
+  if (['.crz', '.cromc', '.crom', '.pal', '.vni', '.pac'].includes(ext)) return 'altcolor';
+  if (['.mp3', '.ogg', '.wav', '.flac'].includes(ext)) return 'music';
+  if (/pup[-_ ]?pack/i.test(name)) return 'pup';
+  if (/alt[-_ ]?sound/i.test(name)) return 'altsound';
+  if (/topper/i.test(name)) return 'topper';
+  return 'media';
+}
+
+/** Programmes et scripts Windows : refusés seuls comme au fond d'une archive (le .vbs d'une table est dans son .vpx). */
+export const FORBIDDEN_EXT: ReadonlySet<string> = new Set(['.exe', '.dll', '.bat', '.cmd', '.ps1', '.vbs', '.vbe', '.js', '.jse', '.wsf', '.hta', '.msi', '.msp', '.scr', '.com', '.pif', '.cpl', '.jar', '.reg', '.lnk', '.sys', '.ocx']);
+
+export function forbiddenName(name: string): boolean {
+  return FORBIDDEN_EXT.has(path.extname(name).toLowerCase());
+}
+
+export type WorkFileRefusal = 'executable' | 'rom' | 'illisible';
+
+export interface ScriptFlag {
+  what: 'commande' | 'fichiers' | 'internet' | 'objet' | 'execute';
+  /** La ligne du script, pour la montrer à qui contrôle. */
+  line: number;
+  text: string;
+}
+
+/** Objets que les tables créent d'ordinaire ; tout autre CreateObject est signalé. */
+const USUAL_OBJECTS = /^(vpinmame\.controller|b2s\.server|pinupplayer\.pindisplay|flexdmd\.flexdmd|ultradmd\.dmdobject|scripting\.dictionary|wmplayer\.ocx(\.\d)?|vpmss\.\w+|vp(rock|uss)?\.?\w*controller|sapi\.spvoice|puppet\w*\.\w+|dof\.\w+|puplauncher\.\w+)$/i;
+
+const SCRIPT_RULES: [ScriptFlag['what'], RegExp][] = [
+  ['commande', /WScript\.Shell|Shell\.Application/i],
+  ['internet', /MSXML2\.(Server)?XMLHTTP|Microsoft\.XMLHTTP|WinHttp/i],
+  ['fichiers', /\.(DeleteFile|DeleteFolder|MoveFile|MoveFolder|CreateTextFile|CopyFile)\b|ADODB\.Stream/i],
+  ['execute', /\bExecute(Global)?\b.*(&|Chr\s*\()/i],
+];
+
+/** Les lignes d'un script de table à regarder avant de publier. Aucune n'est une preuve : l'équipe décide. */
+export function scriptFlags(script: string): ScriptFlag[] {
+  const flags: ScriptFlag[] = [];
+  script.split(/\r\n?|\n/).forEach((source, i) => {
+    // Le commentaire s'arrête au premier apostrophe hors d'une chaîne.
+    const code = source.replace(/("[^"]*")|'.*$/g, (_m, str: string | undefined) => str ?? '');
+    const add = (what: ScriptFlag['what']) => flags.length < 40 && flags.push({ what, line: i + 1, text: source.trim().slice(0, 200) });
+    for (const [what, rule] of SCRIPT_RULES) if (rule.test(code)) add(what);
+    for (const m of code.matchAll(/CreateObject\s*\(\s*"([^"]+)"/gi)) if (!USUAL_OBJECTS.test(m[1]!) && !SCRIPT_RULES.some(([, r]) => r.test(m[1]!)) && !/^scripting\.filesystemobject$/i.test(m[1]!)) add('objet');
+  });
+  return flags;
+}
+
+export interface FileInspection {
+  sha256: string;
+  taille: number;
+  refus?: { why: WorkFileRefusal; file: string };
+  script: ScriptFlag[];
+}
+
+/** Déballe une archive (zip, 7z, rar) avec les archives qu'elle contient ; false si ce n'en est pas une. */
+export type Unpack = (file: string, dest: string) => Promise<boolean>;
+
+/** Le début « MZ » d'un programme Windows, quel que soit son nom. */
+const isProgram = (head: Buffer): boolean => head.length > 1 && head[0] === 0x4d && head[1] === 0x5a;
+
+function filesUnder(dir: string): string[] {
+  return fs.readdirSync(dir, { withFileTypes: true, recursive: true }).flatMap((e) => (e.isFile() ? [path.join(e.parentPath, e.name)] : []));
+}
+
+/** Empreinte, taille et début d'un fichier, lus par morceaux sans figer l'écran (une table pèse des Go). */
+async function digestOf(file: string): Promise<{ sha256: string; bytes: number; head: Buffer }> {
+  const hash = createHash('sha256');
+  let bytes = 0;
+  for await (const chunk of fs.createReadStream(file, { highWaterMark: 1 << 20 })) {
+    hash.update(chunk as Buffer);
+    bytes += (chunk as Buffer).length;
+  }
+  return { sha256: hash.digest('hex'), bytes, head: headOf(file) };
+}
+
+function headOf(file: string): Buffer {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const head = Buffer.alloc(2);
+    return head.subarray(0, fs.readSync(fd, head, 0, 2, 0));
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/**
+ * Lit un fichier publié : empreinte, taille, ce qui l'interdit (programme, ROM), et les lignes à regarder
+ * dans le script de ses tables. Une archive est déballée dans `tmp`, retiré ensuite.
+ */
+export async function inspectWorkFile(file: string, unpack: Unpack, tmp: string): Promise<FileInspection> {
+  const { sha256, bytes, head } = await digestOf(file);
+  const result: FileInspection = { sha256, taille: bytes, script: [] };
+  const name = path.basename(file);
+  const refuse = (why: WorkFileRefusal, of: string) => ({ ...result, refus: { why, file: of } });
+  if (forbiddenName(name) || isProgram(head)) return refuse('executable', name);
+  const zip = /\.zip$/i.test(name);
+  if (zip && isRomZip(file)) return refuse('rom', name);
+  const check = (files: [string, string][]): FileInspection => {
+    for (const [full, shown] of files) {
+      if (forbiddenName(full) || isProgram(headOf(full))) return refuse('executable', shown);
+      if (/\.zip$/i.test(full) && isRomZip(full)) return refuse('rom', shown);
+      if (/\.vpx$/i.test(full)) result.script.push(...scriptFlags(readVpxScript(full) ?? ''));
+    }
+    return result;
+  };
+  if (!/\.(zip|7z|rar)$/i.test(name)) return check([[file, name]]);
+  fs.mkdirSync(tmp, { recursive: true });
+  const dir = fs.mkdtempSync(path.join(tmp, 'controle-'));
+  try {
+    if (!(await unpack(file, dir))) return refuse('illisible', name);
+    const files = filesUnder(dir);
+    if (!files.length) return refuse('illisible', name);
+    const relative = files.map((f) => path.relative(dir, f).replace(/\\/g, '/'));
+    if (romContent(relative)) return refuse('rom', name);
+    return check(files.map((f, i) => [f, `${name} › ${relative[i]}`]));
+  } catch {
+    return refuse('illisible', name);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}

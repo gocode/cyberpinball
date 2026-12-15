@@ -7,9 +7,10 @@
 //
 // Sans electron à l'exécution : les tests du cœur chargent ce module avec un service en mémoire.
 
-import { cleanCreatorName, formatDate, t, tn, type PasskeyRegistration } from '@cyberpinball/core';
+import { cleanCreatorName, formatDate, t, tn, type CatalogWork, type PasskeyRegistration } from '@cyberpinball/core';
 import type { CatalogRefusal, CreatorCatalog, PasskeyRequest, PhoneSignup, PhoneStep, RecoveryWay } from './creator-catalog';
 import type { Action, Built, PromptOptions, Row, Section } from './library';
+import type { MediaCard } from './library-medias';
 import { qrRows } from './remote-qr';
 
 export interface CreatorCatalogMenuHost {
@@ -22,6 +23,14 @@ export interface CreatorCatalogMenuHost {
   catalog: CreatorCatalog;
   /** Demande la clé d'accès à Windows (creator-passkey.ts). */
   passkey(request: PasskeyRequest): Promise<PasskeyRegistration | undefined>;
+  /** Publier et installer une création (creator-work-menu.ts). */
+  works?: {
+    entries(back: () => void): Action[];
+    openWork(work: CatalogWork, creator: string, back: () => void): void;
+    cover(work: CatalogWork): MediaCard['thumb'];
+    rating?(id: string): string | undefined;
+    refreshRatings?(): void;
+  };
   /** Redessine l'écran affiché, quel qu'il soit. */
   redraw(): void;
   /** Le joueur est occupé sur son téléphone : le mode attente ne doit pas recouvrir l'écran. */
@@ -39,6 +48,8 @@ const SETTLE_MS = 700;
 type Flash = { text: string; detail?: string; tone: 'ok' | 'error' };
 
 const REFUSED: Record<CatalogRefusal, () => string> = {
+  who: () => t('Choisis d’abord ton pseudo en ligne'),
+  pace: () => t('Cinq commentaires par heure : réessaie un peu plus tard'),
   offline: () => t('Service du Catalogue injoignable : réessaie dans un moment'),
   key: () => t('Clé inconnue : vérifie chaque groupe de 4 caractères'),
   revoked: () => t('Cette clé a été retirée : écris à l’équipe pour en recevoir une autre'),
@@ -51,6 +62,9 @@ const REFUSED: Record<CatalogRefusal, () => string> = {
   code: () => t('Code inconnu : vérifie chaque groupe de 4 caractères'),
   used: () => t('Ce code a déjà servi : prends-en un autre'),
   tries: () => t('Trop d’essais : réessaie dans une heure'),
+  device: () => t('Publie depuis le PC où ton compte a été créé ou retrouvé'),
+  full: () => t('Trop de créations en attente de contrôle : attends la réponse de l’équipe'),
+  gone: () => t('Cette création n’existe plus'),
   refused: () => t('Demande refusée par le service : recommence dans un moment'),
 };
 
@@ -236,7 +250,7 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
     const rows: Row[] = compte
       ? [
           { text: t('Compte de créateur : {name}', { name: compte.nom }), detail: keyPlace(), tone: 'ok', badges: [t('Créé')], icon: 'account' },
-          { text: t('Reste à prouver que c’est bien toi'), detail: t('L’équipe te contacte là où elle t’a écrit, avant ta première publication'), icon: 'message' },
+          ...(catalog.ownAccount()?.here ? [] : [{ text: t('Publication depuis le PC de ton compte'), detail: t('Celui où tu l’as créé ou retrouvé'), icon: 'info' as const }]),
         ]
       : [
           { text: t('Invitation pour {name}', { name: invitation.nom }), detail: t('Signée par Cyber Pinball'), tone: late ? undefined : 'ok', badges: [late ? t('Périmée') : t('Valable')], icon: 'lock' },
@@ -250,10 +264,14 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
         : late
           ? [{ label: t('Créer mon compte de créateur…'), detail: t('Ton invitation est périmée : écris à l’équipe pour en recevoir une autre'), icon: 'account' as const, tone: 'quiet' as const, run: () => undefined }]
           : [{ label: t('Créer mon compte de créateur…'), detail: t('Avec ton téléphone, ou Windows Hello sur ce PC · aucun mot de passe'), icon: 'account' as const, tone: 'ok' as const, run: () => askName(invitation.nom) }]),
-      { label: t('Voir le Catalogue en avant-première'), detail: previewDetail(), icon: 'tables', run: () => open(buildPreview) },
+      ...(publisher()),
+      { label: t('Voir le Catalogue en avant-première'), detail: previewDetail(), icon: 'tables', run: () => {
+        open(buildPreview);
+        host.works?.refreshRatings?.();
+      } },
       { label: t('Ce que je peux publier'), detail: t('Tables, frontons, PuP-Packs, médias, DMD : les fichiers restent chez toi'), icon: 'info', run: () => open(buildWhat) },
       ...(compte && catalog.pending() !== 'send'
-        ? [{ label: t('J’ai perdu ma clé d’accès…'), detail: t('Avec un code de récupération, ou la clé que l’équipe t’a rendue'), icon: 'refresh' as const, run: () => startRecovery(home(2)) }]
+        ? [{ label: t('J’ai perdu ma clé d’accès…'), detail: t('Avec un code de récupération, ou la clé que l’équipe t’a rendue'), icon: 'refresh' as const, run: () => startRecovery(home(publisher().length + 2)) }]
         : []),
       { label: t('Retour'), icon: 'back', run: () => leave() },
     ];
@@ -272,20 +290,38 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
 
   const home = (focus: number) => () => open(buildHome, focus);
 
+  /** Publier et suivre ses créations : seulement sur le PC où le compte a été créé ou retrouvé. */
+  const publisher = (): Action[] => (catalog.ownAccount()?.here && catalog.pending() !== 'send' ? (host.works?.entries(home(0)) ?? []) : []);
+
   function buildPreview(): Built {
     const index = catalog.index();
-    const sections: Section[] = (index?.createurs ?? []).map((c) => {
+    const actions: Action[] = [];
+    const cards: MediaCard[] = [];
+    const sections: Section[] = (index?.createurs ?? []).flatMap((c): Section[] => {
       const works = index!.oeuvres.filter((o) => o.createur === c.id);
-      return { title: c.nom, rows: works.length ? works.map((o) => ({ text: o.titre, icon: 'tables' as const })) : [{ text: t('Aucune création publiée pour l’instant'), tone: 'quiet' as const }] };
+      // Les créations en cartes, avec leur aperçu ; il ne reste en lignes que les créateurs qui n'en ont pas.
+      if (works.length && host.works) {
+        for (const o of works) {
+          const at = actions.push({ label: o.titre, key: o.id, run: () => host.works!.openWork(o, c.nom, () => open(buildPreview, at)) }) - 1;
+          cards.push({ action: at, group: c.nom, title: o.titre, thumb: host.works.cover(o), ...(o.fiche ? { facts: [t('Version {version}', { version: o.fiche.version }), tn(o.fiche.parties.length, '{n} fichier', '{n} fichiers'), host.works.rating?.(o.id)].filter(Boolean).join(' · ') } : {}) });
+        }
+        return [];
+      }
+      return [{
+        title: c.nom,
+        rows: works.length ? works.map((o) => ({ text: o.titre, icon: 'tables' as const })) : [{ text: t('Aucune création publiée pour l’instant'), tone: 'quiet' as const }],
+      }];
     });
+    actions.push({ label: t('Retour'), icon: 'back', run: home(publisher().length) });
     return {
       heading: t('Le Catalogue en avant-première'),
       icon: 'tables',
       subheading: previewDetail(),
       lead: t('Visible des seuls créateurs invités, jusqu’à l’ouverture.'),
-      sections: sections.length ? sections : [{ rows: [{ text: t('Le Catalogue se remplit'), detail: t('Les créateurs invités y apparaîtront dès que leur compte sera créé'), icon: 'clock' }] }],
-      actions: [{ label: t('Retour'), icon: 'back', run: home(0) }],
-      back: home(0),
+      ...(cards.length ? { media: { cards } } : {}),
+      sections: sections.length || cards.length ? sections : [{ rows: [{ text: t('Le Catalogue se remplit'), detail: t('Les créateurs invités y apparaîtront dès que leur compte sera créé'), icon: 'clock' }] }],
+      actions,
+      back: home(publisher().length),
     };
   }
 
@@ -307,8 +343,8 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
           rows: [{ text: t('Ni ROM, ni programme, ni contenu payant'), detail: t('Ni le travail d’un autre sans son accord'), icon: 'alert' }],
         },
       ],
-      actions: [{ label: t('Retour'), icon: 'back', run: home(catalog.access()?.compte ? 1 : 2) }],
-      back: home(catalog.access()?.compte ? 1 : 2),
+      actions: [{ label: t('Retour'), icon: 'back', run: home(catalog.access()?.compte ? publisher().length + 1 : 2) }],
+      back: home(catalog.access()?.compte ? publisher().length + 1 : 2),
     };
   }
 

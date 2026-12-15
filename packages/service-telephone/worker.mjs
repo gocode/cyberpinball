@@ -210,6 +210,8 @@ export const SIGNED_MAX = 8192;
 /** Propositions rendues par la liste publique. */
 export const LIST_MAX = 500;
 const ADMIN_BODY_MAX = 65_536;
+/** Le sommaire du Catalogue porte la fiche de chaque création (16 Ko au plus). */
+export const CAT_INDEX_BODY_MAX = 1_900_000;
 
 // Demandes de fiches de règles (les mêmes bornes que rulesheets.ts).
 export const SHEET_BODY_MAX = 200_000;
@@ -1033,9 +1035,10 @@ async function cachedAdmin(env, url, now, compute) {
 }
 
 async function admin(request, env, url, now, ctx) {
-  if (Number(request.headers.get('Content-Length') ?? 0) > ADMIN_BODY_MAX) return reply(413, { erreur: 'taille' });
+  const max = url.pathname === '/api/admin/catalogue/index' ? CAT_INDEX_BODY_MAX : ADMIN_BODY_MAX;
+  if (Number(request.headers.get('Content-Length') ?? 0) > max) return reply(413, { erreur: 'taille' });
   const raw = await request.arrayBuffer();
-  if (raw.byteLength > ADMIN_BODY_MAX) return reply(413, { erreur: 'taille' });
+  if (raw.byteLength > max) return reply(413, { erreur: 'taille' });
   const refused = await verifyAdmin(request, env, raw, now);
   if (refused) return reply(403, { erreur: refused });
   const date = Number(request.headers.get('X-Retours-Date'));
@@ -1250,7 +1253,7 @@ const thread = commentThread({
 });
 
 /** Le Catalogue des créateurs (catalogue.mjs) : invitations, comptes, index d'avant-première. */
-const catalogue = creatorCatalogue({ reply, limited, boundedText, sha256hex, signedRequest, seen, markSeen, writeOnce, fromB64, fromB64u, toB64u, fromHex, ed25519, newId, adminKey, HEX64, LANGS });
+const catalogue = creatorCatalogue({ cleanText, cleanWho, reply, limited, boundedText, sha256hex, signedRequest, seen, markSeen, writeOnce, fromB64, fromB64u, toB64u, fromHex, ed25519, newId, adminKey, HEX64, LANGS });
 
 /** Des noms que ce Worker ne connaît pas encore ont été ignorés (version plus récente de l'application) : visible dans le journal du Worker, sans écriture en base. */
 function logIgnored(kind, ignored) {

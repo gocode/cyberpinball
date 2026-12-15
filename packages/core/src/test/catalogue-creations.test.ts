@@ -1,0 +1,407 @@
+// Une première création au Catalogue des créateurs, de bout en bout : le créateur la décrit sur son PC
+// (creator-work-menu.ts), la console la contrôle et la signe (creations.cjs, invitations.cjs), un autre PC
+// invité la voit et l'installe (creator-install.ts). Vrai service (worker.mjs) sur une fausse D1, fichiers
+// inventés servis de mémoire : jamais le vrai réseau.
+
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { test, type TestContext } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { CATALOG_PREVIEW_CHANNEL, createInvitation, signPreviewIndex, type CatalogAccess, type CatalogIndex, type CatalogWork, type OwnWork, type PasskeyRegistration, type ReviewsAnswer, type WorkReaction } from '../creator-catalog';
+import type { WorkPart, WorkSheet } from '../creator-work';
+import { signFeedbackAdmin } from '../feedback';
+import { createPlayerKey } from '../sharing';
+import { fakePasskey } from './fausse-cle-acces';
+import { memoryD1, SERVICE_DIR } from './fausse-d1';
+import { REPO_ROOT } from './i18n-scan';
+
+const dist = (name: string) => require(path.join(REPO_ROOT, 'app', 'dist', name));
+const ORIGIN = 'https://essai.example.com';
+const tmp = (name: string) => fs.mkdtempSync(path.join(os.tmpdir(), name));
+const sha = (content: Buffer) => createHash('sha256').update(content).digest('hex');
+
+type Reviewed = ({ ok: true } & ReviewsAnswer) | { ok: false; why: string };
+type Done = { ok: true; works: OwnWork[]; id?: string } | { ok: false; why: string };
+interface Catalog {
+  access(): CatalogAccess | undefined;
+  index(): CatalogIndex | undefined;
+  activate(typed: string): Promise<{ ok: boolean }>;
+  refresh(): Promise<{ ok: boolean }>;
+  createAccount(nom: string, passkey: (r: { defi: string }) => Promise<PasskeyRegistration | undefined>): Promise<{ ok: boolean }>;
+  codesKept(): void;
+  myWorks(): Promise<Done>;
+  deposit(fiche: WorkSheet): Promise<Done>;
+  withdraw(id: string): Promise<Done>;
+  reviews(id?: string): Promise<Reviewed>;
+  react(id: string, sorte: WorkReaction | null): Promise<Reviewed>;
+  comment(id: string, texte: string, parent?: string): Promise<Reviewed>;
+  hideComment(commentaire: string): Promise<Reviewed>;
+  reportComment(commentaire: string): Promise<Reviewed>;
+}
+const client = dist('creator-catalog.js') as { createCreatorCatalog(o: object): Catalog };
+const install = dist('creator-install.js') as { createCreatorInstall(o: object): { download(work: string, part: WorkPart): Promise<{ ok: boolean; why?: string; file?: string }> } };
+const menus = dist('creator-work-menu.js') as { createCreatorWorkMenu(h: object): { entries(back: () => void): Action[]; openWork(work: CatalogWork, creator: string, back: () => void): void } };
+const archives = dist('archives.js') as { unpackArchive(file: string, dest: string): Promise<boolean> };
+
+interface Action { label: string; icon?: string; run(): void }
+interface Screen { heading: string; sections: { rows: { text: string; detail?: string; badges?: string[] }[] }[]; actions: Action[] }
+interface Console {
+  tool: { lister(): Promise<unknown>; publierSommaire(): Promise<unknown>; appel: unknown };
+  works: {
+    lister(): Promise<{ id: string; etat: string; invite: string; profil: string; createur: string; pret: boolean; parties: { nom: string; controle?: { etat: string; fichier?: string; script: { what: string }[] } }[] }[]>;
+    controler(id: string): Promise<Record<string, { etat: string }>>;
+    publier(id: string): Promise<unknown>;
+    refuser(id: string, motif: string): Promise<unknown>;
+    choisir(id: string, nom: string, source: string): Promise<{ etat: string }>;
+    signalements(): Promise<{ id: string; n: number; masque: boolean; titre: string }[]>;
+    decider(id: string, decision: string): Promise<void>;
+  };
+}
+
+/** Une archive zip sans compression, assez pour les contrôles. */
+function zip(files: Record<string, string>): Buffer {
+  const crc = (b: Buffer) => {
+    let c = ~0;
+    for (const x of b) {
+      c ^= x;
+      for (let i = 0; i < 8; i++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+    }
+    return ~c >>> 0;
+  };
+  const locals: Buffer[] = [];
+  const central: Buffer[] = [];
+  let offset = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const n = Buffer.from(name);
+    const data = Buffer.from(text);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt32LE(crc(data), 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(n.length, 26);
+    const entry = Buffer.alloc(46);
+    entry.writeUInt32LE(0x02014b50, 0);
+    entry.writeUInt16LE(20, 4);
+    entry.writeUInt16LE(20, 6);
+    entry.writeUInt32LE(crc(data), 16);
+    entry.writeUInt32LE(data.length, 20);
+    entry.writeUInt32LE(data.length, 24);
+    entry.writeUInt16LE(n.length, 28);
+    entry.writeUInt32LE(offset, 42);
+    locals.push(local, n, data);
+    central.push(entry, n);
+    offset += 30 + n.length + data.length;
+  }
+  const dir = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(Object.keys(files).length, 8);
+  end.writeUInt16LE(Object.keys(files).length, 10);
+  end.writeUInt32LE(dir.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, dir, end]);
+}
+
+async function world(t: TestContext) {
+  const worker = ((await import(pathToFileURL(path.join(SERVICE_DIR, 'worker.mjs')).href)) as { default: { fetch(r: Request, env: unknown, ctx: unknown, now?: number): Promise<Response> } }).default;
+  const admin = createPlayerKey();
+  const env = { ADRESSES: {}, ASSETS: {}, ADMIN_PUBLIC_KEY: admin.publicKey, RETOURS: memoryD1() };
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    assert.ok(url.startsWith(ORIGIN), `appel hors de l'essai : ${url}`);
+    return worker.fetch(new Request(url.replace(ORIGIN, 'https://t.cyberpinball.com'), init), env, {}, Date.now());
+  });
+  let at = Date.now();
+  const appel = async (method: string, route: string, body?: object) => {
+    const text = body === undefined ? '' : JSON.stringify(body);
+    const r = await worker.fetch(new Request(`https://t.cyberpinball.com${route}`, { method, headers: signFeedbackAdmin(admin.privateKey, method, route, text, ++at), ...(body === undefined ? {} : { body: text }) }), env, {}, Date.now());
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return { json: await r.json() };
+  };
+
+  /** Les fichiers que les créateurs publient chez eux : adresse → contenu, servis à la console et aux bornes. */
+  const web = new Map<string, Buffer>();
+  const sources = async (url: string) => (web.has(url) ? new Response(new Uint8Array(web.get(url)!)) : new Response(null, { status: 404 }));
+
+  const invite = async (nom: string) => {
+    const made = createInvitation(admin.privateKey, { nom }, Date.now());
+    await appel('POST', '/api/admin/catalogue/invitations', { ...made.doc, profil: `forum · ${nom}` });
+    return made.key;
+  };
+  const pc = async (nom: string) => {
+    const dir = tmp('cat-pc-');
+    const key = createPlayerKey();
+    const catalog = client.createCreatorCatalog({ dataDir: dir, key: () => key, who: () => ({ name: 'Testeur' }), origin: ORIGIN, signKey: admin.publicKey, log: () => undefined });
+    assert.ok((await catalog.activate(await invite(nom))).ok);
+    return { dir, catalog };
+  };
+  const creator = async (nom: string) => {
+    const made = await pc(nom);
+    assert.ok((await made.catalog.createAccount(nom, async (r) => fakePasskey(r.defi))).ok);
+    made.catalog.codesKept();
+    return made;
+  };
+
+  const { creerInvitations } = require(path.join(REPO_ROOT, 'interne', 'gestion-retours', 'invitations.cjs')) as { creerInvitations(o: object): Console['tool'] };
+  const { creerCreations } = require(path.join(REPO_ROOT, 'interne', 'gestion-retours', 'creations.cjs')) as { creerCreations(o: object): Console['works'] };
+  const core = require('../index');
+  const tool = creerInvitations({ core, appel, cleAdmin: () => admin.privateKey, fichier: path.join(tmp('cat-cle-'), 'cles.json'), copier: () => undefined });
+  const works = creerCreations({ core, appel, publierSommaire: tool.publierSommaire, dossier: tmp('cat-controle-'), unpack: archives.unpackArchive, fetch: sources });
+
+  /** Le menu des créations d'un PC, ses écrans et ce qu'il a demandé à l'appli. */
+  function screens(made: { dir: string; catalog: Catalog }, tables: { file: string; title: string }[] = []) {
+    let build: () => Screen = () => assert.fail('aucun écran');
+    let prompt: ((value: string | undefined) => void) | undefined;
+    let picked: string[] = [];
+    const installed: { files: string[]; table?: string }[] = [];
+    const opened: string[] = [];
+    const installer = install.createCreatorInstall({ dataDir: made.dir, unpack: archives.unpackArchive, fetch: sources, log: () => undefined });
+    const menu = menus.createCreatorWorkMenu({
+      library: {
+        openCustom: (b: () => Screen) => void (build = b),
+        showing: (b: () => Screen) => b === build,
+        openPrompt: (_h: string, _l: string, _v: string, done: (v: string | undefined) => void) => void (prompt = done),
+        pick: async () => picked,
+      },
+      catalog: made.catalog,
+      installer,
+      previews: { thumb: (url: string) => ({ kind: 'image', url, rotation: 0 }) },
+      tables: () => tables,
+      install: (files: string[], table: string | undefined) => void installed.push({ files, table }),
+      unpack: archives.unpackArchive,
+      dataDir: made.dir,
+      openExternal: (url: string) => void opened.push(url),
+      redraw: () => undefined,
+    });
+    const until = async (found: () => boolean, what: string) => {
+      for (let i = 0; i < 600 && !found(); i++) await new Promise((r) => setTimeout(r, 5));
+      assert.ok(found(), `${what} : resté sur « ${build().heading} » (${texts().join(' | ')})`);
+      const icons = build().actions.map((a) => a.icon).filter(Boolean);
+      assert.equal(new Set(icons).size, icons.length, `icônes en double : ${build().heading}`);
+    };
+    const texts = () => build().sections.flatMap((s) => s.rows.flatMap((r) => [r.text, r.detail ?? '', ...(r.badges ?? [])]));
+    const choose = (label: string) => {
+      const a = build().actions.find((x) => x.label === label);
+      assert.ok(a, `${label} absent de « ${build().heading} » : ${build().actions.map((x) => x.label).join(', ')}`);
+      a.run();
+    };
+    const type = (value: string) => {
+      const done = prompt!;
+      prompt = undefined;
+      done(value);
+    };
+    return { menu, until, texts, choose, type, installed, opened, installer, heading: () => build().heading, pick: (...files: string[]) => void (picked = files) };
+  }
+
+  return { admin, appel, web, pc, creator, tool, works, screens, db: env.RETOURS };
+}
+
+/** Une partie et son fichier en ligne. */
+function part(web: Map<string, Buffer>, nom: string, content: Buffer | string, o: Partial<WorkPart> = {}): WorkPart {
+  const data = Buffer.from(content);
+  const url = `https://fichiers.example.com/${encodeURIComponent(nom)}`;
+  web.set(url, data);
+  return { sorte: 'b2s', nom, taille: data.length, sha256: sha(data), url, permission: 'telechargement', apercus: ['https://fichiers.example.com/apercu.png'], ...o };
+}
+const sheetOf = (titre: string, parties: WorkPart[]): WorkSheet => ({ titre, texte: '', version: '1.0', tables: [{ titre: 'Table inventée' }], parties });
+
+test('du dépôt à l’installation sur un second PC', async (t) => {
+  const w = await world(t);
+  const author = await w.creator('Atelier Comète');
+  const s = w.screens(author, [{ file: 'C:/tables/Comète.vpx', title: 'Comète' }]);
+  const files = tmp('cat-fichiers-');
+  const fronton = Buffer.from('<DirectB2SData>fronton inventé</DirectB2SData>');
+  fs.writeFileSync(path.join(files, 'Comete.directb2s'), fronton);
+  s.menu.entries(() => undefined)[0]!.run();
+  assert.equal(s.heading(), 'Publier une création');
+  // Rien à envoyer : le brouillon vide est refusé avec la raison.
+  s.choose('Envoyer au contrôle');
+  assert.ok(s.texts().some((x) => x.includes('titre')), s.texts().join('|'));
+  s.pick(path.join(files, 'Comete.directb2s'));
+  s.choose('Ajouter un fichier…');
+  await s.until(() => s.texts().includes('Comete.directb2s'), 'fichier ajouté');
+  s.choose('Comete.directb2s');
+  s.choose('Adresse du fichier…');
+  s.type('http://fichiers.example.com/x');
+  assert.ok(s.texts().some((x) => x.startsWith('Adresse refusée')));
+  s.choose('Adresse du fichier…');
+  s.type('https://fichiers.example.com/Comete.directb2s');
+  s.choose('Ajouter un aperçu…');
+  s.type('https://fichiers.example.com/apercu.png');
+  s.choose('Retour');
+  s.choose('Titre…');
+  s.type('Comète de cuivre');
+  s.choose('Tables compatibles…');
+  s.choose('Comète');
+  s.choose('Terminé');
+  s.choose('Ajouter un lien…');
+  s.type('https://videos.example.com/comete');
+  s.choose('Envoyer au contrôle');
+  await s.until(() => s.heading() === 'Mes créations', 'envoi');
+  assert.ok(s.texts().includes('À contrôler'), s.texts().join('|'));
+  w.web.set('https://fichiers.example.com/Comete.directb2s', fronton);
+
+  // La console : les trois noms côte à côte, puis contrôle et publication.
+  let [work] = await w.works.lister();
+  assert.deepEqual([work!.etat, work!.invite, work!.profil, work!.createur], ['a_controler', 'Atelier Comète', 'forum · Atelier Comète', 'Atelier Comète']);
+  await assert.rejects(w.works.publier(work!.id), /contrôle/);
+  assert.equal((await w.works.controler(work!.id))['Comete.directb2s']!.etat, 'ok');
+  await w.works.publier(work!.id);
+  [work] = await w.works.lister();
+  assert.equal(work!.etat, 'publiee');
+
+  const guest = await w.pc('Invitée Vega');
+  assert.ok((await guest.catalog.refresh()).ok);
+  const seen = guest.catalog.index()!;
+  assert.deepEqual(seen.createurs.map((c) => c.nom), ['Atelier Comète']);
+  assert.equal(seen.oeuvres[0]!.fiche!.parties[0]!.nom, 'Comete.directb2s');
+  const g = w.screens(guest, [{ file: 'C:/tables/Comète.vpx', title: 'Comète' }]);
+  g.menu.openWork(seen.oeuvres[0]!, 'Atelier Comète', () => undefined);
+  assert.ok(g.texts().includes('Présente sur ce PC'), g.texts().join('|'));
+  g.choose('Ouvrir videos.example.com');
+  assert.deepEqual(g.opened, ['https://videos.example.com/comete']);
+  g.choose('Installer');
+  await g.until(() => g.installed.length === 1, 'installation');
+  assert.equal(g.installed[0]!.table, 'C:/tables/Comète.vpx');
+  assert.deepEqual(fs.readFileSync(g.installed[0]!.files[0]!), fronton);
+
+  // Le fichier change à son adresse après la publication : un autre PC ne l'installe pas.
+  w.web.set('https://fichiers.example.com/Comete.directb2s', Buffer.from('<DirectB2SData>fronton modifié</DirectB2SData>'));
+  const later = w.screens(await w.pc('Invité Rigel'), [{ file: 'C:/tables/Comète.vpx', title: 'Comète' }]);
+  later.menu.openWork(seen.oeuvres[0]!, 'Atelier Comète', () => undefined);
+  later.choose('Installer');
+  await later.until(() => later.texts().some((x) => x.startsWith('Ce n’est pas le fichier publié')), 'refus d’empreinte');
+  assert.equal(later.installed.length, 0);
+
+  // Retirée par son auteur : elle sort des bornes sans attendre un nouveau sommaire.
+  assert.ok((await author.catalog.withdraw(work!.id)).ok);
+  await guest.catalog.refresh();
+  assert.deepEqual(guest.catalog.index()!.oeuvres, []);
+});
+
+test('refus : empreinte différente, ROM, exécutable ; jamais publiés', async (t) => {
+  const w = await world(t);
+  const author = await w.creator('Atelier Comète');
+  const rom = zip({ 'u2_l5.rom': 'puce inventée', 'u3_l5.rom': 'puce inventée' });
+  const cases: [string, WorkPart, string][] = [
+    ['Autre empreinte', { ...part(w.web, 'change.directb2s', 'fronton inventé'), sha256: '0'.repeat(64) }, 'empreinte'],
+    ['ROM', part(w.web, 'jeu_l5.zip', rom, { sorte: 'music', apercus: [] }), 'rom'],
+    ['ROM au fond', part(w.web, 'paquet.zip', zip({ 'jeu/u2_l5.rom': 'puce', 'jeu/u3_l5.rom': 'puce' }), { sorte: 'music', apercus: [] }), 'rom'],
+    ['Programme renommé', part(w.web, 'outil.directb2s', 'MZ programme inventé'), 'executable'],
+    ['Script dans une archive', part(w.web, 'habillage.zip', zip({ 'image.png': 'x', 'installer.bat': 'echo' }), { sorte: 'media' }), 'executable'],
+    ['Introuvable', { ...part(w.web, 'absent.directb2s', 'x'), url: 'https://fichiers.example.com/rien' }, 'reseau'],
+  ];
+  for (const [titre, p, etat] of cases) {
+    const sent = await author.catalog.deposit(sheetOf(titre, [p]));
+    assert.ok(sent.ok, titre);
+    const id = sent.id!;
+    assert.equal((await w.works.controler(id))[p.nom]!.etat, etat, titre);
+    await assert.rejects(w.works.publier(id), /contrôle/, titre);
+    await w.works.refuser(id, `Motif d’essai : ${etat}`);
+  }
+  const mine = await author.catalog.myWorks();
+  assert.ok(mine.ok && mine.works.every((o) => o.etat === 'refusee' && o.motif?.startsWith('Motif')), JSON.stringify(mine));
+  await w.tool.publierSommaire();
+  const guest = await w.pc('Invitée Vega');
+  await guest.catalog.refresh();
+  assert.deepEqual(guest.catalog.index()!.oeuvres, []);
+
+  // Un nom de programme ne passe pas même le service du créateur ni la lecture de la console.
+  const exe = part(w.web, 'outil.exe', 'x');
+  const sent = await author.catalog.deposit(sheetOf('Programme', [exe]));
+  if (sent.ok) await assert.rejects(w.works.controler(sent.id!), /Fiche refusée/);
+});
+
+test('la création d’un autre : ni vue dans ses créations, ni retirée ; une clé sans ce compte non plus', async (t) => {
+  const w = await world(t);
+  const author = await w.creator('Atelier Comète');
+  const other = await w.creator('Atelier Vega');
+  const sent = await author.catalog.deposit(sheetOf('Comète', [part(w.web, 'comete.directb2s', 'fronton inventé')]));
+  assert.ok(sent.ok);
+  const theirs = await other.catalog.myWorks();
+  assert.ok(theirs.ok && !theirs.works.length);
+  assert.deepEqual(await other.catalog.withdraw(sent.id!), { ok: false, why: 'gone' });
+  const guest = await w.pc('Invitée Rigel');
+  assert.equal((await guest.catalog.withdraw(sent.id!)).ok, false);
+  const [kept] = await w.works.lister();
+  assert.equal(kept!.etat, 'a_controler');
+});
+
+test('un sommaire mal signé est ignoré : le PC garde le précédent', async (t) => {
+  const w = await world(t);
+  await w.creator('Atelier Comète');
+  const guest = await w.pc('Invitée Vega');
+  await w.tool.publierSommaire();
+  await guest.catalog.refresh();
+  assert.equal(guest.catalog.index()!.numero, 1);
+  const forged = signPreviewIndex(createPlayerKey().privateKey, { numero: 2, createurs: [{ id: 'c_faux', nom: 'Faux' }], oeuvres: [{ id: 'o_faux1', titre: 'Faux', createur: 'c_faux' }] });
+  await assert.rejects(w.appel('POST', '/api/admin/catalogue/index', forged), /403/);
+  // Glissé dans la base sans passer par la signature : la borne le vérifie elle-même et le laisse.
+  w.db.db.prepare('INSERT INTO cat_index (canal, numero, document, signature, at) VALUES (?, ?, ?, ?, ?)').run(CATALOG_PREVIEW_CHANNEL, 2, forged.b, forged.s, Date.now());
+  await guest.catalog.refresh();
+  assert.equal(guest.catalog.index()!.numero, 1);
+  assert.deepEqual(guest.catalog.index()!.oeuvres, []);
+});
+
+test('votes et commentaires : une réaction par PC, réponses de l’auteur, masquage, signalements et décision', async (t) => {
+  const w = await world(t);
+  const author = await w.creator('Atelier Comète');
+  const fronton = Buffer.from('<DirectB2SData>fronton inventé</DirectB2SData>');
+  const sent = await author.catalog.deposit(sheetOf('Comète de cuivre', [part(w.web, 'Comete.directb2s', fronton)]));
+  assert.ok(sent.ok);
+  const id = sent.id!;
+  const [a, b, c, d] = [await w.pc('Invitée Vega'), await w.pc('Invité Rigel'), await w.pc('Invitée Sirius'), await w.pc('Invité Altaïr')];
+
+  // Pas encore publiée : ni vote ni commentaire.
+  assert.equal((await a.catalog.react(id, 'bravo')).ok, false);
+  await w.works.controler(id);
+  await w.works.publier(id);
+
+  await a.catalog.react(id, 'bravo');
+  const changed = await a.catalog.react(id, 'jadore');
+  assert.ok(changed.ok);
+  assert.deepEqual(changed.resumes[id], { reactions: { jadore: 1 }, commentaires: 0, moi: 'jadore' });
+
+  const first = await a.catalog.comment(id, 'Très beau fronton');
+  assert.ok(first.ok);
+  const root = first.commentaires![0]!;
+  assert.deepEqual([root.nom, root.mien, root.version], ['Testeur', true, '1.0']);
+  const reply = await author.catalog.comment(id, 'Merci !', root.id);
+  assert.ok(reply.ok);
+  const answer = reply.commentaires!.find((x) => x.parent === root.id)!;
+  assert.deepEqual([answer.nom, answer.auteur, reply.auteur], ['Atelier Comète', true, true]);
+
+  // Un autre PC ne masque pas le commentaire d'autrui ; trois signalements le masquent, son auteur le voit encore.
+  assert.equal((await b.catalog.hideComment(root.id)).ok, false);
+  for (const who of [b, c, d]) assert.ok((await who.catalog.reportComment(root.id)).ok);
+  const after = await b.catalog.reviews(id);
+  assert.ok(after.ok && !after.commentaires!.some((x) => x.id === root.id));
+  const own = await a.catalog.reviews(id);
+  assert.ok(own.ok);
+  assert.equal(own.commentaires!.find((x) => x.id === root.id)!.masque, 'signalements');
+
+  // La console décide ; une décision tient malgré les signalements.
+  const [waiting] = await w.works.signalements();
+  assert.deepEqual([waiting!.id, waiting!.n, waiting!.masque, waiting!.titre], [root.id, 3, true, 'Comète de cuivre']);
+  await w.works.decider(root.id, 'garder');
+  assert.deepEqual(await w.works.signalements(), []);
+  await b.catalog.reportComment(root.id);
+  const kept = await c.catalog.reviews(id);
+  assert.ok(kept.ok && kept.commentaires!.some((x) => x.id === root.id));
+
+  // Le créateur masque sur sa création ; chacun efface le sien.
+  assert.ok((await author.catalog.hideComment(root.id)).ok);
+  const hidden = await c.catalog.reviews(id);
+  assert.ok(hidden.ok && !hidden.commentaires!.some((x) => x.id === root.id));
+  assert.ok((await a.catalog.hideComment(root.id)).ok);
+  const erased = await a.catalog.reviews(id);
+  assert.ok(erased.ok && !erased.commentaires!.some((x) => x.id === root.id));
+
+  // Cinq commentaires par heure.
+  for (let i = 0; i < 5; i++) assert.ok((await b.catalog.comment(id, `Commentaire ${i}`)).ok);
+  assert.deepEqual(await b.catalog.comment(id, 'Un de trop'), { ok: false, why: 'pace' });
+});

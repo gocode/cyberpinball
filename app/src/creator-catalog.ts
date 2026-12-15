@@ -28,6 +28,10 @@ import {
   type CatalogAccess,
   type CatalogIndex,
   type CatalogOp,
+  type OwnWork,
+  type ReviewsAnswer,
+  type WorkReaction,
+  type WorkSheet,
   type PasskeyRegistration,
   type PlayerKey,
   type SignedBody,
@@ -58,6 +62,13 @@ export type CatalogRefusal =
   | 'code'
   | 'used'
   | 'tries'
+  /** Dépôt : ce PC n'est pas celui du compte, trop de créations en attente, création introuvable. */
+  | 'device'
+  | 'full'
+  | 'gone'
+  /** Commentaire sans pseudo en ligne ; cinq commentaires déjà écrits dans l'heure. */
+  | 'who'
+  | 'pace'
   | 'refused';
 
 export type CatalogResult<T = object> = ({ ok: true } & T) | { ok: false; why: CatalogRefusal };
@@ -91,6 +102,8 @@ export type RecoveryWay = 'code' | 'cle';
 export interface CreatorCatalogOptions {
   dataDir: string;
   key(): PlayerKey | undefined;
+  /** Le pseudo et le pays qui signent un commentaire ; absent : on ne commente pas. */
+  who?(): { name: string; country?: string } | undefined;
   /** Le service ; undefined : réseau simulé ou coupé, tout répond « injoignable ». */
   origin?: string;
   /** Clé publique de l'équipe ; une autre seulement pour les essais. */
@@ -107,6 +120,8 @@ interface Saved {
   /** Absent : ce PC retrouve un compte, et n'est pas encore ouvert. */
   access?: { invitation: { pc: number; doc: SignedBody }; compte?: CatalogAccess['compte'] };
   index?: SignedBody;
+  /** Créations retirées depuis ce sommaire : le service les nomme, la borne ne les montre plus. */
+  retirees?: string[];
   /** Où ce PC a fait créer la clé d'accès du compte ; absent : compte créé ailleurs. */
   where?: 'phone' | 'pc';
   /**
@@ -117,7 +132,7 @@ interface Saved {
   pending?: { nom: string; cred: PasskeyRegistration; codes: string; created?: boolean; reprise?: RecoveryWay };
 }
 
-const REASONS: Record<string, CatalogRefusal> = { cle: 'key', revoquee: 'revoked', expiree: 'expired', pc: 'pcs', nom: 'name', compte: 'account', 'cle-acces': 'passkey', perime: 'stale', nombre: 'stale', code: 'code', utilise: 'used', essais: 'tries' };
+const REASONS: Record<string, CatalogRefusal> = { pseudo: 'who', rythme: 'pace', commentaire: 'gone', cle: 'key', revoquee: 'revoked', expiree: 'expired', pc: 'pcs', nom: 'name', compte: 'account', 'cle-acces': 'passkey', perime: 'stale', nombre: 'stale', code: 'code', utilise: 'used', essais: 'tries', 'pc-depot': 'device', trop: 'full', creation: 'gone' };
 
 export function createCreatorCatalog(opts: CreatorCatalogOptions) {
   const file = path.join(opts.dataDir, CREATOR_CATALOG_FILE);
@@ -151,8 +166,14 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
     return saved && saved.pk === opts.key()?.publicKey ? parseCatalogAccess(saved.access, signKey) : undefined;
   }
 
-  function index(): CatalogIndex | undefined {
+  function signedIndex(): CatalogIndex | undefined {
     return access() && saved?.index ? readPreviewIndex(saved.index, signKey) : undefined;
+  }
+
+  function index(): CatalogIndex | undefined {
+    const read = signedIndex();
+    const gone = new Set(saved?.retirees ?? []);
+    return read && gone.size ? { ...read, oeuvres: read.oeuvres.filter((o) => !gone.has(o.id)) } : read;
   }
 
   async function call(route: string, op: CatalogOp): Promise<{ status: number; json: Record<string, unknown> } | undefined> {
@@ -181,7 +202,7 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
 
   function refusal(r: { status: number; json: Record<string, unknown> } | undefined): { ok: false; why: CatalogRefusal } {
     const word = typeof r?.json.erreur === 'string' ? r.json.erreur : '';
-    const why = !r || r.status >= 500 || (r.status === 429 && word !== 'essais') || (r.status === 404 && word !== 'cle' && word !== 'perime' && word !== 'code') ? 'offline' : (REASONS[word] ?? 'refused');
+    const why = !r || r.status >= 500 || (r.status === 429 && word !== 'essais' && word !== 'rythme') || (r.status === 404 && word !== 'cle' && word !== 'perime' && word !== 'code' && word !== 'creation' && word !== 'commentaire') ? 'offline' : (REASONS[word] ?? 'refused');
     if (r) opts.log(`Catalogue : refusé par le service (HTTP ${r.status} ${word}).`); // i18n-ignore : journal
     return { ok: false, why };
   }
@@ -191,11 +212,12 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
     const got = parseCatalogAccess(json, signKey);
     const pk = opts.key()?.publicKey;
     if (!got || !pk) return false;
-    const known = index();
+    const known = signedIndex();
     const fresh = readPreviewIndex(json.index, signKey);
     // Un sommaire plus ancien que celui de la borne est laissé : il ferait réapparaître ce qui a été retiré.
     const doc = fresh && fresh.numero >= (known?.numero ?? 0) ? (json.index as SignedBody) : known ? saved?.index : undefined;
-    keep({ v: 1, pk, access: { invitation: { pc: got.pc, doc: got.doc }, ...(got.compte ? { compte: got.compte } : {}) }, ...(doc ? { index: { b: doc.b, s: doc.s } } : {}), ...(got.compte && saved?.pk === pk && saved.where ? { where: saved.where } : {}), ...(saved?.pk === pk && saved.pending ? { pending: saved.pending } : {}) });
+    const retirees = Array.isArray(json.retirees) ? json.retirees.filter((id): id is string => typeof id === 'string') : saved?.pk === pk ? saved.retirees : undefined;
+    keep({ v: 1, pk, ...(retirees?.length ? { retirees } : {}), access: { invitation: { pc: got.pc, doc: got.doc }, ...(got.compte ? { compte: got.compte } : {}) }, ...(doc ? { index: { b: doc.b, s: doc.s } } : {}), ...(got.compte && saved?.pk === pk && saved.where ? { where: saved.where } : {}), ...(saved?.pk === pk && saved.pending ? { pending: saved.pending } : {}) });
     return true;
   }
 
@@ -335,6 +357,36 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
     if (saved) keep({ ...saved, pending: undefined });
   }
 
+  // ─── Publier une création ──────────────────────────────────────────────────────────────────────
+
+  async function works(route: string, op: CatalogOp): Promise<CatalogResult<{ works: OwnWork[]; id?: string }>> {
+    const r = await call(route, op);
+    if (!r || (r.status !== 200 && r.status !== 201) || !Array.isArray(r.json.creations)) return refusal(r);
+    return { ok: true, works: r.json.creations as OwnWork[], ...(typeof r.json.id === 'string' ? { id: r.json.id } : {}) };
+  }
+
+  const myWorks = () => works('compte/creations', { op: 'cat-creations' });
+  /** Envoie la fiche à contrôler. Renvoyée telle quelle après une réponse perdue : la même création. */
+  const deposit = (fiche: WorkSheet) => works('compte/creations/deposer', { op: 'cat-depot', fiche });
+  const withdraw = (id: string) => works('compte/creations/retirer', { op: 'cat-retirer', id });
+
+  // ---------- Votes et commentaires ----------
+
+  async function review(route: string, op: CatalogOp): Promise<CatalogResult<ReviewsAnswer>> {
+    const r = await call(route, op);
+    if (!r || r.status !== 200 || !r.json.resumes) return refusal(r);
+    return { ok: true, ...(r.json as unknown as ReviewsAnswer) };
+  }
+
+  const reviews = (id?: string) => review('avis', { op: 'cat-avis', ...(id ? { id } : {}) });
+  const react = (id: string, sorte: WorkReaction | null) => review('avis/reagir', { op: 'cat-reagir', id, sorte });
+  async function comment(id: string, texte: string, parent?: string): Promise<CatalogResult<ReviewsAnswer>> {
+    const qui = opts.who?.();
+    return review('avis/commenter', { op: 'cat-commenter', id, texte, ...(parent ? { parent } : {}), lang: language(), qui: qui ?? { name: '' } });
+  }
+  const hideComment = (commentaire: string) => review('avis/masquer', { op: 'cat-masquer', commentaire });
+  const reportComment = (commentaire: string) => review('avis/signaler', { op: 'cat-signaler', commentaire });
+
   // ─── Le compte créé avec un téléphone : la borne montre le QR code, suit, puis valide ───────────────
 
   async function phoneStart(nom: string): Promise<CatalogResult<{ signup: PhoneSignup }>> {
@@ -382,7 +434,7 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
     return compte ? { id: compte.id, nom: compte.nom, here: Boolean(saved?.where) } : undefined;
   }
 
-  return { ownAccount, access, index, activate, refresh, createAccount, resumeAccount, pending, pendingCodes, codesKept, recover, recoverAccount, recoverPhone, recovering, phoneStart, phoneState, phoneConfirm, phoneCancel, keyPlace };
+  return { ownAccount, access, index, activate, refresh, createAccount, resumeAccount, pending, pendingCodes, codesKept, recover, recoverAccount, recoverPhone, recovering, phoneStart, phoneState, phoneConfirm, phoneCancel, keyPlace, myWorks, deposit, withdraw, reviews, react, comment, hideComment, reportComment };
 }
 
 export type CreatorCatalog = ReturnType<typeof createCreatorCatalog>;
