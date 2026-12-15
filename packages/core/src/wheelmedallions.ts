@@ -7,16 +7,25 @@
 import type { Medallion } from './jukebox-screens';
 
 /** L'ordre d'une borne qui n'a rien rangé : celui dans lequel les médaillons sont arrivés dans la roue. */
-export const DEFAULT_MEDALLION_ORDER: readonly Medallion[] = ['jukebox', 'applications', 'games', 'community', 'arena', 'catalogue', 'collections'];
+export const DEFAULT_MEDALLION_ORDER: readonly Medallion[] = ['jukebox', 'catalogue', 'applications', 'games', 'community', 'arena', 'collections'];
+
+/**
+ * L'ordre par défaut des versions d'essai .120 à .125, où le Catalogue suivait l'Arène : enregistré tel
+ * quel avant la version 2 de l'ordre, il n'est pas un choix du joueur (mediaview.ts le remplace une fois).
+ */
+export const ORDER_CATALOGUE_AFTER_ARENA: readonly Medallion[] = ['jukebox', 'applications', 'games', 'community', 'arena', 'catalogue', 'collections'];
+
+/** 2 : le Catalogue se place par défaut juste après le Juke-box (un fichier sans cette marque garde l'ancien défaut à remplacer). */
+export const MEDALLION_ORDER_VERSION = 2;
 
 /** Le réglage « affiché » de chaque médaillon. */
 export const MEDALLION_SETTING = {
   jukebox: 'jukebox',
+  catalogue: 'catalogue',
   applications: 'applications',
   games: 'games',
   community: 'community',
   arena: 'arena',
-  catalogue: 'catalogue',
   collections: 'collectionsMedallion',
 } as const satisfies Record<Medallion, string>;
 

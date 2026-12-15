@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.128 · 2026-12-16
+
+- Wheel: the Catalog medallion now sits right after the Jukebox by default; a cabinet that kept the old default order sees it move, an order arranged by the player is never touched.
+
 ### 0.2.7-essai.127 · 2026-12-15
 
 - The Creators' Catalogue registry can run on its own server: cabs are redirected there with no change for you, and if the server does not answer, the cab keeps the last signed catalogue it read.

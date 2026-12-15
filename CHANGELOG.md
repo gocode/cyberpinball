@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.128 · 2026-12-16
+
+- Roue : le médaillon du Catalogue se place par défaut juste après le Juke-box (à sa gauche) ; une borne qui avait gardé l'ancien ordre par défaut le voit passer, un ordre rangé par le joueur n'est jamais touché.
+
 ### 0.2.7-essai.127 · 2026-12-15
 
 - Le registre du Catalogue des créateurs peut tourner sur son propre serveur : les bornes y sont renvoyées sans rien changer pour toi, et si le serveur ne répond pas, la borne garde le dernier catalogue signé qu'elle a lu.

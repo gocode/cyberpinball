@@ -596,7 +596,7 @@ test('playfield : Cyber Pinball quitté ou planté pendant l’application, l’
 
 test('frontend.ts : médaillon juste après le Juke-box, icônes servies, application fermée avant une partie et à la sortie', () => {
   const front = frontendSource();
-  assert.deepEqual(DEFAULT_MEDALLION_ORDER.slice(0, 2), ['jukebox', 'applications'], 'sur une borne qui n’a rien rangé, Applications suit le Juke-box');
+  assert.deepEqual(DEFAULT_MEDALLION_ORDER.filter((m) => m !== 'catalogue').slice(0, 2), ['jukebox', 'applications'], 'sur une borne qui n’a rien rangé, Applications suit le Juke-box (le Catalogue, réservé aux invités, s’intercale)');
   assert.match(front, /applications: applicationsShown,/);
   assert.match(front, /serveMedias\([^;]*applicationsIconDir\(loc\.dataDir\)/s);
   const play = front.slice(front.indexOf('async function play(table: TableEntry'));
