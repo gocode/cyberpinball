@@ -59,6 +59,8 @@ import { creatorCatalogue } from './catalogue.mjs';
 import { COMMENT_COLUMNS, commentThread } from './commentaires.mjs';
 import { aggregateStats, checkBatch, checkLive, checkReleve, countryOf, dashboard, liveBoard, purgeStats, recordBatch, recordLive, releveStatements, RESEAU_BODY_MAX, STATS_BODY_MAX, STATS_LIVE_BODY_MAX } from './statistiques.mjs';
 
+import { createLigue } from './ligue.mjs';
+
 export { COMMENTS_LIST_MAX, COMMENTS_PER_DAY } from './commentaires.mjs';
 
 export const ID = /^[A-Za-z0-9_-]{22}$/;
@@ -700,6 +702,7 @@ async function forget(request, env, now) {
     ...markSeen(db, pk, t, now),
     db.prepare('UPDATE propositions SET merged_into = NULL WHERE merged_into IN (SELECT id FROM propositions WHERE author = ?1)').bind(pk),
     ...thread.forgotten(db, pk),
+    ...ligue.forgotten(db, pk),
     ...(await catalogue.forgotten(db, pk, checked.body.createur, now)),
     db.prepare('DELETE FROM votes WHERE proposition IN (SELECT id FROM propositions WHERE author = ?1)').bind(pk),
     db.prepare('DELETE FROM traductions WHERE proposition IN (SELECT id FROM propositions WHERE author = ?1)').bind(pk),
@@ -1068,6 +1071,8 @@ async function admin(request, env, url, now, ctx) {
     const { results } = await db.prepare(`${SELECT_PROPOSITIONS} ORDER BY n_votes DESC, p.at DESC`).bind('').all();
     return reply(200, { propositions: (await presentAll(db, results, now, { admin: true })).propositions });
   }
+  const league = await ligue.admin(env, request.method, route, raw, date, now);
+  if (league) return league;
   const creators = await catalogue.admin(env, request.method, route, raw, date, now);
   if (creators) return creators;
   const talk = await thread.admin(env, request.method, route, raw, date, now, ctx);
@@ -1416,6 +1421,8 @@ export async function updateRelay(request, url, get = fetch) {
   }
 }
 
+const ligue = createLigue({ reply, signedRequest, seen, markSeen, writeOnce, limited, cleanWho, idOf, fromHex, fromB64, ed25519 });
+
 export default {
   async fetch(request, env, ctx, now = Date.now()) {
     const url = new URL(request.url);
@@ -1423,6 +1430,10 @@ export default {
     if (call) return ID.test(call[1]) ? api(request, env, call[1], now) : reply(404, { erreur: 'inconnue' });
     const relay = await updateRelay(request, url);
     if (relay) return relay;
+    if (url.pathname === '/api/ligue' || url.pathname.startsWith('/api/ligue/')) {
+      if (!env.RETOURS) return reply(503, { erreur: 'indisponible' });
+      return ligue.routes(request, env, url, now);
+    }
     const answered = (await coffre(request, env, url, now)) ?? (await retours(request, env, url, now, ctx));
     if (answered) return answered;
     // La page du raccourci d'une borne : la même pour toutes (page.js lit l'identifiant dans l'adresse).
@@ -1438,6 +1449,8 @@ export default {
   /** Chaque heure (wrangler.toml, [triggers]) : les traductions manquantes ou échouées, sans attendre qu'une borne lise la liste. */
   async scheduled(_event, env, ctx, now = Date.now()) {
     await inBackground(ctx, fillTranslations(env, now, { calls: TRANSLATE_CALLS_CRON }));
+    // La ligue : la semaine tirée, les semaines finies closes et signées.
+    await inBackground(ctx, ligue.tick(env, now).catch((e) => console.error('ligue', e)));
     // Statistiques d'usage : le détail des heures et des jours finis est agrégé par jour, PUIS les lignes périmées s'effacent.
     if (env.RETOURS) {
       await inBackground(

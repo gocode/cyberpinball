@@ -28,7 +28,7 @@ import { createRequire } from 'node:module';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compileOnce } from './compilation-faite.mjs';
-import { builtApart, lockBuild, stageProblems } from './paquet-application.mjs';
+import { builtApart, forPublication, lockBuild, PUBLISHED_FILES, stageProblems, VITAL_FILES } from './paquet-application.mjs';
 import { sign, signAll, signatureConfigured } from './signature.mjs';
 
 const require = createRequire(import.meta.url);
@@ -219,7 +219,8 @@ for (const name of fs.readdirSync(installerDir)) {
 // VPX corrigé (app/src/vpx-corrige.ts) : l'exécutable et les plugins PuP, DMDUtil et PinMAME de VPX 10.8.1-5436, les
 // bibliothèques DOF et PinMAME, avec les correctifs de
 // packages/vpx-corrige, posés à la place des officiels avant chaque partie. Construit avec les mêmes outils ; sans eux,
-// ou en cas d'échec, l'application part sans lui et les parties gardent les fichiers officiels. Les correctifs et leur
+// ou en cas d'échec, l'application est faite sans lui et les parties gardent les fichiers officiels, sauf pour une
+// publication, qui s'arrête (essais 0.2.7-essai.109 à 112 partis sans lui le 14/12/2026). Les correctifs et leur
 // recette vont avec (licence GPL de VPX : les sources des changements accompagnent le binaire).
 {
   const { buildVpxCorrige, VPX_CORRIGE_SOURCE, VPX_CORRIGE_PUP, VPX_CORRIGE_DOF, VPX_CORRIGE_DMDUTIL, VPX_CORRIGE_B2S, VPX_CORRIGE_PINMAME_PLUGIN, VPX_CORRIGE_PINMAME } = await import('./vpx-corrige.mjs');
@@ -246,6 +247,10 @@ for (const name of fs.readdirSync(installerDir)) {
     fs.copyFileSync(path.join(path.dirname(exe), 'LICENSE'), path.join(dir, 'LICENSE'));
     console.log(`VPX corrigé : ${path.join('natif', 'vpx-corrige', path.basename(exe))}`);
   } catch (error) {
+    if (forPublication()) {
+      console.error(`VPX corrigé : pas construit (${error.message}). Rien n'est publié : sans lui, chaque borne remettrait le VPX officiel. Relancer à part : node scripts/vpx-corrige.mjs (avec --propre s'il échoue encore).`);
+      process.exit(1);
+    }
     console.log(`VPX corrigé : pas construit (${error.message}) ; les parties garderont l'exécutable officiel.`);
   }
 }
@@ -330,7 +335,7 @@ fs.writeFileSync(
 function packageApplication() {
   const { UPDATE_APP_NAME, windowsTar } = require(path.join(repo, 'packages', 'core', 'dist', 'update.js'));
   const zip = path.join(release, UPDATE_APP_NAME);
-  const missing = stageProblems(stage);
+  const missing = stageProblems(stage, forPublication() ? PUBLISHED_FILES : VITAL_FILES);
   if (missing.length) throw new Error(`build\\app incomplet, paquet pas fait : il manque ${missing.join(', ')}.`);
   fs.mkdirSync(release, { recursive: true });
   fs.rmSync(zip, { force: true });

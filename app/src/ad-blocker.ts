@@ -24,7 +24,7 @@ import * as path from 'node:path';
 import { ipcMain, net, type IpcMainInvokeEvent, type Session } from 'electron';
 import { adsLists, FiltersEngine, Request, type RequestType } from '@ghostery/adblocker';
 import { parse } from 'tldts-experimental';
-import { adBlockExempt, adListsStale, combineScriptlets, writeFileAtomic, type AdBlockState } from '@cyberpinball/core';
+import { adBlockExempt, adListsStale, combineScriptlets, isCloudflareChallengeUrl, writeFileAtomic, type AdBlockState } from '@cyberpinball/core';
 
 /** Canaux du script préchargé de Ghostery (@ghostery/adblocker-electron-preload), et du nôtre (scriptlets). */
 const INJECT_CHANNEL = '@ghostery/adblocker/inject-cosmetic-filters';
@@ -146,7 +146,8 @@ export function createAdBlocker(opts: AdBlockerOptions) {
   }
 
   async function injectCosmetics(event: IpcMainInvokeEvent, url: string, msg?: CosmeticsUpdate): Promise<void> {
-    const e = engineFor(url);
+    // Le cadre de la vérification de Cloudflare : jamais touché (cloudflare.ts).
+    const e = isCloudflareChallengeUrl(url) ? undefined : engineFor(url);
     if (!e) return;
     const parsed = parse(url);
     const first = msg === undefined;
@@ -171,7 +172,7 @@ export function createAdBlocker(opts: AdBlockerOptions) {
 
   function scriptlets(top: string, url: string): string[] {
     const e = engineFor(top);
-    if (!e || !/^https?:\/\//i.test(url)) return [];
+    if (!e || !/^https?:\/\//i.test(url) || isCloudflareChallengeUrl(url)) return [];
     const parsed = parse(url);
     const { active, scripts } = e.getCosmeticsFilters({
       domain: parsed.domain || '',
@@ -203,8 +204,9 @@ export function createAdBlocker(opts: AdBlockerOptions) {
     registerChannels();
     handlers.set(session, { inject: injectCosmetics, observer: () => engine?.config.enableMutationObserver ?? false, scriptlets });
     session.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, callback) => {
-      // La page elle-même n'est jamais bloquée (ni un téléchargement, qui en est une).
-      const e = details.resourceType === 'mainFrame' ? undefined : engineFor(pageOf(details));
+      // La page elle-même n'est jamais bloquée (ni un téléchargement, qui en est une), ni la
+      // vérification de Cloudflare : la couper la ferait revenir sans fin (cloudflare.ts).
+      const e = details.resourceType === 'mainFrame' || isCloudflareChallengeUrl(details.url) ? undefined : engineFor(pageOf(details));
       if (!e) return callback({});
       const request = requestOf(details);
       if (request.type === 'other') request.guessTypeOfRequest();
@@ -214,7 +216,7 @@ export function createAdBlocker(opts: AdBlockerOptions) {
     });
     session.webRequest.onHeadersReceived({ urls: ['<all_urls>'] }, (details, callback) => {
       const frame = details.resourceType === 'mainFrame' || details.resourceType === 'subFrame';
-      const e = frame ? engineFor(details.resourceType === 'mainFrame' ? details.url : pageOf(details)) : undefined;
+      const e = frame && !isCloudflareChallengeUrl(details.url) ? engineFor(details.resourceType === 'mainFrame' ? details.url : pageOf(details)) : undefined;
       const csp = e?.getCSPDirectives(requestOf(details));
       if (!csp) return callback({});
       const headers = { ...details.responseHeaders };

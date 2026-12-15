@@ -140,10 +140,14 @@ export function probeReasonText(probe: { reason: ProbeReason; count?: number }):
   }
 }
 
-/** Partie commune des scripts de page : vérification de Cloudflare, site en panne, lien hors du site. */
+/**
+ * Partie commune des scripts de page : vérification de Cloudflare, site en panne, lien hors du site.
+ * Le défi se reconnaît à ses marques, jamais à son titre seul : Cloudflare le traduit dans la langue
+ * du navigateur (« Un instant… » en français, 15/12/2026), et sa page n'a plus de #challenge-form.
+ */
 export const COMMON_PROBE = String.raw`
   const text = (document.body && document.body.innerText) || '';
-  if (document.querySelector('#challenge-form, #cf-challenge-running, .cf-turnstile, iframe[src*="challenges.cloudflare.com"]') || /^Just a moment/i.test(document.title))
+  if (window._cf_chl_opt || document.querySelector('#challenge-form, #challenge-error-text, #cf-challenge-running, .cf-turnstile, iframe[src*="challenges.cloudflare.com"], script[src*="/cdn-cgi/challenge-platform/"][src*="/chl_page/"]') || /^Just a moment/i.test(document.title))
     return { kind: 'show', reason: 'challenge' };
   if (/\b52[0-9]\b/.test(document.title) && /cloudflare/i.test(text)) return { kind: 'show', reason: 'down' };
   if (/captcha/i.test(document.body ? document.body.innerHTML.slice(0, 200000) : '') && document.querySelector('iframe[src*="captcha"], .g-recaptcha, .h-captcha'))

@@ -2363,6 +2363,8 @@ window.cyber.onState((s) => {
     window.CyberLevels?.moment(s.levelMoment);
     // Le bilan de la dernière partie : une fenêtre posée sur la roue, qu'un geste ferme (game-return.ts).
     renderGameReturn(s.gameReturn);
+    // Les scores de la table centrée (scores-roue.js) : ils attendent l'arrêt de la roue.
+    window.CyberWheelScores?.update(s.wheelScores);
   }
   // Fond de partie dès que la fenêtre de jeu de VPX s'affiche ; avant, au chargement, chaque
   // écran garde les médias du jeu (le playfield, sa vidéo de chargement et les commandes).

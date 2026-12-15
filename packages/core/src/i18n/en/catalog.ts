@@ -356,6 +356,10 @@ export const messages: Record<string, string> = {
   'Ouvrir dans mon navigateur': 'Open in my browser',
   'Fermer (Échap)': 'Close (Esc)',
 
+  // packages/core/src/cloudflare.ts
+  'Cloudflare redemande sa vérification sans fin. Ouvre la page avec « Ouvrir dans mon navigateur » et télécharge le fichier là-bas ; active « Surveiller Téléchargements » pour que Cyber Pinball le retrouve.':
+    'Cloudflare keeps asking for its check. Open the page with “Open in my browser” and download the file there; turn on “Watch Downloads” so Cyber Pinball finds it.',
+
   // packages/core/src/acquisition.ts
   'tous les jeux': 'all games',
   électroniques: 'solid state',

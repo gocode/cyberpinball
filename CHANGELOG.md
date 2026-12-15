@@ -15,6 +15,21 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.114 · 2026-12-15
+
+- Un fichier vidéo de PuP-Pack endommagé n'affiche plus aucun message à la fin de la partie : le lecteur le saute seul, la table se joue comme d'habitude et la trace reste dans le journal de la borne.
+- "Récupérer" ne reste plus bloqué sur la vérification de Cloudflare ("Un instant…", case "Vérifie que tu es humain") de VPForums et de VPUniverse : le navigateur intégré se présente désormais tel qu'il est, et la case passe après ton clic, souvent toute seule.
+- Si la vérification revient quand même sans fin (3 fois, ou plus de 30 secondes), le bandeau le dit et te propose "Ouvrir dans mon navigateur" : télécharge le fichier là-bas, et "Surveiller Téléchargements" le retrouve. Le constat est noté au journal pour les rapports.
+- La ligue arrive dans l'Arène : une saison d'essai de 4 semaines, avec 3 tables par semaine et la même version pour tous. L'onglet reste grisé jusqu'à l'ouverture de la première saison.
+- Chaque semaine : 1 point par joueur battu plus 1 point pour avoir joué, et tes 2 meilleures tables comptent.
+- Une table de la semaine qui te manque s'installe depuis sa fiche, et les inscrits votent pour l'une des tables suivantes.
+- Les versions d'essai 0.2.7-essai.109 à 112 étaient parties sans le VPX corrigé de Cyber Pinball : les parties tournaient avec le VPX officiel, et des défauts déjà corrigés revenaient (erreurs de script sur certaines tables, vidéos des PuP-Packs saccadées). Il est de retour, reposé tout seul au démarrage, et une version ne peut plus partir sans lui.
+- Sur les tables qui recopient une vidéo de leur PuP-Pack sur le plateau ou le fronton (Back to the Future), cette vidéo ne bouge plus par à-coups et ne se dédouble plus : la copie n'était redessinée qu'au rythme du script de la table (25 fois par seconde) alors que le jeu tourne à 120 images par seconde. Elle est maintenant redessinée à chaque image, en reprenant l'image que montre le fronton : les vidéos du fronton ne saccadent plus par moments derrière le cadre.
+- Score en direct de près de 480 ROM de plus : les tables Bally, Stern et Gottlieb anciennes (mémoire de 4 bits) et les Data East récentes (Star Wars, Lethal Weapon 3…), dont le score était refusé, sont maintenant relevées à chaque partie que tu joues seul.
+- Roue des tables : la table centrée montre ses scores, un instant après l'arrêt de la roue. Une fenêtre en tuiles au-dessus de la roue (par défaut) donne ton record avec ta place dans le monde, le record de la borne (tous les profils, avec son joueur) et le record du monde (avec son nom et son drapeau), puis ta place dans le monde, ton pays et chez tes amis, et le joueur à battre avec l'écart. Au bureau, les tuiles s'empilent dans le cadre du plateau.
+- Réglage Menu système › Tables › Roue › "Scores de la table" : Fenêtre (défaut), Complet (les trois records, puis le score à battre pour gagner une place dans le monde, dans ton pays et sur la borne, avec ce qu'il te manque), Bande (une seule ligne compacte au-dessus de la roue) ou Masqués.
+- Rien n'apparaît pendant un défilement rapide, au chargement d'une table ni sur un écran de chargement ; les scores ne prennent aucun bouton des flippers. Une table jamais jouée affiche "Pas encore joué" et ce qu'il faut pour entrer au classement ; hors ligne, le record du monde reste visible, grisé, avec "Hors ligne".
+
 ### 0.2.7-essai.113 · 2026-12-14
 
 - Importer beaucoup de tables ne s'arrête plus sur chaque question (jeu VPS, option d'un PuP-Pack, version d'une table déjà installée) : au-delà de 3 questions, "Installer" prend le choix proposé, et "Tables à confirmer" (dans "Ajouter une table") les reprend ensuite, une par une ou toutes à la fois, sans rien réimporter.

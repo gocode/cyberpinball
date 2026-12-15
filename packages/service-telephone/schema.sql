@@ -435,3 +435,12 @@ CREATE TABLE IF NOT EXISTS cat_journal (
   motif TEXT,
   signature TEXT
 );
+
+-- La ligue (ligue.mjs) : saisons et leur réservoir de tables, inscrits, semaines tirées, votes,
+-- meilleurs scores (`held` = 1 : mis de côté, invraisemblable), résultats clos et signés.
+CREATE TABLE IF NOT EXISTS ligue_saisons (id TEXT PRIMARY KEY, debut INTEGER NOT NULL, semaines INTEGER NOT NULL, reservoir TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS ligue_joueurs (saison TEXT NOT NULL, pk TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, country TEXT, at INTEGER NOT NULL, PRIMARY KEY (saison, pk));
+CREATE TABLE IF NOT EXISTS ligue_semaines (saison TEXT NOT NULL, n INTEGER NOT NULL, tables TEXT NOT NULL, vote TEXT NOT NULL, PRIMARY KEY (saison, n));
+CREATE TABLE IF NOT EXISTS ligue_votes (saison TEXT NOT NULL, n INTEGER NOT NULL, pk TEXT NOT NULL, board TEXT NOT NULL, PRIMARY KEY (saison, n, pk));
+CREATE TABLE IF NOT EXISTS ligue_scores (saison TEXT NOT NULL, n INTEGER NOT NULL, pk TEXT NOT NULL, board TEXT NOT NULL, held INTEGER NOT NULL DEFAULT 0, score INTEGER NOT NULL, at TEXT NOT NULL, recu INTEGER NOT NULL, PRIMARY KEY (saison, n, pk, board, held));
+CREATE TABLE IF NOT EXISTS ligue_resultats (saison TEXT NOT NULL, n INTEGER NOT NULL, body TEXT NOT NULL, sig TEXT NOT NULL, PRIMARY KEY (saison, n));

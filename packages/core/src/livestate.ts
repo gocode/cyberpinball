@@ -59,6 +59,7 @@
 
 import { romBallsEntry, type RomMemory } from './ballcount';
 import { isScore } from './score';
+import { nvNibble, type NvBytes } from './nvdigits';
 
 /** Ce que le relevé écrit, une ligne « clé=valeur;… ». */
 export interface LiveGameState {
@@ -144,6 +145,12 @@ export interface NvField {
   bool?: { invert: boolean };
   /** Hors de la NVRAM : lue par l'inspector de VPX, sous ce nom (`at` n'a alors pas de sens). */
   state?: InspectorState;
+  /**
+   * Par l'inspector, octet par octet (demi-octets, octets dispersés) : chaque octet brut est une
+   * valeur à part, dans l'ordre de `spec.addresses`, et nvBytesValue rebâtit la valeur. Le masque y
+   * est déjà appliqué (`mask` reste vide).
+   */
+  bytes?: { states: InspectorState[]; spec: NvBytes };
 }
 
 /** Ce que le relevé lit dans la NVRAM d'une ROM. */
@@ -172,6 +179,7 @@ interface Descriptor {
   nibble?: unknown;
   mask?: unknown;
   invert?: unknown;
+  offsets?: unknown;
 }
 
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && /^(0x[0-9a-f]+|\d+)$/i.test(v) ? Number(v) : undefined);
@@ -187,7 +195,14 @@ export function romLivePlan(memory: RomMemory, opts: { inspector?: boolean; /** 
   if (!state || typeof state !== 'object') return { ok: false, reason: 'carte sans état de jeu (game_state)' }; // i18n-ignore : journal
   const nvram = (memory.platform.memory_layout ?? []).filter((r) => r.type === 'nvram');
   const region = nvram.length === 1 && (nvram[0]!.nibble ?? 'both') === 'both' ? { base: num(nvram[0]!.address), size: num(nvram[0]!.size) } : undefined;
-  if (region?.base === undefined || region.size === undefined) return { ok: false, reason: 'carte sans NVRAM lisible' }; // i18n-ignore : journal
+  // Tout par l'inspector (`all`) : VPX lit la mémoire du processeur, la NVRAM n'a pas à être d'un seul tenant.
+  if (!opts.all && (region?.base === undefined || region.size === undefined)) return { ok: false, reason: 'carte sans NVRAM lisible' }; // i18n-ignore : journal
+  /** Le demi-octet que la carte donne à cette adresse (celui de sa région, comme libpinmame). */
+  const regionNibble = (address: number): unknown => (memory.platform.memory_layout ?? []).find((r) => {
+    const from = num(r.address);
+    const size = num(r.size);
+    return from !== undefined && size !== undefined && address >= from && address < from + size;
+  })?.nibble;
   const little = memory.platform.endian === 'little';
   let size = 0;
   const states: InspectorState[] = [];
@@ -195,23 +210,43 @@ export function romLivePlan(memory: RomMemory, opts: { inspector?: boolean; /** 
   const field = (d: unknown, kind: 'number' | 'bool', name?: string): NvField | undefined => {
     if (!d || typeof d !== 'object') return undefined;
     const e = d as Descriptor;
-    const start = num(e.start);
-    const length = num(e.length) ?? 1;
-    if (start === undefined || length < 1 || length > 8 || (e.nibble ?? 'both') !== 'both') return undefined;
-    const mask = num(e.mask);
     const encoding = e.encoding;
     if (kind === 'bool' ? encoding !== 'bool' : encoding !== 'int' && encoding !== 'bcd') return undefined;
+    const mask = num(e.mask);
+    const bcd = encoding === 'bcd';
+    const endian = (e.endian ?? (little ? 'little' : 'big')) === 'little';
+    const bool = kind === 'bool' ? { bool: { invert: e.invert === true } } : {};
+    const offsets = Array.isArray(e.offsets) ? e.offsets.map(num) : undefined;
+    if (offsets && (!offsets.length || offsets.some((o) => o === undefined))) return undefined;
+    // Octets dispersés ou demi-octets : octet par octet, par l'inspector seulement (relevé d'une partie seul).
+    const first = offsets ? offsets[0] : num(e.start);
+    if (first === undefined) return undefined;
+    const nibble = nvNibble(e.nibble ?? (opts.all ? regionNibble(first) : undefined));
+    if (!nibble) return undefined;
+    if (offsets || nibble !== 'both') {
+      if (!opts.all || !opts.inspector || !name) return undefined;
+      // Comme libpinmame : un seul « offsets » et une longueur, ce sont des octets qui se suivent.
+      const count = offsets && offsets.length > 1 ? offsets.length : num(e.length) ?? 1;
+      if (count < 1 || count > 16) return undefined;
+      const addresses = offsets && offsets.length > 1 ? (offsets as number[]) : Array.from({ length: count }, (_, i) => first + i);
+      const byteStates = addresses.map((address, i): InspectorState => ({ name: `cyberpinball_${name}_${i + 1}`, start: address, length: 1, bcd: false, little: false }));
+      states.push(...byteStates);
+      return { at: -1, length: count, bcd, little: endian, ...bool, bytes: { states: byteStates, spec: { addresses, bcd, little: endian, nibble, ...(mask !== undefined ? { mask } : {}) } } };
+    }
+    const start = first;
+    const length = num(e.length) ?? 1;
+    if (length < 1 || length > 8) return undefined;
     // Un masque s'applique octet par octet : sur une valeur de plusieurs octets, la carte le dit autrement.
     if (mask !== undefined && length > 1) return undefined;
     const value = {
       length,
-      bcd: encoding === 'bcd',
-      little: (e.endian ?? (little ? 'little' : 'big')) === 'little',
+      bcd,
+      little: endian,
       ...(mask !== undefined ? { mask } : {}),
-      ...(kind === 'bool' ? { bool: { invert: e.invert === true } } : {}),
+      ...bool,
     };
-    const at = start - region.base!;
-    if (!opts.all && at >= 0 && at + length <= region.size!) {
+    const at = start - (region?.base ?? NaN);
+    if (!opts.all && region && at >= 0 && at + length <= region.size!) {
       size = Math.max(size, at + length);
       return { at, ...value };
     }

@@ -14,9 +14,7 @@ import {
   repairMojibake,
   romStartFailure,
   romStartText,
-  damagedPupMedia,
   damagedPupMediaJournal,
-  damagedPupMediaText,
   otherVpxEndLine,
   otherVpxFor,
   otherVpxLabel,
@@ -423,6 +421,7 @@ import {
   type SpikeFacts,
   usageVpxVersion,
   spikeGated, spikeMap,
+  createLeagueClient,
 } from '@cyberpinball/core';
 import { bringToFront, foregroundWindow, keysDown, listWindows, moveWindow, probeDisplayLinks, processIdsByName, runningProcessNames, setWindowBounds, stripWindowFrame, visibleWindowsOf, type WindowInfo } from '@cyberpinball/win-displays';
 import { applyFuturePinballScreens, describeFuturePinballScreenChanges } from './futurepinball-screens';
@@ -532,6 +531,8 @@ import { createMenuSettings } from './menu-settings';
 import { createFullDmdBackdrop, type FullDmdBackdropView } from './fond-fulldmd';
 import { startBackdropGame } from './fond-fulldmd-partie';
 import { createWheelSettings } from './wheel-settings';
+import { createWheelScores } from './wheel-scores';
+import { cabinetLadder } from './wheel-scores-cabinet';
 import { WheelRepeat } from './wheel-repeat';
 import { addTableCard, addTableFooter, addTableNeighbor, backToWheel, wheelSlots } from './empty-wheel';
 import { tablesAhead } from './wheel-ahead';
@@ -567,6 +568,7 @@ import { createPhoneCommunity } from './phone-community';
 import { createCommunityMenu } from './community-menu';
 import { createCommunityHub, type CommunityRoomPeek, type CommunityThread } from './community-hub';
 import { createArenaMenu } from './arena-menu';
+import { createLeagueMenu } from './ligue-menu';
 import { createInstantMenu } from './instant-menu';
 import { createRoomsMenu } from './rooms-menu';
 import { createRankingsMenu, type RemoteAllTables } from './rankings-menu';
@@ -1008,8 +1010,6 @@ let roleRects: RoleRect[] = [];
 /** Les pages du menu, écran par écran (pixels physiques) : rendues aussi pour le casque (casque-vues.ts). */
 let headsetPages: HeadsetPage[] = [];
 /** Rôles que VPX occupe pendant la partie (sa fenêtre passe devant la nôtre) : figés, quel que soit le réglage. */
-/** Fichiers média de PuP-Pack déjà signalés comme endommagés depuis le lancement (table|fichier) : l'écran ne revient pas à chaque partie. */
-const damagedPupMediaTold = new Set<string>();
 let occupied = new Set<RoleId>();
 /** Écrans que VPX a occupés depuis le début de la partie en cours : la bande ne s'y pose plus. */
 let occupiedThisGame = new Set<RoleId>();
@@ -4673,6 +4673,18 @@ const dailyTables = player.service('daily-tables', () => createDailyTables({
   log: (line) => console.log(line),
 }), { dispose: (s) => s.stop() });
 dailyTables.start();
+// Scores de la table centrée sur la roue (wheel-scores.ts, app/renderer/scores-roue.js) : ton record, celui de la borne, celui du monde.
+const wheelScores = player.service('wheel-scores', () => createWheelScores({
+  mode: () => mediaSettings.wheelScores,
+  net: socialNet,
+  online: () => !socialClosed() && socialNetMode(process.env) !== 'off' && socialNet.state().enabled && socialNet.status().running && socialNet.status().internet,
+  rankings: tableRankings,
+  daily: dailyTables,
+  myBest: (table) => myTableBest(table),
+  // registre-donnees : ignoré — le record de la borne lit le classement de tous les profils, donc le dossier de la borne
+  cabinet: (table) => cabinetLadder(loc.dataDir, table.id, player.dir(), { score: myTableBest(table), name: socialNet.state().name }),
+  changed: () => broadcast(),
+}));
 // Place prise (place-taken.ts, 21/11/2026) : un joueur passe devant moi sur une version que j'ai jouée ;
 // la notification, sa ligne d'Activité, et l'action du moment de l'Arène. Rien en jeu local ni en invité.
 const placeTaken: PlaceTakenService = player.service('place-taken', () => createPlaceTaken({
@@ -5454,7 +5466,26 @@ const scoresMenu = createScoresMenu({
   openSharing: (back) => library.runSystemItem('sharing', back),
   navKeys: () => KEYS,
 });
+// La ligue (14/12/2026) : l'état du service et les scores à lui envoyer, par profil (ligue.ts) ; son
+// onglet de l'Arène (ligue-menu.ts). Rien ne part d'un profil hors ligne, ni d'un réseau simulé.
+const leagueClient = player.service('league', () => createLeagueClient({ dataDir: player.dir(), key: () => socialNet.state().key, log: (line) => console.log(line) }));
+const leagueOnline = () => socialMode === 'public' && playerOnline();
+const leagueSync = () => {
+  if (leagueOnline()) void leagueClient.refresh(true).then(() => leagueClient.flush());
+};
+setTimeout(leagueSync, 30_000).unref();
+setInterval(leagueSync, 15 * 60_000).unref();
+const leagueMenu = createLeagueMenu({
+  client: leagueClient,
+  net: socialNet,
+  rankings: tableRankings,
+  table: shelfTableOf,
+  play: (table) => playFromNotice(table),
+  install: (table) => library.catalog.openGame(table.vpsId),
+  online: leagueOnline,
+});
 const arenaMenu = createArenaMenu({
+  league: leagueMenu,
   library,
   net: socialNet,
   levels: levelTracker,
@@ -8885,20 +8916,14 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   if (vision3dSource) noteVision3dGame(vision3dLog, vision3dLogFrom);
   // ROM que PinMAME n'a pas pu démarrer pendant cette partie (romstart.ts) : dite au retour.
   let romNotStarted: Message | undefined;
-  // Fichier média de PuP-Pack abandonné comme endommagé par le plugin (série 27 de VPX, pupdamaged.ts) : dit une fois par fichier.
-  let pupDamaged: Message | undefined;
   if (cadenceLogFrom !== undefined) {
     const gameLines = noteGameCadence({ logsDir: path.join(loc.dataDir, 'logs'), tableFile: played.file, tableId: table.id, vpxLog, from: cadenceLogFrom, vr: playedVr, others: openDuringGame, defender: { title: table.title, programs: () => defenderExclusion.programs() }, quality: qualityPrepared && !playedVr && !vrGame && !anaglyphGame ? playedQualityMode : undefined });
     if (musicGame) musicAfterGame(musicGame, gameLines);
     const romFailure = romStartFailure(gameLines);
     if (romFailure) romNotStarted = { ...romStartText(romFailure), table: table.file };
     const damagedLine = damagedPupMediaJournal(table.id, gameLines);
-    if (damagedLine) {
-      console.log(damagedLine);
-      const fresh = damagedPupMedia(gameLines).filter((file) => !damagedPupMediaTold.has(table.id + '|' + file));
-      for (const file of fresh) damagedPupMediaTold.add(table.id + '|' + file);
-      if (fresh.length) pupDamaged = { ...damagedPupMediaText(fresh), table: table.file };
-    }
+    // Fichier média de PuP-Pack abandonné comme endommagé par le plugin (série 27 de VPX) : le plugin le saute seul, le joueur n'a rien à faire ; aucun message, la seule trace est au journal.
+    if (damagedLine) console.log(damagedLine);
     // Pré-réglages (mode Auto) : le temps de rendu de la carte graphique, seulement d'une partie sur les écrans sans lunettes 3D.
     if (qualityPrepared && !playedVr && !vrGame && !anaglyphGame) {
       // Le mode Auto apprend pour cette table seule (qualite-vpx-table.ts) ; le mode de la borne suit la plupart des tables.
@@ -9044,7 +9069,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
       // Sans relevé des scores, le niveau n'attend rien de plus.
       if (!scoresBefore) levelAfterGame();
     }
-    const unseen = romNotStarted ?? pupDamaged ?? (simulated === undefined ? joystickMessage(install.version) : undefined);
+    const unseen = romNotStarted ?? (simulated === undefined ? joystickMessage(install.version) : undefined);
     state = unseen ? { ...state, phase: 'message', message: unseen } : { ...state, phase: 'menu' };
     // Partie enregistrée : son écran (aperçu, utiliser pour la roue, garder, jeter) avant la roue.
     if (recorded && !unseen) showRecording({ ...recorded, table: tables.find((t) => t.id === table.id) ?? recorded.table });
@@ -9105,6 +9130,7 @@ async function publishScores(table: TableEntry, kept: readonly PlayedScore[], mu
   if (!game) return;
   for (const p of solo) {
     const sent = socialNet.publishScore({ ...game, score: p.score, at: p.at, how: p.how });
+    if (sent) leagueClient.record(sent);
     if (sent) console.log(`Classements (${table.id}) : ${p.score} publié (${game.balls ? `${game.balls} billes` : 'billes inconnues'}).`); // i18n-ignore : journal
   }
 }
@@ -9129,6 +9155,7 @@ function publishLocalScore(profile: string, score: PendingScore['score']): Profi
   const said = (outcome: string) => console.log(`Classements (${score.table.title}) : ${score.score}, partie à plusieurs, ${profile === player.profile().id ? 'profil en cours' : 'autre profil'} : ${outcome}.`); // i18n-ignore : journal
   if (profile === player.profile().id) {
     const sent = socialNet.publishScore(score);
+    if (sent) leagueClient.record(sent);
     said(sent ? 'publié' : 'non publié'); // i18n-ignore : journal
     return sent ? 'sent' : 'never';
   }
@@ -10305,6 +10332,10 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
     ...(role === 'playfield' ? menuCorner() : {}),
     // Badge reçu, niveau qui monte : le moment, au retour sur l'écran des tables (level-tracker.ts, niveau.js).
     ...(role === 'playfield' ? { levelMoment: levelMomentView(), gameReturn: gameReturnView() } : {}),
+    // Scores de la table centrée sur la roue : rien pendant le chargement, sur un médaillon, une carte de retour ou le mode attente.
+    ...(role === 'playfield'
+      ? { wheelScores: wheelScores.view({ table, phase: loading ? 'loading' : state.phase, covered: choosing || !!shown || onMedallion() || levelMomentShowing() || gameReturn.showing() }) }
+      : {}),
     library: state.phase === 'library' && !protectedLibrary() ? library.view() : undefined,
     // Mode attente : la table montrée, son logo, et l'invite du playfield.
     // Ses crédits en une ligne discrète, au-dessus de l'invite (réglage « Crédits de la table » du mode attente).

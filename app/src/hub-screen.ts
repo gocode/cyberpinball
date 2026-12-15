@@ -74,6 +74,8 @@ export interface HubCardSpec {
   detail?: string;
   icon?: IconName;
   avatar?: AvatarView;
+  /** L’insigne d’une division de la ligue (insignes.js), à la place de l’icône. */
+  insigne?: 'argent' | 'or' | 'platine' | 'diamant';
   /** Places d'une partie : les joueurs assis, puis des places libres (null). */
   seats?: (AvatarView | null)[];
   /** Valeur à droite (XP, score, place) ; en ambre pour un écart à combler (vert : ce qui se gagne). Un retour à la ligne la coupe en deux lignes. */
@@ -235,6 +237,7 @@ export interface HubCardView {
   detail?: string;
   icon?: IconName;
   avatar?: AvatarView;
+  insigne?: HubCardSpec['insigne'];
   seats?: (AvatarView | null)[];
   aside?: string;
   asideTone?: 'warning';

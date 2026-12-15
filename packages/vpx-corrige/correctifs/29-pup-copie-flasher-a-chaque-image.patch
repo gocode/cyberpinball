@@ -1,0 +1,35 @@
+diff --git a/plugins/pup/PUPScreen.cpp b/plugins/pup/PUPScreen.cpp
+index d57f0ba..46e8021 100644
+--- a/plugins/pup/PUPScreen.cpp
++++ b/plugins/pup/PUPScreen.cpp
+@@ -171,6 +171,10 @@ int PUPScreen::ResolveVolume(float volume, const PUPPlaylist* pPlaylist) const
+ 
+ float PUPScreen::EffectiveVolume(int volume) const
+ {
++   // Added by Cyber Pinball, 2026-12-14 (patched Cyber Pinball 29): an Off screen only plays when a flasher of the table copies it, as an image:
++   // its sound stays silent (it doubled the one of the screen showing the same pack, 40 % was needed to bear it on Back to the Future)
++   if (m_mode == Mode::Off)
++      return 0.f;
+    const int scaled = std::clamp(static_cast<int>(std::lround(volume * m_volumeMultiplier / 100.0)), 1, 100);
+    return m_mainVolume * static_cast<float>(scaled);
+ }
+diff --git a/src/parts/flasher.cpp b/src/parts/flasher.cpp
+index 7d9eeab..970a73d 100644
+--- a/src/parts/flasher.cpp
++++ b/src/parts/flasher.cpp
+@@ -1247,11 +1247,10 @@ void Flasher::Render(const unsigned int renderMask)
+             "Failed to create window capture render target");
+          m_pluginCapPending = true;
+       }
+-      if (m_pluginCapPending)
+-      {
+-         m_pluginCapPending = false;
+-         m_renderer->RenderPluginCapture(m_pluginCapRT, m_pluginCapTitle.c_str());
+-      }
++      // Modified by Cyber Pinball, 2026-12-14 (patched Cyber Pinball 29): drawn at every frame, not only at each VideoCapUpdate call: the timer of a table
++      // calling it ticks at its own pace (40 ms for Back to the Future, 25 Hz on a 120 Hz playfield), the copy of a moving video stuttered and doubled.
++      m_pluginCapPending = false;
++      m_renderer->RenderPluginCapture(m_pluginCapRT, m_pluginCapTitle.c_str());
+       m_renderer->m_renderDevice->AddRenderTargetDependency(m_pluginCapRT);
+    }
+    const bool isVideoCap = m_isVideoCap || (m_isPluginCap && m_pluginCapRT != nullptr);

@@ -642,6 +642,26 @@
   font-size: calc(22 * var(--u));
 }
 
+/* Les insignes des divisions de la ligue (insignes.js) : les dessins tels quels, à leur taille. */
+.hub-card-insigne {
+  width: calc(72 * var(--u));
+  height: calc(72 * var(--u));
+  flex: none;
+  object-fit: contain;
+}
+
+.hub-card.hub-layout-chips .hub-card-insigne {
+  width: calc(88 * var(--u));
+  height: calc(88 * var(--u));
+}
+
+/* Le nom contre son insigne, pas à l'autre bout de la puce. */
+.hub-card.hub-layout-chips .hub-card-insigne ~ * {
+  flex: 0 1 auto;
+  text-align: left;
+  margin-right: auto;
+}
+
 /* Les places d'une partie : les joueurs assis, les places libres en pointillés. */
 .hub-seats {
   display: flex;

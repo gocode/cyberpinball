@@ -53,6 +53,7 @@ import {
 } from '@cyberpinball/core';
 import type { Built } from './library';
 import type { LevelTracker } from './level-tracker';
+import type { LeagueMenu } from './ligue-menu';
 import type { ScoresMenu } from './scores-menu';
 import type { RankingsMenu } from './rankings-menu';
 import type { SocialNet } from './social-net';
@@ -77,6 +78,8 @@ export interface ArenaMenuHost {
   rankings: Pick<RankingsMenu, 'standing' | 'open'> & Partial<Pick<RankingsMenu, 'playersTop' | 'openPlayers'>>;
   /** L'onglet « Scores » (scores-menu.ts) ; absent, pas d'onglet. */
   scores?: Pick<ScoresMenu, 'sections'>;
+  /** L'onglet « Ligue » (ligue-menu.ts) ; grisé tant qu'aucune saison n'est ouverte. */
+  league?: LeagueMenu;
   /** Les tables du jour (daily-tables-menu.ts) : ce que dit leur porte, et les ouvrir ; absentes, l'onglet « Du jour » reste grisé. */
   daily?: { detail(): string; open(back: () => void, from?: string): void };
   /** Mon niveau, Mes badges, le barème (level-menu.ts) ; l'historique des parties. */
@@ -327,7 +330,7 @@ export function createArenaMenu(host: ArenaMenuHost): ArenaMenu {
       // (challenges-menu.ts) l'ouvrent ; sans eux, grisé.
       { id: 'challenges', label: t('Défis'), icon: 'crossed-flippers', ...(host.challenges ? (host.challenges.attention() ? { attention: true } : {}) : { disabled: t('Bientôt') }) },
       { id: 'daily', label: t('Du jour'), icon: 'sparkle', ...(host.daily ? {} : { disabled: t('Bientôt') }) },
-      { id: 'league', label: t('Ligue'), icon: 'list', disabled: t('Bientôt') },
+      host.league?.tab() ?? { id: 'league', label: t('Ligue'), icon: 'list', disabled: t('Bientôt') },
       { id: 'progress', label: t('Progression'), icon: 'medal' },
     ];
   };
@@ -664,6 +667,8 @@ export function createArenaMenu(host: ArenaMenuHost): ArenaMenu {
       }
       case 'scores':
         return { ...spec, list: true, singleColumn: true, ...scoresTab(reopen) };
+      case 'league':
+        return host.league ? { ...spec, list: true, readableCards: true, ...host.league.sections(reopen) } : spec;
       case 'progress':
         return { ...spec, list: true, sections: progressSections(reopen) };
       // Les défis (challenges-menu.ts) : à jouer, envoyés, résultats récents.

@@ -181,7 +181,9 @@
     const node = el('div', `hub-card hub-layout-${layout}${c.tone ? ` hub-tone-${c.tone}` : ''}${c.quiet ? ' hub-quiet' : ''}${selected ? ' selected' : ''}`);
     if (c.action !== undefined) act(node, c.action);
     // L'image à gauche : la pastille d'un joueur (et son anneau de présence), sinon une icône dans son rond.
-    if (c.medal && typeof rowMedal === 'function') {
+    const insigne = c.insigne && window.CyberInsignes?.node(c.insigne, 'hub-card-insigne');
+    if (insigne) node.append(insigne);
+    else if (c.medal && typeof rowMedal === 'function') {
       const art = el('span', 'hub-card-ic hub-card-medal');
       art.append(rowMedal(c.medal));
       node.append(art);

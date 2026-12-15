@@ -14,12 +14,15 @@ import {
   TABLE_ORDER_LABELS,
   TABLE_ORDERS,
   WHEEL_MOTION_LABELS,
+  WHEEL_SCORES,
+  WHEEL_SCORES_LABELS,
   WHEEL_START_LABELS,
   t,
   type MenuLayout,
   type MenuMediaSettings,
   type StartTable,
   type TableOrder,
+  type WheelScores,
 } from '@cyberpinball/core';
 import type { Action, Built, ProvidedSystemItem } from './library';
 import { createWheelMedallionsMenu, medallionsSummary, type WheelMedallionsHost } from './wheel-medallions-menu';
@@ -90,6 +93,21 @@ const LAYOUT_DETAILS: Record<MenuLayout, string> = {
   },
 };
 
+const SCORES_DETAILS: Record<WheelScores, string> = {
+  get window() {
+    return t('Trois tuiles au-dessus de la roue : ton record, celui de la borne et celui du monde, avec ta place et le joueur à battre');
+  },
+  get full() {
+    return t('Les trois records, puis le score à battre pour gagner une place dans le monde, dans ton pays et sur la borne');
+  },
+  get band() {
+    return t('Une seule ligne compacte au-dessus de la roue : ton record, celui de la borne, celui du monde');
+  },
+  get off() {
+    return t('Aucun score sur la roue');
+  },
+};
+
 /** Libellé d'une présentation en tête de ligne : « roue Médaillons » devient « Roue Médaillons ». */
 const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
 
@@ -97,7 +115,7 @@ const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase() + text.
  * Lignes de l'écran, dans l'ordre : un sous-écran revient sur sa ligne par son rang, tiré
  * d'ici (une ligne ajoutée ne décale pas les retours).
  */
-export const WHEEL_SETTINGS_ROWS = ['menuLayout', 'tableOrder', 'startTable', 'wheelStart', 'wheelMotion', 'tableColor', 'medallions'] as const;
+export const WHEEL_SETTINGS_ROWS = ['menuLayout', 'tableOrder', 'startTable', 'wheelStart', 'wheelMotion', 'wheelScores', 'tableColor', 'medallions'] as const;
 type Row = (typeof WHEEL_SETTINGS_ROWS)[number];
 const row = (key: Row) => WHEEL_SETTINGS_ROWS.indexOf(key);
 
@@ -151,6 +169,13 @@ export function createWheelSettings(host: WheelSettingsHost): ProvidedSystemItem
             : t('Chaque logo animé de la roue joue son animation, même loin du centre (Valider : seulement la table choisie)'),
         icon: 'sparkle',
         run: () => set({ wheelMotion: v.wheelMotion === 'selected' ? 'all' : 'selected' }),
+      },
+      // Les scores de la table centrée : fenêtre, complet, bande ou masqués (wheel-scores.ts).
+      wheelScores: {
+        label: t('Scores de la table : {scores}', { scores: WHEEL_SCORES_LABELS[v.wheelScores] }),
+        detail: t('{detail} (Valider : choisir)', { detail: SCORES_DETAILS[v.wheelScores] }),
+        icon: 'trophy',
+        run: () => openScores(),
       },
       tableColor: {
         label: v.tableColor ? t('Couleur de chaque table dans le front-end : affichée') : t('Couleur de chaque table dans le front-end : coupée'),
@@ -210,6 +235,32 @@ export function createWheelSettings(host: WheelSettingsHost): ProvidedSystemItem
     );
   }
 
+  function openScores(): void {
+    const back = row('wheelScores');
+    host.library.openCustom(
+      () => ({
+        heading: t('Scores de la table'),
+        icon: 'trophy',
+        lead: t('Ce que la roue montre des scores de la table choisie, un instant après que la roue s’arrête. Rien n’apparaît pendant un défilement rapide ni au chargement.'),
+        sections: [],
+        actions: [
+          ...WHEEL_SCORES.map((mode) => ({
+            label: capitalized(WHEEL_SCORES_LABELS[mode]),
+            detail: mode === s().wheelScores ? t('{detail} · choix actuel', { detail: SCORES_DETAILS[mode] }) : SCORES_DETAILS[mode],
+            tone: mode === s().wheelScores ? ('ok' as const) : undefined,
+            run: () => {
+              set({ wheelScores: mode });
+              open(back);
+            },
+          })),
+          { label: t('Retour'), run: () => open(back) },
+        ],
+        back: () => open(back),
+      }),
+      Math.max(0, WHEEL_SCORES.indexOf(s().wheelScores)),
+    );
+  }
+
   function openTableOrder(): void {
     const back = row('tableOrder');
     host.library.openCustom(
@@ -239,10 +290,11 @@ export function createWheelSettings(host: WheelSettingsHost): ProvidedSystemItem
   return {
     get detail() {
       const v = s();
-      return t('{layout} · ordre : {order} · logos animés : {motion}', {
+      return t('{layout} · ordre : {order} · logos animés : {motion} · scores : {scores}', {
         layout: capitalized(MENU_LAYOUT_LABELS[v.menuLayout]),
         order: TABLE_ORDER_LABELS[v.tableOrder],
         motion: WHEEL_MOTION_LABELS[v.wheelMotion],
+        scores: WHEEL_SCORES_LABELS[v.wheelScores],
       });
     },
     run: () => open(),

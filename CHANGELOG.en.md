@@ -13,6 +13,21 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.114 · 2026-12-15
+
+- A damaged PuP-Pack video file no longer shows any message when the game ends: the player skips it on its own, the table plays as usual and the trace stays in the cabinet log.
+- "Get" no longer gets stuck on the Cloudflare check ("Just a moment…", "Verify you are human" box) on VPForums and VPUniverse: the built-in browser now shows itself as it is, and the box passes after your click, often on its own.
+- If the check still keeps coming back (3 times, or over 30 seconds), the bar says so and offers "Open in my browser": download the file there, and "Watch Downloads" finds it. The finding is written to the log for reports.
+- The league comes to the Arena: a 4-week trial season, with 3 tables a week and the same version for everyone. The tab stays greyed out until the first season opens.
+- Each week: 1 point per player beaten plus 1 point for playing, and your best 2 tables count.
+- A weekly table you do not have installs from its page, and members vote for one of the next tables.
+- Test versions 0.2.7-essai.109 to 112 shipped without Cyber Pinball's patched VPX: games ran on the official VPX, and bugs that had already been fixed came back (script errors on some tables, stuttering PuP-Pack videos). It is back, put in place by itself at startup, and a version can no longer ship without it.
+- On tables that copy a video of their PuP-Pack onto the playfield or the backbox (Back to the Future), that video no longer jerks or shows double: the copy was only redrawn at the pace of the table script (25 times per second) while the game runs at 120 frames per second. It is now redrawn at every frame, from the image the backbox shows: the backbox videos no longer stutter at times behind the frame.
+- Live scores for nearly 480 more ROMs: older Bally, Stern and Gottlieb tables (4-bit memory) and later Data East games (Star Wars, Lethal Weapon 3…), whose scores were rejected, are now recorded for every game you play solo.
+- Table wheel: the centred table shows its scores a moment after the wheel stops. A window of tiles above the wheel (the default) gives your record with your worldwide rank, the cabinet record (every profile, with its player) and the world record (with the name and flag), then your rank worldwide, in your country and among your friends, and the player to beat with the gap. On the desktop, the tiles stack inside the playfield frame.
+- Setting System menu › Tables › Wheel › "Table scores": Window (default), Full (the three records, then the score to beat to gain a place worldwide, in your country and on the cabinet, with what you are missing), Strip (one compact line above the wheel) or Hidden.
+- Nothing appears during a fast scroll, while a table loads or on a loading screen; the scores take no flipper button. A table you never played shows "Not played yet" and what it takes to enter the ranking; offline, the world record stays visible, greyed, with "Offline".
+
 ### 0.2.7-essai.113 · 2026-12-14
 
 - Importing many tables no longer stops on every question (VPS game, PuP-Pack option, version of an installed table): past 3 questions, "Install" takes the suggested choice, and "Tables to confirm" (in "Add a table") goes through them later, one by one or all at once, importing nothing again.
