@@ -194,6 +194,7 @@ export function creatorCatalogue(core) {
   }
 
   const SELECT = `SELECT i.*, (SELECT COUNT(*) FROM cat_invitations_pc p WHERE p.invitation = i.id) AS pc,
+    (SELECT COUNT(*) FROM cat_depots_pc d WHERE d.compte = i.compte) AS depots,
     c.nom AS compte_nom, c.etat AS compte_etat, c.cree AS compte_cree, r.expire AS rendu_expire, r.utilise AS rendu_utilise
     FROM cat_invitations i LEFT JOIN cat_comptes c ON c.id = i.compte LEFT JOIN cat_rendus r ON r.compte = i.compte`;
 
@@ -755,7 +756,7 @@ export function creatorCatalogue(core) {
         pcMax: r.pc_max,
         cree: r.cree,
         revoquee: r.revoquee ?? null,
-        ...(r.compte ? { compte: { id: r.compte, nom: r.compte_nom, etat: r.compte_etat, cree: r.compte_cree, ...(r.rendu_expire && !r.rendu_utilise ? { rendu: r.rendu_expire } : {}) } } : {}),
+        ...(r.compte ? { compte: { id: r.compte, nom: r.compte_nom, etat: r.compte_etat, cree: r.compte_cree, ...(r.depots === 0 ? { sansDepot: true } : {}), ...(r.rendu_expire && !r.rendu_utilise ? { rendu: r.rendu_expire } : {}) } } : {}),
       })),
       index: index ? { numero: index.numero, at: index.at, document: index.document, signature: index.signature } : null,
     });
