@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { DEFAULTS, HASH, memory } from './spike-memoire';
 
 const APP = path.join(__dirname, '..', '..', '..', '..', 'app', 'dist');
-const B = require(path.join(APP, 'unspike-background.js'));
+const B = require(path.join(APP, 'unspike-machines.js'));
 const P = require(path.join(APP, 'unspike-prepare.js'));
 const R = require(path.join(APP, 'unspike-ready.js'));
 
@@ -57,118 +57,98 @@ function fakeGame(world: { machines: number; most: number }, game: string, signa
 
 function harness() {
   const world = { machines: 0, most: 0 };
-  const timers: { run: () => void; ms: number; off: boolean }[] = [];
   const logs: string[] = [];
-  const games: ReturnType<typeof fakeGame>[] = [];
   const h = {
     world,
     logs,
-    games,
     idle: true,
     clock: 0,
-    add: (game: string, signature?: string) => {
-      const g = fakeGame(world, game, signature);
-      games.push(g);
-      return g;
-    },
-    /** Le délai en attente, ou undefined. */
-    waiting: () => timers.find((t) => !t.off)?.ms,
-    /** Fait passer le délai en attente. */
-    next: () => {
-      const t = timers.find((one) => !one.off);
-      assert.ok(t, 'un passage est prévu');
-      t.off = true;
-      t.run();
-    },
-    bg: undefined as unknown as {
-      kick(ms?: number): void;
+    game: (game: string, signature?: string) => fakeGame(world, game, signature),
+    m: undefined as unknown as {
+      prepare(game: object, o?: { starting?(): void; signal?: AbortSignal }): Promise<string>;
       handOver(game: string | undefined, hooks?: Hooks): Promise<void>;
       running(): string | undefined;
       close(): Promise<void>;
     },
   };
-  h.bg = B.sternBackground({
-    games: () => games,
-    idle: () => h.idle,
-    log: (line: string) => logs.push(line),
-    now: () => h.clock,
-    timer: (run: () => void, ms: number) => {
-      const t = { run, ms, off: false };
-      timers.push(t);
-      return { cancel: () => void (t.off = true) };
-    },
-  });
+  h.m = B.sternMachines({ idle: () => h.idle, log: (line: string) => logs.push(line), now: () => h.clock });
   return h;
 }
 
-test('une seule préparation à la fois, jamais pendant un lancement ni une partie', async () => {
-  const h = harness();
-  const a = h.add('jaws_le');
-  const b = h.add('guardians');
-  h.idle = false;
-  h.bg.kick(0);
-  h.next();
-  assert.equal(a.prepares + b.prepares, 0, 'rien pendant une partie');
-  assert.equal(h.waiting(), B.STERN_BACKGROUND_BUSY_MS, 'nouvel essai plus tard');
-  h.idle = true;
-  h.next();
-  assert.equal(h.bg.running(), 'jaws_le');
-  h.bg.kick(0);
-  assert.equal(h.waiting(), undefined, 'une préparation en cours : aucun autre passage');
-  a.finish();
-  await flush();
-  assert.equal(h.waiting(), B.STERN_BACKGROUND_NEXT_MS);
-  h.next();
-  assert.equal(h.bg.running(), 'guardians');
-  b.finish();
-  await flush();
-  assert.equal(h.world.most, 1, 'jamais deux machines à la fois');
-  assert.ok(h.logs.some((l) => /préparation de fond de jaws_le finie en/.test(l)));
+test('aucun départ de lui-même : le module n’a ni minuterie ni liste de tables à parcourir', () => {
+  const source = fs.readFileSync(path.join(APP, 'unspike-machines.js'), 'utf8');
+  assert.doesNotMatch(source, /setTimeout|setInterval/, 'rien ne part sur la roue');
+  assert.deepEqual(Object.keys(B).sort(), ['sternMachines']);
 });
 
-test('une partie d’un autre jeu arrête la préparation et attend que son jeu de service soit fermé', async () => {
+test('une seule mise en route à la fois, jamais pendant un lancement ni une partie', async () => {
+  const h = harness();
+  const a = h.game('jaws_le');
+  const b = h.game('guardians');
+  h.idle = false;
+  assert.equal(await h.m.prepare(a), 'occupee', 'rien pendant une partie');
+  assert.equal(a.prepares, 0);
+  h.idle = true;
+  let started = 0;
+  const first = h.m.prepare(a, { starting: () => started++ });
+  assert.equal(h.m.running(), 'jaws_le');
+  assert.equal(started, 1, 'l’écran du parcours dit la mise en route');
+  assert.equal(await h.m.prepare(b), 'occupee', 'une autre attend');
+  a.finish();
+  assert.equal(await first, 'faite');
+  assert.equal(h.m.running(), undefined);
+  assert.equal(h.world.most, 1, 'jamais deux machines à la fois');
+  assert.ok(h.logs.some((l) => /préparation de la machine de jaws_le finie en/.test(l)));
+});
+
+test('rien à faire (machine prête, aucune carte) : rien n’est lancé', async () => {
+  const h = harness();
+  const a = h.game('jaws_le');
+  a.value = undefined;
+  assert.equal(await h.m.prepare(a), 'rien');
+  assert.equal(a.prepares, 0);
+  const broken = { game: 'x', signature: () => { throw new Error('illisible'); }, prepare: async () => assert.fail('pas lancé') };
+  assert.equal(await h.m.prepare(broken), 'rien');
+});
+
+test('Annuler sur l’écran d’installation arrête la mise en route, qui n’est pas retenue comme faite', async () => {
+  const h = harness();
+  const a = h.game('jaws_le');
+  const abort = new AbortController();
+  const done = h.m.prepare(a, { signal: abort.signal });
+  abort.abort();
+  assert.equal(await done, 'interrompue');
+  assert.equal(a.stops, 1);
+  assert.equal(a.active, false);
+  assert.ok(h.logs.some((l) => /interrompue après \d+ ms ; la première partie la fera/.test(l)));
+});
+
+test('une partie d’un autre jeu arrête la mise en route et attend que son jeu de service soit fermé', async () => {
   for (const other of ['guardians', undefined]) {
     const h = harness();
-    const a = h.add('jaws_le');
-    h.bg.kick(0);
-    h.next();
+    const a = h.game('jaws_le');
+    const prepared = h.m.prepare(a);
     assert.ok(a.active);
-    h.idle = false;
     let machineAtStart: boolean | undefined;
-    const given = h.bg.handOver(other).then(() => void (machineAtStart = a.active));
+    const given = h.m.handOver(other).then(() => void (machineAtStart = a.active));
     assert.equal(a.stops, 1, 'le jeu de service est arrêté');
     await Promise.resolve();
     assert.equal(machineAtStart, undefined, 'la partie attend la fin de l’arrêt');
     await given;
     assert.equal(machineAtStart, false, 'la partie ne part qu’une fois la machine fermée');
+    assert.equal(await prepared, 'interrompue');
     assert.equal(h.world.most, 1);
-    assert.ok(h.logs.some((l) => /une partie démarre ; préparation de fond de jaws_le arrêtée/.test(l)));
+    assert.ok(h.logs.some((l) => /une partie démarre ; préparation de la machine de jaws_le arrêtée/.test(l)));
   }
 });
 
-test('préparation interrompue : pas retenue comme faite, reprise hors partie', async () => {
+test('partie du même jeu : elle reprend la mise en route en cours, sans deuxième machine', async () => {
   const h = harness();
-  const a = h.add('jaws_le');
-  h.bg.kick(0);
-  h.next();
-  await h.bg.handOver('guardians');
-  await flush();
-  assert.ok(h.logs.some((l) => /interrompue après/.test(l)));
-  assert.equal(h.waiting(), B.STERN_BACKGROUND_BUSY_MS);
-  h.next();
-  assert.equal(a.prepares, 2, 'reprise au prochain repos');
-  a.finish();
-  await flush();
-});
-
-test('partie du même jeu : elle reprend la préparation en cours, sans deuxième machine', async () => {
-  const h = harness();
-  const a = h.add('jaws_le');
-  h.bg.kick(0);
-  h.next();
+  const a = h.game('jaws_le');
+  void h.m.prepare(a);
   let starting = 0;
   let stop: (() => void) | undefined;
-  const given = h.bg.handOver('jaws_le', { starting: () => starting++, stopper: (s) => (stop = s) });
+  const given = h.m.handOver('jaws_le', { starting: () => starting++, stopper: (s) => (stop = s) });
   assert.equal(starting, 1, 'l’écran de chargement dit la préparation');
   assert.equal(a.stops, 0, 'la préparation continue');
   let done = false;
@@ -182,53 +162,33 @@ test('partie du même jeu : elle reprend la préparation en cours, sans deuxièm
   assert.ok(stop, 'Retour peut arrêter la préparation reprise');
 });
 
-test('partie du même jeu : Retour arrête la préparation reprise', async () => {
+test('partie du même jeu : Retour arrête la mise en route reprise', async () => {
   const h = harness();
-  const a = h.add('jaws_le');
-  h.bg.kick(0);
-  h.next();
+  const a = h.game('jaws_le');
+  void h.m.prepare(a);
   let stop: (() => void) | undefined;
-  const given = h.bg.handOver('jaws_le', { stopper: (s) => (stop = s) });
+  const given = h.m.handOver('jaws_le', { stopper: (s) => (stop = s) });
   stop!();
   await given;
   assert.equal(a.stops, 1);
   assert.equal(a.active, false);
 });
 
-test('un jeu essayé n’est repris que si sa signature change ; rien à faire : rien lancé', async () => {
+test('fermeture : la mise en route s’arrête et plus rien ne part', async () => {
   const h = harness();
-  const a = h.add('jaws_le', 'v1');
-  h.add('deadpool').value = undefined;
-  h.bg.kick(0);
-  h.next();
-  a.finish();
-  await flush();
-  h.next();
-  assert.equal(a.prepares, 1, 'signature inchangée : pas de nouvel essai');
-  assert.equal(h.waiting(), B.STERN_BACKGROUND_EVERY_MS);
-  a.value = 'v2';
-  h.next();
-  assert.equal(a.prepares, 2, 'cartes ou machine changées : nouvel essai');
-  a.finish();
-  await flush();
-  assert.equal(h.games[1]!.prepares, 0);
-});
-
-test('fermeture : la préparation s’arrête et plus rien ne part', async () => {
-  const h = harness();
-  const a = h.add('jaws_le');
-  h.bg.kick(0);
-  h.next();
-  await h.bg.close();
+  const a = h.game('jaws_le');
+  void h.m.prepare(a);
+  await h.m.close();
   assert.equal(a.active, false);
   await flush();
-  h.bg.kick(0);
-  assert.equal(h.waiting(), undefined);
+  const b = h.game('guardians');
+  assert.equal(await h.m.prepare(b), 'rien');
+  assert.equal(b.prepares, 0);
 });
 
-// Signature : ce que la préparation de fond regarde, sans lancer aucun processus.
+// Signature : ce que la mise en route regarde avant de lancer quoi que ce soit, sans aucun processus.
 function install(state?: object) {
-  const top = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-fond-'));
+  const top = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-machine-'));
   const root = path.join(top, 'unspike');
   const dataDir = path.join(top, 'donnees');
   fs.mkdirSync(root);
@@ -236,7 +196,7 @@ function install(state?: object) {
   if (state) fs.writeFileSync(path.join(dataDir, 'unspike-reglages.json'), JSON.stringify(state));
   const upper = path.join(root, 'nvram', 'jeu-1.0.0');
   const cards = [{ file: path.join(root, 'roms', 'jeu.raw'), stamp: 'jeu.raw|1|1' }];
-  const signature = (list = cards, game = 'jeu') => P.spikeBackgroundSignature(dataDir, root, game, list);
+  const signature = (list = cards, game = 'jeu') => P.spikeMachineSignature(dataDir, root, game, list);
   return { signature, upper };
 }
 

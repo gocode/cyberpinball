@@ -39,7 +39,7 @@ function bench() {
   const zip = buildZip(['unspike-vpx.dll', ...ENGINE_FILES.map((f) => f.replace(/\\/g, '/'))].map((name) => ({ from: path.join(root, 'sources', 'f'), name: `UnSpike/${name}` })));
   const card = SPIKE_CARDS.find((c) => c.game === 'guardians')!;
   let registered: string | undefined;
-  const state = { network: true, space: 1e12, calls: [] as string[], refuseTool: false, pages: [] as { url: string; claim: { dir: string } }[], notices: [] as string[][] };
+  const state = { network: true, space: 1e12, calls: [] as string[], refuseTool: false, pages: [] as { url: string; claim: { dir: string } }[], notices: [] as string[][], left: false };
   const stored = (home: string) => fs.existsSync(path.join(home, 'roms', card.file));
   const services = {
     registry: {
@@ -72,7 +72,7 @@ function bench() {
   };
 
   /** Un front-end neuf sur les mêmes dossiers : c'est la reprise après fermeture. */
-  function start() {
+  function start(machine: object = {}) {
     let screen: (() => any) | undefined;
     let opened = '';
     const screens = M.createSpikeScreens({
@@ -84,7 +84,7 @@ function bench() {
         openNotice: (heading: string, lines: string[]) => state.notices.push([heading, ...lines]),
         openSheet: (t: { file: string }) => (opened = t.file),
         changed: () => {},
-        showing: () => true,
+        showing: () => !state.left,
         reloadTables: () => {},
       },
       tables: () => scanTables(tablesDir),
@@ -92,6 +92,7 @@ function bench() {
       downloadsDir: () => downloads,
       openPage: (request: { url: string; claim: { dir: string } }) => state.pages.push(request),
       services,
+      ...machine,
     });
     const view = () => screen!();
     const keys = () => view().actions.map((a: { key: string }) => a.key) as string[];
@@ -156,6 +157,133 @@ test('parcours complet : installer, prendre la carte chez Stern, la ranger, pré
   assert.ok(fs.existsSync(path.join(copy.folder, 'medias', '(Wheel) Galaxie_2 (UnSpike).png')), 'médias au nom de la copie');
   p.run('spike:copy');
   assert.equal(p.opened(), copy.file);
+});
+
+/** Une machine Stern de papier : sa mise en route dure jusqu'à `finish()`, Annuler l'interrompt. */
+function paperMachine() {
+  const m = {
+    calls: [] as string[],
+    pending: true,
+    finish: (_outcome: string) => {},
+    host: {
+      prepareMachine: (file: string, o: { starting(): void; signal: AbortSignal }) => {
+        m.calls.push(file);
+        o.starting();
+        return new Promise<string>((resolve) => {
+          m.finish = (outcome) => {
+            m.pending = outcome !== 'faite';
+            resolve(outcome);
+          };
+          o.signal.addEventListener('abort', () => m.finish('interrompue'), { once: true });
+        });
+      },
+      machinePending: () => m.pending,
+    },
+  };
+  return m;
+}
+
+/** Jusqu'à la carte rangée, la copie à préparer. */
+async function toCopyStep(b: ReturnType<typeof bench>, machine: object) {
+  const p = b.start(machine);
+  p.open();
+  p.run('spike:install');
+  await p.settle();
+  write(path.join(b.downloads, b.card.file), 'carte');
+  p.run('spike:look');
+  p.run('spike:store');
+  await p.settle();
+  assert.equal(at(p.view()), 3);
+  return p;
+}
+
+const waitFor = async (ok: () => boolean) => {
+  for (let i = 0; i < 300 && !ok(); i++) await new Promise((r) => setTimeout(r, 10));
+  assert.ok(ok());
+};
+
+test('installation : la machine Stern se met en route sur l’écran du parcours, avec ce qui se passe, jamais deux fois', async () => {
+  const b = bench();
+  const m = paperMachine();
+  const p = await toCopyStep(b, m.host);
+  assert.deepEqual(m.calls, [], 'rien tant qu’aucune table ne se joue');
+  p.run('spike:prepare');
+  await waitFor(() => m.calls.length === 1);
+  const copy = scanTables(b.tablesDir).find((t) => t.title === 'Galaxie (SPIKE 2)')!;
+  assert.equal(m.calls[0], copy.file, 'la machine de la copie, juste après elle');
+  assert.equal(at(p.view()), 4);
+  assert.match(p.view().journey.steps[3].note, /Mise en route de la machine Stern \(langue, Free Play, volume\) : \d+ s/, 'ce qui se passe, et depuis combien de temps');
+  assert.equal(p.view().journey.steps[3].word, 'En cours');
+  assert.ok(p.keys().includes('spike:cancel'), 'Annuler reste possible');
+  m.finish('faite');
+  await p.settle();
+  assert.match(notice(p.view())!.text, /copie est dans la roue.*machine Stern est prête/s);
+  assert.ok(!p.keys().includes('spike:machine'), 'machine prête : rien à proposer');
+});
+
+test('installation : annulée pendant la mise en route, la copie reste et la première partie la fera', async () => {
+  const b = bench();
+  const m = paperMachine();
+  const p = await toCopyStep(b, m.host);
+  p.run('spike:prepare');
+  await waitFor(() => m.calls.length === 1);
+  p.run('spike:cancel');
+  await p.settle();
+  assert.match(notice(p.view())!.text, /première partie/);
+  assert.ok(scanTables(b.tablesDir).some((t) => t.title === 'Galaxie (SPIKE 2)'), 'la copie est gardée');
+  // Machine toujours à mettre en route : proposée à la demande, sur le même écran.
+  p.run('spike:machine');
+  await waitFor(() => m.calls.length === 2);
+  m.finish('faite');
+  await p.settle();
+  assert.match(notice(p.view())!.text, /machine Stern est prête/);
+});
+
+test('installation : le joueur quitte le parcours (la roue), la mise en route s’arrête ; jamais derrière lui', async () => {
+  const b = bench();
+  const m = paperMachine();
+  const p = await toCopyStep(b, m.host);
+  p.run('spike:prepare');
+  await waitFor(() => m.calls.length === 1);
+  b.state.left = true;
+  await p.settle();
+  assert.match(notice(p.view())!.text, /première partie/);
+  // Parti avant la fin de la copie : la machine n'est pas lancée du tout.
+  const c = bench();
+  const q = await toCopyStep(c, m.host);
+  q.run('spike:prepare');
+  c.state.left = true;
+  await q.settle();
+  assert.equal(m.calls.length, 1, 'aucune deuxième mise en route');
+  assert.match(notice(q.view())!.text, /copie est dans la roue.*première partie/s);
+});
+
+test('installation : carte rangée après la copie, la machine se met en route ; sans hôte (hors écran), rien', async () => {
+  const b = bench();
+  const m = paperMachine();
+  const p = await toCopyStep(b, m.host);
+  p.run('spike:prepare');
+  await waitFor(() => m.calls.length === 1);
+  m.finish('interrompue');
+  await p.settle();
+  // La carte disparue puis rendue (rangée de nouveau) : la copie existe, sa machine suit la carte.
+  const home = path.dirname(b.services.registry.registered()!);
+  fs.rmSync(path.join(home, 'roms', b.card.file));
+  const q = b.start(m.host);
+  q.open();
+  assert.equal(at(q.view()), 2);
+  q.run('spike:look');
+  q.run('spike:store');
+  await waitFor(() => m.calls.length === 2);
+  m.finish('rien');
+  await q.settle();
+  assert.match(notice(q.view())!.text, /carte est contrôlée et rangée/);
+
+  // Sans mise en route possible ici : le parcours est celui d'avant.
+  const plain = await toCopyStep(bench(), {});
+  plain.run('spike:prepare');
+  await plain.settle();
+  assert.doesNotMatch(notice(plain.view())!.text, /machine/);
 });
 
 test('réseau coupé, disque plein, carte d’un autre jeu, outil qui refuse : dit, et rien de cassé', async () => {

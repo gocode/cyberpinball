@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.121 · 2026-12-15
+
+- Stern SPIKE 2 tables (UnSpike): setting up the Stern machine (language, Free Play, volume) now happens at the end of the table installation, on the UnSpike journey screen, showing what is going on and the elapsed time. It never runs while you are on the wheel anymore, so the wheel does not slow down. If cancelled, interrupted, or for a table installed before this version, it happens at the start of your first game, behind the loading screen, or on demand from the journey.
+
 ### 0.2.7-essai.120 · 2026-12-15
 
 - Community: the "My profile" tab offers "My creator space" to Catalog creator accounts, to publish and follow their creations.
