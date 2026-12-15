@@ -1,0 +1,22 @@
+[Unit]
+Description=Archive des statistiques en direct (D1 vers SQLite, copie R2, accuse au Worker)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=cpstats
+Group=cpstats
+EnvironmentFile=/etc/cp-stats/stats.env
+ExecStart=/usr/bin/node /opt/cp-stats/cp-stats.mjs archiver
+TimeoutStartSec=30min
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/cp-stats
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+MemoryMax=400M
+# Journal limite : une ligne par passage ; au plus 20 lignes par minute si une boucle d'erreurs s'emballait.
+LogRateLimitIntervalSec=1min
+LogRateLimitBurst=20

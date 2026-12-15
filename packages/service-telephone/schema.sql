@@ -309,6 +309,14 @@ CREATE TABLE IF NOT EXISTS stats_pic_jour (
   partie INTEGER
 ) WITHOUT ROWID;
 
+-- Accusé d'archivage des statistiques en direct par le VPS (migrations/2026-12-15-archive-stats.sql) : jusqu'où (minute epoch,
+-- fin exclue) le détail est archivé. purgeStats ne l'efface que jusque-là, plafond de 7 jours quoi qu'il arrive.
+CREATE TABLE IF NOT EXISTS stats_archive_accuse (
+  cle TEXT PRIMARY KEY,
+  jusqua INTEGER NOT NULL,
+  at INTEGER NOT NULL
+) WITHOUT ROWID;
+
 -- ─── Catalogue des créateurs, phase 0 : avant-première sur invitation (migrations/2026-12-11-catalogue-avant-premiere.sql) ───
 
 -- Invitations : une clé par créateur invité. cle_empreinte : SHA-256 de la clé, jamais la clé. document, signature :

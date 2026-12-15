@@ -265,15 +265,54 @@ export async function recordBatch(db, batch, country) {
   );
 }
 
-/** Efface ce qui a plus de 13 mois (lots et compteurs par jour), les battements au-delà d'un jour, le détail horaire (direct, pics, relevés du réseau) au-delà de 90 jours et l'historique par jour au-delà de 25 mois. */
+/** Plafond : le détail à la minute / à l'heure non archivé est effacé quand même au bout de 7 jours de plus que sa durée normale. */
+export const STATS_ARCHIVE_CAP_DAYS = 7;
+const ARCHIVE_KEY = 'stats';
+
+/** Jusqu'où le VPS a archivé le détail (minute epoch, fin exclue) ; 0 : jamais d'accusé (ou table pas encore créée). */
+export async function readArchiveAck(db) {
+  try {
+    const row = await db.prepare('SELECT jusqua, at FROM stats_archive_accuse WHERE cle = ?1').bind(ARCHIVE_KEY).first();
+    return row ? { jusqua: Number(row.jusqua), at: Number(row.at) } : { jusqua: 0, at: 0 };
+  } catch {
+    return { jusqua: 0, at: 0 };
+  }
+}
+
+/** Enregistre l'accusé du VPS. Ne recule jamais, n'avance jamais au-delà de maintenant. Rend { ok, jusqua } ou { ok: false, why }. */
+export async function recordArchiveAck(db, jusqua, now) {
+  if (!Number.isSafeInteger(jusqua) || jusqua < 0) return { ok: false, why: 'forme' };
+  if (jusqua > Math.floor(now / 60_000)) return { ok: false, why: 'futur' };
+  await db
+    .prepare('INSERT INTO stats_archive_accuse (cle, jusqua, at) VALUES (?1, ?2, ?3) ON CONFLICT (cle) DO UPDATE SET jusqua = MAX(jusqua, ?2), at = ?3')
+    .bind(ARCHIVE_KEY, jusqua, now)
+    .run();
+  return { ok: true, jusqua: (await readArchiveAck(db)).jusqua };
+}
+
+/** Limite d'effacement : la durée normale, mais seulement jusqu'à l'accusé ; et jamais plus de plafond après la durée normale. Mêmes unités que `normal`. */
+export function archivedCutoff(normal, acked, cap) {
+  return Math.max(Math.min(normal, acked), cap);
+}
+
+/**
+ * Efface ce qui a plus de 13 mois (lots et compteurs par jour), l'historique par jour au-delà de 25 mois, et le DÉTAIL (battements à la
+ * minute : 1 jour ; détail horaire, pics et relevés du réseau : 90 jours) seulement une fois ARCHIVÉ par le VPS (accusé), avec le
+ * plafond de 7 jours de plus quoi qu'il arrive : un VPS en panne laisse au plus un retard d'archive, jamais une base qui grossit.
+ */
 export async function purgeStats(db, now) {
+  const { jusqua } = await readArchiveAck(db);
+  const capMin = STATS_ARCHIVE_CAP_DAYS * 1440;
+  const minute = Math.floor(now / 60_000);
+  const presenceCut = archivedCutoff(minute - 1440, jusqua, minute - 1440 - capMin);
+  const detailMin = archivedCutoff(minute - STATS_DETAIL_DAYS * 1440, jusqua, minute - STATS_DETAIL_DAYS * 1440 - capMin);
+  const detailHour = Math.floor(detailMin / 60);
   await db.prepare('DELETE FROM stats_lots WHERE day < ?1').bind(dayOf(now - STATS_KEPT_DAYS * DAY_MS)).run();
-  await db.prepare('DELETE FROM stats_presence WHERE m < ?1').bind(Math.floor((now - DAY_MS) / 60_000)).run();
-  await db.prepare('DELETE FROM stats_presence_lente WHERE m < ?1').bind(Math.floor((now - DAY_MS) / 60_000)).run();
+  await db.prepare('DELETE FROM stats_presence WHERE m < ?1').bind(presenceCut).run();
+  await db.prepare('DELETE FROM stats_presence_lente WHERE m < ?1').bind(presenceCut).run();
   await db.prepare('DELETE FROM stats_jour WHERE d < ?1').bind(dayOf(now - STATS_KEPT_DAYS * DAY_MS)).run();
-  const detailHour = Math.floor((now - STATS_DETAIL_DAYS * DAY_MS) / 3_600_000);
   for (const table of ['stats_direct_tables', 'stats_direct_noms', 'stats_pic_heure']) await db.prepare(`DELETE FROM ${table} WHERE h < ?1`).bind(detailHour).run();
-  await db.prepare('DELETE FROM reseau_releves WHERE m < ?1').bind(Math.floor((now - STATS_DETAIL_DAYS * DAY_MS) / 60_000)).run();
+  await db.prepare('DELETE FROM reseau_releves WHERE m < ?1').bind(detailMin).run();
   const oldest = dayOf(now - STATS_HISTORY_DAYS * DAY_MS);
   for (const table of ['stats_tables_jour', 'stats_noms_jour', 'stats_pic_jour']) await db.prepare(`DELETE FROM ${table} WHERE d < ?1`).bind(oldest).run();
 }

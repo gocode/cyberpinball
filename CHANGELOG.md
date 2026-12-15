@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.126 · 2026-12-15
+
+- Statistiques en direct : le détail à la minute, par heure et le relevé du réseau peuvent désormais être archivés sur le serveur de Cyber Pinball sans limite de durée ; le service ne les efface qu'une fois archivés, avec un plafond de 7 jours si l'archivage est en panne (aucun effet pour les joueurs).
+
 ### 0.2.7-essai.125 · 2026-12-15
 
 - Reprise d'une installation : sur un disque sans liens physiques (exFAT, FAT32, dossier réseau), Cyber Pinball ne promet plus des liens NTFS. L'annonce avant analyse et le plan d'ajout disent que ce disque ne permet pas les liens, la place à écrire est comptée en entier, et le conseil d'installer Cyber Pinball sur l'autre disque n'est plus donné quand il ne servirait à rien.

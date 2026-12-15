@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.126 · 2026-12-15
+
+- Live statistics: the per-minute and per-hour detail and the network readings can now be archived on Cyber Pinball's server with no time limit; the service only deletes them once archived, with a 7-day cap if archiving is down (no effect for players).
+
 ### 0.2.7-essai.125 · 2026-12-15
 
 - Resuming an existing installation: on a drive without hard links (exFAT, FAT32, network folder), Cyber Pinball no longer promises NTFS links. The announcement before analysis and the add plan say this drive does not allow links, the space to write is counted in full, and the advice to install Cyber Pinball on the other drive is no longer given when it would not help.

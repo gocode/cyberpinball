@@ -316,6 +316,7 @@ test('un envoi invalide est refusé et n’écrit rien ; la lecture exige la sig
   assert.equal((await s.board(NOW, false)).status, 403);
   await s.beat(liveOf({ v: VERSION, j: 1, g: 1, tb: { [TABLE]: [1, 1] } }), 'FR', NOW - 4 * 24 * HOUR);
   await s.beat(liveOf({ v: VERSION, j: 1, g: 1, tb: { [TABLE]: [1, 1] } }), 'FR', NOW - 10 * MIN);
+  await s.env.RETOURS.prepare("INSERT INTO stats_archive_accuse (cle, jusqua, at) VALUES ('stats', ?1, ?2)").bind(Math.floor(NOW / MIN), NOW).run();
   const w = await loadWorker();
   await w.default.scheduled({}, s.env, {}, NOW);
   assert.equal((await s.rows('SELECT * FROM stats_presence')).length, 1, 'un battement de moins d’un jour reste');
