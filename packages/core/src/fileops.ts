@@ -185,7 +185,7 @@ export function linkFile(from: string, to: string, ctx: OpContext): 'linked' | '
   if (fs.existsSync(to)) {
     if (sameFile(from, to)) return 'unchanged';
     if (sameBytes(from, to)) {
-      if (!sameVolume(from, to)) return 'unchanged';
+      if (!canLink(from, to)) return 'unchanged';
       fs.rmSync(to);
     } else moveToTrash(to, ctx);
   }
@@ -253,6 +253,70 @@ export function sameVolume(a: string, b: string): boolean {
   };
   const da = dev(a);
   return da !== undefined && da === dev(b);
+}
+
+/** Premier dossier existant de p (p lui-même s'il en est un, sinon son parent le plus proche). */
+function existingFolder(p: string): string | undefined {
+  let current = path.resolve(p);
+  for (;;) {
+    try {
+      return fs.statSync(current).isDirectory() ? current : path.dirname(current);
+    } catch {
+      const parent = path.dirname(current);
+      if (parent === current) return undefined;
+      current = parent;
+    }
+  }
+}
+
+const linkSupport = new Map<string, boolean>();
+let linkProbeOverride: ((p: string) => boolean) | undefined;
+
+/** Essais : remplace la sonde des liens physiques (volume sans liens) ; `undefined` la rétablit. */
+export function overrideLinkProbe(probe: ((p: string) => boolean) | undefined): void {
+  linkProbeOverride = probe;
+}
+
+/**
+ * Le volume de p sait-il faire des liens physiques (NTFS : oui ; exFAT, FAT32, certains dossiers réseau : non) ?
+ * Mesuré par un vrai essai dans le dossier existant de p (deux petits fichiers temporaires, retirés aussitôt),
+ * une fois par volume. Toujours du côté de Cyber Pinball : rien n'est écrit dans l'installation reprise.
+ * Un dossier où l'on ne peut pas écrire compte pour « sans liens » (la copie y échouerait de toute façon).
+ */
+export function volumeSupportsLinks(p: string): boolean {
+  if (linkProbeOverride) return linkProbeOverride(p);
+  const dir = existingFolder(p);
+  if (!dir) return false;
+  let key: string;
+  try {
+    key = String(fs.statSync(dir, { bigint: true }).dev);
+  } catch {
+    return false;
+  }
+  const known = linkSupport.get(key);
+  if (known !== undefined) return known;
+  const base = path.join(dir, `.cp-lien-${process.pid}-${Date.now().toString(36)}`);
+  let ok = false;
+  try {
+    fs.closeSync(fs.openSync(base, 'wx'));
+    fs.linkSync(base, `${base}.2`);
+    ok = true;
+  } catch {
+    ok = false;
+  } finally {
+    fs.rmSync(`${base}.2`, { force: true });
+    fs.rmSync(base, { force: true });
+  }
+  linkSupport.set(key, ok);
+  return ok;
+}
+
+/**
+ * Un fichier de a pourra-t-il devenir un lien physique dans b ? Même volume ET volume qui sait lier.
+ * Critère unique pour annoncer un lien ou compter la place : sameVolume seul promettait des liens sur exFAT.
+ */
+export function canLink(a: string, b: string): boolean {
+  return sameVolume(a, b) && volumeSupportsLinks(b);
 }
 
 export function moveToTrash(target: string, ctx: OpContext): string {

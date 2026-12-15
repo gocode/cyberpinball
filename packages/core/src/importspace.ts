@@ -4,7 +4,7 @@
 // tables à moitié installées après une longue attente (19/11/2026, installation de plus de 600 tables).
 
 import * as path from 'node:path';
-import { formatSize, sameVolume, sizeOf } from './fileops';
+import { formatSize, canLink, sameVolume, sizeOf } from './fileops';
 import { diskSpace } from './health';
 import { t } from './i18n';
 import { sourceFiles, type SourceFiles } from './importlinks';
@@ -63,7 +63,7 @@ export function importSpace(plan: ImportPlan, opts: ImportSpaceOptions = {}): Im
     if (!f) scan.set(key, (f = sourceFiles(p)));
     return f.other;
   };
-  const linkedHere = (link: boolean | undefined, mode: string | undefined, from: string, to: string) => Boolean(link) && mode === 'copy' && sameVolume(from, to);
+  const linkedHere = (link: boolean | undefined, mode: string | undefined, from: string, to: string) => Boolean(link) && mode === 'copy' && canLink(from, to);
   const zipSize = (files: RomZipMember[]) => [...new Set(files.map((f) => f.from))].reduce((n, f) => n + size(f), 0);
   const needs = new Map<string, number>();
   const add = (to: string, bytes: number) => {

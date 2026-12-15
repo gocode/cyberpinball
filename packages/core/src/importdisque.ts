@@ -6,15 +6,19 @@
 // (importspace.ts) ; ceci n'est qu'une estimation, dite « environ ».
 
 import * as path from 'node:path';
-import { sameVolume, sizeOf } from './fileops';
+import { canLink, sameVolume, sizeOf, volumeSupportsLinks } from './fileops';
 import { diskSpace } from './health';
 import { IMPORT_SPACE_MARGIN } from './importspace';
 import { indexInstallationMedias, tableCompanions, withDirCache, type InstallationLayout, type InstallationTable } from './installation';
 import type { IncomingMedia } from './mediaimport';
 
 export interface ImportDiskEstimate {
-  /** Les tables cochées et leurs parties sont sur le disque de Cyber Pinball : liens physiques. */
+  /** Les tables cochées et leurs parties peuvent être liées (même disque ET disque qui sait faire des liens physiques). */
   sameDisk: boolean;
+  /** Même disque mais sans liens physiques (exFAT, FAT32, dossier réseau) : tout est copié, la place est comptée en entier. */
+  noLinks?: boolean;
+  /** Le disque de Cyber Pinball ne sait pas faire de liens (même si l'installation reprise est ailleurs). */
+  destNoLinks?: boolean;
   /** Racines des disques (« D:\ »). */
   from: string;
   to: string;
@@ -117,11 +121,16 @@ export function importDiskEstimate(layout: InstallationLayout, chosen: Installat
     return { total, partial: false };
   };
   const { total, partial } = opts.parts ? read() : withDirCache(read);
-  const sameDisk = (opts.same ?? sameVolume)(layout.tables, dest);
+  // opts.same (essais) remplace tout le critère ; sinon : « peut-on lier de A vers B » (canLink), qui regarde aussi le système de fichiers.
+  const sameDisk = (opts.same ?? canLink)(layout.tables, dest);
+  const noLinks = !opts.same && !sameDisk && sameVolume(layout.tables, dest);
+  const destNoLinks = !opts.same && !sameDisk && !volumeSupportsLinks(dest);
   const need = sameDisk ? 0 : total;
   const free = (opts.free ?? ((dir: string) => diskSpace(dir)?.free))(dest);
   return {
     sameDisk,
+    ...(noLinks ? { noLinks } : {}),
+    ...(destNoLinks ? { destNoLinks } : {}),
     from: rootOf(layout.tables),
     to: rootOf(dest),
     tables: chosen.length,

@@ -765,6 +765,129 @@
     volume(c);
   }
 
+  // ---------- Catalogue : « Rayon » ----------
+
+  /*
+   * Retenu par le mainteneur le 10/12/2026 (planche de maquettes du Catalogue) : l'icône « Échoppe », l'étal sous son auvent, dans
+   * le rond ; derrière, trois étagères d'articles (une table, un disque pour le son, une image pour les
+   * médias) qui glissent lentement, celle du milieu passant derrière le rond. Formes pleines, aucun fil,
+   * aucune pulsation.
+   */
+  const NUIT = '#0a1a19';
+  const SHOP_COLORS = [VIOLET, META, SIGNAL];
+
+  function shopRect(c, x, y, w, h, r) {
+    c.beginPath();
+    roundedRect(c, x, y, w, h, r);
+  }
+
+  function shopPoly(c, pts) {
+    c.beginPath();
+    pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+    c.closePath();
+  }
+
+  /** Un article : 0 une table (deux batteurs et la bille), 1 un disque (le son), 2 une image (les médias). */
+  function article(c, sorte, w, col, a) {
+    if (a <= 0.01 || w <= 0.5) return;
+    c.save();
+    c.globalAlpha = a;
+    c.lineJoin = 'round';
+    if (sorte === 0) shopRect(c, -w * 0.36, -w / 2, w * 0.72, w, w * 0.14);
+    else if (sorte === 1) {
+      c.beginPath();
+      c.arc(0, 0, w * 0.46, 0, TAU);
+    } else shopRect(c, -w / 2, -w * 0.4, w, w * 0.8, w * 0.12);
+    c.lineWidth = Math.max(2, w * 0.13);
+    c.strokeStyle = NUIT;
+    c.stroke();
+    const g = c.createLinearGradient(0, -w / 2, 0, w / 2);
+    g.addColorStop(0, rgba(mix(col, BLANC, 0.25), 1));
+    g.addColorStop(1, rgba(mix(col, NOIR, 0.15), 1));
+    c.fillStyle = g;
+    c.fill();
+    c.fillStyle = c.strokeStyle = 'rgba(10,26,25,.62)';
+    if (sorte === 0) {
+      c.lineWidth = w * 0.09;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(-w * 0.2, w * 0.24);
+      c.lineTo(-w * 0.05, w * 0.32);
+      c.moveTo(w * 0.2, w * 0.24);
+      c.lineTo(w * 0.05, w * 0.32);
+      c.stroke();
+      c.beginPath();
+      c.arc(0, -w * 0.08, w * 0.08, 0, TAU);
+      c.fill();
+    } else if (sorte === 1) {
+      c.beginPath();
+      c.arc(0, 0, w * 0.13, 0, TAU);
+      c.fill();
+    } else {
+      shopPoly(c, [[-w * 0.36, w * 0.27], [-w * 0.1, -w * 0.08], [w * 0.08, w * 0.14], [w * 0.2, w * 0.02], [w * 0.38, w * 0.27]]);
+      c.fill();
+    }
+    c.restore();
+  }
+
+  const sorteDe = (i) => (i + Math.floor(i / 3)) % 3;
+
+  /** L'échoppe : auvent festonné et rayé sur un comptoir à la vitrine sombre, vert signal. */
+  function echoppeIcon(c, k) {
+    c.save();
+    c.translate(150, 153);
+    c.fillStyle = '#8be23a';
+    c.shadowColor = 'rgba(139,226,58,.55)';
+    c.shadowBlur = 12 * k;
+    c.save();
+    c.beginPath();
+    c.moveTo(-46, -36);
+    c.lineTo(46, -36);
+    c.lineTo(46, -20);
+    for (let i = 3; i >= 0; i--) c.arc(-46 + 11.5 + i * 23, -20, 11.5, 0, Math.PI);
+    c.closePath();
+    c.fill();
+    c.clip();
+    c.shadowBlur = 0;
+    c.fillStyle = 'rgba(10,26,25,.42)';
+    c.fillRect(-23, -40, 23, 40);
+    c.fillRect(23, -40, 23, 40);
+    c.restore();
+    shopRect(c, -49, -42, 98, 8, 4);
+    c.fill();
+    shopRect(c, -40, -2, 80, 37, 4);
+    c.fill();
+    c.fillStyle = NUIT;
+    shopRect(c, -31, 5, 62, 16, 3);
+    c.fill();
+    c.restore();
+  }
+
+  function catalogue(c, t, k) {
+    disc(c);
+    for (const [y, sens, n] of [[64, -1, 7], [150, 1, 7], [236, -1, 7]]) {
+      const hw = Math.sqrt(147 * 147 - (y - 150) * (y - 150));
+      if (y !== 150) {
+        c.fillStyle = 'rgba(113,155,155,.26)';
+        shopRect(c, 150 - hw + 22, y + 17, 2 * hw - 44, 4, 2);
+        c.fill();
+      }
+      const span = 46 * n;
+      for (let i = 0; i < n; i++) {
+        const x = 150 - span / 2 + frac((sens * t * 20) / span + i / n) * span;
+        const bord = hw - Math.abs(x - 150) - 16;
+        const j = i + (y === 150 ? 7 : y < 150 ? 0 : 14);
+        c.save();
+        c.translate(x, y);
+        article(c, sorteDe(j), 26, SHOP_COLORS[j % 3], clamp(bord / 14));
+        c.restore();
+      }
+    }
+    label(c, k, 0.45);
+    echoppeIcon(c, k);
+    volume(c);
+  }
+
   /** Les intérieurs, et l'instant de leur première image (la plus parlante, montrée à l'arrêt). */
   const KINDS = {
     'juke-box': { draw: onde, t0: 1.1 },
@@ -773,6 +896,7 @@
     collections: { draw: eclat, t0: 1.6 },
     applications: { draw: ecran, t0: 1.6 },
     jeux: { draw: jeux, t0: 3.37 },
+    catalogue: { draw: catalogue, t0: 0 },
   };
 
   /*

@@ -11,6 +11,7 @@ import { cleanCreatorName, formatDate, t, tn, type CatalogWork, type PasskeyRegi
 import type { CatalogRefusal, CreatorCatalog, PasskeyRequest, PhoneSignup, PhoneStep, RecoveryWay } from './creator-catalog';
 import type { Action, Built, PromptOptions, Row, Section } from './library';
 import type { MediaCard } from './library-medias';
+import type { MedallionPosterView } from './community-menu';
 import { qrRows } from './remote-qr';
 
 export interface CreatorCatalogMenuHost {
@@ -656,7 +657,30 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
     };
   }
 
-  return { askKey, askRecovery, openHome, invited: () => Boolean(catalog.access()) };
+  /** Ce que dit le médaillon du Catalogue dans la roue : ce que l'avant-première contient. */
+  function summary(): string {
+    return previewDetail();
+  }
+
+  /** L'affiche du médaillon Catalogue (même mise en page que celle des Collections, community.js). */
+  function poster(): MedallionPosterView {
+    const access = catalog.access();
+    const compte = access?.compte;
+    return {
+      edition: t('Avant-première'),
+      label: t('Le rayon des créateurs'),
+      title: t('CATALOGUE'),
+      stats: previewDetail(),
+      empty: false,
+      eyebrow: t('Invité à l’avant-première'),
+      heading: compte ? t('Compte de créateur : {name}', { name: compte.nom }) : access ? t('Invitation pour {name}', { name: access.invitation.nom }) : t('Catalogue des créateurs'),
+      tagline: t('Des tables, des disques et des images, faits par des créateurs.'),
+      start: t('Valider'),
+      open: t('Ouvrir le Catalogue'),
+    };
+  }
+
+  return { askKey, askRecovery, openHome, summary, poster, invited: () => Boolean(catalog.access()) };
 }
 
 export type CreatorCatalogMenu = ReturnType<typeof createCreatorCatalogMenu>;

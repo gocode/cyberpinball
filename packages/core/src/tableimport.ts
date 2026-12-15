@@ -7,7 +7,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
 import { bestMatch, pupMemory, setPupMemory, tableFolderName, type ScriptFacts } from './doctor';
-import { applyOps, isInside, moveToTrash, pathKey, pruneEmptyDirs, samePath, sameVolume, type FileOp, type OpContext } from './fileops';
+import { applyOps, isInside, moveToTrash, pathKey, pruneEmptyDirs, samePath, canLink, type FileOp, type OpContext } from './fileops';
 import { t } from './i18n';
 import { kindOfDest, type ArchiveDest, type ArchiveElement } from './archivecontent';
 import {
@@ -509,7 +509,7 @@ function planRoms(romItems: { item: Item; owner?: Game }[], games: Game[], plann
   const volumes = new Map<string, boolean>();
   const onLibraryVolume = (folder: string) => {
     let same = volumes.get(folder);
-    if (same === undefined) volumes.set(folder, (same = sameVolume(library, folder)));
+    if (same === undefined) volumes.set(folder, (same = canLink(library, folder)));
     return same;
   };
   const byKey = new Map<string, { item: Item; owner?: Game }[]>();

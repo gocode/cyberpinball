@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.125 · 2026-12-15
+
+- Reprise d'une installation : sur un disque sans liens physiques (exFAT, FAT32, dossier réseau), Cyber Pinball ne promet plus des liens NTFS. L'annonce avant analyse et le plan d'ajout disent que ce disque ne permet pas les liens, la place à écrire est comptée en entier, et le conseil d'installer Cyber Pinball sur l'autre disque n'est plus donné quand il ne servirait à rien.
+- Roue : le médaillon du Catalogue des créateurs (l'échoppe, avec ses trois étagères de tables, de disques et d'images qui défilent) apparaît sur les PC invités à l'avant-première ; Valider l'ouvre, avec « Mon espace créateur » pour déposer et suivre. Il se règle, se place et se masque dans « Médaillons de la roue ».
+- Statistiques en direct : la mesure du réseau des bornes (joueurs en ligne et en partie, par pays) peut désormais tourner 24 h/24 sur un serveur, sans console ouverte. Le service n'accepte qu'un seul émetteur à la fois : tant que le serveur mesure, la console affiche sans envoyer, et elle reprend seule s'il se tait.
+
 ### 0.2.7-essai.124 · 2026-12-15
 
 - Catalogue des créateurs : un compte créé avant la liste des PC de dépôt retrouve le droit de publier (migration de rattrapage), et la console signale tout compte sans PC de dépôt.

@@ -6,7 +6,11 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
+import { overrideLinkProbe } from '../fileops';
 import { importDiskEstimate, spreadOrder } from '../importdisque';
+import { importLinks } from '../importlinks';
+import { importSpace } from '../importspace';
+import { planImport } from '../tableimport';
 import type { InstallationLayout, InstallationTable } from '../installation';
 
 function tmp(): string {
@@ -107,4 +111,27 @@ test('ordre réparti : chaque début de la suite couvre toute la liste', () => {
   assert.equal(new Set(order).size, 100);
   const head = order.slice(0, 20);
   assert.ok(Math.max(...head) >= 90 && Math.min(...head) <= 5 && head.filter((n) => n >= 50).length >= 8);
+});
+
+// Invariant : « même disque » ne promet des liens que si le disque sait en faire (exFAT, FAT32, réseau : non).
+test('même volume sans liens physiques : place comptée en entier, aucune promesse de lien', () => {
+  const { layout, vpxs, rom, dir } = fixture(2);
+  overrideLinkProbe(() => false);
+  try {
+    const e = importDiskEstimate(layout, vpxs, dir, { parts: () => [rom], free: () => 5000 });
+    assert.equal(e.sameDisk, false);
+    assert.equal(e.noLinks, true);
+    assert.equal(e.need, e.total);
+    assert.equal(e.need, 500);
+    assert.equal(e.after, 5000 - 500);
+    const plan = planImport([{ path: dir, mode: 'copy', link: true }], { tablesDir: path.join(dir, 'Tables') });
+    const links = importLinks(plan);
+    assert.equal(links?.linkedFiles ?? 0, 0, 'aucun lien promis');
+    assert.ok(links?.noLinks, 'le plan dit que ce disque ne permet pas les liens');
+    assert.equal(links?.otherDisk, undefined);
+    const space = importSpace(plan, { free: () => 1024 ** 4 });
+    assert.ok(space.bytes >= 200, 'les .vpx comptent en entier');
+  } finally {
+    overrideLinkProbe(undefined);
+  }
 });

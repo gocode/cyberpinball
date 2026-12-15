@@ -13,7 +13,7 @@ import { DEFAULT_MEDALLION_ORDER, MEDALLION_SETTING, medallionShelves, moveMedal
 import { frontendSource } from './frontend-source';
 
 const S = DEFAULT_MENU_MEDIA_SETTINGS;
-const ALL: Medallion[] = ['jukebox', 'applications', 'games', 'community', 'arena', 'collections'];
+const ALL: Medallion[] = ['jukebox', 'applications', 'games', 'community', 'arena', 'catalogue', 'collections'];
 
 const apply = (s: MenuMediaSettings, medallion: Medallion, delta: -1 | 1): MenuMediaSettings => ({ ...s, ...(moveMedallion(s, medallion, delta) as Partial<MenuMediaSettings> | undefined) });
 
@@ -27,21 +27,22 @@ test('ordre par défaut : celui d’arrivée des médaillons ; une borne d’ava
 test('ordre lu d’un fichier : gardé, sans inconnu ni doublon ; un absent reprend sa place', () => {
   const reversed = [...ALL].reverse();
   assert.deepEqual(normalizeMenuMediaSettings({ medallionOrder: reversed }).medallionOrder, reversed);
-  assert.deepEqual(normalizeMedallionOrder(['arena', 'arena', 'billard', 3, ...ALL]), ['arena', 'jukebox', 'applications', 'games', 'community', 'collections']);
+  assert.deepEqual(normalizeMedallionOrder(['arena', 'arena', 'billard', 3, ...ALL]), ['arena', 'jukebox', 'applications', 'games', 'community', 'catalogue', 'collections']);
   assert.deepEqual(normalizeMedallionOrder('collections'), ALL);
   // « Jeux » absent (borne d'avant lui) : après les Applications, où qu'elles soient.
-  assert.deepEqual(normalizeMedallionOrder(['collections', 'applications', 'jukebox', 'community', 'arena']), ['collections', 'applications', 'games', 'jukebox', 'community', 'arena']);
+  assert.deepEqual(normalizeMedallionOrder(['collections', 'applications', 'jukebox', 'community', 'arena']), ['collections', 'applications', 'games', 'jukebox', 'community', 'arena', 'catalogue']);
   assert.deepEqual(normalizeMedallionOrder(['collections']), ALL);
 });
 
 test('déplacer : une place à la fois ; sous le dernier affiché, masqué ; depuis les masqués, de retour à la fin', () => {
-  let s: MenuMediaSettings = { ...S };
+  // Le Catalogue n'est affiché que sur un PC invité : ici, masqué, comme sur la plupart des bornes.
+  let s: MenuMediaSettings = { ...S, catalogue: false };
   assert.equal(moveMedallion(s, 'jukebox', -1), undefined, 'déjà en tête');
   s = apply(s, 'collections', -1);
   assert.deepEqual(medallionShelves(s).shown, ['jukebox', 'applications', 'games', 'community', 'collections', 'arena']);
   s = apply(s, 'arena', 1);
   assert.equal(s.arena, false, 'sous le dernier affiché : masqué');
-  assert.deepEqual(medallionShelves(s).hidden, ['arena']);
+  assert.deepEqual(medallionShelves(s).hidden, ['arena', 'catalogue']);
   assert.equal(moveMedallion(s, 'arena', 1), undefined, 'déjà masqué');
   // Un masqué ne bloque pas la descente des autres : « Communauté » passe après « Collections ».
   s = apply(s, 'community', 1);
@@ -106,10 +107,10 @@ function screen(initial: Partial<MenuMediaSettings> = {}, blocked: (m: Medallion
 test('écran : les affichés dans l’ordre de la roue, puis les masqués ; une action par médaillon, plus Retour', () => {
   const s = screen({ games: false });
   assert.equal(s.page().heading, 'Médaillons de la roue');
-  assert.deepEqual(s.rows(0), ['Juke-box', 'Applications', 'Communauté', 'Arène', 'Collections']);
-  assert.deepEqual(s.page().sections[0]!.rows.map((r) => r.aside), ['1', '2', '3', '4', '5']);
+  assert.deepEqual(s.rows(0), ['Juke-box', 'Applications', 'Communauté', 'Arène', 'Catalogue', 'Collections']);
+  assert.deepEqual(s.page().sections[0]!.rows.map((r) => r.aside), ['1', '2', '3', '4', '5', '6']);
   assert.deepEqual(s.rows(1), ['Jeux']);
-  assert.deepEqual(s.page().actions.map((a) => a.label), ['Juke-box', 'Applications', 'Communauté', 'Arène', 'Collections', 'Jeux', 'Retour']);
+  assert.deepEqual(s.page().actions.map((a) => a.label), ['Juke-box', 'Applications', 'Communauté', 'Arène', 'Catalogue', 'Collections', 'Jeux', 'Retour']);
   // Chaque ligne valide l'action de son médaillon.
   for (const row of s.page().sections.flatMap((x) => x.rows)) assert.equal(s.page().actions[row.action!]!.label, row.text);
   s.press('Retour');
@@ -121,9 +122,9 @@ test('écran : Valider prend, les flippers déplacent, Valider pose, le curseur 
   s.press('Arène');
   assert.equal(s.page().subheading, 'Arène');
   assert.equal(s.page().sections[0]!.rows.find((r) => r.current)?.text, 'Arène');
-  for (let i = 0; i < 6; i++) assert.equal(s.key('ShiftLeft'), true);
+  for (let i = 0; i < 7; i++) assert.equal(s.key('ShiftLeft'), true);
   assert.deepEqual(s.rows(0)[0], 'Arène', 'appliqué à la roue à chaque appui');
-  assert.deepEqual(s.settings().medallionOrder, ['arena', 'jukebox', 'applications', 'games', 'community', 'collections']);
+  assert.deepEqual(s.settings().medallionOrder, ['arena', 'jukebox', 'applications', 'games', 'community', 'catalogue', 'collections']);
   assert.equal(s.page().actions[0]!.detail, 'Déjà en tête');
   s.key('ShiftRight');
   assert.equal(s.key('Enter'), true);

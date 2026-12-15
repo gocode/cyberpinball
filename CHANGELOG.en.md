@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.125 · 2026-12-15
+
+- Resuming an existing installation: on a drive without hard links (exFAT, FAT32, network folder), Cyber Pinball no longer promises NTFS links. The announcement before analysis and the add plan say this drive does not allow links, the space to write is counted in full, and the advice to install Cyber Pinball on the other drive is no longer given when it would not help.
+- Wheel: the creators' Catalog medallion (the market stall, with three shelves of tables, records and pictures scrolling past) shows on the PCs invited to the early access; Confirm opens it, with "My creator space" to deposit and follow. It can be set, moved and hidden in "Wheel medallions".
+- Live statistics: the measurement of the cabinets' network (players online and in a game, by country) can now run around the clock on a server, with no console open. The service accepts a single sender at a time: while the server measures, the console only displays, and it takes over by itself if the server goes quiet.
+
 ### 0.2.7-essai.124 · 2026-12-15
 
 - Creator Catalog: an account created before the list of publishing PCs gets back the right to publish (catch-up migration), and the console flags any account without a publishing PC.

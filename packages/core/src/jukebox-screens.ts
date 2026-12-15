@@ -46,6 +46,8 @@ export const GAMES_WHEEL_KEY = 'jeux:medaillon';
 export const COMMUNITY_WHEEL_KEY = 'communaute:medaillon';
 /** Clé du médaillon Arène dans la roue (arena-menu.ts). */
 export const ARENA_WHEEL_KEY = 'arene:medaillon';
+/** Clé du médaillon Catalogue (créateurs invités) dans la roue (creator-catalog-menu.ts). */
+export const CATALOGUE_WHEEL_KEY = 'catalogue:medaillon';
 /** Clé du médaillon Collections dans la roue (collections-menu.ts). */
 export const COLLECTIONS_WHEEL_KEY = 'collections:medaillon';
 
@@ -105,7 +107,7 @@ export function jukeboxWheel(w: JukeboxWheelInput): JukeboxWheel {
  * s'écoute ; les Jeux après elles, le 04/12/2026, jeux-menu.ts), chacun sur le gabarit chromé commun. La roue d'une collection les compte avant
  * ses tables ; le choix est sur un médaillon (`selected`) ou sur une table (`at`).
  */
-export type Medallion = 'jukebox' | 'applications' | 'games' | 'community' | 'arena' | 'collections';
+export type Medallion = 'jukebox' | 'applications' | 'games' | 'community' | 'arena' | 'catalogue' | 'collections';
 
 export interface MedallionWheelInput {
   tables: number;

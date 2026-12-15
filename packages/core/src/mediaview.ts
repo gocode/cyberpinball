@@ -703,6 +703,11 @@ export interface MenuMediaSettings {
    */
   arena: boolean;
   /**
+   * Médaillon Catalogue des créateurs (10/12/2026, creator-catalog-menu.ts), avant les Collections :
+   * montré par défaut, mais seulement sur un PC invité à l'avant-première (creator-catalog.ts, access()).
+   */
+  catalogue: boolean;
+  /**
    * Médaillon Collections en tête de chaque collection, après l'Arène (collections-menu.ts,
    * demandé le 13/11/2026) : Start ouvre la liste des collections, une collection choisie s'affiche
    * sur la roue. Montré par défaut, masquable (Tables > Roue).
@@ -769,6 +774,7 @@ export const DEFAULT_MENU_MEDIA_SETTINGS: MenuMediaSettings = {
   games: true,
   community: true,
   arena: true,
+  catalogue: true,
   collectionsMedallion: true,
   medallionOrder: [...DEFAULT_MEDALLION_ORDER],
   jukeboxVisualizer: DEFAULT_JUKEBOX_VISUALIZER,
@@ -822,6 +828,7 @@ export function normalizeMenuMediaSettings(raw: unknown): MenuMediaSettings {
     games: typeof r.games === 'boolean' ? r.games : d.games,
     community: typeof r.community === 'boolean' ? r.community : d.community,
     arena: typeof r.arena === 'boolean' ? r.arena : d.arena,
+    catalogue: typeof r.catalogue === 'boolean' ? r.catalogue : d.catalogue,
     collectionsMedallion: typeof r.collectionsMedallion === 'boolean' ? r.collectionsMedallion : d.collectionsMedallion,
     medallionOrder: normalizeMedallionOrder(r.medallionOrder),
     jukeboxVisualizer: isVisualizerMode(r.jukeboxVisualizer) ? r.jukeboxVisualizer : d.jukeboxVisualizer,
