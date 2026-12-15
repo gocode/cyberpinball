@@ -82,6 +82,7 @@ import type { FeedbackPerson, MyCollection, PopperCollectionPlan, PopperCollecti
 import type { LedService } from './led-live';
 import type { DofLinxTool } from './doflinx-tool';
 import type { LedAnimations } from './led-animations';
+import type { SternMachineOutcome } from './unspike-machines';
 
 export interface LibraryHost {
   /** Statistiques d'usage (statistiques.ts) : les rubriques et menus ouverts sont comptés, anonymement. */
@@ -240,6 +241,11 @@ export interface LibraryHost {
   broadcast(): void;
   /** Dossier Téléchargements surveillé pour la liste d'attente (essais : un dossier du bac à sable). */
   downloadsDir?(): string;
+  /** Machine Stern d'une table UnSpike mise en route à son installation (unspike-machines.ts) ; absent hors écran. */
+  sternMachine?: {
+    prepare(file: string, o: { starting(): void; signal: AbortSignal }): Promise<SternMachineOutcome>;
+    pending(file: string): boolean;
+  };
   /** Bureau, raccourci du sélecteur de fichiers (essais : un dossier du bac à sable). */
   desktopDir?(): string;
   /** Documents, raccourci du sélecteur de fichiers (essais : un dossier du bac à sable). */

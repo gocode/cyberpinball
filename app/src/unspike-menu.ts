@@ -15,6 +15,7 @@ import { registeredUnspike, spikeFactsOf } from './unspike';
 import { cardBytes, cardsFor, searchCard, STERN_CARDS_PAGE, sternLinks, storeCard, storedCard, wrongCardText, wrongEditions, type CardSearch } from './unspike-card';
 import { SpikeError } from './unspike-files';
 import { existingSpike, installSpike, loadSpikeState, removeSpike, saveSpikeState, spikeComplete, UNSPIKE_SOURCE, spikeSystemRegistry, type SpikeInstallOptions, type SpikeRegistry } from './unspike-install';
+import type { SternMachineOutcome } from './unspike-machines';
 import { prepareSpikeTable, spikeCopyPlace, toolFiles, type RunTool } from './unspike-table';
 import type { AcquireRequest } from './acquire-window';
 
@@ -56,6 +57,13 @@ export interface SpikeScreensHost {
   openPage(request: AcquireRequest): void;
   services: SpikeServices;
   log?(line: string): void;
+  /**
+   * La machine Stern de cette table mise en route (Stern, langue, Free Play, volume), sur l'écran du parcours
+   * plutôt qu'au début de la première partie. Absent (essais hors écran) : la première partie s'en charge.
+   */
+  prepareMachine?(file: string, o: { starting(): void; signal: AbortSignal }): Promise<SternMachineOutcome>;
+  /** La machine de cette table attend-elle encore sa mise en route ? */
+  machinePending?(file: string): boolean;
 }
 
 /**
@@ -152,7 +160,7 @@ export function writeCopyInfo(original: TableEntry, copyFolder: string, mark: Sp
 type Engine = { state: 'pret'; dll: string; origin: 'installe' | 'repris'; version: string; screen?: boolean } | { state: 'accord'; dll: string } | { state: 'absent' };
 
 interface Job {
-  step: 'moteur' | 'carte' | 'copie' | 'retrait';
+  step: 'moteur' | 'carte' | 'copie' | 'machine' | 'retrait';
   abort: AbortController;
   text: string;
 }
@@ -178,6 +186,8 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
   let search: CardSearch = {};
   let watch: { stop(): void } | undefined;
   let drawn = 0;
+  /** Le parcours ouvert : la mise en route de la machine ne tourne que tant qu'il est à l'écran. */
+  let journey: (() => Built) | undefined;
 
   const stopWatch = () => {
     watch?.stop();
@@ -240,7 +250,47 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
 
   const cancel = () => job?.abort.abort();
 
-  // ---------- Les trois travaux ----------
+  /**
+   * Fin d'installation : la machine Stern de la table mise en route ici, où le joueur attend déjà, plutôt
+   * qu'au début de sa première partie (30 à 50 s) ; jamais sur la roue. Annulée, coupée ou manquée : la
+   * première partie la fait, derrière l'écran de chargement. Rend la phrase à ajouter au message de fin.
+   */
+  async function machine(file: string | undefined, signal: AbortSignal): Promise<string | undefined> {
+    if (!file || !host.prepareMachine || signal.aborted) return undefined;
+    const later = t('La machine Stern sera mise en route au début de ta première partie, derrière l’écran de chargement.');
+    // Le joueur a quitté le parcours (la roue, une partie) : rien ne tourne derrière lui.
+    const left = () => journey !== undefined && !host.library.showing(journey);
+    if (left()) return later;
+    let tick: ReturnType<typeof setInterval> | undefined;
+    const stop = new AbortController();
+    const abort = () => stop.abort();
+    signal.addEventListener('abort', abort, { once: true });
+    const say = (began: number) => progress(t('Mise en route de la machine Stern (langue, Free Play, volume) : {seconds} s. Environ une minute, une fois pour toutes.', { seconds: Math.round((Date.now() - began) / 1000) }), true);
+    try {
+      const outcome = await host.prepareMachine(file, {
+        signal: stop.signal,
+        starting: () => {
+          const began = Date.now();
+          if (job) job.step = 'machine';
+          say(began);
+          tick = setInterval(() => (left() ? stop.abort() : say(began)), 1000);
+        },
+      });
+      if (outcome === 'faite') return t('La machine Stern est prête : ta première partie démarre sans sa mise en route.');
+      if (outcome === 'rien') return undefined;
+      return later;
+    } catch (error) {
+      log(`UnSpike : machine non préparée à l'installation (${(error as Error).message}).`); // i18n-ignore : journal
+      return later;
+    } finally {
+      if (tick) clearInterval(tick);
+      signal.removeEventListener('abort', abort);
+    }
+  }
+
+  const joined = (...texts: (string | undefined)[]) => texts.filter(Boolean).join(' ');
+
+  // ---------- Les travaux ----------
 
   function install(): void {
     run('moteur', t('Téléchargement d’UnSpike…'), async (signal) => {
@@ -256,7 +306,8 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
     });
   }
 
-  function store(dll: string): void {
+  /** `prepared` : la table déjà prête à jouer (copie faite, ou copie réparée), dont la machine est mise en route ensuite. */
+  function store(dll: string, prepared: string | undefined): void {
     const found = search.found;
     if (!found) return;
     const total = cardBytes(found.card);
@@ -267,8 +318,13 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
         onBytes: (bytes) => progress(t('Contrôle et rangement de la carte : {percent} % de {size}', { percent: percent(bytes, total), size: formatSize(total) })),
       });
       stopWatch();
-      return t('La carte est contrôlée et rangée. Ton fichier reste dans Téléchargements : tu peux le garder ou le supprimer.');
+      return joined(t('La carte est contrôlée et rangée. Ton fichier reste dans Téléchargements : tu peux le garder ou le supprimer.'), await machine(prepared, signal));
     });
+  }
+
+  /** Une table installée avant que la machine se prépare à l'installation : sa mise en route, à la demande. */
+  function startMachine(file: string): void {
+    run('machine', t('Mise en route de la machine Stern…'), async (signal) => (await machine(file, signal)) ?? t('La machine Stern était déjà prête.'));
   }
 
   function prepare(table: TableEntry, target: SpikeTarget, game: string): void {
@@ -304,7 +360,7 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
       }
       writeCopyInfo(table, folder, { source: relative(host.tablesDir(), table.file), ...(droppedVbs ? { droppedVbs } : {}) });
       host.library.reloadTables(copy);
-      return t('La copie est dans la roue. Ta table d’origine n’a pas changé.');
+      return joined(t('La copie est dans la roue. Ta table d’origine n’a pas changé.'), await machine(copy, signal));
     });
   }
 
@@ -395,6 +451,8 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
       const copy = original ? spikeCopyOf(table, host.tables(), host.tablesDir()) : undefined;
       const vbsMissing = !original && !fs.existsSync(path.join(table.folder, 'UnSpike.vbs'));
       const prepared = original ? Boolean(copy) : !vbsMissing;
+      /** La table qui se joue (la copie, ou la table elle-même) : sa machine Stern se met en route à l'installation. */
+      const playable = original ? copy?.file : vbsMissing ? undefined : table.file;
       const done = [ready, Boolean(card), prepared];
       const step = done.indexOf(false);
       const at = step < 0 ? 3 : step;
@@ -418,7 +476,7 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
         watchCard(target);
         if (search.found) {
           const found = search.found;
-          act(1, { label: t('Contrôler et ranger la carte'), detail: t('{file}, {size} à écrire', { file: path.basename(found.file), size: formatSize(cardBytes(found.card)) }), tone: 'ok', icon: 'check', key: 'spike:store', run: () => store(current.dll) });
+          act(1, { label: t('Contrôler et ranger la carte'), detail: t('{file}, {size} à écrire', { file: path.basename(found.file), size: formatSize(cardBytes(found.card)) }), tone: 'ok', icon: 'check', key: 'spike:store', run: () => store(current.dll, playable) });
         }
         act(1, { label: t('Ouvrir la page de Stern'), detail: t('Tu acceptes le contrat et tu télécharges la carte'), ...(search.found ? {} : { tone: 'ok' as const }), icon: 'link', key: 'spike:stern', run: () => openStern(target) });
         act(1, { label: t('Chercher à nouveau'), detail: t('Dans Téléchargements'), icon: 'refresh', key: 'spike:look', run: () => lookAndSay(target) });
@@ -427,6 +485,9 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
         else act(2, { label: t('Remettre UnSpike.vbs'), detail: t('À côté de la table'), tone: 'ok', icon: 'plus', key: 'spike:vbs', run: () => restoreVbs(table) });
       } else if (copy) {
         act(3, { label: t('Ouvrir la fiche de la copie'), detail: copy.title, tone: 'ok', icon: 'play', key: 'spike:copy', run: () => (stopWatch(), host.library.openSheet(copy)) });
+      }
+      if (!job && at === 3 && playable && host.machinePending?.(playable)) {
+        act(3, { label: t('Mettre en route la machine Stern'), detail: t('Environ une minute ici, plutôt qu’au début de ta première partie'), icon: 'check', key: 'spike:machine', run: () => startMachine(playable) });
       }
       if (!job && at === 3 && screenPending(current)) act(3, screenAction());
       actions.push(leaveAction);
@@ -497,7 +558,8 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
     stopWatch();
     notice = undefined;
     look(target);
-    host.library.openCustom(journeyBuild(table.file, target, back));
+    journey = journeyBuild(table.file, target, back);
+    host.library.openCustom(journey);
   }
 
   // ---------- Dans les émulateurs ----------

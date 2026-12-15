@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.121 · 2026-12-15
+
+- Tables Stern SPIKE 2 (UnSpike) : la mise en route de la machine Stern (langue, Free Play, volume) se fait maintenant à la fin de l'installation de la table, sur l'écran du parcours UnSpike, avec ce qui se passe et le temps écoulé. Elle ne tourne plus jamais pendant que tu es sur la roue, qui ne ralentit donc pas. Annulée, coupée ou pour une table installée avant cette version, elle se fait au début de ta première partie, derrière l'écran de chargement, ou à la demande depuis le parcours.
+
 ### 0.2.7-essai.120 · 2026-12-15
 
 - Communauté : l'onglet "Mon profil" propose "Mon espace créateur" aux comptes de créateur du Catalogue, pour déposer et suivre ses créations.

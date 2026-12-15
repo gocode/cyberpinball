@@ -1561,6 +1561,7 @@ export function createLibrary(host: LibraryHost) {
     openPage: (request) => catalogUi.acquirer.show(request),
     services: spikeServices(OFFSCREEN),
     log: (line) => console.log(line),
+    ...(host.sternMachine ? { prepareMachine: host.sternMachine.prepare, machinePending: host.sternMachine.pending } : {}),
   });
 
   // Mises à jour des tables installées : comparées à la base VPS en cache, en arrière-plan (table-updates.ts).
