@@ -67,7 +67,12 @@ export const messages: Record<string, string> = {
   'Tout reprendre': 'Resume all',
   'Retirer les terminés': 'Clear finished',
   '{n} de la liste ; les fichiers restent où ils ont été rangés': '{n} from the list; the files stay where they were put',
-  'Fichiers téléchargés': 'Downloaded files',
+  Récents: 'Recent',
+  'Tout ce que tu as téléchargé, du plus récent au plus ancien, où qu’il ait été rangé': 'Everything you downloaded, newest first, wherever it was put',
+  'fichiers téléchargés retrouver installer': 'downloaded files find install',
+  '{n} fichier · dernier : {name}': '{n} file · latest: {name}',
+  '{n} fichiers · dernier : {name}': '{n} files · latest: {name}',
+  'Rien de téléchargé pour le moment': 'Nothing downloaded yet',
   '{size} à recevoir': '{size} to receive',
   'au moins {size} à recevoir': 'at least {size} to receive',
   'Tes téléchargements, leurs reprises et les écrans où continuer.': 'Your downloads, their resumes and the screens to carry on from.',
@@ -128,7 +133,6 @@ export const messages: Record<string, string> = {
   'Ce qui arrive des sites et des amis, et ce qui est gardé': 'What is coming from sites and friends, and what is kept',
   'Téléchargement terminé : {title}. Téléchargements, dans le menu système, pour y revenir.': 'Download finished: {title}. Downloads, in the system menu, to go back to it.',
   'Écran d’origine introuvable': 'Original screen not found',
-  '{summary} conservés': '{summary} kept',
 
   // app/src/media-download.ts, media-search.ts, media-proposals.ts, install-vpx.ts, updates-menu.ts
   'Médias de VPinMediaDB : {table}': 'VPinMediaDB media: {table}',

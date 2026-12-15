@@ -160,7 +160,7 @@ export function createFilePicker(ctx: FilePickerContext) {
     const count = l ? ctx.inventory().length : 0;
     const places = pickerPlaces({ cpDownloads: l ? { count } : undefined, windowsDownloads: windowsDir(), importDir: l?.import, desktop: desktopDir(), documents: documentsDir(), drives });
     const s: PickerState = { request, places, place: places[0]!, selected: [], showAll: false, sort: DEFAULT_PICKER_SORT };
-    // Les téléchargements de Cyber Pinball d'abord, s'ils ont ce qu'on cherche ; sinon Téléchargements de Windows.
+    // Récents d'abord (tout ce qui a été téléchargé, où que ce soit), s'ils ont ce qu'on cherche ; sinon Téléchargements de Windows.
     const wanted = request.start ? places.find((p) => p.kind === ({ cp: 'cp-downloads', windows: 'windows-downloads', import: 'import', desktop: 'desktop' } as const)[request.start!]) : undefined;
     const cp = places.find((p) => p.kind === 'cp-downloads');
     const first = wanted ?? (cp && cpEntries({ ...s, place: cp }).shown.length ? cp : places.find((p) => p.kind === 'windows-downloads')) ?? places[0]!;
@@ -178,6 +178,8 @@ export function createFilePicker(ctx: FilePickerContext) {
 
   /** Ouvre un emplacement ; le curseur va sur la première ligne du contenu. */
   function enter(s: PickerState, place: Place, dir = place.path): void {
+    // Récents se lit du plus récent au plus ancien ; un dossier, par nom (chaque emplacement repart de son ordre).
+    if (s.place !== place || !s.dir) s.sort = place.kind === 'cp-downloads' ? 'date' : DEFAULT_PICKER_SORT;
     s.place = place;
     s.dir = dir;
     s.flash = undefined;
@@ -233,10 +235,10 @@ export function createFilePicker(ctx: FilePickerContext) {
     let hidden = 0;
     let error: string | undefined;
     if (s.place.kind === 'cp-downloads') {
-      title = t('Téléchargements de Cyber Pinball');
+      title = t('Récents');
       const { shown, hidden: h } = cpEntries(s);
       hidden = h;
-      for (const e of shown) rows.push(fileRow(s, e.file, { name: e.label ?? e.name, kind: DOWNLOAD_KIND_LABELS[e.kind], detail: downloadLine(e), matches: matchesFilter(e.name, r.filter), note: useNote(e) }, actions, multiple));
+      for (const e of shown) rows.push(fileRow(s, e.file, { name: e.label ?? e.name, kind: DOWNLOAD_KIND_LABELS[e.kind], detail: downloadLine(e), matches: matchesFilter(e.name, r.filter), note: useNote(e), origin: e.origin === 'windows' ? 'Windows' : undefined }, actions, multiple));
     } else {
       const dir = s.dir!;
       title = path.basename(dir) || dir;
@@ -257,7 +259,7 @@ export function createFilePicker(ctx: FilePickerContext) {
         hidden
           ? { text: t('Aucun fichier qui convienne'), detail: tn(hidden, '{n} fichier caché : il ne convient pas ici. « Afficher tous les fichiers » le montre.', '{n} fichiers cachés : ils ne conviennent pas ici. « Afficher tous les fichiers » les montre.'), tone: 'quiet' }
           : s.place.kind === 'cp-downloads'
-            ? { text: t('Aucun téléchargement pour le moment'), detail: t('Ce que Cyber Pinball télécharge est gardé ici. Essaie Téléchargements de Windows, une clé USB…'), tone: 'quiet' }
+            ? { text: t('Aucun téléchargement pour le moment'), detail: t('Ce que tu télécharges apparaît ici, où qu’il ait été rangé. Essaie une clé USB, le Bureau…'), tone: 'quiet' }
             : { text: r.mode === 'folder' ? t('Aucun sous-dossier') : t('Ce dossier est vide'), tone: 'quiet' },
       );
     } else if (hidden) rows.push({ text: tn(hidden, '{n} autre fichier caché : il ne convient pas ici', '{n} autres fichiers cachés : ils ne conviennent pas ici'), tone: 'quiet' });
@@ -283,7 +285,7 @@ export function createFilePicker(ctx: FilePickerContext) {
     gestures.push({ label: t('Annuler'), icon: 'close', run: () => ((state = undefined), r.cancel()) });
     actions.push(...gestures);
 
-    const where = s.place.kind === 'cp-downloads' ? t('Téléchargements de Cyber Pinball') : shortPath(s.dir!, 70);
+    const where = s.place.kind === 'cp-downloads' ? t('Récents : tout ce que tu as téléchargé') : shortPath(s.dir!, 70);
     const chosen = multiple && s.selected.length ? tn(s.selected.length, '{n} fichier choisi', '{n} fichiers choisis') : undefined;
     return {
       heading: r.title,
@@ -311,7 +313,7 @@ export function createFilePicker(ctx: FilePickerContext) {
   }
 
   /** Ligne d'un fichier : coché (plusieurs), pris (un seul), ou qui ne convient pas. */
-  function fileRow(s: PickerState, file: string, f: { name: string; kind: string; detail: string; matches: boolean; note?: Row['note'] }, actions: Action[], multiple: boolean): Row {
+  function fileRow(s: PickerState, file: string, f: { name: string; kind: string; detail: string; matches: boolean; note?: Row['note']; origin?: string }, actions: Action[], multiple: boolean): Row {
     const action = actions.length;
     const chosen = s.selected.some((p) => p.toLowerCase() === file.toLowerCase());
     actions.push({
@@ -328,6 +330,7 @@ export function createFilePicker(ctx: FilePickerContext) {
       },
     });
     const badges = [f.kind];
+    if (f.origin) badges.push(f.origin);
     if (chosen) badges.push(t('✓ Choisi'));
     if (!f.matches) badges.push(t('Ne convient pas'));
     return { text: f.name, detail: f.detail, badges, tone: f.matches ? undefined : 'quiet', action, pick: true, current: chosen, note: f.note };

@@ -133,6 +133,7 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
 
   // ----- Borne : bibliothèque, téléchargements, jeux -----
   machine('telechargements.json'),
+  machine('telechargements-recus.json'),
   machine('acquisition.json', SETTINGS),
   machine('mediadb.json', SETTINGS),
   machine('mises-a-jour-tables.json', SETTINGS),

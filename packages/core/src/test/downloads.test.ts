@@ -351,9 +351,9 @@ test('sélecteur : lecteurs, emplacements, sélection, chemin raccourci', () => 
 
   const places = pickerPlaces({ cpDownloads: { count: 11 }, windowsDownloads: 'D:\\Profil\\Downloads', importDir: 'D:\\CyberPinball\\import', desktop: 'D:\\Profil\\Desktop', drives });
   assert.deepEqual(places.map((p) => p.kind), ['cp-downloads', 'windows-downloads', 'import', 'desktop', 'drive', 'drive', 'drive', 'drive']);
-  assert.equal(places[0]!.label, 'Cyber Pinball');
-  assert.equal(places[0]!.detail, 'Téléchargements · 11 fichiers');
-  assert.equal(places[0]!.path, undefined, 'les téléchargements de Cyber Pinball sont une liste, pas un dossier');
+  assert.equal(places[0]!.label, 'Récents', 'Récents, premier emplacement du sélecteur');
+  assert.equal(places[0]!.detail, 'Téléchargés · 11 fichiers');
+  assert.equal(places[0]!.path, undefined, 'Récents est une liste, pas un dossier');
   assert.equal(places[4]!.icon, 'usb');
   assert.equal(places[5]!.icon, 'drive');
   assert.equal(places[4]!.path, 'E:\\');

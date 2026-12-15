@@ -157,7 +157,7 @@ export const SEARCH_PLACES: readonly SearchPlace[] = [
   // ---------- Téléchargements, Autres versions de VPX ----------
   { parent: 'downloads', target: tLater('Tout mettre en pause'), alt: [tLater('Tout reprendre')] },
   { parent: 'downloads', target: tLater('Retirer les terminés') },
-  { parent: 'downloads', target: tLater('Fichiers téléchargés') },
+  { parent: 'downloads', target: tLater('Récents'), keywords: tLater('fichiers téléchargés retrouver installer') },
   { parent: 'other-vpx', target: tLater('Ajouter un autre VPX…') },
   { parent: 'activity', target: tLater('Effacer l’activité récente') },
 
