@@ -94,6 +94,8 @@ export interface CommunityHubHost {
   };
   /** Le seul écran d'un joueur, et le mien. */
   profile: { open(key: string, back: () => void): void; openMine(back: () => void): void };
+  /** Le Catalogue des créateurs : l'entrée « Mon espace créateur » n'existe que pour un compte de créateur de cette borne. */
+  creator?: { has(): boolean; open(back: () => void): void };
   /** « Trouver un joueur » et les demandes d'amis (friends-menu.ts). */
   friends: { find(): void; requests(back: () => void): void };
   /** Les conversations où quelque chose attend (Messages en attente), et les récentes. */
@@ -679,6 +681,7 @@ export function createCommunityHub(host: CommunityHubHost): CommunityHub {
   }
 
   function profileSections(here: () => void): HubSectionSpec[] {
+    const creator = host.creator?.has() ? host.creator : undefined;
     return [
       { ...profileBand(here), column: 'left' },
       {
@@ -690,6 +693,7 @@ export function createCommunityHub(host: CommunityHubHost): CommunityHub {
           { key: 'edit', icon: 'edit', title: t('Modifier mon profil'), detail: t('Pseudo, avatar, pays'), run: () => host.library.openSystemGroupFrom('modifier-profil', here) },
           { key: 'privacy', icon: 'eye', title: t('Confidentialité'), detail: t('Profil public, ce que voient les autres'), run: () => host.library.openSystemGroupFrom('confidentialite', here) },
           { key: 'account', icon: 'account', title: t('Mon compte'), detail: t('Protéger, transférer ou supprimer mon compte'), run: () => host.library.openSystemGroupFrom('compte', here) },
+          ...(creator ? [{ key: 'creator', icon: 'layout' as const, title: t('Mon espace créateur'), detail: t('Déposer et suivre mes créations du Catalogue'), run: () => creator.open(here) }] : []),
         ],
       },
     ];

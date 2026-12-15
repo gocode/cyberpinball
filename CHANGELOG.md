@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.120 · 2026-12-15
+
+- Communauté : l'onglet "Mon profil" propose "Mon espace créateur" aux comptes de créateur du Catalogue, pour déposer et suivre ses créations.
+
 ### 0.2.7-essai.119 · 2026-12-15
 
 - Catalogue des créateurs : un créateur dont le compte a été créé sur ce PC retrouve sa place pour publier même si la borne n'en avait pas gardé la trace ; le service dit quel PC dépose, et la borne le relit à l'ouverture du Catalogue.
