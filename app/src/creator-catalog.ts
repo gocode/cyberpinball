@@ -207,6 +207,17 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
     return { ok: false, why };
   }
 
+  /**
+   * Où ce PC a fait créer la clé du compte, pour la copie gardée ici. Le droit de déposer, lui, est celui du service :
+   * s'il dit que ce PC dépose (`depot`) et que la copie manque (compte créé avant qu'elle existe, écriture perdue
+   * dans une course), elle est refaite ; jamais défaite sur un simple « non », qu'une réponse lente peut dire.
+   */
+  function whereAfter(json: Record<string, unknown>, pk: string): { where?: 'phone' | 'pc' } {
+    const had = saved?.pk === pk ? saved.where : undefined;
+    const where = had ?? (json.depot === true ? 'pc' : undefined);
+    return where ? { where } : {};
+  }
+
   /** Garde une réponse du service ; faux si l'invitation n'est pas signée par l'équipe. */
   function accept(json: Record<string, unknown>): boolean {
     const got = parseCatalogAccess(json, signKey);
@@ -217,7 +228,7 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
     // Un sommaire plus ancien que celui de la borne est laissé : il ferait réapparaître ce qui a été retiré.
     const doc = fresh && fresh.numero >= (known?.numero ?? 0) ? (json.index as SignedBody) : known ? saved?.index : undefined;
     const retirees = Array.isArray(json.retirees) ? json.retirees.filter((id): id is string => typeof id === 'string') : saved?.pk === pk ? saved.retirees : undefined;
-    keep({ v: 1, pk, ...(retirees?.length ? { retirees } : {}), access: { invitation: { pc: got.pc, doc: got.doc }, ...(got.compte ? { compte: got.compte } : {}) }, ...(doc ? { index: { b: doc.b, s: doc.s } } : {}), ...(got.compte && saved?.pk === pk && saved.where ? { where: saved.where } : {}), ...(saved?.pk === pk && saved.pending ? { pending: saved.pending } : {}) });
+    keep({ v: 1, pk, ...(retirees?.length ? { retirees } : {}), access: { invitation: { pc: got.pc, doc: got.doc }, ...(got.compte ? { compte: got.compte } : {}) }, ...(doc ? { index: { b: doc.b, s: doc.s } } : {}), ...(got.compte ? whereAfter(json, pk) : {}), ...(saved?.pk === pk && saved.pending ? { pending: saved.pending } : {}) });
     return true;
   }
 
