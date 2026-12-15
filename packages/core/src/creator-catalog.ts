@@ -104,6 +104,8 @@ export function recoveryProof(typed: string): { code: string; cle: string } | un
 }
 
 /** Page du téléphone qui crée la clé d'accès (packages/service-telephone/public/createur.html) ; le jeton est dans le fragment. */
+/** Le registre des créateurs sur son propre service (VPS). PAS encore l'adresse par défaut de la borne : tant que le DNS et le service ne sont pas en place (et la bascule faite), la borne appelle le Worker, qui la renvoie ici (308). */
+export const CREATOR_CATALOG_ORIGIN = 'https://catalogue.cyberpinball.com';
 export const CREATOR_PHONE_PAGE = 'https://t.cyberpinball.com/createur#';
 
 /** Jeton d'un QR code d'inscription : au hasard, neuf à chaque fois. */

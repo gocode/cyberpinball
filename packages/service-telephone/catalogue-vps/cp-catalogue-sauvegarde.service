@@ -1,0 +1,16 @@
+[Unit]
+Description=Sauvegarde du registre du Catalogue (copie locale, puis hors du serveur)
+After=cp-catalogue.service
+
+[Service]
+Type=oneshot
+User=cpcatalogue
+Group=cpcatalogue
+EnvironmentFile=/etc/cp-catalogue/catalogue.env
+ExecStart=/usr/bin/node /opt/cp-catalogue/catalogue-vps/sauvegarde.mjs sauvegarder
+TimeoutStartSec=30min
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/cp-catalogue
+ProtectHome=yes
+PrivateTmp=yes

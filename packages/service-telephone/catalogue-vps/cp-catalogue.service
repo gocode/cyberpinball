@@ -1,0 +1,33 @@
+[Unit]
+Description=Registre du Catalogue des createurs Cyber Pinball
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=cpcatalogue
+Group=cpcatalogue
+EnvironmentFile=/etc/cp-catalogue/catalogue.env
+WorkingDirectory=/var/lib/cp-catalogue
+ExecStart=/usr/bin/node /opt/cp-catalogue/catalogue-vps/serveur.mjs
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+# Isolation : seul /var/lib/cp-catalogue est inscriptible
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/cp-catalogue
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+MemoryMax=600M
+
+[Install]
+WantedBy=multi-user.target

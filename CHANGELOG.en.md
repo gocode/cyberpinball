@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.127 · 2026-12-15
+
+- The Creators' Catalogue registry can run on its own server: cabs are redirected there with no change for you, and if the server does not answer, the cab keeps the last signed catalogue it read.
+
 ### 0.2.7-essai.126 · 2026-12-15
 
 - Live statistics: the per-minute and per-hour detail and the network readings can now be archived on Cyber Pinball's server with no time limit; the service only deletes them once archived, with a 7-day cap if archiving is down (no effect for players).
