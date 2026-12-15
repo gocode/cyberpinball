@@ -421,6 +421,7 @@ import {
   type SpikeFacts,
   usageVpxVersion,
   spikeGated, spikeMap,
+  tableSourceOf,
   createLeagueClient,
 } from '@cyberpinball/core';
 import { bringToFront, foregroundWindow, keysDown, listWindows, moveWindow, probeDisplayLinks, processIdsByName, runningProcessNames, setWindowBounds, stripWindowFrame, visibleWindowsOf, type WindowInfo } from '@cyberpinball/win-displays';
@@ -664,6 +665,11 @@ import { createNewsMenu } from './news-menu';
 import { createCatalogueWait } from './catalogue-attente';
 import { createCreatorCatalog } from './creator-catalog';
 import { createCreatorCatalogMenu } from './creator-catalog-menu';
+import { unpackArchive } from './archives';
+import { createCreatorInstall } from './creator-install';
+import { createCreatorPreviews } from './creator-previews';
+import { createCreatorWorkMenu } from './creator-work-menu';
+import { createCreatorReviews } from './creator-reviews-menu';
 import { createPasskey } from './creator-passkey';
 import { createSystemSearch } from './system-search-menu';
 import { demoCharter, seedSimulatedFriends, simulatedPlayersWanted, startSimulatedPlayers } from './social-demo';
@@ -4337,17 +4343,49 @@ library.provideSystemItem('news', newsMenu.item);
 // L'avant-première du Catalogue, pour les créateurs invités (creator-catalog.ts et creator-catalog-menu.ts).
 // Hors écran ou réseau simulé, jamais le vrai service : un essai donne le sien, avec sa clé de signature,
 // par CYBERPINBALL_CATALOGUE_ESSAI (fichier { origin, signPublic }), lu hors écran seulement.
-const catalogTrial = OFFSCREEN && process.env.CYBERPINBALL_CATALOGUE_ESSAI ? (JSON.parse(fs.readFileSync(process.env.CYBERPINBALL_CATALOGUE_ESSAI, 'utf8')) as { origin: string; signPublic: string }) : undefined;
+const catalogTrial = OFFSCREEN && process.env.CYBERPINBALL_CATALOGUE_ESSAI ? (JSON.parse(fs.readFileSync(process.env.CYBERPINBALL_CATALOGUE_ESSAI, 'utf8')) as { origin: string; signPublic: string; sources?: string }) : undefined;
 const creatorCatalog = player.service('creator-catalog', () => createCreatorCatalog({
   dataDir: player.dir(),
   key: () => socialNet.state().key,
+  who: () => {
+    const country = socialNet.country();
+    return { name: socialNet.state().name, ...(country ? { country } : {}) };
+  },
   ...(catalogTrial ? { origin: catalogTrial.origin, signKey: catalogTrial.signPublic } : OFFSCREEN || process.env.CYBERPINBALL_RESEAU === 'simule' ? {} : { origin: process.env.CYBERPINBALL_RELAIS ?? RELAY_ORIGIN }),
   ...(safeStorage.isEncryptionAvailable() ? { seal: { hide: (text: string) => safeStorage.encryptString(text).toString('base64'), show: (sealed: string) => safeStorage.decryptString(Buffer.from(sealed, 'base64')) } } : {}),
   log: (line) => console.log(line),
 }));
+const creatorWorkMenu = player.service('creator-work-menu', () => createCreatorWorkMenu({
+  library,
+  reviews: createCreatorReviews({ library, catalog: creatorCatalog, redraw: () => broadcast() }),
+  previews: createCreatorPreviews({
+    dataDir: player.dir(),
+    ...(catalogTrial?.sources ? { address: (url: string) => catalogTrial.sources + new URL(url).pathname } : {}),
+    allow: allowPreview,
+    url: mediaUrl,
+    redraw: () => broadcast(),
+    log: (line) => console.log(line),
+  }),
+  catalog: creatorCatalog,
+  installer: createCreatorInstall({
+    dataDir: player.dir(),
+    unpack: unpackArchive,
+    downloads: () => library.downloads.manager,
+    // Essai hors écran : les adresses inventées des fiches mènent au serveur de l'essai.
+    ...(catalogTrial?.sources ? { address: (url: string) => catalogTrial.sources + new URL(url).pathname } : {}),
+    log: (line) => console.log(line),
+  }),
+  tables: () => tables.map((table) => ({ file: table.file, title: table.title, vps: tableSourceOf(table.info)?.vpsGameId ?? (typeof table.info.Info?.VPSId === 'string' ? table.info.Info.VPSId.trim() : undefined) })),
+  install: (files, table, back) => library.installFiles(files, table, back),
+  unpack: unpackArchive,
+  dataDir: player.dir(),
+  openExternal: (url) => void (OFFSCREEN ? console.log(`Catalogue : page demandée ${url}`) : shell.openExternal(url)), // i18n-ignore : journal
+  redraw: () => broadcast(),
+}));
 const creatorCatalogMenu = createCreatorCatalogMenu({
   library,
   catalog: creatorCatalog,
+  works: creatorWorkMenu,
   passkey: (request) => createPasskey(request, {
     center: () => {
       const place = playfieldPlace();

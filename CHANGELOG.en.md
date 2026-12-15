@@ -13,6 +13,14 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.115 · 2026-12-15
+
+- Creator Catalog: an invited creator publishes a first creation from their PC (What’s new › The Creator Catalog, “Publish a creation…”). The files stay with them: only their address, size and fingerprint are sent, and “My creations” says whether it is waiting for review, published, or declined with a reason. They can withdraw it.
+- Creator Catalog: an invited PC sees published creations in “See the Catalog early” and installs them, each file checked before being filed. When the creator’s site asks you to go through its page, it opens in the browser.
+- Creators' Catalog: preview images are shown in the list of creations, on their page and full size.
+- Creators' Catalog: a creation carries up to four links (video, forum, the author’s page) and its compatible tables, eight at most; its page says which ones are on this PC.
+- Creators' Catalog: invited PCs react to a creation and comment on it, the author replies and can hide comments on their creation, and anyone can report one to the team.
+
 ### 0.2.7-essai.114 · 2026-12-15
 
 - A damaged PuP-Pack video file no longer shows any message when the game ends: the player skips it on its own, the table plays as usual and the trace stays in the cabinet log.

@@ -9,6 +9,9 @@
 //   /api/catalogue/compte/telephone/etat     op « cat-tel-etat »    : où en est le téléphone
 //   /api/catalogue/compte/telephone/valider  op « cat-tel-valider » : le nombre comparé, le compte créé
 //   /api/catalogue/compte/telephone/annuler  op « cat-tel-annuler »
+//   /api/catalogue/compte/creations            op « cat-creations » : les créations du compte
+//   /api/catalogue/compte/creations/deposer    op « cat-depot »     : une création à contrôler (sa fiche, aucun fichier)
+//   /api/catalogue/compte/creations/retirer    op « cat-retirer »
 //   /api/catalogue/compte/recuperer            op « cat-recup »      : un code de récupération, ou la clé rendue
 //   /api/catalogue/compte/recuperer/defi       op « cat-recup-defi » puis
 //   /api/catalogue/compte/recuperer/cle        op « cat-recup-cle »  : la clé d'accès neuve faite sur ce PC
@@ -21,10 +24,14 @@
 //   POST /api/admin/catalogue/invitations        une invitation, signée par la clé d'administration
 //   POST /api/admin/catalogue/invitations/<id>   { revoquer: true, motif }
 //   POST /api/admin/catalogue/comptes/<id>       { rendre: document signé } ou { effacer: true, motif }
+//   GET  /api/admin/catalogue/creations          les créations déposées
+//   POST /api/admin/catalogue/creations/<id>     { refuser: true, motif } ; publier = un index qui la contient
 //   POST /api/admin/catalogue/index              l'index d'avant-première, signé, de numéro croissant
 //
 // Le service ne reçoit jamais une clé d'invitation ni un code de récupération : seulement leurs
 // empreintes. Il ne peut fabriquer ni invitation ni index : la borne vérifie la signature des deux.
+
+import { catalogueReviews } from './catalogue-avis.mjs';
 
 /** Documents signés par l'administration : ce préfixe, puis le texte du document. Les mêmes que creator-catalog.ts. */
 export const CAT_INVITATION_PREFIX = 'cyberpinball:catalogue-invitation:v1\n';
@@ -59,6 +66,12 @@ const ACCOUNT_BODY_MAX = 16_384;
 /** Algorithmes des clés d'accès (COSE) : ES256, Ed25519, et RS256 (Windows Hello sur certaines puces TPM). */
 const ALGORITHMS = [-7, -8, -257];
 
+/** Fiche d'une création (WORK_JSON_MAX de creator-work.ts), et ce qu'un compte peut en garder. */
+export const CAT_SHEET_MAX = 16_000;
+export const CAT_AWAITING_MAX = 10;
+export const CAT_WORKS_MAX = 100;
+const DEPOT_BODY_MAX = CAT_SHEET_MAX + 4_000;
+const WORK_ID = /^o_[A-Za-z0-9_-]{4,37}$/;
 const INVITATION_ID = /^i_[A-Za-z0-9_-]{10}$/;
 const ACCOUNT_ID = /^c_[A-Za-z0-9_-]{4,40}$/;
 const CONTROL = /\p{Cc}/u;
@@ -162,7 +175,7 @@ export async function verifyRegistration(cred, challenge, { fromB64u, toB64u }) 
 
 /** Les routes du Catalogue, avec les outils du service (`core`, voir worker.mjs). */
 export function creatorCatalogue(core) {
-  const { reply, limited, boundedText, sha256hex, signedRequest, seen, markSeen, writeOnce, fromB64, fromB64u, toB64u, fromHex, ed25519, newId, adminKey, HEX64, LANGS } = core;
+  const { cleanText, cleanWho, reply, limited, boundedText, sha256hex, signedRequest, seen, markSeen, writeOnce, fromB64, fromB64u, toB64u, fromHex, ed25519, newId, adminKey, HEX64, LANGS } = core;
 
   const journal = (db, now, action, cible, motif = null, signature = null) =>
     db.prepare('INSERT INTO cat_journal (at, action, cible, motif, signature) VALUES (?1, ?2, ?3, ?4, ?5)').bind(now, action, cible, motif, signature);
@@ -228,7 +241,82 @@ export function creatorCatalogue(core) {
     if (row.revoquee) return reply(410, { erreur: 'revoquee' });
     const have = Number.isSafeInteger(checked.body.n) ? checked.body.n : 0;
     const index = await env.RETOURS.prepare('SELECT numero, document, signature FROM cat_index WHERE canal = ?1 AND numero > ?2 ORDER BY numero DESC LIMIT 1').bind(CAT_CHANNEL, have).first();
-    return reply(200, { ...shown(row), ...(index ? { index: { b: index.document, s: index.signature } } : {}) });
+    // Retirées depuis leur publication (ou d'un invité révoqué) : masquées sans attendre un index neuf.
+    const { results } = await env.RETOURS.prepare("SELECT o.id FROM cat_oeuvres o LEFT JOIN cat_invitations i ON i.compte = o.compte WHERE o.publiee IS NOT NULL AND (o.etat IN ('retiree', 'refusee') OR i.id IS NULL OR i.revoquee IS NOT NULL)").all();
+    return reply(200, { ...shown(row), retirees: results.map((r) => r.id), ...(index ? { index: { b: index.document, s: index.signature } } : {}) });
+  }
+
+  // ─── Les créations ────────────────────────────────────────────────────────────────────────────────
+
+  /** Le compte de créateur de cette borne, si c'est le PC qui l'a créé ou retrouvé, ou la réponse qui l'arrête. */
+  async function authorOf(db, pk) {
+    const row = await invitationOf(db, pk);
+    if (!row) return { refusal: reply(403, { erreur: 'invitation' }) };
+    if (row.revoquee) return { refusal: reply(410, { erreur: 'revoquee' }) };
+    if (!row.compte || !(await db.prepare('SELECT 1 AS x FROM cat_depots_pc WHERE compte = ?1 AND borne = ?2').bind(row.compte, pk).first())) return { refusal: reply(403, { erreur: 'pc-depot' }) };
+    return { compte: row.compte };
+  }
+
+  const ownWorks = async (db, compte) => {
+    const { results } = await db.prepare('SELECT id, etat, fiche, motif, depose FROM cat_oeuvres WHERE compte = ?1 ORDER BY depose DESC, id LIMIT ?2').bind(compte, CAT_WORKS_MAX).all();
+    return results.map((r) => {
+      const fiche = JSON.parse(r.fiche);
+      return { id: r.id, titre: fiche.titre, version: fiche.version, etat: r.etat, ...(r.motif ? { motif: r.motif } : {}), depose: r.depose };
+    });
+  };
+
+  async function works(request, env, now) {
+    const checked = await signedRequest(request, 'cat-creations', now);
+    if (!checked.body) return reply(checked.status, { erreur: checked.why });
+    const { compte, refusal } = await authorOf(env.RETOURS, checked.body.pk);
+    return refusal ?? reply(200, { creations: await ownWorks(env.RETOURS, compte) });
+  }
+
+  /** La forme d'une fiche ; la console et les bornes revérifient chaque champ (readWorkSheet). */
+  const goodSheet = (f) =>
+    Boolean(f) && typeof f === 'object' && !Array.isArray(f) && [f.titre, f.version].every((s) => typeof s === 'string' && s.trim() && s.length <= 120 && !CONTROL.test(s)) && Array.isArray(f.parties) && f.parties.length >= 1 && f.parties.length <= 12 && new TextEncoder().encode(JSON.stringify(f)).length <= CAT_SHEET_MAX;
+
+  async function submit(request, env, now) {
+    const checked = await signedRequest(request, 'cat-depot', now, DEPOT_BODY_MAX);
+    if (!checked.body) return reply(checked.status, { erreur: checked.why });
+    const { pk, t, fiche } = checked.body;
+    if (!goodSheet(fiche)) return reply(400, { erreur: 'forme' });
+    const db = env.RETOURS;
+    if (await seen(db, pk, t)) return reply(409, { erreur: 'rejeu' });
+    const { compte, refusal } = await authorOf(db, pk);
+    if (refusal) return refusal;
+    const text = JSON.stringify(fiche);
+    // La même fiche renvoyée, sa réponse perdue en route : la création déjà déposée.
+    const same = await db.prepare("SELECT id FROM cat_oeuvres WHERE compte = ?1 AND fiche = ?2 AND etat IN ('a_controler', 'publiee')").bind(compte, text).first('id');
+    if (same) return reply(201, { id: same, creations: await ownWorks(db, compte) });
+    const counts = await db.prepare("SELECT COUNT(*) AS n, SUM(etat = 'a_controler') AS attente FROM cat_oeuvres WHERE compte = ?1").bind(compte).first();
+    if (counts.n >= CAT_WORKS_MAX || counts.attente >= CAT_AWAITING_MAX) return reply(409, { erreur: 'trop' });
+    const id = `o_${newId()}`;
+    const refused = await writeOnce(db, pk, t, [
+      ...markSeen(db, pk, t, now),
+      db.prepare("INSERT INTO cat_oeuvres (id, compte, etat, fiche, depose) VALUES (?1, ?2, 'a_controler', ?3, ?4)").bind(id, compte, text, now),
+      journal(db, now, 'depot', id),
+    ]);
+    return refused ?? reply(201, { id, creations: await ownWorks(db, compte) });
+  }
+
+  async function withdraw(request, env, now) {
+    const checked = await signedRequest(request, 'cat-retirer', now);
+    if (!checked.body) return reply(checked.status, { erreur: checked.why });
+    const { pk, t, id } = checked.body;
+    if (typeof id !== 'string' || !WORK_ID.test(id)) return reply(400, { erreur: 'forme' });
+    const db = env.RETOURS;
+    if (await seen(db, pk, t)) return reply(409, { erreur: 'rejeu' });
+    const { compte, refusal } = await authorOf(db, pk);
+    if (refusal) return refusal;
+    // La création d'un autre : comme si elle n'existait pas.
+    if (!(await db.prepare('SELECT 1 AS x FROM cat_oeuvres WHERE id = ?1 AND compte = ?2').bind(id, compte).first())) return reply(404, { erreur: 'creation' });
+    const refused = await writeOnce(db, pk, t, [
+      ...markSeen(db, pk, t, now),
+      db.prepare("UPDATE cat_oeuvres SET etat = 'retiree', motif = NULL WHERE id = ?1 AND compte = ?2").bind(id, compte),
+      journal(db, now, 'retrait', id),
+    ]);
+    return refused ?? reply(200, { creations: await ownWorks(db, compte) });
   }
 
   /** L'invitation d'une borne qui peut créer son compte, ou la réponse qui l'en empêche. */
@@ -300,6 +388,7 @@ export function creatorCatalogue(core) {
         db.prepare('INSERT INTO cat_cles (compte, cred_id, cle_publique, alg, compteur, cree) VALUES (?1, ?2, ?3, ?4, ?5, ?6)').bind(id, key.credId, key.publicKey, key.alg, key.counter, now),
         ...codes.map((c) => db.prepare('INSERT INTO cat_recup (compte, empreinte) VALUES (?1, ?2)').bind(id, c)),
         db.prepare('UPDATE cat_invitations SET compte = ?1 WHERE id = ?2').bind(id, row.id),
+        db.prepare('INSERT INTO cat_depots_pc (compte, borne, at) VALUES (?1, ?2, ?3)').bind(id, pk, now),
         journal(db, now, 'compte-cree', id),
         ...also,
       ]);
@@ -454,6 +543,9 @@ export function creatorCatalogue(core) {
         db.prepare('DELETE FROM cat_invitations_pc WHERE borne = ?1').bind(pk),
         db.prepare('INSERT INTO cat_invitations_pc (invitation, borne, at) SELECT id, ?1, ?2 FROM cat_invitations WHERE compte = ?3').bind(pk, now, compte),
         db.prepare('DELETE FROM cat_reprises WHERE borne = ?1').bind(pk),
+        // Retrouvé : ce PC seul dépose désormais, les précédents (perdus) ne le peuvent plus.
+        db.prepare('DELETE FROM cat_depots_pc WHERE compte = ?1').bind(compte),
+        db.prepare('INSERT INTO cat_depots_pc (compte, borne, at) VALUES (?1, ?2, ?3)').bind(compte, pk, now),
         journal(db, now, 'compte-recupere', compte, moyen),
         ...also,
       ]);
@@ -628,7 +720,8 @@ export function creatorCatalogue(core) {
   }
 
   const PHONE_ROUTES = { ouvrir: phoneOpens, cle: phoneKey, gardes: phoneKept, etat: phoneAsks, refuser: phoneRefuses };
-  const CABINET_ROUTES = { invitation: activate, 'avant-premiere': preview, 'compte/defi': challenge, compte: createAccount, 'compte/recuperer': recover, 'compte/recuperer/defi': recoverChallenge, 'compte/recuperer/cle': recoverKey, 'compte/recuperer/telephone': recoverPhone, 'compte/telephone': openPhone, 'compte/telephone/etat': phoneState, 'compte/telephone/valider': confirmPhone, 'compte/telephone/annuler': cancelPhone };
+  const reviews = catalogueReviews({ reply, signedRequest, seen, markSeen, writeOnce, cleanText, cleanWho, newId, invitationOf, journal, LANGS });
+  const CABINET_ROUTES = { ...reviews.routes, invitation: activate, 'avant-premiere': preview, 'compte/defi': challenge, compte: createAccount, 'compte/creations': works, 'compte/creations/deposer': submit, 'compte/creations/retirer': withdraw, 'compte/recuperer': recover, 'compte/recuperer/defi': recoverChallenge, 'compte/recuperer/cle': recoverKey, 'compte/recuperer/telephone': recoverPhone, 'compte/telephone': openPhone, 'compte/telephone/etat': phoneState, 'compte/telephone/valider': confirmPhone, 'compte/telephone/annuler': cancelPhone };
 
   /** Les routes des bornes et des téléphones (/api/catalogue/…). */
   async function routes(request, env, url, now) {
@@ -701,7 +794,9 @@ export function creatorCatalogue(core) {
   /** Tout ce qui fait ce compte : le nom est libéré, l'invitation reste et peut en créer un autre. */
   const erasing = (db, compte) => [
     db.prepare('DELETE FROM cat_telephones WHERE borne IN (SELECT p.borne FROM cat_invitations_pc p JOIN cat_invitations i ON i.id = p.invitation WHERE i.compte = ?1)').bind(compte),
-    ...['cat_cles', 'cat_recup', 'cat_rendus', 'cat_reprises'].map((table) => db.prepare(`DELETE FROM ${table} WHERE compte = ?1`).bind(compte)),
+    // Les créations restent, vidées, le temps que les bornes les masquent.
+    db.prepare("UPDATE cat_oeuvres SET etat = 'retiree', fiche = '{}', motif = NULL, compte = NULL WHERE compte = ?1").bind(compte),
+    ...['cat_cles', 'cat_recup', 'cat_rendus', 'cat_reprises', 'cat_depots_pc'].map((table) => db.prepare(`DELETE FROM ${table} WHERE compte = ?1`).bind(compte)),
     db.prepare('DELETE FROM cat_comptes WHERE id = ?1').bind(compte),
     db.prepare('UPDATE cat_invitations SET compte = NULL WHERE compte = ?1').bind(compte),
   ];
@@ -737,8 +832,13 @@ export function creatorCatalogue(core) {
     const db = env.RETOURS;
     const last = (await db.prepare('SELECT MAX(numero) AS n FROM cat_index WHERE canal = ?1').bind(CAT_CHANNEL).first('n')) ?? 0;
     if (doc.numero <= last) return reply(409, { erreur: 'numero', numero: last });
+    const ids = JSON.stringify(doc.oeuvres.map((o) => String(o?.id)));
+    // Retirée ou refusée entre la lecture par la console et la signature : l'index est à refaire.
+    const gone = (await db.prepare("SELECT id FROM cat_oeuvres WHERE etat IN ('retiree', 'refusee') AND id IN (SELECT value FROM json_each(?1))").bind(ids).all()).results.map((r) => r.id);
+    if (gone.length) return reply(409, { erreur: 'creation', creations: gone });
     const refused = await writeOnce(db, 'admin', date, [
       ...markSeen(db, 'admin', date, now),
+      db.prepare("UPDATE cat_oeuvres SET etat = 'publiee', publiee = COALESCE(publiee, ?1) WHERE etat = 'a_controler' AND id IN (SELECT value FROM json_each(?2))").bind(now, ids),
       db.prepare('INSERT INTO cat_index (canal, numero, document, signature, at) VALUES (?1, ?2, ?3, ?4, ?5)').bind(CAT_CHANNEL, doc.numero, body.b, body.s, now),
       db.prepare('DELETE FROM cat_index WHERE canal = ?1 AND numero <= ?2').bind(CAT_CHANNEL, doc.numero - INDEX_KEPT),
       journal(db, now, 'index', `${CAT_CHANNEL}/${doc.numero}`, null, body.s),
@@ -746,14 +846,42 @@ export function creatorCatalogue(core) {
     return refused ?? reply(201, { numero: doc.numero });
   }
 
+  async function listWorks(db) {
+    const { results } = await db.prepare("SELECT o.*, c.nom AS createur, i.nom AS invite, i.profil, i.revoquee FROM cat_oeuvres o JOIN cat_comptes c ON c.id = o.compte LEFT JOIN cat_invitations i ON i.compte = o.compte WHERE o.etat <> 'retiree' ORDER BY o.depose DESC, o.id").all();
+    return reply(200, {
+      creations: results
+        .filter((r) => r.invite !== null && !r.revoquee)
+        .map((r) => ({ id: r.id, etat: r.etat, compte: r.compte, createur: r.createur, invite: r.invite, profil: r.profil ?? '', ...(r.motif ? { motif: r.motif } : {}), depose: r.depose, fiche: JSON.parse(r.fiche) })),
+    });
+  }
+
+  /** Refuser, avec le motif que le créateur lira. Une création déjà publiée sort aussi des bornes. */
+  async function refuseWork(env, id, body, date, now) {
+    const motif = typeof body.motif === 'string' ? body.motif.trim() : '';
+    if (body.refuser !== true || !motif || motif.length > 500) return reply(400, { erreur: 'forme' });
+    const db = env.RETOURS;
+    const row = await db.prepare('SELECT etat FROM cat_oeuvres WHERE id = ?1').bind(id).first();
+    if (!row || row.etat === 'retiree') return reply(404, { erreur: 'creation' });
+    const refused = await writeOnce(db, 'admin', date, [
+      ...markSeen(db, 'admin', date, now),
+      db.prepare("UPDATE cat_oeuvres SET etat = 'refusee', motif = ?1 WHERE id = ?2").bind(motif, id),
+      journal(db, now, 'refus', id, motif),
+    ]);
+    return refused ?? reply(200, { id });
+  }
+
   /** Les routes de l'administration (signature déjà vérifiée) ; undefined pour les autres. */
   async function admin(env, method, route, raw, date, now) {
     if (!route.startsWith('catalogue/')) return undefined;
     const rest = route.slice('catalogue/'.length);
     if (rest === 'invitations' && method === 'GET') return listInvitations(env.RETOURS);
+    if (rest === 'creations' && method === 'GET') return listWorks(env.RETOURS);
+    if (rest === 'signalements' && method === 'GET') return reviews.reported(env.RETOURS);
+    const comment = /^commentaires\/(k_[A-Za-z0-9_-]{6,16})$/.exec(rest);
+    const work = /^creations\/(o_[A-Za-z0-9_-]{4,37})$/.exec(rest);
     const one = /^invitations\/(i_[A-Za-z0-9_-]{10})$/.exec(rest);
     const account = /^comptes\/(c_[A-Za-z0-9_-]+)$/.exec(rest);
-    if (rest !== 'invitations' && rest !== 'index' && !one && !(account && ACCOUNT_ID.test(account[1]))) return reply(404, { erreur: 'inconnue' });
+    if (rest !== 'invitations' && rest !== 'index' && !work && !comment && !one && !(account && ACCOUNT_ID.test(account[1]))) return reply(404, { erreur: 'inconnue' });
     if (method !== 'POST') return reply(405, { erreur: 'méthode' });
     let body;
     try {
@@ -762,6 +890,8 @@ export function creatorCatalogue(core) {
       return reply(400, { erreur: 'forme' });
     }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return reply(400, { erreur: 'forme' });
+    if (comment) return reviews.decide(env, comment[1], body, date, now);
+    if (work) return refuseWork(env, work[1], body, date, now);
     if (one) return revoke(env, one[1], body, date, now);
     if (account) return manageAccount(env, account[1], body, date, now);
     return rest === 'index' ? publishIndex(env, body, date, now) : addInvitation(env, body, date, now);
@@ -772,9 +902,10 @@ export function creatorCatalogue(core) {
    * créateur que le joueur efface avec, accepté seulement si ce PC y est lié.
    */
   async function forgotten(db, pk, createur, now) {
-    const links = ['cat_invitations_pc', 'cat_defis', 'cat_telephones', 'cat_reprises'].map((table) => db.prepare(`DELETE FROM ${table} WHERE borne = ?1`).bind(pk));
+    const links = ['cat_invitations_pc', 'cat_defis', 'cat_telephones', 'cat_reprises', 'cat_depots_pc'].map((table) => db.prepare(`DELETE FROM ${table} WHERE borne = ?1`).bind(pk));
     const mine = typeof createur === 'string' && (await db.prepare('SELECT 1 AS x FROM cat_invitations_pc p JOIN cat_invitations i ON i.id = p.invitation WHERE p.borne = ?1 AND i.compte = ?2').bind(pk, createur).first());
-    return mine ? [...erasing(db, createur), journal(db, now, 'compte-efface', createur, 'joueur'), ...links] : links;
+    const own = [...links, ...reviews.forgotten(db, pk)];
+    return mine ? [...erasing(db, createur), journal(db, now, 'compte-efface', createur, 'joueur'), ...own] : own;
   }
 
   return { routes, admin, forgotten };

@@ -263,6 +263,11 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   profile('catalogue.json', SETTINGS),
   // L'invitation à l'avant-première du Catalogue et son index (app/src/creator-catalog.ts) : ils suivent la clé du profil.
   profile('catalogue-avant-premiere.json', { ...SETTINGS, erased: true }),
+  // La création en cours de description (app/src/creator-work-menu.ts) ; les parties reçues d'une création
+  // installée (creator-install.ts) et les aperçus gardés (creator-previews.ts).
+  profile('catalogue-brouillon.json', { ...SETTINGS, erased: true }),
+  profile('catalogue-recu/'),
+  profile('catalogue-apercus/'),
   profile('retours.json', SETTINGS),
   profile('retours-fils.json', SETTINGS),
   profile('retours/', { strict: true }),

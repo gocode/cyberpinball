@@ -15,6 +15,14 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.115 · 2026-12-15
+
+- Catalogue des créateurs : un créateur invité publie une première création depuis son PC (Nouveautés › Le Catalogue des créateurs, « Publier une création… »). Les fichiers restent chez lui : seules leur adresse, leur taille et leur empreinte partent, et « Mes créations » dit si elle est à contrôler, publiée ou refusée avec son motif. Il peut la retirer.
+- Catalogue des créateurs : un PC invité voit les créations publiées dans « Voir le Catalogue en avant-première » et les installe, chaque fichier vérifié avant d’être rangé. Quand le site du créateur veut qu’on passe par sa page, elle s’ouvre dans le navigateur.
+- Catalogue des créateurs : les images d'aperçu s'affichent dans la liste des créations, sur leur fiche et en grand.
+- Catalogue des créateurs : une création porte jusqu’à quatre liens (vidéo, forum, page de l’auteur) et ses tables compatibles, huit au plus ; la fiche dit lesquelles sont sur ce PC.
+- Catalogue des créateurs : les PC invités réagissent à une création et la commentent, l’auteur répond, masque sur sa création, et chacun peut signaler à l’équipe.
+
 ### 0.2.7-essai.114 · 2026-12-15
 
 - Un fichier vidéo de PuP-Pack endommagé n'affiche plus aucun message à la fin de la partie : le lecteur le saute seul, la table se joue comme d'habitude et la trace reste dans le journal de la borne.

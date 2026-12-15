@@ -55,7 +55,9 @@ export type DownloadJobKind =
   /** Jeu du catalogue des Jeux (jeux-installation.ts). */
   | 'game'
   /** Morceaux d'une playlist du Juke-box (son et vidéo muette, par yt-dlp : jukebox-youtube.ts). */
-  | 'jukebox';
+  | 'jukebox'
+  /** Partie d'une création du Catalogue des créateurs, à son adresse d'origine (creator-install.ts). */
+  | 'creation';
 
 export type DownloadState = 'queued' | 'running' | 'waiting' | 'paused' | 'done' | 'failed' | 'cancelled';
 
