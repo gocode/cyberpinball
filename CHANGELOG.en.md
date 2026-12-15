@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.116 · 2026-12-15
+
+- UnSpike: when the SD card you received isn't the one for this table, the setup now names the file that just arrived in Downloads instead of an old card for another table left there. Until now it repeated the same file on every search.
+- The 0.2.7-essai.114 note mentioned test versions 109 to 112: 113 also shipped without the patched VPX. On these versions, an analog plunger could again launch the ball weakly on some tables; 114 and later put everything back.
+
 ### 0.2.7-essai.115 · 2026-12-15
 
 - Creator Catalog: an invited creator publishes a first creation from their PC (What’s new › The Creator Catalog, “Publish a creation…”). The files stay with them: only their address, size and fingerprint are sent, and “My creations” says whether it is waiting for review, published, or declined with a reason. They can withdraw it.

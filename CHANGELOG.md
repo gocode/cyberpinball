@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.116 · 2026-12-15
+
+- UnSpike : quand la carte SD reçue n'est pas celle de la table, le parcours nomme le fichier qui vient d'arriver dans Téléchargements, plus une ancienne carte d'une autre table restée là. Il redisait jusqu'ici le même fichier à chaque recherche.
+- La note de la 0.2.7-essai.114 parlait des versions d'essai 109 à 112 : la 113 était elle aussi partie sans le VPX corrigé. Sur ces versions, un lanceur analogique pouvait de nouveau lancer la bille sans force sur certaines tables ; la 114 et les suivantes remettent tout en place.
+
 ### 0.2.7-essai.115 · 2026-12-15
 
 - Catalogue des créateurs : un créateur invité publie une première création depuis son PC (Nouveautés › Le Catalogue des créateurs, « Publier une création… »). Les fichiers restent chez lui : seules leur adresse, leur taille et leur empreinte partent, et « Mes créations » dit si elle est à contrôler, publiée ou refusée avec son motif. Il peut la retirer.

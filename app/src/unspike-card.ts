@@ -37,6 +37,14 @@ const lower = (s: string) => path.basename(s).toLowerCase();
 /** Nom d'image donné par Stern à ses cartes (« jaws_pro-1_02_0.Release.16G.sdcard.raw ») : jamais une image renommée. */
 const STERN_IMAGE = /^[a-z0-9_]+-[\d_]+[a-z0-9_]*\.release\.\d+g\.sdcard\.raw$/i;
 
+const modified = (file: string) => {
+  try {
+    return fs.statSync(file).mtimeMs;
+  } catch {
+    return 0;
+  }
+};
+
 const quoted = (label: string) => t('« {name} »', { name: label });
 
 /** Les liens de la page de Stern qui donnent la carte de ces jeux : « JAWS Premium » ou « JAWS Limited Edition ». */
@@ -88,7 +96,10 @@ export function searchCard(dirs: readonly string[], games: readonly string[], si
       if (card) return { found: { card, file: c.file, ...(c.entry && { entry: c.entry }) } };
     }
   }
-  const other = candidates.find((c) => (owner(c.name) ? !games.includes(owner(c.name)!.game) : STERN_IMAGE.test(c.name)));
+  // La plus récente : celle que le joueur vient de recevoir, pas une vieille carte d'une autre table restée là
+  // (l'ordre des noms faisait redire « guardians-… » à chaque recherche, jamais le fichier qui venait d'arriver).
+  const others = candidates.filter((c) => (owner(c.name) ? !games.includes(owner(c.name)!.game) : STERN_IMAGE.test(c.name)));
+  const other = others.map((c) => ({ c, at: modified(c.file) })).sort((a, b) => b.at - a.at)[0]?.c;
   return other ? { other: { file: other.file, ...(owner(other.name) && { card: owner(other.name)! }) } } : {};
 }
 

@@ -303,7 +303,7 @@ const appPackage = path.join(release, update.UPDATE_APP_NAME);
 if (!rapid && !fs.existsSync(installer)) fail(`${installer} manque.`);
 if (!fs.existsSync(appPackage)) fail(`${appPackage} manque.`);
 // Le paquet relu tel qu'il partira : sans son code, les bornes le refuseraient (0.1.13-essai.1) ; sans le VPX corrigé,
-// elles remettraient le VPX officiel (0.2.7-essai.109 à 112).
+// elles remettraient le VPX officiel (0.2.7-essai.109 à 113).
 const packageMissing = zipProblems(appPackage, windowsTar(), PUBLISHED_FILES);
 if (packageMissing.length) fail(`${update.UPDATE_APP_NAME} incomplet, rien n'est publié : il manque ${packageMissing.join(', ')}. Relancez sans --sans-fabrication.`);
 

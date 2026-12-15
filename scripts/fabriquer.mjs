@@ -220,7 +220,7 @@ for (const name of fs.readdirSync(installerDir)) {
 // bibliothèques DOF et PinMAME, avec les correctifs de
 // packages/vpx-corrige, posés à la place des officiels avant chaque partie. Construit avec les mêmes outils ; sans eux,
 // ou en cas d'échec, l'application est faite sans lui et les parties gardent les fichiers officiels, sauf pour une
-// publication, qui s'arrête (essais 0.2.7-essai.109 à 112 partis sans lui le 14/12/2026). Les correctifs et leur
+// publication, qui s'arrête (essais 0.2.7-essai.109 à 113 partis sans lui les 14 et 15/12/2026). Les correctifs et leur
 // recette vont avec (licence GPL de VPX : les sources des changements accompagnent le binaire).
 {
   const { buildVpxCorrige, VPX_CORRIGE_SOURCE, VPX_CORRIGE_PUP, VPX_CORRIGE_DOF, VPX_CORRIGE_DMDUTIL, VPX_CORRIGE_B2S, VPX_CORRIGE_PINMAME_PLUGIN, VPX_CORRIGE_PINMAME } = await import('./vpx-corrige.mjs');
