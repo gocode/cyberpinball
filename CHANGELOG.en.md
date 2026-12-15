@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.118 · 2026-12-15
+
+- Stern SPIKE 2 tables (UnSpike): the first game of a title starts much faster. Setting up the Stern machine (language, Free Play, volume), which added 30 to 50 s to that first game, now happens outside games, while Cyber Pinball sits on the menu with no game running. If you start a table during this setup, it stops cleanly before your game, or your game picks it up if it is the same title.
+- The log gives the duration of each startup step of an UnSpike table (VPX, Stern game attached, switches read, buttons handed back): useful to report a slow loading.
+
 ### 0.2.7-essai.117 · 2026-12-15
 
 - New "Recent" view, at the top of the Downloads screen: everything you downloaded, newest first, wherever it was put (Cyber Pinball downloads, files put in their place in a table, Windows Downloads from the last 30 days). A file moved or deleted simply drops out of the list.

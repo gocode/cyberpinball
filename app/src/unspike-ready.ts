@@ -26,6 +26,47 @@ export function spikeSwitchesKnown(log: string): boolean {
   return false;
 }
 
+/** Heure locale « HH:MM:SS.mmm » du journal du connecteur, rapportée au jour de `since` (à ±12 h près). */
+function logTime(stamp: string, since: number): number {
+  const [h, m, s] = stamp.split(':').map(Number) as [number, number, number];
+  const at = new Date(since);
+  at.setHours(h, m, 0, 0);
+  let t = at.getTime() + Math.round(s * 1000);
+  const halfDay = 12 * 3600_000;
+  if (t - since > halfDay) t -= 2 * halfDay;
+  else if (since - t > halfDay) t += 2 * halfDay;
+  return t;
+}
+
+/**
+ * Durée de chaque étape du démarrage, d'après le dernier « Run: » du journal du connecteur : lancement de VPX,
+ * Run du contrôleur, jeu Stern rattaché, liste des contacts lue, boutons rendus (`readyAt`). Mesure du
+ * chargement : chaque gain se lit étape par étape. undefined sans « Run: ».
+ */
+export function spikeBootSteps(log: string, since: number, readyAt: number): string | undefined {
+  const lines = log.split('\n');
+  let start = -1;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (/ Run: /.test(lines[i]!)) {
+      start = i;
+      break;
+    }
+  }
+  if (start < 0) return undefined;
+  const at = (re: RegExp) => {
+    for (let i = start; i < lines.length; i++) {
+      const found = re.exec(lines[i]!);
+      if (found) return logTime(found[1]!, since);
+    }
+    return undefined;
+  };
+  const run = at(/^(\d\d:\d\d:\d\d\.\d+) Run: /);
+  const attached = at(/^(\d\d:\d\d:\d\d\.\d+) attached to /);
+  const switches = at(/^(\d\d:\d\d:\d\d\.\d+) switch table: [1-9]\d* ids/);
+  const span = (a: number | undefined, b: number | undefined) => (a === undefined || b === undefined ? '?' : `${((b - a) / 1000).toFixed(1)} s`);
+  return `UnSpike : étapes du démarrage : VPX > Run ${span(since, run)} ; Run > jeu rattaché ${span(run, attached)} ; rattaché > contacts lus ${span(attached, switches)} ; contacts > boutons rendus ${span(switches, readyAt)}.`; // i18n-ignore : journal
+}
+
 export function spikeStateLine(memory: SpikeMemory | undefined): string {
   const yes = (v: boolean | undefined) => (v === undefined ? 'inconnu' : v ? 'oui' : 'non'); // i18n-ignore : journal
   const read = memory?.kind === 'read' ? memory : undefined;
@@ -100,7 +141,10 @@ export function startSpikeReady(o: SpikeReadyOptions): { poll(): void; end(): vo
   const poll = () => {
     if (done) return;
     if (ready()) {
+      const readyAt = now();
       finish(`UnSpike : boutons lus ${seconds()} s après le lancement de VPX ; ${state}.`); // i18n-ignore : journal
+      const steps = spikeBootSteps(freshLog(o.logFile, o.since) ?? '', o.since, readyAt);
+      if (steps) o.log(steps);
     } else if (now() - o.since >= cap) {
       finish(`[avertissement] UnSpike : boutons non rendus après ${seconds()} s ; ${state}.`); // i18n-ignore : journal
     }
