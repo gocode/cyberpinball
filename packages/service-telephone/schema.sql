@@ -510,3 +510,8 @@ CREATE TABLE IF NOT EXISTS ligue_semaines (saison TEXT NOT NULL, n INTEGER NOT N
 CREATE TABLE IF NOT EXISTS ligue_votes (saison TEXT NOT NULL, n INTEGER NOT NULL, pk TEXT NOT NULL, board TEXT NOT NULL, PRIMARY KEY (saison, n, pk));
 CREATE TABLE IF NOT EXISTS ligue_scores (saison TEXT NOT NULL, n INTEGER NOT NULL, pk TEXT NOT NULL, board TEXT NOT NULL, held INTEGER NOT NULL DEFAULT 0, score INTEGER NOT NULL, at TEXT NOT NULL, recu INTEGER NOT NULL, PRIMARY KEY (saison, n, pk, board, held));
 CREATE TABLE IF NOT EXISTS ligue_resultats (saison TEXT NOT NULL, n INTEGER NOT NULL, body TEXT NOT NULL, sig TEXT NOT NULL, PRIMARY KEY (saison, n));
+-- Demandes de l'ancienne adresse du Catalogue renvoyées au VPS (catalogue-renvoi.mjs), par jour : plus aucune pendant quatorze jours, le renvoi se retire.
+CREATE TABLE IF NOT EXISTS renvois_catalogue (
+  jour TEXT PRIMARY KEY,
+  n INTEGER NOT NULL
+);

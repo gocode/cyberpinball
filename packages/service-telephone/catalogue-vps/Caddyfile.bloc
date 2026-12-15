@@ -1,0 +1,24 @@
+# A ajouter au Caddyfile du VPS (apres le bloc de la boutique) : le registre du Catalogue des createurs.
+catalogue.cyberpinball.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8098 {
+		# L'adresse du joueur, telle que Caddy la voit : remplace tout ce que le client aurait envoye.
+		header_up X-Forwarded-For {remote_host}
+	}
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+	}
+	request_body {
+		# Le sommaire signe des fiches (route admin /index) peut atteindre 1,9 Mo ; le service coupe lui-meme a 2 Mo.
+		max_size 2MB
+	}
+	log {
+		output file /var/log/caddy/catalogue.log {
+			roll_size 20MiB
+			roll_keep 10
+			roll_keep_for 720h
+		}
+	}
+}

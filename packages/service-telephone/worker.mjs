@@ -58,6 +58,7 @@
 // tableau de bord Cloudflare) : les essais s'en servent pour signer avec une clé de test.
 
 import { creatorCatalogue } from './catalogue.mjs';
+import { effacerChezCatalogue, renvoiCatalogue } from './catalogue-renvoi.mjs';
 import { COMMENT_COLUMNS, commentThread } from './commentaires.mjs';
 import { aggregateStats, checkBatch, checkLive, checkReleve, countryOf, dashboard, liveBoard, purgeStats, readArchiveAck, recordArchiveAck, recordBatch, recordLive, releveStatements, RESEAU_BODY_MAX, STATS_BODY_MAX, STATS_LIVE_BODY_MAX } from './statistiques.mjs';
 
@@ -132,7 +133,7 @@ const API_HEADERS = {
 
 /** En-têtes de la page du raccourci (les mêmes que public/_headers, que la page servie par le Worker ne reçoit pas). */
 export const PAGE_HEADERS = {
-  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://catalogue.cyberpinball.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'Referrer-Policy': 'no-referrer',
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
@@ -697,11 +698,15 @@ async function rename(request, env, now) {
  */
 async function forget(request, env, now) {
   if (await limited(request, env)) return reply(429, { erreur: 'trop' });
+  const sent = request.clone();
   const checked = await signedRequest(request, 'forget', now);
   if (!checked.body) return reply(checked.status, { erreur: checked.why });
   const { pk, t } = checked.body;
   const db = env.RETOURS;
   if (await seen(db, pk, t)) return reply(409, { erreur: 'rejeu' });
+  // Le registre du Catalogue sur le VPS efface aussi ce que la borne y a laissé : avant l'écriture d'ici (sinon la borne ne pourrait pas réessayer).
+  const away = await effacerChezCatalogue(env, await sent.text());
+  if (away) return away;
   const propositions = await db.prepare('SELECT COUNT(*) AS n FROM propositions WHERE author = ?1').bind(pk).first('n');
   const refused = await writeOnce(db, pk, t, [
     ...markSeen(db, pk, t, now),
@@ -1347,6 +1352,9 @@ async function retours(request, env, url, now, ctx) {
   if (!known) return undefined;
   if (!env.RETOURS) return reply(503, { erreur: 'indisponible' });
   try {
+    // Le registre du Catalogue est sur le VPS : le Worker renvoie (catalogue-renvoi.mjs).
+    const moved = await renvoiCatalogue(env, request, url, now);
+    if (moved) return moved;
     if (path.startsWith('/api/admin/')) return await admin(request, env, url, now, ctx);
     if (path.startsWith('/api/catalogue/')) return await catalogue.routes(request, env, url, now);
     if (path === '/api/statistiques') return await receiveStats(request, env, now);

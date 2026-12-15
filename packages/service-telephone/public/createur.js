@@ -149,6 +149,9 @@
     let view = { screen: 'wait' };
     let challenge;
     let busy = false;
+    /** Le registre des créateurs : sur le Worker (adresse relative) tant qu'il n'a pas dit qu'il est parti. */
+    const REGISTRY = 'https://catalogue.cyberpinball.com';
+    let base = '';
 
     // `reprise` : ce QR code retrouve un compte, les écrans le disent autrement.
     const show = (next) => env.show((view = memory.reprise ? { ...next, reprise: memory.reprise } : next));
@@ -164,9 +167,15 @@
     /** Une demande au service : { status, json }, undefined sans réponse. */
     async function ask(route, more) {
       try {
-        const r = await env.fetch(`/api/catalogue/telephone/${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jeton: token, secret: memory.secret, ...more }) });
+        const r = await env.fetch(`${base}/api/catalogue/telephone/${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jeton: token, secret: memory.secret, ...more }) });
         if (r.status >= 500 || r.status === 429) return undefined;
-        return { status: r.status, json: await r.json() };
+        const json = await r.json();
+        // Le registre est passé sur le VPS : le Worker le dit, la page s'y rend (seulement à l'adresse connue d'avance).
+        if (r.status === 200 && json && json.deplace === REGISTRY && base !== REGISTRY) {
+          base = REGISTRY;
+          return await ask(route, more);
+        }
+        return { status: r.status, json };
       } catch {
         return undefined;
       }

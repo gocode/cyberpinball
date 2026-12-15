@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.127 · 2026-12-15
+
+- Le registre du Catalogue des créateurs peut tourner sur son propre serveur : les bornes y sont renvoyées sans rien changer pour toi, et si le serveur ne répond pas, la borne garde le dernier catalogue signé qu'elle a lu.
+
 ### 0.2.7-essai.126 · 2026-12-15
 
 - Statistiques en direct : le détail à la minute, par heure et le relevé du réseau peuvent désormais être archivés sur le serveur de Cyber Pinball sans limite de durée ; le service ne les efface qu'une fois archivés, avec un plafond de 7 jours si l'archivage est en panne (aucun effet pour les joueurs).
