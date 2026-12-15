@@ -55,7 +55,7 @@ test('paquet : le zip relu avant l’envoi ; incomplet ou illisible, il est refu
   }
 });
 
-test('publication : un paquet sans le VPX corrigé, ou sans un autre composant natif, est refusé (essais 109 à 112)', { skip: windows ? false : 'tar.exe de Windows absent' }, () => {
+test('publication : un paquet sans le VPX corrigé, ou sans un autre composant natif, est refusé (essais 109 à 113)', { skip: windows ? false : 'tar.exe de Windows absent' }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-paquet-'));
   try {
     const stage = path.join(dir, 'app');

@@ -181,7 +181,7 @@ export function installVpxCorrige(vpxDir: string, version: string | undefined, a
 export function installVpxCorrigeAtStartup(vpx: { exe: string; version: string } | undefined, appDir: string): VpxCorrigeInstall | undefined {
   if (!vpx) return undefined;
   // Dit à chaque démarrage : « remis » ne l'est qu'une fois, et le journal d'une borne revenue au VPX officiel se lisait
-  // comme celui d'une borne qui ne l'a jamais quitté (essais 0.2.7-essai.109 à 112).
+  // comme celui d'une borne qui ne l'a jamais quitté (essais 0.2.7-essai.109 à 113).
   if (vpx.version === VPX_CORRIGE_VERSION && !vpxCorrigeFile(appDir)) console.warn('VPX corrigé (démarrage) : absent de cette version de Cyber Pinball, les parties utilisent le VPX officiel.'); // i18n-ignore : journal
   const r = installVpxCorrige(path.dirname(vpx.exe), vpx.version, appDir);
   if (r === 'installed' || r === 'restored' || r === 'busy') console.log(`VPX corrigé (démarrage) : ${r === 'installed' ? 'fichiers posés' : r === 'restored' ? 'plus livré, fichiers officiels remis' : 'VPX ouvert, à la partie suivante'}.`); // i18n-ignore : journal

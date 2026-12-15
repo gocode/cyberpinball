@@ -177,6 +177,26 @@ test('carte : l’autre édition du même jeu (JAWS Pro pour une table JAWS LE) 
   assert.equal(path.basename(C.searchCard([dir], ['godzilla_le'], () => C.cardBytes(SPIKE_CARDS.find((c) => c.game === 'godzilla_le')!)).found.file), 'ma-carte.raw');
 });
 
+test('carte : parmi plusieurs cartes d’autres tables, le parcours dit celle qui vient d’arriver', () => {
+  // Cas réel du 15/12/2026 : Téléchargements gardait la carte Guardians (déjà rangée) et la carte JAWS Pro ;
+  // le joueur reçoit Jurassic Park Premium (voisine de JAWS sur la page de Stern). L'avis nommait
+  // « guardians-… », le premier nom par ordre alphabétique, à chaque recherche : jamais le nouveau fichier.
+  const downloads = temp();
+  const zipOf = (game: string, age: number) => {
+    const card = SPIKE_CARDS.find((c) => c.game === game)!;
+    const zip = write(path.join(downloads, `${card.file}.zip`), buildZip([{ from: write(path.join(temp(), card.file), 'x'), name: card.file }]));
+    const when = new Date(Date.now() - age * 3600_000);
+    fs.utimesSync(zip, when, when);
+  };
+  zipOf('guardians', 72);
+  zipOf('jaws_pro', 30);
+  zipOf('jurassic_park_le', 0);
+  const search = C.searchCard([downloads], ['jaws_le'], () => 1);
+  assert.equal(search.found, undefined);
+  assert.equal(search.other.card.game, 'jurassic_park_le', 'le plus récent, pas le premier par le nom');
+  assert.match(C.wrongCardText(search.other, ['jaws_le']), /« Jurassic Park Premium ».*« JAWS Premium »/s);
+});
+
 test('cartes : chacune a ses liens sur la page de Stern', () => {
   for (const card of SPIKE_CARDS) assert.ok(card.stern.length && card.stern.every((s) => s.trim() === s && s.length > 3), card.game);
 });

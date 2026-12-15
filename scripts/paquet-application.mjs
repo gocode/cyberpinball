@@ -17,7 +17,7 @@ export const VITAL_FILES = ['package.json', 'dist/main.js', 'dist/preload.js', '
 
 /**
  * Composants natifs d'une application publiée. Une fabrication sans les outils C++ s'en passe (contributeur), une
- * publication jamais : les essais 0.2.7-essai.109 à 112 (14/12/2026) sont partis sans le VPX corrigé, dont la
+ * publication jamais : les essais 0.2.7-essai.109 à 113 (14/12/2026) sont partis sans le VPX corrigé, dont la
  * compilation avait échoué, et chaque borne a remis le VPX officiel à la place, avec les défauts qu'il corrige.
  */
 export const PUBLISHED_NATIVE = [
