@@ -78,6 +78,17 @@ test('mode invité : chaque action de la fiche déclare sa porte, et une action 
   assert.match(run, /if \(!host\.peut\('menu\.system'\)\) return;/);
 });
 
+test('mode invité : les crédits, ouverts à l’invité (porte sheet.credits), ont leurs écrans ouverts aussi', () => {
+  // La porte était ouverte et l'écran fermé : l'action affichée menait à « Verrouillé ».
+  assert.equal(GUEST_DOORS['sheet.credits'], true);
+  const credits = read('credits-menu.ts');
+  const screens = credits.match(/^\s+heading: /gm)?.length ?? 0;
+  assert.ok(screens >= 4);
+  assert.equal(credits.match(/^\s+guestOpen: true,/gm)?.length, screens, 'credits-menu.ts : un écran sans guestOpen reste fermé à l’invité');
+  // La page web d'une ligne, elle, reste fermée.
+  assert.equal(GUEST_DOORS['sheet.credits-web'], false);
+});
+
 test('mode invité : chaque message du menu dit la porte de son action', () => {
   const frontend = read('frontend.ts');
   assert.match(frontend, /const MESSAGE_DOORS: Record<NonNullable<Message\['action'\]>, GuestDoor> = \{/);

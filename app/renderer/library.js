@@ -9,6 +9,42 @@ function libEl(tag, className, text) {
   return node;
 }
 
+/**
+ * Les cases des familles d'actions (Action.group) sur deux colonnes : deux familles côte à côte, les
+ * deux suivantes dessous. Une action sans famille (Retour) prend toute la largeur, après la paire ouverte.
+ */
+function familyCells(list) {
+  const titles = new Map();
+  const actions = new Map();
+  let top = 1; // Première ligne de la paire en cours.
+  let bottom = 1; // Première ligne libre sous elle.
+  let side = 1; // Colonne de la famille en cours.
+  let row = 1;
+  let family;
+  list.forEach((a, i) => {
+    if (!a.group) {
+      actions.set(i, { row: String(bottom), column: '1 / -1' });
+      bottom += 1;
+      top = bottom;
+      side = 1;
+      family = undefined;
+      return;
+    }
+    if (a.group !== family) {
+      side = family && side === 1 ? 2 : 1;
+      if (side === 1) top = bottom;
+      row = top;
+      titles.set(a.group, { row: String(row), column: String(side), first: row === 1 });
+      row += 1;
+      family = a.group;
+    }
+    actions.set(i, { row: String(row), column: String(side) });
+    row += 1;
+    bottom = Math.max(bottom, row);
+  });
+  return { titles, actions };
+}
+
 /** Valeur à droite d'une ligne, précédée de son icône s'il y en a une (le pouce des « J'aime »). */
 function rowAside(row) {
   const aside = libEl('span', 'lib-row-aside', row.aside);
@@ -351,8 +387,25 @@ function renderLibrary(v) {
     // La citation d'une bulle est un arrêt à elle (messages-citations.ts) : jamais une action en bas.
     [...(v.media?.cards ?? []), ...v.sections.flatMap((s) => s.rows.filter((r) => r.pick)), ...v.sections.flatMap((s) => s.rows.filter((r) => r.quote?.action !== undefined).map((r) => r.quote)), ...(v.health?.groups.flatMap((g) => g.lines) ?? []), ...(v.scoreboard?.tabs ?? []), ...(v.scoreboard?.scopes ?? []), ...(v.tabs ?? [])].map((c) => c.action).filter((a) => a !== undefined),
   );
+  // « Gérer la table » : ses familles deux par deux, l'ordre de la page restant celui des flippers.
+  const cells = v.variant === 'manage' ? familyCells(v.actions) : undefined;
+  const place = (li, cell) => {
+    if (!cell) return;
+    li.style.gridRow = cell.row;
+    li.style.gridColumn = cell.column;
+  };
+  let family;
   v.actions.forEach((a, i) => {
     if (carded.has(i)) return;
+    // Le titre de la famille, avant sa première action.
+    if (a.group && a.group !== family) {
+      const title = libEl('li', 'lib-actions-title lib-actions-family', a.group);
+      place(title, cells?.titles.get(a.group));
+      // Sur la première ligne, à côté d'une autre famille : pas de marge au-dessus, les deux titres alignés.
+      if (cells?.titles.get(a.group)?.first) title.classList.add('first-row');
+      actions.append(title);
+    }
+    family = a.group;
     const li = actOn(libEl('li', `lib-action tone-${a.tone ?? 'none'}${i === v.cursor && !v.pages ? ' current' : ''}`), { type: 'activate', index: i });
     // Libellé en attribut : une démonstration clique une action par son nom, pas par son rang.
     li.dataset.label = a.label;
@@ -401,6 +454,7 @@ function renderLibrary(v) {
       li.append(keys);
     }
     if (a.detail) li.append(libEl('span', 'detail', a.detail));
+    place(li, cells?.actions.get(i));
     actions.append(li);
   });
   // La page web de l'élément choisi (une ligne des crédits) : Start l'ouvre ici, son QR code sur le téléphone.

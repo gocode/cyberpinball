@@ -5,8 +5,8 @@
 //   jamais un tableau vide ;
 // - mon record et mon groupe (table de la semaine) dans les statistiques ;
 // - une partie en direct ouverte sur cette version passe avant « Jouer », qui porte l'objectif ;
-// - « Jouer ensemble… » regroupe « Jouer avec un ami », « Partie en direct » et « Défier un
-//   joueur » (challenges-menu.ts, 22/11/2026).
+// - « Jouer avec un ami », « Partie en direct » et « Défier un joueur » (challenges-menu.ts), rangés
+//   sous « En ligne » dans « Autres façons de jouer… » (library.ts, 14/12/2026).
 //
 // Les données viennent du service des tables du jour (daily-tables.ts) ; library.ts ne fait que
 // poser ce que ce module rend.
@@ -40,18 +40,25 @@ export interface TableSocialHost {
   challenge?(table: TableEntry, back: () => void): Action;
 }
 
-/** Ce que la fiche pose : sa section, ses statistiques, les actions avant « Jouer », le détail de « Jouer », « Jouer ensemble… ». */
+/** Les façons de jouer en ligne : les entrées, les amis en ligne, et leurs noms courts pour le détail de « Autres façons de jouer… ». */
+export interface OnlineWays {
+  actions: Action[];
+  sections: Section[];
+  short: string[];
+}
+
+/** Ce que la fiche pose : sa section, ses statistiques, les actions avant « Jouer », l'objectif, les façons de jouer en ligne. */
 export interface SheetSocial {
   section: Section;
   stats: Row[];
   first: Action[];
   playDetail?: string;
-  together: Action;
+  /** `here` rouvre l'écran qui les montre. */
+  ways(here: () => void): OnlineWays;
 }
 
 export interface TableSocial {
   sheet(table: TableEntry, back: () => void): SheetSocial;
-  openTogether(table: TableEntry, back: () => void): void;
 }
 
 /** Amis nommés au plus dans « Vos amis cette semaine ». */
@@ -163,40 +170,34 @@ export function createTableSocial(host: TableSocialHost): TableSocial {
       stats,
       first,
       ...(playDetail ? { playDetail } : {}),
-      together: { label: t('Jouer ensemble…'), detail: t('Avec un ami, partie en direct, défier un joueur'), icon: 'gamepad', run: () => openTogether(table, back) },
+      ways: (here) => onlineWays(table, here),
     };
   }
 
-  /** « Jouer ensemble » : ce qui est possible tout de suite en tête, puis les trois façons. */
-  function buildTogether(table: TableEntry, back: () => void): Built {
-    const here = () => host.library.openCustom(() => buildTogether(table, back));
+  /** Ce qui est possible tout de suite en tête (une partie ouverte à rejoindre), puis les trois façons. */
+  function onlineWays(table: TableEntry, here: () => void): OnlineWays {
     const goal = svc.goalOf(table);
     const actions: Action[] = [];
+    const short: string[] = [];
     const join = goal.state === 'ok' ? host.joinInstant?.(goal.board, here) : undefined;
     if (join) actions.push(join);
-    if (host.playWithFriend) actions.push({ ...host.playWithFriend(table, here), label: t('Jouer avec un ami…'), icon: 'friend-list' });
-    if (host.instantGame) actions.push({ ...host.instantGame(table, here), label: t('Ouvrir une partie en direct…'), icon: 'globe' });
+    if (host.playWithFriend) {
+      actions.push({ ...host.playWithFriend(table, here), label: t('Jouer avec un ami…'), icon: 'friend-list' });
+      short.push(t('avec un ami'));
+    }
+    if (host.instantGame) {
+      actions.push({ ...host.instantGame(table, here), label: t('Ouvrir une partie en direct…'), icon: 'globe' });
+      short.push(t('partie en direct'));
+    }
     // Défier un joueur (challenges-menu.ts) : les amis et les joueurs classés sur cette version.
     actions.push(host.challenge?.(table, here) ?? { label: t('Défier un joueur…'), detail: t('Bientôt : 48 h pour battre ton score, chacun quand il veut'), icon: 'trophy', tone: 'quiet', run: () => undefined });
-    actions.push({ label: t('Retour à la fiche'), icon: 'back', run: back });
+    short.push(t('défi'));
     const friends = host.net.state().friends.filter((f) => host.net.online(f.key));
     const sections: Section[] = friends.length
       ? [{ rows: [{ text: t('Amis en ligne'), detail: friends.map((f) => (host.net.presenceOf(f.key)?.status === 'playing' ? t('{name} en partie', { name: f.name }) : f.name)).join(' · '), avatars: friends.slice(0, 6).map((f) => svc.face({ key: f.key, name: f.name })), icon: 'friends' }] }]
       : [];
-    return {
-      heading: t('Jouer ensemble'),
-      icon: 'gamepad',
-      subheading: [table.title, table.manufacturer, table.year].filter(Boolean).join(' · '),
-      lead: t('Même version de la table pour tous : les scores comptent au classement.'),
-      sections,
-      actions,
-      back,
-    };
+    return { actions, sections, short };
   }
 
-  function openTogether(table: TableEntry, back: () => void): void {
-    host.library.openCustom(() => buildTogether(table, back));
-  }
-
-  return { sheet, openTogether };
+  return { sheet };
 }

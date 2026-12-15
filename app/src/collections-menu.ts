@@ -9,6 +9,7 @@ import {
   applyPopperCollections,
   buildCollections,
   findCollection,
+  isFavorite,
   loadCollections,
   saveCollections,
   shelfView,
@@ -135,7 +136,7 @@ export function createCollectionsItem(host: {
     const reopen = () => lib.openCustom(build);
     actions.push({
       label: t('Nouvelle collection…'),
-      detail: t('Un nom, puis « Ajouter à une collection… » sur la fiche de chaque table'),
+      detail: t('Un nom, puis « Favoris et collections… » sur la fiche de chaque table'),
       icon: 'plus',
       run: () =>
         lib.openPrompt(t('Nouvelle collection'), t('Nom de la collection'), '', (name) => {
@@ -228,7 +229,7 @@ export function createCollectionsItem(host: {
         subheading: tn(m.tables.length, '{n} table', '{n} tables'),
         sections: [],
         actions: [
-          { label: t('Afficher sur la roue'), icon: 'play', run: () => (host.collections.choose(m.id) ? lib.leave() : undefined), ...(m.tables.length ? {} : { tone: 'quiet' as const, detail: t('Vide : sur la fiche d’une table, « Ajouter à une collection… »') }) },
+          { label: t('Afficher sur la roue'), icon: 'play', run: () => (host.collections.choose(m.id) ? lib.leave() : undefined), ...(m.tables.length ? {} : { tone: 'quiet' as const, detail: t('Vide : sur la fiche d’une table, « Favoris et collections… »') }) },
           {
             label: t('Renommer'),
             icon: 'edit',
@@ -286,25 +287,28 @@ export function createCollectionsItem(host: {
 }
 
 /**
- * Fiche d'une table : « Ajouter à une collection… », ses collections personnelles cochées ou non
- * (Start met la table dedans ou l'en retire), et « Nouvelle collection… » qui la crée avec elle.
+ * Fiche d'une table : « Favoris et collections… », le favori, ses collections personnelles cochées ou
+ * non (Start met la table dedans ou l'en retire), et « Nouvelle collection… » qui la crée avec elle.
  */
 export function tableCollectionsAction(host: {
   collections: CollectionsMenu;
   library: { openCustom(build: () => Built, at?: number): void; openPrompt(heading: string, label: string, value: string, done: (value: string | undefined) => void, lead?: string): void };
   redraw(): void;
-}): (table: TableEntry, back: () => void) => Action {
+}): (table: TableEntry, back: () => void, favorite?: () => Action) => Action {
   const lib = host.library;
-  return (table, back) => {
+  return (table, back, favorite) => {
     const inside = host.collections.mine().filter((m) => host.collections.holds(m.id, table));
     return {
-      label: t('Ajouter à une collection…'),
-      detail: inside.length ? t('Dans : {names}', { names: inside.map((m) => m.name).join(', ') }) : t('Tes collections personnelles'),
-      icon: 'list',
+      label: t('Favoris et collections…'),
+      detail: isFavorite(table.info) || inside.length ? t('Dans : {names}', { names: [...(isFavorite(table.info) ? [t('Favoris')] : []), ...inside.map((m) => m.name)].join(', ') }) : t('Dans aucune pour l’instant'),
+      icon: 'star',
       key: 'collections',
       run: () => {
         const build = (): Built => {
           const actions: Action[] = [];
+          // Le favori en tête : la collection que la MagnaSave montre sur la roue.
+          const star = favorite?.();
+          const starRow: Row[] = star ? [{ text: star.label, detail: star.detail, icon: 'star', action: actions.push(star) - 1, pick: true }] : [];
           const rows: Row[] = host.collections.mine().map((m) => {
             const on = host.collections.holds(m.id, table);
             const index =
@@ -330,10 +334,10 @@ export function tableCollectionsAction(host: {
           });
           actions.push({ label: t('Retour à la fiche'), icon: 'back', run: back });
           return {
-            heading: t('Ajouter à une collection'),
-            icon: 'list',
+            heading: t('Favoris et collections'),
+            icon: 'star',
             subheading: table.title,
-            sections: rows.length ? [{ title: t('Mes collections'), rows }] : [{ rows: [{ text: t('Aucune collection personnelle'), detail: t('« Nouvelle collection… » en crée une, avec cette table'), tone: 'info' }] }],
+            sections: [...(starRow.length ? [{ rows: starRow }] : []), { title: t('Mes collections'), rows: rows.length ? rows : [{ text: t('Aucune collection personnelle'), detail: t('« Nouvelle collection… » en crée une, avec cette table'), tone: 'info' }] }],
             actions,
             back,
           };

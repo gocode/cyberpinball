@@ -531,7 +531,10 @@ body.mouse .lib-back:hover {
   }
 }
 
-/* « Gérer la table » : ses onze actions sur deux colonnes, au bureau aussi, parcourues ligne par ligne. */
+/*
+ * « Gérer la table » : ses quatre familles titrées sur deux colonnes, au bureau aussi. Chaque case est posée
+ * par library.js (familyCells) : les flippers descendent une famille, puis passent à celle d'à côté.
+ */
 .lib-manage .lib-body.only-actions {
   grid-template-columns: minmax(0, 150cqmin);
 }
@@ -848,6 +851,8 @@ body.mouse .lib-zone-tag:hover {
  * l'aplat vert), destructrice (rouge au repos, sombre sur l'aplat rouge).
  */
 .lib-actions.with-icons .lib-action {
+  /* Étirée par sa voisine (deux colonnes), elle garde son détail sous son libellé. */
+  align-content: start;
   display: grid;
   grid-template-columns: 2.78cqmin minmax(0, 1fr);
   column-gap: 2.22cqmin;
@@ -4305,6 +4310,8 @@ li.selected .lib-check.state-off .lib-check-rank {
 
 /* Intitulé des actions d'un élément choisi (« Néon nocturne · playlist mixte ») : un intertitre vert. */
 .lib-actions-title {
+  /* Jamais tassé par une liste trop haute (colonne) : il serait coupé en hauteur. */
+  flex: none;
   grid-column: 1 / -1;
   margin: 0 0 0.2cqmin;
   font-size: 2.2cqmin;
@@ -4316,6 +4323,19 @@ li.selected .lib-check.state-off .lib-check-rank {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Titre d'une famille d'actions (Action.group) : détaché du halo de l'action d'avant, quand elle est choisie. */
+.lib-actions-family {
+  line-height: 1.15;
+}
+
+.lib-actions-family:not(:first-child, .first-row) {
+  margin-top: 0.9cqmin;
+}
+
+.lib-manage .lib-actions-family:not(:first-child, .first-row) {
+  align-self: end;
 }
 
 /*

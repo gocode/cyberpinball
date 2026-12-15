@@ -37,7 +37,6 @@ export const messages: Record<string, string> = {
   'Ce n’est pas ma version': 'That’s not my version',
   'J’ai cette version': 'I have this version',
   'Ta table est déjà à jour (la version écrite dans le fichier n’a pas été changée par son auteur) : elle sort de la liste jusqu’à une version plus récente': 'Your table is already up to date (its author did not change the version written inside the file): it leaves the list until a newer version comes out',
-  'Ta table est déjà à jour : elle sort de la liste des mises à jour jusqu’à une version plus récente': 'Your table is already up to date: it leaves the updates list until a newer version comes out',
   'Tout marquer à jour': 'Mark all as up to date',
   'Tu as déjà la dernière version de cette table : elle sort de la liste jusqu’à une version plus récente': 'You already have the latest version of this table: it leaves the list until a newer version comes out',
   'Tu as déjà la dernière version de ces {n} tables : elles sortent de la liste jusqu’à une version plus récente': 'You already have the latest version of these {n} tables: they leave the list until a newer version comes out',

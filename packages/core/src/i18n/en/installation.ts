@@ -52,7 +52,7 @@ export const messages: Record<string, string> = {
   'Complétée : {added} ajoutées aux {already} qu’elle avait': 'Completed: {added} added to the {already} it had',
   'Déjà complète : {n} tables': 'Already complete: {n} tables',
   'Listes de Popper reprises': 'Popper playlists brought in',
-  'Les collections sont dans Menu système > Tables > Collections ; une table s’y ajoute ou s’en retire sur sa fiche (« Ajouter à une collection… »).': 'The collections are in System menu > Tables > Collections; a table is added to or removed from one on its sheet (“Add to a collection…”).',
+  'Les collections sont dans Menu système > Tables > Collections ; une table s’y ajoute ou s’en retire sur sa fiche (« Favoris et collections… »).': 'The collections are in System menu > Tables > Collections; a table is added to or removed from one on its sheet (“Favourites and collections…”).',
   'Rien n’a été créé': 'Nothing was created',
   'Aucune table de ces listes n’est dans la borne.': 'None of these playlists’ tables is in the cabinet.',
   'Tables des listes introuvables dans la borne': 'Playlist tables not found in the cabinet',

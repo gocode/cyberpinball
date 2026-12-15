@@ -1,4 +1,4 @@
-// Rubrique « Règles » du livret de la fiche (Prospectus et règles) : ce que Cyber Pinball trouve
+// Rubrique « Règles » du livret de la fiche (Prospectus, règles et crédits) : ce que Cyber Pinball trouve
 // seul pour expliquer le jeu, dans cet ordre :
 //   0. le guide du jeu ou la fiche publiée, dans la langue de l'interface si elle existe (rules-sheets.ts) ;
 //      sans aucune fiche, de quoi la demander ;
@@ -379,7 +379,7 @@ export function createTableRules(ctx: TableRulesContext) {
 
   /**
    * Crédits des règles (page « Crédits » de la table) : d'où vient chaque page déjà trouvée. Le
-   * livret n'est pas cherché ici : sans « Prospectus et règles » ouvert, seul le connu est dit.
+   * livret n'est pas cherché ici : sans « Prospectus, règles et crédits » ouvert, seul le connu est dit.
    */
   function credits(table: TableEntry, ownCards: number): RulesCredit[] {
     const f = stateOf(table);

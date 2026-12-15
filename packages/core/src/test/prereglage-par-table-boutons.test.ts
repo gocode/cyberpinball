@@ -174,12 +174,13 @@ export async function parcours(): Promise<void> {
     quality.chooseQuality(dataDir, ini, 'equilibre');
     const choice = (): TableQualityChoice => perTable.tableQualityChoice(dataDir, table.id);
     const buttons = { previous: [LEFT], next: [RIGHT], confirm: [START], exit: [EXIT] };
-    let menu: { detail(t: TableEntry): string; open(t: TableEntry, back: () => void): void; openByTable(back: () => void): void; byTableDetail(): string } | undefined;
+    let menu: { detail(t: TableEntry): string; mode(t: TableEntry): string | undefined; open(t: TableEntry, back: () => void): void; openByTable(back: () => void): void; byTableDetail(): string } | undefined;
     const library = dist('library.js').createLibrary(fakeLibraryHost({
       root, dataDir, tables: () => [table],
       keys: () => buttons, playerModeKeys: () => buttons,
       tableQuality: {
         detail: (t: TableEntry) => menu!.detail(t),
+        mode: (t: TableEntry) => menu!.mode(t),
         open: (t: TableEntry, back: () => void) => menu!.open(t, back),
         choose: (t: TableEntry, c: TableQualityChoice) => perTable.chooseTableQuality(dataDir, t.id, c),
       },
@@ -199,6 +200,8 @@ export async function parcours(): Promise<void> {
     assert.equal(library.view()!.heading, t('Gérer la table'), 'Exit : retour à Gérer la table…, d’où la liste est ouverte');
     press(library, EXIT);
     assert.equal(library.view()!.heading, table.title, 'Exit : retour à la fiche');
+    const play = library.view()!.actions.find((a) => a.label === t('Jouer'));
+    assert.match(play?.detail ?? '', new RegExp(t('Léger')), '« Jouer » dit le pré-réglage qui va se lancer');
     console.log('fiche : Léger choisi aux flippers et à Start');
 
     // 2. Menu système > Ma borne > VPX > Pré-réglages > Par table > la table > Comme la borne.

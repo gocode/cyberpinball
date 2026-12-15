@@ -78,6 +78,7 @@ import { repairMojibake,
   findInstallation,
   otherVpxFor,
   otherVpxLabel,
+  ownVpxShortLabel,
   tooNewAdvice,
   tooNewReason,
   vpxSharedInfo,
@@ -3028,6 +3029,16 @@ export function createLibrary(host: LibraryHost) {
     }
   }
 
+  /**
+   * Ce qui ne s'applique pas à une table d'un jeu de Zen ou de Future Pinball reste à sa place, grisé, avec
+   * la raison (jamais caché) ; une table VPX garde l'action telle quelle.
+   */
+  function vpxOnly(table: TableEntry): (action: SheetAction, reason: string, fpReason?: string) => SheetAction {
+    const fp = table.emulator === 'futurepinball';
+    const fx = isZenEmulator(table.emulator) || fp;
+    return (action, reason, fpReason) => (fx ? { ...action, detail: fp && fpReason ? fpReason : reason, tone: 'quiet', attention: undefined, run: () => undefined } : action);
+  }
+
   function buildSheet(s: Extract<Screen, { kind: 'sheet' }>): Built {
     const table = find(s.file);
     // Ouverte depuis « Toutes les tables » : Retour (la touche comme le bouton) y ramène.
@@ -3047,7 +3058,7 @@ export function createLibrary(host: LibraryHost) {
     const fp = table.emulator === 'futurepinball';
     const fx = isZenEmulator(table.emulator) || fp;
     const zenName = fx ? TABLE_ENGINES[table.emulator].short : '';
-    const notFx = (action: SheetAction, reason: string, fpReason?: string): SheetAction => (fx ? { ...action, detail: fp && fpReason ? fpReason : reason, tone: 'quiet', attention: undefined, run: () => undefined } : action);
+    const notFx = vpxOnly(table);
 
     const script = kept('script', () => cachedScript(table.file, host.dataDir));
     // Seule la ROM peut empêcher de jouer (playable.ts) : la règle du médecin, sans relire la table.
@@ -3166,43 +3177,53 @@ export function createLibrary(host: LibraryHost) {
       dmdMissing && !missing.length ? [{ label: t('Pour aller plus loin'), detail: t('Contenu du DMD absent (facultatif) : le récupérer'), icon: 'download', door: 'sheet.further', run: () => journeyUi.open(table.file) }] : [];
     // Mode invité : la fiche sert à jouer ; les fichiers de la table (noms, ROM, replis) n'y sont pas montrés.
     const guest = host.guest.active;
-    // « Gérer la table… » : tout ce qui ne sert pas à jouer, rangé à part pour que la fiche tienne en quelques choix.
-    const manage: SheetAction[] = [
+    // « Gérer la table… » : tout ce qui ne sert pas à jouer, en quatre familles titrées (14/12/2026). Une entrée
+    // nouvelle se range dans la sienne ; sur deux colonnes (library.js, familyCells), les flippers descendent
+    // une famille puis passent à la suivante.
+    const family = (group: string, actions: SheetAction[]): SheetAction[] => actions.map((a) => ({ ...a, group }));
+    // Effets LED de Cyber Pinball à la place de la config DOF de la table (dof-remplacement.ts).
+    const dofReplace = host.dofReplace && !guest ? host.dofReplace(table, () => openSheet(table)) : undefined;
+    const content: SheetAction[] = [
       ...further,
       { label: t('Médias du jeu'), detail: t('Logo, fronton, vidéos, règles : ce que le front-end montre'), icon: 'image', door: 'sheet.medias', run: () => medias.open(table) },
       notFx({ label: t('Parties du jeu'), detail: t('Table, PuP-Pack, fronton, ROM… : ajouter, remplacer, retirer'), icon: 'table-add', door: 'sheet.parts', run: () => gameParts.open(table) }, t('{game} fournit toute la table : rien à ajouter', { game: zenName }), t('Une table de {game} tient dans son fichier .fpt : rien à ajouter', { game: zenName })),
-      notFx({ label: t('Fichiers de la table'), detail: tableFiles.summary(contents), tone: contents.problems ? 'warning' : undefined, icon: 'folder', door: 'sheet.files', run: () => tableFiles.open(table, 0, contents) }, t('Une table de {game} n’a pas de fichiers à elle', { game: zenName }), t('Une table de {game} est un seul fichier .fpt', { game: zenName })),
       ...(fx ? [] : pupAction(table, s)),
-      ...(host.tableSettings
-        ? [notFx({ label: t('Réglages de cette table'), detail: t('Son, jeu… pour cette table seulement'), icon: 'sliders' as const, door: 'sheet.table-settings' as const, run: () => host.tableSettings!(table) }, t('Ils se règlent dans {game}', { game: zenName }))]
-        : []),
+      notFx({ label: t('Fichiers de la table'), detail: tableFiles.summary(contents), tone: contents.problems ? 'warning' : undefined, icon: 'folder', door: 'sheet.files', run: () => tableFiles.open(table, 0, contents) }, t('Une table de {game} n’a pas de fichiers à elle', { game: zenName }), t('Une table de {game} est un seul fichier .fpt', { game: zenName })),
+    ];
+    const atLaunch: SheetAction[] = [
       // Pré-réglage de VPX pour cette table seule (qualite-vpx-table.ts) : jamais pour un autre VPX, qui garde ses réglages.
       ...(host.tableQuality && !fx && !fp && !otherVpxFor(table.info, otherVpxMenu.list(), table.file)
         ? [{ label: t('Pré-réglage de VPX'), detail: host.tableQuality.detail(table), icon: 'gauge' as const, door: 'sheet.vpx-preset' as const, run: () => host.tableQuality!.open(table, () => openSheet(table)) }]
         : []),
       ...(fx ? [] : tableVpxAction(table)),
-      ...(host.adjustDisplay && (fx || kept('vpx', () => host.vpxExe())) && !otherVpxFor(table.info, otherVpxMenu.list(), table.file)
-        ? [notFx({ label: t('Régler l’affichage en partie'), detail: t('Cadrage, fronton, DMD, topper : sur la table lancée, dans le menu de VPX (en partie : {combo})', { combo: kept('combinaison', () => inGameMenuPhrase(loadCabinet(host.dataDir)?.buttons)) }), icon: 'frame' as const, door: 'sheet.display' as const, run: () => adjustDisplay(table) }, t('Écrans et cadrage : dans le mode borne de {game}', { game: zenName }), t('Écrans et cadrage : dans les préférences de {game} (Vidéo)', { game: zenName }))]
+      ...(host.tableSettings
+        ? [notFx({ label: t('Réglages de cette table'), detail: t('Son, jeu… pour cette table seulement'), icon: 'sliders' as const, door: 'sheet.table-settings' as const, run: () => host.tableSettings!(table) }, t('Ils se règlent dans {game}', { game: zenName }))]
         : []),
       // Point de vue (bêta) : le cadrage de la borne, le POV fourni avec la table, ou un POV à importer (table-pov.ts).
       ...(fx || fp || otherVpxFor(table.info, otherVpxMenu.list(), table.file)
         ? []
         : [{ label: t('Point de vue'), detail: kept(`pov:${table.file}`, () => tablePov.detail(table)), icon: 'crop' as const, badge: 'beta' as const, door: 'sheet.pov' as const, run: () => tablePov.open(table) }]),
+      ...(host.adjustDisplay && (fx || kept('vpx', () => host.vpxExe())) && !otherVpxFor(table.info, otherVpxMenu.list(), table.file)
+        ? [notFx({ label: t('Régler l’affichage en partie'), detail: t('Cadrage, fronton, DMD, topper : sur la table lancée, dans le menu de VPX (en partie : {combo})', { combo: kept('combinaison', () => inGameMenuPhrase(loadCabinet(host.dataDir)?.buttons)) }), icon: 'frame' as const, door: 'sheet.display' as const, run: () => adjustDisplay(table) }, t('Écrans et cadrage : dans le mode borne de {game}', { game: zenName }), t('Écrans et cadrage : dans les préférences de {game} (Vidéo)', { game: zenName }))]
+        : []),
+      ...(dofReplace ? [{ ...dofReplace, door: 'sheet.manage' as const }] : []),
+    ];
+    const onWheel: SheetAction[] = [
+      { label: t('Modifier les informations'), detail: t('Titre, fabricant, année'), icon: 'edit', door: 'sheet.edit', run: () => openEdit(table) },
       ...(host.menuDmd
         ? [notFx({ label: t('DMD sur la roue'), detail: host.menuDmd.detail(table), icon: 'dmd' as const, door: 'sheet.menu-dmd' as const, run: () => host.menuDmd!.open(table, () => openSheet(table)) }, t('Tables VPX seulement : {game} ne donne pas son DMD', { game: zenName }))]
         : []),
       ...(host.playAndRecord && (fx || kept('vpx', () => host.vpxExe()))
         ? [notFx({ label: t('Jouer et enregistrer'), detail: t('Filmer la partie pour la présentation de la table sur la roue'), icon: 'record' as const, door: 'sheet.record' as const, run: () => recording.setup(table) }, t('Tables VPX seulement pour l’instant'))]
         : []),
+      // Table surprise : « Peut sortir / Ne sort jamais », relu sur place ; le mode invité ne change pas les exclusions.
+      ...(host.tableSurprise && !guest ? [{ ...host.tableSurprise(table, () => openSheet(table)), door: 'sheet.manage' as const }] : []),
+    ];
+    const upkeep: SheetAction[] = [
       notFx({ label: t('Diagnostiquer et réparer'), icon: 'pulse', door: 'sheet.doctor', run: () => openDoctor(table.file) }, t('Rien à diagnostiquer : {game} gère la table', { game: zenName }), t('Le diagnostic lit les tables VPX : une table de {game} n’a ni ROM, ni PuP-Pack, ni script à vérifier', { game: zenName })),
-      { label: t('Modifier les informations'), detail: t('Titre, fabricant, année'), icon: 'edit', door: 'sheet.edit', run: () => openEdit(table) },
       { label: t('Supprimer la table'), detail: fp ? t('Mise à la corbeille ; l’original n’est pas touché') : fx ? t('Retirée du front-end ; elle reste dans {game}', { game: zenName }) : t('Mise à la corbeille'), tone: 'error', icon: 'trash', door: 'sheet.remove', run: () => go({ kind: 'remove', file: table.file }) },
     ];
-    // Table surprise : « Peut sortir / Ne sort jamais », relu sur place ; le mode invité ne change pas les exclusions.
-    if (host.tableSurprise && !guest) manage.push({ ...host.tableSurprise(table, () => openSheet(table)), door: 'sheet.manage' });
-    // Effets LED de Cyber Pinball à la place de la config DOF de la table (dof-remplacement.ts).
-    const dofReplace = host.dofReplace && !guest ? host.dofReplace(table, () => openSheet(table)) : undefined;
-    if (dofReplace) manage.push({ ...dofReplace, door: 'sheet.manage' });
+    const manage = [...family(t('Contenu de la table'), content), ...family(t('Au lancement'), atLaunch), ...family(t('Sur la roue'), onWheel), ...family(t('Entretien'), upkeep)];
     if (s.manage) {
       // Retour (touche ou bouton) : la fiche, sans plus y revenir depuis les écrans ouverts ensuite.
       const up = () => {
@@ -3214,7 +3235,7 @@ export function createLibrary(host: LibraryHost) {
         icon: 'toolbox',
         subheading: table.title,
         lead: s.flash,
-        // Douze actions : sur deux colonnes, au bureau comme en borne (library.css, .lib-manage).
+        // Les quatre familles sur deux colonnes, au bureau comme en borne (library.css, .lib-manage).
         variant: 'manage',
         sections: [],
         actions: [...manage, { label: t('Retour à la fiche'), icon: 'back', door: 'sheet.back', run: up }],
@@ -3231,12 +3252,14 @@ export function createLibrary(host: LibraryHost) {
       sheetManage = undefined;
       host.play(table, fxGameMode);
     };
+    const summary = playSummary(table) ?? social?.playDetail;
     const actions: SheetAction[] = [
       ...missing,
       ...(social?.first.map((a): SheetAction => ({ ...a, door: 'sheet.instant' })) ?? []),
       {
         label: t('Jouer'),
-        ...(social?.playDetail ? { detail: social.playDetail } : {}),
+        // Ce qui va se lancer ; l'objectif se lit au-dessus, en tête de « Sur cette table ».
+        ...(summary ? { detail: summary } : {}),
         icon: 'play',
         door: 'sheet.play',
         run: () => {
@@ -3244,40 +3267,20 @@ export function createLibrary(host: LibraryHost) {
         },
         runFromPhone: () => launch(),
       },
-      // Jouer à plusieurs sur la même borne, chacun avec son profil (local-players-menu.ts).
-      ...((): SheetAction[] => {
-        const together = host.playTogether?.(table, () => openSheet(table), () => launch());
-        return together ? [notFx(together as SheetAction, t('Jouer à plusieurs : tables VPX seulement'))] : [];
-      })(),
-      // Plusieurs versions du même jeu dans un dossier : un seul médaillon sur la roue, la version se choisit ici (game-versions-menu.ts).
-      ...(guest ? [] : gameVersionsMenu.action(table)),
-      // Table gérée par UnSpike : la copie qui fait tourner le programme de la machine avec UnSpike (unspike-menu.ts).
-      ...((): SheetAction[] => {
-        const target = guest || table.emulator !== 'vpx' ? undefined : spikeOriginal(kept('script', () => cachedScript(table.file, host.dataDir))?.spikeMaps);
-        return target
-          ? [{ label: t('Jouer avec UnSpike (SPIKE 2)'), detail: spikeCopyOf(table, host.tables(), tablesDir()) ? t('Essai · la copie est dans la roue') : t('Essai · à côté de ta table, qui ne change pas'), icon: 'flipper', door: 'sheet.manage', run: () => spikeUi.open(table, target, () => openSheet(table)) }]
-          : [];
-      })(),
-      // Nouvelle version chez VPS (table-updates.ts) : mise en avant, pastille comprise.
+      ...playWaysAction(table, () => launch()),
+      // Nouvelle version chez VPS (table-updates.ts) : mise en avant, pastille comprise ; « J’ai cette version » est dans son écran.
       ...((): SheetAction[] => {
         const update = guest ? undefined : tableUpdates.forTable(table);
         return update
-          ? [{ label: t('Mise à jour disponible'), detail: t('{version} : {reason}', { version: vpsVersionLabel(update.latest), reason: update.reason }), tone: 'info', ...(tableUpdates.isNew(table) && { attention: true }), icon: 'upgrade', door: 'sheet.manage', run: () => tableUpdatesUi.openFor(table, () => openSheet(table)) },
-            { label: t('J’ai cette version'), detail: t('Ta table est déjà à jour : elle sort de la liste des mises à jour jusqu’à une version plus récente'), icon: 'check', door: 'sheet.manage', run: () => (tableUpdates.markTableCurrent(table), openSheet(table)) }]
+          ? [{ label: t('Mise à jour disponible'), detail: t('{version} : {reason}', { version: vpsVersionLabel(update.latest), reason: update.reason }), tone: 'info', ...(tableUpdates.isNew(table) && { attention: true }), icon: 'upgrade', door: 'sheet.manage', run: () => tableUpdatesUi.openFor(table, () => openSheet(table)) }]
           : [];
       })(),
-      // « Jouer ensemble… » regroupe ami et partie en direct (table-social.ts) ; sans lui, les deux entrées d'avant.
-      ...(social
-        ? [notFx({ ...social.together, door: 'sheet.friends' as const }, t('Parties entre amis : tables VPX seulement'))]
-        : [
-            ...(host.playWithFriend && !localPlay() ? [notFx({ ...host.playWithFriend(table, () => openSheet(table)), door: 'sheet.friends' as const }, t('Parties entre amis : tables VPX seulement'))] : []),
-            ...(host.instantGame && !localPlay() ? [notFx({ ...host.instantGame(table, () => openSheet(table)), door: 'sheet.instant' as const }, t('Parties en direct : tables VPX seulement'))] : []),
-          ]),
       ...(host.scores ? [notFx(scoresAction(table), t('{game} ne donne pas ses scores', { game: zenName }), t('Scores de {game} : pas encore lus par Cyber Pinball', { game: zenName }))] : []),
       pagesAction(table),
-      { label: t('Crédits'), detail: kept('credits', () => credits.summary(table)), icon: 'credits', door: 'sheet.credits', run: () => credits.open(table) },
-      ...(host.favorite ? [favoriteAction(table)] : []),
-      ...(host.tableCollections ? [{ ...host.tableCollections(table, () => openSheet(table)), door: 'sheet.collections' as const }] : []),
+      // Le favori et les collections personnelles au même endroit ; le favori seul si la borne n'a pas de collections.
+      ...(host.tableCollections
+        ? [{ ...host.tableCollections(table, () => openSheet(table), host.favorite && (() => favoriteAction(find(table.file) ?? table))), door: 'sheet.collections' as const }]
+        : host.favorite ? [favoriteAction(table)] : []),
       {
         label: t('Gérer la table…'),
         detail: watch.length ? t('À vérifier : {what}', { what: formatList(watch) }) : t('Médias, parties du jeu, fichiers, réglages, diagnostic, modifier, supprimer'),
@@ -3303,6 +3306,106 @@ export function createLibrary(host: LibraryHost) {
       actions,
       back: exit,
     };
+  }
+
+  /** Le détail de « Jouer » : ce qui va se lancer (« Version 1.2 · VPX 10.8.1 · Léger ») ; undefined hors de VPX. */
+  function playSummary(table: TableEntry): string | undefined {
+    if (table.emulator !== 'vpx') return undefined;
+    const other = otherVpxFor(table.info, otherVpxMenu.list(), table.file);
+    const own = host.vpxVersion?.();
+    const version = table.version?.trim().replace(/^v(?=\d)/i, '');
+    const parts = [version && t('Version {version}', { version }), other ? otherVpxLabel(other) : own && ownVpxShortLabel(own), other ? undefined : host.tableQuality?.mode(table)].filter(Boolean);
+    return parts.length ? parts.join(' · ') : undefined;
+  }
+
+  /**
+   * Les façons de jouer autres que « Jouer » : sur cette borne (à plusieurs, une autre version, UnSpike), puis
+   * en ligne (ami, partie en direct, défi). `here` rouvre l'écran qui les montre ; `short` : leurs noms courts.
+   */
+  function playWays(table: TableEntry, here: () => void, launch: () => void): { actions: SheetAction[]; sections: Section[]; short: string[] } {
+    const notFx = vpxOnly(table);
+    const onCabinet: SheetAction[] = [];
+    const short: string[] = [];
+    // Jouer à plusieurs sur la même borne, chacun avec son profil (local-players-menu.ts).
+    const together = host.playTogether?.(table, here, launch);
+    if (together) {
+      onCabinet.push(notFx({ ...together, door: 'sheet.friends' }, t('Jouer à plusieurs : tables VPX seulement')));
+      short.push(t('à plusieurs'));
+    }
+    // Plusieurs versions du même jeu dans un dossier : un seul médaillon sur la roue, la version se choisit ici (game-versions-menu.ts).
+    const versions = gameVersionsMenu.action(table, here);
+    if (versions.length) {
+      onCabinet.push(...versions);
+      short.push(t('autre version'));
+    }
+    // Table gérée par UnSpike : la copie qui fait tourner le programme de la machine avec UnSpike (unspike-menu.ts).
+    const target = table.emulator === 'vpx' ? spikeOriginal(kept('script', () => cachedScript(table.file, host.dataDir))?.spikeMaps) : undefined;
+    if (target) {
+      onCabinet.push({ label: t('Jouer avec UnSpike (SPIKE 2)'), detail: spikeCopyOf(table, host.tables(), tablesDir()) ? t('Essai · la copie est dans la roue') : t('Essai · à côté de ta table, qui ne change pas'), icon: 'flipper', door: 'sheet.manage', run: () => spikeUi.open(table, target, here) });
+      short.push('UnSpike');
+    }
+    // Ami, partie en direct et défi (table-social.ts) ; sans lui, les deux entrées d'avant.
+    const online: SheetAction[] = [];
+    const social = localPlay() ? undefined : kept('joueurs', () => host.tableSocial?.(table, here));
+    const net = social?.ways(here);
+    if (net) {
+      online.push(...net.actions.map((a) => notFx({ ...a, door: 'sheet.friends' }, t('Parties entre amis : tables VPX seulement'))));
+      short.push(...net.short);
+    } else {
+      if (host.playWithFriend && !localPlay()) {
+        online.push(notFx({ ...host.playWithFriend(table, here), door: 'sheet.friends' }, t('Parties entre amis : tables VPX seulement')));
+        short.push(t('avec un ami'));
+      }
+      if (host.instantGame && !localPlay()) {
+        online.push(notFx({ ...host.instantGame(table, here), door: 'sheet.instant' }, t('Parties en direct : tables VPX seulement')));
+        short.push(t('partie en direct'));
+      }
+    }
+    return {
+      actions: [...onCabinet.map((a) => ({ ...a, group: t('Sur cette borne') })), ...online.map((a) => ({ ...a, group: t('En ligne') }))],
+      sections: net?.sections ?? [],
+      short,
+    };
+  }
+
+  /**
+   * « Autres façons de jouer… » sur la fiche (14/12/2026) : tout ce qui joue autrement que « Jouer », à un
+   * appui. Une seule façon : elle se met à la place de l'entrée. Aucune possible (Pinball FX…) : grisée, la raison dite.
+   */
+  function playWaysAction(table: TableEntry, launch: () => void): SheetAction[] {
+    if (host.guest.active) return [];
+    const sheet = () => openSheet(table);
+    const ways = kept('facons', () => playWays(table, sheet, launch));
+    if (ways.actions.length <= 1) return ways.actions.map((a) => ({ ...a, group: undefined }));
+    const open = ways.actions.some((a) => a.tone !== 'quiet');
+    const names = ways.short.join(', ');
+    return [
+      {
+        label: t('Autres façons de jouer…'),
+        detail: open ? names.charAt(0).toLocaleUpperCase() + names.slice(1) : ways.actions[0]!.detail,
+        icon: 'gamepad',
+        key: 'ways',
+        door: 'sheet.friends',
+        ...(open ? { run: () => openPlayWays(table, launch) } : { tone: 'quiet' as const, run: () => undefined }),
+      },
+    ];
+  }
+
+  function openPlayWays(table: TableEntry, launch: () => void): void {
+    const back = () => openSheet(table);
+    const here = () => openCustom(build, undefined, table.file);
+    const build = (): Built => {
+      const ways = playWays(table, here, launch);
+      return {
+        heading: t('Autres façons de jouer'),
+        icon: 'gamepad',
+        subheading: [table.title, table.manufacturer, table.year].filter(Boolean).join(' · '),
+        sections: ways.sections,
+        actions: [...ways.actions, { label: t('Retour à la fiche'), icon: 'back', door: 'sheet.back', run: back }],
+        back,
+      };
+    };
+    here();
   }
 
   /**
@@ -3506,7 +3609,7 @@ export function createLibrary(host: LibraryHost) {
     );
   }
 
-  // ---------- Prospectus et règles, page par page ----------
+  // ---------- Prospectus, règles et crédits, page par page ----------
 
   // Lues à l'ouverture de l'écran (fiche, livret), gardées pour les touches qui suivent (kept).
   const pagesOf = (table: TableEntry, type: SheetPageType) => kept(`pages:${type}:${table.file}`, () => sheetPages(table, host.root, host.dataDir, type));
@@ -3534,9 +3637,9 @@ export function createLibrary(host: LibraryHost) {
   }
 
   /**
-   * « Prospectus et règles » : un seul livret, le prospectus puis les règles. Le prospectus a au
-   * moins une page (son repli : la fiche générée) ; les règles finissent toujours par les commandes.
-   * Ouvrir la fiche lance la recherche des règles (table-rules.ts).
+   * « Prospectus, règles et crédits » : un seul livret, le prospectus, les règles, puis les crédits. Le
+   * prospectus a au moins une page (son repli : la fiche générée) ; les règles finissent toujours par les
+   * commandes. Ouvrir la fiche lance la recherche des règles (table-rules.ts).
    */
   function pagesAction(table: TableEntry): SheetAction {
     // La recherche des règles part à l'ouverture de la fiche ; elle relit l'écran quand elle aboutit (changed).
@@ -3550,7 +3653,7 @@ export function createLibrary(host: LibraryHost) {
       });
     });
     return {
-      label: t('Prospectus et règles'),
+      label: t('Prospectus, règles et crédits'),
       door: 'sheet.read',
       icon: 'rules',
       detail: parts.join(' · '),
@@ -3576,8 +3679,21 @@ export function createLibrary(host: LibraryHost) {
     }
   }
 
-  /** Dernière page du livret (celle des commandes) : Valider revient ensuite à la fiche. */
+  /** Dernière page des règles (celle des commandes) : la suivante est celle des crédits. */
   const bookletEnd = (s: PagesScreen, counts: number[]) => s.type === SHEET_PAGE_TYPES.at(-1) && s.index >= counts.at(-1)! - 1;
+
+  /** Les crédits (credits-menu.ts), dernière page du livret : leur retour mène à la fiche, comme celui du livret. */
+  function openBookletCredits(table: TableEntry): void {
+    backTrail.follow();
+    credits.open(table);
+  }
+
+  /** Tourne une page : après la dernière des règles, ou avant la première du prospectus, les crédits. */
+  function turnPage(s: PagesScreen, table: TableEntry | undefined, counts: number[], step: 1 | -1): void {
+    const first = s.type === SHEET_PAGE_TYPES[0] && s.index === 0;
+    if (table && (step > 0 ? bookletEnd(s, counts) : first)) openBookletCredits(table);
+    else turnBooklet(s, counts, step);
+  }
 
   /** La demande de fiche proposée sur la page montrée, s'il y en a une. */
   function askedSheet(s: PagesScreen, table: TableEntry) {
@@ -3631,8 +3747,8 @@ export function createLibrary(host: LibraryHost) {
     const counts = bookletCounts(table);
     const count = counts[SHEET_PAGE_TYPES.indexOf(s.type)]!;
     s.index = Math.min(s.index, count - 1);
-    const turn = (step: number) => {
-      turnBooklet(s, counts, step);
+    const turn = (step: 1 | -1) => {
+      turnPage(s, table, counts, step);
       host.broadcast();
     };
     // À la souris : sauter au prospectus ou aux règles.
@@ -3657,13 +3773,14 @@ export function createLibrary(host: LibraryHost) {
         ...(bookletEnd(s, counts)
           ? []
           : [{ label: t('Commandes de la partie'), door: 'sheet.read' as const, run: () => ((s.type = 'GameHelp'), (s.index = counts.at(-1)! - 1), host.broadcast()) }]),
+        { label: t('Crédits'), door: 'sheet.credits', run: () => openBookletCredits(table) },
         { label: t('Retour à la fiche'), door: 'sheet.read', run: back },
       ],
       back,
     };
   }
 
-  /** Flippers : page précédente ou suivante, du prospectus aux règles ; Valider : page suivante, puis la fiche après la dernière (sur la page qui la propose : demander la fiche) ; Retour : la fiche. */
+  /** Flippers : page précédente ou suivante, du prospectus aux crédits ; Valider : page suivante (sur la page qui la propose : demander la fiche) ; Retour : la fiche. */
   function pagesKey(s: PagesScreen, input: Input): boolean {
     const KEYS = host.keys();
     const is = (group: string[]) => group.includes(input.code);
@@ -3673,9 +3790,11 @@ export function createLibrary(host: LibraryHost) {
     if (ask) {
       // Un Valider tenu ne repasse pas de la page à « Ce qui part » et retour.
       if (!input.isAutoRepeat) void ask.run();
-    } else if (is(KEYS.previous) || is(KEYS.next)) turnBooklet(s, counts, is(KEYS.previous) ? -1 : 1);
-    else if (is(KEYS.confirm) && !bookletEnd(s, counts)) turnBooklet(s, counts, 1);
-    else if (is(KEYS.confirm) || is(KEYS.exit)) build().back();
+    } else if (is(KEYS.previous) || is(KEYS.next) || is(KEYS.confirm)) {
+      // Un Valider tenu ne traverse pas les crédits jusqu'à ouvrir leur première ligne.
+      if (is(KEYS.confirm) && input.isAutoRepeat && bookletEnd(s, counts)) return true;
+      turnPage(s, table, counts, is(KEYS.previous) ? -1 : 1);
+    } else if (is(KEYS.exit)) build().back();
     else return false;
     host.broadcast();
     return true;
@@ -7185,7 +7304,7 @@ export function createLibrary(host: LibraryHost) {
       back: backLabel(built),
       // Dans la liste d'un écran à deux zones, Retour n'y ramène pas : il passe aux actions, le bouton le dit (et fait de même au clic).
       backTag: zone?.active === 'list' ? { key: t('Retour'), text: t('actions') } : undefined,
-      actions: built.actions.map(({ label, detail, tone, icon, flag, web, attention, activeChoice, badge, shortcut, field, run }, i) => ({ label: shownLabel({ label, run }, built.back), detail, tone, icon: web && !iconMenu ? undefined : icon, flag, activeChoice, attention: attention || undefined, badge: badge ? menuBadgeLabel(badge) : undefined, keys: shortcut?.keys.length ? shortcut.keys : undefined, field, id: ids[i] })),
+      actions: built.actions.map(({ label, detail, tone, icon, flag, web, attention, activeChoice, badge, shortcut, field, group, run }, i) => ({ label: shownLabel({ label, run }, built.back), detail, group, tone, icon: web && !iconMenu ? undefined : icon, flag, activeChoice, attention: attention || undefined, badge: badge ? menuBadgeLabel(badge) : undefined, keys: shortcut?.keys.length ? shortcut.keys : undefined, field, id: ids[i] })),
       // La page web de l'élément choisi (une ligne des crédits) : son QR code sous les actions.
       actionQr: actionQrView(built.actions[cursor]?.qr),
       media: markAnimated(built.media),
@@ -7480,7 +7599,8 @@ export function createLibrary(host: LibraryHost) {
     for (const sec of built.sections) for (const row of sec.rows) if (row.action !== undefined && !rowOf.has(row.action)) rowOf.set(row.action, { row, section: sec });
     const placed = (index: number, back: boolean): Partial<Pick<RemoteEntry, 'zone' | 'group' | 'chosen' | 'layout' | 'count' | 'emoji' | 'timeline'>> & { art?: { thumb: string } } => {
       const at = rowOf.get(index);
-      if (!at) return !back && built.actionsTitle ? { zone: 'actions', group: built.actionsTitle } : {};
+      const title = built.actions[index]?.group ?? built.actionsTitle;
+      if (!at) return !back && title ? { zone: 'actions', group: title } : {};
       const thumb = at.row.thumb?.startsWith('cyber-media:') ? at.row.thumb : undefined;
       const chips = remoteLayout(at.section.kind) === 'chips';
       const n = at.row.news;
@@ -7797,10 +7917,18 @@ export function createLibrary(host: LibraryHost) {
       const table = find(sheet.file);
       const type = SHEET_PAGE_TYPES.find((x) => names.includes(mediaTypeInfo(x).label));
       if (table && type) return go({ kind: 'pages', file: table.file, type, index: 0 });
+      if (table && names.includes(t('Crédits'))) return credits.open(table);
       if (table) {
         sheetManage = sheet.manage ? undefined : table.file;
         openSheet(table);
         if (actionIndex(build().actions, wanted) >= 0) return activateByLabel(wanted);
+        // « Autres façons de jouer… » et « Favoris et collections… » : pareil.
+        for (const key of ['ways', 'collections']) {
+          sheetManage = undefined;
+          openSheet(table);
+          void build().actions.find((a) => a.key === key)?.run();
+          if (actionIndex(build().actions, wanted) >= 0) return activateByLabel(wanted);
+        }
         // Introuvable de l'autre côté aussi : la fiche telle qu'elle était.
         sheetManage = sheet.manage ? table.file : undefined;
         openSheet(table);

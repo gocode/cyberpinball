@@ -122,7 +122,7 @@ export function buildCollections<T extends Shelved & { id?: string }>(tables: re
       label: t('Favoris'),
       icon: 'star',
       tables: favorites,
-      ...(favorites.length ? {} : { reason: t('Aucune table en favori : Valider sur une table, puis « Ajouter aux favoris »') }),
+      ...(favorites.length ? {} : { reason: t('Aucune table en favori : Valider sur une table, puis « Favoris et collections… »') }),
     },
     {
       id: 'recent',
@@ -186,7 +186,7 @@ export function buildCollections<T extends Shelved & { id?: string }>(tables: re
     // L'ordre du menu, pas celui des ajouts.
     const rank = new Map(tables.map((x, i) => [x, i]));
     list.sort((a, b) => rank.get(a)! - rank.get(b)!);
-    return { id: m.id, group: 'mine', label: m.name, icon: 'list', tables: list, ...(list.length ? {} : { reason: t('Vide : sur la fiche d’une table, « Ajouter à une collection… »') }) };
+    return { id: m.id, group: 'mine', label: m.name, icon: 'list', tables: list, ...(list.length ? {} : { reason: t('Vide : sur la fiche d’une table, « Favoris et collections… »') }) };
   });
 
   // Types de jeu (17/11/2026) : une collection par logiciel (VPX, Pinball FX, Pinball FX3), seulement sur une

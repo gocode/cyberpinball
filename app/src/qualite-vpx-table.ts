@@ -290,6 +290,8 @@ export function createTableQualityMenu(host: TableQualityMenuHost): {
   open(table: TableEntry, back: () => void, at?: number): void;
   /** Ce que dit la ligne de la fiche. */
   detail(table: TableEntry): string;
+  /** Le mode qui sera joué (« Léger ») : le détail de « Jouer » sur la fiche ; undefined : inconnu. */
+  mode(table: TableEntry): string | undefined;
   /** Menu système > Ma borne > VPX > Pré-réglages > Par table ; « Retour » ramène à `back`. */
   openByTable(back: () => void, at?: number): void;
   /** Ce que dit la ligne « Par table ». */
@@ -390,6 +392,11 @@ export function createTableQualityMenu(host: TableQualityMenuHost): {
   return {
     open,
     detail: (table) => host.library.kept(`pre-reglage-vpx:resume:${table.id}`, () => tableQualitySummary(host.dataDir(), host.iniPath(), table.id)),
+    mode: (table) =>
+      host.library.kept(`pre-reglage-vpx:mode:${table.id}`, () => {
+        const level = playedTableQuality(host.dataDir(), host.iniPath(), table.id, table.file);
+        return level && qualityLabel(level);
+      }),
     openByTable,
     byTableDetail: () => {
       const n = host.library.kept('pre-reglage-vpx:par-table', listed).length;

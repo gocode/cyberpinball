@@ -54,6 +54,21 @@ test('retour nommé : un écran d’en haut rouvert par une action (enregistrer,
   assert.equal(trail.destination().heading, 'Menu système');
 });
 
+test('retour nommé : un écran qui continue le précédent (les crédits, dernière page du livret) ramène là où il ramenait', () => {
+  const trail = new BackTrail<object>(() => HOME);
+  open(trail, SHEET);
+  const booklet = {};
+  trail.arrive(place('Prospectus', 'pages'), booklet);
+  trail.follow();
+  // Redessiné entre-temps : la suite tient toujours.
+  trail.arrive(place('Prospectus', 'pages'), booklet);
+  open(trail, place('Crédits'));
+  assert.equal(trail.destination().heading, 'Neon Abyss');
+  // Pour cet écran-là seulement : le suivant s'empile comme d'habitude.
+  open(trail, place('La communauté'));
+  assert.equal(trail.destination().heading, 'Crédits');
+});
+
 test('retour nommé : un écran ouvert par le clavier à l’écran ne mène jamais au clavier', () => {
   // Recherche : Menu système > clavier (« Rechercher dans le Menu système ») > OK > liste des résultats ;
   // la liste annonçait « ‹ Rechercher dans le Menu système » et menait au Menu système.
