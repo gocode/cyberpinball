@@ -31,10 +31,10 @@ export function leagueScore(sent: RankedScore, count: BallCount | undefined, key
 export const LEAGUE_FILE = 'ligue.json';
 export const LEAGUE_PREFIX = 'cyberpinball:ligue:v1\n';
 /**
- * Clé publique Ed25519 (hexadécimal) des résultats signés par le service. Vide tant que le service
- * n'est pas en ligne : aucun résultat clos n'est alors montré.
+ * Clé publique Ed25519 (hexadécimal) des résultats signés par le service ; sa moitié privée est le secret
+ * LIGUE_SIGNING_KEY du Worker. Vide, aucun résultat clos ne serait montré.
  */
-export const LEAGUE_PUBLIC_KEY = '';
+export const LEAGUE_PUBLIC_KEY = 'e698822c5b568a81fef09d5ad450ca423eae97ffc8d82d83f0a32ddcf701a320';
 export const LEAGUE_GRACE_MS = 86_400_000;
 export const LEAGUE_WEEK_MS = 7 * 86_400_000;
 const SEND_MAX = 20;

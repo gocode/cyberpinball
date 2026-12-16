@@ -16,7 +16,7 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { signFeedback, signFeedbackAdmin } from '../feedback';
-import { createLeagueClient, leagueScore, LEAGUE_GRACE_MS, LEAGUE_WEEK_MS, leagueId, leagueScoreFits, verifyLeagueResult, type LeagueState, type LeagueTable } from '../ligue';
+import { createLeagueClient, LEAGUE_PUBLIC_KEY, leagueScore, LEAGUE_GRACE_MS, LEAGUE_WEEK_MS, leagueId, leagueScoreFits, verifyLeagueResult, type LeagueState, type LeagueTable } from '../ligue';
 import { signScore, type RankedScore } from '../rankings';
 import { createPlayerKey, type PlayerKey } from '../sharing';
 import { memoryD1, SERVICE_DIR } from './fausse-d1';
@@ -267,4 +267,8 @@ test('vote : réservé aux inscrits, la table élue sort la semaine suivante ; �
   const forgotten = await s.fetcher('https://t.cyberpinball.com/api/oubli', { method: 'POST', body: JSON.stringify(signFeedback(alix.key, { op: 'forget' }, s.clock.now)) });
   assert.equal(forgotten.status, 200);
   assert.equal((await s.state()).joueurs!.length, 0);
+});
+
+test('la clé publique de la ligue est renseignée : sans elle, aucun résultat clos ne se vérifie', () => {
+  assert.match(LEAGUE_PUBLIC_KEY, /^[0-9a-f]{64}$/, 'LEAGUE_PUBLIC_KEY : 32 octets en hexadécimal (node interne/ligue-cles.mjs)');
 });
