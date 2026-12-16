@@ -3754,6 +3754,17 @@ body.mouse .lib-scoreboard .scoreboard-tab:not(.current):hover {
     gap: 0.8cqmin 1.2cqmin;
   }
 
+  /* Aperçu : sur toute la largeur des gestes, plus bas pour laisser de la place à la liste. */
+  .lib-actions-preview {
+    grid-column: 1 / -1;
+    margin-bottom: 0.4cqmin;
+  }
+
+  .lib-preview-box {
+    aspect-ratio: 21 / 9;
+    max-height: none;
+  }
+
   .lib-picker .lib-action,
   .lib-downloads .lib-action {
     padding: 1.2cqmin 1.8cqmin;
@@ -4343,6 +4354,62 @@ li.selected .lib-check.state-off .lib-check-rank {
  * par un filet, le titre, le QR code (clair, net à toute taille), l'adresse et l'aide. Jamais
  * choisi lui-même : les flippers ne s'y arrêtent pas.
  */
+/*
+ * Aperçu du fichier sous le curseur (sélecteur de fichiers, fiche d'un fichier de Récents) : en tête de la colonne
+ * d'actions, une boîte de hauteur réservée (rien ne saute quand l'aperçu arrive), fond sombre, l'image ou la vidéo
+ * entière (contain) ; sans média, une icône et une phrase discrètes. Jamais choisi : les flippers ne s'y arrêtent pas.
+ */
+.lib-actions-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 1cqmin;
+  margin-bottom: 1.2cqmin;
+}
+
+/* Hauteur plafonnée : l'aperçu et les gestes de la fiche d'un fichier tiennent ensemble dans la colonne. */
+.lib-preview-box {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 26cqmin;
+  container-type: size;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  box-sizing: border-box;
+  background: #040b0b;
+  border: 0.2cqmin solid var(--line);
+  border-radius: 0.8cqmin;
+  overflow: hidden;
+}
+
+.lib-preview-box.no-media {
+  border-style: dashed;
+}
+
+.lib-preview-icon {
+  width: 9cqmin;
+  height: 9cqmin;
+  opacity: 0.55;
+}
+
+.lib-preview-caption:empty {
+  display: none;
+}
+
+.lib-preview-caption {
+  margin: 0;
+  font-size: max(2.1cqmin, 1.5vmin);
+  line-height: 1.35;
+  color: var(--quiet);
+  overflow-wrap: anywhere;
+}
+
+.lib-actions-preview.kind-image .lib-preview-caption,
+.lib-actions-preview.kind-video .lib-preview-caption {
+  color: var(--ink);
+}
+
 .lib-actions-qr {
   display: flex;
   flex-direction: column;

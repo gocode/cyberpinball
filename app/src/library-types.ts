@@ -38,6 +38,7 @@ import {
   type Finding,
   type AddScreenId,
   type IconName,
+  type PreviewView,
   type AvatarView,
   type FlagView,
   type ImportPlan,
@@ -246,6 +247,8 @@ export interface LibraryHost {
     prepare(file: string, o: { starting(): void; signal: AbortSignal }): Promise<SternMachineOutcome>;
     pending(file: string): boolean;
   };
+  /** ffmpeg.exe installé (jamais téléchargé ici) : aperçu des vidéos que Chromium ne lit pas ; undefined sans lui. */
+  ffmpegExe?(): string | undefined;
   /** Bureau, raccourci du sélecteur de fichiers (essais : un dossier du bac à sable). */
   desktopDir?(): string;
   /** Documents, raccourci du sélecteur de fichiers (essais : un dossier du bac à sable). */
@@ -644,6 +647,8 @@ export interface Built {
   back: () => void;
   /** Cartes des médias d'un jeu, chacune rattachée à une action (library-medias.ts). */
   media?: MediaView;
+  /** Aperçu d'un fichier (image, GIF, vidéo muette en boucle) au-dessus des actions : sélecteur de fichiers, fiche d'un fichier de Récents. */
+  preview?: PreviewView;
   /** Fichiers glissés sur la fenêtre quand cet écran est affiché ; sans lui, c'est un ajout de table. */
   drop?: (paths: string[]) => void;
   /** Mise en page propre à l'écran (classe lib-<variant>) : « files » (fichiers d'une table), « facts » (libellé et valeur). */
@@ -905,8 +910,6 @@ export type Screen =
       acquisition?: { gameId: string; items: WaitItem[]; quick?: boolean };
       /** Ajout fait depuis le parcours de cette table (« Ce qu'il manque pour jouer ») : on y revient ensuite. */
       journey?: string;
-      /** Beaucoup de questions (import en masse) : elles ne sont pas posées une à une, « Tables à confirmer » les garde (a-confirmer.ts). */
-      deferred?: boolean;
       /** Ouvert depuis l'entonnoir (fichiers choisis sur ce PC) : « Annuler » y revient. */
       fromHub?: boolean;
       /** Dossier de la table installée à qui tout revient (parties du jeu, Téléchargements : « Ajouter à »). */

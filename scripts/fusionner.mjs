@@ -5,7 +5,7 @@
 //
 // Étapes, sans rien taper à la main :
 // 1. Arbre propre exigé (tout est commité).
-// 2. Intégration de proto/ecrans dans la branche ; npm ci si le lockfile a changé. Conflit : arrêt,
+// 2. Intégration de proto/ecrans dans la branche ; dépendances (dependances.mjs) si le lockfile a changé. Conflit : arrêt,
 //    la session le résout, commite et relance.
 // 3. Vérification de branche : contrôles express et tests lents touchés par la branche
 //    (scripts/avant-fusion.mjs). Si une vérification verte porte déjà sur le même travail (certificat),
@@ -39,6 +39,7 @@ import { fichiersEnEchec, shortReport } from './sortie-tests.mjs';
 import { collectTests } from './verifier.mjs';
 import { runAvantFusion } from './avant-fusion.mjs';
 import { resoudreNotesSupprimees } from './conflit-notes.mjs';
+import { installer as installerDependances } from './dependances.mjs';
 import { bloqueesStatus, dropMerge, enqueueMerge, launchTrain, readMergeQueue, readTrainState, refusBrief, refusStatus, readRefus, requestLeger, trainHolder, trainStatus } from './publication-groupee.mjs';
 import { arretStatus, arretTrain, repriseEstimee } from './reparation.mjs';
 
@@ -72,14 +73,12 @@ async function verifier({ cwd, dir, branche, say }) {
     say(`${BASE} intégré (${git(['log', '-1', '--format=%s', BASE], cwd)}).`);
     const changed = git(['diff', '--name-only', before, after], cwd).split('\n');
     if (changed.includes('package-lock.json')) {
-      say('Le lockfile a changé : npm ci…');
-      const npmArgs = ['ci', '--prefer-offline', '--no-audit', '--no-fund'];
-      // Sous npm run, npm_execpath désigne npm-cli.js : pas de shell. Sinon, npm par le shell (npm.cmd).
-      const ci = process.env.npm_execpath
-        ? await run(process.execPath, [process.env.npm_execpath, ...npmArgs], { cwd, log: path.join(cwd, 'tmp', 'fusionner-npm-ci.txt') })
-        : await run('npm', npmArgs, { cwd, log: path.join(cwd, 'tmp', 'fusionner-npm-ci.txt'), shell: true });
-      if (ci.code !== 0) {
-        say('npm ci a échoué : voir tmp/fusionner-npm-ci.txt.');
+      // Réserve partagée de ce lockfile (liens physiques), npm ci seulement si aucun worktree ne l'a encore installé.
+      say('Le lockfile a changé : dépendances (npm run dependances)…');
+      try {
+        await installerDependances(cwd, { say, journal: path.join(cwd, 'tmp', 'fusionner-npm-ci.txt') });
+      } catch (error) {
+        say(`Dépendances impossibles à installer : ${error instanceof Error ? error.message : error}`);
         return false;
       }
     }

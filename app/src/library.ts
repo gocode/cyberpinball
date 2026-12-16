@@ -242,7 +242,7 @@ import { repairMojibake,
   type KnownTable,
   type PackPlan,
   pendingQuestions,
-  ASK_UP_TO,
+  isBulkPlan,
   DIAGNOSE_NOW_UP_TO,
   type PupVariant,
   type RomEntry,
@@ -378,7 +378,7 @@ import { qrRows } from './remote-qr';
 import { createJourney } from './journey';
 import { createMediaDownload, mediaOffersLabel } from './media-download';
 import { createMediaSearch } from './media-search';
-import { allowPreview } from './media-protocol';
+import { allowFilePreview, allowPreview } from './media-protocol';
 import { inGameRulesPages } from './in-game-rules';
 import { sheetSendProblem } from './rules-sheets';
 import { createTableRules, ownPlayfieldView, type HelpPage } from './table-rules';
@@ -402,6 +402,7 @@ import { userGesture } from './gesture-flash';
 import { createMedias, markAnimated, playsSoundPreview, type MediaCard, type MediaThumb } from './library-medias';
 import { createTableFiles } from './table-files';
 import { createFilePicker, type PickRequest } from './file-picker';
+import { createFilePreviews } from './file-preview';
 import { createDownloadsScreen } from './downloads-screen';
 import { createDownloadCenter, type DownloadNextStep } from './download-center';
 import { httpTransport } from './download-sources';
@@ -2363,6 +2364,8 @@ export function createLibrary(host: LibraryHost) {
 
   /** Table de l'écran d'où s'ouvre le sélecteur de fichiers (un média de cette table à choisir) : il la garde. */
   let pickerTable: string | undefined;
+  /** Aperçu du fichier sous le curseur : le sélecteur de fichiers et la fiche d'un fichier de Récents. */
+  const filePreviews = createFilePreviews({ dataDir: host.dataDir, ffmpegExe: () => host.ffmpegExe?.(), allow: allowFilePreview, changed: () => host.broadcast() });
   const picker = createFilePicker({
     layout,
     show: (build, at) => openCustom(build, at, pickerTable),
@@ -2371,6 +2374,7 @@ export function createLibrary(host: LibraryHost) {
     windowsDownloads: host.downloadsDir,
     desktop: host.desktopDir,
     documents: host.documentsDir,
+    previews: filePreviews,
     broadcast: () => host.broadcast(),
   });
 
@@ -2461,6 +2465,7 @@ export function createLibrary(host: LibraryHost) {
     attachToGame: (file, gameId, kind, back) => catalogUi.attachToGame(file, gameId, kind, back),
     web: (screen, back) => catalogUi.webAction(screen, { query: partWebQuery('table'), received: (file) => startImport([file], 'copy') }, back),
     task: (message, work) => task(message, work),
+    previews: filePreviews,
     back: () => downloadCenter.open('files'),
   });
 
@@ -5782,8 +5787,7 @@ export function createLibrary(host: LibraryHost) {
       // Jeu incertain ou option de PuP-Pack à trancher : on demande d'abord.
       // Au-delà de quelques questions (un import en masse), on ne les pose pas une à une : le plan s'ouvre,
       // « Installer » prend le choix proposé, et chaque question reste dans « Tables à confirmer » (a-confirmer.ts).
-      s.deferred = pendingChoices(s).length > ASK_UP_TO;
-      const first = s.deferred ? undefined : pendingChoices(s)[0];
+      const first = deferredOf(s) ? undefined : pendingChoices(s)[0];
       if (first) {
         screen = choiceScreen(s, first);
         cursor = 0;
@@ -5938,6 +5942,9 @@ export function createLibrary(host: LibraryHost) {
    * Ce que l'utilisateur doit encore trancher : jeu VPS incertain, option de
    * PuP-Pack incertaine ou dont un .bat n'a pas pu être lu.
    */
+  /** Import en masse : pas d'action par table dans le plan, les questions vont dans « Tables à confirmer » (a-confirmer.ts, isBulkPlan). */
+  const deferredOf = (s: AddPlan): boolean => isBulkPlan(s.plan);
+
   function pendingChoices(s: AddPlan): Pending[] {
     return pendingQuestions(s.plan).map((q): Pending => ({ kind: q.kind, key: q.key }));
   }
@@ -6007,7 +6014,7 @@ export function createLibrary(host: LibraryHost) {
 
   /** La question suivante du plan, sinon le plan lui-même. */
   function nextChoice(s: AddPlan): void {
-    const next = s.deferred ? undefined : pendingChoices(s)[0];
+    const next = deferredOf(s) ? undefined : pendingChoices(s)[0];
     if (next) go(choiceScreen(s, next));
     else go(s, planCursor(s));
   }
@@ -6234,7 +6241,7 @@ export function createLibrary(host: LibraryHost) {
       const vpsRow = tp.vps && vpsPlanRow(tp);
       if (vpsRow) {
         rows.push(vpsRow);
-        if (tp.vps!.candidates.length && !s.deferred) {
+        if (tp.vps!.candidates.length && !deferredOf(s)) {
           vpsRow.action = 2 + choiceActions.length;
           const chosen = tp.vps!.candidates.findIndex((c) => c.game.id === tp.vps!.chosen?.game.id);
           const key = tp.vps!.key;
@@ -6245,7 +6252,7 @@ export function createLibrary(host: LibraryHost) {
           });
         }
       }
-      if (tp.version && s.deferred) rows.push(versionPlanRow(tp));
+      if (tp.version && deferredOf(s)) rows.push(versionPlanRow(tp));
       else if (tp.version) {
         const key = tp.version.key;
         rows.push({ ...versionPlanRow(tp), action: 2 + choiceActions.length });
@@ -6259,9 +6266,10 @@ export function createLibrary(host: LibraryHost) {
           text: playedWithText(chosen, s.ownVpx),
           detail: chosen ? otherVpxLimitsText() : undefined,
           badges: ['VPX'],
-          action: 2 + choiceActions.length,
+          // Un import en masse : le VPX proposé est gardé, il se change ensuite sur la fiche de la table.
+          ...(deferredOf(s) ? {} : { action: 2 + choiceActions.length }),
         });
-        choiceActions.push({ label: t('Changer le VPX'), detail: path.basename(tp.folder), run: () => openPlanVpx(s, tp) });
+        if (!deferredOf(s)) choiceActions.push({ label: t('Changer le VPX'), detail: path.basename(tp.folder), run: () => openPlanVpx(s, tp) });
       }
       // Table enregistrée par un VPX plus récent que celui qui la jouerait (vpx-format.ts) : dit avant d'installer.
       if (tp.steps.some((st) => st.kind === 'table')) {
@@ -6274,7 +6282,7 @@ export function createLibrary(host: LibraryHost) {
         if (step.renamed) badges.push(t('renommé'));
         if (step.replaces) badges.push(step.pack ? t('remplace l’existant') : step.isDir ? t('complète l’existant') : t('remplace l’existant'));
         rows.push({ text: step.source, detail: `→ ${step.target}`, badges, tone: step.replaces && (!step.isDir || step.pack) ? 'warning' : undefined });
-        if (step.pack && s.deferred) rows.push(...packRows(s, step.pack, 0, []).map((r) => ({ ...r, action: undefined })));
+        if (step.pack && deferredOf(s)) rows.push(...packRows(s, step.pack, 0, []).map((r) => ({ ...r, action: undefined })));
         else if (step.pack) rows.push(...packRows(s, step.pack, 2 + choiceActions.length, choiceActions));
       }
       const authors = tp.info.Info?.Authors?.length ? ` · ${shortList(tp.info.Info.Authors)}` : '';
@@ -6287,7 +6295,7 @@ export function createLibrary(host: LibraryHost) {
         more: rows.length - shown.length,
       });
     }
-    const askLater = s.deferred ? pendingChoices(s).length : 0;
+    const askLater = deferredOf(s) ? pendingChoices(s).length : 0;
     if (askLater) sections.push({ rows: [{ text: tn(askLater, '{n} choix à confirmer après l’installation', '{n} choix à confirmer après l’installation'), detail: t('« Installer » prend le choix proposé de chacun ; « Tables à confirmer » les reprend un par un, sans rien réimporter.'), tone: 'info' }] });
     const mediaRows = mediaPlanRows(s, 2 + choiceActions.length, choiceActions);
     if (mediaRows.length) sections.push({ title: t('Médias de VPinMediaDB, après l’installation'), rows: mediaRows });
@@ -7308,6 +7316,7 @@ export function createLibrary(host: LibraryHost) {
       // La page web de l'élément choisi (une ligne des crédits) : son QR code sous les actions.
       actionQr: actionQrView(built.actions[cursor]?.qr),
       media: markAnimated(built.media),
+      preview: built.preview,
       variant: built.variant,
       actionsTitle: built.actionsTitle,
       app: built.app,

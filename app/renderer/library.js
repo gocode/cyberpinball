@@ -375,6 +375,8 @@ function renderLibrary(v) {
     actions.classList.add('with-title');
     actions.append(libEl('li', 'lib-actions-title', v.actionsTitle));
   }
+  // Aperçu du fichier sous le curseur (sélecteur de fichiers, fiche d'un fichier de Récents) : en tête, à place réservée.
+  if (v.preview) actions.append(previewBox(v.preview));
   // Une colonne d'icônes dès qu'une action en a une : les libellés restent alignés.
   if (v.actions.some((a) => a.icon || a.flag)) {
     actions.classList.add('with-icons');
@@ -1400,6 +1402,37 @@ function forgetMediaNodes() {
   playingAudio = null;
 }
 
+/**
+ * Aperçu d'un fichier : image, GIF ou vidéo muette en boucle dans une boîte à hauteur réservée (rien ne saute quand l'aperçu
+ * arrive), ou, sans média à voir, une icône et une phrase. Jamais un cadre vide ni un message d'erreur : un média qui ne
+ * se lit pas montre l'icône de son genre.
+ */
+function previewBox(p) {
+  const li = libEl('li', `lib-actions-preview kind-${p.kind}`);
+  const box = libEl('div', 'lib-preview-box');
+  // Image ou vidéo : le nom est déjà dans la liste, la légende ne parle que d'un aperçu qui n'a pas pu se faire.
+  const caption = libEl('p', 'lib-preview-caption', p.kind === 'image' || p.kind === 'video' ? '' : p.text || '');
+  const showIcon = (name) => {
+    box.replaceChildren(cyberIcon(name, 'lib-preview-icon'));
+    box.classList.add('no-media');
+    if (p.kind === 'image' || p.kind === 'video') caption.textContent = t('Aperçu impossible pour ce fichier.');
+  };
+  if ((p.kind === 'image' || p.kind === 'video') && p.url) {
+    const node = mediaNode(p.kind, p.url);
+    const broken = () => node.error != null || (node.tagName === 'IMG' && node.complete && node.naturalWidth === 0);
+    if (broken()) showIcon(p.kind);
+    else {
+      box.append(node);
+      node.addEventListener('error', () => showIcon(p.kind), { once: true });
+    }
+  } else if (p.kind === 'wait') box.append(libEl('span', 'media-loader'));
+  else if (p.kind === 'icon') showIcon(p.icon || 'info');
+  else box.classList.add('no-media');
+  li.append(box, caption);
+  if (p.kind === 'image' || p.kind === 'video') li.title = p.name || '';
+  return li;
+}
+
 function renderThumb(t, selected = false) {
   const box = libEl('div', `media-thumb kind-${t.kind} rot-${t.rotation}${t.outlined ? ' outlined' : ''}`);
   const file = (t.kind === 'image' || t.kind === 'video') && t.url ? mediaNode(t.kind, t.url) : undefined;
@@ -1953,6 +1986,8 @@ const menuScroll = CyberScroll.keeper([
   // Onglets et touches du clavier : ils tiennent en place, montrés seulement s'ils débordent. En premier :
   // quand une ligne est choisie aussi, c'est elle qui place la liste.
   ['.lib-tab.selected, .hub-tab.selected, .key.current', 'nearest'],
+  // Aperçu du fichier sous le curseur, en tête des gestes : montré quand le curseur est dans la liste ; un geste choisi passe avant.
+  ['.lib-actions-preview', 'nearest'],
   ['.lib-row.selected, .chat-line.selected, .health-line.selected, .lib-action.current, .media-card.selected, .hub-card.selected, .hub-button.selected, .hub-block-focus', 'middle'],
 ]);
 

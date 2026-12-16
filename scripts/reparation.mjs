@@ -32,6 +32,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BASE, alive, coordinationDir, detacher, expectedSuiteMs, git, mainDir, readDurations, readFlaky, readJson, writeJson } from './coordination.mjs';
 import { SANS_TESTS_RAPIDES } from './avant-fusion.mjs';
+import { installer as installerDependances } from './dependances.mjs';
 
 export const REPARATION = 'reparation.json';
 export const REPARATION_MANUELLE = 'reparation-manuelle.json';
@@ -497,10 +498,16 @@ export function lancerFusionner({ cwd, journal, continuer }) {
   return executer(process.execPath, [path.join(cwd, 'scripts', 'fusionner.mjs')], { cwd, journal, continuer });
 }
 
-function npmCi({ cwd, journal }) {
-  const r = spawnSync('npm', ['ci', '--prefer-offline'], { cwd, shell: true, windowsHide: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  fs.appendFileSync(journal, `${r.stdout ?? ''}${r.stderr ?? ''}\n`);
-  return r.status ?? 1;
+/** Dépendances du worktree de la réparation : liens vers la réserve partagée, npm ci seulement pour un lockfile nouveau. */
+async function npmCi({ cwd, journal }) {
+  const say = (t) => fs.appendFileSync(journal, `${t}\n`);
+  try {
+    await installerDependances(cwd, { say, journal });
+    return 0;
+  } catch (error) {
+    say(error instanceof Error ? error.message : String(error));
+    return 1;
+  }
 }
 
 function estDans(main, head) {
@@ -541,8 +548,8 @@ export async function superviser({ main = mainDir(), dir = coordinationDir(main)
     const wt = path.join(main, '.claude', 'worktrees', id);
     if (!fs.existsSync(wt)) git(['worktree', 'add', wt, branche], main);
     majReparation(dir, id, { worktree: wt });
-    log(`Worktree ${wt} ; npm ci --prefer-offline.`);
-    if ((await installer({ cwd: wt, journal })) !== 0) return echec('npm ci a échoué dans le worktree de la réparation');
+    log(`Worktree ${wt} ; dépendances (réserve partagée, sinon npm ci).`);
+    if ((await installer({ cwd: wt, journal })) !== 0) return echec('les dépendances du worktree de la réparation n\'ont pas pu être installées');
     const brief = construireBrief({ rep: rep0, flaky: readFlaky(dir), extraits: lireExtraits(main) });
     fs.mkdirSync(path.join(wt, 'tmp'), { recursive: true });
     fs.writeFileSync(path.join(wt, 'tmp', 'reparation-brief.md'), brief);
