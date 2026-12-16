@@ -16,7 +16,7 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { signFeedback, signFeedbackAdmin } from '../feedback';
-import { createLeagueClient, LEAGUE_GRACE_MS, LEAGUE_WEEK_MS, leagueId, verifyLeagueResult, type LeagueState, type LeagueTable } from '../ligue';
+import { createLeagueClient, LEAGUE_GRACE_MS, LEAGUE_WEEK_MS, leagueId, leagueScoreFits, verifyLeagueResult, type LeagueState, type LeagueTable } from '../ligue';
 import { signScore, type RankedScore } from '../rankings';
 import { createPlayerKey, type PlayerKey } from '../sharing';
 import { memoryD1, SERVICE_DIR } from './fausse-d1';
@@ -178,6 +178,17 @@ test('refusés : mauvaises billes, autre version, score retouché, date future',
     good,
   );
   assert.deepEqual(codes, ['billes', 'table', 'signature', 'date', 'hors-saison', 'non-inscrit', 'compte']);
+});
+
+test('billes non relevées par la borne : refusées, jamais devinées', async () => {
+  const s = await service();
+  await s.open();
+  const alix = s.borne('Alix');
+  await alix.join();
+  const table = alix.client.state().ouvertes![0]!.tables[0]!;
+  const post = async (...scores: object[]) => ((await (await s.fetcher('https://t.cyberpinball.com/api/ligue/scores', { method: 'POST', body: JSON.stringify({ scores }) })).json()) as { scores: string[] }).scores;
+  assert.deepEqual(await post(alix.score(table, 1000, { balls: undefined })), ['billes']);
+  assert.equal(leagueScoreFits(alix.client.state(), alix.score(table, 1000, { balls: undefined }), s.clock.now), false);
 });
 
 test('hors ligne : pris jusqu’à 24 h après la fin, puis clos, signé, figé', async () => {

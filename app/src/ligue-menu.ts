@@ -103,9 +103,11 @@ export function createLeagueMenu(host: LeagueMenuHost): LeagueMenu {
           ? t('Ta version diffère de celle de la ligue : Valider pour l’installer')
           : balls
             ? t('Règle-la sur {n} billes par partie (tu es à {mine})', { n: table.balls, mine: balls })
-            : played
-              ? t('Ton meilleur : {score}', { score: fmt(played.score) })
-              : t('Prête : Valider pour jouer');
+            : !local.balls
+              ? t('Nombre de billes illisible sur ta borne : ton score ne comptera pas')
+              : played
+                ? t('Ton meilleur : {score}', { score: fmt(played.score) })
+                : t('Prête : Valider pour jouer');
     const kind = table.voted ? t('Choisie au vote') : table.kind === 'connue' ? t('Connue') : t('Découverte');
     const facts = [table.manufacturer, table.year ? String(table.year) : undefined, table.version ? t('version {v}', { v: table.version }) : undefined, tn(table.balls, '{n} bille', '{n} billes')];
     return {
