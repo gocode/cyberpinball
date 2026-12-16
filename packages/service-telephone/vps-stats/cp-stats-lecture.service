@@ -1,0 +1,38 @@
+[Unit]
+Description=Lecture de l'archive des statistiques par la console d'administration (HTTP local, lecture seule)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=cpstats
+Group=cpstats
+EnvironmentFile=/etc/cp-stats/stats.env
+Environment=STATS_LECTURE_PROXY=1
+ExecStart=/usr/bin/node /opt/cp-stats/lecture-stats.mjs
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+# Isolation : le dossier de l'archive n'est inscriptible qu'a cause du fichier -shm du mode WAL (la base elle-meme est ouverte en lecture
+# seule, et le service n'a aucune requete d'ecriture) ; ni le jeton ni la cle privee de l'archiveur ne sont lisibles (/etc/cp-stats masque).
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/cp-stats
+InaccessiblePaths=/etc/cp-stats/cle-privee.pem /etc/cp-stats/rclone.conf
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+MemoryMax=300M
+# Journal limite : une ligne au demarrage ; au plus 20 lignes par minute si une boucle d'erreurs s'emballait.
+LogRateLimitIntervalSec=1min
+LogRateLimitBurst=20
+
+[Install]
+WantedBy=multi-user.target
