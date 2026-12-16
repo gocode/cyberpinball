@@ -72,6 +72,22 @@ export interface NewsItem {
 /** Les nouveautés, la plus récente d'abord. */
 export const NEWS: readonly NewsItem[] = [
   {
+    // Le logo de la table sur la matrice de LED de la backboard, et des ambiances en 2D (16/12/2026).
+    id: 'led-backboard-logo',
+    date: '2026-12-16',
+    version: '0.2.7',
+    get title() { return t('Le logo de ta table sur la backboard'); },
+    get detail() { return t('Ta matrice de LED derrière le plateau affiche le logo de la table choisie, ou son titre qui défile.'); },
+    get more() {
+      return [
+        t('À la roue, une matrice de LED (32 x 8, 32 x 16, 96 x 16…) devient un petit écran : le logo de la table choisie, réduit à ses LED, ou son titre qui défile quand l’image ne se lit pas. Quand plus personne ne touche à la borne, l’ambiance revient.'),
+        t('Les ambiances des LED jouent aussi en vraie 2D sur une matrice. En partie, rien ne change : les LED restent à DOF.'),
+      ];
+    },
+    get where() { return t('Menu système › Ma borne › DMD et LED › LED et retours (DOF) › Animations des LED'); },
+    reach: { kind: 'system', id: 'dof' },
+  },
+  {
     // Les scores de l'Arène revus (13/12/2026).
     id: 'scores-arene',
     date: '2026-12-10',

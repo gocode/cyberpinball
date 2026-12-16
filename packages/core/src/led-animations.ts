@@ -80,6 +80,8 @@ export interface LedAnimationSettings {
   idleMinutes: number;
   /** Pendant le Juke-box, les bandes suivent la musique (led-jukebox-musique.ts) au lieu de l'ambiance. */
   jukeboxMusic: boolean;
+  /** Une matrice derrière le plateau montre le logo de la table choisie à la roue (led-backboard.ts), puis revient à l'ambiance. */
+  backboardLogo: boolean;
 }
 
 /**
@@ -96,6 +98,7 @@ export const DEFAULT_LED_ANIMATIONS: Readonly<LedAnimationSettings> = {
   color: NEUTRAL_TINT,
   idleMinutes: 30,
   jukeboxMusic: true,
+  backboardLogo: true,
 };
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -114,6 +117,7 @@ export function normalizeLedAnimations(raw: unknown): LedAnimationSettings {
     color: typeof o.color === 'string' && HEX.test(o.color.trim()) ? o.color.trim().toLowerCase() : d.color,
     idleMinutes: num(o.idleMinutes, d.idleMinutes, 0, 24 * 60),
     jukeboxMusic: typeof o.jukeboxMusic === 'boolean' ? o.jukeboxMusic : d.jukeboxMusic,
+    backboardLogo: typeof o.backboardLogo === 'boolean' ? o.backboardLogo : d.backboardLogo,
   };
 }
 
@@ -335,7 +339,7 @@ export class LedAmbientEngine {
   private to: LedPalette;
   private fadeStart = -Infinity;
   private transitions: Transition[] = [];
-  private positions?: { key: string; u: Float32Array };
+  private positions?: { key: string; u: Float32Array; v: Float32Array; matrix: boolean };
   /** Couleurs visées (#rrggbb, la dominante d'abord) : celles que reçoit le Florilège. */
   private colors: readonly string[];
   private readonly seed: number;
@@ -468,16 +472,28 @@ export class LedAmbientEngine {
     );
   }
 
-  /** Position (0 à 1) de chaque LED le long de la bande, du bas vers le haut (ledStripPosition) ; pour une matrice, selon la colonne. */
-  private along(grid: LedGrid): Float32Array {
+  /**
+   * Position (0 à 1) de chaque LED le long de la bande, du bas vers le haut (ledStripPosition) ; pour une
+   * matrice, `u` suit la colonne (0 à gauche) et `v` la hauteur, en unités de largeur (0 en bas, au plus
+   * height / width) : les ondes y sont rondes, quelle que soit la forme de la matrice.
+   */
+  private along(grid: LedGrid): { u: Float32Array; v: Float32Array; matrix: boolean } {
     const key = `${grid.width}x${grid.height}:${grid.arrangement}`;
-    if (this.positions?.key === key) return this.positions.u;
+    if (this.positions?.key === key) return this.positions;
     const n = Math.max(0, grid.width) * Math.max(0, grid.height);
     const u = new Float32Array(n);
+    const v = new Float32Array(n);
     const matrix = grid.width > 1 && grid.height > 1;
-    for (let k = 0; k < n; k++) u[k] = matrix ? ledXY(grid, k).x / Math.max(1, grid.width - 1) : n > 1 ? ledStripPosition(grid, k) : 0;
-    this.positions = { key, u };
-    return u;
+    const span = Math.max(1, grid.width - 1);
+    for (let k = 0; k < n; k++) {
+      if (matrix) {
+        const { x, y } = ledXY(grid, k);
+        u[k] = x / span;
+        v[k] = (grid.height - 1 - y) / span;
+      } else u[k] = n > 1 ? ledStripPosition(grid, k) : 0;
+    }
+    this.positions = { key, u, v, matrix };
+    return this.positions;
   }
 
   /**
@@ -488,7 +504,7 @@ export class LedAmbientEngine {
    */
   render(grid: LedGrid, now: number): Uint8Array {
     if (Number.isFinite(now)) this.lastNow = now;
-    const u = this.along(grid);
+    const { u, v, matrix } = this.along(grid);
     const n = u.length;
     const out = new Uint8Array(n * 3);
     if (!this.settings.enabled || !n) return out;
@@ -520,7 +536,7 @@ export class LedAmbientEngine {
         g = 255 * Math.min(1, medley[k * 3 + 1]!);
         b = 255 * Math.min(1, medley[k * 3 + 2]!);
       } else {
-        const [color, level] = this.ambient(style, p, k, u[k]!, s);
+        const [color, level] = this.ambient(style, p, k, u[k]!, matrix ? v[k]! : undefined, s, matrix ? grid : undefined);
         r = color[0] * level * LED_AMBIENT_CEILING;
         g = color[1] * level * LED_AMBIENT_CEILING;
         b = color[2] * level * LED_AMBIENT_CEILING;
@@ -556,8 +572,48 @@ export class LedAmbientEngine {
     return out;
   }
 
+  /**
+   * Même chose sur une matrice : `x` (0 à 1) la colonne, `y` la hauteur depuis le bas (en largeurs de matrice).
+   * Respiration qui part du centre, couleurs en diagonale, ondes en anneaux, étincelles par pixel, braises qui montent.
+   */
+  private ambient2d(style: LedAmbientStyle, p: LedPalette, k: number, x: number, y: number, s: number, grid: LedGrid): [Rgb, number] {
+    const top = (grid.height - 1) / Math.max(1, grid.width - 1);
+    const r = Math.hypot(x - 0.5, y - top / 2);
+    switch (style) {
+      case 'medley': // rendu par le séquenceur (render) ; ici, la respiration en repli
+      case 'breath': {
+        const breath = 0.5 - 0.5 * Math.cos(2 * Math.PI * (s / 7 - r * 0.5));
+        return [mixRgb(p.primary, p.secondary, 0.5 - 0.5 * Math.cos(2 * Math.PI * (s / 31 + x * 0.2 + y * 0.3))), 0.18 + 0.82 * breath];
+      }
+      case 'drift':
+        return [cycleColor(p, x * 0.7 + y * 1.1 - s / 40), 0.75];
+      case 'twinkle': {
+        const phase = ledHash(k * 3 + 1);
+        const period = 1.6 + 2.4 * ledHash(k * 3 + 2);
+        const cycle = s / period + phase;
+        const spark = Math.max(0, Math.sin(Math.PI * (cycle % 1))) ** 14;
+        const lit = ledHash(Math.floor(cycle) * 131 + k) < 0.38 ? spark : 0;
+        return [mixRgb(p.primary, ledHash(k * 5 + Math.floor(cycle)) < 0.5 ? p.secondary : p.accent, lit), 0.12 + 0.88 * lit];
+      }
+      case 'wave': {
+        const wave = 0.5 + 0.5 * Math.sin(2 * Math.PI * (r * 1.6 - s / 9));
+        return [mixRgb(p.primary, p.secondary, 0.5 + 0.5 * Math.sin(2 * Math.PI * ((x + y) * 0.6 + s / 23))), 0.12 + 0.88 * smooth(wave)];
+      }
+      case 'embers': {
+        // Chaque colonne a son bruit ; en le lisant plus tôt à mesure qu'on monte, la chaleur monte (≈ 1,6 ligne par période).
+        const col = Math.round(x * Math.max(1, grid.width - 1));
+        const up = y * Math.max(1, grid.width - 1);
+        const heat = ledSoftNoise(col * 31 + 1, s * 0.9 - up * 0.45) * 0.6 + ledSoftNoise(col * 31 + 977, s * 2.3 - up * 0.9) * 0.4;
+        const fade = top > 0 ? 1 - 0.45 * (y / top) : 1;
+        const h = heat * fade;
+        return [mixRgb(p.primary, p.accent, smooth((h - 0.3) * 2.2)), 0.1 + 0.9 * h * h];
+      }
+    }
+  }
+
   /** Couleur et niveau (0 à 1) de la LED `k`, à la position `x` de la bande, au temps `s` (en périodes de base). */
-  private ambient(style: LedAmbientStyle, p: LedPalette, k: number, x: number, s: number): [Rgb, number] {
+  private ambient(style: LedAmbientStyle, p: LedPalette, k: number, x: number, y: number | undefined, s: number, grid?: LedGrid): [Rgb, number] {
+    if (y !== undefined && grid) return this.ambient2d(style, p, k, x, y, s, grid);
     switch (style) {
       case 'medley': // rendu par le séquenceur (render) ; ici, la respiration en repli
       case 'breath': {

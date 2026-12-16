@@ -99,6 +99,11 @@ export const messages: Record<string, string> = {
   'Le site s’ouvre en plein écran dans Microsoft Edge et ton compte y reste connecté. Les boutons de la borne le pilotent, ton téléphone sert de pavé tactile et de clavier, Exit tenu le ferme.':
     'The site opens full screen in Microsoft Edge and your account stays signed in. The cabinet buttons control it, your phone acts as a touchpad and keyboard, Exit held closes it.',
   'Sur la roue : le médaillon Applications': 'On the wheel: the Applications medallion',
+  // Logo de la table sur la backboard (16/12/2026)
+  'Le logo de ta table sur la backboard': 'Your table logo on the backboard',
+  'Ta matrice de LED derrière le plateau affiche le logo de la table choisie, ou son titre qui défile.': 'Your LED matrix behind the playfield shows the chosen table logo, or its scrolling title.',
+  'À la roue, une matrice de LED (32 x 8, 32 x 16, 96 x 16…) devient un petit écran : le logo de la table choisie, réduit à ses LED, ou son titre qui défile quand l’image ne se lit pas. Quand plus personne ne touche à la borne, l’ambiance revient.': 'On the wheel, an LED matrix (32 x 8, 32 x 16, 96 x 16...) becomes a small screen: the chosen table logo, scaled down to its LEDs, or its scrolling title when the image is unreadable. When nobody touches the cabinet any more, the ambience comes back.',
+  'Les ambiances des LED jouent aussi en vraie 2D sur une matrice. En partie, rien ne change : les LED restent à DOF.': 'LED ambiences also play in real 2D on a matrix. In a game nothing changes: the LEDs stay with DOF.',
   'Animations des LED': 'LED animations',
   'Tes LED adressables s’animent aux couleurs de la table choisie, et se taisent quand une partie démarre.': 'Your addressable LEDs come alive in the colours of the chosen table, and go quiet when a game starts.',
   'Dans les écrans de la borne et à la roue, tes bandes de LED adressables montrent une ambiance douce, aux couleurs de la table choisie. Chaque changement de table lance un balayage dans le sens du défilement, et l’ouverture d’une fiche une pulsation.': 'In the menus and at the wheel, your addressable LED strips show a soft mood, in the colours of the chosen table. Each change of table starts a sweep in the direction of the scroll, and opening a table sheet a pulse.',

@@ -177,6 +177,18 @@ export function createLedAnimationsMenu(host: LedAnimationsMenuHost) {
         tone: s.jukeboxMusic ? 'ok' : 'quiet',
         run: () => change({ jukeboxMusic: !s.jukeboxMusic }, 7),
       },
+      // Une matrice derrière le plateau : le logo de la table choisie à la roue (led-backboard.ts).
+      ...(animations.matrix()
+        ? [
+            {
+              label: s.backboardLogo ? t('Logo de la table sur la backboard : oui') : t('Logo de la table sur la backboard : non'),
+              detail: t('À la roue, la matrice de LED derrière le plateau montre le logo de la table choisie, ou son titre qui défile ; l’ambiance revient quand plus personne ne touche à la borne'),
+              icon: 'sparkle',
+              tone: s.backboardLogo ? 'ok' : 'quiet',
+              run: () => change({ backboardLogo: !s.backboardLogo }, 8),
+            } as Action,
+          ]
+        : []),
       { label: t('Retour'), icon: 'back', run: back },
     ];
     return {

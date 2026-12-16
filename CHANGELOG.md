@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.132 · 2026-12-16
+
+- Backboard à matrice de LED : quand ta borne en a une (une bande décrite sur plusieurs colonnes et plusieurs lignes), la roue y affiche le logo de la table choisie, réduit à la taille de la matrice (32 × 8, 32 × 16, 96 × 16…), contraste relevé et fond noir éteint, avec un fondu d'une table à l'autre. Sans logo lisible à cette taille, le titre de la table défile en petites lettres. Quand plus personne ne touche à la borne, l'ambiance revient. Réglage : « Logo de la table sur la backboard » dans « Animations des LED » (visible seulement avec une matrice). En partie, rien ne change : le port appartient à DOF.
+- Les ambiances des LED sont en vraie 2D sur une matrice : respiration qui part du centre, dégradé en diagonale, vague en anneaux, braises qui montent, étincelles par pixel. Une bande simple garde exactement son rendu.
+
 ### 0.2.7-essai.131 · 2026-12-16
 
 - Importer beaucoup de tables ne s'arrête plus sur chaque question (jeu VPS, option d'un PuP-Pack, version d'une table déjà installée) : au-delà de 3 questions ou de 3 tables, le plan n'offre plus d'action par table (changer le jeu, le VPX, l'option du PuP-Pack), "Installer" prend le choix proposé, et "Tables à confirmer" (dans "Ajouter une table") les reprend ensuite, une par une ou toutes à la fois, sans rien réimporter.
