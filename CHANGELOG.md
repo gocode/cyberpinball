@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.133 · 2026-12-16
+
+- La bille n'a plus de reflet tronqué : Cyber Pinball coupe le flou de mouvement de la bille dans VPX (« Disable Motion Blur »), sur toutes les bornes et dans tous les modes de qualité, tant que tu n'as rien choisi toi-même.
+- Réglages de VPX : un groupe « Bille » dans l'onglet Essentiels (flou de mouvement, bille toujours ronde, éclairage de la bille, traînée et son intensité), décrit dans ta langue.
+
 ### 0.2.7-essai.132 · 2026-12-16
 
 - Backboard à matrice de LED : quand ta borne en a une (une bande décrite sur plusieurs colonnes et plusieurs lignes), la roue y affiche le logo de la table choisie, réduit à la taille de la matrice (32 × 8, 32 × 16, 96 × 16…), contraste relevé et fond noir éteint, avec un fondu d'une table à l'autre. Sans logo lisible à cette taille, le titre de la table défile en petites lettres. Quand plus personne ne touche à la borne, l'ambiance revient. Réglage : « Logo de la table sur la backboard » dans « Animations des LED » (visible seulement avec une matrice). En partie, rien ne change : le port appartient à DOF.

@@ -96,6 +96,7 @@ export const ICON_NAMES = [
   'folder-documents',
   'drive',
   'bulb',
+  'ball',
   // Design system : commandes de la borne, sources, objets
   'tables',
   'pinball-app',

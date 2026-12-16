@@ -9,8 +9,9 @@ import { IniDocument } from '../ini';
 import { rotatedDisplay } from '../layout';
 import { writeWithBackup } from '../store';
 import { keepManualEdits, planVpxSync } from '../sync';
-import { DEFAULT_VPX_PROFILE, vpxDisplayId, vpxSettingsFor, type VpxProfile } from '../vpx';
+import { DEFAULT_VPX_PROFILE, VPX_BALL_DEFAULTS, vpxDisplayId, vpxSettingsFor, type VpxProfile } from '../vpx';
 import { VPX_ESSENTIALS } from '../vpx-essentials';
+import { QUALITY_KEYS, QUALITY_LEVELS, qualitySettings } from '../vpxquality';
 import { devPcDisplays, emptyCabinet } from './fixtures';
 
 function cabinetForDevPc() {
@@ -192,6 +193,29 @@ test('la bille reste ronde dans tous les cadrages préconfigurés, un choix du j
   assert.equal(read('', undefined, 'bottom'), '1');
   assert.equal(read(''), '1');
   assert.equal(read('[Player]\nBallAntiStretch = 0\n', 'entiere', 'right'), '0', 'choix du joueur gardé');
+});
+
+test('la bille sans flou de mouvement partout : cadrages, VPX, pré-réglages, un choix du joueur gardé', () => {
+  // 16/12/2026 : reflet de la bille tronqué, sur toutes les tables, tant que « Disable Motion Blur » est éteint.
+  const read = (ini: string, framing?: FramingStyle, flipperEdge?: 'right' | 'bottom', profile: VpxProfile = DEFAULT_VPX_PROFILE) => {
+    const cabinet = { ...cabinetForDevPc(), ...(framing && { framing }), ...(flipperEdge && { playfield: { flipperEdge } }) };
+    return IniDocument.parse(planVpxSync(cabinet, devPcDisplays(), ini, profile).nextIni!);
+  };
+  for (const profile of [DEFAULT_VPX_PROFILE, { ...DEFAULT_VPX_PROFILE, keepTopFraming: true }]) {
+    for (const framing of [undefined, ...framingStyles(true)]) {
+      for (const edge of [undefined, 'right', 'bottom'] as const) {
+        assert.equal(read('[Player]\nForceMotionBlurOff = \n', framing, edge, profile).get('Player', 'ForceMotionBlurOff'), '1', `${framing ?? 'par défaut'} ${edge ?? 'sans bord'}`);
+      }
+    }
+  }
+  assert.equal(read('').get('Player', 'ForceMotionBlurOff'), '1', 'INI neuf');
+  assert.equal(read('[Player]\nForceMotionBlurOff = 0\n', 'entiere', 'right').get('Player', 'ForceMotionBlurOff'), '0', 'choix du joueur gardé');
+  // Aucun pré-réglage de qualité ne le rallume : il reste hors de leurs clés, donc identique dans chacun.
+  assert.ok(!QUALITY_KEYS.includes('ForceMotionBlurOff'));
+  for (const level of QUALITY_LEVELS) assert.ok(!qualitySettings(level).some((s) => s.key === 'ForceMotionBlurOff'), level);
+  // Chaque réglage de la bille proposé par Cyber Pinball se voit dans l'onglet Essentiels, groupe Bille.
+  const ball = VPX_ESSENTIALS.find((g) => g.icon === 'ball')?.settings.map((s) => s.key) ?? [];
+  for (const s of VPX_BALL_DEFAULTS) assert.ok(ball.includes(s.key), s.key);
 });
 
 test('joueur à gauche : VPX tournerait la table à l’envers, on le signale', () => {

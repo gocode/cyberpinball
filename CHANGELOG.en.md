@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.133 · 2026-12-16
+
+- The ball no longer has a cut-off reflection: Cyber Pinball turns off VPX's ball motion blur ("Disable Motion Blur"), on every cabinet and in every quality mode, as long as you haven't chosen yourself.
+- VPX settings: a "Ball" group in the Essentials tab (motion blur, unstretch ball, ball lighting, trail and its strength), described in your language.
+
 ### 0.2.7-essai.132 · 2026-12-16
 
 - LED-matrix backboard: when your cabinet has one (a described strip with several columns and several rows), the wheel shows the logo of the selected table on it, reduced to the matrix size (32 × 8, 32 × 16, 96 × 16…), contrast raised and black background left off, with a fade from one table to the next. When no logo reads well at that size, the table title scrolls in small letters. When nobody touches the cabinet any more, the ambience comes back. Setting: "Table logo on the backboard" in "LED animations" (only shown with a matrix). During a game nothing changes: the port belongs to DOF.

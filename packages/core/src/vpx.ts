@@ -277,6 +277,18 @@ export const VPX_KEEP_TOP_FRAMING: readonly VpxSetting[] = [
  */
 export const VPX_ROUND_BALL: VpxSetting = { section: 'Player', key: 'BallAntiStretch', value: '1' };
 
+/**
+ * La bille nette, sans reflet tronqué (16/12/2026, constaté sur une borne, toutes tables) : « Disable Motion Blur » de
+ * VPX (ForceMotionBlurOff, BGFX), éteint par défaut. Le flou de mouvement de la bille étire son image dans le sens du
+ * déplacement, et le reflet du plateau dessiné dans la bille en sort coupé. Même valeur pour tous les pré-réglages de
+ * qualité (vpxquality.ts) : ce n'est pas une affaire de coût, il reste donc hors de leurs clés. Valeur proposée (écrite
+ * seulement quand la clé est vide) : un choix du joueur est gardé. Le casque l'éteint aussi (vr-profil.ts).
+ */
+export const VPX_SHARP_BALL: VpxSetting = { section: 'Player', key: 'ForceMotionBlurOff', value: '1' };
+
+/** Réglages de la bille proposés sur toute borne, toute configuration (écrits seulement quand la clé est vide). */
+export const VPX_BALL_DEFAULTS: readonly VpxSetting[] = [VPX_ROUND_BALL, VPX_SHARP_BALL];
+
 /** Framing keys owned by Cyber Pinball: they follow from the playfield. */
 export const VPX_LAYOUT_KEYS = ['BGSet', 'ScreenWidth', 'ScreenHeight'];
 
