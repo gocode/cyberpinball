@@ -10,30 +10,45 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
   catalogUrl,
+  deduceFileProps,
   formatSize,
-  guessWorkKind,
   inspectWorkFile,
+  isTableKind,
+  mediaKind,
+  mediaTargetName,
+  mediaTypeOfKind,
+  mergeDeduced,
   needsBrowser,
+  partOfFileLink,
+  partsWithoutAddress,
   PREVIEWED_KINDS,
+  readWorkKind,
+  readWorkProps,
   readWorkSheet,
+  suggestWorkKind,
   t,
+  tableBaseName,
   tLater,
   tn,
-  WORK_KINDS,
   WORK_LINKS_MAX,
   WORK_PARTS_MAX,
   WORK_PREVIEWS_MAX,
-  WORK_TABLES_MAX,
+  workKindLabel,
+  renameWithRetry,
   writeFileAtomic,
   type CatalogWork,
   type OwnWork,
   type Unpack,
+  type VpsDb,
   type WorkKind,
   type WorkPart,
   type WorkProblem,
+  type WorkProps,
   type WorkSheet,
   type WorkTarget,
 } from '@cyberpinball/core';
+import { buildKindGroups, buildProps, propLabels } from './creator-work-props-menu';
+import { createCreatorTargets, type InstalledTable } from './creator-work-targets';
 import type { CreatorReviews } from './creator-reviews-menu';
 import type { CatalogRefusal, CreatorCatalog } from './creator-catalog';
 import type { CreatorInstall, PartResult } from './creator-install';
@@ -42,11 +57,7 @@ import type { MediaCard, MediaThumb } from './library-medias';
 import type { PickRequest } from './file-picker';
 import type { Action, Built, PromptOptions, Row, Section } from './library';
 
-export interface InstalledTable {
-  file: string;
-  title: string;
-  vps?: string;
-}
+export type { InstalledTable } from './creator-work-targets';
 
 export interface CreatorWorkMenuHost {
   library: {
@@ -63,6 +74,8 @@ export interface CreatorWorkMenuHost {
   previews: Pick<CreatorPreviews, 'thumb'>;
   /** Les tables de ce PC : celle que vise une partie seule. */
   tables(): InstalledTable[];
+  /** La base VPS, téléchargée au besoin ; undefined : hors ligne et jamais reçue (recherche d'une table compatible). */
+  vpsGames(): Promise<VpsDb | undefined>;
   /** Le plan d'ajout habituel, les fichiers vérifiés déplacés ; `table` : celle qu'ils complètent. */
   install(files: string[], table: string | undefined, back: () => void): void;
   unpack: Unpack;
@@ -92,6 +105,7 @@ interface Draft {
   texte: string;
   version: string;
   tables?: WorkTarget[];
+  proprietes?: WorkProps;
   liens?: string[];
   parties: DraftPart[];
 }
@@ -100,17 +114,7 @@ const empty = (): Draft => ({ titre: '', texte: '', version: '1.0', parties: [] 
 
 type Flash = { text: string; detail?: string; tone: 'ok' | 'error' };
 
-const KIND: Record<WorkKind, () => string> = {
-  table: () => t('Table'),
-  b2s: () => t('Fronton'),
-  pup: () => t('PuP-Pack'),
-  altsound: () => t('Son alternatif (AltSound)'),
-  altcolor: () => t('Couleurs du DMD'),
-  music: () => t('Musiques'),
-  topper: () => t('Topper'),
-  pov: () => t('Point de vue (POV)'),
-  media: () => t('Médias'),
-};
+const KIND = (kind: WorkKind): string => workKindLabel(kind);
 
 const PROBLEM: Record<WorkProblem, () => string> = {
   titre: () => t('Donne un titre à ta création'),
@@ -120,7 +124,7 @@ const PROBLEM: Record<WorkProblem, () => string> = {
   lien: () => t('Un lien ne convient pas : il doit commencer par https://'),
   parties: () => t('Ajoute au moins un fichier'),
   fichier: () => t('Deux fichiers portent le même nom, ou un nom ne convient pas'),
-  adresse: () => t('Chaque fichier a besoin de son adresse de téléchargement, en https'),
+  adresse: () => t('Chaque fichier a besoin de son adresse de téléchargement, en https : donne-la à la ligne du fichier'),
   apercu: () => t('Chaque élément visible a besoin d’au moins un aperçu'),
   taille: () => t('Fiche trop longue : raccourcis la description ou les adresses'),
 };
@@ -177,7 +181,10 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
   function loadDraft(): Draft {
     try {
       const d = JSON.parse(fs.readFileSync(draftFile, 'utf8')) as Draft;
-      return d && Array.isArray(d.parties) && typeof d.titre === 'string' ? d : empty();
+      if (!d || !Array.isArray(d.parties) || typeof d.titre !== 'string') return empty();
+      // Un brouillon d'avant les catégories fines : « table » devient « Table VPX », « médias » devient « Autre ».
+      for (const p of d.parties) p.sorte = readWorkKind(p.sorte, true) ?? 'media-other';
+      return d;
     } catch {
       return empty();
     }
@@ -209,11 +216,45 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     after();
   }
 
-  const needsTarget = () => draft.parties.length > 0 && !draft.parties.some((p) => p.sorte === 'table');
+  const hasOwnTable = () => draft.parties.some((p) => isTableKind(p.sorte));
+
+  const targets = createCreatorTargets({ library, tables: () => host.tables(), vpsGames: () => host.vpsGames() });
+  const targetsEditor = (): Parameters<typeof targets.build>[0] => ({
+    own: hasOwnTable(),
+    get: () => draft.tables ?? [],
+    put: (list) => {
+      draft.tables = list.length ? list : undefined;
+      flash = undefined;
+      keepDraft();
+    },
+    done: () => showDraft(),
+  });
+  const openTargets = () => open(() => targets.build(targetsEditor()));
+
+  /** Les noms des fichiers qui n'ont pas d'adresse de téléchargement : ils s'affichent dans l'alerte. */
+  const withoutAddress = () => partsWithoutAddress(draft.parties);
+
+  function openProps(at = 0): void {
+    const props: WorkProps = { ...draft.proprietes };
+    const editor = {
+      props,
+      kinds: draft.parties.map((p) => p.sorte),
+      change: (apply: (p: WorkProps) => void, to: number) => {
+        apply(props);
+        edit(() => (draft.proprietes = readWorkProps(props)), () => openProps(to));
+      },
+      askOrigin: () => ask(t('Propriétés de la création'), t('Auteur d’origine'), props.origine ?? '', (v) => {
+        props.origine = v || undefined;
+        edit(() => (draft.proprietes = readWorkProps(props)), () => openProps());
+      }, () => openProps(), t('Le nom de l’auteur de la table dont ton mod est tiré.')),
+      back: () => showDraft(),
+    };
+    open(() => buildProps(editor), at);
+  }
 
   function partDetail(p: DraftPart): string {
     const missing = !p.url ? t('Adresse à donner') : !p.apercus.length && PREVIEWED_KINDS.has(p.sorte) ? t('Aperçu à ajouter') : hostOf(p.url);
-    return `${KIND[p.sorte]()} · ${formatSize(p.taille)} · ${missing}`;
+    return `${KIND(p.sorte)} · ${formatSize(p.taille)} · ${missing}`;
   }
 
   function buildDraft(): Built {
@@ -224,11 +265,15 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     });
     actions.push(
       ...(draft.parties.length < WORK_PARTS_MAX ? [{ label: t('Ajouter un fichier…'), detail: t('Il reste sur ton PC : seules son empreinte et sa taille partent'), icon: 'plus' as const, run: () => void addFiles() }] : []),
+      ...draft.parties.flatMap((p, i) => (partsWithoutAddress([p]).length ? [{ label: t('Donner l’adresse de {file}…', { file: p.nom }), detail: t('Là où ce fichier se télécharge, en https'), key: `adresse-${i}`, run: () => askAddress(i) }] : [])),
       { label: t('Titre…'), detail: draft.titre || t('À donner'), icon: 'edit', run: () => ask(t('Publier une création'), t('Titre'), draft.titre, (v) => edit(() => (draft.titre = v)), () => showDraft()) },
       { label: t('Description…'), detail: draft.texte || t('Facultative'), icon: 'info', run: () => ask(t('Publier une création'), t('Description'), draft.texte, (v) => edit(() => (draft.texte = v)), () => showDraft()) },
       { label: t('Version…'), detail: draft.version || t('À donner'), icon: 'history', run: () => ask(t('Publier une création'), t('Version'), draft.version, (v) => edit(() => (draft.version = v)), () => showDraft()) },
-      ...(needsTarget() ? [{ label: t('Tables compatibles…'), detail: draft.tables?.map((x) => x.titre).join(' · ') || t('À choisir parmi tes tables'), icon: 'tables' as const, run: () => open(() => buildTargets()) }] : []),
-      ...((draft.liens?.length ?? 0) < WORK_LINKS_MAX ? [{ label: t('Ajouter un lien…'), detail: t('Vidéo, sujet de forum, ta page'), icon: 'link' as const, run: () => addLink() }] : []),
+      ...(draft.parties.length
+        ? [{ label: hasOwnTable() ? t('Jeu de ta table…') : t('Tables compatibles…'), detail: draft.tables?.map((x) => x.titre).join(' · ') || (hasOwnTable() ? t('Facultatif : le jeu de la base VPS') : t('À choisir parmi tes tables ou la base VPS')), icon: 'tables' as const, run: openTargets }]
+        : []),
+      ...(draft.parties.length ? [{ label: t('Propriétés…'), detail: propLabels(draft.proprietes).join(' · ') || t('Simulateur, usage, écrans, format : servent de filtres'), icon: 'sliders' as const, run: () => openProps() }] : []),
+      ...((draft.liens?.length ?? 0) < WORK_LINKS_MAX ? [{ label: t('Ajouter un lien de page…'), detail: t('Vidéo, sujet de forum, ta page : pas l’adresse d’un fichier'), icon: 'link' as const, run: () => addLink() }] : []),
       ...(draft.liens?.length ? [{ label: t('Retirer le dernier lien'), icon: 'eye-off' as const, run: () => edit(() => draft.liens!.pop()) }] : []),
       { label: t('Envoyer au contrôle'), detail: t('L’équipe vérifie tes fichiers avant de publier'), icon: 'upload', tone: 'ok', sends: true, run: () => send() },
       { label: t('Effacer ce brouillon…'), icon: 'close', run: () => open(buildDrop) },
@@ -281,12 +326,14 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
           why = REFUSED_FILE[found.refus.why]();
           continue;
         }
-        const part: DraftPart = { sorte: guessWorkKind(name), nom: name, taille: found.taille, sha256: found.sha256, url: '', permission: 'telechargement', apercus: [], ...(found.script.length ? { script: found.script.length } : {}) };
+        const part: DraftPart = { sorte: suggestWorkKind(file), nom: name, taille: found.taille, sha256: found.sha256, url: '', permission: 'telechargement', apercus: [], ...(found.script.length ? { script: found.script.length } : {}) };
         const at = draft.parties.findIndex((p) => p.nom.toLowerCase() === name.toLowerCase());
         // Le même nom choisi à nouveau : le fichier neuf, l'adresse et les aperçus gardés.
         if (at < 0) draft.parties.push(part);
         else draft.parties[at] = { ...draft.parties[at]!, taille: part.taille, sha256: part.sha256, script: part.script };
-        if (!draft.titre && part.sorte === 'table') draft.titre = name.replace(/\.[^.]+$/, '');
+        if (!draft.titre && isTableKind(part.sorte)) draft.titre = name.replace(/\.[^.]+$/, '');
+        // Ce que le fichier dit de lui-même (version de VPX, format du média) : coché sans rien demander.
+        draft.proprietes = readWorkProps(mergeDeduced(draft.proprietes, deduceFileProps(file, part.sorte)));
       } catch (error) {
         refused.push(name);
         why = (error as Error).message;
@@ -301,34 +348,46 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
   function addLink(): void {
     ask(t('Publier une création'), t('Adresse de la page'), '', (typed) => {
       const url = catalogUrl(typed);
-      if (url) return edit(() => (draft.liens = [...new Set([...(draft.liens ?? []), url])]));
-      say(t('Adresse refusée : elle doit commencer par https://'));
-      showDraft();
-    }, () => showDraft(), t('Tu peux coller l’adresse copiée.'));
+      if (!url) {
+        say(t('Adresse refusée : elle doit commencer par https://'));
+        return showDraft();
+      }
+      // Une adresse qui finit par le nom d'un fichier de la liste : c'est sans doute son adresse de téléchargement.
+      const at = partOfFileLink(url, draft.parties);
+      if (at !== undefined) return open(() => buildLinkIsFile(url, at));
+      edit(() => (draft.liens = [...new Set([...(draft.liens ?? []), url])]));
+    }, () => showDraft(), t('La page d’une vidéo, d’un sujet de forum, ta page. L’adresse d’un fichier se donne à la ligne du fichier, dans la liste.'));
   }
 
-  /** Les tables compatibles : chaque choix s'ajoute ou se retire, plusieurs sont possibles. */
-  function buildTargets(): Built {
-    const tables = [...host.tables()].sort((a, b) => a.title.localeCompare(b.title));
-    const chosen = (title: string) => draft.tables?.some((x) => x.titre === title) ?? false;
-    const toggle = (x: InstalledTable, i: number) => {
-      const kept = draft.tables ?? [];
-      if (chosen(x.title)) draft.tables = kept.filter((c) => c.titre !== x.title);
-      else if (kept.length < WORK_TABLES_MAX) draft.tables = [...kept, { titre: x.title, ...(x.vps ? { vps: x.vps } : {}) }];
-      flash = undefined;
-      keepDraft();
-      open(() => buildTargets(), i);
-    };
-    const count = draft.tables?.length ?? 0;
+  /** Le lien collé ressemble à un fichier de la liste : l'utiliser pour son adresse, ou le garder comme page. */
+  function buildLinkIsFile(url: string, at: number): Built {
+    const part = draft.parties[at]!;
+    const back = () => showDraft();
     return {
-      heading: t('Tables compatibles'),
-      icon: 'tables',
-      subheading: tn(count, '{n} table choisie', '{n} tables choisies'),
-      lead: t('Les tables que ta création complète, parmi celles de ce PC.'),
-      sections: [{ rows: tables.length ? tables.map((x, i) => ({ text: x.title, icon: chosen(x.title) ? ('check' as const) : ('tables' as const), action: i, pick: true, ...(chosen(x.title) ? { badges: [t('Choisie')] } : {}) })) : [{ text: t('Aucune table sur ce PC'), tone: 'quiet' as const }] }],
-      actions: [...tables.map((x, i) => ({ label: x.title, key: `table-${i}`, run: () => toggle(x, i) })), { label: t('Terminé'), icon: 'back' as const, run: () => showDraft() }],
-      back: () => showDraft(),
+      heading: t('Publier une création'),
+      icon: 'link',
+      subheading: hostOf(url),
+      lead: t('Cette adresse se termine comme {file} : c’est peut-être son adresse de téléchargement.', { file: part.nom }),
+      sections: [{ rows: [{ text: url, icon: 'link' }] }],
+      actions: [
+        { label: t('L’utiliser comme adresse de {file}', { file: part.nom }), tone: 'ok', run: () => edit(() => (part.url = url)) },
+        { label: t('La garder comme lien de page'), run: () => edit(() => (draft.liens = [...new Set([...(draft.liens ?? []), url])])) },
+        { label: t('Annuler'), icon: 'back', run: back },
+      ],
+      back,
     };
+  }
+
+  /** L'adresse de téléchargement d'un fichier de la liste, demandée depuis la liste elle-même. */
+  function askAddress(i: number, back: () => void = () => showDraft(), done: () => void = () => showDraft()): void {
+    const part = draft.parties[i];
+    if (!part) return showDraft();
+    ask(part.nom, t('Adresse du fichier'), part.url, (typed) => {
+      const url = catalogUrl(typed);
+      if (url) return edit(() => (part.url = url), done);
+      say(t('Adresse refusée : elle doit commencer par https://'));
+      back();
+    }, back, t('Là où ce fichier se télécharge : l’adresse du fichier lui-même, en https. Tu peux coller l’adresse copiée.'));
   }
 
   // ---------- Une partie du brouillon ----------
@@ -347,7 +406,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     return {
       heading: part.nom,
       icon: 'folder',
-      subheading: `${KIND[part.sorte]()} · ${formatSize(part.taille)}`,
+      subheading: `${KIND(part.sorte)} · ${formatSize(part.taille)}`,
       sections: [
         ...flashSection(),
         {
@@ -359,8 +418,8 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
       ],
       ...(part.apercus.length ? { media: { cards: part.apercus.map((url, n) => ({ title: t('Aperçu {n}', { n: n + 1 }), thumb: host.previews.thumb(url), facts: hostOf(url) })) } } : {}),
       actions: [
-        { label: t('Adresse du fichier…'), icon: 'link', run: () => address(part.nom, t('Adresse du fichier'), part.url, (url) => (part.url = url)) },
-        { label: t('Changer de type'), detail: KIND[part.sorte](), icon: 'layers', run: () => edit(() => (part.sorte = WORK_KINDS[(WORK_KINDS.indexOf(part.sorte) + 1) % WORK_KINDS.length]!), here) },
+        { label: t('Adresse du fichier…'), detail: t('Là où ce fichier se télécharge, en https'), icon: 'link', run: () => askAddress(i, here, here) },
+        { label: t('Changer de catégorie…'), detail: KIND(part.sorte), icon: 'layers', run: () => open(() => buildKindGroups(part.sorte, part.nom, (kind) => edit(() => (part.sorte = kind), here), here, open)) },
         { label: part.permission === 'telechargement' ? t('Réserver à ma page') : t('Autoriser le téléchargement'), icon: 'lock', run: () => edit(() => (part.permission = part.permission === 'telechargement' ? 'reference' : 'telechargement'), here) },
         ...(part.apercus.length < WORK_PREVIEWS_MAX ? [{ label: t('Ajouter un aperçu…'), detail: t('L’adresse d’une image'), icon: 'image' as const, run: () => address(part.nom, t('Adresse d’une image'), '', (url) => part.apercus.push(url)) }] : []),
         ...(part.apercus.length ? [{ label: t('Retirer le dernier aperçu'), icon: 'eye-off' as const, run: () => edit(() => part.apercus.pop(), here) }] : []),
@@ -374,6 +433,12 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
   function send(): void {
     const read = sheetOfDraft();
     if ('problem' in read) {
+      // Les adresses d'abord : un aperçu manquant ne cache pas un fichier sans adresse.
+      const missing = read.problem === 'adresse' || read.problem === 'apercu' ? withoutAddress() : [];
+      if (missing.length) {
+        say(t('Il manque l’adresse de téléchargement de : {files}', { files: missing.map((p) => p.nom).join(' · ') }), 'error', t('Donne-la à la ligne du fichier, dans la liste'));
+        return showDraft(Math.max(0, buildDraft().actions.findIndex((a) => a.key?.startsWith('adresse-'))));
+      }
       say(PROBLEM[read.problem]());
       return showDraft();
     }
@@ -462,6 +527,31 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     return (target.vps ? tables.find((x) => x.vps === target.vps) : undefined) ?? tables.find((x) => x.title.toLowerCase() === title);
   }
 
+  /** Le nom d'une table compatible : son titre, et l'auteur et la version quand la création ne va qu'avec elle. */
+  const targetLabel = (x: WorkTarget): string => (x.vpsVersion && (x.auteur || x.version) ? `${x.titre} (${[x.auteur, x.version].filter(Boolean).join(' · ')})` : x.titre);
+
+  /**
+   * Un média va dans le dossier de sa table sous le nom qu'elle attend (« (Backglass) <table>.png ») : le joueur
+   * n'a rien à ranger. Les autres fichiers gardent leur nom ; le plan d'ajout les range.
+   */
+  function placeMedias(s: WorkSheet, files: string[], table: string | undefined): string[] {
+    if (!table) return files;
+    const used = new Set<string>();
+    return files.map((file, i) => {
+      const type = mediaTypeOfKind(s.parties[i]!.sorte);
+      if (!type || !mediaKind(file)) return file;
+      const dest = path.join(path.dirname(file), mediaTargetName(tableBaseName(table), type, path.extname(file)));
+      if (used.has(dest.toLowerCase()) || fs.existsSync(dest)) return file;
+      try {
+        renameWithRetry(file, dest);
+        used.add(dest.toLowerCase());
+        return dest;
+      } catch {
+        return file;
+      }
+    });
+  }
+
   function openWork(work: CatalogWork, creator: string, back: () => void): void {
     flash = undefined;
     const sheet = work.fiche;
@@ -518,7 +608,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     }
 
     /** Les tables de ce PC compatibles avec la création ; vide pour une création qui apporte sa table. */
-    const matches = (s: WorkSheet): InstalledTable[] => [...new Map((s.tables ?? []).flatMap((x) => targetTable(x) ?? []).map((x) => [x.file, x])).values()];
+    const matches = (s: WorkSheet): InstalledTable[] => (s.parties.some((p) => isTableKind(p.sorte)) ? [] : [...new Map((s.tables ?? []).flatMap((x) => targetTable(x) ?? []).map((x) => [x.file, x])).values()]);
 
     function finish(s: WorkSheet): void {
       const found = matches(s);
@@ -538,7 +628,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     }
 
     function install(s: WorkSheet, table: string | undefined): void {
-      const files = s.parties.map((_, i) => ready.get(i)!);
+      const files = placeMedias(s, s.parties.map((_, i) => ready.get(i)!), table);
       // Le plan d'ajout déplace les fichiers reçus : une nouvelle installation les redemande.
       ready.clear();
       flash = undefined;
@@ -546,13 +636,13 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     }
 
     function buildSheet(s: WorkSheet): Built {
-      const missingTable = Boolean(s.tables?.length) && !matches(s).length;
+      const missingTable = Boolean(s.tables?.length) && !s.parties.some((p) => isTableKind(p.sorte)) && !matches(s).length;
       const toOpen = s.parties.map((part, i) => ({ part, i })).filter(({ part, i }) => needsBrowser(part) && !ready.has(i));
       const direct = s.parties.some((p, i) => !needsBrowser(p) && !ready.has(i));
       const reviews = host.reviews?.sheetPart(work.id, work.titre, () => view(actions.findIndex((a) => a.label === reviews!.actions[0]!.label)));
       const actions: Action[] = [
         ...(direct || ready.size === s.parties.length ? [missingTable
-          ? { label: t('Installer'), detail: t('Installe d’abord une table compatible'), icon: 'import' as const, tone: 'quiet' as const, run: (): void => undefined }
+          ? { label: t('Installer'), detail: t('Installe d’abord : {tables}', { tables: (s.tables ?? []).map(targetLabel).join(' · ') }), icon: 'import' as const, tone: 'quiet' as const, run: (): void => undefined }
           : { label: t('Installer'), detail: t('Chaque fichier est vérifié avant d’être rangé'), icon: 'import' as const, tone: 'ok' as const, run: () => fetchAll(s) }] : []),
         ...toOpen.flatMap(({ part, i }) => [
           { label: t('Ouvrir la page de {file}', { file: part.nom }), detail: hostOf(part.url), ...(toOpen.length === 1 ? { icon: 'globe' as const } : {}), key: `page-${i}`, link: part.url, run: (): void => host.openExternal(part.url) },
@@ -565,7 +655,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
       const cards: MediaCard[] = s.parties.map((p, i) => {
         const card: MediaCard = {
           title: p.nom,
-          code: KIND[p.sorte](),
+          code: KIND(p.sorte),
           thumb: p.apercus.length ? host.previews.thumb(p.apercus[0]!) : noPreview(p),
           facts: `${formatSize(p.taille)} · ${hostOf(p.url)}`,
           ...(ready.has(i) ? { state: { label: t('Vérifié'), tone: 'ok' as const } } : needsBrowser(p) ? { state: { label: t('À prendre sur sa page'), tone: 'info' as const } } : {}),
@@ -581,9 +671,10 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
         sections: [
           ...flashSection(),
           ...(reviews ? [reviews.section] : []),
-          ...(s.tables?.length
-            ? [{ title: t('Tables compatibles'), rows: s.tables.map((x) => (targetTable(x) ? { text: x.titre, detail: t('Présente sur ce PC'), tone: 'ok' as const, icon: 'tables' as const } : { text: x.titre, detail: t('Absente de ce PC'), tone: 'quiet' as const, icon: 'tables' as const })) }]
+          ...(s.tables?.length && !s.parties.some((p) => isTableKind(p.sorte))
+            ? [{ title: t('Tables compatibles'), rows: s.tables.map((x) => (targetTable(x) ? { text: targetLabel(x), detail: t('Présente sur ce PC'), tone: 'ok' as const, icon: 'tables' as const } : { text: targetLabel(x), detail: t('Absente de ce PC : installe-la d’abord'), tone: 'quiet' as const, icon: 'tables' as const })) }]
             : []),
+          ...(propLabels(s.proprietes).length ? [{ title: t('Propriétés'), rows: [{ text: propLabels(s.proprietes).join(' · '), icon: 'sliders' as const }] }] : []),
         ],
         media: { cards },
         actions,
@@ -596,7 +687,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     void host.reviews?.load(work.id);
   }
 
-  const noPreview = (part: WorkPart): MediaThumb => ({ kind: 'fallback', rotation: 0, text: KIND[part.sorte]() });
+  const noPreview = (part: WorkPart): MediaThumb => ({ kind: 'fallback', rotation: 0, text: KIND(part.sorte) });
 
   /** La vignette d'une création dans la liste : son premier aperçu. */
   function cover(work: CatalogWork): MediaThumb {
@@ -613,7 +704,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
       icon: 'image',
       subheading: t('Aperçu {n} sur {count}', { n: at + 1, count }),
       sections: [],
-      media: { cards: [{ title: part.nom, code: KIND[part.sorte](), thumb: host.previews.thumb(part.apercus[at]!) }], large: true },
+      media: { cards: [{ title: part.nom, code: KIND(part.sorte), thumb: host.previews.thumb(part.apercus[at]!) }], large: true },
       actions: [
         ...(count > 1 ? [{ label: t('Aperçu suivant'), icon: 'image' as const, run: () => showPreviews(part, (at + 1) % count, back) }] : []),
         { label: t('Retour'), icon: 'back', run: back },

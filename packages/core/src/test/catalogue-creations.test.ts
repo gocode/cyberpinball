@@ -16,6 +16,7 @@ import { signFeedbackAdmin } from '../feedback';
 import { createPlayerKey } from '../sharing';
 import { fakePasskey } from './fausse-cle-acces';
 import { memoryD1, SERVICE_DIR } from './fausse-d1';
+import { createVpsDb } from '../vps';
 import { REPO_ROOT } from './i18n-scan';
 
 const dist = (name: string) => require(path.join(REPO_ROOT, 'app', 'dist', name));
@@ -47,12 +48,12 @@ const install = dist('creator-install.js') as { createCreatorInstall(o: object):
 const menus = dist('creator-work-menu.js') as { createCreatorWorkMenu(h: object): { entries(back: () => void): Action[]; openWork(work: CatalogWork, creator: string, back: () => void): void } };
 const archives = dist('archives.js') as { unpackArchive(file: string, dest: string): Promise<boolean> };
 
-interface Action { label: string; icon?: string; run(): void }
+interface Action { label: string; detail?: string; icon?: string; run(): void }
 interface Screen { heading: string; sections: { rows: { text: string; detail?: string; badges?: string[] }[] }[]; actions: Action[] }
 interface Console {
   tool: { lister(): Promise<unknown>; publierSommaire(): Promise<unknown>; appel: unknown };
   works: {
-    lister(): Promise<{ id: string; etat: string; invite: string; profil: string; createur: string; pret: boolean; parties: { nom: string; controle?: { etat: string; fichier?: string; script: { what: string }[] } }[] }[]>;
+    lister(): Promise<{ fiche?: WorkSheet; id: string; etat: string; invite: string; profil: string; createur: string; pret: boolean; parties: { nom: string; controle?: { etat: string; fichier?: string; script: { what: string }[] } }[] }[]>;
     controler(id: string): Promise<Record<string, { etat: string }>>;
     publier(id: string): Promise<unknown>;
     refuser(id: string, motif: string): Promise<unknown>;
@@ -154,7 +155,7 @@ async function world(t: TestContext) {
   const works = creerCreations({ core, appel, publierSommaire: tool.publierSommaire, dossier: tmp('cat-controle-'), unpack: archives.unpackArchive, fetch: sources });
 
   /** Le menu des créations d'un PC, ses écrans et ce qu'il a demandé à l'appli. */
-  function screens(made: { dir: string; catalog: Catalog }, tables: { file: string; title: string }[] = []) {
+  function screens(made: { dir: string; catalog: Catalog }, tables: { file: string; title: string; vps?: string }[] = [], vpsDb?: object) {
     let build: () => Screen = () => assert.fail('aucun écran');
     let prompt: ((value: string | undefined) => void) | undefined;
     let picked: string[] = [];
@@ -172,6 +173,7 @@ async function world(t: TestContext) {
       installer,
       previews: { thumb: (url: string) => ({ kind: 'image', url, rotation: 0 }) },
       tables: () => tables,
+      vpsGames: async () => vpsDb,
       install: (files: string[], table: string | undefined) => void installed.push({ files, table }),
       unpack: archives.unpackArchive,
       dataDir: made.dir,
@@ -195,7 +197,9 @@ async function world(t: TestContext) {
       prompt = undefined;
       done(value);
     };
-    return { menu, until, texts, choose, type, installed, opened, installer, heading: () => build().heading, pick: (...files: string[]) => void (picked = files) };
+    const detailOf = (label: string) => build().actions.find((x) => x.label === label)?.detail;
+    const has = (label: string) => build().actions.some((x) => x.label === label);
+    return { menu, until, texts, choose, type, detailOf, has, installed, opened, installer, heading: () => build().heading, pick: (...files: string[]) => void (picked = files) };
   }
 
   return { admin, appel, web, pc, creator, tool, works, screens, db: env.RETOURS };
@@ -239,7 +243,7 @@ test('du dépôt à l’installation sur un second PC', async (t) => {
   s.choose('Tables compatibles…');
   s.choose('Comète');
   s.choose('Terminé');
-  s.choose('Ajouter un lien…');
+  s.choose('Ajouter un lien de page…');
   s.type('https://videos.example.com/comete');
   s.choose('Envoyer au contrôle');
   await s.until(() => s.heading() === 'Mes créations', 'envoi');
@@ -293,7 +297,7 @@ test('refus : empreinte différente, ROM, exécutable ; jamais publiés', async 
     ['ROM', part(w.web, 'jeu_l5.zip', rom, { sorte: 'music', apercus: [] }), 'rom'],
     ['ROM au fond', part(w.web, 'paquet.zip', zip({ 'jeu/u2_l5.rom': 'puce', 'jeu/u3_l5.rom': 'puce' }), { sorte: 'music', apercus: [] }), 'rom'],
     ['Programme renommé', part(w.web, 'outil.directb2s', 'MZ programme inventé'), 'executable'],
-    ['Script dans une archive', part(w.web, 'habillage.zip', zip({ 'image.png': 'x', 'installer.bat': 'echo' }), { sorte: 'media' }), 'executable'],
+    ['Script dans une archive', part(w.web, 'habillage.zip', zip({ 'image.png': 'x', 'installer.bat': 'echo' }), { sorte: 'media-other' }), 'executable'],
     ['Introuvable', { ...part(w.web, 'absent.directb2s', 'x'), url: 'https://fichiers.example.com/rien' }, 'reseau'],
   ];
   for (const [titre, p, etat] of cases) {
@@ -468,4 +472,138 @@ test('le droit de publier vient du service : la copie « créé ici » perdue se
   const other = await w.pc('Autre créateur');
   assert.ok((await other.catalog.refresh()).ok);
   assert.equal(other.catalog.ownAccount(), undefined);
+});
+
+test('tables compatibles : recherche dans la base VPS, version précise ; retrouvées par leur jeu VPS à l’installation', async (t) => {
+  const w = await world(t);
+  const author = await w.creator('Atelier Comète');
+  const vps = createVpsDb([{ id: 'MM1', name: 'Medieval Madness', manufacturer: 'Williams', year: 1997, tableFiles: [{ id: 'tf1', authors: ['Jean'], version: '1.2', tableFormat: 'VPX', updatedAt: 5 }] }]);
+  const s = w.screens(author, [], vps);
+  const files = tmp('cat-fichiers-');
+  const fronton = Buffer.from('<DirectB2SData>fronton inventé</DirectB2SData>');
+  fs.writeFileSync(path.join(files, 'Comete.directb2s'), fronton);
+  s.menu.entries(() => undefined)[0]!.run();
+  s.pick(path.join(files, 'Comete.directb2s'));
+  s.choose('Ajouter un fichier…');
+  await s.until(() => s.texts().includes('Comete.directb2s'), 'fichier ajouté');
+  s.choose('Comete.directb2s');
+  s.choose('Adresse du fichier…');
+  s.type('https://fichiers.example.com/Comete.directb2s');
+  s.choose('Ajouter un aperçu…');
+  s.type('https://fichiers.example.com/apercu.png');
+  s.choose('Retour');
+  s.choose('Titre…');
+  s.type('Comète de cuivre');
+  // Aucune table sur ce PC : la base VPS se cherche quand même, et la version se choisit.
+  s.choose('Tables compatibles…');
+  s.choose('Chercher dans la base VPS…');
+  s.type('medieval');
+  await s.until(() => s.texts().includes('Medieval Madness (Williams 1997)'), 'résultats de la recherche');
+  s.choose('Medieval Madness (Williams 1997)');
+  assert.ok(s.texts().includes('Toutes les versions de ce jeu') && s.texts().includes('Jean · version 1.2'), s.texts().join('|'));
+  s.choose('Jean · version 1.2');
+  assert.ok(s.texts().includes('Medieval Madness') && s.texts().includes('Base VPS · Jean · version 1.2'), s.texts().join('|'));
+  s.choose('Terminé');
+  s.choose('Envoyer au contrôle');
+  await s.until(() => s.heading() === 'Mes créations', 'envoi');
+  w.web.set('https://fichiers.example.com/Comete.directb2s', fronton);
+
+  let [work] = await w.works.lister();
+  assert.deepEqual(work!.fiche!.tables, [{ titre: 'Medieval Madness', vps: 'MM1', vpsVersion: 'tf1', auteur: 'Jean', version: '1.2' }]);
+  await w.works.controler(work!.id);
+  await w.works.publier(work!.id);
+
+  // Un PC qui a la table sous un autre nom : retrouvée par son jeu VPS.
+  const guest = await w.pc('Invitée Vega');
+  await guest.catalog.refresh();
+  const seen = guest.catalog.index()!.oeuvres[0]!;
+  const has = w.screens(guest, [{ file: 'C:/tables/Perso MM.vpx', title: 'Ma version perso', vps: 'MM1' }]);
+  has.menu.openWork(seen, 'Atelier Comète', () => undefined);
+  assert.ok(has.texts().includes('Présente sur ce PC'), has.texts().join('|'));
+  has.choose('Installer');
+  await has.until(() => has.installed.length === 1, 'installation');
+  assert.equal(has.installed[0]!.table, 'C:/tables/Perso MM.vpx');
+
+  // Un PC qui ne l'a pas : la borne dit laquelle installer d'abord et n'installe rien.
+  const lacks = w.screens(await w.pc('Invité Rigel'), [{ file: 'C:/tables/Autre.vpx', title: 'Autre', vps: 'ZZ9' }]);
+  lacks.menu.openWork(seen, 'Atelier Comète', () => undefined);
+  assert.ok(lacks.texts().includes('Absente de ce PC : installe-la d’abord'), lacks.texts().join('|'));
+  assert.equal(lacks.detailOf('Installer'), 'Installe d’abord : Medieval Madness (Jean · 1.2)');
+  lacks.choose('Installer');
+  assert.equal(lacks.installed.length, 0);
+  [work] = await w.works.lister();
+  assert.equal(work!.etat, 'publiee');
+});
+
+test('médias : une création de médias s’installe dans l’emplacement de la table du joueur, retrouvée par son jeu VPS', async (t) => {
+  const w = await world(t);
+  const author = await w.creator('Atelier Comète');
+  const png = Buffer.from('image inventée');
+  const wheel = part(w.web, 'logo.png', png, { sorte: 'media-wheel' });
+  const sent = await author.catalog.deposit({ ...sheetOf('Roue de Medieval', [wheel]), tables: [{ titre: 'Medieval Madness', vps: 'MM1' }], proprietes: { orientation: 'paysage' } });
+  assert.ok(sent.ok);
+  const [work] = await w.works.lister();
+  assert.equal(work!.fiche!.parties[0]!.sorte, 'media-wheel');
+  await w.works.controler(work!.id);
+  await w.works.publier(work!.id);
+  const guest = await w.pc('Invitée Vega');
+  await guest.catalog.refresh();
+  const g = w.screens(guest, [{ file: 'C:/tables/Perso MM.vpx', title: 'Ma version perso', vps: 'MM1' }]);
+  g.menu.openWork(guest.catalog.index()!.oeuvres[0]!, 'Atelier Comète', () => undefined);
+  assert.ok(g.texts().includes('Orientation paysage') || g.texts().some((x) => x.includes('Paysage')), g.texts().join('|'));
+  g.choose('Installer');
+  await g.until(() => g.installed.length === 1, 'installation');
+  assert.equal(g.installed[0]!.table, 'C:/tables/Perso MM.vpx');
+  assert.equal(path.basename(g.installed[0]!.files[0]!), '(Wheel) Perso MM.png');
+  assert.deepEqual(fs.readFileSync(g.installed[0]!.files[0]!), png);
+});
+
+test('adresses des fichiers : l’alerte nomme les fichiers, chacun a son action, un lien qui porte le nom d’un fichier lui est proposé', async (t) => {
+  const w = await world(t);
+  const author = await w.creator('Atelier Comète');
+  const s = w.screens(author, [{ file: 'C:/tables/Comète.vpx', title: 'Comète' }]);
+  const files = tmp('cat-fichiers-');
+  fs.writeFileSync(path.join(files, 'Comete.directb2s'), '<DirectB2SData>a</DirectB2SData>');
+  fs.writeFileSync(path.join(files, 'Cadre.directb2s'), '<DirectB2SData>b</DirectB2SData>');
+  s.menu.entries(() => undefined)[0]!.run();
+  s.pick(path.join(files, 'Comete.directb2s'), path.join(files, 'Cadre.directb2s'));
+  s.choose('Ajouter un fichier…');
+  await s.until(() => s.texts().includes('Cadre.directb2s') && s.texts().includes('Comete.directb2s'), 'fichiers ajoutés');
+  s.choose('Titre…');
+  s.type('Comète de cuivre');
+  // L'alerte dit quels fichiers n'ont pas d'adresse, et chacun a son action directe.
+  assert.ok(s.has('Donner l’adresse de Comete.directb2s…') && s.has('Donner l’adresse de Cadre.directb2s…'));
+  s.choose('Envoyer au contrôle');
+  assert.ok(s.texts().some((x) => x.includes('Il manque l’adresse de téléchargement de :') && x.includes('Comete.directb2s') && x.includes('Cadre.directb2s')), s.texts().join('|'));
+  s.choose('Donner l’adresse de Comete.directb2s…');
+  s.type('https://fichiers.example.com/Comete.directb2s');
+  assert.ok(!s.has('Donner l’adresse de Comete.directb2s…') && s.has('Donner l’adresse de Cadre.directb2s…'));
+  s.choose('Envoyer au contrôle');
+  const alert = s.texts().find((x) => x.includes('Il manque l’adresse de téléchargement de :'))!;
+  assert.ok(alert.includes('Cadre.directb2s') && !alert.includes('Comete.directb2s'), alert);
+  // « Ajouter un lien » ne donne pas l'adresse d'un fichier ; s'il en a l'air, la borne le propose.
+  assert.match(s.detailOf('Ajouter un lien de page…') ?? '', /pas l’adresse d’un fichier/);
+  s.choose('Ajouter un lien de page…');
+  s.type('https://mon.example.com/telechargements/Cadre.directb2s');
+  assert.ok(s.has('L’utiliser comme adresse de Cadre.directb2s') && s.has('La garder comme lien de page'));
+  s.choose('L’utiliser comme adresse de Cadre.directb2s');
+  assert.ok(!s.has('Donner l’adresse de Cadre.directb2s…'));
+  assert.ok(!s.has('Retirer le dernier lien'), 'le lien du fichier n’est pas devenu un lien de page');
+  // Une vraie page de vidéo reste un lien de page, sans question.
+  s.choose('Ajouter un lien de page…');
+  s.type('https://videos.example.com/comete');
+  assert.ok(s.has('Retirer le dernier lien'));
+});
+
+test('service : une catégorie inconnue ou une fiche mal formée est refusée au dépôt, les anciennes catégories passent', async (t) => {
+  const w = await world(t);
+  const author = await w.creator('Atelier Comète');
+  const ok = await author.catalog.deposit(sheetOf('Ancienne', [part(w.web, 'a.png', 'x', { sorte: 'media' as never })]));
+  assert.ok(ok.ok, JSON.stringify(ok));
+  const unknown = await author.catalog.deposit(sheetOf('Inconnue', [part(w.web, 'b.png', 'x', { sorte: 'hologramme' as never })]));
+  assert.equal(unknown.ok, false);
+  const badTables = await author.catalog.deposit({ ...sheetOf('Tables', [part(w.web, 'c.directb2s', 'x')]), tables: 'oui' as never });
+  assert.equal(badTables.ok, false);
+  const fine = await author.catalog.deposit({ ...sheetOf('Fine', [part(w.web, 'd.directb2s', 'x', { sorte: 'fronton-image' })]), proprietes: { usages: ['borne'], ecrans: 2 } });
+  assert.ok(fine.ok);
 });

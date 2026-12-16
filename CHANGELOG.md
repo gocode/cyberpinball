@@ -15,6 +15,14 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.130 · 2026-12-16
+
+- Catalogue des créateurs : chaque fichier d'une création se range dans une catégorie précise, choisie par groupe puis par catégorie : Tables (VPX, Future Pinball), Frontons (directB2S, image de fronton), Médias du front-end (un par type : wheel, playfield, backglass, DMD, topper, audio...) et Compléments (PuP-Pack, AltSound, couleurs du DMD, POV, configuration DOF, musiques). Cyber Pinball propose la catégorie d'après le fichier ; tes brouillons d'avant restent valides.
+- Catalogue des créateurs : tu coches les propriétés de ta création (simulateur, version de VPX, usage borne, bureau, VR ou écran seul, 2 ou 3 écrans, DMD, nature originale, recréation ou mod avec son auteur d'origine). Ce que Cyber Pinball lit dans tes fichiers (version de VPX, format et définition d'un média) est déjà rempli.
+- Catalogue des créateurs : "Filtrer..." dans l'avant-première montre seulement les créations qui répondent à tes critères : catégorie, simulateur, usage, écrans, format des médias, nature, jeu de la base VPS.
+- Catalogue des créateurs : les tables compatibles se cherchent dans toute la base VPS, aux flippers comme au clavier, même celles que tu n'as pas sur ce PC, avec au besoin la version précise de la table (auteur et version). À l'installation, Cyber Pinball retrouve ta table par son jeu VPS, y range les médias sous le nom qu'elle attend, ou te dit quelle table installer d'abord.
+- Catalogue des créateurs : l'adresse de téléchargement d'un fichier se donne à sa ligne ("Donner l'adresse de ce fichier..."), l'alerte nomme les fichiers qui n'en ont pas, "Ajouter un lien de page..." précise qu'un lien n'est pas l'adresse d'un fichier, et un lien qui porte le nom d'un fichier de la liste t'est proposé comme son adresse.
+
 ### 0.2.7-essai.128 · 2026-12-16
 
 - Roue : le médaillon du Catalogue se place par défaut juste après le Juke-box (à sa gauche) ; une borne qui avait gardé l'ancien ordre par défaut le voit passer, un ordre rangé par le joueur n'est jamais touché.

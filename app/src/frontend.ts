@@ -422,7 +422,7 @@ import {
   type SpikeFacts,
   usageVpxVersion,
   spikeGated, spikeMap,
-  tableSourceOf,
+  knownVpsId,
   createLeagueClient,
 } from '@cyberpinball/core';
 import { bringToFront, foregroundWindow, keysDown, listWindows, moveWindow, probeDisplayLinks, processIdsByName, runningProcessNames, setWindowBounds, stripWindowFrame, visibleWindowsOf, type WindowInfo } from '@cyberpinball/win-displays';
@@ -4416,7 +4416,8 @@ const creatorWorkMenu = player.service('creator-work-menu', () => createCreatorW
     ...(catalogTrial?.sources ? { address: (url: string) => catalogTrial.sources + new URL(url).pathname } : {}),
     log: (line) => console.log(line),
   }),
-  tables: () => tables.map((table) => ({ file: table.file, title: table.title, vps: tableSourceOf(table.info)?.vpsGameId ?? (typeof table.info.Info?.VPSId === 'string' ? table.info.Info.VPSId.trim() : undefined) })),
+  tables: () => tables.map((table) => ({ file: table.file, title: table.title, vps: knownVpsId(table.info) })),
+  vpsGames: () => library.vpsGames(),
   install: (files, table, back) => library.installFiles(files, table, back),
   unpack: unpackArchive,
   dataDir: player.dir(),

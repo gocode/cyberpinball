@@ -8,14 +8,13 @@
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { readWorkKind, type WorkKind } from './creator-kinds';
+import { readWorkProps, type WorkProps } from './creator-props';
 import { isRomZip, romContent } from './romzip';
 import { readVpxScript } from './vpxinfo';
 
-export const WORK_KINDS = ['table', 'b2s', 'pup', 'altsound', 'altcolor', 'music', 'topper', 'pov', 'media'] as const;
-export type WorkKind = (typeof WORK_KINDS)[number];
-
-/** Parties qui se voient : au moins un aperçu chacune. */
-export const PREVIEWED_KINDS: ReadonlySet<WorkKind> = new Set(['table', 'b2s', 'pup', 'altcolor', 'topper', 'media']);
+// Les catégories (WORK_KINDS) sont dans creator-kinds.ts, les propriétés et filtres dans creator-props.ts.
+import { PREVIEWED_KINDS } from './creator-kinds';
 
 export const WORK_PARTS_MAX = 12;
 export const WORK_PREVIEWS_MAX = 4;
@@ -46,16 +45,23 @@ export interface WorkPart {
 /** Une table compatible avec une création sans table (un fronton seul, un PuP-Pack seul…). */
 export interface WorkTarget {
   titre: string;
-  /** Jeu de la Virtual Pinball Spreadsheet, quand la table du créateur le connaît. */
+  /** Jeu de la Virtual Pinball Spreadsheet (identifiant de la base VPS). */
   vps?: string;
+  /** Version précise de la table chez VPS, quand la création ne va qu'avec elle (un PuP-Pack, un fronton, un POV). */
+  vpsVersion?: string;
+  /** Auteur et version de cette table, pour la nommer à qui ne l'a pas. */
+  auteur?: string;
+  version?: string;
 }
 
 export interface WorkSheet {
   titre: string;
   texte: string;
   version: string;
-  /** Les tables que complète une création sans table : au moins une. */
+  /** Les tables que complète une création sans table : au moins une. Une création qui apporte sa table peut nommer son jeu VPS. */
   tables?: WorkTarget[];
+  /** Ce que le créateur a coché (simulateur, usage, écrans, format, nature) : les filtres de l'avant-première. */
+  proprietes?: WorkProps;
   /** Pages publiques à propos de la création : vidéo, sujet de forum, page du créateur. */
   liens?: string[];
   parties: WorkPart[];
@@ -66,6 +72,8 @@ export type WorkProblem = 'titre' | 'texte' | 'version' | 'table' | 'parties' | 
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/;
 const HEX64 = /^[0-9a-f]{64}$/;
 const VPS_ID = /^[A-Za-z0-9_-]{1,40}$/;
+export const WORK_TARGET_AUTHOR_MAX = 80;
+export const WORK_TARGET_VERSION_MAX = 40;
 
 const line = (value: unknown, max: number): string | undefined => {
   if (typeof value !== 'string') return undefined;
@@ -104,9 +112,10 @@ export function needsBrowser(part: Pick<WorkPart, 'url' | 'permission'>): boolea
   return PAGE_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
 }
 
-function partOf(raw: unknown): { part: WorkPart } | { problem: WorkProblem } {
+function partOf(raw: unknown, lenient: boolean): { part: WorkPart } | { problem: WorkProblem } {
   const p = raw as Partial<WorkPart> | null;
-  if (!p || !WORK_KINDS.includes(p.sorte as WorkKind)) return { problem: 'parties' };
+  const sorte = readWorkKind(p?.sorte, lenient);
+  if (!p || !sorte) return { problem: 'parties' };
   const nom = line(p.nom, 180);
   if (!nom || /^\.|[\\/:*?"<>|]/.test(nom) || forbiddenName(nom) || typeof p.sha256 !== 'string' || !HEX64.test(p.sha256)) return { problem: 'fichier' };
   if (!Number.isSafeInteger(p.taille) || p.taille! < 1 || p.taille! > WORK_FILE_MAX) return { problem: 'fichier' };
@@ -114,12 +123,16 @@ function partOf(raw: unknown): { part: WorkPart } | { problem: WorkProblem } {
   if (!url || (p.permission !== 'telechargement' && p.permission !== 'reference')) return { problem: 'adresse' };
   if (!Array.isArray(p.apercus) || p.apercus.length > WORK_PREVIEWS_MAX) return { problem: 'apercu' };
   const apercus = p.apercus.map(catalogUrl);
-  if (apercus.some((a) => !a) || (!apercus.length && PREVIEWED_KINDS.has(p.sorte as WorkKind))) return { problem: 'apercu' };
-  return { part: { sorte: p.sorte as WorkKind, nom, taille: p.taille!, sha256: p.sha256, url, permission: p.permission, apercus: apercus as string[] } };
+  if (apercus.some((a) => !a) || (!apercus.length && PREVIEWED_KINDS.has(sorte))) return { problem: 'apercu' };
+  return { part: { sorte, nom, taille: p.taille!, sha256: p.sha256, url, permission: p.permission, apercus: apercus as string[] } };
 }
 
-/** La fiche d'une création, chaque champ vérifié et remis au net, ou le premier champ qui ne convient pas. */
-export function readWorkSheet(raw: unknown): { sheet: WorkSheet } | { problem: WorkProblem } {
+/**
+ * La fiche d'une création, chaque champ vérifié et remis au net, ou le premier champ qui ne convient pas.
+ * `lenient` (l'index reçu par une borne) : une catégorie qu'elle ne connaît pas est lue comme « Autre » au lieu
+ * de faire perdre la fiche, pour qu'une catégorie ajoutée plus tard ne casse pas les bornes déjà installées.
+ */
+export function readWorkSheet(raw: unknown, lenient = false): { sheet: WorkSheet } | { problem: WorkProblem } {
   const d = raw as Partial<WorkSheet> | null;
   const titre = line(d?.titre, WORK_TITLE_MAX);
   if (!d || !titre) return { problem: 'titre' };
@@ -130,23 +143,30 @@ export function readWorkSheet(raw: unknown): { sheet: WorkSheet } | { problem: W
   if (!Array.isArray(d.parties) || !d.parties.length || d.parties.length > WORK_PARTS_MAX) return { problem: 'parties' };
   const parties: WorkPart[] = [];
   for (const raw of d.parties) {
-    const read = partOf(raw);
+    const read = partOf(raw, lenient);
     if ('problem' in read) return read;
     // Deux parties du même nom s'écraseraient à l'arrivée.
     if (parties.some((p) => p.nom.toLowerCase() === read.part.nom.toLowerCase())) return { problem: 'fichier' };
     parties.push(read.part);
   }
   const sheet: WorkSheet = { titre, texte, version, parties };
-  if (!parties.some((p) => p.sorte === 'table')) {
-    const targets = Array.isArray(d.tables) ? d.tables : [];
-    if (!targets.length || targets.length > WORK_TABLES_MAX) return { problem: 'table' };
+  const hasTable = parties.some((p) => p.sorte === 'table-vpx' || p.sorte === 'table-fpt');
+  const targets = Array.isArray(d.tables) ? d.tables : [];
+  if ((!hasTable && !targets.length) || targets.length > WORK_TABLES_MAX) return { problem: 'table' };
+  if (targets.length) {
     sheet.tables = [];
     for (const target of targets) {
       const name = line(target?.titre, WORK_TITLE_MAX);
       if (!name) return { problem: 'table' };
-      sheet.tables.push({ titre: name, ...(typeof target.vps === 'string' && VPS_ID.test(target.vps) ? { vps: target.vps } : {}) });
+      const vps = typeof target.vps === 'string' && VPS_ID.test(target.vps) ? target.vps : undefined;
+      const vpsVersion = vps && typeof target.vpsVersion === 'string' && VPS_ID.test(target.vpsVersion) ? target.vpsVersion : undefined;
+      const auteur = line(target.auteur, WORK_TARGET_AUTHOR_MAX);
+      const version = line(target.version, WORK_TARGET_VERSION_MAX);
+      sheet.tables.push({ titre: name, ...(vps ? { vps } : {}), ...(vpsVersion ? { vpsVersion } : {}), ...(vpsVersion && auteur ? { auteur } : {}), ...(vpsVersion && version ? { version } : {}) });
     }
   }
+  const proprietes = readWorkProps(d.proprietes);
+  if (proprietes) sheet.proprietes = proprietes;
   if (d.liens !== undefined) {
     if (!Array.isArray(d.liens) || d.liens.length > WORK_LINKS_MAX) return { problem: 'lien' };
     const liens = d.liens.map(catalogUrl);
@@ -158,18 +178,34 @@ export function readWorkSheet(raw: unknown): { sheet: WorkSheet } | { problem: W
 
 // ---------- Les fichiers ----------
 
-/** Le type proposé pour un fichier choisi, d'après son nom ; le créateur le corrige. */
-export function guessWorkKind(name: string): WorkKind {
-  const ext = path.extname(name).toLowerCase();
-  if (ext === '.vpx') return 'table';
-  if (ext === '.directb2s') return 'b2s';
-  if (ext === '.pov') return 'pov';
-  if (['.crz', '.cromc', '.crom', '.pal', '.vni', '.pac'].includes(ext)) return 'altcolor';
-  if (['.mp3', '.ogg', '.wav', '.flac'].includes(ext)) return 'music';
-  if (/pup[-_ ]?pack/i.test(name)) return 'pup';
-  if (/alt[-_ ]?sound/i.test(name)) return 'altsound';
-  if (/topper/i.test(name)) return 'topper';
-  return 'media';
+// ---------- Les adresses des fichiers ----------
+
+/** Les fichiers de la liste qui n'ont pas encore d'adresse de téléchargement valide. */
+export function partsWithoutAddress<T extends { nom: string; url: string }>(parts: readonly T[]): T[] {
+  return parts.filter((p) => !catalogUrl(p.url));
+}
+
+/** Extensions de pages : un lien qui s'y termine est une page, jamais un fichier de la création. */
+const PAGE_EXT = new Set(['.html', '.htm', '.php', '.asp', '.aspx', '.jsp', '.shtml']);
+
+/**
+ * La partie dont un lien est sans doute l'adresse : le lien finit par son nom de fichier, ou par son extension quand
+ * aucune autre partie ne la porte. Les parties encore sans adresse passent avant les autres. undefined : c'est une page.
+ */
+export function partOfFileLink(link: string, parts: readonly { nom: string; url: string }[]): number | undefined {
+  let last: string;
+  try {
+    last = decodeURIComponent(new URL(link).pathname.split('/').filter(Boolean).at(-1) ?? '');
+  } catch {
+    return undefined;
+  }
+  const ext = path.extname(last).toLowerCase();
+  if (!ext || PAGE_EXT.has(ext)) return undefined;
+  const order = [...parts.keys()].sort((a, b) => Number(Boolean(catalogUrl(parts[a]!.url))) - Number(Boolean(catalogUrl(parts[b]!.url))));
+  const byName = order.find((i) => parts[i]!.nom.toLowerCase() === last.toLowerCase());
+  if (byName !== undefined) return byName;
+  const sameExt = order.filter((i) => path.extname(parts[i]!.nom).toLowerCase() === ext);
+  return sameExt.length === 1 ? sameExt[0] : undefined;
 }
 
 /** Programmes et scripts Windows : refusés seuls comme au fond d'une archive (le .vbs d'une table est dans son .vpx). */
