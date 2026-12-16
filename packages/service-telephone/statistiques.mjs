@@ -66,6 +66,8 @@ export const STATS_FIRST_LOT_VERSION = '0.2.7-essai.35';
 export const STATS_FIRST_LIVE_VERSION = '0.2.7-essai.39';
 /** La liste des tables installées (ev.it) existe depuis la 0.2.7-essai.135. */
 export const STATS_FIRST_INSTALLED_VERSION = '0.2.7-essai.135';
+/** Les tables hors catalogue VPS dans cette liste (entrées [empreinte, titre]) existent depuis la 0.2.7-essai.137. */
+export const STATS_FIRST_PRINTS_VERSION = '0.2.7-essai.137';
 /** Une version à comparer : [majeure, mineure, correctif, essai] ; une finale passe après toutes ses préversions. */
 const versionKey = (v) => {
   const m = /^(\d+)\.(\d+)\.(\d+)(?:-[a-z]+\.(\d+))?$/.exec(v);
@@ -317,7 +319,7 @@ export async function purgeStats(db, now) {
   for (const table of ['stats_direct_tables', 'stats_direct_noms', 'stats_pic_heure']) await db.prepare(`DELETE FROM ${table} WHERE h < ?1`).bind(detailHour).run();
   await db.prepare('DELETE FROM reseau_releves WHERE m < ?1').bind(detailMin).run();
   const oldest = dayOf(now - STATS_HISTORY_DAYS * DAY_MS);
-  for (const table of ['stats_tables_jour', 'stats_noms_jour', 'stats_pic_jour', 'stats_parc_bornes', 'stats_parc_jeux', 'stats_parc_versions']) await db.prepare(`DELETE FROM ${table} WHERE d < ?1`).bind(oldest).run();
+  for (const table of ['stats_tables_jour', 'stats_noms_jour', 'stats_pic_jour', 'stats_parc_bornes', 'stats_parc_jeux', 'stats_parc_versions', 'stats_parc_fichiers']) await db.prepare(`DELETE FROM ${table} WHERE d < ?1`).bind(oldest).run();
   await db.prepare('DELETE FROM stats_parc_envois WHERE d < ?1').bind(plusDays(dayOf(now), -STATS_INSTALLED_RAW_DAYS)).run();
 }
 
@@ -599,30 +601,45 @@ export async function dashboard(db, url, now) {
 export const STATS_LIVE_BODY_MAX = 4096;
 
 // Tables installées (16/12/2026, packages/core/src/statistiques-tables.ts) : un envoi du direct peut porter la liste des tables
-// de la borne reliées à VPS (ev.it : { k, l }, option « tables »), une fois par jour UTC et de nouveau si elle change. k est
+// de la borne (ev.it : { k, l }, option « tables »), une fois par jour UTC et de nouveau si elle change. Chaque table y a une
+// identité : [jeu VPS, fichier VPS, version] si le catalogue VPS la reconnaît, sinon [empreinte SHA-256 du fichier, titre
+// nettoyé] (depuis STATS_FIRST_PRINTS_VERSION). Les deux comptent de la même façon, une fois par borne et par jour. k est
 // une clé tirée au hasard CHAQUE jour par la borne, qui ne dérive de rien : elle ne sert qu'à ce qu'un renvoi le même jour
 // remplace la liste au lieu de compter une borne de plus. Une ligne brute par clé et par jour (stats_parc_envois), agrégée
 // par table quand le jour est fini (aggregateParc) puis EFFACÉE : le service ne garde aucune liste de borne, seulement
-// combien de bornes avaient chaque jeu, chaque version, et combien de bornes ont envoyé leur liste.
-/** Un envoi qui porte la liste peut aller jusque-là (5 000 entrées) ; sans liste, STATS_LIVE_BODY_MAX. */
-export const STATS_LIVE_LIST_BODY_MAX = 393_216;
+// combien de bornes avaient chaque jeu, chaque version, chaque fichier hors VPS (son titre seulement s'il est envoyé par
+// au moins STATS_INSTALLED_TITLE_MIN bornes ce jour-là), et combien de bornes ont envoyé leur liste.
+/** Un envoi qui porte la liste peut aller jusque-là (5 000 entrées [empreinte, titre de 40 caractères] : 560 000 octets) ; sans liste, STATS_LIVE_BODY_MAX. */
+export const STATS_LIVE_LIST_BODY_MAX = 655_360;
 export const STATS_INSTALLED_MAX = 5000;
 const VPS_ID = /^(?=.*[A-Za-z])[A-Za-z0-9_-]{6,14}$/;
 const INSTALLED_VERSION = /^\d{1,5}(\.\d{1,5}){0,3}[a-z]?$/;
 const INSTALLED_KEY = /^[0-9a-f]{16}$/;
+const INSTALLED_PRINT = /^[0-9a-f]{64}$/;
+const INSTALLED_TITLE = /^(?=.{1,40}$)[A-Z0-9][A-Za-z0-9]*(?: [A-Z0-9][A-Za-z0-9]*)*$/;
+/** Le titre d'un fichier hors VPS n'est gardé que si au moins ce nombre de bornes l'ont envoyé le même jour. */
+export const STATS_INSTALLED_TITLE_MIN = 3;
 /** Les listes brutes d'un jour fini non agrégé sont effacées quand même au bout de ce nombre de jours : jamais de liste qui traîne. */
 export const STATS_INSTALLED_RAW_DAYS = 2;
 
-/** Vérifie la liste des tables installées : clé du jour, entrées [jeu VPS, fichier VPS ou '', version ou ''], sans doublon. */
-export function checkInstalled(it) {
+/**
+ * Vérifie la liste des tables installées : clé du jour, entrées [jeu VPS, fichier VPS ou '', version ou ''] ou [empreinte,
+ * titre ou ''], sans doublon (une empreinte une seule fois). `prints` faux : seules les entrées VPS sont permises.
+ */
+export function checkInstalled(it, prints = true) {
   if (!isObj(it) || !only(it, ['k', 'l']) || typeof it.k !== 'string' || !INSTALLED_KEY.test(it.k)) return false;
   if (!Array.isArray(it.l) || it.l.length > STATS_INSTALLED_MAX) return false;
   const seen = new Set();
   for (const e of it.l) {
-    if (!Array.isArray(e) || e.length !== 3 || !e.every((x) => typeof x === 'string')) return false;
-    const [game, file, version] = e;
-    if (!VPS_ID.test(game) || (file !== '' && !VPS_ID.test(file)) || (version !== '' && !INSTALLED_VERSION.test(version))) return false;
-    const key = e.join('\n');
+    if (!Array.isArray(e) || (e.length !== 3 && !(prints && e.length === 2)) || !e.every((x) => typeof x === 'string')) return false;
+    if (e.length === 2) {
+      const [print, title] = e;
+      if (!INSTALLED_PRINT.test(print) || (title !== '' && !INSTALLED_TITLE.test(title))) return false;
+    } else {
+      const [game, file, version] = e;
+      if (!VPS_ID.test(game) || (file !== '' && !VPS_ID.test(file)) || (version !== '' && !INSTALLED_VERSION.test(version))) return false;
+    }
+    const key = e.length === 2 ? `#${e[0]}` : e.join('\n');
     if (seen.has(key)) return false;
     seen.add(key);
   }
@@ -652,7 +669,10 @@ export function checkLive(raw) {
   if (!isObj(raw) || !only(raw, ['v', 'ev']) || raw.v !== STATS_FORMAT || !isObj(raw.ev)) return bad('forme');
   const ev = raw.ev;
   if (!only(ev, ['v', 'p', 'j', 'n', 's', 'g', 'pl', 'tb', 'sc', 'mn', 'fn', 'it'])) return bad('forme');
-  if (ev.it !== undefined && (!checkInstalled(ev.it) || (ev.v !== undefined && typeof ev.v === 'string' && VERSION.test(ev.v) && versionBefore(ev.v, STATS_FIRST_INSTALLED_VERSION)))) return bad('installees');
+  if (ev.it !== undefined) {
+    const known = typeof ev.v === 'string' && VERSION.test(ev.v);
+    if ((known && versionBefore(ev.v, STATS_FIRST_INSTALLED_VERSION)) || !checkInstalled(ev.it, !(known && versionBefore(ev.v, STATS_FIRST_PRINTS_VERSION)))) return bad('installees');
+  }
   if (ev.p !== undefined && ev.p !== STATS_LIVE_SLOW_MIN) return bad('cadence');
   if (ev.v !== undefined && (typeof ev.v !== 'string' || !VERSION.test(ev.v) || versionBefore(ev.v, STATS_FIRST_LIVE_VERSION))) return bad('version');
   if ((ev.j !== undefined && ev.j !== 1) || (ev.n !== undefined && ev.n !== 1)) return bad('drapeau');
@@ -1011,13 +1031,20 @@ export async function aggregateDays(db, now, maxDays = 40) {
 
 /**
  * Tables installées : chaque jour UTC fini qui a des listes est agrégé (bornes qui ont envoyé leur liste ; bornes par jeu VPS ;
- * bornes par jeu, fichier VPS et version), puis ses listes brutes sont effacées, dans la même transaction. Une borne compte une
+ * bornes par jeu, fichier VPS et version ; bornes par fichier hors VPS, avec le titre que STATS_INSTALLED_TITLE_MIN bornes au
+ * moins ont envoyé, sinon sans titre), puis ses listes brutes sont effacées, dans la même transaction. Une borne compte une
  * fois par jour (une ligne par clé). Rend le nombre de jours agrégés.
  */
 export async function aggregateParc(db, now) {
   const today = dayOf(now);
   const days = (await db.prepare('SELECT DISTINCT d FROM stats_parc_envois WHERE d < ?1 ORDER BY d').bind(today).all()).results.map((r) => r.d);
-  const entries = "FROM stats_parc_envois p, json_each(p.l) e WHERE p.d = ?1";
+  // Entrées VPS (3 champs) d'un côté, empreintes (2 champs) de l'autre.
+  const entries = "FROM stats_parc_envois p, json_each(p.l) e WHERE p.d = ?1 AND json_array_length(e.value) = 3";
+  const prints = `WITH e AS (SELECT DISTINCT p.k AS k, json_extract(x.value, '$[0]') AS h, json_extract(x.value, '$[1]') AS t FROM stats_parc_envois p, json_each(p.l) x WHERE p.d = ?1 AND json_array_length(x.value) = 2),
+    c AS (SELECT h, COUNT(DISTINCT k) AS n FROM e GROUP BY h),
+    tt AS (SELECT h, t, COUNT(DISTINCT k) AS m FROM e WHERE t <> '' GROUP BY h, t HAVING COUNT(DISTINCT k) >= ?2),
+    best AS (SELECT h, t FROM (SELECT h, t, ROW_NUMBER() OVER (PARTITION BY h ORDER BY m DESC, t) AS r FROM tt) WHERE r = 1)
+    SELECT ?1, c.h, COALESCE(best.t, ''), c.n FROM c LEFT JOIN best ON best.h = c.h`;
   for (const d of days) {
     await db.batch([
       db.prepare('INSERT OR REPLACE INTO stats_parc_bornes (d, n) SELECT ?1, COUNT(*) FROM stats_parc_envois WHERE d = ?1').bind(d),
@@ -1025,6 +1052,7 @@ export async function aggregateParc(db, now) {
       db
         .prepare(`INSERT OR REPLACE INTO stats_parc_versions (d, jeu, fichier, ver, n) SELECT ?1, json_extract(e.value, '$[0]') AS jeu, json_extract(e.value, '$[1]') AS fichier, json_extract(e.value, '$[2]') AS ver, COUNT(DISTINCT p.k) ${entries} GROUP BY jeu, fichier, ver`)
         .bind(d),
+      db.prepare(`INSERT OR REPLACE INTO stats_parc_fichiers (d, empreinte, titre, n) ${prints}`).bind(d, STATS_INSTALLED_TITLE_MIN),
       db.prepare('DELETE FROM stats_parc_envois WHERE d = ?1').bind(d),
     ]);
   }

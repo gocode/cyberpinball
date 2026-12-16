@@ -15,6 +15,7 @@ import {
   WORK_ORIENTATIONS,
   WORK_SIMULATORS,
   WORK_SUPPORTS,
+  WORK_LANGUES,
   WORK_USAGES,
   workGroupLabel,
   workKindLabel,
@@ -29,6 +30,7 @@ export const PROP_LABEL = {
   simulateur: { vpx: () => t('Visual Pinball X'), fp: () => t('Future Pinball') },
   vpxMin: { '10.7': () => t('VPX 10.7 ou plus'), '10.8': () => t('VPX 10.8 ou plus') },
   usage: { borne: () => t('Borne (pincab)'), bureau: () => t('Bureau'), vr: () => t('Réalité virtuelle'), fss: () => t('Écran seul (FSS)') },
+  langue: { fr: () => t('Français'), en: () => t('Anglais'), de: () => t('Allemand'), es: () => t('Espagnol'), it: () => t('Italien'), pt: () => t('Portugais'), nl: () => t('Néerlandais') },
   ecrans: { 2: () => t('2 écrans'), 3: () => t('3 écrans') },
   dmd: { true: () => t('Avec DMD'), false: () => t('Sans DMD') },
   orientation: { portrait: () => t('Portrait'), paysage: () => t('Paysage') },
@@ -100,6 +102,7 @@ const clean = (props: WorkProps): void => {
   if (props.simulateur === 'fp') delete props.vpxMin;
   if (props.nature !== 'mod') delete props.origine;
   if (!props.usages?.length) delete props.usages;
+  if (!props.langues?.length) delete props.langues;
 };
 
 /** Les propriétés que la création peut porter, selon ce qu'elle contient. */
@@ -123,6 +126,7 @@ export function buildProps(e: PropsEditor): Built {
     if (props.simulateur !== 'fp') add(t('Version de VPX'), label('vpxMin', props.vpxMin), (p) => (p.vpxMin = nextOf(VPX_MINS, p.vpxMin)));
   }
   for (const usage of WORK_USAGES) add(PROP_LABEL.usage[usage](), props.usages?.includes(usage) ? t('Oui') : undefined, (p) => (p.usages = p.usages?.includes(usage) ? p.usages.filter((u) => u !== usage) : WORK_USAGES.filter((u) => u === usage || p.usages?.includes(u))));
+  for (const langue of WORK_LANGUES) add(t('Langue : {name}', { name: PROP_LABEL.langue[langue]() }), props.langues?.includes(langue) ? t('Oui') : undefined, (p) => (p.langues = p.langues?.includes(langue) ? p.langues.filter((l) => l !== langue) : WORK_LANGUES.filter((l) => l === langue || p.langues?.includes(l))));
   add(t('Écrans'), label('ecrans', props.ecrans), (p) => (p.ecrans = nextOf([2, 3] as const, p.ecrans)));
   add(t('DMD'), props.dmd === undefined ? undefined : PROP_LABEL.dmd[String(props.dmd) as 'true' | 'false'](), (p) => (p.dmd = p.dmd === undefined ? true : p.dmd ? false : undefined));
   if (hasMedia) {
@@ -161,6 +165,7 @@ export function propLabels(props: WorkProps | undefined): string[] {
     ...pick('simulateur', props.simulateur),
     ...pick('vpxMin', props.vpxMin),
     ...(props.usages ?? []).flatMap((u) => pick('usage', u)),
+    ...(props.langues ?? []).flatMap((l) => pick('langue', l)),
     ...pick('ecrans', props.ecrans),
     ...pick('dmd', props.dmd === undefined ? undefined : String(props.dmd)),
     ...pick('orientation', props.orientation),

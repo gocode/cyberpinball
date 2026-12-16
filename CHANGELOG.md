@@ -15,6 +15,20 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.138 · 2026-12-16
+
+- Catalogue des créateurs : l'avant-première montre en tête les catégories, par groupe (Tables, Frontons, Médias du front-end, Compléments) avec le nombre de créations de chacune. Un appui sur un groupe liste ses catégories (Logo, Playfield, DMD, PuP-Pack, AltSound...), un appui sur une catégorie n'affiche plus que ses créations, et un appui sur la catégorie retenue la retire.
+- Catalogue des créateurs : la langue (français, anglais, allemand, espagnol, italien, portugais, néerlandais) se coche dans les propriétés d'une création, plusieurs si besoin, et se filtre dans "Filtrer...".
+- Publier une création : le geste s'appelle partout "Lien de téléchargement direct". Dès qu'un fichier est ajouté, l'étape suivante te le demande (le fichier doit déjà être en ligne : ta page VPUniverse, une release GitHub, Google Drive ou Dropbox), tu peux la passer, et la ligne du fichier affiche alors "+ Lien de téléchargement direct". L'avertissement à l'envoi nomme ce geste, et un lien qui mène à une page plutôt qu'au fichier est signalé. Le lien du fichier se place juste avant le "Lien de la page de présentation", les deux se distinguent à leur libellé et à leur aide, et l'écran rappelle que Cyber Pinball n'héberge que les images de présentation de la galerie : tes fichiers restent chez toi.
+- Classements : quand le nombre de billes d'une table n'est pas relevé, le journal dit pourquoi (WPC à 3 billes lues sans carte détaillée, carte sans réglages, pas de .nv, carte absente…) au lieu de "billes inconnues" seul.
+- En borne, une liste placée au-dessus d'une longue liste d'actions (Publier une création, médias, téléchargements…) garde sa part de la hauteur : l'élément choisi ne disparaît plus sous le bandeau de la liste.
+- Un élément choisi plus haut que sa liste s'y montre par son haut, juste sous le bord du cadre.
+- Un écran du front-end resté noir ou figé après un plantage du moteur graphique de Cyber Pinball (souvent juste après une partie) se remet tout seul : il est rechargé, sans redémarrer le PC. Seul l'écran en panne est touché, jamais pendant l'ouverture ni pendant une partie.
+- Le DMD ne reste plus noir après ce plantage pendant l'écran d'accueil : PRESS START se redessine aussitôt.
+- Catalogue des créateurs : le registre étant passé sur le serveur de Cyber Pinball, le service de ce serveur sait maintenant servir la galerie d'images des créations, qui reste dans son espace de stockage à part. Rien ne change pour toi.
+- Le service garde l'espace de stockage des images fermé tant qu'il n'a pas ses accès dédiés : sans eux, la galerie reste indisponible et le reste du Catalogue fonctionne comme avant. Un ménage horaire efface les images devenues inutiles.
+- Améliorations internes des statistiques.
+
 ### 0.2.7-essai.136 · 2026-12-16
 
 - Les fiches de règles : ta borne relève d'elle-même, au repos et en silence, les tables qui n'ont pas encore de fiche (texte de règles rangé dans la table, nom des éléments, extraits bornés de son script) et les envoie pour que la fiche puisse s'écrire. Jamais pendant une partie, jamais de chemin, de nom ni d'image. Réglage activé par défaut, à couper dans les statistiques.

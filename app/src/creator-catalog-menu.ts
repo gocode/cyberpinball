@@ -319,7 +319,10 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
       }];
     });
     const all = index?.oeuvres ?? [];
-    if (all.length) actions.push({ label: t('Filtrer…'), detail: filters.active() ? t('{n} sur {total}', { n: filters.visible(all).length, total: all.length }) : t('Catégorie, simulateur, usage, écrans, format, jeu VPS'), icon: 'filter', run: () => open(() => filters.build(all, () => open(buildPreview))) });
+    // Les catégories d'abord : on se repère par la sorte de fichier avant les autres critères.
+    const shelf = all.length ? filters.shelf(all, actions.length, (build) => open(build), () => open(buildPreview)) : undefined;
+    if (shelf) actions.push(...shelf.actions);
+    if (all.length) actions.push({ label: t('Filtrer…'), detail: filters.active() ? t('{n} sur {total}', { n: filters.visible(all).length, total: all.length }) : t('Simulateur, usage, langue, écrans, format, jeu VPS'), icon: 'filter', run: () => open(() => filters.build(all, () => open(buildPreview))) });
     actions.push({ label: t('Retour'), icon: 'back', run: home(publisher().length) });
     return {
       heading: t('Le Catalogue en avant-première'),
@@ -327,7 +330,7 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
       subheading: filters.active() ? t('{n} sur {total}', { n: filters.visible(all).length, total: all.length }) : previewDetail(),
       lead: t('Visible des seuls créateurs invités, jusqu’à l’ouverture.'),
       ...(cards.length ? { media: { cards } } : {}),
-      sections: sections.length || cards.length ? sections : filters.active() ? [{ rows: [{ text: t('Aucune création ne répond à ces filtres'), detail: t('Règle-les ou efface-les avec Filtrer…'), icon: 'filter' }] }] : [{ rows: [{ text: t('Le Catalogue se remplit'), detail: t('Les créateurs invités y apparaîtront dès que leur compte sera créé'), icon: 'clock' }] }],
+      sections: shelf && (sections.length || cards.length || filters.active()) ? [{ rows: shelf.rows }, ...sections, ...(!sections.length && !cards.length ? [{ rows: [{ text: t('Aucune création ne répond à ces filtres'), detail: t('Règle-les ou efface-les avec Filtrer…'), icon: 'filter' as const }] }] : [])] : sections.length || cards.length ? sections : filters.active() ? [{ rows: [{ text: t('Aucune création ne répond à ces filtres'), detail: t('Règle-les ou efface-les avec Filtrer…'), icon: 'filter' }] }] : [{ rows: [{ text: t('Le Catalogue se remplit'), detail: t('Les créateurs invités y apparaîtront dès que leur compte sera créé'), icon: 'clock' }] }],
       actions,
       back: home(publisher().length),
     };

@@ -137,11 +137,22 @@ export function workTraces(file, text) {
 /** Fichiers de secrets : jamais suivis par git, même vides (exclus aussi par .gitignore). */
 const SECRET_FILES = /(^|\/)(jeton-github\.txt|\.env(\..+)?)$|\.(pem|pfx|p12|key)$/i;
 
+/** Valeurs qui se disent factices : celles de la garde de publication du poste. */
+const PLACEHOLDER = /example|exemple|xxxx|changeme|change-me|your[_-]|votre|<[^>]*>|\$\{|process\.env|placeholder|dummy|fake|factice|test|\*\*\*/i;
+
 const RULES = [
   { what: 'clé privée', re: /-----BEGIN [A-Z ]*PRIVATE KEY-----/ },
   { what: 'jeton GitHub', re: /\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{20,}/ },
   { what: 'clé d’API', re: /\bsk-[A-Za-z0-9_-]{20,}|\bAKIA[0-9A-Z]{16}\b|\bxox[abprs]-[A-Za-z0-9-]{10,}|\bAIza[0-9A-Za-z_-]{35}\b/ },
   { what: 'mot de passe en clair', re: /\b(password|passwd|pwd|mot de passe)\s*[:=]\s*["'][^"'\s]{4,}["']/i },
+  // Même règle que la garde de publication du poste (son pre-push) : sans elle, « const SECRET = '…' » passait les
+  // contrôles et la fusion, puis la garde bloquait l'envoi sur GitHub après la fabrication (16/12/2026, 0.2.7-essai.138).
+  // Une valeur d'essai le dit dans son texte (test, example, fake…) : « essai » seul ne suffit pas.
+  {
+    what: 'secret en clair (refusé par la garde de publication)',
+    re: /\b(?:api[_-]?key|apikey|secret|client[_-]?secret|access[_-]?token|auth[_-]?token|private[_-]?key|password|passwd|pwd|mot[_ ]de[_ ]passe)\b["']?\s*[:=]\s*["'`]([^"'`\s]{8,})["'`]/i,
+    check: (m, line) => !PLACEHOLDER.test(m[1]) && !/^\+|\+$|[()]/.test(m[1]) && !/garde-publication: ok/.test(line),
+  },
   { what: 'chemin d’un profil Windows', re: /\b[A-Za-z]:[\\/]{1,2}Users[\\/]{1,2}(?!(Public|Default|All Users)\b)[A-Za-z0-9][\w.-]*/i },
 ];
 
@@ -211,7 +222,7 @@ export function auditText(text, names = [], { emails = true } = {}) {
   text.split(/\r?\n/).forEach((line, i) => {
     for (const rule of [...RULES, ...nameRes]) {
       const m = rule.re.exec(line);
-      if (m) found.push({ line: i + 1, what: rule.what, excerpt: m[0] });
+      if (m && (!rule.check || rule.check(m, line))) found.push({ line: i + 1, what: rule.what, excerpt: m[0] });
     }
     if (emails) for (const m of line.matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g)) {
       if (!ALLOWED_EMAILS.some((re) => re.test(m[0])) && !/\.(png|svg|webp|js|ts|css)$/i.test(m[0])) found.push({ line: i + 1, what: 'adresse e-mail', excerpt: m[0] });

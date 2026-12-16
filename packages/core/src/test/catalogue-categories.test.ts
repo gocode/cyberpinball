@@ -81,10 +81,11 @@ test('catégories : le service et la console connaissent toutes les catégories'
 });
 
 test('propriétés : valeurs remises au net, ce qui ne convient pas est ignoré sans refuser la fiche', () => {
-  assert.deepEqual(readWorkProps({ simulateur: 'vpx', vpxMin: '10.8', usages: ['vr', 'borne', 'inconnu'], ecrans: 3, dmd: true, nature: 'mod', origine: ' Jean  Dupont ' }), {
+  assert.deepEqual(readWorkProps({ simulateur: 'vpx', vpxMin: '10.8', usages: ['vr', 'borne', 'inconnu'], langues: ['fr', 'xx', 'en'], ecrans: 3, dmd: true, nature: 'mod', origine: ' Jean  Dupont ' }), {
     simulateur: 'vpx',
     vpxMin: '10.8',
     usages: ['borne', 'vr'],
+    langues: ['fr', 'en'],
     ecrans: 3,
     dmd: true,
     nature: 'mod',
@@ -105,7 +106,7 @@ test('filtres : catégorie, groupe, simulateur, usage, écrans, format, nature e
     assert.ok('sheet' in read, JSON.stringify(read));
     return read.sheet;
   };
-  const vpx = work(['table-vpx'], { vpxMin: '10.8', usages: ['borne', 'vr'], ecrans: 3, dmd: true, nature: 'recreation' }, ['MM1']);
+  const vpx = work(['table-vpx'], { vpxMin: '10.8', usages: ['borne', 'vr'], langues: ['fr'], ecrans: 3, dmd: true, nature: 'recreation' }, ['MM1']);
   const wheel = work(['media-wheel'], { orientation: 'portrait', definition: '4k', support: 'image' }, ['MM1', 'TZ2']);
   const fp = work(['table-fpt']);
   const bare = work(['pup']);
@@ -123,6 +124,8 @@ test('filtres : catégorie, groupe, simulateur, usage, écrans, format, nature e
   assert.deepEqual(pass({ vpxMin: '10.8' }), [0]);
   assert.deepEqual(pass({ vpxMin: '10.7' }), []);
   assert.deepEqual(pass({ usage: 'vr' }), [0]);
+  assert.deepEqual(pass({ langue: 'fr' }), [0]);
+  assert.deepEqual(pass({ langue: 'en' }), []);
   assert.deepEqual(pass({ ecrans: 3 }), [0]);
   assert.deepEqual(pass({ dmd: true }), [0]);
   assert.deepEqual(pass({ dmd: false }), []);
@@ -151,4 +154,41 @@ test('adresses des fichiers : les fichiers sans adresse sont nommés, un lien qu
   assert.equal(partOfFileLink('https://videos.example.com/watch', parts), undefined);
   assert.equal(partOfFileLink('https://mon.example.com/x.png', parts), undefined);
   assert.equal(partOfFileLink('https://mon.example.com/x.zip', [...parts, { nom: 'Autre.zip', url: '' }]), undefined);
+});
+
+test('parcourir par catégorie : les quatre groupes avec leur nombre de créations, la catégorie retenue filtre et se retire', () => {
+  type Row = { text: string; detail?: string; action?: number };
+  type Action = { label: string; run: () => void };
+  type Filters = { shelf(works: never[], base: number, show: (build: () => unknown) => void, again: () => void): { rows: Row[]; actions: Action[] }; active(): boolean; visible(works: never[]): { id: string }[] };
+  const { createCreatorFilters } = require(path.join(REPO_ROOT, 'app', 'dist', 'creator-filters-menu.js')) as { createCreatorFilters(host: object): Filters };
+  const made = (id: string, kinds: string[], proprietes?: object) => {
+    const read = readWorkSheet(sheet(kinds.map((k, i) => part(k, `${id}${i}.dat`)), proprietes ? { proprietes } : {}));
+    assert.ok('sheet' in read);
+    return { id, createur: 'c1', titre: id, fiche: read.sheet } as never;
+  };
+  const works = [made('a', ['table-vpx']), made('b', ['media-wheel']), made('c', ['media-wheel', 'media-dmd'], { langues: ['fr'] }), made('d', ['pup'])] as never[];
+  const filters = createCreatorFilters({ library: { openCustom: () => undefined } });
+  let screen: { build: () => { sections: { rows: { text: string; detail?: string; action?: number }[] }[]; actions: { label: string; run: () => void }[] } } | undefined;
+  const again = () => undefined;
+  const shelf = () => filters.shelf(works, 3, (build) => (screen = { build: build as never }), again);
+  const first = shelf();
+  assert.deepEqual(first.rows.map((r) => r.text), ['Tables', 'Frontons', 'Médias du front-end', 'Compléments']);
+  assert.deepEqual(first.rows.map((r) => r.detail), ['1 création', 'Aucune pour l’instant', '2 créations', '1 création']);
+  assert.deepEqual(first.rows.map((r) => r.action), [3, 4, 5, 6]);
+  // Un groupe s'ouvre sur ses catégories, chacune avec son nombre ; en retenir une filtre l'avant-première.
+  first.actions[2]!.run();
+  const group = screen!.build();
+  const kinds = group.sections[0]!.rows;
+  assert.equal(kinds[0]!.text, 'Tout : Médias du front-end');
+  assert.equal(kinds.find((r) => r.text === 'Logo')?.detail, '2 créations');
+  assert.equal(kinds.find((r) => r.text === 'Afficheur')?.detail, '1 création');
+  group.actions[1 + kindsOfGroup('medias').indexOf('media-wheel')]!.run();
+  assert.equal(filters.active(), true);
+  assert.deepEqual(filters.visible(works).map((w) => w.id), ['b', 'c']);
+  // La catégorie retenue s'affiche en tête, et un appui la retire.
+  const chosen = shelf();
+  assert.equal(chosen.rows[0]!.text, 'Catégorie : Logo');
+  chosen.actions[0]!.run();
+  assert.equal(filters.active(), false);
+  assert.equal(filters.visible(works).length, 4);
 });

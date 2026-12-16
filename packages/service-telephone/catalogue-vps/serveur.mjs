@@ -3,8 +3,10 @@
 //   CAT_BASE     fichier SQLite (défaut : donnees/catalogue.sqlite à côté de ce fichier)
 //   CAT_PORT     port (défaut 8098) ; écoute seulement 127.0.0.1, Caddy est devant
 //   CAT_PROXY=1  l'adresse du joueur est lue dans X-Forwarded-For (Caddy, même machine), jamais celle du client
+//   CAT_R2_COMPTE, CAT_R2_CLE, CAT_R2_SECRET, CAT_R2_SEAU (défaut cp-catalogue-images)  le seau R2 des images de la galerie : un jeton limité
+//                à ce seau. Sans eux, les routes d'images répondent 503 « images » et le reste du registre ne change pas.
 //   ADMIN_PUBLIC_KEY  clé publique de l'administrateur (facultatif : celle du projet par défaut ; publique, pas un secret)
-// Aucun secret : les signatures se vérifient avec des clés publiques. Ctrl+C ou SIGTERM pour arrêter.
+// Seul secret : la clé du jeton R2 des images (catalogue.env, lisible du seul service) ; les signatures, elles, se vérifient avec des clés publiques. Ctrl+C ou SIGTERM pour arrêter.
 
 import { createServer } from 'node:http';
 import { mkdirSync } from 'node:fs';
@@ -56,10 +58,19 @@ if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
   const fichier = env.CAT_BASE ?? fileURLToPath(new URL('donnees/catalogue.sqlite', import.meta.url));
   mkdirSync(dirname(fichier), { recursive: true });
   const base = ouvrirBase(fichier);
-  const service = creerServiceCatalogue({ db: base, env: { ...(env.ADMIN_PUBLIC_KEY ? { ADMIN_PUBLIC_KEY: env.ADMIN_PUBLIC_KEY } : {}) } });
+  let images;
+  if (env.CAT_R2_COMPTE && env.CAT_R2_CLE && env.CAT_R2_SECRET) {
+    const { ouvrirSeauR2 } = await import('./r2-s3.mjs');
+    images = ouvrirSeauR2({ compte: env.CAT_R2_COMPTE, cle: env.CAT_R2_CLE, secret: env.CAT_R2_SECRET, seau: env.CAT_R2_SEAU ?? 'cp-catalogue-images' });
+  }
+  const service = creerServiceCatalogue({ db: base, images, env: { ...(env.ADMIN_PUBLIC_KEY ? { ADMIN_PUBLIC_KEY: env.ADMIN_PUBLIC_KEY } : {}) } });
+  // Chaque heure, comme le cron du Worker : les images mortes et les objets sans ligne.
+  const entretien = images ? setInterval(() => service.entretien().catch((e) => console.error('images', e instanceof Error ? e.message : String(e))), 3_600_000) : undefined;
+  entretien?.unref();
   const serveur = await ecouter(service, Number(env.CAT_PORT ?? 8098), { proxy: env.CAT_PROXY === '1' });
   console.log(`registre du Catalogue sur http://127.0.0.1:${serveur.port} (PID ${process.pid})`);
   const arreter = async () => {
+    if (entretien) clearInterval(entretien);
     await serveur.fermer();
     base.fermer();
     process.exit(0);

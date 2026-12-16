@@ -8,7 +8,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { loadedRoms, loadRomMemory, rankingBalls, readVpReg, readVpxScript, tableBallCount, vpRegFile, type BallCount, type MemoryMapOptions, type TableEntry } from '@cyberpinball/core';
+import { ballGap, loadedRoms, loadRomMemory, rankingBalls, readVpReg, readVpxScript, tableBallCount, vpRegFile, type BallCount, type BallCountInput, type BallGap, type MemoryMapOptions, type TableEntry } from '@cyberpinball/core';
 
 export interface BallCountsOptions {
   dataDir: string;
@@ -23,34 +23,47 @@ export function createBallCounts(opts: BallCountsOptions): {
   of(table: TableEntry): Promise<BallCount | undefined>;
   /** Ce qui range un score en ligne (rankingBalls). */
   ranked(table: TableEntry): Promise<BallCount | undefined>;
+  /** Pourquoi le nombre de billes en ligne manque (journal) ; undefined : il est connu. */
+  gap(table: TableEntry): Promise<BallGap | undefined>;
 } {
   const cacheDir = path.join(opts.dataDir, 'cache', 'cartes-memoire');
+  const input = (table: TableEntry): BallCountInput => {
+    // Le jeu que PinMAME charge (alias.txt de la table) : sa mémoire et sa carte, pas celles du nom demandé.
+    const roms = loadedRoms(table.folder, opts.romsOf?.(table) ?? []);
+    const dirs = [path.join(table.folder, 'pinmame'), ...(opts.pinmameDirs?.() ?? [])];
+    return {
+      roms,
+      ...(roms.length ? {} : { script: readVpxScript(table.file), saved: readVpReg(vpRegFile(table)) }),
+      nv: (rom) => {
+        for (const dir of dirs) {
+          try {
+            // lecture entière : mémoire d'une ROM (.nv), quelques ko
+            return fs.readFileSync(path.join(dir, 'nvram', `${rom.toLowerCase()}.nv`));
+          } catch {
+            // Pas ici : le dossier suivant.
+          }
+        }
+        return undefined;
+      },
+      memory: (rom) => loadRomMemory(cacheDir, rom, opts.fetch ? { fetch: opts.fetch } : {}),
+    };
+  };
   const counts = {
     async of(table: TableEntry) {
       try {
-        // Le jeu que PinMAME charge (alias.txt de la table) : sa mémoire et sa carte, pas celles du nom demandé.
-        const roms = loadedRoms(table.folder, opts.romsOf?.(table) ?? []);
-        const dirs = [path.join(table.folder, 'pinmame'), ...(opts.pinmameDirs?.() ?? [])];
-        return await tableBallCount({
-          roms,
-          ...(roms.length ? {} : { script: readVpxScript(table.file), saved: readVpReg(vpRegFile(table)) }),
-          nv: (rom) => {
-            for (const dir of dirs) {
-              try {
-                // lecture entière : mémoire d'une ROM (.nv), quelques ko
-                return fs.readFileSync(path.join(dir, 'nvram', `${rom.toLowerCase()}.nv`));
-              } catch {
-                // Pas ici : le dossier suivant.
-              }
-            }
-            return undefined;
-          },
-          memory: (rom) => loadRomMemory(cacheDir, rom, opts.fetch ? { fetch: opts.fetch } : {}),
-        });
+        return await tableBallCount(input(table));
       } catch {
         return undefined;
       }
     },
   };
-  return { of: counts.of, ranked: async (table) => rankingBalls(await counts.of(table)) };
+  return { of: counts.of, ranked: async (table) => rankingBalls(await counts.of(table)),
+    gap: async (table) => {
+      try {
+        return await ballGap(input(table));
+      } catch {
+        return 'unreadable';
+      }
+    },
+  };
 }

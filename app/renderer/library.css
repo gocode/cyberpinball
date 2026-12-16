@@ -239,6 +239,14 @@ body.mouse .lib-back:hover {
   display: grid;
   grid-template-columns: 1.5fr 1fr;
   gap: 5cqmin;
+  /*
+   * Contenu au-dessus, actions dessous : chacun grandit d'autant que l'autre jusqu'à sa hauteur, et ce
+   * qui reste va au contenu (align-content: stretch). Avec « minmax(0, 1fr) auto », la piste « auto »
+   * passait d'abord, à toute sa hauteur : douze actions laissaient 17 px à la liste des fichiers et
+   * des images de « Publier une création », et le choix y était caché (16/12/2026,
+   * liste-ecrasee.test.ts).
+   */
+  --rangs-liste-actions: minmax(0, auto) minmax(0, max-content);
 }
 
 /*
@@ -1365,7 +1373,8 @@ body.mouse .lib-row.pick:not(.selected):hover {
 @container (orientation: portrait) {
   .lib-body.lib-media {
     grid-template-columns: 1fr;
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: var(--rangs-liste-actions);
+    align-content: stretch;
   }
 }
 
@@ -2326,7 +2335,8 @@ body.mouse .media-card[data-act]:hover {
 @container (orientation: portrait) {
   .lib-body.lib-pages {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: var(--rangs-liste-actions);
+    align-content: stretch;
   }
 }
 
@@ -2452,7 +2462,8 @@ body.mouse .media-card[data-act]:hover {
 
 .lib-body.lib-pages.lib-guide-body {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: var(--rangs-liste-actions);
+  align-content: stretch;
 }
 
 .lib-guide-body .pages-stage {
@@ -3087,7 +3098,8 @@ body.mouse .lib-health .health-line:not(.selected):hover {
 @container (orientation: portrait) {
   .lib-body.lib-health {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: var(--rangs-liste-actions);
+    align-content: stretch;
     gap: 2.4cqmin;
   }
 
@@ -3694,7 +3706,8 @@ body.mouse .lib-scoreboard .scoreboard-tab:not(.current):hover {
   .lib-picker .lib-body,
   .lib-downloads .lib-body {
     grid-template-columns: 1fr;
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: var(--rangs-liste-actions);
+    align-content: stretch;
     gap: 2.5cqmin;
   }
 
@@ -3861,7 +3874,8 @@ body.mouse .lib-scoreboard .scoreboard-tab:not(.current):hover {
 @container (orientation: portrait) {
   .lib-body.lib-anaglyph-body {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: var(--rangs-liste-actions);
+    align-content: stretch;
   }
 }
 
@@ -3937,7 +3951,8 @@ body.mouse .lib-scoreboard .scoreboard-tab:not(.current):hover {
 @container (orientation: portrait) {
   .lib-body.lib-crop-body {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: var(--rangs-liste-actions);
+    align-content: stretch;
   }
 }
 
@@ -4713,7 +4728,8 @@ li.selected .lib-check.state-off .lib-check-rank {
 /* Import au bureau : le contenu (morceaux et choix) sur toute la largeur, « Importer » et « Annuler » dessous, à droite. */
 .lib-jukebox.jukebox-import .lib-body {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: var(--rangs-liste-actions);
+  align-content: stretch;
   gap: 2cqmin;
 }
 
@@ -5819,7 +5835,8 @@ body.mouse .lib-row.news-item.pick:not(.selected):hover .news-block {
 @container (orientation: portrait) {
   .lib-body.lib-news-page {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: var(--rangs-liste-actions);
+    align-content: stretch;
   }
 }
 

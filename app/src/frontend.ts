@@ -440,6 +440,7 @@ import { observedDisplays, simulatedDisplays } from './displays';
 import { browserScreenFor } from './browser-screen';
 import { createWindow, isShown, OFFSCREEN, primaryRect, refuseOffscreen, whenReadyToShow, windowRect } from './offscreen';
 import { quitWithWindow, timedQuitStep } from './app-lifetime';
+import { watchGpuCrashes } from './gpu-recover';
 import { handleSecondLaunch } from './single-instance';
 import { installVpx, vpxArchivePresent } from './install-vpx';
 import { describeVcRuntime, ensureVcRuntime, vcRuntimeReady } from './vc-runtime';
@@ -641,7 +642,7 @@ import { createDebugMenu } from './debogage-menu';
 import { createUsageStats } from './statistiques';
 import { loadTechFacts } from './tech-facts';
 import { createUsageMenu, usageHardware } from './statistiques-menu';
-import { usageInstalledTables } from '@cyberpinball/core';
+import { createInstalledTables } from './parc-empreintes';
 import { noteGameCadence, vpxLogSize } from './game-cadence';
 import { watchRomStart } from './rom-live';
 import { createDefenderExclusion } from './defender-exclusion';
@@ -2302,6 +2303,8 @@ const managedVpxPort = createManagedPort(managedVpxHost);
 // Statistiques d'usage anonymes (statistiques.ts) : actives par défaut, annoncées, coupables. Elles ne partent que d'une appli
 // installée (empaquetée) ou d'un essai qui donne son propre relais : jamais d'un essai, d'une démonstration ni des sources.
 const usageNetwork = app.isPackaged || Boolean(process.env.CYBERPINBALL_RELAIS);
+// Option « tables » : la liste des tables installées, empreintes calculées en arrière-plan hors partie (parc-empreintes.ts).
+const installedTables = createInstalledTables({ dataDir: loc.dataDir, tables: () => tables, busy: () => state.phase === 'loading' || state.phase === 'playing' });
 const usage = createUsageStats({
   file: path.join(loc.dataDir, 'statistiques.json'),
   version: app.getVersion(),
@@ -2316,7 +2319,7 @@ const usage = createUsageStats({
       if (!setup) return undefined;
       return (setup.cabinet && ledsFromCabinet(setup.cabinet)) ?? null;
     } }),
-  installed: () => usageInstalledTables(loc.dataDir),
+  installed: () => installedTables.list(),
   ...(process.env.CYBERPINBALL_RELAIS ? { origin: process.env.CYBERPINBALL_RELAIS } : {}),
   timers: !OFFSCREEN && process.env.CYBERPINBALL_RESEAU !== 'simule',
   network: usageNetwork,
@@ -6267,6 +6270,15 @@ export function startFrontend(): void {
   // premier plan) ; pendant une partie, VPX garde l'écran.
   // Au bureau, une page ouverte entre-temps (morceau suivant du juke-box…) naît muette.
   app.on('web-contents-created', (_e, contents) => desktop.silence(contents));
+  // GPU de Chromium arrêté : les écrans restés en panne sont rechargés, jamais pendant l'animation
+  // d'ouverture, un chargement ni une partie (gpu-recover.ts). L'invite « Appuie sur un bouton » qui
+  // suit l'animation peut durer sans fin : elle compte comme le repos (vu sur le PinCab le 15/12/2026).
+  watchGpuCrashes(() => windows.entries(), () => {
+    if (state.phase === 'loading' || state.phase === 'playing') return false;
+    if (state.phase !== 'intro') return true;
+    const startedAt = introRun.current?.startedAt;
+    return startedAt !== undefined && Date.now() - startedAt > INTRO_TIMELINE.end + 1000;
+  });
   handleSecondLaunch(() => {
     if (desktop.active) return restoreFromDesktop();
     if (state.phase === 'playing' || state.phase === 'loading') return;
@@ -9285,6 +9297,7 @@ async function rankedGame(table: TableEntry): Promise<RankedGame | undefined> {
   const board = boardKey(await liveGames.versionOf(table));
   if (!board) return undefined;
   const balls = (await ballCounts.ranked(table))?.balls;
+  if (!balls) console.log(`Classements (${table.id}) : nombre de billes inconnu, raison : ${(await ballCounts.gap(table)) ?? 'aucune'}.`); // i18n-ignore : journal
   return { board, ...(balls ? { balls } : {}), table: presenceTable(table) };
 }
 

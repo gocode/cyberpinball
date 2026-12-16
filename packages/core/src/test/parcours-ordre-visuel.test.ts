@@ -167,7 +167,7 @@ test('le rendu place le contenu comme le parcours le suppose', () => {
   // En borne, la colonne latérale passe dessous ; au bureau, à droite.
   assert.match(css, /@container \(orientation: portrait\) \{\s*\.lib-content\.with-side \{\s*grid-template-columns: minmax\(0, 1fr\);/);
   // L'écran d'import au bureau : « Importer » et « Annuler » sous le contenu.
-  assert.match(css, /\.lib-jukebox\.jukebox-import \.lib-body \{\s*grid-template-columns: minmax\(0, 1fr\);\s*grid-template-rows: minmax\(0, 1fr\) auto;/);
+  assert.match(css, /\.lib-jukebox\.jukebox-import \.lib-body \{\s*grid-template-columns: minmax\(0, 1fr\);\s*grid-template-rows: var\(--rangs-liste-actions\);/);
   // Les flippers (et Tab) de tout écran décrit suivent cet ordre ; la ligne voisine pendant l'écoute aussi.
   const library = read('src', 'library.ts');
   assert.match(library, /const order = visualOrder\(built, n, host\.landscape\?\.\(\) \?\? false\)/);

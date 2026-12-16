@@ -56,6 +56,8 @@ test('chaque module qui crée une fenêtre la fait couvrir son écran par coverD
     'rythme.ts': [/\.\.\.bornes,/, /keepOverlayOnScreen\(win, bornes\)/],
     // La demande de clé d'accès : petite fenêtre au centre du plateau, sous la boîte de Windows Hello, le temps de répondre.
     'creator-passkey.ts': [/const width = 520;\s+const height = 220;/, /fromPartition\(`cle-acces-/],
+    // Essai sur une borne (CYBERPINBALL_ESSAI_GPU) : page jamais montrée qui charge chrome://gpucrash, détruite 3 s après.
+    'gpu-recover.ts': [/show: false, width: 64, height: 64,/, /loadURL\('chrome:\/\/gpucrash'\)/],
   };
   for (const s of creators) {
     if (notScreens[s.file]) for (const re of notScreens[s.file]!) assert.match(s.text, re, `${s.file} : fenêtre qui n'est pas un écran`);
