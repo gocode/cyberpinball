@@ -89,6 +89,7 @@ const CYBER_ICONS = {
   'folder-documents': '<path d="M3 20V4h6l3 3h9v13zM8 12h8M8 16h5"/>', // Dossier Documents de Windows : dossier portant des lignes de texte.
   drive: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 13h18M7 16h.01M11 16h.01"/>', // Disque ou lecteur de ce PC.
   bulb: '<path d="M8 17v-2a7 7 0 1 1 8 0v2zM9 21h6"/>', // Jeu et éclairage.
+  ball: '<circle cx="12" cy="12" r="8"/><path d="M8.5 10a4 4 0 0 1 3-3"/>', // Bille et son reflet : réglages de la bille.
 
   // Actions et états courants
   plus: '<path d="M12 3v18M3 12h18"/>', // Nouveau, ajout générique.

@@ -184,6 +184,77 @@ export const VPX_ESSENTIALS: EssentialGroup[] = [
     ],
   },
   {
+    // Les réglages de la bille de VPX (Settings_properties.inl) ; Cyber Pinball propose les deux premiers (vpx.ts, VPX_BALL_DEFAULTS).
+    icon: 'ball',
+    get title() {
+      return t('Bille');
+    },
+    settings: [
+      {
+        section: 'Player',
+        key: 'ForceMotionBlurOff',
+        get label() {
+          return t('Couper le flou de la bille');
+        },
+        get help() {
+          return t('Le flou de mouvement de VPX étire l’image de la bille quand elle va vite, et le reflet dessiné dedans en sort coupé. Cyber Pinball le coupe tant que tu n’as rien choisi.');
+        },
+        get values() {
+          return [t('Non'), t('Oui')];
+        },
+      },
+      {
+        section: 'Player',
+        key: 'BallAntiStretch',
+        get label() {
+          return t('Bille toujours ronde');
+        },
+        get help() {
+          return t('Compense la perspective et l’étirement du cadrage, qui allongent ou écrasent la bille selon sa place sur le plateau. Cyber Pinball l’active tant que tu n’as rien choisi, et le coupe dans le casque VR.');
+        },
+        get values() {
+          return [t('Non'), t('Oui')];
+        },
+      },
+      {
+        section: 'Player',
+        key: 'DisableLightingForBalls',
+        get label() {
+          return t('Bille sans éclairage ni reflets');
+        },
+        get help() {
+          return t('Une bille unie, sans lumières ni reflets du plateau : plus facile à suivre des yeux.');
+        },
+        get values() {
+          return [t('Non'), t('Oui')];
+        },
+      },
+      {
+        section: 'Player',
+        key: 'BallTrail',
+        get label() {
+          return t('Traînée derrière la bille');
+        },
+        get help() {
+          return t('Ancienne traînée de VPX, dessinée derrière la bille quand elle va vite.');
+        },
+        get values() {
+          return [t('Non'), t('Oui')];
+        },
+      },
+      {
+        section: 'Player',
+        key: 'BallTrailStrength',
+        get label() {
+          return t('Intensité de la traînée');
+        },
+        get help() {
+          return t('Force de la traînée derrière la bille, de 0 à 5, si elle est activée.');
+        },
+      },
+    ],
+  },
+  {
     icon: 'sound',
     get title() {
       return t('Son');
