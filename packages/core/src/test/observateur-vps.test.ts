@@ -271,6 +271,8 @@ test('le démon ne publie rien : il compte les bornes sans entrer dans un annuai
 test('le démon n’ouvre aucun port et n’est pas la boutique : unité isolée, utilisateur à lui, installateur sans pare-feu', () => {
   const unite = fs.readFileSync(path.join(VPS, 'cp-observateur.service'), 'utf8');
   const installateur = fs.readFileSync(path.join(VPS, 'installer.sh'), 'utf8');
+  // systemd lit un commentaire en fin de ligne dans la valeur (CP_OBSERVATEUR_A_BLANC="1   # …" n'est plus "1" : le démon envoyait au lieu d'observer).
+  assert.ok(!/echo "CP_OBSERVATEUR_[A-Z_]+=[^"]*#/.test(installateur), 'aucun commentaire en fin de ligne dans le fichier de réglages');
   assert.match(unite, /^User=cpobservateur$/m);
   assert.doesNotMatch(unite, /cpboutique|cp-boutique/, 'ni le compte ni les dossiers de la boutique');
   assert.match(unite, /^Restart=always$/m);
