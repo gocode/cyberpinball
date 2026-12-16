@@ -10,6 +10,7 @@ import { language, newUsageLog, stripLedCount, SYSTEM_ITEMS, t, usageCardOf, usa
 import type { createLibrary } from './library';
 import { createAnnouncer } from './annonces';
 import { USAGE_FILE, type UsageStats } from './statistiques';
+import type { SheetSurvey } from './rules-releve';
 
 /**
  * L'écran d'annonce et le réglage disent la même chose : le socle (toujours envoyé, sans aucun identifiant)
@@ -70,6 +71,8 @@ export function usageHardware(ctx: {
 export function createUsageMenu(ctx: {
   library: ReturnType<typeof createLibrary>;
   stats: UsageStats;
+  /** Relevé automatique des tables pour les fiches de règles (rules-releve.ts) ; absent sans service. */
+  survey?: SheetSurvey;
   /** Montre l'annonce à la place du menu ; rend faux si le front-end n'est pas sur la roue. */
   showNotice: (title: string, lines: string[]) => boolean;
   /** Millisecondes sans aucune entrée (AttractMode.idleFor). */
@@ -92,13 +95,28 @@ export function createUsageMenu(ctx: {
     run: () => openScreen(),
   });
 
+  /** Le relevé des tables : à part des statistiques (il envoie les règles écrites dans tes tables, pas un comptage). */
+  const surveySentence = () => t('À part, et actif par défaut : quand ta borne est au repos, Cyber Pinball envoie au service les règles écrites dans tes tables (texte de règles, extraits utiles du script, nom et place des éléments du plateau) pour que leur fiche soit rédigée pour tous les joueurs. Jamais ton nom, un chemin, une image ni le script entier, et jamais pendant une partie.');
+  function surveyAction() {
+    const survey = ctx.survey!;
+    return {
+      label: `${t('Relevé des tables pour les fiches de règles')} : ${survey.enabled() ? t('activé') : t('coupé')}`,
+      detail: survey.enabled() ? t('Valider pour couper : plus rien ne part') : t('Valider pour réactiver le relevé'),
+      icon: 'pulse' as const,
+      run: () => {
+        survey.setEnabled(!survey.enabled());
+        openScreen(library.cursor());
+      },
+    };
+  }
+
   function openScreen(at = 0): void {
     const back = () => library.openSystem();
     library.openCustom(
       () => ({
         heading: SYSTEM_ITEMS['usage-stats'].label,
         icon: SYSTEM_ITEMS['usage-stats'].icon,
-        lead: usageSummaryLines().join('\n\n'),
+        lead: [...usageSummaryLines(), ...(ctx.survey ? [surveySentence()] : [])].join('\n\n'),
         sections: [],
         actions: [
           ...OPTIONS.map((o) => ({
@@ -110,6 +128,7 @@ export function createUsageMenu(ctx: {
               openScreen(library.cursor());
             },
           })),
+          ...(ctx.survey ? [surveyAction()] : []),
           { label: t('Retour'), icon: 'back' as const, run: back },
         ],
         back,

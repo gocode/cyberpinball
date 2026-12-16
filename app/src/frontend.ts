@@ -383,6 +383,7 @@ import {
   remoteMenuTarget,
   toRemoteEntry,
   tn,
+  publishedCreators,
   shownCrowd,
   invitedOf,
   welcomeLine,
@@ -640,6 +641,7 @@ import { createDebugMenu } from './debogage-menu';
 import { createUsageStats } from './statistiques';
 import { loadTechFacts } from './tech-facts';
 import { createUsageMenu, usageHardware } from './statistiques-menu';
+import { usageInstalledTables } from '@cyberpinball/core';
 import { noteGameCadence, vpxLogSize } from './game-cadence';
 import { watchRomStart } from './rom-live';
 import { createDefenderExclusion } from './defender-exclusion';
@@ -669,7 +671,9 @@ import { createCreatorCatalog } from './creator-catalog';
 import { createCreatorCatalogMenu } from './creator-catalog-menu';
 import { unpackArchive } from './archives';
 import { createCreatorInstall } from './creator-install';
+import { createCreatorRecognition } from './creator-recognition';
 import { createCreatorPreviews } from './creator-previews';
+import { createCreatorGalleryImages } from './creator-gallery-images';
 import { createCreatorWorkMenu } from './creator-work-menu';
 import { createCreatorReviews } from './creator-reviews-menu';
 import { createPasskey } from './creator-passkey';
@@ -2312,6 +2316,7 @@ const usage = createUsageStats({
       if (!setup) return undefined;
       return (setup.cabinet && ledsFromCabinet(setup.cabinet)) ?? null;
     } }),
+  installed: () => usageInstalledTables(loc.dataDir),
   ...(process.env.CYBERPINBALL_RELAIS ? { origin: process.env.CYBERPINBALL_RELAIS } : {}),
   timers: !OFFSCREEN && process.env.CYBERPINBALL_RESEAU !== 'simule',
   network: usageNetwork,
@@ -2334,6 +2339,9 @@ const library = createLibrary({
     simulated: process.env.CYBERPINBALL_RETOURS_SIMULES !== undefined || process.env.CYBERPINBALL_RESEAU === 'simule' || OFFSCREEN,
     log: (line) => console.log(line),
   }),
+  // Relevé automatique des tables pour les fiches de règles : seulement au repos sur la roue (jamais en partie), et d'une appli installée.
+  surveyIdle: () => state.phase === 'menu' && attract.idleFor() > 120_000,
+  surveyTimers: !OFFSCREEN && usageNetwork,
   teamThreads,
   feedbackWho: () => feedbackWho(),
   romMusic: () => romMusic,
@@ -2464,6 +2472,7 @@ const library = createLibrary({
   peut: (door) => rights.peut(door),
   allows: (door) => rights.allows(door),
   youtubeClosed: () => (childPolicy.child() && !childPolicy.feature('youtube') ? t('YouTube est fermé pour ce profil') : undefined),
+  catalogCreators: () => publishedCreators(creatorCatalog.index()),
   entryAccess: (id) => rights.entry(id),
   askMaster: (then) => rights.askMaster(then),
   entryOpened: (id) => rights.remind(id),
@@ -4419,6 +4428,7 @@ const creatorWorkMenu = player.service('creator-work-menu', () => createCreatorW
     redraw: () => broadcast(),
     log: (line) => console.log(line),
   }),
+  gallery: createCreatorGalleryImages({ dataDir: player.dir(), read: (id, view) => creatorCatalog.readImage(id, view), allow: allowPreview, url: mediaUrl, redraw: () => broadcast(), log: (line) => console.log(line) }),
   catalog: creatorCatalog,
   installer: createCreatorInstall({
     dataDir: player.dir(),
@@ -4428,6 +4438,7 @@ const creatorWorkMenu = player.service('creator-work-menu', () => createCreatorW
     ...(catalogTrial?.sources ? { address: (url: string) => catalogTrial.sources + new URL(url).pathname } : {}),
     log: (line) => console.log(line),
   }),
+  recognition: createCreatorRecognition({ dataDir: player.dir(), downloadsDir: () => app.getPath('downloads'), canWatch: () => state.phase !== 'loading' && state.phase !== 'playing' }),
   tables: () => tables.map((table) => ({ file: table.file, title: table.title, vps: knownVpsId(table.info) })),
   vpsGames: () => library.vpsGames(),
   install: (files, table, back) => library.installFiles(files, table, back),
@@ -4963,6 +4974,7 @@ createDebugMenu({ debug, library });
 const usageMenu = createUsageMenu({
   library,
   stats: usage,
+  survey: library.sheetSurvey,
   idleFor: () => attract.idleFor(),
   showNotice: (title, lines) => {
     if (state.phase !== 'menu') return false;
@@ -4972,6 +4984,7 @@ const usageMenu = createUsageMenu({
   },
 });
 usageMenu.announceOnce();
+library.sheetSurvey?.start();
 // Mon avatar (avatar-menu.ts) : une image à soi, recadrée aux boutons, que les amis voient partout.
 const avatarMenu = player.service('avatar', () => createAvatarMenu({
   library,
@@ -6527,6 +6540,7 @@ export function startFrontend(): void {
   startJukeboxMedia({ log: (line) => console.log(line) });
   app.on('will-quit', () => {
     usageMenu.dispose();
+    library.sheetSurvey?.stop();
     usage.flush();
     stopJukeboxMedia();
     applicationsMenu.close();

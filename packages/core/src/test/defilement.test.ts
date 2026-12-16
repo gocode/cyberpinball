@@ -265,11 +265,11 @@ test('un choix à la souris ne fait pas glisser la liste sous le pointeur', () =
 });
 
 test('aucune ligne de liste n’est seulement ramenée au bord', () => {
-  // 'nearest' est réservé à ce qui tient en place : onglets, touches du clavier et aperçu d'un fichier (en tête de ses gestes).
+  // 'nearest' est réservé à ce qui tient en place : onglets et touches du clavier.
   const offenders: string[] = [];
   for (const file of fs.readdirSync(RENDERER).filter((f) => f.endsWith('.js') && f !== 'scroll-keeper.js')) {
     for (const [, selectors] of fs.readFileSync(path.join(RENDERER, file), 'utf8').matchAll(/\['([^'\n]+)', 'nearest'\]/g)) {
-      offenders.push(...selectors!.split(',').map((s) => s.trim()).filter((s) => !/^\.(lib-tab|hub-tab|key)\.|^\.lib-actions-preview$/.test(s)).map((s) => `${file} ${s}`));
+      offenders.push(...selectors!.split(',').map((s) => s.trim()).filter((s) => !/^\.(lib-tab|hub-tab|key)\./.test(s)).map((s) => `${file} ${s}`));
     }
   }
   assert.deepEqual(offenders, [], 'une liste suit le choix en le gardant au milieu : \'middle\'');

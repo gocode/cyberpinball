@@ -31,11 +31,11 @@ export function allowPreview(file: string): void {
   if (isServedMedia(file, [path.dirname(file)])) previews.add(path.resolve(file).toLowerCase());
 }
 
-/** Limite des aperçus de fichiers gardés autorisés : au-delà, les plus anciens sont oubliés (ils se réautorisent à la demande). */
-const MAX_FILE_PREVIEWS = 2000;
+/** Limite des vignettes de fichiers gardées autorisées : au-delà, les plus anciennes sont oubliées (elles se réautorisent à la demande). */
+const MAX_FILE_PREVIEWS = 20000;
 /**
- * Aperçu du fichier sous le curseur du sélecteur de fichiers : n'importe quelle image ou vidéo que Chromium lit (BMP compris),
- * même hors des dossiers de médias, et les extraits convertis du cache. Ce fichier-là seul devient lisible.
+ * Vignette d'une ligne de fichier (sélecteur de fichiers, Récents) : n'importe quelle image ou vidéo que Chromium lit (BMP compris),
+ * même hors des dossiers de médias, et les images tirées par ffmpeg dans le cache. Ce fichier-là seul devient lisible.
  */
 export function allowFilePreview(file: string): void {
   if (!PREVIEW_SERVED_EXTENSIONS.has(path.extname(file).slice(1).toLowerCase())) return;

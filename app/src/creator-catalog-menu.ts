@@ -67,6 +67,8 @@ const REFUSED: Record<CatalogRefusal, () => string> = {
   device: () => t('Publie depuis le PC où ton compte a été créé ou retrouvé'),
   full: () => t('Trop de créations en attente de contrôle : attends la réponse de l’équipe'),
   gone: () => t('Cette création n’existe plus'),
+  image: () => t('Image refusée ou disparue du service : retire-la de la galerie, puis ajoute-la de nouveau (JPEG ou PNG)'),
+  quota: () => t('Tu as atteint le nombre d’images que ton compte peut garder : retire des images de tes créations'),
   refused: () => t('Demande refusée par le service : recommence dans un moment'),
 };
 

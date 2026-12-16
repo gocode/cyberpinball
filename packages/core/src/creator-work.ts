@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { readWorkKind, type WorkKind } from './creator-kinds';
+import { readGallery, type WorkImage } from './creator-gallery';
 import { readWorkProps, type WorkProps } from './creator-props';
 import { isRomZip, romContent } from './romzip';
 import { readVpxScript } from './vpxinfo';
@@ -64,10 +65,12 @@ export interface WorkSheet {
   proprietes?: WorkProps;
   /** Pages publiques à propos de la création : vidéo, sujet de forum, page du créateur. */
   liens?: string[];
+  /** Les images de présentation hébergées par Cyber Pinball (la première est l'image principale). */
+  galerie?: WorkImage[];
   parties: WorkPart[];
 }
 
-export type WorkProblem = 'titre' | 'texte' | 'version' | 'table' | 'parties' | 'fichier' | 'adresse' | 'apercu' | 'lien' | 'taille';
+export type WorkProblem = 'titre' | 'texte' | 'version' | 'table' | 'parties' | 'fichier' | 'adresse' | 'apercu' | 'lien' | 'taille' | 'galerie';
 
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/;
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -173,6 +176,9 @@ export function readWorkSheet(raw: unknown, lenient = false): { sheet: WorkSheet
     if (liens.some((l) => !l)) return { problem: 'lien' };
     if (liens.length) sheet.liens = [...new Set(liens as string[])];
   }
+  const galerie = readGallery(d.galerie, lenient);
+  if (galerie === null) return { problem: 'galerie' };
+  if (galerie) sheet.galerie = galerie;
   return Buffer.byteLength(JSON.stringify(sheet), 'utf8') > WORK_JSON_MAX ? { problem: 'taille' } : { sheet };
 }
 

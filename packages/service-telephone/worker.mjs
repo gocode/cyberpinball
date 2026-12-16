@@ -60,7 +60,7 @@
 import { creatorCatalogue } from './catalogue.mjs';
 import { effacerChezCatalogue, renvoiCatalogue } from './catalogue-renvoi.mjs';
 import { COMMENT_COLUMNS, commentThread } from './commentaires.mjs';
-import { aggregateStats, checkBatch, checkLive, checkReleve, countryOf, dashboard, liveBoard, purgeStats, readArchiveAck, recordArchiveAck, recordBatch, recordLive, releveStatements, RESEAU_BODY_MAX, STATS_BODY_MAX, STATS_LIVE_BODY_MAX } from './statistiques.mjs';
+import { aggregateStats, checkBatch, checkLive, checkReleve, countryOf, dashboard, liveBoard, purgeStats, readArchiveAck, recordArchiveAck, recordBatch, recordLive, releveStatements, RESEAU_BODY_MAX, STATS_BODY_MAX, STATS_LIVE_BODY_MAX, STATS_LIVE_LIST_BODY_MAX } from './statistiques.mjs';
 
 import { createLigue } from './ligue.mjs';
 import { observateurReseau, OBSERVATEUR_ROUTE } from './observateur.mjs';
@@ -221,7 +221,10 @@ export const CAT_INDEX_BODY_MAX = 1_900_000;
 export const SHEET_BODY_MAX = 200_000;
 export const SHEET_TEXT_MAX = 40_000;
 export const SHEET_ITEMS_MAX = 1500;
-export const SHEET_GAMES_MAX = 2000;
+export const SHEET_GAMES_MAX = 4000;
+/** Les jours gardés pour le suivi du relevé automatique, et les seaux de 16 bits qui estiment les bornes distinctes. */
+const SHEET_DAYS_KEPT = 40;
+const SHEET_BUCKETS = 65_536;
 export const SHEET_STATES = ['demandee', 'redigee', 'relue', 'publiee'];
 const VPS_ID = /^[A-Za-z0-9_-]{4,20}$/;
 /** Soutiens nommés rendus au plus pour une proposition ; les autres se comptent. */
@@ -809,7 +812,49 @@ export function cleanSheetRequest(body) {
     items.push({ n: i.n, t: i.t, x: i.x, y: i.y });
   }
   const size = Array.isArray(body.size) && body.size.length === 2 && body.size.every((n) => Number.isSafeInteger(n) && n > 0 && n < 100_000) ? body.size : [0, 0];
-  return { vps: body.vps, name: body.name.trim(), version: body.version, text: body.text, items, width: size[0], height: size[1] };
+  return { vps: body.vps, name: body.name.trim(), version: body.version, text: body.text, items, width: size[0], height: size[1], auto: body.auto === true };
+}
+
+/** Le jour (UTC, AAAA-MM-JJ) d'un instant. */
+const sheetDay = (now) => new Date(now).toISOString().slice(0, 10);
+
+/**
+ * Le suivi du jour, sans rien qui dise qui : un compte, et pour le relevé automatique un seau de 16 bits tiré d'une
+ * empreinte de l'adresse salée du jour (qui change chaque jour et ne se garde pas). Jamais bloquant pour la demande.
+ */
+async function noteSheetDay(env, request, body, now, created) {
+  try {
+    const db = env.RETOURS;
+    const jour = sheetDay(now);
+    const first = await db
+      .prepare('INSERT INTO fiches_jours (jour, demandes, auto, nouvelles) VALUES (?1, 1, ?2, ?3) ON CONFLICT (jour) DO UPDATE SET demandes = demandes + 1, auto = auto + ?2, nouvelles = nouvelles + ?3 RETURNING demandes')
+      .bind(jour, body.auto ? 1 : 0, created ? 1 : 0)
+      .first('demandes');
+    if (body.auto) {
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${jour}|${request.headers.get('CF-Connecting-IP') ?? 'inconnue'}|fiches`));
+      const view = new DataView(digest);
+      await db.prepare('INSERT OR IGNORE INTO fiches_bornes (jour, seau) VALUES (?1, ?2)').bind(jour, view.getUint16(0)).run();
+    }
+    if (Number(first) === 1) {
+      const old = sheetDay(now - SHEET_DAYS_KEPT * 86_400_000);
+      await db.prepare('DELETE FROM fiches_jours WHERE jour < ?1').bind(old).run();
+      await db.prepare('DELETE FROM fiches_bornes WHERE jour < ?1').bind(old).run();
+    }
+  } catch {
+    /* le suivi ne doit jamais faire échouer une demande */
+  }
+}
+
+/** Les 30 derniers jours : demandes, envois automatiques, jeux nouveaux, bornes distinctes estimées (comptage linéaire). */
+async function sheetDays(db) {
+  const { results } = await db.prepare('SELECT j.jour, j.demandes, j.auto, j.nouvelles, (SELECT COUNT(*) FROM fiches_bornes b WHERE b.jour = j.jour) AS seaux FROM fiches_jours j ORDER BY j.jour DESC LIMIT 30').all();
+  return results.map((r) => ({
+    jour: r.jour,
+    demandes: r.demandes,
+    auto: r.auto,
+    nouvelles: r.nouvelles,
+    bornes: r.seaux >= SHEET_BUCKETS ? SHEET_BUCKETS : Math.round(-SHEET_BUCKETS * Math.log(1 - r.seaux / SHEET_BUCKETS)),
+  }));
 }
 
 /**
@@ -827,25 +872,30 @@ async function requestSheet(request, env, now) {
     body = undefined;
   }
   if (!body) return reply(400, { erreur: 'forme' });
+  // Le relevé automatique a sa propre limite par adresse : un joueur qui demande à la main n'en pâtit pas.
+  if (body.auto && (await limited(request, env, 'fiches-auto'))) return reply(429, { erreur: 'trop' });
   const db = env.RETOURS;
+  const mine = body.auto ? 0 : 1;
   const row = await db.prepare('SELECT state, text, items FROM fiches_demandes WHERE vps = ?1').bind(body.vps).first();
   if (!row) {
     if (Number(await db.prepare('SELECT COUNT(*) AS n FROM fiches_demandes').first('n')) >= SHEET_GAMES_MAX) return reply(429, { erreur: 'plein' });
     await db
-      .prepare("INSERT INTO fiches_demandes (vps, name, version, count, text, items, width, height, at, updated) VALUES (?1, ?2, ?3, 1, ?4, ?5, ?6, ?7, ?8, ?8) ON CONFLICT (vps) DO UPDATE SET count = count + 1, updated = excluded.updated")
-      .bind(body.vps, body.name, body.version, body.text, JSON.stringify(body.items), body.width, body.height, now)
+      .prepare("INSERT INTO fiches_demandes (vps, name, version, count, auto, text, items, width, height, at, updated) VALUES (?1, ?2, ?3, ?9, ?10, ?4, ?5, ?6, ?7, ?8, ?8) ON CONFLICT (vps) DO UPDATE SET count = count + ?9, auto = auto + ?10, updated = excluded.updated")
+      .bind(body.vps, body.name, body.version, body.text, JSON.stringify(body.items), body.width, body.height, now, mine, 1 - mine)
       .run();
+    await noteSheetDay(env, request, body, now, true);
     return reply(201, { state: 'demandee' });
   }
   const richer = row.state === 'demandee' && body.text.length > row.text.length;
   await (richer
-    ? db.prepare('UPDATE fiches_demandes SET count = count + 1, updated = ?2, name = ?3, version = ?4, text = ?5, items = ?6, width = ?7, height = ?8 WHERE vps = ?1').bind(body.vps, now, body.name, body.version, body.text, JSON.stringify(body.items), body.width, body.height)
-    : db.prepare('UPDATE fiches_demandes SET count = count + 1, updated = ?2 WHERE vps = ?1').bind(body.vps, now)
+    ? db.prepare('UPDATE fiches_demandes SET count = count + ?9, auto = auto + ?10, updated = ?2, name = ?3, version = ?4, text = ?5, items = ?6, width = ?7, height = ?8 WHERE vps = ?1').bind(body.vps, now, body.name, body.version, body.text, JSON.stringify(body.items), body.width, body.height, mine, 1 - mine)
+    : db.prepare('UPDATE fiches_demandes SET count = count + ?3, auto = auto + ?4, updated = ?2 WHERE vps = ?1').bind(body.vps, now, mine, 1 - mine)
   ).run();
+  await noteSheetDay(env, request, body, now, false);
   return reply(200, { state: row.state });
 }
 
-const sheetRow = (r) => ({ vps: r.vps, name: r.name, version: r.version, count: r.count, state: r.state, at: r.at, updated: r.updated, hasText: !!r.hasText });
+const sheetRow = (r) => ({ vps: r.vps, name: r.name, version: r.version, count: r.count, auto: r.auto ?? 0, state: r.state, at: r.at, updated: r.updated, hasText: !!r.hasText });
 
 /**
  * Administration des demandes : GET /api/admin/fiches (les plus demandées en tête), GET …/<vps> (avec
@@ -855,8 +905,8 @@ async function adminSheets(env, method, vps, raw, date, now) {
   const db = env.RETOURS;
   if (!vps) {
     if (method !== 'GET') return reply(405, { erreur: 'méthode' });
-    const { results } = await db.prepare("SELECT vps, name, version, count, state, at, updated, text <> '' AS hasText FROM fiches_demandes ORDER BY count DESC, updated DESC").all();
-    return reply(200, { fiches: results.map(sheetRow) });
+    const { results } = await db.prepare("SELECT vps, name, version, count, auto, state, at, updated, text <> '' AS hasText FROM fiches_demandes ORDER BY count DESC, auto DESC, updated DESC").all();
+    return reply(200, { fiches: results.map(sheetRow), jours: await sheetDays(db) });
   }
   const row = await db.prepare("SELECT *, text <> '' AS hasText FROM fiches_demandes WHERE vps = ?1").bind(vps).first();
   if (!row) return reply(404, { erreur: 'inconnue' });
@@ -1292,7 +1342,7 @@ const thread = commentThread({
 });
 
 /** Le Catalogue des créateurs (catalogue.mjs) : invitations, comptes, index d'avant-première. */
-const catalogue = creatorCatalogue({ cleanText, cleanWho, reply, limited, boundedText, sha256hex, signedRequest, seen, markSeen, writeOnce, fromB64, fromB64u, toB64u, fromHex, ed25519, newId, adminKey, HEX64, LANGS });
+const catalogue = creatorCatalogue({ cleanText, cleanWho, reply, limited, boundedText, verifySigned, sha256hex, signedRequest, seen, markSeen, writeOnce, fromB64, fromB64u, toB64u, fromHex, ed25519, newId, adminKey, HEX64, LANGS });
 
 /** Des noms que ce Worker ne connaît pas encore ont été ignorés (version plus récente de l'application) : visible dans le journal du Worker, sans écriture en base. */
 function logIgnored(kind, ignored) {
@@ -1329,15 +1379,17 @@ async function receiveLive(request, env, now) {
     const { success } = await env.LIMITE.limit({ key: `presence:${request.headers.get('CF-Connecting-IP') ?? 'inconnue'}` });
     if (!success) return reply(429, { erreur: 'trop' });
   }
-  if (Number(request.headers.get('Content-Length') ?? 0) > STATS_LIVE_BODY_MAX) return reply(413, { erreur: 'taille' });
+  // Seul un battement qui porte la liste des tables installées (ev.it) a droit à la grande taille.
+  if (Number(request.headers.get('Content-Length') ?? 0) > STATS_LIVE_LIST_BODY_MAX) return reply(413, { erreur: 'taille' });
   const text = await request.text();
-  if (text.length > STATS_LIVE_BODY_MAX) return reply(413, { erreur: 'taille' });
+  if (text.length > STATS_LIVE_LIST_BODY_MAX) return reply(413, { erreur: 'taille' });
   let raw;
   try {
     raw = JSON.parse(text);
   } catch {
-    return reply(400, { erreur: 'forme' });
+    return reply(text.length > STATS_LIVE_BODY_MAX ? 413 : 400, { erreur: text.length > STATS_LIVE_BODY_MAX ? 'taille' : 'forme' });
   }
+  if (text.length > STATS_LIVE_BODY_MAX && raw?.ev?.it === undefined) return reply(413, { erreur: 'taille' });
   const checked = checkLive(raw);
   if (!checked.ok) return reply(400, { erreur: 'forme', raison: checked.why });
   logIgnored('battement', checked.ignored);
@@ -1500,6 +1552,8 @@ export default {
     await inBackground(ctx, fillTranslations(env, now, { calls: TRANSLATE_CALLS_CRON }));
     // La ligue : la semaine tirée, les semaines finies closes et signées.
     await inBackground(ctx, ligue.tick(env, now).catch((e) => console.error('ligue', e)));
+    // Le Catalogue : les images de présentation mortes (création refusée, retirée, jamais rattachée) et les objets sans ligne.
+    await inBackground(ctx, catalogue.tidy(env, now).catch((e) => console.error('catalogue-images', e)));
     // Statistiques d'usage : le détail des heures et des jours finis est agrégé par jour, PUIS les lignes périmées s'effacent.
     if (env.RETOURS) {
       await inBackground(

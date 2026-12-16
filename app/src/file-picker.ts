@@ -44,7 +44,7 @@ import {
   type PickerPlace,
   type PickerSort,
 } from '@cyberpinball/core';
-import type { FilePreviews } from './file-preview';
+import type { FileThumb, FileThumbs } from './file-thumbs';
 import type { Action, Built, Row, Section, Tone } from './library';
 
 export interface PickRequest {
@@ -78,8 +78,8 @@ export interface FilePickerContext {
   desktop?(): string;
   /** Documents (essais : un dossier du bac à sable). */
   documents?(): string;
-  /** Aperçu du fichier sous le curseur (image, GIF, vidéo), lu et converti hors de la construction de l'écran. */
-  previews: FilePreviews;
+  /** Vignettes des lignes (image, première image d'une vidéo, icône du type), tirées hors de la construction de l'écran. */
+  thumbs: FileThumbs;
   broadcast(): void;
 }
 
@@ -215,6 +215,7 @@ export function createFilePicker(ctx: FilePickerContext) {
    */
   function load(s: PickerState): void {
     if (state !== s || s.place.kind === 'cp-downloads' || !s.dir) return;
+    ctx.thumbs.cancel(); // un autre dossier, un autre tri : les vignettes en attente de l'ancien ne servent plus
     const dir = s.dir;
     const opts = { filter: s.request.filter, showAll: s.showAll, sort: s.sort, foldersOnly: s.request.mode === 'folder' };
     const key = listingKey(dir, opts);
@@ -236,11 +237,11 @@ export function createFilePicker(ctx: FilePickerContext) {
     );
   }
 
-  /** Le sélecteur se ferme : plus de lecture, plus d'aperçu. */
+  /** Le sélecteur se ferme : plus de lecture, plus de vignette en attente. */
   function close(s: PickerState): void {
     s.reading = undefined;
     state = undefined;
-    ctx.previews.stop();
+    ctx.thumbs.cancel();
   }
 
   function finish(s: PickerState, paths: string[]): void {
@@ -270,8 +271,6 @@ export function createFilePicker(ctx: FilePickerContext) {
     const r = s.request;
     const multiple = r.mode === 'files' || r.mode === 'files-or-folder';
     const actions: Action[] = [];
-    /** Fichier de chaque action qui en désigne un : l'aperçu suit le curseur. */
-    const previewFiles = new Map<number, string>();
     const sections: Section[] = [];
     if (s.flash) sections.push({ kind: 'flash', rows: [{ text: s.flash.text, tone: s.flash.tone }] });
 
@@ -292,7 +291,7 @@ export function createFilePicker(ctx: FilePickerContext) {
       title = t('Récents');
       const { shown, hidden: h } = cpEntries(s);
       hidden = h;
-      for (const e of shown) rows.push(fileRow(s, e.file, { name: e.label ?? e.name, kind: DOWNLOAD_KIND_LABELS[e.kind], detail: downloadLine(e), matches: matchesFilter(e.name, r.filter), note: useNote(e), origin: e.origin === 'windows' ? 'Windows' : undefined }, actions, multiple, previewFiles));
+      for (const e of shown) rows.push(fileRow(s, e.file, { name: e.label ?? e.name, kind: DOWNLOAD_KIND_LABELS[e.kind], detail: downloadLine(e), matches: matchesFilter(e.name, r.filter), note: useNote(e), origin: e.origin === 'windows' ? 'Windows' : undefined, thumb: ctx.thumbs.row(e.file, e.kind, e.size, e.mtimeMs) }, actions, multiple));
     } else {
       const dir = s.dir!;
       title = path.basename(dir) || dir;
@@ -305,8 +304,8 @@ export function createFilePicker(ctx: FilePickerContext) {
         if (e.dir) {
           const action = actions.length;
           actions.push({ label: e.name, run: () => openDir(s, e.path) });
-          rows.push({ text: e.name, detail: t('Dossier · {date}', { date: day(e.mtimeMs) }), icon: 'folder', action, pick: true });
-        } else rows.push(fileRow(s, e.path, { name: e.name, kind: DOWNLOAD_KIND_LABELS[e.kind], detail: `${formatSize(e.size)} · ${day(e.mtimeMs)}`, matches: e.matches }, actions, multiple, previewFiles));
+          rows.push({ text: e.name, detail: t('Dossier · {date}', { date: day(e.mtimeMs) }), thumb: 'folder', action, pick: true });
+        } else rows.push(fileRow(s, e.path, { name: e.name, kind: DOWNLOAD_KIND_LABELS[e.kind], detail: `${formatSize(e.size)} · ${day(e.mtimeMs)}`, matches: e.matches, thumb: ctx.thumbs.row(e.path, e.kind, e.size, e.mtimeMs) }, actions, multiple));
       }
     }
     if (loading) rows.push({ text: t('Lecture du dossier…'), detail: t('Une clé USB ou un disque réseau peut mettre quelques secondes.'), tone: 'quiet' });
@@ -342,10 +341,6 @@ export function createFilePicker(ctx: FilePickerContext) {
     gestures.push({ label: t('Annuler'), icon: 'close', run: () => (close(s), r.cancel()) });
     actions.push(...gestures);
 
-    // Le fichier sous le curseur : son aperçu se prépare plus tard (rien n'est lu ici) et l'écran se redessine quand il est prêt.
-    const under = previewFiles.get(ctx.cursor());
-    ctx.previews.want(under);
-
     const where = s.place.kind === 'cp-downloads' ? t('Récents : tout ce que tu as téléchargé') : shortPath(s.dir!, 70);
     const chosen = multiple && s.selected.length ? tn(s.selected.length, '{n} fichier choisi', '{n} fichiers choisis') : undefined;
     return {
@@ -364,7 +359,6 @@ export function createFilePicker(ctx: FilePickerContext) {
       actions,
       back: () => back(s),
       variant: 'picker',
-      preview: ctx.previews.view(under),
       hint: up || s.place.kind === 'drive' ? t('Flippers : choisir · Valider : ouvrir, cocher ou prendre · Retour : dossier parent') : t('Flippers : choisir · Valider : ouvrir, cocher ou prendre · Retour : annuler'),
       // Glisser un fichier sur la fenêtre : il est pris comme s'il avait été choisi.
       drop: (paths) => {
@@ -375,9 +369,8 @@ export function createFilePicker(ctx: FilePickerContext) {
   }
 
   /** Ligne d'un fichier : coché (plusieurs), pris (un seul), ou qui ne convient pas. */
-  function fileRow(s: PickerState, file: string, f: { name: string; kind: string; detail: string; matches: boolean; note?: Row['note']; origin?: string }, actions: Action[], multiple: boolean, previewFiles: Map<number, string>): Row {
+  function fileRow(s: PickerState, file: string, f: { name: string; kind: string; detail: string; matches: boolean; note?: Row['note']; origin?: string; thumb: FileThumb }, actions: Action[], multiple: boolean): Row {
     const action = actions.length;
-    previewFiles.set(action, file);
     const chosen = s.selected.some((p) => p.toLowerCase() === file.toLowerCase());
     actions.push({
       label: f.name,
@@ -396,7 +389,7 @@ export function createFilePicker(ctx: FilePickerContext) {
     if (f.origin) badges.push(f.origin);
     if (chosen) badges.push(t('✓ Choisi'));
     if (!f.matches) badges.push(t('Ne convient pas'));
-    return { text: f.name, detail: f.detail, badges, tone: f.matches ? undefined : 'quiet', action, pick: true, current: chosen, note: f.note };
+    return { text: f.name, detail: f.detail, badges, tone: f.matches ? undefined : 'quiet', action, pick: true, current: chosen, note: f.note, thumb: f.thumb.thumb, thumbIcon: f.thumb.thumbIcon };
   }
 
   return {

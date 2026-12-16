@@ -13,6 +13,24 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.136 · 2026-12-16
+
+- Rule sheets: your cab now surveys, by itself, at rest and silently, the tables that have no sheet yet (the rules text stored in the table, element names, bounded excerpts of its script) and sends them so the sheet can be written. Never during a game, never any path, name or image. On by default, can be turned off in the statistics.
+- Admin console, Rules tab: a "Suivi" block (tables by state and by source of material, survey submissions per day, sheets written and published per day and per language, cost, 30-day curve).
+- Sheet workshop: script excerpts are used as material (rewritten in our own words, nothing invented), so some tables leave "Impossible for now".
+- Request service: anonymous counters for automatic submissions (to deploy with its migration, migration first).
+- Creators' Catalog (early access): the "The community" page of the credits lists the creators who have at least one creation published in the Catalog, with their support link when they turned it on: Confirm on their row shows its QR code, and the donation goes straight to the creator. On a cabinet that isn't invited, nothing changes.
+- Creators' Catalog: a test now guards the wording of the Catalog texts in French and English. They say "take part", "relay", "published by", never "share" (sharing stays the one between your friends).
+- Creator Catalog: each creation can have a gallery of up to ten images, hosted by Cyber Pinball (never on your side, never with your files). Optional but strongly recommended: the Catalog says so clearly when you submit, without ever blocking you.
+- When submitting, the "Gallery" section lets you pick one or more JPEG or PNG images, put them in order, choose the main image or remove one. Each image is reduced on your PC before it is sent (1600 px at most, plus a thumbnail, orientation applied, EXIF and GPS position removed, weight capped).
+- In the preview, the main thumbnail illustrates the creation in the list, and the page can be browsed with the flippers, image by image. The previews already linked to files are still shown after the gallery.
+- A creation gathers one or more files (twelve at most): "Add a file…" is now a visible action when submitting, with that explanation.
+- On the service side, each image is read again before it is kept (real type, dimensions, weight, no metadata) and limited per account. Until the creation is validated, only its creator and the team's console see it; refused or withdrawn, its images are erased, and an hourly cleanup removes orphaned images.
+- Internal improvements.
+- Creators' Catalog: when you take a file from its author's page, Cyber Pinball recognizes it by itself as soon as it lands in your Downloads folder (size, then fingerprint) and resumes the installation without you having to pick it. The folder is only watched while an installation is waiting, never during a game; "Choose the downloaded file" is still there as a fallback.
+- Creators' Catalog: a creation's page recognizes what you already have installed, identical to the published file (table, backglass, POV, media) and shows "Already installed" (or "Different version installed" when the name matches but not the file). An installation does not download an identical file again, and large files are only re-read if they changed.
+- File picker and the Recent list: a small thumbnail next to the name of each file, like the Details view of Windows Explorer. The small picture of an image or an animated GIF, the first frame of a video, otherwise the icon of the file type (table, video, archive…). Videos that Windows cannot play as they are (f4v, flv, avi, mkv…) get their thumbnail in the background, by ffmpeg when it is installed, kept in Cyber Pinball's cache and never written next to your files. An unknown format, a file that is too big, empty or gone keeps its icon, never an empty frame.
+
 ### 0.2.7-essai.133 · 2026-12-16
 
 - The ball no longer has a cut-off reflection: Cyber Pinball turns off VPX's ball motion blur ("Disable Motion Blur"), on every cabinet and in every quality mode, as long as you haven't chosen yourself.

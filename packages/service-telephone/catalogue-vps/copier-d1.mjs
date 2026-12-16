@@ -32,12 +32,32 @@ const trier = (lignes, colonnes) => [...lignes].sort((a, b) => colonnes.map((c) 
 
 /** Les lignes d'une table de la D1, par wrangler (SELECT seulement). */
 export function lireD1(table, { base = 'cyberpinball-retours', wrangler = 'npx', dossierWorker } = {}) {
-  const r = spawnSync(wrangler, ['wrangler', 'd1', 'execute', base, '--remote', '--json', '--command', `SELECT * FROM ${table}`], { cwd: dossierWorker, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, shell: process.platform === 'win32' });
+  let r;
+  // wrangler échoue de temps en temps sans rien dire (réseau) : trois essais, la lecture est sans effet.
+  for (let essai = 1; essai <= 3; essai++) {
+    r = spawnSync(wrangler, ['--yes', 'wrangler@4', 'd1', 'execute', base, '--remote', '--json', '--command', process.platform === 'win32' ? `"SELECT * FROM ${table}"` : `SELECT * FROM ${table}`], { cwd: dossierWorker, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, shell: process.platform === 'win32', timeout: 240_000 });
+    if (r.status === 0) break;
+  }
   if (r.status !== 0) throw new Error(`wrangler a échoué sur ${table} : ${(r.stderr || '').slice(0, 300)}`);
   const sortie = JSON.parse(r.stdout);
   const resultat = sortie.find((e) => Array.isArray(e.results));
   if (!resultat) throw new Error(`réponse de la D1 inattendue pour ${table}`);
   return resultat.results;
+}
+
+/** Toutes les tables en un seul appel de wrangler (un SELECT par table) : l'extraction dure une minute, pas dix, donc le gel aussi. */
+export function lireToutD1({ base = 'cyberpinball-retours', dossierWorker } = {}) {
+  const noms = tables();
+  const commande = noms.map((t) => `SELECT * FROM ${t}`).join('; ');
+  let r;
+  for (let essai = 1; essai <= 3; essai++) {
+    r = spawnSync('npx', ['--yes', 'wrangler@4', 'd1', 'execute', base, '--remote', '--json', '--command', process.platform === 'win32' ? `"${commande}"` : commande], { cwd: dossierWorker, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, shell: process.platform === 'win32', timeout: 240_000 });
+    if (r.status === 0) break;
+  }
+  if (r.status !== 0) throw new Error('wrangler a échoué : ' + (r.stderr || '').slice(0, 300));
+  const sortie = JSON.parse(r.stdout).filter((e) => Array.isArray(e.results));
+  if (sortie.length !== noms.length) throw new Error(`réponse de la D1 inattendue : ${sortie.length} résultats pour ${noms.length} tables`);
+  return Object.fromEntries(noms.map((t, i) => [t, sortie[i].results]));
 }
 
 export function extraire(dossier, lire = lireD1) {
@@ -129,7 +149,7 @@ export function inverse(fichierBase) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [geste, a, b] = process.argv.slice(2);
   try {
-    if (geste === 'extraire' && a) console.log(extraire(path.resolve(a), (t) => lireD1(t, { dossierWorker: fileURLToPath(new URL('..', import.meta.url)) })));
+    if (geste === 'extraire' && a) { const tout = lireToutD1({ dossierWorker: fileURLToPath(new URL('..', import.meta.url)) }); console.log(extraire(path.resolve(a), (t) => tout[t])); }
     else if (geste === 'importer' && a && b) console.log(importer(path.resolve(a), path.resolve(b)));
     else if (geste === 'controler' && a && b) {
       const r = controler(path.resolve(a), path.resolve(b));

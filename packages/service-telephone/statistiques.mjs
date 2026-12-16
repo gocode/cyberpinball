@@ -64,6 +64,8 @@ const VERSION = /^\d{1,3}\.\d{1,3}\.\d{1,3}(-[a-z]{1,12}\.\d{1,4})?$/;
  */
 export const STATS_FIRST_LOT_VERSION = '0.2.7-essai.35';
 export const STATS_FIRST_LIVE_VERSION = '0.2.7-essai.39';
+/** La liste des tables installées (ev.it) existe depuis la 0.2.7-essai.135. */
+export const STATS_FIRST_INSTALLED_VERSION = '0.2.7-essai.135';
 /** Une version à comparer : [majeure, mineure, correctif, essai] ; une finale passe après toutes ses préversions. */
 const versionKey = (v) => {
   const m = /^(\d+)\.(\d+)\.(\d+)(?:-[a-z]+\.(\d+))?$/.exec(v);
@@ -299,6 +301,7 @@ export function archivedCutoff(normal, acked, cap) {
  * Efface ce qui a plus de 13 mois (lots et compteurs par jour), l'historique par jour au-delà de 25 mois, et le DÉTAIL (battements à la
  * minute : 1 jour ; détail horaire, pics et relevés du réseau : 90 jours) seulement une fois ARCHIVÉ par le VPS (accusé), avec le
  * plafond de 7 jours de plus quoi qu'il arrive : un VPS en panne laisse au plus un retard d'archive, jamais une base qui grossit.
+ * Les listes de tables installées reçues (stats_parc_envois) ne passent jamais 2 jours, agrégées ou non.
  */
 export async function purgeStats(db, now) {
   const { jusqua } = await readArchiveAck(db);
@@ -314,7 +317,8 @@ export async function purgeStats(db, now) {
   for (const table of ['stats_direct_tables', 'stats_direct_noms', 'stats_pic_heure']) await db.prepare(`DELETE FROM ${table} WHERE h < ?1`).bind(detailHour).run();
   await db.prepare('DELETE FROM reseau_releves WHERE m < ?1').bind(detailMin).run();
   const oldest = dayOf(now - STATS_HISTORY_DAYS * DAY_MS);
-  for (const table of ['stats_tables_jour', 'stats_noms_jour', 'stats_pic_jour']) await db.prepare(`DELETE FROM ${table} WHERE d < ?1`).bind(oldest).run();
+  for (const table of ['stats_tables_jour', 'stats_noms_jour', 'stats_pic_jour', 'stats_parc_bornes', 'stats_parc_jeux', 'stats_parc_versions']) await db.prepare(`DELETE FROM ${table} WHERE d < ?1`).bind(oldest).run();
+  await db.prepare('DELETE FROM stats_parc_envois WHERE d < ?1').bind(plusDays(dayOf(now), -STATS_INSTALLED_RAW_DAYS)).run();
 }
 
 // ─── Tableau de bord ────────────────────────────────────────────────────────────────────────────
@@ -593,6 +597,37 @@ export async function dashboard(db, url, now) {
 // ligne = battements des 3 dernières minutes. Tout cela est purgé en quelques jours (purgeStats).
 
 export const STATS_LIVE_BODY_MAX = 4096;
+
+// Tables installées (16/12/2026, packages/core/src/statistiques-tables.ts) : un envoi du direct peut porter la liste des tables
+// de la borne reliées à VPS (ev.it : { k, l }, option « tables »), une fois par jour UTC et de nouveau si elle change. k est
+// une clé tirée au hasard CHAQUE jour par la borne, qui ne dérive de rien : elle ne sert qu'à ce qu'un renvoi le même jour
+// remplace la liste au lieu de compter une borne de plus. Une ligne brute par clé et par jour (stats_parc_envois), agrégée
+// par table quand le jour est fini (aggregateParc) puis EFFACÉE : le service ne garde aucune liste de borne, seulement
+// combien de bornes avaient chaque jeu, chaque version, et combien de bornes ont envoyé leur liste.
+/** Un envoi qui porte la liste peut aller jusque-là (5 000 entrées) ; sans liste, STATS_LIVE_BODY_MAX. */
+export const STATS_LIVE_LIST_BODY_MAX = 393_216;
+export const STATS_INSTALLED_MAX = 5000;
+const VPS_ID = /^(?=.*[A-Za-z])[A-Za-z0-9_-]{6,14}$/;
+const INSTALLED_VERSION = /^\d{1,5}(\.\d{1,5}){0,3}[a-z]?$/;
+const INSTALLED_KEY = /^[0-9a-f]{16}$/;
+/** Les listes brutes d'un jour fini non agrégé sont effacées quand même au bout de ce nombre de jours : jamais de liste qui traîne. */
+export const STATS_INSTALLED_RAW_DAYS = 2;
+
+/** Vérifie la liste des tables installées : clé du jour, entrées [jeu VPS, fichier VPS ou '', version ou ''], sans doublon. */
+export function checkInstalled(it) {
+  if (!isObj(it) || !only(it, ['k', 'l']) || typeof it.k !== 'string' || !INSTALLED_KEY.test(it.k)) return false;
+  if (!Array.isArray(it.l) || it.l.length > STATS_INSTALLED_MAX) return false;
+  const seen = new Set();
+  for (const e of it.l) {
+    if (!Array.isArray(e) || e.length !== 3 || !e.every((x) => typeof x === 'string')) return false;
+    const [game, file, version] = e;
+    if (!VPS_ID.test(game) || (file !== '' && !VPS_ID.test(file)) || (version !== '' && !INSTALLED_VERSION.test(version))) return false;
+    const key = e.join('\n');
+    if (seen.has(key)) return false;
+    seen.add(key);
+  }
+  return true;
+}
 /** Cadence des battements des bornes (3 min : USAGE_LIVE_EVERY_MS) = fenêtre du « en ligne » : une borne y compte une fois. */
 export const STATS_LIVE_WINDOW_MIN = 3;
 /**
@@ -616,7 +651,8 @@ export function checkLive(raw) {
   const bad = (why) => ({ ok: false, why });
   if (!isObj(raw) || !only(raw, ['v', 'ev']) || raw.v !== STATS_FORMAT || !isObj(raw.ev)) return bad('forme');
   const ev = raw.ev;
-  if (!only(ev, ['v', 'p', 'j', 'n', 's', 'g', 'pl', 'tb', 'sc', 'mn', 'fn'])) return bad('forme');
+  if (!only(ev, ['v', 'p', 'j', 'n', 's', 'g', 'pl', 'tb', 'sc', 'mn', 'fn', 'it'])) return bad('forme');
+  if (ev.it !== undefined && (!checkInstalled(ev.it) || (ev.v !== undefined && typeof ev.v === 'string' && VERSION.test(ev.v) && versionBefore(ev.v, STATS_FIRST_INSTALLED_VERSION)))) return bad('installees');
   if (ev.p !== undefined && ev.p !== STATS_LIVE_SLOW_MIN) return bad('cadence');
   if (ev.v !== undefined && (typeof ev.v !== 'string' || !VERSION.test(ev.v) || versionBefore(ev.v, STATS_FIRST_LIVE_VERSION))) return bad('version');
   if ((ev.j !== undefined && ev.j !== 1) || (ev.n !== undefined && ev.n !== 1)) return bad('drapeau');
@@ -664,6 +700,8 @@ export async function recordLive(db, live, country, now) {
     for (const [nom, n] of Object.entries(map ?? {})) statements.push(db.prepare('INSERT INTO stats_direct_noms (h, kind, nom, n) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (h, kind, nom) DO UPDATE SET n = n + ?4').bind(h, kind, nom, n));
   }
   for (const nom of ev.fn ?? []) statements.push(db.prepare("INSERT INTO stats_direct_noms (h, kind, nom, n) VALUES (?1, 'fn', ?2, 1) ON CONFLICT (h, kind, nom) DO UPDATE SET n = n + 1").bind(h, nom));
+  // La liste du jour de cette borne : un renvoi (même clé, même jour) la remplace, il ne compte jamais une borne de plus.
+  if (ev.it) statements.push(db.prepare('INSERT INTO stats_parc_envois (d, k, l) VALUES (?1, ?2, ?3) ON CONFLICT (d, k) DO UPDATE SET l = ?3').bind(day, ev.it.k, JSON.stringify(ev.it.l)));
   await db.batch(statements);
 }
 
@@ -971,11 +1009,34 @@ export async function aggregateDays(db, now, maxDays = 40) {
   return todo.length;
 }
 
+/**
+ * Tables installées : chaque jour UTC fini qui a des listes est agrégé (bornes qui ont envoyé leur liste ; bornes par jeu VPS ;
+ * bornes par jeu, fichier VPS et version), puis ses listes brutes sont effacées, dans la même transaction. Une borne compte une
+ * fois par jour (une ligne par clé). Rend le nombre de jours agrégés.
+ */
+export async function aggregateParc(db, now) {
+  const today = dayOf(now);
+  const days = (await db.prepare('SELECT DISTINCT d FROM stats_parc_envois WHERE d < ?1 ORDER BY d').bind(today).all()).results.map((r) => r.d);
+  const entries = "FROM stats_parc_envois p, json_each(p.l) e WHERE p.d = ?1";
+  for (const d of days) {
+    await db.batch([
+      db.prepare('INSERT OR REPLACE INTO stats_parc_bornes (d, n) SELECT ?1, COUNT(*) FROM stats_parc_envois WHERE d = ?1').bind(d),
+      db.prepare(`INSERT OR REPLACE INTO stats_parc_jeux (d, jeu, n) SELECT ?1, json_extract(e.value, '$[0]') AS jeu, COUNT(DISTINCT p.k) ${entries} GROUP BY jeu`).bind(d),
+      db
+        .prepare(`INSERT OR REPLACE INTO stats_parc_versions (d, jeu, fichier, ver, n) SELECT ?1, json_extract(e.value, '$[0]') AS jeu, json_extract(e.value, '$[1]') AS fichier, json_extract(e.value, '$[2]') AS ver, COUNT(DISTINCT p.k) ${entries} GROUP BY jeu, fichier, ver`)
+        .bind(d),
+      db.prepare('DELETE FROM stats_parc_envois WHERE d = ?1').bind(d),
+    ]);
+  }
+  return days.length;
+}
+
 /** Les heures puis les jours : le cron les appelle chaque heure avant purgeStats, le tableau de bord avant de lire. */
 export async function aggregateStats(db, now) {
   const hours = await aggregateHours(db, now);
   const days = await aggregateDays(db, now);
-  return { hours, days };
+  const parc = await aggregateParc(db, now);
+  return { hours, days, parc };
 }
 
 const round1 = (x) => Math.round(10 * x) / 10;

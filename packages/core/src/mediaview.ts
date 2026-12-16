@@ -66,7 +66,20 @@ export function mediaUrl(file: string): string {
   } catch {
     // Fichier disparu entre la recherche et l'adresse : le rendu signalera l'erreur de lecture.
   }
-  return `${MEDIA_SCHEME}://fichier/${encodeURIComponent(full)}${version}`;
+  return mediaAddress(full, version);
+}
+
+/** Assemblage de l'adresse (le seul endroit où elle s'écrit). */
+function mediaAddress(full: string, version: string): string {
+  return `${MEDIA_SCHEME}://fichier/${encodeURIComponent(full)}${version}`; // i18n-ignore : adresse technique du protocole
+}
+
+/**
+ * Même adresse que mediaUrl quand la taille et la date sont déjà connues (lecture d'un dossier) : aucune lecture du disque,
+ * ce qui permet de la donner à chaque ligne d'une liste en construisant l'écran, même sur une clé USB lente.
+ */
+export function mediaUrlKnown(file: string, size: number, mtimeMs: number): string {
+  return mediaAddress(path.resolve(file), `?v=${Math.round(mtimeMs).toString(36)}-${size.toString(36)}`);
 }
 
 /** Chemin désigné par une adresse de mediaUrl, ou undefined si elle n'en est pas une. */

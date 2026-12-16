@@ -19,7 +19,8 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { REPO_ROOT } from './i18n-scan';
 import { memoryD1, SERVICE_DIR } from './fausse-d1';
-import { buildSheetRequest, findPublishedSheet, findSheetFor, parseSheet, scrubRuleText, sheetBlocks, sheetAskKey, sheetCacheDir, sheetLanguages, sheetPath, sheetRevision, type SheetRequest } from '../rulesheets';
+import { extractRuleScript, SCRIPT_EXTRACT_MAX } from '../sheet-script';
+import { buildSheetRequest, findPublishedSheet, findSheetFor, parseSheet, scrubRuleText, sheetBlocks, sheetAskKey, sheetCacheDir, sheetLanguages, sheetPath, sheetRevision, sheetFingerprint, SHEET_SCRIPT_MARK, SHEET_TEXT_MAX, type SheetRequest } from '../rulesheets';
 import { setLanguage } from '../i18n';
 import { DEFAULT_BUTTONS, interfaceKeys, zoneSwitchKeys } from '../buttons';
 import type { VpxPlayfield } from '../vpxinfo';
@@ -300,4 +301,188 @@ test('guide livré que la table ne peut pas placer : le livret le montre en text
     console.log = log;
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// ─── Relevé automatique des tables (16/12/2026) ───────────────────────────────────────────────────
+
+/** Le script d'une table sans ROM, avec ce qu'il ne doit jamais laisser partir : auteur, courriel, adresse, chemin, pseudo. */
+const SCRIPT = [
+  "' Table inventée v1.2 by Jean Dupont - thanks to MonPseudo for the shadows",
+  `' contact: jean.dupont@example.com https://example.com/forum ${['C:', 'Users', 'jean', 'Desktop', 'table.vpx'].join('\\')}`,
+  "' Jackpot is lit after three ramp shots; extra ball awarded at 500000 points",
+  'Const kJackpotValue = 250000',
+  'Const kMultiballBalls = 3',
+  'Sub RampLeft_Hit()',
+  '  AddScore 5000',
+  '  PlaySound "ramp"',
+  '  If bLocked = 2 Then StartMultiball',
+  '  rampCount = rampCount + 1',
+  'End Sub',
+  'Sub StartMultiball()',
+  '  bMultiballRunning = True',
+  '  AddScore kJackpotValue',
+  'End Sub',
+  'Sub Bumper1_Hit()',
+  '  AddScore 100',
+  'End Sub',
+].join('\r\n');
+
+test('relevé : les extraits du script disent les règles, jamais l’auteur, un courriel, une adresse ou un chemin', () => {
+  const out = extractRuleScript(SCRIPT);
+  assert.ok(out.length > 0 && out.length <= SCRIPT_EXTRACT_MAX);
+  assert.match(out, /Jackpot is lit after three ramp shots/);
+  assert.match(out, /kJackpotValue/);
+  assert.match(out, /RampLeft_Hit/);
+  for (const forbidden of [/Dupont/i, /MonPseudo/, /example\.com/, /C:\\/, /Users/, /https?:/, /@/, /thanks/i, /PlaySound/i]) assert.doesNotMatch(out, forbidden, String(forbidden));
+  assert.equal(extractRuleScript(undefined), '');
+  assert.equal(extractRuleScript("Sub Table1_Init()\r\nSet x = CreateObject(\"VPinMAME.Controller\")\r\nEnd Sub\r\nLoadVPM \"01.20\", \"gts3.vbs\", 3.10"), '', 'une table à ROM : rien dans son script');
+  assert.equal(extractRuleScript('Sub A()\r\nEnd Sub'), '', 'trop peu pour dire une règle');
+  assert.ok(extractRuleScript(SCRIPT.repeat(60)).length <= SCRIPT_EXTRACT_MAX, 'borné en taille');
+});
+
+test('relevé : la demande automatique porte les extraits sous leur marque, dans la limite du service ; la manuelle ne change pas', () => {
+  const auto = buildSheetRequest({ vps: 'abc123XY', name: 'Table inventée', text: 'Règles de l’auteur '.repeat(20), script: extractRuleScript(SCRIPT), auto: true, playfield: FIELD })!;
+  assert.equal(auto.auto, true);
+  assert.ok(auto.text.includes(SHEET_SCRIPT_MARK));
+  assert.ok(auto.text.length <= SHEET_TEXT_MAX);
+  assert.ok(!/Dupont|example\.com|C:\\/.test(auto.text));
+  const huge = buildSheetRequest({ vps: 'abc123XY', name: 'T', text: 'x'.repeat(80_000), script: 'y'.repeat(80_000), auto: true })!;
+  assert.ok(huge.text.length <= SHEET_TEXT_MAX, 'même démesurés, texte et extraits tiennent dans le service');
+  const manual = buildSheetRequest({ vps: 'abc123XY', name: 'Table inventée', text: 'règles', playfield: FIELD })!;
+  assert.ok(!('auto' in manual), 'une demande manuelle n’a pas la clé auto');
+  assert.equal(sheetFingerprint(auto), sheetFingerprint({ ...auto }));
+  assert.notEqual(sheetFingerprint(auto), sheetFingerprint({ ...auto, text: `${auto.text} de plus` }));
+});
+
+type Survey = { step(): Promise<number>; enabled(): boolean; setEnabled(on: boolean): void; sentCount(): number };
+const { createSheetSurvey } = require(path.join(REPO_ROOT, 'app', 'dist', 'rules-releve.js')) as {
+  createSheetSurvey(opts: Record<string, unknown>): Survey;
+};
+
+/** Un relevé d'essai : des tables sur disque, un service qui note ce qui lui arrive, aucune minuterie. */
+function surveyBench(extra: { published?: string[]; asked?: string[]; rules?: (file: string) => string | undefined; perSession?: number; idle?: () => boolean; result?: string } = {}) {
+  const dir = tmp();
+  const sent: SheetRequest[] = [];
+  const quiet: boolean[] = [];
+  const tables = ['Une.vpx', 'Deux.vpx', 'Trois.vpx'].map((name) => {
+    const file = path.join(dir, name);
+    fs.writeFileSync(file, name);
+    return { file, name: name.replace('.vpx', ''), emulator: 'vpx', version: '1.0' };
+  });
+  const games = new Map(tables.map((t, i) => [t.file, { id: `tab${i}abcd`, name: `Table ${i}`, manufacturer: 'Atelier', year: 1990 + i }]));
+  const index = { fiches: Object.fromEntries((extra.published ?? []).map((id) => [id, { rev: 1 }])) };
+  const survey = createSheetSurvey({
+    dataDir: dir,
+    appVersion: '9.9.9',
+    tables: () => tables,
+    game: async (t: { file: string }) => games.get(t.file) ?? 'aucun',
+    rules: extra.rules ?? (() => 'Lance la bille dans la rampe pour allumer le verrou, puis verrouille deux billes pour le multiball. '.repeat(4)),
+    script: () => extractRuleScript(SCRIPT),
+    playfield: () => FIELD,
+    language: () => 'fr',
+    idle: extra.idle ?? (() => true),
+    timers: false,
+    perSession: extra.perSession,
+    requests: {
+      requested: (vps: string) => (extra.asked ?? []).includes(vps),
+      send: async (r: SheetRequest, opts?: { quiet?: boolean }) => {
+        sent.push(r);
+        quiet.push(opts?.quiet === true);
+        return extra.result ?? 'sent';
+      },
+    },
+    fetch: (async (url: string) => (url.endsWith('/index.json') ? answer(200, index) : answer(200, SHEET))) as typeof fetch,
+    log: () => {},
+  });
+  return { dir, tables, sent, quiet, survey };
+}
+
+test('relevé : une demande par table sans fiche, jamais de donnée personnelle, silencieuse ; rien ne repart si rien n’a changé', async () => {
+  const b = surveyBench();
+  assert.equal(await b.survey.step(), 3);
+  assert.equal(b.sent.length, 3);
+  assert.ok(b.quiet.every(Boolean), 'envoi silencieux : la table n’est pas marquée « demandée par le joueur »');
+  assert.deepEqual(new Set(b.sent.map((r) => r.vps)).size, 3);
+  for (const r of b.sent) {
+    assert.equal(r.auto, true);
+    const json = JSON.stringify(r);
+    for (const forbidden of [/Dupont/, /MonPseudo/, /example\.com/, /C:\\\\/, /Users/, /Desktop/, /\.vpx/, new RegExp(b.dir.replace(/[\\/.]/g, '.'), 'i')]) assert.doesNotMatch(json, forbidden, String(forbidden));
+    assert.deepEqual(Object.keys(r).sort(), ['auto', 'items', 'name', 'size', 'text', 'v', 'version', 'vps']);
+  }
+  // Une autre passe, ou un autre démarrage (le fichier de reprise reste) : rien de nouveau, rien ne repart.
+  assert.equal(await b.survey.step(), 0);
+  assert.equal(b.sent.length, 3);
+  const again = surveyBench();
+  fs.copyFileSync(path.join(b.dir, 'fiches-releve.json'), path.join(again.dir, 'fiches-releve.json'));
+  assert.equal(again.sent.length, 0);
+});
+
+test('relevé : la table déjà publiée, déjà demandée à la main ou sans texte ni script n’envoie rien', async () => {
+  const published = surveyBench({ published: ['tab0abcd', 'tab1abcd', 'tab2abcd'] });
+  assert.equal(await published.survey.step(), 0);
+  assert.equal(published.sent.length, 0, 'avec une fiche en ligne, la borne ne redemande pas');
+  const asked = surveyBench({ asked: ['tab0abcd', 'tab1abcd', 'tab2abcd'] });
+  assert.equal(await asked.survey.step(), 0, 'le joueur l’a demandée : son envoi est complet');
+  const mute = surveyBench({ rules: () => undefined });
+  mute.tables.length = 0;
+  assert.equal(await mute.survey.step(), 0);
+});
+
+test('relevé : une table inchangée n’est pas renvoyée, une table dont les règles changent l’est', async () => {
+  const b = surveyBench();
+  await b.survey.step();
+  const first = b.sent.length;
+  // Le fichier est retouché (même contenu de règles) : examiné de nouveau, mais l'empreinte du contenu est la même.
+  const touched = new Date(Date.now() + 60_000);
+  for (const t of b.tables) fs.utimesSync(t.file, touched, touched);
+  assert.equal(await b.survey.step(), 0);
+  assert.equal(b.sent.length, first, 'même contenu : pas de renvoi');
+  // Les règles de la table changent : elle repart, une fois.
+  const c = surveyBench({ rules: (file) => `${'Nouvelle règle de la rampe : le verrou se rallume. '.repeat(8)}${file.length}` });
+  await c.survey.step();
+  assert.equal(c.sent.length, 3);
+});
+
+test('relevé : limite par session, repos exigé, et réglage coupé respecté', async () => {
+  const limited = surveyBench({ perSession: 2 });
+  assert.equal(await limited.survey.step(), 2);
+  assert.equal(await limited.survey.step(), 0, 'la limite de la session est atteinte');
+  assert.equal(limited.sent.length, 2);
+  const busy = surveyBench({ idle: () => false });
+  assert.equal(await busy.survey.step(), 0);
+  assert.equal(busy.sent.length, 0, 'jamais pendant une partie ni quand quelqu’un navigue');
+  const off = surveyBench();
+  off.survey.setEnabled(false);
+  assert.equal(off.survey.enabled(), false);
+  assert.equal(await off.survey.step(), 0);
+  assert.equal(off.sent.length, 0);
+  off.survey.setEnabled(true);
+  assert.equal(await off.survey.step(), 3);
+  const full = surveyBench({ result: 'full' });
+  assert.equal(await full.survey.step(), 0);
+  assert.equal(full.sent.length, 1, 'un service plein arrête le passage après le premier essai');
+});
+
+test('relevé : le service compte les envois automatiques à part, sans les confondre avec les demandes des joueurs', async () => {
+  const s = await service();
+  const auto = buildSheetRequest({ vps: 'abc123XY', name: 'Table inventée', text: 'Règles de l’auteur '.repeat(20), script: extractRuleScript(SCRIPT), auto: true })!;
+  assert.equal((await s.ask(auto)).status, 201);
+  const list1 = (await (await s.admin('GET', '/api/admin/fiches')).json()) as { fiches: Record<string, unknown>[]; jours: Record<string, number>[] };
+  assert.deepEqual(list1.fiches.map((f) => [f.vps, f.count, f.auto]), [['abc123XY', 0, 1]], 'relevée seulement : personne ne l’a demandée');
+  assert.equal(list1.fiches[0]!.hasText, true);
+  assert.deepEqual([list1.jours[0]!.demandes, list1.jours[0]!.auto, list1.jours[0]!.nouvelles, list1.jours[0]!.bornes], [1, 1, 1, 1]);
+  const manual = buildSheetRequest({ vps: 'abc123XY', name: 'Table inventée', text: 'texte' })!;
+  assert.equal((await s.ask(manual)).status, 200);
+  assert.equal((await s.ask(auto)).status, 200);
+  const list2 = (await (await s.admin('GET', '/api/admin/fiches')).json()) as { fiches: Record<string, unknown>[]; jours: Record<string, number>[] };
+  assert.deepEqual([list2.fiches[0]!.count, list2.fiches[0]!.auto], [1, 2]);
+  assert.deepEqual([list2.jours[0]!.demandes, list2.jours[0]!.auto, list2.jours[0]!.bornes], [3, 2, 1], 'une seule borne (même adresse) : un seul seau');
+  // Aucune adresse ni identifiant de borne dans les tables du suivi.
+  for (const table of ['fiches_jours', 'fiches_bornes', 'fiches_demandes']) {
+    const rows = (await s.d1.prepare(`SELECT * FROM ${table}`).all()).results;
+    assert.ok(!JSON.stringify(rows).includes('203.0.113.7'), table);
+  }
+  // Une demande sans la clé `auto` (borne d'avant) reste une demande de joueur.
+  const { auto: _auto, ...old } = auto;
+  assert.equal((await s.ask({ ...old, vps: 'zzzz9999' })).status, 201);
 });

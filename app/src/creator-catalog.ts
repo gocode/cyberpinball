@@ -69,6 +69,9 @@ export type CatalogRefusal =
   /** Commentaire sans pseudo en ligne ; cinq commentaires déjà écrits dans l'heure. */
   | 'who'
   | 'pace'
+  /** Galerie : image refusée par le service (format, métadonnées), quota d'images du compte atteint. */
+  | 'image'
+  | 'quota'
   | 'refused';
 
 export type CatalogResult<T = object> = ({ ok: true } & T) | { ok: false; why: CatalogRefusal };
@@ -132,7 +135,7 @@ interface Saved {
   pending?: { nom: string; cred: PasskeyRegistration; codes: string; created?: boolean; reprise?: RecoveryWay };
 }
 
-const REASONS: Record<string, CatalogRefusal> = { pseudo: 'who', rythme: 'pace', commentaire: 'gone', cle: 'key', revoquee: 'revoked', expiree: 'expired', pc: 'pcs', nom: 'name', compte: 'account', 'cle-acces': 'passkey', perime: 'stale', nombre: 'stale', code: 'code', utilise: 'used', essais: 'tries', 'pc-depot': 'device', trop: 'full', creation: 'gone' };
+const REASONS: Record<string, CatalogRefusal> = { pseudo: 'who', rythme: 'pace', commentaire: 'gone', cle: 'key', revoquee: 'revoked', expiree: 'expired', pc: 'pcs', nom: 'name', compte: 'account', 'cle-acces': 'passkey', perime: 'stale', nombre: 'stale', code: 'code', utilise: 'used', essais: 'tries', 'pc-depot': 'device', trop: 'full', creation: 'gone', image: 'image', metadonnees: 'image', empreinte: 'image', 'quota-images': 'quota', poids: 'image', taille: 'image' };
 
 export function createCreatorCatalog(opts: CreatorCatalogOptions) {
   const file = path.join(opts.dataDir, CREATOR_CATALOG_FILE);
@@ -176,7 +179,7 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
     return read && gone.size ? { ...read, oeuvres: read.oeuvres.filter((o) => !gone.has(o.id)) } : read;
   }
 
-  async function call(route: string, op: CatalogOp): Promise<{ status: number; json: Record<string, unknown> } | undefined> {
+  async function call(route: string, op: CatalogOp, extra?: Record<string, string>): Promise<{ status: number; json: Record<string, unknown> } | undefined> {
     const key = opts.key();
     if (!key || !opts.origin) return undefined;
     lastT = Math.max(Date.now(), lastT + 1);
@@ -185,7 +188,7 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
       const res = await fetchTextPatiently(`${opts.origin.replace(/\/+$/, '')}/api/catalogue/${route}`, {
         attempts: 1,
         idleMs: IDLE_MS,
-        init: { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(signCatalog(key, op, lastT)) },
+        init: { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(extra ? { ...signCatalog(key, op, lastT), ...extra } : signCatalog(key, op, lastT)) },
       });
       let json: unknown;
       try {
@@ -202,7 +205,7 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
 
   function refusal(r: { status: number; json: Record<string, unknown> } | undefined): { ok: false; why: CatalogRefusal } {
     const word = typeof r?.json.erreur === 'string' ? r.json.erreur : '';
-    const why = !r || r.status >= 500 || (r.status === 429 && word !== 'essais' && word !== 'rythme') || (r.status === 404 && word !== 'cle' && word !== 'perime' && word !== 'code' && word !== 'creation' && word !== 'commentaire') ? 'offline' : (REASONS[word] ?? 'refused');
+    const why = !r || r.status >= 500 || (r.status === 429 && word !== 'essais' && word !== 'rythme') || (r.status === 404 && word !== 'cle' && word !== 'perime' && word !== 'code' && word !== 'creation' && word !== 'commentaire' && word !== 'image') ? 'offline' : (REASONS[word] ?? 'refused');
     if (r) opts.log(`Catalogue : refusé par le service (HTTP ${r.status} ${word}).`); // i18n-ignore : journal
     return { ok: false, why };
   }
@@ -381,6 +384,48 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
   const deposit = (fiche: WorkSheet) => works('compte/creations/deposer', { op: 'cat-depot', fiche });
   const withdraw = (id: string) => works('compte/creations/retirer', { op: 'cat-retirer', id });
 
+  // ---------- La galerie ----------
+
+  /** Envoie une image préparée (prepareGalleryImage) et sa miniature ; le service rend son identifiant. */
+  async function sendImage(image: { data: Buffer; sha256: string }, mini: { data: Buffer; sha256: string }): Promise<CatalogResult<{ id: string }>> {
+    const r = await call('compte/images/envoyer', { op: 'cat-image-envoi', sha256: image.sha256, mini: mini.sha256 }, { d: image.data.toString('base64'), m: mini.data.toString('base64') });
+    if (!r || (r.status !== 200 && r.status !== 201) || typeof r.json.id !== 'string') return refusal(r);
+    return { ok: true, id: r.json.id };
+  }
+
+  /** Retire une image envoyée qui n'est dans aucune création. */
+  async function removeImage(id: string): Promise<CatalogResult> {
+    const r = await call('compte/images/retirer', { op: 'cat-image-retirer', id });
+    return r?.status === 200 ? { ok: true } : refusal(r);
+  }
+
+  /** Les octets d'une image de la galerie (v : l'image ou sa miniature), réservés aux PC invités. */
+  async function readImage(id: string, v: 'g' | 'm'): Promise<CatalogResult<{ bytes: Buffer; type: string }>> {
+    const key = opts.key();
+    if (!key || !opts.origin) return { ok: false, why: 'offline' };
+    lastT = Math.max(Date.now(), lastT + 1);
+    try {
+      const res = await fetch(`${opts.origin.replace(/\/+$/, '')}/api/catalogue/images`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(signCatalog(key, { op: 'cat-image', id, vue: v }, lastT)),
+        signal: AbortSignal.timeout(30_000),
+      });
+      const type = res.headers.get('content-type') ?? '';
+      if (res.ok && /^image\/(jpeg|png)$/.test(type)) return { ok: true, bytes: Buffer.from(await res.arrayBuffer()), type };
+      let json: unknown;
+      try {
+        json = JSON.parse(await res.text());
+      } catch {
+        json = {};
+      }
+      return refusal({ status: res.status, json: json && typeof json === 'object' ? (json as Record<string, unknown>) : {} });
+    } catch (error) {
+      opts.log(`Catalogue : image injoignable (${(error as Error).message}).`); // i18n-ignore : journal
+      return { ok: false, why: 'offline' };
+    }
+  }
+
   // ---------- Votes et commentaires ----------
 
   async function review(route: string, op: CatalogOp): Promise<CatalogResult<ReviewsAnswer>> {
@@ -445,7 +490,7 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
     return compte ? { id: compte.id, nom: compte.nom, here: Boolean(saved?.where) } : undefined;
   }
 
-  return { ownAccount, access, index, activate, refresh, createAccount, resumeAccount, pending, pendingCodes, codesKept, recover, recoverAccount, recoverPhone, recovering, phoneStart, phoneState, phoneConfirm, phoneCancel, keyPlace, myWorks, deposit, withdraw, reviews, react, comment, hideComment, reportComment };
+  return { ownAccount, access, index, activate, refresh, createAccount, resumeAccount, pending, pendingCodes, codesKept, recover, recoverAccount, recoverPhone, recovering, phoneStart, phoneState, phoneConfirm, phoneCancel, keyPlace, myWorks, deposit, withdraw, sendImage, removeImage, readImage, reviews, react, comment, hideComment, reportComment };
 }
 
 export type CreatorCatalog = ReturnType<typeof createCreatorCatalog>;

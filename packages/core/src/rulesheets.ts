@@ -16,12 +16,18 @@ import { guideRefs, type GuideFrom, type GuidePage, type GuideShot, type TableGu
 import type { RuleBlock } from './tablerules';
 import type { VpxPlayfield } from './vpxinfo';
 import { fetchTextPatiently } from './patientfetch';
+import { SCRIPT_EXTRACT_MAX } from './sheet-script';
+import { createHash } from 'node:crypto';
 
 /** Dépôt public des fiches (contenu brut). */
 export const SHEETS_URL = 'https://raw.githubusercontent.com/gocode/cyberpinball-fiches/main';
 
 export const SHEET_TEXT_MAX = 40_000;
 export const SHEET_ITEMS_MAX = 1500;
+/** Début des extraits de script dans le texte envoyé (la source « texte reçu » de l'atelier y coupe). */
+export const SHEET_SCRIPT_MARK = '=== Extraits du script de la table ==='; // i18n-ignore : marque de format échangée avec l'atelier
+/** Le texte de règles de l'auteur garde au plus ceci quand des extraits de script l'accompagnent. */
+export const SHEET_RULES_MAX = SHEET_TEXT_MAX - SCRIPT_EXTRACT_MAX - 200;
 /** En dessous, le texte de la table ne dit pas assez pour rédiger une fiche. */
 export const SHEET_TEXT_MIN = 200;
 const VPS_ID = /^[A-Za-z0-9_-]{4,20}$/;
@@ -43,6 +49,8 @@ export interface SheetRequest {
   /** Largeur et hauteur du plateau ; les éléments sont comptés depuis son coin haut gauche. */
   size?: [number, number];
   items: SheetRequestItem[];
+  /** Relevé automatique de la borne (rules-releve.ts) : le joueur n'a rien demandé. */
+  auto?: true;
 }
 
 const cut = (s: string, max: number) => s.slice(0, max);
@@ -56,7 +64,7 @@ export function scrubRuleText(text: string): string {
     .replace(/\b[A-Za-z]:\\[^\n]*/g, '…');
 }
 
-export function buildSheetRequest(input: { vps: string; name: string; version?: string; text?: string; playfield?: VpxPlayfield }): SheetRequest | undefined {
+export function buildSheetRequest(input: { vps: string; name: string; version?: string; text?: string; script?: string; auto?: boolean; playfield?: VpxPlayfield }): SheetRequest | undefined {
   if (!VPS_ID.test(input.vps) || !input.name.trim()) return undefined;
   const pf = input.playfield;
   const items: SheetRequestItem[] = (pf?.items ?? []).slice(0, SHEET_ITEMS_MAX).map((i) => ({
@@ -70,10 +78,23 @@ export function buildSheetRequest(input: { vps: string; name: string; version?: 
     vps: input.vps,
     name: cut(input.name.trim(), 120),
     version: cut((input.version ?? '').trim(), 40),
-    text: cut(scrubRuleText(input.text ?? '').trim(), SHEET_TEXT_MAX),
+    text: sheetText(input.text, input.script),
     ...(pf ? { size: [Math.round(pf.right - pf.left), Math.round(pf.bottom - pf.top)] as [number, number] } : {}),
     items,
+    ...(input.auto ? { auto: true as const } : {}),
   };
+}
+
+/** Le texte envoyé : les règles de l'auteur, puis les extraits du script sous leur marque ; adresses et chemins retirés. */
+export function sheetText(rules: string | undefined, script: string | undefined): string {
+  const own = cut(scrubRuleText(rules ?? '').trim(), SHEET_RULES_MAX);
+  const code = cut(scrubRuleText(script ?? '').trim(), SCRIPT_EXTRACT_MAX);
+  return code ? `${own ? `${own}\n\n` : ''}${SHEET_SCRIPT_MARK}\n${code}` : cut(own, SHEET_TEXT_MAX);
+}
+
+/** Empreinte du contenu d'une demande : rien n'est renvoyé tant qu'elle ne change pas. */
+export function sheetFingerprint(request: SheetRequest): string {
+  return createHash('sha256').update(JSON.stringify([request.vps, request.version, request.text, request.size, request.items])).digest('hex').slice(0, 16);
 }
 
 export interface PublishedSheet {
