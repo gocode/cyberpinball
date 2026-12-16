@@ -10,11 +10,23 @@ import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
+import type { BallCount } from './ballcount';
 import { FEEDBACK_PREFIX } from './feedback';
-import { rankedId, type RankedScore } from './rankings';
+import { rankedId, signScore, type RankedScore } from './rankings';
 import { RELAY_ORIGIN } from './remote-relay';
 import { signText, verifyText, type PlayerKey } from './sharing';
 import { readKeptJson } from './store';
+
+/**
+ * Le score tel qu'il part à la ligue (16/12/2026). Les classements tiennent pour « billes inconnues » le 3 lu sur une ROM
+ * dont la carte ne détaille pas le réglage (rankingBalls) : leurs scores restent donc tels quels. La ligue, elle, lit ce 3 :
+ * le score est re-signé avec ses billes, pour elle seule. Tout autre cas part sans changement ; jamais un nombre deviné.
+ */
+export function leagueScore(sent: RankedScore, count: BallCount | undefined, key: PlayerKey): RankedScore {
+  if (sent.balls !== undefined || !count?.deduced || count.balls !== 3) return sent;
+  const { key: _key, sig: _sig, ...fields } = sent;
+  return signScore(key, { ...fields, balls: 3 });
+}
 
 export const LEAGUE_FILE = 'ligue.json';
 export const LEAGUE_PREFIX = 'cyberpinball:ligue:v1\n';

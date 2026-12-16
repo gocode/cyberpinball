@@ -424,7 +424,7 @@ import {
   usageVpxVersion,
   spikeGated, spikeMap,
   knownVpsId,
-  createLeagueClient,
+  createLeagueClient, leagueScore,
 } from '@cyberpinball/core';
 import { bringToFront, foregroundWindow, keysDown, listWindows, moveWindow, probeDisplayLinks, processIdsByName, runningProcessNames, setWindowBounds, stripWindowFrame, visibleWindowsOf, type WindowInfo } from '@cyberpinball/win-displays';
 import { applyFuturePinballScreens, describeFuturePinballScreenChanges } from './futurepinball-screens';
@@ -5581,6 +5581,19 @@ const leagueSync = () => {
 };
 setTimeout(leagueSync, 30_000).unref();
 setInterval(leagueSync, 15 * 60_000).unref();
+// Billes lues pour la ligue (leagueScore) : relevées à la demande, gardées par table ; l'onglet se redessine à leur arrivée.
+const leagueBallsRead = new Map<string, number | 'none' | 'pending'>();
+function leagueBallsOf(table: TableEntry, ready: () => void): number | 'pending' | undefined {
+  const known = leagueBallsRead.get(table.id);
+  if (known === 'pending') return 'pending';
+  if (known !== undefined) return known === 'none' ? undefined : known;
+  leagueBallsRead.set(table.id, 'pending');
+  void ballCounts.of(table).then((count) => {
+    leagueBallsRead.set(table.id, count?.balls ?? 'none');
+    ready();
+  });
+  return 'pending';
+}
 const leagueMenu = createLeagueMenu({
   client: leagueClient,
   net: socialNet,
