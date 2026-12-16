@@ -1,6 +1,6 @@
 {
   "name": "cyberpinball",
-  "version": "0.2.7-essai.130",
+  "version": "0.2.7-essai.131",
   "private": true,
   "description": "Open-source frontend for virtual pinball cabinets on Windows. Describe your cabinet once (screens, buttons, sound) and Cyber Pinball configures and maintains Visual Pinball X for you: screens recognised by EDID, a wizard driven by the cabinet buttons, table and media management, signed in-app updates.",
   "license": "GPL-3.0-or-later",
@@ -32,6 +32,7 @@
     "build": "node scripts/liens-espaces.mjs && node scripts/sorties-orphelines.mjs && tsc -b",
     "clean": "tsc -b --clean",
     "test": "npm run build && node scripts/traductions.mjs && node --import ./scripts/console-sur-stderr.mjs --test \"packages/core/dist/test/*.test.js\" \"scripts/*.test.mjs\"",
+    "dependances": "node scripts/dependances.mjs",
     "verifier": "node scripts/verifier.mjs",
     "test:electron": "node scripts/verifier.mjs --electron",
     "audit": "node scripts/audit-publication.mjs",

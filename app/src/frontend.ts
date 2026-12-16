@@ -2330,6 +2330,7 @@ const library = createLibrary({
   glasses3d: () => nvidia3dVisionChosen(),
   root: loc.root,
   dataDir: loc.dataDir,
+  ffmpegExe: () => ffmpegTool.ready(),
   // Essais : le Bureau et les Documents du sélecteur de fichiers sont des dossiers du bac à sable
   // (CYBERPINBALL_BUREAU, CYBERPINBALL_DOCUMENTS), jamais ceux du poste, dont les noms de
   // fichiers finiraient dans les captures.

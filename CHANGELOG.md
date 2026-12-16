@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.131 · 2026-12-16
+
+- Importer beaucoup de tables ne s'arrête plus sur chaque question (jeu VPS, option d'un PuP-Pack, version d'une table déjà installée) : au-delà de 3 questions ou de 3 tables, le plan n'offre plus d'action par table (changer le jeu, le VPX, l'option du PuP-Pack), "Installer" prend le choix proposé, et "Tables à confirmer" (dans "Ajouter une table") les reprend ensuite, une par une ou toutes à la fois, sans rien réimporter.
+- Sélecteur de fichiers et fiche d'un fichier de Récents : l'aperçu du fichier sous le curseur s'affiche à côté de la liste, aux flippers, à la souris comme au clavier. Une image, un GIF animé ou une vidéo muette en boucle ; les vidéos que Windows ne lit pas telles quelles (f4v, flv, avi, mkv…) sont relues par ffmpeg s'il est installé, en un court extrait gardé dans le cache de Cyber Pinball, jamais écrit à côté de tes fichiers. Un format sans aperçu, un fichier trop lourd, vide ou disparu montre une icône et une phrase, jamais un cadre vide ni une erreur.
+- Sélecteur de fichiers : le contenu d'un dossier est lu sans bloquer le menu. Ouvrir un dossier d'une clé USB, d'un disque réseau ou d'un disque en veille ne fige plus les flippers : l'écran affiche "Lecture du dossier…" puis se remplit, et changer de dossier abandonne la lecture en cours.
+
 ### 0.2.7-essai.130 · 2026-12-16
 
 - Catalogue des créateurs : chaque fichier d'une création se range dans une catégorie précise, choisie par groupe puis par catégorie : Tables (VPX, Future Pinball), Frontons (directB2S, image de fronton), Médias du front-end (un par type : wheel, playfield, backglass, DMD, topper, audio...) et Compléments (PuP-Pack, AltSound, couleurs du DMD, POV, configuration DOF, musiques). Cyber Pinball propose la catégorie d'après le fichier ; tes brouillons d'avant restent valides.

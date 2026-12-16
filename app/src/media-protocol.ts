@@ -9,7 +9,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { protocol } from 'electron';
 import { mediaResponse } from './media-response';
-import { JUKEBOX_AUDIO_EXTENSIONS, JUKEBOX_VIDEO_EXTENSIONS, MEDIA_SCHEME, isServedMedia, mediaContentType, mediaPathFromUrl } from '@cyberpinball/core';
+import { PREVIEW_SERVED_EXTENSIONS, JUKEBOX_AUDIO_EXTENSIONS, JUKEBOX_VIDEO_EXTENSIONS, MEDIA_SCHEME, isServedMedia, mediaContentType, mediaPathFromUrl } from '@cyberpinball/core';
 
 // À faire avant que l'application soit prête : un schéma « standard » et « stream »
 // permet les requêtes partielles dont la lecture des vidéos a besoin (boucle, saut).
@@ -29,6 +29,20 @@ const previews = new Set<string>();
  */
 export function allowPreview(file: string): void {
   if (isServedMedia(file, [path.dirname(file)])) previews.add(path.resolve(file).toLowerCase());
+}
+
+/** Limite des aperçus de fichiers gardés autorisés : au-delà, les plus anciens sont oubliés (ils se réautorisent à la demande). */
+const MAX_FILE_PREVIEWS = 2000;
+/**
+ * Aperçu du fichier sous le curseur du sélecteur de fichiers : n'importe quelle image ou vidéo que Chromium lit (BMP compris),
+ * même hors des dossiers de médias, et les extraits convertis du cache. Ce fichier-là seul devient lisible.
+ */
+export function allowFilePreview(file: string): void {
+  if (!PREVIEW_SERVED_EXTENSIONS.has(path.extname(file).slice(1).toLowerCase())) return;
+  const key = path.resolve(file).toLowerCase();
+  previews.delete(key);
+  previews.add(key);
+  if (previews.size > MAX_FILE_PREVIEWS) previews.delete(previews.values().next().value as string);
 }
 
 /** Fichiers du Juke-box autorisés un par un (son, vidéo, pochette, miniature : jukebox-player.ts). */

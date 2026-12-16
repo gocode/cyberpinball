@@ -212,8 +212,7 @@ export function listFolder(dir: string, opts: { filter?: PickFilter; showAll?: b
   try {
     dirents = fs.readdirSync(dir, { withFileTypes: true });
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    return { entries: [], hidden: 0, error: code === 'ENOENT' ? t('Ce dossier n’existe plus (clé retirée ?).') : code === 'EPERM' || code === 'EACCES' ? t('Windows refuse l’accès à ce dossier.') : t('Dossier illisible ({error}).', { error: code ?? String(error) }) };
+    return { entries: [], hidden: 0, error: readError(error) };
   }
   const entries: PickerEntry[] = [];
   let hidden = 0;
@@ -237,10 +236,94 @@ export function listFolder(dir: string, opts: { filter?: PickFilter; showAll?: b
     }
     entries.push({ name: d.name, path: full, dir: isDir, size: isDir ? 0 : stat.size, mtimeMs: stat.mtimeMs, matches, kind: isDir ? 'other' : downloadKind(d.name) });
   }
+  return { entries: sortEntries(entries, opts.sort), hidden };
+}
+
+/** Phrase d'un dossier qui ne se lit pas : disparu (clé retirée), refusé par Windows, ou autre. */
+function readError(error: unknown): string {
+  const code = (error as NodeJS.ErrnoException).code;
+  return code === 'ENOENT' ? t('Ce dossier n’existe plus (clé retirée ?).') : code === 'EPERM' || code === 'EACCES' ? t('Windows refuse l’accès à ce dossier.') : t('Dossier illisible ({error}).', { error: code ?? String(error) });
+}
+
+/** Les dossiers d'abord, puis les fichiers, par nom ou du plus récent au plus ancien. */
+function sortEntries(entries: PickerEntry[], order?: PickerSort): PickerEntry[] {
   const byName = (a: PickerEntry, b: PickerEntry) => compareNames(a.name, b.name);
-  const sort = opts.sort === 'date' ? (a: PickerEntry, b: PickerEntry) => b.mtimeMs - a.mtimeMs || byName(a, b) : byName;
-  entries.sort((a, b) => Number(b.dir) - Number(a.dir) || sort(a, b));
-  return { entries, hidden };
+  const sort = order === 'date' ? (a: PickerEntry, b: PickerEntry) => b.mtimeMs - a.mtimeMs || byName(a, b) : byName;
+  return entries.sort((a, b) => Number(b.dir) - Number(a.dir) || sort(a, b));
+}
+
+/** Pareil que listingDenied, sans bloquer l'application (lien hérité de Windows). */
+async function listingDeniedAsync(dir: string): Promise<boolean> {
+  try {
+    const handle = await fs.promises.opendir(dir);
+    try {
+      await handle.read();
+    } finally {
+      await handle.close().catch(() => undefined);
+    }
+    return false;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return code === 'EPERM' || code === 'EACCES';
+  }
+}
+
+async function deadEndLinkAsync(link: string): Promise<boolean> {
+  if (!(await listingDeniedAsync(link))) return false;
+  try {
+    return !(await listingDeniedAsync(path.resolve(path.dirname(link), await fs.promises.readlink(link))));
+  } catch {
+    return false;
+  }
+}
+
+/** Entrées lues en même temps : assez pour un disque réseau ou une clé USB lente, sans saturer le disque. */
+const LIST_CONCURRENCY = 16;
+
+/**
+ * Même résultat que listFolder, lu sans bloquer l'application : un dossier d'une clé USB, d'un disque réseau ou d'un
+ * disque en veille met des secondes à répondre, et pendant ce temps l'écran, les flippers et le reste du menu restent
+ * libres. `isCancelled` : le joueur a changé de dossier, la lecture s'arrête là (résultat vide, jamais montré).
+ */
+export async function listFolderAsync(
+  dir: string,
+  opts: { filter?: PickFilter; showAll?: boolean; sort?: PickerSort; foldersOnly?: boolean } = {},
+  isCancelled: () => boolean = () => false,
+): Promise<FolderListing> {
+  let dirents: fs.Dirent[];
+  try {
+    dirents = await fs.promises.readdir(dir, { withFileTypes: true });
+  } catch (error) {
+    return { entries: [], hidden: 0, error: readError(error) };
+  }
+  const found: Array<PickerEntry | 'hidden' | undefined> = new Array(dirents.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < dirents.length && !isCancelled()) {
+      const index = next++;
+      const d = dirents[index]!;
+      if (hiddenName(d.name)) continue;
+      const full = path.join(dir, d.name);
+      let stat: fs.Stats;
+      try {
+        stat = await fs.promises.stat(full);
+      } catch {
+        continue;
+      }
+      const isDir = stat.isDirectory();
+      if (!isDir && !stat.isFile()) continue;
+      if (isDir && d.isSymbolicLink() && (await deadEndLinkAsync(full))) continue;
+      const matches = isDir || (!opts.foldersOnly && matchesFilter(d.name, opts.filter));
+      if (!matches && !opts.showAll) {
+        found[index] = 'hidden';
+        continue;
+      }
+      found[index] = { name: d.name, path: full, dir: isDir, size: isDir ? 0 : stat.size, mtimeMs: stat.mtimeMs, matches, kind: isDir ? 'other' : downloadKind(d.name) };
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(LIST_CONCURRENCY, dirents.length) }, worker));
+  const entries = found.filter((e): e is PickerEntry => typeof e === 'object');
+  return { entries: sortEntries(entries, opts.sort), hidden: found.filter((e) => e === 'hidden').length };
 }
 
 /** Dossier parent ; undefined à la racine d'un lecteur (on revient aux emplacements). */

@@ -182,4 +182,17 @@ export const messages: Record<string, string> = {
   'Téléchargements de Cyber Pinball, clé USB, disques': 'Cyber Pinball downloads, USB drive, disks',
   'Liste d’attente : {item}': 'Waiting list: {item}',
   'Liste d’attente': 'Waiting list',
+  // packages/core/src/filepreview.ts (aperçu du fichier sous le curseur)
+  'Pas d’aperçu pour ce type de fichier.': 'No preview for this type of file.',
+  'Fichier trop lourd pour un aperçu.': 'File too big for a preview.',
+  'Fichier vide.': 'Empty file.',
+  'Ce fichier n’a pas pu être lu.': 'This file could not be read.',
+  'Pas d’aperçu : cette vidéo demande ffmpeg, qui n’est pas installé.': 'No preview: this video needs ffmpeg, which is not installed.',
+  'Aperçu impossible pour ce fichier.': 'Could not preview this file.',
+  'Place le curseur sur une image ou une vidéo pour la voir.': 'Move the cursor onto an image or a video to see it.',
+  'Préparation de l’aperçu…': 'Preparing the preview…',
+  // app/src/file-picker.ts (le contenu du dossier est lu sans bloquer le menu)
+  'Lecture du dossier…': 'Reading the folder…',
+  'Une clé USB ou un disque réseau peut mettre quelques secondes.': 'A USB drive or a network drive can take a few seconds.',
+  'Dossier illisible.': 'Unreadable folder.',
 };

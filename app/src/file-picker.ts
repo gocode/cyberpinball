@@ -23,7 +23,7 @@ import {
   formatSize,
   insideDownloads,
   isInside,
-  listFolder,
+  listFolderAsync,
   matchesFilter,
   noteDownloadUse,
   parentWithin,
@@ -37,12 +37,14 @@ import {
   toggleSelection,
   type DownloadEntry,
   type DriveInfo,
+  type FolderListing,
   type IconName,
   type Layout,
   type PickFilter,
   type PickerPlace,
   type PickerSort,
 } from '@cyberpinball/core';
+import type { FilePreviews } from './file-preview';
 import type { Action, Built, Row, Section, Tone } from './library';
 
 export interface PickRequest {
@@ -76,6 +78,8 @@ export interface FilePickerContext {
   desktop?(): string;
   /** Documents (essais : un dossier du bac à sable). */
   documents?(): string;
+  /** Aperçu du fichier sous le curseur (image, GIF, vidéo), lu et converti hors de la construction de l'écran. */
+  previews: FilePreviews;
   broadcast(): void;
 }
 
@@ -127,7 +131,13 @@ interface PickerState {
   showAll: boolean;
   sort: PickerSort;
   flash?: { text: string; tone: Tone };
+  /** Contenu du dossier ouvert, lu à l'ouverture (jamais en construisant l'écran) : build() le montre tel quel. */
+  listed?: { dir: string; key: string; value: FolderListing };
+  /** Clé de la lecture en cours ; une lecture dont la clé a changé est abandonnée (le joueur est allé ailleurs). */
+  reading?: string;
 }
+
+const listingKey = (dir: string, o: { showAll?: boolean; sort?: PickerSort; foldersOnly?: boolean }) => `${dir}|${o.showAll ? 1 : 0}|${o.sort}|${o.foldersOnly ? 1 : 0}`;
 
 const day = (ms: number) => formatDate(ms, { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -165,7 +175,8 @@ export function createFilePicker(ctx: FilePickerContext) {
     const cp = places.find((p) => p.kind === 'cp-downloads');
     const first = wanted ?? (cp && cpEntries({ ...s, place: cp }).shown.length ? cp : places.find((p) => p.kind === 'windows-downloads')) ?? places[0]!;
     state = s;
-    const dir = request.startDir && fs.existsSync(request.startDir) ? path.resolve(request.startDir) : undefined;
+    // Asynchrone : un dossier de départ sur une clé débranchée ou un disque réseau ne bloque pas le menu.
+    const dir = request.startDir && (await fs.promises.access(request.startDir).then(() => true, () => false)) ? path.resolve(request.startDir) : undefined;
     // L'emplacement le plus précis qui contient ce dossier : le Bureau plutôt que le disque C:.
     const holder = dir
       ? places
@@ -183,13 +194,53 @@ export function createFilePicker(ctx: FilePickerContext) {
     s.place = place;
     s.dir = dir;
     s.flash = undefined;
+    s.listed = undefined;
     ctx.show(() => build(s), s.places.length);
+    load(s);
   }
 
   function openDir(s: PickerState, dir: string): void {
     s.dir = dir;
     s.flash = undefined;
+    s.listed = undefined;
     ctx.show(() => build(s), s.places.length);
+    load(s);
+  }
+
+  /**
+   * Lit le contenu du dossier ouvert, sans bloquer : une clé USB, un disque réseau ou un disque en veille met des secondes à
+   * répondre, et la construire dans build() figeait les flippers et le menu (et l'avertissement « lit le disque en se
+   * construisant »). L'écran montre « Lecture du dossier… » en attendant, puis se redessine. Changer de dossier, de tri ou de
+   * filtre abandonne la lecture en cours.
+   */
+  function load(s: PickerState): void {
+    if (state !== s || s.place.kind === 'cp-downloads' || !s.dir) return;
+    const dir = s.dir;
+    const opts = { filter: s.request.filter, showAll: s.showAll, sort: s.sort, foldersOnly: s.request.mode === 'folder' };
+    const key = listingKey(dir, opts);
+    s.reading = key;
+    const stale = () => state !== s || s.reading !== key;
+    void listFolderAsync(dir, opts, stale).then(
+      (value) => {
+        if (stale()) return;
+        s.reading = undefined;
+        s.listed = { dir, key, value };
+        ctx.broadcast();
+      },
+      () => {
+        if (stale()) return;
+        s.reading = undefined;
+        s.listed = { dir, key, value: { entries: [], hidden: 0, error: t('Dossier illisible.') } };
+        ctx.broadcast();
+      },
+    );
+  }
+
+  /** Le sélecteur se ferme : plus de lecture, plus d'aperçu. */
+  function close(s: PickerState): void {
+    s.reading = undefined;
+    state = undefined;
+    ctx.previews.stop();
   }
 
   function finish(s: PickerState, paths: string[]): void {
@@ -201,7 +252,7 @@ export function createFilePicker(ctx: FilePickerContext) {
     }
     const l = ctx.layout();
     if (l) for (const p of paths) if (insideDownloads(l.downloads, p)) noteDownloadUse(l.downloads, p, s.request.purpose);
-    state = undefined;
+    close(s);
     s.request.done(paths);
   }
 
@@ -211,7 +262,7 @@ export function createFilePicker(ctx: FilePickerContext) {
       const up = parentWithin(s.dir, s.place.kind === 'drive' ? undefined : s.place.path);
       if (up) return openDir(s, up);
     }
-    state = undefined;
+    close(s);
     s.request.cancel();
   }
 
@@ -219,6 +270,8 @@ export function createFilePicker(ctx: FilePickerContext) {
     const r = s.request;
     const multiple = r.mode === 'files' || r.mode === 'files-or-folder';
     const actions: Action[] = [];
+    /** Fichier de chaque action qui en désigne un : l'aperçu suit le curseur. */
+    const previewFiles = new Map<number, string>();
     const sections: Section[] = [];
     if (s.flash) sections.push({ kind: 'flash', rows: [{ text: s.flash.text, tone: s.flash.tone }] });
 
@@ -234,26 +287,30 @@ export function createFilePicker(ctx: FilePickerContext) {
     let title: string;
     let hidden = 0;
     let error: string | undefined;
+    let loading = false;
     if (s.place.kind === 'cp-downloads') {
       title = t('Récents');
       const { shown, hidden: h } = cpEntries(s);
       hidden = h;
-      for (const e of shown) rows.push(fileRow(s, e.file, { name: e.label ?? e.name, kind: DOWNLOAD_KIND_LABELS[e.kind], detail: downloadLine(e), matches: matchesFilter(e.name, r.filter), note: useNote(e), origin: e.origin === 'windows' ? 'Windows' : undefined }, actions, multiple));
+      for (const e of shown) rows.push(fileRow(s, e.file, { name: e.label ?? e.name, kind: DOWNLOAD_KIND_LABELS[e.kind], detail: downloadLine(e), matches: matchesFilter(e.name, r.filter), note: useNote(e), origin: e.origin === 'windows' ? 'Windows' : undefined }, actions, multiple, previewFiles));
     } else {
       const dir = s.dir!;
       title = path.basename(dir) || dir;
-      const listing = listFolder(dir, { filter: r.filter, showAll: s.showAll, sort: s.sort, foldersOnly: r.mode === 'folder' });
-      hidden = listing.hidden;
-      error = listing.error;
-      for (const e of listing.entries) {
+      // Le contenu a été lu à l'ouverture du dossier (load) : rien n'est lu ici.
+      const listing = s.listed?.dir === dir ? s.listed.value : undefined;
+      loading = !listing;
+      hidden = listing?.hidden ?? 0;
+      error = listing?.error;
+      for (const e of listing?.entries ?? []) {
         if (e.dir) {
           const action = actions.length;
           actions.push({ label: e.name, run: () => openDir(s, e.path) });
           rows.push({ text: e.name, detail: t('Dossier · {date}', { date: day(e.mtimeMs) }), icon: 'folder', action, pick: true });
-        } else rows.push(fileRow(s, e.path, { name: e.name, kind: DOWNLOAD_KIND_LABELS[e.kind], detail: `${formatSize(e.size)} · ${day(e.mtimeMs)}`, matches: e.matches }, actions, multiple));
+        } else rows.push(fileRow(s, e.path, { name: e.name, kind: DOWNLOAD_KIND_LABELS[e.kind], detail: `${formatSize(e.size)} · ${day(e.mtimeMs)}`, matches: e.matches }, actions, multiple, previewFiles));
       }
     }
-    if (error) rows.push({ text: error, detail: t('Choisis un autre emplacement, ou « Réessayer » une fois la clé rebranchée.'), tone: 'warning' });
+    if (loading) rows.push({ text: t('Lecture du dossier…'), detail: t('Une clé USB ou un disque réseau peut mettre quelques secondes.'), tone: 'quiet' });
+    else if (error) rows.push({ text: error, detail: t('Choisis un autre emplacement, ou « Réessayer » une fois la clé rebranchée.'), tone: 'warning' });
     else if (!rows.length) {
       rows.push(
         hidden
@@ -262,7 +319,7 @@ export function createFilePicker(ctx: FilePickerContext) {
             ? { text: t('Aucun téléchargement pour le moment'), detail: t('Ce que tu télécharges apparaît ici, où qu’il ait été rangé. Essaie une clé USB, le Bureau…'), tone: 'quiet' }
             : { text: r.mode === 'folder' ? t('Aucun sous-dossier') : t('Ce dossier est vide'), tone: 'quiet' },
       );
-    } else if (hidden) rows.push({ text: tn(hidden, '{n} autre fichier caché : il ne convient pas ici', '{n} autres fichiers cachés : ils ne conviennent pas ici'), tone: 'quiet' });
+    } else if (hidden && !loading) rows.push({ text: tn(hidden, '{n} autre fichier caché : il ne convient pas ici', '{n} autres fichiers cachés : ils ne conviennent pas ici'), tone: 'quiet' });
     sections.push({ kind: 'entries', title, rows });
 
     // Gestes.
@@ -279,11 +336,15 @@ export function createFilePicker(ctx: FilePickerContext) {
       gestures.push({ label: t('Prendre ce dossier entier'), detail: t('« {name} » et ses sous-dossiers', { name: path.basename(s.dir) || s.dir }), icon: 'folder', tone: r.mode === 'folder' ? 'ok' : undefined, run: () => finish(s, [s.dir!]) });
     const up = s.dir && s.place.kind !== 'cp-downloads' ? parentWithin(s.dir, s.place.kind === 'drive' ? undefined : s.place.path) : undefined;
     if (up) gestures.push({ label: t('Dossier parent'), detail: shortPath(up, 48), icon: 'chevron-left', run: () => openDir(s, up) });
-    if (r.filter && r.mode !== 'folder') gestures.push({ label: s.showAll ? t('Seulement ce qui convient') : t('Afficher tous les fichiers'), detail: s.showAll ? r.filter.label : t('Filtre : {label}', { label: r.filter.label }), icon: 'filter', run: () => ((s.showAll = !s.showAll), ctx.broadcast()) });
-    gestures.push({ label: s.sort === 'date' ? t('Trier par nom') : t('Trier par date'), detail: s.sort === 'date' ? t('Aujourd’hui : les plus récents d’abord') : t('Aujourd’hui : par nom'), icon: 'sort', run: () => ((s.sort = s.sort === 'date' ? 'name' : 'date'), ctx.broadcast()) });
+    if (r.filter && r.mode !== 'folder') gestures.push({ label: s.showAll ? t('Seulement ce qui convient') : t('Afficher tous les fichiers'), detail: s.showAll ? r.filter.label : t('Filtre : {label}', { label: r.filter.label }), icon: 'filter', run: () => ((s.showAll = !s.showAll), ctx.broadcast(), load(s)) });
+    gestures.push({ label: s.sort === 'date' ? t('Trier par nom') : t('Trier par date'), detail: s.sort === 'date' ? t('Aujourd’hui : les plus récents d’abord') : t('Aujourd’hui : par nom'), icon: 'sort', run: () => ((s.sort = s.sort === 'date' ? 'name' : 'date'), ctx.broadcast(), load(s)) });
     if (error) gestures.push({ label: t('Réessayer'), icon: 'refresh', run: () => openDir(s, s.dir!) });
-    gestures.push({ label: t('Annuler'), icon: 'close', run: () => ((state = undefined), r.cancel()) });
+    gestures.push({ label: t('Annuler'), icon: 'close', run: () => (close(s), r.cancel()) });
     actions.push(...gestures);
+
+    // Le fichier sous le curseur : son aperçu se prépare plus tard (rien n'est lu ici) et l'écran se redessine quand il est prêt.
+    const under = previewFiles.get(ctx.cursor());
+    ctx.previews.want(under);
 
     const where = s.place.kind === 'cp-downloads' ? t('Récents : tout ce que tu as téléchargé') : shortPath(s.dir!, 70);
     const chosen = multiple && s.selected.length ? tn(s.selected.length, '{n} fichier choisi', '{n} fichiers choisis') : undefined;
@@ -303,6 +364,7 @@ export function createFilePicker(ctx: FilePickerContext) {
       actions,
       back: () => back(s),
       variant: 'picker',
+      preview: ctx.previews.view(under),
       hint: up || s.place.kind === 'drive' ? t('Flippers : choisir · Valider : ouvrir, cocher ou prendre · Retour : dossier parent') : t('Flippers : choisir · Valider : ouvrir, cocher ou prendre · Retour : annuler'),
       // Glisser un fichier sur la fenêtre : il est pris comme s'il avait été choisi.
       drop: (paths) => {
@@ -313,8 +375,9 @@ export function createFilePicker(ctx: FilePickerContext) {
   }
 
   /** Ligne d'un fichier : coché (plusieurs), pris (un seul), ou qui ne convient pas. */
-  function fileRow(s: PickerState, file: string, f: { name: string; kind: string; detail: string; matches: boolean; note?: Row['note']; origin?: string }, actions: Action[], multiple: boolean): Row {
+  function fileRow(s: PickerState, file: string, f: { name: string; kind: string; detail: string; matches: boolean; note?: Row['note']; origin?: string }, actions: Action[], multiple: boolean, previewFiles: Map<number, string>): Row {
     const action = actions.length;
+    previewFiles.set(action, file);
     const chosen = s.selected.some((p) => p.toLowerCase() === file.toLowerCase());
     actions.push({
       label: f.name,

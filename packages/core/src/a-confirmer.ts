@@ -26,6 +26,16 @@ import { readInfo, type TableEntry } from './tables';
 /** Jusqu'à ce nombre de questions, le plan les pose une à une avant de s'ouvrir ; au-delà, elles vont dans « Tables à confirmer ». */
 export const ASK_UP_TO = 3;
 
+/**
+ * Un import « en masse » : plus de tables que ce que le plan pose une à une, ou plus de questions que ASK_UP_TO.
+ * Le plan n'offre alors aucune action par table (changer le jeu, le VPX, l'option du PuP-Pack) : « Installer » prend le
+ * choix proposé, et chaque question reste dans « Tables à confirmer ». Une seule règle, quel que soit le chemin
+ * d'ouverture du plan (dossier, archive, autre installation, glisser-déposer).
+ */
+export function isBulkPlan(plan: ImportPlan | undefined): boolean {
+  return Boolean(plan) && (plan!.tables.length > ASK_UP_TO || pendingQuestions(plan).length > ASK_UP_TO);
+}
+
 export type ConfirmKind = 'vps' | 'pup' | 'version';
 
 /** Une question du plan que l'utilisateur n'a pas encore tranchée. */

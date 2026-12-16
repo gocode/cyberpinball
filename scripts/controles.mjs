@@ -18,6 +18,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { forgetCompilation, recordCompilation } from './compilation-faite.mjs';
+import { preparerDependances } from './dependances.mjs';
 import { coordinationDir, currentBranch, recordFlaky } from './coordination.mjs';
 import { failureDetails, fichiersEnEchec, shortReport, totals } from './sortie-tests.mjs';
 import { collectTests } from './verifier.mjs';
@@ -223,6 +224,7 @@ export async function runControles({ cwd = here, tests = true, say = console.log
   const s = (f) => path.join(cwd, 'scripts', f);
   const tsc = path.join(cwd, 'node_modules', 'typescript', 'bin', 'tsc');
   const started = Date.now();
+  await preparerDependances(cwd, say);
   // La compilation dans l'ordre de npm run build (liens des espaces, puis sorties orphelines retirées
   // de dist\, puis tsc), tout du long ; traductions et audit, qui ne font que lire, pendant ce temps.
   const problems = [];

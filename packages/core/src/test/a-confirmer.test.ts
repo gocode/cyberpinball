@@ -9,6 +9,7 @@ import {
   checkConfirm,
   defaultAnswers,
   entriesFromPlan,
+  isBulkPlan,
   loadConfirm,
   pendingQuestions,
   pupSettleOps,
@@ -145,4 +146,24 @@ test('PuP-Pack réglé après coup : mêmes fichiers que l’option choisie avan
   const playlists = (f: ReturnType<typeof install>) => fs.readFileSync(path.join(f.plan.tables[0]!.folder, 'pupvideos', 'TheGoonies', 'playlists.pup'), 'utf8');
   assert.equal(playlists(silent), `playlists ${other}`);
   assert.equal(playlists(silent), playlists(before));
+});
+
+test('un import en masse : le plan n’offre aucune action par table, quel que soit le chemin d’ouverture', () => {
+  const plan = (tables: number, questions = 0) =>
+    ({ tables: Array.from({ length: tables }, (_, i) => ({ folder: `T${i}`, steps: [], ...(i < questions ? { vps: { key: `k${i}`, decided: false, candidates: [{ game: GAMES[0], score: 0.5 }], chosen: GAMES[0], fromFiles: { folderName: 'x' } } } : {}) })) }) as never;
+  assert.equal(isBulkPlan(undefined), false);
+  assert.equal(isBulkPlan(plan(3)), false, 'jusqu’à ASK_UP_TO tables : le plan pose ses questions une à une');
+  assert.equal(isBulkPlan(plan(4)), true, 'au-delà de ASK_UP_TO tables, même sans question : les choix de VPX par table non plus');
+  assert.equal(isBulkPlan(plan(12, 3)), true, 'une seule table de plus que le seuil suffit : 12 tables et 3 questions (le cas d’une autre installation)');
+  assert.equal(isBulkPlan(plan(3, 3)), false);
+  // La règle est unique : tout geste par table du plan passe par elle, et aucun drapeau d'ouverture ne la contourne.
+  const library = fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', 'app', 'src', 'library.ts'), 'utf8');
+  assert.ok(!/\bs\.deferred\b/.test(library), 'un drapeau posé à l’ouverture du plan laisserait un autre chemin d’ouverture sans la règle');
+  const loop = library.slice(library.indexOf('for (const tp of shownTables)'), library.indexOf('const askLater'));
+  for (const label of ["t('Changer le jeu')", "t('Changer le VPX')", "t('Mettre à jour ou garder les deux')"]) {
+    const at = loop.indexOf(label);
+    assert.ok(at >= 0, label);
+    assert.match(loop.slice(Math.max(0, at - 700), at), /deferredOf\(s\)/, `${label} : offert sans passer par la règle de l’import en masse`);
+  }
+  assert.match(loop, /if \(step\.pack && deferredOf\(s\)\)[^\n]*action: undefined/, 'l’option du PuP-Pack : sans action en masse');
 });

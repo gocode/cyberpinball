@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.131 · 2026-12-16
+
+- Importing many tables no longer stops on every question (VPS game, PuP-Pack option, version of an installed table): past 3 questions or 3 tables, the plan offers no per-table action (change the game, the VPX, the PuP-Pack option), "Install" takes the suggested choice, and "Tables to confirm" (in "Add a table") goes through them later, one by one or all at once, importing nothing again.
+- File picker and the sheet of a file in Recent: the preview of the file under the cursor shows next to the list, with the flippers, the mouse or the keyboard. An image, an animated GIF or a muted looping video; videos that Windows cannot play as they are (f4v, flv, avi, mkv…) are read again by ffmpeg when it is installed, as a short clip kept in Cyber Pinball's cache, never written next to your files. A format without preview, a file that is too big, empty or gone shows an icon and a sentence, never an empty frame or an error.
+- File picker: the content of a folder is read without blocking the menu. Opening a folder on a USB drive, a network drive or a sleeping disk no longer freezes the flippers: the screen shows "Reading the folder…" then fills in, and changing folder drops the read in progress.
+
 ### 0.2.7-essai.130 · 2026-12-16
 
 - Creators Catalog: each file of a creation is filed in a precise category, picked by group then by category: Tables (VPX, Future Pinball), Backglasses (directB2S, backglass image), Front-end media (one per type: wheel, playfield, backglass, DMD, topper, audio...) and Add-ons (PuP-Pack, AltSound, DMD colors, POV, DOF configuration, music). Cyber Pinball suggests the category from the file; your earlier drafts stay valid.

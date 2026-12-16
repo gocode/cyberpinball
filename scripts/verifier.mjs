@@ -23,6 +23,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NODE_TEST_ARGS, ensureElectron } from './tests-node.mjs';
+import { preparerDependances } from './dependances.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TEST_DIR = path.join(repo, 'packages', 'core', 'dist', 'test');
@@ -197,8 +198,10 @@ export function collectTests(root = repo) {
   ];
 }
 
-function main() {
+async function main() {
   const opts = parseArgs(process.argv.slice(2));
+  // Worktree neuf : dépendances liées à la réserve partagée, jamais un npm ci de plus (dependances.mjs).
+  await preparerDependances(repo);
   if (opts.build) {
     const run = spawnSync('npm run build', { cwd: repo, stdio: 'inherit', shell: true });
     if (run.status !== 0) process.exit(run.status ?? 1);
