@@ -1,6 +1,12 @@
 // Catalogue anglais : la ligue (app/src/ligue-menu.ts).
 // Clé : le texte français tel qu'il est passé à t() ou tn().
 export const messages: Record<string, string> = {
+  'La ligue : trois tables par semaine, un seul classement': 'The league: three tables a week, one ranking',
+  'Chaque semaine, mêmes tables et même version pour tous : un point par joueur battu, un pour avoir joué.': 'Every week, the same tables and version for everyone: a point per player beaten, one for playing.',
+  'Trois tables par semaine, dont des connues et des découvertes. Ta borne te dit si ta version ou ton nombre de billes ne convient pas, et tes deux meilleures parties comptent.': 'Three tables a week, some familiar and some to discover. Your cabinet tells you if your version or ball count does not fit, and your two best games count.',
+  'La saison d’essai dure quatre semaines, dans une seule division : inscris-toi, puis joue comme d’habitude.': 'The trial season lasts four weeks, in a single division: sign up, then play as usual.',
+  'Arène › Ligue': 'Arena › League',
+
   '{days} j {hours} h': '{days} d {hours} h',
   '{hours} h {minutes} min': '{hours} h {minutes} min',
   '{minutes} min': '{minutes} min',

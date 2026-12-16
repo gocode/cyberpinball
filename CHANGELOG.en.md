@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.139 · 2026-12-16
+
+- The league (Arena › League) now has its entry in What's new.
+- League: on Williams WPC tables whose map does not detail the setting, the ball count read (3) is used for the league only.
+
 ### 0.2.7-essai.138 · 2026-12-16
 
 - Creators Catalog: the early access now shows the categories first, by group (Tables, Backglasses, Front-end media, Add-ons) with the number of creations in each. Pressing a group lists its categories (Logo, Playfield, DMD, PuP-Pack, AltSound...), pressing a category shows only its creations, and pressing the chosen category removes it.

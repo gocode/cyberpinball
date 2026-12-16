@@ -72,6 +72,24 @@ export interface NewsItem {
 /** Les nouveautés, la plus récente d'abord. */
 export const NEWS: readonly NewsItem[] = [
   {
+    // La ligue, saison d'essai de 4 semaines (16/12/2026). Date à poser au jour de la version finale.
+    id: 'ligue',
+    beta: true,
+    date: '2026-12-16',
+    version: '0.2.7',
+    get title() { return t('La ligue : trois tables par semaine, un seul classement'); },
+    get detail() { return t('Chaque semaine, mêmes tables et même version pour tous : un point par joueur battu, un pour avoir joué.'); },
+    get more() {
+      return [
+        t('Trois tables par semaine, dont des connues et des découvertes. Ta borne te dit si ta version ou ton nombre de billes ne convient pas, et tes deux meilleures parties comptent.'),
+        t('La saison d’essai dure quatre semaines, dans une seule division : inscris-toi, puis joue comme d’habitude.'),
+      ];
+    },
+    get where() { return t('Arène › Ligue'); },
+    reach: { kind: 'arena' },
+  },
+
+  {
     // Le logo de la table sur la matrice de LED de la backboard, et des ambiances en 2D (16/12/2026).
     id: 'led-backboard-logo',
     date: '2026-12-16',

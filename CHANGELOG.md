@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.139 · 2026-12-16
+
+- La ligue (Arène › Ligue) a sa ligne dans les Nouveautés.
+- Ligue : sur les Williams WPC dont la carte ne détaille pas le réglage, le 3 billes lu est pris en compte pour la ligue seulement.
+
 ### 0.2.7-essai.138 · 2026-12-16
 
 - Catalogue des créateurs : l'avant-première montre en tête les catégories, par groupe (Tables, Frontons, Médias du front-end, Compléments) avec le nombre de créations de chacune. Un appui sur un groupe liste ses catégories (Logo, Playfield, DMD, PuP-Pack, AltSound...), un appui sur une catégorie n'affiche plus que ses créations, et un appui sur la catégorie retenue la retire.
