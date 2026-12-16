@@ -16,7 +16,7 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { signFeedback, signFeedbackAdmin } from '../feedback';
-import { createLeagueClient, LEAGUE_GRACE_MS, LEAGUE_WEEK_MS, leagueId, leagueScoreFits, verifyLeagueResult, type LeagueState, type LeagueTable } from '../ligue';
+import { createLeagueClient, leagueScore, LEAGUE_GRACE_MS, LEAGUE_WEEK_MS, leagueId, leagueScoreFits, verifyLeagueResult, type LeagueState, type LeagueTable } from '../ligue';
 import { signScore, type RankedScore } from '../rankings';
 import { createPlayerKey, type PlayerKey } from '../sharing';
 import { memoryD1, SERVICE_DIR } from './fausse-d1';
@@ -189,6 +189,18 @@ test('billes non relevées par la borne : refusées, jamais devinées', async ()
   const post = async (...scores: object[]) => ((await (await s.fetcher('https://t.cyberpinball.com/api/ligue/scores', { method: 'POST', body: JSON.stringify({ scores }) })).json()) as { scores: string[] }).scores;
   assert.deepEqual(await post(alix.score(table, 1000, { balls: undefined })), ['billes']);
   assert.equal(leagueScoreFits(alix.client.state(), alix.score(table, 1000, { balls: undefined }), s.clock.now), false);
+});
+
+test('le 3 lu sur une carte non détaillée part à la ligue seulement, re-signé', () => {
+  const key = createPlayerKey();
+  const sent = signScore(key, { name: 'Alix', board: `${'a'.repeat(64)}:`, table: { title: 'Essai', vpsId: 'abc' }, score: 10, at: new Date(START).toISOString(), how: 'rom' });
+  const mine = leagueScore(sent, { balls: 3, source: 'rom', deduced: true }, key);
+  assert.equal(mine.balls, 3);
+  assert.notEqual(mine.sig, sent.sig);
+  assert.equal(sent.balls, undefined);
+  assert.equal(leagueScore(sent, { balls: 5, source: 'rom', deduced: true }, key), sent);
+  assert.equal(leagueScore(sent, { balls: 3, source: 'rom' }, key), sent);
+  assert.equal(leagueScore(sent, undefined, key), sent);
 });
 
 test('hors ligne : pris jusqu’à 24 h après la fin, puis clos, signé, figé', async () => {

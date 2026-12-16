@@ -37,6 +37,8 @@ export interface LeagueMenuHost {
   install(table: LeagueTable): void;
   /** La borne parle-t-elle au service (profil en ligne) ? Sinon, seul l'état gardé se montre. */
   online(): boolean;
+  /** Billes lues pour la ligue sur cette table (le 3 d'une ROM à carte non détaillée compte ici) ; 'pending' tant que la lecture n'est pas faite. */
+  balls?(table: TableEntry, ready: () => void): number | 'pending' | undefined;
   /** Clé qui vérifie les résultats clos ; par défaut celle du service (essais : la leur). */
   resultKey?: string;
   now?(): Date;
@@ -89,11 +91,12 @@ export function createLeagueMenu(host: LeagueMenuHost): LeagueMenu {
   }
 
   /** Une table de la semaine : la jouer si ma version est celle de la ligue, sinon l'installer. */
-  function tableCard(table: LeagueTable, mine: LeagueLine | undefined): HubCardSpec {
+  function tableCard(table: LeagueTable, mine: LeagueLine | undefined, here: () => void): HubCardSpec {
     const entry = host.table({ title: table.title, vpsId: table.vpsId });
     const local = entry ? host.rankings.version(entry) : undefined;
     const same = local?.state === 'ok' && local.board === table.board;
-    const balls = same && local.balls && local.balls !== table.balls ? local.balls : undefined;
+    const read = !same ? undefined : host.balls ? host.balls(entry!, here) : local.balls;
+    const balls = typeof read === 'number' && read !== table.balls ? read : undefined;
     const played = mine?.tables?.find((x) => x.board === table.board);
     const status = !entry
       ? t('Absente : Valider pour l’installer')
@@ -103,11 +106,13 @@ export function createLeagueMenu(host: LeagueMenuHost): LeagueMenu {
           ? t('Ta version diffère de celle de la ligue : Valider pour l’installer')
           : balls
             ? t('Règle-la sur {n} billes par partie (tu es à {mine})', { n: table.balls, mine: balls })
-            : !local.balls
-              ? t('Nombre de billes illisible sur ta borne : ton score ne comptera pas')
-              : played
-                ? t('Ton meilleur : {score}', { score: fmt(played.score) })
-                : t('Prête : Valider pour jouer');
+            : read === 'pending'
+              ? t('Version en calcul…')
+              : !read
+                ? t('Nombre de billes illisible sur ta borne : ton score ne comptera pas')
+                : played
+                  ? t('Ton meilleur : {score}', { score: fmt(played.score) })
+                  : t('Prête : Valider pour jouer');
     const kind = table.voted ? t('Choisie au vote') : table.kind === 'connue' ? t('Connue') : t('Découverte');
     const facts = [table.manufacturer, table.year ? String(table.year) : undefined, table.version ? t('version {v}', { v: table.version }) : undefined, tn(table.balls, '{n} bille', '{n} billes')];
     return {
@@ -196,7 +201,7 @@ export function createLeagueMenu(host: LeagueMenuHost): LeagueMenu {
 
     if (week) {
       const own = week.classement.find((l) => l.id === mineId);
-      out.push({ title: t('Les tables de la semaine'), note: t('Tes 2 meilleures comptent'), layout: 'list', cards: week.tables.map((x) => tableCard(x, own)) });
+      out.push({ title: t('Les tables de la semaine'), note: t('Tes 2 meilleures comptent'), layout: 'list', cards: week.tables.map((x) => tableCard(x, own, here)) });
     }
     // La semaine finie, pas encore close : les scores d'une borne qui était hors ligne arrivent encore.
     for (const late of state.ouvertes ?? []) {
