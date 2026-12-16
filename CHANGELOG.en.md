@@ -13,6 +13,20 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.138 · 2026-12-16
+
+- Creators Catalog: the early access now shows the categories first, by group (Tables, Backglasses, Front-end media, Add-ons) with the number of creations in each. Pressing a group lists its categories (Logo, Playfield, DMD, PuP-Pack, AltSound...), pressing a category shows only its creations, and pressing the chosen category removes it.
+- Creators Catalog: the language (French, English, German, Spanish, Italian, Portuguese, Dutch) is ticked in a creation's properties, several if needed, and can be filtered in "Filter...".
+- Publish a creation: the gesture is now called "Direct download link" everywhere. As soon as a file is added, the next step asks for it (the file must already be online: your VPUniverse page, a GitHub release, Google Drive or Dropbox); you can skip it, and the file's line then shows "+ Direct download link". The warning when sending names that gesture, and a link that leads to a page rather than to the file is flagged. The file link sits right before the "Presentation page link", the two are told apart by their label and help text, and the screen reminds you that Cyber Pinball only hosts the gallery's presentation images: your files stay with you.
+- Rankings: when a table's ball count cannot be read, the log now says why (WPC read at 3 balls from a bare map, map without adjustments, no .nv, no map...) instead of just "unknown balls".
+- On a cabinet, a list shown above a long list of actions (Publish a creation, media, downloads…) keeps its share of the height: the selected item no longer disappears under the list's header.
+- A selected item taller than its list now shows from its top, right under the frame's edge.
+- A front-end screen left black or frozen after Cyber Pinball's graphics engine crashes (often right after a game) now recovers on its own: it is reloaded, no PC restart needed. Only the broken screen is touched, never during the intro or a game.
+- The DMD no longer stays black after such a crash on the welcome screen: PRESS START is redrawn right away.
+- Creator Catalog: now that the registry runs on Cyber Pinball's server, that server's service can serve the creations' image gallery, which stays in its own separate storage space. Nothing changes for you.
+- The service keeps the image storage closed until it has its own dedicated access: without it, the gallery stays unavailable and the rest of the Catalog works as before. An hourly cleanup deletes images that are no longer needed.
+- Internal statistics improvements.
+
 ### 0.2.7-essai.136 · 2026-12-16
 
 - Rule sheets: your cab now surveys, by itself, at rest and silently, the tables that have no sheet yet (the rules text stored in the table, element names, bounded excerpts of its script) and sends them so the sheet can be written. Never during a game, never any path, name or image. On by default, can be turned off in the statistics.

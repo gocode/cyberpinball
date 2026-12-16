@@ -328,6 +328,16 @@
       this.image = this.smallCtx.createImageData(cols, rows);
       this.mask = document.createElement('canvas');
       this.setColor(color);
+      // Arrêt du GPU de Chromium : il rend les canevas vides (contextrestored). Une image tenue
+      // (PRESS START de l'ouverture) ne serait jamais redessinée : le DMD restait noir (PinCab,
+      // 16/12/2026). Masque refait, image redessinée ; data-redraws : gpu-recover.ts n'a pas à recharger.
+      this.canvas.dataset.redraws = '';
+      const restore = () => {
+        this.pitch = 0;
+        this.resize();
+      };
+      this.canvas.addEventListener('contextrestored', restore);
+      this.mask.addEventListener('contextrestored', restore);
     }
 
     setColor(color) {

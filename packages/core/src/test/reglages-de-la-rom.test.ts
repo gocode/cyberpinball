@@ -9,7 +9,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { rankingBalls, romBallsPerGame, tableBallCount, type RomMemory } from '../ballcount';
+import { ballGap, rankingBalls, romBallsPerGame, tableBallCount, type RomMemory } from '../ballcount';
 import { setLanguage } from '../i18n';
 import {
   isBallsSetting,
@@ -355,4 +355,18 @@ test('l’écran (app) : rien d’écrit pendant une partie ; sinon écrit, cons
   const unknown = screen.createRomAdjust({ dataDir, romsOf: () => ['bttf_a27'], sharedPinmame: () => shared }).view(fiche);
   assert.equal(screen.romTabShown(unknown), true);
   assert.match(screen.romDetail(unknown, undefined, false).lines![0]!, /ne peut pas les régler/);
+});
+
+test('billes inconnues en ligne : la raison est toujours dite (diagnostic, jamais un silence)', async () => {
+  const gap = (roms: string[], memory: RomMemory | undefined, nv?: Buffer, script?: string) => ballGap({ roms, ...(script ? { script } : {}), nv: () => nv, memory: async () => memory });
+  assert.equal(await gap(['mm_109b'], BARE, bareNv(3)), 'three-deduced-hidden');
+  assert.equal(await gap(['mm_109b'], BARE, bareNv(5)), undefined);
+  assert.equal(await gap(['mm_109b'], BARE, undefined), 'no-nv');
+  assert.equal(await gap(['mm_109b'], BARE, bareNv(60)), 'unreadable');
+  assert.equal(await gap(['xx_1'], undefined, bareNv()), 'no-map');
+  const noAdjust = { map: { _metadata: { platform: 'dataeast' } }, platform: {} } as RomMemory;
+  assert.equal(await gap(['bttf_a27'], noAdjust, bareNv()), 'map-without-adjustments');
+  assert.equal(await gap([], undefined, undefined, 'Sub A\nEnd Sub'), 'no-script-setting');
+  assert.equal(await gap([], undefined, undefined, 'Const BallsPerGame = 3'), undefined);
+  assert.equal(await gap([], undefined), 'no-rom');
 });

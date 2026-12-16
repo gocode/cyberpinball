@@ -6,16 +6,17 @@
 // Chaque corps est un JSON borné (lu avec une limite dure) ; la seule écriture est dans la base SQLite.
 
 import { creatorCatalogue } from '../catalogue.mjs';
-import { ADMIN_BODY_MAX, CAT_INDEX_BODY_MAX, HEX64, LANGS, adminKey, boundedText, cleanText, cleanWho, creerLimite, ed25519, fromB64, fromB64u, fromHex, markSeen, newId, reply, seen, sha256hex, signedRequest, toB64u, verifyAdmin, writeOnce } from './outils.mjs';
+import { ADMIN_BODY_MAX, CAT_INDEX_BODY_MAX, HEX64, LANGS, adminKey, boundedText, cleanText, cleanWho, creerLimite, ed25519, fromB64, fromB64u, fromHex, markSeen, newId, reply, seen, sha256hex, signedRequest, toB64u, verifyAdmin, verifySigned, writeOnce } from './outils.mjs';
 
 /** Les pages qui appellent ce service d'un autre domaine : la page du téléphone, servie par le Worker. */
 export const ORIGINES_PAGES = ['https://t.cyberpinball.com'];
 
-export function creerServiceCatalogue({ db, env = {}, maintenant = Date.now, limite = creerLimite({ maintenant }), origines = ORIGINES_PAGES } = {}) {
+export function creerServiceCatalogue({ db, env = {}, images, maintenant = Date.now, limite = creerLimite({ maintenant }), origines = ORIGINES_PAGES } = {}) {
   /** L'adresse du joueur : celle que le serveur a lue chez Caddy (serveur.mjs), jamais un en-tête du client. */
   const limited = (request, _env, sorte = 'retours') => limite(`${sorte}:${request.headers.get('CF-Connecting-IP') ?? 'inconnue'}`);
-  const catalogue = creatorCatalogue({ cleanText, cleanWho, reply, limited, boundedText, sha256hex, signedRequest, seen, markSeen, writeOnce, fromB64, fromB64u, toB64u, fromHex, ed25519, newId, adminKey, HEX64, LANGS });
-  const portee = { ...env, RETOURS: db };
+  const catalogue = creatorCatalogue({ cleanText, cleanWho, reply, limited, boundedText, verifySigned, sha256hex, signedRequest, seen, markSeen, writeOnce, fromB64, fromB64u, toB64u, fromHex, ed25519, newId, adminKey, HEX64, LANGS });
+  // Les images de la galerie restent sur R2 (seau cp-catalogue-images) : `images` est ce seau (r2-s3.mjs). Sans lui, les routes d'images répondent 503.
+  const portee = { ...env, RETOURS: db, ...(images ? { IMAGES: images } : {}) };
 
   /** Les en-têtes CORS : seulement pour une page connue, et seulement pour les routes du téléphone. */
   const cors = (request, url) => {
@@ -54,7 +55,12 @@ export function creerServiceCatalogue({ db, env = {}, maintenant = Date.now, lim
     return answered ?? reply(404, { erreur: 'inconnue' });
   }
 
-  return async function service(request) {
+  /** Chaque heure (serveur.mjs) : les images mortes et les objets sans ligne, comme le cron du Worker. */
+  let curseur = '';
+  const memoire = { get: async () => curseur, put: async (_nom, valeur) => { curseur = valeur; } };
+  const entretien = (now = maintenant()) => catalogue.tidy({ ...portee, ADRESSES: memoire }, now);
+
+  async function service(request) {
     const now = maintenant();
     const url = new URL(request.url);
     const path = url.pathname;
@@ -77,5 +83,7 @@ export function creerServiceCatalogue({ db, env = {}, maintenant = Date.now, lim
       console.error('catalogue', path, e instanceof Error ? e.message : String(e));
       return reply(500, { erreur: 'interne' });
     }
-  };
+  }
+  service.entretien = entretien;
+  return service;
 }

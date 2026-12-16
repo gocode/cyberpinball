@@ -11,7 +11,7 @@ import * as path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { CATALOG_PREVIEW_CHANNEL, createInvitation, signPreviewIndex, type CatalogAccess, type CatalogIndex, type CatalogWork, type OwnWork, type PasskeyRegistration, type ReviewsAnswer, type WorkReaction } from '../creator-catalog';
-import type { WorkPart, WorkSheet } from '../creator-work';
+import { linkIsPage, type WorkPart, type WorkSheet } from '../creator-work';
 import { signFeedbackAdmin } from '../feedback';
 import { createPlayerKey } from '../sharing';
 import { fakePasskey } from './fausse-cle-acces';
@@ -197,9 +197,15 @@ async function world(t: TestContext) {
       prompt = undefined;
       done(value);
     };
+    const prompting = () => prompt !== undefined;
+    const cancel = () => {
+      const done = prompt!;
+      prompt = undefined;
+      done(undefined);
+    };
     const detailOf = (label: string) => build().actions.find((x) => x.label === label)?.detail;
     const has = (label: string) => build().actions.some((x) => x.label === label);
-    return { menu, until, texts, choose, type, detailOf, has, installed, opened, installer, heading: () => build().heading, pick: (...files: string[]) => void (picked = files) };
+    return { menu, until, texts, choose, type, prompting, cancel, detailOf, has, installed, opened, installer, heading: () => build().heading, pick: (...files: string[]) => void (picked = files) };
   }
 
   return { admin, appel, web, pc, creator, tool, works, screens, db: env.RETOURS };
@@ -228,12 +234,18 @@ test('du dépôt à l’installation sur un second PC', async (t) => {
   assert.ok(s.texts().some((x) => x.includes('titre')), s.texts().join('|'));
   s.pick(path.join(files, 'Comete.directb2s'));
   s.choose('Ajouter un fichier…');
+  // Le fichier ajouté, l'étape suivante demande son lien de téléchargement direct : on la passe.
+  await s.until(() => s.prompting(), 'lien demandé');
+  s.cancel();
   await s.until(() => s.texts().includes('Comete.directb2s'), 'fichier ajouté');
   s.choose('Comete.directb2s');
-  s.choose('Adresse du fichier…');
+  s.choose('Lien de téléchargement direct…');
   s.type('http://fichiers.example.com/x');
-  assert.ok(s.texts().some((x) => x.startsWith('Adresse refusée')));
-  s.choose('Adresse du fichier…');
+  assert.ok(s.texts().some((x) => x.startsWith('Lien refusé')));
+  s.choose('Lien de téléchargement direct…');
+  s.type('https://exemple.com/page.html');
+  assert.ok(s.texts().some((x) => x.startsWith('Ce lien mène à une page')), s.texts().join('|'));
+  s.choose('Lien de téléchargement direct…');
   s.type('https://fichiers.example.com/Comete.directb2s');
   s.choose('Ajouter un aperçu…');
   s.type('https://fichiers.example.com/apercu.png');
@@ -243,7 +255,7 @@ test('du dépôt à l’installation sur un second PC', async (t) => {
   s.choose('Tables compatibles…');
   s.choose('Comète');
   s.choose('Terminé');
-  s.choose('Ajouter un lien de page…');
+  s.choose('Lien de la page de présentation…');
   s.type('https://videos.example.com/comete');
   s.choose('Envoyer au contrôle');
   await s.until(() => s.heading() === 'Mes créations', 'envoi');
@@ -485,9 +497,12 @@ test('tables compatibles : recherche dans la base VPS, version précise ; retrou
   s.menu.entries(() => undefined)[0]!.run();
   s.pick(path.join(files, 'Comete.directb2s'));
   s.choose('Ajouter un fichier…');
+  // Le fichier ajouté, l'étape suivante demande son lien de téléchargement direct : on la passe.
+  await s.until(() => s.prompting(), 'lien demandé');
+  s.cancel();
   await s.until(() => s.texts().includes('Comete.directb2s'), 'fichier ajouté');
   s.choose('Comete.directb2s');
-  s.choose('Adresse du fichier…');
+  s.choose('Lien de téléchargement direct…');
   s.type('https://fichiers.example.com/Comete.directb2s');
   s.choose('Ajouter un aperçu…');
   s.type('https://fichiers.example.com/apercu.png');
@@ -568,29 +583,32 @@ test('adresses des fichiers : l’alerte nomme les fichiers, chacun a son action
   s.menu.entries(() => undefined)[0]!.run();
   s.pick(path.join(files, 'Comete.directb2s'), path.join(files, 'Cadre.directb2s'));
   s.choose('Ajouter un fichier…');
+  // L'ajout enchaîne sur le lien de téléchargement direct du premier fichier, puis du suivant ; on donne le premier et on passe le second.
+  await s.until(() => s.prompting(), 'premier lien demandé');
+  s.type('https://fichiers.example.com/Comete.directb2s');
+  assert.ok(s.prompting(), 'le fichier suivant est demandé dans la foulée');
+  s.cancel();
   await s.until(() => s.texts().includes('Cadre.directb2s') && s.texts().includes('Comete.directb2s'), 'fichiers ajoutés');
+  assert.ok(s.texts().some((x) => x.includes('+ Lien de téléchargement direct')), 'la ligne du fichier passé le propose');
   s.choose('Titre…');
   s.type('Comète de cuivre');
-  // L'alerte dit quels fichiers n'ont pas d'adresse, et chacun a son action directe.
-  assert.ok(s.has('Donner l’adresse de Comete.directb2s…') && s.has('Donner l’adresse de Cadre.directb2s…'));
+  // L'alerte dit quels fichiers n'ont pas de lien, et chacun a son action directe.
+  assert.ok(!s.has('Lien de téléchargement direct de Comete.directb2s…') && s.has('Lien de téléchargement direct de Cadre.directb2s…'));
   s.choose('Envoyer au contrôle');
-  assert.ok(s.texts().some((x) => x.includes('Il manque l’adresse de téléchargement de :') && x.includes('Comete.directb2s') && x.includes('Cadre.directb2s')), s.texts().join('|'));
-  s.choose('Donner l’adresse de Comete.directb2s…');
-  s.type('https://fichiers.example.com/Comete.directb2s');
-  assert.ok(!s.has('Donner l’adresse de Comete.directb2s…') && s.has('Donner l’adresse de Cadre.directb2s…'));
-  s.choose('Envoyer au contrôle');
-  const alert = s.texts().find((x) => x.includes('Il manque l’adresse de téléchargement de :'))!;
-  assert.ok(alert.includes('Cadre.directb2s') && !alert.includes('Comete.directb2s'), alert);
+  const alert = s.texts().find((x) => x.includes('Il manque le lien de téléchargement direct de :'))!;
+  assert.ok(alert && alert.includes('Cadre.directb2s') && !alert.includes('Comete.directb2s'), s.texts().join('|'));
+  // L'avertissement désigne le vrai geste, et dit que le fichier doit déjà être en ligne.
+  assert.ok(s.texts().some((x) => x.includes('Lien de téléchargement direct de…') && x.includes('déjà être en ligne')), s.texts().join('|'));
   // « Ajouter un lien » ne donne pas l'adresse d'un fichier ; s'il en a l'air, la borne le propose.
-  assert.match(s.detailOf('Ajouter un lien de page…') ?? '', /pas l’adresse d’un fichier/);
-  s.choose('Ajouter un lien de page…');
+  assert.match(s.detailOf('Lien de la page de présentation…') ?? '', /Ce n’est pas le fichier/);
+  s.choose('Lien de la page de présentation…');
   s.type('https://mon.example.com/telechargements/Cadre.directb2s');
-  assert.ok(s.has('L’utiliser comme adresse de Cadre.directb2s') && s.has('La garder comme lien de page'));
-  s.choose('L’utiliser comme adresse de Cadre.directb2s');
-  assert.ok(!s.has('Donner l’adresse de Cadre.directb2s…'));
+  assert.ok(s.has('L’utiliser comme lien de téléchargement direct de Cadre.directb2s') && s.has('La garder comme lien de page'));
+  s.choose('L’utiliser comme lien de téléchargement direct de Cadre.directb2s');
+  assert.ok(!s.has('Lien de téléchargement direct de Cadre.directb2s…'));
   assert.ok(!s.has('Retirer le dernier lien'), 'le lien du fichier n’est pas devenu un lien de page');
   // Une vraie page de vidéo reste un lien de page, sans question.
-  s.choose('Ajouter un lien de page…');
+  s.choose('Lien de la page de présentation…');
   s.type('https://videos.example.com/comete');
   assert.ok(s.has('Retirer le dernier lien'));
 });
@@ -604,6 +622,33 @@ test('service : une catégorie inconnue ou une fiche mal formée est refusée au
   assert.equal(unknown.ok, false);
   const badTables = await author.catalog.deposit({ ...sheetOf('Tables', [part(w.web, 'c.directb2s', 'x')]), tables: 'oui' as never });
   assert.equal(badTables.ok, false);
-  const fine = await author.catalog.deposit({ ...sheetOf('Fine', [part(w.web, 'd.directb2s', 'x', { sorte: 'fronton-image' })]), proprietes: { usages: ['borne'], ecrans: 2 } });
+  const fine = await author.catalog.deposit({ ...sheetOf('Fine', [part(w.web, 'd.directb2s', 'x', { sorte: 'fronton-image' })]), proprietes: { usages: ['borne'], langues: ['fr', 'en', 'xx'] as never, ecrans: 2 } });
   assert.ok(fine.ok);
+  // La langue traverse le service sans être perdue (le registre du VPS exécute ce même code) : la console la relit, remise au net, pour le sommaire signé.
+  const listed = (await w.works.lister()).find((x) => x.fiche?.titre === 'Fine');
+  assert.deepEqual(listed?.fiche?.proprietes?.langues, ['fr', 'en']);
+  assert.deepEqual(listed?.fiche?.proprietes?.usages, ['borne']);
+});
+
+test('le lien d\'un fichier : une page (vidéo, dépôt, fiche, aperçu de partage) est reconnue, un lien qui télécharge est gardé', () => {
+  for (const page of ['https://www.youtube.com/watch?v=abc', 'https://github.com/toi/projet', 'https://github.com/toi/projet/releases', 'https://github.com/toi/projet/blob/main/a.vpx', 'https://vpuniverse.com/files/file/123-logo/', 'https://drive.google.com/file/d/abc/view', 'https://www.dropbox.com/s/abc/logo.png?dl=0', 'https://exemple.com/telecharger.php', 'https://exemple.com/page.html']) {
+    assert.equal(linkIsPage(page), true, page);
+  }
+  for (const file of ['https://github.com/toi/projet/releases/download/v1/logo.png', 'https://vpuniverse.com/files/file/123-logo/?do=download', 'https://www.dropbox.com/s/abc/logo.png?dl=1', 'https://exemple.com/fichiers/logo.png', 'https://drive.google.com/uc?export=download&id=abc']) {
+    assert.equal(linkIsPage(file), false, file);
+  }
+});
+
+test('l\'écran « Publier une création » : un message qui renvoie à un geste nomme le contrôle réel, jamais « la ligne dans la liste »', () => {
+  const source = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'creator-work-menu.ts'), 'utf8');
+  const en = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'core', 'src', 'i18n', 'en', 'creatorcatalog.ts'), 'utf8');
+  for (const dead of ['à la ligne du fichier', 'ligne du fichier, dans la liste', 'dans la liste.', 'Donner l’adresse', 'Adresse à donner', 'Il manque l’adresse']) assert.ok(!source.includes(dead), dead);
+  // Le geste porte le même nom partout, en français comme en anglais ; la saisie explique que le fichier doit déjà être en ligne.
+  assert.ok(source.includes('Lien de téléchargement direct de {file}…'));
+  assert.ok(source.includes('Le fichier doit déjà être en ligne'));
+  assert.ok(en.includes("'Lien de téléchargement direct de {file}…': 'Direct download link for {file}…'"));
+  assert.ok(/askLinks\(added\)/.test(source), 'l\'ajout d\'un fichier enchaîne sur son lien');
+  // Les deux liens se distinguent à leur libellé et à leur aide, et le lien du fichier précède celui de la page.
+  assert.ok(source.indexOf("t('Lien de téléchargement direct de {file}…'") < source.indexOf("t('Lien de la page de présentation…'"), 'le lien du fichier est juste avant celui de la page');
+  assert.ok(source.includes('n’héberge que les images de présentation de la galerie'), 'l’hébergement est dit sur l’écran');
 });

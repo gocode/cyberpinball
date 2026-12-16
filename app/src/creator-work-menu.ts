@@ -22,6 +22,7 @@ import {
   mergeDeduced,
   needsBrowser,
   partOfFileLink,
+  linkIsPage,
   partsWithoutAddress,
   PREVIEWED_KINDS,
   readWorkKind,
@@ -138,7 +139,7 @@ const PROBLEM: Record<WorkProblem, () => string> = {
   lien: () => t('Un lien ne convient pas : il doit commencer par https://'),
   parties: () => t('Ajoute au moins un fichier'),
   fichier: () => t('Deux fichiers portent le même nom, ou un nom ne convient pas'),
-  adresse: () => t('Chaque fichier a besoin de son adresse de téléchargement, en https : donne-la à la ligne du fichier'),
+  adresse: () => t('Chaque fichier a besoin de son lien de téléchargement direct, en https : appuie sur « Lien de téléchargement direct de… »'),
   apercu: () => t('Chaque élément visible a besoin d’au moins un aperçu'),
   taille: () => t('Fiche trop longue : raccourcis la description ou les adresses'),
   galerie: () => t('La galerie ne convient pas : dix images au plus'),
@@ -276,7 +277,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
   }
 
   function partDetail(p: DraftPart): string {
-    const missing = !p.url ? t('Adresse à donner') : !p.apercus.length && PREVIEWED_KINDS.has(p.sorte) ? t('Aperçu à ajouter') : hostOf(p.url);
+    const missing = !p.url ? t('+ Lien de téléchargement direct') : !p.apercus.length && PREVIEWED_KINDS.has(p.sorte) ? t('Aperçu à ajouter') : hostOf(p.url);
     return `${KIND(p.sorte)} · ${formatSize(p.taille)} · ${missing}`;
   }
 
@@ -294,7 +295,6 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     if (canAdd) parts.push({ text: t('Ajouter un fichier…'), detail: addDetail, icon: 'plus', action: actions.length, pick: true });
     actions.push(
       ...(canAdd ? [{ label: t('Ajouter un fichier…'), detail: addDetail, icon: 'plus' as const, run: () => void addFiles() }] : []),
-      ...draft.parties.flatMap((p, i) => (partsWithoutAddress([p]).length ? [{ label: t('Donner l’adresse de {file}…', { file: p.nom }), detail: t('Là où ce fichier se télécharge, en https'), key: `adresse-${i}`, run: () => askAddress(i) }] : [])),
       { label: t('Titre…'), detail: draft.titre || t('À donner'), icon: 'edit', run: () => ask(t('Publier une création'), t('Titre'), draft.titre, (v) => edit(() => (draft.titre = v)), () => showDraft()) },
       { label: t('Description…'), detail: draft.texte || t('Facultative'), icon: 'info', run: () => ask(t('Publier une création'), t('Description'), draft.texte, (v) => edit(() => (draft.texte = v)), () => showDraft()) },
       { label: t('Version…'), detail: draft.version || t('À donner'), icon: 'history', run: () => ask(t('Publier une création'), t('Version'), draft.version, (v) => edit(() => (draft.version = v)), () => showDraft()) },
@@ -303,7 +303,8 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
         : []),
       ...(draft.parties.length ? [{ label: t('Propriétés…'), detail: propLabels(draft.proprietes).join(' · ') || t('Simulateur, usage, écrans, format : servent de filtres'), icon: 'sliders' as const, run: () => openProps() }] : []),
       ...(canGallery && images.length < GALLERY_MAX ? [{ label: t('Ajouter des images…'), detail: t('Jusqu’à {n} images, réduites sur ton PC ; la première est l’image principale', { n: GALLERY_MAX }), icon: 'image' as const, run: () => void addImages() }] : []),
-      ...((draft.liens?.length ?? 0) < WORK_LINKS_MAX ? [{ label: t('Ajouter un lien de page…'), detail: t('Vidéo, sujet de forum, ta page : pas l’adresse d’un fichier'), icon: 'link' as const, run: () => addLink() }] : []),
+      ...draft.parties.flatMap((p, i) => (partsWithoutAddress([p]).length ? [{ label: t('Lien de téléchargement direct de {file}…', { file: p.nom }), detail: t('Télécharge le fichier lui-même : lien direct, en https. Le fichier doit déjà être en ligne'), key: `adresse-${i}`, run: () => askAddress(i) }] : [])),
+      ...((draft.liens?.length ?? 0) < WORK_LINKS_MAX ? [{ label: t('Lien de la page de présentation…'), detail: t('Mène à la page qui présente ta création : ta page, un fil de forum, au choix. Ce n’est pas le fichier'), icon: 'link' as const, run: () => addLink() }] : []),
       ...(draft.liens?.length ? [{ label: t('Retirer le dernier lien'), icon: 'eye-off' as const, run: () => edit(() => draft.liens!.pop()) }] : []),
       { label: t('Envoyer au contrôle'), detail: t('L’équipe vérifie tes fichiers avant de publier'), icon: 'upload', tone: 'ok', sends: true, run: () => send() },
       { label: t('Effacer ce brouillon…'), icon: 'close', run: () => open(buildDrop) },
@@ -321,7 +322,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
       heading: t('Publier une création'),
       icon: 'upload',
       subheading: draft.titre || t('Nouvelle création'),
-      lead: t('Une création réunit un ou plusieurs fichiers, jusqu’à {n} : une table et ses médias, par exemple. Ils restent où tu les publies : le Catalogue garde leur adresse et de quoi vérifier qu’ils n’ont pas changé.', { n: WORK_PARTS_MAX }),
+      lead: t('Une création réunit un ou plusieurs fichiers, jusqu’à {n} : une table et ses médias, par exemple. Tous tes fichiers, images comprises (logo, roue, fronton…), restent chez toi, chacun avec son lien de téléchargement direct : le Catalogue ne garde que ce lien et de quoi vérifier que le fichier n’a pas changé. Cyber Pinball n’héberge que les images de présentation de la galerie.', { n: WORK_PARTS_MAX }),
       sections: [
         ...flashSection(),
         { title: tn(draft.parties.length, '{n} fichier', '{n} fichiers'), rows: parts.length ? parts : [{ text: t('Aucun fichier pour l’instant'), tone: 'quiet' }] },
@@ -356,6 +357,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     let name = '';
     const screen = waiting(t('Publier une création'), () => t('Lecture de {file}…', { file: name }));
     const refused: string[] = [];
+    const added: string[] = [];
     let why = '';
     for (const file of picked) {
       if (draft.parties.length >= WORK_PARTS_MAX) break;
@@ -376,6 +378,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
         if (!draft.titre && isTableKind(part.sorte)) draft.titre = name.replace(/\.[^.]+$/, '');
         // Ce que le fichier dit de lui-même (version de VPX, format du média) : coché sans rien demander.
         draft.proprietes = readWorkProps(mergeDeduced(draft.proprietes, deduceFileProps(file, part.sorte)));
+        added.push(name);
       } catch (error) {
         refused.push(name);
         why = (error as Error).message;
@@ -384,7 +387,15 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     flash = refused.length ? { text: why, detail: refused.join(' · '), tone: 'error' } : undefined;
     keepDraft();
     // Parti ailleurs entre-temps : le brouillon est à jour, l'écran ne revient pas de force.
-    if (library.showing(screen)) showDraft();
+    // Le fichier est ajouté : l'étape suivante demande tout de suite son lien de téléchargement direct (on peut la passer).
+    if (library.showing(screen)) (refused.length ? showDraft : () => askLinks(added))();
+  }
+
+  /** Demande, un fichier après l'autre, le lien de téléchargement direct des fichiers qui viennent d'être ajoutés. */
+  function askLinks(names: string[]): void {
+    const at = draft.parties.findIndex((p) => names.includes(p.nom) && partsWithoutAddress([p]).length);
+    if (at < 0) return showDraft();
+    askAddress(at, () => showDraft(), () => askLinks(names), true);
   }
 
   /** Retire du service les images d'un brouillon abandonné (sans attendre le ménage du service). */
@@ -467,17 +478,17 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
   }
 
   function addLink(): void {
-    ask(t('Publier une création'), t('Adresse de la page'), '', (typed) => {
+    ask(t('Publier une création'), t('Lien de la page de présentation'), '', (typed) => {
       const url = catalogUrl(typed);
       if (!url) {
-        say(t('Adresse refusée : elle doit commencer par https://'));
+        say(t('Lien refusé : il doit commencer par https://'));
         return showDraft();
       }
       // Une adresse qui finit par le nom d'un fichier de la liste : c'est sans doute son adresse de téléchargement.
       const at = partOfFileLink(url, draft.parties);
       if (at !== undefined) return open(() => buildLinkIsFile(url, at));
       edit(() => (draft.liens = [...new Set([...(draft.liens ?? []), url])]));
-    }, () => showDraft(), t('La page d’une vidéo, d’un sujet de forum, ta page. L’adresse d’un fichier se donne à la ligne du fichier, dans la liste.'));
+    }, () => showDraft(), t('La page qui présente ta création : ta page, un fil de forum, au choix. Le lien d’un fichier se donne avec « Lien de téléchargement direct de… ».'));
   }
 
   /** Le lien collé ressemble à un fichier de la liste : l'utiliser pour son adresse, ou le garder comme page. */
@@ -488,10 +499,10 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
       heading: t('Publier une création'),
       icon: 'link',
       subheading: hostOf(url),
-      lead: t('Cette adresse se termine comme {file} : c’est peut-être son adresse de téléchargement.', { file: part.nom }),
+      lead: t('Ce lien se termine comme {file} : c’est peut-être son lien de téléchargement direct.', { file: part.nom }),
       sections: [{ rows: [{ text: url, icon: 'link' }] }],
       actions: [
-        { label: t('L’utiliser comme adresse de {file}', { file: part.nom }), tone: 'ok', run: () => edit(() => (part.url = url)) },
+        { label: t('L’utiliser comme lien de téléchargement direct de {file}', { file: part.nom }), tone: 'ok', run: () => edit(() => (part.url = url)) },
         { label: t('La garder comme lien de page'), run: () => edit(() => (draft.liens = [...new Set([...(draft.liens ?? []), url])])) },
         { label: t('Annuler'), icon: 'back', run: back },
       ],
@@ -499,16 +510,21 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     };
   }
 
-  /** L'adresse de téléchargement d'un fichier de la liste, demandée depuis la liste elle-même. */
-  function askAddress(i: number, back: () => void = () => showDraft(), done: () => void = () => showDraft()): void {
+  /** Le lien de téléchargement direct d'un fichier de la liste : le fichier est déjà en ligne, on colle le lien qui le télécharge. */
+  function askAddress(i: number, back: () => void = () => showDraft(), done: () => void = () => showDraft(), later = false): void {
     const part = draft.parties[i];
     if (!part) return showDraft();
-    ask(part.nom, t('Adresse du fichier'), part.url, (typed) => {
+    const lead = t('Le fichier doit déjà être en ligne : ta page VPUniverse, une release GitHub, Google Drive ou Dropbox. Colle ici le lien direct qui télécharge le fichier lui-même, en https, par exemple https://exemple.com/{file}. Ce n’est pas la page qui présente ta création : elle se donne à part, avec « Lien de la page de présentation… ». Le Catalogue ne garde que ce lien.', { file: part.nom });
+    ask(part.nom, t('Lien de téléchargement direct'), part.url, (typed) => {
       const url = catalogUrl(typed);
+      if (url && linkIsPage(url)) {
+        say(t('Ce lien mène à une page, pas au fichier : colle le lien qui télécharge le fichier lui-même.'));
+        return back();
+      }
       if (url) return edit(() => (part.url = url), done);
-      say(t('Adresse refusée : elle doit commencer par https://'));
+      say(t('Lien refusé : il doit commencer par https://'));
       back();
-    }, back, t('Là où ce fichier se télécharge : l’adresse du fichier lui-même, en https. Tu peux coller l’adresse copiée.'));
+    }, back, later ? `${lead} ${t('Pour le donner plus tard, reviens en arrière : la ligne du fichier garde « + Lien de téléchargement direct ».')}` : lead);
   }
 
   // ---------- Une partie du brouillon ----------
@@ -532,14 +548,14 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
         ...flashSection(),
         {
           rows: [
-            { text: part.url || t('Adresse à donner'), detail: t('Là où tu publies ce fichier'), icon: 'link' },
+            { text: part.url || t('Lien de téléchargement direct à donner'), detail: t('Où le fichier se télécharge'), icon: 'link' },
             { text: part.permission === 'telechargement' ? t('Téléchargement autorisé') : t('Ma page seulement'), detail: part.permission === 'telechargement' ? t('Cyber Pinball peut le télécharger pour le joueur') : t('Le joueur passe par ta page et choisit le fichier reçu'), icon: 'check' },
           ],
         },
       ],
       ...(part.apercus.length ? { media: { cards: part.apercus.map((url, n) => ({ title: t('Aperçu {n}', { n: n + 1 }), thumb: host.previews.thumb(url), facts: hostOf(url) })) } } : {}),
       actions: [
-        { label: t('Adresse du fichier…'), detail: t('Là où ce fichier se télécharge, en https'), icon: 'link', run: () => askAddress(i, here, here) },
+        { label: t('Lien de téléchargement direct…'), detail: t('Télécharge le fichier lui-même : lien direct, en https. Le fichier doit déjà être en ligne'), icon: 'link', run: () => askAddress(i, here, here) },
         { label: t('Changer de catégorie…'), detail: KIND(part.sorte), icon: 'layers', run: () => open(() => buildKindGroups(part.sorte, part.nom, (kind) => edit(() => (part.sorte = kind), here), here, open)) },
         { label: part.permission === 'telechargement' ? t('Réserver à ma page') : t('Autoriser le téléchargement'), icon: 'lock', run: () => edit(() => (part.permission = part.permission === 'telechargement' ? 'reference' : 'telechargement'), here) },
         ...(part.apercus.length < WORK_PREVIEWS_MAX ? [{ label: t('Ajouter un aperçu…'), detail: t('L’adresse d’une image'), icon: 'image' as const, run: () => address(part.nom, t('Adresse d’une image'), '', (url) => part.apercus.push(url)) }] : []),
@@ -557,7 +573,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
       // Les adresses d'abord : un aperçu manquant ne cache pas un fichier sans adresse.
       const missing = read.problem === 'adresse' || read.problem === 'apercu' ? withoutAddress() : [];
       if (missing.length) {
-        say(t('Il manque l’adresse de téléchargement de : {files}', { files: missing.map((p) => p.nom).join(' · ') }), 'error', t('Donne-la à la ligne du fichier, dans la liste'));
+        say(t('Il manque le lien de téléchargement direct de : {files}', { files: missing.map((p) => p.nom).join(' · ') }), 'error', t('Appuie sur « Lien de téléchargement direct de… » dans les actions : il télécharge le fichier lui-même (la page de présentation se donne à part). Le fichier doit déjà être en ligne : ta page VPUniverse, une release GitHub, Google Drive ou Dropbox.'));
         return showDraft(Math.max(0, buildDraft().actions.findIndex((a) => a.key?.startsWith('adresse-'))));
       }
       say(PROBLEM[read.problem]());

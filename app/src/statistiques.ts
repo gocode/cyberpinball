@@ -70,7 +70,7 @@ export interface UsageStatsOptions {
   /** Installation neuve : l'assistant du premier lancement est en cours ou va l'être. */
   fresh: boolean;
   hardware: () => UsageHardware;
-  /** Option « tables » : les tables installées reliées à VPS (statistiques-tables.ts) ; undefined tant qu'elles ne sont pas connues. */
+  /** Option « tables » : les tables installées, identité VPS ou empreinte (statistiques-tables.ts) ; undefined tant qu'elles ne sont pas connues. */
   installed?: () => UsageInstalledTable[] | undefined;
   /** Le service ; par défaut RELAY_ORIGIN (CYBERPINBALL_RELAIS pendant un essai). */
   origin?: string;

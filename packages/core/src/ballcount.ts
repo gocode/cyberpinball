@@ -286,3 +286,33 @@ export async function tableBallCount(input: BallCountInput): Promise<BallCount |
   }
   return setting.balls ? { balls: setting.balls, source: 'script' } : undefined;
 }
+
+// ---------------------------------------------------------------------------
+// Pourquoi un nombre de billes manque (diagnostic : jamais un silence)
+
+export type BallGap =
+  | 'three-deduced-hidden' // lu à sa place déduite (WPC à carte non détaillée), 3 billes : tenu « inconnu » en ligne (rankingBalls)
+  | 'no-map' // la ROM n'a pas de carte dans Pinball Memory Maps (ou pas de réseau et pas de cache)
+  | 'map-without-adjustments' // carte sans les réglages (Data East, Sega/Stern Whitestar, Gottlieb, Stern SAM non détaillée…) : rien à lire
+  | 'no-nv' // carte détaillée mais pas de .nv : la ROM n'a pas encore tourné, et la carte n'a pas de valeur d'usine
+  | 'unreadable' // .nv ou entrée illisible, ou valeur hors 1 à 10
+  | 'no-script-setting' // table sans ROM, et son script ne dit pas le nombre de billes
+  | 'no-rom'; // aucune ROM à lire
+
+/** La raison pour laquelle le nombre de billes d'une table est inconnu en ligne ; undefined : il est connu. */
+export async function ballGap(input: BallCountInput): Promise<BallGap | undefined> {
+  const count = await tableBallCount(input);
+  if (count) return rankingBalls(count) ? undefined : 'three-deduced-hidden';
+  if (!input.roms.length) return input.script ? 'no-script-setting' : 'no-rom';
+  let reason: BallGap = 'no-map';
+  for (const rom of input.roms) {
+    const memory = await input.memory(rom);
+    if (!memory) continue;
+    const nv = input.nv(rom);
+    if (romBallsEntry(memory)) reason = nv ? 'unreadable' : 'no-nv';
+    else if (wpcBareAdjustments(memory) !== undefined) reason = nv ? 'unreadable' : 'no-nv';
+    else reason = 'map-without-adjustments';
+    break;
+  }
+  return reason;
+}

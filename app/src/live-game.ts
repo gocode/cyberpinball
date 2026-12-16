@@ -43,11 +43,11 @@
 //
 // Sans electron à l'exécution : les tests du cœur le chargent avec un réseau d'essai.
 
-import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
   addToHistory,
+  filePrints,
   answerGame,
   applyRoom,
   closeIfDone,
@@ -109,7 +109,6 @@ import {
   type LiveTableMatch,
   type LiveWaitView,
   type TableEntry,
-  writeFileAtomic,
 } from '@cyberpinball/core';
 import { createScriptPrints } from './script-print';
 import type { FriendMessage, SocialNet } from './social-net';
@@ -1107,60 +1106,8 @@ export function createTableVersions(dataDir: string): { of(table: Pick<TableEntr
   };
 }
 
-/** Empreintes SHA-256 des .vpx, gardées par chemin, taille et date de modification. */
+/** Empreintes SHA-256 des .vpx, gardées par chemin, taille et date de modification (cache partagé, empreintes-fichiers.ts). */
 function createPrints(file: string): { of(vpx: string): Promise<string | undefined> } {
-  return createFileCache(file, async (vpx) => {
-    const hash = createHash('sha256');
-    for await (const chunk of fs.createReadStream(vpx, { highWaterMark: 1 << 20 }) as AsyncIterable<Buffer>) hash.update(chunk);
-    return hash.digest('hex');
-  });
-}
-
-/** Ce qu'on calcule d'un .vpx, une fois par fichier (chemin, taille et date de modification). */
-function createFileCache<T>(file: string, compute: (vpx: string) => Promise<T | undefined>): { of(vpx: string): Promise<T | undefined> } {
-  let cache: Record<string, T> | undefined;
-  const running = new Map<string, Promise<T | undefined>>();
-  const load = () => {
-    if (cache) return cache;
-    try {
-      cache = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, T>;
-    } catch {
-      cache = {};
-    }
-    return cache;
-  };
-  return {
-    of(vpx) {
-      let stat: fs.Stats;
-      try {
-        stat = fs.statSync(vpx);
-      } catch {
-        return Promise.resolve(undefined);
-      }
-      const key = `${vpx.toLowerCase()}|${stat.size}|${Math.round(stat.mtimeMs)}`;
-      const known = load()[key];
-      if (known) return Promise.resolve(known);
-      const already = running.get(key);
-      if (already) return already;
-      const work = (async () => {
-        try {
-          const value = await compute(vpx);
-          if (value === undefined) return undefined;
-          const all = load();
-          // Une seule valeur par fichier : l'ancienne (autre taille ou date) s'en va.
-          for (const k of Object.keys(all)) if (k.startsWith(`${vpx.toLowerCase()}|`)) delete all[k];
-          all[key] = value;
-          fs.mkdirSync(path.dirname(file), { recursive: true });
-          writeFileAtomic(file, JSON.stringify(all, null, 1) + '\n');
-          return value;
-        } catch {
-          return undefined;
-        } finally {
-          running.delete(key);
-        }
-      })();
-      running.set(key, work);
-      return work;
-    },
-  };
+  const prints = filePrints(file);
+  return { of: (vpx) => prints.of(vpx) };
 }

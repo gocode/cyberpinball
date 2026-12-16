@@ -17,6 +17,9 @@ export type WorkNature = (typeof WORK_NATURES)[number];
 export const WORK_ORIENTATIONS = ['portrait', 'paysage'] as const;
 export const WORK_DEFINITIONS = ['hd', '4k'] as const;
 export const WORK_SUPPORTS = ['image', 'video'] as const;
+/** Langues des textes et des voix d'une création (un créateur peut en cocher plusieurs). */
+export const WORK_LANGUES = ['fr', 'en', 'de', 'es', 'it', 'pt', 'nl'] as const;
+export type WorkLangue = (typeof WORK_LANGUES)[number];
 export const WORK_ORIGIN_MAX = 80;
 
 export interface WorkProps {
@@ -24,6 +27,7 @@ export interface WorkProps {
   /** Version de VPX minimale : 10.7 ou 10.8. */
   vpxMin?: (typeof VPX_MINS)[number];
   usages?: WorkUsage[];
+  langues?: WorkLangue[];
   /** Nombre d'écrans que la création demande : 2 (plateau et fronton) ou 3. */
   ecrans?: 2 | 3;
   dmd?: boolean;
@@ -49,6 +53,10 @@ export function readWorkProps(raw: unknown): WorkProps | undefined {
   if (Array.isArray(d.usages)) {
     const usages = WORK_USAGES.filter((u) => (d.usages as unknown[]).includes(u));
     if (usages.length) props.usages = usages;
+  }
+  if (Array.isArray(d.langues)) {
+    const langues = WORK_LANGUES.filter((l) => (d.langues as unknown[]).includes(l));
+    if (langues.length) props.langues = langues;
   }
   if (d.ecrans === 2 || d.ecrans === 3) props.ecrans = d.ecrans;
   if (typeof d.dmd === 'boolean') props.dmd = d.dmd;
@@ -111,6 +119,7 @@ export interface WorkFilter {
   simulateur?: WorkSimulator;
   vpxMin?: (typeof VPX_MINS)[number];
   usage?: WorkUsage;
+  langue?: WorkLangue;
   ecrans?: 2 | 3;
   dmd?: boolean;
   orientation?: (typeof WORK_ORIENTATIONS)[number];
@@ -138,6 +147,7 @@ export function workMatches(work: FilterableWork, filter: WorkFilter): boolean {
   if (filter.simulateur && props.simulateur !== filter.simulateur) return false;
   if (filter.vpxMin && props.vpxMin !== filter.vpxMin) return false;
   if (filter.usage && !props.usages?.includes(filter.usage)) return false;
+  if (filter.langue && !props.langues?.includes(filter.langue)) return false;
   if (filter.ecrans && props.ecrans !== filter.ecrans) return false;
   if (filter.dmd !== undefined && props.dmd !== filter.dmd) return false;
   if (filter.orientation && props.orientation !== filter.orientation) return false;

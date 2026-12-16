@@ -151,14 +151,15 @@ const CyberScroll = (() => {
   /**
    * `node` au milieu de la partie visible de sa liste : sous les en-têtes accrochés et au-dessus du
    * bas, d'après la réserve de défilement (scroll-padding). Seule sa liste bouge, et le navigateur
-   * l'arrête aux deux bouts. Un élément plus haut que la vue reste où `nearest` l'a mis.
+   * l'arrête aux deux bouts. Un élément plus haut que la vue y entre par son haut, juste sous le
+   * bord du cadre : `nearest` montrait son bas en descendant, et son haut restait caché (16/12/2026,
+   * « Publier une création » : la carte choisie passait sous le bandeau de la liste).
    */
   function middle(node, list) {
     const style = getComputedStyle(list);
     const before = parseFloat(style.scrollPaddingBlockStart) || 0;
     const view = list.clientHeight - before - (parseFloat(style.scrollPaddingBlockEnd) || 0);
-    if (node.offsetHeight >= view) return;
-    const top = list.scrollTop + offsetIn(node, list) - before - (view - node.offsetHeight) / 2;
+    const top = list.scrollTop + offsetIn(node, list) - before - Math.max(0, (view - node.offsetHeight) / 2);
     list.scrollTop = Math.round(Math.max(0, Math.min(list.scrollHeight - list.clientHeight, top)));
   }
 

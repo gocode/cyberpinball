@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import { test } from 'node:test';
-import { internalPlaces, internalReferences, isPrivate, isPublic, unplacedFiles, workTraces } from './audit-publication.mjs';
+import { auditText, internalPlaces, internalReferences, isPrivate, isPublic, unplacedFiles, workTraces } from './audit-publication.mjs';
 
 test('trois dossiers internes, sans exception par nom de fichier ; la communication n\'est pas suivie', () => {
   for (const f of ['interne/demos/demo-x.ps1', 'interne/tests-manuels/tests-manuels.md', 'docs/recherche/medias.md', 'docs/Design/maquette.html']) assert.equal(isPrivate(f), true, f);
@@ -42,6 +42,18 @@ test('un fichier publié ne cite aucun document interne, quel que soit le sépar
   assert.deepEqual(cited('app/src/a.ts', "const type = 'video/mp4'; // video/clips-de-rendu, docs/recherche-de-tables"), []);
   // Les tests qui relisent les démonstrations (et s'en passent sans elles) peuvent les nommer.
   assert.deepEqual(cited('packages/core/src/test/a.test.ts', "path.join(REPO, 'interne', 'demos') // interne/demos"), []);
+});
+
+// La garde de publication du poste refuse ces lignes à l'envoi : l'audit les voit dès les contrôles (16/12/2026,
+// « const SECRET = '…' » dans un test avait bloqué la publication après la fabrication).
+test('un secret écrit en clair est refusé comme par la garde ; une valeur qui se dit factice passe', () => {
+  const refused = (line) => auditText(line, [], { emails: false }).some((f) => f.what.startsWith('secret en clair'));
+  // Lignes composées à l'exécution : écrites telles quelles ici, la garde refuserait d'envoyer ce test.
+  const line = (key, sep, value, quote = "'") => `${key}${sep}${quote}${value}${quote}`;
+  for (const l of [line('const SECRET', ' = ', 'secret-essai-inventé'), line('api_key', ': ', 'a1b2c3d4e5f6g7h8', '"'), line('client_secret', '=', 'Zq8vR2mLx0Pw'), line('ACCESS_TOKEN', ' = ', 'k3j4h5g6f7d8', '`')])
+    assert.equal(refused(l), true, l);
+  for (const l of [line('const SECRET', ' = ', 'secret-de-test-inventé'), line('apiKey', ': ', 'example-key-123'), line('secret', ' = ', '${process.env.SECRET}', '"'), line('secret', ' = ', 'court'), 'token = getToken()'])
+    assert.equal(refused(l), false, l);
 });
 
 test('aucune trace des revues de conception dans un fichier publié', () => {

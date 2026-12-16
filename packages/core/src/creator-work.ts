@@ -214,6 +214,32 @@ export function partOfFileLink(link: string, parts: readonly { nom: string; url:
   return sameExt.length === 1 ? sameExt[0] : undefined;
 }
 
+/** Sites de vidéos et de réseaux : leur lien est toujours une page. */
+const PAGE_SITES = ['youtube.com', 'youtu.be', 'facebook.com', 'fb.watch', 'tiktok.com', 'instagram.com', 'x.com', 'twitter.com'];
+
+/**
+ * Le lien collé mène-t-il à une page plutôt qu'au fichier ? Détectable quand il finit par une extension de page, vient d'un
+ * site de vidéos, ou est la page d'un dépôt GitHub, d'une release (sans /download/), d'une fiche VPUniverse ou d'un partage
+ * Google Drive en aperçu. En cas de doute : false (le lien est gardé).
+ */
+export function linkIsPage(link: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(link);
+  } catch {
+    return false;
+  }
+  const host = u.hostname.toLowerCase().replace(/^(www|m)\./, '');
+  const segs = u.pathname.split('/').filter(Boolean);
+  if (PAGE_EXT.has(path.extname(segs.at(-1) ?? '').toLowerCase())) return true;
+  if (PAGE_SITES.some((s) => host === s || host.endsWith('.' + s))) return true;
+  if (host === 'github.com') return segs.length <= 2 || ['blob', 'tree', 'releases', 'issues', 'pull', 'wiki'].includes(segs[2] ?? '') && !(segs[2] === 'releases' && segs[3] === 'download');
+  if (host === 'vpuniverse.com' || host === 'vpforums.org') return /\/(files\/file|topic|forums?)\//.test(u.pathname) && u.searchParams.get('do') !== 'download';
+  if (host === 'drive.google.com') return u.pathname.startsWith('/file/') || u.pathname.startsWith('/drive/');
+  if (host === 'dropbox.com') return u.searchParams.get('dl') !== '1' && u.searchParams.get('raw') !== '1';
+  return false;
+}
+
 /** Programmes et scripts Windows : refusés seuls comme au fond d'une archive (le .vbs d'une table est dans son .vpx). */
 export const FORBIDDEN_EXT: ReadonlySet<string> = new Set(['.exe', '.dll', '.bat', '.cmd', '.ps1', '.vbs', '.vbe', '.js', '.jse', '.wsf', '.hta', '.msi', '.msp', '.scr', '.com', '.pif', '.cpl', '.jar', '.reg', '.lnk', '.sys', '.ocx']);
 

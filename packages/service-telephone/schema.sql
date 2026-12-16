@@ -328,7 +328,8 @@ CREATE TABLE IF NOT EXISTS stats_pic_jour (
 -- Tables installées sur les bornes qui envoient des statistiques (option « tables », migrations/2026-12-16-tables-installees.sql).
 -- stats_parc_envois : la liste brute du jour, une ligne par borne et par jour UTC. k : clé tirée au hasard par la borne
 -- chaque jour (jamais la même d'un jour à l'autre, aucun identifiant durable) ; un renvoi le même jour remplace la ligne,
--- la borne compte une fois. l : JSON [[identifiant VPS, fichier VPS, version], …]. Agrégée par le cron une fois le jour
+-- la borne compte une fois. l : JSON [[identifiant VPS, fichier VPS, version] ou [empreinte SHA-256, titre], …] (une table
+-- reconnue par VPS, sinon l'empreinte de son fichier et un titre nettoyé tiré du nom). Agrégée par le cron une fois le jour
 -- fini puis effacée ; plafond de 2 jours quoi qu'il arrive.
 CREATE TABLE IF NOT EXISTS stats_parc_envois (
   d TEXT NOT NULL,
@@ -355,6 +356,16 @@ CREATE TABLE IF NOT EXISTS stats_parc_versions (
   ver TEXT NOT NULL,
   n INTEGER NOT NULL,
   PRIMARY KEY (d, jeu, fichier, ver)
+) WITHOUT ROWID;
+-- Tables hors catalogue VPS (migrations/2026-12-16-tables-hors-vps.sql) : bornes qui ont chaque fichier (empreinte SHA-256)
+-- ce jour-là. titre : celui qu'au moins 3 bornes ont envoyé pour ce fichier ce jour-là, sinon '' (un nom de fichier
+-- personnel n'est jamais gardé). Gardés 25 mois, comme les autres agrégats.
+CREATE TABLE IF NOT EXISTS stats_parc_fichiers (
+  d TEXT NOT NULL,
+  empreinte TEXT NOT NULL,
+  titre TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  PRIMARY KEY (d, empreinte)
 ) WITHOUT ROWID;
 
 -- Accusé d'archivage des statistiques en direct par le VPS (migrations/2026-12-15-archive-stats.sql) : jusqu'où (minute epoch,
