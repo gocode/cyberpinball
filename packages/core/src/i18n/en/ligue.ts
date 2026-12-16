@@ -30,6 +30,7 @@ export const messages: Record<string, string> = {
   'Le classement final est ci-dessous': 'The final standings are below',
   'clôture dans {time}': 'closes in {time}',
   'Semaine {n} sur {total}': 'Week {n} of {total}',
+  'Nombre de billes illisible sur ta borne : ton score ne comptera pas': 'Ball count unreadable on your cabinet: your score will not count',
   'Ton meilleur : {score}': 'Your best: {score}',
   'Trois tables par semaine, contre les autres joueurs': 'Three tables a week, against other players',
   'En t’inscrivant, ton pseudo et tes scores sur les tables de la ligue partent au serveur de la ligue': 'By joining, your nickname and your scores on league tables are sent to the league server',

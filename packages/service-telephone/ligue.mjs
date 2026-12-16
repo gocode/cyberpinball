@@ -288,6 +288,7 @@ export function createLigue(h) {
     if (!(await db.prepare('SELECT 1 AS x FROM ligue_joueurs WHERE saison = ?1 AND pk = ?2').bind(season.id, raw.key).first())) return 'non-inscrit';
     const table = (await drawn(db, season, n)).tables.find((t) => t.board === raw.board);
     if (!table) return 'table';
+    // Strict (décision du 16/12/2026) : un nombre de billes non relevé par la borne ne compte pas, jamais deviné.
     if (raw.balls !== table.balls) return 'billes';
     const held = raw.score > table.plafond ? 1 : 0;
     await db
