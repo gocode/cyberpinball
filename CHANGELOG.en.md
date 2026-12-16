@@ -13,6 +13,14 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.130 · 2026-12-16
+
+- Creators Catalog: each file of a creation is filed in a precise category, picked by group then by category: Tables (VPX, Future Pinball), Backglasses (directB2S, backglass image), Front-end media (one per type: wheel, playfield, backglass, DMD, topper, audio...) and Add-ons (PuP-Pack, AltSound, DMD colors, POV, DOF configuration, music). Cyber Pinball suggests the category from the file; your earlier drafts stay valid.
+- Creators Catalog: you tick your creation's properties (simulator, VPX version, use on a cabinet, desktop, VR or single screen, 2 or 3 screens, DMD, original, recreation or mod with its original author). What Cyber Pinball reads in your files (VPX version, media format and definition) is already filled in.
+- Creators Catalog: "Filter..." in the preview shows only the creations that match your criteria: category, simulator, use, screens, media format, nature, VPS game.
+- Creators Catalog: compatible tables are searched in the whole VPS database, with the flippers or the keyboard, even those you do not have on this PC, with the exact table version if needed (author and version). When installing, Cyber Pinball finds your table by its VPS game, files the media under the name it expects, or tells you which table to install first.
+- Creators Catalog: a file's download address is given on its line ("Give the address of this file..."), the alert names the files that have none, "Add a page link..." says a link is not a file address, and a link carrying the name of a listed file is offered as its address.
+
 ### 0.2.7-essai.128 · 2026-12-16
 
 - Wheel: the Catalog medallion now sits right after the Jukebox by default; a cabinet that kept the old default order sees it move, an order arranged by the player is never touched.

@@ -275,9 +275,25 @@ export function creatorCatalogue(core) {
     return refusal ?? reply(200, { creations: await ownWorks(env.RETOURS, compte) });
   }
 
+  /** Les catégories d'une partie, les anciennes (table, topper, media) comprises : un test les compare à WORK_KINDS (creator-kinds.ts). */
+  const CAT_KINDS = new Set([
+    'table-vpx', 'table-fpt', 'b2s', 'fronton-image', 'media-wheel', 'media-playfield', 'media-backglass', 'media-dmd', 'media-fulldmd', 'media-topper', 'media-loading',
+    'media-audio', 'media-audiolaunch', 'media-gameinfo', 'media-gamehelp', 'media-realdmd', 'media-realcolordmd', 'media-other', 'pup', 'altsound', 'altcolor', 'pov', 'dof', 'music',
+    'table', 'topper', 'media',
+  ]);
+  const plain = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
+
   /** La forme d'une fiche ; la console et les bornes revérifient chaque champ (readWorkSheet). */
   const goodSheet = (f) =>
-    Boolean(f) && typeof f === 'object' && !Array.isArray(f) && [f.titre, f.version].every((s) => typeof s === 'string' && s.trim() && s.length <= 120 && !CONTROL.test(s)) && Array.isArray(f.parties) && f.parties.length >= 1 && f.parties.length <= 12 && new TextEncoder().encode(JSON.stringify(f)).length <= CAT_SHEET_MAX;
+    plain(f) &&
+    [f.titre, f.version].every((s) => typeof s === 'string' && s.trim() && s.length <= 120 && !CONTROL.test(s)) &&
+    Array.isArray(f.parties) &&
+    f.parties.length >= 1 &&
+    f.parties.length <= 12 &&
+    f.parties.every((p) => plain(p) && CAT_KINDS.has(p.sorte)) &&
+    (f.tables === undefined || (Array.isArray(f.tables) && f.tables.length <= 8 && f.tables.every((x) => plain(x) && typeof x.titre === 'string'))) &&
+    (f.proprietes === undefined || plain(f.proprietes)) &&
+    new TextEncoder().encode(JSON.stringify(f)).length <= CAT_SHEET_MAX;
 
   async function submit(request, env, now) {
     const checked = await signedRequest(request, 'cat-depot', now, DEPOT_BODY_MAX);

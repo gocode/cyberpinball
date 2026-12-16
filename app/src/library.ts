@@ -8057,6 +8057,8 @@ export function createLibrary(host: LibraryHost) {
     /** Sélecteur de fichiers de Cyber Pinball ; undefined à l'abandon, l'écran d'où l'on vient revient tel quel. */
     pick: pickPaths,
     /** Fichiers déjà reçus et vérifiés (Catalogue des créateurs) : le plan d'ajout ; `table` : celle qu'ils complètent. */
+    /** La base VPS, téléchargée au besoin (tables compatibles d'une création du Catalogue). */
+    vpsGames: () => vpsForImport(),
     installFiles: (paths: string[], table?: string, back?: () => void) => startImport(paths, 'move', undefined, table, false, table ? path.dirname(table) : undefined, back),
     openNotice,
     /** Tableau des scores d'une table ouvert depuis un autre écran (Classements) : portée, période, et son « Retour » vers `back`. */

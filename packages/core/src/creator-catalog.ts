@@ -227,7 +227,7 @@ export function readPreviewIndex(doc: unknown, publicKey: string = FEEDBACK_KEYS
   for (const raw of d.oeuvres as Partial<CatalogWork>[]) {
     const titre = typeof raw?.titre === 'string' ? raw.titre.replace(/\s+/g, ' ').trim() : '';
     if (titre && titre.length <= 120 && !CONTROL.test(titre) && typeof raw.id === 'string' && WORK_ID.test(raw.id) && typeof raw.createur === 'string' && known.has(raw.createur)) {
-      const read = raw.fiche === undefined ? undefined : readWorkSheet(raw.fiche);
+      const read = raw.fiche === undefined ? undefined : readWorkSheet(raw.fiche, true);
       oeuvres.push({ id: raw.id, titre, createur: raw.createur, ...(read && 'sheet' in read ? { fiche: read.sheet } : {}) });
     }
   }

@@ -13,6 +13,7 @@ import type { Action, Built, PromptOptions, Row, Section } from './library';
 import type { MediaCard } from './library-medias';
 import type { MedallionPosterView } from './community-menu';
 import { qrRows } from './remote-qr';
+import { createCreatorFilters } from './creator-filters-menu';
 
 export interface CreatorCatalogMenuHost {
   library: {
@@ -78,6 +79,7 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
 
   const flashSection = (): Section[] => (flash ? [{ rows: [{ text: flash.text, detail: flash.detail, tone: flash.tone, icon: flash.tone === 'ok' ? 'check' : 'alert' }] }] : []);
   const open = (build: () => Built, at = 0) => library.openCustom(build, at);
+  const filters = createCreatorFilters({ library });
 
   /** Écran d'attente d'une réponse : rien à y choisir. */
   function waiting(heading: string, text: string, detail: string): void {
@@ -270,7 +272,7 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
         open(buildPreview);
         host.works?.refreshRatings?.();
       } },
-      { label: t('Ce que je peux publier'), detail: t('Tables, frontons, PuP-Packs, médias, DMD : les fichiers restent chez toi'), icon: 'info', run: () => open(buildWhat) },
+      { label: t('Ce que je peux publier'), detail: t('Tables, frontons, PuP-Packs, médias, DMD, POV, DOF : les fichiers restent chez toi'), icon: 'info', run: () => open(buildWhat) },
       ...(compte && catalog.pending() !== 'send'
         ? [{ label: t('J’ai perdu ma clé d’accès…'), detail: t('Avec un code de récupération, ou la clé que l’équipe t’a rendue'), icon: 'refresh' as const, run: () => startRecovery(home(publisher().length + 2)) }]
         : []),
@@ -299,7 +301,8 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
     const actions: Action[] = [];
     const cards: MediaCard[] = [];
     const sections: Section[] = (index?.createurs ?? []).flatMap((c): Section[] => {
-      const works = index!.oeuvres.filter((o) => o.createur === c.id);
+      const works = filters.visible(index!.oeuvres).filter((o) => o.createur === c.id);
+      if (!works.length && filters.active()) return [];
       // Les créations en cartes, avec leur aperçu ; il ne reste en lignes que les créateurs qui n'en ont pas.
       if (works.length && host.works) {
         for (const o of works) {
@@ -313,14 +316,16 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
         rows: works.length ? works.map((o) => ({ text: o.titre, icon: 'tables' as const })) : [{ text: t('Aucune création publiée pour l’instant'), tone: 'quiet' as const }],
       }];
     });
+    const all = index?.oeuvres ?? [];
+    if (all.length) actions.push({ label: t('Filtrer…'), detail: filters.active() ? t('{n} sur {total}', { n: filters.visible(all).length, total: all.length }) : t('Catégorie, simulateur, usage, écrans, format, jeu VPS'), icon: 'filter', run: () => open(() => filters.build(all, () => open(buildPreview))) });
     actions.push({ label: t('Retour'), icon: 'back', run: home(publisher().length) });
     return {
       heading: t('Le Catalogue en avant-première'),
       icon: 'tables',
-      subheading: previewDetail(),
+      subheading: filters.active() ? t('{n} sur {total}', { n: filters.visible(all).length, total: all.length }) : previewDetail(),
       lead: t('Visible des seuls créateurs invités, jusqu’à l’ouverture.'),
       ...(cards.length ? { media: { cards } } : {}),
-      sections: sections.length || cards.length ? sections : [{ rows: [{ text: t('Le Catalogue se remplit'), detail: t('Les créateurs invités y apparaîtront dès que leur compte sera créé'), icon: 'clock' }] }],
+      sections: sections.length || cards.length ? sections : filters.active() ? [{ rows: [{ text: t('Aucune création ne répond à ces filtres'), detail: t('Règle-les ou efface-les avec Filtrer…'), icon: 'filter' }] }] : [{ rows: [{ text: t('Le Catalogue se remplit'), detail: t('Les créateurs invités y apparaîtront dès que leur compte sera créé'), icon: 'clock' }] }],
       actions,
       back: home(publisher().length),
     };
@@ -335,7 +340,7 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
         {
           title: t('Ce qui entre au Catalogue'),
           rows: [
-            { text: t('Tables, frontons, PuP-Packs, médias, DMD'), detail: t('Une création complète, ou une seule partie pour la table d’un autre'), icon: 'tables' },
+            { text: t('Tables, frontons, PuP-Packs, médias, DMD, POV, DOF'), detail: t('Une création complète, ou une seule partie pour la table d’un autre'), icon: 'tables' },
             { text: t('Les fichiers restent chez toi'), detail: t('Le Catalogue garde leur adresse et de quoi vérifier qu’ils n’ont pas changé'), icon: 'folder' },
           ],
         },
