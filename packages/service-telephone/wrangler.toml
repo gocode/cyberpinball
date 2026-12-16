@@ -33,6 +33,18 @@ name = "LIMITE"
 namespace_id = "4782"
 simple = { limit = 20, period = 60 }
 
+# Lecture des images du Catalogue (une fiche en montre une dizaine d'un coup) : son propre compte, plus large.
+[[ratelimits]]
+name = "LIMITE_IMAGES"
+namespace_id = "4783"
+simple = { limit = 120, period = 60 }
+
+# Images de présentation des créations du Catalogue (catalogue-images.mjs) : un seau à part, créé par
+# « wrangler r2 bucket create cp-catalogue-images ». Jamais celui des sauvegardes du VPS.
+[[r2_buckets]]
+binding = "IMAGES"
+bucket_name = "cp-catalogue-images"
+
 # Workers AI : traduction des propositions dans toutes les langues de l'interface (modèle m2m100).
 # Compris dans l'offre gratuite de Cloudflare (allocation quotidienne) ; au-delà, les traductions
 # attendent le lendemain, les propositions restent publiées dans la langue de leur auteur.

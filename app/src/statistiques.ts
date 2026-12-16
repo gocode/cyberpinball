@@ -28,6 +28,7 @@ import {
   noteUsageUpdate,
   pruneUsageLog,
   readUsageLog,
+  refuseUsageInstalled,
   RELAY_ORIGIN,
   usageDayOf,
   usagePlayerMark,
@@ -44,6 +45,7 @@ import {
   type UsageFunction,
   type UsageGame,
   type UsageHardware,
+  type UsageInstalledTable,
   type UsageLog,
   type UsageOptionName,
   type UsageOptions,
@@ -68,6 +70,8 @@ export interface UsageStatsOptions {
   /** Installation neuve : l'assistant du premier lancement est en cours ou va l'être. */
   fresh: boolean;
   hardware: () => UsageHardware;
+  /** Option « tables » : les tables installées reliées à VPS (statistiques-tables.ts) ; undefined tant qu'elles ne sont pas connues. */
+  installed?: () => UsageInstalledTable[] | undefined;
   /** Le service ; par défaut RELAY_ORIGIN (CYBERPINBALL_RELAIS pendant un essai). */
   origin?: string;
   fetch?: typeof fetch;
@@ -107,6 +111,8 @@ export function createUsageStats(opts: UsageStatsOptions) {
   let sendTimer: NodeJS.Timeout | undefined;
   let liveTimer: NodeJS.Timeout | undefined;
   let liveBusy = false;
+  /** Code HTTP du dernier envoi du direct : seul un refus de forme (400, 413) écarte la liste des tables pour la journée. */
+  let lastLiveStatus = 0;
   let failures = 0;
   let busy = false;
   let started = false;
@@ -170,29 +176,44 @@ export function createUsageStats(opts: UsageStatsOptions) {
     const day = today();
     const utc = new Date(now()).toISOString().slice(0, 10);
     try {
-      const live = buildUsageLive(state.log, { today: day, utc, version: opts.version });
-      const ctl = new AbortController();
-      const timeout = setTimeout(() => ctl.abort(), USAGE_TIMEOUT_MS);
-      let ok = false;
-      let reached = false;
+      let installed: UsageInstalledTable[] | undefined;
       try {
-        const response = await doFetch(`${origin}${USAGE_LIVE_ROUTE}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(live), signal: ctl.signal });
-        reached = true;
-        ok = response.ok;
+        installed = state.log.options.tables ? opts.installed?.() : undefined;
       } catch {
-        reached = false;
-      } finally {
-        clearTimeout(timeout);
+        installed = undefined;
       }
-      if (ok) {
+      let live = buildUsageLive(state.log, { today: day, utc, version: opts.version, installed });
+      // La clé du jour de la liste est née dans buildUsageLive : gardée sur le disque avant l'envoi.
+      if (live.ev.it) touch();
+      let result = await postLive(live);
+      // Un service qui ne connaît pas encore la liste refuse tout l'envoi : la liste ne repart plus aujourd'hui, le battement repart sans elle.
+      if (result === 'refuse' && (lastLiveStatus === 400 || lastLiveStatus === 413) && refuseUsageInstalled(state.log, live)) {
+        touch();
+        live = buildUsageLive(state.log, { today: day, utc, version: opts.version, installed });
+        result = await postLive(live);
+      }
+      if (result === 'envoye') {
         markUsageLiveSent(state.log, live, day, utc);
         touch();
-        return 'envoye';
       }
-      return reached ? 'refuse' : 'hors-ligne';
+      return result;
     } finally {
       liveBusy = false;
       scheduleLive(USAGE_LIVE_EVERY_MS);
+    }
+  }
+
+  async function postLive(live: ReturnType<typeof buildUsageLive>): Promise<SendResult> {
+    const ctl = new AbortController();
+    const timeout = setTimeout(() => ctl.abort(), USAGE_TIMEOUT_MS);
+    try {
+      const response = await doFetch(`${origin}${USAGE_LIVE_ROUTE}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(live), signal: ctl.signal });
+      lastLiveStatus = response.status;
+      return response.ok ? 'envoye' : 'refuse';
+    } catch {
+      return 'hors-ligne';
+    } finally {
+      clearTimeout(timeout);
     }
   }
 

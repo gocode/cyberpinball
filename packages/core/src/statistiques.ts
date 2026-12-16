@@ -24,6 +24,7 @@
 
 import * as crypto from 'node:crypto';
 import { SYSTEM_GROUP_IDS, SYSTEM_ITEM_IDS } from './systemmenu';
+import { newUsageInstalledKey, readUsageInstalledSent, usageInstalledHash, usageInstalledOk, type UsageInstalled, type UsageInstalledSent, type UsageInstalledTable } from './statistiques-tables';
 
 /** Version du format du lot. */
 export const USAGE_FORMAT = 2;
@@ -220,6 +221,8 @@ export interface UsageLog {
   /** Format du matériel déjà envoyé (USAGE_HW_FORMAT) ; absent : l'ancien, à compléter une fois. */
   hwv?: number;
   live: UsageLiveSent;
+  /** Option « tables » : la liste des tables installées déjà envoyée ce jour UTC (statistiques-tables.ts). */
+  it?: UsageInstalledSent;
 }
 
 /** Configuration de la borne : option « matériel », envoyée au plus une fois par semaine. */
@@ -398,6 +401,8 @@ export function readUsageLog(raw: unknown, day: string): UsageLog {
     log.weeks[w] = { fn: Array.isArray(fn) ? fn.filter((f): f is string => typeof f === 'string' && (USAGE_FUNCTIONS as readonly string[]).includes(f)) : [] };
   }
   if (o.hwv === USAGE_HW_FORMAT) log.hwv = USAGE_HW_FORMAT;
+  const it = readUsageInstalledSent(o.it);
+  if (it) log.it = it;
   const lv = record(o.live);
   log.live = emptyUsageLive(typeof lv.day === 'string' && USAGE_DAY.test(lv.day) ? lv.day : day, lv.n === true, typeof lv.jd === 'string' && USAGE_DAY.test(lv.jd) ? lv.jd : '');
   if (log.live.day === (typeof lv.day === 'string' ? lv.day : '')) {
@@ -527,6 +532,7 @@ export function usagePlayerMark(log: UsageLog, profileId: string): string {
 export function setUsageOption(log: UsageLog, name: UsageOptionName, on: boolean): void {
   log.options[name] = on;
   if (on) return;
+  if (name === 'tables') delete log.it;
   for (const d of Object.values(log.days)) {
     if (name === 'tables') {
       d.tb = {};
@@ -678,6 +684,8 @@ export interface UsageLiveEvent {
   sc?: Record<string, number>;
   mn?: Record<string, number>;
   fn?: string[];
+  /** Option « tables » : les tables installées (statistiques-tables.ts), au plus une fois par jour UTC, et de nouveau si la liste change. */
+  it?: UsageInstalled;
 }
 export interface UsageLive {
   v: number;
@@ -694,7 +702,7 @@ function liveSentOf(log: UsageLog, today: string): UsageLiveSent {
  * `today` est le jour local de la borne (les compteurs du jour) ; `utc` le jour UTC, celui où le service range l'envoi : le premier
  * envoi du jour (j) suit le jour UTC, sans quoi une installation pourrait compter deux fois dans un même jour UTC.
  */
-export function buildUsageLive(log: UsageLog, ctx: { today: string; utc?: string; version: string }): UsageLive {
+export function buildUsageLive(log: UsageLog, ctx: { today: string; utc?: string; version: string; installed?: UsageInstalledTable[] }): UsageLive {
   const sent = liveSentOf(log, ctx.today);
   const d = log.days[ctx.today] ?? emptyUsageDay();
   const ev: UsageLiveEvent = { p: USAGE_LIVE_PERIOD_MIN };
@@ -716,6 +724,13 @@ export function buildUsageLive(log: UsageLog, ctx: { today: string; utc?: string
       if (dg || dm) tb[name] = [dg, dm];
     }
     if (Object.keys(tb).length) ev.tb = tb;
+    // Les tables installées (undefined : pas encore connues). La clé du jour est gardée AVANT l'envoi : un renvoi (réponse perdue)
+    // porte la même, et le service ne compte la borne qu'une fois ce jour-là.
+    if (ctx.installed) {
+      const utc = ctx.utc ?? ctx.today;
+      if (log.it?.d !== utc) log.it = { d: utc, k: newUsageInstalledKey() };
+      if (!log.it.no && log.it.h !== usageInstalledHash(ctx.installed)) ev.it = { k: log.it.k, l: ctx.installed };
+    }
   }
   for (const field of ['sc', 'mn'] as const) {
     const diff: Record<string, number> = {};
@@ -743,6 +758,14 @@ export function markUsageLiveSent(log: UsageLog, live: UsageLive, today: string,
   for (const [name, n] of Object.entries(live.ev.mn ?? {})) sent.mn[name] = (sent.mn[name] ?? 0) + n;
   for (const f of live.ev.fn ?? []) if (!sent.fn.includes(f)) sent.fn.push(f);
   log.live = sent;
+  if (live.ev.it && log.it?.k === live.ev.it.k) log.it.h = usageInstalledHash(live.ev.it.l);
+}
+
+/** Le service a refusé un envoi qui portait la liste des tables (service pas encore à jour) : elle ne repart plus ce jour UTC. */
+export function refuseUsageInstalled(log: UsageLog, live: UsageLive): boolean {
+  if (!live.ev.it || log.it?.k !== live.ev.it.k) return false;
+  log.it.no = true;
+  return true;
 }
 
 /** Vérifie qu'un envoi du direct ne contient que ce qui est permis : le service fait la même vérification. */
@@ -753,8 +776,9 @@ export function checkUsageLive(raw: unknown): { ok: true; live: UsageLive } | { 
   const int = (v: unknown, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max;
   if (!isObj(raw) || !only(raw, ['v', 'ev']) || raw.v !== USAGE_FORMAT || !isObj(raw.ev)) return bad('forme');
   const ev = raw.ev;
-  if (!only(ev, ['v', 'p', 'j', 'n', 's', 'g', 'pl', 'tb', 'sc', 'mn', 'fn'])) return bad('forme');
+  if (!only(ev, ['v', 'p', 'j', 'n', 's', 'g', 'pl', 'tb', 'sc', 'mn', 'fn', 'it'])) return bad('forme');
   if (ev.p !== undefined && ev.p !== USAGE_LIVE_PERIOD_MIN) return bad('cadence');
+  if (ev.it !== undefined && !usageInstalledOk(ev.it)) return bad('installees');
   if (ev.v !== undefined && (typeof ev.v !== 'string' || !USAGE_VERSION.test(ev.v))) return bad('version');
   if ((ev.j !== undefined && ev.j !== 1) || (ev.n !== undefined && ev.n !== 1) || (ev.n && !ev.j)) return bad('drapeau');
   if ((ev.s !== undefined && !int(ev.s, USAGE_LIMITS.sessions)) || (ev.g !== undefined && !int(ev.g, USAGE_LIMITS.games)) || (ev.pl !== undefined && !int(ev.pl, USAGE_LIMITS.players))) return bad('compteur');

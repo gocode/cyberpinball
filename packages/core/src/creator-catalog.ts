@@ -188,6 +188,38 @@ export function createAccountReturn(privatePem: string, compte: string, now = Da
 export interface CatalogCreator {
   id: string;
   nom: string;
+  /** Lien de soutien, présent seulement si le créateur l'a activé (§ 14, point 9) : adresse https de son choix. */
+  soutien?: string;
+}
+
+/** Adresse du lien de soutien d'un créateur : https seulement, sans identifiant ni signe de contrôle, 200 signes au plus. */
+export function cleanSupportLink(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.length > 200 || CONTROL.test(value)) return undefined;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === 'https:' && !url.username && !url.password && url.hostname.includes('.') ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Un créateur qui a au moins une création publiée dans l'index, pour la page Crédits. */
+export interface PublishedCreator {
+  nom: string;
+  /** Nombre de créations publiées. */
+  creations: number;
+  soutien?: string;
+}
+
+/** Les créateurs de l'index qui ont au moins une création publiée, par ordre alphabétique, avec leur lien de soutien s'ils l'ont activé. */
+export function publishedCreators(index: CatalogIndex | undefined): PublishedCreator[] {
+  if (!index) return [];
+  const counts = new Map<string, number>();
+  for (const work of index.oeuvres) counts.set(work.createur, (counts.get(work.createur) ?? 0) + 1);
+  return index.createurs
+    .filter((creator) => counts.has(creator.id))
+    .map((creator): PublishedCreator => ({ nom: creator.nom, creations: counts.get(creator.id)!, ...(creator.soutien ? { soutien: creator.soutien } : {}) }))
+    .sort((a, b) => a.nom.localeCompare(b.nom, undefined, { sensitivity: 'base' }));
 }
 
 /** Une création de l'index. `fiche` : ses parties et leurs adresses ; sans elle, elle se voit sans s'installer. */
@@ -220,7 +252,8 @@ export function readPreviewIndex(doc: unknown, publicKey: string = FEEDBACK_KEYS
   const createurs: CatalogCreator[] = [];
   for (const raw of d.createurs as Partial<CatalogCreator>[]) {
     const nom = cleanCreatorName(raw?.nom);
-    if (nom && typeof raw.id === 'string' && WORK_ID.test(raw.id)) createurs.push({ id: raw.id, nom });
+    const soutien = cleanSupportLink(raw?.soutien);
+    if (nom && typeof raw.id === 'string' && WORK_ID.test(raw.id)) createurs.push({ id: raw.id, nom, ...(soutien ? { soutien } : {}) });
   }
   const known = new Set(createurs.map((c) => c.id));
   const oeuvres: CatalogWork[] = [];
@@ -263,6 +296,10 @@ export type CatalogOp =
   | { op: 'cat-depot'; fiche: WorkSheet }
   | { op: 'cat-creations' }
   | { op: 'cat-retirer'; id: string }
+  /** La galerie (catalogue-images.mjs) : envoyer une image et sa miniature (leurs empreintes sont signées, les octets suivent), en retirer une, la lire. */
+  | { op: 'cat-image-envoi'; sha256: string; mini: string }
+  | { op: 'cat-image-retirer'; id: string }
+  | { op: 'cat-image'; id: string; vue: 'g' | 'm' }
   /** Votes et commentaires (catalogue-avis.mjs) ; `id` : une création, ses commentaires avec. */
   | { op: 'cat-avis'; id?: string }
   | { op: 'cat-reagir'; id: string; sorte: WorkReaction | null }

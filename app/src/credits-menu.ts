@@ -19,8 +19,10 @@ import {
   leadAuthor,
   t,
   tableCredits,
+  tn,
   type CreditGroup,
   type CreditRow,
+  type PublishedCreator,
   type TableCreditsInput,
   type TableEntry,
 } from '@cyberpinball/core';
@@ -44,6 +46,8 @@ export interface CreditsMenuHost {
    * quand elle ne peut pas l'être (mode invité), la ligne montre alors ses auteurs et son QR code.
    */
   browse(page: { url: string; site: string; game: string; role: string; authors: readonly string[] }): boolean;
+  /** Créateurs qui ont au moins une création publiée dans le Catalogue (index signé de la borne) ; absent ou vide : borne non invitée. */
+  creators?(): PublishedCreator[];
 }
 
 /** Logiciels et sites crédités par « La communauté » : noms propres, rôles traduits. */
@@ -222,6 +226,20 @@ export function createCreditsMenu(host: CreditsMenuHost) {
     } else {
       sections.push({ title: t('Sur ta borne'), rows: [{ text: t('Aucun auteur connu pour l’instant'), detail: t('Les auteurs sont notés à l’installation depuis le catalogue ; ceux écrits dans une table s’affichent dans ses crédits.'), tone: 'quiet' }] });
     }
+    // Créateurs publiés dans le Catalogue : tout créateur qui a une création publiée (publier est déjà public) ;
+    // son lien de soutien seulement s'il l'a activé. Rien sur une borne non invitée (liste vide).
+    const makers = host.creators?.() ?? [];
+    const supported = makers.filter((m) => m.soutien);
+    if (makers.length) {
+      sections.push({
+        title: t('Créateurs du Catalogue'),
+        kind: 'spec',
+        rows: makers.map((m) => {
+          const at = supported.indexOf(m);
+          return { label: m.nom, text: tn(m.creations, '{n} création publiée', '{n} créations publiées'), ...(at >= 0 ? { detail: t('Valider : son lien de soutien'), action: shown.length + at, pick: true } : {}) };
+        }),
+      });
+    }
     sections.push({ title: t('Les logiciels'), kind: 'spec', rows: SOFTWARE.map(([name, role, detail]) => ({ label: name, text: role(), detail: detail() })) });
     sections.push({ title: t('Les bases et les sites'), kind: 'spec', rows: SITES.map(([name, role]) => ({ label: name, text: role() })) });
     return {
@@ -234,10 +252,31 @@ export function createCreditsMenu(host: CreditsMenuHost) {
       sections,
       actions: [
         ...shown.map((a, i): Action => ({ label: a.name, run: () => openAuthor(a, () => openCommunity(back, i)) })),
+        ...supported.map((m, i): Action => ({ label: m.nom, run: () => openSupport(m, () => openCommunity(back, shown.length + i)) })),
         { label: t('Retour'), icon: 'back', run: back },
       ],
       back,
     };
+  }
+
+  /** Le lien de soutien d'un créateur du Catalogue, en QR code : le don va directement à lui, Cyber Pinball ne touche rien. */
+  function openSupport(creator: PublishedCreator, back: () => void): void {
+    const url = creator.soutien;
+    if (!url) return;
+    host.library.openCustom(() => ({
+      heading: creator.nom,
+      guestOpen: true,
+      icon: 'credits',
+      subheading: tn(creator.creations, '{n} création publiée', '{n} créations publiées'),
+      remote: { phase: 'offer' as const, qr: qrRows(url), url, title: '', line: '' },
+      remoteWording: {
+        offer: t('Soutenir {name}', { name: creator.nom }),
+        offerLines: [t('Le don va directement à {name} : Cyber Pinball ne touche rien. Vise ce code avec ton téléphone.', { name: creator.nom }), shortUrl(url)],
+      },
+      sections: [{ rows: [{ text: shortUrl(url) }] }],
+      actions: [{ label: t('Retour à la communauté'), icon: 'back', run: back }],
+      back,
+    }));
   }
 
   function openAuthor(author: ReturnType<typeof communityAuthors>[number], back: () => void): void {

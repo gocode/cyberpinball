@@ -44,7 +44,7 @@ import {
 import type { Action, Built, Row, Section, Tone } from './library';
 import type { DownloadNextStep } from './download-center';
 import { useNote } from './file-picker';
-import type { FilePreviews } from './file-preview';
+import type { FileThumbs } from './file-thumbs';
 
 export interface DownloadsScreenContext {
   layout(): Layout | undefined;
@@ -73,8 +73,8 @@ export interface DownloadsScreenContext {
   web(screen: AddScreenId, back: () => void): Action;
   /** Tâche avec message d'attente (lecture d'une archive). */
   task(message: string, work: () => Promise<void> | void): Promise<void>;
-  /** Aperçu du fichier de la fiche (image, GIF, vidéo), le même que celui du sélecteur de fichiers. */
-  previews: FilePreviews;
+  /** Vignettes des lignes de la liste (image, première image d'une vidéo, icône du type), les mêmes que celles du sélecteur de fichiers. */
+  thumbs: FileThumbs;
   back(): void;
 }
 
@@ -109,7 +109,6 @@ export function createDownloadsScreen(ctx: DownloadsScreenContext) {
   const originBadge = (e: DownloadEntry): string[] => (e.origin === 'windows' ? ['Windows'] : e.origin === 'received' ? [t('Rangé')] : []);
 
   function buildList(): Built {
-    ctx.previews.want(undefined); // la liste n'a pas d'aperçu : celui d'une fiche quittée s'arrête
     const all = sortDownloads(ctx.inventory(windows), sort);
     const mine = emptiableDownloads(all);
     const theirs = all.filter((e) => e.origin === 'windows');
@@ -117,7 +116,7 @@ export function createDownloadsScreen(ctx: DownloadsScreenContext) {
     const row = (e: DownloadEntry): Row => {
       const action = actions.length;
       actions.push({ label: e.label ?? e.name, run: () => openFile(e.file) });
-      return { text: e.label ?? e.name, detail: downloadLine(e), badges: [DOWNLOAD_KIND_LABELS[e.kind], ...originBadge(e)], note: stateNote(e), action, pick: true };
+      return { text: e.label ?? e.name, detail: downloadLine(e), badges: [DOWNLOAD_KIND_LABELS[e.kind], ...originBadge(e)], note: stateNote(e), action, pick: true, ...ctx.thumbs.row(e.file, e.kind, e.size, e.mtimeMs) };
     };
     const sections: Section[] = [...flashSection()];
     sections.push({
@@ -223,9 +222,7 @@ export function createDownloadsScreen(ctx: DownloadsScreenContext) {
         run: () => (e.use.state === 'waiting' ? confirm([e], () => openFile(file)) : remove([e])),
       });
     actions.push({ label: t('Retour'), icon: 'back', run: back });
-    // L'aperçu se prépare hors de cette construction (rien n'est lu ici) ; l'écran se redessine quand il est prêt.
-    ctx.previews.want(e.file);
-    return { heading: e.label ?? e.name, icon: 'download', subheading: downloadLine(e), sections: [...flashSection(), { rows }], actions, back, variant: 'facts', preview: ctx.previews.view(e.file) };
+    return { heading: e.label ?? e.name, icon: 'download', subheading: downloadLine(e), sections: [...flashSection(), { rows }], actions, back, variant: 'facts' };
   }
 
   /** Ajouter à un jeu : le probable d'abord, puis les tables installées, puis les jeux de la liste d'attente. */

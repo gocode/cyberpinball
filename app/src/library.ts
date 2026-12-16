@@ -174,6 +174,8 @@ import { repairMojibake,
   isFramingChoice,
   sheetPages,
   readVpxPlayfield,
+  readVpxScript,
+  extractRuleScript,
   SHEET_PAGE_TYPES,
   BackTrail,
   type BackPlace,
@@ -382,6 +384,7 @@ import { allowFilePreview, allowPreview } from './media-protocol';
 import { inGameRulesPages } from './in-game-rules';
 import { sheetSendProblem } from './rules-sheets';
 import { createTableRules, ownPlayfieldView, type HelpPage } from './table-rules';
+import { createSheetSurvey } from './rules-releve';
 import { createConverter } from './media-convert';
 import { analyseDressing } from './fulldmd';
 import { createMediaSites, jobKey } from './media-sites';
@@ -402,7 +405,7 @@ import { userGesture } from './gesture-flash';
 import { createMedias, markAnimated, playsSoundPreview, type MediaCard, type MediaThumb } from './library-medias';
 import { createTableFiles } from './table-files';
 import { createFilePicker, type PickRequest } from './file-picker';
-import { createFilePreviews } from './file-preview';
+import { createFileThumbs } from './file-thumbs';
 import { createDownloadsScreen } from './downloads-screen';
 import { createDownloadCenter, type DownloadNextStep } from './download-center';
 import { httpTransport } from './download-sources';
@@ -1281,20 +1284,21 @@ export function createLibrary(host: LibraryHost) {
 
   // Règles trouvées seules (table-rules.ts) : carte et texte du .vpx, feuille de règles, vidéo.
   // La base VPS déjà téléchargée seulement : ouvrir les règles ne lance aucun gros téléchargement.
+  const rulesGame = async (table: TableEntry) => {
+    const dir = layout()?.downloads;
+    if (dir && !vpsLoaded) {
+      vpsDb = loadVpsDb(dir);
+      vpsLoaded = true;
+    }
+    if (!vpsDb) return 'no-catalog' as const;
+    const found = tableGame(vpsDb, table, await mediaSearch.evidence(table, false));
+    return found.game ?? ('no-game' as const);
+  };
   const tableRules = createTableRules({
     dataDir: host.dataDir,
     english: () => language() === 'en',
     language: () => language(),
-    game: async (table) => {
-      const dir = layout()?.downloads;
-      if (dir && !vpsLoaded) {
-        vpsDb = loadVpsDb(dir);
-        vpsLoaded = true;
-      }
-      if (!vpsDb) return 'no-catalog';
-      const found = tableGame(vpsDb, table, await mediaSearch.evidence(table, false));
-      return found.game ?? 'no-game';
-    },
+    game: rulesGame,
     vpxCard: (table) => mediaSearch.vpxImages(table).find((i) => i.type === 'GameHelp')?.file,
     vpxRules: (table) => mediaSearch.vpxInfo(table.file)?.rules,
     playfield: (table) => readVpxPlayfield(table.file),
@@ -1305,6 +1309,23 @@ export function createLibrary(host: LibraryHost) {
     broadcast: () => changed(),
     requests: host.sheetRequests,
   });
+
+  // Relevé automatique des tables pour les fiches de règles (rules-releve.ts) : au repos, en silence, coupable.
+  const sheetSurvey = host.sheetRequests
+    ? createSheetSurvey({
+        dataDir: host.dataDir,
+        requests: host.sheetRequests,
+        tables: () => host.tables(),
+        game: rulesGame,
+        rules: (table) => mediaSearch.vpxInfo(table.file)?.rules,
+        script: (table) => extractRuleScript(readVpxScript(table.file)),
+        playfield: (table) => readVpxPlayfield(table.file),
+        language: () => language(),
+        idle: () => host.surveyIdle?.() ?? false,
+        timers: host.surveyTimers !== false,
+        log: (line) => console.log(line),
+      })
+    : undefined;
 
   // ---------- Crédits de la communauté (credits-menu.ts) ----------
 
@@ -1389,6 +1410,7 @@ export function createLibrary(host: LibraryHost) {
     library: { openCustom: (build, at) => openCustom(build, at), openSystem: () => openSystem() },
     input: creditsInput,
     tables: () => host.tables(),
+    creators: () => host.catalogCreators?.() ?? [],
     openSheet: (table) => openSheet(table),
     // La page d'une ligne des crédits, dans le navigateur intégré ; fermé à l'invité (on peut s'y
     // connecter, y télécharger) : il garde la page du QR code.
@@ -2365,7 +2387,7 @@ export function createLibrary(host: LibraryHost) {
   /** Table de l'écran d'où s'ouvre le sélecteur de fichiers (un média de cette table à choisir) : il la garde. */
   let pickerTable: string | undefined;
   /** Aperçu du fichier sous le curseur : le sélecteur de fichiers et la fiche d'un fichier de Récents. */
-  const filePreviews = createFilePreviews({ dataDir: host.dataDir, ffmpegExe: () => host.ffmpegExe?.(), allow: allowFilePreview, changed: () => host.broadcast() });
+  const fileThumbs = createFileThumbs({ dataDir: host.dataDir, ffmpegExe: () => host.ffmpegExe?.(), allow: allowFilePreview, changed: () => host.broadcast() });
   const picker = createFilePicker({
     layout,
     show: (build, at) => openCustom(build, at, pickerTable),
@@ -2374,7 +2396,7 @@ export function createLibrary(host: LibraryHost) {
     windowsDownloads: host.downloadsDir,
     desktop: host.desktopDir,
     documents: host.documentsDir,
-    previews: filePreviews,
+    thumbs: fileThumbs,
     broadcast: () => host.broadcast(),
   });
 
@@ -2465,7 +2487,7 @@ export function createLibrary(host: LibraryHost) {
     attachToGame: (file, gameId, kind, back) => catalogUi.attachToGame(file, gameId, kind, back),
     web: (screen, back) => catalogUi.webAction(screen, { query: partWebQuery('table'), received: (file) => startImport([file], 'copy') }, back),
     task: (message, work) => task(message, work),
-    previews: filePreviews,
+    thumbs: fileThumbs,
     back: () => downloadCenter.open('files'),
   });
 
@@ -7316,7 +7338,6 @@ export function createLibrary(host: LibraryHost) {
       // La page web de l'élément choisi (une ligne des crédits) : son QR code sous les actions.
       actionQr: actionQrView(built.actions[cursor]?.qr),
       media: markAnimated(built.media),
-      preview: built.preview,
       variant: built.variant,
       actionsTitle: built.actionsTitle,
       app: built.app,
@@ -7977,6 +7998,8 @@ export function createLibrary(host: LibraryHost) {
     teamThreadsMenu,
     provideSystemItem,
     withdrawSystemItem,
+    /** Relevé automatique des tables pour les fiches de règles ; undefined sans service. */
+    sheetSurvey,
     provideAddFromFriend,
     /** Thèmes VPS d'une table (base déjà téléchargée, sans réseau) : le monde du fond FullDMD (fond-fulldmd.ts). */
     vpsThemes: (table: TableEntry): readonly string[] => vpsGameOf(table)?.theme ?? [],

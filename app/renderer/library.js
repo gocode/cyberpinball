@@ -375,8 +375,6 @@ function renderLibrary(v) {
     actions.classList.add('with-title');
     actions.append(libEl('li', 'lib-actions-title', v.actionsTitle));
   }
-  // Aperçu du fichier sous le curseur (sélecteur de fichiers, fiche d'un fichier de Récents) : en tête, à place réservée.
-  if (v.preview) actions.append(previewBox(v.preview));
   // Une colonne d'icônes dès qu'une action en a une : les libellés restent alignés.
   if (v.actions.some((a) => a.icon || a.flag)) {
     actions.classList.add('with-icons');
@@ -1402,37 +1400,6 @@ function forgetMediaNodes() {
   playingAudio = null;
 }
 
-/**
- * Aperçu d'un fichier : image, GIF ou vidéo muette en boucle dans une boîte à hauteur réservée (rien ne saute quand l'aperçu
- * arrive), ou, sans média à voir, une icône et une phrase. Jamais un cadre vide ni un message d'erreur : un média qui ne
- * se lit pas montre l'icône de son genre.
- */
-function previewBox(p) {
-  const li = libEl('li', `lib-actions-preview kind-${p.kind}`);
-  const box = libEl('div', 'lib-preview-box');
-  // Image ou vidéo : le nom est déjà dans la liste, la légende ne parle que d'un aperçu qui n'a pas pu se faire.
-  const caption = libEl('p', 'lib-preview-caption', p.kind === 'image' || p.kind === 'video' ? '' : p.text || '');
-  const showIcon = (name) => {
-    box.replaceChildren(cyberIcon(name, 'lib-preview-icon'));
-    box.classList.add('no-media');
-    if (p.kind === 'image' || p.kind === 'video') caption.textContent = t('Aperçu impossible pour ce fichier.');
-  };
-  if ((p.kind === 'image' || p.kind === 'video') && p.url) {
-    const node = mediaNode(p.kind, p.url);
-    const broken = () => node.error != null || (node.tagName === 'IMG' && node.complete && node.naturalWidth === 0);
-    if (broken()) showIcon(p.kind);
-    else {
-      box.append(node);
-      node.addEventListener('error', () => showIcon(p.kind), { once: true });
-    }
-  } else if (p.kind === 'wait') box.append(libEl('span', 'media-loader'));
-  else if (p.kind === 'icon') showIcon(p.icon || 'info');
-  else box.classList.add('no-media');
-  li.append(box, caption);
-  if (p.kind === 'image' || p.kind === 'video') li.title = p.name || '';
-  return li;
-}
-
 function renderThumb(t, selected = false) {
   const box = libEl('div', `media-thumb kind-${t.kind} rot-${t.rotation}${t.outlined ? ' outlined' : ''}`);
   const file = (t.kind === 'image' || t.kind === 'video') && t.url ? mediaNode(t.kind, t.url) : undefined;
@@ -1668,6 +1635,24 @@ function rowCheck(state, rank) {
   return box;
 }
 
+/**
+ * Les vidéos des vignettes ne se chargent que quand leur ligne devient visible (un dossier de centaines de fichiers ne
+ * lance pas des centaines de lectures) ; les images, par leur chargement différé (`loading="lazy"`).
+ */
+const lazyThumbVideos =
+  typeof IntersectionObserver === 'function'
+    ? new IntersectionObserver(
+        (entries, observer) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            observer.unobserve(entry.target);
+            entry.target.src = entry.target.dataset.src;
+          }
+        },
+        { rootMargin: '300px 0px' },
+      )
+    : null;
+
 /** Vignette carrée d'une ligne : l'image (protocole des médias), sinon l'icône nommée, sur un fond sombre. */
 function rowThumb(thumb, icon = 'music') {
   const box = libEl('span', 'lib-thumb');
@@ -1678,7 +1663,9 @@ function rowThumb(thumb, icon = 'music') {
     video.playsInline = true;
     video.preload = 'metadata';
     video.disablePictureInPicture = true;
-    video.src = `${thumb}#t=0.1`;
+    video.dataset.src = `${thumb}#t=0.1`;
+    if (lazyThumbVideos) lazyThumbVideos.observe(video);
+    else video.src = video.dataset.src;
     video.addEventListener('error', () => {
       box.classList.add('placeholder');
       video.replaceWith(cyberIcon(icon, 'lib-thumb-icon'));
@@ -1686,6 +1673,7 @@ function rowThumb(thumb, icon = 'music') {
     box.append(video);
   } else if (/^cyber-media:/.test(thumb)) {
     const img = document.createElement('img');
+    img.loading = 'lazy';
     img.src = thumb;
     img.alt = '';
     img.decoding = 'async';
@@ -1986,8 +1974,6 @@ const menuScroll = CyberScroll.keeper([
   // Onglets et touches du clavier : ils tiennent en place, montrés seulement s'ils débordent. En premier :
   // quand une ligne est choisie aussi, c'est elle qui place la liste.
   ['.lib-tab.selected, .hub-tab.selected, .key.current', 'nearest'],
-  // Aperçu du fichier sous le curseur, en tête des gestes : montré quand le curseur est dans la liste ; un geste choisi passe avant.
-  ['.lib-actions-preview', 'nearest'],
   ['.lib-row.selected, .chat-line.selected, .health-line.selected, .lib-action.current, .media-card.selected, .hub-card.selected, .hub-button.selected, .hub-block-focus', 'middle'],
 ]);
 

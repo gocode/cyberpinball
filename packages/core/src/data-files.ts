@@ -139,6 +139,7 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('mises-a-jour-tables.json', SETTINGS),
   machine('mises-en-route-rom.json', SETTINGS),
   machine('fiches-demandees.json', SETTINGS),
+  machine('fiches-releve.json', SETTINGS),
   machine('jeux.json', SETTINGS),
   machine('jeux-images/'),
   machine('Jeux/'),
@@ -268,7 +269,11 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   // installée (creator-install.ts) et les aperçus gardés (creator-previews.ts).
   profile('catalogue-brouillon.json', { ...SETTINGS, erased: true }),
   profile('catalogue-recu/'),
+  // Les empreintes des fichiers déjà installés, relues seulement s'ils changent (app/src/creator-recognition.ts).
+  profile('catalogue-empreintes.json'),
   profile('catalogue-apercus/'),
+  // Les images de la galerie des créations, gardées sur le PC invité (creator-gallery-images.ts) : l'identifiant est immuable.
+  profile('catalogue-galerie/'),
   profile('retours.json', SETTINGS),
   profile('retours-fils.json', SETTINGS),
   profile('retours/', { strict: true }),

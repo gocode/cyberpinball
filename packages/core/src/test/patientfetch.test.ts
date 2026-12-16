@@ -159,6 +159,7 @@ const TOTAL_TIMEOUT_ALLOWED: Record<string, { count: number; how: string }> = {
   'app/src/solo-score-watch.ts': { count: 1, how: 'inspector de VPX, sur la machine même : relevé de 800 ms répété chaque seconde' },
   'app/src/table-rules.ts': { count: 1, how: 'vignette YouTube : quelques Ko, abandonnée sans dommage' },
   'app/src/jukebox-library.ts': { count: 1, how: 'vignette YouTube : quelques Ko, abandonnée sans dommage' },
+  'app/src/creator-catalog.ts': { count: 1, how: 'image de la galerie d’une création : 450 Ko au plus, abandonnée sans dommage (la vignette reste vide, la lecture se refait plus tard)' },
   'app/src/applications-icons.ts': { count: 1, how: 'page d’accueil et icône d’un site ajouté aux Applications : quelques Ko, abandonnés sans dommage (initiales à la place)' },
   'packages/core/src/ligue.ts': { count: 2, how: 'état et envoi de scores à la ligue : réponses de quelques Ko, relancés à la prochaine synchronisation' },
   'app/src/rules-sheets.ts': { count: 1, how: 'envoi d’une demande de fiche : la réponse ne porte qu’un motif de refus' },

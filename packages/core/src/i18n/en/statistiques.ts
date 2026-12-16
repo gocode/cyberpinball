@@ -21,4 +21,8 @@ export const messages: Record<string, string> = {
   'Statistiques d’usage anonymes': 'Anonymous usage statistics',
   'Statistiques d’usage anonymes, sans identifiant : lancements, parties, rubriques, écrans et version (toujours) ; tables, mises à jour et plantages, matériel et fonctions (en option, à couper dans le Menu système, Ma borne, Santé et sauvegardes)': 'Anonymous usage statistics, without any identifier: launches, games, sections, menus and version (always); tables, updates and crashes, hardware and features (optional, turn them off in the System Menu, My cabinet, Health and backups)',
   'Statistiques d’usage': 'Usage statistics',
+  'À part, et actif par défaut : quand ta borne est au repos, Cyber Pinball envoie au service les règles écrites dans tes tables (texte de règles, extraits utiles du script, nom et place des éléments du plateau) pour que leur fiche soit rédigée pour tous les joueurs. Jamais ton nom, un chemin, une image ni le script entier, et jamais pendant une partie.': 'Separate, and on by default: when your cab is idle, Cyber Pinball sends the service the rules written in your tables (rules text, useful excerpts of the script, name and position of the playfield elements) so their rule sheet can be written for all players. Never your name, a path, an image or the whole script, and never during a game.',
+  'Relevé des tables pour les fiches de règles': 'Table survey for rule sheets',
+  'Valider pour couper : plus rien ne part': 'Select to turn off: nothing is sent any more',
+  'Valider pour réactiver le relevé': 'Select to turn the survey back on',
 };

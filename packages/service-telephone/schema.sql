@@ -138,8 +138,24 @@ CREATE TABLE IF NOT EXISTS fiches_demandes (
   width INTEGER NOT NULL DEFAULT 0,
   height INTEGER NOT NULL DEFAULT 0,
   at INTEGER NOT NULL,
-  updated INTEGER NOT NULL
+  updated INTEGER NOT NULL,
+  auto INTEGER NOT NULL DEFAULT 0
 );
+
+-- Relevé automatique des fiches (migrations/2026-12-16-fiches-releve-auto.sql) : `auto` ci-dessus compte les envois
+-- automatiques d'un jeu (`count` : ceux des joueurs) ; un compte par jour ; un seau de 16 bits par borne et par jour
+-- (empreinte salée du jour, jamais l'adresse) pour estimer les bornes distinctes sans en garder aucune.
+CREATE TABLE IF NOT EXISTS fiches_jours (
+  jour TEXT PRIMARY KEY,
+  demandes INTEGER NOT NULL DEFAULT 0,
+  auto INTEGER NOT NULL DEFAULT 0,
+  nouvelles INTEGER NOT NULL DEFAULT 0
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS fiches_bornes (
+  jour TEXT NOT NULL,
+  seau INTEGER NOT NULL,
+  PRIMARY KEY (jour, seau)
+) WITHOUT ROWID;
 
 -- Signatures déjà reçues (clé publique ou « admin », date signée), gardées vingt minutes : un rejeu est refusé.
 CREATE TABLE IF NOT EXISTS signatures (
@@ -309,6 +325,38 @@ CREATE TABLE IF NOT EXISTS stats_pic_jour (
   partie INTEGER
 ) WITHOUT ROWID;
 
+-- Tables installées sur les bornes qui envoient des statistiques (option « tables », migrations/2026-12-16-tables-installees.sql).
+-- stats_parc_envois : la liste brute du jour, une ligne par borne et par jour UTC. k : clé tirée au hasard par la borne
+-- chaque jour (jamais la même d'un jour à l'autre, aucun identifiant durable) ; un renvoi le même jour remplace la ligne,
+-- la borne compte une fois. l : JSON [[identifiant VPS, fichier VPS, version], …]. Agrégée par le cron une fois le jour
+-- fini puis effacée ; plafond de 2 jours quoi qu'il arrive.
+CREATE TABLE IF NOT EXISTS stats_parc_envois (
+  d TEXT NOT NULL,
+  k TEXT NOT NULL,
+  l TEXT NOT NULL,
+  PRIMARY KEY (d, k)
+);
+-- Agrégats par jour UTC, sans identifiant, gardés 25 mois : bornes qui ont envoyé leur liste (le dénominateur), bornes
+-- qui ont chaque table (identifiant VPS), et chaque fichier et version d'une table.
+CREATE TABLE IF NOT EXISTS stats_parc_bornes (
+  d TEXT PRIMARY KEY,
+  n INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS stats_parc_jeux (
+  d TEXT NOT NULL,
+  jeu TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  PRIMARY KEY (d, jeu)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS stats_parc_versions (
+  d TEXT NOT NULL,
+  jeu TEXT NOT NULL,
+  fichier TEXT NOT NULL,
+  ver TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  PRIMARY KEY (d, jeu, fichier, ver)
+) WITHOUT ROWID;
+
 -- Accusé d'archivage des statistiques en direct par le VPS (migrations/2026-12-15-archive-stats.sql) : jusqu'où (minute epoch,
 -- fin exclue) le détail est archivé. purgeStats ne l'efface que jusque-là, plafond de 7 jours quoi qu'il arrive.
 CREATE TABLE IF NOT EXISTS stats_archive_accuse (
@@ -470,6 +518,30 @@ CREATE TABLE IF NOT EXISTS cat_oeuvres (
   publiee INTEGER
 );
 CREATE INDEX IF NOT EXISTS cat_oeuvres_compte ON cat_oeuvres (compte, depose);
+
+-- Galerie d'une création (catalogue-images.mjs) : les images de présentation, dont les octets sont dans le seau R2
+-- IMAGES (clés g/<id> et g/<id>.m). `compte` NULL : le compte est effacé, le prochain sweep efface l'image.
+CREATE TABLE IF NOT EXISTS cat_images (
+  id TEXT PRIMARY KEY,
+  compte TEXT,
+  type TEXT NOT NULL,
+  taille INTEGER NOT NULL,
+  largeur INTEGER NOT NULL,
+  hauteur INTEGER NOT NULL,
+  sha256 TEXT NOT NULL,
+  mini_taille INTEGER NOT NULL,
+  mini_sha256 TEXT NOT NULL,
+  mini_type TEXT NOT NULL,
+  cree INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS cat_images_compte ON cat_images (compte, sha256);
+-- Les créations qui montrent une image (une image peut servir plusieurs versions d'une création).
+CREATE TABLE IF NOT EXISTS cat_images_oeuvres (
+  image TEXT NOT NULL,
+  oeuvre TEXT NOT NULL,
+  PRIMARY KEY (image, oeuvre)
+);
+CREATE INDEX IF NOT EXISTS cat_images_oeuvres_oeuvre ON cat_images_oeuvres (oeuvre);
 
 -- Votes (réactions) et commentaires d'une création publiée. `borne` : la clé publique du PC, jamais rendue.
 CREATE TABLE IF NOT EXISTS cat_reactions (

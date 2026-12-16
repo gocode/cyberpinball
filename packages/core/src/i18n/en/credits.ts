@@ -94,6 +94,11 @@ export const messages: Record<string, string> = {
   'Ses tables sur ta borne': 'Their tables on your cabinet',
   'Retour à la communauté': 'Back to the community',
   'Les auteurs de tes tables, les logiciels, les sites': 'The authors of your tables, the software, the sites',
+  // Créateurs du Catalogue (credits-menu.ts)
+  'Créateurs du Catalogue': 'Catalog creators',
+  'Valider : son lien de soutien': 'Confirm: their support link',
+  'Soutenir {name}': 'Support {name}',
+  'Le don va directement à {name} : Cyber Pinball ne touche rien. Vise ce code avec ton téléphone.': 'The donation goes directly to {name}: Cyber Pinball takes nothing. Point your phone at this code.',
 
   // app/src/frontend.ts, app/src/library.ts, app/src/table-rules.ts
   'par {name}': 'by {name}',

@@ -38,7 +38,6 @@ import {
   type Finding,
   type AddScreenId,
   type IconName,
-  type PreviewView,
   type AvatarView,
   type FlagView,
   type ImportPlan,
@@ -79,7 +78,7 @@ import { type DisplayLinkFacts } from './tech-facts';
 import { type ReportFriend } from './tech-sheet';
 import type { FeedbackService } from './feedback-service';
 import type { TeamThreads } from './team-threads';
-import type { FeedbackPerson, MyCollection, PopperCollectionPlan, PopperCollectionResult, TableQualityChoice } from '@cyberpinball/core';
+import type { FeedbackPerson, MyCollection, PopperCollectionPlan, PopperCollectionResult, PublishedCreator, TableQualityChoice } from '@cyberpinball/core';
 import type { LedService } from './led-live';
 import type { DofLinxTool } from './doflinx-tool';
 import type { LedAnimations } from './led-animations';
@@ -116,6 +115,10 @@ export interface LibraryHost {
   feedbackService?: FeedbackService;
   /** Demandes de fiches de règles (rules-sheets.ts). */
   sheetRequests?: SheetRequests;
+  /** Relevé automatique des tables (rules-releve.ts) : vrai quand la borne est au repos ; faux : aucun envoi. */
+  surveyIdle?(): boolean;
+  /** Faux dans les essais : pas de minuterie du relevé. */
+  surveyTimers?: boolean;
   /** Les fils avec l'équipe (team-threads.ts) : chaque rapport en ouvre un, l'équipe y répond. */
   teamThreads?: TeamThreads;
   /** Le pseudo et le pays du joueur (écrans d'envoi des rapports). */
@@ -288,6 +291,8 @@ export interface LibraryHost {
   peut(door: GuestDoor | undefined): boolean;
   /** YouTube fermé au profil Enfant : la raison affichée dans le Juke-box ; undefined : ouvert (profile-child.ts). */
   youtubeClosed?(): string | undefined;
+  /** Créateurs qui ont au moins une création publiée dans le Catalogue (page Crédits) ; vide sur une borne non invitée. */
+  catalogCreators?(): PublishedCreator[];
   /** La porte laisse passer le profil actif, sans indice « Verrouillé » (profile-rights.ts). */
   allows(door: GuestDoor | undefined): boolean;
   /** Une entrée du Menu système règle la borne : l'Adulte donne le PIN du profil principal (profile-rights.ts). Sans elle, toutes sont ouvertes. */
@@ -647,8 +652,6 @@ export interface Built {
   back: () => void;
   /** Cartes des médias d'un jeu, chacune rattachée à une action (library-medias.ts). */
   media?: MediaView;
-  /** Aperçu d'un fichier (image, GIF, vidéo muette en boucle) au-dessus des actions : sélecteur de fichiers, fiche d'un fichier de Récents. */
-  preview?: PreviewView;
   /** Fichiers glissés sur la fenêtre quand cet écran est affiché ; sans lui, c'est un ajout de table. */
   drop?: (paths: string[]) => void;
   /** Mise en page propre à l'écran (classe lib-<variant>) : « files » (fichiers d'une table), « facts » (libellé et valeur). */

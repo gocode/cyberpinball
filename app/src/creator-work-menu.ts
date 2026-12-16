@@ -12,6 +12,8 @@ import {
   catalogUrl,
   deduceFileProps,
   formatSize,
+  GALLERY_MAX,
+  galleryShots,
   inspectWorkFile,
   isTableKind,
   mediaKind,
@@ -41,6 +43,7 @@ import {
   type Unpack,
   type VpsDb,
   type WorkKind,
+  type WorkImage,
   type WorkPart,
   type WorkProblem,
   type WorkProps,
@@ -52,7 +55,10 @@ import { createCreatorTargets, type InstalledTable } from './creator-work-target
 import type { CreatorReviews } from './creator-reviews-menu';
 import type { CatalogRefusal, CreatorCatalog } from './creator-catalog';
 import type { CreatorInstall, PartResult } from './creator-install';
+import type { CreatorRecognition, DownloadsAwaiter, Found } from './creator-recognition';
 import type { CreatorPreviews } from './creator-previews';
+import type { CreatorGalleryImages } from './creator-gallery-images';
+import { GALLERY_PICK_EXTENSIONS, prepareGalleryImage, type GalleryPrepared } from './creator-gallery';
 import type { MediaCard, MediaThumb } from './library-medias';
 import type { PickRequest } from './file-picker';
 import type { Action, Built, PromptOptions, Row, Section } from './library';
@@ -66,10 +72,16 @@ export interface CreatorWorkMenuHost {
     openPrompt(heading: string, label: string, value: string, done: (value: string | undefined) => void, lead?: string, options?: PromptOptions): void;
     pick(request: Omit<PickRequest, 'done' | 'cancel'>): Promise<string[] | undefined>;
   };
-  catalog: Pick<CreatorCatalog, 'myWorks' | 'deposit' | 'withdraw'>;
+  catalog: Pick<CreatorCatalog, 'myWorks' | 'deposit' | 'withdraw'> & Partial<Pick<CreatorCatalog, 'sendImage' | 'removeImage'>>;
+  /** Les images de la galerie, lues au service et gardées sur ce PC (creator-gallery-images.ts) ; sans elles, pas de galerie. */
+  gallery?: Pick<CreatorGalleryImages, 'thumb' | 'keep'>;
+  /** Prépare une image de galerie (creator-gallery.ts) ; essais : une fausse. */
+  prepareImage?: (file: string) => GalleryPrepared;
   /** Votes et commentaires (creator-reviews-menu.ts). */
   reviews?: CreatorReviews;
   installer: CreatorInstall;
+  /** Reconnaissance des fichiers par leur empreinte : déjà installés, reçus dans Téléchargements (creator-recognition.ts). */
+  recognition?: CreatorRecognition;
   /** Images des aperçus (creator-previews.ts). */
   previews: Pick<CreatorPreviews, 'thumb'>;
   /** Les tables de ce PC : celle que vise une partie seule. */
@@ -107,6 +119,8 @@ interface Draft {
   tables?: WorkTarget[];
   proprietes?: WorkProps;
   liens?: string[];
+  /** Les images de la galerie, déjà envoyées au service ; la première est la principale. */
+  galerie?: WorkImage[];
   parties: DraftPart[];
 }
 
@@ -127,6 +141,13 @@ const PROBLEM: Record<WorkProblem, () => string> = {
   adresse: () => t('Chaque fichier a besoin de son adresse de téléchargement, en https : donne-la à la ligne du fichier'),
   apercu: () => t('Chaque élément visible a besoin d’au moins un aperçu'),
   taille: () => t('Fiche trop longue : raccourcis la description ou les adresses'),
+  galerie: () => t('La galerie ne convient pas : dix images au plus'),
+};
+
+const IMAGE_PROBLEM: Record<Extract<GalleryPrepared, { ok: false }>['why'], () => string> = {
+  illisible: () => t('Image illisible : choisis un fichier JPEG ou PNG'),
+  petite: () => t('Image trop petite'),
+  lourde: () => t('Image trop lourde : même réduite, elle dépasse le poids permis'),
 };
 
 const REFUSED_FILE: Record<'executable' | 'rom' | 'illisible', () => string> = {
@@ -141,6 +162,8 @@ function refusedService(why: CatalogRefusal): string {
   if (why === 'full') return t('Trop de créations en attente de contrôle : attends la réponse de l’équipe');
   if (why === 'gone') return t('Cette création n’existe plus');
   if (why === 'revoked') return t('Cette clé a été retirée : écris à l’équipe pour en recevoir une autre');
+  if (why === 'image') return t('Image refusée ou disparue du service : retire-la de la galerie, puis ajoute-la de nouveau (JPEG ou PNG)');
+  if (why === 'quota') return t('Tu as atteint le nombre d’images que ton compte peut garder : retire des images de tes créations');
   return t('Demande refusée par le service : recommence dans un moment');
 }
 
@@ -259,12 +282,18 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
 
   function buildDraft(): Built {
     const actions: Action[] = [];
+    const canGallery = Boolean(host.gallery && catalog.sendImage);
+    const images = draft.galerie ?? [];
     const parts: Row[] = draft.parties.map((p, i) => {
       actions.push({ label: p.nom, key: `partie-${i}`, run: () => open(() => buildPart(i)) });
       return { text: p.nom, detail: partDetail(p), icon: 'folder' as const, action: i, pick: true, ...(p.script ? { note: { text: t('Script : des lignes seront relues par l’équipe'), sign: '!', tone: 'quiet' as const } } : {}) };
     });
+    // Une création peut réunir plusieurs fichiers : l'ajout se voit dans la liste elle-même.
+    const addDetail = draft.parties.length ? t('Une création peut réunir jusqu’à {n} fichiers (table, médias…) : chacun reste sur ton PC, seules son empreinte et sa taille partent', { n: WORK_PARTS_MAX }) : t('Il reste sur ton PC : seules son empreinte et sa taille partent');
+    const canAdd = draft.parties.length < WORK_PARTS_MAX;
+    if (canAdd) parts.push({ text: t('Ajouter un fichier…'), detail: addDetail, icon: 'plus', action: actions.length, pick: true });
     actions.push(
-      ...(draft.parties.length < WORK_PARTS_MAX ? [{ label: t('Ajouter un fichier…'), detail: t('Il reste sur ton PC : seules son empreinte et sa taille partent'), icon: 'plus' as const, run: () => void addFiles() }] : []),
+      ...(canAdd ? [{ label: t('Ajouter un fichier…'), detail: addDetail, icon: 'plus' as const, run: () => void addFiles() }] : []),
       ...draft.parties.flatMap((p, i) => (partsWithoutAddress([p]).length ? [{ label: t('Donner l’adresse de {file}…', { file: p.nom }), detail: t('Là où ce fichier se télécharge, en https'), key: `adresse-${i}`, run: () => askAddress(i) }] : [])),
       { label: t('Titre…'), detail: draft.titre || t('À donner'), icon: 'edit', run: () => ask(t('Publier une création'), t('Titre'), draft.titre, (v) => edit(() => (draft.titre = v)), () => showDraft()) },
       { label: t('Description…'), detail: draft.texte || t('Facultative'), icon: 'info', run: () => ask(t('Publier une création'), t('Description'), draft.texte, (v) => edit(() => (draft.texte = v)), () => showDraft()) },
@@ -273,22 +302,35 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
         ? [{ label: hasOwnTable() ? t('Jeu de ta table…') : t('Tables compatibles…'), detail: draft.tables?.map((x) => x.titre).join(' · ') || (hasOwnTable() ? t('Facultatif : le jeu de la base VPS') : t('À choisir parmi tes tables ou la base VPS')), icon: 'tables' as const, run: openTargets }]
         : []),
       ...(draft.parties.length ? [{ label: t('Propriétés…'), detail: propLabels(draft.proprietes).join(' · ') || t('Simulateur, usage, écrans, format : servent de filtres'), icon: 'sliders' as const, run: () => openProps() }] : []),
+      ...(canGallery && images.length < GALLERY_MAX ? [{ label: t('Ajouter des images…'), detail: t('Jusqu’à {n} images, réduites sur ton PC ; la première est l’image principale', { n: GALLERY_MAX }), icon: 'image' as const, run: () => void addImages() }] : []),
       ...((draft.liens?.length ?? 0) < WORK_LINKS_MAX ? [{ label: t('Ajouter un lien de page…'), detail: t('Vidéo, sujet de forum, ta page : pas l’adresse d’un fichier'), icon: 'link' as const, run: () => addLink() }] : []),
       ...(draft.liens?.length ? [{ label: t('Retirer le dernier lien'), icon: 'eye-off' as const, run: () => edit(() => draft.liens!.pop()) }] : []),
       { label: t('Envoyer au contrôle'), detail: t('L’équipe vérifie tes fichiers avant de publier'), icon: 'upload', tone: 'ok', sends: true, run: () => send() },
       { label: t('Effacer ce brouillon…'), icon: 'close', run: () => open(buildDrop) },
       { label: t('Retour'), icon: 'back', run: () => home() },
     );
+    const cards: MediaCard[] = canGallery
+      ? images.map((image, i) => ({
+          title: t('Image {n}', { n: i + 1 }),
+          thumb: host.gallery!.thumb(image.id, 'm'),
+          ...(i === 0 ? { state: { label: t('Principale'), tone: 'ok' as const } } : {}),
+          action: actions.push({ label: t('Image {n}', { n: i + 1 }), key: `image-${i}`, run: () => open(() => buildImage(i)) }) - 1,
+        }))
+      : [];
     return {
       heading: t('Publier une création'),
       icon: 'upload',
       subheading: draft.titre || t('Nouvelle création'),
-      lead: t('Tes fichiers restent où tu les publies : le Catalogue garde leur adresse et de quoi vérifier qu’ils n’ont pas changé.'),
+      lead: t('Une création réunit un ou plusieurs fichiers, jusqu’à {n} : une table et ses médias, par exemple. Ils restent où tu les publies : le Catalogue garde leur adresse et de quoi vérifier qu’ils n’ont pas changé.', { n: WORK_PARTS_MAX }),
       sections: [
         ...flashSection(),
         { title: tn(draft.parties.length, '{n} fichier', '{n} fichiers'), rows: parts.length ? parts : [{ text: t('Aucun fichier pour l’instant'), tone: 'quiet' }] },
+        ...(canGallery
+          ? [{ title: t('Galerie'), rows: images.length ? [{ text: tn(images.length, '{n} image', '{n} images'), detail: t('La première est l’image principale : la miniature de ta création dans la liste'), icon: 'image' as const }] : [{ text: t('Aucune image pour l’instant'), detail: t('Facultative, mais fortement recommandée : une création avec des images est bien plus regardée'), icon: 'image' as const, tone: 'info' as const }] }]
+          : []),
         ...(draft.liens?.length ? [{ title: t('Liens'), rows: draft.liens.map((url) => ({ text: hostOf(url), detail: url, icon: 'link' as const })) }] : []),
       ],
+      ...(cards.length ? { media: { cards } } : {}),
       actions,
       back: () => home(),
     };
@@ -301,7 +343,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
       sections: [{ rows: [{ text: t('Ce que tu as saisi est perdu'), detail: t('Tes fichiers ne sont pas touchés'), icon: 'info' }] }],
       actions: [
         { label: t('Garder le brouillon'), icon: 'back', run: () => showDraft() },
-        { label: t('Effacer le brouillon'), icon: 'close', run: () => edit(dropDraft, () => home()) },
+        { label: t('Effacer le brouillon'), icon: 'close', run: () => edit(() => (releaseGallery(), dropDraft()), () => home()) },
       ],
       back: () => showDraft(),
     };
@@ -343,6 +385,85 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     keepDraft();
     // Parti ailleurs entre-temps : le brouillon est à jour, l'écran ne revient pas de force.
     if (library.showing(screen)) showDraft();
+  }
+
+  /** Retire du service les images d'un brouillon abandonné (sans attendre le ménage du service). */
+  function releaseGallery(): void {
+    for (const image of draft.galerie ?? []) void catalog.removeImage?.(image.id);
+  }
+
+  /** Prépare les images choisies (réduites, sans métadonnées) et les envoie : le service rend leur identifiant. */
+  async function addImages(): Promise<void> {
+    const gallery = host.gallery;
+    if (!gallery || !catalog.sendImage) return showDraft();
+    const picked = await library.pick({ title: t('Galerie : choisir des images'), icon: 'image', purpose: tLater('Galerie d’une création'), mode: 'files', filter: { label: t('Images'), extensions: GALLERY_PICK_EXTENSIONS }, start: 'desktop' });
+    if (!picked?.length) return showDraft();
+    let name = '';
+    let sending = false;
+    const screen = waiting(t('Publier une création'), () => (sending ? t('Envoi de {file}…', { file: name }) : t('Préparation de {file}…', { file: name })));
+    const refused: string[] = [];
+    let why = '';
+    for (const file of picked) {
+      if ((draft.galerie?.length ?? 0) >= GALLERY_MAX) break;
+      name = path.basename(file);
+      sending = false;
+      host.redraw();
+      // Laisse l'écran se dessiner avant la lecture de l'image.
+      await new Promise((resolve) => setImmediate(resolve));
+      let prepared: GalleryPrepared;
+      try {
+        prepared = (host.prepareImage ?? ((f: string) => prepareGalleryImage(f)))(file);
+      } catch {
+        prepared = { ok: false, why: 'illisible' };
+      }
+      if (!prepared.ok) {
+        refused.push(name);
+        why = IMAGE_PROBLEM[prepared.why]();
+        continue;
+      }
+      sending = true;
+      host.redraw();
+      const sent = await catalog.sendImage(prepared.image, prepared.mini);
+      if (!sent.ok) {
+        refused.push(name);
+        why = refusedService(sent.why);
+        // Hors ligne, accès refusé, quota atteint : les images suivantes seraient refusées de même.
+        if (sent.why !== 'image') break;
+        continue;
+      }
+      if (draft.galerie?.some((i) => i.id === sent.id)) continue;
+      gallery.keep(sent.id, 'g', prepared.image.data, prepared.image.type);
+      gallery.keep(sent.id, 'm', prepared.mini.data, prepared.mini.type);
+      draft.galerie = [...(draft.galerie ?? []), { id: sent.id, sha256: prepared.image.sha256, mini: prepared.mini.sha256 }];
+      keepDraft();
+    }
+    flash = refused.length ? { text: why, detail: refused.join(' · '), tone: 'error' } : undefined;
+    keepDraft();
+    if (library.showing(screen)) showDraft();
+  }
+
+  /** Une image de la galerie : la mettre en tête, la déplacer, la retirer. */
+  function buildImage(i: number): Built {
+    const list = draft.galerie ?? [];
+    const image = list[i];
+    if (!image || !host.gallery) return buildDraft();
+    const here = (to: number) => () => open(() => buildImage(to));
+    const move = (to: number) => edit(() => list.splice(to, 0, list.splice(i, 1)[0]!), here(to));
+    return {
+      heading: t('Image {n}', { n: i + 1 }),
+      icon: 'image',
+      subheading: i === 0 ? t('Image principale') : t('Image {n} sur {count}', { n: i + 1, count: list.length }),
+      sections: [...flashSection()],
+      media: { cards: [{ title: t('Image {n}', { n: i + 1 }), thumb: host.gallery.thumb(image.id, 'g') }], large: true },
+      actions: [
+        ...(i > 0 ? [{ label: t('En faire l’image principale'), detail: t('Sa miniature représente la création dans la liste'), icon: 'star' as const, run: () => move(0) }] : []),
+        ...(i > 0 ? [{ label: t('Déplacer avant'), run: () => move(i - 1) }] : []),
+        ...(i < list.length - 1 ? [{ label: t('Déplacer après'), run: () => move(i + 1) }] : []),
+        { label: t('Retirer cette image'), icon: 'close', run: () => edit(() => (list.splice(i, 1), (draft.galerie = list.length ? list : undefined), void catalog.removeImage?.(image.id))) },
+        { label: t('Retour'), icon: 'back', run: () => showDraft() },
+      ],
+      back: () => showDraft(),
+    };
   }
 
   function addLink(): void {
@@ -552,10 +673,18 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     });
   }
 
-  function openWork(work: CatalogWork, creator: string, back: () => void): void {
+  function openWork(work: CatalogWork, creator: string, exit: () => void): void {
     flash = undefined;
     const sheet = work.fiche;
     const ready = new Map<number, string>();
+    // Ce qui est déjà chez le joueur (creator-recognition.ts), et l'attente dans Téléchargements des fichiers pris sur leur page.
+    const present = new Map<number, Found>();
+    let receiving: DownloadsAwaiter | undefined;
+    const back = (): void => {
+      receiving?.stop();
+      receiving = undefined;
+      exit();
+    };
     const view = (at = 0) => open(build, at);
     const build = (): Built => (sheet ? buildSheet(sheet) : { heading: work.titre, icon: 'folder', subheading: creator, sections: [{ rows: [{ text: t('Cette création n’a pas encore de fichiers'), tone: 'quiet' }] }], actions: [{ label: t('Retour'), icon: 'back', run: back }], back });
 
@@ -576,7 +705,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
         view();
       });
       for (const [i, part] of s.parties.entries()) {
-        if (ready.has(i) || needsBrowser(part)) continue;
+        if (ready.has(i) || needsBrowser(part) || identical(i)) continue;
         let shown = -1;
         const progress = (got: number) => {
           const percent = Math.floor((got / part.taille) * 100);
@@ -592,7 +721,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
         else break;
       }
       if (!library.showing(screen)) return;
-      if (ready.size === s.parties.length) return finish(s);
+      if (complete(s)) return finish(s);
       view();
     }
 
@@ -605,6 +734,44 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
       const r = await installer.take(work.id, part, picked[0]);
       if (outcome(r, part.nom) && r.ok) ready.set(i, r.file);
       if (library.showing(screen)) view();
+    }
+
+    /** Cette partie est déjà chez le joueur, à l'identique : rien à télécharger ni à ranger. */
+    const identical = (i: number): boolean => present.get(i)?.presence === 'same';
+    /** Tout ce qui manque est reçu. */
+    const complete = (s: WorkSheet): boolean => s.parties.every((_, i) => ready.has(i) || identical(i));
+
+    /** Compare les fichiers de la fiche à ceux déjà rangés chez le joueur (empreintes mémorisées). */
+    function recognize(s: WorkSheet): void {
+      void host.recognition?.installed(s, host.tables().map((x) => x.file), matches(s).map((x) => x.file)).then((found) => {
+        present.clear();
+        for (const [i, f] of found) present.set(i, f);
+        if (library.showing(build)) host.redraw();
+      });
+    }
+
+    /** Les parties prises sur leur page arrivent dans Téléchargements : reconnues à leur empreinte, l'installation reprend seule. */
+    function receive(s: WorkSheet): void {
+      if (receiving || !host.recognition) return;
+      receiving = host.recognition.receive(
+        () => s.parties.flatMap((part, i) => (needsBrowser(part) && !ready.has(i) && !identical(i) ? [{ key: i, part }] : [])),
+        (i, file) => void arrived(s, i, file),
+      );
+    }
+
+    async function arrived(s: WorkSheet, i: number, file: string): Promise<void> {
+      const part = s.parties[i]!;
+      const r = await installer.take(work.id, part, file);
+      if (!outcome(r, part.nom) || !r.ok) return;
+      ready.set(i, r.file);
+      if (!library.showing(build)) return;
+      flash = undefined;
+      if (complete(s)) {
+        receiving?.stop();
+        receiving = undefined;
+        return finish(s);
+      }
+      host.redraw();
     }
 
     /** Les tables de ce PC compatibles avec la création ; vide pour une création qui apporte sa table. */
@@ -628,37 +795,55 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     }
 
     function install(s: WorkSheet, table: string | undefined): void {
-      const files = placeMedias(s, s.parties.map((_, i) => ready.get(i)!), table);
+      const missing = s.parties.flatMap((part, i) => (identical(i) ? [] : [{ part, file: ready.get(i)! }]));
+      if (!missing.length) {
+        say(t('Tout est déjà installé'), 'ok');
+        return view();
+      }
+      const files = placeMedias({ ...s, parties: missing.map((m) => m.part) }, missing.map((m) => m.file), table);
       // Le plan d'ajout déplace les fichiers reçus : une nouvelle installation les redemande.
       ready.clear();
       flash = undefined;
-      host.install(files, table, () => view());
+      host.install(files, table, () => {
+        recognize(s);
+        view();
+      });
     }
 
     function buildSheet(s: WorkSheet): Built {
       const missingTable = Boolean(s.tables?.length) && !s.parties.some((p) => isTableKind(p.sorte)) && !matches(s).length;
-      const toOpen = s.parties.map((part, i) => ({ part, i })).filter(({ part, i }) => needsBrowser(part) && !ready.has(i));
-      const direct = s.parties.some((p, i) => !needsBrowser(p) && !ready.has(i));
+      const toOpen = s.parties.map((part, i) => ({ part, i })).filter(({ part, i }) => needsBrowser(part) && !ready.has(i) && !identical(i));
+      const direct = s.parties.some((p, i) => !needsBrowser(p) && !ready.has(i) && !identical(i));
       const reviews = host.reviews?.sheetPart(work.id, work.titre, () => view(actions.findIndex((a) => a.label === reviews!.actions[0]!.label)));
       const actions: Action[] = [
-        ...(direct || ready.size === s.parties.length ? [missingTable
+        ...(direct || (complete(s) && s.parties.some((_, i) => !identical(i))) ? [missingTable
           ? { label: t('Installer'), detail: t('Installe d’abord : {tables}', { tables: (s.tables ?? []).map(targetLabel).join(' · ') }), icon: 'import' as const, tone: 'quiet' as const, run: (): void => undefined }
           : { label: t('Installer'), detail: t('Chaque fichier est vérifié avant d’être rangé'), icon: 'import' as const, tone: 'ok' as const, run: () => fetchAll(s) }] : []),
         ...toOpen.flatMap(({ part, i }) => [
-          { label: t('Ouvrir la page de {file}', { file: part.nom }), detail: hostOf(part.url), ...(toOpen.length === 1 ? { icon: 'globe' as const } : {}), key: `page-${i}`, link: part.url, run: (): void => host.openExternal(part.url) },
+          { label: t('Ouvrir la page de {file}', { file: part.nom }), detail: hostOf(part.url), ...(toOpen.length === 1 ? { icon: 'globe' as const } : {}), key: `page-${i}`, link: part.url, run: (): void => {
+            host.openExternal(part.url);
+            receive(s);
+          } },
           { label: t('Choisir {file} téléchargé…', { file: part.nom }), ...(toOpen.length === 1 ? { icon: 'folder' as const } : {}), key: `choix-${i}`, run: (): void => void chooseFile(s, i) },
         ]),
         ...(s.liens ?? []).map((url, i) => ({ label: t('Ouvrir {site}', { site: hostOf(url) }), detail: url, ...(i === 0 ? { icon: 'link' as const } : {}), key: `lien-${i}`, link: url, run: (): void => host.openExternal(url) })),
         ...(reviews?.actions ?? []),
         { label: t('Retour'), icon: 'back', run: back },
       ];
+      // La galerie d'abord : les images de la création, puis les aperçus des fichiers.
+      const shots = host.gallery && s.galerie?.length ? galleryShots(s) : [];
+      const galleryCards: MediaCard[] = shots.map((shot, n) => {
+        const card: MediaCard = { title: t('Image {n}', { n: n + 1 }), thumb: shot.url !== undefined ? host.previews.thumb(shot.url) : host.gallery!.thumb(shot.id, 'm') };
+        card.action = actions.push({ label: t('Image {n}', { n: n + 1 }), key: `image-${n}`, run: () => showGallery(shots, n, () => view(card.action)) }) - 1;
+        return card;
+      });
       const cards: MediaCard[] = s.parties.map((p, i) => {
         const card: MediaCard = {
           title: p.nom,
           code: KIND(p.sorte),
           thumb: p.apercus.length ? host.previews.thumb(p.apercus[0]!) : noPreview(p),
           facts: `${formatSize(p.taille)} · ${hostOf(p.url)}`,
-          ...(ready.has(i) ? { state: { label: t('Vérifié'), tone: 'ok' as const } } : needsBrowser(p) ? { state: { label: t('À prendre sur sa page'), tone: 'info' as const } } : {}),
+          ...(ready.has(i) ? { state: { label: t('Vérifié'), tone: 'ok' as const } } : present.has(i) ? { state: identical(i) ? { label: t('Déjà installé'), tone: 'ok' as const } : { label: t('Version différente installée'), tone: 'info' as const } } : needsBrowser(p) ? { state: { label: t('À prendre sur sa page'), tone: 'info' as const } } : {}),
         };
         if (p.apercus.length) card.action = actions.push({ label: p.nom, key: `apercu-${i}`, run: () => showPreviews(p, 0, () => view(card.action)) }) - 1;
         return card;
@@ -676,7 +861,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
             : []),
           ...(propLabels(s.proprietes).length ? [{ title: t('Propriétés'), rows: [{ text: propLabels(s.proprietes).join(' · '), icon: 'sliders' as const }] }] : []),
         ],
-        media: { cards },
+        media: { cards: [...galleryCards, ...cards] },
         actions,
         back,
       };
@@ -685,6 +870,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     // Une installation impossible reste grisée : le curseur part sur ce qui se choisit.
     view(Math.max(0, build().actions.findIndex((a) => a.tone !== 'quiet')));
     void host.reviews?.load(work.id);
+    if (sheet) recognize(sheet);
   }
 
   const noPreview = (part: WorkPart): MediaThumb => ({ kind: 'fallback', rotation: 0, text: KIND(part.sorte) });
@@ -692,8 +878,28 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
   /** La vignette d'une création dans la liste : son premier aperçu. */
   function cover(work: CatalogWork): MediaThumb {
     const parts = work.fiche?.parties ?? [];
+    const first = work.fiche?.galerie?.[0];
+    if (first && host.gallery) return host.gallery.thumb(first.id, 'm');
     const url = parts.flatMap((p) => p.apercus)[0];
     return url ? host.previews.thumb(url) : parts[0] ? noPreview(parts[0]) : { kind: 'fallback', rotation: 0, text: work.titre };
+  }
+
+  /** Les images de la galerie d'une création (puis les aperçus de ses fichiers), une à une, en grand. */
+  function showGallery(shots: ReturnType<typeof galleryShots>, at: number, back: () => void): void {
+    const count = shots.length;
+    const shot = shots[at]!;
+    open(() => ({
+      heading: t('Galerie'),
+      icon: 'image',
+      subheading: t('Image {n} sur {count}', { n: at + 1, count }),
+      sections: [],
+      media: { cards: [{ title: t('Image {n}', { n: at + 1 }), thumb: shot.url !== undefined ? host.previews.thumb(shot.url) : host.gallery!.thumb(shot.id, 'g') }], large: true },
+      actions: [
+        ...(count > 1 ? [{ label: t('Image suivante'), icon: 'image' as const, run: () => showGallery(shots, (at + 1) % count, back) }, { label: t('Image précédente'), run: () => showGallery(shots, (at + count - 1) % count, back) }] : []),
+        { label: t('Retour'), icon: 'back', run: back },
+      ],
+      back,
+    }));
   }
 
   /** Les images d'un fichier, une à une, en grand. */

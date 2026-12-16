@@ -15,6 +15,24 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.136 · 2026-12-16
+
+- Les fiches de règles : ta borne relève d'elle-même, au repos et en silence, les tables qui n'ont pas encore de fiche (texte de règles rangé dans la table, nom des éléments, extraits bornés de son script) et les envoie pour que la fiche puisse s'écrire. Jamais pendant une partie, jamais de chemin, de nom ni d'image. Réglage activé par défaut, à couper dans les statistiques.
+- Console d'administration, onglet Règles : un bloc "Suivi" (tables par état et par origine de matière, envois du relevé par jour, fiches écrites et publiées par jour et par langue, coût, courbe sur 30 jours).
+- Atelier des fiches : les extraits du script servent de matière (réécrits avec nos mots, rien d'inventé), donc des tables sortent de "Impossible pour l'instant".
+- Service des demandes : compteurs anonymes des envois automatiques (à déployer avec sa migration, elle d'abord).
+- Catalogue des créateurs (avant-première) : la page "La communauté" des crédits liste les créateurs qui ont au moins une création publiée dans le Catalogue, avec leur lien de soutien s'ils l'ont activé : Valider sur leur ligne affiche son QR code, et le don va directement au créateur. Sur une borne qui n'est pas invitée, rien ne change.
+- Catalogue des créateurs : un test garde le vocabulaire des textes du Catalogue en français et en anglais. On y dit "participer", "relayer", "publié par", jamais "partager" (le partage reste celui de tes amis).
+- Catalogue des créateurs : chaque création peut avoir une galerie de dix images au plus, hébergée par Cyber Pinball (jamais chez toi, jamais avec tes fichiers). Facultative mais fortement recommandée : le Catalogue le dit clairement au dépôt, sans jamais bloquer.
+- Au dépôt, la rubrique « Galerie » te laisse choisir une ou plusieurs images JPEG ou PNG, les remettre dans l'ordre, choisir l'image principale ou en retirer. Chaque image est réduite sur ton PC avant l'envoi (1600 px au plus, une miniature en plus, orientation appliquée, EXIF et position GPS retirés, poids plafonné).
+- Dans l'avant-première, la miniature principale illustre la création dans la liste, et la fiche se parcourt aux flippers, image par image. Les aperçus déjà liés aux fichiers restent affichés après la galerie.
+- Une création réunit un ou plusieurs fichiers (douze au plus) : « Ajouter un fichier… » est maintenant une action visible du dépôt, avec cette explication.
+- Côté service, chaque image est relue avant d'être gardée (vrai type, dimensions, poids, aucune métadonnée) et limitée par compte. Tant que la création n'est pas validée, seuls son créateur et la console de l'équipe la voient ; refusée ou retirée, ses images sont effacées, et un ménage horaire retire les images orphelines.
+- Améliorations internes.
+- Catalogue des créateurs : quand tu prends un fichier sur la page de son auteur, Cyber Pinball le reconnaît tout seul dès qu'il arrive dans ton dossier Téléchargements (taille, puis empreinte) et reprend l'installation sans que tu aies à le choisir. Le dossier n'est surveillé que pendant une installation en attente, jamais en partie ; « Choisir le fichier téléchargé » reste là en secours.
+- Catalogue des créateurs : la fiche d'une création reconnaît ce que tu as déjà installé, à l'identique (table, fronton, point de vue, médias) et affiche « Déjà installé » (ou « Version différente installée » quand le nom correspond mais pas le fichier). Une installation ne retélécharge pas un fichier identique, et les gros fichiers ne sont relus que s'ils ont changé.
+- Sélecteur de fichiers et liste des Récents : une petite vignette à côté du nom de chaque fichier, comme la vue Détails de l'Explorateur Windows. La petite image d'une image ou d'un GIF, la première image d'une vidéo, sinon l'icône du type de fichier (table, vidéo, archive…). Les vidéos que Windows ne lit pas telles quelles (f4v, flv, avi, mkv…) reçoivent leur vignette en tâche de fond, par ffmpeg s'il est installé, gardée dans le cache de Cyber Pinball et jamais écrite à côté de tes fichiers. Un format inconnu, un fichier trop lourd, vide ou disparu garde son icône, jamais un cadre vide.
+
 ### 0.2.7-essai.133 · 2026-12-16
 
 - La bille n'a plus de reflet tronqué : Cyber Pinball coupe le flou de mouvement de la bille dans VPX (« Disable Motion Blur »), sur toutes les bornes et dans tous les modes de qualité, tant que tu n'as rien choisi toi-même.

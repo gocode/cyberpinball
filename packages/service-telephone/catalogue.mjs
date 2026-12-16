@@ -12,6 +12,9 @@
 //   /api/catalogue/compte/creations            op « cat-creations » : les créations du compte
 //   /api/catalogue/compte/creations/deposer    op « cat-depot »     : une création à contrôler (sa fiche, aucun fichier)
 //   /api/catalogue/compte/creations/retirer    op « cat-retirer »
+//   /api/catalogue/compte/images/envoyer       op « cat-image-envoi »   : une image de la galerie et sa miniature (R2, catalogue-images.mjs)
+//   /api/catalogue/compte/images/retirer       op « cat-image-retirer » : une image pas encore dans une création
+//   /api/catalogue/images                      op « cat-image »         : les octets d'une image, pour un PC invité
 //   /api/catalogue/compte/recuperer            op « cat-recup »      : un code de récupération, ou la clé rendue
 //   /api/catalogue/compte/recuperer/defi       op « cat-recup-defi » puis
 //   /api/catalogue/compte/recuperer/cle        op « cat-recup-cle »  : la clé d'accès neuve faite sur ce PC
@@ -25,12 +28,14 @@
 //   POST /api/admin/catalogue/invitations/<id>   { revoquer: true, motif }
 //   POST /api/admin/catalogue/comptes/<id>       { rendre: document signé } ou { effacer: true, motif }
 //   GET  /api/admin/catalogue/creations          les créations déposées
+//   GET  /api/admin/catalogue/images/<id>[.m]    les octets d'une image de galerie, quel que soit l'état de la création
 //   POST /api/admin/catalogue/creations/<id>     { refuser: true, motif } ; publier = un index qui la contient
 //   POST /api/admin/catalogue/index              l'index d'avant-première, signé, de numéro croissant
 //
 // Le service ne reçoit jamais une clé d'invitation ni un code de récupération : seulement leurs
 // empreintes. Il ne peut fabriquer ni invitation ni index : la borne vérifie la signature des deux.
 
+import { catalogueImages } from './catalogue-images.mjs';
 import { catalogueReviews } from './catalogue-avis.mjs';
 
 /** Documents signés par l'administration : ce préfixe, puis le texte du document. Les mêmes que creator-catalog.ts. */
@@ -74,6 +79,7 @@ const DEPOT_BODY_MAX = CAT_SHEET_MAX + 4_000;
 const WORK_ID = /^o_[A-Za-z0-9_-]{4,37}$/;
 const INVITATION_ID = /^i_[A-Za-z0-9_-]{10}$/;
 const ACCOUNT_ID = /^c_[A-Za-z0-9_-]{4,40}$/;
+const IMAGE_ID = /^g_[A-Za-z0-9_-]{10,22}$/;
 const CONTROL = /\p{Cc}/u;
 
 /** Nom public d'un créateur : celui de ses crédits. */
@@ -175,7 +181,7 @@ export async function verifyRegistration(cred, challenge, { fromB64u, toB64u }) 
 
 /** Les routes du Catalogue, avec les outils du service (`core`, voir worker.mjs). */
 export function creatorCatalogue(core) {
-  const { cleanText, cleanWho, reply, limited, boundedText, sha256hex, signedRequest, seen, markSeen, writeOnce, fromB64, fromB64u, toB64u, fromHex, ed25519, newId, adminKey, HEX64, LANGS } = core;
+  const { cleanText, cleanWho, reply, limited, boundedText, verifySigned, sha256hex, signedRequest, seen, markSeen, writeOnce, fromB64, fromB64u, toB64u, fromHex, ed25519, newId, adminKey, HEX64, LANGS } = core;
 
   const journal = (db, now, action, cible, motif = null, signature = null) =>
     db.prepare('INSERT INTO cat_journal (at, action, cible, motif, signature) VALUES (?1, ?2, ?3, ?4, ?5)').bind(now, action, cible, motif, signature);
@@ -293,6 +299,7 @@ export function creatorCatalogue(core) {
     f.parties.every((p) => plain(p) && CAT_KINDS.has(p.sorte)) &&
     (f.tables === undefined || (Array.isArray(f.tables) && f.tables.length <= 8 && f.tables.every((x) => plain(x) && typeof x.titre === 'string'))) &&
     (f.proprietes === undefined || plain(f.proprietes)) &&
+    (f.galerie === undefined || (Array.isArray(f.galerie) && f.galerie.length <= 10 && f.galerie.every((g) => plain(g) && IMAGE_ID.test(g.id) && HEX64.test(g.sha256) && HEX64.test(g.mini)))) &&
     new TextEncoder().encode(JSON.stringify(f)).length <= CAT_SHEET_MAX;
 
   async function submit(request, env, now) {
@@ -304,6 +311,8 @@ export function creatorCatalogue(core) {
     if (await seen(db, pk, t)) return reply(409, { erreur: 'rejeu' });
     const { compte, refusal } = await authorOf(db, pk);
     if (refusal) return refusal;
+    // Les images de la galerie sont celles de ce compte, avec les empreintes que la fiche annonce.
+    if (!(await images.ownsAll(db, compte, fiche.galerie))) return reply(409, { erreur: 'image' });
     const text = JSON.stringify(fiche);
     // La même fiche renvoyée, sa réponse perdue en route : la création déjà déposée.
     const same = await db.prepare("SELECT id FROM cat_oeuvres WHERE compte = ?1 AND fiche = ?2 AND etat IN ('a_controler', 'publiee')").bind(compte, text).first('id');
@@ -314,6 +323,7 @@ export function creatorCatalogue(core) {
     const refused = await writeOnce(db, pk, t, [
       ...markSeen(db, pk, t, now),
       db.prepare("INSERT INTO cat_oeuvres (id, compte, etat, fiche, depose) VALUES (?1, ?2, 'a_controler', ?3, ?4)").bind(id, compte, text, now),
+      ...images.linking(db, id, fiche.galerie),
       journal(db, now, 'depot', id),
     ]);
     return refused ?? reply(201, { id, creations: await ownWorks(db, compte) });
@@ -335,6 +345,7 @@ export function creatorCatalogue(core) {
       db.prepare("UPDATE cat_oeuvres SET etat = 'retiree', motif = NULL WHERE id = ?1 AND compte = ?2").bind(id, compte),
       journal(db, now, 'retrait', id),
     ]);
+    if (!refused) await sweeping(env, now);
     return refused ?? reply(200, { creations: await ownWorks(db, compte) });
   }
 
@@ -739,8 +750,11 @@ export function creatorCatalogue(core) {
   }
 
   const PHONE_ROUTES = { ouvrir: phoneOpens, cle: phoneKey, gardes: phoneKept, etat: phoneAsks, refuser: phoneRefuses };
+  const images = catalogueImages({ reply, boundedText, verifySigned, signedRequest, seen, markSeen, writeOnce, fromB64, sha256hex, newId, invitationOf, authorOf, HEX64 });
+  /** Les images d'une création refusée, retirée ou d'un compte effacé : effacées sans attendre le ménage horaire (qui reprend un échec). */
+  const sweeping = (env, now) => images.sweep(env, now).catch((e) => console.error('images', e));
   const reviews = catalogueReviews({ reply, signedRequest, seen, markSeen, writeOnce, cleanText, cleanWho, newId, invitationOf, journal, LANGS });
-  const CABINET_ROUTES = { ...reviews.routes, invitation: activate, 'avant-premiere': preview, 'compte/defi': challenge, compte: createAccount, 'compte/creations': works, 'compte/creations/deposer': submit, 'compte/creations/retirer': withdraw, 'compte/recuperer': recover, 'compte/recuperer/defi': recoverChallenge, 'compte/recuperer/cle': recoverKey, 'compte/recuperer/telephone': recoverPhone, 'compte/telephone': openPhone, 'compte/telephone/etat': phoneState, 'compte/telephone/valider': confirmPhone, 'compte/telephone/annuler': cancelPhone };
+  const CABINET_ROUTES = { ...reviews.routes, ...images.routes, invitation: activate, 'avant-premiere': preview, 'compte/defi': challenge, compte: createAccount, 'compte/creations': works, 'compte/creations/deposer': submit, 'compte/creations/retirer': withdraw, 'compte/recuperer': recover, 'compte/recuperer/defi': recoverChallenge, 'compte/recuperer/cle': recoverKey, 'compte/recuperer/telephone': recoverPhone, 'compte/telephone': openPhone, 'compte/telephone/etat': phoneState, 'compte/telephone/valider': confirmPhone, 'compte/telephone/annuler': cancelPhone };
 
   /** Les routes des bornes et des téléphones (/api/catalogue/…). */
   async function routes(request, env, url, now) {
@@ -752,8 +766,9 @@ export function creatorCatalogue(core) {
     if (request.method !== 'POST') return reply(405, { erreur: 'méthode' });
     // Borne et téléphone sont souvent derrière la même adresse, et se suivent toutes les quelques secondes :
     // ce suivi a son propre compte, un par côté, sans manger celui des autres demandes.
-    const sorte = route === 'telephone/etat' ? 'suivi-telephone' : route === 'compte/telephone/etat' ? 'suivi-borne' : undefined;
-    if (await limited(request, env, sorte)) return reply(429, { erreur: 'rythme' });
+    const sorte = route === 'telephone/etat' ? 'suivi-telephone' : route === 'compte/telephone/etat' ? 'suivi-borne' : route.startsWith('compte/images/') ? 'images-depot' : undefined;
+    // La lecture des images a son propre compte, plus large (catalogue-images.mjs).
+    if (route !== 'images' && (await limited(request, env, sorte))) return reply(429, { erreur: 'rythme' });
     return phone ? fromPhone(request, table[name], env, now) : table[name](request, env, now);
   }
 
@@ -812,6 +827,8 @@ export function creatorCatalogue(core) {
 
   /** Tout ce qui fait ce compte : le nom est libéré, l'invitation reste et peut en créer un autre. */
   const erasing = (db, compte) => [
+    // Leurs images n'ont plus de propriétaire : le prochain sweep les efface.
+    ...images.releasing(db, compte),
     db.prepare('DELETE FROM cat_telephones WHERE borne IN (SELECT p.borne FROM cat_invitations_pc p JOIN cat_invitations i ON i.id = p.invitation WHERE i.compte = ?1)').bind(compte),
     // Les créations restent, vidées, le temps que les bornes les masquent.
     db.prepare("UPDATE cat_oeuvres SET etat = 'retiree', fiche = '{}', motif = NULL, compte = NULL WHERE compte = ?1").bind(compte),
@@ -841,6 +858,7 @@ export function creatorCatalogue(core) {
       answer = { id, efface: now };
     }
     const refused = await writeOnce(db, 'admin', date, [...markSeen(db, 'admin', date, now), ...statements]);
+    if (!refused && body.effacer === true) await sweeping(env, now);
     return refused ?? reply(200, answer);
   }
 
@@ -886,6 +904,7 @@ export function creatorCatalogue(core) {
       db.prepare("UPDATE cat_oeuvres SET etat = 'refusee', motif = ?1 WHERE id = ?2").bind(motif, id),
       journal(db, now, 'refus', id, motif),
     ]);
+    if (!refused) await sweeping(env, now);
     return refused ?? reply(200, { id });
   }
 
@@ -896,6 +915,8 @@ export function creatorCatalogue(core) {
     if (rest === 'invitations' && method === 'GET') return listInvitations(env.RETOURS);
     if (rest === 'creations' && method === 'GET') return listWorks(env.RETOURS);
     if (rest === 'signalements' && method === 'GET') return reviews.reported(env.RETOURS);
+    const picture = await images.admin(env, method, rest);
+    if (picture) return picture;
     const comment = /^commentaires\/(k_[A-Za-z0-9_-]{6,16})$/.exec(rest);
     const work = /^creations\/(o_[A-Za-z0-9_-]{4,37})$/.exec(rest);
     const one = /^invitations\/(i_[A-Za-z0-9_-]{10})$/.exec(rest);
@@ -927,5 +948,8 @@ export function creatorCatalogue(core) {
     return mine ? [...erasing(db, createur), journal(db, now, 'compte-efface', createur, 'joueur'), ...own] : own;
   }
 
-  return { routes, admin, forgotten };
+  /** Le ménage horaire (cron) : les images mortes et les objets du seau sans ligne en base. */
+  const tidy = (env, now) => images.tidy(env, now);
+
+  return { routes, admin, forgotten, tidy };
 }

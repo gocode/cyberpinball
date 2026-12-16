@@ -65,7 +65,7 @@ export async function publishedSheet(dataDir: string, vps: string, wanted: Langu
  * le texte de règles de la table et celui de la feuille trouvée (même courts ou absents) l'accompagnent ;
  * rien n'est inventé côté borne.
  */
-export function sheetRequestFor(input: { game: VpsGame; version?: string; rules?: string; playfield: () => VpxPlayfield | undefined }): SheetRequest | undefined {
+export function sheetRequestFor(input: { game: VpsGame; version?: string; rules?: string; script?: string; auto?: boolean; playfield: () => VpxPlayfield | undefined }): SheetRequest | undefined {
   const { game } = input;
   const maker = [game.manufacturer, game.year].filter(Boolean).join(' ');
   let playfield: VpxPlayfield | undefined;
@@ -74,7 +74,7 @@ export function sheetRequestFor(input: { game: VpsGame; version?: string; rules?
   } catch {
     playfield = undefined;
   }
-  const request = buildSheetRequest({ vps: game.id, name: maker ? `${game.name} (${maker})` : game.name, version: input.version, text: input.rules, playfield });
+  const request = buildSheetRequest({ vps: game.id, name: maker ? `${game.name} (${maker})` : game.name, version: input.version, text: input.rules, script: input.script, auto: input.auto, playfield });
   return request;
 }
 
@@ -112,7 +112,8 @@ export function createSheetRequests(opts: SheetRequestsOptions) {
 
   return {
     requested: (vps: string): boolean => Object.hasOwn(memory(), vps),
-    async send(request: SheetRequest): Promise<SheetSendResult> {
+    /** `quiet` : relevé automatique, la demande n'est pas retenue comme « demandée par le joueur ». */
+    async send(request: SheetRequest, how: { quiet?: boolean } = {}): Promise<SheetSendResult> {
       if (!opts.simulated) {
         let response: Response;
         try {
@@ -131,7 +132,7 @@ export function createSheetRequests(opts: SheetRequestsOptions) {
         }
         if (!response.ok) return response.status >= 500 ? 'offline' : 'refused';
       }
-      remember(request.vps);
+      if (!how.quiet) remember(request.vps);
       return 'sent';
     },
   };
