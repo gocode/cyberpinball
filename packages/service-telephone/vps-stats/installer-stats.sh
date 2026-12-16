@@ -8,9 +8,9 @@ set -eu
 getent passwd cpstats >/dev/null || adduser --system --group --home /var/lib/cp-stats --no-create-home --shell /usr/sbin/nologin cpstats
 install -d -o cpstats -g cpstats -m 0750 /var/lib/cp-stats
 install -d -o root -g root -m 0755 /opt/cp-stats
-install -m 0644 cp-stats.mjs archive-stats.mjs /opt/cp-stats/
+install -m 0644 cp-stats.mjs archive-stats.mjs lecture-stats.mjs /opt/cp-stats/
 install -d -o cpstats -g cpstats -m 0750 /etc/cp-stats
 [ -e /etc/cp-stats/stats.env ] || install -o cpstats -g cpstats -m 0600 stats.env.exemple /etc/cp-stats/stats.env
-install -m 0644 cp-stats.service cp-stats.timer /etc/systemd/system/
+install -m 0644 cp-stats.service cp-stats.timer cp-stats-lecture.service /etc/systemd/system/
 systemctl daemon-reload
-echo "installe. Reste : cle (generer-cle), jeton, rclone.conf, cle publique au Worker (fiche), puis : systemctl enable --now cp-stats.timer"
+echo "installe (le service de lecture par la console n'est PAS active : voir « Lecture par la console » dans services/stats.md). Reste : cle (generer-cle), jeton, rclone.conf, cle publique au Worker (fiche), puis : systemctl enable --now cp-stats.timer"

@@ -1,0 +1,24 @@
+# A ajouter au Caddyfile du VPS (apres les blocs existants) : la lecture de l'archive des statistiques par la console.
+# Prerequis : un enregistrement DNS « stats » (A et AAAA vers le VPS) dans Cloudflare, en « DNS only » (nuage gris), comme les autres.
+stats.cyberpinball.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8099 {
+		# L'adresse du client, telle que Caddy la voit : remplace tout ce que le client aurait envoye.
+		header_up X-Forwarded-For {remote_host}
+	}
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+	}
+	request_body {
+		max_size 1KB
+	}
+	log {
+		output file /var/log/caddy/stats.log {
+			roll_size 20MiB
+			roll_keep 10
+			roll_keep_for 720h
+		}
+	}
+}
