@@ -121,6 +121,7 @@ export * from './unspike-core';
 export * from './dof-scene';
 export * from './led-live';
 export * from './led-animations';
+export * from './led-backboard';
 export * from './led-effets';
 export * from './led-ouverture';
 export * from './led-jukebox-musique';

@@ -21,6 +21,8 @@ import { isDudesCabMx } from './led-dudescab-mx';
 //   suffire) : coupées, non pilotables, ou liaison ouverte avec ce qui est envoyé. Une ligne par changement.
 
 import {
+  BackboardScreen,
+  isLedMatrix,
   LedAmbientEngine,
   LedJukeboxMusic,
   ledProblems,
@@ -30,6 +32,7 @@ import {
   normalizeLedAnimations,
   readLedAnimations,
   writeLedAnimations,
+  type BackboardContent,
   type CabinetLeds,
   type LedAnimationSettings,
   type LedGrid,
@@ -76,6 +79,11 @@ export interface LedAnimationsOptions {
    * ses images à la place de l'ambiance, quel que soit l'écran de la roue et sans extinction pour inactivité.
    */
   takeover?: () => ((grid: LedGrid, now: number) => Uint8Array) | undefined;
+  /**
+   * Ce que la matrice de LED derrière le plateau montre d'une table (logo ou image de roue décodé, titre) ;
+   * undefined : rien à montrer, l'ambiance reste. Absent : la matrice n'a que l'ambiance.
+   */
+  backboard?: (tableKey: string) => Promise<Omit<BackboardContent, 'key'> | undefined>;
   now?: () => number;
   /** Remplaçables par les essais. */
   /** Graine du Florilège (par défaut : tirée au lancement). */
@@ -97,6 +105,8 @@ export interface LedAnimations {
   change(patch: Partial<LedAnimationSettings>): void;
   /** Il y a des bandes que les animations peuvent piloter (sert à l'écran de réglage). */
   available(): boolean;
+  /** L'une des bandes pilotables est une matrice (largeur et hauteur de plus d'une LED) : le logo de la table y a sa place. */
+  matrix(): boolean;
   /** Des bandes sont décrites mais refusées : ce qui les empêche (premiers problèmes, en clair) ; rien si aucune bande n'est décrite ou si tout va bien. */
   unavailable(): string | undefined;
   /** La minuterie des images tourne. */
@@ -108,6 +118,12 @@ export interface LedAnimations {
 const FRAME_MS = 40;
 const RETRY_AFTER_ERROR_MS = 60_000;
 const REGAIN_MS = 1500;
+/** Fondu entre l'ambiance et le logo de la table. */
+const LOGO_BLEND_MS = 450;
+/** Contenus de table déjà préparés (images décodées), pour ne pas relire un fichier à chaque passage de la roue. */
+const LOGO_CACHE = 8;
+/** Sans réglage d'extinction, le logo cède la place à l'ambiance après ce temps sans toucher à rien. */
+const LOGO_HOLD_DEFAULT_MS = 120_000;
 
 export function createLedAnimations(options: LedAnimationsOptions): LedAnimations {
   const { service } = options;
@@ -124,6 +140,12 @@ export function createLedAnimations(options: LedAnimationsOptions): LedAnimation
   let errorAt = -Infinity;
   let idle = false;
   let shown = false;
+  // Matrice : logo de la table choisie à la roue (led-backboard.ts), seulement hors partie.
+  const screen = new BackboardScreen();
+  const logos = new Map<string, Omit<BackboardContent, 'key'> | null>();
+  let logoAsked: string | undefined;
+  let logoMix = 0;
+  let logoMixAt = 0;
 
   /** Dernier état des bandes écrit au journal : une ligne par changement, jamais à chaque état envoyé. */
   let noted = '';
@@ -161,6 +183,36 @@ export function createLedAnimations(options: LedAnimationsOptions): LedAnimation
   const introOn = (): boolean => context.phase === LED_INTRO_PHASE && context.introStartedAt !== undefined && Number.isFinite(context.introStartedAt);
   const wanted = (): boolean => settings.enabled && Boolean(usable()) && (Boolean(options.takeover?.()) || ((LED_AMBIENT_PHASES.includes(context.phase) || introOn()) && !idle));
 
+  const hasMatrix = (): boolean => Boolean(usable()?.strips.some((x) => isLedMatrix(x)));
+
+  /** Le logo reste tant qu'on navigue ; sans geste depuis la moitié du délai d'extinction (2 min sans réglage), l'ambiance revient. */
+  const logoHold = (): number => (settings.idleMinutes > 0 ? settings.idleMinutes * 30_000 : LOGO_HOLD_DEFAULT_MS);
+
+  /** Table choisie à la roue : son logo (ou son titre) s'affiche, après lecture de l'image. */
+  function followLogo(next: LedAnimationContext, t: number): void {
+    const key = next.phase === 'menu' && settings.backboardLogo && options.backboard && service.status().state !== 'paused-by-game' && hasMatrix() ? next.tableKey : undefined;
+    if (!key) {
+      logoAsked = undefined;
+      screen.show(undefined, t);
+      return;
+    }
+    if (key === logoAsked) return;
+    logoAsked = key;
+    const apply = (content: Omit<BackboardContent, 'key'> | null | undefined): void => {
+      if (disposed || logoAsked !== key || !content) return;
+      screen.show({ ...content, key, color: content.color ?? next.palette?.[0] ?? next.tint }, now());
+    };
+    if (logos.has(key)) return apply(logos.get(key));
+    options
+      .backboard!(key)
+      .then((content) => {
+        logos.set(key, content ?? null);
+        if (logos.size > LOGO_CACHE) logos.delete(logos.keys().next().value!);
+        apply(content);
+      })
+      .catch((error: unknown) => options.log?.(`Animations des LED : logo de la table illisible (${(error as Error).message}).`)); // i18n-ignore : journal
+  }
+
   function stopTimer(): void {
     if (timer !== undefined) clearTimer(timer);
     timer = undefined;
@@ -171,6 +223,8 @@ export function createLedAnimations(options: LedAnimationsOptions): LedAnimation
     stopTimer();
     if (shown) service.clearLayer('ambient');
     shown = false;
+    logoMix = 0;
+    logoMixAt = 0;
   }
 
   /** Le pilote porte-t-il une description d'essai (écran de configuration) plutôt que celle enregistrée ? */
@@ -194,9 +248,21 @@ export function createLedAnimations(options: LedAnimationsOptions): LedAnimation
     // Juke-box : tant que le morceau joue (ou que sa dernière lumière s'éteint), les bandes suivent le son.
     const follow = !taken && settings.jukeboxMusic && context.phase === 'jukebox' && music.active(t);
     if (follow) music.step(t);
+    // Logo de la table : fondu entrant tant qu'on navigue, sortant dès l'inactivité ou un autre écran.
+    const logo = !taken && !follow && screen.active && options.idleFor() < logoHold();
+    // Un trou entre deux images (liaison fermée, écran éteint) ne compte pas comme du temps de fondu.
+    const dt = logoMixAt ? Math.min(Math.max(0, t - logoMixAt), 2 * FRAME_MS) : 0;
+    logoMix = screen.active ? Math.max(0, Math.min(1, logoMix + ((logo ? 1 : -1) * dt) / LOGO_BLEND_MS)) : 0;
+    logoMixAt = t;
     leds.strips.forEach((strip, i) => {
       const grid = { width: strip.width, height: strip.height, arrangement: strip.arrangement };
-      service.setFrame('#' + i, taken ? taken(grid, t) : follow ? music.render(grid, settings.brightness) : engine.render(grid, t), 'ambient');
+      let frame = taken ? taken(grid, t) : follow ? music.render(grid, settings.brightness) : engine.render(grid, t);
+      if (logoMix > 0 && !taken && !follow && isLedMatrix(grid)) {
+        const image = screen.render(grid, t, settings.brightness);
+        if (logoMix >= 1) frame = image;
+        else frame = frame.map((v, j) => Math.round(v + (image[j]! - v) * logoMix));
+      }
+      service.setFrame('#' + i, frame, 'ambient');
     });
     shown = true;
   }
@@ -239,6 +305,7 @@ export function createLedAnimations(options: LedAnimationsOptions): LedAnimation
     // Sortie de l'ouverture : son image se fond dans l'ambiance, sans passer par le noir (rien si elle ne jouait pas).
     if (next.phase !== LED_INTRO_PHASE) engine.endIntro(t);
     explain();
+    followLogo(next, t);
     if (!wanted()) return clear();
     engine.configure(settings);
     if (introOn()) {
@@ -294,6 +361,7 @@ export function createLedAnimations(options: LedAnimationsOptions): LedAnimation
         options.log?.(`Animations des LED : réglages non enregistrés (${(error as Error).message}).`); // i18n-ignore : journal
       }
       engine.configure(settings);
+      logoAsked = undefined;
       // Réglage changé : le style, la couleur ou la luminosité se voient tout de suite.
       engine.setTint(context.tint, now(), false, context.palette);
       idle = false;
@@ -307,6 +375,7 @@ export function createLedAnimations(options: LedAnimationsOptions): LedAnimation
       update(context);
     },
     available: () => Boolean(usable()),
+    matrix: hasMatrix,
     unavailable: () => {
       const leds = options.leds();
       if (!leds || !leds.strips.length || usable()) return undefined;
@@ -318,6 +387,7 @@ export function createLedAnimations(options: LedAnimationsOptions): LedAnimation
     dispose() {
       disposed = true;
       stopTimer();
+      screen.show(undefined, 0);
       clearTimeout(regain);
       unsubscribe();
     },

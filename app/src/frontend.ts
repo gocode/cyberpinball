@@ -688,6 +688,7 @@ import { capDofLeds, loadEventSettings, openTap, scriptCallsNoDof, startTap, tap
 import { ledsHaveRom, rememberPinmame, rememberedPinmame, watchPinmame } from './led-rom';
 import { installationHintsIfKnown } from './installation-hints';
 import { createLedAnimations } from './led-animations';
+import { createBackboardSource } from './led-backboard';
 import { readDof } from './dof-files';
 import { type CabinetLeds } from '@cyberpinball/core';
 import { createPhoneRelay } from './phone-relay';
@@ -2249,6 +2250,16 @@ const ledAnimations = createLedAnimations({
   service: ledService,
   dataDir: loc.dataDir,
   idleFor: () => attract.idleFor(),
+  // Matrice derrière le plateau : le logo de la table choisie à la roue (led-backboard.ts).
+  backboard: createBackboardSource({
+    converter: () => (converter ??= createConverter()),
+    table: (key) => {
+      const table = tables.find((x) => x.file === key);
+      if (!table) return undefined;
+      const url = medias?.wheel(table);
+      return { title: table.title, wheelFile: url ? mediaPathFromUrl(url) : undefined };
+    },
+  }),
   takeover: () => {
     if (!rootAccess.isOpen()) return undefined;
     rootAccessLeds.setStatus(rootAccess.status(), Date.now());
