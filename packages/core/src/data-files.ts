@@ -278,6 +278,8 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   profile('catalogue-apercus/'),
   // Les images de la galerie des créations, gardées sur le PC invité (creator-gallery-images.ts) : l'identifiant est immuable.
   profile('catalogue-galerie/'),
+  // Les vidéos d'aperçu du Catalogue, gardées sous leur empreinte après vérification (creator-videos.ts).
+  profile('catalogue-videos/'),
   profile('retours.json', SETTINGS),
   profile('retours-fils.json', SETTINGS),
   profile('retours/', { strict: true }),

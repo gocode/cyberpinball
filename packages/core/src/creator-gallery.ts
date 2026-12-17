@@ -4,6 +4,7 @@
 // que leur identifiant et leurs empreintes. Facultative, mais fortement recommandée.
 
 import { isImageFile } from './creator-kinds';
+import type { WorkVideo } from './creator-motion';
 
 export const GALLERY_MAX = 10;
 /** L'image à l'écran : au plus 1600 px sur son grand côté, 450 Ko. */
@@ -48,12 +49,20 @@ export function readGallery(raw: unknown, lenient = false): WorkImage[] | undefi
   return images.length ? images : undefined;
 }
 
-/** Les images de présentation d'une création pour l'affichage : la galerie, puis les aperçus (adresses) des fichiers. */
-export type GalleryShot = { id: string; url?: undefined } | { url: string; id?: undefined };
+/**
+ * Les images de présentation d'une création pour l'affichage : la galerie, ses images animées, ses vidéos, puis les aperçus
+ * (adresses) des fichiers. Une vidéo porte sa fiche (adresse, empreinte) : la borne la prend, la vérifie et la joue.
+ */
+export type GalleryShot = { id: string; url?: undefined; video?: undefined; anime?: true } | { url: string; id?: undefined; video?: undefined; anime?: undefined } | { video: WorkVideo; id?: undefined; url?: undefined; anime?: undefined };
 
-export function galleryShots(sheet: { galerie?: readonly WorkImage[]; parties: readonly { nom?: string; url?: string; apercus: readonly string[] }[] }): GalleryShot[] {
+export function galleryShots(sheet: { galerie?: readonly WorkImage[]; animes?: readonly WorkImage[]; videos?: readonly WorkVideo[]; parties: readonly { nom?: string; url?: string; apercus: readonly string[] }[] }): GalleryShot[] {
   const shots: GalleryShot[] = (sheet.galerie ?? []).map((i) => ({ id: i.id }));
   const hasGallery = shots.length > 0;
+  // Sans image fixe, ces compléments ne se montrent pas (les bornes d'avant ne les voient pas non plus).
+  if (hasGallery) {
+    for (const i of sheet.animes ?? []) shots.push({ id: i.id, anime: true });
+    for (const video of sheet.videos ?? []) shots.push({ video });
+  }
   for (const part of sheet.parties) {
     for (const url of part.apercus) {
       // Un fichier image est son propre aperçu : avec une galerie, il n'y repasse pas une seconde fois.

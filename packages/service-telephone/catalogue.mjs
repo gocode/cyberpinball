@@ -102,6 +102,8 @@ const WORK_ID = /^o_[A-Za-z0-9_-]{4,37}$/;
 const INVITATION_ID = /^i_[A-Za-z0-9_-]{10}$/;
 const ACCOUNT_ID = /^c_[A-Za-z0-9_-]{4,40}$/;
 const IMAGE_ID = /^g_[A-Za-z0-9_-]{10,22}$/;
+/** Une vidéo d'aperçu reste chez son créateur : seul son poids annoncé est borné ici (la borne le vérifie au téléchargement). */
+const CAT_VIDEO_BYTES_MAX = 12 * 1024 * 1024;
 const CONTROL = /\p{Cc}/u;
 
 /** Adresse du lien de soutien : https seulement, sans identifiant ni signe de contrôle, 200 signes au plus (cleanSupportLink, creator-catalog.ts). */
@@ -384,6 +386,34 @@ export function creatorCatalogue(core) {
     p.jeux.every((id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(id)) &&
     (p.base === undefined || (typeof p.base === 'string' && p.base.length <= 500));
 
+  /** Images animées (hébergées, comme la galerie) et vidéos (chez leur créateur) : forme seulement, la borne et la console relisent tout. Elles exigent une image fixe, l'affiche. */
+  const goodMotion = (f) => {
+    if (f.animes === undefined && f.videos === undefined) return true;
+    if (!Array.isArray(f.galerie) || !f.galerie.length) return false;
+    const animes = f.animes === undefined || (Array.isArray(f.animes) && f.animes.length <= 3 && f.animes.every((g) => plain(g) && IMAGE_ID.test(g.id) && HEX64.test(g.sha256) && HEX64.test(g.mini)));
+    const videos =
+      f.videos === undefined ||
+      (Array.isArray(f.videos) &&
+        f.videos.length <= 3 &&
+        f.videos.every(
+          (v) =>
+            plain(v) &&
+            typeof v.url === 'string' &&
+            v.url.length <= 500 &&
+            v.url.startsWith('https://') &&
+            Number.isSafeInteger(v.taille) &&
+            v.taille >= 1 &&
+            v.taille <= CAT_VIDEO_BYTES_MAX &&
+            typeof v.sha256 === 'string' &&
+            HEX64.test(v.sha256) &&
+            typeof v.duree === 'number' &&
+            v.duree > 0 &&
+            v.duree <= 20.5 &&
+            f.galerie.some((g) => g.id === v.affiche),
+        ));
+    return animes && videos;
+  };
+
   /** La forme d'une fiche ; la console et les bornes revérifient chaque champ (readWorkSheet). */
   const goodSheet = (f) =>
     plain(f) &&
@@ -396,6 +426,7 @@ export function creatorCatalogue(core) {
     (f.tables === undefined || (Array.isArray(f.tables) && f.tables.length <= 8 && f.tables.every((x) => plain(x) && typeof x.titre === 'string'))) &&
     (f.proprietes === undefined || plain(f.proprietes)) &&
     (f.galerie === undefined || (Array.isArray(f.galerie) && f.galerie.length <= 10 && f.galerie.every((g) => plain(g) && IMAGE_ID.test(g.id) && HEX64.test(g.sha256) && HEX64.test(g.mini)))) &&
+    goodMotion(f) &&
     new TextEncoder().encode(JSON.stringify(f)).length <= (f.pack === undefined ? CAT_SHEET_MAX : CAT_PACK_SHEET_MAX);
 
   async function submit(request, env, now) {
@@ -408,7 +439,7 @@ export function creatorCatalogue(core) {
     const { compte, refusal } = await authorOf(db, pk);
     if (refusal) return refusal;
     // Les images de la galerie sont celles de ce compte, avec les empreintes que la fiche annonce.
-    if (!(await images.ownsAll(db, compte, fiche.galerie))) return reply(409, { erreur: 'image' });
+    if (!(await images.ownsAll(db, compte, fiche.galerie)) || !(await images.ownsAll(db, compte, fiche.animes, true))) return reply(409, { erreur: 'image' });
     // Le pack de la fiche : son détail a été envoyé avant, par ce compte, avec ce nombre de fichiers et d'octets.
     if (!(await packs.owns(db, compte, fiche.pack))) return reply(409, { erreur: 'pack' });
     const text = JSON.stringify(fiche);
@@ -422,6 +453,7 @@ export function creatorCatalogue(core) {
       ...markSeen(db, pk, t, now),
       db.prepare("INSERT INTO cat_oeuvres (id, compte, etat, fiche, depose) VALUES (?1, ?2, 'a_controler', ?3, ?4)").bind(id, compte, text, now),
       ...images.linking(db, id, fiche.galerie),
+      ...images.linking(db, id, fiche.animes),
       ...packs.linking(db, id, fiche.pack),
       journal(db, now, 'depot', id),
     ]);

@@ -20,10 +20,15 @@ export const IMG_MINI_MAX = 60 * 1024;
 export const IMG_SIDE_MAX = 4096;
 export const IMG_SIDE_MIN = 16;
 export const IMG_ACCOUNT_IMAGES_MAX = 60;
+/** Une image animée (GIF, WebP animé) : 1 Mo au plus, pour que l'envoi tienne dans le corps de 2 Mo de Caddy. */
+export const IMG_ANIM_MAX = 1024 * 1024;
+export const IMG_ANIM_SIDE_MAX = 1280;
+export const IMG_ANIM_FRAMES_MAX = 150;
+export const IMG_ANIM_SECONDS_MAX = 15;
 export const IMG_ACCOUNT_BYTES_MAX = 40 * 1024 ** 2;
 const base64Size = (bytes) => Math.ceil(bytes / 3) * 4 + 4;
 /** Le corps d'un envoi : deux images en base64 et le corps signé. */
-const SEND_BODY_MAX = base64Size(IMG_IMAGE_MAX) + base64Size(IMG_MINI_MAX) + 8_000;
+const SEND_BODY_MAX = base64Size(IMG_ANIM_MAX) + base64Size(IMG_MINI_MAX) + 8_000;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 /** Une image envoyée mais jamais rattachée à une création (un brouillon de longue durée) est gardée aussi longtemps. */
@@ -114,6 +119,111 @@ export function inspectImage(bytes) {
   return ok(read.width) && ok(read.height) ? read : { refus: 'format' };
 }
 
+// ─── Une image animée ──────────────────────────────────────────────────────────────────────────────
+
+/** GIF : blocs du début au terminateur ; ni commentaire, ni extension d'application autre que la boucle. */
+function readGif(b) {
+  if (b.length < 14) return { refus: 'format' };
+  const width = b[6] | (b[7] << 8);
+  const height = b[8] | (b[9] << 8);
+  let p = 13 + ((b[10] & 0x80) !== 0 ? 3 * 2 ** ((b[10] & 7) + 1) : 0);
+  let frames = 0;
+  let centis = 0;
+  let delay = 0;
+  const skipBlocks = () => {
+    for (;;) {
+      if (p >= b.length) return false;
+      const n = b[p++];
+      if (n === 0) return true;
+      p += n;
+    }
+  };
+  while (p < b.length) {
+    const tag = b[p++];
+    if (tag === 0x3b) return p === b.length && frames ? animation(width, height, frames, centis, 'image/gif') : { refus: 'format' };
+    if (tag === 0x21) {
+      const label = b[p++];
+      if (label === 0xf9) {
+        if (b[p] !== 4 || p + 6 > b.length) return { refus: 'format' };
+        delay = b[p + 2] | (b[p + 3] << 8);
+      } else if (label === 0xff) {
+        const name = String.fromCharCode(...b.subarray(p + 1, p + 12));
+        if (b[p] !== 11 || (name !== 'NETSCAPE2.0' && name !== 'ANIMEXTS1.0')) return { refus: 'metadonnees' };
+      } else return { refus: label === 0xfe ? 'metadonnees' : 'format' };
+      if (!skipBlocks()) return { refus: 'format' };
+    } else if (tag === 0x2c) {
+      if (p + 9 > b.length) return { refus: 'format' };
+      const flags = b[p + 8];
+      p += 9 + ((flags & 0x80) !== 0 ? 3 * 2 ** ((flags & 7) + 1) : 0) + 1;
+      if (!skipBlocks()) return { refus: 'format' };
+      frames++;
+      centis += delay < 2 ? 10 : delay;
+      delay = 0;
+    } else return { refus: 'format' };
+  }
+  return { refus: 'format' };
+}
+
+const le32 = (b, p) => (b[p] | (b[p + 1] << 8) | (b[p + 2] << 16) | (b[p + 3] << 24)) >>> 0;
+
+/** WebP animé : conteneur RIFF avec le bit d'animation, aucun bloc EXIF ni XMP. */
+function readWebp(b) {
+  const word = (p, n) => String.fromCharCode(...b.subarray(p, p + n));
+  if (b.length < 30 || word(0, 4) !== 'RIFF' || word(8, 4) !== 'WEBP') return { refus: 'format' };
+  const riff = le32(b, 4) + 8;
+  if (riff > b.length || b.length - riff > 1) return { refus: 'format' };
+  let p = 12;
+  let width = 0;
+  let height = 0;
+  let animated = false;
+  let frames = 0;
+  let ms = 0;
+  while (p + 8 <= riff) {
+    const name = word(p, 4);
+    const size = le32(b, p + 4);
+    if (p + 8 + size > riff) return { refus: 'format' };
+    const body = p + 8;
+    if (name === 'EXIF' || name === 'XMP ') return { refus: 'metadonnees' };
+    if (name === 'VP8X') {
+      if (size < 10) return { refus: 'format' };
+      if ((b[body] & 0x0c) !== 0) return { refus: 'metadonnees' };
+      animated = (b[body] & 0x02) !== 0;
+      width = 1 + (b[body + 4] | (b[body + 5] << 8) | (b[body + 6] << 16));
+      height = 1 + (b[body + 7] | (b[body + 8] << 8) | (b[body + 9] << 16));
+    } else if (name === 'ANMF') {
+      if (size < 16) return { refus: 'format' };
+      frames++;
+      const d = b[body + 12] | (b[body + 13] << 8) | (b[body + 14] << 16);
+      ms += d < 20 ? 100 : d;
+    }
+    p = body + size + (size & 1);
+  }
+  return animated ? animation(width, height, frames, ms / 10, 'image/webp') : { refus: 'format' };
+}
+
+function animation(width, height, frames, centis, type) {
+  const ok = (n) => Number.isInteger(n) && n >= IMG_SIDE_MIN && n <= IMG_ANIM_SIDE_MAX;
+  if (frames < 2 || !ok(width) || !ok(height) || frames > IMG_ANIM_FRAMES_MAX || centis / 100 > IMG_ANIM_SECONDS_MAX) return { refus: 'format' };
+  return { type, width, height };
+}
+
+/** Une image animée : { type, width, height } ou { refus } (mêmes mots qu'inspectImage). Aucune image n'est décodée. */
+export function inspectAnimation(bytes) {
+  const b = bytes;
+  if (b.length > IMG_ANIM_MAX) return { refus: 'format' };
+  const head = String.fromCharCode(...b.subarray(0, 6));
+  if (head === 'GIF87a' || head === 'GIF89a') return readGif(b);
+  if (head.startsWith('RIFF')) return readWebp(b);
+  return { refus: 'format' };
+}
+
+/** Le contenu d'un envoi : une image fixe (JPEG, PNG) ou une image animée ; la miniature est toujours fixe. */
+function inspectUpload(bytes) {
+  const still = inspectImage(bytes);
+  if (!still.refus) return bytes.length > IMG_IMAGE_MAX ? { refus: 'poids' } : still;
+  return still.refus === 'format' ? inspectAnimation(bytes) : still;
+}
+
 // ─── Le service ─────────────────────────────────────────────────────────────────────────────────────
 
 export function catalogueImages({ reply, boundedText, verifySigned, signedRequest, seen, markSeen, writeOnce, fromB64, sha256hex, newId, readerOf, authorOf, HEX64 }) {
@@ -146,16 +256,17 @@ export function catalogueImages({ reply, boundedText, verifySigned, signedReques
     if (!checked.body) return reply(checked.status, { erreur: checked.why });
     const { pk, t, sha256, mini } = checked.body;
     // Trop lourde avant même d'être lue : le dire, plutôt qu'une forme invalide.
-    if ((typeof payload.d === 'string' && payload.d.length > base64Size(IMG_IMAGE_MAX)) || (typeof payload.m === 'string' && payload.m.length > base64Size(IMG_MINI_MAX))) return reply(400, { erreur: 'poids' });
-    const image = decode(payload.d, IMG_IMAGE_MAX);
+    if ((typeof payload.d === 'string' && payload.d.length > base64Size(IMG_ANIM_MAX)) || (typeof payload.m === 'string' && payload.m.length > base64Size(IMG_MINI_MAX))) return reply(400, { erreur: 'poids' });
+    const image = decode(payload.d, IMG_ANIM_MAX);
     const small = decode(payload.m, IMG_MINI_MAX);
     if (!image || !small || !image.length || !small.length) return reply(400, { erreur: 'forme' });
-    if (image.length > IMG_IMAGE_MAX || small.length > IMG_MINI_MAX) return reply(400, { erreur: 'poids' });
+    if (image.length > IMG_ANIM_MAX || small.length > IMG_MINI_MAX) return reply(400, { erreur: 'poids' });
     if (typeof sha256 !== 'string' || typeof mini !== 'string' || !HEX64.test(sha256) || !HEX64.test(mini) || (await sha256hex(image)) !== sha256 || (await sha256hex(small)) !== mini) return reply(400, { erreur: 'empreinte' });
-    const big = inspectImage(image);
+    const big = inspectUpload(image);
     const little = inspectImage(small);
     // Les métadonnées d'abord : c'est ce que le créateur peut corriger (une image non réencodée).
     const refused = big.refus ?? little.refus;
+    if (refused === 'poids') return reply(400, { erreur: 'poids' });
     if (refused) return reply(400, { erreur: refused === 'metadonnees' ? 'metadonnees' : 'image' });
     const db = env.RETOURS;
     if (await seen(db, pk, t)) return reply(409, { erreur: 'rejeu' });
@@ -251,11 +362,14 @@ export function catalogueImages({ reply, boundedText, verifySigned, signedReques
 
   // ─── Rattachement à une fiche ───────────────────────────────────────────────────────────────────
 
-  /** Les images d'une fiche sont toutes à ce compte, avec les empreintes données ; false sinon. */
-  async function ownsAll(db, compte, galerie) {
+  /**
+   * Les images d'une fiche sont toutes à ce compte, avec les empreintes données ; false sinon. `animated` : la liste des
+   * images animées (GIF, WebP), qui ne se mélangent pas à la galerie : les bornes d'avant ne lisent que du JPEG et du PNG.
+   */
+  async function ownsAll(db, compte, galerie, animated = false) {
     if (!galerie?.length) return true;
-    const { results } = await db.prepare('SELECT id, sha256, mini_sha256 FROM cat_images WHERE compte = ?1 AND id IN (SELECT value FROM json_each(?2))').bind(compte, JSON.stringify(galerie.map((i) => i.id))).all();
-    return galerie.every((i) => results.some((r) => r.id === i.id && r.sha256 === i.sha256 && r.mini_sha256 === i.mini));
+    const { results } = await db.prepare('SELECT id, sha256, mini_sha256, type FROM cat_images WHERE compte = ?1 AND id IN (SELECT value FROM json_each(?2))').bind(compte, JSON.stringify(galerie.map((i) => i.id))).all();
+    return galerie.every((i) => results.some((r) => r.id === i.id && r.sha256 === i.sha256 && r.mini_sha256 === i.mini && /^image\/(gif|webp)$/.test(r.type) === animated));
   }
 
   /** Les liens d'une création avec ses images, écrits avec la création. */

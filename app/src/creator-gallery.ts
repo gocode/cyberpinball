@@ -143,6 +143,11 @@ function encode(image: PixelImage, sides: number[], max: number, alpha: boolean)
   return undefined;
 }
 
+/** La miniature (360 px, 60 Ko au plus) d'une image déjà en pixels : celle d'une image animée, prise sur sa première image. */
+export function encodeMini(image: PixelImage, alpha = false): PreparedImage | undefined {
+  return encode(image, stepsOf(GALLERY_MINI_SIDE), GALLERY_MINI_MAX, alpha);
+}
+
 /** Les côtés essayés l'un après l'autre : celui voulu, puis des plus petits si le poids dépasse. */
 const stepsOf = (side: number): number[] => [side, side * 0.8, side * 0.64, side * 0.5, side * 0.4].map(Math.round);
 

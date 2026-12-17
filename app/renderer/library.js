@@ -1343,7 +1343,28 @@ function renderGameKeys(rows, sources) {
 const mediaNodes = new Map();
 let mediaUsed = new Set();
 
-function mediaNode(kind, url) {
+/*
+ * Aperçu vidéo du Catalogue (t.whenVisible) : muet, en boucle, sans contrôles, et lu seulement tant qu'il est visible ;
+ * l'affiche (une image fixe) reste à sa place jusqu'à la première image. Hors de l'écran des tables, plus rien ne joue.
+ */
+let visibleObserver;
+let mediaSilenced = false;
+function playWhenVisible(node) {
+  visibleObserver ??= new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) {
+        if (e.isIntersecting && !mediaSilenced) e.target.play().catch(() => undefined);
+        else e.target.pause();
+      }
+    },
+    { threshold: 0.25 },
+  );
+  // Une nouvelle observation rend un premier état : un aperçu remis à l'écran repart de lui-même.
+  visibleObserver.unobserve(node);
+  visibleObserver.observe(node);
+}
+
+function mediaNode(kind, url, thumb) {
   // Le même fichier peut apparaître sur deux cartes (afficheur large servant de repli à l'afficheur).
   let n = 1;
   while (mediaUsed.has(`${kind} ${url} ${n}`)) n++;
@@ -1356,8 +1377,14 @@ function mediaNode(kind, url) {
       // Une vidéo déjà sur la borne s'anime d'elle-même, muette et en boucle, comme un GIF.
       node.muted = true;
       node.loop = true;
-      node.autoplay = true;
+      node.autoplay = !thumb?.whenVisible;
       node.preload = 'auto';
+      if (thumb?.whenVisible) {
+        node.dataset.whenVisible = '1';
+        node.playsInline = true;
+        node.controls = false;
+        if (thumb.poster) node.poster = thumb.poster;
+      }
     } else if (kind === 'audio') {
       node.preload = 'none';
       node.loop = true;
@@ -1368,6 +1395,7 @@ function mediaNode(kind, url) {
     if (kind !== 'image') window.CyberMenuAudio?.route?.(node);
     mediaNodes.set(key, node);
   }
+  if (kind === 'video' && thumb?.whenVisible) playWhenVisible(node);
   return node;
 }
 
@@ -1393,8 +1421,10 @@ function forgetMediaNodes() {
     if (mediaUsed.has(key)) continue;
     // Un son ou une vidéo retirés de l'écran continueraient de jouer, détachés.
     if (node.tagName === 'AUDIO' || node.tagName === 'VIDEO') node.pause();
+    visibleObserver?.unobserve(node);
     mediaNodes.delete(key);
   }
+  mediaSilenced = false;
   mediaUsed = new Set();
   syncAudio();
   playingAudio = null;
@@ -1402,7 +1432,7 @@ function forgetMediaNodes() {
 
 function renderThumb(t, selected = false) {
   const box = libEl('div', `media-thumb kind-${t.kind} rot-${t.rotation}${t.outlined ? ' outlined' : ''}`);
-  const file = (t.kind === 'image' || t.kind === 'video') && t.url ? mediaNode(t.kind, t.url) : undefined;
+  const file = (t.kind === 'image' || t.kind === 'video') && t.url ? mediaNode(t.kind, t.url, t) : undefined;
   if (file) box.append(file);
   // Un son peut montrer une image pendant qu'il s'écoute : sa forme d'onde (recherche libre, découpe).
   else if (t.kind === 'audio' && t.poster) box.append(mediaNode('image', t.poster));
@@ -1444,7 +1474,8 @@ let playingAudio = null;
 /** Hors de l'écran des tables (partie lancée, autre écran) : plus un son de ses aperçus ne joue. */
 function silenceLibraryMedia() {
   playingAudio = null;
-  for (const node of mediaNodes.values()) if (node.tagName === 'AUDIO' && !node.paused) node.pause();
+  mediaSilenced = true;
+  for (const node of mediaNodes.values()) if (!node.paused && (node.tagName === 'AUDIO' || node.dataset.whenVisible)) node.pause();
 }
 
 function syncAudio() {

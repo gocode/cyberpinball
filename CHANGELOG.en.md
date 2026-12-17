@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.149 · 2026-12-18
+
+- Creators' Catalogue: a creation's gallery accepts animated images (GIF or animated WebP, 1 MB, 1280 px on a side, 150 frames and 15 seconds at most, three at most) hosted by Cyber Pinball like the other presentation images; the card keeps a still image marked with a play badge.
+- Creators' Catalogue: a creation can show up to three short preview videos (MP4 or WebM, 12 MB and 20 seconds at most) that stay with the creator: they give the direct https link, the cabinet notes its size, fingerprint and duration at deposit, then plays it in a loop, without sound, only while it is on screen and never during a game.
+- Creators' Catalogue: a video is kept on the PC only once its fingerprint is verified; until it is read, or if it fails, the gallery's still image stays on screen. Earlier cabinets ignore these additions and keep the still-image gallery.
+
 ### 0.2.7-essai.148 · 2026-12-17
 
 - Creators' Catalogue: you can edit an already submitted creation from My creator space ("My creations", "Edit this creation"), even while it is under review; a published creation stays online as it is until the team has reviewed your edit.

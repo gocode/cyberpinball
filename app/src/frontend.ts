@@ -677,6 +677,7 @@ import { createCreatorInstall } from './creator-install';
 import { createCreatorRecognition } from './creator-recognition';
 import { createCreatorPreviews } from './creator-previews';
 import { createCreatorGalleryImages } from './creator-gallery-images';
+import { createCreatorVideos } from './creator-videos';
 import { createCreatorFit } from './creator-fit-menu';
 import { createCreatorUpdateFit } from './creator-update-fit-menu';
 import { createCreatorWorkMenu } from './creator-work-menu';
@@ -4468,6 +4469,16 @@ const creatorWorkMenu = player.service('creator-work-menu', () => createCreatorW
     log: (line) => console.log(line),
   }),
   gallery: createCreatorGalleryImages({ dataDir: player.dir(), read: (id, view) => creatorCatalog.readImage(id, view), allow: allowPreview, url: mediaUrl, redraw: () => broadcast(), log: (line) => console.log(line) }),
+  videos: createCreatorVideos({
+    dataDir: player.dir(),
+    ...(catalogTrial?.sources ? { address: (url: string) => catalogTrial.sources + new URL(url).pathname } : {}),
+    allow: allowPreview,
+    url: mediaUrl,
+    redraw: () => broadcast(),
+    log: (line) => console.log(line),
+    // Jamais une vidéo à télécharger pendant le chargement ou la partie.
+    idle: () => state.phase !== 'loading' && state.phase !== 'playing',
+  }),
   catalog: creatorCatalog,
   installer: creatorInstaller,
   packInstall: createCreatorPackInstall({

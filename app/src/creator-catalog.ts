@@ -481,7 +481,7 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
         signal: AbortSignal.timeout(30_000),
       });
       const type = res.headers.get('content-type') ?? '';
-      if (res.ok && /^image\/(jpeg|png)$/.test(type)) return { ok: true, bytes: Buffer.from(await res.arrayBuffer()), type };
+      if (res.ok && /^image\/(jpeg|png|gif|webp)$/.test(type)) return { ok: true, bytes: Buffer.from(await res.arrayBuffer()), type };
       let json: unknown;
       try {
         json = JSON.parse(await res.text());

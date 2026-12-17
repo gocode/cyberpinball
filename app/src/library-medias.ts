@@ -144,12 +144,14 @@ export interface MediaThumb {
   text?: string;
   /** Travail en cours derrière l'aperçu (rendu par VPX…) : le texte s'affiche avec un loader animé. */
   pending?: boolean;
-  /** Son : image montrée pendant qu'il s'écoute (sa forme d'onde), à la place du texte. */
+  /** Son : image montrée pendant qu'il s'écoute (sa forme d'onde), à la place du texte. Vidéo : l'image fixe avant sa première image. */
   poster?: string;
   /** Habillage dessiné : la partie (composant de fallback.js) et le jeu dont il porte le nom. */
   drawn?: { part: DrawnPart; game: { title: string; manufacturer?: string; year?: string } };
   /** Image animée (GIF, APNG, WebP animé) : marquée comme une vidéo, elle s'anime d'elle-même (markAnimated). */
   animated?: boolean;
+  /** Aperçu vidéo du Catalogue : lu en boucle, muet, seulement tant qu'il est visible, jamais pendant une partie. */
+  whenVisible?: boolean;
   /**
    * Contenu animé pas encore là (lourd, ou à télécharger) : l'aperçu est une image fixe, marquée
    * de ce qu'elle deviendra ; Start le récupère et le lit en grand.
