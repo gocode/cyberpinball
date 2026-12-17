@@ -73,6 +73,8 @@ export interface TableUpdatesScreens {
   openSheet: (table: TableEntry, back: () => void) => void;
   /** Le menu système, sur l'entrée « Mises à jour des tables ». */
   home: () => void;
+  /** La ligne « Compléments pour cette version » du Catalogue (creator-update-fit-menu.ts) ; undefined : rien à proposer. */
+  complements?: (table: TableEntry, update: TableUpdate, back: () => void) => Action | undefined;
 }
 
 export interface PendingUpdate {
@@ -465,6 +467,8 @@ export function createTableUpdates(opts: TableUpdatesOptions) {
         rows.push({ label: t('Chez VPS'), text: versionLabel(latest), detail: latest.updatedAt ? t('Mise à jour le {date}', { date: formatDay(latest.updatedAt) }) : undefined, badges: [t('Nouvelle version')], ...(fresh && { unread: true }) });
         rows.push({ label: t('Pourquoi'), text: update.reason });
         actions.push({ label: t('Récupérer la nouvelle version'), detail: t('Ce qu’il faut pour cette version : rien n’est téléchargé sans toi'), icon: 'download', key: 'get', run: () => ui.openNeeds(update.game.id, latest.id) });
+        const complements = ui.complements?.(table, update, () => openFor(table, back));
+        if (complements) actions.push(complements);
         actions.push({
           label: t('J’ai cette version'),
           detail: t('Ta table est déjà à jour (la version écrite dans le fichier n’a pas été changée par son auteur) : elle sort de la liste jusqu’à une version plus récente'),

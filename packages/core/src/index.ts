@@ -418,6 +418,7 @@ export * from './follow';
 export * from './feedback';
 export * from './creator-catalog';
 export * from './creator-fit';
+export * from './creator-update-fit';
 export * from './creator-gallery';
 export * from './creator-kinds';
 export * from './creator-pack';

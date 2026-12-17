@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.147 · 2026-12-17
+
+- Catalogue des créateurs : quand une table a une mise à jour, son écran de mise à jour propose « Compléments pour cette version » : les créations faites pour la nouvelle version d'abord (PuP-Packs, médias, sons, couleurs, fichiers d'un pack), trois d'office puis « Voir tout ». Les compléments que tu as déjà et qui ne vont plus avec la nouvelle version sont signalés, avec leur remplaçant du même créateur s'il existe. Rien ne s'installe tout seul, et rien n'est lu pendant une partie.
+
 ### 0.2.7-essai.146 · 2026-12-17
 
 - Mode invité : le profil principal choisit si l'invité peut éteindre la borne, la redémarrer ou quitter Cyber Pinball (écran « Mode invité », rubrique « Ce que l'invité peut faire »). Par défaut, éteindre et redémarrer sont permis, car ils ramènent au même mode invité et évitent de couper le courant ; quitter est refusé, car il mène au bureau Windows, où tout est ouvert.

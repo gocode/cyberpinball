@@ -127,7 +127,7 @@ export function createCreatorFit(host: CreatorFitHost) {
     });
   }
 
-  return { subjectOfEntry, subjectOfGame, installedOf, count, proposals, openAll };
+  return { subjectOfEntry, subjectOfGame, installedOf, count, proposals, openAll, cardOf, actionOf };
 }
 
 export type CreatorFit = ReturnType<typeof createCreatorFit>;
