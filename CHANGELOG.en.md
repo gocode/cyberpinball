@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.145 · 2026-12-17
+
+- Friends' scores during the game: new "Hidden" choice. Nothing is shown during the game, neither the strip nor the scores on the DMD; everyone's scores arrive at the end, with the results.
+
 ### 0.2.7-essai.144 · 2026-12-17
 
 - Creators' Catalog (early preview, invited PCs): a creator can now publish a pack, a single creation that gathers many files of the same kind (300 wheels, one file per table, for example). "Publish a pack…" reads the folder or archive on your PC (name, size, checksum, nothing is sent) and finds on its own, from each file name, the tables it goes with; a file can go with several tables. Safe matches go through without a tap; you only look at the doubtful cases or the ones with no table, to choose their tables or set them aside. Up to 1000 files per pack.

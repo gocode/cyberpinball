@@ -220,11 +220,21 @@ export interface LiveBoardScreens {
 }
 
 /** Où le joueur veut la bande des scores des amis (Menu système > Communauté > « Réglages de la communauté » > « Scores des amis pendant la partie »). */
-export type LiveScoresPlace = 'auto' | 'backglass' | 'topper' | 'playfield-bottom' | 'playfield-side';
+export type LiveScoresPlace = 'auto' | 'backglass' | 'topper' | 'playfield-bottom' | 'playfield-side' | 'hidden';
 
-export const LIVE_SCORES_PLACES: readonly LiveScoresPlace[] = ['auto', 'backglass', 'topper', 'playfield-bottom', 'playfield-side'];
+export const LIVE_SCORES_PLACES: readonly LiveScoresPlace[] = ['auto', 'backglass', 'topper', 'playfield-bottom', 'playfield-side', 'hidden'];
 
-/** Les deux réglages : la place de la bande, et les scores sur le DMD (à part, activés par défaut). */
+/**
+ * Les deux réglages : la place de la bande, et les scores sur le DMD (à part, activés par défaut).
+ * La place « hidden » (17/12/2026 : « masquer complètement l'affichage des scores ») ne
+ * montre rien pendant la partie, ni bande ni DMD, quel que soit `dmd` : les scores de chacun
+ * n'arrivent qu'avec les résultats, à la fin, comme aujourd'hui.
+ */
+export function liveScoresShownInGame(settings: LiveScoresSettings): { band: boolean; dmd: boolean } {
+  const hidden = settings.place === 'hidden';
+  return { band: !hidden, dmd: !hidden && settings.dmd };
+}
+
 export interface LiveScoresSettings {
   place: LiveScoresPlace;
   dmd: boolean;
@@ -311,9 +321,11 @@ function insertOn(playfield: NonNullable<LiveBoardScreens['playfield']>, rows: n
  * bas du plateau (essai du 04/11/2026). Toujours une bande visible : le DMD n'est jamais la seule
  * place (essai du 02/11/2026 : rien ne s'affichait). Les scores sur le DMD viennent en plus, selon
  * leur propre réglage (`dmdOn`), quand il se lit. Le choix du joueur (`place`) prime quand la borne
- * le permet ; un choix impossible revient à l'automatique.
+ * le permet ; un choix impossible revient à l'automatique. Seule exception à « toujours une bande » :
+ * le choix « Masqués » du joueur, qui ne veut rien voir pendant la partie (ni bande ni DMD).
  */
 export function liveBoardPlacement(screens: LiveBoardScreens, rows: number, place: LiveScoresPlace = 'auto', dmdOn = true): LiveBoardPlacement {
+  if (place === 'hidden') return { why: 'choix du joueur : masqués, rien pendant la partie (ni bande ni DMD), les scores arrivent avec les résultats' }; // i18n-ignore : journal
   const dmd = dmdOn && screens.dmd && screens.dmd.width > 0 && screens.dmd.height > 0 && screens.dmdReadable ? screens.dmd : undefined;
   const dmdWhy = dmd ? ', et sur le DMD quand il montre l’écran de score' : !screens.dmd ? '' : !dmdOn ? ', pas sur le DMD (désactivé)' : ', pas sur le DMD (illisible : inspector de VPX)'; // i18n-ignore : journal
   const tail = dmd ? { dmd } : {};
@@ -386,11 +398,13 @@ export function liveScoresChoices(cabinet: LiveScoresCabinet): LiveScoresChoice[
     { place: 'topper', label: t('Sur le topper'), detail: t('Au centre du topper, par-dessus son image ou son PuP-Pack'), ...(cabinet.topper ? {} : { unavailable: t('Pas de topper sur cette borne') }) },
     { place: 'playfield-bottom', label: t('En bas du plateau'), detail: t('Un encart sur le tablier, coin gauche, sous les couloirs extérieurs') },
     { place: 'playfield-side', label: t('Sur le côté du plateau'), detail: t('Un encart au milieu du bord gauche') },
+    { place: 'hidden', label: t('Masqués'), detail: t('Rien pendant la partie, ni bande ni DMD : les scores de chacun arrivent à la fin, avec les résultats') },
   ];
 }
 
-/** Le réglage « Scores sur le DMD » : grisé, pourquoi, quand la borne ne le permet pas (jamais caché). */
-export function liveScoresDmdUnavailable(cabinet: LiveScoresCabinet): string | undefined {
+/** Le réglage « Scores sur le DMD » : grisé, pourquoi, quand la borne ne le permet pas ou que les scores sont masqués (jamais caché). */
+export function liveScoresDmdUnavailable(cabinet: LiveScoresCabinet, place?: LiveScoresPlace): string | undefined {
+  if (place === 'hidden') return t('Scores masqués pendant la partie : rien sur le DMD non plus');
   if (!cabinet.dmd) return t('Pas d’écran du DMD sur cette borne : un DMD matériel ne peut pas être recouvert');
   if (!cabinet.inspector) return t('Le DMD se lit par l’inspector de VPX : Communauté > Partage et réseau > « Autoriser dans le pare-feu de Windows »');
   return undefined;
