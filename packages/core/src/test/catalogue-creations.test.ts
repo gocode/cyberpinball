@@ -12,7 +12,7 @@ import { test, type TestContext } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { CATALOG_PREVIEW_CHANNEL, createInvitation, signPreviewIndex, type CatalogAccess, type CatalogIndex, type CatalogWork, type OwnWork, type PasskeyRegistration, type ReviewsAnswer, type WorkReaction } from '../creator-catalog';
 import { galleryShots } from '../creator-gallery';
-import { linkIsPage, partPreviews, type WorkPart, type WorkSheet } from '../creator-work';
+import { linkIsPage, partPreviews, partsWithoutPreview, readWorkSheet, type WorkPart, type WorkSheet } from '../creator-work';
 import { signFeedbackAdmin } from '../feedback';
 import { createPlayerKey } from '../sharing';
 import { fakePasskey } from './fausse-cle-acces';
@@ -156,7 +156,7 @@ async function world(t: TestContext) {
   const works = creerCreations({ core, appel, publierSommaire: tool.publierSommaire, dossier: tmp('cat-controle-'), unpack: archives.unpackArchive, fetch: sources });
 
   /** Le menu des créations d'un PC, ses écrans et ce qu'il a demandé à l'appli. */
-  function screens(made: { dir: string; catalog: Catalog }, tables: { file: string; title: string; vps?: string }[] = [], vpsDb?: object) {
+  function screens(made: { dir: string; catalog: Catalog }, tables: { file: string; title: string; vps?: string }[] = [], vpsDb?: object, extra: object = {}) {
     let build: () => Screen = () => assert.fail('aucun écran');
     let prompt: ((value: string | undefined) => void) | undefined;
     let picked: string[] = [];
@@ -180,6 +180,7 @@ async function world(t: TestContext) {
       dataDir: made.dir,
       openExternal: (url: string) => void opened.push(url),
       redraw: () => undefined,
+      ...extra,
     });
     const until = async (found: () => boolean, what: string) => {
       for (let i = 0; i < 600 && !found(); i++) await new Promise((r) => setTimeout(r, 5));
@@ -721,6 +722,47 @@ test('l’aperçu d’un fichier : un fichier image est son propre aperçu, les 
   assert.deepEqual(byName['Cadre.directb2s']!.apercus, ['https://fichiers.example.com/cadre-apercu.png']);
 });
 
+test('une image de galerie montre la création : ses fichiers ne demandent plus d’aperçu, ni sur la ligne, ni dans les actions, ni à l’envoi', async (t) => {
+  const w = await world(t);
+  const author = await w.creator('Atelier Comète');
+  const png = (n: number) => ({ data: Buffer.from(`image ${n}`), sha256: String(n).repeat(64).slice(0, 64), width: 1200, height: 800, type: 'png' as const });
+  let sent = 0;
+  const s = w.screens(author, [{ file: 'C:/tables/Comète.vpx', title: 'Comète' }], undefined, {
+    catalog: { ...author.catalog, sendImage: async () => ({ ok: true, id: `g_essai${String(++sent).padStart(10, '0')}` }) },
+    gallery: { thumb: () => undefined, keep: () => undefined },
+    prepareImage: () => ({ ok: true, image: png(1), mini: png(2) }),
+  });
+  const files = tmp('cat-galerie-apercu-');
+  fs.writeFileSync(path.join(files, 'Cadre.directb2s'), '<DirectB2SData>b</DirectB2SData>');
+  s.menu.entries(() => undefined)[0]!.run();
+  s.choose('Titre…');
+  s.type('Comète de cuivre');
+  s.pick(path.join(files, 'Cadre.directb2s'));
+  s.choose('Ajouter un fichier…');
+  await s.until(() => s.prompting(), 'lien demandé');
+  s.type('https://fichiers.example.com/Cadre.directb2s');
+  await s.until(() => s.texts().includes('Cadre.directb2s'), 'fichier ajouté');
+  // Sans image de galerie : le fichier demande son aperçu.
+  assert.ok(s.has('Lien d’une image d’aperçu de Cadre.directb2s…'));
+  assert.ok(s.texts().some((x) => x.includes('+ Lien d’une image d’aperçu')), s.texts().join('|'));
+  s.pick(path.join(files, 'galerie.png'));
+  s.choose('Ajouter des images…');
+  await s.until(() => s.has('Image 1'), 'image de galerie ajoutée');
+  // Avec elle : plus rien à demander.
+  assert.ok(!s.has('Lien d’une image d’aperçu de Cadre.directb2s…'), s.labels().join(', '));
+  assert.ok(!s.texts().some((x) => x.includes('+ Lien d’une image d’aperçu')), s.texts().join('|'));
+  s.choose('Cadre.directb2s');
+  assert.ok(!s.texts().includes('Image d’aperçu à donner'), s.texts().join('|'));
+  s.choose('Retour');
+  s.choose('Tables compatibles…');
+  s.choose('Comète');
+  s.choose('Terminé');
+  s.choose('Envoyer au contrôle');
+  // Le dépôt part : aucun avertissement d'aperçu (l'image d'essai n'appartient pas au compte, le service la refuse).
+  await s.until(() => s.texts().length > 0, 'réponse');
+  assert.ok(!s.texts().some((x) => x.includes('aperçu') && x.includes('Il manque')), s.texts().join('|'));
+});
+
 test('les aperçus d’un fichier : l’image est le sien, avec une galerie elle n’y repasse pas', () => {
   const logo = { nom: 'Logo.PNG', url: 'https://fichiers.example.com/Logo.PNG', apercus: [] as string[] };
   assert.deepEqual(partPreviews(logo), [logo.url]);
@@ -730,6 +772,26 @@ test('les aperçus d’un fichier : l’image est le sien, avec une galerie elle
   assert.deepEqual(galleryShots(sheet), [{ url: logo.url }, { url: 'https://fichiers.example.com/p.png' }], 'sans galerie, le fichier image se voit');
   const image = { id: 'a'.repeat(32), sha256: 'a'.repeat(64), mini: 'b'.repeat(64) };
   assert.deepEqual(galleryShots({ ...sheet, galerie: [image] }), [{ id: image.id }, { url: 'https://fichiers.example.com/p.png' }], 'avec une galerie, pas de doublon');
+});
+
+test('la fiche lue : sans aperçu par fichier avec une galerie, refusée sans elle ; le service ne lit pas les aperçus', () => {
+  const bare = { sorte: 'b2s' as const, nom: 'a.directb2s', taille: 3, sha256: 'a'.repeat(64), url: 'https://fichiers.example.com/a.directb2s', permission: 'telechargement', apercus: [] as string[] };
+  const raw = (extra: object = {}) => ({ titre: 'Cadre', texte: '', version: '1.0', tables: [{ titre: 'Table inventée' }], parties: [bare], ...extra });
+  const image = { id: 'g_essai0000000001', sha256: 'b'.repeat(64), mini: 'c'.repeat(64) };
+  assert.deepEqual(readWorkSheet(raw()), { problem: 'apercu' }, 'sans galerie, un fichier qui se voit demande son aperçu');
+  const withGallery = readWorkSheet(raw({ galerie: [image] }));
+  assert.ok('sheet' in withGallery, JSON.stringify(withGallery));
+  assert.deepEqual(withGallery.sheet.parties[0]!.apercus, []);
+  assert.deepEqual(readWorkSheet(raw({ galerie: [] })), { problem: 'apercu' }, 'une galerie vide n’en tient pas lieu');
+  assert.deepEqual(partsWithoutPreview([bare]).map((p) => p.nom), ['a.directb2s']);
+  assert.deepEqual(partsWithoutPreview([bare], true), []);
+  // Le service (Worker et VPS) ne lit que la forme : il ne demande aucun aperçu, rien à y changer.
+  const service = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'service-telephone', 'catalogue.mjs'), 'utf8');
+  assert.ok(!/apercu/.test(service), 'le service ne parle pas des aperçus');
+  // L'écran n'oublie la galerie à aucun endroit : chaque appel de partsWithoutPreview la reçoit.
+  const menu = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'creator-work-menu.ts'), 'utf8');
+  const calls = menu.split('partsWithoutPreview(').slice(1).map((x) => x.slice(0, 50));
+  assert.ok(calls.length >= 4 && calls.every((c) => c.includes('withGallery()')), calls.join(' | '));
 });
 
 test('l’écran « Publier une création » : chaque message qui nomme un geste le nomme comme l’action, sans vocabulaire interne', () => {
