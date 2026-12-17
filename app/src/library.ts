@@ -368,6 +368,7 @@ import { createYoutubeAccount } from './youtube-account';
 import type { EdgeSession } from './edge-login';
 import { joystickStatus, watchJoystickButtons } from './joystick-input';
 import { createCatalog } from './catalog';
+import type { CreatorFit } from './creator-fit-menu';
 import { createTableUpdates } from './table-updates';
 import { createGameParts, type PupSwitchView } from './game-parts';
 import { createTablePov } from './table-pov';
@@ -648,6 +649,12 @@ export function createLibrary(host: LibraryHost) {
   /** Ajoute une entrée du menu système ; l'arbre des rubriques (systemmenu.ts, core) dit où elle va. */
   function provideSystemItem(id: SystemItemId, item: ProvidedSystemItem): void {
     systemItems.set(id, item);
+  }
+
+  /** Le Catalogue des créateurs dans la bibliothèque (creator-fit-menu.ts), fourni par frontend.ts ; sans lui, ou sans index, rien n'en paraît. */
+  let creations: CreatorFit | undefined;
+  function provideCreations(fit: CreatorFit): void {
+    creations = fit;
   }
 
   /** Retire une entrée du menu système (« Quitter » quand Cyber Pinball est le shell de Windows). */
@@ -1568,6 +1575,7 @@ export function createLibrary(host: LibraryHost) {
     openJourney: (file) => journeyUi.open(file),
     pick: (request) => pickPaths(request),
     downloads,
+    creations: () => creations,
     // Créé plus bas : lu au moment du clic.
     jukebox: () => ({ accepts: (url) => jukebox.linkKind(url), add: (url) => jukeboxMenu.importLink(url), account: (back) => jukeboxMenu.openAccount(back ?? (() => jukeboxMenu.open())), accountState: () => youtubeAccount.state(), accountKnown: () => youtubeAccount.known() }),
   });
@@ -2326,6 +2334,7 @@ export function createLibrary(host: LibraryHost) {
     },
     prompt: (heading, label, value, done, lead) => openPrompt(heading, label, value, done, lead),
     catalog: catalogUi,
+    creations: () => creations,
     sites: mediaSites,
     install: (paths, table, back) => installTo(paths, table, back),
     pick: (request) => pickPaths(request),
@@ -3215,6 +3224,7 @@ export function createLibrary(host: LibraryHost) {
       { label: t('Médias du jeu'), detail: t('Logo, fronton, vidéos, règles : ce que le front-end montre'), icon: 'image', door: 'sheet.medias', run: () => medias.open(table) },
       notFx({ label: t('Parties du jeu'), detail: t('Table, PuP-Pack, fronton, ROM… : ajouter, remplacer, retirer'), icon: 'table-add', door: 'sheet.parts', run: () => gameParts.open(table) }, t('{game} fournit toute la table : rien à ajouter', { game: zenName }), t('Une table de {game} tient dans son fichier .fpt : rien à ajouter', { game: zenName })),
       ...(fx ? [] : pupAction(table, s)),
+      ...(fx ? [] : creationsAction(table)),
       notFx({ label: t('Fichiers de la table'), detail: tableFiles.summary(contents), tone: contents.problems ? 'warning' : undefined, icon: 'folder', door: 'sheet.files', run: () => tableFiles.open(table, 0, contents) }, t('Une table de {game} n’a pas de fichiers à elle', { game: zenName }), t('Une table de {game} est un seul fichier .fpt', { game: zenName })),
     ];
     const atLaunch: SheetAction[] = [
@@ -3476,6 +3486,15 @@ export function createLibrary(host: LibraryHost) {
   }
 
   /** « Ajouter aux favoris » : la table entre dans la collection Favoris (MagnaSave, sur la roue) ; le choix reste sur l'entrée. */
+  /** « Va avec » : les créations du Catalogue des créateurs faites pour cette table, la même version d'abord (creator-fit-menu.ts). Rien sans index ni création. */
+  function creationsAction(table: TableEntry): SheetAction[] {
+    if (!creations) return [];
+    const subject = creations.subjectOfEntry(table);
+    const n = creations.count(subject);
+    if (!n) return [];
+    return [{ label: t('Va avec cette table'), detail: tn(n, '{n} création du Catalogue : fronton, PuP-Pack, couleurs, sons…', '{n} créations du Catalogue : fronton, PuP-Pack, couleurs, sons…'), icon: 'star', door: 'sheet.parts', run: () => creations!.openAll(subject, undefined, () => openSheet(table), creations!.installedOf(table)) }];
+  }
+
   function favoriteAction(table: TableEntry): SheetAction {
     const on = isFavorite(table.info);
     return {
@@ -7997,6 +8016,7 @@ export function createLibrary(host: LibraryHost) {
     /** Mes échanges avec l'équipe : la liste des fils, un fil ; undefined sans service. */
     teamThreadsMenu,
     provideSystemItem,
+    provideCreations,
     withdrawSystemItem,
     /** Relevé automatique des tables pour les fiches de règles ; undefined sans service. */
     sheetSurvey,
@@ -8091,6 +8111,8 @@ export function createLibrary(host: LibraryHost) {
     /** Fichiers déjà reçus et vérifiés (Catalogue des créateurs) : le plan d'ajout ; `table` : celle qu'ils complètent. */
     /** La base VPS, téléchargée au besoin (tables compatibles d'une création du Catalogue). */
     vpsGames: () => vpsForImport(),
+    /** La base VPS déjà reçue, sans rien télécharger. */
+    vpsCached: () => vpsCached(),
     installFiles: (paths: string[], table?: string, back?: () => void) => startImport(paths, 'move', undefined, table, false, table ? path.dirname(table) : undefined, back),
     openNotice,
     /** Tableau des scores d'une table ouvert depuis un autre écran (Classements) : portée, période, et son « Retour » vers `back`. */

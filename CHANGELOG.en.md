@@ -13,6 +13,13 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.142 · 2026-12-17
+
+- Creators' Catalog (early preview, invited PCs): the table add plan now suggests the Catalog creations that go with it (backglass, PuP-Pack, colors, sounds, point of view…), the same table version first, then newer versions. Three suggestions up front, then "See all".
+- Game parts: each part (backglass, PuP-Pack, colors…) now starts with the Catalog creations made for your table, before what the sites find. A creation made for another game only shows in "See all", last, with a warning that the screen may not follow the game.
+- Table sheet: "Goes with this table" lists every Catalog creation that fits it, sorted into "Goes with your version", "Other versions of the table" and "Other games".
+- A creation's sheet: "Add to one of my tables…" lets you pick the table that receives it (the ones that fit first, your tables from other games after), then "Install" puts it there, with the download from the creator, the checksum check and the recognition of files already received or installed.
+
 ### 0.2.7-essai.141 · 2026-12-17
 
 - Creators' Catalog: opening it to everyone is ready. Once the team triggers it (at least five published creations), any PC reads the Catalog and installs creations without an invitation key; submitting a creation stays reserved for invited creators.
