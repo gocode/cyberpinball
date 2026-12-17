@@ -2,7 +2,8 @@
 // dans la configuration des joueurs où ils veulent voir les scores des autres joueurs ») : deux
 // réglages indépendants (essai du 04/11/2026). La place de la bande (LiveScoresPlace,
 // packages/core/src/gamenotice.ts) : Automatique (le fronton, même pris par la table ; sinon le
-// topper ; sinon le bas du plateau), ou une place au choix. Et « Scores sur le DMD », activé par
+// topper ; sinon le bas du plateau), une place au choix, ou « Masqués » (17/12/2026 : rien pendant
+// la partie, ni bande ni DMD ; les scores arrivent avec les résultats). Et « Scores sur le DMD », activé par
 // défaut : les scores posés sur le DMD aux moments où il montre l'écran de score ; désactivé, plus
 // rien sur le DMD. Chaque choix reste visible ; celui que la borne ne permet pas (pas de topper, DMD
 // illisible…) est grisé avec sa raison. Les réglages valent pour toutes les tables : une place
@@ -24,7 +25,7 @@ export interface LiveScoresMenuHost {
 }
 
 /** Une icône par action (jamais deux fois la même dans un écran). */
-const ICONS: Record<LiveScoresPlace, IconName> = { auto: 'auto', backglass: 'frame', topper: 'layers', 'playfield-bottom': 'playfield', 'playfield-side': 'layout' };
+const ICONS: Record<LiveScoresPlace, IconName> = { auto: 'auto', backglass: 'frame', topper: 'layers', 'playfield-bottom': 'playfield', 'playfield-side': 'layout', hidden: 'eye-off' };
 
 export function createLiveScoresMenu(host: LiveScoresMenuHost): ProvidedSystemItem {
   let flash: Row | undefined;
@@ -50,7 +51,8 @@ export function createLiveScoresMenu(host: LiveScoresMenuHost): ProvidedSystemIt
       },
     }));
     // Le second réglage : à part, activé par défaut, grisé avec sa raison quand le DMD ne se lit pas.
-    const unavailable = liveScoresDmdUnavailable(cabinet);
+    // Grisé aussi quand les scores sont masqués : rien en partie, le DMD compris.
+    const unavailable = liveScoresDmdUnavailable(cabinet, current.place);
     const dmdAt = actions.length;
     actions.push({
       label: dmdLabel(current.dmd),
@@ -92,7 +94,7 @@ export function createLiveScoresMenu(host: LiveScoresMenuHost): ProvidedSystemIt
     get detail() {
       const current = host.get();
       const place = liveScoresChoices(host.cabinet()).find((c) => c.place === current.place)?.label ?? t('Automatique');
-      return current.dmd && !liveScoresDmdUnavailable(host.cabinet()) ? t('{place} · et sur le DMD', { place }) : place;
+      return current.dmd && !liveScoresDmdUnavailable(host.cabinet(), current.place) ? t('{place} · et sur le DMD', { place }) : place;
     },
     run: () => host.library.openCustom(build, Math.max(0, liveScoresChoices(host.cabinet()).findIndex((c) => c.place === host.get().place))),
   };

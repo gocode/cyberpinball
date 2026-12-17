@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.145 · 2026-12-17
+
+- Scores des amis pendant la partie : nouveau choix « Masqués ». Rien ne s'affiche pendant la partie, ni la bande ni les scores sur le DMD ; les scores de chacun arrivent à la fin, avec les résultats.
+
 ### 0.2.7-essai.144 · 2026-12-17
 
 - Catalogue des créateurs (avant-première, PC invités) : un créateur peut maintenant publier un pack, une seule création qui réunit beaucoup de fichiers du même genre (300 roues, un fichier par table, par exemple). "Publier un pack…" lit le dossier ou l'archive sur ton PC (nom, taille, empreinte, sans rien envoyer) et trouve seule, d'après le nom de chaque fichier, les tables qui lui vont ; un fichier peut aller avec plusieurs tables. Les correspondances sûres passent sans geste ; tu ne regardes que les cas douteux ou sans table, pour choisir leurs tables ou les écarter. Jusqu'à 1000 fichiers par pack.

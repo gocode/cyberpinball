@@ -25,6 +25,7 @@ import {
   liveCardsSize,
   liveScoresChoices,
   liveScoresDmdUnavailable,
+  liveScoresShownInGame,
   overlayCoveredBy,
   parseLiveScoresSettings,
   type LiveBoardRow,
@@ -192,7 +193,14 @@ test('invariant : l’automatique, et tout choix impossible, donnent toujours un
                 const where = `${name}, pris : ${taken.join('+') || 'rien'}, DMD ${dmdReadable ? 'lisible' : 'illisible'} ${dmdOn ? 'activé' : 'désactivé'}, ${rotation}°, ${rows} joueur(s), ${place}`;
                 cases++;
                 assert.ok(p.why, `${where} : le journal dit pourquoi`);
-                // Toujours une bande visible, dans son écran, jamais sur le DMD.
+                // « Masqués » (17/12/2026) : rien pendant la partie, ni bande ni DMD, quelle que soit la borne.
+                if (place === 'hidden') {
+                  assert.equal(p.band, undefined, `${where} : pas de bande`);
+                  assert.equal(p.dmd, undefined, `${where} : rien sur le DMD`);
+                  assert.equal(p.fallback, undefined, `${where} : jamais de repli`);
+                  continue;
+                }
+                // Sinon, toujours une bande visible, dans son écran, jamais sur le DMD.
                 const band = p.band;
                 assert.ok(band, `${where} : une bande visible`);
                 const screen = rects[band.role]!;
@@ -382,6 +390,14 @@ test('réglages : chaque choix visible, grisé avec sa raison quand la borne ne 
   assert.equal(liveScoresDmdUnavailable({ backglass: true, topper: true, dmd: true, inspector: true }), undefined);
   assert.match(liveScoresDmdUnavailable({ backglass: true, topper: true, dmd: true, inspector: false })!, /inspector de VPX/);
   assert.match(liveScoresDmdUnavailable({ backglass: true, topper: true, dmd: false, inspector: true })!, /DMD matériel/);
+  // « Masqués » : toujours possible, et le DMD grisé avec sa raison (rien en partie, le DMD compris).
+  assert.equal(why.hidden, undefined);
+  assert.match(liveScoresDmdUnavailable({ backglass: true, topper: true, dmd: true, inspector: true }, 'hidden')!, /masqués/);
+  assert.deepEqual(liveScoresShownInGame({ place: 'hidden', dmd: true }), { band: false, dmd: false });
+  assert.deepEqual(liveScoresShownInGame({ place: 'auto', dmd: true }), { band: true, dmd: true });
+  assert.deepEqual(liveScoresShownInGame({ place: 'topper', dmd: false }), { band: true, dmd: false });
+  // Le réglage enregistré se relit tel quel.
+  assert.deepEqual(parseLiveScoresSettings({ place: 'hidden', dmd: true }), { place: 'hidden', dmd: true });
 });
 
 test('recouvrement : la fenêtre d’un autre processus passée devant la bande est trouvée', () => {
@@ -425,7 +441,8 @@ test('application : les fenêtres de la bande et du DMD, et ce que frontend.ts l
   // Les points du DMD : seulement sur l'écran de score ; une fenêtre le temps d'un passage, fermée ensuite, jamais cachée (screencover.test.ts).
   assert.match(notice, /const onDmd = placement\.dmd && flash\?\.visible\(boardView, now, verdict\?\.scoreScreen \?\? false\) \? placement\.dmd : undefined;/);
   // Garde-fou (essai du 04/11/2026) : chaque relecture comptée, la ligne du garde-fou et le bilan de la partie au journal.
-  assert.match(notice, /const overdue = tally\.tick\(now, \{ wanted: settings\.dmd, screen: Boolean\(screens\?\.dmd\), readable: Boolean\(screens\?\.dmdReadable\)/);
+  // « Masqués » : pas de garde-fou du DMD quand rien ne doit s'y montrer.
+  assert.match(notice, /const overdue = tally\.tick\(now, \{ wanted: liveScoresShownInGame\(settings\)\.dmd, screen: Boolean\(screens\?\.dmd\), readable: Boolean\(screens\?\.dmdReadable\)/);
   assert.match(notice, /if \(overdue\) opts\.log\?\.\(overdue\);/);
   assert.match(notice, /function close\(\): void \{[\s\S]*?if \(tally\) opts\.log\?\.\(tally\.summary\(Date\.now\(\)\)\);/);
   // Au-dessus de toute fenêtre de VPX, PuP, B2S : remise devant, et le journal le dit.

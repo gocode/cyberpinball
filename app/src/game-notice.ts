@@ -30,6 +30,7 @@ import {
   gameNoticeView,
   liveBoardDots,
   liveBoardPlacement,
+  liveScoresShownInGame,
   liveWaitBounds,
   liveWaitCardEnd,
   type GameNoticeView,
@@ -359,7 +360,7 @@ export function createGameNotices(opts: GameNoticesOptions): GameNotices {
       const r = (x: Rect) => `${x.width} × ${x.height} en ${x.x}, ${x.y}`; // i18n-ignore : journal
       opts.log?.(`Bande de la partie entre amis, place : ${b ? `${b.role} (${b.layout}, ${r(b.bounds)})` : 'aucune bande permanente'}${placement.dmd ? `, scores sur le DMD quand il montre l'écran de score (${r(placement.dmd)})` : ''}${place !== 'auto' ? ` ; choix du joueur : ${place}${placement.fallback ? `, impossible ici (${placement.fallback}) : automatique` : ''}` : ''}${placement.why ? ` ; pourquoi : ${placement.why}` : ''}.`); // i18n-ignore : journal
       // Rien de visible en permanence : seulement sur le choix « Sur le DMD » (ses moments d'écran de score) ; sinon, une erreur de place.
-      if (!b) opts.log?.(`Bande de la partie entre amis : aucune place visible (${screens ? 'écrans sans plateau' : 'écrans de la borne inconnus'}).`); // i18n-ignore : journal
+      if (!b && place !== 'hidden') opts.log?.(`Bande de la partie entre amis : aucune place visible (${screens ? 'écrans sans plateau' : 'écrans de la borne inconnus'}).`); // i18n-ignore : journal
     }
     const b = placement.band;
     band = layer(band, b?.bounds, JSON.stringify([b?.bounds, b?.layout, b?.rotation]));
@@ -375,7 +376,7 @@ export function createGameNotices(opts: GameNoticesOptions): GameNotices {
     // Garde-fou : réglage activé et DMD présent, au moins un passage, ou le journal dit pourquoi.
     tally ??= new LiveDmdTally(now);
     const unreadable = screens?.dmdReadable ? undefined : opts.dmdUnreadable?.();
-    const overdue = tally.tick(now, { wanted: settings.dmd, screen: Boolean(screens?.dmd), readable: Boolean(screens?.dmdReadable), ...(unreadable ? { unreadable } : {}), ...(verdict ? { verdict } : {}), shown: Boolean(onDmd) });
+    const overdue = tally.tick(now, { wanted: liveScoresShownInGame(settings).dmd, screen: Boolean(screens?.dmd), readable: Boolean(screens?.dmdReadable), ...(unreadable ? { unreadable } : {}), ...(verdict ? { verdict } : {}), shown: Boolean(onDmd) });
     if (overdue) opts.log?.(overdue);
     dmd = layer(dmd, onDmd, JSON.stringify(onDmd));
     if (alive(dmd)) {

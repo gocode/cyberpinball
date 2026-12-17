@@ -115,6 +115,7 @@ import {
   layoutOf,
   overlayCoveredBy,
   liveBoardView,
+  liveScoresShownInGame,
   LIVE_GO_SHOW_MS,
   LIVE_READY_SIGNAL_MS,
   parseLiveState,
@@ -8481,7 +8482,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // L'inspector de VPX lui est proposé si la règle du pare-feu qui ferme VPX au réseau est posée (lue pendant le chargement).
   const inspector = await inspectorReady;
   // Il sert aussi à lire le DMD quand « Scores sur le DMD » est activé (pour cette table).
-  const readDmd = readLiveScoresSettings(player.dir(), table.id).dmd;
+  const readDmd = liveScoresShownInGame(readLiveScoresSettings(player.dir(), table.id)).dmd;
   const doubled = hooks.double && !displayMode ? tableDoubles.start(table, hooks.double, hooks.settings, hooks.board, inspector && { ...inspector, dmd: readDmd }) : undefined;
   if (doubled && !doubled.ok) {
     console.log(`Partie entre amis (${table.id}) : pas de double, partie non lancée (${doubled.reason}).`);
