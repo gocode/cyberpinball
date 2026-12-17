@@ -3,6 +3,8 @@
 // créateur les réduit et les réencode (sans EXIF ni GPS), le service les relit et les garde, la fiche ne porte
 // que leur identifiant et leurs empreintes. Facultative, mais fortement recommandée.
 
+import { isImageFile } from './creator-kinds';
+
 export const GALLERY_MAX = 10;
 /** L'image à l'écran : au plus 1600 px sur son grand côté, 450 Ko. */
 export const GALLERY_SIDE = 1600;
@@ -49,8 +51,15 @@ export function readGallery(raw: unknown, lenient = false): WorkImage[] | undefi
 /** Les images de présentation d'une création pour l'affichage : la galerie, puis les aperçus (adresses) des fichiers. */
 export type GalleryShot = { id: string; url?: undefined } | { url: string; id?: undefined };
 
-export function galleryShots(sheet: { galerie?: readonly WorkImage[]; parties: readonly { apercus: readonly string[] }[] }): GalleryShot[] {
+export function galleryShots(sheet: { galerie?: readonly WorkImage[]; parties: readonly { nom?: string; url?: string; apercus: readonly string[] }[] }): GalleryShot[] {
   const shots: GalleryShot[] = (sheet.galerie ?? []).map((i) => ({ id: i.id }));
-  for (const part of sheet.parties) for (const url of part.apercus) if (!shots.some((s) => s.url === url)) shots.push({ url });
+  const hasGallery = shots.length > 0;
+  for (const part of sheet.parties) {
+    for (const url of part.apercus) {
+      // Un fichier image est son propre aperçu : avec une galerie, il n'y repasse pas une seconde fois.
+      if (hasGallery && part.nom && part.url === url && isImageFile(part.nom)) continue;
+      if (!shots.some((s) => s.url === url)) shots.push({ url });
+    }
+  }
   return shots;
 }
