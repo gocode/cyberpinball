@@ -8,7 +8,7 @@
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { isImageFile, readWorkKind, type WorkKind } from './creator-kinds';
+import { isImageFile, isTableKind, readWorkKind, type WorkKind } from './creator-kinds';
 import { readGallery, type WorkImage } from './creator-gallery';
 import { readWorkProps, type WorkProps } from './creator-props';
 import { isRomZip, romContent } from './romzip';
@@ -28,6 +28,18 @@ export const WORK_TABLES_MAX = 8;
 /** La fiche entière, en octets : le service n'en accepte pas de plus grosse. */
 export const WORK_JSON_MAX = 16_000;
 export const WORK_FILE_MAX = 20 * 1024 ** 3;
+
+/**
+ * Un pack réunit beaucoup de fichiers du même genre (300 roues, un fichier par table). Sa fiche ne garde qu'un résumé
+ * (WorkPack) ; le détail, un fichier par ligne, est gardé à part par le service (creator-pack.ts) et se charge à la demande.
+ * Mille fichiers au plus : au-delà, on publie plusieurs packs.
+ */
+export const PACK_FILES_MAX = 1000;
+/** Jeux de la base VPS nommés dans le résumé d'un pack (de quoi proposer le pack sans réseau). */
+export const PACK_GAMES_MAX = 1500;
+/** La fiche d'un pack : plus large que WORK_JSON_MAX, à cause de la liste de ses jeux. */
+export const PACK_SHEET_MAX = 26_000;
+export const PACK_BASE_MAX = 300;
 
 /** `telechargement` : le Catalogue peut le télécharger ; `reference` : le joueur passe par la page du créateur. */
 export type WorkPermission = 'telechargement' | 'reference';
@@ -55,6 +67,21 @@ export interface WorkTarget {
   version?: string;
 }
 
+/** Le résumé d'un pack dans la fiche : ce qu'il contient, d'où il se télécharge, et l'empreinte de son détail. */
+export interface WorkPack {
+  /** La catégorie de tous ses fichiers. */
+  sorte: WorkKind;
+  /** Nombre de fichiers, et leur taille totale en octets. */
+  nombre: number;
+  octets: number;
+  /** Adresse du dossier en ligne (https, finit par « / ») : le lien d'un fichier est cette adresse et son nom encodé. */
+  base?: string;
+  /** SHA-256 du texte du détail tel que le service le garde : la borne le vérifie avant de s'en servir. */
+  empreinte: string;
+  /** Les jeux de la base VPS qu'un fichier du pack complète (identifiants distincts). */
+  jeux: string[];
+}
+
 export interface WorkSheet {
   titre: string;
   texte: string;
@@ -67,10 +94,12 @@ export interface WorkSheet {
   liens?: string[];
   /** Les images de présentation hébergées par Cyber Pinball (la première est l'image principale). */
   galerie?: WorkImage[];
+  /** Un pack : beaucoup de fichiers du même genre ; `parties` peut alors être vide. */
+  pack?: WorkPack;
   parties: WorkPart[];
 }
 
-export type WorkProblem = 'titre' | 'texte' | 'version' | 'table' | 'parties' | 'fichier' | 'adresse' | 'apercu' | 'lien' | 'taille' | 'galerie';
+export type WorkProblem = 'titre' | 'texte' | 'version' | 'table' | 'parties' | 'fichier' | 'adresse' | 'apercu' | 'lien' | 'taille' | 'galerie' | 'pack';
 
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/;
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -131,6 +160,43 @@ function partOf(raw: unknown, lenient: boolean, gallery: boolean): { part: WorkP
   return { part: { sorte, nom, taille: p.taille!, sha256: p.sha256, url, permission: p.permission, apercus: apercus as string[] } };
 }
 
+/** Les catégories d'une création, celle de son pack comprise. */
+export function workKinds(sheet: { parties: readonly { sorte: WorkKind }[]; pack?: { sorte: WorkKind } }): WorkKind[] {
+  return [...new Set([...sheet.parties.map((p) => p.sorte), ...(sheet.pack ? [sheet.pack.sorte] : [])])];
+}
+
+/** Le nombre de fichiers d'une création : ses parties, et ceux de son pack. */
+export const workFileCount = (sheet: { parties: readonly unknown[]; pack?: { nombre: number } }): number => sheet.parties.length + (sheet.pack?.nombre ?? 0);
+
+/** Le résumé d'un pack, chaque champ vérifié ; undefined s'il ne convient pas. */
+export function readWorkPack(raw: unknown, lenient = false): WorkPack | undefined {
+  const p = raw as Partial<WorkPack> | null;
+  if (!p || typeof p !== 'object') return undefined;
+  const sorte = readWorkKind(p.sorte, lenient);
+  // Un pack de tables ne s'installe pas comme des compléments : une table se publie avec sa fiche.
+  if (!sorte || isTableKind(sorte)) return undefined;
+  if (!Number.isSafeInteger(p.nombre) || p.nombre! < 1 || p.nombre! > PACK_FILES_MAX) return undefined;
+  if (!Number.isSafeInteger(p.octets) || p.octets! < p.nombre! || p.octets! > p.nombre! * WORK_FILE_MAX) return undefined;
+  if (typeof p.empreinte !== 'string' || !HEX64.test(p.empreinte)) return undefined;
+  if (!Array.isArray(p.jeux) || p.jeux.length > PACK_GAMES_MAX || p.jeux.some((id) => typeof id !== 'string' || !VPS_ID.test(id))) return undefined;
+  let base: string | undefined;
+  if (p.base !== undefined) {
+    base = packBase(p.base);
+    if (!base) return undefined;
+  }
+  return { sorte, nombre: p.nombre!, octets: p.octets!, ...(base ? { base } : {}), empreinte: p.empreinte, jeux: [...new Set(p.jeux as string[])] };
+}
+
+/** L'adresse du dossier d'un pack : https, sans identifiant, sans requête ni ancre, rendue avec un « / » final ; undefined sinon. */
+export function packBase(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.length > PACK_BASE_MAX) return undefined;
+  const url = catalogUrl(value);
+  if (!url) return undefined;
+  const u = new URL(url);
+  if (u.search || u.hash) return undefined;
+  return `${u.origin}${u.pathname.endsWith('/') ? u.pathname : `${u.pathname}/`}`;
+}
+
 /**
  * La fiche d'une création, chaque champ vérifié et remis au net, ou le premier champ qui ne convient pas.
  * `lenient` (l'index reçu par une borne) : une catégorie qu'elle ne connaît pas est lue comme « Autre » au lieu
@@ -144,7 +210,9 @@ export function readWorkSheet(raw: unknown, lenient = false): { sheet: WorkSheet
   if (texte === undefined) return { problem: 'texte' };
   const version = line(d.version, WORK_VERSION_MAX);
   if (!version) return { problem: 'version' };
-  if (!Array.isArray(d.parties) || !d.parties.length || d.parties.length > WORK_PARTS_MAX) return { problem: 'parties' };
+  const pack = d.pack === undefined ? undefined : readWorkPack(d.pack, lenient);
+  if (d.pack !== undefined && !pack) return { problem: 'pack' };
+  if (!Array.isArray(d.parties) || (!d.parties.length && !pack) || d.parties.length > WORK_PARTS_MAX) return { problem: 'parties' };
   const parties: WorkPart[] = [];
   // La galerie se lit d'abord : une création qui en a une n'exige pas d'aperçu à chaque fichier (son refus ne passe qu'après les fichiers).
   const galerie = readGallery(d.galerie, lenient);
@@ -158,7 +226,8 @@ export function readWorkSheet(raw: unknown, lenient = false): { sheet: WorkSheet
   const sheet: WorkSheet = { titre, texte, version, parties };
   const hasTable = parties.some((p) => p.sorte === 'table-vpx' || p.sorte === 'table-fpt');
   const targets = Array.isArray(d.tables) ? d.tables : [];
-  if ((!hasTable && !targets.length) || targets.length > WORK_TABLES_MAX) return { problem: 'table' };
+  // Un pack nomme ses jeux (WorkPack.jeux) : il n'a pas besoin de tables compatibles.
+  if ((!hasTable && !targets.length && !pack) || targets.length > WORK_TABLES_MAX) return { problem: 'table' };
   if (targets.length) {
     sheet.tables = [];
     for (const target of targets) {
@@ -181,7 +250,8 @@ export function readWorkSheet(raw: unknown, lenient = false): { sheet: WorkSheet
   }
   if (galerie === null) return { problem: 'galerie' };
   if (galerie) sheet.galerie = galerie;
-  return Buffer.byteLength(JSON.stringify(sheet), 'utf8') > WORK_JSON_MAX ? { problem: 'taille' } : { sheet };
+  if (pack) sheet.pack = pack;
+  return Buffer.byteLength(JSON.stringify(sheet), 'utf8') > (pack ? PACK_SHEET_MAX : WORK_JSON_MAX) ? { problem: 'taille' } : { sheet };
 }
 
 // ---------- Les fichiers ----------

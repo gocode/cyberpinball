@@ -57,6 +57,8 @@ import {
 import { buildKindGroups, buildProps, propLabels } from './creator-work-props-menu';
 import { createCreatorTargets, fitLabel, fitSubjectOf, otherGameWarning, type InstalledTable } from './creator-work-targets';
 import type { CreatorReviews } from './creator-reviews-menu';
+import type { CreatorPackMenu } from './creator-pack-menu';
+import type { CreatorPackInstall } from './creator-pack-install';
 import type { CatalogRefusal, CreatorCatalog } from './creator-catalog';
 import type { CreatorInstall, PartResult } from './creator-install';
 import type { CreatorRecognition, DownloadsAwaiter, Found } from './creator-recognition';
@@ -83,6 +85,10 @@ export interface CreatorWorkMenuHost {
   prepareImage?: (file: string) => GalleryPrepared;
   /** Votes et commentaires (creator-reviews-menu.ts). */
   reviews?: CreatorReviews;
+  /** Publier un pack : beaucoup de fichiers du même genre (creator-pack-menu.ts) ; sans lui, pas d'entrée « Publier un pack… ». */
+  packs?: Pick<CreatorPackMenu, 'publish'>;
+  /** Installer un pack : seuls les fichiers qui vont avec les tables de ce PC sont téléchargés (creator-pack-install.ts). */
+  packInstall?: Pick<CreatorPackInstall, 'openPack'>;
   installer: CreatorInstall;
   /** Reconnaissance des fichiers par leur empreinte : déjà installés, reçus dans Téléchargements (creator-recognition.ts). */
   recognition?: CreatorRecognition;
@@ -143,6 +149,7 @@ const PROBLEM: Record<WorkProblem, () => string> = {
   table: () => t('Il manque la table à laquelle va ta création : appuie sur « Tables compatibles… »'),
   lien: () => t('Un lien de page ne convient pas : il doit commencer par https://. Retire-le, puis donne-le de nouveau avec « Lien de la page de présentation… »'),
   parties: () => t('Il manque un fichier : appuie sur « Ajouter un fichier… »'),
+  pack: () => t('Le pack ne convient pas : refais-le avec « Publier un pack… »'),
   fichier: () => t('Deux fichiers portent le même nom, ou un nom ne convient pas : ouvre le fichier en cause et appuie sur « Retirer ce fichier »'),
   adresse: () => t('Chaque fichier a besoin de son lien de téléchargement direct, en https : appuie sur « Lien de téléchargement direct de… »'),
   apercu: () => t('Chaque fichier qui se voit a besoin d’une image d’aperçu : appuie sur « Lien d’une image d’aperçu de… »'),
@@ -170,6 +177,7 @@ function refusedService(why: CatalogRefusal): string {
   if (why === 'revoked') return t('Cette clé a été retirée : écris à l’équipe pour en recevoir une autre');
   if (why === 'image') return t('Image refusée ou disparue du service : ouvre-la dans la galerie et appuie sur « Retirer cette image », puis ajoute-la de nouveau avec « Ajouter des images… » (JPEG ou PNG)');
   if (why === 'quota') return t('Tu as atteint le nombre d’images que ton compte peut garder : ouvre une image et appuie sur « Retirer cette image » pour en libérer');
+  if (why === 'pack') return t('Le service a refusé la liste des fichiers du pack, ou ton compte a atteint le nombre de packs qu’il peut garder : refais le pack, ou retire un pack déposé');
   return t('Demande refusée par le service : recommence dans un moment');
 }
 
@@ -716,6 +724,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
   /** `opts.table` : la table à laquelle la création est destinée, choisie avant (fiche d'une table : « Va avec »). */
   function openWork(work: CatalogWork, creator: string, exit: () => void, opts: { table?: InstalledTable } = {}): void {
     flash = undefined;
+    if (work.fiche?.pack && host.packInstall) return host.packInstall.openPack(work, creator, exit, { ...(opts.table ? { table: opts.table } : {}), refused: refusedService });
     let forced = opts.table;
     const sheet = work.fiche;
     const ready = new Map<number, string>();
@@ -1005,6 +1014,9 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     };
     return [
       { label: t('Publier une création…'), detail: draft.parties.length || draft.titre ? t('Ton brouillon t’attend') : t('Tes fichiers restent chez toi'), icon: 'upload', tone: 'ok', sends: true, run: enter(() => showDraft()) },
+      ...(host.packs
+        ? [{ label: t('Publier un pack…'), detail: t('Beaucoup de fichiers du même genre : un fichier par table'), icon: 'layers' as const, tone: 'ok' as const, sends: true as const, run: enter(() => host.packs!.publish({ back: () => home(), sent: (works) => { say(t('Envoyé : l’équipe le contrôle avant de le publier'), 'ok'); showMine(works); }, refused: refusedService })) }]
+        : []),
       { label: t('Mes créations'), detail: t('À contrôler, publiées, refusées'), icon: 'star', run: enter(openMine) },
     ];
   }

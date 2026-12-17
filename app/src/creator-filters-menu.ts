@@ -23,6 +23,7 @@ import {
   type CatalogWork,
   type WorkFilter,
   type WorkGroup,
+  workKinds,
   type WorkKind,
 } from '@cyberpinball/core';
 import { nextOf, PROP_LABEL } from './creator-work-props-menu';
@@ -50,7 +51,7 @@ export function createCreatorFilters(host: CreatorFiltersHost) {
 
   function build(works: CatalogWork[], back: () => void): Built {
     const games = vpsGamesOf(works);
-    const kindsHere = (filter.groupe ? kindsOfGroup(filter.groupe) : (works.flatMap((w) => w.fiche?.parties.map((p) => p.sorte) ?? []) as WorkKind[])).filter((k, i, all) => all.indexOf(k) === i);
+    const kindsHere = (filter.groupe ? kindsOfGroup(filter.groupe) : (works.flatMap((w) => (w.fiche ? workKinds(w.fiche) : [])) as WorkKind[])).filter((k, i, all) => all.indexOf(k) === i);
     const lines: { label: string; value: string | undefined; next: () => void }[] = [];
     const add = (name: string, value: string | undefined, next: () => void) => lines.push({ label: name, value, next });
     const set = (change: (f: WorkFilter) => void) => () => {
@@ -121,7 +122,7 @@ export function createCreatorFilters(host: CreatorFiltersHost) {
     delete others.categorie;
     return filterActive(others) ? works.filter((w) => w.fiche && workMatches(w.fiche, others)) : works;
   };
-  const countOf = (works: CatalogWork[], has: (kind: WorkKind) => boolean): number => apart(works).filter((w) => w.fiche?.parties.some((p) => has(p.sorte))).length;
+  const countOf = (works: CatalogWork[], has: (kind: WorkKind) => boolean): number => apart(works).filter((w) => w.fiche && workKinds(w.fiche).some((k) => has(k))).length;
   const howMany = (n: number): string => (n ? tn(n, '{n} création', '{n} créations') : t('Aucune pour l’instant'));
 
   /** Retient une catégorie, un groupe entier, ou rien. */

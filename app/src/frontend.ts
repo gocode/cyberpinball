@@ -677,6 +677,8 @@ import { createCreatorPreviews } from './creator-previews';
 import { createCreatorGalleryImages } from './creator-gallery-images';
 import { createCreatorFit } from './creator-fit-menu';
 import { createCreatorWorkMenu } from './creator-work-menu';
+import { createCreatorPackMenu } from './creator-pack-menu';
+import { createCreatorPackInstall } from './creator-pack-install';
 import { createCreatorReviews } from './creator-reviews-menu';
 import { createPasskey } from './creator-passkey';
 import { createSystemSearch } from './system-search-menu';
@@ -4423,9 +4425,18 @@ const creatorCatalog = player.service('creator-catalog', () => createCreatorCata
   ...(safeStorage.isEncryptionAvailable() ? { seal: { hide: (text: string) => safeStorage.encryptString(text).toString('base64'), show: (sealed: string) => safeStorage.decryptString(Buffer.from(sealed, 'base64')) } } : {}),
   log: (line) => console.log(line),
 }));
+const creatorInstaller = player.service('creator-install', () => createCreatorInstall({
+  dataDir: player.dir(),
+  unpack: unpackArchive,
+  downloads: () => library.downloads.manager,
+  // Essai hors écran : les adresses inventées des fiches mènent au serveur de l'essai.
+  ...(catalogTrial?.sources ? { address: (url: string) => catalogTrial.sources + new URL(url).pathname } : {}),
+  log: (line) => console.log(line),
+}));
 const creatorWorkMenu = player.service('creator-work-menu', () => createCreatorWorkMenu({
   library,
   reviews: createCreatorReviews({ library, catalog: creatorCatalog, redraw: () => broadcast() }),
+  packs: createCreatorPackMenu({ library, catalog: creatorCatalog, vpsGames: () => library.vpsGames(), unpack: unpackArchive, dataDir: player.dir(), redraw: () => broadcast() }),
   previews: createCreatorPreviews({
     dataDir: player.dir(),
     ...(catalogTrial?.sources ? { address: (url: string) => catalogTrial.sources + new URL(url).pathname } : {}),
@@ -4436,13 +4447,15 @@ const creatorWorkMenu = player.service('creator-work-menu', () => createCreatorW
   }),
   gallery: createCreatorGalleryImages({ dataDir: player.dir(), read: (id, view) => creatorCatalog.readImage(id, view), allow: allowPreview, url: mediaUrl, redraw: () => broadcast(), log: (line) => console.log(line) }),
   catalog: creatorCatalog,
-  installer: createCreatorInstall({
+  installer: creatorInstaller,
+  packInstall: createCreatorPackInstall({
+    library,
+    catalog: creatorCatalog,
+    installer: creatorInstaller,
+    tables: () => tables.map((table) => ({ file: table.file, title: table.title, ...fitIdentityOf(table.info) })),
+    install: (files, table, back) => library.installFiles(files, table, back),
     dataDir: player.dir(),
-    unpack: unpackArchive,
-    downloads: () => library.downloads.manager,
-    // Essai hors écran : les adresses inventées des fiches mènent au serveur de l'essai.
-    ...(catalogTrial?.sources ? { address: (url: string) => catalogTrial.sources + new URL(url).pathname } : {}),
-    log: (line) => console.log(line),
+    redraw: () => broadcast(),
   }),
   recognition: createCreatorRecognition({ dataDir: player.dir(), downloadsDir: () => app.getPath('downloads'), canWatch: () => state.phase !== 'loading' && state.phase !== 'playing' }),
   tables: () => tables.map((table) => ({ file: table.file, title: table.title, ...fitIdentityOf(table.info) })),

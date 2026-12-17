@@ -15,6 +15,13 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.144 · 2026-12-17
+
+- Catalogue des créateurs (avant-première, PC invités) : un créateur peut maintenant publier un pack, une seule création qui réunit beaucoup de fichiers du même genre (300 roues, un fichier par table, par exemple). "Publier un pack…" lit le dossier ou l'archive sur ton PC (nom, taille, empreinte, sans rien envoyer) et trouve seule, d'après le nom de chaque fichier, les tables qui lui vont ; un fichier peut aller avec plusieurs tables. Les correspondances sûres passent sans geste ; tu ne regardes que les cas douteux ou sans table, pour choisir leurs tables ou les écarter. Jusqu'à 1000 fichiers par pack.
+- Un seul lien pour tout le pack : tu donnes l'adresse en ligne de ton dossier, le lien de chaque fichier en est déduit (espaces, accents et parenthèses compris), et la borne en contrôle quelques-uns (présence et taille) avant d'envoyer au contrôle. Si les liens ne se déduisent pas (Google Drive…), importe une liste "nom ; lien" en CSV ou en texte. Seuls le résumé du pack et les jeux qu'il couvre sont dans la fiche signée ; la liste des fichiers est lue à la demande et vérifiée contre la fiche.
+- Installer un pack ne télécharge que les fichiers des tables que tu as : chaque fichier est vérifié (taille, empreinte) puis rangé pour chaque table qui va avec, sous le nom qu'elle attend. Quand tu ajoutes une table plus tard, "Va avec cette table" et le plan d'ajout te proposent le pack s'il a un fichier pour elle.
+- Recherche dans le Catalogue : "Rechercher…" cherche dans les titres, les descriptions, les créateurs, les tables et les noms de fichiers des créations, et dans les noms de fichiers de tous les packs. Chercher "Medieval Madness" trouve le pack qui contient "Medieval Madness (Williams 1997).png", avec les fichiers trouvés. Hors ligne, la recherche locale répond seule.
+
 ### 0.2.7-essai.143 · 2026-12-17
 
 - Publier une création : dès qu'une image est dans la galerie, tes fichiers ne demandent plus leur propre aperçu (ni sur leur ligne, ni dans les actions, ni à l'envoi) ; la fiche est lue sans aperçu par fichier. Le service n'est pas touché : il ne lisait que la forme de la fiche
