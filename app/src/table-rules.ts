@@ -403,10 +403,17 @@ export function createTableRules(ctx: TableRulesContext) {
     return asked && !ctx.requests?.requested(asked.vps) ? asked : undefined;
   }
 
+  /** La fiche publiée de cette table que le joueur peut signaler ou compléter : jeu, langue et révision lues. */
+  function remarkTarget(table: TableEntry): { vps: string; lang: Language; rev: number } | undefined {
+    const fiche = stateOf(table)?.fiche;
+    const vps = fiche?.status === 'found' ? fiche.guide?.vps?.[0] ?? fiche.placed?.guide.vps?.[0] : undefined;
+    return vps && fiche?.lang && fiche.rev ? { vps, lang: fiche.lang, rev: fiche.rev } : undefined;
+  }
+
   /** La recherche lancée par `ensure` court encore. */
   const searching = (table: TableEntry) => stateOf(table)?.running ?? false;
 
-  return { ensure, pages, searching, summary, sourceLines, credits, request };
+  return { ensure, pages, searching, summary, sourceLines, credits, request, remarkTarget };
 }
 
 export type TableRules = ReturnType<typeof createTableRules>;

@@ -163,7 +163,7 @@ const TOTAL_TIMEOUT_ALLOWED: Record<string, { count: number; how: string }> = {
   'app/src/applications-icons.ts': { count: 1, how: 'page d’accueil et icône d’un site ajouté aux Applications : quelques Ko, abandonnés sans dommage (initiales à la place)' },
   'packages/core/src/ligue.ts': { count: 2, how: 'état et envoi de scores à la ligue : réponses de quelques Ko, relancés à la prochaine synchronisation' },
   'app/src/creator-pack-menu.ts': { count: 2, how: 'contrôle d’un lien du pack (HEAD, puis un octet en repli) : aucun corps lu, abandonné sans dommage et signalé au créateur' },
-  'app/src/rules-sheets.ts': { count: 1, how: 'envoi d’une demande de fiche : la réponse ne porte qu’un motif de refus' },
+  'app/src/rules-sheets.ts': { count: 2, how: 'envoi d’une demande ou d’une remarque sur une fiche : la réponse ne porte qu’un motif de refus' },
 };
 
 test('aucun texte lu sous un délai total : chaque AbortSignal.timeout restant a sa raison', () => {

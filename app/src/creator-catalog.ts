@@ -37,6 +37,7 @@ import {
   type PasskeyRegistration,
   type PlayerKey,
   type SignedBody,
+  type WorkState,
 } from '@cyberpinball/core';
 
 export const CREATOR_CATALOG_FILE = 'catalogue-avant-premiere.json';
@@ -443,6 +444,14 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
   /** Envoie la fiche à contrôler. Renvoyée telle quelle après une réponse perdue : la même création. */
   const deposit = (fiche: WorkSheet) => works('compte/creations/deposer', { op: 'cat-depot', fiche });
   const withdraw = (id: string) => works('compte/creations/retirer', { op: 'cat-retirer', id });
+  /** La fiche en cours d'une de ses créations (la modification en attente si elle existe), pour la reprendre. */
+  async function readWork(id: string): Promise<CatalogResult<{ etat: WorkState; fiche: WorkSheet; modification: boolean }>> {
+    const r = await call('compte/creations/lire', { op: 'cat-creation', id });
+    if (r?.status !== 200 || !r.json.fiche || typeof r.json.etat !== 'string') return refusal(r);
+    return { ok: true, etat: r.json.etat as WorkState, fiche: r.json.fiche as WorkSheet, modification: r.json.modification === true };
+  }
+  /** Remplace la fiche d'une de ses créations, à n'importe quel état sauf retirée : en contrôle sur place, publiée en attente du contrôle. */
+  const modify = (id: string, fiche: WorkSheet) => works('compte/creations/modifier', { op: 'cat-modifier', id, fiche });
 
   // ---------- La galerie ----------
 
@@ -580,7 +589,7 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
     return compte ? { id: compte.id, nom: compte.nom, here: Boolean(saved?.where) } : undefined;
   }
 
-  return { ownAccount, access, index, open, checkOpening, setSupport, mySupport, activate, refresh, createAccount, resumeAccount, pending, pendingCodes, codesKept, recover, recoverAccount, recoverPhone, recovering, phoneStart, phoneState, phoneConfirm, phoneCancel, keyPlace, myWorks, deposit, withdraw, sendImage, removeImage, readImage, sendPack, readPack, searchPacks, reviews, react, comment, hideComment, reportComment };
+  return { ownAccount, access, index, open, checkOpening, setSupport, mySupport, activate, refresh, createAccount, resumeAccount, pending, pendingCodes, codesKept, recover, recoverAccount, recoverPhone, recovering, phoneStart, phoneState, phoneConfirm, phoneCancel, keyPlace, myWorks, deposit, withdraw, readWork, modify, sendImage, removeImage, readImage, sendPack, readPack, searchPacks, reviews, react, comment, hideComment, reportComment };
 }
 
 export type CreatorCatalog = ReturnType<typeof createCreatorCatalog>;

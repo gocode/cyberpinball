@@ -4,7 +4,7 @@
 
 import type { PlayerServices } from './profiles';
 import type { CodeEditor } from './code-editor';
-import type { SheetRequests } from './rules-sheets';
+import type { SheetRemarks, SheetRequests } from './rules-sheets';
 import type { PhoneRemote, RemoteBar } from './phone-remote';
 import type { ManagedVpxPort } from './vpx-gere';
 import { type RemoteBlock, type RemoteWording } from './phone-remote-menu';
@@ -115,6 +115,8 @@ export interface LibraryHost {
   feedbackService?: FeedbackService;
   /** Demandes de fiches de règles (rules-sheets.ts). */
   sheetRequests?: SheetRequests;
+  /** Remarques sur les fiches publiées (rules-sheets.ts) : signaler une erreur, compléter. */
+  sheetRemarks?: SheetRemarks;
   /** Relevé automatique des tables (rules-releve.ts) : vrai quand la borne est au repos ; faux : aucun envoi. */
   surveyIdle?(): boolean;
   /** Faux dans les essais : pas de minuterie du relevé. */

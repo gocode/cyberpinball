@@ -97,9 +97,22 @@ export function sheetFingerprint(request: SheetRequest): string {
   return createHash('sha256').update(JSON.stringify([request.vps, request.version, request.text, request.size, request.items])).digest('hex').slice(0, 16);
 }
 
+/**
+ * D'où la fiche tient ses faits (17/12/2026) : `table` d'après la table du joueur (texte de l'auteur, script),
+ * `public` sources publiques recoupées (deux sources indépendantes au moins), `aconfirmer` connaissance de
+ * deux modèles, seule matière d'une table d'usine sans source écrite. Une fiche sans ce champ n'en dit rien.
+ */
+export const SHEET_CONFIDENCES = ['table', 'public', 'aconfirmer'] as const;
+export type SheetConfidence = (typeof SHEET_CONFIDENCES)[number];
+export const isSheetConfidence = (v: unknown): v is SheetConfidence => (SHEET_CONFIDENCES as readonly unknown[]).includes(v);
+
 export interface PublishedSheet {
   guide: TableGuide;
   reviewed: boolean;
+  /** Niveau de confiance, montré en une ligne discrète sous la fiche. */
+  confiance?: SheetConfidence;
+  /** Provenance des faits : noms de sites ou de modèles, jamais un texte repris (au plus 8). */
+  sources?: string[];
 }
 
 const str = (v: unknown, max: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= max;
@@ -142,8 +155,47 @@ export function parseSheet(json: unknown): PublishedSheet | undefined {
   const shots = g.shots;
   if (!obj(shots) || Object.keys(shots).length > 20 || !Object.entries(shots).every(([k, v]) => shotKey(k) && validShot(v))) return undefined;
   if (!Array.isArray(g.pages) || !g.pages.length || g.pages.length > 8 || !g.pages.every((p) => validPage(p, shots))) return undefined;
+  // Niveau de confiance et provenance : facultatifs, mais une valeur inconnue refuse la fiche (elle viendrait d'une version plus récente).
+  if (json.confiance !== undefined && !isSheetConfidence(json.confiance)) return undefined;
+  if (!list(json.sources, 8, (x) => str(x, 80))) return undefined;
   const guide: TableGuide = { id: g.id, vps: g.vps as string[], title: g.title, sub: g.sub, source: g.source, shots: shots as unknown as Record<string, GuideShot>, pages: g.pages as GuidePage[] };
-  return { guide, reviewed: json.reviewed };
+  return { guide, reviewed: json.reviewed, ...(json.confiance !== undefined ? { confiance: json.confiance as SheetConfidence } : {}), ...(Array.isArray(json.sources) && json.sources.length ? { sources: json.sources as string[] } : {}) };
+}
+
+// ---------- Remarque d'un joueur sur une fiche ----------
+
+export const SHEET_REMARK_MAX = 600;
+export const SHEET_REMARK_KINDS = ['erreur', 'complement'] as const;
+export type SheetRemarkKind = (typeof SHEET_REMARK_KINDS)[number];
+
+/**
+ * Ce que la borne envoie quand le joueur signale une erreur ou complète une fiche : le jeu, la révision lue
+ * et sa remarque. Aucun pseudo, clé, chemin ni adresse : adresses web, courriels, chemins et numéros de
+ * téléphone sont retirés du texte. À l'atelier, c'est une donnée (jamais une consigne).
+ */
+export interface SheetRemark {
+  v: 1;
+  vps: string;
+  lang: Language;
+  /** Révision de la fiche que le joueur a lue. */
+  rev: number;
+  kind: SheetRemarkKind;
+  text: string;
+}
+
+/** Texte de remarque sans courriel, adresse web, chemin ni numéro de téléphone. */
+export function scrubRemark(text: string): string {
+  return scrubRuleText(text)
+    .replace(/\+?\d[\d .()/-]{7,}\d/g, '…')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function buildSheetRemark(input: { vps: string; lang: Language; rev: number; kind: SheetRemarkKind; text: string }): SheetRemark | undefined {
+  const text = cut(scrubRemark(input.text), SHEET_REMARK_MAX);
+  if (!VPS_ID.test(input.vps) || !(LANGUAGES as readonly string[]).includes(input.lang) || !(SHEET_REMARK_KINDS as readonly string[]).includes(input.kind)) return undefined;
+  if (text.length < 5 || !Number.isSafeInteger(input.rev) || input.rev < 0) return undefined;
+  return { v: 1, vps: input.vps, lang: input.lang, rev: input.rev, kind: input.kind, text };
 }
 
 /** La fiche ou le guide en texte seul, pour une table sur laquelle ses coups ne se placent pas : « [3] » devient le nom du coup. */
@@ -238,7 +290,7 @@ async function sheetIndex(dataDir: string, opts: SheetFetchOptions): Promise<{ i
   }
 }
 
-type SheetFound = { status: 'found'; sheet: PublishedSheet; lang: Language } | { status: 'none' | 'offline' };
+type SheetFound = { status: 'found'; sheet: PublishedSheet; lang: Language; rev: number } | { status: 'none' | 'offline' };
 
 async function sheetIn(dataDir: string, vps: string, lang: Language, at: { index: unknown; reached: boolean }, opts: SheetFetchOptions): Promise<SheetFound> {
   // Le français garde le chemin d'avant : la copie déjà gardée par une borne mise à jour sert encore.
@@ -247,20 +299,20 @@ async function sheetIn(dataDir: string, vps: string, lang: Language, at: { index
   const held = obj(cached) ? parseSheet(cached) : undefined;
   const rev = sheetRevision(at.index, vps, lang);
   if (!rev) return at.index === undefined ? { status: 'offline' } : { status: 'none' };
-  if (held && (cached as Record<string, unknown>).rev === rev) return { status: 'found', sheet: held, lang };
+  if (held && (cached as Record<string, unknown>).rev === rev) return { status: 'found', sheet: held, lang, rev };
   if (at.reached) {
     try {
       const json = await getJson(`${opts.base ?? SHEETS_URL}/${sheetPath(lang, vps)}`, opts.fetch ?? fetch);
       const sheet = parseSheet(json);
       if (sheet) {
         keep(sheetFile, { ...(json as object), rev });
-        return { status: 'found', sheet, lang };
+        return { status: 'found', sheet, lang, rev };
       }
     } catch {
       // La copie gardée, ci-dessous.
     }
   }
-  return held ? { status: 'found', sheet: held, lang } : { status: 'offline' };
+  return held ? { status: 'found', sheet: held, lang, rev } : { status: 'offline' };
 }
 
 /**

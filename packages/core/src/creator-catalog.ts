@@ -300,6 +300,9 @@ export type CatalogOp =
   | { op: 'cat-depot'; fiche: WorkSheet }
   | { op: 'cat-creations' }
   | { op: 'cat-retirer'; id: string }
+  /** Modifier une création déjà déposée (catalogue-modifs.mjs) : lire sa fiche en cours, la remplacer. */
+  | { op: 'cat-creation'; id: string }
+  | { op: 'cat-modifier'; id: string; fiche: WorkSheet }
   /** Un pack (catalogue-packs.mjs) : déposer son détail (l'empreinte est signée, le texte suit), le relire, chercher dans les noms de ses fichiers. */
   | { op: 'cat-pack-depot'; empreinte: string; nombre: number }
   | { op: 'cat-pack'; id: string }
@@ -363,6 +366,12 @@ export interface OwnWork {
   etat: WorkState;
   motif?: string;
   depose: number;
+  /** Une modification de ce créateur attend le contrôle ; la version publiée reste en ligne en attendant. */
+  modification?: boolean;
+  /** Motif donné par l'équipe quand elle a refusé la dernière modification (la version publiée reste en ligne). */
+  motifModification?: string;
+  /** L'équipe a modifié cette création (date) : rien de public, le créateur le sait seulement ici. */
+  equipe?: number;
 }
 
 /** Une création telle que la console de l'équipe la reçoit. */
@@ -377,6 +386,15 @@ export interface SubmittedWork {
   motif?: string;
   depose: number;
   fiche: WorkSheet;
+  /** Modification d'une création publiée, en attente de contrôle : la fiche en ligne reste `fiche`. */
+  revision?: WorkSheet;
+  revisionDepose?: number;
+  /** La fiche que la console a relue en dernier, et quand : la différence avec la fiche en cours dit ce qui a changé. */
+  vue?: WorkSheet;
+  vueLe?: number;
+  /** Dernière modification du créateur, et de l'équipe. */
+  modifie?: number;
+  equipe?: number;
 }
 
 /** Corps signé d'une requête de la borne (POST /api/catalogue/…), comme signFeedback. */

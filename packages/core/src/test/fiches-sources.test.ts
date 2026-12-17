@@ -178,32 +178,28 @@ test('fiches, cartes : VPUniverse seulement par le navigateur, images en cache',
   }
 });
 
-test('fiches, manuels : le manuel d’utilisation d’IPDB, jamais les schémas', { skip }, async () => {
+test('fiches, manuels : seulement les PDF déposés, aucune requête vers IPDB', { skip }, async () => {
   const m = await load('manuels');
   const w = atelier();
   try {
-    const html = ['<a href="/files/42/Sample_Schematics.pdf">', '<a href="/files/42/Sample_Operations_Manual.pdf">', '<a href="/files/42/Sample_Game_Rules.pdf">', '<a href="/files/42/Sample_Flyer.pdf">'].join('');
-    assert.deepEqual(m.manualLinksOfPage(html), ['https://www.ipdb.org/files/42/Sample_Game_Rules.pdf', 'https://www.ipdb.org/files/42/Sample_Operations_Manual.pdf']);
-
     const noIpdb = await m.find({ id: 'orig0001', name: 'Original', ipdbUrl: '' }, { dir: w.dir, offline: true });
     contract(noIpdb);
     assert.match(noIpdb.manque[0], /sans fiche IPDB/);
 
     const game = { id: 'manual01', name: 'Sample', ipdbUrl: 'https://www.ipdb.org/machine.cgi?id=42' };
-    const sans = await m.find(game, { dir: w.dir, gapMs: 0 });
+    const net = fakeFetch({});
+    const sans = await m.find(game, { dir: w.dir, fetch: net.fn, gapMs: 0 });
     contract(sans);
-    assert.match(sans.manque[0], /IPDB n° 42 joignable seulement par un navigateur ; le PDF déposé dans manuels\/manual01/);
-    assert.equal(sans.navigateur, true);
+    assert.match(sans.manque[0], /IPDB n'est pas interrogé/);
+    assert.equal(sans.navigateur, undefined, 'plus d’attente d’un navigateur : IPDB a refusé l’accès');
+    assert.equal(net.calls.length, 0, 'aucune requête vers IPDB');
 
-    const nav = fakePage({
-      'https://www.ipdb.org/machine.cgi?id=42': html,
-      'https://www.ipdb.org/files/42/Sample_Game_Rules.pdf': Buffer.from('%PDF-1.4 rules'),
-      'https://www.ipdb.org/files/42/Sample_Operations_Manual.pdf': Buffer.from('<html>not a pdf'),
-    });
-    const r = await m.find(game, { dir: w.dir, fetchPage: nav.fn, gapMs: 0, litFichiers: true });
+    fs.mkdirSync(path.join(w.dir, 'manuels', 'manual01'), { recursive: true });
+    fs.writeFileSync(path.join(w.dir, 'manuels', 'manual01', 'rules.pdf'), '%PDF-1.4 rules');
+    const r = await m.find(game, { dir: w.dir, offline: true, litFichiers: true });
     contract(r);
-    assert.equal(r.pdfs.length, 1, 'ce qui n’est pas un PDF est écarté');
-    assert.match(r.origine[0], /fiche n° 42/);
+    assert.equal(r.pdfs.length, 1);
+    assert.match(r.origine[0], /copie de l'atelier/);
 
     const unread = await m.find(game, { atelier: w.dir, offline: true });
     contract(unread);

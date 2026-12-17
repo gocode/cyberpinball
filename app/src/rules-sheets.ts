@@ -13,6 +13,8 @@ import {
   t,
   writeFileAtomic,
   type Language,
+  type SheetConfidence,
+  type SheetRemark,
   type PlacedGuide,
   type SheetRequest,
   type TableGuide,
@@ -26,6 +28,8 @@ export interface PublishedRuleSheet {
   reviewed?: boolean;
   /** Langue de la fiche trouvée : celle de l'interface, sinon une autre. */
   lang?: Language;
+  /** Révision lue : ce que le joueur signale en cas d'erreur. */
+  rev?: number;
   /** Placée sur le plateau : le guide numéroté. */
   placed?: PlacedGuide;
   /** Sinon, en texte seul. */
@@ -34,6 +38,20 @@ export interface PublishedRuleSheet {
 
 /** Le nom d'une langue, dit dans la langue de l'interface ; une langue ajoutée à core/i18n.ts l'exige ici. */
 const LANGUAGE_LABELS: Record<Language, () => string> = { fr: () => t('en français'), en: () => t('en anglais') };
+/** Une ligne discrète sous la fiche : d'où elle tient ses faits ; rien pour une fiche qui ne le dit pas. */
+export function confidenceLabel(confiance: SheetConfidence | undefined): string | undefined {
+  switch (confiance) {
+    case 'table':
+      return t('Faits tirés de la table.');
+    case 'public':
+      return t('Faits recoupés entre sources publiques.');
+    case 'aconfirmer':
+      return t('À confirmer : d’après la connaissance du jeu, sans source écrite.');
+    default:
+      return undefined;
+  }
+}
+
 export function languageLabel(lang: Language): string {
   return LANGUAGE_LABELS[lang]();
 }
@@ -47,7 +65,8 @@ export async function publishedSheet(dataDir: string, vps: string, wanted: Langu
   if (found.status !== 'found') return { status: found.status };
   const { reviewed } = found.sheet;
   const marks = [...(found.lang === wanted ? [] : [languageLabel(found.lang)]), ...(reviewed ? [] : [t('pas relue')])];
-  const guide = marks.length ? { ...found.sheet.guide, sub: [found.sheet.guide.sub, ...marks].join(' · ') } : found.sheet.guide;
+  const line = confidenceLabel(found.sheet.confiance);
+  const guide = marks.length || line ? { ...found.sheet.guide, ...(marks.length ? { sub: [found.sheet.guide.sub, ...marks].join(' · ') } : {}), ...(line ? { source: `${found.sheet.guide.source} ${line}` } : {}) } : found.sheet.guide;
   let placed: PlacedGuide | undefined;
   if (Object.keys(guide.shots).length) {
     try {
@@ -57,7 +76,7 @@ export async function publishedSheet(dataDir: string, vps: string, wanted: Langu
       placed = undefined;
     }
   }
-  return { status: 'found', reviewed, lang: found.lang, ...(placed ? { placed } : { guide }) };
+  return { status: 'found', reviewed, lang: found.lang, rev: found.rev, ...(placed ? { placed } : { guide }) };
 }
 
 /**
@@ -139,6 +158,53 @@ export function createSheetRequests(opts: SheetRequestsOptions) {
 }
 
 export type SheetRequests = ReturnType<typeof createSheetRequests>;
+
+/**
+ * Les remarques des joueurs sur une fiche publiée (erreur, oubli) : envoyées au service des fiches, d'où
+ * l'atelier les relit pour réécrire la fiche. Une par fiche et par révision : la révision suivante en
+ * accepte une nouvelle. Le texte ne porte aucune donnée personnelle (buildSheetRemark).
+ */
+export function createSheetRemarks(opts: SheetRequestsOptions) {
+  const file = path.join(opts.dataDir, 'fiches-remarques.json');
+  const key = (r: Pick<SheetRemark, 'vps' | 'lang' | 'rev'>) => `${r.vps}:${r.lang}:${r.rev}`;
+  function memory(): Record<string, number> {
+    try {
+      const json: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
+      return json && typeof json === 'object' && !Array.isArray(json) ? (json as Record<string, number>) : {};
+    } catch {
+      return {};
+    }
+  }
+  return {
+    sent: (r: Pick<SheetRemark, 'vps' | 'lang' | 'rev'>): boolean => Object.hasOwn(memory(), key(r)),
+    async send(remark: SheetRemark): Promise<SheetSendResult> {
+      if (!opts.simulated) {
+        let response: Response;
+        try {
+          response = await (opts.fetch ?? fetch)(`${opts.origin ?? RELAY_ORIGIN}/api/fiches/remarque`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(remark),
+            signal: AbortSignal.timeout(20_000),
+          });
+        } catch {
+          return 'offline';
+        }
+        if (response.status === 429) return 'busy';
+        if (!response.ok) return response.status >= 500 ? 'offline' : 'refused';
+      }
+      try {
+        fs.mkdirSync(opts.dataDir, { recursive: true });
+        writeFileAtomic(file, JSON.stringify({ ...memory(), [key(remark)]: Date.now() }));
+      } catch (err) {
+        opts.log?.(`fiches : remarque non retenue (${(err as Error).message})`); // i18n-ignore : journal
+      }
+      return 'sent';
+    },
+  };
+}
+
+export type SheetRemarks = ReturnType<typeof createSheetRemarks>;
 
 /** Ce que le joueur lit quand sa demande n'est pas partie. */
 export function sheetSendProblem(result: Exclude<SheetSendResult, 'sent'>): string {

@@ -31,6 +31,7 @@ import {
   readWorkKind,
   readWorkProps,
   readWorkSheet,
+  formatDate,
   suggestWorkKind,
   t,
   tableBaseName,
@@ -78,7 +79,7 @@ export interface CreatorWorkMenuHost {
     openPrompt(heading: string, label: string, value: string, done: (value: string | undefined) => void, lead?: string, options?: PromptOptions): void;
     pick(request: Omit<PickRequest, 'done' | 'cancel'>): Promise<string[] | undefined>;
   };
-  catalog: Pick<CreatorCatalog, 'myWorks' | 'deposit' | 'withdraw'> & Partial<Pick<CreatorCatalog, 'sendImage' | 'removeImage'>>;
+  catalog: Pick<CreatorCatalog, 'myWorks' | 'deposit' | 'withdraw' | 'readWork' | 'modify'> & Partial<Pick<CreatorCatalog, 'sendImage' | 'removeImage'>>;
   /** Les images de la galerie, lues au service et gardées sur ce PC (creator-gallery-images.ts) ; sans elles, pas de galerie. */
   gallery?: Pick<CreatorGalleryImages, 'thumb' | 'keep'>;
   /** Prépare une image de galerie (creator-gallery.ts) ; essais : une fausse. */
@@ -134,6 +135,10 @@ interface Draft {
   /** Les images de la galerie, déjà envoyées au service ; la première est la principale. */
   galerie?: WorkImage[];
   parties: DraftPart[];
+  /** Identifiant de la création déjà déposée que ce brouillon modifie (absent : une création neuve). */
+  modifie?: string;
+  /** État de cette création quand on a commencé à la modifier. */
+  modifieEtat?: OwnWork['etat'];
 }
 
 const empty = (): Draft => ({ titre: '', texte: '', version: '1.0', parties: [] });
@@ -181,7 +186,7 @@ function refusedService(why: CatalogRefusal): string {
   return t('Demande refusée par le service : recommence dans un moment');
 }
 
-const stateBadge = (etat: OwnWork['etat']): string => (etat === 'publiee' ? t('Publiée') : etat === 'refusee' ? t('Refusée') : etat === 'retiree' ? t('Retirée') : t('À contrôler'));
+const stateBadge = (etat: OwnWork['etat'], pending = false): string => (pending ? t('Modification à contrôler') : etat === 'publiee' ? t('Publiée') : etat === 'refusee' ? t('Refusée') : etat === 'retiree' ? t('Retirée') : t('À contrôler'));
 
 const hostOf = (url: string): string => {
   try {
@@ -322,8 +327,8 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
       ...draft.parties.flatMap((p, i) => (partsWithoutPreview([p], withGallery()).length ? [{ label: t('Lien d’une image d’aperçu de {file}…', { file: p.nom }), detail: t('Une image qui montre ce fichier, hors de la galerie : son lien en https ; elle reste chez toi, comme le fichier'), key: `apercu-${i}`, run: () => askPreview(i) }] : [])),
       ...((draft.liens?.length ?? 0) < WORK_LINKS_MAX ? [{ label: t('Lien de la page de présentation…'), detail: t('Mène à la page qui présente ta création : ta page, un fil de forum, au choix. Ce n’est pas le fichier'), icon: 'link' as const, run: () => addLink() }] : []),
       ...(draft.liens?.length ? [{ label: t('Retirer le lien de page {host}', { host: hostOf(draft.liens.at(-1) ?? '') }), icon: 'eye-off' as const, run: () => edit(() => draft.liens!.pop()) }] : []),
-      { label: t('Envoyer au contrôle'), detail: t('L’équipe vérifie tes fichiers avant de publier'), icon: 'upload', tone: 'ok', sends: true, run: () => send() },
-      { label: t('Effacer ce brouillon…'), icon: 'close', run: () => open(buildDrop) },
+      { label: draft.modifie ? t('Envoyer la modification') : t('Envoyer au contrôle'), detail: draft.modifie ? (draft.modifieEtat === 'publiee' ? t('Ta version publiée reste en ligne jusqu’à ce que l’équipe ait contrôlé ta modification') : t('Remplace la version que l’équipe est en train de contrôler')) : t('L’équipe vérifie tes fichiers avant de publier'), icon: 'upload', tone: 'ok', sends: true, run: () => send() },
+      { label: draft.modifie ? t('Abandonner la modification…') : t('Effacer ce brouillon…'), icon: 'close', run: () => open(buildDrop) },
       { label: t('Retour'), icon: 'back', run: () => home() },
     );
     const cards: MediaCard[] = canGallery
@@ -335,7 +340,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
         }))
       : [];
     return {
-      heading: t('Publier une création'),
+      heading: draft.modifie ? t('Modifier une création') : t('Publier une création'),
       icon: 'upload',
       subheading: draft.titre || t('Nouvelle création'),
       lead: t('Une création réunit un ou plusieurs fichiers, jusqu’à {n} : une table et ses médias, par exemple. Tous tes fichiers, images comprises (logo, roue, fronton…), restent chez toi, chacun avec son lien de téléchargement direct : le Catalogue ne garde que ce lien et de quoi vérifier que le fichier n’a pas changé. Cyber Pinball n’héberge que les images de présentation de la galerie.', { n: WORK_PARTS_MAX }),
@@ -355,12 +360,12 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
 
   function buildDrop(): Built {
     return {
-      heading: t('Effacer ce brouillon ?'),
+      heading: draft.modifie ? t('Abandonner la modification ?') : t('Effacer ce brouillon ?'),
       icon: 'close',
-      sections: [{ rows: [{ text: t('Ce que tu as saisi est perdu'), detail: t('Tes fichiers ne sont pas touchés'), icon: 'info' }] }],
+      sections: [{ rows: [{ text: t('Ce que tu as saisi est perdu'), detail: draft.modifie ? t('Ta création reste telle qu’elle est au Catalogue') : t('Tes fichiers ne sont pas touchés'), icon: 'info' }] }],
       actions: [
         { label: t('Garder le brouillon'), icon: 'back', run: () => showDraft() },
-        { label: t('Effacer le brouillon'), icon: 'close', run: () => edit(() => (releaseGallery(), dropDraft()), () => home()) },
+        { label: draft.modifie ? t('Abandonner la modification') : t('Effacer le brouillon'), icon: 'close', run: () => edit(() => (releaseGallery(), dropDraft()), () => home()) },
       ],
       back: () => showDraft(),
     };
@@ -612,11 +617,13 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
       return showDraft();
     }
     const screen = waiting(t('Publier une création'), () => t('Envoi de la fiche…'));
-    void catalog.deposit(read.sheet).then((r) => {
+    const editing = draft.modifie;
+    const wasPublished = draft.modifieEtat === 'publiee';
+    void (editing ? catalog.modify(editing, read.sheet) : catalog.deposit(read.sheet)).then((r) => {
       if (!r.ok) say(refusedService(r.why));
       else {
         dropDraft();
-        say(t('Envoyée : l’équipe la contrôle avant de la publier'), 'ok');
+        say(editing ? (wasPublished ? t('Modification envoyée : ta version publiée reste en ligne jusqu’à son contrôle') : t('Modification envoyée : l’équipe la contrôle avant de publier')) : t('Envoyée : l’équipe la contrôle avant de la publier'), 'ok');
       }
       if (!library.showing(screen)) return;
       if (r.ok) showMine(r.works);
@@ -625,6 +632,42 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
   }
 
   // ---------- Mes créations ----------
+
+  /** Charge la fiche déposée dans le brouillon pour la modifier : un seul brouillon à la fois. */
+  async function startEdit(work: OwnWork, works: OwnWork[], at: number): Promise<void> {
+    if (draft.modifie !== work.id && (draft.parties.length || draft.titre)) {
+      say(t('Termine d’abord ton brouillon en cours (ou efface-le) avant de modifier une création'));
+      return showMine(works, at);
+    }
+    if (draft.modifie === work.id) return showDraft();
+    const screen = waiting(work.titre, () => t('Lecture de ta création…'), () => showMine(works, at));
+    const r = await catalog.readWork(work.id);
+    if (!library.showing(screen)) return;
+    if (!r.ok) {
+      say(refusedService(r.why));
+      return showMine(works, at);
+    }
+    if (r.fiche.pack) {
+      say(t('Un pack ne se modifie pas ici : refais-le avec « Publier un pack… »'));
+      return showMine(works, at);
+    }
+    flash = undefined;
+    draft = {
+      titre: r.fiche.titre,
+      texte: r.fiche.texte,
+      version: r.fiche.version,
+      ...(r.fiche.tables ? { tables: r.fiche.tables } : {}),
+      ...(r.fiche.proprietes ? { proprietes: r.fiche.proprietes } : {}),
+      ...(r.fiche.liens ? { liens: r.fiche.liens } : {}),
+      // Une création refusée a perdu ses images au service : la galerie est à renvoyer.
+      ...(r.fiche.galerie && r.etat !== 'refusee' ? { galerie: r.fiche.galerie } : {}),
+      parties: r.fiche.parties.map((p) => ({ ...p, apercus: [...p.apercus] })),
+      modifie: work.id,
+      modifieEtat: r.etat,
+    };
+    keepDraft();
+    showDraft();
+  }
 
   const showMine = (works: OwnWork[], at = 0) => open(() => buildMine(works), at);
 
@@ -649,7 +692,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
         ...flashSection(),
         {
           rows: listed.length
-            ? listed.map((w, i) => ({ text: w.titre, detail: w.etat === 'refusee' && w.motif ? t('Motif : {reason}', { reason: w.motif }) : t('Version {version}', { version: w.version }), badges: [stateBadge(w.etat)], icon: 'folder' as const, action: i, pick: true }))
+            ? listed.map((w, i) => ({ text: w.titre, detail: w.etat === 'refusee' && w.motif ? t('Motif : {reason}', { reason: w.motif }) : w.equipe ? t('Version {version} · modifiée par l’équipe le {date}', { version: w.version, date: formatDate(w.equipe, { dateStyle: 'medium' }) }) : t('Version {version}', { version: w.version }), badges: [stateBadge(w.etat, w.modification === true)], icon: 'folder' as const, action: i, pick: true }))
             : flash?.tone === 'error'
               ? []
               : [{ text: t('Aucune création pour l’instant'), tone: 'quiet' as const }],
@@ -665,10 +708,11 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     return {
       heading: work.titre,
       icon: 'folder',
-      subheading: stateBadge(work.etat),
-      sections: [{ rows: [{ text: t('La retirer du Catalogue'), detail: t('Les copies déjà installées restent chez les joueurs'), icon: 'info' }, ...(work.motif ? [{ text: t('Motif : {reason}', { reason: work.motif }), icon: 'alert' as const }] : [])] }],
+      subheading: stateBadge(work.etat, work.modification === true),
+      sections: [{ rows: [...(work.equipe ? [{ text: t('L’équipe a modifié ta création le {date}', { date: formatDate(work.equipe, { dateStyle: 'medium' }) }), detail: t('Rien n’est public : tu vois ici ce qui a changé, ouvre « Modifier cette création » pour le relire'), icon: 'info' as const }] : []), ...(work.motifModification ? [{ text: t('Modification refusée : {reason}', { reason: work.motifModification }), detail: t('Ta version publiée est restée en ligne'), icon: 'alert' as const }] : []), { text: t('La retirer du Catalogue'), detail: t('Les copies déjà installées restent chez les joueurs'), icon: 'info' }, ...(work.motif ? [{ text: t('Motif : {reason}', { reason: work.motif }), icon: 'alert' as const }] : [])] }],
       actions: [
         { label: t('Retour'), icon: 'back', run: back },
+        ...(work.etat !== 'retiree' ? [{ label: t('Modifier cette création'), detail: work.etat === 'publiee' ? t('Ta version publiée reste en ligne jusqu’au contrôle de la modification') : t('Change la fiche déposée : fichiers, liens, tables, images'), icon: 'edit' as const, run: () => void startEdit(work, works, at) }] : []),
         {
           label: t('Retirer cette création'),
           icon: 'close',

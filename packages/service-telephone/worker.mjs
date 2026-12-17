@@ -58,6 +58,7 @@
 // tableau de bord Cloudflare) : les essais s'en servent pour signer avec une clé de test.
 
 import { creatorCatalogue } from './catalogue.mjs';
+import { cleanRemark, closeRemark, listRemarks, recordRemark } from './fiches-remarques.mjs';
 import { effacerChezCatalogue, renvoiCatalogue } from './catalogue-renvoi.mjs';
 import { COMMENT_COLUMNS, commentThread } from './commentaires.mjs';
 import { aggregateStats, checkBatch, checkLive, checkReleve, countryOf, dashboard, liveBoard, purgeStats, readArchiveAck, recordArchiveAck, recordBatch, recordLive, releveStatements, RESEAU_BODY_MAX, STATS_BODY_MAX, STATS_LIVE_BODY_MAX, STATS_LIVE_LIST_BODY_MAX } from './statistiques.mjs';
@@ -895,6 +896,32 @@ async function requestSheet(request, env, now) {
   return reply(200, { state: row.state });
 }
 
+/** Remarque d'un joueur sur une fiche (voir fiches-remarques.mjs) : anonyme, limitée, texte nettoyé. */
+async function remarkSheet(request, env, now) {
+  if (await limited(request, env, 'fiches-remarque')) return reply(429, { erreur: 'trop' });
+  const text = await boundedText(request, 8192);
+  if (text === undefined) return reply(413, { erreur: 'taille' });
+  let remark;
+  try {
+    remark = cleanRemark(JSON.parse(text));
+  } catch {
+    remark = undefined;
+  }
+  if (!remark) return reply(400, { erreur: 'forme' });
+  const result = await recordRemark(env.RETOURS, remark, now);
+  return result === 'plein' ? reply(429, { erreur: 'plein' }) : reply(result === 'ok' ? 201 : 200, { etat: result });
+}
+
+/** Administration : GET /api/admin/fiches/remarques (en attente), POST …/remarques/<id> (traitée : le texte est effacé). */
+async function adminRemarks(env, method, id, date, now) {
+  const db = env.RETOURS;
+  if (id === undefined) return method === 'GET' ? reply(200, { remarques: await listRemarks(db) }) : reply(405, { erreur: 'méthode' });
+  if (method !== 'POST') return reply(405, { erreur: 'méthode' });
+  const refused = await writeOnce(db, 'admin', date, [...markSeen(db, 'admin', date, now)]);
+  if (refused) return refused;
+  return (await closeRemark(db, Number(id), now)) ? reply(200, { id: Number(id), etat: 'traitee' }) : reply(404, { erreur: 'inconnue' });
+}
+
 const sheetRow = (r) => ({ vps: r.vps, name: r.name, version: r.version, count: r.count, auto: r.auto ?? 0, state: r.state, at: r.at, updated: r.updated, hasText: !!r.hasText });
 
 /**
@@ -1175,6 +1202,8 @@ async function admin(request, env, url, now, ctx) {
   if (edit) return request.method === 'POST' ? adminEdit(env, edit[1], raw, date, now, ctx) : reply(405, { erreur: 'méthode' });
   const fil = /^fils\/([A-Za-z0-9_-]{22})$/.exec(route);
   if (fil) return request.method === 'POST' ? adminReply(env, fil[1], raw, date, now) : reply(405, { erreur: 'méthode' });
+  const remarks = /^fiches\/remarques(?:\/(\d{1,12}))?$/.exec(route);
+  if (remarks) return adminRemarks(env, request.method, remarks[1], date, now);
   const sheets = /^fiches(?:\/([A-Za-z0-9_-]{4,20}))?$/.exec(route);
   if (sheets) return adminSheets(env, request.method, sheets[1], raw, date, now);
   if (route === 'rapports') {
@@ -1400,7 +1429,7 @@ async function receiveLive(request, env, now) {
 /** Les routes des retours (/api/propositions, /api/commentaires, /api/soutiens, /api/votes, /api/rapports, /api/admin/…) ; undefined pour les autres. */
 async function retours(request, env, url, now, ctx) {
   const path = url.pathname;
-  const known = path === '/api/propositions' || path === '/api/soutiens' || path === '/api/commentaires' || path === '/api/noms' || path === '/api/votes' || path === '/api/oubli' || path === '/api/rapports' || path === '/api/fils' || path === '/api/nouveautes' || path === '/api/fiches' || path === '/api/statistiques' || path === '/api/presence' || path === OBSERVATEUR_ROUTE || path.startsWith('/api/catalogue/') || path.startsWith('/api/admin/');
+  const known = path === '/api/propositions' || path === '/api/soutiens' || path === '/api/commentaires' || path === '/api/noms' || path === '/api/votes' || path === '/api/oubli' || path === '/api/rapports' || path === '/api/fils' || path === '/api/nouveautes' || path === '/api/fiches' || path === '/api/fiches/remarque' || path === '/api/statistiques' || path === '/api/presence' || path === OBSERVATEUR_ROUTE || path.startsWith('/api/catalogue/') || path.startsWith('/api/admin/');
   if (!known) return undefined;
   if (!env.RETOURS) return reply(503, { erreur: 'indisponible' });
   try {
@@ -1430,6 +1459,7 @@ async function retours(request, env, url, now, ctx) {
     if (path === '/api/noms') return await rename(request, env, now);
     if (path === '/api/fils') return await listReplies(request, env);
     if (path === '/api/fiches') return await requestSheet(request, env, now);
+    if (path === '/api/fiches/remarque') return await remarkSheet(request, env, now);
     return path === '/api/votes' ? await vote(request, env, now) : await report(request, env, now);
   } catch {
     // Rien n'est journalisé : ni la requête, ni l'erreur (qui pourrait citer un contenu).

@@ -254,6 +254,9 @@ import { repairMojibake,
   type RomTable,
   type SheetPageType,
   type SheetRequest,
+  type Language,
+  type SheetRemarkKind,
+  buildSheetRemark,
   type ZenGameKey,
   type ZenTable,
   type TableEntry,
@@ -3753,6 +3756,57 @@ export function createLibrary(host: LibraryHost) {
     return s.type === 'GameHelp' && helpPages(table)[s.index]?.kind === 'request' ? tableRules.request(table) : undefined;
   }
 
+  /** La fiche publiée que la page montrée est en train de lire, si elle peut être signalée ou complétée. */
+  function remarkableSheet(s: PagesScreen, table: TableEntry) {
+    const page = s.type === 'GameHelp' ? helpPages(table)[s.index] : undefined;
+    const target = page?.kind === 'text' && page.title === t('Fiche de règles') && host.sheetRemarks ? tableRules.remarkTarget(table) : undefined;
+    return target && !host.sheetRemarks!.sent(target) ? target : undefined;
+  }
+
+  /** Signaler une erreur ou compléter la fiche : le texte du joueur, puis ce qui part, puis l'envoi. Rien d'autre que ce texte ne part. */
+  function openSheetRemark(s: PagesScreen, table: TableEntry, target: { vps: string; lang: Language; rev: number }, kind: SheetRemarkKind): void {
+    const back = () => go(s);
+    const heading = kind === 'erreur' ? t('Signaler une erreur dans la fiche') : t('Compléter la fiche');
+    openPrompt(heading, t('Ta remarque'), '', (value) => {
+      const remark = value === undefined ? undefined : buildSheetRemark({ ...target, kind, text: value });
+      if (!remark) return back();
+      const send = async () => {
+        const result = await host.sheetRemarks!.send(remark);
+        changed();
+        go({
+          kind: 'notice',
+          heading: result === 'sent' ? t('Remarque envoyée') : t('Envoi impossible'),
+          lines: [result === 'sent' ? t('Merci : la fiche sera relue avec ta remarque.') : sheetSendProblem(result)],
+          then: back,
+        });
+      };
+      openCustom(
+        () => ({
+          heading,
+          subheading: table.title,
+          lead: t('Pour l’envoyer : choisis « Envoyer la remarque » aux flippers, puis Valider.'),
+          sections: [
+            {
+              title: t('Ce qui part'),
+              rows: [
+                { text: t('Ta remarque'), detail: remark.text },
+                { text: t('La fiche'), detail: t('Le jeu, la langue et la version que tu lis') },
+                { text: t('Rien sur toi'), detail: t('Ni pseudo, ni adresse, ni image, ni fichier de table'), tone: 'ok' as const },
+              ],
+            },
+          ],
+          actions: [
+            { label: t('Envoyer la remarque'), sends: true as const, run: send },
+            { label: t('Retour'), run: back },
+          ],
+          back,
+        }),
+        0,
+        table.file,
+      );
+    }, t('Dis ce qui est faux ou ce qui manque dans la fiche, en quelques phrases.'));
+  }
+
   /** Ce qui partira, avant de l'envoyer : le bouton d'envoi n'est pas sous le curseur à l'arrivée. */
   function openSheetRequest(s: PagesScreen, table: TableEntry, request: SheetRequest): void {
     const back = () => go(s);
@@ -3812,6 +3866,7 @@ export function createLibrary(host: LibraryHost) {
     };
     const label = mediaTypeInfo(s.type).label;
     const asked = askedSheet(s, table);
+    const remarkable = remarkableSheet(s, table);
     return {
       heading: table.title,
       subheading: count > 1 ? t('{label} · page {page} sur {count}', { label, page: s.index + 1, count }) : label,
@@ -3819,6 +3874,12 @@ export function createLibrary(host: LibraryHost) {
       // Lire, page par page : ouvert à l'invité comme la fiche.
       actions: [
         ...(asked ? [{ label: t('Demander la fiche dans ta langue'), key: 'sheet:request', sends: true as const, run: () => openSheetRequest(s, table, asked) }] : []),
+        ...(remarkable
+          ? [
+              { label: t('Signaler une erreur dans la fiche'), key: 'sheet:remark', sends: true as const, run: () => openSheetRemark(s, table, remarkable, 'erreur') },
+              { label: t('Compléter la fiche'), key: 'sheet:complete', sends: true as const, run: () => openSheetRemark(s, table, remarkable, 'complement') },
+            ]
+          : []),
         { label: t('‹ Page précédente'), door: 'sheet.read' as const, run: () => turn(-1) },
         { label: t('Page suivante ›'), door: 'sheet.read' as const, run: () => turn(1) },
         ...SHEET_PAGE_TYPES.filter((type) => type !== s.type).map((type) => ({ label: mediaTypeInfo(type).label, door: 'sheet.read' as const, run: () => jump(type) })),

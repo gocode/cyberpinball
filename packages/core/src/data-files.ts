@@ -140,6 +140,7 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('empreintes-tables.json'),
   machine('mises-en-route-rom.json', SETTINGS),
   machine('fiches-demandees.json', SETTINGS),
+  machine('fiches-remarques.json', SETTINGS),
   machine('fiches-releve.json', SETTINGS),
   machine('jeux.json', SETTINGS),
   machine('jeux-images/'),

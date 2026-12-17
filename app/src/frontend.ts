@@ -480,7 +480,7 @@ import { LiveDmd, type LiveDmdAnimationHandle } from './live-dmd';
 import { applyMenuDmdServer, handDmdToVpx, menuDmdServer } from './dmd-server';
 import { DmdWheels } from './dmd-wheel';
 import { createConverter } from './media-convert';
-import { createSheetRequests } from './rules-sheets';
+import { createSheetRemarks, createSheetRequests } from './rules-sheets';
 import { RomFirstBoot } from './rom-first-boot';
 import { RomMusic } from './rom-music';
 import { FrontonVoice, deskShowsBackglass } from './fronton-voice';
@@ -2344,6 +2344,12 @@ const library = createLibrary({
   feedbackService,
   reportCaptures: reportCaptures.shelf,
   sheetRequests: createSheetRequests({
+    dataDir: loc.dataDir,
+    ...(process.env.CYBERPINBALL_RELAIS ? { origin: process.env.CYBERPINBALL_RELAIS } : {}),
+    simulated: process.env.CYBERPINBALL_RETOURS_SIMULES !== undefined || process.env.CYBERPINBALL_RESEAU === 'simule' || OFFSCREEN,
+    log: (line) => console.log(line),
+  }),
+  sheetRemarks: createSheetRemarks({
     dataDir: loc.dataDir,
     ...(process.env.CYBERPINBALL_RELAIS ? { origin: process.env.CYBERPINBALL_RELAIS } : {}),
     simulated: process.env.CYBERPINBALL_RETOURS_SIMULES !== undefined || process.env.CYBERPINBALL_RESEAU === 'simule' || OFFSCREEN,
