@@ -151,6 +151,7 @@ import { archiveEntries } from './archives';
 import { recentDownloads, watchDownloads } from './downloads-watch';
 import type { PickRequest } from './file-picker';
 import type { Action, Built, LibraryHost, Row, Section, Tone } from './library';
+import type { CreatorFit } from './creator-fit-menu';
 import type { DrawnPart, MediaCard, MediaThumb } from './library-medias';
 import { createFileGallery, type FileChoice } from './file-gallery';
 import { allowPreview } from './media-protocol';
@@ -213,6 +214,8 @@ export interface CatalogContext {
    * Juke-box : « Ajouter au Juke-box » dans « Récupérer », sur une playlist ou une vidéo YouTube ;
    * l'écran de son compte YouTube (liaison par code), où mène aussi le refus de la page de Google.
    */
+  /** Les créations du Catalogue des créateurs qui vont avec une table (creator-fit-menu.ts) ; absent ou sans index : rien. */
+  creations?(): CreatorFit | undefined;
   jukebox?(): { accepts(url: string): 'playlist' | 'video' | undefined; add(url: string): void; account?(back?: () => void): void; accountState?(): BrowserAccount; accountKnown?(): Promise<BrowserAccount> } | undefined;
 }
 
@@ -1627,6 +1630,14 @@ export function createCatalog(ctx: CatalogContext) {
       views.set(need.kind, { need, card, act, item, issue: Boolean(issue), host: host1 });
     }
     screenCards(game, version, views, cards, actions);
+    // Le Catalogue des créateurs : ce qui va avec cette table (même version d'abord), trois propositions puis « Voir tout ».
+    const creations = ctx.creations?.();
+    if (creations) {
+      for (const p of creations.proposals(creations.subjectOfGame(game, version), undefined, () => openNeeds(game.id, version.id))) {
+        cards.push({ ...p.card, action: actions.length });
+        actions.push(p.action);
+      }
+    }
     // Parties ajoutées au jeu d'après le contenu d'un fichier reçu, que VPS ne liste pas pour cette version.
     for (const extra of waitList().items.filter((i) => i.gameId === game.id && i.state !== 'installed' && i.kind !== 'table' && !needs.some((n) => n.kind === i.kind))) {
       const issue = problemOf(extra);

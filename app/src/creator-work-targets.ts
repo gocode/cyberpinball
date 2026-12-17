@@ -3,14 +3,31 @@
 // (auteur et version). La fiche garde l'identifiant VPS : à l'installation, la borne retrouve la table du joueur
 // par cet identifiant, ou dit laquelle installer d'abord.
 
-import { searchVps, t, tn, vpsLabel, WORK_TABLES_MAX, type VpsDb, type VpsGame, type VpsTableFile, type WorkTarget } from '@cyberpinball/core';
+import { searchVps, t, tn, vpsLabel, WORK_TABLES_MAX, type FitLevel, type FitSubject, type VpsDb, type VpsGame, type VpsTableFile, type WorkTarget } from '@cyberpinball/core';
 import type { Action, Built, PromptOptions, Row } from './library';
 
 export interface InstalledTable {
   file: string;
   title: string;
   vps?: string;
+  /** Fichier de table de la base VPS dont elle vient, et son numéro de version (de quoi dire si une création va avec sa version). */
+  vpsFile?: string;
+  version?: string;
 }
+
+/** La table de ce PC vue de creator-fit.ts ; « db » : la base VPS (en cache), qui dit si une autre version de la table est plus récente. */
+export function fitSubjectOf(table: InstalledTable, db?: VpsDb): FitSubject {
+  const game = table.vps ? db?.games.find((g) => g.id === table.vps) : undefined;
+  return { title: table.title, ...(table.vps ? { vps: table.vps } : {}), ...(table.vpsFile ? { vpsFile: table.vpsFile } : {}), ...(table.version ? { version: table.version } : {}), ...(game ? { game } : {}) };
+}
+
+/** Ce que dit la pastille d'une proposition (creator-fit.ts) : va avec ta version, une autre version de la table, ou un autre jeu. */
+export function fitLabel(level: FitLevel): { label: string; tone: 'ok' | 'info' | 'warning' } {
+  return level === 'version' ? { label: t('Va avec ta version'), tone: 'ok' } : level === 'autre-version' ? { label: t('Autre version'), tone: 'info' } : { label: t('Autre jeu'), tone: 'warning' };
+}
+
+/** L'avertissement d'une proposition d'un autre jeu : elle s'installe, mais rien ne garantit qu'elle suive la partie. */
+export const otherGameWarning = (): string => t('Fait pour un autre jeu : l’écran risque de ne pas suivre la partie');
 
 export interface TargetsHost {
   library: {

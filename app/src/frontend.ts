@@ -423,7 +423,7 @@ import {
   type SpikeFacts,
   usageVpxVersion,
   spikeGated, spikeMap,
-  knownVpsId,
+  fitIdentityOf,
   createLeagueClient, leagueScore,
 } from '@cyberpinball/core';
 import { bringToFront, foregroundWindow, keysDown, listWindows, moveWindow, probeDisplayLinks, processIdsByName, runningProcessNames, setWindowBounds, stripWindowFrame, visibleWindowsOf, type WindowInfo } from '@cyberpinball/win-displays';
@@ -675,6 +675,7 @@ import { createCreatorInstall } from './creator-install';
 import { createCreatorRecognition } from './creator-recognition';
 import { createCreatorPreviews } from './creator-previews';
 import { createCreatorGalleryImages } from './creator-gallery-images';
+import { createCreatorFit } from './creator-fit-menu';
 import { createCreatorWorkMenu } from './creator-work-menu';
 import { createCreatorReviews } from './creator-reviews-menu';
 import { createPasskey } from './creator-passkey';
@@ -4444,14 +4445,17 @@ const creatorWorkMenu = player.service('creator-work-menu', () => createCreatorW
     log: (line) => console.log(line),
   }),
   recognition: createCreatorRecognition({ dataDir: player.dir(), downloadsDir: () => app.getPath('downloads'), canWatch: () => state.phase !== 'loading' && state.phase !== 'playing' }),
-  tables: () => tables.map((table) => ({ file: table.file, title: table.title, vps: knownVpsId(table.info) })),
+  tables: () => tables.map((table) => ({ file: table.file, title: table.title, ...fitIdentityOf(table.info) })),
   vpsGames: () => library.vpsGames(),
+  vpsCached: () => library.vpsCached(),
   install: (files, table, back) => library.installFiles(files, table, back),
   unpack: unpackArchive,
   dataDir: player.dir(),
   openExternal: (url) => void (OFFSCREEN ? console.log(`Catalogue : page demandée ${url}`) : shell.openExternal(url)), // i18n-ignore : journal
   redraw: () => broadcast(),
 }));
+// Le Catalogue là où le joueur en a besoin : plan d'ajout, Parties du jeu, « Va avec » de la fiche (creator-fit-menu.ts).
+library.provideCreations(createCreatorFit({ library, catalog: creatorCatalog, works: creatorWorkMenu, vpsCached: () => library.vpsCached() }));
 const creatorCatalogMenu = createCreatorCatalogMenu({
   library,
   catalog: creatorCatalog,

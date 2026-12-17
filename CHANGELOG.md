@@ -15,6 +15,13 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.142 · 2026-12-17
+
+- Catalogue des créateurs (avant-première, PC invités) : le plan d'ajout d'une table propose maintenant les créations du Catalogue qui vont avec (fronton, PuP-Pack, couleurs, sons, point de vue…), la même version de la table d'abord, puis les versions plus récentes. Trois propositions d'office, puis "Voir tout".
+- Parties du jeu : chaque partie (fronton, PuP-Pack, couleurs…) commence par les créations du Catalogue faites pour ta table, avant ce que trouvent les sites. Une création faite pour un autre jeu n'apparaît que dans "Voir tout", en dernier, avec l'avertissement que l'écran risque de ne pas suivre la partie.
+- Fiche d'une table : "Va avec cette table" montre toutes les créations du Catalogue qui lui conviennent, classées par "Va avec ta version", "Autres versions de la table" et "Autres jeux".
+- Fiche d'une création : "Ajouter à une de mes tables…" te laisse choisir la table qui la reçoit (celles qui conviennent d'abord, tes tables d'autres jeux ensuite), puis "Installer" la range pour cette table, avec le téléchargement chez le créateur, la vérification de l'empreinte et la reconnaissance des fichiers déjà reçus ou installés.
+
 ### 0.2.7-essai.141 · 2026-12-17
 
 - Catalogue des créateurs : l'ouverture à tous est prête. Dès qu'elle est actionnée par l'équipe (cinq créations publiées au moins), tout PC lit le Catalogue et y installe des créations sans clé d'invitation ; déposer une création reste réservé aux invités.

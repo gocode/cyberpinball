@@ -67,6 +67,7 @@ import {
   type WaitItem,
 } from '@cyberpinball/core';
 import type { Catalog, WebTarget } from './catalog';
+import type { CreatorFit } from './creator-fit-menu';
 import type { PickRequest } from './file-picker';
 import type { Action, Built, Row, Section, Tone } from './library';
 import type { MediaCard, MediaThumb } from './library-medias';
@@ -98,6 +99,8 @@ export interface GamePartsContext {
   setGame(table: TableEntry, gameId: string): void;
   prompt(heading: string, label: string, value: string, done: (value: string | undefined) => void, lead?: string): void;
   catalog: Catalog;
+  /** Les créations du Catalogue des créateurs (creator-fit-menu.ts) : proposées en tête de chaque partie ; absent ou sans index : rien. */
+  creations?(): CreatorFit | undefined;
   /** Recherche des sites (VPForums, VPUniverse), dans la session de « Récupérer ». */
   sites?: MediaSites;
   /** Plan d'ajout de ces fichiers, tout destiné à cette table ; `back` : là où revient « Annuler ». */
@@ -407,6 +410,14 @@ export function createGameParts(ctx: GamePartsContext) {
     if (part === 'pup' && here && ctx.pupSwitch(table).off) return buildPupOff(table, here, from);
     const actions: Action[] = [];
     const cards: MediaCard[] = [];
+    // D'abord les créations du Catalogue des créateurs qui vont avec cette table (creator-fit.ts), puis ce que trouvent les sources.
+    const creations = ctx.creations?.();
+    if (creations) {
+      for (const c of creations.proposals(creations.subjectOfEntry(table, game()), part, after, creations.installedOf(table))) {
+        cards.push({ ...c.card, action: actions.length });
+        actions.push(c.action);
+      }
+    }
 
     /*
      * Les propositions, une tuile par fichier, toutes dans la même liste : ce que trouvent les

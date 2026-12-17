@@ -26,6 +26,7 @@ import {
   linkIsPage,
   partPreviews,
   partsWithoutAddress,
+  rankTables,
   partsWithoutPreview,
   readWorkKind,
   readWorkProps,
@@ -54,7 +55,7 @@ import {
   type WorkTarget,
 } from '@cyberpinball/core';
 import { buildKindGroups, buildProps, propLabels } from './creator-work-props-menu';
-import { createCreatorTargets, type InstalledTable } from './creator-work-targets';
+import { createCreatorTargets, fitLabel, fitSubjectOf, otherGameWarning, type InstalledTable } from './creator-work-targets';
 import type { CreatorReviews } from './creator-reviews-menu';
 import type { CatalogRefusal, CreatorCatalog } from './creator-catalog';
 import type { CreatorInstall, PartResult } from './creator-install';
@@ -91,6 +92,8 @@ export interface CreatorWorkMenuHost {
   tables(): InstalledTable[];
   /** La base VPS, téléchargée au besoin ; undefined : hors ligne et jamais reçue (recherche d'une table compatible). */
   vpsGames(): Promise<VpsDb | undefined>;
+  /** La base VPS déjà reçue, sans rien télécharger : ce qui dit si la version d'une table est plus récente qu'une autre. */
+  vpsCached?(): VpsDb | undefined;
   /** Le plan d'ajout habituel, les fichiers vérifiés déplacés ; `table` : celle qu'ils complètent. */
   install(files: string[], table: string | undefined, back: () => void): void;
   unpack: Unpack;
@@ -708,8 +711,10 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     });
   }
 
-  function openWork(work: CatalogWork, creator: string, exit: () => void): void {
+  /** `opts.table` : la table à laquelle la création est destinée, choisie avant (fiche d'une table : « Va avec »). */
+  function openWork(work: CatalogWork, creator: string, exit: () => void, opts: { table?: InstalledTable } = {}): void {
     flash = undefined;
+    let forced = opts.table;
     const sheet = work.fiche;
     const ready = new Map<number, string>();
     // Ce qui est déjà chez le joueur (creator-recognition.ts), et l'attente dans Téléchargements des fichiers pris sur leur page.
@@ -810,12 +815,44 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     }
 
     /** Les tables de ce PC compatibles avec la création ; vide pour une création qui apporte sa table. */
-    const matches = (s: WorkSheet): InstalledTable[] => (s.parties.some((p) => isTableKind(p.sorte)) ? [] : [...new Map((s.tables ?? []).flatMap((x) => targetTable(x) ?? []).map((x) => [x.file, x])).values()]);
+    const matches = (s: WorkSheet): InstalledTable[] => (s.parties.some((p) => isTableKind(p.sorte)) ? [] : forced ? [forced] : [...new Map((s.tables ?? []).flatMap((x) => targetTable(x) ?? []).map((x) => [x.file, x])).values()]);
 
     function finish(s: WorkSheet): void {
       const found = matches(s);
       if (found.length > 1) return chooseTable(s, found);
       install(s, found[0]?.file);
+    }
+
+    /**
+     * Les tables de ce PC pour cette création : celles qui lui conviennent d'abord (même version, plus récentes, plus anciennes),
+     * puis celles d'autres jeux, marquées « Autre jeu » avec leur avertissement. Choisir n'installe rien : la fiche se réaffiche.
+     */
+    function chooseMine(s: WorkSheet): void {
+      const db = host.vpsCached?.();
+      const mine = new Map(host.tables().map((x) => [x.file, x]));
+      const ranked = rankTables(s, host.tables().map((x) => ({ ...fitSubjectOf(x, db), file: x.file })));
+      const fits = ranked.filter((r) => r.fit.level !== 'autre-jeu');
+      const others = ranked.filter((r) => r.fit.level === 'autre-jeu');
+      const pick = (file: string): void => {
+        forced = mine.get(file);
+        recognize(s);
+        view();
+      };
+      const actions: Action[] = [];
+      const rows = (list: typeof ranked): Row[] =>
+        list.map((r) => {
+          const label = fitLabel(r.fit.level);
+          const at = actions.push({ label: r.table.title, key: `table-${actions.length}`, run: () => pick(r.table.file) }) - 1;
+          return { text: r.table.title, detail: r.fit.level === 'autre-jeu' ? otherGameWarning() : label.label, icon: 'tables' as const, tone: label.tone === 'warning' ? ('warning' as const) : label.tone === 'ok' ? ('ok' as const) : undefined, badges: [label.label], action: at, pick: true, ...(forced?.file === r.table.file ? { tone: 'info' as const } : {}) };
+        });
+      open(() => {
+        actions.length = 0;
+        const sections: Section[] = [];
+        if (fits.length) sections.push({ title: t('Conviennent'), rows: rows(fits) });
+        if (others.length) sections.push({ title: t('Tes tables d’autres jeux'), rows: rows(others) });
+        if (!sections.length) sections.push({ rows: [{ text: t('Aucune table sur ce PC'), tone: 'quiet' }] });
+        return { heading: t('Ajouter à une de mes tables'), icon: 'tables', subheading: work.titre, lead: others.length ? t('Une table d’un autre jeu reçoit la création, mais l’écran risque de ne pas suivre la partie.') : undefined, sections, actions: [...actions, { label: t('Retour'), icon: 'back', run: () => view() }], back: () => view() };
+      });
     }
 
     function chooseTable(s: WorkSheet, found: InstalledTable[]): void {
@@ -846,14 +883,17 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     }
 
     function buildSheet(s: WorkSheet): Built {
-      const missingTable = Boolean(s.tables?.length) && !s.parties.some((p) => isTableKind(p.sorte)) && !matches(s).length;
+      const complement = !s.parties.some((p) => isTableKind(p.sorte));
+      const missingTable = Boolean(s.tables?.length) && complement && !matches(s).length;
       const toOpen = s.parties.map((part, i) => ({ part, i })).filter(({ part, i }) => needsBrowser(part) && !ready.has(i) && !identical(i));
       const direct = s.parties.some((p, i) => !needsBrowser(p) && !ready.has(i) && !identical(i));
       const reviews = host.reviews?.sheetPart(work.id, work.titre, () => view(actions.findIndex((a) => a.label === reviews!.actions[0]!.label)));
       const actions: Action[] = [
         ...(direct || (complete(s) && s.parties.some((_, i) => !identical(i))) ? [missingTable
           ? { label: t('Installer'), detail: t('Installe d’abord : {tables}', { tables: (s.tables ?? []).map(targetLabel).join(' · ') }), icon: 'import' as const, tone: 'quiet' as const, run: (): void => undefined }
-          : { label: t('Installer'), detail: t('Chaque fichier est vérifié avant d’être rangé'), icon: 'import' as const, tone: 'ok' as const, run: () => fetchAll(s) }] : []),
+          : { label: t('Installer'), detail: forced ? t('Sur {table} · chaque fichier est vérifié avant d’être rangé', { table: forced.title }) : t('Chaque fichier est vérifié avant d’être rangé'), icon: 'import' as const, tone: 'ok' as const, run: () => fetchAll(s) }] : []),
+        // Une création qui complète une table : au joueur de dire laquelle de ses tables (les siennes d'abord, les autres jeux en dernier).
+        ...(complement && host.tables().length ? [{ label: t('Ajouter à une de mes tables…'), detail: forced ? t('Choisie : {table}', { table: forced.title }) : t('Celle de ton choix : les tables qui conviennent d’abord'), icon: 'tables' as const, key: 'mes-tables', run: (): void => chooseMine(s) }] : []),
         ...toOpen.flatMap(({ part, i }) => [
           { label: t('Ouvrir la page de {file}', { file: part.nom }), detail: hostOf(part.url), ...(toOpen.length === 1 ? { icon: 'globe' as const } : {}), key: `page-${i}`, link: part.url, run: (): void => {
             host.openExternal(part.url);
