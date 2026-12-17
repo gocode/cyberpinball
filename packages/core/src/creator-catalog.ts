@@ -300,6 +300,10 @@ export type CatalogOp =
   | { op: 'cat-depot'; fiche: WorkSheet }
   | { op: 'cat-creations' }
   | { op: 'cat-retirer'; id: string }
+  /** Un pack (catalogue-packs.mjs) : déposer son détail (l'empreinte est signée, le texte suit), le relire, chercher dans les noms de ses fichiers. */
+  | { op: 'cat-pack-depot'; empreinte: string; nombre: number }
+  | { op: 'cat-pack'; id: string }
+  | { op: 'cat-recherche'; mots: string[] }
   /** Le lien de soutien du créateur (https), ou `null` pour l'ôter. */
   | { op: 'cat-soutien'; lien: string | null }
   /** La galerie (catalogue-images.mjs) : envoyer une image et sa miniature (leurs empreintes sont signées, les octets suivent), en retirer une, la lire. */

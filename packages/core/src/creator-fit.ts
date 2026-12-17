@@ -10,7 +10,7 @@
 import { tableSourceOf } from './acquisition';
 import type { CatalogIndex, CatalogWork } from './creator-catalog';
 import { isTableKind, type WorkKind } from './creator-kinds';
-import type { WorkSheet, WorkTarget } from './creator-work';
+import { workKinds, type WorkSheet, type WorkTarget } from './creator-work';
 import { knownVpsId, type GamePart } from './gameparts';
 import type { TableInfoFile } from './tables';
 import type { VpsGame } from './vps';
@@ -84,6 +84,8 @@ const LEVEL: Record<0 | 1 | 2 | 3, FitLevel> = { 0: 'version', 1: 'autre-version
 /** Ce que vaut une création pour une table : la meilleure de ses tables compatibles, sinon « autre jeu ». undefined : elle apporte sa table. */
 export function fitOf(sheet: WorkSheet, subject: FitSubject): Fit | undefined {
   if (!isComplement(sheet)) return undefined;
+  // Un pack n'est proposé qu'aux tables dont il a le fichier : 300 roues ne s'offrent pas à toutes les autres tables.
+  if (sheet.pack) return subject.vps && sheet.pack.jeux.includes(subject.vps) ? { level: 'version', rank: 0 } : undefined;
   let best: Fit = { level: 'autre-jeu', rank: 3 };
   for (const target of sheet.tables ?? []) {
     const rank = rankOfTarget(target, subject);
@@ -113,7 +115,7 @@ export function suggestionsFor(index: CatalogIndex | undefined, subject: FitSubj
     if (!sheet) continue;
     const fit = fitOf(sheet, subject);
     if (!fit) continue;
-    const kinds = sheet.parties.map((p) => p.sorte).filter((k) => (part ? gamePartOfKind(k) === part : gamePartOfKind(k) !== undefined));
+    const kinds = workKinds(sheet).filter((k) => (part ? gamePartOfKind(k) === part : gamePartOfKind(k) !== undefined));
     if (kinds.length) found.push({ work, creator: names.get(work.createur) ?? '', fit, kinds: [...new Set(kinds)] });
   }
   return found.sort((a, b) => a.fit.rank - b.fit.rank || a.work.titre.localeCompare(b.work.titre, undefined, { sensitivity: 'base' }));

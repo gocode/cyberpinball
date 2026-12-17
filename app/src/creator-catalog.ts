@@ -30,6 +30,7 @@ import {
   type CatalogIndex,
   type CatalogOp,
   type OwnWork,
+  type PackHit,
   type ReviewsAnswer,
   type WorkReaction,
   type WorkSheet,
@@ -73,6 +74,8 @@ export type CatalogRefusal =
   /** Galerie : image refusée par le service (format, métadonnées), quota d'images du compte atteint. */
   | 'image'
   | 'quota'
+  /** Pack : son détail est refusé, disparu du service, ou le quota de packs du compte est atteint. */
+  | 'pack'
   | 'refused';
 
 export type CatalogResult<T = object> = ({ ok: true } & T) | { ok: false; why: CatalogRefusal };
@@ -136,7 +139,7 @@ interface Saved {
   pending?: { nom: string; cred: PasskeyRegistration; codes: string; created?: boolean; reprise?: RecoveryWay };
 }
 
-const REASONS: Record<string, CatalogRefusal> = { pseudo: 'who', rythme: 'pace', commentaire: 'gone', cle: 'key', revoquee: 'revoked', expiree: 'expired', pc: 'pcs', nom: 'name', compte: 'account', 'cle-acces': 'passkey', perime: 'stale', nombre: 'stale', code: 'code', utilise: 'used', essais: 'tries', 'pc-depot': 'device', trop: 'full', creation: 'gone', image: 'image', metadonnees: 'image', empreinte: 'image', 'quota-images': 'quota', poids: 'image', taille: 'image' };
+const REASONS: Record<string, CatalogRefusal> = { pseudo: 'who', rythme: 'pace', commentaire: 'gone', cle: 'key', revoquee: 'revoked', expiree: 'expired', pc: 'pcs', nom: 'name', compte: 'account', 'cle-acces': 'passkey', perime: 'stale', nombre: 'stale', code: 'code', utilise: 'used', essais: 'tries', 'pc-depot': 'device', trop: 'full', creation: 'gone', image: 'image', metadonnees: 'image', empreinte: 'image', 'quota-images': 'quota', poids: 'image', taille: 'image', pack: 'pack', 'quota-packs': 'pack' };
 
 export function createCreatorCatalog(opts: CreatorCatalogOptions) {
   const file = path.join(opts.dataDir, CREATOR_CATALOG_FILE);
@@ -214,7 +217,7 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
 
   function refusal(r: { status: number; json: Record<string, unknown> } | undefined): { ok: false; why: CatalogRefusal } {
     const word = typeof r?.json.erreur === 'string' ? r.json.erreur : '';
-    const why = !r || r.status >= 500 || (r.status === 429 && word !== 'essais' && word !== 'rythme') || (r.status === 404 && word !== 'cle' && word !== 'perime' && word !== 'code' && word !== 'creation' && word !== 'commentaire' && word !== 'image') ? 'offline' : (REASONS[word] ?? 'refused');
+    const why = !r || r.status >= 500 || (r.status === 429 && word !== 'essais' && word !== 'rythme') || (r.status === 404 && word !== 'cle' && word !== 'perime' && word !== 'code' && word !== 'creation' && word !== 'commentaire' && word !== 'image' && word !== 'pack') ? 'offline' : (REASONS[word] ?? 'refused');
     if (r) opts.log(`Catalogue : refusé par le service (HTTP ${r.status} ${word}).`); // i18n-ignore : journal
     return { ok: false, why };
   }
@@ -483,6 +486,36 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
     }
   }
 
+  // ---------- Les packs ----------
+
+  /** Envoie le détail d'un pack (packDetailText) avant la fiche qui en porte l'empreinte ; renvoyé tel quel, c'est le même détail. */
+  async function sendPack(texte: string, empreinte: string, nombre: number): Promise<CatalogResult> {
+    const r = await call('compte/packs/envoyer', { op: 'cat-pack-depot', empreinte, nombre }, { detail: texte });
+    if (r && (r.status === 200 || r.status === 201)) return { ok: true };
+    const refused = refusal(r);
+    // « empreinte », « poids » et « taille » sont des mots d'image pour le reste du service : ici c'est le détail du pack.
+    return refused.why === 'image' ? { ok: false, why: 'pack' } : refused;
+  }
+
+  /** Le détail du pack d'une création (le texte exact : la fiche signée en porte l'empreinte, que l'appelant vérifie). */
+  async function readPack(id: string): Promise<CatalogResult<{ detail: string }>> {
+    const r = await call('pack', { op: 'cat-pack', id });
+    if (!r || r.status !== 200 || typeof r.json.detail !== 'string') return refusal(r);
+    return { ok: true, detail: r.json.detail };
+  }
+
+  /** Les packs publiés dont les noms de fichiers répondent à ces mots (déjà rendus comparables, searchWords). */
+  async function searchPacks(mots: string[]): Promise<CatalogResult<{ packs: PackHit[] }>> {
+    const r = await call('recherche', { op: 'cat-recherche', mots });
+    if (!r || r.status !== 200 || !Array.isArray(r.json.packs)) return refusal(r);
+    const packs: PackHit[] = [];
+    for (const p of r.json.packs as Partial<PackHit>[]) {
+      if (!p || typeof p.id !== 'string' || !Array.isArray(p.trouves) || !Array.isArray(p.noms) || !Number.isSafeInteger(p.nombre)) continue;
+      packs.push({ id: p.id, trouves: p.trouves.filter((w): w is string => typeof w === 'string').slice(0, 6), noms: p.noms.filter((n): n is string => typeof n === 'string').map((n) => n.slice(0, 200)).slice(0, 3), nombre: p.nombre! });
+    }
+    return { ok: true, packs };
+  }
+
   // ---------- Votes et commentaires ----------
 
   async function review(route: string, op: CatalogOp): Promise<CatalogResult<ReviewsAnswer>> {
@@ -547,7 +580,7 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
     return compte ? { id: compte.id, nom: compte.nom, here: Boolean(saved?.where) } : undefined;
   }
 
-  return { ownAccount, access, index, open, checkOpening, setSupport, mySupport, activate, refresh, createAccount, resumeAccount, pending, pendingCodes, codesKept, recover, recoverAccount, recoverPhone, recovering, phoneStart, phoneState, phoneConfirm, phoneCancel, keyPlace, myWorks, deposit, withdraw, sendImage, removeImage, readImage, reviews, react, comment, hideComment, reportComment };
+  return { ownAccount, access, index, open, checkOpening, setSupport, mySupport, activate, refresh, createAccount, resumeAccount, pending, pendingCodes, codesKept, recover, recoverAccount, recoverPhone, recovering, phoneStart, phoneState, phoneConfirm, phoneCancel, keyPlace, myWorks, deposit, withdraw, sendImage, removeImage, readImage, sendPack, readPack, searchPacks, reviews, react, comment, hideComment, reportComment };
 }
 
 export type CreatorCatalog = ReturnType<typeof createCreatorCatalog>;

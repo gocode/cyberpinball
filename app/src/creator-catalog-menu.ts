@@ -7,13 +7,14 @@
 //
 // Sans electron à l'exécution : les tests du cœur chargent ce module avec un service en mémoire.
 
-import { cleanCreatorName, cleanSupportLink, formatDate, t, tn, type CatalogWork, type PasskeyRegistration } from '@cyberpinball/core';
+import { cleanCreatorName, cleanSupportLink, formatDate, t, tn, workFileCount, type CatalogWork, type PasskeyRegistration } from '@cyberpinball/core';
 import type { CatalogRefusal, CreatorCatalog, PasskeyRequest, PhoneSignup, PhoneStep, RecoveryWay } from './creator-catalog';
 import type { Action, Built, PromptOptions, Row, Section } from './library';
 import type { MediaCard } from './library-medias';
 import type { MedallionPosterView } from './community-menu';
 import { qrRows } from './remote-qr';
 import { createCreatorFilters } from './creator-filters-menu';
+import { createCreatorSearch } from './creator-search-menu';
 
 export interface CreatorCatalogMenuHost {
   library: {
@@ -69,6 +70,7 @@ const REFUSED: Record<CatalogRefusal, () => string> = {
   gone: () => t('Cette création n’existe plus'),
   image: () => t('Image refusée ou disparue du service : retire-la de la galerie, puis ajoute-la de nouveau (JPEG ou PNG)'),
   quota: () => t('Tu as atteint le nombre d’images que ton compte peut garder : retire des images de tes créations'),
+  pack: () => t('Le service a refusé la liste des fichiers du pack, ou ton compte a atteint le nombre de packs qu’il peut garder : refais le pack, ou retire un pack déposé'),
   refused: () => t('Demande refusée par le service : recommence dans un moment'),
 };
 
@@ -82,6 +84,8 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
   const flashSection = (): Section[] => (flash ? [{ rows: [{ text: flash.text, detail: flash.detail, tone: flash.tone, icon: flash.tone === 'ok' ? 'check' : 'alert' }] }] : []);
   const open = (build: () => Built, at = 0) => library.openCustom(build, at);
   const filters = createCreatorFilters({ library });
+  /** La recherche : titres, descriptions, créateurs, tables, noms de fichiers et noms des fichiers des packs (creator-search-menu.ts). */
+  const search = host.works ? createCreatorSearch({ library, catalog, works: host.works }) : undefined;
 
   /** Écran d'attente d'une réponse : rien à y choisir. */
   function waiting(heading: string, text: string, detail: string): void {
@@ -318,7 +322,7 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
       if (works.length && host.works) {
         for (const o of works) {
           const at = actions.push({ label: o.titre, key: o.id, run: () => host.works!.openWork(o, c.nom, () => open(buildPreview, at)) }) - 1;
-          cards.push({ action: at, group: c.nom, title: o.titre, thumb: host.works.cover(o), ...(o.fiche ? { facts: [t('Version {version}', { version: o.fiche.version }), tn(o.fiche.parties.length, '{n} fichier', '{n} fichiers'), host.works.rating?.(o.id)].filter(Boolean).join(' · ') } : {}) });
+          cards.push({ action: at, group: c.nom, title: o.titre, thumb: host.works.cover(o), ...(o.fiche ? { facts: [t('Version {version}', { version: o.fiche.version }), tn(workFileCount(o.fiche), '{n} fichier', '{n} fichiers'), host.works.rating?.(o.id)].filter(Boolean).join(' · ') } : {}) });
         }
         return [];
       }
@@ -331,6 +335,7 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
     // Les catégories d'abord : on se repère par la sorte de fichier avant les autres critères.
     const shelf = all.length ? filters.shelf(all, actions.length, (build) => open(build), () => open(buildPreview)) : undefined;
     if (shelf) actions.push(...shelf.actions);
+    if (all.length && search) actions.push({ label: t('Rechercher…'), detail: t('Un titre, un créateur, une table, un nom de fichier'), icon: 'search', run: () => search.ask(() => open(buildPreview)) });
     if (all.length) actions.push({ label: t('Filtrer…'), detail: filters.active() ? t('{n} sur {total}', { n: filters.visible(all).length, total: all.length }) : t('Simulateur, usage, langue, écrans, format, jeu VPS'), icon: 'filter', run: () => open(() => filters.build(all, () => open(buildPreview))) });
     const toHome = (): void => (catalog.access() ? home(publisher().length)() : leave());
     actions.push({ label: t('Retour'), icon: 'back', run: toHome });

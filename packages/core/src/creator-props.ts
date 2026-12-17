@@ -136,11 +136,12 @@ export interface FilterableWork {
   tables?: { vps?: string }[];
   proprietes?: WorkProps;
   parties: { sorte: WorkKind }[];
+  pack?: { sorte: WorkKind; jeux?: readonly string[] };
 }
 
 /** Une création passe un filtre quand elle répond à chacun de ses critères ; une propriété non cochée ne répond à rien. */
 export function workMatches(work: FilterableWork, filter: WorkFilter): boolean {
-  const kinds = work.parties.map((p) => p.sorte);
+  const kinds = [...work.parties.map((p) => p.sorte), ...(work.pack ? [work.pack.sorte] : [])];
   const props = effectiveProps(kinds, work.proprietes);
   if (filter.groupe && !kinds.some((k) => WORK_KIND_GROUP[k] === filter.groupe)) return false;
   if (filter.categorie && !kinds.includes(filter.categorie)) return false;
@@ -154,6 +155,6 @@ export function workMatches(work: FilterableWork, filter: WorkFilter): boolean {
   if (filter.definition && props.definition !== filter.definition) return false;
   if (filter.support && props.support !== filter.support) return false;
   if (filter.nature && props.nature !== filter.nature) return false;
-  if (filter.vps && !work.tables?.some((x) => x.vps === filter.vps)) return false;
+  if (filter.vps && !work.tables?.some((x) => x.vps === filter.vps) && !work.pack?.jeux?.includes(filter.vps)) return false;
   return true;
 }

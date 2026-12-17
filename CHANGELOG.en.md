@@ -13,6 +13,13 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.144 · 2026-12-17
+
+- Creators' Catalog (early preview, invited PCs): a creator can now publish a pack, a single creation that gathers many files of the same kind (300 wheels, one file per table, for example). "Publish a pack…" reads the folder or archive on your PC (name, size, checksum, nothing is sent) and finds on its own, from each file name, the tables it goes with; a file can go with several tables. Safe matches go through without a tap; you only look at the doubtful cases or the ones with no table, to choose their tables or set them aside. Up to 1000 files per pack.
+- One link for the whole pack: you give the online address of your folder, each file link is derived from it (spaces, accents and parentheses included), and the cabinet checks a few of them (presence and size) before sending to review. If the links cannot be derived (Google Drive…), import a "name ; link" list as CSV or text. Only the pack summary and the games it covers are in the signed sheet; the file list is read on demand and checked against the sheet.
+- Installing a pack only downloads the files of the tables you have: each file is checked (size, checksum) then put away for every table it goes with, under the name that table expects. When you add a table later, "Goes with this table" and the add plan offer you the pack if it has a file for it.
+- Catalog search: "Search…" looks through the titles, descriptions, creators, tables and file names of the creations, and through the file names of every pack. Searching for "Medieval Madness" finds the pack that contains "Medieval Madness (Williams 1997).png", showing the files found. Offline, the local search answers on its own.
+
 ### 0.2.7-essai.143 · 2026-12-17
 
 - Publish a creation: as soon as an image is in the gallery, your files no longer ask for their own preview (not on their line, not in the actions, not on send); the sheet is read without a per-file preview. The service is untouched: it only read the shape of the sheet
