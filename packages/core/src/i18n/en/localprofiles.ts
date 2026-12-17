@@ -98,6 +98,13 @@ export const localprofiles: Readonly<Record<string, string>> = {
   'Retour : éteindre ou quitter': 'Back: shut down or quit',
   '{name} joue. Retour à « Qui joue ? »': '{name} is playing. Back to “Who’s playing?”',
   'Retour à « Qui joue ? »': 'Back to “Who’s playing?”',
+  // Les sorties de l'invité (guest-exits.ts) : son écran, et les réglages du profil principal dans « Mode invité ».
+  'Éteindre ou quitter': 'Shut down or quit',
+  'Mode invité : le profil principal a choisi ce qui reste ouvert ici.': 'Guest mode: the main profile chose what stays open here.',
+  'Ce que l’invité peut faire': 'What the guest can do',
+  '{exit} : permis': '{exit}: allowed',
+  '{exit} : refusé': '{exit}: not allowed',
+  'Valider : changer · quitter mène au bureau Windows, où tout est ouvert': 'Confirm: change · quitting leads to the Windows desktop, where everything is open',
   'Réservé au profil principal': 'Main profile only',
   'Le profil principal ne l’a pas autorisé': 'The main profile has not allowed this',
   'Peut se mettre en ligne ou hors ligne lui-même': 'Can put itself online or offline',

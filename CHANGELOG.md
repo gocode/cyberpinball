@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.146 · 2026-12-17
+
+- Mode invité : le profil principal choisit si l'invité peut éteindre la borne, la redémarrer ou quitter Cyber Pinball (écran « Mode invité », rubrique « Ce que l'invité peut faire »). Par défaut, éteindre et redémarrer sont permis, car ils ramènent au même mode invité et évitent de couper le courant ; quitter est refusé, car il mène au bureau Windows, où tout est ouvert.
+- En mode invité, Retour depuis « Qui joue ? » (ou depuis l'écran des tables quand les profils sont éteints) ouvre « Éteindre ou quitter », avec seulement ce que le profil principal a permis. Chaque sortie est revérifiée au moment d'agir.
+
 ### 0.2.7-essai.145 · 2026-12-17
 
 - Scores des amis pendant la partie : nouveau choix « Masqués ». Rien ne s'affiche pendant la partie, ni la bande ni les scores sur le DMD ; les scores de chacun arrivent à la fin, avec les résultats.

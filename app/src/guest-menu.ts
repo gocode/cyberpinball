@@ -7,7 +7,7 @@
 
 import { GUEST_UNLOCK_MS, guestUnlockHands, t, tn, type CabinetButtons, type GuestExit, type GuestMode } from '@cyberpinball/core';
 import type { Built, ProvidedSystemItem } from './library';
-import type { Section } from './library-types';
+import type { Action, Section } from './library-types';
 
 export interface GuestMenuHost {
   library: {
@@ -22,6 +22,8 @@ export interface GuestMenuHost {
   buttons(): CabinetButtons | undefined;
   /** Profils allumés : la sortie par « Qui joue ? » ; undefined : la combinaison. */
   exitByProfile(): GuestExit | undefined;
+  /** Les sorties laissées à l'invité (quitter, redémarrer, éteindre) : réglées par le profil principal (guest-exits.ts). */
+  exits(): Action[];
 }
 
 export function createGuestMenu(host: GuestMenuHost): ProvidedSystemItem {
@@ -83,7 +85,7 @@ export function createGuestMenu(host: GuestMenuHost): ProvidedSystemItem {
           {
             title: t('Fermé en mode invité'),
             rows: [
-              { icon: 'lock', text: t('Menu système, réglages de VPX, Bureau Windows, quitter, fichiers glissés') },
+              { icon: 'lock', text: t('Menu système, réglages de VPX, Bureau Windows, fichiers glissés') },
               { icon: 'lock', text: t('Dans la fiche : modifier, médias, fichiers, réglages, diagnostic, supprimer') },
             ],
           },
@@ -108,6 +110,8 @@ export function createGuestMenu(host: GuestMenuHost): ProvidedSystemItem {
               if (only) console.log(`Mode invité : limité à la collection ${only}.`); // i18n-ignore : journal
             },
           },
+          // Quitter, redémarrer, éteindre : ce que l'invité garde (par Retour), au choix du profil principal.
+          ...host.exits(),
           { label: t('Retour'), icon: 'back', run: back },
         ],
         back,

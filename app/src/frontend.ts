@@ -556,6 +556,7 @@ import { freezeWrites } from './write-freeze';
 import { listDrives } from './file-picker';
 import { createUpdatesMenu } from './updates-menu';
 import { createGuestMenu } from './guest-menu';
+import { createGuestExits } from './guest-exits';
 import { collectionsPoster, createCollectionsItem, createCollectionsMenu, tableCollectionsAction, type CollectionsMenu } from './collections-menu';
 import { FlipperCombo, LaunchReservation, SurpriseGesture, SurpriseSession, guestUnlockSlots } from '@cyberpinball/core';
 import { createSurpriseCatalog } from './table-surprise';
@@ -729,7 +730,8 @@ let KEYS = menuKeysFor(undefined);
 /** Pied du menu : Retour ouvre le menu système ; en mode invité (profils allumés), « Qui joue ? », jamais rien. */
 function exitFooter(): [string, string][] {
   if (rights.allows('menu.system')) return [[t('Retour : Menu système'), KEYS.exit[0]!]];
-  return profileScreens.available() ? [[t('Retour : changer de joueur'), KEYS.exit[0]!]] : [];
+  if (profileScreens.available()) return [[t('Retour : changer de joueur'), KEYS.exit[0]!]];
+  return guestExits.available() ? [[t('Retour : éteindre ou quitter'), KEYS.exit[0]!]] : [];
 }
 
 /** Aide-mémoire « Dans le menu », avec les touches de cette borne. */
@@ -2960,6 +2962,16 @@ setInterval(() => {
 library.provideSystemItem('parental', { label: t('Contrôle parental'), run: () => parentalMenu.open() });
 /** Depuis quand le moment d'un badge ou d'un niveau est à l'écran (handleKey) ; undefined : rien. */
 let levelMomentAt: number | undefined;
+// Les sorties de l'invité (quitter, redémarrer, éteindre), réglées par le profil principal (guest-exits.ts).
+const guestExits = createGuestExits({
+  dataDir: loc.dataDir,
+  role: () => rights.role(),
+  library,
+  ...(player.enabled ? { switchPlayer: () => profileScreens.openFromGuest() } : {}),
+  power: (action, from) => power.confirm(action, from),
+  quit: () => void quit(),
+  log: (line) => console.log(line),
+});
 // registre-donnees : ignoré — la borne : « Qui joue ? » et la gestion visent le dossier du profil choisi (profileDir).
 const profileScreens = createProfileScreens({
   dataDir: loc.dataDir,
@@ -2986,6 +2998,7 @@ const profileScreens = createProfileScreens({
   create: (then) => rights.create(then),
   isMain: () => rights.role() === 'maitre',
   restrictions: (id, name, back) => childMenu.openRestrictions(id, name, back),
+  guestExits,
   moved: () => playUiSound('profile'),
 });
 profileScreens.install();
@@ -4150,7 +4163,7 @@ const collectionsItem = createCollectionsItem({
 library.provideSystemItem('collections', collectionsItem);
 // Mode invité : on joue, rien d'autre ; l'écran de l'entrée dit comment en sortir.
 library.provideSystemItem('guest-mode', createGuestMenu({
-  collections: () => ({ choices: collections.list().filter((c) => c.tables.length).map((c) => ({ id: c.id, label: c.label, count: c.tables.length })), active: collections.current().id }), library, guest, buttons: () => buttons, exitByProfile: () => profileScreens.guestExit() }));
+  collections: () => ({ choices: collections.list().filter((c) => c.tables.length).map((c) => ({ id: c.id, label: c.label, count: c.tables.length })), active: collections.current().id }), library, guest, buttons: () => buttons, exitByProfile: () => profileScreens.guestExit(), exits: () => guestExits.settings() }));
 
 // Démonstration : un ami hors ligne écrit avant le démarrage, des bornes fictives après.
 const socialDemo = socialMode === 'simulated' && simulatedPlayersWanted(process.env);
@@ -7277,7 +7290,7 @@ function handleKey(input: Input, fromPhone = false): boolean {
     if (surpriseCancelKey(input.code)) { surprise.cancel(); launchReservation.cancelPending(); }
     return true;
   }
-  if (input.control && input.code === 'KeyQ') return rights.peut('shortcut.quit') ? quit() : true;
+  if (input.control && input.code === 'KeyQ') return guestExits.mayQuit() || rights.peut('shortcut.quit') ? quit() : true;
   // Extinction, veille ou redémarrage en cours : plus rien ne se choisit.
   if (state.phase === 'message' && state.message?.action === 'power') return true;
   // Calage de la borne aux manettes : Valider garde, Retour annule, rien d'autre.
@@ -7425,7 +7438,7 @@ function handleKey(input: Input, fromPhone = false): boolean {
       state = backToWheel(state);
       break;
     case 'confirmQuit':
-      if (is(KEYS.confirm)) return rights.peut('shortcut.quit') ? quit() : true;
+      if (is(KEYS.confirm)) return guestExits.mayQuit() || rights.peut('shortcut.quit') ? quit() : true;
       state = { ...state, phase: 'menu' };
       break;
     case 'menu':
@@ -7482,7 +7495,7 @@ function handleKey(input: Input, fromPhone = false): boolean {
         if (!wheelPlays()) wheelConfirm(tables[state.index]!, true);
         else if (!input.isAutoRepeat) pressWheelStart(input.code);
       } else if (button === 'settings') !onMedallion() && !onAddTable() && rights.peut('menu.vpx-settings') && openVpxSettings();
-      else if (button === 'exit') profileScreens.openFromGuest() || (rights.peut('menu.system') && library.openSystem());
+      else if (button === 'exit') profileScreens.openFromGuest() || guestExits.open() || (rights.peut('menu.system') && library.openSystem());
       else if (button === 'collection-previous') changeCollection({ step: -1 });
       else if (button === 'collection-next') changeCollection({ step: 1 });
       // « Jouer directement » : F6 d'un clavier ouvre aussi la fiche (les MagnaSave de la borne changent de collection).
